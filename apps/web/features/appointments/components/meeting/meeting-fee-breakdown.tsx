@@ -78,13 +78,8 @@ export function MeetingFeeBreakdownView({
 						},
 					]
 			).map(row => (
-					<BreakdownRow
-						key={row.label}
-						label={row.label}
-						amountPhp={row.amountPhp}
-						hint={row.hint}
-					/>
-				))}
+				<BreakdownRow key={row.label} label={row.label} amountPhp={row.amountPhp} hint={row.hint} />
+			))}
 			{typeof billingArrangementFeePhp === "number" && billingArrangementFeePhp > 0 ? (
 				<BreakdownRow label="Billing arrangement" amountPhp={billingArrangementFeePhp} />
 			) : null}

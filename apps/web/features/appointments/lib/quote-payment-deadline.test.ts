@@ -1,17 +1,21 @@
 import { describe, expect, it } from "vitest"
 
-import { formatQuotePaymentWindow, quoteRequiresClientPayment } from "@repo/contracts"
+import {
+	formatQuotePaymentCountdown,
+	formatQuotePaymentWindow,
+	quoteRequiresClientPayment,
+} from "@repo/contracts"
 
-import { formatQuoteDeadlineRemaining, quoteDeadlineMinutes } from "./quote-payment-deadline"
+import { quoteDeadlineMinutes } from "./quote-payment-deadline"
 
 describe("quote payment deadline", () => {
-	it("formats windows and remaining time past one hour", () => {
+	it("formats windows and remaining time as hh:mm:ss", () => {
 		expect(formatQuotePaymentWindow(30)).toBe("30 minutes")
 		expect(formatQuotePaymentWindow(60)).toBe("1 hour")
 		expect(formatQuotePaymentWindow(24 * 60)).toBe("1 day")
-		expect(formatQuoteDeadlineRemaining(45)).toBe("0:45")
-		expect(formatQuoteDeadlineRemaining(3_660)).toBe("1h 01m")
-		expect(formatQuoteDeadlineRemaining(90_000)).toBe("1d 1h")
+		expect(formatQuotePaymentCountdown(45)).toBe("00:00:45")
+		expect(formatQuotePaymentCountdown(3_660)).toBe("01:01:00")
+		expect(formatQuotePaymentCountdown(90_000)).toBe("25:00:00")
 	})
 
 	it("accepts 15 minutes through 7 days and rejects anything outside", () => {

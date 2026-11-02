@@ -9,10 +9,10 @@
  * Dry run:
  *   DRY_RUN=1 node --import tsx scripts/backfill-government-id-type-from-kyc.mts
  */
-import { config } from "dotenv"
 import { createRequire } from "node:module"
 import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { config } from "dotenv"
 import { Pool } from "pg"
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url))
@@ -24,19 +24,21 @@ const {
 	deriveGovernmentIdExpiryKind,
 	formatGovernmentIdTypeLabel,
 	readHypervergeTransactionDocumentType,
-} = require("../src/services/hyperverge/government-id-type-label.ts") as typeof import("../src/services/hyperverge/government-id-type-label")
+} =
+	require("../src/services/hyperverge/government-id-type-label.ts") as typeof import("../src/services/hyperverge/government-id-type-label")
 const {
 	extractExpiryDateFromLogs,
 	extractExpiryDateFromOcr,
 	extractIdTypeFromLogs,
 	extractIdTypeFromOcr,
-} = require("../src/services/hyperverge/hyperverge-kyc-ocr.ts") as typeof import("../src/services/hyperverge/hyperverge-kyc-ocr")
-const { isHypervergeTransactionNotFound } = require(
-	"../src/services/hyperverge/hyperverge-kyc-logs.service.ts"
-) as typeof import("../src/services/hyperverge/hyperverge-kyc-logs.service")
+} =
+	require("../src/services/hyperverge/hyperverge-kyc-ocr.ts") as typeof import("../src/services/hyperverge/hyperverge-kyc-ocr")
+const { isHypervergeTransactionNotFound } =
+	require("../src/services/hyperverge/hyperverge-kyc-logs.service.ts") as typeof import("../src/services/hyperverge/hyperverge-kyc-logs.service")
 
 type GovernmentIdExpiryKind = "dated" | "none" | "unknown"
-type HyperVergeLogsApiResponse = import("../src/services/hyperverge/hyperverge-kyc-logs.service").HyperVergeLogsApiResponse
+type HyperVergeLogsApiResponse =
+	import("../src/services/hyperverge/hyperverge-kyc-logs.service").HyperVergeLogsApiResponse
 
 const dryRun = process.env.DRY_RUN === "1" || process.env.DRY_RUN === "true"
 
@@ -119,10 +121,9 @@ async function fetchKycLogs(transactionId: string): Promise<HyperVergeLogsApiRes
 	const appKey = process.env.HYPERVERGE_APP_KEY?.trim()
 	if (!appId || !appKey) throw new Error("HYPERVERGE_APP_ID / HYPERVERGE_APP_KEY not configured")
 
-	const configured = (process.env.HYPERVERGE_API_URL?.trim() || "https://sgp.idv.hyperverge.co").replace(
-		/\/$/,
-		""
-	)
+	const configured = (
+		process.env.HYPERVERGE_API_URL?.trim() || "https://sgp.idv.hyperverge.co"
+	).replace(/\/$/, "")
 	const idvBase = configured.includes("idv.hyperverge")
 		? configured === "https://staging.ind.idv.hyperverge.co"
 			? "https://ind.idv.hyperverge.co"

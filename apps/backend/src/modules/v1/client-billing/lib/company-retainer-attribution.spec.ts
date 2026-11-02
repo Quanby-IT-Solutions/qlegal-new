@@ -1,5 +1,3 @@
-import { describe, expect, it } from "@jest/globals"
-
 import { retainerPoolCoversAmount, retainerPoolRemainingPhp } from "./retainer-pool"
 
 describe("company retainer pool attribution", () => {

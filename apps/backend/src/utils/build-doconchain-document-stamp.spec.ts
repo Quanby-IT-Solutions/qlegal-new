@@ -3,7 +3,6 @@ import {
 	buildDoconchainDocumentStampJson,
 	buildDoconchainStampJsonFromEnpRow,
 	describeDoconchainStampQuanbyUrl,
-	toDoconchainCreateProjectStamp,
 	formatDcCommissionValidUntil,
 	formatDcDigitallySignedAt,
 	formatDcEdstPaidAt,
@@ -16,6 +15,7 @@ import {
 	parseAdmissionDateFromExemptNote,
 	parseValidUntilFromMcleNote,
 	resolveDoconchainMcleStampFields,
+	toDoconchainCreateProjectStamp,
 	truncateSealField,
 } from "./build-doconchain-document-stamp"
 
@@ -258,9 +258,7 @@ describe("DocOnChain seal date formatting", () => {
 
 	it("formats jurat certificate timestamps in Philippine time", () => {
 		const at = new Date("2026-08-18T02:24:15.000Z")
-		expect(formatDcDigitallySignedAt(at)).toBe(
-			"18 August 2026 / 10:24:15 (UTC+8:00)"
-		)
+		expect(formatDcDigitallySignedAt(at)).toBe("18 August 2026 / 10:24:15 (UTC+8:00)")
 		expect(formatDcJuratDateSigned(at)).toBe("18th day of August, 2026")
 		expect(formatDcJuratDateSigned(new Date("2026-08-01T04:00:00.000Z"))).toBe(
 			"1st day of August, 2026"

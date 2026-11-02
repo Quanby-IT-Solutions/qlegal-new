@@ -3,25 +3,22 @@ import { TOKEN_PHP_PER_TOKEN } from "@repo/contracts"
 /** First REN block, and each extension the ENP accepts. */
 export const REN_MEETING_BLOCK_MS = 30 * 60_000
 
-/** The ENP can add the next block during the last five minutes of the current one. */
-export const REN_MEETING_EXTEND_OFFER_MS = 5 * 60_000
-
 /**
  * After the clock hits zero the ENP can still add another block. The meeting is
  * ended only once this decision window has passed.
  */
 export const REN_MEETING_EXTENSION_DECISION_MS = 2 * 60_000
 
-/** True while the ENP may press extend: the last 5 minutes, plus the short window after zero. */
+/**
+ * True while the ENP may press extend: any time before the end, plus the short
+ * decision window after zero.
+ */
 export function renMeetingExtensionOfferOpen(input: {
 	nowMs: number
 	meetingEndsAtMs: number
 }): boolean {
 	const remainingMs = input.meetingEndsAtMs - input.nowMs
-	return (
-		remainingMs <= REN_MEETING_EXTEND_OFFER_MS &&
-		remainingMs >= -REN_MEETING_EXTENSION_DECISION_MS
-	)
+	return remainingMs >= -REN_MEETING_EXTENSION_DECISION_MS
 }
 
 /**

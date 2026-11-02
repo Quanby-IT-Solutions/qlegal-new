@@ -4,7 +4,9 @@ import type { Appointment } from "@repo/contracts"
 
 import { buildEnpCalendarEntries, enpCalendarSource } from "./enp-shared-calendar"
 
-function appointment(overrides: Partial<Appointment> & Pick<Appointment, "id" | "enpId">): Appointment {
+function appointment(
+	overrides: Partial<Appointment> & Pick<Appointment, "id" | "enpId">
+): Appointment {
 	return {
 		clientId: "client-1",
 		clientName: "Client",
@@ -59,7 +61,9 @@ describe("enp shared calendar", () => {
 
 		const entries = buildEnpCalendarEntries([scheduled], [uploaded, duplicate], "enp-1")
 
-		expect(entries.map(entry => [entry.appointment.id, entry.source, entry.appointment.title])).toEqual([
+		expect(
+			entries.map(entry => [entry.appointment.id, entry.source, entry.appointment.title])
+		).toEqual([
 			["scheduled", "scheduled", "Client deed"],
 			["uploaded", "uploaded", "My affidavit"],
 		])

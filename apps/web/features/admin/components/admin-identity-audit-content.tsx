@@ -263,7 +263,10 @@ export function AdminIdentityAuditContent() {
 								<TableBody>
 									{visible.length === 0 ? (
 										<TableRow>
-											<TableCell colSpan={columnCount} className="text-muted-foreground py-8 text-center">
+											<TableCell
+												colSpan={columnCount}
+												className="text-muted-foreground py-8 text-center"
+											>
 												{searchQuery || statusFilter !== "all"
 													? "No KYC records match the current filters."
 													: queue === "waiting"

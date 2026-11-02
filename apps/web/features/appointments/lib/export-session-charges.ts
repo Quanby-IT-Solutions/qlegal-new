@@ -1,7 +1,5 @@
 import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from "pdf-lib"
 
-import { env } from "@/env"
-
 import type {
 	AppointmentAttachment,
 	MeetingFeeBreakdown,
@@ -9,6 +7,7 @@ import type {
 } from "@repo/contracts"
 
 import { brand } from "@/core/brand/brand"
+import { env } from "@/env"
 
 export interface SessionChargesLineItem {
 	name: string
@@ -211,7 +210,14 @@ function createReceiptLayout(pageWidth: number, margin: number, regular: PDFFont
 	const amountRight = pageWidth - margin
 	const amountColWidth = regular.widthOfTextAtSize("PHP 9,999,999.99", RECEIPT_AMOUNT_SIZE) + 4
 	const labelMaxWidth = contentWidth - amountColWidth - 8
-	const metaLabels = ["Receipt no.", "Date", "Session", "Reference", "Payment option", "Reference no."]
+	const metaLabels = [
+		"Receipt no.",
+		"Date",
+		"Session",
+		"Reference",
+		"Payment option",
+		"Reference no.",
+	]
 	const metaLabelCol =
 		Math.max(...metaLabels.map(label => regular.widthOfTextAtSize(label, RECEIPT_FONT_SM))) + 14
 
@@ -528,11 +534,11 @@ export async function buildSessionChargesReceiptPdf(
 		y -= RECEIPT_LINE
 	} else {
 		for (const item of input.lineItems) {
-		const fee =
-			item.notarialFeePhp !== null && item.notarialFeePhp >= 0 ? item.notarialFeePhp : null
-		drawReceiptAmountRow(page, regular, bold, item.name, fee, y, layout, {
-			amountPlaceholder: "Pending",
-		})
+			const fee =
+				item.notarialFeePhp !== null && item.notarialFeePhp >= 0 ? item.notarialFeePhp : null
+			drawReceiptAmountRow(page, regular, bold, item.name, fee, y, layout, {
+				amountPlaceholder: "Pending",
+			})
 			y -= RECEIPT_LINE
 		}
 	}
@@ -646,12 +652,10 @@ export async function buildSessionChargesReceiptPdf(
 
 	const proofPages = proof ? (Array.isArray(proof) ? proof : [proof]) : []
 	for (const pageProof of proofPages) {
-		await appendProofOfPayment(
-			pdf,
-			pageProof,
-			pageProof.referenceNo ?? input.externalReferenceNo,
-			{ regular, bold }
-		)
+		await appendProofOfPayment(pdf, pageProof, pageProof.referenceNo ?? input.externalReferenceNo, {
+			regular,
+			bold,
+		})
 	}
 
 	return pdf.save()
@@ -762,10 +766,7 @@ export function buildSessionChargesCsv(input: SessionChargesExportInput): string
 	if (input.externalReferenceNo?.trim()) {
 		rows.push(`Reference no.,${escapeCsvField(input.externalReferenceNo.trim())}`)
 	}
-	if (
-		typeof input.billingArrangementFeePhp === "number" &&
-		input.billingArrangementFeePhp > 0
-	) {
+	if (typeof input.billingArrangementFeePhp === "number" && input.billingArrangementFeePhp > 0) {
 		rows.push(`Billing arrangement,${formatPhpPlain(input.billingArrangementFeePhp)}`)
 	}
 	const settlementStatusLabel = formatSettlementStatusLabel(input.settlementStatus)

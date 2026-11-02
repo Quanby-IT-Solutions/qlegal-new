@@ -140,7 +140,20 @@ const config: NextConfig = {
 		 * @see https://github.com/vercel/next.js/issues/81161
 		 */
 		turbopackFileSystemCacheForDev: false,
+		/**
+		 * Low-memory production build (the 16 GB staging host has no swap; `next build --webpack`
+		 * was OOM-killed at ~12.8 GB RSS). `webpackMemoryOptimizations` trades slightly slower
+		 * compiles for a smaller webpack heap/cache. `cpus: 1` stops Next from spawning one
+		 * static-generation/compile worker per core, each with its own copy of the module graph.
+		 */
+		webpackMemoryOptimizations: true,
+		cpus: 1,
+		/** Server source maps are not used in production here and inflate build memory. */
+		serverSourceMaps: false,
 	},
+
+	/** Browser source maps are large to generate; keep off (explicit, matches Next's default). */
+	productionBrowserSourceMaps: false,
 
 	images: {
 		localPatterns: [{ pathname: "/**" }],

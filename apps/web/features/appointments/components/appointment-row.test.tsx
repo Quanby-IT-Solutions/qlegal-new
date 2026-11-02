@@ -9,6 +9,7 @@ import { AppointmentRow } from "./appointment-row"
 
 vi.mock("@/features/edst/api/edst.hooks", () => ({
 	useSessionStartBlockedByEdst: () => false,
+	useSessionStartBlockedByUnreviewedDetails: () => false,
 }))
 
 vi.mock("./appointment-payment-receipt-disclosure", () => ({
@@ -94,14 +95,14 @@ describe("AppointmentRow", () => {
 		expect(onReschedule.mock.calls[0]?.[0]?.id).toBe("apt_123")
 	})
 
-	it("hides Reschedule for consultation, ended, and in-person", () => {
+	it("shows Reschedule for consultation and hides for ended and in-person", () => {
 		const onReschedule = vi.fn()
 
 		const { rerender } = render(
 			<AppointmentRow
 				appointment={toRowAppointment(
 					appointment({
-						status: "in_session",
+						status: "confirmed",
 						sessionMode: "remote",
 						appointmentPurpose: "consultation",
 					})
@@ -115,7 +116,7 @@ describe("AppointmentRow", () => {
 				commissionBlocked={false}
 			/>
 		)
-		expect(screen.queryByRole("button", { name: "Reschedule" })).not.toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Reschedule" })).toBeVisible()
 
 		rerender(
 			<AppointmentRow
@@ -208,6 +209,6 @@ describe("AppointmentRow", () => {
 		)
 
 		expect(screen.getByText("Awaiting client payment")).toBeVisible()
-		expect(screen.getByRole("button", { name: "Set payment deadline" })).toBeVisible()
+		expect(screen.getByRole("button", { name: "Send payment notice" })).toBeVisible()
 	})
 })

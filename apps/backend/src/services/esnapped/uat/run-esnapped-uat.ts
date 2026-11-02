@@ -174,7 +174,11 @@ async function main() {
 		try {
 			const list = await products.listEsnappedProducts(merchantA, { page: 0, size: 100 })
 			const found = list.data?.some(item => item.id === productId) ?? false
-			record("API-PROD-003", found, found ? "created product is in the list" : "created product was not listed")
+			record(
+				"API-PROD-003",
+				found,
+				found ? "created product is in the list" : "created product was not listed"
+			)
 		} catch (e) {
 			record("API-PROD-003", false, errorText(e))
 		}
@@ -241,7 +245,11 @@ async function main() {
 				again.name === productName &&
 				again.referenceId === productRef &&
 				again.category === category
-			record("API-PROD-008", ok, ok ? "only amount changed" : "other fields changed or amount did not")
+			record(
+				"API-PROD-008",
+				ok,
+				ok ? "only amount changed" : "other fields changed or amount did not"
+			)
 		} catch (e) {
 			record("API-PROD-008", false, errorText(e))
 		}
@@ -349,7 +357,11 @@ async function main() {
 				size: 20,
 			})
 			const found = list.data?.some(item => item.id === customerId) ?? false
-			record("API-CUST-005", found, found ? "created customer is in the list" : "created customer was not listed")
+			record(
+				"API-CUST-005",
+				found,
+				found ? "created customer is in the list" : "created customer was not listed"
+			)
 		} catch (e) {
 			record("API-CUST-005", false, errorText(e))
 		}
@@ -392,7 +404,11 @@ async function main() {
 			record("API-CUST-010", false, "other merchant could update the customer")
 		} catch (e) {
 			const status = errorStatus(e)
-			record("API-CUST-010", status === 404 || status === 403, status ? `HTTP ${status}` : errorText(e))
+			record(
+				"API-CUST-010",
+				status === 404 || status === 403,
+				status ? `HTTP ${status}` : errorText(e)
+			)
 		}
 	}
 
@@ -402,7 +418,11 @@ async function main() {
 				...customerBody,
 				lastName: "Reyes",
 			})
-			record("API-CUST-008", updated.lastName === "Reyes", updated.lastName === "Reyes" ? "last name updated" : `last name is ${updated.lastName}`)
+			record(
+				"API-CUST-008",
+				updated.lastName === "Reyes",
+				updated.lastName === "Reyes" ? "last name updated" : `last name is ${updated.lastName}`
+			)
 		} catch (e) {
 			record("API-CUST-008", false, errorText(e))
 		}
@@ -463,7 +483,12 @@ async function main() {
 							quantity: 1,
 							unitPrice: 100,
 						},
-						{ productName: "Consultation", referenceId: `UAT-B-${tag}`.slice(0, 100), quantity: 1, unitPrice: 50 },
+						{
+							productName: "Consultation",
+							referenceId: `UAT-B-${tag}`.slice(0, 100),
+							quantity: 1,
+							unitPrice: 50,
+						},
 					],
 					currency: "PHP",
 					dueDate,
@@ -489,7 +514,9 @@ async function main() {
 		record(
 			"API-INV-001",
 			valid,
-			valid ? `HTTP 201 ${created.body.referenceNo} GENERATED` : `HTTP ${created.status} status ${created.body.status}`
+			valid
+				? `HTTP 201 ${created.body.referenceNo} GENERATED`
+				: `HTTP ${created.status} status ${created.body.status}`
 		)
 		record(
 			"API-INV-005",
@@ -530,7 +557,12 @@ async function main() {
 			merchantA,
 			{
 				merchantReference: merchantReference("UZ"),
-				customer: { type: "B2C", firstName: "UAT", lastName: "Zero", email: `zero-${tag.toLowerCase()}@example.com` },
+				customer: {
+					type: "B2C",
+					firstName: "UAT",
+					lastName: "Zero",
+					email: `zero-${tag.toLowerCase()}@example.com`,
+				},
 				billing,
 				items: [{ productName: "Zero", quantity: 1, unitPrice: 0 }],
 				currency: "PHP",
@@ -553,7 +585,12 @@ async function main() {
 			merchantA,
 			{
 				merchantReference: merchantReference("UP"),
-				customer: { type: "B2C", firstName: "UAT", lastName: "Past", email: `past-${tag.toLowerCase()}@example.com` },
+				customer: {
+					type: "B2C",
+					firstName: "UAT",
+					lastName: "Past",
+					email: `past-${tag.toLowerCase()}@example.com`,
+				},
 				billing,
 				items: [{ productName: "Past", quantity: 1, unitPrice: 10 }],
 				currency: "PHP",
@@ -579,7 +616,12 @@ async function main() {
 				merchantA,
 				{
 					merchantReference: merchantReference("U2"),
-					customer: { type: "B2C", firstName: "UAT", lastName: "Two", email: `two-${tag.toLowerCase()}@example.com` },
+					customer: {
+						type: "B2C",
+						firstName: "UAT",
+						lastName: "Two",
+						email: `two-${tag.toLowerCase()}@example.com`,
+					},
 					billing,
 					items: [{ productName: "Second", quantity: 1, unitPrice: 10 }],
 					currency: "PHP",
@@ -591,7 +633,12 @@ async function main() {
 				other,
 				{
 					merchantReference: sharedReference,
-					customer: { type: "B2C", firstName: "UAT", lastName: "Other", email: `other-${tag.toLowerCase()}@example.com` },
+					customer: {
+						type: "B2C",
+						firstName: "UAT",
+						lastName: "Other",
+						email: `other-${tag.toLowerCase()}@example.com`,
+					},
 					billing,
 					items: [{ productName: "Other", quantity: 1, unitPrice: 10 }],
 					currency: "PHP",
@@ -622,11 +669,17 @@ async function main() {
 				`/api/v1/invoices/${encodeURIComponent(invoiceId)}/send`
 			)
 			sent = result.status === 200 && result.body.status === "EMAIL_SENT"
-			record("API-INV-008", sent, sent ? "HTTP 200 EMAIL_SENT" : `HTTP ${result.status} ${result.body.status}`)
+			record(
+				"API-INV-008",
+				sent,
+				sent ? "HTTP 200 EMAIL_SENT" : `HTTP ${result.status} ${result.body.status}`
+			)
 			record(
 				"API-INV-011",
 				sent,
-				sent ? "send returned EMAIL_SENT; inbox delivery is not checked" : "send did not reach EMAIL_SENT"
+				sent
+					? "send returned EMAIL_SENT; inbox delivery is not checked"
+					: "send did not reach EMAIL_SENT"
 			)
 		} catch (e) {
 			record("API-INV-008", false, errorText(e))
@@ -643,7 +696,12 @@ async function main() {
 			merchantA,
 			{
 				merchantReference: merchantReference("UC"),
-				customer: { type: "B2C", firstName: "UAT", lastName: "Cancel", email: `cancel-${tag.toLowerCase()}@example.com` },
+				customer: {
+					type: "B2C",
+					firstName: "UAT",
+					lastName: "Cancel",
+					email: `cancel-${tag.toLowerCase()}@example.com`,
+				},
 				billing,
 				items: [{ productName: "Cancel", quantity: 1, unitPrice: 10 }],
 				currency: "PHP",
@@ -672,11 +730,15 @@ async function main() {
 				status.status === 200 ? `HTTP 200 ${status.body.status}` : `HTTP ${status.status}`
 			)
 			const unpaid =
-				status.status === 200 && absent(status.body.paymentDate) && absent(status.body.paymentMethod)
+				status.status === 200 &&
+				absent(status.body.paymentDate) &&
+				absent(status.body.paymentMethod)
 			record(
 				"API-INV-014",
 				unpaid,
-				unpaid ? "paymentDate and paymentMethod are null or omitted" : "payment fields were present before payment"
+				unpaid
+					? "paymentDate and paymentMethod are null or omitted"
+					: "payment fields were present before payment"
 			)
 		} catch (e) {
 			record("API-INV-012", false, errorText(e))
@@ -821,7 +883,11 @@ async function probeRejected(
 		record(id, false, "request was accepted")
 	} catch (e) {
 		const status = errorStatus(e)
-		record(id, status !== null && isRejected(status), status !== null && isRejected(status) ? `HTTP ${status}` : errorText(e))
+		record(
+			id,
+			status !== null && isRejected(status),
+			status !== null && isRejected(status) ? `HTTP ${status}` : errorText(e)
+		)
 	}
 }
 

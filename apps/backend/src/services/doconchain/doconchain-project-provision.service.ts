@@ -247,8 +247,7 @@ export class DoconchainProjectProvisionService {
 		})
 		const pdf = await pdfPromise
 		assertDoconchainUploadablePdf(pdf, { expectedSizeBytes: fileRow?.sizeBytes })
-		const certificatePageCount =
-			notarialTemplate === 0 ? null : doconchainCertificatePageCount(pdf)
+		const certificatePageCount = notarialTemplate === 0 ? null : doconchainCertificatePageCount(pdf)
 		const certificate =
 			notarialTemplate === 0 || certificatePageCount === null
 				? null
@@ -359,7 +358,10 @@ export class DoconchainProjectProvisionService {
 				token = await obtainEnpToken()
 			} catch (tokenErr) {
 				const tokenMsg = tokenErr instanceof Error ? tokenErr.message : String(tokenErr)
-				if (shouldRejoinEnpAfterDoconchainTokenFailure(tokenMsg) && attempt < maxCreateAttempts - 1) {
+				if (
+					shouldRejoinEnpAfterDoconchainTokenFailure(tokenMsg) &&
+					attempt < maxCreateAttempts - 1
+				) {
 					const unauthorized = isDoconchainGenerateTokenUnauthorizedError(tokenMsg)
 					this.log.warn(
 						`DC token ${unauthorized ? "401" : "User not found"} ${args.logContext} email=${enp.email} api=${env.DOCONCHAIN_API_URL ?? "unset"} org=${env.DOCONCHAIN_ORGANIZATION_ID ?? "unset"}; forcing org join and retrying (${attempt + 2}/${maxCreateAttempts})`

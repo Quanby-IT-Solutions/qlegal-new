@@ -34,6 +34,13 @@ export const RegistryPartyIdentityEvidenceSchema = z.object({
 	governmentIdType: z.string(),
 })
 
+/** Principal or witness home address. Never the notary's office address. */
+export const RegistryActPartyAddressSchema = z.object({
+	homeStreet: z.string(),
+	barangay: z.string(),
+	cityProvince: z.string(),
+})
+
 export const RegistryActSchema = z.object({
 	id: z.string(),
 	enpId: z.string(),
@@ -53,7 +60,13 @@ export const RegistryActSchema = z.object({
 	voidReason: z.string().nullable(),
 	actType: ActTypeEnum,
 	title: z.string(),
-	parties: z.array(z.object({ name: z.string(), role: z.string() })),
+	parties: z.array(
+		z.object({
+			name: z.string(),
+			role: z.string(),
+			address: RegistryActPartyAddressSchema.nullable().optional(),
+		})
+	),
 	executedAt: z.string(),
 	documentUrl: z.string().nullable(),
 	/** Set for acts synced when a meeting ends (`description` includes `qlegal-file:{id}`). */
@@ -87,6 +100,11 @@ export const RegistryActSchema = z.object({
 	bookNo: z.string().nullable(),
 	pageNo: z.string().nullable(),
 	feePhp: z.number().int().nullable(),
+	/**
+	 * DST pesos on the stored quote. Null when the quote has no eDST.
+	 * Omitted on responses written before this field existed.
+	 */
+	edstAmountPhp: z.number().nullable().optional(),
 	/** ENP note shown on every notarial book row. Null when none was entered. */
 	feeRemarks: z.string().nullable().default(null),
 	/** Lobby geolocation (reverse-geocoded) for linked appointment, when verified. */
@@ -96,6 +114,18 @@ export const RegistryActSchema = z.object({
 	 * Session verification still wins over these.
 	 */
 	partySigningLocations: z.array(z.string()).default([]),
+	/**
+	 * Date and place the parties signed a pre-signed document, as entered at upload.
+	 * Empty for a document signed during the session.
+	 */
+	preSignedFacts: z
+		.array(
+			z.object({
+				signedAt: z.string().nullable(),
+				signedLocation: z.string().nullable(),
+			})
+		)
+		.default([]),
 	/** Principal e-signatures captured during the live session (Rule §4). */
 	principalEnbSignatures: z.array(RegistryEnbSignatureSchema).default([]),
 	/** IEN checkbox acknowledgments captured before DocOnChain signing. */
@@ -195,6 +225,24 @@ export const AdminEnpNotarialBookSchema = z.object({
 	acts: z.array(RegistryActSchema),
 })
 export type AdminEnpNotarialBook = z.infer<typeof AdminEnpNotarialBookSchema>
+
+/** Manila day when that month's ENB may be uploaded to SCP before the month ends. */
+export const ScpEnbSubmitScheduleSchema = z.object({
+	enabledOn: z
+		.string()
+		.regex(/^\d{4}-\d{2}-\d{2}$/)
+		.nullable(),
+	updatedAt: z.string().nullable(),
+})
+export type ScpEnbSubmitSchedule = z.infer<typeof ScpEnbSubmitScheduleSchema>
+
+export const SetScpEnbSubmitScheduleSchema = z.object({
+	enabledOn: z
+		.string()
+		.regex(/^\d{4}-\d{2}-\d{2}$/)
+		.nullable(),
+})
+export type SetScpEnbSubmitSchedule = z.infer<typeof SetScpEnbSubmitScheduleSchema>
 
 /** Deployment-level facts printed on the notarial register export. */
 export const RegistryExportContextSchema = z.object({

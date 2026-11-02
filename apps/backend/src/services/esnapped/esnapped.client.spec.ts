@@ -109,7 +109,12 @@ describe("esnappedRequest", () => {
 	})
 
 	it("caches bearer tokens per account and signs with each account's secret", async () => {
-		const other = { accountId: "acct-2", username: "b@example.com", password: "pw2", hmacSecret: "s2" }
+		const other = {
+			accountId: "acct-2",
+			username: "b@example.com",
+			password: "pw2",
+			hmacSecret: "s2",
+		}
 		fetchMock
 			.mockResolvedValueOnce(jsonResponse(200, { access_token: "tok-a", expires_in: 900 }))
 			.mockResolvedValueOnce(jsonResponse(200, { ok: 1 }))

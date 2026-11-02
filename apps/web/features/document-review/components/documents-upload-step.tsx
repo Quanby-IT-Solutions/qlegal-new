@@ -338,8 +338,8 @@ export function DocumentsUploadStep({
 			{showJuratUploadNotice ? (
 				<p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:text-amber-100">
 					Any document type and notarial act can be uploaded already signed. When it is, only the
-					notary is the signer in the session. Upload it unsigned when the principal will sign during
-					the session.
+					notary is the signer in the session. Upload it unsigned when the principal will sign
+					during the session.
 				</p>
 			) : null}
 			<section

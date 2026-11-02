@@ -36,10 +36,7 @@ export class EnpPresenceService {
 	 * Stamp the workspace the directory and chat already read, and drop the
 	 * previous workspace so a switch goes offline there immediately.
 	 */
-	async touchFromSession(
-		userId: string,
-		sessionActive: ActiveWorkspace | null
-	): Promise<void> {
+	async touchFromSession(userId: string, sessionActive: ActiveWorkspace | null): Promise<void> {
 		const id = userId.trim()
 		if (!id) return
 		const workspaceId = await this.resolveStampWorkspaceId(id, sessionActive)

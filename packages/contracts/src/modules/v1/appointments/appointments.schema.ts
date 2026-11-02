@@ -5,7 +5,7 @@ import {
 	PaymentRefundRequestStatusEnum,
 	PaymentSettlementFieldsSchema,
 } from "../payments/payments.schema.js"
-import { AppointmentStatusEnum } from "../shared/enums.js"
+import { AppointmentStatusEnum, PaymentIntentStatusEnum } from "../shared/enums.js"
 import {
 	refineBillingArrangementPlatformFee,
 	refineExternalPaidFeeForQuote,
@@ -56,16 +56,19 @@ export const APPOINTMENT_LOCATION_MAX_LENGTH = 255
 export const APPOINTMENT_NOTES_MAX_LENGTH = 5000
 export const APPOINTMENT_DIRECTORY_CITY_MAX_LENGTH = 120
 
-/** Short preset an ENP can start. Quotes do not expire until the ENP sets a deadline. */
-export const QUOTE_PAYMENT_WINDOW_MINUTES = 30
+/** How long a newly sent quote stays payable. An ENP can replace it with another deadline. */
+export const QUOTE_PAYMENT_WINDOW_MINUTES = 24 * 60
+
+export const QUOTE_PAYMENT_WINDOW_MS = QUOTE_PAYMENT_WINDOW_MINUTES * 60_000
+
+export function quotePaymentExpiresAt(from: Date): Date {
+	return new Date(from.getTime() + QUOTE_PAYMENT_WINDOW_MS)
+}
 
 export const QUOTE_PAYMENT_DEADLINE_MIN_MINUTES = 15
 export const QUOTE_PAYMENT_DEADLINE_MAX_MINUTES = 7 * 24 * 60
-export const QUOTE_PAYMENT_DEADLINE_PRESETS_MINUTES = [
-	QUOTE_PAYMENT_WINDOW_MINUTES,
-	60,
-	24 * 60,
-] as const
+/** Shorter and longer choices around the 24-hour window. Custom lengths stay 15 minutes to 7 days. */
+export const QUOTE_PAYMENT_DEADLINE_PRESETS_MINUTES = [60, QUOTE_PAYMENT_WINDOW_MINUTES] as const
 
 export function formatQuotePaymentWindow(durationMinutes: number): string {
 	if (!Number.isFinite(durationMinutes) || durationMinutes <= 0) return "the time you choose"
@@ -78,6 +81,15 @@ export function formatQuotePaymentWindow(durationMinutes: number): string {
 		return hours === 1 ? "1 hour" : `${hours} hours`
 	}
 	return durationMinutes === 1 ? "1 minute" : `${durationMinutes} minutes`
+}
+
+/** hh:mm:ss. Hours stay in the hours field, so 24 hours reads 24:00:00 rather than 1440:00. */
+export function formatQuotePaymentCountdown(totalSeconds: number): string {
+	const seconds = Math.max(0, Math.floor(totalSeconds))
+	const hours = Math.floor(seconds / 3600)
+	const minutes = Math.floor((seconds % 3600) / 60)
+	const remainder = seconds % 60
+	return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`
 }
 
 /** True when the client still has to pay on this quote. Waived and retainer quotes do not. */
@@ -212,6 +224,8 @@ export const AppointmentSchema = z.object({
 	confirmedAt: z.string().nullable().optional(),
 	/** Last time the ENP moved the signer schedule of this booking; null if never. */
 	rescheduledAt: z.string().nullable().optional(),
+	/** Assigned ENP saved View Details (eDST receipts); gates starting a session with an IEN leg. */
+	detailsReviewedAt: z.string().nullable().optional(),
 	documentsCount: z.number().int().nonnegative(),
 	canStart: z.boolean(),
 	canRejoin: z.boolean(),
@@ -227,6 +241,11 @@ export const AppointmentSchema = z.object({
 	appliedSavedPaymentCredit: AppointmentAppliedSavedPaymentCreditSchema.nullable().optional(),
 	/** Pending or recently decided ENP replacement request tied to this cancelled appointment. */
 	activeReassignmentProposal: AppointmentReassignmentProposalSchema.nullable().optional(),
+	/**
+	 * Latest live meeting end across the appointment's session rooms, moved forward by REN
+	 * extensions. Null when no room has recorded one; clients fall back to the booked end.
+	 */
+	meetingEndsAt: z.string().datetime().nullable().optional(),
 	/** Total signers expected in session (ENP + principal + co-signers). */
 	expectedSessionSignerCount: ExpectedSessionSignerCountSchema.default(
 		EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
@@ -424,6 +443,22 @@ export const AppointmentAttachmentSchema = z.object({
 	signingMode: SigningModeEnum.optional(),
 })
 
+/** Default free access window from when the recording was linked. */
+export const RECORDING_DEFAULT_ACCESS_DAYS = 90
+/** Paid extension grants this many additional days from confirm (or remaining access). */
+export const RECORDING_EXTENSION_ACCESS_DAYS = 365
+/** Bank-transfer price (PHP) to extend one recording. */
+export const RECORDING_EXTENSION_PRICE_PHP = 50
+/** UI hint: treat recordings with this many days left as expiring soon. */
+export const RECORDING_EXPIRING_WITHIN_DAYS = 14
+
+export const RecordingAccessExtensionProofStatusEnum = z.enum([
+	"awaiting_proof",
+	"submitted",
+	"rejected",
+	"confirmed",
+])
+
 export const MeetingRecordingSchema = z.object({
 	id: z.string(),
 	appointmentId: z.string(),
@@ -433,6 +468,104 @@ export const MeetingRecordingSchema = z.object({
 	linkedAt: z.string(),
 	fileName: z.string(),
 	sizeBytes: z.number().int().nonnegative().optional(),
+	/** ISO timestamp when access ends (server-computed: access_until or linkedAt + 90 days). */
+	accessUntil: z.string(),
+	/** Open extension request status for this recording, if any. */
+	extensionProofStatus: RecordingAccessExtensionProofStatusEnum.nullable().optional(),
+})
+
+export const RecordingAccessExtensionSummarySchema = z.object({
+	proofStatus: RecordingAccessExtensionProofStatusEnum,
+	referenceNo: z.string().nullable(),
+	proofSubmittedAt: z.string().nullable(),
+	rejectionReason: z.string().nullable(),
+	hasProof: z.boolean(),
+})
+
+export const CreateRecordingAccessExtensionInputSchema = z.object({
+	appointmentId: z.string().min(1),
+	fileObjectId: z.string().min(1),
+})
+
+export const RecordingAccessExtensionSchema = z.object({
+	paymentIntentId: z.string(),
+	appointmentId: z.string(),
+	fileObjectId: z.string(),
+	appointmentTitle: z.string(),
+	fileName: z.string(),
+	amountPhp: z.number().int().positive(),
+	status: PaymentIntentStatusEnum,
+	externalPayment: RecordingAccessExtensionSummarySchema,
+	accessUntil: z.string().nullable(),
+	createdAt: z.string(),
+	confirmedAt: z.string().nullable(),
+})
+
+export const CreateRecordingAccessExtensionResultSchema = RecordingAccessExtensionSchema
+
+export const RecordingAccessExtensionIntentIdSchema = z.object({
+	paymentIntentId: z.string().min(1),
+})
+
+export const SubmitRecordingAccessExtensionProofInputSchema =
+	RecordingAccessExtensionIntentIdSchema.extend({
+		proofFileObjectId: z.string().min(1),
+		referenceNo: z.string().trim().min(1).max(100),
+	})
+
+export const RejectRecordingAccessExtensionInputSchema =
+	RecordingAccessExtensionIntentIdSchema.extend({
+		reason: z.string().trim().min(1).max(500),
+	})
+
+export const RecordingAccessExtensionProofUrlSchema = z.object({
+	url: z.string(),
+	mimeType: z.string().nullable(),
+})
+
+export const AdminRecordingAccessExtensionFilterEnum = z.enum([
+	"submitted",
+	"awaiting_proof",
+	"rejected",
+	"confirmed",
+	"all",
+])
+
+export const AdminListRecordingAccessExtensionsInputSchema = z.object({
+	status: AdminRecordingAccessExtensionFilterEnum.optional().default("submitted"),
+	page: z.coerce.number().int().min(1).optional().default(1),
+	pageSize: z.coerce.number().int().min(1).max(100).optional().default(20),
+})
+
+export const AdminRecordingAccessExtensionSchema = z.object({
+	paymentIntentId: z.string(),
+	userId: z.string(),
+	userName: z.string().nullable(),
+	userEmail: z.string().nullable(),
+	appointmentId: z.string(),
+	fileObjectId: z.string(),
+	appointmentTitle: z.string(),
+	fileName: z.string(),
+	amountPhp: z.number().int().nonnegative(),
+	status: PaymentIntentStatusEnum,
+	proofStatus: RecordingAccessExtensionProofStatusEnum,
+	referenceNo: z.string().nullable(),
+	proofSubmittedAt: z.string().nullable(),
+	rejectionReason: z.string().nullable(),
+	hasProof: z.boolean(),
+	createdAt: z.string(),
+	confirmedAt: z.string().nullable(),
+})
+
+export const AdminListRecordingAccessExtensionsResultSchema = z.object({
+	items: z.array(AdminRecordingAccessExtensionSchema),
+	total: z.number().int().nonnegative(),
+	page: z.number().int().min(1),
+	pageSize: z.number().int().min(1),
+})
+
+export const ListMyRecordingAccessExtensionsResultSchema = z.object({
+	items: z.array(RecordingAccessExtensionSchema),
 })
 
 export const LinkMeetingDocumentInputSchema = z
@@ -715,6 +848,11 @@ export const RescheduleRenSignerSlotsSchema = AppointmentIdSchema.extend({
 			path: ["sessionSignerSlots"],
 		})
 	}
+})
+
+/** ENP moves a consultation meeting to a new start time (single shared schedule). */
+export const RescheduleConsultationSchema = AppointmentIdSchema.extend({
+	scheduledAt: z.string().datetime({ offset: true }),
 })
 
 export const FEE_REMARKS_REQUIRED_MESSAGE = "Enter remarks when the fee is ₱0."
@@ -1266,6 +1404,36 @@ export const ListPendingPrincipalIenQuicksignResponseSchema = z.object({
 export type AppointmentBookedDocumentType = z.infer<typeof AppointmentBookedDocumentTypeSchema>
 export type AppointmentAttachment = z.infer<typeof AppointmentAttachmentSchema>
 export type MeetingRecording = z.infer<typeof MeetingRecordingSchema>
+export type RecordingAccessExtensionProofStatus = z.infer<
+	typeof RecordingAccessExtensionProofStatusEnum
+>
+export type RecordingAccessExtensionSummary = z.infer<typeof RecordingAccessExtensionSummarySchema>
+export type RecordingAccessExtension = z.infer<typeof RecordingAccessExtensionSchema>
+export type CreateRecordingAccessExtensionInput = z.infer<
+	typeof CreateRecordingAccessExtensionInputSchema
+>
+export type SubmitRecordingAccessExtensionProofInput = z.infer<
+	typeof SubmitRecordingAccessExtensionProofInputSchema
+>
+export type RejectRecordingAccessExtensionInput = z.infer<
+	typeof RejectRecordingAccessExtensionInputSchema
+>
+export type RecordingAccessExtensionProofUrl = z.infer<
+	typeof RecordingAccessExtensionProofUrlSchema
+>
+export type AdminRecordingAccessExtensionFilter = z.infer<
+	typeof AdminRecordingAccessExtensionFilterEnum
+>
+export type AdminListRecordingAccessExtensionsInput = z.infer<
+	typeof AdminListRecordingAccessExtensionsInputSchema
+>
+export type AdminRecordingAccessExtension = z.infer<typeof AdminRecordingAccessExtensionSchema>
+export type AdminListRecordingAccessExtensionsResult = z.infer<
+	typeof AdminListRecordingAccessExtensionsResultSchema
+>
+export type ListMyRecordingAccessExtensionsResult = z.infer<
+	typeof ListMyRecordingAccessExtensionsResultSchema
+>
 export type MeetingDocumentTypePreset = z.infer<typeof MeetingDocumentTypePresetEnum>
 export type Appointment = z.infer<typeof AppointmentSchema>
 export type AppointmentReassignmentProposal = z.infer<typeof AppointmentReassignmentProposalSchema>
@@ -1280,6 +1448,7 @@ export type CreateAppointment = z.infer<typeof CreateAppointmentSchema>
 export type UpdateAppointmentStatus = z.infer<typeof UpdateAppointmentStatusSchema>
 export type RescheduleIenSignerSlots = z.infer<typeof RescheduleIenSignerSlotsSchema>
 export type RescheduleRenSignerSlots = z.infer<typeof RescheduleRenSignerSlotsSchema>
+export type RescheduleConsultation = z.infer<typeof RescheduleConsultationSchema>
 export type BookingQuoteLineItem = z.infer<typeof BookingQuoteLineItemSchema>
 export type SendBookingQuote = z.infer<typeof SendBookingQuoteSchema>
 export type DeclineBookingQuote = z.infer<typeof DeclineBookingQuoteSchema>

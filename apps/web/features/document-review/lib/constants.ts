@@ -63,13 +63,16 @@ export const HYBRID_CLIENT_APPEARANCE_OPTIONS = [
 
 export type WizardClientAppearanceMode = (typeof HYBRID_CLIENT_APPEARANCE_OPTIONS)[number]["value"]
 
-/** Principal-facing session delivery for consultation uploads — remote (REN) only. */
+/**
+ * Principal-facing session delivery for consultation uploads — remote video only.
+ * No REN/IEN here: those abbreviate remote / in-person *notarization*, not consultations.
+ */
 export const REVIEW_CONSULTATION_SESSION_MODES = [
 	{
 		value: "remote" as const,
-		label: "Remote (REN)",
+		label: "Remote video",
 		description:
-			"Schedule a video consultation. You and the lawyer review documents together in a live session. Consultations are remote only — in-person (IEN) is not available.",
+			"Schedule a video consultation. You and the lawyer review documents together in a live session. Consultations are remote only — in-person is not available.",
 	},
 ] satisfies { value: WizardSessionMode; label: string; description: string }[]
 

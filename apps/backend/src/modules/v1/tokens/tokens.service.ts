@@ -360,7 +360,11 @@ const BILLEROO_REDEEM_RETRY_DELAYS_MS = [400, 1200] as const
 /** Settles paid postpaid statements; implemented by PostpaidService (avoids a module cycle). */
 export interface PostpaidSettler {
 	settlePaidStatementsForWallet(userId: string, workspaceSubOrgId: string): Promise<void>
-	settleExternalBankPayment(paymentIntentId: string, actorUserId: string): Promise<void>
+	settleExternalBankPayment(
+		paymentIntentId: string,
+		actorUserId: string,
+		amountReceivedPhp: number
+	): Promise<void>
 	/** Send the one-time 80% limit warning, or re-arm it once usage drops back below 80%. */
 	syncPostpaidLimitWarning(
 		userId: string,
@@ -400,9 +404,17 @@ export class TokensService {
 		this.postpaidSettler = settler
 	}
 
-	/** Superadmin confirmed a bank transfer that pays a monthly postpaid statement. */
-	async settlePostpaidExternalPayment(paymentIntentId: string, actorUserId: string): Promise<void> {
-		await this.postpaidSettler?.settleExternalBankPayment(paymentIntentId, actorUserId)
+	/** Superadmin confirmed pesos from a bank transfer toward a monthly postpaid statement. */
+	async settlePostpaidExternalPayment(
+		paymentIntentId: string,
+		actorUserId: string,
+		amountReceivedPhp: number
+	): Promise<void> {
+		await this.postpaidSettler?.settleExternalBankPayment(
+			paymentIntentId,
+			actorUserId,
+			amountReceivedPhp
+		)
 	}
 
 	async getBalance(ctx: QlegalSessionContext | null): Promise<TokenBalance> {
@@ -2548,10 +2560,11 @@ export class TokensService {
 	}
 
 	/**
-	 * Read the current REN timer. When `confirmExtension` is set, the ENP adds another
-	 * 30 minutes immediately and 1 Qredit is charged. A positive quote records ₱50 on
-	 * the ledger for audit; that amount is paid outside the meeting and does not open
-	 * a checkout. A ₱0 quote records no client fee.
+	 * Read the current remote/hybrid meeting timer. When `confirmExtension` is set, the
+	 * ENP adds another 30 minutes immediately and 1 Qredit is charged. A positive quote
+	 * records ₱50 on the ledger for audit; that amount is paid outside the meeting and
+	 * does not open a checkout. A ₱0 quote records no client fee. Applies to REN and
+	 * consultation video meetings (not in-person).
 	 */
 	async syncMeetingTimeBlocks(
 		appointmentId: string,
@@ -2573,7 +2586,6 @@ export class TokensService {
 				enpUserId: appointments.enpUserId,
 				status: appointments.status,
 				sessionMode: appointments.sessionMode,
-				appointmentPurpose: appointments.appointmentPurpose,
 				roomId: sessionRooms.id,
 				endedAt: sessionRooms.endedAt,
 				meetingEndsAt: sessionRooms.meetingEndsAt,
@@ -2612,12 +2624,9 @@ export class TokensService {
 		if (row.status !== "in_session" || row.endedAt) {
 			throw new ORPCError("BAD_REQUEST", { message: "This meeting is no longer in session" })
 		}
-		if (
-			row.sessionMode === "in_person" ||
-			(row.appointmentPurpose ?? "notarization") === "consultation"
-		) {
+		if (row.sessionMode === "in_person") {
 			throw new ORPCError("PRECONDITION_FAILED", {
-				message: "Extra meeting time applies to REN notarization sessions only",
+				message: "Extra meeting time applies to remote and hybrid sessions only",
 			})
 		}
 		if (!row.meetingEndsAt) {
@@ -2666,10 +2675,7 @@ export class TokensService {
 			const endsMs = input.meetingEndsAt.getTime()
 			if (!renMeetingExtensionOfferOpen({ nowMs, meetingEndsAtMs: endsMs })) {
 				throw new ORPCError("BAD_REQUEST", {
-					message:
-						nowMs < endsMs
-							? "You can add 30 minutes in the last 5 minutes of this block"
-							: "This block has already ended and can no longer be extended",
+					message: "This block has already ended and can no longer be extended",
 				})
 			}
 
@@ -3785,10 +3791,7 @@ export class TokensService {
 			qreditsConsumed,
 			row?.quoteVatApplied ?? false
 		).totalPhp
-		const outstanding = row?.clientUserId
-			? await this.wallet.sumPendingCancellationFeePhp(row.clientUserId)
-			: 0
-		return breakdownTotal + outstanding
+		return breakdownTotal
 	}
 
 	/** Debit wallet tokens for a quote and prefer cancel-origin remaining for segmentation. */

@@ -34,7 +34,8 @@ export function buildEnpCalendarEntries(
 ): EnpCalendarEntry[] {
 	const byId = new Map<string, Appointment>()
 	for (const appointment of scheduled) byId.set(appointment.id, appointment)
-	for (const appointment of uploaded) if (!byId.has(appointment.id)) byId.set(appointment.id, appointment)
+	for (const appointment of uploaded)
+		if (!byId.has(appointment.id)) byId.set(appointment.id, appointment)
 
 	const entries: EnpCalendarEntry[] = []
 	for (const appointment of appointmentsForSessionList([...byId.values()])) {

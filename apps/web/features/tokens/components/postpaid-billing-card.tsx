@@ -22,7 +22,6 @@ import {
 } from "@/core/components/ui/table"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
-import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 import {
 	usePostpaidRealtimeSync,
@@ -68,8 +67,8 @@ export function PostpaidBillingCard({ compact = false }: { compact?: boolean }) 
 					<HugeiconsIcon icon={Alert02Icon} strokeWidth={2} />
 					<AlertTitle>Postpaid billing paused</AlertTitle>
 					<AlertDescription>
-						A statement is past due, so new spends need Qredits in your balance. Paying the
-						open statement restores postpaid billing.
+						A statement is past due, so new spends need Qredits in your balance. Paying the open
+						statement restores postpaid billing.
 					</AlertDescription>
 				</Alert>
 			) : summary.active && limit.level === "reached" ? (
@@ -135,33 +134,59 @@ export function PostpaidBillingCard({ compact = false }: { compact?: boolean }) 
 
 			<div className="grid gap-3 sm:grid-cols-2">
 				<div className="bg-muted/40 rounded-md p-3">
-					<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+					<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 						Unbilled · {summary.currentPeriodLabel}
 					</p>
 					<p className="font-poppins mt-1 text-xl font-bold tabular-nums">
 						{formatQreditsLabel(summary.unbilledTokens)}
 					</p>
 					<p className="text-muted-foreground text-xs tabular-nums">
-						{formatPhpAmount(summary.unbilledPhp)}
+						{formatPhpAmount(summary.unbilledTotalPhp)}
 					</p>
+					{summary.unbilledVatPhp > 0 ? (
+						<p className="text-muted-foreground mt-0.5 text-xs tabular-nums">
+							{formatPhpAmount(summary.unbilledPhp)} + {formatPhpAmount(summary.unbilledVatPhp)} VAT
+						</p>
+					) : null}
 				</div>
 				{open ? (
 					<div className="bg-muted/40 rounded-md p-3">
-						<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+						<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 							Open statement · {open.periodLabel}
 						</p>
 						<p className="font-poppins mt-1 text-xl font-bold tabular-nums">
-							{formatPhpAmount(open.amountPhp)}
+							{formatPhpAmount(
+								open.amountRemainingPhp > 0 && open.amountRemainingPhp < open.amountPhp
+									? open.amountRemainingPhp
+									: open.amountPhp
+							)}
 						</p>
+						{open.vatPhp > 0 &&
+						!(open.amountPaidPhp > 0 && open.amountRemainingPhp < open.amountPhp) ? (
+							<p className="text-muted-foreground mt-0.5 text-xs tabular-nums">
+								{formatPhpAmount(open.subtotalPhp)} + {formatPhpAmount(open.vatPhp)} VAT
+							</p>
+						) : null}
 						<p className="text-muted-foreground text-xs">
 							{postpaidStatusBadge(open.status).label}
 							{open.dueAt ? ` · due ${formatPostpaidDate(open.dueAt)}` : ""}
 						</p>
+						{open.amountPaidPhp > 0 && open.amountRemainingPhp > 0 ? (
+							<p className="text-muted-foreground mt-1 text-xs leading-relaxed">
+								{formatPhpAmount(open.amountPaidPhp)} of {formatPhpAmount(open.amountPhp)} paid —{" "}
+								{formatPhpAmount(open.amountRemainingPhp)} still due.
+							</p>
+						) : null}
 					</div>
 				) : null}
 			</div>
 
-			{open ? <PostpaidStatementPayment statement={open} /> : null}
+			{open ? (
+				<PostpaidStatementPayment
+					statement={open}
+					statementPaymentsEnabled={summary.statementPaymentsEnabled === true}
+				/>
+			) : null}
 
 			<div className="space-y-1.5">
 				<div className="flex items-baseline justify-between gap-2 text-xs">
@@ -215,8 +240,13 @@ export function PostpaidBillingCard({ compact = false }: { compact?: boolean }) 
 										<Badge variant={badge.variant}>{badge.label}</Badge>
 									</TableCell>
 									{compact ? null : (
-										<TableCell className="text-muted-foreground font-mono text-xs">
-											{statement.billerooInvoiceReference ?? "—"}
+										<TableCell>
+											<Link
+												href={postpaidUsageHref(statement.id) as Route}
+												className="text-muted-foreground font-mono text-xs underline-offset-4 hover:underline"
+											>
+												{statement.billerooInvoiceReference ?? "View invoice"}
+											</Link>
 										</TableCell>
 									)}
 								</TableRow>
@@ -232,11 +262,13 @@ export function PostpaidBillingCard({ compact = false }: { compact?: boolean }) 
 function statementTransferStatus(statement: PostpaidStatement): TokenPurchaseStatus | null {
 	if (!statement.paymentIntentId || !statement.externalPayment) return null
 	const proof = statement.externalPayment.proofStatus
+	const duePhp =
+		statement.amountRemainingPhp > 0 ? statement.amountRemainingPhp : statement.amountPhp
 	return {
 		paymentIntentId: statement.paymentIntentId,
 		status: proof === "confirmed" ? "succeeded" : proof === "submitted" ? "processing" : "pending",
 		paid: proof === "confirmed",
-		amountPhp: statement.amountPhp,
+		amountPhp: duePhp,
 		tokensToCredit: statement.usageTokens,
 		checkoutUrl: null,
 		selectedPaymentBrand: "Bank transfer to Quanby",
@@ -244,33 +276,62 @@ function statementTransferStatus(statement: PostpaidStatement): TokenPurchaseSta
 	}
 }
 
-function PostpaidStatementPayment({ statement }: { statement: PostpaidStatement }) {
-	const profileQ = useAuthProfileMeQuery()
-	const altpaynetEnabled = profileQ.data?.paymentsModuleEnabled === true
+function PostpaidStatementPayment({
+	statement,
+	statementPaymentsEnabled,
+}: {
+	statement: PostpaidStatement
+	statementPaymentsEnabled: boolean
+}) {
 	const start = useStartPostpaidBankTransferMutation()
 	const payable = statement.status === "issued" || statement.status === "overdue"
 	if (!payable) return null
 
+	const remainingPhp =
+		statement.amountRemainingPhp > 0 ? statement.amountRemainingPhp : statement.amountPhp
+	const partialPaid = statement.amountPaidPhp > 0 && remainingPhp > 0
+
 	const transfer = statementTransferStatus(statement)
 	if (transfer) {
 		return (
-			<ExternalTokenPurchasePanel
-				variant="statement"
-				status={transfer}
-				onCancelled={() => undefined}
-				onBuyMore={() => undefined}
-				onDone={() => undefined}
-			/>
+			<div className="space-y-2">
+				{partialPaid ? (
+					<p className="text-muted-foreground text-xs leading-relaxed">
+						{formatPhpAmount(statement.amountPaidPhp)} of {formatPhpAmount(statement.amountPhp)}{" "}
+						paid — transfer the remaining {formatPhpAmount(remainingPhp)} to Quanby.
+					</p>
+				) : null}
+				<ExternalTokenPurchasePanel
+					variant="statement"
+					status={transfer}
+					onCancelled={() => undefined}
+					onBuyMore={() => undefined}
+					onDone={() => undefined}
+				/>
+			</div>
+		)
+	}
+
+	if (!statementPaymentsEnabled) {
+		return (
+			<p className="text-muted-foreground text-xs leading-relaxed">
+				Payment is not available yet. You can still view your usage.
+			</p>
 		)
 	}
 
 	return (
 		<div className="space-y-2">
-			<p className="text-muted-foreground text-xs leading-relaxed">
-				{altpaynetEnabled && statement.billerooInvoiceReference
-					? `Pay the Billeroo invoice emailed to you (reference ${statement.billerooInvoiceReference}), or pay by bank transfer.`
-					: "Pay this statement by bank transfer to Quanby."}
-			</p>
+			{partialPaid ? (
+				<p className="text-muted-foreground text-xs leading-relaxed">
+					{formatPhpAmount(statement.amountPaidPhp)} of {formatPhpAmount(statement.amountPhp)} paid
+					— {formatPhpAmount(remainingPhp)} still due. Pay the remainder by bank transfer to Quanby.
+				</p>
+			) : (
+				<p className="text-muted-foreground text-xs leading-relaxed">
+					Pay this statement by bank transfer to Quanby.
+				</p>
+			)}
 			<Button
 				type="button"
 				size="sm"
@@ -283,7 +344,11 @@ function PostpaidStatementPayment({ statement }: { statement: PostpaidStatement 
 					})
 				}}
 			>
-				{start.isPending ? "Starting…" : "Pay by bank transfer"}
+				{start.isPending
+					? "Starting…"
+					: partialPaid
+						? `Pay remaining ${formatPhpAmount(remainingPhp)}`
+						: "Pay by bank transfer"}
 			</Button>
 		</div>
 	)

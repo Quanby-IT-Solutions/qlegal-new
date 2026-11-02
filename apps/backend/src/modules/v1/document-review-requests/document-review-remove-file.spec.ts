@@ -1,11 +1,7 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 
-import {
-	appointmentDocuments,
-	documentReviewRequestFiles,
-	fileObjects,
-} from "@repo/db/schema"
+import { appointmentDocuments, documentReviewRequestFiles, fileObjects } from "@repo/db/schema"
 
 import { DocumentReviewRequestsService } from "./document-review-requests.service"
 
@@ -113,12 +109,7 @@ function makeService() {
 		{} as never,
 		{} as never,
 		{} as never,
-		{} as never,
-		{
-			touchFromSession: jest.fn(async () => undefined),
-			touchHeartbeat: jest.fn(async () => undefined),
-			liveWorkspaceByUser: jest.fn(async () => new Map<string, string>()),
-		} as never
+		{} as never
 	)
 	const internals = service as unknown as {
 		loadOrderedReviewFiles: jest.Mock
@@ -212,9 +203,11 @@ describe("DocumentReviewRequestsService.removeFile", () => {
 			}
 		}
 		files.files = {
-			copyReviewAttachmentToMeetingDocument: jest.fn(async ({ sourceFileId }: { sourceFileId: string }) => ({
-				fileObjectId: `shell-${sourceFileId}`,
-			})),
+			copyReviewAttachmentToMeetingDocument: jest.fn(
+				async ({ sourceFileId }: { sourceFileId: string }) => ({
+					fileObjectId: `shell-${sourceFileId}`,
+				})
+			),
 		}
 		internals.loadOrderedReviewFiles
 			.mockResolvedValueOnce([
@@ -244,7 +237,9 @@ describe("DocumentReviewRequestsService.removeFile", () => {
 
 	it("refuses to remove the last remaining document", async () => {
 		const { service, internals } = makeService()
-		internals.loadOrderedReviewFiles.mockResolvedValueOnce([{ fileObjectId: "file-a", feePhp: 500 }])
+		internals.loadOrderedReviewFiles.mockResolvedValueOnce([
+			{ fileObjectId: "file-a", feePhp: 500 },
+		])
 
 		await expect(
 			service.removeFile({ userId: "enp-1" } as never, {

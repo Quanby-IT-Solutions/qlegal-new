@@ -4,8 +4,8 @@ import { appointmentDocuments, documentReviewRequests, quicksignProjects } from 
 
 import { db } from "@/common/database/database.client"
 
-import { reviewFileSigningModeForAppointmentFile } from "./review-file-signing-mode"
 import { resolveQuicksignSigningModeFromReview } from "./resolve-quicksign-signing-mode"
+import { reviewFileSigningModeForAppointmentFile } from "./review-file-signing-mode"
 
 /** True when this meeting file was marked Signed on the review. */
 export async function isPreSignedMeetingDocument(

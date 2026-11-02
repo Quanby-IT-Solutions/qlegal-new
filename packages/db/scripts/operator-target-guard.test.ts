@@ -23,14 +23,11 @@ function baseEnv(): NodeJS.ProcessEnv {
 }
 
 function assertDoesNotLeakUrl(action: () => void, secretUrl: string): void {
-	assert.throws(
-		action,
-		error => {
-			assert.ok(error instanceof Error)
-			assert.equal(error.message.includes(secretUrl), false)
-			return true
-		}
-	)
+	assert.throws(action, error => {
+		assert.ok(error instanceof Error)
+		assert.equal(error.message.includes(secretUrl), false)
+		return true
+	})
 }
 
 describe("assertOperatorTargetAllowed", () => {

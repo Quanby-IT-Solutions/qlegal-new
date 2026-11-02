@@ -68,7 +68,7 @@ export function buildLandingJsonLd(baseUrl: string) {
 				"@id": `${base}/#website`,
 				"url": `${base}/`,
 				"name": LANDING_BRAND.name,
-				"description": description,
+				description,
 				"inLanguage": "en-PH",
 				"publisher": { "@id": `${base}/#organization` },
 			},
@@ -77,7 +77,7 @@ export function buildLandingJsonLd(baseUrl: string) {
 				"@id": `${base}/#webpage`,
 				"url": `${base}/`,
 				"name": `Online Electronic Notarization in the Philippines | ${brand.name}`,
-				"description": description,
+				description,
 				"isPartOf": { "@id": `${base}/#website` },
 				"about": { "@id": `${base}/#electronic-notarization-service` },
 				"primaryImageOfPage": {

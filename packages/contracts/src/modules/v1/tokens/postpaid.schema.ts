@@ -17,7 +17,16 @@ export const PostpaidStatementSchema = z.object({
 	periodEnd: z.string(),
 	periodLabel: z.string(),
 	usageTokens: z.number().int(),
+	/** Net pesos before VAT. */
+	subtotalPhp: z.number().int().nonnegative(),
+	/** 12% VAT on subtotalPhp. */
+	vatPhp: z.number().int().nonnegative(),
+	/** VAT-inclusive total owed. */
 	amountPhp: z.number().int(),
+	/** Pesos already confirmed from bank-transfer proofs. */
+	amountPaidPhp: z.number().int().nonnegative(),
+	/** amountPhp − amountPaidPhp; what the ENP still owes. */
+	amountRemainingPhp: z.number().int().nonnegative(),
 	status: PostpaidStatementStatusEnum,
 	billerooInvoiceReference: z.string().nullable(),
 	paymentIntentId: z.string().nullable().optional(),
@@ -38,7 +47,12 @@ export const PostpaidStatementSchema = z.object({
 	createdAt: z.string(),
 })
 
-export const PostpaidReloadRequestStatusEnum = z.enum(["pending", "approved", "rejected", "cancelled"])
+export const PostpaidReloadRequestStatusEnum = z.enum([
+	"pending",
+	"approved",
+	"rejected",
+	"cancelled",
+])
 
 export const PostpaidReloadRequestSchema = z.object({
 	id: z.string(),
@@ -59,10 +73,20 @@ export const PostpaidSummarySchema = z.object({
 	enabled: z.boolean(),
 	/** Enabled and not suspended: spends can go past the balance. */
 	active: z.boolean(),
+	/**
+	 * Platform-wide: ENPs may start paying open monthly statements (bank transfer / Billeroo).
+	 * Independent of `enabled` / `active` — usage stays visible when this is false.
+	 */
+	statementPaymentsEnabled: z.boolean(),
 	suspended: z.boolean(),
 	suspendedAt: z.string().nullable(),
 	unbilledTokens: z.number().int(),
+	/** Net unbilled pesos (before VAT). */
 	unbilledPhp: z.number().int(),
+	/** Estimated 12% VAT on unbilled usage. */
+	unbilledVatPhp: z.number().int().nonnegative(),
+	/** unbilledPhp + unbilledVatPhp. */
+	unbilledTotalPhp: z.number().int().nonnegative(),
 	currentPeriodStart: z.string(),
 	currentPeriodEnd: z.string(),
 	currentPeriodLabel: z.string(),
@@ -139,6 +163,11 @@ export const ExportPostpaidStatementInputSchema = z.object({
 export const ExportPostpaidStatementResultSchema = z.object({
 	filename: z.string(),
 	csv: z.string(),
+})
+
+export const ExportPostpaidStatementPdfResultSchema = z.object({
+	filename: z.string(),
+	pdfBase64: z.string().min(1),
 })
 
 export const AdminListPostpaidStatementsInputSchema = z.object({
@@ -257,11 +286,15 @@ export type PostpaidUsageSubtotal = z.infer<typeof PostpaidUsageSubtotalSchema>
 export type ListPostpaidUsageInput = z.infer<typeof ListPostpaidUsageInputSchema>
 export type ListPostpaidUsageResult = z.infer<typeof ListPostpaidUsageResultSchema>
 export type AdminPostpaidStatement = z.infer<typeof AdminPostpaidStatementSchema>
-export type AdminListPostpaidStatementsInput = z.infer<typeof AdminListPostpaidStatementsInputSchema>
+export type AdminListPostpaidStatementsInput = z.infer<
+	typeof AdminListPostpaidStatementsInputSchema
+>
 export type AdminListPostpaidStatementsResult = z.infer<
 	typeof AdminListPostpaidStatementsResultSchema
 >
-export type AdminSetPostpaidCreditLimitInput = z.infer<typeof AdminSetPostpaidCreditLimitInputSchema>
+export type AdminSetPostpaidCreditLimitInput = z.infer<
+	typeof AdminSetPostpaidCreditLimitInputSchema
+>
 export type AdminSetPostpaidCreditLimitResult = z.infer<
 	typeof AdminSetPostpaidCreditLimitResultSchema
 >

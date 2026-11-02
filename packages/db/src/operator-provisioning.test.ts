@@ -2,9 +2,9 @@ import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 
 import {
-	type PlatformRole,
 	provisionOperator,
 	rotateOperatorPassword,
+	type PlatformRole,
 } from "./operator-provisioning.ts"
 
 type UserRow = {

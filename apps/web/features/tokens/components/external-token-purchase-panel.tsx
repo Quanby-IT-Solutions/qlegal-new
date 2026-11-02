@@ -166,7 +166,7 @@ export function ExternalTokenPurchasePanel({
 			<p className="text-muted-foreground text-xs leading-relaxed">
 				Transfer the amount below to any of Quanby&apos;s bank accounts, then upload your receipt.{" "}
 				{isStatement
-					? "The statement is marked paid once Quanby confirms the transfer."
+					? "Quanby records what arrived; any remaining balance stays on your statement until paid in full."
 					: "Your Qredits are added once Quanby confirms the transfer."}
 			</p>
 			<QuanbyBankAccountsList amountDuePhp={status.amountPhp} />
@@ -221,7 +221,11 @@ export function ExternalTokenPurchasePanel({
 						disabled={busy}
 						onClick={() => void handleCancel()}
 					>
-						{cancel.isPending ? "Cancelling…" : isStatement ? "Cancel bank transfer" : "Cancel purchase"}
+						{cancel.isPending
+							? "Cancelling…"
+							: isStatement
+								? "Cancel bank transfer"
+								: "Cancel purchase"}
 					</Button>
 				</div>
 			</form>

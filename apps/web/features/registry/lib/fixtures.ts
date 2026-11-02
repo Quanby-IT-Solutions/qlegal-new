@@ -1,9 +1,14 @@
 import {
+	enpRemarksForNotarialBook,
+	NOTARIAL_BOOK_ADDRESS_MISSING,
+	NOTARIAL_BOOK_ID_TYPE_MISSING,
 	parseDocumentNoFromActNumber,
+	resolvePartyGovernmentIdType,
 	type EnbAccessRequest,
 	type RegistryAct as RegistryActApi,
 } from "@repo/contracts"
 
+import { formatRegistryCsvFee } from "./format-registry-fees-charged"
 import { formatScEntryNo } from "./sc-entry-number"
 import { scNotarialActLabel } from "./sc-notarial-act-labels"
 
@@ -55,6 +60,8 @@ export const REGISTRY_SC_ENVIRONMENT_LABELS: Record<RegistryScEnvironment, strin
 export interface RegistryPrincipal {
 	name: string
 	role: string
+	/** Home address from the principal's profile. Null when none is on file. */
+	address?: string | null
 }
 
 export interface RegistryAct {
@@ -79,6 +86,13 @@ export interface RegistryAct {
 	documentTitle: string
 	actType: RegistryActType
 	fee: number
+	/**
+	 * Stored quote fee. Null when the row has no quote.
+	 * Omitted on older fixtures, which then use `fee`.
+	 */
+	quotedFeePhp?: number | null
+	/** DST pesos on that quote. Null or omitted when none was stored. */
+	edstAmountPhp?: number | null
 	/** ENP note. Null when the quote left remarks blank. */
 	feeRemarks: string | null
 	scSync: SCSyncStatus
@@ -106,7 +120,11 @@ export interface RegistryAct {
 	notarizationLocation: string | null
 	/** Client places of signing. Used when no session location was verified. */
 	partySigningLocations?: string[]
+	/** Date and place entered at upload when the document was already signed. */
+	preSignedFacts?: { signedAt: string | null; signedLocation: string | null }[]
 	principals: RegistryPrincipal[]
+	/** Witness home addresses keyed by lowercase name. Absent when that witness has none on file. */
+	witnessAddressByName?: Record<string, string>
 	/** Principal ENB e-signatures from the live session (Rule §4). */
 	principalEnbSignatures: {
 		signerName: string
@@ -164,9 +182,24 @@ export function notarizedPdfDownloadFilename(
 		: `${safe}-notarized.pdf`
 }
 
+/** On-screen ENP remarks. An explicit note wins; a notarized act with none shows Completed. */
+export function formatLedgerEnpRemarks(
+	act: Pick<RegistryAct, "completionStatus" | "feeRemarks">
+): string {
+	const status = act.completionStatus === "completed" ? "notarized" : act.completionStatus
+	return enpRemarksForNotarialBook({
+		status,
+		remark: act.feeRemarks,
+		empty: "—",
+	})
+}
+
+/** Mid-session placeholder. A cancelled session keeps the reason recorded on the appointment. */
+const MID_SESSION_INCOMPLETE_REASON = "Awaiting end of notarization session"
+
 /**
- * SC col. 10 / CSV “Not Completed — Reasons”: incomplete circumstances, or void + reason.
- * Used by PDF ledger export and CSV export so both stay aligned.
+ * SC col. 10 / CSV “Not Completed — Reasons”: incomplete circumstances, void, or cancelled.
+ * A notarized act with no explicit ENP remark shows Completed.
  */
 export function formatNotCompletedReasons(
 	act: Pick<
@@ -176,17 +209,33 @@ export function formatNotCompletedReasons(
 		| "incompleteCircumstances"
 		| "voidReason"
 		| "voidRequestReason"
+		| "appointmentStatus"
+		| "appointmentCancelReason"
 		| "scSync"
 		| "scFailureReason"
 		| "pdfUploadPending"
+		| "feeRemarks"
 	>
 ): string {
 	if (act.completionStatus === "void") {
 		const reason = act.voidReason?.trim() || act.voidRequestReason?.trim()
 		return reason ? `Void. Reason: ${reason}` : "Void"
 	}
+	if (act.appointmentStatus === "cancelled") {
+		const reason =
+			act.appointmentCancelReason?.trim() ||
+			(act.incompleteReason?.trim() === MID_SESSION_INCOMPLETE_REASON
+				? ""
+				: act.incompleteReason?.trim()) ||
+			act.incompleteCircumstances?.trim() ||
+			""
+		return reason ? `Cancelled. Reason: ${reason}` : "Cancelled"
+	}
 	if (act.completionStatus === "incomplete") {
-		const reason = act.incompleteReason?.trim()
+		const reason =
+			act.incompleteReason?.trim() === MID_SESSION_INCOMPLETE_REASON
+				? ""
+				: act.incompleteReason?.trim()
 		const circumstances = act.incompleteCircumstances?.trim()
 		if (reason && circumstances) return `${reason}. Circumstances: ${circumstances}`
 		if (reason) return reason
@@ -199,7 +248,9 @@ export function formatNotCompletedReasons(
 	if (act.pdfUploadPending) {
 		return "Not completed: notarized electronic document pending upload to ENF"
 	}
-	return "Act completed"
+	const explicitRemark = act.feeRemarks?.trim() ?? ""
+	if (explicitRemark) return explicitRemark
+	return enpRemarksForNotarialBook({ status: "completed", remark: null, empty: "—" })
 }
 
 export function generateCsvContent(acts: RegistryAct[]): string {
@@ -218,11 +269,47 @@ export function generateCsvContent(acts: RegistryAct[]): string {
 		"Inspect / Copy / CTC Requests",
 	].join(",")
 	const rows = acts.map(a => {
-		const principals = a.principals.map(p => p.name).join("; ")
-		const witnesses = a.witnesses.join("; ")
-		const identity = a.principals
-			.map(p => `${p.name}: ${p.role || "on file"}`)
-			.concat(a.witnesses.map(w => `${w}: on file`))
+		const principals = a.principals
+			.map(p => {
+				const name = p.name.trim()
+				if (!name) return null
+				const address = p.address?.trim() || NOTARIAL_BOOK_ADDRESS_MISSING
+				return `${name}, ${address}`
+			})
+			.filter(Boolean)
+			.join("; ")
+		const witnesses = a.witnesses
+			.map(name => {
+				const trimmed = name.trim()
+				if (!trimmed) return null
+				const address = a.witnessAddressByName?.[trimmed.toLowerCase()]?.trim() || "—"
+				return `${trimmed}, ${address}`
+			})
+			.filter(Boolean)
+			.join("; ")
+		const principalNames = a.principals.map(p => p.name.trim()).filter(Boolean)
+		const witnessNames = a.witnesses.map(w => w.trim()).filter(Boolean)
+		const identity = [
+			...a.principals.map(p => {
+				const name = p.name.trim()
+				if (!name) return null
+				const idType =
+					resolvePartyGovernmentIdType(
+						a.partyIdentityEvidence,
+						name,
+						"principal",
+						principalNames
+					) ?? NOTARIAL_BOOK_ID_TYPE_MISSING
+				return `${name}: ${idType}`
+			}),
+			...witnessNames.map(name => {
+				const idType =
+					resolvePartyGovernmentIdType(a.partyIdentityEvidence, name, "witness", witnessNames) ??
+					NOTARIAL_BOOK_ID_TYPE_MISSING
+				return `${name}: ${idType}`
+			}),
+		]
+			.filter(Boolean)
 			.join("; ")
 		const mode =
 			a.sessionMode === "in_person" ? "IEN" : a.sessionMode === "hybrid" ? "Hybrid" : "REN"
@@ -233,6 +320,16 @@ export function generateCsvContent(acts: RegistryAct[]): string {
 					`${r.requestType}${r.certifiedTrueCopy ? " (CTC)" : ""}: ${r.requesterName} — ${r.outcome}`
 			)
 			.join(" | ")
+		const listed = a.location?.trim() ?? ""
+		const place =
+			a.notarizationLocation?.trim() ||
+			(listed && listed !== "—" && listed !== "-" && !listed.startsWith("Book ") ? listed : "") ||
+			""
+		const philippinesStatement = /embassy|consular|honorary consul|extraterritorial/i.test(place)
+			? `Party is abroad (${place})`
+			: place
+				? `All parties are within the Philippines; ${place}`
+				: "All parties are within the Philippines"
 		return [
 			displayEntryNumber(a),
 			scNotarialActLabel(a.actType),
@@ -241,8 +338,8 @@ export function generateCsvContent(acts: RegistryAct[]): string {
 			principals,
 			witnesses,
 			identity,
-			String(a.fee),
-			a.notarizationLocation ?? a.location ?? "",
+			formatRegistryCsvFee(a),
+			philippinesStatement,
 			mode,
 			incomplete,
 			access,

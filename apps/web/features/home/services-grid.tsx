@@ -71,10 +71,7 @@ const servicesJsonLd = {
 	})),
 }
 
-export function ServicesGrid(_props: {
-	isLoggedIn?: boolean
-	homeHref?: HomeHref
-}) {
+export function ServicesGrid(_props: { isLoggedIn?: boolean; homeHref?: HomeHref }) {
 	return (
 		<section
 			id="services"

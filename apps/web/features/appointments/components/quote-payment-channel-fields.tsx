@@ -3,9 +3,9 @@
 import * as React from "react"
 
 import {
-	WAIVED_FEE_PLATFORM_BALANCE_MESSAGE,
 	EXTERNAL_PAYMENT_METHOD_LABELS,
 	ExternalPaymentDetailsSchema,
+	WAIVED_FEE_PLATFORM_BALANCE_MESSAGE,
 	type ClientBillingAvailableCompany,
 	type ExternalPaymentDetails,
 	type ExternalPaymentMethod,
@@ -154,8 +154,7 @@ export const RETAINER_REQUIRED_FOR_BILLING_MESSAGE =
 export const RETAINER_EXCEEDS_REMAINING_MESSAGE =
 	"Document fees exceed the retainer remaining this month."
 
-export const BILLING_COMPANY_REQUIRED_MESSAGE =
-	"Select a billing company with a monthly retainer."
+export const BILLING_COMPANY_REQUIRED_MESSAGE = "Select a billing company with a monthly retainer."
 
 function billingCompanySelectLabel(company: ClientBillingAvailableCompany): string {
 	const remaining = company.activeRetainer.remainingPhp.toLocaleString("en-PH")
@@ -289,9 +288,7 @@ export function QuotePaymentChannelFields({
 			? `No company with a monthly retainer yet. Grant a company under Billing accounts, then send the quote.`
 			: "Select the company whose monthly retainer covers this quote."
 
-	const selectedBillingCompany = availableCompanies.find(
-		company => company.id === billingCompanyId
-	)
+	const selectedBillingCompany = availableCompanies.find(company => company.id === billingCompanyId)
 
 	return (
 		<fieldset className="space-y-3 rounded-lg border p-3" disabled={disabled}>
@@ -356,9 +353,7 @@ export function QuotePaymentChannelFields({
 						<RadioGroupItem value="waived" aria-label="Waive notarial fee" className="mt-0.5" />
 						<span>
 							<span className="font-medium">Waive notarial fee</span>
-							<span className="text-muted-foreground block text-xs">
-								Nothing is collected.
-							</span>
+							<span className="text-muted-foreground block text-xs">Nothing is collected.</span>
 						</span>
 					</label>
 				) : null}
@@ -373,7 +368,9 @@ export function QuotePaymentChannelFields({
 							disabled={!canUseBilling && !companiesLoading}
 						/>
 						<span>
-							<span className="font-medium">Billing arrangement (paid outside {brand.shortName})</span>
+							<span className="font-medium">
+								Billing arrangement (paid outside {brand.shortName})
+							</span>
 							<span className="text-muted-foreground block text-xs">{billingHint}</span>
 						</span>
 					</label>

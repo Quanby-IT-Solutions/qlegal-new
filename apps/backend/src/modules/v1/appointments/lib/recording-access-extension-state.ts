@@ -1,0 +1,177 @@
+import { ORPCError } from "@orpc/server"
+
+import {
+	RECORDING_DEFAULT_ACCESS_DAYS,
+	RECORDING_EXTENSION_ACCESS_DAYS,
+	type RecordingAccessExtensionSummary,
+} from "@repo/contracts"
+import type { paymentIntents } from "@repo/db/schema"
+
+type PaymentIntentRow = typeof paymentIntents.$inferSelect
+
+export const RECORDING_ACCESS_EXTENSION_BRAND_LABEL = "Bank transfer to Quanby"
+
+/** Metadata on `recording_access_extension` intents with `provider = "external"`. */
+export type RecordingAccessExtensionMetadata = {
+	appointmentId?: string
+	fileObjectId?: string
+	paymentBrandLabel?: string
+	proofFileObjectId?: string | null
+	referenceNo?: string | null
+	proofSubmittedAt?: string | null
+	rejectionReason?: string | null
+	rejectedAt?: string | null
+	rejectedByUserId?: string | null
+	confirmedByUserId?: string | null
+	confirmedAt?: string | null
+}
+
+export function isRecordingAccessExtension(
+	intent: Pick<PaymentIntentRow, "provider" | "purpose"> | null | undefined
+): boolean {
+	return intent?.provider === "external" && intent.purpose === "recording_access_extension"
+}
+
+export function recordingAccessExtensionMetadata(
+	intent: Pick<PaymentIntentRow, "metadata">
+): RecordingAccessExtensionMetadata {
+	const meta = intent.metadata
+	return meta && typeof meta === "object" ? (meta as RecordingAccessExtensionMetadata) : {}
+}
+
+export function recordingAccessExtensionSummary(
+	intent: PaymentIntentRow | null
+): RecordingAccessExtensionSummary | null {
+	if (!intent || !isRecordingAccessExtension(intent)) return null
+	const meta = recordingAccessExtensionMetadata(intent)
+	const hasProof = Boolean(meta.proofFileObjectId)
+	const proofStatus =
+		intent.status === "succeeded"
+			? "confirmed"
+			: intent.status === "processing" && hasProof
+				? "submitted"
+				: meta.rejectionReason
+					? "rejected"
+					: "awaiting_proof"
+	return {
+		proofStatus,
+		referenceNo: meta.referenceNo ?? null,
+		proofSubmittedAt: meta.proofSubmittedAt ?? null,
+		rejectionReason: meta.rejectionReason ?? null,
+		hasProof,
+	}
+}
+
+function requireRecordingAccessExtension(intent: PaymentIntentRow | null): {
+	intent: PaymentIntentRow
+	meta: RecordingAccessExtensionMetadata
+} {
+	if (!intent || !isRecordingAccessExtension(intent)) {
+		throw new ORPCError("BAD_REQUEST", {
+			message: "This payment is not a recording access extension",
+		})
+	}
+	return { intent, meta: recordingAccessExtensionMetadata(intent) }
+}
+
+/** User uploaded proof: pending → processing. */
+export function applyRecordingAccessExtensionProofSubmission(
+	current: PaymentIntentRow | null,
+	input: { proofFileObjectId: string; referenceNo: string },
+	now: Date
+): { status: "processing"; metadata: RecordingAccessExtensionMetadata } {
+	const { intent, meta } = requireRecordingAccessExtension(current)
+	if (intent.status === "processing") {
+		throw new ORPCError("BAD_REQUEST", {
+			message: "Your proof of payment is already waiting for Quanby to confirm",
+		})
+	}
+	if (intent.status !== "pending") {
+		throw new ORPCError("BAD_REQUEST", { message: "This request can no longer be updated" })
+	}
+	return {
+		status: "processing",
+		metadata: {
+			...meta,
+			proofFileObjectId: input.proofFileObjectId,
+			referenceNo: input.referenceNo.trim(),
+			proofSubmittedAt: now.toISOString(),
+			rejectionReason: null,
+			rejectedAt: null,
+			rejectedByUserId: null,
+		},
+	}
+}
+
+/** Admin rejected the proof: processing → pending so the user can resubmit. */
+export function applyRecordingAccessExtensionProofRejection(
+	current: PaymentIntentRow | null,
+	input: { reason: string; rejectedByUserId: string },
+	now: Date
+): { status: "pending"; metadata: RecordingAccessExtensionMetadata } {
+	const { intent, meta } = requireRecordingAccessExtension(current)
+	if (intent.status !== "processing" || !meta.proofFileObjectId) {
+		throw new ORPCError("BAD_REQUEST", { message: "There is no submitted proof to reject" })
+	}
+	return {
+		status: "pending",
+		metadata: {
+			...meta,
+			proofFileObjectId: null,
+			referenceNo: null,
+			proofSubmittedAt: null,
+			rejectionReason: input.reason.trim(),
+			rejectedAt: now.toISOString(),
+			rejectedByUserId: input.rejectedByUserId,
+		},
+	}
+}
+
+export function assertCanConfirmRecordingAccessExtension(
+	current: PaymentIntentRow | null
+): PaymentIntentRow {
+	const { intent, meta } = requireRecordingAccessExtension(current)
+	if (intent.status !== "processing" || !meta.proofFileObjectId) {
+		throw new ORPCError("BAD_REQUEST", {
+			message: "The user has not submitted proof of payment for this extension",
+		})
+	}
+	return intent
+}
+
+export function assertCanCancelRecordingAccessExtension(
+	current: PaymentIntentRow | null
+): PaymentIntentRow {
+	const { intent } = requireRecordingAccessExtension(current)
+	if (intent.status === "processing") {
+		throw new ORPCError("BAD_REQUEST", {
+			message: "Your proof of payment is under review and can't be cancelled",
+		})
+	}
+	if (intent.status !== "pending") {
+		throw new ORPCError("BAD_REQUEST", { message: "This request can no longer be cancelled" })
+	}
+	return intent
+}
+
+/** Default access window from linkedAt, or stored accessUntil override. */
+export function resolveRecordingAccessUntil(args: {
+	linkedAt: Date
+	accessUntil: Date | null | undefined
+	now?: Date
+}): Date {
+	if (args.accessUntil instanceof Date && !Number.isNaN(args.accessUntil.getTime())) {
+		return args.accessUntil
+	}
+	const until = new Date(args.linkedAt.getTime())
+	until.setDate(until.getDate() + RECORDING_DEFAULT_ACCESS_DAYS)
+	return until
+}
+
+/** On confirm: max(now, currentAccessUntil) + 365 days. */
+export function computeExtendedAccessUntil(currentAccessUntil: Date, now: Date = new Date()): Date {
+	const base = currentAccessUntil.getTime() > now.getTime() ? currentAccessUntil : now
+	const next = new Date(base.getTime())
+	next.setDate(next.getDate() + RECORDING_EXTENSION_ACCESS_DAYS)
+	return next
+}

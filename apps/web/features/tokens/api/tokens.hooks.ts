@@ -33,6 +33,12 @@ import {
 import { orpcClient } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 
+import {
+	buildPostpaidInvoiceCsvPreview,
+	buildPostpaidInvoicePdfPreview,
+	type PostpaidInvoicePreview,
+} from "../lib/export-postpaid-invoice"
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const tokensApi = () => (orpcClient as any).tokens
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
@@ -395,7 +401,10 @@ export function usePostpaidStatementsQuery(enabled = true, limit = 12, offset = 
 		enabled,
 		staleTime: 30_000,
 		queryFn: async () =>
-			tokensApi().listPostpaidStatements({ limit, offset }) as Promise<ListPostpaidStatementsResult>,
+			tokensApi().listPostpaidStatements({
+				limit,
+				offset,
+			}) as Promise<ListPostpaidStatementsResult>,
 	})
 }
 
@@ -414,18 +423,24 @@ export function usePostpaidUsageQuery(statementId: string | null, limit = 25) {
 	})
 }
 
-export async function downloadPostpaidStatementCsv(statementId: string): Promise<void> {
+export async function fetchPostpaidStatementCsv(
+	statementId: string
+): Promise<PostpaidInvoicePreview> {
 	const result = (await tokensApi().exportPostpaidStatement({ statementId })) as {
 		filename: string
 		csv: string
 	}
-	const blob = new Blob([result.csv], { type: "text/csv;charset=utf-8" })
-	const url = URL.createObjectURL(blob)
-	const link = document.createElement("a")
-	link.href = url
-	link.download = result.filename
-	link.click()
-	URL.revokeObjectURL(url)
+	return buildPostpaidInvoiceCsvPreview(result.filename, result.csv)
+}
+
+export async function fetchPostpaidStatementPdf(
+	statementId: string
+): Promise<PostpaidInvoicePreview> {
+	const result = (await tokensApi().exportPostpaidStatementPdf({ statementId })) as {
+		filename: string
+		pdfBase64: string
+	}
+	return buildPostpaidInvoicePdfPreview(result.filename, result.pdfBase64)
 }
 
 const POSTPAID_EVENTS = [
@@ -475,7 +490,9 @@ export function useCreatePostpaidReloadRequestMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
 		mutationFn: async (requestedTokens: number) =>
-			tokensApi().createPostpaidReloadRequest({ requestedTokens }) as Promise<PostpaidReloadRequest>,
+			tokensApi().createPostpaidReloadRequest({
+				requestedTokens,
+			}) as Promise<PostpaidReloadRequest>,
 		onSuccess: () => queryClient.invalidateQueries({ queryKey: POSTPAID_QUERY_KEY }),
 	})
 }
@@ -602,12 +619,14 @@ function invalidateAdminExternalPurchases(queryClient: ReturnType<typeof useQuer
 export function useAdminConfirmExternalTokenPurchaseMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (paymentIntentId: string) =>
-			tokensApi().adminConfirmExternalPurchase({
-				paymentIntentId,
-			}) as Promise<AdminExternalTokenPurchase>,
+		mutationFn: async (input: { paymentIntentId: string; amountReceivedPhp?: number }) =>
+			tokensApi().adminConfirmExternalPurchase(input) as Promise<AdminExternalTokenPurchase>,
 		onSuccess: async () => {
 			await invalidateAdminExternalPurchases(queryClient)
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: ["tokens", "postpaid"] }),
+				queryClient.invalidateQueries({ queryKey: ["tokens", "balance"] }),
+			])
 		},
 	})
 }

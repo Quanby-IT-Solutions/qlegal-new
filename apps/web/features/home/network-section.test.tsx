@@ -17,7 +17,9 @@ describe("EventsGrid", () => {
 		render(<EventsGrid />)
 
 		expect(screen.getByRole("heading", { name: "Webinars" })).toBeInTheDocument()
-		expect(screen.queryByRole("heading", { name: "Join us at these events" })).not.toBeInTheDocument()
+		expect(
+			screen.queryByRole("heading", { name: "Join us at these events" })
+		).not.toBeInTheDocument()
 		expect(screen.queryByText(/October 14, 2026|October 19, 2026/)).not.toBeInTheDocument()
 	})
 })

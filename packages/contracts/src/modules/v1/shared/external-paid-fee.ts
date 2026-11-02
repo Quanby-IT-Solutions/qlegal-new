@@ -26,7 +26,8 @@ export function platformFeePhpFromQuoteLines(
 ): number {
 	return lineItems.reduce(
 		(sum, line) =>
-			sum + resolveQuotedFeeAndEdst(line.feePhp, line.edstCount ?? 0, line.edstAmountPhp ?? 0).feePhp,
+			sum +
+			resolveQuotedFeeAndEdst(line.feePhp, line.edstCount ?? 0, line.edstAmountPhp ?? 0).feePhp,
 		0
 	)
 }

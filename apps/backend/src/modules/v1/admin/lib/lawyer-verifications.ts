@@ -145,12 +145,7 @@ export async function rejectLawyerVerification(
 			lawyerVerificationRejectionReason: reason.trim(),
 			updatedAt: now,
 		})
-		.where(
-			and(
-				eq(enpProfiles.userId, userId),
-				eq(enpProfiles.lawyerVerificationStatus, "pending")
-			)
-		)
+		.where(and(eq(enpProfiles.userId, userId), eq(enpProfiles.lawyerVerificationStatus, "pending")))
 		.returning({ userId: enpProfiles.userId })
 	if (!updated) {
 		throw new ORPCError("BAD_REQUEST", { message: "Only pending verifications can be rejected." })

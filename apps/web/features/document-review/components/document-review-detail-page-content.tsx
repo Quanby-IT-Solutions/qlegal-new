@@ -36,6 +36,7 @@ import {
 	useBookingQuotePaymentStatusQuery,
 } from "@/features/appointments/api/appointments.hooks"
 import { AppointmentEnpChangeRequestPanel } from "@/features/appointments/components/appointment-enp-change-request-panel"
+import { AppointmentPaymentReceiptDisclosure } from "@/features/appointments/components/appointment-payment-receipt-disclosure"
 import { ClientCancelAppointmentButton } from "@/features/appointments/components/client-cancel-appointment-button"
 import { EnpCancelAppointmentButton } from "@/features/appointments/components/enp-cancel-appointment-button"
 import { ExternalPaidQuoteStatement } from "@/features/appointments/components/external-paid-quote-statement"
@@ -55,22 +56,39 @@ import {
 	buildIenSignHref,
 	viewerIsHybridIenBookingClient,
 } from "@/features/appointments/lib/meeting-access"
+import {
+	availableDocumentsHref,
+	enpShouldLeaveOpenPoolDetail,
+} from "@/features/available-documents/lib/available-documents-route"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { ClientIenSignActions } from "@/features/document-review/components/client-ien-sign-actions"
-import { useSessionStartBlockedByEdst } from "@/features/edst/api/edst.hooks"
+import {
+	useSessionStartBlockedByEdst,
+	useSessionStartBlockedByUnreviewedDetails,
+} from "@/features/edst/api/edst.hooks"
 import { EdstDetailsCard } from "@/features/edst/components/edst-details-card"
-import { EDST_SESSION_START_BLOCKED_TITLE } from "@/features/edst/lib/edst-session-start-gate"
+import {
+	EDST_SESSION_START_BLOCKED_TITLE,
+	VIEW_DETAILS_REVIEW_REQUIRED_TITLE,
+} from "@/features/edst/lib/edst-session-start-gate"
 import { DmPeerChatSheet } from "@/features/messages/components/dm-peer-chat-sheet"
 import { DmPeerUnreadBadge } from "@/features/messages/components/dm-peer-unread-badge"
+import { useRefetchOnSocketReconnect } from "@/features/realtime/hooks/use-refetch-on-socket-reconnect"
+import { shouldApplyRealtimeEvent } from "@/features/realtime/lib/realtime-event-guard"
+import { NextStepBanner } from "@/features/session-flow/components/next-step-banner"
+import {
+	clientReviewNextStep,
+	enpReviewNextStep,
+	OPEN_QCHAT_ACTION,
+} from "@/features/session-flow/lib/next-step-guidance"
 
 import {
-	useAcceptAssignedEnpMutation,
 	useCancelDocumentReviewRequestMutation,
 	useClaimDocumentReviewRequestMutation,
 	useDocumentReviewClientKycIdQuery,
 	useDocumentReviewRequestQuery,
 } from "../api/document-review.hooks"
-import { assignedEnpRoleLabel, clientMustDecideAssignedEnp } from "../lib/client-enp-decision"
+import { assignedEnpRoleLabel } from "../lib/client-enp-decision"
 import {
 	formatBytes,
 	formatSlotIso,
@@ -92,7 +110,6 @@ import {
 } from "../lib/ren-signer-meeting-schedules"
 import { ConsultationScheduleSummary } from "./consultation-schedule-summary"
 import { ContactDetailsCard } from "./contact-details-card"
-import { DenyAssignedEnpDialog } from "./deny-assigned-enp-dialog"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
 import { DocumentReviewDetailSkeleton } from "./document-review-detail-skeleton"
 import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
@@ -101,6 +118,7 @@ import { IenSessionLaunchDialog } from "./ien-session-launch-dialog"
 import { MarketplaceOfferCountdown } from "./marketplace-offer-countdown"
 import { RejectReviewDialog } from "./reject-review-dialog"
 import { SendReviewQuoteDialog } from "./send-review-quote-dialog"
+import { SigningPartyStatusList } from "./signing-party-status-list"
 import { SplitRenChildMeetingActions } from "./split-ren-child-meeting-actions"
 import {
 	canUploadReviewFileVersion,
@@ -165,7 +183,32 @@ function renRecordingSummary(request: DocumentReviewRequest): string | null {
 	return "No"
 }
 
+function SigningPartiesOnRequest({ request }: { request: DocumentReviewRequest }) {
+	const files = request.files.filter(file => {
+		if (file.removedReason?.trim()) return false
+		return (file.clientSigningDetails?.parties.length ?? 0) > 0
+	})
+	if (files.length === 0) return null
+	return (
+		<div className="space-y-3">
+			{files.map(file => (
+				<SigningPartyStatusList
+					key={file.fileObjectId}
+					heading={files.length > 1 ? (file.displayName ?? "Document") : "Signing parties"}
+					parties={file.clientSigningDetails?.parties ?? []}
+					notarizationMode={file.clientSigningDetails?.notarizationMode}
+					signingMode={file.clientSigningMode ?? file.signingMode ?? request.signingMode ?? "live"}
+				/>
+			))}
+		</div>
+	)
+}
+
 function requestTotalPhp(request: DocumentReviewRequest): number | null {
+	// A consultation carries its duration-based estimate (₱50 / 30 min) on the request from
+	// upload time, before the ENP has quoted anything. Money shows only once a quote was
+	// actually sent — the same rule the client transactions list applies to its Amount column.
+	if (!request.quoteSentAt) return null
 	if (typeof request.quoteTotalPhp === "number" && request.quoteTotalPhp > 0) {
 		return request.quoteTotalPhp
 	}
@@ -217,21 +260,22 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		requestPreview?.approvedPath === "meeting" ? requestPreview.approvedAppointmentId : null,
 		Boolean(
 			requestPreview &&
-				requestPreview.status === "approved" &&
-				requestPreview.approvedPath === "meeting" &&
-				requestPreview.sessionMode === "remote" &&
-				(requestPreview.appointmentPurpose ?? "notarization") !== "consultation"
+			requestPreview.status === "approved" &&
+			requestPreview.approvedPath === "meeting" &&
+			requestPreview.sessionMode === "remote" &&
+			(requestPreview.appointmentPurpose ?? "notarization") !== "consultation"
 		)
 	)
-	const edstBlocksOpenIen = useSessionStartBlockedByEdst(
+	const edstBlocksOpenIen = useSessionStartBlockedByUnreviewedDetails(
 		"documentReviewRequest",
 		requestPreview?.id,
 		Boolean(
 			requestPreview &&
-				requestPreview.status === "approved" &&
-				requestPreview.approvedPath === "quicksign" &&
-				(requestPreview.appointmentPurpose ?? "notarization") !== "consultation"
-		)
+			requestPreview.status === "approved" &&
+			requestPreview.approvedPath === "quicksign" &&
+			(requestPreview.appointmentPurpose ?? "notarization") !== "consultation"
+		),
+		requestPreview?.detailsReviewedAt
 	)
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
@@ -239,10 +283,8 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const kycQ = useDocumentReviewClientKycIdQuery(reviewRequestId, { enabled: isEnp })
 	const cancelMutation = useCancelDocumentReviewRequestMutation()
 	const claimMutation = useClaimDocumentReviewRequestMutation()
-	const acceptEnpMutation = useAcceptAssignedEnpMutation()
 	const [reviewQuoteOpen, setReviewQuoteOpen] = React.useState(false)
 	const [sendQuoteOpen, setSendQuoteOpen] = React.useState(false)
-	const [denyEnpOpen, setDenyEnpOpen] = React.useState(false)
 	const [declineOpen, setDeclineOpen] = React.useState(false)
 	const [quicksignBusy, setQuicksignBusy] = React.useState(false)
 	const [chatOpen, setChatOpen] = React.useState(false)
@@ -255,6 +297,8 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	React.useEffect(() => {
 		return subscribeQlegalEvent("document-review:updated", payload => {
 			if (payload.reviewRequestId !== reviewRequestId) return
+			// SE-5: duplicate and out-of-order deliveries are dropped by eventId/version.
+			if (!shouldApplyRealtimeEvent(`document-review:${reviewRequestId}`, payload)) return
 			void refetchReviewRequest()
 		})
 	}, [refetchReviewRequest, reviewRequestId])
@@ -264,6 +308,9 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			void refetchReviewRequest()
 		})
 	}, [refetchReviewRequest])
+
+	// SE-5: events emitted while the socket was down are gone; converge on reconnect.
+	useRefetchOnSocketReconnect(() => void refetchReviewRequest())
 
 	const request = requestQ.data
 	const quotePaymentStatusQ = useBookingQuotePaymentStatusQuery(
@@ -312,6 +359,9 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		if (!approvedMeetingAppointmentId) return
 		return subscribeQlegalEvent("appointments:updated", payload => {
 			if (payload.appointmentId !== approvedMeetingAppointmentId) return
+			if (!shouldApplyRealtimeEvent(`appointment:${approvedMeetingAppointmentId}`, payload)) {
+				return
+			}
 			void refetchApprovedMeeting()
 		})
 	}, [approvedMeetingAppointmentId, refetchApprovedMeeting])
@@ -329,75 +379,24 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 
 	React.useEffect(() => {
 		if (!claimAndQuoteRequested || claimAndQuoteHandledRef.current) return
-		if (profileQ.isPending || requestQ.isPending) return
-
-		if (requestQ.isError || !request) {
-			claimAndQuoteHandledRef.current = true
-			toast.error("Could not open this upload.")
-			clearClaimAndQuoteParam()
-			return
-		}
-
-		if (!isEnp) {
-			claimAndQuoteHandledRef.current = true
-			toast.error("Sign in as a certified Electronic Notary to approve this upload.")
-			clearClaimAndQuoteParam()
-			return
-		}
-
-		const assignedToMe = Boolean(profile?.id && request.enpId === profile.id)
-
-		if (request.status === "open") {
-			claimAndQuoteHandledRef.current = true
-			void claimMutation
-				.mutateAsync({ id: request.id, claimToken: claimTokenFromLink })
-				.then(updated => {
-					const waiting = clientMustDecideAssignedEnp(updated)
-					toast.success(
-						waiting
-							? "Upload approved — waiting for the client to accept you"
-							: "Upload approved — send your quote"
-					)
-					if (!waiting) setSendQuoteOpen(true)
-					void requestQ.refetch()
-				})
-				.catch(error => {
-					// Surfaces the server's reason (e.g. reserved for another notary's
-					// turn) instead of a generic failure that reads like a bug.
-					toast.error(getOrpcMutationErrorMessage(error, "Could not approve upload"))
-				})
-				.finally(() => {
-					clearClaimAndQuoteParam()
-				})
-			return
-		}
+		if (profileQ.isPending) return
 
 		claimAndQuoteHandledRef.current = true
-
-		if (request.status === "pending" && assignedToMe && !clientMustDecideAssignedEnp(request)) {
-			setSendQuoteOpen(true)
-		} else if (request.status === "pending" && assignedToMe) {
-			toast.message("Waiting for the client to accept you before you can send a quote.")
-		} else if (assignedToMe) {
-			toast.message("This upload is already past the quote step.")
-		} else {
-			toast.error("This upload is no longer available for approval.")
+		if (isEnp) {
+			router.replace(availableDocumentsHref(reviewRequestId) as Route)
+			return
 		}
+
+		toast.error("Sign in as a certified Electronic Notary to approve this upload.")
 		clearClaimAndQuoteParam()
-		// Intentionally omit router — run once per claimAndQuote open.
-		// eslint-disable-next-line react-hooks/exhaustive-deps -- one-shot deep-link handler
-	}, [
-		claimAndQuoteRequested,
-		claimMutation,
-		isEnp,
-		profile?.id,
-		profileQ.isPending,
-		request,
-		requestQ,
-		requestQ.isError,
-		requestQ.isPending,
-		reviewRequestId,
-	])
+		// Old claim links redirect ENPs to Available Documents instead of claiming here.
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- one-shot deep-link redirect
+	}, [claimAndQuoteRequested, isEnp, profileQ.isPending, reviewRequestId, router])
+
+	React.useEffect(() => {
+		if (!isEnp || !request || !enpShouldLeaveOpenPoolDetail(request)) return
+		router.replace(availableDocumentsHref(request.id) as Route)
+	}, [isEnp, request, router])
 
 	if (requestQ.isPending) {
 		return <DocumentReviewDetailSkeleton />
@@ -420,6 +419,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 
 	const totalPhp = requestTotalPhp(request)
 	const chatPeerId = isEnp ? request.clientId : (request.enpId ?? null)
+	const clientStep = isEnp ? null : clientReviewNextStep(request)
 	const chatPeerName = isEnp ? request.clientName : (request.enpName ?? "ENP")
 	const showChatButton = Boolean(chatPeerId) && request.status !== "open"
 	const uploadViewer: "client" | "assigned-enp" | "other" = isEnp
@@ -596,17 +596,6 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			: "") ||
 		null
 
-	async function acceptAssignedEnp() {
-		if (acceptEnpMutation.isPending) return
-		try {
-			await acceptEnpMutation.mutateAsync({ id: request.id })
-			toast.success(`You accepted ${request.enpName ?? `this ${assignedEnpRoleLabel(request)}`}`)
-			await requestQ.refetch()
-		} catch (error) {
-			toast.error(getOrpcMutationErrorMessage(error, "Could not accept this notary"))
-		}
-	}
-
 	async function cancelRequest() {
 		try {
 			const updated = await cancelMutation.mutateAsync(request.id)
@@ -630,18 +619,13 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			return
 		}
 		try {
-			const updated = await claimMutation.mutateAsync({
+			await claimMutation.mutateAsync({
 				id: request.id,
 				claimToken: claimTokenFromLink,
 			})
-			const waiting = clientMustDecideAssignedEnp(updated)
-			toast.success(
-				waiting
-					? "Upload approved — waiting for the client to accept you"
-					: "Upload approved — send your quote next"
-			)
+			toast.success("Upload approved — send your quote next")
 			await requestQ.refetch()
-			if (!waiting) setSendQuoteOpen(true)
+			setSendQuoteOpen(true)
 		} catch (error) {
 			toast.error(getOrpcMutationErrorMessage(error, "Could not approve upload"))
 		}
@@ -671,14 +655,6 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				open={reviewQuoteOpen}
 				onOpenChange={setReviewQuoteOpen}
 				onResponded={() => void requestQ.refetch()}
-			/>
-			<DenyAssignedEnpDialog
-				request={request}
-				open={denyEnpOpen}
-				onOpenChange={open => {
-					setDenyEnpOpen(open)
-					if (!open) void requestQ.refetch()
-				}}
 			/>
 			<DmPeerChatSheet
 				open={chatOpen}
@@ -746,6 +722,25 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					</div>
 				</div>
 
+				{!isMeetingStopped(approvedMeeting) ? (
+					isEnp ? (
+						<NextStepBanner
+							step={enpReviewNextStep(request, {
+								detailsReviewBlocked: edstBlocksOpenIen || edstBlocksStartRen,
+							})}
+						/>
+					) : profile?.id === request.clientId ? (
+						<NextStepBanner
+							step={clientStep}
+							onAction={
+								clientStep?.action === OPEN_QCHAT_ACTION && chatPeerId
+									? () => setChatOpen(true)
+									: undefined
+							}
+						/>
+					) : null
+				) : null}
+
 				<div className="flex flex-wrap items-center gap-2">
 					{showChatButton ? (
 						<Button
@@ -768,7 +763,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							Review quote
 						</Button>
 					) : null}
-					{isEnp && request.status === "open" ? (
+					{isEnp && request.status === "open" && request.enpId ? (
 						<Button
 							type="button"
 							onClick={() => void approveUpload()}
@@ -788,28 +783,12 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							{claimMutation.isPending ? "Approving…" : "Approve"}
 						</Button>
 					) : null}
-					{!isEnp && clientMustDecideAssignedEnp(request) ? (
-						<>
-							<Button
-								type="button"
-								onClick={() => void acceptAssignedEnp()}
-								disabled={acceptEnpMutation.isPending}
-							>
-								{acceptEnpMutation.isPending
-									? "Accepting…"
-									: `Accept ${assignedEnpRoleLabel(request)}`}
-							</Button>
-							<Button type="button" variant="outline" onClick={() => setDenyEnpOpen(true)}>
-								Deny {assignedEnpRoleLabel(request)}
-							</Button>
-						</>
-					) : null}
-					{isEnp && request.status === "pending" && clientMustDecideAssignedEnp(request) ? (
-						<span className="text-muted-foreground text-xs">
-							Waiting for the client to accept you
+					{!isEnp && request.status === "pending" && request.enpId ? (
+						<span className="text-muted-foreground text-sm">
+							{`${request.enpName ?? `Your ${assignedEnpRoleLabel(request)}`} approved this upload and will send a quote next.`}
 						</span>
 					) : null}
-					{isEnp && request.status === "pending" && !clientMustDecideAssignedEnp(request) ? (
+					{isEnp && request.status === "pending" ? (
 						<Button type="button" onClick={() => setSendQuoteOpen(true)}>
 							Send quote
 						</Button>
@@ -911,10 +890,16 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							type="button"
 							onClick={() => void openIenSession()}
 							disabled={quicksignBusy || edstBlocksOpenIen}
-							title={edstBlocksOpenIen ? EDST_SESSION_START_BLOCKED_TITLE : undefined}
+							title={edstBlocksOpenIen ? VIEW_DETAILS_REVIEW_REQUIRED_TITLE : undefined}
 						>
 							{quicksignBusy ? "Opening..." : "Open IEN session"}
 						</Button>
+					) : null}
+					{canOpenIen && edstBlocksOpenIen ? (
+						<span className="text-muted-foreground text-xs">
+							{VIEW_DETAILS_REVIEW_REQUIRED_TITLE} Save the eDST details below to enable the
+							session.
+						</span>
 					) : null}
 					{!isEnp && ["open", "pending", "quote_sent"].includes(request.status) ? (
 						<Button
@@ -1055,14 +1040,12 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 													</p>
 												) : null}
 											</div>
-											{row.feePhp !== null ? (
-												<p className="shrink-0 font-medium">{formatPhp(row.feePhp)}</p>
-											) : null}
 										</button>
 									</li>
 								)
 							})}
 						</ul>
+						<SigningPartiesOnRequest request={request} />
 						{selectedPreview ? (
 							<div className="overflow-hidden rounded-lg border">
 								<DocumentPreviewWithKycPanel
@@ -1116,21 +1099,21 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					enpPhone={viewerIsAssignedEnp ? profile?.phone : null}
 					enpEmail={viewerIsAssignedEnp ? profile?.email : null}
 				>
-					<div className="space-y-1">
-						<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-							Quote
-						</p>
-						<p className="text-sm font-medium">
-							{totalPhp
-								? formatPhp(totalPhp)
-								: typeof request.quoteExternalPaidFeePhp === "number" &&
-									  request.quoteExternalPaidFeePhp > 0
-									? `Billing arrangement · ${formatPhp(request.quoteExternalPaidFeePhp)}`
-									: request.quoteSentAt
-										? "No notarial fee"
-										: "Not quoted yet"}
-						</p>
-					</div>
+					{request.quoteSentAt ? (
+						<div className="space-y-1">
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+								Quote
+							</p>
+							<p className="text-sm font-medium">
+								{totalPhp
+									? formatPhp(totalPhp)
+									: typeof request.quoteExternalPaidFeePhp === "number" &&
+										  request.quoteExternalPaidFeePhp > 0
+										? `Billing arrangement · ${formatPhp(request.quoteExternalPaidFeePhp)}`
+										: "No notarial fee"}
+							</p>
+						</div>
+					) : null}
 					<div className="space-y-1">
 						<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 							Documents
@@ -1223,6 +1206,17 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						enpName={request.enpName}
 						issuedAt={request.quoteSentAt}
 						canDownload={approvedMeeting?.status === "ended"}
+					/>
+				) : null}
+				{approvedMeeting?.status === "ended" ? (
+					<AppointmentPaymentReceiptDisclosure
+						appointmentId={approvedMeeting.id}
+						appointmentTitle={approvedMeeting.title}
+						status={approvedMeeting.status}
+						variant="compact"
+						presentation="dialog"
+						className="w-full"
+						billingArrangementFeePhp={request.quoteExternalPaidFeePhp}
 					/>
 				) : null}
 				{isEnp && request.status === "quote_sent" && request.quoteAppointmentId ? (

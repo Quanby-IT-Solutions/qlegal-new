@@ -12,10 +12,10 @@
  *
  * envFile defaults to packages/db/.env then apps/backend/.env.
  */
-import { config } from "dotenv"
 import { existsSync } from "node:fs"
-import { resolve, dirname } from "node:path"
+import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { config } from "dotenv"
 import pg from "pg"
 
 const __dirname = dirname(fileURLToPath(import.meta.url))

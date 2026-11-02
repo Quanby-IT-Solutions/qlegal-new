@@ -148,9 +148,7 @@ export class TokensController {
 	async getExternalPurchaseProofUrl(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.tokens.getExternalPurchaseProofUrl).handler(async ({ input, context }) => {
 			const ctx = resolveQlegalAuth(context, session, req)
-			return runOrpcHandler(() =>
-				this.externalPurchases.getProofUrl(ctx, input.paymentIntentId)
-			)
+			return runOrpcHandler(() => this.externalPurchases.getProofUrl(ctx, input.paymentIntentId))
 		})
 	}
 
@@ -171,7 +169,7 @@ export class TokensController {
 			const actorId = session.user?.id
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			return runOrpcHandler(() =>
-				this.externalPurchases.adminConfirm(input.paymentIntentId, actorId)
+				this.externalPurchases.adminConfirm(input.paymentIntentId, actorId, input.amountReceivedPhp)
 			)
 		})
 	}

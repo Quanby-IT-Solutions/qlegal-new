@@ -1705,7 +1705,9 @@ function AdminUserActionsMenu({
 										closeDialog()
 									})
 									.catch((err: unknown) => {
-										toast.error(err instanceof Error ? err.message : "Could not update account type")
+										toast.error(
+											err instanceof Error ? err.message : "Could not update account type"
+										)
 									})
 							}}
 						>

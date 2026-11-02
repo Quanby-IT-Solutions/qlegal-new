@@ -5,6 +5,7 @@ import {
 	ClientBillingAccountIdInputSchema,
 	ClientBillingAccountSchema,
 	ClientBillingEligibilitySchema,
+	ClientBillingRetainerSchema,
 	ClientBillingStatementDetailSchema,
 	ClientBillingStatementIdInputSchema,
 	EndClientBillingRetainerInputSchema,
@@ -19,7 +20,6 @@ import {
 	ListMyClientBillingStatementsInputSchema,
 	ListMyClientBillingStatementsResultSchema,
 	SetClientBillingRetainerInputSchema,
-	ClientBillingRetainerSchema,
 	UpdateClientBillingAccountInputSchema,
 	UpdateClientBillingRetainerCoverageInputSchema,
 } from "./client-billing.schema.js"

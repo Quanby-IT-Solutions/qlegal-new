@@ -9,9 +9,7 @@ describe("DMS submission identity", () => {
 	it("distinguishes different uploads and metadata", () => {
 		expect(dmsSubmissionHash({ files: ["one"] })).not.toBe(dmsSubmissionHash({ files: ["two"] }))
 		expect(dmsSubmissionHash({ note: "A" })).not.toBe(dmsSubmissionHash({ note: "B" }))
-		expect(
-			dmsSubmissionHash({ documents: [{ dmsMetadata: { notarialAct: "Jurat" } }] })
-		).not.toBe(
+		expect(dmsSubmissionHash({ documents: [{ dmsMetadata: { notarialAct: "Jurat" } }] })).not.toBe(
 			dmsSubmissionHash({ documents: [{ dmsMetadata: { notarialAct: "Acknowledgment" } }] })
 		)
 	})

@@ -11,10 +11,12 @@ import { QlegalSessionGuard } from "@/shared/guards/qlegal-session.guard"
 import { RoleGuard } from "@/shared/guards/role.guard"
 
 import { ExternalApiService } from "../external-api/external-api.service"
+import { overallQreditUsage } from "../external-api/lib/qredit-usage"
 import { FirmClientInviteService } from "../firm-client-invite/firm-client-invite.service"
 import { applyCommonScenario, getMockScenario } from "../mock-data/mock-scenario.util"
 import { HypervergeManualReviewSyncService } from "../onboarding/hyperverge-manual-review-sync.service"
 import { AdminService } from "./admin.service"
+import { resolveQreditUsagePeriod } from "./lib/qredit-usage-period"
 
 const TENANT_ADMIN_ROLES = ["admin", "super_admin", "sub_org_admin"] as const
 const ACCOUNTING_OPERATOR_ROLES = ["super_admin", "accounting"] as const
@@ -472,6 +474,68 @@ export class AdminController {
 	async listTokenTransactions() {
 		return implement(v1.admin.listTokenTransactions).handler(async ({ input }) => {
 			return this.service.listTokenTransactions(input)
+		})
+	}
+
+	@Roles(...ACCOUNTING_OPERATOR_ROLES)
+	@Implement(v1.admin.getQreditUsageSummary)
+	async getQreditUsageSummary() {
+		return implement(v1.admin.getQreditUsageSummary).handler(async ({ input }) => {
+			return runOrpcHandler(async () => {
+				const period = resolveQreditUsagePeriod({
+					period: input.period,
+					from: input.from,
+					to: input.to,
+				})
+				const result = await this.externalApi.getQreditUsageSummary({
+					from: period.from,
+					to: period.to,
+					enpId: input.enpId,
+					subOrgId: input.subOrgId,
+					service: input.service,
+					includeUnfinished: input.includeUnfinished,
+					q: input.q,
+				})
+				return {
+					period: { preset: input.period, from: period.from, to: period.to },
+					phpPerQredit: result.phpPerQredit,
+					overall: overallQreditUsage(result.items),
+					items: result.items,
+				}
+			})
+		})
+	}
+
+	@Roles(...ACCOUNTING_OPERATOR_ROLES)
+	@Implement(v1.admin.listQreditUsage)
+	async listQreditUsage() {
+		return implement(v1.admin.listQreditUsage).handler(async ({ input }) => {
+			return runOrpcHandler(async () => {
+				const period = resolveQreditUsagePeriod({
+					period: input.period,
+					from: input.from,
+					to: input.to,
+				})
+				const result = await this.externalApi.listQreditUsage({
+					from: period.from,
+					to: period.to,
+					enpId: input.enpId,
+					subOrgId: input.subOrgId,
+					service: input.service,
+					includeUnfinished: input.includeUnfinished,
+					q: input.q,
+					page: input.page,
+					limit: input.limit,
+				})
+				return {
+					period: { preset: input.period, from: period.from, to: period.to },
+					phpPerQredit: result.phpPerQredit,
+					items: result.items,
+					total: result.total,
+					page: result.page,
+					limit: result.limit,
+				}
+			})
 		})
 	}
 

@@ -4,6 +4,8 @@ import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
+import { Csv01Icon, Loading03Icon, Pdf01Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import { Badge } from "@/core/components/ui/badge"
@@ -29,12 +31,14 @@ import {
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 
 import {
-	downloadPostpaidStatementCsv,
+	fetchPostpaidStatementCsv,
+	fetchPostpaidStatementPdf,
 	usePostpaidRealtimeSync,
 	usePostpaidStatementsQuery,
 	usePostpaidSummaryQuery,
 	usePostpaidUsageQuery,
 } from "../api/tokens.hooks"
+import type { PostpaidInvoicePreview } from "../lib/export-postpaid-invoice"
 import {
 	formatPhpAmount,
 	formatPostpaidDate,
@@ -42,6 +46,7 @@ import {
 	postpaidUsageHref,
 } from "../lib/postpaid-display"
 import { formatQreditsLabel } from "../lib/token-display"
+import { PostpaidInvoicePreviewDialog } from "./postpaid-invoice-preview-dialog"
 
 const CURRENT_PERIOD = "current"
 
@@ -55,12 +60,17 @@ function formatDateTime(iso: string): string {
 	})
 }
 
-/** Every postpaid charge for the open month or a past statement, with subtotals and CSV export. */
-export function PostpaidUsageBreakdown({ initialStatementId }: { initialStatementId: string | null }) {
+/** Every postpaid charge for the open month or a past statement, with invoice CSV/PDF export. */
+export function PostpaidUsageBreakdown({
+	initialStatementId,
+}: {
+	initialStatementId: string | null
+}) {
 	const router = useRouter()
 	const pathname = usePathname()
 	const [statementId, setStatementId] = React.useState<string | null>(initialStatementId)
-	const [downloading, setDownloading] = React.useState(false)
+	const [loadingFormat, setLoadingFormat] = React.useState<"csv" | "pdf" | null>(null)
+	const [preview, setPreview] = React.useState<PostpaidInvoicePreview | null>(null)
 
 	const summaryQ = usePostpaidSummaryQuery()
 	const statementsQ = usePostpaidStatementsQuery(true, 24)
@@ -71,11 +81,12 @@ export function PostpaidUsageBreakdown({ initialStatementId }: { initialStatemen
 	const items = usageQ.data?.pages.flatMap(page => page.items) ?? []
 	const statement = firstPage?.statement ?? null
 	const statements = statementsQ.data?.items ?? []
+	const selectedStatement = statementId
+		? (statements.find(s => s.id === statementId) ?? statement)
+		: null
 
 	const periodLabel = statementId
-		? (statements.find(s => s.id === statementId)?.periodLabel ??
-			statement?.periodLabel ??
-			"Statement")
+		? (selectedStatement?.periodLabel ?? statement?.periodLabel ?? "Invoice")
 		: `This month (unbilled)${summaryQ.data ? ` · ${summaryQ.data.currentPeriodLabel}` : ""}`
 
 	function selectPeriod(value: string | null) {
@@ -84,15 +95,19 @@ export function PostpaidUsageBreakdown({ initialStatementId }: { initialStatemen
 		router.replace((next ? postpaidUsageHref(next) : pathname) as Route, { scroll: false })
 	}
 
-	async function handleDownload() {
+	async function handleView(format: "csv" | "pdf") {
 		if (!statementId) return
-		setDownloading(true)
+		setLoadingFormat(format)
 		try {
-			await downloadPostpaidStatementCsv(statementId)
+			const next =
+				format === "csv"
+					? await fetchPostpaidStatementCsv(statementId)
+					: await fetchPostpaidStatementPdf(statementId)
+			setPreview(next)
 		} catch (err) {
-			toast.error(getOrpcMutationErrorMessage(err, "Could not download the statement."))
+			toast.error(getOrpcMutationErrorMessage(err, "Could not open the invoice."))
 		} finally {
-			setDownloading(false)
+			setLoadingFormat(null)
 		}
 	}
 
@@ -115,7 +130,7 @@ export function PostpaidUsageBreakdown({ initialStatementId }: { initialStatemen
 						</SelectContent>
 					</Select>
 				</div>
-				<div className="flex gap-2">
+				<div className="flex flex-wrap gap-2">
 					<Link
 						href={"/profile?focus=tokens" as Route}
 						className="text-muted-foreground self-center text-sm underline-offset-4 hover:underline"
@@ -123,15 +138,46 @@ export function PostpaidUsageBreakdown({ initialStatementId }: { initialStatemen
 						Back to Qredits
 					</Link>
 					{statementId ? (
-						<Button
-							type="button"
-							variant="outline"
-							size="sm"
-							disabled={downloading}
-							onClick={() => void handleDownload()}
-						>
-							{downloading ? "Preparing…" : "Download CSV"}
-						</Button>
+						<>
+							<Button
+								type="button"
+								variant="outline"
+								size="sm"
+								disabled={loadingFormat !== null}
+								aria-label="View invoice as CSV"
+								onClick={() => void handleView("csv")}
+							>
+								{loadingFormat === "csv" ? (
+									<HugeiconsIcon
+										icon={Loading03Icon}
+										className="size-3.5 animate-spin"
+										strokeWidth={2}
+									/>
+								) : (
+									<HugeiconsIcon icon={Csv01Icon} className="size-3.5" strokeWidth={2} />
+								)}
+								CSV
+							</Button>
+							<Button
+								type="button"
+								variant="outline"
+								size="sm"
+								disabled={loadingFormat !== null}
+								aria-label="View invoice as PDF"
+								onClick={() => void handleView("pdf")}
+							>
+								{loadingFormat === "pdf" ? (
+									<HugeiconsIcon
+										icon={Loading03Icon}
+										className="size-3.5 animate-spin"
+										strokeWidth={2}
+									/>
+								) : (
+									<HugeiconsIcon icon={Pdf01Icon} className="size-3.5" strokeWidth={2} />
+								)}
+								PDF
+							</Button>
+						</>
 					) : null}
 				</div>
 			</div>
@@ -148,7 +194,7 @@ export function PostpaidUsageBreakdown({ initialStatementId }: { initialStatemen
 					<div className="flex flex-wrap items-center gap-2">
 						<CardTitle className="text-base">
 							{firstPage?.periodLabel ?? "Usage"}
-							{statement ? " statement" : " · unbilled so far"}
+							{statement ? " invoice" : " · unbilled so far"}
 						</CardTitle>
 						{statement ? (
 							<Badge variant={postpaidStatusBadge(statement.status).variant}>
@@ -160,18 +206,42 @@ export function PostpaidUsageBreakdown({ initialStatementId }: { initialStatemen
 						<p className="font-poppins text-2xl font-bold tabular-nums">
 							{formatQreditsLabel(firstPage.totalTokens)}{" "}
 							<span className="text-muted-foreground text-base font-medium">
-								· {formatPhpAmount(firstPage.totalPhp)}
+								·{" "}
+								{formatPhpAmount(
+									statement
+										? statement.amountPhp
+										: (summaryQ.data?.unbilledTotalPhp ?? firstPage.totalPhp)
+								)}
 							</span>
 						</p>
 					) : null}
 					{statement ? (
-						<p className="text-muted-foreground text-xs">
-							Issued {formatPostpaidDate(statement.issuedAt)}
-							{statement.dueAt ? ` · due ${formatPostpaidDate(statement.dueAt)}` : ""}
-							{statement.billerooInvoiceReference
-								? ` · invoice ${statement.billerooInvoiceReference}`
-								: ""}
-						</p>
+						<div className="text-muted-foreground space-y-1 text-xs">
+							<p>
+								Invoice{" "}
+								<span className="font-mono">
+									{statement.billerooInvoiceReference ?? statement.id}
+								</span>
+								{" · "}
+								issued {formatPostpaidDate(statement.issuedAt)}
+								{statement.dueAt ? ` · due ${formatPostpaidDate(statement.dueAt)}` : ""}
+								{statement.paidAt ? ` · paid ${formatPostpaidDate(statement.paidAt)}` : ""}
+							</p>
+							{statement.vatPhp > 0 ? (
+								<p className="tabular-nums">
+									{formatPhpAmount(statement.subtotalPhp)} + {formatPhpAmount(statement.vatPhp)}{" "}
+									VAT = {formatPhpAmount(statement.amountPhp)}
+									{statement.amountPaidPhp > 0
+										? ` · ${formatPhpAmount(statement.amountPaidPhp)} paid`
+										: ""}
+									{statement.amountRemainingPhp > 0 &&
+									statement.status !== "settled" &&
+									statement.status !== "void"
+										? ` · ${formatPhpAmount(statement.amountRemainingPhp)} remaining`
+										: ""}
+								</p>
+							) : null}
+						</div>
 					) : (
 						<p className="text-muted-foreground text-xs">
 							Billed on the 1st of next month. Charges your balance covered aren&apos;t listed.
@@ -272,6 +342,14 @@ export function PostpaidUsageBreakdown({ initialStatementId }: { initialStatemen
 					) : null}
 				</CardContent>
 			</Card>
+
+			<PostpaidInvoicePreviewDialog
+				preview={preview}
+				periodLabel={selectedStatement?.periodLabel ?? statement?.periodLabel ?? null}
+				onOpenChange={open => {
+					if (!open) setPreview(null)
+				}}
+			/>
 		</div>
 	)
 }

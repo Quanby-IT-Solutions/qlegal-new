@@ -2,7 +2,6 @@
 
 import { useState } from "react"
 
-import { brand } from "@/core/brand/brand"
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -41,12 +40,16 @@ interface CancelAppointmentDialogProps {
 	appointmentTitle?: string
 	onConfirm: (payload: CancelReasonPayload) => void
 	isPending?: boolean
+	/** @deprecated Fees removed; kept for call-site compat. */
 	isFirstFreeCancellation?: boolean
+	/** @deprecated Fees removed; kept for call-site compat. */
 	cancellationFeePhp?: number
+	/** Succeeded online payment amount that will not be returned. */
 	creditToTokenPhp?: number
 	creditToTokenTokens?: number
-	/** @deprecated Fee is always deferred to next quote; kept for call-site compat. */
+	/** @deprecated Fee is never charged. */
 	requiresCancellationFeePayment?: boolean
+	/** @deprecated Fee is never charged. */
 	deferFeeToNextQuotePhp?: number
 }
 
@@ -56,13 +59,8 @@ export function CancelAppointmentDialog({
 	appointmentTitle,
 	onConfirm,
 	isPending = false,
-	isFirstFreeCancellation = true,
-	cancellationFeePhp = 0,
 	creditToTokenPhp = 0,
-	creditToTokenTokens: _creditToTokenTokens = 0,
-	deferFeeToNextQuotePhp = 0,
 }: CancelAppointmentDialogProps) {
-	const deferredFeePhp = deferFeeToNextQuotePhp > 0 ? deferFeeToNextQuotePhp : cancellationFeePhp
 	const [selectedReason, setSelectedReason] = useState("")
 	const [otherReason, setOtherReason] = useState("")
 
@@ -105,16 +103,7 @@ export function CancelAppointmentDialog({
 					{creditToTokenPhp > 0 ? (
 						<div>
 							Your online payment of <strong>₱{creditToTokenPhp.toLocaleString("en-PH")}</strong>{" "}
-							will be saved to your {brand.shortName} Wallet and applied automatically to your next
-							booking quote.
-						</div>
-					) : null}
-					{isFirstFreeCancellation ? (
-						<div>This is your first cancellation — no fee applies.</div>
-					) : deferredFeePhp > 0 ? (
-						<div>
-							A cancellation fee of ₱{deferredFeePhp.toLocaleString("en-PH")} will be added to your
-							next booking quote. It is not deducted from your saved credit now.
+							will not be returned.
 						</div>
 					) : null}
 					<div>This cannot be undone.</div>

@@ -12,9 +12,7 @@ export async function ensureE2eClientReady(options: { email: string }): Promise<
 				"[e2e setup] CI requires DATABASE_URL (or E2E_DATABASE_URL) to provision client profile"
 			)
 		}
-		console.warn(
-			"[e2e setup] DATABASE_URL unset — skipping client profile / terms provisioning."
-		)
+		console.warn("[e2e setup] DATABASE_URL unset — skipping client profile / terms provisioning.")
 		return
 	}
 

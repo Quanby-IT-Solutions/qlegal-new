@@ -1,5 +1,5 @@
-import { env } from "@/env"
 import { brand } from "@/core/brand/brand"
+import { env } from "@/env"
 
 /** Optional YouTube override for the landing demo. Leave empty to use Mux. */
 export const YOUTUBE_DEMO_ID = ""

@@ -1,6 +1,8 @@
 import { render, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
+import type { Appointment } from "@repo/contracts"
+
 import { ClientTransactionsContent } from "./client-transactions-content"
 
 const nav = vi.hoisted(() => ({
@@ -36,6 +38,11 @@ vi.mock("@/features/appointments/components/principal-ien-signing-content", () =
 vi.mock("@/features/appointments/components/client-cancel-appointment-button", () => ({
 	ClientCancelAppointmentButton: () => null,
 }))
+vi.mock("@/features/appointments/components/appointment-payment-receipt-disclosure", () => ({
+	AppointmentPaymentReceiptDisclosure: ({ appointmentId }: { appointmentId: string }) => (
+		<div data-testid={`payment-receipt-${appointmentId}`}>Payment receipt</div>
+	),
+}))
 vi.mock("@/features/document-review/components/landing-upload-resume-handler", () => ({
 	LandingUploadResumeHandler: () => null,
 }))
@@ -46,13 +53,14 @@ vi.mock("@/features/guided-tours/components/ren-principal-session-demo", () => (
 	RenPrincipalSessionDemo: () => null,
 }))
 
-function renderBar() {
+function renderBar(appointments: Appointment[] = []) {
 	return render(
 		<ClientTransactionsContent
-			appointments={[]}
+			appointments={appointments}
 			uploads={[]}
 			loading={false}
 			pendingPrincipalCount={0}
+			viewerId="client_1"
 			onViewDetails={vi.fn()}
 		/>
 	)
@@ -84,5 +92,27 @@ describe("the Transactions bar separates filters from actions", () => {
 		renderBar()
 		expect(screen.queryByRole("button", { name: /find a lawyer/i })).not.toBeInTheDocument()
 		expect(screen.queryByRole("tab", { name: /find a notary/i })).not.toBeInTheDocument()
+	})
+})
+
+describe("completed client transactions show a payment receipt", () => {
+	it("mounts the receipt disclosure next to View Details for ended appointments", () => {
+		renderBar([
+			{
+				id: "apt_ended",
+				title: "Deed of Sale",
+				status: "ended",
+				sessionMode: "remote",
+				appointmentPurpose: "notarization",
+				enpName: "Atty. Santos",
+				scheduledAt: "2026-10-21T02:00:00.000Z",
+				quoteTotalPhp: 600,
+				quoteExternalPaidFeePhp: null,
+			} as Appointment,
+		])
+
+		// List and card layouts both mount row actions.
+		expect(screen.getAllByTestId("payment-receipt-apt_ended").length).toBeGreaterThan(0)
+		expect(screen.getAllByRole("button", { name: /view details/i }).length).toBeGreaterThan(0)
 	})
 })

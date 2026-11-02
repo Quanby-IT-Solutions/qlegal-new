@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { useQueryClient } from "@tanstack/react-query"
+import { format, parseISO } from "date-fns"
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts"
 import { toast } from "sonner"
 
@@ -10,7 +11,6 @@ import type {
 	NotarizationLogsResult,
 	SessionQreditCharged,
 } from "@repo/contracts"
-import { format, parseISO } from "date-fns"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -543,7 +543,7 @@ export function AdminNotarizationLogsContent() {
 								<TableBody>
 									{data.rows.map(row => (
 										<TableRow key={row.id}>
-											<TableCell className="whitespace-nowrap text-xs">
+											<TableCell className="text-xs whitespace-nowrap">
 												{formatManilaDateTime(row.executedAt)}
 											</TableCell>
 											<TableCell className="max-w-56">
@@ -554,7 +554,9 @@ export function AdminNotarizationLogsContent() {
 													{row.actNumber}
 												</div>
 												{row.entryNumber ? (
-													<div className="text-muted-foreground text-xs">Entry {row.entryNumber}</div>
+													<div className="text-muted-foreground text-xs">
+														Entry {row.entryNumber}
+													</div>
 												) : null}
 											</TableCell>
 											<TableCell className="text-xs">{actTypeLabel(row.actType)}</TableCell>
@@ -575,7 +577,7 @@ export function AdminNotarizationLogsContent() {
 												{row.qreditsConsumed ? (
 													<button
 														type="button"
-														className="text-primary hover:underline tabular-nums"
+														className="text-primary tabular-nums hover:underline"
 														onClick={() => setBreakdownRow(row)}
 													>
 														{formatQreditsLabel(row.qreditsConsumed.totalTokens)}
@@ -584,7 +586,7 @@ export function AdminNotarizationLogsContent() {
 													<span className="text-muted-foreground">—</span>
 												)}
 											</TableCell>
-											<TableCell className="whitespace-nowrap text-xs">
+											<TableCell className="text-xs whitespace-nowrap">
 												<div>Complete {formatElapsed(row.approvalToCompletedSeconds)}</div>
 												<div className="text-muted-foreground">
 													Sync {formatElapsed(row.completedToSyncedSeconds)}

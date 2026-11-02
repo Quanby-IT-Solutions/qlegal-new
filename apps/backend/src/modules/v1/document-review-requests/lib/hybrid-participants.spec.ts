@@ -11,7 +11,9 @@ describe("normalizeCreateParticipants", () => {
 			normalizeCreateParticipants({
 				sessionMode: "remote",
 				clientAppearanceMode: null,
-				participants: [{ role: "witness", email: "a@x.com", appearanceMode: "remote", modeEdited: false }],
+				participants: [
+					{ role: "witness", email: "a@x.com", appearanceMode: "remote", modeEdited: false },
+				],
 				reservedEmails: [],
 			})
 		).toEqual([])
@@ -21,7 +23,9 @@ describe("normalizeCreateParticipants", () => {
 		const out = normalizeCreateParticipants({
 			sessionMode: "hybrid",
 			clientAppearanceMode: "in_person",
-			participants: [{ role: "witness", email: "A@X.com", appearanceMode: "remote", modeEdited: false }],
+			participants: [
+				{ role: "witness", email: "A@X.com", appearanceMode: "remote", modeEdited: false },
+			],
 			reservedEmails: [],
 		})
 		expect(out).toEqual([
@@ -34,7 +38,9 @@ describe("normalizeCreateParticipants", () => {
 			normalizeCreateParticipants({
 				sessionMode: "hybrid",
 				clientAppearanceMode: "in_person",
-				participants: [{ role: "witness", email: "me@x.com", appearanceMode: "remote", modeEdited: false }],
+				participants: [
+					{ role: "witness", email: "me@x.com", appearanceMode: "remote", modeEdited: false },
+				],
 				reservedEmails: ["me@x.com"],
 			})
 		).toThrow(/already/)
@@ -48,20 +54,32 @@ describe("assertHybridParticipantsEditable", () => {
 		expect(() => assertHybridParticipantsEditable({ ...base, status: "quote_sent" })).not.toThrow()
 	})
 	it("rejects locked, non-hybrid and paid", () => {
-		expect(() => assertHybridParticipantsEditable({ ...base, hybridSetupLockedAt: new Date() })).toThrow(/locked/)
-		expect(() => assertHybridParticipantsEditable({ ...base, sessionMode: "remote" as never })).toThrow(/hybrid/)
-		expect(() => assertHybridParticipantsEditable({ ...base, status: "approved" })).toThrow(/locked/)
+		expect(() =>
+			assertHybridParticipantsEditable({ ...base, hybridSetupLockedAt: new Date() })
+		).toThrow(/locked/)
+		expect(() =>
+			assertHybridParticipantsEditable({ ...base, sessionMode: "remote" as never })
+		).toThrow(/hybrid/)
+		expect(() => assertHybridParticipantsEditable({ ...base, status: "approved" })).toThrow(
+			/locked/
+		)
 	})
 })
 
 describe("assertHybridSetupConfirmed", () => {
-	const row = { sessionMode: "hybrid" as const, hybridParticipants: [{}], hybridSetupConfirmedAt: null }
+	const row = {
+		sessionMode: "hybrid" as const,
+		hybridParticipants: [{}],
+		hybridSetupConfirmedAt: null,
+	}
 	it("requires the flag when participants exist", () => {
 		expect(() => assertHybridSetupConfirmed(row, undefined)).toThrow(/confirm/i)
 		expect(assertHybridSetupConfirmed(row, true)).toBe(true)
 	})
 	it("passes when already confirmed or no participants", () => {
-		expect(assertHybridSetupConfirmed({ ...row, hybridSetupConfirmedAt: new Date() }, undefined)).toBe(false)
+		expect(
+			assertHybridSetupConfirmed({ ...row, hybridSetupConfirmedAt: new Date() }, undefined)
+		).toBe(false)
 		expect(assertHybridSetupConfirmed({ ...row, hybridParticipants: [] }, undefined)).toBe(false)
 	})
 })
@@ -77,7 +95,9 @@ describe("hybridSetupAwaitingConfirmation", () => {
 		expect(hybridSetupAwaitingConfirmation(row)).toBe(true)
 	})
 	it("is false once confirmed or locked (paid)", () => {
-		expect(hybridSetupAwaitingConfirmation({ ...row, hybridSetupConfirmedAt: new Date() })).toBe(false)
+		expect(hybridSetupAwaitingConfirmation({ ...row, hybridSetupConfirmedAt: new Date() })).toBe(
+			false
+		)
 		expect(hybridSetupAwaitingConfirmation({ ...row, hybridSetupLockedAt: new Date() })).toBe(false)
 	})
 	it("is false without participants or outside hybrid", () => {
@@ -86,4 +106,3 @@ describe("hybridSetupAwaitingConfirmation", () => {
 		expect(hybridSetupAwaitingConfirmation({ ...row, sessionMode: "remote" })).toBe(false)
 	})
 })
-

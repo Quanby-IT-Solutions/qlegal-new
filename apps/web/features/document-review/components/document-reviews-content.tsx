@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
 	Cancel01Icon,
@@ -68,18 +69,16 @@ import { DmPeerChatSheet } from "@/features/messages/components/dm-peer-chat-she
 import { BookNotarizationPageActions } from "@/features/notary-directory/components/book-notarization-page-actions"
 
 import {
-	useAcceptAssignedEnpMutation,
 	useCancelDocumentReviewRequestMutation,
 	useClaimDocumentReviewRequestMutation,
-	usePassDeckOfferMutation,
 	type DocumentReviewRequest,
 } from "../api/document-review.hooks"
 import { useScopedDocumentReviewRequests } from "../api/scoped-document-review-requests"
-import { clientMustDecideAssignedEnp } from "../lib/client-enp-decision"
 import {
 	matchesDocumentReviewDateFilter,
 	type DocumentReviewDateFilter,
 } from "../lib/document-review-date-filter"
+import { pageForReviewId } from "../lib/document-review-focus"
 import {
 	readDocumentReviewLayout,
 	writeDocumentReviewLayout,
@@ -101,7 +100,6 @@ import {
 	REVIEW_STATUS_TABS,
 	type ReviewStatusTab,
 } from "../lib/review-status-tabs"
-import { DenyAssignedEnpDialog } from "./deny-assigned-enp-dialog"
 import { DocumentReviewCard } from "./document-review-card"
 import { DocumentReviewDateFilterMenu } from "./document-review-date-filter"
 import { DocumentReviewFilterTrigger } from "./document-review-filter-trigger"
@@ -193,6 +191,7 @@ export function DocumentReviewsContent({
 	statusTab,
 	onStatusTabChange,
 	layout: hostLayout,
+	focusReviewId = null,
 }: {
 	showBookNotarizationActions?: boolean
 	showEnpIenDemo?: boolean
@@ -222,6 +221,8 @@ export function DocumentReviewsContent({
 	 * and the layout toggle, so the list leaves them out of its own toolbar.
 	 */
 	layout?: DocumentReviewLayout
+	/** Appointments deep link: select this review in the list. */
+	focusReviewId?: string | null
 }) {
 	const router = useRouter()
 	const queryClient = useQueryClient()
@@ -231,8 +232,6 @@ export function DocumentReviewsContent({
 
 	const cancelMutation = useCancelDocumentReviewRequestMutation()
 	const claimMutation = useClaimDocumentReviewRequestMutation()
-	const acceptEnpMutation = useAcceptAssignedEnpMutation()
-	const passDeckMutation = usePassDeckOfferMutation()
 
 	const [ownActiveTab, setOwnActiveTab] = React.useState<StatusTab>("all")
 	const activeTab = statusTab ?? ownActiveTab
@@ -251,7 +250,6 @@ export function DocumentReviewsContent({
 	)
 	const [reviewQuoteOpenPayment, setReviewQuoteOpenPayment] = React.useState(false)
 	const [rejectTarget, setRejectTarget] = React.useState<DocumentReviewRequest | null>(null)
-	const [denyEnpTarget, setDenyEnpTarget] = React.useState<DocumentReviewRequest | null>(null)
 	const [messageTarget, setMessageTarget] = React.useState<DocumentReviewRequest | null>(null)
 	const [dateFilter, setDateFilter] = React.useState<DocumentReviewDateFilter>("all")
 	const [search, setSearch] = React.useState("")
@@ -506,12 +504,78 @@ export function DocumentReviewsContent({
 		[filtered, currentPage, pageSize]
 	)
 
-	// A new filter is a new list: start it from the top.
+	const normalizedFocusId = focusReviewId?.trim() || null
+	const focusAppliedRef = React.useRef<string | null>(null)
+
+	// A new filter is a new list: start it from the top. A review deep link applies its
+	// own page first, so this reset does not wipe that jump before the row is found.
 	React.useEffect(() => {
+		if (normalizedFocusId && focusAppliedRef.current !== normalizedFocusId) return
 		setPage(1)
-	}, [activeTab, purposeTab, sessionModeTab, dateFilter, deferredSearch, renderLayout])
+	}, [
+		activeTab,
+		purposeTab,
+		sessionModeTab,
+		dateFilter,
+		deferredSearch,
+		renderLayout,
+		normalizedFocusId,
+	])
+
+	React.useEffect(() => {
+		if (!normalizedFocusId || listQuery.isLoading) return
+		if (focusAppliedRef.current === normalizedFocusId) return
+		const request = requests.find(item => item.id === normalizedFocusId)
+		if (!request) return
+
+		const filtersHideIt =
+			dateFilter !== "all" ||
+			search.trim() !== "" ||
+			sessionModeTab !== "all" ||
+			!matchesTab(request, activeTab)
+		if (filtersHideIt) {
+			if (dateFilter !== "all") setDateFilter("all")
+			if (search.trim() !== "") setSearch("")
+			if (sessionModeTab !== "all") setSessionModeTab("all")
+			if (!matchesTab(request, activeTab)) setActiveTab("all")
+			return
+		}
+
+		const targetPage = pageForReviewId(
+			filtered.map(item => item.id),
+			normalizedFocusId,
+			pageSize
+		)
+		if (targetPage === null) return
+		focusAppliedRef.current = normalizedFocusId
+		setPage(targetPage)
+		if (isEnp) setQuoteTarget(request)
+	}, [
+		activeTab,
+		dateFilter,
+		filtered,
+		isEnp,
+		listQuery.isLoading,
+		matchesTab,
+		normalizedFocusId,
+		pageSize,
+		requests,
+		search,
+		sessionModeTab,
+		setActiveTab,
+	])
 
 	const listTopRef = React.useRef<HTMLDivElement>(null)
+	const scrolledFocusRef = React.useRef<string | null>(null)
+	React.useEffect(() => {
+		if (!normalizedFocusId || scrolledFocusRef.current === normalizedFocusId) return
+		if (!pageItems.some(item => item.id === normalizedFocusId)) return
+		const element = document.getElementById(`document-review-${normalizedFocusId}`)
+		if (!element) return
+		scrolledFocusRef.current = normalizedFocusId
+		element.scrollIntoView?.({ block: "center" })
+	}, [normalizedFocusId, pageItems])
+
 	function goToPage(next: number) {
 		setPage(next)
 		listTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
@@ -533,36 +597,13 @@ export function DocumentReviewsContent({
 	async function approveRequest(id: string) {
 		try {
 			const updated = await claimMutation.mutateAsync(id)
-			const waiting = clientMustDecideAssignedEnp(updated)
-			toast.success(
-				waiting
-					? "Upload approved — waiting for the client to accept you"
-					: "Upload approved — send your quote next"
-			)
+			toast.success("Upload approved — send your quote next")
 			setActiveTab("pending")
-			if (!waiting) setQuoteTarget(updated)
+			setQuoteTarget(updated)
 		} catch (e) {
-			// oRPC fetch errors bury the server message (e.g. "another notary's
-			// turn") under data.body; raw e.message rendered as a generic failure.
+			// oRPC fetch errors bury the server message under data.body; raw
+			// e.message rendered as a generic failure.
 			toast.error(getOrpcMutationErrorMessage(e, "Could not approve upload"))
-		}
-	}
-
-	async function acceptAssignedEnp(id: string) {
-		try {
-			await acceptEnpMutation.mutateAsync({ id })
-			toast.success("You accepted this notary. They can send a quote now.")
-		} catch (e) {
-			toast.error(getOrpcMutationErrorMessage(e, "Could not accept this notary"))
-		}
-	}
-
-	async function passDeckOffer(id: string) {
-		try {
-			await passDeckMutation.mutateAsync(id)
-			toast.success("Passed — the upload moved to the next notary in rotation")
-		} catch (e) {
-			toast.error(getOrpcMutationErrorMessage(e, "Could not pass this upload"))
 		}
 	}
 
@@ -627,9 +668,9 @@ export function DocumentReviewsContent({
 							title="Uploads waiting for your approval that came in today"
 							onClick={toggleTodaysApprovals}
 							className={cn(
-								"focus-visible:ring-ring/50 inline-flex h-10 items-center gap-2 rounded-xl border px-3 text-sm font-medium transition-colors outline-none focus-visible:ring-[3px]",
+								"focus-visible:ring-ring/50 inline-flex h-10 items-center gap-2 rounded-xl border px-3 text-sm font-medium outline-none transition-colors focus-visible:ring-[3px]",
 								showingTodaysApprovals
-									? "border-amber-500 bg-amber-500 text-white shadow-xs dark:border-amber-500 dark:bg-amber-500"
+									? "shadow-xs border-amber-500 bg-amber-500 text-white dark:border-amber-500 dark:bg-amber-500"
 									: "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300 dark:hover:bg-amber-500/20"
 							)}
 						>
@@ -637,7 +678,7 @@ export function DocumentReviewsContent({
 							New today
 							<span
 								className={cn(
-									"inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-[0.6875rem] leading-5 font-semibold tabular-nums",
+									"inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-[0.6875rem] font-semibold tabular-nums leading-5",
 									showingTodaysApprovals ? "bg-white/25 text-white" : "bg-amber-500 text-white"
 								)}
 							>
@@ -658,9 +699,9 @@ export function DocumentReviewsContent({
 				</div>
 
 				<div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-					<div className="max-w-full min-w-0">
+					<div className="min-w-0 max-w-full">
 						{/* Override TabsList fixed h-8 so wrapped status chips don’t collide. */}
-						<TabsList className="border-border bg-card hidden h-auto! w-fit max-w-full flex-wrap justify-start gap-0.5 rounded-xl border p-1 group-data-horizontal/tabs:h-auto! sm:inline-flex">
+						<TabsList className="border-border bg-card h-auto! group-data-horizontal/tabs:h-auto! hidden w-fit max-w-full flex-wrap justify-start gap-0.5 rounded-xl border p-1 sm:inline-flex">
 							{visibleTabs.map(t => (
 								<TabsTrigger
 									key={t.key}
@@ -673,24 +714,24 @@ export function DocumentReviewsContent({
 												: undefined
 									}
 									className={cn(
-										"group/status h-auto min-h-8 flex-none gap-2 rounded-lg px-3 py-1 data-active:border-transparent! data-active:shadow-none!",
+										"group/status data-active:border-transparent! data-active:shadow-none! h-auto min-h-8 flex-none gap-2 rounded-lg px-3 py-1",
 										t.key === "for_approval"
-											? "text-amber-800 hover:bg-amber-50 data-active:bg-amber-500! data-active:text-white! dark:text-amber-300 dark:hover:bg-amber-500/10"
+											? "data-active:bg-amber-500! data-active:text-white! text-amber-800 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-500/10"
 											: "data-active:bg-primary/10! data-active:text-primary!"
 									)}
 								>
 									{t.key === "for_approval" && counts.for_approval > 0 ? (
 										<span className="relative flex size-2" aria-hidden>
-											<span className="absolute inline-flex size-full animate-ping rounded-full bg-amber-400 opacity-75 group-data-active/status:bg-white motion-reduce:animate-none" />
-											<span className="relative inline-flex size-2 rounded-full bg-amber-500 group-data-active/status:bg-white" />
+											<span className="group-data-active/status:bg-white absolute inline-flex size-full animate-ping rounded-full bg-amber-400 opacity-75 motion-reduce:animate-none" />
+											<span className="group-data-active/status:bg-white relative inline-flex size-2 rounded-full bg-amber-500" />
 										</span>
 									) : null}
 									{t.label}
 									<span
 										className={cn(
-											"inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-[0.625rem] leading-4 font-semibold tabular-nums",
+											"inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-[0.625rem] font-semibold tabular-nums leading-4",
 											t.key === "for_approval" && counts.for_approval > 0
-												? "bg-amber-500 text-white group-data-active/status:bg-white/25"
+												? "group-data-active/status:bg-white/25 bg-amber-500 text-white"
 												: "bg-muted text-muted-foreground group-data-active/status:bg-primary/15 group-data-active/status:text-primary"
 										)}
 									>
@@ -734,25 +775,35 @@ export function DocumentReviewsContent({
 						</div>
 					) : filtered.length === 0 ? (
 						<div className="text-muted-foreground rounded-lg border border-dashed p-10 text-center text-sm">
-							{deferredSearch.trim()
-								? `No uploads match “${deferredSearch.trim()}”.`
-								: isEnp && dateFilter !== "all"
-									? "No uploads match this date range."
-									: activeTab === "open"
-										? "No open uploads waiting for approval right now. Accepted quotes appear under Approved."
-										: `No ${
-												activeTab === "all"
-													? ""
-													: `${REVIEW_STATUS_TABS.find(t => t.key === activeTab)?.label?.toLowerCase() ?? activeTab} `
-											}${
-												// Under a service tab, say which one is empty — "no review requests yet"
-												// on the Consultations tab reads as if the whole page were empty.
-												purpose === "consultation"
-													? "consultations"
-													: purpose === "notarization"
-														? "notarizations"
-														: "review requests"
-											} yet.`}
+							{deferredSearch.trim() ? (
+								`No uploads match “${deferredSearch.trim()}”.`
+							) : isEnp && dateFilter !== "all" ? (
+								"No uploads match this date range."
+							) : activeTab === "open" && isEnp ? (
+								<>
+									Open-pool uploads are in{" "}
+									<Link href="/available-documents" className="text-foreground underline">
+										Available Documents
+									</Link>
+									.
+								</>
+							) : activeTab === "open" ? (
+								"No open uploads waiting for approval right now. Accepted quotes appear under Approved."
+							) : (
+								`No ${
+									activeTab === "all"
+										? ""
+										: `${REVIEW_STATUS_TABS.find(t => t.key === activeTab)?.label?.toLowerCase() ?? activeTab} `
+								}${
+									// Under a service tab, say which one is empty — "no review requests yet"
+									// on the Consultations tab reads as if the whole page were empty.
+									purpose === "consultation"
+										? "consultations"
+										: purpose === "notarization"
+											? "notarizations"
+											: "review requests"
+								} yet.`
+							)}
 						</div>
 					) : (
 						<>
@@ -763,34 +814,36 @@ export function DocumentReviewsContent({
 										: "flex flex-col gap-3"
 								}
 							>
-								{pageItems.map(r => (
-									<DocumentReviewCard
-										key={r.id}
-										request={r}
-										isEnp={isEnp && !isOwnUpload(r)}
-										layout={renderLayout}
-										onCancel={id => void cancelRequest(id)}
-										cancelPending={cancelMutation.isPending && cancelMutation.variables === r.id}
-										onApprove={id => void approveRequest(id)}
-										approvePending={claimMutation.isPending && claimMutation.variables === r.id}
-										onAcceptEnp={id => void acceptAssignedEnp(id)}
-										acceptEnpPending={
-											acceptEnpMutation.isPending && acceptEnpMutation.variables?.id === r.id
-										}
-										onDenyEnp={setDenyEnpTarget}
-										onPassDeckOffer={id => void passDeckOffer(id)}
-										passPending={passDeckMutation.isPending && passDeckMutation.variables === r.id}
-										onDeckOfferExpired={() =>
-											void queryClient.invalidateQueries({
-												queryKey: api.documentReviewRequest.list.key(),
-											})
-										}
-										onReviewQuote={setReviewQuoteTarget}
-										onSendQuote={setQuoteTarget}
-										onReject={setRejectTarget}
-										onMessageClient={setMessageTarget}
-									/>
-								))}
+								{pageItems.map(r => {
+									const focused = normalizedFocusId === r.id
+									return (
+										<div
+											key={r.id}
+											id={focused ? `document-review-${r.id}` : undefined}
+											data-focused={focused ? "true" : undefined}
+											className={cn(
+												"scroll-mt-24",
+												focused && "ring-primary rounded-xl ring-2 ring-offset-2"
+											)}
+										>
+											<DocumentReviewCard
+												request={r}
+												isEnp={isEnp && !isOwnUpload(r)}
+												layout={renderLayout}
+												onCancel={id => void cancelRequest(id)}
+												cancelPending={
+													cancelMutation.isPending && cancelMutation.variables === r.id
+												}
+												onApprove={id => void approveRequest(id)}
+												approvePending={claimMutation.isPending && claimMutation.variables === r.id}
+												onReviewQuote={setReviewQuoteTarget}
+												onSendQuote={setQuoteTarget}
+												onReject={setRejectTarget}
+												onMessageClient={setMessageTarget}
+											/>
+										</div>
+									)
+								})}
 							</div>
 							<DocumentReviewPagination
 								page={currentPage}
@@ -823,11 +876,6 @@ export function DocumentReviewsContent({
 				}}
 				onResponded={() => setActiveTab("approved")}
 			/>
-			<DenyAssignedEnpDialog
-				request={denyEnpTarget}
-				open={Boolean(denyEnpTarget)}
-				onOpenChange={open => !open && setDenyEnpTarget(null)}
-			/>
 			<RejectReviewDialog
 				request={rejectTarget}
 				open={rejectTarget !== null}
@@ -852,7 +900,7 @@ function DocumentReviewSearchField({
 	onChange: (value: string) => void
 }) {
 	return (
-		<InputGroup className="bg-card h-10 w-full rounded-xl sm:w-auto sm:max-w-md sm:min-w-64 sm:flex-1">
+		<InputGroup className="bg-card h-10 w-full rounded-xl sm:w-auto sm:min-w-64 sm:max-w-md sm:flex-1">
 			<InputGroupAddon aria-hidden>
 				<HugeiconsIcon icon={Search01Icon} className="size-4" />
 			</InputGroupAddon>

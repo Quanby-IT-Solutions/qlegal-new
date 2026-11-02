@@ -20,7 +20,6 @@ import { toast } from "sonner"
 
 import {
 	canAccessRenSessionRecording,
-	CLIENT_CANCELLATION_FEE_PHP,
 	defaultSignerAppearance,
 	notarialAttestationTextFor,
 	requireMeetingScreenShareForParticipant,
@@ -97,12 +96,11 @@ import {
 import { useIssueGuestJoinTokenMutation } from "@/features/appointments/api/session-guest.hooks"
 import { useDocumentSigning } from "@/features/appointments/api/use-document-signing"
 import { useMeetingPlotting } from "@/features/appointments/api/use-meeting-plotting"
-import { QUEUED_ENP_ADMISSION_BANNER } from "@/features/appointments/lib/queued-admission-copy"
 import { buildEnbSignPageUrl } from "@/features/appointments/lib/enb-sign-page-url"
-import { useMeetingNotarizedPdfEndSessionGate } from "@/features/appointments/lib/use-meeting-notarized-pdf-end-session-gate"
 import { guestJoinFailureOutcome } from "@/features/appointments/lib/guest-join-failure"
 import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
 import { enbSignActionLabel } from "@/features/appointments/lib/labels"
+import { QUEUED_ENP_ADMISSION_BANNER } from "@/features/appointments/lib/queued-admission-copy"
 import { useRenMeetingTabCoordinator } from "@/features/appointments/lib/ren-meeting-tab-coordinator"
 import {
 	hasRenLobbyAttestationAck,
@@ -112,6 +110,7 @@ import {
 	roleNeedsRenAttestation,
 	writeRenLobbyAttestationAck,
 } from "@/features/appointments/lib/ren-session-attestation"
+import { useMeetingNotarizedPdfEndSessionGate } from "@/features/appointments/lib/use-meeting-notarized-pdf-end-session-gate"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
 import { useConfirmSignerConnectedMutation } from "@/features/sessions/api/session-signer-queue.hooks"
@@ -121,6 +120,7 @@ import {
 	isConsultationEndSessionBlocked,
 	sessionEndedPanelContent,
 } from "../lib/consultation-meeting-access"
+import { consultationMeetingEndsAt } from "../lib/consultation-meeting-ends-at"
 import { clearJoinPayload, readJoinPayload, storeJoinPayload } from "../lib/livekit-join-storage"
 import {
 	buildIenSignHref,
@@ -148,6 +148,7 @@ import {
 	DynamicSessionDocumentsPanel,
 	DynamicSessionRecordingsPanel,
 } from "./meeting/meeting-dynamic-panels"
+import { enpReviewsDirectExtensionPayment } from "./meeting/meeting-payment-tab"
 import { MeetingPaymentStatusStrip } from "./meeting/meeting-payment-status-strip"
 import {
 	MeetingPausedOverlay,
@@ -349,7 +350,12 @@ export function AppointmentMeetingContent({
 	const [liveMeetingEndsAt, setLiveMeetingEndsAt] = React.useState<string | null>(
 		() => payload?.meetingEndsAt ?? null
 	)
-	const extendOfferOpen = useRenExtendOfferOpen(liveMeetingEndsAt ?? payload?.meetingEndsAt)
+	const consultationEndsAtFallback = isConsultation
+		? consultationMeetingEndsAt(payload?.sessionStartedAt, apt?.durationMinutes)
+		: null
+	const extendOfferOpen = useRenExtendOfferOpen(
+		liveMeetingEndsAt ?? payload?.meetingEndsAt ?? consultationEndsAtFallback
+	)
 	const [timeBlockNotice, setTimeBlockNotice] = React.useState<string | null>(null)
 	const [extendPromptOpen, setExtendPromptOpen] = React.useState(false)
 	const timeBlockNoticeKeyRef = React.useRef<string | null>(null)
@@ -357,10 +363,7 @@ export function AppointmentMeetingContent({
 	const timeBlockSyncInFlightRef = React.useRef(false)
 	const zeroQuoteRenExtensionRef = React.useRef(false)
 
-	const isRenMeetingTimeBilling =
-		apt !== undefined &&
-		apt.sessionMode !== "in_person" &&
-		(apt.appointmentPurpose ?? "notarization") !== "consultation"
+	const isMeetingTimeBilling = apt !== undefined && apt.sessionMode !== "in_person"
 
 	const requireMeetingScreenShare =
 		apt !== undefined &&
@@ -397,7 +400,7 @@ export function AppointmentMeetingContent({
 
 	const syncMeetingTimeBlockAsync = syncMeetingTimeBlock.mutateAsync
 	const confirmMeetingTimeExtension = React.useCallback(async () => {
-		if (!isEnp || !isRenMeetingTimeBilling || timeBlockSyncInFlightRef.current) return
+		if (!isEnp || !isMeetingTimeBilling || timeBlockSyncInFlightRef.current) return
 		timeBlockSyncInFlightRef.current = true
 		try {
 			const result = await syncMeetingTimeBlockAsync({
@@ -408,7 +411,11 @@ export function AppointmentMeetingContent({
 				setLiveMeetingEndsAt(result.meetingEndsAt)
 			}
 			setExtendPromptOpen(false)
-			if (result.charged || result.message?.startsWith("Added") || result.message?.startsWith("₱")) {
+			if (
+				result.charged ||
+				result.message?.startsWith("Added") ||
+				result.message?.startsWith("₱")
+			) {
 				toast.success(result.message ?? "Added 30 minutes.")
 			} else if (result.message) {
 				toast.message(result.message)
@@ -418,7 +425,7 @@ export function AppointmentMeetingContent({
 		} finally {
 			timeBlockSyncInFlightRef.current = false
 		}
-	}, [appointmentId, isEnp, isRenMeetingTimeBilling, syncMeetingTimeBlockAsync])
+	}, [appointmentId, isEnp, isMeetingTimeBilling, syncMeetingTimeBlockAsync])
 	const onExtendThirtyMinutes = React.useCallback(() => {
 		void confirmMeetingTimeExtension()
 	}, [confirmMeetingTimeExtension])
@@ -580,6 +587,8 @@ export function AppointmentMeetingContent({
 		isClient &&
 		Boolean(paymentStatus?.required) &&
 		(extensionTopUpDue || (!apt?.bookingPaymentMethod && !sessionFeesSatisfied))
+	const showPaymentTab =
+		showClientPaymentTab || enpReviewsDirectExtensionPayment(isEnp, paymentStatus)
 	const enbSigningQ = useMeetingEnbSigningStatusQuery(appointmentId, {
 		enabled: Boolean(payload?.sessionRoomId),
 	})
@@ -1696,9 +1705,12 @@ export function AppointmentMeetingContent({
 				: "Principal"
 
 	// NOTE: `meetingEndsAt` is a newer backend field; keep the UI tolerant during package rebuilds.
+	// Consultations prefer the server end time; fall back to session start + booked duration.
 	const meetingEndsAt =
 		liveMeetingEndsAt ??
-		(payload as JoinTokenPayload & { meetingEndsAt?: string | null }).meetingEndsAt
+		(payload as JoinTokenPayload & { meetingEndsAt?: string | null }).meetingEndsAt ??
+		consultationEndsAtFallback
+	const meetingTimerVariant = isConsultation ? "consultation" : "ren"
 	const meetingWillRecord =
 		Boolean(apt) &&
 		shouldAutoStartRenRoomRecording({
@@ -1732,10 +1744,7 @@ export function AppointmentMeetingContent({
 		!enbSigningComplete &&
 		!ienLiveUsesDoconchainPrincipalSignature
 	const showExtendSessionAction =
-		isEnp &&
-		isRenMeetingTimeBilling &&
-		extendOfferOpen &&
-		!paymentStatus?.extensionPaymentPending
+		isEnp && isMeetingTimeBilling && extendOfferOpen && !paymentStatus?.extensionPaymentPending
 	const showEndSessionAction = isEnp
 	const endSessionDisabled =
 		startSession.isPending ||
@@ -2027,8 +2036,8 @@ export function AppointmentMeetingContent({
 
 				{showNotarizedPdfEndSessionBanner ? (
 					<div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:text-amber-100">
-						<span className="font-medium">End session can&apos;t be clicked yet.</span> Wait until each
-						notarized document has finished fetching and View is available in Documents
+						<span className="font-medium">End session can&apos;t be clicked yet.</span> Wait until
+						each notarized document has finished fetching and View is available in Documents
 						{notarizedPdfEndSessionGate.awaitingCount > 1
 							? ` (${notarizedPdfEndSessionGate.awaitingCount} still preparing)`
 							: ""}
@@ -2049,8 +2058,7 @@ export function AppointmentMeetingContent({
 						{keepWaitingAfterNoShow ? (
 							<>
 								Use <span className="font-medium">Cancel appointment</span> when you are ready to
-								cancel as a no-show (₱{CLIENT_CANCELLATION_FEE_PHP} billed on the client’s next
-								quote; credited to your earnings when they pay).
+								cancel as a no-show. Any held online payment stays with you.
 							</>
 						) : (
 							<>
@@ -2068,7 +2076,7 @@ export function AppointmentMeetingContent({
 						{keepWaitingAfterEnpNoShow ? (
 							<>
 								Use <span className="font-medium">Cancel appointment</span> when you are ready to
-								cancel as a notary no-show. Any held payment is refunded to your wallet.
+								cancel as a notary no-show. Any held online payment is not returned.
 							</>
 						) : (
 							<>
@@ -2127,13 +2135,16 @@ export function AppointmentMeetingContent({
 									<span title="Camera and screen share in a single grid">Conference view</span>
 								</div>
 								<div className="pointer-events-none absolute inset-x-0 top-10 z-[2] flex justify-center px-3">
-									<MeetingTimeWarningBanner meetingEndsAt={meetingEndsAt} />
+									<MeetingTimeWarningBanner
+										meetingEndsAt={meetingEndsAt}
+										variant={meetingTimerVariant}
+									/>
 								</div>
 								{paymentStatus?.extensionPaymentPending ? (
 									<div className="pointer-events-auto absolute inset-x-3 top-16 z-[2] flex flex-col items-center gap-2 rounded-md bg-black/70 px-3 py-2 text-center text-xs text-white">
 										<p>
-											30 minutes were added. The ₱50 is paid outside this meeting and kept on
-											the session record.
+											30 minutes were added. The ₱50 is paid outside this meeting and kept on the
+											session record.
 										</p>
 										{isEnp ? (
 											<Button
@@ -2150,8 +2161,9 @@ export function AppointmentMeetingContent({
 								<div className="absolute top-2 right-3 z-[1]">
 									<MeetingRenCountdown
 										meetingEndsAt={meetingEndsAt}
+										variant={meetingTimerVariant}
 										onBlockExpired={
-											isEnp && isRenMeetingTimeBilling
+											isEnp && isMeetingTimeBilling
 												? () => {
 														const endsAt = liveMeetingEndsAt ?? payload.meetingEndsAt
 														if (!endsAt || promptedEndsAtRef.current === endsAt) return
@@ -2236,7 +2248,7 @@ export function AppointmentMeetingContent({
 												) : null}
 											</span>
 										</TabsTrigger>
-										{showClientPaymentTab ? (
+										{showPaymentTab ? (
 											<TabsTrigger value="payment" className="text-xs">
 												Payment
 											</TabsTrigger>
@@ -2281,7 +2293,7 @@ export function AppointmentMeetingContent({
 											documentPlotting={documentPlotting}
 										/>
 									</TabsContent>
-									{showClientPaymentTab ? (
+									{showPaymentTab ? (
 										<TabsContent
 											value="payment"
 											className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
@@ -2407,7 +2419,7 @@ export function AppointmentMeetingContent({
 				}
 			/>
 
-			{isEnp && isRenMeetingTimeBilling ? (
+			{isEnp && isMeetingTimeBilling ? (
 				<AlertDialog open={extendPromptOpen} onOpenChange={setExtendPromptOpen}>
 					<AlertDialogContent>
 						<AlertDialogHeader>
@@ -2491,8 +2503,7 @@ export function AppointmentMeetingContent({
 								client no-show fee.
 							</div>
 							<div>
-								To cancel as a no-show (₱{CLIENT_CANCELLATION_FEE_PHP} billed on the client’s next
-								quote), wait for the grace prompt or use{" "}
+								To cancel as a no-show, wait for the grace prompt or use{" "}
 								<span className="text-foreground font-medium">Cancel appointment</span> after
 								choosing Keep waiting.
 							</div>
@@ -2583,10 +2594,8 @@ export function AppointmentMeetingContent({
 								you can cancel as a no-show later.
 							</div>
 							<div>
-								<strong>Cancel appointment immediately</strong> applies the no-show cancel now. A ₱
-								{CLIENT_CANCELLATION_FEE_PHP} fee is added to the client’s next booking quote
-								(credited to your earnings when they pay). Any held online payment is credited in
-								full to their wallet.
+								<strong>Cancel appointment immediately</strong> applies the no-show cancel now. No
+								client cancellation fee is charged. Any held online payment stays with you.
 							</div>
 						</div>
 						<AlertDialogFooter className={NO_SHOW_PROMPT_FOOTER_CLASS}>
@@ -2619,9 +2628,7 @@ export function AppointmentMeetingContent({
 							</AlertDialogDescription>
 						</AlertDialogHeader>
 						<div className="text-muted-foreground text-sm">
-							A ₱{CLIENT_CANCELLATION_FEE_PHP} fee is added to their next booking quote and credited
-							to your earnings when they pay. Any held online payment is returned in full to their
-							wallet.
+							No client cancellation fee is charged. Any held online payment stays with you.
 						</div>
 						<AlertDialogFooter>
 							<AlertDialogCancel disabled={applyClientNoShow.isPending}>
@@ -2686,8 +2693,8 @@ export function AppointmentMeetingContent({
 							</div>
 							<div>
 								<strong>Cancel appointment immediately</strong> ends the booking now. Any held
-								online payment is refunded in full to your wallet. You may reschedule with this or
-								another notary at no cancellation fee.
+								online payment is not returned. You may reschedule with this or another notary at no
+								cancellation fee.
 							</div>
 						</div>
 						<AlertDialogFooter className={NO_SHOW_PROMPT_FOOTER_CLASS}>
@@ -2720,8 +2727,7 @@ export function AppointmentMeetingContent({
 							</AlertDialogDescription>
 						</AlertDialogHeader>
 						<div className="text-muted-foreground text-sm">
-							Any held online payment is returned in full to your wallet. No client cancellation fee
-							applies.
+							Any held online payment is not returned. No client cancellation fee applies.
 						</div>
 						<AlertDialogFooter>
 							<AlertDialogCancel disabled={applyEnpNoShow.isPending}>
@@ -2780,15 +2786,8 @@ function ClientNoShowEndedPanel({
 							<li className="flex gap-3">
 								<span className="bg-primary mt-2 size-1.5 shrink-0 rounded-full" />
 								<span>
-									A ₱{CLIENT_CANCELLATION_FEE_PHP} no-show fee is added to the client’s next booking
-									quote. The notary is credited when that quote is paid. Any held online payment
-									from this booking goes in full to the client wallet.
-								</span>
-							</li>
-							<li className="flex gap-3">
-								<span className="bg-primary mt-2 size-1.5 shrink-0 rounded-full" />
-								<span>
-									Unpaid or cash bookings still record the same deferred fee on the next quote.
+									No client no-show fee is charged. Any held online payment from this booking stays
+									with the notary.
 								</span>
 							</li>
 							{isEnp ? (
@@ -2853,8 +2852,7 @@ function EnpNoShowEndedPanel({
 							<li className="flex gap-3">
 								<span className="bg-primary mt-2 size-1.5 shrink-0 rounded-full" />
 								<span>
-									Any held online payment is refunded in full to the client wallet. No client
-									cancellation fee applies.
+									Any held online payment is not returned. No client cancellation fee applies.
 								</span>
 							</li>
 							<li className="flex gap-3">

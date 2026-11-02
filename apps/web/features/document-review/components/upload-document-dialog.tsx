@@ -200,10 +200,10 @@ function UploadDocumentDialogShell({
 				disablePointerDismissal
 			>
 				<DialogContent className="flex max-h-[min(92vh,44rem)] w-full max-w-[calc(100%-1.5rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
-					<div className="border-border/70 from-primary/[0.08] via-background to-background bg-linear-to-br relative shrink-0 overflow-hidden border-b px-5 pb-4 pt-5 sm:px-6">
+					<div className="border-border/70 from-primary/[0.08] via-background to-background relative shrink-0 overflow-hidden border-b bg-linear-to-br px-5 pt-5 pb-4 sm:px-6">
 						<div
 							aria-hidden
-							className="bg-primary/15 pointer-events-none absolute -right-10 -top-16 size-40 rounded-full blur-3xl"
+							className="bg-primary/15 pointer-events-none absolute -top-16 -right-10 size-40 rounded-full blur-3xl"
 						/>
 						<div
 							aria-hidden
@@ -227,8 +227,8 @@ function UploadDocumentDialogShell({
 											? "Prepare your upload now. After you create an account and verify your identity, we will send it to a certified notary for review."
 											: isConsultation
 												? lockedEnp
-													? `Remote consultation (REN) with ${lockedEnp.displayName}. Documents are optional.`
-													: "Select your preferred lawyer’s area of expertise and describe your concern. Upload a supporting PDF document, if applicable, for review by the lawyer. You’ll receive a consultation quote to review and approve before your session is confirmed."
+													? `Remote video consultation with ${lockedEnp.displayName}. Documents are optional.`
+													: "A consultation is booked directly with your chosen professional. Pick a lawyer or ENP, choose a time on their schedule, and describe your concern — you’ll receive a consultation quote to review and approve before your session is confirmed."
 												: lockedEnp
 													? `Send your PDF directly to ${lockedEnp.displayName}. They receive it automatically.`
 													: isFirmClient

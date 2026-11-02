@@ -16,7 +16,7 @@ export function denyUnlessBootstrapRole(
 	allowed: BootstrapRole | readonly BootstrapRole[] | ((role: string) => boolean),
 	forbidden: ReactNode = <AdminForbidden />
 ): ReactNode | null {
-	if (profile == null) {
+	if (profile === null || profile === undefined) {
 		return <BootstrapUnavailable />
 	}
 	const ok =

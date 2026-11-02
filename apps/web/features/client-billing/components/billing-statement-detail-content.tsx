@@ -19,13 +19,12 @@ export function BillingStatementDetailContent({ statementId }: { statementId: st
 	const statementQ = useBillingStatementQuery(statementId)
 	const detail = statementQ.data
 
-	if (statementQ.isLoading) return <p className="text-muted-foreground text-sm">Loading statement…</p>
+	if (statementQ.isLoading)
+		return <p className="text-muted-foreground text-sm">Loading statement…</p>
 	if (!detail) return <p className="text-destructive text-sm">Billing statement not found.</p>
 
 	const accountLabel =
-		detail.account.companyName?.trim() ||
-		detail.account.clientName?.trim() ||
-		"Billing company"
+		detail.account.companyName?.trim() || detail.account.clientName?.trim() || "Billing company"
 	const exportInput = {
 		periodLabel: detail.statement.periodLabel,
 		clientName: accountLabel,
@@ -70,7 +69,9 @@ export function BillingStatementDetailContent({ statementId }: { statementId: st
 				<Link href="/billing-statements" className="text-muted-foreground text-sm hover:underline">
 					Billing statements
 				</Link>
-				<h1 className="mt-2 text-2xl font-semibold tracking-tight">{detail.statement.periodLabel}</h1>
+				<h1 className="mt-2 text-2xl font-semibold tracking-tight">
+					{detail.statement.periodLabel}
+				</h1>
 				<p className="text-muted-foreground text-sm">
 					{detail.account.enpName} · {accountLabel}
 				</p>
@@ -106,10 +107,20 @@ export function BillingStatementDetailContent({ statementId }: { statementId: st
 			</ul>
 
 			<div className="flex flex-wrap gap-2">
-				<Button type="button" variant="outline" onClick={downloadCsv} aria-label="Download billing statement as CSV">
+				<Button
+					type="button"
+					variant="outline"
+					onClick={downloadCsv}
+					aria-label="Download billing statement as CSV"
+				>
 					Download CSV
 				</Button>
-				<Button type="button" variant="outline" onClick={() => void downloadPdf()} aria-label="Download billing statement as PDF">
+				<Button
+					type="button"
+					variant="outline"
+					onClick={() => void downloadPdf()}
+					aria-label="Download billing statement as PDF"
+				>
 					Download PDF
 				</Button>
 			</div>

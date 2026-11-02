@@ -16,10 +16,12 @@ import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import {
 	displayDocNo,
 	displayEntryNumber,
+	formatLedgerEnpRemarks,
 	SC_SYNC_LABELS,
 	type RegistryAct,
 	type SCSyncStatus,
 } from "../lib/fixtures"
+import { formatRegistryScreenFee } from "../lib/format-registry-fees-charged"
 import { bookNoFromAct } from "../lib/notarial-book-filters"
 import { scNotarialActLabel } from "../lib/sc-notarial-act-labels"
 import { RegistryActDetailDialog } from "./registry-act-detail-dialog"
@@ -124,7 +126,7 @@ export function RegistryTable({
 	return (
 		<>
 			<div className="min-w-0 overflow-hidden rounded-lg border">
-				<div className="relative max-w-full min-w-0 overflow-x-auto">
+				<div className="relative min-w-0 max-w-full overflow-x-auto">
 					<table
 						data-slot="table"
 						className={cn(
@@ -141,7 +143,7 @@ export function RegistryTable({
 								<TableHead className="w-[6.5rem]">Date</TableHead>
 								<TableHead className="w-[11rem]">Document</TableHead>
 								<TableHead className="w-[7.5rem]">Notarial act</TableHead>
-								<TableHead className="w-[4.5rem] text-right">Fee</TableHead>
+								<TableHead className="w-[13rem] text-right">Fee</TableHead>
 								<TableHead className="w-[10rem]">Remarks</TableHead>
 								<TableHead className="w-[6.5rem]">SC Sync</TableHead>
 								<TableHead className="w-[9rem]">NRID</TableHead>
@@ -165,6 +167,7 @@ export function RegistryTable({
 								)
 								const isSelected = selectedId === act.id
 								const storageExpired = act.storageStatus === "expired"
+								const enpRemarks = formatLedgerEnpRemarks(act)
 
 								return (
 									<TableRow
@@ -298,12 +301,12 @@ export function RegistryTable({
 										</TableCell>
 										<TableCell
 											id={isTourRow ? tourAnchors.notarialBookRowFee : undefined}
-											className="text-right text-xs tabular-nums"
+											className="text-right text-xs whitespace-nowrap tabular-nums"
 										>
-											₱{act.fee.toLocaleString()}
+											{formatRegistryScreenFee(act)}
 										</TableCell>
-										<TableCell className="truncate text-xs" title={act.feeRemarks ?? undefined}>
-											{act.feeRemarks?.trim() || "—"}
+										<TableCell className="truncate text-xs" title={enpRemarks}>
+											{enpRemarks}
 										</TableCell>
 										<TableCell id={isTourRow ? tourAnchors.notarialBookRowScSync : undefined}>
 											<Badge
@@ -329,7 +332,7 @@ export function RegistryTable({
 										</TableCell>
 										<TableCell
 											id={isTourRow ? tourAnchors.notarialBookRowPassword : undefined}
-											className="align-top whitespace-normal"
+											className="whitespace-normal align-top"
 										>
 											<RegistryPasswordCell
 												password={act.documentPassword}
@@ -339,7 +342,7 @@ export function RegistryTable({
 										<TableCell
 											id={isTourRow ? tourAnchors.notarialBookRowNotarizedPdf : undefined}
 											onClick={e => e.stopPropagation()}
-											className="text-foreground align-top whitespace-normal"
+											className="text-foreground whitespace-normal align-top"
 										>
 											<RegistryNotarizedPdfCell act={act} />
 										</TableCell>

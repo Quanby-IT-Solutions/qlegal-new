@@ -241,7 +241,10 @@ export function EnpApplyDemo() {
 	return (
 		<div className="bg-background fixed inset-0 z-[1150] overflow-y-auto p-4 sm:p-6">
 			<div className="mb-3 flex flex-wrap items-center gap-2">
-				<Badge variant="outline" className="border-primary/40 text-[0.625rem] tracking-wide uppercase">
+				<Badge
+					variant="outline"
+					className="border-primary/40 text-[0.625rem] tracking-wide uppercase"
+				>
 					Guide preview
 				</Badge>
 				<p className="text-muted-foreground text-xs">

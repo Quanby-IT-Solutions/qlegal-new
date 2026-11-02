@@ -43,9 +43,9 @@ vi.mock("@/features/guided-tours/lib/upload-document-tour-bridge", () => ({
 }))
 
 /**
- * The page renders two upload dialogs: the one a lawyer's profile hands off to, and the one
- * "Book a Consultation" opens directly. Assert on the handoff by finding its call rather
- * than taking the last, or the second dialog silently becomes the thing under test.
+ * The page can mount more than one upload dialog (header action plus per-view actions).
+ * Assert on the handoff by finding its call rather than taking the last, or another
+ * dialog silently becomes the thing under test.
  */
 function handoffDialogCall() {
 	return nav.dialog.mock.calls.map(call => call[0]).findLast(props => props.open === true)
@@ -129,10 +129,11 @@ describe("ENP booking upload handoff", () => {
 		})
 	})
 
-	it("is the tab's own verb, with the service already settled", async () => {
-		// The dialog can ask which service this is — two cards in its Mode section — and that
-		// is exactly what made the page confusing once a Consultations tab existed: the tab
-		// asked, then the dialog asked again. The tab wins; the action follows it.
+	it("books a consultation through the directory, never the shared pool", async () => {
+		// A consultation is always direct — booked with a chosen professional. The tab's verb
+		// therefore opens the directory to pick one; the dialog only opens afterwards, via the
+		// handoff with that professional locked. It must never open unlocked, because an
+		// unassigned request would land in the shared pool no lawyer can browse.
 		nav.setParams()
 		const user = userEvent.setup()
 		render(<BookNotarizationPageActions purpose="consultation" />)
@@ -140,8 +141,10 @@ describe("ENP booking upload handoff", () => {
 		expect(screen.queryByRole("button", { name: /upload a document/i })).not.toBeInTheDocument()
 		await user.click(screen.getByRole("button", { name: /book a consultation/i }))
 
-		await waitFor(() => expect(screen.getByText("Upload form open")).toBeInTheDocument())
-		expect(handoffDialogCall()).toMatchObject({ open: true, lockedPurpose: "consultation" })
+		expect(nav.replace).toHaveBeenCalledWith("/book-appointments?tab=find-lawyer", {
+			scroll: false,
+		})
+		expect(screen.queryByText("Upload form open")).not.toBeInTheDocument()
 	})
 
 	it("stays an upload under the notarization tab, with no consultation directory in sight", () => {
@@ -155,12 +158,5 @@ describe("ENP booking upload handoff", () => {
 		// The directory lists the professionals taking consultations; offering it here sent
 		// someone looking for a notary into the wrong list.
 		expect(screen.queryByRole("button", { name: /browse professionals/i })).not.toBeInTheDocument()
-	})
-
-	it("offers the professional directory on the consultations tab", () => {
-		nav.setParams()
-		render(<BookNotarizationPageActions purpose="consultation" />)
-
-		expect(screen.getByRole("button", { name: /browse professionals/i })).toBeInTheDocument()
 	})
 })

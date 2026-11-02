@@ -88,10 +88,14 @@ import {
 	AdminListSalesLeadsResultSchema,
 	AdminListTicketsInputSchema,
 	AdminListTicketsResultSchema,
+	AdminGetQreditUsageSummaryInputSchema,
+	AdminListQreditUsageInputSchema,
+	AdminListQreditUsageResultSchema,
 	AdminListTokenTransactionsInputSchema,
 	AdminListTokenTransactionsResultSchema,
 	AdminListUsersInputSchema,
 	AdminListUsersResultSchema,
+	AdminQreditUsageSummaryResultSchema,
 	AdminMarkPaymentPaidSchema,
 	AdminMarkTicketViewedSchema,
 	AdminPartnerOrderIdSchema,
@@ -596,6 +600,26 @@ export const adminContract = {
 		})
 		.input(AdminListTokenTransactionsInputSchema)
 		.output(AdminListTokenTransactionsResultSchema),
+
+	getQreditUsageSummary: oc
+		.route({
+			method: "GET",
+			path: "/admin/qredit-usage/summary",
+			summary: "ENP Qredit usage totals with overall and per-ENP breakdown (accounting)",
+			tags: ["Admin"],
+		})
+		.input(AdminGetQreditUsageSummaryInputSchema)
+		.output(AdminQreditUsageSummaryResultSchema),
+
+	listQreditUsage: oc
+		.route({
+			method: "GET",
+			path: "/admin/qredit-usage",
+			summary: "Itemized ENP Qredit charges for a period (accounting)",
+			tags: ["Admin"],
+		})
+		.input(AdminListQreditUsageInputSchema)
+		.output(AdminListQreditUsageResultSchema),
 
 	markPaymentPaid: oc
 		.route({

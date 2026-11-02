@@ -7,6 +7,7 @@ import {
 	ListAppointmentEdstDocumentsSchema,
 	UpdateAppointmentDocumentEdstSchema,
 } from "../appointments/edst.schema.js"
+import { AvailableDocumentSchema } from "./available-documents.js"
 import {
 	AcceptAssignedEnpSchema,
 	AcceptDocumentReviewQuoteResponseSchema,
@@ -55,6 +56,16 @@ export const documentReviewRequestsContract = {
 			tags: ["Document Review Requests"],
 		})
 		.output(z.array(DocumentReviewRequestSchema)),
+
+	listAvailableDocuments: oc
+		.route({
+			method: "GET",
+			path: "/document-review-requests/enp/available-documents",
+			summary:
+				"ENP lists unclaimed open-pool documents by type. Other roles are forbidden. File contents stay on the existing review access rules.",
+			tags: ["Document Review Requests"],
+		})
+		.output(z.array(AvailableDocumentSchema)),
 
 	get: oc
 		.route({
@@ -274,7 +285,7 @@ export const documentReviewRequestsContract = {
 			method: "POST",
 			path: "/document-review-requests/{id}/claim",
 			summary:
-				"Certified ENP approves an open client upload (exclusive claim); up to 3 active exclusive uploads at a time; each ENP may approve a given upload only once. A claimToken from the client's share link claims through a live deck reservation. A client denial blocks that ENP for 30 minutes, then they may approve again.",
+				"Certified ENP approves an open client upload (first to claim); up to 3 active exclusive uploads at a time; each ENP may approve a given upload only once. Open uploads are available to every eligible certified ENP with no per-ENP timer. ENP approval is final — the client is not asked to accept or deny. A historical client denial still blocks that ENP for 30 minutes.",
 			tags: ["Document Review Requests"],
 		})
 		.input(ClaimDocumentReviewRequestSchema)
@@ -284,7 +295,8 @@ export const documentReviewRequestsContract = {
 		.route({
 			method: "POST",
 			path: "/document-review-requests/{id}/accept-enp",
-			summary: "Client accepts the ENP who approved their upload so that ENP can send a quote",
+			summary:
+				"Retired. ENP approval is final, so this does not change the request and returns 409",
 			tags: ["Document Review Requests"],
 		})
 		.input(AcceptAssignedEnpSchema)
@@ -295,41 +307,10 @@ export const documentReviewRequestsContract = {
 			method: "POST",
 			path: "/document-review-requests/{id}/deny-enp",
 			summary:
-				"Client denies the ENP who approved their upload. Pool uploads return to the open pool; direct bookings are cancelled",
+				"Retired. ENP approval is final, so this does not change the request and returns 409",
 			tags: ["Document Review Requests"],
 		})
 		.input(DenyAssignedEnpSchema)
-		.output(DocumentReviewRequestSchema),
-
-	passDeckOffer: oc
-		.route({
-			method: "POST",
-			path: "/document-review-requests/{id}/pass-deck-offer",
-			summary:
-				"ENP passes on their exclusive decking offer for an open upload; the deck advances to the next ENP immediately",
-			tags: ["Document Review Requests"],
-		})
-		.input(DocumentReviewRequestIdSchema)
-		.output(DocumentReviewRequestSchema),
-
-	pauseDeckOffer: oc
-		.route({
-			method: "POST",
-			path: "/document-review-requests/{id}/pause-deck-offer",
-			summary: "ENP freezes their decking turn while a document is open",
-			tags: ["Document Review Requests"],
-		})
-		.input(DocumentReviewRequestIdSchema)
-		.output(DocumentReviewRequestSchema),
-
-	resumeDeckOffer: oc
-		.route({
-			method: "POST",
-			path: "/document-review-requests/{id}/resume-deck-offer",
-			summary: "ENP starts their decking turn clock again after closing a document",
-			tags: ["Document Review Requests"],
-		})
-		.input(DocumentReviewRequestIdSchema)
 		.output(DocumentReviewRequestSchema),
 
 	getClientKycId: oc

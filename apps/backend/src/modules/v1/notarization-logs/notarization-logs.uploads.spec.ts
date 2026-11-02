@@ -54,6 +54,7 @@ describe("NotarizationLogsService.listUploads", () => {
 		)
 
 		const result = await new NotarizationLogsService().listUploads({
+			q: undefined,
 			from: "2026-10-20",
 			to: "2026-10-20",
 			limit: 25,
@@ -90,6 +91,7 @@ describe("NotarizationLogsService.listUploads", () => {
 			[]
 		)
 		const result = await new NotarizationLogsService().listUploads({
+			q: undefined,
 			from: "2026-10-01",
 			to: "2026-10-20",
 			stage: "cancelled",
@@ -103,6 +105,7 @@ describe("NotarizationLogsService.listUploads", () => {
 	it("rejects a reversed date range", async () => {
 		await expect(
 			new NotarizationLogsService().listUploads({
+				q: undefined,
 				from: "2026-10-20",
 				to: "2026-10-01",
 				limit: 25,

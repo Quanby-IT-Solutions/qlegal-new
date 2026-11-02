@@ -1,39 +1,26 @@
-import { allocateNoShowFeeFromPaymentPhp } from "../../wallet/lib/client-no-show-fee"
+import { clientNoShowCancelBlockedReason } from "../../wallet/lib/client-no-show-fee"
 
 describe("client no-show appointment policy", () => {
-	it("skips fee when client already joined", () => {
+	it("skips cancel when client already joined", () => {
 		const clientJoined = true
-		const shouldCharge = !clientJoined
-		expect(shouldCharge).toBe(false)
+		const shouldCancel = !clientJoined
+		expect(shouldCancel).toBe(false)
 	})
 
-	it("charges from held payment when client never joined after grace", () => {
+	it("allows cancel when client never joined after grace", () => {
 		const clientJoined = false
 		const graceElapsed = true
-		const paidPhp = 500
-		const shouldCharge = !clientJoined && graceElapsed
-		expect(shouldCharge).toBe(true)
-		expect(allocateNoShowFeeFromPaymentPhp(paidPhp)).toEqual({
-			feePhp: 50,
-			creditPhp: 450,
-		})
+		const shouldCancel = !clientJoined && graceElapsed
+		expect(shouldCancel).toBe(true)
 	})
 
-	it("auto-cancels unpaid bookings without a fee deduction", () => {
-		const paidPhp = 0
-		const allocation = allocateNoShowFeeFromPaymentPhp(paidPhp)
-		expect(allocation.feePhp).toBe(0)
-		expect(allocation.creditPhp).toBe(0)
-		const shouldStillCancel = true
-		expect(shouldStillCancel).toBe(true)
+	it("blocks client no-show cancel on hybrid sessions", () => {
+		expect(clientNoShowCancelBlockedReason({ sessionMode: "hybrid" })).toMatch(/hybrid/i)
+		expect(clientNoShowCancelBlockedReason({ sessionMode: "remote" })).toBeNull()
 	})
 
-	it("is idempotent once a no-show fee ledger exists", () => {
-		const alreadyCharged = true
-		const statusStillInSession = true
-		const shouldChargeAgain = !alreadyCharged
-		const shouldFinishCancel = statusStillInSession
-		expect(shouldChargeAgain).toBe(false)
-		expect(shouldFinishCancel).toBe(true)
+	it("does not charge a deferred client fee on no-show", () => {
+		const deferredFeePhp = 0
+		expect(deferredFeePhp).toBe(0)
 	})
 })

@@ -44,6 +44,7 @@ export const clientNavItems: NavItem[] = [
 export const enpNavItems: NavItem[] = [
 	{ label: "Dashboard", href: "/dashboard" as Route },
 	{ label: "Appointments", href: "/appointments" as Route },
+	{ label: "Available Documents", href: "/available-documents" as Route },
 	{ label: "Transactions", href: "/book-appointments" as Route },
 	{ label: "Notarized", href: "/signed" as Route },
 	{ label: "Recordings", href: "/recordings" as Route },
@@ -180,6 +181,12 @@ export const adminNavItems: NavItem[] = [
 		roles: ["super_admin"],
 	},
 	{
+		label: "Submit SCP Date",
+		shortLabel: "SCP Date",
+		href: "/admin/submit-scp-date" as Route,
+		roles: ["super_admin"],
+	},
+	{
 		label: "Compliance Audit",
 		shortLabel: "Audit",
 		href: "/admin/compliance" as Route,
@@ -209,6 +216,12 @@ export const adminNavItems: NavItem[] = [
 		roles: ["super_admin"],
 	},
 	{
+		label: "ENP Qredit usage",
+		shortLabel: "ENP usage",
+		href: "/admin/qredit-usage" as Route,
+		roles: ["super_admin"],
+	},
+	{
 		label: "Token allocations",
 		shortLabel: "Allocations",
 		href: "/admin/token-allocations" as Route,
@@ -231,6 +244,12 @@ export const adminNavItems: NavItem[] = [
 		shortLabel: "Transfers",
 		href: "/admin/qredit-bank-transfers" as Route,
 		roles: ["super_admin"],
+	},
+	{
+		label: "Recording extensions",
+		shortLabel: "Extensions",
+		href: "/admin/recording-extensions" as Route,
+		roles: ["admin", "super_admin"],
 	},
 	{
 		label: "Sub-org Qredits",
@@ -306,6 +325,9 @@ export const warehouseNavItems: NavItem[] = [
 export const accountingNavItems: NavItem[] = [
 	{ label: "Payments", href: "/accounting/payments" as Route },
 	{ label: "Token transactions", href: "/accounting/token-transactions" as Route },
+	{ label: "ENP Qredit usage", href: "/accounting/qredit-usage" as Route },
+	{ label: "ENP billing statements", href: "/accounting/postpaid-statements" as Route },
+	{ label: "ENP notarial books", href: "/accounting/enp-notarial-books" as Route },
 	{ label: "QChat", href: "/accounting/messages" as Route },
 ]
 

@@ -47,15 +47,24 @@ describe("DocumentReviewRequestsService source contract", () => {
 		)
 		expect(listFn).toContain("isVisibleInPersonalWorkspace")
 		expect(listFn).toContain('ctx.activeContext !== "firm"')
-		// Marketplace open rows still allowed without personal workspace equality,
-		// now gated so a deck reservation — live OR lapsed — hides the row from
-		// everyone but its holder; the sweep alone advances the deck.
+		// Open-pool rows are visible to every eligible certified ENP.
 		expect(listFn).toContain("isNull(documentReviewRequests.enpUserId)")
 		expect(listFn).toContain('eq(documentReviewRequests.status, "open")')
-		expect(listFn).toContain("eq(documentReviewRequests.deckOfferedEnpUserId, ctx.userId)")
-		expect(listFn).not.toContain("lte(documentReviewRequests.deckOfferExpiresAt, new Date())")
+		expect(listFn).not.toContain("deckOfferedEnpUserId")
 		expect(listFn).toContain("loadAlreadyApprovedReviewIds")
 		expect(listFn).toContain('eq(subOrgs.kind, "firm")')
+	})
+
+	it("guards available documents to ENPs and reuses the open-pool list", () => {
+		const fn = source.slice(
+			source.indexOf("async listAvailableDocuments("),
+			source.indexOf("async listEdstDocuments(")
+		)
+		expect(fn).toContain("isEnpAvailableDocumentsRole")
+		expect(fn).toContain('throw new ORPCError("FORBIDDEN"')
+		expect(fn).toContain("await this.list(ctx)")
+		expect(fn).toContain("toAvailableDocumentRows")
+		expect(fn).not.toContain("fileObjectId")
 	})
 
 	it("gates marketplace claim on active firm context, not mere firm membership", () => {
@@ -94,7 +103,8 @@ describe("DocumentReviewRequestsService source contract", () => {
 		const rejectFn = source.slice(source.indexOf("async reject("), source.indexOf("async cancel("))
 		expect(rejectFn).toContain("closeOrPoolUpload")
 		expect(rejectFn).toContain('row.status !== "open"')
-		expect(rejectFn).toContain("row.deckOfferedEnpUserId === ctx.userId")
+		expect(rejectFn).toContain("row.enpUserId === ctx.userId")
+		expect(rejectFn).not.toContain("deckOfferedEnpUserId")
 		expect(rejectFn).toContain("notifyClientUploadNotAccepted")
 		expect(rejectFn).not.toContain('status: "rejected"')
 		const helper = source.slice(
@@ -239,11 +249,22 @@ describe("DocumentReviewRequestsService source contract", () => {
 		expect(source).toContain("async finalizeInPersonQuoteAfterOnlinePayment(")
 		const finalize = source.slice(
 			source.indexOf("async finalizeInPersonQuoteAfterOnlinePayment("),
-			source.indexOf("/** Additional parties on a remote or in-person upload must name a witness email. */")
+			source.indexOf(
+				"/** Additional parties on a remote or in-person upload must name an email. */"
+			)
 		)
 		expect(finalize).toContain('eq(documentReviewRequests.sessionMode, "in_person")')
 		expect(finalize).toContain('eq(documentReviewRequests.status, "quote_sent")')
 		expect(finalize).toContain("approveForQuicksign")
 		expect(finalize).toContain("approvedAppointmentId: appointmentId")
+	})
+
+	it("copies BIR eDST receipt fields when promoting review files onto appointment documents", () => {
+		expect(source).toContain("edstTransactionNo: documentReviewRequestFiles.edstTransactionNo")
+		expect(source).toContain("edstPaidAt: documentReviewRequestFiles.edstPaidAt")
+		expect(source).toContain("edstEntryNumber: documentReviewRequestFiles.edstEntryNumber")
+		expect(source).toContain("edstTransactionNo: f.edstTransactionNo?.trim() || null")
+		expect(source).toContain("edstPaidAt: f.edstPaidAt ?? null")
+		expect(source).toContain("edstEntryNumber: f.edstEntryNumber?.trim() || null")
 	})
 })

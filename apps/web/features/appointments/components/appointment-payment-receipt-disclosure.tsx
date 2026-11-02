@@ -78,11 +78,16 @@ function ReceiptTrigger({
 						{methodNote}
 					</p>
 				) : (
-					<p className="text-muted-foreground mt-0.5 text-[0.6875rem]">View breakdown{methodNote}</p>
+					<p className="text-muted-foreground mt-0.5 text-[0.6875rem]">
+						View breakdown{methodNote}
+					</p>
 				)}
 			</div>
 			<span
-				className={cn("shrink-0 font-semibold tabular-nums", compact ? "text-[0.6875rem]" : "text-xs")}
+				className={cn(
+					"shrink-0 font-semibold tabular-nums",
+					compact ? "text-[0.6875rem]" : "text-xs"
+				)}
 			>
 				{formatFeePhp(totalPhp)}
 			</span>
@@ -250,7 +255,7 @@ export function AppointmentPaymentReceiptDisclosure({
 	const cashPayment = !billingArrangement && paymentStatus.bookingPaymentMethod === "cash"
 	const receiptTotalPhp = arrangedFeePhp ?? paymentStatus.breakdown.totalPhp
 	const triggerClassName = cn(
-		"group hover:bg-muted/40 flex w-full items-center gap-2 text-left transition-colors",
+		"hover:bg-muted/40 group flex w-full items-center gap-2 text-left transition-colors",
 		compact ? "px-3 py-2.5" : "px-4 py-3"
 	)
 	const shellClassName = cn(

@@ -1,7 +1,6 @@
 import type { AppointmentEdstDocument } from "@repo/contracts"
 
-export const EDST_SESSION_START_BLOCKED_TITLE =
-	"Save eDST details before starting this session."
+export const EDST_SESSION_START_BLOCKED_TITLE = "Save eDST details before starting this session."
 
 type EdstReceiptFields = Pick<AppointmentEdstDocument, "transactionNo" | "paidAt" | "atcCode">
 
@@ -18,5 +17,22 @@ export function sessionStartBlockedByIncompleteEdst(
 	documents: readonly EdstReceiptFields[] | undefined
 ): boolean {
 	if (!documents?.length) return false
+	return documents.some(doc => !edstReceiptIsSaved(doc))
+}
+
+export const VIEW_DETAILS_REVIEW_REQUIRED_TITLE = "Review details and EDST in View Details first."
+
+/**
+ * SE-1: a session with an IEN leg may not start until the assigned ENP saved View
+ * Details — saving an eDST receipt there stamps `detailsReviewedAt`. Stamped documents
+ * with no stamp yet (or with a receipt still unsaved) block the start. No stamped
+ * documents means the stamps are attached in-session, so nothing blocks.
+ */
+export function sessionStartBlockedByUnreviewedDetails(
+	documents: readonly EdstReceiptFields[] | undefined,
+	detailsReviewedAt: string | null | undefined
+): boolean {
+	if (!documents?.length) return false
+	if (!detailsReviewedAt) return true
 	return documents.some(doc => !edstReceiptIsSaved(doc))
 }

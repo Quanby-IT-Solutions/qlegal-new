@@ -302,6 +302,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS "enterprise_enp_invites_token_unique" ON "ente
 CREATE INDEX IF NOT EXISTS "enterprise_enp_invites_sub_org_id_idx" ON "enterprise_enp_invites" ("sub_org_id");
 CREATE UNIQUE INDEX IF NOT EXISTS "enterprise_enp_invites_active_sub_org_uidx" ON "enterprise_enp_invites" ("sub_org_id") WHERE "revoked_at" IS NULL;
 
+-- Recording access extension override (null = linkedAt + 90 days).
+ALTER TABLE "appointment_documents" ADD COLUMN IF NOT EXISTS "access_until" timestamp;
+
 COMMIT;
 
 -- What the repair found. Every row should read `present`.

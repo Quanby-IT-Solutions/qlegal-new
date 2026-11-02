@@ -81,6 +81,7 @@ function KeyStatusBadge({ apiKey }: { apiKey: AdminIntegrationApiKey }) {
 	if (apiKey.revokedAt) {
 		return <Badge variant="destructive">Revoked</Badge>
 	}
+	// eslint-disable-next-line react-hooks/purity
 	if (apiKey.expiresAt && new Date(apiKey.expiresAt).getTime() <= Date.now()) {
 		return <Badge variant="secondary">Expired</Badge>
 	}

@@ -1,0 +1,558 @@
+"use client"
+
+import * as React from "react"
+import type { Route } from "next"
+import { useRouter, useSearchParams } from "next/navigation"
+import { toast } from "sonner"
+
+import {
+	availableDocumentQuoteWindowOpen,
+	countAvailableDocumentCategories,
+	matchesAvailableDocumentCategory,
+	PH_NOTARIAL_DOCUMENT_TYPES,
+	type AvailableDocument,
+	type AvailableDocumentCategoryFilter,
+	type DocumentReviewRequest,
+} from "@repo/contracts"
+
+import { EmptyState, ErrorState, LoadingState } from "@/core/components/shared-states"
+import { Button } from "@/core/components/ui/button"
+import {
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "@/core/components/ui/table"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { cn } from "@/core/lib/utils"
+import { orpcClient } from "@/services/orpc/client"
+import { subscribeQlegalEvent } from "@/services/ws/ws-client"
+import { appointmentReviewHref } from "@/features/appointments/lib/appointment-review-link"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { useClaimDocumentReviewRequestMutation } from "@/features/document-review/api/document-review.hooks"
+import { EnpReviewDocumentDialog } from "@/features/document-review/components/enp-review-document-dialog"
+import { MarketplaceOfferCountdown } from "@/features/document-review/components/marketplace-offer-countdown"
+import { pageWindow } from "@/features/document-review/lib/document-review-pagination"
+import { DmPeerChatSheet } from "@/features/messages/components/dm-peer-chat-sheet"
+import { DmPeerUnreadBadge } from "@/features/messages/components/dm-peer-unread-badge"
+import {
+	isConsultationOnlyPurpose,
+	isLawyerAccount,
+} from "@/features/profile/lib/account-role-badge"
+import { useDocumentReviewQreditPreview } from "@/features/tokens/components/enp-session-qredit-estimate"
+import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
+
+import {
+	useAvailableDocumentsQuery,
+	useInvalidateAvailableDocuments,
+} from "../api/available-documents.hooks"
+import { availableDocumentReviewTarget } from "../lib/available-document-review-target"
+import {
+	AVAILABLE_DOCUMENT_PAGE_SIZES,
+	availableDocumentPageCount,
+	clampAvailableDocumentPage,
+	DEFAULT_AVAILABLE_DOCUMENT_PAGE_SIZE,
+	isAvailableDocumentPageSize,
+	sliceAvailableDocumentPage,
+	type AvailableDocumentPageSize,
+} from "../lib/available-documents-pagination"
+import {
+	availableDocumentCategoryShortLabel,
+	availableDocumentTypeLabel,
+} from "../lib/available-documents-route"
+
+function formatUploadedAt(iso: string): string {
+	const date = new Date(iso)
+	if (Number.isNaN(date.getTime())) return ""
+	return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+}
+
+function reclaimMinutesLeft(reclaimAvailableAt: string | null, nowMs: number): number | null {
+	if (!reclaimAvailableAt) return null
+	const reclaimAt = Date.parse(reclaimAvailableAt)
+	if (!Number.isFinite(reclaimAt) || reclaimAt <= nowMs) return null
+	return Math.max(1, Math.ceil((reclaimAt - nowMs) / 60_000))
+}
+
+function AvailableDocumentClaimButton({
+	row,
+	pending,
+	nowMs,
+	onClaim,
+}: {
+	row: AvailableDocument
+	pending: boolean
+	nowMs: number
+	onClaim: (reviewRequestId: string) => void
+}) {
+	const qreditGateQ = useDocumentReviewQreditPreview(row.reviewRequestId, null, { enabled: true })
+	const reclaimMinutes = reclaimMinutesLeft(row.reclaimAvailableAt, nowMs)
+	const qreditBlocked = Boolean(qreditGateQ.preview && qreditGateQ.insufficientQredits)
+	const title = reclaimMinutes
+		? `You can approve this upload again in ${reclaimMinutes} minute${reclaimMinutes === 1 ? "" : "s"}`
+		: row.alreadyApprovedByViewer
+			? "You already approved this upload once"
+			: row.viewerBusyWithExclusiveUpload
+				? "You already have 3 active approvals. Finish or release one before approving another"
+				: qreditBlocked && qreditGateQ.shortfall > 0
+					? `You need ${formatQreditsLabel(qreditGateQ.shortfall)} more before you can proceed. Buy Qredits on Profile.`
+					: undefined
+
+	return (
+		<Button
+			type="button"
+			onClick={() => onClaim(row.reviewRequestId)}
+			disabled={
+				pending ||
+				Boolean(reclaimMinutes) ||
+				row.alreadyApprovedByViewer ||
+				row.viewerBusyWithExclusiveUpload ||
+				qreditBlocked
+			}
+			title={title}
+		>
+			{pending ? "Approving…" : "Approve"}
+		</Button>
+	)
+}
+
+const actionCellClass =
+	"sticky right-0 z-10 bg-background whitespace-nowrap shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.12)] xl:w-[22rem]"
+
+/** Text columns stay inside their fixed-layout width instead of painting over the next cell. */
+const textCellClass = "max-w-0 min-w-0 whitespace-normal break-words"
+
+function withSlashBreaks(value: string) {
+	const parts = value.split("/")
+	if (parts.length < 2) return value
+	return parts.map((part, index) => (
+		<React.Fragment key={`${part}-${index}`}>
+			{index > 0 ? "/" : null}
+			{part}
+			{index < parts.length - 1 ? <wbr /> : null}
+		</React.Fragment>
+	))
+}
+
+export function AvailableDocumentsContent() {
+	const router = useRouter()
+	const searchParams = useSearchParams()
+	const highlightedReviewId = searchParams.get("review")?.trim() || null
+	const profileQ = useAuthProfileMeQuery()
+	const consultationsOnly = isLawyerAccount(profileQ.data)
+	const documentsQ = useAvailableDocumentsQuery()
+	const invalidate = useInvalidateAvailableDocuments()
+	const claimMutation = useClaimDocumentReviewRequestMutation()
+	const [reviewTarget, setReviewTarget] = React.useState<{
+		reviewRequestId: string
+		clientName: string
+		target: { fileObjectId: string; displayName: string | null }
+	} | null>(null)
+	const [reviewPendingKey, setReviewPendingKey] = React.useState<string | null>(null)
+	const [chatTarget, setChatTarget] = React.useState<AvailableDocument | null>(null)
+	const [filter, setFilter] = React.useState<AvailableDocumentCategoryFilter>("all")
+	const [page, setPage] = React.useState(1)
+	const [pageSize, setPageSize] = React.useState<AvailableDocumentPageSize>(
+		DEFAULT_AVAILABLE_DOCUMENT_PAGE_SIZE
+	)
+	const [nowMs, setNowMs] = React.useState(() => Date.now())
+
+	React.useEffect(() => {
+		const offOpen = subscribeQlegalEvent("document-review:open", () => invalidate())
+		const offUpdated = subscribeQlegalEvent("document-review:updated", () => invalidate())
+		return () => {
+			offOpen()
+			offUpdated()
+		}
+	}, [invalidate])
+
+	const sourceRows = React.useMemo(() => documentsQ.data ?? [], [documentsQ.data])
+	const hasQuoteWindow = sourceRows.some(row => Boolean(row.offersOpenUntil))
+
+	React.useEffect(() => {
+		if (!hasQuoteWindow) return
+		const id = window.setInterval(() => setNowMs(Date.now()), 1000)
+		return () => window.clearInterval(id)
+	}, [hasQuoteWindow])
+
+	const openRows = React.useMemo(() => {
+		return sourceRows.filter(row => {
+			if (!availableDocumentQuoteWindowOpen(row.offersOpenUntil, nowMs)) return false
+			if (consultationsOnly && !isConsultationOnlyPurpose(row.appointmentPurpose)) return false
+			return true
+		})
+	}, [consultationsOnly, nowMs, sourceRows])
+
+	const counts = React.useMemo(() => countAvailableDocumentCategories(openRows), [openRows])
+	const visibleRows = React.useMemo(
+		() => openRows.filter(row => matchesAvailableDocumentCategory(row, filter)),
+		[filter, openRows]
+	)
+	const safePage = clampAvailableDocumentPage(page, visibleRows.length, pageSize)
+	const pageRows = React.useMemo(
+		() => sliceAvailableDocumentPage(visibleRows, safePage, pageSize),
+		[pageSize, safePage, visibleRows]
+	)
+	const totalPages = availableDocumentPageCount(visibleRows.length, pageSize)
+
+	React.useEffect(() => {
+		if (page !== safePage) setPage(safePage)
+	}, [page, safePage])
+
+	const highlightAppliedRef = React.useRef<string | null>(null)
+	React.useEffect(() => {
+		if (!highlightedReviewId) return
+		if (highlightAppliedRef.current === highlightedReviewId) return
+		const index = visibleRows.findIndex(row => row.reviewRequestId === highlightedReviewId)
+		if (index < 0) return
+		highlightAppliedRef.current = highlightedReviewId
+		const target = Math.floor(index / pageSize) + 1
+		if (target !== page) setPage(target)
+	}, [highlightedReviewId, page, pageSize, visibleRows])
+
+	const scrolledHighlightRef = React.useRef<string | null>(null)
+	React.useEffect(() => {
+		if (!highlightedReviewId || scrolledHighlightRef.current === highlightedReviewId) return
+		const element = document.getElementById(`available-document-${highlightedReviewId}`)
+		if (!element) return
+		scrolledHighlightRef.current = highlightedReviewId
+		element.scrollIntoView?.({ block: "center" })
+	}, [highlightedReviewId, pageRows])
+
+	function selectCategory(next: AvailableDocumentCategoryFilter) {
+		setFilter(next)
+		setPage(1)
+	}
+
+	function selectPageSize(next: AvailableDocumentPageSize) {
+		setPageSize(next)
+		setPage(1)
+	}
+
+	async function reviewDocument(row: AvailableDocument) {
+		const key = `${row.reviewRequestId}:${row.documentKey}`
+		setReviewPendingKey(key)
+		try {
+			const request = (await (
+				orpcClient as {
+					documentReviewRequest: {
+						get: (input: { id: string }) => Promise<DocumentReviewRequest>
+					}
+				}
+			).documentReviewRequest.get({ id: row.reviewRequestId })) as DocumentReviewRequest
+			const target = availableDocumentReviewTarget(request.files, row, request.signingMode)
+			if (!target) {
+				toast.error("Could not open this document")
+				return
+			}
+			setReviewTarget({
+				reviewRequestId: row.reviewRequestId,
+				clientName: row.clientName,
+				target,
+			})
+		} catch (error) {
+			toast.error(getOrpcMutationErrorMessage(error, "Could not open this document"))
+		} finally {
+			setReviewPendingKey(null)
+		}
+	}
+
+	function openQChat(row: AvailableDocument) {
+		setChatTarget(row)
+	}
+
+	async function claimRequest(reviewRequestId: string) {
+		try {
+			await claimMutation.mutateAsync(reviewRequestId)
+			toast.success("Upload approved — send your quote next")
+			invalidate()
+			router.push(appointmentReviewHref(reviewRequestId) as Route)
+		} catch (error) {
+			toast.error(getOrpcMutationErrorMessage(error, "Could not approve upload"))
+		}
+	}
+
+	if (documentsQ.isLoading) {
+		return <LoadingState message="Loading available documents…" />
+	}
+
+	if (documentsQ.isError) {
+		return (
+			<ErrorState
+				message="Could not load available documents."
+				onRetry={() => void documentsQ.refetch()}
+			/>
+		)
+	}
+
+	return (
+		<div className="space-y-4">
+			<div className="flex flex-wrap gap-2" role="group" aria-label="Document type">
+				<CategoryFilterButton
+					label="All"
+					count={counts.all}
+					pressed={filter === "all"}
+					onClick={() => selectCategory("all")}
+				/>
+				{PH_NOTARIAL_DOCUMENT_TYPES.map(category => (
+					<CategoryFilterButton
+						key={category}
+						label={availableDocumentCategoryShortLabel(category)}
+						count={counts[category]}
+						pressed={filter === category}
+						onClick={() => selectCategory(category)}
+					/>
+				))}
+			</div>
+
+			{visibleRows.length === 0 ? (
+				<EmptyState
+					title="No documents in this category"
+					message={
+						filter === "all"
+							? "Client uploads in the open pool show up here. Claimed requests and closed quote windows leave this list."
+							: `No ${availableDocumentCategoryShortLabel(filter)} documents are open for quotes.`
+					}
+				/>
+			) : (
+				<div className="border-border overflow-hidden rounded-lg border">
+					<Table className="min-w-[40rem] xl:w-full xl:min-w-0 xl:table-fixed">
+						<TableHeader>
+							<TableRow>
+								<TableHead>Document type</TableHead>
+								<TableHead>Document name</TableHead>
+								<TableHead>Uploaded</TableHead>
+								<TableHead>Uploaded by</TableHead>
+								<TableHead>Status</TableHead>
+								<TableHead className={actionCellClass}>Action</TableHead>
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{pageRows.map(row => {
+								const pending =
+									claimMutation.isPending && claimMutation.variables === row.reviewRequestId
+								const highlighted = highlightedReviewId === row.reviewRequestId
+								return (
+									<TableRow
+										key={`${row.reviewRequestId}:${row.documentKey}`}
+										id={highlighted ? `available-document-${row.reviewRequestId}` : undefined}
+										data-state={highlighted ? "selected" : undefined}
+										className={cn(highlighted && "ring-primary ring-2 ring-inset")}
+									>
+										<TableCell className={textCellClass} title={availableDocumentTypeLabel(row)}>
+											{withSlashBreaks(availableDocumentTypeLabel(row))}
+										</TableCell>
+										<TableCell
+											className={cn(textCellClass, "font-medium")}
+											title={row.documentName}
+										>
+											{row.documentName}
+										</TableCell>
+										<TableCell className={textCellClass}>
+											{formatUploadedAt(row.uploadedAt)}
+										</TableCell>
+										<TableCell className={textCellClass} title={row.clientName}>
+											{row.clientName}
+										</TableCell>
+										<TableCell className={textCellClass}>
+											<div className="flex flex-wrap items-center gap-2">
+												<span>Open for quotes</span>
+												{row.offersOpenUntil ? (
+													<MarketplaceOfferCountdown
+														offersOpenUntil={row.offersOpenUntil}
+														variant="badge"
+														isEnp
+													/>
+												) : null}
+											</div>
+										</TableCell>
+										<TableCell className={actionCellClass}>
+											<div className="flex items-center justify-end gap-2">
+												<Button
+													type="button"
+													variant="outline"
+													disabled={
+														reviewPendingKey === `${row.reviewRequestId}:${row.documentKey}`
+													}
+													onClick={() => void reviewDocument(row)}
+												>
+													{reviewPendingKey === `${row.reviewRequestId}:${row.documentKey}`
+														? "Opening…"
+														: "Review"}
+												</Button>
+												<Button
+													type="button"
+													variant="outline"
+													className="relative"
+													onClick={() => openQChat(row)}
+												>
+													QChat
+													<DmPeerUnreadBadge peerUserId={row.clientId} />
+												</Button>
+												<AvailableDocumentClaimButton
+													row={row}
+													pending={pending}
+													nowMs={nowMs}
+													onClaim={id => void claimRequest(id)}
+												/>
+											</div>
+										</TableCell>
+									</TableRow>
+								)
+							})}
+						</TableBody>
+					</Table>
+				</div>
+			)}
+
+			{visibleRows.length > 0 ? (
+				<AvailableDocumentsPagination
+					page={safePage}
+					pageSize={pageSize}
+					total={visibleRows.length}
+					totalPages={totalPages}
+					onPageChange={next => setPage(next)}
+					onPageSizeChange={selectPageSize}
+				/>
+			) : null}
+
+			<EnpReviewDocumentDialog
+				open={reviewTarget !== null}
+				onOpenChange={open => {
+					if (!open) setReviewTarget(null)
+				}}
+				reviewRequestId={reviewTarget?.reviewRequestId ?? ""}
+				clientName={reviewTarget?.clientName ?? ""}
+				target={reviewTarget?.target ?? null}
+			/>
+			<DmPeerChatSheet
+				open={chatTarget !== null}
+				onOpenChange={open => {
+					if (!open) setChatTarget(null)
+				}}
+				peerUserId={chatTarget?.clientId ?? null}
+				peerName={chatTarget?.clientName ?? "Client"}
+				contextLabel={chatTarget?.documentName}
+			/>
+		</div>
+	)
+}
+
+function AvailableDocumentsPagination({
+	page,
+	pageSize,
+	total,
+	totalPages,
+	onPageChange,
+	onPageSizeChange,
+}: {
+	page: number
+	pageSize: AvailableDocumentPageSize
+	total: number
+	totalPages: number
+	onPageChange: (page: number) => void
+	onPageSizeChange: (pageSize: AvailableDocumentPageSize) => void
+}) {
+	const from = total === 0 ? 0 : (page - 1) * pageSize + 1
+	const to = Math.min(page * pageSize, total)
+
+	return (
+		<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+			<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+				<p className="text-muted-foreground text-sm tabular-nums">
+					Showing {from}–{to} of {total}
+				</p>
+				<label
+					className="text-muted-foreground flex items-center gap-2 text-sm"
+					htmlFor="available-documents-page-size"
+				>
+					Rows per page
+					<select
+						id="available-documents-page-size"
+						aria-label="Rows per page"
+						className="border-input bg-background h-8 rounded-md border px-2 text-sm"
+						value={pageSize}
+						onChange={event => {
+							const next = Number(event.target.value)
+							if (isAvailableDocumentPageSize(next)) onPageSizeChange(next)
+						}}
+					>
+						{AVAILABLE_DOCUMENT_PAGE_SIZES.map(size => (
+							<option key={size} value={size}>
+								{size}
+							</option>
+						))}
+					</select>
+				</label>
+			</div>
+			<nav aria-label="Available documents pages" className="flex flex-wrap items-center gap-1">
+				<Button
+					type="button"
+					variant="outline"
+					size="sm"
+					disabled={page <= 1}
+					onClick={() => onPageChange(page - 1)}
+				>
+					Previous
+				</Button>
+				{pageWindow(page, totalPages).map(item =>
+					typeof item === "number" ? (
+						<Button
+							key={item}
+							type="button"
+							variant={item === page ? "outline" : "ghost"}
+							size="icon-sm"
+							aria-current={item === page ? "page" : undefined}
+							aria-label={`Page ${item}`}
+							onClick={() => onPageChange(item)}
+							className="tabular-nums"
+						>
+							{item}
+						</Button>
+					) : (
+						<span key={item} className="text-muted-foreground w-6 text-center" aria-hidden>
+							…
+						</span>
+					)
+				)}
+				<span className="text-muted-foreground px-2 text-sm tabular-nums">
+					Page {page} of {totalPages}
+				</span>
+				<Button
+					type="button"
+					variant="outline"
+					size="sm"
+					disabled={page >= totalPages}
+					onClick={() => onPageChange(page + 1)}
+				>
+					Next
+				</Button>
+			</nav>
+		</div>
+	)
+}
+
+function CategoryFilterButton({
+	label,
+	count,
+	pressed,
+	onClick,
+}: {
+	label: string
+	count: number
+	pressed: boolean
+	onClick: () => void
+}) {
+	return (
+		<Button
+			type="button"
+			variant={pressed ? "default" : "outline"}
+			aria-pressed={pressed}
+			onClick={onClick}
+		>
+			{label} <span className="tabular-nums">{count}</span>
+		</Button>
+	)
+}

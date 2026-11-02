@@ -17,6 +17,12 @@ export {
 	isBrandId,
 } from "./common/brand.js"
 export type { Brand, BrandId, BrandPalette } from "./common/brand.js"
+export { ENB_FACILITY_NAME } from "./common/enb-facility-name.js"
+export {
+	CUSTOMER_SERVICE_REVIEW_URL,
+	LiveFacilityAnalyticsSchema,
+} from "./modules/v1/home/home.schema.js"
+export type { LiveFacilityAnalytics } from "./modules/v1/home/home.schema.js"
 
 // Re-export useful types from @orpc packages for convenience
 export type { ContractRouter } from "@orpc/contract"
@@ -141,6 +147,18 @@ export type {
 	ClientSavedPaymentCredit,
 	AppointmentStatusCounts,
 	MeetingRecording,
+	RecordingAccessExtension,
+	RecordingAccessExtensionSummary,
+	RecordingAccessExtensionProofStatus,
+	RecordingAccessExtensionProofUrl,
+	CreateRecordingAccessExtensionInput,
+	SubmitRecordingAccessExtensionProofInput,
+	RejectRecordingAccessExtensionInput,
+	AdminRecordingAccessExtensionFilter,
+	AdminListRecordingAccessExtensionsInput,
+	AdminRecordingAccessExtension,
+	AdminListRecordingAccessExtensionsResult,
+	ListMyRecordingAccessExtensionsResult,
 	MeetingDocumentTypePreset,
 	CreateAppointment,
 	AcceptBookingQuote,
@@ -149,6 +167,7 @@ export type {
 	CreateBookingQuotePaymentResult,
 	DecideAppointmentReassignmentInput,
 	DeclineBookingQuote,
+	RescheduleConsultation,
 	RescheduleIenSignerSlots,
 	RescheduleRenSignerSlots,
 	SendBookingQuote,
@@ -189,12 +208,21 @@ export {
 	UpdateMyEnpAvailabilitySchema,
 	UpdateMyEnpAvailabilityResultSchema,
 	MeetingDocumentTypePresetEnum,
+	RECORDING_DEFAULT_ACCESS_DAYS,
+	RECORDING_EXTENSION_ACCESS_DAYS,
+	RECORDING_EXTENSION_PRICE_PHP,
+	RECORDING_EXPIRING_WITHIN_DAYS,
+	RecordingAccessExtensionProofStatusEnum,
+	AdminRecordingAccessExtensionFilterEnum,
 	AppointmentPurposeEnum,
 	QUOTE_PAYMENT_WINDOW_MINUTES,
+	QUOTE_PAYMENT_WINDOW_MS,
+	quotePaymentExpiresAt,
 	QUOTE_PAYMENT_DEADLINE_MIN_MINUTES,
 	QUOTE_PAYMENT_DEADLINE_MAX_MINUTES,
 	QUOTE_PAYMENT_DEADLINE_PRESETS_MINUTES,
 	formatQuotePaymentWindow,
+	formatQuotePaymentCountdown,
 	quoteRequiresClientPayment,
 	FEE_REMARKS_REQUIRED_MESSAGE,
 	FEE_REMARKS_MAX_LENGTH,
@@ -402,6 +430,19 @@ export type {
 } from "./modules/v1/signed/signed.schema.js"
 export type { VerifyDocumentResult } from "./modules/v1/verify/verify.schema.js"
 export { ENF_ACCREDITATION_EMAIL } from "./modules/v1/registry/registry.schema.js"
+export { formatFeesCharged } from "./modules/v1/registry/fees-charged.js"
+export {
+	NOTARIAL_BOOK_ADDRESS_MISSING,
+	NOTARIAL_BOOK_ID_TYPE_MISSING,
+	resolvePartyGovernmentIdType,
+} from "./modules/v1/registry/party-identity-evidence.js"
+export {
+	NOTARIAL_BOOK_FOR_SIGNATURE,
+	NOTARIAL_BOOK_PRE_SIGNED,
+	NOTARIAL_BOOK_SIGNING_DATE_MISSING,
+	NOTARIAL_BOOK_SIGNING_PLACE_MISSING,
+	notarialBookDocumentStatusLines,
+} from "./modules/v1/registry/document-signing-status.js"
 export type {
 	AdminEnpNotarialBook,
 	AdminEnpNotarialBookSummary,
@@ -425,6 +466,8 @@ export type {
 	EmailMonthlyNotarialBookResult,
 	SubmitMonthlyNotarialBook,
 	SubmitMonthlyNotarialBookResult,
+	ScpEnbSubmitSchedule,
+	SetScpEnbSubmitSchedule,
 	UpsertProtestProceedings,
 	VoidRegistryAct,
 } from "./modules/v1/registry/registry.schema.js"
@@ -459,6 +502,7 @@ export {
 	defaultPreSignedSessionSignerRoles,
 	defaultSessionSignerRolesForSigningMode,
 	expectedSessionSignerCountForDocumentSigning,
+	sessionSignerRolesFromDocumentSigning,
 	sessionSignerDisplayNames,
 	migrateSessionSignerRolesToSigningMode,
 	migrateSessionSignerSlotsToSigningMode,
@@ -503,6 +547,16 @@ export type {
 	SessionSignerSlot,
 	SessionSigningMode,
 } from "./modules/v1/shared/schemas.js"
+export {
+	isNotarialNotaryRole,
+	isNotarialPrincipalRole,
+	isNotarialWitnessRole,
+	notarialRegisterRoleLabel,
+} from "./modules/v1/shared/notarial-party-role.js"
+export {
+	ENP_REMARKS_COMPLETED,
+	enpRemarksForNotarialBook,
+} from "./modules/v1/shared/enp-remarks.js"
 export {
 	composeCanonicalDisplayName,
 	type CanonicalUserName,
@@ -630,6 +684,12 @@ export type {
 	AdminTicketAnalyticsResult,
 	AdminListTokenTransactionsInput,
 	AdminListTokenTransactionsResult,
+	AdminGetQreditUsageSummaryInput,
+	AdminListQreditUsageInput,
+	AdminListQreditUsageResult,
+	AdminQreditUsageOverall,
+	AdminQreditUsagePeriodPreset,
+	AdminQreditUsageSummaryResult,
 	AdminGrantQreditsToEnpInput,
 	AdminGrantQreditsToEnpResult,
 	AdminListUsersInput,
@@ -675,6 +735,7 @@ export type {
 	ChatbotOcrUpload,
 } from "./modules/v1/admin/admin.schema.js"
 export {
+	AdminQreditUsagePeriodPresetEnum,
 	CHATBOT_FEATURED_QUESTION_LIMIT,
 	SecretaryKindEnum,
 } from "./modules/v1/admin/admin.schema.js"
@@ -1045,25 +1106,65 @@ export type {
 	SendDocumentReviewQuote,
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export {
+	DocumentSigningDetailsInputSchema,
 	DocumentSigningDetailsSchema,
 	DocumentSigningPartyDetailSchema,
+	ENP_SIGNING_PARTY_ROLE_MESSAGE,
+	PartySigningStatusSchema,
+	DocumentNotarizationModeSchema,
+	PartyAppearanceModeSchema,
+	documentNotarizationModeLabel,
+	withPersistedAppearanceModes,
+	HYBRID_PARTY_MODE_REQUIRED,
+	type DocumentNotarizationMode,
+	type PartyAppearanceMode,
 	SIGNING_PARTY_LEGAL_NAME_MESSAGE,
+	additionalPartyInvitesFromSigningDetails,
 	composedSigningPartyName,
+	enpSigningPartyRoleMessage,
+	guestInviteRoleForSigningParty,
 	normalizeWitnessEmail,
+	signingPartyDisplayName,
+	signingPartyEmailLabel,
 	signingPartyLegalNameError,
+	partySigningStatusApplies,
+	partySigningStatusLabel,
+	signingPartyRoleLabel,
+	SigningPartyRoleSchema,
+	storedSigningPartyRole,
+	withPersistedPartySigningStatus,
 	resolveCreateFileSigning,
 	SaveHybridParticipantsSchema,
 	witnessEmailsFromSigningDetails,
 	witnessPartyEmailErrors,
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
-export { DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
-export { DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
-export {
-	DOCUMENT_REVIEW_DECK_OFFER_WINDOW_MS,
-	DOCUMENT_REVIEW_DECK_REVIEW_PAUSE_MAX_MS,
-	DOCUMENT_REVIEW_DECK_REVIEW_PAUSE_STALE_MS,
+export type {
+	AdditionalPartyInvite,
+	PartySigningStatus,
+	SigningPartyRole,
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
+export { DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
+export {
+	availableDocumentQuoteWindowOpen,
+	countAvailableDocumentCategories,
+	isEnpAvailableDocumentsRole,
+	isUnclaimedOpenPoolRequest,
+	matchesAvailableDocumentCategory,
+	toAvailableDocumentRows,
+} from "./modules/v1/document-review-requests/available-documents.js"
+export type {
+	AvailableDocument,
+	AvailableDocumentCategoryFilter,
+	AvailableDocumentSourceRequest,
+} from "./modules/v1/document-review-requests/available-documents.js"
+export { DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export { DOCUMENT_REVIEW_ENP_DENIAL_COOLDOWN_MS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
+export {
+	finalizeLegacyEnpApproval,
+	isLegacyPendingClientAcceptance,
+	legacyClientAcceptanceStamp,
+} from "./modules/v1/document-review-requests/enp-approval-final.js"
+export type { EnpApprovalDecisionRow } from "./modules/v1/document-review-requests/enp-approval-final.js"
 export {
 	CONSULTATION_BOOKING_HOLD_MINUTES,
 	CONSULTATION_DURATION_OPTIONS_MINUTES,
@@ -1168,7 +1269,22 @@ export type {
 	IdentityStatus,
 	UserRole,
 } from "./modules/v1/shared/enums.js"
-export { AccountTierEnum } from "./modules/v1/shared/enums.js"
+export { AccountTierEnum, AppointmentStatusEnum } from "./modules/v1/shared/enums.js"
+export { DocumentReviewRequestStatusEnum } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
+export {
+	PH_DOCUMENT_TYPE_OTHER_MAX_LENGTH,
+	PH_NOTARIAL_DOCUMENT_TYPE_LABELS,
+	PH_NOTARIAL_DOCUMENT_TYPE_OPTIONS,
+	PH_NOTARIAL_DOCUMENT_TYPES,
+	PhDocumentTypeOtherSchema,
+	PhDocumentTypeSelectionSchema,
+	PhNotarialDocumentTypeEnum,
+	refinePhDocumentTypeSelection,
+} from "./modules/v1/shared/ph-notarial-document-type.js"
+export type {
+	PhDocumentTypeSelectionInput,
+	PhNotarialDocumentType,
+} from "./modules/v1/shared/ph-notarial-document-type.js"
 export type {
 	HypervergeSdkCallbackInput,
 	HypervergeSdkConfigResponse,
@@ -1294,6 +1410,8 @@ export type {
 } from "./modules/v1/warehouse-tokens/warehouse-tokens.schema.js"
 export {
 	AdminListPostpaidStatementsInputSchema,
+	ExportPostpaidStatementPdfResultSchema,
+	ExportPostpaidStatementResultSchema,
 	ListPostpaidUsageInputSchema,
 	POSTPAID_CREDIT_LIMIT_MAX_TOKENS,
 	PostpaidStatementStatusEnum,
@@ -1329,6 +1447,7 @@ export type {
 	ExternalTokenPurchaseProofUrl,
 	ExternalTokenPurchaseSummary,
 	OpenExternalTokenPurchase,
+	ConfirmExternalTokenPurchaseInput,
 	RejectExternalTokenPurchaseInput,
 	SessionQreditCharged,
 	SessionTokenChargePreview,

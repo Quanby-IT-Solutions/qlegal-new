@@ -1,5 +1,3 @@
-import type { ReactElement } from "react"
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { fireEvent, render, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
@@ -14,6 +12,7 @@ vi.mock("next/navigation", () => ({
 // Unmocked, these hooks need a QueryClientProvider. No test here drives payment proof or EDST state.
 vi.mock("@/features/edst/api/edst.hooks", () => ({
 	useSessionStartBlockedByEdst: () => false,
+	useSessionStartBlockedByUnreviewedDetails: () => false,
 }))
 
 vi.mock("@/features/appointments/api/appointments.hooks", () => ({
@@ -39,20 +38,6 @@ vi.mock("@/features/messages/components/dm-peer-unread-badge", () => ({
 	),
 }))
 
-vi.mock("@/services/orpc/client", () => ({
-	orpc: {
-		documentReviewRequest: {
-			key: () => ["document-review"],
-		},
-	},
-	orpcClient: {
-		documentReviewRequest: {
-			pauseDeckOffer: vi.fn(async () => ({})),
-			resumeDeckOffer: vi.fn(async () => ({})),
-		},
-	},
-}))
-
 vi.mock("./enp-review-document-dialog", () => ({
 	EnpReviewDocumentDialog: (props: {
 		open: boolean
@@ -65,13 +50,6 @@ vi.mock("./enp-review-document-dialog", () => ({
 			</div>
 		) : null,
 }))
-
-function renderCard(ui: ReactElement) {
-	const queryClient = new QueryClient({
-		defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-	})
-	return render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>)
-}
 
 function request(overrides: Partial<DocumentReviewRequest> = {}): DocumentReviewRequest {
 	return {
@@ -145,6 +123,34 @@ describe("DocumentReviewCard", () => {
 		expect(screen.queryByRole("button", { name: "Send quote" })).not.toBeInTheDocument()
 	})
 
+	it("hides the duration-based estimate until the ENP actually sends a quote", () => {
+		// A pending consultation already carries ₱50/30 min on quoteTotalPhp from upload time.
+		const { rerender } = render(
+			<DocumentReviewCard
+				request={request({
+					appointmentPurpose: "consultation",
+					status: "pending",
+					quoteTotalPhp: 50,
+				})}
+				isEnp={false}
+			/>
+		)
+		expect(screen.queryByText(/₱50/)).not.toBeInTheDocument()
+
+		rerender(
+			<DocumentReviewCard
+				request={request({
+					appointmentPurpose: "consultation",
+					status: "quote_sent",
+					quoteSentAt: "2026-09-04T01:00:00.000Z",
+					quoteTotalPhp: 50,
+				})}
+				isEnp={false}
+			/>
+		)
+		expect(screen.getByText(/₱50 quoted/)).toBeVisible()
+	})
+
 	it("lets the ENP set a payment deadline while the client still owes the quote", () => {
 		render(
 			<DocumentReviewCard
@@ -159,7 +165,7 @@ describe("DocumentReviewCard", () => {
 		)
 
 		expect(screen.getByText("Awaiting client payment")).toBeVisible()
-		expect(screen.getByRole("button", { name: "Set payment deadline" })).toBeVisible()
+		expect(screen.getByRole("button", { name: "Send payment notice" })).toBeVisible()
 	})
 
 	it("does not offer a payment deadline when nothing is due on the platform", () => {
@@ -176,10 +182,10 @@ describe("DocumentReviewCard", () => {
 		)
 
 		expect(screen.getByText("Awaiting client acceptance")).toBeVisible()
-		expect(screen.queryByRole("button", { name: "Set payment deadline" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Send payment notice" })).not.toBeInTheDocument()
 	})
 
-	it("shows Approve for open-pool uploads", () => {
+	it("does not offer Approve for open-pool uploads", () => {
 		render(
 			<DocumentReviewCard
 				request={request({ status: "open", enpId: null, enpName: null })}
@@ -188,7 +194,11 @@ describe("DocumentReviewCard", () => {
 			/>
 		)
 
-		expect(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument()
+		expect(screen.getByRole("link", { name: "Available Documents" })).toHaveAttribute(
+			"href",
+			"/available-documents?review=review_123"
+		)
 	})
 
 	it("lays out an open-pool upload as the notary's approval card", () => {
@@ -228,74 +238,19 @@ describe("DocumentReviewCard", () => {
 		expect(screen.getByText("Remote (Online)")).toBeInTheDocument()
 		expect(screen.getByText("Document review")).toBeInTheDocument()
 		expect(screen.getByText("Client document for approval")).toBeInTheDocument()
-		expect(screen.getByRole("button", { name: "Review deed.pdf" })).toBeInTheDocument()
-		expect(screen.getByRole("button", { name: "Download deed.pdf" })).toBeInTheDocument()
-		fireEvent.click(screen.getByRole("button", { name: "Review deed.pdf" }))
-		expect(screen.getByRole("dialog")).toHaveAttribute("data-kyc", "true")
-		expect(screen.getByRole("dialog")).toHaveTextContent("deed.pdf")
-		expect(screen.getByRole("link", { name: "View details" })).toHaveAttribute(
+		expect(screen.queryByRole("button", { name: "Review deed.pdf" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Download deed.pdf" })).not.toBeInTheDocument()
+		expect(screen.getByRole("link", { name: "Available Documents" })).toHaveAttribute(
 			"href",
-			"/upload-document/review_123"
+			"/available-documents?review=review_123"
 		)
 		expect(screen.getByText("Client note:")).toBeInTheDocument()
 		expect(screen.getByText("TEST")).toBeInTheDocument()
 
 		fireEvent.click(screen.getByRole("button", { name: "QChat" }))
 		expect(onMessageClient).toHaveBeenCalledTimes(1)
-		fireEvent.click(screen.getByRole("button", { name: "Approve" }))
-		expect(onApprove).toHaveBeenCalledWith("review_123")
-	})
-
-	it("shows the three-minute deck turn and freezes it while a document is open", () => {
-		renderCard(
-			<DocumentReviewCard
-				request={request({
-					status: "open",
-					enpId: null,
-					enpName: null,
-					deckOfferedToViewer: true,
-					deckOfferExpiresAt: new Date(Date.now() + 125_000).toISOString(),
-					files: [
-						{
-							fileObjectId: "file_1",
-							displayName: "deed.pdf",
-							sizeBytes: 3_788,
-							mime: "application/pdf",
-							notarizationType: "acknowledgment",
-							feePhp: null,
-							documentTypeId: null,
-							documentTypeName: null,
-							signingMode: "live",
-						},
-					],
-				})}
-				isEnp
-			/>
-		)
-
-		expect(screen.getByText(/Your turn — \d+:\d+ left/)).toBeInTheDocument()
-		expect(
-			screen.getByText("Review pauses your turn clock until you close the document.")
-		).toBeInTheDocument()
-		fireEvent.click(screen.getByRole("button", { name: "Review deed.pdf" }))
-		expect(screen.getByText(/Your turn — paused at \d+:\d+/)).toBeInTheDocument()
-	})
-
-	it("keeps a paused deck turn frozen when the document is already closed", () => {
-		renderCard(
-			<DocumentReviewCard
-				request={request({
-					status: "open",
-					enpId: null,
-					enpName: null,
-					deckOfferedToViewer: true,
-					deckOfferPausedRemainingMs: 125_000,
-				})}
-				isEnp
-			/>
-		)
-
-		expect(screen.getByText("Your turn — paused at 2:05")).toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument()
+		expect(onApprove).not.toHaveBeenCalled()
 	})
 
 	it("does not offer Review to the client", () => {
@@ -492,41 +447,38 @@ describe("DocumentReviewCard", () => {
 		expect(badge).toHaveAttribute("data-peer", "client_123")
 	})
 
-	it("asks the client to accept or deny the notary before a quote", () => {
-		const onAcceptEnp = vi.fn()
-		const onDenyEnp = vi.fn()
+	it("shows the assigned notary's quote step without accept or deny controls", () => {
 		render(
 			<DocumentReviewCard
-				request={request({ status: "pending" })}
+				request={request({ status: "pending", clientAcceptedEnpAt: null })}
 				isEnp={false}
-				onAcceptEnp={onAcceptEnp}
-				onDenyEnp={onDenyEnp}
 			/>
 		)
 
-		fireEvent.click(screen.getByRole("button", { name: "Accept notary" }))
-		expect(onAcceptEnp).toHaveBeenCalledWith("review_123")
-		expect(screen.getByRole("button", { name: "Deny notary" })).toBeInTheDocument()
-		expect(screen.getByText(/Accept or deny this notary/)).toBeInTheDocument()
+		expect(screen.getByText("Waiting for Atty. Reyes to send a quote.")).toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Accept notary" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Deny notary" })).not.toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: "Send quote" })).not.toBeInTheDocument()
 	})
 
-	it("hides send quote until the client accepts the notary", () => {
+	it("lets the ENP send a quote as soon as the upload is pending", () => {
+		const onSendQuote = vi.fn()
 		render(
 			<DocumentReviewCard
-				request={request({ status: "pending" })}
+				request={request({ status: "pending", clientAcceptedEnpAt: null })}
 				isEnp
-				onSendQuote={vi.fn()}
+				onSendQuote={onSendQuote}
 				onReject={vi.fn()}
 			/>
 		)
 
-		expect(screen.getByText("Waiting for the client to accept you")).toBeInTheDocument()
-		expect(screen.queryByRole("button", { name: "Send quote" })).not.toBeInTheDocument()
+		fireEvent.click(screen.getByRole("button", { name: "Send quote" }))
+		expect(onSendQuote).toHaveBeenCalled()
+		expect(screen.queryByText("Waiting for the client to accept you")).not.toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Decline" })).toBeInTheDocument()
 	})
 
-	it("tells a denied notary when they can approve again", () => {
+	it("does not keep the cooldown Approve control on the open-pool card", () => {
 		const reclaimAvailableAt = new Date(Date.now() + 20 * 60 * 1000).toISOString()
 		render(
 			<DocumentReviewCard
@@ -542,9 +494,8 @@ describe("DocumentReviewCard", () => {
 			/>
 		)
 
-		const approve = screen.getByRole("button", { name: "Approve" })
-		expect(approve).toBeDisabled()
-		expect(approve).toHaveAttribute("title", "You can approve this upload again in 20 minutes")
+		expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument()
+		expect(screen.getByRole("link", { name: "Available Documents" })).toBeInTheDocument()
 	})
 
 	it("offers the notary Decline rather than Reject on a pending request", () => {

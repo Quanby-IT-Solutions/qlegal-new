@@ -280,13 +280,13 @@ function DesktopNavLink({
 		<Link
 			href={item.href as Route}
 			className={cn(
-				"font-poppins relative flex h-14 shrink-0 items-center whitespace-nowrap px-2.5 text-xs font-medium tracking-wide outline-none transition-colors duration-200 xl:px-3 xl:text-[0.8125rem]",
+				"font-poppins relative flex h-14 shrink-0 items-center px-2.5 text-xs font-medium tracking-wide whitespace-nowrap transition-colors duration-200 outline-none xl:px-3 xl:text-[0.8125rem]",
 				isActive ? "text-foreground" : "text-muted-foreground hover:text-foreground"
 			)}
 		>
 			{navItemDisplayLabel(item, true)}
 			{item.href === "/messages" && unreadMsgCount > 0 && (
-				<span className="bg-accent shadow-accent/50 absolute -right-1 -top-0.5 flex size-4 items-center justify-center rounded-full text-[0.5625rem] font-bold text-white shadow-sm">
+				<span className="bg-accent shadow-accent/50 absolute -top-0.5 -right-1 flex size-4 items-center justify-center rounded-full text-[0.5625rem] font-bold text-white shadow-sm">
 					{unreadMsgCount > 9 ? "9+" : unreadMsgCount}
 				</span>
 			)}
@@ -437,11 +437,7 @@ export function SiteNav({
 
 	if (isEnpRole && navigationLayout === "sidebar") {
 		return wrapGuidedTours(
-			<EnpSidebarShell
-				user={user}
-				profile={profile}
-				phNoticeHidden={phNoticeHidden}
-			>
+			<EnpSidebarShell user={user} profile={profile} phNoticeHidden={phNoticeHidden}>
 				{children}
 			</EnpSidebarShell>
 		)
@@ -449,11 +445,7 @@ export function SiteNav({
 
 	if (isClientRole && navigationLayout === "sidebar") {
 		return wrapClientGuidedTours(
-			<ClientSidebarShell
-				user={user}
-				profile={profile}
-				phNoticeHidden={phNoticeHidden}
-			>
+			<ClientSidebarShell user={user} profile={profile} phNoticeHidden={phNoticeHidden}>
 				{children}
 			</ClientSidebarShell>
 		)
@@ -567,7 +559,7 @@ export function SiteNav({
 								<DropdownMenu>
 									<DropdownMenuTrigger
 										className={cn(
-											"font-poppins relative flex h-14 shrink-0 items-center gap-1 whitespace-nowrap px-2.5 text-xs font-medium tracking-wide outline-none transition-colors duration-200 xl:px-3 xl:text-[0.8125rem]",
+											"font-poppins relative flex h-14 shrink-0 items-center gap-1 px-2.5 text-xs font-medium tracking-wide whitespace-nowrap transition-colors duration-200 outline-none xl:px-3 xl:text-[0.8125rem]",
 											overflowActive
 												? "text-foreground"
 												: "text-muted-foreground hover:text-foreground"
@@ -647,7 +639,7 @@ export function SiteNav({
 											transition={{ duration: 0.15 }}
 											className="border-border bg-card absolute right-0 mt-2 w-52 rounded-xl border p-2.5 shadow-xl shadow-purple-950/20"
 										>
-											<div className="text-muted-foreground px-2.5 pb-2 text-[0.625rem] font-bold uppercase tracking-wider">
+											<div className="text-muted-foreground px-2.5 pb-2 text-[0.625rem] font-bold tracking-wider uppercase">
 												Quick Actions
 											</div>
 											<div className="space-y-1">
@@ -691,7 +683,7 @@ export function SiteNav({
 								>
 									<motion.div
 										layout
-										className="bg-card border-border size-5.5 z-10 flex items-center justify-center rounded-full border shadow-md"
+										className="bg-card border-border z-10 flex size-5.5 items-center justify-center rounded-full border shadow-md"
 										transition={{ type: "spring", stiffness: 500, damping: 30 }}
 										style={{
 											marginLeft: resolvedTheme === "dark" ? "auto" : "0px",
@@ -737,7 +729,7 @@ export function SiteNav({
 												whileHover={{ scale: 1.05 }}
 												whileTap={{ scale: 0.95 }}
 												onClick={() => setActionsOpen(false)}
-												className="border-border hover:border-accent relative flex items-center justify-center rounded-full border p-0.5 outline-none transition-colors"
+												className="border-border hover:border-accent relative flex items-center justify-center rounded-full border p-0.5 transition-colors outline-none"
 												aria-label="Open account menu"
 											/>
 										}
@@ -750,7 +742,7 @@ export function SiteNav({
 										</Avatar>
 									</DialogTrigger>
 									<DialogContent className="gap-0 p-0 sm:max-w-md">
-										<DialogHeader className="px-5 pb-4 pt-5">
+										<DialogHeader className="px-5 pt-5 pb-4">
 											<DialogTitle>Account</DialogTitle>
 											<DialogDescription>
 												Review your account status and manage profile preferences.
@@ -772,7 +764,7 @@ export function SiteNav({
 													<div className="mt-2 flex flex-wrap gap-1.5">
 														<Badge
 															className={cn(
-																"bg-gradient-to-tr text-[0.625rem] font-semibold uppercase tracking-wide text-white shadow-sm",
+																"bg-gradient-to-tr text-[0.625rem] font-semibold tracking-wide text-white uppercase shadow-sm",
 																getRoleGradientPill(activeRole, accountBadge)
 															)}
 														>
@@ -892,7 +884,7 @@ export function SiteNav({
 							))}
 							{overflowNavItems.length > 0 ? (
 								<>
-									<p className="text-muted-foreground mt-4 px-2 text-[0.6875rem] font-semibold uppercase tracking-wider">
+									<p className="text-muted-foreground mt-4 px-2 text-[0.6875rem] font-semibold tracking-wider uppercase">
 										More
 									</p>
 									{overflowNavItems.map(item => (
@@ -949,7 +941,7 @@ export function SiteNav({
 			<div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
 				{/* Drifting Q monogram SVG at 3-5% opacity */}
 				<motion.div
-					className="text-primary/3 absolute -right-32 -top-32 size-[500px] opacity-5 sm:size-[800px]"
+					className="text-primary/3 absolute -top-32 -right-32 size-[500px] opacity-5 sm:size-[800px]"
 					animate={{
 						rotate: 360,
 						x: [0, 20, -20, 0],

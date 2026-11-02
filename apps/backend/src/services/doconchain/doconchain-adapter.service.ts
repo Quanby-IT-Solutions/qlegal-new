@@ -377,15 +377,24 @@ export class DoconchainAdapterService {
 	>()
 	/** Do not call DocOnChain project GET routes until this timestamp (per create-project id). */
 	private readonly projectGetMissUntil = new Map<string, number>()
-	private readonly projectGetInflight = new Map<string, Promise<DoconchainProjectDetailsSnapshot | null>>()
+	private readonly projectGetInflight = new Map<
+		string,
+		Promise<DoconchainProjectDetailsSnapshot | null>
+	>()
 	/** Create-project id → vault list row (the row `uuid` never changes once vaulted). */
 	private readonly vaultListRowCache = new Map<
 		string,
 		{ until: number; hit: { listRowUuid: string; row: Record<string, unknown> } }
 	>()
 	/** Vault item uuid → last Get Specific body, so polls do not repeat `GET /api/v2/vault/items/{uuid}`. */
-	private readonly vaultDetailCache = new Map<string, { until: number; status: number; body: string }>()
-	private readonly vaultDetailInflight = new Map<string, Promise<{ status: number; body: string }>>()
+	private readonly vaultDetailCache = new Map<
+		string,
+		{ until: number; status: number; body: string }
+	>()
+	private readonly vaultDetailInflight = new Map<
+		string,
+		Promise<{ status: number; body: string }>
+	>()
 	/** Vault item uuid → earliest time another `/vault/items/{uuid}/download` is allowed. */
 	private readonly vaultDownloadNotBefore = new Map<string, number>()
 	private parentOrganizationOverviewCache: {
@@ -686,7 +695,7 @@ export class DoconchainAdapterService {
 		} else {
 			this.log.log(message)
 		}
-		 
+
 		console.log(`[DocOnChainToken] ${message}`)
 	}
 
@@ -901,8 +910,7 @@ export class DoconchainAdapterService {
 			}
 
 			if (result.status === 429) {
-				const retryMs =
-					result.retryAfterMs ?? this.parseDoconchainRetryAfterMs(429, result.json)
+				const retryMs = result.retryAfterMs ?? this.parseDoconchainRetryAfterMs(429, result.json)
 				this.tokenRateLimitUntil.set(cacheKey, Date.now() + retryMs)
 				const cachedAfter429 = this.tokenCache.get(cacheKey)
 				if (cachedAfter429 && Date.now() < cachedAfter429.expiresAtMs) {
@@ -925,9 +933,7 @@ export class DoconchainAdapterService {
 				/api client not found/i.test(result.raw)
 			) {
 				this.tokenUnauthorizedUntil.set(cacheKey, Date.now() + 60_000)
-				this.log.warn(
-					`DC token ${result.status} for ${email}; stopping for 60s (no remint loop)`
-				)
+				this.log.warn(`DC token ${result.status} for ${email}; stopping for 60s (no remint loop)`)
 			}
 
 			if (isDoconchainTokenUpstreamOutage(result.status, result.raw)) {
@@ -1221,7 +1227,7 @@ export class DoconchainAdapterService {
 		const res = await fetch(createUrl, {
 			method: "POST",
 			headers: {
-				Authorization: `Bearer ${args.token}`,
+				"Authorization": `Bearer ${args.token}`,
 				"Content-Type": `multipart/form-data; boundary=${boundary}`,
 			},
 			body,
@@ -1251,10 +1257,7 @@ export class DoconchainAdapterService {
 					`DC create project 400: DocOnChain rejected the PDF (corrupted, encrypted, or unsupported). Re-upload an unlocked PDF and try again.`
 				)
 			}
-			if (
-				res.status === 400 &&
-				/an error has occurred while creating the project/i.test(raw)
-			) {
+			if (res.status === 400 && /an error has occurred while creating the project/i.test(raw)) {
 				this.log.warn(
 					`DC create project generic 400 pdfBytes=${args.pdf.length} notarialTemplate=${fields.notarial_template ?? "—"} body=${raw.slice(0, 200)}`
 				)
@@ -1548,7 +1551,9 @@ export class DoconchainAdapterService {
 			projectUuid,
 			bypassCache: true,
 		})
-		const now = fresh?.signers.find(s => s.email.trim().toLowerCase() === args.email.trim().toLowerCase())
+		const now = fresh?.signers.find(
+			s => s.email.trim().toLowerCase() === args.email.trim().toLowerCase()
+		)
 		if (doconchainGuestRoleAction(now, args.signerRole) === "replace") {
 			throw new Error(
 				`DocOnChain still has ${args.email} as a Signer. Pre-signed parties must be Viewers.`
@@ -1638,9 +1643,7 @@ export class DoconchainAdapterService {
 				}
 				// Production allows 10 requests per window. Paging the whole roster here
 				// is what trips E_TOO_MANY_REQUESTS. A search miss falls through to one auto-join.
-				this.log.warn(
-					`DC parent roster search missed ${normalized}; skipping full roster scan`
-				)
+				this.log.warn(`DC parent roster search missed ${normalized}; skipping full roster scan`)
 				return false
 			})
 			this.parentOrgMembershipCache.set(normalized, {
@@ -3291,7 +3294,11 @@ export class DoconchainAdapterService {
 		try {
 			json = JSON.stringify(row, (_k, v) => (typeof v === "bigint" ? v.toString() : v), 2)
 		} catch {
-			json = JSON.stringify({ keys: Object.keys(row), error: "JSON.stringify failed" }, undefined, 2)
+			json = JSON.stringify(
+				{ keys: Object.keys(row), error: "JSON.stringify failed" },
+				undefined,
+				2
+			)
 		}
 		const maxChars = 48_000
 		if (json.length > maxChars) {
@@ -3646,7 +3653,11 @@ export class DoconchainAdapterService {
 		const inflight = this.projectGetInflight.get(inflightKey)
 		if (inflight) return inflight
 
-		const run = this.loadProjectDetailsFromDoconchain(args.token, projectUuid, args.bypassCache === true)
+		const run = this.loadProjectDetailsFromDoconchain(
+			args.token,
+			projectUuid,
+			args.bypassCache === true
+		)
 		this.projectGetInflight.set(inflightKey, run)
 		try {
 			return await run
@@ -4023,11 +4034,7 @@ export class DoconchainAdapterService {
 					const embedded = extractPdfBufferFromDoconchainPayload(json)
 					if (embedded) return embedded
 					const nestedUrl = extractHttpsUrlFromPassportPayload(json)
-					if (
-						nestedUrl &&
-						nestedUrl !== resolved &&
-						!isDoconchainAbsentProjectRoute(nestedUrl)
-					) {
+					if (nestedUrl && nestedUrl !== resolved && !isDoconchainAbsentProjectRoute(nestedUrl)) {
 						return this.fetchPdfBytesFromUrl(nestedUrl, token, hops + 1)
 					}
 				} catch {
@@ -4870,7 +4877,10 @@ export class DoconchainAdapterService {
 	private notarizedFileUrlFromVaultDetail(record: Record<string, unknown>): string | undefined {
 		const fromFiles =
 			this.extractNotarizedPdfUrlFromProjectRecord(record) ??
-			this.extractPdfUrlFromDcFilesByTypePriority(record.files, DC_VAULT_COMPLETED_FILE_TYPE_PRIORITY)
+			this.extractPdfUrlFromDcFilesByTypePriority(
+				record.files,
+				DC_VAULT_COMPLETED_FILE_TYPE_PRIORITY
+			)
 		if (fromFiles && this.isSealedNotarizedPdfUrl(fromFiles)) return fromFiles
 		const top = typeof record.url === "string" ? record.url.trim() : ""
 		if (top.startsWith("http") && this.isSealedNotarizedPdfUrl(top)) return top
@@ -4885,7 +4895,12 @@ export class DoconchainAdapterService {
 		listRow: Record<string, unknown>
 		trustPublished: boolean
 	}): Promise<Buffer | null> {
-		const res = await this.vaultDetailFetch(args.token, args.baseUrl, args.projectUuid, args.listRow)
+		const res = await this.vaultDetailFetch(
+			args.token,
+			args.baseUrl,
+			args.projectUuid,
+			args.listRow
+		)
 		if (!res.ok) return null
 		const record = this.parseVaultDetailData(await res.text())
 		if (!record) return null

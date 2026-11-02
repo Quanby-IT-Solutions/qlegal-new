@@ -6,21 +6,22 @@ import {
 	BOUNDED_JSON_STRING_MAX_LENGTH,
 	BoundedJsonRecordSchema,
 	compareCalendarYmd,
-	ExpectedSessionSignerCountSchema,
 	expectedSessionSignerCountForDocumentSigning,
-	sessionSignerDisplayNames,
+	ExpectedSessionSignerCountSchema,
 	HexColorSchema,
 	isCalendarYmd,
 	migrateSessionSignerRolesToSigningMode,
 	nonEnpSessionSignerSlots,
 	normalizePhilippineMobile,
 	OptionalPhoneSchema,
+	orderQueuedSignersBySchedule,
 	PhilippinePhoneSchema,
+	queuedSigningOrderIndexes,
 	RequiredSessionSignerSlotsSchema,
 	resolveSplitBookingClientChildId,
+	sessionSignerDisplayNames,
+	sessionSignerRolesFromDocumentSigning,
 	shouldSplitRenIntoChildMeetings,
-	orderQueuedSignersBySchedule,
-	queuedSigningOrderIndexes,
 	syncEnpScheduledAtFromNonEnpSigners,
 	validatePreSignedSessionSignerRoles,
 	validateSessionSignerRolesForSigningMode,
@@ -49,11 +50,7 @@ describe("session signer slots", () => {
 	it("maps ENP and party names onto quote signer slots", () => {
 		expect(
 			sessionSignerDisplayNames({
-				slots: [
-					{ role: "enp" },
-					{ role: "principal" },
-					{ role: "witness" },
-				],
+				slots: [{ role: "enp" }, { role: "principal" }, { role: "witness" }],
 				signingMode: "live",
 				enpName: "Atty. Rivera",
 				clientName: "Booking Client",
@@ -78,6 +75,73 @@ describe("session signer slots", () => {
 				parties: [{ name: "Maria Cruz" }, { name: "Ana Reyes" }],
 			})
 		).toEqual(["Atty. Rivera", "Ana Reyes"])
+	})
+
+	it("names the principal from the parties list, not the ENP user or a legacy enp role", () => {
+		expect(
+			sessionSignerDisplayNames({
+				slots: [{ role: "enp" }, { role: "principal" }],
+				signingMode: "pre_signed",
+				enpName: "New Testing",
+				clientName: "New Testing",
+				parties: [{ name: "clients Testing", role: "enp" }],
+			})
+		).toEqual(["New Testing", "clients Testing"])
+
+		expect(
+			sessionSignerDisplayNames({
+				slots: [{ role: "enp" }, { role: "principal" }, { role: "witness" }],
+				signingMode: "pre_signed",
+				enpName: "New Testing",
+				clientName: "New Testing",
+				parties: [
+					{ name: "clients Testing", role: "enp" },
+					{ name: "Ana Reyes", role: "witness" },
+				],
+			})
+		).toEqual(["New Testing", "clients Testing", "Ana Reyes"])
+	})
+
+	it("maps added client and witness roles onto session seats", () => {
+		const parties = [
+			{ name: "Maria Cruz" },
+			{ name: "Ana Reyes", role: "client" },
+			{ name: "Ben Cruz", role: "witness" },
+			{ name: "Atty. Lee", role: "enp" },
+		]
+		expect(sessionSignerRolesFromDocumentSigning({ mode: "live", parties })).toEqual([
+			"enp",
+			"principal",
+			"principal",
+			"witness",
+			"witness",
+		])
+		expect(expectedSessionSignerCountForDocumentSigning({ mode: "live", parties })).toBe(5)
+		expect(
+			sessionSignerDisplayNames({
+				slots: [{ role: "enp" }, { role: "principal" }, { role: "principal" }, { role: "witness" }],
+				signingMode: "live",
+				enpName: "Atty. Rivera",
+				clientName: "Booking Client",
+				parties,
+			})
+		).toEqual(["Atty. Rivera", "Maria Cruz", "Ana Reyes", "Ben Cruz"])
+
+		expect(
+			orderQueuedSignersBySchedule(
+				[
+					{ userId: "client-party", role: "client" },
+					{ userId: "named-enp", role: "enp" },
+					{ userId: "witness", role: "witness" },
+				],
+				[
+					{ role: "enp", scheduledAt: shared },
+					{ role: "principal", scheduledAt: later },
+					{ role: "witness", scheduledAt: shared },
+				],
+				"quoting-enp"
+			).map(signer => signer.userId)
+		).toEqual(["witness", "client-party"])
 	})
 
 	it("treats same-minute schedules as shared", () => {
@@ -412,9 +476,10 @@ describe("resolveSplitBookingClientChildId", () => {
 	it("returns null for witness-only bookings", () => {
 		const witness = { role: "witness" as const, scheduledAt: "2026-10-14T08:00:00.000Z" }
 		expect(
-			resolveSplitBookingClientChildId([enp, witness], [
-				{ id: "child_w", sessionSignerSlots: [enp, witness] },
-			])
+			resolveSplitBookingClientChildId(
+				[enp, witness],
+				[{ id: "child_w", sessionSignerSlots: [enp, witness] }]
+			)
 		).toBeNull()
 	})
 })

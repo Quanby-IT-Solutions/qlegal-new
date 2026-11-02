@@ -1,9 +1,9 @@
-import type {
-	OperatorRole,
-	ProvisionOperatorInput,
-	ProvisionOperatorResult,
+import {
+	OPERATOR_ROLES,
+	type OperatorRole,
+	type ProvisionOperatorInput,
+	type ProvisionOperatorResult,
 } from "../src/operator-provisioning.ts"
-import { OPERATOR_ROLES } from "../src/operator-provisioning.ts"
 
 type ProvisionArgs = {
 	help: boolean

@@ -11,6 +11,8 @@ const edstGate = vi.hoisted(() => ({ appointment: false, documentReviewRequest: 
 vi.mock("@/features/edst/api/edst.hooks", () => ({
 	useSessionStartBlockedByEdst: (source: "appointment" | "documentReviewRequest") =>
 		edstGate[source],
+	useSessionStartBlockedByUnreviewedDetails: (source: "appointment" | "documentReviewRequest") =>
+		edstGate[source],
 }))
 
 const appointmentFixture: Appointment = {
@@ -77,6 +79,10 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 		isPending: false,
 	}),
 	useRescheduleRenSignerSlotsMutation: () => ({
+		mutateAsync: vi.fn(),
+		isPending: false,
+	}),
+	useRescheduleConsultationMutation: () => ({
 		mutateAsync: vi.fn(),
 		isPending: false,
 	}),

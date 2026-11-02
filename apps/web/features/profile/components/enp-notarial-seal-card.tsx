@@ -15,8 +15,8 @@ import { env } from "@/env"
 
 import {
 	buildEnpVerificationUrl,
-	notarialSealNameFromProfile,
 	notarialSealFileSlug,
+	notarialSealNameFromProfile,
 } from "../lib/notarial-seal"
 import { renderNotarialSeal } from "../lib/render-notarial-seal"
 

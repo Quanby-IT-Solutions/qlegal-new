@@ -55,7 +55,10 @@ function SectionBody({ section }: { section: LegalPolicySection }) {
 	return (
 		<div className="space-y-1.5">
 			{section.paragraphs?.map(paragraph => (
-				<p key={paragraph.slice(0, 64)} className="text-muted-foreground text-[0.6875rem] leading-snug">
+				<p
+					key={paragraph.slice(0, 64)}
+					className="text-muted-foreground text-[0.6875rem] leading-snug"
+				>
 					{paragraph}
 				</p>
 			))}
@@ -85,7 +88,10 @@ function LegalPolicyCompactBody({ document }: { document: LegalPolicyDocument })
 				Effective {document.effectiveDate}
 			</p>
 			{document.intro.map(paragraph => (
-				<p key={paragraph.slice(0, 64)} className="text-muted-foreground text-[0.6875rem] leading-snug">
+				<p
+					key={paragraph.slice(0, 64)}
+					className="text-muted-foreground text-[0.6875rem] leading-snug"
+				>
 					{paragraph}
 				</p>
 			))}
@@ -155,7 +161,10 @@ function LegalPolicyBody({ document }: { document: LegalPolicyDocument }) {
 				Effective {document.effectiveDate}
 			</p>
 			{document.intro.map(paragraph => (
-				<p key={paragraph.slice(0, 64)} className="text-muted-foreground text-[0.6875rem] leading-snug">
+				<p
+					key={paragraph.slice(0, 64)}
+					className="text-muted-foreground text-[0.6875rem] leading-snug"
+				>
 					{paragraph}
 				</p>
 			))}

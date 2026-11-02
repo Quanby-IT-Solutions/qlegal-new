@@ -1,15 +1,25 @@
-import type { EnbAccessRequest, UserProfile } from "@repo/contracts"
+import {
+	ENB_FACILITY_NAME,
+	enpRemarksForNotarialBook,
+	NOTARIAL_BOOK_ADDRESS_MISSING,
+	NOTARIAL_BOOK_ID_TYPE_MISSING,
+	notarialBookDocumentStatusLines,
+	resolvePartyGovernmentIdType,
+	type EnbAccessRequest,
+	type UserProfile,
+} from "@repo/contracts"
 
 import { brand } from "@/core/brand/brand"
 
 import { displayEntryNumber, type RegistryAct } from "./fixtures"
+import { formatRegistryBookFee } from "./format-registry-fees-charged"
 import { scNotarialActLabel, scNotarizationMode } from "./sc-notarial-act-labels"
 
 export { formatScEntryNo } from "./sc-entry-number"
 
 const ENF_NAME = brand.name
 const ENF_ACCREDITATION_PLACEHOLDER = "—"
-const FACILITY_NAME = `${brand.operator} - Electronic Notarial Facility`
+const FACILITY_NAME = ENB_FACILITY_NAME
 
 /** Columns of the SC Electronic Notary Services notarial register template. */
 export const NOTARIAL_REGISTER_COLUMN_COUNT = 16
@@ -94,31 +104,31 @@ function lines(items: string[]): string {
 
 const EMPTY = text("—")
 
-function identityEvidenceFor(
-	act: RegistryAct,
-	name: string,
-	role: "principal" | "witness"
-): string | null {
-	const key = name.trim().toLowerCase()
-	const row = (act.partyIdentityEvidence ?? []).find(
-		r => r.role === role && r.name.trim().toLowerCase() === key
-	)
-	return row?.governmentIdType?.trim() || null
-}
-
-/** Name, address and competent evidence of identity, one block per party. */
+/** Name, that party's own address, and competent evidence of identity. */
 function partyBlocks(
 	act: RegistryAct,
 	names: string[],
 	role: "principal" | "witness",
-	address: string
+	addresses: Array<string | null>
 ): string {
-	const parties = names.map(n => n.trim()).filter(Boolean)
+	const parties = names
+		.map((raw, index) => ({
+			name: raw.trim(),
+			address:
+				addresses[index]?.trim() || (role === "principal" ? NOTARIAL_BOOK_ADDRESS_MISSING : "—"),
+		}))
+		.filter(party => party.name)
 	if (parties.length === 0) return EMPTY
 	return parties
-		.map(name => {
-			const evidence = identityEvidenceFor(act, name, role) ?? "Evidence of identity on file"
-			return `<div class="party">${lines([name, address])}<div class="evidence">${text(evidence)}</div></div>`
+		.map(party => {
+			const evidence =
+				resolvePartyGovernmentIdType(
+					act.partyIdentityEvidence,
+					party.name,
+					role,
+					parties.map(p => p.name)
+				) ?? NOTARIAL_BOOK_ID_TYPE_MISSING
+			return `<div class="party">${lines([party.name, party.address])}<div class="evidence">${text(evidence)}</div></div>`
 		})
 		.join("")
 }
@@ -178,14 +188,21 @@ function dateTimeCell(iso: string): string {
 	return `${text(date)}<br /><br />${text(time)}`
 }
 
-/** How the document was signed, printed under the title in the notarial book. */
-function documentSigningStatusLabel(act: RegistryAct): string {
-	return act.signingMode === "pre_signed" ? "Pre Signed" : "Signed/For Signature"
+/** Signing line under the document title. Live and unknown modes both read "For Signature". */
+export function documentSigningStatusLabel(act: Pick<RegistryAct, "signingMode">): string {
+	return notarialBookDocumentStatusLines({ signingMode: act.signingMode })[0]!
 }
 
+/** Title, then status; pre-signed entries add the signing date and place captured at upload (BUG-024). */
 function documentDescriptionCell(act: RegistryAct): string {
-	const title = act.documentTitle.trim() || "—"
-	return `${text(title)}<div class="muted">${text(documentSigningStatusLabel(act))}</div>`
+	const title = act.documentTitle.trim()
+	const [status, ...details] = notarialBookDocumentStatusLines(act)
+	const statusHtml =
+		details.length === 0
+			? text(status!)
+			: `${text(status!)}<div class="muted">${lines(details)}</div>`
+	if (!title) return statusHtml
+	return `${text(title)}<br />${statusHtml}`
 }
 
 /** Mid-session placeholder. A cancelled session keeps the reason recorded on the appointment. */
@@ -209,7 +226,7 @@ function recordedBookReason(...parts: Array<string | null | undefined>): string 
 	return ""
 }
 
-/** Remarks paired with the status. A notarized act leaves remarks blank; other statuses keep the recorded reason. */
+/** Status reason for ENP's Remarks. A notarized act has none; a blank cell then shows Completed. */
 function notarialBookRemarks(act: RegistryAct): string {
 	const status = notarialBookStatusLabel(act)
 	if (status === "notarized") return ""
@@ -228,7 +245,7 @@ function notarialBookRemarks(act: RegistryAct): string {
 }
 
 function resolveFeeColumn(act: RegistryAct): string {
-	return act.fee > 0 ? `PHP ${act.fee.toLocaleString("en-PH")}` : "PHP 0"
+	return formatRegistryBookFee(act)
 }
 
 function partySigningPlace(act: RegistryAct): string {
@@ -263,9 +280,20 @@ function locationCell(act: RegistryAct): string {
 
 function remarksCell(act: RegistryAct): string {
 	const note = notarialBookRemarks(act)
-	const remark = act.fee === 0 ? act.feeRemarks?.trim() || "" : ""
-	const parts = [note, remark].filter(Boolean)
-	return parts.length === 0 ? EMPTY : parts.map(part => text(part)).join("<br />")
+	const zeroFeeRemark = act.fee === 0 ? act.feeRemarks?.trim() || "" : ""
+	const parts = [note, zeroFeeRemark].filter(Boolean)
+	const status = notarialBookStatusLabel(act)
+	const explicit = act.feeRemarks?.trim() || ""
+	// A notarized row with no status reason still keeps an explicit ENP note.
+	const remark = parts.length > 0 ? parts.join("\n") : status === "notarized" ? explicit : ""
+	const resolved = enpRemarksForNotarialBook({
+		status,
+		remark,
+		empty: "—",
+	})
+	if (resolved === "—") return EMPTY
+	if (parts.length > 1) return parts.map(part => text(part)).join("<br />")
+	return text(resolved)
 }
 
 /** SC notarial registry ID from consolidated create; stub and missing IDs are not real SC records. */
@@ -312,7 +340,10 @@ function documentInfoDate(iso: string): string {
 }
 
 function electronicDocumentType(title: string): string {
-	const cleaned = title.trim().replace(/\.pdf$/i, "").trim()
+	const cleaned = title
+		.trim()
+		.replace(/\.pdf$/i, "")
+		.trim()
 	return cleaned || "—"
 }
 
@@ -379,21 +410,20 @@ function statusCell(act: RegistryAct): string {
 }
 
 function registerRowCells(act: RegistryAct, profile: UserProfile, nfn: string | null): Cell[] {
-	const address =
-		profile.officeAddress?.trim() ||
-		profile.residentialAddress?.trim() ||
-		profile.regionProvinceCity?.trim() ||
-		"Address on file"
 	const principalNames = act.principals.map(p => p.name)
+	const principalAddresses = act.principals.map(p => p.address?.trim() || null)
+	const witnessAddresses = act.witnesses.map(
+		name => act.witnessAddressByName?.[name.trim().toLowerCase()]?.trim() || null
+	)
 
 	return [
 		auto(text(displayEntryNumber(act))),
 		manual(notarialActCell(act)),
 		manual(dateTimeCell(act.executedAt)),
 		manual(documentDescriptionCell(act)),
-		auto(partyBlocks(act, principalNames, "principal", address)),
+		auto(partyBlocks(act, principalNames, "principal", principalAddresses)),
 		auto(signatureCell(act, "principal", principalNames.length)),
-		auto(partyBlocks(act, act.witnesses, "witness", address)),
+		auto(partyBlocks(act, act.witnesses, "witness", witnessAddresses)),
 		auto(signatureCell(act, "witness", act.witnesses.length)),
 		auto(text(resolveFeeColumn(act))),
 		auto(locationCell(act)),
@@ -535,7 +565,7 @@ export function buildNotarialRegisterHtml(
   .cert p { margin: 0; }
   .cert .fil { font-style: italic; color: #555; font-size: 6.5pt; margin-bottom: 4px; display: flex; justify-content: space-between; gap: 16px; }
   .cert-facility { display: flex; align-items: flex-end; gap: 12px; }
-  .facility-line { border-bottom: 1px solid #000; min-width: 220px; padding: 0 4px; font-weight: 700; }
+  .facility-line { border-bottom: 1px solid #000; min-width: 220px; padding: 0 4px; font-weight: 700; color: #000; font-style: normal; white-space: nowrap; display: inline-block; }
   .sig-box {
     border: 1px solid #000;
     min-width: 170px;
@@ -682,8 +712,8 @@ export function buildNotarialRegisterHtml(
     </div>
     <div class="cert-facility">
       <div>
-        <p>in this Electronic Notarial Book, using the facility <span class="facility-line">${escapeHtml(FACILITY_NAME)}</span>.</p>
-        <div class="fil"><span>Sa aklat na ito, na isinagawa gamit ang pasilidad</span></div>
+        <p>in this Electronic Notarial Book, using the facility <span class="facility-line">${escapeHtml(FACILITY_NAME)}</span></p>
+        <div class="fil"><span>Sa aklat na ito, na isinagawa gamit ang pasilidad <span class="facility-line">${escapeHtml(FACILITY_NAME)}</span></span></div>
       </div>
       ${enpSignatureBox}
     </div>

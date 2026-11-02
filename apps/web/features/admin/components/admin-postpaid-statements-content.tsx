@@ -117,10 +117,38 @@ function canVoid(status: PostpaidStatementStatus): boolean {
 }
 
 function canMarkPaid(status: PostpaidStatementStatus): boolean {
-	return status === "pending_issue" || status === "issued" || status === "overdue" || status === "paid"
+	return (
+		status === "pending_issue" || status === "issued" || status === "overdue" || status === "paid"
+	)
 }
 
-export function AdminPostpaidStatementsContent() {
+export type AdminPostpaidStatementsActions = {
+	/** Record offline payments. Default true. */
+	markPaid?: boolean
+	/** Void / write off a statement. Default true. */
+	void?: boolean
+	/** Edit the ENP wallet credit limit. Default true. */
+	setLimit?: boolean
+	/** Restore billing after overdue suspension. Default true. */
+	liftSuspension?: boolean
+}
+
+const DEFAULT_ACTIONS: Required<AdminPostpaidStatementsActions> = {
+	markPaid: true,
+	void: true,
+	setLimit: true,
+	liftSuspension: true,
+}
+
+export function AdminPostpaidStatementsContent({
+	actions: actionsProp,
+}: {
+	/** Which statement actions to show. Accounting typically only marks paid. */
+	actions?: AdminPostpaidStatementsActions
+} = {}) {
+	const actions = { ...DEFAULT_ACTIONS, ...actionsProp }
+	const showActions =
+		actions.markPaid || actions.void || actions.setLimit || actions.liftSuspension
 	const queryClient = useQueryClient()
 	const [page, setPage] = React.useState(0)
 	const [status, setStatus] = React.useState<StatusFilter>("all")
@@ -254,7 +282,7 @@ export function AdminPostpaidStatementsContent() {
 								<TableHead>Due</TableHead>
 								<TableHead>Invoice</TableHead>
 								<TableHead className="text-right">Limit</TableHead>
-								<TableHead className="text-right">Actions</TableHead>
+								{showActions ? <TableHead className="text-right">Actions</TableHead> : null}
 							</TableRow>
 						</TableHeader>
 						<TableBody>
@@ -271,7 +299,12 @@ export function AdminPostpaidStatementsContent() {
 											{formatQreditsLabel(statement.usageTokens)}
 										</TableCell>
 										<TableCell className="text-right tabular-nums">
-											{formatPhpAmount(statement.amountPhp)}
+											<div>{formatPhpAmount(statement.amountPhp)}</div>
+											{statement.vatPhp > 0 ? (
+												<div className="text-muted-foreground text-xs">
+													incl. {formatPhpAmount(statement.vatPhp)} VAT
+												</div>
+											) : null}
 										</TableCell>
 										<TableCell>
 											<Badge variant={badge.variant}>{badge.label}</Badge>
@@ -290,49 +323,53 @@ export function AdminPostpaidStatementsContent() {
 												{statement.isDefaultLimit ? "Default" : "Custom"}
 											</p>
 										</TableCell>
-										<TableCell>
-											<div className="flex justify-end gap-1.5">
-												<Button
-													type="button"
-													size="sm"
-													variant="outline"
-													onClick={() => setLimitTarget(statement)}
-												>
-													Set limit
-												</Button>
-												{canMarkPaid(statement.status) ? (
-													<Button
-														type="button"
-														size="sm"
-														variant="outline"
-														onClick={() => setPending({ kind: "mark-paid", statement })}
-													>
-														Mark paid
-													</Button>
-												) : null}
-												{statement.status === "overdue" ? (
-													<Button
-														type="button"
-														size="sm"
-														variant="outline"
-														disabled={liftM.isPending}
-														onClick={() => liftM.mutate(statement)}
-													>
-														Lift suspension
-													</Button>
-												) : null}
-												{canVoid(statement.status) ? (
-													<Button
-														type="button"
-														size="sm"
-														variant="ghost"
-														onClick={() => setPending({ kind: "void", statement })}
-													>
-														Void
-													</Button>
-												) : null}
-											</div>
-										</TableCell>
+										{showActions ? (
+											<TableCell>
+												<div className="flex justify-end gap-1.5">
+													{actions.setLimit ? (
+														<Button
+															type="button"
+															size="sm"
+															variant="outline"
+															onClick={() => setLimitTarget(statement)}
+														>
+															Set limit
+														</Button>
+													) : null}
+													{actions.markPaid && canMarkPaid(statement.status) ? (
+														<Button
+															type="button"
+															size="sm"
+															variant="outline"
+															onClick={() => setPending({ kind: "mark-paid", statement })}
+														>
+															Mark paid
+														</Button>
+													) : null}
+													{actions.liftSuspension && statement.status === "overdue" ? (
+														<Button
+															type="button"
+															size="sm"
+															variant="outline"
+															disabled={liftM.isPending}
+															onClick={() => liftM.mutate(statement)}
+														>
+															Lift suspension
+														</Button>
+													) : null}
+													{actions.void && canVoid(statement.status) ? (
+														<Button
+															type="button"
+															size="sm"
+															variant="ghost"
+															onClick={() => setPending({ kind: "void", statement })}
+														>
+															Void
+														</Button>
+													) : null}
+												</div>
+											</TableCell>
+										) : null}
 									</TableRow>
 								)
 							})}
@@ -492,10 +529,9 @@ function CreditLimitDialog({
 						<DialogHeader>
 							<DialogTitle>Postpaid limit</DialogTitle>
 							<DialogDescription>
-								{statement.enpName} · currently{" "}
-								{formatQreditsLabel(statement.creditLimitTokens)}
-								{statement.isDefaultLimit ? " (platform default)" : ""}. New spends are blocked
-								once unbilled usage plus unpaid statements reach this limit.
+								{statement.enpName} · currently {formatQreditsLabel(statement.creditLimitTokens)}
+								{statement.isDefaultLimit ? " (platform default)" : ""}. New spends are blocked once
+								unbilled usage plus unpaid statements reach this limit.
 							</DialogDescription>
 						</DialogHeader>
 						<div className="space-y-1.5">
@@ -523,7 +559,12 @@ function CreditLimitDialog({
 								Use default
 							</Button>
 							<div className="flex gap-2">
-								<Button type="button" variant="outline" disabled={saveM.isPending} onClick={onClose}>
+								<Button
+									type="button"
+									variant="outline"
+									disabled={saveM.isPending}
+									onClick={onClose}
+								>
 									Cancel
 								</Button>
 								<Button type="submit" disabled={!valid || saveM.isPending}>

@@ -680,8 +680,8 @@ export function AdminEnterprisesContent() {
 										) : null}
 									</div>
 									<p className="text-muted-foreground text-xs">
-										PNG, JPEG, WebP, or SVG. Max 2MB. Shown beside the enterprise name in the
-										ENP sidebar.
+										PNG, JPEG, WebP, or SVG. Max 2MB. Shown beside the enterprise name in the ENP
+										sidebar.
 									</p>
 								</div>
 							</div>

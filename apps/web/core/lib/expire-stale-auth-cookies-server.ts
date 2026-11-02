@@ -25,7 +25,8 @@ function cookieDomainVariants(): string[] {
 
 	const host =
 		typeof process !== "undefined"
-			? process.env.BETTER_AUTH_URL || process.env.NEXT_PUBLIC_APP_URL || ""
+			? // eslint-disable-next-line no-restricted-properties
+				process.env.BETTER_AUTH_URL || process.env.NEXT_PUBLIC_APP_URL || ""
 			: ""
 	if (host) {
 		try {
@@ -76,7 +77,9 @@ export async function expireStaleAuthCookiesServer(): Promise<void> {
 
 	const domains = cookieDomainVariants()
 	const forceSecure =
+		// eslint-disable-next-line no-restricted-properties
 		(process.env.BETTER_AUTH_URL?.startsWith("https://") ?? false) ||
+		// eslint-disable-next-line no-restricted-properties
 		(process.env.NEXT_PUBLIC_APP_URL?.startsWith("https://") ?? false)
 
 	for (const name of staleNames) {

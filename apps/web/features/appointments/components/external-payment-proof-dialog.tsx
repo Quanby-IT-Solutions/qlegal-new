@@ -33,6 +33,7 @@ export function ExternalPaymentProofDialog({
 	const [loading, setLoading] = React.useState(false)
 	const objectUrlRef = React.useRef<string | null>(null)
 	const onOpenChangeRef = React.useRef(onOpenChange)
+	// eslint-disable-next-line react-hooks/refs
 	onOpenChangeRef.current = onOpenChange
 
 	const clearProof = React.useCallback(() => {

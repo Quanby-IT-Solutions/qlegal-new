@@ -6,7 +6,6 @@ import {
 	InformationCircleIcon,
 	Invoice01Icon,
 	LegalDocument01Icon,
-	Package01Icon,
 	Shield01Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -27,7 +26,6 @@ import {
 	isLegalSupportTag,
 	isSalesSupportTag,
 	isTechSupportTag,
-	isWarehouseSupportTag,
 } from "@/features/messages/lib/support-peer-display"
 
 interface Desk {
@@ -38,6 +36,11 @@ interface Desk {
 	emptyLabel: string
 }
 
+/*
+ * Token Warehouse is deliberately not a desk here (QUA-153): it handles token stock and
+ * supply, not client/ENP support, so it was an extra fifth card. Warehouse staff remain
+ * reachable from "New Message" ("Token supply") and the backend still allows those DMs.
+ */
 const DESKS: Desk[] = [
 	{
 		title: "Super Admin",
@@ -68,13 +71,6 @@ const DESKS: Desk[] = [
 		emptyLabel:
 			"Clients reach this desk through their ENP. ENPs and staff can message it directly.",
 	},
-	{
-		title: "Token Warehouse",
-		description: "Token supply and stock.",
-		icon: Package01Icon,
-		match: isWarehouseSupportTag,
-		emptyLabel: "No one is available in this desk right now.",
-	},
 ]
 
 const TIPS = [
@@ -84,13 +80,14 @@ const TIPS = [
 	`For urgent concerns, you can also contact ${brand.supportEmail}.`,
 ]
 
-export function MessagesWhoPanel() {
+export function MessagesWhoPanel({ onPeerOpened }: { onPeerOpened?: () => void } = {}) {
 	const { startConversationWithPeer } = useMessagesContext()
 	const supportPeersQuery = useSupportPeersQuery(true)
 	const peers = (supportPeersQuery.data ?? []) as DmPeer[]
 
 	function openPeer(peer: DmPeer) {
 		void startConversationWithPeer(peer.id, peer.existingConversationId)
+		onPeerOpened?.()
 	}
 
 	return (

@@ -536,7 +536,10 @@ export function IntakeJoinContent({ token }: { token: string }) {
 													<div className="min-w-36 shrink-0">
 														<span className="text-muted-foreground text-sm">{field.label}</span>
 														{hint ? (
-															<Badge variant="secondary" className="mt-1 block w-fit text-[0.625rem]">
+															<Badge
+																variant="secondary"
+																className="mt-1 block w-fit text-[0.625rem]"
+															>
 																{hint}
 															</Badge>
 														) : null}

@@ -31,11 +31,7 @@ export function EnpBionoteCard({ saved }: { saved: string }) {
 	}
 
 	return (
-		<EditableCard
-			title="Bionote"
-			onSave={save}
-			onCancel={() => setDraft(saved)}
-		>
+		<EditableCard title="Bionote" onSave={save} onCancel={() => setDraft(saved)}>
 			{editing =>
 				editing ? (
 					<div className="space-y-2">

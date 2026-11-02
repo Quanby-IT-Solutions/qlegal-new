@@ -56,6 +56,8 @@ type DocumentPreviewSourceProps = {
 	displayName: string
 	/** When null/undefined, PDF-only layout (no right panel). */
 	kyc?: DocumentPreviewKycPanel | null
+	/** Extra content shown at the top of the right panel (e.g. per-party signing status). */
+	sidePanelExtra?: React.ReactNode
 }
 
 export type DocumentPreviewWithKycPanelProps = DocumentPreviewSourceProps & {
@@ -197,6 +199,7 @@ export function DocumentPreviewWithKycPanel({
 	downloadFilename = null,
 	displayName,
 	kyc = null,
+	sidePanelExtra = null,
 	active = true,
 	className,
 }: DocumentPreviewWithKycPanelProps) {
@@ -325,6 +328,9 @@ export function DocumentPreviewWithKycPanel({
 						</p>
 					</div>
 					<div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+						{sidePanelExtra ? (
+							<div className="border-border border-b pb-4">{sidePanelExtra}</div>
+						) : null}
 						{kyc.loading ? (
 							<div className="flex min-h-40 items-center justify-center">
 								<Spinner className="size-6" />

@@ -197,9 +197,7 @@ function stubOfflineParentMemberLookup(service: DoconchainAdapterService) {
 	jest
 		.spyOn(
 			service as unknown as {
-				withParentOrgAuthRetry: (
-					operation: (token: string) => Promise<unknown>
-				) => Promise<unknown>
+				withParentOrgAuthRetry: (operation: (token: string) => Promise<unknown>) => Promise<unknown>
 			},
 			"withParentOrgAuthRetry"
 		)

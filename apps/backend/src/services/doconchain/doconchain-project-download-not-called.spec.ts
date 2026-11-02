@@ -1,6 +1,11 @@
 import { createServer, type Server } from "node:http"
 import type { AddressInfo } from "node:net"
 
+import {
+	fetchDoconchainNoProjectDownload,
+	isDoconchainAbsentProjectRoute,
+} from "./doconchain-adapter.service"
+
 jest.mock("@/config/env.config", () => ({
 	env: {
 		DOCONCHAIN_API_URL: "https://stg-api2.doconchain.com",
@@ -9,11 +14,6 @@ jest.mock("@/config/env.config", () => ({
 	doconchainDevMockOnFailure: () => false,
 	doconchainOrgEmailFallback: () => undefined,
 }))
-
-import {
-	fetchDoconchainNoProjectDownload,
-	isDoconchainAbsentProjectRoute,
-} from "./doconchain-adapter.service"
 
 const VAULT_ITEM = "/api/v2/vault/items/11111111-1111-4111-8111-111111111111"
 
@@ -88,7 +88,7 @@ describe("DocOnChain missing project routes", () => {
 			const vaultUrl = `${server.baseUrl}${VAULT_ITEM}?user_type=ENTERPRISE_API`
 			const blocked = await fetchDoconchainNoProjectDownload(vaultUrl, {
 				headers: {
-					Authorization: "Bearer test",
+					"Authorization": "Bearer test",
 					"x-test-location": "/projects/s8ZUom6jOXe0GnS",
 				},
 			})
@@ -98,7 +98,7 @@ describe("DocOnChain missing project routes", () => {
 			server.paths.length = 0
 			const blockedDownload = await fetchDoconchainNoProjectDownload(vaultUrl, {
 				headers: {
-					Authorization: "Bearer test",
+					"Authorization": "Bearer test",
 					"x-test-location": "/api/v2/projects/y1SMlRtt49Foiww/download",
 				},
 			})
@@ -115,7 +115,7 @@ describe("DocOnChain missing project routes", () => {
 			const vaultUrl = `${server.baseUrl}${VAULT_ITEM}`
 			const res = await fetchDoconchainNoProjectDownload(vaultUrl, {
 				headers: {
-					Authorization: "Bearer test",
+					"Authorization": "Bearer test",
 					"x-test-location": "/files/sealed.pdf",
 				},
 			})

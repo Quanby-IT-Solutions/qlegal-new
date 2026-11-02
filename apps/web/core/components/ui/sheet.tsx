@@ -9,7 +9,13 @@ import { Button } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 
 function Sheet({ disablePointerDismissal = true, ...props }: SheetPrimitive.Root.Props) {
-	return <SheetPrimitive.Root data-slot="sheet" disablePointerDismissal={disablePointerDismissal} {...props} />
+	return (
+		<SheetPrimitive.Root
+			data-slot="sheet"
+			disablePointerDismissal={disablePointerDismissal}
+			{...props}
+		/>
+	)
 }
 
 function SheetTrigger({ ...props }: SheetPrimitive.Trigger.Props) {

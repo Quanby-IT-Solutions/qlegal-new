@@ -32,8 +32,6 @@ export function alpha(hex: string, opacity: number): string {
 export function mix(hex: string, toward: string, amount: number): string {
 	const from = channels(hex)
 	const to = channels(toward)
-	const blend = from.map((channel, index) =>
-		Math.round(channel + (to[index]! - channel) * amount)
-	)
+	const blend = from.map((channel, index) => Math.round(channel + (to[index]! - channel) * amount))
 	return `#${blend.map(channel => channel.toString(16).padStart(2, "0")).join("")}`
 }

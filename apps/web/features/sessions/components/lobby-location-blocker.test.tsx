@@ -203,4 +203,47 @@ describe("LobbyLocationBlocker", () => {
 			)
 		})
 	})
+
+	it("skips quick VPN when skipVpnCheck is set and still verifies GPS", async () => {
+		mockUseQuickVpnCheck.mockReturnValue({
+			vpnCheckResult: null,
+			browserPublicIp: null,
+			isChecking: false,
+			performVpnCheck,
+			resetVpnCheck,
+		})
+		mockUseGeolocation.mockReturnValue({
+			position: mockPosition(50),
+			bestPosition: mockPosition(50),
+			error: null,
+			isLoading: false,
+			isTimedOut: false,
+			clearWatch: vi.fn(),
+		})
+
+		render(
+			<LobbyLocationBlocker
+				appointmentId="apt-consultation"
+				role="client"
+				livenessVerified
+				skipVpnCheck
+				requiresPriorLiveness={false}
+				onVerifiedChange={vi.fn()}
+			/>
+		)
+
+		await waitFor(() => {
+			expect(verifyLocationMutate).toHaveBeenCalledWith(
+				expect.objectContaining({
+					appointmentId: "apt-consultation",
+					accuracyMeters: 50,
+				}),
+				expect.any(Object)
+			)
+		})
+		expect(performVpnCheck).not.toHaveBeenCalled()
+		expect(screen.queryByText(/VPN or proxy detected/i)).not.toBeInTheDocument()
+		expect(screen.getByText(/verify you are in the Philippines/i)).toBeVisible()
+		expect(screen.queryByText(/check for VPN/i)).not.toBeInTheDocument()
+	})
 })

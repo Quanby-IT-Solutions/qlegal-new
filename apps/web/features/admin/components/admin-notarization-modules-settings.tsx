@@ -94,8 +94,7 @@ export function AdminNotarizationModulesSettings() {
 				)
 			})
 			.catch((err: unknown) => {
-				const text =
-					err instanceof Error ? err.message : "Could not update queued signer admission"
+				const text = err instanceof Error ? err.message : "Could not update queued signer admission"
 				toast.error(text)
 			})
 	}

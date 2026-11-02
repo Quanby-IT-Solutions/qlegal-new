@@ -188,11 +188,7 @@ export const NotarizationUploadAppointmentStatusSchema = z.enum([
 	"cancelled",
 ])
 
-export const NotarizationUploadSigningStatusSchema = z.enum([
-	"not_started",
-	"active",
-	"completed",
-])
+export const NotarizationUploadSigningStatusSchema = z.enum(["not_started", "active", "completed"])
 
 export const NotarizationUploadQuicksignStatusSchema = z.enum([
 	"draft",

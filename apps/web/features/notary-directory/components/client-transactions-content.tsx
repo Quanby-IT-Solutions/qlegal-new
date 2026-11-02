@@ -70,6 +70,7 @@ import {
 } from "@/core/lib/surface-palette"
 import { cn } from "@/core/lib/utils"
 import { orpcClient } from "@/services/orpc/client"
+import { AppointmentPaymentReceiptDisclosure } from "@/features/appointments/components/appointment-payment-receipt-disclosure"
 import { ClientCancelAppointmentButton } from "@/features/appointments/components/client-cancel-appointment-button"
 import { PrincipalIenSigningContent } from "@/features/appointments/components/principal-ien-signing-content"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
@@ -137,7 +138,7 @@ const STATUS_FILTERS: { value: ClientTransactionStatus | "all"; label: string }[
 	{ value: "in_session", label: "In session" },
 	{ value: "completed", label: "Completed" },
 	{ value: "cancelled", label: "Cancelled" },
-	{ value: "pending", label: "Pending" },
+	{ value: "pending", label: "For Review" },
 	{ value: "quote_sent", label: "Quote sent" },
 ]
 
@@ -183,7 +184,7 @@ const KIND_TONE: Record<ClientTransactionKind, SurfaceTone> = {
  *
  * Deliberately not drawn from `surfaceMark` like the Type pill is. Three tones were being
  * stretched over six statuses, so "Scheduled" and "Completed" were literally the same pill and
- * so were "Pending" and "Cancelled". And neither brand palette contains a green: "Completed"
+ * so were "For Review" and "Cancelled". And neither brand palette contains a green: "Completed"
  * must not read brand-blue on one door and brand-purple on the other. This is the good /
  * waiting / bad vocabulary `transaction-status-badge.tsx` already uses in this folder.
  */
@@ -192,7 +193,7 @@ const STATUS_PILL: Record<
 	{ label: string; className: string; icon: typeof Clock01Icon }
 > = {
 	pending: {
-		label: "Pending",
+		label: "For Review",
 		className: "bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-100",
 		icon: Clock01Icon,
 	},
@@ -212,10 +213,11 @@ const STATUS_PILL: Record<
 		className: "bg-emerald-600 text-white dark:bg-emerald-500 dark:text-emerald-950",
 		icon: Video01Icon,
 	},
-	// Terminal and quiet, but still a definite chip — `bg-muted` is all but invisible on a card.
+	// Done and good — a light green chip, so it reads as success without competing with the
+	// solid green "In session" pill (same emerald family as `transaction-status-badge.tsx`).
 	completed: {
 		label: "Completed",
-		className: "bg-slate-200 text-slate-800 dark:bg-slate-600/40 dark:text-slate-100",
+		className: "bg-emerald-100 text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-100",
 		icon: CheckmarkCircle02Icon,
 	},
 	cancelled: {
@@ -279,8 +281,6 @@ export function ClientTransactionsContent({
 	 * The same boolean neutralises the filter: left applied while hidden, a stale "IEN" would
 	 * empty the Consultations list with no visible control to explain why.
 	 */
-	/** A booking directory is open, so the page body is a directory rather than the list. */
-	const isDirectory = location.tab === "find-lawyer" || location.tab === "find-notary"
 	const modeFilterApplies = location.tab !== "consultation"
 	const appliedSessionMode: SessionModeTab = modeFilterApplies ? sessionMode : "all"
 	const filtered = React.useMemo(
@@ -345,7 +345,17 @@ export function ClientTransactionsContent({
 				</div>
 				<div className="flex shrink-0 items-center gap-2">
 					<PrincipalBookNotarizationGuidesMenu />
-					<BookNotarizationPageActions label="Upload Document" className={uploadButtonClass} />
+					{/*
+					 * No upload on the Consultations tab: a consultation is booked directly with a
+					 * lawyer through "Book a Consultation", never sent to the shared pool the way an
+					 * upload is. The component stays mounted either way — it owns the dialog the
+					 * lawyer directory hands off to (`upload=1` with a locked professional).
+					 */}
+					<BookNotarizationPageActions
+						label="Upload Document"
+						className={uploadButtonClass}
+						showButton={location.tab !== "consultation"}
+					/>
 				</div>
 			</div>
 
@@ -429,23 +439,6 @@ export function ClientTransactionsContent({
 							</Button>
 						)
 					})}
-					{isDirectory ? null : (
-						<label className="border-border relative block min-w-0 xl:w-80">
-							<span className="sr-only">Search transactions</span>
-							<input
-								type="search"
-								value={search}
-								onChange={event => setSearch(event.target.value)}
-								placeholder="Search by document name, ENP, date, or reference..."
-								className="border-border bg-card text-foreground placeholder:text-muted-foreground h-9 w-full rounded-lg border pr-3 pl-10 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[color-mix(in_srgb,var(--brand-navy,#0b2a68)_30%,transparent)] dark:focus-visible:ring-[color-mix(in_srgb,var(--brand-royal-soft,#6b93ff)_40%,transparent)]"
-							/>
-							<HugeiconsIcon
-								icon={Search01Icon}
-								className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
-								aria-hidden
-							/>
-						</label>
-					)}
 				</div>
 			</div>
 
@@ -455,39 +448,59 @@ export function ClientTransactionsContent({
 				<FindNotaryDirectory />
 			) : (
 				<>
-					<div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-						<div className="flex flex-wrap gap-2">
+					{/*
+					 * One wrapping row. The Mode filter comes and goes per tab, so the search
+					 * flexes into whatever is left instead of holding a fixed width — with four
+					 * filters it shrinks or wraps to a full line; with three it stretches to its
+					 * cap. The view toggle is pinned right and never shrinks, so its labels
+					 * cannot fold into two lines.
+					 */}
+					<div className="flex flex-wrap items-center gap-2">
+						<FilterSelect
+							label="Status"
+							value={status}
+							options={STATUS_FILTERS}
+							onChange={value => setStatus(value as ClientTransactionStatus | "all")}
+						/>
+						<FilterSelect
+							label="Date"
+							value={date}
+							options={DATE_FILTERS}
+							onChange={value => setDate(value as ClientDateFilter)}
+						/>
+						<FilterSelect
+							label="Document type"
+							value={documentType}
+							options={DOCUMENT_TYPES}
+							onChange={setDocumentType}
+						/>
+						{modeFilterApplies ? (
 							<FilterSelect
-								label="Status"
-								value={status}
-								options={STATUS_FILTERS}
-								onChange={value => setStatus(value as ClientTransactionStatus | "all")}
+								label="Mode"
+								value={sessionMode}
+								options={MODE_FILTERS}
+								onChange={value => setSessionMode(value as SessionModeTab)}
 							/>
-							<FilterSelect
-								label="Date"
-								value={date}
-								options={DATE_FILTERS}
-								onChange={value => setDate(value as ClientDateFilter)}
+						) : null}
+						<label className="relative max-w-xs min-w-40 grow basis-52">
+							<span className="sr-only">Search transactions</span>
+							<input
+								type="search"
+								value={search}
+								onChange={event => setSearch(event.target.value)}
+								placeholder="Search by document name, ENP, date, or reference..."
+								className="border-border bg-card text-foreground placeholder:text-muted-foreground h-10 w-full rounded-xl border pr-3 pl-10 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[color-mix(in_srgb,var(--brand-navy,#0b2a68)_30%,transparent)] dark:focus-visible:ring-[color-mix(in_srgb,var(--brand-royal-soft,#6b93ff)_40%,transparent)]"
 							/>
-							<FilterSelect
-								label="Document type"
-								value={documentType}
-								options={DOCUMENT_TYPES}
-								onChange={setDocumentType}
+							<HugeiconsIcon
+								icon={Search01Icon}
+								className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+								aria-hidden
 							/>
-							{modeFilterApplies ? (
-								<FilterSelect
-									label="Mode"
-									value={sessionMode}
-									options={MODE_FILTERS}
-									onChange={value => setSessionMode(value as SessionModeTab)}
-								/>
-							) : null}
-						</div>
+						</label>
 						<div
 							role="group"
 							aria-label="View"
-							className="border-border bg-card inline-flex rounded-xl border p-1"
+							className="border-border bg-card ml-auto inline-flex shrink-0 rounded-xl border p-1"
 						>
 							<ViewToggle
 								selected={location.view === "list"}
@@ -767,7 +780,7 @@ function ViewToggle({
 			aria-pressed={selected}
 			onClick={onClick}
 			className={cn(
-				"inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium",
+				"inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium whitespace-nowrap",
 				selected ? surfaceMark.navy : "text-muted-foreground hover:text-foreground"
 			)}
 		>
@@ -1040,6 +1053,16 @@ function RowActions({
 			(row.status === "pending" || row.status === "quote_sent") &&
 			row.uploadId ? (
 				<CancelUploadButton uploadId={row.uploadId} title={row.title} />
+			) : null}
+			{completed && row.appointment ? (
+				<AppointmentPaymentReceiptDisclosure
+					appointmentId={row.appointment.id}
+					appointmentTitle={row.appointment.title}
+					status={row.appointment.status}
+					variant="compact"
+					presentation="dialog"
+					billingArrangementFeePhp={row.appointment.quoteExternalPaidFeePhp}
+				/>
 			) : null}
 			{completed && row.kind !== "consultation" && row.appointment ? (
 				<DownloadNotarizedButton appointmentId={row.appointment.id} title={row.title} />

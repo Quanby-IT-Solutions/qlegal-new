@@ -144,9 +144,7 @@ export function useDocumentReviewQreditPreview(
 
 	return {
 		...estimateQ,
-		...(draftOnly
-			? { isLoading: balanceQ.isLoading, isError: balanceQ.isError }
-			: {}),
+		...(draftOnly ? { isLoading: balanceQ.isLoading, isError: balanceQ.isError } : {}),
 		preview,
 		shortfall: sessionQreditShortfall(preview),
 		insufficientQredits: hasInsufficientSessionQredits(preview),
@@ -294,8 +292,8 @@ export function AppointmentQreditEstimate({
 						) : null}
 						{preview.postpaidSuspended ? (
 							<p>
-								Postpaid billing is paused until your overdue statement is paid. Paying it lets
-								you spend past your balance again.
+								Postpaid billing is paused until your overdue statement is paid. Paying it lets you
+								spend past your balance again.
 							</p>
 						) : null}
 						<Link

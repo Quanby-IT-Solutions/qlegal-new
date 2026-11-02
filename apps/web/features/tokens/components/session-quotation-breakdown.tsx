@@ -69,7 +69,6 @@ export function SessionQuotationBreakdown({
 	/** Selected TLPE brand MDR (client online pay). 0 when cash or not yet chosen. */
 	onlineFacilityFeePhp = 0,
 	onlineFacilityHint,
-	walletCreditPhp = 0,
 	className,
 }: {
 	qreditLines: SessionQuotationBreakdownLine[]
@@ -91,8 +90,6 @@ export function SessionQuotationBreakdown({
 	onlineFacilityFeePhp?: number
 	/** e.g. "Card · 3%" from selected TLPE brand. */
 	onlineFacilityHint?: string | null
-	/** Cancellation credit auto-applied to this quote's e-invoice. */
-	walletCreditPhp?: number
 	className?: string
 }) {
 	if (isLoading) {
@@ -115,13 +112,11 @@ export function SessionQuotationBreakdown({
 		vatApplicable: showVat,
 	})
 	const shortfall =
-		availableTokens != null && qreditsConsumed > availableTokens
+		availableTokens !== null && availableTokens !== undefined && qreditsConsumed > availableTokens
 			? qreditsConsumed - availableTokens
 			: 0
 	const isClient = audience === "client"
-	const creditPhp = Math.max(0, Math.floor(walletCreditPhp))
 	const quoteTotalPhp = peso.totalPhp
-	const appliedCreditPhp = Math.min(creditPhp, quoteTotalPhp)
 	const facilityHint =
 		onlineFacilityHint?.trim() ||
 		(facilityPhp > 0
@@ -166,10 +161,10 @@ export function SessionQuotationBreakdown({
 								: "1 Qredit per signer (including the notary). Final total uses the signer count on the quote."}
 						</p>
 					) : null}
-					{availableTokens != null ? (
+					{availableTokens !== null && availableTokens !== undefined ? (
 						<p className="text-muted-foreground text-xs">
 							Your balance: {formatQreditsLabel(availableTokens)}
-							{tokenDebt != null && tokenDebt > 0
+							{tokenDebt !== null && tokenDebt !== undefined && tokenDebt > 0
 								? ` · ${formatQreditsLabel(tokenDebt)} debt`
 								: null}
 						</p>
@@ -229,22 +224,6 @@ export function SessionQuotationBreakdown({
 					<div className="border-foreground/15 border-t pt-2">
 						<PesoRow label="TOTAL" amountPhp={quoteTotalPhp} emphasize rightAlignLabel />
 					</div>
-					{appliedCreditPhp > 0 ? (
-						<>
-							<div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 text-sm">
-								<span className="text-muted-foreground leading-snug">Wallet credit applied</span>
-								<span className="shrink-0 text-right text-emerald-700 tabular-nums dark:text-emerald-300">
-									-{formatPhp(appliedCreditPhp)}
-								</span>
-							</div>
-							<PesoRow
-								label="Amount due"
-								amountPhp={quoteTotalPhp - appliedCreditPhp}
-								emphasize
-								rightAlignLabel
-							/>
-						</>
-					) : null}
 				</div>
 			</section>
 		</div>

@@ -5,17 +5,17 @@ import { useQueries, useQueryClient } from "@tanstack/react-query"
 
 import type { AppointmentAttachment, ListMeetingDocumentSignersResult } from "@repo/contracts"
 
-import { env } from "@/env"
+import { orpc } from "@/services/orpc/client"
+import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { useAppointmentAttachmentsQuery } from "@/features/appointments/api/meeting.hooks"
 import {
-	REN_END_SESSION_NOTARIZED_PDF_MESSAGE,
 	documentNotarizedPdfFetchable,
+	REN_END_SESSION_NOTARIZED_PDF_MESSAGE,
 	renEndSessionNotarizedPdfGate,
 	type RenNotarizedPdfGateDoc,
 } from "@/features/appointments/lib/ren-end-session-notarized-pdf-gate"
 import { useNotarizedPdfPrefetchMany } from "@/features/appointments/lib/use-notarized-pdf-prefetch-many"
-import { orpc } from "@/services/orpc/client"
-import { subscribeQlegalEvent } from "@/services/ws/ws-client"
+import { env } from "@/env"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
@@ -98,6 +98,7 @@ export function useMeetingNotarizedPdfEndSessionGate(
 					: null,
 			}
 		})
+		// eslint-disable-next-line @tanstack/query/no-unstable-deps
 	}, [attachmentIdsKey, attachments, signerQueries, wakeKey])
 
 	const prefetchItems = React.useMemo(() => {

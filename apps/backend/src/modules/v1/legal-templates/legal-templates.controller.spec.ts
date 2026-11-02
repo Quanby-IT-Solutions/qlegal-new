@@ -1,3 +1,9 @@
+import { Test, type TestingModule } from "@nestjs/testing"
+
+import { LegalTemplatesController } from "./legal-templates.controller"
+import { LegalTemplatesService } from "./legal-templates.service"
+import { PersonalTemplatesService } from "./personal-templates.service"
+
 jest.mock("@/config/env.config", () => ({
 	env: new Proxy(
 		{ NODE_ENV: "test" },
@@ -5,12 +11,6 @@ jest.mock("@/config/env.config", () => ({
 	),
 	publicAppUrl: () => "http://localhost:3000",
 }))
-
-import { Test, type TestingModule } from "@nestjs/testing"
-
-import { LegalTemplatesController } from "./legal-templates.controller"
-import { LegalTemplatesService } from "./legal-templates.service"
-import { PersonalTemplatesService } from "./personal-templates.service"
 
 jest.mock("@orpc/nest", () => ({
 	Implement: () => () => undefined,

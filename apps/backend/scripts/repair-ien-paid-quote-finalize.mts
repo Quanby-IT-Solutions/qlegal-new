@@ -9,9 +9,10 @@
  * Optional: APPOINTMENT_IDS=id1,id2 to limit to specific quote appointments.
  */
 import "reflect-metadata"
-import { config } from "dotenv"
+
 import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { config } from "dotenv"
 import { Pool } from "pg"
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url))
@@ -97,9 +98,8 @@ async function main(): Promise<void> {
 	}
 	const { NestFactory } = await import("@nestjs/core")
 	const { AppModule } = await import("../dist/app.module.js")
-	const { DocumentReviewRequestsService } = await import(
-		"../dist/modules/v1/document-review-requests/document-review-requests.service.js"
-	)
+	const { DocumentReviewRequestsService } =
+		await import("../dist/modules/v1/document-review-requests/document-review-requests.service.js")
 
 	const app = await NestFactory.createApplicationContext(AppModule, {
 		logger: ["error", "warn", "log"],

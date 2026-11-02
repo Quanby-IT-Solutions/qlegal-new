@@ -501,6 +501,7 @@ export function DocumentReviewQuoteDialog({
 														expectedSessionSignerCount={line.expectedSessionSignerCount}
 														sessionSignerRoles={line.sessionSignerRoles}
 														sessionSignerSlots={line.sessionSignerSlots}
+														parties={line.clientSigningDetails?.parties}
 														signerNames={
 															request
 																? sessionSignerDisplayNames({

@@ -1450,6 +1450,7 @@ export const fileObjects = createTable(
 				| "profile_photo"
 				| "quote_payment_proof"
 				| "qredit_purchase_proof"
+				| "recording_extension_proof"
 				| "lawyer_ibp_card"
 				| "lawyer_mcle_certificate"
 				| "lawyer_ptr_receipt"
@@ -2669,6 +2670,20 @@ export const maintenanceMode = createTable("maintenance_mode", t => ({
 }))
 
 /**
+ * Super-admin day when the current month's ENB may be uploaded to the Supreme Court
+ * before that month ends. Single row, id = "singleton". Null keeps the month-end rule.
+ */
+export const scpEnbSubmitSchedule = createTable("scp_enb_submit_schedule", t => ({
+	id: t.text("id").primaryKey().default("singleton"),
+	/** Manila calendar day `YYYY-MM-DD`. That month's book can be submitted on or after this day. */
+	enabledOn: t.text("enabled_on"),
+	updatedByUserId: t.text("updated_by_user_id").references(() => users.id, {
+		onDelete: "set null",
+	}),
+	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+}))
+
+/**
  * Runtime platform module kill-switches (super_admin).
  * Distinct from compile-time `*_TEMPORARILY_DISABLED` constants.
  */
@@ -2712,6 +2727,15 @@ export const platformModuleFlags = createTable("platform_module_flags", t => ({
 	 * When false, everyone follows prepaid rules (balance required, debt blocks sessions).
 	 */
 	postpaidBillingEnabled: t.boolean("postpaid_billing_enabled").notNull().default(true),
+	/**
+	 * When true, ENPs may pay open monthly postpaid statements (bank transfer / Billeroo invoice).
+	 * When false they still see usage and statements but cannot start payment. Default off until
+	 * superadmin enables collection.
+	 */
+	postpaidStatementPaymentEnabled: t
+		.boolean("postpaid_statement_payment_enabled")
+		.notNull()
+		.default(false),
 	/** Most postpaid Qredits an ENP may owe (unbilled plus unpaid statements) unless their wallet overrides it. */
 	postpaidDefaultCreditLimitTokens: t
 		.integer("postpaid_default_credit_limit_tokens")
@@ -2790,6 +2814,7 @@ export const paymentIntents = createTable(
 				| "cancellation_fee"
 				| "token_purchase"
 				| "postpaid_statement"
+				| "recording_access_extension"
 				| "sub_org_token_allocation"
 				| "document_upload_limit"
 				| "wallet_topup"
@@ -3223,7 +3248,14 @@ export const postpaidStatements = createTable(
 		/** Exclusive end of the billed month. */
 		periodEnd: t.timestamp("period_end").notNull(),
 		usageTokens: t.integer("usage_tokens").notNull(),
+		/** Net pesos before VAT (usageTokens × TOKEN_PHP_PER_TOKEN). */
+		subtotalPhp: t.integer("subtotal_php").notNull().default(0),
+		/** 12% VAT on subtotalPhp. */
+		vatPhp: t.integer("vat_php").notNull().default(0),
+		/** VAT-inclusive total the ENP owes (subtotalPhp + vatPhp). */
 		amountPhp: t.integer("amount_php").notNull(),
+		/** Pesos confirmed from bank-transfer proofs so far (may be partial). */
+		amountPaidPhp: t.integer("amount_paid_php").notNull().default(0),
 		status: t.text("status").notNull().default("pending_issue").$type<PostpaidStatementStatus>(),
 		paymentIntentId: t
 			.text("payment_intent_id")
@@ -3872,6 +3904,8 @@ export const appointments = createTable(
 		confirmedAt: t.timestamp("confirmed_at"),
 		/** Last time the ENP moved this booking's signer schedule after it was set. */
 		rescheduledAt: t.timestamp("rescheduled_at"),
+		/** Assigned ENP saved View Details (eDST receipts); gates starting a session with an IEN leg. */
+		detailsReviewedAt: t.timestamp("details_reviewed_at"),
 		canStart: t.boolean("can_start").notNull().default(false),
 		canRejoin: t.boolean("can_rejoin").notNull().default(false),
 		/** Section 4 ENB principal e-sign phase before session may end. */
@@ -4824,6 +4858,11 @@ export const appointmentDocuments = createTable(
 			.notNull()
 			.default(sql`'[]'::jsonb`)
 			.$type<{ role: "enp" | "principal" | "witness"; scheduledAt: string }[]>(),
+		/**
+		 * When set, overrides the default recording access window (`linkedAt` + 90 days).
+		 * Set when a recording-access-extension bank transfer is confirmed.
+		 */
+		accessUntil: t.timestamp("access_until"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
 	t => [
@@ -4899,6 +4938,8 @@ export const documentReviewRequests = createTable(
 		hybridSetupConfirmedAt: t.timestamp("hybrid_setup_confirmed_at"),
 		/** Set at quote payment; participants can no longer be edited. */
 		hybridSetupLockedAt: t.timestamp("hybrid_setup_locked_at"),
+		/** Assigned ENP saved View Details (eDST receipts); gates Open IEN session. */
+		detailsReviewedAt: t.timestamp("details_reviewed_at"),
 		signingMode: t.text("signing_mode").notNull().default("live").$type<"live" | "pre_signed">(),
 		/** Notarization vs consultation — same quote/payment flow; consultation REN is view-only. */
 		appointmentPurpose: t
@@ -5036,34 +5077,11 @@ export const documentReviewRequests = createTable(
 		 */
 		offersOpenUntil: t.timestamp("offers_open_until"),
 		/**
-		 * Secret the client's QR / share link carries. A claim presenting it
-		 * expresses the client's direct choice of notary, so it bypasses the deck
-		 * reservation — and without it, knowing an upload's id is no longer enough
-		 * to claim a client who was being handed to a specific notary.
+		 * Secret the client's QR / share link carries. Opening that link starts
+		 * the claim-and-quote flow. Any eligible certified ENP can still approve
+		 * an open upload without the token.
 		 */
 		claimToken: t.text("claim_token"),
-		/**
-		 * Decking: the one ENP currently holding the exclusive offer window. While
-		 * set (and unexpired), only this ENP may claim — replacing the former
-		 * broadcast free-for-all where the fastest click won.
-		 */
-		deckOfferedEnpUserId: t
-			.text("deck_offered_enp_user_id")
-			.references(() => users.id, { onDelete: "set null" }),
-		/** Decking: when the current exclusive offer lapses and the deck advances. */
-		deckOfferExpiresAt: t.timestamp("deck_offer_expires_at"),
-		/** Decking: when this ENP opened a document and froze the decision clock. */
-		deckOfferPausedAt: t.timestamp("deck_offer_paused_at"),
-		/** Decking: last check-in while that document is still open. */
-		deckOfferPauseHeartbeatAt: t.timestamp("deck_offer_pause_heartbeat_at"),
-		/** Decking: decision time left, in ms, frozen at the moment the document opened. */
-		deckOfferPausedRemainingMs: t.integer("deck_offer_paused_remaining_ms"),
-		/**
-		 * Decking: set once every eligible ENP has had a turn without accepting.
-		 * From then on the upload is open to any certified ENP (legacy behavior)
-		 * so a client is never stranded by an exhausted deck.
-		 */
-		deckExhaustedAt: t.timestamp("deck_exhausted_at"),
 		/** Copied onto the approved appointment. `queued_1to1` admits signers one at a time. */
 		signerAdmissionMode: t
 			.text("signer_admission_mode")
@@ -5083,8 +5101,9 @@ export const documentReviewRequests = createTable(
 			.text("direct_enp_user_id")
 			.references(() => users.id, { onDelete: "set null" }),
 		/**
-		 * When the client accepted the ENP who approved this upload.
-		 * Null until then; a client-initiated quote cannot be sent without it.
+		 * When the ENP approval became final.
+		 * Historically the moment the client accepted that notary. Now stamped on ENP claim.
+		 * Null before an ENP is assigned. Column kept so existing rows stay valid; no migration.
 		 */
 		clientAcceptedEnpAt: t.timestamp("client_accepted_enp_at"),
 		respondedAt: t.timestamp("responded_at"),
@@ -5101,47 +5120,6 @@ export const documentReviewRequests = createTable(
 		index("document_review_requests_offers_open_until_idx").on(t.offersOpenUntil),
 		index("document_review_requests_quote_appointment_id_idx").on(t.quoteAppointmentId),
 		index("document_review_requests_approved_appointment_id_idx").on(t.approvedAppointmentId),
-		index("document_review_requests_deck_offer_expires_at_idx").on(t.deckOfferExpiresAt),
-	]
-)
-
-/**
- * Decking turn ledger: one row per (upload, ENP) exclusive-offer turn.
- *
- * The unique index is the deck's memory — an ENP who passed or let a turn lapse
- * is never offered the same upload again (mirrors the one-approval rule on
- * `document_review_enp_approvals`). `max(offered_at)` per ENP across all rows is
- * the fairness key: the ENP who has waited longest since their last turn is next.
- */
-export const documentReviewDeckTurns = createTable(
-	"document_review_deck_turns",
-	t => ({
-		id: t
-			.text("id")
-			.primaryKey()
-			.default(sql`gen_random_uuid()::text`),
-		reviewRequestId: t
-			.text("review_request_id")
-			.notNull()
-			.references(() => documentReviewRequests.id, { onDelete: "cascade" }),
-		enpUserId: t
-			.text("enp_user_id")
-			.notNull()
-			.references(() => users.id, { onDelete: "cascade" }),
-		offeredAt: t.timestamp("offered_at").notNull().defaultNow(),
-		respondedAt: t.timestamp("responded_at"),
-		/** `offered` = window still live; terminal states record how the turn ended. */
-		outcome: t
-			.text("outcome")
-			.notNull()
-			.default("offered")
-			.$type<"offered" | "accepted" | "passed" | "expired" | "superseded">(),
-		createdAt: t.timestamp("created_at").notNull().defaultNow(),
-	}),
-	t => [
-		uniqueIndex("document_review_deck_turns_review_enp_uidx").on(t.reviewRequestId, t.enpUserId),
-		index("document_review_deck_turns_review_request_id_idx").on(t.reviewRequestId),
-		index("document_review_deck_turns_enp_offered_idx").on(t.enpUserId, t.offeredAt),
 	]
 )
 
@@ -5403,6 +5381,21 @@ export const documentReviewEnpApprovals = createTable(
 	]
 )
 
+/** Categories offered in the client Upload a Document modal. */
+export const phNotarialDocumentTypeEnum = pgEnum("ph_notarial_document_type", [
+	"affidavit",
+	"power_of_attorney",
+	"deed",
+	"contract_agreement",
+	"mortgage_security",
+	"waiver_release_quitclaim",
+	"consent_authorization",
+	"certification_sworn_declaration",
+	"promissory_note",
+	"notarial_will",
+	"other",
+])
+
 export const documentReviewRequestFiles = createTable(
 	"document_review_request_files",
 	t => ({
@@ -5425,6 +5418,16 @@ export const documentReviewRequestFiles = createTable(
 			.$type<{ category: string; subtype: string; notarialAct: string }>(),
 		/** Principal-selected instrument name (e.g. Affidavit of Loss). Same values group together. */
 		documentType: t.text("document_type"),
+		/**
+		 * Standard PH notarial category from the upload modal.
+		 * Null on rows created before the category list; `document_type` keeps their original name.
+		 */
+		phDocumentType: phNotarialDocumentTypeEnum("ph_document_type"),
+		/**
+		 * Free-text name when `ph_document_type` is `other`.
+		 * Trimmed, at most 120 characters. Null for listed categories and legacy rows.
+		 */
+		documentTypeOther: t.text("document_type_other"),
 		/** Immutable copy of the client's original document type proposal. */
 		clientDocumentType: t.text("client_document_type"),
 		/** Why the client needs this file notarized. One reason per attached document. */
@@ -5464,10 +5467,31 @@ export const documentReviewRequestFiles = createTable(
 			parties: {
 				partyIndex: number
 				name: string
+				/**
+				 * Added parties. Missing on older rows, which are witnesses.
+				 * Legacy `enp` remains readable until
+				 * `20261031160000_signing_party_enp_to_witness` rewrites it to `witness`.
+				 * New writes are only `client` or `witness`. This is jsonb text, not a Postgres enum.
+				 */
+				role?: "enp" | "client" | "witness" | null
+				/** Legacy split name. New rows store the full name in `name`. */
+				firstName?: string | null
+				middleName?: string | null
+				lastName?: string | null
+				suffix?: string | null
 				email?: string | null
+				/**
+				 * Pre-signed + multiple parties: `pre_signed` or `to_sign`.
+				 * Null on older rows and on every other flow.
+				 */
+				signingStatus?: "pre_signed" | "to_sign" | null
+				/** Hybrid documents only: this signer's mode. */
+				appearanceMode?: "in_person" | "remote" | null
 				signedAt: string | null
 				signedLocation: string | null
 			}[]
+			/** This document's own mode. Missing on older rows and single-document uploads. */
+			notarizationMode?: "in_person" | "remote" | "hybrid" | null
 		} | null>(),
 		documentTypeConfirmedAt: t.timestamp("document_type_confirmed_at"),
 		signingStatusConfirmedAt: t.timestamp("signing_status_confirmed_at"),
@@ -6682,6 +6706,7 @@ export const relations = defineRelations(
 		complianceExports,
 		maintenanceWindows,
 		maintenanceMode,
+		scpEnbSubmitSchedule,
 		pushDeviceTokens,
 		consentRecords,
 		dataSubjectRequests,
@@ -8093,6 +8118,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		complianceExports,
 		maintenanceWindows,
 		maintenanceMode,
+		scpEnbSubmitSchedule,
 		pushDeviceTokens,
 		consentRecords,
 		dataSubjectRequests,

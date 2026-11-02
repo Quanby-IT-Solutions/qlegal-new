@@ -88,8 +88,7 @@ describe("DoconchainAdapterService organization member caches", () => {
 		const withRetry = jest
 			.spyOn(service as never, "withParentOrgAuthRetry" as never)
 			.mockImplementation((async (operation: (token: string) => Promise<boolean>) =>
-				operation("parent-org-token")
-			) as never)
+				operation("parent-org-token")) as never)
 		const search = jest
 			.spyOn(service as never, "searchOrganizationMemberRowByEmail" as never)
 			.mockResolvedValue({ email: "user@example.com", organization_id: "156" } as never)
@@ -105,8 +104,7 @@ describe("DoconchainAdapterService organization member caches", () => {
 		const withRetry = jest
 			.spyOn(service as never, "withParentOrgAuthRetry" as never)
 			.mockImplementation((async (operation: (token: string) => Promise<boolean>) =>
-				operation("parent-org-token")
-			) as never)
+				operation("parent-org-token")) as never)
 		jest
 			.spyOn(service as never, "searchOrganizationMemberRowByEmail" as never)
 			.mockResolvedValue({ email: "user@example.com", organization_id: "156" } as never)

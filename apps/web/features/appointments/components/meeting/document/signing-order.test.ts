@@ -16,9 +16,11 @@ describe("buildSigningOrder", () => {
 
 	it("keeps the selection order for remote and in-person sessions", () => {
 		for (const sessionMode of ["remote", "in_person"] as const) {
-			expect(
-				buildSigningOrder(["witness", "client", "enp"], { ...hybrid, sessionMode })
-			).toEqual(["witness", "client", "enp"])
+			expect(buildSigningOrder(["witness", "client", "enp"], { ...hybrid, sessionMode })).toEqual([
+				"witness",
+				"client",
+				"enp",
+			])
 		}
 	})
 

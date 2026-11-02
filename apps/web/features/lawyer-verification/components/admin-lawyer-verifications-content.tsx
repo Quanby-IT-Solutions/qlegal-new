@@ -3,10 +3,7 @@
 import * as React from "react"
 import { toast } from "sonner"
 
-import type {
-	AdminLawyerVerification,
-	AdminListLawyerVerificationsInput,
-} from "@repo/contracts"
+import type { AdminLawyerVerification, AdminListLawyerVerificationsInput } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -60,13 +57,7 @@ function formatDate(value: string | null): string {
 	return value ? new Date(value).toLocaleString() : "—"
 }
 
-function DocLink({
-	label,
-	fileObjectId,
-}: {
-	label: string
-	fileObjectId: string | null
-}) {
+function DocLink({ label, fileObjectId }: { label: string; fileObjectId: string | null }) {
 	if (!fileObjectId) return <span className="text-muted-foreground text-xs">—</span>
 	return (
 		<Button
@@ -105,8 +96,7 @@ export function AdminLawyerVerificationsContent() {
 			{ userId: row.userId },
 			{
 				onSuccess: () => toast.success(`${row.fullName} is now a verified lawyer`),
-				onError: e =>
-					toast.error(getOrpcMutationErrorMessage(e, "Could not approve verification")),
+				onError: e => toast.error(getOrpcMutationErrorMessage(e, "Could not approve verification")),
 			}
 		)
 	}
@@ -126,8 +116,7 @@ export function AdminLawyerVerificationsContent() {
 					setRejecting(null)
 					setReason("")
 				},
-				onError: e =>
-					toast.error(getOrpcMutationErrorMessage(e, "Could not reject verification")),
+				onError: e => toast.error(getOrpcMutationErrorMessage(e, "Could not reject verification")),
 			}
 		)
 	}
@@ -142,8 +131,8 @@ export function AdminLawyerVerificationsContent() {
 					<div className="space-y-1.5">
 						<CardTitle>Lawyer verifications</CardTitle>
 						<CardDescription>
-							Review uploaded IBP cards, MCLE certificates, and PTR receipts. Approving
-							verifies the applicant as a lawyer.
+							Review uploaded IBP cards, MCLE certificates, and PTR receipts. Approving verifies the
+							applicant as a lawyer.
 						</CardDescription>
 					</div>
 					<Tabs value={filter} onValueChange={value => setFilter(value as StatusFilter)}>
@@ -161,9 +150,7 @@ export function AdminLawyerVerificationsContent() {
 					<p className="text-muted-foreground text-sm">Loading verifications…</p>
 				) : listQ.isError ? (
 					<p className="text-destructive text-sm">
-						{listQ.error instanceof Error
-							? listQ.error.message
-							: "Could not load verifications"}
+						{listQ.error instanceof Error ? listQ.error.message : "Could not load verifications"}
 					</p>
 				) : rows.length === 0 ? (
 					<p className="text-muted-foreground text-sm">No verifications in this list.</p>

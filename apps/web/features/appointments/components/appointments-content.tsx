@@ -82,7 +82,7 @@ import { AppointmentsListPagination } from "./appointments-list-pagination"
 import { ClientAppointmentCard } from "./client-appointment-card"
 import { ClientAppointmentsCalendar } from "./client-appointments-calendar"
 import { ClientAppointmentsLayoutToggle } from "./client-appointments-layout-toggle"
-import { ClientPendingCancellationFeeBanner } from "./client-pending-cancellation-fee-banner"
+import { ConsultationRescheduleDialog } from "./consultation-reschedule-dialog"
 import { DeclineDialog } from "./decline-dialog"
 import { EnpSharedCalendar } from "./enp-shared-calendar"
 import { RenRescheduleDialog } from "./ren-reschedule-dialog"
@@ -259,7 +259,6 @@ export function AppointmentsContent({
 		return mergeSampleEndedAppointments(scoped, sampleEndedAppointments)
 	}, [isClientView, consultationsOnly, listResponse?.items, sampleEndedAppointments])
 	const meta = listResponse?.meta
-	const pendingCancellationFee = listResponse?.pendingCancellationFee
 
 	function handleLayoutChange(next: ClientAppointmentsLayout) {
 		setLayout(next)
@@ -421,7 +420,6 @@ export function AppointmentsContent({
 						Could not load appointments. Is the API running at {env.NEXT_PUBLIC_API_BASE_URL}?
 					</p>
 				)}
-				<ClientPendingCancellationFeeBanner fee={pendingCancellationFee} />
 				<Dialog open={enpEndedDialogOpen} onOpenChange={setEnpEndedDialogOpen}>
 					<DialogContent className="sm:max-w-md">
 						<DialogHeader>
@@ -623,11 +621,35 @@ export function AppointmentsContent({
 			/>
 
 			<RenRescheduleDialog
-				open={rescheduleTarget !== null}
+				open={
+					rescheduleTarget !== null &&
+					(rescheduleTarget.appointmentPurpose ?? "notarization") !== "consultation"
+				}
 				onOpenChange={open => {
 					if (!open) setRescheduleTarget(null)
 				}}
-				appointment={rescheduleTarget}
+				appointment={
+					rescheduleTarget &&
+					(rescheduleTarget.appointmentPurpose ?? "notarization") !== "consultation"
+						? rescheduleTarget
+						: null
+				}
+			/>
+
+			<ConsultationRescheduleDialog
+				open={
+					rescheduleTarget !== null &&
+					(rescheduleTarget.appointmentPurpose ?? "notarization") === "consultation"
+				}
+				onOpenChange={open => {
+					if (!open) setRescheduleTarget(null)
+				}}
+				appointment={
+					rescheduleTarget &&
+					(rescheduleTarget.appointmentPurpose ?? "notarization") === "consultation"
+						? rescheduleTarget
+						: null
+				}
 			/>
 
 			{profile ? (

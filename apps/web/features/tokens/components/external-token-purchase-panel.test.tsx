@@ -12,7 +12,10 @@ const uploadProof = vi.fn()
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock("../api/tokens.hooks", () => ({
-	useSubmitExternalTokenPurchaseProofMutation: () => ({ mutateAsync: submitProof, isPending: false }),
+	useSubmitExternalTokenPurchaseProofMutation: () => ({
+		mutateAsync: submitProof,
+		isPending: false,
+	}),
 	useCancelExternalTokenPurchaseMutation: () => ({ mutateAsync: cancelPurchase, isPending: false }),
 }))
 vi.mock("../lib/upload-qredit-purchase-proof", () => ({
@@ -123,7 +126,9 @@ describe("ExternalTokenPurchasePanel", () => {
 
 		expect(screen.getByText("Under review by Quanby")).toBeInTheDocument()
 		expect(screen.getByText(/reference REF-9/)).toBeInTheDocument()
-		expect(screen.queryByRole("button", { name: "Submit proof of payment" })).not.toBeInTheDocument()
+		expect(
+			screen.queryByRole("button", { name: "Submit proof of payment" })
+		).not.toBeInTheDocument()
 	})
 
 	it("confirms the Qredits were added", async () => {

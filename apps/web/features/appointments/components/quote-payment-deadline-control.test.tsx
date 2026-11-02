@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { QuotePaymentDeadlineControl } from "./quote-payment-deadline-control"
 
@@ -19,9 +19,10 @@ describe("QuotePaymentDeadlineControl", () => {
 		mutate.mockClear()
 		render(<QuotePaymentDeadlineControl appointmentId="apt_1" />)
 
-		await user.click(screen.getByRole("button", { name: "Set payment deadline" }))
+		await user.click(screen.getByRole("button", { name: "Send payment notice" }))
+		expect(screen.getByRole("button", { name: "Send notice · 1 day" })).toBeEnabled()
 		await user.click(screen.getByRole("button", { name: "1 hour" }))
-		await user.click(screen.getByRole("button", { name: "Start deadline · 1 hour" }))
+		await user.click(screen.getByRole("button", { name: "Send notice · 1 hour" }))
 
 		expect(mutate).toHaveBeenCalledWith(
 			{ id: "apt_1", durationMinutes: 60 },
@@ -31,7 +32,7 @@ describe("QuotePaymentDeadlineControl", () => {
 		await user.click(screen.getByRole("button", { name: "Days" }))
 		await user.clear(screen.getByRole("spinbutton", { name: "Custom payment window" }))
 		await user.type(screen.getByRole("spinbutton", { name: "Custom payment window" }), "2")
-		await user.click(screen.getByRole("button", { name: "Start deadline · 2 days" }))
+		await user.click(screen.getByRole("button", { name: "Send notice · 2 days" }))
 
 		expect(mutate).toHaveBeenLastCalledWith(
 			{ id: "apt_1", durationMinutes: 2 * 24 * 60 },
@@ -44,12 +45,59 @@ describe("QuotePaymentDeadlineControl", () => {
 		mutate.mockClear()
 		render(<QuotePaymentDeadlineControl appointmentId="apt_1" />)
 
-		await user.click(screen.getByRole("button", { name: "Set payment deadline" }))
+		await user.click(screen.getByRole("button", { name: "Send payment notice" }))
 		await user.clear(screen.getByRole("spinbutton", { name: "Custom payment window" }))
 		await user.type(screen.getByRole("spinbutton", { name: "Custom payment window" }), "10")
 
 		expect(screen.getByText("Use 15 minutes up to 7 days.")).toBeVisible()
-		expect(screen.getByRole("button", { name: "Start deadline" })).toBeDisabled()
+		expect(screen.getByRole("button", { name: "Send notice" })).toBeDisabled()
 		expect(mutate).not.toHaveBeenCalled()
+	})
+
+	describe("time left label", () => {
+		beforeEach(() => {
+			vi.useFakeTimers()
+			vi.setSystemTime(new Date("2026-10-29T00:00:00.000Z"))
+		})
+
+		afterEach(() => {
+			vi.useRealTimers()
+		})
+
+		it("shows the open deadline as hh:mm:ss", () => {
+			render(
+				<QuotePaymentDeadlineControl
+					appointmentId="apt_1"
+					quoteExpiresAt="2026-10-30T00:00:00.000Z"
+				/>
+			)
+
+			expect(screen.getByText(/24:00:00 left/)).toBeVisible()
+			expect(screen.queryByText(/1d/)).not.toBeInTheDocument()
+			expect(screen.queryByText(/1h /)).not.toBeInTheDocument()
+		})
+	})
+
+	it("keeps change deadline after a notice is already out", async () => {
+		const user = userEvent.setup()
+		mutate.mockClear()
+		render(
+			<QuotePaymentDeadlineControl
+				appointmentId="apt_1"
+				quoteExpiresAt="2026-10-29T01:00:00.000Z"
+			/>
+		)
+
+		await user.click(screen.getByRole("button", { name: "Change deadline" }))
+		expect(
+			screen.getByText(/A new window replaces the current one and starts from now/)
+		).toBeVisible()
+		await user.click(screen.getByRole("button", { name: "1 hour" }))
+		await user.click(screen.getByRole("button", { name: "Update deadline · 1 hour" }))
+
+		expect(mutate).toHaveBeenCalledWith(
+			{ id: "apt_1", durationMinutes: 60 },
+			expect.objectContaining({ onSuccess: expect.any(Function), onError: expect.any(Function) })
+		)
 	})
 })

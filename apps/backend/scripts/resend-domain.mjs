@@ -8,8 +8,8 @@
  *   pnpm --filter backend email:resend:domain -- get --id <domain-id>
  *   pnpm --filter backend email:resend:domain -- verify --id <domain-id>
  */
-import { dirname, resolve } from "node:path"
 import { existsSync, readFileSync } from "node:fs"
+import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -53,7 +53,7 @@ async function resend(path, init = {}) {
 	const response = await fetch(`https://api.resend.com${path}`, {
 		...init,
 		headers: {
-			Authorization: `Bearer ${requiredEnv("RESEND_API_KEY")}`,
+			"Authorization": `Bearer ${requiredEnv("RESEND_API_KEY")}`,
 			"Content-Type": "application/json",
 			...init.headers,
 		},

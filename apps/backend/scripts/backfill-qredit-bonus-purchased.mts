@@ -10,9 +10,9 @@
  * Dry run:
  *   DRY_RUN=1 node --import tsx scripts/backfill-qredit-bonus-purchased.mts
  */
-import { config } from "dotenv"
 import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { config } from "dotenv"
 import { Pool } from "pg"
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url))

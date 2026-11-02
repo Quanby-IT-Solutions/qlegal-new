@@ -12,6 +12,25 @@ describe("isNavItemActive", () => {
 	})
 })
 
+describe("ENP navigation", () => {
+	it("shows Available Documents only to ENPs and keeps Appointments", () => {
+		expect(getNavItemsByRole("enp")).toContainEqual(
+			expect.objectContaining({ href: "/appointments", label: "Appointments" })
+		)
+		expect(getNavItemsByRole("enp")).toContainEqual(
+			expect.objectContaining({ href: "/available-documents", label: "Available Documents" })
+		)
+		expect(getNavItemsByRole("attorney_enp")).toContainEqual(
+			expect.objectContaining({ href: "/available-documents", label: "Available Documents" })
+		)
+		for (const role of ["client", "admin", "super_admin", "secretary"] as const) {
+			expect(getNavItemsByRole(role)).not.toContainEqual(
+				expect.objectContaining({ href: "/available-documents" })
+			)
+		}
+	})
+})
+
 describe("admin navigation", () => {
 	it("does not expose the removed ticket analytics page", () => {
 		expect(getNavItemsByRole("super_admin")).not.toContainEqual(
@@ -25,6 +44,15 @@ describe("admin navigation", () => {
 		)
 		expect(getNavItemsByRole("admin")).not.toContainEqual(
 			expect.objectContaining({ href: "/admin/enp-notarial-books" })
+		)
+	})
+
+	it("shows Submit SCP Date only to super admins", () => {
+		expect(getNavItemsByRole("super_admin")).toContainEqual(
+			expect.objectContaining({ href: "/admin/submit-scp-date", label: "Submit SCP Date" })
+		)
+		expect(getNavItemsByRole("admin")).not.toContainEqual(
+			expect.objectContaining({ href: "/admin/submit-scp-date" })
 		)
 	})
 

@@ -33,7 +33,6 @@ import {
 } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
 import { cn } from "@/core/lib/utils"
-import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
 import {
 	SavedDocumentClearButton,
 	SavedDocumentSaveButtons,
@@ -52,6 +51,7 @@ import {
 	NOTARIZATION_TYPES,
 } from "@/features/legal-templates/lib/notarial-venue"
 import type { NotarizationType } from "@/features/legal-templates/types"
+import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
 
 export const CIVIL_STATUS_OPTIONS = [
 	"single",

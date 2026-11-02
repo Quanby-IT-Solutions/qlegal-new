@@ -27,18 +27,23 @@ import {
 import type { Response } from "express"
 
 import {
+	ENF_ACCREDITATION_EMAIL,
 	formatEnbEntryNumber,
 	formatEnbEntryRequested,
 	ienAttestationTextForRole,
+	isNotarialPrincipalRole,
 	manilaBookYearKey,
 	manilaYearMonth,
 	notarialBookFeePhp,
+	notarialRegisterRoleLabel,
 	resolveNotarialBookFooterFields,
 	type BulkScSyncResult,
 	type CreateEnbAccessRequest,
 	type CreateRegistryAct,
 	type CtcComplianceForm,
 	type DecideEnbAccessRequest,
+	type EmailMonthlyNotarialBook,
+	type EmailMonthlyNotarialBookResult,
 	type EnbAccessRequest,
 	type EnbEntryLookupResult,
 	type EnpLedgerSignature,
@@ -52,9 +57,6 @@ import {
 	type RegistryAct,
 	type RequestCertifiedTrueCopy,
 	type SendCtcQuote,
-	type EmailMonthlyNotarialBook,
-	type EmailMonthlyNotarialBookResult,
-	ENF_ACCREDITATION_EMAIL,
 	type SubmitMonthlyNotarialBook,
 	type SubmitMonthlyNotarialBookResult,
 	type SubmitVirtualEnbAccessRequest,
@@ -80,6 +82,7 @@ import {
 	quicksignSigners,
 	registryActs,
 	registryProtestProceedings,
+	scpEnbSubmitSchedule,
 	users,
 	type ClientTokenLedgerEntryType,
 	type RegistryActParty,
@@ -125,6 +128,7 @@ import { FilesService } from "@/modules/v1/files/files.service"
 import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link.js"
 import { resolveQuicksignSigningModeFromReview } from "@/modules/v1/quicksign/lib/resolve-quicksign-signing-mode.js"
 import { QuoteEinvoiceService } from "@/modules/v1/quote-einvoice/quote-einvoice.service"
+import { attachQuotedEdstAmounts } from "@/modules/v1/registry/attach-quoted-edst"
 import { TOKEN_PHP_PER_TOKEN } from "@/modules/v1/tokens/lib/token-purchase"
 import {
 	billerooRedeemLedgerMetadata,
@@ -134,11 +138,12 @@ import {
 import type { DoconchainNotarialBookStampFields } from "@/utils/build-doconchain-document-stamp"
 
 import { allocateEnbEntries, registryFieldsFromEntryNumber } from "./lib/enb-entry-allocation"
+import { loadAllocationCursor, lookupLockedEdstEntryNumber } from "./lib/enb-entry-allocation.db"
 import {
-	loadAllocationCursor,
-	lookupLockedEdstEntryNumber,
-} from "./lib/enb-entry-allocation.db"
-import { AWAITING_NOTARIZATION_REASON } from "./lib/reserve-enb-on-quote-paid"
+	meetingSyncCompletionPatch,
+	partitionVoidRegistryActs,
+	shouldScSyncAfterMeetingSync,
+} from "./lib/registry-act-void-guard.js"
 import {
 	computeInitialStorageExpiresAt,
 	deriveRegistryStorageValidation,
@@ -147,10 +152,12 @@ import {
 	registryStorageExpiredHttpBody,
 	STORAGE_UPGRADE_TOKENS,
 } from "./lib/registry-storage-validation"
+import { AWAITING_NOTARIZATION_REASON } from "./lib/reserve-enb-on-quote-paid"
 import { resolveNotarizationLocationsForAppointments } from "./lib/resolve-notarization-location.js"
 import { resolvePartyIdentityEvidenceForActs } from "./lib/resolve-party-identity-evidence.js"
 import {
 	resolvePartySigningLocations,
+	resolvePreSignedFacts,
 	resolvePurposesOfNotarization,
 } from "./lib/resolve-purpose-of-notarization.js"
 import { isValidVoidRequestAttachment } from "./lib/void-request-attachment.js"
@@ -353,10 +360,36 @@ function isRealNotarizedAct(row: typeof registryActs.$inferSelect): boolean {
 }
 
 /** A reserved row whose principal was never replaced. It stays out of the notarial book. */
+function manilaCalendarDate(date: Date): string {
+	const shifted = new Date(date.getTime() + 8 * 60 * 60 * 1000)
+	const year = shifted.getUTCFullYear()
+	const month = String(shifted.getUTCMonth() + 1).padStart(2, "0")
+	const day = String(shifted.getUTCDate()).padStart(2, "0")
+	return `${year}-${month}-${day}`
+}
+
+function formatManilaCalendarDate(day: string): string {
+	const [year, month, date] = day.split("-").map(part => Number.parseInt(part, 10))
+	if (!year || !month || !date) return day
+	return new Date(Date.UTC(year, month - 1, date)).toLocaleDateString("en-PH", {
+		day: "numeric",
+		month: "long",
+		year: "numeric",
+		timeZone: "UTC",
+	})
+}
+
+function isMissingScpSubmitScheduleTable(error: unknown): boolean {
+	const message = error instanceof Error ? error.message : String(error)
+	return (
+		message.includes("scp_enb_submit_schedule") && /does not exist|undefined table/i.test(message)
+	)
+}
+
 function isPendingPrincipalBookEntry(row: { parties: unknown }): boolean {
 	const parties = row.parties as { name?: string; role?: string }[]
 	if (!Array.isArray(parties) || parties.length === 0) return false
-	const principals = parties.filter(party => !/notary|witness/i.test(party.role ?? ""))
+	const principals = parties.filter(party => isNotarialPrincipalRole(party.role))
 	const relevant = principals.length > 0 ? principals : parties
 	return relevant.every(party => {
 		const name = party.name?.trim() ?? ""
@@ -365,10 +398,13 @@ function isPendingPrincipalBookEntry(row: { parties: unknown }): boolean {
 }
 
 function escapeEmailText(value: string): string {
-	return value
-		.replace(/&/g, "&amp;")
-		.replace(/</g, "&lt;")
-		.replace(/>/g, "&gt;")
+	return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+}
+
+/** Keep the submitting account on the message even if the editable body omits it. */
+function withAccountEmail(body: string, accountEmail: string): string {
+	if (body.toLowerCase().includes(accountEmail.toLowerCase())) return body
+	return `${body}\n\nAccount email: ${accountEmail}`
 }
 
 function monthlyBookErrorDetail(error: unknown): string {
@@ -527,7 +563,11 @@ function rowToAct(
 	appointmentPurpose: string | null = null,
 	now = new Date()
 ): RegistryAct {
-	const parties = row.parties as { name: string; role: string }[]
+	const parties = (row.parties ?? []).map(party => ({
+		name: party.name,
+		role: party.role,
+		address: party.address ?? null,
+	}))
 	const { documentFileObjectId, doconchainProjectUuid, doconchainDocumentCode, signingMode } =
 		parseRegistryActDescription(row.description)
 	const storage = deriveRegistryStorageValidation(row.storageExpiresAt, now)
@@ -573,6 +613,7 @@ function rowToAct(
 		feeRemarks: row.feeRemarks?.trim() || null,
 		notarizationLocation: null,
 		partySigningLocations: [],
+		preSignedFacts: [],
 		principalEnbSignatures: [],
 		ienNotarialAttestations: [],
 		partyIdentityEvidence: [],
@@ -960,12 +1001,7 @@ export class RegistryService {
 						: u?.clientFirst && u?.clientLast
 							? `${u.clientFirst} ${u.clientLast}`.trim()
 							: (u?.email?.split("@")[0] ?? "Signer")
-				const role =
-					r.signerRole === "notary"
-						? "Notary"
-						: r.signerRole === "witness"
-							? "Witness"
-							: "Principal"
+				const role = notarialRegisterRoleLabel(r.signerRole)
 				return {
 					name,
 					role,
@@ -999,7 +1035,7 @@ export class RegistryService {
 			const userId = userIdByEmail.get(emailNorm) ?? null
 			return {
 				name: `${s.firstName} ${s.lastName}`.trim(),
-				role: isNotary ? "Notary" : "Principal",
+				role: isNotary ? "Notary" : notarialRegisterRoleLabel(s.role),
 				userId,
 				email: emailNorm || null,
 				address: isNotary || !userId ? null : (signerAddresses.get(userId) ?? null),
@@ -1386,19 +1422,11 @@ export class RegistryService {
 								doconchainDocumentCode,
 								isPreSignedProject ? "pre_signed" : "live"
 							),
-							...(publishToNotarialBook
-								? {
-										completionStatus: "completed" as const,
-										incompleteReason: null,
-										incompleteCircumstances: null,
-									}
-								: existingAct.completionStatus === "void"
-									? {}
-									: {
-											completionStatus: "incomplete" as const,
-											incompleteReason:
-												existingAct.incompleteReason?.trim() || midSessionIncompleteReason,
-										}),
+							...meetingSyncCompletionPatch(
+								existingAct,
+								publishToNotarialBook,
+								midSessionIncompleteReason
+							),
 							updatedAt: refreshNow,
 						})
 						.where(eq(registryActs.id, existingAct.id))
@@ -1409,7 +1437,7 @@ export class RegistryService {
 						link.fileObjectId,
 						args.appointmentId
 					)
-					if (publishToNotarialBook) {
+					if (shouldScSyncAfterMeetingSync(existingAct, publishToNotarialBook)) {
 						void this.tryScSyncRegistryActAfterInsert(args.enpUserId, existingAct.id)
 					}
 					skipped++
@@ -1462,19 +1490,11 @@ export class RegistryService {
 							feePhp: candidate.feePhp,
 							feeRemarks: candidate.feeRemarks,
 							description: candidate.description,
-							...(publishToNotarialBook
-								? {
-										completionStatus: "completed" as const,
-										incompleteReason: null,
-										incompleteCircumstances: null,
-									}
-								: existingBeforeInsert.completionStatus === "void"
-									? {}
-									: {
-											completionStatus: "incomplete" as const,
-											incompleteReason:
-												existingBeforeInsert.incompleteReason?.trim() || midSessionIncompleteReason,
-										}),
+							...meetingSyncCompletionPatch(
+								existingBeforeInsert,
+								publishToNotarialBook,
+								midSessionIncompleteReason
+							),
 							updatedAt: refreshNow,
 						})
 						.where(eq(registryActs.id, existingBeforeInsert.id))
@@ -1485,7 +1505,7 @@ export class RegistryService {
 						candidate.link.fileObjectId,
 						args.appointmentId
 					)
-					if (publishToNotarialBook) {
+					if (shouldScSyncAfterMeetingSync(existingBeforeInsert, publishToNotarialBook)) {
 						void this.tryScSyncRegistryActAfterInsert(args.enpUserId, existingBeforeInsert.id)
 					}
 					skipped++
@@ -1987,9 +2007,19 @@ export class RegistryService {
 			return !isPendingPrincipalBookEntry(row)
 		})
 
+		const resolvedParties = await Promise.all(
+			visibleRows.map(({ row }) => this.resolveScPartiesForAct(row))
+		)
 		const acts = visibleRows.map(
-			({ row, sessionMode, appointmentPurpose, appointmentStatus, appointmentCancelReason }) => ({
-				...rowToAct(row, sessionMode ?? null, appointmentPurpose),
+			(
+				{ row, sessionMode, appointmentPurpose, appointmentStatus, appointmentCancelReason },
+				index
+			) => ({
+				...rowToAct(
+					{ ...row, parties: resolvedParties[index] ?? row.parties },
+					sessionMode ?? null,
+					appointmentPurpose
+				),
 				appointmentStatus: appointmentStatus ?? null,
 				appointmentCancelReason: appointmentCancelReason?.trim() || null,
 			})
@@ -2006,6 +2036,7 @@ export class RegistryService {
 			withPasswords,
 			withAccessRequests,
 			withPurposes,
+			withEdst,
 		] = await Promise.all([
 			this.attachPrincipalEnbSignatures(acts),
 			this.attachIenNotarialAttestations(acts),
@@ -2015,6 +2046,7 @@ export class RegistryService {
 			this.attachDocumentPasswords(acts),
 			this.attachEnbAccessRequests(enpUserId, acts),
 			this.attachPurposeOfNotarization(acts),
+			attachQuotedEdstAmounts(acts),
 		])
 
 		return acts.map((base, i) => ({
@@ -2025,12 +2057,14 @@ export class RegistryService {
 				withIenAttestations[i]?.ienNotarialAttestations ?? base.ienNotarialAttestations,
 			notarizationLocation: withLocations[i]?.notarizationLocation ?? base.notarizationLocation,
 			partySigningLocations: withLocations[i]?.partySigningLocations ?? base.partySigningLocations,
+			preSignedFacts: withLocations[i]?.preSignedFacts ?? base.preSignedFacts,
 			partyIdentityEvidence:
 				withIdentityEvidence[i]?.partyIdentityEvidence ?? base.partyIdentityEvidence,
 			signingMode: withSigningModes[i]?.signingMode ?? base.signingMode,
 			documentPassword: withPasswords[i]?.documentPassword ?? base.documentPassword,
 			enbAccessRequests: withAccessRequests[i]?.enbAccessRequests ?? base.enbAccessRequests,
 			purposeOfNotarization: withPurposes[i]?.purposeOfNotarization ?? null,
+			edstAmountPhp: withEdst[i]?.edstAmountPhp ?? null,
 		}))
 	}
 
@@ -2428,7 +2462,7 @@ export class RegistryService {
 			...new Set(acts.map(act => act.appointmentId).filter((id): id is string => Boolean(id))),
 		]
 		if (appointmentIds.length === 0) {
-			return acts.map(act => ({ ...act, partySigningLocations: [] }))
+			return acts.map(act => ({ ...act, partySigningLocations: [], preSignedFacts: [] }))
 		}
 
 		const appointmentRows = await db
@@ -2502,7 +2536,7 @@ export class RegistryService {
 							)
 						)
 
-		const locations = resolvePartySigningLocations({
+		const locationInput = {
 			acts: acts.map(act => ({
 				id: act.id,
 				appointmentId: act.appointmentId,
@@ -2519,14 +2553,21 @@ export class RegistryService {
 				signedLocations: (file.clientSigningDetails?.parties ?? [])
 					.map(party => party.signedLocation?.trim() ?? "")
 					.filter(Boolean),
+				signedFacts: (file.clientSigningDetails?.parties ?? []).map(party => ({
+					signedAt: party.signedAt?.trim() || null,
+					signedLocation: party.signedLocation?.trim() || null,
+				})),
 			})),
 			appointmentDocuments: appointmentDocumentRows,
 			fileHashes,
-		})
+		}
+		const locations = resolvePartySigningLocations(locationInput)
+		const preSignedFacts = resolvePreSignedFacts(locationInput)
 
 		return acts.map(act => ({
 			...act,
 			partySigningLocations: locations.get(act.id) ?? [],
+			preSignedFacts: preSignedFacts.get(act.id) ?? [],
 		}))
 	}
 
@@ -3682,6 +3723,77 @@ export class RegistryService {
 		return fresh ? { bytes: fresh, fileName } : null
 	}
 
+	async getScpEnbSubmitSchedule(): Promise<{ enabledOn: string | null; updatedAt: string | null }> {
+		try {
+			const [row] = await db
+				.select({
+					enabledOn: scpEnbSubmitSchedule.enabledOn,
+					updatedAt: scpEnbSubmitSchedule.updatedAt,
+				})
+				.from(scpEnbSubmitSchedule)
+				.where(eq(scpEnbSubmitSchedule.id, "singleton"))
+				.limit(1)
+			return {
+				enabledOn: row?.enabledOn ?? null,
+				updatedAt: row?.updatedAt?.toISOString() ?? null,
+			}
+		} catch (error) {
+			if (!isMissingScpSubmitScheduleTable(error)) throw error
+			return { enabledOn: null, updatedAt: null }
+		}
+	}
+
+	async setScpEnbSubmitSchedule(
+		enabledOn: string | null,
+		updatedByUserId: string
+	): Promise<{ enabledOn: string | null; updatedAt: string | null }> {
+		const now = new Date()
+		try {
+			const [row] = await db
+				.insert(scpEnbSubmitSchedule)
+				.values({
+					id: "singleton",
+					enabledOn,
+					updatedByUserId,
+					updatedAt: now,
+				})
+				.onConflictDoUpdate({
+					target: scpEnbSubmitSchedule.id,
+					set: { enabledOn, updatedByUserId, updatedAt: now },
+				})
+				.returning({
+					enabledOn: scpEnbSubmitSchedule.enabledOn,
+					updatedAt: scpEnbSubmitSchedule.updatedAt,
+				})
+			return {
+				enabledOn: row?.enabledOn ?? null,
+				updatedAt: row?.updatedAt?.toISOString() ?? null,
+			}
+		} catch (error) {
+			if (isMissingScpSubmitScheduleTable(error)) {
+				throw new BadRequestException(
+					"The SCP submit date is not on this database yet. Create the scp_enb_submit_schedule table, then save again."
+				)
+			}
+			throw error
+		}
+	}
+
+	/** Null when the book may be uploaded. Otherwise the sentence shown to the ENP. */
+	private async scpMonthlyBookSubmitBlockReason(bookYearKey: string): Promise<string | null> {
+		const today = new Date()
+		if (bookYearKey < manilaBookYearKey(today)) return null
+		const schedule = await this.getScpEnbSubmitSchedule()
+		const enabledOn = schedule.enabledOn
+		const todayManila = manilaCalendarDate(today)
+		if (enabledOn && enabledOn.slice(0, 7) === bookYearKey && todayManila >= enabledOn) return null
+		const bookLabel = this.formatMonthlyBookLabel(bookYearKey)
+		if (enabledOn && enabledOn.slice(0, 7) === bookYearKey) {
+			return `${bookLabel} can be submitted on ${formatManilaCalendarDate(enabledOn)}. Each monthly book is submitted only once.`
+		}
+		return `${bookLabel} can be submitted once the month has ended — each monthly book is submitted only once.`
+	}
+
 	private formatMonthlyBookLabel(bookYearKey: string): string {
 		const [yearStr, monthStr] = bookYearKey.split("-")
 		const year = Number.parseInt(yearStr ?? "", 10)
@@ -3718,9 +3830,15 @@ export class RegistryService {
 		const monthActs = acts.filter(
 			a => this.bookYearKeyFromExecutedAt(a.executedAt) === input.bookYearKey
 		)
+		const accountEmail = await this.loadEnpEmail(enpUserId)
+		if (!accountEmail) {
+			throw new BadRequestException(
+				"Your account email is required before emailing the monthly book."
+			)
+		}
 		const bookLabel = this.formatMonthlyBookLabel(input.bookYearKey)
 		const pdfBytes = await this.renderMonthlyBookPdf(enpUserId, input.bookYearKey, monthActs)
-		const text = input.body.trim()
+		const text = withAccountEmail(input.body.trim(), accountEmail)
 		const html = `<div style="font-family:sans-serif;white-space:pre-wrap">${escapeEmailText(text)}</div>`
 		const filename = `notarial-book-${input.bookYearKey}.pdf`
 
@@ -3730,6 +3848,7 @@ export class RegistryService {
 			text,
 			filename,
 			pdf: pdfBytes,
+			replyTo: accountEmail,
 		})
 
 		const entryCount = monthActs.length
@@ -3840,11 +3959,8 @@ export class RegistryService {
 		enpUserId: string,
 		input: SubmitMonthlyNotarialBook
 	): Promise<SubmitMonthlyNotarialBookResult> {
-		if (input.bookYearKey >= manilaBookYearKey(new Date())) {
-			throw new BadRequestException(
-				`${this.formatMonthlyBookLabel(input.bookYearKey)} can be submitted once the month has ended — each monthly book is submitted only once.`
-			)
-		}
+		const blockReason = await this.scpMonthlyBookSubmitBlockReason(input.bookYearKey)
+		if (blockReason) throw new BadRequestException(blockReason)
 
 		// Months without entries are still submitted (as an empty book) so no book number is skipped.
 		const acts = await this.findAllForEnp(enpUserId)
@@ -4962,14 +5078,20 @@ export class RegistryService {
 	private dedupeRegistryActRows(
 		rows: (typeof registryActs.$inferSelect)[]
 	): (typeof registryActs.$inferSelect)[] {
+		// QUA-220: void rows are never hidden in favour of a sibling.
+		const { voidRows, dedupable } = partitionVoidRegistryActs(rows)
 		const groups = new Map<string, (typeof registryActs.$inferSelect)[]>()
-		for (const row of rows) {
+		for (const row of dedupable) {
 			const key = this.registryActDedupeKey(row)
 			const list = groups.get(key) ?? []
 			list.push(row)
 			groups.set(key, list)
 		}
-		return [...groups.values()].map(group => this.pickCanonicalRegistryActRow(group))
+		const keep = new Set<typeof registryActs.$inferSelect>([
+			...voidRows,
+			...[...groups.values()].map(group => this.pickCanonicalRegistryActRow(group)),
+		])
+		return rows.filter(row => keep.has(row))
 	}
 
 	private mergeDuplicateRegistryActFields(
@@ -5087,8 +5209,10 @@ export class RegistryService {
 			.where(eq(registryActs.enpUserId, enpUserId))
 			.orderBy(asc(registryActs.createdAt))
 
+		// QUA-220: void rows are never deleted, merged or overwritten by consolidation.
+		const { dedupable } = partitionVoidRegistryActs(rows)
 		const groups = new Map<string, (typeof registryActs.$inferSelect)[]>()
-		for (const row of rows) {
+		for (const row of dedupable) {
 			const key = this.registryActDedupeKey(row)
 			if (key.startsWith("id:")) continue
 			const list = groups.get(key) ?? []
@@ -5498,6 +5622,8 @@ export class RegistryService {
 			string,
 			{
 				registryActId: string
+				/** DocOnChain vault code of the sealed document (from the act description), when recorded. */
+				doconchainDocumentCode: string | null
 				voidRequest: {
 					status: "pending" | "voided"
 					reason: string
@@ -5512,6 +5638,8 @@ export class RegistryService {
 			string,
 			{
 				registryActId: string
+				/** DocOnChain vault code of the sealed document (from the act description), when recorded. */
+				doconchainDocumentCode: string | null
 				voidRequest: {
 					status: "pending" | "voided"
 					reason: string
@@ -5580,6 +5708,7 @@ export class RegistryService {
 
 			out.set(key, {
 				registryActId: act.id,
+				doconchainDocumentCode: parseRegistryActDescription(act.description).doconchainDocumentCode,
 				voidRequest,
 			})
 		}

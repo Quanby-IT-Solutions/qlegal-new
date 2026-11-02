@@ -380,16 +380,13 @@ export function SendBookingQuoteDialog({
 	}).totalPhp
 	const showQreditQuotation = Boolean(appointment)
 	const clientPaysOnPlatform = totalPhp > 0 && !isArrangementChannel
-	const needsPaymentChannel =
-		clientPaysOnPlatform && appointment?.bookingPaymentMethod !== "cash"
+	const needsPaymentChannel = clientPaysOnPlatform && appointment?.bookingPaymentMethod !== "cash"
 	/** Keep Cash/External visible even when billing is selected so the ENP can switch back. */
-	const showOutrightPayments =
-		totalPhp > 0 && appointment?.bookingPaymentMethod !== "cash"
+	const showOutrightPayments = totalPhp > 0 && appointment?.bookingPaymentMethod !== "cash"
 	const allowCashQuote =
 		appointment?.sessionMode === "remote" &&
 		(appointment?.appointmentPurpose ?? "notarization") === "notarization"
-	const showPaymentFields =
-		showOutrightPayments || totalPhp === 0 || isArrangementChannel
+	const showPaymentFields = showOutrightPayments || totalPhp === 0 || isArrangementChannel
 	const esnappedBlocked = useEsnappedQuoteBlocked(
 		needsPaymentChannel && paymentChannel.channel === "altpaynet"
 	)

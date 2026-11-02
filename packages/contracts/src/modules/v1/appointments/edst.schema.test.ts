@@ -124,13 +124,13 @@ describe("notarialBookFeePhp", () => {
 
 describe("persistedEdstQuote", () => {
 	it("stores the entered amount and ATC", () => {
-		expect(
-			persistedEdstQuote({ edstCount: 1, edstAmountPhp: 80, edstAtcCode: " ds200 " })
-		).toEqual({
-			edstCount: 1,
-			edstAmountCentavos: 8000,
-			edstAtcCode: "DS200",
-		})
+		expect(persistedEdstQuote({ edstCount: 1, edstAmountPhp: 80, edstAtcCode: " ds200 " })).toEqual(
+			{
+				edstCount: 1,
+				edstAmountCentavos: 8000,
+				edstAtcCode: "DS200",
+			}
+		)
 	})
 
 	it("clears amount and ATC when no stamps are attached", () => {
@@ -200,9 +200,11 @@ describe("BookingQuoteLineItemSchema edst", () => {
 			feePhp: 1500,
 		})
 		expect(omitted.success).toBe(false)
-		expect(omitted.success ? null : omitted.error.issues.some(issue => issue.message === EDST_REQUIRED_FOR_ACT_MESSAGE)).toBe(
-			true
-		)
+		expect(
+			omitted.success
+				? null
+				: omitted.error.issues.some(issue => issue.message === EDST_REQUIRED_FOR_ACT_MESSAGE)
+		).toBe(true)
 
 		const zero = BookingQuoteLineItemSchema.safeParse({
 			fileObjectId: "file-1",

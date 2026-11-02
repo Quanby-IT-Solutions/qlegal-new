@@ -245,8 +245,7 @@ export function UploadDocumentModal({
 	const requireFee = isEnp && !consultationMode
 	const parsedFee = parseFeePhpInput(fees)
 	const feePhpValid =
-		!requireFee ||
-		(parsedFee !== null && (parsedFee > 0 || feeRemarks.trim().length > 0))
+		!requireFee || (parsedFee !== null && (parsedFee > 0 || feeRemarks.trim().length > 0))
 	const nameValid = isEnp
 		? isDocumentInstrumentSelectionValid(instrumentSelected, instrumentCustomTitle)
 		: documentName.trim().length > 0

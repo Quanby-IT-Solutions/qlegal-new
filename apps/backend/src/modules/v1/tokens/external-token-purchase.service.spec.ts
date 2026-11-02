@@ -34,8 +34,16 @@ function chain(result: () => unknown, onArg?: (v: Row) => void) {
 
 const fakeDb = {
 	select: () => chain(() => selectResults.shift() ?? []),
-	update: () => chain(() => undefined, v => updates.push(v)),
-	insert: () => chain(() => undefined, v => inserts.push(v)),
+	update: () =>
+		chain(
+			() => undefined,
+			v => updates.push(v)
+		),
+	insert: () =>
+		chain(
+			() => undefined,
+			v => inserts.push(v)
+		),
 	transaction: async (fn: (t: unknown) => unknown) => fn(fakeDb),
 }
 
@@ -74,7 +82,12 @@ function intent(overrides: Row = {}, metadata: Row = {}): Row {
 		status: "processing",
 		purpose: "token_purchase",
 		provider: "external",
-		metadata: { tokensToCredit: 10, workspaceSubOrgId: "ws-1", proofFileObjectId: "file-1", ...metadata },
+		metadata: {
+			tokensToCredit: 10,
+			workspaceSubOrgId: "ws-1",
+			proofFileObjectId: "file-1",
+			...metadata,
+		},
 		paidAt: null,
 		createdAt: NOW,
 		updatedAt: NOW,
@@ -89,6 +102,7 @@ function makeReviewService() {
 			availableTokens: 10,
 			tokenDebt: 0,
 		})),
+		settlePostpaidExternalPayment: jest.fn(),
 		emitPurchaseUpdate: jest.fn(async () => undefined),
 		purchaseStatusForRow: jest.fn(async (_ctx: unknown, row: Row) => ({ id: row.id })),
 	}
@@ -121,6 +135,44 @@ describe("ExternalTokenPurchaseService.adminConfirm", () => {
 		expect(tokens.creditFromSucceededPurchase).toHaveBeenCalledTimes(1)
 		expect(tokens.creditFromSucceededPurchase).toHaveBeenCalledWith(returningRow)
 		expect(result).toMatchObject({ proofStatus: "confirmed", tokensToCredit: 10, enpName: "Juan" })
+	})
+
+	it("requires the amount received for postpaid statement transfers", async () => {
+		const { svc, tokens } = makeReviewService()
+		tokens.settlePostpaidExternalPayment = jest.fn(async () => undefined)
+		selectResults.push([
+			intent({ purpose: "postpaid_statement" }, { tokensToCredit: 2, statementAmountPhp: 100 }),
+		])
+
+		await expect(svc.adminConfirm("pi-1", "admin-1")).rejects.toThrow(
+			"Enter the amount received from the bank transfer"
+		)
+		expect(tokens.settlePostpaidExternalPayment).not.toHaveBeenCalled()
+		expect(tokens.creditFromSucceededPurchase).not.toHaveBeenCalled()
+	})
+
+	it("records pesos toward a postpaid statement instead of crediting Qredits", async () => {
+		const { svc, tokens } = makeReviewService()
+		tokens.settlePostpaidExternalPayment = jest.fn(async () => undefined)
+		selectResults.push(
+			[intent({ purpose: "postpaid_statement", amount: 40 }, { tokensToCredit: 2 })],
+			[{ name: "Juan", email: "juan@example.com" }]
+		)
+		returningRow = intent(
+			{ purpose: "postpaid_statement", status: "succeeded", amount: 25, paidAt: NOW },
+			{ tokensToCredit: 2, amountReceivedPhp: 25 }
+		)
+
+		const result = await svc.adminConfirm("pi-1", "admin-1", 25)
+
+		expect(tokens.settlePostpaidExternalPayment).toHaveBeenCalledWith("pi-1", "admin-1", 25)
+		expect(tokens.creditFromSucceededPurchase).not.toHaveBeenCalled()
+		expect(updates[0]).toMatchObject({
+			status: "succeeded",
+			amount: 25,
+			metadata: expect.objectContaining({ amountReceivedPhp: 25 }),
+		})
+		expect(result).toMatchObject({ kind: "postpaid_statement", amountPhp: 25 })
 	})
 
 	it("refuses transfers that aren't under review", async () => {
@@ -173,7 +225,10 @@ describe("ExternalTokenPurchaseService.submitProof", () => {
 
 	it("moves the ENP's pending purchase to processing", async () => {
 		const { svc } = makeReviewService()
-		selectResults.push([{ id: "file-1" }], [intent({ status: "pending" }, { proofFileObjectId: null })])
+		selectResults.push(
+			[{ id: "file-1" }],
+			[intent({ status: "pending" }, { proofFileObjectId: null })]
+		)
 		returningRow = intent()
 
 		await svc.submitProof(ENP_CTX, {
@@ -183,7 +238,10 @@ describe("ExternalTokenPurchaseService.submitProof", () => {
 		})
 
 		expect(updates[0]).toMatchObject({ status: "processing" })
-		expect(updates[0]?.metadata).toMatchObject({ proofFileObjectId: "file-1", referenceNo: "REF-9" })
+		expect(updates[0]?.metadata).toMatchObject({
+			proofFileObjectId: "file-1",
+			referenceNo: "REF-9",
+		})
 	})
 
 	it("hides other ENPs' purchases", async () => {
@@ -205,7 +263,10 @@ describe("ExternalTokenPurchaseService.getProofUrl", () => {
 		const { svc, files } = makeReviewService()
 		selectResults.push([intent({ userId: "enp-2" })], [{ mime: "image/png" }])
 
-		const result = await svc.getProofUrl({ userId: "admin-1", role: "super_admin" } as never, "pi-1")
+		const result = await svc.getProofUrl(
+			{ userId: "admin-1", role: "super_admin" } as never,
+			"pi-1"
+		)
 
 		expect(files.getSignedDownloadUrlById).toHaveBeenCalledWith("file-1", 300)
 		expect(result).toEqual({ url: "https://signed", mimeType: "image/png" })
@@ -290,9 +351,7 @@ describe("TokensService external purchases", () => {
 		})
 		selectResults.push([])
 
-		const result = await svc.creditFromSucceededPurchase(
-			intent({ status: "succeeded" }) as never
-		)
+		const result = await svc.creditFromSucceededPurchase(intent({ status: "succeeded" }) as never)
 
 		expect(creditPending).not.toHaveBeenCalled()
 		expect(creditAgainstDebt).toHaveBeenCalledWith(
@@ -307,9 +366,7 @@ describe("TokensService external purchases", () => {
 		const { svc } = makeTokensService()
 		selectResults.push([{ id: "ledger-1" }])
 
-		const result = await svc.creditFromSucceededPurchase(
-			intent({ status: "succeeded" }) as never
-		)
+		const result = await svc.creditFromSucceededPurchase(intent({ status: "succeeded" }) as never)
 
 		expect(creditAgainstDebt).not.toHaveBeenCalled()
 		expect(result.credited).toBe(false)

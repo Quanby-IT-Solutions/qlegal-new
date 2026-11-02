@@ -88,6 +88,8 @@ export interface EmailAdapter {
 			text: string
 			filename: string
 			pdf: Buffer
+			/** Account that submitted the attachment. Replies go here; From stays the server mailbox. */
+			replyTo?: string
 		}
 	): Promise<void>
 
@@ -140,14 +142,14 @@ const TRANSACTIONAL_EMAIL_SUBJECT_TEMPLATES: Record<TransactionalEmailTemplate, 
 	postpaid_reload_decided: "Update on your postpaid reload request",
 	enp_document_ready_to_pay: "Your notary prepared a document for notarization",
 	enp_approved_client_upload: "A notary approved your upload",
-	client_accepted_assigned_enp: "The client accepted you for their upload",
+	client_accepted_assigned_enp: "Send a quote for an approved upload",
 	client_denied_assigned_enp: "The client chose a different notary",
 	upload_needs_quote: "Your upload is waiting for a quote",
 	upload_needs_quote_enp: "An upload needs a quote from you",
 	upload_not_accepted: "A notary did not accept your upload",
 	quote_sent: "Your notary sent a quote",
 	quote_sent_enp: "Your quote was sent to the client",
-	quote_payment_deadline: "Your notary set a payment deadline",
+	quote_payment_deadline: "Your notary sent a payment notice",
 	client_billing_account_opened: "Your notary opened a billing account",
 	client_billing_statement_issued: "Your billing statement is ready",
 	notario_billing_invoice_issued: "Your Notario Billing invoice is ready",

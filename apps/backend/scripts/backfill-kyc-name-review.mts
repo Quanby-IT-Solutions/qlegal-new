@@ -8,9 +8,9 @@
  *
  * Dry run is the default. APPLY=1 writes kyc_name_review_required = true.
  */
-import { config } from "dotenv"
 import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { config } from "dotenv"
 import { Pool } from "pg"
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url))

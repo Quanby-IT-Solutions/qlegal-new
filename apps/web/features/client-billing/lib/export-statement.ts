@@ -1,4 +1,4 @@
-import { PDFDocument, StandardFonts, rgb } from "pdf-lib"
+import { PDFDocument, rgb, StandardFonts } from "pdf-lib"
 
 import { brand } from "@/core/brand/brand"
 
@@ -14,7 +14,9 @@ function php(amount: number): string {
 	return `PHP ${amount.toLocaleString("en-PH")}`
 }
 
-export async function buildBillingStatementPdf(input: BillingStatementPdfInput): Promise<Uint8Array> {
+export async function buildBillingStatementPdf(
+	input: BillingStatementPdfInput
+): Promise<Uint8Array> {
 	const pdf = await PDFDocument.create()
 	const page = pdf.addPage([595.28, 841.89])
 	const font = await pdf.embedFont(StandardFonts.Helvetica)

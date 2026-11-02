@@ -30,6 +30,8 @@ import {
 	openReviewFile,
 } from "@/features/document-review/lib/review-file-actions"
 import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-badge"
+import { NextStepBanner } from "@/features/session-flow/components/next-step-banner"
+import { clientAppointmentNextStep } from "@/features/session-flow/lib/next-step-guidance"
 
 import { transactionStart, transactionStatus } from "../lib/transaction-calendar"
 import { TransactionStatusBadge } from "./transaction-status-badge"
@@ -57,9 +59,12 @@ function formatSize(bytes: number | undefined): string | null {
 export function TransactionDetailsSheet({
 	appointment,
 	onOpenChange,
+	viewerIsClient = false,
 }: {
 	appointment: Appointment | null
 	onOpenChange: (open: boolean) => void
+	/** SE-4: true when the viewer is the booking client; shows their next-step banner. */
+	viewerIsClient?: boolean
 }) {
 	const appointmentId = appointment?.id
 	const detailQ = useAppointmentQuery(appointmentId)
@@ -75,6 +80,7 @@ export function TransactionDetailsSheet({
 						attachments={(attachmentsQ.data ?? []) as AppointmentAttachment[]}
 						attachmentsLoading={attachmentsQ.isLoading}
 						attachmentsError={attachmentsQ.isError}
+						viewerIsClient={viewerIsClient}
 					/>
 				) : null}
 			</SheetContent>
@@ -87,11 +93,13 @@ function TransactionDetailsBody({
 	attachments,
 	attachmentsLoading,
 	attachmentsError,
+	viewerIsClient,
 }: {
 	appointment: Appointment
 	attachments: AppointmentAttachment[]
 	attachmentsLoading: boolean
 	attachmentsError: boolean
+	viewerIsClient: boolean
 }) {
 	const status = transactionStatus(appointment)
 	const start = transactionStart(appointment)
@@ -161,6 +169,9 @@ function TransactionDetailsBody({
 			</SheetHeader>
 
 			<div className="flex-1 space-y-6 overflow-y-auto p-5">
+				{viewerIsClient ? (
+					<NextStepBanner step={clientAppointmentNextStep(appointment.status, appointment)} />
+				) : null}
 				<section aria-labelledby="transaction-details-heading" className="space-y-3">
 					<h3 id="transaction-details-heading" className="text-sm font-semibold">
 						Details
@@ -216,6 +227,7 @@ function TransactionDetailsBody({
 							appointmentTitle={appointment.title}
 							status={appointment.status}
 							presentation="inline"
+							billingArrangementFeePhp={appointment.quoteExternalPaidFeePhp}
 						/>
 					</section>
 				) : null}

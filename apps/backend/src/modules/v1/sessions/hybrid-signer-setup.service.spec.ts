@@ -555,7 +555,9 @@ describe("HybridSignerSetupService.provisionFromReview", () => {
 		await expect(provision()).resolves.toBeUndefined()
 
 		expect(log.error).toHaveBeenCalledWith(
-			expect.stringMatching(/invite failed appointment=apt-1 email=ren@example\.com: smtp down.*guest invite/)
+			expect.stringMatching(
+				/invite failed appointment=apt-1 email=ren@example\.com: smtp down.*guest invite/
+			)
 		)
 		expect(log.error).toHaveBeenCalledWith(
 			expect.stringMatching(/cleanup failed appointment=apt-1 email=ren@example\.com: db down/)

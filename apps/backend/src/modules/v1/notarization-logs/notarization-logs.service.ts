@@ -3,14 +3,14 @@ import { ORPCError } from "@orpc/server"
 import { and, count, desc, eq, inArray, isNotNull, or, sql, type SQL } from "drizzle-orm"
 import { alias } from "drizzle-orm/pg-core"
 
-import type {
-	NotarizationLogsQuery,
-	NotarizationLogsResult,
-	NotarizationUploadsQuery,
-	NotarizationUploadsResult,
-	SessionQreditCharged,
+import {
+	estimateSessionTokenCharge,
+	type NotarizationLogsQuery,
+	type NotarizationLogsResult,
+	type NotarizationUploadsQuery,
+	type NotarizationUploadsResult,
+	type SessionQreditCharged,
 } from "@repo/contracts"
-import { estimateSessionTokenCharge } from "@repo/contracts"
 import {
 	appointments,
 	clientTokenLedger,
@@ -104,22 +104,28 @@ export class NotarizationLogsService {
 		const singleDay = query.from === query.to
 		const prior = previousPeriod(query.from, query.to)
 
-		const [summaryBase, previousCompleted, byActType, byEnpBase, enpOptions, hourRows, rowsBase, qreditTotals] =
-			await Promise.all([
-				this.summarize(query),
-				this.countCompleted({ ...query, from: prior.from, to: prior.to }),
-				this.countByActType(query),
-				this.countByEnp(query),
-				this.listEnpOptions(query),
-				singleDay ? this.countByHour(query) : Promise.resolve([]),
-				this.selectRows(query),
-				this.sumQreditsByEnp(query),
-			])
+		const [
+			summaryBase,
+			previousCompleted,
+			byActType,
+			byEnpBase,
+			enpOptions,
+			hourRows,
+			rowsBase,
+			qreditTotals,
+		] = await Promise.all([
+			this.summarize(query),
+			this.countCompleted({ ...query, from: prior.from, to: prior.to }),
+			this.countByActType(query),
+			this.countByEnp(query),
+			this.listEnpOptions(query),
+			singleDay ? this.countByHour(query) : Promise.resolve([]),
+			this.selectRows(query),
+			this.sumQreditsByEnp(query),
+		])
 
 		const pageAppointmentIds = [
-			...new Set(
-				rowsBase.map(row => row.appointmentId).filter((id): id is string => Boolean(id))
-			),
+			...new Set(rowsBase.map(row => row.appointmentId).filter((id): id is string => Boolean(id))),
 		]
 		const [chargedByAppointment, approvedAtByAct] = await Promise.all([
 			this.loadQreditsConsumedByAppointment(pageAppointmentIds),
@@ -245,10 +251,14 @@ export class NotarizationLogsService {
 					approvedPath: documentReviewRequests.approvedPath,
 					appointmentId: documentReviewRequests.approvedAppointmentId,
 					cancelledBy: appointments.cancelledBy,
-					cancelReason: sql<string | null>`coalesce(${appointments.declineReason}, ${appointments.cancelReasonCode}, ${documentReviewRequests.declineReason}, ${documentReviewRequests.rejectionReason})`,
+					cancelReason: sql<
+						string | null
+					>`coalesce(${appointments.declineReason}, ${appointments.cancelReasonCode}, ${documentReviewRequests.declineReason}, ${documentReviewRequests.rejectionReason})`,
 					quoteSentAt: documentReviewRequests.quoteSentAt,
 					respondedAt: documentReviewRequests.respondedAt,
-					paymentChannel: sql<string | null>`coalesce(${appointments.quotePaymentChannel}, ${documentReviewRequests.quotePaymentChannel})`,
+					paymentChannel: sql<
+						string | null
+					>`coalesce(${appointments.quotePaymentChannel}, ${documentReviewRequests.quotePaymentChannel})`,
 				})
 				.from(documentReviewRequests)
 				.innerJoin(client, eq(client.id, documentReviewRequests.clientUserId))

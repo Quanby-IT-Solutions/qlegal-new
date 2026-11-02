@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest"
 
 import { EXPECTED_SESSION_SIGNER_COUNT_MAX } from "../shared/schemas"
-
 import {
 	alignSlotsWithParticipants,
 	HYBRID_MODE_LABEL,
@@ -28,8 +27,18 @@ describe("hybrid participants", () => {
 
 	it("flips only unedited rows when the client mode changes", () => {
 		const rows = [
-			{ role: "witness" as const, email: "a@x.com", appearanceMode: "remote" as const, modeEdited: false },
-			{ role: "witness" as const, email: "b@x.com", appearanceMode: "remote" as const, modeEdited: true },
+			{
+				role: "witness" as const,
+				email: "a@x.com",
+				appearanceMode: "remote" as const,
+				modeEdited: false,
+			},
+			{
+				role: "witness" as const,
+				email: "b@x.com",
+				appearanceMode: "remote" as const,
+				modeEdited: true,
+			},
 		]
 		const next = syncParticipantsToClientMode(rows, "remote")
 		expect(next.map(r => r.appearanceMode)).toEqual(["in_person", "remote"])
@@ -41,7 +50,9 @@ describe("hybrid participants", () => {
 		expect(validateHybridParticipants([row("a@x.com"), row("A@x.com")])).toMatch(/more than once/)
 		expect(validateHybridParticipants([row("c@x.com")], ["c@x.com"])).toMatch(/already/)
 		expect(
-			validateHybridParticipants(Array.from({ length: MAX_HYBRID_PARTICIPANTS + 1 }, (_, i) => row(`u${i}@x.com`)))
+			validateHybridParticipants(
+				Array.from({ length: MAX_HYBRID_PARTICIPANTS + 1 }, (_, i) => row(`u${i}@x.com`))
+			)
 		).toMatch(new RegExp(`at most ${MAX_HYBRID_PARTICIPANTS}`))
 		expect(validateHybridParticipants([row("ok@x.com")])).toBeNull()
 	})

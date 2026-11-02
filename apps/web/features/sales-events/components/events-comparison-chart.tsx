@@ -127,7 +127,11 @@ export function EventsComparisonChart({ events }: { events: SalesEventListRow[] 
 													>
 														{totalSignIns}
 													</tspan>
-													<tspan x={cx} y={cy + 14} className="fill-muted-foreground text-[0.6875rem]">
+													<tspan
+														x={cx}
+														y={cy + 14}
+														className="fill-muted-foreground text-[0.6875rem]"
+													>
 														Total
 													</tspan>
 												</text>

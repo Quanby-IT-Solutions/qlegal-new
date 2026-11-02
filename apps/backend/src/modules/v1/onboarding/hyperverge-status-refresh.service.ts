@@ -14,6 +14,7 @@ import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-windo
 import { mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
 import { HypervergeWebhookService } from "./hyperverge-webhook.service"
 import { dedupeReviewDecisionFromTxnRaw } from "./lib/apply-dedupe-outcome-from-kyc"
+import { loadKycProfilePair } from "./lib/displayed-kyc-identity"
 import { extractHypervergeApplicationStatus } from "./lib/extract-hyperverge-application-status"
 import {
 	HYPERVERGE_REFRESH_KICK_WINDOW_MS,
@@ -23,7 +24,6 @@ import {
 	isSettledHypervergeApplicationStatus,
 	parseHypervergeResultsSnapshot,
 } from "./lib/hyperverge-results-snapshot"
-import { loadKycProfilePair } from "./lib/displayed-kyc-identity"
 import { isHypervergeTxnPermanentlySkipped } from "./lib/hyperverge-txn-not-found"
 
 export type HypervergeRefreshResult = "updated" | "unchanged" | "throttled" | "none"

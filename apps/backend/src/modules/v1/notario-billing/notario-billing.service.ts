@@ -10,11 +10,11 @@ import { desc, eq } from "drizzle-orm"
 
 import { notarioBillingInvoices, notarioBillingWebhookEvents, users } from "@repo/db/schema"
 
+import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env, publicAppUrl } from "@/config/env.config"
 import { EventsService } from "@/modules/v1/events/events.service"
-import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 
 import {
 	parseNotarioBillingWebhookPayload,
@@ -30,10 +30,7 @@ function requireUserId(ctx: QlegalSessionContext | null): string {
 	return ctx.userId
 }
 
-function headerString(
-	headers: Record<string, unknown>,
-	name: string
-): string | null {
+function headerString(headers: Record<string, unknown>, name: string): string | null {
 	const raw = headers[name] ?? headers[name.toUpperCase()] ?? headers[name.toLowerCase()]
 	if (typeof raw === "string" && raw.trim()) return raw.trim()
 	if (Array.isArray(raw) && typeof raw[0] === "string" && raw[0].trim()) return raw[0].trim()
@@ -73,7 +70,9 @@ export class NotarioBillingService {
 	 * Process a verified webhook. Always records `event_id` so retries are no-ops.
 	 * Returns quickly after persistence; email / socket fan-out is best-effort.
 	 */
-	async handleVerifiedWebhook(json: unknown): Promise<{ duplicate: boolean; invoiceNumber: string }> {
+	async handleVerifiedWebhook(
+		json: unknown
+	): Promise<{ duplicate: boolean; invoiceNumber: string }> {
 		let parsed: ParsedNotarioBillingInvoice
 		try {
 			parsed = parseNotarioBillingWebhookPayload(json)
@@ -205,7 +204,7 @@ export class NotarioBillingService {
 			method: "POST",
 			headers: {
 				"content-type": "application/json",
-				authorization: `Bearer ${key}`,
+				"authorization": `Bearer ${key}`,
 				"x-api-key": key,
 				"user-agent": "NotarioPH-BillingPayments/1.0",
 			},

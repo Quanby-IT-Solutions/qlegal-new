@@ -46,8 +46,7 @@ export function FeeRemarksField({
 }) {
 	if (!required) return null
 
-	const presetReason =
-		NOTARIAL_FEE_WAIVER_REASONS.find(reason => reason === value) ?? null
+	const presetReason = NOTARIAL_FEE_WAIVER_REASONS.find(reason => reason === value) ?? null
 
 	return (
 		<div className="space-y-1.5">
@@ -64,7 +63,7 @@ export function FeeRemarksField({
 						{presetReason ?? "Choose a reason"}
 					</SelectValue>
 				</SelectTrigger>
-				<SelectContent className="w-max min-w-(--anchor-width) max-w-[min(28rem,var(--available-width))]">
+				<SelectContent className="w-max max-w-[min(28rem,var(--available-width))] min-w-(--anchor-width)">
 					{NOTARIAL_FEE_WAIVER_REASONS.map(reason => (
 						<SelectItem key={reason} value={reason}>
 							{reason}
@@ -92,7 +91,11 @@ function ReceiptRow({
 				emphasis && "border-foreground/15 border-t pt-2"
 			)}
 		>
-			<span className={cn(emphasis ? "text-xs font-semibold tracking-wide uppercase" : "text-muted-foreground")}>
+			<span
+				className={cn(
+					emphasis ? "text-xs font-semibold tracking-wide uppercase" : "text-muted-foreground"
+				)}
+			>
 				{label}
 			</span>
 			<span className={cn("text-right tabular-nums", emphasis && "text-base font-semibold")}>
@@ -190,7 +193,11 @@ export function ExternalPaidQuoteStatement({
 						aria-label="Download billing arrangement as CSV"
 					>
 						{busy === "csv" ? (
-							<HugeiconsIcon icon={Loading03Icon} className="size-3.5 animate-spin" strokeWidth={2} />
+							<HugeiconsIcon
+								icon={Loading03Icon}
+								className="size-3.5 animate-spin"
+								strokeWidth={2}
+							/>
 						) : (
 							<HugeiconsIcon icon={Csv01Icon} className="size-3.5" strokeWidth={2} />
 						)}
@@ -205,7 +212,11 @@ export function ExternalPaidQuoteStatement({
 						aria-label="Download billing arrangement as PDF"
 					>
 						{busy === "pdf" ? (
-							<HugeiconsIcon icon={Loading03Icon} className="size-3.5 animate-spin" strokeWidth={2} />
+							<HugeiconsIcon
+								icon={Loading03Icon}
+								className="size-3.5 animate-spin"
+								strokeWidth={2}
+							/>
 						) : (
 							<HugeiconsIcon icon={Pdf01Icon} className="size-3.5" strokeWidth={2} />
 						)}

@@ -1,5 +1,4 @@
 import { db } from "@/common/database/database.client"
-
 import { hasMeetingInviteForUser } from "@/modules/v1/sessions/lib/has-meeting-invite-for-user"
 
 import { SessionLivenessService } from "./session-liveness.service"
@@ -244,11 +243,7 @@ describe("SessionLivenessService guest access with a stale invite link", () => {
 		mockHasMeetingInvite.mockResolvedValueOnce(true)
 		mockSelectOrderByLimitOnce([])
 
-		const result = await service.getSessionLivenessStatus(
-			guestUserId,
-			appointmentId,
-			"stale-token"
-		)
+		const result = await service.getSessionLivenessStatus(guestUserId, appointmentId, "stale-token")
 
 		expect(result.isVerified).toBe(false)
 		expect(mockHasMeetingInvite).toHaveBeenCalledWith("room-1", guestUserId, "hybrid")
@@ -268,9 +263,9 @@ describe("SessionLivenessService guest access with a stale invite link", () => {
 		mockSelectLimitOnce([{ id: "room-1" }])
 		mockSelectLimitOnce([])
 
-		await expect(service.getSessionLivenessStatus(guestUserId, appointmentId)).rejects.toMatchObject(
-			{ code: "FORBIDDEN" }
-		)
+		await expect(
+			service.getSessionLivenessStatus(guestUserId, appointmentId)
+		).rejects.toMatchObject({ code: "FORBIDDEN" })
 		expect(mockHasMeetingInvite).not.toHaveBeenCalled()
 	})
 })

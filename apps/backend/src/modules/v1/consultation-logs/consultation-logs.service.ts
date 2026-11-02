@@ -9,12 +9,7 @@ import type {
 	ConsultationLogsResult,
 	ConsultationLogStage,
 } from "@repo/contracts"
-import {
-	appointments,
-	documentReviewRequests,
-	enpProfiles,
-	users,
-} from "@repo/db/schema"
+import { appointments, documentReviewRequests, enpProfiles, users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import {
@@ -140,7 +135,7 @@ export class ConsultationLogsService {
 					and(
 						eq(documentReviewRequests.appointmentPurpose, "consultation"),
 						sql`greatest(${documentReviewRequests.updatedAt}, coalesce(${appointments.updatedAt}, ${documentReviewRequests.updatedAt})) >= ((${prior.from}::date)::timestamp AT TIME ZONE 'Asia/Manila') AT TIME ZONE 'UTC'`,
-						sql`${documentReviewRequests.createdAt} < ((${addIsoDays(prior.to, 1)}::date)::timestamp AT TIME ZONE 'Asia/Manila') AT TIME ZONE 'UTC'`,
+						sql`${documentReviewRequests.createdAt} < ((${addIsoDays(prior.to, 1)}::date)::timestamp AT TIME ZONE 'Asia/Manila') AT TIME ZONE 'UTC'`
 					)
 				)
 				.then(r => r[0]),
@@ -183,11 +178,15 @@ export class ConsultationLogsService {
 					appointmentStatus: appointments.status,
 					appointmentId: documentReviewRequests.approvedAppointmentId,
 					cancelledBy: appointments.cancelledBy,
-					cancelReason: sql<string | null>`coalesce(${appointments.declineReason}, ${appointments.cancelReasonCode}, ${documentReviewRequests.declineReason}, ${documentReviewRequests.rejectionReason})`,
+					cancelReason: sql<
+						string | null
+					>`coalesce(${appointments.declineReason}, ${appointments.cancelReasonCode}, ${documentReviewRequests.declineReason}, ${documentReviewRequests.rejectionReason})`,
 					quoteSentAt: documentReviewRequests.quoteSentAt,
 					respondedAt: documentReviewRequests.respondedAt,
 					confirmedAt: appointments.confirmedAt,
-					paymentChannel: sql<string | null>`coalesce(${appointments.quotePaymentChannel}, ${documentReviewRequests.quotePaymentChannel})`,
+					paymentChannel: sql<
+						string | null
+					>`coalesce(${appointments.quotePaymentChannel}, ${documentReviewRequests.quotePaymentChannel})`,
 					feePhp: documentReviewRequests.quoteFeePhp,
 					durationMinutes: appointments.durationMinutes,
 				})

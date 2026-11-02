@@ -8,9 +8,9 @@ import type {
 
 import { orpc } from "@/services/orpc/client"
 import {
-	type LawyerDocumentPurpose,
 	submitLawyerVerification,
 	uploadLawyerDocument,
+	type LawyerDocumentPurpose,
 } from "@/features/lawyer-verification/lib/upload-lawyer-document"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- matches other feature hooks
@@ -47,8 +47,7 @@ export function useAdminLawyerVerificationsQuery(
 
 function useInvalidateVerifications() {
 	const queryClient = useQueryClient()
-	return () =>
-		queryClient.invalidateQueries({ queryKey: api.admin.listLawyerVerifications.key() })
+	return () => queryClient.invalidateQueries({ queryKey: api.admin.listLawyerVerifications.key() })
 }
 
 export function useApproveLawyerVerificationMutation() {

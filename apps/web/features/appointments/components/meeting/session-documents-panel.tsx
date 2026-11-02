@@ -76,6 +76,7 @@ import {
 } from "@/features/appointments/lib/open-notarized-pdf"
 import { uploadAppointmentAttachmentFile } from "@/features/appointments/lib/upload-appointment-file"
 import { useNotarizedPdfPrefetch } from "@/features/appointments/lib/use-notarized-pdf-prefetch"
+import { useNotarizedPdfViewCooldown } from "@/features/appointments/lib/use-notarized-pdf-view-cooldown"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EnpLocationAnchorCard } from "@/features/quicksign/components/enp-location-anchor-card"
 import { env } from "@/env"
@@ -155,11 +156,7 @@ function resolveInitiationFeePhp(
 	bookedTypes: AppointmentBookedDocumentType[]
 ): number | null {
 	// Explicit ₱0 (retainer / waived with remarks) is a saved fee — same as per-document initiate.
-	if (
-		typeof att.feePhp === "number" &&
-		Number.isFinite(att.feePhp) &&
-		att.feePhp >= 0
-	) {
+	if (typeof att.feePhp === "number" && Number.isFinite(att.feePhp) && att.feePhp >= 0) {
 		return Math.floor(att.feePhp)
 	}
 	if (att.enpDocumentTypeId) {
@@ -589,8 +586,10 @@ function DocumentInstrumentCard({
 		notarizedPdfExpected &&
 		!notarizedPdfViewable &&
 		!notarizedPdfPrefetchError
-	const [notarizedPdfOpening, setNotarizedPdfOpening] = React.useState(false)
-	const notarizedActionsBusy = notarizedPdfOpening || viewPreparing
+	const notarizedView = useNotarizedPdfViewCooldown()
+	const [notarizedPdfDownloading, setNotarizedPdfDownloading] = React.useState(false)
+	const notarizedActionsBusy =
+		notarizedView.pending || notarizedPdfDownloading || viewPreparing
 	const [feeDialogOpen, setFeeDialogOpen] = React.useState(false)
 	const [feeInput, setFeeInput] = React.useState("")
 	const [feeInputError, setFeeInputError] = React.useState<string | null>(null)
@@ -709,6 +708,7 @@ function DocumentInstrumentCard({
 			return
 		}
 		setFeeInput("")
+		setFeeRemarksDraft(attachment.feeRemarks ?? "")
 		setFeeInputError(null)
 		setFeeDialogOpen(true)
 	}
@@ -787,22 +787,16 @@ function DocumentInstrumentCard({
 			setNotarizedPreviewOpen(true)
 			return
 		}
-		setNotarizedPdfOpening(true)
-		try {
-			await viewNotarizedPdfFromApiUrl(notarizedViewHref, {
+		await notarizedView.runView(() =>
+			viewNotarizedPdfFromApiUrl(notarizedViewHref, {
 				maxAttempts: 1,
 				timeoutMs: 45_000,
 			})
-		} catch (e) {
-			const message = notarizedPdfOpenErrorMessage(e)
-			if (message) toast.error(message)
-		} finally {
-			setNotarizedPdfOpening(false)
-		}
+		)
 	}
 
 	async function handleDownloadNotarizedPdf() {
-		setNotarizedPdfOpening(true)
+		setNotarizedPdfDownloading(true)
 		try {
 			await downloadNotarizedPdfFromApiUrl(notarizedDownloadHref, notarizedDownloadName, {
 				maxAttempts: 1,
@@ -812,13 +806,15 @@ function DocumentInstrumentCard({
 			const message = notarizedPdfOpenErrorMessage(e)
 			if (message) toast.error(message)
 		} finally {
-			setNotarizedPdfOpening(false)
+			setNotarizedPdfDownloading(false)
 		}
 	}
 
 	const metaLine = [typeLabel, sizeText, mimeLabel(attachment.mimeType)].join(" · ")
 	const showFeeEditor = !isConsultationViewOnly && isEnp && documentFeesEditable && !signingComplete
-	const showFeeReadOnly = !showFeeEditor && !isConsultationViewOnly && savedFeePhp !== null
+	// documentFeesEditable is false once session payment succeeds; hide the fee line then.
+	const showFeeReadOnly =
+		!showFeeEditor && !isConsultationViewOnly && documentFeesEditable && savedFeePhp !== null
 
 	return (
 		<>
@@ -1011,10 +1007,10 @@ function DocumentInstrumentCard({
 												disabled={notarizedActionsBusy}
 												onClick={() => void handleViewNotarizedPdf()}
 											>
-												{notarizedPdfOpening ? (
+												{notarizedView.pending ? (
 													<>
 														<Spinner className="mr-1.5 size-3.5" />
-														Opening…
+														{notarizedView.onCooldown ? "Pending…" : "Opening…"}
 													</>
 												) : viewPreparing ? (
 													<>
@@ -1034,7 +1030,7 @@ function DocumentInstrumentCard({
 												disabled={notarizedActionsBusy}
 												onClick={() => void handleDownloadNotarizedPdf()}
 											>
-												{notarizedPdfOpening ? (
+												{notarizedPdfDownloading ? (
 													<>
 														<Spinner className="mr-1.5 size-3.5" />
 														Downloading…
@@ -1105,10 +1101,10 @@ function DocumentInstrumentCard({
 												disabled={notarizedActionsBusy}
 												onClick={() => void handleViewNotarizedPdf()}
 											>
-												{notarizedPdfOpening ? (
+												{notarizedView.pending ? (
 													<>
 														<Spinner className="mr-1.5 size-3.5" />
-														Opening…
+														{notarizedView.onCooldown ? "Pending…" : "Opening…"}
 													</>
 												) : viewPreparing ? (
 													<>
@@ -1128,7 +1124,7 @@ function DocumentInstrumentCard({
 												disabled={notarizedActionsBusy}
 												onClick={() => void handleDownloadNotarizedPdf()}
 											>
-												{notarizedPdfOpening ? (
+												{notarizedPdfDownloading ? (
 													<>
 														<Spinner className="mr-1.5 size-3.5" />
 														Downloading…

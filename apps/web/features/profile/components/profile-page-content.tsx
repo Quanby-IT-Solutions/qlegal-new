@@ -25,7 +25,6 @@ import { TooltipProvider } from "@/core/components/ui/tooltip"
 import { isValidPhoneInput, sanitizePhoneInput } from "@/core/lib/phone-input"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
-import { ClientWalletBanner } from "@/features/appointments/components/client-wallet-banner"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EnpCommissionCertificateCard } from "@/features/enp-commission-certificate/components/enp-commission-certificate-card"
 import { useLeaveFirmOrganizationMutation } from "@/features/firm-client-invite/api/firm-client-invite.hooks"
@@ -103,9 +102,19 @@ function sanitizeProfileName(value: string) {
 	return value.replace(/[^\p{L}\s'.-]/gu, "")
 }
 
-function ReadOnlyField({ label, value, id }: { label: string; value: string; id?: string }) {
+function ReadOnlyField({
+	label,
+	value,
+	id,
+	className,
+}: {
+	label: string
+	value: string
+	id?: string
+	className?: string
+}) {
 	return (
-		<div id={id} className="min-w-0 scroll-mt-24 space-y-1">
+		<div id={id} className={cn("min-w-0 scroll-mt-24 space-y-1", className)}>
 			<p className="text-muted-foreground text-xs font-medium">{label}</p>
 			<p className="min-w-0 text-sm [overflow-wrap:anywhere] break-words">{value || "—"}</p>
 		</div>
@@ -777,7 +786,7 @@ export function ProfilePageContent({
 							) : null}
 						</div>
 					) : (
-						<div className="grid gap-4 sm:grid-cols-3">
+						<div className="grid gap-4 sm:grid-cols-3 lg:gap-x-4 lg:gap-y-3">
 							<ReadOnlyField label="First name" value={form.firstName} />
 							<ReadOnlyField label="Middle name" value={form.middleName} />
 							<ReadOnlyField label="Last name" value={form.lastName} />
@@ -786,11 +795,23 @@ export function ProfilePageContent({
 							{showPersonalAddress && isClient ? (
 								<>
 									<div className="sm:col-span-3">
-										<ReadOnlyField label="House no. / Street" value={form.residentialAddress} />
+										<ReadOnlyField
+											label="House no. / Street"
+											value={form.residentialAddress}
+											className={form.residentialAddress ? undefined : "space-y-0.5"}
+										/>
 									</div>
-									<ReadOnlyField label="Barangay" value={form.residentialBarangay} />
+									<ReadOnlyField
+										label="Barangay"
+										value={form.residentialBarangay}
+										className={form.residentialBarangay ? undefined : "space-y-0.5"}
+									/>
 									<div className="sm:col-span-2">
-										<ReadOnlyField label="City / Province" value={form.residentialCityProvince} />
+										<ReadOnlyField
+											label="City / Province"
+											value={form.residentialCityProvince}
+											className={form.residentialCityProvince ? undefined : "space-y-0.5"}
+										/>
 									</div>
 								</>
 							) : showPersonalAddress ? (
@@ -1343,7 +1364,7 @@ export function ProfilePageContent({
 			accountTypeCard={accountTypeCard}
 			identityCard={
 				isClient || isEnpLike ? (
-					<div className="flex flex-col gap-4">
+					<div className="flex flex-col gap-4 lg:gap-3">
 						<IdentityVerificationCard profile={profile} onRefetch={refetchProfile} />
 						{profile.dailyLivenessRequired ? <DailyLivenessCard profile={profile} /> : null}
 					</div>
@@ -1354,9 +1375,7 @@ export function ProfilePageContent({
 					<div
 						id="profile-wallet"
 						className="bg-card border-border/80 scroll-mt-24 rounded-xl border p-5 shadow-sm empty:hidden"
-					>
-						<ClientWalletBanner />
-					</div>
+					></div>
 				) : undefined
 			}
 		/>

@@ -9,6 +9,7 @@ import type { DocumentReviewRequest } from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
+import { availableDocumentsHref } from "@/features/available-documents/lib/available-documents-route"
 import {
 	ensureNotificationServiceWorker,
 	showDocumentUploadDesktopNotification,
@@ -89,11 +90,13 @@ export function EnpDocumentUploadNotifier() {
 			const toastId = `document-upload-${reviewRequestId}`
 			const description =
 				kind === "open"
-					? "A client uploaded documents to the shared pool — approve it from Document reviews."
+					? "A client uploaded documents to the shared pool — approve it from Available Documents."
 					: "A client uploaded documents for your review."
 
-			const goToAppointments = () => {
-				router.push("/appointments")
+			const destination =
+				kind === "open" ? availableDocumentsHref(reviewRequestId) : "/appointments"
+			const openDestination = () => {
+				router.push(destination as "/appointments")
 			}
 
 			toast.message("New client document upload", {
@@ -102,22 +105,22 @@ export function EnpDocumentUploadNotifier() {
 				duration: 12_000,
 				action: {
 					label: "Open",
-					onClick: goToAppointments,
+					onClick: openDestination,
 				},
 			})
 
 			void showDocumentUploadDesktopNotification({
 				body: description,
 				tag: toastId,
-				href: "/appointments",
-				onClickNavigate: goToAppointments,
+				href: destination,
+				onClickNavigate: openDestination,
 			})
 
 			void fetchReviewTitle(reviewRequestId).then(title => {
 				if (!title) return
 				const titledDescription =
 					kind === "open"
-						? `${title} is available to approve in Document reviews.`
+						? `${title} is available to approve in Available Documents.`
 						: `${title} is awaiting your review.`
 
 				toast.message("New client document upload", {
@@ -126,15 +129,15 @@ export function EnpDocumentUploadNotifier() {
 					duration: 12_000,
 					action: {
 						label: "Open",
-						onClick: goToAppointments,
+						onClick: openDestination,
 					},
 				})
 
 				void showDocumentUploadDesktopNotification({
 					body: titledDescription,
 					tag: toastId,
-					href: "/appointments",
-					onClickNavigate: goToAppointments,
+					href: destination,
+					onClickNavigate: openDestination,
 				})
 			})
 		}
@@ -145,28 +148,10 @@ export function EnpDocumentUploadNotifier() {
 		const offPending = subscribeQlegalEvent("document-review:pending", payload => {
 			alertUpload("pending", payload.reviewRequestId)
 		})
-		const offDecision = subscribeQlegalEvent("document-review:updated", payload => {
-			if (payload.clientEnpDecision !== "accepted" && payload.clientEnpDecision !== "denied") return
-			if (!markAlerted(`${payload.reviewRequestId}:${payload.clientEnpDecision}`)) return
-			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
-			const accepted = payload.clientEnpDecision === "accepted"
-			const goToReview = () => {
-				router.push(`/upload-document/${payload.reviewRequestId}` as "/appointments")
-			}
-			toast.message(accepted ? "Client accepted you" : "Client denied you", {
-				id: `enp-decision-${payload.reviewRequestId}`,
-				description: accepted
-					? "You can send the quote now."
-					: "The upload is back in the pool. You can approve it again in 30 minutes.",
-				duration: 12_000,
-				action: { label: "Open", onClick: goToReview },
-			})
-		})
 
 		return () => {
 			offOpen()
 			offPending()
-			offDecision()
 		}
 	}, [queryClient, router])
 

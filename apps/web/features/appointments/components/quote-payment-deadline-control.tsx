@@ -3,7 +3,12 @@
 import * as React from "react"
 import { toast } from "sonner"
 
-import { formatQuotePaymentWindow, QUOTE_PAYMENT_DEADLINE_PRESETS_MINUTES } from "@repo/contracts"
+import {
+	formatQuotePaymentCountdown,
+	formatQuotePaymentWindow,
+	QUOTE_PAYMENT_DEADLINE_PRESETS_MINUTES,
+	QUOTE_PAYMENT_WINDOW_MINUTES,
+} from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
@@ -14,7 +19,6 @@ import { useSetQuotePaymentDeadlineMutation } from "@/features/appointments/api/
 
 import {
 	formatQuoteDeadline,
-	formatQuoteDeadlineRemaining,
 	quoteDeadlineMinutes,
 	type QuoteDeadlineUnit,
 } from "../lib/quote-payment-deadline"
@@ -41,9 +45,7 @@ export function QuotePaymentDeadlineControl({
 }: QuotePaymentDeadlineControlProps) {
 	const setDeadline = useSetQuotePaymentDeadlineMutation()
 	const [open, setOpen] = React.useState(false)
-	const [preset, setPreset] = React.useState<number | null>(
-		QUOTE_PAYMENT_DEADLINE_PRESETS_MINUTES[0]
-	)
+	const [preset, setPreset] = React.useState<number | null>(QUOTE_PAYMENT_WINDOW_MINUTES)
 	const [customAmount, setCustomAmount] = React.useState("45")
 	const [unit, setUnit] = React.useState<QuoteDeadlineUnit>("minutes")
 	const [useCustom, setUseCustom] = React.useState(false)
@@ -74,7 +76,7 @@ export function QuotePaymentDeadlineControl({
 					toast.success(
 						hasDeadline
 							? `Deadline updated. The client has ${formatQuotePaymentWindow(durationMinutes)} from now.`
-							: `Payment deadline started. The client has ${formatQuotePaymentWindow(durationMinutes)} to pay.`
+							: `Payment notice sent. The client has ${formatQuotePaymentWindow(durationMinutes)} to pay.`
 					)
 				},
 				onError: error => {
@@ -87,7 +89,7 @@ export function QuotePaymentDeadlineControl({
 	const deadlineNote = hasDeadline ? (
 		<p className="text-muted-foreground text-xs">
 			Pay by {formatQuoteDeadline(quoteExpiresAt as string)}
-			{secondsLeft > 0 ? ` · ${formatQuoteDeadlineRemaining(secondsLeft)} left` : " · time is up"}
+			{secondsLeft > 0 ? ` · ${formatQuotePaymentCountdown(secondsLeft)} left` : " · time is up"}
 		</p>
 	) : inline ? null : (
 		<p className="text-muted-foreground text-xs">No payment deadline yet. The quote stays open.</p>
@@ -113,7 +115,7 @@ export function QuotePaymentDeadlineControl({
 						/>
 					}
 				>
-					{hasDeadline ? "Change deadline" : "Set payment deadline"}
+					{hasDeadline ? "Change deadline" : "Send payment notice"}
 				</PopoverTrigger>
 				<PopoverContent align={align} className="w-80 gap-3 p-3">
 					<div className="space-y-1">
@@ -190,7 +192,7 @@ export function QuotePaymentDeadlineControl({
 							? "Saving…"
 							: hasDeadline
 								? `Update deadline${windowLabel ? ` · ${windowLabel}` : ""}`
-								: `Start deadline${windowLabel ? ` · ${windowLabel}` : ""}`}
+								: `Send notice${windowLabel ? ` · ${windowLabel}` : ""}`}
 					</Button>
 				</PopoverContent>
 			</Popover>

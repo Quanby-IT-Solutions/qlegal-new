@@ -278,10 +278,7 @@ export class NotarizedPdfArchiveService {
 					return null
 				}
 				try {
-					this.archivePollCooldownUntil.set(
-						projectId,
-						Date.now() + ARCHIVE_DOWNLOAD_COOLDOWN_MS
-					)
+					this.archivePollCooldownUntil.set(projectId, Date.now() + ARCHIVE_DOWNLOAD_COOLDOWN_MS)
 					bytes =
 						(await this.fetchFromDoconchainVault(
 							enp.email,

@@ -211,7 +211,7 @@ export class SubOrgAdminInviteService {
 				await tx
 					.update(accounts)
 					.set({ password: passwordHash, updatedAt: now })
-					.where(eq(accounts.id, credential.id))
+					.where(eq(accounts.id, credential.id as string))
 			} else {
 				await tx.insert(accounts).values({
 					id: randomUUID(),

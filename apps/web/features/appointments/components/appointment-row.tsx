@@ -239,27 +239,27 @@ export function AppointmentRow({
 							)
 						) : null}
 						{showStartOrJoin && kycVerified ? (
-								<Button
-									size={isCalendar ? "default" : "sm"}
-									type="button"
-									disabled={
-										a.status === "confirmed" &&
-										startMeetingLabel === "Start REN" &&
-										edstBlocksStartRen
-									}
-									onClick={() => onJoinLobby(a.id)}
-									title={
-										a.status === "confirmed" &&
-										startMeetingLabel === "Start REN" &&
-										edstBlocksStartRen
-											? EDST_SESSION_START_BLOCKED_TITLE
-											: commissionBlocked
-												? "Your notarial commission must be active to start or join this session."
-												: undefined
-									}
-								>
-									{a.status === "confirmed" ? startMeetingLabel : joinMeetingLabel}
-								</Button>
+							<Button
+								size={isCalendar ? "default" : "sm"}
+								type="button"
+								disabled={
+									a.status === "confirmed" &&
+									startMeetingLabel === "Start REN" &&
+									edstBlocksStartRen
+								}
+								onClick={() => onJoinLobby(a.id)}
+								title={
+									a.status === "confirmed" &&
+									startMeetingLabel === "Start REN" &&
+									edstBlocksStartRen
+										? EDST_SESSION_START_BLOCKED_TITLE
+										: commissionBlocked
+											? "Your notarial commission must be active to start or join this session."
+											: undefined
+								}
+							>
+								{a.status === "confirmed" ? startMeetingLabel : joinMeetingLabel}
+							</Button>
 						) : null}
 						{showStartOrJoin && !kycVerified ? (
 							<span

@@ -59,7 +59,7 @@ export function formatManilaDateTime(iso: string): string {
 }
 
 export function formatFeePhp(value: number | null): string {
-	if (value == null) return "—"
+	if (value === null || value === undefined) return "—"
 	return new Intl.NumberFormat("en-PH", {
 		style: "currency",
 		currency: "PHP",
@@ -69,7 +69,7 @@ export function formatFeePhp(value: number | null): string {
 
 /** Compact elapsed time for approval → completed and completed → sync. */
 export function formatElapsed(seconds: number | null): string {
-	if (seconds == null) return "—"
+	if (seconds === null || seconds === undefined) return "—"
 	const total = Math.max(0, Math.round(seconds))
 	const minutes = Math.floor(total / 60)
 	const hours = Math.floor(minutes / 60)
@@ -171,10 +171,7 @@ const APPOINTMENT_STATUS_LABELS: Record<
 	cancelled: "Cancelled",
 }
 
-const SIGNING_STATUS_LABELS: Record<
-	NonNullable<NotarizationUploadRow["signingStatus"]>,
-	string
-> = {
+const SIGNING_STATUS_LABELS: Record<NonNullable<NotarizationUploadRow["signingStatus"]>, string> = {
 	not_started: "Not started",
 	active: "Active",
 	completed: "Completed",
@@ -196,9 +193,7 @@ export function drrStatusLabel(value: NotarizationUploadRow["drrStatus"]): strin
 	return DRR_STATUS_LABELS[value] ?? value
 }
 
-export function appointmentStatusLabel(
-	value: NotarizationUploadRow["appointmentStatus"]
-): string {
+export function appointmentStatusLabel(value: NotarizationUploadRow["appointmentStatus"]): string {
 	if (!value) return "—"
 	return APPOINTMENT_STATUS_LABELS[value] ?? value
 }
@@ -208,9 +203,7 @@ export function signingStatusLabel(value: NotarizationUploadRow["signingStatus"]
 	return SIGNING_STATUS_LABELS[value] ?? value
 }
 
-export function quicksignStatusLabel(
-	value: NotarizationUploadRow["quicksignStatus"]
-): string {
+export function quicksignStatusLabel(value: NotarizationUploadRow["quicksignStatus"]): string {
 	if (!value) return "—"
 	return QUICKSIGN_STATUS_LABELS[value] ?? value
 }

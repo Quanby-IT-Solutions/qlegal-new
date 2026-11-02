@@ -390,6 +390,7 @@ function TransactionRow({
 							status={appointment.status}
 							variant="compact"
 							presentation="dialog"
+							billingArrangementFeePhp={appointment.quoteExternalPaidFeePhp}
 						/>
 					) : null}
 					<DropdownMenu>

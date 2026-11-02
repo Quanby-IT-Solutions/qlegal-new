@@ -37,11 +37,7 @@ describe("toDoconchainThrottleUserMessage", () => {
 	})
 
 	it("returns null for a genuine unauthorized/provisioning 401 (no cooldown)", () => {
-		expect(
-			toDoconchainThrottleUserMessage(
-				"enp@example.com: 401 E_UNAUTHORIZED_ACCESS"
-			)
-		).toBeNull()
+		expect(toDoconchainThrottleUserMessage("enp@example.com: 401 E_UNAUTHORIZED_ACCESS")).toBeNull()
 	})
 
 	it("returns null for a payload/PDF rejection", () => {

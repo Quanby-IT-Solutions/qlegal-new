@@ -6,6 +6,9 @@ addresses**, so false positives are possible by construction and cannot be tuned
 away entirely. This runbook is for triaging "a user says they are blocked but have
 no VPN".
 
+Consultation appointments skip the full location gate (GPS + VPN); notarization
+and commission hearing sessions still require it.
+
 Code: `apps/backend/src/modules/v1/sessions/lib/vpn-detection.ts` (the decision),
 `location-verification.service.ts` (the ladder), `proxycheck-client.ts` and
 `ip-api-client.ts` (the providers).

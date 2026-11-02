@@ -101,9 +101,7 @@ export function resolveDefaultIenSignDocumentFileId(args: {
 	/** Appointment documents (any order). */
 	attachments: readonly { fileObjectId?: string | null; linkedAt?: string | null }[]
 }): string | null {
-	const assigned = [
-		...new Set(args.assignedDocumentFileIds.map(id => id.trim()).filter(Boolean)),
-	]
+	const assigned = [...new Set(args.assignedDocumentFileIds.map(id => id.trim()).filter(Boolean))]
 	if (assigned.length === 1) return assigned[0]!
 	if (!args.isHybridIenBookingClient) return null
 	if (assigned.length > 0) return assigned[0]!

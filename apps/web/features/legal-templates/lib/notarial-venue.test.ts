@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest"
 
 import {
-	ENF_NAME,
 	asNotarizationType,
+	ENF_NAME,
 	executionVenue,
 	notarialVenue,
 	withCountry,

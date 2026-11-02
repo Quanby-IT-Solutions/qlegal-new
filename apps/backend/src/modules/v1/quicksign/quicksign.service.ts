@@ -37,7 +37,6 @@ import {
 } from "@repo/db/schema"
 
 import { createDoconchainProjectWithEnbStamp } from "@/services/doconchain/create-doconchain-project-with-enb-stamp"
-import { notarialActReplacesFilenameJurat } from "@/utils/doconchain-notarial-template"
 import {
 	DoconchainAdapterService,
 	isDoconchainEnvelopeDeclined,
@@ -47,7 +46,6 @@ import {
 	resolvePreSignedNotarySignedAt,
 } from "@/services/doconchain/doconchain-adapter.service"
 import { DoconchainProjectProvisionService } from "@/services/doconchain/doconchain-project-provision.service"
-import { toDoconchainThrottleUserMessage } from "@/services/doconchain/lib/doconchain-throttle-user-message"
 import {
 	doconchainProjectPlotLinkNeedsRecreate,
 	generateDoconchainPlotLink,
@@ -58,6 +56,7 @@ import {
 	assertDoconchainProjectReadyForSigning,
 	generateDoconchainSignLink,
 } from "@/services/doconchain/generate-sign-link"
+import { toDoconchainThrottleUserMessage } from "@/services/doconchain/lib/doconchain-throttle-user-message"
 import {
 	DocusignEsignService,
 	type DocusignEnvelopeSigner,
@@ -80,6 +79,7 @@ import {
 import { findSignerSlotScheduledAt } from "@/modules/v1/sessions/lib/signer-schedule-window"
 import { hasFreshEnpPresenceAnchor } from "@/modules/v1/sessions/session-presence.service"
 import type { AppointmentSessionMode } from "@/utils/build-doconchain-document-stamp"
+import { notarialActReplacesFilenameJurat } from "@/utils/doconchain-notarial-template"
 
 import { AppointmentsService } from "../appointments/appointments.service"
 import { formatIenScheduleLabel } from "../appointments/lib/reschedule-ien-signer-slots"
@@ -1226,6 +1226,97 @@ export class QuicksignService {
 		return true
 	}
 
+	/**
+	 * Same finish line as the IEN session: the notary has sealed the document.
+	 * Unfinished sessions stay cancellable; a sealed one does not.
+	 */
+	private async isInPersonSessionFinished(
+		row: ProjectRow,
+		signers: SignerRow[],
+		apt: InPersonAppointmentSnapshot
+	): Promise<boolean> {
+		if (row.status === "completed" || row.completedAt || row.notarizedFileObjectId) return true
+		if (apt.status === "ended") return true
+
+		const principal = signers.find(signer => signer.role === "principal")
+		const notary = signers.find(signer => signer.role === "notary")
+		const witnesses = signers.filter(signer => signer.role === "witness")
+		if (principal?.signedAt && notary?.signedAt && witnesses.every(signer => signer.signedAt)) {
+			return true
+		}
+
+		if (row.documentFileObjectId) {
+			const inNotarialBook = await this.hasRegistryActForMeetingDocument(
+				row.enpUserId,
+				row.documentFileObjectId,
+				row.appointmentId
+			)
+			if (inNotarialBook) return true
+		}
+
+		if (!row.appointmentId || !row.documentFileObjectId) return false
+		const sigRows = await db
+			.select({ status: meetingSignatureRequests.status })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, row.appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, row.documentFileObjectId)
+				)
+			)
+		return sigRows.length > 0 && sigRows.every(sig => sig.status === "signed")
+	}
+
+	/** Cancel an in-person session that has not been notarized yet. */
+	async cancelInPersonSession(ctx: QlegalSessionContext | null, id: string) {
+		ctx = await this.assertEnp(ctx)
+		const row = await this.loadProjectForEnp(id, ctx.userId)
+		if (row.status === "cancelled") {
+			throw new ORPCError("CONFLICT", {
+				message: "This in-person session is already cancelled",
+			})
+		}
+
+		const signers = await this.loadSigners(row.id)
+		const apt = row.appointmentId
+			? await db
+					.select({
+						kind: appointments.kind,
+						sessionMode: appointments.sessionMode,
+						enbSigningStatus: appointments.enbSigningStatus,
+						status: appointments.status,
+					})
+					.from(appointments)
+					.where(eq(appointments.id, row.appointmentId))
+					.limit(1)
+					.then(rows => rows[0] ?? null)
+			: null
+		if (
+			await this.isInPersonSessionFinished(row, signers, {
+				kind: apt?.kind ?? null,
+				sessionMode: apt?.sessionMode ?? null,
+				enbSigningStatus: apt?.enbSigningStatus ?? null,
+				status: apt?.status ?? null,
+			})
+		) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "A finished in-person session cannot be deleted",
+			})
+		}
+
+		const now = new Date()
+		await db
+			.update(quicksignProjects)
+			.set({ status: "cancelled", updatedAt: now })
+			.where(eq(quicksignProjects.id, row.id))
+		await db
+			.update(documentReviewRequestFiles)
+			.set({ quicksignProjectId: null })
+			.where(eq(documentReviewRequestFiles.quicksignProjectId, row.id))
+
+		return { id: row.id, status: "cancelled" as const }
+	}
+
 	async getOne(ctx: QlegalSessionContext | null, id: string) {
 		ctx = await this.assertEnp(ctx)
 		const [row, enp, documentTypes] = await Promise.all([
@@ -1648,10 +1739,7 @@ export class QuicksignService {
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			const throttled = toDoconchainThrottleUserMessage(msg)
-			throwQuicksign(
-				"DC_PROJECT_CREATE_FAILED",
-				throttled ?? `Retry failed: ${msg.slice(0, 280)}`
-			)
+			throwQuicksign("DC_PROJECT_CREATE_FAILED", throttled ?? `Retry failed: ${msg.slice(0, 280)}`)
 		}
 	}
 
@@ -2142,8 +2230,7 @@ export class QuicksignService {
 		}
 
 		const enpForRole = await this.loadEnpRow(enpUserId)
-		const isEnpSigner =
-			enpForRole?.email?.trim().toLowerCase() === input.email.trim().toLowerCase()
+		const isEnpSigner = enpForRole?.email?.trim().toLowerCase() === input.email.trim().toLowerCase()
 		const presignedParty = !isEnpSigner && row.signingMode === "pre_signed"
 		if (!presignedParty) {
 			try {

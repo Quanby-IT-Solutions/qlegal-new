@@ -65,16 +65,8 @@ export function BookingQuotePaymentPanel({
 	const totalFeePhp = status?.totalFeePhp ?? 0
 	const amountDuePhp =
 		typeof status?.amountDuePhp === "number" ? status.amountDuePhp : Math.max(0, totalFeePhp)
-	const walletCreditPhp = Math.max(0, Math.floor(status?.tokenCreditAppliedPhp ?? 0))
-	const outstandingCancellationFeePhp = Math.max(
-		0,
-		Math.floor(status?.outstandingCancellationFeePhp ?? 0)
-	)
-	const outstandingCancellationFeeCount = status?.outstandingCancellationFeeCount ?? 0
-
 	const refetchStatus = React.useCallback(async () => {
 		await statusQ.refetch()
-		void queryClient.invalidateQueries({ queryKey: ["wallet"] })
 		void queryClient.invalidateQueries({
 			queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
 		})
@@ -111,8 +103,6 @@ export function BookingQuotePaymentPanel({
 			patchBookingQuotePaymentStatusCache(queryClient, appointmentId, {
 				...status,
 				paid: true,
-				outstandingCancellationFeePhp: undefined,
-				outstandingCancellationFeeCount: undefined,
 				amountDuePhp: 0,
 			})
 		}
@@ -126,7 +116,6 @@ export function BookingQuotePaymentPanel({
 		void queryClient.invalidateQueries({
 			queryKey: api.documentReviewRequest.list.key(),
 		})
-		void queryClient.invalidateQueries({ queryKey: ["wallet"] })
 	}, [appointmentId, onPaid, paid, queryClient, status])
 
 	if (!status && !statusQ.isError) {
@@ -140,30 +129,7 @@ export function BookingQuotePaymentPanel({
 		)
 	}
 
-	const quoteExtras = (
-		<>
-			{outstandingCancellationFeePhp > 0 ? (
-				<p className="text-muted-foreground text-xs leading-relaxed">
-					+ {formatPhp(outstandingCancellationFeePhp)} prior cancellation
-					{outstandingCancellationFeeCount > 1
-						? ` fees (${outstandingCancellationFeeCount})`
-						: " fee"}{" "}
-					— added to this quote.
-				</p>
-			) : null}
-			{walletCreditPhp > 0 ? (
-				<div className="flex items-center justify-between text-sm">
-					<span className="text-muted-foreground">Wallet credit applied</span>
-					<span className="font-medium text-emerald-700 tabular-nums dark:text-emerald-300">
-						-{formatPhp(walletCreditPhp)}
-					</span>
-				</div>
-			) : null}
-		</>
-	)
-
 	if (paid) {
-		const paidWithSavedCredit = walletCreditPhp > 0 && walletCreditPhp >= totalFeePhp
 		const paidInvoiceRef = status?.einvoice?.referenceNo
 		const paidExternalRef = externalPayment?.referenceNo
 
@@ -176,18 +142,9 @@ export function BookingQuotePaymentPanel({
 						className="text-emerald-600 dark:text-emerald-400"
 					/>
 					<AlertTitle className="text-emerald-800 dark:text-emerald-200">
-						{paidWithSavedCredit ? <>Paid with wallet credit</> : <>Payment complete</>}
+						Payment complete
 					</AlertTitle>
 					<AlertDescription>
-						{paidWithSavedCredit ? (
-							<p className="text-muted-foreground text-left text-xs leading-relaxed">
-								Your cancellation credit of {formatPhp(walletCreditPhp)} covered this quote.
-							</p>
-						) : walletCreditPhp > 0 ? (
-							<p className="text-muted-foreground text-left text-xs leading-relaxed">
-								Wallet credit of {formatPhp(walletCreditPhp)} was applied to this quote.
-							</p>
-						) : null}
 						{paidInvoiceRef ? (
 							<p className="text-muted-foreground text-left text-xs leading-relaxed">
 								Paid through e-invoice {paidInvoiceRef}.
@@ -206,9 +163,7 @@ export function BookingQuotePaymentPanel({
 							settledAt={status?.settledAt}
 							className="text-muted-foreground text-left text-xs leading-relaxed"
 						/>
-						{!paidWithSavedCredit &&
-						status?.settlementStatus !== "pending" &&
-						status?.settlementStatus !== "settled" ? (
+						{status?.settlementStatus !== "pending" && status?.settlementStatus !== "settled" ? (
 							<p className="text-muted-foreground text-left text-xs leading-relaxed">
 								Your appointment is confirmed.
 							</p>
@@ -228,9 +183,7 @@ export function BookingQuotePaymentPanel({
 				</div>
 			) : null}
 
-			{quoteExtras}
-
-			{totalFeePhp > 0 && (!hideFeeBreakdown || walletCreditPhp > 0) ? (
+			{totalFeePhp > 0 && !hideFeeBreakdown ? (
 				<p className="text-foreground text-sm font-medium">Total due: {formatPhp(amountDuePhp)}</p>
 			) : null}
 

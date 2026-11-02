@@ -20,7 +20,9 @@ export const HybridParticipantSchema = z.object({
 })
 export type HybridParticipant = z.infer<typeof HybridParticipantSchema>
 
-export const HybridParticipantsSchema = z.array(HybridParticipantSchema).max(MAX_HYBRID_PARTICIPANTS)
+export const HybridParticipantsSchema = z
+	.array(HybridParticipantSchema)
+	.max(MAX_HYBRID_PARTICIPANTS)
 
 export function oppositeAppearance(mode: SignerAppearanceMode): SignerAppearanceMode {
 	return mode === "in_person" ? "remote" : "in_person"

@@ -136,8 +136,7 @@ export function ClientUploadPhoneDialog({
 				<DialogHeader>
 					<DialogTitle>Mobile number required</DialogTitle>
 					<DialogDescription>
-						Add your mobile number to finish uploading this document. It is saved to your
-						profile.
+						Add your mobile number to finish uploading this document. It is saved to your profile.
 					</DialogDescription>
 				</DialogHeader>
 				<ClientUploadPhoneFields onSaved={onSaved} />

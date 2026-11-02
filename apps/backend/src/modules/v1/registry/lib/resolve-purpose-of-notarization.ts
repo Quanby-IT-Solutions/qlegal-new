@@ -24,6 +24,8 @@ export type PurposeReviewFile = {
 	sha256: string | null
 	/** Client places of signing for this document, in party order. */
 	signedLocations?: string[]
+	/** Date and place each party entered for a pre-signed document. */
+	signedFacts?: { signedAt: string | null; signedLocation: string | null }[]
 }
 
 export type PurposeAppointmentDocument = {
@@ -269,4 +271,62 @@ export function resolvePartySigningLocations(input: {
 		)
 	}
 	return locations
+}
+
+export type PreSignedFact = {
+	signedAt: string | null
+	signedLocation: string | null
+}
+
+function uniqueFacts(files: PurposeReviewFile[]): PreSignedFact[] {
+	const facts: PreSignedFact[] = []
+	const seen = new Set<string>()
+	for (const file of files) {
+		for (const raw of file.signedFacts ?? []) {
+			const signedAt = trimmed(raw.signedAt) || null
+			const signedLocation = trimmed(raw.signedLocation) || null
+			if (!signedAt && !signedLocation) continue
+			const key = `${signedAt ?? ""}|${(signedLocation ?? "").toLowerCase()}`
+			if (seen.has(key)) continue
+			seen.add(key)
+			facts.push({ signedAt, signedLocation })
+		}
+	}
+	return facts
+}
+
+/** Date and place of signing captured at upload for a pre-signed document. */
+export function resolvePreSignedFacts(input: {
+	acts: PurposeActRef[]
+	appointments: PurposeAppointmentParent[]
+	reviews: PurposeReviewLink[]
+	reviewFiles: PurposeReviewFile[]
+	appointmentDocuments: PurposeAppointmentDocument[]
+	fileHashes: PurposeFileHash[]
+}): Map<string, PreSignedFact[]> {
+	const parentByAppointmentId = new Map(
+		input.appointments.map(row => [row.id, row.parentAppointmentId])
+	)
+	const hashByFileId = new Map(
+		input.fileHashes.flatMap(file => {
+			const hash = trimmed(file.sha256)
+			return hash ? [[file.id, hash] as const] : []
+		})
+	)
+	const facts = new Map<string, PreSignedFact[]>()
+	for (const act of input.acts) {
+		facts.set(
+			act.id,
+			uniqueFacts(
+				matchedReviewFiles(act, {
+					parentByAppointmentId,
+					reviews: input.reviews,
+					reviewFiles: input.reviewFiles,
+					appointmentDocuments: input.appointmentDocuments,
+					hashByFileId,
+				})
+			)
+		)
+	}
+	return facts
 }

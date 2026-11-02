@@ -1,10 +1,5 @@
 import * as React from "react"
-import {
-	useMutation,
-	useQuery,
-	useQueryClient,
-	type UseQueryResult,
-} from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query"
 
 import type {
 	AcceptBookingQuote,
@@ -26,6 +21,7 @@ import type {
 	MeetingPaymentBrands,
 	NotaryDirectoryEntry,
 	RejectExternalQuotePayment,
+	RescheduleConsultation,
 	RescheduleIenSignerSlots,
 	RescheduleRenSignerSlots,
 	SendBookingQuote,
@@ -43,6 +39,8 @@ import {
 } from "@/core/lib/tlpe-transaction-id"
 import { orpc, orpcClient } from "@/services/orpc/client"
 import { subscribeQlegalEvent, useQlegalSocketConnected } from "@/services/ws/ws-client"
+import { useRefetchOnSocketReconnect } from "@/features/realtime/hooks/use-refetch-on-socket-reconnect"
+import { shouldApplyRealtimeEvent } from "@/features/realtime/lib/realtime-event-guard"
 
 /** OpenAPI client typing is looser than the contract router; keep calls runtime-safe. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
@@ -93,11 +91,21 @@ export function useAppointmentQuery(appointmentId: string | undefined) {
 		if (!appointmentId) return
 		return subscribeQlegalEvent("appointments:updated", payload => {
 			if (payload.appointmentId !== appointmentId) return
+			// SE-5: duplicate and out-of-order deliveries are dropped by eventId/version.
+			if (!shouldApplyRealtimeEvent(`appointment:${appointmentId}`, payload)) return
 			void queryClient.invalidateQueries({
 				queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
 			})
 		})
 	}, [appointmentId, queryClient])
+
+	// SE-5: events emitted while the socket was down are gone; converge on reconnect.
+	useRefetchOnSocketReconnect(() => {
+		if (!appointmentId) return
+		void queryClient.invalidateQueries({
+			queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
+		})
+	})
 
 	return useQuery<Appointment>({
 		...api.appointment.get.queryOptions({
@@ -575,6 +583,23 @@ export function useRescheduleRenSignerSlotsMutation() {
 				queryClient.invalidateQueries({
 					predicate: q => JSON.stringify(q.queryKey).includes("token"),
 				}),
+			])
+		},
+	})
+}
+
+export function useRescheduleConsultationMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: RescheduleConsultation) =>
+			(orpcClient as any).appointment.rescheduleConsultation(input) as Promise<Appointment>,
+		onSuccess: async (_data, variables) => {
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: api.appointment.key() }),
+				queryClient.invalidateQueries({
+					queryKey: api.appointment.get.queryKey({ input: { id: variables.id } }),
+				}),
+				queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() }),
 			])
 		},
 	})

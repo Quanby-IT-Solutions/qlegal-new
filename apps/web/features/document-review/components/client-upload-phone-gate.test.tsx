@@ -50,9 +50,7 @@ describe("ClientUploadPhoneGate", () => {
 		await user.type(screen.getByLabelText("Mobile number"), "12345")
 		await user.click(screen.getByRole("button", { name: "Save mobile number" }))
 		expect(
-			screen.getByText(
-				"Enter a valid Philippine mobile number (e.g. 09XXXXXXXXX or +639XXXXXXXXX)"
-			)
+			screen.getByText("Enter a valid Philippine mobile number (e.g. 09XXXXXXXXX or +639XXXXXXXXX)")
 		).toBeInTheDocument()
 		expect(mutateAsync).not.toHaveBeenCalled()
 

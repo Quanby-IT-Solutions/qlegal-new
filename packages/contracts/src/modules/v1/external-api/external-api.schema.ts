@@ -259,8 +259,12 @@ export type IntegrationQreditService = z.infer<typeof IntegrationQreditServiceEn
 export type IntegrationQreditUsageEnp = z.infer<typeof IntegrationQreditUsageEnpSchema>
 export type IntegrationQreditUsageItem = z.infer<typeof IntegrationQreditUsageItemSchema>
 export type ListIntegrationQreditUsageInput = z.infer<typeof ListIntegrationQreditUsageInputSchema>
-export type ListIntegrationQreditUsageResult = z.infer<typeof ListIntegrationQreditUsageResultSchema>
-export type IntegrationEnpQreditUsageSummary = z.infer<typeof IntegrationEnpQreditUsageSummarySchema>
+export type ListIntegrationQreditUsageResult = z.infer<
+	typeof ListIntegrationQreditUsageResultSchema
+>
+export type IntegrationEnpQreditUsageSummary = z.infer<
+	typeof IntegrationEnpQreditUsageSummarySchema
+>
 export type GetIntegrationQreditUsageSummaryInput = z.infer<
 	typeof GetIntegrationQreditUsageSummaryInputSchema
 >

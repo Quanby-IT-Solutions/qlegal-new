@@ -33,9 +33,9 @@ export function DailyLivenessCard({ profile, className }: DailyLivenessCardProps
 	return (
 		<Card
 			id="profile-daily-liveness"
-			className={cn("border-border/80 scroll-mt-24 shadow-sm", className)}
+			className={cn("border-border/80 scroll-mt-24 shadow-sm lg:gap-3 lg:py-3", className)}
 		>
-			<CardHeader className="space-y-2 pb-3">
+			<CardHeader className="space-y-2 pb-3 lg:pb-1">
 				<div className="flex items-start justify-between gap-3">
 					<div className="space-y-1">
 						<CardTitle className="text-base">Today&apos;s liveness</CardTitle>
@@ -44,7 +44,17 @@ export function DailyLivenessCard({ profile, className }: DailyLivenessCardProps
 							lobby on your first session of the day. Later sessions reuse that pass.
 						</CardDescription>
 					</div>
-					<Badge variant={isComplete ? "default" : statusPending ? "outline" : "secondary"}>
+					<Badge
+						variant="outline"
+						className={cn(
+							"shrink-0",
+							isComplete
+								? "border-transparent bg-emerald-100 text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-100"
+								: statusPending
+									? undefined
+									: "border-transparent bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-100"
+						)}
+					>
 						{isComplete ? "Complete" : statusPending ? "Checking…" : "Pending"}
 					</Badge>
 				</div>

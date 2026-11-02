@@ -7,7 +7,6 @@ import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 
 import {
-	CLIENT_CANCELLATION_FEE_PHP,
 	defaultSignerAppearance,
 	type Appointment,
 	type IenAttestationRole,
@@ -42,8 +41,6 @@ import {
 	useAppointmentStatusMutation,
 	useIssueJoinTokenMutation,
 } from "@/features/appointments/api/appointments.hooks"
-import { useSessionStartBlockedByEdst } from "@/features/edst/api/edst.hooks"
-import { EDST_SESSION_START_BLOCKED_TITLE } from "@/features/edst/lib/edst-session-start-gate"
 import {
 	asAttestationTemplateList,
 	asAttestationTemplateReadiness,
@@ -69,6 +66,8 @@ import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EnpCommissionBlockedDialog } from "@/features/dashboard/components/enp-commission-blocked-dialog"
 import { isEnpCommissionBlocked } from "@/features/dashboard/lib/enp-commission-gate"
+import { useSessionStartBlockedByEdst } from "@/features/edst/api/edst.hooks"
+import { EDST_SESSION_START_BLOCKED_TITLE } from "@/features/edst/lib/edst-session-start-gate"
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 import {
@@ -194,7 +193,7 @@ function LobbyReadinessStep({ label, done }: { label: string; done: boolean }) {
 				)}
 				aria-hidden
 			/>
-			<span className="whitespace-nowrap text-xs font-medium">{label}</span>
+			<span className="text-xs font-medium whitespace-nowrap">{label}</span>
 		</div>
 	)
 }
@@ -325,9 +324,9 @@ export function AppointmentLobbyContent({
 		appointmentId,
 		Boolean(
 			!isGuestInvite &&
-				aptHint &&
-				aptHint.status === "confirmed" &&
-				(aptHint.appointmentPurpose ?? "notarization") !== "consultation"
+			aptHint &&
+			aptHint.status === "confirmed" &&
+			(aptHint.appointmentPurpose ?? "notarization") !== "consultation"
 		)
 	)
 	const currentUserIdHint = session?.user?.id
@@ -743,7 +742,7 @@ export function AppointmentLobbyContent({
 			<div className="space-y-4">
 				<p className="text-muted-foreground text-sm">
 					{isClientNoShowCancellation(apt)
-						? `This appointment was cancelled as a client no-show after the notary confirmed. A ₱${CLIENT_CANCELLATION_FEE_PHP} fee will be added to the client’s next booking quote; the notary is credited when that quote is paid.`
+						? "This appointment was cancelled as a client no-show after the notary confirmed. No additional client fee applies."
 						: apt.status === "cancelled"
 							? "This appointment was cancelled, so the lobby is no longer available."
 							: "The lobby is only available once this booking is confirmed, or while the session is in progress."}
@@ -837,6 +836,7 @@ export function AppointmentLobbyContent({
 				(meetingApt?.status === "in_session" && meetingApt.canRejoin)))
 	const isConsultation = (meetingApt?.appointmentPurpose ?? "notarization") === "consultation"
 	const livenessOk = isConsultation || identityOk
+	const locationOk = isConsultation || geoOk
 	const commissionBlocked = isEnpCommissionBlocked(profile) && !isConsultation
 	const queuedSignerScheduledAt =
 		isGuestInvite && lobbyCheck?.kind === "signer_slot_not_open"
@@ -888,7 +888,7 @@ export function AppointmentLobbyContent({
 		? "Set IEN or REN for every invited signer in Signer setup before starting this session."
 		: !livenessOk
 			? "Complete today's liveness check in this lobby before entering this session."
-			: !geoOk
+			: !locationOk
 				? "Complete the location verification before entering this session."
 				: !mediaOk
 					? "Allow the camera and microphone in this lobby before entering this session."
@@ -1080,7 +1080,7 @@ export function AppointmentLobbyContent({
 						<CardDescription>Subject of this booking.</CardDescription>
 					</CardHeader>
 					<CardContent>
-						<p className="text-base font-semibold leading-snug">{title}</p>
+						<p className="text-base leading-snug font-semibold">{title}</p>
 						{meetingApt?.sessionMode === "hybrid" ? (
 							<Badge variant="secondary" className="mt-2">
 								{isGuestInvite
@@ -1102,13 +1102,13 @@ export function AppointmentLobbyContent({
 					</CardHeader>
 					<CardContent className="grid gap-3 sm:grid-cols-2">
 						<div className="bg-muted/40 rounded-lg px-3 py-2.5">
-							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 								{isGuestInvite ? "You" : isCommissionHearing ? "ENA" : "Client"}
 							</p>
 							<p className="mt-1 text-sm font-medium">{clientLabel}</p>
 						</div>
 						<div className="bg-muted/40 rounded-lg px-3 py-2.5">
-							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 								{isCommissionHearing ? "Applicant (ENP)" : "Electronic Notary Public"}
 							</p>
 							<p className="mt-1 text-sm font-medium">{enpLabel}</p>
@@ -1120,13 +1120,14 @@ export function AppointmentLobbyContent({
 					<DailyLivenessSessionGate className="lg:col-span-6" onVerifiedChange={setIdentityOk} />
 				) : null}
 
-				{!isGuestInvite ? (
+				{!isGuestInvite && !isConsultation ? (
 					<LobbyLocationBlocker
 						className="lg:col-span-6"
 						appointmentId={appointmentId}
 						role={profile?.role ?? "client"}
 						livenessVerified={livenessOk}
 						requiresPriorLiveness={!isConsultation}
+						skipVpnCheck={isConsultation}
 						onVerifiedChange={setGeoOk}
 					/>
 				) : null}
@@ -1191,7 +1192,9 @@ export function AppointmentLobbyContent({
 								{isConsultation ? null : (
 									<LobbyReadinessStep label="Today's liveness" done={identityOk} />
 								)}
-								<LobbyReadinessStep label="Location verified" done={geoOk} />
+								{isConsultation ? null : (
+									<LobbyReadinessStep label="Location verified" done={geoOk} />
+								)}
 								<LobbyReadinessStep label="Camera and microphone" done={mediaOk} />
 								{attestationGateActive ? (
 									<LobbyReadinessStep

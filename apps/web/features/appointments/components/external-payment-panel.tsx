@@ -44,7 +44,7 @@ function DetailRow({
 	return (
 		<div className="flex items-center justify-between gap-3 px-3 py-2">
 			<dt className="text-muted-foreground">{label}</dt>
-			<dd className="flex min-w-0 items-center gap-1 break-all font-medium tabular-nums">
+			<dd className="flex min-w-0 items-center gap-1 font-medium break-all tabular-nums">
 				{value}
 				{copyable ? (
 					<Button
@@ -172,7 +172,7 @@ export function ExternalPaymentPanel({
 			</p>
 			<ExternalPaymentDetailsList summary={summary} amountDuePhp={amountDuePhp} />
 			{summary.details.instructions ? (
-				<p className="text-muted-foreground whitespace-pre-line text-xs leading-relaxed">
+				<p className="text-muted-foreground text-xs leading-relaxed whitespace-pre-line">
 					{summary.details.instructions}
 				</p>
 			) : null}

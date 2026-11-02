@@ -25,10 +25,7 @@ function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
 }
 
-function accountTitle(account: {
-	companyName: string | null
-	clientName: string | null
-}): string {
+function accountTitle(account: { companyName: string | null; clientName: string | null }): string {
 	return account.companyName?.trim() || account.clientName?.trim() || "Billing account"
 }
 
@@ -53,7 +50,9 @@ export function BillingAccountsContent() {
 				</Button>
 			</div>
 
-			{accountsQ.isLoading ? <p className="text-muted-foreground text-sm">Loading companies…</p> : null}
+			{accountsQ.isLoading ? (
+				<p className="text-muted-foreground text-sm">Loading companies…</p>
+			) : null}
 			{accountsQ.isError ? (
 				<p className="text-destructive text-sm">Could not load billing companies.</p>
 			) : null}
@@ -66,7 +65,10 @@ export function BillingAccountsContent() {
 					<li key={account.id} className="rounded-lg border p-4">
 						<div className="flex flex-wrap items-start justify-between gap-3">
 							<div>
-								<Link href={`/billing-accounts/${account.id}`} className="font-medium hover:underline">
+								<Link
+									href={`/billing-accounts/${account.id}`}
+									className="font-medium hover:underline"
+								>
 									{accountTitle(account)}
 								</Link>
 								{account.clientName ? (
@@ -83,7 +85,7 @@ export function BillingAccountsContent() {
 										Retainer: {formatPhp(account.activeRetainer.remainingPhp)} of{" "}
 										{formatPhp(account.activeRetainer.monthlyAmountPhp)} left this month
 									</p>
-								) : null}						
+								) : null}
 							</div>
 							<div className="flex flex-wrap gap-2">
 								<span className="text-muted-foreground text-xs capitalize">{account.status}</span>

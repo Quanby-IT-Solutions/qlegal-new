@@ -260,7 +260,8 @@ export function MeetingPaymentPanel({
 	const devSimulateEnabled = status?.devSimulateEnabled ?? false
 	const totalFeePhp = status?.totalFeePhp ?? 0
 	const amountDuePhp = status?.amountDuePhp ?? totalFeePhp
-	const chargePhp = !paid && amountDuePhp > 0 && amountDuePhp < totalFeePhp ? amountDuePhp : totalFeePhp
+	const chargePhp =
+		!paid && amountDuePhp > 0 && amountDuePhp < totalFeePhp ? amountDuePhp : totalFeePhp
 	const paymentProvider = status?.paymentProvider ?? "tlpe"
 	const qrStale = status?.qrStale ?? false
 	const extensionPending = status?.extensionPaymentPending === true
@@ -349,7 +350,7 @@ export function MeetingPaymentPanel({
 	return (
 		<Card className="border-primary/25 shadow-sm" id="meeting-payment-panel">
 			<CardHeader className="px-3 pb-2">
-				<CardTitle className="text-sm">Pay session fees</CardTitle>
+				<CardTitle className="text-sm">{isEnp ? "Session payment" : "Pay session fees"}</CardTitle>
 				<CardDescription className="text-xs leading-relaxed">
 					{paid
 						? "Payment received. The notary can end the session."
@@ -374,15 +375,6 @@ export function MeetingPaymentPanel({
 							) : null}
 						</div>
 						<MeetingFeeBreakdownView breakdown={status.breakdown} className="w-full" />
-						{(status.outstandingCancellationFeePhp ?? 0) > 0 ? (
-							<p className="text-muted-foreground text-xs leading-relaxed">
-								+ {formatFeePhp(status.outstandingCancellationFeePhp!)} prior cancellation
-								{(status.outstandingCancellationFeeCount ?? 0) > 1
-									? ` fees (${status.outstandingCancellationFeeCount})`
-									: " fee"}{" "}
-								— billed with this payment (no MDR/VAT on this line).
-							</p>
-						) : null}
 						{chargePhp < totalFeePhp ? (
 							<p className="text-muted-foreground text-xs leading-relaxed">
 								{formatFeePhp(totalFeePhp - chargePhp)} is already covered. Pay the remaining{" "}

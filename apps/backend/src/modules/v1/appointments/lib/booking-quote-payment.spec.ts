@@ -47,7 +47,9 @@ describe("meetingOnPlatformAmountDuePhp", () => {
 		expect(meetingOnPlatformAmountDuePhp({ bookingPaymentMethod: "online", chargePhp: 300 })).toBe(
 			300
 		)
-		expect(meetingOnPlatformAmountDuePhp({ bookingPaymentMethod: "cash", chargePhp: 300 })).toBe(300)
+		expect(meetingOnPlatformAmountDuePhp({ bookingPaymentMethod: "cash", chargePhp: 300 })).toBe(
+			300
+		)
 	})
 })
 

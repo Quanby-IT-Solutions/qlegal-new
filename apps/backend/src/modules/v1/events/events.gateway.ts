@@ -28,10 +28,10 @@ import { parseCorsOrigins } from "@/config/cors-origins.config"
 import { env } from "@/config/env.config"
 
 import { EnpPresenceService } from "./enp-presence.service"
-import { ENP_PRESENCE_KEEPALIVE_MS } from "./lib/enp-presence"
 import { EventsWsMetricsService } from "./events-ws.metrics"
 import { dmRoom, sessionRoom, userRoom } from "./events-ws.rooms"
 import { EventsService } from "./events.service"
+import { ENP_PRESENCE_KEEPALIVE_MS } from "./lib/enp-presence"
 
 const joinRoomSchema = z.object({
 	roomId: z.string().uuid(),
@@ -163,9 +163,6 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 		this.metrics.onConnect(userId, client.id)
 		await this.refreshPresence(client, session)
 		this.startPresenceKeepAlive(client)
-		// The room join and presence stamp are done, so a waiting pool upload can
-		// be offered on this connection instead of the next list poll or deck cron.
-		this.eventsService.notifyUserSocketConnected(userId)
 	}
 
 	handleDisconnect(client: Socket): void {

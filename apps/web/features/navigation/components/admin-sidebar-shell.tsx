@@ -6,6 +6,7 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
 	BookOpen01Icon,
+	Calendar03FreeIcons,
 	Chart01Icon,
 	Coupon01FreeIcons,
 	CreditCardIcon,
@@ -17,6 +18,7 @@ import {
 	Shield01FreeIcons,
 	UserCircleFreeIcons,
 	UserGroupIcon,
+	Video01Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { motion } from "motion/react"
@@ -97,6 +99,7 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/admin/notarization-logs": BookOpen01Icon,
 	"/admin/consultation-logs": BookOpen01Icon,
 	"/admin/enp-notarial-books": BookOpen01Icon,
+	"/admin/submit-scp-date": Calendar03FreeIcons,
 	"/admin/compliance": Shield01FreeIcons,
 	"/admin/enb-access": BookOpen01Icon,
 	"/admin/ctc-requests": FileEditIcon,
@@ -106,6 +109,7 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/admin/postpaid-statements": CreditCardIcon,
 	"/admin/vouchers": Coupon01FreeIcons,
 	"/admin/qredit-bank-transfers": CreditCardIcon,
+	"/admin/recording-extensions": Video01Icon,
 	"/admin/tokens": Chart01Icon,
 	"/admin/tickets": FileEditIcon,
 	"/admin/sales-leads": Message01FreeIcons,
@@ -152,6 +156,7 @@ const adminNavGroups = [
 			"/admin/notarization-logs",
 			"/admin/consultation-logs",
 			"/admin/enp-notarial-books",
+			"/admin/submit-scp-date",
 			"/admin/compliance",
 			"/admin/enb-access",
 			"/admin/ctc-requests",
@@ -166,6 +171,7 @@ const adminNavGroups = [
 			"/admin/postpaid-statements",
 			"/admin/vouchers",
 			"/admin/qredit-bank-transfers",
+			"/admin/recording-extensions",
 			"/admin/tokens",
 			"/admin/session-usage",
 			"/admin/doconchain-credits",
@@ -339,7 +345,9 @@ function AdminAccountMenu({
 				</Avatar>
 				<div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
 					<p className="truncate text-sm leading-tight font-medium">{accountName}</p>
-					<p className="text-muted-foreground truncate text-[0.6875rem] leading-tight">{accountEmail}</p>
+					<p className="text-muted-foreground truncate text-[0.6875rem] leading-tight">
+						{accountEmail}
+					</p>
 				</div>
 			</DropdownMenuTrigger>
 			<DropdownMenuContent side="right" align="end" className="w-64">

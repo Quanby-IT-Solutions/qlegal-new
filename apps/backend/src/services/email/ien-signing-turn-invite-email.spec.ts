@@ -39,4 +39,11 @@ describe("buildIenSigningTurnInviteEmail", () => {
 		expect(html).toContain("Verify presence &amp; sign document")
 		expect(html).not.toContain("Join session")
 	})
+
+	it("tells the signer the same link is in QChat (SE-6)", () => {
+		const { html, text } = buildIenSigningTurnInviteEmail({ ...base, role: "principal" })
+
+		expect(text).toContain("Your session link is also in QChat")
+		expect(html).toContain("Your session link is also in QChat")
+	})
 })

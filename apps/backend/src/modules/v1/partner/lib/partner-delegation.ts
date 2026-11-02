@@ -18,7 +18,7 @@ const DELEGATED_ROUTES: readonly DelegatedRoute[] = [
 	{ methods: "*", pattern: /^\/quicksign(\/.*)?$/ },
 	{ methods: "*", pattern: /^\/appointments(\/.*)?$/ },
 	{ methods: "*", pattern: /^\/sessions(\/.*)?$/ },
-	{ methods: "*", pattern: /^\/wallet(?!\/request-refund)(\/.*)?$/ },
+	{ methods: "*", pattern: /^\/wallet(\/.*)?$/ },
 	{ methods: "*", pattern: /^\/tokens(\/.*)?$/ },
 	{ methods: "*", pattern: /^\/signed(\/.*)?$/ },
 	{ methods: "*", pattern: /^\/verify(\/.*)?$/ },

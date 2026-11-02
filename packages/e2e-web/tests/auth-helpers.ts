@@ -6,9 +6,7 @@ import { expect, type Page } from "@playwright/test"
  * are omitted from the accessibility name in Chromium.
  */
 export function loginHeading(page: Page) {
-	return page
-		.getByTestId("auth-heading")
-		.or(page.locator("h1").filter({ hasText: /sign in to/i }))
+	return page.getByTestId("auth-heading").or(page.locator("h1").filter({ hasText: /sign in to/i }))
 }
 
 export function registerHeading(page: Page) {

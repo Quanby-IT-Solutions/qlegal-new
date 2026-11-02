@@ -303,8 +303,8 @@ export function AdminSalesLeadDetailContent({
 							<p className="text-sm font-semibold">Enterprise firm setup</p>
 							<p className="text-muted-foreground text-sm leading-relaxed">
 								This inquiry came from Enterprise account signup. After sales follow-up, a
-								superadmin creates the firm in Enterprise Management — then the firm admin activates via
-								the set-password invite email.
+								superadmin creates the firm in Enterprise Management — then the firm admin activates
+								via the set-password invite email.
 							</p>
 							<p className="text-muted-foreground text-xs">
 								Use firm name &quot;{lead.companyName}&quot;, admin name &quot;{lead.firstName}{" "}

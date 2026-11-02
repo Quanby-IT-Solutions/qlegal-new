@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { describe, expect, it, vi } from "vitest"
 import { format, parseISO } from "date-fns"
+import { describe, expect, it, vi } from "vitest"
 
 import type { Appointment } from "@repo/contracts"
 
@@ -9,6 +9,7 @@ import { ClientAppointmentCard } from "./client-appointment-card"
 
 vi.mock("@/features/edst/api/edst.hooks", () => ({
 	useSessionStartBlockedByEdst: () => false,
+	useSessionStartBlockedByUnreviewedDetails: () => false,
 }))
 
 vi.mock("./appointment-quote-payment-hold-notice", () => ({
@@ -115,7 +116,7 @@ describe("ClientAppointmentCard", () => {
 		).toBeVisible()
 	})
 
-	it("shows the ENP change panel before wallet credit notice on pending reassignment", () => {
+	it("shows the ENP change panel on pending reassignment", () => {
 		render(
 			<ClientAppointmentCard
 				appointment={appointment({
@@ -198,7 +199,8 @@ describe("ClientAppointmentCard", () => {
 		)
 
 		expect(screen.getByText("Payment status")).toBeVisible()
-		expect(screen.getByText(/available in your wallet/i)).toBeVisible()
+		expect(screen.getByText(/is not returned/i)).toBeVisible()
+		expect(screen.queryByText(/available in your wallet/i)).not.toBeInTheDocument()
 		expect(screen.queryByText("saved for your next booking")).not.toBeInTheDocument()
 		expect(screen.queryByText("How to use your credit")).not.toBeInTheDocument()
 		expect(screen.queryByRole("link", { name: "Book appointment" })).not.toBeInTheDocument()

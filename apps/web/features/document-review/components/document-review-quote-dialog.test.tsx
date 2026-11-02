@@ -267,6 +267,60 @@ describe("DocumentReviewQuoteDialog", () => {
 		})
 	})
 
+	it("shows per-party signing status and the client as principal, not the ENP", () => {
+		render(
+			<DocumentReviewQuoteDialog
+				request={
+					{
+						...requestFixture,
+						enpName: "New Testing",
+						clientName: "clients Testing",
+						signingMode: "pre_signed",
+						files: [
+							{
+								...requestFixture.files[0],
+								signingMode: "pre_signed",
+								sessionSignerRoles: ["enp"],
+								sessionSignerSlots: [],
+								clientSigningDetails: {
+									mode: "pre_signed",
+									partyStructure: "multiple",
+									principalCapacity: "individual",
+									parties: [
+										{
+											partyIndex: 0,
+											name: "clients Testing",
+											role: "enp",
+											signingStatus: "pre_signed",
+											signedAt: "2026-10-01",
+											signedLocation: "Manila",
+										},
+										{
+											partyIndex: 1,
+											name: "Ana Reyes",
+											role: "witness",
+											signingStatus: "to_sign",
+											signedAt: null,
+											signedLocation: null,
+										},
+									],
+								},
+							},
+						],
+					} as unknown as DocumentReviewRequest
+				}
+				open
+				onOpenChange={vi.fn()}
+			/>
+		)
+
+		expect(screen.getByText(/clients Testing — Principal — Manila/)).toBeVisible()
+		expect(screen.getByText("Pre-signed")).toBeVisible()
+		expect(screen.getByText("To sign")).toBeVisible()
+		expect(screen.queryByText("ENP — New Testing")).not.toBeInTheDocument()
+		expect(screen.queryByText("Signed")).not.toBeInTheDocument()
+	})
+
 	it("shows a removed document and its reason to the client", () => {
 		render(
 			<DocumentReviewQuoteDialog

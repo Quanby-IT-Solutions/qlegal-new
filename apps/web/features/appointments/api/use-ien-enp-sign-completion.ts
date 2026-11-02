@@ -183,13 +183,7 @@ export function useIenEnpSignCompletion(
 
 		toast.info(SIGN_NOT_FINISHED_MSG)
 		signMarkTriggeredRef.current = false
-	}, [
-		clearSignWatchers,
-		documentId,
-		meetingId,
-		queryClient,
-		refetchDocumentSigners,
-	])
+	}, [clearSignWatchers, documentId, meetingId, queryClient, refetchDocumentSigners])
 
 	const openEnpSigningTab = React.useCallback(
 		(signUrl: string) => {

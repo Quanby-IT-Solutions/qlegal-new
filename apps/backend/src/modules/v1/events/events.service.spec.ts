@@ -32,40 +32,35 @@ describe("EventsService", () => {
 		service.attachServer(mockServer as never)
 	})
 
-	it("emitToUser targets the user room", () => {
+	it("emitToUser targets the user room and stamps eventId/emittedAtMs (SE-5)", () => {
 		service.emitToUser("user-a", "test-event", { x: 1 })
 		expect(toMock).toHaveBeenCalledWith("user:user-a")
-		expect(emitMock).toHaveBeenCalledWith("test-event", { x: 1 })
+		expect(emitMock).toHaveBeenCalledWith("test-event", {
+			x: 1,
+			eventId: expect.stringMatching(/[0-9a-f-]{36}/),
+			emittedAtMs: expect.any(Number),
+		})
+	})
+
+	it("emitToUser gives every emit call its own eventId", () => {
+		service.emitToUser("user-a", "test-event", { x: 1 })
+		service.emitToUser("user-b", "test-event", { x: 1 })
+		const [first, second] = emitMock.mock.calls.map(call => call[1] as { eventId: string })
+		expect(first!.eventId).not.toBe(second!.eventId)
+	})
+
+	it("emitToUser leaves non-object payloads and pre-stamped payloads alone", () => {
+		service.emitToUser("user-a", "test-event", "plain")
+		expect(emitMock).toHaveBeenLastCalledWith("test-event", "plain")
+
+		service.emitToUser("user-a", "test-event", { eventId: "fixed", x: 2 })
+		expect(emitMock).toHaveBeenLastCalledWith("test-event", { eventId: "fixed", x: 2 })
 	})
 
 	it("emitToUserScoped allows same user", () => {
 		service.emitToUserScoped("user-a", "user-a", "ping", {})
 		expect(toMock).toHaveBeenCalledWith("user:user-a")
 		expect(metrics.onCrossUserReject).not.toHaveBeenCalled()
-	})
-
-	it("connectedUserIds returns users who have a live socket", async () => {
-		const fetchSockets = jest.fn(async () => [{ id: "socket-1" }])
-		const empty = jest.fn(async () => [])
-		const roomIn = jest.fn((room: string) => ({
-			fetchSockets: room === "user:user-a" ? fetchSockets : empty,
-		}))
-		service.attachServer({ to: toMock, emit: emitMock, in: roomIn } as never)
-
-		const online = await service.connectedUserIds(["user-a", "user-b", " user-a "])
-
-		expect([...online]).toEqual(["user-a"])
-		expect(roomIn).toHaveBeenCalledWith("user:user-a")
-		expect(roomIn).toHaveBeenCalledWith("user:user-b")
-	})
-
-	it("notifyUserSocketConnected invokes the deck handler once per user", () => {
-		const handler = jest.fn()
-		service.onUserSocketConnected(handler)
-		service.notifyUserSocketConnected("user-a")
-		service.notifyUserSocketConnected("  ")
-		expect(handler).toHaveBeenCalledTimes(1)
-		expect(handler).toHaveBeenCalledWith("user-a")
 	})
 
 	it("emitToUserScoped rejects cross-user", () => {

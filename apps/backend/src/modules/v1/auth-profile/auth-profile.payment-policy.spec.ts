@@ -16,14 +16,14 @@ describe("ENP payment cancellation policy storage", () => {
 			"enpPatch.paymentCancellationPolicy = data.paymentCancellationPolicy.trim() || null"
 		)
 		expect(service).toContain("paymentCancellationPolicy: enpRow.paymentCancellationPolicy ?? null")
-		expect(service).toContain("paymentCancellationPolicy: enpRow?.paymentCancellationPolicy ?? null")
+		expect(service).toContain(
+			"paymentCancellationPolicy: enpRow?.paymentCancellationPolicy ?? null"
+		)
 		expect(service).toContain("paymentCancellationPolicy: null")
 	})
 
 	it("adds a nullable text column idempotently", () => {
-		expect(migration).toContain(
-			'ADD COLUMN IF NOT EXISTS "payment_cancellation_policy" text'
-		)
+		expect(migration).toContain('ADD COLUMN IF NOT EXISTS "payment_cancellation_policy" text')
 		expect(migration).not.toContain("NOT NULL")
 	})
 })

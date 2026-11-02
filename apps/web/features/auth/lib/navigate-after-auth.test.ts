@@ -1,6 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
-
 import type { AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import {
 	POST_LOGIN_REDIRECT_COOKIE,
@@ -40,7 +39,8 @@ function clearStoredRedirect() {
 	document.cookie = `${POST_LOGIN_REDIRECT_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax`
 }
 
-const BOOKING_PATH = "/book-appointments?enpId=enp-1&enpName=Atty.+Test&upload=1&schedule=2026-10-26T09:30"
+const BOOKING_PATH =
+	"/book-appointments?enpId=enp-1&enpName=Atty.+Test&upload=1&schedule=2026-10-26T09:30"
 
 describe("navigateToMfa", () => {
 	beforeEach(() => {

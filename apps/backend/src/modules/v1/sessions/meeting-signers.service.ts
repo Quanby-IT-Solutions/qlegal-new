@@ -23,8 +23,8 @@ import {
 import {
 	appointmentDocuments,
 	appointments,
-	documentReviewRequestFiles,
 	clientProfiles,
+	documentReviewRequestFiles,
 	enpProfiles,
 	meetingSignatureRequests,
 	quicksignProjects,
@@ -36,7 +36,6 @@ import {
 } from "@repo/db/schema"
 
 import { createDoconchainProjectWithEnbStamp } from "@/services/doconchain/create-doconchain-project-with-enb-stamp"
-import { notarialActReplacesFilenameJurat } from "@/utils/doconchain-notarial-template"
 import {
 	DOCONCHAIN_DOCUMENT_DECLINED_MESSAGE,
 	DOCONCHAIN_SIGNATURE_NOT_FINISHED_MESSAGE,
@@ -99,7 +98,6 @@ import { RegistryService } from "@/modules/v1/registry/registry.service"
 import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 import { canPrepareMeetingSigning } from "@/modules/v1/sessions/lib/can-prepare-meeting-signing"
 import { pinHybridUploaderFirst } from "@/modules/v1/sessions/lib/hybrid-uploader-first"
-import { SessionSignerQueueService } from "@/modules/v1/sessions/session-signer-queue.service"
 import {
 	getMeetingClientKycIdForEnp,
 	openMeetingClientKycImageForEnp,
@@ -124,6 +122,8 @@ import {
 	hasFreshEnpPresenceAnchor,
 	isPresenceGateOpenForUser,
 } from "@/modules/v1/sessions/session-presence.service"
+import { SessionSignerQueueService } from "@/modules/v1/sessions/session-signer-queue.service"
+import { notarialActReplacesFilenameJurat } from "@/utils/doconchain-notarial-template"
 
 import {
 	isReviewManagedAppointment,
@@ -2786,14 +2786,12 @@ export class MeetingSignersService {
 		if (unsignedAfter.total < unsignedBefore.total) {
 			this.scheduleProgressiveEnbSync(args.appointmentId, args.documentId)
 			void this.emitMeetingSigningUpdated(args.appointmentId, args.documentId)
-			void this.meetingEnbSigning
-				.finalizeDoconchainIenAfterEnpSeal(args.appointmentId)
-				.catch(e => {
-					const msg = e instanceof Error ? e.message : String(e)
-					this.log.warn(
-						`IEN finalize after DocOnChain webhook appointment=${args.appointmentId}: ${msg.slice(0, 200)}`
-					)
-				})
+			void this.meetingEnbSigning.finalizeDoconchainIenAfterEnpSeal(args.appointmentId).catch(e => {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(
+					`IEN finalize after DocOnChain webhook appointment=${args.appointmentId}: ${msg.slice(0, 200)}`
+				)
+			})
 		}
 		if (unsignedAfter.parties > 0) {
 			this.log.warn(

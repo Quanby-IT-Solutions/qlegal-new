@@ -3,7 +3,7 @@
 import * as React from "react"
 import { toast } from "sonner"
 
-import type { UserProfile } from "@repo/contracts"
+import { formatFeesCharged, type UserProfile } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import {
@@ -40,8 +40,12 @@ function bookStatus(act: RegistryAct): string {
 	return "notarized"
 }
 
-function formatFee(fee: number): string {
-	return fee.toLocaleString("en-PH", { style: "currency", currency: "PHP" })
+function formatFee(act: RegistryAct): string {
+	return formatFeesCharged({
+		feePhp: act.quotedFeePhp === undefined ? act.fee : act.quotedFeePhp,
+		edstAmountPhp: act.edstAmountPhp,
+		positiveFeeLabel: act.fee.toLocaleString("en-PH", { style: "currency", currency: "PHP" }),
+	})
 }
 
 export function AdminEnpNotarialBooksContent() {
@@ -52,9 +56,7 @@ export function AdminEnpNotarialBooksContent() {
 	const books = booksQ.data ?? []
 	const rows = React.useMemo(() => {
 		const acts = bookQ.data?.acts ?? []
-		return acts
-			.map(mapApiRegistryActToRow)
-			.sort((a, b) => a.registryNo.localeCompare(b.registryNo))
+		return acts.map(mapApiRegistryActToRow).sort((a, b) => a.registryNo.localeCompare(b.registryNo))
 	}, [bookQ.data?.acts])
 
 	const handleExport = React.useCallback(() => {
@@ -124,9 +126,12 @@ export function AdminEnpNotarialBooksContent() {
 			</div>
 
 			{booksQ.isError ? (
-				<p className="text-destructive text-sm">Could not load the ENP list.</p>
+				<p className="text-destructive text-sm">
+					Could not load the ENP list.
+					{booksQ.error instanceof Error && booksQ.error.message ? ` ${booksQ.error.message}` : ""}
+				</p>
 			) : null}
-			{!booksQ.isLoading && books.length === 0 ? (
+			{booksQ.isSuccess && books.length === 0 ? (
 				<p className="text-muted-foreground text-sm">No ENP notarial books yet.</p>
 			) : null}
 			{bookQ.isLoading ? <p className="text-muted-foreground text-sm">Loading the book…</p> : null}
@@ -168,7 +173,7 @@ export function AdminEnpNotarialBooksContent() {
 											<TableCell>
 												{act.principals.map(principal => principal.name).join(", ") || "—"}
 											</TableCell>
-											<TableCell>{formatFee(act.fee)}</TableCell>
+											<TableCell>{formatFee(act)}</TableCell>
 											<TableCell>{bookStatus(act)}</TableCell>
 										</TableRow>
 									))

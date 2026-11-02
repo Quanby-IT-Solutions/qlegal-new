@@ -31,9 +31,7 @@ function chain(result: () => unknown, onFrom?: (table: unknown) => void) {
 		return node
 	})
 	node.then = (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) =>
-		Promise.resolve()
-			.then(result)
-			.then(resolve, reject)
+		Promise.resolve().then(result).then(resolve, reject)
 	return node
 }
 
@@ -165,12 +163,7 @@ function makeService() {
 		{} as never,
 		{} as never,
 		{} as never,
-		{} as never,
-		{
-			touchFromSession: jest.fn(async () => undefined),
-			touchHeartbeat: jest.fn(async () => undefined),
-			liveWorkspaceByUser: jest.fn(async () => new Map<string, string>()),
-		} as never
+		{} as never
 	)
 	const internals = service as unknown as Record<
 		| "userIsCertifiedEnp"
@@ -498,7 +491,9 @@ describe("secretary createOnBehalfOfClient direct booking", () => {
 		const result = await service.cancel({ userId: "client-1" } as never, "rev-1")
 
 		expect(internals.releaseUploadToOpenPool).not.toHaveBeenCalled()
-		expect(state.updates.find(update => update.table === documentReviewRequests)?.values).toMatchObject({
+		expect(
+			state.updates.find(update => update.table === documentReviewRequests)?.values
+		).toMatchObject({
 			status: "cancelled",
 		})
 		expect(result).toMatchObject({ status: "cancelled" })

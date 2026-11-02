@@ -14,21 +14,22 @@ import {
 	defaultSessionSignerRoles,
 	defaultSessionSignerRolesForSigningMode,
 	EDST_REQUIRED_FOR_ACT_MESSAGE,
-	normalizeEdstAtcCode,
-	parseEdstAmountPhp,
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
 	FEE_REMARKS_REQUIRED_MESSAGE,
 	MEETING_ADDRESS_MIN_LENGTH,
 	migrateSessionSignerSlotsToSigningMode,
 	minEdstCountForNotarialAct,
+	normalizeEdstAtcCode,
 	notarialActRateFor,
 	notarialActRequiresEdst,
+	parseEdstAmountPhp,
 	parseQuotedFeePhp,
 	pickSessionSignerRolesForEstimate,
 	resolveQuotedFeeAndEdst,
 	rolesFromSessionSignerSlots,
 	seedQuotedFeePhp,
 	sessionSignerDisplayNames,
+	sessionSignerRolesFromDocumentSigning,
 	sessionSignerSlotsFromRoles,
 	sessionUsesVideoMeeting,
 	syncEnpScheduledAtFromNonEnpSigners,
@@ -41,6 +42,7 @@ import {
 	type SigningMode,
 } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { DocumentInstrumentSelect } from "@/core/components/document-instrument-select"
 import { Button } from "@/core/components/ui/button"
 import {
@@ -61,7 +63,6 @@ import {
 	TooltipProvider,
 	TooltipTrigger,
 } from "@/core/components/ui/tooltip"
-import { brand } from "@/core/brand/brand"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { HIDE_SCHEDULE_TIMES, scheduleSlotsNow } from "@/core/lib/schedule-visibility"
 import {
@@ -109,6 +110,7 @@ import {
 	useSendDocumentReviewQuoteMutation,
 	type DocumentReviewRequest as ReviewRequest,
 } from "../api/document-review.hooks"
+import { clientRequestedScheduleSentence } from "../lib/client-requested-time"
 import { NOTARIZATION_TYPE_OPTIONS } from "../lib/constants"
 import {
 	clampConsultationDurationMinutes,
@@ -116,7 +118,6 @@ import {
 	formatConsultationDurationLabel,
 	stepConsultationDurationMinutes,
 } from "../lib/consultation-duration"
-import { clientRequestedScheduleSentence } from "../lib/client-requested-time"
 import { isFutureSlot, isSameSlot } from "../lib/consultation-schedule"
 import { downloadReviewFile } from "../lib/review-file-actions"
 import { resetReviewerConfirmations } from "../lib/reviewer-confirmation-state"
@@ -373,65 +374,78 @@ export function SendReviewQuoteDialog({
 		const rates = JSON.parse(actRatesKey) as NotarialActRates
 		const initialAct = (request.notarizationType ?? defaultAct) as NotarizationType
 		setLines(
-			request.files.filter(f => !f.removedAt && !f.removedReason?.trim()).map(f => {
-				const clientDocumentType = f.clientDocumentType?.trim() || f.documentType?.trim() || null
-				const configured = documentTypeOptions.find(
-					option => option.value === f.enpDocumentTypeId || option.name === clientDocumentType
-				)
-				const selection =
-					configured?.value ??
-					(documentTypeOptions.some(option => option.value === clientDocumentType)
-						? (clientDocumentType ?? "")
-						: clientDocumentType
-							? DOCUMENT_INSTRUMENT_OTHER_VALUE
-							: "")
-				const signingMode = f.clientSigningMode ?? f.signingMode ?? "live"
-				const signerCount = f.expectedSessionSignerCount ?? 2
-				const scheduledAt = seededAt ?? new Date().toISOString()
-				const savedSlots =
-					f.sessionSignerSlots && f.sessionSignerSlots.length === signerCount
-						? f.sessionSignerSlots
-						: sessionSignerSlotsFromRoles(
-								defaultSessionSignerRolesForSigningMode(signingMode, signerCount),
-								scheduledAt
+			request.files
+				.filter(f => !f.removedAt && !f.removedReason?.trim())
+				.map(f => {
+					const clientDocumentType = f.clientDocumentType?.trim() || f.documentType?.trim() || null
+					const configured = documentTypeOptions.find(
+						option => option.value === f.enpDocumentTypeId || option.name === clientDocumentType
+					)
+					const selection =
+						configured?.value ??
+						(documentTypeOptions.some(option => option.value === clientDocumentType)
+							? (clientDocumentType ?? "")
+							: clientDocumentType
+								? DOCUMENT_INSTRUMENT_OTHER_VALUE
+								: "")
+					const signingMode = f.clientSigningMode ?? f.signingMode ?? "live"
+					const derivedRoles = f.clientSigningDetails
+						? sessionSignerRolesFromDocumentSigning({
+								mode: signingMode,
+								parties: f.clientSigningDetails.parties,
+							})
+						: defaultSessionSignerRolesForSigningMode(
+								signingMode,
+								f.expectedSessionSignerCount ?? 2
 							)
-				const seededSlots = seededAt
-					? savedSlots.map(slot =>
-							slot.role === "principal" ? { ...slot, scheduledAt: seededAt } : slot
-						)
-					: savedSlots
-				const sessionSignerSlots = isConsultation
-					? seededSlots
-					: alignLiveSlotsToHybridParticipants(seededSlots, signingMode, hybridParticipants)
-				return {
-					fileObjectId: f.fileObjectId,
-					label: f.displayName ?? f.fileObjectId.slice(0, 8),
-					notarizationType: initialAct,
-					feePhp: String(
-						isConsultation
-							? seedQuotedFeePhp(
-									typeof request.quoteFeePhp === "number" && request.quoteFeePhp > 0
-										? request.quoteFeePhp
-										: 0,
-									0
+					const signerCount = f.expectedSessionSignerCount ?? derivedRoles.length
+					const scheduledAt = seededAt ?? new Date().toISOString()
+					const savedSlots =
+						f.sessionSignerSlots && f.sessionSignerSlots.length === signerCount
+							? f.sessionSignerSlots
+							: sessionSignerSlotsFromRoles(
+									derivedRoles.length === signerCount
+										? derivedRoles
+										: defaultSessionSignerRolesForSigningMode(signingMode, signerCount),
+									scheduledAt
 								)
-							: seedQuotedFeePhp(notarialActRateFor(rates, initialAct) ?? 0, 0)
-					),
-					feeRemarks: f.feeRemarks?.trim() ?? "",
-					documentType: clientDocumentType ?? configured?.name ?? "",
-					documentTypeSelection: selection,
-					enpDocumentTypeId:
-						configured?.value === f.enpDocumentTypeId ? f.enpDocumentTypeId : undefined,
-					signingMode,
-					sessionSignerSlots,
-					edstCount: defaultEdstCountForNotarialAct(initialAct),
-					edstAmountPhp: "",
-					edstAtcCode: "",
-					documentTypeConfirmed: false,
-					signingStatusConfirmed: false,
-					purposeOfNotarization: f.purposeOfNotarization?.trim() ?? "",
-				}
-			})
+					const seededSlots = seededAt
+						? savedSlots.map(slot =>
+								slot.role === "principal" ? { ...slot, scheduledAt: seededAt } : slot
+							)
+						: savedSlots
+					const sessionSignerSlots = isConsultation
+						? seededSlots
+						: alignLiveSlotsToHybridParticipants(seededSlots, signingMode, hybridParticipants)
+					return {
+						fileObjectId: f.fileObjectId,
+						label: f.displayName ?? f.fileObjectId.slice(0, 8),
+						notarizationType: initialAct,
+						feePhp: String(
+							isConsultation
+								? seedQuotedFeePhp(
+										typeof request.quoteFeePhp === "number" && request.quoteFeePhp > 0
+											? request.quoteFeePhp
+											: 0,
+										0
+									)
+								: seedQuotedFeePhp(notarialActRateFor(rates, initialAct) ?? 0, 0)
+						),
+						feeRemarks: f.feeRemarks?.trim() ?? "",
+						documentType: clientDocumentType ?? configured?.name ?? "",
+						documentTypeSelection: selection,
+						enpDocumentTypeId:
+							configured?.value === f.enpDocumentTypeId ? f.enpDocumentTypeId : undefined,
+						signingMode,
+						sessionSignerSlots,
+						edstCount: defaultEdstCountForNotarialAct(initialAct),
+						edstAmountPhp: "",
+						edstAtcCode: "",
+						documentTypeConfirmed: false,
+						signingStatusConfirmed: false,
+						purposeOfNotarization: f.purposeOfNotarization?.trim() ?? "",
+					}
+				})
 		)
 		setConsultationFeePhp(
 			typeof request.quoteFeePhp === "number" && request.quoteFeePhp > 0
@@ -910,10 +924,7 @@ export function SendReviewQuoteDialog({
 		.join(" ")
 		.trim()
 	const quoteEnpName =
-		request?.enpName?.trim() ||
-		profileEnpName ||
-		profileQ.data?.name?.trim() ||
-		null
+		request?.enpName?.trim() || profileEnpName || profileQ.data?.name?.trim() || null
 	const hybridParticipantLabels = (hybridParticipants ?? []).map(participant => participant.email)
 	const enpVatRegistered = profileQ.data?.vatRegistrationType === "vat"
 	const quotedClientTotalPhp = computeQuotationPesoPreview({
@@ -927,15 +938,12 @@ export function SendReviewQuoteDialog({
 	const needsPaymentChannel = clientPaysOnPlatform
 	/** Keep Cash/External visible even when billing is selected so the ENP can switch back. */
 	const showOutrightPayments = totalPhp > 0
-	const showPaymentFields =
-		showOutrightPayments || totalPhp === 0 || isArrangementChannel
+	const showPaymentFields = showOutrightPayments || totalPhp === 0 || isArrangementChannel
 	const esnappedBlocked = useEsnappedQuoteBlocked(
 		needsPaymentChannel && paymentChannel.channel === "altpaynet"
 	)
 	const feeFieldHelper = ZERO_PLATFORM_FEE_HELPER
-	const documentFeeLabel = isConsultationQuote
-		? "Consultation fee (PHP)"
-		: "Fee (PHP)"
+	const documentFeeLabel = isConsultationQuote ? "Consultation fee (PHP)" : "Fee (PHP)"
 	const consultationFeeLabel = "Consultation fee (PHP)"
 	const quoteBlockers = React.useMemo(() => {
 		if (!request) return []
@@ -1036,7 +1044,7 @@ export function SendReviewQuoteDialog({
 		<>
 			<Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
 				<DialogContent className="flex max-h-[90vh] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
-					<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6 py-5">
+					<div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-6 py-5">
 						<DialogHeader className="space-y-2 pb-1 text-left">
 							<DialogTitle className="text-lg">{draft?.title ?? "Send quote"}</DialogTitle>
 							<DialogDescription className="leading-relaxed">
@@ -1189,7 +1197,7 @@ export function SendReviewQuoteDialog({
 													>
 														<div className="flex items-start justify-between gap-3 border-b pb-3">
 															<div className="min-w-0 space-y-1">
-																<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+																<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 																	Document {index + 1}
 																</p>
 																<p className="truncate text-sm font-medium" title={line.label}>
@@ -1404,8 +1412,7 @@ export function SendReviewQuoteDialog({
 																	}
 																/>
 																<p className="text-muted-foreground text-xs">
-																	{				line.edstCount > 0 &&
-																	parseEdstAmountPhp(line.edstAmountPhp) > 0
+																	{line.edstCount > 0 && parseEdstAmountPhp(line.edstAmountPhp) > 0
 																		? `DST (${formatPhpLabel(parseEdstAmountPhp(line.edstAmountPhp))}) stays on the document. ${feeFieldHelper}`
 																		: feeFieldHelper}
 																</p>
@@ -1498,6 +1505,9 @@ export function SendReviewQuoteDialog({
 																	parties={lineFile?.clientSigningDetails?.parties ?? []}
 																	signingMode={line.signingMode}
 																	expectedSessionSignerCount={line.sessionSignerSlots.length}
+																	notarizationMode={
+																		lineFile?.clientSigningDetails?.notarizationMode ?? null
+																	}
 																/>
 															</>
 														) : null}
@@ -1766,7 +1776,6 @@ export function SendReviewQuoteDialog({
 									<span className="text-foreground text-base font-semibold tabular-nums">
 										{formatPhpLabel(0)}
 									</span>
-									
 								</>
 							) : (
 								<>

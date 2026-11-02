@@ -4,9 +4,9 @@
  */
 import "dotenv/config"
 
+import { createDBClient } from "../src/client.js"
 import { getEnbBackupDb } from "../src/enb-backup/client.js"
 import { enbBackupRegistryActs } from "../src/enb-backup/schema.js"
-import { createDBClient } from "../src/client.js"
 import { registryActs } from "../src/schema.js"
 
 async function main() {

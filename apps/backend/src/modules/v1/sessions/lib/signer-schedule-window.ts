@@ -1,16 +1,19 @@
 import type { SessionSignerRole, SessionSignerSlot } from "@repo/contracts"
 
-/** Map meeting signature roles onto session signer slot roles. */
-export function sessionRoleFromMeetingSignerRole(
-	role: "notary" | "principal" | "witness" | "enp"
-): SessionSignerRole {
-	if (role === "notary" || role === "enp") return "enp"
-	return role
+/**
+ * Map meeting and signing-party roles onto session signer slot roles.
+ * An added client is a principal. An added ENP shares the notary seat.
+ */
+export function sessionRoleFromMeetingSignerRole(role: string): SessionSignerRole {
+	const value = role.trim().toLowerCase()
+	if (value === "notary" || value === "enp") return "enp"
+	if (value === "witness") return "witness"
+	return "principal"
 }
 
 export function findSignerSlotScheduledAt(args: {
 	slots: SessionSignerSlot[] | null | undefined
-	role: "notary" | "principal" | "witness" | "enp"
+	role: string
 	/** Prefer the Nth matching role when multiple principals/witnesses exist. */
 	occurrenceIndex?: number
 }): string | null {

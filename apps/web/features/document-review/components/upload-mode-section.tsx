@@ -93,6 +93,7 @@ export function UploadModeSection({
 	hybridParticipants,
 	onHybridParticipantsChange,
 	hybridParticipantsDisabled = false,
+	purposeOnly = false,
 }: {
 	appointmentPurpose: WizardAppointmentPurpose
 	sessionMode: WizardSessionMode | null
@@ -115,6 +116,11 @@ export function UploadModeSection({
 	hybridParticipants?: HybridParticipant[]
 	onHybridParticipantsChange?: (next: HybridParticipant[]) => void
 	hybridParticipantsDisabled?: boolean
+	/**
+	 * FEAT-033 notarization Step 2: each document picks its own mode, so only the
+	 * Notarization / Consultation choice is shown here (nothing when it is fixed).
+	 */
+	purposeOnly?: boolean
 }) {
 	const effectivePurpose = lockedPurpose ?? appointmentPurpose
 	const sessionModeOptions = reviewSessionModesForPurpose(effectivePurpose)
@@ -127,6 +133,25 @@ export function UploadModeSection({
 			? "Select Mode of Consultation"
 			: "Select Mode of Notarization"
 
+	if (purposeOnly) {
+		if (lockedToConsultationRen || lockedToNotarizationRen || lockedPurpose) return null
+		return (
+			<section className="space-y-3">
+				<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Service</p>
+				<div className="grid gap-2 sm:grid-cols-2">
+					{APPOINTMENT_PURPOSE_OPTIONS.map(option => (
+						<ChoiceCard
+							key={option.value}
+							selected={appointmentPurpose === option.value}
+							title={option.label}
+							onClick={() => onAppointmentPurposeChange(option.value)}
+						/>
+					))}
+				</div>
+			</section>
+		)
+	}
+
 	if (lockedToConsultationRen || lockedToNotarizationRen) {
 		return (
 			<section id={tourAnchors.notarizationMode} className="space-y-3">
@@ -135,13 +160,16 @@ export function UploadModeSection({
 					Mode of {lockedToNotarizationRen ? "Notarization" : "Consultation"}
 				</p>
 				<div className="border-primary/25 bg-primary/5 space-y-2 rounded-xl border px-4 py-3">
+					{/* REN names remote notarization; a consultation is just a remote video session. */}
 					<p className="text-sm font-semibold tracking-tight">
-						{lockedToNotarizationRen ? "Notarization" : "Consultation"} &middot; Remote (REN)
+						{lockedToNotarizationRen
+							? "Notarization · Remote (REN)"
+							: "Consultation · Remote video"}
 					</p>
 					<p className="text-muted-foreground text-xs leading-relaxed">
 						{lockedToNotarizationRen
 							? "Upload your document for remote notarization with your selected ENP."
-							: "Consultations are remote (REN) video sessions. In-person (IEN) is not available for consultations."}
+							: "Consultations are remote video sessions. In-person meetings are not available for consultations."}
 					</p>
 				</div>
 				<SharedSessionAdmissionNotice />

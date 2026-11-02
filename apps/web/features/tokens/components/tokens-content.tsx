@@ -91,7 +91,11 @@ function tokensFromPhp(amountPhp: number): number {
 
 const PAYMENT_CHANNEL_OPTIONS: { value: TokenPurchaseChannel; label: string; hint: string }[] = [
 	{ value: "altpaynet", label: "AltPayNet", hint: "Billeroo emails you an invoice" },
-	{ value: "external", label: "Bank transfer to Quanby", hint: "BDO / UnionBank, confirmed by Quanby" },
+	{
+		value: "external",
+		label: "Bank transfer to Quanby",
+		hint: "BDO / UnionBank, confirmed by Quanby",
+	},
 ]
 
 function purchasePresetOptions(selectedPhp: number | null): number[] {
@@ -898,8 +902,8 @@ export function TokensContent({
 						<p className="font-medium">₱{TOKEN_PHP_PER_TOKEN} = 1 Qredit</p>
 						{channel === "external" ? (
 							<p>
-								You&apos;ll pay by bank transfer to Quanby and upload your receipt. Your Qredits
-								are added once {brand.name} confirms the transfer.
+								You&apos;ll pay by bank transfer to Quanby and upload your receipt. Your Qredits are
+								added once {brand.name} confirms the transfer.
 							</p>
 						) : (
 							<>

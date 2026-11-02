@@ -1,4 +1,8 @@
-import { billingPeriodContaining, billingPeriodLabel, previousBillingPeriod } from "./billing-period"
+import {
+	billingPeriodContaining,
+	billingPeriodLabel,
+	previousBillingPeriod,
+} from "./billing-period"
 
 describe("billing period", () => {
 	it("uses Asia/Manila month boundaries", () => {

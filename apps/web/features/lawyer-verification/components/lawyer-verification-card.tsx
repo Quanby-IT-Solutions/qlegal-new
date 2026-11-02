@@ -23,8 +23,8 @@ import {
 } from "@/features/lawyer-verification/api/lawyer-verification.hooks"
 import {
 	LAWYER_DOCUMENT_ACCEPT,
-	type LawyerDocumentPurpose,
 	validateLawyerDocumentFile,
+	type LawyerDocumentPurpose,
 } from "@/features/lawyer-verification/lib/upload-lawyer-document"
 
 const STATUS_BADGE = {
@@ -107,10 +107,9 @@ export function LawyerVerificationCard({ profile }: { profile: UserProfile }) {
 					{badge ? <Badge variant={badge.variant}>{badge.label}</Badge> : null}
 				</div>
 				<CardDescription>
-					Upload your IBP membership card, MCLE certificate, and PTR receipt.
-					Once an admin verifies them, you become a verified lawyer and can offer
-					legal consultations. If you also have a notarial commission, continue
-					filling in the ENP fields to become an ENP.
+					Upload your IBP membership card, MCLE certificate, and PTR receipt. Once an admin verifies
+					them, you become a verified lawyer and can offer legal consultations. If you also have a
+					notarial commission, continue filling in the ENP fields to become an ENP.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="grid gap-4">

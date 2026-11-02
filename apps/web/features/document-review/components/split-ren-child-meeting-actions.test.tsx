@@ -30,7 +30,7 @@ vi.mock("@/services/orpc/client", () => ({
 			get: {
 				queryOptions: ({ input }: { input: { id: string } }) => ({
 					queryKey: ["appointment", input.id],
-					queryFn: async () => appointmentById.get(input.id),
+					queryFn: async () => appointmentById.get(input.id) ?? null,
 				}),
 				key: ({ input }: { input: { id: string } }) => ["appointment", input.id],
 			},

@@ -1,0 +1,170 @@
+import { describe, expect, it } from "vitest"
+
+import {
+	changePartyType,
+	createUploadDocumentDraft,
+	describeUploadDocumentDraftErrors,
+	requestSessionModeFromDrafts,
+	uploadDraftToSigningDetails,
+	validateUploadDocumentDraft,
+	type UploadDocumentDraft,
+} from "./upload-document-draft"
+
+const uploader = { firstName: "Ana", lastName: "Cruz", email: "ana@example.com" }
+
+function multipleDraft(): UploadDocumentDraft {
+	const draft = changePartyType(createUploadDocumentDraft(uploader, null), "multiple")
+	draft.mode = "in_person"
+	draft.signers[0] = { ...draft.signers[0]!, capacity: "individual", signingType: "to_sign" }
+	draft.signers[1] = {
+		...draft.signers[1]!,
+		firstName: "Maria  Clara",
+		middleName: "de la",
+		lastName: "Dela Cruz",
+		email: "Maria@Example.com",
+		role: "witness",
+		signingType: "pre_signed",
+		signedAt: "2026-10-30",
+		signedLocation: "Quezon City",
+	}
+	return draft
+}
+
+describe("upload document draft", () => {
+	it("starts with the uploader as the only, non-removable client signer", () => {
+		const draft = createUploadDocumentDraft(uploader, null)
+		expect(draft.partyType).toBeNull()
+		expect(draft.signers).toHaveLength(1)
+		expect(draft.signers[0]).toMatchObject({ isUploader: true, role: "client" })
+		const multiple = changePartyType(draft, "multiple")
+		expect(multiple.signers).toHaveLength(2)
+		expect(multiple.signers[0]!.isUploader).toBe(true)
+	})
+
+	it("drops hybrid when switching back to a single party", () => {
+		const draft = {
+			...changePartyType(createUploadDocumentDraft(uploader, null), "multiple"),
+			mode: "hybrid" as const,
+		}
+		expect(changePartyType(draft, "individual").mode).toBeNull()
+	})
+
+	it("keys errors to the right signer and field", () => {
+		const draft = changePartyType(createUploadDocumentDraft(uploader, null), "multiple")
+		const errors = validateUploadDocumentDraft(draft, { uploaderEmail: uploader.email })
+		expect(errors.mode).toBeDefined()
+		expect(errors["signers.0.capacity"]).toBeDefined()
+		expect(errors["signers.1.firstName"]).toBeDefined()
+		expect(errors["signers.1.email"]).toBeDefined()
+		expect(errors["signers.0.firstName"]).toBeUndefined()
+		const labels = describeUploadDocumentDraftErrors(draft, errors)
+		expect(labels.some(label => label.startsWith("You:"))).toBe(true)
+		expect(labels.some(label => label.startsWith("Signer 2:"))).toBe(true)
+	})
+
+	it("rejects the uploader's own email and hybrid signers without a method", () => {
+		const draft = multipleDraft()
+		draft.signers[1]!.email = "ana@example.com"
+		draft.mode = "hybrid"
+		const errors = validateUploadDocumentDraft(draft, { uploaderEmail: uploader.email })
+		expect(errors["signers.1.email"]).toMatch(/not yours/)
+		expect(errors["signers.0.method"]).toBeDefined()
+		expect(errors["signers.1.method"]).toBeDefined()
+	})
+
+	it("needs date and location only for pre-signed signers and no capacity for witnesses", () => {
+		const draft = multipleDraft()
+		draft.signers[1]!.signedLocation = ""
+		const errors = validateUploadDocumentDraft(draft, { uploaderEmail: uploader.email })
+		expect(Object.keys(errors)).toEqual(["signers.1.signedLocation"])
+	})
+
+	it("converts to signing details keeping spaces inside names (BUG-016)", () => {
+		const details = uploadDraftToSigningDetails(multipleDraft(), uploader)
+		expect(details.partyStructure).toBe("multiple")
+		expect(details.mode).toBe("pre_signed")
+		expect(details.notarizationMode).toBe("in_person")
+		expect(details.parties).toHaveLength(2)
+		const witness = details.parties[1]!
+		expect(witness.firstName).toContain("Maria")
+		expect(witness.firstName).toContain("Clara")
+		expect(witness.middleName).toBe("de la")
+		expect(witness.lastName).toBe("Dela Cruz")
+		expect(witness.name).toContain("Dela Cruz")
+		expect(witness.email).toBe("maria@example.com")
+		expect(witness.role).toBe("witness")
+		expect(witness.principalCapacity ?? null).toBeNull()
+		expect(details.parties.map(p => p.signingStatus)).toEqual(["to_sign", "pre_signed"])
+		expect(details.parties[0]!.principalCapacity).toBe("individual")
+	})
+
+	it("forces Individual capacity for REN signers and REN documents", () => {
+		const remote = { ...multipleDraft(), mode: "remote" as const }
+		remote.signers[0] = { ...remote.signers[0]!, capacity: null }
+		const errors = validateUploadDocumentDraft(remote, { uploaderEmail: uploader.email })
+		expect(errors["signers.0.capacity"]).toBeUndefined()
+		remote.signers[0]!.capacity = "representative"
+		const details = uploadDraftToSigningDetails(remote, uploader)
+		expect(details.parties[0]!.principalCapacity).toBe("individual")
+		expect(details.principalCapacity).toBe("individual")
+
+		const hybrid = { ...multipleDraft(), mode: "hybrid" as const }
+		hybrid.signers[0] = { ...hybrid.signers[0]!, capacity: "representative", method: "remote" }
+		hybrid.signers[1] = {
+			...hybrid.signers[1]!,
+			role: "client",
+			capacity: null,
+			method: "in_person",
+		}
+		const hybridErrors = validateUploadDocumentDraft(hybrid, { uploaderEmail: uploader.email })
+		expect(hybridErrors["signers.0.capacity"]).toBeUndefined()
+		expect(hybridErrors["signers.1.capacity"]).toBeDefined()
+		hybrid.signers[1]!.capacity = "representative"
+		const hybridDetails = uploadDraftToSigningDetails(hybrid, uploader)
+		expect(hybridDetails.parties.map(p => p.principalCapacity)).toEqual([
+			"individual",
+			"representative",
+		])
+	})
+
+	it("saves a signing type for every signer, single or multiple, and dates only for pre-signed", () => {
+		const live = multipleDraft()
+		live.signers[1] = {
+			...live.signers[1]!,
+			signingType: "to_sign",
+			signedAt: "",
+			signedLocation: "",
+		}
+		expect(uploadDraftToSigningDetails(live, uploader).parties.map(p => p.signingStatus)).toEqual([
+			"to_sign",
+			"to_sign",
+		])
+
+		const single = changePartyType(createUploadDocumentDraft(uploader, null), "individual")
+		single.mode = "in_person"
+		single.signers[0] = { ...single.signers[0]!, capacity: "individual", signingType: "to_sign" }
+		const singleLive = uploadDraftToSigningDetails(single, uploader)
+		expect(singleLive.parties[0]!.signingStatus).toBe("to_sign")
+		expect(singleLive.parties[0]!.signedAt ?? null).toBeNull()
+
+		single.signers[0] = {
+			...single.signers[0]!,
+			signingType: "pre_signed",
+			signedAt: "2026-10-30",
+			signedLocation: "Quezon City",
+		}
+		const singlePre = uploadDraftToSigningDetails(single, uploader)
+		expect(singlePre.parties[0]).toMatchObject({
+			signingStatus: "pre_signed",
+			signedAt: "2026-10-30",
+			signedLocation: "Quezon City",
+		})
+	})
+
+	it("derives the request mode from the documents", () => {
+		const remote = { ...multipleDraft(), mode: "remote" as const }
+		const inPerson = multipleDraft()
+		expect(requestSessionModeFromDrafts([remote, remote])).toBe("remote")
+		expect(requestSessionModeFromDrafts([remote, inPerson])).toBe("hybrid")
+	})
+})

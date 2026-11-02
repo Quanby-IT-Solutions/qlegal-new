@@ -7,14 +7,12 @@
  * Dry run:
  *   DRY_RUN=1 node --import tsx scripts/backfill-qlearn-enp-profiles.mts
  */
-import { config } from "dotenv"
 import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { config } from "dotenv"
 import { Pool } from "pg"
 
-import {
-	buildLmsUpsertInput,
-} from "../src/services/lms/build-lms-upsert-input"
+import { buildLmsUpsertInput } from "../src/services/lms/build-lms-upsert-input"
 import { chunkForLmsBulkUpdate, LMS_BULK_UPDATE_MAX } from "../src/services/lms/lms-bulk-update"
 import type { LmsBulkUpdateUserEntry, LmsKycStatus } from "../src/services/lms/lms.client"
 
@@ -98,8 +96,8 @@ async function postBulk(users: LmsBulkUpdateUserEntry[]): Promise<{
 		method: "POST",
 		headers: {
 			"content-type": "application/json",
-			accept: "application/json",
-			authorization: `Bearer ${apiKey}`,
+			"accept": "application/json",
+			"authorization": `Bearer ${apiKey}`,
 			"x-api-key": apiKey,
 		},
 		body: JSON.stringify({ users }),

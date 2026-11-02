@@ -533,7 +533,7 @@ function renderEnpApprovedClientUploadEmail(vars: Vars, subjectFallback?: string
 		`Hello ${name},`,
 		"",
 		`${enpName} approved "${title}".`,
-		`Accept or deny this ${roleLabel} before they can send a quote:`,
+		`That approval is final. Your ${roleLabel} will send a quote next:`,
 		reviewUrl,
 	].join("\n")
 	return { subject, text }
@@ -552,12 +552,12 @@ function renderClientEnpDecisionEmail(
 	const reason = vars.reason?.trim()
 	const subject =
 		subjectFallback ??
-		(accepted ? "The client accepted you for their upload" : "The client chose a different notary")
+		(accepted ? "Send a quote for an approved upload" : "The client chose a different notary")
 	const text = accepted
 		? [
 				`Hello ${name},`,
 				"",
-				`${clientName} accepted you for "${title}".`,
+				`Your approval of "${title}" for ${clientName} is final.`,
 				"You can send the quote now:",
 				reviewUrl,
 			].join("\n")
@@ -646,17 +646,23 @@ function renderUploadNeedsQuoteEnpEmail(vars: Vars, subjectFallback?: string): R
 }
 
 function renderQuotePaymentDeadlineEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const replaced = vars.replaced === "yes"
 	const name = vars.name?.trim() || "there"
 	const enpName = vars.enpName?.trim() || "Your notary"
 	const title = vars.title?.trim() || "your quote"
 	const windowLabel = vars.windowLabel?.trim() || "the time they chose"
 	const deadlineAt = vars.deadlineAt?.trim()
 	const reviewUrl = vars.reviewUrl?.trim() || publicAppUrl()
-	const subject = subjectFallback ?? "Your notary set a payment deadline"
+	const subject = replaced
+		? "Your notary updated the payment deadline"
+		: (subjectFallback ?? "Your notary sent a payment notice")
+	const lead = replaced
+		? `${enpName} replaced the payment window for "${title}". You have ${windowLabel} from now.`
+		: `${enpName} sent a payment notice for "${title}". You have ${windowLabel} to pay.`
 	const text = [
 		`Hello ${name},`,
 		"",
-		`${enpName} gave you ${windowLabel} to pay the quote for "${title}".`,
+		lead,
 		deadlineAt
 			? `Pay by ${deadlineAt}. The quote can be cancelled if it is still unpaid when that time passes.`
 			: "The quote can be cancelled if it is still unpaid when the deadline passes.",
