@@ -10,7 +10,8 @@ import 'package:mobile/core/l10n/l10n.dart';
 /// difference — it is the difference between "your document is fine" and "your document is
 /// worthless", delivered to someone who cannot tell we got it wrong. See `WN-054`.
 ///
-/// So the mapping keys off `verificationStatus`, never off `isValid`.
+/// So a negative answer keys off `verificationStatus`, never off `isValid: false`. A
+/// positive one is `isValid: true` (see [VerificationResult.fromJson]).
 enum VerificationOutcome {
   /// The registry confirms the act.
   verified,
@@ -79,11 +80,19 @@ class VerificationResult {
   /// Every field is treated as absent-until-proven: the schema marks all of them nullable,
   /// and a screen that renders `null` as the word "null" beside a legal act is worse than
   /// one that omits the line.
+  ///
+  /// **`isValid: true` is the one unambiguous signal.** The server sets it only when
+  /// DocOnChain confirmed the document (`verify.service.ts`), while `verificationStatus` is
+  /// then DocOnChain's own word: `SUCCEED` on stg-qlegal 2026-11-02, which
+  /// [VerificationOutcome.fromStatus] did not know, so a sealed, genuine document read "We couldn't check just now". Only
+  /// `isValid: false` needs the status to tell a bad document from an outage.
   static VerificationResult fromJson(Map<String, Object?> json) =>
       VerificationResult(
-        outcome: VerificationOutcome.fromStatus(
-          json['verificationStatus'] as String?,
-        ),
+        outcome: json['isValid'] == true
+            ? VerificationOutcome.verified
+            : VerificationOutcome.fromStatus(
+                json['verificationStatus'] as String?,
+              ),
         documentCode: _string(json['documentCode']),
         actNumber: _string(json['actNumber']),
         title: _string(json['title']),

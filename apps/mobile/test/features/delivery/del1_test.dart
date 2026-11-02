@@ -470,7 +470,7 @@ void main() {
       );
     });
 
-    test('the mapping reads verificationStatus, never isValid', () {
+    test('a negative answer reads verificationStatus, never isValid false', () {
       // The backend returns `isValid: false` for BOTH "not authentic" and "we could not
       // reach DocOnChain". Reading it would tell a user with a perfectly good deed that it
       // failed verification because a third party was down (WN-054).
@@ -487,6 +487,24 @@ void main() {
         <String, Object?>{'isValid': false, 'verificationStatus': 'not_found'},
       );
       expect(genuinelyBad.outcome, VerificationOutcome.notVerified);
+    });
+
+    test('isValid true is verified, whatever word DocOnChain used', () {
+      // stg-qlegal, 2026-11-02, code DCAY6L1UHIDNK9 from a session sealed that evening:
+      // the server confirmed the document and the phone said "We couldn't check just
+      // now", because `verificationStatus` is DocOnChain's own word and it was SUCCEED.
+      // The server sets `isValid: true` only when DocOnChain confirmed the document
+      // (`verify.service.ts`), so true is never ambiguous; only false is.
+      final VerificationResult confirmed =
+          VerificationResult.fromJson(<String, Object?>{
+            'isValid': true,
+            'verificationStatus': 'SUCCEED',
+            'documentCode': 'DCAY6L1UHIDNK9',
+            'title': 'document(4)',
+            'enpName': null,
+          });
+      expect(confirmed.outcome, VerificationOutcome.verified);
+      expect(confirmed.documentCode, 'DCAY6L1UHIDNK9');
     });
 
     test('nullable fields are read as absent, never as the word "null"', () {
