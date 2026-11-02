@@ -4814,6 +4814,21 @@ export class QuicksignService {
 			.set({ appointmentId: sharedAppointmentId, updatedAt: now })
 			.where(eq(quicksignProjects.id, row.id))
 
+		void this.registry
+			.linkDocumentRegistryActToAppointment({
+				enpUserId: ctx.userId,
+				fileObjectId: row.documentFileObjectId,
+				appointmentId: sharedAppointmentId,
+				doconchainProjectUuid: row.doconchainProjectUuid,
+			})
+			.catch(error => {
+				this.log.warn(
+					`Failed to link reserved registry act to shared appointment ${sharedAppointmentId}: ${
+						error instanceof Error ? error.message : String(error)
+					}`
+				)
+			})
+
 		if (isPreSigned) {
 			await this.trySendPreSignedPartyAttestationInvites({
 				enpUserId: ctx.userId,
@@ -5248,6 +5263,21 @@ export class QuicksignService {
 				.update(quicksignProjects)
 				.set({ appointmentId: apt.id, updatedAt: now })
 				.where(eq(quicksignProjects.id, row.id))
+
+			void this.registry
+				.linkDocumentRegistryActToAppointment({
+					enpUserId: ctx.userId,
+					fileObjectId: row.documentFileObjectId,
+					appointmentId: apt.id,
+					doconchainProjectUuid: row.doconchainProjectUuid,
+				})
+				.catch(error => {
+					this.log.warn(
+						`Failed to link reserved registry act to appointment ${apt.id}: ${
+							error instanceof Error ? error.message : String(error)
+						}`
+					)
+				})
 
 			await ensureReviewFileQuicksignLink(row.id)
 

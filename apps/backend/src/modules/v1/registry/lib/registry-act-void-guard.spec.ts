@@ -2,15 +2,26 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 
 import {
+	canVoidRegistryAct,
 	isVoidRegistryAct,
 	meetingSyncCompletionPatch,
 	partitionVoidRegistryActs,
+	REGISTRY_ACT_VOID_REQUIRES_COMPLETED_MESSAGE,
 	shouldScSyncAfterMeetingSync,
 } from "./registry-act-void-guard"
 
 const MID = "Meeting still in progress"
 
 describe("QUA-220 registry act void guard", () => {
+	describe("canVoidRegistryAct", () => {
+		it("allows void only for completed entries", () => {
+			expect(canVoidRegistryAct({ completionStatus: "completed" })).toBe(true)
+			expect(canVoidRegistryAct({ completionStatus: "incomplete" })).toBe(false)
+			expect(canVoidRegistryAct({ completionStatus: "void" })).toBe(false)
+			expect(canVoidRegistryAct({ completionStatus: null })).toBe(false)
+		})
+	})
+
 	describe("meetingSyncCompletionPatch", () => {
 		it("keeps an existing void row void when publishing to the notarial book", () => {
 			const patch = meetingSyncCompletionPatch(
@@ -103,6 +114,23 @@ describe("QUA-220 registry act void guard", () => {
 			}
 			// No unconditional "completed" overwrite of an existing row is left.
 			expect(method).not.toMatch(/\?\s*\{\s*completionStatus: "completed" as const/)
+		})
+
+		it("voidAct and client void requests require a completed entry", () => {
+			const voidAct = methodSource(
+				"async voidAct(",
+				"private async notifyDocumentVoided("
+			)
+			expect(voidAct).toContain("canVoidRegistryAct(loaded.row)")
+			expect(voidAct).toContain("REGISTRY_ACT_VOID_REQUIRES_COMPLETED_MESSAGE")
+
+			const requestVoid = methodSource(
+				"async requestVoidForClientDocument(",
+				"async resolveNotarialBookStampForDoconchain("
+			)
+			expect(requestVoid).toContain("canVoidRegistryAct(act)")
+			expect(requestVoid).toContain("REGISTRY_ACT_VOID_REQUIRES_COMPLETED_MESSAGE")
+			expect(REGISTRY_ACT_VOID_REQUIRES_COMPLETED_MESSAGE).toMatch(/completed/i)
 		})
 
 		it("dedupe and consolidation set void rows aside", () => {
