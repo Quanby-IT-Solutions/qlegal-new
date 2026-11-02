@@ -1185,6 +1185,42 @@ describe("DocumentReviewDetailPageContent", () => {
 		expect(refetchMock).toHaveBeenCalledTimes(2)
 	})
 
+	it("tells the client their session link is in QChat once IEN links are sent (SE-6)", () => {
+		profileData = { id: "client_123", role: "user" }
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			approvedPath: "quicksign",
+			activeQuicksignProjectId: "qs_1",
+			activeIenSigning: {
+				appointmentId: "apt_1",
+				documentFileId: "file_123",
+				linksSentAt: "2026-11-02T01:00:00.000Z",
+			},
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByText(/Your session link is in QChat/)).toBeVisible()
+		expect(screen.getByRole("button", { name: "Open QChat" })).toBeVisible()
+	})
+
+	it("drops the QChat link message once signing completes (SE-6)", () => {
+		profileData = { id: "client_123", role: "user" }
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			approvedPath: "quicksign",
+			activeQuicksignProjectId: "qs_1",
+			activeIenSigning: null,
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.queryByText(/Your session link is in QChat/)).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Open QChat" })).not.toBeInTheDocument()
+	})
+
 	it("badges the client's QChat button with unread messages from the assigned ENP", () => {
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 

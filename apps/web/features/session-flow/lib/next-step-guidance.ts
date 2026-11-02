@@ -169,6 +169,9 @@ function closedWithReason(outcome: string, reason: string | null | undefined): N
 	}
 }
 
+/** SE-6: the action label screens bind to their QChat control. */
+export const OPEN_QCHAT_ACTION = "Open QChat"
+
 type ClientReviewGuidanceInput = Pick<
 	DocumentReviewRequest,
 	| "status"
@@ -177,6 +180,7 @@ type ClientReviewGuidanceInput = Pick<
 	| "appointmentPurpose"
 	| "rejectionReason"
 	| "declineReason"
+	| "activeIenSigning"
 >
 
 const CLIENT_REVIEW_GUIDANCE: Record<
@@ -207,6 +211,16 @@ const CLIENT_REVIEW_GUIDANCE: Record<
 			}
 		}
 		if (request.approvedPath === "quicksign") {
+			// SE-6: the signing link lands in QChat the moment the ENP sends it
+			// (activeIenSigning.linksSentAt). Once the client signs, the project
+			// completes and activeIenSigning drops back to null, so this stops showing.
+			if (request.activeIenSigning) {
+				return {
+					action: OPEN_QCHAT_ACTION,
+					instruction: "Your session link is in QChat. Open it to verify presence and sign.",
+					waitingOnOthers: false,
+				}
+			}
 			return {
 				action: null,
 				instruction:

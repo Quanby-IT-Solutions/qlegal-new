@@ -47,9 +47,10 @@ export function SigningLinkSentNotifier() {
 					? ` (document ${payload.documentIndex} of ${payload.documentCount})`
 					: ""
 
-			toast.message("Signing link received", {
+			// SE-6: the link also lands in QChat; the notification says so.
+			toast.message("Your session link is in QChat", {
 				id: `signing-link-${url}`,
-				description: `Your notary sent you a ${ROLE_LABELS[payload.role]} signing link for ${payload.documentTitle}${multiDoc}.`,
+				description: `Your notary sent you a ${ROLE_LABELS[payload.role]} signing link for ${payload.documentTitle}${multiDoc}. Check QChat for the link.`,
 				duration: 15_000,
 				action: reviewRequestId
 					? { label: "Open", onClick: openDetailsPage }
