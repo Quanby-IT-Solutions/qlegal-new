@@ -62,9 +62,6 @@ vi.mock("next/link", () => ({
 	),
 }))
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
-vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
-	useAuthProfileMeQuery: () => ({ data: { paymentsModuleEnabled: true } }),
-}))
 vi.mock("./external-token-purchase-panel", () => ({
 	ExternalTokenPurchasePanel: () => <div>Proof panel</div>,
 }))
