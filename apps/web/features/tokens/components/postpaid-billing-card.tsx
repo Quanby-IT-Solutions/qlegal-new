@@ -236,8 +236,13 @@ export function PostpaidBillingCard({ compact = false }: { compact?: boolean }) 
 										<Badge variant={badge.variant}>{badge.label}</Badge>
 									</TableCell>
 									{compact ? null : (
-										<TableCell className="text-muted-foreground font-mono text-xs">
-											{statement.billerooInvoiceReference ?? "—"}
+										<TableCell>
+											<Link
+												href={postpaidUsageHref(statement.id) as Route}
+												className="text-muted-foreground font-mono text-xs underline-offset-4 hover:underline"
+											>
+												{statement.billerooInvoiceReference ?? "View invoice"}
+											</Link>
 										</TableCell>
 									)}
 								</TableRow>

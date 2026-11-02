@@ -160,6 +160,11 @@ export const ExportPostpaidStatementResultSchema = z.object({
 	csv: z.string(),
 })
 
+export const ExportPostpaidStatementPdfResultSchema = z.object({
+	filename: z.string(),
+	pdfBase64: z.string().min(1),
+})
+
 export const AdminListPostpaidStatementsInputSchema = z.object({
 	status: PostpaidStatementStatusEnum.optional(),
 	userId: z.string().min(1).optional(),

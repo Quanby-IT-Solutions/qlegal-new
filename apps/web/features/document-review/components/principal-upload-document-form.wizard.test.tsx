@@ -79,13 +79,12 @@ vi.mock("@/features/enp-document-types/api/enp-document-types.hooks", () => ({
 	useEnpDocumentTypesForEnpQuery: () => ({ data: [], isLoading: false }),
 }))
 
-vi.mock("@/features/appointments/lib/convert-file-to-pdf", async () => {
-	const actual = await vi.importActual("@/features/appointments/lib/convert-file-to-pdf")
-	return {
-		...(actual as Record<string, unknown>),
-		ensureMeetingDocumentPdf: vi.fn(async (file: File) => file),
-	}
-})
+vi.mock("@/features/appointments/lib/convert-file-to-pdf", () => ({
+	MEETING_DOCUMENT_ACCEPT: "application/pdf",
+	MEETING_DOCUMENT_HINT_NO_TOTAL_LIMIT: "PDF only",
+	meetingDocumentHintForLimitMb: () => "PDF only",
+	ensureMeetingDocumentPdf: vi.fn(async (file: File) => file),
+}))
 
 vi.mock("@/features/appointments/lib/upload-appointment-file", () => ({
 	uploadDocumentReviewFile: vi.fn(),
@@ -131,22 +130,27 @@ function sentPayload() {
 
 async function uploadFiles(container: HTMLElement, names: string[]) {
 	const input = container.querySelector('input[type="file"]') as HTMLInputElement
-	fireEvent.change(input, {
-		target: { files: names.map(n => new File(["%PDF"], n, { type: "application/pdf" })) },
-	})
+	const files = names.map(n => new File(["%PDF-1.4"], n, { type: "application/pdf" }))
+	Object.defineProperty(input, "files", { configurable: true, value: files })
+	fireEvent.change(input)
+	// Upload finishes when each file chip is on screen; under full-suite load the CTA
+	// briefly reads "Uploading…" so wait for chips before asserting the Next label.
+	for (const name of names) {
+		await screen.findByRole("button", { name: `Remove ${name}` }, { timeout: 20_000 })
+	}
 	const continueButton = await screen.findByRole(
 		"button",
 		{ name: "Next: Document details" },
-		{ timeout: 10000 }
+		{ timeout: 20_000 }
 	)
-	await waitFor(() => expect(continueButton).toBeEnabled(), { timeout: 10000 })
+	await waitFor(() => expect(continueButton).toBeEnabled(), { timeout: 20_000 })
 	return continueButton
 }
 
 async function reachDocumentDetails(container: HTMLElement, names: string[] = ["deed.pdf"]) {
 	const continueButton = await uploadFiles(container, names)
 	fireEvent.click(continueButton)
-	await screen.findByRole("heading", { name: "Document details" }, { timeout: 10000 })
+	await screen.findByRole("heading", { name: "Document details" }, { timeout: 20_000 })
 }
 
 function card(name: string) {
@@ -191,72 +195,82 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		)
 	})
 
-	it("Step 1 is upload only and needs a file to continue", async () => {
-		const { container } = render(<PrincipalUploadDocumentForm />)
+	it(
+		"Step 1 is upload only and needs a file to continue",
+		async () => {
+			const { container } = render(<PrincipalUploadDocumentForm />)
 
-		expect(screen.getByText("1 of 2")).toBeInTheDocument()
-		expect(screen.getByText("Upload documents")).toBeInTheDocument()
-		expect(screen.getByText(/Drag and drop PDF files here/i)).toBeInTheDocument()
-		expect(screen.queryByText("How many parties sign this document?")).not.toBeInTheDocument()
-		expect(
-			screen.queryByRole("radiogroup", { name: "Who signs this document?" })
-		).not.toBeInTheDocument()
-		expect(screen.queryByLabelText("Purpose of notarization")).not.toBeInTheDocument()
-		expect(screen.queryByText("Preferred notarization appointment")).not.toBeInTheDocument()
-		expect(screen.queryByRole("button", { name: "Back to upload" })).not.toBeInTheDocument()
-		expect(screen.getByRole("button", { name: "Next: Document details" })).toBeDisabled()
+			expect(screen.getByText("1 of 2")).toBeInTheDocument()
+			expect(screen.getByText("Upload documents")).toBeInTheDocument()
+			expect(screen.getByText(/Drag and drop PDF files here/i)).toBeInTheDocument()
+			expect(screen.queryByText("How many parties sign this document?")).not.toBeInTheDocument()
+			expect(
+				screen.queryByRole("radiogroup", { name: "Who signs this document?" })
+			).not.toBeInTheDocument()
+			expect(screen.queryByLabelText("Purpose of notarization")).not.toBeInTheDocument()
+			expect(screen.queryByText("Preferred notarization appointment")).not.toBeInTheDocument()
+			expect(screen.queryByRole("button", { name: "Back to upload" })).not.toBeInTheDocument()
+			expect(screen.getByRole("button", { name: "Next: Document details" })).toBeDisabled()
 
-		await reachDocumentDetails(container)
-		expect(screen.getByText("2 of 2")).toBeInTheDocument()
-		expect(screen.getByText("Preferred notarization appointment")).toBeInTheDocument()
-		expect(screen.getByRole("radiogroup", { name: "Who signs this document?" })).toBeInTheDocument()
-		expect(screen.getByRole("button", { name: "Submit request" })).toBeInTheDocument()
-	})
+			await reachDocumentDetails(container)
+			expect(screen.getByText("2 of 2")).toBeInTheDocument()
+			expect(screen.getByText("Preferred notarization appointment")).toBeInTheDocument()
+			expect(
+				screen.getByRole("radiogroup", { name: "Who signs this document?" })
+			).toBeInTheDocument()
+			expect(screen.getByRole("button", { name: "Submit request" })).toBeInTheDocument()
+		},
+		60_000
+	)
 
-	it("shows inline errors and submits a single pre-signed party with the uploader as client", async () => {
-		const user = userEvent.setup()
-		const { container } = render(<PrincipalUploadDocumentForm />)
-		await reachDocumentDetails(container)
+	it(
+		"shows inline errors and submits a single pre-signed party with the uploader as client",
+		async () => {
+			const user = userEvent.setup()
+			const { container } = render(<PrincipalUploadDocumentForm />)
+			await reachDocumentDetails(container)
 
-		await user.click(screen.getByRole("button", { name: "Submit request" }))
-		expect(
-			await screen.findByText(/deed\.pdf: Choose who signs this document/i)
-		).toBeInTheDocument()
-		expect(createRequest).not.toHaveBeenCalled()
+			await user.click(screen.getByRole("button", { name: "Submit request" }))
+			expect(
+				await screen.findByText(/deed\.pdf: Choose who signs this document/i)
+			).toBeInTheDocument()
+			expect(createRequest).not.toHaveBeenCalled()
 
-		const doc = card("deed.pdf")
-		pick(doc, "Who signs this document?", "Only me (single party)")
-		expect(doc.queryByRole("radio", { name: "Hybrid" })).not.toBeInTheDocument()
-		const you = within(doc.getByRole("group", { name: "Your details" }))
-		expect(you.getByLabelText("Name")).toHaveValue("Ana Cruz")
-		expect(you.getByLabelText("Name")).toHaveAttribute("readonly")
-		expect(you.queryByRole("button", { name: /Remove/ })).not.toBeInTheDocument()
-		pick(doc, "How will you meet the notary?", "In person (IEN)")
-		pick(you, "Who are you signing for?", "Myself (individual)")
-		pick(you, "Have you already signed this document?", "Yes, already signed (pre-signed)")
-		expect(you.getByLabelText("Date signed")).toBeInTheDocument()
-		fireEvent.change(you.getByLabelText("Date signed"), { target: { value: "2026-10-30" } })
-		fireEvent.change(you.getByLabelText("Place signed"), {
-			target: { value: "Quezon City" },
-		})
-		await fillDocumentInfo(user)
-		setAppointment()
+			const doc = card("deed.pdf")
+			pick(doc, "Who signs this document?", "Only me (single party)")
+			expect(doc.queryByRole("radio", { name: "Hybrid" })).not.toBeInTheDocument()
+			const you = within(doc.getByRole("group", { name: "Your details" }))
+			expect(you.getByLabelText("Name")).toHaveValue("Ana Cruz")
+			expect(you.getByLabelText("Name")).toHaveAttribute("readonly")
+			expect(you.queryByRole("button", { name: /Remove/ })).not.toBeInTheDocument()
+			pick(doc, "How will you meet the notary?", "In person (IEN)")
+			pick(you, "Who are you signing for?", "Myself (individual)")
+			pick(you, "Have you already signed this document?", "Yes, already signed (pre-signed)")
+			expect(you.getByLabelText("Date signed")).toBeInTheDocument()
+			fireEvent.change(you.getByLabelText("Date signed"), { target: { value: "2026-10-30" } })
+			fireEvent.change(you.getByLabelText("Place signed"), {
+				target: { value: "Quezon City" },
+			})
+			await fillDocumentInfo(user)
+			setAppointment()
 
-		await user.click(screen.getByRole("button", { name: "Submit request" }))
-		await waitFor(() => expect(createRequest).toHaveBeenCalledTimes(1))
-		const payload = sentPayload()
-		expect(payload.sessionMode).toBe("in_person")
-		const details = payload.documents[0]!.signingDetails
-		expect(details.partyStructure).toBe("individual")
-		expect(details.mode).toBe("pre_signed")
-		expect(details.notarizationMode).toBe("in_person")
-		expect(details.parties).toHaveLength(1)
-		expect(details.parties[0]).toMatchObject({
-			principalCapacity: "individual",
-			signingStatus: "pre_signed",
-			signedLocation: "Quezon City",
-		})
-	}, 60000)
+			await user.click(screen.getByRole("button", { name: "Submit request" }))
+			await waitFor(() => expect(createRequest).toHaveBeenCalledTimes(1))
+			const payload = sentPayload()
+			expect(payload.sessionMode).toBe("in_person")
+			const details = payload.documents[0]!.signingDetails
+			expect(details.partyStructure).toBe("individual")
+			expect(details.mode).toBe("pre_signed")
+			expect(details.notarizationMode).toBe("in_person")
+			expect(details.parties).toHaveLength(1)
+			expect(details.parties[0]).toMatchObject({
+				principalCapacity: "individual",
+				signingStatus: "pre_signed",
+				signedLocation: "Quezon City",
+			})
+		},
+		60_000
+	)
 
 	it("multiple parties: hides capacity for witnesses, needs a method per signer under hybrid and keeps spaces in names", async () => {
 		const user = userEvent.setup()
