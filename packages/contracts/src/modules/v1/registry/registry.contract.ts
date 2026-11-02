@@ -82,7 +82,7 @@ export const registryContract = {
 		.route({
 			method: "GET",
 			path: "/registry/admin/enp-books",
-			summary: "List ENP notarial books for a super admin",
+			summary: "List ENP notarial books (super_admin, accounting)",
 			tags: ["Registry"],
 		})
 		.output(z.array(AdminEnpNotarialBookSummarySchema)),
@@ -91,7 +91,7 @@ export const registryContract = {
 		.route({
 			method: "GET",
 			path: "/registry/admin/enp-books/{enpUserId}",
-			summary: "Open one ENP notarial book for a super admin",
+			summary: "Open one ENP notarial book (super_admin, accounting)",
 			tags: ["Registry"],
 		})
 		.input(z.object({ enpUserId: z.string().min(1) }))

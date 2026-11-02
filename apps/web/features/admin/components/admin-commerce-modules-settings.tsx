@@ -187,7 +187,7 @@ export function AdminCommerceModulesSettings() {
 						</div>
 						<p className="text-muted-foreground text-xs">
 							{statementPayEnabled
-								? "ENPs can pay open monthly statements (bank transfer / Billeroo invoice)."
+								? "ENPs can pay open monthly statements by bank transfer."
 								: "ENPs can see usage and statements but cannot start payment."}
 						</p>
 					</div>
