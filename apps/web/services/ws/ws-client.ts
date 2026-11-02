@@ -9,6 +9,7 @@ import type {
 	MeetingSigningWsEvent,
 	PostpaidReloadRequest,
 	PostpaidStatement,
+	PostpaidWaiveRequest,
 	SessionChatMessage,
 	SessionMeetingTimeBlockWsEvent,
 	SessionRecordingNotice,
@@ -81,6 +82,8 @@ export type QlegalServerToClientEvents = {
 	}) => void
 	/** ENP: a super admin approved or rejected their postpaid reload request */
 	"postpaid:reload-decided": (payload: { request: PostpaidReloadRequest }) => void
+	/** ENP: a super admin approved or rejected their postpaid usage waive request */
+	"postpaid:waive-decided": (payload: { request: PostpaidWaiveRequest }) => void
 	/** ENP: invoice pushed from billing.notario.ph */
 	"notario-billing:invoice-updated": (payload: {
 		invoiceNumber: string
@@ -362,6 +365,7 @@ function attachBufferedEventForwarders(instance: Socket): void {
 	forward("postpaid:statement-settled")
 	forward("postpaid:limit-warning")
 	forward("postpaid:reload-decided")
+	forward("postpaid:waive-decided")
 	forward("notario-billing:invoice-updated")
 	forward("identity:updated")
 	forward("signed:ctc-payment-updated")

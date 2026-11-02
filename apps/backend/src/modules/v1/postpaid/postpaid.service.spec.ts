@@ -741,6 +741,46 @@ function reloadRequest(overrides: Row = {}) {
 	}
 }
 
+function waiveRequest(overrides: Row = {}) {
+	return {
+		id: "wr-1",
+		userId: "enp-1",
+		workspaceSubOrgId: "ws-1",
+		ledgerEntryId: "led-1",
+		requestedTokens: 2,
+		status: "pending",
+		reason: "Notarization was voided",
+		decidedByUserId: null,
+		decidedAt: null,
+		rejectedReason: null,
+		createdAt: new Date("2026-10-15T00:00:00Z"),
+		updatedAt: new Date("2026-10-15T00:00:00Z"),
+		...overrides,
+	}
+}
+
+function ledgerDebit(overrides: Row = {}) {
+	return {
+		id: "led-1",
+		userId: "enp-1",
+		workspaceSubOrgId: "ws-1",
+		amountTokens: -2,
+		balanceAfterTokens: 0,
+		entryType: "session_fee",
+		paymentIntentId: null,
+		appointmentId: "apt-1",
+		hypervergeTransactionId: null,
+		creditValuePhp: null,
+		remainingValuePhp: null,
+		sourceLedgerId: null,
+		postpaidTokens: 2,
+		postpaidStatementId: null,
+		metadata: null,
+		createdAt: new Date("2026-10-10T00:00:00Z"),
+		...overrides,
+	}
+}
+
 describe("PostpaidService reload requests", () => {
 	const ctx = { userId: "enp-1", activeSubOrgId: "ws-1" } as never
 	let statusSpy: jest.SpyInstance
@@ -892,6 +932,177 @@ describe("PostpaidService reload requests", () => {
 			"enp@test.ph",
 			"postpaid_reload_decided",
 			expect.objectContaining({ approved: "false", reason: "Pay your statement first" })
+		)
+	})
+})
+
+describe("PostpaidService waive requests", () => {
+	const ctx = { userId: "enp-1", activeSubOrgId: "ws-1" } as never
+
+	it("creates a pending waive for an unbilled postpaid row", async () => {
+		const { svc } = makeService()
+		results.push(
+			[ledgerDebit()], // ledger lookup
+			[], // existing waives
+			[waiveRequest({ reason: "Voided act" })] // insert
+		)
+
+		await expect(
+			svc.createWaiveRequest(ctx, { ledgerEntryId: "led-1", reason: " Voided act " })
+		).resolves.toMatchObject({
+			id: "wr-1",
+			status: "pending",
+			requestedTokens: 2,
+			reason: "Voided act",
+		})
+		expect(calls.find(c => c.op === "insert")?.args[0]).toMatchObject({
+			userId: "enp-1",
+			workspaceSubOrgId: "ws-1",
+			ledgerEntryId: "led-1",
+			requestedTokens: 2,
+			reason: "Voided act",
+		})
+	})
+
+	it("refuses free-only rows", async () => {
+		const { svc } = makeService()
+		results.push([ledgerDebit({ postpaidTokens: 0 })], [])
+
+		await expect(
+			svc.createWaiveRequest(ctx, { ledgerEntryId: "led-1", reason: "Please" })
+		).rejects.toBeInstanceOf(ORPCError)
+		expect(calls.some(c => c.op === "insert")).toBe(false)
+	})
+
+	it("approves an unbilled waive by zeroing postpaid tokens and unbilled wallet debt", async () => {
+		const { svc, tokens, events, email } = makeService()
+		const approved = waiveRequest({ status: "approved", decidedByUserId: "admin-1" })
+		results.push(
+			[waiveRequest()], // lock request
+			[ledgerDebit()], // lock ledger
+			[], // ledger postpaid -> 0
+			[{ unbilled: 5 }], // wallet lock
+			[], // wallet unbilled update
+			[approved], // request -> approved
+			[{ id: "overdue-keep" }], // liftSuspensionIfClear still overdue → no-op
+			[{ name: "Atty. Cruz", email: "enp@test.ph" }] // notify
+		)
+
+		await expect(
+			svc.adminApproveWaiveRequest({ requestId: "wr-1", actorUserId: "admin-1" })
+		).resolves.toMatchObject({ status: "approved" })
+
+		const updates = calls.filter(c => c.op === "update").map(c => c.args[0])
+		expect(updates[0]).toMatchObject({ postpaidTokens: 0 })
+		expect(updates[1]).toMatchObject({ postpaidUnbilledTokens: 3 })
+		expect(updates[2]).toMatchObject({
+			status: "approved",
+			decidedByUserId: "admin-1",
+		})
+		expect(tokens.emitWalletBalance).toHaveBeenCalledWith("enp-1", "ws-1")
+		expect(events.emitToUser).toHaveBeenCalledWith(
+			"enp-1",
+			"postpaid:waive-decided",
+			expect.objectContaining({ request: expect.objectContaining({ status: "approved" }) })
+		)
+		expect(email.sendTransactional).toHaveBeenCalledWith(
+			"enp@test.ph",
+			"postpaid_waive_decided",
+			expect.objectContaining({ approved: "true", tokens: "2" })
+		)
+	})
+
+	it("approves a statement-attached waive and recalculates statement amounts", async () => {
+		const { svc } = makeService()
+		const issued = statement({
+			status: "issued",
+			usageTokens: 4,
+			subtotalPhp: 200,
+			vatPhp: 24,
+			amountPhp: 224,
+			amountPaidPhp: 0,
+			paidAt: null,
+		})
+		results.push(
+			[waiveRequest()],
+			[ledgerDebit({ postpaidStatementId: "st-1" })],
+			[issued], // statement lock
+			[], // ledger zero
+			[], // statement amount update
+			[], // cancel payment intent
+			[waiveRequest({ status: "approved" })],
+			[{ id: "overdue-keep" }], // liftSuspensionIfClear
+			[] // notify user missing email
+		)
+
+		await svc.adminApproveWaiveRequest({ requestId: "wr-1", actorUserId: "admin-1" })
+
+		const updates = calls.filter(c => c.op === "update").map(c => c.args[0])
+		expect(updates[0]).toMatchObject({ postpaidTokens: 0 })
+		expect(updates[1]).toMatchObject({
+			usageTokens: 2,
+			subtotalPhp: 100,
+			vatPhp: 12,
+			amountPhp: 112,
+		})
+	})
+
+	it("voids the statement when the last usage row is waived", async () => {
+		const { svc } = makeService()
+		const issued = statement({
+			status: "issued",
+			usageTokens: 2,
+			subtotalPhp: 100,
+			vatPhp: 12,
+			amountPhp: 112,
+			amountPaidPhp: 0,
+			paidAt: null,
+		})
+		results.push(
+			[waiveRequest()],
+			[ledgerDebit({ postpaidStatementId: "st-1" })],
+			[issued],
+			[], // ledger zero
+			[], // void statement
+			[], // cancel payment intent
+			[waiveRequest({ status: "approved" })],
+			[{ id: "overdue-keep" }], // liftSuspensionIfClear
+			[] // notify
+		)
+
+		await svc.adminApproveWaiveRequest({ requestId: "wr-1", actorUserId: "admin-1" })
+
+		const updates = calls.filter(c => c.op === "update").map(c => c.args[0])
+		expect(updates.some(u => u?.status === "void" && u?.usageTokens === 0)).toBe(true)
+	})
+
+	it("rejects with a reason and notifies the ENP", async () => {
+		const { svc, events, email } = makeService()
+		results.push(
+			[waiveRequest({ status: "rejected", rejectedReason: "Not eligible" })],
+			[{ name: "Atty. Cruz", email: "enp@test.ph" }]
+		)
+
+		await expect(
+			svc.adminRejectWaiveRequest({
+				requestId: "wr-1",
+				reason: " Not eligible ",
+				actorUserId: "admin-1",
+			})
+		).resolves.toMatchObject({ status: "rejected" })
+		expect(calls[0]?.args[0]).toMatchObject({
+			status: "rejected",
+			rejectedReason: "Not eligible",
+		})
+		expect(events.emitToUser).toHaveBeenCalledWith(
+			"enp-1",
+			"postpaid:waive-decided",
+			expect.anything()
+		)
+		expect(email.sendTransactional).toHaveBeenCalledWith(
+			"enp@test.ph",
+			"postpaid_waive_decided",
+			expect.objectContaining({ approved: "false", reason: "Not eligible" })
 		)
 	})
 })

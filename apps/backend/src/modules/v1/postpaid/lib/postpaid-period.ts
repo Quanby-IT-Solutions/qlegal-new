@@ -38,3 +38,13 @@ export function postpaidPeriodMonthKey(periodStart: Date): string {
 	const month = String(manila.getUTCMonth() + 1).padStart(2, "0")
 	return `${year}-${month}`
 }
+
+/** Resolve a Manila `YYYY-MM` key to the same [start, end) used by statement periods. */
+export function periodFromMonthKey(periodKey: string): PostpaidPeriod | null {
+	const match = /^(\d{4})-(\d{2})$/.exec(periodKey.trim())
+	if (!match) return null
+	const year = Number(match[1])
+	const month = Number(match[2])
+	if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12) return null
+	return postpaidPeriodContaining(new Date(Date.UTC(year, month - 1, 1) - MANILA_OFFSET_MS))
+}

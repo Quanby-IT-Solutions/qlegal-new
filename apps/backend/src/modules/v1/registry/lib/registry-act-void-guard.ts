@@ -15,6 +15,17 @@ export function isVoidRegistryAct(row: { completionStatus: string | null }): boo
 }
 
 /**
+ * ENPs may void only completed notarial book entries (not incomplete mid-session drafts).
+ * SC sync status is independent — a completed act that is still `draft` / `sync_failed` may be voided.
+ */
+export function canVoidRegistryAct(row: { completionStatus: string | null }): boolean {
+	return row.completionStatus === "completed"
+}
+
+export const REGISTRY_ACT_VOID_REQUIRES_COMPLETED_MESSAGE =
+	"Only completed notarial book entries can be marked void"
+
+/**
  * Completion fields to write when `syncActsFromEndedMeeting` refreshes an existing act.
  * An existing void row gets no completion fields at all, so its status and void_reason stay.
  */

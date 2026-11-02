@@ -161,7 +161,7 @@ export function RegistryTable({
 									r => r.certifiedTrueCopy && r.outcome === "pending"
 								)
 								const pendingVoidRequest = Boolean(
-									act.completionStatus !== "void" &&
+									act.completionStatus === "completed" &&
 									act.voidRequestReason?.trim() &&
 									act.voidRequestedAt
 								)

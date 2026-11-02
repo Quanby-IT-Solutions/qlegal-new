@@ -399,7 +399,7 @@ describe("Postpaid spends", () => {
 		redeem: null,
 	}
 
-	it("session charge redeems only what purchased Qredits can cover and caps the balance debit", async () => {
+	it("session charge uses free/bonus cover only and skips purchased redeem", async () => {
 		postpaidActive.mockResolvedValue(true)
 		const { svc, internals } = makeService()
 		internals.prepareSessionChargeWithoutRedeem = jest.fn(async () => PREPARED)
@@ -412,13 +412,12 @@ describe("Postpaid spends", () => {
 		internals.redeemSessionQreditsOnBilleroo = jest.fn(async () => ({ transactionReference: "R" }))
 
 		const prepared = await svc.prepareSessionCharge("apt-1")
-		expect(internals.redeemSessionQreditsOnBilleroo).toHaveBeenCalledWith(
-			expect.objectContaining({ voucherCount: 3 })
-		)
-		expect(prepared?.postpaid).toEqual({ maxFromBalance: 5 })
+		expect(internals.redeemSessionQreditsOnBilleroo).not.toHaveBeenCalled()
+		expect(prepared?.redeem).toBeNull()
+		expect(prepared?.postpaid).toEqual({ maxFromBalance: 2 })
 	})
 
-	it("session charge falls back to bonus-only when Billeroo refuses the redeem", async () => {
+	it("session charge still caps at bonus when purchased inventory exists", async () => {
 		postpaidActive.mockResolvedValue(true)
 		const { svc, internals } = makeService()
 		internals.prepareSessionChargeWithoutRedeem = jest.fn(async () => PREPARED)
@@ -427,9 +426,6 @@ describe("Postpaid spends", () => {
 			tokenDebt: 0,
 			bonusTokens: 2,
 			purchasedTokens: 3,
-		})
-		internals.redeemSessionQreditsOnBilleroo = jest.fn(async () => {
-			throw new ORPCError("PRECONDITION_FAILED", { message: "not approved" })
 		})
 
 		const prepared = await svc.prepareSessionCharge("apt-1")

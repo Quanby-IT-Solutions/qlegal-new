@@ -16,6 +16,7 @@ import type {
 	OpenExternalTokenPurchase,
 	PostpaidReloadRequest,
 	PostpaidSummary,
+	PostpaidWaiveRequest,
 	TokenBalance,
 	TokenListLedgerResult,
 	TokenPostpaidState,
@@ -408,15 +409,22 @@ export function usePostpaidStatementsQuery(enabled = true, limit = 12, offset = 
 	})
 }
 
-/** Itemized postpaid usage; `statementId` null = the current unbilled period. */
-export function usePostpaidUsageQuery(statementId: string | null, limit = 25) {
+/** Itemized usage; omit both ids for the current open month. */
+export function usePostpaidUsageQuery(
+	selection: { statementId?: string | null; periodKey?: string | null },
+	limit = 25
+) {
+	const statementId = selection.statementId?.trim() || null
+	const periodKey = !statementId ? selection.periodKey?.trim() || null : null
+	const selectionKey = statementId ? `statement:${statementId}` : periodKey ? `usage:${periodKey}` : "current"
 	return useInfiniteQuery({
-		queryKey: [...POSTPAID_QUERY_KEY, "usage", statementId ?? "current", limit],
+		queryKey: [...POSTPAID_QUERY_KEY, "usage", selectionKey, limit],
 		initialPageParam: null as string | null,
 		queryFn: async ({ pageParam }) =>
 			tokensApi().listPostpaidUsage({
 				limit,
 				...(statementId ? { statementId } : {}),
+				...(periodKey ? { periodKey } : {}),
 				...(pageParam ? { cursor: pageParam } : {}),
 			}) as Promise<ListPostpaidUsageResult>,
 		getNextPageParam: lastPage => lastPage.nextCursor,
@@ -450,6 +458,7 @@ const POSTPAID_EVENTS = [
 	"postpaid:statement-settled",
 	"postpaid:limit-warning",
 	"postpaid:reload-decided",
+	"postpaid:waive-decided",
 ] as const
 
 /** Refresh balance + postpaid views when a statement changes server-side. */
@@ -478,6 +487,17 @@ export function usePostpaidRealtimeSync(enabled = true) {
 						description: request.rejectedReason ?? undefined,
 					})
 				}
+			}),
+			subscribeQlegalEvent("postpaid:waive-decided", ({ request }) => {
+				if (request.status === "approved") {
+					toast.success("Qredit waive approved", {
+						description: `${request.requestedTokens} postpaid Qredits were removed from your bill.`,
+					})
+				} else if (request.status === "rejected") {
+					toast.error("Qredit waive not approved", {
+						description: request.rejectedReason ?? undefined,
+					})
+				}
 			})
 		)
 		return () => {
@@ -502,6 +522,24 @@ export function useCancelPostpaidReloadRequestMutation() {
 	return useMutation({
 		mutationFn: async (requestId: string) =>
 			tokensApi().cancelPostpaidReloadRequest({ requestId }) as Promise<PostpaidReloadRequest>,
+		onSuccess: () => queryClient.invalidateQueries({ queryKey: POSTPAID_QUERY_KEY }),
+	})
+}
+
+export function useCreatePostpaidWaiveRequestMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { ledgerEntryId: string; reason: string }) =>
+			tokensApi().createPostpaidWaiveRequest(input) as Promise<PostpaidWaiveRequest>,
+		onSuccess: () => queryClient.invalidateQueries({ queryKey: POSTPAID_QUERY_KEY }),
+	})
+}
+
+export function useCancelPostpaidWaiveRequestMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (requestId: string) =>
+			tokensApi().cancelPostpaidWaiveRequest({ requestId }) as Promise<PostpaidWaiveRequest>,
 		onSuccess: () => queryClient.invalidateQueries({ queryKey: POSTPAID_QUERY_KEY }),
 	})
 }
