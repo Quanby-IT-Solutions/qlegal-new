@@ -281,5 +281,12 @@ export class PaymentTlpeWebhookService {
 			}
 		)
 		await this.documentReviewRequests.finalizeInPersonQuoteAfterOnlinePayment(appointmentId)
+		void this.tokens.chargeEnpQreditsForPaidQuote(appointmentId).catch(error => {
+			this.log.warn(
+				`Quote-paid Qredit charge failed for appointment ${appointmentId}: ${
+					error instanceof Error ? error.message : String(error)
+				}`
+			)
+		})
 	}
 }

@@ -1,7 +1,9 @@
 import {
+	periodFromMonthKey,
 	postpaidDueAt,
 	postpaidPeriodContaining,
 	postpaidPeriodLabel,
+	postpaidPeriodMonthKey,
 	previousPostpaidPeriod,
 } from "./postpaid-period"
 import {
@@ -23,6 +25,14 @@ describe("postpaid periods (Asia/Manila)", () => {
 		const { periodStart, periodEnd } = postpaidPeriodContaining(new Date("2026-10-31T17:00:00Z"))
 		expect(periodStart.toISOString()).toBe("2026-10-31T16:00:00.000Z")
 		expect(periodEnd.toISOString()).toBe("2026-11-30T16:00:00.000Z")
+	})
+
+	it("round-trips a Manila YYYY-MM key", () => {
+		const period = periodFromMonthKey("2026-10")
+		expect(period).not.toBeNull()
+		expect(postpaidPeriodMonthKey(period!.periodStart)).toBe("2026-10")
+		expect(postpaidPeriodLabel(period!.periodStart)).toBe("October 2026")
+		expect(periodFromMonthKey("not-a-month")).toBeNull()
 	})
 
 	it("bills the previous month on the 1st and rolls over the year", () => {
@@ -98,9 +108,9 @@ describe("summarizePostpaidUsage", () => {
 	it("drops zero rows, converts to PHP and sorts largest first", () => {
 		expect(
 			summarizePostpaidUsage([
-				{ entryType: "session_fee", count: 2, postpaidTokens: 3 },
-				{ entryType: "kyc", count: 1, postpaidTokens: 0 },
-				{ entryType: "session_livekit", count: 4, postpaidTokens: 8 },
+				{ entryType: "session_fee", count: 2, postpaidTokens: 3, coveredByBalanceTokens: 0 },
+				{ entryType: "kyc", count: 1, postpaidTokens: 0, coveredByBalanceTokens: 0 },
+				{ entryType: "session_livekit", count: 4, postpaidTokens: 8, coveredByBalanceTokens: 0 },
 			])
 		).toEqual([
 			{
@@ -109,6 +119,7 @@ describe("summarizePostpaidUsage", () => {
 				count: 4,
 				postpaidTokens: 8,
 				postpaidPhp: 400,
+				coveredByBalanceTokens: 0,
 			},
 			{
 				entryType: "session_fee",
@@ -116,6 +127,33 @@ describe("summarizePostpaidUsage", () => {
 				count: 2,
 				postpaidTokens: 3,
 				postpaidPhp: 150,
+				coveredByBalanceTokens: 0,
+			},
+		])
+	})
+
+	it("keeps free-cover-only rows and sorts by total consumed", () => {
+		expect(
+			summarizePostpaidUsage([
+				{ entryType: "session_fee", count: 5, postpaidTokens: 0, coveredByBalanceTokens: 10 },
+				{ entryType: "session_livekit", count: 1, postpaidTokens: 2, coveredByBalanceTokens: 0 },
+			])
+		).toEqual([
+			{
+				entryType: "session_fee",
+				chargeLabel: "Session fee",
+				count: 5,
+				postpaidTokens: 0,
+				postpaidPhp: 0,
+				coveredByBalanceTokens: 10,
+			},
+			{
+				entryType: "session_livekit",
+				chargeLabel: "Video session",
+				count: 1,
+				postpaidTokens: 2,
+				postpaidPhp: 100,
+				coveredByBalanceTokens: 0,
 			},
 		])
 	})

@@ -248,7 +248,7 @@ const CLIENT_REVIEW_GUIDANCE: Record<
 
 const CLIENT_APPOINTMENT_GUIDANCE: Record<
 	Appointment["status"],
-	(appointment: Pick<Appointment, "declineReason">) => NextStep
+	(appointment: ClientAppointmentGuidanceInput) => NextStep
 > = {
 	pending: () => ({
 		action: null,
@@ -260,11 +260,22 @@ const CLIENT_APPOINTMENT_GUIDANCE: Record<
 		instruction: "Your quote is ready. Review and pay it to confirm the session.",
 		waitingOnOthers: false,
 	}),
-	confirmed: () => ({
-		action: "Join session",
-		instruction: "You're booked. Join the session from this page when the scheduled window opens.",
-		waitingOnOthers: false,
-	}),
+	confirmed: appointment => {
+		// SE-6: hybrid bookings deliver the client's IEN signing link into QChat.
+		if (appointment.hybridClientLinkSentAt) {
+			return {
+				action: OPEN_QCHAT_ACTION,
+				instruction: "Your session link is in QChat. Open it to verify presence and sign.",
+				waitingOnOthers: false,
+			}
+		}
+		return {
+			action: "Join session",
+			instruction:
+				"You're booked. Join the session from this page when the scheduled window opens.",
+			waitingOnOthers: false,
+		}
+	},
 	in_session: () => ({
 		action: "Join session",
 		instruction: "Your session is live. Join it from this page.",
@@ -285,9 +296,11 @@ export function clientReviewNextStep(request: ClientReviewGuidanceInput): NextSt
 	return CLIENT_REVIEW_GUIDANCE[request.status](request)
 }
 
+type ClientAppointmentGuidanceInput = Pick<Appointment, "declineReason" | "hybridClientLinkSentAt">
+
 export function clientAppointmentNextStep(
 	status: Appointment["status"],
-	appointment: Pick<Appointment, "declineReason">
+	appointment: ClientAppointmentGuidanceInput
 ): NextStep {
 	return CLIENT_APPOINTMENT_GUIDANCE[status](appointment)
 }

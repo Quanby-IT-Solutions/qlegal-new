@@ -79,7 +79,7 @@ const FILTER_LABELS: Record<EntryTypeFilter, string> = {
 	billeroo_sync: "Billeroo sync",
 	postpaid_settlement: "Postpaid statement settled",
 	signup_bonus_forfeit: "Signup bonus removed (postpaid)",
-	admin_grant: "Admin grant",
+	admin_grant: "Free Qredits",
 }
 
 function typeLabel(row: AdminTokenTransaction): string {
@@ -110,7 +110,7 @@ function typeLabel(row: AdminTokenTransaction): string {
 	if (row.entryType === "billeroo_sync") return "Billeroo sync"
 	if (row.entryType === "postpaid_settlement") return "Postpaid statement settled"
 	if (row.entryType === "signup_bonus_forfeit") return "Signup bonus removed (postpaid)"
-	if (row.entryType === "admin_grant") return "Admin grant"
+	if (row.entryType === "admin_grant") return "Free Qredits"
 	return row.entryType
 }
 
@@ -146,6 +146,7 @@ function GrantQreditsDialog({
 	const [selectedEnp, setSelectedEnp] = React.useState<EnpSearchResult | null>(null)
 	const [tokens, setTokens] = React.useState("")
 	const [reason, setReason] = React.useState("")
+	const [workspace, setWorkspace] = React.useState<"personal" | "firm">("personal")
 
 	React.useEffect(() => {
 		const t = window.setTimeout(() => setDebouncedSearch(enpSearch.trim()), 300)
@@ -177,23 +178,30 @@ function GrantQreditsDialog({
 					admin: {
 						grantQreditsToEnp: (
 							input: AdminGrantQreditsToEnpInput
-						) => Promise<{ ok: true; enpAvailableTokens: number; ledgerEntryId: string }>
+						) => Promise<{
+							ok: true
+							enpAvailableTokens: number
+							ledgerEntryId: string
+							workspace: "personal" | "firm"
+						}>
 					}
 				}
 			).admin.grantQreditsToEnp(input),
 		onSuccess: data => {
+			const where = data.workspace === "firm" ? "firm" : "personal"
 			toast.success(
-				`Granted ${Number(tokens)} Qredits to ${selectedEnp?.name ?? "ENP"}. New balance: ${data.enpAvailableTokens}`
+				`Granted ${Number(tokens)} free Qredits to ${selectedEnp?.name ?? "ENP"} (${where}). New balance: ${data.enpAvailableTokens}`
 			)
 			setSelectedEnp(null)
 			setEnpSearch("")
 			setTokens("")
 			setReason("")
+			setWorkspace("personal")
 			onOpenChange(false)
 			onSuccess()
 		},
 		onError: (err: unknown) => {
-			const message = err instanceof Error ? err.message : "Failed to grant Qredits"
+			const message = err instanceof Error ? err.message : "Failed to grant free Qredits"
 			toast.error(message)
 		},
 	})
@@ -205,6 +213,7 @@ function GrantQreditsDialog({
 			enpUserId: selectedEnp.id,
 			tokens: Number(tokens),
 			reason: reason.trim(),
+			workspace,
 		})
 	}
 
@@ -214,6 +223,7 @@ function GrantQreditsDialog({
 			setEnpSearch("")
 			setTokens("")
 			setReason("")
+			setWorkspace("personal")
 		}
 		onOpenChange(next)
 	}
@@ -232,9 +242,11 @@ function GrantQreditsDialog({
 		<Dialog open={open} onOpenChange={handleOpenChange}>
 			<DialogContent className="sm:max-w-md">
 				<DialogHeader>
-					<DialogTitle>Grant Qredits to ENP</DialogTitle>
+					<DialogTitle>Grant free Qredits</DialogTitle>
 					<DialogDescription>
-						Credit Qredits directly to an ENP&apos;s wallet. This is audited.
+						Complimentary free Qredits only — credited to the ENP&apos;s bonus balance, spent before
+						postpaid billing, and shown on Qredit usage as free cover. Not a purchase or statement
+						payment. This is audited.
 					</DialogDescription>
 				</DialogHeader>
 				<form onSubmit={handleSubmit} className="space-y-4">
@@ -300,14 +312,32 @@ function GrantQreditsDialog({
 					</div>
 
 					<div className="space-y-1.5">
-						<Label htmlFor="grant-tokens">Qredits</Label>
+						<Label htmlFor="grant-workspace">Wallet</Label>
+						<Select
+							value={workspace}
+							onValueChange={value => {
+								if (value === "personal" || value === "firm") setWorkspace(value)
+							}}
+						>
+							<SelectTrigger id="grant-workspace" className="w-full">
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="personal">Personal</SelectItem>
+								<SelectItem value="firm">Firm / enterprise</SelectItem>
+							</SelectContent>
+						</Select>
+					</div>
+
+					<div className="space-y-1.5">
+						<Label htmlFor="grant-tokens">Free Qredits</Label>
 						<Input
 							id="grant-tokens"
 							type="number"
 							min={1}
 							max={100000}
 							step={1}
-							placeholder="Number of Qredits"
+							placeholder="Number of free Qredits"
 							value={tokens}
 							onChange={e => setTokens(e.target.value)}
 						/>
@@ -317,7 +347,7 @@ function GrantQreditsDialog({
 						<Label htmlFor="grant-reason">Reason</Label>
 						<Textarea
 							id="grant-reason"
-							placeholder="Why are you granting these Qredits?"
+							placeholder="Why are you granting these free Qredits?"
 							rows={2}
 							maxLength={500}
 							value={reason}
@@ -341,7 +371,7 @@ function GrantQreditsDialog({
 									Granting…
 								</>
 							) : (
-								"Grant Qredits"
+								"Grant free Qredits"
 							)}
 						</Button>
 					</DialogFooter>
@@ -492,7 +522,7 @@ export function AdminTokenTransactionsContent() {
 								Save as PDF
 							</Button>
 							<Button type="button" size="sm" onClick={() => setGrantOpen(true)}>
-								Grant Qredits
+								Grant free Qredits
 							</Button>
 						</div>
 					</div>

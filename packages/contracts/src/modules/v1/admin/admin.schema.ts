@@ -1443,16 +1443,23 @@ export type AdminRotateIntegrationWebhookSecretResult = z.infer<
 	typeof AdminRotateIntegrationWebhookSecretResultSchema
 >
 
+/** Complimentary free Qredits only (bonus bucket) — not purchased/prepaid inventory. */
+export const AdminGrantFreeQreditsWorkspaceEnum = z.enum(["personal", "firm"])
+
 export const AdminGrantQreditsToEnpInputSchema = z.object({
 	enpUserId: z.string().min(1),
 	tokens: z.coerce.number().int().positive().max(100_000),
 	reason: z.string().trim().min(1).max(500),
+	/** Wallet that receives the free Qredits. Defaults to personal when omitted. */
+	workspace: AdminGrantFreeQreditsWorkspaceEnum.optional(),
 })
 
 export const AdminGrantQreditsToEnpResultSchema = z.object({
 	ok: z.literal(true),
 	enpAvailableTokens: z.number().int(),
 	ledgerEntryId: z.string(),
+	workspace: AdminGrantFreeQreditsWorkspaceEnum,
+	workspaceSubOrgId: z.string(),
 })
 
 export type AdminGrantQreditsToEnpInput = z.infer<typeof AdminGrantQreditsToEnpInputSchema>
