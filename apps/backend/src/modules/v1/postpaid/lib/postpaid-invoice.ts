@@ -43,6 +43,30 @@ const STATUS_LABEL: Record<PostpaidStatementStatus, string> = {
 	void: "Void",
 }
 
+const PAGE_WIDTH = 595.28
+const PAGE_HEIGHT = 841.89
+const MARGIN = 40
+const LINE = 16
+const FONT_XS = 8
+const FONT_SM = 9
+const FONT_MD = 10
+const FONT_XL = 16
+const AMOUNT_SIZE = FONT_SM
+
+const INK = rgb(0.12, 0.12, 0.14)
+const MUTED = rgb(0.42, 0.42, 0.48)
+const BORDER = rgb(0.82, 0.82, 0.86)
+const TOTAL_BG = rgb(0.94, 0.94, 0.97)
+
+type InvoiceLayout = {
+	pageWidth: number
+	margin: number
+	contentWidth: number
+	amountRight: number
+	metaValueX: number
+	labelMaxWidth: number
+}
+
 function csvCell(value: string | number | null): string {
 	const s = value === null ? "" : String(value)
 	return /[",\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s
@@ -69,215 +93,421 @@ function formatLineDate(iso: string): string {
 	})
 }
 
-function php(amount: number): string {
-	return `PHP ${amount.toLocaleString("en-PH")}`
+function formatAmountValue(amount: number): string {
+	return amount.toLocaleString("en-PH", {
+		minimumFractionDigits: 2,
+		maximumFractionDigits: 2,
+	})
 }
 
 export function postpaidInvoiceFilenameStem(periodMonth: string): string {
 	return `qlegal-postpaid-invoice-${periodMonth}`
 }
 
+function lineDetails(item: PostpaidInvoiceLine): string {
+	const parts = [item.appointmentTitle, item.clientName].filter(
+		(part): part is string => Boolean(part && part.trim())
+	)
+	return parts.join(" · ")
+}
+
+/** Receipt-like CSV: label/value meta, short usage table, summary totals. */
 export function buildPostpaidInvoiceCsv(invoice: PostpaidInvoicePayload): string {
 	const title = `${invoice.brand.shortName} postpaid Qredit invoice`
-	const headerRows = [
+	const metaRows: Array<Array<string | number | null>> = [
 		[title],
+		[],
 		["Seller", invoice.brand.operator],
-		["Product", invoice.brand.shortName],
 		["Support", invoice.brand.supportEmail],
 		["Bill to", invoice.billToName],
-		...(invoice.billToEmail ? [["Email", invoice.billToEmail]] : []),
-		...(invoice.billToFirm ? [["Firm", invoice.billToFirm]] : []),
+		...(invoice.billToEmail ? [["Email", invoice.billToEmail] as Array<string | number | null>] : []),
+		...(invoice.billToFirm ? [["Firm", invoice.billToFirm] as Array<string | number | null>] : []),
 		["Invoice #", invoice.invoiceNumber],
 		["Period", invoice.periodLabel],
 		["Status", STATUS_LABEL[invoice.status]],
 		["Issued", formatInvoiceDate(invoice.issuedAt)],
 		["Due", formatInvoiceDate(invoice.dueAt)],
-		...(invoice.paidAt ? [["Paid", formatInvoiceDate(invoice.paidAt)]] : []),
+		...(invoice.paidAt
+			? [["Paid", formatInvoiceDate(invoice.paidAt)] as Array<string | number | null>]
+			: []),
 		["Amount paid (PHP)", invoice.amountPaidPhp],
 		["Amount remaining (PHP)", invoice.amountRemainingPhp],
 		[],
-		[
-			"Date",
-			"Charge",
-			"Appointment",
-			"Client",
-			"Total Qredits",
-			"Covered by balance",
-			"Postpaid Qredits",
-			"Postpaid PHP",
-		],
+		["Date", "Charge", "Details", "Postpaid Qredits", "PHP"],
 	]
 
-	const lines = [
-		...headerRows.map(row => row.map(csvCell).join(",")),
-		...invoice.lines.map(item =>
-			[
-				item.createdAt,
-				item.chargeLabel,
-				item.appointmentTitle,
-				item.clientName,
-				item.totalTokens,
-				item.coveredByBalanceTokens,
-				item.postpaidTokens,
-				item.postpaidPhp,
-			]
-				.map(csvCell)
-				.join(",")
-		),
-		["", "Subtotal", "", "", "", "", "", invoice.subtotalPhp].map(csvCell).join(","),
-		["", "VAT (12%)", "", "", "", "", "", invoice.vatPhp].map(csvCell).join(","),
-		["", "Total", "", "", "", "", invoice.usageTokens, invoice.amountPhp].map(csvCell).join(","),
+	const usageRows = invoice.lines.map(item => [
+		formatLineDate(item.createdAt),
+		item.chargeLabel,
+		lineDetails(item),
+		item.postpaidTokens,
+		item.postpaidPhp,
+	])
+
+	const summaryRows: Array<Array<string | number | null>> = [
+		[],
+		["Subtotal", invoice.subtotalPhp],
+		["VAT (12%)", invoice.vatPhp],
+		[`TOTAL (${invoice.usageTokens} Qredits)`, invoice.amountPhp],
 	]
+
+	const lines = [...metaRows, ...usageRows, ...summaryRows].map(row =>
+		row.map(csvCell).join(",")
+	)
 
 	return `${lines.join("\n")}\n`
 }
 
-const PAGE_WIDTH = 595.28
-const PAGE_HEIGHT = 841.89
-const MARGIN_X = 48
-const MARGIN_BOTTOM = 56
-const ROW_GAP = 14
+function createLayout(regular: PDFFont): InvoiceLayout {
+	const contentWidth = PAGE_WIDTH - MARGIN * 2
+	const amountRight = PAGE_WIDTH - MARGIN
+	const amountColWidth = regular.widthOfTextAtSize("PHP 9,999,999.99", AMOUNT_SIZE) + 4
+	const labelMaxWidth = contentWidth - amountColWidth - 8
+	const metaLabels = [
+		"Invoice #",
+		"Period",
+		"Status",
+		"Issued",
+		"Due",
+		"Paid",
+		"Bill to",
+		"Firm",
+		"Email",
+		"Seller",
+		"Support",
+		"Amount paid",
+		"Amount remaining",
+	]
+	const metaLabelCol =
+		Math.max(...metaLabels.map(label => regular.widthOfTextAtSize(label, FONT_SM))) + 14
+	return {
+		pageWidth: PAGE_WIDTH,
+		margin: MARGIN,
+		contentWidth,
+		amountRight,
+		metaValueX: MARGIN + metaLabelCol,
+		labelMaxWidth,
+	}
+}
+
+function truncateToWidth(text: string, font: PDFFont, size: number, maxWidth: number): string {
+	if (font.widthOfTextAtSize(text, size) <= maxWidth) return text
+	let trimmed = text
+	while (trimmed.length > 1 && font.widthOfTextAtSize(`${trimmed}…`, size) > maxWidth) {
+		trimmed = trimmed.slice(0, -1)
+	}
+	return `${trimmed}…`
+}
+
+function drawDivider(page: PDFPage, y: number, dashed = false) {
+	const x1 = MARGIN
+	const x2 = PAGE_WIDTH - MARGIN
+	if (dashed) {
+		for (let x = x1; x < x2; x += 6) {
+			page.drawLine({
+				start: { x, y },
+				end: { x: Math.min(x + 3, x2), y },
+				thickness: 0.5,
+				color: BORDER,
+			})
+		}
+		return
+	}
+	page.drawLine({
+		start: { x: x1, y },
+		end: { x: x2, y },
+		thickness: 0.75,
+		color: BORDER,
+	})
+}
+
+function drawCentered(
+	page: PDFPage,
+	font: PDFFont,
+	text: string,
+	y: number,
+	size: number,
+	color = INK
+) {
+	const textWidth = font.widthOfTextAtSize(text, size)
+	page.drawText(text, {
+		x: (PAGE_WIDTH - textWidth) / 2,
+		y,
+		size,
+		font,
+		color,
+	})
+}
+
+function drawMetaRow(
+	page: PDFPage,
+	font: PDFFont,
+	label: string,
+	value: string,
+	y: number,
+	layout: InvoiceLayout
+) {
+	page.drawText(label, {
+		x: layout.margin,
+		y,
+		size: FONT_SM,
+		font,
+		color: MUTED,
+	})
+	const valueMaxWidth = layout.pageWidth - layout.margin - layout.metaValueX
+	const displayValue = truncateToWidth(value, font, FONT_SM, valueMaxWidth)
+	page.drawText(displayValue, {
+		x: layout.metaValueX,
+		y,
+		size: FONT_SM,
+		font,
+		color: INK,
+	})
+}
+
+function drawAmountValue(
+	page: PDFPage,
+	font: PDFFont,
+	amount: number,
+	y: number,
+	amountRight: number
+) {
+	const prefix = "PHP "
+	const value = formatAmountValue(amount)
+	const prefixWidth = font.widthOfTextAtSize(prefix, AMOUNT_SIZE)
+	const valueWidth = font.widthOfTextAtSize(value, AMOUNT_SIZE)
+	const valueX = amountRight - valueWidth
+	page.drawText(prefix, {
+		x: valueX - prefixWidth,
+		y,
+		size: AMOUNT_SIZE,
+		font,
+		color: INK,
+	})
+	page.drawText(value, {
+		x: valueX,
+		y,
+		size: AMOUNT_SIZE,
+		font,
+		color: INK,
+	})
+}
+
+function drawAmountRow(
+	page: PDFPage,
+	font: PDFFont,
+	boldFont: PDFFont,
+	label: string,
+	amount: number,
+	y: number,
+	layout: InvoiceLayout,
+	opts?: { boldLabel?: boolean; mutedLabel?: boolean }
+) {
+	const labelFont = opts?.boldLabel ? boldFont : font
+	const labelSize = opts?.boldLabel ? FONT_MD : FONT_SM
+	const labelColor = opts?.mutedLabel ? MUTED : INK
+	const labelText = truncateToWidth(label, labelFont, labelSize, layout.labelMaxWidth)
+	page.drawText(labelText, {
+		x: layout.margin,
+		y,
+		size: labelSize,
+		font: labelFont,
+		color: labelColor,
+	})
+	drawAmountValue(page, font, amount, y, layout.amountRight)
+}
+
+function drawPageFrame(page: PDFPage) {
+	page.drawRectangle({
+		x: 12,
+		y: 12,
+		width: PAGE_WIDTH - 24,
+		height: PAGE_HEIGHT - 24,
+		borderColor: BORDER,
+		borderWidth: 1,
+	})
+}
 
 async function buildPostpaidInvoicePdfBytes(invoice: PostpaidInvoicePayload): Promise<Uint8Array> {
 	const pdf = await PDFDocument.create()
 	const font = await pdf.embedFont(StandardFonts.Helvetica)
 	const bold = await pdf.embedFont(StandardFonts.HelveticaBold)
-	const ink = rgb(0.12, 0.12, 0.12)
-	const muted = rgb(0.4, 0.4, 0.4)
+	const layout = createLayout(font)
 
 	let page = pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT])
-	let y = PAGE_HEIGHT - 56
+	drawPageFrame(page)
+	let y = PAGE_HEIGHT - MARGIN - 8
 
 	const ensureSpace = (needed: number) => {
-		if (y - needed >= MARGIN_BOTTOM) return
+		if (y - needed >= MARGIN + 24) return
 		page = pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT])
-		y = PAGE_HEIGHT - 56
+		drawPageFrame(page)
+		y = PAGE_HEIGHT - MARGIN - 8
 	}
 
-	const draw = (
-		text: string,
-		options?: { size?: number; bold?: boolean; muted?: boolean; x?: number }
-	) => {
-		const size = options?.size ?? 10
-		ensureSpace(size + 4)
-		const clipped = text.length > 95 ? `${text.slice(0, 92)}...` : text
-		page.drawText(clipped, {
-			x: options?.x ?? MARGIN_X,
-			y,
-			size,
-			font: options?.bold ? bold : font,
-			color: options?.muted ? muted : ink,
-		})
-		y -= size + 6
-	}
+	drawCentered(page, bold, invoice.brand.shortName.toUpperCase(), y - 4, FONT_XL)
+	drawCentered(page, font, "Postpaid Qredit Invoice", y - 22, FONT_MD, MUTED)
+	y -= 48
 
-	const drawRight = (text: string, size: number, face: PDFFont, targetPage: PDFPage, atY: number) => {
-		const width = face.widthOfTextAtSize(text, size)
-		targetPage.drawText(text, {
-			x: PAGE_WIDTH - MARGIN_X - width,
-			y: atY,
-			size,
-			font: face,
-			color: ink,
-		})
-	}
-
-	draw(`${invoice.brand.shortName} postpaid Qredit invoice`, { size: 16, bold: true })
-	y -= 4
-	draw(`Seller: ${invoice.brand.operator}`, { size: 10, muted: true })
-	draw(`Support: ${invoice.brand.supportEmail}`, { size: 10, muted: true })
-	y -= 4
-	draw(`Bill to: ${invoice.billToName}`, { bold: true })
-	if (invoice.billToFirm) draw(`Firm: ${invoice.billToFirm}`)
-	if (invoice.billToEmail) draw(`Email: ${invoice.billToEmail}`, { muted: true })
-	y -= 4
-	draw(`Invoice #: ${invoice.invoiceNumber}`)
-	draw(`Period: ${invoice.periodLabel}`)
-	draw(`Status: ${STATUS_LABEL[invoice.status]}`)
-	if (invoice.issuedAt) draw(`Issued: ${formatInvoiceDate(invoice.issuedAt)}`)
-	if (invoice.dueAt) draw(`Due: ${formatInvoiceDate(invoice.dueAt)}`)
-	if (invoice.paidAt) draw(`Paid: ${formatInvoiceDate(invoice.paidAt)}`)
+	const metaRows: Array<[string, string]> = [
+		["Invoice #", invoice.invoiceNumber],
+		["Period", invoice.periodLabel],
+		["Status", STATUS_LABEL[invoice.status]],
+	]
+	if (invoice.issuedAt) metaRows.push(["Issued", formatInvoiceDate(invoice.issuedAt)])
+	if (invoice.dueAt) metaRows.push(["Due", formatInvoiceDate(invoice.dueAt)])
+	if (invoice.paidAt) metaRows.push(["Paid", formatInvoiceDate(invoice.paidAt)])
+	metaRows.push(["Bill to", invoice.billToName])
+	if (invoice.billToFirm) metaRows.push(["Firm", invoice.billToFirm])
+	if (invoice.billToEmail) metaRows.push(["Email", invoice.billToEmail])
+	metaRows.push(["Seller", invoice.brand.operator], ["Support", invoice.brand.supportEmail])
 	if (invoice.amountPaidPhp > 0) {
-		draw(`Amount paid: ${php(invoice.amountPaidPhp)}`)
+		metaRows.push(["Amount paid", `PHP ${formatAmountValue(invoice.amountPaidPhp)}`])
 	}
-	if (invoice.amountRemainingPhp > 0 && invoice.status !== "settled" && invoice.status !== "void") {
-		draw(`Amount remaining: ${php(invoice.amountRemainingPhp)}`)
+	if (
+		invoice.amountRemainingPhp > 0 &&
+		invoice.status !== "settled" &&
+		invoice.status !== "void"
+	) {
+		metaRows.push(["Amount remaining", `PHP ${formatAmountValue(invoice.amountRemainingPhp)}`])
 	}
-	y -= 8
 
-	const colDate = MARGIN_X
-	const colCharge = 130
-	const colAppt = 250
-	const colTokens = 400
-	const colAmount = PAGE_WIDTH - MARGIN_X
+	for (const [label, value] of metaRows) {
+		ensureSpace(LINE)
+		drawMetaRow(page, font, label, value, y, layout)
+		y -= LINE
+	}
+
+	y -= 6
+	ensureSpace(LINE * 3)
+	drawDivider(page, y)
+	y -= 16
+
+	const colDate = MARGIN
+	const colCharge = MARGIN + 108
+	const colAppt = MARGIN + 220
+	const colTokens = PAGE_WIDTH - MARGIN - 130
 
 	const drawTableHeader = () => {
-		ensureSpace(ROW_GAP + 4)
-		page.drawText("Date", { x: colDate, y, size: 9, font: bold, color: muted })
-		page.drawText("Charge", { x: colCharge, y, size: 9, font: bold, color: muted })
-		page.drawText("Appointment / Client", { x: colAppt, y, size: 9, font: bold, color: muted })
-		page.drawText("Qredits", { x: colTokens, y, size: 9, font: bold, color: muted })
-		const amountLabel = "Amount"
-		const amountWidth = bold.widthOfTextAtSize(amountLabel, 9)
-		page.drawText(amountLabel, {
-			x: colAmount - amountWidth,
+		ensureSpace(LINE + 8)
+		page.drawText("Date", { x: colDate, y, size: FONT_SM, font: bold, color: MUTED })
+		page.drawText("Charge", { x: colCharge, y, size: FONT_SM, font: bold, color: MUTED })
+		page.drawText("Appointment / Client", {
+			x: colAppt,
 			y,
-			size: 9,
+			size: FONT_SM,
 			font: bold,
-			color: muted,
+			color: MUTED,
 		})
-		y -= ROW_GAP
+		page.drawText("Qredits", { x: colTokens, y, size: FONT_SM, font: bold, color: MUTED })
+		const amountHeader = "Amount"
+		const amountWidth = bold.widthOfTextAtSize(amountHeader, FONT_SM)
+		page.drawText(amountHeader, {
+			x: layout.amountRight - amountWidth,
+			y,
+			size: FONT_SM,
+			font: bold,
+			color: MUTED,
+		})
+		y -= LINE
+		drawDivider(page, y, true)
+		y -= 14
 	}
 
-	draw("Usage", { size: 11, bold: true })
 	drawTableHeader()
 
 	if (invoice.lines.length === 0) {
-		draw("No postpaid charges in this period.", { muted: true })
+		ensureSpace(LINE)
+		page.drawText("No postpaid charges in this period.", {
+			x: MARGIN,
+			y,
+			size: FONT_SM,
+			font,
+			color: MUTED,
+		})
+		y -= LINE
 	} else {
 		for (const line of invoice.lines) {
-			ensureSpace(ROW_GAP * 2)
-			const dateText = formatLineDate(line.createdAt)
-			page.drawText(dateText.length > 18 ? `${dateText.slice(0, 15)}...` : dateText, {
-				x: colDate,
+			ensureSpace(LINE + 4)
+			const dateText = truncateToWidth(formatLineDate(line.createdAt), font, FONT_XS, 100)
+			page.drawText(dateText, { x: colDate, y, size: FONT_XS, font, color: INK })
+			page.drawText(truncateToWidth(line.chargeLabel, font, FONT_XS, 100), {
+				x: colCharge,
 				y,
-				size: 8,
+				size: FONT_XS,
 				font,
-				color: ink,
+				color: INK,
 			})
-			const charge =
-				line.chargeLabel.length > 18 ? `${line.chargeLabel.slice(0, 15)}...` : line.chargeLabel
-			page.drawText(charge, { x: colCharge, y, size: 8, font, color: ink })
 			const apptParts = [line.appointmentTitle, line.clientName].filter(Boolean).join(" · ")
-			const appt = apptParts.length > 28 ? `${apptParts.slice(0, 25)}...` : apptParts || "—"
-			page.drawText(appt, { x: colAppt, y, size: 8, font, color: ink })
-			page.drawText(String(line.postpaidTokens), { x: colTokens, y, size: 8, font, color: ink })
-			drawRight(php(line.postpaidPhp), 8, font, page, y)
-			y -= ROW_GAP
+			page.drawText(truncateToWidth(apptParts || "—", font, FONT_XS, 160), {
+				x: colAppt,
+				y,
+				size: FONT_XS,
+				font,
+				color: INK,
+			})
+			page.drawText(String(line.postpaidTokens), {
+				x: colTokens,
+				y,
+				size: FONT_XS,
+				font,
+				color: INK,
+			})
+			drawAmountValue(page, font, line.postpaidPhp, y, layout.amountRight)
+			y -= LINE
 		}
 	}
 
-	y -= 10
-	ensureSpace(ROW_GAP * 5)
-	const totals: Array<{ label: string; value: string; strong?: boolean }> = [
-		{ label: "Subtotal", value: php(invoice.subtotalPhp) },
-		{ label: "VAT (12%)", value: php(invoice.vatPhp) },
-		{
-			label: `Total (${invoice.usageTokens} Qredits)`,
-			value: php(invoice.amountPhp),
-			strong: true,
-		},
-	]
-	for (const row of totals) {
-		ensureSpace(ROW_GAP)
-		const face = row.strong ? bold : font
-		page.drawText(row.label, { x: colAppt, y, size: 10, font: face, color: ink })
-		drawRight(row.value, 10, face, page, y)
-		y -= ROW_GAP
-	}
+	y -= 8
+	ensureSpace(LINE * 8)
+	drawDivider(page, y)
+	y -= 16
+	drawCentered(page, bold, "Summary", y, FONT_SM, MUTED)
+	y -= LINE + 4
 
-	y -= 12
-	draw(`Thank you for using ${invoice.brand.shortName}.`, { size: 9, muted: true })
+	drawAmountRow(page, font, bold, "Subtotal", invoice.subtotalPhp, y, layout, {
+		mutedLabel: true,
+	})
+	y -= LINE
+	drawAmountRow(page, font, bold, "VAT (12%)", invoice.vatPhp, y, layout, { mutedLabel: true })
+	y -= LINE + 8
+
+	ensureSpace(36)
+	const totalRowHeight = 24
+	page.drawRectangle({
+		x: layout.margin - 2,
+		y: y - 8,
+		width: layout.contentWidth + 4,
+		height: totalRowHeight,
+		color: TOTAL_BG,
+		borderColor: BORDER,
+		borderWidth: 0.5,
+	})
+	drawAmountRow(
+		page,
+		font,
+		bold,
+		`TOTAL (${invoice.usageTokens} Qredits)`,
+		invoice.amountPhp,
+		y,
+		layout,
+		{ boldLabel: true }
+	)
+	y -= totalRowHeight + 16
+
+	ensureSpace(40)
+	drawDivider(page, y)
+	y -= 16
+	const footerLines = [
+		`Thank you for using ${invoice.brand.shortName}.`,
+		"This invoice summarizes postpaid Qredit usage for the period.",
+		"Keep for your records.",
+	]
+	for (const line of footerLines) {
+		ensureSpace(14)
+		drawCentered(page, font, line, y, FONT_XS, MUTED)
+		y -= 12
+	}
 
 	return pdf.save()
 }

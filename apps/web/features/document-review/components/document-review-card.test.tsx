@@ -12,6 +12,7 @@ vi.mock("next/navigation", () => ({
 // Unmocked, these hooks need a QueryClientProvider. No test here drives payment proof or EDST state.
 vi.mock("@/features/edst/api/edst.hooks", () => ({
 	useSessionStartBlockedByEdst: () => false,
+	useSessionStartBlockedByUnreviewedDetails: () => false,
 }))
 
 vi.mock("@/features/appointments/api/appointments.hooks", () => ({

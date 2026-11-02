@@ -12,6 +12,8 @@ const edstGate = vi.hoisted(() => ({ appointment: false, documentReviewRequest: 
 vi.mock("@/features/edst/api/edst.hooks", () => ({
 	useSessionStartBlockedByEdst: (source: "appointment" | "documentReviewRequest") =>
 		edstGate[source],
+	useSessionStartBlockedByUnreviewedDetails: (source: "appointment" | "documentReviewRequest") =>
+		edstGate[source],
 }))
 
 const routerPush = vi.hoisted(() => vi.fn())
@@ -327,7 +329,7 @@ describe("DocumentReviewDetailPageContent", () => {
 		expect(screen.getByText("+639171234567")).toBeVisible()
 	})
 
-	it("keeps Open IEN session disabled until saved eDST details when stamps were added", () => {
+	it("keeps Open IEN session disabled until View Details (eDST) is saved", () => {
 		edstGate.documentReviewRequest = true
 		profileData = { id: "enp_123", role: "enp" }
 		requestData = {
@@ -341,7 +343,10 @@ describe("DocumentReviewDetailPageContent", () => {
 
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
-		expect(screen.getByRole("button", { name: "Open IEN session" })).toBeDisabled()
+		const openIen = screen.getByRole("button", { name: "Open IEN session" })
+		expect(openIen).toBeDisabled()
+		expect(openIen).toHaveAttribute("title", "Review details and EDST in View Details first.")
+		expect(screen.getByText(/Review details and EDST in View Details first/)).toBeVisible()
 	})
 
 	it("keeps Start REN available when no eDST was added", () => {

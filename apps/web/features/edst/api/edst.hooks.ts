@@ -7,7 +7,10 @@ import type {
 } from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
-import { sessionStartBlockedByIncompleteEdst } from "@/features/edst/lib/edst-session-start-gate"
+import {
+	sessionStartBlockedByIncompleteEdst,
+	sessionStartBlockedByUnreviewedDetails,
+} from "@/features/edst/lib/edst-session-start-gate"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
@@ -40,6 +43,23 @@ export function useSessionStartBlockedByEdst(
 	})
 	if (!enabled || !query.data) return false
 	return sessionStartBlockedByIncompleteEdst(query.data.documents)
+}
+
+/**
+ * SE-1: true while stamped documents exist and the assigned ENP has not saved View
+ * Details (`detailsReviewedAt` empty), or a receipt is still unsaved.
+ */
+export function useSessionStartBlockedByUnreviewedDetails(
+	source: EdstDocumentsSource,
+	id: string | null | undefined,
+	enabled: boolean,
+	detailsReviewedAt: string | null | undefined
+) {
+	const query = useEdstDocumentsQuery(source, id ?? "", {
+		enabled: enabled && Boolean(id),
+	})
+	if (!enabled || !query.data) return false
+	return sessionStartBlockedByUnreviewedDetails(query.data.documents, detailsReviewedAt)
 }
 
 export function useUpdateEdstDocumentMutation(source: EdstDocumentsSource) {

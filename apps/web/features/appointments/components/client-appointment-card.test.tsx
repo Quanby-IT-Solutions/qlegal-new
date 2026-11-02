@@ -9,6 +9,7 @@ import { ClientAppointmentCard } from "./client-appointment-card"
 
 vi.mock("@/features/edst/api/edst.hooks", () => ({
 	useSessionStartBlockedByEdst: () => false,
+	useSessionStartBlockedByUnreviewedDetails: () => false,
 }))
 
 vi.mock("./appointment-quote-payment-hold-notice", () => ({

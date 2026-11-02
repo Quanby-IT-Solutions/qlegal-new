@@ -36,8 +36,8 @@ import { QuotePaymentDeadlineControl } from "@/features/appointments/components/
 import { formatAppointmentTitleDisplay } from "@/features/appointments/lib/format-appointment-title"
 import { formatQuoteDeadline } from "@/features/appointments/lib/quote-payment-deadline"
 import { availableDocumentsHref } from "@/features/available-documents/lib/available-documents-route"
-import { useSessionStartBlockedByEdst } from "@/features/edst/api/edst.hooks"
-import { EDST_SESSION_START_BLOCKED_TITLE } from "@/features/edst/lib/edst-session-start-gate"
+import { useSessionStartBlockedByUnreviewedDetails } from "@/features/edst/api/edst.hooks"
+import { VIEW_DETAILS_REVIEW_REQUIRED_TITLE } from "@/features/edst/lib/edst-session-start-gate"
 import { DmPeerUnreadBadge } from "@/features/messages/components/dm-peer-unread-badge"
 import { useDocumentReviewQreditPreview } from "@/features/tokens/components/enp-session-qredit-estimate"
 import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
@@ -458,10 +458,11 @@ export function DocumentReviewCard({
 		r.status === "approved" &&
 		r.approvedPath === "quicksign" &&
 		Boolean(r.activeQuicksignProjectId)
-	const edstBlocksOpenIen = useSessionStartBlockedByEdst(
+	const edstBlocksOpenIen = useSessionStartBlockedByUnreviewedDetails(
 		"documentReviewRequest",
 		r.id,
-		isEnp && isApprovedIenQuicksign && (r.appointmentPurpose ?? "notarization") !== "consultation"
+		isEnp && isApprovedIenQuicksign && (r.appointmentPurpose ?? "notarization") !== "consultation",
+		r.detailsReviewedAt
 	)
 
 	const isQuoted = r.status === "quote_sent" || (r.status === "approved" && hasQuotedFees(r))
@@ -667,8 +668,8 @@ export function DocumentReviewCard({
 					size="default"
 					onClick={() => void handleOpenQuicksign()}
 					disabled={quicksignLaunchBusy || edstBlocksOpenIen}
-					title={edstBlocksOpenIen ? EDST_SESSION_START_BLOCKED_TITLE : undefined}
-				>
+					title={edstBlocksOpenIen ? VIEW_DETAILS_REVIEW_REQUIRED_TITLE : undefined}
+>
 					{quicksignLaunchBusy ? "Opening…" : "Open IEN session"}
 				</Button>
 			)}

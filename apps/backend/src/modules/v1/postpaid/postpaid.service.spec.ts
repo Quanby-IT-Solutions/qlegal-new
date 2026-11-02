@@ -818,9 +818,16 @@ describe("PostpaidService reload requests", () => {
 describe("PostpaidService invoice export", () => {
 	const ctx = { userId: "enp-1", activeSubOrgId: "ws-1" } as never
 
-	function queueInvoiceQueries() {
+	function queueInvoiceQueries(
+		overrides: Record<string, unknown> = {
+			status: "issued",
+			subtotalPhp: 200,
+			vatPhp: 24,
+			amountPhp: 224,
+		}
+	) {
 		results.push(
-			[statement({ status: "issued", subtotalPhp: 200, vatPhp: 24, amountPhp: 224 })],
+			[statement(overrides)],
 			[
 				{
 					id: "led-1",
@@ -860,5 +867,89 @@ describe("PostpaidService invoice export", () => {
 		expect(result.filename).toBe("qlegal-postpaid-invoice-2026-09.pdf")
 		expect(result.pdfBase64.length).toBeGreaterThan(100)
 		expect(Buffer.from(result.pdfBase64, "base64").subarray(0, 4).toString("ascii")).toBe("%PDF")
+	})
+
+	it("repairs open legacy net-only statements to include 12% VAT before export", async () => {
+		const { svc } = makeService()
+		results.push(
+			[
+				statement({
+					status: "issued",
+					usageTokens: 2,
+					subtotalPhp: 100,
+					vatPhp: 0,
+					amountPhp: 100,
+				}),
+			],
+			[
+				statement({
+					status: "issued",
+					usageTokens: 2,
+					subtotalPhp: 100,
+					vatPhp: 12,
+					amountPhp: 112,
+				}),
+			],
+			[
+				{
+					id: "led-1",
+					createdAt: new Date("2026-09-15T02:00:00Z"),
+					entryType: "session_charge",
+					amountTokens: -2,
+					postpaidTokens: 2,
+					appointmentId: "apt-1",
+					appointmentTitle: "Deed of Sale",
+					appointmentScheduledAt: new Date("2026-09-15T01:00:00Z"),
+					clientName: "Juan Dela Cruz",
+				},
+			],
+			[{ name: "Atty. Cruz", email: "enp@test.ph" }],
+			[{ name: "Cruz Notary", kind: "firm" }]
+		)
+
+		const result = await svc.exportStatementCsv(ctx, "st-1")
+		expect(calls.some(c => c.op === "update")).toBe(true)
+		expect(calls.find(c => c.op === "update")?.args[0]).toMatchObject({
+			subtotalPhp: 100,
+			vatPhp: 12,
+			amountPhp: 112,
+		})
+		expect(result.csv).toContain("VAT (12%),12")
+		expect(result.csv).toContain("TOTAL (2 Qredits),112")
+	})
+
+	it("does not rewrite settled legacy statements during export", async () => {
+		const { svc } = makeService()
+		results.push(
+			[
+				statement({
+					status: "settled",
+					usageTokens: 2,
+					subtotalPhp: 100,
+					vatPhp: 0,
+					amountPhp: 100,
+				}),
+			],
+			[
+				{
+					id: "led-1",
+					createdAt: new Date("2026-09-15T02:00:00Z"),
+					entryType: "session_charge",
+					amountTokens: -2,
+					postpaidTokens: 2,
+					appointmentId: null,
+					appointmentTitle: null,
+					appointmentScheduledAt: null,
+					clientName: null,
+				},
+			],
+			[{ name: "Atty. Cruz", email: "enp@test.ph" }],
+			[{ name: "Personal", kind: "personal" }]
+		)
+
+		const result = await svc.exportStatementCsv(ctx, "st-1")
+		expect(calls.some(c => c.op === "update")).toBe(false)
+		expect(result.csv).toContain("VAT (12%),0")
+		expect(result.csv).toContain("TOTAL (2 Qredits),100")
 	})
 })

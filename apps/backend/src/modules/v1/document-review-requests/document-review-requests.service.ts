@@ -1,7 +1,7 @@
 import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { createHash, randomUUID } from "node:crypto"
 import { ORPCError } from "@orpc/server"
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, ne, or } from "drizzle-orm"
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or } from "drizzle-orm"
 
 import {
 	additionalPartyInvitesFromSigningDetails,
@@ -103,6 +103,10 @@ import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { publicAppUrl } from "@/config/env.config"
 import { assertConsultationSlotsOpen } from "@/modules/v1/appointments/lib/consultation-slot-holds"
+import {
+	DETAILS_REVIEW_REQUIRED_MESSAGE,
+	sessionStartBlockedByUnreviewedDetails,
+} from "@/modules/v1/appointments/lib/session-details-review-gate"
 import { enpInSecretaryOrg } from "@/modules/v1/secretary/lib/enp-in-secretary-org"
 import {
 	assertSameFirmOrIndependent,
@@ -4202,6 +4206,9 @@ export class DocumentReviewRequestsService {
 			.limit(1)
 		if (!row) throw new ORPCError("NOT_FOUND", { message: `Review request ${reviewId} not found` })
 		if (row.enpUserId !== ctx.userId) {
+			this.log.warn(
+				`Denied QuickSign prepare on review ${reviewId}: user ${ctx.userId} is not the assigned ENP`
+			)
 			throw new ORPCError("FORBIDDEN", {
 				message: "Only the assigned ENP can prepare QuickSign signing projects",
 			})
@@ -4209,6 +4216,29 @@ export class DocumentReviewRequestsService {
 		if (row.status !== "approved" || row.approvedPath !== "quicksign") {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "This review request is not an active IEN QuickSign queue",
+			})
+		}
+		// SE-1: View Details (eDST receipts) must be saved before the IEN session starts.
+		const stampedFiles = await db
+			.select({
+				edstTransactionNo: documentReviewRequestFiles.edstTransactionNo,
+				edstPaidAt: documentReviewRequestFiles.edstPaidAt,
+				edstAtcCode: documentReviewRequestFiles.edstAtcCode,
+			})
+			.from(documentReviewRequestFiles)
+			.where(
+				and(
+					eq(documentReviewRequestFiles.reviewRequestId, row.id),
+					gt(documentReviewRequestFiles.edstCount, 0),
+					isNull(documentReviewRequestFiles.removedAt)
+				)
+			)
+		if (sessionStartBlockedByUnreviewedDetails(stampedFiles, row.detailsReviewedAt)) {
+			this.log.warn(
+				`Blocked IEN start on review ${reviewId}: View Details not reviewed (user ${ctx.userId})`
+			)
+			throw new ORPCError("UNPROCESSABLE_CONTENT", {
+				message: DETAILS_REVIEW_REQUIRED_MESSAGE,
 			})
 		}
 
@@ -7910,6 +7940,7 @@ export class DocumentReviewRequestsService {
 				hybridParticipants: row.hybridParticipants ?? [],
 				hybridSetupConfirmedAt: row.hybridSetupConfirmedAt?.toISOString() ?? null,
 				hybridSetupLockedAt: row.hybridSetupLockedAt?.toISOString() ?? null,
+				detailsReviewedAt: row.detailsReviewedAt?.toISOString() ?? null,
 				clientRecordingRequested: row.clientRecordingRequested ?? false,
 				enpRecordingRequested: row.enpRecordingRequested ?? false,
 				status: row.status,

@@ -1,6 +1,10 @@
 import { TOKEN_PHP_PER_TOKEN } from "@/modules/v1/tokens/lib/token-purchase"
 
-import { computePostpaidStatementAmounts, POSTPAID_VAT_BPS } from "./postpaid-amount"
+import {
+	computePostpaidStatementAmounts,
+	isLegacyNetOnlyPostpaidStatement,
+	POSTPAID_VAT_BPS,
+} from "./postpaid-amount"
 
 describe("computePostpaidStatementAmounts", () => {
 	it("returns zeros for empty usage", () => {
@@ -37,5 +41,49 @@ describe("computePostpaidStatementAmounts", () => {
 			vatPhp: 6,
 			amountPhp: 56,
 		})
+	})
+})
+
+describe("isLegacyNetOnlyPostpaidStatement", () => {
+	it("detects open net-only rows that still need VAT", () => {
+		expect(
+			isLegacyNetOnlyPostpaidStatement({
+				status: "issued",
+				usageTokens: 2,
+				subtotalPhp: 100,
+				vatPhp: 0,
+				amountPhp: 100,
+			})
+		).toBe(true)
+		expect(
+			isLegacyNetOnlyPostpaidStatement({
+				status: "overdue",
+				usageTokens: 2,
+				subtotalPhp: 100,
+				vatPhp: 0,
+				amountPhp: 100,
+			})
+		).toBe(true)
+	})
+
+	it("leaves settled or already-VAT rows alone", () => {
+		expect(
+			isLegacyNetOnlyPostpaidStatement({
+				status: "settled",
+				usageTokens: 2,
+				subtotalPhp: 100,
+				vatPhp: 0,
+				amountPhp: 100,
+			})
+		).toBe(false)
+		expect(
+			isLegacyNetOnlyPostpaidStatement({
+				status: "issued",
+				usageTokens: 2,
+				subtotalPhp: 100,
+				vatPhp: 12,
+				amountPhp: 112,
+			})
+		).toBe(false)
 	})
 })
