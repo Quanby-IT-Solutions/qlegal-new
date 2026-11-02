@@ -288,41 +288,54 @@ class DocumentListRoute extends ConsumerWidget {
           // gives the guard nothing to wait on. Each tap pushed another screen, each
           // needing its own Back. Awaiting `push` holds the row for exactly as long as
           // the screen it opened is on top, which is the window a second tap lands in.
-          onOpen: (DocumentSummary document) async {
-            // **A quote is not a preview** (`WN-179`). Every other row opens DOC-3's viewer;
-            // a quoted row opens the price, because that is the thing the row is telling the
-            // user about and the only reason it asked to be tapped.
-            if (document.status == PlainStatus.quoteReady) {
-              await context.push(AppRoutes.requestQuoteFor(document.id));
-              return;
-            }
-            // **Offers are compared before a price exists.** The same reasoning as the line
-            // above — the row is telling the user about a decision, so it opens that
-            // decision — but the pool has several prices and no quote yet, so the
-            // destination is the list rather than the quote screen.
-            if (document.status == PlainStatus.offersReady) {
-              await context.push(AppRoutes.requestOffersFor(document.id));
-              return;
-            }
-            // **The session is running now** (`WN-190`). Opening DOC-3's viewer here shows
-            // the user their own document while the notary sits in an empty room.
-            //
-            // **Which destination is the server's to decide** (NPR-3). This sent every live
-            // row to the LiveKit lobby, including a pure in-person notarisation that has no
-            // room to open — so the client stood in an empty video call while their notary
-            // waited in an office. `AppointmentEntry` applies the contract's own branch:
-            // `sessionUsesVideoMeeting` goes to the lobby, `sessionIsInPersonOnly` goes to
-            // IEN signing, and an unstated mode opens neither.
-            if (document.status == PlainStatus.sessionLive) {
-              await _openLiveSession(context, ref, document);
-              return;
-            }
-            await _openDocument(context, ref, document);
-          },
+          onOpen: (DocumentSummary document) => openRow(context, ref, document),
           onGetHelp: (DocumentSummary _) => onGetHelp(),
         ),
       ),
     );
+  }
+
+  /// Opens what a request row is about: its quote, its offers, its live session or
+  /// the document itself.
+  ///
+  /// **Shared with Home's cards** (2026-11-02). Home's "Join now" card used to drop the
+  /// request it showed and switch to this tab, landing on whatever screen the tab last
+  /// had open, once the Verify screen of a different document. Both now open the same
+  /// place for the same request.
+  Future<void> openRow(
+    BuildContext context,
+    WidgetRef ref,
+    DocumentSummary document,
+  ) async {
+    // **A quote is not a preview** (`WN-179`). Every other row opens DOC-3's viewer;
+    // a quoted row opens the price, because that is the thing the row is telling the
+    // user about and the only reason it asked to be tapped.
+    if (document.status == PlainStatus.quoteReady) {
+      await context.push(AppRoutes.requestQuoteFor(document.id));
+      return;
+    }
+    // **Offers are compared before a price exists.** The same reasoning as the line
+    // above — the row is telling the user about a decision, so it opens that
+    // decision — but the pool has several prices and no quote yet, so the
+    // destination is the list rather than the quote screen.
+    if (document.status == PlainStatus.offersReady) {
+      await context.push(AppRoutes.requestOffersFor(document.id));
+      return;
+    }
+    // **The session is running now** (`WN-190`). Opening DOC-3's viewer here shows
+    // the user their own document while the notary sits in an empty room.
+    //
+    // **Which destination is the server's to decide** (NPR-3). This sent every live
+    // row to the LiveKit lobby, including a pure in-person notarisation that has no
+    // room to open — so the client stood in an empty video call while their notary
+    // waited in an office. `AppointmentEntry` applies the contract's own branch:
+    // `sessionUsesVideoMeeting` goes to the lobby, `sessionIsInPersonOnly` goes to
+    // IEN signing, and an unstated mode opens neither.
+    if (document.status == PlainStatus.sessionLive) {
+      await _openLiveSession(context, ref, document);
+      return;
+    }
+    await _openDocument(context, ref, document);
   }
 
   /// Takes a live row to the session it actually belongs to (NPR-3).

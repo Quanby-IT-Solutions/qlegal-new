@@ -142,7 +142,27 @@ class HomeRoute extends ConsumerWidget {
         // Pushed, not `go`: a scan is somewhere the user comes back from, and the camera
         // is not a tab.
         onScanQr: () => context.push(AppRoutes.scan),
-        onOpenDocument: (HomeDocument _) => context.go(AppRoutes.documents),
+        // **The card opens its own request** (2026-11-02), through the Requests tab's
+        // row routing, so a "Join now" card reaches the lobby and a quote card the quote.
+        // It used to switch to that tab and show whatever it last had open. A card whose
+        // request is not in the list (still loading) falls back to the tab.
+        onOpenDocument: (HomeDocument tapped) async {
+          DocumentSummary? row;
+          for (final DocumentSummary d
+              in list?.documents ?? const <DocumentSummary>[]) {
+            if (d.id == tapped.id) {
+              row = d;
+              break;
+            }
+          }
+          if (row == null) {
+            context.go(AppRoutes.documents);
+            return;
+          }
+          await DocumentListRoute(
+            onGetHelp: () => context.go(AppRoutes.help),
+          ).openRow(context, ref, row);
+        },
         // **Pushed, not replaced** (`WN-159`). Settings is somewhere the user comes back
         // from, and `go` leaves nothing to come back to — no paired transition and, on iOS,
         // no back-swipe. The tabs stay on `go`, because switching tab is not going deeper.

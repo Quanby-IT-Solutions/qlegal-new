@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'package:mobile/core/a11y/semantics_defaults.dart';
@@ -64,7 +66,7 @@ class HomeDashboard extends StatelessWidget {
   final VoidCallback? onScanQr;
 
   final VoidCallback onSeeAllDocuments;
-  final void Function(HomeDocument document) onOpenDocument;
+  final FutureOr<void> Function(HomeDocument document) onOpenDocument;
 
   /// SET-1 (FR-SET-01). The header control, because Annex A-2's binding nav bar has no
   /// Profile tab for Settings to live in — see `WN-059`.
@@ -415,7 +417,7 @@ class _Section extends StatelessWidget {
   final String heading;
   final List<HomeDocument> documents;
   final QAction onSeeAll;
-  final void Function(HomeDocument document) onOpenDocument;
+  final FutureOr<void> Function(HomeDocument document) onOpenDocument;
 
   @override
   Widget build(BuildContext context) {
