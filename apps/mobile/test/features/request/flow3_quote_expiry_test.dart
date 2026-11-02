@@ -48,6 +48,22 @@ void main() {
     test('a quote with no appointment does not expire', () async {
       expect((await read(<String, Object?>{})).expiresAt, isNull);
     });
+
+    test('the deadline the server sends wins (dev: 24 hours)', () async {
+      final BookingQuote quote = await read(<String, Object?>{
+        'quoteAppointmentId': 'a1',
+        'quoteExpiresAt': '2026-10-28T04:36:41.462Z',
+      });
+      expect(quote.expiresAt, DateTime.parse('2026-10-28T04:36:41.462Z'));
+    });
+
+    test('a null deadline from the server means none', () async {
+      final BookingQuote quote = await read(<String, Object?>{
+        'quoteAppointmentId': 'a1',
+        'quoteExpiresAt': null,
+      });
+      expect(quote.expiresAt, isNull);
+    });
   });
 
   group('the pay-directly screen reads the appointment', () {
@@ -118,6 +134,20 @@ void main() {
       await pumpCard(tester);
       expect(find.text('24:31'), findsOneWidget);
       expect(find.text('Time left to pay'), findsOneWidget);
+    });
+
+    testWidgets('shows h:mm:ss and speaks hours from an hour up', (
+      WidgetTester tester,
+    ) async {
+      now = expiresAt.subtract(
+        const Duration(hours: 23, minutes: 59, seconds: 59),
+      );
+      await pumpCard(tester);
+      expect(find.text('23:59:59'), findsOneWidget);
+      expect(
+        tester.getSemantics(find.byKey(const Key('quote-expiry-card'))).label,
+        contains('About 23 hours left to pay this quote.'),
+      );
     });
 
     testWidgets('says it expired, and tells the screen once', (

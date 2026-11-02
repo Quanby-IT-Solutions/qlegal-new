@@ -2239,11 +2239,22 @@ class AppL10nEn extends AppL10n {
   }
 
   @override
+  String reqQuoteTimeLeftSpokenHours(int hours) {
+    String _temp0 = intl.Intl.pluralLogic(
+      hours,
+      locale: localeName,
+      other: 'About $hours hours left to pay this quote.',
+      one: 'About an hour left to pay this quote.',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get reqQuoteExpiredTitle => 'This quote has expired';
 
   @override
   String get reqQuoteExpiredBody =>
-      'It was not paid within 30 minutes, so it was cancelled. You can find the request in Requests.';
+      'It was not paid in time, so it was cancelled. You can find the request in Requests.';
 
   @override
   String get reqQuoteExpired =>
@@ -12388,11 +12399,22 @@ class AppL10nEnXa extends AppL10nEn {
   }
 
   @override
+  String reqQuoteTimeLeftSpokenHours(int hours) {
+    String _temp0 = intl.Intl.pluralLogic(
+      hours,
+      locale: localeName,
+      other: 'Ábôûţ $hours ĥôûřš ļéfţ ţô páÿ ţĥîš qûôţé.',
+      one: 'Ábôûţ áñ ĥôûř ļéfţ ţô páÿ ţĥîš qûôţé.',
+    );
+    return '«$_temp0 ng ang mga sa ay at ito para ng»';
+  }
+
+  @override
   String get reqQuoteExpiredTitle => '«Ţĥîš qûôţé ĥáš éxpîřéð ng ang mga»';
 
   @override
   String get reqQuoteExpiredBody =>
-      '«Îţ ŵáš ñôţ páîð ŵîţĥîñ 30 mîñûţéš, šô îţ ŵáš çáñçéļļéð. Ÿôû çáñ fîñð ţĥé řéqûéšţ îñ Řéqûéšţš. ng ang mga sa ay at ito para ng ang mga»';
+      '«Îţ ŵáš ñôţ páîð îñ ţîmé, šô îţ ŵáš çáñçéļļéð. Ÿôû çáñ fîñð ţĥé řéqûéšţ îñ Řéqûéšţš. ng ang mga sa ay at ito para ng ang»';
 
   @override
   String get reqQuoteExpired =>

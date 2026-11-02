@@ -3834,6 +3834,12 @@ abstract class AppL10n {
   /// **'{minutes, plural, =1{Less than a minute left to pay this quote.} other{About {minutes} minutes left to pay this quote.}}'**
   String reqQuoteTimeLeftSpoken(int minutes);
 
+  /// FLOW-3 — what a screen reader says for the countdown card when an hour or more is left.
+  ///
+  /// In en, this message translates to:
+  /// **'{hours, plural, =1{About an hour left to pay this quote.} other{About {hours} hours left to pay this quote.}}'**
+  String reqQuoteTimeLeftSpokenHours(int hours);
+
   /// FLOW-3 — the countdown card once time has run out.
   ///
   /// In en, this message translates to:
@@ -3843,7 +3849,7 @@ abstract class AppL10n {
   /// FLOW-3 — under the expired title: why, and where the request now is.
   ///
   /// In en, this message translates to:
-  /// **'It was not paid within 30 minutes, so it was cancelled. You can find the request in Requests.'**
+  /// **'It was not paid in time, so it was cancelled. You can find the request in Requests.'**
   String get reqQuoteExpiredBody;
 
   /// FLOW-3 — said when the time runs out on the quote or pay screen, or when Accept, Pay or Submit proof is refused after the deadline; the screen then returns to the request.

@@ -354,9 +354,11 @@ String? secretaryContactOf(Object? name, Object? phone) {
   return null;
 }
 
-/// How long a priced quote waits for payment before the server cancels it (FLOW-3).
+/// How long a priced quote waits for payment on a server that does not send its own
+/// `quoteExpiresAt` (FLOW-3).
 ///
-/// `QUOTE_PAYMENT_WINDOW_MINUTES` in `packages/contracts` (`appointments.schema.ts`).
+/// `QUOTE_PAYMENT_WINDOW_MINUTES` in `packages/contracts` on `staging` and `docusign`
+/// (`appointments.schema.ts`); `dev` sends the deadline instead.
 const Duration quotePaymentWindow = Duration(minutes: 30);
 
 class BookingQuote {
@@ -942,8 +944,18 @@ class HttpRequestClient implements RequestClient {
         body['quoteSecretaryName'],
         body['quoteSecretaryPhone'],
       ),
-      expiresAt: switch ((body['quoteAppointmentId'], body['quoteSentAt'])) {
-        (final String _, final String sent) => DateTime.tryParse(
+      // `quoteExpiresAt` where the server sends it: `dev` allows 24 hours and lets the ENP
+      // change the deadline. Null there means no deadline. The deployed staging read has no
+      // such key, so the same sum it makes: `quoteSentAt` plus the window.
+      expiresAt: switch ((
+        body.containsKey('quoteExpiresAt'),
+        body['quoteExpiresAt'],
+        body['quoteAppointmentId'],
+        body['quoteSentAt'],
+      )) {
+        (true, final String at, _, _) => DateTime.tryParse(at),
+        (true, _, _, _) => null,
+        (false, _, final String _, final String sent) => DateTime.tryParse(
           sent,
         )?.add(quotePaymentWindow),
         _ => null,

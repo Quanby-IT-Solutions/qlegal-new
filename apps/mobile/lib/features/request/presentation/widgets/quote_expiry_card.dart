@@ -7,10 +7,10 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/request/data/request_client.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
-/// The time left to pay a quote, as a ticking `m:ss` and a shrinking bar (FLOW-3).
+/// The time left to pay a quote, as a ticking `m:ss` (`h:mm:ss` from an hour up) and a
+/// shrinking bar (FLOW-3).
 ///
-/// The server cancels a priced quote [quotePaymentWindow] after it is sent; nothing on the
-/// phone said so, and a proof sent at the deadline met a screen that did not change.
+/// The server cancels a priced quote at its deadline; nothing on the phone said so, and a proof sent at the deadline met a screen that did not change.
 /// Miguel's call: a card in the page, like web's countdown card. [onExpired] is called
 /// once, when the time runs out while the card is on screen.
 class QuoteExpiryCard extends StatefulWidget {
@@ -65,8 +65,11 @@ class _QuoteExpiryCardState extends State<QuoteExpiryCard> {
     final AppL10n l10n = context.l10n;
     final Duration left = _left;
     final bool over = left == Duration.zero;
-    final String clock =
-        '${left.inMinutes}:${(left.inSeconds % 60).toString().padLeft(2, '0')}';
+    final String seconds = (left.inSeconds % 60).toString().padLeft(2, '0');
+    final String clock = left.inHours > 0
+        ? '${left.inHours}:${(left.inMinutes % 60).toString().padLeft(2, '0')}:$seconds'
+        : '${left.inMinutes}:$seconds';
+    // A longer deadline keeps a full bar until its last [quotePaymentWindow].
     final double share = (left.inSeconds / quotePaymentWindow.inSeconds).clamp(
       0,
       1,
@@ -79,6 +82,8 @@ class _QuoteExpiryCardState extends State<QuoteExpiryCard> {
       // Spoken in words rather than "24:31", and once rather than every second.
       label: over
           ? l10n.reqQuoteExpiredTitle
+          : left.inHours > 0
+          ? l10n.reqQuoteTimeLeftSpokenHours(left.inHours)
           : l10n.reqQuoteTimeLeftSpoken(left.inMinutes + 1),
       excludeSemantics: true,
       child: QCard(

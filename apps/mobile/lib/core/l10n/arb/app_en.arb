@@ -2862,11 +2862,20 @@
       }
     }
   },
+  "reqQuoteTimeLeftSpokenHours": "{hours, plural, =1{About an hour left to pay this quote.} other{About {hours} hours left to pay this quote.}}",
+  "@reqQuoteTimeLeftSpokenHours": {
+    "description": "FLOW-3 — what a screen reader says for the countdown card when an hour or more is left.",
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
   "reqQuoteExpiredTitle": "This quote has expired",
   "@reqQuoteExpiredTitle": {
     "description": "FLOW-3 — the countdown card once time has run out."
   },
-  "reqQuoteExpiredBody": "It was not paid within 30 minutes, so it was cancelled. You can find the request in Requests.",
+  "reqQuoteExpiredBody": "It was not paid in time, so it was cancelled. You can find the request in Requests.",
   "@reqQuoteExpiredBody": {
     "description": "FLOW-3 — under the expired title: why, and where the request now is."
   },
