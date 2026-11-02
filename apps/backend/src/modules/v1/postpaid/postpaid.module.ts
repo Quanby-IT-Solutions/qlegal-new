@@ -1,6 +1,5 @@
 import { Module } from "@nestjs/common"
 
-import { BillerooModule } from "@/services/billeroo/billeroo.module"
 import { emailAdapterProvider } from "@/services/email/email-adapter.provider"
 
 import { EventsModule } from "../events/events.module"
@@ -11,7 +10,7 @@ import { PostpaidController } from "./postpaid.controller"
 import { PostpaidService } from "./postpaid.service"
 
 @Module({
-	imports: [TokensModule, BillerooModule, EventsModule],
+	imports: [TokensModule, EventsModule],
 	controllers: [PostpaidController],
 	providers: [PostpaidService, PostpaidStatementCron, PostpaidOverdueCron, emailAdapterProvider],
 	exports: [PostpaidService],
