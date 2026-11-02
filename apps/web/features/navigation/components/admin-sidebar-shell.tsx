@@ -18,6 +18,7 @@ import {
 	Shield01FreeIcons,
 	UserCircleFreeIcons,
 	UserGroupIcon,
+	Video01Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { motion } from "motion/react"
@@ -108,6 +109,7 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/admin/postpaid-statements": CreditCardIcon,
 	"/admin/vouchers": Coupon01FreeIcons,
 	"/admin/qredit-bank-transfers": CreditCardIcon,
+	"/admin/recording-extensions": Video01Icon,
 	"/admin/tokens": Chart01Icon,
 	"/admin/tickets": FileEditIcon,
 	"/admin/sales-leads": Message01FreeIcons,
@@ -169,6 +171,7 @@ const adminNavGroups = [
 			"/admin/postpaid-statements",
 			"/admin/vouchers",
 			"/admin/qredit-bank-transfers",
+			"/admin/recording-extensions",
 			"/admin/tokens",
 			"/admin/session-usage",
 			"/admin/doconchain-credits",

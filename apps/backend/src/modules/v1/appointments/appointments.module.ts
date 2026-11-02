@@ -23,6 +23,7 @@ import { AppointmentsController } from "./appointments.controller"
 import { AppointmentsService } from "./appointments.service"
 import { MeetingDocumentsController } from "./meeting-documents.controller"
 import { QuoteExpiryCron } from "./quote-expiry.cron"
+import { RecordingAccessExtensionService } from "./recording-access-extension.service"
 
 @Module({
 	imports: [
@@ -52,11 +53,12 @@ import { QuoteExpiryCron } from "./quote-expiry.cron"
 	controllers: [AppointmentsController, MeetingDocumentsController],
 	providers: [
 		AppointmentsService,
+		RecordingAccessExtensionService,
 		AppointmentsCanStartCron,
 		AppointmentsSessionLimitsCron,
 		QuoteExpiryCron,
 		emailAdapterProvider,
 	],
-	exports: [AppointmentsService],
+	exports: [AppointmentsService, RecordingAccessExtensionService],
 })
 export class AppointmentsModule {}

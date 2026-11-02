@@ -269,6 +269,8 @@ import {
 	type BusyPeriod,
 } from "./lib/enp-open-slots"
 import { resolveAppointmentQuoteVatApplied, resolveEnpQuoteVatApplied } from "./lib/enp-quote-vat"
+import { resolveRecordingAccessUntil } from "./lib/recording-access-extension-state"
+import { RecordingAccessExtensionService } from "./recording-access-extension.service"
 import { isNotarizationActInstrumentLabel } from "./lib/known-document-instruments"
 import { assertMeetingParticipantAccess } from "./lib/meeting-participation"
 import {
@@ -439,7 +441,8 @@ export class AppointmentsService {
 		private readonly notarizedPdfDelivery: NotarizedPdfDeliveryService,
 		private readonly quoteExternalPayment: QuoteExternalPaymentService,
 		private readonly clientBilling: ClientBillingService,
-		private readonly enpPresence: EnpPresenceService
+		private readonly enpPresence: EnpPresenceService,
+		private readonly recordingAccessExtensions: RecordingAccessExtensionService
 	) {}
 
 	private enqueueIndependentEnpCalendarSync(appointmentId: string): void {
@@ -2967,6 +2970,7 @@ export class AppointmentsService {
 				fileObjectId: appointmentDocuments.fileObjectId,
 				mime: fileObjects.mime,
 				linkedAt: appointmentDocuments.createdAt,
+				accessUntil: appointmentDocuments.accessUntil,
 				sizeBytes: fileObjects.sizeBytes,
 				s3Key: fileObjects.s3Key,
 				displayName: appointmentDocuments.displayName,
@@ -2981,6 +2985,11 @@ export class AppointmentsService {
 				)
 			)
 			.orderBy(desc(appointmentDocuments.createdAt))
+
+		const extensionStatuses = await this.recordingAccessExtensions.openProofStatusByRecording(
+			ctx.userId,
+			links.map(r => ({ appointmentId, fileObjectId: r.fileObjectId }))
+		)
 
 		return links.map((r, idx) => {
 			const mimeRaw = r.mime
@@ -2997,6 +3006,10 @@ export class AppointmentsService {
 			const sz = r.sizeBytes
 			const sizeBytes =
 				typeof sz === "number" && Number.isFinite(sz) && sz >= 0 ? Math.floor(sz) : undefined
+			const accessUntil = resolveRecordingAccessUntil({
+				linkedAt: r.linkedAt,
+				accessUntil: r.accessUntil,
+			})
 
 			const out: MeetingRecording = {
 				id: `${appointmentId}:${r.fileObjectId}:${idx}`,
@@ -3006,6 +3019,9 @@ export class AppointmentsService {
 				mimeType,
 				linkedAt: dateToIsoOrEpoch(r.linkedAt),
 				fileName,
+				accessUntil: dateToIsoOrEpoch(accessUntil),
+				extensionProofStatus:
+					extensionStatuses.get(`${appointmentId}:${r.fileObjectId}`) ?? null,
 			}
 			if (sizeBytes !== undefined) out.sizeBytes = sizeBytes
 			return out
@@ -3186,6 +3202,7 @@ export class AppointmentsService {
 				fileObjectId: appointmentDocuments.fileObjectId,
 				mime: fileObjects.mime,
 				linkedAt: appointmentDocuments.createdAt,
+				accessUntil: appointmentDocuments.accessUntil,
 				sizeBytes: fileObjects.sizeBytes,
 				s3Key: fileObjects.s3Key,
 				displayName: appointmentDocuments.displayName,
@@ -3200,6 +3217,11 @@ export class AppointmentsService {
 				)
 			)
 			.orderBy(desc(appointmentDocuments.createdAt))
+
+		const extensionStatuses = await this.recordingAccessExtensions.openProofStatusByRecording(
+			ctx.userId,
+			links.map(r => ({ appointmentId: r.appointmentId, fileObjectId: r.fileObjectId }))
+		)
 
 		return links.map((r, idx) => {
 			const mimeRaw = r.mime
@@ -3217,6 +3239,10 @@ export class AppointmentsService {
 			const sizeBytes =
 				typeof sz === "number" && Number.isFinite(sz) && sz >= 0 ? Math.floor(sz) : undefined
 			const appointmentTitle = titleByAppointmentId.get(r.appointmentId) ?? "Appointment"
+			const accessUntil = resolveRecordingAccessUntil({
+				linkedAt: r.linkedAt,
+				accessUntil: r.accessUntil,
+			})
 
 			const out: MeetingRecording = {
 				id: `${r.appointmentId}:${r.fileObjectId}:${idx}`,
@@ -3226,6 +3252,9 @@ export class AppointmentsService {
 				mimeType,
 				linkedAt: dateToIsoOrEpoch(r.linkedAt),
 				fileName,
+				accessUntil: dateToIsoOrEpoch(accessUntil),
+				extensionProofStatus:
+					extensionStatuses.get(`${r.appointmentId}:${r.fileObjectId}`) ?? null,
 			}
 			if (sizeBytes !== undefined) out.sizeBytes = sizeBytes
 			return out

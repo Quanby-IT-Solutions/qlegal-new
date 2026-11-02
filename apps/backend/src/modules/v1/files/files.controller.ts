@@ -480,6 +480,36 @@ export class FilesController {
 		})
 	}
 
+	@Post("recording-extension-proof-upload")
+	@UseInterceptors(SessionContextInterceptor, FileInterceptor("file", multerOptions))
+	async uploadRecordingExtensionProof(
+		@UploadedFile() file: Express.Multer.File | undefined,
+		@Req() req: Request
+	): Promise<{ fileObjectId: string }> {
+		if (!file) {
+			throw new BadRequestException("Multipart field `file` is required")
+		}
+		const q = req.qlegalSessionContext
+		if (!q?.userId) {
+			throw new BadRequestException("Missing session")
+		}
+		const body = req.body as Record<string, unknown>
+		const rawIntentId = body["payment_intent_id"]
+		if (typeof rawIntentId !== "string" || rawIntentId.trim().length === 0) {
+			throw new BadRequestException("Form field `payment_intent_id` is required")
+		}
+		await this.rateLimit.check(`file-upload:${q.userId}`, {
+			limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
+			windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
+			message: "File upload rate limit exceeded. Try again later.",
+		})
+		return this.filesService.uploadRecordingExtensionProof({
+			userId: q.userId,
+			paymentIntentId: rawIntentId.trim(),
+			file,
+		})
+	}
+
 	@Post("enterprise-intake-template-upload")
 	@UseInterceptors(SessionContextInterceptor, FileInterceptor("file", multerOptions))
 	@UseGuards(RoleGuard)
