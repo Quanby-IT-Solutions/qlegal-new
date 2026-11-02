@@ -854,6 +854,11 @@ void main() {
         );
         expect(find.byType(CircularProgressIndicator), findsNothing);
         expect(find.text('Your notarised document is ready.'), findsOneWidget);
+        expect(find.text('Everyone has signed.'), findsOneWidget);
+        expect(
+          find.textContaining('completing the notarisation'),
+          findsNothing,
+        );
         expect(
           find.textContaining('completing your document now'),
           findsNothing,

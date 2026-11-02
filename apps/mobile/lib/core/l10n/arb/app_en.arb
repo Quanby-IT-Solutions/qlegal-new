@@ -5660,6 +5660,10 @@
   "@vidEndedReadyBody": {
     "description": "MQA-6 — replaces vidEndedBody once the sealed PDF is on the phone, so the panel stops saying the notary is still completing a document the client can already open."
   },
+  "vidEndedAllSigned": "Everyone has signed.",
+  "@vidEndedAllSigned": {
+    "description": "MQA-6 — first row of the ended checklist once the sealed PDF is on the phone. vidSignAllDone goes on to say the notary is completing it, which is no longer true by then."
+  },
   "vidEndedDocumentReady": "Your notarised document is ready.",
   "@vidEndedDocumentReady": {
     "description": "MQA-6 — second row of the ended checklist once the sealed PDF is on the phone. Replaces vidDocumentPreparing and its spinner, which otherwise ran for as long as the screen was open."

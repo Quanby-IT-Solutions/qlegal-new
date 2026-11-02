@@ -7410,6 +7410,12 @@ abstract class AppL10n {
   /// **'Your document is notarised. Read or download it below. You\'ll also find it in your documents.'**
   String get vidEndedReadyBody;
 
+  /// MQA-6 — first row of the ended checklist once the sealed PDF is on the phone. vidSignAllDone goes on to say the notary is completing it, which is no longer true by then.
+  ///
+  /// In en, this message translates to:
+  /// **'Everyone has signed.'**
+  String get vidEndedAllSigned;
+
   /// MQA-6 — second row of the ended checklist once the sealed PDF is on the phone. Replaces vidDocumentPreparing and its spinner, which otherwise ran for as long as the screen was open.
   ///
   /// In en, this message translates to:

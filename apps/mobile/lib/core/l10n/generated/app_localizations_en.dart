@@ -4416,6 +4416,9 @@ class AppL10nEn extends AppL10n {
       'Your document is notarised. Read or download it below. You\'ll also find it in your documents.';
 
   @override
+  String get vidEndedAllSigned => 'Everyone has signed.';
+
+  @override
   String get vidEndedDocumentReady => 'Your notarised document is ready.';
 
   @override
@@ -14646,6 +14649,9 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get vidEndedReadyBody =>
       '«Ÿôûř ðôçûméñţ îš ñôţářîšéð. Řéáð ôř ðôŵñļôáð îţ béļôŵ. Ÿôû\'ļļ áļšô fîñð îţ îñ ÿôûř ðôçûméñţš. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get vidEndedAllSigned => '«Évéřÿôñé ĥáš šîğñéð. ng ang mga»';
 
   @override
   String get vidEndedDocumentReady =>

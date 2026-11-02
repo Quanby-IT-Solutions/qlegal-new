@@ -321,7 +321,9 @@ class NotarialSessionScreen extends StatelessWidget {
       ),
       const SizedBox(height: AppSpacing.lg),
       SessionProcessingPanel(
-        signedLabel: l10n.vidSignAllDone,
+        signedLabel: _endedDocumentReady
+            ? l10n.vidEndedAllSigned
+            : l10n.vidSignAllDone,
         preparingLabel: l10n.vidDocumentPreparing,
         readyLabel: l10n.vidEndedDocumentReady,
         isDocumentReady: _endedDocumentReady,
