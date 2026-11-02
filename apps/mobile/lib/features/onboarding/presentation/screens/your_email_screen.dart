@@ -78,6 +78,11 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
   QFailure? _failure;
   String? _duplicateOf;
   bool _submitted = false;
+
+  /// Whether the password was already acceptable at the last submit. An empty confirm box
+  /// is called out only then: a submit made before the password was chosen (the email
+  /// field's Next key submits) must not scold the box the user has not reached yet.
+  bool _passwordOkAtSubmit = false;
   bool _busy = false;
 
   /// Anchors the failure card so it can be scrolled to when it appears.
@@ -187,6 +192,7 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
     );
     setState(() {
       _submitted = true;
+      _passwordOkAtSubmit = passwordProblem == null;
       _failure = null;
       _duplicateOf = null;
     });
@@ -394,7 +400,9 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
                               errorText:
                                   _submitted &&
                                       _passwordAccepted &&
-                                      _confirm.text != _password.text
+                                      _confirm.text != _password.text &&
+                                      (_confirm.text.isNotEmpty ||
+                                          _passwordOkAtSubmit)
                                   ? l10n.onbPasswordMismatch
                                   : null,
                               textInputAction: TextInputAction.done,
