@@ -100,7 +100,7 @@ export class PostpaidController {
 
 	@Implement(v1.tokens.adminListPostpaidStatements)
 	@UseGuards(QlegalSessionGuard, RoleGuard)
-	@Roles("super_admin")
+	@Roles("super_admin", "accounting")
 	async adminListPostpaidStatements() {
 		return implement(v1.tokens.adminListPostpaidStatements).handler(async ({ input }) => {
 			return runOrpcHandler(() => this.service.adminListStatements(input))
@@ -121,7 +121,7 @@ export class PostpaidController {
 
 	@Implement(v1.tokens.adminMarkPostpaidStatementPaid)
 	@UseGuards(QlegalSessionGuard, RoleGuard)
-	@Roles("super_admin")
+	@Roles("super_admin", "accounting")
 	async adminMarkPostpaidStatementPaid(@Session() session: UserSession) {
 		return implement(v1.tokens.adminMarkPostpaidStatementPaid).handler(async ({ input }) => {
 			const actorId = requireActorId(session)

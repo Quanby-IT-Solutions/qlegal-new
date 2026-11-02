@@ -276,7 +276,7 @@ export const tokensContract = {
 		.route({
 			method: "GET",
 			path: "/admin/postpaid/statements",
-			summary: "Super-admin: list postpaid statements",
+			summary: "List ENP postpaid billing statements (super_admin, accounting)",
 			tags: ["Tokens", "Admin"],
 		})
 		.input(AdminListPostpaidStatementsInputSchema)
@@ -296,7 +296,7 @@ export const tokensContract = {
 		.route({
 			method: "POST",
 			path: "/admin/postpaid/statements/{statementId}/mark-paid",
-			summary: "Super-admin: settle a postpaid statement paid offline",
+			summary: "Settle a postpaid statement paid offline (super_admin, accounting)",
 			tags: ["Tokens", "Admin"],
 		})
 		.input(AdminPostpaidStatementActionInputSchema)
