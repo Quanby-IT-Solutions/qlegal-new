@@ -75,10 +75,6 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
   late final TextEditingController _confirm = TextEditingController();
   bool _obscure = true;
   bool _obscureConfirm = true;
-  PasswordProblem? _passwordProblem;
-  bool _mismatch = false;
-
-  EmailProblem? _problem;
   QFailure? _failure;
   String? _duplicateOf;
   bool _submitted = false;
@@ -172,9 +168,13 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
       _passwordAccepted &&
       _confirmMatches;
 
+  /// **After a submit, the messages follow the fields** (2026-11-02). They were frozen at
+  /// the submit, so a field filled in afterwards kept its refusal: "Please choose a
+  /// password." stayed red beside a valid password with every rule ticked.
   String? get _message {
-    if (!_submitted || _problem == null) return null;
-    return switch (_problem!) {
+    final EmailProblem? problem = EmailValidator.validate(_email.text);
+    if (!_submitted || problem == null) return null;
+    return switch (problem) {
       EmailProblem.empty => context.l10n.onbEmailErrorEmpty,
       EmailProblem.incomplete => context.l10n.onbEmailErrorIncomplete,
     };
@@ -185,13 +185,8 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
     final PasswordProblem? passwordProblem = PasswordValidator.validate(
       _password.text,
     );
-    final bool mismatch =
-        passwordProblem == null && _confirm.text != _password.text;
     setState(() {
       _submitted = true;
-      _problem = problem;
-      _passwordProblem = passwordProblem;
-      _mismatch = mismatch;
       _failure = null;
       _duplicateOf = null;
     });
@@ -205,7 +200,7 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
       QSemantics.announce(context, _passwordMessage(context.l10n)!);
       return;
     }
-    if (mismatch) {
+    if (_confirm.text != _password.text) {
       QSemantics.announce(context, context.l10n.onbPasswordMismatch);
       return;
     }
@@ -258,7 +253,7 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
   /// field above already follows.
   String? _passwordMessage(AppL10n l10n) {
     if (!_submitted) return null;
-    return switch (_passwordProblem) {
+    return switch (PasswordValidator.validate(_password.text)) {
       // A refusal the server made about the password itself: its own sentence, beside
       // the field it is about, in place of the generic card (MQA-1 F3).
       null => _failure?.serverMessage,
@@ -396,7 +391,10 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
                                   () => _obscureConfirm = !_obscureConfirm,
                                 ),
                               ),
-                              errorText: _submitted && _mismatch
+                              errorText:
+                                  _submitted &&
+                                      _passwordAccepted &&
+                                      _confirm.text != _password.text
                                   ? l10n.onbPasswordMismatch
                                   : null,
                               textInputAction: TextInputAction.done,
