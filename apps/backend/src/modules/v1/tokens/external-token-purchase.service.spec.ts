@@ -272,6 +272,19 @@ describe("ExternalTokenPurchaseService.getProofUrl", () => {
 		expect(result).toEqual({ url: "https://signed", mimeType: "image/png" })
 	})
 
+	it("lets accounting open any ENP's proof", async () => {
+		const { svc, files } = makeReviewService()
+		selectResults.push([intent({ userId: "enp-2" })], [{ mime: "image/png" }])
+
+		const result = await svc.getProofUrl(
+			{ userId: "accounting-1", role: "accounting" } as never,
+			"pi-1"
+		)
+
+		expect(files.getSignedDownloadUrlById).toHaveBeenCalledWith("file-1", 300)
+		expect(result).toEqual({ url: "https://signed", mimeType: "image/png" })
+	})
+
 	it("hides another ENP's proof from a regular user", async () => {
 		const { svc } = makeReviewService()
 		selectResults.push([intent({ userId: "enp-2" })])
@@ -399,14 +412,16 @@ describe("TokensService AltPayNet cleanup", () => {
 describe("TokensController external purchase roles", () => {
 	const source = readFileSync(join(__dirname, "tokens.controller.ts"), "utf8")
 
-	it("keeps bank-transfer review on super_admin", () => {
+	it("allows super_admin and accounting to review bank transfers", () => {
 		for (const method of [
 			"adminListExternalPurchases",
 			"adminConfirmExternalPurchase",
 			"adminRejectExternalPurchase",
 		]) {
 			expect(source).toMatch(
-				new RegExp(`@Roles\\("super_admin"\\)[\\s\\S]{0,180}async ${method}\\(`)
+				new RegExp(
+					`@Roles\\("super_admin", "accounting"\\)[\\s\\S]{0,180}async ${method}\\(`
+				)
 			)
 		}
 	})
