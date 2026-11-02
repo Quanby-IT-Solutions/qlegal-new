@@ -1326,6 +1326,7 @@
   "delCheckNow": "«Çĥéçķ îţ ñôŵ ng ang»",
   "delVerifiedTitle": "«Çôñfîřméð ñôţářîžéð ng ang mga»",
   "delVerifiedBody": "«Ţĥé řéğîšţřÿ çôñfîřmš ţĥîš ðôçûméñţ ŵáš ñôţářîžéð bÿ {notary} ôñ {date}. ng ang mga sa ay at ito»",
+  "delVerifiedBodyPlain": "«Ţĥé řéğîšţřÿ çôñfîřmš ţĥîš ðôçûméñţ ŵáš ñôţářîžéð. ng ang mga sa ay at»",
   "delNotVerifiedTitle": "«Ţĥîš ðôéš ñôţ máţçĥ ţĥé řéğîšţřÿ ng ang mga sa»",
   "delNotVerifiedBody": "«Ţĥé řéğîšţřÿ ĥáš ñô řéçôřð máţçĥîñğ ţĥîš çôðé, ôř ţĥé ðôçûméñţ ĥáš çĥáñğéð šîñçé îţ ŵáš ñôţářîžéð. Çôñţáçţ ûš béfôřé řéļÿîñğ ôñ îţ. ng ang mga sa ay at ito para ng ang mga sa ay at ito»",
   "delUncheckedTitle": "«Ŵé çôûļðñ'ţ çĥéçķ ĵûšţ ñôŵ ng ang mga»",

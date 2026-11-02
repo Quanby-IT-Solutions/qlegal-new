@@ -507,6 +507,39 @@ void main() {
       expect(confirmed.documentCode, 'DCAY6L1UHIDNK9');
     });
 
+    testWidgets('a verdict with no notary or date never reads the field labels', (
+      WidgetTester tester,
+    ) async {
+      // The same 11/2 answer carried `enpName: null, executedAt: null`, and the card read
+      // "notarized by Notarized by on Date notarized".
+      late AppL10n l10n;
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: AppLocale.english,
+          localizationsDelegates: AppL10n.localizationsDelegates,
+          supportedLocales: AppLocale.supported,
+          home: Builder(
+            builder: (BuildContext context) {
+              l10n = context.l10n;
+              return const SizedBox();
+            },
+          ),
+        ),
+      );
+      const VerificationResult bare = VerificationResult(
+        outcome: VerificationOutcome.verified,
+      );
+      expect(bare.bodyOf(l10n), l10n.delVerifiedBodyPlain);
+      expect(bare.bodyOf(l10n), isNot(contains(l10n.delDetailNotary)));
+
+      final VerificationResult full = VerificationResult(
+        outcome: VerificationOutcome.verified,
+        notaryName: 'Atty. Reyes',
+        executedAt: DateTime(2026, 11, 2),
+      );
+      expect(full.bodyOf(l10n), contains('Atty. Reyes'));
+    });
+
     test('nullable fields are read as absent, never as the word "null"', () {
       final VerificationResult result =
           VerificationResult.fromJson(<String, Object?>{

@@ -4767,6 +4767,10 @@ class AppL10nEn extends AppL10n {
   }
 
   @override
+  String get delVerifiedBodyPlain =>
+      'The registry confirms this document was notarized.';
+
+  @override
   String get delNotVerifiedTitle => 'This does not match the registry';
 
   @override
@@ -15011,6 +15015,10 @@ class AppL10nEnXa extends AppL10nEn {
   String delVerifiedBody(String notary, String date) {
     return '«Ţĥé řéğîšţřÿ çôñfîřmš ţĥîš ðôçûméñţ ŵáš ñôţářîžéð bÿ $notary ôñ $date. ng ang mga sa ay at ito»';
   }
+
+  @override
+  String get delVerifiedBodyPlain =>
+      '«Ţĥé řéğîšţřÿ çôñfîřmš ţĥîš ðôçûméñţ ŵáš ñôţářîžéð. ng ang mga sa ay at»';
 
   @override
   String get delNotVerifiedTitle =>

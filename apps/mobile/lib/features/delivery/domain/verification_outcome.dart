@@ -75,6 +75,24 @@ class VerificationResult {
 
   bool get isVerified => outcome == VerificationOutcome.verified;
 
+  /// The verdict's sentence, shared by the Verify screen and the document page.
+  ///
+  /// Names the notary and the date only when the server sent both. Both are nullable,
+  /// and on stg-qlegal 2026-11-02 a sealed document came back with neither: filling the
+  /// gaps with the field labels read "notarized by Notarized by on Date notarized".
+  String bodyOf(AppL10n l10n) {
+    final String? notary = notaryName;
+    final DateTime? date = executedAt;
+    return switch (outcome) {
+      VerificationOutcome.verified =>
+        notary != null && date != null
+            ? l10n.delVerifiedBody(notary, PhFormats.dateLong(date))
+            : l10n.delVerifiedBodyPlain,
+      VerificationOutcome.notVerified => l10n.delNotVerifiedBody,
+      VerificationOutcome.couldNotCheck => l10n.delUncheckedBody,
+    };
+  }
+
   /// Reads the server's payload.
   ///
   /// Every field is treated as absent-until-proven: the schema marks all of them nullable,

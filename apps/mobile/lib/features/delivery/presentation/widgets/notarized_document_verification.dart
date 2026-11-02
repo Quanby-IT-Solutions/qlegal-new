@@ -115,16 +115,7 @@ class _VerificationVerdict extends StatelessWidget {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
     final String title = result.outcome.titleOf(l10n);
-    final String body = switch (result.outcome) {
-      VerificationOutcome.verified => l10n.delVerifiedBody(
-        result.notaryName ?? l10n.delDetailNotary,
-        result.executedAt == null
-            ? l10n.delDetailDate
-            : PhFormats.dateLong(result.executedAt!),
-      ),
-      VerificationOutcome.notVerified => l10n.delNotVerifiedBody,
-      VerificationOutcome.couldNotCheck => l10n.delUncheckedBody,
-    };
+    final String body = result.bodyOf(l10n);
     return Semantics(
       liveRegion: true,
       child: QCard(

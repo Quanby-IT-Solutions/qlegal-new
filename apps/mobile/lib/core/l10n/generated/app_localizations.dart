@@ -8046,6 +8046,12 @@ abstract class AppL10n {
   /// **'The registry confirms this document was notarized by {notary} on {date}.'**
   String delVerifiedBody(String notary, String date);
 
+  /// MQA-6 — the verified outcome when the server sends no notary or no date. Without it the field labels were read out as the values: 'notarized by Notarized by on Date notarized' (stg-qlegal 2026-11-02).
+  ///
+  /// In en, this message translates to:
+  /// **'The registry confirms this document was notarized.'**
+  String get delVerifiedBodyPlain;
+
   /// DEL-1 / FR-DEL-04 — the genuine negative. Says what was found, not that the user did something wrong.
   ///
   /// In en, this message translates to:
