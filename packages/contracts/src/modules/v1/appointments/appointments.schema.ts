@@ -224,6 +224,8 @@ export const AppointmentSchema = z.object({
 	confirmedAt: z.string().nullable().optional(),
 	/** Last time the ENP moved the signer schedule of this booking; null if never. */
 	rescheduledAt: z.string().nullable().optional(),
+	/** Assigned ENP saved View Details (eDST receipts); gates starting a session with an IEN leg. */
+	detailsReviewedAt: z.string().nullable().optional(),
 	documentsCount: z.number().int().nonnegative(),
 	canStart: z.boolean(),
 	canRejoin: z.boolean(),

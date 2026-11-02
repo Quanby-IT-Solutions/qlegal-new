@@ -1269,7 +1269,8 @@ export type {
 	IdentityStatus,
 	UserRole,
 } from "./modules/v1/shared/enums.js"
-export { AccountTierEnum } from "./modules/v1/shared/enums.js"
+export { AccountTierEnum, AppointmentStatusEnum } from "./modules/v1/shared/enums.js"
+export { DocumentReviewRequestStatusEnum } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export {
 	PH_DOCUMENT_TYPE_OTHER_MAX_LENGTH,
 	PH_NOTARIAL_DOCUMENT_TYPE_LABELS,

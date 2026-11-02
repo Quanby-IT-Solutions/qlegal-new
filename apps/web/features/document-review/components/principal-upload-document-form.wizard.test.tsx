@@ -289,7 +289,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 			you.queryByRole("radiogroup", { name: "Who are you signing for?" })
 		).not.toBeInTheDocument()
 		expect(you.getByText("Myself (individual, locked)")).toBeInTheDocument()
-		expect(you.getByText("Client (locked)")).toBeInTheDocument()
+		expect(you.getByText("Principal (locked)")).toBeInTheDocument()
 		expect(you.getByText(/always sign as a party to the document/)).toBeInTheDocument()
 		expect(you.getByText(/only allows signing in your own name/)).toBeInTheDocument()
 		expect(doc.getAllByText("Join by video call from anywhere.").length).toBeGreaterThan(0)

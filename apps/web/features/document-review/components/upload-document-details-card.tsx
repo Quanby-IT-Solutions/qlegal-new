@@ -289,7 +289,7 @@ function capacityOptions(isUploader: boolean) {
 			] as const)
 }
 const ROLE_OPTIONS = [
-	{ value: "client", label: "Client", helper: "Signs the document as a party to it." },
+	{ value: "client", label: "Principal", helper: "Signs the document as a party to it." },
 	{ value: "witness", label: "Witness", helper: "Watches the signing and confirms it happened." },
 ] as const
 
@@ -360,7 +360,7 @@ function SignerFields({
 					<div className="sm:col-span-2">
 						<LockedChoice
 							label="Role:"
-							value="Client (locked)"
+							value="Principal (locked)"
 							reason="You booked this request, so you always sign as a party to the document."
 						/>
 					</div>
@@ -401,7 +401,7 @@ function SignerFields({
 					</div>
 					<ChoiceGroup
 						label="What is this person's role?"
-						helper="Pick Client if they are a party to the document, or Witness if they only watch the signing."
+						helper="Pick Principal if they are a party to the document, or Witness if they only watch the signing."
 						value={signer.role}
 						options={ROLE_OPTIONS}
 						onChange={role => onChange(role === "witness" ? { role, capacity: null } : { role })}
