@@ -735,6 +735,7 @@ export type {
 	ChatbotOcrUpload,
 } from "./modules/v1/admin/admin.schema.js"
 export {
+	AdminGrantFreeQreditsWorkspaceEnum,
 	AdminQreditUsagePeriodPresetEnum,
 	CHATBOT_FEATURED_QUESTION_LIMIT,
 	SecretaryKindEnum,
@@ -1430,6 +1431,7 @@ export {
 	type ListPostpaidStatementsResult,
 	type ListPostpaidUsageInput,
 	type ListPostpaidUsageResult,
+	type PostpaidPeriodOption,
 	type PostpaidStatement,
 	type PostpaidStatementStatus,
 	type PostpaidSummary,

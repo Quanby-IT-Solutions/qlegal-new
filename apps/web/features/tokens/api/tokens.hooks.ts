@@ -408,15 +408,22 @@ export function usePostpaidStatementsQuery(enabled = true, limit = 12, offset = 
 	})
 }
 
-/** Itemized postpaid usage; `statementId` null = the current unbilled period. */
-export function usePostpaidUsageQuery(statementId: string | null, limit = 25) {
+/** Itemized usage; omit both ids for the current open month. */
+export function usePostpaidUsageQuery(
+	selection: { statementId?: string | null; periodKey?: string | null },
+	limit = 25
+) {
+	const statementId = selection.statementId?.trim() || null
+	const periodKey = !statementId ? selection.periodKey?.trim() || null : null
+	const selectionKey = statementId ? `statement:${statementId}` : periodKey ? `usage:${periodKey}` : "current"
 	return useInfiniteQuery({
-		queryKey: [...POSTPAID_QUERY_KEY, "usage", statementId ?? "current", limit],
+		queryKey: [...POSTPAID_QUERY_KEY, "usage", selectionKey, limit],
 		initialPageParam: null as string | null,
 		queryFn: async ({ pageParam }) =>
 			tokensApi().listPostpaidUsage({
 				limit,
 				...(statementId ? { statementId } : {}),
+				...(periodKey ? { periodKey } : {}),
 				...(pageParam ? { cursor: pageParam } : {}),
 			}) as Promise<ListPostpaidUsageResult>,
 		getNextPageParam: lastPage => lastPage.nextCursor,

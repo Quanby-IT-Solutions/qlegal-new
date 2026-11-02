@@ -1120,7 +1120,8 @@ export const adminContract = {
 		.route({
 			method: "POST",
 			path: "/admin/grant-qredits",
-			summary: "Grant Qredits directly to an ENP (super admin, audited)",
+			summary:
+				"Grant complimentary free Qredits to an ENP bonus balance (super admin, audited)",
 			tags: ["Admin"],
 		})
 		.input(AdminGrantQreditsToEnpInputSchema)

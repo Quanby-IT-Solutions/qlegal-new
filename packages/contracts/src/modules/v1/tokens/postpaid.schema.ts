@@ -108,8 +108,24 @@ export const ListPostpaidStatementsInputSchema = z.object({
 	offset: z.coerce.number().int().min(0).default(0),
 })
 
+/** Period dropdown entry: billed statement or free-only usage month. */
+export const PostpaidPeriodOptionSchema = z.object({
+	kind: z.enum(["statement", "usage"]),
+	/** Statement id when kind=statement; Manila month key `YYYY-MM` when kind=usage. */
+	id: z.string().min(1),
+	periodStart: z.string(),
+	periodEnd: z.string(),
+	periodLabel: z.string(),
+	/** VAT-inclusive statement total; null for free-only usage months. */
+	amountPhp: z.number().int().nullable(),
+	/** Free/bonus Qredits consumed in a usage-only month. */
+	freeTokens: z.number().int().nonnegative().optional(),
+})
+
 export const ListPostpaidStatementsResultSchema = z.object({
 	items: z.array(PostpaidStatementSchema),
+	/** Statements plus free-only months, newest first. */
+	periods: z.array(PostpaidPeriodOptionSchema),
 	total: z.number().int(),
 })
 
@@ -134,11 +150,18 @@ export const PostpaidUsageSubtotalSchema = z.object({
 	count: z.number().int(),
 	postpaidTokens: z.number().int(),
 	postpaidPhp: z.number().int(),
+	/** Free/bonus Qredits in this charge type. */
+	coveredByBalanceTokens: z.number().int().nonnegative().default(0),
 })
 
 export const ListPostpaidUsageInputSchema = z.object({
 	/** Omit for the current unbilled period. */
 	statementId: z.string().min(1).optional(),
+	/** Free-only Manila month `YYYY-MM` (mutually exclusive with statementId). */
+	periodKey: z
+		.string()
+		.regex(/^\d{4}-\d{2}$/)
+		.optional(),
 	/** `createdAt` of the last item from the previous page. */
 	cursor: z.string().optional(),
 	limit: z.coerce.number().int().min(1).max(100).default(25),
@@ -149,8 +172,12 @@ export const ListPostpaidUsageResultSchema = z.object({
 	periodStart: z.string(),
 	periodEnd: z.string(),
 	periodLabel: z.string(),
+	/** All consumed Qredits (postpaid + free cover). */
 	totalTokens: z.number().int(),
+	/** Billable postpaid pesos only. */
 	totalPhp: z.number().int(),
+	/** Free/bonus Qredits in this period. */
+	freeTokens: z.number().int().nonnegative().default(0),
 	subtotals: z.array(PostpaidUsageSubtotalSchema),
 	items: z.array(PostpaidUsageItemSchema),
 	nextCursor: z.string().nullable(),
@@ -281,6 +308,7 @@ export type PostpaidStatementStatus = z.infer<typeof PostpaidStatementStatusEnum
 export type PostpaidStatement = z.infer<typeof PostpaidStatementSchema>
 export type PostpaidSummary = z.infer<typeof PostpaidSummarySchema>
 export type ListPostpaidStatementsResult = z.infer<typeof ListPostpaidStatementsResultSchema>
+export type PostpaidPeriodOption = z.infer<typeof PostpaidPeriodOptionSchema>
 export type PostpaidUsageItem = z.infer<typeof PostpaidUsageItemSchema>
 export type PostpaidUsageSubtotal = z.infer<typeof PostpaidUsageSubtotalSchema>
 export type ListPostpaidUsageInput = z.infer<typeof ListPostpaidUsageInputSchema>

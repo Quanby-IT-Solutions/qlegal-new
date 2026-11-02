@@ -1640,8 +1640,8 @@ export class TokensService {
 
 	/**
 	 * Phase 1 of an ENP Qredit spend (outside any transaction). Prepaid: redeem the non-bonus
-	 * part on Billeroo as before. Postpaid: redeem only what the approved purchased balance
-	 * covers; the rest becomes unbilled usage in `applyEnpSpendTx`.
+	 * part on Billeroo as before. Postpaid: free/bonus Qredits may cover the spend; purchased
+	 * prepaid does not — the remainder becomes unbilled usage in `applyEnpSpendTx`.
 	 */
 	async prepareEnpSpend(input: {
 		userId: string
@@ -1659,35 +1659,10 @@ export class TokensService {
 
 		const wallet = await this.loadWalletBuckets(input.userId, input.workspaceSubOrgId)
 		const fromBonus = Math.min(Math.max(0, wallet.bonusTokens), tokens)
-		const purchasedSpendable = Math.max(0, wallet.availableTokens - wallet.bonusTokens)
-		const purchasedCover = Math.min(tokens - fromBonus, purchasedSpendable)
-		if (tokens - fromBonus - purchasedCover > postpaidStatus.remainingTokens) {
+		if (tokens - fromBonus > postpaidStatus.remainingTokens) {
 			throw new ORPCError("FORBIDDEN", { message: postpaidLimitReachedMessage(postpaidStatus) })
 		}
-		if (!this.billeroo.isConfigured()) {
-			return { postpaid: true, redeem: null, fromBonus, maxFromBalance: null }
-		}
-		const redeem =
-			purchasedCover > 0
-				? await this.redeemQreditsOnBilleroo({
-						transactionReference: billerooRedeemReference(input.referenceId, input.entryType),
-						label: `${input.entryType} ${input.referenceId}`,
-						enpUserId: input.userId,
-						workspaceSubOrgId: input.workspaceSubOrgId,
-						voucherCount: purchasedCover,
-						unreachableMessage: "Could not reach Billeroo to redeem your Qredits. Try again.",
-						refusedMessage: SPEND_QREDIT_REDEEM_FAILED_MESSAGE,
-					}).catch(e => {
-						if (e instanceof ORPCError && e.code === "PRECONDITION_FAILED") return null
-						throw e
-					})
-				: null
-		return {
-			postpaid: true,
-			redeem,
-			fromBonus,
-			maxFromBalance: fromBonus + (redeem ? purchasedCover : 0),
-		}
+		return { postpaid: true, redeem: null, fromBonus, maxFromBalance: fromBonus }
 	}
 
 	/**
@@ -2226,13 +2201,12 @@ export class TokensService {
 		return this.attachSessionChargeRedeem(appointmentId, loaded)
 	}
 
-	/** Postpaid cap for a charge that skipped the Billeroo redeem: only local bonus Qredits. */
+	/** Postpaid cap for a charge that skipped Billeroo redeem: free/bonus Qredits only. */
 	private async postpaidFallbackForUnredeemedCharge(
 		prepared: PreparedSessionCharge
 	): Promise<PreparedSessionCharge> {
 		const enpUserId = prepared.row.enpUserId
 		if (!(await isPostpaidActive(enpUserId, prepared.workspaceSubOrgId))) return prepared
-		if (!this.billeroo.isConfigured()) return { ...prepared, postpaid: { maxFromBalance: null } }
 		const { bonusTokens } = await this.loadWalletBuckets(enpUserId, prepared.workspaceSubOrgId)
 		return { ...prepared, postpaid: { maxFromBalance: Math.max(0, bonusTokens) } }
 	}
@@ -2296,28 +2270,12 @@ export class TokensService {
 		const { fromBonus } = splitBonusFirst(wallet.bonusTokens, enpTokens)
 
 		if (await isPostpaidActive(enpUserId, loaded.workspaceSubOrgId)) {
-			const purchasedSpendable = Math.max(0, wallet.availableTokens - wallet.bonusTokens)
-			const purchasedCover = Math.min(totalTokens - fromBonus, purchasedSpendable)
-			if (!this.billeroo.isConfigured()) {
-				return { ...loaded, bonusTokensUsed: fromBonus, postpaid: { maxFromBalance: null } }
-			}
-			const redeem =
-				purchasedCover > 0
-					? await this.redeemSessionQreditsOnBilleroo({
-							appointmentId,
-							enpUserId,
-							workspaceSubOrgId: loaded.workspaceSubOrgId,
-							voucherCount: purchasedCover,
-						}).catch(e => {
-							if (e instanceof ORPCError && e.code === "PRECONDITION_FAILED") return null
-							throw e
-						})
-					: null
+			// Free/bonus Qredits may cover; purchased prepaid does not offset monthly postpaid.
 			return {
 				...loaded,
-				redeem,
+				redeem: null,
 				bonusTokensUsed: fromBonus,
-				postpaid: { maxFromBalance: fromBonus + (redeem ? purchasedCover : 0) },
+				postpaid: { maxFromBalance: fromBonus },
 			}
 		}
 
