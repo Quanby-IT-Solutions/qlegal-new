@@ -4412,6 +4412,13 @@ class AppL10nEn extends AppL10n {
       'The notary is completing your document now. We\'ll notify you the moment it\'s ready, and you\'ll find it in your documents.';
 
   @override
+  String get vidEndedReadyBody =>
+      'Your document is notarised. Read or download it below. You\'ll also find it in your documents.';
+
+  @override
+  String get vidEndedDocumentReady => 'Your notarised document is ready.';
+
+  @override
   String get vidEndedUnfinishedBody =>
       'Signing wasn\'t finished before the session ended, so there\'s no notarised document from it. If you still need it notarised, ask your notary or get help.';
 
@@ -14631,6 +14638,14 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get vidEndedBody =>
       '«Ţĥé ñôţářÿ îš çômpļéţîñğ ÿôûř ðôçûméñţ ñôŵ. Ŵé\'ļļ ñôţîfÿ ÿôû ţĥé môméñţ îţ\'š řéáðÿ, áñð ÿôû\'ļļ fîñð îţ îñ ÿôûř ðôçûméñţš. ng ang mga sa ay at ito para ng ang mga sa ay at»';
+
+  @override
+  String get vidEndedReadyBody =>
+      '«Ÿôûř ðôçûméñţ îš ñôţářîšéð. Řéáð ôř ðôŵñļôáð îţ béļôŵ. Ÿôû\'ļļ áļšô fîñð îţ îñ ÿôûř ðôçûméñţš. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get vidEndedDocumentReady =>
+      '«Ÿôûř ñôţářîšéð ðôçûméñţ îš řéáðÿ. ng ang mga sa»';
 
   @override
   String get vidEndedUnfinishedBody =>

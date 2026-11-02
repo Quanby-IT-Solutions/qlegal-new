@@ -5656,7 +5656,15 @@
   "@vidEndedBody": {
     "description": "VID-2 / FR-VID-10 — states what happens next and where the document arrives. Developer-authored pending the Copy Deck."
   },
-  "vidEndedUnfinishedBody": "Signing wasn't finished before the session ended, so there's no notarised document from it. If you still need it notarised, ask your notary or get help.",
+  "vidEndedReadyBody": "Your document is notarised. Read or download it below. You'll also find it in your documents.",
+  "@vidEndedReadyBody": {
+    "description": "MQA-6 — replaces vidEndedBody once the sealed PDF is on the phone, so the panel stops saying the notary is still completing a document the client can already open."
+  },
+  "vidEndedDocumentReady": "Your notarised document is ready.",
+  "@vidEndedDocumentReady": {
+    "description": "MQA-6 — second row of the ended checklist once the sealed PDF is on the phone. Replaces vidDocumentPreparing and its spinner, which otherwise ran for as long as the screen was open."
+  },
+  "vidEndedUnfinishedBody":"Signing wasn't finished before the session ended, so there's no notarised document from it. If you still need it notarised, ask your notary or get help.",
   "@vidEndedUnfinishedBody": {
     "description": "FLOW-4 — the ended panel when this signer's part was still owed, as when a REN time block runs out and the system ends the meeting. Replaces vidEndedBody and the signed checklist, which would be false."
   },

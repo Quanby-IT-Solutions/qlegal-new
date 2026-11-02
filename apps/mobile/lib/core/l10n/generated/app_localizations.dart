@@ -7404,6 +7404,18 @@ abstract class AppL10n {
   /// **'The notary is completing your document now. We\'ll notify you the moment it\'s ready, and you\'ll find it in your documents.'**
   String get vidEndedBody;
 
+  /// MQA-6 — replaces vidEndedBody once the sealed PDF is on the phone, so the panel stops saying the notary is still completing a document the client can already open.
+  ///
+  /// In en, this message translates to:
+  /// **'Your document is notarised. Read or download it below. You\'ll also find it in your documents.'**
+  String get vidEndedReadyBody;
+
+  /// MQA-6 — second row of the ended checklist once the sealed PDF is on the phone. Replaces vidDocumentPreparing and its spinner, which otherwise ran for as long as the screen was open.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notarised document is ready.'**
+  String get vidEndedDocumentReady;
+
   /// FLOW-4 — the ended panel when this signer's part was still owed, as when a REN time block runs out and the system ends the meeting. Replaces vidEndedBody and the signed checklist, which would be false.
   ///
   /// In en, this message translates to:

@@ -58,6 +58,7 @@ void main() {
     VoidCallback? onOpenChat,
     int unreadMessages = 0,
     double textScale = 1,
+    bool notarizedPdfReady = false,
   }) => MaterialApp(
     theme: AppTheme.light(),
     locale: AppLocale.english,
@@ -78,6 +79,7 @@ void main() {
           state: state,
           notaryName: 'Atty. Reyes',
           documentReadyWindow: window,
+          notarizedPdfReady: notarizedPdfReady,
           isAvailable: isAvailable,
           hasCamera: hasCamera,
           hasMicrophone: hasMicrophone,
@@ -825,6 +827,41 @@ void main() {
           lessThanOrEqualTo(tester.getRect(action).top),
         );
         expect(action.hitTestable(), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'once the document is on the phone the checklist says so, not "getting"',
+      (WidgetTester tester) async {
+        // stg-qlegal, 2026-11-02, appointment d46e9641: View document and Download were
+        // on screen and worked, while the row above them spun "Getting your notarised
+        // document…" for as long as the screen was open.
+        await tester.pumpWidget(
+          session(
+            state: const NotarialSessionState().ended(),
+            notarizedPdfReady: true,
+          ),
+        );
+        await tester.pump();
+
+        expect(
+          find.byKey(const Key('session-processing-ready')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('session-processing-preparing')),
+          findsNothing,
+        );
+        expect(find.byType(CircularProgressIndicator), findsNothing);
+        expect(find.text('Your notarised document is ready.'), findsOneWidget);
+        expect(
+          find.textContaining('completing your document now'),
+          findsNothing,
+        );
+        expect(
+          find.textContaining('Read or download it below'),
+          findsOneWidget,
+        );
       },
     );
 

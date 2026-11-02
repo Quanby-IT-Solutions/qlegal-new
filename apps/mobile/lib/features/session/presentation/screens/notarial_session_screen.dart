@@ -296,6 +296,12 @@ class NotarialSessionScreen extends StatelessWidget {
         ],
       );
 
+  /// Whether every document of the act is on the phone, so the ended panel can say so
+  /// instead of "still getting it" beside the controls that open it.
+  bool get _endedDocumentReady => sealedDocuments.length > 1
+      ? sealedDocuments.every((SessionSealedDocument d) => d.isReady)
+      : notarizedPdfReady && isDocumentReady;
+
   Widget _ended(BuildContext context, AppL10n l10n) => QFormLayout(
     primaryAction: QButton.primary(
       key: const Key('session-processing-action'),
@@ -309,11 +315,16 @@ class NotarialSessionScreen extends StatelessWidget {
         style: Theme.of(context).textTheme.headlineMedium,
       ),
       const SizedBox(height: AppSpacing.sm),
-      Text(l10n.vidEndedBody, style: Theme.of(context).textTheme.bodyLarge),
+      Text(
+        _endedDocumentReady ? l10n.vidEndedReadyBody : l10n.vidEndedBody,
+        style: Theme.of(context).textTheme.bodyLarge,
+      ),
       const SizedBox(height: AppSpacing.lg),
       SessionProcessingPanel(
         signedLabel: l10n.vidSignAllDone,
         preparingLabel: l10n.vidDocumentPreparing,
+        readyLabel: l10n.vidEndedDocumentReady,
+        isDocumentReady: _endedDocumentReady,
       ),
 
       // **The document is delivered here, not only in the documents list** (`WN-245`,

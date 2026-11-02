@@ -10,10 +10,18 @@ class SessionProcessingPanel extends StatelessWidget {
     super.key,
     required this.signedLabel,
     required this.preparingLabel,
+    required this.readyLabel,
+    this.isDocumentReady = false,
   });
 
   final String signedLabel;
   final String preparingLabel;
+  final String readyLabel;
+
+  /// Whether the sealed document is already on the phone. Before 2026-11-02 the second
+  /// row had no such state and spun "Getting your notarised document…" for as long as the
+  /// screen stayed open, beside the View and Download it was waiting for.
+  final bool isDocumentReady;
 
   @override
   Widget build(BuildContext context) {
@@ -28,17 +36,27 @@ class SessionProcessingPanel extends StatelessWidget {
             label: signedLabel,
           ),
           Divider(color: theme.colorScheme.outlineVariant),
-          _ProcessingRow(
-            key: const Key('session-processing-preparing'),
-            icon: SizedBox.square(
-              dimension: AppSizing.iconMd,
-              child: CircularProgressIndicator(
-                strokeWidth: AppSizing.borderWidthSelected,
-                color: theme.colorScheme.primary,
+          if (isDocumentReady)
+            _ProcessingRow(
+              key: const Key('session-processing-ready'),
+              icon: QIcon(
+                QIcons.success,
+                color: context.semanticColors.success,
               ),
+              label: readyLabel,
+            )
+          else
+            _ProcessingRow(
+              key: const Key('session-processing-preparing'),
+              icon: SizedBox.square(
+                dimension: AppSizing.iconMd,
+                child: CircularProgressIndicator(
+                  strokeWidth: AppSizing.borderWidthSelected,
+                  color: theme.colorScheme.primary,
+                ),
+              ),
+              label: preparingLabel,
             ),
-            label: preparingLabel,
-          ),
         ],
       ),
     );
