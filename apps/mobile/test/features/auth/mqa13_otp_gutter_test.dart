@@ -24,7 +24,11 @@ import '../../support/harness.dart';
 void main() {
   final DateTime now = DateTime.utc(2026, 10, 29, 6);
 
-  Future<void> pump(WidgetTester tester, {double textScale = 1}) async {
+  Future<void> pump(
+    WidgetTester tester, {
+    double textScale = 1,
+    double keyboard = 0,
+  }) async {
     // The evidence font, not the test font, whose square glyphs inflate every label.
     final String? family = await ensureEvidenceFonts(tester);
     await tester.binding.setSurfaceSize(kSmallestSupportedScreen);
@@ -37,9 +41,10 @@ void main() {
           localizationsDelegates: AppL10n.localizationsDelegates,
           supportedLocales: AppLocale.supported,
           builder: (BuildContext context, Widget? child) => MediaQuery(
-            data: MediaQuery.of(
-              context,
-            ).copyWith(textScaler: TextScaler.linear(textScale)),
+            data: MediaQuery.of(context).copyWith(
+              textScaler: TextScaler.linear(textScale),
+              viewInsets: EdgeInsets.only(bottom: keyboard),
+            ),
             child: SupportScope(child: child!),
           ),
           home: OtpScreen(
@@ -100,4 +105,37 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'MQA13-G03 with the keyboard up, the code boxes keep their height and Verify '
+    'sits above the keyboard',
+    (WidgetTester tester) async {
+      // stg-qlegal-docusign, 2026-11-02, Android emulator at 375x667: with the keyboard
+      // open the six boxes were squeezed to slivers, Verify was cut off, and an empty
+      // band about one keyboard tall sat between Verify and the keyboard.
+      const double keyboard = 300;
+      await pump(tester);
+      final double boxes = tester
+          .getSize(find.byKey(const Key('otp-code-field')))
+          .height;
+
+      await pump(tester, keyboard: keyboard);
+      final Rect field = tester.getRect(
+        find.byKey(const Key('otp-code-field')),
+      );
+      final Rect verify = tester.getRect(find.byKey(const Key('otp-primary')));
+
+      expect(field.height, boxes, reason: 'the boxes are not squeezed');
+      expect(
+        verify.bottom,
+        lessThanOrEqualTo(kSmallestSupportedScreen.height - keyboard + 0.5),
+        reason: 'Verify is above the keyboard',
+      );
+      expect(
+        kSmallestSupportedScreen.height - keyboard - verify.bottom,
+        lessThan(AppSpacing.xl),
+        reason: 'no keyboard-tall band between Verify and the keyboard',
+      );
+    },
+  );
 }

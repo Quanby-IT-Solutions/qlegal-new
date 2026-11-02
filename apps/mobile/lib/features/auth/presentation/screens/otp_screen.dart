@@ -259,18 +259,30 @@ class OtpScreenState extends State<OtpScreen> {
               // below is that same gutter; taking both left an empty strip under Verify
               // that cut the card and the wrong-code message off. The band still sits
               // under the pill, so the form is handed no bottom inset.
+              // **The `MediaQuery` inside the `Scaffold`, not this State's** (2026-11-02).
+              // The `Scaffold` strips the keyboard inset from its body because it has
+              // already shrunk the body above the keyboard. Rebuilding from this State's
+              // `context`, which sits above the `Scaffold`, handed the inset back, so the
+              // form lifted Verify by a second keyboard height and squeezed the code
+              // boxes to slivers.
               Expanded(
-                child: MediaQuery.removePadding(
-                  context: context,
-                  removeBottom: true,
-                  child: widget.isAvailable
-                      ? _challengeBody(l10n)
-                      : OtpUnavailableContent(onBack: widget.onBack),
+                child: Builder(
+                  builder: (BuildContext body) => MediaQuery.removePadding(
+                    context: body,
+                    removeBottom: true,
+                    child: widget.isAvailable
+                        ? _challengeBody(l10n)
+                        : OtpUnavailableContent(onBack: widget.onBack),
+                  ),
                 ),
               ),
               // The campaign band is pinned below everything so FND-4's pill floats over
               // artwork rather than over the primary action. See [QTrustFooter].
-              const QTrustFooter(),
+              // Not while the keyboard is up: on a 375x667 phone the band took 96 points
+              // between Verify and the keyboard, room the code and its button need. This
+              // State's `context` is above the `Scaffold`, so it still sees the keyboard.
+              if (MediaQuery.viewInsetsOf(context).bottom == 0)
+                const QTrustFooter(),
             ],
           ),
         ),
