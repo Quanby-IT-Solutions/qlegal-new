@@ -62,11 +62,22 @@ import {
 } from "@/features/available-documents/lib/available-documents-route"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { ClientIenSignActions } from "@/features/document-review/components/client-ien-sign-actions"
-import { useSessionStartBlockedByEdst } from "@/features/edst/api/edst.hooks"
+import {
+	useSessionStartBlockedByEdst,
+	useSessionStartBlockedByUnreviewedDetails,
+} from "@/features/edst/api/edst.hooks"
 import { EdstDetailsCard } from "@/features/edst/components/edst-details-card"
-import { EDST_SESSION_START_BLOCKED_TITLE } from "@/features/edst/lib/edst-session-start-gate"
+import {
+	EDST_SESSION_START_BLOCKED_TITLE,
+	VIEW_DETAILS_REVIEW_REQUIRED_TITLE,
+} from "@/features/edst/lib/edst-session-start-gate"
 import { DmPeerChatSheet } from "@/features/messages/components/dm-peer-chat-sheet"
 import { DmPeerUnreadBadge } from "@/features/messages/components/dm-peer-unread-badge"
+import { NextStepBanner } from "@/features/session-flow/components/next-step-banner"
+import {
+	clientReviewNextStep,
+	enpReviewNextStep,
+} from "@/features/session-flow/lib/next-step-guidance"
 
 import {
 	useCancelDocumentReviewRequestMutation,
@@ -252,7 +263,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			(requestPreview.appointmentPurpose ?? "notarization") !== "consultation"
 		)
 	)
-	const edstBlocksOpenIen = useSessionStartBlockedByEdst(
+	const edstBlocksOpenIen = useSessionStartBlockedByUnreviewedDetails(
 		"documentReviewRequest",
 		requestPreview?.id,
 		Boolean(
@@ -260,7 +271,8 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			requestPreview.status === "approved" &&
 			requestPreview.approvedPath === "quicksign" &&
 			(requestPreview.appointmentPurpose ?? "notarization") !== "consultation"
-		)
+		),
+		requestPreview?.detailsReviewedAt
 	)
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
@@ -698,6 +710,18 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					</div>
 				</div>
 
+				{!isMeetingStopped(approvedMeeting) ? (
+					isEnp ? (
+						<NextStepBanner
+							step={enpReviewNextStep(request, {
+								detailsReviewBlocked: edstBlocksOpenIen || edstBlocksStartRen,
+							})}
+						/>
+					) : profile?.id === request.clientId ? (
+						<NextStepBanner step={clientReviewNextStep(request)} />
+					) : null
+				) : null}
+
 				<div className="flex flex-wrap items-center gap-2">
 					{showChatButton ? (
 						<Button
@@ -847,10 +871,16 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							type="button"
 							onClick={() => void openIenSession()}
 							disabled={quicksignBusy || edstBlocksOpenIen}
-							title={edstBlocksOpenIen ? EDST_SESSION_START_BLOCKED_TITLE : undefined}
+							title={edstBlocksOpenIen ? VIEW_DETAILS_REVIEW_REQUIRED_TITLE : undefined}
 						>
 							{quicksignBusy ? "Opening..." : "Open IEN session"}
 						</Button>
+					) : null}
+					{canOpenIen && edstBlocksOpenIen ? (
+						<span className="text-muted-foreground text-xs">
+							{VIEW_DETAILS_REVIEW_REQUIRED_TITLE} Save the eDST details below to enable the
+							session.
+						</span>
 					) : null}
 					{!isEnp && ["open", "pending", "quote_sent"].includes(request.status) ? (
 						<Button

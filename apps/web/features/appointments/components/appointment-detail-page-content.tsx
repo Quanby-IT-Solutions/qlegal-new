@@ -32,10 +32,21 @@ import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { SplitRenChildMeetingActions } from "@/features/document-review/components/split-ren-child-meeting-actions"
 import { formatConsultationDurationLabel } from "@/features/document-review/lib/consultation-duration"
 import { isSharedRenSignerSchedule } from "@/features/document-review/lib/ren-signer-meeting-schedules"
-import { useSessionStartBlockedByEdst } from "@/features/edst/api/edst.hooks"
+import {
+	useSessionStartBlockedByEdst,
+	useSessionStartBlockedByUnreviewedDetails,
+} from "@/features/edst/api/edst.hooks"
 import { EdstDetailsCard } from "@/features/edst/components/edst-details-card"
-import { EDST_SESSION_START_BLOCKED_TITLE } from "@/features/edst/lib/edst-session-start-gate"
+import {
+	EDST_SESSION_START_BLOCKED_TITLE,
+	VIEW_DETAILS_REVIEW_REQUIRED_TITLE,
+} from "@/features/edst/lib/edst-session-start-gate"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
+import { NextStepBanner } from "@/features/session-flow/components/next-step-banner"
+import {
+	clientAppointmentNextStep,
+	enpAppointmentNextStep,
+} from "@/features/session-flow/lib/next-step-guidance"
 import { SessionQreditsConsumedCard } from "@/features/tokens/components/session-qredits-consumed-card"
 
 import { canEnpRescheduleRenAppointment } from "../lib/can-enp-reschedule-ren"
@@ -114,6 +125,17 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 			(appointmentPreview.appointmentPurpose ?? "notarization") !== "consultation" &&
 			appointmentPreview.sessionMode === "remote"
 		)
+	)
+	// SE-1: a hybrid session carries an IEN leg, so starting it requires View Details saved.
+	const detailsBlockStartHybrid = useSessionStartBlockedByUnreviewedDetails(
+		"appointment",
+		appointmentId,
+		Boolean(
+			appointmentPreview &&
+			(appointmentPreview.appointmentPurpose ?? "notarization") !== "consultation" &&
+			appointmentPreview.sessionMode === "hybrid"
+		),
+		appointmentPreview?.detailsReviewedAt
 	)
 	const profile = profileQ.data as UserProfile | undefined
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
@@ -283,12 +305,22 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 					Open signing link
 				</Link>
 			) : null}
-			{showStartAction && startMeetingLabel === "Start REN" && edstBlocksStartRen ? (
-				<Button type="button" disabled title={EDST_SESSION_START_BLOCKED_TITLE}>
+			{showStartAction &&
+			((startMeetingLabel === "Start REN" && edstBlocksStartRen) || detailsBlockStartHybrid) ? (
+				<Button
+					type="button"
+					disabled
+					title={
+						detailsBlockStartHybrid
+							? VIEW_DETAILS_REVIEW_REQUIRED_TITLE
+							: EDST_SESSION_START_BLOCKED_TITLE
+					}
+				>
 					{startMeetingLabel}
 				</Button>
 			) : null}
-			{showStartAction && !(startMeetingLabel === "Start REN" && edstBlocksStartRen) ? (
+			{showStartAction &&
+			!((startMeetingLabel === "Start REN" && edstBlocksStartRen) || detailsBlockStartHybrid) ? (
 				<Link href={`/appointments/${appointment.id}/lobby` as Route} className={buttonVariants()}>
 					{startMeetingLabel}
 				</Link>
@@ -400,6 +432,16 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 							) : null}
 						</div>
 					</div>
+
+					{isEnpForAppointment ? (
+						<NextStepBanner
+							step={enpAppointmentNextStep(appointment.status, {
+								detailsReviewBlocked: detailsBlockStartHybrid || edstBlocksStartRen,
+							})}
+						/>
+					) : isClientForAppointment ? (
+						<NextStepBanner step={clientAppointmentNextStep(appointment.status, appointment)} />
+					) : null}
 
 					<div className="flex flex-wrap items-center gap-2">{headerActions}</div>
 				</div>

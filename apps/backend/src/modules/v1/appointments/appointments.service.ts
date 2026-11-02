@@ -7,6 +7,7 @@ import {
 	count,
 	desc,
 	eq,
+	gt,
 	inArray,
 	isNotNull,
 	isNull,
@@ -317,6 +318,10 @@ import { resolveAppointmentListQuoteTotalPhp } from "./lib/resolve-appointment-l
 import { resolveInstrumentDocumentType } from "./lib/resolve-instrument-document-type"
 import { resolveMeetingSessionFeeTotal } from "./lib/resolve-meeting-session-fee-total"
 import { resolveUploadLimitMbForAppointment } from "./lib/resolve-upload-limit-mb"
+import {
+	DETAILS_REVIEW_REQUIRED_MESSAGE,
+	sessionStartBlockedByUnreviewedDetails,
+} from "./lib/session-details-review-gate"
 import { loadReviewRequestTitleForAppointment } from "./lib/review-request-instrument-title"
 
 // Lazy require to break circular value dependencies at module evaluation time.
@@ -8688,6 +8693,43 @@ export class AppointmentsService {
 						"Set IEN or REN for every invited signer before starting. Open Signer setup and choose a mode for each one.",
 				})
 			}
+			if (
+				row.sessionMode === "hybrid" &&
+				(row.appointmentPurpose ?? "notarization") !== "consultation"
+			) {
+				// SE-1: a hybrid session carries an IEN leg, so View Details (eDST receipts)
+				// must be saved before the session starts. Split children read the root's stamp,
+				// where receipt saves land.
+				const rootId = row.parentAppointmentId ?? row.id
+				const [root] = row.parentAppointmentId
+					? await db
+							.select({ detailsReviewedAt: appointments.detailsReviewedAt })
+							.from(appointments)
+							.where(eq(appointments.id, rootId))
+							.limit(1)
+					: [{ detailsReviewedAt: row.detailsReviewedAt }]
+				const stamped = await db
+					.select({
+						edstTransactionNo: appointmentDocuments.edstTransactionNo,
+						edstPaidAt: appointmentDocuments.edstPaidAt,
+						edstAtcCode: appointmentDocuments.edstAtcCode,
+					})
+					.from(appointmentDocuments)
+					.where(
+						and(
+							eq(appointmentDocuments.appointmentId, rootId),
+							gt(appointmentDocuments.edstCount, 0)
+						)
+					)
+				if (sessionStartBlockedByUnreviewedDetails(stamped, root?.detailsReviewedAt ?? null)) {
+					this.log.warn(
+						`Blocked in_session start for hybrid appointment ${id}: View Details not reviewed (user ${ctx.userId})`
+					)
+					throw new ORPCError("UNPROCESSABLE_CONTENT", {
+						message: DETAILS_REVIEW_REQUIRED_MESSAGE,
+					})
+				}
+			}
 			if (isLegacyCommissionHearingAppointment) {
 				if (!isAssignedClient) {
 					throw new ORPCError("FORBIDDEN", {
@@ -9814,6 +9856,7 @@ export class AppointmentsService {
 				bookingPaymentMethod: row.bookingPaymentMethod ?? null,
 				confirmedAt: row.confirmedAt?.toISOString() ?? null,
 				rescheduledAt: row.rescheduledAt?.toISOString() ?? null,
+				detailsReviewedAt: row.detailsReviewedAt?.toISOString() ?? null,
 				documentsCount: countMap.get(row.id) ?? 0,
 				canStart,
 				canRejoin: computeCanRejoin(row.status),

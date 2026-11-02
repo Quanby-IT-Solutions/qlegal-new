@@ -3893,6 +3893,8 @@ export const appointments = createTable(
 		confirmedAt: t.timestamp("confirmed_at"),
 		/** Last time the ENP moved this booking's signer schedule after it was set. */
 		rescheduledAt: t.timestamp("rescheduled_at"),
+		/** Assigned ENP saved View Details (eDST receipts); gates starting a session with an IEN leg. */
+		detailsReviewedAt: t.timestamp("details_reviewed_at"),
 		canStart: t.boolean("can_start").notNull().default(false),
 		canRejoin: t.boolean("can_rejoin").notNull().default(false),
 		/** Section 4 ENB principal e-sign phase before session may end. */
@@ -4920,6 +4922,8 @@ export const documentReviewRequests = createTable(
 		hybridSetupConfirmedAt: t.timestamp("hybrid_setup_confirmed_at"),
 		/** Set at quote payment; participants can no longer be edited. */
 		hybridSetupLockedAt: t.timestamp("hybrid_setup_locked_at"),
+		/** Assigned ENP saved View Details (eDST receipts); gates Open IEN session. */
+		detailsReviewedAt: t.timestamp("details_reviewed_at"),
 		signingMode: t.text("signing_mode").notNull().default("live").$type<"live" | "pre_signed">(),
 		/** Notarization vs consultation — same quote/payment flow; consultation REN is view-only. */
 		appointmentPurpose: t

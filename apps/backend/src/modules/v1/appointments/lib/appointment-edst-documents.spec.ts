@@ -13,9 +13,16 @@ describe("appointment-edst-documents", () => {
 	})
 
 	it("reads IEN stamp receipts from the upload when the payment appointment has no documents", () => {
-		expect(source).toMatch(/loadLinkedReviewEdstRows/)
+		expect(source).toMatch(/loadLinkedReviewEdst/)
 		expect(source).toMatch(/documentReviewRequests.approvedAppointmentId/)
 		expect(source).toMatch(/documentReviewRequests.quoteAppointmentId/)
+	})
+
+	it("stamps detailsReviewedAt on the owning row when a receipt is saved (SE-1)", () => {
+		expect(source).toMatch(/\.set\(\{ detailsReviewedAt: new Date\(\) \}\)/)
+		expect(source).toMatch(/eq\(appointments.id, rootId\)/)
+		expect(source).toMatch(/eq\(documentReviewRequests.id, input.id\)/)
+		expect(source).toMatch(/eq\(documentReviewRequests.id, linkedReviewId\)/)
 	})
 
 	it("still allocates notarial book entries against the session ENP", () => {

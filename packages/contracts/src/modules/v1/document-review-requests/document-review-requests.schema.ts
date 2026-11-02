@@ -836,6 +836,8 @@ export const DocumentReviewRequestSchema = z.object({
 	hybridParticipants: HybridParticipantsSchema.default([]),
 	hybridSetupConfirmedAt: z.string().nullable().default(null),
 	hybridSetupLockedAt: z.string().nullable().default(null),
+	/** Assigned ENP saved View Details (eDST receipts); gates Open IEN session. */
+	detailsReviewedAt: z.string().nullable().default(null),
 	clientRecordingRequested: z.boolean().default(false),
 	enpRecordingRequested: z.boolean().default(false),
 	status: DocumentReviewRequestStatusEnum,

@@ -282,7 +282,10 @@ async function referenceDateForReview(review: {
  * IEN quote appointments are payment shells with no copied instruments.
  * The stamps stay on the upload that created the shell.
  */
-async function loadLinkedReviewEdstRows(appointmentId: string, executor: EntryExecutor = db) {
+async function loadLinkedReviewEdst(
+	appointmentId: string,
+	executor: EntryExecutor = db
+): Promise<{ reviewId: string | null; rows: EdstDocumentRow[] }> {
 	const [review] = await executor
 		.select({ id: documentReviewRequests.id })
 		.from(documentReviewRequests)
@@ -293,9 +296,9 @@ async function loadLinkedReviewEdstRows(appointmentId: string, executor: EntryEx
 			)
 		)
 		.limit(1)
-	if (!review) return []
+	if (!review) return { reviewId: null, rows: [] }
 
-	return executor
+	const rows = await executor
 		.select(reviewFileEdstColumns)
 		.from(documentReviewRequestFiles)
 		.where(
@@ -306,6 +309,7 @@ async function loadLinkedReviewEdstRows(appointmentId: string, executor: EntryEx
 			)
 		)
 		.orderBy(asc(documentReviewRequestFiles.sortOrder))
+	return { reviewId: review.id, rows }
 }
 
 export async function listAppointmentEdstDocuments(
@@ -322,7 +326,7 @@ export async function listAppointmentEdstDocuments(
 			and(eq(appointmentDocuments.appointmentId, rootId), gt(appointmentDocuments.edstCount, 0))
 		)
 		.orderBy(asc(appointmentDocuments.createdAt))
-	const rows = appointmentRows.length ? appointmentRows : await loadLinkedReviewEdstRows(rootId)
+	const rows = appointmentRows.length ? appointmentRows : (await loadLinkedReviewEdst(rootId)).rows
 	const cursor = await loadAllocationCursor(enpUserId, appointment.scheduledAt)
 
 	return {
@@ -370,10 +374,14 @@ export async function updateAppointmentDocumentEdst(
 				.limit(1)
 			target = fallback ?? null
 		}
+		let linkedReviewId: string | null = null
 		if (!target) {
-			const reviewRows = await loadLinkedReviewEdstRows(rootId, tx)
-			target = reviewRows.find(row => row.fileObjectId === input.fileObjectId) ?? null
-			if (target) rows = reviewRows
+			const linked = await loadLinkedReviewEdst(rootId, tx)
+			target = linked.rows.find(row => row.fileObjectId === input.fileObjectId) ?? null
+			if (target) {
+				rows = linked.rows
+				linkedReviewId = linked.reviewId
+			}
 		}
 		if (!target) {
 			throw new ORPCError("NOT_FOUND", {
@@ -395,6 +403,18 @@ export async function updateAppointmentDocumentEdst(
 			...(entryNumber ? { edstEntryNumber: entryNumber } : {}),
 		}
 		await syncEdstColumns(enpUserId, target.fileObjectId, values, tx)
+		// Saving View Details stamps the review so session start can require it (SE-1).
+		// IEN payment shells keep their stamps on the upload, so stamp that review too.
+		await tx
+			.update(appointments)
+			.set({ detailsReviewedAt: new Date() })
+			.where(eq(appointments.id, rootId))
+		if (linkedReviewId) {
+			await tx
+				.update(documentReviewRequests)
+				.set({ detailsReviewedAt: new Date() })
+				.where(eq(documentReviewRequests.id, linkedReviewId))
+		}
 		return toEdstDocument(
 			{ ...target, ...values, edstEntryNumber: entryNumber },
 			{ entryNumber, entryNumberLocked: Boolean(entryNumber) }
@@ -524,6 +544,11 @@ export async function updateReviewRequestDocumentEdst(
 			...(entryNumber ? { edstEntryNumber: entryNumber } : {}),
 		}
 		await syncEdstColumns(enpUserId, target.fileObjectId, values, tx)
+		// Saving View Details stamps the upload so Open IEN session can require it (SE-1).
+		await tx
+			.update(documentReviewRequests)
+			.set({ detailsReviewedAt: new Date() })
+			.where(eq(documentReviewRequests.id, input.id))
 		return toEdstDocument(
 			{ ...target, ...values, edstEntryNumber: entryNumber },
 			{ entryNumber, entryNumberLocked: Boolean(entryNumber) }
