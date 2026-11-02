@@ -15,6 +15,15 @@ jest.mock("@/modules/v1/events/events.service", () => ({ EventsService: class {}
 jest.mock("@/modules/v1/platform-modules/lib/payments-module", () => ({
 	isPaymentsModuleEnabled: jest.fn(async () => true),
 }))
+jest.mock("@/modules/v1/platform-modules/lib/postpaid-billing-module", () => ({
+	loadPostpaidDefaultCreditLimitTokens: jest.fn(async () => 1000),
+	isPostpaidBillingModuleEnabled: jest.fn(async () => true),
+	isPostpaidStatementPaymentEnabled: jest.fn(async () => true),
+	assertPostpaidStatementPaymentEnabled: jest.fn(async () => undefined),
+	POSTPAID_STATEMENT_PAYMENT_DISABLED_MESSAGE:
+		"Postpaid statement payment is not available yet. You can still view your usage.",
+	POSTPAID_DEFAULT_CREDIT_LIMIT_TOKENS: 1000,
+}))
 jest.mock("@/modules/v1/tokens/tokens.service", () => ({
 	TokensService: class {},
 	billerooRedeemLedgerMetadata: (redeem: { transactionReference: string } | null) =>
@@ -127,6 +136,14 @@ function makeService() {
 beforeEach(() => {
 	results.length = 0
 	calls.length = 0
+	jest.mocked(postpaidModuleLib.assertPostpaidStatementPaymentEnabled).mockReset()
+	jest
+		.mocked(postpaidModuleLib.assertPostpaidStatementPaymentEnabled)
+		.mockResolvedValue(undefined)
+	jest.mocked(postpaidModuleLib.isPostpaidStatementPaymentEnabled).mockReset()
+	jest.mocked(postpaidModuleLib.isPostpaidStatementPaymentEnabled).mockResolvedValue(true)
+	jest.mocked(paymentsModuleLib.isPaymentsModuleEnabled).mockReset()
+	jest.mocked(paymentsModuleLib.isPaymentsModuleEnabled).mockResolvedValue(true)
 })
 
 describe("PostpaidService settlement", () => {
@@ -369,6 +386,62 @@ describe("PostpaidService settlement", () => {
 			purpose: "postpaid_statement",
 			provider: "external",
 		})
+		expect(postpaidModuleLib.assertPostpaidStatementPaymentEnabled).toHaveBeenCalled()
+	})
+
+	it("rejects starting a new bank transfer when statement payment is off", async () => {
+		const { svc } = makeService()
+		results.push([
+			statement({
+				status: "issued",
+				paymentIntentId: null,
+				paidAt: null,
+				amountPhp: 224,
+				amountPaidPhp: 0,
+			}),
+		])
+		jest
+			.mocked(postpaidModuleLib.assertPostpaidStatementPaymentEnabled)
+			.mockRejectedValueOnce(
+				new ORPCError("FORBIDDEN", {
+					message: postpaidModuleLib.POSTPAID_STATEMENT_PAYMENT_DISABLED_MESSAGE,
+				})
+			)
+
+		await expect(
+			svc.startBankTransfer({ userId: "enp-1", activeSubOrgId: "ws-1" } as never, "st-1")
+		).rejects.toMatchObject({ code: "FORBIDDEN" })
+		expect(calls.some(c => c.op === "insert")).toBe(false)
+	})
+
+	it("still returns an in-flight bank transfer when statement payment is off", async () => {
+		const { svc } = makeService()
+		const open = statement({
+			status: "issued",
+			paymentIntentId: "pi-open",
+			paidAt: null,
+			amountPhp: 224,
+			amountPaidPhp: 0,
+		})
+		const intent = {
+			id: "pi-open",
+			userId: "enp-1",
+			amount: 224,
+			currency: "PHP",
+			status: "pending",
+			provider: "external",
+			purpose: "postpaid_statement",
+			metadata: {},
+			paidAt: null,
+			createdAt: new Date(),
+			updatedAt: new Date(),
+		}
+		results.push([open], [intent])
+
+		await expect(
+			svc.startBankTransfer({ userId: "enp-1", activeSubOrgId: "ws-1" } as never, "st-1")
+		).resolves.toMatchObject({ paymentIntentId: "pi-open", status: "pending" })
+		expect(postpaidModuleLib.assertPostpaidStatementPaymentEnabled).not.toHaveBeenCalled()
 	})
 
 	it("ignores generate webhooks for invoices that aren't postpaid statements", async () => {
@@ -500,6 +573,22 @@ describe("PostpaidService monthly statements", () => {
 		})
 	})
 
+	it("skips Billeroo invoices when statement payment is off", async () => {
+		const { svc, billeroo } = makeService()
+		jest.mocked(postpaidModuleLib.isPostpaidStatementPaymentEnabled).mockResolvedValueOnce(false)
+		billeroo.isConfigured.mockReturnValue(true)
+		results.push([statement({ status: "issued" })])
+
+		await expect(
+			svc.issueStatement(statement({ status: "pending_issue", usageTokens: 4 }), NOW)
+		).resolves.toBe(true)
+		expect(calls.filter(c => c.op === "insert")).toHaveLength(0)
+		expect(calls.filter(c => c.op === "update")[0]?.args[0]).toMatchObject({
+			status: "issued",
+			metadata: { collection: "manual" },
+		})
+	})
+
 	it("skips statements that are not pending or have no usage", async () => {
 		const { svc } = makeService()
 		await expect(svc.issueStatement(statement({ status: "issued" }), NOW)).resolves.toBe(false)
@@ -550,6 +639,29 @@ function walletStatus(overrides: Row = {}) {
 		...overrides,
 	} as never
 }
+
+describe("PostpaidService getSummary", () => {
+	it("includes statementPaymentsEnabled from the platform flag", async () => {
+		const { svc } = makeService()
+		const statusSpy = jest
+			.spyOn(postpaidStatusLib, "loadPostpaidWalletStatus")
+			.mockResolvedValue(
+				walletStatus({ unbilledTokens: 4, outstandingTokens: 4, remainingTokens: 996 })
+			)
+		jest.mocked(postpaidModuleLib.isPostpaidStatementPaymentEnabled).mockResolvedValueOnce(false)
+		results.push([], []) // open statement + pending reload
+
+		await expect(
+			svc.getSummary({ userId: "enp-1", activeSubOrgId: "ws-1" } as never)
+		).resolves.toMatchObject({
+			enabled: true,
+			active: true,
+			statementPaymentsEnabled: false,
+			unbilledTokens: 4,
+		})
+		statusSpy.mockRestore()
+	})
+})
 
 describe("PostpaidService credit limit warning", () => {
 	it("claims the warning once and notifies by socket and email", async () => {

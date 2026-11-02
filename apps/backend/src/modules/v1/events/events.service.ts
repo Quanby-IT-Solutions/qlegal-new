@@ -1,4 +1,5 @@
 import { ForbiddenException, Inject, Injectable, Optional } from "@nestjs/common"
+import { randomUUID } from "node:crypto"
 import type { Server } from "socket.io"
 
 import {
@@ -41,10 +42,15 @@ export class EventsService {
 
 	/**
 	 * Push to every tab where the target user has an authenticated connection.
+	 *
+	 * SE-5: object payloads are stamped with `eventId` (unique per emit call) and
+	 * `emittedAtMs` (a per-resource version) so subscribers can drop duplicate and
+	 * out-of-order deliveries. Emits happen after the owning transaction commits.
 	 */
 	emitToUser(targetUserId: string, event: string, data: unknown): void {
-		this.server?.to(userRoom(targetUserId)).emit(event, data)
-		this.partnerWebhooks?.enqueueUserEvent(targetUserId, event, data)
+		const payload = stampRealtimeEvent(data)
+		this.server?.to(userRoom(targetUserId)).emit(event, payload)
+		this.partnerWebhooks?.enqueueUserEvent(targetUserId, event, payload)
 	}
 
 	/**
@@ -58,4 +64,11 @@ export class EventsService {
 		}
 		this.emitToUser(targetUserId, event, data)
 	}
+}
+
+/** Adds eventId/emittedAtMs to a plain object payload; leaves everything else untouched. */
+function stampRealtimeEvent(data: unknown): unknown {
+	if (typeof data !== "object" || data === null || Array.isArray(data)) return data
+	if ("eventId" in data) return data
+	return { ...data, eventId: randomUUID(), emittedAtMs: Date.now() }
 }

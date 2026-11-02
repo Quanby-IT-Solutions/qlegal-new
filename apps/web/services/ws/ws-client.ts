@@ -32,7 +32,14 @@ export type QlegalServerToClientEvents = {
 	/** ENP inbox: new pending appointment (payload from backend `EventsService`) */
 	"appointments:pending": (payload: { appointmentId: string; clientId: string }) => void
 	/** Client: confirm / decline / other updates */
-	"appointments:updated": (payload: { appointmentId: string; status: string }) => void
+	"appointments:updated": (payload: {
+		appointmentId: string
+		status: string
+		/** SE-5: unique per emit; dedupe key for at-most-once application. */
+		eventId?: string
+		/** SE-5: per-resource version; older values are stale. */
+		emittedAtMs?: number
+	}) => void
 	/** Client: secretary requested that an ENP-cancelled appointment move to another ENP */
 	"appointment-reassignment:requested": (payload: {
 		appointmentId: string
@@ -109,6 +116,10 @@ export type QlegalServerToClientEvents = {
 		clientEnpDecision?: "accepted" | "denied"
 		/** ENP approval is final; the client is not asked to accept or deny. */
 		enpApprovalFinal?: boolean
+		/** SE-5: unique per emit; dedupe key for at-most-once application. */
+		eventId?: string
+		/** SE-5: per-resource version; older values are stale. */
+		emittedAtMs?: number
 	}) => void
 	/** LiveKit session room: persisted chat mirrored over WebSocket */
 	"session:chat": (payload: SessionChatMessage) => void

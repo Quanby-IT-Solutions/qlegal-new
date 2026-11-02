@@ -1,4 +1,11 @@
-import { BadRequestException, Inject, Injectable, Logger, NotFoundException } from "@nestjs/common"
+import {
+	BadRequestException,
+	ForbiddenException,
+	Inject,
+	Injectable,
+	Logger,
+	NotFoundException,
+} from "@nestjs/common"
 import { createHash, randomUUID } from "node:crypto"
 import { createReadStream, createWriteStream } from "node:fs"
 import { stat, unlink, writeFile } from "node:fs/promises"
@@ -47,6 +54,7 @@ import {
 	FIRM_OPEN_POOL_MESSAGE,
 	firmSubOrgIdForClientUser,
 } from "@/modules/v1/sub-orgs/lib/firm-scope"
+import { resolveRecordingAccessUntil } from "@/modules/v1/appointments/lib/recording-access-extension-state"
 import { isQuanbyBankTransfer } from "@/modules/v1/tokens/lib/external-token-purchase-state"
 
 import { type AiCompressionReport } from "./ai-compression-agent"
@@ -735,6 +743,43 @@ export class FilesService {
 		return { fileObjectId }
 	}
 
+	/** Proof of a bank transfer to Quanby to extend recording access. */
+	async uploadRecordingExtensionProof(args: {
+		userId: string
+		paymentIntentId: string
+		file: Express.Multer.File
+	}): Promise<{ fileObjectId: string }> {
+		const [intent] = await db
+			.select({
+				userId: paymentIntents.userId,
+				purpose: paymentIntents.purpose,
+				provider: paymentIntents.provider,
+				status: paymentIntents.status,
+			})
+			.from(paymentIntents)
+			.where(eq(paymentIntents.id, args.paymentIntentId))
+			.limit(1)
+		if (!intent || intent.userId !== args.userId) {
+			throw new BadRequestException("Extension request not found")
+		}
+		if (
+			intent.provider !== "external" ||
+			intent.purpose !== "recording_access_extension" ||
+			intent.status !== "pending"
+		) {
+			throw new BadRequestException("This request does not accept proof of payment")
+		}
+
+		const { fileObjectId } = await this.uploadMultipart({
+			subOrgId: await this.resolveUploaderSubOrgId(args.userId),
+			userId: args.userId,
+			file: args.file,
+			rawBucket: "qlegal-documents",
+			rawPurpose: "recording_extension_proof",
+		})
+		return { fileObjectId }
+	}
+
 	/** Streams the client's proof for a direct-to-ENP quote payment (client, ENP, or ENP secretary). */
 	async openQuotePaymentProofStream(args: {
 		userId: string
@@ -1342,6 +1387,9 @@ export class FilesService {
 		if (!row) {
 			throw new NotFoundException()
 		}
+		if (row.purpose === "session_recording") {
+			await this.assertSessionRecordingAccessNotExpired(fileId)
+		}
 		const url = await this.storage.getSignedGetUrl({
 			bucket: row.bucket as QlegalFileBucket,
 			key: row.s3Key,
@@ -1388,6 +1436,9 @@ export class FilesService {
 		if (!row) {
 			throw new NotFoundException()
 		}
+		if (row.purpose === "session_recording") {
+			await this.assertSessionRecordingAccessNotExpired(fileId)
+		}
 		const opened = await this.storage.openReadStream(row.bucket as QlegalFileBucket, row.s3Key)
 		if (shouldForceVideoMp4(row)) {
 			return { ...opened, contentType: "video/mp4" }
@@ -1396,6 +1447,28 @@ export class FilesService {
 			return { ...opened, contentType: row.mime.trim() }
 		}
 		return opened
+	}
+
+	/** Blocks download/view when the recording's access window has elapsed. */
+	private async assertSessionRecordingAccessNotExpired(fileObjectId: string): Promise<void> {
+		const [link] = await db
+			.select({
+				linkedAt: appointmentDocuments.createdAt,
+				accessUntil: appointmentDocuments.accessUntil,
+			})
+			.from(appointmentDocuments)
+			.where(eq(appointmentDocuments.fileObjectId, fileObjectId))
+			.limit(1)
+		if (!link) return
+		const until = resolveRecordingAccessUntil({
+			linkedAt: link.linkedAt,
+			accessUntil: link.accessUntil,
+		})
+		if (until.getTime() < Date.now()) {
+			throw new ForbiddenException(
+				"This recording's access period has expired. Extend access to download or view it again."
+			)
+		}
 	}
 
 	async openDownloadStreamForTenant(fileId: string, subOrgIds: string[]) {

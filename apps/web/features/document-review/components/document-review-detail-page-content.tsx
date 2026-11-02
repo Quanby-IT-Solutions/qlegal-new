@@ -73,10 +73,13 @@ import {
 } from "@/features/edst/lib/edst-session-start-gate"
 import { DmPeerChatSheet } from "@/features/messages/components/dm-peer-chat-sheet"
 import { DmPeerUnreadBadge } from "@/features/messages/components/dm-peer-unread-badge"
+import { useRefetchOnSocketReconnect } from "@/features/realtime/hooks/use-refetch-on-socket-reconnect"
+import { shouldApplyRealtimeEvent } from "@/features/realtime/lib/realtime-event-guard"
 import { NextStepBanner } from "@/features/session-flow/components/next-step-banner"
 import {
 	clientReviewNextStep,
 	enpReviewNextStep,
+	OPEN_QCHAT_ACTION,
 } from "@/features/session-flow/lib/next-step-guidance"
 
 import {
@@ -294,6 +297,8 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	React.useEffect(() => {
 		return subscribeQlegalEvent("document-review:updated", payload => {
 			if (payload.reviewRequestId !== reviewRequestId) return
+			// SE-5: duplicate and out-of-order deliveries are dropped by eventId/version.
+			if (!shouldApplyRealtimeEvent(`document-review:${reviewRequestId}`, payload)) return
 			void refetchReviewRequest()
 		})
 	}, [refetchReviewRequest, reviewRequestId])
@@ -303,6 +308,9 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			void refetchReviewRequest()
 		})
 	}, [refetchReviewRequest])
+
+	// SE-5: events emitted while the socket was down are gone; converge on reconnect.
+	useRefetchOnSocketReconnect(() => void refetchReviewRequest())
 
 	const request = requestQ.data
 	const quotePaymentStatusQ = useBookingQuotePaymentStatusQuery(
@@ -351,6 +359,9 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		if (!approvedMeetingAppointmentId) return
 		return subscribeQlegalEvent("appointments:updated", payload => {
 			if (payload.appointmentId !== approvedMeetingAppointmentId) return
+			if (!shouldApplyRealtimeEvent(`appointment:${approvedMeetingAppointmentId}`, payload)) {
+				return
+			}
 			void refetchApprovedMeeting()
 		})
 	}, [approvedMeetingAppointmentId, refetchApprovedMeeting])
@@ -408,6 +419,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 
 	const totalPhp = requestTotalPhp(request)
 	const chatPeerId = isEnp ? request.clientId : (request.enpId ?? null)
+	const clientStep = isEnp ? null : clientReviewNextStep(request)
 	const chatPeerName = isEnp ? request.clientName : (request.enpName ?? "ENP")
 	const showChatButton = Boolean(chatPeerId) && request.status !== "open"
 	const uploadViewer: "client" | "assigned-enp" | "other" = isEnp
@@ -718,7 +730,14 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							})}
 						/>
 					) : profile?.id === request.clientId ? (
-						<NextStepBanner step={clientReviewNextStep(request)} />
+						<NextStepBanner
+							step={clientStep}
+							onAction={
+								clientStep?.action === OPEN_QCHAT_ACTION && chatPeerId
+									? () => setChatOpen(true)
+									: undefined
+							}
+						/>
 					) : null
 				) : null}
 

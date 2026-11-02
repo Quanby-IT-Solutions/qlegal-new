@@ -184,6 +184,26 @@ export const platformModulesContract = {
 		.input(SetPlatformModuleSchema)
 		.output(PlatformModuleStatusSchema),
 
+	getPostpaidStatementPayment: oc
+		.route({
+			method: "GET",
+			path: "/platform-modules/postpaid-statement-payment",
+			summary: "Get ENP postpaid statement payment enabled state (public)",
+			tags: ["PlatformModules"],
+		})
+		.input(z.object({}).default({}))
+		.output(PlatformModuleStatusSchema),
+
+	setPostpaidStatementPayment: oc
+		.route({
+			method: "POST",
+			path: "/admin/platform-modules/postpaid-statement-payment",
+			summary: "Toggle ENP self-serve payment of monthly postpaid statements (super_admin)",
+			tags: ["PlatformModules"],
+		})
+		.input(SetPlatformModuleSchema)
+		.output(PlatformModuleStatusSchema),
+
 	getEmailMfaDefault: oc
 		.route({
 			method: "GET",

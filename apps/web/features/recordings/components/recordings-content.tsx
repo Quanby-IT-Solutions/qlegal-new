@@ -15,8 +15,14 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { differenceInCalendarDays, format } from "date-fns"
 import { toast } from "sonner"
 
-import type { Appointment, MeetingRecording, UserProfile } from "@repo/contracts"
+import type { Appointment, MeetingRecording, RecordingAccessExtension, UserProfile } from "@repo/contracts"
+import {
+	RECORDING_DEFAULT_ACCESS_DAYS,
+	RECORDING_EXPIRING_WITHIN_DAYS,
+	RECORDING_EXTENSION_PRICE_PHP,
+} from "@repo/contracts"
 
+import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
 import {
@@ -34,16 +40,18 @@ import {
 	useAppointmentsQuery,
 } from "@/features/appointments/api/appointments.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { QuanbyBankAccountsList } from "@/features/profile/components/quanby-bank-accounts-list"
 import {
 	useAllMeetingRecordingsQuery,
 	useDeleteMeetingRecordingGlobalMutation,
+	useMyRecordingAccessExtensionsQuery,
 } from "@/features/recordings/api/recordings.hooks"
+import { ExtendRecordingAccessDialog } from "@/features/recordings/components/extend-recording-access-dialog"
 import { RecordingPreviewDialog } from "@/features/recordings/components/recording-preview-dialog"
 import { env } from "@/env"
 
-const ACCESS_DAYS = 90
-const EXPIRING_WITHIN_DAYS = 14
-const EXTENSION_PRICE_PHP = 50
+const EXPIRING_WITHIN_DAYS = RECORDING_EXPIRING_WITHIN_DAYS
+const EXTENSION_PRICE_PHP = RECORDING_EXTENSION_PRICE_PHP
 
 type RecordingAccess = "available" | "expiring" | "expired"
 type LibraryTab = "recordings" | "extensions"
@@ -74,11 +82,13 @@ function attyLabel(name: string | null | undefined): string {
 }
 
 function accessFor(
-	linkedAt: string,
+	recording: MeetingRecording,
 	now: Date
 ): Pick<RecordingRow, "recordedAt" | "accessUntil" | "daysLeft" | "access"> {
-	const recordedAt = new Date(linkedAt)
-	const accessUntil = addDays(recordedAt, ACCESS_DAYS)
+	const recordedAt = new Date(recording.linkedAt)
+	const accessUntil = recording.accessUntil
+		? new Date(recording.accessUntil)
+		: addDays(recordedAt, RECORDING_DEFAULT_ACCESS_DAYS)
 	const daysLeft = differenceInCalendarDays(accessUntil, now)
 	const access: RecordingAccess =
 		daysLeft < 0 ? "expired" : daysLeft <= EXPIRING_WITHIN_DAYS ? "expiring" : "available"
@@ -93,7 +103,7 @@ function buildRows(
 	const byId = new Map(appointments.map(appointment => [appointment.id, appointment]))
 	return recordings.map(recording => {
 		const appointment = byId.get(recording.appointmentId)
-		const access = accessFor(recording.linkedAt, now)
+		const access = accessFor(recording, now)
 		const minutes = appointment?.durationMinutes
 		return {
 			recording,
@@ -124,12 +134,6 @@ function fileHref(fileObjectId: string): string {
 	return `${env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")}/v1/files/${encodeURIComponent(fileObjectId)}`
 }
 
-function scrollToExtension() {
-	document
-		.getElementById("extend-recording-access")
-		?.scrollIntoView({ behavior: "smooth", block: "start" })
-}
-
 export function RecordingsContent() {
 	const profileQ = useAuthProfileMeQuery()
 	const isEnp = (profileQ.data as UserProfile | undefined)?.role === "enp"
@@ -143,7 +147,10 @@ export function RecordingsContent() {
 	const [status, setStatus] = React.useState<StatusFilter>("all")
 	const [learnMore, setLearnMore] = React.useState(false)
 	const [preview, setPreview] = React.useState<MeetingRecording | null>(null)
+	const [extendTarget, setExtendTarget] = React.useState<MeetingRecording | null>(null)
 	const [now] = React.useState(() => new Date())
+	const extensionsQ = useMyRecordingAccessExtensionsQuery(tab === "extensions")
+	const extensionItems = (extensionsQ.data?.items as RecordingAccessExtension[] | undefined) ?? []
 
 	const rows = React.useMemo(
 		() => buildRows(recordings, appointments, now),
@@ -280,12 +287,33 @@ export function RecordingsContent() {
 			</div>
 
 			{tab === "extensions" ? (
-				<Card className="shadow-sm">
-					<CardContent className="text-muted-foreground px-4 py-10 text-center text-sm leading-relaxed">
-						No extension requests yet. Pay ₱{EXTENSION_PRICE_PHP} for a recording, then our
-						accounting team confirms it within 1 business day.
-					</CardContent>
-				</Card>
+				extensionsQ.isLoading ? (
+					<RecordingsSkeleton />
+				) : extensionsQ.isError ? (
+					<Card className="shadow-sm">
+						<CardContent className="text-destructive px-4 py-6 text-sm leading-relaxed">
+							Could not load extension requests.{" "}
+							{extensionsQ.error instanceof Error
+								? extensionsQ.error.message
+								: "Please try again."}
+						</CardContent>
+					</Card>
+				) : extensionItems.length === 0 ? (
+					<Card className="shadow-sm">
+						<CardContent className="text-muted-foreground px-4 py-10 text-center text-sm leading-relaxed">
+							No extension requests yet. Pay ₱{EXTENSION_PRICE_PHP} by bank transfer for a
+							recording, then Quanby confirms it within 1 business day.
+						</CardContent>
+					</Card>
+				) : (
+					<ul className="space-y-3">
+						{extensionItems.map(item => (
+							<li key={item.paymentIntentId}>
+								<ExtensionRequestCard item={item} />
+							</li>
+						))}
+					</ul>
+				)
 			) : recordingsQ.isLoading ? (
 				<RecordingsSkeleton />
 			) : recordingsQ.isError ? (
@@ -330,6 +358,7 @@ export function RecordingsContent() {
 										}
 										onView={() => setPreview(row.recording)}
 										onDelete={() => handleDelete(row.recording)}
+										onExtend={() => setExtendTarget(row.recording)}
 									/>
 								))}
 							</tbody>
@@ -346,6 +375,7 @@ export function RecordingsContent() {
 									}
 									onView={() => setPreview(row.recording)}
 									onDelete={() => handleDelete(row.recording)}
+									onExtend={() => setExtendTarget(row.recording)}
 								/>
 							</li>
 						))}
@@ -379,38 +409,33 @@ export function RecordingsContent() {
 						/>
 						<ExtensionStep
 							n={2}
-							title="Pay via GCash"
-							body="Send ₱50 to Quanby Solutions Inc. GCash account."
+							title="Pay via bank transfer"
+							body={`Send ₱${EXTENSION_PRICE_PHP} to Quanby Solutions Inc. (BDO or UnionBank).`}
 						/>
 						<ExtensionStep
 							n={3}
 							title="Upload Payment Proof"
-							body="Upload the GCash payment screenshot and enter the reference number."
+							body="Upload the bank transfer screenshot and enter the reference number."
 						/>
 						<ExtensionStep
 							n={4}
 							title="Wait for Confirmation"
-							body="Our accounting team will confirm your payment and extend access within 1 business day."
+							body="Quanby will confirm your payment and extend access within 1 business day."
 						/>
 					</ol>
 				</div>
 				<div className="bg-card flex flex-col justify-between gap-3 rounded-xl border p-4">
-					<div>
-						<p className="text-muted-foreground text-xs font-medium">GCash Payment Details</p>
-						<p className="text-foreground mt-2 flex items-center gap-2 text-sm font-semibold">
+					<div className="space-y-2">
+						<p className="text-muted-foreground flex items-center gap-2 text-xs font-medium">
 							<HugeiconsIcon
 								icon={SecurityCheckFreeIcons}
 								className="size-4 text-sky-600"
 								strokeWidth={2}
 								aria-hidden
 							/>
-							GCash
+							Bank payment details
 						</p>
-						<p className="text-foreground mt-1 text-sm">Quanby Solutions Inc.</p>
-						<p className="text-muted-foreground mt-1 text-xs leading-relaxed">
-							Use the GCash account provided by accounting when you send proof of the ₱
-							{EXTENSION_PRICE_PHP} payment.
-						</p>
+						<QuanbyBankAccountsList amountDuePhp={EXTENSION_PRICE_PHP} />
 					</div>
 					<button
 						type="button"
@@ -420,7 +445,7 @@ export function RecordingsContent() {
 							setStatus("expired")
 						}}
 					>
-						Extend Access
+						Choose a recording
 					</button>
 				</div>
 			</section>
@@ -432,7 +457,50 @@ export function RecordingsContent() {
 					if (!open) setPreview(null)
 				}}
 			/>
+			<ExtendRecordingAccessDialog
+				recording={extendTarget}
+				open={extendTarget !== null}
+				onOpenChange={open => {
+					if (!open) setExtendTarget(null)
+				}}
+			/>
 		</div>
+	)
+}
+
+function ExtensionRequestCard({ item }: { item: RecordingAccessExtension }) {
+	const status = item.externalPayment.proofStatus
+	const label =
+		status === "confirmed"
+			? "Confirmed"
+			: status === "submitted"
+				? "Submitted"
+				: status === "rejected"
+					? "Rejected"
+					: "Awaiting proof"
+	const variant =
+		status === "confirmed" ? "default" : status === "rejected" ? "destructive" : "secondary"
+	return (
+		<Card className="shadow-sm">
+			<CardContent className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between">
+				<div className="min-w-0">
+					<p className="text-foreground font-semibold">
+						{item.appointmentTitle || item.fileName}
+					</p>
+					<p className="text-muted-foreground text-xs">
+						₱{item.amountPhp.toLocaleString("en-PH")} ·{" "}
+						{format(new Date(item.createdAt), "MMM d, yyyy")}
+						{item.externalPayment.referenceNo
+							? ` · Ref ${item.externalPayment.referenceNo}`
+							: ""}
+					</p>
+					{status === "rejected" && item.externalPayment.rejectionReason ? (
+						<p className="text-destructive mt-1 text-xs">{item.externalPayment.rejectionReason}</p>
+					) : null}
+				</div>
+				<Badge variant={variant}>{label}</Badge>
+			</CardContent>
+		</Card>
 	)
 }
 
@@ -536,13 +604,18 @@ function RecordingActions({
 	deleting,
 	onView,
 	onDelete,
+	onExtend,
 }: {
 	row: RecordingRow
 	deleting: boolean
 	onView: () => void
 	onDelete: () => void
+	onExtend: () => void
 }) {
 	const expired = row.access === "expired"
+	const pendingExtension =
+		row.recording.extensionProofStatus === "submitted" ||
+		row.recording.extensionProofStatus === "awaiting_proof"
 	return (
 		<div className="flex flex-wrap items-center justify-end gap-2">
 			{expired ? (
@@ -565,9 +638,9 @@ function RecordingActions({
 					Download
 				</a>
 			)}
-			{expired ? (
-				<Button type="button" size="sm" className="rounded-lg" onClick={scrollToExtension}>
-					Extend Access
+			{expired || row.access === "expiring" ? (
+				<Button type="button" size="sm" className="rounded-lg" onClick={onExtend}>
+					{pendingExtension ? "Continue extension" : "Extend Access"}
 				</Button>
 			) : null}
 			<DropdownMenu>
@@ -607,11 +680,13 @@ function RecordingTableRow({
 	deleting,
 	onView,
 	onDelete,
+	onExtend,
 }: {
 	row: RecordingRow
 	deleting: boolean
 	onView: () => void
 	onDelete: () => void
+	onExtend: () => void
 }) {
 	const pill = ACCESS_PILL[row.access]
 	return (
@@ -640,7 +715,13 @@ function RecordingTableRow({
 				</span>
 			</td>
 			<td className="px-3 py-3">
-				<RecordingActions row={row} deleting={deleting} onView={onView} onDelete={onDelete} />
+				<RecordingActions
+					row={row}
+					deleting={deleting}
+					onView={onView}
+					onDelete={onDelete}
+					onExtend={onExtend}
+				/>
 			</td>
 		</tr>
 	)
@@ -651,11 +732,13 @@ function RecordingMobileCard({
 	deleting,
 	onView,
 	onDelete,
+	onExtend,
 }: {
 	row: RecordingRow
 	deleting: boolean
 	onView: () => void
 	onDelete: () => void
+	onExtend: () => void
 }) {
 	const pill = ACCESS_PILL[row.access]
 	return (
@@ -675,7 +758,13 @@ function RecordingMobileCard({
 					</span>
 				</div>
 				<AccessUntil row={row} />
-				<RecordingActions row={row} deleting={deleting} onView={onView} onDelete={onDelete} />
+				<RecordingActions
+					row={row}
+					deleting={deleting}
+					onView={onView}
+					onDelete={onDelete}
+					onExtend={onExtend}
+				/>
 			</CardContent>
 		</Card>
 	)

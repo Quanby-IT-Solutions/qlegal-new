@@ -1450,6 +1450,7 @@ export const fileObjects = createTable(
 				| "profile_photo"
 				| "quote_payment_proof"
 				| "qredit_purchase_proof"
+				| "recording_extension_proof"
 				| "lawyer_ibp_card"
 				| "lawyer_mcle_certificate"
 				| "lawyer_ptr_receipt"
@@ -2726,6 +2727,15 @@ export const platformModuleFlags = createTable("platform_module_flags", t => ({
 	 * When false, everyone follows prepaid rules (balance required, debt blocks sessions).
 	 */
 	postpaidBillingEnabled: t.boolean("postpaid_billing_enabled").notNull().default(true),
+	/**
+	 * When true, ENPs may pay open monthly postpaid statements (bank transfer / Billeroo invoice).
+	 * When false they still see usage and statements but cannot start payment. Default off until
+	 * superadmin enables collection.
+	 */
+	postpaidStatementPaymentEnabled: t
+		.boolean("postpaid_statement_payment_enabled")
+		.notNull()
+		.default(false),
 	/** Most postpaid Qredits an ENP may owe (unbilled plus unpaid statements) unless their wallet overrides it. */
 	postpaidDefaultCreditLimitTokens: t
 		.integer("postpaid_default_credit_limit_tokens")
@@ -2804,6 +2814,7 @@ export const paymentIntents = createTable(
 				| "cancellation_fee"
 				| "token_purchase"
 				| "postpaid_statement"
+				| "recording_access_extension"
 				| "sub_org_token_allocation"
 				| "document_upload_limit"
 				| "wallet_topup"
@@ -4847,6 +4858,11 @@ export const appointmentDocuments = createTable(
 			.notNull()
 			.default(sql`'[]'::jsonb`)
 			.$type<{ role: "enp" | "principal" | "witness"; scheduledAt: string }[]>(),
+		/**
+		 * When set, overrides the default recording access window (`linkedAt` + 90 days).
+		 * Set when a recording-access-extension bank transfer is confirmed.
+		 */
+		accessUntil: t.timestamp("access_until"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
 	t => [

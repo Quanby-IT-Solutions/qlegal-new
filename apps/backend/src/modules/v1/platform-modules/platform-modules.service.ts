@@ -302,6 +302,40 @@ export class PlatformModulesService {
 		return { enabled: row?.postpaidBillingEnabled ?? input.enabled }
 	}
 
+	async getPostpaidStatementPayment(): Promise<StatusDto> {
+		const [row] = await db
+			.select()
+			.from(platformModuleFlags)
+			.where(eq(platformModuleFlags.id, PLATFORM_MODULE_FLAGS_ROW_ID))
+			.limit(1)
+		return { enabled: row?.postpaidStatementPaymentEnabled ?? false }
+	}
+
+	async setPostpaidStatementPayment(input: SetInput, actorUserId: string): Promise<StatusDto> {
+		const now = new Date()
+		const [row] = await db
+			.insert(platformModuleFlags)
+			.values({
+				id: PLATFORM_MODULE_FLAGS_ROW_ID,
+				postpaidStatementPaymentEnabled: input.enabled,
+				updatedByUserId: actorUserId,
+				updatedAt: now,
+			})
+			.onConflictDoUpdate({
+				target: platformModuleFlags.id,
+				set: {
+					postpaidStatementPaymentEnabled: input.enabled,
+					updatedByUserId: actorUserId,
+					updatedAt: now,
+				},
+			})
+			.returning()
+		this.log.log(
+			`Postpaid statement payment set to ${input.enabled ? "enabled" : "disabled"} by ${actorUserId}`
+		)
+		return { enabled: row?.postpaidStatementPaymentEnabled ?? input.enabled }
+	}
+
 	async getEmailMfaDefault(): Promise<StatusDto> {
 		const [row] = await db
 			.select()
