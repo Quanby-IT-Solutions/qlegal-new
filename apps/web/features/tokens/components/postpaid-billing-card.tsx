@@ -22,7 +22,6 @@ import {
 } from "@/core/components/ui/table"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
-import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 import {
 	usePostpaidRealtimeSync,
@@ -284,8 +283,6 @@ function PostpaidStatementPayment({
 	statement: PostpaidStatement
 	statementPaymentsEnabled: boolean
 }) {
-	const profileQ = useAuthProfileMeQuery()
-	const altpaynetEnabled = profileQ.data?.paymentsModuleEnabled === true
 	const start = useStartPostpaidBankTransferMutation()
 	const payable = statement.status === "issued" || statement.status === "overdue"
 	if (!payable) return null
@@ -332,9 +329,7 @@ function PostpaidStatementPayment({
 				</p>
 			) : (
 				<p className="text-muted-foreground text-xs leading-relaxed">
-					{altpaynetEnabled && statement.billerooInvoiceReference
-						? `Pay the Billeroo invoice emailed to you (reference ${statement.billerooInvoiceReference}), or pay by bank transfer.`
-						: "Pay this statement by bank transfer to Quanby."}
+					Pay this statement by bank transfer to Quanby.
 				</p>
 			)}
 			<Button

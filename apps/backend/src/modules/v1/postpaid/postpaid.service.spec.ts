@@ -1,6 +1,5 @@
 import { ORPCError } from "@orpc/server"
 
-import * as paymentsModuleLib from "@/modules/v1/platform-modules/lib/payments-module"
 import * as postpaidModuleLib from "@/modules/v1/platform-modules/lib/postpaid-billing-module"
 
 import * as postpaidStatusLib from "./lib/postpaid-status"
@@ -10,11 +9,7 @@ jest.mock("@/config/env.config", () => ({
 	env: { POSTPAID_GRACE_DAYS: 15, POSTPAID_REMINDER_DAYS_BEFORE_DUE: 3 },
 	publicAppUrl: () => "https://app.test",
 }))
-jest.mock("@/services/billeroo/billeroo.service", () => ({ BillerooService: class {} }))
 jest.mock("@/modules/v1/events/events.service", () => ({ EventsService: class {} }))
-jest.mock("@/modules/v1/platform-modules/lib/payments-module", () => ({
-	isPaymentsModuleEnabled: jest.fn(async () => true),
-}))
 jest.mock("@/modules/v1/platform-modules/lib/postpaid-billing-module", () => ({
 	loadPostpaidDefaultCreditLimitTokens: jest.fn(async () => 1000),
 	isPostpaidBillingModuleEnabled: jest.fn(async () => true),
@@ -121,16 +116,10 @@ function makeService() {
 		redeemPostpaidStatementVouchers: jest.fn(async () => ({ transactionReference: "R-st-1" })),
 		emitWalletBalance: jest.fn(async () => undefined),
 	}
-	const billeroo = { isConfigured: jest.fn(() => true) }
 	const events = { emitToUser: jest.fn() }
 	const email = { sendTransactional: jest.fn(async () => undefined) }
-	const svc = new PostpaidService(
-		tokens as never,
-		billeroo as never,
-		events as never,
-		email as never
-	)
-	return { svc, tokens, billeroo, events, email }
+	const svc = new PostpaidService(tokens as never, events as never, email as never)
+	return { svc, tokens, events, email }
 }
 
 beforeEach(() => {
@@ -142,8 +131,6 @@ beforeEach(() => {
 		.mockResolvedValue(undefined)
 	jest.mocked(postpaidModuleLib.isPostpaidStatementPaymentEnabled).mockReset()
 	jest.mocked(postpaidModuleLib.isPostpaidStatementPaymentEnabled).mockResolvedValue(true)
-	jest.mocked(paymentsModuleLib.isPaymentsModuleEnabled).mockReset()
-	jest.mocked(paymentsModuleLib.isPaymentsModuleEnabled).mockResolvedValue(true)
 })
 
 describe("PostpaidService settlement", () => {
@@ -537,27 +524,9 @@ describe("PostpaidService monthly statements", () => {
 		expect(calls.some(c => c.op === "delete")).toBe(true)
 	})
 
-	it("issues for manual collection when Billeroo is not configured", async () => {
-		const { svc, billeroo } = makeService()
-		billeroo.isConfigured.mockReturnValue(false)
-		results.push([statement({ status: "issued" })])
-
-		await expect(
-			svc.issueStatement(statement({ status: "pending_issue", usageTokens: 4 }), NOW)
-		).resolves.toBe(true)
-		expect(calls.filter(c => c.op === "update")[0]?.args[0]).toMatchObject({
-			status: "issued",
-			subtotalPhp: 200,
-			vatPhp: 24,
-			amountPhp: 224,
-			dueAt: new Date("2026-10-16T00:05:00Z"),
-		})
-	})
-
-	it("issues a bank-transfer statement when Altpaynet is off", async () => {
-		const { svc, billeroo } = makeService()
-		jest.mocked(paymentsModuleLib.isPaymentsModuleEnabled).mockResolvedValueOnce(false)
-		billeroo.isConfigured.mockReturnValue(true)
+	it("issues without creating a Billeroo payment intent", async () => {
+		const { svc } = makeService()
+		jest.mocked(postpaidModuleLib.isPostpaidStatementPaymentEnabled).mockResolvedValueOnce(true)
 		results.push([statement({ status: "issued" })])
 
 		await expect(
@@ -569,14 +538,14 @@ describe("PostpaidService monthly statements", () => {
 			subtotalPhp: 200,
 			vatPhp: 24,
 			amountPhp: 224,
+			dueAt: new Date("2026-10-16T00:05:00Z"),
 			metadata: { collection: "bank_transfer" },
 		})
 	})
 
-	it("skips Billeroo invoices when statement payment is off", async () => {
-		const { svc, billeroo } = makeService()
+	it("marks collection as manual when statement payment is off", async () => {
+		const { svc } = makeService()
 		jest.mocked(postpaidModuleLib.isPostpaidStatementPaymentEnabled).mockResolvedValueOnce(false)
-		billeroo.isConfigured.mockReturnValue(true)
 		results.push([statement({ status: "issued" })])
 
 		await expect(

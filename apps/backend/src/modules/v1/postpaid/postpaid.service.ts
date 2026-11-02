@@ -18,7 +18,6 @@ import {
 	type PostpaidStatementStatus,
 } from "@repo/db/schema"
 
-import { BillerooService } from "@/services/billeroo/billeroo.service"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { currentBrand } from "@/common/brand/brand-context"
 import { db } from "@/common/database/database.client"
@@ -28,7 +27,6 @@ import { EventsService } from "@/modules/v1/events/events.service"
 import { atomicMoveUnbilledToStatement } from "@/modules/v1/payments/lib/atomic-balance"
 import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
 import { PLATFORM_MODULE_FLAGS_ROW_ID } from "@/modules/v1/platform-modules/lib/commission-applications-module"
-import { isPaymentsModuleEnabled } from "@/modules/v1/platform-modules/lib/payments-module"
 import {
 	assertPostpaidStatementPaymentEnabled,
 	isPostpaidStatementPaymentEnabled,
@@ -218,7 +216,6 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 
 	constructor(
 		private readonly tokens: TokensService,
-		private readonly billeroo: BillerooService,
 		private readonly events: EventsService,
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter
 	) {}
@@ -378,152 +375,38 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 	}
 
 	/**
-	 * Email the ENP a Billeroo purchase-request invoice for the statement. A failed call
-	 * leaves the statement in `pending_issue` (with `metadata.lastError`) for the next run.
+	 * Issue a monthly statement without creating a Billeroo purchase-request invoice
+	 * (no Billeroo email). ENPs pay by bank transfer when statement payment is enabled;
+	 * otherwise collection stays manual for admin settlement.
 	 */
 	async issueStatement(statement: StatementRow, now = new Date()): Promise<boolean> {
 		if (statement.status !== "pending_issue" || statement.usageTokens <= 0) return false
 		const amounts = computePostpaidStatementAmounts(statement.usageTokens)
-		const { amountPhp } = amounts
 		const dueAt = postpaidDueAt(now, env.POSTPAID_GRACE_DAYS)
-		const label = postpaidPeriodLabel(statement.periodStart)
+		const statementPayOn = await isPostpaidStatementPaymentEnabled()
 
-		const [paymentsOn, statementPayOn] = await Promise.all([
-			isPaymentsModuleEnabled(),
-			isPostpaidStatementPaymentEnabled(),
-		])
-		const canCreateBillerooInvoice =
-			paymentsOn && statementPayOn && this.billeroo.isConfigured()
-		if (!canCreateBillerooInvoice) {
-			const [row] = await db
-				.update(postpaidStatements)
-				.set({
-					status: "issued",
-					...amounts,
-					issuedAt: now,
-					dueAt,
-					metadata: {
-						...(statement.metadata ?? {}),
-						// No Billeroo invite: bank transfer when ENP self-serve pay is on but Altpaynet/Billeroo
-						// is not; otherwise manual (admin settles / payment still locked for ENPs).
-						collection: !statementPayOn || paymentsOn ? "manual" : "bank_transfer",
-					},
-					updatedAt: now,
-				})
-				.where(
-					and(
-						eq(postpaidStatements.id, statement.id),
-						eq(postpaidStatements.status, "pending_issue")
-					)
-				)
-				.returning()
-			if (row) await this.notifyIssued(row)
-			return Boolean(row)
-		}
-
-		let intentId: string | null = null
-		try {
-			const company = await this.billeroo.ensureCompanyForQuote(
-				statement.userId,
-				statement.workspaceSubOrgId
-			)
-			const [intent] = await db
-				.insert(paymentIntents)
-				.values({
-					userId: statement.userId,
-					amount: amountPhp,
-					currency: "PHP",
-					status: "pending",
-					description: `Postpaid Qredit statement · ${label} · ${statement.usageTokens} Qredits`,
-					purpose: "postpaid_statement",
-					provider: "billeroo",
-					metadata: {
-						postpaidStatementId: statement.id,
-						workspaceSubOrgId: statement.workspaceSubOrgId,
-						tokensToCredit: statement.usageTokens,
-						subtotalPhp: amounts.subtotalPhp,
-						vatPhp: amounts.vatPhp,
-					},
-					createdAt: now,
-					updatedAt: now,
-				})
-				.returning({ id: paymentIntents.id })
-			if (!intent) throw new Error("Could not create payment intent")
-			intentId = intent.id
-
-			const purchase = await this.billeroo.createPurchaseRequestForTokenIntent({
-				company,
-				paymentIntentId: intent.id,
-				amountPhp,
-				tokensToCredit: statement.usageTokens,
+		const [row] = await db
+			.update(postpaidStatements)
+			.set({
+				status: "issued",
+				...amounts,
+				issuedAt: now,
+				dueAt,
+				metadata: {
+					...(statement.metadata ?? {}),
+					collection: statementPayOn ? "bank_transfer" : "manual",
+				},
+				updatedAt: now,
 			})
-
-			await db
-				.update(paymentIntents)
-				.set({
-					status: "processing",
-					billerooInvoiceReference: purchase.invoiceReference,
-					metadata: {
-						postpaidStatementId: statement.id,
-						workspaceSubOrgId: statement.workspaceSubOrgId,
-						tokensToCredit: statement.usageTokens,
-						subtotalPhp: amounts.subtotalPhp,
-						vatPhp: amounts.vatPhp,
-						billerooInvoiceReference: purchase.invoiceReference,
-						billerooCompanyCode: purchase.companyCode,
-						voucherCount: purchase.voucherCount,
-						voucherFee: purchase.voucherFee,
-						billerooMerchantReference: purchase.merchantReference,
-						billerooPaymentEmail: company.email,
-						paymentBrandLabel: "Billeroo email invoice",
-					},
-					updatedAt: new Date(),
-				})
-				.where(eq(paymentIntents.id, intent.id))
-
-			const [row] = await db
-				.update(postpaidStatements)
-				.set({
-					status: "issued",
-					...amounts,
-					paymentIntentId: intent.id,
-					billerooInvoiceReference: purchase.invoiceReference,
-					issuedAt: now,
-					dueAt,
-					metadata: { ...(statement.metadata ?? {}), lastError: null },
-					updatedAt: new Date(),
-				})
-				.where(
-					and(
-						eq(postpaidStatements.id, statement.id),
-						eq(postpaidStatements.status, "pending_issue")
-					)
+			.where(
+				and(
+					eq(postpaidStatements.id, statement.id),
+					eq(postpaidStatements.status, "pending_issue")
 				)
-				.returning()
-			if (row) await this.notifyIssued(row)
-			return Boolean(row)
-		} catch (e) {
-			const message = errorMessage(e)
-			this.log.warn(`postpaid statement issue failed id=${statement.id}: ${message}`)
-			if (intentId) {
-				await db
-					.update(paymentIntents)
-					.set({ status: "failed", updatedAt: new Date() })
-					.where(eq(paymentIntents.id, intentId))
-			}
-			await db
-				.update(postpaidStatements)
-				.set({
-					metadata: {
-						...(statement.metadata ?? {}),
-						lastError: message,
-						lastAttemptAt: now.toISOString(),
-					},
-					updatedAt: new Date(),
-				})
-				.where(eq(postpaidStatements.id, statement.id))
-			return false
-		}
+			)
+			.returning()
+		if (row) await this.notifyIssued(row)
+		return Boolean(row)
 	}
 
 	// ---------------------------------------------------------------------------
