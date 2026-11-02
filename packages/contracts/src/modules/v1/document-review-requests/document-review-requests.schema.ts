@@ -356,7 +356,10 @@ export const DocumentSigningPartyDetailSchema = z.object({
 	 * The booking client (party 0) does not set this.
 	 */
 	role: SigningPartyRoleSchema.optional(),
-	/** Legacy split name. New writes use `name`. Kept so older rows still parse. */
+	/**
+	 * Split name. The principal upload (FEAT-033) writes these again next to the
+	 * composed `name`; older rows may have only `name`.
+	 */
 	firstName: z.string().trim().max(100).optional(),
 	middleName: z.string().trim().max(100).nullable().optional(),
 	lastName: z.string().trim().max(100).optional(),
@@ -371,6 +374,12 @@ export const DocumentSigningPartyDetailSchema = z.object({
 	signingStatus: PartySigningStatusSchema.nullable().optional(),
 	/** Hybrid documents only: this signer's mode. Null on every other flow and older rows. */
 	appearanceMode: PartyAppearanceModeSchema.nullable().optional(),
+	/**
+	 * This signer's capacity (FEAT-033): set for the uploader and for each Client.
+	 * Witnesses and older rows leave it out; readers fall back to the document's
+	 * `principalCapacity`.
+	 */
+	principalCapacity: AttestationPrincipalCapacityEnum.nullable().optional(),
 	signedAt: z.string().trim().nullable(),
 	signedLocation: z.string().trim().nullable(),
 })
@@ -452,6 +461,7 @@ function refineDocumentSigningDetails(
 		// have no status, so a read still expects the facts they already stored.
 		const needsSignedFacts =
 			value.mode === "pre_signed" &&
+			status !== "to_sign" &&
 			(!applies || status === "pre_signed" || (!options.requireSigningStatus && status === null))
 		if (needsSignedFacts && !party.signedLocation) {
 			ctx.addIssue({
@@ -591,22 +601,24 @@ export type CreatedFileSigning = {
 }
 
 /**
- * Other flows store a null status. A party who signs during the session
- * stores a null date and place even if the client sent them.
+ * A valid status is kept in every flow; an unknown one is stored as null.
+ * A party who signs during the session stores a null date and place even if
+ * the client sent them.
  */
 export function withPersistedPartySigningStatus(
 	details: DocumentSigningDetails
 ): DocumentSigningDetails {
-	const applies = partySigningStatusApplies(details)
 	let changed = false
 	const parties = details.parties.map(party => {
 		const status =
 			party.signingStatus === "pre_signed" || party.signingStatus === "to_sign"
 				? party.signingStatus
 				: null
-		const signingStatus = applies ? status : null
-		const signedAt = applies && status === "to_sign" ? null : party.signedAt
-		const signedLocation = applies && status === "to_sign" ? null : party.signedLocation
+		// FEAT-033 saves a status for every signer, so a valid one is kept in every flow.
+		// It is still required only where partySigningStatusApplies says so.
+		const signingStatus = status
+		const signedAt = status === "to_sign" ? null : party.signedAt
+		const signedLocation = status === "to_sign" ? null : party.signedLocation
 		const currentStatus = party.signingStatus ?? null
 		if (
 			signingStatus === currentStatus &&

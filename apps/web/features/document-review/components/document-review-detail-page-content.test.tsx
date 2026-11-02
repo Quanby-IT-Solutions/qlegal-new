@@ -171,6 +171,12 @@ vi.mock("@/features/appointments/components/meeting/meeting-payment-qr", () => (
 	),
 }))
 
+vi.mock("@/features/appointments/components/appointment-payment-receipt-disclosure", () => ({
+	AppointmentPaymentReceiptDisclosure: ({ appointmentId }: { appointmentId: string }) => (
+		<div data-testid={`payment-receipt-${appointmentId}`}>Payment receipt</div>
+	),
+}))
+
 vi.mock("@/features/appointments/components/appointment-enp-change-request-panel", () => ({
 	AppointmentEnpChangeRequestPanel: () => (
 		<div>
@@ -957,6 +963,24 @@ describe("DocumentReviewDetailPageContent", () => {
 		).toBeVisible()
 	})
 
+	it("shows the payment receipt after the approved meeting ends", () => {
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			approvedPath: "meeting",
+			approvedAppointmentId: "apt_123",
+		}
+		appointmentData = {
+			id: "apt_123",
+			title: "Affidavit",
+			status: "ended",
+		} as Appointment
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByTestId("payment-receipt-apt_123")).toBeVisible()
+	})
+
 	it("labels a sent quote without fees instead of calling it unquoted", () => {
 		requestData = {
 			...requestFixture,
@@ -967,7 +991,24 @@ describe("DocumentReviewDetailPageContent", () => {
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
 		expect(screen.getByText("No notarial fee")).toBeVisible()
-		expect(screen.queryByText("Not quoted yet")).not.toBeInTheDocument()
+	})
+
+	it("hides the quote row while a consultation is still awaiting the lawyer's quote", () => {
+		profileData = { id: "client_123", role: "user" }
+		requestData = {
+			...requestFixture,
+			appointmentPurpose: "consultation",
+			status: "pending",
+			quoteSentAt: null,
+			quoteTotalPhp: 50,
+			quoteDurationMinutes: 30,
+			files: [],
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.queryByText("Quote")).not.toBeInTheDocument()
+		expect(screen.queryByText(/₱/)).not.toBeInTheDocument()
 	})
 
 	it("disables start meeting until the scheduled window opens", () => {

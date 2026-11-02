@@ -80,7 +80,7 @@ describe("buildClientTransactionRows", () => {
 		expect(rows[0]?.source).toBe("appointment")
 	})
 
-	it("lists an upload that is still waiting on a quote", () => {
+	it("lists an upload that is still waiting on a quote without showing an estimated amount", () => {
 		const [row] = buildClientTransactionRows(
 			[],
 			[
@@ -89,13 +89,32 @@ describe("buildClientTransactionRows", () => {
 					status: "pending",
 					appointmentPurpose: "consultation",
 					sessionMode: "remote",
+					quoteFeePhp: 50,
 				}),
 			]
 		)
 		expect(row?.kind).toBe("consultation")
 		expect(row?.status).toBe("pending")
-		expect(row?.amountPhp).toBe(350)
+		expect(row?.amountPhp).toBeNull()
 		expect(row?.uploadId).toBe("up-9")
+	})
+
+	it("shows the consultation amount only after the ENP finalizes the quote", () => {
+		const [row] = buildClientTransactionRows(
+			[],
+			[
+				upload({
+					id: "up-quote",
+					status: "quote_sent",
+					appointmentPurpose: "consultation",
+					sessionMode: "remote",
+					quoteFeePhp: 50,
+				}),
+			]
+		)
+		expect(row?.kind).toBe("consultation")
+		expect(row?.status).toBe("quote_sent")
+		expect(row?.amountPhp).toBe(50)
 	})
 })
 

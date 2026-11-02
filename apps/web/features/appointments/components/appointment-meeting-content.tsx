@@ -120,6 +120,7 @@ import {
 	isConsultationEndSessionBlocked,
 	sessionEndedPanelContent,
 } from "../lib/consultation-meeting-access"
+import { consultationMeetingEndsAt } from "../lib/consultation-meeting-ends-at"
 import { clearJoinPayload, readJoinPayload, storeJoinPayload } from "../lib/livekit-join-storage"
 import {
 	buildIenSignHref,
@@ -349,7 +350,12 @@ export function AppointmentMeetingContent({
 	const [liveMeetingEndsAt, setLiveMeetingEndsAt] = React.useState<string | null>(
 		() => payload?.meetingEndsAt ?? null
 	)
-	const extendOfferOpen = useRenExtendOfferOpen(liveMeetingEndsAt ?? payload?.meetingEndsAt)
+	const consultationEndsAtFallback = isConsultation
+		? consultationMeetingEndsAt(payload?.sessionStartedAt, apt?.durationMinutes)
+		: null
+	const extendOfferOpen = useRenExtendOfferOpen(
+		liveMeetingEndsAt ?? payload?.meetingEndsAt ?? consultationEndsAtFallback
+	)
 	const [timeBlockNotice, setTimeBlockNotice] = React.useState<string | null>(null)
 	const [extendPromptOpen, setExtendPromptOpen] = React.useState(false)
 	const timeBlockNoticeKeyRef = React.useRef<string | null>(null)
@@ -357,10 +363,7 @@ export function AppointmentMeetingContent({
 	const timeBlockSyncInFlightRef = React.useRef(false)
 	const zeroQuoteRenExtensionRef = React.useRef(false)
 
-	const isRenMeetingTimeBilling =
-		apt !== undefined &&
-		apt.sessionMode !== "in_person" &&
-		(apt.appointmentPurpose ?? "notarization") !== "consultation"
+	const isMeetingTimeBilling = apt !== undefined && apt.sessionMode !== "in_person"
 
 	const requireMeetingScreenShare =
 		apt !== undefined &&
@@ -397,7 +400,7 @@ export function AppointmentMeetingContent({
 
 	const syncMeetingTimeBlockAsync = syncMeetingTimeBlock.mutateAsync
 	const confirmMeetingTimeExtension = React.useCallback(async () => {
-		if (!isEnp || !isRenMeetingTimeBilling || timeBlockSyncInFlightRef.current) return
+		if (!isEnp || !isMeetingTimeBilling || timeBlockSyncInFlightRef.current) return
 		timeBlockSyncInFlightRef.current = true
 		try {
 			const result = await syncMeetingTimeBlockAsync({
@@ -422,7 +425,7 @@ export function AppointmentMeetingContent({
 		} finally {
 			timeBlockSyncInFlightRef.current = false
 		}
-	}, [appointmentId, isEnp, isRenMeetingTimeBilling, syncMeetingTimeBlockAsync])
+	}, [appointmentId, isEnp, isMeetingTimeBilling, syncMeetingTimeBlockAsync])
 	const onExtendThirtyMinutes = React.useCallback(() => {
 		void confirmMeetingTimeExtension()
 	}, [confirmMeetingTimeExtension])
@@ -1702,9 +1705,12 @@ export function AppointmentMeetingContent({
 				: "Principal"
 
 	// NOTE: `meetingEndsAt` is a newer backend field; keep the UI tolerant during package rebuilds.
+	// Consultations prefer the server end time; fall back to session start + booked duration.
 	const meetingEndsAt =
 		liveMeetingEndsAt ??
-		(payload as JoinTokenPayload & { meetingEndsAt?: string | null }).meetingEndsAt
+		(payload as JoinTokenPayload & { meetingEndsAt?: string | null }).meetingEndsAt ??
+		consultationEndsAtFallback
+	const meetingTimerVariant = isConsultation ? "consultation" : "ren"
 	const meetingWillRecord =
 		Boolean(apt) &&
 		shouldAutoStartRenRoomRecording({
@@ -1738,7 +1744,7 @@ export function AppointmentMeetingContent({
 		!enbSigningComplete &&
 		!ienLiveUsesDoconchainPrincipalSignature
 	const showExtendSessionAction =
-		isEnp && isRenMeetingTimeBilling && extendOfferOpen && !paymentStatus?.extensionPaymentPending
+		isEnp && isMeetingTimeBilling && extendOfferOpen && !paymentStatus?.extensionPaymentPending
 	const showEndSessionAction = isEnp
 	const endSessionDisabled =
 		startSession.isPending ||
@@ -2129,7 +2135,10 @@ export function AppointmentMeetingContent({
 									<span title="Camera and screen share in a single grid">Conference view</span>
 								</div>
 								<div className="pointer-events-none absolute inset-x-0 top-10 z-[2] flex justify-center px-3">
-									<MeetingTimeWarningBanner meetingEndsAt={meetingEndsAt} />
+									<MeetingTimeWarningBanner
+										meetingEndsAt={meetingEndsAt}
+										variant={meetingTimerVariant}
+									/>
 								</div>
 								{paymentStatus?.extensionPaymentPending ? (
 									<div className="pointer-events-auto absolute inset-x-3 top-16 z-[2] flex flex-col items-center gap-2 rounded-md bg-black/70 px-3 py-2 text-center text-xs text-white">
@@ -2152,8 +2161,9 @@ export function AppointmentMeetingContent({
 								<div className="absolute top-2 right-3 z-[1]">
 									<MeetingRenCountdown
 										meetingEndsAt={meetingEndsAt}
+										variant={meetingTimerVariant}
 										onBlockExpired={
-											isEnp && isRenMeetingTimeBilling
+											isEnp && isMeetingTimeBilling
 												? () => {
 														const endsAt = liveMeetingEndsAt ?? payload.meetingEndsAt
 														if (!endsAt || promptedEndsAtRef.current === endsAt) return
@@ -2409,7 +2419,7 @@ export function AppointmentMeetingContent({
 				}
 			/>
 
-			{isEnp && isRenMeetingTimeBilling ? (
+			{isEnp && isMeetingTimeBilling ? (
 				<AlertDialog open={extendPromptOpen} onOpenChange={setExtendPromptOpen}>
 					<AlertDialogContent>
 						<AlertDialogHeader>

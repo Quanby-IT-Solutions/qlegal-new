@@ -14,6 +14,7 @@ import {
 	AdminSetPostpaidCreditLimitResultSchema,
 	CreatePostpaidReloadRequestInputSchema,
 	ExportPostpaidStatementInputSchema,
+	ExportPostpaidStatementPdfResultSchema,
 	ExportPostpaidStatementResultSchema,
 	ListPostpaidStatementsInputSchema,
 	ListPostpaidStatementsResultSchema,
@@ -30,6 +31,7 @@ import {
 	AdminExternalTokenPurchaseSchema,
 	AdminListExternalTokenPurchasesInputSchema,
 	AdminListExternalTokenPurchasesResultSchema,
+	ConfirmExternalTokenPurchaseInputSchema,
 	CreateTokenPurchaseInputSchema,
 	CreateTokenPurchaseResultSchema,
 	ExternalTokenPurchaseProofUrlSchema,
@@ -174,10 +176,11 @@ export const tokensContract = {
 		.route({
 			method: "POST",
 			path: "/tokens/admin/external-purchases/{paymentIntentId}/confirm",
-			summary: "Super admin: confirm a bank transfer and credit the ENP's Qredits",
+			summary:
+				"Super admin: confirm a bank transfer (Qredit credit, or record pesos toward a postpaid statement)",
 			tags: ["Tokens"],
 		})
-		.input(TokenPurchaseIntentIdSchema)
+		.input(ConfirmExternalTokenPurchaseInputSchema)
 		.output(AdminExternalTokenPurchaseSchema),
 
 	adminRejectExternalPurchase: oc
@@ -253,11 +256,21 @@ export const tokensContract = {
 		.route({
 			method: "GET",
 			path: "/tokens/postpaid/statements/{statementId}/export",
-			summary: "Postpaid statement line items as CSV",
+			summary: "Postpaid Qredit invoice as CSV",
 			tags: ["Tokens"],
 		})
 		.input(ExportPostpaidStatementInputSchema)
 		.output(ExportPostpaidStatementResultSchema),
+
+	exportPostpaidStatementPdf: oc
+		.route({
+			method: "GET",
+			path: "/tokens/postpaid/statements/{statementId}/export.pdf",
+			summary: "Postpaid Qredit invoice as PDF",
+			tags: ["Tokens"],
+		})
+		.input(ExportPostpaidStatementInputSchema)
+		.output(ExportPostpaidStatementPdfResultSchema),
 
 	adminListPostpaidStatements: oc
 		.route({

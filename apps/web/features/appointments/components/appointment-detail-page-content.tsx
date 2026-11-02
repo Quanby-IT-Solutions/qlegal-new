@@ -38,6 +38,7 @@ import { EDST_SESSION_START_BLOCKED_TITLE } from "@/features/edst/lib/edst-sessi
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 import { SessionQreditsConsumedCard } from "@/features/tokens/components/session-qredits-consumed-card"
 
+import { canEnpRescheduleRenAppointment } from "../lib/can-enp-reschedule-ren"
 import { formatAppointmentTitleDisplay } from "../lib/format-appointment-title"
 import {
 	NOTARIZATION_TYPE_LABELS,
@@ -60,12 +61,14 @@ import { AppointmentRefundStatusNotice } from "./appointment-refund-status-notic
 import { AppointmentStatusSummary } from "./appointment-status-summary"
 import { BookingQuoteReviewDialog } from "./booking-quote-review-dialog"
 import { ClientCancelAppointmentButton } from "./client-cancel-appointment-button"
+import { ConsultationRescheduleDialog } from "./consultation-reschedule-dialog"
 import { EnpCancelAppointmentButton } from "./enp-cancel-appointment-button"
 import { ExternalPaidQuoteStatement } from "./external-paid-quote-statement"
 import { ExternalPaymentReviewCard } from "./external-payment-review-card"
 import { HybridSignerSetupCard } from "./hybrid-signer-setup-card"
 import { QuotePaymentCountdown, quotePaymentTimerPaused } from "./quote-payment-countdown"
 import { QuotePaymentDeadlineControl } from "./quote-payment-deadline-control"
+import { RenRescheduleDialog } from "./ren-reschedule-dialog"
 import { RenSignerScheduleEditor } from "./ren-signer-schedule-editor"
 
 const STATUS_VARIANT: Record<
@@ -115,6 +118,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	const profile = profileQ.data as UserProfile | undefined
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
 	const [quoteReviewOpen, setQuoteReviewOpen] = React.useState(false)
+	const [rescheduleOpen, setRescheduleOpen] = React.useState(false)
 
 	React.useEffect(() => {
 		if (appointmentQ.data?.status !== "confirmed") return
@@ -209,6 +213,8 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 		kycVerified &&
 		!startWindowOpen &&
 		!showPerChildMeetingStarts
+	const showRescheduleAction =
+		!HIDE_SCHEDULE_TIMES && isEnpForAppointment && canEnpRescheduleRenAppointment(appointment)
 	const showJoinAction =
 		usesMeetingLobby && meetingStarted && kycVerified && !showPerChildMeetingStarts
 	const showWaitingForSchedule =
@@ -292,7 +298,11 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 					<Button
 						type="button"
 						disabled
-						title="Start opens shortly before the scheduled signing time."
+						title={
+							isConsultation
+								? "This consultation’s scheduled window has ended. Reschedule to continue."
+								: "Start opens shortly before the scheduled signing time."
+						}
 					>
 						{startMeetingLabel}
 					</Button>
@@ -303,6 +313,11 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 						Prepare lobby
 					</Link>
 				</>
+			) : null}
+			{showRescheduleAction ? (
+				<Button type="button" variant="outline" onClick={() => setRescheduleOpen(true)}>
+					Reschedule
+				</Button>
 			) : null}
 			{showJoinAction ? (
 				<Link href={`/appointments/${appointment.id}/lobby` as Route} className={buttonVariants()}>
@@ -318,7 +333,9 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 			) : null}
 			{showWaitingForSchedule ? (
 				<span className="text-muted-foreground text-xs">
-					Start opens at the scheduled meeting time
+					{isConsultation
+						? "This consultation’s scheduled window has ended. Ask your lawyer to reschedule."
+						: "Start opens at the scheduled meeting time"}
 				</span>
 			) : null}
 			{showKycHint ? (
@@ -335,6 +352,19 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 				onOpenChange={setQuoteReviewOpen}
 				onResponded={() => setQuoteReviewOpen(false)}
 			/>
+			{isConsultation ? (
+				<ConsultationRescheduleDialog
+					open={rescheduleOpen}
+					onOpenChange={setRescheduleOpen}
+					appointment={appointment}
+				/>
+			) : (
+				<RenRescheduleDialog
+					open={rescheduleOpen}
+					onOpenChange={setRescheduleOpen}
+					appointment={appointment}
+				/>
+			)}
 
 			<header className="min-w-0 space-y-4">
 				<Link

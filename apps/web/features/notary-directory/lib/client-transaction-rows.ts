@@ -187,6 +187,16 @@ function rowFromUpload(upload: DocumentReviewRequest): ClientTransactionRow | nu
 		.map(part => part?.trim())
 		.filter(Boolean)
 		.join("\n\n")
+	// Pending/open bookings may carry an estimate on quoteFeePhp (e.g. consultation duration).
+	// Only show Amount after the ENP finalizes the quote (quote_sent).
+	const amountFinalized = upload.status === "quote_sent"
+	const amountPhp = amountFinalized
+		? typeof upload.quoteTotalPhp === "number"
+			? upload.quoteTotalPhp
+			: typeof upload.quoteFeePhp === "number"
+				? upload.quoteFeePhp
+				: null
+		: null
 	return {
 		id: `upload:${upload.id}`,
 		source: "upload",
@@ -198,12 +208,7 @@ function rowFromUpload(upload: DocumentReviewRequest): ClientTransactionRow | nu
 		sessionMode: upload.sessionMode ?? null,
 		enpName: upload.enpName?.trim() || "Waiting for a notary",
 		start: uploadStart(upload),
-		amountPhp:
-			typeof upload.quoteTotalPhp === "number"
-				? upload.quoteTotalPhp
-				: typeof upload.quoteFeePhp === "number"
-					? upload.quoteFeePhp
-					: null,
+		amountPhp,
 		status,
 		notarizationType: upload.notarizationType,
 		notes: notes || null,

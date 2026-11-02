@@ -28,6 +28,12 @@ export interface NotarizationDetailsDocument {
 	displayName: string | null
 }
 
+export const EMPTY_NOTARIZATION_DOCUMENT_DETAILS: NotarizationDocumentDetails = {
+	purposeOfNotarization: "",
+	documentTypeSelection: "",
+	customDocumentType: "",
+}
+
 interface NotarizationRequestDetailsStepProps {
 	documents: NotarizationDetailsDocument[]
 	detailsByFile: Record<string, NotarizationDocumentDetails>
@@ -40,6 +46,114 @@ interface NotarizationRequestDetailsStepProps {
 	showErrors?: boolean
 }
 
+/** Purpose and document type for one document (FEAT-030/031). */
+export function NotarizationDocumentInfoFields({
+	idPrefix,
+	value,
+	onChange,
+	notarizationType,
+	disabled = false,
+	showErrors = false,
+}: {
+	idPrefix: string
+	value: NotarizationDocumentDetails
+	onChange: (value: NotarizationDocumentDetails) => void
+	notarizationType: WizardNotarizationType
+	disabled?: boolean
+	showErrors?: boolean
+}) {
+	const validation = validateNotarizationDocumentDetails(value)
+	const started =
+		value.purposeOfNotarization.trim().length > 0 || value.documentTypeSelection.length > 0
+	return (
+		<div className="space-y-4">
+			<div className="space-y-1.5">
+				<Label htmlFor={`${idPrefix}document-type`}>Document type</Label>
+				<DocumentInstrumentSelect
+					id={`${idPrefix}document-type`}
+					label=""
+					selected={value.documentTypeSelection}
+					customTitle={value.customDocumentType}
+					onSelectedChange={documentTypeSelection => onChange({ ...value, documentTypeSelection })}
+					onCustomTitleChange={customDocumentType => onChange({ ...value, customDocumentType })}
+					disabled={disabled}
+					options={PH_NOTARIAL_DOCUMENT_TYPE_OPTIONS}
+					otherValue="other"
+					otherMaxLength={PH_DOCUMENT_TYPE_OTHER_MAX_LENGTH}
+					placeholder={`Select document type${notarizationType === "jurat" ? " (e.g. Affidavit)" : ""}`}
+					otherDescription="The notary sees this name when reviewing your request."
+				/>
+				{value.documentTypeSelection !== "other" ? (
+					<p className="text-muted-foreground text-xs">
+						Choose the closest match. If your document is not listed, select Other and type its
+						name.
+					</p>
+				) : null}
+			</div>
+			<div className="space-y-1.5">
+				<Label htmlFor={`${idPrefix}purpose`}>Purpose of notarization</Label>
+				<Input
+					id={`${idPrefix}purpose`}
+					value={value.purposeOfNotarization}
+					onChange={event => onChange({ ...value, purposeOfNotarization: event.target.value })}
+					disabled={disabled}
+					placeholder="Why do you need this document notarized?"
+				/>
+				<p className="text-muted-foreground text-xs">
+					A short reason is enough. For example, a bank requirement or a property transfer.
+				</p>
+			</div>
+			{(showErrors || started) && !validation.valid ? (
+				<p className="text-destructive text-sm" role="alert">
+					{validation.errors[0]}
+				</p>
+			) : null}
+		</div>
+	)
+}
+
+/** One appointment time for the whole request. */
+export function NotarizationAppointmentCard({
+	scheduledNotarizationAt,
+	onScheduleChange,
+	disabled = false,
+	showErrors = false,
+}: {
+	scheduledNotarizationAt: string
+	onScheduleChange: (scheduledNotarizationAt: string) => void
+	disabled?: boolean
+	showErrors?: boolean
+}) {
+	const appointmentValidation = validateNotarizationAppointment(scheduledNotarizationAt)
+	const appointmentStarted = scheduledNotarizationAt.trim().length > 0
+	return (
+		<Card>
+			<CardHeader>
+				<CardTitle>Preferred notarization appointment</CardTitle>
+				<CardDescription>One appointment time for every document in this request.</CardDescription>
+			</CardHeader>
+			<CardContent className="space-y-1.5">
+				<Label htmlFor="upload-notarization-schedule">Appointment time</Label>
+				<Input
+					id="upload-notarization-schedule"
+					type="datetime-local"
+					value={scheduledNotarizationAt}
+					onChange={event => onScheduleChange(event.target.value)}
+					disabled={disabled}
+				/>
+				<p className="text-muted-foreground text-xs">
+					This is the appointment time, not the date the document was signed.
+				</p>
+				{(showErrors || appointmentStarted) && !appointmentValidation.valid ? (
+					<p className="text-destructive text-sm" role="alert">
+						{appointmentValidation.errors[0]}
+					</p>
+				) : null}
+			</CardContent>
+		</Card>
+	)
+}
+
 export function NotarizationRequestDetailsStep({
 	documents,
 	detailsByFile,
@@ -50,23 +164,11 @@ export function NotarizationRequestDetailsStep({
 	disabled = false,
 	showErrors = false,
 }: NotarizationRequestDetailsStepProps) {
-	const appointmentValidation = validateNotarizationAppointment(scheduledNotarizationAt)
-	const appointmentStarted = scheduledNotarizationAt.trim().length > 0
-
 	return (
 		<div className="space-y-4">
 			{documents.map((document, index) => {
-				const value = detailsByFile[document.fileObjectId] ?? {
-					purposeOfNotarization: "",
-					documentTypeSelection: "",
-					customDocumentType: "",
-				}
-				const validation = validateNotarizationDocumentDetails(value)
-				const started =
-					value.purposeOfNotarization.trim().length > 0 || value.documentTypeSelection.length > 0
-				const idPrefix = `upload-doc-${index}-`
+				const value = detailsByFile[document.fileObjectId] ?? EMPTY_NOTARIZATION_DOCUMENT_DETAILS
 				const documentName = document.displayName?.trim() || `Document ${index + 1}`
-
 				return (
 					<Card key={document.fileObjectId}>
 						<CardHeader>
@@ -78,87 +180,25 @@ export function NotarizationRequestDetailsStep({
 								signing date.
 							</CardDescription>
 						</CardHeader>
-						<CardContent className="space-y-4">
-							<div className="space-y-1.5">
-								<Label htmlFor={`${idPrefix}purpose`}>Purpose of notarization</Label>
-								<Input
-									id={`${idPrefix}purpose`}
-									value={value.purposeOfNotarization}
-									onChange={event =>
-										onDocumentChange(document.fileObjectId, {
-											...value,
-											purposeOfNotarization: event.target.value,
-										})
-									}
-									disabled={disabled}
-									placeholder="Why do you need this document notarized?"
-								/>
-								<p className="text-muted-foreground text-xs">
-									A short reason is enough. For example, a bank requirement or a property transfer.
-								</p>
-							</div>
-							<div className="space-y-1.5">
-								<Label htmlFor={`${idPrefix}document-type`}>Document type</Label>
-								<DocumentInstrumentSelect
-									id={`${idPrefix}document-type`}
-									label=""
-									selected={value.documentTypeSelection}
-									customTitle={value.customDocumentType}
-									onSelectedChange={documentTypeSelection =>
-										onDocumentChange(document.fileObjectId, { ...value, documentTypeSelection })
-									}
-									onCustomTitleChange={customDocumentType =>
-										onDocumentChange(document.fileObjectId, { ...value, customDocumentType })
-									}
-									disabled={disabled}
-									options={PH_NOTARIAL_DOCUMENT_TYPE_OPTIONS}
-									otherValue="other"
-									otherMaxLength={PH_DOCUMENT_TYPE_OTHER_MAX_LENGTH}
-									placeholder={`Select document type${notarizationType === "jurat" ? " (e.g. Affidavit)" : ""}`}
-									otherDescription="The notary sees this name when reviewing your request."
-								/>
-								{value.documentTypeSelection !== "other" ? (
-									<p className="text-muted-foreground text-xs">
-										Choose the closest match. If your document is not listed, select Other and type
-										its name.
-									</p>
-								) : null}
-							</div>
-							{(showErrors || started) && !validation.valid ? (
-								<p className="text-destructive text-sm" role="alert">
-									{validation.errors[0]}
-								</p>
-							) : null}
+						<CardContent>
+							<NotarizationDocumentInfoFields
+								idPrefix={`upload-doc-${index}-`}
+								value={value}
+								onChange={next => onDocumentChange(document.fileObjectId, next)}
+								notarizationType={notarizationType}
+								disabled={disabled}
+								showErrors={showErrors}
+							/>
 						</CardContent>
 					</Card>
 				)
 			})}
-			<Card>
-				<CardHeader>
-					<CardTitle>Preferred notarization appointment</CardTitle>
-					<CardDescription>
-						One appointment time for every document in this request.
-					</CardDescription>
-				</CardHeader>
-				<CardContent className="space-y-1.5">
-					<Label htmlFor="upload-notarization-schedule">Appointment time</Label>
-					<Input
-						id="upload-notarization-schedule"
-						type="datetime-local"
-						value={scheduledNotarizationAt}
-						onChange={event => onScheduleChange(event.target.value)}
-						disabled={disabled}
-					/>
-					<p className="text-muted-foreground text-xs">
-						This is the appointment time, not the date the document was signed.
-					</p>
-					{(showErrors || appointmentStarted) && !appointmentValidation.valid ? (
-						<p className="text-destructive text-sm" role="alert">
-							{appointmentValidation.errors[0]}
-						</p>
-					) : null}
-				</CardContent>
-			</Card>
+			<NotarizationAppointmentCard
+				scheduledNotarizationAt={scheduledNotarizationAt}
+				onScheduleChange={onScheduleChange}
+				disabled={disabled}
+				showErrors={showErrors}
+			/>
 		</div>
 	)
 }

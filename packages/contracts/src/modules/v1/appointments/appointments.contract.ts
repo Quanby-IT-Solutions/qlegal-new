@@ -56,6 +56,7 @@ import {
 	MeetingRecordingSchema,
 	NotaryDirectoryEntrySchema,
 	RejectExternalQuotePaymentSchema,
+	RescheduleConsultationSchema,
 	RescheduleIenSignerSlotsSchema,
 	RescheduleRenSignerSlotsSchema,
 	ResolveBookingInviteInputSchema,
@@ -388,6 +389,16 @@ export const appointmentsContract = {
 			tags: ["Appointments"],
 		})
 		.input(RescheduleRenSignerSlotsSchema)
+		.output(AppointmentSchema),
+
+	rescheduleConsultation: oc
+		.route({
+			method: "PUT",
+			path: "/appointments/{id}/consultation-schedule",
+			summary: "ENP reschedules a consultation meeting start time",
+			tags: ["Appointments"],
+		})
+		.input(RescheduleConsultationSchema)
 		.output(AppointmentSchema),
 
 	listEdstDocuments: oc

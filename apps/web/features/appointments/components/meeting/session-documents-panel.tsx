@@ -705,6 +705,7 @@ function DocumentInstrumentCard({
 			return
 		}
 		setFeeInput("")
+		setFeeRemarksDraft(attachment.feeRemarks ?? "")
 		setFeeInputError(null)
 		setFeeDialogOpen(true)
 	}
@@ -814,7 +815,9 @@ function DocumentInstrumentCard({
 
 	const metaLine = [typeLabel, sizeText, mimeLabel(attachment.mimeType)].join(" · ")
 	const showFeeEditor = !isConsultationViewOnly && isEnp && documentFeesEditable && !signingComplete
-	const showFeeReadOnly = !showFeeEditor && !isConsultationViewOnly && savedFeePhp !== null
+	// documentFeesEditable is false once session payment succeeds; hide the fee line then.
+	const showFeeReadOnly =
+		!showFeeEditor && !isConsultationViewOnly && documentFeesEditable && savedFeePhp !== null
 
 	return (
 		<>

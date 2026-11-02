@@ -36,6 +36,7 @@ import {
 	useBookingQuotePaymentStatusQuery,
 } from "@/features/appointments/api/appointments.hooks"
 import { AppointmentEnpChangeRequestPanel } from "@/features/appointments/components/appointment-enp-change-request-panel"
+import { AppointmentPaymentReceiptDisclosure } from "@/features/appointments/components/appointment-payment-receipt-disclosure"
 import { ClientCancelAppointmentButton } from "@/features/appointments/components/client-cancel-appointment-button"
 import { EnpCancelAppointmentButton } from "@/features/appointments/components/enp-cancel-appointment-button"
 import { ExternalPaidQuoteStatement } from "@/features/appointments/components/external-paid-quote-statement"
@@ -190,6 +191,10 @@ function SigningPartiesOnRequest({ request }: { request: DocumentReviewRequest }
 }
 
 function requestTotalPhp(request: DocumentReviewRequest): number | null {
+	// A consultation carries its duration-based estimate (₱50 / 30 min) on the request from
+	// upload time, before the ENP has quoted anything. Money shows only once a quote was
+	// actually sent — the same rule the client transactions list applies to its Amount column.
+	if (!request.quoteSentAt) return null
 	if (typeof request.quoteTotalPhp === "number" && request.quoteTotalPhp > 0) {
 		return request.quoteTotalPhp
 	}
@@ -668,7 +673,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					</Link>
 					<div className="space-y-2">
 						<div className="flex flex-wrap items-center gap-2">
-							<h1 className="text-2xl font-semibold leading-tight">{request.title}</h1>
+							<h1 className="text-2xl leading-tight font-semibold">{request.title}</h1>
 							{isMeetingStopped(approvedMeeting) ? (
 								<Badge variant="outline" className="border-destructive/40 text-destructive">
 									Cancelled
@@ -986,9 +991,6 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 													</p>
 												) : null}
 											</div>
-											{row.feePhp !== null ? (
-												<p className="shrink-0 font-medium">{formatPhp(row.feePhp)}</p>
-											) : null}
 										</button>
 									</li>
 								)
@@ -1048,23 +1050,23 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					enpPhone={viewerIsAssignedEnp ? profile?.phone : null}
 					enpEmail={viewerIsAssignedEnp ? profile?.email : null}
 				>
+					{request.quoteSentAt ? (
+						<div className="space-y-1">
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+								Quote
+							</p>
+							<p className="text-sm font-medium">
+								{totalPhp
+									? formatPhp(totalPhp)
+									: typeof request.quoteExternalPaidFeePhp === "number" &&
+										  request.quoteExternalPaidFeePhp > 0
+										? `Billing arrangement · ${formatPhp(request.quoteExternalPaidFeePhp)}`
+										: "No notarial fee"}
+							</p>
+						</div>
+					) : null}
 					<div className="space-y-1">
-						<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
-							Quote
-						</p>
-						<p className="text-sm font-medium">
-							{totalPhp
-								? formatPhp(totalPhp)
-								: typeof request.quoteExternalPaidFeePhp === "number" &&
-									  request.quoteExternalPaidFeePhp > 0
-									? `Billing arrangement · ${formatPhp(request.quoteExternalPaidFeePhp)}`
-									: request.quoteSentAt
-										? "No notarial fee"
-										: "Not quoted yet"}
-						</p>
-					</div>
-					<div className="space-y-1">
-						<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+						<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 							Documents
 						</p>
 						<p className="text-sm font-medium">
@@ -1073,17 +1075,17 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					</div>
 					{request.quoteMeetingAddress ? (
 						<div className="space-y-1 sm:col-span-2">
-							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 								Meeting address
 							</p>
-							<p className="whitespace-pre-wrap text-sm font-medium">
+							<p className="text-sm font-medium whitespace-pre-wrap">
 								{request.quoteMeetingAddress}
 							</p>
 						</div>
 					) : null}
 					{consultationDurationLabel ? (
 						<div className="space-y-1">
-							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 								Duration
 							</p>
 							<p className="text-sm font-medium">{consultationDurationLabel}</p>
@@ -1094,7 +1096,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					meetingScheduleIso &&
 					!showSplitSignerSchedules ? (
 						<div className="space-y-1 sm:col-span-2">
-							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 								Schedule
 							</p>
 							<p className="text-sm font-medium">{formatSlotIso(meetingScheduleIso)}</p>
@@ -1102,7 +1104,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					) : null}
 					{!HIDE_SCHEDULE_TIMES && showSplitSignerSchedules ? (
 						<div className="space-y-2 sm:col-span-2">
-							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 								Signer schedules
 							</p>
 							<ul className="space-y-1.5">
@@ -1123,7 +1125,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					) : null}
 					{recordingLabel ? (
 						<div className="space-y-1 sm:col-span-2">
-							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 								Recording
 							</p>
 							<p className="text-sm font-medium">{recordingLabel}</p>
@@ -1155,6 +1157,17 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						enpName={request.enpName}
 						issuedAt={request.quoteSentAt}
 						canDownload={approvedMeeting?.status === "ended"}
+					/>
+				) : null}
+				{approvedMeeting?.status === "ended" ? (
+					<AppointmentPaymentReceiptDisclosure
+						appointmentId={approvedMeeting.id}
+						appointmentTitle={approvedMeeting.title}
+						status={approvedMeeting.status}
+						variant="compact"
+						presentation="dialog"
+						className="w-full"
+						billingArrangementFeePhp={request.quoteExternalPaidFeePhp}
 					/>
 				) : null}
 				{isEnp && request.status === "quote_sent" && request.quoteAppointmentId ? (

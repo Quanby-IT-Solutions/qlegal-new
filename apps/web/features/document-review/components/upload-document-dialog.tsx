@@ -227,8 +227,8 @@ function UploadDocumentDialogShell({
 											? "Prepare your upload now. After you create an account and verify your identity, we will send it to a certified notary for review."
 											: isConsultation
 												? lockedEnp
-													? `Remote consultation (REN) with ${lockedEnp.displayName}. Documents are optional.`
-													: "Select your preferred lawyer’s area of expertise and describe your concern. Upload a supporting PDF document, if applicable, for review by the lawyer. You’ll receive a consultation quote to review and approve before your session is confirmed."
+													? `Remote video consultation with ${lockedEnp.displayName}. Documents are optional.`
+													: "A consultation is booked directly with your chosen professional. Pick a lawyer or ENP, choose a time on their schedule, and describe your concern — you’ll receive a consultation quote to review and approve before your session is confirmed."
 												: lockedEnp
 													? `Send your PDF directly to ${lockedEnp.displayName}. They receive it automatically.`
 													: isFirmClient

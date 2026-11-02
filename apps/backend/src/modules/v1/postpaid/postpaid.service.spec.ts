@@ -37,9 +37,12 @@ function chain(op: string) {
 		"where",
 		"for",
 		"limit",
+		"offset",
 		"returning",
 		"orderBy",
 		"groupBy",
+		"leftJoin",
+		"innerJoin",
 		"onConflictDoNothing",
 	]) {
 		c[m] = () => c
@@ -84,7 +87,10 @@ function statement(overrides: Row = {}) {
 		periodStart: new Date("2026-08-31T16:00:00Z"),
 		periodEnd: new Date("2026-09-30T16:00:00Z"),
 		usageTokens: 4,
+		subtotalPhp: 200,
+		vatPhp: 0,
 		amountPhp: 200,
+		amountPaidPhp: 0,
 		status: "paid",
 		paymentIntentId: "pi-1",
 		billerooInvoiceReference: "INV-1",
@@ -210,6 +216,161 @@ describe("PostpaidService settlement", () => {
 		expect(tokens.emitWalletBalance).not.toHaveBeenCalled()
 	})
 
+	it("records a partial bank payment without settling the statement", async () => {
+		const { svc, events, tokens } = makeService()
+		const open = statement({
+			status: "issued",
+			amountPhp: 200,
+			amountPaidPhp: 0,
+			paidAt: null,
+			settledAt: null,
+		})
+		const afterPartial = statement({
+			status: "issued",
+			amountPhp: 200,
+			amountPaidPhp: 50,
+			paymentIntentId: null,
+			paidAt: null,
+			settledAt: null,
+			metadata: {
+				bankPayments: [
+					{
+						paymentIntentId: "pi-1",
+						amountPhp: 50,
+						referenceNo: "REF-1",
+						confirmedAt: "2026-11-01T00:00:00.000Z",
+						confirmedByUserId: "admin-1",
+					},
+				],
+			},
+		})
+		results.push([{ metadata: { referenceNo: "REF-1" } }], [open], [afterPartial])
+
+		await expect(svc.settleExternalBankPayment("pi-1", "admin-1", 50)).resolves.toBeUndefined()
+
+		expect(calls.find(c => c.op === "update")?.args[0]).toMatchObject({
+			amountPaidPhp: 50,
+			paymentIntentId: null,
+		})
+		expect(events.emitToUser).toHaveBeenCalledWith(
+			"enp-1",
+			"postpaid:statement-updated",
+			expect.objectContaining({
+				statement: expect.objectContaining({
+					amountPaidPhp: 50,
+					amountRemainingPhp: 150,
+				}),
+			})
+		)
+		expect(tokens.emitWalletBalance).toHaveBeenCalledWith("enp-1", "ws-1")
+		expect(tokens.redeemPostpaidStatementVouchers).not.toHaveBeenCalled()
+	})
+
+	it("settles the statement when the recorded bank amount covers the remaining balance", async () => {
+		const { svc, tokens, events, email } = makeService()
+		const open = statement({
+			status: "issued",
+			amountPhp: 200,
+			amountPaidPhp: 150,
+			paidAt: null,
+			settledAt: null,
+		})
+		const afterFull = statement({
+			status: "issued",
+			amountPhp: 200,
+			amountPaidPhp: 200,
+			paidAt: null,
+			settledAt: null,
+		})
+		const paid = statement({ status: "paid", amountPhp: 200, amountPaidPhp: 200 })
+		const settled = statement({ status: "settled", amountPhp: 200, amountPaidPhp: 200 })
+		results.push(
+			[{ metadata: { referenceNo: "REF-9" } }], // intent
+			[open], // lock statement
+			[afterFull], // amountPaidPhp update
+			[paid], // markStatementPaid
+			[], // liftSuspension overdue check
+			[], // liftSuspension wallet update
+			[settled], // finalizeSettlement status update
+			[{ availableTokens: 1 }], // wallet for ledger
+			[], // ledger insert
+			[], // liftSuspension overdue check
+			[], // liftSuspension wallet update
+			[{ name: "Atty. Cruz", email: "enp@test.ph" }] // notify
+		)
+
+		await expect(svc.settleExternalBankPayment("pi-1", "admin-1", 50)).resolves.toBeUndefined()
+
+		expect(calls.filter(c => c.op === "update")[0]?.args[0]).toMatchObject({
+			amountPaidPhp: 200,
+			paymentIntentId: "pi-1",
+		})
+		expect(events.emitToUser).toHaveBeenCalledWith(
+			"enp-1",
+			"postpaid:statement-settled",
+			expect.anything()
+		)
+		expect(email.sendTransactional).toHaveBeenCalledWith(
+			"enp@test.ph",
+			"postpaid_statement_settled",
+			expect.anything()
+		)
+		expect(tokens.emitWalletBalance).toHaveBeenCalled()
+	})
+
+	it("rejects a bank amount above what the statement still owes", async () => {
+		const { svc } = makeService()
+		results.push(
+			[{ metadata: {} }],
+			[statement({ status: "issued", amountPhp: 200, amountPaidPhp: 150, paidAt: null })]
+		)
+
+		await expect(svc.settleExternalBankPayment("pi-1", "admin-1", 100)).rejects.toMatchObject({
+			code: "BAD_REQUEST",
+		})
+		expect(calls.some(c => c.op === "update")).toBe(false)
+	})
+
+	it("starts the next bank transfer for the remaining statement balance", async () => {
+		const { svc } = makeService()
+		const open = statement({
+			status: "issued",
+			subtotalPhp: 200,
+			vatPhp: 24,
+			amountPhp: 224,
+			amountPaidPhp: 80,
+			paymentIntentId: null,
+			paidAt: null,
+		})
+		const intent = {
+			id: "pi-2",
+			userId: "enp-1",
+			amount: 144,
+			currency: "PHP",
+			status: "pending",
+			provider: "external",
+			purpose: "postpaid_statement",
+			metadata: {},
+			paidAt: null,
+			createdAt: new Date(),
+			updatedAt: new Date(),
+		}
+		results.push([open], [intent], [open])
+
+		await expect(
+			svc.startBankTransfer({ userId: "enp-1", activeSubOrgId: "ws-1" } as never, "st-1")
+		).resolves.toMatchObject({
+			paymentIntentId: "pi-2",
+			amountPhp: 144,
+			status: "pending",
+		})
+		expect(calls.find(c => c.op === "insert")?.args[0]).toMatchObject({
+			amount: 144,
+			purpose: "postpaid_statement",
+			provider: "external",
+		})
+	})
+
 	it("ignores generate webhooks for invoices that aren't postpaid statements", async () => {
 		const { svc } = makeService()
 		results.push([])
@@ -263,7 +424,14 @@ describe("PostpaidService monthly statements", () => {
 
 		const updates = calls.filter(c => c.op === "update").map(c => c.args[0])
 		expect(updates).toContainEqual(expect.objectContaining({ postpaidUnbilledTokens: 2 }))
-		expect(updates).toContainEqual(expect.objectContaining({ usageTokens: 7, amountPhp: 350 }))
+		expect(updates).toContainEqual(
+			expect.objectContaining({
+				usageTokens: 7,
+				subtotalPhp: 350,
+				vatPhp: 42,
+				amountPhp: 392,
+			})
+		)
 		const inserted = calls.find(c => c.op === "insert")?.args[0]
 		expect(inserted).toMatchObject({
 			periodStart: new Date("2026-08-31T16:00:00Z"),
@@ -306,6 +474,9 @@ describe("PostpaidService monthly statements", () => {
 		).resolves.toBe(true)
 		expect(calls.filter(c => c.op === "update")[0]?.args[0]).toMatchObject({
 			status: "issued",
+			subtotalPhp: 200,
+			vatPhp: 24,
+			amountPhp: 224,
 			dueAt: new Date("2026-10-16T00:05:00Z"),
 		})
 	})
@@ -322,6 +493,9 @@ describe("PostpaidService monthly statements", () => {
 		expect(calls.filter(c => c.op === "insert")).toHaveLength(0)
 		expect(calls.filter(c => c.op === "update")[0]?.args[0]).toMatchObject({
 			status: "issued",
+			subtotalPhp: 200,
+			vatPhp: 24,
+			amountPhp: 224,
 			metadata: { collection: "bank_transfer" },
 		})
 	})
@@ -638,5 +812,53 @@ describe("PostpaidService reload requests", () => {
 			"postpaid_reload_decided",
 			expect.objectContaining({ approved: "false", reason: "Pay your statement first" })
 		)
+	})
+})
+
+describe("PostpaidService invoice export", () => {
+	const ctx = { userId: "enp-1", activeSubOrgId: "ws-1" } as never
+
+	function queueInvoiceQueries() {
+		results.push(
+			[statement({ status: "issued", subtotalPhp: 200, vatPhp: 24, amountPhp: 224 })],
+			[
+				{
+					id: "led-1",
+					createdAt: new Date("2026-09-15T02:00:00Z"),
+					entryType: "session_charge",
+					amountTokens: -2,
+					postpaidTokens: 2,
+					appointmentId: "apt-1",
+					appointmentTitle: "Deed of Sale",
+					appointmentScheduledAt: new Date("2026-09-15T01:00:00Z"),
+					clientName: "Juan Dela Cruz",
+				},
+			],
+			[{ name: "Atty. Cruz", email: "enp@test.ph" }],
+			[{ name: "Cruz Notary", kind: "firm" }]
+		)
+	}
+
+	it("exports an invoice CSV with header and VAT totals", async () => {
+		const { svc } = makeService()
+		queueInvoiceQueries()
+
+		const result = await svc.exportStatementCsv(ctx, "st-1")
+		expect(result.filename).toBe("qlegal-postpaid-invoice-2026-09.csv")
+		expect(result.csv).toContain("postpaid Qredit invoice")
+		expect(result.csv).toContain("Bill to,Atty. Cruz")
+		expect(result.csv).toContain("Invoice #,INV-1")
+		expect(result.csv).toContain("VAT (12%)")
+		expect(result.csv).toContain("224")
+	})
+
+	it("exports a non-empty invoice PDF", async () => {
+		const { svc } = makeService()
+		queueInvoiceQueries()
+
+		const result = await svc.exportStatementPdf(ctx, "st-1")
+		expect(result.filename).toBe("qlegal-postpaid-invoice-2026-09.pdf")
+		expect(result.pdfBase64.length).toBeGreaterThan(100)
+		expect(Buffer.from(result.pdfBase64, "base64").subarray(0, 4).toString("ascii")).toBe("%PDF")
 	})
 })

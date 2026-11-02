@@ -216,6 +216,7 @@ function TransactionDetailsBody({
 							appointmentTitle={appointment.title}
 							status={appointment.status}
 							presentation="inline"
+							billingArrangementFeePhp={appointment.quoteExternalPaidFeePhp}
 						/>
 					</section>
 				) : null}

@@ -21,14 +21,24 @@ describe("canEnpRescheduleRenAppointment", () => {
 		).toBe(true)
 	})
 
-	it("hides for consultation, in-person, and terminal statuses", () => {
+	it("allows consultation on remote confirmed or in_session", () => {
 		expect(
 			canEnpRescheduleRenAppointment({
 				sessionMode: "remote",
 				status: "in_session",
 				appointmentPurpose: "consultation",
 			})
-		).toBe(false)
+		).toBe(true)
+		expect(
+			canEnpRescheduleRenAppointment({
+				sessionMode: "remote",
+				status: "confirmed",
+				appointmentPurpose: "consultation",
+			})
+		).toBe(true)
+	})
+
+	it("hides for in-person and terminal statuses", () => {
 		expect(
 			canEnpRescheduleRenAppointment({
 				sessionMode: "in_person",

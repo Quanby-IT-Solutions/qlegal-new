@@ -155,3 +155,19 @@ export function uploadIdsByAppointment(
 	}
 	return byAppointment
 }
+
+/**
+ * Where Transactions "View details" goes.
+ *
+ * Finished sessions always open the ledger sheet so the payment receipt is on the same
+ * panel ENPs already use. In-progress upload-linked bookings still open the upload page.
+ */
+export function transactionViewDetailsDestination(
+	appointment: Pick<Appointment, "id" | "status">,
+	uploadIdByAppointment: ReadonlyMap<string, string>
+): { kind: "sheet" } | { kind: "upload"; uploadId: string } {
+	if (appointment.status === "ended") return { kind: "sheet" }
+	const uploadId = uploadIdByAppointment.get(appointment.id)
+	if (uploadId) return { kind: "upload", uploadId }
+	return { kind: "sheet" }
+}

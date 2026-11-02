@@ -32,7 +32,7 @@ export const tourAnchors = {
 	notesOptional: "tour-notes-optional",
 	preSignedCheckbox: "tour-pre-signed-checkbox",
 	documentUpload: "tour-document-upload",
-	uploadPartyStructure: "tour-upload-party-structure",
+	documentDetails: "tour-document-details",
 	submitUpload: "tour-submit-upload",
 	enpAppointmentsNav: "tour-enp-appointments-nav",
 	enpSidebarDashboard: "tour-enp-sidebar-dashboard",
@@ -158,9 +158,10 @@ export const ENP_APPLY_OPEN_COURSE_STEP = 3
 export const ENP_APPLY_SYNC_STEP = 4
 export const ENP_APPLY_LAST_STEP = 4
 
+/** Book Notarization tour: first step inside the upload dialog (Step 1, the dropzone). */
 export const UPLOAD_FORM_TOUR_STEP_INDEX = 2
 /** First Book Notarization tour step on the upload form's Step 2 (document details). */
-export const UPLOAD_DETAILS_TOUR_STEP_INDEX = UPLOAD_FORM_TOUR_STEP_INDEX + 2
+export const UPLOAD_DETAILS_TOUR_STEP_INDEX = UPLOAD_FORM_TOUR_STEP_INDEX + 1
 /** ENP tour step index for the Send quote button on the review card (before the dialog). */
 export const ENP_SEND_QUOTE_BTN_STEP = 4
 export const ENP_SEND_QUOTE_DIALOG_STEP = 5

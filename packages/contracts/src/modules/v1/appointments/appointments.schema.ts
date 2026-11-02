@@ -734,6 +734,11 @@ export const RescheduleRenSignerSlotsSchema = AppointmentIdSchema.extend({
 	}
 })
 
+/** ENP moves a consultation meeting to a new start time (single shared schedule). */
+export const RescheduleConsultationSchema = AppointmentIdSchema.extend({
+	scheduledAt: z.string().datetime({ offset: true }),
+})
+
 export const FEE_REMARKS_REQUIRED_MESSAGE = "Enter remarks when the fee is ₱0."
 
 export const FEE_REMARKS_MAX_LENGTH = 500
@@ -1297,6 +1302,7 @@ export type CreateAppointment = z.infer<typeof CreateAppointmentSchema>
 export type UpdateAppointmentStatus = z.infer<typeof UpdateAppointmentStatusSchema>
 export type RescheduleIenSignerSlots = z.infer<typeof RescheduleIenSignerSlotsSchema>
 export type RescheduleRenSignerSlots = z.infer<typeof RescheduleRenSignerSlotsSchema>
+export type RescheduleConsultation = z.infer<typeof RescheduleConsultationSchema>
 export type BookingQuoteLineItem = z.infer<typeof BookingQuoteLineItemSchema>
 export type SendBookingQuote = z.infer<typeof SendBookingQuoteSchema>
 export type DeclineBookingQuote = z.infer<typeof DeclineBookingQuoteSchema>

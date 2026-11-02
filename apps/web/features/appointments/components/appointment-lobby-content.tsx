@@ -836,6 +836,7 @@ export function AppointmentLobbyContent({
 				(meetingApt?.status === "in_session" && meetingApt.canRejoin)))
 	const isConsultation = (meetingApt?.appointmentPurpose ?? "notarization") === "consultation"
 	const livenessOk = isConsultation || identityOk
+	const locationOk = isConsultation || geoOk
 	const commissionBlocked = isEnpCommissionBlocked(profile) && !isConsultation
 	const queuedSignerScheduledAt =
 		isGuestInvite && lobbyCheck?.kind === "signer_slot_not_open"
@@ -887,7 +888,7 @@ export function AppointmentLobbyContent({
 		? "Set IEN or REN for every invited signer in Signer setup before starting this session."
 		: !livenessOk
 			? "Complete today's liveness check in this lobby before entering this session."
-			: !geoOk
+			: !locationOk
 				? "Complete the location verification before entering this session."
 				: !mediaOk
 					? "Allow the camera and microphone in this lobby before entering this session."
@@ -1119,7 +1120,7 @@ export function AppointmentLobbyContent({
 					<DailyLivenessSessionGate className="lg:col-span-6" onVerifiedChange={setIdentityOk} />
 				) : null}
 
-				{!isGuestInvite ? (
+				{!isGuestInvite && !isConsultation ? (
 					<LobbyLocationBlocker
 						className="lg:col-span-6"
 						appointmentId={appointmentId}
@@ -1191,7 +1192,9 @@ export function AppointmentLobbyContent({
 								{isConsultation ? null : (
 									<LobbyReadinessStep label="Today's liveness" done={identityOk} />
 								)}
-								<LobbyReadinessStep label="Location verified" done={geoOk} />
+								{isConsultation ? null : (
+									<LobbyReadinessStep label="Location verified" done={geoOk} />
+								)}
 								<LobbyReadinessStep label="Camera and microphone" done={mediaOk} />
 								{attestationGateActive ? (
 									<LobbyReadinessStep

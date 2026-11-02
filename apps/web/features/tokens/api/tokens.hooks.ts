@@ -33,6 +33,11 @@ import {
 import { orpcClient } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 
+import {
+	downloadPostpaidInvoiceCsvFile,
+	downloadPostpaidInvoicePdfFile,
+} from "../lib/export-postpaid-invoice"
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const tokensApi = () => (orpcClient as any).tokens
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
@@ -422,13 +427,15 @@ export async function downloadPostpaidStatementCsv(statementId: string): Promise
 		filename: string
 		csv: string
 	}
-	const blob = new Blob([result.csv], { type: "text/csv;charset=utf-8" })
-	const url = URL.createObjectURL(blob)
-	const link = document.createElement("a")
-	link.href = url
-	link.download = result.filename
-	link.click()
-	URL.revokeObjectURL(url)
+	downloadPostpaidInvoiceCsvFile(result.filename, result.csv)
+}
+
+export async function downloadPostpaidStatementPdf(statementId: string): Promise<void> {
+	const result = (await tokensApi().exportPostpaidStatementPdf({ statementId })) as {
+		filename: string
+		pdfBase64: string
+	}
+	downloadPostpaidInvoicePdfFile(result.filename, result.pdfBase64)
 }
 
 const POSTPAID_EVENTS = [
@@ -607,12 +614,14 @@ function invalidateAdminExternalPurchases(queryClient: ReturnType<typeof useQuer
 export function useAdminConfirmExternalTokenPurchaseMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (paymentIntentId: string) =>
-			tokensApi().adminConfirmExternalPurchase({
-				paymentIntentId,
-			}) as Promise<AdminExternalTokenPurchase>,
+		mutationFn: async (input: { paymentIntentId: string; amountReceivedPhp?: number }) =>
+			tokensApi().adminConfirmExternalPurchase(input) as Promise<AdminExternalTokenPurchase>,
 		onSuccess: async () => {
 			await invalidateAdminExternalPurchases(queryClient)
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: ["tokens", "postpaid"] }),
+				queryClient.invalidateQueries({ queryKey: ["tokens", "balance"] }),
+			])
 		},
 	})
 }

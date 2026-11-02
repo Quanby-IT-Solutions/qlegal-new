@@ -79,6 +79,7 @@ import {
 	type MeetingRecording,
 	type NotaryDirectoryEntry,
 	type RejectExternalQuotePayment,
+	type RescheduleConsultation,
 	type RescheduleIenSignerSlots,
 	type RescheduleRenSignerSlots,
 	type ResolvedBookingInvite,
@@ -239,7 +240,10 @@ import { canEnpCancelAppointment, enpCancelBlockedReason } from "./lib/can-enp-c
 import { completedAppointmentForOverviewWhere } from "./lib/completed-appointment-for-overview"
 import { computeCanStart, formatRenMeetingStartBlockedMessage } from "./lib/compute-can-start"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "./lib/confirm-booking-quote-payment"
-import { loadBookedHoldsForOpenSlots } from "./lib/consultation-slot-holds"
+import {
+	assertConsultationSlotsOpen,
+	loadBookedHoldsForOpenSlots,
+} from "./lib/consultation-slot-holds"
 import {
 	buildDirectoryFirmScopeClause,
 	buildDirectorySearchWhereClause,
@@ -309,6 +313,7 @@ import {
 	sessionSlotRoleOccurrenceIndex,
 	sessionSlotRolesMatch,
 } from "./lib/reschedule-ien-signer-slots"
+import { resolveAppointmentListQuoteTotalPhp } from "./lib/resolve-appointment-list-quote-total"
 import { resolveInstrumentDocumentType } from "./lib/resolve-instrument-document-type"
 import { resolveMeetingSessionFeeTotal } from "./lib/resolve-meeting-session-fee-total"
 import { resolveUploadLimitMbForAppointment } from "./lib/resolve-upload-limit-mb"
@@ -2044,6 +2049,186 @@ export class AppointmentsService {
 		}
 
 		return this.getOne(ctx, appointmentId)
+	}
+
+	async rescheduleConsultation(
+		ctx: QlegalSessionContext | null,
+		input: RescheduleConsultation
+	): Promise<Appointment> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		if (!(await this.isEnpActor(ctx))) {
+			throw new ORPCError("FORBIDDEN", { message: "Only ENPs can reschedule consultations" })
+		}
+
+		const appointmentId = input.id
+		const scheduledAt = new Date(input.scheduledAt)
+		if (Number.isNaN(scheduledAt.getTime())) {
+			throw new ORPCError("BAD_REQUEST", { message: "Invalid consultation schedule time" })
+		}
+		if (scheduledAt.getTime() <= Date.now()) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Choose a consultation time in the future",
+			})
+		}
+
+		const [row] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row)
+			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+		if (row.enpUserId !== ctx.userId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the assigned lawyer can reschedule this consultation",
+			})
+		}
+		if ((row.appointmentPurpose ?? "notarization") !== "consultation") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Use signer schedule reschedule for notarization meetings",
+			})
+		}
+		if (!sessionUsesVideoMeeting(row.sessionMode)) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Only remote consultations can be rescheduled here",
+			})
+		}
+		if (row.status !== "confirmed" && row.status !== "in_session") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Only confirmed or in-session consultations can be rescheduled",
+			})
+		}
+
+		const now = new Date()
+		const wasLive = row.status === "in_session"
+		const nextStatus = "confirmed" as const
+		const canStart = computeCanStart({
+			status: nextStatus,
+			scheduledAt,
+			durationMinutes: row.durationMinutes,
+			now,
+			leadMinutes: env.APPOINTMENT_SESSION_LEAD_MINUTES,
+			appointmentPurpose: "consultation",
+		})
+
+		await assertConsultationSlotsOpen({
+			enpId: row.enpUserId,
+			slots: [input.scheduledAt],
+			durationMinutes: row.durationMinutes,
+			excludeAppointmentId: appointmentId,
+		})
+
+		await db.transaction(async tx => {
+			const updated = await tx
+				.update(appointments)
+				.set({
+					scheduledAt,
+					status: nextStatus,
+					canStart,
+					canRejoin: false,
+					rescheduledAt: now,
+					updatedAt: now,
+				})
+				.where(
+					and(
+						eq(appointments.id, appointmentId),
+						inArray(appointments.status, ["confirmed", "in_session"])
+					)
+				)
+				.returning({ id: appointments.id })
+			if (updated.length === 0) {
+				throw new ORPCError("CONFLICT", {
+					message:
+						"This consultation changed before it could be rescheduled. Refresh and try again.",
+				})
+			}
+
+			const reviewRows = await tx
+				.select({ id: documentReviewRequests.id })
+				.from(documentReviewRequests)
+				.where(eq(documentReviewRequests.approvedAppointmentId, appointmentId))
+
+			for (const review of reviewRows) {
+				await tx
+					.update(documentReviewRequests)
+					.set({
+						quoteScheduledAt: scheduledAt,
+						updatedAt: now,
+					})
+					.where(eq(documentReviewRequests.id, review.id))
+			}
+		})
+
+		if (wasLive) {
+			try {
+				await this.sessions.endRoomForAppointment(appointmentId)
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(
+					`endRoom after consultation reschedule appointment=…${appointmentId.slice(-8)}: ${msg.slice(0, 200)}`
+				)
+			}
+		}
+
+		await this.notifyConsultationRescheduled({
+			enpUserId: row.enpUserId,
+			clientUserId: row.clientUserId,
+			appointmentId,
+			title: row.title,
+			scheduledAt,
+			wasLive,
+		})
+
+		const payload = { appointmentId, status: nextStatus }
+		this.events.emitToUser(row.enpUserId, "appointments:updated", payload)
+		if (row.clientUserId && row.clientUserId !== row.enpUserId) {
+			this.events.emitToUser(row.clientUserId, "appointments:updated", payload)
+		}
+		this.notifySecretaryUsersForEnp(row.enpUserId, "appointments:updated", payload)
+
+		return this.getOne(ctx, appointmentId)
+	}
+
+	private async notifyConsultationRescheduled(args: {
+		enpUserId: string
+		clientUserId: string | null
+		appointmentId: string
+		title: string
+		scheduledAt: Date
+		wasLive: boolean
+	}): Promise<void> {
+		if (!args.clientUserId || args.clientUserId === args.enpUserId) return
+		const scheduleLabel = formatIenScheduleLabel(args.scheduledAt.toISOString())
+		const content = [
+			"Consultation rescheduled",
+			`Appointment: ${args.title}`,
+			"",
+			scheduleLabel ? `New time: ${scheduleLabel}` : "A new time was set.",
+			"",
+			...(args.wasLive
+				? [
+						"The live consultation was ended and the appointment is confirmed again for the new time.",
+						"",
+					]
+				: []),
+			"Open the appointment for the updated consultation time.",
+		].join("\n")
+		try {
+			const sent = await this.messages.sendDirectTextMessage({
+				senderUserId: args.enpUserId,
+				recipientUserId: args.clientUserId,
+				content,
+			})
+			if (!sent) {
+				this.log.warn(
+					`Consultation reschedule DM not delivered appointment=…${args.appointmentId.slice(-8)}`
+				)
+			}
+		} catch (error) {
+			this.log.warn(
+				`Failed consultation reschedule DM: ${error instanceof Error ? error.message : String(error)}`
+			)
+		}
 	}
 
 	private async notifyRenSignerScheduleChanges(args: {
@@ -4107,8 +4292,8 @@ export class AppointmentsService {
 		if (!enpGovId.ok) throw new ORPCError("FORBIDDEN", { message: enpGovId.detail })
 		const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
 		if (!isConsultation) {
-		const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
-		if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
+			const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
+			if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
 		}
 
 		const linkedDocs = await db
@@ -4651,9 +4836,9 @@ export class AppointmentsService {
 		this.notifySecretaryUsersForEnp(row.enpUserId, "appointments:updated", payload)
 
 		await this.notifyAppointmentLifecycle(row, "appointment_confirmed", {
-				enpName: shaped.enpName,
+			enpName: shaped.enpName,
 			notifyEnp: true,
-			})
+		})
 
 		await tryReserveEnbEntriesForPaidQuote(row.id)
 
@@ -4711,8 +4896,8 @@ export class AppointmentsService {
 			if (!enpGovId.ok) throw new ORPCError("FORBIDDEN", { message: enpGovId.detail })
 			const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
 			if (!isConsultation) {
-			const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
-			if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
+				const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
+				if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
 			}
 
 			if (!canEnpCancelAppointment(row.status)) {
@@ -5349,10 +5534,10 @@ export class AppointmentsService {
 
 		if (!updated) {
 			const [written] = await db
-			.update(appointments)
+				.update(appointments)
 				.set(cancelPatch)
-			.where(eq(appointments.id, row.id))
-			.returning()
+				.where(eq(appointments.id, row.id))
+				.returning()
 			if (!written) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Update failed" })
 			updated = written
 		}
@@ -5509,8 +5694,8 @@ export class AppointmentsService {
 		if (!enpGovId.ok) throw new ORPCError("FORBIDDEN", { message: enpGovId.detail })
 		const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
 		if (!isConsultation) {
-		const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
-		if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
+			const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
+			if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
 		}
 
 		const result = await this.applyClientNoShowIfEligible(appointmentId)
@@ -5531,7 +5716,8 @@ export class AppointmentsService {
 
 	/**
 	 * Live meetings whose booked time is up: the room's `meeting_ends_at` has passed.
-	 * Consultations and in-person sessions have no end time and are never listed.
+	 * Remote consultations are included: their booked end time is saved on the room.
+	 * In-person sessions have no end time and are never listed.
 	 */
 	async listMeetingsPastTimeLimit(now = new Date()): Promise<string[]> {
 		// Leave a short window after the clock hits zero so the ENP can add another 30 minutes.
@@ -6760,7 +6946,7 @@ export class AppointmentsService {
 					...extension,
 				})
 				if (!settled.paid && active) {
-				return wrap(
+					return wrap(
 						this.shapeMeetingPaymentStatus(appointmentId, breakdown, active, {
 							...this.meetingPaymentShapeContext(
 								fresh ?? row,
@@ -6768,8 +6954,8 @@ export class AppointmentsService {
 								tokenCreditAppliedTokens
 							),
 							...extension,
-					})
-				)
+						})
+					)
 				}
 				return wrap(settled)
 			}
@@ -7919,7 +8105,7 @@ export class AppointmentsService {
 				...extension,
 			})
 			if (extension.extensionBlocks === 0 || shaped.paid) {
-			return { ...shaped, paymentIntentId: existingPaid.id, status: existingPaid.status }
+				return { ...shaped, paymentIntentId: existingPaid.id, status: existingPaid.status }
 			}
 		}
 
@@ -8226,10 +8412,10 @@ export class AppointmentsService {
 				...extension,
 			})
 			if (extension.extensionBlocks === 0 || shaped.paid) {
-			return {
-				...this.withMeetingPaymentDevSimulateFlag(shaped, row),
-				paymentIntentId: existingPaid.id,
-				status: existingPaid.status,
+				return {
+					...this.withMeetingPaymentDevSimulateFlag(shaped, row),
+					paymentIntentId: existingPaid.id,
+					status: existingPaid.status,
 				}
 			}
 		}
@@ -8413,8 +8599,8 @@ export class AppointmentsService {
 				if (!enpGovId.ok) throw new ORPCError("FORBIDDEN", { message: enpGovId.detail })
 				const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
 				if (!isConsultation) {
-				const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
-				if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
+					const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
+					if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
 				}
 			} else {
 				throw new ORPCError("BAD_REQUEST", {
@@ -8439,8 +8625,8 @@ export class AppointmentsService {
 				if (!enpGovId.ok) throw new ORPCError("FORBIDDEN", { message: enpGovId.detail })
 				const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
 				if (!isConsultation) {
-				const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
-				if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
+					const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
+					if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
 				}
 			} else {
 				throw new ORPCError("BAD_REQUEST", {
@@ -8543,17 +8729,17 @@ export class AppointmentsService {
 				}
 				const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
 				if (isAssignedEnp) {
-				const enpKyc = await assertProfileKycVerified(ctx.userId, "enp")
-				if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
-				const enpGovId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
-				if (!enpGovId.ok) throw new ORPCError("FORBIDDEN", { message: enpGovId.detail })
+					const enpKyc = await assertProfileKycVerified(ctx.userId, "enp")
+					if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
+					const enpGovId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
+					if (!enpGovId.ok) throw new ORPCError("FORBIDDEN", { message: enpGovId.detail })
 					if (!isConsultation) {
-				const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
+						const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
 						if (!enpCommission.ok) {
 							throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
 						}
 					}
-				await this.tokens.assertNoTokenDebt(ctx.userId)
+					await this.tokens.assertNoTokenDebt(ctx.userId)
 				}
 
 				const { notarialFeePhp } = await this.resolveMeetingPaymentFees(
@@ -8570,9 +8756,9 @@ export class AppointmentsService {
 						sessionMode: row.sessionMode,
 					})
 				) {
-						const succeeded = await this.findSucceededMeetingPaymentIntent(id)
-						const paidOnline = succeeded ? Math.floor(succeeded.amount) : 0
-						let coveredByCard = false
+					const succeeded = await this.findSucceededMeetingPaymentIntent(id)
+					const paidOnline = succeeded ? Math.floor(succeeded.amount) : 0
+					let coveredByCard = false
 					if (paidOnline > 0) {
 						// e-Snapped invoices and direct ENP payments are billed without MDR.
 						const { breakdown: cardBreakdown } = await this.resolveMeetingPaymentFees(
@@ -8584,13 +8770,13 @@ export class AppointmentsService {
 						)
 						const cardDuePhp = cardBreakdown.totalPhp
 						coveredByCard = paidOnline >= cardDuePhp
-						}
+					}
 					if (!coveredByCard) {
-							throw new ORPCError("FORBIDDEN", {
+						throw new ORPCError("FORBIDDEN", {
 							message: isAssignedClient
 								? "Complete payment before you can start this meeting"
 								: "The client must complete payment before you can start this meeting",
-							})
+						})
 					}
 				}
 			}
@@ -8726,10 +8912,10 @@ export class AppointmentsService {
 						? "appointment_declined"
 						: "appointment_cancelled"
 			await this.notifyAppointmentLifecycle(row, template, {
-					enpName: shaped.enpName,
+				enpName: shaped.enpName,
 				reason: status === "confirmed" ? "" : (declineReason ?? reasonCode ?? ""),
 				notifyEnp: true,
-				})
+			})
 		}
 
 		return shaped
@@ -9447,6 +9633,7 @@ export class AppointmentsService {
 					approvedAppointmentId: documentReviewRequests.approvedAppointmentId,
 					quoteAppointmentId: documentReviewRequests.quoteAppointmentId,
 					quoteExternalPaidFeePhp: documentReviewRequests.quoteExternalPaidFeePhp,
+					quoteFeePhp: documentReviewRequests.quoteFeePhp,
 					clientPhoneE164: documentReviewRequests.clientPhoneE164,
 				})
 				.from(documentReviewRequests)
@@ -9472,6 +9659,7 @@ export class AppointmentsService {
 				.where(inArray(enpProfiles.userId, clientIds)),
 		])
 		const reviewFeeByAppointmentId = new Map<string, number>()
+		const reviewQuoteFeeByAppointmentId = new Map<string, number>()
 		const reviewPhoneByAppointmentId = new Map<string, string>()
 		for (const review of reviewExternalFees) {
 			const fee = review.quoteExternalPaidFeePhp
@@ -9479,6 +9667,16 @@ export class AppointmentsService {
 				if (review.approvedAppointmentId)
 					reviewFeeByAppointmentId.set(review.approvedAppointmentId, fee)
 				if (review.quoteAppointmentId) reviewFeeByAppointmentId.set(review.quoteAppointmentId, fee)
+			}
+			const quoteFee =
+				typeof review.quoteFeePhp === "number" && review.quoteFeePhp > 0
+					? Math.floor(review.quoteFeePhp)
+					: 0
+			if (quoteFee > 0) {
+				if (review.approvedAppointmentId)
+					reviewQuoteFeeByAppointmentId.set(review.approvedAppointmentId, quoteFee)
+				if (review.quoteAppointmentId)
+					reviewQuoteFeeByAppointmentId.set(review.quoteAppointmentId, quoteFee)
 			}
 			const phone = review.clientPhoneE164?.trim()
 			if (!phone) continue
@@ -9606,7 +9804,13 @@ export class AppointmentsService {
 						: (reviewFeeByAppointmentId.get(row.id) ?? null),
 				quoteBillingCompanyId: row.quoteBillingCompanyId ?? null,
 				quotePaymentChannel: row.quotePaymentChannel ?? null,
-				quoteTotalPhp: row.quoteSentAt !== null ? (feeTotalMap.get(row.id) ?? 0) : null,
+				quoteTotalPhp:
+					row.quoteSentAt !== null
+						? resolveAppointmentListQuoteTotalPhp({
+								docsFeePhp: feeTotalMap.get(row.id) ?? 0,
+								reviewQuoteFeePhp: reviewQuoteFeeByAppointmentId.get(row.id) ?? 0,
+							})
+						: null,
 				bookingPaymentMethod: row.bookingPaymentMethod ?? null,
 				confirmedAt: row.confirmedAt?.toISOString() ?? null,
 				rescheduledAt: row.rescheduledAt?.toISOString() ?? null,

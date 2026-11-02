@@ -155,6 +155,7 @@ export type {
 	CreateBookingQuotePaymentResult,
 	DecideAppointmentReassignmentInput,
 	DeclineBookingQuote,
+	RescheduleConsultation,
 	RescheduleIenSignerSlots,
 	RescheduleRenSignerSlots,
 	SendBookingQuote,
@@ -1390,6 +1391,8 @@ export type {
 } from "./modules/v1/warehouse-tokens/warehouse-tokens.schema.js"
 export {
 	AdminListPostpaidStatementsInputSchema,
+	ExportPostpaidStatementPdfResultSchema,
+	ExportPostpaidStatementResultSchema,
 	ListPostpaidUsageInputSchema,
 	POSTPAID_CREDIT_LIMIT_MAX_TOKENS,
 	PostpaidStatementStatusEnum,
@@ -1425,6 +1428,7 @@ export type {
 	ExternalTokenPurchaseProofUrl,
 	ExternalTokenPurchaseSummary,
 	OpenExternalTokenPurchase,
+	ConfirmExternalTokenPurchaseInput,
 	RejectExternalTokenPurchaseInput,
 	SessionQreditCharged,
 	SessionTokenChargePreview,
