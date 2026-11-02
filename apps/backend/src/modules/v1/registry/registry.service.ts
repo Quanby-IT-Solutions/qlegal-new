@@ -140,8 +140,10 @@ import type { DoconchainNotarialBookStampFields } from "@/utils/build-doconchain
 import { allocateEnbEntries, registryFieldsFromEntryNumber } from "./lib/enb-entry-allocation"
 import { loadAllocationCursor, lookupLockedEdstEntryNumber } from "./lib/enb-entry-allocation.db"
 import {
+	canVoidRegistryAct,
 	meetingSyncCompletionPatch,
 	partitionVoidRegistryActs,
+	REGISTRY_ACT_VOID_REQUIRES_COMPLETED_MESSAGE,
 	shouldScSyncAfterMeetingSync,
 } from "./lib/registry-act-void-guard.js"
 import {
@@ -4637,6 +4639,10 @@ export class RegistryService {
 			return rowToAct(loaded.row, loaded.sessionMode, loaded.appointmentPurpose)
 		}
 
+		if (!canVoidRegistryAct(loaded.row)) {
+			throw new BadRequestException(REGISTRY_ACT_VOID_REQUIRES_COMPLETED_MESSAGE)
+		}
+
 		const now = new Date()
 		const [row] = await db
 			.update(registryActs)
@@ -4790,6 +4796,10 @@ export class RegistryService {
 
 		if (act.completionStatus === "void") {
 			throw new BadRequestException("This notarial book entry is already void")
+		}
+
+		if (!canVoidRegistryAct(act)) {
+			throw new BadRequestException(REGISTRY_ACT_VOID_REQUIRES_COMPLETED_MESSAGE)
 		}
 
 		if (act.voidRequestReason?.trim() && act.voidRequestedAt) {
@@ -4966,6 +4976,37 @@ export class RegistryService {
 		return this.mapRegistryActToDoconchainStamp(row)
 	}
 
+	/**
+	 * When QuickSign/IEN creates an appointment after the ENB stamp was reserved without one,
+	 * attach that appointment so Entries can resolve session Qredits.
+	 */
+	async linkDocumentRegistryActToAppointment(args: {
+		enpUserId: string
+		fileObjectId: string
+		appointmentId: string
+		doconchainProjectUuid?: string | null
+	}): Promise<boolean> {
+		const appointmentId = args.appointmentId.trim()
+		const fileObjectId = args.fileObjectId.trim()
+		if (!appointmentId || !fileObjectId) return false
+
+		const act = await this.findRegistryActForDocument({
+			enpUserId: args.enpUserId,
+			fileObjectId,
+			appointmentId,
+			doconchainProjectUuid: args.doconchainProjectUuid,
+		})
+		if (!act) return false
+		if (act.appointmentId === appointmentId) return true
+
+		await db
+			.update(registryActs)
+			.set({ appointmentId, updatedAt: new Date() })
+			.where(eq(registryActs.id, act.id))
+		this.scheduleEnbBackup(act.id)
+		return true
+	}
+
 	/** Attach DocOnChain project UUID to the reserved registry act after Create Project. */
 	async attachDoconchainProjectToRegistryAct(args: {
 		enpUserId: string
@@ -4996,11 +5037,18 @@ export class RegistryService {
 					? "live"
 					: parsed.signingMode
 		)
-		if (description === act.description?.trim()) return
+		const linkedAppointmentId = args.appointmentId?.trim() || null
+		const nextAppointmentId =
+			!act.appointmentId && linkedAppointmentId ? linkedAppointmentId : act.appointmentId
+		if (description === act.description?.trim() && nextAppointmentId === act.appointmentId) return
 
 		await db
 			.update(registryActs)
-			.set({ description, updatedAt: new Date() })
+			.set({
+				description,
+				...(nextAppointmentId !== act.appointmentId ? { appointmentId: nextAppointmentId } : {}),
+				updatedAt: new Date(),
+			})
 			.where(eq(registryActs.id, act.id))
 		this.scheduleEnbBackup(act.id)
 	}

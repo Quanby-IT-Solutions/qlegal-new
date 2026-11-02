@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { fireEvent, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -161,6 +161,11 @@ vi.mock("./appointment-payment-receipt-disclosure", () => ({
 
 vi.mock("@/features/edst/components/edst-details-card", () => ({
 	EdstDetailsCard: () => null,
+}))
+
+vi.mock("@/features/messages/components/dm-peer-chat-sheet", () => ({
+	DmPeerChatSheet: ({ open }: { open: boolean }) =>
+		open ? <div role="dialog">QChat sheet</div> : null,
 }))
 
 vi.mock("@/features/tokens/components/session-qredits-consumed-card", () => ({
@@ -669,5 +674,36 @@ describe("AppointmentDetailPageContent", () => {
 
 		expect(screen.getByText("Duration")).toBeVisible()
 		expect(screen.getByText("30 minutes")).toBeVisible()
+	})
+
+	it("tells a hybrid client their session link is in QChat and opens the chat (SE-6)", () => {
+		profileData = { id: "client_123", identityStatus: "verified" }
+		appointmentData = {
+			...appointmentFixture,
+			status: "confirmed",
+			sessionMode: "hybrid",
+			hybridClientLinkSentAt: "2026-11-02T01:00:00.000Z",
+		}
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(screen.getByText(/Your session link is in QChat/)).toBeVisible()
+		fireEvent.click(screen.getByRole("button", { name: "Open QChat" }))
+		expect(screen.getByRole("dialog", { name: "" })).toHaveTextContent("QChat sheet")
+	})
+
+	it("keeps the plain join guidance while no hybrid link was sent (SE-6)", () => {
+		profileData = { id: "client_123", identityStatus: "verified" }
+		appointmentData = {
+			...appointmentFixture,
+			status: "confirmed",
+			sessionMode: "hybrid",
+			hybridClientLinkSentAt: null,
+		}
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(screen.queryByText(/Your session link is in QChat/)).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Open QChat" })).not.toBeInTheDocument()
 	})
 })

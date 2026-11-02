@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger, type OnModuleInit } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, sql } from "drizzle-orm"
+import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm"
 
 import { POSTPAID_CREDIT_LIMIT_MAX_TOKENS, type TokenPurchaseStatus } from "@repo/contracts"
 import {
@@ -50,6 +50,7 @@ import {
 	type PostpaidInvoicePayload,
 } from "./lib/postpaid-invoice"
 import {
+	periodFromMonthKey,
 	postpaidDueAt,
 	postpaidPeriodContaining,
 	postpaidPeriodLabel,
@@ -57,7 +58,11 @@ import {
 	previousPostpaidPeriod,
 } from "./lib/postpaid-period"
 import { loadPostpaidWalletStatus, type PostpaidWalletStatus } from "./lib/postpaid-status"
-import { postpaidChargeLabel, summarizePostpaidUsage } from "./lib/postpaid-usage"
+import {
+	POSTPAID_USAGE_CHARGE_TYPES,
+	postpaidChargeLabel,
+	summarizePostpaidUsage,
+} from "./lib/postpaid-usage"
 
 type StatementRow = typeof postpaidStatements.$inferSelect
 type ReloadRequestRow = typeof postpaidReloadRequests.$inferSelect
@@ -128,6 +133,7 @@ export type PostpaidUsageSubtotal = {
 	count: number
 	postpaidTokens: number
 	postpaidPhp: number
+	coveredByBalanceTokens: number
 }
 
 function iso(d: Date | null | undefined): string | null {
@@ -1290,7 +1296,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			eq(postpaidStatements.userId, ctx.userId),
 			eq(postpaidStatements.workspaceSubOrgId, workspaceSubOrgId)
 		)
-		const [rows, [totalRow]] = await Promise.all([
+		const [rows, [totalRow], freeMonths] = await Promise.all([
 			db
 				.select()
 				.from(postpaidStatements)
@@ -1302,9 +1308,74 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				.select({ n: sql<number>`count(*)::int` })
 				.from(postpaidStatements)
 				.where(where),
+			this.loadFreeUsageMonths(ctx.userId, workspaceSubOrgId, input.limit + input.offset),
 		])
 		const repaired = await Promise.all(rows.map(row => this.ensureStatementVat(row)))
-		return { items: repaired.map(toStatementView), total: totalRow?.n ?? 0 }
+		const items = repaired.map(toStatementView)
+		const statementMonthKeys = new Set(items.map(s => postpaidPeriodMonthKey(new Date(s.periodStart))))
+		const statementPeriods = items.map(s => ({
+			kind: "statement" as const,
+			id: s.id,
+			periodStart: s.periodStart,
+			periodEnd: s.periodEnd,
+			periodLabel: s.periodLabel,
+			amountPhp: s.amountPhp,
+		}))
+		const usagePeriods = freeMonths
+			.filter(m => !statementMonthKeys.has(m.periodKey))
+			.map(m => ({
+				kind: "usage" as const,
+				id: m.periodKey,
+				periodStart: m.periodStart.toISOString(),
+				periodEnd: m.periodEnd.toISOString(),
+				periodLabel: postpaidPeriodLabel(m.periodStart),
+				amountPhp: null as number | null,
+				freeTokens: m.freeTokens,
+			}))
+		const periods = [...statementPeriods, ...usagePeriods]
+			.toSorted((a, b) => Date.parse(b.periodStart) - Date.parse(a.periodStart))
+			.slice(0, input.limit)
+		return { items, periods, total: totalRow?.n ?? 0 }
+	}
+
+	/** Manila months with free/bonus-covered charge activity and no statement attachment. */
+	private async loadFreeUsageMonths(userId: string, workspaceSubOrgId: string, limit: number) {
+		const freeCoverSql = sql`coalesce((${clientTokenLedger.metadata}->>'debitedFromBalance')::int, 0)`
+		const monthKeySql = sql<string>`to_char(${clientTokenLedger.createdAt} AT TIME ZONE 'Asia/Manila', 'YYYY-MM')`
+		const rows = await db
+			.select({
+				periodKey: monthKeySql,
+				freeTokens: sql<number>`coalesce(sum(greatest(abs(${clientTokenLedger.amountTokens}) - ${clientTokenLedger.postpaidTokens}, 0)), 0)::int`,
+			})
+			.from(clientTokenLedger)
+			.where(
+				and(
+					eq(clientTokenLedger.userId, userId),
+					eq(clientTokenLedger.workspaceSubOrgId, workspaceSubOrgId),
+					isNull(clientTokenLedger.postpaidStatementId),
+					lt(clientTokenLedger.amountTokens, 0),
+					inArray(clientTokenLedger.entryType, [...POSTPAID_USAGE_CHARGE_TYPES]),
+					sql`${freeCoverSql} > 0`
+				)
+			)
+			.groupBy(monthKeySql)
+			.orderBy(sql`to_char(${clientTokenLedger.createdAt} AT TIME ZONE 'Asia/Manila', 'YYYY-MM') desc`)
+			.limit(Math.max(1, limit))
+
+		return rows
+			.map(row => {
+				const periodKey = String(row.periodKey ?? "")
+				const period = periodFromMonthKey(periodKey)
+				const freeTokens = Number(row.freeTokens) || 0
+				if (!period || freeTokens <= 0) return null
+				return {
+					periodKey,
+					periodStart: period.periodStart,
+					periodEnd: period.periodEnd,
+					freeTokens,
+				}
+			})
+			.filter((row): row is NonNullable<typeof row> => row !== null)
 	}
 
 	/**
@@ -1352,15 +1423,65 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 		return { statement: await this.ensureStatementVat(statement), workspaceSubOrgId }
 	}
 
-	/** Rows billed (or about to be billed) as postpaid usage for one statement or the open period. */
-	private usageWhere(userId: string, workspaceSubOrgId: string, statementId: string | null) {
-		return and(
+	/**
+	 * Charge rows for usage: postpaid billable and/or free/bonus-covered.
+	 * `scope` selects statement lines, current open month, or a free-only month key.
+	 */
+	private usageWhere(
+		userId: string,
+		workspaceSubOrgId: string,
+		scope:
+			| { kind: "statement"; statementId: string; periodStart: Date; periodEnd: Date }
+			| { kind: "current"; periodStart: Date; periodEnd: Date }
+			| { kind: "usage"; periodStart: Date; periodEnd: Date }
+	) {
+		const base = and(
 			eq(clientTokenLedger.userId, userId),
 			eq(clientTokenLedger.workspaceSubOrgId, workspaceSubOrgId),
-			gt(clientTokenLedger.postpaidTokens, 0),
-			statementId
-				? eq(clientTokenLedger.postpaidStatementId, statementId)
-				: isNull(clientTokenLedger.postpaidStatementId)
+			lt(clientTokenLedger.amountTokens, 0),
+			inArray(clientTokenLedger.entryType, [...POSTPAID_USAGE_CHARGE_TYPES])
+		)
+		const freeCovered = sql`coalesce((${clientTokenLedger.metadata}->>'debitedFromBalance')::int, 0) > 0`
+		const postpaidOrFree = or(gt(clientTokenLedger.postpaidTokens, 0), freeCovered)
+
+		if (scope.kind === "statement") {
+			return and(
+				base,
+				postpaidOrFree,
+				or(
+					eq(clientTokenLedger.postpaidStatementId, scope.statementId),
+					and(
+						isNull(clientTokenLedger.postpaidStatementId),
+						freeCovered,
+						gte(clientTokenLedger.createdAt, scope.periodStart),
+						lt(clientTokenLedger.createdAt, scope.periodEnd)
+					)
+				)
+			)
+		}
+
+		if (scope.kind === "usage") {
+			return and(
+				base,
+				isNull(clientTokenLedger.postpaidStatementId),
+				freeCovered,
+				gte(clientTokenLedger.createdAt, scope.periodStart),
+				lt(clientTokenLedger.createdAt, scope.periodEnd)
+			)
+		}
+
+		// Current: unbilled postpaid (any open) + free cover in the current Manila month.
+		return and(
+			base,
+			isNull(clientTokenLedger.postpaidStatementId),
+			or(
+				gt(clientTokenLedger.postpaidTokens, 0),
+				and(
+					freeCovered,
+					gte(clientTokenLedger.createdAt, scope.periodStart),
+					lt(clientTokenLedger.createdAt, scope.periodEnd)
+				)
+			)
 		)
 	}
 
@@ -1419,6 +1540,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				entryType: clientTokenLedger.entryType,
 				count: sql<number>`count(*)::int`,
 				postpaidTokens: sql<number>`coalesce(sum(${clientTokenLedger.postpaidTokens}), 0)::int`,
+				coveredByBalanceTokens: sql<number>`coalesce(sum(greatest(abs(${clientTokenLedger.amountTokens}) - ${clientTokenLedger.postpaidTokens}, 0)), 0)::int`,
 			})
 			.from(clientTokenLedger)
 			.where(where)
@@ -1428,34 +1550,68 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 
 	async listUsage(
 		ctx: QlegalSessionContext,
-		input: { statementId?: string | null; cursor?: string | null; limit: number }
+		input: {
+			statementId?: string | null
+			periodKey?: string | null
+			cursor?: string | null
+			limit: number
+		}
 	) {
 		let statement: StatementRow | null = null
 		let workspaceSubOrgId: string
+		let periodStart: Date
+		let periodEnd: Date
+		let scope:
+			| { kind: "statement"; statementId: string; periodStart: Date; periodEnd: Date }
+			| { kind: "current"; periodStart: Date; periodEnd: Date }
+			| { kind: "usage"; periodStart: Date; periodEnd: Date }
+
 		if (input.statementId) {
 			const own = await this.loadOwnStatement(ctx, input.statementId)
 			statement = own.statement
 			workspaceSubOrgId = own.workspaceSubOrgId
+			periodStart = statement.periodStart
+			periodEnd = statement.periodEnd
+			scope = {
+				kind: "statement",
+				statementId: statement.id,
+				periodStart,
+				periodEnd,
+			}
+		} else if (input.periodKey) {
+			const period = periodFromMonthKey(input.periodKey)
+			if (!period) {
+				throw new ORPCError("BAD_REQUEST", { message: "Invalid usage period." })
+			}
+			workspaceSubOrgId = await this.workspaceFromCtx(ctx)
+			periodStart = period.periodStart
+			periodEnd = period.periodEnd
+			scope = { kind: "usage", periodStart, periodEnd }
 		} else {
 			workspaceSubOrgId = await this.workspaceFromCtx(ctx)
+			const current = postpaidPeriodContaining(new Date())
+			periodStart = current.periodStart
+			periodEnd = current.periodEnd
+			scope = { kind: "current", periodStart, periodEnd }
 		}
 
-		const where = this.usageWhere(ctx.userId, workspaceSubOrgId, statement?.id ?? null)
+		const where = this.usageWhere(ctx.userId, workspaceSubOrgId, scope)
 		const [rows, subtotals] = await Promise.all([
 			this.loadUsageRows(where, { cursor: input.cursor, limit: input.limit }),
 			this.loadUsageSubtotals(where),
 		])
 		const hasMore = rows.length > input.limit
 		const items = hasMore ? rows.slice(0, input.limit) : rows
-		const totalTokens = subtotals.reduce((sum, s) => sum + s.postpaidTokens, 0)
-		const current = postpaidPeriodContaining(new Date())
+		const postpaidTokens = subtotals.reduce((sum, s) => sum + s.postpaidTokens, 0)
+		const freeTokens = subtotals.reduce((sum, s) => sum + s.coveredByBalanceTokens, 0)
 		return {
 			statement: statement ? toStatementView(statement) : null,
-			periodStart: (statement?.periodStart ?? current.periodStart).toISOString(),
-			periodEnd: (statement?.periodEnd ?? current.periodEnd).toISOString(),
-			periodLabel: postpaidPeriodLabel(statement?.periodStart ?? current.periodStart),
-			totalTokens,
-			totalPhp: totalTokens * TOKEN_PHP_PER_TOKEN,
+			periodStart: periodStart.toISOString(),
+			periodEnd: periodEnd.toISOString(),
+			periodLabel: postpaidPeriodLabel(periodStart),
+			totalTokens: postpaidTokens + freeTokens,
+			totalPhp: postpaidTokens * TOKEN_PHP_PER_TOKEN,
+			freeTokens,
 			subtotals,
 			items,
 			nextCursor: hasMore ? (items[items.length - 1]?.createdAt ?? null) : null,
@@ -1488,7 +1644,14 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 	): Promise<PostpaidInvoicePayload> {
 		const { statement, workspaceSubOrgId } = await this.loadOwnStatement(ctx, statementId)
 		const [items, billTo] = await Promise.all([
-			this.loadUsageRows(this.usageWhere(ctx.userId, workspaceSubOrgId, statement.id)),
+			this.loadUsageRows(
+				this.usageWhere(ctx.userId, workspaceSubOrgId, {
+					kind: "statement",
+					statementId: statement.id,
+					periodStart: statement.periodStart,
+					periodEnd: statement.periodEnd,
+				})
+			),
 			this.loadBillTo(ctx.userId, workspaceSubOrgId),
 		])
 		const amountPaidPhp = statementAmountPaidPhp(statement)
@@ -1547,7 +1710,12 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 
 	private async notifyIssued(statement: StatementRow): Promise<void> {
 		const subtotals = await this.loadUsageSubtotals(
-			this.usageWhere(statement.userId, statement.workspaceSubOrgId, statement.id)
+			this.usageWhere(statement.userId, statement.workspaceSubOrgId, {
+				kind: "statement",
+				statementId: statement.id,
+				periodStart: statement.periodStart,
+				periodEnd: statement.periodEnd,
+			})
 		)
 		const breakdown = subtotals
 			.map(s => `- ${s.chargeLabel}: ${s.postpaidTokens} Qredits (PHP ${s.postpaidPhp})`)

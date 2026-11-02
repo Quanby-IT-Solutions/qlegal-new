@@ -226,6 +226,8 @@ export const AppointmentSchema = z.object({
 	rescheduledAt: z.string().nullable().optional(),
 	/** Assigned ENP saved View Details (eDST receipts); gates starting a session with an IEN leg. */
 	detailsReviewedAt: z.string().nullable().optional(),
+	/** Hybrid: the booking client's IEN signing link was delivered (email + QChat). */
+	hybridClientLinkSentAt: z.string().nullable().optional(),
 	documentsCount: z.number().int().nonnegative(),
 	canStart: z.boolean(),
 	canRejoin: z.boolean(),

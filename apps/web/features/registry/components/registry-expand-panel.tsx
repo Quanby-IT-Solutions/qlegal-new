@@ -178,12 +178,13 @@ export function RegistryExpandPanel({
 	const hasEnbSignatures = act.principalEnbSignatures.length > 0
 	const hasIenAttestations = act.ienNotarialAttestations.length > 0
 	const isVoid = act.completionStatus === "void"
+	const canMarkVoid = act.completionStatus === "completed"
 	const isCancelled = act.appointmentStatus === "cancelled"
 	const cancelRemarks =
 		act.appointmentCancelReason?.trim() ||
 		(isCancelled ? act.incompleteReason?.trim() || null : null)
 	const hasPendingVoidRequest = Boolean(
-		!isVoid && act.voidRequestReason?.trim() && act.voidRequestedAt
+		canMarkVoid && !isVoid && act.voidRequestReason?.trim() && act.voidRequestedAt
 	)
 	const trimmedVoidReason = voidReason.trim()
 	const canConfirmVoid = trimmedVoidReason.length > 0 && !voidActMutation.isPending
@@ -208,7 +209,7 @@ export function RegistryExpandPanel({
 	) : null
 
 	const handleVoidAct = async () => {
-		if (isVoid || !canConfirmVoid) return
+		if (isVoid || !canMarkVoid || !canConfirmVoid) return
 		try {
 			await voidActMutation.mutateAsync({ actId: act.id, reason: trimmedVoidReason })
 			setVoidConfirmOpen(false)
@@ -411,7 +412,7 @@ export function RegistryExpandPanel({
 					) : null}
 					{voidAttachmentLink ? <p className="mt-2">{voidAttachmentLink}</p> : null}
 				</div>
-			) : (
+			) : canMarkVoid ? (
 				<div className="flex flex-wrap gap-2">
 					<Button
 						type="button"
@@ -481,7 +482,7 @@ export function RegistryExpandPanel({
 						</AlertDialogContent>
 					</AlertDialog>
 				</div>
-			)}
+			) : null}
 
 			{act.actType === "protest" ? <ProtestProceedingsForm registryActId={act.id} /> : null}
 
