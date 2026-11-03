@@ -260,6 +260,13 @@ void main() {
       expect(chipIn('Review Sealed', l10n.enpDetailCompleted), findsOneWidget);
       expect(chipIn('Review Sealed', 'Approved'), findsNothing);
       expect(chipIn('Review Open', 'Approved'), findsOneWidget);
+      // The sealed card opens the notarized document, and says so.
+      expect(
+        chipIn('Review Sealed', l10n.enpApptsViewNotarizedDocument),
+        findsOneWidget,
+      );
+      expect(chipIn('Review Sealed', l10n.enpApptsOpenSession), findsNothing);
+      expect(chipIn('Review Open', l10n.enpApptsOpenSession), findsOneWidget);
     });
   });
 

@@ -1316,7 +1316,13 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                             row.text('approvedAppointmentId'),
                           ),
                         ),
-                  child: Text(context.l10n.enpApptsOpenSession),
+                  // Sealed, the session shows the notarized document, so the
+                  // button says so instead of offering to open it (MQA-10, 11/3).
+                  child: Text(
+                    row.reviewCompleted
+                        ? context.l10n.enpApptsViewNotarizedDocument
+                        : context.l10n.enpApptsOpenSession,
+                  ),
                 ),
               if (row.status == 'approved' &&
                   row.text('approvedPath') == 'quicksign')

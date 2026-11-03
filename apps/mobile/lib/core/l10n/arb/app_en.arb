@@ -9022,6 +9022,10 @@
   "@enpApptsOpenSession": {
     "description": "ENP appointments screen: opens the session lobby for an approved meeting."
   },
+  "enpApptsViewNotarizedDocument": "View notarized document",
+  "@enpApptsViewNotarizedDocument": {
+    "description": "ENP appointments screen: on a sealed review's card, opens the session, which shows the notarized document."
+  },
   "enpApptsInPersonSessions": "In-person sessions",
   "@enpApptsInPersonSessions": {
     "description": "ENP appointments screen: jumps to the in-person sessions tab from an approved upload."

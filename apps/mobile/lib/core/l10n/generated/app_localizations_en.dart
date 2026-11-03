@@ -7029,6 +7029,9 @@ class AppL10nEn extends AppL10n {
   String get enpApptsOpenSession => 'Open session';
 
   @override
+  String get enpApptsViewNotarizedDocument => 'View notarized document';
+
+  @override
   String get enpApptsInPersonSessions => 'In-person sessions';
 
   @override
@@ -17321,6 +17324,10 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get enpApptsOpenSession => '«Ôpéñ šéššîôñ ng ang»';
+
+  @override
+  String get enpApptsViewNotarizedDocument =>
+      '«Vîéŵ ñôţářîžéð ðôçûméñţ ng ang mga»';
 
   @override
   String get enpApptsInPersonSessions => '«Îñ-péřšôñ šéššîôñš ng ang mga»';

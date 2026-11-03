@@ -11802,6 +11802,12 @@ abstract class AppL10n {
   /// **'Open session'**
   String get enpApptsOpenSession;
 
+  /// ENP appointments screen: on a sealed review's card, opens the session, which shows the notarized document.
+  ///
+  /// In en, this message translates to:
+  /// **'View notarized document'**
+  String get enpApptsViewNotarizedDocument;
+
   /// ENP appointments screen: jumps to the in-person sessions tab from an approved upload.
   ///
   /// In en, this message translates to:
