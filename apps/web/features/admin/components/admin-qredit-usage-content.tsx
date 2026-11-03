@@ -51,6 +51,7 @@ import {
 import { PostpaidUsageBreakdown } from "@/features/tokens/components/postpaid-usage-breakdown"
 
 const PAGE_SIZE = 50
+const ENP_PAGE_SIZE = 25
 
 const PERIOD_LABELS: Record<AdminQreditUsagePeriodPreset, string> = {
 	today: "Today",
@@ -140,6 +141,7 @@ export function AdminQreditUsageContent() {
 		email: string
 	} | null>(null)
 	const [page, setPage] = React.useState(0)
+	const [enpPage, setEnpPage] = React.useState(0)
 
 	React.useEffect(() => {
 		const handle = window.setTimeout(() => setDebouncedSearch(search.trim()), 300)
@@ -148,12 +150,15 @@ export function AdminQreditUsageContent() {
 
 	React.useEffect(() => {
 		setPage(0)
+		setEnpPage(0)
 	}, [period, customFrom, customTo, service, debouncedSearch, subOrgId, enpId, includeUnfinished])
 
 	const summaryInput = React.useMemo((): AdminGetQreditUsageSummaryInput => {
 		const input: AdminGetQreditUsageSummaryInput = {
 			period,
 			includeUnfinished,
+			page: enpPage,
+			limit: ENP_PAGE_SIZE,
 		}
 		if (period === "custom") {
 			input.from = fromDatetimeLocalValue(customFrom)
@@ -164,7 +169,17 @@ export function AdminQreditUsageContent() {
 		if (subOrgId.trim()) input.subOrgId = subOrgId.trim()
 		if (enpId.trim()) input.enpId = enpId.trim()
 		return input
-	}, [period, customFrom, customTo, service, debouncedSearch, subOrgId, enpId, includeUnfinished])
+	}, [
+		period,
+		customFrom,
+		customTo,
+		service,
+		debouncedSearch,
+		subOrgId,
+		enpId,
+		includeUnfinished,
+		enpPage,
+	])
 
 	const listInput = React.useMemo((): AdminListQreditUsageInput => {
 		return {
@@ -189,6 +204,10 @@ export function AdminQreditUsageContent() {
 	const summary = summaryQ.data
 	const list = listQ.data
 	const totalPages = Math.max(1, Math.ceil((list?.total ?? 0) / PAGE_SIZE))
+	const enpTotalPages = Math.max(
+		1,
+		Math.ceil((summary?.itemsTotal ?? 0) / (summary?.limit ?? ENP_PAGE_SIZE))
+	)
 
 	return (
 		<div className="space-y-6">
@@ -351,26 +370,13 @@ export function AdminQreditUsageContent() {
 			</div>
 
 			<Card>
-				<CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
-					<div>
-						<CardTitle>Overall by service</CardTitle>
-						<p className="text-muted-foreground mt-1 text-xs">
-							{summary
-								? `${formatWhen(summary.period.from)} → ${formatWhen(summary.period.to)}`
-								: "Loading period…"}
-						</p>
-					</div>
-					{summary ? (
-						<Button
-							type="button"
-							variant="outline"
-							size="sm"
-							onClick={() => downloadAdminQreditUsageSummaryCsv(summary)}
-						>
-							<HugeiconsIcon icon={Csv01Icon} className="size-3.5" strokeWidth={2} />
-							Export ENPs
-						</Button>
-					) : null}
+				<CardHeader>
+					<CardTitle>Overall by service</CardTitle>
+					<p className="text-muted-foreground mt-1 text-xs">
+						{summary
+							? `${formatWhen(summary.period.from)} → ${formatWhen(summary.period.to)}`
+							: "Loading period…"}
+					</p>
 				</CardHeader>
 				<CardContent>
 					{summaryQ.isLoading ? (
@@ -415,129 +421,191 @@ export function AdminQreditUsageContent() {
 			</Card>
 
 			<Card>
-				<CardHeader>
-					<CardTitle>Per ENP totals</CardTitle>
+				<CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
+					<div>
+						<CardTitle>Per ENP totals</CardTitle>
+						<p className="text-muted-foreground mt-1 text-xs">
+							{summary
+								? `${summary.itemsTotal.toLocaleString()} ENP${summary.itemsTotal === 1 ? "" : "s"}`
+								: null}
+						</p>
+					</div>
+					{summary && summary.items.length > 0 ? (
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							onClick={() => downloadAdminQreditUsageSummaryCsv(summary)}
+						>
+							<HugeiconsIcon icon={Csv01Icon} className="size-3.5" strokeWidth={2} />
+							Export page
+						</Button>
+					) : null}
 				</CardHeader>
-				<CardContent>
+				<CardContent className="space-y-4">
 					{summaryQ.isLoading ? (
 						<p className="text-muted-foreground text-sm">Loading ENP totals…</p>
-					) : (summary?.items.length ?? 0) === 0 ? (
-						<p className="text-muted-foreground text-sm">No ENPs used Qredits in this period.</p>
+					) : (summary?.itemsTotal ?? 0) === 0 ? (
+						<p className="text-muted-foreground text-sm">No ENPs match these filters.</p>
 					) : (
-						<Table>
-							<TableHeader>
-								<TableRow>
-									<TableHead>ENP</TableHead>
-									<TableHead className="text-right">Qredits</TableHead>
-									<TableHead className="text-right">Amount</TableHead>
-									<TableHead className="text-right">Prepaid</TableHead>
-									<TableHead className="text-right">Postpaid</TableHead>
-									<TableHead className="text-right">Details</TableHead>
-								</TableRow>
-							</TableHeader>
-							<TableBody>
-								{summary?.items.map(item => {
-									const open = expandedEnpId === item.enp.id
-									return (
-										<React.Fragment key={item.enp.id}>
-											<TableRow>
-												<TableCell>
-													<div className="font-medium">{item.enp.name}</div>
-													<div className="text-muted-foreground text-xs">
-														{item.enp.email}
-														{item.enp.rollNo ? ` · ${item.enp.rollNo}` : ""}
-													</div>
-												</TableCell>
-												<TableCell className="text-right tabular-nums">
-													{formatQredits(item.totals.qredits)}
-												</TableCell>
-												<TableCell className="text-right tabular-nums">
-													{formatPhp(item.totals.amountPhp)}
-												</TableCell>
-												<TableCell className="text-right tabular-nums">
-													{formatQredits(item.totals.prepaidQredits)}
-												</TableCell>
-												<TableCell className="text-right tabular-nums">
-													{formatQredits(item.totals.postpaidQredits)}
-												</TableCell>
-												<TableCell className="text-right">
-													<div className="flex flex-wrap justify-end gap-1">
-														<Button
-															type="button"
-															variant="ghost"
-															size="sm"
-															onClick={() =>
-																setMonthlyUsageEnp({
-																	id: item.enp.id,
-																	name: item.enp.name,
-																	email: item.enp.email,
-																})
-															}
-														>
-															Monthly usage
-														</Button>
-														<Button
-															type="button"
-															variant="ghost"
-															size="sm"
-															onClick={() =>
-																setExpandedEnpId(open ? null : item.enp.id)
-															}
-														>
-															{open ? "Hide" : "Show"}
-														</Button>
-													</div>
-												</TableCell>
-											</TableRow>
-											{open
-												? item.byService.map(serviceRow => (
-														<TableRow
-															key={`${item.enp.id}-${serviceRow.service}`}
-															className="bg-muted/30"
-														>
-															<TableCell>
-																<div className="pl-4">
-																	<div className="flex items-center gap-2">
-																		<Badge variant="secondary">
-																			{SERVICE_LABELS[serviceRow.service]}
-																		</Badge>
-																		<span className="text-muted-foreground text-xs">
-																			{serviceRow.sessions} session
-																			{serviceRow.sessions === 1 ? "" : "s"}
-																		</span>
-																	</div>
-																	<ul className="text-muted-foreground mt-2 space-y-1 text-xs">
-																		{serviceRow.charges.map(charge => (
-																			<li key={charge.chargeType}>
-																				{charge.chargeLabel}:{" "}
-																				{formatQredits(charge.qredits)} Qredits (
-																				{charge.count})
-																			</li>
-																		))}
-																	</ul>
-																</div>
-															</TableCell>
-															<TableCell className="text-right tabular-nums">
-																{formatQredits(serviceRow.qredits)}
-															</TableCell>
-															<TableCell className="text-right tabular-nums">
-																{formatPhp(serviceRow.amountPhp)}
-															</TableCell>
-															<TableCell className="text-right tabular-nums">
-																—
-															</TableCell>
-															<TableCell className="text-right tabular-nums">
-																{formatQredits(serviceRow.postpaidQredits)}
-															</TableCell>
-															<TableCell />
-														</TableRow>
-													))
-												: null}
-										</React.Fragment>
-									)
-								})}
-							</TableBody>
-						</Table>
+						<>
+							<Table>
+								<TableHeader>
+									<TableRow>
+										<TableHead>ENP</TableHead>
+										<TableHead className="text-right">Qredits</TableHead>
+										<TableHead className="text-right">Amount</TableHead>
+										<TableHead className="text-right">Prepaid</TableHead>
+										<TableHead className="text-right">Postpaid</TableHead>
+										<TableHead className="text-right">Details</TableHead>
+									</TableRow>
+								</TableHeader>
+								<TableBody>
+									{summary?.items.map(item => {
+										const open = expandedEnpId === item.enp.id
+										return (
+											<React.Fragment key={item.enp.id}>
+												<TableRow>
+													<TableCell>
+														<div className="font-medium">{item.enp.name}</div>
+														<div className="text-muted-foreground text-xs">
+															{item.enp.email}
+															{item.enp.rollNo ? ` · ${item.enp.rollNo}` : ""}
+														</div>
+													</TableCell>
+													<TableCell className="text-right tabular-nums">
+														{formatQredits(item.totals.qredits)}
+													</TableCell>
+													<TableCell className="text-right tabular-nums">
+														{formatPhp(item.totals.amountPhp)}
+													</TableCell>
+													<TableCell className="text-right tabular-nums">
+														{formatQredits(item.totals.prepaidQredits)}
+													</TableCell>
+													<TableCell className="text-right tabular-nums">
+														{formatQredits(item.totals.postpaidQredits)}
+													</TableCell>
+													<TableCell className="text-right">
+														<div className="flex flex-wrap justify-end gap-1">
+															<Button
+																type="button"
+																variant="ghost"
+																size="sm"
+																onClick={() =>
+																	setMonthlyUsageEnp({
+																		id: item.enp.id,
+																		name: item.enp.name,
+																		email: item.enp.email,
+																	})
+																}
+															>
+																Monthly usage
+															</Button>
+															<Button
+																type="button"
+																variant="ghost"
+																size="sm"
+																onClick={() =>
+																	setExpandedEnpId(open ? null : item.enp.id)
+																}
+															>
+																{open ? "Hide" : "Show"}
+															</Button>
+														</div>
+													</TableCell>
+												</TableRow>
+												{open
+													? item.byService.length > 0
+														? item.byService.map(serviceRow => (
+																<TableRow
+																	key={`${item.enp.id}-${serviceRow.service}`}
+																	className="bg-muted/30"
+																>
+																	<TableCell>
+																		<div className="pl-4">
+																			<div className="flex items-center gap-2">
+																				<Badge variant="secondary">
+																					{SERVICE_LABELS[serviceRow.service]}
+																				</Badge>
+																				<span className="text-muted-foreground text-xs">
+																					{serviceRow.sessions} session
+																					{serviceRow.sessions === 1 ? "" : "s"}
+																				</span>
+																			</div>
+																			<ul className="text-muted-foreground mt-2 space-y-1 text-xs">
+																				{serviceRow.charges.map(charge => (
+																					<li key={charge.chargeType}>
+																						{charge.chargeLabel}:{" "}
+																						{formatQredits(charge.qredits)} Qredits (
+																						{charge.count})
+																					</li>
+																				))}
+																			</ul>
+																		</div>
+																	</TableCell>
+																	<TableCell className="text-right tabular-nums">
+																		{formatQredits(serviceRow.qredits)}
+																	</TableCell>
+																	<TableCell className="text-right tabular-nums">
+																		{formatPhp(serviceRow.amountPhp)}
+																	</TableCell>
+																	<TableCell className="text-right tabular-nums">
+																		—
+																	</TableCell>
+																	<TableCell className="text-right tabular-nums">
+																		{formatQredits(serviceRow.postpaidQredits)}
+																	</TableCell>
+																	<TableCell />
+																</TableRow>
+															))
+														: [
+																<TableRow
+																	key={`${item.enp.id}-empty`}
+																	className="bg-muted/30"
+																>
+																	<TableCell
+																		colSpan={6}
+																		className="text-muted-foreground pl-8 text-xs"
+																	>
+																		No Qredit charges in this period.
+																	</TableCell>
+																</TableRow>,
+															]
+													: null}
+											</React.Fragment>
+										)
+									})}
+								</TableBody>
+							</Table>
+
+							{(summary?.itemsTotal ?? 0) > (summary?.limit ?? ENP_PAGE_SIZE) ? (
+								<div className="flex items-center justify-between gap-3">
+									<p className="text-muted-foreground text-xs">
+										Page {(summary?.page ?? enpPage) + 1} of {enpTotalPages}
+									</p>
+									<div className="flex gap-2">
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											disabled={enpPage <= 0}
+											onClick={() => setEnpPage(current => Math.max(0, current - 1))}
+										>
+											Previous
+										</Button>
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											disabled={enpPage + 1 >= enpTotalPages}
+											onClick={() => setEnpPage(current => current + 1)}
+										>
+											Next
+										</Button>
+									</div>
+								</div>
+							) : null}
+						</>
 					)}
 				</CardContent>
 			</Card>

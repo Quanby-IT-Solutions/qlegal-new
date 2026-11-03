@@ -3,7 +3,9 @@ import {
 	formatEnpName,
 	mapQreditUsageItem,
 	overallQreditUsage,
+	pageAdminQreditUsageEnps,
 	summarizeQreditUsage,
+	zeroEnpQreditUsageSummary,
 	type QreditUsageItemRow,
 } from "./qredit-usage"
 
@@ -249,5 +251,109 @@ describe("summarizeQreditUsage", () => {
 			["REN", 3],
 			["KYC", 2],
 		])
+	})
+})
+
+describe("pageAdminQreditUsageEnps", () => {
+	const enp = (id: string, name = id) => ({
+		id,
+		name,
+		email: `${id}@example.com`,
+		rollNo: null,
+	})
+
+	it("fills missing ENPs with zero billing stubs", () => {
+		const stub = zeroEnpQreditUsageSummary(enp("idle"))
+		expect(stub.totals).toEqual({
+			qredits: 0,
+			amountPhp: 0,
+			prepaidQredits: 0,
+			prepaidAmountPhp: 0,
+			postpaidQredits: 0,
+			postpaidAmountPhp: 0,
+		})
+		expect(stub.byService).toEqual([])
+
+		const usage = summarizeQreditUsage(
+			[enp("active")],
+			[
+				{
+					enpId: "active",
+					entryType: "kyc",
+					appointmentKind: null,
+					appointmentPurpose: null,
+					sessionMode: null,
+					count: 1,
+					amountTokens: -2,
+					postpaidTokens: 0,
+				},
+			],
+			[]
+		)
+		const usageByEnpId = new Map(usage.map(item => [item.enp.id, item]))
+		const paged = pageAdminQreditUsageEnps(
+			[enp("idle", "Idle ENP"), enp("active", "Active ENP")],
+			usageByEnpId,
+			0,
+			25
+		)
+		expect(paged.itemsTotal).toBe(2)
+		expect(paged.items.map(item => [item.enp.id, item.totals.qredits, item.totals.amountPhp])).toEqual([
+			["active", 2, 100],
+			["idle", 0, 0],
+		])
+	})
+
+	it("paginates after sorting by amount, and overall stays independent of the page", () => {
+		const usage = summarizeQreditUsage(
+			[enp("a"), enp("b"), enp("c")],
+			[
+				{
+					enpId: "a",
+					entryType: "kyc",
+					appointmentKind: null,
+					appointmentPurpose: null,
+					sessionMode: null,
+					count: 1,
+					amountTokens: -1,
+					postpaidTokens: 0,
+				},
+				{
+					enpId: "b",
+					entryType: "kyc",
+					appointmentKind: null,
+					appointmentPurpose: null,
+					sessionMode: null,
+					count: 1,
+					amountTokens: -5,
+					postpaidTokens: 0,
+				},
+				{
+					enpId: "c",
+					entryType: "kyc",
+					appointmentKind: null,
+					appointmentPurpose: null,
+					sessionMode: null,
+					count: 1,
+					amountTokens: -3,
+					postpaidTokens: 0,
+				},
+			],
+			[]
+		)
+		const usageByEnpId = new Map(usage.map(item => [item.enp.id, item]))
+		const allEnps = [enp("a"), enp("b"), enp("c"), enp("z", "Zero")]
+		const page0 = pageAdminQreditUsageEnps(allEnps, usageByEnpId, 0, 2)
+		const page1 = pageAdminQreditUsageEnps(allEnps, usageByEnpId, 1, 2)
+
+		expect(page0.itemsTotal).toBe(4)
+		expect(page0.items.map(item => item.enp.id)).toEqual(["b", "c"])
+		expect(page1.items.map(item => item.enp.id)).toEqual(["a", "z"])
+		expect(overallQreditUsage(usage)).toMatchObject({
+			enpCount: 3,
+			qredits: 9,
+			amountPhp: 450,
+		})
+		expect(overallQreditUsage(page0.items).qredits).not.toBe(9)
 	})
 })
