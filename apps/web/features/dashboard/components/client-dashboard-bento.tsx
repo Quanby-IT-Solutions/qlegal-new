@@ -55,7 +55,12 @@ import { ClientDashboardGuidesMenu } from "@/features/guided-tours/components/cl
 import { IdentityDuplicateBlockedNotice } from "@/features/kyc/components/identity-duplicate-blocked-notice"
 import { isIdentityBlockedAsDuplicate } from "@/features/kyc/lib/identity-renewal-pending"
 import { ApplyAsEnpButton } from "@/features/navigation/components/apply-as-enp-button"
+import { StatusPill } from "@/features/notary-directory/components/client-status-pill"
 import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
+import {
+	clientStatusFromAppointment,
+	type ClientTransactionStatus,
+} from "@/features/notary-directory/lib/client-transaction-rows"
 import { profilePath } from "@/features/profile/lib/profile-routes"
 import { useAllMeetingRecordingsQuery } from "@/features/recordings/api/recordings.hooks"
 
@@ -67,14 +72,12 @@ const CLOSED_REVIEW = new Set<DocumentReviewRequest["status"]>([
 ])
 const READY_REVIEW = new Set<DocumentReviewRequest["status"]>(["open", "pending", "quote_sent"])
 
-type TxTone = "paid" | "completed" | "pending" | "quote"
-
 interface RecentTransaction {
 	id: string
 	title: string
 	when: string
 	counterpart: string | null
-	tone: TxTone
+	status: ClientTransactionStatus
 	amount: number | null
 	href: Route
 }
@@ -164,17 +167,24 @@ function documentBuckets(reviews: DocumentReviewRequest[], appointments: Appoint
 	return { ready, completed, uploaded, total: ready + completed + uploaded }
 }
 
-function appointmentTone(status: Appointment["status"]): TxTone {
-	if (status === "ended") return "completed"
-	if (status === "confirmed" || status === "in_session") return "paid"
-	if (status === "quote_sent") return "quote"
-	return "pending"
-}
-
-function reviewTone(status: DocumentReviewRequest["status"]): TxTone {
-	if (status === "approved") return "completed"
-	if (status === "quote_sent") return "quote"
-	return "pending"
+/**
+ * Same vocabulary as the book-appointments transactions list (`clientStatusFromAppointment`),
+ * so a transaction keeps one status colour on both pages. Reviews differ from that page in one
+ * case only: an approved review with no appointment row of its own reads "Completed" here.
+ */
+function reviewStatus(status: DocumentReviewRequest["status"]): ClientTransactionStatus {
+	switch (status) {
+		case "approved":
+			return "completed"
+		case "quote_sent":
+			return "quote_sent"
+		case "rejected":
+		case "declined":
+		case "cancelled":
+			return "cancelled"
+		default:
+			return "pending"
+	}
 }
 
 function recentTransactions(
@@ -191,7 +201,7 @@ function recentTransactions(
 			title: appointment.title,
 			when: appointment.scheduledAt,
 			counterpart: appointment.enpName,
-			tone: appointmentTone(appointment.status),
+			status: clientStatusFromAppointment(appointment.status),
 			amount: appointment.quoteTotalPhp ?? null,
 			href: `/appointments/${appointment.id}` as Route,
 		})
@@ -205,7 +215,7 @@ function recentTransactions(
 			title: review.title,
 			when: review.createdAt,
 			counterpart: review.enpName,
-			tone: reviewTone(review.status),
+			status: reviewStatus(review.status),
 			amount: review.quoteTotalPhp ?? review.quoteFeePhp ?? null,
 			href: `/upload-document/${review.id}` as Route,
 		})
@@ -231,13 +241,6 @@ function upcomingAppointments(appointments: Appointment[]): Appointment[] {
 			(left, right) => new Date(right.scheduledAt).getTime() - new Date(left.scheduledAt).getTime()
 		)
 		.slice(0, 3)
-}
-
-const TX_PILL: Record<TxTone, { label: string; className: string }> = {
-	paid: { label: "Paid", className: surfaceMark.navy },
-	completed: { label: "Completed", className: surfaceMark.navy },
-	quote: { label: "Quote sent", className: surfaceMark.teal },
-	pending: { label: "Pending", className: surfaceMark.crimson },
 }
 
 function IconMark({
@@ -643,17 +646,13 @@ export function ClientActivityBento({
 					) : (
 						<ul>
 							{transactions.map(transaction => {
-								const pill = TX_PILL[transaction.tone]
 								return (
 									<li key={transaction.id} className="border-border border-b last:border-b-0">
 										<Link
 											href={transaction.href}
 											className="hover:bg-muted/50 flex flex-col gap-2 rounded-xl px-1 py-3 transition sm:flex-row sm:items-center sm:gap-3"
 										>
-											<IconMark
-												icon={File01Icon}
-												tone={transaction.tone === "pending" ? "crimson" : "navy"}
-											/>
+											<IconMark icon={File01Icon} tone="navy" />
 											<span className="min-w-0 flex-1">
 												<span className={cn("block font-semibold break-words", surfaceText.navy)}>
 													{transaction.title}
@@ -665,14 +664,7 @@ export function ClientActivityBento({
 												</span>
 											</span>
 											<span className="flex items-center justify-between gap-3 sm:justify-end">
-												<span
-													className={cn(
-														"rounded-md px-2 py-0.5 text-xs font-medium",
-														pill.className
-													)}
-												>
-													{pill.label}
-												</span>
+												<StatusPill status={transaction.status} />
 												{transaction.amount !== null ? (
 													<span
 														className={cn("text-sm font-medium tabular-nums", surfaceText.navy)}

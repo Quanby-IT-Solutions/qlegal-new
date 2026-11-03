@@ -70,6 +70,13 @@ const DIRECT_ENP_TRUST_POINTS = [
 	{ icon: FileValidationIcon, label: "Done in minutes" },
 ] as const
 
+// Consultations are booked with a lawyer or ENP — no document is required or "sent".
+const CONSULTATION_TRUST_POINTS = [
+	{ icon: Upload04Icon, label: "Documents optional" },
+	{ icon: SecurityCheckIcon, label: "Lawyer or ENP" },
+	{ icon: FileValidationIcon, label: "Done in minutes" },
+] as const
+
 export function UploadDocumentDialog({
 	open,
 	onOpenChange,
@@ -134,11 +141,14 @@ function AuthenticatedUploadDocumentDialog({
 >) {
 	const profileQ = useAuthProfileMeQuery()
 	const isFirmClient = Boolean(profileQ.data?.firmBranding)
-	const trustPoints = lockedEnp
-		? DIRECT_ENP_TRUST_POINTS
-		: isFirmClient
-			? FIRM_TRUST_POINTS
-			: MARKETPLACE_TRUST_POINTS
+	const isConsultation = lockConsultationRen || lockedPurpose === "consultation"
+	const trustPoints = isConsultation
+		? CONSULTATION_TRUST_POINTS
+		: lockedEnp
+			? DIRECT_ENP_TRUST_POINTS
+			: isFirmClient
+				? FIRM_TRUST_POINTS
+				: MARKETPLACE_TRUST_POINTS
 
 	return (
 		<UploadDocumentDialogShell
@@ -174,6 +184,7 @@ function UploadDocumentDialogShell({
 		| typeof MARKETPLACE_TRUST_POINTS
 		| typeof FIRM_TRUST_POINTS
 		| typeof DIRECT_ENP_TRUST_POINTS
+		| typeof CONSULTATION_TRUST_POINTS
 }) {
 	// Locked by a lawyer's profile, or chosen on the Consultations tab — same dialog either way.
 	const isConsultation = lockConsultationRen || lockedPurpose === "consultation"

@@ -1,11 +1,11 @@
 import { and, eq, ilike, or, type SQL } from "drizzle-orm"
 
-import { db } from "@repo/db"
-import { enpProfiles, users } from "@repo/db/schema"
 import type { IntegrationQreditUsageEnp } from "@repo/contracts"
+import { enpProfiles, users } from "@repo/db/schema"
 
-import { enpInFirm } from "@/modules/v1/sub-orgs/lib/firm-scope"
+import { db } from "@/common/database/database.client"
 import { toQreditUsageEnp, type QreditUsageEnpRow } from "@/modules/v1/external-api/lib/qredit-usage"
+import { enpInFirm } from "@/modules/v1/sub-orgs/lib/firm-scope"
 
 function escapeLike(value: string): string {
 	return value.replace(/[\\%_]/g, match => `\\${match}`)

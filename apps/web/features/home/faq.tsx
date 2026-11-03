@@ -309,21 +309,10 @@ export function FAQ() {
 										value={faq.question}
 										className="scroll-mt-24 border-0"
 									>
-										<AccordionTrigger
-											className={cn(
-												"hover:text-primary gap-3 py-4 text-left text-sm font-semibold tracking-tight hover:no-underline sm:gap-4 sm:text-[0.95rem]",
-												faq.question === HOW_IT_WORKS_QUESTION && "text-base sm:text-lg"
-											)}
-										>
+										<AccordionTrigger className="hover:text-primary gap-3 py-4 text-left text-sm font-semibold tracking-tight hover:no-underline sm:gap-4 sm:text-[0.95rem]">
 											{faq.question}
 										</AccordionTrigger>
-										<AccordionContent
-											className={cn(
-												"text-muted-foreground pb-4 text-sm leading-relaxed",
-												faq.question === HOW_IT_WORKS_QUESTION &&
-													"text-foreground text-base leading-7 font-medium sm:text-lg sm:leading-8 [&_li]:pl-1 [&_ol]:space-y-4"
-											)}
-										>
+										<AccordionContent className="text-muted-foreground pb-4 text-sm leading-relaxed">
 											<FaqBlocks blocks={faq.blocks} />
 										</AccordionContent>
 									</AccordionItem>

@@ -511,7 +511,7 @@ export const faqs: FaqEntry[] = [
 		blocks: [
 			{
 				type: "p",
-				text: "Fees vary depending on the type of notarization, the document, and the applicable Electronic Notary Public (ENP) fees. As a general guide, fees may start at approximately ₱400–₱600 or more, depending on the transaction.",
+				text: "Fees vary depending on the type of notarization, the document, and the applicable Electronic Notary Public (ENP) fees. Platform fees are paid in Qredits (1 Qredit = ₱50). The ENP sets their own notarial service fee separately.",
 			},
 			{
 				type: "p",
@@ -534,9 +534,9 @@ export const faqs: FaqEntry[] = [
 			{
 				type: "ul",
 				items: [
-					"REN session recording – secure audiovisual recording upon request",
-					"Additional document upload capacity – an additional 25 MB beyond the standard limit",
-					"Extended document access – extend online access to a completed notarized document for up to one year per document",
+					"REN session recording – ₱50 for a secure audiovisual recording kept available online for 90 days",
+					"Additional document upload capacity – 1 Qredit (₱50) for an additional 25 MB beyond the standard limit",
+					"Extended document access – ₱50 to extend online access to a completed notarized document for up to one year per document",
 				],
 			},
 			{
@@ -573,7 +573,7 @@ export const faqs: FaqEntry[] = [
 			},
 			{
 				type: "p",
-				text: "Client-initiated cancellations and client no-shows do not add a platform cancellation fee to a later quote. Online payments already made for a cancelled appointment are not returned as wallet credit.",
+				text: "A client-initiated cancellation during an ongoing notarization session incurs a ₱50 platform cancellation fee, which is added to a later quote. Online payments already made for a cancelled appointment are not returned as wallet credit.",
 			},
 			{
 				type: "h",
@@ -592,7 +592,7 @@ export const faqs: FaqEntry[] = [
 			},
 			{
 				type: "p",
-				text: "If the client/signatory fails to appear or participate during the scheduled notarization session, the ENP may cancel as a client no-show. No deferred platform no-show fee is added to a later quote.",
+				text: "If the client/signatory fails to appear or participate during the scheduled notarization session, the ENP may cancel as a client no-show. A ₱50 deferred platform no-show fee is added to a later quote.",
 			},
 			{
 				type: "p",
@@ -686,11 +686,15 @@ export const faqs: FaqEntry[] = [
 			},
 			{
 				type: "p",
-				text: "For participating Partner ENPs, the applicable partnership package may include a minimum monthly or annual QRedits commitment, with credits consumed based on the services used.",
+				text: "There is no subscription fee and no minimum monthly or annual QRedits commitment. ENPs purchase Qredits as needed for the notarization sessions they perform.",
 			},
 			{
 				type: "p",
-				text: "Qredit validity and transferability depend on the applicable partnership terms and policies.",
+				text: `Qredits never expire and can be transferred to other lawyers or Electronic Notaries Public onboarded on ${brand.name}.`,
+			},
+			{
+				type: "p",
+				text: "All Qredits are non-refundable, except where a refund is required by Philippine law.",
 			},
 		],
 	},
