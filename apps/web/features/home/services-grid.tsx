@@ -168,7 +168,8 @@ export function ServicesGrid(_props: { isLoggedIn?: boolean; homeHref?: HomeHref
 								Do I have to sign the electronic document before uploading?
 							</h3>
 							<p className="text-muted-foreground mt-3 text-sm leading-relaxed sm:text-base">
-								As in the 2004 Notarial Rules, electronic documents requiring a{" "}
+								Under A.M. No. 24-10-14-SC (Rules on Electronic Notarization), electronic
+								documents requiring a{" "}
 								<strong className="text-foreground font-semibold">
 									jurat must be electronically signed in the presence of the ENP
 								</strong>
