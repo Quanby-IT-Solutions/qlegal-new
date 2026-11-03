@@ -1,13 +1,12 @@
 "use client"
 
 import * as React from "react"
-import { toast } from "sonner"
 
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import {
 	downloadNotarizedPdfFromApiUrl,
-	notarizedPdfOpenErrorMessage,
+	notifyNotarizedPdfOpenFailure,
 	registryNotarizedPdfFetchOptions,
 	viewNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
@@ -41,8 +40,7 @@ export function RegistryNotarizedPdfCell({ act }: RegistryNotarizedPdfCellProps)
 		try {
 			await viewNotarizedPdfFromApiUrl(viewHref, registryNotarizedPdfFetchOptions)
 		} catch (e) {
-			const message = notarizedPdfOpenErrorMessage(e)
-			if (message) toast.error(message)
+			notifyNotarizedPdfOpenFailure(e)
 		} finally {
 			setOpening(false)
 		}
@@ -57,8 +55,7 @@ export function RegistryNotarizedPdfCell({ act }: RegistryNotarizedPdfCellProps)
 				registryNotarizedPdfFetchOptions
 			)
 		} catch (e) {
-			const message = notarizedPdfOpenErrorMessage(e)
-			if (message) toast.error(message)
+			notifyNotarizedPdfOpenFailure(e)
 		} finally {
 			setOpening(false)
 		}

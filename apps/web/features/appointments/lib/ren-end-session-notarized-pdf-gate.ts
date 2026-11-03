@@ -1,6 +1,6 @@
 /**
  * REN End Session should stay disabled until each sealed notarized PDF can actually be
- * fetched/viewed (DocOnChain may report signing complete before vault bytes are ready).
+ * fetched/viewed (signing may complete before sealed bytes are ready).
  */
 
 export type RenNotarizedPdfGateSigners = {
@@ -84,4 +84,4 @@ export function renEndSessionNotarizedPdfGate(docs: RenNotarizedPdfGateDoc[]): {
 }
 
 export const REN_END_SESSION_NOTARIZED_PDF_MESSAGE =
-	"End session can't be used until each notarized document has finished fetching and can be viewed in Documents."
+	"Please wait until each notarized document finishes processing and can be viewed in Documents before ending the session."
