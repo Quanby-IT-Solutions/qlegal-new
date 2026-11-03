@@ -1,18 +1,17 @@
 "use client"
 
 import * as React from "react"
-import { toast } from "sonner"
 
 import {
 	isNotarizedPdfNotReadyError,
-	notarizedPdfOpenErrorMessage,
+	notifyNotarizedPdfOpenFailure,
 } from "@/features/appointments/lib/open-notarized-pdf"
 
-/** Fixed UI wait after DocOnChain has not published the sealed PDF yet. */
+/** Fixed UI wait while the sealed PDF is still processing. */
 export const NOTARIZED_PDF_NOT_READY_COOLDOWN_MS = 10_000
 
 /**
- * After View fails because the sealed PDF is not published yet, keep a normal
+ * After View fails because the sealed PDF is still processing, keep a normal
  * loader on the button for 10s and block another click until it finishes.
  */
 export function useNotarizedPdfViewCooldown() {
@@ -39,8 +38,7 @@ export function useNotarizedPdfViewCooldown() {
 		try {
 			await action()
 		} catch (e) {
-			const message = notarizedPdfOpenErrorMessage(e)
-			if (message) toast.error(message)
+			notifyNotarizedPdfOpenFailure(e)
 			if (isNotarizedPdfNotReadyError(e)) {
 				setCooldownUntil(Date.now() + NOTARIZED_PDF_NOT_READY_COOLDOWN_MS)
 			}
