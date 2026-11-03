@@ -107,6 +107,54 @@ export class PostpaidController {
 		})
 	}
 
+	@Implement(v1.tokens.adminListEnpPostpaidPeriods)
+	@UseGuards(QlegalSessionGuard, RoleGuard)
+	@Roles("super_admin", "accounting")
+	async adminListEnpPostpaidPeriods() {
+		return implement(v1.tokens.adminListEnpPostpaidPeriods).handler(async ({ input }) => {
+			return runOrpcHandler(() => this.service.adminListEnpPeriods(input))
+		})
+	}
+
+	@Implement(v1.tokens.adminListEnpPostpaidUsage)
+	@UseGuards(QlegalSessionGuard, RoleGuard)
+	@Roles("super_admin", "accounting")
+	async adminListEnpPostpaidUsage() {
+		return implement(v1.tokens.adminListEnpPostpaidUsage).handler(async ({ input }) => {
+			return runOrpcHandler(() =>
+				this.service.adminListEnpUsage({
+					userId: input.userId,
+					statementId: input.statementId,
+					periodKey: input.periodKey,
+					cursor: input.cursor,
+					limit: input.limit,
+				})
+			)
+		})
+	}
+
+	@Implement(v1.tokens.adminExportEnpPostpaidStatement)
+	@UseGuards(QlegalSessionGuard, RoleGuard)
+	@Roles("super_admin", "accounting")
+	async adminExportEnpPostpaidStatement() {
+		return implement(v1.tokens.adminExportEnpPostpaidStatement).handler(async ({ input }) => {
+			return runOrpcHandler(() =>
+				this.service.adminExportEnpStatementCsv(input.userId, input.statementId)
+			)
+		})
+	}
+
+	@Implement(v1.tokens.adminExportEnpPostpaidStatementPdf)
+	@UseGuards(QlegalSessionGuard, RoleGuard)
+	@Roles("super_admin", "accounting")
+	async adminExportEnpPostpaidStatementPdf() {
+		return implement(v1.tokens.adminExportEnpPostpaidStatementPdf).handler(async ({ input }) => {
+			return runOrpcHandler(() =>
+				this.service.adminExportEnpStatementPdf(input.userId, input.statementId)
+			)
+		})
+	}
+
 	@Implement(v1.tokens.adminVoidPostpaidStatement)
 	@UseGuards(QlegalSessionGuard, RoleGuard)
 	@Roles("super_admin")

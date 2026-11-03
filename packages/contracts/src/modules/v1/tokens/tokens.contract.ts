@@ -7,6 +7,9 @@ import {
 	AdminLiftPostpaidSuspensionResultSchema,
 	AdminListPostpaidReloadRequestsInputSchema,
 	AdminListPostpaidReloadRequestsResultSchema,
+	AdminExportEnpPostpaidStatementInputSchema,
+	AdminListEnpPostpaidPeriodsInputSchema,
+	AdminListEnpPostpaidUsageInputSchema,
 	AdminListPostpaidStatementsInputSchema,
 	AdminListPostpaidStatementsResultSchema,
 	AdminListPostpaidWaiveRequestsInputSchema,
@@ -288,6 +291,46 @@ export const tokensContract = {
 		})
 		.input(AdminListPostpaidStatementsInputSchema)
 		.output(AdminListPostpaidStatementsResultSchema),
+
+	adminListEnpPostpaidPeriods: oc
+		.route({
+			method: "GET",
+			path: "/admin/postpaid/enp/{userId}/periods",
+			summary: "Monthly postpaid periods for one ENP (super_admin, accounting)",
+			tags: ["Tokens", "Admin"],
+		})
+		.input(AdminListEnpPostpaidPeriodsInputSchema)
+		.output(ListPostpaidStatementsResultSchema),
+
+	adminListEnpPostpaidUsage: oc
+		.route({
+			method: "GET",
+			path: "/admin/postpaid/enp/{userId}/usage",
+			summary: "Itemized postpaid usage for one ENP period (super_admin, accounting)",
+			tags: ["Tokens", "Admin"],
+		})
+		.input(AdminListEnpPostpaidUsageInputSchema)
+		.output(ListPostpaidUsageResultSchema),
+
+	adminExportEnpPostpaidStatement: oc
+		.route({
+			method: "GET",
+			path: "/admin/postpaid/enp/{userId}/statements/{statementId}/export",
+			summary: "ENP postpaid invoice CSV for accounting (super_admin, accounting)",
+			tags: ["Tokens", "Admin"],
+		})
+		.input(AdminExportEnpPostpaidStatementInputSchema)
+		.output(ExportPostpaidStatementResultSchema),
+
+	adminExportEnpPostpaidStatementPdf: oc
+		.route({
+			method: "GET",
+			path: "/admin/postpaid/enp/{userId}/statements/{statementId}/export.pdf",
+			summary: "ENP postpaid invoice PDF for accounting (super_admin, accounting)",
+			tags: ["Tokens", "Admin"],
+		})
+		.input(AdminExportEnpPostpaidStatementInputSchema)
+		.output(ExportPostpaidStatementPdfResultSchema),
 
 	adminVoidPostpaidStatement: oc
 		.route({
