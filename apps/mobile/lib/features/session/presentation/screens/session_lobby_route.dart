@@ -165,6 +165,10 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
   /// able to leave without a camera, microphone, liveness or location prompt having fired.
   bool _resolvingPath = false;
 
+  /// True when [_resolvePath] has just asked the gate, so the first readiness run does
+  /// not ask it a second time.
+  bool _gateAnswered = false;
+
   /// What the device test can show, and whether it has been run (`WN-280`).
   LobbyPreviewState _preview = const LobbyPreviewState();
   StreamSubscription<LobbyPreviewState>? _previewChanges;
@@ -285,7 +289,15 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
       );
       return;
     }
+    // **Asked before any device check** (MQA-10, iOS 11/3). An ended appointment has
+    // nothing left to be ready for, but the gate used to be asked after the readiness
+    // list, so a notary opening a sealed act was asked for the camera and location
+    // before the notarized document showed.
+    await _checkGate(id);
+    if (!mounted) return;
     setState(() => _resolvingPath = false);
+    if (_decision?.isEnded == true) return;
+    _gateAnswered = _decision != null;
     unawaited(_runChecks().then((_) => _afterChecks()));
   }
 
@@ -429,7 +441,9 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
       // The gate is asked separately from the readiness list because it is a different
       // question: the list says whether the equipment will work, the gate says whether this
       // user may join this session at all.
-      if (id != null) await _checkGate(id);
+      // Already answered on arrival ([_resolvePath]); asked again on every later run.
+      if (id != null && !_gateAnswered) await _checkGate(id);
+      _gateAnswered = false;
 
       if (!mounted) return;
       setState(
