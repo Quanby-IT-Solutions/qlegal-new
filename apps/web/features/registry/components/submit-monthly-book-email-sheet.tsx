@@ -88,6 +88,7 @@ export function SubmitMonthlyBookEmailSheet({
 				enpSignatureImageData,
 				enfAccreditationNo: enfAccreditationNo ?? undefined,
 				autoPrint: false,
+				bookYearKey,
 			})
 			openNotarialRegisterPrintWindow(html)
 		} catch (e) {

@@ -24,7 +24,7 @@ import { Textarea } from "@/core/components/ui/textarea"
 import { cn } from "@/core/lib/utils"
 import {
 	downloadNotarizedPdfFromApiUrl,
-	notarizedPdfOpenErrorMessage,
+	notifyNotarizedPdfOpenFailure,
 	registryNotarizedPdfFetchOptions,
 	viewNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
@@ -244,8 +244,7 @@ export function RegistryExpandPanel({
 			try {
 				await viewNotarizedPdfFromApiUrl(viewHref, registryNotarizedPdfFetchOptions)
 			} catch (e) {
-				const message = notarizedPdfOpenErrorMessage(e)
-				if (message) toast.error(message)
+				notifyNotarizedPdfOpenFailure(e)
 			} finally {
 				setOpeningPdf(false)
 			}
@@ -266,8 +265,7 @@ export function RegistryExpandPanel({
 					registryNotarizedPdfFetchOptions
 				)
 			} catch (e) {
-				const message = notarizedPdfOpenErrorMessage(e)
-				if (message) toast.error(message)
+				notifyNotarizedPdfOpenFailure(e)
 			} finally {
 				setOpeningPdf(false)
 			}
@@ -493,6 +491,9 @@ export function RegistryExpandPanel({
 				<DetailRow label="Doc / page / book" value={bookPage} />
 				<DetailRow label="Date & time" value={formatRegistryDateTime(act.executedAt)} />
 				{act.location ? <DetailRow label="Location" value={act.location} /> : null}
+				{act.purposeOfNotarization?.trim() ? (
+					<DetailRow label="Purpose of notarization" value={act.purposeOfNotarization.trim()} />
+				) : null}
 				{act.appointmentPurpose?.trim() ? (
 					<DetailRow label="Purpose of request" value={act.appointmentPurpose.trim()} />
 				) : null}

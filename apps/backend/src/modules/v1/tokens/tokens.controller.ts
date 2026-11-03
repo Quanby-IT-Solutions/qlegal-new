@@ -153,7 +153,7 @@ export class TokensController {
 	}
 
 	@UseGuards(QlegalSessionGuard, RoleGuard)
-	@Roles("super_admin")
+	@Roles("super_admin", "accounting")
 	@Implement(v1.tokens.adminListExternalPurchases)
 	async adminListExternalPurchases() {
 		return implement(v1.tokens.adminListExternalPurchases).handler(async ({ input }) => {
@@ -162,7 +162,7 @@ export class TokensController {
 	}
 
 	@UseGuards(QlegalSessionGuard, RoleGuard)
-	@Roles("super_admin")
+	@Roles("super_admin", "accounting")
 	@Implement(v1.tokens.adminConfirmExternalPurchase)
 	async adminConfirmExternalPurchase(@Session() session: UserSession) {
 		return implement(v1.tokens.adminConfirmExternalPurchase).handler(async ({ input }) => {
@@ -175,7 +175,7 @@ export class TokensController {
 	}
 
 	@UseGuards(QlegalSessionGuard, RoleGuard)
-	@Roles("super_admin")
+	@Roles("super_admin", "accounting")
 	@Implement(v1.tokens.adminRejectExternalPurchase)
 	async adminRejectExternalPurchase(@Session() session: UserSession) {
 		return implement(v1.tokens.adminRejectExternalPurchase).handler(async ({ input }) => {

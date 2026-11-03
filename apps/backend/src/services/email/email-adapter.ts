@@ -31,6 +31,7 @@ export type TransactionalEmailTemplate =
 	| "postpaid_statement_settled"
 	| "postpaid_limit_warning"
 	| "postpaid_reload_decided"
+	| "postpaid_waive_decided"
 	| "enp_document_ready_to_pay"
 	| "enp_approved_client_upload"
 	| "client_accepted_assigned_enp"
@@ -140,6 +141,7 @@ const TRANSACTIONAL_EMAIL_SUBJECT_TEMPLATES: Record<TransactionalEmailTemplate, 
 	postpaid_statement_settled: "Payment received for your Qredit statement",
 	postpaid_limit_warning: "You're close to your postpaid Qredit limit",
 	postpaid_reload_decided: "Update on your postpaid reload request",
+	postpaid_waive_decided: "Update on your Qredit waive request",
 	enp_document_ready_to_pay: "Your notary prepared a document for notarization",
 	enp_approved_client_upload: "A notary approved your upload",
 	client_accepted_assigned_enp: "Send a quote for an approved upload",

@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, count, desc, eq, inArray, isNotNull, or, sql, type SQL } from "drizzle-orm"
+import { and, count, desc, eq, inArray, isNotNull, ne, or, sql, type SQL } from "drizzle-orm"
 import { alias } from "drizzle-orm/pg-core"
 
 import {
@@ -27,6 +27,10 @@ import {
 	APPOINTMENT_QREDIT_CHARGE_TYPES,
 	summarizeAppointmentQreditCharges,
 } from "@/modules/v1/tokens/lib/qredit-charge-summary"
+import {
+	qreditUsageBillableAt,
+	qreditUsageEndedSessionFilter,
+} from "@/modules/v1/tokens/lib/qredit-usage-billable"
 import { defaultSessionSignerRoles } from "@/modules/v1/tokens/lib/session-signer-roles"
 
 import {
@@ -43,6 +47,7 @@ import {
 type LogRow = NotarizationLogsResult["rows"][number]
 type ListedAct = Omit<
 	LogRow,
+	| "meetingDocumentCount"
 	| "qreditsConsumed"
 	| "approvedAt"
 	| "syncedAt"
@@ -127,10 +132,12 @@ export class NotarizationLogsService {
 		const pageAppointmentIds = [
 			...new Set(rowsBase.map(row => row.appointmentId).filter((id): id is string => Boolean(id))),
 		]
-		const [chargedByAppointment, approvedAtByAct] = await Promise.all([
-			this.loadQreditsConsumedByAppointment(pageAppointmentIds),
-			this.loadApprovedAtByAct(rowsBase),
-		])
+		const [chargedByAppointment, approvedAtByAct, meetingDocumentCountByAppointment] =
+			await Promise.all([
+				this.loadQreditsConsumedByAppointment(pageAppointmentIds),
+				this.loadApprovedAtByAct(rowsBase),
+				this.loadMeetingDocumentCountsByAppointment(pageAppointmentIds),
+			])
 
 		const rows: LogRow[] = rowsBase.map(row => {
 			const approvedAt =
@@ -143,6 +150,9 @@ export class NotarizationLogsService {
 			const { scSyncedAt, ...rest } = row
 			return {
 				...rest,
+				meetingDocumentCount: row.appointmentId
+					? (meetingDocumentCountByAppointment.get(row.appointmentId) ?? 1)
+					: 1,
 				qreditsConsumed: row.appointmentId
 					? (chargedByAppointment.get(row.appointmentId) ?? null)
 					: null,
@@ -612,34 +622,36 @@ export class NotarizationLogsService {
 	}
 
 	/**
-	 * Sum ENP session Qredits for appointments linked to filtered acts, counting each
-	 * appointment once even when multiple acts share it.
+	 * Sum ENP session Qredits the same way Accounting does: bill by session
+	 * `scheduled_at` (fallback ledger `created_at`), only `ended` appointments.
+	 * Act filters (completed/void/fees) stay separate — this KPI is usage, not act count.
 	 */
 	private async sumQreditsByEnp(
 		query: ResolvedQuery
 	): Promise<{ total: number; byEnp: Map<string, number> }> {
-		const appointmentIds = db
-			.selectDistinct({ appointmentId: registryActs.appointmentId })
-			.from(registryActs)
-			.innerJoin(enpProfiles, eq(enpProfiles.userId, registryActs.enpUserId))
-			.innerJoin(users, eq(users.id, registryActs.enpUserId))
-			.where(and(...this.conditions(query), isNotNull(registryActs.appointmentId)))
+		const endExclusive = addIsoDays(query.to, 1)
+		const filters: SQL[] = [
+			inArray(clientTokenLedger.entryType, [...APPOINTMENT_QREDIT_CHARGE_TYPES]),
+			ne(clientTokenLedger.amountTokens, 0),
+			eq(clientTokenLedger.userId, appointments.enpUserId),
+			qreditUsageEndedSessionFilter(),
+			// Match Manila calendar days used for act filters; columns store UTC clock time.
+			sql`${qreditUsageBillableAt} >= ((${query.from}::date)::timestamp AT TIME ZONE 'Asia/Manila') AT TIME ZONE 'UTC'`,
+			sql`${qreditUsageBillableAt} < ((${endExclusive}::date)::timestamp AT TIME ZONE 'Asia/Manila') AT TIME ZONE 'UTC'`,
+		]
+		if (query.enpUserId) {
+			filters.push(eq(clientTokenLedger.userId, query.enpUserId))
+		}
 
 		const rows = await db
 			.select({
-				enpUserId: appointments.enpUserId,
+				enpUserId: clientTokenLedger.userId,
 				qredits: sql<number>`coalesce(sum(abs(${clientTokenLedger.amountTokens})), 0)::int`,
 			})
 			.from(clientTokenLedger)
-			.innerJoin(appointments, eq(appointments.id, clientTokenLedger.appointmentId))
-			.where(
-				and(
-					inArray(clientTokenLedger.appointmentId, appointmentIds),
-					eq(clientTokenLedger.userId, appointments.enpUserId),
-					inArray(clientTokenLedger.entryType, [...APPOINTMENT_QREDIT_CHARGE_TYPES])
-				)
-			)
-			.groupBy(appointments.enpUserId)
+			.leftJoin(appointments, eq(appointments.id, clientTokenLedger.appointmentId))
+			.where(and(...filters))
+			.groupBy(clientTokenLedger.userId)
 
 		const byEnp = new Map<string, number>()
 		let total = 0
@@ -699,6 +711,37 @@ export class NotarizationLogsService {
 			scSyncedAt: toIsoOrNull(row.scSyncedAt),
 			appointmentId: row.appointmentId,
 		}))
+	}
+
+	/**
+	 * How many registry acts share each appointment (meeting), including acts outside the
+	 * current page so the Entries label stays accurate across pagination.
+	 */
+	private async loadMeetingDocumentCountsByAppointment(
+		appointmentIds: string[]
+	): Promise<Map<string, number>> {
+		const counts = new Map<string, number>()
+		if (appointmentIds.length === 0) return counts
+
+		const rows = await db
+			.select({
+				appointmentId: registryActs.appointmentId,
+				n: count(),
+			})
+			.from(registryActs)
+			.where(
+				and(
+					inArray(registryActs.appointmentId, appointmentIds),
+					isNotNull(registryActs.appointmentId)
+				)
+			)
+			.groupBy(registryActs.appointmentId)
+
+		for (const row of rows) {
+			if (!row.appointmentId) continue
+			counts.set(row.appointmentId, Math.max(1, num(row.n)))
+		}
+		return counts
 	}
 
 	private async loadQreditsConsumedByAppointment(

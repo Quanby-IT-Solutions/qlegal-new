@@ -1513,9 +1513,10 @@ const adminQreditUsagePeriodRefine = (
 	}
 }
 
-export const AdminGetQreditUsageSummaryInputSchema = AdminQreditUsageBaseFiltersSchema.superRefine(
-	adminQreditUsagePeriodRefine
-)
+export const AdminGetQreditUsageSummaryInputSchema = AdminQreditUsageBaseFiltersSchema.extend({
+	page: z.coerce.number().int().min(0).optional().default(0),
+	limit: z.coerce.number().int().min(1).max(100).optional().default(25),
+}).superRefine(adminQreditUsagePeriodRefine)
 
 export const AdminListQreditUsageInputSchema = AdminQreditUsageBaseFiltersSchema.extend({
 	page: z.coerce.number().int().min(0).optional().default(0),
@@ -1566,6 +1567,9 @@ export const AdminQreditUsageSummaryResultSchema = z.object({
 	}),
 	phpPerQredit: z.number().int().positive(),
 	overall: AdminQreditUsageOverallSchema,
+	page: z.number().int().nonnegative(),
+	limit: z.number().int().positive(),
+	itemsTotal: z.number().int().nonnegative(),
 	items: z.array(
 		z.object({
 			enp: z.object({

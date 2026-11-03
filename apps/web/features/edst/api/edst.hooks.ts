@@ -62,17 +62,69 @@ export function useSessionStartBlockedByUnreviewedDetails(
 	return sessionStartBlockedByUnreviewedDetails(query.data.documents, detailsReviewedAt)
 }
 
+function stampDetailsReviewedAt<T extends { detailsReviewedAt?: string | null }>(
+	previous: T | undefined
+): T | undefined {
+	if (!previous) return previous
+	if (previous.detailsReviewedAt) return previous
+	return { ...previous, detailsReviewedAt: new Date().toISOString() }
+}
+
 export function useUpdateEdstDocumentMutation(source: EdstDocumentsSource) {
 	const queryClient = useQueryClient()
 	return useMutation({
 		mutationFn: async (input: UpdateAppointmentDocumentEdst) =>
 			client[source].updateDocumentEdst(input) as Promise<AppointmentEdstDocument>,
-		onSuccess: () =>
-			Promise.all([
+		onSuccess: (updated, input) => {
+			// Patch the open eDST list immediately so Saved badges update without a full refetch wait.
+			const listKey =
+				source === "appointment"
+					? api.appointment.listEdstDocuments.key()
+					: api.documentReviewRequest.listEdstDocuments.key()
+			queryClient.setQueriesData(
+				{ queryKey: listKey },
+				(previous: AppointmentEdstDocumentsResponse | undefined) => {
+					if (!previous?.documents?.length) return previous
+					return {
+						...previous,
+						documents: previous.documents.map(doc =>
+							doc.fileObjectId === updated.fileObjectId ? updated : doc
+						),
+					}
+				}
+			)
+
+			// SE-1 stamps `detailsReviewedAt` on save. Open IEN / Start REN read that from the
+			// review or appointment query — patch + invalidate so the button unlocks without refresh.
+			if (source === "appointment") {
+				queryClient.setQueriesData(
+					{ queryKey: api.appointment.get.key({ input: { id: input.id } }) },
+					stampDetailsReviewedAt
+				)
+			} else {
+				queryClient.setQueriesData(
+					{ queryKey: api.documentReviewRequest.get.key({ input: { id: input.id } }) },
+					stampDetailsReviewedAt
+				)
+				queryClient.setQueriesData(
+					{ queryKey: api.documentReviewRequest.list.key() },
+					(previous: Array<{ id: string; detailsReviewedAt?: string | null }> | undefined) => {
+						if (!previous?.length) return previous
+						return previous.map(row =>
+							row.id === input.id ? (stampDetailsReviewedAt(row) ?? row) : row
+						)
+					}
+				)
+			}
+
+			return Promise.all([
 				queryClient.invalidateQueries({ queryKey: api.appointment.listEdstDocuments.key() }),
 				queryClient.invalidateQueries({
 					queryKey: api.documentReviewRequest.listEdstDocuments.key(),
 				}),
-			]),
+				queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() }),
+				queryClient.invalidateQueries({ queryKey: api.appointment.key() }),
+			])
+		},
 	})
 }

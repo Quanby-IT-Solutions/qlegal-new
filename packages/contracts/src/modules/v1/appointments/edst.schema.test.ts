@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest"
 
-import { BookingQuoteLineItemSchema } from "./appointments.schema.js"
+import {
+	BookingQuoteLineItemSchema,
+	ConsultationQuoteLineItemSchema,
+} from "./appointments.schema.js"
 import {
 	adjustQuotedFeePhpForEdstAmount,
 	defaultEdstCountForNotarialAct,
@@ -145,6 +148,15 @@ describe("persistedEdstQuote", () => {
 })
 
 describe("BookingQuoteLineItemSchema edst", () => {
+	it("does not require eDST for consultation documents", () => {
+		const result = ConsultationQuoteLineItemSchema.parse({
+			fileObjectId: "file-consultation",
+			notarizationType: "jurat",
+			feePhp: 500,
+		})
+		expect(result.edstCount).toBe(0)
+	})
+
 	it("rejects pre-signed jurat documents", () => {
 		const result = BookingQuoteLineItemSchema.safeParse({
 			fileObjectId: "file-1",

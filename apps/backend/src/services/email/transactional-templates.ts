@@ -867,6 +867,33 @@ function renderPostpaidReloadDecidedEmail(vars: Vars): RenderedEmail {
 	return { subject: "Your postpaid reload request was not approved", text }
 }
 
+function renderPostpaidWaiveDecidedEmail(vars: Vars): RenderedEmail {
+	const name = firstName(String(vars.name ?? ""))
+	const tokens = vars.tokens?.trim() || "0"
+	const usageUrl = vars.usageUrl?.trim() || `${publicAppUrl()}/tokens/usage`
+	if (vars.approved === "true") {
+		const text = [
+			`Hello ${name},`,
+			"",
+			`Your request to waive ${tokens} postpaid Qredits was approved. Those Qredits were removed from your open bill.`,
+			"",
+			`See your Qredit usage: ${usageUrl}`,
+		].join("\n")
+		return { subject: "Your Qredit waive request was approved", text }
+	}
+	const reason = vars.reason?.trim()
+	const text = [
+		`Hello ${name},`,
+		"",
+		`Your request to waive ${tokens} postpaid Qredits was not approved.`,
+		reason ? `Reason: ${reason}` : null,
+		"Contact Quanby support if you need more information.",
+	]
+		.filter((line): line is string => line !== null)
+		.join("\n")
+	return { subject: "Your Qredit waive request was not approved", text }
+}
+
 function renderPasswordResetEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
 	const name = firstName(String(vars.name ?? ""))
 	const resetUrl = vars.resetUrl?.trim() || publicAppUrl()
@@ -1396,6 +1423,10 @@ export function renderTransactionalEmail(
 
 	if (template === "postpaid_reload_decided") {
 		return renderPostpaidReloadDecidedEmail(vars)
+	}
+
+	if (template === "postpaid_waive_decided") {
+		return renderPostpaidWaiveDecidedEmail(vars)
 	}
 
 	if (template === "enp_token_grant_approved" || template === "enp_token_grant_rejected") {

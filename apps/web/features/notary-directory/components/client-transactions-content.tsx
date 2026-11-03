@@ -1108,7 +1108,9 @@ function DownloadNotarizedButton({
 					/notar/i.test(`${item.documentName ?? ""} ${item.documentType ?? ""}`)
 				) ?? files[0]
 			if (!file) {
-				toast.error("The notarized document is not ready yet.")
+				toast.message(
+					"Please wait, your document is still processing. We will notify you once your document is ready."
+				)
 				return
 			}
 			await downloadReviewFile(file.fileObjectId, file.documentName ?? title)
