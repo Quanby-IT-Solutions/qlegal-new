@@ -189,12 +189,18 @@ class DashboardBars extends StatelessWidget {
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     // A sixth of the card is narrower than "Oct" at 200%, and a
-                    // plain Text broke the month mid-word (MQA-10, Android 11/3).
-                    QWordSafeText(
-                      DateFormat('MMM').format(v.month),
-                      style: const TextStyle(
-                        fontSize: AppTypeScale.sizeCompact,
-                        color: EnpTheme.muted,
+                    // plain Text broke the month mid-word (MQA-10, Android 11/3). The
+                    // padding keeps a gap: filling its column, "Aug" touched "Sep" (iOS).
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.xxs,
+                      ),
+                      child: QWordSafeText(
+                        DateFormat('MMM').format(v.month),
+                        style: const TextStyle(
+                          fontSize: AppTypeScale.sizeCompact,
+                          color: EnpTheme.muted,
+                        ),
                       ),
                     ),
                   ],

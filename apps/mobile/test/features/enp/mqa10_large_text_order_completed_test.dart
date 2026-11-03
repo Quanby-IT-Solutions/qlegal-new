@@ -409,6 +409,12 @@ void main() {
       ]) {
         expect(linesOf(tester, month), 1, reason: month);
       }
+      // Neighbouring months keep a visible gap, not the 1 px a fitted word leaves.
+      expect(
+        tester.getTopLeft(find.text('Sep')).dx -
+            tester.getTopRight(find.text('Aug')).dx,
+        greaterThanOrEqualTo(4),
+      );
     });
   });
 }
