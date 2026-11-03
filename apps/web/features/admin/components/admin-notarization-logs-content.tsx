@@ -443,7 +443,7 @@ export function AdminNotarizationLogsContent() {
 				<SummaryCard
 					label="Qredits"
 					value={data ? formatQreditsLabel(data.summary.qreditsConsumed) : "—"}
-					detail="ENP session charges (unique per appointment)"
+					detail="Ended-session ENP usage (same as Accounting)"
 				/>
 			</div>
 
