@@ -20,12 +20,25 @@ describe("PostpaidUsageBreakdown admin mode", () => {
 		expect(source).toContain("Request waive")
 	})
 
-	it("opens monthly usage from Accounting Per ENP totals in a wide sheet", () => {
+	it("paginates admin usage with Previous/Next instead of Load more", () => {
+		expect(source).toContain("const [pageIndex, setPageIndex]")
+		expect(source).toContain("loadedPages[pageIndex]")
+		expect(source).toContain("Previous")
+		expect(source).toContain("Next")
+		expect(source).toContain("Page {pageIndex + 1}")
+		expect(source).toMatch(/isAdmin \?[\s\S]*Previous[\s\S]*Load more/)
+		expect(source).toContain("setPageIndex(0)")
+	})
+
+	it("opens monthly usage from Accounting Per ENP totals in a centered dialog", () => {
 		expect(accountingSource).toContain("Monthly usage")
 		expect(accountingSource).toContain("setMonthlyUsageEnp")
 		expect(accountingSource).toContain('mode="admin"')
 		expect(accountingSource).toContain("PostpaidUsageBreakdown")
-		expect(accountingSource).toContain("sm:max-w-3xl")
-		expect(accountingSource).not.toMatch(/Monthly usage[\s\S]{0,200}DialogContent/)
+		expect(accountingSource).toContain("DialogContent")
+		expect(accountingSource).toContain("sm:max-w-4xl")
+		expect(accountingSource).toContain("max-h-[90vh]")
+		expect(accountingSource).not.toContain("SheetContent")
+		expect(accountingSource).not.toMatch(/\bside="right"/)
 	})
 })
