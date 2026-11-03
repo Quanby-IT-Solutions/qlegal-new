@@ -248,6 +248,19 @@ describe("buildNotarialRegisterHtml preview", () => {
 
 		expect(html).not.toContain("window.print")
 	})
+
+	it("uses the selected book month in the header when the monthly book has no entries", () => {
+		const html = buildNotarialRegisterHtml([], {
+			profile,
+			assetOrigin: "https://example.test",
+			autoPrint: false,
+			bookYearKey: "2026-10",
+		})
+
+		expect(html).toContain("<strong>BOOK/MONTH NO.</strong>10/10")
+		expect(html).toContain("<strong>YEAR NO.</strong>2026")
+		expect(html).not.toContain("<strong>BOOK/MONTH NO.</strong>11/11")
+	})
 })
 
 describe("buildNotarialRegisterHtml document information", () => {

@@ -1,6 +1,7 @@
 import {
 	ENB_FACILITY_NAME,
 	enpRemarksForNotarialBook,
+	manilaBookYearKey,
 	NOTARIAL_BOOK_ADDRESS_MISSING,
 	NOTARIAL_BOOK_ID_TYPE_MISSING,
 	notarialBookDocumentStatusLines,
@@ -34,6 +35,11 @@ export type NotarialRegisterExportContext = {
 	enpSignatureImageData?: string | null
 	/** When false, the opened book stays on screen instead of jumping to print. */
 	autoPrint?: boolean
+	/**
+	 * Selected monthly book (`YYYY-MM`). Drives PAGE/BOOK/MONTH/YEAR header boxes —
+	 * required when the book has no rows yet so the header does not fall back to today.
+	 */
+	bookYearKey?: string | null
 }
 
 const REGISTER_ASSET_PATHS = {
@@ -455,19 +461,47 @@ function buildRegisterBodyRows(
 	return rows.join("")
 }
 
-function footerPageMeta(acts: RegistryAct[]): {
+function parseBookYearKey(bookYearKey: string | null | undefined): { year: number; month: number } | null {
+	const raw = bookYearKey?.trim()
+	if (!raw) return null
+	const [yearStr, monthStr] = raw.split("-")
+	const year = Number.parseInt(yearStr ?? "", 10)
+	const month = Number.parseInt(monthStr ?? "", 10)
+	if (!Number.isInteger(year) || year < 1000) return null
+	if (!Number.isInteger(month) || month < 1 || month > 12) return null
+	return { year, month }
+}
+
+function footerPageMeta(
+	acts: RegistryAct[],
+	bookYearKey?: string | null
+): {
 	pageNo: string
 	bookMonthNo: string
 	yearNo: string
 } {
 	const ref = acts[0]
-	const d = ref ? new Date(ref.executedAt || ref.date) : new Date()
-	const monthNo = String(d.getMonth() + 1).padStart(2, "0")
-	const bookNo = ref?.bookNo?.trim() || monthNo
+	const fromKey = parseBookYearKey(bookYearKey)
+	const fromAct = (() => {
+		if (!ref) return null
+		const iso = ref.executedAt || ref.date
+		const d = new Date(iso)
+		if (Number.isNaN(d.getTime())) return null
+		return parseBookYearKey(manilaBookYearKey(d))
+	})()
+	const fromToday = parseBookYearKey(manilaBookYearKey(new Date()))
+	const resolved = fromKey ?? fromAct ?? fromToday ?? { year: new Date().getFullYear(), month: 1 }
+	const monthNo = String(resolved.month).padStart(2, "0")
+	// SC monthly book number = calendar month (1=Jan … 12=Dec). Prefer stored bookNo, else month.
+	const storedBook = ref?.bookNo?.trim()
+	const bookNo =
+		storedBook && /^\d{1,2}$/.test(storedBook)
+			? String(Number.parseInt(storedBook, 10))
+			: String(resolved.month)
 	return {
 		pageNo: (ref?.pageNo?.trim() || "001").replace(/\D/g, "").padStart(3, "0").slice(-3) || "001",
 		bookMonthNo: `${bookNo}/${monthNo}`,
-		yearNo: String(d.getFullYear()),
+		yearNo: String(resolved.year),
 	}
 }
 
@@ -482,7 +516,7 @@ export function buildNotarialRegisterHtml(
 	const commissionStart = formatCommissionDate(profile.rollDate)
 	const commissionEnd = formatCommissionDate(profile.commissionExpiry)
 	const enfAccreditation = ctx.enfAccreditationNo?.trim() || ENF_ACCREDITATION_PLACEHOLDER
-	const { pageNo, bookMonthNo, yearNo } = footerPageMeta(acts)
+	const { pageNo, bookMonthNo, yearNo } = footerPageMeta(acts, ctx.bookYearKey)
 	const bodyRows = buildRegisterBodyRows(acts, profile, ctx.enfAccreditationNo?.trim() || null)
 	const scSealUrl = registerAssetUrl(ctx.assetOrigin, REGISTER_ASSET_PATHS.scSeal)
 	const ensSealUrl = registerAssetUrl(ctx.assetOrigin, REGISTER_ASSET_PATHS.ensSeal)
