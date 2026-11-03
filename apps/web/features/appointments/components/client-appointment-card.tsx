@@ -218,14 +218,20 @@ export function ClientAppointmentCard({
 						{joinMeetingLabel}
 					</Link>
 				) : showClientStart && startMeetingLabel === "Start REN" && edstBlocksStartRen ? (
-					<Button
-						type="button"
-						size={joinButtonSize}
-						disabled
-						title={EDST_SESSION_START_BLOCKED_TITLE}
-					>
-						{startMeetingLabel}
-					</Button>
+					<TooltipProvider delay={150}>
+						<Tooltip>
+							<TooltipTrigger
+								render={
+									<span tabIndex={0}>
+										<Button type="button" size={joinButtonSize} disabled>
+											{startMeetingLabel}
+										</Button>
+									</span>
+								}
+							/>
+							<TooltipContent>{EDST_SESSION_START_BLOCKED_TITLE}</TooltipContent>
+						</Tooltip>
+					</TooltipProvider>
 				) : showClientStart ? (
 					<Link
 						href={`/appointments/${a.id}/lobby` as Route}
