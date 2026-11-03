@@ -579,7 +579,7 @@ class SessionLobbyScreen extends StatelessWidget {
                     isConsultation: consultation != null,
                   ),
                 ),
-          note: deviceCheck.cameraNoteOf(l10n),
+          note: deviceCheck.cameraNoteOf(l10n, isHost: isHost),
         ),
         const SizedBox(height: AppSpacing.sm),
         SessionLobbyConfirmation(
@@ -594,7 +594,7 @@ class SessionLobbyScreen extends StatelessWidget {
                   isHearing: deviceCheck.hasHeardVoice,
                 )
               : null,
-          note: deviceCheck.audioNoteOf(l10n),
+          note: deviceCheck.audioNoteOf(l10n, isHost: isHost),
         ),
         if (unpinsSecondary) ...<Widget>[
           const SizedBox(height: AppSpacing.xl),

@@ -31,6 +31,43 @@ import 'package:mobile/features/session/presentation/widgets/session_lobby_secti
 /// had never shown them — and the requirement exists precisely so that the first anyone
 /// learns of a dead microphone is not the notary asking why they are silent.
 void main() {
+  // MQA-10, iOS 11/3: the notary's lobby said "your notary will tell you" and "if your
+  // notary cannot hear you". The host is told about their client.
+  group('the notes under a test that could not run, for each side', () {
+    late AppL10n l10n;
+    setUpAll(() async => l10n = await AppL10n.delegate.load(AppLocale.english));
+    const LobbyDeviceCheck ran = LobbyDeviceCheck(hasRun: true);
+
+    test('the client hears about their notary', () {
+      expect(ran.cameraNoteOf(l10n), l10n.vidSelfViewUnavailable);
+      expect(ran.audioNoteOf(l10n), l10n.vidAudioTestUnavailable);
+      expect(ran.cameraNoteOf(l10n), contains('your notary'));
+    });
+
+    test('the host hears about their client', () {
+      expect(
+        ran.cameraNoteOf(l10n, isHost: true),
+        l10n.vidSelfViewUnavailableHost,
+      );
+      expect(
+        ran.audioNoteOf(l10n, isHost: true),
+        l10n.vidAudioTestUnavailableHost,
+      );
+      for (final String? note in <String?>[
+        ran.cameraNoteOf(l10n, isHost: true),
+        ran.audioNoteOf(l10n, isHost: true),
+      ]) {
+        expect(note, contains('your client'));
+        expect(note, isNot(contains('your notary')));
+      }
+    });
+
+    test('before the test has run there is no note for either side', () {
+      expect(LobbyDeviceCheck.none.cameraNoteOf(l10n, isHost: true), isNull);
+      expect(LobbyDeviceCheck.none.audioNoteOf(l10n, isHost: true), isNull);
+    });
+  });
+
   group('WN280-T01 — the test reports what it found, and never guesses', () {
     test('a device that cannot be opened is unavailable, not a pass', () async {
       // No camera and no microphone on the machine the suite runs on: opening either

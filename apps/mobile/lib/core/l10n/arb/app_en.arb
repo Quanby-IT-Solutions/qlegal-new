@@ -4669,6 +4669,10 @@
   "@vidSelfViewUnavailable": {
     "description": "VID-1 / FR-VID-02 — the preview could not open. It never blocks joining: a test that could not run says nothing about the equipment."
   },
+  "vidSelfViewUnavailableHost": "Your camera preview could not start. You can still join — your client will tell you if they cannot see you.",
+  "@vidSelfViewUnavailableHost": {
+    "description": "MQA-10, iOS 11/3 — vidSelfViewUnavailable for the notary or lawyer hosting the session. The client's line told the notary 'your notary will tell you'."
+  },
   "vidAudioTestTitle": "Say something — can we hear you?",
   "@vidAudioTestTitle": {
     "description": "VID-1 / FR-VID-02 — the audio test. Names what to do, because 'test your microphone' leaves the user waiting for something to happen. The app now measures the input, so the question asks what it can actually answer rather than promising playback."
@@ -4688,6 +4692,10 @@
   "vidAudioTestUnavailable": "The microphone test could not start. You can still join — check the microphone row above if your notary cannot hear you.",
   "@vidAudioTestUnavailable": {
     "description": "VID-1 / FR-VID-02 — the microphone could not be opened for the test. As with the camera, it never blocks joining."
+  },
+  "vidAudioTestUnavailableHost": "The microphone test could not start. You can still join — check the microphone row above if your client cannot hear you.",
+  "@vidAudioTestUnavailableHost": {
+    "description": "MQA-10, iOS 11/3 — vidAudioTestUnavailable for the notary or lawyer hosting the session."
   },
   "vidReadinessPending": "Confirm you can be seen and heard before joining.",
   "@vidReadinessPending": {

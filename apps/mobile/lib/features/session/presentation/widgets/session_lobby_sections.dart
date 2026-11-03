@@ -196,19 +196,29 @@ class LobbyDeviceCheck {
   final bool hasHeardVoice;
 
   /// The line under the self-view, or null when the picture speaks for itself.
-  String? cameraNoteOf(AppL10n l10n) {
+  ///
+  /// [isHost]: the viewer is the notary or lawyer, who is told about their client rather
+  /// than about "your notary" (MQA-10, iOS 11/3).
+  String? cameraNoteOf(AppL10n l10n, {bool isHost = false}) {
     if (isStarting && selfView == null) return l10n.vidSelfViewStarting;
-    if (selfView == null && hasRun) return l10n.vidSelfViewUnavailable;
+    if (selfView == null && hasRun) {
+      return isHost
+          ? l10n.vidSelfViewUnavailableHost
+          : l10n.vidSelfViewUnavailable;
+    }
     return null;
   }
 
-  /// The line under the meter.
-  String? audioNoteOf(AppL10n l10n) {
+  /// The line under the meter. [isHost] as for [cameraNoteOf].
+  String? audioNoteOf(AppL10n l10n, {bool isHost = false}) {
     if (isMicrophoneLive) {
       return hasHeardVoice ? l10n.vidAudioTestHeard : l10n.vidAudioTestSpeak;
     }
     if (isStarting) return null;
-    return hasRun ? l10n.vidAudioTestUnavailable : null;
+    if (!hasRun) return null;
+    return isHost
+        ? l10n.vidAudioTestUnavailableHost
+        : l10n.vidAudioTestUnavailable;
   }
 }
 

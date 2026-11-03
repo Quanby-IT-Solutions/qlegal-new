@@ -3636,6 +3636,10 @@ class AppL10nEn extends AppL10n {
       'Your camera preview could not start. You can still join — your notary will tell you if they cannot see you.';
 
   @override
+  String get vidSelfViewUnavailableHost =>
+      'Your camera preview could not start. You can still join — your client will tell you if they cannot see you.';
+
+  @override
   String get vidAudioTestTitle => 'Say something — can we hear you?';
 
   @override
@@ -3650,6 +3654,10 @@ class AppL10nEn extends AppL10n {
   @override
   String get vidAudioTestUnavailable =>
       'The microphone test could not start. You can still join — check the microphone row above if your notary cannot hear you.';
+
+  @override
+  String get vidAudioTestUnavailableHost =>
+      'The microphone test could not start. You can still join — check the microphone row above if your client cannot hear you.';
 
   @override
   String get vidReadinessPending =>
@@ -13807,6 +13815,10 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ÿôûř çáméřá přévîéŵ çôûļð ñôţ šţářţ. Ÿôû çáñ šţîļļ ĵôîñ — ÿôûř ñôţářÿ ŵîļļ ţéļļ ÿôû îf ţĥéÿ çáññôţ šéé ÿôû. ng ang mga sa ay at ito para ng ang mga sa»';
 
   @override
+  String get vidSelfViewUnavailableHost =>
+      '«Ÿôûř çáméřá přévîéŵ çôûļð ñôţ šţářţ. Ÿôû çáñ šţîļļ ĵôîñ — ÿôûř çļîéñţ ŵîļļ ţéļļ ÿôû îf ţĥéÿ çáññôţ šéé ÿôû. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
   String get vidAudioTestTitle =>
       '«Šáÿ šôméţĥîñğ — çáñ ŵé ĥéář ÿôû? ng ang mga sa»';
 
@@ -13823,6 +13835,10 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get vidAudioTestUnavailable =>
       '«Ţĥé mîçřôpĥôñé ţéšţ çôûļð ñôţ šţářţ. Ÿôû çáñ šţîļļ ĵôîñ — çĥéçķ ţĥé mîçřôpĥôñé řôŵ ábôvé îf ÿôûř ñôţářÿ çáññôţ ĥéář ÿôû. ng ang mga sa ay at ito para ng ang mga sa ay at»';
+
+  @override
+  String get vidAudioTestUnavailableHost =>
+      '«Ţĥé mîçřôpĥôñé ţéšţ çôûļð ñôţ šţářţ. Ÿôû çáñ šţîļļ ĵôîñ — çĥéçķ ţĥé mîçřôpĥôñé řôŵ ábôvé îf ÿôûř çļîéñţ çáññôţ ĥéář ÿôû. ng ang mga sa ay at ito para ng ang mga sa ay at»';
 
   @override
   String get vidReadinessPending =>

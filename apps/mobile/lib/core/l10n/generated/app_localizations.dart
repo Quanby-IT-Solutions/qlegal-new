@@ -6156,6 +6156,12 @@ abstract class AppL10n {
   /// **'Your camera preview could not start. You can still join — your notary will tell you if they cannot see you.'**
   String get vidSelfViewUnavailable;
 
+  /// MQA-10, iOS 11/3 — vidSelfViewUnavailable for the notary or lawyer hosting the session. The client's line told the notary 'your notary will tell you'.
+  ///
+  /// In en, this message translates to:
+  /// **'Your camera preview could not start. You can still join — your client will tell you if they cannot see you.'**
+  String get vidSelfViewUnavailableHost;
+
   /// VID-1 / FR-VID-02 — the audio test. Names what to do, because 'test your microphone' leaves the user waiting for something to happen. The app now measures the input, so the question asks what it can actually answer rather than promising playback.
   ///
   /// In en, this message translates to:
@@ -6185,6 +6191,12 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'The microphone test could not start. You can still join — check the microphone row above if your notary cannot hear you.'**
   String get vidAudioTestUnavailable;
+
+  /// MQA-10, iOS 11/3 — vidAudioTestUnavailable for the notary or lawyer hosting the session.
+  ///
+  /// In en, this message translates to:
+  /// **'The microphone test could not start. You can still join — check the microphone row above if your client cannot hear you.'**
+  String get vidAudioTestUnavailableHost;
 
   /// VID-1 / FR-VID-02 / SF-08 — why the Join action is unavailable. The criterion says the confirmation happens BEFORE joining.
   ///
