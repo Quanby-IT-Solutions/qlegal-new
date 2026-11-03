@@ -1149,6 +1149,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
                 ),
                 DropdownButtonFormField<String>(
                   initialValue: intendedRole,
+                  isExpanded: true,
                   decoration: InputDecoration(
                     labelText: context.l10n.enpDetailRole,
                   ),
@@ -1169,6 +1170,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
                 if (r.text('sessionMode') == 'hybrid')
                   DropdownButtonFormField<String>(
                     initialValue: appearance,
+                    isExpanded: true,
                     decoration: InputDecoration(
                       labelText: context.l10n.enpDetailAppearance,
                     ),
@@ -1261,6 +1263,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
                   Text(context.l10n.enpDetailSignerSetupIntro),
                   DropdownButtonFormField<String>(
                     initialValue: enpAppearance,
+                    isExpanded: true,
                     decoration: InputDecoration(
                       labelText: context.l10n.enpDetailEnpAppearance,
                     ),
@@ -1294,6 +1297,9 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
                       ),
                     DropdownButtonFormField<String>(
                       initialValue: slots[i]['appearanceMode'] as String?,
+                      // The selected label gets the field's width, not its own (MQA-10, iOS 11/3:
+                      // "IEN — signing link" overflowed by 34 px at 200%).
+                      isExpanded: true,
                       decoration: InputDecoration(
                         labelText: context.l10n.enpDetailAppearance,
                       ),
