@@ -97,6 +97,26 @@ function computeAmounts(usageTokens: number): {
 	return { subtotalPhp, vatPhp, amountPhp: subtotalPhp + vatPhp }
 }
 
+/** Keep legacy net-only statements (vat=0, amount = tokens×₱50) from gaining VAT on correction. */
+function computeAmountsForStatement(
+	usageTokens: number,
+	current: Pick<StatementRow, "usage_tokens" | "subtotal_php" | "vat_php" | "amount_php">
+): { subtotalPhp: number; vatPhp: number; amountPhp: number } {
+	const tokens = Math.max(0, Math.floor(Number(usageTokens) || 0))
+	const netOnly =
+		Number(current.vat_php) === 0 &&
+		Number(current.amount_php) === Number(current.usage_tokens) * TOKEN_PHP_PER_TOKEN
+	if (netOnly) {
+		const amountPhp = tokens * TOKEN_PHP_PER_TOKEN
+		return {
+			subtotalPhp: Number(current.subtotal_php) === 0 ? 0 : amountPhp,
+			vatPhp: 0,
+			amountPhp,
+		}
+	}
+	return computeAmounts(tokens)
+}
+
 function parsePeriodKey(key: string): { periodStart: Date; periodEnd: Date } {
 	const match = /^(\d{4})-(\d{2})$/.exec(key.trim())
 	if (!match) throw new Error(`PERIOD_KEY must be YYYY-MM (got ${key})`)
@@ -165,17 +185,18 @@ async function main(): Promise<void> {
 				)
 			}
 		} else {
+			// Match by Manila calendar month of the period window (use end-1ms; stored
+			// period_start offsets can land in the prior calendar month).
 			const { rows } = await pool.query<StatementRow>(
 				`SELECT id, user_id, workspace_sub_org_id, status, usage_tokens,
 				        subtotal_php, vat_php, amount_php, period_start, period_end
 				 FROM postpaid_statements
 				 WHERE user_id = $1
 				   AND workspace_sub_org_id = $2
-				   AND period_start = $3
-				   AND period_end = $4
+				   AND to_char((period_end - interval '1 millisecond') AT TIME ZONE 'Asia/Manila', 'YYYY-MM') = $3
 				 ORDER BY created_at ASC
 				 LIMIT 1`,
-				[user.id, workspaceSubOrgId, periodStart, periodEnd]
+				[user.id, workspaceSubOrgId, periodKey]
 			)
 			statement = rows[0]
 			if (!statement) {
@@ -190,6 +211,10 @@ async function main(): Promise<void> {
 				`Target statement status must be one of ${[...OPEN_STATEMENT_STATUSES].join(", ")} (got ${statement.status})`
 			)
 		}
+
+		// Discover against the statement's own [period_start, period_end).
+		const discoverStart = statement.period_start
+		const discoverEnd = statement.period_end
 
 		const { rows: candidates } = await pool.query<CandidateRow>(
 			`SELECT
@@ -219,8 +244,8 @@ async function main(): Promise<void> {
 				user.id,
 				statement.workspace_sub_org_id,
 				[...POSTPAID_USAGE_CHARGE_TYPES],
-				periodStart,
-				periodEnd,
+				discoverStart,
+				discoverEnd,
 				statement.id,
 			]
 		)
@@ -240,7 +265,7 @@ async function main(): Promise<void> {
 		}
 
 		const afterUsage = statement.usage_tokens + attachTokens
-		const afterAmounts = computeAmounts(afterUsage)
+		const afterAmounts = computeAmountsForStatement(afterUsage, statement)
 
 		const plan = {
 			event: "reattach_postpaid_by_session_date_plan",
@@ -440,7 +465,7 @@ async function detachFromSourceStatement(
 	)
 
 	const nextUsage = Math.max(0, source.usage_tokens - args.tokens)
-	const amounts = computeAmounts(nextUsage)
+	const amounts = computeAmountsForStatement(nextUsage, source)
 	await client.query(
 		`UPDATE postpaid_statements
 		 SET usage_tokens = $2,
