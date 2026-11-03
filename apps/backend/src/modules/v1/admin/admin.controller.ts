@@ -11,11 +11,15 @@ import { QlegalSessionGuard } from "@/shared/guards/qlegal-session.guard"
 import { RoleGuard } from "@/shared/guards/role.guard"
 
 import { ExternalApiService } from "../external-api/external-api.service"
-import { overallQreditUsage } from "../external-api/lib/qredit-usage"
+import {
+	overallQreditUsage,
+	pageAdminQreditUsageEnps,
+} from "../external-api/lib/qredit-usage"
 import { FirmClientInviteService } from "../firm-client-invite/firm-client-invite.service"
 import { applyCommonScenario, getMockScenario } from "../mock-data/mock-scenario.util"
 import { HypervergeManualReviewSyncService } from "../onboarding/hyperverge-manual-review-sync.service"
 import { AdminService } from "./admin.service"
+import { listAdminQreditUsageEnps } from "./lib/list-admin-qredit-usage-enps"
 import { resolveQreditUsagePeriod } from "./lib/qredit-usage-period"
 
 const TENANT_ADMIN_ROLES = ["admin", "super_admin", "sub_org_admin"] as const
@@ -487,20 +491,37 @@ export class AdminController {
 					from: input.from,
 					to: input.to,
 				})
-				const result = await this.externalApi.getQreditUsageSummary({
-					from: period.from,
-					to: period.to,
-					enpId: input.enpId,
-					subOrgId: input.subOrgId,
-					service: input.service,
-					includeUnfinished: input.includeUnfinished,
-					q: input.q,
-				})
+				const [result, allEnps] = await Promise.all([
+					this.externalApi.getQreditUsageSummary({
+						from: period.from,
+						to: period.to,
+						enpId: input.enpId,
+						subOrgId: input.subOrgId,
+						service: input.service,
+						includeUnfinished: input.includeUnfinished,
+						q: input.q,
+					}),
+					listAdminQreditUsageEnps({
+						enpId: input.enpId,
+						subOrgId: input.subOrgId,
+						q: input.q,
+					}),
+				])
+				const usageByEnpId = new Map(result.items.map(item => [item.enp.id, item]))
+				const paged = pageAdminQreditUsageEnps(
+					allEnps,
+					usageByEnpId,
+					input.page,
+					input.limit
+				)
 				return {
 					period: { preset: input.period, from: period.from, to: period.to },
 					phpPerQredit: result.phpPerQredit,
 					overall: overallQreditUsage(result.items),
-					items: result.items,
+					page: input.page,
+					limit: input.limit,
+					itemsTotal: paged.itemsTotal,
+					items: paged.items,
 				}
 			})
 		})

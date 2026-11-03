@@ -36,7 +36,6 @@ import {
 	normalizeEdstCount,
 	normalizeFeeRemarks,
 	persistedEdstQuote,
-	quotePaymentExpiresAt,
 	quoteRequiresClientPayment,
 	resolveClientAppearanceModeForSession,
 	resolveQuotedFeeAndEdst,
@@ -4473,14 +4472,13 @@ export class AppointmentsService {
 
 		const primaryAct = input.lineItems[0]!.notarizationType
 		const quoteVatApplied = await resolveEnpQuoteVatApplied(row.enpUserId)
-		const quoteExpiresAt = quotePaymentExpiresAt(now)
 		const [updated] = await db
 			.update(appointments)
 			.set({
 				status: "quote_sent",
 				notarizationType: primaryAct,
 				quoteSentAt: now,
-				quoteExpiresAt,
+				quoteExpiresAt: null,
 				quoteVatApplied,
 				quoteNotes: input.notes?.trim() || null,
 				quoteSecretaryName: input.secretaryName.trim() || null,
