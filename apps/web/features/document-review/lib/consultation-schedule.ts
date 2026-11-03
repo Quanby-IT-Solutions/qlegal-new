@@ -111,3 +111,20 @@ export function isSameSlot(a: string | null | undefined, b: string | null | unde
 	const tb = Date.parse(b)
 	return !Number.isNaN(ta) && ta === tb
 }
+
+export function resolveConsultationTimeDecision(
+	clientSlot: string | null | undefined,
+	enpSlot: string | null | undefined
+): {
+	clientTimeDecision: "accept_client_time" | "propose_another_time" | "no_client_time"
+	reviewerProposedSlot?: string
+} {
+	if (!clientSlot || !enpSlot) return { clientTimeDecision: "no_client_time" }
+	if (clientSlot && !isSameSlot(clientSlot, enpSlot)) {
+		return {
+			clientTimeDecision: "propose_another_time",
+			reviewerProposedSlot: enpSlot,
+		}
+	}
+	return { clientTimeDecision: "accept_client_time" }
+}

@@ -80,6 +80,17 @@ describe("getOrpcMutationErrorMessage", () => {
 					},
 				},
 			})
-		).toBe("Enter remarks when the fee is ₱0.")
+		).toBe("Document 1 fee remarks: Enter remarks when the fee is ₱0.")
+	})
+
+	it("names consultation fields in validation errors", () => {
+		expect(
+			getOrpcMutationErrorMessage({
+				message: "Input validation failed",
+				data: {
+					body: { issues: [{ path: ["consultationScheduledAt"], message: "Choose a time" }] },
+				},
+			})
+		).toBe("Meeting time: Choose a time")
 	})
 })

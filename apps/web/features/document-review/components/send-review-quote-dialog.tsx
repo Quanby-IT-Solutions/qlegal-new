@@ -118,7 +118,11 @@ import {
 	formatConsultationDurationLabel,
 	stepConsultationDurationMinutes,
 } from "../lib/consultation-duration"
-import { isFutureSlot, isSameSlot } from "../lib/consultation-schedule"
+import {
+	isFutureSlot,
+	isSameSlot,
+	resolveConsultationTimeDecision,
+} from "../lib/consultation-schedule"
 import { downloadReviewFile } from "../lib/review-file-actions"
 import { resetReviewerConfirmations } from "../lib/reviewer-confirmation-state"
 import { ConsultationDateTimeFields } from "./consultation-schedule-picker"
@@ -577,6 +581,7 @@ export function SendReviewQuoteDialog({
 		notes?: string
 		lineItems: Array<Record<string, unknown>>
 		consultationFeePhp?: number
+		quoteFeeRemarks?: string
 		durationMinutes?: number
 	}) {
 		if (!request || sendPending) return
@@ -607,14 +612,21 @@ export function SendReviewQuoteDialog({
 
 		const clientPaysOnPlatform =
 			totalPhp > 0 && payment.payment.paymentChannel !== "billing_arrangement"
+		const consultationTimeDecision = isConsultation
+			? resolveConsultationTimeDecision(request.proposedSlots?.[0], consultationMeetingIso)
+			: null
 
 		const quote: DraftQuotePayload = {
 			...payment.payment,
 			...(payment.billingCompanyId ? { billingCompanyId: payment.billingCompanyId } : {}),
 			quoteProposedSlots: quoteDraft.quoteProposedSlots,
-			clientTimeDecision: quoteDraft.clientTimeDecision,
-			...(quoteDraft.reviewerProposedSlot
-				? { reviewerProposedSlot: quoteDraft.reviewerProposedSlot }
+			clientTimeDecision:
+				consultationTimeDecision?.clientTimeDecision ?? quoteDraft.clientTimeDecision,
+			...((consultationTimeDecision?.reviewerProposedSlot ?? quoteDraft.reviewerProposedSlot)
+				? {
+						reviewerProposedSlot:
+							consultationTimeDecision?.reviewerProposedSlot ?? quoteDraft.reviewerProposedSlot,
+					}
 				: {}),
 			notes: quoteDraft.notes,
 			secretaryName: clientPaysOnPlatform ? secretaryName.trim() : "",
@@ -628,6 +640,7 @@ export function SendReviewQuoteDialog({
 			...(quoteDraft.consultationFeePhp !== undefined
 				? { consultationFeePhp: quoteDraft.consultationFeePhp }
 				: {}),
+			...(quoteDraft.quoteFeeRemarks ? { quoteFeeRemarks: quoteDraft.quoteFeeRemarks } : {}),
 			// One place, for every consultation quote: the undertaking travels with the quote.
 			...(isConsultation
 				? {
@@ -707,22 +720,7 @@ export function SendReviewQuoteDialog({
 			sendReviewQuote({
 				id: request.id,
 				quoteProposedSlots: [],
-				clientTimeDecision: isConsultation
-					? consultationMeetingIso
-						? request.proposedSlots?.[0] &&
-							isSameSlot(consultationMeetingIso, request.proposedSlots[0])
-							? "accept_client_time"
-							: "propose_another_time"
-						: "no_client_time"
-					: clientTimeDecision,
-				...(isConsultation &&
-				consultationMeetingIso &&
-				request.proposedSlots?.[0] &&
-				!isSameSlot(consultationMeetingIso, request.proposedSlots[0])
-					? { reviewerProposedSlot: consultationMeetingIso }
-					: !isConsultation && reviewerProposedSlot
-						? { reviewerProposedSlot }
-						: {}),
+				clientTimeDecision,
 				notes: notes.trim() || undefined,
 				lineItems: [],
 				consultationFeePhp: feePhp,
@@ -1044,7 +1042,7 @@ export function SendReviewQuoteDialog({
 		<>
 			<Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
 				<DialogContent className="flex max-h-[90vh] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
-					<div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-6 py-5">
+				<div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-6 py-5">
 						<DialogHeader className="space-y-2 pb-1 text-left">
 							<DialogTitle className="text-lg">{draft?.title ?? "Send quote"}</DialogTitle>
 							<DialogDescription className="leading-relaxed">
@@ -1197,7 +1195,7 @@ export function SendReviewQuoteDialog({
 													>
 														<div className="flex items-start justify-between gap-3 border-b pb-3">
 															<div className="min-w-0 space-y-1">
-																<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+											<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 																	Document {index + 1}
 																</p>
 																<p className="truncate text-sm font-medium" title={line.label}>
