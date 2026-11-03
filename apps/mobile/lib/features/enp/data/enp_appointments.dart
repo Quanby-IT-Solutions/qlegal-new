@@ -154,6 +154,25 @@ List<EnpRecord> filterReviews(
   }).toList();
 }
 
+/// The Sessions tab reads newest first: latest schedule on top, the later booking first
+/// on a tie (MQA-10, 11/3). The server is asked for that order too, so the pages follow
+/// it; this keeps a page in order on a server that does not know the parameter yet.
+List<EnpRecord> sessionsNewestFirst(List<EnpRecord> rows) {
+  DateTime when(EnpRecord r, String key) =>
+      DateTime.tryParse(r.text(key)) ?? DateTime.fromMillisecondsSinceEpoch(0);
+  final sorted = [...rows]
+    ..sort((a, b) {
+      final scheduled = when(
+        b,
+        'scheduledAt',
+      ).compareTo(when(a, 'scheduledAt'));
+      if (scheduled != 0) return scheduled;
+      final created = when(b, 'createdAt').compareTo(when(a, 'createdAt'));
+      return created != 0 ? created : a.id.compareTo(b.id);
+    });
+  return sorted;
+}
+
 /// Mirrors the web session list: shared REN schedules get one parent row;
 /// split schedules show individual child meetings.
 List<EnpRecord> sessionsForDisplay(List<EnpRecord> rows) {
@@ -322,6 +341,7 @@ class EnpAppointmentsClient {
               'page': page,
               'limit': 20,
               'excludeInPersonQuicksign': true,
+              'order': 'newest',
               if (status != 'all') 'status': status,
             },
           )).data

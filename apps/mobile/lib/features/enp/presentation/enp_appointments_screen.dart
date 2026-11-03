@@ -178,7 +178,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
         rows.sort((a, b) => b.text('createdAt').compareTo(a.text('createdAt')));
       } else if (_tab == 0) {
         final result = await _api.sessions(page: _page, status: _status);
-        rows = sessionsForDisplay(result.items);
+        rows = sessionsNewestFirst(sessionsForDisplay(result.items));
         counts = result.counts;
         pages = result.totalPages;
       } else {

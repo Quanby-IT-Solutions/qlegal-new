@@ -31,6 +31,17 @@ void main() {
     appointmentsModuleEnabled: true,
   );
 
+  Map<String, Object?> session(String id, String scheduledAt) =>
+      <String, Object?>{
+        'id': id,
+        'clientName': 'Client $id',
+        'status': 'confirmed',
+        'scheduledAt': scheduledAt,
+        'createdAt': '2026-10-01T00:00:00Z',
+        'sessionMode': 'remote',
+        'notarizationType': 'acknowledgment',
+      };
+
   /// A backend that answers the lists, and records the Sessions query it was sent.
   Dio backend({
     List<Object?> sessions = const <Object?>[],
@@ -146,6 +157,55 @@ void main() {
             tester.getTopLeft(tabLabel(l10n.enpApptsInPersonSession)).dx,
         isTrue,
       );
+    });
+  });
+
+  group('Sessions order', () {
+    testWidgets('the latest schedule is listed first and the server is asked '
+        'for newest first', (WidgetTester tester) async {
+      final List<Map<String, dynamic>> queries = <Map<String, dynamic>>[];
+      await pumpAppointments(
+        tester,
+        backend(
+          // The order the server sent before: oldest schedule first.
+          sessions: <Object?>[
+            session('Old', '2026-10-01T08:00:00Z'),
+            session('Mid', '2026-10-15T08:00:00Z'),
+            session('New', '2026-11-03T08:00:00Z'),
+          ],
+          sessionQueries: queries,
+        ),
+      );
+      final AppL10n l10n = await AppL10n.delegate.load(const Locale('en'));
+      await tester.tap(tabLabel(l10n.enpApptsSessions));
+      await tester.pumpAndSettle();
+      final double newTop = tester
+          .getTopLeft(find.textContaining('Client New '))
+          .dy;
+      final double midTop = tester
+          .getTopLeft(find.textContaining('Client Mid '))
+          .dy;
+      final double oldTop = tester
+          .getTopLeft(find.textContaining('Client Old '))
+          .dy;
+      expect(newTop < midTop && midTop < oldTop, isTrue);
+      expect(queries.last['order'], 'newest');
+    });
+
+    test('a tie on the schedule puts the later booking first', () {
+      final List<EnpRecord> rows = sessionsNewestFirst(<EnpRecord>[
+        EnpRecord(<String, dynamic>{
+          'id': 'a',
+          'scheduledAt': '2026-11-03T08:00:00Z',
+          'createdAt': '2026-10-01T00:00:00Z',
+        }),
+        EnpRecord(<String, dynamic>{
+          'id': 'b',
+          'scheduledAt': '2026-11-03T08:00:00Z',
+          'createdAt': '2026-10-02T00:00:00Z',
+        }),
+      ]);
+      expect(rows.map((EnpRecord r) => r.id), <String>['b', 'a']);
     });
   });
 
