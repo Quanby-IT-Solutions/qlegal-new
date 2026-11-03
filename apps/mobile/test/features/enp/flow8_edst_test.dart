@@ -13,7 +13,11 @@ import 'package:mobile/features/enp/presentation/enp_quote_sheet.dart';
 /// and moves with it (`adjustQuotedFeePhpForEdstAmount`). Today's staging drops both fields
 /// and still raises a fee below ₱30 a stamp itself.
 void main() {
-  Future<void> mount(WidgetTester tester, {int fee = 500}) async {
+  Future<void> mount(
+    WidgetTester tester, {
+    int fee = 500,
+    String act = 'oath_affirmation',
+  }) async {
     await tester.binding.setSurfaceSize(const Size(402, 874));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
@@ -34,6 +38,7 @@ void main() {
                 'displayName': 'f1.pdf',
                 'documentType': 'Deed of Sale',
                 'feePhp': fee,
+                'notarizationType': act,
                 'edstCount': 0,
               },
             ],
@@ -109,5 +114,50 @@ void main() {
       tester.widget<TextFormField>(find.byKey(atc)).controller!.text,
       'ds114',
     );
+  });
+
+  // `dev` refuses an acknowledgment or a jurat line without a stamp ("Acknowledgment and
+  // Jurat quotes require at least 1 eDST stamp."), and web opens such a line at one.
+  bool removeEnabled(WidgetTester tester) =>
+      tester
+          .widget<IconButton>(
+            find.ancestor(
+              of: find.byIcon(Icons.remove).first,
+              matching: find.byType(IconButton),
+            ),
+          )
+          .onPressed !=
+      null;
+
+  for (final String act in <String>['acknowledgment', 'jurat']) {
+    testWidgets('$act opens at one stamp that cannot be removed', (
+      WidgetTester tester,
+    ) async {
+      await mount(tester, act: act);
+      expect(find.byKey(amount), findsOneWidget);
+      expect(find.byKey(atc), findsOneWidget);
+      expect(removeEnabled(tester), isFalse);
+      await addStamp(tester);
+      expect(removeEnabled(tester), isTrue);
+    });
+  }
+
+  testWidgets('changing the act to acknowledgment raises the count to one', (
+    WidgetTester tester,
+  ) async {
+    await mount(tester);
+    expect(find.byKey(amount), findsNothing);
+    expect(removeEnabled(tester), isFalse);
+
+    final Finder field = find.text('Oath / Affirmation').first;
+    await tester.ensureVisible(field);
+    await tester.tap(field);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Acknowledgment').last);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(amount), findsOneWidget);
+    expect(find.byKey(atc), findsOneWidget);
+    expect(removeEnabled(tester), isFalse);
   });
 }

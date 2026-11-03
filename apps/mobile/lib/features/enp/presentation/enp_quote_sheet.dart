@@ -21,6 +21,13 @@ const notarialActKeys = <String>[
   'signature_witnessing',
 ];
 
+/// The fewest eDST stamps a quote line for [act] may carry (FLOW-8): an acknowledgment
+/// and a jurat need at least one (`minEdstCountForNotarialAct` on `dev`, which refuses
+/// such a line without one: "Acknowledgment and Jurat quotes require at least 1 eDST
+/// stamp."). Every other act may carry none.
+int minEdstStampsFor(String act) =>
+    act == 'acknowledgment' || act == 'jurat' ? 1 : 0;
+
 /// What the user reads for a notarial act (PAL-131); the wire value is the key.
 String notarialActLabel(AppL10n l10n, String key) => switch (key) {
   'acknowledgment' => l10n.enpQuoteAcknowledgment,
@@ -110,7 +117,7 @@ class _QuoteLine {
     : fee = TextEditingController(text: '${file['feePhp'] ?? 0}'),
       remarks = TextEditingController(),
       instrument = TextEditingController(text: '${file['documentType'] ?? ''}'),
-      stamps = TextEditingController(text: '${file['edstCount'] ?? 0}'),
+      stamps = TextEditingController(text: '${_seedStamps(file)}'),
       edstAmount = TextEditingController(
         text: file['edstAmountPhp'] == null ? '' : '${file['edstAmountPhp']}',
       ),
@@ -130,6 +137,13 @@ class _QuoteLine {
                 ['enp', 'principal'];
   final Map<String, dynamic> file;
   final TextEditingController fee, instrument, stamps;
+
+  /// The stamps a line opens with: what the request carries, raised to the act's
+  /// least, so an acknowledgment or a jurat starts at one stamp as web seeds it (FLOW-8).
+  static int _seedStamps(Map<String, dynamic> file) => math.max(
+    (file['edstCount'] as num?)?.toInt() ?? 0,
+    minEdstStampsFor(file['notarizationType'] as String? ?? 'acknowledgment'),
+  );
 
   /// What was paid for the stamps, and the BIR ATC code (FLOW-8). Asked only when stamps
   /// are attached; the server on `dev` requires both then, and no longer assumes ₱30 each.
@@ -889,7 +903,7 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
           children: [
             IconButton(
               tooltip: context.l10n.enpQuoteRemoveStamp,
-              onPressed: _sending || count <= 0
+              onPressed: _sending || count <= minEdstStampsFor(line.act)
                   ? null
                   : () => change(count - 1),
               icon: const Icon(Icons.remove),
@@ -1172,6 +1186,15 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                                       ? null
                                       : (v) => setState(() {
                                           l.act = v!;
+                                          // As web does: an act that needs a stamp
+                                          // raises the count to it (FLOW-8).
+                                          final least = minEdstStampsFor(v);
+                                          if ((int.tryParse(l.stamps.text) ??
+                                                  0) <
+                                              least) {
+                                            l.stamps.text = '$least';
+                                            _edstAmountChanged(l);
+                                          }
                                           // As web does: a jurat is live, and a mode the
                                           // notary did not choose is not confirmed.
                                           if (v == 'jurat' &&

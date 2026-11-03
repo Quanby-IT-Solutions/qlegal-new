@@ -17,6 +17,8 @@ void main() {
     'displayName': '$id.pdf',
     'documentType': 'Affidavit of Loss',
     'feePhp': fee,
+    // An act that needs no eDST stamp, so the line can carry none (FLOW-8).
+    'notarizationType': 'oath_affirmation',
     'edstCount': 0,
   };
 
