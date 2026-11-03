@@ -7890,6 +7890,24 @@ abstract class AppL10n {
   /// **'Back to Home'**
   String get delBackToHome;
 
+  /// Completion screen title when the notary opens their own sealed session (MQA-10). The client wording (delCompletedTitle) speaks to the signer.
+  ///
+  /// In en, this message translates to:
+  /// **'This document has been notarized'**
+  String get delCompletedTitleNotary;
+
+  /// Completion screen body for the notary (MQA-10), in place of the client's 'A copy has been saved to your documents.'
+  ///
+  /// In en, this message translates to:
+  /// **'You can read, download or share the sealed copy here.'**
+  String get delCompletedBodyNotary;
+
+  /// Completion screen: the notary's way back, to the appointments they opened the session from (MQA-10).
+  ///
+  /// In en, this message translates to:
+  /// **'Back to appointments'**
+  String get delBackToAppointments;
+
   /// DEL-1 / FR-DEL-02 — the document view heading. Developer-authored pending the Copy Deck.
   ///
   /// In en, this message translates to:

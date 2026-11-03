@@ -4681,6 +4681,16 @@ class AppL10nEn extends AppL10n {
   String get delBackToHome => 'Back to Home';
 
   @override
+  String get delCompletedTitleNotary => 'This document has been notarized';
+
+  @override
+  String get delCompletedBodyNotary =>
+      'You can read, download or share the sealed copy here.';
+
+  @override
+  String get delBackToAppointments => 'Back to appointments';
+
+  @override
   String get delDocumentTitle => 'Your notarized document';
 
   @override
@@ -14914,6 +14924,17 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get delBackToHome => '«Báçķ ţô Ĥômé ng ang»';
+
+  @override
+  String get delCompletedTitleNotary =>
+      '«Ţĥîš ðôçûméñţ ĥáš bééñ ñôţářîžéð ng ang mga sa»';
+
+  @override
+  String get delCompletedBodyNotary =>
+      '«Ÿôû çáñ řéáð, ðôŵñļôáð ôř šĥářé ţĥé šéáļéð çôpÿ ĥéřé. ng ang mga sa ay at ito»';
+
+  @override
+  String get delBackToAppointments => '«Báçķ ţô áppôîñţméñţš ng ang mga»';
 
   @override
   String get delDocumentTitle => '«Ÿôûř ñôţářîžéð ðôçûméñţ ng ang mga»';

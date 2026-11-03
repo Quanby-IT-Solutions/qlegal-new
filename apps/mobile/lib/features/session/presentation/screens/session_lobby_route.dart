@@ -1012,6 +1012,11 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
 
   @override
   Widget build(BuildContext context) {
+    // The notary opening their own sealed session gets the notary's completion words
+    // (MQA-10, iOS 11/3): the client's say a copy was saved to "your documents".
+    final String? enpId = _appointment?.enpId;
+    final bool viewerIsNotary =
+        enpId != null && enpId == ref.read(currentUserProvider)?.id;
     // **The pass can arrive from outside this screen** (`WN-278`). `DailyLivenessGate`
     // settles the hosted attempt wherever the user returns to, and Settings can run the
     // check while a lobby is still on the stack underneath. Listening keeps the row and
@@ -1146,7 +1151,12 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
                 // sending a copy to someone is the client's own errand rather than a second
                 // name for opening their own document.
                 onShare: () => _shareEndedDocument(),
-                onBackToHome: () => context.go(AppRoutes.documents),
+                forNotary: viewerIsNotary,
+                onBackToHome: () => viewerIsNotary
+                    ? (context.canPop()
+                          ? context.pop()
+                          : context.go(AppRoutes.enpAppointments))
+                    : context.go(AppRoutes.documents),
                 // Shown from the moment the file is, and under the same condition — a
                 // document that can be read is never one whose key is hidden.
                 documentPassword:

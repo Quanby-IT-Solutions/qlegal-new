@@ -5984,6 +5984,18 @@
   "@delBackToHome": {
     "description": "DEL-1 — verbatim from Annex A-2 screen 9."
   },
+  "delCompletedTitleNotary": "This document has been notarized",
+  "@delCompletedTitleNotary": {
+    "description": "Completion screen title when the notary opens their own sealed session (MQA-10). The client wording (delCompletedTitle) speaks to the signer."
+  },
+  "delCompletedBodyNotary": "You can read, download or share the sealed copy here.",
+  "@delCompletedBodyNotary": {
+    "description": "Completion screen body for the notary (MQA-10), in place of the client's 'A copy has been saved to your documents.'"
+  },
+  "delBackToAppointments": "Back to appointments",
+  "@delBackToAppointments": {
+    "description": "Completion screen: the notary's way back, to the appointments they opened the session from (MQA-10)."
+  },
   "delDocumentTitle": "Your notarized document",
   "@delDocumentTitle": {
     "description": "DEL-1 / FR-DEL-02 — the document view heading. Developer-authored pending the Copy Deck."

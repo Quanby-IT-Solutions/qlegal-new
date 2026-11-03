@@ -22,7 +22,13 @@ class CompletionScreen extends StatelessWidget {
     this.documentPassword,
     this.documentPasswordCopied = false,
     this.onCopyDocumentPassword,
+    this.forNotary = false,
   });
+
+  /// The notary opening their own sealed session (MQA-10, iOS 11/3). The client words
+  /// ("A copy has been saved to your documents", "Back to Home") are Annex A-2's for the
+  /// signer; the notary gets their own, and their way back is to the appointments.
+  final bool forNotary;
 
   /// Whether the document can be viewed at all yet.
   ///
@@ -124,14 +130,18 @@ class CompletionScreen extends StatelessWidget {
                           Semantics(
                             header: true,
                             child: Text(
-                              l10n.delCompletedTitle,
+                              forNotary
+                                  ? l10n.delCompletedTitleNotary
+                                  : l10n.delCompletedTitle,
                               style: theme.textTheme.headlineSmall,
                               textAlign: TextAlign.center,
                             ),
                           ),
                           const SizedBox(height: AppSpacing.xs),
                           Text(
-                            l10n.delCompletedBody,
+                            forNotary
+                                ? l10n.delCompletedBodyNotary
+                                : l10n.delCompletedBody,
                             style: theme.textTheme.bodyMedium,
                             textAlign: TextAlign.center,
                           ),
@@ -207,7 +217,9 @@ class CompletionScreen extends StatelessWidget {
                       const SizedBox(height: AppSpacing.md),
                     ],
                     QButton.tertiary(
-                      label: l10n.delBackToHome,
+                      label: forNotary
+                          ? l10n.delBackToAppointments
+                          : l10n.delBackToHome,
                       onPressed: onBackToHome,
                       fullWidth: true,
                       analyticsAction: 'delivery_back_to_home',
