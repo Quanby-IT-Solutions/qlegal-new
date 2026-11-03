@@ -244,6 +244,31 @@ export const SetScpEnbSubmitScheduleSchema = z.object({
 })
 export type SetScpEnbSubmitSchedule = z.infer<typeof SetScpEnbSubmitScheduleSchema>
 
+const BookYearKeySchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/)
+
+/** Super-admin filter for who already emailed / uploaded a monthly book. */
+export const ListAdminMonthlyBookSubmissionsSchema = z.object({
+	/** Calendar book key: YYYY-MM (book number = month). */
+	bookYearKey: BookYearKeySchema,
+})
+export type ListAdminMonthlyBookSubmissions = z.infer<typeof ListAdminMonthlyBookSubmissionsSchema>
+
+export const AdminMonthlyBookSubmissionSchema = z.object({
+	enpUserId: z.string(),
+	name: z.string(),
+	email: z.string().nullable(),
+	commissionNumber: z.string().nullable(),
+	bookYearKey: BookYearKeySchema,
+	bookLabel: z.string(),
+	entryCount: z.number().int().nonnegative(),
+	/** ISO timestamp when the book PDF was emailed to ENF accreditation. */
+	emailedAt: z.string().nullable(),
+	scpStatus: z.enum(["submitted", "failed", "skipped"]).nullable(),
+	scpSubmittedAt: z.string().nullable(),
+	scpMessage: z.string().nullable(),
+})
+export type AdminMonthlyBookSubmission = z.infer<typeof AdminMonthlyBookSubmissionSchema>
+
 /** Deployment-level facts printed on the notarial register export. */
 export const RegistryExportContextSchema = z.object({
 	/** ENF accreditation number — the Supreme Court Notary Facility Number (NFN). */

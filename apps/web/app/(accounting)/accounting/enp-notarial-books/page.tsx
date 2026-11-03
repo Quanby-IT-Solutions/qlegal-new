@@ -12,7 +12,7 @@ export default function AccountingEnpNotarialBooksPage() {
 		<div className="space-y-6">
 			<PageHeader
 				title="ENP notarial books"
-				description="Open each Electronic Notary Public's book of account and export the same ledger they print. Use this with ENP Qredit usage to reconcile session charges against completed, incomplete, and void entries."
+				description="See which ENPs already submitted each monthly book, then open a ledger and export the same register they print. Use this with ENP Qredit usage to reconcile session charges against completed, incomplete, and void entries."
 			/>
 			<AdminEnpNotarialBooksContent />
 		</div>

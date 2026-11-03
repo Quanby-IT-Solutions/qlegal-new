@@ -211,6 +211,16 @@ export class RegistryController {
 		})
 	}
 
+	@Implement(v1.registry.listAdminMonthlyBookSubmissions)
+	async listAdminMonthlyBookSubmissions(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.registry.listAdminMonthlyBookSubmissions).handler(
+			async ({ input, context }) => {
+				assertEnpBookReader(req, session, context)
+				return this.service.listAdminMonthlyBookSubmissions(input.bookYearKey)
+			}
+		)
+	}
+
 	@Implement(v1.registry.getAdminEnpBook)
 	async getAdminEnpBook(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.registry.getAdminEnpBook).handler(async ({ input, context }) => {
