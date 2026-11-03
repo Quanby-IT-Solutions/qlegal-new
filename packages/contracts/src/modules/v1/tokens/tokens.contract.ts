@@ -7,6 +7,9 @@ import {
 	AdminLiftPostpaidSuspensionResultSchema,
 	AdminListPostpaidReloadRequestsInputSchema,
 	AdminListPostpaidReloadRequestsResultSchema,
+	AdminExportEnpPostpaidStatementInputSchema,
+	AdminListEnpPostpaidPeriodsInputSchema,
+	AdminListEnpPostpaidUsageInputSchema,
 	AdminListPostpaidStatementsInputSchema,
 	AdminListPostpaidStatementsResultSchema,
 	AdminListPostpaidWaiveRequestsInputSchema,
@@ -173,7 +176,7 @@ export const tokensContract = {
 		.route({
 			method: "GET",
 			path: "/tokens/admin/external-purchases",
-			summary: "Super admin: list Qredit purchases paid by bank transfer to Quanby",
+			summary: "List Qredit purchases paid by bank transfer to Quanby (super_admin, accounting)",
 			tags: ["Tokens"],
 		})
 		.input(AdminListExternalTokenPurchasesInputSchema)
@@ -184,7 +187,7 @@ export const tokensContract = {
 			method: "POST",
 			path: "/tokens/admin/external-purchases/{paymentIntentId}/confirm",
 			summary:
-				"Super admin: confirm a bank transfer (Qredit credit, or record pesos toward a postpaid statement)",
+				"Confirm a bank transfer — Qredit credit or pesos toward a postpaid statement (super_admin, accounting)",
 			tags: ["Tokens"],
 		})
 		.input(ConfirmExternalTokenPurchaseInputSchema)
@@ -194,7 +197,7 @@ export const tokensContract = {
 		.route({
 			method: "POST",
 			path: "/tokens/admin/external-purchases/{paymentIntentId}/reject",
-			summary: "Super admin: reject the proof of a bank-transfer Qredit purchase",
+			summary: "Reject the proof of a bank-transfer Qredit purchase (super_admin, accounting)",
 			tags: ["Tokens"],
 		})
 		.input(RejectExternalTokenPurchaseInputSchema)
@@ -288,6 +291,46 @@ export const tokensContract = {
 		})
 		.input(AdminListPostpaidStatementsInputSchema)
 		.output(AdminListPostpaidStatementsResultSchema),
+
+	adminListEnpPostpaidPeriods: oc
+		.route({
+			method: "GET",
+			path: "/admin/postpaid/enp/{userId}/periods",
+			summary: "Monthly postpaid periods for one ENP (super_admin, accounting)",
+			tags: ["Tokens", "Admin"],
+		})
+		.input(AdminListEnpPostpaidPeriodsInputSchema)
+		.output(ListPostpaidStatementsResultSchema),
+
+	adminListEnpPostpaidUsage: oc
+		.route({
+			method: "GET",
+			path: "/admin/postpaid/enp/{userId}/usage",
+			summary: "Itemized postpaid usage for one ENP period (super_admin, accounting)",
+			tags: ["Tokens", "Admin"],
+		})
+		.input(AdminListEnpPostpaidUsageInputSchema)
+		.output(ListPostpaidUsageResultSchema),
+
+	adminExportEnpPostpaidStatement: oc
+		.route({
+			method: "GET",
+			path: "/admin/postpaid/enp/{userId}/statements/{statementId}/export",
+			summary: "ENP postpaid invoice CSV for accounting (super_admin, accounting)",
+			tags: ["Tokens", "Admin"],
+		})
+		.input(AdminExportEnpPostpaidStatementInputSchema)
+		.output(ExportPostpaidStatementResultSchema),
+
+	adminExportEnpPostpaidStatementPdf: oc
+		.route({
+			method: "GET",
+			path: "/admin/postpaid/enp/{userId}/statements/{statementId}/export.pdf",
+			summary: "ENP postpaid invoice PDF for accounting (super_admin, accounting)",
+			tags: ["Tokens", "Admin"],
+		})
+		.input(AdminExportEnpPostpaidStatementInputSchema)
+		.output(ExportPostpaidStatementPdfResultSchema),
 
 	adminVoidPostpaidStatement: oc
 		.route({

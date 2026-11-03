@@ -409,19 +409,63 @@ export function usePostpaidStatementsQuery(enabled = true, limit = 12, offset = 
 	})
 }
 
+/** Accounting/admin: monthly periods for a target ENP personal wallet. */
+export function useAdminEnpPostpaidPeriodsQuery(enpUserId: string | null, limit = 24) {
+	const userId = enpUserId?.trim() || null
+	return useQuery({
+		queryKey: [...POSTPAID_QUERY_KEY, "admin-enp-periods", userId, limit],
+		enabled: Boolean(userId),
+		staleTime: 30_000,
+		queryFn: async () =>
+			tokensApi().adminListEnpPostpaidPeriods({
+				userId,
+				limit,
+				offset: 0,
+			}) as Promise<ListPostpaidStatementsResult>,
+	})
+}
+
 /** Itemized usage; omit both ids for the current open month. */
 export function usePostpaidUsageQuery(
 	selection: { statementId?: string | null; periodKey?: string | null },
-	limit = 25
+	limit = 25,
+	enabled = true
 ) {
 	const statementId = selection.statementId?.trim() || null
 	const periodKey = !statementId ? selection.periodKey?.trim() || null : null
 	const selectionKey = statementId ? `statement:${statementId}` : periodKey ? `usage:${periodKey}` : "current"
 	return useInfiniteQuery({
 		queryKey: [...POSTPAID_QUERY_KEY, "usage", selectionKey, limit],
+		enabled,
 		initialPageParam: null as string | null,
 		queryFn: async ({ pageParam }) =>
 			tokensApi().listPostpaidUsage({
+				limit,
+				...(statementId ? { statementId } : {}),
+				...(periodKey ? { periodKey } : {}),
+				...(pageParam ? { cursor: pageParam } : {}),
+			}) as Promise<ListPostpaidUsageResult>,
+		getNextPageParam: lastPage => lastPage.nextCursor,
+	})
+}
+
+/** Accounting/admin: itemized usage for a target ENP. */
+export function useAdminEnpPostpaidUsageQuery(
+	enpUserId: string | null,
+	selection: { statementId?: string | null; periodKey?: string | null },
+	limit = 25
+) {
+	const userId = enpUserId?.trim() || null
+	const statementId = selection.statementId?.trim() || null
+	const periodKey = !statementId ? selection.periodKey?.trim() || null : null
+	const selectionKey = statementId ? `statement:${statementId}` : periodKey ? `usage:${periodKey}` : "current"
+	return useInfiniteQuery({
+		queryKey: [...POSTPAID_QUERY_KEY, "admin-enp-usage", userId, selectionKey, limit],
+		enabled: Boolean(userId),
+		initialPageParam: null as string | null,
+		queryFn: async ({ pageParam }) =>
+			tokensApi().adminListEnpPostpaidUsage({
+				userId,
 				limit,
 				...(statementId ? { statementId } : {}),
 				...(periodKey ? { periodKey } : {}),
@@ -448,6 +492,28 @@ export async function fetchPostpaidStatementPdf(
 		filename: string
 		pdfBase64: string
 	}
+	return buildPostpaidInvoicePdfPreview(result.filename, result.pdfBase64)
+}
+
+export async function fetchAdminEnpPostpaidStatementCsv(
+	enpUserId: string,
+	statementId: string
+): Promise<PostpaidInvoicePreview> {
+	const result = (await tokensApi().adminExportEnpPostpaidStatement({
+		userId: enpUserId,
+		statementId,
+	})) as { filename: string; csv: string }
+	return buildPostpaidInvoiceCsvPreview(result.filename, result.csv)
+}
+
+export async function fetchAdminEnpPostpaidStatementPdf(
+	enpUserId: string,
+	statementId: string
+): Promise<PostpaidInvoicePreview> {
+	const result = (await tokensApi().adminExportEnpPostpaidStatementPdf({
+		userId: enpUserId,
+		statementId,
+	})) as { filename: string; pdfBase64: string }
 	return buildPostpaidInvoicePdfPreview(result.filename, result.pdfBase64)
 }
 

@@ -42,8 +42,12 @@ import { Textarea } from "@/core/components/ui/textarea"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 
 import {
+	fetchAdminEnpPostpaidStatementCsv,
+	fetchAdminEnpPostpaidStatementPdf,
 	fetchPostpaidStatementCsv,
 	fetchPostpaidStatementPdf,
+	useAdminEnpPostpaidPeriodsQuery,
+	useAdminEnpPostpaidUsageQuery,
 	useCancelPostpaidWaiveRequestMutation,
 	useCreatePostpaidWaiveRequestMutation,
 	usePostpaidRealtimeSync,
@@ -116,10 +120,18 @@ function waiveStatusBadge(status: PostpaidUsageItem["waiveStatus"]) {
 export function PostpaidUsageBreakdown({
 	initialStatementId,
 	initialPeriodKey,
+	mode = "self",
+	enpUserId = null,
 }: {
 	initialStatementId: string | null
 	initialPeriodKey?: string | null
+	/** `admin` = Accounting/Admin read-only view for another ENP. */
+	mode?: "self" | "admin"
+	/** Required when `mode="admin"`. */
+	enpUserId?: string | null
 }) {
+	const isAdmin = mode === "admin"
+	const adminUserId = isAdmin ? (enpUserId?.trim() || null) : null
 	const router = useRouter()
 	const pathname = usePathname()
 	const [statementId, setStatementId] = React.useState<string | null>(initialStatementId)
@@ -130,10 +142,14 @@ export function PostpaidUsageBreakdown({
 	const [preview, setPreview] = React.useState<PostpaidInvoicePreview | null>(null)
 	const [waiveItem, setWaiveItem] = React.useState<PostpaidUsageItem | null>(null)
 
-	const summaryQ = usePostpaidSummaryQuery()
-	const statementsQ = usePostpaidStatementsQuery(true, 24)
-	const usageQ = usePostpaidUsageQuery({ statementId, periodKey })
-	usePostpaidRealtimeSync(summaryQ.data?.enabled === true)
+	const summaryQ = usePostpaidSummaryQuery(!isAdmin)
+	const selfStatementsQ = usePostpaidStatementsQuery(!isAdmin, 24)
+	const adminPeriodsQ = useAdminEnpPostpaidPeriodsQuery(adminUserId, 24)
+	const statementsQ = isAdmin ? adminPeriodsQ : selfStatementsQ
+	const selfUsageQ = usePostpaidUsageQuery({ statementId, periodKey }, 25, !isAdmin)
+	const adminUsageQ = useAdminEnpPostpaidUsageQuery(adminUserId, { statementId, periodKey })
+	const usageQ = isAdmin ? adminUsageQ : selfUsageQ
+	usePostpaidRealtimeSync(!isAdmin && summaryQ.data?.enabled === true)
 	const cancelWaiveM = useCancelPostpaidWaiveRequestMutation()
 
 	const firstPage = usageQ.data?.pages[0]
@@ -160,12 +176,13 @@ export function PostpaidUsageBreakdown({
 			? (periods.find(p => p.kind === "usage" && p.id === periodKey)?.periodLabel ??
 				firstPage?.periodLabel ??
 				"Usage")
-			: `This month (unbilled)${summaryQ.data ? ` · ${summaryQ.data.currentPeriodLabel}` : ""}`
+			: `This month (unbilled)${!isAdmin && summaryQ.data ? ` · ${summaryQ.data.currentPeriodLabel}` : firstPage?.periodLabel ? ` · ${firstPage.periodLabel}` : ""}`
 
 	function selectPeriod(value: string | null) {
 		const next = parsePeriodSelectValue(value)
 		setStatementId(next.statementId)
 		setPeriodKey(next.periodKey)
+		if (isAdmin) return
 		const href = next.statementId
 			? postpaidUsageHref(next.statementId)
 			: next.periodKey
@@ -178,7 +195,10 @@ export function PostpaidUsageBreakdown({
 		if (!statementId) return
 		setLoadingFormat("csv")
 		try {
-			const next = await fetchPostpaidStatementCsv(statementId)
+			const next =
+				isAdmin && adminUserId
+					? await fetchAdminEnpPostpaidStatementCsv(adminUserId, statementId)
+					: await fetchPostpaidStatementCsv(statementId)
 			if (next.format !== "csv") return
 			downloadPostpaidInvoiceCsvFile(next.filename, next.csv)
 			toast.success("CSV downloaded")
@@ -193,7 +213,11 @@ export function PostpaidUsageBreakdown({
 		if (!statementId) return
 		setLoadingFormat("pdf")
 		try {
-			setPreview(await fetchPostpaidStatementPdf(statementId))
+			setPreview(
+				isAdmin && adminUserId
+					? await fetchAdminEnpPostpaidStatementPdf(adminUserId, statementId)
+					: await fetchPostpaidStatementPdf(statementId)
+			)
 		} catch (err) {
 			toast.error(getOrpcMutationErrorMessage(err, "Could not open the PDF invoice."))
 		} finally {
@@ -230,12 +254,14 @@ export function PostpaidUsageBreakdown({
 					</Select>
 				</div>
 				<div className="flex flex-wrap gap-2">
-					<Link
-						href={"/profile?focus=tokens" as Route}
-						className="text-muted-foreground self-center text-sm underline-offset-4 hover:underline"
-					>
-						Back to Qredits
-					</Link>
+					{!isAdmin ? (
+						<Link
+							href={"/profile?focus=tokens" as Route}
+							className="text-muted-foreground self-center text-sm underline-offset-4 hover:underline"
+						>
+							Back to Qredits
+						</Link>
+					) : null}
 					{statementId ? (
 						<>
 							<Button
@@ -281,7 +307,7 @@ export function PostpaidUsageBreakdown({
 				</div>
 			</div>
 
-			{summaryQ.data?.suspended ? (
+			{!isAdmin && summaryQ.data?.suspended ? (
 				<p className="text-destructive text-sm" role="alert">
 					Postpaid billing is paused because a statement is overdue. New spends need Qredits in your
 					balance until it&apos;s paid.
@@ -311,7 +337,9 @@ export function PostpaidUsageBreakdown({
 										? statement.amountPhp
 										: isFreeOnlyPeriod
 											? firstPage.totalPhp
-											: (summaryQ.data?.unbilledTotalPhp ?? firstPage.totalPhp)
+											: (isAdmin
+													? firstPage.totalPhp
+													: (summaryQ.data?.unbilledTotalPhp ?? firstPage.totalPhp))
 								)}
 							</span>
 						</p>
@@ -398,7 +426,7 @@ export function PostpaidUsageBreakdown({
 									<TableHead className="text-right">Postpaid</TableHead>
 									<TableHead className="text-right">Amount</TableHead>
 									<TableHead className="text-right">Free Qredits</TableHead>
-									<TableHead className="text-right">Actions</TableHead>
+									{!isAdmin ? <TableHead className="text-right">Actions</TableHead> : null}
 								</TableRow>
 							</TableHeader>
 							<TableBody>
@@ -445,36 +473,38 @@ export function PostpaidUsageBreakdown({
 													? formatQreditsLabel(item.coveredByBalanceTokens)
 													: "—"}
 											</TableCell>
-											<TableCell className="text-right">
-												{item.canRequestWaive ? (
-													<Button
-														type="button"
-														size="sm"
-														variant="outline"
-														onClick={() => setWaiveItem(item)}
-													>
-														Request waive
-													</Button>
-												) : item.waiveStatus === "pending" && item.waiveRequestId ? (
-													<Button
-														type="button"
-														size="sm"
-														variant="ghost"
-														disabled={cancelWaiveM.isPending}
-														onClick={() =>
-															cancelWaiveM.mutate(item.waiveRequestId!, {
-																onSuccess: () => toast.success("Waive request cancelled"),
-																onError: err =>
-																	toast.error(getOrpcMutationErrorMessage(err)),
-															})
-														}
-													>
-														{cancelWaiveM.isPending ? "Cancelling…" : "Cancel request"}
-													</Button>
-												) : (
-													<span className="text-muted-foreground text-xs">—</span>
-												)}
-											</TableCell>
+											{!isAdmin ? (
+												<TableCell className="text-right">
+													{item.canRequestWaive ? (
+														<Button
+															type="button"
+															size="sm"
+															variant="outline"
+															onClick={() => setWaiveItem(item)}
+														>
+															Request waive
+														</Button>
+													) : item.waiveStatus === "pending" && item.waiveRequestId ? (
+														<Button
+															type="button"
+															size="sm"
+															variant="ghost"
+															disabled={cancelWaiveM.isPending}
+															onClick={() =>
+																cancelWaiveM.mutate(item.waiveRequestId!, {
+																	onSuccess: () => toast.success("Waive request cancelled"),
+																	onError: err =>
+																		toast.error(getOrpcMutationErrorMessage(err)),
+																})
+															}
+														>
+															{cancelWaiveM.isPending ? "Cancelling…" : "Cancel request"}
+														</Button>
+													) : (
+														<span className="text-muted-foreground text-xs">—</span>
+													)}
+												</TableCell>
+											) : null}
 										</TableRow>
 									)
 								})}
@@ -506,10 +536,9 @@ export function PostpaidUsageBreakdown({
 				}}
 			/>
 
-			<PostpaidWaiveRequestDialog
-				item={waiveItem}
-				onClose={() => setWaiveItem(null)}
-			/>
+			{!isAdmin ? (
+				<PostpaidWaiveRequestDialog item={waiveItem} onClose={() => setWaiveItem(null)} />
+			) : null}
 		</div>
 	)
 }

@@ -37,7 +37,11 @@ import { db } from "@/common/database/database.client"
 
 import { mapEnpRow, type EnpJoinRow } from "./lib/map-enp-row"
 import {
-	BILLABLE_APPOINTMENT_STATUS,
+	qreditUsageBillableAt,
+	qreditUsageEndedSessionFilter,
+} from "@/modules/v1/tokens/lib/qredit-usage-billable"
+
+import {
 	mapQreditUsageItem,
 	QREDIT_USAGE_ENTRY_TYPES,
 	summarizeQreditUsage,
@@ -52,11 +56,7 @@ const usageWorkspace = alias(subOrgs, "usage_workspace")
 /** Client who booked the charged appointment. */
 const usageClient = alias(users, "usage_client")
 
-/**
- * Date a charge is billed on: the session date, so a fee paid ahead of a session lands in the
- * session's period; charges without a session use the time they were made.
- */
-const usageBillableAt = sql`coalesce(${appointments.scheduledAt}, ${clientTokenLedger.createdAt})`
+const usageBillableAt = qreditUsageBillableAt
 
 const usageEnpSelect = {
 	enpId: enpProfiles.userId,
@@ -394,10 +394,7 @@ export class ExternalApiService {
 			filters.push(eq(clientTokenLedger.userId, input.enpId))
 		}
 		if (!input.includeUnfinished) {
-			// Charges without an appointment (KYC, hearings, storage) always count.
-			filters.push(
-				or(isNull(appointments.id), eq(appointments.status, BILLABLE_APPOINTMENT_STATUS))!
-			)
+			filters.push(qreditUsageEndedSessionFilter())
 		}
 		if (input.subOrgId) {
 			// Materialized path `/rootId/childId`: the workspace itself or any descendant.
