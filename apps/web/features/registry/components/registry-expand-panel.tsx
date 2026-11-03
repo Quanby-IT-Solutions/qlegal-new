@@ -24,7 +24,7 @@ import { Textarea } from "@/core/components/ui/textarea"
 import { cn } from "@/core/lib/utils"
 import {
 	downloadNotarizedPdfFromApiUrl,
-	notarizedPdfOpenErrorMessage,
+	notifyNotarizedPdfOpenFailure,
 	registryNotarizedPdfFetchOptions,
 	viewNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
@@ -244,8 +244,7 @@ export function RegistryExpandPanel({
 			try {
 				await viewNotarizedPdfFromApiUrl(viewHref, registryNotarizedPdfFetchOptions)
 			} catch (e) {
-				const message = notarizedPdfOpenErrorMessage(e)
-				if (message) toast.error(message)
+				notifyNotarizedPdfOpenFailure(e)
 			} finally {
 				setOpeningPdf(false)
 			}
@@ -266,8 +265,7 @@ export function RegistryExpandPanel({
 					registryNotarizedPdfFetchOptions
 				)
 			} catch (e) {
-				const message = notarizedPdfOpenErrorMessage(e)
-				if (message) toast.error(message)
+				notifyNotarizedPdfOpenFailure(e)
 			} finally {
 				setOpeningPdf(false)
 			}

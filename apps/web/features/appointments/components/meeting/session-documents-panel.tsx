@@ -72,7 +72,7 @@ import {
 	downloadNotarizedPdfFromApiUrl,
 	fetchNotarizedPdfBlob,
 	invalidateNotarizedPdfClientCache,
-	notarizedPdfOpenErrorMessage,
+	notifyNotarizedPdfOpenFailure,
 	viewNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
 import { uploadAppointmentAttachmentFile } from "@/features/appointments/lib/upload-appointment-file"
@@ -813,8 +813,7 @@ function DocumentInstrumentCard({
 				timeoutMs: 45_000,
 			})
 		} catch (e) {
-			const message = notarizedPdfOpenErrorMessage(e)
-			if (message) toast.error(message)
+			notifyNotarizedPdfOpenFailure(e)
 		} finally {
 			setNotarizedPdfDownloading(false)
 		}
