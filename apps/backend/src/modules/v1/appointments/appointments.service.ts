@@ -1292,7 +1292,11 @@ export class AppointmentsService {
 				.select()
 				.from(appointments)
 				.where(listWhere)
-				.orderBy(appointments.scheduledAt, desc(appointments.createdAt))
+				.orderBy(
+					...(input.order === "newest"
+						? [desc(appointments.scheduledAt), desc(appointments.createdAt)]
+						: [appointments.scheduledAt, desc(appointments.createdAt)])
+				)
 				.limit(limit)
 				.offset(offset),
 			db.select({ total: count() }).from(appointments).where(listWhere),

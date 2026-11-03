@@ -263,6 +263,11 @@ export const ListAppointmentsInputSchema = PaginationInputSchema.extend({
 	excludeInPersonQuicksign: BooleanQueryParamSchema.optional(),
 	/** List appointments where the caller is the principal, even when the caller is an ENP. */
 	asPrincipal: BooleanQueryParamSchema.optional(),
+	/**
+	 * `newest` lists the latest schedule first (the mobile Sessions tab). Omitted, the list
+	 * keeps its earliest-schedule-first order, so existing callers are unchanged.
+	 */
+	order: z.enum(["oldest", "newest"]).optional(),
 })
 
 /** Per-status totals for inbox tabs (independent of the current page filter). */
