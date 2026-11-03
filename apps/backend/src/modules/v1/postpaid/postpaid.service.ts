@@ -1283,8 +1283,13 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 
 	private async workspaceFromCtx(ctx: QlegalSessionContext): Promise<string> {
 		if (ctx.activeSubOrgId?.trim()) return ctx.activeSubOrgId.trim()
+		return this.personalWorkspaceForUser(ctx.userId)
+	}
+
+	/** Personal wallet used by ENP self-serve View usage (no active firm workspace). */
+	private async personalWorkspaceForUser(userId: string): Promise<string> {
 		const { ensureClientPersonalSubOrgId } = await import("@/common/session/resolve-user-workspace")
-		return ensureClientPersonalSubOrgId(ctx.userId)
+		return ensureClientPersonalSubOrgId(userId)
 	}
 
 	async getSummary(ctx: QlegalSessionContext) {
@@ -1337,8 +1342,22 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 
 	async listStatements(ctx: QlegalSessionContext, input: { limit: number; offset: number }) {
 		const workspaceSubOrgId = await this.workspaceFromCtx(ctx)
+		return this.listStatementsForWallet(ctx.userId, workspaceSubOrgId, input)
+	}
+
+	/** Accounting/admin: periods for an ENP's personal postpaid wallet. */
+	async adminListEnpPeriods(input: { userId: string; limit: number; offset: number }) {
+		const workspaceSubOrgId = await this.personalWorkspaceForUser(input.userId)
+		return this.listStatementsForWallet(input.userId, workspaceSubOrgId, input)
+	}
+
+	private async listStatementsForWallet(
+		userId: string,
+		workspaceSubOrgId: string,
+		input: { limit: number; offset: number }
+	) {
 		const where = and(
-			eq(postpaidStatements.userId, ctx.userId),
+			eq(postpaidStatements.userId, userId),
 			eq(postpaidStatements.workspaceSubOrgId, workspaceSubOrgId)
 		)
 		const [rows, [totalRow], freeMonths] = await Promise.all([
@@ -1353,7 +1372,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				.select({ n: sql<number>`count(*)::int` })
 				.from(postpaidStatements)
 				.where(where),
-			this.loadFreeUsageMonths(ctx.userId, workspaceSubOrgId, input.limit + input.offset),
+			this.loadFreeUsageMonths(userId, workspaceSubOrgId, input.limit + input.offset),
 		])
 		const repaired = await Promise.all(rows.map(row => this.ensureStatementVat(row)))
 		const items = repaired.map(toStatementView)
@@ -1453,13 +1472,21 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 
 	private async loadOwnStatement(ctx: QlegalSessionContext, statementId: string) {
 		const workspaceSubOrgId = await this.workspaceFromCtx(ctx)
+		return this.loadStatementForWallet(ctx.userId, workspaceSubOrgId, statementId)
+	}
+
+	private async loadStatementForWallet(
+		userId: string,
+		workspaceSubOrgId: string,
+		statementId: string
+	) {
 		const [statement] = await db
 			.select()
 			.from(postpaidStatements)
 			.where(
 				and(
 					eq(postpaidStatements.id, statementId),
-					eq(postpaidStatements.userId, ctx.userId),
+					eq(postpaidStatements.userId, userId),
 					eq(postpaidStatements.workspaceSubOrgId, workspaceSubOrgId)
 				)
 			)
@@ -1674,8 +1701,38 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			limit: number
 		}
 	) {
+		const workspaceSubOrgId = await this.workspaceFromCtx(ctx)
+		return this.listUsageForWallet(ctx.userId, workspaceSubOrgId, input, {
+			allowWaiveRequests: true,
+		})
+	}
+
+	/** Accounting/admin: usage lines for an ENP's personal postpaid wallet (read-only). */
+	async adminListEnpUsage(input: {
+		userId: string
+		statementId?: string | null
+		periodKey?: string | null
+		cursor?: string | null
+		limit: number
+	}) {
+		const workspaceSubOrgId = await this.personalWorkspaceForUser(input.userId)
+		return this.listUsageForWallet(input.userId, workspaceSubOrgId, input, {
+			allowWaiveRequests: false,
+		})
+	}
+
+	private async listUsageForWallet(
+		userId: string,
+		workspaceSubOrgId: string,
+		input: {
+			statementId?: string | null
+			periodKey?: string | null
+			cursor?: string | null
+			limit: number
+		},
+		opts: { allowWaiveRequests: boolean }
+	) {
 		let statement: StatementRow | null = null
-		let workspaceSubOrgId: string
 		let periodStart: Date
 		let periodEnd: Date
 		let scope:
@@ -1684,9 +1741,8 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			| { kind: "usage"; periodStart: Date; periodEnd: Date }
 
 		if (input.statementId) {
-			const own = await this.loadOwnStatement(ctx, input.statementId)
+			const own = await this.loadStatementForWallet(userId, workspaceSubOrgId, input.statementId)
 			statement = own.statement
-			workspaceSubOrgId = own.workspaceSubOrgId
 			periodStart = statement.periodStart
 			periodEnd = statement.periodEnd
 			scope = {
@@ -1700,26 +1756,25 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			if (!period) {
 				throw new ORPCError("BAD_REQUEST", { message: "Invalid usage period." })
 			}
-			workspaceSubOrgId = await this.workspaceFromCtx(ctx)
 			periodStart = period.periodStart
 			periodEnd = period.periodEnd
 			scope = { kind: "usage", periodStart, periodEnd }
 		} else {
-			workspaceSubOrgId = await this.workspaceFromCtx(ctx)
 			const current = postpaidPeriodContaining(new Date())
 			periodStart = current.periodStart
 			periodEnd = current.periodEnd
 			scope = { kind: "current", periodStart, periodEnd }
 		}
 
-		const where = this.usageWhere(ctx.userId, workspaceSubOrgId, scope)
+		const where = this.usageWhere(userId, workspaceSubOrgId, scope)
+		const allowWaiveRequests = opts.allowWaiveRequests && scope.kind !== "usage"
 		const [rows, subtotals] = await Promise.all([
 			this.loadUsageRows(
 				where,
 				{ cursor: input.cursor, limit: input.limit },
 				{
 					statement,
-					allowWaiveRequests: scope.kind !== "usage",
+					allowWaiveRequests,
 				}
 			),
 			this.loadUsageSubtotals(where),
@@ -1766,17 +1821,26 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 		ctx: QlegalSessionContext,
 		statementId: string
 	): Promise<PostpaidInvoicePayload> {
-		const { statement, workspaceSubOrgId } = await this.loadOwnStatement(ctx, statementId)
+		const workspaceSubOrgId = await this.workspaceFromCtx(ctx)
+		return this.buildStatementInvoiceForWallet(ctx.userId, workspaceSubOrgId, statementId)
+	}
+
+	private async buildStatementInvoiceForWallet(
+		userId: string,
+		workspaceSubOrgId: string,
+		statementId: string
+	): Promise<PostpaidInvoicePayload> {
+		const { statement } = await this.loadStatementForWallet(userId, workspaceSubOrgId, statementId)
 		const [items, billTo] = await Promise.all([
 			this.loadUsageRows(
-				this.usageWhere(ctx.userId, workspaceSubOrgId, {
+				this.usageWhere(userId, workspaceSubOrgId, {
 					kind: "statement",
 					statementId: statement.id,
 					periodStart: statement.periodStart,
 					periodEnd: statement.periodEnd,
 				})
 			),
-			this.loadBillTo(ctx.userId, workspaceSubOrgId),
+			this.loadBillTo(userId, workspaceSubOrgId),
 		])
 		const amountPaidPhp = statementAmountPaidPhp(statement)
 		const subtotalPhp = Math.max(0, Math.floor(Number(statement.subtotalPhp) || 0))
@@ -1826,6 +1890,32 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 		statementId: string
 	): Promise<{ filename: string; pdfBase64: string }> {
 		const invoice = await this.buildStatementInvoice(ctx, statementId)
+		return buildPostpaidInvoicePdf(invoice)
+	}
+
+	async adminExportEnpStatementCsv(
+		userId: string,
+		statementId: string
+	): Promise<{ filename: string; csv: string }> {
+		const workspaceSubOrgId = await this.personalWorkspaceForUser(userId)
+		const invoice = await this.buildStatementInvoiceForWallet(
+			userId,
+			workspaceSubOrgId,
+			statementId
+		)
+		return buildPostpaidInvoiceCsvExport(invoice)
+	}
+
+	async adminExportEnpStatementPdf(
+		userId: string,
+		statementId: string
+	): Promise<{ filename: string; pdfBase64: string }> {
+		const workspaceSubOrgId = await this.personalWorkspaceForUser(userId)
+		const invoice = await this.buildStatementInvoiceForWallet(
+			userId,
+			workspaceSubOrgId,
+			statementId
+		)
 		return buildPostpaidInvoicePdf(invoice)
 	}
 

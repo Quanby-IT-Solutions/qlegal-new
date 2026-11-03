@@ -218,6 +218,24 @@ export const AdminListPostpaidStatementsInputSchema = z.object({
 	offset: z.coerce.number().int().min(0).default(0),
 })
 
+/** Accounting/admin: monthly periods for one ENP (same shape as self-serve list). */
+export const AdminListEnpPostpaidPeriodsInputSchema = z.object({
+	userId: z.string().min(1),
+	limit: z.coerce.number().int().min(1).max(100).default(24),
+	offset: z.coerce.number().int().min(0).default(0),
+})
+
+/** Accounting/admin: itemized usage for one ENP period. */
+export const AdminListEnpPostpaidUsageInputSchema = ListPostpaidUsageInputSchema.extend({
+	userId: z.string().min(1),
+})
+
+/** Accounting/admin: export a statement belonging to a specific ENP. */
+export const AdminExportEnpPostpaidStatementInputSchema = z.object({
+	userId: z.string().min(1),
+	statementId: z.string().min(1),
+})
+
 export const AdminPostpaidStatementSchema = PostpaidStatementSchema.extend({
 	enpName: z.string(),
 	enpEmail: z.string(),
@@ -394,6 +412,11 @@ export type AdminListPostpaidStatementsInput = z.infer<
 >
 export type AdminListPostpaidStatementsResult = z.infer<
 	typeof AdminListPostpaidStatementsResultSchema
+>
+export type AdminListEnpPostpaidPeriodsInput = z.infer<typeof AdminListEnpPostpaidPeriodsInputSchema>
+export type AdminListEnpPostpaidUsageInput = z.infer<typeof AdminListEnpPostpaidUsageInputSchema>
+export type AdminExportEnpPostpaidStatementInput = z.infer<
+	typeof AdminExportEnpPostpaidStatementInputSchema
 >
 export type AdminSetPostpaidCreditLimitInput = z.infer<
 	typeof AdminSetPostpaidCreditLimitInputSchema

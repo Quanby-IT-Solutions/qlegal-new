@@ -26,6 +26,13 @@ import {
 	SelectValue,
 } from "@/core/components/ui/select"
 import {
+	Sheet,
+	SheetContent,
+	SheetDescription,
+	SheetHeader,
+	SheetTitle,
+} from "@/core/components/ui/sheet"
+import {
 	Table,
 	TableBody,
 	TableCell,
@@ -41,6 +48,7 @@ import {
 	downloadAdminQreditUsageItemsCsv,
 	downloadAdminQreditUsageSummaryCsv,
 } from "@/features/admin/lib/export-admin-qredit-usage"
+import { PostpaidUsageBreakdown } from "@/features/tokens/components/postpaid-usage-breakdown"
 
 const PAGE_SIZE = 50
 
@@ -126,6 +134,11 @@ export function AdminQreditUsageContent() {
 	const [enpId, setEnpId] = React.useState("")
 	const [includeUnfinished, setIncludeUnfinished] = React.useState(false)
 	const [expandedEnpId, setExpandedEnpId] = React.useState<string | null>(null)
+	const [monthlyUsageEnp, setMonthlyUsageEnp] = React.useState<{
+		id: string
+		name: string
+		email: string
+	} | null>(null)
 	const [page, setPage] = React.useState(0)
 
 	React.useEffect(() => {
@@ -448,16 +461,32 @@ export function AdminQreditUsageContent() {
 													{formatQredits(item.totals.postpaidQredits)}
 												</TableCell>
 												<TableCell className="text-right">
-													<Button
-														type="button"
-														variant="ghost"
-														size="sm"
-														onClick={() =>
-															setExpandedEnpId(open ? null : item.enp.id)
-														}
-													>
-														{open ? "Hide" : "Show"}
-													</Button>
+													<div className="flex flex-wrap justify-end gap-1">
+														<Button
+															type="button"
+															variant="ghost"
+															size="sm"
+															onClick={() =>
+																setMonthlyUsageEnp({
+																	id: item.enp.id,
+																	name: item.enp.name,
+																	email: item.enp.email,
+																})
+															}
+														>
+															Monthly usage
+														</Button>
+														<Button
+															type="button"
+															variant="ghost"
+															size="sm"
+															onClick={() =>
+																setExpandedEnpId(open ? null : item.enp.id)
+															}
+														>
+															{open ? "Hide" : "Show"}
+														</Button>
+													</div>
 												</TableCell>
 											</TableRow>
 											{open
@@ -616,6 +645,38 @@ export function AdminQreditUsageContent() {
 					) : null}
 				</CardContent>
 			</Card>
+
+			<Sheet
+				open={monthlyUsageEnp !== null}
+				onOpenChange={open => {
+					if (!open) setMonthlyUsageEnp(null)
+				}}
+			>
+				<SheetContent
+					side="right"
+					className="w-full overflow-y-auto sm:max-w-3xl lg:max-w-4xl"
+				>
+					{monthlyUsageEnp ? (
+						<>
+							<SheetHeader className="border-b pb-4">
+								<SheetTitle>Monthly Qredit usage</SheetTitle>
+								<SheetDescription>
+									{monthlyUsageEnp.name}
+									{monthlyUsageEnp.email ? ` · ${monthlyUsageEnp.email}` : ""}
+								</SheetDescription>
+							</SheetHeader>
+							<div className="p-4">
+								<PostpaidUsageBreakdown
+									key={monthlyUsageEnp.id}
+									mode="admin"
+									enpUserId={monthlyUsageEnp.id}
+									initialStatementId={null}
+								/>
+							</div>
+						</>
+					) : null}
+				</SheetContent>
+			</Sheet>
 		</div>
 	)
 }

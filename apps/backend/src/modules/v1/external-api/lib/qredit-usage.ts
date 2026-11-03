@@ -8,6 +8,8 @@ import {
 
 import { qreditChargeLabel } from "@/modules/v1/tokens/lib/qredit-charge-summary"
 
+export { BILLABLE_APPOINTMENT_STATUS } from "@/modules/v1/tokens/lib/qredit-usage-billable"
+
 /** Ledger entry types that are Qredits an ENP spent on platform services. */
 export const QREDIT_USAGE_ENTRY_TYPES = [
 	"session_fee",
@@ -32,12 +34,6 @@ const SERVICE_ORDER: IntegrationQreditService[] = [
 	"KYC",
 	"OTHER",
 ]
-
-/**
- * Only charges on sessions in this status are billed by default; cancelled, declined and upcoming
- * sessions are left out until they end (charges without a session always count).
- */
-export const BILLABLE_APPOINTMENT_STATUS = "ended" as const
 
 export type QreditServiceSource = {
 	entryType: string
