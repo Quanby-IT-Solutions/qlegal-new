@@ -24,9 +24,9 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 	effectiveDate: "August 6, 2026",
 	intro: [
 		`Welcome! Thank you for choosing ${brand.name}.`,
-		`Please read these Terms of Use carefully. They govern your access to and use of ${brand.name}. ${brand.name} is a professional networking platform operated under a licensing agreement with QLegal, a Supreme Court accredited facility (ENF) and operated by Quanby Solutions, Inc. These Terms cover the ${brand.name} website, dashboard, mobile applications, APIs, access to electronic notarization and identity verification performed through the QLegal facility, electronic document management, video conferencing features, electronic signatures, audit trails, and related services (collectively, the "Platform").`,
-		`These General Terms of Use ("General Terms") constitute a legally binding agreement between Quanby Solutions, Inc. ("${brand.shortName}," "we," "our," or "us"). ${brand.name} is a professional networking platform operated under a licensing agreement with QLegal, a Supreme Court accredited facility (ENF) and operated by Quanby Solutions, Inc. This agreement is made with every person or entity accessing or using the ${brand.name} platform (the "Platform").`,
-		`These General Terms govern the use of the Platform, including access to electronic notarization performed by Electronic Notaries Public through ${brand.name}, which is licensed to use the QLegal Supreme Court-accredited facility; electronic signature services; identity verification, Know Your Customer (KYC) procedures, session recordings, electronic notarial books, audit trails, timestamping and digital notarial certificates, which are provided by QLegal, operated by Quanby Solutions, Inc.; document preparation and management; video conferencing for remote notarization; APIs; integrations; dashboards; mobile applications; cloud storage; and all related products and services offered through ${brand.name} (collectively, the "Services").`,
+		`Please read these Terms of Use carefully. They govern your access to and use of ${brand.name}. ${brand.name} is a professional networking platform operated under a licensing agreement with ${brand.accreditedFacility}, a Supreme Court accredited facility (ENF) and operated by Quanby Solutions, Inc. These Terms cover the ${brand.name} website, dashboard, mobile applications, APIs, access to electronic notarization and identity verification performed through the ${brand.accreditedFacility} facility, electronic document management, video conferencing features, electronic signatures, audit trails, and related services (collectively, the "Platform").`,
+		`These General Terms of Use ("General Terms") constitute a legally binding agreement between Quanby Solutions, Inc. ("${brand.shortName}," "we," "our," or "us"). ${brand.name} is a professional networking platform operated under a licensing agreement with ${brand.accreditedFacility}, a Supreme Court accredited facility (ENF) and operated by Quanby Solutions, Inc. This agreement is made with every person or entity accessing or using the ${brand.name} platform (the "Platform").`,
+		`These General Terms govern the use of the Platform, including access to electronic notarization performed by Electronic Notaries Public through ${brand.name}, which is licensed to use the ${brand.accreditedFacility} Supreme Court-accredited facility; electronic signature services; identity verification, Know Your Customer (KYC) procedures, session recordings, electronic notarial books, audit trails, timestamping and digital notarial certificates, which are provided by ${brand.accreditedFacility}, operated by Quanby Solutions, Inc.; document preparation and management; video conferencing for remote notarization; APIs; integrations; dashboards; mobile applications; cloud storage; and all related products and services offered through ${brand.name} (collectively, the "Services").`,
 		'By creating an account, clicking "I Agree," electronically signing these General Terms, or otherwise accessing or using the Platform, you acknowledge that you have read, understood, and agree to be legally bound by these General Terms.',
 	],
 	sections: [
@@ -102,7 +102,7 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 						"maintain good standing with the Integrated Bar of the Philippines (IBP);",
 						"satisfy all accreditation requirements under the Rules on Electronic Notarization (A.M. No. 24-10-14-SC);",
 						"maintain any digital certificates or credentials required by law;",
-						"be onboarded and certified by QLegal, a Supreme Court accredited facility (ENF).",
+						`be onboarded and certified by ${brand.accreditedFacility}, a Supreme Court accredited facility (ENF).`,
 					],
 				},
 			],
@@ -129,7 +129,7 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 		{
 			title: "PART V — IDENTITY VERIFICATION",
 			paragraphs: [
-				"To comply with Philippine law and the Rules on Electronic Notarization (A.M. No. 24-10-14-SC), QLegal, operated by Quanby Solutions, Inc., performs identity verification through the Platform prior to allowing participation in electronic notarization transactions.",
+				`To comply with Philippine law and the Rules on Electronic Notarization (A.M. No. 24-10-14-SC), ${brand.accreditedFacility}, operated by Quanby Solutions, Inc., performs identity verification through the Platform prior to allowing participation in electronic notarization transactions.`,
 				"Verification may include:",
 			],
 			bullets: [
@@ -150,7 +150,7 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 				{
 					title: "Additional verification",
 					paragraphs: [
-						"QLegal may require additional verification at any time.",
+						`${brand.accreditedFacility} may require additional verification at any time.`,
 						"Repeat or additional identity verification is free of charge.",
 						"Failure to complete identity verification may result in denial or suspension of Services.",
 					],
@@ -160,7 +160,7 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 		{
 			title: "PART VI — ELECTRONIC NOTARIZATION",
 			paragraphs: [
-				`Electronic Notaries Public perform electronic notarial acts through ${brand.name}, which is licensed to use the QLegal Supreme Court-accredited facility, operated by Quanby Solutions, Inc. ${brand.name} provides the professional networking platform; it is not the electronic notarization facility.`,
+				`Electronic Notaries Public perform electronic notarial acts through ${brand.name}, which is licensed to use the ${brand.accreditedFacility} Supreme Court-accredited facility, operated by Quanby Solutions, Inc. ${brand.name} provides the professional networking platform; it is not the electronic notarization facility.`,
 				`${brand.name}:`,
 			],
 			bullets: [
@@ -196,8 +196,8 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 		{
 			title: "PART VIII — VIDEO RECORDINGS AND ELECTRONIC RECORDS",
 			paragraphs: [
-				"Electronic notarization sessions may be audio and video recorded by QLegal, operated by Quanby Solutions, Inc., as required by law.",
-				"QLegal maintains:",
+				`Electronic notarization sessions may be audio and video recorded by ${brand.accreditedFacility}, operated by Quanby Solutions, Inc., as required by law.`,
+				`${brand.accreditedFacility} maintains:`,
 			],
 			bullets: [
 				"electronic notarial books;",
@@ -212,7 +212,7 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 				{
 					title: "Retention and disclosure",
 					paragraphs: [
-						"Such records are retained by QLegal for the period prescribed under applicable Supreme Court rules or other applicable laws.",
+						`Such records are retained by ${brand.accreditedFacility} for the period prescribed under applicable Supreme Court rules or other applicable laws.`,
 						"Where required, records may be submitted to the Supreme Court's Electronic Notarization Registry or other lawful authorities.",
 					],
 				},
@@ -453,7 +453,7 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 			title: "PART XXI — CONTACT INFORMATION",
 			paragraphs: [
 				`${brand.shortName.toUpperCase()}`,
-				`${brand.name} is a professional networking platform operated under a licensing agreement with QLegal, a Supreme Court accredited facility (ENF) and operated by Quanby Solutions, Inc.`,
+				`${brand.name} is a professional networking platform operated under a licensing agreement with ${brand.accreditedFacility}, a Supreme Court accredited facility (ENF) and operated by Quanby Solutions, Inc.`,
 				"Legal entity: Quanby Solutions, Inc.",
 				"Registered office address: 4F DOSC Bldg., Landco Business Park, Brgy. 36 Kapantawan, Legazpi City, Albay 4500",
 				"SEC Registration No.: 2023030091975-00",
