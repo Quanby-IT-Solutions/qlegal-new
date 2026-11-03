@@ -6,6 +6,7 @@ import {
 	isSameSlot,
 	manilaTodayDateKey,
 	resolveConsultationScheduleDisplay,
+	resolveConsultationTimeDecision,
 	splitManilaIso,
 	toManilaIso,
 } from "./consultation-schedule"
@@ -44,6 +45,18 @@ describe("consultation schedule helpers", () => {
 	it("compares slots by instant", () => {
 		expect(isSameSlot("2026-10-08T06:00:00.000Z", "2026-10-08T14:00:00+08:00")).toBe(true)
 		expect(isSameSlot("2026-10-08T06:00:00.000Z", "2026-10-08T06:30:00.000Z")).toBe(false)
+	})
+
+	it("records when the ENP changes the client's requested time", () => {
+		const requested = "2026-10-08T06:00:00.000Z"
+		expect(resolveConsultationTimeDecision(requested, requested)).toEqual({
+			clientTimeDecision: "accept_client_time",
+			reviewerProposedSlot: undefined,
+		})
+		expect(resolveConsultationTimeDecision(requested, "2026-10-08T07:00:00.000Z")).toEqual({
+			clientTimeDecision: "propose_another_time",
+			reviewerProposedSlot: "2026-10-08T07:00:00.000Z",
+		})
 	})
 
 	it("formats schedule with optional duration", () => {

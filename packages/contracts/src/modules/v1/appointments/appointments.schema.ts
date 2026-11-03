@@ -875,8 +875,7 @@ export function normalizeFeeRemarks(value: string | null | undefined): string | 
 	return trimmed.length > 0 ? trimmed : null
 }
 
-export const BookingQuoteLineItemSchema = z
-	.object({
+const BookingQuoteLineItemBaseSchema = z.object({
 		fileObjectId: z.string().min(1),
 		notarizationType: AppointmentNotarizationTypeEnum,
 		feePhp: z.number().int().nonnegative(),
@@ -911,9 +910,14 @@ export const BookingQuoteLineItemSchema = z
 			.regex(/^[A-Z0-9]+$/, "ATC code must be letters and numbers")
 			.optional(),
 	})
-	.superRefine((data, ctx) => {
+
+function refineBookingQuoteLineItem(
+	data: z.infer<typeof BookingQuoteLineItemBaseSchema>,
+	ctx: z.RefinementCtx,
+	requireEdst: boolean
+) {
 		const edstCount = data.edstCount ?? 0
-		if (notarialActRequiresEdst(data.notarizationType) && edstCount < 1) {
+		if (requireEdst && notarialActRequiresEdst(data.notarizationType) && edstCount < 1) {
 			ctx.addIssue({
 				code: "custom",
 				message: EDST_REQUIRED_FOR_ACT_MESSAGE,
@@ -995,8 +999,12 @@ export const BookingQuoteLineItemSchema = z
 				path: ["expectedSessionSignerCount"],
 			})
 		}
-	})
-	.superRefine((data, ctx) => {
+	}
+
+const refineQuoteFeeRemarks = (
+	data: z.infer<typeof BookingQuoteLineItemBaseSchema>,
+	ctx: z.RefinementCtx
+) => {
 		if (data.feePhp !== 0) return
 		if (normalizeFeeRemarks(data.feeRemarks)) return
 		ctx.addIssue({
@@ -1004,7 +1012,16 @@ export const BookingQuoteLineItemSchema = z
 			message: FEE_REMARKS_REQUIRED_MESSAGE,
 			path: ["feeRemarks"],
 		})
-	})
+	}
+
+export const BookingQuoteLineItemSchema = BookingQuoteLineItemBaseSchema
+	.superRefine((data, ctx) => refineBookingQuoteLineItem(data, ctx, true))
+	.superRefine(refineQuoteFeeRemarks)
+
+/** Consultation documents are not notarized instruments and never require eDST stamps. */
+export const ConsultationQuoteLineItemSchema = BookingQuoteLineItemBaseSchema
+	.superRefine((data, ctx) => refineBookingQuoteLineItem(data, ctx, false))
+	.superRefine(refineQuoteFeeRemarks)
 
 export const SendBookingQuoteSchema = AppointmentIdSchema.extend({
 	notes: z.string().max(2000).optional(),
