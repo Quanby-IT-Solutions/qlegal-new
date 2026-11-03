@@ -1,6 +1,10 @@
 import { useQuery } from "@tanstack/react-query"
 
-import type { AdminEnpNotarialBook, AdminEnpNotarialBookSummary } from "@repo/contracts"
+import type {
+	AdminEnpNotarialBook,
+	AdminEnpNotarialBookSummary,
+	AdminMonthlyBookSubmission,
+} from "@repo/contracts"
 
 import { orpc } from "@/services/orpc/client"
 
@@ -20,5 +24,15 @@ export function useAdminEnpNotarialBookQuery(enpUserId: string) {
 			staleTime: 30 * 1000,
 		}),
 		enabled: enpUserId.length > 0,
+	})
+}
+
+export function useAdminMonthlyBookSubmissionsQuery(bookYearKey: string) {
+	return useQuery<AdminMonthlyBookSubmission[]>({
+		...api.registry.listAdminMonthlyBookSubmissions.queryOptions({
+			input: { bookYearKey },
+			staleTime: 30 * 1000,
+		}),
+		enabled: /^\d{4}-(0[1-9]|1[0-2])$/.test(bookYearKey),
 	})
 }

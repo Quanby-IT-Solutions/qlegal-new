@@ -2684,6 +2684,42 @@ export const scpEnbSubmitSchedule = createTable("scp_enb_submit_schedule", t => 
 }))
 
 /**
+ * One row per ENP + monthly book (`YYYY-MM`) after they email ENF / upload to SCP.
+ * Super-admin ENP notarial books uses this to track who has already submitted.
+ */
+export const enpMonthlyNotarialBookSubmissions = createTable(
+	"enp_monthly_notarial_book_submissions",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.$defaultFn(() => crypto.randomUUID()),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		/** Calendar book key: YYYY-MM (book number = month). */
+		bookYearKey: t.text("book_year_key").notNull(),
+		entryCount: t.integer("entry_count").notNull().default(0),
+		/** When the monthly book PDF was emailed to ENF accreditation. */
+		emailedAt: t.timestamp("emailed_at"),
+		/** SCP upload outcome for this book, if attempted. */
+		scpStatus: t.text("scp_status").$type<"submitted" | "failed" | "skipped" | null>(),
+		scpSubmittedAt: t.timestamp("scp_submitted_at"),
+		scpMessage: t.text("scp_message"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("enp_monthly_notarial_book_submissions_enp_book_uidx").on(
+			t.enpUserId,
+			t.bookYearKey
+		),
+		index("enp_monthly_notarial_book_submissions_book_idx").on(t.bookYearKey),
+	]
+)
+
+/**
  * Runtime platform module kill-switches (super_admin).
  * Distinct from compile-time `*_TEMPORARILY_DISABLED` constants.
  */
@@ -6753,6 +6789,7 @@ export const relations = defineRelations(
 		maintenanceWindows,
 		maintenanceMode,
 		scpEnbSubmitSchedule,
+		enpMonthlyNotarialBookSubmissions,
 		pushDeviceTokens,
 		consentRecords,
 		dataSubjectRequests,
@@ -8165,6 +8202,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		maintenanceWindows,
 		maintenanceMode,
 		scpEnbSubmitSchedule,
+		enpMonthlyNotarialBookSubmissions,
 		pushDeviceTokens,
 		consentRecords,
 		dataSubjectRequests,

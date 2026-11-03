@@ -37,6 +37,7 @@ import {
 	notarialBookFeePhp,
 	notarialRegisterRoleLabel,
 	resolveNotarialBookFooterFields,
+	type AdminMonthlyBookSubmission,
 	type BulkScSyncResult,
 	type CreateEnbAccessRequest,
 	type CreateRegistryAct,
@@ -72,6 +73,7 @@ import {
 	documentReviewRequestFiles,
 	documentReviewRequests,
 	enbAccessRequests,
+	enpMonthlyNotarialBookSubmissions,
 	enpProfiles,
 	fileObjects,
 	ienNotarialAttestations,
@@ -1846,6 +1848,135 @@ export class RegistryService {
 				actCount: counts.get(enp.userId) ?? 0,
 			}))
 			.sort((a, b) => a.name.localeCompare(b.name))
+	}
+
+	/**
+	 * Super-admin: ENPs who already emailed ENF accreditation and/or uploaded this
+	 * monthly book to the Supreme Court.
+	 */
+	async listAdminMonthlyBookSubmissions(bookYearKey: string): Promise<AdminMonthlyBookSubmission[]> {
+		const bookLabel = this.formatMonthlyBookLabel(bookYearKey)
+		const rows = await db
+			.select({
+				enpUserId: enpMonthlyNotarialBookSubmissions.enpUserId,
+				entryCount: enpMonthlyNotarialBookSubmissions.entryCount,
+				emailedAt: enpMonthlyNotarialBookSubmissions.emailedAt,
+				scpStatus: enpMonthlyNotarialBookSubmissions.scpStatus,
+				scpSubmittedAt: enpMonthlyNotarialBookSubmissions.scpSubmittedAt,
+				scpMessage: enpMonthlyNotarialBookSubmissions.scpMessage,
+				prefix: enpProfiles.prefix,
+				firstName: enpProfiles.firstName,
+				lastName: enpProfiles.lastName,
+				suffix: enpProfiles.suffix,
+				email: users.email,
+				commissionNumber: enpProfiles.npnCommissionNo,
+			})
+			.from(enpMonthlyNotarialBookSubmissions)
+			.innerJoin(enpProfiles, eq(enpProfiles.userId, enpMonthlyNotarialBookSubmissions.enpUserId))
+			.innerJoin(users, eq(users.id, enpMonthlyNotarialBookSubmissions.enpUserId))
+			.where(eq(enpMonthlyNotarialBookSubmissions.bookYearKey, bookYearKey))
+
+		return rows
+			.map(row => ({
+				enpUserId: row.enpUserId,
+				name: formatEnpPartyName(row),
+				email: row.email ?? null,
+				commissionNumber: row.commissionNumber?.trim() || null,
+				bookYearKey,
+				bookLabel,
+				entryCount: row.entryCount,
+				emailedAt: row.emailedAt?.toISOString() ?? null,
+				scpStatus: row.scpStatus ?? null,
+				scpSubmittedAt: row.scpSubmittedAt?.toISOString() ?? null,
+				scpMessage: row.scpMessage ?? null,
+			}))
+			.sort((a, b) => {
+				const aAt = a.emailedAt ?? a.scpSubmittedAt ?? ""
+				const bAt = b.emailedAt ?? b.scpSubmittedAt ?? ""
+				if (aAt !== bAt) return bAt.localeCompare(aAt)
+				return a.name.localeCompare(b.name)
+			})
+	}
+
+	/**
+	 * Persist email / SCP outcome for one ENP monthly book so super-admin can track submissions.
+	 * Merges with an existing row so a later SCP upload does not clear an earlier ENF email.
+	 */
+	private async recordMonthlyBookSubmission(
+		enpUserId: string,
+		bookYearKey: string,
+		patch: {
+			entryCount?: number
+			emailedAt?: Date | null
+			scpStatus?: "submitted" | "failed" | "skipped" | null
+			scpSubmittedAt?: Date | null
+			scpMessage?: string | null
+		}
+	): Promise<void> {
+		const now = new Date()
+		const [existing] = await db
+			.select({
+				id: enpMonthlyNotarialBookSubmissions.id,
+				entryCount: enpMonthlyNotarialBookSubmissions.entryCount,
+				emailedAt: enpMonthlyNotarialBookSubmissions.emailedAt,
+				scpStatus: enpMonthlyNotarialBookSubmissions.scpStatus,
+				scpSubmittedAt: enpMonthlyNotarialBookSubmissions.scpSubmittedAt,
+				scpMessage: enpMonthlyNotarialBookSubmissions.scpMessage,
+				createdAt: enpMonthlyNotarialBookSubmissions.createdAt,
+			})
+			.from(enpMonthlyNotarialBookSubmissions)
+			.where(
+				and(
+					eq(enpMonthlyNotarialBookSubmissions.enpUserId, enpUserId),
+					eq(enpMonthlyNotarialBookSubmissions.bookYearKey, bookYearKey)
+				)
+			)
+			.limit(1)
+
+		// Keep the first email timestamp when a later SCP-only upsert runs.
+		const mergedEmailedAt =
+			patch.emailedAt !== undefined
+				? (existing?.emailedAt ?? patch.emailedAt)
+				: (existing?.emailedAt ?? null)
+
+		const values = {
+			enpUserId,
+			bookYearKey,
+			entryCount:
+				patch.entryCount !== undefined ? patch.entryCount : (existing?.entryCount ?? 0),
+			emailedAt: mergedEmailedAt,
+			scpStatus:
+				patch.scpStatus !== undefined ? patch.scpStatus : (existing?.scpStatus ?? null),
+			scpSubmittedAt:
+				patch.scpSubmittedAt !== undefined
+					? patch.scpSubmittedAt
+					: (existing?.scpSubmittedAt ?? null),
+			scpMessage:
+				patch.scpMessage !== undefined ? patch.scpMessage : (existing?.scpMessage ?? null),
+			updatedAt: now,
+		}
+
+		await db
+			.insert(enpMonthlyNotarialBookSubmissions)
+			.values({
+				id: existing?.id ?? crypto.randomUUID(),
+				...values,
+				createdAt: existing?.createdAt ?? now,
+			})
+			.onConflictDoUpdate({
+				target: [
+					enpMonthlyNotarialBookSubmissions.enpUserId,
+					enpMonthlyNotarialBookSubmissions.bookYearKey,
+				],
+				set: {
+					entryCount: values.entryCount,
+					emailedAt: values.emailedAt,
+					scpStatus: values.scpStatus,
+					scpSubmittedAt: values.scpSubmittedAt,
+					scpMessage: values.scpMessage,
+					updatedAt: values.updatedAt,
+				},
+			})
 	}
 
 	/**
@@ -3855,7 +3986,16 @@ export class RegistryService {
 
 		const entryCount = monthActs.length
 		const emailed = `${bookLabel} (${entryCount} ${entryCount === 1 ? "entry" : "entries"}) was emailed to ${ENF_ACCREDITATION_EMAIL}.`
+		const emailedAt = new Date()
 		const supremeCourt = await this.uploadMonthlyBookAfterEmail(enpUserId, input.bookYearKey)
+
+		await this.recordMonthlyBookSubmission(enpUserId, input.bookYearKey, {
+			entryCount,
+			emailedAt,
+			scpStatus: supremeCourt.status,
+			...(supremeCourt.status === "submitted" ? { scpSubmittedAt: new Date() } : {}),
+			scpMessage: supremeCourt.message,
+		})
 
 		return {
 			status: "sent",
@@ -3863,7 +4003,7 @@ export class RegistryService {
 			sentTo: ENF_ACCREDITATION_EMAIL,
 			bookLabel,
 			entryCount,
-			submittedAt: new Date().toISOString(),
+			submittedAt: emailedAt.toISOString(),
 			supremeCourtStatus: supremeCourt.status,
 			supremeCourtMessage: supremeCourt.message,
 		}
@@ -4088,10 +4228,16 @@ export class RegistryService {
 			this.log.warn(
 				`SC ENB upload failed enp=${enpUserId} book=${bookYearKey}: ${msg.slice(0, 300)}`
 			)
+			const message = `Supreme Court ENB upload failed: ${msg.slice(0, 300)}`
+			await this.recordMonthlyBookSubmission(enpUserId, bookYearKey, {
+				entryCount,
+				scpStatus: "failed",
+				scpMessage: message,
+			})
 			return {
 				...base,
 				status: "failed",
-				message: `Supreme Court ENB upload failed: ${msg.slice(0, 300)}`,
+				message,
 				submittedAt: new Date().toISOString(),
 			}
 		}
@@ -4100,22 +4246,38 @@ export class RegistryService {
 			supremeCourtEnvironment() === "production" ? "Supreme Court" : "Supreme Court (staging)"
 		if (result.status === "already_exists") {
 			this.log.log(`SC ENB already on file enp=${enpUserId} book=${bookYearKey}: ${result.detail}`)
+			const message = `${bookLabel} is already on file with the ${envLabel}. SC accepts each monthly book only once.`
+			const submittedAt = new Date()
+			await this.recordMonthlyBookSubmission(enpUserId, bookYearKey, {
+				entryCount,
+				scpStatus: "submitted",
+				scpSubmittedAt: submittedAt,
+				scpMessage: message,
+			})
 			return {
 				...base,
 				status: "submitted",
-				message: `${bookLabel} is already on file with the ${envLabel}. SC accepts each monthly book only once.`,
-				submittedAt: new Date().toISOString(),
+				message,
+				submittedAt: submittedAt.toISOString(),
 			}
 		}
 
 		this.log.log(
 			`SC ENB uploaded enp=${enpUserId} book=${bookYearKey} bookNo=${bookNumber} documentId=${result.documentId} s3Key=${result.s3Key}`
 		)
+		const message = `${bookLabel} (${entryCount} ${entryCount === 1 ? "entry" : "entries"}) was uploaded to the ${envLabel}. Reference: ${result.documentId || result.s3Key}.`
+		const submittedAt = new Date()
+		await this.recordMonthlyBookSubmission(enpUserId, bookYearKey, {
+			entryCount,
+			scpStatus: "submitted",
+			scpSubmittedAt: submittedAt,
+			scpMessage: message,
+		})
 		return {
 			...base,
 			status: "submitted",
-			message: `${bookLabel} (${entryCount} ${entryCount === 1 ? "entry" : "entries"}) was uploaded to the ${envLabel}. Reference: ${result.documentId || result.s3Key}.`,
-			submittedAt: new Date().toISOString(),
+			message,
+			submittedAt: submittedAt.toISOString(),
 		}
 	}
 

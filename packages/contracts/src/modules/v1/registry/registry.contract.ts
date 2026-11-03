@@ -4,6 +4,7 @@ import { z } from "zod"
 import {
 	AdminEnpNotarialBookSchema,
 	AdminEnpNotarialBookSummarySchema,
+	AdminMonthlyBookSubmissionSchema,
 	BulkScSyncInputSchema,
 	BulkScSyncResultSchema,
 	CreateEnbAccessRequestSchema,
@@ -15,6 +16,7 @@ import {
 	EnpLedgerSignatureSchema,
 	EnpRegistryStatsSchema,
 	FinalizeSessionDraftInputSchema,
+	ListAdminMonthlyBookSubmissionsSchema,
 	ProtestProceedingsSchema,
 	RecordIncompleteActSchema,
 	RefreshRegistryNotarizedDocumentResultSchema,
@@ -115,6 +117,17 @@ export const registryContract = {
 		})
 		.input(SetScpEnbSubmitScheduleSchema)
 		.output(ScpEnbSubmitScheduleSchema),
+
+	listAdminMonthlyBookSubmissions: oc
+		.route({
+			method: "GET",
+			path: "/registry/admin/monthly-book-submissions",
+			summary:
+				"List ENPs who already emailed ENF or uploaded a monthly notarial book (super_admin, accounting)",
+			tags: ["Registry"],
+		})
+		.input(ListAdminMonthlyBookSubmissionsSchema)
+		.output(z.array(AdminMonthlyBookSubmissionSchema)),
 
 	saveLedgerSignature: oc
 		.route({
