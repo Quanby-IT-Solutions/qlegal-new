@@ -341,7 +341,7 @@ export function Hero({
 
 						<p className="mt-4 max-w-2xl text-[0.95rem] leading-relaxed text-[var(--brand-navy)]/80 sm:mt-5 sm:text-lg 2xl:max-w-3xl dark:text-white/80">
 							Connect with a Supreme Court accredited Electronic Notaries Public (ENP) through{" "}
-							<strong>{brand.operator} Facility</strong> via a secure online or in-person electronic
+							<strong>{brand.notarialFacility}</strong> via a secure online or in-person electronic
 							notarization, anywhere in the Philippines.
 						</p>
 
