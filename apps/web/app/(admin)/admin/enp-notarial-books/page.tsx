@@ -18,7 +18,7 @@ export default async function AdminEnpNotarialBooksPage() {
 		<div className="space-y-6">
 			<PageHeader
 				title="ENP notarial books"
-				description="Open an electronic notary's book and export the same ledger they print, so you can check the entries."
+				description="See which ENPs already submitted each monthly book, then open a ledger and export the same register they print."
 			/>
 			<AdminEnpNotarialBooksContent />
 		</div>
