@@ -227,7 +227,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
     'pending' => context.l10n.enpDetailAwaitingReview,
     'quote_sent' => context.l10n.enpDetailQuoteSent,
     'approved' =>
-      r.flag('notarizationComplete')
+      r.reviewCompleted
           ? context.l10n.enpDetailCompleted
           : r.text('approvedPath') == 'meeting'
           ? context.l10n.enpDetailScheduled

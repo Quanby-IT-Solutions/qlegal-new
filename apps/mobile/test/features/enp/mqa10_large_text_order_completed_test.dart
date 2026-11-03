@@ -209,6 +209,59 @@ void main() {
     });
   });
 
+  group('Document review card status', () {
+    Map<String, Object?> review(String id, {required bool sealed}) =>
+        <String, Object?>{
+          'id': id,
+          'title': 'Review $id',
+          'clientId': 'client-1',
+          'clientName': 'Client $id',
+          'enpId': 'enp-1',
+          'status': 'approved',
+          'approvedPath': 'meeting',
+          'approvedAppointmentId': 'appt-$id',
+          'notarizationComplete': sealed,
+          'sessionMode': 'remote',
+          'createdAt': '2026-11-03T08:00:00Z',
+        };
+
+    testWidgets('a sealed review reads Completed, an unsealed one Approved', (
+      WidgetTester tester,
+    ) async {
+      await pumpAppointments(
+        tester,
+        backend(
+          reviews: <Object?>[
+            review('Sealed', sealed: true),
+            review('Open', sealed: false),
+          ],
+        ),
+      );
+      final AppL10n l10n = await AppL10n.delegate.load(const Locale('en'));
+      await tester.tap(tabLabel(l10n.enpApptsDocumentReviews));
+      await tester.pumpAndSettle();
+
+      // The card is the bordered, spaced Container around the title.
+      Finder chipIn(String title, String label) => find.descendant(
+        of: find
+            .ancestor(
+              of: find.text(title),
+              matching: find.byWidgetPredicate(
+                (Widget w) =>
+                    w is Container &&
+                    w.margin != null &&
+                    w.decoration is BoxDecoration,
+              ),
+            )
+            .first,
+        matching: find.text(label),
+      );
+      expect(chipIn('Review Sealed', l10n.enpDetailCompleted), findsOneWidget);
+      expect(chipIn('Review Sealed', 'Approved'), findsNothing);
+      expect(chipIn('Review Open', 'Approved'), findsOneWidget);
+    });
+  });
+
   testWidgets('at 200% the Qredits symbol stays inside its circle', (
     WidgetTester tester,
   ) async {

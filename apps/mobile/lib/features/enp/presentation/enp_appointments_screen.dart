@@ -1198,7 +1198,11 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
             children: [
               if (row.isConsultation)
                 _badge(context.l10n.enpApptsConsultation, outlined: true),
-              _badge(row.statusLabel),
+              _badge(
+                row.reviewCompleted
+                    ? context.l10n.enpDetailCompleted
+                    : row.statusLabel,
+              ),
               if (row.deckTurnActive())
                 _badge(context.l10n.enpApptsYourTurn, outlined: true),
               if (_proofBadge(row, review: true) case final Widget w) w,

@@ -91,6 +91,11 @@ class EnpRecord {
     'hybrid' => 'Hybrid',
     _ => 'In-Person',
   };
+
+  /// An approved review whose notarisation has been sealed. The server keeps the review
+  /// at `approved`; the card and the detail both read it as completed (MQA-10, 11/3).
+  bool get reviewCompleted =>
+      status == 'approved' && flag('notarizationComplete');
   String get statusLabel => status == 'open'
       ? (isConsultation ? 'Awaiting lawyer' : 'Awaiting notary')
       : reviewStatuses[status] ?? sessionStatuses[status] ?? _humanised(status);
