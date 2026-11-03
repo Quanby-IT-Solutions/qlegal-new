@@ -53,6 +53,12 @@ describe("ListAppointmentsInputSchema", () => {
 			excludeInPersonQuicksign: true,
 		})
 	})
+
+	it("accepts the newest-first order and leaves it unset by default", () => {
+		expect(ListAppointmentsInputSchema.parse({ page: "1", order: "newest" }).order).toBe("newest")
+		expect(ListAppointmentsInputSchema.parse({ page: "1" }).order).toBeUndefined()
+		expect(ListAppointmentsInputSchema.safeParse({ page: "1", order: "random" }).success).toBe(false)
+	})
 })
 
 describe("LinkMeetingDocumentInputSchema", () => {

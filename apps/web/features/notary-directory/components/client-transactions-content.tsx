@@ -6,8 +6,6 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import {
 	Calendar03Icon,
 	Cancel01Icon,
-	CheckmarkCircle02Icon,
-	Clock01Icon,
 	CreditCardIcon,
 	Download04Icon,
 	File01Icon,
@@ -101,6 +99,7 @@ import {
 } from "../lib/client-transaction-rows"
 import { BookNotarizationBookingQuotes } from "./book-notarization-booking-quotes"
 import { BookNotarizationPageActions } from "./book-notarization-page-actions"
+import { StatusPill } from "./client-status-pill"
 import { FindLawyerDirectory, FindNotaryDirectory } from "./transaction-directories"
 import { TransactionsCalendar } from "./transactions-calendar"
 
@@ -177,54 +176,6 @@ const KIND_TONE: Record<ClientTransactionKind, SurfaceTone> = {
 	notarization: "navy",
 	ren: "navy",
 	consultation: "teal",
-}
-
-/**
- * Six states, six tones — state colour, not brand colour.
- *
- * Deliberately not drawn from `surfaceMark` like the Type pill is. Three tones were being
- * stretched over six statuses, so "Scheduled" and "Completed" were literally the same pill and
- * so were "For Review" and "Cancelled". And neither brand palette contains a green: "Completed"
- * must not read brand-blue on one door and brand-purple on the other. This is the good /
- * waiting / bad vocabulary `transaction-status-badge.tsx` already uses in this folder.
- */
-const STATUS_PILL: Record<
-	ClientTransactionStatus,
-	{ label: string; className: string; icon: typeof Clock01Icon }
-> = {
-	pending: {
-		label: "For Review",
-		className: "bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-100",
-		icon: Clock01Icon,
-	},
-	quote_sent: {
-		label: "Quote sent",
-		className: "bg-sky-100 text-sky-900 dark:bg-sky-500/20 dark:text-sky-100",
-		icon: File01Icon,
-	},
-	scheduled: {
-		label: "Scheduled",
-		className: "bg-indigo-100 text-indigo-900 dark:bg-indigo-500/20 dark:text-indigo-100",
-		icon: Clock01Icon,
-	},
-	// Happening right now — the one status that should pull the eye across the row.
-	in_session: {
-		label: "In session",
-		className: "bg-emerald-600 text-white dark:bg-emerald-500 dark:text-emerald-950",
-		icon: Video01Icon,
-	},
-	// Done and good — a light green chip, so it reads as success without competing with the
-	// solid green "In session" pill (same emerald family as `transaction-status-badge.tsx`).
-	completed: {
-		label: "Completed",
-		className: "bg-emerald-100 text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-100",
-		icon: CheckmarkCircle02Icon,
-	},
-	cancelled: {
-		label: "Cancelled",
-		className: "bg-rose-100 text-rose-900 dark:bg-rose-500/20 dark:text-rose-100",
-		icon: Cancel01Icon,
-	},
 }
 
 function formatPeso(amount: number): string {
@@ -1017,21 +968,6 @@ function WhenCell({ start }: { start: Date | null }) {
 				<span className="text-xs">{format(start, "h:mm a")}</span>
 			</span>
 		</div>
-	)
-}
-
-function StatusPill({ status }: { status: ClientTransactionStatus }) {
-	const style = STATUS_PILL[status]
-	return (
-		<span
-			className={cn(
-				"inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium",
-				style.className
-			)}
-		>
-			<HugeiconsIcon icon={style.icon} className="size-3.5" aria-hidden />
-			{style.label}
-		</span>
 	)
 }
 
