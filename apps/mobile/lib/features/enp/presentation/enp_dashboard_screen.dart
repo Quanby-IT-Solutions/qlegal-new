@@ -930,6 +930,10 @@ class _DashboardState extends ConsumerState<_Dashboard>
                 ),
                 child: Text(
                   context.l10n.enpDashQreditSymbol,
+                  // The symbol is the badge's icon, not reading text: scaled with the
+                  // reader's text size it outgrew its 48 dp circle and was clipped
+                  // (MQA-10, iOS 11/3 at 200%). Icons keep their size the same way.
+                  textScaler: TextScaler.noScaling,
                   style: TextStyle(
                     fontSize: AppTypeScale.headingLarge.fontSize,
                     fontWeight: FontWeight.bold,

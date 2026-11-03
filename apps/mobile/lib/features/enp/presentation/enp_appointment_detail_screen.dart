@@ -1150,6 +1150,8 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
                 DropdownButtonFormField<String>(
                   initialValue: intendedRole,
                   isExpanded: true,
+                  itemHeight: null,
+                  isDense: false,
                   decoration: InputDecoration(
                     labelText: context.l10n.enpDetailRole,
                   ),
@@ -1171,6 +1173,8 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
                   DropdownButtonFormField<String>(
                     initialValue: appearance,
                     isExpanded: true,
+                    itemHeight: null,
+                    isDense: false,
                     decoration: InputDecoration(
                       labelText: context.l10n.enpDetailAppearance,
                     ),
@@ -1264,6 +1268,8 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
                   DropdownButtonFormField<String>(
                     initialValue: enpAppearance,
                     isExpanded: true,
+                    itemHeight: null,
+                    isDense: false,
                     decoration: InputDecoration(
                       labelText: context.l10n.enpDetailEnpAppearance,
                     ),
@@ -1297,9 +1303,12 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
                       ),
                     DropdownButtonFormField<String>(
                       initialValue: slots[i]['appearanceMode'] as String?,
-                      // The selected label gets the field's width, not its own (MQA-10, iOS 11/3:
-                      // "IEN — signing link" overflowed by 34 px at 200%).
+                      // The selected label gets the field's width and wraps instead of being cut
+                      // (MQA-10, iOS 11/3: "IEN — signing link" overflowed by 34 px at 200%). A
+                      // dense field keeps one line whatever the item height, so both are set.
                       isExpanded: true,
+                      itemHeight: null,
+                      isDense: false,
                       decoration: InputDecoration(
                         labelText: context.l10n.enpDetailAppearance,
                       ),

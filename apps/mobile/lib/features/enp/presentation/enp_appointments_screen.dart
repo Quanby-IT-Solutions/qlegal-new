@@ -894,53 +894,65 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
     if (_tab == 0) unawaited(_load());
   }
 
-  Widget _tabs() => Align(
-    alignment: Alignment.centerLeft,
-    child: Container(
-      padding: const EdgeInsets.all(AppSpacing.xxs),
-      decoration: BoxDecoration(
-        color: EnpTheme.soft,
-        borderRadius: BorderRadius.circular(AppRadius.control),
+  Widget _tabs() {
+    final tabs = {
+      0: context.l10n.enpApptsSessions,
+      1: context.l10n.enpApptsDocumentReviews,
+      2: context.l10n.enpApptsInPersonSession,
+    };
+    // At large text the three tabs cannot share one row: "Sessions" was shrunk to fit its
+    // narrow segment while the other two grew (MQA-10, iOS 11/3 at 200%). Stacked, each
+    // takes the full width at the reader's size.
+    final stacked = MediaQuery.textScalerOf(context).scale(1) >= 1.5;
+    Widget tab(int key, String label) => Semantics(
+      selected: _tab == key,
+      child: TextButton(
+        style: TextButton.styleFrom(
+          foregroundColor: _tab == key
+              ? Theme.of(context).colorScheme.onSurface
+              : EnpTheme.muted,
+          backgroundColor: _tab == key
+              ? EnpTheme.background
+              : Colors.transparent,
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.xs,
+            vertical: AppSpacing.xs,
+          ),
+        ),
+        onPressed: () => _changeTab(key),
+        // MQA-10: the first segment is narrower than "Sessions" with its
+        // padding on a 375 dp phone, and a plain Text split the word.
+        child: QWordSafeText(label, textAlign: TextAlign.center),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.max,
-        children: [
-          for (final entry in {
-            0: context.l10n.enpApptsSessions,
-            1: context.l10n.enpApptsDocumentReviews,
-            2: context.l10n.enpApptsInPersonSession,
-          }.entries)
-            Flexible(
-              flex: entry.key == 0 ? 7 : 13,
-              child: Semantics(
-                selected: _tab == entry.key,
-                child: TextButton(
-                  style: TextButton.styleFrom(
-                    foregroundColor: _tab == entry.key
-                        ? Theme.of(context).colorScheme.onSurface
-                        : EnpTheme.muted,
-                    backgroundColor: _tab == entry.key
-                        ? EnpTheme.background
-                        : Colors.transparent,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.xs,
-                      vertical: AppSpacing.xs,
+    );
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        padding: const EdgeInsets.all(AppSpacing.xxs),
+        decoration: BoxDecoration(
+          color: EnpTheme.soft,
+          borderRadius: BorderRadius.circular(AppRadius.control),
+        ),
+        child: stacked
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final entry in tabs.entries) tab(entry.key, entry.value),
+                ],
+              )
+            : Row(
+                mainAxisSize: MainAxisSize.max,
+                children: [
+                  for (final entry in tabs.entries)
+                    Flexible(
+                      flex: entry.key == 0 ? 7 : 13,
+                      child: tab(entry.key, entry.value),
                     ),
-                  ),
-                  onPressed: () => _changeTab(entry.key),
-                  // MQA-10: the first segment is narrower than "Sessions" with its
-                  // padding on a 375 dp phone, and a plain Text split the word.
-                  child: QWordSafeText(
-                    entry.value,
-                    textAlign: TextAlign.center,
-                  ),
-                ),
+                ],
               ),
-            ),
-        ],
       ),
-    ),
-  );
+    );
+  }
 
   Widget _uploaded() => SingleChildScrollView(
     scrollDirection: Axis.horizontal,

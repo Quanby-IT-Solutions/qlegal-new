@@ -1,0 +1,208 @@
+// MQA-10 (PAL-185), iOS walk 2026-11-03:
+// - at 200% text the "Sessions" tab was shrunk beside the two longer tabs;
+// - the Qredits "Q" outgrew its 48 dp circle and was clipped;
+// - the Sessions tab listed the oldest session first;
+// - a sealed review read "Approved" on its card while its detail read "Completed".
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/features/enp/data/enp_appointment_events.dart';
+import 'package:mobile/features/enp/data/enp_appointments.dart';
+import 'package:mobile/features/enp/data/enp_dashboard.dart';
+import 'package:mobile/features/enp/presentation/enp_appointments_screen.dart';
+import 'package:mobile/features/enp/presentation/enp_dashboard_screen.dart';
+import 'package:mobile/features/settings/data/profile_client.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  const UserProfile enp = UserProfile(
+    id: 'enp-1',
+    name: 'enp test',
+    email: 'enp@example.com',
+    role: 'enp',
+    appointmentsModuleEnabled: true,
+  );
+
+  /// A backend that answers the lists, and records the Sessions query it was sent.
+  Dio backend({
+    List<Object?> sessions = const <Object?>[],
+    List<Object?> reviews = const <Object?>[],
+    List<Map<String, dynamic>>? sessionQueries,
+  }) => Dio()
+    ..interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (RequestOptions o, RequestInterceptorHandler h) {
+          if (o.path.endsWith('/appointments')) {
+            sessionQueries?.add(o.queryParameters);
+          }
+          h.resolve(
+            Response<Object?>(
+              requestOptions: o,
+              statusCode: 200,
+              data: o.path.endsWith('/in-person-sessions')
+                  ? <Object?>[]
+                  : o.path.endsWith('/document-review-requests')
+                  ? reviews
+                  : <String, Object?>{
+                      'items': sessions,
+                      'meta': <String, Object?>{'totalPages': 1},
+                      'statusCounts': <String, Object?>{'all': sessions.length},
+                    },
+            ),
+          );
+        },
+      ),
+    );
+
+  Future<void> pumpAppointments(
+    WidgetTester tester,
+    Dio dio, {
+    double textScale = 1,
+  }) async {
+    tester.view.physicalSize = const Size(375, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: <Override>[
+          enpAppointmentEventsProvider.overrideWith(
+            (Ref ref) => const Stream<int>.empty(),
+          ),
+          enpAppointmentsClientProvider.overrideWithValue(
+            EnpAppointmentsClient(dio),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          localizationsDelegates: AppL10n.localizationsDelegates,
+          supportedLocales: AppL10n.supportedLocales,
+          builder: (BuildContext context, Widget? child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(textScale)),
+            child: child!,
+          ),
+          home: const EnpAppointmentsScreen(profile: enp),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  // Above 130% text QWordSafeText joins a hyphen to the next word ("In-\u2060person"),
+  // so the label is matched from its last word on.
+  Finder tabLabel(String label) => find.descendant(
+    of: find.byType(TextButton),
+    matching: find.textContaining(label.split('-').last),
+  );
+
+  group('Appointments tabs at large text', () {
+    testWidgets('at 200% the three tabs stack, each label at full size', (
+      WidgetTester tester,
+    ) async {
+      await pumpAppointments(tester, backend(), textScale: 2);
+      final AppL10n l10n = await AppL10n.delegate.load(const Locale('en'));
+      final List<Finder> tabs = <Finder>[
+        tabLabel(l10n.enpApptsSessions),
+        tabLabel(l10n.enpApptsDocumentReviews),
+        tabLabel(l10n.enpApptsInPersonSession),
+      ];
+      final List<double> tops = <double>[
+        for (final Finder t in tabs) tester.getTopLeft(t).dy,
+      ];
+      expect(tops[0] < tops[1] && tops[1] < tops[2], isTrue);
+      // Every label at the reader's size: the old row shrank "Sessions" to fit its
+      // narrow segment, so its paragraph was laid out at a smaller scale.
+      final Set<double> scales = <double>{
+        for (final Finder t in tabs)
+          tester.renderObject<RenderParagraph>(t).textScaler.scale(12),
+      };
+      expect(scales, <double>{24});
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('at normal text the three tabs keep one row', (
+      WidgetTester tester,
+    ) async {
+      await pumpAppointments(tester, backend());
+      final AppL10n l10n = await AppL10n.delegate.load(const Locale('en'));
+      expect(
+        tester.getTopLeft(tabLabel(l10n.enpApptsSessions)).dy,
+        moreOrLessEquals(
+          tester.getTopLeft(tabLabel(l10n.enpApptsInPersonSession)).dy,
+          epsilon: 40,
+        ),
+      );
+      expect(
+        tester.getTopLeft(tabLabel(l10n.enpApptsSessions)).dx <
+            tester.getTopLeft(tabLabel(l10n.enpApptsInPersonSession)).dx,
+        isTrue,
+      );
+    });
+  });
+
+  testWidgets('at 200% the Qredits symbol stays inside its circle', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(375, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final DashboardData data = DashboardData(
+      <String, dynamic>{'id': 'enp-1', 'role': 'enp', 'name': 'enp test'},
+      <String, Object?>{
+        'tokens': <String, Object?>{'availableTokens': 3},
+        'maintenance': <Object?>[],
+        'appointments': <String, Object?>{
+          'items': <Object?>[],
+          'statusCounts': <String, Object?>{},
+        },
+      },
+      <String, String>{},
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: <Override>[
+          enpDashboardProvider.overrideWith((Ref ref) async => data),
+        ],
+        child: MaterialApp.router(
+          routerConfig: GoRouter(
+            routes: <RouteBase>[
+              GoRoute(
+                path: '/',
+                builder: (_, _) => const EnpDashboardScreen(profile: enp),
+              ),
+            ],
+          ),
+          localizationsDelegates: AppL10n.localizationsDelegates,
+          supportedLocales: AppL10n.supportedLocales,
+          theme: AppTheme.light(),
+          builder: (BuildContext context, Widget? child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final AppL10n l10n = await AppL10n.delegate.load(const Locale('en'));
+    // The paragraph's own height, not its box: the circle clips, so the box never
+    // reads larger than 48 even when the glyph is cut.
+    final RenderParagraph symbol = tester.renderObject<RenderParagraph>(
+      find.text(l10n.enpDashQreditSymbol),
+    );
+    expect(
+      symbol.getMaxIntrinsicHeight(double.infinity),
+      lessThanOrEqualTo(48),
+    );
+  });
+}
