@@ -59,23 +59,6 @@ class EnpRecord {
       for (final Object? v in list)
         if (v is String && v.trim().isNotEmpty) v.trim(),
   ];
-
-  /// A claimed client upload the client has not accepted yet (FLOW-7, `dev`): the server
-  /// refuses the quote until they do. A server without the rule sends no
-  /// `clientAcceptedEnpAt`, which reads as false.
-  bool get waitsForClientAcceptance =>
-      data.containsKey('clientAcceptedEnpAt') &&
-      data['clientAcceptedEnpAt'] == null &&
-      status == 'pending' &&
-      (data['initiatedBy'] ?? 'client') != 'enp';
-
-  /// When the viewer may claim this upload again after the client denied them (FLOW-7),
-  /// or null; only while that time is still ahead.
-  DateTime? get reclaimAvailableAt {
-    final DateTime? at = date('reclaimAvailableAt');
-    return at != null && at.isAfter(DateTime.now()) ? at : null;
-  }
-
   bool get canClaim =>
       status == 'open' &&
       !flag('alreadyApprovedByViewer') &&

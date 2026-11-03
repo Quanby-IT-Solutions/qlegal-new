@@ -319,30 +319,6 @@ List<HybridParticipant> _hybridParticipantsFrom(Object? raw) =>
             ),
     ];
 
-/// A notary claimed the client's upload and waits to be accepted (FLOW-7, `dev`).
-///
-/// `dev` holds a client-started upload a notary claimed at `pending` until the client
-/// accepts them (`clientAcceptedEnpAt`); the quote is refused until then. A server without
-/// the rule sends no `clientAcceptedEnpAt` at all, which reads as nothing to decide.
-@immutable
-class PendingClaim {
-  const PendingClaim({required this.notaryName});
-
-  final String notaryName;
-
-  static PendingClaim? fromReview(Map<String, Object?> body) {
-    if (!body.containsKey('clientAcceptedEnpAt')) return null;
-    if (body['clientAcceptedEnpAt'] != null) return null;
-    if (body['status'] != 'pending') return null;
-    if ((body['initiatedBy'] ?? 'client') == 'enp') return null;
-    if (body['enpId'] is! String) return null;
-    final Object? name = body['enpName'];
-    return PendingClaim(
-      notaryName: name is String && name.trim().isNotEmpty ? name.trim() : '',
-    );
-  }
-}
-
 /// The secretary contact web shows the client: "name / phone", or whichever is set, or
 /// null (FLOW-6, `quote-client-notice.tsx`).
 String? secretaryContactOf(Object? name, Object? phone) {
@@ -788,17 +764,6 @@ abstract interface class RequestClient {
   /// `open`, `pending` or `quote_sent`.
   Future<void> cancelReviewRequest(String requestId);
 
-  /// The notary who claimed this upload, when the client must accept or deny them before
-  /// they can quote (FLOW-7, `dev`), or null. Null on a server without the rule.
-  Future<PendingClaim?> pendingClaim(String requestId);
-
-  /// `POST /document-review-requests/{id}/accept-enp`: the notary may now quote.
-  Future<void> acceptAssignedEnp(String requestId);
-
-  /// `POST /document-review-requests/{id}/deny-enp`: back to the open pool, and that
-  /// notary cannot claim it again for 30 minutes.
-  Future<void> denyAssignedEnp(String requestId, {String? reason});
-
   /// Opens a checkout for a priced quote (`WN-186`).
   ///
   /// Two calls behind one method, because they are one step to the user and neither is
@@ -1107,30 +1072,6 @@ class HttpRequestClient implements RequestClient {
     if (body is Map && body['status'] == 'open') {
       await _dio.post<Object?>(cancelReviewRequestEndpoint(requestId));
     }
-  }
-
-  @override
-  Future<PendingClaim?> pendingClaim(String requestId) async {
-    final Response<Object?> response = await _dio.get<Object?>(
-      reviewRequestEndpoint(requestId),
-    );
-    final Object? body = response.data;
-    return body is Map<String, Object?> ? PendingClaim.fromReview(body) : null;
-  }
-
-  @override
-  Future<void> acceptAssignedEnp(String requestId) async {
-    await _dio.post<Object?>('${reviewRequestEndpoint(requestId)}/accept-enp');
-  }
-
-  @override
-  Future<void> denyAssignedEnp(String requestId, {String? reason}) async {
-    await _dio.post<Object?>(
-      '${reviewRequestEndpoint(requestId)}/deny-enp',
-      data: <String, Object?>{
-        if (reason?.trim() case final String r when r.isNotEmpty) 'reason': r,
-      },
-    );
   }
 
   @override
@@ -1582,17 +1523,6 @@ class UnavailableRequestClient implements RequestClient {
 
   @override
   Future<void> cancelReviewRequest(String requestId) async =>
-      throw FailureMapper.of(FailureKind.unknown);
-
-  @override
-  Future<PendingClaim?> pendingClaim(String requestId) async => null;
-
-  @override
-  Future<void> acceptAssignedEnp(String requestId) async =>
-      throw FailureMapper.of(FailureKind.unknown);
-
-  @override
-  Future<void> denyAssignedEnp(String requestId, {String? reason}) async =>
       throw FailureMapper.of(FailureKind.unknown);
 
   @override

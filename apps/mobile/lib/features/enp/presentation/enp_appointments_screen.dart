@@ -1266,15 +1266,11 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                 ),
               if (owned && row.status == 'pending')
                 FilledButton(
-                  // FLOW-7: held while the client has not accepted this notary.
-                  onPressed: disabled || row.waitsForClientAcceptance
+                  onPressed: disabled
                       ? null
                       : () => _act(row.id, () async {
                           final r = await _api.review(row.id);
-                          if (r.waitsForClientAcceptance) {
-                            await _load();
-                            _say((l10n) => l10n.enpApptsWaitingForClient);
-                          } else if (r.status == 'pending' &&
+                          if (r.status == 'pending' &&
                               r.ownedBy(widget.profile.id)) {
                             await _quote(r);
                           } else {
@@ -1334,18 +1330,8 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                 ],
               ),
             ),
-          if (row.reclaimAvailableAt case final DateTime at)
-            Text(
-              context.l10n.enpApptsDeniedUntil(DateFormat('h:mm a').format(at)),
-              key: ValueKey('enp-denied-until-${row.id}'),
-            )
-          else if (row.flag('alreadyApprovedByViewer'))
+          if (row.flag('alreadyApprovedByViewer'))
             Text(context.l10n.enpApptsAlreadyApproved),
-          if (row.waitsForClientAcceptance)
-            Text(
-              context.l10n.enpApptsWaitingForClient,
-              key: ValueKey('enp-waiting-for-client-${row.id}'),
-            ),
           if (row.flag('viewerBusyWithExclusiveUpload'))
             Text(context.l10n.enpApptsFinishActiveApproval),
           ...[...row.objects('files').map(_fileTile), _qredits(row)],

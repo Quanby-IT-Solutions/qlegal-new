@@ -2996,62 +2996,6 @@
   "@kycNameConfirm": {
     "description": "FLOW-9 — saves the name and goes on to the terms step."
   },
-  "claimTitle": "{notary} picked up your request",
-  "@claimTitle": {
-    "description": "FLOW-7 — on a client's request a notary claimed; on dev the notary cannot quote until the client accepts them.",
-    "placeholders": {
-      "notary": {
-        "type": "String",
-        "example": "Atty. Maria Reyes"
-      }
-    }
-  },
-  "claimTitleUnnamed": "A notary picked up your request",
-  "@claimTitleUnnamed": {
-    "description": "FLOW-7 — as claimTitle, when the server gives no notary name."
-  },
-  "claimBody": "Accept them to get their quote, or decline to send your request back to other notaries.",
-  "@claimBody": {
-    "description": "FLOW-7 — what each choice does (deny returns the upload to the open pool)."
-  },
-  "claimAccept": "Accept notary",
-  "@claimAccept": {
-    "description": "FLOW-7 — POST accept-enp; the notary may then send a quote."
-  },
-  "claimDeny": "Decline notary",
-  "@claimDeny": {
-    "description": "FLOW-7 — POST deny-enp; back to the open pool, and that notary is kept off it for 30 minutes."
-  },
-  "claimDeciding": "Saving your choice…",
-  "@claimDeciding": {
-    "description": "FLOW-7 — why Decline notary is unavailable while Accept is being saved."
-  },
-  "claimDenyTitle": "Decline this notary?",
-  "@claimDenyTitle": {
-    "description": "FLOW-7 — confirmation before deny-enp."
-  },
-  "claimDenyBody": "Your request goes back to other notaries. This notary can't pick it up again for 30 minutes.",
-  "@claimDenyBody": {
-    "description": "FLOW-7 — the consequence, as the server's contract states it."
-  },
-  "claimDenyReason": "Reason (optional)",
-  "@claimDenyReason": {
-    "description": "FLOW-7 — optional reason sent with deny-enp, up to 500 characters."
-  },
-  "enpApptsWaitingForClient": "Waiting for the client to accept you. You can send the quote once they do.",
-  "@enpApptsWaitingForClient": {
-    "description": "FLOW-7 — ENP side: on dev a claimed client upload cannot be quoted until the client accepts the notary."
-  },
-  "enpApptsDeniedUntil": "The client declined you. You can pick this up again at {time}.",
-  "@enpApptsDeniedUntil": {
-    "description": "FLOW-7 — ENP side: after a client denial the notary is kept off the upload for 30 minutes (reclaimAvailableAt).",
-    "placeholders": {
-      "time": {
-        "type": "String",
-        "example": "3:15 PM"
-      }
-    }
-  },
   "reqPhoneTitle": "Add your mobile number",
   "@reqPhoneTitle": {
     "description": "FLOW-1 — the screen before the request wizard when the profile has no Philippine mobile number; the server refuses a client's request without one."
