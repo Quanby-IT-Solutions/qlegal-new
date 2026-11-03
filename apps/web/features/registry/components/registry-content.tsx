@@ -243,6 +243,7 @@ export function RegistryContent({
 				assetOrigin: window.location.origin,
 				enpSignatureImageData: ledgerSignatureQ.data?.imageData ?? null,
 				enfAccreditationNo: exportContextQ.data?.enfAccreditationNo ?? undefined,
+				bookYearKey: resolvedBookKey,
 			})
 			openNotarialRegisterPrintWindow(html)
 			if (!ledgerSignatureQ.data?.imageData) {
@@ -252,7 +253,13 @@ export function RegistryContent({
 			const message = e instanceof Error ? e.message : "Could not open PDF export"
 			toast.error(message)
 		}
-	}, [filtered, profile, ledgerSignatureQ.data?.imageData, exportContextQ.data?.enfAccreditationNo])
+	}, [
+		filtered,
+		profile,
+		ledgerSignatureQ.data?.imageData,
+		exportContextQ.data?.enfAccreditationNo,
+		resolvedBookKey,
+	])
 
 	if (profileQ.isPending && !profile) {
 		return <p className="text-muted-foreground text-sm">Loading…</p>

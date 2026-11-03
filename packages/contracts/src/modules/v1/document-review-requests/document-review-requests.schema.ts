@@ -6,6 +6,7 @@ import {
 	AppointmentSchema,
 	AppointmentSessionModeEnum,
 	BookingQuoteLineItemSchema,
+	ConsultationQuoteLineItemSchema,
 	FEE_REMARKS_REQUIRED_MESSAGE,
 	normalizeFeeRemarks,
 } from "../appointments/appointments.schema.js"
@@ -1213,7 +1214,7 @@ const SendDocumentReviewQuoteBaseSchema = DocumentReviewRequestIdSchema.extend({
 	 */
 	signerAdmissionMode: NewBookingSignerAdmissionModeSchema.optional(),
 	/** One line per uploaded document. Empty allowed for consultation with no attached files. */
-	lineItems: z.array(BookingQuoteLineItemSchema).max(10).default([]),
+	lineItems: z.array(ConsultationQuoteLineItemSchema).max(10).default([]),
 	/** Required when consultation has no documents — stored on the review as quoteFeePhp.
 	 *  Optional when the client already set a consultation fee at upload time (backend fallback). */
 	consultationFeePhp: z.number().int().nonnegative().optional(),

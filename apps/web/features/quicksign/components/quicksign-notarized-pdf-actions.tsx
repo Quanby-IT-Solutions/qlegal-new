@@ -3,8 +3,6 @@
 import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
-import { toast } from "sonner"
-
 import type { ListMeetingDocumentSignersResult } from "@repo/contracts"
 
 import { Button, buttonVariants } from "@/core/components/ui/button"
@@ -17,7 +15,8 @@ import {
 import { DocumentPasswordCopy } from "@/features/appointments/components/document-password-copy"
 import {
 	downloadNotarizedPdfFromApiUrl,
-	notarizedPdfOpenErrorMessage,
+	NOTARIZED_PDF_PROCESSING_MESSAGE,
+	notifyNotarizedPdfOpenFailure,
 	viewNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
 import { useNotarizedPdfPrefetch } from "@/features/appointments/lib/use-notarized-pdf-prefetch"
@@ -130,8 +129,7 @@ export function QuicksignNotarizedPdfActions({
 				timeoutMs: 45_000,
 			})
 		} catch (e) {
-			const message = notarizedPdfOpenErrorMessage(e)
-			if (message) toast.error(message)
+			notifyNotarizedPdfOpenFailure(e)
 		} finally {
 			setDownloading(false)
 		}
@@ -147,12 +145,12 @@ export function QuicksignNotarizedPdfActions({
 					: isPreSigned
 						? "Pre-signed document is ready — use View or Download."
 						: !sealedPdfStored
-							? "Waiting for the sealed PDF."
+							? NOTARIZED_PDF_PROCESSING_MESSAGE
 							: viewPreparing
-								? "Preparing notarial seal on the PDF…"
+								? "Please wait, your document is still processing…"
 								: notarizedPdfPrefetchError
-									? "Sealed notarized PDF could not be loaded — try View again."
-									: "Sealed notarized PDF is ready — use View or Download."}
+									? NOTARIZED_PDF_PROCESSING_MESSAGE
+									: "Your notarized document is ready — use View or Download."}
 			</p>
 
 			{canAccessNotarized ? (
@@ -160,7 +158,7 @@ export function QuicksignNotarizedPdfActions({
 					<DocumentPasswordCopy password={documentPassword} />
 					{!isPreSigned && !sealedPdfStored ? (
 						<p className="text-muted-foreground text-xs leading-relaxed">
-							The sealed PDF is saved once from the completed webhook. View opens that copy.
+							You can also try View again shortly while it finishes processing.
 						</p>
 					) : null}
 					<div className="flex flex-wrap gap-2">
@@ -215,7 +213,7 @@ export function QuicksignNotarizedPdfActions({
 						) : null}
 					</div>
 					{notarizedPdfPrefetchError ? (
-						<p className="text-destructive text-xs">{notarizedPdfPrefetchError}</p>
+						<p className="text-muted-foreground text-xs">{NOTARIZED_PDF_PROCESSING_MESSAGE}</p>
 					) : null}
 				</>
 			) : null}

@@ -5,7 +5,7 @@ import { IntegratedBundleActions } from "@/features/document-verification/compon
 
 vi.mock("@/features/appointments/lib/open-notarized-pdf", () => ({
 	downloadNotarizedPdfFromApiUrl: vi.fn(),
-	notarizedPdfOpenErrorMessage: vi.fn(),
+	notifyNotarizedPdfOpenFailure: vi.fn(),
 	viewNotarizedPdfFromApiUrl: vi.fn(),
 }))
 

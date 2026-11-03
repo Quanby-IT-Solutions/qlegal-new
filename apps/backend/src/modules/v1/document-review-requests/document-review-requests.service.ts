@@ -15,6 +15,7 @@ import {
 	DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS,
 	DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS,
 	DocumentSigningDetailsSchema,
+	EDST_REQUIRED_FOR_ACT_MESSAGE,
 	FEE_REMARKS_REQUIRED_MESSAGE,
 	formatQuotePaymentWindow,
 	isConsultationDurationMinutes,
@@ -22,13 +23,13 @@ import {
 	isLegacyPendingClientAcceptance,
 	normalizeDocumentUploadLimitMb,
 	normalizeEdstCount,
+	notarialActRequiresEdst,
 	normalizeFeeRemarks,
 	normalizeLegalSpecializations,
 	persistedEdstQuote,
 	pickSessionSignerRolesForEstimate,
 	QUEUED_SIGNER_ADMISSION_RETIRED_MESSAGE,
 	QUOTE_PAYMENT_WINDOW_MINUTES,
-	quotePaymentExpiresAt,
 	resolveClientAppearanceModeForSession,
 	resolveConsultationPlatformFeePhp,
 	resolveCreateFileSigning,
@@ -2357,6 +2358,14 @@ export class DocumentReviewRequestsService {
 		}
 
 		const fileLinks = await this.loadOrderedReviewFiles(row.id)
+		if ((row.appointmentPurpose ?? "notarization") !== "consultation") {
+			const missingEdst = input.lineItems.find(
+				line => notarialActRequiresEdst(line.notarizationType) && (line.edstCount ?? 0) < 1
+			)
+			if (missingEdst) {
+				throw new ORPCError("BAD_REQUEST", { message: EDST_REQUIRED_FOR_ACT_MESSAGE })
+			}
+		}
 		try {
 			validateReviewerQuoteConfirmations({
 				...input,
@@ -3134,7 +3143,7 @@ export class DocumentReviewRequestsService {
 				sessionSignerSlots: quoteSignerSlots,
 				signerAdmissionMode,
 				quoteSentAt: now,
-				quoteExpiresAt: quotePaymentExpiresAt(now),
+				quoteExpiresAt: null,
 				// The record of the undertaking, not just the fact a quote went out.
 				...(isConsultation ? { lawyerAcknowledgmentAcceptedAt: now } : {}),
 				quoteVatApplied: await resolveEnpQuoteVatApplied(requireAssignedEnpUserId(row)),
@@ -7031,7 +7040,7 @@ export class DocumentReviewRequestsService {
 				clientRecordingRequested: row.clientRecordingRequested ?? false,
 				enpRecordingRequested: row.enpRecordingRequested ?? false,
 				quoteSentAt: row.quoteSentAt ?? now,
-				quoteExpiresAt: row.quoteExpiresAt ?? quotePaymentExpiresAt(now),
+				quoteExpiresAt: row.quoteExpiresAt ?? null,
 				quoteVatApplied: row.quoteVatApplied,
 				quoteNotes: row.quoteNotes,
 				quoteSecretaryName: row.quoteSecretaryName,
