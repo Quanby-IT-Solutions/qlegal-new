@@ -95,7 +95,7 @@ export class VerifyService {
 			}
 		}
 
-		const registryContext = await this.loadRegistryContext({
+		let registryContext = await this.loadRegistryContext({
 			actNumber,
 			projectUuid: projectUuidInput,
 			code,
@@ -238,6 +238,13 @@ export class VerifyService {
 						`Verify: passport certificate_url missing for project ${doconchainProjectUuid.slice(0, 12)}`
 					)
 				}
+			}
+
+			// A code alone finds no register entry up front: the lookup reads an act number or a
+			// project uuid. DocOnChain has now named the project, so read the register by it, or
+			// the notary, the act number and the date come back empty for a sealed document.
+			if (!registryContext.actId && doconchainProjectUuid) {
+				registryContext = await this.loadRegistryContext({ projectUuid: doconchainProjectUuid })
 			}
 
 			return {
