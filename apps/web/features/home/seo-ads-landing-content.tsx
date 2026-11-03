@@ -47,7 +47,7 @@ const landingContent = {
 		secondaryHref: "/talk-to-sales" as Route,
 		secondaryAction: "business_sales_click" as const,
 		proof: [
-			"Supreme Court-accredited Electronic Notarial Facility",
+			`Supreme Court-accredited ${brand.notarialFacility}`,
 			"Identity verification for each notarization session",
 			"IEN and REN workflows supported",
 			"Encrypted, tamper-evident notarial records",

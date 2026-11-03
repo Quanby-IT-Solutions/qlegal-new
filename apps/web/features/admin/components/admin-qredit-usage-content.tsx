@@ -4,13 +4,13 @@ import * as React from "react"
 import { Csv01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import type {
-	AdminGetQreditUsageSummaryInput,
-	AdminListQreditUsageInput,
-	AdminQreditUsagePeriodPreset,
-	IntegrationQreditService,
+import {
+	AdminQreditUsagePeriodPresetEnum,
+	IntegrationQreditServiceEnum,
+	type AdminGetQreditUsageSummaryInput,
+	type AdminQreditUsagePeriodPreset,
+	type IntegrationQreditService,
 } from "@repo/contracts"
-import { AdminQreditUsagePeriodPresetEnum, IntegrationQreditServiceEnum } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -40,18 +40,11 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/core/components/ui/table"
-import {
-	useAdminQreditUsageListQuery,
-	useAdminQreditUsageSummaryQuery,
-} from "@/features/admin/api/admin-qredit-usage.hooks"
-import {
-	downloadAdminQreditUsageItemsCsv,
-	downloadAdminQreditUsageSummaryCsv,
-} from "@/features/admin/lib/export-admin-qredit-usage"
+import { useAdminQreditUsageSummaryQuery } from "@/features/admin/api/admin-qredit-usage.hooks"
+import { downloadAdminQreditUsageSummaryCsv } from "@/features/admin/lib/export-admin-qredit-usage"
 import { PostpaidUsageBreakdown } from "@/features/tokens/components/postpaid-usage-breakdown"
 
-const PAGE_SIZE = 50
-const ENP_PAGE_SIZE = 25
+const ENP_PAGE_SIZE = 10
 
 const PERIOD_LABELS: Record<AdminQreditUsagePeriodPreset, string> = {
 	today: "Today",
@@ -140,7 +133,6 @@ export function AdminQreditUsageContent() {
 		name: string
 		email: string
 	} | null>(null)
-	const [page, setPage] = React.useState(0)
 	const [enpPage, setEnpPage] = React.useState(0)
 
 	React.useEffect(() => {
@@ -149,7 +141,6 @@ export function AdminQreditUsageContent() {
 	}, [search])
 
 	React.useEffect(() => {
-		setPage(0)
 		setEnpPage(0)
 	}, [period, customFrom, customTo, service, debouncedSearch, subOrgId, enpId, includeUnfinished])
 
@@ -181,14 +172,6 @@ export function AdminQreditUsageContent() {
 		enpPage,
 	])
 
-	const listInput = React.useMemo((): AdminListQreditUsageInput => {
-		return {
-			...summaryInput,
-			page,
-			limit: PAGE_SIZE,
-		}
-	}, [summaryInput, page])
-
 	const customRangeValid =
 		period !== "custom" ||
 		Boolean(
@@ -199,11 +182,8 @@ export function AdminQreditUsageContent() {
 		)
 
 	const summaryQ = useAdminQreditUsageSummaryQuery(summaryInput, customRangeValid)
-	const listQ = useAdminQreditUsageListQuery(listInput, customRangeValid)
 
 	const summary = summaryQ.data
-	const list = listQ.data
-	const totalPages = Math.max(1, Math.ceil((list?.total ?? 0) / PAGE_SIZE))
 	const enpTotalPages = Math.max(
 		1,
 		Math.ceil((summary?.itemsTotal ?? 0) / (summary?.limit ?? ENP_PAGE_SIZE))
@@ -338,7 +318,7 @@ export function AdminQreditUsageContent() {
 				</p>
 			) : null}
 
-			{summaryQ.isError || listQ.isError ? (
+			{summaryQ.isError ? (
 				<p className="text-destructive text-sm">Could not load ENP Qredit usage.</p>
 			) : null}
 
@@ -607,110 +587,6 @@ export function AdminQreditUsageContent() {
 							) : null}
 						</>
 					)}
-				</CardContent>
-			</Card>
-
-			<Card>
-				<CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
-					<div>
-						<CardTitle>Itemized charges</CardTitle>
-						<p className="text-muted-foreground mt-1 text-xs">
-							{list ? `${list.total.toLocaleString()} charge${list.total === 1 ? "" : "s"}` : null}
-						</p>
-					</div>
-					{list && list.items.length > 0 ? (
-						<Button
-							type="button"
-							variant="outline"
-							size="sm"
-							onClick={() => downloadAdminQreditUsageItemsCsv(list)}
-						>
-							<HugeiconsIcon icon={Csv01Icon} className="size-3.5" strokeWidth={2} />
-							Export page
-						</Button>
-					) : null}
-				</CardHeader>
-				<CardContent className="space-y-4">
-					{listQ.isLoading ? (
-						<p className="text-muted-foreground text-sm">Loading charges…</p>
-					) : (list?.items.length ?? 0) === 0 ? (
-						<p className="text-muted-foreground text-sm">No charges match these filters.</p>
-					) : (
-						<Table>
-							<TableHeader>
-								<TableRow>
-									<TableHead>Billable</TableHead>
-									<TableHead>ENP</TableHead>
-									<TableHead>Service</TableHead>
-									<TableHead>Charge</TableHead>
-									<TableHead className="text-right">Qredits</TableHead>
-									<TableHead className="text-right">Amount</TableHead>
-									<TableHead>Workspace</TableHead>
-								</TableRow>
-							</TableHeader>
-							<TableBody>
-								{list?.items.map(item => (
-									<TableRow key={item.id}>
-										<TableCell className="whitespace-nowrap text-xs">
-											{formatWhen(item.billableAt)}
-										</TableCell>
-										<TableCell>
-											<div className="font-medium">{item.enp.name}</div>
-											<div className="text-muted-foreground text-xs">{item.enp.email}</div>
-										</TableCell>
-										<TableCell>
-											<Badge variant="secondary">{SERVICE_LABELS[item.service]}</Badge>
-										</TableCell>
-										<TableCell>
-											<div>{item.chargeLabel}</div>
-											{item.appointment?.title ? (
-												<div className="text-muted-foreground text-xs">
-													{item.appointment.title}
-												</div>
-											) : null}
-										</TableCell>
-										<TableCell className="text-right tabular-nums">
-											{formatQredits(item.qredits)}
-										</TableCell>
-										<TableCell className="text-right tabular-nums">
-											{formatPhp(item.amountPhp)}
-										</TableCell>
-										<TableCell className="text-xs">
-											{item.workspace?.name ?? "—"}
-										</TableCell>
-									</TableRow>
-								))}
-							</TableBody>
-						</Table>
-					)}
-
-					{list && list.total > PAGE_SIZE ? (
-						<div className="flex items-center justify-between gap-3">
-							<p className="text-muted-foreground text-xs">
-								Page {page + 1} of {totalPages}
-							</p>
-							<div className="flex gap-2">
-								<Button
-									type="button"
-									variant="outline"
-									size="sm"
-									disabled={page <= 0}
-									onClick={() => setPage(current => Math.max(0, current - 1))}
-								>
-									Previous
-								</Button>
-								<Button
-									type="button"
-									variant="outline"
-									size="sm"
-									disabled={page + 1 >= totalPages}
-									onClick={() => setPage(current => current + 1)}
-								>
-									Next
-								</Button>
-							</div>
-						</div>
-					) : null}
 				</CardContent>
 			</Card>
 

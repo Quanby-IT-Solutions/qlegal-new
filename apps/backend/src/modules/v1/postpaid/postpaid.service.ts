@@ -36,6 +36,10 @@ import {
 	loadPostpaidDefaultCreditLimitTokens,
 } from "@/modules/v1/platform-modules/lib/postpaid-billing-module"
 import { externalTokenPurchaseSummary } from "@/modules/v1/tokens/lib/external-token-purchase-state"
+import {
+	qreditUsageBillableAtCorrelated,
+	qreditUsageEndedSessionFilterCorrelated,
+} from "@/modules/v1/tokens/lib/qredit-usage-billable"
 import { TOKEN_PHP_PER_TOKEN } from "@/modules/v1/tokens/lib/token-purchase"
 import {
 	billerooRedeemLedgerMetadata,
@@ -304,7 +308,8 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 					gt(clientTokenLedger.postpaidTokens, 0),
 					isNull(clientTokenLedger.postpaidStatementId),
 					isNotNull(clientTokenLedger.workspaceSubOrgId),
-					lt(clientTokenLedger.createdAt, periodEnd)
+					lt(qreditUsageBillableAtCorrelated, periodEnd),
+					qreditUsageEndedSessionFilterCorrelated()
 				)
 			)
 			.groupBy(clientTokenLedger.userId, clientTokenLedger.workspaceSubOrgId)
@@ -384,7 +389,8 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 						eq(clientTokenLedger.workspaceSubOrgId, workspaceSubOrgId),
 						gt(clientTokenLedger.postpaidTokens, 0),
 						isNull(clientTokenLedger.postpaidStatementId),
-						lt(clientTokenLedger.createdAt, periodEnd)
+						lt(qreditUsageBillableAtCorrelated, periodEnd),
+						qreditUsageEndedSessionFilterCorrelated()
 					)
 				)
 				.returning({ postpaidTokens: clientTokenLedger.postpaidTokens })
@@ -1405,7 +1411,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 	/** Manila months with free/bonus-covered charge activity and no statement attachment. */
 	private async loadFreeUsageMonths(userId: string, workspaceSubOrgId: string, limit: number) {
 		const freeCoverSql = sql`coalesce((${clientTokenLedger.metadata}->>'debitedFromBalance')::int, 0)`
-		const monthKeySql = sql<string>`to_char(${clientTokenLedger.createdAt} AT TIME ZONE 'Asia/Manila', 'YYYY-MM')`
+		const monthKeySql = sql<string>`to_char((${qreditUsageBillableAtCorrelated}) AT TIME ZONE 'Asia/Manila', 'YYYY-MM')`
 		const rows = await db
 			.select({
 				periodKey: monthKeySql,
@@ -1423,7 +1429,9 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				)
 			)
 			.groupBy(monthKeySql)
-			.orderBy(sql`to_char(${clientTokenLedger.createdAt} AT TIME ZONE 'Asia/Manila', 'YYYY-MM') desc`)
+			.orderBy(
+				sql`to_char((${qreditUsageBillableAtCorrelated}) AT TIME ZONE 'Asia/Manila', 'YYYY-MM') desc`
+			)
 			.limit(Math.max(1, limit))
 
 		return rows
@@ -1516,6 +1524,11 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 		const freeCovered = sql`coalesce((${clientTokenLedger.metadata}->>'debitedFromBalance')::int, 0) > 0`
 		const postpaidOrFree = or(gt(clientTokenLedger.postpaidTokens, 0), freeCovered)
 
+		const inBillablePeriod = and(
+			gte(qreditUsageBillableAtCorrelated, scope.periodStart),
+			lt(qreditUsageBillableAtCorrelated, scope.periodEnd)
+		)
+
 		if (scope.kind === "statement") {
 			// Keep approved waived rows attached to this statement even when postpaid_tokens is 0.
 			const approvedWaive = sql`exists (
@@ -1530,12 +1543,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 						eq(clientTokenLedger.postpaidStatementId, scope.statementId),
 						or(postpaidOrFree, approvedWaive)
 					),
-					and(
-						isNull(clientTokenLedger.postpaidStatementId),
-						freeCovered,
-						gte(clientTokenLedger.createdAt, scope.periodStart),
-						lt(clientTokenLedger.createdAt, scope.periodEnd)
-					)
+					and(isNull(clientTokenLedger.postpaidStatementId), freeCovered, inBillablePeriod)
 				)
 			)
 		}
@@ -1545,8 +1553,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				base,
 				isNull(clientTokenLedger.postpaidStatementId),
 				freeCovered,
-				gte(clientTokenLedger.createdAt, scope.periodStart),
-				lt(clientTokenLedger.createdAt, scope.periodEnd)
+				inBillablePeriod
 			)
 		}
 
@@ -1561,11 +1568,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			isNull(clientTokenLedger.postpaidStatementId),
 			or(
 				gt(clientTokenLedger.postpaidTokens, 0),
-				and(
-					freeCovered,
-					gte(clientTokenLedger.createdAt, scope.periodStart),
-					lt(clientTokenLedger.createdAt, scope.periodEnd)
-				),
+				and(freeCovered, inBillablePeriod),
 				activeWaive
 			)
 		)

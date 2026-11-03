@@ -68,6 +68,7 @@ import {
 } from "@/features/profile/lib/account-role-badge"
 import { profilePathForSiteRole } from "@/features/profile/lib/profile-routes"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
+import { WhatsNewMenu } from "@/features/whats-new/components/whats-new-menu"
 
 const GuidedTourLaunchers = dynamic(
 	() =>
@@ -672,6 +673,7 @@ export function SiteNav({
 
 						{/* Notifications Bell */}
 						<HeaderExpiryWarningIndicator />
+						<WhatsNewMenu triggerClassName="rounded-full border border-border" />
 						<SiteNotificationsMenu triggerClassName="rounded-full border border-border" />
 
 						{/* Custom Pill-Switch Dark Mode Toggle */}

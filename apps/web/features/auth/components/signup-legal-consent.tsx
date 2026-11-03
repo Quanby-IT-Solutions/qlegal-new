@@ -63,9 +63,11 @@ function SectionBody({ section }: { section: LegalPolicySection }) {
 				</p>
 			))}
 			{section.bullets ? <PolicyBullets items={section.bullets} /> : null}
-			{section.subsections?.map(subsection => (
-				<div key={subsection.title} className="space-y-1 pt-0.5">
-					<h5 className="text-foreground text-[0.6875rem] font-semibold">{subsection.title}</h5>
+			{section.subsections?.map((subsection, index) => (
+				<div key={subsection.title ?? `section-block-${index}`} className="space-y-1 pt-0.5">
+					{subsection.title ? (
+						<h5 className="text-foreground text-[0.6875rem] font-semibold">{subsection.title}</h5>
+					) : null}
 					{subsection.paragraphs?.map(paragraph => (
 						<p
 							key={paragraph.slice(0, 64)}

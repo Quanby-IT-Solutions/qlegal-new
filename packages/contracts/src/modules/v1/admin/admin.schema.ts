@@ -1515,7 +1515,7 @@ const adminQreditUsagePeriodRefine = (
 
 export const AdminGetQreditUsageSummaryInputSchema = AdminQreditUsageBaseFiltersSchema.extend({
 	page: z.coerce.number().int().min(0).optional().default(0),
-	limit: z.coerce.number().int().min(1).max(100).optional().default(25),
+	limit: z.coerce.number().int().min(1).max(100).optional().default(10),
 }).superRefine(adminQreditUsagePeriodRefine)
 
 export const AdminListQreditUsageInputSchema = AdminQreditUsageBaseFiltersSchema.extend({

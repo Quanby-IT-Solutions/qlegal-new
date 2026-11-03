@@ -43,17 +43,11 @@ import { EnpCommissionCertificateFileActions } from "@/features/enp-commission-c
 import { StartEnpDashboardTourButton } from "@/features/guided-tours/components/start-enp-dashboard-tour-button"
 import { IdentityDuplicateBlockedNotice } from "@/features/kyc/components/identity-duplicate-blocked-notice"
 import { isIdentityBlockedAsDuplicate } from "@/features/kyc/lib/identity-renewal-pending"
+import { StatusPill } from "@/features/notary-directory/components/client-status-pill"
+import { clientStatusFromAppointment } from "@/features/notary-directory/lib/client-transaction-rows"
 import { profilePath } from "@/features/profile/lib/profile-routes"
 
 const CLOSED = new Set<Appointment["status"]>(["cancelled", "declined"])
-
-const SESSION_PILL: Record<string, { label: string; className: string }> = {
-	ended: { label: "Completed", className: surfaceMark.navy },
-	confirmed: { label: "Confirmed", className: surfaceMark.teal },
-	in_session: { label: "In session", className: surfaceMark.teal },
-	quote_sent: { label: "Quote sent", className: surfaceMark.navy },
-	pending: { label: "Pending", className: surfaceMark.crimson },
-}
 
 function formatPeso(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
@@ -560,7 +554,6 @@ export function EnpDashboardHome({
 					) : (
 						<ul>
 							{sessions.map(appointment => {
-								const pill = SESSION_PILL[appointment.status] ?? SESSION_PILL.pending!
 								const amount =
 									typeof appointment.quoteTotalPhp === "number" && appointment.quoteTotalPhp > 0
 										? formatPeso(appointment.quoteTotalPhp)
@@ -586,11 +579,7 @@ export function EnpDashboardHome({
 											</p>
 										</div>
 										<div className="flex shrink-0 flex-col items-end gap-1">
-											<span
-												className={cn("rounded-md px-2 py-0.5 text-xs font-medium", pill.className)}
-											>
-												{pill.label}
-											</span>
+											<StatusPill status={clientStatusFromAppointment(appointment.status)} />
 											{amount ? (
 												<span className={cn("text-sm font-semibold", surfaceText.navy)}>
 													{amount}

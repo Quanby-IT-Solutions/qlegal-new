@@ -80,13 +80,20 @@ export function buildClientIenSignItems(input: {
 		]
 	}
 
+	const active = input.activeIenSigning
+	// Prefer an exact review-file / version match. If the QuickSign project file id was rewritten
+	// (e.g. ENP-tenant meeting copy), that id may not appear on any review file — still unlock the
+	// current queue document once links were sent so Sign IEN matches the QChat NEXT STEP.
+	const matchedIndex = active
+		? ordered.findIndex(document => documentMatchesActiveSigning(document, active.documentFileId))
+		: -1
+
 	return ordered.map((document, index) => {
 		const position = index + 1
-		const matchesActive = Boolean(
-			input.activeIenSigning &&
-			documentMatchesActiveSigning(document, input.activeIenSigning.documentFileId)
-		)
-		const turn: ClientIenSignTurn = matchesActive
+		const matchesActive = matchedIndex === index
+		const unlockCurrentWithoutMatch = Boolean(active) && matchedIndex < 0 && position === currentIndex
+		const isReady = matchesActive || unlockCurrentWithoutMatch
+		const turn: ClientIenSignTurn = isReady
 			? "ready"
 			: position < currentIndex
 				? "done"
@@ -97,10 +104,7 @@ export function buildClientIenSignItems(input: {
 			key: document.fileObjectId,
 			label: documentLabel(document, index),
 			turn,
-			href:
-				matchesActive && input.activeIenSigning
-					? signHref(input.activeIenSigning.appointmentId, input.activeIenSigning.documentFileId)
-					: null,
+			href: isReady && active ? signHref(active.appointmentId, active.documentFileId) : null,
 		}
 	})
 }

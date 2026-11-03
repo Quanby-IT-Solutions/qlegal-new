@@ -60,6 +60,14 @@ export type Brand = {
 	 * already says who runs it ("by Qlegal").
 	 */
 	notarialFacility: string
+	/**
+	 * The Supreme Court-accredited facility named in the Terms of Use.
+	 *
+	 * Constant across the white label. The product name changes per door; the accredited
+	 * facility the terms license does not. Not `notarialFacility`, which is how a deed
+	 * names the door the notary came through.
+	 */
+	accreditedFacility: string
 	/** Where this brand's app lives — links in mail have to point at the door the reader came through. */
 	appUrl: string
 	/** Wordmark for email, served from [appUrl]. */
@@ -125,6 +133,7 @@ export const QLEGAL: Brand = {
 	shortName: "Quanby Legal",
 	operator: "Quanby Legal",
 	notarialFacility: "QLegal",
+	accreditedFacility: "QLegal",
 	appUrl: "https://qlegal.ph",
 	emailLogoPath: "/qlegal_long.png",
 	emailFromName: "Quanby Legal",
@@ -139,6 +148,7 @@ export const NOTARIOPH: Brand = {
 	shortName: "NotarioPH",
 	operator: "Quanby Legal",
 	notarialFacility: "NotarioPH by Qlegal",
+	accreditedFacility: "QLegal",
 	appUrl: "https://notario.ph",
 	emailLogoPath: "/notarioph-logo-header.png",
 	emailFromName: "NotarioPH",

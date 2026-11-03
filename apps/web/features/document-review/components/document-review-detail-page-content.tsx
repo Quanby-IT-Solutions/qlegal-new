@@ -27,6 +27,12 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
+import {
+	Tooltip,
+	TooltipContent,
+	TooltipProvider,
+	TooltipTrigger,
+} from "@/core/components/ui/tooltip"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
@@ -562,6 +568,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		request.approvedPath === "quicksign" &&
 		!request.notarizationComplete
 	const ienSignDocuments = [...request.files]
+		.filter(file => !file.removedAt)
 		.sort((a, b) => a.sortOrder - b.sortOrder)
 		.map(file => ({
 			fileObjectId: file.fileObjectId,
@@ -840,9 +847,20 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					approvedMeetingHref &&
 					startMeetingLabel === "Start REN" &&
 					edstBlocksStartRen ? (
-						<Button type="button" disabled title={EDST_SESSION_START_BLOCKED_TITLE}>
-							{startMeetingLabel}
-						</Button>
+						<TooltipProvider delay={150}>
+							<Tooltip>
+								<TooltipTrigger
+									render={
+										<span tabIndex={0}>
+											<Button type="button" disabled>
+												{startMeetingLabel}
+											</Button>
+										</span>
+									}
+								/>
+								<TooltipContent>{EDST_SESSION_START_BLOCKED_TITLE}</TooltipContent>
+							</Tooltip>
+						</TooltipProvider>
 					) : null}
 					{showStartMeeting &&
 					approvedMeetingHref &&
