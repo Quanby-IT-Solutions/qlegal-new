@@ -4,13 +4,14 @@ import * as React from "react"
 import { Csv01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import type {
-	AdminGetQreditUsageSummaryInput,
-	AdminListQreditUsageInput,
-	AdminQreditUsagePeriodPreset,
-	IntegrationQreditService,
+import {
+	AdminQreditUsagePeriodPresetEnum,
+	IntegrationQreditServiceEnum,
+	type AdminGetQreditUsageSummaryInput,
+	type AdminListQreditUsageInput,
+	type AdminQreditUsagePeriodPreset,
+	type IntegrationQreditService,
 } from "@repo/contracts"
-import { AdminQreditUsagePeriodPresetEnum, IntegrationQreditServiceEnum } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -51,7 +52,7 @@ import {
 import { PostpaidUsageBreakdown } from "@/features/tokens/components/postpaid-usage-breakdown"
 
 const PAGE_SIZE = 50
-const ENP_PAGE_SIZE = 25
+const ENP_PAGE_SIZE = 10
 
 const PERIOD_LABELS: Record<AdminQreditUsagePeriodPreset, string> = {
 	today: "Today",
