@@ -9844,6 +9844,18 @@
   "@enpSessionDocsAssignHelp": {
     "description": "ENP session documents panel — instructions under the assign-signers heading."
   },
+  "enpSessionDocsTurnSigned": "Signed",
+  "@enpSessionDocsTurnSigned": {
+    "description": "Session documents — a signer who has signed, after their name and role. Web's word for the same state."
+  },
+  "enpSessionDocsTurnCurrent": "Current",
+  "@enpSessionDocsTurnCurrent": {
+    "description": "Session documents — the signer whose turn it is. Web's word for the same state."
+  },
+  "enpSessionDocsTurnWaiting": "Waiting",
+  "@enpSessionDocsTurnWaiting": {
+    "description": "Session documents — a signer whose turn has not come. Web's word (the phone said 'pending')."
+  },
   "enpSessionDocsSelectRequired": "Select at least one principal and include the notary to continue.",
   "@enpSessionDocsSelectRequired": {
     "description": "ENP session documents panel — validation hint shown until a principal and the notary are selected."

@@ -7611,6 +7611,15 @@ class AppL10nEn extends AppL10n {
       'Select the principal first, then any witnesses. The notary is always included and signs last. Use the arrows to reorder signers with the same role.';
 
   @override
+  String get enpSessionDocsTurnSigned => 'Signed';
+
+  @override
+  String get enpSessionDocsTurnCurrent => 'Current';
+
+  @override
+  String get enpSessionDocsTurnWaiting => 'Waiting';
+
+  @override
   String get enpSessionDocsSelectRequired =>
       'Select at least one principal and include the notary to continue.';
 
@@ -17907,6 +17916,15 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get enpSessionDocsAssignHelp =>
       '«Šéļéçţ ţĥé přîñçîpáļ fîřšţ, ţĥéñ áñÿ ŵîţñéššéš. Ţĥé ñôţářÿ îš áļŵáÿš îñçļûðéð áñð šîğñš ļášţ. Ûšé ţĥé ářřôŵš ţô řéôřðéř šîğñéřš ŵîţĥ ţĥé šámé řôļé. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get enpSessionDocsTurnSigned => '«Šîğñéð ng»';
+
+  @override
+  String get enpSessionDocsTurnCurrent => '«Çûřřéñţ ng»';
+
+  @override
+  String get enpSessionDocsTurnWaiting => '«Ŵáîţîñğ ng»';
 
   @override
   String get enpSessionDocsSelectRequired =>

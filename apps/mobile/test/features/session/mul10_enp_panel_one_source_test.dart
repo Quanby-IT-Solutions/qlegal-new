@@ -353,7 +353,7 @@ void main() {
     // And what it draws is that roster: document 2 is complete, document 1 is not.
     expect(find.text('Signing complete'), findsOneWidget);
     expect(find.text('Signature fields saved'), findsOneWidget);
-    expect(find.text('Atty. Reyes · notary · current'), findsOneWidget);
+    expect(find.text('Atty. Reyes · Notary · Current'), findsOneWidget);
     await tearDownRoute(tester);
   });
 

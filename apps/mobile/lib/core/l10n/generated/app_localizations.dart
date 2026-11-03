@@ -12774,6 +12774,24 @@ abstract class AppL10n {
   /// **'Select the principal first, then any witnesses. The notary is always included and signs last. Use the arrows to reorder signers with the same role.'**
   String get enpSessionDocsAssignHelp;
 
+  /// Session documents — a signer who has signed, after their name and role. Web's word for the same state.
+  ///
+  /// In en, this message translates to:
+  /// **'Signed'**
+  String get enpSessionDocsTurnSigned;
+
+  /// Session documents — the signer whose turn it is. Web's word for the same state.
+  ///
+  /// In en, this message translates to:
+  /// **'Current'**
+  String get enpSessionDocsTurnCurrent;
+
+  /// Session documents — a signer whose turn has not come. Web's word (the phone said 'pending').
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting'**
+  String get enpSessionDocsTurnWaiting;
+
   /// ENP session documents panel — validation hint shown until a principal and the notary are selected.
   ///
   /// In en, this message translates to:

@@ -171,7 +171,8 @@ void main() {
       await tester.ensureVisible(principalRole);
       await tester.tap(principalRole);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('witness').last);
+      // The picker shows the role's label, not its wire value (MQA-10, iOS 11/3).
+      await tester.tap(find.text('Witness').last);
       await tester.pumpAndSettle();
       expect(tester.widget<FilledButton>(save).onPressed, isNull);
       final witnessRole = find.descendant(
@@ -181,7 +182,7 @@ void main() {
       await tester.ensureVisible(witnessRole);
       await tester.tap(witnessRole);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('principal').last);
+      await tester.tap(find.text('Principal').last);
       await tester.pumpAndSettle();
       expect(find.text('1. Witness'), findsOneWidget);
       // The dropdown must follow the signer when its row moves.

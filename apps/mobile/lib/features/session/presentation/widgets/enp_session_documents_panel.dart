@@ -229,7 +229,7 @@ class _EnpSessionDocumentsPanelState extends State<EnpSessionDocumentsPanel> {
               Padding(
                 padding: const EdgeInsets.only(top: AppSpacing.xs),
                 child: Text(
-                  '${signer.displayName} · ${signer.role} · ${_statusWord(signer.turn)}',
+                  '${signer.displayName} · ${_roleWord(context.l10n, signer.role)} · ${_statusWord(context.l10n, signer.turn)}',
                 ),
               ),
             const SizedBox(height: AppSpacing.sm),
@@ -282,10 +282,21 @@ class _EnpSessionDocumentsPanelState extends State<EnpSessionDocumentsPanel> {
 }
 
 /// The server's own word for a signer's place, as this panel has always shown it.
-String _statusWord(SignerTurn turn) => switch (turn) {
-  SignerTurn.signed => 'signed',
-  SignerTurn.current => 'current',
-  SignerTurn.waiting => 'pending',
+/// A signer's turn, in the words web uses for the same list (MQA-10, iOS 11/3: these
+/// were raw English, outside the catalogue).
+String _statusWord(AppL10n l10n, SignerTurn turn) => switch (turn) {
+  SignerTurn.signed => l10n.enpSessionDocsTurnSigned,
+  SignerTurn.current => l10n.enpSessionDocsTurnCurrent,
+  SignerTurn.waiting => l10n.enpSessionDocsTurnWaiting,
+};
+
+/// A signer role as the user reads it; the wire value is the key (it showed as
+/// "principal" in the signer picker and the list).
+String _roleWord(AppL10n l10n, String role) => switch (role) {
+  'principal' => l10n.enbRolePrincipal,
+  'witness' => l10n.enbRoleWitness,
+  'notary' => l10n.ienSignRoleNotary,
+  _ => role,
 };
 
 class _SignerPicker extends StatefulWidget {
@@ -470,7 +481,10 @@ class _SignerPickerState extends State<_SignerPicker> {
                         in (person?['role'] == 'enp' || s['role'] == 'notary')
                             ? ['notary']
                             : ['principal', 'witness'])
-                      DropdownMenuItem(value: role, child: Text(role)),
+                      DropdownMenuItem(
+                        value: role,
+                        child: Text(_roleWord(context.l10n, role)),
+                      ),
                   ],
                   onChanged: (value) {
                     if (value != null) {

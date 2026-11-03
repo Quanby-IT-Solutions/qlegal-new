@@ -137,6 +137,9 @@ void main() {
       await tester.tap(find.text('Save signer assignments'));
       await tester.pumpAndSettle();
       expect(assigned, isTrue);
+      // The role and turn read as words, not wire values (MQA-10, iOS 11/3: the list
+      // said "Client One · principal · current").
+      expect(find.text('Client One · Principal · Current'), findsOneWidget);
       final plot = tester.widget<FilledButton>(
         find.widgetWithText(FilledButton, 'Plot signature fields'),
       );
