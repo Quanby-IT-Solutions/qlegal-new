@@ -150,6 +150,41 @@ class DashboardBars extends StatelessWidget {
       return ChartEmpty(context.l10n.enpDashChartsNoQuotedEarningsYet);
     }
     final max = values.fold<num>(1, (m, v) => math.max(m, v.amount));
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) =>
+          _bars(context, max, constraints.maxWidth),
+    );
+  }
+
+  /// One size for every month label: the reader's size, unless the widest month does
+  /// not fit its column, then the size at which it does. Fitted one by one, "Jul" drew
+  /// larger than "Aug" (MQA-10, iOS 11/3 at 200%).
+  double _monthFontSize(BuildContext context, double width) {
+    final TextScaler scaler = MediaQuery.textScalerOf(context);
+    final double wanted = scaler.scale(AppTypeScale.sizeCompact);
+    if (!width.isFinite || values.isEmpty) return wanted;
+    final double column = width / values.length - 2 * AppSpacing.xxs;
+    double widest = 0;
+    for (final v in values) {
+      final TextPainter painter = TextPainter(
+        text: TextSpan(
+          text: DateFormat('MMM').format(v.month),
+          style: DefaultTextStyle.of(
+            context,
+          ).style.merge(const TextStyle(fontSize: AppTypeScale.sizeCompact)),
+        ),
+        textScaler: scaler,
+        textDirection: Directionality.of(context),
+        maxLines: 1,
+      )..layout();
+      widest = math.max(widest, painter.width);
+      painter.dispose();
+    }
+    return widest <= column ? wanted : wanted * column / widest * 0.98;
+  }
+
+  Widget _bars(BuildContext context, num max, double width) {
+    final double monthSize = _monthFontSize(context, width);
     return SizedBox(
       height:
           AppSizing.chartBarsHeight +
@@ -188,17 +223,20 @@ class DashboardBars extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: AppSpacing.sm),
-                    // A sixth of the card is narrower than "Oct" at 200%, and a
-                    // plain Text broke the month mid-word (MQA-10, Android 11/3). The
-                    // padding keeps a gap: filling its column, "Aug" touched "Sep" (iOS).
+                    // A sixth of the card is narrower than "Oct" at 200%: a plain Text
+                    // broke the month mid-word (MQA-10, Android 11/3), and words fitted
+                    // one by one touched and differed in size (iOS). One size, a gap.
                     Padding(
                       padding: const EdgeInsets.symmetric(
                         horizontal: AppSpacing.xxs,
                       ),
-                      child: QWordSafeText(
+                      child: Text(
                         DateFormat('MMM').format(v.month),
-                        style: const TextStyle(
-                          fontSize: AppTypeScale.sizeCompact,
+                        maxLines: 1,
+                        softWrap: false,
+                        textScaler: TextScaler.noScaling,
+                        style: TextStyle(
+                          fontSize: monthSize,
                           color: EnpTheme.muted,
                         ),
                       ),

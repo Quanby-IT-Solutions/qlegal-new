@@ -409,6 +409,23 @@ void main() {
       ]) {
         expect(linesOf(tester, month), 1, reason: month);
       }
+      // One size for all six (the test font cannot show the old drift: every month is
+      // three equal glyphs here; the device check covers it).
+      expect(<double?>{
+        for (final String m in <String>[
+          'Jun',
+          'Jul',
+          'Aug',
+          'Sep',
+          'Oct',
+          'Nov',
+        ])
+          tester
+              .renderObject<RenderParagraph>(find.text(m))
+              .text
+              .style
+              ?.fontSize,
+      }, hasLength(1));
       // Neighbouring months keep a visible gap, not the 1 px a fitted word leaves.
       expect(
         tester.getTopLeft(find.text('Sep')).dx -
