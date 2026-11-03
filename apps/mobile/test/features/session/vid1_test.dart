@@ -200,6 +200,40 @@ void main() {
       expect(join.onPressed, isNull);
       expect(join.disabledReason, 'Outside the booked window.');
     });
+    // MQA-10, iOS 11/3: location failed with both confirmations ticked, and the button
+    // still asked to "Confirm you can be seen and heard". The screen had stopped using
+    // `joinBlockedReasonOf` (lost in `ef69b834b`), which names the failing check.
+    testWidgets('a failed check is named under a refused Join', (
+      WidgetTester tester,
+    ) async {
+      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+      await tester.pumpWidget(
+        lobby(
+          readiness: readyToJoin(
+            results: const <CheckResult>[
+              CheckResult.passed(ReadinessCheck.camera),
+              CheckResult.passed(ReadinessCheck.microphone),
+              CheckResult.passed(ReadinessCheck.connection),
+              CheckResult(
+                check: ReadinessCheck.location,
+                state: CheckState.failed,
+                failure: CheckFailure.outsideJurisdiction,
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final QButton join = tester.widget<QButton>(
+        find.widgetWithText(QButton, 'Join session'),
+      );
+      expect(join.onPressed, isNull);
+      expect(
+        join.disabledReason,
+        l10n.vidReadinessBlockedBy(ReadinessCheck.location.labelOf(l10n)),
+      );
+    });
   });
 
   group('VID1-T01 — four checks, each with a one-line fix (AC 1, FR-VID-01)', () {

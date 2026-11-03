@@ -380,11 +380,15 @@ class SessionLobbyScreen extends StatelessWidget {
                 onPressed: canJoin || isEntering ? onJoin : null,
                 isLoading: isEntering,
                 loadingLabel: isEntering ? l10n.vidLobbyEntering : null,
-                // SF-08 — a disabled control says why, and here the reason is the criterion:
-                // the confirmations happen **before** joining.
+                // SF-08 — a disabled control says why. A failed check is named (PAL-17 F2,
+                // `993d6282d`); the wiring was lost when this screen was aligned with the
+                // mobile branch (`ef69b834b`), so a failed location read "Confirm you can be
+                // seen and heard" after both were confirmed (MQA-10, iOS, 11/3).
                 disabledReason: canJoin || isEntering
                     ? null
-                    : entryMessage ?? l10n.vidReadinessPending,
+                    : entryMessage ??
+                          readiness.joinBlockedReasonOf(l10n) ??
+                          l10n.vidReadinessPending,
                 analyticsAction: 'join_session',
               ),
               if (entryAllowed && entryMessage != null)
