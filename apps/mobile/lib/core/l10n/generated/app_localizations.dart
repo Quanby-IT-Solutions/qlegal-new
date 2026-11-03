@@ -12396,10 +12396,10 @@ abstract class AppL10n {
   /// **'Choose a consultation time in the future.'**
   String get enpQuoteTimeInFuture;
 
-  /// Send quote form — snackbar shown when the form has validation errors on submit.
+  /// Send quote form — snackbar shown when the form has validation errors on submit; the sheet scrolls to the first one. Names no fields: the eDST amount and ATC code can be the ones in error (FLOW-8).
   ///
   /// In en, this message translates to:
-  /// **'Check the highlighted document type, fee, and signer fields.'**
+  /// **'Check the highlighted fields.'**
   String get enpQuoteCheckFields;
 
   /// Send quote form — label of the dropdown that picks how many people sign a document.

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -570,6 +571,28 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
     child: field,
   );
 
+  /// Scrolls the topmost of [fields] into view.
+  void _revealFirst(Set<FormFieldState<Object?>> fields) {
+    double top(FormFieldState<Object?> f) {
+      final RenderObject? box = f.context.findRenderObject();
+      return box is RenderBox && box.attached
+          ? box.localToGlobal(Offset.zero).dy
+          : double.infinity;
+    }
+
+    final FormFieldState<Object?> first = fields.reduce(
+      (a, b) => top(a) <= top(b) ? a : b,
+    );
+    unawaited(
+      Scrollable.ensureVisible(
+        first.context,
+        alignment: 0.2,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+      ),
+    );
+  }
+
   Future<void> _send() async {
     // The disabled button covers the tap; this covers every other way in.
     if (_needsAcknowledgment && !_acknowledged) return;
@@ -590,7 +613,11 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
         : null;
     final paymentInvalid =
         _offersPaymentChannel && _payment.external && externalPayment == null;
-    if (!_form.currentState!.validate()) {
+    final invalid = _form.currentState!.validateGranularly();
+    if (invalid.isNotEmpty) {
+      // The fields in error can be screens above Send (the eDST amount and ATC code sit
+      // under each document), so take the notary to the first one (FLOW-8, 11/3).
+      _revealFirst(invalid);
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(context.l10n.enpQuoteCheckFields)));

@@ -9546,9 +9546,9 @@
   "@enpQuoteTimeInFuture": {
     "description": "Send quote form — snackbar shown when the offered consultation time is not later than now."
   },
-  "enpQuoteCheckFields": "Check the highlighted document type, fee, and signer fields.",
+  "enpQuoteCheckFields": "Check the highlighted fields.",
   "@enpQuoteCheckFields": {
-    "description": "Send quote form — snackbar shown when the form has validation errors on submit."
+    "description": "Send quote form — snackbar shown when the form has validation errors on submit; the sheet scrolls to the first one. Names no fields: the eDST amount and ATC code can be the ones in error (FLOW-8)."
   },
   "enpQuoteSignerCountLabel": "Number of signers",
   "@enpQuoteSignerCountLabel": {

@@ -7386,8 +7386,7 @@ class AppL10nEn extends AppL10n {
       'Choose a consultation time in the future.';
 
   @override
-  String get enpQuoteCheckFields =>
-      'Check the highlighted document type, fee, and signer fields.';
+  String get enpQuoteCheckFields => 'Check the highlighted fields.';
 
   @override
   String get enpQuoteSignerCountLabel => 'Number of signers';
@@ -17670,7 +17669,7 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get enpQuoteCheckFields =>
-      '«Çĥéçķ ţĥé ĥîğĥļîğĥţéð ðôçûméñţ ţÿpé, féé, áñð šîğñéř fîéļðš. ng ang mga sa ay at ito»';
+      '«Çĥéçķ ţĥé ĥîğĥļîğĥţéð fîéļðš. ng ang mga sa»';
 
   @override
   String get enpQuoteSignerCountLabel => '«Ñûmbéř ôf šîğñéřš ng ang»';

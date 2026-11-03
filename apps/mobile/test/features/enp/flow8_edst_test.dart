@@ -6,6 +6,8 @@ import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
 import 'package:mobile/features/enp/presentation/enp_quote_sheet.dart';
 
+import '../../support/enp_quote_confirmations.dart';
+
 /// FLOW-8 (PAL-195) — with eDST stamps attached, the amount paid and the ATC code.
 ///
 /// On `dev` a quote line with stamps must carry `edstAmountPhp` and `edstAtcCode`, and the
@@ -160,4 +162,31 @@ void main() {
     expect(find.byKey(atc), findsOneWidget);
     expect(removeEnabled(tester), isFalse);
   });
+
+  testWidgets(
+    'a refused Send scrolls to the field in error and names no field',
+    (WidgetTester tester) async {
+      await mount(tester, act: 'acknowledgment');
+      await tickQuoteConfirmations(tester);
+      final Finder send = find.widgetWithText(
+        FilledButton,
+        'Send quote to client',
+      );
+      await tester.ensureVisible(send);
+      await tester.pumpAndSettle();
+
+      bool onScreen(Finder f) {
+        final Rect r = tester.getRect(f);
+        return r.top >= 0 && r.bottom <= 874;
+      }
+
+      expect(onScreen(find.byKey(amount)), isFalse);
+      await tester.tap(send);
+      await tester.pumpAndSettle();
+
+      expect(onScreen(find.byKey(amount)), isTrue);
+      expect(find.text('Enter the eDST amount paid.'), findsOneWidget);
+      expect(find.text('Check the highlighted fields.'), findsOneWidget);
+    },
+  );
 }
