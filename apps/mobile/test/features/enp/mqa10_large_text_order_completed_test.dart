@@ -17,6 +17,7 @@ import 'package:mobile/features/enp/data/enp_appointment_events.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
 import 'package:mobile/features/enp/data/enp_dashboard.dart';
 import 'package:mobile/features/enp/presentation/enp_appointments_screen.dart';
+import 'package:mobile/features/enp/presentation/enp_dashboard_charts.dart';
 import 'package:mobile/features/enp/presentation/enp_dashboard_screen.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
 
@@ -317,5 +318,90 @@ void main() {
       symbol.getMaxIntrinsicHeight(double.infinity),
       lessThanOrEqualTo(48),
     );
+  });
+
+  group('Dashboard charts at 200%', () {
+    /// How many lines [label] was laid out on.
+    int linesOf(WidgetTester tester, String label) {
+      final RenderParagraph p = tester.renderObject<RenderParagraph>(
+        find.text(label),
+      );
+      return p
+          .getBoxesForSelection(
+            TextSelection(baseOffset: 0, extentOffset: label.length),
+          )
+          .map((TextBox b) => b.top.round())
+          .toSet()
+          .length;
+    }
+
+    Future<void> pumpChart(WidgetTester tester, Widget chart) async {
+      tester.view.physicalSize = const Size(375, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          localizationsDelegates: AppL10n.localizationsDelegates,
+          supportedLocales: AppL10n.supportedLocales,
+          builder: (BuildContext context, Widget? child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          // The card's padding on a 375 dp phone leaves about 280 dp for the chart.
+          home: Scaffold(
+            body: Center(child: SizedBox(width: 280, child: chart)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('the document type legend keeps "Acknowledgment" whole', (
+      WidgetTester tester,
+    ) async {
+      await pumpChart(
+        tester,
+        const DashboardDonut(
+          items: <Map<String, dynamic>>[
+            <String, dynamic>{'label': 'Acknowledgment', 'value': 32},
+          ],
+          total: 32,
+        ),
+      );
+      expect(linesOf(tester, 'Acknowledgment'), 1);
+      // Laid out at a readable size, not squeezed to nothing beside its share.
+      expect(
+        tester.getSize(find.text('Acknowledgment')).height,
+        greaterThan(12),
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the monthly bars keep each month whole', (
+      WidgetTester tester,
+    ) async {
+      await pumpChart(
+        tester,
+        DashboardBars(
+          values: <({DateTime month, num amount})>[
+            for (var m = 6; m <= 11; m++)
+              (month: DateTime(2026, m), amount: m * 100),
+          ],
+        ),
+      );
+      for (final String month in <String>[
+        'Jun',
+        'Jul',
+        'Aug',
+        'Sep',
+        'Oct',
+        'Nov',
+      ]) {
+        expect(linesOf(tester, month), 1, reason: month);
+      }
+    });
   });
 }

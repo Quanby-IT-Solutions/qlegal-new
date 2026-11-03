@@ -5,6 +5,7 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/enp_theme.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/core/theme/app_typography.dart';
+import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 
 const chartColors = EnpTheme.chartColors;
 
@@ -17,6 +18,24 @@ class DashboardDonut extends StatelessWidget {
     if (total == 0 || items.every((e) => (e['value'] as num? ?? 0) <= 0)) {
       return ChartEmpty(context.l10n.enpDashChartsNoNotarizationDataYet);
     }
+    // At large text the share moves under its label, so the label has the row's width
+    // and its words stay whole: at 200% "Acknowledgment" was split "Acknowledg / ment"
+    // beside "32 / 100%" (MQA-10, iOS 11/3).
+    final bool stacked = MediaQuery.textScalerOf(context).scale(1) >= 1.5;
+    Widget label(int i) => QWordSafeText(
+      items[i]['label'].toString(),
+      style: const TextStyle(
+        fontSize: AppTypeScale.sizeCompact,
+        color: EnpTheme.muted,
+      ),
+    );
+    Widget share(int i) => Text(
+      context.l10n.enpChartsValueShare(
+        items[i]['value'].toString(),
+        ((items[i]['value'] as num) / total * 100).round(),
+      ),
+      style: const TextStyle(fontWeight: FontWeight.w600),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -56,31 +75,35 @@ class DashboardDonut extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(vertical: AppSpacing.xxs),
             child: Row(
+              crossAxisAlignment: stacked
+                  ? CrossAxisAlignment.start
+                  : CrossAxisAlignment.center,
               children: [
-                Container(
-                  width: AppSpacing.xs,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: chartColors[i % chartColors.length],
-                    shape: BoxShape.circle,
+                Padding(
+                  // Level with the label's first line when the share sits below it.
+                  padding: EdgeInsets.only(top: stacked ? AppSpacing.sm : 0),
+                  child: Container(
+                    width: AppSpacing.xs,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: chartColors[i % chartColors.length],
+                      shape: BoxShape.circle,
+                    ),
                   ),
                 ),
                 const SizedBox(width: AppSpacing.xs),
                 Expanded(
-                  child: Text(
-                    items[i]['label'].toString(),
-                    style: const TextStyle(
-                      fontSize: AppTypeScale.sizeCompact,
-                      color: EnpTheme.muted,
-                    ),
-                  ),
-                ),
-                Text(
-                  context.l10n.enpChartsValueShare(
-                    items[i]['value'].toString(),
-                    ((items[i]['value'] as num) / total * 100).round(),
-                  ),
-                  style: const TextStyle(fontWeight: FontWeight.w600),
+                  child: stacked
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [label(i), share(i)],
+                        )
+                      : Row(
+                          children: [
+                            Expanded(child: label(i)),
+                            share(i),
+                          ],
+                        ),
                 ),
               ],
             ),
@@ -165,7 +188,9 @@ class DashboardBars extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: AppSpacing.sm),
-                    Text(
+                    // A sixth of the card is narrower than "Oct" at 200%, and a
+                    // plain Text broke the month mid-word (MQA-10, Android 11/3).
+                    QWordSafeText(
                       DateFormat('MMM').format(v.month),
                       style: const TextStyle(
                         fontSize: AppTypeScale.sizeCompact,
