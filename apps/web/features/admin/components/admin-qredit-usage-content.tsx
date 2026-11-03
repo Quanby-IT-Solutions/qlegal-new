@@ -19,19 +19,19 @@ import { Checkbox } from "@/core/components/ui/checkbox"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+} from "@/core/components/ui/dialog"
+import {
 	Select,
 	SelectContent,
 	SelectItem,
 	SelectTrigger,
 	SelectValue,
 } from "@/core/components/ui/select"
-import {
-	Sheet,
-	SheetContent,
-	SheetDescription,
-	SheetHeader,
-	SheetTitle,
-} from "@/core/components/ui/sheet"
 import {
 	Table,
 	TableBody,
@@ -646,25 +646,22 @@ export function AdminQreditUsageContent() {
 				</CardContent>
 			</Card>
 
-			<Sheet
+			<Dialog
 				open={monthlyUsageEnp !== null}
 				onOpenChange={open => {
 					if (!open) setMonthlyUsageEnp(null)
 				}}
 			>
-				<SheetContent
-					side="right"
-					className="w-full overflow-y-auto sm:max-w-3xl lg:max-w-4xl"
-				>
+				<DialogContent className="max-h-[90vh] w-full gap-0 overflow-y-auto p-0 sm:max-w-4xl">
 					{monthlyUsageEnp ? (
 						<>
-							<SheetHeader className="border-b pb-4">
-								<SheetTitle>Monthly Qredit usage</SheetTitle>
-								<SheetDescription>
+							<DialogHeader className="border-b p-4 pr-12">
+								<DialogTitle>Monthly Qredit usage</DialogTitle>
+								<DialogDescription>
 									{monthlyUsageEnp.name}
 									{monthlyUsageEnp.email ? ` · ${monthlyUsageEnp.email}` : ""}
-								</SheetDescription>
-							</SheetHeader>
+								</DialogDescription>
+							</DialogHeader>
 							<div className="p-4">
 								<PostpaidUsageBreakdown
 									key={monthlyUsageEnp.id}
@@ -675,8 +672,8 @@ export function AdminQreditUsageContent() {
 							</div>
 						</>
 					) : null}
-				</SheetContent>
-			</Sheet>
+				</DialogContent>
+			</Dialog>
 		</div>
 	)
 }
