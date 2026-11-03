@@ -4984,6 +4984,10 @@
   "@vidSignRecorded": {
     "description": "VID-2 / WN-218 — confirms the thing the signer cannot see: that the server was told, and the queue has moved."
   },
+  "vidSignRecordedLast": "Your signature is recorded. Everyone has signed.",
+  "@vidSignRecordedLast": {
+    "description": "MQA-10, iOS 11/3 — vidSignRecorded for the last signer, usually the notary: there is no next signer to go ahead."
+  },
   "vidSignNotRecorded": "The signing page closed without recording a signature. Nothing is lost — you can open it and sign again.",
   "@vidSignNotRecorded": {
     "description": "VID-2 / SF-26 / WN-218 — a cancelled or expired signing session. Says plainly that no signature exists, because the app used to claim one did, and offers the retry rather than describing the failure."

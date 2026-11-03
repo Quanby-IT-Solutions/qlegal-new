@@ -6582,6 +6582,12 @@ abstract class AppL10n {
   /// **'Your signature is recorded. The next signer can go ahead.'**
   String get vidSignRecorded;
 
+  /// MQA-10, iOS 11/3 — vidSignRecorded for the last signer, usually the notary: there is no next signer to go ahead.
+  ///
+  /// In en, this message translates to:
+  /// **'Your signature is recorded. Everyone has signed.'**
+  String get vidSignRecordedLast;
+
   /// VID-2 / SF-26 / WN-218 — a cancelled or expired signing session. Says plainly that no signature exists, because the app used to claim one did, and offers the retry rather than describing the failure.
   ///
   /// In en, this message translates to:

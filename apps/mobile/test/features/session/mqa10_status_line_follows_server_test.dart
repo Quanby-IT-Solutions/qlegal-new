@@ -313,6 +313,28 @@ void main() {
       await tearDownRoute(tester);
     },
   );
+
+  testWidgets('the last signer is not told the next signer can go ahead', (
+    WidgetTester tester,
+  ) async {
+    // MQA-10, iOS 11/3: the notary signed last and read "The next signer can go ahead."
+    // while the client's screen already said everyone had signed.
+    await pumpRoute(tester);
+    server.roster = _roster(me: 'current', notary: 'signed');
+    await signingChanged(tester);
+    await tester.tap(find.byKey(const Key('session-sign-action')));
+    await settle(tester);
+
+    server.roster = _roster(me: 'signed', notary: 'signed');
+    web.navigation.urlChange!(
+      const UrlChange(url: 'https://app.doconchain.com/congratulations'),
+    );
+    await settle(tester);
+    expect(find.text(l10n.vidSignRecorded), findsNothing);
+    expect(find.text(l10n.vidSignRecordedLast), findsOneWidget);
+
+    await tearDownRoute(tester);
+  });
 }
 
 class _WebPlatform extends WebViewPlatform {

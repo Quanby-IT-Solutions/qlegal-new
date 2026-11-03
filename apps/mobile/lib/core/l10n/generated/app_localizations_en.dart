@@ -3889,6 +3889,10 @@ class AppL10nEn extends AppL10n {
       'Your signature is recorded. The next signer can go ahead.';
 
   @override
+  String get vidSignRecordedLast =>
+      'Your signature is recorded. Everyone has signed.';
+
+  @override
   String get vidSignNotRecorded =>
       'The signing page closed without recording a signature. Nothing is lost — you can open it and sign again.';
 
@@ -14086,6 +14090,10 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get vidSignRecorded =>
       '«Ÿôûř šîğñáţûřé îš řéçôřðéð. Ţĥé ñéxţ šîğñéř çáñ ğô áĥéáð. ng ang mga sa ay at ito»';
+
+  @override
+  String get vidSignRecordedLast =>
+      '«Ÿôûř šîğñáţûřé îš řéçôřðéð. Évéřÿôñé ĥáš šîğñéð. ng ang mga sa ay at»';
 
   @override
   String get vidSignNotRecorded =>

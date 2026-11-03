@@ -1974,6 +1974,21 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     await _reconcileAfterSigning();
   }
 
+  /// What to tell a signer whose signature was just recorded. "The next signer can go
+  /// ahead" is false for the last one (MQA-10, iOS 11/3: the notary, signing last, read
+  /// it while the client's screen already said everyone had signed).
+  String _recordedNotice(AppL10n l10n, String? email) {
+    final MeetingDocumentSigners? roster = _roster;
+    if (roster == null || roster.signers.isEmpty) return l10n.vidSignRecorded;
+    final String mine = (email ?? '').trim().toLowerCase();
+    final bool othersDone =
+        roster.completed ||
+        roster.signers
+            .where((DocumentSigner s) => s.email.trim().toLowerCase() != mine)
+            .every((DocumentSigner s) => s.turn == SignerTurn.signed);
+    return othersDone ? l10n.vidSignRecordedLast : l10n.vidSignRecorded;
+  }
+
   /// Asks the server whether a signature landed, and records one if it did.
   Future<void> _reconcileAfterSigning() async {
     final AppL10n l10n = context.l10n;
@@ -1988,7 +2003,7 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
         // The provider already told the server. Nothing left to mark.
         if (mounted) {
           setState(() {
-            _signingNotice = l10n.vidSignRecorded;
+            _signingNotice = _recordedNotice(l10n, email);
             _signingNoticeIsError = false;
           });
         }
@@ -2040,7 +2055,7 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
           .markSigned(meetingId: id, documentId: doc);
       if (mounted) {
         setState(() {
-          _signingNotice = l10n.vidSignRecorded;
+          _signingNotice = _recordedNotice(l10n, _email);
           _signingNoticeIsError = false;
         });
       }

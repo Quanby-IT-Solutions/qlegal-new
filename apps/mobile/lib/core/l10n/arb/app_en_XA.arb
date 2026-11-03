@@ -1082,6 +1082,7 @@
   "vidSignProgress": "«{signed} ôf {total} šîğñáţûřéš ðôñé ng ang mga»",
   "vidSignRecording": "«Řéçôřðîñğ ÿôûř šîğñáţûřé… ng ang mga»",
   "vidSignRecorded": "«Ÿôûř šîğñáţûřé îš řéçôřðéð. Ţĥé ñéxţ šîğñéř çáñ ğô áĥéáð. ng ang mga sa ay at ito»",
+  "vidSignRecordedLast": "«Ÿôûř šîğñáţûřé îš řéçôřðéð. Évéřÿôñé ĥáš šîğñéð. ng ang mga sa ay at»",
   "vidSignNotRecorded": "«Ţĥé šîğñîñğ páğé çļôšéð ŵîţĥôûţ řéçôřðîñğ á šîğñáţûřé. Ñôţĥîñğ îš ļôšţ — ÿôû çáñ ôpéñ îţ áñð šîğñ áğáîñ. ng ang mga sa ay at ito para ng ang mga sa»",
   "vidSignDeclinedByParty": "«Šôméôñé ðéçļîñéð ţĥîš ðôçûméñţ, šô îţ çáñ'ţ bé ñôţářîšéð. Ÿôûř ñôţářÿ îš šţîļļ ĥéřé áñð ŵîļļ éxpļáîñ ŵĥáţ ĥáppéñš ñéxţ. ng ang mga sa ay at ito para ng ang mga sa ay at»",
   "vidSignWaitingNotary": "«Ÿôûř šîğñáţûřé îš řéçôřðéð. Ÿôûř ñôţářÿ îš šîğñîñğ ñôŵ, áñð ţĥé ñôţářîáļ bôôķ ôpéñš šţřáîğĥţ áfţéř. ng ang mga sa ay at ito para ng ang mga»",
