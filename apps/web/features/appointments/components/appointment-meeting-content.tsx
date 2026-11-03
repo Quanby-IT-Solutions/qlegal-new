@@ -1394,19 +1394,23 @@ export function AppointmentMeetingContent({
 		if (
 			isConsultationEndSessionBlocked({ isConsultation, enbSigningBlocked: enbSigningGateBlocked })
 		) {
-			toast.error(
-				waitingForSealedPdfPublish
-					? "The sealed notarized PDF has not been published yet. Open the document with View, then end the session once it loads."
-					: ienLiveUsesDoconchainPrincipalSignature
+			if (waitingForSealedPdfPublish) {
+				toast.message(
+					"Please wait, your document is still processing. Open it with View, then end the session once it is ready."
+				)
+			} else {
+				toast.error(
+					ienLiveUsesDoconchainPrincipalSignature
 						? "Wait for all document signatures (including your ENP seal) to finish before ending the session."
 						: enbSigningStatus === "active"
 							? "All signers must finish document and notarial book signing before you can end the session."
 							: "Use Complete notarization to open notarial book signing before ending the session."
-			)
+				)
+			}
 			return
 		}
 		if (notarizedPdfEndSessionGate.blocked) {
-			toast.error(notarizedPdfEndSessionGate.message)
+			toast.message(notarizedPdfEndSessionGate.message)
 			return
 		}
 		const confirmVariant = endSessionConfirmVariant({
@@ -1762,7 +1766,7 @@ export function AppointmentMeetingContent({
 		? "Client must complete QRPH payment before ending the session"
 		: enbSigningBlocked
 			? waitingForSealedPdfPublish
-				? "Waiting for the sealed notarized PDF — open the document with View, then end the session"
+				? "Please wait until the notarized document finishes processing, then open View before ending the session"
 				: "All signers — including you — must finish document and notarial book signing"
 			: notarizedPdfEndSessionGate.blocked
 				? notarizedPdfEndSessionGate.message

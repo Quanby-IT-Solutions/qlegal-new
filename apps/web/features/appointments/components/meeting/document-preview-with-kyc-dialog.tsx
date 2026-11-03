@@ -17,6 +17,7 @@ import {
 	downloadNotarizedPdfFromApiUrl,
 	fetchNotarizedPdfBlob,
 	notarizedPdfOpenErrorMessage,
+	notifyNotarizedPdfOpenFailure,
 } from "@/features/appointments/lib/open-notarized-pdf"
 import { env } from "@/env"
 
@@ -286,10 +287,11 @@ export function DocumentPreviewWithKycPanel({
 				await downloadFile(fileObjectId, title)
 			}
 		} catch (e: unknown) {
-			const notarizedMessage = notarizedUrl ? notarizedPdfOpenErrorMessage(e) : null
-			toast.error(
-				notarizedMessage || (e instanceof Error ? e.message : "Could not download document")
-			)
+			if (notarizedUrl) {
+				notifyNotarizedPdfOpenFailure(e)
+			} else {
+				toast.error(e instanceof Error ? e.message : "Could not download document")
+			}
 		}
 	}
 

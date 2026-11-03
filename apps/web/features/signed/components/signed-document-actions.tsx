@@ -1,7 +1,6 @@
 "use client"
 
 import * as React from "react"
-import { toast } from "sonner"
 
 import type { SignedDocumentCtcRequest, SignedDocumentVoidRequest } from "@repo/contracts"
 
@@ -18,7 +17,7 @@ import { Spinner } from "@/core/components/ui/spinner"
 import { DocumentPasswordCopy } from "@/features/appointments/components/document-password-copy"
 import {
 	downloadNotarizedPdfFromApiUrl,
-	notarizedPdfOpenErrorMessage,
+	notifyNotarizedPdfOpenFailure,
 	viewNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
 import { useNotarizedPdfViewCooldown } from "@/features/appointments/lib/use-notarized-pdf-view-cooldown"
@@ -180,8 +179,7 @@ export function SignedDocumentActions({
 				timeoutMs: 45_000,
 			})
 		} catch (e) {
-			const message = notarizedPdfOpenErrorMessage(e)
-			if (message) toast.error(message)
+			notifyNotarizedPdfOpenFailure(e)
 		} finally {
 			setDownloading(false)
 		}

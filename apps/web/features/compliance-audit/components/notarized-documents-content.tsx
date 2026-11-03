@@ -1,7 +1,6 @@
 "use client"
 
 import * as React from "react"
-import { toast } from "sonner"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -18,7 +17,7 @@ import {
 	TableRow,
 } from "@/core/components/ui/table"
 import {
-	notarizedPdfOpenErrorMessage,
+	notifyNotarizedPdfOpenFailure,
 	viewNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
 import {
@@ -88,8 +87,7 @@ export function NotarizedDocumentsContent({
 		try {
 			await viewNotarizedPdfFromApiUrl(viewHref, { bypassCache: true })
 		} catch (e) {
-			const message = notarizedPdfOpenErrorMessage(e)
-			if (message) toast.error(message)
+			notifyNotarizedPdfOpenFailure(e)
 		} finally {
 			setOpeningId(null)
 		}

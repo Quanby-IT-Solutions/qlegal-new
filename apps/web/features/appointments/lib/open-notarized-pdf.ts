@@ -1,7 +1,19 @@
+import { toast } from "sonner"
+
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 
-/** Backend returns 425 when DocOnChain vault has not published the sealed PDF yet. */
+/** Backend returns 425 when the sealed PDF is still publishing. */
 const RETRYABLE_NOTARIZED_PDF_STATUS = new Set([425, 503])
+
+/** D2 — lag after notarization is a processing state, not a failure. */
+export const NOTARIZED_PDF_PROCESSING_MESSAGE =
+	"Please wait, your document is still processing. We will notify you once your document is ready."
+
+export const NOTARIZED_PDF_OPEN_FAILED_MESSAGE =
+	"Could not open the notarized document. Please try again in a moment."
+
+const LEGACY_NOT_READY_MESSAGE_RE =
+	/still processing|has not published|not ready to view|not ready yet|try View again/i
 
 export class NotarizedPdfHttpError extends Error {
 	constructor(
@@ -13,15 +25,22 @@ export class NotarizedPdfHttpError extends Error {
 	}
 }
 
-/** True for "sealed PDF not published yet" / transient failures; false for auth, not-found and server errors. */
+/** True for sealed-PDF still publishing / transient load; false for auth, not-found, hard server errors. */
 export function isNotarizedPdfNotReadyError(e: unknown): boolean {
 	if (e instanceof NotarizedPdfHttpError) {
 		return RETRYABLE_NOTARIZED_PDF_STATUS.has(e.status)
 	}
-	return true
+	// Network blips while the seal is publishing — keep prefetch retrying.
+	if (e instanceof TypeError) return true
+	if (e instanceof Error) {
+		return (
+			e.message === NOTARIZED_PDF_PROCESSING_MESSAGE || LEGACY_NOT_READY_MESSAGE_RE.test(e.message)
+		)
+	}
+	return false
 }
 
-/** User-initiated View/Download — patient while DocOnChain publishes the seal. */
+/** User-initiated View/Download — patient while the sealed PDF publishes. */
 const DEFAULT_MAX_ATTEMPTS = 24
 const DEFAULT_INITIAL_RETRY_DELAY_MS = 1_000
 const DEFAULT_MAX_RETRY_DELAY_MS = 4_000
@@ -195,9 +214,7 @@ async function fetchNotarizedPdfBlobFromNetwork(
 					delayMs = Math.min(Math.round(delayMs * retryBackoff), maxRetryDelayMs)
 					continue
 				}
-				throw new Error(
-					"Blockchain has not published the sealed notarized PDF yet. Wait a moment and try View again."
-				)
+				throw new Error(NOTARIZED_PDF_PROCESSING_MESSAGE)
 			}
 			return blob
 		}
@@ -211,9 +228,7 @@ async function fetchNotarizedPdfBlobFromNetwork(
 		throw new NotarizedPdfHttpError(res.status, await notarizedPdfErrorMessage(res))
 	}
 
-	throw new Error(
-		"Blockchain has not published the sealed notarized PDF yet. Wait a moment and try View again."
-	)
+	throw new Error(NOTARIZED_PDF_PROCESSING_MESSAGE)
 }
 
 /**
@@ -464,11 +479,7 @@ export function prefetchNotarizedPdfBlob(
 		return () => undefined
 	}
 	if (isPrefetchOnFailureCooldown(url)) {
-		onError?.(
-			new Error(
-				"Blockchain has not published the sealed notarized PDF yet. Wait a moment and try View again."
-			)
-		)
+		onError?.(new Error(NOTARIZED_PDF_PROCESSING_MESSAGE))
 		return () => undefined
 	}
 
@@ -498,8 +509,17 @@ export function prefetchNotarizedPdfBlob(
 
 export function notarizedPdfOpenErrorMessage(err: unknown): string | null {
 	if (isNotarizedPdfPopupBlockedError(err)) return null
-	return getOrpcMutationErrorMessage(
-		err,
-		"Could not open the notarized PDF. Wait a moment and try again."
-	)
+	if (isNotarizedPdfNotReadyError(err)) return NOTARIZED_PDF_PROCESSING_MESSAGE
+	return getOrpcMutationErrorMessage(err, NOTARIZED_PDF_OPEN_FAILED_MESSAGE)
+}
+
+/** Neutral toast while publishing; error toast only for real failures. */
+export function notifyNotarizedPdfOpenFailure(err: unknown): void {
+	const message = notarizedPdfOpenErrorMessage(err)
+	if (!message) return
+	if (isNotarizedPdfNotReadyError(err)) {
+		toast.message(message)
+		return
+	}
+	toast.error(message)
 }
