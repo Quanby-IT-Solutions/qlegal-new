@@ -132,14 +132,18 @@ export function EdstQuoteAttach({
 						</Label>
 						<Input
 							id={atcFieldId}
-							inputMode="numeric"
-							pattern="[0-9]*"
+							inputMode="text"
+							pattern="[A-Za-z0-9]*"
 							value={atcCode ?? ""}
-							placeholder="e.g. 114"
+							placeholder="e.g. DS2114"
 							maxLength={EDST_ATC_CODE_MAX_LENGTH}
-							onChange={event => onAtcCodeChange?.(event.target.value.replace(/\D/g, ""))}
+							onChange={event =>
+								onAtcCodeChange?.(event.target.value.replace(/[^a-z0-9]/gi, "").toUpperCase())
+							}
 						/>
-						<p className="text-muted-foreground text-xs">Numbers only, for example 114.</p>
+						<p className="text-muted-foreground text-xs">
+							Letters and numbers only; no spaces or special characters.
+						</p>
 					</div>
 				</div>
 			) : null}
