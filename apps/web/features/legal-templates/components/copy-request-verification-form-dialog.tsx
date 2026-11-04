@@ -181,30 +181,47 @@ function CopyRequestVerificationPreview({ data }: { data: CopyRequestVerificatio
 export function CopyRequestVerificationFormDialog({
 	open,
 	onOpenChange,
+	/** Seed values when the dialog opens (e.g. locked ENP from booking). */
+	initialValues,
+	/** Keep edits across close/reopen when the parent owns the draft. */
+	value,
+	onChange,
 }: {
 	open: boolean
 	onOpenChange: (open: boolean) => void
+	initialValues?: Partial<CopyRequestVerificationData>
+	value?: CopyRequestVerificationData
+	onChange?: (next: CopyRequestVerificationData) => void
 }) {
-	const [data, setData] = React.useState<CopyRequestVerificationData>(
-		defaultCopyRequestVerification
-	)
+	const controlled = value !== undefined && onChange !== undefined
+	const [uncontrolled, setUncontrolled] = React.useState<CopyRequestVerificationData>({
+		...defaultCopyRequestVerification,
+		...initialValues,
+	})
+	const data = controlled ? value : uncontrolled
+	const wasOpenRef = React.useRef(false)
 
 	React.useEffect(() => {
-		if (!open) return
-		setData(defaultCopyRequestVerification)
-	}, [open])
+		const justOpened = open && !wasOpenRef.current
+		wasOpenRef.current = open
+		if (!justOpened || controlled) return
+		setUncontrolled({ ...defaultCopyRequestVerification, ...initialValues })
+	}, [open, controlled, initialValues])
 
 	function setField<K extends keyof CopyRequestVerificationData>(
 		key: K,
-		value: CopyRequestVerificationData[K]
+		nextValue: CopyRequestVerificationData[K]
 	) {
-		setData(current => ({ ...current, [key]: value }))
+		const next = { ...data, [key]: nextValue }
+		if (controlled) onChange(next)
+		else setUncontrolled(next)
 	}
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent
-				className="flex max-h-[92vh] w-full max-w-[min(100vw-1.5rem,90rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(100vw-2rem,90rem)]"
+				className="z-[60] flex max-h-[92vh] w-full max-w-[min(100vw-1.5rem,90rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(100vw-2rem,90rem)]"
+				overlayClassName="z-[60]"
 				showCloseButton
 			>
 				<DialogHeader className="shrink-0 border-b px-6 py-4 pr-12 text-left">

@@ -11,6 +11,11 @@ import {
 } from "../lib/notarization-request-details"
 import { NotarizationRequestDetailsStep } from "./notarization-request-details-step"
 
+vi.mock("@/features/legal-templates/components/copy-request-verification-form-dialog", () => ({
+	CopyRequestVerificationFormDialog: ({ open }: { open: boolean }) =>
+		open ? <div role="heading">Fill out Copy Request</div> : null,
+}))
+
 function Harness({ showErrors = false }: { showErrors?: boolean }) {
 	const [details, setDetails] = useState<NotarizationDocumentDetails>(
 		createInitialNotarizationDocumentDetails()
@@ -73,5 +78,19 @@ describe("NotarizationRequestDetailsStep document type", () => {
 
 		fireEvent.change(name, { target: { value: "   " } })
 		expect(screen.getByRole("alert")).toHaveTextContent("Enter the name of your document type.")
+	})
+
+	it("opens the Copy Request fill-out form when Certified True Copy is selected", async () => {
+		const user = userEvent.setup()
+		render(<Harness />)
+
+		expect(screen.queryByRole("button", { name: "Fill out Form" })).not.toBeInTheDocument()
+
+		await user.click(screen.getByRole("radio", { name: /Notarial Request/i }))
+		expect(screen.getByRole("button", { name: "Fill out Form" })).toBeInTheDocument()
+		expect(screen.getByText(/letter preview updates as you type/i)).toBeInTheDocument()
+
+		await user.click(screen.getByRole("button", { name: "Fill out Form" }))
+		expect(await screen.findByRole("heading", { name: "Fill out Copy Request" })).toBeInTheDocument()
 	})
 })

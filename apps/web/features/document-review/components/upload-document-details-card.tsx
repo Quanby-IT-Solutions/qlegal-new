@@ -516,6 +516,7 @@ export function UploadDocumentDetailsCard({
 	showErrors,
 	disabled = false,
 	id,
+	enpName,
 }: {
 	index: number
 	documentName: string
@@ -531,6 +532,8 @@ export function UploadDocumentDetailsCard({
 	showErrors: boolean
 	disabled?: boolean
 	id?: string
+	/** Prefills the Copy Request letter when Certified True Copy is selected. */
+	enpName?: string | null
 }) {
 	const idPrefix = `upload-doc-${index}-`
 	const shown = showErrors ? errors : {}
@@ -581,6 +584,7 @@ export function UploadDocumentDetailsCard({
 					notarizationType={notarizationType}
 					disabled={disabled}
 					showErrors={showErrors}
+					enpName={enpName}
 				/>
 				<ChoiceGroup
 					label="Who signs this document?"

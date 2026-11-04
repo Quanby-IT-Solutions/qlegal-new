@@ -1,5 +1,6 @@
 "use client"
 
+import * as React from "react"
 import {
 	documentTypeRequiresUnsigned,
 	PH_DOCUMENT_TYPE_OTHER_MAX_LENGTH,
@@ -7,6 +8,7 @@ import {
 } from "@repo/contracts"
 
 import { DocumentInstrumentSelect } from "@/core/components/document-instrument-select"
+import { Button } from "@/core/components/ui/button"
 import {
 	Card,
 	CardContent,
@@ -16,6 +18,11 @@ import {
 } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
+import { CopyRequestVerificationFormDialog } from "@/features/legal-templates/components/copy-request-verification-form-dialog"
+import {
+	defaultCopyRequestVerification,
+	type CopyRequestVerificationData,
+} from "@/features/legal-templates/types"
 
 import type { WizardNotarizationType } from "../lib/constants"
 import {
@@ -52,6 +59,8 @@ interface NotarizationRequestDetailsStepProps {
 	disabled?: boolean
 	/** Show field errors even before the client has typed in the field. */
 	showErrors?: boolean
+	/** Prefills the Copy Request letter when Certified True Copy is selected. */
+	enpName?: string | null
 }
 
 /** Purpose and document type for one document (FEAT-030/031). */
@@ -62,6 +71,8 @@ export function NotarizationDocumentInfoFields({
 	notarizationType,
 	disabled = false,
 	showErrors = false,
+	/** Prefills the Copy Request letter when the booking already has an ENP. */
+	enpName,
 }: {
 	idPrefix: string
 	value: NotarizationDocumentDetails
@@ -69,6 +80,7 @@ export function NotarizationDocumentInfoFields({
 	notarizationType: WizardNotarizationType
 	disabled?: boolean
 	showErrors?: boolean
+	enpName?: string | null
 }) {
 	const validation = validateNotarizationDocumentDetails(value)
 	const mustBeUnsigned = documentTypeRequiresUnsigned({
@@ -77,6 +89,23 @@ export function NotarizationDocumentInfoFields({
 	})
 	const started =
 		value.purposeOfNotarization.trim().length > 0 || value.documentTypeSelection.length > 0
+	const isCopyRequest = value.notarizationType === "copy_certification"
+	const [copyFormOpen, setCopyFormOpen] = React.useState(false)
+	const [copyFormData, setCopyFormData] = React.useState<CopyRequestVerificationData>(() => ({
+		...defaultCopyRequestVerification,
+		enpName: enpName?.trim() ?? "",
+	}))
+
+	React.useEffect(() => {
+		const nextEnp = enpName?.trim() ?? ""
+		if (!nextEnp) return
+		setCopyFormData(current => (current.enpName.trim() ? current : { ...current, enpName: nextEnp }))
+	}, [enpName])
+
+	React.useEffect(() => {
+		if (!isCopyRequest) setCopyFormOpen(false)
+	}, [isCopyRequest])
+
 	return (
 		<div className="space-y-4">
 			<div className="space-y-1.5">
@@ -110,8 +139,30 @@ export function NotarizationDocumentInfoFields({
 			<NotarialCategoryField
 				idPrefix={`${idPrefix}notarial`}
 				value={value.notarizationType}
-				onChange={notarizationType => onChange({ ...value, notarizationType })}
+				onChange={nextType => onChange({ ...value, notarizationType: nextType })}
 				disabled={disabled}
+			/>
+			{isCopyRequest ? (
+				<div className="bg-muted/40 space-y-2 rounded-lg border px-3 py-3">
+					<p className="text-muted-foreground text-xs leading-relaxed">
+						Prepare the Copy Request letter for verification of the electronic notarial commission
+						and/or electronic notarization. The letter preview updates as you type.
+					</p>
+					<Button
+						type="button"
+						variant="secondary"
+						disabled={disabled}
+						onClick={() => setCopyFormOpen(true)}
+					>
+						Fill out Form
+					</Button>
+				</div>
+			) : null}
+			<CopyRequestVerificationFormDialog
+				open={isCopyRequest && copyFormOpen}
+				onOpenChange={setCopyFormOpen}
+				value={copyFormData}
+				onChange={setCopyFormData}
 			/>
 			<div className="space-y-1.5">
 				<Label htmlFor={`${idPrefix}purpose`}>Purpose of notarization or notarial request</Label>
@@ -187,6 +238,7 @@ export function NotarizationRequestDetailsStep({
 	notarizationType,
 	disabled = false,
 	showErrors = false,
+	enpName,
 }: NotarizationRequestDetailsStepProps) {
 	return (
 		<div className="space-y-4">
@@ -212,6 +264,7 @@ export function NotarizationRequestDetailsStep({
 								notarizationType={notarizationType}
 								disabled={disabled}
 								showErrors={showErrors}
+								enpName={enpName}
 							/>
 						</CardContent>
 					</Card>
