@@ -236,7 +236,8 @@ export function RegistryContent({
 
 	// eslint-disable-next-line react-hooks/preserve-manual-memoization
 	const handleExportPdf = React.useCallback(() => {
-		if (!profile || filtered.length === 0) return
+		// Empty monthly books are still exportable (header + certification; no entry rows).
+		if (!profile) return
 		try {
 			const html = buildNotarialRegisterHtml(filtered, {
 				profile,
@@ -378,7 +379,6 @@ export function RegistryContent({
 				onBulkSync={() => setBulkOpen(true)}
 				onExportCsv={handleExportCsv}
 				onExportPdf={handleExportPdf}
-				exportPdfDisabled={filtered.length === 0}
 			/>
 
 			<RegistryTable
