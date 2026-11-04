@@ -927,6 +927,7 @@ export function PrincipalUploadDocumentForm({
 									errors={draftErrorsByFile[doc.fileObjectId] ?? {}}
 									showErrors={detailsAttempted}
 									disabled={createMutation.isPending}
+									enpName={enpDisplayName}
 								/>
 							))}
 						</section>

@@ -1468,8 +1468,8 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 	}
 
 	/**
-	 * Open net-only statements (pre-VAT backfill) get 12% VAT persisted so invoices and
-	 * amount due match current billing. Paid/settled rows are left alone.
+	 * Open statements missing 12% VAT (classic net-only or incomplete subtotal/vat
+	 * backfill) get amounts recomputed and persisted. Paid/settled rows are left alone.
 	 */
 	private async ensureStatementVat(statement: StatementRow): Promise<StatementRow> {
 		if (!isLegacyNetOnlyPostpaidStatement(statement)) return statement
