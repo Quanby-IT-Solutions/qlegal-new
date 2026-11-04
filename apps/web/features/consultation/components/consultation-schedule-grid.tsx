@@ -21,7 +21,7 @@ import { cn } from "@/core/lib/utils"
 import { useEnpOpenSlotsQuery } from "@/features/appointments/api/appointments.hooks"
 import type { BookingPurpose } from "@/features/consultation/lib/consultation-booking"
 
-const DAYS_PER_PAGE = 4
+const DAYS_PER_PAGE = 3
 const WINDOW_DAYS = 14
 const COLLAPSED_SLOTS = 12
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -76,8 +76,7 @@ export function ConsultationScheduleGrid({
 	const timeZone = slotsQ.data?.timeZone ?? "Asia/Manila"
 	const durationMinutes = slotsQ.data?.slotDurationMinutes ?? 30
 	const holdMinutes = consultationBookingHoldMinutes(durationMinutes)
-	const sessionLabel = purpose === "notarization" ? "notarization" : "online consultation"
-
+	const sessionLabel = purpose === "notarization" ? "online notarization" : "online consultation"
 	const days = React.useMemo<ScheduleDay[]>(() => {
 		const slotsByDay = new Map<string, string[]>()
 		for (const iso of slotsQ.data?.slots ?? []) {
@@ -211,7 +210,7 @@ export function ConsultationScheduleGrid({
 					<HugeiconsIcon icon={ArrowLeft01Icon} strokeWidth={2} />
 				</Button>
 
-				<div className="grid min-w-0 flex-1 grid-cols-4 gap-1.5 sm:gap-2">
+				<div className="grid min-w-0 flex-1 grid-cols-3 gap-2 sm:gap-3">
 					{visibleDays.map(day => {
 						const isActive = day.key === activeDayKey
 						const hasSlots = day.slots.length > 0
