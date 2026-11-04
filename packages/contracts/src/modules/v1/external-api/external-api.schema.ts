@@ -169,6 +169,31 @@ export const IntegrationQreditUsageAppointmentSchema = z.object({
 	client: z.object({ id: z.string().min(1), name: z.string(), email: z.string() }).nullable(),
 })
 
+/** Whether a charge counts toward billing, and why not when it does not. */
+export const IntegrationQreditUsageBillingSchema = z.object({
+	/** True for ended sessions and for charges with no session. */
+	billable: z.boolean(),
+	/** Session status that keeps this charge off the bill; null when billable. */
+	excludedReason: z.string().nullable(),
+})
+
+/** Why a session was cancelled or declined; null on any other session. */
+export const IntegrationQreditUsageCancellationSchema = z.object({
+	cancelledBy: z.enum(["client", "enp"]).nullable(),
+	reasonCode: z.string().nullable(),
+	reason: z.string().nullable(),
+})
+
+/** Client payments on the charged session, net of refunds. Reporting only: never changes `billing`. */
+export const IntegrationQreditUsagePaymentSchema = z.object({
+	status: z.enum(["paid", "partially_refunded", "refunded"]),
+	amountPhp: z.number().int().nonnegative(),
+	refundedPhp: z.number().int().nonnegative(),
+	refundedAt: IsoDateTimeSchema.nullable(),
+	refundReason: z.string().nullable(),
+	openRefundRequestStatus: z.enum(["pending_approval", "processing"]).nullable(),
+})
+
 export const IntegrationQreditUsageItemSchema = z.object({
 	/** Ledger entry id; stable, use it as the reference in the billing system. */
 	id: z.string().min(1),
@@ -190,10 +215,18 @@ export const IntegrationQreditUsageItemSchema = z.object({
 	/** Part of `qredits` charged past the prepaid balance (billed on a postpaid statement). */
 	postpaidQredits: z.number().int().nonnegative(),
 	appointment: IntegrationQreditUsageAppointmentSchema.nullable(),
+	billing: IntegrationQreditUsageBillingSchema,
+	cancellation: IntegrationQreditUsageCancellationSchema.nullable(),
+	/** Null when the session has no client payment, or the charge has no session. */
+	payment: IntegrationQreditUsagePaymentSchema.nullable(),
 })
 
 export const ListIntegrationQreditUsageInputSchema = QreditUsagePeriodInputSchema.extend({
 	service: IntegrationQreditServiceEnum.optional(),
+	/** Only charges on sessions in this status. Returns unfinished sessions without `includeUnfinished`. */
+	appointmentStatus: z
+		.enum(["pending", "quote_sent", "confirmed", "in_session", "ended", "declined", "cancelled"])
+		.optional(),
 	page: z.coerce.number().int().min(0).optional().default(0),
 	limit: z.coerce.number().int().min(1).max(500).optional().default(100),
 }).refine(periodIsOrdered, PERIOD_ORDER_ERROR)
@@ -258,6 +291,7 @@ export type GetIntegrationEnpInput = z.infer<typeof GetIntegrationEnpInputSchema
 export type IntegrationQreditService = z.infer<typeof IntegrationQreditServiceEnum>
 export type IntegrationQreditUsageEnp = z.infer<typeof IntegrationQreditUsageEnpSchema>
 export type IntegrationQreditUsageItem = z.infer<typeof IntegrationQreditUsageItemSchema>
+export type IntegrationQreditUsagePayment = z.infer<typeof IntegrationQreditUsagePaymentSchema>
 export type ListIntegrationQreditUsageInput = z.infer<typeof ListIntegrationQreditUsageInputSchema>
 export type ListIntegrationQreditUsageResult = z.infer<
 	typeof ListIntegrationQreditUsageResultSchema
