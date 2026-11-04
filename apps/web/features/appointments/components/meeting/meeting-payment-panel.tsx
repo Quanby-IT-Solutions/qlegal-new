@@ -441,6 +441,12 @@ export function MeetingPaymentPanel({
 							Extra meeting time · {formatFeePhp(extensionOwedPhp > 0 ? extensionOwedPhp : 50)}{" "}
 							due
 						</p>
+						{!settlesOutside && !extensionChannelOpen && isClient ? (
+							<p className="text-muted-foreground text-xs leading-relaxed">
+								The base session fee does not cover this. Choose how to pay the new ₱50, then upload
+								proof if you pay by transfer.
+							</p>
+						) : null}
 						{settlesOutside ? (
 							<div className="space-y-2">
 								<p className="text-muted-foreground text-xs leading-relaxed">
