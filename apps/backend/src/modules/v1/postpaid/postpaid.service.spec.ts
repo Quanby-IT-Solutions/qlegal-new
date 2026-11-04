@@ -630,6 +630,94 @@ describe("PostpaidService getSummary", () => {
 		})
 		statusSpy.mockRestore()
 	})
+
+	it("detaches a cancelled bank-transfer intent from the open statement", async () => {
+		const { svc } = makeService()
+		const statusSpy = jest
+			.spyOn(postpaidStatusLib, "loadPostpaidWalletStatus")
+			.mockResolvedValue(
+				walletStatus({ unbilledTokens: 0, outstandingTokens: 37, remainingTokens: 963 })
+			)
+		const open = statement({
+			status: "issued",
+			usageTokens: 37,
+			subtotalPhp: 1850,
+			vatPhp: 222,
+			amountPhp: 1850,
+			amountPaidPhp: 0,
+			paidAt: null,
+			paymentIntentId: "pi-cancelled",
+		})
+		const cancelledIntent = {
+			id: "pi-cancelled",
+			userId: "enp-1",
+			amount: 1850,
+			currency: "PHP",
+			status: "cancelled",
+			provider: "external",
+			purpose: "postpaid_statement",
+			metadata: {},
+			paidAt: null,
+			createdAt: new Date(),
+			updatedAt: new Date(),
+		}
+		// findPendingReloadRequest awaits during Promise.all arg eval, so it consumes first.
+		results.push(
+			[], // pending reload
+			[open], // open statement
+			[cancelledIntent], // linked intent
+			[] // clear paymentIntentId
+		)
+
+		const summary = await svc.getSummary({ userId: "enp-1", activeSubOrgId: "ws-1" } as never)
+		expect(summary.openStatement).toMatchObject({
+			id: "st-1",
+			amountPhp: 1850,
+		})
+		expect(summary.openStatement?.paymentIntentId).toBeUndefined()
+		expect(summary.openStatement?.externalPayment).toBeUndefined()
+		expect(calls.some(c => c.op === "update" && c.args[0]?.paymentIntentId === null)).toBe(true)
+		statusSpy.mockRestore()
+	})
+
+	it("keeps an in-flight pending bank transfer on the open statement", async () => {
+		const { svc } = makeService()
+		const statusSpy = jest
+			.spyOn(postpaidStatusLib, "loadPostpaidWalletStatus")
+			.mockResolvedValue(walletStatus())
+		const open = statement({
+			status: "issued",
+			usageTokens: 2,
+			subtotalPhp: 100,
+			vatPhp: 12,
+			amountPhp: 112,
+			amountPaidPhp: 0,
+			paidAt: null,
+			paymentIntentId: "pi-open",
+		})
+		const pendingIntent = {
+			id: "pi-open",
+			userId: "enp-1",
+			amount: 112,
+			currency: "PHP",
+			status: "pending",
+			provider: "external",
+			purpose: "postpaid_statement",
+			metadata: {},
+			paidAt: null,
+			createdAt: new Date(),
+			updatedAt: new Date(),
+		}
+		results.push([], [open], [pendingIntent])
+
+		const summary = await svc.getSummary({ userId: "enp-1", activeSubOrgId: "ws-1" } as never)
+		expect(summary.openStatement).toMatchObject({
+			paymentIntentId: "pi-open",
+			externalPayment: { proofStatus: "awaiting_proof" },
+		})
+		expect(calls.some(c => c.op === "update")).toBe(false)
+		statusSpy.mockRestore()
+	})
 })
 
 describe("PostpaidService credit limit warning", () => {
@@ -1028,7 +1116,7 @@ describe("PostpaidService waive requests", () => {
 			[ledgerDebit({ postpaidStatementId: "st-1" })],
 			[issued], // statement lock
 			[], // ledger zero
-			[], // statement amount update
+			[], // statement amount update (clears paymentIntentId)
 			[], // cancel payment intent
 			[waiveRequest({ status: "approved" })],
 			[{ id: "overdue-keep" }], // liftSuspensionIfClear
@@ -1044,6 +1132,7 @@ describe("PostpaidService waive requests", () => {
 			subtotalPhp: 100,
 			vatPhp: 12,
 			amountPhp: 112,
+			paymentIntentId: null,
 		})
 	})
 
@@ -1065,6 +1154,7 @@ describe("PostpaidService waive requests", () => {
 			[], // ledger zero
 			[], // void statement
 			[], // cancel payment intent
+			[], // clear paymentIntentId
 			[waiveRequest({ status: "approved" })],
 			[{ id: "overdue-keep" }], // liftSuspensionIfClear
 			[] // notify
@@ -1074,6 +1164,7 @@ describe("PostpaidService waive requests", () => {
 
 		const updates = calls.filter(c => c.op === "update").map(c => c.args[0])
 		expect(updates.some(u => u?.status === "void" && u?.usageTokens === 0)).toBe(true)
+		expect(updates.some(u => u?.paymentIntentId === null && u?.status === undefined)).toBe(true)
 	})
 
 	it("rejects with a reason and notifies the ENP", async () => {
