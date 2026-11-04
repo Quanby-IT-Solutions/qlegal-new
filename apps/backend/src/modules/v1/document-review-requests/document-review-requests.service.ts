@@ -1420,6 +1420,7 @@ export class DocumentReviewRequestsService {
 					clientDocumentType: category.documentType,
 					purposeOfNotarization:
 						doc.purposeOfNotarization?.trim() || input.purposeOfNotarization?.trim() || null,
+					notarizationType: doc.notarizationType ?? input.notarizationType ?? null,
 					signingMode: signing.signingMode,
 					clientSigningMode: signing.clientSigningMode,
 					clientSigningDetails: signing.clientSigningDetails,

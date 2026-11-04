@@ -13,6 +13,7 @@ const complete = {
 	purposeOfNotarization: "Bank requirement",
 	documentTypeSelection: "contract_agreement",
 	customDocumentType: "",
+	notarizationType: "acknowledgment" as const,
 	scheduledNotarizationAt: "2026-10-22T09:00",
 }
 
@@ -61,6 +62,7 @@ describe("notarization request document type", () => {
 			purposeOfNotarization: complete.purposeOfNotarization,
 			documentTypeSelection: complete.documentTypeSelection,
 			customDocumentType: complete.customDocumentType,
+			notarizationType: complete.notarizationType,
 		}
 		expect(validateNotarizationDocumentDetails(document).valid).toBe(true)
 		expect(validateNotarizationAppointment("").valid).toBe(false)

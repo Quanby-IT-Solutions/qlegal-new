@@ -35,6 +35,7 @@ import {
 	refineQuotePaymentChannel,
 } from "../shared/external-payment.schema.js"
 import {
+	documentTypeRequiresUnsigned,
 	PH_DOCUMENT_TYPE_OTHER_MAX_LENGTH,
 	PhNotarialDocumentTypeEnum,
 	refinePhDocumentTypeSelection,
@@ -1025,6 +1026,8 @@ export const CreateDocumentReviewRequestSchema = z
 					documentTypeOther: z.string().trim().max(PH_DOCUMENT_TYPE_OTHER_MAX_LENGTH).optional(),
 					/** Why the client needs this file notarized. */
 					purposeOfNotarization: z.string().trim().min(1).max(255).optional(),
+					/** Client-selected notarial act or request for this file. */
+					notarizationType: AppointmentNotarizationTypeEnum.optional(),
 					/** Status and parties for this file. Omitted callers keep the request-level answer. */
 					signingDetails: DocumentSigningDetailsInputSchema.optional(),
 				})
@@ -1122,6 +1125,24 @@ export const CreateDocumentReviewRequestSchema = z
 				message: "durationMinutes is only allowed for consultation requests.",
 			})
 		}
+		value.documents.forEach((doc, index) => {
+			const requiresUnsigned = documentTypeRequiresUnsigned({
+				phDocumentType: doc.phDocumentType ?? value.phDocumentType,
+				documentType: doc.documentType ?? value.documentType,
+				documentTypeOther: doc.documentTypeOther ?? value.documentTypeOther,
+			})
+			if (!requiresUnsigned) return
+			const details = doc.signingDetails ?? value.documentSigningDetails
+			const preSigned =
+				details?.mode === "pre_signed" ||
+				details?.parties.some(party => party.signingStatus === "pre_signed")
+			if (!preSigned) return
+			ctx.addIssue({
+				code: "custom",
+				path: ["documents", index, "signingDetails"],
+				message: "This document type must be unsigned. The principal signs it during the session.",
+			})
+		})
 		const requireWitnessEmail =
 			(value.sessionMode ?? "remote") !== "hybrid" &&
 			(value.appointmentPurpose ?? "notarization") !== "consultation"
@@ -1261,6 +1282,17 @@ function refineSendDocumentReviewQuote(
 				code: "custom",
 				path: ["lineItems", index, "signingStatusConfirmed"],
 				message: "Confirm the signing status before sending the quote.",
+			})
+		}
+		if (
+			lineItem.signingMode === "pre_signed" &&
+			(lineItem.notarizationType === "jurat" ||
+				documentTypeRequiresUnsigned({ documentType: lineItem.documentType }))
+		) {
+			ctx.addIssue({
+				code: "custom",
+				path: ["lineItems", index, "signingMode"],
+				message: "This document type must be unsigned. The principal signs it during the session.",
 			})
 		}
 	})

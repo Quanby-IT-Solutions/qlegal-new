@@ -158,7 +158,7 @@ function card(name: string) {
 }
 
 async function fillDocumentInfo(user: ReturnType<typeof userEvent.setup>, index = 0) {
-	fireEvent.change(screen.getAllByLabelText("Purpose of notarization")[index]!, {
+	fireEvent.change(screen.getAllByLabelText("Purpose of notarization or notarial request")[index]!, {
 		target: { value: "Bank requirement" },
 	})
 	await user.click(screen.getAllByRole("combobox", { name: "Document type" })[index]!)
@@ -207,7 +207,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 			expect(
 				screen.queryByRole("radiogroup", { name: "Who signs this document?" })
 			).not.toBeInTheDocument()
-			expect(screen.queryByLabelText("Purpose of notarization")).not.toBeInTheDocument()
+			expect(screen.queryByLabelText("Purpose of notarization or notarial request")).not.toBeInTheDocument()
 			expect(screen.queryByText("Preferred notarization appointment")).not.toBeInTheDocument()
 			expect(screen.queryByRole("button", { name: "Back to upload" })).not.toBeInTheDocument()
 			expect(screen.getByRole("button", { name: "Next: Document details" })).toBeDisabled()
@@ -465,14 +465,14 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		const user = userEvent.setup()
 		const { container } = render(<PrincipalUploadDocumentForm />)
 		await reachDocumentDetails(container, ["a.pdf", "b.pdf"])
-		const purposes = screen.getAllByLabelText("Purpose of notarization")
+		const purposes = screen.getAllByLabelText("Purpose of notarization or notarial request")
 		fireEvent.change(purposes[0]!, { target: { value: "Purpose A" } })
 		fireEvent.change(purposes[1]!, { target: { value: "Purpose B" } })
 		pick(card("b.pdf"), "Who signs this document?", "Me and others (multiple parties)")
 
 		await user.click(screen.getByRole("button", { name: "Back to upload" }))
 		expect(screen.getByText("1 of 2")).toBeInTheDocument()
-		expect(screen.queryByLabelText("Purpose of notarization")).not.toBeInTheDocument()
+		expect(screen.queryByLabelText("Purpose of notarization or notarial request")).not.toBeInTheDocument()
 		await user.click(screen.getByRole("button", { name: "Remove a.pdf" }))
 		const continueButton = await screen.findByRole(
 			"button",
@@ -483,7 +483,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		await user.click(continueButton)
 		await screen.findByRole("heading", { name: "Document details" }, { timeout: 10000 })
 
-		const after = screen.getAllByLabelText("Purpose of notarization") as HTMLInputElement[]
+		const after = screen.getAllByLabelText("Purpose of notarization or notarial request") as HTMLInputElement[]
 		expect(after.map(el => el.value)).toEqual(["Purpose B"])
 		expect(
 			within(card("b.pdf").getByRole("radiogroup", { name: "Who signs this document?" })).getByRole(

@@ -46,11 +46,22 @@ describe("NotarizationRequestDetailsStep document type", () => {
 		expect(screen.queryByText(/Loading your notary/i)).not.toBeInTheDocument()
 	})
 
+	it("tells the client an affidavit must be unsigned", async () => {
+		const user = userEvent.setup()
+		render(<Harness />)
+
+		await user.click(screen.getByRole("combobox", { name: "Document type" }))
+		await user.click(await screen.findByRole("option", { name: "Affidavit" }))
+
+		expect(screen.getByText("Your selected document type must be unsigned")).toBeInTheDocument()
+		expect(screen.getByText(/Upload this document without a signature/i)).toBeInTheDocument()
+	})
+
 	it("shows a required name after Other and a validation error when it is empty", async () => {
 		const user = userEvent.setup()
 		render(<Harness showErrors />)
 
-		fireEvent.change(screen.getByLabelText("Purpose of notarization"), {
+		fireEvent.change(screen.getByLabelText("Purpose of notarization or notarial request"), {
 			target: { value: "Bank requirement" },
 		})
 		await user.click(screen.getByRole("combobox", { name: "Document type" }))

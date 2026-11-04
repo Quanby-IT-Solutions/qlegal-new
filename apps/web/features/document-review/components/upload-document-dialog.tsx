@@ -203,6 +203,18 @@ function UploadDocumentDialogShell({
 		onOpenChange(false)
 	}
 
+	const dialogDescription = guestMode
+		? "Prepare your upload now. After you create an account and verify your identity, we will send it to a certified notary for review."
+		: isConsultation
+			? lockedEnp
+				? `Remote video consultation with ${lockedEnp.displayName}. Documents are optional.`
+				: "A consultation is booked directly with your chosen professional. Pick a lawyer or ENP, choose a time on their schedule, and describe your concern — you’ll receive a consultation quote to review and approve before your session is confirmed."
+			: lockedEnp
+				? `Send your PDF directly to ${lockedEnp.displayName}. They receive it automatically.`
+				: isFirmClient
+					? "Send your PDF to one of your firm’s notaries. Marketplace notaries cannot see this upload."
+					: null
+
 	return (
 		<>
 			<Dialog
@@ -233,19 +245,11 @@ function UploadDocumentDialogShell({
 												? "Upload for Notarization"
 												: "Upload a Document"}
 									</DialogTitle>
-									<DialogDescription className="text-muted-foreground text-sm leading-relaxed">
-										{guestMode
-											? "Prepare your upload now. After you create an account and verify your identity, we will send it to a certified notary for review."
-											: isConsultation
-												? lockedEnp
-													? `Remote video consultation with ${lockedEnp.displayName}. Documents are optional.`
-													: "A consultation is booked directly with your chosen professional. Pick a lawyer or ENP, choose a time on their schedule, and describe your concern — you’ll receive a consultation quote to review and approve before your session is confirmed."
-												: lockedEnp
-													? `Send your PDF directly to ${lockedEnp.displayName}. They receive it automatically.`
-													: isFirmClient
-														? "Send your PDF to one of your firm’s notaries. Marketplace notaries cannot see this upload."
-														: "Send your PDF for review. Certified notaries can send competing quotes for five minutes at a time — you pick which offer to accept."}
-									</DialogDescription>
+									{dialogDescription ? (
+										<DialogDescription className="text-muted-foreground text-sm leading-relaxed">
+											{dialogDescription}
+										</DialogDescription>
+									) : null}
 									{/*
 									 * The invitation, under the instructions.
 									 *

@@ -26,6 +26,7 @@ import {
 } from "@/features/appointments/lib/upload-appointment-file"
 
 import { formatBytes } from "../lib/constants"
+import { CLIENT_JURAT_UNSIGNED_BODY, JuratUnsignedReminder } from "./jurat-unsigned-reminder"
 
 export interface UploadedDocument {
 	fileObjectId: string
@@ -336,11 +337,9 @@ export function DocumentsUploadStep({
 	return (
 		<div className="space-y-4">
 			{showJuratUploadNotice ? (
-				<p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:text-amber-100">
-					Any document type and notarial act can be uploaded already signed. When it is, only the
-					notary is the signer in the session. Upload it unsigned when the principal will sign
-					during the session.
-				</p>
+				<JuratUnsignedReminder title="Jurat documents must be unsigned">
+					{CLIENT_JURAT_UNSIGNED_BODY}
+				</JuratUnsignedReminder>
 			) : null}
 			<section
 				className={cn(

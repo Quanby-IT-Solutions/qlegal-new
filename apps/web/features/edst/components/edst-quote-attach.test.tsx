@@ -43,7 +43,7 @@ describe("EdstQuoteAttach", () => {
 		expect(onCountChange).toHaveBeenCalledWith(0)
 	})
 
-	it("keeps ATC entry numeric and explains the expected format", async () => {
+	it("accepts letters and numbers and explains the expected format", async () => {
 		const onAtcCodeChange = vi.fn()
 		render(
 			<EdstQuoteAttach
@@ -56,8 +56,11 @@ describe("EdstQuoteAttach", () => {
 		)
 
 		const input = screen.getByLabelText("ATC code")
-		expect(screen.getByText("Numbers only, for example 114.")).toBeVisible()
-		fireEvent.change(input, { target: { value: "ADC 114" } })
-		expect(onAtcCodeChange).toHaveBeenLastCalledWith("114")
+		expect(input).toHaveAttribute("placeholder", "e.g. DS2114")
+		expect(
+			screen.getByText("Letters and numbers only; no spaces or special characters.")
+		).toBeVisible()
+		fireEvent.change(input, { target: { value: "ds 21-14" } })
+		expect(onAtcCodeChange).toHaveBeenLastCalledWith("DS2114")
 	})
 })
