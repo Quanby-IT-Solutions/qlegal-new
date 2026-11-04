@@ -79,6 +79,20 @@ the backend falls back to `EMAIL_*` SMTP settings or the console adapter.
 that image build as well as to the runtime container; public Next.js values can be baked into the
 client bundle during build.
 
+Sentry error reporting + tracing (all schema-optional; unset DSN disables the SDK entirely):
+
+- `SENTRY_DSN` — backend + file-scan-worker DSN (runtime, `qlegal-backend` project).
+- `SENTRY_ENVIRONMENT` — `staging` or `production`; compose defaults match the file.
+- `SENTRY_TRACES_SAMPLE_RATE` — tracing fraction, compose-defaulted to `0.1`.
+- `NEXT_PUBLIC_SENTRY_DSN` / `NEXT_PUBLIC_SENTRY_ENVIRONMENT` — **build-time** for the web image
+  (baked into the bundle like `NEXT_PUBLIC_GA_MEASUREMENT_ID`); the compose entries are
+  documentation of what the image was built with.
+- `SENTRY_AUTH_TOKEN` — **build-time only**, never a runtime container var. On the PM2 staging
+  host, export it in the deploy script's environment; for Docker image builds, pass it as a
+  BuildKit secret (`--secret id=sentry_auth_token,env=SENTRY_AUTH_TOKEN`), together with
+  `--build-arg SENTRY_RELEASE=$(git rev-parse HEAD)` and `SENTRY_ORG`. Without it, builds succeed
+  and source-map upload is skipped.
+
 ## Keeping this contract honest
 
 Whenever a new variable becomes required in production (a new non-optional zod field, or a new

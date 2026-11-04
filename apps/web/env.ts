@@ -121,6 +121,13 @@ export const env = createEnv({
 		NEXT_PUBLIC_GOOGLE_ADS_TALK_TO_SALES_LABEL: z.string().min(1).optional(),
 		NEXT_PUBLIC_GOOGLE_ADS_BUSINESS_SALES_LABEL: z.string().min(1).optional(),
 		NEXT_PUBLIC_GOOGLE_ADS_ENP_APPLICATION_LABEL: z.string().min(1).optional(),
+		/** Sentry DSN for browser + Next server/edge error reporting. Unset disables the SDK. */
+		NEXT_PUBLIC_SENTRY_DSN: optionalUrl,
+		/** Sentry environment tag. Falls back to NODE_ENV when unset. */
+		NEXT_PUBLIC_SENTRY_ENVIRONMENT: z.preprocess(
+			value => (value === "" ? undefined : value),
+			z.enum(["development", "staging", "production"]).optional()
+		),
 	},
 
 	/**
@@ -168,6 +175,8 @@ export const env = createEnv({
 			process.env.NEXT_PUBLIC_GOOGLE_ADS_BUSINESS_SALES_LABEL,
 		NEXT_PUBLIC_GOOGLE_ADS_ENP_APPLICATION_LABEL:
 			process.env.NEXT_PUBLIC_GOOGLE_ADS_ENP_APPLICATION_LABEL,
+		NEXT_PUBLIC_SENTRY_DSN: process.env.NEXT_PUBLIC_SENTRY_DSN,
+		NEXT_PUBLIC_SENTRY_ENVIRONMENT: process.env.NEXT_PUBLIC_SENTRY_ENVIRONMENT,
 	},
 
 	/**

@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common"
+import * as Sentry from "@sentry/nestjs"
 import { fromNodeHeaders } from "better-auth/node"
 import { and, eq, isNull, or, sql } from "drizzle-orm"
 import type { Request } from "express"
@@ -34,6 +35,10 @@ export class SessionContextService {
 			return requestContextCache.get(req) ?? null
 		}
 		const built = await this.build(req)
+		// Sentry scope is isolated per request; id only — never email/name (sendDefaultPii: false).
+		if (built) {
+			Sentry.getIsolationScope().setUser({ id: built.userId })
+		}
 		requestContextCache.set(req, built)
 		;(
 			req as Request & { qlegalSessionContext?: QlegalSessionContext | null }

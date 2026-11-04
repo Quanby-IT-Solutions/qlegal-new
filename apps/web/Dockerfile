@@ -39,6 +39,17 @@ ARG NEXT_PUBLIC_HOME_DEMO_MUX_PLAYBACK_ID
 ARG NEXT_PUBLIC_GA_MEASUREMENT_ID
 ARG NEXT_PUBLIC_HIDE_SCHEDULE_TIMES
 ARG NEXT_PUBLIC_NOTARIO_DEMO_MUX_PLAYBACK_ID
+# Sentry DSN/environment are public and inlined like every NEXT_PUBLIC_ var above.
+# SENTRY_RELEASE should be the git commit SHA (turbo prune strips .git, so pass it in).
+# The auth token is a BuildKit secret (never an ARG — ARGs persist in image history):
+#   docker build --secret id=sentry_auth_token,env=SENTRY_AUTH_TOKEN \
+#                --build-arg SENTRY_RELEASE=$(git rev-parse HEAD) ...
+# Without the secret, the build succeeds and source-map upload is skipped.
+ARG NEXT_PUBLIC_SENTRY_DSN
+ARG NEXT_PUBLIC_SENTRY_ENVIRONMENT
+ARG SENTRY_RELEASE
+ARG SENTRY_ORG
+ARG SENTRY_PROJECT=qlegal-web
 ARG BACKEND_PROXY_ORIGIN=http://backend:3100
 
 # Set as environment variables for the build process
@@ -54,15 +65,22 @@ ENV NEXT_PUBLIC_HOME_DEMO_MUX_PLAYBACK_ID=$NEXT_PUBLIC_HOME_DEMO_MUX_PLAYBACK_ID
 ENV NEXT_PUBLIC_GA_MEASUREMENT_ID=$NEXT_PUBLIC_GA_MEASUREMENT_ID
 ENV NEXT_PUBLIC_HIDE_SCHEDULE_TIMES=$NEXT_PUBLIC_HIDE_SCHEDULE_TIMES
 ENV NEXT_PUBLIC_NOTARIO_DEMO_MUX_PLAYBACK_ID=$NEXT_PUBLIC_NOTARIO_DEMO_MUX_PLAYBACK_ID
+ENV NEXT_PUBLIC_SENTRY_DSN=$NEXT_PUBLIC_SENTRY_DSN
+ENV NEXT_PUBLIC_SENTRY_ENVIRONMENT=$NEXT_PUBLIC_SENTRY_ENVIRONMENT
+ENV SENTRY_RELEASE=$SENTRY_RELEASE
+ENV SENTRY_ORG=$SENTRY_ORG
+ENV SENTRY_PROJECT=$SENTRY_PROJECT
 ENV BACKEND_PROXY_ORIGIN=$BACKEND_PROXY_ORIGIN
 
 # First install the dependencies (as they change less often)
 COPY --from=prepare /app/out/json/ .
 COPY --from=prepare /app/out/pnpm-lock.yaml ./pnpm-lock.yaml
 RUN pnpm install --frozen-lockfile
-# Build the project
+# Build the project. The Sentry auth token is read from a BuildKit secret so it
+# never lands in image history; absent secret → source-map upload skipped.
 COPY --from=prepare /app/out/full/ .
-RUN pnpm --filter @repo/web build
+RUN --mount=type=secret,id=sentry_auth_token \
+	sh -c 'export SENTRY_AUTH_TOKEN="$(cat /run/secrets/sentry_auth_token 2>/dev/null || true)"; pnpm --filter @repo/web build'
 
 # ========================================
 # Runner Stage - Minimal production image

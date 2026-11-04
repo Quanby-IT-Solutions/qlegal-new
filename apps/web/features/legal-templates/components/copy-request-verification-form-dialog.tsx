@@ -13,6 +13,7 @@ import {
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
+import { ENF_NAME } from "@/features/legal-templates/lib/notarial-venue"
 import {
 	defaultCopyRequestVerification,
 	type CopyRequestVerificationData,
@@ -265,7 +266,7 @@ export function CopyRequestVerificationFormDialog({
 							id="copy-request-enf"
 							value={data.enfName}
 							onChange={value => setField("enfName", value)}
-							placeholder="e.g. Quanby Legal - Quanby Solutions Inc."
+							placeholder={`e.g. ${ENF_NAME}`}
 						/>
 						<Field
 							label="ENB Doc Entry No."

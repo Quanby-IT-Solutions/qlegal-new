@@ -39,6 +39,7 @@ export function MeetingExtensionDirectPayment({
 	isClient,
 	isEnp,
 	intentId,
+	timeAlreadyGranted = false,
 }: {
 	appointmentId: string
 	summary: ExternalQuotePaymentSummary
@@ -46,6 +47,8 @@ export function MeetingExtensionDirectPayment({
 	isClient: boolean
 	isEnp: boolean
 	intentId?: string | null
+	/** Extra 30 minutes are already on the clock; confirm unlocks Docs instead of starting time. */
+	timeAlreadyGranted?: boolean
 }) {
 	const submit = useSubmitRenExtensionExternalProofMutation(appointmentId)
 	const confirm = useConfirmRenExtensionExternalPaymentMutation(appointmentId)
@@ -97,7 +100,9 @@ export function MeetingExtensionDirectPayment({
 	return (
 		<div className="space-y-3">
 			<p className="text-muted-foreground text-xs leading-relaxed">
-				Pay ₱50 directly to the notary for the extra 30 minutes.
+				{timeAlreadyGranted
+					? "Pay ₱50 directly to the notary for the extra meeting time already added. Notarized documents stay locked until the notary confirms."
+					: "Pay ₱50 directly to the notary for the extra 30 minutes."}
 			</p>
 			<ExternalPaymentDetailsList summary={summary} amountDuePhp={amountDuePhp} />
 			{summary.details.instructions ? (
@@ -109,12 +114,23 @@ export function MeetingExtensionDirectPayment({
 			{isClient && submitted ? (
 				<p className="text-muted-foreground text-xs leading-relaxed">
 					Proof sent{summary.referenceNo ? ` (reference ${summary.referenceNo})` : ""}. Waiting for
-					the notary to confirm.
+					the notary to confirm — the extra 30 minutes start only after they confirm.
 				</p>
 			) : null}
 
 			{isClient && !submitted ? (
-				<form className="space-y-3" onSubmit={e => void handleSubmit(e)} noValidate>
+				<form
+					className="space-y-3 rounded-md border border-foreground/15 bg-background p-3"
+					onSubmit={e => void handleSubmit(e)}
+					noValidate
+				>
+					<div className="space-y-1">
+						<p className="text-sm font-medium">Send proof of payment</p>
+						<p className="text-muted-foreground text-xs leading-relaxed">
+							Pay using the account details above, then enter your reference number and upload a
+							receipt or screenshot.
+						</p>
+					</div>
 					{summary.proofStatus === "rejected" ? (
 						<p className="text-destructive text-xs" role="alert">
 							{summary.rejectionReason ??
@@ -128,6 +144,7 @@ export function MeetingExtensionDirectPayment({
 							value={referenceNo}
 							onChange={e => setReferenceNo(e.target.value)}
 							maxLength={100}
+							placeholder="e.g. GCash reference"
 							disabled={uploading || submit.isPending}
 						/>
 					</div>
@@ -169,7 +186,10 @@ export function MeetingExtensionDirectPayment({
 							<p className="text-muted-foreground text-xs leading-relaxed">
 								Check that ₱50 arrived
 								{summary.referenceNo ? ` (reference ${summary.referenceNo})` : ""} before
-								confirming. Confirming starts the next 30 minutes and charges 1 Qredit.
+								confirming.{" "}
+								{timeAlreadyGranted
+									? "Confirming unlocks notarized document view and download."
+									: "Confirming starts the next 30 minutes and charges 1 Qredit."}
 							</p>
 							<div className="flex flex-wrap gap-2">
 								<Button
@@ -187,7 +207,11 @@ export function MeetingExtensionDirectPayment({
 									onClick={() =>
 										confirm.mutate(undefined as never, {
 											onSuccess: () =>
-												toast.success("Payment confirmed. The next 30 minutes have started."),
+												toast.success(
+													timeAlreadyGranted
+														? "Payment confirmed. Notarized documents are unlocked."
+														: "Payment confirmed. The next 30 minutes have started."
+												),
 											onError: err =>
 												toast.error(
 													getOrpcMutationErrorMessage(err, "Could not confirm the payment")
@@ -212,7 +236,9 @@ export function MeetingExtensionDirectPayment({
 					) : (
 						<p className="text-muted-foreground text-xs leading-relaxed">
 							{summary.proofStatus === "rejected"
-								? "You asked for a new proof. The next 30 minutes start after you confirm the payment."
+								? timeAlreadyGranted
+									? "You asked for a new proof. Documents unlock after you confirm the payment."
+									: "You asked for a new proof. The next 30 minutes start after you confirm the payment."
 								: "Waiting for the client to pay ₱50 and upload proof."}
 						</p>
 					)}
