@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { latestWhatsNewId, WHATS_NEW_ENTRIES } from "./whats-new-entries"
+import { latestWhatsNewId, WHATS_NEW_ENTRIES, whatsNewReleases } from "./whats-new-entries"
 
 describe("WHATS_NEW_ENTRIES", () => {
 	it("has at least one entry — the menu renders nothing without entries", () => {
@@ -32,5 +32,18 @@ describe("WHATS_NEW_ENTRIES", () => {
 
 	it("latestWhatsNewId returns the first entry's id", () => {
 		expect(latestWhatsNewId()).toBe(WHATS_NEW_ENTRIES[0]!.id)
+	})
+})
+
+describe("whatsNewReleases", () => {
+	it("folds entries into one release per date, keeping every entry and the newest-first order", () => {
+		const releases = whatsNewReleases()
+		expect(releases.map(release => release.date)).toEqual([
+			...new Set(WHATS_NEW_ENTRIES.map(entry => entry.date)),
+		])
+		expect(releases.flatMap(release => release.entries)).toEqual(WHATS_NEW_ENTRIES)
+		for (const release of releases) {
+			for (const entry of release.entries) expect(entry.date).toBe(release.date)
+		}
 	})
 })
