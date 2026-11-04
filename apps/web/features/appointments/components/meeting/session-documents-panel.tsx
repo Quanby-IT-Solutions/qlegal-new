@@ -332,6 +332,11 @@ function MeetingDocumentsPosTotal({
 							{paymentStatus?.paid ? (
 								<span className="text-muted-foreground ml-2 text-xs font-normal">· Paid</span>
 							) : null}
+							{(paymentStatus?.extensionFeeOwedPhp ?? 0) > 0 ? (
+								<span className="text-amber-700 dark:text-amber-400 ml-2 text-xs font-normal">
+									· {formatFeePhp(paymentStatus!.extensionFeeOwedPhp!)} extension due
+								</span>
+							) : null}
 						</p>
 					</div>
 					<HugeiconsIcon

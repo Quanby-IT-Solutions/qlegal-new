@@ -514,6 +514,16 @@ export const appointmentsContract = {
 		.input(ConfirmExternalQuotePaymentSchema)
 		.output(MeetingPaymentStatusSchema),
 
+	confirmRenExtensionCashPayment: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/meeting/extension-cash-payment/confirm",
+			summary: "ENP confirms the client paid the extra ₱50 in cash",
+			tags: ["Appointments"],
+		})
+		.input(ConfirmExternalQuotePaymentSchema)
+		.output(MeetingPaymentStatusSchema),
+
 	createRenExtensionExternalPayment: oc
 		.route({
 			method: "POST",
