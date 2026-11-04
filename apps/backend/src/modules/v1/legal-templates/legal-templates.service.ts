@@ -118,6 +118,12 @@ const BUILT_IN_FORMS: Array<{
 			"Standard copy certification template for notarial attestation of conformity with an original document.",
 	},
 	{
+		templateId: "copy-request-verification",
+		title: "Copy Request",
+		description:
+			"Request letter to the Office of the Electronic Notary Administrator for verification of an electronic notarial commission and/or electronic notarization.",
+	},
+	{
 		templateId: "verification-and-certification-against-forum-shopping",
 		title: "Verification and Certification Against Forum Shopping",
 		description:

@@ -2,8 +2,11 @@ import { toast } from "sonner"
 
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 
-/** Backend returns 425 when the sealed PDF is still publishing. */
-const RETRYABLE_NOTARIZED_PDF_STATUS = new Set([425, 503])
+/**
+ * Backend returns 425 when the sealed PDF is still publishing. 502/504 are gateway
+ * timeouts while the backend waits on the seal — same processing state for the user.
+ */
+const RETRYABLE_NOTARIZED_PDF_STATUS = new Set([425, 502, 503, 504])
 
 /** D2 — lag after notarization is a processing state, not a failure. */
 export const NOTARIZED_PDF_PROCESSING_MESSAGE =
@@ -152,22 +155,31 @@ export function invalidateNotarizedPdfClientCache(url: string): void {
 	clientBlobCache.delete(notarizedPdfCacheKey(url))
 }
 
-async function notarizedPdfErrorMessage(res: Response): Promise<string> {
-	const fallback = `Could not load notarized PDF (${res.status})`
+/**
+ * User-facing message for a failed notarized-PDF response. Only a readable backend
+ * `message` string is shown; raw bodies (HTML gateway pages, `{}`, JSON) and status
+ * codes go to the console, never to the UI.
+ */
+export async function notarizedPdfErrorMessage(res: Response): Promise<string> {
+	const text = await res.text().catch(() => "")
 	try {
-		const cloned = res.clone()
-		const json = (await cloned.json()) as {
-			error?: { message?: string | string[] }
-			message?: string
+		const json = JSON.parse(text) as {
+			error?: { message?: unknown }
+			message?: unknown
 		}
 		const nested = json?.error?.message
-		const msg = Array.isArray(nested) ? nested.join(" ") : (nested ?? json?.message)
+		const msg = Array.isArray(nested)
+			? nested.filter(m => typeof m === "string").join(" ")
+			: typeof nested === "string"
+				? nested
+				: json?.message
 		if (typeof msg === "string" && msg.trim()) return msg.trim()
 	} catch {
 		/* not JSON */
 	}
-	const text = await res.text().catch(() => "")
-	return text.trim().slice(0, 240) || fallback
+	// eslint-disable-next-line no-console -- keep raw status/body for QA/devs; never shown in UI
+	console.warn(`Notarized PDF request failed (${res.status}):`, text.trim().slice(0, 240))
+	return NOTARIZED_PDF_OPEN_FAILED_MESSAGE
 }
 
 function isValidPdfBlob(blob: Blob): boolean {

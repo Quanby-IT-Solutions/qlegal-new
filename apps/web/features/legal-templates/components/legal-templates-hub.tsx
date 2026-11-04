@@ -31,6 +31,7 @@ import { AffidavitOfUndertakingWithMinorEditor } from "@/features/legal-template
 import { ContractOfLeaseEditor } from "@/features/legal-templates/components/contract-of-lease-editor"
 import { ContractOfServicesEditor } from "@/features/legal-templates/components/contract-of-services-editor"
 import { CopyCertificationEditor } from "@/features/legal-templates/components/copy-certification-editor"
+import { CopyRequestVerificationLanding } from "@/features/legal-templates/components/copy-request-verification-landing"
 import { CustomDocxTemplateEditor } from "@/features/legal-templates/components/custom-docx-template-editor"
 import { CustomTemplateCard } from "@/features/legal-templates/components/custom-template-card"
 import {
@@ -117,6 +118,7 @@ const BUILT_IN_EDITORS: Record<TemplateId, React.ComponentType<{ onBack: () => v
 	"gsis-board-of-trustees-petition": GsisBoardOfTrusteesPetitionEditor,
 	"omnibus-sworn-statement": OmnibusSwornStatementEditor,
 	"copy-certification": CopyCertificationEditor,
+	"copy-request-verification": CopyRequestVerificationLanding,
 	"sworn-statement-assets-liabilities-net-worth": SwornStatementAssetsLiabilitiesNetWorthEditor,
 	"affidavit-of-desistance": AffidavitOfDesistanceEditor,
 	"deed-of-absolute-sale": DeedOfAbsoluteSaleEditor,
@@ -332,6 +334,10 @@ export function LegalTemplatesHub() {
 				onBack={handleBack}
 			/>
 		)
+	}
+
+	if (activeTemplate === "copy-request-verification") {
+		return <CopyRequestVerificationLanding onBack={handleBack} />
 	}
 
 	if (activeTemplate) {
