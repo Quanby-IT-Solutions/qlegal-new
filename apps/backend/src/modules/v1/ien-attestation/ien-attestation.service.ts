@@ -68,6 +68,8 @@ const NOTARIAL_ATTESTATION_ACT_TYPES: NotarialAttestationActType[] = [
 	"oath_affirmation",
 	"copy_certification",
 	"signature_witnessing",
+	"inspection_request",
+	"reproduction_request",
 ]
 const NOTARIAL_ATTESTATION_SESSION_MODES: NotarialAttestationSessionMode[] = [
 	"remote",

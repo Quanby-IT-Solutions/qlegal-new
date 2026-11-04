@@ -6,6 +6,8 @@ export type NotarizationType =
 	| "oath_affirmation"
 	| "copy_certification"
 	| "signature_witnessing"
+	| "inspection_request"
+	| "reproduction_request"
 
 export type SessionMode = "remote" | "in-person" | "hybrid"
 

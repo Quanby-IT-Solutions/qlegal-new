@@ -25,6 +25,8 @@ type QuicksignFinalizeInput = {
 		| "oath_affirmation"
 		| "copy_certification"
 		| "signature_witnessing"
+		| "inspection_request"
+		| "reproduction_request"
 	sessionMode?: "remote" | "in_person" | "hybrid"
 	notes?: string
 	prepareOnly?: boolean
