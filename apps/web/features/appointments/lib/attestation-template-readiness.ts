@@ -12,7 +12,9 @@ export const ATTESTATION_ACT_SETUP_LABELS: Record<NotarialAttestationActType, st
 	jurat: "Jurat",
 	oath_affirmation: "Oath / affirmation",
 	signature_witnessing: "Signature witnessing",
-	copy_certification: "Copy certification",
+	copy_certification: "Certified true copy",
+	inspection_request: "Inspection request",
+	reproduction_request: "Reproduction request",
 }
 
 export const ATTESTATION_ROLE_SETUP_LABELS: Record<IenAttestationRole, string> = {

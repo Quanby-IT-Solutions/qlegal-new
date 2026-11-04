@@ -427,8 +427,8 @@ export function AppointmentMeetingContent({
 		}
 	}, [appointmentId, isEnp, isMeetingTimeBilling, syncMeetingTimeBlockAsync])
 	const onExtendThirtyMinutes = React.useCallback(() => {
-		void confirmMeetingTimeExtension()
-	}, [confirmMeetingTimeExtension])
+		setExtendPromptOpen(true)
+	}, [])
 
 	React.useEffect(() => {
 		const roomId = payload?.sessionRoomId

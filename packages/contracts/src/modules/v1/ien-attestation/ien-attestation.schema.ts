@@ -8,6 +8,8 @@ export const NotarialAttestationActTypeEnum = z.enum([
 	"oath_affirmation",
 	"copy_certification",
 	"signature_witnessing",
+	"inspection_request",
+	"reproduction_request",
 ])
 export const NotarialAttestationSessionModeEnum = z.enum(["remote", "in_person", "hybrid"])
 export const AttestationSignerCountEnum = z.enum(["individual", "multiple"])

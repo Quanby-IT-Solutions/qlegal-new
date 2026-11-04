@@ -20,8 +20,14 @@ export const SESSION_RECORDING_QREDITS_CLIENT = 1 as const
 /** Flat +1 Qredit when the ENP opts into session recording (video/REN only). */
 export const SESSION_RECORDING_QREDITS_ENP = 1 as const
 
-/** @deprecated REN time billing removed — kept for import compatibility. */
+/** 1 Qredit per 30-minute REN meeting block (extensions and extra scheduled time). */
 export const REN_MEETING_TOKEN_PER_BLOCK = 1 as const
+
+/** REN scheduled duration: first 30 minutes add no time Qredit. */
+export const REN_MEETING_INCLUDED_MINUTES = 30 as const
+
+/** Default REN scheduled duration when estimate input omits durationMinutes. */
+export const REN_DEFAULT_DURATION_MINUTES = 30 as const
 
 /** @deprecated Prefer {@link SESSION_RECORDING_QREDITS_CLIENT} / {@link SESSION_RECORDING_QREDITS_ENP}. */
 export const SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT = 1 as const
@@ -50,6 +56,33 @@ export function consultationTimeBlockQredits(durationMinutes?: number | null): n
 	)
 }
 
+/**
+ * REN notarization extra meeting-time Qredits: first 30 minutes free, then 1 per additional 30 minutes.
+ * Example: 30 → 0, 60 → 1, 90 → 2.
+ */
+export function renMeetingExtraTimeQredits(durationMinutes?: number | null): number {
+	const raw = Number(durationMinutes)
+	const mins =
+		Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : REN_DEFAULT_DURATION_MINUTES
+	const blocks = Math.max(1, Math.ceil(mins / REN_MEETING_INCLUDED_MINUTES))
+	return Math.max(0, blocks - 1) * REN_MEETING_TOKEN_PER_BLOCK
+}
+
+/** Breakdown lines for REN extra scheduled meeting time (empty when duration is 30 or less). */
+export function buildRenMeetingExtraTimeBreakdown(durationMinutes?: number | null): {
+	label: string
+	tokens: number
+}[] {
+	const tokens = renMeetingExtraTimeQredits(durationMinutes)
+	if (tokens <= 0) return []
+	return [
+		{
+			label: `Extra meeting time (${tokens} × ${REN_MEETING_INCLUDED_MINUTES} min) × 1 Qredit`,
+			tokens,
+		},
+	]
+}
+
 export type SessionTokenChargeEstimateInput = {
 	expectedSessionSignerCount: number
 	/** When set, participant count uses explicit ENP / client / witness roles. */
@@ -59,8 +92,8 @@ export type SessionTokenChargeEstimateInput = {
 	/** Notarization (signing) vs consultation (view-only meeting). */
 	appointmentPurpose?: "notarization" | "consultation"
 	/**
-	 * Scheduled or actual meeting length for consultation time billing.
-	 * Defaults to {@link CONSULTATION_DEFAULT_DURATION_MINUTES} when omitted.
+	 * Scheduled or actual meeting length.
+	 * Consultation: bills every 30 min (min 1). REN notarization: first 30 free, then +1 per 30 min.
 	 */
 	durationMinutes?: number | null
 	/**
@@ -362,10 +395,13 @@ export function estimateSessionTokenCharge(
 		: sessionParticipantRoles(participantCount)
 	const recordingBreakdown = buildRecordingOptInQreditBreakdown(input)
 	const uploadBreakdown = buildUploadLimitQreditBreakdown(input.uploadLimitMb)
+	const extraTimeBreakdown =
+		input.sessionMode === "in_person" ? [] : buildRenMeetingExtraTimeBreakdown(input.durationMinutes)
 	const totalTokens =
 		participantCount * SESSION_QREDITS_PER_SIGNER +
 		recordingOptInQreditTotal(input) +
-		uploadLimitQreditTotal(input.uploadLimitMb)
+		uploadLimitQreditTotal(input.uploadLimitMb) +
+		extraTimeBreakdown.reduce((sum, row) => sum + row.tokens, 0)
 
 	return {
 		expectedSessionSignerCount,
@@ -376,7 +412,12 @@ export function estimateSessionTokenCharge(
 		livekitTokens: 0,
 		kycTokens: 0,
 		totalTokens,
-		breakdown: [...buildSignerQreditBreakdown(roles), ...recordingBreakdown, ...uploadBreakdown],
+		breakdown: [
+			...buildSignerQreditBreakdown(roles),
+			...extraTimeBreakdown,
+			...recordingBreakdown,
+			...uploadBreakdown,
+		],
 		meetingTimeNote: null,
 	}
 }
