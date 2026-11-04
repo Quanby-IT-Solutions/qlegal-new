@@ -130,19 +130,21 @@ export function externalProofPausesQuoteTimer(
 	return Boolean(record.proofFileObjectId)
 }
 
-/** Client uploaded proof: pending → processing. */
+/** Client uploaded proof: pending → processing, or replace while still under ENP review. */
 export function applyProofSubmission(
 	current: PaymentIntentRow | null,
 	input: { proofFileObjectId: string; referenceNo: string; pausedQuoteRemainingMs?: number },
 	now: Date
 ): { status: "processing"; metadata: ExternalIntentMetadata } {
 	const { intent, meta } = requireExternalIntent(current)
-	if (intent.status === "processing") {
+	const replacingUnderReview =
+		intent.status === "processing" && Boolean(meta.proofFileObjectId)
+	if (intent.status === "processing" && !replacingUnderReview) {
 		throw new ORPCError("BAD_REQUEST", {
 			message: "Your proof of payment is already waiting for the ENP to confirm",
 		})
 	}
-	if (intent.status !== "pending") {
+	if (!replacingUnderReview && intent.status !== "pending") {
 		throw new ORPCError("BAD_REQUEST", { message: "This payment can no longer be updated" })
 	}
 	return {
@@ -155,7 +157,9 @@ export function applyProofSubmission(
 			pausedQuoteRemainingMs:
 				typeof input.pausedQuoteRemainingMs === "number"
 					? Math.max(0, Math.floor(input.pausedQuoteRemainingMs))
-					: null,
+					: replacingUnderReview
+						? (meta.pausedQuoteRemainingMs ?? null)
+						: null,
 			rejectionReason: null,
 			rejectedAt: null,
 		},
