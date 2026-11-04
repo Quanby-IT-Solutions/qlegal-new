@@ -48,7 +48,7 @@ export function NotarialCategoryField({
 	onChange: (next: NotarizationType) => void
 	disabled?: boolean
 	allowedTypes?: readonly string[]
-	/** Optional suffix in the select row (e.g. fee). */
+	/** Optional override for the select row label (defaults to the act/request name). */
 	optionLabel?: (type: NotarizationType, label: string) => string
 }) {
 	const category = notarialCategoryForType(value)

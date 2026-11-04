@@ -80,7 +80,7 @@ describe("QuoteLineSessionDetails", () => {
 		expect(screen.getByText(/clients Testing — Principal — Manila/)).toBeInTheDocument()
 		expect(screen.getByText("Pre-signed")).toBeInTheDocument()
 		expect(screen.getByText(/Ana Reyes — Witness/)).toBeInTheDocument()
-		expect(screen.getByText("To sign")).toBeInTheDocument()
+		expect(screen.getByText("Unsigned")).toBeInTheDocument()
 		expect(screen.queryByText("ENP — New Testing")).not.toBeInTheDocument()
 		expect(screen.queryByText("Signed")).not.toBeInTheDocument()
 	})

@@ -8,14 +8,14 @@ import {
 } from "./signing-party-status"
 
 describe("signing party status", () => {
-	it("labels Pre-signed and To sign, and ignores a legacy enp role", () => {
+	it("labels Pre-signed and Unsigned, and ignores a legacy enp role", () => {
 		expect(partySigningStatusLabel("pre_signed")).toBe("Pre-signed")
-		expect(partySigningStatusLabel("to_sign")).toBe("To sign")
+		expect(partySigningStatusLabel("to_sign")).toBe("Unsigned")
 		expect(partySigningStatusLabel("enp")).toBeNull()
 		expect(partySigningStatusLabel(null)).toBeNull()
 	})
 
-	it("includes the date and place for a pre-signed principal and omits the date for To sign", () => {
+	it("includes the date and place for a pre-signed principal and omits the date for Unsigned", () => {
 		const signedOn = formatSigningPartyDate("2026-10-01")
 		expect(
 			signingPartyStatusLine(

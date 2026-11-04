@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import {
 	additionalPartyInvitesFromSigningDetails,
+	applyQuotePartySigningStatuses,
 	CreateDocumentReviewRequestSchema,
 	CreateEnpInitiatedDocumentReviewSchema,
 	documentNotarizationModeLabel,
@@ -73,6 +74,30 @@ describe("CreateDocumentReviewRequestSchema consultation scheduling", () => {
 			documents: [{ fileObjectId: "file-1" }],
 		})
 		expect(result.success).toBe(true)
+	})
+
+	it("accepts a REN session length of 30, 60, or 120 minutes on notarization", () => {
+		for (const durationMinutes of [30, 60, 120]) {
+			expect(
+				CreateDocumentReviewRequestSchema.safeParse({
+					title: "Deed",
+					appointmentPurpose: "notarization",
+					documents: [{ fileObjectId: "file-1" }],
+					durationMinutes,
+				}).success
+			).toBe(true)
+		}
+	})
+
+	it("rejects an unsupported notarization session length", () => {
+		const result = CreateDocumentReviewRequestSchema.safeParse({
+			title: "Deed",
+			appointmentPurpose: "notarization",
+			documents: [{ fileObjectId: "file-1" }],
+			durationMinutes: 90,
+		})
+		expect(result.success).toBe(false)
+		expect(result.error?.issues.some(issue => issue.path[0] === "durationMinutes")).toBe(true)
 	})
 })
 
@@ -926,10 +951,56 @@ describe("witness emails", () => {
 
 	it("labels a party's own signing status and ignores other values", () => {
 		expect(partySigningStatusLabel("pre_signed")).toBe("Pre-signed")
-		expect(partySigningStatusLabel("to_sign")).toBe("To sign")
+		expect(partySigningStatusLabel("to_sign")).toBe("Unsigned")
 		expect(partySigningStatusLabel(null)).toBeNull()
 		expect(partySigningStatusLabel("enp")).toBeNull()
 		expect(partySigningStatusLabel("signed")).toBeNull()
+	})
+
+	it("applies ENP quote overrides of Pre-signed ↔ Unsigned and restores signing facts", () => {
+		const details = DocumentSigningDetailsSchema.parse({
+			mode: "pre_signed",
+			partyStructure: "multiple",
+			principalCapacity: "individual",
+			parties: [
+				{
+					partyIndex: 0,
+					name: "Maria Santos",
+					signingStatus: "pre_signed",
+					signedAt: "2026-10-01",
+					signedLocation: "Manila",
+				},
+				{
+					partyIndex: 1,
+					name: "Ana Reyes",
+					email: "ana@example.com",
+					role: "witness",
+					signingStatus: "pre_signed",
+					signedAt: "2026-10-02",
+					signedLocation: "Makati",
+				},
+			],
+		})
+
+		const unsigned = applyQuotePartySigningStatuses(details, [
+			{ signingStatus: "pre_signed", signedAt: "2026-10-01", signedLocation: "Manila" },
+			{ signingStatus: "to_sign" },
+		])
+		expect(unsigned.parties[1]).toMatchObject({
+			signingStatus: "to_sign",
+			signedAt: null,
+			signedLocation: null,
+		})
+
+		const restored = applyQuotePartySigningStatuses(unsigned, [
+			{ signingStatus: "pre_signed", signedAt: "2026-10-01", signedLocation: "Manila" },
+			{ signingStatus: "pre_signed", signedAt: "2026-10-02", signedLocation: "Makati" },
+		])
+		expect(restored.parties[1]).toMatchObject({
+			signingStatus: "pre_signed",
+			signedAt: "2026-10-02",
+			signedLocation: "Makati",
+		})
 	})
 
 	it("reads a legacy enp party as a witness and still invites them", () => {

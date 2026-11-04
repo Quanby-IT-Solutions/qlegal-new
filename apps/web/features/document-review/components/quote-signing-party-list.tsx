@@ -2,6 +2,8 @@
 
 import {
 	expectedSessionSignerCountForDocumentSigning,
+	partySigningStatusApplies,
+	type PartySigningStatus,
 	type SessionSigningMode,
 } from "@repo/contracts"
 
@@ -39,20 +41,43 @@ export function quoteSigningPartyCountWarning(
 	return `The client listed ${partyCount} signing ${partyLabel}, which calls for ${implied} session signers. This quote is set to ${expectedSessionSignerCount}.`
 }
 
+/** ENP may edit per-party status on a pre-signed document with multiple parties. */
+export function quotePartySigningStatusEditable(
+	signingMode: SessionSigningMode,
+	parties: readonly SigningPartyStatusInput[],
+	partyStructure?: string | null
+): boolean {
+	if (parties.length < 2) return false
+	return partySigningStatusApplies({
+		mode: signingMode,
+		partyStructure: partyStructure === "individual" ? "individual" : "multiple",
+	})
+}
+
 export function QuoteSigningPartyList({
 	parties,
 	signingMode,
 	expectedSessionSignerCount,
 	notarizationMode = null,
+	partyStructure = null,
+	editable = false,
+	disabled = false,
+	onPartySigningStatusChange,
 }: {
 	parties: readonly SigningPartyStatusInput[]
 	signingMode: SessionSigningMode
 	expectedSessionSignerCount: number
 	/** The document's own mode from the upload, when set. */
 	notarizationMode?: string | null
+	partyStructure?: string | null
+	editable?: boolean
+	disabled?: boolean
+	onPartySigningStatusChange?: (partyIndex: number, status: PartySigningStatus) => void
 }) {
 	if (parties.length === 0) return null
 	const mismatch = quoteSigningPartyCountMismatch(parties, signingMode, expectedSessionSignerCount)
+	const canEdit =
+		editable && quotePartySigningStatusEditable(signingMode, parties, partyStructure)
 
 	return (
 		<div className="space-y-2">
@@ -61,6 +86,9 @@ export function QuoteSigningPartyList({
 				signingMode={signingMode}
 				heading="Client signing parties"
 				notarizationMode={notarizationMode}
+				editable={canEdit}
+				disabled={disabled}
+				onPartySigningStatusChange={onPartySigningStatusChange}
 			/>
 			{mismatch ? (
 				<p

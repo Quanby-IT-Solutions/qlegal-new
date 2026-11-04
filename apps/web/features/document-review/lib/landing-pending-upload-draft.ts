@@ -22,7 +22,7 @@ export interface LandingPendingUploadDraftMeta {
 	/** Hybrid only: extra principals/witnesses with their IEN/REN mode. */
 	hybridParticipants?: HybridParticipant[]
 	clientRecordingRequested?: boolean
-	/** Consultation length in minutes (30-minute steps). */
+	/** Consultation (30-min steps) or notarization REN session length (30 / 60 / 120). */
 	durationMinutes?: number
 	/** Consultation only — client-requested meeting time (ISO). */
 	scheduledAtIso?: string

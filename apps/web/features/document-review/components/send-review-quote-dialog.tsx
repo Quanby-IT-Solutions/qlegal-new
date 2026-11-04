@@ -38,6 +38,8 @@ import {
 	type DocumentReviewRequest,
 	type HybridParticipant,
 	type NotarialActRates,
+	type PartySigningStatus,
+	type QuotePartySigningStatusUpdate,
 	type SendDocumentReviewQuote,
 	type SessionSignerSlot,
 	type SigningMode,
@@ -133,7 +135,10 @@ import {
 	CLIENT_SIGNING_STATUS_CONFIRM_LABEL,
 	QuoteSigningModeField,
 } from "./quote-signing-mode-field"
-import { QuoteSigningPartyList } from "./quote-signing-party-list"
+import {
+	quotePartySigningStatusEditable,
+	QuoteSigningPartyList,
+} from "./quote-signing-party-list"
 import { SharedSessionAdmissionNotice } from "./shared-session-admission-notice"
 
 type NotarizationType = NonNullable<DocumentReviewRequest["notarizationType"]>
@@ -221,8 +226,70 @@ interface QuoteLineDraft {
 	edstAtcCode: string
 	documentTypeConfirmed: boolean
 	signingStatusConfirmed: boolean
+	/**
+	 * Per-party Pre-signed / Unsigned overrides for multi-party pre-signed docs.
+	 * Facts are kept so flipping Unsigned → Pre-signed can restore date/place.
+	 */
+	partySigningStatuses: QuotePartySigningStatusUpdate[]
 	/** Client's reason for notarizing this file. */
 	purposeOfNotarization: string
+}
+
+/**
+ * Seed overrides only when the ENP can edit them (pre-signed + multiple parties).
+ * Otherwise return [] so live / single-party quotes keep the file's stored statuses
+ * and do not invent Pre-signed badges or rewrite clientSigningDetails on send.
+ */
+function seedPartySigningStatuses(
+	parties: ReadonlyArray<{
+		signingStatus?: string | null
+		signedAt?: string | null
+		signedLocation?: string | null
+	}> | null
+	| undefined,
+	opts: { signingMode: SigningMode; partyStructure?: string | null }
+): QuotePartySigningStatusUpdate[] {
+	if (!parties?.length) return []
+	if (!quotePartySigningStatusEditable(opts.signingMode, parties, opts.partyStructure)) {
+		return []
+	}
+	return parties.map(party => {
+		const signingStatus: PartySigningStatus =
+			party.signingStatus === "to_sign" ? "to_sign" : "pre_signed"
+		return {
+			signingStatus,
+			signedAt: party.signedAt ?? null,
+			signedLocation: party.signedLocation ?? null,
+		}
+	})
+}
+
+function partiesWithQuoteSigningStatuses<
+	T extends {
+		signingStatus?: string | null
+		signedAt?: string | null
+		signedLocation?: string | null
+	},
+>(parties: readonly T[], statuses: readonly QuotePartySigningStatusUpdate[]): T[] {
+	if (statuses.length === 0) return [...parties]
+	return parties.map((party, index) => {
+		const update = statuses[index]
+		if (!update) return party
+		if (update.signingStatus === "to_sign") {
+			return {
+				...party,
+				signingStatus: "to_sign",
+				signedAt: null,
+				signedLocation: null,
+			}
+		}
+		return {
+			...party,
+			signingStatus: "pre_signed",
+			signedAt: update.signedAt ?? party.signedAt ?? null,
+			signedLocation: update.signedLocation ?? party.signedLocation ?? null,
+		}
+	})
 }
 
 export type DraftQuotePayload = Omit<SendDocumentReviewQuote, "id">
@@ -473,6 +540,10 @@ export function SendReviewQuoteDialog({
 						edstAtcCode: "",
 						documentTypeConfirmed: false,
 						signingStatusConfirmed: false,
+						partySigningStatuses: seedPartySigningStatuses(f.clientSigningDetails?.parties, {
+							signingMode,
+							partyStructure: f.clientSigningDetails?.partyStructure ?? null,
+						}),
 						purposeOfNotarization: f.purposeOfNotarization?.trim() ?? "",
 					}
 				})
@@ -538,7 +609,8 @@ export function SendReviewQuoteDialog({
 					...next,
 					...resetReviewerConfirmations(next, {
 						documentTypeChanged: "documentTypeSelection" in patch || "documentType" in patch,
-						signingModeChanged: "signingMode" in patch,
+						signingModeChanged:
+							"signingMode" in patch || "partySigningStatuses" in patch,
 					}),
 				}
 			})
@@ -849,6 +921,9 @@ export function SendReviewQuoteDialog({
 							expectedSessionSignerCount: slotsForQuote.length,
 							sessionSignerRoles: rolesFromSessionSignerSlots(slotsForQuote),
 							sessionSignerSlots: slotsForQuote,
+							...(line.partySigningStatuses.length > 0
+								? { partySigningStatuses: line.partySigningStatuses }
+								: {}),
 						}),
 				...(line.documentType ? { documentType: line.documentType } : {}),
 				...(line.enpDocumentTypeId ? { enpDocumentTypeId: line.enpDocumentTypeId } : {}),
@@ -1210,6 +1285,10 @@ export function SendReviewQuoteDialog({
 												const lineFile = request.files.find(
 													file => file.fileObjectId === line.fileObjectId
 												)
+												const lineParties = partiesWithQuoteSigningStatuses(
+													lineFile?.clientSigningDetails?.parties ?? [],
+													line.partySigningStatuses
+												)
 												const isViewBusy =
 													fileBusy?.id === line.fileObjectId && fileBusy.action === "view"
 												const isDownloadBusy =
@@ -1315,20 +1394,21 @@ export function SendReviewQuoteDialog({
 																						),
 																					}
 																				: {}),
-																			...(stayUnsigned && line.signingMode !== "live"
-																				? {
-																						signingMode: "live" as const,
-																						sessionSignerSlots: alignLiveSlotsToHybridParticipants(
-																							migrateSessionSignerSlotsToSigningMode(
-																								line.sessionSignerSlots,
-																								"live",
-																								scheduledAt
-																							),
-																							"live",
-																							hybridParticipants
-																						),
-																					}
-																				: {}),
+											...(stayUnsigned && line.signingMode !== "live"
+												? {
+														signingMode: "live" as const,
+														partySigningStatuses: [],
+														sessionSignerSlots: alignLiveSlotsToHybridParticipants(
+															migrateSessionSignerSlotsToSigningMode(
+																line.sessionSignerSlots,
+																"live",
+																scheduledAt
+															),
+															"live",
+															hybridParticipants
+														),
+													}
+												: {}),
 																		})
 																	}}
 																	onCustomTitleChange={customTitle => {
@@ -1345,6 +1425,7 @@ export function SendReviewQuoteDialog({
 																			...(stayUnsigned && line.signingMode !== "live"
 																				? {
 																						signingMode: "live" as const,
+																						partySigningStatuses: [],
 																						sessionSignerSlots: alignLiveSlotsToHybridParticipants(
 																							migrateSessionSignerSlotsToSigningMode(
 																								line.sessionSignerSlots,
@@ -1403,12 +1484,6 @@ export function SendReviewQuoteDialog({
 																	value={line.notarizationType}
 																	allowedTypes={actOptions}
 																	disabled={sendPending}
-																	optionLabel={(act, label) => {
-																		const rate = notarialActRateFor(actRates, act)
-																		return rate !== null
-																			? `${label} · ${formatPhpLabel(rate)}`
-																			: label
-																	}}
 																	onChange={act => {
 																		const rate = notarialActRateFor(actRates, act)
 																		const allowedModes = signingModesAllowedForNotarialAct(act)
@@ -1442,7 +1517,18 @@ export function SendReviewQuoteDialog({
 																				hybridParticipants
 																			),
 																			...(nextSigningMode !== line.signingMode
-																				? { signingStatusConfirmed: false }
+																				? {
+																						signingStatusConfirmed: false,
+																						partySigningStatuses: seedPartySigningStatuses(
+																							lineFile?.clientSigningDetails?.parties,
+																							{
+																								signingMode: nextSigningMode,
+																								partyStructure:
+																									lineFile?.clientSigningDetails
+																										?.partyStructure ?? null,
+																							}
+																						),
+																					}
 																				: {}),
 																			...(nextEdstCount !== line.edstCount
 																				? { edstCount: nextEdstCount }
@@ -1512,6 +1598,15 @@ export function SendReviewQuoteDialog({
 																		patchLine(line.fileObjectId, {
 																			signingMode,
 																			signingStatusConfirmed: false,
+																			partySigningStatuses: seedPartySigningStatuses(
+																				lineFile?.clientSigningDetails?.parties,
+																				{
+																					signingMode,
+																					partyStructure:
+																						lineFile?.clientSigningDetails?.partyStructure ??
+																						null,
+																				}
+																			),
 																			sessionSignerSlots: alignLiveSlotsToHybridParticipants(
 																				migrateSessionSignerSlotsToSigningMode(
 																					line.sessionSignerSlots,
@@ -1567,7 +1662,7 @@ export function SendReviewQuoteDialog({
 																		signingMode: line.signingMode,
 																		enpName: quoteEnpName,
 																		clientName: request.clientName,
-																		parties: lineFile?.clientSigningDetails?.parties,
+																		parties: lineParties,
 																		hybridParticipantLabels:
 																			request.sessionMode === "hybrid"
 																				? hybridParticipantLabels
@@ -1629,12 +1724,42 @@ export function SendReviewQuoteDialog({
 																	</div>
 																) : null}
 																<QuoteSigningPartyList
-																	parties={lineFile?.clientSigningDetails?.parties ?? []}
+																	parties={lineParties}
 																	signingMode={line.signingMode}
 																	expectedSessionSignerCount={line.sessionSignerSlots.length}
 																	notarizationMode={
 																		lineFile?.clientSigningDetails?.notarizationMode ?? null
 																	}
+																	partyStructure={
+																		lineFile?.clientSigningDetails?.partyStructure ?? null
+																	}
+																	editable
+																	disabled={sendPending}
+																	onPartySigningStatusChange={(partyIndex, status) => {
+																		const seedOpts = {
+																			signingMode: line.signingMode,
+																			partyStructure:
+																				lineFile?.clientSigningDetails?.partyStructure ?? null,
+																		}
+																		const nextStatuses = (
+																			line.partySigningStatuses.length > 0
+																				? line.partySigningStatuses
+																				: seedPartySigningStatuses(
+																						lineFile?.clientSigningDetails?.parties,
+																						seedOpts
+																					)
+																		).map((entry, i) =>
+																			i === partyIndex
+																				? {
+																						...entry,
+																						signingStatus: status,
+																					}
+																				: entry
+																		)
+																		patchLine(line.fileObjectId, {
+																			partySigningStatuses: nextStatuses,
+																		})
+																	}}
 																/>
 															</>
 														) : null}
