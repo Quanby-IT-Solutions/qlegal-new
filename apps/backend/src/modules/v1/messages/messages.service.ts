@@ -145,29 +145,70 @@ export class MessagesService {
 		return this.contentFilter.getActiveTerms()
 	}
 
-	private async unreadCountFor(
-		conversationId: string,
-		viewerUserId: string,
-		conv: typeof dmConversations.$inferSelect
-	): Promise<number> {
-		const lastReadAt =
-			viewerUserId === conv.lowUserId ? conv.lowUserLastReadAt : conv.highUserLastReadAt
-		const since = lastReadAt ?? new Date(0)
-		const [row] = await db
-			.select({ n: count() })
+	/**
+	 * Unread counts for many conversations in one grouped query (the per-conversation
+	 * variant was an N+1 on GET /conversations). The viewer's last-read column depends
+	 * on which side of the pair they are, so the cutoff is a per-row CASE.
+	 */
+	private async unreadCountsFor(
+		conversationIds: string[],
+		viewerUserId: string
+	): Promise<Map<string, number>> {
+		if (conversationIds.length === 0) return new Map()
+		const rows = await db
+			.select({ conversationId: dmMessages.conversationId, n: count() })
 			.from(dmMessages)
+			.innerJoin(dmConversations, eq(dmConversations.id, dmMessages.conversationId))
 			.where(
 				and(
-					eq(dmMessages.conversationId, conversationId),
+					inArray(dmMessages.conversationId, conversationIds),
 					or(
 						ne(dmMessages.senderUserId, viewerUserId),
 						eq(dmMessages.type, "system"),
 						eq(dmMessages.type, "notification")
 					),
-					gt(dmMessages.createdAt, since)
+					gt(
+						dmMessages.createdAt,
+						sql`coalesce(case when ${dmConversations.lowUserId} = ${viewerUserId} then ${dmConversations.lowUserLastReadAt} else ${dmConversations.highUserLastReadAt} end, 'epoch'::timestamp)`
+					)
 				)
 			)
-		return Number(row?.n ?? 0)
+			.groupBy(dmMessages.conversationId)
+		return new Map(rows.map(row => [row.conversationId, Number(row.n)]))
+	}
+
+	/** Message ids the viewer deleted for themselves; fetched once per request, not per conversation. */
+	private async hiddenMessageIdsFor(viewerUserId: string): Promise<string[]> {
+		const rows = await db
+			.select({ messageId: dmMessageUserDeletions.messageId })
+			.from(dmMessageUserDeletions)
+			.where(eq(dmMessageUserDeletions.userId, viewerUserId))
+		return rows.map(row => row.messageId)
+	}
+
+	/** Newest message each conversation still shows the viewer, one DISTINCT ON query for all. */
+	private async lastVisibleMessagesFor(
+		conversationIds: string[],
+		hiddenMessageIds: string[]
+	): Promise<Map<string, { content: string; createdAt: Date }>> {
+		if (conversationIds.length === 0) return new Map()
+		const rows = await db
+			.selectDistinctOn([dmMessages.conversationId], {
+				conversationId: dmMessages.conversationId,
+				content: dmMessages.content,
+				createdAt: dmMessages.createdAt,
+			})
+			.from(dmMessages)
+			.where(
+				and(
+					inArray(dmMessages.conversationId, conversationIds),
+					hiddenMessageIds.length > 0 ? notInArray(dmMessages.id, hiddenMessageIds) : undefined
+				)
+			)
+			.orderBy(dmMessages.conversationId, desc(dmMessages.createdAt))
+		return new Map(
+			rows.map(row => [row.conversationId, { content: row.content, createdAt: row.createdAt }])
+		)
 	}
 
 	private async assertSuperAdmin(userId: string): Promise<void> {
@@ -458,14 +499,15 @@ export class MessagesService {
 		return true
 	}
 
-	private async mapConversation(
+	private mapConversation(
 		conv: typeof dmConversations.$inferSelect,
-		viewerUserId: string,
 		names: Map<string, string>,
 		verifiedByUserId: Map<string, boolean>,
 		supportTagsByUserId: Map<string, string | null>,
-		kindsByUserId: Map<string, DmParticipantKind>
-	): Promise<{
+		kindsByUserId: Map<string, DmParticipantKind>,
+		unreadCount: number,
+		lastVisibleMessage: { content: string; createdAt: Date } | null
+	): {
 		id: string
 		participantIds: string[]
 		participantNames: string[]
@@ -479,27 +521,7 @@ export class MessagesService {
 		unreadCount: number
 		createdAt: string
 		updatedAt: string
-	}> {
-		const unreadCount = await this.unreadCountFor(conv.id, viewerUserId, conv)
-		const hiddenRows = await db
-			.select({ messageId: dmMessageUserDeletions.messageId })
-			.from(dmMessageUserDeletions)
-			.where(eq(dmMessageUserDeletions.userId, viewerUserId))
-		const visibleMessageQuery = and(
-			eq(dmMessages.conversationId, conv.id),
-			hiddenRows.length > 0
-				? notInArray(
-						dmMessages.id,
-						hiddenRows.map(row => row.messageId)
-					)
-				: sql`true`
-		)
-		const [lastVisibleMessage] = await db
-			.select({ content: dmMessages.content, createdAt: dmMessages.createdAt })
-			.from(dmMessages)
-			.where(visibleMessageQuery)
-			.orderBy(desc(dmMessages.createdAt))
-			.limit(1)
+	} {
 		return {
 			id: conv.id,
 			participantIds: [conv.lowUserId, conv.highUserId],
@@ -524,6 +546,31 @@ export class MessagesService {
 			createdAt: conv.createdAt.toISOString(),
 			updatedAt: conv.updatedAt.toISOString(),
 		}
+	}
+
+	/** Single-conversation variant for open/create flows: same lookups, one conversation. */
+	private async loadAndMapConversation(
+		conv: typeof dmConversations.$inferSelect,
+		viewerUserId: string,
+		names: Map<string, string>,
+		verifiedByUserId: Map<string, boolean>,
+		supportTagsByUserId: Map<string, string | null>,
+		kindsByUserId: Map<string, DmParticipantKind>
+	) {
+		const [unreadCounts, hiddenMessageIds] = await Promise.all([
+			this.unreadCountsFor([conv.id], viewerUserId),
+			this.hiddenMessageIdsFor(viewerUserId),
+		])
+		const lastMessages = await this.lastVisibleMessagesFor([conv.id], hiddenMessageIds)
+		return this.mapConversation(
+			conv,
+			names,
+			verifiedByUserId,
+			supportTagsByUserId,
+			kindsByUserId,
+			unreadCounts.get(conv.id) ?? 0,
+			lastMessages.get(conv.id) ?? null
+		)
 	}
 
 	private mapDmPeer(
@@ -654,16 +701,23 @@ export class MessagesService {
 		const { namesByUserId, verifiedByUserId, supportTagsByUserId, kindsByUserId } =
 			await this.getUsersMeta([...userIds])
 
-		return Promise.all(
-			allowedRows.map(row =>
-				this.mapConversation(
-					row,
-					viewerUserId,
-					namesByUserId,
-					verifiedByUserId,
-					supportTagsByUserId,
-					kindsByUserId
-				)
+		// Three batched lookups for the whole list — previously three queries per conversation.
+		const conversationIds = allowedRows.map(row => row.id)
+		const [unreadCounts, hiddenMessageIds] = await Promise.all([
+			this.unreadCountsFor(conversationIds, viewerUserId),
+			this.hiddenMessageIdsFor(viewerUserId),
+		])
+		const lastMessages = await this.lastVisibleMessagesFor(conversationIds, hiddenMessageIds)
+
+		return allowedRows.map(row =>
+			this.mapConversation(
+				row,
+				namesByUserId,
+				verifiedByUserId,
+				supportTagsByUserId,
+				kindsByUserId,
+				unreadCounts.get(row.id) ?? 0,
+				lastMessages.get(row.id) ?? null
 			)
 		)
 	}
@@ -842,7 +896,7 @@ export class MessagesService {
 			})
 			const { namesByUserId, verifiedByUserId, supportTagsByUserId, kindsByUserId } =
 				await this.getUsersMeta([conv.lowUserId, conv.highUserId])
-			return this.mapConversation(
+			return this.loadAndMapConversation(
 				conv,
 				viewerUserId,
 				namesByUserId,
@@ -897,7 +951,7 @@ export class MessagesService {
 				type: "text",
 			})
 		}
-		return this.mapConversation(
+		return this.loadAndMapConversation(
 			conv,
 			viewerUserId,
 			namesByUserId,
