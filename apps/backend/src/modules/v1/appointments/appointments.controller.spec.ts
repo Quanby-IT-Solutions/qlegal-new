@@ -136,7 +136,7 @@ describe("AppointmentsController source contract", () => {
 		expect(acceptQuote).toContain("recordRetainerUsage")
 		expect(acceptQuote).toContain("billingCompanyId")
 		expect(acceptQuote).toContain("if (notarialFeePhp <= 0)")
-		expect(acceptQuote).toContain("return this.finalizeBookingQuoteAcceptance(row, null)")
+		expect(acceptQuote).toContain('return this.finalizeBookingQuoteAcceptance(row, "waived")')
 		expect(acceptQuote).toContain("findSucceededMeetingPaymentIntent")
 		expect(acceptQuote).not.toContain("quoteCoveredByWalletCredit")
 	})
