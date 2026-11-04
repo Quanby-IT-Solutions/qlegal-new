@@ -1,8 +1,12 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
-import type { ClientBillingAvailableCompany } from "@repo/contracts"
+import {
+	NOTARIAL_FEE_RETAINER_REMARK,
+	type ClientBillingAvailableCompany,
+} from "@repo/contracts"
 
 import {
 	BILLING_COMPANY_REQUIRED_MESSAGE,
@@ -12,6 +16,13 @@ import {
 	RETAINER_REQUIRED_FOR_BILLING_MESSAGE,
 	useQuotePaymentChannelDraft,
 } from "./quote-payment-channel-fields"
+
+function renderWithQuery(ui: React.ReactElement) {
+	const client = new QueryClient({
+		defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+	})
+	return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>)
+}
 
 const COMPANY: ClientBillingAvailableCompany = {
 	id: "company-1",
@@ -63,7 +74,7 @@ function Harness({
 describe("QuotePaymentChannelFields", () => {
 	it("lists companies under billing arrangement and omits one-transaction", async () => {
 		const user = userEvent.setup()
-		render(<Harness onResolve={vi.fn()} />)
+		renderWithQuery(<Harness onResolve={vi.fn()} />)
 		await user.click(screen.getByRole("radio", { name: /Billing arrangement \(paid outside/i }))
 		expect(screen.getByRole("combobox", { name: "Billing company" })).toHaveTextContent(
 			/Acme Holdings.*₱20,000 left/
@@ -72,11 +83,29 @@ describe("QuotePaymentChannelFields", () => {
 		expect(screen.queryByRole("radio", { name: "Monthly retainer" })).not.toBeInTheDocument()
 	})
 
-	it("disables billing when no companies have a retainer", () => {
-		render(<Harness availableCompanies={[]} onResolve={vi.fn()} />)
-		expect(
-			screen.getByRole("radio", { name: /Billing arrangement \(paid outside/i })
-		).toHaveAttribute("aria-disabled", "true")
+	it("shows the fixed retainer remark under billing arrangement when the quote is above ₱0", async () => {
+		const user = userEvent.setup()
+		renderWithQuery(<Harness showOutright onResolve={vi.fn()} />)
+		await user.click(screen.getByRole("radio", { name: /Billing arrangement \(paid outside/i }))
+		expect(screen.getByText(NOTARIAL_FEE_RETAINER_REMARK)).toBeVisible()
+	})
+
+	it("hides the fixed retainer remark for ₱0 billing arrangement quotes", async () => {
+		const user = userEvent.setup()
+		renderWithQuery(<Harness showOutright={false} showWaiver onResolve={vi.fn()} />)
+		await user.click(screen.getByRole("radio", { name: /Billing arrangement \(paid outside/i }))
+		expect(screen.queryByText(NOTARIAL_FEE_RETAINER_REMARK)).not.toBeInTheDocument()
+	})
+
+	it("keeps billing enabled and shows the inline retainer form when no companies exist", async () => {
+		const user = userEvent.setup()
+		renderWithQuery(<Harness availableCompanies={[]} onResolve={vi.fn()} />)
+		const billing = screen.getByRole("radio", { name: /Billing arrangement \(paid outside/i })
+		expect(billing).not.toHaveAttribute("aria-disabled", "true")
+		await user.click(billing)
+		expect(screen.getByLabelText("Company name")).toBeVisible()
+		expect(screen.getByLabelText("Monthly amount (PHP)")).toBeVisible()
+		expect(screen.getByRole("button", { name: "Save company retainer" })).toBeVisible()
 	})
 })
 

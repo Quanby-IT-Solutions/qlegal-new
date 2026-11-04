@@ -9,6 +9,7 @@ import {
 	clampPreSignedSessionSignerCount,
 	CONSULTATION_DEFAULT_DURATION_MINUTES,
 	consultationFeePhpForDuration,
+	REN_DEFAULT_DURATION_MINUTES,
 	DEFAULT_SIGNER_ADMISSION_MODE,
 	defaultSessionSignerRoles,
 	defaultSessionSignerRolesForSigningMode,
@@ -2457,7 +2458,7 @@ export class DocumentReviewRequestsService {
 			durationMinutes:
 				input.durationMinutes ??
 				row.quoteDurationMinutes ??
-				(isConsultation ? CONSULTATION_DEFAULT_DURATION_MINUTES : 60),
+				(isConsultation ? CONSULTATION_DEFAULT_DURATION_MINUTES : REN_DEFAULT_DURATION_MINUTES),
 			clientRecordingRequested: Boolean(row.clientRecordingRequested),
 			enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
 				? Boolean(input.enpRecordingRequested)
@@ -2898,7 +2899,8 @@ export class DocumentReviewRequestsService {
 		await this.googleCalendar.assertSlotsAvailable(
 			requireAssignedEnpUserId(row),
 			quoteSignerSlots.filter(slot => slot.role === "enp").map(slot => slot.scheduledAt),
-			input.durationMinutes ?? 60
+			input.durationMinutes ??
+				(isConsultation ? CONSULTATION_DEFAULT_DURATION_MINUTES : REN_DEFAULT_DURATION_MINUTES)
 		)
 		await this.tokens.assertSufficientSessionQredits({
 			enpUserId: requireAssignedEnpUserId(row),
@@ -2910,7 +2912,7 @@ export class DocumentReviewRequestsService {
 			durationMinutes:
 				input.durationMinutes ??
 				row.quoteDurationMinutes ??
-				(isConsultation ? CONSULTATION_DEFAULT_DURATION_MINUTES : 60),
+				(isConsultation ? CONSULTATION_DEFAULT_DURATION_MINUTES : REN_DEFAULT_DURATION_MINUTES),
 			clientRecordingRequested: Boolean(row.clientRecordingRequested),
 			enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
 				? Boolean(input.enpRecordingRequested)
@@ -3737,7 +3739,7 @@ export class DocumentReviewRequestsService {
 		const quoteDurationDefault =
 			(row.appointmentPurpose ?? "notarization") === "consultation"
 				? CONSULTATION_DEFAULT_DURATION_MINUTES
-				: 60
+				: REN_DEFAULT_DURATION_MINUTES
 		const quoteDurationMinutes = row.quoteDurationMinutes ?? quoteDurationDefault
 		if ((row.appointmentPurpose ?? "notarization") === "consultation") {
 			await assertConsultationSlotsOpen({
@@ -7028,7 +7030,7 @@ export class DocumentReviewRequestsService {
 					row.quoteDurationMinutes ??
 					((row.appointmentPurpose ?? "notarization") === "consultation"
 						? CONSULTATION_DEFAULT_DURATION_MINUTES
-						: 60),
+						: REN_DEFAULT_DURATION_MINUTES),
 				notes: row.quoteNotes ?? null,
 				location: row.quoteMeetingAddress ?? null,
 				notarizationType: primaryNotarizationType,
