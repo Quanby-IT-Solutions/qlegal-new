@@ -17,10 +17,14 @@ export interface VerifyEnpPublicProfileResponse {
 	ibpDate: string | null
 	ibpChapter: string | null
 	mcleNo: string | null
+	mcleStatus: "newly_admitted" | "practicing" | null
 	mclePeriod: string | null
 	mcleDate: string | null
 	ulasCompliance: string | null
+	ulasNote: string | null
+	ulasDate: string | null
 	officeAddress: string | null
+	commissionArea: string | null
 	headline: string | null
 	message: string | null
 }

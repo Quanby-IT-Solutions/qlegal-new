@@ -46,8 +46,7 @@ describe("VerifyEnpProfileContent", () => {
 		expect(
 			screen.getByRole("img", { name: "Christian Montesor profile photo" }).getAttribute("src")
 		).toContain("/api/v1/profile-photos/photo-1")
-		expect(
-			screen.getByRole("link", { name: "Quanby Legal by Quanby Solutions, Inc." })
-		).toHaveAttribute("href", "https://quanbylegal.com")
+		expect(screen.getByText(/Verified by/i)).toBeInTheDocument()
+		expect(screen.getByText("Quanby Legal")).toBeInTheDocument()
 	})
 })
