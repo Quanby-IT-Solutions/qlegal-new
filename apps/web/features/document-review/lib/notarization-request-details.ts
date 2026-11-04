@@ -2,6 +2,7 @@ import {
 	PH_DOCUMENT_TYPE_OTHER_MAX_LENGTH,
 	PH_NOTARIAL_DOCUMENT_TYPE_LABELS,
 	PhNotarialDocumentTypeEnum,
+	type Appointment,
 	type PhNotarialDocumentType,
 } from "@repo/contracts"
 
@@ -18,6 +19,8 @@ export interface NotarizationDocumentDetails {
 	documentTypeSelection: string
 	/** Free-text instrument name. Used only when Other is selected. */
 	customDocumentType: string
+	/** Notarial act or request the client selected for this file. */
+	notarizationType: Appointment["notarizationType"]
 }
 
 export interface NotarizationRequestDetails extends NotarizationDocumentDetails {
@@ -35,6 +38,7 @@ export function createInitialNotarizationDocumentDetails(): NotarizationDocument
 		purposeOfNotarization: "",
 		documentTypeSelection: "",
 		customDocumentType: "",
+		notarizationType: "acknowledgment",
 	}
 }
 
@@ -81,7 +85,7 @@ export function validateNotarizationDocumentDetails(value: NotarizationDocumentD
 } {
 	const errors: string[] = []
 	if (!value.purposeOfNotarization.trim()) {
-		errors.push("Enter why you need this document notarized.")
+		errors.push("Enter why you need this document notarized or this notarial request.")
 	}
 	const category = selectedCategory(value)
 	if (!value.documentTypeSelection.trim()) {

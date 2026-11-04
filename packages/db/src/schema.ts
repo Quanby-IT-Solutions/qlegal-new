@@ -3910,6 +3910,8 @@ export const appointments = createTable(
 				| "oath_affirmation"
 				| "copy_certification"
 				| "signature_witnessing"
+				| "inspection_request"
+				| "reproduction_request"
 			>(),
 		sessionMode: t.text("session_mode").notNull().$type<"remote" | "in_person" | "hybrid">(),
 		/**
@@ -4428,6 +4430,8 @@ export const enpNotarialAttestationTemplates = createTable(
 				| "oath_affirmation"
 				| "copy_certification"
 				| "signature_witnessing"
+				| "inspection_request"
+				| "reproduction_request"
 			>(),
 		sessionMode: t.text("session_mode").notNull().$type<"remote" | "in_person" | "hybrid">(),
 		signingMode: t.text("signing_mode").notNull().$type<"live" | "pre_signed">(),
@@ -4909,6 +4913,8 @@ export const appointmentDocuments = createTable(
 				| "oath_affirmation"
 				| "copy_certification"
 				| "signature_witnessing"
+				| "inspection_request"
+				| "reproduction_request"
 			>(),
 		/** Booked ENP service type this instrument belongs to (from client booking). */
 		enpDocumentTypeId: t
@@ -4992,6 +4998,8 @@ export const documentReviewRequests = createTable(
 				| "oath_affirmation"
 				| "copy_certification"
 				| "signature_witnessing"
+				| "inspection_request"
+				| "reproduction_request"
 			>(),
 		sessionMode: t
 			.text("session_mode")
@@ -5523,6 +5531,8 @@ export const documentReviewRequestFiles = createTable(
 				| "oath_affirmation"
 				| "copy_certification"
 				| "signature_witnessing"
+				| "inspection_request"
+				| "reproduction_request"
 			>(),
 		feePhp: t.integer("fee_php"),
 		/** ENP note for the notarial book. Required when the quoted fee is ₱0. */

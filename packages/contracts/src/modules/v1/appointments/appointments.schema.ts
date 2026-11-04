@@ -47,6 +47,8 @@ export const AppointmentNotarizationTypeEnum = z.enum([
 	"oath_affirmation",
 	"copy_certification",
 	"signature_witnessing",
+	"inspection_request",
+	"reproduction_request",
 ])
 
 export const AppointmentSessionModeEnum = z.enum(["remote", "in_person", "hybrid"])

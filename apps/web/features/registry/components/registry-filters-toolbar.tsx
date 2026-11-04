@@ -53,7 +53,6 @@ export function RegistryFiltersToolbar({
 	onBulkSync,
 	onExportCsv,
 	onExportPdf,
-	exportPdfDisabled,
 }: {
 	search: string
 	onSearchChange: (value: string) => void
@@ -70,7 +69,6 @@ export function RegistryFiltersToolbar({
 	onBulkSync: () => void
 	onExportCsv: () => void
 	onExportPdf: () => void
-	exportPdfDisabled: boolean
 }) {
 	const [signatureOpen, setSignatureOpen] = useState(false)
 	const bookFilterLabel =
@@ -176,7 +174,6 @@ export function RegistryFiltersToolbar({
 						size="sm"
 						variant="outline"
 						onClick={onExportPdf}
-						disabled={exportPdfDisabled}
 					>
 						<HugeiconsIcon icon={Pdf01Icon} className="size-3.5" strokeWidth={2} />
 						Export PDF

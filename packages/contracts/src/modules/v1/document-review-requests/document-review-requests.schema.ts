@@ -1026,6 +1026,8 @@ export const CreateDocumentReviewRequestSchema = z
 					documentTypeOther: z.string().trim().max(PH_DOCUMENT_TYPE_OTHER_MAX_LENGTH).optional(),
 					/** Why the client needs this file notarized. */
 					purposeOfNotarization: z.string().trim().min(1).max(255).optional(),
+					/** Client-selected notarial act or request for this file. */
+					notarizationType: AppointmentNotarizationTypeEnum.optional(),
 					/** Status and parties for this file. Omitted callers keep the request-level answer. */
 					signingDetails: DocumentSigningDetailsInputSchema.optional(),
 				})

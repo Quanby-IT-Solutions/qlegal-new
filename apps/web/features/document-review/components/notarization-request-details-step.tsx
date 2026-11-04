@@ -28,6 +28,7 @@ import {
 	CLIENT_JURAT_UNSIGNED_TITLE,
 	JuratUnsignedReminder,
 } from "./jurat-unsigned-reminder"
+import { NotarialCategoryField } from "./notarial-category-field"
 
 export interface NotarizationDetailsDocument {
 	fileObjectId: string
@@ -38,6 +39,7 @@ export const EMPTY_NOTARIZATION_DOCUMENT_DETAILS: NotarizationDocumentDetails = 
 	purposeOfNotarization: "",
 	documentTypeSelection: "",
 	customDocumentType: "",
+	notarizationType: "acknowledgment",
 }
 
 interface NotarizationRequestDetailsStepProps {
@@ -90,7 +92,7 @@ export function NotarizationDocumentInfoFields({
 					options={PH_NOTARIAL_DOCUMENT_TYPE_OPTIONS}
 					otherValue="other"
 					otherMaxLength={PH_DOCUMENT_TYPE_OTHER_MAX_LENGTH}
-					placeholder={`Select document type${notarizationType === "jurat" ? " (e.g. Affidavit)" : ""}`}
+					placeholder={`Select document type${value.notarizationType === "jurat" || notarizationType === "jurat" ? " (e.g. Affidavit)" : ""}`}
 					otherDescription="The notary sees this name when reviewing your request."
 				/>
 				{value.documentTypeSelection !== "other" ? (
@@ -105,17 +107,24 @@ export function NotarizationDocumentInfoFields({
 					</JuratUnsignedReminder>
 				) : null}
 			</div>
+			<NotarialCategoryField
+				idPrefix={`${idPrefix}notarial`}
+				value={value.notarizationType}
+				onChange={notarizationType => onChange({ ...value, notarizationType })}
+				disabled={disabled}
+			/>
 			<div className="space-y-1.5">
-				<Label htmlFor={`${idPrefix}purpose`}>Purpose of notarization</Label>
+				<Label htmlFor={`${idPrefix}purpose`}>Purpose of notarization or notarial request</Label>
 				<Input
 					id={`${idPrefix}purpose`}
 					value={value.purposeOfNotarization}
 					onChange={event => onChange({ ...value, purposeOfNotarization: event.target.value })}
 					disabled={disabled}
-					placeholder="Why do you need this document notarized?"
+					placeholder="Why do you need this document notarized or this notarial request?"
 				/>
 				<p className="text-muted-foreground text-xs">
-					A short reason is enough. For example, a bank requirement or a property transfer.
+					A short reason is enough. For example, bidding, a bank requirement, inspection of ENB, or
+					verification of a notarized document.
 				</p>
 			</div>
 			{(showErrors || started) && !validation.valid ? (
