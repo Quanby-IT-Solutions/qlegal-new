@@ -41,6 +41,7 @@ import {
 	useMeetingPaymentBrandsQuery,
 	useMeetingPaymentStatusQuery,
 	useSimulateMeetingPaymentMutation,
+	useSyncMeetingTimeBlockMutation,
 } from "../../api/meeting.hooks"
 import { MeetingExtensionDirectPayment } from "./meeting-extension-direct-payment"
 import { MeetingFeeBreakdownView } from "./meeting-fee-breakdown"
@@ -257,6 +258,7 @@ export function MeetingPaymentPanel({
 	const createExtensionCash = useCreateRenExtensionCashPaymentMutation(appointmentId)
 	const createExtensionExternal = useCreateRenExtensionExternalPaymentMutation(appointmentId)
 	const confirmExtensionCash = useConfirmRenExtensionCashPaymentMutation(appointmentId)
+	const syncMeetingTimeBlock = useSyncMeetingTimeBlockMutation()
 
 	const [selectedBrandLabel, setSelectedBrandLabel] = React.useState("")
 	const statusQ = useMeetingPaymentStatusQuery(appointmentId, {
@@ -275,11 +277,17 @@ export function MeetingPaymentPanel({
 	const extensionOwedPhp = status?.extensionFeeOwedPhp ?? 0
 	const extensionPending =
 		status?.extensionPaymentPending === true || extensionOwedPhp > 0
+	const settlesOutside =
+		status?.bookingPaymentMethod === "cash" || status?.bookingPaymentMethod === "billed"
 	const extensionChannelOpen =
 		extensionPending && (paymentProvider === "cash" || paymentProvider === "external")
 	const openExternalExtension =
-		extensionPending && paymentProvider === "external" && Boolean(status?.externalPayment)
-	const openCashExtension = extensionPending && paymentProvider === "cash"
+		extensionPending &&
+		!settlesOutside &&
+		paymentProvider === "external" &&
+		Boolean(status?.externalPayment)
+	const openCashExtension =
+		extensionPending && !settlesOutside && paymentProvider === "cash"
 	const timeAlreadyGranted = (status?.extensionFeePhp ?? 0) > 0
 	const showTlpeBrands =
 		isClient &&
@@ -374,8 +382,8 @@ export function MeetingPaymentPanel({
 				<CardDescription className="text-xs leading-relaxed">
 					{extensionPending
 						? timeAlreadyGranted
-							? "Session fees are paid. Settle the ₱50 extra meeting time (cash or direct transfer) before notarized documents unlock."
-							: "30 minutes were requested. The ₱50 is paid outside this meeting and kept on the session record."
+							? "Session fees are paid. Settle the ₱50 extra meeting time before notarized documents unlock."
+							: "Extra 30 minutes were requested. Confirm the ₱50 on this tab to start the clock."
 						: paid
 							? "Payment received. The notary can end the session."
 							: isEnp
@@ -433,7 +441,46 @@ export function MeetingPaymentPanel({
 							Extra meeting time · {formatFeePhp(extensionOwedPhp > 0 ? extensionOwedPhp : 50)}{" "}
 							due
 						</p>
-						{openExternalExtension && status?.externalPayment ? (
+						{settlesOutside ? (
+							<div className="space-y-2">
+								<p className="text-muted-foreground text-xs leading-relaxed">
+									{isEnp
+										? "Confirm when you have received the ₱50. That starts the next 30 minutes and charges 1 Qredit."
+										: "Pay ₱50 to your notary in person. The extra 30 minutes start when they record it."}
+								</p>
+								{isEnp ? (
+									<Button
+										type="button"
+										size="sm"
+										className="w-full"
+										disabled={syncMeetingTimeBlock.isPending}
+										onClick={() =>
+											syncMeetingTimeBlock.mutate(
+												{ appointmentId, confirmCashReceived: true },
+												{
+													onSuccess: result => {
+														void refetchStatus()
+														toast.success(
+															result.message ??
+																"₱50 recorded. The next 30 minutes have started."
+														)
+													},
+													onError: err =>
+														toast.error(
+															getOrpcMutationErrorMessage(
+																err,
+																"Could not record the ₱50"
+															)
+														),
+												}
+											)
+										}
+									>
+										{syncMeetingTimeBlock.isPending ? "Recording…" : "Record ₱50 received"}
+									</Button>
+								) : null}
+							</div>
+						) : openExternalExtension && status?.externalPayment ? (
 							<MeetingExtensionDirectPayment
 								appointmentId={appointmentId}
 								summary={status.externalPayment}
@@ -447,8 +494,8 @@ export function MeetingPaymentPanel({
 							<div className="space-y-2">
 								<p className="text-muted-foreground text-xs leading-relaxed">
 									{isClient
-										? "Hand ₱50 cash to your notary. They will confirm once received."
-										: "The client chose to pay the extra ₱50 in cash."}
+										? "Hand ₱50 cash to your notary. They will confirm once received — that starts the next 30 minutes."
+										: "The client chose to pay the extra ₱50 in cash. Confirming starts the next 30 minutes."}
 								</p>
 								{isEnp ? (
 									<Button
@@ -460,9 +507,7 @@ export function MeetingPaymentPanel({
 											confirmExtensionCash.mutate(undefined as never, {
 												onSuccess: () =>
 													toast.success(
-														timeAlreadyGranted
-															? "Cash received. Notarized documents are unlocked."
-															: "Cash received. The next 30 minutes have started."
+														"Cash received. The next 30 minutes have started."
 													),
 												onError: err =>
 													toast.error(
@@ -483,8 +528,7 @@ export function MeetingPaymentPanel({
 						) : isClient ? (
 							<div className="space-y-2">
 								<p className="text-muted-foreground text-xs leading-relaxed">
-									Pay the notary directly — same options as when you accepted a cash or
-									external quote.
+									Pay the notary directly. The extra 30 minutes start after they confirm.
 								</p>
 								<div className="flex flex-col gap-2 sm:flex-row">
 									<Button
