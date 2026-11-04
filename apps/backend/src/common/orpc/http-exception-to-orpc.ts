@@ -1,5 +1,6 @@
 import { HttpException } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
+import * as Sentry from "@sentry/nestjs"
 
 export function httpExceptionToOrpc(error: HttpException): never {
 	const status = error.getStatus()
@@ -43,7 +44,16 @@ export async function runOrpcHandler<T>(fn: () => Promise<T>): Promise<T> {
 	try {
 		return await fn()
 	} catch (error) {
-		if (error instanceof HttpException) httpExceptionToOrpc(error)
+		if (error instanceof HttpException) {
+			// 5xx HttpExceptions never reach the HTTP filter chain on the oRPC path.
+			if (error.getStatus() >= 500) Sentry.captureException(error)
+			httpExceptionToOrpc(error)
+		}
+		// oRPC errors bypass Nest's exception filters, so unexpected throws must be
+		// captured here; 4xx ORPCErrors are expected client errors and stay unreported.
+		if (!(error instanceof ORPCError) || error.status >= 500) {
+			Sentry.captureException(error)
+		}
 		throw error
 	}
 }
