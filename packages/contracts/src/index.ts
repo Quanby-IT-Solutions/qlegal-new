@@ -1138,6 +1138,7 @@ export {
 	signingPartyRoleLabel,
 	SigningPartyRoleSchema,
 	storedSigningPartyRole,
+	applyQuotePartySigningStatuses,
 	withPersistedPartySigningStatus,
 	resolveCreateFileSigning,
 	SaveHybridParticipantsSchema,
@@ -1147,6 +1148,7 @@ export {
 export type {
 	AdditionalPartyInvite,
 	PartySigningStatus,
+	QuotePartySigningStatusUpdate,
 	SigningPartyRole,
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export { DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
@@ -1183,6 +1185,16 @@ export {
 	isConsultationDurationMinutes,
 } from "./modules/v1/document-review-requests/consultation-duration.js"
 export type { ConsultationDurationMinutes } from "./modules/v1/document-review-requests/consultation-duration.js"
+export {
+	DEFAULT_REN_SESSION_DURATION_MINUTES,
+	REN_SESSION_DURATION_ADVISORY,
+	REN_SESSION_DURATION_OPTIONS_MINUTES,
+	REN_SESSION_LONGER_DURATION_DOC_THRESHOLD,
+	formatRenSessionDurationLabel,
+	isRenSessionDurationMinutes,
+	recommendedRenSessionDurationMinutes,
+} from "./modules/v1/document-review-requests/ren-session-duration.js"
+export type { RenSessionDurationMinutes } from "./modules/v1/document-review-requests/ren-session-duration.js"
 export {
 	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
 	DOCUMENT_UPLOAD_LIMIT_MAX_MB,

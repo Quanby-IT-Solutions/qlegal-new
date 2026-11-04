@@ -161,6 +161,16 @@ describe("DocumentReviewRequestsService source contract", () => {
 		expect(sendQuote).toContain("lawyerAcknowledgmentAcceptedAt: now")
 	})
 
+	it("lets the ENP update each party's Pre-signed or Unsigned status on sendQuote", () => {
+		const sendQuote = source.slice(
+			source.indexOf("async sendQuote("),
+			source.indexOf("async acceptQuote(")
+		)
+		expect(sendQuote).toContain("applyQuotePartySigningStatuses")
+		expect(sendQuote).toContain("partySigningStatuses")
+		expect(sendQuote).toContain("clientSigningDetails: nextClientSigningDetails")
+	})
+
 	it("rejects queued_1to1 on create and send-quote", () => {
 		expect(source).toContain("QUEUED_SIGNER_ADMISSION_RETIRED_MESSAGE")
 		expect(source).toContain('mode === "queued_1to1"')

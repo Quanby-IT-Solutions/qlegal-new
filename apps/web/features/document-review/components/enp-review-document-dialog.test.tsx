@@ -139,7 +139,7 @@ describe("EnpReviewDocumentDialog", () => {
 		})
 	})
 
-	it("lists each party's Pre-signed or To sign status, party 0 as the principal", async () => {
+	it("lists each party's Pre-signed or Unsigned status, party 0 as the principal", async () => {
 		render(
 			<EnpReviewDocumentDialog
 				open
@@ -170,7 +170,7 @@ describe("EnpReviewDocumentDialog", () => {
 		expect(items[0]).toHaveTextContent(/Maya Cruz — Principal — Makati City — Oct 30, 2026/)
 		expect(items[0]).toHaveTextContent("Pre-signed")
 		expect(items[1]).toHaveTextContent(/Jose Reyes/)
-		expect(items[1]).toHaveTextContent("To sign")
+		expect(items[1]).toHaveTextContent("Unsigned")
 	})
 
 	it("hides the signing list when no party has a status", () => {

@@ -912,6 +912,22 @@ const BookingQuoteLineItemBaseSchema = z.object({
 		documentTypeConfirmed: z.boolean().optional(),
 		/** ENP/secretary must explicitly confirm the selected signing status before quoting. */
 		signingStatusConfirmed: z.boolean().optional(),
+		/**
+		 * ENP overrides of each client signing party's status (by party index).
+		 * Used on multi-party pre-signed documents so the ENP can flip Pre-signed ↔ Unsigned
+		 * before sending the quote. Omitted when unchanged or not applicable.
+		 */
+		partySigningStatuses: z
+			.array(
+				z.object({
+					signingStatus: z.enum(["pre_signed", "to_sign"]),
+					/** Kept when marking Pre-signed again after a To-sign flip in the same quote. */
+					signedAt: z.string().trim().nullable().optional(),
+					signedLocation: z.string().trim().nullable().optional(),
+				})
+			)
+			.max(20)
+			.optional(),
 		/** Number of eDST stamps to affix on this document. ENP chooses how many are needed. */
 		edstCount: EdstCountSchema.optional().default(0),
 		/** Whole pesos paid for the stamps. Required when at least one stamp is attached. */

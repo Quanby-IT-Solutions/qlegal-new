@@ -12,11 +12,13 @@ import {
 	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
 	documentTypeRequiresUnsigned,
 	isConsultationDurationMinutes,
+	isRenSessionDurationMinutes,
 	syncParticipantsToClientMode,
 	type ConsultationDurationMinutes,
 	type DocumentUploadLimitMb,
 	type HybridParticipant,
 	type NotaryDirectoryEntry,
+	type RenSessionDurationMinutes,
 	type UserProfile,
 } from "@repo/contracts"
 
@@ -85,6 +87,10 @@ import { DocumentsUploadStep, type UploadedDocument } from "./documents-upload-s
 import { FirmEnpScheduleSlots } from "./firm-enp-schedule-slots"
 import { NotarizationAppointmentCard } from "./notarization-request-details-step"
 import { NotaryPickerStep } from "./notary-picker-step"
+import {
+	DEFAULT_REN_SESSION_DURATION_MINUTES,
+	SessionDurationPicker,
+} from "./session-duration-picker"
 import { UploadDocumentDetailsCard } from "./upload-document-details-card"
 import { UploadModeSection } from "./upload-mode-section"
 
@@ -181,6 +187,13 @@ export function PrincipalUploadDocumentForm({
 				? initialDurationMinutes
 				: DEFAULT_CONSULTATION_DURATION_MINUTES
 		)
+	const [sessionDurationMinutes, setSessionDurationMinutes] =
+		React.useState<RenSessionDurationMinutes>(() =>
+			typeof initialDurationMinutes === "number" &&
+			isRenSessionDurationMinutes(initialDurationMinutes)
+				? initialDurationMinutes
+				: DEFAULT_REN_SESSION_DURATION_MINUTES
+		)
 
 	const targetEnpId = lockedEnp?.id ?? notary?.id ?? null
 	const requiresNotaryPick = isFirmClient && !lockedEnp
@@ -193,6 +206,12 @@ export function PrincipalUploadDocumentForm({
 	}, [initialScheduledAtIso, lockedEnp?.id])
 
 	React.useEffect(() => {
+		if (
+			typeof initialDurationMinutes === "number" &&
+			isRenSessionDurationMinutes(initialDurationMinutes)
+		) {
+			setSessionDurationMinutes(initialDurationMinutes)
+		}
 		if (
 			typeof initialDurationMinutes === "number" &&
 			isConsultationDurationMinutes(initialDurationMinutes)
@@ -570,7 +589,7 @@ export function PrincipalUploadDocumentForm({
 							legalSpecializations,
 							disclaimerAccepted,
 						}
-					: {}),
+					: { durationMinutes: sessionDurationMinutes }),
 				...(appointmentPurpose === "consultation" ? {} : { uploadLimitMb }),
 			})
 			// Close immediately after create resolves — do not wait on navigation compile.
@@ -771,7 +790,7 @@ export function PrincipalUploadDocumentForm({
 									<section className="border-primary/25 bg-primary/5 space-y-1 rounded-xl border px-4 py-3">
 										<p className="text-sm font-semibold">Requested notarization schedule</p>
 										<p className="text-muted-foreground text-sm">
-											{formatConsultationSchedule(scheduledSlotIso, initialDurationMinutes)}
+											{formatConsultationSchedule(scheduledSlotIso, sessionDurationMinutes)}
 										</p>
 										<p className="text-muted-foreground text-xs">
 											Your ENP will confirm this time after reviewing your document.
@@ -873,7 +892,7 @@ export function PrincipalUploadDocumentForm({
 							<section className="border-primary/25 bg-primary/5 space-y-1 rounded-xl border px-4 py-3">
 								<p className="text-sm font-semibold">Requested notarization schedule</p>
 								<p className="text-muted-foreground text-sm">
-									{formatConsultationSchedule(scheduledSlotIso, initialDurationMinutes)}
+									{formatConsultationSchedule(scheduledSlotIso, sessionDurationMinutes)}
 								</p>
 								<p className="text-muted-foreground text-xs">
 									Your ENP will confirm this time after reviewing your document.
@@ -918,6 +937,12 @@ export function PrincipalUploadDocumentForm({
 							}
 							disabled={createMutation.isPending}
 							showErrors={detailsAttempted}
+						/>
+						<SessionDurationPicker
+							value={sessionDurationMinutes}
+							onChange={setSessionDurationMinutes}
+							documentCount={uploadedDocs.length}
+							disabled={createMutation.isPending}
 						/>
 						<EnpSessionPolicyNotice enpName={enpDisplayName} enpPolicy={enpPolicy} />
 					</div>
