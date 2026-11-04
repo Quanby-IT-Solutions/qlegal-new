@@ -83,6 +83,9 @@ services:
       - NEXT_PUBLIC_WS_ORIGIN=${NEXT_PUBLIC_WS_ORIGIN:-}
       - NEXT_PUBLIC_GA_MEASUREMENT_ID=${NEXT_PUBLIC_GA_MEASUREMENT_ID:-}
       - NEXT_PUBLIC_ENABLE_LMS_INTEGRATION=${NEXT_PUBLIC_ENABLE_LMS_INTEGRATION:-true}
+      # Build-time, not runtime: Sentry DSN is inlined into the bundle by the image build.
+      - NEXT_PUBLIC_SENTRY_DSN=${NEXT_PUBLIC_SENTRY_DSN:-}
+      - NEXT_PUBLIC_SENTRY_ENVIRONMENT=${NEXT_PUBLIC_SENTRY_ENVIRONMENT:-staging}
       - ONBOARDING_MANUAL_UNLOCK_PASSWORD=${ONBOARDING_MANUAL_UNLOCK_PASSWORD:-}
     depends_on:
       backend:
@@ -114,6 +117,11 @@ services:
       # Lobby location verification (reverse geocoding)
       - GOOGLE_MAPS_API_KEY=${GOOGLE_MAPS_API_KEY}
       - PROXYCHECK_API_KEY=${PROXYCHECK_API_KEY}
+      # Sentry error reporting + tracing (unset DSN disables the SDK)
+      - SENTRY_DSN=${SENTRY_DSN:-}
+      - SENTRY_ENVIRONMENT=${SENTRY_ENVIRONMENT:-staging}
+      - SENTRY_TRACES_SAMPLE_RATE=${SENTRY_TRACES_SAMPLE_RATE:-0.1}
+      - SENTRY_RELEASE=${IMAGE_TAG:-}
       # QLearn LMS — ENP onboarding certification course handoff
       # MUST be https://core.qlearns.com/api/v1 (never stg-qlegal.quanbyai.com / backend service)
       - LMS_INTEGRATION_BASE_URL=${LMS_INTEGRATION_BASE_URL}
@@ -243,6 +251,11 @@ services:
       - CLAMAV_HOST=clamav
       - CLAMAV_PORT=3310
       - FILE_SCAN_OPERATOR_EMAIL=${FILE_SCAN_OPERATOR_EMAIL:?FILE_SCAN_OPERATOR_EMAIL must be set}
+      # Sentry error reporting (unset DSN disables the SDK)
+      - SENTRY_DSN=${SENTRY_DSN:-}
+      - SENTRY_ENVIRONMENT=${SENTRY_ENVIRONMENT:-staging}
+      - SENTRY_TRACES_SAMPLE_RATE=${SENTRY_TRACES_SAMPLE_RATE:-0.1}
+      - SENTRY_RELEASE=${IMAGE_TAG:-}
       - DATABASE_POOL_MAX=${FILE_SCAN_DATABASE_POOL_MAX:-2}
     depends_on:
       clamav:

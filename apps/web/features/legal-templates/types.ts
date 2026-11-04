@@ -76,6 +76,13 @@ export const LEGAL_TEMPLATES: TemplateInfo[] = [
 		notarialAct: "copy-certification",
 	},
 	{
+		id: "copy-request-verification",
+		title: "Copy Request",
+		description:
+			"Request letter to the Office of the Electronic Notary Administrator for verification of an electronic notarial commission and/or electronic notarization.",
+		notarialAct: "copy-certification",
+	},
+	{
 		id: "verification-and-certification-against-forum-shopping",
 		title: "Verification and Certification Against Forum Shopping",
 		description:
@@ -311,6 +318,41 @@ export const defaultCopyCertification: CopyCertificationData = {
 	ptrDateLocation: "",
 	mcleComplianceNo: "",
 	mcleDate: "",
+}
+
+/** Copy Request letter to ENA for verification of ENP commission / electronic notarization. */
+export interface CopyRequestVerificationData {
+	dateOfRequest: string
+	requestingPartyName: string
+	enpName: string
+	dateOfNotarization: string
+	commissionNo: string
+	documentType: string
+	principals: string
+	enfName: string
+	enbDocEntryNo: string
+	purpose: string
+	attachments: string
+	address: string
+	email: string
+	contactNumber: string
+}
+
+export const defaultCopyRequestVerification: CopyRequestVerificationData = {
+	dateOfRequest: "",
+	requestingPartyName: "",
+	enpName: "",
+	dateOfNotarization: "",
+	commissionNo: "",
+	documentType: "",
+	principals: "",
+	enfName: "",
+	enbDocEntryNo: "",
+	purpose: "",
+	attachments: "",
+	address: "",
+	email: "",
+	contactNumber: "",
 }
 
 export const defaultOmnibusSwornStatement: OmnibusSwornStatementData = {

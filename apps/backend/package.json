@@ -21,6 +21,7 @@
 		"email:resend:domain": "node scripts/resend-domain.mjs",
 		"email:resend:probe": "node scripts/resend-probe.mjs",
 		"location:proxycheck:probe": "node scripts/proxycheck-probe.mjs",
+		"sentry:sourcemaps": "sentry-cli sourcemaps inject dist && sentry-cli sourcemaps upload --release \"$SENTRY_RELEASE\" dist",
 		"typecheck": "tsc --noEmit"
 	},
 	"dependencies": {
@@ -47,6 +48,7 @@
 		"@repo/contracts": "workspace:*",
 		"@repo/db": "workspace:*",
 		"@scalar/nestjs-api-reference": "^1.0.13",
+		"@sentry/nestjs": "catalog:",
 		"@socket.io/redis-adapter": "^8.3.0",
 		"@t3-oss/env-core": "catalog:",
 		"@thallesp/nestjs-better-auth": "^2.2.0",
@@ -85,6 +87,7 @@
 		"@repo/eslint-config": "workspace:*",
 		"@repo/prettier-config": "workspace:*",
 		"@repo/tsconfig": "workspace:*",
+		"@sentry/cli": "catalog:",
 		"@swc/cli": "^0.6.0",
 		"@swc/core": "^1.11.0",
 		"@swc/jest": "^0.2.39",

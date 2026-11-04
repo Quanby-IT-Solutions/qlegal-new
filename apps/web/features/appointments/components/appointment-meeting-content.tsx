@@ -148,7 +148,10 @@ import {
 	DynamicSessionDocumentsPanel,
 	DynamicSessionRecordingsPanel,
 } from "./meeting/meeting-dynamic-panels"
-import { enpReviewsDirectExtensionPayment } from "./meeting/meeting-payment-tab"
+import {
+	clientPaysRenExtension,
+	enpReviewsDirectExtensionPayment,
+} from "./meeting/meeting-payment-tab"
 import { MeetingPaymentStatusStrip } from "./meeting/meeting-payment-status-strip"
 import {
 	MeetingPausedOverlay,
@@ -586,7 +589,9 @@ export function AppointmentMeetingContent({
 	const showClientPaymentTab =
 		isClient &&
 		Boolean(paymentStatus?.required) &&
-		(extensionTopUpDue || (!apt?.bookingPaymentMethod && !sessionFeesSatisfied))
+		(extensionTopUpDue ||
+			clientPaysRenExtension(true, paymentStatus) ||
+			(!apt?.bookingPaymentMethod && !sessionFeesSatisfied))
 	const showPaymentTab =
 		showClientPaymentTab || enpReviewsDirectExtensionPayment(isEnp, paymentStatus)
 	const enbSigningQ = useMeetingEnbSigningStatusQuery(appointmentId, {
@@ -2147,10 +2152,13 @@ export function AppointmentMeetingContent({
 								{paymentStatus?.extensionPaymentPending ? (
 									<div className="pointer-events-auto absolute inset-x-3 top-16 z-[2] flex flex-col items-center gap-2 rounded-md bg-black/70 px-3 py-2 text-center text-xs text-white">
 										<p>
-											30 minutes were added. The ₱50 is paid outside this meeting and kept on the
-											session record.
+											{(paymentStatus.extensionFeePhp ?? 0) > 0
+												? "Extra meeting time is on the clock. Settle the ₱50 in the Payment tab (cash or direct transfer) before notarized documents unlock."
+												: "30 minutes were requested. The ₱50 is paid outside this meeting and kept on the session record."}
 										</p>
-										{isEnp ? (
+										{isEnp &&
+										(apt?.bookingPaymentMethod === "cash" ||
+											apt?.bookingPaymentMethod === "billed") ? (
 											<Button
 												type="button"
 												size="sm"

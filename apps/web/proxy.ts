@@ -78,6 +78,12 @@ export async function proxy(req: NextRequest) {
 	const ua = req.headers.get("user-agent")
 
 	try {
+		// Sentry browser-event tunnel (see next.config.ts `tunnelRoute`) — must reach
+		// the rewrite untouched by maintenance/MFA gates or Sentry loses the event.
+		if (pathname.startsWith("/monitoring")) {
+			return NextResponse.next()
+		}
+
 		// Dedicated page / static file — never run maintenance or MFA gates.
 		if (pathname === "/unsupported-browser" || pathname === "/unsupported-browser.html") {
 			return unsupportedBrowserResponse()
@@ -94,6 +100,14 @@ export async function proxy(req: NextRequest) {
 		return hardenNextRouteResponse(req, await runAppProxyGates(req))
 	} catch (error) {
 		console.error("[proxy] unhandled error", error)
+		// Caught errors never reach instrumentation's onRequestError, so report here.
+		// Lazy import keeps this file's "no heavy top-level imports" rule intact.
+		try {
+			const Sentry = await import("@sentry/nextjs")
+			Sentry.captureException(error)
+		} catch {
+			// Reporting must never break the fallback response.
+		}
 		const unsupported = detectUnsupportedBrowser(ua)
 		if (unsupported) return unsupportedBrowserResponse(unsupported)
 		return hardenNextRouteResponse(req, NextResponse.next())

@@ -80,6 +80,9 @@ services:
       - NEXT_PUBLIC_API_VERSION=${NEXT_PUBLIC_API_VERSION}
       - NEXT_PUBLIC_WS_ORIGIN=${NEXT_PUBLIC_WS_ORIGIN:-}
       - NEXT_PUBLIC_GA_MEASUREMENT_ID=${NEXT_PUBLIC_GA_MEASUREMENT_ID:-}
+      # Build-time, not runtime: Sentry DSN is inlined into the bundle by the image build.
+      - NEXT_PUBLIC_SENTRY_DSN=${NEXT_PUBLIC_SENTRY_DSN:-}
+      - NEXT_PUBLIC_SENTRY_ENVIRONMENT=${NEXT_PUBLIC_SENTRY_ENVIRONMENT:-production}
     depends_on:
       backend:
         condition: service_healthy
@@ -109,6 +112,11 @@ services:
       # Lobby location verification (reverse geocoding)
       - GOOGLE_MAPS_API_KEY=${GOOGLE_MAPS_API_KEY}
       - PROXYCHECK_API_KEY=${PROXYCHECK_API_KEY}
+      # Sentry error reporting + tracing (unset DSN disables the SDK)
+      - SENTRY_DSN=${SENTRY_DSN:-}
+      - SENTRY_ENVIRONMENT=${SENTRY_ENVIRONMENT:-production}
+      - SENTRY_TRACES_SAMPLE_RATE=${SENTRY_TRACES_SAMPLE_RATE:-0.1}
+      - SENTRY_RELEASE=${IMAGE_TAG:-}
       # DocOnChain QuickSign — meeting notarized PDF proxy + vault access
       - DOCONCHAIN_API_URL=${DOCONCHAIN_API_URL}
       - DOCONCHAIN_APP_URL=${DOCONCHAIN_APP_URL}
@@ -221,6 +229,11 @@ services:
       - CLAMAV_HOST=clamav
       - CLAMAV_PORT=3310
       - FILE_SCAN_OPERATOR_EMAIL=${FILE_SCAN_OPERATOR_EMAIL:?FILE_SCAN_OPERATOR_EMAIL must be set}
+      # Sentry error reporting (unset DSN disables the SDK)
+      - SENTRY_DSN=${SENTRY_DSN:-}
+      - SENTRY_ENVIRONMENT=${SENTRY_ENVIRONMENT:-production}
+      - SENTRY_TRACES_SAMPLE_RATE=${SENTRY_TRACES_SAMPLE_RATE:-0.1}
+      - SENTRY_RELEASE=${IMAGE_TAG:-}
       - DATABASE_POOL_MAX=${FILE_SCAN_DATABASE_POOL_MAX:-2}
     depends_on:
       clamav:

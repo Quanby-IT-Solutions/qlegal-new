@@ -61,8 +61,20 @@ rm -rf apps/web/.next apps/backend/dist .next .turbo .cache
 log "pnpm install --frozen-lockfile"
 pnpm install --frozen-lockfile
 
+# Sentry release = deployed commit. Source maps upload during the web build only when
+# SENTRY_AUTH_TOKEN is exported in this script's environment (this script does not
+# source the host .env) — without it the builds are identical minus upload.
+export SENTRY_RELEASE="$NEW_SHA"
+
 log "pnpm turbo run build --filter=@repo/web --filter=@repo/backend --force"
 pnpm turbo run build --filter=@repo/web --filter=@repo/backend --force
+
+if [[ -n "${SENTRY_AUTH_TOKEN:-}" ]]; then
+	log "uploading backend source maps to Sentry (release $NEW_SHA)"
+	(cd apps/backend && pnpm sentry:sourcemaps) || log "backend source-map upload failed (non-fatal)"
+else
+	log "SENTRY_AUTH_TOKEN not set; skipping backend source-map upload"
+fi
 
 log "pm2 restart $WEB_PROCESS --update-env"
 pm2 restart "$WEB_PROCESS" --update-env
