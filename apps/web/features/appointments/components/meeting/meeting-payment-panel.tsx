@@ -632,7 +632,7 @@ export function MeetingPaymentPanel({
 							</p>
 						) : null}
 					</>
-				)}
+				) : null}
 			</CardContent>
 		</Card>
 	)
