@@ -88,7 +88,9 @@ describe("NotarizationRequestDetailsStep document type", () => {
 
 		await user.click(screen.getByRole("radio", { name: /Notarial Request/i }))
 		expect(screen.getByRole("button", { name: "Fill out Form" })).toBeInTheDocument()
-		expect(screen.getByText(/letter preview updates as you type/i)).toBeInTheDocument()
+		expect(
+			screen.getByText(/That letter becomes the PDF shown in your REN or IEN/i)
+		).toBeInTheDocument()
 
 		await user.click(screen.getByRole("button", { name: "Fill out Form" }))
 		expect(await screen.findByRole("heading", { name: "Fill out Copy Request" })).toBeInTheDocument()

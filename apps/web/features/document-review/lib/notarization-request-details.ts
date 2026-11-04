@@ -6,6 +6,9 @@ import {
 	type PhNotarialDocumentType,
 } from "@repo/contracts"
 
+import { validateCopyRequestVerification } from "@/features/legal-templates/lib/copy-request-verification-pdf"
+import type { CopyRequestVerificationData } from "@/features/legal-templates/types"
+
 /** Free-text name stored when the client chooses Other. */
 export const NOTARIZATION_DOCUMENT_TYPE_OTHER_MAX_LENGTH = PH_DOCUMENT_TYPE_OTHER_MAX_LENGTH
 
@@ -21,6 +24,11 @@ export interface NotarizationDocumentDetails {
 	customDocumentType: string
 	/** Notarial act or request the client selected for this file. */
 	notarizationType: Appointment["notarizationType"]
+	/**
+	 * Certified True Copy: filled Copy Request letter. On submit this becomes the
+	 * PDF shown in the REN / IEN notarization session.
+	 */
+	copyRequestVerification?: CopyRequestVerificationData | null
 }
 
 export interface NotarizationRequestDetails extends NotarizationDocumentDetails {
@@ -101,6 +109,14 @@ export function validateNotarizationDocumentDetails(value: NotarizationDocumentD
 		errors.push(
 			`Document type name must be ${NOTARIZATION_DOCUMENT_TYPE_OTHER_MAX_LENGTH} characters or fewer.`
 		)
+	}
+	if (value.notarizationType === "copy_certification") {
+		const copyRequest = validateCopyRequestVerification(value.copyRequestVerification)
+		if (!copyRequest.valid) {
+			errors.push(
+				"Fill out the Copy Request form. That letter is the document used in your REN or IEN session."
+			)
+		}
 	}
 	return { valid: errors.length === 0, errors }
 }

@@ -19,6 +19,7 @@ import {
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { CopyRequestVerificationFormDialog } from "@/features/legal-templates/components/copy-request-verification-form-dialog"
+import { isCopyRequestVerificationComplete } from "@/features/legal-templates/lib/copy-request-verification-pdf"
 import {
 	defaultCopyRequestVerification,
 	type CopyRequestVerificationData,
@@ -91,20 +92,27 @@ export function NotarizationDocumentInfoFields({
 		value.purposeOfNotarization.trim().length > 0 || value.documentTypeSelection.length > 0
 	const isCopyRequest = value.notarizationType === "copy_certification"
 	const [copyFormOpen, setCopyFormOpen] = React.useState(false)
-	const [copyFormData, setCopyFormData] = React.useState<CopyRequestVerificationData>(() => ({
-		...defaultCopyRequestVerification,
-		enpName: enpName?.trim() ?? "",
-	}))
-
-	React.useEffect(() => {
-		const nextEnp = enpName?.trim() ?? ""
-		if (!nextEnp) return
-		setCopyFormData(current => (current.enpName.trim() ? current : { ...current, enpName: nextEnp }))
-	}, [enpName])
+	const storedCopyForm = value.copyRequestVerification ?? defaultCopyRequestVerification
+	const copyFormData: CopyRequestVerificationData = {
+		...storedCopyForm,
+		enpName: storedCopyForm.enpName.trim() || enpName?.trim() || "",
+	}
+	const copyFormReady = isCopyRequestVerificationComplete(copyFormData)
 
 	React.useEffect(() => {
 		if (!isCopyRequest) setCopyFormOpen(false)
 	}, [isCopyRequest])
+
+	function setCopyFormData(next: CopyRequestVerificationData) {
+		const purposeFromLetter = next.purpose.trim()
+		onChange({
+			...value,
+			copyRequestVerification: next,
+			...(purposeFromLetter && !value.purposeOfNotarization.trim()
+				? { purposeOfNotarization: purposeFromLetter }
+				: {}),
+		})
+	}
 
 	return (
 		<div className="space-y-4">
@@ -145,17 +153,28 @@ export function NotarizationDocumentInfoFields({
 			{isCopyRequest ? (
 				<div className="bg-muted/40 space-y-2 rounded-lg border px-3 py-3">
 					<p className="text-muted-foreground text-xs leading-relaxed">
-						Prepare the Copy Request letter for verification of the electronic notarial commission
-						and/or electronic notarization. The letter preview updates as you type.
+						Fill out the Copy Request letter. That letter becomes the PDF shown in your REN or IEN
+						notarization session.
 					</p>
-					<Button
-						type="button"
-						variant="secondary"
-						disabled={disabled}
-						onClick={() => setCopyFormOpen(true)}
-					>
-						Fill out Form
-					</Button>
+					<div className="flex flex-wrap items-center gap-2">
+						<Button
+							type="button"
+							variant="secondary"
+							disabled={disabled}
+							onClick={() => setCopyFormOpen(true)}
+						>
+							Fill out Form
+						</Button>
+						{copyFormReady ? (
+							<p className="text-primary text-xs font-medium">
+								Form ready — this letter will be used in the session.
+							</p>
+						) : showErrors ? (
+							<p className="text-destructive text-xs" role="alert">
+								Complete the Copy Request form before submitting.
+							</p>
+						) : null}
+					</div>
 				</div>
 			) : null}
 			<CopyRequestVerificationFormDialog

@@ -57,6 +57,7 @@ import {
 	resolveUploadRequestTitle,
 } from "../lib/group-uploaded-documents-by-type"
 import { prepareHybridParticipantsForSubmit } from "../lib/hybrid-participants-submit"
+import { uploadCopyRequestSessionDocument } from "../lib/copy-request-session-document"
 import {
 	createInitialNotarizationDocumentDetails,
 	createInitialNotarizationRequestDetails,
@@ -540,6 +541,42 @@ export function PrincipalUploadDocumentForm({
 			const preferredNotarizationAtIso = isConsultation
 				? undefined
 				: new Date(notarizationRequest.scheduledNotarizationAt).toISOString()
+
+			const documents = []
+			for (const doc of uploadedDocs) {
+				const details = notarizationDetailsFor(doc.fileObjectId)
+				if (isConsultation) {
+					documents.push({ fileObjectId: doc.fileObjectId, displayName: doc.displayName })
+					continue
+				}
+
+				// Certified True Copy: the filled letter PDF is what REN/IEN show.
+				const letterDoc = await uploadCopyRequestSessionDocument({
+					details,
+					notaryId: targetEnpId,
+					fallbackEnpName: enpDisplayName,
+				})
+				const fileObjectId = letterDoc?.fileObjectId ?? doc.fileObjectId
+				const displayName = letterDoc?.displayName ?? doc.displayName
+				const persisted = resolvePersistedNotarizationDocumentType(details)
+				documents.push({
+					fileObjectId,
+					displayName,
+					...(persisted
+						? {
+								documentType: persisted.documentType,
+								phDocumentType: persisted.phDocumentType,
+								...(persisted.documentTypeOther
+									? { documentTypeOther: persisted.documentTypeOther }
+									: {}),
+							}
+						: {}),
+					purposeOfNotarization: details.purposeOfNotarization.trim(),
+					notarizationType: details.notarizationType,
+					signingDetails: uploadDraftToSigningDetails(draftFor(doc.fileObjectId), uploader),
+				})
+			}
+
 			const created = await createMutation.mutateAsync({
 				title,
 				note: note.trim() || undefined,
@@ -555,29 +592,7 @@ export function PrincipalUploadDocumentForm({
 				...(lockedEnp?.source === "directory" || (!lockedEnp && Boolean(notary?.id))
 					? { enpSelectedByClient: true }
 					: {}),
-				documents: uploadedDocs.map(doc => {
-					const details = notarizationDetailsFor(doc.fileObjectId)
-					if (isConsultation) {
-						return { fileObjectId: doc.fileObjectId, displayName: doc.displayName }
-					}
-					const persisted = resolvePersistedNotarizationDocumentType(details)
-					return {
-						fileObjectId: doc.fileObjectId,
-						displayName: doc.displayName,
-						...(persisted
-							? {
-									documentType: persisted.documentType,
-									phDocumentType: persisted.phDocumentType,
-									...(persisted.documentTypeOther
-										? { documentTypeOther: persisted.documentTypeOther }
-										: {}),
-								}
-							: {}),
-						purposeOfNotarization: details.purposeOfNotarization.trim(),
-						notarizationType: details.notarizationType,
-						signingDetails: uploadDraftToSigningDetails(draftFor(doc.fileObjectId), uploader),
-					}
-				}),
+				documents,
 				proposedSlots: scheduledSlotIso
 					? [scheduledSlotIso]
 					: preferredNotarizationAtIso
