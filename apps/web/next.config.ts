@@ -2,6 +2,7 @@ import "dotenv/config"
 
 import type { NextConfig } from "next"
 import path from "node:path"
+import { withSentryConfig } from "@sentry/nextjs/config"
 
 import "./env"
 
@@ -170,4 +171,30 @@ const config: NextConfig = {
 	devIndicators: { position: "bottom-left" },
 }
 
-export default config
+/**
+ * Sentry build-time wrapping: source-map generation + upload happens only when
+ * `SENTRY_AUTH_TOKEN` is present (deploy builds), so CI and local builds are
+ * untouched. Maps are deleted after upload — they never ship.
+ *
+ * OOM fallback: source-map generation adds webpack memory pressure on top of the
+ * low-memory settings above. If `next build` is OOM-killed on the staging host
+ * again, set `sourcemaps.disable: true` (or unset SENTRY_AUTH_TOKEN for the
+ * build) and redeploy — errors still report, just with minified client stacks.
+ */
+export default withSentryConfig(config, {
+	// Org/project/token come from SENTRY_ORG / SENTRY_PROJECT / SENTRY_AUTH_TOKEN env vars.
+	telemetry: false,
+	// Keep OFF: widening upload scope grows build memory on the 16 GB swapless host.
+	widenClientFileUpload: false,
+	sourcemaps: {
+		disable: !process.env.SENTRY_AUTH_TOKEN,
+		deleteSourcemapsAfterUpload: true,
+	},
+	/**
+	 * Browser events POST to `/monitoring` same-origin instead of directly to Sentry,
+	 * so ad blockers can't drop them. `proxy.ts` short-circuits this path; nginx must
+	 * route it to the web upstream (it is not under `/api`, so the default web
+	 * location already applies).
+	 */
+	tunnelRoute: "/monitoring",
+})

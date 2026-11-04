@@ -20,6 +20,19 @@ export const env = createEnv({
 		/** Bearer token required on GET /metrics (EDG-2). Unset fails closed (401 on every scrape). */
 		METRICS_SCRAPE_TOKEN: z.string().optional(),
 
+		/** Sentry DSN for error reporting + tracing. Unset (or blank, via Compose) disables the SDK entirely. */
+		SENTRY_DSN: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().url().optional()
+		),
+		/** Sentry environment tag. Falls back to NODE_ENV when unset. */
+		SENTRY_ENVIRONMENT: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.enum(["development", "staging", "production"]).optional()
+		),
+		/** Fraction of requests traced to Sentry Performance (0 disables tracing; errors still report). */
+		SENTRY_TRACES_SAMPLE_RATE: z.coerce.number().min(0).max(1).default(0.1),
+
 		/** Public web app origin for links in emails (defaults to BETTER_AUTH_URL). */
 		PUBLIC_APP_URL: z.string().url().optional(),
 		/**

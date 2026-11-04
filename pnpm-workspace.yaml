@@ -10,6 +10,9 @@ catalog:
   "@nestjs/core": ^11.1.18
   "@orpc/contract": ^1.15.0
   "@orpc/nest": ^1.15.0
+  "@sentry/cli": 3.8.2
+  "@sentry/nestjs": 11.10.0
+  "@sentry/nextjs": 11.10.0
   "@t3-oss/env-core": ^0.13.10
   "@t3-oss/env-nextjs": ^0.13.10
   "@tailwindcss/postcss": ^4.1.18
@@ -50,6 +53,7 @@ linkWorkspacePackages: true
 onlyBuiltDependencies:
   - "@nestjs/core"
   - "@scarf/scarf"
+  - "@sentry/cli"
   - "@swc/core"
   - argon2
   - better-sqlite3
