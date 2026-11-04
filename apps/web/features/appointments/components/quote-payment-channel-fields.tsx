@@ -5,6 +5,7 @@ import * as React from "react"
 import {
 	EXTERNAL_PAYMENT_METHOD_LABELS,
 	ExternalPaymentDetailsSchema,
+	NOTARIAL_FEE_RETAINER_REMARK,
 	WAIVED_FEE_PLATFORM_BALANCE_MESSAGE,
 	type ClientBillingAvailableCompany,
 	type ExternalPaymentDetails,
@@ -18,6 +19,7 @@ import { Label } from "@/core/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
+import { InlineGrantCompanyRetainerForm } from "@/features/client-billing/components/inline-grant-company-retainer-form"
 
 const METHODS: ExternalPaymentMethod[] = ["gcash", "maya", "bank_transfer"]
 
@@ -149,7 +151,7 @@ function FieldError({ id, message }: { id: string; message?: string }) {
 }
 
 export const RETAINER_REQUIRED_FOR_BILLING_MESSAGE =
-	"Grant a billing company and set a monthly retainer first."
+	"Save a company retainer under Billing arrangement, then send the quote."
 
 export const RETAINER_EXCEEDS_REMAINING_MESSAGE =
 	"Document fees exceed the retainer remaining this month."
@@ -248,6 +250,8 @@ export function QuotePaymentChannelFields({
 	const canUseBilling = availableCompanies.length > 0
 	const showBilling = true
 	const showCompanyPicker = channel === "billing_arrangement" && canUseBilling
+	const showInlineGrantForm =
+		channel === "billing_arrangement" && !companiesLoading && !canUseBilling
 
 	React.useEffect(() => {
 		if (!showOutright && channel !== "waived" && channel !== "billing_arrangement") {
@@ -260,19 +264,7 @@ export function QuotePaymentChannelFields({
 		if (!allowCash && channel === "cash") {
 			setChannel(altpaynetEnabled ? "altpaynet" : "external")
 		}
-		if (channel === "billing_arrangement" && !companiesLoading && !canUseBilling) {
-			setChannel(showOutright ? (altpaynetEnabled ? "altpaynet" : "external") : "waived")
-		}
-	}, [
-		allowCash,
-		altpaynetEnabled,
-		canUseBilling,
-		channel,
-		companiesLoading,
-		setChannel,
-		showOutright,
-		showWaiver,
-	])
+	}, [allowCash, altpaynetEnabled, channel, setChannel, showOutright, showWaiver])
 
 	React.useEffect(() => {
 		if (!showCompanyPicker) return
@@ -285,7 +277,7 @@ export function QuotePaymentChannelFields({
 	const billingHint = companiesLoading
 		? "Loading billing companies…"
 		: !canUseBilling
-			? `No company with a monthly retainer yet. Grant a company under Billing accounts, then send the quote.`
+			? "No company with a monthly retainer yet. Create one below, then send the quote."
 			: "Select the company whose monthly retainer covers this quote."
 
 	const selectedBillingCompany = availableCompanies.find(company => company.id === billingCompanyId)
@@ -358,14 +350,12 @@ export function QuotePaymentChannelFields({
 					</label>
 				) : null}
 				{showBilling ? (
-					<label
-						className={`flex items-start gap-2 text-sm ${canUseBilling || companiesLoading ? "" : "opacity-60"}`}
-					>
+					<label className="flex items-start gap-2 text-sm">
 						<RadioGroupItem
 							value="billing_arrangement"
 							aria-label={`Billing arrangement (paid outside ${brand.shortName})`}
 							className="mt-0.5"
-							disabled={!canUseBilling && !companiesLoading}
+							disabled={companiesLoading}
 						/>
 						<span>
 							<span className="font-medium">
@@ -378,34 +368,47 @@ export function QuotePaymentChannelFields({
 			</RadioGroup>
 
 			{showCompanyPicker ? (
-				<div className="ml-6 space-y-1 border-l pl-3">
-					<Label className="text-xs" htmlFor={`${idPrefix}-billing-company`}>
-						Billing company
-					</Label>
-					<Select
-						value={billingCompanyId ?? ""}
-						onValueChange={value => setBillingCompanyId(String(value))}
-					>
-						<SelectTrigger
-							id={`${idPrefix}-billing-company`}
-							className="w-full min-w-0"
-							aria-label="Billing company"
+				<div className="ml-6 space-y-2 border-l pl-3">
+					<div className="space-y-1">
+						<Label className="text-xs" htmlFor={`${idPrefix}-billing-company`}>
+							Billing company
+						</Label>
+						<Select
+							value={billingCompanyId ?? ""}
+							onValueChange={value => setBillingCompanyId(String(value))}
 						>
-							<span className="truncate text-left">
-								{selectedBillingCompany
-									? billingCompanySelectLabel(selectedBillingCompany)
-									: "Select company"}
-							</span>
-						</SelectTrigger>
-						<SelectContent>
-							{availableCompanies.map(company => (
-								<SelectItem key={company.id} value={company.id}>
-									{billingCompanySelectLabel(company)}
-								</SelectItem>
-							))}
-						</SelectContent>
-					</Select>
+							<SelectTrigger
+								id={`${idPrefix}-billing-company`}
+								className="w-full min-w-0"
+								aria-label="Billing company"
+							>
+								<span className="truncate text-left">
+									{selectedBillingCompany
+										? billingCompanySelectLabel(selectedBillingCompany)
+										: "Select company"}
+								</span>
+							</SelectTrigger>
+							<SelectContent>
+								{availableCompanies.map(company => (
+									<SelectItem key={company.id} value={company.id}>
+										{billingCompanySelectLabel(company)}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+					</div>
+					{showOutright ? (
+						<p className="text-muted-foreground text-xs">{NOTARIAL_FEE_RETAINER_REMARK}</p>
+					) : null}
 				</div>
+			) : null}
+
+			{showInlineGrantForm ? (
+				<InlineGrantCompanyRetainerForm
+					idPrefix={idPrefix}
+					disabled={disabled}
+					onCreated={setBillingCompanyId}
+				/>
 			) : null}
 
 			{channel === "external" ? (
