@@ -98,6 +98,7 @@ import {
 	appointmentReassignmentProposals,
 	appointments,
 	clientProfiles,
+	clientTokenLedger,
 	documentReviewRequestFiles,
 	documentReviewRequests,
 	enpDocumentTypes,
@@ -301,6 +302,8 @@ import {
 	applyRenMeetingExtensionFee,
 	isRenMeetingExtensionPayment,
 	REN_MEETING_EXTENSION_DECISION_MS,
+	REN_MEETING_EXTENSION_PHP,
+	renExtensionAmountStillOwedPhp,
 	renExtensionClientPhpPerBlock,
 	withRenMeetingExtensionMetadata,
 } from "./lib/ren-meeting-extension"
@@ -6256,20 +6259,74 @@ export class AppointmentsService {
 		return rows.reduce((sum, row) => sum + Math.max(0, Math.floor(Number(row.amount) || 0)), 0)
 	}
 
-	private async extensionSettlementOpts(appointmentId: string): Promise<{
+	/** Same ledger/payment timing as the Docs gate (`assertRenTimeExtensionPaid`). */
+	private async renExtensionFeeOwedPhp(appointmentId: string): Promise<number> {
+		const [extensions, payments] = await Promise.all([
+			db
+				.select({ createdAt: clientTokenLedger.createdAt })
+				.from(clientTokenLedger)
+				.where(
+					and(
+						eq(clientTokenLedger.appointmentId, appointmentId),
+						eq(clientTokenLedger.entryType, "session_time")
+					)
+				),
+			db
+				.select({
+					amount: paymentIntents.amount,
+					createdAt: paymentIntents.createdAt,
+				})
+				.from(paymentIntents)
+				.where(
+					and(
+						eq(paymentIntents.appointmentId, appointmentId),
+						eq(paymentIntents.purpose, "meeting_session"),
+						eq(paymentIntents.status, "succeeded")
+					)
+				),
+		])
+		return renExtensionAmountStillOwedPhp({
+			extensions: extensions.map(row => ({
+				atMs: row.createdAt.getTime(),
+				php: REN_MEETING_EXTENSION_PHP,
+			})),
+			payments: payments.map(row => ({
+				atMs: row.createdAt.getTime(),
+				php: Math.max(0, Math.floor(Number(row.amount) || 0)),
+			})),
+		})
+	}
+
+	private async extensionSettlementOpts(
+		appointmentId: string,
+		bookingPaymentMethod?: "cash" | "online" | "billed" | null
+	): Promise<{
 		extensionBlocks: number
 		collectedOnlinePhp: number
 		extensionPaymentPending: boolean
+		extensionFeeOwedPhp: number
+		extensionRequestPending: boolean
 		chargedBlocks: number
 	}> {
-		const [state, collectedOnlinePhp] = await Promise.all([
+		const [state, collectedOnlinePhp, ledgerOwedPhp] = await Promise.all([
 			this.renExtensionBillState(appointmentId),
 			this.sumSucceededMeetingSessionPhp(appointmentId),
+			this.renExtensionFeeOwedPhp(appointmentId),
 		])
+		/** Cash/billed bookings settle the ₱50 with the notary in person — Docs does not gate on it. */
+		const settlesOutside = bookingSettlesOutsidePlatform(bookingPaymentMethod)
+		/** Request open before grant still needs ₱50 even though the ledger entry is not written yet. */
+		const extensionFeeOwedPhp = settlesOutside
+			? 0
+			: Math.max(ledgerOwedPhp, state.pending ? REN_MEETING_EXTENSION_PHP : 0)
 		return {
 			extensionBlocks: state.chargedBlocks + (state.pending ? 1 : 0),
 			collectedOnlinePhp,
-			extensionPaymentPending: state.pending,
+			extensionRequestPending: state.pending,
+			extensionPaymentPending: settlesOutside
+				? state.pending
+				: state.pending || extensionFeeOwedPhp > 0,
+			extensionFeeOwedPhp,
 			chargedBlocks: state.chargedBlocks,
 		}
 	}
@@ -6962,7 +7019,7 @@ export class AppointmentsService {
 					: null
 			const paymentBrandLabel = previewBrand ?? intentBrand
 			const [extension, sessionPayments] = await Promise.all([
-				this.extensionSettlementOpts(appointmentId),
+				this.extensionSettlementOpts(appointmentId, row.bookingPaymentMethod),
 				this.listSessionPaymentReceiptLines(appointmentId),
 			])
 			const paymentCtx = {
@@ -6983,10 +7040,34 @@ export class AppointmentsService {
 						extensionPaymentPending: extension.extensionPaymentPending,
 						extensionFeePhp:
 							extension.chargedBlocks * renExtensionClientPhpPerBlock(breakdown.notarialFeePhp),
+						extensionFeeOwedPhp: extension.extensionFeeOwedPhp,
 						sessionPayments,
 					},
 					row
 				)
+			/** Keep base quote paid, but surface the open ₱50 cash/external intent for the Payment tab. */
+			const withOpenExtensionCheckout = (
+				settled: MeetingPaymentStatus
+			): MeetingPaymentStatus => {
+				if (
+					!active ||
+					!isRenMeetingExtensionPayment(active.metadata) ||
+					extension.extensionFeeOwedPhp <= 0
+				) {
+					return settled
+				}
+				return {
+					...settled,
+					paymentIntentId: active.id,
+					status: this.normalizeMeetingPaymentIntentStatus(active.status),
+					paymentProvider: this.intentPaymentProvider(active),
+					externalPayment: externalQuotePaymentSummary(active),
+					selectedPaymentBrand:
+						externalPaymentBrandLabel(active) ??
+						this.meetingPaymentMetadata(active).paymentBrandLabel ??
+						settled.selectedPaymentBrand,
+				}
+			}
 			if (succeeded) {
 				await this.healOnlineBookingPaymentSideEffects(
 					appointmentId,
@@ -7018,7 +7099,7 @@ export class AppointmentsService {
 						})
 					)
 				}
-				return wrap(settled)
+				return wrap(withOpenExtensionCheckout(settled))
 			}
 			if (active) {
 				const synced = await this.trySyncMeetingPaymentFromRemote(
@@ -7349,6 +7430,12 @@ export class AppointmentsService {
 		input: SubmitExternalQuotePayment
 	): Promise<MeetingPaymentStatus> {
 		const row = await this.loadRenExtensionAppointment(ctx, input.id, "client")
+		const open = await this.quoteExternalPayment.latestOpenIntent(row.id)
+		if (!open || !isRenMeetingExtensionPayment(open.metadata)) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Open a new ₱50 payment for extra meeting time before uploading proof",
+			})
+		}
 		const [proof] = await db
 			.select({ id: fileObjects.id })
 			.from(fileObjects)
@@ -7439,10 +7526,13 @@ export class AppointmentsService {
 				message: "Extra meeting time can only be paid during the session",
 			})
 		}
-		const pending = await this.renExtensionBillState(row.id)
-		if (!pending.pending) {
+		const [bill, owedPhp] = await Promise.all([
+			this.renExtensionBillState(row.id),
+			this.renExtensionFeeOwedPhp(row.id),
+		])
+		if (!bill.pending && owedPhp <= 0) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "The notary has not asked for another 30 minutes",
+				message: "There is no unpaid extra meeting time for this session",
 			})
 		}
 		if (bookingSettlesOutsidePlatform(row.bookingPaymentMethod)) {
@@ -8014,7 +8104,10 @@ export class AppointmentsService {
 		const feeMode = opts?.feeMode ?? "card"
 		const active = await this.findActiveMeetingPaymentIntent(appointmentId)
 		const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
-		const extension = await this.extensionSettlementOpts(appointmentId)
+		const extension = await this.extensionSettlementOpts(
+			appointmentId,
+			row.bookingPaymentMethod
+		)
 		const tokenCreditAppliedPhp = 0
 		const tokenCreditAppliedTokens = 0
 		const previewBrand = feeMode === "tokens" ? null : paymentOptionCode?.trim() || null
@@ -8036,6 +8129,35 @@ export class AppointmentsService {
 			!isExternalPaymentIntent(active ?? succeeded)
 		)
 
+		const attachExtensionFields = (status: MeetingPaymentStatus): MeetingPaymentStatus => {
+			let next: MeetingPaymentStatus = {
+				...status,
+				extensionPaymentPending: extension.extensionPaymentPending,
+				extensionFeePhp:
+					extension.chargedBlocks * renExtensionClientPhpPerBlock(breakdown.notarialFeePhp),
+				extensionFeeOwedPhp: extension.extensionFeeOwedPhp,
+			}
+			if (
+				active &&
+				isRenMeetingExtensionPayment(active.metadata) &&
+				extension.extensionFeeOwedPhp > 0 &&
+				status.paid
+			) {
+				next = {
+					...next,
+					paymentIntentId: active.id,
+					status: this.normalizeMeetingPaymentIntentStatus(active.status),
+					paymentProvider: this.intentPaymentProvider(active),
+					externalPayment: externalQuotePaymentSummary(active),
+					selectedPaymentBrand:
+						externalPaymentBrandLabel(active) ??
+						this.meetingPaymentMetadata(active).paymentBrandLabel ??
+						status.selectedPaymentBrand,
+				}
+			}
+			return next
+		}
+
 		if (succeeded) {
 			await this.healOnlineBookingPaymentSideEffects(appointmentId, row.clientUserId, row.enpUserId)
 			const [fresh] = await db
@@ -8052,7 +8174,9 @@ export class AppointmentsService {
 				),
 				...extension,
 			}
-			return this.shapeMeetingPaymentStatus(appointmentId, breakdown, succeeded, healedCtx)
+			return attachExtensionFields(
+				this.shapeMeetingPaymentStatus(appointmentId, breakdown, succeeded, healedCtx)
+			)
 		}
 		if (active) {
 			const aptCtx = {
@@ -8081,11 +8205,17 @@ export class AppointmentsService {
 					collectedOnlinePhp:
 						extension.collectedOnlinePhp + Math.max(0, Math.floor(Number(intent.amount) || 0)),
 				}
-				return this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent, shapeCtx)
+				return attachExtensionFields(
+					this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent, shapeCtx)
+				)
 			}
-			return this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent, paymentCtx)
+			return attachExtensionFields(
+				this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent, paymentCtx)
+			)
 		}
-		return this.shapeMeetingPaymentStatus(appointmentId, breakdown, null, paymentCtx)
+		return attachExtensionFields(
+			this.shapeMeetingPaymentStatus(appointmentId, breakdown, null, paymentCtx)
+		)
 	}
 
 	private async createSessionFeePayment(
@@ -8158,7 +8288,10 @@ export class AppointmentsService {
 			...this.meetingPaymentShapeContext(row, tokenCreditAppliedPhp, tokenCreditAppliedTokens),
 		}
 
-		const extension = await this.extensionSettlementOpts(appointmentId)
+		const extension = await this.extensionSettlementOpts(
+			appointmentId,
+			row.bookingPaymentMethod
+		)
 		const existingPaid = await this.findSucceededMeetingPaymentIntent(appointmentId)
 		if (existingPaid) {
 			const shaped = this.shapeMeetingPaymentStatus(appointmentId, breakdown, existingPaid, {
@@ -8465,7 +8598,10 @@ export class AppointmentsService {
 			})
 		}
 
-		const extension = await this.extensionSettlementOpts(appointmentId)
+		const extension = await this.extensionSettlementOpts(
+			appointmentId,
+			row.bookingPaymentMethod
+		)
 		const existingPaid = await this.findSucceededMeetingPaymentIntent(appointmentId)
 		if (existingPaid) {
 			const shaped = this.shapeMeetingPaymentStatus(appointmentId, breakdown, existingPaid, {

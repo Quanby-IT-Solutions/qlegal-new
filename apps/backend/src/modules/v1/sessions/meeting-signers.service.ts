@@ -738,7 +738,10 @@ export class MeetingSignersService {
 				})
 				.where(eq(quicksignProjects.id, quicksignProject.id))
 
-			if (hadPlotted) {
+			// Certificate signers are baked into Create Project from party MSRs.
+			// Upload-time projects only know the appointment client; recreate after every live
+			// assign (not only post-plot) so every principal/witness appears on the notarial cert.
+			if (quicksignProject.doconchainProjectUuid?.trim()) {
 				try {
 					await this.recreateDraftDoconchainProjectForMeetingDocument({
 						apt,
@@ -748,7 +751,9 @@ export class MeetingSignersService {
 				} catch (e) {
 					const msg = e instanceof Error ? e.message : String(e)
 					throw new ORPCError("BAD_REQUEST", {
-						message: `Could not reset DocOnChain project for re-plotting: ${msg.slice(0, 240)}`,
+						message: hadPlotted
+							? `Could not reset DocOnChain project for re-plotting: ${msg.slice(0, 240)}`
+							: `Could not refresh the notarial certificate for the assigned signers: ${msg.slice(0, 240)}`,
 					})
 				}
 			}
@@ -2153,7 +2158,15 @@ export class MeetingSignersService {
 
 			// Fresh API-integrated project before first plot (legacy/non-API rows only).
 			if (qs && !qs.plotCompletedAt && qs.id) {
-				let needsRecreate = qs.status === "pending_signatures"
+				const assignedPartySignerCount = signersForPlot.filter(
+					s => s.role === "principal" || s.role === "witness"
+				).length
+				// Multi-signer sessions: upload-time stamp listed only the appointment client.
+				// Rebuild before first plot so the cert matches assigned principals/witnesses
+				// (also covers sessions assigned before recreate-on-assign was added).
+				let needsRecreate =
+					qs.status === "pending_signatures" ||
+					(!isPreSignedEnpDoconchain && assignedPartySignerCount > 1)
 				if (!needsRecreate) {
 					try {
 						needsRecreate = await this.meetingDoconchainProjectNeedsPlotRecreate(

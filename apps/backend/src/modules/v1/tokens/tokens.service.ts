@@ -2713,9 +2713,9 @@ export class TokensService {
 	}
 
 	/**
-	 * Claim the extension, debit 1 Qredit, and start the block. A positive quote
-	 * records `extensionPhp` on the ledger for audit. The client pays that outside
-	 * the meeting, so a failed debit clears the request and leaves no checkout open.
+	 * Ask for another 30 minutes. A ₱0 quote grants immediately (1 Qredit).
+	 * A positive quote only sets `extensionRequestedAt` — the clock moves after
+	 * the ₱50 is confirmed (cash/external intent or cash/billed Record ₱50).
 	 */
 	private async startRenMeetingExtension(input: {
 		appointmentId: string
@@ -2737,6 +2737,8 @@ export class TokensService {
 		tokenDebt: number
 		sessionRoomId: string | null
 	}> {
+		const waitForClientPayment = input.extensionPhp > 0
+
 		if (!input.extensionAlreadyRequested) {
 			const nowMs = Date.now()
 			const endsMs = input.meetingEndsAt.getTime()
@@ -2757,6 +2759,20 @@ export class TokensService {
 						isNull(sessionRooms.endedAt)
 					)
 				)
+		}
+
+		if (waitForClientPayment) {
+			return {
+				charged: false,
+				blocksChargedTotal: input.timeBlocksCharged,
+				blocksJustCharged: 0,
+				tokensCharged: 0,
+				meetingEndsAt: input.meetingEndsAt.toISOString(),
+				nextBlockWillChargeTokens: 1,
+				message: `Extra 30 minutes are ready. They start after ₱${input.extensionPhp} is confirmed on the Payment tab.`,
+				...input.wallet,
+				sessionRoomId: input.roomId,
+			}
 		}
 
 		try {
@@ -2798,12 +2814,7 @@ export class TokensService {
 				tokensCharged: blocksJustCharged,
 				meetingEndsAt: fresh?.meetingEndsAt?.toISOString() ?? input.meetingEndsAt.toISOString(),
 				nextBlockWillChargeTokens: 1,
-				message:
-					blocksJustCharged > 0
-						? input.extensionPhp > 0
-							? `Added 30 minutes. ₱${input.extensionPhp} is recorded for audit. The client pays you outside this meeting.`
-							: "Added 30 minutes. 1 Qredit was charged."
-						: null,
+				message: blocksJustCharged > 0 ? "Added 30 minutes. 1 Qredit was charged." : null,
 				...input.wallet,
 				sessionRoomId: input.roomId,
 			}
@@ -2960,10 +2971,10 @@ export class TokensService {
 			sessionRoomId: row.roomId,
 			message: clockAlreadyApplied
 				? extensionPhp > 0
-					? `₱${extensionPhp} is recorded for the extra 30 minutes, and 1 Qredit was charged. The client pays you outside this meeting.`
+					? `₱${extensionPhp} confirmed for the extra 30 minutes, and 1 Qredit was charged.`
 					: "1 Qredit was charged for the extra 30 minutes."
 				: extensionPhp > 0
-					? `Added 30 minutes. ₱${extensionPhp} is recorded for audit, and 1 Qredit was charged. The client pays you outside this meeting.`
+					? `Added 30 minutes. ₱${extensionPhp} confirmed, and 1 Qredit was charged.`
 					: "Added 30 minutes. 1 Qredit was charged.",
 		}
 	}

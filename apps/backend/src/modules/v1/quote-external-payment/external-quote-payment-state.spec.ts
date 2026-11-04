@@ -89,10 +89,30 @@ describe("applyProofSubmission", () => {
 		})
 	})
 
-	it("refuses a second submission while one is under review", () => {
+	it("allows replace while under review", () => {
+		const result = applyProofSubmission(
+			makeIntent(
+				{ status: "processing" },
+				{ proofFileObjectId: "file-1", referenceNo: "OLD", pausedQuoteRemainingMs: 60_000 }
+			),
+			{ proofFileObjectId: "file-2", referenceNo: "  NEW-REF " },
+			NOW
+		)
+		expect(result.status).toBe("processing")
+		expect(result.metadata).toMatchObject({
+			proofFileObjectId: "file-2",
+			referenceNo: "NEW-REF",
+			proofSubmittedAt: NOW.toISOString(),
+			pausedQuoteRemainingMs: 60_000,
+			rejectionReason: null,
+			rejectedAt: null,
+		})
+	})
+
+	it("refuses processing intents that have no proof yet", () => {
 		expect(() =>
 			applyProofSubmission(
-				makeIntent({ status: "processing" }, { proofFileObjectId: "file-1" }),
+				makeIntent({ status: "processing" }, { proofFileObjectId: null }),
 				{ proofFileObjectId: "file-2", referenceNo: "REF" },
 				NOW
 			)

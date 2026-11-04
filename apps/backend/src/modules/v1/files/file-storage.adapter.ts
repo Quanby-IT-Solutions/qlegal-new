@@ -3,6 +3,7 @@ import {
 	Injectable,
 	InternalServerErrorException,
 	Logger,
+	NotFoundException,
 } from "@nestjs/common"
 import { createReadStream, promises as fs } from "node:fs"
 import * as path from "node:path"
@@ -213,8 +214,17 @@ export class S3FileStorageAdapter implements FileStorageAdapter {
 				new GetObjectCommand({ Bucket: location.bucket, Key: location.key })
 			)
 		} catch (err) {
-			this.log.warn(`S3 getObject failed: ${err instanceof Error ? err.message : String(err)}`)
-			throw new BadGatewayException("Object storage read failed")
+			const errName = err instanceof Error ? err.name : "UnknownError"
+			this.log.warn(
+				`S3 getObject failed (${errName}): ${err instanceof Error ? err.message : String(err)}`
+			)
+			// The DB row exists but the object is gone — a 404, not a storage outage.
+			if (errName === "NoSuchKey" || errName === "NotFound") {
+				throw new NotFoundException("File object not found in storage")
+			}
+			// The S3 error name in the message keeps distinct causes (timeouts,
+			// auth, throttling) as distinct issues in error tracking.
+			throw new BadGatewayException(`Object storage read failed (${errName})`, { cause: err })
 		}
 		const stream = out.Body
 		if (!stream || !(stream instanceof Readable)) {

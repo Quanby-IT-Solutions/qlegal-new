@@ -181,6 +181,12 @@ export function useCreateRenExtensionCashPaymentMutation(appointmentId: string) 
 	)
 }
 
+export function useConfirmRenExtensionCashPaymentMutation(appointmentId: string) {
+	return useRenExtensionPaymentMutation(appointmentId, () =>
+		(orpcClient as any).appointment.confirmRenExtensionCashPayment({ id: appointmentId })
+	)
+}
+
 export function useCreateRenExtensionExternalPaymentMutation(appointmentId: string) {
 	return useRenExtensionPaymentMutation(appointmentId, () =>
 		(orpcClient as any).appointment.createRenExtensionExternalPayment({ id: appointmentId })

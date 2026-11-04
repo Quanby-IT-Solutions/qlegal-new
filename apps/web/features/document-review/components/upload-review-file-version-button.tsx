@@ -71,7 +71,9 @@ export function UploadReviewFileVersionButton({
 						? await uploadDocumentReviewFile({ file: pdf, notaryId: request.enpId })
 						: await uploadOpenDocumentFile({ file: pdf })
 			await mutation.mutateAsync({ id: request.id, documentKey: target.documentKey, fileObjectId })
-			toast.success(`Uploaded a new version of ${target.displayName ?? "the document"}`)
+			toast.success(
+				`Uploaded a new version of ${target.displayName ?? "the document"}. Please review it before proceeding.`
+			)
 		} catch (e) {
 			toast.error(e instanceof Error ? e.message : "Could not upload the new version")
 		} finally {

@@ -4,6 +4,7 @@ import * as React from "react"
 
 import type { DocumentReviewRequest } from "@repo/contracts"
 
+import { Alert, AlertDescription } from "@/core/components/ui/alert"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import {
@@ -17,6 +18,10 @@ import { cn } from "@/core/lib/utils"
 
 import { formatBytes } from "../lib/constants"
 import { EnpReviewDocumentDialog, type EnpReviewDocumentTarget } from "./enp-review-document-dialog"
+import {
+	DOCUMENT_REVIEW_REPLACE_ADVISORY,
+	ReplaceReviewFileVersionButton,
+} from "./replace-review-file-version-button"
 import {
 	canUploadReviewFileVersion,
 	UploadReviewFileVersionButton,
@@ -83,8 +88,14 @@ export function ReviewDocumentVersionsCard({
 					) : null}
 				</CardHeader>
 				<CardContent className="space-y-3">
+					{viewer !== "other" ? (
+						<Alert>
+							<AlertDescription>{DOCUMENT_REVIEW_REPLACE_ADVISORY}</AlertDescription>
+						</Alert>
+					) : null}
 					<ul className="grid gap-2">
 						{request.files.flatMap(file => {
+							const documentKey = file.documentKey ?? file.fileObjectId
 							const rows =
 								(file.versions?.length ?? 0) > 0
 									? (file.versions ?? []).map(version => ({
@@ -130,20 +141,36 @@ export function ReviewDocumentVersionsCard({
 										{row.latest && typeof file.feePhp === "number" && file.feePhp > 0 ? (
 											<p className="font-semibold tabular-nums">{formatPhp(file.feePhp)}</p>
 										) : null}
-										<Button
-											type="button"
-											size="sm"
-											variant="outline"
-											className="h-7 px-2.5 text-xs"
-											onClick={() =>
-												setViewTarget({
-													fileObjectId: row.fileObjectId,
-													displayName: row.displayName,
-												})
-											}
-										>
-											View
-										</Button>
+										<div className="flex items-center gap-1.5">
+											{row.latest && viewer !== "other" ? (
+												<ReplaceReviewFileVersionButton
+													request={request}
+													documentKey={documentKey}
+													displayName={row.displayName}
+													viewer={viewer}
+													disabled={!canUploadVersions}
+													disabledReason={
+														canUploadVersions
+															? (uploadClosedReason ?? undefined)
+															: "Available after the client has paid the quote"
+													}
+												/>
+											) : null}
+											<Button
+												type="button"
+												size="sm"
+												variant="outline"
+												className="h-7 px-2.5 text-xs"
+												onClick={() =>
+													setViewTarget({
+														fileObjectId: row.fileObjectId,
+														displayName: row.displayName,
+													})
+												}
+											>
+												View
+											</Button>
+										</div>
 									</div>
 								</li>
 							))

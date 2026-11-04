@@ -211,6 +211,11 @@ vi.mock("./upload-review-file-version-button", () => ({
 	canUploadReviewFileVersion: () => false,
 	UploadReviewFileVersionButton: () => null,
 }))
+vi.mock("./replace-review-file-version-button", () => ({
+	DOCUMENT_REVIEW_REPLACE_ADVISORY:
+		"Please review the uploaded document to ensure it is correct. If changes are needed, click Replace to upload a new version.",
+	ReplaceReviewFileVersionButton: () => null,
+}))
 vi.mock("@/features/messages/components/dm-peer-chat-sheet", () => ({
 	DmPeerChatSheet: () => null,
 }))
