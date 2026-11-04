@@ -1,5 +1,5 @@
 type AppointmentSessionMode = "remote" | "in_person" | "hybrid"
-type BookingPaymentMethod = "cash" | "online" | "billed" | null | undefined
+type BookingPaymentMethod = "cash" | "online" | "billed" | "waived" | null | undefined
 
 /** Remote and hybrid bookings must be paid online (e-invoice) before confirmation. */
 export function bookingQuoteRequiresOnlinePayment(sessionMode: AppointmentSessionMode): boolean {
@@ -14,20 +14,27 @@ export function bookingQuoteCashAllowed(
 	return sessionMode === "remote" && quotePaymentChannel === "cash"
 }
 
-/** Cash settles in person; billing arrangement is paid outside the platform. */
+/**
+ * Cash settles in person; billing arrangement is paid outside the platform;
+ * waived = accepted ₱0 / pro bono quote (locks fees so they cannot be rewritten mid-session).
+ */
 export function bookingSettlesOutsidePlatform(bookingPaymentMethod: BookingPaymentMethod): boolean {
-	return bookingPaymentMethod === "cash" || bookingPaymentMethod === "billed"
+	return (
+		bookingPaymentMethod === "cash" ||
+		bookingPaymentMethod === "billed" ||
+		bookingPaymentMethod === "waived"
+	)
 }
 
 /**
  * Base on-platform amount due before REN extension overlays.
- * Billing-arrangement (`billed`) quotes keep book fees but charge ₱0 on the platform.
+ * Billing-arrangement (`billed`) and waived quotes keep book fees but charge ₱0 on the platform.
  */
 export function meetingOnPlatformAmountDuePhp(opts: {
 	bookingPaymentMethod?: BookingPaymentMethod
 	chargePhp: number
 }): number {
-	if (opts.bookingPaymentMethod === "billed") return 0
+	if (opts.bookingPaymentMethod === "billed" || opts.bookingPaymentMethod === "waived") return 0
 	return Math.max(0, Math.floor(opts.chargePhp))
 }
 
@@ -35,7 +42,7 @@ export function meetingOnPlatformAmountDuePhp(opts: {
  * Whether the base session fee is already settled for meeting payment status
  * (before REN extension overlays). Cash receipts complete when the session ends.
  * Client wallet credit does not settle AltPayNet / online quotes — only a succeeded
- * payment intent (or cash / billed) does.
+ * payment intent (or cash / billed / waived) does.
  */
 export function meetingBaseFeeSettledAsPaid(opts: {
 	bookingPaymentMethod?: BookingPaymentMethod
@@ -46,7 +53,7 @@ export function meetingBaseFeeSettledAsPaid(opts: {
 	tokenCreditAppliedPhp?: number
 	intentSucceeded: boolean
 }): boolean {
-	if (opts.bookingPaymentMethod === "billed") return true
+	if (opts.bookingPaymentMethod === "billed" || opts.bookingPaymentMethod === "waived") return true
 	const cashReceiptReady =
 		opts.bookingPaymentMethod === "cash" && opts.appointmentStatus === "ended" && opts.required
 	return cashReceiptReady || !opts.required || opts.intentSucceeded

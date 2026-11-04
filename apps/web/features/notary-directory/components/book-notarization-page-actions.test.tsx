@@ -63,7 +63,6 @@ function handoffParams(overrides?: Record<string, string>) {
 		enpName: "Atty. Maria Santos",
 		scheduledAt: "2030-10-08T03:00:00.000Z",
 		purpose: "notarization",
-		mode: "remote",
 		upload: "1",
 		...overrides,
 	}
@@ -83,7 +82,7 @@ describe("ENP booking upload handoff", () => {
 			open: true,
 			lockedEnp: { id: "chosen-enp", displayName: "Atty. Maria Santos" },
 			initialScheduledAtIso: "2030-10-08T03:00:00.000Z",
-			lockNotarizationRen: true,
+			lockNotarizationRen: false,
 			lockConsultationRen: false,
 		})
 		const returnUrl = new URL(nav.replace.mock.calls[0]![0], "https://example.com")
@@ -92,8 +91,18 @@ describe("ENP booking upload handoff", () => {
 		expect(returnUrl.searchParams.get("scheduledAt")).toBe("2030-10-08T03:00:00.000Z")
 	})
 
+	it("still locks REN when an older handoff URL includes mode=remote", async () => {
+		nav.setParams(handoffParams({ mode: "remote" }))
+		render(<BookNotarizationPageActions />)
+		await waitFor(() => expect(screen.getByText("Upload form open")).toBeInTheDocument())
+		expect(handoffDialogCall()).toMatchObject({
+			lockNotarizationRen: true,
+			lockConsultationRen: false,
+		})
+	})
+
 	it("retains the existing consultation handoff", async () => {
-		nav.setParams(handoffParams({ purpose: "consultation" }))
+		nav.setParams(handoffParams({ purpose: "consultation", mode: "remote" }))
 		render(<BookNotarizationPageActions />)
 		await waitFor(() => expect(screen.getByText("Upload form open")).toBeInTheDocument())
 		expect(handoffDialogCall()).toMatchObject({

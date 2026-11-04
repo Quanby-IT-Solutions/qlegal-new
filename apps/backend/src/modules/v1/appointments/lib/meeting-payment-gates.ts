@@ -11,6 +11,7 @@ import {
 
 import { db } from "@/common/database/database.client"
 
+import { bookingSettlesOutsidePlatform } from "./booking-quote-payment"
 import { REN_MEETING_EXTENSION_PHP, renExtensionAmountStillOwedPhp } from "./ren-meeting-extension"
 
 async function computeMeetingSessionFeeTotal(appointmentId: string): Promise<number> {
@@ -49,13 +50,34 @@ async function findSucceededMeetingPaymentIntent(appointmentId: string) {
 	return row ?? null
 }
 
+export type MeetingBookingPaymentMethod = "cash" | "online" | "billed" | "waived" | null
+
+/**
+ * Whether clients/witnesses may receive the sealed notarized PDF (Docs view/download + email).
+ * Matches getMeetingPaymentStatus: cash / billed / waived booking, or a succeeded meeting_session intent.
+ * Client wallet credit does not settle fees. ₱0 quotes are unlocked.
+ */
+export async function isMeetingNotarizedPdfUnlockedForClients(
+	appointmentId: string,
+	opts?: { bookingPaymentMethod?: MeetingBookingPaymentMethod }
+): Promise<boolean> {
+	try {
+		await assertMeetingNotarizedPdfViewAllowed(appointmentId, "client", "enp", {
+			bookingPaymentMethod: opts?.bookingPaymentMethod,
+		})
+		return true
+	} catch {
+		return false
+	}
+}
+
 /**
  * ENP may always view notarized PDFs. Clients and witnesses (everyone else) must wait until
  * session fees are paid when document fees are required. The sealed notarized PDF itself is
  * available after session settlement — certified true copy requests are a separate optional flow
  * and do not gate view/download of the original notarized document.
  *
- * Settlement matches getMeetingPaymentStatus: cash / billed booking, or a succeeded
+ * Settlement matches getMeetingPaymentStatus: cash / billed / waived booking, or a succeeded
  * meeting_session intent (e-Snapped / card). Client wallet credit does not settle fees.
  */
 export async function assertMeetingNotarizedPdfViewAllowed(
@@ -66,22 +88,21 @@ export async function assertMeetingNotarizedPdfViewAllowed(
 		documentFileObjectId?: string
 		appointmentStatus?: string
 		clientUserId?: string
-		bookingPaymentMethod?: "cash" | "online" | "billed" | null
+		bookingPaymentMethod?: MeetingBookingPaymentMethod
 	}
 ): Promise<void> {
 	if (viewerUserId === enpUserId) return
 
 	const notarialFeePhp = await computeMeetingSessionFeeTotal(appointmentId)
-	const settlesOutside =
-		opts?.bookingPaymentMethod === "cash" || opts?.bookingPaymentMethod === "billed"
+	const settlesOutside = bookingSettlesOutsidePlatform(opts?.bookingPaymentMethod)
 	// A ₱0 quote has no client extension fee, so an extra block must not hold the PDF.
 	if (notarialFeePhp > 0 && !settlesOutside) {
 		await assertRenTimeExtensionPaid(appointmentId)
 	}
 
 	if (notarialFeePhp > 0) {
-		if (opts?.bookingPaymentMethod === "cash" || opts?.bookingPaymentMethod === "billed") {
-			// Cash settles in person. A billing arrangement is already paid outside QLegal.
+		if (settlesOutside) {
+			// Cash / billed / waived: settled at quote acceptance (or outside the platform).
 		} else {
 			const succeeded = await findSucceededMeetingPaymentIntent(appointmentId)
 			if (!succeeded) {

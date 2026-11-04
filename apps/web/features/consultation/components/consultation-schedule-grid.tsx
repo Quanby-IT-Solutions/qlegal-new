@@ -76,7 +76,7 @@ export function ConsultationScheduleGrid({
 	const timeZone = slotsQ.data?.timeZone ?? "Asia/Manila"
 	const durationMinutes = slotsQ.data?.slotDurationMinutes ?? 30
 	const holdMinutes = consultationBookingHoldMinutes(durationMinutes)
-	const sessionLabel = purpose === "notarization" ? "remote notarization" : "online consultation"
+	const sessionLabel = purpose === "notarization" ? "notarization" : "online consultation"
 
 	const days = React.useMemo<ScheduleDay[]>(() => {
 		const slotsByDay = new Map<string, string[]>()

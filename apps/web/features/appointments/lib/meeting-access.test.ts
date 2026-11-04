@@ -292,6 +292,36 @@ describe("isMeetingNotarizedPdfLocked", () => {
 			)
 		).toBe(false)
 	})
+
+	it("unlocks waived / pro bono bookings without an online payment intent", async () => {
+		const { isMeetingNotarizedPdfLocked } = await import("./meeting-access")
+		expect(
+			isMeetingNotarizedPdfLocked(
+				{
+					appointmentId: "apt-1",
+					required: true,
+					paid: true,
+					totalFeePhp: 0,
+					amountDuePhp: 0,
+					bookingPaymentMethod: "waived",
+					status: null,
+					paymentIntentId: null,
+					qrCode: null,
+					checkoutUrl: null,
+					breakdown: {
+						notarialFeePhp: 0,
+						qreditsConsumed: 0,
+						qreditsFeePhp: 0,
+						convenienceFeePhp: 0,
+						processingFeePhp: 0,
+						vatPhp: 0,
+						totalPhp: 0,
+					},
+				},
+				false
+			)
+		).toBe(false)
+	})
 })
 
 describe("buildIenSignHref", () => {
