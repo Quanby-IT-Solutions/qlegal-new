@@ -314,6 +314,8 @@ export function AppointmentMeetingContent({
 		readEnpNoShowKeepWaiting(appointmentId)
 	)
 	const [meetingSidebarTab, setMeetingSidebarTab] = React.useState("docs")
+	/** Avoid re-forcing Payment after the client leaves that tab during one extension request. */
+	const extensionPaymentTabPromptedRef = React.useRef(false)
 	const recordingStartRequestedRef = React.useRef(false)
 	const noShowPromptShownRef = React.useRef(false)
 	const noShowCancelStartedRef = React.useRef(false)
@@ -590,6 +592,21 @@ export function AppointmentMeetingContent({
 			(!apt?.bookingPaymentMethod && !sessionFeesSatisfied))
 	const showPaymentTab =
 		showClientPaymentTab || enpReviewsDirectExtensionPayment(isEnp, paymentStatus)
+	const extensionPayDue =
+		Boolean(paymentStatus?.extensionPaymentPending) ||
+		(paymentStatus?.extensionFeeOwedPhp ?? 0) > 0
+
+	React.useEffect(() => {
+		if (!extensionPayDue) {
+			extensionPaymentTabPromptedRef.current = false
+			return
+		}
+		if (!isClient || !showPaymentTab || extensionPaymentTabPromptedRef.current) return
+		extensionPaymentTabPromptedRef.current = true
+		setMeetingSidebarTab("payment")
+		toast.message("Settle ₱50 in the Payment tab to start the extra 30 minutes.")
+	}, [extensionPayDue, isClient, showPaymentTab])
+
 	const enbSigningQ = useMeetingEnbSigningStatusQuery(appointmentId, {
 		enabled: Boolean(payload?.sessionRoomId),
 	})
@@ -2280,6 +2297,11 @@ export function AppointmentMeetingContent({
 											paymentStatus={paymentStatus}
 											documentSigning={gatedDocumentSigning}
 											documentPlotting={documentPlotting}
+											onOpenPaymentTab={
+												showPaymentTab
+													? () => setMeetingSidebarTab("payment")
+													: undefined
+											}
 										/>
 									</TabsContent>
 									{showPaymentTab ? (

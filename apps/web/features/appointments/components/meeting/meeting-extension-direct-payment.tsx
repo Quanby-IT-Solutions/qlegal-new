@@ -114,12 +114,23 @@ export function MeetingExtensionDirectPayment({
 			{isClient && submitted ? (
 				<p className="text-muted-foreground text-xs leading-relaxed">
 					Proof sent{summary.referenceNo ? ` (reference ${summary.referenceNo})` : ""}. Waiting for
-					the notary to confirm.
+					the notary to confirm — the extra 30 minutes start only after they confirm.
 				</p>
 			) : null}
 
 			{isClient && !submitted ? (
-				<form className="space-y-3" onSubmit={e => void handleSubmit(e)} noValidate>
+				<form
+					className="space-y-3 rounded-md border border-foreground/15 bg-background p-3"
+					onSubmit={e => void handleSubmit(e)}
+					noValidate
+				>
+					<div className="space-y-1">
+						<p className="text-sm font-medium">Send proof of payment</p>
+						<p className="text-muted-foreground text-xs leading-relaxed">
+							Pay using the account details above, then enter your reference number and upload a
+							receipt or screenshot.
+						</p>
+					</div>
 					{summary.proofStatus === "rejected" ? (
 						<p className="text-destructive text-xs" role="alert">
 							{summary.rejectionReason ??
@@ -133,6 +144,7 @@ export function MeetingExtensionDirectPayment({
 							value={referenceNo}
 							onChange={e => setReferenceNo(e.target.value)}
 							maxLength={100}
+							placeholder="e.g. GCash reference"
 							disabled={uploading || submit.isPending}
 						/>
 					</div>
