@@ -231,6 +231,7 @@ import { bookingClientBelongsToMeeting } from "./lib/booking-client-in-split-chi
 import {
 	bookingQuoteCashAllowed,
 	bookingQuoteRequiresOnlinePayment,
+	bookingSettlesOutsidePlatform,
 	meetingBaseFeeSettledAsPaid,
 	meetingOnPlatformAmountDuePhp,
 	meetingStartRequiresOnlinePaymentCoverage,
@@ -4570,7 +4571,8 @@ export class AppointmentsService {
 			if (notarialFeePhp > 0) {
 				throw new ORPCError("BAD_REQUEST", { message: WAIVED_FEE_PLATFORM_BALANCE_MESSAGE })
 			}
-			return this.finalizeBookingQuoteAcceptance(row, null)
+			// Mark settled so mid-session fee edits cannot reopen payment on a pro bono quote.
+			return this.finalizeBookingQuoteAcceptance(row, "waived")
 		}
 
 		if (row.quotePaymentChannel === "billing_arrangement") {
@@ -4597,7 +4599,8 @@ export class AppointmentsService {
 		}
 
 		if (notarialFeePhp <= 0) {
-			return this.finalizeBookingQuoteAcceptance(row, null)
+			// ₱0 / pro bono acceptance still locks quote fees for the live session.
+			return this.finalizeBookingQuoteAcceptance(row, "waived")
 		}
 
 		const paymentMethod = input.paymentMethod
@@ -4845,7 +4848,7 @@ export class AppointmentsService {
 
 	private async finalizeBookingQuoteAcceptance(
 		row: typeof appointments.$inferSelect,
-		bookingPaymentMethod: "cash" | "online" | "billed" | null
+		bookingPaymentMethod: "cash" | "online" | "billed" | "waived" | null
 	): Promise<Appointment> {
 		if (row.status === "confirmed") {
 			this.enqueueQuotePaidQreditCharge(row.id)
@@ -7080,7 +7083,7 @@ export class AppointmentsService {
 				message: "Only the client for this appointment can view payment brands",
 			})
 		}
-		if (row.bookingPaymentMethod === "cash" || row.bookingPaymentMethod === "billed") {
+		if (bookingSettlesOutsidePlatform(row.bookingPaymentMethod)) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Session fees were paid when you accepted the booking quote",
 			})
@@ -7434,7 +7437,7 @@ export class AppointmentsService {
 				message: "The notary has not asked for another 30 minutes",
 			})
 		}
-		if (row.bookingPaymentMethod === "cash" || row.bookingPaymentMethod === "billed") {
+		if (bookingSettlesOutsidePlatform(row.bookingPaymentMethod)) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "This session settles the extra ₱50 with the notary directly in person",
 			})
@@ -8382,7 +8385,7 @@ export class AppointmentsService {
 		if (!row)
 			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
 
-		if (row.bookingPaymentMethod === "cash" || row.bookingPaymentMethod === "billed") {
+		if (bookingSettlesOutsidePlatform(row.bookingPaymentMethod)) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Session fees were paid when you accepted the booking quote",
 			})
@@ -8424,7 +8427,7 @@ export class AppointmentsService {
 				message: "Only the client for this appointment can simulate meeting payment",
 			})
 		}
-		if (row.bookingPaymentMethod === "cash" || row.bookingPaymentMethod === "billed") {
+		if (bookingSettlesOutsidePlatform(row.bookingPaymentMethod)) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Session fees were paid when you accepted the booking quote",
 			})

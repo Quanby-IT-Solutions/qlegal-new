@@ -19,9 +19,10 @@ export function consultationBookingHref(target: ConsultationBookingTarget): stri
 		upload: "1",
 		scheduledAt: target.scheduledAtIso,
 		purpose,
-		mode: "remote",
 	})
+	// Consultations are always remote. Notarization uploads let the client pick REN, IEN, or Hybrid.
 	if (purpose === "consultation") {
+		params.set("mode", "remote")
 		params.set(
 			"durationMinutes",
 			String(target.durationMinutes ?? DEFAULT_CONSULTATION_DURATION_MINUTES)

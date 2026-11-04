@@ -21,17 +21,18 @@ describe("consultation booking handoff", () => {
 				scheduledAt: target.scheduledAtIso,
 				upload: "1",
 				purpose: "notarization",
-				mode: "remote",
 			})
+			expect(bookingUrl.searchParams.has("mode")).toBe(false)
 		}
 	})
 
-	it("keeps consultation as the default and carries its duration", () => {
+	it("keeps consultation as the default and carries its duration and remote mode", () => {
 		const url = new URL(
 			consultationBookingHref({ ...target, durationMinutes: 60 }),
 			"https://qlegal.test"
 		)
 		expect(url.searchParams.get("purpose")).toBe("consultation")
 		expect(url.searchParams.get("durationMinutes")).toBe("60")
+		expect(url.searchParams.get("mode")).toBe("remote")
 	})
 })
