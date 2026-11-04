@@ -48,10 +48,13 @@ export class NotarioBillingController {
 	}
 
 	@Implement(v1.notarioBilling.reportPayment)
-	async reportPayment(@Session() session: UserSession) {
-		return implement(v1.notarioBilling.reportPayment).handler(async ({ input }) => {
+	async reportPayment(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.notarioBilling.reportPayment).handler(async ({ input, context }) => {
 			requireAuthSession(session)
-			await this.billing.reportPaymentToBilling(input.invoiceNumber)
+			await this.billing.reportPaymentToBilling(
+				resolveQlegalContext(context, session, req),
+				input.invoiceNumber
+			)
 			return { ok: true as const }
 		})
 	}

@@ -26,6 +26,8 @@ const ACT_OPTIONS: NotarialAttestationActType[] = [
 	"oath_affirmation",
 	"signature_witnessing",
 	"copy_certification",
+	"inspection_request",
+	"reproduction_request",
 ]
 
 const SESSION_OPTIONS: NotarialAttestationSessionMode[] = ["remote", "in_person", "hybrid"]

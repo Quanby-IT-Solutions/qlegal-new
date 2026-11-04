@@ -92,3 +92,38 @@ describe("PaymentsService.runSettlementCycle", () => {
 		jest.useRealTimers()
 	})
 })
+
+describe("PaymentsService.expireStalePendingIntents", () => {
+	let service: PaymentsService
+
+	beforeEach(() => {
+		jest.clearAllMocks()
+		service = new PaymentsService()
+	})
+
+	it("skips Quanby bank transfers (provider=external) in both reaper updates", async () => {
+		const { readFileSync } = await import("node:fs")
+		const { join } = await import("node:path")
+		const src = readFileSync(join(__dirname, "payments.service.ts"), "utf8")
+		const fn = src.slice(
+			src.indexOf("async expireStalePendingIntents"),
+			src.indexOf("async runSettlementCycle")
+		)
+		expect(fn).toContain('ne(paymentIntents.provider, "external")')
+		expect(fn.match(/ne\(paymentIntents\.provider, "external"\)/g)?.length).toBe(2)
+	})
+
+	it("sums cancelled pending and abandoned processing checkouts", async () => {
+		mockUpdateReturning([{ id: "pi-tlpe-stale" }])
+		mockUpdateReturning([{ id: "pi-tlpe-processing" }])
+
+		await expect(service.expireStalePendingIntents(24 * 60)).resolves.toBe(2)
+		expect(mockDb.update).toHaveBeenCalledTimes(2)
+	})
+
+	it("returns zero when nothing is stale", async () => {
+		mockUpdateReturning([])
+		mockUpdateReturning([])
+		await expect(service.expireStalePendingIntents(60)).resolves.toBe(0)
+	})
+})

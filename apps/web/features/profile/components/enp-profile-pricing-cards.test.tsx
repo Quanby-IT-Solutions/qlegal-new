@@ -34,6 +34,7 @@ describe("EnpNotarialActRatesCard", () => {
 
 		await user.click(screen.getByRole("button", { name: "Edit" }))
 		expect(screen.queryByLabelText(/Copy certification/i)).not.toBeInTheDocument()
+		expect(screen.getByLabelText(/Signature Witnessing/i)).toBeInTheDocument()
 
 		await user.type(screen.getByLabelText(/Acknowledgment/i), "500")
 		await user.click(screen.getByRole("button", { name: "Save" }))

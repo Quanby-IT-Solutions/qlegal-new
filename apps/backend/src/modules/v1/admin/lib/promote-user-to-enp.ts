@@ -68,7 +68,7 @@ export async function promoteUserToEnp(userId: string): Promise<{ created: boole
 		directoryBaseFeePhp: existingEnp?.directoryBaseFeePhp ?? 500,
 		directorySpecializations: existingEnp?.directorySpecializations?.length
 			? existingEnp.directorySpecializations
-			: ["acknowledgment", "jurat", "oath_affirmation"],
+			: ["acknowledgment", "jurat", "oath_affirmation", "signature_witnessing"],
 		directoryOfferedModes: existingEnp?.directoryOfferedModes?.length
 			? existingEnp.directoryOfferedModes
 			: ["remote", "in_person", "hybrid"],

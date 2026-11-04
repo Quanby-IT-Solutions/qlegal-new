@@ -4,8 +4,10 @@ export const NOTARIZATION_TYPE_OPTIONS = [
 	{ value: "acknowledgment", label: "Acknowledgment" },
 	{ value: "jurat", label: "Jurat" },
 	{ value: "oath_affirmation", label: "Oath / Affirmation" },
-	{ value: "copy_certification", label: "Copy Certification" },
 	{ value: "signature_witnessing", label: "Signature Witnessing" },
+	{ value: "copy_certification", label: "Certified True Copy" },
+	{ value: "inspection_request", label: "Inspection Request" },
+	{ value: "reproduction_request", label: "Reproduction Request" },
 ] as const
 
 export const SESSION_MODE_OPTIONS = [

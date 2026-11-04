@@ -4,11 +4,13 @@ import {
 	type IntegrationQreditService,
 	type IntegrationQreditUsageEnp,
 	type IntegrationQreditUsageItem,
+	type IntegrationQreditUsagePayment,
 } from "@repo/contracts"
 
 import { qreditChargeLabel } from "@/modules/v1/tokens/lib/qredit-charge-summary"
+import { BILLABLE_APPOINTMENT_STATUS } from "@/modules/v1/tokens/lib/qredit-usage-billable"
 
-export { BILLABLE_APPOINTMENT_STATUS } from "@/modules/v1/tokens/lib/qredit-usage-billable"
+export { BILLABLE_APPOINTMENT_STATUS }
 
 /** Ledger entry types that are Qredits an ENP spent on platform services. */
 export const QREDIT_USAGE_ENTRY_TYPES = [
@@ -316,6 +318,9 @@ export type QreditUsageItemRow = {
 	notarizationType: string | null
 	appointmentTitle: string | null
 	appointmentStatus: string | null
+	appointmentCancelledBy: "client" | "enp" | null
+	appointmentCancelReasonCode: string | null
+	appointmentDeclineReason: string | null
 	appointmentDurationMinutes: number | null
 	appointmentCompletedAt: Date | null
 	appointmentSignerCount: number | null
@@ -351,7 +356,91 @@ export function toQreditUsageEnp(row: QreditUsageEnpRow): IntegrationQreditUsage
 	}
 }
 
-export function mapQreditUsageItem(row: QreditUsageItemRow): IntegrationQreditUsageItem {
+/** A status filter asks for those sessions, so it must not be cancelled out by the ended-only rule. */
+export function includesUnfinishedSessions(input: {
+	includeUnfinished: boolean
+	appointmentStatus?: string
+}): boolean {
+	return input.includeUnfinished || input.appointmentStatus !== undefined
+}
+
+export type SessionPaymentIntentRow = {
+	id: string
+	amount: number
+	status: "succeeded" | "refunded"
+	refundedAt: Date | null
+	refundReason: string | null
+}
+
+export type SessionRefundAttemptRow = {
+	paymentIntentId: string
+	amountPhp: number
+	reason: string
+	createdAt: Date
+}
+
+export type SessionRefundRequestRow = {
+	paymentIntentId: string
+	status: "pending_approval" | "processing"
+}
+
+/** Folds a session's client payments and refunds into one figure for the billing system. */
+export function summarizeSessionPayment(
+	intents: SessionPaymentIntentRow[],
+	attempts: SessionRefundAttemptRow[],
+	requests: SessionRefundRequestRow[]
+): IntegrationQreditUsagePayment | null {
+	if (intents.length === 0) return null
+
+	const refundedOn = (intent: SessionPaymentIntentRow) => {
+		if (intent.status === "refunded") return intent.amount
+		const attempted = attempts
+			.filter(attempt => attempt.paymentIntentId === intent.id)
+			.reduce((sum, attempt) => sum + attempt.amountPhp, 0)
+		return Math.min(intent.amount, attempted)
+	}
+	const amountPhp = intents.reduce((sum, intent) => sum + intent.amount, 0)
+	const refundedPhp = intents.reduce((sum, intent) => sum + refundedOn(intent), 0)
+
+	const refunds = [
+		...attempts.map(attempt => ({ at: attempt.createdAt, reason: attempt.reason })),
+		...intents.flatMap(intent =>
+			intent.refundedAt ? [{ at: intent.refundedAt, reason: intent.refundReason }] : []
+		),
+	]
+	const latestRefund = refunds.toSorted((a, b) => b.at.getTime() - a.at.getTime())[0]
+
+	return {
+		status:
+			refundedPhp === 0 ? "paid" : refundedPhp < amountPhp ? "partially_refunded" : "refunded",
+		amountPhp,
+		refundedPhp,
+		refundedAt: latestRefund?.at.toISOString() ?? null,
+		refundReason: latestRefund?.reason ?? null,
+		openRefundRequestStatus: requests[0]?.status ?? null,
+	}
+}
+
+function mapQreditUsageBilling(row: QreditUsageItemRow): IntegrationQreditUsageItem["billing"] {
+	const billable = !row.appointmentId || row.appointmentStatus === BILLABLE_APPOINTMENT_STATUS
+	return { billable, excludedReason: billable ? null : row.appointmentStatus }
+}
+
+function mapQreditUsageCancellation(
+	row: QreditUsageItemRow
+): IntegrationQreditUsageItem["cancellation"] {
+	if (row.appointmentStatus !== "cancelled" && row.appointmentStatus !== "declined") return null
+	return {
+		cancelledBy: row.appointmentCancelledBy,
+		reasonCode: row.appointmentCancelReasonCode,
+		reason: row.appointmentDeclineReason,
+	}
+}
+
+export function mapQreditUsageItem(
+	row: QreditUsageItemRow,
+	payment: IntegrationQreditUsagePayment | null = null
+): IntegrationQreditUsageItem {
 	const qredits = qreditsConsumed(row.amountTokens)
 	const hasAppointment =
 		row.appointmentId && row.appointmentScheduledAt && row.sessionMode && row.appointmentPurpose
@@ -387,5 +476,8 @@ export function mapQreditUsageItem(row: QreditUsageItemRow): IntegrationQreditUs
 						: null,
 				}
 			: null,
+		billing: mapQreditUsageBilling(row),
+		cancellation: mapQreditUsageCancellation(row),
+		payment,
 	}
 }

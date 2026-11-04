@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import {
 	GetIntegrationEnpInputSchema,
+	IntegrationQreditUsagePaymentSchema,
 	ListIntegrationEnpsInputSchema,
 	ListIntegrationEnpsResultSchema,
 	ListIntegrationQreditUsageInputSchema,
@@ -75,9 +76,46 @@ describe("ListIntegrationQreditUsageInputSchema", () => {
 		).toThrow()
 	})
 
+	it("accepts a session status filter and rejects unknown statuses", () => {
+		expect(
+			ListIntegrationQreditUsageInputSchema.parse({ ...period, appointmentStatus: "cancelled" })
+				.appointmentStatus
+		).toBe("cancelled")
+		expect(() =>
+			ListIntegrationQreditUsageInputSchema.parse({ ...period, appointmentStatus: "nope" })
+		).toThrow()
+	})
+
 	it("accepts the KYC service filter", () => {
 		expect(ListIntegrationQreditUsageInputSchema.parse({ ...period, service: "KYC" }).service).toBe(
 			"KYC"
 		)
+	})
+})
+
+describe("IntegrationQreditUsagePaymentSchema", () => {
+	it("accepts a refunded session payment", () => {
+		const payment = {
+			status: "refunded",
+			amountPhp: 1500,
+			refundedPhp: 1500,
+			refundedAt: "2026-10-07T00:00:00.000Z",
+			refundReason: "Admin refund",
+			openRefundRequestStatus: null,
+		}
+		expect(IntegrationQreditUsagePaymentSchema.parse(payment)).toEqual(payment)
+	})
+
+	it("rejects an unknown payment status", () => {
+		expect(() =>
+			IntegrationQreditUsagePaymentSchema.parse({
+				status: "chargeback",
+				amountPhp: 1500,
+				refundedPhp: 0,
+				refundedAt: null,
+				refundReason: null,
+				openRefundRequestStatus: null,
+			})
+		).toThrow()
 	})
 })

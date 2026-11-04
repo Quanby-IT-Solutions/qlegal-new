@@ -75,6 +75,7 @@ import {
 } from "@/features/navigation/lib/navigation-layout-preference"
 import { clientNavItems, isNavItemActive, type NavItem } from "@/features/navigation/nav-config"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
+import { WhatsNewMenu } from "@/features/whats-new/components/whats-new-menu"
 
 interface ClientSidebarShellProps {
 	user: { name: string; email: string; image?: string | null } | null
@@ -380,6 +381,7 @@ export function ClientSidebarShell({
 							</span>
 							<div className="min-w-0 flex-1" />
 							<HeaderExpiryWarningIndicator />
+							<WhatsNewMenu />
 							<SiteNotificationsMenu />
 							<ThemeSwitcher />
 							{user ? (

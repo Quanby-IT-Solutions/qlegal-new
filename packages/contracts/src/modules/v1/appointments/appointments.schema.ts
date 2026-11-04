@@ -47,6 +47,8 @@ export const AppointmentNotarizationTypeEnum = z.enum([
 	"oath_affirmation",
 	"copy_certification",
 	"signature_witnessing",
+	"inspection_request",
+	"reproduction_request",
 ])
 
 export const AppointmentSessionModeEnum = z.enum(["remote", "in_person", "hybrid"])
@@ -111,7 +113,8 @@ export function quoteRequiresClientPayment(input: {
 export const AppointmentPurposeEnum = z.enum(["notarization", "consultation"])
 
 /** How a sent quote was settled. `billed` is a billing arrangement: nothing is due on the platform. */
-export const BookingPaymentMethodEnum = z.enum(["cash", "online", "billed"])
+/** How the client settled the accepted booking quote. `waived` = accepted ₱0 / pro bono. */
+export const BookingPaymentMethodEnum = z.enum(["cash", "online", "billed", "waived"])
 
 /** Online payment released when an ENP cancels — reusable on a future quote. */
 export const AppointmentReleasedPaymentCreditSchema = z.object({
@@ -333,6 +336,11 @@ export const ListAppointmentsInputSchema = PaginationInputSchema.extend({
 	includeDocumentReviewQuoteStaging: BooleanQueryParamSchema.optional(),
 	/** List appointments where the caller is the principal, even when the caller is an ENP. */
 	asPrincipal: BooleanQueryParamSchema.optional(),
+	/**
+	 * `newest` lists the latest schedule first (the mobile Sessions tab). Omitted, the list
+	 * keeps its earliest-schedule-first order, so existing callers are unchanged.
+	 */
+	order: z.enum(["oldest", "newest"]).optional(),
 })
 
 /** Per-status totals for inbox tabs (independent of the current page filter). */
@@ -861,10 +869,13 @@ export const FEE_REMARKS_REQUIRED_MESSAGE = "Enter remarks when the fee is ₱0.
 
 export const FEE_REMARKS_MAX_LENGTH = 500
 
-/** Preset notarial-book remarks when the ENP waives the fee. */
+/** Fixed notarial-book remark when a positive-fee quote uses billing arrangement. */
+export const NOTARIAL_FEE_RETAINER_REMARK =
+	"Included in a retainer with no separate notarial charge"
+
+/** Preset notarial-book remarks when the ENP waives the fee (₱0 lines only). */
 export const NOTARIAL_FEE_WAIVER_REASONS = [
 	"Pro bono or legal aid",
-	"Included in a retainer with no separate notarial charge",
 	"Professional or family courtesy",
 	"Re-notarization after the notary’s own error",
 ] as const

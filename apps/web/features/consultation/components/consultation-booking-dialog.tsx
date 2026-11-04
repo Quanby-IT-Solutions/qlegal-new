@@ -89,7 +89,7 @@ function ConsultationBookingDialogContent({
 								{isNotarization ? "Book a notarization" : "Book a consultation"}
 							</DialogTitle>
 							<DialogDescription>
-								Remote {isNotarization ? "notarization" : "consultation"} with{" "}
+								{isNotarization ? "Notarization" : "Remote consultation"} with{" "}
 								<span className="text-foreground font-medium">{selection.enpDisplayName}</span>
 							</DialogDescription>
 						</DialogHeader>

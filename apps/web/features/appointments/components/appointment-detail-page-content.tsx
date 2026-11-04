@@ -22,6 +22,12 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
+import {
+	Tooltip,
+	TooltipContent,
+	TooltipProvider,
+	TooltipTrigger,
+} from "@/core/components/ui/tooltip"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
 import {
@@ -311,17 +317,24 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 			) : null}
 			{showStartAction &&
 			((startMeetingLabel === "Start REN" && edstBlocksStartRen) || detailsBlockStartHybrid) ? (
-				<Button
-					type="button"
-					disabled
-					title={
-						detailsBlockStartHybrid
-							? VIEW_DETAILS_REVIEW_REQUIRED_TITLE
-							: EDST_SESSION_START_BLOCKED_TITLE
-					}
-				>
-					{startMeetingLabel}
-				</Button>
+				<TooltipProvider delay={150}>
+					<Tooltip>
+						<TooltipTrigger
+							render={
+								<span tabIndex={0}>
+									<Button type="button" disabled>
+										{startMeetingLabel}
+									</Button>
+								</span>
+							}
+						/>
+						<TooltipContent>
+							{detailsBlockStartHybrid
+								? VIEW_DETAILS_REVIEW_REQUIRED_TITLE
+								: EDST_SESSION_START_BLOCKED_TITLE}
+						</TooltipContent>
+					</Tooltip>
+				</TooltipProvider>
 			) : null}
 			{showStartAction &&
 			!((startMeetingLabel === "Start REN" && edstBlocksStartRen) || detailsBlockStartHybrid) ? (

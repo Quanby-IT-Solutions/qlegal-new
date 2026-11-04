@@ -1,4 +1,4 @@
-import type { AdminListQreditUsageResult, AdminQreditUsageSummaryResult } from "@repo/contracts"
+import type { AdminQreditUsageSummaryResult } from "@repo/contracts"
 
 function downloadBlob(blob: Blob, filename: string) {
 	const url = URL.createObjectURL(blob)
@@ -40,41 +40,5 @@ export function downloadAdminQreditUsageSummaryCsv(result: AdminQreditUsageSumma
 	downloadBlob(
 		new Blob([csv], { type: "text/csv;charset=utf-8" }),
 		`qredit-usage-by-enp-${result.period.preset}.csv`
-	)
-}
-
-export function downloadAdminQreditUsageItemsCsv(result: AdminListQreditUsageResult): void {
-	const header = [
-		"Billable at",
-		"Charged at",
-		"ENP",
-		"Email",
-		"Service",
-		"Charge",
-		"Qredits",
-		"Amount PHP",
-		"Postpaid Qredits",
-		"Workspace",
-		"Appointment",
-		"Client",
-	]
-	const rows = result.items.map(item => [
-		item.billableAt,
-		item.chargedAt,
-		item.enp.name,
-		item.enp.email,
-		item.service,
-		item.chargeLabel,
-		item.qredits,
-		item.amountPhp,
-		item.postpaidQredits,
-		item.workspace?.name ?? "",
-		item.appointment?.title ?? item.appointment?.id ?? "",
-		item.appointment?.client?.name ?? "",
-	])
-	const csv = [header, ...rows].map(row => row.map(csvEscape).join(",")).join("\n")
-	downloadBlob(
-		new Blob([csv], { type: "text/csv;charset=utf-8" }),
-		`qredit-usage-items-${result.period.preset}.csv`
 	)
 }

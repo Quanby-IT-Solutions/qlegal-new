@@ -83,6 +83,7 @@ import { enpNavItems, isNavItemActive, type NavItem } from "@/features/navigatio
 import { isLawyerAccount } from "@/features/profile/lib/account-role-badge"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
 import { RedeemVoucherDialog } from "@/features/vouchers/components/redeem-voucher-dialog"
+import { WhatsNewMenu } from "@/features/whats-new/components/whats-new-menu"
 
 interface EnpSidebarShellProps {
 	user: { name: string; email: string; image?: string | null } | null
@@ -443,6 +444,7 @@ export function EnpSidebarShell({
 							</span>
 							<div className="min-w-0 flex-1" />
 							<HeaderExpiryWarningIndicator />
+							<WhatsNewMenu />
 							<SiteNotificationsMenu />
 							<ThemeSwitcher />
 							{user ? <SidebarAccountMenu user={user} profile={profile} role="enp" /> : null}

@@ -31,17 +31,21 @@ describe("bookingQuoteCashAllowed", () => {
 })
 
 describe("bookingSettlesOutsidePlatform", () => {
-	it("treats cash and billed as settled outside the platform", () => {
+	it("treats cash, billed, and waived as settled outside the platform", () => {
 		expect(bookingSettlesOutsidePlatform("cash")).toBe(true)
 		expect(bookingSettlesOutsidePlatform("billed")).toBe(true)
+		expect(bookingSettlesOutsidePlatform("waived")).toBe(true)
 		expect(bookingSettlesOutsidePlatform("online")).toBe(false)
 		expect(bookingSettlesOutsidePlatform(null)).toBe(false)
 	})
 })
 
 describe("meetingOnPlatformAmountDuePhp", () => {
-	it("zeros on-platform due for billed retainers while keeping online charges", () => {
+	it("zeros on-platform due for billed retainers and waived quotes while keeping online charges", () => {
 		expect(meetingOnPlatformAmountDuePhp({ bookingPaymentMethod: "billed", chargePhp: 300 })).toBe(
+			0
+		)
+		expect(meetingOnPlatformAmountDuePhp({ bookingPaymentMethod: "waived", chargePhp: 300 })).toBe(
 			0
 		)
 		expect(meetingOnPlatformAmountDuePhp({ bookingPaymentMethod: "online", chargePhp: 300 })).toBe(
@@ -59,6 +63,18 @@ describe("meetingBaseFeeSettledAsPaid", () => {
 			meetingBaseFeeSettledAsPaid({
 				bookingPaymentMethod: "billed",
 				required: true,
+				amountDuePhp: 0,
+				tokenCreditAppliedPhp: 0,
+				intentSucceeded: false,
+			})
+		).toBe(true)
+	})
+
+	it("marks waived / pro bono quote acceptance as paid so fees stay locked", () => {
+		expect(
+			meetingBaseFeeSettledAsPaid({
+				bookingPaymentMethod: "waived",
+				required: false,
 				amountDuePhp: 0,
 				tokenCreditAppliedPhp: 0,
 				intentSucceeded: false,

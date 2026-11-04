@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import {
 	estimateSessionTokenCharge,
+	renMeetingExtraTimeQredits,
 	sessionParticipantRoles,
 } from "./session-token-charge-estimate.js"
 
@@ -209,6 +210,65 @@ describe("estimateSessionTokenCharge", () => {
 		expect(estimate.totalTokens).toBe(0)
 		expect(estimate.breakdown).toEqual([])
 		expect(estimate.meetingTimeNote).toBeNull()
+	})
+
+	it("does not charge REN extra time Qredits for the default 30 minutes", () => {
+		expect(renMeetingExtraTimeQredits(30)).toBe(0)
+		expect(renMeetingExtraTimeQredits(null)).toBe(0)
+		const estimate = estimateSessionTokenCharge({
+			expectedSessionSignerCount: 2,
+			documentCount: 1,
+			sessionMode: "remote",
+			appointmentPurpose: "notarization",
+			durationMinutes: 30,
+			enpUserId: "enp-1",
+		})
+		expect(estimate.totalTokens).toBe(2)
+		expect(estimate.breakdown.some(row => row.label.startsWith("Extra meeting time"))).toBe(false)
+	})
+
+	it("charges 1 REN extra time Qredit per 30 minutes beyond the first", () => {
+		expect(renMeetingExtraTimeQredits(60)).toBe(1)
+		expect(renMeetingExtraTimeQredits(90)).toBe(2)
+		const sixty = estimateSessionTokenCharge({
+			expectedSessionSignerCount: 2,
+			documentCount: 1,
+			sessionMode: "remote",
+			appointmentPurpose: "notarization",
+			durationMinutes: 60,
+			enpUserId: "enp-1",
+		})
+		const ninety = estimateSessionTokenCharge({
+			expectedSessionSignerCount: 2,
+			documentCount: 1,
+			sessionMode: "remote",
+			appointmentPurpose: "notarization",
+			durationMinutes: 90,
+			enpUserId: "enp-1",
+		})
+		expect(sixty.totalTokens).toBe(3)
+		expect(sixty.breakdown).toContainEqual({
+			label: "Extra meeting time (1 × 30 min) × 1 Qredit",
+			tokens: 1,
+		})
+		expect(ninety.totalTokens).toBe(4)
+		expect(ninety.breakdown).toContainEqual({
+			label: "Extra meeting time (2 × 30 min) × 1 Qredit",
+			tokens: 2,
+		})
+	})
+
+	it("does not charge REN extra time Qredits for in-person notarization", () => {
+		const estimate = estimateSessionTokenCharge({
+			expectedSessionSignerCount: 2,
+			documentCount: 1,
+			sessionMode: "in_person",
+			appointmentPurpose: "notarization",
+			durationMinutes: 90,
+			enpUserId: "enp-1",
+		})
+		expect(estimate.totalTokens).toBe(2)
+		expect(estimate.breakdown.some(row => row.label.startsWith("Extra meeting time"))).toBe(false)
 	})
 
 	it("charges 1 Qredit for default 30 min consultation (1 per 30 min)", () => {

@@ -25,13 +25,23 @@ import {
 	type GetIntegrationQreditUsageSummaryInput,
 	type IntegrationEnpProfile,
 	type IntegrationQreditService,
+	type IntegrationQreditUsagePayment,
 	type IntegrationQreditUsageSummaryResult,
 	type ListIntegrationEnpsInput,
 	type ListIntegrationEnpsResult,
 	type ListIntegrationQreditUsageInput,
 	type ListIntegrationQreditUsageResult,
 } from "@repo/contracts"
-import { appointments, clientTokenLedger, enpProfiles, subOrgs, users } from "@repo/db/schema"
+import {
+	appointments,
+	clientTokenLedger,
+	enpProfiles,
+	paymentIntents,
+	paymentRefundAttempts,
+	paymentRefundRequests,
+	subOrgs,
+	users,
+} from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 
@@ -42,13 +52,17 @@ import {
 } from "@/modules/v1/tokens/lib/qredit-usage-billable"
 
 import {
+	includesUnfinishedSessions,
 	mapQreditUsageItem,
 	QREDIT_USAGE_ENTRY_TYPES,
 	summarizeQreditUsage,
+	summarizeSessionPayment,
 	toQreditUsageEnp,
 	type QreditChargeGroupRow,
 	type QreditSessionGroupRow,
 	type QreditUsageItemRow,
+	type SessionPaymentIntentRow,
+	type SessionRefundRequestRow,
 } from "./lib/qredit-usage"
 
 /** Workspace the Qredits were spent in. */
@@ -91,6 +105,9 @@ const usageItemSelect = {
 	notarizationType: appointments.notarizationType,
 	appointmentTitle: appointments.title,
 	appointmentStatus: appointments.status,
+	appointmentCancelledBy: appointments.cancelledBy,
+	appointmentCancelReasonCode: appointments.cancelReasonCode,
+	appointmentDeclineReason: appointments.declineReason,
 	appointmentDurationMinutes: appointments.durationMinutes,
 	appointmentCompletedAt: appointments.enbSigningCompletedAt,
 	appointmentSignerCount: appointments.expectedSessionSignerCount,
@@ -288,8 +305,12 @@ export class ExternalApiService {
 	): Promise<ListIntegrationQreditUsageResult> {
 		const page = input.page ?? 0
 		const limit = input.limit ?? 100
-		const filters = this.buildQreditUsageFilters(input)
+		const filters = this.buildQreditUsageFilters({
+			...input,
+			includeUnfinished: includesUnfinishedSessions(input),
+		})
 		if (input.service) filters.push(qreditServiceFilter(input.service))
+		if (input.appointmentStatus) filters.push(eq(appointments.status, input.appointmentStatus))
 		const where = and(...filters)
 
 		const [totalRow] = await withQreditUsageJoins(
@@ -304,13 +325,91 @@ export class ExternalApiService {
 			.limit(limit)
 			.offset(page * limit)
 
+		const appointmentIds = rows.flatMap(row => (row.appointmentId ? [row.appointmentId] : []))
+		const payments = await this.loadSessionPayments(appointmentIds)
+
 		return {
 			phpPerQredit: TOKEN_PHP_PER_TOKEN,
-			items: rows.map(row => mapQreditUsageItem(row as QreditUsageItemRow)),
+			items: rows.map(row =>
+				mapQreditUsageItem(
+					row as QreditUsageItemRow,
+					row.appointmentId ? (payments.get(row.appointmentId) ?? null) : null
+				)
+			),
 			total: Number(totalRow?.total ?? 0),
 			page,
 			limit,
 		}
+	}
+
+	/** Client session payments and their refunds, keyed by appointment. */
+	private async loadSessionPayments(
+		appointmentIds: string[]
+	): Promise<Map<string, IntegrationQreditUsagePayment>> {
+		const payments = new Map<string, IntegrationQreditUsagePayment>()
+		if (appointmentIds.length === 0) return payments
+
+		const intents = await db
+			.select({
+				id: paymentIntents.id,
+				appointmentId: paymentIntents.appointmentId,
+				amount: paymentIntents.amount,
+				status: paymentIntents.status,
+				refundedAt: paymentIntents.refundedAt,
+				refundReason: paymentIntents.refundReason,
+			})
+			.from(paymentIntents)
+			.where(
+				and(
+					inArray(paymentIntents.appointmentId, [...new Set(appointmentIds)]),
+					eq(paymentIntents.purpose, "meeting_session"),
+					inArray(paymentIntents.status, ["succeeded", "refunded"])
+				)
+			)
+		if (intents.length === 0) return payments
+
+		const intentIds = intents.map(intent => intent.id)
+		const [attempts, requests] = await Promise.all([
+			db
+				.select({
+					paymentIntentId: paymentRefundAttempts.paymentIntentId,
+					amountPhp: paymentRefundAttempts.amountPhp,
+					reason: paymentRefundAttempts.reason,
+					createdAt: paymentRefundAttempts.createdAt,
+				})
+				.from(paymentRefundAttempts)
+				.where(
+					and(
+						inArray(paymentRefundAttempts.paymentIntentId, intentIds),
+						eq(paymentRefundAttempts.status, "succeeded")
+					)
+				),
+			db
+				.select({
+					paymentIntentId: paymentRefundRequests.paymentIntentId,
+					status: paymentRefundRequests.status,
+				})
+				.from(paymentRefundRequests)
+				.where(
+					and(
+						inArray(paymentRefundRequests.paymentIntentId, intentIds),
+						inArray(paymentRefundRequests.status, ["pending_approval", "processing"])
+					)
+				),
+		])
+
+		for (const appointmentId of new Set(intents.map(intent => intent.appointmentId))) {
+			if (!appointmentId) continue
+			const own = intents.filter(intent => intent.appointmentId === appointmentId)
+			const ownIds = new Set(own.map(intent => intent.id))
+			const summary = summarizeSessionPayment(
+				own as SessionPaymentIntentRow[],
+				attempts.filter(attempt => ownIds.has(attempt.paymentIntentId)),
+				requests.filter(request => ownIds.has(request.paymentIntentId)) as SessionRefundRequestRow[]
+			)
+			if (summary) payments.set(appointmentId, summary)
+		}
+		return payments
 	}
 
 	async getQreditUsageSummary(
