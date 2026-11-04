@@ -58,7 +58,14 @@ export function useSignOutMutation() {
 		mutationFn: async () => {
 			const result = await authClient.signOut()
 			if (result.error) {
-				throw new Error(result.error.message || "Failed to sign out")
+				// A 401/403 means the server session is already gone — which is the goal
+				// state of signing out. onSettled clears local state either way.
+				if (isUnauthorizedQueryError(result.error)) {
+					return result
+				}
+				throw Object.assign(new Error(result.error.message || "Failed to sign out"), {
+					status: result.error.status,
+				})
 			}
 			return result
 		},
