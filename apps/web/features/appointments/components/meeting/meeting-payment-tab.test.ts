@@ -2,43 +2,46 @@ import { describe, expect, it } from "vitest"
 
 import { clientPaysRenExtension, enpReviewsDirectExtensionPayment } from "./meeting-payment-tab"
 
-const direct = {
+const pending = {
 	required: true,
 	extensionPaymentPending: true,
 	extensionFeeOwedPhp: 50,
-	paymentProvider: "external",
-	externalPayment: { proofStatus: "submitted" },
+	paymentProvider: "tlpe",
+	externalPayment: null,
 } as never
 
 describe("enpReviewsDirectExtensionPayment", () => {
-	it("gives the notary the tab while a direct extension payment is open", () => {
-		expect(enpReviewsDirectExtensionPayment(true, direct)).toBe(true)
+	it("shows the Payment tab while an extension is pending, before the client picks a channel", () => {
+		expect(enpReviewsDirectExtensionPayment(true, pending)).toBe(true)
 	})
 
-	it("gives the notary the tab for an open cash extension payment", () => {
+	it("shows the tab for an open cash or external extension payment", () => {
 		expect(
-			enpReviewsDirectExtensionPayment(
-				true,
-				{
-					...direct,
-					paymentProvider: "cash",
-					externalPayment: null,
-				} as never
-			)
+			enpReviewsDirectExtensionPayment(true, {
+				...pending,
+				paymentProvider: "cash",
+			} as never)
+		).toBe(true)
+		expect(
+			enpReviewsDirectExtensionPayment(true, {
+				...pending,
+				paymentProvider: "external",
+				externalPayment: { proofStatus: "submitted" },
+			} as never)
 		).toBe(true)
 	})
 
 	it("never for the client, whose tab has its own rule", () => {
-		expect(enpReviewsDirectExtensionPayment(false, direct)).toBe(false)
+		expect(enpReviewsDirectExtensionPayment(false, pending)).toBe(false)
 	})
 
-	it("not before the client chooses direct, and not for other channels", () => {
-		const pick = (over: object) => ({ ...(direct as object), ...over }) as never
-		expect(enpReviewsDirectExtensionPayment(true, pick({ externalPayment: null }))).toBe(false)
-		expect(enpReviewsDirectExtensionPayment(true, pick({ paymentProvider: "tlpe" }))).toBe(false)
-		expect(enpReviewsDirectExtensionPayment(true, pick({ extensionPaymentPending: false, extensionFeeOwedPhp: 0 }))).toBe(
-			false
-		)
+	it("hides when nothing is owed or pending", () => {
+		expect(
+			enpReviewsDirectExtensionPayment(true, {
+				extensionPaymentPending: false,
+				extensionFeeOwedPhp: 0,
+			} as never)
+		).toBe(false)
 	})
 
 	it("not while the status is loading", () => {
@@ -70,6 +73,6 @@ describe("clientPaysRenExtension", () => {
 	})
 
 	it("never for the notary", () => {
-		expect(clientPaysRenExtension(false, direct)).toBe(false)
+		expect(clientPaysRenExtension(false, pending)).toBe(false)
 	})
 })
