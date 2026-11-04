@@ -111,7 +111,8 @@ import {
 	type DocumentReviewRequest as ReviewRequest,
 } from "../api/document-review.hooks"
 import { clientRequestedScheduleSentence } from "../lib/client-requested-time"
-import { NOTARIZATION_TYPE_OPTIONS } from "../lib/constants"
+import { signingModesAllowedForNotarialAct } from "../lib/notarial-category"
+import { NotarialCategoryField } from "./notarial-category-field"
 import {
 	clampConsultationDurationMinutes,
 	CONSULTATION_DURATION_MAX_MINUTES,
@@ -376,7 +377,7 @@ export function SendReviewQuoteDialog({
 				: undefined
 		const isConsultation = (request.appointmentPurpose ?? "notarization") === "consultation"
 		const rates = JSON.parse(actRatesKey) as NotarialActRates
-		const initialAct = (request.notarizationType ?? defaultAct) as NotarizationType
+		const fallbackAct = (request.notarizationType ?? defaultAct) as NotarizationType
 		setLines(
 			request.files
 				.filter(f => !f.removedAt && !f.removedReason?.trim())
@@ -392,7 +393,12 @@ export function SendReviewQuoteDialog({
 							: clientDocumentType
 								? DOCUMENT_INSTRUMENT_OTHER_VALUE
 								: "")
-					const signingMode = f.clientSigningMode ?? f.signingMode ?? "live"
+					const initialAct = (f.notarizationType ?? fallbackAct) as NotarizationType
+					const allowedModes = signingModesAllowedForNotarialAct(initialAct)
+					const requestedSigningMode = f.clientSigningMode ?? f.signingMode ?? "live"
+					const signingMode: SigningMode = allowedModes.includes(requestedSigningMode)
+						? requestedSigningMode
+						: (allowedModes[0] ?? "live")
 					const derivedRoles = f.clientSigningDetails
 						? sessionSignerRolesFromDocumentSigning({
 								mode: signingMode,
@@ -1325,73 +1331,65 @@ export function SendReviewQuoteDialog({
 																</div>
 															</div>
 															{!isConsultationQuote ? (
-																<div className="space-y-2">
-																	<Label>Notarial act</Label>
-																	<Select
-																		value={line.notarizationType}
-																		onValueChange={v => {
-																			const act = v as NotarizationType
-																			const rate = notarialActRateFor(actRates, act)
-																			const nextSigningMode: SigningMode = line.signingMode
-																			const scheduledAt =
-																				line.sessionSignerSlots[0]?.scheduledAt ||
-																				new Date().toISOString()
-																			const nextEdstCount = Math.max(
-																				line.edstCount,
-																				minEdstCountForNotarialAct(act)
-																			)
-																			patchLine(line.fileObjectId, {
-																				notarizationType: act,
-																				signingMode: nextSigningMode,
-																				sessionSignerSlots: alignLiveSlotsToHybridParticipants(
-																					migrateSessionSignerSlotsToSigningMode(
-																						line.sessionSignerSlots,
-																						nextSigningMode,
-																						scheduledAt
-																					),
+																<NotarialCategoryField
+																	idPrefix={`rq-notarial-${line.fileObjectId}`}
+																	value={line.notarizationType}
+																	allowedTypes={actOptions}
+																	disabled={sendPending}
+																	optionLabel={(act, label) => {
+																		const rate = notarialActRateFor(actRates, act)
+																		return rate !== null
+																			? `${label} · ${formatPhpLabel(rate)}`
+																			: label
+																	}}
+																	onChange={act => {
+																		const rate = notarialActRateFor(actRates, act)
+																		const allowedModes = signingModesAllowedForNotarialAct(act)
+																		const nextSigningMode: SigningMode = allowedModes.includes(
+																			line.signingMode
+																		)
+																			? line.signingMode
+																			: (allowedModes[0] ?? "live")
+																		const scheduledAt =
+																			line.sessionSignerSlots[0]?.scheduledAt ||
+																			new Date().toISOString()
+																		const nextEdstCount = Math.max(
+																			line.edstCount,
+																			minEdstCountForNotarialAct(act)
+																		)
+																		patchLine(line.fileObjectId, {
+																			notarizationType: act,
+																			signingMode: nextSigningMode,
+																			sessionSignerSlots: alignLiveSlotsToHybridParticipants(
+																				migrateSessionSignerSlotsToSigningMode(
+																					line.sessionSignerSlots,
 																					nextSigningMode,
-																					hybridParticipants
+																					scheduledAt
 																				),
-																				...(nextSigningMode !== line.signingMode
-																					? { signingStatusConfirmed: false }
-																					: {}),
-																				...(nextEdstCount !== line.edstCount
-																					? { edstCount: nextEdstCount }
-																					: {}),
-																				...(rate !== null
-																					? {
-																							feePhp: String(
-																								seedQuotedFeePhp(
-																									rate,
-																									nextEdstCount > 0
-																										? parseEdstAmountPhp(line.edstAmountPhp)
-																										: 0
-																								)
-																							),
-																						}
-																					: {}),
-																			})
-																		}}
-																	>
-																		<SelectTrigger className="w-full">
-																			{NOTARIZATION_TYPE_LABELS[line.notarizationType]}
-																		</SelectTrigger>
-																		<SelectContent>
-																			{NOTARIZATION_TYPE_OPTIONS.filter(o =>
-																				actOptions.includes(o.value)
-																			).map(t => {
-																				const rate = notarialActRateFor(actRates, t.value)
-																				return (
-																					<SelectItem key={t.value} value={t.value}>
-																						{rate !== null
-																							? `${t.label} · ${formatPhpLabel(rate)}`
-																							: t.label}
-																					</SelectItem>
-																				)
-																			})}
-																		</SelectContent>
-																	</Select>
-																</div>
+																				nextSigningMode,
+																				hybridParticipants
+																			),
+																			...(nextSigningMode !== line.signingMode
+																				? { signingStatusConfirmed: false }
+																				: {}),
+																			...(nextEdstCount !== line.edstCount
+																				? { edstCount: nextEdstCount }
+																				: {}),
+																			...(rate !== null
+																				? {
+																						feePhp: String(
+																							seedQuotedFeePhp(
+																								rate,
+																								nextEdstCount > 0
+																									? parseEdstAmountPhp(line.edstAmountPhp)
+																									: 0
+																							)
+																						),
+																					}
+																				: {}),
+																		})
+																	}}
+																/>
 															) : null}
 															<div className="space-y-2">
 																<Label htmlFor={`rq-fee-${line.fileObjectId}`}>
@@ -1430,9 +1428,13 @@ export function SendReviewQuoteDialog({
 																<QuoteSigningModeField
 																	idPrefix={`rq-signing-${line.fileObjectId}`}
 																	value={line.signingMode}
+																	allowedModes={signingModesAllowedForNotarialAct(
+																		line.notarizationType
+																	)}
 																	onChange={signingMode =>
 																		patchLine(line.fileObjectId, {
 																			signingMode,
+																			signingStatusConfirmed: false,
 																			sessionSignerSlots: alignLiveSlotsToHybridParticipants(
 																				migrateSessionSignerSlotsToSigningMode(
 																					line.sessionSignerSlots,

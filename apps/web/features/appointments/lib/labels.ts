@@ -16,8 +16,10 @@ export const NOTARIZATION_TYPE_LABELS: Record<Appointment["notarizationType"], s
 	acknowledgment: "Acknowledgment",
 	jurat: "Jurat",
 	oath_affirmation: "Oath / Affirmation",
-	copy_certification: "Copy Certification",
 	signature_witnessing: "Signature Witnessing",
+	copy_certification: "Certified True Copy",
+	inspection_request: "Inspection Request",
+	reproduction_request: "Reproduction Request",
 }
 
 /** Header / menu CTA to open ENB signing in a live meeting. */
@@ -25,8 +27,10 @@ export const ENB_SIGN_ACTION_LABELS: Record<Appointment["notarizationType"], str
 	acknowledgment: "Sign Acknowledgement",
 	jurat: "Sign Jurat",
 	oath_affirmation: "Sign Oath / Affirmation",
-	copy_certification: "Sign Copy Certification",
 	signature_witnessing: "Sign Signature Witnessing",
+	copy_certification: "Sign Certified True Copy",
+	inspection_request: "Sign Inspection Request",
+	reproduction_request: "Sign Reproduction Request",
 }
 
 export function enbSignActionLabel(

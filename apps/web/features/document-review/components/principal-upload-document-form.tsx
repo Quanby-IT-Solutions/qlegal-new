@@ -549,6 +549,7 @@ export function PrincipalUploadDocumentForm({
 								}
 							: {}),
 						purposeOfNotarization: details.purposeOfNotarization.trim(),
+						notarizationType: details.notarizationType,
 						signingDetails: uploadDraftToSigningDetails(draftFor(doc.fileObjectId), uploader),
 					}
 				}),

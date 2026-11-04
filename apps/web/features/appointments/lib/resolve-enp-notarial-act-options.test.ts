@@ -8,8 +8,10 @@ describe("resolveEnpNotarialActOptions", () => {
 			"acknowledgment",
 			"jurat",
 			"oath_affirmation",
-			"copy_certification",
 			"signature_witnessing",
+			"copy_certification",
+			"inspection_request",
+			"reproduction_request",
 		])
 	})
 

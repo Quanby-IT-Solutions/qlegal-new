@@ -12,7 +12,14 @@ export const QUOTE_SIGNING_MODE_LABELS: Record<SigningMode, string> = {
 export const CLIENT_SIGNING_STATUS_HEADING = "Client signing status"
 
 export const CLIENT_SIGNING_STATUS_CONFIRM_LABEL =
-	"I confirm this client signing status is correct."
+	"I Confirm that I have corrected the Client Signing Status"
+
+export const CLIENT_SIGNING_STATUS_INSTRUCTIONS_TITLE = "Client Signing Status – Instructions"
+
+export const CLIENT_SIGNING_STATUS_INSTRUCTIONS = [
+	"The Electronic Notary Public (ENP) will review your signing status and verify whether the selected document type is correct. If a correction is needed, the ENP will update the document type accordingly.",
+	"Once your payment is confirmed, the ENP may upload the corrected document for your review and signature. After signing, the document can proceed to notarization.",
+] as const
 
 const OPTIONS: { value: SigningMode; label: string; description: string }[] = [
 	{
@@ -32,17 +39,35 @@ export function QuoteSigningModeField({
 	value,
 	onChange,
 	disabled,
+	allowedModes,
+	showInstructions = true,
 }: {
 	idPrefix?: string
 	value: SigningMode
 	onChange: (next: SigningMode) => void
 	disabled?: boolean
+	/** When set (e.g. Jurat → live only), other modes are hidden. */
+	allowedModes?: readonly SigningMode[]
+	showInstructions?: boolean
 }) {
+	const modes = allowedModes?.length ? new Set(allowedModes) : null
+	const visibleOptions = OPTIONS.filter(option => (modes ? modes.has(option.value) : true))
+
 	return (
 		<div className="space-y-2">
 			<p className="text-sm font-medium">{CLIENT_SIGNING_STATUS_HEADING}</p>
+			{showInstructions ? (
+				<div className="bg-muted/40 space-y-1.5 rounded-lg border px-3 py-2.5">
+					<p className="text-sm font-medium">{CLIENT_SIGNING_STATUS_INSTRUCTIONS_TITLE}</p>
+					{CLIENT_SIGNING_STATUS_INSTRUCTIONS.map(paragraph => (
+						<p key={paragraph.slice(0, 32)} className="text-muted-foreground text-xs leading-relaxed">
+							{paragraph}
+						</p>
+					))}
+				</div>
+			) : null}
 			<div className="grid gap-2 sm:grid-cols-2">
-				{OPTIONS.map(option => {
+				{visibleOptions.map(option => {
 					const selected = value === option.value
 					const optionDisabled = disabled
 					return (

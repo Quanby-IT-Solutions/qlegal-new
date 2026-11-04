@@ -387,6 +387,8 @@ type MeetingNotarizationType =
 	| "oath_affirmation"
 	| "copy_certification"
 	| "signature_witnessing"
+	| "inspection_request"
+	| "reproduction_request"
 
 type GetSigningScreenShareStatusInput = V1Inputs["appointment"]["getSigningScreenShareStatus"]
 type AcknowledgeSigningScreenShareInput = V1Inputs["appointment"]["acknowledgeSigningScreenShare"]
@@ -406,6 +408,8 @@ function resolveMeetingNotarizationType(value: string | null | undefined): Meeti
 		case "oath_affirmation":
 		case "copy_certification":
 		case "signature_witnessing":
+		case "inspection_request":
+		case "reproduction_request":
 			return snake
 		default:
 			return "acknowledgment"
@@ -6600,6 +6604,8 @@ export class AppointmentsService {
 		if (intent.status === "succeeded") {
 			await this.healOnlineBookingPaymentSideEffects(appointmentId, clientUserId, enpUserId)
 			await this.maybeGrantRenMeetingExtension(intent, clientUserId, enpUserId)
+			// Delivery may have been deferred at notarization until session fees settled.
+			await this.scheduleNotarizedPdfDeliveryForMeeting(appointmentId, enpUserId)
 			return intent
 		}
 
@@ -6619,6 +6625,8 @@ export class AppointmentsService {
 		this.emitMeetingPaymentUpdated(appointmentId, clientUserId, enpUserId)
 		await this.healOnlineBookingPaymentSideEffects(appointmentId, clientUserId, enpUserId)
 		await this.maybeGrantRenMeetingExtension(finalRow, clientUserId, enpUserId)
+		// Clients were Docs-locked until this payment; email the sealed PDF now that View unlocks.
+		await this.scheduleNotarizedPdfDeliveryForMeeting(appointmentId, enpUserId)
 		return finalRow
 	}
 

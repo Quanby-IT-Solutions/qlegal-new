@@ -50,7 +50,7 @@ describe("NotarizationRequestDetailsStep document type", () => {
 		const user = userEvent.setup()
 		render(<Harness showErrors />)
 
-		fireEvent.change(screen.getByLabelText("Purpose of notarization"), {
+		fireEvent.change(screen.getByLabelText("Purpose of notarization or notarial request"), {
 			target: { value: "Bank requirement" },
 		})
 		await user.click(screen.getByRole("combobox", { name: "Document type" }))
