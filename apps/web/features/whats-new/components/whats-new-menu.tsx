@@ -9,7 +9,7 @@ import { format } from "date-fns"
 import { Popover, PopoverContent, PopoverTrigger } from "@/core/components/ui/popover"
 import { cn } from "@/core/lib/utils"
 
-import { latestWhatsNewId, WHATS_NEW_ENTRIES } from "../lib/whats-new-entries"
+import { latestWhatsNewId, WHATS_NEW_ENTRIES, whatsNewReleases } from "../lib/whats-new-entries"
 import { lastSeenWhatsNewId, markWhatsNewSeen } from "../lib/whats-new-seen"
 
 /**
@@ -66,21 +66,30 @@ export function WhatsNewMenu({ triggerClassName }: { triggerClassName?: string }
 					<h2 className="text-sm font-semibold">What’s new</h2>
 				</header>
 				<ul className="max-h-96 overflow-y-auto">
-					{WHATS_NEW_ENTRIES.map(entry => (
-						<li key={entry.id} className="border-border border-t px-4 py-3">
+					{whatsNewReleases().map(release => (
+						<li key={release.date} className="border-border border-t px-4 py-3">
+							{/* The release label is the ship date — the platform "version" users can reason about. */}
 							<p className="text-muted-foreground text-[0.6875rem] font-medium tracking-wide uppercase">
-								{format(new Date(entry.date), "MMM d, yyyy")}
+								Release · {format(new Date(release.date), "MMM d, yyyy")}
 							</p>
-							<p className="mt-0.5 text-sm font-semibold">{entry.title}</p>
-							<p className="text-muted-foreground mt-1 text-sm leading-relaxed">{entry.body}</p>
-							{entry.href ? (
-								<Link
-									href={entry.href}
-									className="text-primary mt-1.5 inline-block text-sm font-medium underline-offset-2 hover:underline"
-								>
-									{entry.linkLabel ?? "Take a look"}
-								</Link>
-							) : null}
+							<ul className="mt-0.5 space-y-3">
+								{release.entries.map(entry => (
+									<li key={entry.id}>
+										<p className="text-sm font-semibold">{entry.title}</p>
+										<p className="text-muted-foreground mt-1 text-sm leading-relaxed">
+											{entry.body}
+										</p>
+										{entry.href ? (
+											<Link
+												href={entry.href}
+												className="text-primary mt-1.5 inline-block text-sm font-medium underline-offset-2 hover:underline"
+											>
+												{entry.linkLabel ?? "Take a look"}
+											</Link>
+										) : null}
+									</li>
+								))}
+							</ul>
 						</li>
 					))}
 				</ul>
