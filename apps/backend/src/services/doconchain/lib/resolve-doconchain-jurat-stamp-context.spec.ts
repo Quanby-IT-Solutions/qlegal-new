@@ -42,4 +42,12 @@ describe("resolve-doconchain-jurat-stamp-context IEN file fork", () => {
 			/apptDoc\?\.edstCount \?\? reviewDoc\?\.edstCount \?\? reviewViaQuicksign\?\.edstCount/
 		)
 	})
+
+	it("lists principals and witnesses on the certificate (not only affiants)", () => {
+		expect(source).toMatch(
+			/inArray\(meetingSignatureRequests\.signerRole, \["principal", "witness"\]\)/
+		)
+		expect(source).toMatch(/inArray\(quicksignSigners\.role, \["principal", "witness"\]\)/)
+		expect(source).not.toMatch(/Affiants only — witnesses and the ENP are not listed/)
+	})
 })

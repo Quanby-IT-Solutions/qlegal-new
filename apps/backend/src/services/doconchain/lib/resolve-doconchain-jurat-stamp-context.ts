@@ -298,7 +298,11 @@ async function withUserIdsByEmail(
 	}))
 }
 
-/** Affiants only — witnesses and the ENP are not listed on the jurat certificate. */
+/**
+ * Party signers on the notarial certificate table: principals and witnesses.
+ * Includes an ENP when they were invited as a party signer (principal/witness).
+ * The session notary (`notary` role) stays on the seal block, not this table.
+ */
 async function loadSignerCandidates(args: {
 	fileObjectId: string
 	appointmentId: string | null
@@ -314,7 +318,7 @@ async function loadSignerCandidates(args: {
 				and(
 					eq(meetingSignatureRequests.appointmentId, args.appointmentId),
 					eq(meetingSignatureRequests.documentFileObjectId, args.fileObjectId),
-					eq(meetingSignatureRequests.signerRole, "principal")
+					inArray(meetingSignatureRequests.signerRole, ["principal", "witness"])
 				)
 			)
 			.orderBy(asc(meetingSignatureRequests.signingOrder))
@@ -332,7 +336,7 @@ async function loadSignerCandidates(args: {
 			.where(
 				and(
 					eq(quicksignSigners.projectId, args.quicksignProjectId),
-					eq(quicksignSigners.role, "principal")
+					inArray(quicksignSigners.role, ["principal", "witness"])
 				)
 			)
 			.orderBy(asc(quicksignSigners.sequenceOrder))
@@ -589,8 +593,8 @@ async function loadSessionPaidAt(appointmentId: string | null): Promise<Date | n
 }
 
 /**
- * Per-instrument data for the DocOnChain Affidavit with Jurat certificate: affiants with
- * competent evidence of identity, where/when the ENP notarized, and attached BIR eDST.
+ * Per-instrument data for the DocOnChain notarial certificate: party signers (principals and
+ * witnesses) with competent evidence of identity, where/when the ENP notarized, and BIR eDST.
  */
 export async function resolveDoconchainJuratStampContext(args: {
 	enpUserId: string

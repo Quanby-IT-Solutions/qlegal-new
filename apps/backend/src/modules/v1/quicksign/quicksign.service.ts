@@ -1540,7 +1540,10 @@ export class QuicksignService {
 					logContext: "quicksign.createProject",
 					stampLayout: (input.signingMode ?? "live") === "pre_signed" ? "presigned" : "live",
 					signingMode: input.signingMode ?? "live",
-					pendingAffiants: input.signer ? [input.signer] : undefined,
+					pendingAffiants: [
+						...(input.signer ? [input.signer] : []),
+						...(input.witnesses ?? []),
+					],
 					documentPassword: input.documentPassword,
 					activeContext: ctx.activeContext,
 				}
