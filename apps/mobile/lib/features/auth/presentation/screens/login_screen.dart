@@ -204,6 +204,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         _failureTitle = title;
         _failureBody = message;
       });
+      // MQA-13 finding A: on iOS the keyboard stayed open over the reason and the Sign in
+      // button. Close it so the reason drawn on the form is actually in view.
+      FocusScope.of(context).unfocus();
       // SF-29: the second failure of the same step brings help without being asked for.
       ref.read(supportContextControllerProvider.notifier).recordFailure(_step);
     } else {

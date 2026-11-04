@@ -79,6 +79,19 @@ void main() {
       );
     });
 
+    testWidgets('a refused sign-in closes the keyboard so the reason is seen', (
+      WidgetTester tester,
+    ) async {
+      // MQA-13 finding A (iOS, 2026-11-04): after a refused sign-in the keyboard stayed
+      // open over the reason and the Sign in button, so the user saw half a sentence and
+      // no way to try again. The reason is drawn on the form (`WN-125`); it only helps if
+      // the keyboard is out of its way.
+      await attempt(tester, FailureKind.unauthorized);
+
+      expect(find.text("That didn't match"), findsOneWidget);
+      expect(tester.testTextInput.isVisible, isFalse);
+    });
+
     testWidgets('every refusal reads the same, whatever was wrong with it', (
       WidgetTester tester,
     ) async {
