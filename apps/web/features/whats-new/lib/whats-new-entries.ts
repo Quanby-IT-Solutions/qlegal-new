@@ -3,7 +3,7 @@ import type { Route } from "next"
 export interface WhatsNewEntry {
 	/** Stable and unique; the seen watermark stores the newest one, so never reuse or rename. */
 	id: string
-	/** The day the change reached production, as yyyy-MM-dd. */
+	/** The day the change reached production, as yyyy-MM-dd. Entries sharing a date render as one release. */
 	date: string
 	title: string
 	body: string
@@ -12,38 +12,57 @@ export interface WhatsNewEntry {
 	linkLabel?: string
 }
 
+export interface WhatsNewRelease {
+	date: string
+	entries: WhatsNewEntry[]
+}
+
 /**
  * The in-app changelog, newest first — the megaphone in the header reads from here.
  *
- * Add an entry in the same PR as a user-visible change; entries are plain copy for principals
- * and ENPs, not commit messages. The newest entry's id is the unread watermark, so prepend new
- * entries rather than editing old ones in place.
+ * The bar for an entry: a user might *notice the change and wonder*, or would otherwise miss a
+ * new capability. Copy fixes, bug fixes restoring intended behavior, and internal work stay
+ * out — a changelog that logs every tweak trains users to ignore the dot. Entries are plain
+ * copy for principals and ENPs, not commit messages.
+ *
+ * Add an entry in the same PR as the change it describes. The newest entry's id is the unread
+ * watermark, so prepend new entries rather than editing old ones in place. The date doubles as
+ * the release label in the menu — ship-day, not commit-day.
  */
 export const WHATS_NEW_ENTRIES: WhatsNewEntry[] = [
 	{
-		id: "2026-11-03-status-colors",
-		date: "2026-11-03",
-		title: "One color language for statuses",
-		body: "Statuses now read the same everywhere: green means completed, amber means awaiting review, and a session happening right now gets a solid green badge — on your dashboard and the transactions list alike.",
+		id: "2026-11-04-signature-witnessing",
+		date: "2026-11-04",
+		title: "Signature witnessing, everywhere",
+		body: "Every e-notary now offers signature witnessing, so you can pick it when booking an appointment — no more hunting the directory for one who lists it.",
+		href: "/book-appointments",
+		linkLabel: "Book an appointment",
+	},
+	{
+		id: "2026-11-04-dashboard-refresh",
+		date: "2026-11-04",
+		title: "A fresher dashboard",
+		body: "Statuses now speak one color language everywhere: green means completed, amber means for review — and a live session finally reads “In session” instead of “Paid”.",
 		href: "/dashboard",
 		linkLabel: "See your dashboard",
-	},
-	{
-		id: "2026-11-03-consultation-booking",
-		date: "2026-11-03",
-		title: "Clearer consultation booking",
-		body: "The Book a Consultation dialog now says what consultations are: a session with a lawyer or ENP, with documents optional.",
-	},
-	{
-		id: "2026-11-03-newest-first",
-		date: "2026-11-03",
-		title: "Newest appointments first",
-		body: "Your appointments list can now show the most recent sessions at the top, so the booking you just made is the first thing you see.",
-		href: "/book-appointments",
-		linkLabel: "Open your transactions",
 	},
 ]
 
 export function latestWhatsNewId(): string | null {
 	return WHATS_NEW_ENTRIES[0]?.id ?? null
+}
+
+/**
+ * Entries folded into date-labelled releases, newest first — the shape the menu renders.
+ * Grouping is by run of equal dates, which on a newest-first list is the same as by date;
+ * users read "what shipped that day", not one row per commit.
+ */
+export function whatsNewReleases(): WhatsNewRelease[] {
+	const releases: WhatsNewRelease[] = []
+	for (const entry of WHATS_NEW_ENTRIES) {
+		const current = releases[releases.length - 1]
+		if (current && current.date === entry.date) current.entries.push(entry)
+		else releases.push({ date: entry.date, entries: [entry] })
+	}
+	return releases
 }
