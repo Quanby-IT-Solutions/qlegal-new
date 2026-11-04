@@ -9,7 +9,7 @@ import { format } from "date-fns"
 import { Popover, PopoverContent, PopoverTrigger } from "@/core/components/ui/popover"
 import { cn } from "@/core/lib/utils"
 
-import { latestWhatsNewId, WHATS_NEW_ENTRIES } from "../lib/whats-new-entries"
+import { latestWhatsNewId, WHATS_NEW_ENTRIES, whatsNewReleases } from "../lib/whats-new-entries"
 import { lastSeenWhatsNewId, markWhatsNewSeen } from "../lib/whats-new-seen"
 
 /**
@@ -41,15 +41,18 @@ export function WhatsNewMenu({ triggerClassName }: { triggerClassName?: string }
 
 	return (
 		<Popover onOpenChange={handleOpenChange}>
+			{/* Labelled on desktop, icon-only on phones: a bare megaphone is ambiguous, and
+			    discoverability is this feature's whole job — but header width is scarce on mobile. */}
 			<PopoverTrigger
 				className={cn(
-					"ring-ring hover:bg-muted text-foreground relative flex size-9 items-center justify-center rounded-md outline-hidden transition-colors",
+					"ring-ring hover:bg-muted text-foreground relative flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-md px-2 outline-hidden transition-colors sm:px-2.5",
 					"focus-visible:ring-2",
 					triggerClassName
 				)}
 				aria-label={hasUnseen ? "What's new, unread updates" : "What's new"}
 			>
-				<HugeiconsIcon icon={Megaphone01Icon} className="size-4" strokeWidth={2} />
+				<HugeiconsIcon icon={Megaphone01Icon} className="size-4 shrink-0" strokeWidth={2} />
+				<span className="hidden text-sm font-medium sm:inline">What’s new</span>
 				{hasUnseen ? (
 					<span
 						className="bg-primary ring-background absolute top-1 right-1 size-2 rounded-full ring-2"
@@ -66,21 +69,30 @@ export function WhatsNewMenu({ triggerClassName }: { triggerClassName?: string }
 					<h2 className="text-sm font-semibold">What’s new</h2>
 				</header>
 				<ul className="max-h-96 overflow-y-auto">
-					{WHATS_NEW_ENTRIES.map(entry => (
-						<li key={entry.id} className="border-border border-t px-4 py-3">
+					{whatsNewReleases().map(release => (
+						<li key={release.date} className="border-border border-t px-4 py-3">
+							{/* The release label is the ship date — the platform "version" users can reason about. */}
 							<p className="text-muted-foreground text-[0.6875rem] font-medium tracking-wide uppercase">
-								{format(new Date(entry.date), "MMM d, yyyy")}
+								Release · {format(new Date(release.date), "MMM d, yyyy")}
 							</p>
-							<p className="mt-0.5 text-sm font-semibold">{entry.title}</p>
-							<p className="text-muted-foreground mt-1 text-sm leading-relaxed">{entry.body}</p>
-							{entry.href ? (
-								<Link
-									href={entry.href}
-									className="text-primary mt-1.5 inline-block text-sm font-medium underline-offset-2 hover:underline"
-								>
-									{entry.linkLabel ?? "Take a look"}
-								</Link>
-							) : null}
+							<ul className="mt-0.5 space-y-3">
+								{release.entries.map(entry => (
+									<li key={entry.id}>
+										<p className="text-sm font-semibold">{entry.title}</p>
+										<p className="text-muted-foreground mt-1 text-sm leading-relaxed">
+											{entry.body}
+										</p>
+										{entry.href ? (
+											<Link
+												href={entry.href}
+												className="text-primary mt-1.5 inline-block text-sm font-medium underline-offset-2 hover:underline"
+											>
+												{entry.linkLabel ?? "Take a look"}
+											</Link>
+										) : null}
+									</li>
+								))}
+							</ul>
 						</li>
 					))}
 				</ul>
