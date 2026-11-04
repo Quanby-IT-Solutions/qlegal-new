@@ -10,6 +10,7 @@ import { toast } from "sonner"
 
 import {
 	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
+	documentTypeRequiresUnsigned,
 	isConsultationDurationMinutes,
 	syncParticipantsToClientMode,
 	type ConsultationDurationMinutes,
@@ -435,8 +436,13 @@ export function PrincipalUploadDocumentForm({
 
 	const draftErrorsByFile: Record<string, ReturnType<typeof validateUploadDocumentDraft>> = {}
 	for (const doc of uploadedDocs) {
+		const details = notarizationDetailsFor(doc.fileObjectId)
 		draftErrorsByFile[doc.fileObjectId] = validateUploadDocumentDraft(draftFor(doc.fileObjectId), {
 			uploaderEmail: profile?.email,
+			requireUnsigned: documentTypeRequiresUnsigned({
+				phDocumentType: details.documentTypeSelection,
+				documentType: details.documentTypeSelection === "other" ? details.customDocumentType : "",
+			}),
 		})
 	}
 

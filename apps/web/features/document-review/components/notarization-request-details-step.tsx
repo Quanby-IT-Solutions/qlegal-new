@@ -1,6 +1,7 @@
 "use client"
 
 import {
+	documentTypeRequiresUnsigned,
 	PH_DOCUMENT_TYPE_OTHER_MAX_LENGTH,
 	PH_NOTARIAL_DOCUMENT_TYPE_OPTIONS,
 } from "@repo/contracts"
@@ -22,6 +23,11 @@ import {
 	validateNotarizationDocumentDetails,
 	type NotarizationDocumentDetails,
 } from "../lib/notarization-request-details"
+import {
+	CLIENT_JURAT_UNSIGNED_BODY,
+	CLIENT_JURAT_UNSIGNED_TITLE,
+	JuratUnsignedReminder,
+} from "./jurat-unsigned-reminder"
 import { NotarialCategoryField } from "./notarial-category-field"
 
 export interface NotarizationDetailsDocument {
@@ -65,6 +71,10 @@ export function NotarizationDocumentInfoFields({
 	showErrors?: boolean
 }) {
 	const validation = validateNotarizationDocumentDetails(value)
+	const mustBeUnsigned = documentTypeRequiresUnsigned({
+		phDocumentType: value.documentTypeSelection,
+		documentType: value.documentTypeSelection === "other" ? value.customDocumentType : "",
+	})
 	const started =
 		value.purposeOfNotarization.trim().length > 0 || value.documentTypeSelection.length > 0
 	return (
@@ -90,6 +100,11 @@ export function NotarizationDocumentInfoFields({
 						Choose the closest match. If your document is not listed, select Other and type its
 						name.
 					</p>
+				) : null}
+				{mustBeUnsigned ? (
+					<JuratUnsignedReminder title={CLIENT_JURAT_UNSIGNED_TITLE}>
+						{CLIENT_JURAT_UNSIGNED_BODY}
+					</JuratUnsignedReminder>
 				) : null}
 			</div>
 			<NotarialCategoryField

@@ -31,10 +31,18 @@ export interface WhatsNewRelease {
  */
 export const WHATS_NEW_ENTRIES: WhatsNewEntry[] = [
 	{
+		id: "2026-11-04-signature-witnessing",
+		date: "2026-11-04",
+		title: "Signature witnessing, everywhere",
+		body: "Every e-notary now offers signature witnessing, so you can pick it when booking an appointment — no more hunting the directory for one who lists it.",
+		href: "/book-appointments",
+		linkLabel: "Book an appointment",
+	},
+	{
 		id: "2026-11-04-dashboard-refresh",
 		date: "2026-11-04",
 		title: "A fresher dashboard",
-		body: "Statuses now speak one color language everywhere — green means completed, amber means awaiting review — and your newest appointments come first.",
+		body: "Statuses now speak one color language everywhere: green means completed, amber means for review — and a live session finally reads “In session” instead of “Paid”.",
 		href: "/dashboard",
 		linkLabel: "See your dashboard",
 	},

@@ -1,8 +1,12 @@
 "use client"
 
+import { useEffect } from "react"
+
 import type { SigningMode } from "@repo/contracts"
 
 import { cn } from "@/core/lib/utils"
+
+import { JuratUnsignedReminder } from "./jurat-unsigned-reminder"
 
 export const QUOTE_SIGNING_MODE_LABELS: Record<SigningMode, string> = {
 	live: "Unsigned",
@@ -40,6 +44,7 @@ export function QuoteSigningModeField({
 	onChange,
 	disabled,
 	allowedModes,
+	unsignedOnly = false,
 	showInstructions = true,
 }: {
 	idPrefix?: string
@@ -48,10 +53,20 @@ export function QuoteSigningModeField({
 	disabled?: boolean
 	/** When set (e.g. Jurat → live only), other modes are hidden. */
 	allowedModes?: readonly SigningMode[]
+	/** Jurats / unsigned-required document types: principal signs in front of the notary. */
+	unsignedOnly?: boolean
 	showInstructions?: boolean
 }) {
 	const modes = allowedModes?.length ? new Set(allowedModes) : null
-	const visibleOptions = OPTIONS.filter(option => (modes ? modes.has(option.value) : true))
+	const liveOnly = unsignedOnly || (modes !== null && !modes.has("pre_signed") && modes.has("live"))
+	const visibleOptions = OPTIONS.filter(option => {
+		if (liveOnly) return option.value === "live"
+		return modes ? modes.has(option.value) : true
+	})
+
+	useEffect(() => {
+		if (liveOnly && value !== "live") onChange("live")
+	}, [liveOnly, onChange, value])
 
 	return (
 		<div className="space-y-2">
@@ -66,7 +81,13 @@ export function QuoteSigningModeField({
 					))}
 				</div>
 			) : null}
-			<div className="grid gap-2 sm:grid-cols-2">
+			{unsignedOnly ? (
+				<JuratUnsignedReminder title="This document must be unsigned">
+					The selected document type is a jurat. It cannot be pre-signed. The principal signs it in
+					front of the notary during the session.
+				</JuratUnsignedReminder>
+			) : null}
+			<div className={cn("grid gap-2", liveOnly ? "grid-cols-1" : "sm:grid-cols-2")}>
 				{visibleOptions.map(option => {
 					const selected = value === option.value
 					const optionDisabled = disabled

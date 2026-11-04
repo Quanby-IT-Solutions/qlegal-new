@@ -13,6 +13,7 @@ import {
 	defaultEdstCountForNotarialAct,
 	defaultSessionSignerRoles,
 	defaultSessionSignerRolesForSigningMode,
+	documentTypeRequiresUnsigned,
 	EDST_REQUIRED_FOR_ACT_MESSAGE,
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
 	FEE_REMARKS_REQUIRED_MESSAGE,
@@ -55,7 +56,6 @@ import {
 } from "@/core/components/ui/dialog"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
-import { Select, SelectContent, SelectItem, SelectTrigger } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
 import {
 	Tooltip,
@@ -84,7 +84,6 @@ import {
 	RenRecordingPreferenceCheckbox,
 } from "@/features/appointments/components/ren-recording-preference-checkbox"
 import { SessionSignerRolesField } from "@/features/appointments/components/session-signer-roles-field"
-import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolve-enp-notarial-act-options"
 import { useAvailableBillingCompaniesQuery } from "@/features/client-billing/api/client-billing.hooks"
 import { ConsultationLawyerDisclaimer } from "@/features/consultation/components/consultation-lawyer-disclaimer"
@@ -155,6 +154,20 @@ function alignLiveSlotsToHybridParticipants(
 
 function formatPhpLabel(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
+}
+
+function quoteLineMustStayUnsigned(input: {
+	notarizationType: string
+	documentType: string
+	phDocumentType?: string | null
+}): boolean {
+	return (
+		input.notarizationType === "jurat" ||
+		documentTypeRequiresUnsigned({
+			phDocumentType: input.phDocumentType,
+			documentType: input.documentType,
+		})
+	)
 }
 
 function ConfirmationTooltip({
@@ -394,8 +407,15 @@ export function SendReviewQuoteDialog({
 								? DOCUMENT_INSTRUMENT_OTHER_VALUE
 								: "")
 					const initialAct = (f.notarizationType ?? fallbackAct) as NotarizationType
+					const documentTypeName = clientDocumentType ?? configured?.name ?? ""
 					const allowedModes = signingModesAllowedForNotarialAct(initialAct)
-					const requestedSigningMode = f.clientSigningMode ?? f.signingMode ?? "live"
+					const requestedSigningMode = quoteLineMustStayUnsigned({
+						notarizationType: initialAct,
+						documentType: documentTypeName,
+						phDocumentType: f.phDocumentType,
+					})
+						? "live"
+						: (f.clientSigningMode ?? f.signingMode ?? "live")
 					const signingMode: SigningMode = allowedModes.includes(requestedSigningMode)
 						? requestedSigningMode
 						: (allowedModes[0] ?? "live")
@@ -442,7 +462,7 @@ export function SendReviewQuoteDialog({
 								: seedQuotedFeePhp(notarialActRateFor(rates, initialAct) ?? 0, 0)
 						),
 						feeRemarks: f.feeRemarks?.trim() ?? "",
-						documentType: clientDocumentType ?? configured?.name ?? "",
+						documentType: documentTypeName,
 						documentTypeSelection: selection,
 						enpDocumentTypeId:
 							configured?.value === f.enpDocumentTypeId ? f.enpDocumentTypeId : undefined,
@@ -1048,7 +1068,7 @@ export function SendReviewQuoteDialog({
 		<>
 			<Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
 				<DialogContent className="flex max-h-[90vh] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
-				<div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-6 py-5">
+					<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6 py-5">
 						<DialogHeader className="space-y-2 pb-1 text-left">
 							<DialogTitle className="text-lg">{draft?.title ?? "Send quote"}</DialogTitle>
 							<DialogDescription className="leading-relaxed">
@@ -1201,7 +1221,7 @@ export function SendReviewQuoteDialog({
 													>
 														<div className="flex items-start justify-between gap-3 border-b pb-3">
 															<div className="min-w-0 space-y-1">
-											<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+																<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 																	Document {index + 1}
 																</p>
 																<p className="truncate text-sm font-medium" title={line.label}>
@@ -1270,14 +1290,23 @@ export function SendReviewQuoteDialog({
 																		const serviceRate =
 																			catalog?.pricePhp ??
 																			notarialActRateFor(actRates, line.notarizationType)
+																		const nextDocumentType = choosingOther
+																			? line.documentTypeSelection ===
+																				DOCUMENT_INSTRUMENT_OTHER_VALUE
+																				? line.documentType
+																				: ""
+																			: (option?.name ?? selected)
+																		const stayUnsigned = quoteLineMustStayUnsigned({
+																			notarizationType: line.notarizationType,
+																			documentType: nextDocumentType,
+																			phDocumentType: lineFile?.phDocumentType,
+																		})
+																		const scheduledAt =
+																			line.sessionSignerSlots[0]?.scheduledAt ||
+																			new Date().toISOString()
 																		patchLine(line.fileObjectId, {
 																			documentTypeSelection: selected,
-																			documentType: choosingOther
-																				? line.documentTypeSelection ===
-																					DOCUMENT_INSTRUMENT_OTHER_VALUE
-																					? line.documentType
-																					: ""
-																				: (option?.name ?? selected),
+																			documentType: nextDocumentType,
 																			enpDocumentTypeId: catalog ? selected : undefined,
 																			...(typeof serviceRate === "number"
 																				? {
@@ -1286,11 +1315,49 @@ export function SendReviewQuoteDialog({
 																						),
 																					}
 																				: {}),
+																			...(stayUnsigned && line.signingMode !== "live"
+																				? {
+																						signingMode: "live" as const,
+																						sessionSignerSlots: alignLiveSlotsToHybridParticipants(
+																							migrateSessionSignerSlotsToSigningMode(
+																								line.sessionSignerSlots,
+																								"live",
+																								scheduledAt
+																							),
+																							"live",
+																							hybridParticipants
+																						),
+																					}
+																				: {}),
 																		})
 																	}}
-																	onCustomTitleChange={customTitle =>
-																		patchLine(line.fileObjectId, { documentType: customTitle })
-																	}
+																	onCustomTitleChange={customTitle => {
+																		const stayUnsigned = quoteLineMustStayUnsigned({
+																			notarizationType: line.notarizationType,
+																			documentType: customTitle,
+																			phDocumentType: lineFile?.phDocumentType,
+																		})
+																		const scheduledAt =
+																			line.sessionSignerSlots[0]?.scheduledAt ||
+																			new Date().toISOString()
+																		patchLine(line.fileObjectId, {
+																			documentType: customTitle,
+																			...(stayUnsigned && line.signingMode !== "live"
+																				? {
+																						signingMode: "live" as const,
+																						sessionSignerSlots: alignLiveSlotsToHybridParticipants(
+																							migrateSessionSignerSlotsToSigningMode(
+																								line.sessionSignerSlots,
+																								"live",
+																								scheduledAt
+																							),
+																							"live",
+																							hybridParticipants
+																						),
+																					}
+																				: {}),
+																		})
+																	}}
 																	disabled={sendQuote.isPending}
 																	placeholder="Select document type"
 																/>
@@ -1345,11 +1412,16 @@ export function SendReviewQuoteDialog({
 																	onChange={act => {
 																		const rate = notarialActRateFor(actRates, act)
 																		const allowedModes = signingModesAllowedForNotarialAct(act)
-																		const nextSigningMode: SigningMode = allowedModes.includes(
-																			line.signingMode
-																		)
-																			? line.signingMode
-																			: (allowedModes[0] ?? "live")
+																		const mustStayUnsigned = quoteLineMustStayUnsigned({
+																			notarizationType: act,
+																			documentType: line.documentType,
+																			phDocumentType: lineFile?.phDocumentType,
+																		})
+																		const nextSigningMode: SigningMode = mustStayUnsigned
+																			? "live"
+																			: allowedModes.includes(line.signingMode)
+																				? line.signingMode
+																				: (allowedModes[0] ?? "live")
 																		const scheduledAt =
 																			line.sessionSignerSlots[0]?.scheduledAt ||
 																			new Date().toISOString()
@@ -1431,6 +1503,11 @@ export function SendReviewQuoteDialog({
 																	allowedModes={signingModesAllowedForNotarialAct(
 																		line.notarizationType
 																	)}
+																	unsignedOnly={quoteLineMustStayUnsigned({
+																		notarizationType: line.notarizationType,
+																		documentType: line.documentType,
+																		phDocumentType: lineFile?.phDocumentType,
+																	})}
 																	onChange={signingMode =>
 																		patchLine(line.fileObjectId, {
 																			signingMode,
