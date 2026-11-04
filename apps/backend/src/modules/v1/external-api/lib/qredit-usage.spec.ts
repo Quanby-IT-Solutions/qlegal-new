@@ -1,10 +1,12 @@
 import {
 	classifyQreditService,
 	formatEnpName,
+	includesUnfinishedSessions,
 	mapQreditUsageItem,
 	overallQreditUsage,
 	pageAdminQreditUsageEnps,
 	summarizeQreditUsage,
+	summarizeSessionPayment,
 	zeroEnpQreditUsageSummary,
 	type QreditUsageItemRow,
 } from "./qredit-usage"
@@ -65,6 +67,106 @@ describe("formatEnpName", () => {
 	})
 })
 
+describe("includesUnfinishedSessions", () => {
+	it("keeps unfinished sessions out by default", () => {
+		expect(includesUnfinishedSessions({ includeUnfinished: false })).toBe(false)
+	})
+
+	it("includes them when asked for directly", () => {
+		expect(includesUnfinishedSessions({ includeUnfinished: true })).toBe(true)
+	})
+
+	it("includes them when filtering by a session status", () => {
+		expect(
+			includesUnfinishedSessions({ includeUnfinished: false, appointmentStatus: "cancelled" })
+		).toBe(true)
+	})
+})
+
+describe("summarizeSessionPayment", () => {
+	const intent = {
+		id: "pi-1",
+		amount: 1500,
+		status: "succeeded" as const,
+		refundedAt: null,
+		refundReason: null,
+	}
+	const attempt = {
+		paymentIntentId: "pi-1",
+		amountPhp: 500,
+		reason: "Partial goodwill",
+		createdAt: new Date("2026-10-06T00:00:00.000Z"),
+	}
+
+	it("returns null when the session has no client payment", () => {
+		expect(summarizeSessionPayment([], [], [])).toBeNull()
+	})
+
+	it("reports a paid session with nothing refunded", () => {
+		expect(summarizeSessionPayment([intent], [], [])).toEqual({
+			status: "paid",
+			amountPhp: 1500,
+			refundedPhp: 0,
+			refundedAt: null,
+			refundReason: null,
+			openRefundRequestStatus: null,
+		})
+	})
+
+	it("reports a partial refund from its succeeded attempts", () => {
+		expect(summarizeSessionPayment([intent], [attempt], [])).toEqual({
+			status: "partially_refunded",
+			amountPhp: 1500,
+			refundedPhp: 500,
+			refundedAt: "2026-10-06T00:00:00.000Z",
+			refundReason: "Partial goodwill",
+			openRefundRequestStatus: null,
+		})
+	})
+
+	it("treats a refunded payment as fully refunded even without attempt rows", () => {
+		const refunded = {
+			...intent,
+			status: "refunded" as const,
+			refundedAt: new Date("2026-10-07T00:00:00.000Z"),
+			refundReason: "Admin refund",
+		}
+		expect(summarizeSessionPayment([refunded], [], [])).toEqual({
+			status: "refunded",
+			amountPhp: 1500,
+			refundedPhp: 1500,
+			refundedAt: "2026-10-07T00:00:00.000Z",
+			refundReason: "Admin refund",
+			openRefundRequestStatus: null,
+		})
+	})
+
+	it("adds up several payments and stays partial until all are refunded", () => {
+		const extension = {
+			...intent,
+			id: "pi-2",
+			amount: 500,
+			status: "refunded" as const,
+			refundedAt: new Date("2026-10-07T00:00:00.000Z"),
+			refundReason: "Extension not used",
+		}
+		const summary = summarizeSessionPayment([intent, extension], [], [])
+		expect(summary?.status).toBe("partially_refunded")
+		expect(summary?.amountPhp).toBe(2000)
+		expect(summary?.refundedPhp).toBe(500)
+	})
+
+	it("surfaces an open refund request", () => {
+		const summary = summarizeSessionPayment(
+			[intent],
+			[],
+			[{ paymentIntentId: "pi-1", status: "pending_approval" }]
+		)
+		expect(summary?.openRefundRequestStatus).toBe("pending_approval")
+		expect(summary?.status).toBe("paid")
+	})
+})
+
 describe("mapQreditUsageItem", () => {
 	const row: QreditUsageItemRow = {
 		id: "ledger-1",
@@ -90,7 +192,10 @@ describe("mapQreditUsageItem", () => {
 		sessionMode: "remote",
 		notarizationType: "jurat",
 		appointmentTitle: "Affidavit of loss",
-		appointmentStatus: "completed",
+		appointmentStatus: "ended",
+		appointmentCancelledBy: null,
+		appointmentCancelReasonCode: null,
+		appointmentDeclineReason: null,
 		appointmentDurationMinutes: 30,
 		appointmentCompletedAt: new Date("2026-10-05T02:25:00.000Z"),
 		appointmentSignerCount: 3,
@@ -115,7 +220,7 @@ describe("mapQreditUsageItem", () => {
 			appointment: {
 				id: "appt-1",
 				title: "Affidavit of loss",
-				status: "completed",
+				status: "ended",
 				scheduledAt: "2026-10-05T02:00:00.000Z",
 				durationMinutes: 30,
 				completedAt: "2026-10-05T02:25:00.000Z",
@@ -125,7 +230,65 @@ describe("mapQreditUsageItem", () => {
 				signerCount: 3,
 				client: { id: "client-1", name: "Maria Santos", email: "maria@example.com" },
 			},
+			billing: { billable: true, excludedReason: null },
+			cancellation: null,
+			payment: null,
 		})
+	})
+
+	it("marks a cancelled session as excluded and explains who cancelled it", () => {
+		const item = mapQreditUsageItem({
+			...row,
+			appointmentStatus: "cancelled",
+			appointmentCancelledBy: "client",
+			appointmentCancelReasonCode: "schedule_conflict",
+			appointmentDeclineReason: "Cannot attend",
+		})
+		expect(item.billing).toEqual({ billable: false, excludedReason: "cancelled" })
+		expect(item.cancellation).toEqual({
+			cancelledBy: "client",
+			reasonCode: "schedule_conflict",
+			reason: "Cannot attend",
+		})
+	})
+
+	it("reports the decline reason on a declined session", () => {
+		const item = mapQreditUsageItem({
+			...row,
+			appointmentStatus: "declined",
+			appointmentDeclineReason: "Outside my commission area",
+		})
+		expect(item.billing).toEqual({ billable: false, excludedReason: "declined" })
+		expect(item.cancellation).toEqual({
+			cancelledBy: null,
+			reasonCode: null,
+			reason: "Outside my commission area",
+		})
+	})
+
+	it("excludes a session stuck in session without calling it cancelled", () => {
+		const item = mapQreditUsageItem({ ...row, appointmentStatus: "in_session" })
+		expect(item.billing).toEqual({ billable: false, excludedReason: "in_session" })
+		expect(item.cancellation).toBeNull()
+	})
+
+	it("passes through the session payment it is given", () => {
+		const payment = {
+			status: "refunded" as const,
+			amountPhp: 1500,
+			refundedPhp: 1500,
+			refundedAt: "2026-10-06T00:00:00.000Z",
+			refundReason: "Client request",
+			openRefundRequestStatus: null,
+		}
+		expect(mapQreditUsageItem(row, payment).payment).toEqual(payment)
+	})
+
+	it("bills a charge with no session and reports no cancellation", () => {
+		const item = mapQreditUsageItem({ ...row, appointmentId: null, appointmentStatus: null })
+		expect(item.billing).toEqual({ billable: true, excludedReason: null })
+		expect(item.cancellation).toBeNull()
+		expect(item.payment).toBeNull()
 	})
 
 	it("returns null appointment and workspace when not joined", () => {
