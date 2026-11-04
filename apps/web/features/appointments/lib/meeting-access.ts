@@ -180,7 +180,8 @@ export function isMeetingNotarizedPdfLocked(
 	if (!paymentStatus?.required) return false
 	if (
 		paymentStatus.bookingPaymentMethod === "billed" ||
-		paymentStatus.bookingPaymentMethod === "cash"
+		paymentStatus.bookingPaymentMethod === "cash" ||
+		paymentStatus.bookingPaymentMethod === "waived"
 	) {
 		return false
 	}

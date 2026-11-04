@@ -3982,7 +3982,7 @@ export const appointments = createTable(
 		/** How the client committed to pay session fees when accepting the booking quote. */
 		bookingPaymentMethod: t
 			.text("booking_payment_method")
-			.$type<"cash" | "online" | "billed" | null>(),
+			.$type<"cash" | "online" | "billed" | "waived" | null>(),
 		confirmedAt: t.timestamp("confirmed_at"),
 		/** Last time the ENP moved this booking's signer schedule after it was set. */
 		rescheduledAt: t.timestamp("rescheduled_at"),

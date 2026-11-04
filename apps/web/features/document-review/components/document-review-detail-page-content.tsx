@@ -568,6 +568,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		request.approvedPath === "quicksign" &&
 		!request.notarizationComplete
 	const ienSignDocuments = [...request.files]
+		.filter(file => !file.removedAt)
 		.sort((a, b) => a.sortOrder - b.sortOrder)
 		.map(file => ({
 			fileObjectId: file.fileObjectId,

@@ -2244,7 +2244,9 @@ export function AppointmentMeetingContent({
 																	? "Client will pay cash in person"
 																	: apt?.bookingPaymentMethod === "billed"
 																		? "Billing arrangement — settled outside the platform"
-																		: "Client payment received"
+																		: apt?.bookingPaymentMethod === "waived"
+																			? "Pro bono / waived — quote fees locked"
+																			: "Client payment received"
 																: "Awaiting client payment"
 														}
 														aria-hidden

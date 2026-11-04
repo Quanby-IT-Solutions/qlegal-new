@@ -111,7 +111,8 @@ export function quoteRequiresClientPayment(input: {
 export const AppointmentPurposeEnum = z.enum(["notarization", "consultation"])
 
 /** How a sent quote was settled. `billed` is a billing arrangement: nothing is due on the platform. */
-export const BookingPaymentMethodEnum = z.enum(["cash", "online", "billed"])
+/** How the client settled the accepted booking quote. `waived` = accepted ₱0 / pro bono. */
+export const BookingPaymentMethodEnum = z.enum(["cash", "online", "billed", "waived"])
 
 /** Online payment released when an ENP cancels — reusable on a future quote. */
 export const AppointmentReleasedPaymentCreditSchema = z.object({

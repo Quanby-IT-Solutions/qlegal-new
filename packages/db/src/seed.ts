@@ -263,7 +263,12 @@ async function seedDatabase() {
 			certificateId: "QL-ENP-SEED-0001",
 			retakeCount: 0,
 			directoryBaseFeePhp: 750,
-			directorySpecializations: ["acknowledgment", "jurat", "oath_affirmation"],
+			directorySpecializations: [
+				"acknowledgment",
+				"jurat",
+				"oath_affirmation",
+				"signature_witnessing",
+			],
 			directoryOfferedModes: ["remote", "in_person", "hybrid"],
 			bookingInviteTokenHash: null,
 			bookingInviteExpiresAt: null,

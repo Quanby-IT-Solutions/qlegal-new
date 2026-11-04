@@ -270,7 +270,7 @@ export function ConsultationDirectoryContent({
 				</Title>
 				<p className="text-muted-foreground text-sm sm:text-base">
 					{isNotarization
-						? "Select an electronic notary and choose an available time slot to schedule your remote notarization."
+						? "Select an electronic notary and choose an available time slot to schedule your notarization. You can pick REN, IEN, or Hybrid when you upload."
 						: "Browse verified lawyers, choose your preferred legal professional, and book an available time slot for a convenient online consultation."}
 				</p>
 			</div>
@@ -387,7 +387,7 @@ export function ConsultationDirectoryContent({
 							<span className="text-foreground font-semibold">{filtered.length}</span>{" "}
 							{isNotarization ? "ENP" : "professional"}
 							{filtered.length === 1 ? "" : "s"} available for{" "}
-							{isNotarization ? "remote notarization" : "online consultation"}.
+							{isNotarization ? "notarization" : "online consultation"}.
 						</p>
 						<p className="text-xs">
 							Times are shown in each {isNotarization ? "ENP" : "professional"}&apos;s timezone.

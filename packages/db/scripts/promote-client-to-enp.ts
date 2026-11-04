@@ -100,7 +100,7 @@ async function main(): Promise<void> {
 		directoryBaseFeePhp: existingEnp?.directoryBaseFeePhp ?? 500,
 		directorySpecializations: existingEnp?.directorySpecializations?.length
 			? existingEnp.directorySpecializations
-			: (["acknowledgment", "jurat", "oath_affirmation"] as string[]),
+			: (["acknowledgment", "jurat", "oath_affirmation", "signature_witnessing"] as string[]),
 		directoryOfferedModes: existingEnp?.directoryOfferedModes?.length
 			? existingEnp.directoryOfferedModes
 			: (["remote", "in_person", "hybrid"] as string[]),

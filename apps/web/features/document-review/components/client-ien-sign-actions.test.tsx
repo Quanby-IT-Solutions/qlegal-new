@@ -75,6 +75,27 @@ describe("buildClientIenSignItems", () => {
 
 		expect(items.map(item => item.turn)).toEqual(["waiting-link", "later", "later"])
 	})
+
+	it("unlocks the current document when links were sent but the project file id no longer matches review files", () => {
+		const items = buildClientIenSignItems({
+			documents: [documents[0]!],
+			activeIenSigning: {
+				appointmentId: "apt-1",
+				// Tenant meeting copy rewrites quicksignProjects.documentFileObjectId.
+				documentFileId: "copied-meeting-file",
+			},
+			currentIndex: 1,
+		})
+
+		expect(items).toEqual([
+			{
+				key: "file-a",
+				label: "Deed of Sale",
+				turn: "ready",
+				href: "/appointments/apt-1/ien-sign?documentFileId=copied-meeting-file&role=principal",
+			},
+		])
+	})
 })
 
 describe("ClientIenSignActions", () => {
