@@ -2,7 +2,10 @@ import { ORPCError } from "@orpc/server"
 
 import { db } from "@/common/database/database.client"
 
-import { assertMeetingNotarizedPdfViewAllowed } from "./meeting-payment-gates"
+import {
+	assertMeetingNotarizedPdfViewAllowed,
+	isMeetingNotarizedPdfUnlockedForClients,
+} from "./meeting-payment-gates"
 
 jest.mock("@orpc/server", () => ({
 	ORPCError: class ORPCError extends Error {
@@ -107,6 +110,16 @@ describe("assertMeetingNotarizedPdfViewAllowed", () => {
 		await expect(
 			assertMeetingNotarizedPdfViewAllowed("apt-1", "client-1", "enp-1", {
 				bookingPaymentMethod: "cash",
+			})
+		).resolves.toBeUndefined()
+	})
+
+	it("allows waived / pro bono bookings without a succeeded online intent", async () => {
+		mockSelectResolved([{ feePhp: 100 }])
+
+		await expect(
+			assertMeetingNotarizedPdfViewAllowed("apt-1", "client-1", "enp-1", {
+				bookingPaymentMethod: "waived",
 			})
 		).resolves.toBeUndefined()
 	})
@@ -253,5 +266,35 @@ describe("assertMeetingNotarizedPdfViewAllowed", () => {
 		await expect(
 			assertMeetingNotarizedPdfViewAllowed("apt-1", "client-1", "enp-1")
 		).rejects.toBeInstanceOf(ORPCError)
+	})
+})
+
+describe("isMeetingNotarizedPdfUnlockedForClients", () => {
+	beforeEach(() => {
+		;(db.select as jest.Mock).mockReset()
+	})
+
+	it("is false while online session fees are unpaid", async () => {
+		mockSelectResolved([{ feePhp: 100 }])
+		mockNoTimeExtension()
+		mockSelectLimit([], { withOrderBy: true })
+
+		await expect(isMeetingNotarizedPdfUnlockedForClients("apt-1")).resolves.toBe(false)
+	})
+
+	it("is true for cash bookings even when fees exist", async () => {
+		mockSelectResolved([{ feePhp: 100 }])
+
+		await expect(
+			isMeetingNotarizedPdfUnlockedForClients("apt-1", { bookingPaymentMethod: "cash" })
+		).resolves.toBe(true)
+	})
+
+	it("is true for waived / pro bono bookings even when fees exist", async () => {
+		mockSelectResolved([{ feePhp: 100 }])
+
+		await expect(
+			isMeetingNotarizedPdfUnlockedForClients("apt-1", { bookingPaymentMethod: "waived" })
+		).resolves.toBe(true)
 	})
 })
