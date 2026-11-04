@@ -1301,6 +1301,56 @@ describe("PostpaidService invoice export", () => {
 		expect(result.csv).toContain("TOTAL (2 Qredits),112")
 	})
 
+	it("repairs incomplete backfill (subtotal/vat 0, amount = net) before export", async () => {
+		const { svc } = makeService()
+		results.push(
+			[
+				statement({
+					status: "issued",
+					usageTokens: 45,
+					subtotalPhp: 0,
+					vatPhp: 0,
+					amountPhp: 2250,
+				}),
+			],
+			[
+				statement({
+					status: "issued",
+					usageTokens: 45,
+					subtotalPhp: 2250,
+					vatPhp: 270,
+					amountPhp: 2520,
+				}),
+			],
+			[
+				{
+					id: "led-1",
+					createdAt: new Date("2026-10-30T10:00:00Z"),
+					entryType: "session_charge",
+					amountTokens: -45,
+					postpaidTokens: 45,
+					appointmentId: "apt-1",
+					appointmentTitle: "Affidavit of Loss",
+					appointmentScheduledAt: new Date("2026-10-30T09:00:00Z"),
+					clientName: "Leslie Pasay Sales",
+				},
+			],
+			[{ name: "Atty. Valendez", email: "enp@test.ph" }],
+			[{ name: "Valendez Notary", kind: "firm" }]
+		)
+
+		const result = await svc.exportStatementCsv(ctx, "st-1")
+		expect(calls.some(c => c.op === "update")).toBe(true)
+		expect(calls.find(c => c.op === "update")?.args[0]).toMatchObject({
+			subtotalPhp: 2250,
+			vatPhp: 270,
+			amountPhp: 2520,
+		})
+		expect(result.csv).toContain("Subtotal,2250")
+		expect(result.csv).toContain("VAT (12%),270")
+		expect(result.csv).toContain("TOTAL (45 Qredits),2520")
+	})
+
 	it("does not rewrite settled legacy statements during export", async () => {
 		const { svc } = makeService()
 		results.push(
