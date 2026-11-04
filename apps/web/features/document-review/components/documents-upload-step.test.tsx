@@ -20,11 +20,8 @@ describe("DocumentsUploadStep", () => {
 	it("shows the jurat upload notice when enabled", () => {
 		render(<DocumentsUploadStep uploaded={[]} onChange={() => {}} showJuratUploadNotice />)
 
-		expect(
-			screen.getByText(/Any document type and notarial act can be uploaded already signed/i)
-		).toBeInTheDocument()
-		expect(screen.getByText(/only the/i)).toBeInTheDocument()
-		expect(screen.getByText(/notary is the signer/i)).toBeInTheDocument()
+		expect(screen.getByRole("alert")).toHaveTextContent(/Jurat documents must be unsigned/i)
+		expect(screen.getByText(/Affidavits, sworn declarations/i)).toBeInTheDocument()
 	})
 
 	it("offers 25MB and 50MB choices with the quote fee copy", () => {

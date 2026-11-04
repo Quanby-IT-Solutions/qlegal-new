@@ -158,6 +158,31 @@ describe("SendDocumentReviewQuoteSchema", () => {
 		expect(confirmed.success).toBe(true)
 	})
 
+	it("rejects a pre-signed quote for a jurat document type", () => {
+		const result = SendDocumentReviewQuoteSchema.safeParse({
+			id: "r1",
+			...SECRETARY,
+			lineItems: [
+				{
+					fileObjectId: "file-1",
+					notarizationType: "acknowledgment",
+					feePhp: 500,
+					documentType: "Affidavit of Loss",
+					documentTypeConfirmed: true,
+					signingStatusConfirmed: true,
+					signingMode: "pre_signed",
+					edstCount: 1,
+					edstAmountPhp: 30,
+					edstAtcCode: "DS200",
+				},
+			],
+		})
+		expect(result.success).toBe(false)
+		if (!result.success) {
+			expect(result.error.issues.some(issue => /must be unsigned/i.test(issue.message))).toBe(true)
+		}
+	})
+
 	it("requires a reviewer counterproposal when the client time is rejected", () => {
 		const result = SendDocumentReviewQuoteSchema.safeParse({
 			id: "r1",

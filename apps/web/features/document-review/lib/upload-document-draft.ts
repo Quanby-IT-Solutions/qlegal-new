@@ -185,7 +185,7 @@ export type UploadDocumentDraftErrors = Record<string, string>
 
 export function validateUploadDocumentDraft(
 	draft: UploadDocumentDraft,
-	options: { uploaderEmail?: string | null } = {}
+	options: { uploaderEmail?: string | null; requireUnsigned?: boolean } = {}
 ): UploadDocumentDraftErrors {
 	const errors: UploadDocumentDraftErrors = {}
 	if (!draft.partyType)
@@ -222,13 +222,18 @@ export function validateUploadDocumentDraft(
 				errors[at("email")] = "Another signer already uses this email. Each signer needs their own."
 			if (email) seenEmails.add(email)
 		}
-		if (!signer.signingType)
+		if (!signer.signingType) {
+			errors[at("signingType")] = options.requireUnsigned
+				? "This document type must be unsigned. You will sign it during the session."
+				: "Say whether this document is already signed or will be signed at the session."
+		} else if (options.requireUnsigned && signer.signingType === "pre_signed") {
 			errors[at("signingType")] =
-				"Say whether this document is already signed or will be signed at the session."
+				"This document type must be unsigned. You will sign it during the session."
+		}
 		if (signer.role === "client" && !signerUsesRen(draft, signer) && !signer.capacity) {
 			errors[at("capacity")] = "Choose who this signer is signing for: themselves or someone else."
 		}
-		if (signer.signingType === "pre_signed") {
+		if (!options.requireUnsigned && signer.signingType === "pre_signed") {
 			if (!signer.signedAt.trim()) errors[at("signedAt")] = "Enter the date it was signed."
 			if (!signer.signedLocation.trim())
 				errors[at("signedLocation")] = "Enter the place it was signed (city or municipality)."

@@ -1,8 +1,12 @@
 "use client"
 
+import { useEffect } from "react"
+
 import type { SigningMode } from "@repo/contracts"
 
 import { cn } from "@/core/lib/utils"
+
+import { JuratUnsignedReminder } from "./jurat-unsigned-reminder"
 
 export const QUOTE_SIGNING_MODE_LABELS: Record<SigningMode, string> = {
 	live: "Unsigned",
@@ -32,17 +36,32 @@ export function QuoteSigningModeField({
 	value,
 	onChange,
 	disabled,
+	unsignedOnly = false,
 }: {
 	idPrefix?: string
 	value: SigningMode
 	onChange: (next: SigningMode) => void
 	disabled?: boolean
+	/** Jurats require the principal to sign in front of the notary. */
+	unsignedOnly?: boolean
 }) {
+	const options = unsignedOnly ? OPTIONS.filter(option => option.value === "live") : OPTIONS
+
+	useEffect(() => {
+		if (unsignedOnly && value !== "live") onChange("live")
+	}, [onChange, unsignedOnly, value])
+
 	return (
 		<div className="space-y-2">
 			<p className="text-sm font-medium">{CLIENT_SIGNING_STATUS_HEADING}</p>
-			<div className="grid gap-2 sm:grid-cols-2">
-				{OPTIONS.map(option => {
+			{unsignedOnly ? (
+				<JuratUnsignedReminder title="This document must be unsigned">
+					The selected document type is a jurat. It cannot be pre-signed. The principal signs it in
+					front of the notary during the session.
+				</JuratUnsignedReminder>
+			) : null}
+			<div className={cn("grid gap-2", unsignedOnly ? "grid-cols-1" : "sm:grid-cols-2")}>
+				{options.map(option => {
 					const selected = value === option.value
 					const optionDisabled = disabled
 					return (

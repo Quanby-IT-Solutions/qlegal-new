@@ -1279,7 +1279,24 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			.from(paymentIntents)
 			.where(eq(paymentIntents.id, row.paymentIntentId))
 			.limit(1)
-		if (!intent) return { ...view, paymentIntentId: row.paymentIntentId }
+		const intentActive =
+			intent &&
+			(intent.status === "pending" || intent.status === "processing") &&
+			Boolean(externalTokenPurchaseSummary(intent))
+		if (!intentActive) {
+			// Reaper / waive / admin paths may leave a cancelled intent linked; clear so the ENP
+			// sees Pay by bank transfer instead of a dead proof form.
+			await db
+				.update(postpaidStatements)
+				.set({ paymentIntentId: null, updatedAt: new Date() })
+				.where(
+					and(
+						eq(postpaidStatements.id, row.id),
+						eq(postpaidStatements.paymentIntentId, row.paymentIntentId)
+					)
+				)
+			return view
+		}
 		return {
 			...view,
 			paymentIntentId: row.paymentIntentId,
@@ -2492,6 +2509,15 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 									inArray(paymentIntents.status, ["pending", "processing"])
 								)
 							)
+						await tx
+							.update(postpaidStatements)
+							.set({ paymentIntentId: null, updatedAt: now })
+							.where(
+								and(
+									eq(postpaidStatements.id, statement.id),
+									eq(postpaidStatements.paymentIntentId, statement.paymentIntentId)
+								)
+							)
 					}
 				} else {
 					await tx
@@ -2501,6 +2527,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 							subtotalPhp: amounts.subtotalPhp,
 							vatPhp: amounts.vatPhp,
 							amountPhp: amounts.amountPhp,
+							paymentIntentId: null,
 							updatedAt: now,
 						})
 						.where(eq(postpaidStatements.id, statement.id))
