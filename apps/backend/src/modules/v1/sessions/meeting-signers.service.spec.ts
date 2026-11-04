@@ -44,6 +44,35 @@ describe("MeetingSignersService listMeetingDocumentSigners", () => {
 		expect(method).toMatch(/needsLiveJoin && !participantIds\.has/)
 	})
 
+	it("rebuilds the DocOnChain draft after live signer assign so multi-affiant jurats list every principal", () => {
+		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
+		const start = source.indexOf("async setMeetingDocumentSigners(")
+		const end = source.indexOf("async listMeetingDocumentSigners(")
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = source.slice(start, end)
+
+		// Must not gate recreate on hadPlotted — stamp is wrong from upload when a 2nd affiant is added pre-plot.
+		expect(method).not.toMatch(
+			/if \(hadPlotted\) \{\s*try \{\s*await this\.recreateDraftDoconchainProjectForMeetingDocument/
+		)
+		expect(method).toMatch(/quicksignProject\.doconchainProjectUuid\?\.trim\(\)/)
+		expect(method).toMatch(/recreateDraftDoconchainProjectForMeetingDocument/)
+		expect(method).toMatch(/every principal\/witness appears on the notarial cert/)
+	})
+
+	it("rebuilds the draft before first plot when more than one party signer is assigned", () => {
+		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
+		const start = source.indexOf("private async runGenerateMeetingDocumentPlotLink(")
+		const end = source.indexOf("async markMeetingDocumentPlotComplete(")
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = source.slice(start, end)
+
+		expect(method).toMatch(/assignedPartySignerCount > 1/)
+		expect(method).toMatch(/role === "principal" \|\| s\.role === "witness"/)
+	})
+
 	it("allows assigned secretaries to manage meeting signing", () => {
 		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
 		expect(source).toMatch(/assertCanManageMeetingSigning/)
