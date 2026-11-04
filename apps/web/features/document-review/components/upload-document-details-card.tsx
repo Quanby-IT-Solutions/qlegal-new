@@ -2,7 +2,7 @@
 
 import * as React from "react"
 
-import type { DocumentNotarizationMode } from "@repo/contracts"
+import { documentTypeRequiresUnsigned, type DocumentNotarizationMode } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import {
@@ -309,7 +309,10 @@ function SignerFields({
 	onChange,
 	onRemove,
 	renForced,
+	unsignedOnly,
 }: {
+	/** Jurat document types are signed during the session. */
+	unsignedOnly: boolean
 	renForced: boolean
 	idPrefix: string
 	index: number
@@ -438,24 +441,26 @@ function SignerFields({
 					error={at("capacity")}
 				/>
 			) : null}
-			<ChoiceGroup
-				label={
-					signer.isUploader
-						? "Have you already signed this document?"
-						: "Has this person already signed the document?"
-				}
-				value={signer.signingType}
-				options={signingTypeOptions(signer.isUploader)}
-				onChange={signingType =>
-					onChange(
-						signingType === "to_sign"
-							? { signingType, signedAt: "", signedLocation: "" }
-							: { signingType }
-					)
-				}
-				disabled={disabled}
-				error={at("signingType")}
-			/>
+			{unsignedOnly ? null : (
+				<ChoiceGroup
+					label={
+						signer.isUploader
+							? "Have you already signed this document?"
+							: "Has this person already signed the document?"
+					}
+					value={signer.signingType}
+					options={signingTypeOptions(signer.isUploader)}
+					onChange={signingType =>
+						onChange(
+							signingType === "to_sign"
+								? { signingType, signedAt: "", signedLocation: "" }
+								: { signingType }
+						)
+					}
+					disabled={disabled}
+					error={at("signingType")}
+				/>
+			)}
 			{signer.signingType === "pre_signed" ? (
 				<div className="grid gap-3 sm:grid-cols-2">
 					<TextField
@@ -529,6 +534,26 @@ export function UploadDocumentDetailsCard({
 }) {
 	const idPrefix = `upload-doc-${index}-`
 	const shown = showErrors ? errors : {}
+	const mustBeUnsigned = documentTypeRequiresUnsigned({
+		phDocumentType: info.documentTypeSelection,
+		documentType: info.documentTypeSelection === "other" ? info.customDocumentType : "",
+	})
+	React.useEffect(() => {
+		if (!mustBeUnsigned) return
+		const needsReset = draft.signers.some(
+			signer =>
+				signer.signingType !== "to_sign" || signer.signedAt !== "" || signer.signedLocation !== ""
+		)
+		if (!needsReset) return
+		onDraftChange({
+			...draft,
+			signers: draft.signers.map(signer =>
+				signer.signingType === "to_sign" && !signer.signedAt && !signer.signedLocation
+					? signer
+					: { ...signer, signingType: "to_sign", signedAt: "", signedLocation: "" }
+			),
+		})
+	}, [draft, mustBeUnsigned, onDraftChange])
 	const multiple = draft.partyType === "multiple"
 	const signers = multiple ? draft.signers : draft.signers.slice(0, 1)
 	const updateSigner = (signerIndex: number, patch: Partial<UploadSignerDraft>) =>
@@ -608,6 +633,7 @@ export function UploadDocumentDetailsCard({
 								multiple={multiple}
 								mode={draft.mode}
 								renForced={signerUsesRen(draft, signer)}
+								unsignedOnly={mustBeUnsigned}
 								errors={shown}
 								disabled={disabled}
 								onChange={patch => updateSigner(signerIndex, patch)}

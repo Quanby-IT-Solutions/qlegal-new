@@ -48,6 +48,51 @@ export const PH_NOTARIAL_DOCUMENT_TYPE_OPTIONS = PH_NOTARIAL_DOCUMENT_TYPES.map(
 	label: PH_NOTARIAL_DOCUMENT_TYPE_LABELS[value],
 }))
 
+/**
+ * Categories the client swears to in front of the notary.
+ * Affidavits cover identity affidavits. Sworn declarations cover verifications
+ * and the court forms bundled in that option.
+ */
+const JURAT_PH_DOCUMENT_TYPES = new Set<PhNotarialDocumentType>([
+	"affidavit",
+	"certification_sworn_declaration",
+])
+
+/**
+ * Instrument names that are jurats even under Other or an ENP-typed title:
+ * affidavits, sworn declarations and statements, depositions, court verifications
+ * and pleadings, petitions, and license applications.
+ */
+const JURAT_INSTRUMENT_NAME =
+	/\b(affidavits?|sworn|depositions?|verifications?|pleadings?|petitions?)\b/i
+
+const LICENSE_APPLICATION_NAME = /\blicen[cs]e\b/i
+const APPLICATION_NAME = /\bapplications?\b/i
+
+export function instrumentNameRequiresUnsigned(name: string | null | undefined): boolean {
+	const title = name?.trim() ?? ""
+	if (!title) return false
+	if (JURAT_INSTRUMENT_NAME.test(title)) return true
+	return LICENSE_APPLICATION_NAME.test(title) && APPLICATION_NAME.test(title)
+}
+
+/**
+ * True when this document must be unsigned because it is a jurat.
+ * A concrete instrument name that is not a jurat wins, so an ENP can reclassify
+ * a mislabeled upload. An empty name falls back to the PH category.
+ */
+export function documentTypeRequiresUnsigned(input: {
+	phDocumentType?: string | null
+	documentType?: string | null
+	documentTypeOther?: string | null
+}): boolean {
+	const category = input.phDocumentType?.trim() ?? ""
+	const name = input.documentTypeOther?.trim() || input.documentType?.trim() || ""
+	if (name && instrumentNameRequiresUnsigned(name)) return true
+	if (name) return false
+	return JURAT_PH_DOCUMENT_TYPES.has(category as PhNotarialDocumentType)
+}
+
 export const PhDocumentTypeOtherSchema = z
 	.string()
 	.trim()

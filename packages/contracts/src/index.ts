@@ -1282,6 +1282,8 @@ export {
 	PhDocumentTypeOtherSchema,
 	PhDocumentTypeSelectionSchema,
 	PhNotarialDocumentTypeEnum,
+	documentTypeRequiresUnsigned,
+	instrumentNameRequiresUnsigned,
 	refinePhDocumentTypeSelection,
 } from "./modules/v1/shared/ph-notarial-document-type.js"
 export type {

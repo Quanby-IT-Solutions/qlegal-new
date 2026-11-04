@@ -72,6 +72,16 @@ describe("upload document draft", () => {
 		expect(errors["signers.1.method"]).toBeDefined()
 	})
 
+	it("rejects an already-signed answer when the document type must stay unsigned", () => {
+		const draft = multipleDraft()
+		const errors = validateUploadDocumentDraft(draft, {
+			uploaderEmail: uploader.email,
+			requireUnsigned: true,
+		})
+		expect(errors["signers.1.signingType"]).toMatch(/must be unsigned/)
+		expect(errors["signers.1.signedAt"]).toBeUndefined()
+	})
+
 	it("needs date and location only for pre-signed signers and no capacity for witnesses", () => {
 		const draft = multipleDraft()
 		draft.signers[1]!.signedLocation = ""
