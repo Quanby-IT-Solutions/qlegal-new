@@ -767,6 +767,11 @@ export const MeetingPaymentStatusSchema = z.object({
 	extensionPaymentPending: z.boolean().optional(),
 	/** ₱50 times the extra blocks already paid for. Split out of the platform fee on the receipt. */
 	extensionFeePhp: z.number().int().nonnegative().optional(),
+	/**
+	 * Extra meeting-time fee still unpaid (after grant and/or while a request is open).
+	 * Independent of `paid`, which stays true for the base quote.
+	 */
+	extensionFeeOwedPhp: z.number().int().nonnegative().optional(),
 	/** Every succeeded session payment, including a later ₱50 checkout. */
 	sessionPayments: z
 		.array(
