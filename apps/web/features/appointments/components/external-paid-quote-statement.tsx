@@ -5,7 +5,7 @@ import { Csv01Icon, Loading03Icon, Pdf01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
-import { NOTARIAL_FEE_WAIVER_REASONS } from "@repo/contracts"
+import { NOTARIAL_FEE_RETAINER_REMARK, NOTARIAL_FEE_WAIVER_REASONS } from "@repo/contracts"
 
 import { brand } from "@/core/brand/brand"
 import { Button } from "@/core/components/ui/button"
@@ -29,7 +29,7 @@ function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
 }
 
-export const ZERO_PLATFORM_FEE_HELPER = `A ₱0 fee is not charged on ${brand.shortName}. If the whole quote is ₱0, choose waive or a billing arrangement (monthly retainer, or one transaction with notarial book prices). Remarks are required for the notarial book.`
+export const ZERO_PLATFORM_FEE_HELPER = `A ₱0 fee is not charged on ${brand.shortName}. If the whole quote is ₱0, choose waive or a billing arrangement in payment options. Remarks are required for the notarial book.`
 
 export function FeeRemarksField({
 	id,
@@ -44,6 +44,10 @@ export function FeeRemarksField({
 	required: boolean
 	disabled?: boolean
 }) {
+	React.useEffect(() => {
+		if (value === NOTARIAL_FEE_RETAINER_REMARK) onChange("")
+	}, [onChange, value])
+
 	if (!required) return null
 
 	const presetReason = NOTARIAL_FEE_WAIVER_REASONS.find(reason => reason === value) ?? null

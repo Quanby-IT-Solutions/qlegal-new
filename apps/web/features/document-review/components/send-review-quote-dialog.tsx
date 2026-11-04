@@ -1580,6 +1580,56 @@ export function SendReviewQuoteDialog({
 																	}
 																	disabled={sendPending}
 																/>
+																{index === 0 && isVideoMeeting ? (
+																	<div className="max-w-md space-y-2">
+																		<Label>Session length</Label>
+																		<div className="flex flex-wrap items-center gap-2">
+																			<p className="min-w-0 flex-1 text-sm font-medium tabular-nums">
+																				{formatConsultationDurationLabel(
+																					consultationDurationMinutes
+																				)}
+																			</p>
+																			<Button
+																				type="button"
+																				variant="outline"
+																				size="sm"
+																				disabled={
+																					sendPending ||
+																					consultationDurationMinutes <=
+																						CONSULTATION_DEFAULT_DURATION_MINUTES
+																				}
+																				onClick={() =>
+																					setConsultationDurationMinutes(mins =>
+																						stepConsultationDurationMinutes(mins, -1)
+																					)
+																				}
+																			>
+																				Remove 30 min
+																			</Button>
+																			<Button
+																				type="button"
+																				variant="outline"
+																				size="sm"
+																				disabled={
+																					sendPending ||
+																					consultationDurationMinutes >=
+																						CONSULTATION_DURATION_MAX_MINUTES
+																				}
+																				onClick={() =>
+																					setConsultationDurationMinutes(mins =>
+																						stepConsultationDurationMinutes(mins, 1)
+																					)
+																				}
+																			>
+																				Add 30 min
+																			</Button>
+																		</div>
+																		<p className="text-muted-foreground text-xs">
+																			First 30 minutes included. Each extra 30 minutes adds 1
+																			Qredit.
+																		</p>
+																	</div>
+																) : null}
 																<QuoteSigningPartyList
 																	parties={lineFile?.clientSigningDetails?.parties ?? []}
 																	signingMode={line.signingMode}
