@@ -27,8 +27,9 @@ export function computePostpaidStatementAmounts(usageTokens: number): {
 const OPEN_LEGACY_VAT_STATUSES = new Set(["pending_issue", "issued", "overdue"])
 
 /**
- * True when an open statement was backfilled as net-only (subtotal = amount, vat = 0)
- * and still needs 12% VAT applied.
+ * True when an open statement still needs 12% VAT applied.
+ * Covers classic net-only backfill (subtotal = amount, vat = 0) and incomplete
+ * column backfill (subtotal/vat left at 0 while amount holds the net total).
  */
 export function isLegacyNetOnlyPostpaidStatement(row: {
 	status: string
@@ -43,5 +44,12 @@ export function isLegacyNetOnlyPostpaidStatement(row: {
 	const subtotalPhp = Math.max(0, Math.floor(Number(row.subtotalPhp) || 0))
 	const vatPhp = Math.max(0, Math.floor(Number(row.vatPhp) || 0))
 	const amountPhp = Math.max(0, Math.floor(Number(row.amountPhp) || 0))
-	return vatPhp === 0 && amountPhp === subtotalPhp && amountPhp > 0
+	if (vatPhp !== 0) return false
+	const expected = computePostpaidStatementAmounts(usageTokens)
+	if (expected.vatPhp <= 0) return false
+	return (
+		subtotalPhp !== expected.subtotalPhp ||
+		amountPhp !== expected.amountPhp ||
+		vatPhp !== expected.vatPhp
+	)
 }

@@ -60,8 +60,32 @@ export function MeetingExtensionDirectPayment({
 	const [rejectOpen, setRejectOpen] = React.useState(false)
 	const [proofOpen, setProofOpen] = React.useState(false)
 	const [reason, setReason] = React.useState("")
+	const [replacing, setReplacing] = React.useState(false)
 	const fileInputRef = React.useRef<HTMLInputElement>(null)
 	const submitted = summary.proofStatus === "submitted"
+	const showProofForm = isClient && (!submitted || replacing)
+
+	React.useEffect(() => {
+		if (!submitted) setReplacing(false)
+	}, [submitted])
+
+	function resetProofForm() {
+		setFile(null)
+		setError(null)
+		if (fileInputRef.current) fileInputRef.current.value = ""
+	}
+
+	function startReplace() {
+		setReplacing(true)
+		setReferenceNo(summary.referenceNo?.trim() ?? "")
+		resetProofForm()
+	}
+
+	function cancelReplace() {
+		setReplacing(false)
+		setReferenceNo("")
+		resetProofForm()
+	}
 
 	async function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
@@ -86,7 +110,12 @@ export function MeetingExtensionDirectPayment({
 			const { fileObjectId } = await uploadQuotePaymentProof(appointmentId, file)
 			setUploading(false)
 			await submit.mutateAsync({ proofFileObjectId: fileObjectId, referenceNo: ref })
-			toast.success("Proof of payment sent to your notary")
+			toast.success(
+				replacing
+					? "Updated proof sent to your notary"
+					: "Proof of payment sent to your notary"
+			)
+			setReplacing(false)
 			setFile(null)
 			setReferenceNo("")
 			if (fileInputRef.current) fileInputRef.current.value = ""
@@ -101,8 +130,8 @@ export function MeetingExtensionDirectPayment({
 		<div className="space-y-3">
 			<p className="text-muted-foreground text-xs leading-relaxed">
 				{timeAlreadyGranted
-					? "Pay ₱50 directly to the notary for the extra meeting time already added. Notarized documents stay locked until the notary confirms."
-					: "Pay ₱50 directly to the notary for the extra 30 minutes."}
+					? "This is a new ₱50 payment for the extra meeting time already added — do not reuse your earlier session receipt. Notarized documents stay locked until the notary confirms."
+					: "This is a new ₱50 payment for the extra 30 minutes — do not reuse your earlier session receipt. Pay the notary using the details below, then upload proof of this transfer."}
 			</p>
 			<ExternalPaymentDetailsList summary={summary} amountDuePhp={amountDuePhp} />
 			{summary.details.instructions ? (
@@ -111,16 +140,41 @@ export function MeetingExtensionDirectPayment({
 				</p>
 			) : null}
 
-			{isClient && submitted ? (
-				<p className="text-muted-foreground text-xs leading-relaxed">
-					Proof sent{summary.referenceNo ? ` (reference ${summary.referenceNo})` : ""}. Waiting for
-					the notary to confirm.
-				</p>
+			{isClient && submitted && !replacing ? (
+				<div className="space-y-2">
+					<p className="text-muted-foreground text-xs leading-relaxed">
+						Proof sent{summary.referenceNo ? ` (reference ${summary.referenceNo})` : ""}. Waiting
+						for the notary to confirm — the extra 30 minutes start only after they confirm.
+					</p>
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						className="w-full"
+						onClick={startReplace}
+					>
+						Replace proof
+					</Button>
+				</div>
 			) : null}
 
-			{isClient && !submitted ? (
-				<form className="space-y-3" onSubmit={e => void handleSubmit(e)} noValidate>
-					{summary.proofStatus === "rejected" ? (
+			{showProofForm ? (
+				<form
+					className="space-y-3 rounded-md border border-foreground/15 bg-background p-3"
+					onSubmit={e => void handleSubmit(e)}
+					noValidate
+				>
+					<div className="space-y-1">
+						<p className="text-sm font-medium">
+							{replacing ? "Replace proof of payment" : "Send proof of payment"}
+						</p>
+						<p className="text-muted-foreground text-xs leading-relaxed">
+							{replacing
+								? "Upload a new receipt or screenshot for this ₱50 transfer and update the reference if needed."
+								: "After you send the ₱50, enter that transfer’s reference number and upload its receipt or screenshot."}
+						</p>
+					</div>
+					{summary.proofStatus === "rejected" && !replacing ? (
 						<p className="text-destructive text-xs" role="alert">
 							{summary.rejectionReason ??
 								"The notary could not confirm that payment. Upload a new proof."}
@@ -133,6 +187,7 @@ export function MeetingExtensionDirectPayment({
 							value={referenceNo}
 							onChange={e => setReferenceNo(e.target.value)}
 							maxLength={100}
+							placeholder="e.g. GCash reference"
 							disabled={uploading || submit.isPending}
 						/>
 					</div>
@@ -156,14 +211,32 @@ export function MeetingExtensionDirectPayment({
 							{error}
 						</p>
 					) : null}
-					<Button
-						type="submit"
-						size="sm"
-						className="w-full"
-						disabled={uploading || submit.isPending}
-					>
-						{uploading || submit.isPending ? "Sending…" : "Submit proof of payment"}
-					</Button>
+					<div className="flex flex-col gap-2">
+						<Button
+							type="submit"
+							size="sm"
+							className="w-full"
+							disabled={uploading || submit.isPending}
+						>
+							{uploading || submit.isPending
+								? "Sending…"
+								: replacing
+									? "Replace proof of payment"
+									: "Submit proof of payment"}
+						</Button>
+						{replacing ? (
+							<Button
+								type="button"
+								variant="ghost"
+								size="sm"
+								className="w-full"
+								disabled={uploading || submit.isPending}
+								onClick={cancelReplace}
+							>
+								Cancel
+							</Button>
+						) : null}
+					</div>
 				</form>
 			) : null}
 
@@ -172,9 +245,9 @@ export function MeetingExtensionDirectPayment({
 					{submitted ? (
 						<>
 							<p className="text-muted-foreground text-xs leading-relaxed">
-								Check that ₱50 arrived
+								This is a separate ₱50 transfer for extra meeting time. Check that it arrived
 								{summary.referenceNo ? ` (reference ${summary.referenceNo})` : ""} before
-								confirming.{" "}
+								confirming — not the earlier session fee.{" "}
 								{timeAlreadyGranted
 									? "Confirming unlocks notarized document view and download."
 									: "Confirming starts the next 30 minutes and charges 1 Qredit."}

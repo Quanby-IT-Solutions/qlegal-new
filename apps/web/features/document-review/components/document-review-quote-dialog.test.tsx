@@ -316,7 +316,7 @@ describe("DocumentReviewQuoteDialog", () => {
 
 		expect(screen.getByText(/clients Testing — Principal — Manila/)).toBeVisible()
 		expect(screen.getByText("Pre-signed")).toBeVisible()
-		expect(screen.getByText("To sign")).toBeVisible()
+		expect(screen.getByText("Unsigned")).toBeVisible()
 		expect(screen.queryByText("ENP — New Testing")).not.toBeInTheDocument()
 		expect(screen.queryByText("Signed")).not.toBeInTheDocument()
 	})

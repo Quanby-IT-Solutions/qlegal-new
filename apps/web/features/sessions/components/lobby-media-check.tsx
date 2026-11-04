@@ -87,6 +87,13 @@ export function LobbyMediaCheck({
 	const [ready, setReady] = React.useState(false)
 	const [requesting, setRequesting] = React.useState(true)
 	const [issue, setIssue] = React.useState<LobbyMediaIssue | null>(null)
+	/**
+	 * The stream the mic meter reads, as state rather than `streamRef`: a re-request
+	 * (visibility/permission change, "Test again") nulls the ref while `ready` is still
+	 * true, so the meter effect would hand `createMediaStreamSource` a null and crash
+	 * the whole page to Next's built-in error screen (QLEGAL-WEB-2).
+	 */
+	const [meterStream, setMeterStream] = React.useState<MediaStream | null>(null)
 
 	React.useEffect(() => {
 		onReadyChangeRef.current = onReadyChange
@@ -114,6 +121,7 @@ export function LobbyMediaCheck({
 			}
 			if (streamRef.current && streamRef.current !== stream) stopStream(streamRef.current)
 			streamRef.current = stream
+			setMeterStream(stream)
 			const video = videoRef.current
 			if (video) {
 				try {
@@ -137,6 +145,7 @@ export function LobbyMediaCheck({
 		setIssue(null)
 		stopStream(streamRef.current)
 		streamRef.current = null
+		setMeterStream(null)
 
 		if (typeof navigator === "undefined" || !window.isSecureContext) {
 			publishReady(false)
@@ -170,6 +179,7 @@ export function LobbyMediaCheck({
 			generationRef.current += 1
 			stopStream(streamRef.current)
 			streamRef.current = null
+			setMeterStream(null)
 			setRequesting(false)
 			return
 		}
@@ -210,9 +220,9 @@ export function LobbyMediaCheck({
 	}, [release, requestAccess])
 
 	React.useEffect(() => {
-		if (!ready || release) return
-		return attachMicMeter(streamRef.current as MediaStream, levelRef.current)
-	}, [ready, release])
+		if (!ready || release || !meterStream) return
+		return attachMicMeter(meterStream, levelRef.current)
+	}, [ready, release, meterStream])
 
 	const status = release
 		? "Camera and microphone are allowed. Opening the meeting releases the preview."

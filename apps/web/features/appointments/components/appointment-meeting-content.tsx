@@ -314,6 +314,8 @@ export function AppointmentMeetingContent({
 		readEnpNoShowKeepWaiting(appointmentId)
 	)
 	const [meetingSidebarTab, setMeetingSidebarTab] = React.useState("docs")
+	/** Avoid re-forcing Payment after the client leaves that tab during one extension request. */
+	const extensionPaymentTabPromptedRef = React.useRef(false)
 	const recordingStartRequestedRef = React.useRef(false)
 	const noShowPromptShownRef = React.useRef(false)
 	const noShowCancelStartedRef = React.useRef(false)
@@ -414,11 +416,7 @@ export function AppointmentMeetingContent({
 				setLiveMeetingEndsAt(result.meetingEndsAt)
 			}
 			setExtendPromptOpen(false)
-			if (
-				result.charged ||
-				result.message?.startsWith("Added") ||
-				result.message?.startsWith("₱")
-			) {
+			if (result.charged) {
 				toast.success(result.message ?? "Added 30 minutes.")
 			} else if (result.message) {
 				toast.message(result.message)
@@ -594,6 +592,21 @@ export function AppointmentMeetingContent({
 			(!apt?.bookingPaymentMethod && !sessionFeesSatisfied))
 	const showPaymentTab =
 		showClientPaymentTab || enpReviewsDirectExtensionPayment(isEnp, paymentStatus)
+	const extensionPayDue =
+		Boolean(paymentStatus?.extensionPaymentPending) ||
+		(paymentStatus?.extensionFeeOwedPhp ?? 0) > 0
+
+	React.useEffect(() => {
+		if (!extensionPayDue) {
+			extensionPaymentTabPromptedRef.current = false
+			return
+		}
+		if (!isClient || !showPaymentTab || extensionPaymentTabPromptedRef.current) return
+		extensionPaymentTabPromptedRef.current = true
+		setMeetingSidebarTab("payment")
+		toast.message("Settle ₱50 in the Payment tab to start the extra 30 minutes.")
+	}, [extensionPayDue, isClient, showPaymentTab])
+
 	const enbSigningQ = useMeetingEnbSigningStatusQuery(appointmentId, {
 		enabled: Boolean(payload?.sessionRoomId),
 	})
@@ -2149,27 +2162,6 @@ export function AppointmentMeetingContent({
 										variant={meetingTimerVariant}
 									/>
 								</div>
-								{paymentStatus?.extensionPaymentPending ? (
-									<div className="pointer-events-auto absolute inset-x-3 top-16 z-[2] flex flex-col items-center gap-2 rounded-md bg-black/70 px-3 py-2 text-center text-xs text-white">
-										<p>
-											{(paymentStatus.extensionFeePhp ?? 0) > 0
-												? "Extra meeting time is on the clock. Settle the ₱50 in the Payment tab (cash or direct transfer) before notarized documents unlock."
-												: "30 minutes were requested. The ₱50 is paid outside this meeting and kept on the session record."}
-										</p>
-										{isEnp &&
-										(apt?.bookingPaymentMethod === "cash" ||
-											apt?.bookingPaymentMethod === "billed") ? (
-											<Button
-												type="button"
-												size="sm"
-												disabled={syncMeetingTimeBlock.isPending}
-												onClick={() => void confirmMeetingTimeExtension()}
-											>
-												{syncMeetingTimeBlock.isPending ? "Saving…" : "Record ₱50"}
-											</Button>
-										) : null}
-									</div>
-								) : null}
 								<div className="absolute top-2 right-3 z-[1]">
 									<MeetingRenCountdown
 										meetingEndsAt={meetingEndsAt}
@@ -2305,6 +2297,11 @@ export function AppointmentMeetingContent({
 											paymentStatus={paymentStatus}
 											documentSigning={gatedDocumentSigning}
 											documentPlotting={documentPlotting}
+											onOpenPaymentTab={
+												showPaymentTab
+													? () => setMeetingSidebarTab("payment")
+													: undefined
+											}
 										/>
 									</TabsContent>
 									{showPaymentTab ? (
@@ -2441,7 +2438,7 @@ export function AppointmentMeetingContent({
 							<AlertDialogDescription>
 								{zeroQuoteRenExtension
 									? "Another 30 minutes will be added now, and 1 Qredit is charged."
-									: "Another 30 minutes will be added now. ₱50 is recorded for audit, and the client pays you outside this meeting."}
+									: "Request another 30 minutes. The clock starts only after the ₱50 is confirmed on the Payment tab."}
 							</AlertDialogDescription>
 						</AlertDialogHeader>
 						<div className="text-muted-foreground space-y-2 text-sm">
@@ -2449,8 +2446,8 @@ export function AppointmentMeetingContent({
 								<div>This quote is ₱0, so the extra time stays on your Qredit balance.</div>
 							) : (
 								<div>
-									The extra 30 minutes start as soon as you confirm. ₱50 stays on the session
-									record. Nothing is collected inside this meeting.
+									Ask the client to settle ₱50 (cash or direct transfer) in the Payment tab. The
+									extra 30 minutes and 1 Qredit charge apply when that payment is confirmed.
 								</div>
 							)}
 						</div>
@@ -2465,7 +2462,11 @@ export function AppointmentMeetingContent({
 									void confirmMeetingTimeExtension()
 								}}
 							>
-								{syncMeetingTimeBlock.isPending ? "Adding…" : "Add 30 minutes"}
+								{syncMeetingTimeBlock.isPending
+									? "Requesting…"
+									: zeroQuoteRenExtension
+										? "Add 30 minutes"
+										: "Request 30 minutes"}
 							</AlertDialogAction>
 						</AlertDialogFooter>
 					</AlertDialogContent>

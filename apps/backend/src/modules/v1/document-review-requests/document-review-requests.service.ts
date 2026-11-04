@@ -6,9 +6,11 @@ import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or } from "
 import {
 	additionalPartyInvitesFromSigningDetails,
 	alignSlotsWithParticipants,
+	applyQuotePartySigningStatuses,
 	clampPreSignedSessionSignerCount,
 	CONSULTATION_DEFAULT_DURATION_MINUTES,
 	consultationFeePhpForDuration,
+	DEFAULT_REN_SESSION_DURATION_MINUTES,
 	REN_DEFAULT_DURATION_MINUTES,
 	DEFAULT_SIGNER_ADMISSION_MODE,
 	defaultSessionSignerRoles,
@@ -20,6 +22,7 @@ import {
 	FEE_REMARKS_REQUIRED_MESSAGE,
 	formatQuotePaymentWindow,
 	isConsultationDurationMinutes,
+	isRenSessionDurationMinutes,
 	isEnpAvailableDocumentsRole,
 	isLegacyPendingClientAcceptance,
 	normalizeDocumentUploadLimitMb,
@@ -222,6 +225,24 @@ function resolveClientConsultationQuote(
 		durationMinutes,
 		feePhp: consultationFeePhpForDuration(durationMinutes),
 	}
+}
+
+/**
+ * Client-chosen REN notarization length → stored as `quoteDurationMinutes`.
+ * Defaults to 30 minutes when the client omits a selection.
+ */
+function resolveClientRenSessionDurationMinutes(
+	appointmentPurpose: string,
+	durationMinutes: number | undefined
+): number | null {
+	if (appointmentPurpose !== "notarization") return null
+	if (durationMinutes === undefined) return DEFAULT_REN_SESSION_DURATION_MINUTES
+	if (!isRenSessionDurationMinutes(durationMinutes)) {
+		throw new ORPCError("BAD_REQUEST", {
+			message: "Choose a valid session length (30 minutes, 1 hour, or 2 hours).",
+		})
+	}
+	return durationMinutes
 }
 
 function quoteExternalPaidFeeOrThrow(input: {
@@ -1253,6 +1274,10 @@ export class DocumentReviewRequestsService {
 			appointmentPurpose,
 			input.durationMinutes
 		)
+		const renSessionDurationMinutes = resolveClientRenSessionDurationMinutes(
+			appointmentPurpose,
+			input.durationMinutes
+		)
 
 		const uploadLimitMb = normalizeDocumentUploadLimitMb(input.uploadLimitMb)
 		await this.assertClientUploadFiles(
@@ -1375,7 +1400,8 @@ export class DocumentReviewRequestsService {
 					expectedSessionSignerCount: requestSigners.expectedSessionSignerCount,
 					sessionSignerRoles: requestSigners.sessionSignerRoles,
 					uploadLimitMb,
-					quoteDurationMinutes: consultationQuote?.durationMinutes ?? null,
+					quoteDurationMinutes:
+						consultationQuote?.durationMinutes ?? renSessionDurationMinutes ?? null,
 					quoteFeePhp: consultationQuote?.feePhp ?? null,
 					offersOpenUntil: null,
 					signerAdmissionMode,
@@ -1556,6 +1582,10 @@ export class DocumentReviewRequestsService {
 			appointmentPurpose,
 			input.durationMinutes
 		)
+		const renSessionDurationMinutes = resolveClientRenSessionDurationMinutes(
+			appointmentPurpose,
+			input.durationMinutes
+		)
 
 		await this.assertClientUploadFiles(
 			clientUserId,
@@ -1641,7 +1671,8 @@ export class DocumentReviewRequestsService {
 				clientDisclaimerAcceptedAt: appointmentPurpose === "consultation" ? now : null,
 				expectedSessionSignerCount: requestSigners.expectedSessionSignerCount,
 				sessionSignerRoles: requestSigners.sessionSignerRoles,
-				quoteDurationMinutes: consultationQuote?.durationMinutes ?? null,
+				quoteDurationMinutes:
+						consultationQuote?.durationMinutes ?? renSessionDurationMinutes ?? null,
 				quoteFeePhp: consultationQuote?.feePhp ?? null,
 				signerAdmissionMode,
 				createdAt: now,
@@ -3075,6 +3106,49 @@ export class DocumentReviewRequestsService {
 				edstAmountPhp,
 				edstAtcCode: item.edstAtcCode,
 			})
+			const [existingFile] = await db
+				.select({ clientSigningDetails: documentReviewRequestFiles.clientSigningDetails })
+				.from(documentReviewRequestFiles)
+				.where(
+					and(
+						eq(documentReviewRequestFiles.reviewRequestId, row.id),
+						eq(documentReviewRequestFiles.fileObjectId, item.fileObjectId)
+					)
+				)
+				.limit(1)
+			const existingDetails = readClientSigningDetails(existingFile?.clientSigningDetails)
+			let nextClientSigningDetails = existingDetails
+			if (existingDetails && item.partySigningStatuses && item.partySigningStatuses.length > 0) {
+				if (item.partySigningStatuses.length !== existingDetails.parties.length) {
+					throw new ORPCError("BAD_REQUEST", {
+						message: "Party signing statuses must cover every client signing party.",
+					})
+				}
+				const applied = applyQuotePartySigningStatuses(
+					{
+						...existingDetails,
+						mode: lineSigningMode === "pre_signed" ? "pre_signed" : "live",
+					},
+					item.partySigningStatuses
+				)
+				const parsed = DocumentSigningDetailsSchema.safeParse(applied)
+				if (!parsed.success) {
+					const issue = parsed.error.issues[0]
+					const partyMatch = issue?.path?.[0] === "parties" ? Number(issue.path[1]) : NaN
+					const partyLabel = Number.isFinite(partyMatch) ? `Party ${partyMatch + 1}: ` : ""
+					throw new ORPCError("BAD_REQUEST", {
+						message:
+							`${partyLabel}${issue?.message ?? "Invalid party signing status update."}`.trim(),
+					})
+				}
+				assertPartySigningStatuses(parsed.data)
+				nextClientSigningDetails = parsed.data
+			} else if (existingDetails && existingDetails.mode !== lineSigningMode) {
+				nextClientSigningDetails = {
+					...existingDetails,
+					mode: lineSigningMode === "pre_signed" ? "pre_signed" : "live",
+				}
+			}
 			await db
 				.update(documentReviewRequestFiles)
 				.set({
@@ -3087,6 +3161,9 @@ export class DocumentReviewRequestsService {
 					sessionSignerRoles: lineSignerRoles,
 					sessionSignerSlots: lineSignerSlots,
 					...(resolvedDocumentType ? { documentType: resolvedDocumentType } : {}),
+					...(nextClientSigningDetails
+						? { clientSigningDetails: nextClientSigningDetails }
+						: {}),
 					documentTypeConfirmedAt: now,
 					signingStatusConfirmedAt: item.signingStatusConfirmed === true ? now : null,
 					edstCount: edst.edstCount,

@@ -211,6 +211,11 @@ vi.mock("./upload-review-file-version-button", () => ({
 	canUploadReviewFileVersion: () => false,
 	UploadReviewFileVersionButton: () => null,
 }))
+vi.mock("./replace-review-file-version-button", () => ({
+	DOCUMENT_REVIEW_REPLACE_ADVISORY:
+		"Please review the uploaded document to ensure it is correct. If changes are needed, click Replace to upload a new version.",
+	ReplaceReviewFileVersionButton: () => null,
+}))
 vi.mock("@/features/messages/components/dm-peer-chat-sheet", () => ({
 	DmPeerChatSheet: () => null,
 }))
@@ -308,7 +313,7 @@ describe("DocumentReviewDetailPageContent", () => {
 		const clientView = render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 		expect(screen.getByText(/clients Testing — Principal — Manila/)).toBeVisible()
 		expect(screen.getByText("Pre-signed")).toBeVisible()
-		expect(screen.getByText("To sign")).toBeVisible()
+		expect(screen.getByText("Unsigned")).toBeVisible()
 		clientView.unmount()
 
 		profileData = { id: "enp_123", role: "enp" }
@@ -316,7 +321,7 @@ describe("DocumentReviewDetailPageContent", () => {
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 		expect(screen.getByText(/clients Testing — Principal — Manila/)).toBeVisible()
 		expect(screen.getByText("Pre-signed")).toBeVisible()
-		expect(screen.getByText("To sign")).toBeVisible()
+		expect(screen.getByText("Unsigned")).toBeVisible()
 	})
 
 	it("shows the client's mobile number on the contact details", () => {

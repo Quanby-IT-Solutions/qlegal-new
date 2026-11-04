@@ -58,6 +58,10 @@ import {
 	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
 	DocumentUploadLimitMbSchema,
 } from "./document-upload-limit.js"
+import {
+	isRenSessionDurationMinutes,
+	REN_SESSION_DURATION_OPTIONS_MINUTES,
+} from "./ren-session-duration.js"
 
 export {
 	CONSULTATION_DURATION_OPTIONS_MINUTES,
@@ -69,6 +73,16 @@ export {
 	isConsultationDurationMinutes,
 } from "./consultation-duration.js"
 export type { ConsultationDurationMinutes } from "./consultation-duration.js"
+export {
+	DEFAULT_REN_SESSION_DURATION_MINUTES,
+	REN_SESSION_DURATION_ADVISORY,
+	REN_SESSION_DURATION_OPTIONS_MINUTES,
+	REN_SESSION_LONGER_DURATION_DOC_THRESHOLD,
+	formatRenSessionDurationLabel,
+	isRenSessionDurationMinutes,
+	recommendedRenSessionDurationMinutes,
+} from "./ren-session-duration.js"
+export type { RenSessionDurationMinutes } from "./ren-session-duration.js"
 
 export {
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
@@ -327,7 +341,7 @@ export function partySigningStatusApplies(details: {
 /** Short label for one party's status. Null when the row has no status. */
 export function partySigningStatusLabel(status: string | null | undefined): string | null {
 	if (status === "pre_signed") return "Pre-signed"
-	if (status === "to_sign") return "To sign"
+	if (status === "to_sign") return "Unsigned"
 	return null
 }
 
@@ -633,6 +647,45 @@ export function withPersistedPartySigningStatus(
 		return { ...party, signingStatus, signedAt, signedLocation }
 	})
 	return changed ? { ...details, parties } : details
+}
+
+export type QuotePartySigningStatusUpdate = {
+	signingStatus: PartySigningStatus
+	signedAt?: string | null
+	signedLocation?: string | null
+}
+
+/**
+ * Apply ENP quote overrides onto stored client signing parties (by index).
+ * To-sign clears date/place. Pre-signed keeps the override facts when provided,
+ * otherwise the party's existing date/place.
+ */
+export function applyQuotePartySigningStatuses(
+	details: DocumentSigningDetails,
+	updates: ReadonlyArray<QuotePartySigningStatusUpdate>
+): DocumentSigningDetails {
+	if (updates.length === 0) return details
+	const parties = details.parties.map((party, index) => {
+		const update = updates[index]
+		if (!update) return party
+		if (update.signingStatus === "to_sign") {
+			return {
+				...party,
+				signingStatus: "to_sign" as const,
+				signedAt: null,
+				signedLocation: null,
+			}
+		}
+		const signedAt = (update.signedAt ?? party.signedAt)?.trim() || null
+		const signedLocation = (update.signedLocation ?? party.signedLocation)?.trim() || null
+		return {
+			...party,
+			signingStatus: "pre_signed" as const,
+			signedAt,
+			signedLocation,
+		}
+	})
+	return withPersistedPartySigningStatus({ ...details, parties })
 }
 
 /** Per-signer modes are kept only on a hybrid document. */
@@ -1041,8 +1094,9 @@ export const CreateDocumentReviewRequestSchema = z
 		/** Aggregate upload cap; 50MB adds the upload-limit fee to the ENP's quote. */
 		uploadLimitMb: DocumentUploadLimitMbSchema.optional(),
 		/**
-		 * Consultation only — client-chosen length in 30-minute steps (₱50 per step).
-		 * Stored as `quoteDurationMinutes` (+ computed `quoteFeePhp`) on create.
+		 * Client-chosen session length.
+		 * Consultation: 30-minute steps (₱50 per step) → `quoteDurationMinutes` + `quoteFeePhp`.
+		 * Notarization (REN): 30 / 60 / 120 minutes → `quoteDurationMinutes` (ENP may adjust on quote).
 		 */
 		durationMinutes: z.number().int().positive().optional(),
 		/** Consultation only — fields of law the concern falls under; see `LEGAL_EXPERTISE_FIELDS`. */
@@ -1119,11 +1173,13 @@ export const CreateDocumentReviewRequestSchema = z
 				})
 			}
 		} else if (typeof value.durationMinutes === "number") {
-			ctx.addIssue({
-				code: z.ZodIssueCode.custom,
-				path: ["durationMinutes"],
-				message: "durationMinutes is only allowed for consultation requests.",
-			})
+			if (!isRenSessionDurationMinutes(value.durationMinutes)) {
+				ctx.addIssue({
+					code: z.ZodIssueCode.custom,
+					path: ["durationMinutes"],
+					message: `Session length must be one of: ${REN_SESSION_DURATION_OPTIONS_MINUTES.join(", ")} minutes.`,
+				})
+			}
 		}
 		value.documents.forEach((doc, index) => {
 			const requiresUnsigned = documentTypeRequiresUnsigned({

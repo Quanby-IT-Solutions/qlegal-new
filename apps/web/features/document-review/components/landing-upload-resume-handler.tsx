@@ -6,6 +6,7 @@ import { toast } from "sonner"
 
 import {
 	DEFAULT_CONSULTATION_DURATION_MINUTES,
+	DEFAULT_REN_SESSION_DURATION_MINUTES,
 	type HybridParticipant,
 	type UserProfile,
 } from "@repo/contracts"
@@ -156,7 +157,12 @@ export function LandingUploadResumeHandler() {
 						// Accepted before the draft was saved; replayed, not re-asked.
 						disclaimerAccepted: meta.disclaimerAccepted === true,
 					}
-				: {}),
+				: {
+						durationMinutes:
+							typeof meta.durationMinutes === "number"
+								? meta.durationMinutes
+								: DEFAULT_REN_SESSION_DURATION_MINUTES,
+					}),
 		})
 
 		await clearLandingPendingUploadDraft()
