@@ -66,6 +66,28 @@ describe("isLegacyNetOnlyPostpaidStatement", () => {
 		).toBe(true)
 	})
 
+	it("detects incomplete backfill where subtotal/vat stayed at 0", () => {
+		// 45 Qredits × ₱50 = ₱2,250 net; columns never filled → invoice showed VAT ₱0
+		expect(
+			isLegacyNetOnlyPostpaidStatement({
+				status: "issued",
+				usageTokens: 45,
+				subtotalPhp: 0,
+				vatPhp: 0,
+				amountPhp: 2250,
+			})
+		).toBe(true)
+		expect(
+			isLegacyNetOnlyPostpaidStatement({
+				status: "pending_issue",
+				usageTokens: 2,
+				subtotalPhp: 0,
+				vatPhp: 0,
+				amountPhp: 100,
+			})
+		).toBe(true)
+	})
+
 	it("leaves settled or already-VAT rows alone", () => {
 		expect(
 			isLegacyNetOnlyPostpaidStatement({
@@ -83,6 +105,15 @@ describe("isLegacyNetOnlyPostpaidStatement", () => {
 				subtotalPhp: 100,
 				vatPhp: 12,
 				amountPhp: 112,
+			})
+		).toBe(false)
+		expect(
+			isLegacyNetOnlyPostpaidStatement({
+				status: "issued",
+				usageTokens: 45,
+				subtotalPhp: 2250,
+				vatPhp: 270,
+				amountPhp: 2520,
 			})
 		).toBe(false)
 	})
