@@ -7430,6 +7430,12 @@ export class AppointmentsService {
 		input: SubmitExternalQuotePayment
 	): Promise<MeetingPaymentStatus> {
 		const row = await this.loadRenExtensionAppointment(ctx, input.id, "client")
+		const open = await this.quoteExternalPayment.latestOpenIntent(row.id)
+		if (!open || !isRenMeetingExtensionPayment(open.metadata)) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Open a new ₱50 payment for extra meeting time before uploading proof",
+			})
+		}
 		const [proof] = await db
 			.select({ id: fileObjects.id })
 			.from(fileObjects)

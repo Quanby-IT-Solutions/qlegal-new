@@ -121,6 +121,25 @@ describe("renExtensionAmountStillOwedPhp", () => {
 		).toBe(50)
 	})
 
+	it("keeps ₱50 owed when only the base session fee was paid (no extension payment)", () => {
+		// Base session receipt/proof cannot settle the separate ₱50 extension.
+		expect(
+			renExtensionAmountStillOwedPhp({
+				extensions: [{ atMs: 500, php: 50 }],
+				payments: [{ atMs: 100, php: 680 }],
+			})
+		).toBe(50)
+		expect(
+			renExtensionAmountStillOwedPhp({
+				extensions: [{ atMs: 500, php: 50 }],
+				payments: [
+					{ atMs: 100, php: 680 },
+					{ atMs: 600, php: 50 },
+				],
+			})
+		).toBe(0)
+	})
+
 	it("is paid when a later payment covers the extension", () => {
 		expect(
 			renExtensionAmountStillOwedPhp({

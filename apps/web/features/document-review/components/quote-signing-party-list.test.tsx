@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react"
-import { describe, expect, it } from "vitest"
+import userEvent from "@testing-library/user-event"
+import { describe, expect, it, vi } from "vitest"
 
 import { formatQuoteSigningPartyDate, QuoteSigningPartyList } from "./quote-signing-party-list"
 
@@ -91,8 +92,30 @@ describe("QuoteSigningPartyList", () => {
 		)
 
 		expect(screen.getByText("Pre-signed")).toBeInTheDocument()
-		expect(screen.getByText("To sign")).toBeInTheDocument()
-		expect(screen.getAllByText(/Pre-signed|To sign/)).toHaveLength(2)
+		expect(screen.getByText("Unsigned")).toBeInTheDocument()
+		expect(screen.getAllByText(/Pre-signed|Unsigned/)).toHaveLength(2)
+	})
+
+	it("lets the ENP change each party's Pre-signed or Unsigned status", async () => {
+		const user = userEvent.setup()
+		const onPartySigningStatusChange = vi.fn()
+		render(
+			<QuoteSigningPartyList
+				parties={[
+					{ ...principal, signingStatus: "pre_signed", signedAt: "2026-10-01" },
+					{ ...witness, signingStatus: "pre_signed", signedAt: "2026-10-01" },
+				]}
+				signingMode="pre_signed"
+				expectedSessionSignerCount={2}
+				partyStructure="multiple"
+				editable
+				onPartySigningStatusChange={onPartySigningStatusChange}
+			/>
+		)
+
+		await user.click(screen.getByRole("combobox", { name: /Signing status for Ana/i }))
+		await user.click(screen.getByRole("option", { name: "Unsigned" }))
+		expect(onPartySigningStatusChange).toHaveBeenCalledWith(1, "to_sign")
 	})
 
 	it("warns when the quote signer count leaves the client party list, without a form control", () => {
