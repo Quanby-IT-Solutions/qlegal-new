@@ -18,6 +18,7 @@ import {
 } from "@repo/contracts"
 
 import { EmptyState, ErrorState } from "@/core/components/shared-states"
+import { Alert, AlertDescription } from "@/core/components/ui/alert"
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import {
@@ -127,6 +128,10 @@ import { SendReviewQuoteDialog } from "./send-review-quote-dialog"
 import { SigningPartyStatusList } from "./signing-party-status-list"
 import { SplitRenChildMeetingActions } from "./split-ren-child-meeting-actions"
 import {
+	DOCUMENT_REVIEW_REPLACE_ADVISORY,
+	ReplaceReviewFileVersionButton,
+} from "./replace-review-file-version-button"
+import {
 	canUploadReviewFileVersion,
 	UploadReviewFileVersionButton,
 } from "./upload-review-file-version-button"
@@ -137,6 +142,7 @@ function formatPhp(amount: number): string {
 
 type DocumentPreviewRow = {
 	fileObjectId: string
+	documentKey: string
 	displayName: string | null
 	latest: boolean
 	sizeLabel: string | null
@@ -148,6 +154,7 @@ type DocumentPreviewRow = {
 function documentPreviewRows(files: DocumentReviewRequest["files"]): DocumentPreviewRow[] {
 	return files.flatMap((file): DocumentPreviewRow[] => {
 		const versions = file.versions ?? []
+		const documentKey = file.documentKey ?? file.fileObjectId
 		const removedReason = file.removedReason?.trim() || null
 		const feePhp =
 			removedReason || typeof file.feePhp !== "number" || file.feePhp <= 0 ? null : file.feePhp
@@ -155,6 +162,7 @@ function documentPreviewRows(files: DocumentReviewRequest["files"]): DocumentPre
 			return [
 				{
 					fileObjectId: file.fileObjectId,
+					documentKey,
 					displayName: file.displayName,
 					latest: !removedReason,
 					sizeLabel: formatBytes(file.sizeBytes),
@@ -167,6 +175,7 @@ function documentPreviewRows(files: DocumentReviewRequest["files"]): DocumentPre
 			const latest = version.fileObjectId === file.fileObjectId
 			return {
 				fileObjectId: version.fileObjectId,
+				documentKey,
 				displayName: version.displayName,
 				latest,
 				sizeLabel: latest ? formatBytes(file.sizeBytes) : null,
@@ -1010,24 +1019,34 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						) : null}
 					</CardHeader>
 					<CardContent className="space-y-4">
+						{uploadViewer !== "other" ? (
+							<Alert>
+								<AlertDescription>{DOCUMENT_REVIEW_REPLACE_ADVISORY}</AlertDescription>
+							</Alert>
+						) : null}
 						<ul className="grid gap-2">
 							{previewRows.map(row => {
 								const selected = selectedPreview?.fileObjectId === row.fileObjectId
+								const showReplace =
+									uploadViewer !== "other" && row.latest && !row.removedReason
 								return (
-									<li key={row.fileObjectId}>
+									<li
+										key={row.fileObjectId}
+										className={cn(
+											"flex items-center gap-2 rounded-lg border px-3 py-2 text-sm",
+											row.removedReason
+												? "bg-muted/40 text-muted-foreground opacity-70"
+												: row.latest
+													? "border-primary bg-primary/10 ring-primary/40 ring-1"
+													: "bg-muted/30 opacity-70",
+											selected && !row.removedReason && "ring-primary ring-2"
+										)}
+									>
 										<button
 											type="button"
 											aria-pressed={selected}
 											onClick={() => setSelectedFileId(row.fileObjectId)}
-											className={cn(
-												"flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left text-sm",
-												row.removedReason
-													? "bg-muted/40 text-muted-foreground opacity-70"
-													: row.latest
-														? "border-primary bg-primary/10 ring-primary/40 ring-1"
-														: "bg-muted/30 opacity-70",
-												selected && !row.removedReason && "ring-primary ring-2"
-											)}
+											className="flex min-w-0 flex-1 items-center gap-3 text-left"
 										>
 											<div className="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-lg text-xs font-semibold">
 												PDF
@@ -1059,6 +1078,20 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 												) : null}
 											</div>
 										</button>
+										{showReplace ? (
+											<ReplaceReviewFileVersionButton
+												request={request}
+												documentKey={row.documentKey}
+												displayName={row.displayName}
+												viewer={uploadViewer}
+												disabled={!canUploadVersions}
+												disabledReason={
+													canUploadVersions
+														? (uploadClosedReason ?? undefined)
+														: "Available after the client has paid the quote"
+												}
+											/>
+										) : null}
 									</li>
 								)
 							})}
