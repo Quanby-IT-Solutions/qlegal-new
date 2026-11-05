@@ -114,14 +114,14 @@ export function enbOversightStatusLabel(status: EnbOversightStatus): string {
 export function enbOversightStatusBadgeClass(status: EnbOversightStatus): string {
 	switch (status) {
 		case "submitted":
-			return "border-transparent bg-green-100 text-green-900"
+			return "border-transparent bg-green-100 text-green-900 dark:bg-green-500/20 dark:text-green-100"
 		case "submitted_zero":
-			return "border-transparent bg-sky-100 text-sky-900"
+			return "border-transparent bg-sky-100 text-sky-900 dark:bg-sky-500/20 dark:text-sky-100"
 		case "not_submitted":
 		case "not_submitted_zero":
-			return "border-transparent bg-orange-100 text-orange-950"
+			return "border-transparent bg-orange-100 text-orange-950 dark:bg-orange-500/20 dark:text-orange-100"
 		case "sync_failed":
-			return "border-transparent bg-red-100 text-red-900"
+			return "border-transparent bg-red-100 text-red-900 dark:bg-red-500/20 dark:text-red-100"
 	}
 }
 

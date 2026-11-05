@@ -131,7 +131,7 @@ function FilterFields({
 	return (
 		<>
 			<div className="grid min-w-[12rem] flex-1 gap-1.5">
-				<Label htmlFor={`${idPrefix}-search`} className="text-[13px] font-medium text-slate-700">
+				<Label htmlFor={`${idPrefix}-search`} className="text-[13px] font-medium text-muted-foreground">
 					Search
 				</Label>
 				<Input
@@ -143,7 +143,7 @@ function FilterFields({
 				/>
 			</div>
 			<div className="grid min-w-[10rem] gap-1.5">
-				<Label htmlFor={`${idPrefix}-status`} className="text-[13px] font-medium text-slate-700">
+				<Label htmlFor={`${idPrefix}-status`} className="text-[13px] font-medium text-muted-foreground">
 					Status
 				</Label>
 				<Select
@@ -179,7 +179,7 @@ function FilterFields({
 				</Select>
 			</div>
 			<div className="grid min-w-[10rem] gap-1.5">
-				<Label htmlFor={`${idPrefix}-region`} className="text-[13px] font-medium text-slate-700">
+				<Label htmlFor={`${idPrefix}-region`} className="text-[13px] font-medium text-muted-foreground">
 					Region / Location
 				</Label>
 				<Select
@@ -204,7 +204,7 @@ function FilterFields({
 				</Select>
 			</div>
 			<div className="grid min-w-[10rem] gap-1.5">
-				<Label htmlFor={`${idPrefix}-act-type`} className="text-[13px] font-medium text-slate-700">
+				<Label htmlFor={`${idPrefix}-act-type`} className="text-[13px] font-medium text-muted-foreground">
 					Act type
 				</Label>
 				<Select
@@ -231,7 +231,7 @@ function FilterFields({
 				</Select>
 			</div>
 			<div className="grid min-w-[8rem] gap-1.5">
-				<Label htmlFor={`${idPrefix}-entries`} className="text-[13px] font-medium text-slate-700">
+				<Label htmlFor={`${idPrefix}-entries`} className="text-[13px] font-medium text-muted-foreground">
 					Entries
 				</Label>
 				<Select
@@ -280,15 +280,15 @@ function SortableHead({
 }) {
 	const active = activeKey === sortKey
 	return (
-		<TableHead className="sticky top-0 z-10 bg-slate-50">
+		<TableHead className="sticky top-0 z-10 bg-muted">
 			<button
 				type="button"
-				className="inline-flex items-center gap-1 text-left text-[13px] font-medium text-slate-700 focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:outline-none"
+				className="inline-flex items-center gap-1 text-left text-[13px] font-medium text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 				onClick={() => onSort(sortKey)}
 				aria-label={`Sort by ${label}`}
 			>
 				{label}
-				<span className="text-slate-500" aria-hidden>
+				<span className="text-muted-foreground" aria-hidden>
 					{active ? (direction === "asc" ? "↑" : "↓") : "↕"}
 				</span>
 			</button>
@@ -563,13 +563,13 @@ export function AdminEnpNotarialBooksContent() {
 			id: "not_submitted",
 			value: summary.notSubmitted,
 			label: "Not submitted",
-			valueClassName: "text-orange-800",
+			valueClassName: "text-orange-800 dark:text-orange-300",
 		},
 		{
 			id: "sync_failed",
 			value: summary.syncFailed,
 			label: "Sync failed",
-			valueClassName: "text-red-700",
+			valueClassName: "text-red-700 dark:text-red-400",
 		},
 		{
 			id: "zero_entries",
@@ -582,26 +582,26 @@ export function AdminEnpNotarialBooksContent() {
 	const exportCount = exportScope === "filtered" ? filtered.length : submissions.length
 
 	return (
-		<div className="space-y-6 text-sm text-slate-900">
+		<div className="space-y-6 text-sm text-foreground">
 			<section className="space-y-4">
 				<div className="flex flex-wrap items-start justify-between gap-4">
 					<div className="max-w-3xl space-y-1">
-						<h2 className="text-[26px] leading-tight font-semibold tracking-tight text-slate-900">
+						<h2 className="text-[26px] leading-tight font-semibold tracking-tight text-foreground">
 							ENP Notarial Books
 						</h2>
-						<p className="text-[14px] text-slate-600">
+						<p className="text-[14px] text-muted-foreground">
 							Monitor every ENP&apos;s monthly Electronic Notarial Book (ENB) submission to the
 							Supreme Court — including ENPs with zero entries.
 						</p>
 					</div>
 					<div
-						className="inline-flex items-center overflow-hidden rounded-lg border border-slate-300 bg-white"
+						className="inline-flex items-center overflow-hidden rounded-lg border border-border bg-card"
 						role="group"
 						aria-label="Reporting month"
 					>
 						<button
 							type="button"
-							className="px-3 py-2 text-base text-slate-800 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:outline-none"
+							className="px-3 py-2 text-base text-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 							aria-label="Previous month"
 							onClick={() => setSubmissionMonth(prev => shiftBookYearKey(prev, -1))}
 						>
@@ -612,7 +612,7 @@ export function AdminEnpNotarialBooksContent() {
 						</span>
 						<button
 							type="button"
-							className="px-3 py-2 text-base text-slate-800 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:outline-none"
+							className="px-3 py-2 text-base text-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 							aria-label="Next month"
 							onClick={() => setSubmissionMonth(prev => shiftBookYearKey(prev, 1))}
 						>
@@ -622,9 +622,9 @@ export function AdminEnpNotarialBooksContent() {
 				</div>
 
 				{deadline ? (
-					<div className="rounded-lg border border-l-4 border-blue-200 border-l-blue-700 bg-blue-50 px-4 py-3 text-blue-950">
+					<div className="rounded-lg border border-l-4 border-primary/30 border-l-primary bg-primary/5 px-4 py-3 text-foreground">
 						<p className="text-[15px] font-semibold">{deadline.headline}</p>
-						<p className="mt-0.5 text-[14px] text-blue-900/90">{deadline.detail}</p>
+						<p className="mt-0.5 text-[14px] text-muted-foreground">{deadline.detail}</p>
 					</div>
 				) : null}
 
@@ -641,10 +641,10 @@ export function AdminEnpNotarialBooksContent() {
 								onClick={() => toggleSummaryCard(card.id)}
 								aria-pressed={active}
 								className={cn(
-									"rounded-[10px] border bg-white px-4 py-3.5 text-left transition-colors focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:outline-none",
+									"rounded-[10px] border bg-card px-4 py-3.5 text-left transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
 									active
-										? "border-2 border-blue-700 bg-blue-50"
-										: "border-slate-200 hover:border-slate-300"
+										? "border-2 border-primary bg-primary/10"
+										: "border-border hover:border-border"
 								)}
 							>
 								<div
@@ -655,20 +655,20 @@ export function AdminEnpNotarialBooksContent() {
 								>
 									{card.value}
 								</div>
-								<div className="mt-1 text-[14px] font-medium text-slate-600">{card.label}</div>
+								<div className="mt-1 text-[14px] font-medium text-muted-foreground">{card.label}</div>
 								{card.hint ? (
-									<div className="mt-0.5 text-[12px] text-slate-500">{card.hint}</div>
+									<div className="mt-0.5 text-[12px] text-muted-foreground">{card.hint}</div>
 								) : null}
 								{active && card.id !== "total" ? (
-									<div className="mt-0.5 text-[12px] text-slate-500">Filter active</div>
+									<div className="mt-0.5 text-[12px] text-muted-foreground">Filter active</div>
 								) : null}
 							</button>
 						)
 					})}
 				</div>
 
-				<div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-					<div className="hidden flex-wrap items-end gap-3 border-b border-slate-200 p-4 md:flex">
+				<div className="overflow-hidden rounded-xl border border-border bg-card">
+					<div className="hidden flex-wrap items-end gap-3 border-b border-border p-4 md:flex">
 						<FilterFields
 							filters={filters}
 							setFilters={setFilters}
@@ -678,7 +678,7 @@ export function AdminEnpNotarialBooksContent() {
 						/>
 					</div>
 
-					<div className="flex items-center gap-2 border-b border-slate-200 p-3 md:hidden">
+					<div className="flex items-center gap-2 border-b border-border p-3 md:hidden">
 						<Button
 							type="button"
 							variant="outline"
@@ -690,17 +690,17 @@ export function AdminEnpNotarialBooksContent() {
 						</Button>
 					</div>
 
-					<div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-2.5">
-						<span className="text-[13px] text-slate-600">Active filters:</span>
+					<div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2.5">
+						<span className="text-[13px] text-muted-foreground">Active filters:</span>
 						{activeChips.length === 0 ? (
-							<span className="text-[13px] text-slate-500">None</span>
+							<span className="text-[13px] text-muted-foreground">None</span>
 						) : (
 							<>
 								{activeChips.map(chip => (
 									<button
 										key={chip.id}
 										type="button"
-										className="rounded-full bg-indigo-100 px-2.5 py-1 text-[13px] text-blue-950 focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:outline-none"
+										className="rounded-full bg-primary/15 px-2.5 py-1 text-[13px] text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 										aria-label={`Remove filter ${chip.label}`}
 										onClick={() => setFilters(prev => clearEnbFilterChip(prev, chip.id))}
 									>
@@ -709,7 +709,7 @@ export function AdminEnpNotarialBooksContent() {
 								))}
 								<button
 									type="button"
-									className="text-[13px] font-semibold text-blue-700 underline focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:outline-none"
+									className="text-[13px] font-semibold text-primary underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 									onClick={() => setFilters(EMPTY_ENB_OVERSIGHT_FILTERS)}
 								>
 									Clear all
@@ -723,7 +723,7 @@ export function AdminEnpNotarialBooksContent() {
 							<span className="font-semibold">
 								Showing {filtered.length} ENP{filtered.length === 1 ? "" : "s"}
 							</span>{" "}
-							<span className="text-slate-600">
+							<span className="text-muted-foreground">
 								{hasActiveFilters ? "matching current filters" : `· all ENPs, ${shortMonth}`}
 							</span>
 						</div>
@@ -734,7 +734,7 @@ export function AdminEnpNotarialBooksContent() {
 									<Button
 										type="button"
 										variant="outline"
-										className="border-blue-700 font-semibold text-blue-700"
+										className="border-primary font-semibold text-primary"
 										aria-haspopup="dialog"
 									/>
 								}
@@ -752,10 +752,10 @@ export function AdminEnpNotarialBooksContent() {
 												type="button"
 												onClick={() => setExportFormat(format)}
 												className={cn(
-													"flex-1 rounded-md border px-2 py-1.5 text-center text-[13px] font-medium focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:outline-none",
+													"flex-1 rounded-md border px-2 py-1.5 text-center text-[13px] font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
 													exportFormat === format
-														? "border-blue-700 bg-blue-700 text-white"
-														: "border-slate-400 bg-white text-slate-900"
+														? "border-primary bg-primary text-primary-foreground"
+														: "border-border bg-card text-foreground"
 												)}
 												aria-pressed={exportFormat === format}
 											>
@@ -778,7 +778,7 @@ export function AdminEnpNotarialBooksContent() {
 											<span>
 												<span className="font-semibold">Current filters</span>
 												<br />
-												<span className="text-[13px] text-slate-600">
+												<span className="text-[13px] text-muted-foreground">
 													{filtered.length} ENPs · {shortMonth}
 													{hasActiveFilters ? " · filtered" : ""}
 												</span>
@@ -789,7 +789,7 @@ export function AdminEnpNotarialBooksContent() {
 											<span>
 												<span className="font-semibold">All ENPs</span>
 												<br />
-												<span className="text-[13px] text-slate-600">
+												<span className="text-[13px] text-muted-foreground">
 													{submissions.length} ENPs · {shortMonth}
 												</span>
 											</span>
@@ -804,13 +804,13 @@ export function AdminEnpNotarialBooksContent() {
 									/>
 									<span>Include entry details (one row per notarial act)</span>
 								</label>
-								<p className="rounded-md bg-slate-50 p-2 text-[12px] text-slate-600">
+								<p className="rounded-md bg-muted p-2 text-[12px] text-muted-foreground">
 									ⓘ Export follows the filters applied above. Change filters to change what&apos;s
 									exported.
 								</p>
 								<Button
 									type="button"
-									className="w-full bg-blue-700 font-semibold hover:bg-blue-800"
+									className="w-full bg-primary font-semibold hover:bg-primary/90"
 									disabled={exporting || exportCount === 0}
 									onClick={() => void handleDownloadExport()}
 								>
@@ -823,7 +823,7 @@ export function AdminEnpNotarialBooksContent() {
 					</div>
 
 					{submissionsQ.isLoading ? (
-						<p className="px-4 py-6 text-slate-600">Loading ENP notarial books…</p>
+						<p className="px-4 py-6 text-muted-foreground">Loading ENP notarial books…</p>
 					) : null}
 					{submissionsQ.isError ? (
 						<p className="text-destructive px-4 py-6">
@@ -883,7 +883,7 @@ export function AdminEnpNotarialBooksContent() {
 													direction={sortDir}
 													onSort={handleSort}
 												/>
-												<TableHead className="sticky top-0 z-10 bg-slate-50 text-[13px] text-slate-700">
+												<TableHead className="sticky top-0 z-10 bg-muted text-[13px] text-muted-foreground">
 													Action
 												</TableHead>
 											</TableRow>
@@ -891,7 +891,7 @@ export function AdminEnpNotarialBooksContent() {
 										<TableBody>
 											{pageRows.length === 0 ? (
 												<TableRow>
-													<TableCell colSpan={7} className="text-slate-600">
+													<TableCell colSpan={7} className="text-muted-foreground">
 														No ENPs match the current filters for {monthLabel}.
 													</TableCell>
 												</TableRow>
@@ -903,14 +903,14 @@ export function AdminEnpNotarialBooksContent() {
 														<TableRow key={row.enpUserId}>
 															<TableCell>
 																<div className="font-semibold">{row.name}</div>
-																<div className="text-[13px] text-slate-600">
+																<div className="text-[13px] text-muted-foreground">
 																	{row.commissionNumber ?? "—"}
 																</div>
 															</TableCell>
 															<TableCell>{row.location ?? "—"}</TableCell>
 															<TableCell className="font-semibold tabular-nums">
 																{row.entryCount === 0 ? (
-																	<span className="font-semibold text-orange-800">0 entries</span>
+																	<span className="font-semibold text-orange-800 dark:text-orange-300">0 entries</span>
 																) : (
 																	row.entryCount
 																)}
@@ -929,9 +929,9 @@ export function AdminEnpNotarialBooksContent() {
 															<TableCell>
 																<span
 																	className={cn(
-																		sync.kind === "synced" && "text-green-700",
-																		sync.kind === "failed" && "font-semibold text-red-700",
-																		sync.kind === "none" && "text-slate-600"
+																		sync.kind === "synced" && "text-green-700 dark:text-green-400",
+																		sync.kind === "failed" && "font-semibold text-red-700 dark:text-red-400",
+																		sync.kind === "none" && "text-muted-foreground"
 																	)}
 																>
 																	{sync.label}
@@ -995,7 +995,7 @@ export function AdminEnpNotarialBooksContent() {
 
 							<div className="md:hidden">
 								{pageRows.length === 0 ? (
-									<p className="px-4 py-6 text-slate-600">
+									<p className="px-4 py-6 text-muted-foreground">
 										No ENPs match the current filters for {monthLabel}.
 									</p>
 								) : (
@@ -1005,12 +1005,12 @@ export function AdminEnpNotarialBooksContent() {
 										return (
 											<div
 												key={row.enpUserId}
-												className="space-y-2 border-b border-slate-200 px-4 py-3.5"
+												className="space-y-2 border-b border-border px-4 py-3.5"
 											>
 												<div className="flex items-start justify-between gap-2">
 													<div>
 														<div className="font-semibold">{row.name}</div>
-														<div className="text-[13px] text-slate-600">
+														<div className="text-[13px] text-muted-foreground">
 															{row.commissionNumber ?? "—"}
 															{row.location ? ` · ${row.location}` : ""}
 														</div>
@@ -1027,16 +1027,16 @@ export function AdminEnpNotarialBooksContent() {
 												<div className="flex flex-wrap gap-x-3.5 gap-y-1 text-[13px]">
 													<span>
 														Entries:{" "}
-														<b className={row.entryCount === 0 ? "text-orange-800" : undefined}>
+														<b className={row.entryCount === 0 ? "text-orange-800 dark:text-orange-300" : undefined}>
 															{row.entryCount === 0 ? "0 entries" : row.entryCount}
 														</b>
 													</span>
 													<span>Submitted: {formatEnbSubmittedOn(row)}</span>
 													<span
 														className={cn(
-															sync.kind === "synced" && "text-green-700",
-															sync.kind === "failed" && "font-semibold text-red-700",
-															sync.kind === "none" && "text-slate-600"
+															sync.kind === "synced" && "text-green-700 dark:text-green-400",
+															sync.kind === "failed" && "font-semibold text-red-700 dark:text-red-400",
+															sync.kind === "none" && "text-muted-foreground"
 														)}
 													>
 														{sync.label}
@@ -1056,7 +1056,7 @@ export function AdminEnpNotarialBooksContent() {
 								)}
 							</div>
 
-							<div className="flex items-center justify-between gap-3 px-4 py-3 text-slate-600">
+							<div className="flex items-center justify-between gap-3 px-4 py-3 text-muted-foreground">
 								<span>
 									{rangeStart}–{rangeEnd} of {sorted.length}
 								</span>
