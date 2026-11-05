@@ -47,7 +47,8 @@ function plotLinkHasPathSession(url: URL): boolean {
 	return /^[A-Za-z0-9_-]{6,}$/.test(slug)
 }
 
-const PLOT_LINK_MAX_ATTEMPTS = 1
+/** Attempt 1 uses the cached ENP bearer; attempt 2 remints after 401 / server `null.token` NPE. */
+const PLOT_LINK_MAX_ATTEMPTS = 2
 
 export const DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR =
 	"DocOnChain plot link is missing API workspace parameters (user_type=ENTERPRISE_API, rm=true). Recreate the signing project."
@@ -369,6 +370,9 @@ export async function mintPresignedDoconchainAccessLink(
 		let lastError: unknown
 		for (let attempt = 0; attempt < PLOT_LINK_MAX_ATTEMPTS; attempt++) {
 			try {
+				if (attempt > 0) {
+					await dc.clearTokenCacheForEmail(ownerEmail)
+				}
 				const token = await dc.getAccessToken(ownerEmail, {
 					allowOrgFallback: false,
 					preferGenerated: true,
@@ -383,6 +387,9 @@ export async function mintPresignedDoconchainAccessLink(
 				const msg = e instanceof Error ? e.message : String(e)
 				if (isDoconchainProjectAlreadySentError(msg)) {
 					throw e instanceof Error ? e : new Error(String(e))
+				}
+				if (shouldRefreshTokenAndRetryPlot(msg) && attempt < PLOT_LINK_MAX_ATTEMPTS - 1) {
+					continue
 				}
 				throw e instanceof Error ? e : new Error(String(e))
 			}
