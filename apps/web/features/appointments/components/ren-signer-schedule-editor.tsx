@@ -352,7 +352,7 @@ export function RenSignerScheduleEditor({
 					onClick={() => void handleSave()}
 				>
 					{reschedule.isPending ? <Spinner className="mr-2" /> : null}
-					Update schedules
+					{displaySlots.length > 1 ? "Update schedules" : "Update schedule"}
 				</Button>
 				{dirty ? (
 					<Button

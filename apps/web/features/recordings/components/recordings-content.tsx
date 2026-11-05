@@ -228,12 +228,12 @@ export function RecordingsContent() {
 				<Reminder
 					icon={Clock01Icon}
 					title="Online Access: 90 days"
-					body="Recordings are accessible online for 90 days from the session date."
+					body="Counted from the session date."
 				/>
 				<Reminder
 					icon={Calendar03Icon}
 					title="Need more time?"
-					body={`You can extend access to 1 year (365 days) for ₱${EXTENSION_PRICE_PHP} per recording.`}
+					body="Extend any recording to 1 year using the steps below."
 				/>
 				<Reminder
 					icon={Shield01FreeIcons}
@@ -404,7 +404,7 @@ export function RecordingsContent() {
 					<ol className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
 						<ExtensionStep
 							n={1}
-							title="Click Extend Access"
+							title="Choose a recording"
 							body="Select the recording you want to extend."
 						/>
 						<ExtensionStep
@@ -424,7 +424,7 @@ export function RecordingsContent() {
 						/>
 					</ol>
 				</div>
-				<div className="bg-card flex flex-col justify-between gap-3 rounded-xl border p-4">
+				<div className="flex flex-col justify-between gap-3 border-t border-sky-200 pt-4 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-4 dark:border-sky-900">
 					<div className="space-y-2">
 						<p className="text-muted-foreground flex items-center gap-2 text-xs font-medium">
 							<HugeiconsIcon

@@ -39,7 +39,7 @@ export function BillingAccountsContent() {
 		<div className="mx-auto w-full max-w-4xl space-y-6 px-4 py-6 sm:px-6">
 			<div className="flex flex-wrap items-end justify-between gap-3">
 				<div>
-					<h1 className="text-2xl font-semibold tracking-tight">Billing companies</h1>
+					<h1 className="text-2xl font-semibold tracking-tight">Billing accounts</h1>
 					<p className="text-muted-foreground mt-1 text-sm">
 						Grant companies a monthly retainer. Quotes draw from that pool and record which client
 						used it. Clients pay ₱0 on the platform.

@@ -152,9 +152,10 @@ export function FullPageSocialAuth({
 		}
 	}
 
-	const dialogTitle = isLogin ? "Nice to see you again." : "Create your account"
+	const dialogTitle = isLogin ? "Welcome back" : "Create your account"
 	const dialogSubtitle = isLogin ? (
 		<>
+			Sign in to your{" "}
 			<Link
 				href={AUTH_HOME_HREF}
 				aria-label={`Go to ${brand.shortName} home`}

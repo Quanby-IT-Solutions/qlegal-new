@@ -21,7 +21,7 @@ describe("appointment lifecycle", () => {
 	it("uses the appointment status summary for confirmed appointments", () => {
 		expect(getAppointmentStatusSummary(appointment())).toEqual({
 			title: "Appointment confirmed",
-			description: "Confirmed Sep 8, 2026 · 11:00 AM.",
+			description: "On Sep 8, 2026 · 11:00 AM.",
 			quoteTotalPhp: null,
 			quoteNotes: null,
 		})
