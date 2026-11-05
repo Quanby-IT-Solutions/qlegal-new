@@ -104,7 +104,7 @@ export function AdminFreeQreditsContent() {
 		limit: PAGE_SIZE,
 		offset: balancePage * PAGE_SIZE,
 		q: q || undefined,
-		includeZero: includeZero || undefined,
+		includeZero,
 		workspace: workspace === "all" ? undefined : workspace,
 	}
 
