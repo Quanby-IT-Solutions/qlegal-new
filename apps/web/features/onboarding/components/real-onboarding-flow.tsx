@@ -26,7 +26,6 @@ import { EnpCommissionCertificateCard } from "@/features/enp-commission-certific
 import { EnpOnboardingPartnerCard } from "@/features/enp-onboarding/components/enp-onboarding-partner-card"
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
-import { LawyerVerificationCard } from "@/features/lawyer-verification/components/lawyer-verification-card"
 import { CancelEnpOnboardingButton } from "@/features/onboarding/components/cancel-enp-onboarding-button"
 import { CertificationCourseStep } from "@/features/onboarding/components/certification-course-step"
 import { EnpCertExamStep } from "@/features/onboarding/components/enp-cert-exam-step"
@@ -269,7 +268,6 @@ export function RealOnboardingFlow() {
 
 			{(step === "professional_profile" || step === "certification_course") && (
 				<>
-					<LawyerVerificationCard profile={profile} />
 					<EnpCommissionCertificateCard profile={profile} />
 					{step === "professional_profile" ? (
 						<div className="flex justify-center pt-2">
