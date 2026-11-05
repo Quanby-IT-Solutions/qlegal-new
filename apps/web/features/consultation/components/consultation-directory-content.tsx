@@ -123,6 +123,7 @@ export function ConsultationDirectoryContent({
 	const searchParams = useSearchParams()
 	const chatParam = searchParams.get("chat")?.trim() ?? ""
 	const allQuery = useNotaryDirectoryQuery({ purpose })
+	const lawyersQuery = useNotaryDirectoryQuery({ listing: "lawyers", purpose })
 	/** Fixed per mount: re-reading it would reshuffle the list under whoever is reading. */
 	const [rotationSeed] = React.useState(directoryRotationSeed)
 	const [search, setSearch] = React.useState("")
@@ -135,14 +136,14 @@ export function ConsultationDirectoryContent({
 	const [chatPeer, setChatPeer] = React.useState<ConsultationChatPeer | null>(null)
 
 	const lawyers = React.useMemo(() => allQuery.data ?? [], [allQuery.data])
-	/**
-	 * The backend decides ENP vs Lawyer (approved commission certificate). Anything without
-	 * an explicit `enp` is treated as a Lawyer so nobody is shown as able to notarize by mistake.
-	 */
+	const lawyerIds = React.useMemo(
+		() => new Set((lawyersQuery.data ?? []).map(entry => entry.id)),
+		[lawyersQuery.data]
+	)
 	const kindOf = React.useCallback(
 		(entry: NotaryDirectoryEntry): ConsultationProfessionalKind =>
-			entry.kind === "enp" ? "enp" : "lawyer",
-		[]
+			lawyerIds.has(entry.id) ? "lawyer" : "enp",
+		[lawyerIds]
 	)
 
 	const specializationOptions = React.useMemo(
@@ -198,7 +199,7 @@ export function ConsultationDirectoryContent({
 	React.useEffect(() => {
 		if (!chatParam || !isLoggedIn) return
 		if (consumedChatParamRef.current === chatParam) return
-		if (allQuery.isPending) return
+		if (allQuery.isPending || lawyersQuery.isPending) return
 
 		consumedChatParamRef.current = chatParam
 		const entry = lawyers.find(professional => professional.id === chatParam)
@@ -218,6 +219,7 @@ export function ConsultationDirectoryContent({
 		isLoggedIn,
 		kindOf,
 		lawyers,
+		lawyersQuery.isPending,
 		pathname,
 		router,
 		searchParams,
@@ -231,8 +233,8 @@ export function ConsultationDirectoryContent({
 	}, [page, totalPages])
 
 	const hasFilters = search.trim() !== "" || specialization !== ANY || region !== ANY
-	const isPending = allQuery.isPending
-	const isError = allQuery.isError
+	const isPending = allQuery.isPending || lawyersQuery.isPending
+	const isError = allQuery.isError || lawyersQuery.isError
 
 	function clearFilters() {
 		setSearch("")
@@ -374,6 +376,7 @@ export function ConsultationDirectoryContent({
 					}
 					onRetry={() => {
 						void allQuery.refetch()
+						void lawyersQuery.refetch()
 					}}
 				/>
 			) : (

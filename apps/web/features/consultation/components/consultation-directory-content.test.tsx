@@ -6,13 +6,9 @@ import type { NotaryDirectoryEntry } from "@repo/contracts"
 
 import { ConsultationDirectoryContent } from "./consultation-directory-content"
 
-const queryState = vi.hoisted(() => ({ pending: false }))
+const queryState = vi.hoisted(() => ({ lawyersPending: false }))
 
-function entry(
-	id: string,
-	firstName: string,
-	kind?: NotaryDirectoryEntry["kind"]
-): NotaryDirectoryEntry {
+function entry(id: string, firstName: string): NotaryDirectoryEntry {
 	return {
 		id,
 		firstName,
@@ -27,21 +23,23 @@ function entry(
 		reviewCount: 1,
 		isOnline: true,
 		avatarUrl: null,
-		...(kind ? { kind } : {}),
 	}
 }
 
 vi.mock("@/features/appointments/api/appointments.hooks", () => ({
-	useNotaryDirectoryQuery: () => ({
-		data: [
-			entry("enp-1", "Notary", "enp"),
-			...Array.from({ length: 11 }, (_, index) =>
-				entry(`lawyer-${index + 1}`, `Lawyer ${index + 1}`, "lawyer")
-			),
-			// No `kind` (old payload) must never be shown as an ENP.
-			entry("unknown-1", "Unclassified"),
-		],
-		isPending: queryState.pending,
+	useNotaryDirectoryQuery: (input: { listing?: string }) => ({
+		data:
+			input.listing === "lawyers"
+				? Array.from({ length: 12 }, (_, index) =>
+						entry(`lawyer-${index + 1}`, `Lawyer ${index + 1}`)
+					)
+				: [
+						entry("enp-1", "Notary"),
+						...Array.from({ length: 12 }, (_, index) =>
+							entry(`lawyer-${index + 1}`, `Lawyer ${index + 1}`)
+						),
+					],
+		isPending: input.listing === "lawyers" && queryState.lawyersPending,
 		isError: false,
 		refetch: vi.fn(),
 	}),
@@ -75,19 +73,18 @@ vi.mock("next/navigation", () => ({
 
 describe("notarization directory", () => {
 	beforeEach(() => {
-		queryState.pending = false
+		queryState.lawyersPending = false
 	})
 
 	it("only renders ENPs and removes the switch to lawyers", () => {
 		render(<ConsultationDirectoryContent isLoggedIn={false} purpose="notarization" />)
 		expect(screen.getByText("Notary")).toBeInTheDocument()
-		expect(screen.queryByText("Lawyer 1")).not.toBeInTheDocument()
-		expect(screen.queryByText("Unclassified")).not.toBeInTheDocument()
+		expect(screen.queryByText("Lawyer")).not.toBeInTheDocument()
 		expect(screen.queryByText("Professional")).not.toBeInTheDocument()
 	})
 
-	it("shows nothing while the directory is loading", () => {
-		queryState.pending = true
+	it("waits for lawyer classification before showing ENPs", () => {
+		queryState.lawyersPending = true
 		render(<ConsultationDirectoryContent isLoggedIn={false} purpose="notarization" />)
 		expect(screen.queryByText("Notary")).not.toBeInTheDocument()
 		expect(screen.queryByText("Lawyer")).not.toBeInTheDocument()
@@ -96,7 +93,7 @@ describe("notarization directory", () => {
 
 describe("lawyer directory pagination", () => {
 	beforeEach(() => {
-		queryState.pending = false
+		queryState.lawyersPending = false
 	})
 
 	it("lists lawyers and commissioned ENPs together, with no way to sort them apart", () => {

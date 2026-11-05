@@ -1,17 +1,16 @@
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib"
 
-import type { AdminUser, AdminUserRole } from "@repo/contracts"
+import type { AdminUser, UserRole } from "@repo/contracts"
 
 import { brand } from "@/core/brand/brand"
 import { normalizePhilippineMobile } from "@/core/lib/phone-input"
 
 const EXPORT_EMPTY = "—"
 
-const ROLE_LABELS: Record<AdminUserRole, string> = {
+const ROLE_LABELS: Record<UserRole, string> = {
 	admin: "Admin",
 	super_admin: "Super Admin",
 	enp: "ENP",
-	lawyer: "Lawyer",
 	client: "Client",
 	sub_org_admin: "Sub-org admin",
 	secretary: "Secretary",
@@ -22,7 +21,7 @@ const ROLE_LABELS: Record<AdminUserRole, string> = {
 
 export type AdminUsersExportMeta = {
 	search: string
-	roleFilter: AdminUserRole | "all"
+	roleFilter: UserRole | "all"
 	datePresetLabel: string
 	certificateFilterLabel: string
 	showDeactivated: boolean

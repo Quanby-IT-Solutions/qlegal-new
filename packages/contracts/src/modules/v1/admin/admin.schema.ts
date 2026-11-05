@@ -48,21 +48,13 @@ const AdminAssignableUserRoleEnum = z.enum([
 	"sub_org_admin",
 ])
 
-/**
- * Users & Roles listing role. Same as `UserRoleEnum` plus `lawyer`: an ENP applicant who
- * finished the QLearn course but has no Superadmin-approved commission certificate.
- * `enp` here means an approved commission certificate (can notarize).
- */
-export const AdminUserRoleEnum = z.enum([...UserRoleEnum.options, "lawyer"])
-export type AdminUserRole = z.infer<typeof AdminUserRoleEnum>
-
 export const AdminUserSchema = z.object({
 	id: z.string(),
 	email: z.string(),
 	name: z.string(),
 	/** E.164 mobile from ENP/client profile when set. */
 	phone: z.string().nullable(),
-	role: AdminUserRoleEnum,
+	role: UserRoleEnum,
 	complianceAuditAccess: z.boolean(),
 	/** Stored email OTP MFA preference (`users.email_mfa_enabled`). */
 	emailMfaEnabled: z.boolean().optional(),
@@ -103,7 +95,7 @@ export const AdminListUsersInputSchema = z.object({
 	page: z.coerce.number().int().min(0).optional().default(0),
 	limit: z.coerce.number().int().min(1).max(100).optional().default(10),
 	search: z.string().trim().max(200).optional(),
-	role: AdminUserRoleEnum.optional(),
+	role: UserRoleEnum.optional(),
 	accountTier: AccountTierEnum.optional(),
 	createdAtPreset: AdminListUsersCreatedAtPresetEnum.optional().default("all"),
 	certificateFilter: AdminListUsersCertificateFilterEnum.optional().default("all"),
@@ -117,8 +109,6 @@ export const AdminUserSummarySchema = z.object({
 	active: z.number().int().nonnegative(),
 	deactivated: z.number().int().nonnegative(),
 	enps: z.number().int().nonnegative(),
-	/** Course done, no approved commission certificate. Optional for older payloads. */
-	lawyers: z.number().int().nonnegative().optional(),
 	clients: z.number().int().nonnegative(),
 	qlearnCertificates: z.number().int().nonnegative(),
 	issuedToday: z.number().int().nonnegative(),

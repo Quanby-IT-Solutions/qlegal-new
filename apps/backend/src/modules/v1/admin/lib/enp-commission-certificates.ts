@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/server"
-import { and, count, desc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm"
+import { and, count, desc, eq, ilike, inArray, or, type SQL } from "drizzle-orm"
 import { alias } from "drizzle-orm/pg-core"
 
 import type {
@@ -129,9 +129,7 @@ export async function approveEnpCommissionCertificate(
 			commissionCertificateReviewedAt: now,
 			commissionCertificateReviewedByUserId: actorUserId,
 			commissionCertificateRejectionReason: null,
-			// Keep the real QLearn completion date when there is one. `certificate_status` stays
-			// `certified` because many notarial gates still read it.
-			courseCompletedAt: sql`coalesce(${enpProfiles.courseCompletedAt}, ${now})`,
+			courseCompletedAt: now,
 			certificateStatus: "certified",
 			updatedAt: now,
 		})
