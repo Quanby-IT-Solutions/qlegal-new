@@ -17,7 +17,10 @@ export class ClamAvClient {
 			const chunks: Buffer[] = []
 			socket.setTimeout(this.timeoutMs)
 			socket.once("error", reject)
-			socket.once("timeout", () => reject(new Error("ClamAV scan timed out")))
+			socket.once("timeout", () => {
+				socket.destroy()
+				reject(new Error("ClamAV scan timed out"))
+			})
 			socket.on("data", (chunk: Buffer) => chunks.push(chunk))
 			socket.once("end", () =>
 				resolve(Buffer.concat(chunks).toString("utf8").replace(/\0/g, "").trim())
