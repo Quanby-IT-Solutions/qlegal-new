@@ -51,11 +51,20 @@ jest.mock("@/common/database/database.client", () => ({
 const creditPending = jest.fn()
 const applyPostpaidDebit = jest.fn()
 const debitWallet = jest.fn()
+const loadSharedBonus = jest.fn(async () => {
+	const w = walletRows[0] as { bonusTokens?: number } | undefined
+	return Math.max(0, Number(w?.bonusTokens ?? 0))
+})
+const resolvePersonalWs = jest.fn(async () => "ws-1")
+const recomputeShared = jest.fn(async () => undefined)
 jest.mock("@/modules/v1/payments/lib/atomic-balance", () => ({
 	...jest.requireActual("@/modules/v1/payments/lib/atomic-balance"),
 	atomicCreditPurchasedTokensPending: (...a: unknown[]) => creditPending(...a),
 	atomicApplyPostpaidDebit: (...a: unknown[]) => applyPostpaidDebit(...a),
 	atomicDebitTokenWallet: (...a: unknown[]) => debitWallet(...a),
+	loadSharedBonusTokens: (...a: unknown[]) => loadSharedBonus(...a),
+	resolvePersonalWorkspaceSubOrgIdTx: (...a: unknown[]) => resolvePersonalWs(...a),
+	recomputeAvailableWithSharedBonus: (...a: unknown[]) => recomputeShared(...a),
 }))
 
 const postpaidActive = jest.fn(async () => false)
@@ -123,6 +132,10 @@ beforeEach(() => {
 	creditPending.mockReset()
 	applyPostpaidDebit.mockReset()
 	debitWallet.mockReset()
+	loadSharedBonus.mockClear()
+	resolvePersonalWs.mockClear()
+	resolvePersonalWs.mockResolvedValue("ws-1")
+	recomputeShared.mockClear()
 	postpaidActive.mockReset()
 	postpaidActive.mockResolvedValue(false)
 })
@@ -168,7 +181,8 @@ describe("TokensService.syncWalletWithBilleroo", () => {
 			billerooAvailableVouchers: 100,
 		})
 		expect(internals.billerooVoucherCountCached).toHaveBeenCalledWith("X6G", true)
-		expect(updates[0]).toMatchObject({ availableTokens: 103, purchasedTokens: 110 })
+		expect(updates.some(u => u.purchasedTokens === 110)).toBe(true)
+		expect(updates.some(u => u.availableTokens === 103)).toBe(true)
 		expect(inserts[0]).toMatchObject({
 			amountTokens: 100,
 			balanceAfterTokens: 103,
@@ -192,7 +206,8 @@ describe("TokensService.syncWalletWithBilleroo", () => {
 			availableTokens: 28,
 			pendingApprovalTokens: 0,
 		})
-		expect(updates[0]).toMatchObject({ availableTokens: 28, purchasedTokens: 25 })
+		expect(updates.some(u => u.purchasedTokens === 25)).toBe(true)
+		expect(updates.some(u => u.availableTokens === 28)).toBe(true)
 	})
 
 	it("returns the stored balance when the Billeroo count fails", async () => {
