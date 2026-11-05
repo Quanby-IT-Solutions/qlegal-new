@@ -1212,6 +1212,9 @@ export const AdminTokenTransactionFilterEnum = z.enum([
 	"admin_grant",
 ])
 
+/** Complimentary free Qredits only (bonus bucket) — not purchased/prepaid inventory. */
+export const AdminGrantFreeQreditsWorkspaceEnum = z.enum(["personal", "firm"])
+
 export const AdminListTokenTransactionsInputSchema = z.object({
 	limit: z.coerce.number().int().min(1).max(200).optional().default(50),
 	offset: z.coerce.number().int().min(0).optional().default(0),
@@ -1236,6 +1239,10 @@ export const AdminTokenTransactionSchema = z.object({
 	appointmentId: z.string().nullable(),
 	paymentIntentId: z.string().nullable(),
 	hypervergeTransactionId: z.string().nullable(),
+	/** Present on admin_grant / free Qredit credits when stored in ledger metadata. */
+	reason: z.string().nullable().optional(),
+	workspace: AdminGrantFreeQreditsWorkspaceEnum.nullable().optional(),
+	adminActorId: z.string().nullable().optional(),
 })
 
 export const AdminListTokenTransactionsResultSchema = z.object({
@@ -1453,9 +1460,6 @@ export type AdminRotateIntegrationWebhookSecretResult = z.infer<
 	typeof AdminRotateIntegrationWebhookSecretResultSchema
 >
 
-/** Complimentary free Qredits only (bonus bucket) — not purchased/prepaid inventory. */
-export const AdminGrantFreeQreditsWorkspaceEnum = z.enum(["personal", "firm"])
-
 export const AdminGrantQreditsToEnpInputSchema = z.object({
 	enpUserId: z.string().min(1),
 	tokens: z.coerce.number().int().positive().max(100_000),
@@ -1474,6 +1478,103 @@ export const AdminGrantQreditsToEnpResultSchema = z.object({
 
 export type AdminGrantQreditsToEnpInput = z.infer<typeof AdminGrantQreditsToEnpInputSchema>
 export type AdminGrantQreditsToEnpResult = z.infer<typeof AdminGrantQreditsToEnpResultSchema>
+
+/** Free / bonus Qredit balances across ENP wallets (accounting + super admin). */
+export const AdminListFreeQreditsInputSchema = z.object({
+	limit: z.coerce.number().int().min(1).max(200).optional().default(50),
+	offset: z.coerce.number().int().min(0).optional().default(0),
+	/** Case-insensitive match on ENP name or email. */
+	q: z.string().trim().max(200).optional(),
+	/** When true, include wallets with bonus_tokens = 0. Default: only holders. */
+	includeZero: z
+		.union([z.boolean(), z.enum(["true", "false"])])
+		.optional()
+		.transform(value => value === true || value === "true"),
+	workspace: AdminGrantFreeQreditsWorkspaceEnum.optional(),
+})
+
+export const AdminFreeQreditBalanceItemSchema = z.object({
+	userId: z.string(),
+	userName: z.string(),
+	userEmail: z.string(),
+	workspaceSubOrgId: z.string(),
+	workspaceName: z.string(),
+	workspaceKind: AdminGrantFreeQreditsWorkspaceEnum,
+	bonusTokens: z.number().int(),
+	availableTokens: z.number().int(),
+	purchasedTokens: z.number().int(),
+	/** Lifetime sum of admin_grant credits (amount_tokens > 0). */
+	lifetimeAdminGranted: z.number().int().nonnegative(),
+	/** Lifetime sum of other bonus-source credits (signup, voucher, sub_org_grant, cancel_credit). */
+	lifetimeOtherBonusCredits: z.number().int().nonnegative(),
+})
+
+export const AdminListFreeQreditsResultSchema = z.object({
+	items: z.array(AdminFreeQreditBalanceItemSchema),
+	total: z.number().int().nonnegative(),
+})
+
+export type AdminListFreeQreditsInput = z.infer<typeof AdminListFreeQreditsInputSchema>
+export type AdminFreeQreditBalanceItem = z.infer<typeof AdminFreeQreditBalanceItemSchema>
+export type AdminListFreeQreditsResult = z.infer<typeof AdminListFreeQreditsResultSchema>
+
+export const AdminListFreeQreditUsageInputSchema = z
+	.object({
+		period: z.enum(["today", "yesterday", "month", "all", "custom"]).optional().default("month"),
+		from: z.string().datetime({ offset: true }).optional(),
+		to: z.string().datetime({ offset: true }).optional(),
+		limit: z.coerce.number().int().min(1).max(200).optional().default(50),
+		offset: z.coerce.number().int().min(0).optional().default(0),
+		q: z.string().trim().max(200).optional(),
+		workspace: AdminGrantFreeQreditsWorkspaceEnum.optional(),
+	})
+	.superRefine((input, ctx) => {
+		if (input.period !== "custom") return
+		if (!input.from || !input.to) {
+			ctx.addIssue({
+				code: "custom",
+				message: "`from` and `to` are required when period is custom",
+				path: input.from ? ["to"] : ["from"],
+			})
+			return
+		}
+		if (new Date(input.from) >= new Date(input.to)) {
+			ctx.addIssue({ code: "custom", message: "`from` must be before `to`", path: ["to"] })
+		}
+	})
+
+export const AdminFreeQreditUsageItemSchema = z.object({
+	userId: z.string(),
+	userName: z.string(),
+	userEmail: z.string(),
+	workspaceSubOrgId: z.string(),
+	workspaceName: z.string(),
+	workspaceKind: AdminGrantFreeQreditsWorkspaceEnum,
+	bonusTokens: z.number().int(),
+	freeQreditsSpent: z.number().int().nonnegative(),
+	purchasedQreditsSpent: z.number().int().nonnegative(),
+	adminGrantedInPeriod: z.number().int().nonnegative(),
+})
+
+export const AdminListFreeQreditUsageResultSchema = z.object({
+	period: z.object({
+		preset: z.enum(["today", "yesterday", "month", "all", "custom"]),
+		from: z.string().datetime({ offset: true }),
+		to: z.string().datetime({ offset: true }),
+	}),
+	items: z.array(AdminFreeQreditUsageItemSchema),
+	total: z.number().int().nonnegative(),
+	overall: z.object({
+		freeQreditsSpent: z.number().int().nonnegative(),
+		purchasedQreditsSpent: z.number().int().nonnegative(),
+		adminGranted: z.number().int().nonnegative(),
+		enpWalletCount: z.number().int().nonnegative(),
+	}),
+})
+
+export type AdminListFreeQreditUsageInput = z.infer<typeof AdminListFreeQreditUsageInputSchema>
+export type AdminFreeQreditUsageItem = z.infer<typeof AdminFreeQreditUsageItemSchema>
+export type AdminListFreeQreditUsageResult = z.infer<typeof AdminListFreeQreditUsageResultSchema>
 
 /** Accounting / admin ENP Qredit usage tracking. */
 export const AdminQreditUsagePeriodPresetEnum = z.enum([

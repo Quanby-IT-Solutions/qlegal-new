@@ -284,6 +284,12 @@ export const adminNavItems: NavItem[] = [
 		roles: ["super_admin"],
 	},
 	{
+		label: "Free Qredits",
+		shortLabel: "Free",
+		href: "/admin/free-qredits" as Route,
+		roles: ["super_admin"],
+	},
+	{
 		label: "Token allocations",
 		shortLabel: "Allocations",
 		href: "/admin/token-allocations" as Route,
@@ -388,6 +394,7 @@ export const accountingNavItems: NavItem[] = [
 	{ label: "Payments", href: "/accounting/payments" as Route },
 	{ label: "Token transactions", href: "/accounting/token-transactions" as Route },
 	{ label: "ENP Qredit usage", href: "/accounting/qredit-usage" as Route },
+	{ label: "Free Qredits", href: "/accounting/free-qredits" as Route },
 	{ label: "Waive requests", href: "/accounting/waive-requests" as Route },
 	{ label: "Qredit bank transfers", href: "/accounting/qredit-bank-transfers" as Route },
 	{ label: "ENP notarial books", href: "/accounting/enp-notarial-books" as Route },

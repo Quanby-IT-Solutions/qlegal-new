@@ -42,6 +42,10 @@ jest.mock("@/modules/v1/payments/lib/atomic-balance", () => ({
 	atomicCreditTokenWalletAgainstDebt: jest.fn(),
 }))
 
+jest.mock("@/common/session/resolve-user-workspace", () => ({
+	ensureClientPersonalSubOrgId: jest.fn(async () => "personal-ws-1"),
+}))
+
 jest.mock("@/modules/v1/sub-org-tokens/lib/sub-org-token-wallet", () => ({
 	atomicCreditSubOrgTokenWallet: jest.fn(),
 	atomicDebitSubOrgTokenWallet: jest.fn(),
@@ -595,7 +599,7 @@ describe("SubOrgTokensService", () => {
 				expect.anything(),
 				expect.objectContaining({
 					userId: "enp-1",
-					workspaceSubOrgId: "org-a",
+					workspaceSubOrgId: "personal-ws-1",
 					creditTokens: 10,
 				})
 			)

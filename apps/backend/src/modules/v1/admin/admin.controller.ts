@@ -482,6 +482,22 @@ export class AdminController {
 	}
 
 	@Roles(...ACCOUNTING_OPERATOR_ROLES)
+	@Implement(v1.admin.listFreeQredits)
+	async listFreeQredits() {
+		return implement(v1.admin.listFreeQredits).handler(async ({ input }) => {
+			return this.service.listFreeQredits(input)
+		})
+	}
+
+	@Roles(...ACCOUNTING_OPERATOR_ROLES)
+	@Implement(v1.admin.listFreeQreditUsage)
+	async listFreeQreditUsage() {
+		return implement(v1.admin.listFreeQreditUsage).handler(async ({ input }) => {
+			return this.service.listFreeQreditUsage(input)
+		})
+	}
+
+	@Roles(...ACCOUNTING_OPERATOR_ROLES)
 	@Implement(v1.admin.getQreditUsageSummary)
 	async getQreditUsageSummary() {
 		return implement(v1.admin.getQreditUsageSummary).handler(async ({ input }) => {

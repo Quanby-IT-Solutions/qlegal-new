@@ -69,6 +69,10 @@ import {
 	AdminGrantExamRetakeSchema,
 	AdminGrantQreditsToEnpInputSchema,
 	AdminGrantQreditsToEnpResultSchema,
+	AdminListFreeQreditsInputSchema,
+	AdminListFreeQreditsResultSchema,
+	AdminListFreeQreditUsageInputSchema,
+	AdminListFreeQreditUsageResultSchema,
 	AdminIdentityAuditSchema,
 	AdminIntegrationApiKeySchema,
 	AdminListChatbotConversationsInputSchema,
@@ -620,6 +624,26 @@ export const adminContract = {
 		})
 		.input(AdminListQreditUsageInputSchema)
 		.output(AdminListQreditUsageResultSchema),
+
+	listFreeQredits: oc
+		.route({
+			method: "GET",
+			path: "/admin/free-qredits",
+			summary: "List ENP wallets with free (bonus) Qredit balances (accounting)",
+			tags: ["Admin"],
+		})
+		.input(AdminListFreeQreditsInputSchema)
+		.output(AdminListFreeQreditsResultSchema),
+
+	listFreeQreditUsage: oc
+		.route({
+			method: "GET",
+			path: "/admin/free-qredits/usage",
+			summary: "Free vs purchased Qredit spend for a period (accounting)",
+			tags: ["Admin"],
+		})
+		.input(AdminListFreeQreditUsageInputSchema)
+		.output(AdminListFreeQreditUsageResultSchema),
 
 	markPaymentPaid: oc
 		.route({
