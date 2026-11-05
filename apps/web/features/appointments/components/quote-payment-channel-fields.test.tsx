@@ -3,10 +3,7 @@ import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
-import {
-	NOTARIAL_FEE_RETAINER_REMARK,
-	type ClientBillingAvailableCompany,
-} from "@repo/contracts"
+import { NOTARIAL_FEE_RETAINER_REMARK, type ClientBillingAvailableCompany } from "@repo/contracts"
 
 import {
 	BILLING_COMPANY_REQUIRED_MESSAGE,
@@ -46,12 +43,14 @@ function Harness({
 	showOutright = true,
 	showWaiver = false,
 	allowCash = false,
+	allowBilling = true,
 	onResolve,
 }: {
 	availableCompanies?: ClientBillingAvailableCompany[]
 	showOutright?: boolean
 	showWaiver?: boolean
 	allowCash?: boolean
+	allowBilling?: boolean
 	onResolve: (value: ReturnType<ReturnType<typeof useQuotePaymentChannelDraft>["resolve"]>) => void
 }) {
 	const state = useQuotePaymentChannelDraft({ open: true, saved: null })
@@ -62,6 +61,7 @@ function Harness({
 				showOutright={showOutright}
 				showWaiver={showWaiver}
 				allowCash={allowCash}
+				allowBilling={allowBilling}
 				availableCompanies={availableCompanies}
 			/>
 			<button type="button" onClick={() => onResolve(state.resolve())}>
@@ -106,6 +106,14 @@ describe("QuotePaymentChannelFields", () => {
 		expect(screen.getByLabelText("Company name")).toBeVisible()
 		expect(screen.getByLabelText("Monthly amount (PHP)")).toBeVisible()
 		expect(screen.getByRole("button", { name: "Save company retainer" })).toBeVisible()
+	})
+
+	it("hides billing arrangement for consultation quotes", () => {
+		renderWithQuery(<Harness allowBilling={false} onResolve={vi.fn()} />)
+		expect(
+			screen.queryByRole("radio", { name: /Billing arrangement \(paid outside/i })
+		).not.toBeInTheDocument()
+		expect(screen.queryByRole("radio", { name: "Waive notarial fee" })).not.toBeInTheDocument()
 	})
 })
 
@@ -154,5 +162,22 @@ describe("quoteSendPaymentSelection", () => {
 				availableCompanies: [],
 			})
 		).toEqual({ ok: false, message: RETAINER_REQUIRED_FOR_BILLING_MESSAGE })
+	})
+
+	it("sends a ₱0 consultation without a waive or billing choice", () => {
+		expect(
+			quoteSendPaymentSelection({
+				totalPhp: 0,
+				selection: null,
+				availableCompanies: [],
+				isConsultation: true,
+			})
+		).toEqual({ ok: true, payment: { paymentChannel: "altpaynet" } })
+	})
+
+	it("still requires waive or billing for a ₱0 notarization", () => {
+		expect(
+			quoteSendPaymentSelection({ totalPhp: 0, selection: null, availableCompanies: [] }).ok
+		).toBe(false)
 	})
 })
