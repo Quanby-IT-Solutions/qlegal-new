@@ -164,7 +164,7 @@ export function BillingAccountDetailContent({ accountId }: { accountId: string }
 		<div className="space-y-6">
 			<div>
 				<Link href="/billing-accounts" className="text-muted-foreground text-sm hover:underline">
-					Billing companies
+					Billing accounts
 				</Link>
 				<h1 className="mt-2 text-2xl font-semibold tracking-tight">{title}</h1>
 				{detail.account.clientName ? (

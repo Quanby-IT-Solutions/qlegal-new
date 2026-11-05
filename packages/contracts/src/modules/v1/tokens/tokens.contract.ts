@@ -474,7 +474,7 @@ export const tokensContract = {
 		.route({
 			method: "GET",
 			path: "/admin/postpaid/waive-requests",
-			summary: "Super-admin: list postpaid waive requests",
+			summary: "Super-admin / accounting: list postpaid waive requests",
 			tags: ["Tokens", "Admin"],
 		})
 		.input(AdminListPostpaidWaiveRequestsInputSchema)
@@ -484,7 +484,8 @@ export const tokensContract = {
 		.route({
 			method: "POST",
 			path: "/admin/postpaid/waive-requests/{requestId}/approve",
-			summary: "Super-admin: approve a waive and remove the row from open postpaid debt",
+			summary:
+				"Super-admin / accounting: approve a waive and remove the row from open postpaid debt",
 			tags: ["Tokens", "Admin"],
 		})
 		.input(AdminApprovePostpaidWaiveRequestInputSchema)
@@ -494,7 +495,7 @@ export const tokensContract = {
 		.route({
 			method: "POST",
 			path: "/admin/postpaid/waive-requests/{requestId}/reject",
-			summary: "Super-admin: reject a postpaid waive request",
+			summary: "Super-admin / accounting: reject a postpaid waive request",
 			tags: ["Tokens", "Admin"],
 		})
 		.input(AdminRejectPostpaidWaiveRequestInputSchema)

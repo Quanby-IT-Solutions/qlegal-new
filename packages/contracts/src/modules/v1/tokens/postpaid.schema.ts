@@ -347,8 +347,16 @@ export const PostpaidWaiveRequestIdInputSchema = z.object({
 	requestId: z.string().min(1),
 })
 
+/** Manila calendar month `YYYY-MM`, or `"all"` for no decidedAt month filter. */
+export const AdminPostpaidWaiveRequestsMonthKeySchema = z.union([
+	z.literal("all"),
+	z.string().regex(/^\d{4}-\d{2}$/),
+])
+
 export const AdminListPostpaidWaiveRequestsInputSchema = z.object({
 	status: PostpaidWaiveRequestStatusEnum.optional(),
+	/** Filter by when the request was decided (approved/rejected). Pending rows are excluded when set. */
+	monthKey: AdminPostpaidWaiveRequestsMonthKeySchema.default("all"),
 	limit: z.coerce.number().int().min(1).max(100).default(25),
 	offset: z.coerce.number().int().min(0).default(0),
 })
@@ -368,6 +376,8 @@ export const AdminPostpaidWaiveRequestSchema = PostpaidWaiveRequestSchema.extend
 export const AdminListPostpaidWaiveRequestsResultSchema = z.object({
 	items: z.array(AdminPostpaidWaiveRequestSchema),
 	total: z.number().int(),
+	/** Distinct Manila `YYYY-MM` keys from decided requests, newest first. */
+	months: z.array(z.string()),
 })
 
 export const AdminApprovePostpaidWaiveRequestInputSchema = z.object({

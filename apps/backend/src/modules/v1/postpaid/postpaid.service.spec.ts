@@ -1,12 +1,17 @@
 import { ORPCError } from "@orpc/server"
 
+import { env } from "@/config/env.config"
 import * as postpaidModuleLib from "@/modules/v1/platform-modules/lib/postpaid-billing-module"
 
 import * as postpaidStatusLib from "./lib/postpaid-status"
 import { PostpaidService } from "./postpaid.service"
 
 jest.mock("@/config/env.config", () => ({
-	env: { POSTPAID_GRACE_DAYS: 15, POSTPAID_REMINDER_DAYS_BEFORE_DUE: 3 },
+	env: {
+		POSTPAID_GRACE_DAYS: 15,
+		POSTPAID_REMINDER_DAYS_BEFORE_DUE: 3,
+		POSTPAID_STATEMENT_EMAILS_ENABLED: "false",
+	},
 	publicAppUrl: () => "https://app.test",
 }))
 jest.mock("@/modules/v1/events/events.service", () => ({ EventsService: class {} }))
@@ -125,10 +130,9 @@ function makeService() {
 beforeEach(() => {
 	results.length = 0
 	calls.length = 0
+	Object.assign(env, { POSTPAID_STATEMENT_EMAILS_ENABLED: "false" })
 	jest.mocked(postpaidModuleLib.assertPostpaidStatementPaymentEnabled).mockReset()
-	jest
-		.mocked(postpaidModuleLib.assertPostpaidStatementPaymentEnabled)
-		.mockResolvedValue(undefined)
+	jest.mocked(postpaidModuleLib.assertPostpaidStatementPaymentEnabled).mockResolvedValue(undefined)
 	jest.mocked(postpaidModuleLib.isPostpaidStatementPaymentEnabled).mockReset()
 	jest.mocked(postpaidModuleLib.isPostpaidStatementPaymentEnabled).mockResolvedValue(true)
 })
@@ -179,6 +183,23 @@ describe("PostpaidService settlement", () => {
 			"postpaid:statement-settled",
 			expect.objectContaining({ statement: expect.objectContaining({ id: "st-1" }) })
 		)
+		expect(email.sendTransactional).not.toHaveBeenCalled()
+	})
+
+	it("emails the settled statement when POSTPAID_STATEMENT_EMAILS_ENABLED is true", async () => {
+		Object.assign(env, { POSTPAID_STATEMENT_EMAILS_ENABLED: "true" })
+		const { svc, email } = makeService()
+		results.push(
+			[statement({ status: "settled" })],
+			[{ availableTokens: 3 }],
+			[],
+			[],
+			[{ userId: "enp-1" }],
+			[{ name: "Atty. Cruz", email: "enp@test.ph" }]
+		)
+
+		await expect(svc.trySettleStatement(statement())).resolves.toBe(true)
+
 		expect(email.sendTransactional).toHaveBeenCalledWith(
 			"enp@test.ph",
 			"postpaid_statement_settled",
@@ -314,11 +335,7 @@ describe("PostpaidService settlement", () => {
 			"postpaid:statement-settled",
 			expect.anything()
 		)
-		expect(email.sendTransactional).toHaveBeenCalledWith(
-			"enp@test.ph",
-			"postpaid_statement_settled",
-			expect.anything()
-		)
+		expect(email.sendTransactional).not.toHaveBeenCalled()
 		expect(tokens.emitWalletBalance).toHaveBeenCalled()
 	})
 
@@ -387,13 +404,11 @@ describe("PostpaidService settlement", () => {
 				amountPaidPhp: 0,
 			}),
 		])
-		jest
-			.mocked(postpaidModuleLib.assertPostpaidStatementPaymentEnabled)
-			.mockRejectedValueOnce(
-				new ORPCError("FORBIDDEN", {
-					message: postpaidModuleLib.POSTPAID_STATEMENT_PAYMENT_DISABLED_MESSAGE,
-				})
-			)
+		jest.mocked(postpaidModuleLib.assertPostpaidStatementPaymentEnabled).mockRejectedValueOnce(
+			new ORPCError("FORBIDDEN", {
+				message: postpaidModuleLib.POSTPAID_STATEMENT_PAYMENT_DISABLED_MESSAGE,
+			})
+		)
 
 		await expect(
 			svc.startBankTransfer({ userId: "enp-1", activeSubOrgId: "ws-1" } as never, "st-1")
@@ -1195,6 +1210,54 @@ describe("PostpaidService waive requests", () => {
 			"postpaid_waive_decided",
 			expect.objectContaining({ approved: "false", reason: "Not eligible" })
 		)
+	})
+
+	it("lists waive requests with months derived from decidedAt", async () => {
+		const { svc } = makeService()
+		const approved = waiveRequest({
+			status: "approved",
+			decidedAt: new Date("2026-11-05T04:00:00Z"),
+			decidedByUserId: "admin-1",
+		})
+		results.push(
+			[
+				{
+					request: approved,
+					enpName: "Atty. Cruz",
+					enpEmail: "enp@test.ph",
+					entryType: "session_fee",
+					appointmentId: "apt-1",
+					ledgerCreatedAt: new Date("2026-10-10T00:00:00Z"),
+					appointmentTitle: "Deed",
+					clientName: "Juan",
+				},
+			],
+			[{ n: 1 }],
+			[{ decidedAt: new Date("2026-11-05T04:00:00Z") }, { decidedAt: new Date("2026-10-02T04:00:00Z") }]
+		)
+
+		await expect(
+			svc.adminListWaiveRequests({ status: "approved", monthKey: "2026-11", limit: 25, offset: 0 })
+		).resolves.toMatchObject({
+			total: 1,
+			months: ["2026-11", "2026-10"],
+			items: [
+				expect.objectContaining({
+					id: "wr-1",
+					status: "approved",
+					enpName: "Atty. Cruz",
+					chargeLabel: expect.any(String),
+					postpaidPhp: 100,
+				}),
+			],
+		})
+	})
+
+	it("rejects an invalid monthKey", async () => {
+		const { svc } = makeService()
+		await expect(
+			svc.adminListWaiveRequests({ monthKey: "11-2026", limit: 25, offset: 0 })
+		).rejects.toMatchObject({ code: "BAD_REQUEST" })
 	})
 })
 

@@ -240,9 +240,7 @@ export function SignedContent() {
 		<div className="space-y-4">
 			<div className="bg-muted/30 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3">
 				<p className="text-muted-foreground max-w-2xl text-sm leading-relaxed">
-					View and download your notarized documents here. You can also request a certified true
-					copy from your notary when you need one; online payments for copy requests are collected
-					on this page.
+					Certified true copy requests are paid online on this page.
 				</p>
 				<VerifyDocumentLink variant="secondary">Verify a document</VerifyDocumentLink>
 			</div>
@@ -331,11 +329,11 @@ function SignedSessionCard({
 				</CollapsibleTrigger>
 
 				<CollapsibleContent>
-					<CardContent className="bg-muted/20 space-y-2.5 border-t px-3 pt-3 pb-3 sm:px-4 sm:pb-4">
+					<CardContent className="divide-y border-t px-0 py-0">
 						{group.documents.map(doc => (
 							<div
 								key={doc.id}
-								className="bg-background space-y-3 rounded-xl border px-3.5 py-3.5 sm:px-4"
+								className="space-y-3 px-3.5 py-3.5 sm:px-4"
 							>
 								<div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between lg:gap-6">
 									<div className="min-w-0 flex-1 space-y-2">

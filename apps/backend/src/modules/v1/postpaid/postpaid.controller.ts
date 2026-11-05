@@ -282,7 +282,7 @@ export class PostpaidController {
 
 	@Implement(v1.tokens.adminListPostpaidWaiveRequests)
 	@UseGuards(QlegalSessionGuard, RoleGuard)
-	@Roles("super_admin")
+	@Roles("super_admin", "accounting")
 	async adminListPostpaidWaiveRequests() {
 		return implement(v1.tokens.adminListPostpaidWaiveRequests).handler(async ({ input }) => {
 			return runOrpcHandler(() => this.service.adminListWaiveRequests(input))
@@ -291,7 +291,7 @@ export class PostpaidController {
 
 	@Implement(v1.tokens.adminApprovePostpaidWaiveRequest)
 	@UseGuards(QlegalSessionGuard, RoleGuard)
-	@Roles("super_admin")
+	@Roles("super_admin", "accounting")
 	async adminApprovePostpaidWaiveRequest(@Session() session: UserSession) {
 		return implement(v1.tokens.adminApprovePostpaidWaiveRequest).handler(async ({ input }) => {
 			const actorUserId = requireActorId(session)
@@ -306,7 +306,7 @@ export class PostpaidController {
 
 	@Implement(v1.tokens.adminRejectPostpaidWaiveRequest)
 	@UseGuards(QlegalSessionGuard, RoleGuard)
-	@Roles("super_admin")
+	@Roles("super_admin", "accounting")
 	async adminRejectPostpaidWaiveRequest(@Session() session: UserSession) {
 		return implement(v1.tokens.adminRejectPostpaidWaiveRequest).handler(async ({ input }) => {
 			const actorUserId = requireActorId(session)

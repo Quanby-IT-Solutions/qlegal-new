@@ -29,6 +29,7 @@ export function SigningPartyStatusList({
 	heading = "Signing parties",
 	notarizationMode = null,
 	editable = false,
+	showStatusBadges = true,
 	disabled = false,
 	onPartySigningStatusChange,
 }: {
@@ -39,6 +40,8 @@ export function SigningPartyStatusList({
 	notarizationMode?: string | null
 	/** When true, each party with a known status gets a Pre-signed / Unsigned control. */
 	editable?: boolean
+	/** Hide read-only status badges when a document-level badge already shows the status. */
+	showStatusBadges?: boolean
 	disabled?: boolean
 	onPartySigningStatusChange?: (partyIndex: number, status: PartySigningStatus) => void
 }) {
@@ -106,7 +109,7 @@ export function SigningPartyStatusList({
 										))}
 									</SelectContent>
 								</Select>
-							) : statusLabel ? (
+							) : statusLabel && showStatusBadges ? (
 								<Badge variant={party.signingStatus === "to_sign" ? "secondary" : "outline"}>
 									{statusLabel}
 								</Badge>

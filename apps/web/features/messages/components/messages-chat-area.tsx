@@ -10,7 +10,6 @@ import {
 	Cancel01Icon,
 	Delete02Icon,
 	Link04Icon,
-	Mail01Icon,
 	MessageMultiple01Icon,
 	MoreHorizontalCircle01Icon,
 	Sent02Icon,
@@ -317,25 +316,9 @@ export function MessagesChatArea() {
 					<p className="text-muted-foreground max-w-xs text-sm">
 						{!userId
 							? "Your direct messages are available after signing in."
-							: "Choose a conversation from the list to open the chat thread."}
+							: "Pick one from the list, or use New Message to start one."}
 					</p>
 				</div>
-				{userId ? (
-					<div className="m-4 rounded-xl border border-sky-200 bg-sky-50 p-4 dark:border-sky-900 dark:bg-sky-950/40">
-						<div className="flex items-start gap-3">
-							<div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-sky-100 text-sky-700 dark:bg-sky-900 dark:text-sky-200">
-								<HugeiconsIcon icon={Mail01Icon} className="size-4" />
-							</div>
-							<div className="min-w-0 text-left">
-								<p className="text-sm font-semibold">Need to send a new message?</p>
-								<p className="text-muted-foreground mt-1 text-xs leading-relaxed">
-									Click the &quot;New Message&quot; button to start a conversation with an ENP,
-									lawyer, or our support team.
-								</p>
-							</div>
-						</div>
-					</div>
-				) : null}
 			</div>
 		)
 	}

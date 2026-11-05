@@ -498,10 +498,6 @@ export function SettingsPageContent() {
 							</CardDescription>
 						</CardHeader>
 						<CardContent className="space-y-4">
-							<div className="border-border/60 bg-muted/30 text-muted-foreground rounded-xl border px-4 py-3 text-xs">
-								Keep your name and contact details clean and readable. Phone numbers are stored as
-								digits only.
-							</div>
 							<div className="grid gap-4 sm:grid-cols-2">
 								<div className="grid gap-4 sm:col-span-2 sm:grid-cols-3">
 									<div className="space-y-2">
