@@ -460,8 +460,11 @@ export function AdminEnpNotarialBooksContent() {
 	}, [])
 
 	const loadEntryDetails = React.useCallback(
-		async (rows: AdminMonthlyBookSubmission[]): Promise<EnbOversightEntryDetail[]> => {
+		async (
+			rows: AdminMonthlyBookSubmission[]
+		): Promise<{ details: EnbOversightEntryDetail[]; failedEnpCount: number }> => {
 			const details: EnbOversightEntryDetail[] = []
+			let failedEnpCount = 0
 			for (const row of rows) {
 				try {
 					const book = await client.registry.getAdminEnpBook({ enpUserId: row.enpUserId })
@@ -482,23 +485,33 @@ export function AdminEnpNotarialBooksContent() {
 						})
 					}
 				} catch {
-					// Skip ENPs whose ledger cannot be loaded; summary rows still export.
+					failedEnpCount += 1
 				}
 			}
-			return details
+			return { details, failedEnpCount }
 		},
 		[submissionMonth]
 	)
 
 	const handleDownloadExport = React.useCallback(async () => {
-		const exportRows = exportScope === "filtered" ? filtered : submissions
+		const baseRows = exportScope === "filtered" ? filtered : submissions
+		const exportRows = sortEnbOversightRows(baseRows, sortKey, sortDir)
 		if (exportRows.length === 0) {
 			toast.error("No ENPs to export.")
 			return
 		}
 		setExporting(true)
 		try {
-			const details = includeEntryDetails ? await loadEntryDetails(exportRows) : []
+			let details: EnbOversightEntryDetail[] = []
+			if (includeEntryDetails) {
+				const loaded = await loadEntryDetails(exportRows)
+				details = loaded.details
+				if (loaded.failedEnpCount > 0) {
+					toast.warning(
+						`Could not load entry details for ${loaded.failedEnpCount} ENP${loaded.failedEnpCount === 1 ? "" : "s"}. Summary rows are still included.`
+					)
+				}
+			}
 			const scopeLabel =
 				exportScope === "filtered"
 					? `${exportRows.length} ENPs · ${shortMonth}${hasActiveFilters ? " · current filters" : ""}`
@@ -527,6 +540,8 @@ export function AdminEnpNotarialBooksContent() {
 		exportScope,
 		filtered,
 		submissions,
+		sortKey,
+		sortDir,
 		includeEntryDetails,
 		loadEntryDetails,
 		shortMonth,

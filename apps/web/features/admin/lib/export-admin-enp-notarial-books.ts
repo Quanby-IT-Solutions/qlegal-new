@@ -46,9 +46,25 @@ type SummaryExportRow = {
 	email: string
 }
 
-function escapeCsvField(value: string): string {
-	if (/[",\n\r]/.test(value)) return `"${value.replace(/"/g, '""')}"`
+/**
+ * Standard PDF fonts (Helvetica) only encode WinAnsi. Map smart punctuation and
+ * replace anything else (CJK, emoji, …) so drawText / widthOfTextAtSize never throw.
+ */
+export function toWinAnsi(value: string): string {
 	return value
+		.replace(/[\u2018\u2019]/g, "'")
+		.replace(/[\u201C\u201D]/g, '"')
+		.replace(/[\u2013\u2014]/g, "-")
+		.replace(/\u2026/g, "...")
+		.replace(/[\r\n\t]+/g, " ")
+		.replace(/[^\x20-\x7E\xA0-\xFF]/g, "?")
+}
+
+/** Quote CSV fields and neutralize spreadsheet formula injection. */
+export function escapeCsvField(value: string): string {
+	const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value
+	if (/[",\n\r]/.test(safe)) return `"${safe.replace(/"/g, '""')}"`
+	return safe
 }
 
 function downloadBlob(blob: Blob, filename: string) {
@@ -166,8 +182,23 @@ function buildCsv(
 	return `\uFEFF${lines.join("\n")}`
 }
 
+type DetailPdfRow = {
+	enpName: string
+	commission: string
+	docNo: string
+	date: string
+	documentTitle: string
+	principal: string
+	actType: string
+	fee: string
+	status: string
+}
+
+type PdfColumn = { label: string; width: number; value: (row: DetailPdfRow) => string }
+
 async function buildPdf(
 	summary: SummaryExportRow[],
+	details: EnbOversightEntryDetail[],
 	meta: EnbOversightExportMeta
 ): Promise<Uint8Array> {
 	const doc = await PDFDocument.create()
@@ -186,7 +217,7 @@ async function buildPdf(
 	const rowHeight = 16
 	const headerHeight = 18
 
-	const columns: { key: keyof SummaryExportRow; label: string; width: number }[] = [
+	const summaryColumns: { key: keyof SummaryExportRow; label: string; width: number }[] = [
 		{ key: "enp", label: "ENP", width: 130 },
 		{ key: "commission", label: "Commission", width: 90 },
 		{ key: "location", label: "Location", width: 110 },
@@ -195,6 +226,18 @@ async function buildPdf(
 		{ key: "submittedOn", label: "Submitted on", width: 80 },
 		{ key: "scSync", label: "SC sync", width: 80 },
 		{ key: "email", label: "Email", width: 110 },
+	]
+
+	const detailColumns: PdfColumn[] = [
+		{ label: "ENP", width: 110, value: row => row.enpName },
+		{ label: "Commission", width: 80, value: row => row.commission },
+		{ label: "Doc No.", width: 70, value: row => row.docNo },
+		{ label: "Date", width: 70, value: row => row.date },
+		{ label: "Document", width: 140, value: row => row.documentTitle },
+		{ label: "Principal", width: 110, value: row => row.principal },
+		{ label: "Act type", width: 90, value: row => row.actType },
+		{ label: "Fee", width: 60, value: row => row.fee },
+		{ label: "Status", width: 56, value: row => row.status },
 	]
 
 	const ink = rgb(0.12, 0.12, 0.14)
@@ -206,8 +249,16 @@ async function buildPdf(
 	let y = pageHeight - marginTop
 	let pageIndex = 1
 
-	const drawPageChrome = () => {
-		page.drawText(`${brand.shortName} — ENP Notarial Books`, {
+	const drawSafeText = (
+		text: string,
+		opts: { x: number; y: number; size: number; font: typeof font; color: ReturnType<typeof rgb> }
+	) => {
+		const safe = toWinAnsi(text)
+		page.drawText(safe, opts)
+	}
+
+	const drawPageChrome = (sectionTitle: string) => {
+		drawSafeText(`${brand.shortName} - ENP Notarial Books`, {
 			x: marginX,
 			y,
 			size: titleSize,
@@ -215,7 +266,15 @@ async function buildPdf(
 			color: ink,
 		})
 		y -= 14
-		page.drawText(meta.scopeLabel, {
+		drawSafeText(sectionTitle, {
+			x: marginX,
+			y,
+			size: metaSize,
+			font: fontBold,
+			color: ink,
+		})
+		y -= 12
+		drawSafeText(meta.scopeLabel, {
 			x: marginX,
 			y,
 			size: metaSize,
@@ -223,7 +282,7 @@ async function buildPdf(
 			color: muted,
 		})
 		y -= 12
-		page.drawText(
+		drawSafeText(
 			`${summary.length} ENP${summary.length === 1 ? "" : "s"} · ${meta.bookYearKey} · Generated ${new Date().toLocaleString("en-PH")}`,
 			{
 				x: marginX,
@@ -236,7 +295,7 @@ async function buildPdf(
 		y -= 16
 	}
 
-	const drawTableHeader = () => {
+	const drawTableHeader = (labels: { label: string; width: number }[]) => {
 		page.drawRectangle({
 			x: marginX,
 			y: y - headerHeight + 4,
@@ -247,8 +306,8 @@ async function buildPdf(
 			borderWidth: 0.5,
 		})
 		let x = marginX + 4
-		for (const col of columns) {
-			page.drawText(col.label, {
+		for (const col of labels) {
+			drawSafeText(col.label, {
 				x,
 				y: y - 8,
 				size: headerSize,
@@ -261,7 +320,7 @@ async function buildPdf(
 	}
 
 	const drawFooter = () => {
-		page.drawText(`Page ${pageIndex}`, {
+		drawSafeText(`Page ${pageIndex}`, {
 			x: pageWidth - marginX - 48,
 			y: 16,
 			size: 8,
@@ -270,24 +329,30 @@ async function buildPdf(
 		})
 	}
 
-	drawPageChrome()
-	drawTableHeader()
+	const ensureSpace = (
+		needed: number,
+		sectionTitle: string,
+		labels: { label: string; width: number }[]
+	) => {
+		if (y >= marginBottom + needed) return
+		drawFooter()
+		page = doc.addPage([pageWidth, pageHeight])
+		pageIndex += 1
+		y = pageHeight - marginTop
+		drawPageChrome(sectionTitle)
+		drawTableHeader(labels)
+	}
+
+	drawPageChrome("Summary")
+	drawTableHeader(summaryColumns)
 
 	for (const row of summary) {
-		if (y < marginBottom + rowHeight) {
-			drawFooter()
-			page = doc.addPage([pageWidth, pageHeight])
-			pageIndex += 1
-			y = pageHeight - marginTop
-			drawPageChrome()
-			drawTableHeader()
-		}
-
+		ensureSpace(rowHeight, "Summary", summaryColumns)
 		let x = marginX + 4
-		for (const col of columns) {
-			const raw = row[col.key]
+		for (const col of summaryColumns) {
+			const raw = toWinAnsi(row[col.key])
 			const maxChars = Math.max(4, Math.floor(col.width / 4.2))
-			page.drawText(truncate(raw, maxChars), {
+			drawSafeText(truncate(raw, maxChars), {
 				x,
 				y: y - 4,
 				size: cellSize,
@@ -303,6 +368,51 @@ async function buildPdf(
 			color: border,
 		})
 		y -= rowHeight
+	}
+
+	if (meta.includeEntryDetails && details.length > 0) {
+		const detailRows = details.map(row => ({
+			enpName: row.enpName,
+			commission: row.commissionNumber?.trim() || EXPORT_EMPTY,
+			docNo: row.docNo,
+			date: row.date,
+			documentTitle: row.documentTitle,
+			principal: row.principal,
+			actType: row.actType,
+			fee: row.fee,
+			status: row.status,
+		}))
+
+		drawFooter()
+		page = doc.addPage([pageWidth, pageHeight])
+		pageIndex += 1
+		y = pageHeight - marginTop
+		drawPageChrome(`Entry details (${detailRows.length})`)
+		drawTableHeader(detailColumns)
+
+		for (const row of detailRows) {
+			ensureSpace(rowHeight, `Entry details (${detailRows.length})`, detailColumns)
+			let x = marginX + 4
+			for (const col of detailColumns) {
+				const raw = toWinAnsi(col.value(row))
+				const maxChars = Math.max(4, Math.floor(col.width / 4.2))
+				drawSafeText(truncate(raw, maxChars), {
+					x,
+					y: y - 4,
+					size: cellSize,
+					font,
+					color: ink,
+				})
+				x += col.width
+			}
+			page.drawLine({
+				start: { x: marginX, y: y - rowHeight + 8 },
+				end: { x: pageWidth - marginX, y: y - rowHeight + 8 },
+				thickness: 0.4,
+				color: border,
+			})
+			y -= rowHeight
+		}
 	}
 
 	drawFooter()
@@ -448,7 +558,7 @@ export async function downloadAdminEnbOversightExport(
 	}
 
 	if (format === "pdf") {
-		const bytes = await buildPdf(summary, meta)
+		const bytes = await buildPdf(summary, details, meta)
 		downloadBlob(new Blob([new Uint8Array(bytes)], { type: "application/pdf" }), `${stem}.pdf`)
 		return
 	}
