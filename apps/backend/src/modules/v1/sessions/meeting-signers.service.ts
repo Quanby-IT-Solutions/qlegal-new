@@ -2402,13 +2402,16 @@ export class MeetingSignersService {
 		const userMeta = await this.loadSignerUserMeta(signersForDc.map(s => s.userId))
 		const projectUuid = this.requireMeetingDoconchainProjectUuid(qs)
 
+		const enp = await this.loadEnpRow(apt.enpUserId)
+		if (!enp?.email?.trim()) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: usesDocusignForLiveSigning(qs.signingMode)
+					? "ENP profile email is required for DocuSign"
+					: "ENP profile email is required for DocOnChain signing",
+			})
+		}
+
 		if (usesDocusignForLiveSigning(qs.signingMode)) {
-			const enp = await this.loadEnpRow(apt.enpUserId)
-			if (!enp?.email) {
-				throw new ORPCError("BAD_REQUEST", {
-					message: "ENP profile email is required for DocuSign",
-				})
-			}
 			try {
 				const envelopeStatus = await this.docusign.getEnvelopeStatus(projectUuid)
 				const alreadySent =
@@ -2444,6 +2447,38 @@ export class MeetingSignersService {
 			return { ok: true, plotCompletedAt }
 		}
 
+		// ENP already clicked Send in Blockchain before answering Yes. Mutating a
+		// sent envelope (removeSignersExceptOwner + re-add Viewers) is what made
+		// pre-signed "Saving…" hang — skip straight to plot-complete when left draft.
+		try {
+			const token = await this.dc.getAccessToken(enp.email, {
+				allowOrgFallback: false,
+				preferGenerated: true,
+			})
+			const details = await this.dc.getProjectDetails({
+				token,
+				projectUuid,
+				bypassCache: true,
+			})
+			if (
+				details &&
+				!isDoconchainEnvelopeDeclined(details) &&
+				!isDoconchainProjectStillDraft(details.projectStatus)
+			) {
+				const plotCompletedAt = await this.persistPlotCompleteAndNotify({
+					quicksignProjectId: qs.id,
+					appointmentId: apt.id,
+					documentId,
+				})
+				return { ok: true, plotCompletedAt }
+			}
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(
+				`markMeetingDocumentPlotComplete sent-check failed document=${documentId}: ${msg.slice(0, 200)}`
+			)
+		}
+
 		try {
 			await this.syncDoconchainPlotSigners({
 				enpUserId: apt.enpUserId,
@@ -2459,12 +2494,6 @@ export class MeetingSignersService {
 			})
 		}
 
-		const enp = await this.loadEnpRow(apt.enpUserId)
-		if (!enp?.email?.trim()) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "ENP profile email is required for DocOnChain signing",
-			})
-		}
 		try {
 			await assertDoconchainProjectReadyForSigning(this.dc, {
 				ownerEmail: enp.email,

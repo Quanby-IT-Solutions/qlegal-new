@@ -293,25 +293,17 @@ export class MeetingEnbSigningService {
 
 		const nextApt = updated ?? apt
 		await this.maybeCompleteSigning(nextApt)
-		const status = await this.buildStatus(
-			(await db.select().from(appointments).where(eq(appointments.id, apt.id)).limit(1))[0] ??
-				nextApt,
-			ctx.userId
-		)
-		await this.emitSigningUpdate(apt.id, status)
-		const usesDoconchainEnb = await this.appointmentUsesIenLiveDoconchainPrincipalSignature(nextApt)
-		if (usesDoconchainEnb) {
-			await this.autoRecordDoconchainEnbSignaturesIfDocumentComplete(nextApt.id)
-			const [afterAuto] = await db
-				.select()
-				.from(appointments)
-				.where(eq(appointments.id, apt.id))
-				.limit(1)
-			return this.buildStatus(afterAuto ?? nextApt, ctx.userId)
-		}
-		if (status.status === "active" && status.pendingCount > 0) {
+		await this.autoRecordDoconchainEnbSignaturesIfDocumentComplete(nextApt.id)
+		const [afterAuto] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, apt.id))
+			.limit(1)
+		const afterApt = afterAuto ?? nextApt
+		const afterStatus = await this.buildStatus(afterApt, ctx.userId)
+		if (afterStatus.status === "active" && afterStatus.pendingCount > 0) {
 			try {
-				await this.notifyEnbSignersForCurrentTurn(nextApt, {
+				await this.notifyEnbSignersForCurrentTurn(afterApt, {
 					forceResend: apt.enbSigningStatus === "active",
 				})
 			} catch (e) {
@@ -319,7 +311,13 @@ export class MeetingEnbSigningService {
 				this.log.warn(`ENB signing invite email failed appointment=${apt.id}: ${msg.slice(0, 200)}`)
 			}
 		}
-		return status
+		const finalStatus = await this.buildStatus(
+			(await db.select().from(appointments).where(eq(appointments.id, apt.id)).limit(1))[0] ??
+				afterApt,
+			ctx.userId
+		)
+		await this.emitSigningUpdate(apt.id, finalStatus)
+		return finalStatus
 	}
 
 	async listRequests(
@@ -560,16 +558,19 @@ export class MeetingEnbSigningService {
 
 		await this.createSignatureRequests(apt.id, apt.clientUserId)
 
-		const usesDoconchainEnb = await this.appointmentUsesIenLiveDoconchainPrincipalSignature(apt)
-		if (usesDoconchainEnb) {
-			await this.autoRecordDoconchainEnbSignaturesIfDocumentComplete(appointmentId)
-		} else {
-			try {
-				await this.notifyEnbSignersForCurrentTurn(apt)
-			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e)
-				this.log.warn(`Progressive ENB invite appointment=${appointmentId}: ${msg.slice(0, 200)}`)
-			}
+		// Live DocOnChain rows auto-record; any remaining pending (e.g. pre-signed in a mixed
+		// batch) still get pad invites.
+		await this.autoRecordDoconchainEnbSignaturesIfDocumentComplete(appointmentId)
+		try {
+			const [forInvite] = await db
+				.select()
+				.from(appointments)
+				.where(eq(appointments.id, appointmentId))
+				.limit(1)
+			if (forInvite) await this.notifyEnbSignersForCurrentTurn(forInvite)
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(`Progressive ENB invite appointment=${appointmentId}: ${msg.slice(0, 200)}`)
 		}
 
 		const [freshApt] = await db
@@ -2164,27 +2165,52 @@ export class MeetingEnbSigningService {
 	}
 
 	/**
-	 * Email / Messages ENB acknowledgments to every pending signer who already finished their
-	 * assigned document signatures. Skipped for IEN/REN live DocOnChain — those ENB rows
-	 * auto-record when the ENP seals (pre-sign attestation is the acknowledgment).
-	 * Pre-signed IEN/REN still receive pad invites.
+	 * Pending ENB rows that still need the in-app pad (pre-signed docs). Live DocOnChain
+	 * rows are auto-recorded on seal and must not get pad invites — but a mixed meeting can
+	 * have both, so we never skip invites for the whole appointment.
+	 */
+	private async filterPendingThatNeedEnbPad(
+		apt: typeof appointments.$inferSelect,
+		pending: (typeof meetingEnbSignatureRequests.$inferSelect)[]
+	): Promise<(typeof meetingEnbSignatureRequests.$inferSelect)[]> {
+		const out: (typeof meetingEnbSignatureRequests.$inferSelect)[] = []
+		for (const row of pending) {
+			if (row.signerRole !== "principal" && row.signerRole !== "witness") continue
+			const [act] = await db
+				.select({ description: registryActs.description })
+				.from(registryActs)
+				.where(eq(registryActs.id, row.registryActId))
+				.limit(1)
+			const fileId = parseFileObjectIdFromDescription(act?.description)
+			const useDoconchain = await this.shouldRecordDoconchainPrincipalSignature(
+				apt,
+				fileId,
+				row.signerRole
+			)
+			if (!useDoconchain) out.push(row)
+		}
+		return out
+	}
+
+	/**
+	 * Email / Messages ENB acknowledgments for pad-needed pending signers who finished their
+	 * document signatures. Live DocOnChain rows are skipped (auto-recorded on ENP seal);
+	 * pre-signed rows in a mixed meeting still get invites.
 	 */
 	private async notifyEnbSignersForCurrentTurn(
 		apt: typeof appointments.$inferSelect,
 		opts?: { forceResend?: boolean }
 	): Promise<void> {
-		if (await this.appointmentUsesIenLiveDoconchainPrincipalSignature(apt)) {
-			this.log.debug(`ENB invite skipped for DocOnChain auto-record appointment=${apt.id}`)
-			return
-		}
-
 		const all = await this.loadAllRequests(apt.id)
 		const pending = all.filter(r => r.status === "pending")
 		if (!pending.length) return
 
 		const progress = await this.countPrincipalProgress(apt.id, apt.enpUserId)
 		const eligibleIds = new Set(progress.fullyDocumentSignedUserIds)
-		let toNotify = pending.filter(r => eligibleIds.has(r.signerUserId))
+		let toNotify = await this.filterPendingThatNeedEnbPad(
+			apt,
+			pending.filter(r => eligibleIds.has(r.signerUserId))
+		)
 		if (!toNotify.length) return
 
 		const witnessPending = toNotify.filter(r => r.signerRole === "witness")
