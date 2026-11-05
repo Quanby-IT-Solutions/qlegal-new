@@ -698,6 +698,7 @@ export function SendReviewQuoteDialog({
 					? paymentChannel.resolve()
 					: { paymentChannel: "altpaynet" },
 			availableCompanies,
+			isConsultation,
 		})
 		if (!payment.ok) {
 			toast.error(payment.message)
@@ -1028,7 +1029,10 @@ export function SendReviewQuoteDialog({
 	const needsPaymentChannel = clientPaysOnPlatform
 	/** Keep Cash/External visible even when billing is selected so the ENP can switch back. */
 	const showOutrightPayments = totalPhp > 0
-	const showPaymentFields = showOutrightPayments || totalPhp === 0 || isArrangementChannel
+	/** Waive / billing arrangement are notarization-only, so a ₱0 consultation shows no picker. */
+	const showPaymentFields = isConsultationQuote
+		? showOutrightPayments
+		: showOutrightPayments || totalPhp === 0 || isArrangementChannel
 	const esnappedBlocked = useEsnappedQuoteBlocked(
 		needsPaymentChannel && paymentChannel.channel === "altpaynet"
 	)
@@ -1973,7 +1977,8 @@ export function SendReviewQuoteDialog({
 										disabled={sendPending}
 										idPrefix="review-quote-payment"
 										showOutright={showOutrightPayments}
-										showWaiver={totalPhp === 0}
+										showWaiver={!isConsultationQuote && totalPhp === 0}
+										allowBilling={!isConsultationQuote}
 										altpaynetEnabled={altpaynetEnabled}
 										allowCash={allowCashQuote}
 										availableCompanies={availableCompanies}
