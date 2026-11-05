@@ -276,7 +276,7 @@ describe("SiteNav account controls", () => {
 		)
 		expect(screen.getByRole("link", { name: /help & support/i })).toHaveAttribute(
 			"href",
-			"/submit-ticket"
+			"https://support.notario.ph/"
 		)
 		expect(screen.getByRole("button", { name: /sign out/i })).toBeInTheDocument()
 	}, 15_000)

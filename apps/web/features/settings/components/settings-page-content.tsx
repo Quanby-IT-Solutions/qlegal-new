@@ -50,6 +50,7 @@ import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { PasswordInput } from "@/features/auth/components/password-input"
 import { PasswordRequirements } from "@/features/auth/components/password-requirements"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { SUPPORT_URL } from "@/features/navigation/lib/support-link"
 import { useUpdateAuthProfileMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
 import { ConnectedAppsCard } from "@/features/partner-connect/components/connected-apps-card"
 import {
@@ -196,7 +197,7 @@ function SettingsNavLink({
 			type="button"
 			onClick={() => onSelect(section)}
 			className={cn(
-				"flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm whitespace-nowrap transition-colors lg:w-full",
+				"flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-lg px-3 py-2 text-left text-sm transition-colors lg:w-full",
 				active
 					? "bg-primary/10 text-primary font-medium"
 					: "text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -469,9 +470,9 @@ export function SettingsPageContent() {
 	const mfaEnabled = mfaPreferenceQuery.data?.enabled ?? mfaStatus?.enabled ?? false
 
 	return (
-		<div className="grid w-full max-w-full min-w-0 gap-6 overflow-x-hidden lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-8">
+		<div className="grid w-full min-w-0 max-w-full gap-6 overflow-x-hidden lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-8">
 			<nav className="min-w-0 lg:sticky lg:top-20 lg:self-start">
-				<p className="text-muted-foreground mb-2 hidden px-3 text-[0.6875rem] font-semibold tracking-wide uppercase lg:block">
+				<p className="text-muted-foreground mb-2 hidden px-3 text-[0.6875rem] font-semibold uppercase tracking-wide lg:block">
 					Settings
 				</p>
 				<div className="flex w-full max-w-full gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
@@ -488,7 +489,7 @@ export function SettingsPageContent() {
 				</div>
 			</nav>
 
-			<div className="max-w-full min-w-0 space-y-6">
+			<div className="min-w-0 max-w-full space-y-6">
 				{activeSection === "account" && (
 					<Card>
 						<CardHeader>
@@ -1151,10 +1152,10 @@ export function SettingsPageContent() {
 								<Button
 									variant="outline"
 									nativeButton={false}
-									render={<Link href="/submit-ticket" />}
+									render={<a href={SUPPORT_URL} target="_blank" rel="noopener noreferrer" />}
 								>
 									<HugeiconsIcon icon={HelpCircleFreeIcons} className="size-4" strokeWidth={2} />
-									Submit a support ticket
+									Help & Support
 								</Button>
 								<Button variant="outline" nativeButton={false} render={<Link href="/profile" />}>
 									<HugeiconsIcon icon={UserCircleFreeIcons} className="size-4" strokeWidth={2} />

@@ -43,6 +43,7 @@ import {
 	ENP_APPLY_COMING_SOON_MESSAGE,
 	ENP_APPLY_TEMPORARILY_DISABLED,
 } from "@/features/navigation/components/apply-as-enp-button"
+import { SUPPORT_URL } from "@/features/navigation/lib/support-link"
 import type { SiteRole } from "@/features/navigation/nav-config"
 import { useBootstrapRoleMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
 import {
@@ -164,11 +165,6 @@ export function SidebarAccountMenu({
 			icon: Shield01FreeIcons,
 			label: "Compliance & Privacy",
 		},
-		{
-			href: "/submit-ticket" as Route,
-			icon: HelpCircleFreeIcons,
-			label: "Help & Support",
-		},
 	]
 
 	return (
@@ -267,7 +263,7 @@ export function SidebarAccountMenu({
 									<p className="truncate text-sm font-semibold">{accountName}</p>
 									<p className="text-muted-foreground truncate text-xs">{accountEmail}</p>
 									<div className="mt-2 flex flex-wrap gap-1.5">
-										<Badge className="bg-primary text-primary-foreground text-[0.625rem] font-semibold tracking-wide uppercase">
+										<Badge className="bg-primary text-primary-foreground text-[0.625rem] font-semibold uppercase tracking-wide">
 											{accountBadgeLabel}
 										</Badge>
 										<Badge
@@ -296,7 +292,7 @@ export function SidebarAccountMenu({
 						{showWorkspaceSwitcher ? (
 							<>
 								<DropdownMenuSeparator />
-								<div className="text-muted-foreground px-2 py-1.5 text-[0.625rem] font-semibold tracking-wide uppercase">
+								<div className="text-muted-foreground px-2 py-1.5 text-[0.625rem] font-semibold uppercase tracking-wide">
 									Workspace
 								</div>
 								<DropdownMenuItem
@@ -332,6 +328,15 @@ export function SidebarAccountMenu({
 								{item.label}
 							</DropdownMenuItem>
 						))}
+						<DropdownMenuItem
+							className={accountMenuItemClass}
+							render={
+								<a href={SUPPORT_URL} target="_blank" rel="noopener noreferrer" className="gap-2" />
+							}
+						>
+							<HugeiconsIcon icon={HelpCircleFreeIcons} className="size-4" strokeWidth={2} />
+							Help & Support
+						</DropdownMenuItem>
 						{isEnp ? (
 							<DropdownMenuItem
 								className={cn(accountMenuItemClass, "gap-2")}

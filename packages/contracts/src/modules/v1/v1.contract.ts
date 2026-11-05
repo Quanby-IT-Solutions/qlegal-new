@@ -59,7 +59,6 @@ import { signedContract } from "./signed/signed.contract.js"
 import { subOrgAdminInviteContract } from "./sub-org-admin-invite/sub-org-admin-invite.contract.js"
 import { subOrgTokensContract } from "./sub-org-tokens/sub-org-tokens.contract.js"
 import { subOrgsContract } from "./sub-orgs/sub-orgs.contract.js"
-import { ticketContract } from "./tickets/tickets.contract.js"
 import { tokensContract } from "./tokens/tokens.contract.js"
 import { verifyContract } from "./verify/verify.contract.js"
 import { vouchersContract } from "./vouchers/vouchers.contract.js"
@@ -75,7 +74,6 @@ export type V1Contract = {
 	googleCalendar: typeof googleCalendarContract
 	home: typeof homeContract
 	example: typeof v1Example
-	ticket: typeof ticketContract
 	salesLead: typeof salesLeadContract
 	salesEvent: typeof salesEventContract
 	enterpriseApplication: typeof enterpriseApplicationContract
@@ -145,7 +143,6 @@ export const v1Contract: V1Contract = oc.prefix("/v1").router(
 		googleCalendar: googleCalendarContract,
 		home: homeContract,
 		example: v1Example,
-		ticket: ticketContract,
 		salesLead: salesLeadContract,
 		salesEvent: salesEventContract,
 		enterpriseApplication: enterpriseApplicationContract,
