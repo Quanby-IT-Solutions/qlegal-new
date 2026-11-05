@@ -2942,17 +2942,14 @@ export class AppointmentsService {
 				// the source of truth until plotting locks the envelope.
 				const perFile = fileModeBySha.get(typeof r.sha256 === "string" ? r.sha256 : "")
 				const source =
-					perFile ?? qs?.signingMode ?? (reviewModesMixed ? null : linkedReview?.signingMode) ?? null
+					perFile ??
+					qs?.signingMode ??
+					(reviewModesMixed ? null : linkedReview?.signingMode) ??
+					null
 				if (source) {
 					out.signingMode = resolveQuicksignSigningModeFromReview(source, notarizationType)
 				}
-				if (
-					qs &&
-					perFile &&
-					qs.signingMode &&
-					qs.signingMode !== perFile &&
-					!qs.plotCompletedAt
-				) {
+				if (qs && perFile && qs.signingMode && qs.signingMode !== perFile && !qs.plotCompletedAt) {
 					void db
 						.update(quicksignProjects)
 						.set({ signingMode: perFile, updatedAt: new Date() })
@@ -6389,6 +6386,20 @@ export class AppointmentsService {
 		})
 	}
 
+	/**
+	 * An extra 30-minute block is a new, unpaid ₱50. Until the client opens its own
+	 * checkout, do not surface the paid base session intent (its proof, reference, or
+	 * channel) as if it covered the extension.
+	 */
+	private withoutBaseCheckoutForExtension(status: MeetingPaymentStatus): MeetingPaymentStatus {
+		return {
+			...status,
+			paymentIntentId: null,
+			paymentProvider: undefined,
+			externalPayment: null,
+		}
+	}
+
 	private async findSucceededMeetingPaymentIntent(appointmentId: string) {
 		const [row] = await db
 			.select()
@@ -7066,12 +7077,9 @@ export class AppointmentsService {
 				)
 			/** Keep base quote paid, but surface the open ₱50 cash/external intent for the Payment tab. */
 			const withOpenExtensionCheckout = (settled: MeetingPaymentStatus): MeetingPaymentStatus => {
-				if (
-					!active ||
-					!isRenMeetingExtensionPayment(active.metadata) ||
-					extension.extensionFeeOwedPhp <= 0
-				) {
-					return settled
+				if (extension.extensionFeeOwedPhp <= 0) return settled
+				if (!active || !isRenMeetingExtensionPayment(active.metadata)) {
+					return this.withoutBaseCheckoutForExtension(settled)
 				}
 				return {
 					...settled,
@@ -8150,6 +8158,13 @@ export class AppointmentsService {
 				extensionFeePhp:
 					extension.chargedBlocks * renExtensionClientPhpPerBlock(breakdown.notarialFeePhp),
 				extensionFeeOwedPhp: extension.extensionFeeOwedPhp,
+			}
+			if (
+				status.paid &&
+				extension.extensionFeeOwedPhp > 0 &&
+				!(active && isRenMeetingExtensionPayment(active.metadata))
+			) {
+				next = this.withoutBaseCheckoutForExtension(next)
 			}
 			if (
 				active &&
