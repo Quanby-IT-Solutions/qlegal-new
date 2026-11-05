@@ -4,13 +4,16 @@ import * as React from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import type {
-	AdminListPostpaidWaiveRequestsInput,
-	AdminListPostpaidWaiveRequestsResult,
-	AdminPostpaidWaiveRequest,
-	PostpaidWaiveRequest,
+import {
+	PostpaidWaiveRequestStatusEnum,
+	type AdminListPostpaidWaiveRequestsInput,
+	type AdminListPostpaidWaiveRequestsResult,
+	type AdminPostpaidWaiveRequest,
+	type PostpaidWaiveRequest,
+	type PostpaidWaiveRequestStatus,
 } from "@repo/contracts"
 
+import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import {
@@ -22,6 +25,13 @@ import {
 	DialogTitle,
 } from "@/core/components/ui/dialog"
 import { Label } from "@/core/components/ui/label"
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/core/components/ui/select"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import {
 	Table,
@@ -56,18 +66,65 @@ const client = orpcClient as unknown as WaiveAdminClient
 
 const QUERY_KEY = ["admin", "postpaid-waive-requests"] as const
 
+type StatusFilter = PostpaidWaiveRequestStatus | "all"
 type PendingDecision = { kind: "approve" | "reject"; request: AdminPostpaidWaiveRequest }
 
-/** Pending ENP waive requests for open postpaid usage rows. */
+const STATUS_LABELS: Record<StatusFilter, string> = {
+	all: "All statuses",
+	pending: "Pending",
+	approved: "Approved",
+	rejected: "Rejected",
+	cancelled: "Cancelled",
+}
+
+function currentMonthKey(): string {
+	const now = new Date()
+	return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`
+}
+
+function monthLabel(monthKey: string): string {
+	if (monthKey === "all") return "All time"
+	const [year, mon] = monthKey.split("-").map(Number)
+	if (!year || !mon) return monthKey
+	return new Date(year, mon - 1, 1).toLocaleDateString("en-PH", {
+		month: "long",
+		year: "numeric",
+	})
+}
+
+function statusBadge(status: PostpaidWaiveRequestStatus): {
+	label: string
+	variant: "default" | "secondary" | "destructive" | "outline"
+} {
+	switch (status) {
+		case "approved":
+			return { label: "Approved", variant: "default" }
+		case "rejected":
+			return { label: "Rejected", variant: "destructive" }
+		case "cancelled":
+			return { label: "Cancelled", variant: "outline" }
+		default:
+			return { label: "Pending", variant: "secondary" }
+	}
+}
+
+/** ENP postpaid waive requests — shared by Superadmin and Accounting. */
 export function AdminPostpaidWaiveRequestsCard() {
 	const queryClient = useQueryClient()
 	const [decision, setDecision] = React.useState<PendingDecision | null>(null)
+	const [status, setStatus] = React.useState<StatusFilter>("pending")
+	const [monthKey, setMonthKey] = React.useState("all")
 
 	const listQ = useQuery({
-		queryKey: QUERY_KEY,
+		queryKey: [...QUERY_KEY, status, monthKey],
 		staleTime: 15_000,
 		queryFn: () =>
-			client.tokens.adminListPostpaidWaiveRequests({ status: "pending", limit: 100, offset: 0 }),
+			client.tokens.adminListPostpaidWaiveRequests({
+				...(status === "all" ? {} : { status }),
+				monthKey,
+				limit: 100,
+				offset: 0,
+			}),
 	})
 
 	const onDecided = () =>
@@ -77,98 +134,180 @@ export function AdminPostpaidWaiveRequestsCard() {
 		])
 
 	const items = listQ.data?.items ?? []
+	const monthOptions = React.useMemo(() => {
+		const keys = new Set<string>(["all", currentMonthKey(), ...(listQ.data?.months ?? [])])
+		return [...keys]
+	}, [listQ.data?.months])
+
+	const emptyMessage =
+		status === "pending" && monthKey === "all"
+			? "No pending waive requests."
+			: "No waive requests match these filters."
 
 	return (
-		<Card>
-			<CardHeader>
-				<CardTitle className="text-base">
-					Waive requests{items.length > 0 ? ` (${items.length})` : ""}
-				</CardTitle>
-			</CardHeader>
-			<CardContent>
-				{listQ.isPending ? (
-					<div className="space-y-2">
-						<Skeleton className="h-8 w-full" />
-						<Skeleton className="h-8 w-full" />
+		<div className="space-y-4">
+			<Card>
+				<CardHeader>
+					<CardTitle className="text-base">Filters</CardTitle>
+				</CardHeader>
+				<CardContent>
+					<div className="grid gap-4 sm:grid-cols-2 lg:max-w-xl">
+						<div className="space-y-2">
+							<Label htmlFor="waive-status">Status</Label>
+							<Select
+								value={status}
+								onValueChange={value => setStatus((value as StatusFilter) || "pending")}
+							>
+								<SelectTrigger id="waive-status" className="w-full">
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value="all">{STATUS_LABELS.all}</SelectItem>
+									{PostpaidWaiveRequestStatusEnum.options.map(option => (
+										<SelectItem key={option} value={option}>
+											{STATUS_LABELS[option]}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
+						</div>
+						<div className="space-y-2">
+							<Label htmlFor="waive-month">Month waived</Label>
+							<Select
+								value={monthKey}
+								onValueChange={value => setMonthKey(String(value ?? "all"))}
+							>
+								<SelectTrigger id="waive-month" className="w-full">
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent>
+									{monthOptions.map(option => (
+										<SelectItem key={option} value={option}>
+											{monthLabel(option)}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
+							<p className="text-muted-foreground text-xs">
+								Filters by when the request was approved or rejected. Pending rows only appear
+								when Month is All time.
+							</p>
+						</div>
 					</div>
-				) : listQ.isError ? (
-					<p className="text-destructive text-sm" role="alert">
-						{getOrpcMutationErrorMessage(listQ.error, "Could not load waive requests.")}
-					</p>
-				) : items.length === 0 ? (
-					<p className="text-muted-foreground text-sm">No pending waive requests.</p>
-				) : (
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead>ENP</TableHead>
-								<TableHead>Charge</TableHead>
-								<TableHead className="text-right">Qredits</TableHead>
-								<TableHead>Reason</TableHead>
-								<TableHead>Requested on</TableHead>
-								<TableHead className="text-right">Actions</TableHead>
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{items.map(request => (
-								<TableRow key={request.id}>
-									<TableCell>
-										<p className="font-medium">{request.enpName}</p>
-										<p className="text-muted-foreground text-xs">{request.enpEmail}</p>
-									</TableCell>
-									<TableCell className="max-w-48">
-										<p className="font-medium">{request.chargeLabel}</p>
-										{request.appointmentTitle ? (
-											<p className="text-muted-foreground truncate text-xs">
-												{request.appointmentTitle}
-												{request.clientName ? ` · ${request.clientName}` : ""}
-											</p>
-										) : null}
-									</TableCell>
-									<TableCell className="text-right tabular-nums">
-										{formatQreditsLabel(request.requestedTokens)}
-										<span className="text-muted-foreground block text-xs">
-											{formatPhpAmount(request.postpaidPhp)}
-										</span>
-									</TableCell>
-									<TableCell className="max-w-56 text-sm whitespace-pre-wrap">
-										{request.reason}
-									</TableCell>
-									<TableCell className="tabular-nums">
-										{formatPostpaidDate(request.createdAt)}
-									</TableCell>
-									<TableCell>
-										<div className="flex justify-end gap-1.5">
-											<Button
-												type="button"
-												size="sm"
-												onClick={() => setDecision({ kind: "approve", request })}
-											>
-												Approve
-											</Button>
-											<Button
-												type="button"
-												size="sm"
-												variant="ghost"
-												onClick={() => setDecision({ kind: "reject", request })}
-											>
-												Reject
-											</Button>
-										</div>
-									</TableCell>
-								</TableRow>
-							))}
-						</TableBody>
-					</Table>
-				)}
-			</CardContent>
+				</CardContent>
+			</Card>
 
-			<WaiveDecisionDialog
-				decision={decision}
-				onClose={() => setDecision(null)}
-				onDecided={onDecided}
-			/>
-		</Card>
+			<Card>
+				<CardHeader>
+					<CardTitle className="text-base">
+						Waive requests
+						{listQ.data ? ` (${listQ.data.total})` : items.length > 0 ? ` (${items.length})` : ""}
+					</CardTitle>
+				</CardHeader>
+				<CardContent>
+					{listQ.isPending ? (
+						<div className="space-y-2">
+							<Skeleton className="h-8 w-full" />
+							<Skeleton className="h-8 w-full" />
+						</div>
+					) : listQ.isError ? (
+						<p className="text-destructive text-sm" role="alert">
+							{getOrpcMutationErrorMessage(listQ.error, "Could not load waive requests.")}
+						</p>
+					) : items.length === 0 ? (
+						<p className="text-muted-foreground text-sm">{emptyMessage}</p>
+					) : (
+						<Table>
+							<TableHeader>
+								<TableRow>
+									<TableHead>ENP</TableHead>
+									<TableHead>Charge</TableHead>
+									<TableHead className="text-right">Qredits</TableHead>
+									<TableHead>Reason</TableHead>
+									<TableHead>Status</TableHead>
+									<TableHead>Requested on</TableHead>
+									<TableHead>Waived on</TableHead>
+									<TableHead className="text-right">Actions</TableHead>
+								</TableRow>
+							</TableHeader>
+							<TableBody>
+								{items.map(request => {
+									const badge = statusBadge(request.status)
+									return (
+										<TableRow key={request.id}>
+											<TableCell>
+												<p className="font-medium">{request.enpName}</p>
+												<p className="text-muted-foreground text-xs">{request.enpEmail}</p>
+											</TableCell>
+											<TableCell className="max-w-48">
+												<p className="font-medium">{request.chargeLabel}</p>
+												{request.appointmentTitle ? (
+													<p className="text-muted-foreground truncate text-xs">
+														{request.appointmentTitle}
+														{request.clientName ? ` · ${request.clientName}` : ""}
+													</p>
+												) : null}
+											</TableCell>
+											<TableCell className="text-right tabular-nums">
+												{formatQreditsLabel(request.requestedTokens)}
+												<span className="text-muted-foreground block text-xs">
+													{formatPhpAmount(request.postpaidPhp)}
+												</span>
+											</TableCell>
+											<TableCell className="max-w-56 text-sm whitespace-pre-wrap">
+												{request.reason}
+											</TableCell>
+											<TableCell>
+												<Badge variant={badge.variant}>{badge.label}</Badge>
+											</TableCell>
+											<TableCell className="tabular-nums">
+												{formatPostpaidDate(request.createdAt)}
+											</TableCell>
+											<TableCell className="tabular-nums">
+												{request.decidedAt
+													? formatPostpaidDate(request.decidedAt)
+													: "—"}
+											</TableCell>
+											<TableCell>
+												{request.status === "pending" ? (
+													<div className="flex justify-end gap-1.5">
+														<Button
+															type="button"
+															size="sm"
+															onClick={() => setDecision({ kind: "approve", request })}
+														>
+															Approve
+														</Button>
+														<Button
+															type="button"
+															size="sm"
+															variant="ghost"
+															onClick={() => setDecision({ kind: "reject", request })}
+														>
+															Reject
+														</Button>
+													</div>
+												) : (
+													<span className="text-muted-foreground block text-right text-xs">
+														—
+													</span>
+												)}
+											</TableCell>
+										</TableRow>
+									)
+								})}
+							</TableBody>
+						</Table>
+					)}
+				</CardContent>
+
+				<WaiveDecisionDialog
+					decision={decision}
+					onClose={() => setDecision(null)}
+					onDecided={onDecided}
+				/>
+			</Card>
+		</div>
 	)
 }
 

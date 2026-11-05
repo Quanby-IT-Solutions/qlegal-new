@@ -26,6 +26,7 @@ import { brand } from "@/core/brand/brand"
 import { Button } from "@/core/components/ui/button"
 import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
+import { manilaDateTimeLocalToIso } from "@/core/lib/manila-date-bounds"
 import { cn } from "@/core/lib/utils"
 import { useNotaryDirectoryQuery } from "@/features/appointments/api/appointments.hooks"
 import { EnpSessionPolicyNotice } from "@/features/appointments/components/quote-client-notice"
@@ -539,7 +540,7 @@ export function PrincipalUploadDocumentForm({
 		try {
 			const preferredNotarizationAtIso = isConsultation
 				? undefined
-				: new Date(notarizationRequest.scheduledNotarizationAt).toISOString()
+				: (manilaDateTimeLocalToIso(notarizationRequest.scheduledNotarizationAt) ?? undefined)
 			const created = await createMutation.mutateAsync({
 				title,
 				note: note.trim() || undefined,
