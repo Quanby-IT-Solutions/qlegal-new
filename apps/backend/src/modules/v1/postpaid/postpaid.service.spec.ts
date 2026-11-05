@@ -130,11 +130,9 @@ function makeService() {
 beforeEach(() => {
 	results.length = 0
 	calls.length = 0
-	env.POSTPAID_STATEMENT_EMAILS_ENABLED = "false"
+	Object.assign(env, { POSTPAID_STATEMENT_EMAILS_ENABLED: "false" })
 	jest.mocked(postpaidModuleLib.assertPostpaidStatementPaymentEnabled).mockReset()
-	jest
-		.mocked(postpaidModuleLib.assertPostpaidStatementPaymentEnabled)
-		.mockResolvedValue(undefined)
+	jest.mocked(postpaidModuleLib.assertPostpaidStatementPaymentEnabled).mockResolvedValue(undefined)
 	jest.mocked(postpaidModuleLib.isPostpaidStatementPaymentEnabled).mockReset()
 	jest.mocked(postpaidModuleLib.isPostpaidStatementPaymentEnabled).mockResolvedValue(true)
 })
@@ -189,7 +187,7 @@ describe("PostpaidService settlement", () => {
 	})
 
 	it("emails the settled statement when POSTPAID_STATEMENT_EMAILS_ENABLED is true", async () => {
-		env.POSTPAID_STATEMENT_EMAILS_ENABLED = "true"
+		Object.assign(env, { POSTPAID_STATEMENT_EMAILS_ENABLED: "true" })
 		const { svc, email } = makeService()
 		results.push(
 			[statement({ status: "settled" })],
@@ -406,13 +404,11 @@ describe("PostpaidService settlement", () => {
 				amountPaidPhp: 0,
 			}),
 		])
-		jest
-			.mocked(postpaidModuleLib.assertPostpaidStatementPaymentEnabled)
-			.mockRejectedValueOnce(
-				new ORPCError("FORBIDDEN", {
-					message: postpaidModuleLib.POSTPAID_STATEMENT_PAYMENT_DISABLED_MESSAGE,
-				})
-			)
+		jest.mocked(postpaidModuleLib.assertPostpaidStatementPaymentEnabled).mockRejectedValueOnce(
+			new ORPCError("FORBIDDEN", {
+				message: postpaidModuleLib.POSTPAID_STATEMENT_PAYMENT_DISABLED_MESSAGE,
+			})
+		)
 
 		await expect(
 			svc.startBankTransfer({ userId: "enp-1", activeSubOrgId: "ws-1" } as never, "st-1")

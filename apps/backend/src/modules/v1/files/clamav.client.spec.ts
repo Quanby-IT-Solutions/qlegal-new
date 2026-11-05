@@ -1,4 +1,4 @@
-import { createServer, type Server, type Socket as NetSocket } from "node:net"
+import { createServer, type Socket as NetSocket, type Server } from "node:net"
 import { Readable } from "node:stream"
 
 import { ClamAvClient } from "./clamav.client"
@@ -56,45 +56,35 @@ async function closeServer(server: Server): Promise<void> {
 }
 
 describe("ClamAvClient", () => {
-	it(
-		"streams the EICAR test file and reports the ClamAV infected result",
-		async () => {
-			const { server, received } = createInstreamMockServer(
-				"stream: Win.Test.EICAR_HDB-1 FOUND\0"
-			)
-			const port = await listenLocal(server)
+	it("streams the EICAR test file and reports the ClamAV infected result", async () => {
+		const { server, received } = createInstreamMockServer("stream: Win.Test.EICAR_HDB-1 FOUND\0")
+		const port = await listenLocal(server)
 
-			try {
-				const client = new ClamAvClient("127.0.0.1", port, 5_000)
-				await expect(client.scanStream(Readable.from([Buffer.from(EICAR)]))).resolves.toEqual({
-					infected: true,
-					signature: "Win.Test.EICAR_HDB-1",
-				})
-				expect(received().toString("utf8")).toContain(EICAR)
-			} finally {
-				await closeServer(server)
-			}
-		},
-		15_000
-	)
+		try {
+			const client = new ClamAvClient("127.0.0.1", port, 5_000)
+			await expect(client.scanStream(Readable.from([Buffer.from(EICAR)]))).resolves.toEqual({
+				infected: true,
+				signature: "Win.Test.EICAR_HDB-1",
+			})
+			expect(received().toString("utf8")).toContain(EICAR)
+		} finally {
+			await closeServer(server)
+		}
+	}, 15_000)
 
-	it(
-		"treats ClamAV OK as clean",
-		async () => {
-			const { server } = createInstreamMockServer("stream: OK\0")
-			const port = await listenLocal(server)
+	it("treats ClamAV OK as clean", async () => {
+		const { server } = createInstreamMockServer("stream: OK\0")
+		const port = await listenLocal(server)
 
-			try {
-				const client = new ClamAvClient("127.0.0.1", port, 5_000)
-				await expect(
-					client.scanStream(Readable.from([Buffer.from("safe document")]))
-				).resolves.toEqual({
-					infected: false,
-				})
-			} finally {
-				await closeServer(server)
-			}
-		},
-		15_000
-	)
+		try {
+			const client = new ClamAvClient("127.0.0.1", port, 5_000)
+			await expect(
+				client.scanStream(Readable.from([Buffer.from("safe document")]))
+			).resolves.toEqual({
+				infected: false,
+			})
+		} finally {
+			await closeServer(server)
+		}
+	}, 15_000)
 })
