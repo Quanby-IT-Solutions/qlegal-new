@@ -111,7 +111,6 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/admin/qredit-bank-transfers": CreditCardIcon,
 	"/admin/recording-extensions": Video01Icon,
 	"/admin/tokens": Chart01Icon,
-	"/admin/sales-leads": Message01FreeIcons,
 	"/admin/orders": FileEditIcon,
 	"/admin/doconchain-parent-org": UserGroupIcon,
 	"/admin/chatbot": Message01FreeIcons,
@@ -136,7 +135,6 @@ const adminNavGroups = [
 			"/admin/branding",
 			"/admin/clients",
 			"/admin/intake",
-			"/admin/sales-leads",
 			"/admin/orders",
 			"/admin/doconchain-parent-org",
 			"/admin/chatbot",
@@ -197,7 +195,7 @@ function roleLabel(role: SiteRole | null): string {
 
 function AdminSectionLabel({ children }: { children: React.ReactNode }) {
 	return (
-		<SidebarGroupLabel className="text-muted-foreground/80 px-2 text-[0.625rem] font-semibold uppercase tracking-widest">
+		<SidebarGroupLabel className="text-muted-foreground/80 px-2 text-[0.625rem] font-semibold tracking-widest uppercase">
 			{children}
 		</SidebarGroupLabel>
 	)
@@ -334,7 +332,7 @@ function AdminAccountMenu({
 
 	return (
 		<DropdownMenu>
-			<DropdownMenuTrigger className="ring-sidebar-ring hover:bg-sidebar-accent outline-hidden flex w-full items-center gap-2.5 rounded-lg p-2 text-left text-sm transition-colors focus-visible:ring-2 group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-2">
+			<DropdownMenuTrigger className="ring-sidebar-ring hover:bg-sidebar-accent flex w-full items-center gap-2.5 rounded-lg p-2 text-left text-sm outline-hidden transition-colors group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-2 focus-visible:ring-2">
 				<Avatar className="ring-sidebar-border size-8 shrink-0 ring-1">
 					{accountImage ? <AvatarImage src={accountImage} alt={accountName} /> : null}
 					<AvatarFallback className="from-primary to-accent bg-gradient-to-br text-xs font-semibold text-white">
@@ -342,7 +340,7 @@ function AdminAccountMenu({
 					</AvatarFallback>
 				</Avatar>
 				<div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
-					<p className="truncate text-sm font-medium leading-tight">{accountName}</p>
+					<p className="truncate text-sm leading-tight font-medium">{accountName}</p>
 					<p className="text-muted-foreground truncate text-[0.6875rem] leading-tight">
 						{accountEmail}
 					</p>
