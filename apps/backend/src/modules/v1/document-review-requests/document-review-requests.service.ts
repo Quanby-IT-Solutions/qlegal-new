@@ -274,17 +274,10 @@ function assertQuoteFeeRemarks(input: {
 		edstAmountPhp?: number
 		feeRemarks?: string | null
 	}[]
-	consultationOnly: boolean
-	consultationFeePhp: number | null
-	quoteFeeRemarks?: string | null
+	/** Consultation quotes do not use notarization / notarial-book remarks. */
+	isConsultation: boolean
 }) {
-	if (
-		input.consultationOnly &&
-		input.consultationFeePhp === 0 &&
-		!normalizeFeeRemarks(input.quoteFeeRemarks)
-	) {
-		throw new ORPCError("BAD_REQUEST", { message: FEE_REMARKS_REQUIRED_MESSAGE })
-	}
+	if (input.isConsultation) return
 	for (const item of input.lineItems) {
 		const { feePhp } = resolveQuotedFeeAndEdst(
 			item.feePhp,
@@ -2467,9 +2460,7 @@ export class DocumentReviewRequestsService {
 		})
 		assertQuoteFeeRemarks({
 			lineItems: input.lineItems,
-			consultationOnly: fileLinks.length === 0,
-			consultationFeePhp: consultationOnlyFee,
-			quoteFeeRemarks: input.quoteFeeRemarks,
+			isConsultation,
 		})
 
 		const quoteSignerCount = isConsultation
@@ -2976,9 +2967,7 @@ export class DocumentReviewRequestsService {
 		})
 		assertQuoteFeeRemarks({
 			lineItems: input.lineItems,
-			consultationOnly: fileLinks.length === 0,
-			consultationFeePhp: consultationOnlyFee,
-			quoteFeeRemarks: input.quoteFeeRemarks,
+			isConsultation,
 		})
 		const isBillingArrangement = input.paymentChannel === "billing_arrangement"
 		const isWaived = input.paymentChannel === "waived"

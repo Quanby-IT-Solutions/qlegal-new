@@ -229,27 +229,18 @@ describe("SendBookingQuoteSchema external paid fee", () => {
 })
 
 describe("SendDocumentReviewQuoteSchema external paid fee", () => {
-	it("requires remarks for a zero consultation and allows it without an outside fee", () => {
-		const missing = SendDocumentReviewQuoteSchema.safeParse({
+	it("accepts a zero consultation without remarks or an outside fee", () => {
+		const result = SendDocumentReviewQuoteSchema.safeParse({
 			id: "rev-1",
 			...SECRETARY,
 			lineItems: [],
 			consultationFeePhp: 0,
 		})
-		expect(missing.success).toBe(false)
-		expect(messages(missing)).toContain(FEE_REMARKS_REQUIRED_MESSAGE)
-
-		const present = SendDocumentReviewQuoteSchema.safeParse({
-			id: "rev-1",
-			...SECRETARY,
-			lineItems: [],
-			consultationFeePhp: 0,
-			quoteFeeRemarks: "Consultation already settled",
-		})
-		expect(present.success).toBe(true)
-		if (present.success) {
-			expect(present.data.paymentChannel).toBe("altpaynet")
-			expect(present.data.externalPaidFeePhp).toBeUndefined()
+		expect(result.success).toBe(true)
+		if (result.success) {
+			expect(result.data.paymentChannel).toBe("altpaynet")
+			expect(result.data.externalPaidFeePhp).toBeUndefined()
+			expect(result.data.quoteFeeRemarks).toBeUndefined()
 		}
 	})
 
