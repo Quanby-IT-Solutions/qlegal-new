@@ -248,6 +248,7 @@ import {
 } from "./lib/consultation-slot-holds"
 import {
 	buildDirectoryFirmScopeClause,
+	buildDirectoryKindSelect,
 	buildDirectorySearchWhereClause,
 	resolveDirectoryFirmAudience,
 } from "./lib/directory-search-filters"
@@ -868,6 +869,7 @@ export class AppointmentsService {
 				modes: enpProfiles.directoryOfferedModes,
 				subOrgId: enpProfiles.subOrgId,
 				lastSeenAt: userWorkspacePresence.lastSeenAt,
+				kind: buildDirectoryKindSelect(),
 			})
 			.from(enpProfiles)
 			.innerJoin(users, eq(users.id, enpProfiles.userId))
@@ -909,6 +911,7 @@ export class AppointmentsService {
 					nowMs
 				),
 				avatarUrl: r.image?.trim() ? r.image : null,
+				kind: r.kind === "enp" ? "enp" : "lawyer",
 			}
 		})
 	}
