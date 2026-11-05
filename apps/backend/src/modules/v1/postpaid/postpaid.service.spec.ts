@@ -1,12 +1,17 @@
 import { ORPCError } from "@orpc/server"
 
+import { env } from "@/config/env.config"
 import * as postpaidModuleLib from "@/modules/v1/platform-modules/lib/postpaid-billing-module"
 
 import * as postpaidStatusLib from "./lib/postpaid-status"
 import { PostpaidService } from "./postpaid.service"
 
 jest.mock("@/config/env.config", () => ({
-	env: { POSTPAID_GRACE_DAYS: 15, POSTPAID_REMINDER_DAYS_BEFORE_DUE: 3 },
+	env: {
+		POSTPAID_GRACE_DAYS: 15,
+		POSTPAID_REMINDER_DAYS_BEFORE_DUE: 3,
+		POSTPAID_STATEMENT_EMAILS_ENABLED: "false",
+	},
 	publicAppUrl: () => "https://app.test",
 }))
 jest.mock("@/modules/v1/events/events.service", () => ({ EventsService: class {} }))
@@ -125,6 +130,7 @@ function makeService() {
 beforeEach(() => {
 	results.length = 0
 	calls.length = 0
+	env.POSTPAID_STATEMENT_EMAILS_ENABLED = "false"
 	jest.mocked(postpaidModuleLib.assertPostpaidStatementPaymentEnabled).mockReset()
 	jest
 		.mocked(postpaidModuleLib.assertPostpaidStatementPaymentEnabled)
@@ -179,6 +185,23 @@ describe("PostpaidService settlement", () => {
 			"postpaid:statement-settled",
 			expect.objectContaining({ statement: expect.objectContaining({ id: "st-1" }) })
 		)
+		expect(email.sendTransactional).not.toHaveBeenCalled()
+	})
+
+	it("emails the settled statement when POSTPAID_STATEMENT_EMAILS_ENABLED is true", async () => {
+		env.POSTPAID_STATEMENT_EMAILS_ENABLED = "true"
+		const { svc, email } = makeService()
+		results.push(
+			[statement({ status: "settled" })],
+			[{ availableTokens: 3 }],
+			[],
+			[],
+			[{ userId: "enp-1" }],
+			[{ name: "Atty. Cruz", email: "enp@test.ph" }]
+		)
+
+		await expect(svc.trySettleStatement(statement())).resolves.toBe(true)
+
 		expect(email.sendTransactional).toHaveBeenCalledWith(
 			"enp@test.ph",
 			"postpaid_statement_settled",
@@ -314,11 +337,7 @@ describe("PostpaidService settlement", () => {
 			"postpaid:statement-settled",
 			expect.anything()
 		)
-		expect(email.sendTransactional).toHaveBeenCalledWith(
-			"enp@test.ph",
-			"postpaid_statement_settled",
-			expect.anything()
-		)
+		expect(email.sendTransactional).not.toHaveBeenCalled()
 		expect(tokens.emitWalletBalance).toHaveBeenCalled()
 	})
 

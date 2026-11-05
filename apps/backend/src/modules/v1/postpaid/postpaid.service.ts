@@ -1976,6 +1976,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 		} catch (e) {
 			this.log.warn(`postpaid socket notify failed: ${errorMessage(e)}`)
 		}
+		if (env.POSTPAID_STATEMENT_EMAILS_ENABLED !== "true") return
 		try {
 			const [user] = await db
 				.select({ name: users.name, email: users.email })
