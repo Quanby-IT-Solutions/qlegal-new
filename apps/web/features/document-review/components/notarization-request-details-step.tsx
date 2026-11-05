@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+
 import {
 	documentTypeRequiresUnsigned,
 	PH_DOCUMENT_TYPE_OTHER_MAX_LENGTH,
@@ -18,6 +19,7 @@ import {
 } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
+import { manilaNowDateTimeLocal } from "@/core/lib/manila-date-bounds"
 import { CopyRequestVerificationFormDialog } from "@/features/legal-templates/components/copy-request-verification-form-dialog"
 import {
 	defaultCopyRequestVerification,
@@ -99,7 +101,9 @@ export function NotarizationDocumentInfoFields({
 	React.useEffect(() => {
 		const nextEnp = enpName?.trim() ?? ""
 		if (!nextEnp) return
-		setCopyFormData(current => (current.enpName.trim() ? current : { ...current, enpName: nextEnp }))
+		setCopyFormData(current =>
+			current.enpName.trim() ? current : { ...current, enpName: nextEnp }
+		)
 	}, [enpName])
 
 	React.useEffect(() => {
@@ -212,6 +216,7 @@ export function NotarizationAppointmentCard({
 				<Input
 					id="upload-notarization-schedule"
 					type="datetime-local"
+					min={manilaNowDateTimeLocal()}
 					value={scheduledNotarizationAt}
 					onChange={event => onScheduleChange(event.target.value)}
 					disabled={disabled}

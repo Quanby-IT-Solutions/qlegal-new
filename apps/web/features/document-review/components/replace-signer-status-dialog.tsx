@@ -18,6 +18,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
+import { isFutureDateKey } from "@/core/lib/manila-date-bounds"
 
 import {
 	SignerSigningStatusFields,
@@ -59,6 +60,7 @@ function answerComplete(value: SignerSigningStatusValue): boolean {
 	return (
 		value.signingType === "pre_signed" &&
 		value.signedAt.trim() !== "" &&
+		!isFutureDateKey(value.signedAt) &&
 		value.signedLocation.trim() !== ""
 	)
 }
