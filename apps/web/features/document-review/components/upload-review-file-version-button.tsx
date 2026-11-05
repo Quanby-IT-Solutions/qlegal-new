@@ -112,6 +112,7 @@ export function UploadReviewFileVersionButton({
 				id: request.id,
 				documentKey: target.documentKey,
 				fileObjectId,
+				displayName: pdf.name,
 				signerStatuses,
 			})
 			toast.success(

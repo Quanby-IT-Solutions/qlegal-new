@@ -9,6 +9,10 @@ import {
 	createInitialNotarizationDocumentDetails,
 	type NotarizationDocumentDetails,
 } from "../lib/notarization-request-details"
+import {
+	CLIENT_SIGNING_STATUS_INSTRUCTIONS,
+	CLIENT_SIGNING_STATUS_INSTRUCTIONS_TITLE,
+} from "./client-signing-status-instructions"
 import { NotarizationRequestDetailsStep } from "./notarization-request-details-step"
 
 vi.mock("@/features/legal-templates/components/copy-request-verification-form-dialog", () => ({
@@ -51,6 +55,19 @@ describe("NotarizationRequestDetailsStep document type", () => {
 		expect(screen.queryByText(/Loading your notary/i)).not.toBeInTheDocument()
 	})
 
+	it("shows the Client Signing Status instructions with the exact copy", () => {
+		render(<Harness />)
+
+		expect(screen.getByText(CLIENT_SIGNING_STATUS_INSTRUCTIONS_TITLE)).toBeInTheDocument()
+		for (const paragraph of CLIENT_SIGNING_STATUS_INSTRUCTIONS) {
+			expect(screen.getByText(paragraph)).toBeInTheDocument()
+		}
+		expect(CLIENT_SIGNING_STATUS_INSTRUCTIONS).toEqual([
+			"The Electronic Notary Public (ENP) will review your signing status and verify whether the selected document type is correct. If a correction is needed, the ENP will update the document type accordingly.",
+			"Once your payment is confirmed, the ENP may upload the corrected document for your review and signature. After signing, the document can proceed to notarization.",
+		])
+	})
+
 	it("tells the client an affidavit must be unsigned", async () => {
 		const user = userEvent.setup()
 		render(<Harness />)
@@ -74,10 +91,26 @@ describe("NotarizationRequestDetailsStep document type", () => {
 
 		const name = screen.getByLabelText("Document type name")
 		expect(name).toBeRequired()
-		expect(screen.getByRole("alert")).toHaveTextContent("Enter the name of your document type.")
+		expect(name).toBeInvalid()
+		expect(screen.getByRole("alert")).toHaveTextContent("This field is required.")
 
 		fireEvent.change(name, { target: { value: "   " } })
-		expect(screen.getByRole("alert")).toHaveTextContent("Enter the name of your document type.")
+		expect(name).toBeInvalid()
+		expect(screen.getByRole("alert")).toHaveTextContent("This field is required.")
+	})
+
+	it("highlights every empty required field with a red border message on showErrors", () => {
+		render(<Harness showErrors />)
+
+		const purpose = screen.getByLabelText("Purpose of notarization or notarial request")
+		const documentType = screen.getByRole("combobox", { name: "Document type" })
+		expect(purpose).toBeInvalid()
+		expect(documentType).toHaveAttribute("aria-invalid", "true")
+		const alerts = screen.getAllByRole("alert")
+		expect(alerts.map(node => node.textContent)).toEqual([
+			"This field is required.",
+			"This field is required.",
+		])
 	})
 
 	it("opens the Copy Request fill-out form when Certified True Copy is selected", async () => {

@@ -27,7 +27,10 @@ export default async function AdminEnterpriseApplicationDetailPage({
 				title="Enterprise application"
 				description="Review the submitted enterprise application and attached documents."
 			/>
-			<EnterpriseApplicationDetailContent applicationId={id} backHref="/admin/sales-leads" />
+			<EnterpriseApplicationDetailContent
+				applicationId={id}
+				backHref={profile?.role === "sales" ? "/sales/leads" : "/admin/enterprises"}
+			/>
 		</div>
 	)
 }

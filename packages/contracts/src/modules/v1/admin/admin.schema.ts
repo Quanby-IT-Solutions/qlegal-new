@@ -29,16 +29,6 @@ import {
 	UserRoleEnum,
 } from "../shared/enums.js"
 import { BoundedJsonRecordSchema, HexColorSchema } from "../shared/schemas.js"
-import {
-	TicketAnalyticsRangeSchema,
-	TicketCategoryBreakdownSchema,
-	TicketCategorySchema,
-	TicketPrioritySchema,
-	TicketStatusBreakdownSchema,
-	TicketStatusGroupSchema,
-	TicketStatusSchema,
-	type TicketAnalyticsInputSchema,
-} from "../tickets/tickets.schema.js"
 
 const AdminAssignableUserRoleEnum = z.enum([
 	"enp",
@@ -845,86 +835,6 @@ export const AdminCancellationAnalyticsSchema = z.object({
 	recent: z.array(AdminCancellationRecentItemSchema),
 })
 
-export const AdminTicketSchema = z.object({
-	id: z.number().int().positive(),
-	ticketCode: z.string(),
-	category: TicketCategorySchema,
-	name: z.string(),
-	email: z.string().email(),
-	subject: z.string(),
-	priority: TicketPrioritySchema,
-	concern: z.string(),
-	status: TicketStatusSchema,
-	authorId: z.string().nullable(),
-	firstViewedAt: z.string().nullable(),
-	firstViewedByUserId: z.string().nullable(),
-	isUnread: z.boolean(),
-	createdAt: z.string(),
-	updatedAt: z.string(),
-})
-
-export const AdminListTicketsInputSchema = z.object({
-	limit: z.coerce.number().int().min(1).max(200).optional().default(25),
-	offset: z.coerce.number().int().min(0).optional().default(0),
-	status: TicketStatusSchema.optional(),
-	statusGroup: TicketStatusGroupSchema.optional(),
-	priority: TicketPrioritySchema.optional(),
-	category: TicketCategorySchema.optional(),
-	readStatus: z.enum(["all", "unread", "viewed"]).optional().default("all"),
-	q: z.string().trim().max(255).optional(),
-})
-
-export const AdminListTicketsResultSchema = z.object({
-	items: z.array(AdminTicketSchema),
-	total: z.number().int().nonnegative(),
-	statusCounts: z.object({
-		received: z.number().int().nonnegative(),
-		inProgress: z.number().int().nonnegative(),
-		resolved: z.number().int().nonnegative(),
-		closed: z.number().int().nonnegative(),
-	}),
-})
-
-export const AdminTicketAnalyticsResultSchema = z.object({
-	range: TicketAnalyticsRangeSchema,
-	totals: z.object({
-		submitted: z.number().int().nonnegative(),
-		unread: z.number().int().nonnegative(),
-		open: z.number().int().nonnegative(),
-		inProgress: z.number().int().nonnegative(),
-		resolved: z.number().int().nonnegative(),
-		closed: z.number().int().nonnegative(),
-	}),
-	timing: z.object({
-		/** Percent of submitted tickets with a linked superadmin response. */
-		responseRate: z.number().min(0).max(100),
-		/** Null when no linked support message exists in the selected cohort. */
-		averageFirstResponseMinutes: z.number().nonnegative().nullable(),
-		/** Null when no selected ticket has a resolved/closed status audit. */
-		averageResolutionMinutes: z.number().nonnegative().nullable(),
-	}),
-	categoryBreakdown: z.array(TicketCategoryBreakdownSchema),
-	statusBreakdown: z.array(TicketStatusBreakdownSchema),
-	trend: z.array(
-		z.object({
-			date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-			submitted: z.number().int().nonnegative(),
-			resolved: z.number().int().nonnegative(),
-		})
-	),
-})
-
-export const AdminTicketIdSchema = z.object({
-	id: z.coerce.number().int().positive(),
-})
-
-export const AdminUpdateTicketStatusSchema = z.object({
-	id: z.coerce.number().int().positive(),
-	status: TicketStatusSchema,
-})
-
-export const AdminMarkTicketViewedSchema = AdminTicketIdSchema
-
 export type ChatbotKnowledgeItem = z.infer<typeof ChatbotKnowledgeItemSchema>
 export type AdminListChatbotKnowledgeInput = z.infer<typeof AdminListChatbotKnowledgeInputSchema>
 export type AdminListChatbotKnowledgeResult = z.infer<typeof AdminListChatbotKnowledgeResultSchema>
@@ -952,14 +862,7 @@ export type AdminCancellationReasonBreakdown = z.infer<
 	typeof AdminCancellationReasonBreakdownSchema
 >
 export type AdminCancellationRecentItem = z.infer<typeof AdminCancellationRecentItemSchema>
-export type AdminListTicketsInput = z.infer<typeof AdminListTicketsInputSchema>
-export type AdminListTicketsResult = z.infer<typeof AdminListTicketsResultSchema>
-export type AdminTicket = z.infer<typeof AdminTicketSchema>
-export type AdminTicketAnalyticsInput = z.infer<typeof TicketAnalyticsInputSchema>
-export type AdminTicketAnalyticsResult = z.infer<typeof AdminTicketAnalyticsResultSchema>
 export type AdminAuditEvent = z.infer<typeof AdminAuditEventSchema>
-export type AdminUpdateTicketStatusInput = z.infer<typeof AdminUpdateTicketStatusSchema>
-export type AdminMarkTicketViewedInput = z.infer<typeof AdminMarkTicketViewedSchema>
 
 export const AdminSalesLeadSchema = z.object({
 	id: z.number().int().positive(),

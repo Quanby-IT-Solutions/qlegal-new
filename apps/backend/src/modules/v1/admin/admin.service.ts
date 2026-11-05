@@ -1,6 +1,5 @@
 import {
 	BadRequestException,
-	ConflictException,
 	ForbiddenException,
 	Inject,
 	Injectable,
@@ -29,10 +28,8 @@ import {
 import { invalidateEmailMfaPreferenceCache } from "@repo/auth/mfa-requirement"
 import {
 	CHATBOT_FEATURED_QUESTION_LIMIT,
-	formatTicketCode,
 	labelForCancelReasonCode,
 	resolveCancelReasonCodeFromStored,
-	TicketCategoryMetadata,
 	type AccountTier,
 	type AdminApproveChatbotDocumentUploadInput,
 	type AdminApproveChatbotOcrUploadInput,
@@ -56,14 +53,12 @@ import {
 	type AdminListCtcRequestsInput,
 	type AdminListCtcRequestsResult,
 	type AdminListEnpPartnerApplicationsInput,
-	type AdminListPartnerOrdersInput,
-	type AdminListSalesLeadsInput,
-	type AdminListTicketsInput,
-	type AdminListTicketsResult,
-	type AdminListFreeQreditUsageInput,
-	type AdminListFreeQreditUsageResult,
 	type AdminListFreeQreditsInput,
 	type AdminListFreeQreditsResult,
+	type AdminListFreeQreditUsageInput,
+	type AdminListFreeQreditUsageResult,
+	type AdminListPartnerOrdersInput,
+	type AdminListSalesLeadsInput,
 	type AdminListTokenTransactionsInput,
 	type AdminListTokenTransactionsResult,
 	type AdminListUsersInput,
@@ -75,9 +70,6 @@ import {
 	type AdminSalesLead,
 	type AdminSecretary,
 	type AdminSetChatbotKnowledgeItemFeaturedInput,
-	type AdminTicket,
-	type AdminTicketAnalyticsInput,
-	type AdminTicketAnalyticsResult,
 	type AdminUpdateChatbotKnowledgeItemInput,
 	type AdminUpdateIntegrationApiKeyInput,
 	type AdminUser,
@@ -87,7 +79,6 @@ import {
 	type ChatbotDocumentUpload,
 	type ChatbotKnowledgeItem,
 	type ChatbotOcrUpload,
-	type TicketCategory,
 } from "@repo/contracts"
 import {
 	accounts,
@@ -122,7 +113,6 @@ import {
 	sessions,
 	subOrgAdminInvites,
 	subOrgs,
-	tickets,
 	users,
 	type ClientTokenLedgerEntryType,
 } from "@repo/db/schema"
@@ -212,66 +202,6 @@ function readTxnMeta(raw: unknown): { documentType?: string; reason?: string | n
 	const documentType = typeof o.documentType === "string" ? o.documentType : undefined
 	const reason = typeof o.reason === "string" ? o.reason : null
 	return { documentType, reason }
-}
-
-function parseTicketCode(value: string): { category: TicketCategory; id: number } | null {
-	const match = /^([A-Z]+)-(\d+)-TICKET$/i.exec(value)
-	if (!match) return null
-
-	const category = (
-		Object.entries(TicketCategoryMetadata) as Array<
-			[TicketCategory, (typeof TicketCategoryMetadata)[TicketCategory]]
-		>
-	).find(([, metadata]) => metadata.code === match[1]?.toUpperCase())?.[0]
-	const id = Number(match[2])
-
-	if (!category || !Number.isSafeInteger(id) || id < 1) return null
-	return { category, id }
-}
-
-function ticketCategoryFilter(category: TicketCategory): SQL {
-	if (category === "other") {
-		return or(eq(tickets.category, category), isNull(tickets.category))!
-	}
-	return eq(tickets.category, category)
-}
-
-function ticketStatusLabel(status: string): string {
-	const label = status.replaceAll("_", " ")
-	return `${label.slice(0, 1).toUpperCase()}${label.slice(1)}`
-}
-
-type TicketAnalyticsQueryRow = {
-	summary: unknown
-	timing: unknown
-	categoryBreakdown: unknown
-	statusBreakdown: unknown
-	trend: unknown
-}
-
-function ticketAnalyticsJson<T>(value: unknown, fallback: T): T {
-	if (typeof value === "string") {
-		try {
-			return JSON.parse(value) as T
-		} catch {
-			return fallback
-		}
-	}
-	return (value as T | null | undefined) ?? fallback
-}
-
-function ticketAnalyticsBounds(input: { from: string; to: string }) {
-	return {
-		from: input.from,
-		to: input.to,
-	}
-}
-
-function ticketAnalyticsCategoryFilter(category: TicketCategory): SQL {
-	if (category === "other") {
-		return sql`(t.category = ${category} OR t.category IS NULL)`
-	}
-	return sql`t.category = ${category}`
 }
 
 function slugify(name: string, id: string): string {
@@ -2608,12 +2538,9 @@ export class AdminService {
 					? Math.max(0, Math.floor(meta.documentTokens))
 					: null
 			const reason =
-				meta && typeof meta.reason === "string" && meta.reason.trim()
-					? meta.reason.trim()
-					: null
+				meta && typeof meta.reason === "string" && meta.reason.trim() ? meta.reason.trim() : null
 			const workspaceRaw = meta && typeof meta.workspace === "string" ? meta.workspace : null
-			const workspace =
-				workspaceRaw === "personal" || workspaceRaw === "firm" ? workspaceRaw : null
+			const workspace = workspaceRaw === "personal" || workspaceRaw === "firm" ? workspaceRaw : null
 			const adminActorId =
 				meta && typeof meta.adminActorId === "string" && meta.adminActorId.trim()
 					? meta.adminActorId.trim()
@@ -3075,363 +3002,6 @@ export class AdminService {
 			paymentIntent,
 			refundRequest,
 		}
-	}
-
-	private toAdminTicket(row: typeof tickets.$inferSelect): AdminTicket {
-		const category = row.category ?? "other"
-
-		return {
-			id: row.id,
-			ticketCode: formatTicketCode(category, row.id),
-			category,
-			name: row.name,
-			email: row.email,
-			subject: row.subject,
-			priority: row.priority,
-			concern: row.concern,
-			status: row.status,
-			authorId: row.authorId,
-			firstViewedAt: row.firstViewedAt?.toISOString() ?? null,
-			firstViewedByUserId: row.firstViewedByUserId,
-			isUnread: row.firstViewedAt === null,
-			createdAt: row.createdAt.toISOString(),
-			updatedAt: row.updatedAt.toISOString(),
-		}
-	}
-
-	async listTickets(input: AdminListTicketsInput) {
-		const filters: SQL[] = []
-
-		if (input.status) {
-			filters.push(eq(tickets.status, input.status))
-		} else if (input.statusGroup === "active") {
-			filters.push(inArray(tickets.status, ["received", "in_progress"]))
-		} else if (input.statusGroup === "history") {
-			filters.push(inArray(tickets.status, ["resolved", "closed"]))
-		}
-
-		if (input.priority) {
-			filters.push(eq(tickets.priority, input.priority))
-		}
-
-		if (input.category) {
-			filters.push(ticketCategoryFilter(input.category))
-		}
-
-		if (input.readStatus === "unread") {
-			filters.push(isNull(tickets.firstViewedAt))
-		}
-
-		if (input.readStatus === "viewed") {
-			filters.push(sql`${tickets.firstViewedAt} is not null`)
-		}
-
-		const q = input.q?.trim()
-		if (q) {
-			const like = `%${q}%`
-			const ticketCode = parseTicketCode(q)
-			const searchFilters: SQL[] = [
-				ilike(tickets.name, like),
-				ilike(tickets.email, like),
-				ilike(tickets.subject, like),
-				ilike(tickets.concern, like),
-			]
-			if (ticketCode) {
-				searchFilters.push(
-					and(ticketCategoryFilter(ticketCode.category), eq(tickets.id, ticketCode.id))!
-				)
-			}
-			filters.push(or(...searchFilters)!)
-		}
-
-		const where = filters.length > 0 ? and(...filters) : undefined
-
-		const [countRow] = await db.select({ n: count() }).from(tickets).where(where)
-		const rows = await db
-			.select()
-			.from(tickets)
-			.where(where)
-			.orderBy(desc(tickets.createdAt))
-			.limit(input.limit)
-			.offset(input.offset)
-		const statusRows = await db
-			.select({ status: tickets.status, n: count() })
-			.from(tickets)
-			.groupBy(tickets.status)
-
-		const statusCounts: AdminListTicketsResult["statusCounts"] = {
-			received: 0,
-			inProgress: 0,
-			resolved: 0,
-			closed: 0,
-		}
-		for (const row of Array.isArray(statusRows) ? statusRows : []) {
-			if (row.status === "received") statusCounts.received = Number(row.n)
-			if (row.status === "in_progress") statusCounts.inProgress = Number(row.n)
-			if (row.status === "resolved") statusCounts.resolved = Number(row.n)
-			if (row.status === "closed") statusCounts.closed = Number(row.n)
-		}
-
-		return {
-			items: rows.map(row => this.toAdminTicket(row)),
-			total: Number(countRow?.n ?? 0),
-			statusCounts: {
-				received: statusCounts.received,
-				inProgress: statusCounts.inProgress,
-				resolved: statusCounts.resolved,
-				closed: statusCounts.closed,
-			},
-		}
-	}
-
-	async ticketAnalytics(input: AdminTicketAnalyticsInput): Promise<AdminTicketAnalyticsResult> {
-		const { from, to } = ticketAnalyticsBounds(input)
-		const filters: SQL[] = [
-			sql`t.author_id is not null`,
-			sql`t.created_at >= ${from}::date`,
-			sql`t.created_at < (${to}::date + interval '1 day')`,
-		]
-		if (input.status) filters.push(sql`t.status = ${input.status}`)
-		if (input.category) filters.push(ticketAnalyticsCategoryFilter(input.category))
-		const resolutionFilters: SQL[] = [sql`t.author_id is not null`]
-		if (input.status) resolutionFilters.push(sql`t.status = ${input.status}`)
-		if (input.category) resolutionFilters.push(ticketAnalyticsCategoryFilter(input.category))
-
-		const result = await db.execute(sql`
-			WITH filtered_tickets AS (
-				SELECT t.id, t.category, t.status, t.first_viewed_at, t.created_at
-				FROM tickets AS t
-				WHERE ${sql.join(filters, sql` AND `)}
-			), first_responses AS (
-				SELECT message.ticket_id, MIN(message.created_at) AS responded_at
-				FROM dm_messages AS message
-				INNER JOIN users AS sender ON sender.id = message.sender_user_id
-				INNER JOIN filtered_tickets AS ticket ON ticket.id = message.ticket_id
-				WHERE sender.platform_role = 'super_admin'
-				GROUP BY message.ticket_id
-			), cohort_first_resolutions AS (
-				SELECT ticket.id AS ticket_id, MIN(audit.occurred_at) AS resolved_at
-				FROM filtered_tickets AS ticket
-				INNER JOIN audit_events AS audit
-					ON audit.target_table = 'tickets'
-					AND audit.target_id = ticket.id::text
-					AND audit.event_type = 'admin_ticket_status_updated'
-					AND audit.payload->>'to' IN ('resolved', 'closed')
-				GROUP BY ticket.id
-			), resolution_eligible_tickets AS (
-				SELECT t.id
-				FROM tickets AS t
-				WHERE ${sql.join(resolutionFilters, sql` AND `)}
-			), first_resolutions AS (
-				SELECT ticket.id AS ticket_id, MIN(audit.occurred_at) AS resolved_at
-				FROM resolution_eligible_tickets AS ticket
-				INNER JOIN audit_events AS audit
-					ON audit.target_table = 'tickets'
-					AND audit.target_id = ticket.id::text
-					AND audit.event_type = 'admin_ticket_status_updated'
-					AND audit.payload->>'to' IN ('resolved', 'closed')
-				GROUP BY ticket.id
-			), days AS (
-				SELECT generate_series(${from}::date, ${to}::date, interval '1 day')::date AS day
-			)
-			SELECT
-				(SELECT json_build_object(
-					'submitted', count(*)::int,
-					'unread', count(*) FILTER (WHERE first_viewed_at IS NULL)::int,
-					'open', count(*) FILTER (WHERE status = 'received')::int,
-					'inProgress', count(*) FILTER (WHERE status = 'in_progress')::int,
-					'resolved', count(*) FILTER (WHERE status = 'resolved')::int,
-					'closed', count(*) FILTER (WHERE status = 'closed')::int
-				) FROM filtered_tickets) AS summary,
-				(SELECT json_build_object(
-					'responseRate', COALESCE(
-						100.0 * count(response.ticket_id) FILTER (WHERE response.responded_at >= ticket.created_at)
-						/ NULLIF(count(ticket.id), 0),
-						0
-					),
-					'averageFirstResponseMinutes', AVG(EXTRACT(EPOCH FROM (response.responded_at - ticket.created_at)) / 60.0)
-						FILTER (WHERE response.responded_at >= ticket.created_at),
-					'averageResolutionMinutes', AVG(EXTRACT(EPOCH FROM (resolution.resolved_at - ticket.created_at)) / 60.0)
-						FILTER (WHERE resolution.resolved_at >= ticket.created_at)
-				) FROM filtered_tickets AS ticket
-					LEFT JOIN first_responses AS response ON response.ticket_id = ticket.id
-					LEFT JOIN cohort_first_resolutions AS resolution ON resolution.ticket_id = ticket.id
-				) AS timing,
-				(SELECT COALESCE(json_agg(json_build_object('key', category, 'count', count) ORDER BY count DESC, category), '[]'::json)
-					FROM (SELECT COALESCE(category, 'other') AS category, count(*)::int AS count FROM filtered_tickets GROUP BY COALESCE(category, 'other')) AS category_counts
-				) AS "categoryBreakdown",
-				(SELECT COALESCE(json_agg(json_build_object('key', status, 'count', count) ORDER BY count DESC, status), '[]'::json)
-					FROM (SELECT status, count(*)::int AS count FROM filtered_tickets GROUP BY status) AS status_counts
-				) AS "statusBreakdown",
-				(SELECT COALESCE(json_agg(json_build_object(
-					'date', to_char(days.day, 'YYYY-MM-DD'),
-					'submitted', COALESCE(submissions.count, 0)::int,
-					'resolved', COALESCE(resolutions.count, 0)::int
-				) ORDER BY days.day), '[]'::json)
-					FROM days
-					LEFT JOIN (SELECT created_at::date AS day, count(*)::int AS count FROM filtered_tickets GROUP BY created_at::date) AS submissions ON submissions.day = days.day
-					LEFT JOIN (
-						SELECT resolved_at::date AS day, count(*)::int AS count
-						FROM first_resolutions
-						WHERE resolved_at >= ${from}::date
-							AND resolved_at < (${to}::date + interval '1 day')
-						GROUP BY resolved_at::date
-					) AS resolutions ON resolutions.day = days.day
-				) AS trend
-		`)
-		const row = (result as unknown as { rows: TicketAnalyticsQueryRow[] }).rows[0]
-
-		return {
-			range: { from: input.from, to: input.to },
-			totals: ticketAnalyticsJson(row?.summary, {
-				submitted: 0,
-				unread: 0,
-				open: 0,
-				inProgress: 0,
-				resolved: 0,
-				closed: 0,
-			}),
-			timing: ticketAnalyticsJson(row?.timing, {
-				responseRate: 0,
-				averageFirstResponseMinutes: null,
-				averageResolutionMinutes: null,
-			}),
-			categoryBreakdown: ticketAnalyticsJson(row?.categoryBreakdown, []),
-			statusBreakdown: ticketAnalyticsJson(row?.statusBreakdown, []),
-			trend: ticketAnalyticsJson(row?.trend, []),
-		}
-	}
-
-	async getTicket(id: number) {
-		const [row] = await db.select().from(tickets).where(eq(tickets.id, id)).limit(1)
-		if (!row) {
-			throw new NotFoundException(`Ticket ${id} not found`)
-		}
-
-		return this.toAdminTicket(row)
-	}
-
-	async listTicketAudits(id: number) {
-		const rows = await db
-			.select()
-			.from(auditEvents)
-			.where(
-				and(
-					inArray(auditEvents.eventType, ["admin_ticket_status_updated", "admin_ticket_viewed"]),
-					eq(auditEvents.targetTable, "tickets"),
-					eq(auditEvents.targetId, String(id))
-				)
-			)
-			.orderBy(desc(auditEvents.occurredAt))
-
-		return rows.map(r => ({
-			id: r.id,
-			actorUserId: r.actorUserId,
-			eventType: r.eventType,
-			targetTable: r.targetTable,
-			targetId: r.targetId,
-			occurredAt: r.occurredAt.toISOString(),
-			payload: (r.payload as Record<string, unknown> | null) ?? null,
-		}))
-	}
-
-	async markTicketViewed(id: number, actorUserId: string): Promise<AdminTicket> {
-		const [existing] = await db.select().from(tickets).where(eq(tickets.id, id)).limit(1)
-		if (!existing) throw new NotFoundException(`Ticket ${id} not found`)
-
-		if (existing.firstViewedAt) {
-			return this.toAdminTicket(existing)
-		}
-
-		const updated = await db.transaction(async tx => {
-			const [updated] = await tx
-				.update(tickets)
-				.set({
-					firstViewedAt: new Date(),
-					firstViewedByUserId: actorUserId,
-					updatedAt: new Date(),
-				})
-				.where(and(eq(tickets.id, id), isNull(tickets.firstViewedAt)))
-				.returning()
-
-			if (updated) {
-				await tx.insert(auditEvents).values({
-					actorUserId,
-					subOrgId: null,
-					eventType: "admin_ticket_viewed",
-					targetTable: "tickets",
-					targetId: String(id),
-					payload: { firstView: true },
-				})
-			}
-
-			return updated
-		})
-
-		if (updated) {
-			return this.toAdminTicket(updated)
-		}
-
-		const [current] = await db.select().from(tickets).where(eq(tickets.id, id)).limit(1)
-		if (!current) throw new NotFoundException(`Ticket ${id} not found`)
-
-		return this.toAdminTicket(current)
-	}
-
-	async updateTicketStatus(id: number, status: AdminTicket["status"], actorUserId: string) {
-		const [existing] = await db.select().from(tickets).where(eq(tickets.id, id)).limit(1)
-		if (!existing) {
-			throw new NotFoundException(`Ticket ${id} not found`)
-		}
-		if (existing.status === status) {
-			return this.toAdminTicket(existing)
-		}
-
-		const updated = await db.transaction(async tx => {
-			const [updated] = await tx
-				.update(tickets)
-				.set({ status, updatedAt: new Date() })
-				.where(and(eq(tickets.id, id), eq(tickets.status, existing.status)))
-				.returning()
-
-			if (!updated) {
-				throw new ConflictException(`Ticket ${id} status changed before update`)
-			}
-
-			await tx.insert(auditEvents).values({
-				actorUserId,
-				subOrgId: null,
-				eventType: "admin_ticket_status_updated",
-				targetTable: "tickets",
-				targetId: String(id),
-				payload: { from: existing.status, to: status },
-			})
-
-			return updated
-		})
-
-		if (updated.authorId) {
-			const category = updated.category ?? "other"
-			const ticketCode = formatTicketCode(category, updated.id)
-			try {
-				await this.email.sendTransactional(updated.email, "ticket_status_updated", {
-					ticketId: String(updated.id),
-					ticketCode,
-					subject: updated.subject,
-					category: TicketCategoryMetadata[category].label,
-					previousStatus: ticketStatusLabel(existing.status),
-					newStatus: ticketStatusLabel(updated.status),
-				})
-			} catch (err) {
-				this.log.warn(
-					`Failed to send ticket status email for ticket ${updated.id} (${ticketCode}): ${
-						err instanceof Error ? err.message : String(err)
-					}`
-				)
-			}
-		}
-
-		return this.toAdminTicket(updated)
 	}
 
 	private toAdminSalesLead(
@@ -6360,7 +5930,8 @@ export class AdminService {
 			const firmId = await firmSubOrgIdForEnpUser(input.enpUserId)
 			if (!firmId) {
 				throw new ORPCError("BAD_REQUEST", {
-					message: "This ENP has no firm workspace (workspace note only; credits still go to shared free pool).",
+					message:
+						"This ENP has no firm workspace (workspace note only; credits still go to shared free pool).",
 				})
 			}
 		}

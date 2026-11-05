@@ -160,7 +160,7 @@ interface AdminSalesLeadDetailContentProps {
 
 export function AdminSalesLeadDetailContent({
 	leadId,
-	leadsBasePath = "/admin/sales-leads",
+	leadsBasePath = "/sales/leads",
 }: AdminSalesLeadDetailContentProps) {
 	const leadQ = useAdminSalesLeadQuery(leadId)
 	const updateStatus = useUpdateAdminSalesLeadStatusMutation()

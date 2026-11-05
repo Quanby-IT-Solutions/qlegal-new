@@ -2,7 +2,11 @@
 
 import * as React from "react"
 
-import { LEGAL_EXPERTISE_FIELDS, LEGAL_EXPERTISE_OTHER_LABELS } from "@repo/contracts"
+import {
+	isRetiredLegalExpertiseField,
+	LEGAL_EXPERTISE_FIELDS,
+	LEGAL_EXPERTISE_OTHER_LABELS,
+} from "@repo/contracts"
 
 import { Checkbox } from "@/core/components/ui/checkbox"
 import { Input } from "@/core/components/ui/input"
@@ -37,9 +41,14 @@ export function LegalExpertiseFieldsPicker({
 	const lawyersQuery = useNotaryDirectoryQuery({ listing: "lawyers", purpose: "consultation" })
 	const offered = React.useMemo(() => {
 		const fields = (lawyersQuery.data ?? []).flatMap(lawyer => lawyer.legalSpecializations ?? [])
-		const unique = [...new Set(fields.map(field => field.trim()).filter(Boolean))].sort((a, b) =>
-			a.localeCompare(b)
-		)
+		const unique = [
+			...new Set(
+				fields
+					.map(field => field.trim())
+					.filter(Boolean)
+					.filter(field => !isRetiredLegalExpertiseField(field))
+			),
+		].sort((a, b) => a.localeCompare(b))
 		return unique.length > 0 ? unique : [...LEGAL_EXPERTISE_FIELDS]
 	}, [lawyersQuery.data])
 
@@ -88,7 +97,7 @@ export function LegalExpertiseFieldsPicker({
 								onCheckedChange={checked => toggle(field, checked === true)}
 								aria-label={field}
 							/>
-							<Label htmlFor={id} className="cursor-pointer text-sm leading-5 font-normal">
+							<Label htmlFor={id} className="cursor-pointer text-sm font-normal leading-5">
 								{field}
 							</Label>
 						</div>

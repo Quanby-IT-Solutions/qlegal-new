@@ -79,6 +79,7 @@ import {
 	isMeetingSessionPath,
 	isMessagesPath,
 } from "@/features/navigation/lib/navigation-layout-preference"
+import { SUPPORT_URL } from "@/features/navigation/lib/support-link"
 import {
 	enpNavHelpTextByHref,
 	enpNavItems,
@@ -146,7 +147,7 @@ function EnpSectionLabel({
 		<>
 			<SidebarGroupLabel
 				id={id}
-				className="text-muted-foreground/80 px-2 text-[0.625rem] font-semibold tracking-widest uppercase"
+				className="text-muted-foreground/80 px-2 text-[0.625rem] font-semibold uppercase tracking-widest"
 			>
 				{children}
 			</SidebarGroupLabel>
@@ -296,7 +297,7 @@ function EnpUserMenu({ user }: { user: { name: string; email: string; image?: st
 			<DropdownMenu>
 				<DropdownMenuTrigger
 					className={cn(
-						"ring-sidebar-ring hover:bg-sidebar-accent flex w-full items-center gap-2.5 rounded-lg p-2 text-left text-sm outline-hidden transition-colors",
+						"ring-sidebar-ring hover:bg-sidebar-accent outline-hidden flex w-full items-center gap-2.5 rounded-lg p-2 text-left text-sm transition-colors",
 						"focus-visible:ring-2",
 						"group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-2"
 					)}
@@ -308,7 +309,7 @@ function EnpUserMenu({ user }: { user: { name: string; email: string; image?: st
 						</AvatarFallback>
 					</Avatar>
 					<div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
-						<p className="truncate text-sm leading-tight font-medium">{user.name}</p>
+						<p className="truncate text-sm font-medium leading-tight">{user.name}</p>
 						<p className="text-muted-foreground truncate text-[0.6875rem] leading-tight">
 							{user.email}
 						</p>
@@ -355,7 +356,9 @@ function EnpUserMenu({ user }: { user: { name: string; email: string; image?: st
 					</DropdownMenuItem>
 					<DropdownMenuItem
 						className={accountMenuItemClass}
-						render={<Link href="/submit-ticket" className="gap-2" />}
+						render={
+							<a href={SUPPORT_URL} target="_blank" rel="noopener noreferrer" className="gap-2" />
+						}
 					>
 						<HugeiconsIcon icon={HelpCircleFreeIcons} className="size-4" strokeWidth={2} />
 						Help & Support

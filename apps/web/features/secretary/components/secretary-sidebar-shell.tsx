@@ -57,6 +57,7 @@ import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
 import { SidebarBrandLink } from "@/features/navigation/components/sidebar-brand-link"
 import { isMessagesPath } from "@/features/navigation/lib/navigation-layout-preference"
+import { SUPPORT_URL } from "@/features/navigation/lib/support-link"
 import { isNavItemActive, secretaryNavItems, type NavItem } from "@/features/navigation/nav-config"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
 import { SecretaryRealtimeNotifier } from "@/features/secretary/components/secretary-realtime-notifier"
@@ -225,7 +226,7 @@ function SecretarySidebarNav({
 					<React.Fragment key={group.label}>
 						{index > 0 ? <SidebarSeparator className="my-2" /> : null}
 						<SidebarGroup>
-							<SidebarGroupLabel className="text-muted-foreground/80 px-2 text-[0.7rem] tracking-wide uppercase group-data-[collapsible=icon]:sr-only">
+							<SidebarGroupLabel className="text-muted-foreground/80 px-2 text-[0.7rem] uppercase tracking-wide group-data-[collapsible=icon]:sr-only">
 								{group.label}
 							</SidebarGroupLabel>
 							<SidebarGroupContent>
@@ -265,7 +266,7 @@ function SecretaryAccountMenu({
 		<DropdownMenu>
 			<DropdownMenuTrigger
 				aria-label="Open account menu"
-				className="ring-sidebar-ring hover:bg-sidebar-accent flex items-center gap-2 rounded-lg p-1.5 text-left text-sm outline-hidden transition-colors focus-visible:ring-2 sm:gap-2.5 sm:p-2"
+				className="ring-sidebar-ring hover:bg-sidebar-accent outline-hidden flex items-center gap-2 rounded-lg p-1.5 text-left text-sm transition-colors focus-visible:ring-2 sm:gap-2.5 sm:p-2"
 			>
 				<Avatar className="ring-sidebar-border size-8 shrink-0 ring-1">
 					<AvatarImage src={user.image ?? undefined} alt={user.name} />
@@ -274,7 +275,7 @@ function SecretaryAccountMenu({
 					</AvatarFallback>
 				</Avatar>
 				<div className="hidden min-w-0 text-left sm:block">
-					<p className="max-w-32 truncate text-sm leading-tight font-medium">{user.name}</p>
+					<p className="max-w-32 truncate text-sm font-medium leading-tight">{user.name}</p>
 					<p className="text-muted-foreground max-w-40 truncate text-[0.6875rem] leading-tight">
 						{user.email}
 					</p>
@@ -317,7 +318,9 @@ function SecretaryAccountMenu({
 				</DropdownMenuItem>
 				<DropdownMenuItem
 					className={accountMenuItemClass}
-					render={<Link href="/submit-ticket" className="gap-2" />}
+					render={
+						<a href={SUPPORT_URL} target="_blank" rel="noopener noreferrer" className="gap-2" />
+					}
 				>
 					<HugeiconsIcon icon={HelpCircleFreeIcons} className="size-4" strokeWidth={2} />
 					Help & Support
