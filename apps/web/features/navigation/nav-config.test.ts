@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest"
 
-import { getNavItemsByRole, isNavItemActive } from "./nav-config"
+import {
+	enpNavHelpTextByHref,
+	enpNavItems,
+	enpNavSections,
+	getNavItemsByRole,
+	isNavItemActive,
+	lawyerNavSections,
+} from "./nav-config"
 
 describe("isNavItemActive", () => {
 	it("does not mark exact-match nav items active on child routes", () => {
@@ -63,5 +70,55 @@ describe("admin navigation", () => {
 		expect(getNavItemsByRole("admin")).not.toContainEqual(
 			expect.objectContaining({ href: "/admin/notarization-logs" })
 		)
+	})
+})
+
+describe("ENP sidebar sections", () => {
+	const enpHrefs = new Set(enpNavItems.map(item => item.href as string))
+
+	it("groups ENP items by role without renaming or changing routes", () => {
+		expect(enpNavSections.map(s => [s.label, s.caption])).toEqual([
+			["Overview", undefined],
+			["Notary work", "Documents you notarize for clients"],
+			["My documents", "Documents you want notarized yourself"],
+			["Account & tools", undefined],
+		])
+		const byId = Object.fromEntries(enpNavSections.map(s => [s.id, s.hrefs]))
+		expect(byId["notary-work"]).toEqual(
+			expect.arrayContaining([
+				"/appointments",
+				"/available-documents",
+				"/recordings",
+				"/registry",
+				"/legal-templates",
+			])
+		)
+		expect(byId["my-documents"]).toEqual(["/book-appointments", "/signed"])
+		expect(enpNavItems.map(item => item.label)).toEqual([
+			"Dashboard",
+			"Appointments",
+			"Available Documents",
+			"Transactions",
+			"Notarized",
+			"Recordings",
+			"Notarial Book (ENB)",
+			"Templates",
+			"QChat",
+			"Billing accounts",
+		])
+	})
+
+	it("places every ENP nav item in exactly one section, with helper text", () => {
+		const placed = enpNavSections.flatMap(s => s.hrefs).filter(href => enpHrefs.has(href))
+		expect([...placed].sort()).toEqual([...enpHrefs].sort())
+		expect(new Set(placed).size).toBe(placed.length)
+		for (const href of enpHrefs) expect(enpNavHelpTextByHref[href]).toBeTruthy()
+	})
+
+	it("drops notarial book tools from the lawyer sections only", () => {
+		const lawyerHrefs = lawyerNavSections.flatMap(s => s.hrefs)
+		expect(lawyerHrefs).not.toContain("/registry")
+		expect(lawyerHrefs).toContain("/signed")
+		expect(enpNavSections.flatMap(s => s.hrefs)).toContain("/registry")
 	})
 })

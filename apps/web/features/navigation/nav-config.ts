@@ -57,6 +57,68 @@ export const enpNavItems: NavItem[] = [
 	// { label: "Contract Agent", href: "/contract-copilot" as Route },
 ]
 
+export interface EnpNavSection {
+	id: "overview" | "notary-work" | "my-documents" | "account-tools"
+	label: string
+	/** One-line caption under the heading that says whose documents the section holds. */
+	caption?: string
+	hrefs: readonly string[]
+}
+
+/**
+ * ENP portal sidebar grouped by the role the ENP is acting in. Labels and routes are
+ * unchanged; only the grouping, section captions and per-item helper text are ENP-specific.
+ * - /recordings lists sessions where the user is the ENP or the client
+ *   (appointments.service listAllMeetingRecordings), and its ENP copy covers sessions they ran.
+ * - /signed lists only appointments where the user is the client
+ *   (signed.service listDocuments: where clientUserId = user), so it is the ENP's own documents.
+ */
+export const enpNavSections: readonly EnpNavSection[] = [
+	{ id: "overview", label: "Overview", hrefs: ["/dashboard"] },
+	{
+		id: "notary-work",
+		label: "Notary work",
+		caption: "Documents you notarize for clients",
+		hrefs: [
+			"/appointments",
+			"/available-documents",
+			"/recordings",
+			"/registry",
+			"/enb-access",
+			"/legal-templates",
+		],
+	},
+	{
+		id: "my-documents",
+		label: "My documents",
+		caption: "Documents you want notarized yourself",
+		hrefs: ["/book-appointments", "/signed"],
+	},
+	{ id: "account-tools", label: "Account & tools", hrefs: ["/messages", "/billing-accounts"] },
+]
+
+/** Lawyer (consultations-only) portal: same sections without the notarial book / ENB tools. */
+export const lawyerNavSections: readonly EnpNavSection[] = enpNavSections.map(section => ({
+	...section,
+	hrefs: section.hrefs.filter(href => href !== "/registry" && href !== "/enb-access"),
+}))
+
+/** Hover/focus helper text for each ENP sidebar item. */
+export const enpNavHelpTextByHref: Record<string, string> = {
+	"/dashboard": "Your overview of upcoming sessions, requests and activity.",
+	"/appointments": "Notarization sessions clients booked with you.",
+	"/available-documents": "Documents clients submitted for you to review and notarize.",
+	"/recordings": "Video recordings of your notarization sessions.",
+	"/registry": "Your Electronic Notarial Book of notarial acts.",
+	"/enb-access": "Requests to access your notarial book entries.",
+	"/legal-templates": "Document templates you can use and share.",
+	"/book-appointments":
+		"Your own requests: upload a document you want notarized, or book a session.",
+	"/signed": "Your own documents that have been notarized.",
+	"/messages": "Chat with clients and support.",
+	"/billing-accounts": "Your billing accounts and statements.",
+}
+
 export const adminNavItems: NavItem[] = [
 	{
 		label: "System",
