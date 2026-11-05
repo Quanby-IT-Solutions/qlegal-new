@@ -289,6 +289,15 @@ export class PostpaidController {
 		})
 	}
 
+	@Implement(v1.tokens.adminGetPostpaidWaiveRequestDetail)
+	@UseGuards(QlegalSessionGuard, RoleGuard)
+	@Roles("super_admin", "accounting")
+	async adminGetPostpaidWaiveRequestDetail() {
+		return implement(v1.tokens.adminGetPostpaidWaiveRequestDetail).handler(async ({ input }) => {
+			return runOrpcHandler(() => this.service.adminGetWaiveRequestDetail(input.requestId))
+		})
+	}
+
 	@Implement(v1.tokens.adminApprovePostpaidWaiveRequest)
 	@UseGuards(QlegalSessionGuard, RoleGuard)
 	@Roles("super_admin", "accounting")
