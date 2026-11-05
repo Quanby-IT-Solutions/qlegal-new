@@ -235,7 +235,7 @@ function ReviewRequestFilesList({
 	onDownload?: (fileObjectId: string, name: string | null) => void
 	signingMode?: DocumentReviewRequest["signingMode"]
 	/** Set when the client may still swap files (before a quote is sent). */
-	replaceRequest?: Pick<DocumentReviewRequest, "id" | "enpId" | "uploadLimitMb">
+	replaceRequest?: Pick<DocumentReviewRequest, "id" | "enpId" | "uploadLimitMb" | "files">
 	className?: string
 	compact?: boolean
 	/** One file per row, for the narrow grid card. */
@@ -669,7 +669,7 @@ export function DocumentReviewCard({
 					onClick={() => void handleOpenQuicksign()}
 					disabled={quicksignLaunchBusy || edstBlocksOpenIen}
 					title={edstBlocksOpenIen ? VIEW_DETAILS_REVIEW_REQUIRED_TITLE : undefined}
->
+				>
 					{quicksignLaunchBusy ? "Opening…" : "Open IEN session"}
 				</Button>
 			)}

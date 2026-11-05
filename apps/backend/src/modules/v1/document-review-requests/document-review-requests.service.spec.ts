@@ -239,6 +239,9 @@ describe("DocumentReviewRequestsService source contract", () => {
 		expect(uploadVersion).toContain("signingCopies.projects.some(project => project.atProvider)")
 		expect(uploadVersion).toContain("replacementFor(doc.fileObjectId)")
 		expect(uploadVersion).toContain("replacementFor(project.documentFileObjectId)")
+		// QUA-266: every signer is confirmed for the new version; old statuses do not carry over.
+		expect(uploadVersion).toContain("this.resolveReplacementSigning(target, input.signerStatuses)")
+		expect(uploadVersion).toContain("clientSigningDetails: signing")
 
 		const findCopies = source.slice(
 			source.indexOf("private async findSigningCopiesOfReviewFile("),

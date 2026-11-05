@@ -3,7 +3,11 @@
 import * as React from "react"
 import { toast } from "sonner"
 
-import { bytesForUploadLimitMb, type DocumentReviewRequest } from "@repo/contracts"
+import {
+	bytesForUploadLimitMb,
+	type DocumentReviewRequest,
+	type ReplacementSignerStatus,
+} from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
@@ -17,6 +21,11 @@ import {
 } from "@/features/appointments/lib/upload-appointment-file"
 
 import { useReplaceDocumentReviewFileMutation } from "../api/document-review.hooks"
+import {
+	replacementRequiresUnsigned,
+	replacementSigners,
+	ReplaceSignerStatusDialog,
+} from "./replace-signer-status-dialog"
 
 /** Clients may swap files until the ENP sends a quote. */
 export function clientCanReplaceReviewFiles(
@@ -27,7 +36,8 @@ export function clientCanReplaceReviewFiles(
 }
 
 interface ReplaceReviewFileButtonProps {
-	request: Pick<DocumentReviewRequest, "id" | "enpId" | "uploadLimitMb">
+	request: Pick<DocumentReviewRequest, "id" | "enpId" | "uploadLimitMb"> &
+		Partial<Pick<DocumentReviewRequest, "files">>
 	fileObjectId: string
 	displayName: string | null
 	disabled?: boolean
@@ -46,8 +56,25 @@ export function ReplaceReviewFileButton({
 	const replaceMutation = useReplaceDocumentReviewFileMutation()
 	const busy = uploading || replaceMutation.isPending
 
-	async function handleFile(file: File | undefined) {
+	const [pendingFile, setPendingFile] = React.useState<File | null>(null)
+	const targetFile = (request.files ?? []).find(f => f.fileObjectId === fileObjectId)
+	const signers = replacementSigners(targetFile)
+
+	function resetInput() {
+		if (inputRef.current) inputRef.current.value = ""
+	}
+
+	// QUA-266: pick the file, confirm every signer's status, then upload.
+	function handleFile(file: File | undefined) {
 		if (!file) return
+		if (signers.length === 0) {
+			void submit(file, [])
+			return
+		}
+		setPendingFile(file)
+	}
+
+	async function submit(file: File, signerStatuses: ReplacementSignerStatus[]) {
 		setUploading(true)
 		try {
 			const pdf = await ensureMeetingDocumentPdf(file, bytesForUploadLimitMb(request.uploadLimitMb))
@@ -59,13 +86,15 @@ export function ReplaceReviewFileButton({
 				previousFileObjectId: fileObjectId,
 				fileObjectId: nextFileObjectId,
 				displayName: pdf.name,
+				signerStatuses,
 			})
 			toast.success(`Replaced ${displayName ?? "document"} with ${pdf.name}`)
+			setPendingFile(null)
 		} catch (e) {
 			toast.error(e instanceof Error ? e.message : "Could not replace document")
 		} finally {
 			setUploading(false)
-			if (inputRef.current) inputRef.current.value = ""
+			resetInput()
 		}
 	}
 
@@ -90,6 +119,21 @@ export function ReplaceReviewFileButton({
 			>
 				{busy ? "Replacing…" : "Replace"}
 			</Button>
+			<ReplaceSignerStatusDialog
+				open={pendingFile !== null}
+				fileName={pendingFile?.name ?? "The new file"}
+				signers={signers}
+				viewer="client"
+				unsignedOnly={replacementRequiresUnsigned(targetFile)}
+				busy={busy}
+				onCancel={() => {
+					setPendingFile(null)
+					resetInput()
+				}}
+				onConfirm={statuses => {
+					if (pendingFile) void submit(pendingFile, statuses)
+				}}
+			/>
 		</>
 	)
 }
