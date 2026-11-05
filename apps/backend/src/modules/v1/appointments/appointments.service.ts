@@ -4474,7 +4474,7 @@ export class AppointmentsService {
 				item.edstAmountPhp
 			)
 			const feeRemarks = normalizeFeeRemarks(item.feeRemarks)
-			if (feePhp === 0 && !feeRemarks) {
+			if (!isConsultation && feePhp === 0 && !feeRemarks) {
 				throw new ORPCError("BAD_REQUEST", { message: FEE_REMARKS_REQUIRED_MESSAGE })
 			}
 			const edst = persistedEdstQuote({
