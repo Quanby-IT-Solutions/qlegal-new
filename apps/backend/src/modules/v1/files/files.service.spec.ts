@@ -7,6 +7,7 @@ import { Readable } from "node:stream"
 import type { Express } from "express"
 
 import { db } from "@/common/database/database.client"
+import { assertSameFirmOrIndependent } from "@/modules/v1/sub-orgs/lib/firm-scope"
 
 import { DOCUMENT_STORAGE_PLATFORM } from "./document-storage-key"
 import { type FileStorageAdapter } from "./file-storage.adapter"
@@ -60,6 +61,11 @@ jest.mock("@repo/contracts", () => {
 
 jest.mock("@/modules/v1/secretary/lib/secretary-can-act-for-enp", () => ({
 	secretaryCanActForEnp: jest.fn().mockResolvedValue(false),
+}))
+
+jest.mock("@/modules/v1/sub-orgs/lib/firm-scope", () => ({
+	...jest.requireActual("@/modules/v1/sub-orgs/lib/firm-scope"),
+	assertSameFirmOrIndependent: jest.fn().mockResolvedValue(undefined),
 }))
 
 jest.mock("@/config/env.config", () => ({
@@ -391,6 +397,83 @@ describe("FilesService", () => {
 			expect(result).toEqual({ fileObjectId: "file-object-id" })
 			expect(storage.putObjectFromFile).toHaveBeenCalledTimes(1)
 			expect(insertedValues).toMatchObject({ purpose: "qs_original", sizeBytes: 9 })
+		})
+	})
+
+	describe("uploadAppointmentAttachmentForNotary firm pairing (QUA-294)", () => {
+		const mockAssert = assertSameFirmOrIndependent as jest.MockedFunction<
+			typeof assertSameFirmOrIndependent
+		>
+		const file = { originalname: "doc.pdf" } as Express.Multer.File
+
+		function mockNotaryRow() {
+			const limit = jest
+				.fn()
+				.mockResolvedValue([{ subOrgId: "enp-personal-org", certificateStatus: "certified" }])
+			const where = jest.fn().mockReturnValue({ limit })
+			const innerJoin = jest.fn().mockReturnValue({ where })
+			mockDb.select.mockReturnValue({ from: jest.fn().mockReturnValue({ innerJoin }) })
+		}
+
+		beforeEach(() => {
+			mockAssert.mockReset()
+			mockAssert.mockResolvedValue(undefined)
+			mockNotaryRow()
+			jest
+				.spyOn(service, "uploadMultipart")
+				.mockResolvedValue({ fileObjectId: "file-object-id" } as never)
+		})
+
+		it("passes the public client's personal context so a firm ENP pairs as personal practice", async () => {
+			await service.uploadAppointmentAttachmentForNotary({
+				notaryUserId: "firm-enp",
+				userId: "public-client",
+				file,
+				clientActiveContext: "personal",
+			})
+			expect(mockAssert).toHaveBeenCalledWith("public-client", "firm-enp", {
+				clientActiveContext: "personal",
+			})
+			expect(service.uploadMultipart).toHaveBeenCalledWith(
+				expect.objectContaining({ subOrgId: "enp-personal-org", userId: "public-client" })
+			)
+		})
+
+		it("keeps firm pairing for firm-context uploads", async () => {
+			await service.uploadAppointmentAttachmentForNotary({
+				notaryUserId: "firm-enp",
+				userId: "firm-client",
+				file,
+				clientActiveContext: "firm",
+			})
+			expect(mockAssert).toHaveBeenCalledWith("firm-client", "firm-enp", {
+				clientActiveContext: "firm",
+			})
+		})
+
+		it("surfaces the firm pairing error without touching storage", async () => {
+			const { ORPCError } = await import("@orpc/server")
+			mockAssert.mockRejectedValueOnce(
+				new ORPCError("FORBIDDEN", { message: "limited to the firm's notaries" })
+			)
+			await expect(
+				service.uploadAppointmentAttachmentForNotary({
+					notaryUserId: "firm-enp",
+					userId: "outsider",
+					file,
+					clientActiveContext: "firm",
+				})
+			).rejects.toBeDefined()
+			expect(service.uploadMultipart).not.toHaveBeenCalled()
+		})
+
+		it("keeps legacy strict pairing when no context is supplied", async () => {
+			await service.uploadAppointmentAttachmentForNotary({
+				notaryUserId: "firm-enp",
+				userId: "client",
+				file,
+			})
+			expect(mockAssert).toHaveBeenCalledWith("client", "firm-enp", undefined)
 		})
 	})
 })

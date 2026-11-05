@@ -40,6 +40,7 @@ import {
 import { db } from "@/common/database/database.client"
 import { rethrowOrpcAsHttpException } from "@/common/orpc/http-exception-to-orpc"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { resolveRecordingAccessUntil } from "@/modules/v1/appointments/lib/recording-access-extension-state"
 import {
 	appointmentAcceptsQuotePaymentProof,
 	isRenMeetingExtensionPayment,
@@ -54,7 +55,6 @@ import {
 	FIRM_OPEN_POOL_MESSAGE,
 	firmSubOrgIdForClientUser,
 } from "@/modules/v1/sub-orgs/lib/firm-scope"
-import { resolveRecordingAccessUntil } from "@/modules/v1/appointments/lib/recording-access-extension-state"
 import { isQuanbyBankTransfer } from "@/modules/v1/tokens/lib/external-token-purchase-state"
 
 import { type AiCompressionReport } from "./ai-compression-agent"
@@ -338,6 +338,11 @@ export class FilesService {
 		 * and rejects those same clients when their active workspace is personal.
 		 */
 		skipFirmPairing?: boolean
+		/**
+		 * Uploader's active workspace. Public/personal clients pair with the ENP's
+		 * personal practice (QUA-294); firm context keeps strict firm pairing.
+		 */
+		clientActiveContext?: "personal" | "firm" | null
 	}): Promise<FileUploadResult> {
 		const [notary] = await db
 			.select({
@@ -358,7 +363,13 @@ export class FilesService {
 
 		if (!args.skipFirmPairing) {
 			try {
-				await assertSameFirmOrIndependent(args.userId, args.notaryUserId)
+				await assertSameFirmOrIndependent(
+					args.userId,
+					args.notaryUserId,
+					args.clientActiveContext !== undefined
+						? { clientActiveContext: args.clientActiveContext }
+						: undefined
+				)
 			} catch (error) {
 				rethrowOrpcAsHttpException(error)
 			}
