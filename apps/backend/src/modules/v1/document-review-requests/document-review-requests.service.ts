@@ -213,6 +213,10 @@ import {
 	rolesFromSessionSignerSlots,
 	sharedOrEarliestSignerSchedule,
 } from "./lib/session-signer-slots.js"
+import {
+	preferredUploadedReviewFileName,
+	versionedReviewDisplayName,
+} from "./lib/versioned-review-display-name"
 
 type DocumentReviewRequestRow = typeof documentReviewRequests.$inferSelect
 
@@ -5372,11 +5376,16 @@ export class DocumentReviewRequestsService {
 			})
 
 			const now = new Date()
-			const baseName = (target.displayName?.trim() || "Document")
-				.replace(/\.[A-Za-z0-9]{1,5}$/, "")
-				.replace(/_v\d+$/i, "")
-			const versionedName = (version: number) => `${baseName}_v${version}.pdf`
 			const nextVersion = (target.version ?? 1) + 1
+			// QUA-298: label follows the newly uploaded file name (not the prior stem + `_vN`).
+			const displayName = await this.resolveNewVersionDisplayName(
+				input,
+				nextFileObjectId,
+				target.displayName,
+				nextVersion
+			)
+			const baseName =
+				displayName.replace(/\.[A-Za-z0-9]{1,5}$/, "").replace(/_v\d+$/i, "") || "Document"
 
 			if (!target.documentKey) {
 				// First re-upload: record the original as v1 so the history is complete.
@@ -5396,7 +5405,7 @@ export class DocumentReviewRequestsService {
 				documentKey,
 				version: nextVersion,
 				fileObjectId: nextFileObjectId,
-				displayName: versionedName(nextVersion),
+				displayName,
 				uploadedByUserId: ctx.userId,
 				uploadedByRole: isClient ? "client" : "enp",
 				createdAt: now,
@@ -5406,7 +5415,7 @@ export class DocumentReviewRequestsService {
 				.update(documentReviewRequestFiles)
 				.set({
 					fileObjectId: nextFileObjectId,
-					displayName: versionedName(nextVersion),
+					displayName,
 					documentKey,
 					version: nextVersion,
 					// QUA-266: statuses from the old version do not carry over.
@@ -5437,7 +5446,7 @@ export class DocumentReviewRequestsService {
 					.update(appointmentDocuments)
 					.set({
 						fileObjectId: replacementFor(doc.fileObjectId),
-						displayName: versionedName(nextVersion),
+						displayName,
 					})
 					.where(
 						and(
@@ -5503,6 +5512,35 @@ export class DocumentReviewRequestsService {
 		}
 
 		return (await this.shapeMany([updated], { viewerUserId: ctx.userId }))[0]!
+	}
+
+	/**
+	 * QUA-298: visible version label from the uploaded file's name (input or storage),
+	 * falling back to the previous label only when neither is available.
+	 */
+	private async resolveNewVersionDisplayName(
+		input: Pick<UploadDocumentReviewFileVersion, "displayName">,
+		nextFileObjectId: string,
+		previousDisplayName: string | null | undefined,
+		nextVersion: number
+	): Promise<string> {
+		let storageName: string | null = null
+		if (!input.displayName?.trim()) {
+			const [uploadedFile] = await db
+				.select({ s3Key: fileObjects.s3Key })
+				.from(fileObjects)
+				.where(eq(fileObjects.id, nextFileObjectId))
+				.limit(1)
+			storageName = uploadedFile?.s3Key ? fileNameFromS3Key(uploadedFile.s3Key) : null
+		}
+		return versionedReviewDisplayName(
+			preferredUploadedReviewFileName({
+				inputDisplayName: input.displayName,
+				uploadedFileNameFromStorage: storageName,
+				previousDisplayName,
+			}),
+			nextVersion
+		)
 	}
 
 	/**
@@ -5630,10 +5668,13 @@ export class DocumentReviewRequestsService {
 
 		const enpUserId = row.enpUserId
 		const subOrgId = await this.resolveEnpSubOrgId(enpUserId)
-		const baseName = (target.displayName?.trim() || "Document")
-			.replace(/\.[A-Za-z0-9]{1,5}$/, "")
-			.replace(/_v\d+$/i, "")
-		const displayName = `${baseName}_v${(target.version ?? 1) + 1}.pdf`
+		// QUA-298: meeting/QS copies use the same new-file label as the review row.
+		const displayName = await this.resolveNewVersionDisplayName(
+			input,
+			nextFileObjectId,
+			target.displayName,
+			(target.version ?? 1) + 1
+		)
 
 		const result: { meetingFileObjectId?: string; qsOriginalFileObjectId?: string } = {}
 		if ([...usedPurposes].some(purpose => purpose !== "qs_original")) {

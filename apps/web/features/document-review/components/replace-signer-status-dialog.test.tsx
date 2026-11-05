@@ -176,6 +176,7 @@ describe("ReplaceReviewFileVersionButton signer confirmation (QUA-266)", () => {
 					id: "rev-1",
 					documentKey: "doc-1",
 					fileObjectId: "file-new",
+					displayName: "Deed-v2.pdf",
 					signerStatuses: [
 						{ partyIndex: 0, signingStatus: "to_sign" },
 						{ partyIndex: 1, signingStatus: "to_sign" },

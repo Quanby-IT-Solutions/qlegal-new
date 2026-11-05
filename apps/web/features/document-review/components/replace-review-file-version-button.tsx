@@ -94,7 +94,13 @@ export function ReplaceReviewFileVersionButton({
 					: request.enpId
 						? await uploadDocumentReviewFile({ file: pdf, notaryId: request.enpId })
 						: await uploadOpenDocumentFile({ file: pdf })
-			await mutation.mutateAsync({ id: request.id, documentKey, fileObjectId, signerStatuses })
+			await mutation.mutateAsync({
+				id: request.id,
+				documentKey,
+				fileObjectId,
+				displayName: pdf.name,
+				signerStatuses,
+			})
 			toast.success(`Replaced ${displayName ?? "document"} with ${pdf.name}`)
 			setPendingFile(null)
 			onReplaced?.()
