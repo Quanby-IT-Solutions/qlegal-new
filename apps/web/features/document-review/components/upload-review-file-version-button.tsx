@@ -3,7 +3,11 @@
 import * as React from "react"
 import { toast } from "sonner"
 
-import { bytesForUploadLimitMb, type DocumentReviewRequest } from "@repo/contracts"
+import {
+	bytesForUploadLimitMb,
+	type DocumentReviewRequest,
+	type ReplacementSignerStatus,
+} from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import {
@@ -25,6 +29,11 @@ import {
 } from "@/features/appointments/lib/upload-appointment-file"
 
 import { useUploadDocumentReviewFileVersionMutation } from "../api/document-review.hooks"
+import {
+	replacementRequiresUnsigned,
+	replacementSigners,
+	ReplaceSignerStatusDialog,
+} from "./replace-signer-status-dialog"
 
 /** Client or assigned ENP may add versions once the quote is paid (the server enforces it). */
 export function canUploadReviewFileVersion(
@@ -35,7 +44,8 @@ export function canUploadReviewFileVersion(
 }
 
 interface UploadReviewFileVersionButtonProps {
-	request: Pick<DocumentReviewRequest, "id" | "enpId" | "clientId" | "uploadLimitMb">
+	request: Pick<DocumentReviewRequest, "id" | "enpId" | "clientId" | "uploadLimitMb"> &
+		Partial<Pick<DocumentReviewRequest, "files">>
 	/** One entry per document; with several, the uploader picks which one gets the new version. */
 	documents: { documentKey: string; displayName: string | null }[]
 	viewer: "client" | "assigned-enp"
@@ -57,9 +67,37 @@ export function UploadReviewFileVersionButton({
 	const mutation = useUploadDocumentReviewFileVersionMutation()
 	const busy = uploading || mutation.isPending
 
-	async function handleFile(file: File | undefined) {
+	const [pending, setPending] = React.useState<{
+		file: File
+		target: { documentKey: string; displayName: string | null }
+	} | null>(null)
+	const fileFor = (documentKey: string) =>
+		(request.files ?? []).find(
+			f => (f.documentKey ?? f.fileObjectId) === documentKey || f.fileObjectId === documentKey
+		)
+	const pendingFile = pending ? fileFor(pending.target.documentKey) : undefined
+	const pendingSigners = React.useMemo(() => replacementSigners(pendingFile), [pendingFile])
+
+	function resetInput() {
+		if (inputRef.current) inputRef.current.value = ""
+	}
+
+	// QUA-266: pick the file, confirm every signer's status, then upload.
+	function handleFile(file: File | undefined) {
 		const target = targetRef.current
 		if (!file || !target) return
+		if (replacementSigners(fileFor(target.documentKey)).length === 0) {
+			void submit(file, target, [])
+			return
+		}
+		setPending({ file, target })
+	}
+
+	async function submit(
+		file: File,
+		target: { documentKey: string; displayName: string | null },
+		signerStatuses: ReplacementSignerStatus[]
+	) {
 		setUploading(true)
 		try {
 			const pdf = await ensureMeetingDocumentPdf(file, bytesForUploadLimitMb(request.uploadLimitMb))
@@ -70,15 +108,21 @@ export function UploadReviewFileVersionButton({
 					: request.enpId
 						? await uploadDocumentReviewFile({ file: pdf, notaryId: request.enpId })
 						: await uploadOpenDocumentFile({ file: pdf })
-			await mutation.mutateAsync({ id: request.id, documentKey: target.documentKey, fileObjectId })
+			await mutation.mutateAsync({
+				id: request.id,
+				documentKey: target.documentKey,
+				fileObjectId,
+				signerStatuses,
+			})
 			toast.success(
 				`Uploaded a new version of ${target.displayName ?? "the document"}. Please review it before proceeding.`
 			)
+			setPending(null)
 		} catch (e) {
 			toast.error(e instanceof Error ? e.message : "Could not upload the new version")
 		} finally {
 			setUploading(false)
-			if (inputRef.current) inputRef.current.value = ""
+			resetInput()
 		}
 	}
 
@@ -133,6 +177,22 @@ export function UploadReviewFileVersionButton({
 				</TooltipTrigger>
 				<TooltipContent className="max-w-xs">{tooltipText}</TooltipContent>
 			</Tooltip>
+			<ReplaceSignerStatusDialog
+				open={pending !== null}
+				fileName={pending?.file.name ?? "The new file"}
+				signers={pendingSigners}
+				viewer={viewer}
+				unsignedOnly={replacementRequiresUnsigned(pendingFile)}
+				postPayment
+				busy={busy}
+				onCancel={() => {
+					setPending(null)
+					resetInput()
+				}}
+				onConfirm={statuses => {
+					if (pending) void submit(pending.file, pending.target, statuses)
+				}}
+			/>
 		</>
 	)
 }

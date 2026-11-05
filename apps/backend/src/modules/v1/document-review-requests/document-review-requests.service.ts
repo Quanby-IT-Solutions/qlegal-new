@@ -7,6 +7,7 @@ import {
 	additionalPartyInvitesFromSigningDetails,
 	alignSlotsWithParticipants,
 	applyQuotePartySigningStatuses,
+	applyReplacementSignerStatuses,
 	clampPreSignedSessionSignerCount,
 	CONSULTATION_DEFAULT_DURATION_MINUTES,
 	consultationFeePhpForDuration,
@@ -17,6 +18,7 @@ import {
 	DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS,
 	DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS,
 	DocumentSigningDetailsSchema,
+	documentTypeRequiresUnsigned,
 	EDST_REQUIRED_FOR_ACT_MESSAGE,
 	FEE_REMARKS_REQUIRED_MESSAGE,
 	formatQuotePaymentWindow,
@@ -34,6 +36,7 @@ import {
 	QUEUED_SIGNER_ADMISSION_RETIRED_MESSAGE,
 	QUOTE_PAYMENT_WINDOW_MINUTES,
 	REN_DEFAULT_DURATION_MINUTES,
+	REPLACEMENT_CHANGES_SESSION_SIGNERS,
 	resolveClientAppearanceModeForSession,
 	resolveConsultationPlatformFeePhp,
 	resolveCreateFileSigning,
@@ -67,11 +70,13 @@ import {
 	type DocumentReviewOffer,
 	type DocumentReviewQuicksignQueue,
 	type DocumentReviewRequest,
+	type DocumentSigningDetails,
 	type EnpClient,
 	type HybridParticipant,
 	type ListEnpClientsInput,
 	type RemoveDocumentReviewFile,
 	type ReplaceDocumentReviewFile,
+	type ReplacementSignerStatus,
 	type SaveHybridParticipants,
 	type SelectDocumentReviewOffer,
 	type SendDocumentReviewQuote,
@@ -4998,12 +5003,52 @@ export class DocumentReviewRequestsService {
 			}
 		)
 
+		const signing = this.resolveReplacementSigning(target, input.signerStatuses)
+		// QUA-266: seats follow the confirmed statuses, on the file and on the request.
+		const nextSigning = signing
+			? {
+					signingMode: signing.mode,
+					expectedSessionSignerCount: target.expectedSessionSignerCount,
+					clientSigningDetails: signing,
+				}
+			: null
+		const fileSeats = nextSigning ? persistedSignerFields(nextSigning) : null
+		const requestSeats = nextSigning
+			? persistedRequestSignerFields(
+					files.map(f =>
+						f === target
+							? nextSigning
+							: {
+									signingMode: f.signingMode,
+									expectedSessionSignerCount: f.expectedSessionSignerCount,
+									clientSigningDetails: f.clientSigningDetails ?? null,
+								}
+					)
+				)
+			: null
+		const requestSigningMode = nextSigning
+			? files.some(f => (f === target ? nextSigning.signingMode : f.signingMode) === "pre_signed")
+				? ("pre_signed" as const)
+				: ("live" as const)
+			: null
+
 		const now = new Date()
 		await db
 			.update(documentReviewRequestFiles)
 			.set({
 				fileObjectId: nextFileObjectId,
 				displayName: input.displayName?.trim() || target.displayName,
+				// QUA-266: the new file carries only the statuses confirmed for it.
+				...(signing && fileSeats
+					? {
+							clientSigningDetails: signing,
+							signingMode: signing.mode,
+							clientSigningMode: signing.mode,
+							signingStatusConfirmedAt: now,
+							expectedSessionSignerCount: fileSeats.expectedSessionSignerCount,
+							sessionSignerRoles: fileSeats.sessionSignerRoles,
+						}
+					: {}),
 				notarizationType: null,
 				feePhp: null,
 				edstCount: 0,
@@ -5035,6 +5080,13 @@ export class DocumentReviewRequestsService {
 			.set({
 				updatedAt: now,
 				...(withdrawnOffers.length > 0 ? { offersOpenUntil: null } : {}),
+				...(requestSeats && requestSigningMode
+					? {
+							signingMode: requestSigningMode,
+							expectedSessionSignerCount: requestSeats.expectedSessionSignerCount,
+							sessionSignerRoles: requestSeats.sessionSignerRoles,
+						}
+					: {}),
 			})
 			.where(eq(documentReviewRequests.id, row.id))
 			.returning()
@@ -5321,6 +5373,8 @@ export class DocumentReviewRequestsService {
 				})
 			}
 
+			const signing = this.resolvePaidVersionSigning(target, input.signerStatuses)
+
 			const otherIds = fileRows.filter(f => f !== target).map(f => f.fileObjectId)
 			await this.assertClientUploadFiles(row.clientUserId, [...otherIds, nextFileObjectId], {
 				skipTotalSizeLimit: (row.appointmentPurpose ?? "notarization") === "consultation",
@@ -5365,6 +5419,8 @@ export class DocumentReviewRequestsService {
 					displayName: versionedName(nextVersion),
 					documentKey,
 					version: nextVersion,
+					// QUA-266: statuses from the old version do not carry over.
+					...(signing ? { clientSigningDetails: signing, signingStatusConfirmedAt: now } : {}),
 				})
 				.where(
 					and(
@@ -5564,6 +5620,8 @@ export class DocumentReviewRequestsService {
 			f => (f.documentKey ?? f.fileObjectId) === requestedKey || f.fileObjectId === requestedKey
 		)
 		if (!target) return null
+		// QUA-266: validate the signer answers before any signing copy is written.
+		this.resolvePaidVersionSigning(target, input.signerStatuses)
 
 		const copies = await this.findSigningCopiesOfReviewFile(db, {
 			reviewFileObjectId: target.fileObjectId,
@@ -5676,6 +5734,53 @@ export class DocumentReviewRequestsService {
 		}
 
 		return row
+	}
+
+	/**
+	 * QUA-266: a replaced document needs Pre-signed or Unsigned for every stored signer.
+	 * Returns the new signing details, or null when the file has no stored signers.
+	 */
+	private resolveReplacementSigning(
+		target: {
+			clientSigningDetails: unknown
+			phDocumentType?: string | null
+			documentType?: string | null
+			documentTypeOther?: string | null
+			clientDocumentType?: string | null
+		},
+		statuses: ReplacementSignerStatus[] | undefined
+	): DocumentSigningDetails | null {
+		const result = applyReplacementSignerStatuses(
+			(target.clientSigningDetails as DocumentSigningDetails | null) ?? null,
+			statuses ?? [],
+			{
+				requireUnsigned: documentTypeRequiresUnsigned({
+					phDocumentType: target.phDocumentType,
+					documentType: target.clientDocumentType ?? target.documentType,
+					documentTypeOther: target.documentTypeOther,
+				}),
+			}
+		)
+		if (!result.ok) throw new ORPCError("BAD_REQUEST", { message: result.message })
+		return result.details
+	}
+
+	/**
+	 * QUA-266: a new version after payment. The paid quote fixed who signs in the session,
+	 * so the confirmed statuses must keep the quoted signing mode.
+	 */
+	private resolvePaidVersionSigning(
+		target: Parameters<DocumentReviewRequestsService["resolveReplacementSigning"]>[0] & {
+			signingMode: "live" | "pre_signed"
+			clientSigningMode: "live" | "pre_signed" | null
+		},
+		statuses: ReplacementSignerStatus[] | undefined
+	): DocumentSigningDetails | null {
+		const signing = this.resolveReplacementSigning(target, statuses)
+		if (signing && signing.mode !== (target.clientSigningMode ?? target.signingMode)) {
+			throw new ORPCError("BAD_REQUEST", { message: REPLACEMENT_CHANGES_SESSION_SIGNERS })
+		}
+		return signing
 	}
 
 	private async loadOrderedReviewFiles(reviewId: string) {
