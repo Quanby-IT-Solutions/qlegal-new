@@ -1459,6 +1459,7 @@ export {
 	type AdminListPostpaidWaiveRequestsInput,
 	type AdminListPostpaidWaiveRequestsResult,
 	type AdminPostpaidWaiveRequest,
+	type AdminPostpaidWaiveRequestDetail,
 	type PostpaidWaiveRequest,
 	type PostpaidWaiveRequestStatus,
 	type AdminExportEnpPostpaidStatementInput,

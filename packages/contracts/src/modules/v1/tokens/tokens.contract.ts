@@ -3,18 +3,19 @@ import { oc } from "@orpc/contract"
 import {
 	AdminApprovePostpaidReloadRequestInputSchema,
 	AdminApprovePostpaidWaiveRequestInputSchema,
+	AdminExportEnpPostpaidStatementInputSchema,
 	AdminLiftPostpaidSuspensionInputSchema,
 	AdminLiftPostpaidSuspensionResultSchema,
-	AdminListPostpaidReloadRequestsInputSchema,
-	AdminListPostpaidReloadRequestsResultSchema,
-	AdminExportEnpPostpaidStatementInputSchema,
 	AdminListEnpPostpaidPeriodsInputSchema,
 	AdminListEnpPostpaidUsageInputSchema,
+	AdminListPostpaidReloadRequestsInputSchema,
+	AdminListPostpaidReloadRequestsResultSchema,
 	AdminListPostpaidStatementsInputSchema,
 	AdminListPostpaidStatementsResultSchema,
 	AdminListPostpaidWaiveRequestsInputSchema,
 	AdminListPostpaidWaiveRequestsResultSchema,
 	AdminPostpaidStatementActionInputSchema,
+	AdminPostpaidWaiveRequestDetailSchema,
 	AdminRejectPostpaidReloadRequestInputSchema,
 	AdminRejectPostpaidWaiveRequestInputSchema,
 	AdminSetPostpaidCreditLimitInputSchema,
@@ -479,6 +480,16 @@ export const tokensContract = {
 		})
 		.input(AdminListPostpaidWaiveRequestsInputSchema)
 		.output(AdminListPostpaidWaiveRequestsResultSchema),
+
+	adminGetPostpaidWaiveRequestDetail: oc
+		.route({
+			method: "GET",
+			path: "/admin/postpaid/waive-requests/{requestId}",
+			summary: "Super-admin / accounting: waive request with appointment session context",
+			tags: ["Tokens", "Admin"],
+		})
+		.input(PostpaidWaiveRequestIdInputSchema)
+		.output(AdminPostpaidWaiveRequestDetailSchema),
 
 	adminApprovePostpaidWaiveRequest: oc
 		.route({
