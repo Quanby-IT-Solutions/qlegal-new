@@ -396,6 +396,8 @@ export class QuicksignService {
 			| "oath_affirmation"
 			| "copy_certification"
 			| "signature_witnessing"
+			| "inspection_request"
+			| "reproduction_request"
 		appointmentId: string
 		projectId: string
 		clientJoinUrl: string
@@ -1540,10 +1542,7 @@ export class QuicksignService {
 					logContext: "quicksign.createProject",
 					stampLayout: (input.signingMode ?? "live") === "pre_signed" ? "presigned" : "live",
 					signingMode: input.signingMode ?? "live",
-					pendingAffiants: [
-						...(input.signer ? [input.signer] : []),
-						...(input.witnesses ?? []),
-					],
+					pendingAffiants: [...(input.signer ? [input.signer] : []), ...(input.witnesses ?? [])],
 					documentPassword: input.documentPassword,
 					activeContext: ctx.activeContext,
 				}
@@ -2918,6 +2917,8 @@ export class QuicksignService {
 			| "oath_affirmation"
 			| "copy_certification"
 			| "signature_witnessing"
+			| "inspection_request"
+			| "reproduction_request"
 	): string {
 		return type.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase())
 	}
@@ -4493,6 +4494,8 @@ export class QuicksignService {
 			| "oath_affirmation"
 			| "copy_certification"
 			| "signature_witnessing"
+			| "inspection_request"
+			| "reproduction_request"
 		clientUserId?: string
 		clientSignDocumentUrl: string
 		clientJoinUrl: string
@@ -4627,6 +4630,8 @@ export class QuicksignService {
 				| "oath_affirmation"
 				| "copy_certification"
 				| "signature_witnessing"
+				| "inspection_request"
+				| "reproduction_request"
 			title?: string
 			scheduledAt?: string
 			durationMinutes?: number
@@ -5076,6 +5081,8 @@ export class QuicksignService {
 				| "oath_affirmation"
 				| "copy_certification"
 				| "signature_witnessing"
+				| "inspection_request"
+				| "reproduction_request"
 			sessionMode: "remote" | "in_person" | "hybrid"
 			notes?: string
 			enpRecordingRequested?: boolean
