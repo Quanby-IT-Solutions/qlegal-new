@@ -18,3 +18,21 @@ export function shouldRedirectToOnboarding(
 	if (profile.onboardingStep === "complete") return false
 	return ENP_DASHBOARD_BLOCKED_STEPS.has(profile.onboardingStep)
 }
+
+/** Commissioned applicant whose certificate awaits Superadmin review (QLearn/Commission skipped). */
+export function isCommissionCertificatePendingReview(
+	profile: Pick<UserProfile, "hasEnpProfile" | "onboardingStep" | "enpCommissionCertificate">
+): boolean {
+	return (
+		Boolean(profile.hasEnpProfile) &&
+		profile.onboardingStep === "review" &&
+		profile.enpCommissionCertificate?.status === "pending"
+	)
+}
+
+/** `/onboarding` may render (without forcing a redirect there) for in-progress or pending-review setups. */
+export function canViewOnboarding(
+	profile: Pick<UserProfile, "hasEnpProfile" | "onboardingStep" | "enpCommissionCertificate">
+): boolean {
+	return shouldRedirectToOnboarding(profile) || isCommissionCertificatePendingReview(profile)
+}

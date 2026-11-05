@@ -30,6 +30,8 @@ export function isEnpOnboardingComplete(enp: EnpRow | undefined): boolean {
 
 function deriveEnpOnboardingStep(enp: EnpRow): OnboardingStep {
 	if (hasApprovedCommissionCertificate(enp)) return "complete"
+	// Commissioned applicants skip practice/QLearn/Commission steps while their certificate is reviewed.
+	if (enp.commissionCertificateStatus === "pending") return "review"
 	if (!isEnpPracticeProfileComplete(enp)) return "professional_profile"
 	if (!enp.courseCompletedAt) return "certification_course"
 	if (isLmsCertificationPath()) {

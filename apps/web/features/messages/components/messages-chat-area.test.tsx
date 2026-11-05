@@ -73,28 +73,6 @@ vi.mock("@/features/messages/api/messages.hooks", async importOriginal => {
 	}
 })
 
-describe("MessagesChatArea ticket links", () => {
-	it("renders the server-provided linked ticket code to the client ticket detail", () => {
-		usePathname.mockReturnValue("/messages")
-		render(<MessagesChatArea />)
-
-		expect(screen.getByRole("link", { name: "TECH-42-TICKET" })).toHaveAttribute(
-			"href",
-			"/submit-ticket?ticketId=42"
-		)
-	})
-
-	it("renders the same server-provided code to the admin ticket detail in admin messages", () => {
-		usePathname.mockReturnValue("/admin/messages")
-		render(<MessagesChatArea />)
-
-		expect(screen.getByRole("link", { name: "TECH-42-TICKET" })).toHaveAttribute(
-			"href",
-			"/admin/tickets/42"
-		)
-	})
-})
-
 describe("MessagesChatArea screenshot paste", () => {
 	/**
 	 * The composer is the only place this can be proven: the helper decides what a paste

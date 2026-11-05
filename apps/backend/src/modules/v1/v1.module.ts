@@ -63,7 +63,6 @@ import { SignedModule } from "./signed/signed.module"
 import { SubOrgAdminInviteModule } from "./sub-org-admin-invite/sub-org-admin-invite.module"
 import { SubOrgTokensModule } from "./sub-org-tokens/sub-org-tokens.module"
 import { SubOrgsModule } from "./sub-orgs/sub-orgs.module"
-import { TicketsModule } from "./tickets/tickets.module"
 import { TokensModule } from "./tokens/tokens.module"
 import { VerifyModule } from "./verify/verify.module"
 import { VouchersModule } from "./vouchers/vouchers.module"
@@ -79,7 +78,6 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		ExternalApiModule,
 		NotarioBillingModule,
 		PartnerModule,
-		TicketsModule,
 		SalesLeadsModule,
 		SalesEventsModule,
 		EnterpriseApplicationsModule,

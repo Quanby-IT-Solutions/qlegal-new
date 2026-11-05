@@ -39,11 +39,8 @@ import type {
 	AdminListPartnerOrdersResult,
 	AdminListSalesLeadsInput,
 	AdminListSalesLeadsResult,
-	AdminListTicketsInput,
-	AdminListTicketsResult,
 	AdminListUsersInput,
 	AdminListUsersResult,
-	AdminMarkTicketViewedInput,
 	AdminPartnerOrder,
 	AdminRefundExecutionResult,
 	AdminRegistryOversightEntry,
@@ -57,15 +54,11 @@ import type {
 	AdminSubOrgUpdate,
 	AdminSyncIdentityAuditResult,
 	AdminSyncQlearnEnpProfilesResult,
-	AdminTicket,
-	AdminTicketAnalyticsInput,
-	AdminTicketAnalyticsResult,
 	AdminUpdateChatbotKnowledgeItemInput,
 	AdminUpdateEnpPartnerApplicationStatusInput,
 	AdminUpdateIntegrationApiKeyInput,
 	AdminUpdatePartnerOrderStatusInput,
 	AdminUpdateSalesLeadStatusInput,
-	AdminUpdateTicketStatusInput,
 	AdminUser,
 	ChatbotConversationDetail,
 	ChatbotDocumentUpload,
@@ -152,83 +145,6 @@ export function useAdminScSyncQuery() {
 		...api.admin.scSyncStatus.queryOptions({
 			staleTime: 30 * 1000,
 		}),
-	})
-}
-
-export function useAdminTicketsQuery(input: AdminListTicketsInput) {
-	return useQuery<AdminListTicketsResult>({
-		...api.admin.listTickets.queryOptions({
-			input,
-			staleTime: 15 * 1000,
-		}),
-	})
-}
-
-export function useAdminTicketAnalyticsQuery(input: AdminTicketAnalyticsInput, enabled = true) {
-	return useQuery<AdminTicketAnalyticsResult>({
-		...api.admin.ticketAnalytics.queryOptions({
-			input,
-			staleTime: 30 * 1000,
-		}),
-		enabled,
-	})
-}
-
-export function useAdminTicketQuery(id: number) {
-	return useQuery<AdminTicket>({
-		...api.admin.getTicket.queryOptions({
-			input: { id },
-			enabled: Number.isInteger(id) && id > 0,
-			staleTime: 15 * 1000,
-		}),
-	})
-}
-
-export function useAdminTicketAuditsQuery(id: number) {
-	return useQuery<AdminAuditEvent[]>({
-		...api.admin.listTicketAudits.queryOptions({
-			input: { id },
-			enabled: Number.isInteger(id) && id > 0,
-			staleTime: 15 * 1000,
-		}),
-	})
-}
-
-export function useUpdateAdminTicketStatusMutation() {
-	const queryClient = useQueryClient()
-	return useMutation({
-		mutationFn: async (input: AdminUpdateTicketStatusInput) =>
-			(
-				orpcClient as {
-					admin: {
-						updateTicketStatus: (input: AdminUpdateTicketStatusInput) => Promise<AdminTicket>
-					}
-				}
-			).admin.updateTicketStatus(input),
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: api.admin.listTickets.key() })
-			await queryClient.invalidateQueries({ queryKey: api.admin.getTicket.key() })
-			await queryClient.invalidateQueries({ queryKey: api.admin.listTicketAudits.key() })
-		},
-	})
-}
-
-export function useMarkAdminTicketViewedMutation() {
-	const queryClient = useQueryClient()
-	return useMutation({
-		mutationFn: async (input: AdminMarkTicketViewedInput) =>
-			(
-				orpcClient as {
-					admin: {
-						markTicketViewed: (input: AdminMarkTicketViewedInput) => Promise<AdminTicket>
-					}
-				}
-			).admin.markTicketViewed(input),
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: api.admin.listTickets.key() })
-			await queryClient.invalidateQueries({ queryKey: api.admin.getTicket.key() })
-			await queryClient.invalidateQueries({ queryKey: api.admin.listTicketAudits.key() })
-		},
 	})
 }
 
