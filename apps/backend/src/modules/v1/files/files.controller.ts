@@ -125,6 +125,7 @@ export class FilesController {
 			notaryUserId: rawNotaryId.trim(),
 			userId: q.userId,
 			file,
+			clientActiveContext: q.activeContext,
 		})
 	}
 

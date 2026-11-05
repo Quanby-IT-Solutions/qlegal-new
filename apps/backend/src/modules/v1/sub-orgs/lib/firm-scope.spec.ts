@@ -218,4 +218,57 @@ describe("assertSameFirmOrIndependent", () => {
 			})
 		).resolves.toBeUndefined()
 	})
+
+	describe("public booking of a firm-affiliated ENP (QUA-294)", () => {
+		it("allows a public personal client to book a firm ENP's personal practice", async () => {
+			mockDbSelectSequence([
+				[{ subOrgId: "personal-enp", firmSubOrgId: "firm-1", kind: "personal", deletedAt: null }],
+				[{ kind: "firm", deletedAt: null }],
+			])
+			const { assertSameFirmOrIndependent } = await import("./firm-scope")
+			await expect(
+				assertSameFirmOrIndependent("public-client", "firm-enp", {
+					clientActiveContext: "personal",
+				})
+			).resolves.toBeUndefined()
+		})
+
+		it("allows the created personal-practice job (non-firm workspace) for session/review access", async () => {
+			mockDbSelectSequence([
+				[{ subOrgId: "personal-enp", firmSubOrgId: "firm-1", kind: "personal", deletedAt: null }],
+				[{ kind: "firm", deletedAt: null }],
+				[{ kind: "personal", deletedAt: null }],
+			])
+			const { assertSameFirmOrIndependent } = await import("./firm-scope")
+			await expect(
+				assertSameFirmOrIndependent("public-client", "firm-enp", {
+					jobWorkspaceSubOrgId: "public-client-personal",
+				})
+			).resolves.toBeUndefined()
+		})
+
+		it("still blocks a context-less check (why upload callers must pass the session context)", async () => {
+			mockDbSelectSequence([
+				[{ subOrgId: "personal-enp", firmSubOrgId: "firm-1", kind: "personal", deletedAt: null }],
+				[{ kind: "firm", deletedAt: null }],
+				[], // no enterprise intake
+			])
+			const { assertSameFirmOrIndependent } = await import("./firm-scope")
+			await expect(assertSameFirmOrIndependent("public-client", "firm-enp")).rejects.toMatchObject({
+				code: "FORBIDDEN",
+			})
+		})
+
+		it("keeps firm pairing for a client in another firm's workspace", async () => {
+			workspaceMock.effectiveFirmIdForWorkspace.mockReturnValue("firm-2")
+			mockDbSelectSequence([
+				[{ subOrgId: "personal-enp", firmSubOrgId: "firm-1", kind: "personal", deletedAt: null }],
+				[{ kind: "firm", deletedAt: null }],
+			])
+			const { assertSameFirmOrIndependent } = await import("./firm-scope")
+			await expect(
+				assertSameFirmOrIndependent("firm2-client", "firm-enp", { clientActiveContext: "firm" })
+			).rejects.toMatchObject({ code: "FORBIDDEN" })
+		})
+	})
 })
