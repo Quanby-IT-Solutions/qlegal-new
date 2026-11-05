@@ -2804,6 +2804,7 @@ export class AppointmentsService {
 					id: string
 					doconchainProjectUuid: string | null
 					signingMode: "live" | "pre_signed" | null
+					plotCompletedAt: Date | null
 				}
 			>()
 			if (fileIds.length > 0) {
@@ -2813,6 +2814,7 @@ export class AppointmentsService {
 						documentFileObjectId: quicksignProjects.documentFileObjectId,
 						doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
 						signingMode: quicksignProjects.signingMode,
+						plotCompletedAt: quicksignProjects.plotCompletedAt,
 					})
 					.from(quicksignProjects)
 					.where(
@@ -2832,6 +2834,7 @@ export class AppointmentsService {
 							id: q.id,
 							doconchainProjectUuid: q.doconchainProjectUuid,
 							signingMode: q.signingMode,
+							plotCompletedAt: q.plotCompletedAt,
 						})
 					}
 				}
@@ -2933,14 +2936,28 @@ export class AppointmentsService {
 				if (qs) {
 					out.quicksignProjectId = qs.id
 					out.doconchainProjectUuid = qs.doconchainProjectUuid
-					if (qs.signingMode) out.signingMode = qs.signingMode
 				}
-				if (!out.signingMode) {
-					const perFile = fileModeBySha.get(typeof r.sha256 === "string" ? r.sha256 : "")
-					const source = perFile ?? (reviewModesMixed ? null : linkedReview?.signingMode) ?? null
-					if (source) {
-						out.signingMode = resolveQuicksignSigningModeFromReview(source, notarizationType)
-					}
+				// Prefer the review-file tag matched by sha256 over quicksign_projects.signingMode.
+				// Positional bootstrap can stamp the wrong mode onto the right PDF; the digest is
+				// the source of truth until plotting locks the envelope.
+				const perFile = fileModeBySha.get(typeof r.sha256 === "string" ? r.sha256 : "")
+				const source =
+					perFile ?? qs?.signingMode ?? (reviewModesMixed ? null : linkedReview?.signingMode) ?? null
+				if (source) {
+					out.signingMode = resolveQuicksignSigningModeFromReview(source, notarizationType)
+				}
+				if (
+					qs &&
+					perFile &&
+					qs.signingMode &&
+					qs.signingMode !== perFile &&
+					!qs.plotCompletedAt
+				) {
+					void db
+						.update(quicksignProjects)
+						.set({ signingMode: perFile, updatedAt: new Date() })
+						.where(eq(quicksignProjects.id, qs.id))
+						.catch(() => undefined)
 				}
 				if (r.ownerUserId) {
 					out.uploadedByUserId = r.ownerUserId
@@ -9586,10 +9603,32 @@ export class AppointmentsService {
 			)
 			.limit(1)
 
+		const [linkedReview] = await db
+			.select({ signingMode: documentReviewRequests.signingMode })
+			.from(documentReviewRequests)
+			.where(eq(documentReviewRequests.approvedAppointmentId, args.appointmentId))
+			.limit(1)
+		const perFile = await reviewFileSigningModeForAppointmentFile(args.appointmentId, fileObjectId)
+		// Prefer SHA-matched review tags over a stale quicksign row — existingQs.signingMode
+		// previously won and locked swapped pre_signed/live modes from positional bootstrap.
+		const signingMode = resolveQuicksignSigningModeFromReview(
+			perFile.mode ??
+				existingQs?.signingMode ??
+				(perFile.mixed ? null : linkedReview?.signingMode) ??
+				null,
+			args.notarizationType
+		)
+		const isPreSigned = signingMode === "pre_signed"
+
 		if (existingQs?.doconchainProjectUuid?.trim()) {
 			const hasPassword = Boolean(existingQs.documentPassword?.trim())
 			const needsAppointmentLink = existingQs.appointmentId !== args.appointmentId
 			const mustRecreateForPassword = !hasPassword && !existingQs.plotCompletedAt
+			const needsSigningModeHeal =
+				Boolean(perFile.mode) &&
+				Boolean(existingQs.signingMode) &&
+				existingQs.signingMode !== perFile.mode &&
+				!existingQs.plotCompletedAt
 
 			if (!mustRecreateForPassword) {
 				if (!hasPassword) {
@@ -9597,7 +9636,7 @@ export class AppointmentsService {
 						`Meeting DC project missing document_password after plot file=${fileObjectId} — sealed PDF may open without a password`
 					)
 				}
-				if (needsAppointmentLink || !hasPassword) {
+				if (needsAppointmentLink || !hasPassword || needsSigningModeHeal) {
 					const password =
 						existingQs.documentPassword?.trim() || resolveDoconchainDocumentPassword()
 					await db
@@ -9605,6 +9644,7 @@ export class AppointmentsService {
 						.set({
 							...(needsAppointmentLink ? { appointmentId: args.appointmentId } : {}),
 							...(!hasPassword ? { documentPassword: password } : {}),
+							...(needsSigningModeHeal && perFile.mode ? { signingMode: perFile.mode } : {}),
 							updatedAt: new Date(),
 						})
 						.where(eq(quicksignProjects.id, existingQs.id))
@@ -9616,21 +9656,6 @@ export class AppointmentsService {
 				`Meeting DC project missing document_password before plot — recreating file=${fileObjectId}`
 			)
 		}
-
-		const [linkedReview] = await db
-			.select({ signingMode: documentReviewRequests.signingMode })
-			.from(documentReviewRequests)
-			.where(eq(documentReviewRequests.approvedAppointmentId, args.appointmentId))
-			.limit(1)
-		const perFile = await reviewFileSigningModeForAppointmentFile(args.appointmentId, fileObjectId)
-		const signingMode = resolveQuicksignSigningModeFromReview(
-			existingQs?.signingMode ??
-				perFile.mode ??
-				(perFile.mixed ? null : linkedReview?.signingMode) ??
-				null,
-			args.notarizationType
-		)
-		const isPreSigned = signingMode === "pre_signed"
 
 		const subOrgIds = await this.resolveSubOrgIdsForEnp(args.ctx, args.enpUserId)
 
