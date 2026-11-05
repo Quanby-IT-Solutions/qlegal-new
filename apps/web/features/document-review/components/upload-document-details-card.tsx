@@ -14,6 +14,7 @@ import {
 } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
+import { FUTURE_DATE_ERROR, isFutureDateKey, manilaTodayKey } from "@/core/lib/manila-date-bounds"
 import { cn } from "@/core/lib/utils"
 
 import type { WizardNotarizationType } from "../lib/constants"
@@ -163,7 +164,9 @@ function TextField({
 	type = "text",
 	readOnly = false,
 	helper,
+	max,
 }: {
+	max?: string
 	helper?: string
 	id: string
 	label: string
@@ -185,6 +188,7 @@ function TextField({
 			<Input
 				id={id}
 				type={type}
+				max={max}
 				value={value}
 				readOnly={readOnly}
 				onChange={event => onChange?.(event.target.value)}
@@ -317,10 +321,13 @@ export function SignerSigningStatusFields({
 						label="Date signed"
 						helper="The date on the signature."
 						type="date"
+						max={manilaTodayKey()}
 						value={value.signedAt}
 						onChange={signedAt => onChange({ signedAt })}
 						disabled={disabled}
-						error={errors.signedAt}
+						error={
+							errors.signedAt ?? (isFutureDateKey(value.signedAt) ? FUTURE_DATE_ERROR : undefined)
+						}
 					/>
 					<TextField
 						id={`${idPrefix}signed-location`}

@@ -81,7 +81,11 @@ import {
 import { SessionQuotationBreakdown } from "@/features/tokens/components/session-quotation-breakdown"
 import { computeQuotationPesoPreview } from "@/features/tokens/lib/session-quotation-math"
 
-import { FeeRemarksField, ZERO_PLATFORM_FEE_HELPER } from "./external-paid-quote-statement"
+import {
+	FeeRemarksField,
+	ZERO_CONSULTATION_FEE_HELPER,
+	ZERO_PLATFORM_FEE_HELPER,
+} from "./external-paid-quote-statement"
 
 type NotarizationType = Appointment["notarizationType"]
 
@@ -261,12 +265,15 @@ export function SendBookingQuoteDialog({
 		const booking = appointment
 
 		const lineItems: BookingQuoteLineItem[] = []
-		const missingRemarks = lines.find(
-			line => parseQuotedFeePhp(line.feePhp) === 0 && line.feeRemarks.trim().length === 0
-		)
-		if (missingRemarks) {
-			toast.error(`${missingRemarks.label}: ${FEE_REMARKS_REQUIRED_MESSAGE}`)
-			return
+		const isConsultation = (booking.appointmentPurpose ?? "notarization") === "consultation"
+		if (!isConsultation) {
+			const missingRemarks = lines.find(
+				line => parseQuotedFeePhp(line.feePhp) === 0 && line.feeRemarks.trim().length === 0
+			)
+			if (missingRemarks) {
+				toast.error(`${missingRemarks.label}: ${FEE_REMARKS_REQUIRED_MESSAGE}`)
+				return
+			}
 		}
 
 		const missingEdst = lines.find(
@@ -391,7 +398,9 @@ export function SendBookingQuoteDialog({
 		needsPaymentChannel && paymentChannel.channel === "altpaynet"
 	)
 	const feeFieldLabel = "Fee (PHP)"
-	const feeFieldHelper = ZERO_PLATFORM_FEE_HELPER
+	const feeFieldHelper = isConsultationQuote
+		? ZERO_CONSULTATION_FEE_HELPER
+		: ZERO_PLATFORM_FEE_HELPER
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
@@ -528,13 +537,15 @@ export function SendBookingQuoteDialog({
 															? `DST (${formatPhpLabel(parseEdstAmountPhp(line.edstAmountPhp))}) stays on the document. ${feeFieldHelper}`
 															: feeFieldHelper}
 													</p>
-													<FeeRemarksField
-														id={`booking-quote-fee-remarks-${line.fileObjectId}`}
-														value={line.feeRemarks}
-														onChange={feeRemarks => patchLine(line.fileObjectId, { feeRemarks })}
-														required={parseQuotedFeePhp(line.feePhp) === 0}
-														disabled={sendQuote.isPending}
-													/>
+													{!isConsultationQuote ? (
+														<FeeRemarksField
+															id={`booking-quote-fee-remarks-${line.fileObjectId}`}
+															value={line.feeRemarks}
+															onChange={feeRemarks => patchLine(line.fileObjectId, { feeRemarks })}
+															required={parseQuotedFeePhp(line.feePhp) === 0}
+															disabled={sendQuote.isPending}
+														/>
+													) : null}
 												</div>
 											</div>
 											{(bookedTypes?.length ?? 0) > 0 && (
@@ -734,10 +745,11 @@ export function SendBookingQuoteDialog({
 							disabled={
 								sendQuote.isPending ||
 								esnappedBlocked ||
-								lines.some(
-									line =>
-										parseQuotedFeePhp(line.feePhp) === 0 && line.feeRemarks.trim().length === 0
-								)
+								(!isConsultationQuote &&
+									lines.some(
+										line =>
+											parseQuotedFeePhp(line.feePhp) === 0 && line.feeRemarks.trim().length === 0
+									))
 							}
 						>
 							{sendQuote.isPending ? "Sending…" : "Send quote"}

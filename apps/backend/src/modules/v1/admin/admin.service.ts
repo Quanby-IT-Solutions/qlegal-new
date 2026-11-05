@@ -81,6 +81,7 @@ import {
 	type AdminUpdateChatbotKnowledgeItemInput,
 	type AdminUpdateIntegrationApiKeyInput,
 	type AdminUser,
+	type AdminUserRole,
 	type AdminUserSummary,
 	type ChatbotConversationDetail,
 	type ChatbotDocumentUpload,
@@ -1147,9 +1148,9 @@ export class AdminService {
 			)
 		}
 
-			throw new NotFoundException(
-				"No stored client credentials for this sub-organization. Credentials are saved when DocOnChain returns them at create time."
-			)
+		throw new NotFoundException(
+			"No stored client credentials for this sub-organization. Credentials are saved when DocOnChain returns them at create time."
+		)
 	}
 
 	private async subOrgMemberCount(org: typeof subOrgs.$inferSelect): Promise<number> {
@@ -1195,6 +1196,10 @@ export class AdminService {
 		}
 	}
 
+	/**
+	 * Users & Roles role. `enp` only with a Superadmin-approved commission certificate;
+	 * `lawyer` = QLearn course done without one; other ENP applicants read as `client`.
+	 */
 	private deriveAppRole(
 		platformRole:
 			| "none"
@@ -1205,18 +1210,12 @@ export class AdminService {
 			| "warehouse"
 			| "accounting"
 			| "sales",
-		hasEnp: boolean,
+		enp:
+			| Pick<typeof enpProfiles.$inferSelect, "commissionCertificateStatus" | "courseCompletedAt">
+			| null
+			| undefined,
 		hasClient: boolean
-	):
-		| "enp"
-		| "client"
-		| "admin"
-		| "super_admin"
-		| "sub_org_admin"
-		| "secretary"
-		| "warehouse"
-		| "accounting"
-		| "sales" {
+	): AdminUserRole {
 		if (platformRole === "super_admin") return "super_admin"
 		if (platformRole === "admin") return "admin"
 		if (platformRole === "sub_org_admin") return "sub_org_admin"
@@ -1224,7 +1223,8 @@ export class AdminService {
 		if (platformRole === "warehouse") return "warehouse"
 		if (platformRole === "accounting") return "accounting"
 		if (platformRole === "sales") return "sales"
-		if (hasEnp) return "enp"
+		if (enp?.commissionCertificateStatus === "approved") return "enp"
+		if (enp?.courseCompletedAt) return "lawyer"
 		if (hasClient) return "client"
 		return "client"
 	}
@@ -1337,7 +1337,7 @@ export class AdminService {
 			.where(enpInAnyFirm(subOrgIds))
 		const [clientTotal] = await db
 			.select({ n: count() })
-				.from(clientProfiles)
+			.from(clientProfiles)
 			.where(inArray(clientProfiles.firmSubOrgId, subOrgIds))
 		const [hvPending] =
 			tenantUserIds.length === 0
@@ -1414,6 +1414,7 @@ export class AdminService {
 			active: 0,
 			deactivated: 0,
 			enps: 0,
+			lawyers: 0,
 			clients: 0,
 			qlearnCertificates: 0,
 			issuedToday: 0,
@@ -1445,9 +1446,28 @@ export class AdminService {
 
 		const role = input.role
 		if (role === "enp") {
-			filters.push(and(eq(users.platformRole, "none"), sql`${enpProfiles.userId} is not null`)!)
+			filters.push(
+				and(
+					eq(users.platformRole, "none"),
+					eq(enpProfiles.commissionCertificateStatus, "approved")
+				)!
+			)
+		} else if (role === "lawyer") {
+			filters.push(
+				and(
+					eq(users.platformRole, "none"),
+					sql`${enpProfiles.userId} is not null`,
+					sql`${enpProfiles.commissionCertificateStatus} <> 'approved'`,
+					sql`${enpProfiles.courseCompletedAt} is not null`
+				)!
+			)
 		} else if (role === "client") {
-			filters.push(and(eq(users.platformRole, "none"), sql`${enpProfiles.userId} is null`)!)
+			filters.push(
+				and(
+					eq(users.platformRole, "none"),
+					sql`(${enpProfiles.userId} is null or (${enpProfiles.commissionCertificateStatus} <> 'approved' and ${enpProfiles.courseCompletedAt} is null))`
+				)!
+			)
 		} else if (role) {
 			filters.push(eq(users.platformRole, role))
 		}
@@ -1603,45 +1623,45 @@ export class AdminService {
 		subOrgName: string | null
 	}): AdminUser {
 		const { user: u, enp, client } = row
-			const role = this.deriveAppRole(u.platformRole ?? "none", Boolean(enp), Boolean(client))
-			const phone = (enp?.phoneE164 ?? client?.phoneE164)?.trim() || null
+		const role = this.deriveAppRole(u.platformRole ?? "none", enp, Boolean(client))
+		const phone = (enp?.phoneE164 ?? client?.phoneE164)?.trim() || null
 
 		let identityStatus: AdminUser["identityStatus"] = "unverified"
 		let certificateStatus: AdminUser["certificateStatus"] = "none"
-			if (enp) {
-				if (enp.identityStatus === "pending") identityStatus = "pending"
-				else if (enp.identityStatus === "verified") identityStatus = "verified"
-				else if (enp.identityStatus === "failed") identityStatus = "rejected"
+		if (enp) {
+			if (enp.identityStatus === "pending") identityStatus = "pending"
+			else if (enp.identityStatus === "verified") identityStatus = "verified"
+			else if (enp.identityStatus === "failed") identityStatus = "rejected"
 
-				if (enp.certificateStatus === "none") certificateStatus = "none"
-				else if (enp.certificateStatus === "certified") certificateStatus = "active"
-				else if (enp.certificateStatus === "revoked") certificateStatus = "revoked"
-			}
+			if (enp.certificateStatus === "none") certificateStatus = "none"
+			else if (enp.certificateStatus === "certified") certificateStatus = "active"
+			else if (enp.certificateStatus === "revoked") certificateStatus = "revoked"
+		}
 
 		return {
-				id: u.id,
-				email: u.email,
-				name: u.name,
-				phone,
-				role,
-				complianceAuditAccess: u.complianceAuditAccess ?? false,
+			id: u.id,
+			email: u.email,
+			name: u.name,
+			phone,
+			role,
+			complianceAuditAccess: u.complianceAuditAccess ?? false,
 			emailMfaEnabled: u.emailMfaEnabled,
 			kycBypass: u.kycBypass,
 			accountTier: u.accountTier === "enterprise" ? "enterprise" : "normal",
-				identityStatus,
-				certificateStatus,
-				...(enp
-					? {
-							certificateId: enp.certificateId,
+			identityStatus,
+			certificateStatus,
+			...(enp
+				? {
+						certificateId: enp.certificateId,
 						hasQlearnCertificate: isQlearnCertificateNumber(enp.certificateId),
-							certificateFileObjectId: enp.certificateFileObjectId,
+						certificateFileObjectId: enp.certificateFileObjectId,
 						courseCompletedAt: enp.courseCompletedAt?.toISOString() ?? null,
-							scCommissionStatus: mapAdminScCommissionStatus(enp.scCommissionStatus),
-							scCommissionStatusAdminOverride: enp.scCommissionStatusAdminOverride ?? false,
-						}
-					: {}),
-				isActive: u.deletedAt === null,
-				createdAt: u.createdAt.toISOString(),
+						scCommissionStatus: mapAdminScCommissionStatus(enp.scCommissionStatus),
+						scCommissionStatusAdminOverride: enp.scCommissionStatusAdminOverride ?? false,
+					}
+				: {}),
+			isActive: u.deletedAt === null,
+			createdAt: u.createdAt.toISOString(),
 			subOrgName: enp ? row.subOrgName : null,
 		}
 	}
@@ -1659,6 +1679,7 @@ export class AdminService {
 		let active = 0
 		let deactivated = 0
 		let enps = 0
+		let lawyers = 0
 		let clients = 0
 		let qlearnCertificates = 0
 		let issuedToday = 0
@@ -1670,6 +1691,7 @@ export class AdminService {
 
 			const dto = this.toAdminUser(row)
 			if (dto.role === "enp") enps += 1
+			if (dto.role === "lawyer") lawyers += 1
 			if (dto.role === "client") clients += 1
 			if (!dto.hasQlearnCertificate || !dto.courseCompletedAt) continue
 
@@ -1687,6 +1709,7 @@ export class AdminService {
 			active,
 			deactivated,
 			enps,
+			lawyers,
 			clients,
 			qlearnCertificates,
 			issuedToday,
@@ -1924,7 +1947,7 @@ export class AdminService {
 			.from(clientProfiles)
 			.where(eq(clientProfiles.userId, userId))
 			.limit(1)
-		const r = this.deriveAppRole(after!.platformRole ?? "none", Boolean(enp), Boolean(client))
+		const r = this.deriveAppRole(after!.platformRole ?? "none", enp, Boolean(client))
 
 		let identityStatus: "unverified" | "pending" | "verified" | "rejected" | "expired" =
 			"unverified"
@@ -2212,7 +2235,7 @@ export class AdminService {
 			.from(clientProfiles)
 			.where(eq(clientProfiles.userId, userId))
 			.limit(1)
-		const r = this.deriveAppRole(after!.platformRole ?? "none", Boolean(enp), Boolean(client))
+		const r = this.deriveAppRole(after!.platformRole ?? "none", enp, Boolean(client))
 
 		let identityStatus: "unverified" | "pending" | "verified" | "rejected" | "expired" =
 			"unverified"
@@ -3108,9 +3131,9 @@ export class AdminService {
 			const like = `%${q}%`
 			const ticketCode = parseTicketCode(q)
 			const searchFilters: SQL[] = [
-					ilike(tickets.name, like),
-					ilike(tickets.email, like),
-					ilike(tickets.subject, like),
+				ilike(tickets.name, like),
+				ilike(tickets.email, like),
+				ilike(tickets.subject, like),
 				ilike(tickets.concern, like),
 			]
 			if (ticketCode) {
@@ -3366,12 +3389,12 @@ export class AdminService {
 
 		const updated = await db.transaction(async tx => {
 			const [updated] = await tx
-			.update(tickets)
-			.set({ status, updatedAt: new Date() })
+				.update(tickets)
+				.set({ status, updatedAt: new Date() })
 				.where(and(eq(tickets.id, id), eq(tickets.status, existing.status)))
-			.returning()
+				.returning()
 
-		if (!updated) {
+			if (!updated) {
 				throw new ConflictException(`Ticket ${id} status changed before update`)
 			}
 
@@ -4786,12 +4809,12 @@ export class AdminService {
 		// Hide Owner + parent-org service account (they appear when DC nests the creator under the sub-org).
 		const listed = members
 			.filter(m => {
-			const role = (m.role ?? "").trim().toLowerCase()
-			if (role === "owner") return false
-			const email = (m.email ?? "").trim().toLowerCase()
-			if (parentOrgEmail && email === parentOrgEmail) return false
-			return true
-		})
+				const role = (m.role ?? "").trim().toLowerCase()
+				if (role === "owner") return false
+				const email = (m.email ?? "").trim().toLowerCase()
+				if (parentOrgEmail && email === parentOrgEmail) return false
+				return true
+			})
 			.map(m => ({
 				...m,
 				name: m.name || m.email || "Unknown",
@@ -4913,12 +4936,12 @@ export class AdminService {
 		const memberIdToMove = target?.id ?? (leftoverEmail ? null : input.subOrgMemberId)
 		if (memberIdToMove) {
 			try {
-		// Prefer move-to-parent over hard delete so membership returns to Quanby parent org.
-		await this.dc.moveOrganizationMember({
+				// Prefer move-to-parent over hard delete so membership returns to Quanby parent org.
+				await this.dc.moveOrganizationMember({
 					memberId: memberIdToMove,
-			organizationId: parentOrganizationId,
-			role: "Member",
-		})
+					organizationId: parentOrganizationId,
+					role: "Member",
+				})
 			} catch (err) {
 				const message = err instanceof Error ? err.message : String(err)
 				this.log.error(`DocOnChain move-to-parent failed for member ${memberIdToMove}: ${message}`)
@@ -4966,8 +4989,8 @@ export class AdminService {
 	) {
 		try {
 			await this.assertDoconchainOrgIdInTenant(input.organizationId, ctx)
-		const email = input.email.trim().toLowerCase()
-		const role = input.role?.trim() || "Member"
+			const email = input.email.trim().toLowerCase()
+			const role = input.role?.trim() || "Member"
 			await this.doconchainInvites.assertEmailEligibleForEnpOrgInvite(email)
 			const target = await this.resolveDoconchainSubOrgTarget(input.organizationId)
 			if (!target) {
@@ -5011,7 +5034,7 @@ export class AdminService {
 				email,
 				firstName,
 				lastName,
-			role,
+				role,
 				doconchainOrganizationId: target.id,
 				subOrganizationUuid: target.uuid,
 			})
@@ -5026,10 +5049,10 @@ export class AdminService {
 			if (invite?.qlegalSubOrgId) {
 				await this.doconchainInvites.attachExistingEnpByEmail(email, invite.qlegalSubOrgId)
 			}
-		await this.insertAudit(
-			actorUserId,
-			"admin_doconchain_member_moved",
-			"doconchain_org_members",
+			await this.insertAudit(
+				actorUserId,
+				"admin_doconchain_member_moved",
+				"doconchain_org_members",
 				moved?.id ?? email,
 				{
 					organizationId: target.id,

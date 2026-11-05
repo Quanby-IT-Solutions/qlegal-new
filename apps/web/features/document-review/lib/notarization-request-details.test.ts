@@ -14,7 +14,7 @@ const complete = {
 	documentTypeSelection: "contract_agreement",
 	customDocumentType: "",
 	notarizationType: "acknowledgment" as const,
-	scheduledNotarizationAt: "2026-10-22T09:00",
+	scheduledNotarizationAt: "2099-10-22T09:00",
 }
 
 describe("notarization request document type", () => {
@@ -67,6 +67,9 @@ describe("notarization request document type", () => {
 		expect(validateNotarizationDocumentDetails(document).valid).toBe(true)
 		expect(validateNotarizationAppointment("").valid).toBe(false)
 		expect(validateNotarizationAppointment(complete.scheduledNotarizationAt).valid).toBe(true)
+		expect(validateNotarizationAppointment("2026-10-13T08:59").errors).toEqual([
+			"Choose an appointment time that hasn't passed yet.",
+		])
 	})
 
 	it("sends the typed name for Other and never the category key", () => {

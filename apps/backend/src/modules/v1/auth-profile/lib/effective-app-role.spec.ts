@@ -143,14 +143,14 @@ describe("effectiveAppRole", () => {
 		).toBe("client")
 	})
 
-	it("grants ENP role to legacy certified profiles without the new upload status", () => {
+	it("keeps course-certified profiles without an approved commission certificate as client", () => {
 		expect(
 			effectiveAppRole(
 				"none",
 				createEnp({ certificateStatus: "certified", commissionCertificateStatus: "none" }),
 				createClient()
 			)
-		).toBe("enp")
+		).toBe("client")
 	})
 
 	it("keeps client when enp profile exists but onboarding is incomplete", () => {

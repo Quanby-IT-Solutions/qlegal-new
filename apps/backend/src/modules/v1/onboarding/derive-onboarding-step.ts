@@ -15,11 +15,11 @@ function isEnpPracticeProfileComplete(enp: EnpRow): boolean {
 
 /**
  * Superadmin approval of the uploaded commission certificate finishes ENP setup immediately.
- * Legacy ENPs certified before that upload flow (`certificate_status = certified`) are treated
- * the same so they are not forced through the new prompt.
+ * `certificate_status = certified` only means the QLearn course is done (Lawyer), so it
+ * no longer grants ENP on its own.
  */
 function hasApprovedCommissionCertificate(enp: EnpRow): boolean {
-	return enp.commissionCertificateStatus === "approved" || enp.certificateStatus === "certified"
+	return enp.commissionCertificateStatus === "approved"
 }
 
 /** ENP certification path finished — approved upload or legacy certified status grants ENP. */

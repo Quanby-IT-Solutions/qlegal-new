@@ -1,5 +1,7 @@
 import { formatEnbEntryRequested, type CtcComplianceForm } from "@repo/contracts"
 
+import { isFutureDateKey } from "@/core/lib/manila-date-bounds"
+
 export const DEFAULT_REQUESTING_PARTY_IDENTITY_CHECK = "E KYC (LIVENESS AND DETECTION)"
 
 export interface EnbComplianceFormState {
@@ -69,6 +71,9 @@ export function validateEnbComplianceFormState(state: EnbComplianceFormState): s
 		!state.entryRequested.trim()
 	) {
 		return "Notarial act date, type of notarial document, name of principals, purpose of the request, and entry requested are required."
+	}
+	if (isFutureDateKey(state.notarialActDate)) {
+		return "The notarial act date can't be in the future."
 	}
 	if (state.lawEnforcementCourtOrderAttached && !state.lawEnforcementNotes.trim()) {
 		return "Describe the court order when the requesting party is law enforcement."

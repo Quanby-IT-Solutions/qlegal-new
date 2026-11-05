@@ -192,6 +192,7 @@ import {
 } from "./lib/hybrid-setup-payment-gate"
 import { loadActiveIenSigningByReviewId } from "./lib/load-active-ien-signing.js"
 import { assertPartySigningStatuses } from "./lib/party-signing-status"
+import { pairReviewFilesWithAppointmentDocuments } from "./lib/pair-review-files-with-appointment-documents"
 import { persistedPhDocumentTypeForUploadFile } from "./lib/persist-ph-document-type"
 import { isVisibleInPersonalWorkspace } from "./lib/personal-workspace-visibility.js"
 import {
@@ -274,17 +275,10 @@ function assertQuoteFeeRemarks(input: {
 		edstAmountPhp?: number
 		feeRemarks?: string | null
 	}[]
-	consultationOnly: boolean
-	consultationFeePhp: number | null
-	quoteFeeRemarks?: string | null
+	/** Consultation quotes do not use notarization / notarial-book remarks. */
+	isConsultation: boolean
 }) {
-	if (
-		input.consultationOnly &&
-		input.consultationFeePhp === 0 &&
-		!normalizeFeeRemarks(input.quoteFeeRemarks)
-	) {
-		throw new ORPCError("BAD_REQUEST", { message: FEE_REMARKS_REQUIRED_MESSAGE })
-	}
+	if (input.isConsultation) return
 	for (const item of input.lineItems) {
 		const { feePhp } = resolveQuotedFeeAndEdst(
 			item.feePhp,
@@ -2467,9 +2461,7 @@ export class DocumentReviewRequestsService {
 		})
 		assertQuoteFeeRemarks({
 			lineItems: input.lineItems,
-			consultationOnly: fileLinks.length === 0,
-			consultationFeePhp: consultationOnlyFee,
-			quoteFeeRemarks: input.quoteFeeRemarks,
+			isConsultation,
 		})
 
 		const quoteSignerCount = isConsultation
@@ -2976,9 +2968,7 @@ export class DocumentReviewRequestsService {
 		})
 		assertQuoteFeeRemarks({
 			lineItems: input.lineItems,
-			consultationOnly: fileLinks.length === 0,
-			consultationFeePhp: consultationOnlyFee,
-			quoteFeeRemarks: input.quoteFeeRemarks,
+			isConsultation,
 		})
 		const isBillingArrangement = input.paymentChannel === "billing_arrangement"
 		const isWaived = input.paymentChannel === "waived"
@@ -6056,18 +6046,38 @@ export class DocumentReviewRequestsService {
 			.where(eq(appointmentDocuments.appointmentId, appointmentId))
 			.orderBy(asc(appointmentDocuments.createdAt))
 
-		const meetingFileLinks = reviewFiles.map((reviewFile, index) => {
-			const apptDoc = apptDocs[index]
-			return {
-				reviewSourceFileId: reviewFile.fileObjectId,
-				fileObjectId: apptDoc?.fileObjectId ?? reviewFile.fileObjectId,
-				displayName: apptDoc?.displayName ?? reviewFile.displayName,
-				notarizationType: (reviewFile.notarizationType ??
-					apptDoc?.documentType ??
-					defaultNotarizationType) as ApproveDocumentReviewRequest["notarizationType"],
-				signingMode: reviewFile.signingMode ?? row.signingMode,
-			}
+		// Never pair by list index alone: shell rows often share the same createdAt, and
+		// sortOrder can diverge from insert order — that swaps pre_signed/live onto the
+		// wrong PDF. Match copies by sha256 (then displayName) instead.
+		const shaIds = [
+			...new Set([
+				...reviewFiles.map(file => file.fileObjectId),
+				...apptDocs.map(doc => doc.fileObjectId),
+			]),
+		]
+		const shaRows =
+			shaIds.length > 0
+				? await db
+						.select({ id: fileObjects.id, sha256: fileObjects.sha256 })
+						.from(fileObjects)
+						.where(inArray(fileObjects.id, shaIds))
+				: []
+		const shaByFileId = new Map(shaRows.map(file => [file.id, file.sha256]))
+		const paired = pairReviewFilesWithAppointmentDocuments({
+			reviewFiles,
+			appointmentDocs: apptDocs,
+			shaByFileId,
 		})
+
+		const meetingFileLinks = paired.map(({ review: reviewFile, appointmentDoc: apptDoc }) => ({
+			reviewSourceFileId: reviewFile.fileObjectId,
+			fileObjectId: apptDoc?.fileObjectId ?? reviewFile.fileObjectId,
+			displayName: apptDoc?.displayName ?? reviewFile.displayName,
+			notarizationType: (reviewFile.notarizationType ??
+				apptDoc?.documentType ??
+				defaultNotarizationType) as ApproveDocumentReviewRequest["notarizationType"],
+			signingMode: reviewFile.signingMode ?? row.signingMode,
+		}))
 
 		return this.bootstrapRenMeetingQuicksignProjects(
 			ctx,

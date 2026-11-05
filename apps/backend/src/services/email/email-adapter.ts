@@ -46,6 +46,7 @@ export type TransactionalEmailTemplate =
 	| "client_billing_statement_issued"
 	| "notario_billing_invoice_issued"
 	| "notario_billing_invoice_reminder"
+	| "monthly_notarial_book_submitted"
 
 /** File attached to a transactional email, e.g. an appointment .ics. */
 export interface EmailAttachment {
@@ -156,6 +157,7 @@ const TRANSACTIONAL_EMAIL_SUBJECT_TEMPLATES: Record<TransactionalEmailTemplate, 
 	client_billing_statement_issued: "Your billing statement is ready",
 	notario_billing_invoice_issued: "Your Notario Billing invoice is ready",
 	notario_billing_invoice_reminder: "Reminder: unpaid Notario Billing invoice",
+	monthly_notarial_book_submitted: "Your monthly notarial book was submitted",
 }
 
 /**

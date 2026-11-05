@@ -41,6 +41,8 @@ interface DateTimePickerProps {
 	minDate?: string
 	/** Earliest time (`HH:mm`) — applied only when the selected day equals `minDate`. */
 	minTime?: string
+	/** Latest selectable day, `YYYY-MM-DD` (e.g. today for past-or-current facts). */
+	maxDate?: string
 	disabled?: boolean
 	/** Visible labels; pass `null` when the caller renders its own label (points at `id`). */
 	dateLabel?: string | null
@@ -62,6 +64,7 @@ export function DateTimePicker({
 	onChange,
 	minDate,
 	minTime,
+	maxDate,
 	disabled = false,
 	dateLabel = "Date",
 	timeLabel = "Time",
@@ -73,6 +76,7 @@ export function DateTimePicker({
 	const [open, setOpen] = React.useState(false)
 	const selected = React.useMemo(() => dateKeyToDate(date), [date])
 	const minDay = React.useMemo(() => dateKeyToDate(minDate), [minDate])
+	const maxDay = React.useMemo(() => dateKeyToDate(maxDate), [maxDate])
 	const [today] = React.useState(() => new Date())
 	const showLabels = dateLabel !== null || timeLabel !== null
 	const dateTriggerId = showLabels ? `${id}-date` : id
@@ -116,8 +120,15 @@ export function DateTimePicker({
 							selected={selected}
 							defaultMonth={selected ?? minDay ?? today}
 							startMonth={startOfMonth(minDay ?? addYears(today, -1))}
-							endMonth={addYears(today, 2)}
-							disabled={minDay ? { before: minDay } : undefined}
+							endMonth={maxDay ?? addYears(today, 2)}
+							disabled={
+								minDay || maxDay
+									? [
+											...(minDay ? [{ before: minDay }] : []),
+											...(maxDay ? [{ after: maxDay }] : []),
+										]
+									: undefined
+							}
 							onSelect={next => {
 								onChange({ date: next ? dateToDateKey(next) : "", time })
 								if (next) setOpen(false)
