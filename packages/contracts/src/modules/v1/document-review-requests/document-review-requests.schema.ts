@@ -700,6 +700,10 @@ export const ReplacementSignerStatusSchema = z.object({
 })
 export type ReplacementSignerStatus = z.infer<typeof ReplacementSignerStatusSchema>
 
+/** QUA-266: after payment a new version cannot change the quoted signing mode. */
+export const REPLACEMENT_CHANGES_SESSION_SIGNERS =
+	"This change affects who signs during the session. Ask your notary to send an updated quote."
+
 export const REPLACEMENT_SIGNER_STATUS_REQUIRED =
 	"Confirm whether each signer has already signed the new document."
 
@@ -1556,7 +1560,7 @@ export const ReplaceDocumentReviewFileSchema = DocumentReviewRequestIdSchema.ext
 	fileObjectId: z.string().min(1),
 	displayName: z.string().max(255).optional(),
 	/** QUA-266: Pre-signed or Unsigned for every signer of the new file. */
-	signerStatuses: z.array(ReplacementSignerStatusSchema).max(20),
+	signerStatuses: z.array(ReplacementSignerStatusSchema).max(20).optional(),
 })
 
 /** Client or assigned ENP uploads a new version of one document; the newest version is what gets signed. */
@@ -1566,7 +1570,7 @@ export const UploadDocumentReviewFileVersionSchema = DocumentReviewRequestIdSche
 	fileObjectId: z.string().min(1),
 	displayName: z.string().max(255).optional(),
 	/** QUA-266: Pre-signed or Unsigned for every signer of the new version. */
-	signerStatuses: z.array(ReplacementSignerStatusSchema).max(20),
+	signerStatuses: z.array(ReplacementSignerStatusSchema).max(20).optional(),
 })
 
 /** Assigned ENP soft-removes one document. The stored file is kept. */

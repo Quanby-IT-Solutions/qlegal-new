@@ -76,6 +76,7 @@ export function UploadReviewFileVersionButton({
 			f => (f.documentKey ?? f.fileObjectId) === documentKey || f.fileObjectId === documentKey
 		)
 	const pendingFile = pending ? fileFor(pending.target.documentKey) : undefined
+	const pendingSigners = React.useMemo(() => replacementSigners(pendingFile), [pendingFile])
 
 	function resetInput() {
 		if (inputRef.current) inputRef.current.value = ""
@@ -179,9 +180,10 @@ export function UploadReviewFileVersionButton({
 			<ReplaceSignerStatusDialog
 				open={pending !== null}
 				fileName={pending?.file.name ?? "The new file"}
-				signers={replacementSigners(pendingFile)}
+				signers={pendingSigners}
 				viewer={viewer}
 				unsignedOnly={replacementRequiresUnsigned(pendingFile)}
+				postPayment
 				busy={busy}
 				onCancel={() => {
 					setPending(null)

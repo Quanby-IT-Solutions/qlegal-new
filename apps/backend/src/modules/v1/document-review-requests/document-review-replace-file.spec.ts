@@ -327,6 +327,50 @@ describe("DocumentReviewRequestsService.replaceFile signer statuses (QUA-266)", 
 		expect((fileUpdate?.values.clientSigningDetails as { mode: string }).mode).toBe("live")
 	})
 
+	it("rejects a missing answer list with the readable message", async () => {
+		const { service } = makeService()
+		const { signerStatuses: _omit, ...withoutStatuses } = input
+		void _omit
+
+		await expect(service.replaceFile(clientCtx, withoutStatuses)).rejects.toThrow(
+			"Confirm whether each signer has already signed the new document."
+		)
+		expect(state.updates).toHaveLength(0)
+	})
+
+	it("gives a pre-signed file replaced as all-Unsigned two seats, on the file and the request", async () => {
+		files[0] = {
+			...files[0],
+			signingMode: "pre_signed",
+			expectedSessionSignerCount: 1,
+			clientSigningDetails: {
+				...signedDetails,
+				partyStructure: "individual",
+				parties: [signedDetails.parties[0]],
+			},
+		}
+		files[1] = { ...files[1], signingMode: "live", expectedSessionSignerCount: 2 }
+		const { service } = makeService()
+
+		await service.replaceFile(clientCtx, {
+			...input,
+			signerStatuses: [{ partyIndex: 0, signingStatus: "to_sign" }],
+		})
+
+		const fileUpdate = state.updates.find(u => u.table === documentReviewRequestFiles)
+		expect(fileUpdate?.values).toMatchObject({
+			signingMode: "live",
+			expectedSessionSignerCount: 2,
+			sessionSignerRoles: ["enp", "principal"],
+		})
+		const reviewUpdate = state.updates.find(u => u.table === documentReviewRequests)
+		expect(reviewUpdate?.values).toMatchObject({
+			signingMode: "live",
+			expectedSessionSignerCount: 2,
+			sessionSignerRoles: ["enp", "principal"],
+		})
+	})
+
 	it("forces Unsigned for a document type signed during the session", async () => {
 		files[0] = { ...files[0], documentType: null, phDocumentType: "affidavit" }
 		const { service } = makeService()

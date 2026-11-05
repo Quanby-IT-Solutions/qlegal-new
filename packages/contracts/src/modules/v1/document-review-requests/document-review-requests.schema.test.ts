@@ -13,11 +13,13 @@ import {
 	enpSigningPartyRoleMessage,
 	partySigningStatusLabel,
 	RemoveDocumentReviewFileSchema,
+	ReplaceDocumentReviewFileSchema,
 	resolveCreateFileSigning,
 	SendDocumentReviewQuoteSchema,
 	signingPartyEmailLabel,
 	signingPartyRoleLabel,
 	storedSigningPartyRole,
+	UploadDocumentReviewFileVersionSchema,
 	witnessEmailsFromSigningDetails,
 	witnessPartyEmailErrors,
 } from "./document-review-requests.schema.js"
@@ -1243,5 +1245,24 @@ describe("applyReplacementSignerStatuses (QUA-266)", () => {
 
 	it("accepts no answers when the file has no stored signers", () => {
 		expect(applyReplacementSignerStatuses(null, [])).toEqual({ ok: true, details: null })
+	})
+})
+
+describe("replace schemas signerStatuses (QUA-266)", () => {
+	it("leave a missing list to the service so its readable message is shown", () => {
+		expect(
+			ReplaceDocumentReviewFileSchema.safeParse({
+				id: "rev-1",
+				previousFileObjectId: "a",
+				fileObjectId: "b",
+			}).success
+		).toBe(true)
+		expect(
+			UploadDocumentReviewFileVersionSchema.safeParse({
+				id: "rev-1",
+				documentKey: "a",
+				fileObjectId: "b",
+			}).success
+		).toBe(true)
 	})
 })

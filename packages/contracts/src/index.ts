@@ -1140,6 +1140,7 @@ export {
 	storedSigningPartyRole,
 	applyQuotePartySigningStatuses,
 	applyReplacementSignerStatuses,
+	REPLACEMENT_CHANGES_SESSION_SIGNERS,
 	REPLACEMENT_SIGNER_STATUS_REQUIRED,
 	ReplacementSignerStatusSchema,
 	type ReplacementSignerStatus,

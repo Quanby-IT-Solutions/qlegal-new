@@ -68,7 +68,7 @@ export function ReplaceReviewFileVersionButton({
 	const targetFile = (request.files ?? []).find(
 		f => (f.documentKey ?? f.fileObjectId) === documentKey || f.fileObjectId === documentKey
 	)
-	const signers = replacementSigners(targetFile)
+	const signers = React.useMemo(() => replacementSigners(targetFile), [targetFile])
 
 	function resetInput() {
 		if (inputRef.current) inputRef.current.value = ""
@@ -137,6 +137,7 @@ export function ReplaceReviewFileVersionButton({
 				signers={signers}
 				viewer={viewer}
 				unsignedOnly={replacementRequiresUnsigned(targetFile)}
+				postPayment
 				busy={busy}
 				onCancel={() => {
 					setPendingFile(null)

@@ -185,3 +185,48 @@ describe("ReplaceReviewFileVersionButton signer confirmation (QUA-266)", () => {
 		)
 	})
 })
+
+describe("ReplaceSignerStatusDialog answers and quote note (QUA-266)", () => {
+	it("keeps typed answers when the parent passes a new signer list while open", async () => {
+		const props = {
+			fileName: "Deed-v2.pdf",
+			viewer: "assigned-enp" as const,
+			unsignedOnly: false,
+			onCancel: vi.fn(),
+			onConfirm: vi.fn(),
+		}
+		const { rerender } = render(<ReplaceSignerStatusDialog open signers={signers} {...props} />)
+		await screen.findByRole("region", { name: "Ben Reyes" }, TIMEOUT)
+		fireEvent.click(radio("Ben Reyes", /not yet/))
+		expect(screen.queryAllByRole("radio", { checked: true })).toHaveLength(1)
+
+		rerender(<ReplaceSignerStatusDialog open signers={signers.map(s => ({ ...s }))} {...props} />)
+		expect(screen.queryAllByRole("radio", { checked: true })).toHaveLength(1)
+
+		rerender(<ReplaceSignerStatusDialog open={false} signers={signers} {...props} />)
+		rerender(<ReplaceSignerStatusDialog open signers={signers} {...props} />)
+		await screen.findByRole("region", { name: "Ben Reyes" }, TIMEOUT)
+		await waitFor(
+			() => expect(screen.queryAllByRole("radio", { checked: true })).toHaveLength(0),
+			TIMEOUT
+		)
+	})
+
+	it("tells the signer after payment that a different session needs a new quote", async () => {
+		render(
+			<ReplaceSignerStatusDialog
+				open
+				postPayment
+				fileName="Deed-v2.pdf"
+				signers={signers}
+				viewer="client"
+				unsignedOnly={false}
+				onCancel={vi.fn()}
+				onConfirm={vi.fn()}
+			/>
+		)
+		expect(
+			await screen.findByText(/Ask your notary to send an updated quote\./, {}, TIMEOUT)
+		).toBeTruthy()
+	})
+})

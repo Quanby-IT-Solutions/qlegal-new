@@ -4,6 +4,7 @@ import * as React from "react"
 
 import {
 	documentTypeRequiresUnsigned,
+	REPLACEMENT_CHANGES_SESSION_SIGNERS,
 	type DocumentReviewRequestFile,
 	type ReplacementSignerStatus,
 } from "@repo/contracts"
@@ -74,6 +75,7 @@ export function ReplaceSignerStatusDialog({
 	viewer,
 	unsignedOnly,
 	busy,
+	postPayment,
 	onCancel,
 	onConfirm,
 }: {
@@ -84,23 +86,27 @@ export function ReplaceSignerStatusDialog({
 	viewer: "client" | "assigned-enp"
 	unsignedOnly: boolean
 	busy?: boolean
+	/** After payment the quoted session signers are fixed, so a different mode needs a new quote. */
+	postPayment?: boolean
 	onCancel: () => void
 	onConfirm: (statuses: ReplacementSignerStatus[]) => void
 }) {
-	const initial = React.useCallback(
-		(): Record<number, SignerSigningStatusValue> =>
-			Object.fromEntries(
-				signers.map(s => [
-					s.partyIndex,
-					unsignedOnly ? { ...EMPTY, signingType: "to_sign" as const } : EMPTY,
-				])
-			),
-		[signers, unsignedOnly]
-	)
-	const [answers, setAnswers] = React.useState(initial)
+	const [answers, setAnswers] = React.useState<Record<number, SignerSigningStatusValue>>({})
+	// Reset only when the dialog opens, so a parent re-render never wipes typed answers.
+	const wasOpen = React.useRef(false)
 	React.useEffect(() => {
-		if (open) setAnswers(initial())
-	}, [open, initial])
+		if (open && !wasOpen.current) {
+			setAnswers(
+				Object.fromEntries(
+					signers.map(s => [
+						s.partyIndex,
+						unsignedOnly ? { ...EMPTY, signingType: "to_sign" as const } : EMPTY,
+					])
+				)
+			)
+		}
+		wasOpen.current = open
+	}, [open, signers, unsignedOnly])
 
 	const complete = signers.every(
 		s => answers[s.partyIndex] && answerComplete(answers[s.partyIndex]!)
@@ -136,6 +142,12 @@ export function ReplaceSignerStatusDialog({
 				{unsignedOnly ? (
 					<p className="text-muted-foreground text-sm">
 						This document type is signed during the session, so every signer is Unsigned.
+					</p>
+				) : null}
+				{postPayment ? (
+					<p className="text-muted-foreground text-sm">
+						Your quote is already paid. Keep each signer as quoted.{" "}
+						{REPLACEMENT_CHANGES_SESSION_SIGNERS}
 					</p>
 				) : null}
 				<div className="space-y-4">
