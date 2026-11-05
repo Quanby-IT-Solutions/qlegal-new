@@ -158,9 +158,12 @@ function card(name: string) {
 }
 
 async function fillDocumentInfo(user: ReturnType<typeof userEvent.setup>, index = 0) {
-	fireEvent.change(screen.getAllByLabelText("Purpose of notarization or notarial request")[index]!, {
-		target: { value: "Bank requirement" },
-	})
+	fireEvent.change(
+		screen.getAllByLabelText("Purpose of notarization or notarial request")[index]!,
+		{
+			target: { value: "Bank requirement" },
+		}
+	)
 	await user.click(screen.getAllByRole("combobox", { name: "Document type" })[index]!)
 	await user.click(await screen.findByRole("option", { name: "Other (free text)" }))
 	fireEvent.change(screen.getAllByLabelText("Document type name")[index]!, {
@@ -169,8 +172,8 @@ async function fillDocumentInfo(user: ReturnType<typeof userEvent.setup>, index 
 }
 
 function setAppointment() {
-	fireEvent.change(screen.getByLabelText("Appointment time"), {
-		target: { value: "2026-11-20T10:00" },
+	fireEvent.change(screen.getByLabelText("Appointment time (PHT)"), {
+		target: { value: "2099-11-20T10:00" },
 	})
 }
 
@@ -195,82 +198,74 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		)
 	})
 
-	it(
-		"Step 1 is upload only and needs a file to continue",
-		async () => {
-			const { container } = render(<PrincipalUploadDocumentForm />)
+	it("Step 1 is upload only and needs a file to continue", async () => {
+		const { container } = render(<PrincipalUploadDocumentForm />)
 
-			expect(screen.getByText("1 of 2")).toBeInTheDocument()
-			expect(screen.getByText("Upload documents")).toBeInTheDocument()
-			expect(screen.getByText(/Drag and drop PDF files here/i)).toBeInTheDocument()
-			expect(screen.queryByText("How many parties sign this document?")).not.toBeInTheDocument()
-			expect(
-				screen.queryByRole("radiogroup", { name: "Who signs this document?" })
-			).not.toBeInTheDocument()
-			expect(screen.queryByLabelText("Purpose of notarization or notarial request")).not.toBeInTheDocument()
-			expect(screen.queryByText("Preferred notarization appointment")).not.toBeInTheDocument()
-			expect(screen.queryByRole("button", { name: "Back to upload" })).not.toBeInTheDocument()
-			expect(screen.getByRole("button", { name: "Next: Document details" })).toBeDisabled()
+		expect(screen.getByText("1 of 2")).toBeInTheDocument()
+		expect(screen.getByText("Upload documents")).toBeInTheDocument()
+		expect(screen.getByText(/Drag and drop PDF files here/i)).toBeInTheDocument()
+		expect(screen.queryByText("How many parties sign this document?")).not.toBeInTheDocument()
+		expect(
+			screen.queryByRole("radiogroup", { name: "Who signs this document?" })
+		).not.toBeInTheDocument()
+		expect(
+			screen.queryByLabelText("Purpose of notarization or notarial request")
+		).not.toBeInTheDocument()
+		expect(screen.queryByText("Preferred notarization appointment")).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Back to upload" })).not.toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Next: Document details" })).toBeDisabled()
 
-			await reachDocumentDetails(container)
-			expect(screen.getByText("2 of 2")).toBeInTheDocument()
-			expect(screen.getByText("Preferred notarization appointment")).toBeInTheDocument()
-			expect(
-				screen.getByRole("radiogroup", { name: "Who signs this document?" })
-			).toBeInTheDocument()
-			expect(screen.getByRole("button", { name: "Submit request" })).toBeInTheDocument()
-		},
-		60_000
-	)
+		await reachDocumentDetails(container)
+		expect(screen.getByText("2 of 2")).toBeInTheDocument()
+		expect(screen.getByText("Preferred notarization appointment")).toBeInTheDocument()
+		expect(screen.getByRole("radiogroup", { name: "Who signs this document?" })).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Submit request" })).toBeInTheDocument()
+	}, 60_000)
 
-	it(
-		"shows inline errors and submits a single pre-signed party with the uploader as client",
-		async () => {
-			const user = userEvent.setup()
-			const { container } = render(<PrincipalUploadDocumentForm />)
-			await reachDocumentDetails(container)
+	it("shows inline errors and submits a single pre-signed party with the uploader as client", async () => {
+		const user = userEvent.setup()
+		const { container } = render(<PrincipalUploadDocumentForm />)
+		await reachDocumentDetails(container)
 
-			await user.click(screen.getByRole("button", { name: "Submit request" }))
-			expect(
-				await screen.findByText(/deed\.pdf: Choose who signs this document/i)
-			).toBeInTheDocument()
-			expect(createRequest).not.toHaveBeenCalled()
+		await user.click(screen.getByRole("button", { name: "Submit request" }))
+		expect(
+			await screen.findByText(/deed\.pdf: Choose who signs this document/i)
+		).toBeInTheDocument()
+		expect(createRequest).not.toHaveBeenCalled()
 
-			const doc = card("deed.pdf")
-			pick(doc, "Who signs this document?", "Only me (single party)")
-			expect(doc.queryByRole("radio", { name: "Hybrid" })).not.toBeInTheDocument()
-			const you = within(doc.getByRole("group", { name: "Your details" }))
-			expect(you.getByLabelText("Name")).toHaveValue("Ana Cruz")
-			expect(you.getByLabelText("Name")).toHaveAttribute("readonly")
-			expect(you.queryByRole("button", { name: /Remove/ })).not.toBeInTheDocument()
-			pick(doc, "How will you meet the notary?", "In person (IEN)")
-			pick(you, "Who are you signing for?", "Myself (individual)")
-			pick(you, "Have you already signed this document?", "Yes, already signed (pre-signed)")
-			expect(you.getByLabelText("Date signed")).toBeInTheDocument()
-			fireEvent.change(you.getByLabelText("Date signed"), { target: { value: "2026-10-30" } })
-			fireEvent.change(you.getByLabelText("Place signed"), {
-				target: { value: "Quezon City" },
-			})
-			await fillDocumentInfo(user)
-			setAppointment()
+		const doc = card("deed.pdf")
+		pick(doc, "Who signs this document?", "Only me (single party)")
+		expect(doc.queryByRole("radio", { name: "Hybrid" })).not.toBeInTheDocument()
+		const you = within(doc.getByRole("group", { name: "Your details" }))
+		expect(you.getByLabelText("Name")).toHaveValue("Ana Cruz")
+		expect(you.getByLabelText("Name")).toHaveAttribute("readonly")
+		expect(you.queryByRole("button", { name: /Remove/ })).not.toBeInTheDocument()
+		pick(doc, "How will you meet the notary?", "In person (IEN)")
+		pick(you, "Who are you signing for?", "Myself (individual)")
+		pick(you, "Have you already signed this document?", "Yes, already signed (pre-signed)")
+		expect(you.getByLabelText("Date signed")).toBeInTheDocument()
+		fireEvent.change(you.getByLabelText("Date signed"), { target: { value: "2026-10-30" } })
+		fireEvent.change(you.getByLabelText("Place signed"), {
+			target: { value: "Quezon City" },
+		})
+		await fillDocumentInfo(user)
+		setAppointment()
 
-			await user.click(screen.getByRole("button", { name: "Submit request" }))
-			await waitFor(() => expect(createRequest).toHaveBeenCalledTimes(1))
-			const payload = sentPayload()
-			expect(payload.sessionMode).toBe("in_person")
-			const details = payload.documents[0]!.signingDetails
-			expect(details.partyStructure).toBe("individual")
-			expect(details.mode).toBe("pre_signed")
-			expect(details.notarizationMode).toBe("in_person")
-			expect(details.parties).toHaveLength(1)
-			expect(details.parties[0]).toMatchObject({
-				principalCapacity: "individual",
-				signingStatus: "pre_signed",
-				signedLocation: "Quezon City",
-			})
-		},
-		60_000
-	)
+		await user.click(screen.getByRole("button", { name: "Submit request" }))
+		await waitFor(() => expect(createRequest).toHaveBeenCalledTimes(1))
+		const payload = sentPayload()
+		expect(payload.sessionMode).toBe("in_person")
+		const details = payload.documents[0]!.signingDetails
+		expect(details.partyStructure).toBe("individual")
+		expect(details.mode).toBe("pre_signed")
+		expect(details.notarizationMode).toBe("in_person")
+		expect(details.parties).toHaveLength(1)
+		expect(details.parties[0]).toMatchObject({
+			principalCapacity: "individual",
+			signingStatus: "pre_signed",
+			signedLocation: "Quezon City",
+		})
+	}, 60_000)
 
 	it("multiple parties: hides capacity for witnesses, needs a method per signer under hybrid and keeps spaces in names", async () => {
 		const user = userEvent.setup()
@@ -472,7 +467,9 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 
 		await user.click(screen.getByRole("button", { name: "Back to upload" }))
 		expect(screen.getByText("1 of 2")).toBeInTheDocument()
-		expect(screen.queryByLabelText("Purpose of notarization or notarial request")).not.toBeInTheDocument()
+		expect(
+			screen.queryByLabelText("Purpose of notarization or notarial request")
+		).not.toBeInTheDocument()
 		await user.click(screen.getByRole("button", { name: "Remove a.pdf" }))
 		const continueButton = await screen.findByRole(
 			"button",
@@ -483,7 +480,9 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		await user.click(continueButton)
 		await screen.findByRole("heading", { name: "Document details" }, { timeout: 10000 })
 
-		const after = screen.getAllByLabelText("Purpose of notarization or notarial request") as HTMLInputElement[]
+		const after = screen.getAllByLabelText(
+			"Purpose of notarization or notarial request"
+		) as HTMLInputElement[]
 		expect(after.map(el => el.value)).toEqual(["Purpose B"])
 		expect(
 			within(card("b.pdf").getByRole("radiogroup", { name: "Who signs this document?" })).getByRole(

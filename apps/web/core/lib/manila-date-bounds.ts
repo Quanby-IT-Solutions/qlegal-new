@@ -35,5 +35,14 @@ export function isPastDateTimeLocal(value: string, now: Date = new Date()): bool
 	return v < manilaNowDateTimeLocal(now)
 }
 
+/** Manila wall-clock `YYYY-MM-DDTHH:mm[:ss]` → UTC ISO, independent of the browser zone. */
+export function manilaDateTimeLocalToIso(value: string): string | null {
+	const v = value.trim()
+	if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(v)) return null
+	const withSeconds = v.length === 16 ? `${v}:00` : v
+	const parsed = new Date(`${withSeconds}+08:00`)
+	return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString()
+}
+
 export const FUTURE_DATE_ERROR = "This date can't be in the future."
 export const PAST_APPOINTMENT_ERROR = "Choose an appointment time that hasn't passed yet."

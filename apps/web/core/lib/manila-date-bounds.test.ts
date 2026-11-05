@@ -4,6 +4,7 @@ import {
 	isFutureDateKey,
 	isFutureManilaDateTime,
 	isPastDateTimeLocal,
+	manilaDateTimeLocalToIso,
 	manilaNowDateTimeLocal,
 	manilaTodayKey,
 } from "./manila-date-bounds"
@@ -31,5 +32,10 @@ describe("manila-date-bounds", () => {
 		expect(isPastDateTimeLocal("2026-11-05T07:29", now)).toBe(true)
 		expect(isPastDateTimeLocal("2026-11-05T07:30", now)).toBe(false)
 		expect(isPastDateTimeLocal("2026-11-05T09:00", now)).toBe(false)
+	})
+	it("converts Manila wall clock to UTC ISO regardless of browser zone", () => {
+		expect(manilaDateTimeLocalToIso("2026-11-05T09:00")).toBe("2026-11-05T01:00:00.000Z")
+		expect(manilaDateTimeLocalToIso("2026-11-05T09:00:30")).toBe("2026-11-05T01:00:30.000Z")
+		expect(manilaDateTimeLocalToIso("bad")).toBeNull()
 	})
 })

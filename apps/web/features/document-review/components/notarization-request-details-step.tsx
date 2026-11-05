@@ -212,7 +212,7 @@ export function NotarizationAppointmentCard({
 				<CardDescription>One appointment time for every document in this request.</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-1.5">
-				<Label htmlFor="upload-notarization-schedule">Appointment time</Label>
+				<Label htmlFor="upload-notarization-schedule">Appointment time (PHT)</Label>
 				<Input
 					id="upload-notarization-schedule"
 					type="datetime-local"
