@@ -19,6 +19,7 @@ import {
 import { DateTimePicker } from "@/core/components/ui/date-time-picker"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
+import { isFutureManilaDateTime, manilaTodayKey } from "@/core/lib/manila-date-bounds"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import {
 	useEdstDocumentsQuery,
@@ -76,10 +77,12 @@ function EdstReceiptForm({
 	const atcDisplay = /^[A-Z0-9]{1,16}$/.test(atc) ? atc : "—"
 	const saved = Boolean(doc.transactionNo && doc.paidAt && doc.atcCode)
 	const entryNumber = doc.entryNumber?.trim() ?? ""
+	const paidAtInFuture = isFutureManilaDateTime(paidAt.date, paidAt.time)
 	const canSave =
 		editable &&
 		transactionNo.trim().length > 0 &&
 		Boolean(paidAt.date && paidAt.time) &&
+		!paidAtInFuture &&
 		amountPhp !== null &&
 		amountPhp > 0 &&
 		atcDisplay !== "—"
@@ -188,10 +191,16 @@ function EdstReceiptForm({
 						date={paidAt.date}
 						time={paidAt.time}
 						onChange={setPaidAt}
+						maxDate={manilaTodayKey()}
 						dateLabel="BIR payment date"
 						timeLabel="Payment time (PHT)"
 						disabled={!editable}
 					/>
+					{editable && paidAtInFuture ? (
+						<p className="text-destructive mt-1.5 text-sm" role="alert">
+							The payment date and time can&apos;t be in the future.
+						</p>
+					) : null}
 				</div>
 			</div>
 

@@ -11,6 +11,8 @@ import {
 	type SigningPartyRole,
 } from "@repo/contracts"
 
+import { FUTURE_DATE_ERROR, isFutureDateKey } from "@/core/lib/manila-date-bounds"
+
 import { normalizeSigningDetails } from "./document-signing-details"
 
 /**
@@ -235,6 +237,7 @@ export function validateUploadDocumentDraft(
 		}
 		if (!options.requireUnsigned && signer.signingType === "pre_signed") {
 			if (!signer.signedAt.trim()) errors[at("signedAt")] = "Enter the date it was signed."
+			else if (isFutureDateKey(signer.signedAt)) errors[at("signedAt")] = FUTURE_DATE_ERROR
 			if (!signer.signedLocation.trim())
 				errors[at("signedLocation")] = "Enter the place it was signed (city or municipality)."
 		}

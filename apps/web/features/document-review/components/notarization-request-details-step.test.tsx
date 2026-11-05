@@ -25,7 +25,7 @@ function Harness({ showErrors = false }: { showErrors?: boolean }) {
 			documents={[{ fileObjectId: "file-1", displayName: "deed.pdf" }]}
 			detailsByFile={{ "file-1": details }}
 			onDocumentChange={(_fileObjectId, value) => setDetails(value)}
-			scheduledNotarizationAt="2026-11-01T10:00"
+			scheduledNotarizationAt="2099-11-01T10:00"
 			onScheduleChange={() => {}}
 			notarizationType="acknowledgment"
 			showErrors={showErrors}
@@ -91,6 +91,8 @@ describe("NotarizationRequestDetailsStep document type", () => {
 		expect(screen.getByText(/letter preview updates as you type/i)).toBeInTheDocument()
 
 		await user.click(screen.getByRole("button", { name: "Fill out Form" }))
-		expect(await screen.findByRole("heading", { name: "Fill out Copy Request" })).toBeInTheDocument()
+		expect(
+			await screen.findByRole("heading", { name: "Fill out Copy Request" })
+		).toBeInTheDocument()
 	})
 })

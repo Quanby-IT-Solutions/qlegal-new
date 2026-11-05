@@ -5,6 +5,7 @@ import type { DirectorySearchInput } from "@repo/contracts"
 
 import {
 	buildDirectoryFirmScopeClause,
+	buildDirectoryKindSelect,
 	buildDirectorySearchSessionModeFilter,
 	buildDirectorySearchSpecializationFilter,
 	buildDirectorySearchWhereClause,
@@ -91,7 +92,7 @@ describe("directory search filters", () => {
 		const query = render(buildDirectorySearchWhereClause(input))
 
 		expect(query.params).toEqual([
-			"certified",
+			"approved",
 			"%Quezon's%",
 			750,
 			input.notarizationType,
@@ -157,6 +158,29 @@ describe("directory search filters", () => {
 
 		const notarization = render(buildDirectorySearchWhereClause({ purpose: "notarization" }))
 		expect(notarization.inlined).not.toContain("course_completed_at")
+	})
+
+	it("requires an approved commission certificate for the notarization listing", () => {
+		const notarization = render(buildDirectorySearchWhereClause({ purpose: "notarization" }))
+		expect(notarization.inlined).toContain(
+			`"enp_profiles"."commission_certificate_status" = 'approved'`
+		)
+		expect(notarization.inlined).not.toContain("'certified'")
+	})
+
+	it("treats course-done profiles without an approved commission as lawyers", () => {
+		const lawyers = render(buildDirectorySearchWhereClause({ listing: "lawyers" }))
+		expect(lawyers.inlined).toContain(
+			`"enp_profiles"."commission_certificate_status" <> 'approved'`
+		)
+		expect(lawyers.inlined).toMatch(/course_completed_at.*is not null/)
+	})
+
+	it("derives the directory kind from the lawyer-only filter", () => {
+		const kind = render(buildDirectoryKindSelect())
+		expect(kind.inlined).toMatch(
+			/^case when .*commission_certificate_status" <> 'approved'.* then 'lawyer' else 'enp' end$/s
+		)
 	})
 })
 

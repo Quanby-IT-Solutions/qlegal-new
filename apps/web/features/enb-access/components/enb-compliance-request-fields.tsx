@@ -10,6 +10,7 @@ import {
 	SelectValue,
 } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
+import { manilaTodayKey } from "@/core/lib/manila-date-bounds"
 import type { EnbComplianceFormState } from "@/features/enb-access/lib/enb-compliance-form"
 
 interface EnbComplianceRequestFieldsProps {
@@ -58,6 +59,7 @@ export function EnbComplianceRequestFields({
 				<Input
 					id={`${idPrefix}-act-date`}
 					type="date"
+					max={manilaTodayKey()}
 					value={values.notarialActDate}
 					onChange={e => onChange({ notarialActDate: e.target.value })}
 					disabled={disabled}

@@ -33,6 +33,7 @@ import {
 	ienAttestationTextForRole,
 	isNotarialPrincipalRole,
 	manilaBookYearKey,
+	manilaMonthBounds,
 	manilaYearMonth,
 	notarialBookFeePhp,
 	notarialRegisterRoleLabel,
@@ -1851,51 +1852,92 @@ export class RegistryService {
 	}
 
 	/**
-	 * Super-admin: ENPs who already emailed ENF accreditation and/or uploaded this
-	 * monthly book to the Supreme Court.
+	 * Super-admin: every ENP for a monthly book — including ENPs with zero entries
+	 * who have not submitted yet — so oversight never hides empty books.
 	 */
-	async listAdminMonthlyBookSubmissions(bookYearKey: string): Promise<AdminMonthlyBookSubmission[]> {
+	async listAdminMonthlyBookSubmissions(
+		bookYearKey: string
+	): Promise<AdminMonthlyBookSubmission[]> {
 		const bookLabel = this.formatMonthlyBookLabel(bookYearKey)
-		const rows = await db
-			.select({
-				enpUserId: enpMonthlyNotarialBookSubmissions.enpUserId,
-				entryCount: enpMonthlyNotarialBookSubmissions.entryCount,
-				emailedAt: enpMonthlyNotarialBookSubmissions.emailedAt,
-				scpStatus: enpMonthlyNotarialBookSubmissions.scpStatus,
-				scpSubmittedAt: enpMonthlyNotarialBookSubmissions.scpSubmittedAt,
-				scpMessage: enpMonthlyNotarialBookSubmissions.scpMessage,
-				prefix: enpProfiles.prefix,
-				firstName: enpProfiles.firstName,
-				lastName: enpProfiles.lastName,
-				suffix: enpProfiles.suffix,
-				email: users.email,
-				commissionNumber: enpProfiles.npnCommissionNo,
-			})
-			.from(enpMonthlyNotarialBookSubmissions)
-			.innerJoin(enpProfiles, eq(enpProfiles.userId, enpMonthlyNotarialBookSubmissions.enpUserId))
-			.innerJoin(users, eq(users.id, enpMonthlyNotarialBookSubmissions.enpUserId))
-			.where(eq(enpMonthlyNotarialBookSubmissions.bookYearKey, bookYearKey))
+		const [yearStr, monthStr] = bookYearKey.split("-")
+		const year = Number.parseInt(yearStr ?? "", 10)
+		const month = Number.parseInt(monthStr ?? "", 10)
+		if (!Number.isFinite(year) || !Number.isFinite(month) || month < 1 || month > 12) {
+			throw new BadRequestException(`Invalid monthly book ${bookYearKey}.`)
+		}
+		const { start: monthStart, end: monthEnd } = manilaMonthBounds(year, month)
 
-		return rows
-			.map(row => ({
-				enpUserId: row.enpUserId,
-				name: formatEnpPartyName(row),
-				email: row.email ?? null,
-				commissionNumber: row.commissionNumber?.trim() || null,
-				bookYearKey,
-				bookLabel,
-				entryCount: row.entryCount,
-				emailedAt: row.emailedAt?.toISOString() ?? null,
-				scpStatus: row.scpStatus ?? null,
-				scpSubmittedAt: row.scpSubmittedAt?.toISOString() ?? null,
-				scpMessage: row.scpMessage ?? null,
-			}))
-			.sort((a, b) => {
-				const aAt = a.emailedAt ?? a.scpSubmittedAt ?? ""
-				const bAt = b.emailedAt ?? b.scpSubmittedAt ?? ""
-				if (aAt !== bAt) return bAt.localeCompare(aAt)
-				return a.name.localeCompare(b.name)
+		const [enps, submissions, actRows] = await Promise.all([
+			db
+				.select({
+					userId: enpProfiles.userId,
+					prefix: enpProfiles.prefix,
+					firstName: enpProfiles.firstName,
+					lastName: enpProfiles.lastName,
+					suffix: enpProfiles.suffix,
+					email: users.email,
+					commissionNumber: enpProfiles.npnCommissionNo,
+					cityProvince: enpProfiles.cityProvince,
+					notaryAddress: enpProfiles.notaryAddress,
+				})
+				.from(enpProfiles)
+				.innerJoin(users, eq(users.id, enpProfiles.userId)),
+			db
+				.select({
+					enpUserId: enpMonthlyNotarialBookSubmissions.enpUserId,
+					entryCount: enpMonthlyNotarialBookSubmissions.entryCount,
+					emailedAt: enpMonthlyNotarialBookSubmissions.emailedAt,
+					scpStatus: enpMonthlyNotarialBookSubmissions.scpStatus,
+					scpSubmittedAt: enpMonthlyNotarialBookSubmissions.scpSubmittedAt,
+					scpMessage: enpMonthlyNotarialBookSubmissions.scpMessage,
+				})
+				.from(enpMonthlyNotarialBookSubmissions)
+				.where(eq(enpMonthlyNotarialBookSubmissions.bookYearKey, bookYearKey)),
+			db
+				.select({
+					enpUserId: registryActs.enpUserId,
+					actType: registryActs.actType,
+					parties: registryActs.parties,
+				})
+				.from(registryActs)
+				.where(
+					and(gte(registryActs.executedAt, monthStart), lt(registryActs.executedAt, monthEnd))
+				),
+		])
+
+		const submissionByEnp = new Map(submissions.map(row => [row.enpUserId, row]))
+		const entryCounts = new Map<string, number>()
+		const actTypesByEnp = new Map<string, Set<string>>()
+		for (const row of actRows) {
+			if (isPendingPrincipalBookEntry(row)) continue
+			entryCounts.set(row.enpUserId, (entryCounts.get(row.enpUserId) ?? 0) + 1)
+			const types = actTypesByEnp.get(row.enpUserId) ?? new Set<string>()
+			if (row.actType) types.add(row.actType)
+			actTypesByEnp.set(row.enpUserId, types)
+		}
+
+		return enps
+			.map(enp => {
+				const submission = submissionByEnp.get(enp.userId)
+				const liveCount = entryCounts.get(enp.userId) ?? 0
+				const location = enp.cityProvince?.trim() || enp.notaryAddress?.trim() || null
+				return {
+					enpUserId: enp.userId,
+					name: formatEnpPartyName(enp),
+					email: enp.email ?? null,
+					commissionNumber: enp.commissionNumber?.trim() || null,
+					location,
+					bookYearKey,
+					bookLabel,
+					entryCount: submission?.entryCount ?? liveCount,
+					actTypes: [...(actTypesByEnp.get(enp.userId) ?? [])].sort(),
+					emailedAt: submission?.emailedAt?.toISOString() ?? null,
+					scpStatus: submission?.scpStatus ?? null,
+					scpSubmittedAt: submission?.scpSubmittedAt?.toISOString() ?? null,
+					scpMessage: submission?.scpMessage ?? null,
+				}
 			})
+			.sort((a, b) => a.name.localeCompare(b.name))
 	}
 
 	/**
@@ -1942,11 +1984,9 @@ export class RegistryService {
 		const values = {
 			enpUserId,
 			bookYearKey,
-			entryCount:
-				patch.entryCount !== undefined ? patch.entryCount : (existing?.entryCount ?? 0),
+			entryCount: patch.entryCount !== undefined ? patch.entryCount : (existing?.entryCount ?? 0),
 			emailedAt: mergedEmailedAt,
-			scpStatus:
-				patch.scpStatus !== undefined ? patch.scpStatus : (existing?.scpStatus ?? null),
+			scpStatus: patch.scpStatus !== undefined ? patch.scpStatus : (existing?.scpStatus ?? null),
 			scpSubmittedAt:
 				patch.scpSubmittedAt !== undefined
 					? patch.scpSubmittedAt

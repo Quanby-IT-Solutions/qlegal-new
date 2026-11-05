@@ -6,6 +6,8 @@ import {
 	type PhNotarialDocumentType,
 } from "@repo/contracts"
 
+import { isPastDateTimeLocal, PAST_APPOINTMENT_ERROR } from "@/core/lib/manila-date-bounds"
+
 /** Free-text name stored when the client chooses Other. */
 export const NOTARIZATION_DOCUMENT_TYPE_OTHER_MAX_LENGTH = PH_DOCUMENT_TYPE_OTHER_MAX_LENGTH
 
@@ -109,7 +111,12 @@ export function validateNotarizationAppointment(scheduledNotarizationAt: string)
 	valid: boolean
 	errors: string[]
 } {
-	if (scheduledNotarizationAt.trim()) return { valid: true, errors: [] }
+	if (scheduledNotarizationAt.trim()) {
+		if (isPastDateTimeLocal(scheduledNotarizationAt)) {
+			return { valid: false, errors: [PAST_APPOINTMENT_ERROR] }
+		}
+		return { valid: true, errors: [] }
+	}
 	return { valid: false, errors: ["Choose a preferred appointment time."] }
 }
 

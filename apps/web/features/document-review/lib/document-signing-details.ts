@@ -13,6 +13,8 @@ import {
 	type SigningPartyRole,
 } from "@repo/contracts"
 
+import { isFutureDateKey } from "@/core/lib/manila-date-bounds"
+
 export type SigningDetailsValidation = { valid: boolean; errors: string[] }
 
 export function createEmptyParty(index: number): DocumentSigningPartyDetail {
@@ -147,6 +149,8 @@ export function validateSigningDetails(
 		}
 		if (needsSignedFacts && !party.signedAt) {
 			errors.push(`Party ${index + 1}: enter the signing date.`)
+		} else if (needsSignedFacts && party.signedAt && isFutureDateKey(party.signedAt)) {
+			errors.push(`Party ${index + 1}: the signing date can't be in the future.`)
 		}
 	})
 	if (options?.requireWitnessEmail !== false) {
