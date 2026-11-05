@@ -39,13 +39,15 @@ export function buildDirectorySearchSessionModeFilter(sessionMode: string): SQL 
 }
 
 /**
- * Lawyer directory: certified ENP applicants who cannot notarize yet —
- * missing Roll Number / NPN, or expired / SC-blocked commission.
+ * Lawyer directory: course-completed applicants who cannot notarize yet —
+ * no Superadmin-approved commission certificate, missing Roll Number / NPN, or
+ * expired / SC-blocked commission.
  * Mirrors `resolveAccountRoleBadge` → `"lawyer"`.
  */
 export function buildDirectoryLawyerOnlyFilter(): SQL {
 	return sql`(
-		coalesce(nullif(btrim(${enpProfiles.rollNo}), ''), null) is null
+		${enpProfiles.commissionCertificateStatus} <> 'approved'
+		or coalesce(nullif(btrim(${enpProfiles.rollNo}), ''), null) is null
 		or coalesce(nullif(btrim(${enpProfiles.npnCommissionNo}), ''), null) is null
 		or ${enpProfiles.commissionValidUntil} is null
 		or ${enpProfiles.commissionValidUntil} < now()
@@ -73,7 +75,8 @@ export function buildDirectorySearchConditions(input: DirectorySearchInput): SQL
 			) ?? sql`true`
 		)
 	} else {
-		conditions.push(eq(enpProfiles.certificateStatus, "certified"))
+		// Only Superadmin-approved commission certificates may notarize.
+		conditions.push(eq(enpProfiles.commissionCertificateStatus, "approved"))
 	}
 
 	if (input.purpose) {
@@ -113,4 +116,11 @@ export function buildDirectoryServiceClause(purpose: "consultation" | "notarizat
 
 export function buildDirectorySearchWhereClause(input: DirectorySearchInput): SQL {
 	return and(...buildDirectorySearchConditions(input)) ?? sql`true`
+}
+
+/** `lawyer` when the row matches the Lawyer-only filter, otherwise `enp`. */
+export function buildDirectoryKindSelect(): SQL<"lawyer" | "enp"> {
+	return sql<
+		"lawyer" | "enp"
+	>`case when ${buildDirectoryLawyerOnlyFilter()} then 'lawyer' else 'enp' end`
 }
