@@ -25,6 +25,11 @@ export const AdminEnpCommissionCertificateSchema = z.object({
 	status: EnpCommissionCertificateStatusEnum,
 	fileObjectId: z.string().nullable(),
 	fileMime: z.string().nullable(),
+	rollNo: z.string().nullable(),
+	npnCommissionNo: z.string().nullable(),
+	commissionValidUntil: z.string().nullable(),
+	scCommissionStatus: z.string().nullable(),
+	servicesProvided: z.array(z.string()),
 	submittedAt: z.string().nullable(),
 	reviewedAt: z.string().nullable(),
 	reviewedByEmail: z.string().nullable(),
@@ -41,6 +46,7 @@ export const AdminListEnpCommissionCertificatesInputSchema = z.object({
 export const AdminEnpCommissionCertificatesPageSchema = z.object({
 	items: z.array(AdminEnpCommissionCertificateSchema),
 	total: z.number().int().nonnegative(),
+	missingNotarialRequirements: z.number().int().nonnegative(),
 	page: z.number().int().positive(),
 	pageSize: z.number().int().positive().max(10),
 })
