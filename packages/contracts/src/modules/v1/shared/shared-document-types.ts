@@ -1,0 +1,77 @@
+import type { PhNotarialDocumentType } from "./ph-notarial-document-type.js"
+
+/**
+ * One Document Type catalog for the client Upload Document details step and the
+ * ENP Send quote modal. Both pickers show these names, in this order, plus Other.
+ * Each name maps to the PH notarial category stored in `ph_document_type`.
+ * Names with no listed category are stored as Other with the name as free text.
+ */
+export const SHARED_DOCUMENT_TYPES = [
+	{ name: "Affidavit of Loss", phDocumentType: "affidavit" },
+	{ name: "Affidavit of Discrepancy", phDocumentType: "affidavit" },
+	{ name: "Affidavit of Name Discrepancy (Stocks)", phDocumentType: "affidavit" },
+	{ name: "Judicial Affidavit (Affirmation or Oath)", phDocumentType: "affidavit" },
+	{ name: "Affidavit of Undertaking (LUC Form No. 2)", phDocumentType: "affidavit" },
+	{ name: "Affidavit of Undertaking with Minor", phDocumentType: "affidavit" },
+	{
+		name: "Affidavit of Undertaking to Submit PSA Copy of Birth/Marriage Certificate",
+		phDocumentType: "affidavit",
+	},
+	{ name: "Omnibus Sworn Statement", phDocumentType: "certification_sworn_declaration" },
+	{ name: "Copy Certification", phDocumentType: "other" },
+	{ name: "Copy Request", phDocumentType: "other" },
+	{
+		name: "Verification and Certification Against Forum Shopping",
+		phDocumentType: "certification_sworn_declaration",
+	},
+	{
+		name: "Petition for Voluntary Confinement for Treatment",
+		phDocumentType: "certification_sworn_declaration",
+	},
+	{ name: "GSIS Board of Trustees Petition", phDocumentType: "certification_sworn_declaration" },
+	{
+		name: "Sworn Statement of Assets, Liabilities and Net Worth",
+		phDocumentType: "certification_sworn_declaration",
+	},
+	{ name: "Affidavit of Desistance", phDocumentType: "affidavit" },
+	{ name: "Deed of Absolute Sale", phDocumentType: "deed" },
+	{ name: "Deed of Absolute Sale (Contract Affecting Land)", phDocumentType: "deed" },
+	{ name: "Deed of Absolute Sale of Motor Vehicle", phDocumentType: "deed" },
+	{ name: "Special Power of Attorney", phDocumentType: "power_of_attorney" },
+	{ name: "Deed of Donation", phDocumentType: "deed" },
+	{ name: "Contract of Lease", phDocumentType: "contract_agreement" },
+	{ name: "Real Estate Mortgage", phDocumentType: "mortgage_security" },
+	{ name: "Contract of Services", phDocumentType: "contract_agreement" },
+	{ name: "General Power of Attorney", phDocumentType: "power_of_attorney" },
+] as const satisfies ReadonlyArray<{ name: string; phDocumentType: PhNotarialDocumentType }>
+
+export type SharedDocumentTypeName = (typeof SHARED_DOCUMENT_TYPES)[number]["name"]
+
+export const SHARED_DOCUMENT_TYPE_NAMES: readonly string[] = SHARED_DOCUMENT_TYPES.map(t => t.name)
+
+const BY_LOWER_NAME = new Map<string, (typeof SHARED_DOCUMENT_TYPES)[number]>(
+	SHARED_DOCUMENT_TYPES.map(t => [t.name.toLowerCase(), t])
+)
+
+/** Catalog entry for a name (case and surrounding space ignored), or null. */
+export function findSharedDocumentType(
+	name: string | null | undefined
+): { name: string; phDocumentType: PhNotarialDocumentType } | null {
+	const key = name?.trim().toLowerCase() ?? ""
+	if (!key) return null
+	return BY_LOWER_NAME.get(key) ?? null
+}
+
+/** Columns persisted for a catalog name. Other-mapped names keep the name as free text. */
+export function persistedFieldsForSharedDocumentType(name: string): {
+	phDocumentType: PhNotarialDocumentType
+	documentType: string
+	documentTypeOther?: string
+} | null {
+	const entry = findSharedDocumentType(name)
+	if (!entry) return null
+	if (entry.phDocumentType === "other") {
+		return { phDocumentType: "other", documentType: entry.name, documentTypeOther: entry.name }
+	}
+	return { phDocumentType: entry.phDocumentType, documentType: entry.name }
+}

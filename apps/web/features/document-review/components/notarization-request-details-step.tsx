@@ -2,11 +2,7 @@
 
 import * as React from "react"
 
-import {
-	documentTypeRequiresUnsigned,
-	PH_DOCUMENT_TYPE_OTHER_MAX_LENGTH,
-	PH_NOTARIAL_DOCUMENT_TYPE_OPTIONS,
-} from "@repo/contracts"
+import { documentTypeRequiresUnsigned, PH_DOCUMENT_TYPE_OTHER_MAX_LENGTH } from "@repo/contracts"
 
 import { DocumentInstrumentSelect } from "@/core/components/document-instrument-select"
 import { Button } from "@/core/components/ui/button"
@@ -28,6 +24,9 @@ import {
 
 import type { WizardNotarizationType } from "../lib/constants"
 import {
+	NOTARIZATION_DOCUMENT_TYPE_OTHER_VALUE,
+	notarizationDocumentTypeOptionsFor,
+	notarizationDocumentTypeUnsignedInput,
 	validateNotarizationAppointment,
 	validateNotarizationDocumentDetails,
 	type NotarizationDocumentDetails,
@@ -85,10 +84,7 @@ export function NotarizationDocumentInfoFields({
 	enpName?: string | null
 }) {
 	const validation = validateNotarizationDocumentDetails(value)
-	const mustBeUnsigned = documentTypeRequiresUnsigned({
-		phDocumentType: value.documentTypeSelection,
-		documentType: value.documentTypeSelection === "other" ? value.customDocumentType : "",
-	})
+	const mustBeUnsigned = documentTypeRequiresUnsigned(notarizationDocumentTypeUnsignedInput(value))
 	const started =
 		value.purposeOfNotarization.trim().length > 0 || value.documentTypeSelection.length > 0
 	const isCopyRequest = value.notarizationType === "copy_certification"
@@ -122,13 +118,13 @@ export function NotarizationDocumentInfoFields({
 					onSelectedChange={documentTypeSelection => onChange({ ...value, documentTypeSelection })}
 					onCustomTitleChange={customDocumentType => onChange({ ...value, customDocumentType })}
 					disabled={disabled}
-					options={PH_NOTARIAL_DOCUMENT_TYPE_OPTIONS}
-					otherValue="other"
+					options={notarizationDocumentTypeOptionsFor(value.documentTypeSelection)}
+					otherValue={NOTARIZATION_DOCUMENT_TYPE_OTHER_VALUE}
 					otherMaxLength={PH_DOCUMENT_TYPE_OTHER_MAX_LENGTH}
 					placeholder={`Select document type${value.notarizationType === "jurat" || notarizationType === "jurat" ? " (e.g. Affidavit)" : ""}`}
 					otherDescription="The notary sees this name when reviewing your request."
 				/>
-				{value.documentTypeSelection !== "other" ? (
+				{value.documentTypeSelection !== NOTARIZATION_DOCUMENT_TYPE_OTHER_VALUE ? (
 					<p className="text-muted-foreground text-xs">
 						Choose the closest match. If your document is not listed, select Other and type its
 						name.

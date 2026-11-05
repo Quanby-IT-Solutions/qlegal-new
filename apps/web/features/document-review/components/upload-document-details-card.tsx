@@ -18,7 +18,10 @@ import { FUTURE_DATE_ERROR, isFutureDateKey, manilaTodayKey } from "@/core/lib/m
 import { cn } from "@/core/lib/utils"
 
 import type { WizardNotarizationType } from "../lib/constants"
-import type { NotarizationDocumentDetails } from "../lib/notarization-request-details"
+import {
+	notarizationDocumentTypeUnsignedInput,
+	type NotarizationDocumentDetails,
+} from "../lib/notarization-request-details"
 import {
 	changePartyType,
 	createEmptySigner,
@@ -592,10 +595,7 @@ export function UploadDocumentDetailsCard({
 }) {
 	const idPrefix = `upload-doc-${index}-`
 	const shown = showErrors ? errors : {}
-	const mustBeUnsigned = documentTypeRequiresUnsigned({
-		phDocumentType: info.documentTypeSelection,
-		documentType: info.documentTypeSelection === "other" ? info.customDocumentType : "",
-	})
+	const mustBeUnsigned = documentTypeRequiresUnsigned(notarizationDocumentTypeUnsignedInput(info))
 	React.useEffect(() => {
 		if (!mustBeUnsigned) return
 		const needsReset = draft.signers.some(

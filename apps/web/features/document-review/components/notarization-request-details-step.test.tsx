@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import { PH_NOTARIAL_DOCUMENT_TYPE_OPTIONS } from "@repo/contracts"
+import { DOCUMENT_INSTRUMENT_OPTIONS } from "@/features/legal-templates/lib/document-instrument-options"
 
 import {
 	createInitialNotarizationDocumentDetails,
@@ -38,7 +38,7 @@ describe("NotarizationRequestDetailsStep document type", () => {
 		Element.prototype.scrollIntoView = vi.fn()
 	})
 
-	it("opens exactly the 11 Philippine categories in order", async () => {
+	it("opens the same Document Type list as ENP Send quote, in order", async () => {
 		const user = userEvent.setup()
 		render(<Harness />)
 
@@ -46,7 +46,7 @@ describe("NotarizationRequestDetailsStep document type", () => {
 		const options = await screen.findAllByRole("option")
 
 		expect(options.map(option => option.textContent?.trim())).toEqual(
-			PH_NOTARIAL_DOCUMENT_TYPE_OPTIONS.map(option => option.label)
+			DOCUMENT_INSTRUMENT_OPTIONS.map(option => option.label)
 		)
 		expect(screen.queryByText(/Loading your notary/i)).not.toBeInTheDocument()
 	})
@@ -56,7 +56,7 @@ describe("NotarizationRequestDetailsStep document type", () => {
 		render(<Harness />)
 
 		await user.click(screen.getByRole("combobox", { name: "Document type" }))
-		await user.click(await screen.findByRole("option", { name: "Affidavit" }))
+		await user.click(await screen.findByRole("option", { name: "Affidavit of Loss" }))
 
 		expect(screen.getByText("Your selected document type must be unsigned")).toBeInTheDocument()
 		expect(screen.getByText(/Upload this document without a signature/i)).toBeInTheDocument()
@@ -70,7 +70,7 @@ describe("NotarizationRequestDetailsStep document type", () => {
 			target: { value: "Bank requirement" },
 		})
 		await user.click(screen.getByRole("combobox", { name: "Document type" }))
-		await user.click(await screen.findByRole("option", { name: "Other (free text)" }))
+		await user.click(await screen.findByRole("option", { name: "Other" }))
 
 		const name = screen.getByLabelText("Document type name")
 		expect(name).toBeRequired()
