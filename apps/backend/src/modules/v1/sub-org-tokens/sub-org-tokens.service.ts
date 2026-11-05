@@ -1512,8 +1512,12 @@ export class SubOrgTokensService {
 		if (tokens <= 0) {
 			throw new ORPCError("BAD_REQUEST", { message: "Token amount must be a positive integer" })
 		}
-		/** Grants always credit the firm workspace wallet (subOrgId is the firm). */
-		const workspaceSubOrgId = input.subOrgId
+		/** Inventory grants credit the ENP's shared free pool (personal), usable in firm + personal. */
+		const firmWorkspaceSubOrgId = input.subOrgId
+		const { ensureClientPersonalSubOrgId } = await import(
+			"@/common/session/resolve-user-workspace"
+		)
+		const personalWorkspaceSubOrgId = await ensureClientPersonalSubOrgId(input.enpUserId)
 		const result = await db.transaction(async tx => {
 			const now = new Date()
 			const pool = await atomicDebitSubOrgTokenWallet(tx, {
@@ -1526,10 +1530,11 @@ export class SubOrgTokensService {
 					message: "Not enough tokens in the sub-organization inventory",
 				})
 			}
-			await this.ensureEnpWalletTx(tx, input.enpUserId, workspaceSubOrgId)
+			await this.ensureEnpWalletTx(tx, input.enpUserId, personalWorkspaceSubOrgId)
+			await this.ensureEnpWalletTx(tx, input.enpUserId, firmWorkspaceSubOrgId)
 			const applied = await atomicCreditTokenWalletAgainstDebt(tx, {
 				userId: input.enpUserId,
-				workspaceSubOrgId,
+				workspaceSubOrgId: personalWorkspaceSubOrgId,
 				creditTokens: tokens,
 				now,
 			})
@@ -1545,12 +1550,14 @@ export class SubOrgTokensService {
 			})
 			await tx.insert(clientTokenLedger).values({
 				userId: input.enpUserId,
-				workspaceSubOrgId,
+				workspaceSubOrgId: personalWorkspaceSubOrgId,
 				amountTokens: tokens,
 				balanceAfterTokens: applied.availableTokens,
 				entryType: "sub_org_grant" satisfies ClientTokenLedgerEntryType,
 				metadata: {
 					subOrgId: input.subOrgId,
+					firmWorkspaceSubOrgId,
+					sharedPool: true,
 					grantRequestId: input.grantRequestId,
 					actorUserId: input.actorUserId,
 					debtRepaid: applied.debtRepaid,
