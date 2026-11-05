@@ -74,4 +74,10 @@ describe("the fields of law on both sides of a consultation", () => {
 
 		expect(clientOptions()).toEqual(["Maritime & Admiralty Law"])
 	})
+
+	it("no longer offers Area of education, even if a profile still lists it (QUA-308)", () => {
+		directory.data = [{ id: "l1", legalSpecializations: ["Area of education", "Criminal Law"] }]
+
+		expect(clientOptions()).toEqual(["Criminal Law"])
+	})
 })

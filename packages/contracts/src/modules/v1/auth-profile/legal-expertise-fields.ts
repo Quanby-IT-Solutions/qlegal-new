@@ -31,3 +31,15 @@ export const LEGAL_EXPERTISE_OTHER_LABELS = {
 	practiceAreas: "Other Practice Areas",
 	expertise: "Other Area of Practice",
 } as const
+
+/**
+ * Fields a client can no longer pick for a consultation (QUA-308 / FEAT-017), even when a
+ * lawyer's profile still lists them. Compared case-insensitively. Bookings that already
+ * carry one of these values are untouched — they are plain strings and still display.
+ */
+export const LEGAL_EXPERTISE_RETIRED_FIELDS = ["Area of education"] as const
+
+export function isRetiredLegalExpertiseField(field: string): boolean {
+	const normalized = field.trim().toLowerCase()
+	return LEGAL_EXPERTISE_RETIRED_FIELDS.some(retired => retired.toLowerCase() === normalized)
+}

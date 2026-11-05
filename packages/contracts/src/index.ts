@@ -602,6 +602,8 @@ export {
 export {
 	LEGAL_EXPERTISE_FIELDS,
 	LEGAL_EXPERTISE_OTHER_LABELS,
+	LEGAL_EXPERTISE_RETIRED_FIELDS,
+	isRetiredLegalExpertiseField,
 	type LegalExpertiseField,
 } from "./modules/v1/auth-profile/legal-expertise-fields.js"
 export {
