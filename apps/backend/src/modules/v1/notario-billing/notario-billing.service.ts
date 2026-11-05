@@ -181,8 +181,23 @@ export class NotarioBillingService {
 	/**
 	 * Tell billing.notario.ph that this invoice was paid on NotarioPH.
 	 * Skip when PayMongo already notified billing, or when outbound API is unset.
+	 * Another ENP's invoice reads as not found, so invoice numbers cannot be probed.
 	 */
-	async reportPaymentToBilling(invoiceNumber: string): Promise<void> {
+	async reportPaymentToBilling(
+		ctx: QlegalSessionContext | null,
+		invoiceNumber: string
+	): Promise<void> {
+		const userId = requireUserId(ctx)
+		const [row] = await db
+			.select()
+			.from(notarioBillingInvoices)
+			.where(eq(notarioBillingInvoices.invoiceNumber, invoiceNumber))
+			.limit(1)
+		if (row?.enpUserId !== userId) {
+			throw new ORPCError("NOT_FOUND", { message: "Invoice not found" })
+		}
+		if (row.paymentReportedAt) return
+
 		const base = env.NOTARIO_BILLING_API_BASE_URL?.trim().replace(/\/$/, "")
 		const key = env.NOTARIO_BILLING_API_KEY?.trim()
 		if (!base || !key) {
@@ -191,14 +206,6 @@ export class NotarioBillingService {
 			)
 			return
 		}
-
-		const [row] = await db
-			.select()
-			.from(notarioBillingInvoices)
-			.where(eq(notarioBillingInvoices.invoiceNumber, invoiceNumber))
-			.limit(1)
-		if (!row) throw new ORPCError("NOT_FOUND", { message: "Invoice not found" })
-		if (row.paymentReportedAt) return
 
 		const res = await fetch(`${base}/payments`, {
 			method: "POST",
