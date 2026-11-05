@@ -39,10 +39,10 @@ describe("ENP navigation", () => {
 })
 
 describe("admin navigation", () => {
-	it("does not expose the removed ticket analytics page", () => {
-		expect(getNavItemsByRole("super_admin")).not.toContainEqual(
-			expect.objectContaining({ href: "/admin/ticket-analytics" })
-		)
+	it("does not expose the removed support tickets pages", () => {
+		const hrefs = getNavItemsByRole("super_admin").map(item => item.href)
+		expect(hrefs).not.toContain("/admin/ticket-analytics")
+		expect(hrefs).not.toContain("/admin/tickets")
 	})
 
 	it("shows ENP notarial books only to super admins", () => {
