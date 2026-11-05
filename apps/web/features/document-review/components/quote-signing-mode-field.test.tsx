@@ -17,13 +17,11 @@ describe("QuoteSigningModeField", () => {
 		expect(CLIENT_SIGNING_STATUS_CONFIRM_LABEL).toBe(
 			"I Confirm that I have corrected the Client Signing Status"
 		)
-		expect(screen.getByText("Client Signing Status – Instructions")).toBeInTheDocument()
+		expect(screen.queryByText("Client Signing Status – Instructions")).not.toBeInTheDocument()
 	})
 
 	it("hides Signed when only Unsigned is allowed (Jurat)", () => {
-		render(
-			<QuoteSigningModeField value="live" onChange={() => {}} allowedModes={["live"]} />
-		)
+		render(<QuoteSigningModeField value="live" onChange={() => {}} allowedModes={["live"]} />)
 
 		expect(screen.getByText("Unsigned")).toBeInTheDocument()
 		expect(screen.queryByText("Signed")).not.toBeInTheDocument()

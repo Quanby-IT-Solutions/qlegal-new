@@ -31,6 +31,7 @@ import {
 	validateNotarizationDocumentDetails,
 	type NotarizationDocumentDetails,
 } from "../lib/notarization-request-details"
+import { ClientSigningStatusInstructions } from "./client-signing-status-instructions"
 import {
 	CLIENT_JURAT_UNSIGNED_BODY,
 	CLIENT_JURAT_UNSIGNED_TITLE,
@@ -135,6 +136,7 @@ export function NotarizationDocumentInfoFields({
 						{CLIENT_JURAT_UNSIGNED_BODY}
 					</JuratUnsignedReminder>
 				) : null}
+				<ClientSigningStatusInstructions />
 			</div>
 			<NotarialCategoryField
 				idPrefix={`${idPrefix}notarial`}

@@ -9,6 +9,10 @@ import {
 	createInitialNotarizationDocumentDetails,
 	type NotarizationDocumentDetails,
 } from "../lib/notarization-request-details"
+import {
+	CLIENT_SIGNING_STATUS_INSTRUCTIONS,
+	CLIENT_SIGNING_STATUS_INSTRUCTIONS_TITLE,
+} from "./client-signing-status-instructions"
 import { NotarizationRequestDetailsStep } from "./notarization-request-details-step"
 
 vi.mock("@/features/legal-templates/components/copy-request-verification-form-dialog", () => ({
@@ -49,6 +53,19 @@ describe("NotarizationRequestDetailsStep document type", () => {
 			DOCUMENT_INSTRUMENT_OPTIONS.map(option => option.label)
 		)
 		expect(screen.queryByText(/Loading your notary/i)).not.toBeInTheDocument()
+	})
+
+	it("shows the Client Signing Status instructions with the exact copy", () => {
+		render(<Harness />)
+
+		expect(screen.getByText(CLIENT_SIGNING_STATUS_INSTRUCTIONS_TITLE)).toBeInTheDocument()
+		for (const paragraph of CLIENT_SIGNING_STATUS_INSTRUCTIONS) {
+			expect(screen.getByText(paragraph)).toBeInTheDocument()
+		}
+		expect(CLIENT_SIGNING_STATUS_INSTRUCTIONS).toEqual([
+			"The Electronic Notary Public (ENP) will review your signing status and verify whether the selected document type is correct. If a correction is needed, the ENP will update the document type accordingly.",
+			"Once your payment is confirmed, the ENP may upload the corrected document for your review and signature. After signing, the document can proceed to notarization.",
+		])
 	})
 
 	it("tells the client an affidavit must be unsigned", async () => {
