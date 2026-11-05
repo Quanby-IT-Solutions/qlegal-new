@@ -388,6 +388,7 @@ export const accountingNavItems: NavItem[] = [
 	{ label: "Payments", href: "/accounting/payments" as Route },
 	{ label: "Token transactions", href: "/accounting/token-transactions" as Route },
 	{ label: "ENP Qredit usage", href: "/accounting/qredit-usage" as Route },
+	{ label: "Waive requests", href: "/accounting/waive-requests" as Route },
 	{ label: "Qredit bank transfers", href: "/accounting/qredit-bank-transfers" as Route },
 	{ label: "ENP notarial books", href: "/accounting/enp-notarial-books" as Route },
 	{ label: "QChat", href: "/accounting/messages" as Route },
