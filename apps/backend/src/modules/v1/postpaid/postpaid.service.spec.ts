@@ -1211,6 +1211,54 @@ describe("PostpaidService waive requests", () => {
 			expect.objectContaining({ approved: "false", reason: "Not eligible" })
 		)
 	})
+
+	it("lists waive requests with months derived from decidedAt", async () => {
+		const { svc } = makeService()
+		const approved = waiveRequest({
+			status: "approved",
+			decidedAt: new Date("2026-11-05T04:00:00Z"),
+			decidedByUserId: "admin-1",
+		})
+		results.push(
+			[
+				{
+					request: approved,
+					enpName: "Atty. Cruz",
+					enpEmail: "enp@test.ph",
+					entryType: "session_fee",
+					appointmentId: "apt-1",
+					ledgerCreatedAt: new Date("2026-10-10T00:00:00Z"),
+					appointmentTitle: "Deed",
+					clientName: "Juan",
+				},
+			],
+			[{ n: 1 }],
+			[{ decidedAt: new Date("2026-11-05T04:00:00Z") }, { decidedAt: new Date("2026-10-02T04:00:00Z") }]
+		)
+
+		await expect(
+			svc.adminListWaiveRequests({ status: "approved", monthKey: "2026-11", limit: 25, offset: 0 })
+		).resolves.toMatchObject({
+			total: 1,
+			months: ["2026-11", "2026-10"],
+			items: [
+				expect.objectContaining({
+					id: "wr-1",
+					status: "approved",
+					enpName: "Atty. Cruz",
+					chargeLabel: expect.any(String),
+					postpaidPhp: 100,
+				}),
+			],
+		})
+	})
+
+	it("rejects an invalid monthKey", async () => {
+		const { svc } = makeService()
+		await expect(
+			svc.adminListWaiveRequests({ monthKey: "11-2026", limit: 25, offset: 0 })
+		).rejects.toMatchObject({ code: "BAD_REQUEST" })
+	})
 })
 
 describe("PostpaidService invoice export", () => {
