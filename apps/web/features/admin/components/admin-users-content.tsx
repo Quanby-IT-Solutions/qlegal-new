@@ -19,8 +19,8 @@ import type {
 	AccountTier,
 	AdminListUsersInput,
 	AdminUser,
+	AdminUserRole,
 	AdminUserSummary,
-	UserRole,
 } from "@repo/contracts"
 
 import {
@@ -109,10 +109,11 @@ const SC_COMMISSION_STATUS_OPTIONS = [
 
 type ScCommissionStatusOption = (typeof SC_COMMISSION_STATUS_OPTIONS)[number]
 
-const ROLE_LABELS: Record<UserRole, string> = {
+const ROLE_LABELS: Record<AdminUserRole, string> = {
 	admin: "Admin",
 	super_admin: "Super Admin",
 	enp: "ENP",
+	lawyer: "Lawyer",
 	client: "Client",
 	sub_org_admin: "Sub-org admin",
 	secretary: "Secretary",
@@ -121,12 +122,12 @@ const ROLE_LABELS: Record<UserRole, string> = {
 	sales: "Sales",
 }
 
-function hasBuiltInComplianceAccess(role: UserRole): boolean {
+function hasBuiltInComplianceAccess(role: AdminUserRole): boolean {
 	return role === "admin" || role === "super_admin"
 }
 
 /** Mirrors `MFA_EXEMPT_PLATFORM_ROLES` in `@repo/auth/mfa-requirement`. */
-function isMfaExemptRole(role: UserRole): boolean {
+function isMfaExemptRole(role: AdminUserRole): boolean {
 	return role === "admin" || role === "super_admin" || role === "secretary"
 }
 
@@ -156,10 +157,11 @@ const ACCOUNT_STATUS_LABELS: Record<AccountStatusFilter, string> = {
 }
 
 function roleFilterLabelWithCount(
-	role: UserRole,
-	summary: Pick<AdminUserSummary, "enps" | "clients">
+	role: AdminUserRole,
+	summary: Pick<AdminUserSummary, "enps" | "lawyers" | "clients">
 ): string {
 	if (role === "enp") return `${ROLE_LABELS[role]} (${summary.enps})`
+	if (role === "lawyer") return `${ROLE_LABELS[role]} (${summary.lawyers ?? 0})`
 	if (role === "client") return `${ROLE_LABELS[role]} (${summary.clients})`
 	return ROLE_LABELS[role]
 }
@@ -225,7 +227,7 @@ export function AdminUsersContent() {
 
 	const [searchInput, setSearchInput] = React.useState("")
 	const [search, setSearch] = React.useState("")
-	const [roleFilter, setRoleFilter] = React.useState<UserRole | "all">("all")
+	const [roleFilter, setRoleFilter] = React.useState<AdminUserRole | "all">("all")
 	const [partnerFilter, setPartnerFilter] = React.useState<string | "all">("all")
 	const [accountTierFilter, setAccountTierFilter] = React.useState<AccountTier | "all">("all")
 	const [datePreset, setDatePreset] = React.useState<DatePreset>("all")
@@ -242,7 +244,7 @@ export function AdminUsersContent() {
 
 	const subOrgsQ = useEnpOnboardingSubOrgsQuery()
 	const subOrgs = subOrgsQ.data?.items ?? []
-	const showPartnerFilter = roleFilter === "all" || roleFilter === "enp"
+	const showPartnerFilter = roleFilter === "all" || roleFilter === "enp" || roleFilter === "lawyer"
 	const selectedPartnerLabel =
 		partnerFilter === "all"
 			? "All partners"
@@ -301,6 +303,7 @@ export function AdminUsersContent() {
 		active: summary?.active ?? 0,
 		deactivated: summary?.deactivated ?? 0,
 		enps: summary?.enps ?? 0,
+		lawyers: summary?.lawyers ?? 0,
 		clients: Math.max(summary?.clients ?? 0, visibleClientCount),
 		qlearnCertificates: summary?.qlearnCertificates ?? 0,
 		issuedToday: summary?.issuedToday ?? 0,
@@ -412,7 +415,7 @@ export function AdminUsersContent() {
 
 	return (
 		<div className="space-y-6">
-			<div className="grid gap-3 sm:grid-cols-3">
+			<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
 				<KpiTile
 					label="QLearn Certs"
 					value={kpis.qlearnCertificates}
@@ -423,9 +426,16 @@ export function AdminUsersContent() {
 				<KpiTile
 					label="ENPs"
 					value={kpis.enps}
-					helper="Active ENPs"
+					helper="Approved commission certificate"
 					icon={File01Icon}
 					tone="info"
+				/>
+				<KpiTile
+					label="Lawyers"
+					value={kpis.lawyers}
+					helper="QLearn done, no approved commission"
+					icon={Certificate01Icon}
+					tone="primary"
 				/>
 				<KpiTile
 					label="Clients"
@@ -497,12 +507,12 @@ export function AdminUsersContent() {
 								roleFilter === "all" ? "All Roles" : roleFilterLabelWithCount(roleFilter, kpis)
 							}
 							onValueChange={value => {
-								setRoleFilter(value as UserRole | "all")
+								setRoleFilter(value as AdminUserRole | "all")
 								setPage(0)
 							}}
 						>
 							<AdminUsersFilterSelectItem value="all">All Roles</AdminUsersFilterSelectItem>
-							{(Object.keys(ROLE_LABELS) as UserRole[]).map(role => (
+							{(Object.keys(ROLE_LABELS) as AdminUserRole[]).map(role => (
 								<AdminUsersFilterSelectItem key={role} value={role}>
 									{roleFilterLabelWithCount(role, kpis)}
 								</AdminUsersFilterSelectItem>
@@ -672,7 +682,8 @@ export function AdminUsersContent() {
 							{!isPending &&
 								visibleUsers.map(user => {
 									const status = userStatus(user)
-									const isEnp = user.role === "enp"
+									// Lawyers also have an ENP profile (firm, certificate columns).
+									const isEnp = user.role === "enp" || user.role === "lawyer"
 									return (
 										<TableRow key={user.id} className="align-middle">
 											<TableCell className="px-4">
@@ -1270,11 +1281,13 @@ function AdminUserActionsMenu({
 	const kycBypass = useSetUserKycBypassMutation()
 	const accountTier = useSetUserAccountTierMutation()
 	const [accountTierDraft, setAccountTierDraft] = React.useState<AccountTier>(user.accountTier)
-	const isEnp = user.role === "enp"
+	const isEnp = user.role === "enp" || user.role === "lawyer"
 	const manageAccess = canManagePlatformAccess(user)
 	const certRevoked = isCertificateRevoked(user)
 	const canPromoteEnp =
-		isSuperAdmin && user.isActive && (user.role === "client" || user.role === "enp")
+		isSuperAdmin &&
+		user.isActive &&
+		(user.role === "client" || user.role === "enp" || user.role === "lawyer")
 	const canSetAccountTier = canMutateUsers && user.isActive
 	const kycBypassed = user.kycBypass === true
 	const isBusy =
