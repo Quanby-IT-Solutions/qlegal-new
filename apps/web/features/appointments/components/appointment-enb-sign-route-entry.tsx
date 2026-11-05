@@ -146,7 +146,9 @@ export function AppointmentEnbSignRouteEntry({ appointmentId }: { appointmentId:
 	}
 
 	if (enbSigningStatus === "active") {
-		if (ienLiveUsesDoconchainPrincipalSignature) {
+		// Pure live DocOnChain: nothing left to pad-sign. Mixed meetings can still have
+		// pending pre-signed ENB rows — fall through to the pad when hasPending.
+		if (ienLiveUsesDoconchainPrincipalSignature && !hasPending) {
 			return (
 				<Card className="mx-auto max-w-lg">
 					<CardHeader>
