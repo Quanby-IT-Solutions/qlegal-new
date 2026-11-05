@@ -39,6 +39,14 @@ export function buildDirectorySearchSessionModeFilter(sessionMode: string): SQL 
 }
 
 /**
+ * ENP = Superadmin-approved commission certificate. Course-only users are Lawyers.
+ * Shared by the notarization directory and admin ENP notarial-book oversight.
+ */
+export function buildApprovedEnpFilter(): SQL {
+	return eq(enpProfiles.commissionCertificateStatus, "approved")
+}
+
+/**
  * Lawyer directory: course-completed applicants who cannot notarize yet —
  * no Superadmin-approved commission certificate, missing Roll Number / NPN, or
  * expired / SC-blocked commission.
@@ -76,7 +84,7 @@ export function buildDirectorySearchConditions(input: DirectorySearchInput): SQL
 		)
 	} else {
 		// Only Superadmin-approved commission certificates may notarize.
-		conditions.push(eq(enpProfiles.commissionCertificateStatus, "approved"))
+		conditions.push(buildApprovedEnpFilter())
 	}
 
 	if (input.purpose) {
