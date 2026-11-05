@@ -1,12 +1,11 @@
 import type { Metadata } from "next"
 
-import { PageHeader } from "@/core/components/page-header"
 import { AdminEnpNotarialBooksContent } from "@/features/admin/components/admin-enp-notarial-books-content"
 import { denyUnlessBootstrapRole } from "@/features/auth/lib/deny-unless-bootstrap-role"
 import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 
 export const metadata: Metadata = {
-	title: "ENP notarial books",
+	title: "ENP Notarial Books",
 }
 
 export default async function AdminEnpNotarialBooksPage() {
@@ -16,10 +15,6 @@ export default async function AdminEnpNotarialBooksPage() {
 
 	return (
 		<div className="space-y-6">
-			<PageHeader
-				title="ENP notarial books"
-				description="See which ENPs already submitted each monthly book, then open a ledger and export the same register they print."
-			/>
 			<AdminEnpNotarialBooksContent />
 		</div>
 	)
