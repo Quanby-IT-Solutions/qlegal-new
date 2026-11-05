@@ -12,7 +12,7 @@ describe("formatAppointmentTitleDisplay", () => {
 	})
 
 	it("strips pdf extensions from encoded names", () => {
-		expect(formatAppointmentTitleDisplay("AFFIDAVIT_OF_LOSS.pdf")).toBe("Affidavit Of Loss")
+		expect(formatAppointmentTitleDisplay("AFFIDAVIT_OF_LOSS.pdf")).toBe("Affidavit of Loss")
 	})
 
 	it("leaves normal readable titles alone", () => {

@@ -42,7 +42,7 @@ const BRAND_PILLARS = [
 		icon: Certificate01Icon,
 		label: "Trusted",
 		title: "Built on legal integrity.",
-		body: `${siteBrand.name} combines the authority of commissioned Electronic Notaries Public with deliverable and reliable technology, delivering notarizations that are valid, binding, and trusted.`,
+		body: `${siteBrand.name} combines the authority of commissioned Electronic Notaries Public with dependable, reliable technology, delivering notarizations that are valid, binding, and trusted.`,
 	},
 ] as const
 

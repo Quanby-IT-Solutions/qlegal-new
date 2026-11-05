@@ -108,7 +108,7 @@ function meetingReadyScheduleLine(quoteScheduledAt: string): string {
 }
 
 const SESSION_POLICY_TEXT =
-	"The ENP and client have a waiting time of 10 minutes after their scheduled session before the session automatically closes. A No show fee will be charged if either ENP or client does not show up during their scheduled session. You may reschedule at least one hour before your session to avoid any inconvenience for both parties."
+	"The ENP and client have a waiting time of 10 minutes after their scheduled session before the session automatically closes. A no-show fee will be charged if either ENP or client does not show up during their scheduled session. You may reschedule at least one hour before your session to avoid any inconvenience for both parties."
 
 function SessionReadyDetails({
 	appointmentLabel,
