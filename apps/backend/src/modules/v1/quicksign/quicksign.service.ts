@@ -57,6 +57,7 @@ import {
 	assertDoconchainProjectReadyForSigning,
 	generateDoconchainSignLink,
 } from "@/services/doconchain/generate-sign-link"
+import { toDoconchainPlotterUserMessage } from "@/services/doconchain/lib/doconchain-plotter-user-message"
 import { toDoconchainThrottleUserMessage } from "@/services/doconchain/lib/doconchain-throttle-user-message"
 import {
 	DocusignEsignService,
@@ -2625,7 +2626,9 @@ export class QuicksignService {
 			return { plotLink, projectUuid: activeUuid }
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
-			throwQuicksign("INVALID_STATE", `Could not open DocOnChain plotter: ${msg.slice(0, 240)}`)
+			// Raw DocOnChain status/body stays in server logs for QA/devs; never shown in the UI.
+			this.log.warn(`Could not open DocOnChain plotter (quicksign) project=${id}: ${msg.slice(0, 500)}`)
+			throwQuicksign("INVALID_STATE", toDoconchainPlotterUserMessage(msg))
 		}
 	}
 
