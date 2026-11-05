@@ -207,12 +207,12 @@ describe("generateDoconchainPlotLink", () => {
 		expect(params.has("token")).toBe(true)
 	})
 
-	it("does not mint another token after a plot-link 401", async () => {
+	it("remints once after a plot-link 401 then fails if the second attempt also 401s", async () => {
 		const { generateDoconchainPlotLink } = await import("./generate-plot-link")
 		const getAccessToken = jest.fn().mockResolvedValue("enp-token")
 		const getEditDraftProjectLink = jest
 			.fn()
-			.mockRejectedValueOnce(
+			.mockRejectedValue(
 				new Error('DC plot link 401: {"errors":[{"message":"E_UNAUTHORIZED_ACCESS"}]}')
 			)
 		const dc = {
@@ -230,9 +230,46 @@ describe("generateDoconchainPlotLink", () => {
 			})
 		).rejects.toThrow(/E_UNAUTHORIZED_ACCESS/)
 
-		expect(getAccessToken).toHaveBeenCalledTimes(1)
-		expect(dc.clearTokenCacheForEmail).not.toHaveBeenCalled()
-		expect(getEditDraftProjectLink).toHaveBeenCalledTimes(1)
+		expect(getAccessToken).toHaveBeenCalledTimes(2)
+		expect(dc.clearTokenCacheForEmail).toHaveBeenCalledTimes(1)
+		expect(getEditDraftProjectLink).toHaveBeenCalledTimes(2)
+	})
+
+	it("remints and succeeds after DocOnChain null.token plot-link 500", async () => {
+		const { generateDoconchainPlotLink } = await import("./generate-plot-link")
+		const shortLink = "https://link.doconchain.com/afterRemint"
+		const getAccessToken = jest
+			.fn()
+			.mockResolvedValueOnce("stale-token")
+			.mockResolvedValueOnce("fresh-token")
+		const getEditDraftProjectLink = jest
+			.fn()
+			.mockRejectedValueOnce(
+				new Error(
+					'DC plot link 500 {"message":"Failed to generate project link.","error":"Cannot read properties of null (reading \'token\')"}'
+				)
+			)
+			.mockResolvedValueOnce(shortLink)
+		const dc = {
+			clearTokenCacheForEmail: jest.fn(),
+			getAccessToken,
+			getEditDraftProjectLink,
+			expandDoconchainShortPlotLinkOnce: jest.fn(),
+			readProjectApiIntegrationFlag: jest.fn().mockResolvedValue(true),
+		}
+
+		const link = await generateDoconchainPlotLink(dc as never, {
+			projectUuid: "project-uuid",
+			projectOwnerEmail: "enp@example.com",
+		})
+
+		expect(link).toBe(shortLink)
+		expect(dc.clearTokenCacheForEmail).toHaveBeenCalledTimes(1)
+		expect(getAccessToken).toHaveBeenCalledTimes(2)
+		expect(getEditDraftProjectLink).toHaveBeenNthCalledWith(2, {
+			token: "fresh-token",
+			projectUuid: "project-uuid",
+		})
 	})
 })
 
@@ -294,7 +331,7 @@ describe("mintPresignedDoconchainAccessLink", () => {
 		jest.dontMock("./generate-sign-link")
 	})
 
-	it("does not open a sign link when edit-draft returns 401", async () => {
+	it("remints once on edit-draft 401 and does not fall back to a sign link", async () => {
 		jest.resetModules()
 		const generateDoconchainSignLink = jest.fn()
 		jest.doMock("./generate-sign-link", () => ({ generateDoconchainSignLink }))
@@ -319,7 +356,8 @@ describe("mintPresignedDoconchainAccessLink", () => {
 			})
 		).rejects.toThrow(/E_UNAUTHORIZED_ACCESS/)
 
-		expect(dc.clearTokenCacheForEmail).not.toHaveBeenCalled()
+		expect(dc.clearTokenCacheForEmail).toHaveBeenCalledTimes(1)
+		expect(getEditDraftProjectLink).toHaveBeenCalledTimes(2)
 		expect(generateDoconchainSignLink).not.toHaveBeenCalled()
 		jest.dontMock("./generate-sign-link")
 	})
