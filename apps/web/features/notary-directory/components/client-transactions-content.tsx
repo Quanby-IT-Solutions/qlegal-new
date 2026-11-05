@@ -332,8 +332,7 @@ export function ClientTransactionsContent({
 						<>
 							You may cancel a scheduled notarization{" "}
 							<strong>at least 4 hours before your appointment</strong>. Cancellations made less
-							than 4 hours before the schedule are not allowed. Your payment will not be refunded,
-							but it can be used for another notarization transaction.
+							than 4 hours before the schedule are not allowed.
 						</>
 					}
 				/>

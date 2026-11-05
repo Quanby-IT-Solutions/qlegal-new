@@ -45,7 +45,7 @@ export function getAppointmentStatusSummary(
 		return {
 			title: "Appointment confirmed",
 			description: appointment.confirmedAt
-				? `Confirmed ${formatAppointmentDate(appointment.confirmedAt)}.`
+				? `On ${formatAppointmentDate(appointment.confirmedAt)}.`
 				: "Your appointment is confirmed.",
 			quoteTotalPhp: null,
 			quoteNotes: null,

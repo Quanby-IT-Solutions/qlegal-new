@@ -654,11 +654,6 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 					<CardTitle>Documents</CardTitle>
 					<CardDescription>{documentsLabel} attached to this appointment.</CardDescription>
 				</CardHeader>
-				<CardContent>
-					<p className="text-muted-foreground text-sm leading-relaxed">
-						{documentsLabel} currently attached for this appointment.
-					</p>
-				</CardContent>
 			</Card>
 
 			{isClientForAppointment && appointment.enpId ? (

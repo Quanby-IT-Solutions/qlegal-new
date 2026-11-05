@@ -240,9 +240,7 @@ export function SignedContent() {
 		<div className="space-y-4">
 			<div className="bg-muted/30 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3">
 				<p className="text-muted-foreground max-w-2xl text-sm leading-relaxed">
-					View and download your notarized documents here. You can also request a certified true
-					copy from your notary when you need one; online payments for copy requests are collected
-					on this page.
+					Certified true copy requests are paid online on this page.
 				</p>
 				<VerifyDocumentLink variant="secondary">Verify a document</VerifyDocumentLink>
 			</div>
