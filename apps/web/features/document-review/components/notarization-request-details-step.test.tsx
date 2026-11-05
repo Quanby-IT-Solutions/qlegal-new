@@ -91,10 +91,26 @@ describe("NotarizationRequestDetailsStep document type", () => {
 
 		const name = screen.getByLabelText("Document type name")
 		expect(name).toBeRequired()
-		expect(screen.getByRole("alert")).toHaveTextContent("Enter the name of your document type.")
+		expect(name).toBeInvalid()
+		expect(screen.getByRole("alert")).toHaveTextContent("This field is required.")
 
 		fireEvent.change(name, { target: { value: "   " } })
-		expect(screen.getByRole("alert")).toHaveTextContent("Enter the name of your document type.")
+		expect(name).toBeInvalid()
+		expect(screen.getByRole("alert")).toHaveTextContent("This field is required.")
+	})
+
+	it("highlights every empty required field with a red border message on showErrors", () => {
+		render(<Harness showErrors />)
+
+		const purpose = screen.getByLabelText("Purpose of notarization or notarial request")
+		const documentType = screen.getByRole("combobox", { name: "Document type" })
+		expect(purpose).toBeInvalid()
+		expect(documentType).toHaveAttribute("aria-invalid", "true")
+		const alerts = screen.getAllByRole("alert")
+		expect(alerts.map(node => node.textContent)).toEqual([
+			"This field is required.",
+			"This field is required.",
+		])
 	})
 
 	it("opens the Copy Request fill-out form when Certified True Copy is selected", async () => {

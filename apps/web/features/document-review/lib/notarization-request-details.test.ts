@@ -11,6 +11,7 @@ import {
 	createInitialNotarizationRequestDetails,
 	NOTARIZATION_DOCUMENT_TYPE_OPTIONS,
 	NOTARIZATION_DOCUMENT_TYPE_OTHER_VALUE,
+	notarizationDocumentDetailsFieldErrors,
 	notarizationDocumentTypeOptionsFor,
 	notarizationDocumentTypeUnsignedInput,
 	resolveNotarizationDocumentType,
@@ -64,7 +65,7 @@ describe("notarization request document type", () => {
 		expect(resolvePersistedNotarizationDocumentType(value)).toBeNull()
 		expect(validateNotarizationRequestDetails(value)).toMatchObject({
 			valid: false,
-			errors: expect.arrayContaining(["Enter the name of your document type."]),
+			errors: expect.arrayContaining(["This field is required."]),
 		})
 	})
 
@@ -76,7 +77,10 @@ describe("notarization request document type", () => {
 			notarizationType: complete.notarizationType,
 		}
 		expect(validateNotarizationDocumentDetails(document).valid).toBe(true)
-		expect(validateNotarizationAppointment("").valid).toBe(false)
+		expect(validateNotarizationAppointment("")).toMatchObject({
+			valid: false,
+			errors: ["This field is required."],
+		})
 		expect(validateNotarizationAppointment(complete.scheduledNotarizationAt).valid).toBe(true)
 		expect(validateNotarizationAppointment("2026-10-13T08:59").errors).toEqual([
 			"Choose an appointment time that hasn't passed yet.",
@@ -148,5 +152,34 @@ describe("shared Document Type catalog (QUA-304)", () => {
 		expect(notarizationDocumentTypeOptionsFor("Affidavit of Loss")).toBe(
 			NOTARIZATION_DOCUMENT_TYPE_OPTIONS
 		)
+	})
+})
+
+describe("notarizationDocumentDetailsFieldErrors (QUA-309 / FEAT-018)", () => {
+	it("marks every empty required field", () => {
+		expect(
+			notarizationDocumentDetailsFieldErrors({
+				purposeOfNotarization: "",
+				documentTypeSelection: "",
+				customDocumentType: "",
+				notarizationType: "acknowledgment",
+			})
+		).toEqual({
+			purposeOfNotarization: "This field is required.",
+			documentTypeSelection: "This field is required.",
+		})
+	})
+
+	it("clears a field error once that field is filled", () => {
+		expect(
+			notarizationDocumentDetailsFieldErrors({
+				purposeOfNotarization: "Bank requirement",
+				documentTypeSelection: "",
+				customDocumentType: "",
+				notarizationType: "acknowledgment",
+			})
+		).toEqual({
+			documentTypeSelection: "This field is required.",
+		})
 	})
 })

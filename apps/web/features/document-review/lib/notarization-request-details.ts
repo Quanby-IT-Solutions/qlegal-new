@@ -134,30 +134,49 @@ export function notarizationDocumentTypeUnsignedInput(value: NotarizationDocumen
 	}
 }
 
-export function validateNotarizationDocumentDetails(value: NotarizationDocumentDetails): {
-	valid: boolean
-	errors: string[]
-} {
-	const errors: string[] = []
+/** Per-field messages for the Upload a Document details form (QUA-309 / FEAT-018). */
+export type NotarizationDocumentDetailsFieldErrors = {
+	purposeOfNotarization?: string
+	documentTypeSelection?: string
+	customDocumentType?: string
+}
+
+export function notarizationDocumentDetailsFieldErrors(
+	value: NotarizationDocumentDetails
+): NotarizationDocumentDetailsFieldErrors {
+	const errors: NotarizationDocumentDetailsFieldErrors = {}
 	if (!value.purposeOfNotarization.trim()) {
-		errors.push("Enter why you need this document notarized or this notarial request.")
+		errors.purposeOfNotarization = "This field is required."
 	}
 	const selection = value.documentTypeSelection.trim()
 	const isOther = selection === NOTARIZATION_DOCUMENT_TYPE_OTHER_VALUE
 	const known =
 		isOther || Boolean(findSharedDocumentType(selection)) || Boolean(legacyCategory(selection))
-	if (!selection || !known) {
-		errors.push("Select a document type. Choose Other if yours is not listed.")
+	if (!selection) {
+		errors.documentTypeSelection = "This field is required."
+	} else if (!known) {
+		errors.documentTypeSelection = "Select a document type. Choose Other if yours is not listed."
 	} else if (isOther && !value.customDocumentType.trim()) {
-		errors.push("Enter the name of your document type.")
+		errors.customDocumentType = "This field is required."
 	} else if (
 		isOther &&
 		value.customDocumentType.trim().length > NOTARIZATION_DOCUMENT_TYPE_OTHER_MAX_LENGTH
 	) {
-		errors.push(
-			`Document type name must be ${NOTARIZATION_DOCUMENT_TYPE_OTHER_MAX_LENGTH} characters or fewer.`
-		)
+		errors.customDocumentType = `Document type name must be ${NOTARIZATION_DOCUMENT_TYPE_OTHER_MAX_LENGTH} characters or fewer.`
 	}
+	return errors
+}
+
+export function validateNotarizationDocumentDetails(value: NotarizationDocumentDetails): {
+	valid: boolean
+	errors: string[]
+} {
+	const field = notarizationDocumentDetailsFieldErrors(value)
+	const errors = [
+		field.documentTypeSelection,
+		field.customDocumentType,
+		field.purposeOfNotarization,
+	].filter((message): message is string => Boolean(message))
 	return { valid: errors.length === 0, errors }
 }
 
@@ -171,7 +190,7 @@ export function validateNotarizationAppointment(scheduledNotarizationAt: string)
 		}
 		return { valid: true, errors: [] }
 	}
-	return { valid: false, errors: ["Choose a preferred appointment time."] }
+	return { valid: false, errors: ["This field is required."] }
 }
 
 export function validateNotarizationRequestDetails(value: NotarizationRequestDetails): {
