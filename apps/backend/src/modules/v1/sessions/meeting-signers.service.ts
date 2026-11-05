@@ -58,6 +58,7 @@ import {
 	isDoconchainProjectAlreadySentError,
 	mintPresignedDoconchainAccessLink,
 } from "@/services/doconchain/generate-plot-link"
+import { toDoconchainPlotterUserMessage } from "@/services/doconchain/lib/doconchain-plotter-user-message"
 import {
 	assertDoconchainProjectReadyForSigning,
 	generateDoconchainSignLink,
@@ -2337,8 +2338,12 @@ export class MeetingSignersService {
 						"Signature fields were already sent in DocOnChain. The document was marked ready for signing; refresh if the signer view does not update.",
 				})
 			}
+			// Raw DocOnChain status/body stays in server logs for QA/devs; never shown in the UI.
+			this.log.warn(
+				`Could not open DocOnChain plotter (meeting) appointment=${apt.id} document=${documentId}: ${msg.slice(0, 500)}`
+			)
 			throw new ORPCError("BAD_REQUEST", {
-				message: `Could not open DocOnChain plotter: ${msg.slice(0, 240)}`,
+				message: toDoconchainPlotterUserMessage(msg),
 			})
 		}
 	}
