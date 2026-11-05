@@ -7,8 +7,6 @@ import {
 	AppointmentSessionModeEnum,
 	BookingQuoteLineItemSchema,
 	ConsultationQuoteLineItemSchema,
-	FEE_REMARKS_REQUIRED_MESSAGE,
-	normalizeFeeRemarks,
 } from "../appointments/appointments.schema.js"
 import { EdstCountSchema } from "../appointments/edst.schema.js"
 import { HybridParticipantsSchema } from "../appointments/hybrid-participants.js"
@@ -1376,7 +1374,7 @@ const SendDocumentReviewQuoteBaseSchema = DocumentReviewRequestIdSchema.extend({
 	/** Required when consultation has no documents — stored on the review as quoteFeePhp.
 	 *  Optional when the client already set a consultation fee at upload time (backend fallback). */
 	consultationFeePhp: z.number().int().nonnegative().optional(),
-	/** Required when a consultation with no documents is quoted at ₱0. */
+	/** Optional consultation remarks. Not required for ₱0 consultation quotes. */
 	quoteFeeRemarks: z.string().trim().max(500).optional(),
 	/** Consultation only — meeting time (ISO). Defaults to the client's requested time when omitted. */
 	consultationScheduledAt: z.string().optional(),
@@ -1433,17 +1431,6 @@ function refineSendDocumentReviewQuote(
 			})
 		}
 	})
-	if (
-		value.lineItems.length === 0 &&
-		value.consultationFeePhp === 0 &&
-		!normalizeFeeRemarks(value.quoteFeeRemarks)
-	) {
-		ctx.addIssue({
-			code: "custom",
-			path: ["quoteFeeRemarks"],
-			message: FEE_REMARKS_REQUIRED_MESSAGE,
-		})
-	}
 	if (value.clientTimeDecision === "propose_another_time" && !value.reviewerProposedSlot) {
 		ctx.addIssue({
 			code: "custom",

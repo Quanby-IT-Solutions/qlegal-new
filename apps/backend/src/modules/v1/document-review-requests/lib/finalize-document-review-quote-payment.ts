@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm"
+import { and, asc, eq, inArray } from "drizzle-orm"
 
 import { CONSULTATION_DEFAULT_DURATION_MINUTES } from "@repo/contracts"
 import {
@@ -6,6 +6,7 @@ import {
 	appointments,
 	documentReviewRequestFiles,
 	documentReviewRequests,
+	fileObjects,
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
@@ -13,6 +14,7 @@ import { env } from "@/config/env.config"
 import { computeCanStart } from "@/modules/v1/appointments/lib/compute-can-start"
 
 import { activeReviewFileSql } from "./active-review-file"
+import { pairReviewFilesWithAppointmentDocuments } from "./pair-review-files-with-appointment-documents"
 import { resolveQuoteAppointmentPlaceholderSlot } from "./quote-proposed-slots"
 import {
 	resolveReviewSessionSignerSlots,
@@ -140,9 +142,9 @@ export async function tryFinalizeDocumentReviewAfterQuotePayment(
 }
 
 /**
- * Rewrite each shell document's signer seats from its review file. Pairs by position, the
- * same way the QuickSign bootstrap pairs review files with shell documents; skips when the
- * two lists differ in length, since there is then no safe pairing.
+ * Rewrite each shell document's signer seats from its review file. Pair by sha256
+ * (meeting copies share the review digest), then displayName — not list position,
+ * which swaps seats when createdAt ties or sortOrder diverges from insert order.
  */
 async function reseatQuoteShellDocuments(
 	reviewId: string,
@@ -151,6 +153,8 @@ async function reseatQuoteShellDocuments(
 ): Promise<void> {
 	const files = await db
 		.select({
+			fileObjectId: documentReviewRequestFiles.fileObjectId,
+			displayName: documentReviewRequestFiles.displayName,
 			sessionSignerSlots: documentReviewRequestFiles.sessionSignerSlots,
 			sessionSignerRoles: documentReviewRequestFiles.sessionSignerRoles,
 			expectedSessionSignerCount: documentReviewRequestFiles.expectedSessionSignerCount,
@@ -159,13 +163,32 @@ async function reseatQuoteShellDocuments(
 		.where(and(eq(documentReviewRequestFiles.reviewRequestId, reviewId), activeReviewFileSql()))
 		.orderBy(asc(documentReviewRequestFiles.sortOrder), asc(documentReviewRequestFiles.createdAt))
 	const docs = await db
-		.select({ fileObjectId: appointmentDocuments.fileObjectId })
+		.select({
+			fileObjectId: appointmentDocuments.fileObjectId,
+			displayName: appointmentDocuments.displayName,
+		})
 		.from(appointmentDocuments)
 		.where(eq(appointmentDocuments.appointmentId, appointmentId))
 		.orderBy(asc(appointmentDocuments.createdAt))
 	if (files.length === 0 || files.length !== docs.length) return
 
-	for (const [index, file] of files.entries()) {
+	const shaIds = [...new Set([...files.map(f => f.fileObjectId), ...docs.map(d => d.fileObjectId)])]
+	const shaRows =
+		shaIds.length > 0
+			? await db
+					.select({ id: fileObjects.id, sha256: fileObjects.sha256 })
+					.from(fileObjects)
+					.where(inArray(fileObjects.id, shaIds))
+			: []
+	const shaByFileId = new Map(shaRows.map(row => [row.id, row.sha256]))
+	const paired = pairReviewFilesWithAppointmentDocuments({
+		reviewFiles: files,
+		appointmentDocs: docs,
+		shaByFileId,
+	})
+	if (paired.some(row => !row.appointmentDoc)) return
+
+	for (const { review: file, appointmentDoc } of paired) {
 		const slots = resolveReviewSessionSignerSlots({
 			sessionSignerSlots: file.sessionSignerSlots,
 			sessionSignerRoles: file.sessionSignerRoles,
@@ -181,7 +204,7 @@ async function reseatQuoteShellDocuments(
 			.where(
 				and(
 					eq(appointmentDocuments.appointmentId, appointmentId),
-					eq(appointmentDocuments.fileObjectId, docs[index]!.fileObjectId)
+					eq(appointmentDocuments.fileObjectId, appointmentDoc!.fileObjectId)
 				)
 			)
 	}
