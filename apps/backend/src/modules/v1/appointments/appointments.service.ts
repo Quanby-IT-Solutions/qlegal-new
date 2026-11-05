@@ -271,8 +271,6 @@ import {
 	type BusyPeriod,
 } from "./lib/enp-open-slots"
 import { resolveAppointmentQuoteVatApplied, resolveEnpQuoteVatApplied } from "./lib/enp-quote-vat"
-import { resolveRecordingAccessUntil } from "./lib/recording-access-extension-state"
-import { RecordingAccessExtensionService } from "./recording-access-extension.service"
 import { isNotarizationActInstrumentLabel } from "./lib/known-document-instruments"
 import { assertMeetingParticipantAccess } from "./lib/meeting-participation"
 import {
@@ -290,6 +288,7 @@ import {
 	expectedMeetingChargePhp,
 	isMeetingCheckoutAmountStale,
 } from "./lib/meeting-payment-credit.utils"
+import type { MeetingBookingPaymentMethod } from "./lib/meeting-payment-gates"
 import {
 	getMeetingPaymentProvider,
 	isMeetingPaymentProviderConfigured,
@@ -297,6 +296,7 @@ import {
 	renMeetingSessionDevSimulateEnabled,
 	type MeetingPaymentProviderName,
 } from "./lib/meeting-payment-provider"
+import { resolveRecordingAccessUntil } from "./lib/recording-access-extension-state"
 import { analyzeRenLiveReschedule } from "./lib/ren-live-reschedule"
 import {
 	applyRenMeetingExtensionFee,
@@ -323,11 +323,12 @@ import { resolveAppointmentListQuoteTotalPhp } from "./lib/resolve-appointment-l
 import { resolveInstrumentDocumentType } from "./lib/resolve-instrument-document-type"
 import { resolveMeetingSessionFeeTotal } from "./lib/resolve-meeting-session-fee-total"
 import { resolveUploadLimitMbForAppointment } from "./lib/resolve-upload-limit-mb"
+import { loadReviewRequestTitleForAppointment } from "./lib/review-request-instrument-title"
 import {
 	DETAILS_REVIEW_REQUIRED_MESSAGE,
 	sessionStartBlockedByUnreviewedDetails,
 } from "./lib/session-details-review-gate"
-import { loadReviewRequestTitleForAppointment } from "./lib/review-request-instrument-title"
+import { RecordingAccessExtensionService } from "./recording-access-extension.service"
 
 // Lazy require to break circular value dependencies at module evaluation time.
 // The forwardRef closures run at DI-resolution time, after modules have finished loading.
@@ -3036,8 +3037,7 @@ export class AppointmentsService {
 				linkedAt: dateToIsoOrEpoch(r.linkedAt),
 				fileName,
 				accessUntil: dateToIsoOrEpoch(accessUntil),
-				extensionProofStatus:
-					extensionStatuses.get(`${appointmentId}:${r.fileObjectId}`) ?? null,
+				extensionProofStatus: extensionStatuses.get(`${appointmentId}:${r.fileObjectId}`) ?? null,
 			}
 			if (sizeBytes !== undefined) out.sizeBytes = sizeBytes
 			return out
@@ -3269,8 +3269,7 @@ export class AppointmentsService {
 				linkedAt: dateToIsoOrEpoch(r.linkedAt),
 				fileName,
 				accessUntil: dateToIsoOrEpoch(accessUntil),
-				extensionProofStatus:
-					extensionStatuses.get(`${r.appointmentId}:${r.fileObjectId}`) ?? null,
+				extensionProofStatus: extensionStatuses.get(`${r.appointmentId}:${r.fileObjectId}`) ?? null,
 			}
 			if (sizeBytes !== undefined) out.sizeBytes = sizeBytes
 			return out
@@ -6179,7 +6178,7 @@ export class AppointmentsService {
 	private async resolveMeetingPaymentFees(
 		appointmentId: string,
 		paymentBrandLabel?: string | null,
-		bookingPaymentMethod?: "cash" | "online" | "billed" | null,
+		bookingPaymentMethod?: MeetingBookingPaymentMethod,
 		feeMode: "card" | "tokens" = "card",
 		includeProcessingFee = true
 	): Promise<{
@@ -6299,7 +6298,7 @@ export class AppointmentsService {
 
 	private async extensionSettlementOpts(
 		appointmentId: string,
-		bookingPaymentMethod?: "cash" | "online" | "billed" | null
+		bookingPaymentMethod?: MeetingBookingPaymentMethod
 	): Promise<{
 		extensionBlocks: number
 		collectedOnlinePhp: number
@@ -6476,7 +6475,7 @@ export class AppointmentsService {
 		breakdown: MeetingFeeBreakdown,
 		intent: typeof paymentIntents.$inferSelect | null,
 		opts?: {
-			bookingPaymentMethod?: "cash" | "online" | "billed" | null
+			bookingPaymentMethod?: MeetingBookingPaymentMethod
 			appointmentStatus?: (typeof appointments.$inferSelect)["status"]
 			tokenCreditAppliedPhp?: number
 			tokenCreditAppliedTokens?: number
@@ -7046,9 +7045,7 @@ export class AppointmentsService {
 					row
 				)
 			/** Keep base quote paid, but surface the open ₱50 cash/external intent for the Payment tab. */
-			const withOpenExtensionCheckout = (
-				settled: MeetingPaymentStatus
-			): MeetingPaymentStatus => {
+			const withOpenExtensionCheckout = (settled: MeetingPaymentStatus): MeetingPaymentStatus => {
 				if (
 					!active ||
 					!isRenMeetingExtensionPayment(active.metadata) ||
@@ -8104,10 +8101,7 @@ export class AppointmentsService {
 		const feeMode = opts?.feeMode ?? "card"
 		const active = await this.findActiveMeetingPaymentIntent(appointmentId)
 		const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
-		const extension = await this.extensionSettlementOpts(
-			appointmentId,
-			row.bookingPaymentMethod
-		)
+		const extension = await this.extensionSettlementOpts(appointmentId, row.bookingPaymentMethod)
 		const tokenCreditAppliedPhp = 0
 		const tokenCreditAppliedTokens = 0
 		const previewBrand = feeMode === "tokens" ? null : paymentOptionCode?.trim() || null
@@ -8288,10 +8282,7 @@ export class AppointmentsService {
 			...this.meetingPaymentShapeContext(row, tokenCreditAppliedPhp, tokenCreditAppliedTokens),
 		}
 
-		const extension = await this.extensionSettlementOpts(
-			appointmentId,
-			row.bookingPaymentMethod
-		)
+		const extension = await this.extensionSettlementOpts(appointmentId, row.bookingPaymentMethod)
 		const existingPaid = await this.findSucceededMeetingPaymentIntent(appointmentId)
 		if (existingPaid) {
 			const shaped = this.shapeMeetingPaymentStatus(appointmentId, breakdown, existingPaid, {
@@ -8598,10 +8589,7 @@ export class AppointmentsService {
 			})
 		}
 
-		const extension = await this.extensionSettlementOpts(
-			appointmentId,
-			row.bookingPaymentMethod
-		)
+		const extension = await this.extensionSettlementOpts(appointmentId, row.bookingPaymentMethod)
 		const existingPaid = await this.findSucceededMeetingPaymentIntent(appointmentId)
 		if (existingPaid) {
 			const shaped = this.shapeMeetingPaymentStatus(appointmentId, breakdown, existingPaid, {

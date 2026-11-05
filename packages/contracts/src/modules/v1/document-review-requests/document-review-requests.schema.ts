@@ -688,6 +688,87 @@ export function applyQuotePartySigningStatuses(
 	return withPersistedPartySigningStatus({ ...details, parties })
 }
 
+/**
+ * QUA-266: one signer's confirmed status for a replaced document. Pre-signed needs the
+ * date and place on the new file; Unsigned stores neither.
+ */
+export const ReplacementSignerStatusSchema = z.object({
+	partyIndex: z.number().int().min(0),
+	signingStatus: PartySigningStatusSchema,
+	signedAt: z.string().trim().max(32).nullable().optional(),
+	signedLocation: z.string().trim().max(255).nullable().optional(),
+})
+export type ReplacementSignerStatus = z.infer<typeof ReplacementSignerStatusSchema>
+
+/** QUA-266: after payment a new version cannot change the quoted signing mode. */
+export const REPLACEMENT_CHANGES_SESSION_SIGNERS =
+	"This change affects who signs during the session. Ask your notary to send an updated quote."
+
+export const REPLACEMENT_SIGNER_STATUS_REQUIRED =
+	"Confirm whether each signer has already signed the new document."
+
+/**
+ * QUA-266: the statuses confirmed for a replaced document. Nothing carries over from the old
+ * version: every stored signer needs its own answer, and a pre-signed answer brings its own
+ * date and place. Returns the new details (null when the document has no stored signers).
+ */
+export function applyReplacementSignerStatuses(
+	details: DocumentSigningDetails | null | undefined,
+	statuses: ReadonlyArray<ReplacementSignerStatus>,
+	options: { requireUnsigned?: boolean } = {}
+): { ok: true; details: DocumentSigningDetails | null } | { ok: false; message: string } {
+	const parties = details?.parties ?? []
+	if (!details || parties.length === 0) {
+		return statuses.length === 0
+			? { ok: true, details: null }
+			: { ok: false, message: "This document has no signers to confirm." }
+	}
+	const byIndex = new Map<number, ReplacementSignerStatus>()
+	for (const status of statuses) {
+		if (byIndex.has(status.partyIndex)) {
+			return { ok: false, message: "Each signer can only be confirmed once." }
+		}
+		byIndex.set(status.partyIndex, status)
+	}
+	if (statuses.length !== parties.length || parties.some(p => !byIndex.has(p.partyIndex))) {
+		return { ok: false, message: REPLACEMENT_SIGNER_STATUS_REQUIRED }
+	}
+	const nextParties = []
+	for (const party of parties) {
+		const status = byIndex.get(party.partyIndex)!
+		if (status.signingStatus === "to_sign") {
+			nextParties.push({
+				...party,
+				signingStatus: "to_sign" as const,
+				signedAt: null,
+				signedLocation: null,
+			})
+			continue
+		}
+		if (options.requireUnsigned) {
+			return {
+				ok: false,
+				message:
+					"This document type is signed during the session, so every signer must be Unsigned.",
+			}
+		}
+		const signedAt = status.signedAt?.trim() || null
+		const signedLocation = status.signedLocation?.trim() || null
+		if (!signedAt || !/^\d{4}-\d{2}-\d{2}/.test(signedAt) || Number.isNaN(Date.parse(signedAt))) {
+			return { ok: false, message: `Enter the date ${party.name} signed the new document.` }
+		}
+		if (!signedLocation) {
+			return { ok: false, message: `Enter the place ${party.name} signed the new document.` }
+		}
+		nextParties.push({ ...party, signingStatus: "pre_signed" as const, signedAt, signedLocation })
+	}
+	const mode = nextParties.some(p => p.signingStatus === "pre_signed") ? "pre_signed" : "live"
+	return {
+		ok: true,
+		details: withPersistedPartySigningStatus({ ...details, mode, parties: nextParties }),
+	}
+}
+
 /** Per-signer modes are kept only on a hybrid document. */
 export function withPersistedAppearanceModes(
 	details: DocumentSigningDetails
@@ -1478,6 +1559,8 @@ export const ReplaceDocumentReviewFileSchema = DocumentReviewRequestIdSchema.ext
 	previousFileObjectId: z.string().min(1),
 	fileObjectId: z.string().min(1),
 	displayName: z.string().max(255).optional(),
+	/** QUA-266: Pre-signed or Unsigned for every signer of the new file. */
+	signerStatuses: z.array(ReplacementSignerStatusSchema).max(20).optional(),
 })
 
 /** Client or assigned ENP uploads a new version of one document; the newest version is what gets signed. */
@@ -1486,6 +1569,8 @@ export const UploadDocumentReviewFileVersionSchema = DocumentReviewRequestIdSche
 	documentKey: z.string().min(1),
 	fileObjectId: z.string().min(1),
 	displayName: z.string().max(255).optional(),
+	/** QUA-266: Pre-signed or Unsigned for every signer of the new version. */
+	signerStatuses: z.array(ReplacementSignerStatusSchema).max(20).optional(),
 })
 
 /** Assigned ENP soft-removes one document. The stored file is kept. */

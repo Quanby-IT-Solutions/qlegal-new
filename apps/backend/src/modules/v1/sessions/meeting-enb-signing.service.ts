@@ -752,6 +752,8 @@ export class MeetingEnbSigningService {
 			| "oath_affirmation"
 			| "copy_certification"
 			| "signature_witnessing"
+			| "inspection_request"
+			| "reproduction_request"
 			| null
 	}): Promise<string> {
 		const [attestation] = await db
@@ -2131,6 +2133,8 @@ export class MeetingEnbSigningService {
 			| "oath_affirmation"
 			| "copy_certification"
 			| "signature_witnessing"
+			| "inspection_request"
+			| "reproduction_request"
 			| null
 			| undefined
 	): string {

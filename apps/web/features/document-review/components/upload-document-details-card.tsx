@@ -259,6 +259,84 @@ function signingTypeOptions(isUploader: boolean) {
 				},
 			] as const)
 }
+export type SignerSigningStatusValue = {
+	signingType: "pre_signed" | "to_sign" | null
+	signedAt: string
+	signedLocation: string
+}
+
+/**
+ * "Have you already signed this document?" for one signer, with the date and place shown
+ * only for pre-signed. Shared by the upload wizard and the replace flows (QUA-266).
+ */
+export function SignerSigningStatusFields({
+	idPrefix,
+	isUploader,
+	value,
+	onChange,
+	disabled,
+	unsignedOnly = false,
+	errors = {},
+}: {
+	/** Prefix for the date and place input ids; must be unique per signer. */
+	idPrefix: string
+	isUploader: boolean
+	value: SignerSigningStatusValue
+	onChange: (patch: Partial<SignerSigningStatusValue>) => void
+	disabled?: boolean
+	/** Jurat document types are signed during the session. */
+	unsignedOnly?: boolean
+	errors?: { signingType?: string; signedAt?: string; signedLocation?: string }
+}) {
+	return (
+		<>
+			{unsignedOnly ? null : (
+				<ChoiceGroup
+					label={
+						isUploader
+							? "Have you already signed this document?"
+							: "Has this person already signed the document?"
+					}
+					value={value.signingType}
+					options={signingTypeOptions(isUploader)}
+					onChange={signingType =>
+						onChange(
+							signingType === "to_sign"
+								? { signingType, signedAt: "", signedLocation: "" }
+								: { signingType }
+						)
+					}
+					disabled={disabled}
+					error={errors.signingType}
+				/>
+			)}
+			{value.signingType === "pre_signed" ? (
+				<div className="grid gap-3 sm:grid-cols-2">
+					<TextField
+						id={`${idPrefix}signed-at`}
+						label="Date signed"
+						helper="The date on the signature."
+						type="date"
+						value={value.signedAt}
+						onChange={signedAt => onChange({ signedAt })}
+						disabled={disabled}
+						error={errors.signedAt}
+					/>
+					<TextField
+						id={`${idPrefix}signed-location`}
+						label="Place signed"
+						helper="City or municipality where it was signed."
+						value={value.signedLocation}
+						onChange={signedLocation => onChange({ signedLocation })}
+						disabled={disabled}
+						error={errors.signedLocation}
+					/>
+				</div>
+			) : null}
+		</>
+	)
+}
+
 function capacityOptions(isUploader: boolean) {
 	return isUploader
 		? ([
@@ -441,49 +519,19 @@ function SignerFields({
 					error={at("capacity")}
 				/>
 			) : null}
-			{unsignedOnly ? null : (
-				<ChoiceGroup
-					label={
-						signer.isUploader
-							? "Have you already signed this document?"
-							: "Has this person already signed the document?"
-					}
-					value={signer.signingType}
-					options={signingTypeOptions(signer.isUploader)}
-					onChange={signingType =>
-						onChange(
-							signingType === "to_sign"
-								? { signingType, signedAt: "", signedLocation: "" }
-								: { signingType }
-						)
-					}
-					disabled={disabled}
-					error={at("signingType")}
-				/>
-			)}
-			{signer.signingType === "pre_signed" ? (
-				<div className="grid gap-3 sm:grid-cols-2">
-					<TextField
-						id={id("signed-at")}
-						label="Date signed"
-						helper="The date on the signature."
-						type="date"
-						value={signer.signedAt}
-						onChange={signedAt => onChange({ signedAt })}
-						disabled={disabled}
-						error={at("signedAt")}
-					/>
-					<TextField
-						id={id("signed-location")}
-						label="Place signed"
-						helper="City or municipality where it was signed."
-						value={signer.signedLocation}
-						onChange={signedLocation => onChange({ signedLocation })}
-						disabled={disabled}
-						error={at("signedLocation")}
-					/>
-				</div>
-			) : null}
+			<SignerSigningStatusFields
+				idPrefix={id("")}
+				isUploader={signer.isUploader}
+				value={signer}
+				onChange={onChange}
+				disabled={disabled}
+				unsignedOnly={unsignedOnly}
+				errors={{
+					signingType: at("signingType"),
+					signedAt: at("signedAt"),
+					signedLocation: at("signedLocation"),
+				}}
+			/>
 			{multiple && mode === "hybrid" ? (
 				<ChoiceGroup
 					label="How will this signer join?"
