@@ -191,8 +191,8 @@ import {
 	HYBRID_QUOTE_PAYMENT_IN_FLIGHT_MESSAGE,
 } from "./lib/hybrid-setup-payment-gate"
 import { loadActiveIenSigningByReviewId } from "./lib/load-active-ien-signing.js"
-import { assertPartySigningStatuses } from "./lib/party-signing-status"
 import { pairReviewFilesWithAppointmentDocuments } from "./lib/pair-review-files-with-appointment-documents"
+import { assertPartySigningStatuses } from "./lib/party-signing-status"
 import { persistedPhDocumentTypeForUploadFile } from "./lib/persist-ph-document-type"
 import { isVisibleInPersonalWorkspace } from "./lib/personal-workspace-visibility.js"
 import {
@@ -7340,17 +7340,35 @@ export class DocumentReviewRequestsService {
 			enpUserId: string
 		}
 	): Promise<AcceptDocumentReviewQuoteResponse> {
-		if (args.feeTotal <= 0) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Consultation quotes require a fee before the session can be confirmed",
-			})
-		}
-		const quoteAppointmentId = await this.ensureQuoteAppointmentForRow(row, args.selectedSlot)
-		const [apt] = await db
+		const zeroFee = args.feeTotal <= 0
+		const quoteAppointmentId = await this.ensureQuoteAppointmentForRow(
+			row,
+			args.selectedSlot,
+			zeroFee ? { allowZeroFee: true } : undefined
+		)
+		let [apt] = await db
 			.select()
 			.from(appointments)
 			.where(eq(appointments.id, quoteAppointmentId))
 			.limit(1)
+		if (zeroFee && apt && apt.status !== "confirmed") {
+			// ₱0 consultation (fee waived): nothing is due, so confirm without a payment step.
+			const confirmedAt = new Date()
+			;[apt] = await db
+				.update(appointments)
+				.set({
+					status: "confirmed",
+					canStart: true,
+					scheduledAt: args.scheduledAt,
+					appointmentPurpose: "consultation",
+					bookingPaymentMethod: "waived",
+					quotePaymentChannel: "waived",
+					confirmedAt,
+					updatedAt: confirmedAt,
+				})
+				.where(eq(appointments.id, quoteAppointmentId))
+				.returning()
+		}
 		if (!apt || apt.status !== "confirmed") {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Complete payment before accepting this quote",

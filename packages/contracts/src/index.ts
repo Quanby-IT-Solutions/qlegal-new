@@ -1314,6 +1314,13 @@ export {
 	instrumentNameRequiresUnsigned,
 	refinePhDocumentTypeSelection,
 } from "./modules/v1/shared/ph-notarial-document-type.js"
+export {
+	SHARED_DOCUMENT_TYPE_NAMES,
+	SHARED_DOCUMENT_TYPES,
+	findSharedDocumentType,
+	persistedFieldsForSharedDocumentType,
+} from "./modules/v1/shared/shared-document-types.js"
+export type { SharedDocumentTypeName } from "./modules/v1/shared/shared-document-types.js"
 export type {
 	PhDocumentTypeSelectionInput,
 	PhNotarialDocumentType,

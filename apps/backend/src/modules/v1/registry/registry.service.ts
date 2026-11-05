@@ -24,6 +24,7 @@ import {
 	sql,
 } from "drizzle-orm"
 // lt already imported
+import { buildApprovedEnpFilter } from "../appointments/lib/directory-search-filters"
 import type { Response } from "express"
 
 import {
@@ -1867,7 +1868,13 @@ export class RegistryService {
 			})
 			.from(enpProfiles)
 			.innerJoin(users, eq(users.id, enpProfiles.userId))
-			.where(inArray(enpProfiles.userId, ids))
+			.where(
+				and(
+					inArray(enpProfiles.userId, ids),
+					buildApprovedEnpFilter(),
+					isNull(users.deletedAt)
+				)
+			)
 
 		return enps
 			.map(enp => ({
@@ -1910,7 +1917,8 @@ export class RegistryService {
 					notaryAddress: enpProfiles.notaryAddress,
 				})
 				.from(enpProfiles)
-				.innerJoin(users, eq(users.id, enpProfiles.userId)),
+				.innerJoin(users, eq(users.id, enpProfiles.userId))
+				.where(and(buildApprovedEnpFilter(), isNull(users.deletedAt))),
 			db
 				.select({
 					enpUserId: enpMonthlyNotarialBookSubmissions.enpUserId,

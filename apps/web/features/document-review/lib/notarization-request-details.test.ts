@@ -1,7 +1,18 @@
 import { describe, expect, it } from "vitest"
 
+import { documentTypeRequiresUnsigned } from "@repo/contracts"
+
+import {
+	DOCUMENT_INSTRUMENT_OPTIONS,
+	DOCUMENT_INSTRUMENT_OTHER_VALUE,
+} from "@/features/legal-templates/lib/document-instrument-options"
+
 import {
 	createInitialNotarizationRequestDetails,
+	NOTARIZATION_DOCUMENT_TYPE_OPTIONS,
+	NOTARIZATION_DOCUMENT_TYPE_OTHER_VALUE,
+	notarizationDocumentTypeOptionsFor,
+	notarizationDocumentTypeUnsignedInput,
 	resolveNotarizationDocumentType,
 	resolvePersistedNotarizationDocumentType,
 	validateNotarizationAppointment,
@@ -96,6 +107,46 @@ describe("notarization request document type", () => {
 		}
 		expect(validateNotarizationDocumentDetails(value).errors).toContain(
 			"Document type name must be 120 characters or fewer."
+		)
+	})
+})
+
+describe("shared Document Type catalog (QUA-304)", () => {
+	it("offers the same names as the ENP Send quote list", () => {
+		const enpNames = DOCUMENT_INSTRUMENT_OPTIONS.filter(
+			o => o.value !== DOCUMENT_INSTRUMENT_OTHER_VALUE
+		).map(o => o.label)
+		const clientNames = NOTARIZATION_DOCUMENT_TYPE_OPTIONS.filter(
+			o => o.value !== NOTARIZATION_DOCUMENT_TYPE_OTHER_VALUE
+		).map(o => o.label)
+		expect(clientNames).toEqual(enpNames)
+		expect(clientNames).toContain("Omnibus Sworn Statement")
+	})
+
+	it("persists a catalog name with its mapped category", () => {
+		const value = { ...complete, documentTypeSelection: "Affidavit of Loss" }
+		expect(resolvePersistedNotarizationDocumentType(value)).toEqual({
+			phDocumentType: "affidavit",
+			documentType: "Affidavit of Loss",
+		})
+		expect(validateNotarizationDocumentDetails(value).valid).toBe(true)
+		expect(documentTypeRequiresUnsigned(notarizationDocumentTypeUnsignedInput(value))).toBe(true)
+	})
+
+	it("does not flag non-jurat catalog names as must-be-unsigned", () => {
+		const value = { ...complete, documentTypeSelection: "Special Power of Attorney" }
+		expect(documentTypeRequiresUnsigned(notarizationDocumentTypeUnsignedInput(value))).toBe(false)
+	})
+
+	it("keeps a legacy broad category visible and valid", () => {
+		const value = { ...complete, documentTypeSelection: "certification_sworn_declaration" }
+		expect(notarizationDocumentTypeOptionsFor(value.documentTypeSelection)).toContainEqual(
+			expect.objectContaining({ value: "certification_sworn_declaration" })
+		)
+		expect(validateNotarizationDocumentDetails(value).valid).toBe(true)
+		expect(documentTypeRequiresUnsigned(notarizationDocumentTypeUnsignedInput(value))).toBe(true)
+		expect(notarizationDocumentTypeOptionsFor("Affidavit of Loss")).toBe(
+			NOTARIZATION_DOCUMENT_TYPE_OPTIONS
 		)
 	})
 })

@@ -165,7 +165,7 @@ async function fillDocumentInfo(user: ReturnType<typeof userEvent.setup>, index 
 		}
 	)
 	await user.click(screen.getAllByRole("combobox", { name: "Document type" })[index]!)
-	await user.click(await screen.findByRole("option", { name: "Other (free text)" }))
+	await user.click(await screen.findByRole("option", { name: "Other" }))
 	fireEvent.change(screen.getAllByLabelText("Document type name")[index]!, {
 		target: { value: "Deed of Sale" },
 	})

@@ -61,6 +61,7 @@ import { prepareHybridParticipantsForSubmit } from "../lib/hybrid-participants-s
 import {
 	createInitialNotarizationDocumentDetails,
 	createInitialNotarizationRequestDetails,
+	notarizationDocumentTypeUnsignedInput,
 	resolvePersistedNotarizationDocumentType,
 	validateNotarizationAppointment,
 	validateNotarizationDocumentDetails,
@@ -459,10 +460,7 @@ export function PrincipalUploadDocumentForm({
 		const details = notarizationDetailsFor(doc.fileObjectId)
 		draftErrorsByFile[doc.fileObjectId] = validateUploadDocumentDraft(draftFor(doc.fileObjectId), {
 			uploaderEmail: profile?.email,
-			requireUnsigned: documentTypeRequiresUnsigned({
-				phDocumentType: details.documentTypeSelection,
-				documentType: details.documentTypeSelection === "other" ? details.customDocumentType : "",
-			}),
+			requireUnsigned: documentTypeRequiresUnsigned(notarizationDocumentTypeUnsignedInput(details)),
 		})
 	}
 

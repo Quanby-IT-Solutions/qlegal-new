@@ -64,3 +64,83 @@ export async function reviewFileSigningModeForAppointmentFile(
 
 	return { mode: null, mixed: true }
 }
+
+type ReviewSigningParty = {
+	partyIndex?: number
+	email?: string | null
+	signingStatus?: string | null
+}
+
+/**
+ * QUA-297: signers still marked Unsigned (`to_sign`) on a pre-signed meeting file.
+ * A pre-signed file can mix statuses (QUA-266 replace dialog, FEAT-033 upload). Those parties
+ * must still sign on DocOnChain. Party 0 is the booking client; others match by email.
+ */
+export function toSignUserIdsFromSigningDetails(
+	details: unknown,
+	args: { clientUserId: string | null; emailByUserId: Map<string, string> }
+): Set<string> {
+	const result = new Set<string>()
+	const parties = (details as { parties?: ReviewSigningParty[] } | null)?.parties
+	if (!Array.isArray(parties)) return result
+	const userIdByEmail = new Map<string, string>()
+	for (const [userId, email] of args.emailByUserId) {
+		userIdByEmail.set(email.trim().toLowerCase(), userId)
+	}
+	parties.forEach((party, index) => {
+		if (party?.signingStatus !== "to_sign") return
+		const partyIndex = typeof party.partyIndex === "number" ? party.partyIndex : index
+		if (partyIndex === 0 && args.clientUserId) {
+			result.add(args.clientUserId)
+			return
+		}
+		const email = party.email?.trim().toLowerCase()
+		const userId = email ? userIdByEmail.get(email) : undefined
+		if (userId) result.add(userId)
+	})
+	return result
+}
+
+/** The active review file's signing details for one meeting file (matched by id, then sha256). */
+export async function reviewFileSigningDetailsForAppointmentFile(
+	appointmentId: string,
+	fileObjectId: string
+): Promise<unknown> {
+	const files = await db
+		.select({
+			fileObjectId: documentReviewRequestFiles.fileObjectId,
+			clientSigningDetails: documentReviewRequestFiles.clientSigningDetails,
+		})
+		.from(documentReviewRequestFiles)
+		.innerJoin(
+			documentReviewRequests,
+			eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
+		)
+		.where(
+			and(eq(documentReviewRequests.approvedAppointmentId, appointmentId), activeReviewFileSql())
+		)
+	if (files.length === 0) return null
+	const direct = files.find(f => f.fileObjectId === fileObjectId)
+	if (direct) return direct.clientSigningDetails ?? null
+	const [target] = await db
+		.select({ sha256: fileObjects.sha256 })
+		.from(fileObjects)
+		.where(eq(fileObjects.id, fileObjectId))
+		.limit(1)
+	if (target?.sha256) {
+		const sources = await db
+			.select({ id: fileObjects.id, sha256: fileObjects.sha256 })
+			.from(fileObjects)
+			.where(
+				inArray(
+					fileObjects.id,
+					files.map(f => f.fileObjectId)
+				)
+			)
+		const match = files.find(
+			f => sources.find(s => s.id === f.fileObjectId)?.sha256 === target.sha256
+		)
+		if (match) return match.clientSigningDetails ?? null
+	}
+	return files.length === 1 ? (files[0]!.clientSigningDetails ?? null) : null
+}

@@ -4,6 +4,7 @@ import { PgDialect } from "drizzle-orm/pg-core"
 import type { DirectorySearchInput } from "@repo/contracts"
 
 import {
+	buildApprovedEnpFilter,
 	buildDirectoryFirmScopeClause,
 	buildDirectoryKindSelect,
 	buildDirectorySearchSessionModeFilter,
@@ -203,5 +204,11 @@ describe("directory firm audience", () => {
 		expect(firm.inlined).toContain("firm_sub_org_id")
 		expect(firm.inlined).toContain("sub_org_id")
 		expect(firm.inlined).toContain("firm")
+	})
+
+	it("buildApprovedEnpFilter only matches an approved commission certificate", () => {
+		const { inlined } = render(buildApprovedEnpFilter())
+		expect(inlined).toBe(`"enp_profiles"."commission_certificate_status" = 'approved'`)
+		expect(inlined).not.toContain("certified")
 	})
 })
