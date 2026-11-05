@@ -48,7 +48,6 @@ import { cn } from "@/core/lib/utils"
 import { orpcClient } from "@/services/orpc/client"
 import {
 	useAdminEnpNotarialBookQuery,
-	useAdminEnpNotarialBooksQuery,
 	useAdminMonthlyBookSubmissionsQuery,
 } from "@/features/admin/api/admin-enp-notarial-books.hooks"
 import {
@@ -297,8 +296,12 @@ function SortableHead({
 }
 
 export function AdminEnpNotarialBooksContent() {
-	const booksQ = useAdminEnpNotarialBooksQuery()
 	const [enpUserId, setEnpUserId] = React.useState("")
+	const [selectedLedgerMeta, setSelectedLedgerMeta] = React.useState<{
+		name: string
+		commissionNumber: string | null
+		location: string | null
+	} | null>(null)
 	const bookQ = useAdminEnpNotarialBookQuery(enpUserId)
 
 	const defaultMonth = React.useMemo(() => shiftBookYearKey(currentBookYearKey(), -1), [])
@@ -316,7 +319,6 @@ export function AdminEnpNotarialBooksContent() {
 	const [includeEntryDetails, setIncludeEntryDetails] = React.useState(false)
 	const [exporting, setExporting] = React.useState(false)
 
-	const books = booksQ.data ?? []
 	const submissions = React.useMemo(() => submissionsQ.data ?? [], [submissionsQ.data])
 
 	React.useEffect(() => {
@@ -374,6 +376,11 @@ export function AdminEnpNotarialBooksContent() {
 		setLedgerBookKey(prev => {
 			if (!enpChanged && prev && ledgerBookOptions.some(option => option.value === prev)) {
 				return prev
+			}
+			// Prefer the oversight submission month; if that month has no entries, first month with entries.
+			const submissionOption = ledgerBookOptions.find(option => option.value === submissionMonth)
+			if (submissionOption && submissionOption.entryCount > 0) {
+				return submissionMonth
 			}
 			const withEntries = ledgerBookOptions.filter(option => option.entryCount > 0)
 			return withEntries[0]?.value ?? submissionMonth
@@ -452,11 +459,22 @@ export function AdminEnpNotarialBooksContent() {
 
 	const viewBook = React.useCallback((row: AdminMonthlyBookSubmission) => {
 		setEnpUserId(row.enpUserId)
+		setSelectedLedgerMeta({
+			name: row.name,
+			commissionNumber: row.commissionNumber,
+			location: row.location,
+		})
 		requestAnimationFrame(() => {
 			document
 				.getElementById("admin-enb-ledger")
 				?.scrollIntoView({ behavior: "smooth", block: "start" })
 		})
+	}, [])
+
+	const closeLedger = React.useCallback(() => {
+		setEnpUserId("")
+		setSelectedLedgerMeta(null)
+		setLedgerBookKey(null)
 	}, [])
 
 	const loadEntryDetails = React.useCallback(
@@ -962,13 +980,6 @@ export function AdminEnpNotarialBooksContent() {
 																	</DropdownMenuTrigger>
 																	<DropdownMenuContent align="end">
 																		<DropdownMenuItem
-																			onClick={() => {
-																				viewBook(row)
-																			}}
-																		>
-																			Open ledger
-																		</DropdownMenuItem>
-																		<DropdownMenuItem
 																			onClick={async () => {
 																				const text = row.commissionNumber ?? row.enpUserId
 																				try {
@@ -1086,150 +1097,152 @@ export function AdminEnpNotarialBooksContent() {
 				</div>
 			</section>
 
-			<section id="admin-enb-ledger" className="scroll-mt-6 space-y-4">
-				<div>
-					<h2 className="text-base font-semibold">Open a notarial book</h2>
-					<p className="text-muted-foreground text-sm">
-						Inspect an ENP&apos;s ledger and export the same register they print.
-					</p>
-				</div>
-				<div className="flex flex-wrap items-end justify-between gap-3">
-					<div className="flex w-full max-w-3xl flex-wrap items-end gap-3">
-						<div className="grid min-w-[16rem] flex-1 gap-1.5">
-							<label className="text-sm font-medium" htmlFor="enp-book-select">
-								Electronic notary
-							</label>
-							<Select
-								value={enpUserId || null}
-								onValueChange={value => setEnpUserId(value ?? "")}
-								disabled={booksQ.isLoading || books.length === 0}
-							>
-								<SelectTrigger id="enp-book-select" className="w-full">
-									<SelectValue>
-										{(value: string | null) => {
-											const book = books.find(item => item.enpUserId === value)
-											if (!book) {
-												return booksQ.isLoading ? "Loading notaries…" : "Select an ENP"
-											}
-											return `${book.name}${book.commissionNumber ? ` · ${book.commissionNumber}` : ""} (${book.actCount})`
-										}}
-									</SelectValue>
-								</SelectTrigger>
-								<SelectContent>
-									{books.map(book => (
-										<SelectItem key={book.enpUserId} value={book.enpUserId}>
-											{book.name}
-											{book.commissionNumber ? ` · ${book.commissionNumber}` : ""} ({book.actCount})
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
+			{enpUserId ? (
+				<section id="admin-enb-ledger" className="scroll-mt-6 space-y-4">
+					<div className="overflow-hidden rounded-xl border border-border bg-card">
+						<div className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-4 py-3.5">
+							<div className="min-w-0 space-y-1">
+								<h2 className="text-base font-semibold text-foreground">
+									{selectedLedgerMeta?.name ??
+										bookQ.data?.profile.name ??
+										"Notarial book"}
+								</h2>
+								<p className="text-muted-foreground text-sm">
+									{[
+										selectedLedgerMeta?.commissionNumber ??
+											bookQ.data?.profile.commissionNumber,
+										selectedLedgerMeta?.location,
+									]
+										.filter(Boolean)
+										.join(" · ") || "—"}
+								</p>
+							</div>
+							<Button type="button" variant="ghost" size="sm" onClick={closeLedger}>
+								Close
+							</Button>
 						</div>
-						<div className="grid min-w-[14rem] flex-1 gap-1.5">
-							<label className="text-sm font-medium" htmlFor="enp-ledger-book-select">
-								Book (1–12)
-							</label>
-							<Select
-								value={ledgerBookKey}
-								onValueChange={value => {
-									if (value) setLedgerBookKey(value as BookYearKey)
-								}}
-								disabled={!bookQ.data}
+
+						<div className="flex flex-wrap items-end justify-between gap-3 border-b border-border px-4 py-3">
+							<div className="grid min-w-[14rem] flex-1 gap-1.5">
+								<label className="text-sm font-medium text-foreground" htmlFor="enp-ledger-book-select">
+									Book
+								</label>
+								<p className="text-muted-foreground text-xs">
+									Same register the ENP prints.
+								</p>
+								<Select
+									value={ledgerBookKey}
+									onValueChange={value => {
+										if (value) setLedgerBookKey(value as BookYearKey)
+									}}
+									disabled={!bookQ.data || bookQ.isLoading}
+								>
+									<SelectTrigger id="enp-ledger-book-select" className="w-full max-w-sm">
+										<SelectValue>
+											{(value: string | null) => {
+												if (!value) {
+													return bookQ.isLoading
+														? "Loading books…"
+														: bookQ.data
+															? "Select a monthly book"
+															: "—"
+												}
+												const option = ledgerBookOptions.find(item => item.value === value)
+												return option?.label ?? labelForBookYearKey(value as BookYearKey)
+											}}
+										</SelectValue>
+									</SelectTrigger>
+									<SelectContent>
+										{ledgerBookOptions.map(option => (
+											<SelectItem key={option.value} value={option.value}>
+												{option.label}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+							</div>
+							<Button
+								type="button"
+								onClick={handleExportLedger}
+								disabled={
+									bookQ.isLoading || bookQ.isError || !bookQ.data || ledgerRows.length === 0
+								}
 							>
-								<SelectTrigger id="enp-ledger-book-select" className="w-full">
-									<SelectValue>
-										{(value: string | null) => {
-											if (!value)
-												return bookQ.data ? "Select a monthly book" : "Select an ENP first"
-											const option = ledgerBookOptions.find(item => item.value === value)
-											return option?.label ?? labelForBookYearKey(value as BookYearKey)
-										}}
-									</SelectValue>
-								</SelectTrigger>
-								<SelectContent>
-									{ledgerBookOptions.map(option => (
-										<SelectItem key={option.value} value={option.value}>
-											{option.label}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
+								Export ledger
+							</Button>
+						</div>
+
+						<div className="space-y-3 px-4 py-4">
+							{bookQ.isLoading ? (
+								<p className="text-muted-foreground text-sm">Loading the book…</p>
+							) : null}
+							{bookQ.isError ? (
+								<div className="flex flex-wrap items-center gap-3">
+									<p className="text-destructive text-sm">
+										Could not load this notarial book.
+									</p>
+									<Button
+										type="button"
+										variant="outline"
+										size="sm"
+										onClick={() => void bookQ.refetch()}
+									>
+										Retry
+									</Button>
+								</div>
+							) : null}
+
+							{bookQ.data ? (
+								<div className="space-y-2">
+									<p className="text-muted-foreground text-sm">
+										{ledgerRows.length} {ledgerRows.length === 1 ? "entry" : "entries"} in{" "}
+										{bookQ.data.profile.name}
+										&apos;s {ledgerBookKey ? labelForBookYearKey(ledgerBookKey) : "book"}.
+										Pending reservations stay out of this list and out of the export.
+									</p>
+									<div className="overflow-x-auto rounded-lg border border-border">
+										<Table>
+											<TableHeader>
+												<TableRow>
+													<TableHead>Doc No.</TableHead>
+													<TableHead>Date</TableHead>
+													<TableHead>Document</TableHead>
+													<TableHead>Principal</TableHead>
+													<TableHead>Fee</TableHead>
+													<TableHead>Status</TableHead>
+												</TableRow>
+											</TableHeader>
+											<TableBody>
+												{ledgerRows.length === 0 ? (
+													<TableRow>
+														<TableCell colSpan={6} className="text-muted-foreground">
+															This book has no entries to export.
+														</TableCell>
+													</TableRow>
+												) : (
+													ledgerRows.map(act => (
+														<TableRow key={act.id}>
+															<TableCell>{displayDocNo(act)}</TableCell>
+															<TableCell>{act.date}</TableCell>
+															<TableCell>{act.documentTitle}</TableCell>
+															<TableCell>
+																{act.principals.map(principal => principal.name).join(", ") ||
+																	"—"}
+															</TableCell>
+															<TableCell>{formatFee(act)}</TableCell>
+															<TableCell>{bookStatus(act)}</TableCell>
+														</TableRow>
+													))
+												)}
+											</TableBody>
+										</Table>
+									</div>
+								</div>
+							) : null}
 						</div>
 					</div>
-					<Button
-						type="button"
-						onClick={handleExportLedger}
-						disabled={!bookQ.data || ledgerRows.length === 0}
-					>
-						Export ledger
-					</Button>
-				</div>
-
-				{booksQ.isError ? (
-					<p className="text-destructive text-sm">
-						Could not load the ENP list.
-						{booksQ.error instanceof Error && booksQ.error.message
-							? ` ${booksQ.error.message}`
-							: ""}
-					</p>
-				) : null}
-				{booksQ.isSuccess && books.length === 0 ? (
-					<p className="text-muted-foreground text-sm">No ENP notarial books yet.</p>
-				) : null}
-				{bookQ.isLoading ? (
-					<p className="text-muted-foreground text-sm">Loading the book…</p>
-				) : null}
-				{bookQ.isError ? (
-					<p className="text-destructive text-sm">Could not load this notarial book.</p>
-				) : null}
-
-				{bookQ.data ? (
-					<div className="space-y-2">
-						<p className="text-muted-foreground text-sm">
-							{ledgerRows.length} {ledgerRows.length === 1 ? "entry" : "entries"} in{" "}
-							{bookQ.data.profile.name}
-							&apos;s {ledgerBookKey ? labelForBookYearKey(ledgerBookKey) : "book"}. Pending
-							reservations stay out of this list and out of the export.
-						</p>
-						<div className="overflow-x-auto rounded-lg border">
-							<Table>
-								<TableHeader>
-									<TableRow>
-										<TableHead>Doc No.</TableHead>
-										<TableHead>Date</TableHead>
-										<TableHead>Document</TableHead>
-										<TableHead>Principal</TableHead>
-										<TableHead>Fee</TableHead>
-										<TableHead>Status</TableHead>
-									</TableRow>
-								</TableHeader>
-								<TableBody>
-									{ledgerRows.length === 0 ? (
-										<TableRow>
-											<TableCell colSpan={6} className="text-muted-foreground">
-												This book has no entries to export.
-											</TableCell>
-										</TableRow>
-									) : (
-										ledgerRows.map(act => (
-											<TableRow key={act.id}>
-												<TableCell>{displayDocNo(act)}</TableCell>
-												<TableCell>{act.date}</TableCell>
-												<TableCell>{act.documentTitle}</TableCell>
-												<TableCell>
-													{act.principals.map(principal => principal.name).join(", ") || "—"}
-												</TableCell>
-												<TableCell>{formatFee(act)}</TableCell>
-												<TableCell>{bookStatus(act)}</TableCell>
-											</TableRow>
-										))
-									)}
-								</TableBody>
-							</Table>
-						</div>
-					</div>
-				) : null}
-			</section>
+				</section>
+			) : null}
 
 			<Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>
 				<SheetContent side="bottom" className="max-h-[85vh] overflow-y-auto sm:max-w-none">
