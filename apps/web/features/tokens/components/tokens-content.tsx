@@ -601,6 +601,11 @@ export function TokensContent({
 												</li>
 											)}
 											<li>
+												<span className="text-foreground font-medium">Free Qredits</span> are
+												shared across your personal and firm workspaces and are spent before
+												purchased Qredits.
+											</li>
+											<li>
 												When a notarization session ends, you are charged{" "}
 												<span className="text-foreground font-medium">
 													1 Qredit per registered signer

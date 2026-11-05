@@ -244,9 +244,9 @@ function GrantQreditsDialog({
 				<DialogHeader>
 					<DialogTitle>Grant free Qredits</DialogTitle>
 					<DialogDescription>
-						Complimentary free Qredits only — credited to the ENP&apos;s bonus balance, spent before
-						postpaid billing, and shown on Qredit usage as free cover. Not a purchase or statement
-						payment. This is audited.
+						Complimentary free Qredits go to a shared pool usable in both personal and firm
+						workspaces (spent before purchased / postpaid). Not a purchase or statement payment.
+						This is audited.
 					</DialogDescription>
 				</DialogHeader>
 				<form onSubmit={handleSubmit} className="space-y-4">
@@ -311,8 +311,12 @@ function GrantQreditsDialog({
 						)}
 					</div>
 
+					<p className="text-muted-foreground text-xs">
+						Credits the shared free pool (available in personal and firm). Optional workspace note
+						below is for the audit trail only.
+					</p>
 					<div className="space-y-1.5">
-						<Label htmlFor="grant-workspace">Wallet</Label>
+						<Label htmlFor="grant-workspace">Ledger note</Label>
 						<Select
 							value={workspace}
 							onValueChange={value => {
@@ -323,8 +327,8 @@ function GrantQreditsDialog({
 								<SelectValue />
 							</SelectTrigger>
 							<SelectContent>
-								<SelectItem value="personal">Personal</SelectItem>
-								<SelectItem value="firm">Firm / enterprise</SelectItem>
+								<SelectItem value="personal">Personal context</SelectItem>
+								<SelectItem value="firm">Firm context</SelectItem>
 							</SelectContent>
 						</Select>
 					</div>
@@ -575,7 +579,7 @@ export function AdminTokenTransactionsContent() {
 						<p className="text-muted-foreground text-sm">No token transactions found.</p>
 					) : (
 						<>
-							<Table className="min-w-[48rem]">
+							<Table className="min-w-[56rem]">
 								<TableHeader>
 									<TableRow>
 										<TableHead>When</TableHead>
@@ -583,7 +587,8 @@ export function AdminTokenTransactionsContent() {
 										<TableHead>Type</TableHead>
 										<TableHead className="text-right">Amount</TableHead>
 										<TableHead className="text-right">Balance after</TableHead>
-										<TableHead>Reference</TableHead>
+										<TableHead>Workspace</TableHead>
+										<TableHead>Reason / Reference</TableHead>
 									</TableRow>
 								</TableHeader>
 								<TableBody>
@@ -614,14 +619,19 @@ export function AdminTokenTransactionsContent() {
 											<TableCell className="text-right text-sm tabular-nums">
 												{row.balanceAfterTokens.toLocaleString("en-PH")}
 											</TableCell>
-											<TableCell className="text-muted-foreground max-w-[12rem] truncate font-mono text-xs">
-												{row.appointmentId
-													? `appt ${row.appointmentId.slice(0, 8)}…`
-													: row.paymentIntentId
-														? `pay ${row.paymentIntentId.slice(0, 8)}…`
-														: row.hypervergeTransactionId
-															? `kyc ${row.hypervergeTransactionId.slice(0, 8)}…`
-															: "—"}
+											<TableCell className="text-sm capitalize">
+												{row.workspace ?? "—"}
+											</TableCell>
+											<TableCell className="text-muted-foreground max-w-[16rem] truncate text-xs">
+												{row.reason?.trim()
+													? row.reason
+													: row.appointmentId
+														? `appt ${row.appointmentId.slice(0, 8)}…`
+														: row.paymentIntentId
+															? `pay ${row.paymentIntentId.slice(0, 8)}…`
+															: row.hypervergeTransactionId
+																? `kyc ${row.hypervergeTransactionId.slice(0, 8)}…`
+																: "—"}
 											</TableCell>
 										</TableRow>
 									))}

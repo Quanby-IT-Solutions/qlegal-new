@@ -60,6 +60,10 @@ import {
 	type AdminListSalesLeadsInput,
 	type AdminListTicketsInput,
 	type AdminListTicketsResult,
+	type AdminListFreeQreditUsageInput,
+	type AdminListFreeQreditUsageResult,
+	type AdminListFreeQreditsInput,
+	type AdminListFreeQreditsResult,
 	type AdminListTokenTransactionsInput,
 	type AdminListTokenTransactionsResult,
 	type AdminListUsersInput,
@@ -2580,6 +2584,17 @@ export class AdminService {
 				meta && typeof meta.documentTokens === "number" && Number.isFinite(meta.documentTokens)
 					? Math.max(0, Math.floor(meta.documentTokens))
 					: null
+			const reason =
+				meta && typeof meta.reason === "string" && meta.reason.trim()
+					? meta.reason.trim()
+					: null
+			const workspaceRaw = meta && typeof meta.workspace === "string" ? meta.workspace : null
+			const workspace =
+				workspaceRaw === "personal" || workspaceRaw === "firm" ? workspaceRaw : null
+			const adminActorId =
+				meta && typeof meta.adminActorId === "string" && meta.adminActorId.trim()
+					? meta.adminActorId.trim()
+					: null
 
 			const base = {
 				id: row.id,
@@ -2594,6 +2609,9 @@ export class AdminService {
 				appointmentId: row.appointmentId ?? null,
 				paymentIntentId: row.paymentIntentId ?? null,
 				hypervergeTransactionId: row.hypervergeTransactionId ?? null,
+				reason,
+				workspace,
+				adminActorId,
 			}
 
 			if (row.entryType !== "session_fee") {
@@ -2663,6 +2681,291 @@ export class AdminService {
 		return {
 			total: Number(totalRow?.n ?? 0),
 			items,
+		}
+	}
+
+	async listFreeQredits(input: AdminListFreeQreditsInput): Promise<AdminListFreeQreditsResult> {
+		const limit = input.limit ?? 50
+		const offset = input.offset ?? 0
+		const includeZero = Boolean(input.includeZero)
+		/** Shared free pool lives on the personal wallet only after cutover. */
+		const filters: SQL[] = [isNull(subOrgs.deletedAt), eq(subOrgs.kind, "personal")]
+		if (!includeZero) {
+			filters.push(gt(clientTokenWallets.bonusTokens, 0))
+		}
+		if (input.workspace === "firm") {
+			filters.push(sql`${enpProfiles.firmSubOrgId} is not null`)
+		}
+		const q = input.q?.trim()
+		if (q) {
+			const pattern = `%${q}%`
+			const userMatch = or(ilike(users.name, pattern), ilike(users.email, pattern))
+			if (userMatch) filters.push(userMatch)
+		}
+		const whereClause = and(...filters)
+
+		const [totalRow] = await db
+			.select({ n: count() })
+			.from(clientTokenWallets)
+			.innerJoin(users, eq(clientTokenWallets.userId, users.id))
+			.innerJoin(enpProfiles, eq(enpProfiles.userId, clientTokenWallets.userId))
+			.innerJoin(subOrgs, eq(clientTokenWallets.workspaceSubOrgId, subOrgs.id))
+			.where(whereClause)
+
+		const rows = await db
+			.select({
+				userId: clientTokenWallets.userId,
+				userName: users.name,
+				userEmail: users.email,
+				workspaceSubOrgId: clientTokenWallets.workspaceSubOrgId,
+				workspaceName: subOrgs.name,
+				bonusTokens: clientTokenWallets.bonusTokens,
+				availableTokens: clientTokenWallets.availableTokens,
+				purchasedTokens: clientTokenWallets.purchasedTokens,
+				lifetimeAdminGranted: sql<number>`coalesce((
+					SELECT sum(${clientTokenLedger.amountTokens})
+					FROM ${clientTokenLedger}
+					WHERE ${clientTokenLedger.userId} = ${clientTokenWallets.userId}
+					  AND ${clientTokenLedger.entryType} = 'admin_grant'
+					  AND ${clientTokenLedger.amountTokens} > 0
+				), 0)`.mapWith(Number),
+				lifetimeOtherBonusCredits: sql<number>`coalesce((
+					SELECT sum(${clientTokenLedger.amountTokens})
+					FROM ${clientTokenLedger}
+					WHERE ${clientTokenLedger.userId} = ${clientTokenWallets.userId}
+					  AND ${clientTokenLedger.entryType} IN ('signup_bonus', 'voucher_redeem', 'sub_org_grant', 'cancel_credit')
+					  AND ${clientTokenLedger.amountTokens} > 0
+				), 0)`.mapWith(Number),
+			})
+			.from(clientTokenWallets)
+			.innerJoin(users, eq(clientTokenWallets.userId, users.id))
+			.innerJoin(enpProfiles, eq(enpProfiles.userId, clientTokenWallets.userId))
+			.innerJoin(subOrgs, eq(clientTokenWallets.workspaceSubOrgId, subOrgs.id))
+			.where(whereClause)
+			.orderBy(desc(clientTokenWallets.bonusTokens), users.email)
+			.limit(limit)
+			.offset(offset)
+
+		return {
+			total: Number(totalRow?.n ?? 0),
+			items: rows.map(row => ({
+				userId: row.userId,
+				userName: row.userName,
+				userEmail: row.userEmail,
+				workspaceSubOrgId: row.workspaceSubOrgId,
+				workspaceName: `${row.workspaceName} (shared free pool)`,
+				workspaceKind: "personal" as const,
+				bonusTokens: row.bonusTokens,
+				availableTokens: row.availableTokens,
+				purchasedTokens: row.purchasedTokens,
+				lifetimeAdminGranted: Math.max(0, Math.floor(row.lifetimeAdminGranted ?? 0)),
+				lifetimeOtherBonusCredits: Math.max(0, Math.floor(row.lifetimeOtherBonusCredits ?? 0)),
+			})),
+		}
+	}
+
+	async listFreeQreditUsage(
+		input: AdminListFreeQreditUsageInput
+	): Promise<AdminListFreeQreditUsageResult> {
+		const { resolveQreditUsagePeriod } = await import("./lib/qredit-usage-period")
+		const periodPreset = input.period ?? "month"
+		const period = resolveQreditUsagePeriod({
+			period: periodPreset,
+			from: input.from,
+			to: input.to,
+		})
+		const limit = input.limit ?? 50
+		const offset = input.offset ?? 0
+		const fromDate = new Date(period.from)
+		const toDate = new Date(period.to)
+
+		const filters: SQL[] = [isNull(subOrgs.deletedAt)]
+		if (input.workspace === "personal" || input.workspace === "firm") {
+			filters.push(eq(subOrgs.kind, input.workspace))
+		}
+		const q = input.q?.trim()
+		if (q) {
+			const pattern = `%${q}%`
+			const userMatch = or(ilike(users.name, pattern), ilike(users.email, pattern))
+			if (userMatch) filters.push(userMatch)
+		}
+		const whereClause = and(...filters)
+
+		const freeSpendExpr = sql<number>`coalesce((
+			SELECT sum(
+				least(
+					abs(l.amount_tokens),
+					greatest(
+						coalesce((l.metadata->>'bonusTokensUsed')::int, 0),
+						coalesce((l.metadata->>'sessionBonusTokensUsed')::int, 0)
+					)
+				)
+			)
+			FROM client_token_ledger l
+			WHERE l.user_id = ${clientTokenWallets.userId}
+			  AND l.workspace_sub_org_id = ${clientTokenWallets.workspaceSubOrgId}
+			  AND l.amount_tokens < 0
+			  AND l.created_at >= ${fromDate}
+			  AND l.created_at < ${toDate}
+		), 0)`.mapWith(Number)
+
+		const purchasedSpendExpr = sql<number>`coalesce((
+			SELECT sum(
+				greatest(
+					abs(l.amount_tokens)
+					- greatest(
+						coalesce((l.metadata->>'bonusTokensUsed')::int, 0),
+						coalesce((l.metadata->>'sessionBonusTokensUsed')::int, 0)
+					),
+					0
+				)
+			)
+			FROM client_token_ledger l
+			WHERE l.user_id = ${clientTokenWallets.userId}
+			  AND l.workspace_sub_org_id = ${clientTokenWallets.workspaceSubOrgId}
+			  AND l.amount_tokens < 0
+			  AND l.created_at >= ${fromDate}
+			  AND l.created_at < ${toDate}
+			  AND (
+			  	(l.metadata ? 'bonusTokensUsed')
+			  	OR (l.metadata ? 'sessionBonusTokensUsed')
+			  )
+		), 0)`.mapWith(Number)
+
+		const adminGrantedExpr = sql<number>`coalesce((
+			SELECT sum(l.amount_tokens)
+			FROM client_token_ledger l
+			WHERE l.user_id = ${clientTokenWallets.userId}
+			  AND l.workspace_sub_org_id = ${clientTokenWallets.workspaceSubOrgId}
+			  AND l.entry_type = 'admin_grant'
+			  AND l.amount_tokens > 0
+			  AND l.created_at >= ${fromDate}
+			  AND l.created_at < ${toDate}
+		), 0)`.mapWith(Number)
+
+		const activityFilter = sql`(
+			${freeSpendExpr} > 0
+			OR ${purchasedSpendExpr} > 0
+			OR ${adminGrantedExpr} > 0
+			OR ${clientTokenWallets.bonusTokens} > 0
+		)`
+
+		const [totalRow] = await db
+			.select({ n: count() })
+			.from(clientTokenWallets)
+			.innerJoin(users, eq(clientTokenWallets.userId, users.id))
+			.innerJoin(enpProfiles, eq(enpProfiles.userId, clientTokenWallets.userId))
+			.innerJoin(subOrgs, eq(clientTokenWallets.workspaceSubOrgId, subOrgs.id))
+			.where(and(whereClause, activityFilter))
+
+		const rows = await db
+			.select({
+				userId: clientTokenWallets.userId,
+				userName: users.name,
+				userEmail: users.email,
+				workspaceSubOrgId: clientTokenWallets.workspaceSubOrgId,
+				workspaceName: subOrgs.name,
+				workspaceKind: subOrgs.kind,
+				bonusTokens: clientTokenWallets.bonusTokens,
+				freeQreditsSpent: freeSpendExpr,
+				purchasedQreditsSpent: purchasedSpendExpr,
+				adminGrantedInPeriod: adminGrantedExpr,
+			})
+			.from(clientTokenWallets)
+			.innerJoin(users, eq(clientTokenWallets.userId, users.id))
+			.innerJoin(enpProfiles, eq(enpProfiles.userId, clientTokenWallets.userId))
+			.innerJoin(subOrgs, eq(clientTokenWallets.workspaceSubOrgId, subOrgs.id))
+			.where(and(whereClause, activityFilter))
+			.orderBy(desc(freeSpendExpr), desc(clientTokenWallets.bonusTokens), users.email)
+			.limit(limit)
+			.offset(offset)
+
+		const items = rows.map(row => ({
+			userId: row.userId,
+			userName: row.userName,
+			userEmail: row.userEmail,
+			workspaceSubOrgId: row.workspaceSubOrgId,
+			workspaceName: row.workspaceName,
+			workspaceKind: row.workspaceKind === "firm" ? ("firm" as const) : ("personal" as const),
+			bonusTokens: row.bonusTokens,
+			freeQreditsSpent: Math.max(0, Math.floor(row.freeQreditsSpent ?? 0)),
+			purchasedQreditsSpent: Math.max(0, Math.floor(row.purchasedQreditsSpent ?? 0)),
+			adminGrantedInPeriod: Math.max(0, Math.floor(row.adminGrantedInPeriod ?? 0)),
+		}))
+
+		const [overallRow] = await db
+			.select({
+				freeQreditsSpent: sql<number>`coalesce(sum((
+					SELECT sum(
+						least(
+							abs(l.amount_tokens),
+							greatest(
+								coalesce((l.metadata->>'bonusTokensUsed')::int, 0),
+								coalesce((l.metadata->>'sessionBonusTokensUsed')::int, 0)
+							)
+						)
+					)
+					FROM client_token_ledger l
+					WHERE l.user_id = ${clientTokenWallets.userId}
+					  AND l.workspace_sub_org_id = ${clientTokenWallets.workspaceSubOrgId}
+					  AND l.amount_tokens < 0
+					  AND l.created_at >= ${fromDate}
+					  AND l.created_at < ${toDate}
+				)), 0)`.mapWith(Number),
+				purchasedQreditsSpent: sql<number>`coalesce(sum((
+					SELECT sum(
+						greatest(
+							abs(l.amount_tokens)
+							- greatest(
+								coalesce((l.metadata->>'bonusTokensUsed')::int, 0),
+								coalesce((l.metadata->>'sessionBonusTokensUsed')::int, 0)
+							),
+							0
+						)
+					)
+					FROM client_token_ledger l
+					WHERE l.user_id = ${clientTokenWallets.userId}
+					  AND l.workspace_sub_org_id = ${clientTokenWallets.workspaceSubOrgId}
+					  AND l.amount_tokens < 0
+					  AND l.created_at >= ${fromDate}
+					  AND l.created_at < ${toDate}
+					  AND (
+					  	(l.metadata ? 'bonusTokensUsed')
+					  	OR (l.metadata ? 'sessionBonusTokensUsed')
+					  )
+				)), 0)`.mapWith(Number),
+				adminGranted: sql<number>`coalesce(sum((
+					SELECT sum(l.amount_tokens)
+					FROM client_token_ledger l
+					WHERE l.user_id = ${clientTokenWallets.userId}
+					  AND l.workspace_sub_org_id = ${clientTokenWallets.workspaceSubOrgId}
+					  AND l.entry_type = 'admin_grant'
+					  AND l.amount_tokens > 0
+					  AND l.created_at >= ${fromDate}
+					  AND l.created_at < ${toDate}
+				)), 0)`.mapWith(Number),
+				enpWalletCount: count(),
+			})
+			.from(clientTokenWallets)
+			.innerJoin(users, eq(clientTokenWallets.userId, users.id))
+			.innerJoin(enpProfiles, eq(enpProfiles.userId, clientTokenWallets.userId))
+			.innerJoin(subOrgs, eq(clientTokenWallets.workspaceSubOrgId, subOrgs.id))
+			.where(and(whereClause, activityFilter))
+
+		return {
+			period: {
+				preset: periodPreset,
+				from: period.from,
+				to: period.to,
+			},
+			items,
+			total: Number(totalRow?.n ?? 0),
+			overall: {
+				freeQreditsSpent: Math.max(0, Math.floor(overallRow?.freeQreditsSpent ?? 0)),
+				purchasedQreditsSpent: Math.max(0, Math.floor(overallRow?.purchasedQreditsSpent ?? 0)),
+				adminGranted: Math.max(0, Math.floor(overallRow?.adminGranted ?? 0)),
+				enpWalletCount: Number(overallRow?.enpWalletCount ?? 0),
+			},
 		}
 	}
 
@@ -6026,19 +6329,17 @@ export class AdminService {
 			throw new ORPCError("NOT_FOUND", { message: "User is not a registered ENP" })
 		}
 
+		/** Free Qredits always credit the shared personal pool (usable in personal + firm). */
 		const workspace = input.workspace ?? "personal"
 		const { ensureClientPersonalSubOrgId } = await import("@/common/session/resolve-user-workspace")
-		let workspaceSubOrgId: string
+		const workspaceSubOrgId = await ensureClientPersonalSubOrgId(input.enpUserId)
 		if (workspace === "firm") {
 			const firmId = await firmSubOrgIdForEnpUser(input.enpUserId)
 			if (!firmId) {
 				throw new ORPCError("BAD_REQUEST", {
-					message: "This ENP has no firm workspace to receive free Qredits.",
+					message: "This ENP has no firm workspace (workspace note only; credits still go to shared free pool).",
 				})
 			}
-			workspaceSubOrgId = firmId
-		} else {
-			workspaceSubOrgId = await ensureClientPersonalSubOrgId(input.enpUserId)
 		}
 		const tokens = Math.floor(input.tokens)
 
@@ -6074,6 +6375,7 @@ export class AdminService {
 					metadata: {
 						kind: "free_qredits",
 						workspace,
+						sharedPool: true,
 						adminActorId,
 						reason: input.reason,
 						debtRepaid: applied.debtRepaid,
