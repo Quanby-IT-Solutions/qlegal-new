@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import {
@@ -15,7 +15,7 @@ import {
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
+import { Card, CardContent } from "@/core/components/ui/card"
 import {
 	Dialog,
 	DialogContent,
@@ -24,6 +24,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
+import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import {
 	Select,
@@ -32,7 +33,6 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/core/components/ui/select"
-import { Skeleton } from "@/core/components/ui/skeleton"
 import {
 	Table,
 	TableBody,
@@ -45,6 +45,14 @@ import { Textarea } from "@/core/components/ui/textarea"
 import { buildCalendarMonthKeys } from "@/core/lib/calendar-month-options"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { orpcClient } from "@/services/orpc/client"
+import {
+	PostpaidListError,
+	PostpaidListPaging,
+	PostpaidListSkeleton,
+	waiveStatusBadge,
+} from "@/features/admin/components/admin-postpaid-list-parts"
+import { AdminPostpaidWaiveDetailsDrawer } from "@/features/admin/components/admin-postpaid-waive-details-drawer"
+import { POSTPAID_ADMIN_PAGE_SIZE } from "@/features/admin/lib/postpaid-admin-tabs"
 import { formatPhpAmount, formatPostpaidDate } from "@/features/tokens/lib/postpaid-display"
 import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
 
@@ -65,10 +73,11 @@ type WaiveAdminClient = {
 
 const client = orpcClient as unknown as WaiveAdminClient
 
-const QUERY_KEY = ["admin", "postpaid-waive-requests"] as const
+export const WAIVE_REQUESTS_QUERY_KEY = ["admin", "postpaid-waive-requests"] as const
 
 type StatusFilter = PostpaidWaiveRequestStatus | "all"
-type PendingDecision = { kind: "approve" | "reject"; request: AdminPostpaidWaiveRequest }
+export type WaiveDecisionKind = "approve" | "reject"
+type PendingDecision = { kind: WaiveDecisionKind; request: AdminPostpaidWaiveRequest }
 
 const STATUS_LABELS: Record<StatusFilter, string> = {
 	all: "All statuses",
@@ -88,180 +97,200 @@ function monthLabel(monthKey: string): string {
 	})
 }
 
-function statusBadge(status: PostpaidWaiveRequestStatus): {
-	label: string
-	variant: "default" | "secondary" | "destructive" | "outline"
-} {
-	switch (status) {
-		case "approved":
-			return { label: "Approved", variant: "default" }
-		case "rejected":
-			return { label: "Rejected", variant: "destructive" }
-		case "cancelled":
-			return { label: "Cancelled", variant: "outline" }
-		default:
-			return { label: "Pending", variant: "secondary" }
-	}
-}
-
 /** ENP postpaid waive requests — shared by Superadmin and Accounting. */
-export function AdminPostpaidWaiveRequestsCard() {
+export function AdminPostpaidWaiveRequestsPanel() {
 	const queryClient = useQueryClient()
 	const [decision, setDecision] = React.useState<PendingDecision | null>(null)
+	const [detailId, setDetailId] = React.useState<string | null>(null)
 	const [status, setStatus] = React.useState<StatusFilter>("pending")
 	const [monthKey, setMonthKey] = React.useState("all")
+	const [searchInput, setSearchInput] = React.useState("")
+	const [search, setSearch] = React.useState("")
+	const [page, setPage] = React.useState(0)
 
+	React.useEffect(() => {
+		const t = window.setTimeout(() => {
+			const next = searchInput.trim()
+			if (next !== search) {
+				setSearch(next)
+				setPage(0)
+			}
+		}, 300)
+		return () => window.clearTimeout(t)
+	}, [searchInput, search])
+
+	const offset = page * POSTPAID_ADMIN_PAGE_SIZE
 	const listQ = useQuery({
-		queryKey: [...QUERY_KEY, status, monthKey],
+		queryKey: [...WAIVE_REQUESTS_QUERY_KEY, "list", status, monthKey, search, offset],
 		staleTime: 15_000,
+		placeholderData: keepPreviousData,
 		queryFn: () =>
 			client.tokens.adminListPostpaidWaiveRequests({
 				...(status === "all" ? {} : { status }),
 				monthKey,
-				limit: 100,
-				offset: 0,
+				...(search ? { search } : {}),
+				limit: POSTPAID_ADMIN_PAGE_SIZE,
+				offset,
 			}),
 	})
 
 	const onDecided = () =>
 		Promise.all([
-			queryClient.invalidateQueries({ queryKey: QUERY_KEY }),
+			queryClient.invalidateQueries({ queryKey: WAIVE_REQUESTS_QUERY_KEY }),
 			queryClient.invalidateQueries({ queryKey: ["admin", "postpaid-statements"] }),
 		])
 
 	const items = listQ.data?.items ?? []
+	const total = listQ.data?.total ?? 0
 	const monthOptions = React.useMemo(() => {
 		// Always list every calendar month through the current one, even months with no requests.
 		return ["all", ...buildCalendarMonthKeys(listQ.data?.months ?? [])]
 	}, [listQ.data?.months])
 
-	const emptyMessage =
-		status === "pending" && monthKey === "all"
+	const emptyMessage = search
+		? `No results for “${search}”.`
+		: status === "pending" && monthKey === "all"
 			? "No pending waive requests."
 			: "No waive requests match these filters."
 
 	return (
-		<div className="space-y-4">
-			<Card>
-				<CardHeader>
-					<CardTitle className="text-base">Filters</CardTitle>
-				</CardHeader>
-				<CardContent>
-					<div className="grid gap-4 sm:grid-cols-2 lg:max-w-xl">
-						<div className="space-y-2">
-							<Label htmlFor="waive-status">Status</Label>
-							<Select
-								value={status}
-								onValueChange={value => setStatus((value as StatusFilter) || "pending")}
-							>
-								<SelectTrigger id="waive-status" className="w-full">
-									<SelectValue />
-								</SelectTrigger>
-								<SelectContent>
-									<SelectItem value="all">{STATUS_LABELS.all}</SelectItem>
-									{PostpaidWaiveRequestStatusEnum.options.map(option => (
-										<SelectItem key={option} value={option}>
-											{STATUS_LABELS[option]}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
-						</div>
-						<div className="space-y-2">
-							<Label htmlFor="waive-month">Month waived</Label>
-							<Select value={monthKey} onValueChange={value => setMonthKey(String(value ?? "all"))}>
-								<SelectTrigger id="waive-month" className="w-full">
-									<SelectValue />
-								</SelectTrigger>
-								<SelectContent>
-									{monthOptions.map(option => (
-										<SelectItem key={option} value={option}>
-											{monthLabel(option)}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
-							<p className="text-muted-foreground text-xs">
-								Filters by when the request was approved or rejected. Pending rows only appear when
-								Month is All time.
-							</p>
-						</div>
+		<Card>
+			<CardContent className="space-y-4">
+				<div className="flex flex-wrap items-end gap-3">
+					<div className="min-w-56 flex-1 space-y-1.5">
+						<Label htmlFor="waive-search" className="sr-only">
+							Search
+						</Label>
+						<Input
+							id="waive-search"
+							type="search"
+							value={searchInput}
+							onChange={e => setSearchInput(e.target.value)}
+							placeholder="Search ENP, client, email, or appointment"
+						/>
 					</div>
-				</CardContent>
-			</Card>
+					<div className="w-full space-y-1.5 sm:w-44">
+						<Label htmlFor="waive-status">Status</Label>
+						<Select
+							value={status}
+							onValueChange={value => {
+								setStatus((value as StatusFilter) || "pending")
+								setPage(0)
+							}}
+						>
+							<SelectTrigger id="waive-status" className="w-full">
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="all">{STATUS_LABELS.all}</SelectItem>
+								{PostpaidWaiveRequestStatusEnum.options.map(option => (
+									<SelectItem key={option} value={option}>
+										{STATUS_LABELS[option]}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+					</div>
+					<div className="w-full space-y-1.5 sm:w-52">
+						<Label htmlFor="waive-month">Month waived</Label>
+						<Select
+							value={monthKey}
+							onValueChange={value => {
+								setMonthKey(String(value ?? "all"))
+								setPage(0)
+							}}
+						>
+							<SelectTrigger id="waive-month" className="w-full">
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								{monthOptions.map(option => (
+									<SelectItem key={option} value={option}>
+										{monthLabel(option)}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+					</div>
+				</div>
+				<p className="text-muted-foreground -mt-2 text-xs">
+					Filters by when the request was approved or rejected. Pending rows only appear when Month
+					is All time.
+				</p>
 
-			<Card>
-				<CardHeader>
-					<CardTitle className="text-base">
-						Waive requests
-						{listQ.data ? ` (${listQ.data.total})` : items.length > 0 ? ` (${items.length})` : ""}
-					</CardTitle>
-				</CardHeader>
-				<CardContent>
-					{listQ.isPending ? (
-						<div className="space-y-2">
-							<Skeleton className="h-8 w-full" />
-							<Skeleton className="h-8 w-full" />
-						</div>
-					) : listQ.isError ? (
-						<p className="text-destructive text-sm" role="alert">
-							{getOrpcMutationErrorMessage(listQ.error, "Could not load waive requests.")}
-						</p>
-					) : items.length === 0 ? (
-						<p className="text-muted-foreground text-sm">{emptyMessage}</p>
-					) : (
-						<Table>
-							<TableHeader>
-								<TableRow>
-									<TableHead>ENP</TableHead>
-									<TableHead>Charge</TableHead>
-									<TableHead className="text-right">Qredits</TableHead>
-									<TableHead>Reason</TableHead>
-									<TableHead>Status</TableHead>
-									<TableHead>Requested on</TableHead>
-									<TableHead>Waived on</TableHead>
-									<TableHead className="text-right">Actions</TableHead>
-								</TableRow>
-							</TableHeader>
-							<TableBody>
-								{items.map(request => {
-									const badge = statusBadge(request.status)
-									return (
-										<TableRow key={request.id}>
-											<TableCell>
-												<p className="font-medium">{request.enpName}</p>
-												<p className="text-muted-foreground text-xs">{request.enpEmail}</p>
-											</TableCell>
-											<TableCell className="max-w-48">
-												<p className="font-medium">{request.chargeLabel}</p>
-												{request.appointmentTitle ? (
-													<p className="text-muted-foreground truncate text-xs">
-														{request.appointmentTitle}
-														{request.clientName ? ` · ${request.clientName}` : ""}
-													</p>
-												) : null}
-											</TableCell>
-											<TableCell className="text-right tabular-nums">
-												{formatQreditsLabel(request.requestedTokens)}
-												<span className="text-muted-foreground block text-xs">
-													{formatPhpAmount(request.postpaidPhp)}
-												</span>
-											</TableCell>
-											<TableCell className="max-w-56 text-sm whitespace-pre-wrap">
+				{listQ.isPending ? (
+					<PostpaidListSkeleton />
+				) : listQ.isError ? (
+					<PostpaidListError
+						message="Could not load waive requests."
+						onRetry={() => void listQ.refetch()}
+					/>
+				) : items.length === 0 ? (
+					<p className="text-muted-foreground py-6 text-center text-sm">{emptyMessage}</p>
+				) : (
+					<Table>
+						<TableHeader>
+							<TableRow>
+								<TableHead>ENP</TableHead>
+								<TableHead>Charge</TableHead>
+								<TableHead className="text-right">Qredits</TableHead>
+								<TableHead>Reason</TableHead>
+								<TableHead>Status</TableHead>
+								<TableHead>Requested on</TableHead>
+								<TableHead>Waived on</TableHead>
+								<TableHead className="text-right">Actions</TableHead>
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{items.map(request => {
+								const badge = waiveStatusBadge(request.status)
+								return (
+									<TableRow key={request.id}>
+										<TableCell>
+											<p className="font-medium">{request.enpName}</p>
+											<p className="text-muted-foreground text-xs">{request.enpEmail}</p>
+										</TableCell>
+										<TableCell className="max-w-48">
+											<p className="font-medium">{request.chargeLabel}</p>
+											{request.appointmentTitle ? (
+												<p className="text-muted-foreground truncate text-xs">
+													{request.appointmentTitle}
+													{request.clientName ? ` · ${request.clientName}` : ""}
+												</p>
+											) : null}
+										</TableCell>
+										<TableCell className="text-right tabular-nums">
+											{formatQreditsLabel(request.requestedTokens)}
+											<span className="text-muted-foreground block text-xs">
+												{formatPhpAmount(request.postpaidPhp)}
+											</span>
+										</TableCell>
+										<TableCell className="max-w-56 text-sm">
+											<p className="line-clamp-3 whitespace-pre-wrap" title={request.reason}>
 												{request.reason}
-											</TableCell>
-											<TableCell>
-												<Badge variant={badge.variant}>{badge.label}</Badge>
-											</TableCell>
-											<TableCell className="tabular-nums">
-												{formatPostpaidDate(request.createdAt)}
-											</TableCell>
-											<TableCell className="tabular-nums">
-												{request.decidedAt ? formatPostpaidDate(request.decidedAt) : "—"}
-											</TableCell>
-											<TableCell>
+											</p>
+										</TableCell>
+										<TableCell>
+											<Badge variant={badge.variant}>{badge.label}</Badge>
+										</TableCell>
+										<TableCell className="tabular-nums">
+											{formatPostpaidDate(request.createdAt)}
+										</TableCell>
+										<TableCell className="tabular-nums">
+											{request.decidedAt ? formatPostpaidDate(request.decidedAt) : "—"}
+										</TableCell>
+										<TableCell>
+											<div className="flex justify-end gap-1.5">
+												<Button
+													type="button"
+													size="sm"
+													variant="link"
+													onClick={() => setDetailId(request.id)}
+												>
+													View details
+												</Button>
 												{request.status === "pending" ? (
-													<div className="flex justify-end gap-1.5">
+													<>
 														<Button
 															type="button"
 															size="sm"
@@ -277,28 +306,38 @@ export function AdminPostpaidWaiveRequestsCard() {
 														>
 															Reject
 														</Button>
-													</div>
-												) : (
-													<span className="text-muted-foreground block text-right text-xs">—</span>
-												)}
-											</TableCell>
-										</TableRow>
-									)
-								})}
-							</TableBody>
-						</Table>
-					)}
-				</CardContent>
+													</>
+												) : null}
+											</div>
+										</TableCell>
+									</TableRow>
+								)
+							})}
+						</TableBody>
+					</Table>
+				)}
 
-				<WaiveDecisionDialog
-					decision={decision}
-					onClose={() => setDecision(null)}
-					onDecided={onDecided}
-				/>
-			</Card>
-		</div>
+				{!listQ.isPending && !listQ.isError ? (
+					<PostpaidListPaging page={page} total={total} onPageChange={setPage} />
+				) : null}
+			</CardContent>
+
+			<AdminPostpaidWaiveDetailsDrawer
+				requestId={detailId}
+				onClose={() => setDetailId(null)}
+				onDecide={(kind, request) => setDecision({ kind, request })}
+			/>
+			<WaiveDecisionDialog
+				decision={decision}
+				onClose={() => setDecision(null)}
+				onDecided={onDecided}
+			/>
+		</Card>
 	)
 }
+
+/** Accounting page still imports the card name. */
+export const AdminPostpaidWaiveRequestsCard = AdminPostpaidWaiveRequestsPanel
 
 function WaiveDecisionDialog({
 	decision,
