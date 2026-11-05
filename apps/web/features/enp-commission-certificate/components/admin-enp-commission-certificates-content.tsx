@@ -1,6 +1,14 @@
 "use client"
 
 import * as React from "react"
+import {
+	Cancel01Icon,
+	CheckmarkCircle02Icon,
+	Clock01Icon,
+	FileEditIcon,
+	Search01Icon,
+} from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import type {
@@ -10,13 +18,7 @@ import type {
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "@/core/components/ui/card"
+import { Card, CardContent, CardHeader } from "@/core/components/ui/card"
 import {
 	Dialog,
 	DialogContent,
@@ -28,6 +30,13 @@ import {
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/core/components/ui/select"
+import {
 	Table,
 	TableBody,
 	TableCell,
@@ -35,9 +44,9 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/core/components/ui/table"
-import { Tabs, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import { Textarea } from "@/core/components/ui/textarea"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { cn } from "@/core/lib/utils"
 import { openCommissionApplicationFile } from "@/features/enp-commission-application/lib/commission-application-file-actions"
 import {
 	useAdminEnpCommissionCertificatesQuery,
@@ -45,7 +54,7 @@ import {
 	useRejectEnpCommissionCertificateMutation,
 } from "@/features/enp-commission-certificate/api/enp-commission-certificate.hooks"
 
-type StatusFilter = Exclude<AdminListEnpCommissionCertificatesInput["status"], "all">
+type StatusFilter = Exclude<NonNullable<AdminListEnpCommissionCertificatesInput["status"]>, "all">
 
 const STATUS_FILTERS: readonly StatusFilter[] = ["pending", "approved", "rejected"]
 
@@ -61,6 +70,69 @@ const STATUS_BADGE: Record<
 
 function formatDate(value: string | null): string {
 	return value ? new Date(value).toLocaleString() : "—"
+}
+
+function formatShortDate(value: string | null): string {
+	return value ? new Date(value).toLocaleDateString("en-PH") : "Missing"
+}
+
+function missingCredentialLabels(row: AdminEnpCommissionCertificate): string[] {
+	const missing: string[] = []
+	if (!row.rollNo?.trim()) missing.push("Roll number")
+	if (!row.npnCommissionNo?.trim()) missing.push("NPN number")
+	if (!row.commissionValidUntil) missing.push("Validity date")
+	return missing
+}
+
+type MetricCardProps = {
+	label: string
+	value: number
+	change?: string
+	detail: string
+	icon: typeof FileEditIcon
+	iconClassName?: string
+}
+
+function MetricCard({ label, value, change, detail, icon, iconClassName }: MetricCardProps) {
+	return (
+		<Card className="border-slate-200/80 bg-white/80 shadow-sm shadow-slate-200/40">
+			<CardContent className="flex items-start gap-3 p-4">
+				<div
+					className={cn(
+						"flex size-10 shrink-0 items-center justify-center rounded-xl",
+						iconClassName
+					)}
+				>
+					<HugeiconsIcon icon={icon} className="size-5" strokeWidth={1.8} />
+				</div>
+				<div className="min-w-0">
+					<p className="text-muted-foreground text-sm font-medium">{label}</p>
+					<div className="mt-1 flex items-baseline gap-2">
+						<p className="text-2xl font-semibold tracking-tight text-slate-900">
+							{value.toLocaleString("en-PH")}
+						</p>
+						{change ? <span className="text-sm font-medium text-emerald-600">{change}</span> : null}
+					</div>
+					<p className="text-muted-foreground mt-0.5 text-xs">{detail}</p>
+				</div>
+			</CardContent>
+		</Card>
+	)
+}
+
+function SectionTitle({
+	icon,
+	children,
+}: {
+	icon: typeof FileEditIcon
+	children: React.ReactNode
+}) {
+	return (
+		<div className="flex items-center gap-2.5">
+			<HugeiconsIcon icon={icon} className="text-primary size-5" strokeWidth={1.8} />
+			<h2 className="text-base font-semibold text-slate-900">{children}</h2>
+		</div>
+	)
 }
 
 export function AdminEnpCommissionCertificatesContent() {
@@ -85,6 +157,21 @@ export function AdminEnpCommissionCertificatesContent() {
 		search,
 		page,
 		pageSize: 10,
+	})
+	const pendingQ = useAdminEnpCommissionCertificatesQuery({
+		status: "pending",
+		page: 1,
+		pageSize: 1,
+	})
+	const approvedQ = useAdminEnpCommissionCertificatesQuery({
+		status: "approved",
+		page: 1,
+		pageSize: 1,
+	})
+	const rejectedQ = useAdminEnpCommissionCertificatesQuery({
+		status: "rejected",
+		page: 1,
+		pageSize: 1,
 	})
 	const approve = useApproveEnpCommissionCertificateMutation()
 	const reject = useRejectEnpCommissionCertificateMutation()
@@ -137,7 +224,11 @@ export function AdminEnpCommissionCertificatesContent() {
 	const total = listQ.data?.total ?? 0
 	const totalPages = Math.max(1, Math.ceil(total / 10))
 	const busy = approve.isPending || reject.isPending
-
+	const summary = {
+		pending: pendingQ.data?.total ?? 0,
+		approved: approvedQ.data?.total ?? 0,
+		rejected: rejectedQ.data?.total ?? 0,
+	}
 	React.useEffect(() => {
 		// Only clamp after we have a real total. While the next page is loading,
 		// `total` can briefly look like 0 and would otherwise snap back to page 1.
@@ -146,130 +237,228 @@ export function AdminEnpCommissionCertificatesContent() {
 	}, [page, totalPages, listQ.isFetched, listQ.isPlaceholderData])
 
 	return (
-		<Card>
-			<CardHeader>
-				<div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-					<div className="space-y-1.5">
-						<CardTitle>Commission certificates</CardTitle>
-						<CardDescription>
-							Review the commission certificate for every ENP. An approved certificate is required
-							for ENP status and notarization. To see every ENP and lawyer, use Users &amp; Roles.
-						</CardDescription>
+		<div className="space-y-6">
+			<div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+				<MetricCard
+					label="Pending review"
+					value={summary.pending}
+					detail="Require attention"
+					icon={Clock01Icon}
+					iconClassName="bg-blue-100 text-blue-600"
+				/>
+				<MetricCard
+					label="Approved"
+					value={summary.approved}
+					change="Active"
+					detail="Successfully processed"
+					icon={CheckmarkCircle02Icon}
+					iconClassName="bg-blue-100 text-blue-600"
+				/>
+				<MetricCard
+					label="Rejected"
+					value={summary.rejected}
+					detail="Needs clarification"
+					icon={Cancel01Icon}
+					iconClassName="bg-rose-100 text-rose-600"
+				/>
+				<MetricCard
+					label="Missing notarial requirements"
+					value={approvedQ.data?.missingNotarialRequirements ?? 0}
+					detail="Approved ENPs needing credentials"
+					icon={FileEditIcon}
+					iconClassName="bg-amber-100 text-amber-700"
+				/>
+			</div>
+
+			<Card className="border-slate-200/80 bg-white/80 shadow-sm shadow-slate-200/40">
+				<CardHeader className="gap-4 border-b border-slate-100 pb-4">
+					<div className="flex items-center justify-between gap-3">
+						<SectionTitle icon={FileEditIcon}>Recent certificates</SectionTitle>
 					</div>
-					<Tabs
-						value={filter}
-						onValueChange={value => {
-							setFilter(
-								STATUS_FILTERS.includes(value as StatusFilter) ? (value as StatusFilter) : "pending"
-							)
-							setPage(1)
-						}}
-					>
-						<TabsList>
-							<TabsTrigger value="pending">Pending</TabsTrigger>
-							<TabsTrigger value="approved">Approved</TabsTrigger>
-							<TabsTrigger value="rejected">Rejected</TabsTrigger>
-						</TabsList>
-					</Tabs>
-				</div>
-				<div className="max-w-md">
-					<Input
-						value={searchInput}
-						onChange={event => setSearchInput(event.target.value)}
-						placeholder="Search by name, email, or phone"
-						aria-label="Search commission certificates"
-					/>
-					<p className="text-muted-foreground mt-1 text-xs">Search starts after 2 characters.</p>
-				</div>
-			</CardHeader>
-			<CardContent>
-				{listQ.isPending ? (
-					<p className="text-muted-foreground text-sm">Loading certificates…</p>
-				) : listQ.isError ? (
-					<p className="text-destructive text-sm">
-						{listQ.error instanceof Error ? listQ.error.message : "Could not load certificates"}
-					</p>
-				) : rows.length === 0 ? (
-					<p className="text-muted-foreground text-sm">No certificates in this list.</p>
-				) : (
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead>ENP</TableHead>
-								<TableHead>Status</TableHead>
-								<TableHead>Submitted</TableHead>
-								<TableHead>Reviewed</TableHead>
-								<TableHead className="text-right">Actions</TableHead>
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{rows.map(row => (
-								<TableRow key={row.userId}>
-									<TableCell>
-										<div className="font-medium">{row.fullName}</div>
-										<div className="text-muted-foreground text-xs">{row.email}</div>
-										{row.phone ? (
-											<div className="text-muted-foreground text-xs">{row.phone}</div>
-										) : null}
-									</TableCell>
-									<TableCell>
-										<Badge variant={STATUS_BADGE[row.status].variant}>
-											{STATUS_BADGE[row.status].label}
-										</Badge>
-										{row.status === "rejected" && row.rejectionReason ? (
-											<div className="text-muted-foreground mt-1 max-w-56 text-xs">
-												{row.rejectionReason}
-											</div>
-										) : null}
-									</TableCell>
-									<TableCell className="text-muted-foreground text-sm">
-										{formatDate(row.submittedAt)}
-									</TableCell>
-									<TableCell className="text-muted-foreground text-sm">
-										{formatDate(row.reviewedAt)}
-										{row.reviewedByEmail ? (
-											<div className="text-xs">by {row.reviewedByEmail}</div>
-										) : null}
-									</TableCell>
-									<TableCell>
-										<div className="flex justify-end gap-2">
-											<Button
-												size="sm"
-												variant="outline"
-												disabled={!row.fileObjectId}
-												onClick={() => view(row.fileObjectId)}
-											>
-												View
-											</Button>
-											{row.status === "pending" || row.status === "rejected" ? (
-												<Button size="sm" disabled={busy} onClick={() => onApprove(row)}>
-													Approve
-												</Button>
-											) : null}
-											{row.status === "pending" ? (
-												<Button
-													size="sm"
-													variant="destructive"
-													disabled={busy}
-													onClick={() => {
-														setReason("")
-														setRejecting(row)
-													}}
-												>
-													Reject
-												</Button>
-											) : null}
-										</div>
-									</TableCell>
-								</TableRow>
-							))}
-						</TableBody>
-					</Table>
-				)}
-				{totalPages > 1 ? (
-					<div className="mt-4 flex flex-col items-center gap-2 border-t pt-4 sm:flex-row sm:justify-between">
+					<div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+						<div className="relative w-full md:max-w-md">
+							<HugeiconsIcon
+								icon={Search01Icon}
+								className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+								strokeWidth={1.8}
+							/>
+							<Input
+								value={searchInput}
+								onChange={event => setSearchInput(event.target.value)}
+								placeholder="Search by name, email, or phone…"
+								aria-label="Search commission certificates"
+								className="h-10 rounded-xl pl-9"
+							/>
+						</div>
+						<div className="flex items-center gap-2">
+							<Label
+								htmlFor="certificate-status-filter"
+								className="text-muted-foreground text-xs whitespace-nowrap"
+							>
+								Status
+							</Label>
+							<Select
+								value={filter}
+								onValueChange={value => {
+									setFilter(
+										STATUS_FILTERS.includes(value as StatusFilter)
+											? (value as StatusFilter)
+											: "pending"
+									)
+									setPage(1)
+								}}
+							>
+								<SelectTrigger id="certificate-status-filter" className="h-10 w-36 rounded-xl">
+									<SelectValue>{STATUS_BADGE[filter].label}</SelectValue>
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value="pending">Pending</SelectItem>
+									<SelectItem value="approved">Approved</SelectItem>
+									<SelectItem value="rejected">Rejected</SelectItem>
+								</SelectContent>
+							</Select>
+						</div>
+					</div>
+				</CardHeader>
+				<CardContent className="p-0">
+					{listQ.isPending ? (
+						<p className="text-muted-foreground px-5 py-8 text-sm">Loading certificates…</p>
+					) : listQ.isError ? (
+						<p className="text-destructive px-5 py-8 text-sm">
+							{listQ.error instanceof Error ? listQ.error.message : "Could not load certificates"}
+						</p>
+					) : rows.length === 0 ? (
+						<p className="text-muted-foreground px-5 py-8 text-sm">No certificates in this list.</p>
+					) : (
+						<div className="overflow-x-auto">
+							<Table>
+								<TableHeader>
+									<TableRow className="bg-slate-50/80 hover:bg-slate-50/80">
+										<TableHead className="pl-5">ENP</TableHead>
+										<TableHead>Notarial requirements</TableHead>
+										<TableHead>Services provided</TableHead>
+										<TableHead>Status</TableHead>
+										<TableHead>Submitted at</TableHead>
+										<TableHead>Reviewed</TableHead>
+										<TableHead className="pr-5 text-right">Actions</TableHead>
+									</TableRow>
+								</TableHeader>
+								<TableBody>
+									{rows.map(row => (
+										<TableRow key={row.userId} className="hover:bg-blue-50/40">
+											<TableCell className="pl-5">
+												<div className="font-medium text-slate-900">{row.fullName}</div>
+												<div className="text-muted-foreground text-xs">{row.email}</div>
+												{row.phone ? (
+													<div className="text-muted-foreground text-xs">{row.phone}</div>
+												) : null}
+											</TableCell>
+											<TableCell className="min-w-52 align-top">
+												{row.status === "approved" ? (
+													(() => {
+														const missing = missingCredentialLabels(row)
+														return (
+															<div className="space-y-1 text-xs">
+																<div
+																	className={cn(
+																		"font-medium",
+																		missing.length ? "text-amber-700" : "text-emerald-700"
+																	)}
+																>
+																	{missing.length
+																		? `Missing: ${missing.join(", ")}`
+																		: "Credentials complete"}
+																</div>
+																<div className="text-muted-foreground">
+																	Valid until: {formatShortDate(row.commissionValidUntil)}
+																</div>
+															</div>
+														)
+													})()
+												) : (
+													<span className="text-muted-foreground text-xs">
+														Checked after approval
+													</span>
+												)}
+											</TableCell>
+											<TableCell className="min-w-36 align-top">
+												{row.status !== "approved" ? (
+													<span className="text-muted-foreground text-xs">
+														Checked after approval
+													</span>
+												) : row.servicesProvided.length ? (
+													<div className="flex flex-wrap gap-1">
+														{row.servicesProvided.map(service => (
+															<Badge key={service} variant="outline" className="text-[11px]">
+																{service}
+															</Badge>
+														))}
+													</div>
+												) : (
+													<span className="text-muted-foreground text-xs">Not set</span>
+												)}
+											</TableCell>
+											<TableCell>
+												<Badge variant={STATUS_BADGE[row.status].variant}>
+													{STATUS_BADGE[row.status].label}
+												</Badge>
+												{row.status === "rejected" && row.rejectionReason ? (
+													<div className="text-muted-foreground mt-1 max-w-56 text-xs">
+														{row.rejectionReason}
+													</div>
+												) : null}
+											</TableCell>
+											<TableCell className="text-muted-foreground text-sm">
+												{formatDate(row.submittedAt)}
+											</TableCell>
+											<TableCell className="text-muted-foreground text-sm">
+												{formatDate(row.reviewedAt)}
+												{row.reviewedByEmail ? (
+													<div className="text-xs">by {row.reviewedByEmail}</div>
+												) : null}
+											</TableCell>
+											<TableCell className="pr-5">
+												<div className="flex justify-end gap-2">
+													<Button
+														size="sm"
+														variant="outline"
+														disabled={!row.fileObjectId}
+														onClick={() => view(row.fileObjectId)}
+													>
+														View
+													</Button>
+													{row.status === "pending" || row.status === "rejected" ? (
+														<Button size="sm" disabled={busy} onClick={() => onApprove(row)}>
+															Approve
+														</Button>
+													) : null}
+													{row.status === "pending" ? (
+														<Button
+															size="sm"
+															variant="destructive"
+															disabled={busy}
+															onClick={() => {
+																setReason("")
+																setRejecting(row)
+															}}
+														>
+															Reject
+														</Button>
+													) : null}
+												</div>
+											</TableCell>
+										</TableRow>
+									))}
+								</TableBody>
+							</Table>
+						</div>
+					)}
+					<div className="flex flex-col items-center gap-2 border-t border-slate-100 px-5 py-4 sm:flex-row sm:justify-between">
 						<p className="text-muted-foreground text-xs">
-							Page {page} of {totalPages} · {total.toLocaleString("en-PH")} certificates
+							{total === 0
+								? "0 certificates"
+								: `Showing ${(page - 1) * 10 + 1}–${Math.min(page * 10, total)} of ${total.toLocaleString("en-PH")} certificates`}{" "}
+							· Page {page} of {totalPages}
 						</p>
 						<div className="flex items-center gap-2">
 							<Button
@@ -292,8 +481,8 @@ export function AdminEnpCommissionCertificatesContent() {
 							</Button>
 						</div>
 					</div>
-				) : null}
-			</CardContent>
+				</CardContent>
+			</Card>
 
 			<Dialog
 				open={rejecting !== null}
@@ -328,6 +517,6 @@ export function AdminEnpCommissionCertificatesContent() {
 					</DialogFooter>
 				</DialogContent>
 			</Dialog>
-		</Card>
+		</div>
 	)
 }

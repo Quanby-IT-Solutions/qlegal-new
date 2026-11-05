@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/server"
-import { and, count, desc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm"
+import { and, count, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm"
 import { alias } from "drizzle-orm/pg-core"
 
 import type {
@@ -30,6 +30,11 @@ function selectCertificateRows() {
 			status: enpProfiles.commissionCertificateStatus,
 			fileObjectId: enpProfiles.commissionCertificateFileObjectId,
 			fileMime: fileObjects.mime,
+			rollNo: enpProfiles.rollNo,
+			npnCommissionNo: enpProfiles.npnCommissionNo,
+			commissionValidUntil: enpProfiles.commissionValidUntil,
+			scCommissionStatus: enpProfiles.scCommissionStatus,
+			servicesProvided: enpProfiles.servicesProvided,
 			submittedAt: enpProfiles.commissionCertificateSubmittedAt,
 			reviewedAt: enpProfiles.commissionCertificateReviewedAt,
 			reviewedByEmail: reviewer.email,
@@ -56,6 +61,11 @@ function toAdminCertificate(row: CertificateRow): AdminEnpCommissionCertificate 
 		status: row.status,
 		fileObjectId: row.fileObjectId ?? null,
 		fileMime: row.fileMime ?? null,
+		rollNo: row.rollNo ?? null,
+		npnCommissionNo: row.npnCommissionNo ?? null,
+		commissionValidUntil: iso(row.commissionValidUntil),
+		scCommissionStatus: row.scCommissionStatus ?? null,
+		servicesProvided: row.servicesProvided ?? [],
 		submittedAt: iso(row.submittedAt),
 		reviewedAt: iso(row.reviewedAt),
 		reviewedByEmail: row.reviewedByEmail ?? null,
@@ -99,9 +109,26 @@ export async function listEnpCommissionCertificates(
 		.limit(pageSize)
 		.offset(offset)
 
+	const [{ missingNotarialRequirements = 0 } = { missingNotarialRequirements: 0 }] = await db
+		.select({ missingNotarialRequirements: count() })
+		.from(enpProfiles)
+		.innerJoin(users, eq(users.id, enpProfiles.userId))
+		.where(
+			and(
+				eq(enpProfiles.commissionCertificateStatus, "approved"),
+				isNull(users.deletedAt),
+				sql`(
+					NULLIF(BTRIM(${enpProfiles.rollNo}), '') IS NULL
+					OR NULLIF(BTRIM(${enpProfiles.npnCommissionNo}), '') IS NULL
+					OR ${enpProfiles.commissionValidUntil} IS NULL
+				)`
+			)
+		)
+
 	return {
 		items: rows.map(toAdminCertificate),
 		total: Number(total),
+		missingNotarialRequirements: Number(missingNotarialRequirements),
 		page,
 		pageSize,
 	}
