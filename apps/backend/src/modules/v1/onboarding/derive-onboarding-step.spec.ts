@@ -32,6 +32,18 @@ describe("deriveOnboardingStep", () => {
 		).toBe("complete")
 	})
 
+	it("skips QLearn and Commission steps while a commissioned certificate is pending", () => {
+		expect(deriveOnboardingStep(enp({ commissionCertificateStatus: "pending" }), undefined)).toBe(
+			"review"
+		)
+	})
+
+	it("returns a rejected commissioned applicant to the start of setup", () => {
+		expect(deriveOnboardingStep(enp({ commissionCertificateStatus: "rejected" }), undefined)).toBe(
+			"professional_profile"
+		)
+	})
+
 	it("does not treat course-certified profiles as ENP without an approved commission", () => {
 		const row = enp({ certificateStatus: "certified", commissionCertificateStatus: "none" })
 		expect(isEnpOnboardingComplete(row)).toBe(false)
