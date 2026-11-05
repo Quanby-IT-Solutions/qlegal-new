@@ -538,8 +538,7 @@ export function ClientTransactionsContent({
 						<p className={cn("font-medium", surfaceText.navy)}>Need to cancel or reschedule?</p>
 						<p className="text-muted-foreground max-w-3xl">
 							You can cancel a scheduled notarization at least 4 hours before your appointment. If
-							you need to reschedule, please cancel the booking and create a new schedule. Your
-							payment will not be refunded, but it can be used for another notarization transaction.
+							you need to reschedule, please cancel the booking and create a new schedule.
 						</p>
 					</div>
 				</div>

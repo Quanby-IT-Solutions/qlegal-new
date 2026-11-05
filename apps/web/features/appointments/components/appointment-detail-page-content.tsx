@@ -649,13 +649,6 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 				) : null}
 			</div>
 
-			<Card>
-				<CardHeader>
-					<CardTitle>Documents</CardTitle>
-					<CardDescription>{documentsLabel} attached to this appointment.</CardDescription>
-				</CardHeader>
-			</Card>
-
 			{isClientForAppointment && appointment.enpId ? (
 				<DmPeerChatSheet
 					open={clientChatOpen}
