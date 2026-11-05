@@ -32,6 +32,23 @@ describe("MeetingSignersService listMeetingDocumentSigners", () => {
 		expect(method).toMatch(/Signature fields were already sent/)
 	})
 
+	it("skips DocOnChain signer mutation on plot confirm when the envelope already left draft", () => {
+		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
+		const start = source.indexOf("async markMeetingDocumentPlotComplete(")
+		const end = source.indexOf("async syncMeetingDocumentPlotStatus(")
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = source.slice(start, end)
+
+		expect(method).toMatch(/isDoconchainProjectStillDraft/)
+		expect(method).toMatch(/sent-check failed/)
+		// Already-sent path must persist before syncDoconchainPlotSigners runs.
+		const sentGate = method.indexOf("!isDoconchainProjectStillDraft(details.projectStatus)")
+		const syncCall = method.indexOf("await this.syncDoconchainPlotSigners(")
+		expect(sentGate).toBeGreaterThan(-1)
+		expect(syncCall).toBeGreaterThan(sentGate)
+	})
+
 	it("does not require LiveKit meeting participants for in-person IEN signer assignment", () => {
 		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
 		const start = source.indexOf("async setMeetingDocumentSigners(")

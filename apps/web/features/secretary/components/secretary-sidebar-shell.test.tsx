@@ -73,7 +73,7 @@ describe("SecretarySidebarShell", () => {
 		expect(screen.getByRole("menuitem", { name: "Settings" })).toHaveAttribute("href", "/settings")
 		expect(screen.getByRole("menuitem", { name: "Help & Support" })).toHaveAttribute(
 			"href",
-			"/submit-ticket"
+			"https://support.notario.ph/"
 		)
 		expect(screen.getByRole("menuitem", { name: "Sign out" })).toBeInTheDocument()
 	})

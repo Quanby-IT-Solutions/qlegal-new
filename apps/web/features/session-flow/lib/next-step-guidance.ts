@@ -89,7 +89,7 @@ const ENP_REVIEW_GUIDANCE: Record<
 				action: isConsultation ? "Start consultation" : "Start session",
 				instruction: gates.detailsReviewBlocked
 					? "Save the eDST details on this page, then start the session when the scheduled window opens."
-					: "Start the session from this page when the scheduled window opens.",
+					: "Available on this page once the scheduled window opens.",
 				waitingOnOthers: false,
 			}
 		}
@@ -128,7 +128,7 @@ const ENP_APPOINTMENT_GUIDANCE: Record<
 				}
 			: {
 					action: "Start session",
-					instruction: "Start the session when the scheduled window opens.",
+					instruction: "Available once the scheduled window opens.",
 					waitingOnOthers: false,
 				},
 	in_session: () => ({

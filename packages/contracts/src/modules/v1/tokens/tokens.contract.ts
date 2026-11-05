@@ -3,18 +3,19 @@ import { oc } from "@orpc/contract"
 import {
 	AdminApprovePostpaidReloadRequestInputSchema,
 	AdminApprovePostpaidWaiveRequestInputSchema,
+	AdminExportEnpPostpaidStatementInputSchema,
 	AdminLiftPostpaidSuspensionInputSchema,
 	AdminLiftPostpaidSuspensionResultSchema,
-	AdminListPostpaidReloadRequestsInputSchema,
-	AdminListPostpaidReloadRequestsResultSchema,
-	AdminExportEnpPostpaidStatementInputSchema,
 	AdminListEnpPostpaidPeriodsInputSchema,
 	AdminListEnpPostpaidUsageInputSchema,
+	AdminListPostpaidReloadRequestsInputSchema,
+	AdminListPostpaidReloadRequestsResultSchema,
 	AdminListPostpaidStatementsInputSchema,
 	AdminListPostpaidStatementsResultSchema,
 	AdminListPostpaidWaiveRequestsInputSchema,
 	AdminListPostpaidWaiveRequestsResultSchema,
 	AdminPostpaidStatementActionInputSchema,
+	AdminPostpaidWaiveRequestDetailSchema,
 	AdminRejectPostpaidReloadRequestInputSchema,
 	AdminRejectPostpaidWaiveRequestInputSchema,
 	AdminSetPostpaidCreditLimitInputSchema,
@@ -474,17 +475,28 @@ export const tokensContract = {
 		.route({
 			method: "GET",
 			path: "/admin/postpaid/waive-requests",
-			summary: "Super-admin: list postpaid waive requests",
+			summary: "Super-admin / accounting: list postpaid waive requests",
 			tags: ["Tokens", "Admin"],
 		})
 		.input(AdminListPostpaidWaiveRequestsInputSchema)
 		.output(AdminListPostpaidWaiveRequestsResultSchema),
 
+	adminGetPostpaidWaiveRequestDetail: oc
+		.route({
+			method: "GET",
+			path: "/admin/postpaid/waive-requests/{requestId}",
+			summary: "Super-admin / accounting: waive request with appointment session context",
+			tags: ["Tokens", "Admin"],
+		})
+		.input(PostpaidWaiveRequestIdInputSchema)
+		.output(AdminPostpaidWaiveRequestDetailSchema),
+
 	adminApprovePostpaidWaiveRequest: oc
 		.route({
 			method: "POST",
 			path: "/admin/postpaid/waive-requests/{requestId}/approve",
-			summary: "Super-admin: approve a waive and remove the row from open postpaid debt",
+			summary:
+				"Super-admin / accounting: approve a waive and remove the row from open postpaid debt",
 			tags: ["Tokens", "Admin"],
 		})
 		.input(AdminApprovePostpaidWaiveRequestInputSchema)
@@ -494,7 +506,7 @@ export const tokensContract = {
 		.route({
 			method: "POST",
 			path: "/admin/postpaid/waive-requests/{requestId}/reject",
-			summary: "Super-admin: reject a postpaid waive request",
+			summary: "Super-admin / accounting: reject a postpaid waive request",
 			tags: ["Tokens", "Admin"],
 		})
 		.input(AdminRejectPostpaidWaiveRequestInputSchema)

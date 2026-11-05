@@ -77,6 +77,9 @@ import {
 	atomicCreditPurchasedTokensPending,
 	atomicCreditTokenWalletAgainstDebt,
 	atomicDebitTokenWallet,
+	loadSharedBonusTokens,
+	resolvePersonalWorkspaceSubOrgIdTx,
+	recomputeAvailableWithSharedBonus,
 	splitBonusFirst,
 } from "@/modules/v1/payments/lib/atomic-balance"
 import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
@@ -582,48 +585,63 @@ export class TokensService {
 					}
 				}
 
-				const walletWhere = and(
-					eq(clientTokenWallets.userId, userId),
-					eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
-				)
+				const { lockSharedBonusPool, recomputeAvailableWithSharedBonus: recompute } =
+					await import("@/modules/v1/payments/lib/atomic-balance")
+				const pool = await lockSharedBonusPool(tx, userId)
 				const [wallet] = await tx
 					.select({
 						availableTokens: clientTokenWallets.availableTokens,
-						bonusTokens: clientTokenWallets.bonusTokens,
 						tokenDebt: clientTokenWallets.tokenDebt,
 					})
 					.from(clientTokenWallets)
-					.where(walletWhere)
+					.where(
+						and(
+							eq(clientTokenWallets.userId, userId),
+							eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
+						)
+					)
 					.limit(1)
-					.for("update")
 				const available = wallet?.availableTokens ?? 0
 				const forfeited = Math.max(
 					0,
-					Math.min(TOKEN_SIGNUP_BONUS, wallet?.bonusTokens ?? 0, available)
+					Math.min(TOKEN_SIGNUP_BONUS, pool.bonusTokens, available)
 				)
 				const now = new Date()
+				if (forfeited > 0) {
+					await recompute(
+						tx,
+						userId,
+						pool.bonusTokens - forfeited,
+						pool.personalWorkspaceSubOrgId,
+						now
+					)
+				}
+				const [after] = await tx
+					.select({ availableTokens: clientTokenWallets.availableTokens })
+					.from(clientTokenWallets)
+					.where(
+						and(
+							eq(clientTokenWallets.userId, userId),
+							eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
+						)
+					)
+					.limit(1)
 				await tx.insert(clientTokenLedger).values({
 					userId,
 					workspaceSubOrgId,
 					amountTokens: -forfeited,
-					balanceAfterTokens: available - forfeited,
+					balanceAfterTokens: after?.availableTokens ?? available - forfeited,
 					entryType: "signup_bonus_forfeit" satisfies ClientTokenLedgerEntryType,
-					metadata: { reason: "postpaid_billing", tokens: forfeited },
+					metadata: {
+						reason: "postpaid_billing",
+						tokens: forfeited,
+						bonusTokensUsed: forfeited,
+					},
 					createdAt: now,
 				})
-				if (forfeited > 0) {
-					await tx
-						.update(clientTokenWallets)
-						.set({
-							availableTokens: sql`greatest(${clientTokenWallets.availableTokens} - ${forfeited}, 0)`,
-							bonusTokens: sql`greatest(${clientTokenWallets.bonusTokens} - ${forfeited}, 0)`,
-							updatedAt: now,
-						})
-						.where(walletWhere)
-				}
 				return {
 					forfeited,
-					availableTokens: available - forfeited,
+					availableTokens: after?.availableTokens ?? available - forfeited,
 					tokenDebt: wallet?.tokenDebt ?? 0,
 				}
 			})
@@ -1493,11 +1511,12 @@ export class TokensService {
 			const billerooAvailable = await this.billerooVoucherCountCached(companyCode, opts?.fresh)
 
 			const synced = await db.transaction(async tx => {
+				const sharedBonus = await loadSharedBonusTokens(tx, userId)
+				const personalId = await resolvePersonalWorkspaceSubOrgIdTx(tx, userId)
 				const [row] = await tx
 					.select({
 						availableTokens: clientTokenWallets.availableTokens,
 						tokenDebt: clientTokenWallets.tokenDebt,
-						bonusTokens: clientTokenWallets.bonusTokens,
 						purchasedTokens: clientTokenWallets.purchasedTokens,
 					})
 					.from(clientTokenWallets)
@@ -1512,20 +1531,51 @@ export class TokensService {
 				if (!row) return null
 
 				const purchasedTokens = Math.max(row.purchasedTokens, billerooAvailable)
-				const availableTokens = Math.min(purchasedTokens, billerooAvailable) + row.bonusTokens
+				const availableTokens =
+					Math.min(purchasedTokens, billerooAvailable) + sharedBonus
 				const pendingApprovalTokens = Math.max(0, purchasedTokens - billerooAvailable)
 				const delta = availableTokens - row.availableTokens
 				if (delta !== 0 || purchasedTokens !== row.purchasedTokens) {
 					const now = new Date()
 					await tx
 						.update(clientTokenWallets)
-						.set({ availableTokens, purchasedTokens, updatedAt: now })
+						.set({ purchasedTokens, updatedAt: now })
 						.where(
 							and(
 								eq(clientTokenWallets.userId, userId),
 								eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
 							)
 						)
+					if (personalId) {
+						await recomputeAvailableWithSharedBonus(
+							tx,
+							userId,
+							sharedBonus,
+							personalId,
+							now
+						)
+						if (workspaceSubOrgId === personalId) {
+							await tx
+								.update(clientTokenWallets)
+								.set({ availableTokens, updatedAt: now })
+								.where(
+									and(
+										eq(clientTokenWallets.userId, userId),
+										eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
+									)
+								)
+						}
+					} else {
+						await tx
+							.update(clientTokenWallets)
+							.set({ availableTokens, updatedAt: now })
+							.where(
+								and(
+									eq(clientTokenWallets.userId, userId),
+									eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
+								)
+							)
+					}
 					if (delta !== 0) {
 						await tx.insert(clientTokenLedger).values({
 							userId,
@@ -1537,7 +1587,7 @@ export class TokensService {
 								companyCode,
 								billerooAvailableVouchers: billerooAvailable,
 								purchasedTokens,
-								bonusTokens: row.bonusTokens,
+								bonusTokens: sharedBonus,
 								pendingApprovalTokens,
 							},
 							createdAt: now,
@@ -1549,7 +1599,7 @@ export class TokensService {
 					result: {
 						availableTokens,
 						tokenDebt: row.tokenDebt,
-						bonusTokens: row.bonusTokens,
+						bonusTokens: sharedBonus,
 						pendingApprovalTokens,
 						billerooAvailableVouchers: billerooAvailable,
 					},
@@ -2488,10 +2538,28 @@ export class TokensService {
 
 		const postpaid = prepared.postpaid ?? null
 		let postpaidBalanceCap = postpaid?.maxFromBalance ?? null
+		/** Remaining free Qredits to attribute across session debit rows (bonus spent first). */
+		let remainingBonusForAttribution: number | null =
+			prepared.bonusTokensUsed != null
+				? Math.max(0, Math.floor(prepared.bonusTokensUsed))
+				: null
 
 		try {
 			await db.transaction(async tx => {
 				const now = new Date()
+				if (remainingBonusForAttribution === null) {
+					const [bonusWallet] = await tx
+						.select({ bonusTokens: clientTokenWallets.bonusTokens })
+						.from(clientTokenWallets)
+						.where(
+							and(
+								eq(clientTokenWallets.userId, row.enpUserId),
+								eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
+							)
+						)
+						.limit(1)
+					remainingBonusForAttribution = Math.max(0, bonusWallet?.bonusTokens ?? 0)
+				}
 				for (const debit of computed.debits) {
 					if (debit.amountTokens <= 0) continue
 
@@ -2521,6 +2589,11 @@ export class TokensService {
 						if (postpaidBalanceCap !== null) {
 							postpaidBalanceCap = Math.max(0, postpaidBalanceCap - charged.debitedFromBalance)
 						}
+						const bonusTokensUsed = Math.min(
+							remainingBonusForAttribution ?? 0,
+							Math.max(0, charged.debitedFromBalance)
+						)
+						remainingBonusForAttribution = (remainingBonusForAttribution ?? 0) - bonusTokensUsed
 						await tx.insert(clientTokenLedger).values({
 							userId: debit.userId,
 							workspaceSubOrgId,
@@ -2534,6 +2607,7 @@ export class TokensService {
 								debitedFromBalance: charged.debitedFromBalance,
 								postpaidTokens: charged.postpaidTokens,
 								postpaidUnbilledAfter: charged.postpaidUnbilledTokens,
+								bonusTokensUsed,
 								documentCount:
 									debit.entryType === "session_documents" ? computed.documentCount : undefined,
 								...redeemMetadata,
@@ -2562,6 +2636,12 @@ export class TokensService {
 							}),
 					})
 
+					const bonusTokensUsed = Math.min(
+						remainingBonusForAttribution ?? 0,
+						Math.max(0, applied.debitedFromBalance)
+					)
+					remainingBonusForAttribution = (remainingBonusForAttribution ?? 0) - bonusTokensUsed
+
 					await tx.insert(clientTokenLedger).values({
 						userId: debit.userId,
 						workspaceSubOrgId,
@@ -2573,6 +2653,7 @@ export class TokensService {
 							debitedFromBalance: applied.debitedFromBalance,
 							addedToDebt: applied.addedToDebt,
 							tokenDebtAfter: applied.tokenDebt,
+							bonusTokensUsed,
 							documentCount:
 								debit.entryType === "session_documents" ? computed.documentCount : undefined,
 							...redeemMetadata,
@@ -4168,26 +4249,33 @@ export class TokensService {
 		userId: string,
 		workspaceSubOrgId: string
 	): Promise<WalletBuckets> {
-		const [row] = await tx
-			.select({
-				availableTokens: clientTokenWallets.availableTokens,
-				tokenDebt: clientTokenWallets.tokenDebt,
-				bonusTokens: clientTokenWallets.bonusTokens,
-				purchasedTokens: clientTokenWallets.purchasedTokens,
-			})
-			.from(clientTokenWallets)
-			.where(
-				and(
-					eq(clientTokenWallets.userId, userId),
-					eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
+		const [row, sharedBonus] = await Promise.all([
+			tx
+				.select({
+					availableTokens: clientTokenWallets.availableTokens,
+					tokenDebt: clientTokenWallets.tokenDebt,
+					purchasedTokens: clientTokenWallets.purchasedTokens,
+				})
+				.from(clientTokenWallets)
+				.where(
+					and(
+						eq(clientTokenWallets.userId, userId),
+						eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
+					)
 				)
-			)
-			.limit(1)
+				.limit(1)
+				.then(rows => rows[0]),
+			loadSharedBonusTokens(tx, userId),
+		])
+		const purchasedTokens = row?.purchasedTokens ?? 0
+		const tokenDebt = row?.tokenDebt ?? 0
+		/** Prefer stored available (Billeroo-clamped); fall back to purchased + shared free. */
+		const availableTokens = row?.availableTokens ?? purchasedTokens + sharedBonus
 		return {
-			availableTokens: row?.availableTokens ?? 0,
-			tokenDebt: row?.tokenDebt ?? 0,
-			bonusTokens: row?.bonusTokens ?? 0,
-			purchasedTokens: row?.purchasedTokens ?? 0,
+			availableTokens,
+			tokenDebt,
+			bonusTokens: sharedBonus,
+			purchasedTokens,
 		}
 	}
 

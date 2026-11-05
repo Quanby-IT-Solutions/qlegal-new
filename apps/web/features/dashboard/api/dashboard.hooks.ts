@@ -101,6 +101,8 @@ export function useSwitchWorkspaceMutation() {
 			// Notarize / Appointments lists are workspace-scoped — drop stale caches.
 			void queryClient.invalidateQueries({ queryKey: api.appointment.key() })
 			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+			// Qredit balances include shared free pool; refresh after Personal ↔ Firm switch.
+			void queryClient.invalidateQueries({ queryKey: ["tokens"] })
 			emitPresencePing()
 		},
 	})

@@ -22,7 +22,6 @@ import {
 } from "../lawyer-verification/lawyer-verification.schema.js"
 import { PaymentIntentSchema, PaymentRefundRequestSchema } from "../payments/payments.schema.js"
 import { SubOrgIdSchema, SubOrgSchema } from "../sub-orgs/sub-orgs.schema.js"
-import { TicketAnalyticsInputSchema } from "../tickets/tickets.schema.js"
 import {
 	AdminApproveChatbotDocumentUploadSchema,
 	AdminApproveChatbotOcrUploadSchema,
@@ -65,6 +64,7 @@ import {
 	AdminEnpPartnerApplicationIdSchema,
 	AdminEnpPartnerApplicationSchema,
 	AdminFirmClientInviteSchema,
+	AdminGetQreditUsageSummaryInputSchema,
 	AdminGrantExamRetakeResultSchema,
 	AdminGrantExamRetakeSchema,
 	AdminGrantQreditsToEnpInputSchema,
@@ -80,26 +80,26 @@ import {
 	AdminListEnpPartnerApplicationsInputSchema,
 	AdminListEnpPartnerApplicationsResultSchema,
 	AdminListFirmClientInvitesSchema,
+	AdminListFreeQreditsInputSchema,
+	AdminListFreeQreditsResultSchema,
+	AdminListFreeQreditUsageInputSchema,
+	AdminListFreeQreditUsageResultSchema,
 	AdminListIntegrationApiKeysResultSchema,
 	AdminListPartnerOrdersInputSchema,
 	AdminListPartnerOrdersResultSchema,
+	AdminListQreditUsageInputSchema,
+	AdminListQreditUsageResultSchema,
 	AdminListRefundRequestsSchema,
 	AdminListSalesLeadsInputSchema,
 	AdminListSalesLeadsResultSchema,
-	AdminListTicketsInputSchema,
-	AdminListTicketsResultSchema,
-	AdminGetQreditUsageSummaryInputSchema,
-	AdminListQreditUsageInputSchema,
-	AdminListQreditUsageResultSchema,
 	AdminListTokenTransactionsInputSchema,
 	AdminListTokenTransactionsResultSchema,
 	AdminListUsersInputSchema,
 	AdminListUsersResultSchema,
-	AdminQreditUsageSummaryResultSchema,
 	AdminMarkPaymentPaidSchema,
-	AdminMarkTicketViewedSchema,
 	AdminPartnerOrderIdSchema,
 	AdminPartnerOrderSchema,
+	AdminQreditUsageSummaryResultSchema,
 	AdminRefundExecutionResultSchema,
 	AdminRefundPaymentSchema,
 	AdminRefundRequestIdSchema,
@@ -126,15 +126,11 @@ import {
 	AdminSyncIdentityAuditResultSchema,
 	AdminSyncIdentityAuditSchema,
 	AdminSyncQlearnEnpProfilesResultSchema,
-	AdminTicketAnalyticsResultSchema,
-	AdminTicketIdSchema,
-	AdminTicketSchema,
 	AdminUpdateChatbotKnowledgeItemSchema,
 	AdminUpdateEnpPartnerApplicationStatusSchema,
 	AdminUpdateIntegrationApiKeyInputSchema,
 	AdminUpdatePartnerOrderStatusSchema,
 	AdminUpdateSalesLeadStatusSchema,
-	AdminUpdateTicketStatusSchema,
 	AdminUpdateUserRoleSchema,
 	AdminUserIdParamSchema,
 	AdminUserSchema,
@@ -193,66 +189,6 @@ export const adminContract = {
 		})
 		.input(AdminUserIdParamSchema)
 		.output(z.object({ ok: z.literal(true) })),
-
-	listTickets: oc
-		.route({
-			method: "GET",
-			path: "/admin/tickets",
-			summary: "List support tickets (super admin)",
-			tags: ["Admin"],
-		})
-		.input(AdminListTicketsInputSchema)
-		.output(AdminListTicketsResultSchema),
-
-	ticketAnalytics: oc
-		.route({
-			method: "GET",
-			path: "/admin/analytics/tickets",
-			summary: "Get support ticket operational analytics (super admin)",
-			tags: ["Admin"],
-		})
-		.input(TicketAnalyticsInputSchema)
-		.output(AdminTicketAnalyticsResultSchema),
-
-	getTicket: oc
-		.route({
-			method: "GET",
-			path: "/admin/tickets/{id}",
-			summary: "Get support ticket detail (super admin)",
-			tags: ["Admin"],
-		})
-		.input(AdminTicketIdSchema)
-		.output(AdminTicketSchema),
-
-	listTicketAudits: oc
-		.route({
-			method: "GET",
-			path: "/admin/tickets/{id}/audits",
-			summary: "Audit events related to a support ticket (super admin)",
-			tags: ["Admin"],
-		})
-		.input(AdminTicketIdSchema)
-		.output(z.array(AdminAuditEventSchema)),
-
-	updateTicketStatus: oc
-		.route({
-			method: "POST",
-			path: "/admin/tickets/status",
-			summary: "Update support ticket status (super admin)",
-			tags: ["Admin"],
-		})
-		.input(AdminUpdateTicketStatusSchema)
-		.output(AdminTicketSchema),
-
-	markTicketViewed: oc
-		.route({
-			method: "POST",
-			path: "/admin/tickets/viewed",
-			summary: "Mark support ticket viewed (super admin)",
-			tags: ["Admin"],
-		})
-		.input(AdminMarkTicketViewedSchema)
-		.output(AdminTicketSchema),
 
 	listSalesLeads: oc
 		.route({
@@ -620,6 +556,26 @@ export const adminContract = {
 		})
 		.input(AdminListQreditUsageInputSchema)
 		.output(AdminListQreditUsageResultSchema),
+
+	listFreeQredits: oc
+		.route({
+			method: "GET",
+			path: "/admin/free-qredits",
+			summary: "List ENP wallets with free (bonus) Qredit balances (accounting)",
+			tags: ["Admin"],
+		})
+		.input(AdminListFreeQreditsInputSchema)
+		.output(AdminListFreeQreditsResultSchema),
+
+	listFreeQreditUsage: oc
+		.route({
+			method: "GET",
+			path: "/admin/free-qredits/usage",
+			summary: "Free vs purchased Qredit spend for a period (accounting)",
+			tags: ["Admin"],
+		})
+		.input(AdminListFreeQreditUsageInputSchema)
+		.output(AdminListFreeQreditUsageResultSchema),
 
 	markPaymentPaid: oc
 		.route({
@@ -1120,8 +1076,7 @@ export const adminContract = {
 		.route({
 			method: "POST",
 			path: "/admin/grant-qredits",
-			summary:
-				"Grant complimentary free Qredits to an ENP bonus balance (super admin, audited)",
+			summary: "Grant complimentary free Qredits to an ENP bonus balance (super admin, audited)",
 			tags: ["Admin"],
 		})
 		.input(AdminGrantQreditsToEnpInputSchema)

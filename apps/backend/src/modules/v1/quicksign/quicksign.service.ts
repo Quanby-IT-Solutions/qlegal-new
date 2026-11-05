@@ -45,6 +45,7 @@ import {
 	isDoconchainSignerFinished,
 	resolvePreSignedNotarySignedAt,
 } from "@/services/doconchain/doconchain-adapter.service"
+import { isDoconchainProjectStillDraft } from "@/services/doconchain/doconchain-project-details"
 import { DoconchainProjectProvisionService } from "@/services/doconchain/doconchain-project-provision.service"
 import {
 	doconchainProjectPlotLinkNeedsRecreate,
@@ -56,6 +57,7 @@ import {
 	assertDoconchainProjectReadyForSigning,
 	generateDoconchainSignLink,
 } from "@/services/doconchain/generate-sign-link"
+import { toDoconchainPlotterUserMessage } from "@/services/doconchain/lib/doconchain-plotter-user-message"
 import { toDoconchainThrottleUserMessage } from "@/services/doconchain/lib/doconchain-throttle-user-message"
 import {
 	DocusignEsignService,
@@ -396,6 +398,8 @@ export class QuicksignService {
 			| "oath_affirmation"
 			| "copy_certification"
 			| "signature_witnessing"
+			| "inspection_request"
+			| "reproduction_request"
 		appointmentId: string
 		projectId: string
 		clientJoinUrl: string
@@ -1540,10 +1544,7 @@ export class QuicksignService {
 					logContext: "quicksign.createProject",
 					stampLayout: (input.signingMode ?? "live") === "pre_signed" ? "presigned" : "live",
 					signingMode: input.signingMode ?? "live",
-					pendingAffiants: [
-						...(input.signer ? [input.signer] : []),
-						...(input.witnesses ?? []),
-					],
+					pendingAffiants: [...(input.signer ? [input.signer] : []), ...(input.witnesses ?? [])],
 					documentPassword: input.documentPassword,
 					activeContext: ctx.activeContext,
 				}
@@ -2625,7 +2626,9 @@ export class QuicksignService {
 			return { plotLink, projectUuid: activeUuid }
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
-			throwQuicksign("INVALID_STATE", `Could not open DocOnChain plotter: ${msg.slice(0, 240)}`)
+			// Raw DocOnChain status/body stays in server logs for QA/devs; never shown in the UI.
+			this.log.warn(`Could not open DocOnChain plotter (quicksign) project=${id}: ${msg.slice(0, 500)}`)
+			throwQuicksign("INVALID_STATE", toDoconchainPlotterUserMessage(msg))
 		}
 	}
 
@@ -2872,6 +2875,46 @@ export class QuicksignService {
 			return { ok: true as const, plotCompletedAt: now.toISOString() }
 		}
 
+		const enp = await this.loadEnpRow(ctx.userId)
+		if (!enp?.email?.trim()) {
+			throwQuicksign("INVALID_STATE", "ENP profile email is required for DocOnChain signing")
+		}
+
+		// Already sent from Blockchain "Send" — do not remove/re-add signers on a live
+		// envelope (slow / flaky, especially pre-signed ENP-only). Just stamp plot complete.
+		try {
+			const token = await this.dc.getAccessToken(enp.email, {
+				allowOrgFallback: false,
+				preferGenerated: true,
+			})
+			const details = await this.dc.getProjectDetails({
+				token,
+				projectUuid,
+				bypassCache: true,
+			})
+			if (
+				details &&
+				!isDoconchainEnvelopeDeclined(details) &&
+				!isDoconchainProjectStillDraft(details.projectStatus)
+			) {
+				const now = new Date()
+				await db
+					.update(quicksignProjects)
+					.set({
+						plotCompletedAt: now,
+						status: "pending_signatures",
+						updatedAt: now,
+					})
+					.where(eq(quicksignProjects.id, row.id))
+				return { ok: true as const, plotCompletedAt: now.toISOString() }
+			}
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(
+				`markPlotComplete sent-check failed project=${row.id}: ${msg.slice(0, 200)}`
+			)
+		}
+
 		try {
 			await this.syncQuicksignPlotSigners(ctx.userId, projectUuid, signers, {
 				preSignedEnpOnly: isPreSigned,
@@ -2884,10 +2927,6 @@ export class QuicksignService {
 			)
 		}
 
-		const enp = await this.loadEnpRow(ctx.userId)
-		if (!enp?.email?.trim()) {
-			throwQuicksign("INVALID_STATE", "ENP profile email is required for DocOnChain signing")
-		}
 		try {
 			await assertDoconchainProjectReadyForSigning(this.dc, {
 				ownerEmail: enp.email,
@@ -2918,6 +2957,8 @@ export class QuicksignService {
 			| "oath_affirmation"
 			| "copy_certification"
 			| "signature_witnessing"
+			| "inspection_request"
+			| "reproduction_request"
 	): string {
 		return type.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase())
 	}
@@ -4493,6 +4534,8 @@ export class QuicksignService {
 			| "oath_affirmation"
 			| "copy_certification"
 			| "signature_witnessing"
+			| "inspection_request"
+			| "reproduction_request"
 		clientUserId?: string
 		clientSignDocumentUrl: string
 		clientJoinUrl: string
@@ -4627,6 +4670,8 @@ export class QuicksignService {
 				| "oath_affirmation"
 				| "copy_certification"
 				| "signature_witnessing"
+				| "inspection_request"
+				| "reproduction_request"
 			title?: string
 			scheduledAt?: string
 			durationMinutes?: number
@@ -5076,6 +5121,8 @@ export class QuicksignService {
 				| "oath_affirmation"
 				| "copy_certification"
 				| "signature_witnessing"
+				| "inspection_request"
+				| "reproduction_request"
 			sessionMode: "remote" | "in_person" | "hybrid"
 			notes?: string
 			enpRecordingRequested?: boolean

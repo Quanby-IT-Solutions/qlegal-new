@@ -32,7 +32,6 @@ import { publicAppUrl } from "@/config/env.config"
 import { EventsService } from "@/modules/v1/events/events.service"
 import { normalizeLogicalFileKey } from "@/modules/v1/files/file-storage.adapter"
 import { MessagesService } from "@/modules/v1/messages/messages.service"
-import { splitBonusFirst } from "@/modules/v1/payments/lib/atomic-balance"
 import {
 	buildPaymentCaptureUpdate,
 	settlementFieldsForApi,
@@ -612,28 +611,31 @@ export class CommissionHearingsService {
 				})
 			}
 
-			const availableTokens = available - tokensRequired
-			if (wallet) {
-				const { fromBonus, fromPurchased } = splitBonusFirst(wallet.bonusTokens, tokensRequired)
-				await tx
-					.update(clientTokenWallets)
-					.set({
-						availableTokens,
-						bonusTokens: wallet.bonusTokens - fromBonus,
-						purchasedTokens: Math.max(0, wallet.purchasedTokens - fromPurchased),
-						updatedAt: now,
-					})
-					.where(eq(clientTokenWallets.userId, row.applicantUserId))
-			} else {
+			const { atomicDebitTokenWallet } = await import(
+				"@/modules/v1/payments/lib/atomic-balance"
+			)
+			if (!wallet) {
 				await tx.insert(clientTokenWallets).values({
 					userId: row.applicantUserId,
 					workspaceSubOrgId,
-					availableTokens,
+					availableTokens: 0,
 					tokenDebt: 0,
 					createdAt: now,
 					updatedAt: now,
 				})
 			}
+			const debited = await atomicDebitTokenWallet(tx, {
+				userId: row.applicantUserId,
+				workspaceSubOrgId,
+				tokens: tokensRequired,
+				now,
+			})
+			if (!debited) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: `Insufficient tokens. Need ${tokensRequired}, have ${available}.`,
+				})
+			}
+			const fromBonus = debited.fromBonus
 
 			const capture = buildPaymentCaptureUpdate({ provider: "stub" })
 			const [intent] = await tx
@@ -663,8 +665,9 @@ export class CommissionHearingsService {
 
 			await tx.insert(clientTokenLedger).values({
 				userId: row.applicantUserId,
+				workspaceSubOrgId,
 				amountTokens: -tokensRequired,
-				balanceAfterTokens: availableTokens,
+				balanceAfterTokens: debited.availableTokens,
 				entryType: "hearing_apply" satisfies ClientTokenLedgerEntryType,
 				paymentIntentId: intent.id,
 				creditValuePhp: HEARING_FEE_PHP,
@@ -672,6 +675,7 @@ export class CommissionHearingsService {
 					hearingRoomId: row.id,
 					appliedPhp: HEARING_FEE_PHP,
 					appliedTokens: tokensRequired,
+					bonusTokensUsed: fromBonus,
 				},
 				createdAt: now,
 			})

@@ -26,6 +26,7 @@ import {
 } from "@/features/appointments/lib/upload-appointment-file"
 
 import { formatBytes } from "../lib/constants"
+import { isUploadSizeLimitError } from "../lib/upload-limit-error"
 import { CLIENT_JURAT_UNSIGNED_BODY, JuratUnsignedReminder } from "./jurat-unsigned-reminder"
 
 export interface UploadedDocument {
@@ -314,7 +315,7 @@ export function DocumentsUploadStep({
 				}
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : "Upload failed"
-				if (!skipTotalUploadLimit && /exceed|limit|MB or smaller/i.test(msg) && canUpgrade) {
+				if (!skipTotalUploadLimit && isUploadSizeLimitError(msg) && canUpgrade) {
 					promptLimitReached(msg)
 				} else {
 					toast.error(msg)

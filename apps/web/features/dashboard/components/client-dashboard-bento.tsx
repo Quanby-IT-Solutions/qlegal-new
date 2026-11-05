@@ -377,7 +377,7 @@ function QuickAction({
 	wide?: boolean
 }) {
 	const className = cn(
-		"border-border bg-card hover:bg-muted/40 flex min-w-0 items-center gap-3 rounded-xl border px-3 py-3 text-left transition",
+		"hover:bg-muted/50 flex min-w-0 items-center gap-3 rounded-lg px-2 py-2.5 text-left transition",
 		wide && "sm:col-span-2"
 	)
 	const body = (
@@ -755,7 +755,7 @@ export function ClientActivityBento({
 						<HugeiconsIcon icon={Award04FreeIcons} className="size-4" strokeWidth={2} aria-hidden />
 						Quick Actions
 					</h2>
-					<div className="grid flex-1 grid-cols-1 gap-2 sm:grid-cols-2">
+					<div className="grid grid-cols-1 gap-x-2 gap-y-1 sm:grid-cols-2">
 						<QuickAction
 							href={findLawyerHref}
 							icon={Calendar03Icon}

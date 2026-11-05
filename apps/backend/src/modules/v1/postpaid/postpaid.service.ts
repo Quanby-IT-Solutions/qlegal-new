@@ -1,6 +1,22 @@
 import { Inject, Injectable, Logger, type OnModuleInit } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm"
+import {
+	and,
+	asc,
+	desc,
+	eq,
+	gt,
+	gte,
+	ilike,
+	inArray,
+	isNotNull,
+	isNull,
+	lt,
+	lte,
+	ne,
+	or,
+	sql,
+} from "drizzle-orm"
 import { alias } from "drizzle-orm/pg-core"
 
 import { POSTPAID_CREDIT_LIMIT_MAX_TOKENS, type TokenPurchaseStatus } from "@repo/contracts"
@@ -8,11 +24,13 @@ import {
 	appointments,
 	clientTokenLedger,
 	clientTokenWallets,
+	livekitParticipantSessions,
 	paymentIntents,
 	platformModuleFlags,
 	postpaidReloadRequests,
 	postpaidStatements,
 	postpaidWaiveRequests,
+	sessionRooms,
 	subOrgs,
 	users,
 	type ClientTokenLedgerEntryType,
@@ -71,6 +89,7 @@ import {
 	summarizePostpaidUsage,
 } from "./lib/postpaid-usage"
 import { evaluatePostpaidWaiveEligibility } from "./lib/postpaid-waive-eligibility"
+import { buildWaiveReviewSummary } from "./lib/waive-review-summary"
 
 type StatementRow = typeof postpaidStatements.$inferSelect
 type ReloadRequestRow = typeof postpaidReloadRequests.$inferSelect
@@ -456,10 +475,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				updatedAt: now,
 			})
 			.where(
-				and(
-					eq(postpaidStatements.id, statement.id),
-					eq(postpaidStatements.status, "pending_issue")
-				)
+				and(eq(postpaidStatements.id, statement.id), eq(postpaidStatements.status, "pending_issue"))
 			)
 			.returning()
 		if (row) await this.notifyIssued(row)
@@ -1399,7 +1415,9 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 		])
 		const repaired = await Promise.all(rows.map(row => this.ensureStatementVat(row)))
 		const items = repaired.map(toStatementView)
-		const statementMonthKeys = new Set(items.map(s => postpaidPeriodMonthKey(new Date(s.periodStart))))
+		const statementMonthKeys = new Set(
+			items.map(s => postpaidPeriodMonthKey(new Date(s.periodStart)))
+		)
 		const statementPeriods = items.map(s => ({
 			kind: "statement" as const,
 			id: s.id,
@@ -1566,12 +1584,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 		}
 
 		if (scope.kind === "usage") {
-			return and(
-				base,
-				isNull(clientTokenLedger.postpaidStatementId),
-				freeCovered,
-				inBillablePeriod
-			)
+			return and(base, isNull(clientTokenLedger.postpaidStatementId), freeCovered, inBillablePeriod)
 		}
 
 		// Current: unbilled postpaid + free cover in the current Manila month + active waive rows.
@@ -1583,11 +1596,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 		return and(
 			base,
 			isNull(clientTokenLedger.postpaidStatementId),
-			or(
-				gt(clientTokenLedger.postpaidTokens, 0),
-				and(freeCovered, inBillablePeriod),
-				activeWaive
-			)
+			or(gt(clientTokenLedger.postpaidTokens, 0), and(freeCovered, inBillablePeriod), activeWaive)
 		)
 	}
 
@@ -1633,8 +1642,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			const waive = pickWaiveForLedger(waiveByLedger.get(r.id) ?? [])
 			const waivedTokens = waive?.status === "approved" ? waive.requestedTokens : 0
 			const coveredByBalanceTokens = Math.max(0, total - r.postpaidTokens - waivedTokens)
-			const matchesStatement =
-				statement != null && statement.id === r.postpaidStatementId
+			const matchesStatement = statement != null && statement.id === r.postpaidStatementId
 			const eligibility = evaluatePostpaidWaiveEligibility({
 				ownsLedger: true,
 				postpaidTokens: r.postpaidTokens,
@@ -1671,7 +1679,9 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 		return items
 	}
 
-	private async loadWaivesByLedgerIds(ledgerIds: string[]): Promise<Map<string, WaiveRequestRow[]>> {
+	private async loadWaivesByLedgerIds(
+		ledgerIds: string[]
+	): Promise<Map<string, WaiveRequestRow[]>> {
 		const map = new Map<string, WaiveRequestRow[]>()
 		if (ledgerIds.length === 0) return map
 		const rows = await db
@@ -1976,6 +1986,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 		} catch (e) {
 			this.log.warn(`postpaid socket notify failed: ${errorMessage(e)}`)
 		}
+		if (env.POSTPAID_STATEMENT_EMAILS_ENABLED !== "true") return
 		try {
 			const [user] = await db
 				.select({ name: users.name, email: users.email })
@@ -2285,8 +2296,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			.orderBy(desc(postpaidWaiveRequests.createdAt))
 		const existing = pickWaiveForLedger(existingWaives)
 		const eligibility = evaluatePostpaidWaiveEligibility({
-			ownsLedger:
-				ledger.userId === ctx.userId && ledger.workspaceSubOrgId === workspaceSubOrgId,
+			ownsLedger: ledger.userId === ctx.userId && ledger.workspaceSubOrgId === workspaceSubOrgId,
 			postpaidTokens: ledger.postpaidTokens,
 			postpaidStatementId: ledger.postpaidStatementId,
 			statementStatus: statement?.status ?? null,
@@ -2347,11 +2357,42 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 
 	async adminListWaiveRequests(input: {
 		status?: PostpaidWaiveRequestStatus
+		monthKey?: string
+		search?: string
 		limit: number
 		offset: number
 	}) {
-		const where = input.status ? eq(postpaidWaiveRequests.status, input.status) : undefined
-		const [rows, [totalRow]] = await Promise.all([
+		const conditions = []
+		if (input.status) {
+			conditions.push(eq(postpaidWaiveRequests.status, input.status))
+		}
+		const search = input.search?.trim()
+		if (search) {
+			const pattern = `%${search.replace(/[\\%_]/g, c => `\\${c}`)}%`
+			conditions.push(
+				or(
+					ilike(users.name, pattern),
+					ilike(users.email, pattern),
+					ilike(clientUsers.name, pattern),
+					ilike(clientUsers.email, pattern),
+					ilike(appointments.title, pattern)
+				)
+			)
+		}
+		const monthKey = input.monthKey && input.monthKey !== "all" ? input.monthKey : null
+		if (monthKey) {
+			const period = periodFromMonthKey(monthKey)
+			if (!period) {
+				throw new ORPCError("BAD_REQUEST", { message: "Invalid monthKey. Use YYYY-MM or all." })
+			}
+			conditions.push(
+				isNotNull(postpaidWaiveRequests.decidedAt),
+				gte(postpaidWaiveRequests.decidedAt, period.periodStart),
+				lt(postpaidWaiveRequests.decidedAt, period.periodEnd)
+			)
+		}
+		const where = conditions.length ? and(...conditions) : undefined
+		const [rows, [totalRow], monthRows] = await Promise.all([
 			db
 				.select({
 					request: postpaidWaiveRequests,
@@ -2375,8 +2416,25 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			db
 				.select({ n: sql<number>`count(*)::int` })
 				.from(postpaidWaiveRequests)
+				.innerJoin(users, eq(users.id, postpaidWaiveRequests.userId))
+				.innerJoin(clientTokenLedger, eq(clientTokenLedger.id, postpaidWaiveRequests.ledgerEntryId))
+				.leftJoin(appointments, eq(appointments.id, clientTokenLedger.appointmentId))
+				.leftJoin(clientUsers, eq(clientUsers.id, appointments.clientUserId))
 				.where(where),
+			db
+				.select({
+					decidedAt: postpaidWaiveRequests.decidedAt,
+				})
+				.from(postpaidWaiveRequests)
+				.where(isNotNull(postpaidWaiveRequests.decidedAt)),
 		])
+		const months = [
+			...new Set(
+				monthRows
+					.map(r => (r.decidedAt ? postpaidPeriodMonthKey(r.decidedAt) : null))
+					.filter((k): k is string => Boolean(k))
+			),
+		].toSorted((a, b) => b.localeCompare(a))
 		return {
 			items: rows.map(r => ({
 				...toWaiveRequestView(r.request),
@@ -2391,6 +2449,189 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				ledgerCreatedAt: r.ledgerCreatedAt.toISOString(),
 			})),
 			total: totalRow?.n ?? 0,
+			months,
+		}
+	}
+
+	/** Waive request plus the appointment/session context a reviewer needs before deciding. */
+	async adminGetWaiveRequestDetail(requestId: string) {
+		const [row] = await db
+			.select({
+				request: postpaidWaiveRequests,
+				enpName: users.name,
+				enpEmail: users.email,
+				ledger: clientTokenLedger,
+				statementStatus: postpaidStatements.status,
+				statementInvoiceRef: postpaidStatements.billerooInvoiceReference,
+			})
+			.from(postpaidWaiveRequests)
+			.innerJoin(users, eq(users.id, postpaidWaiveRequests.userId))
+			.innerJoin(clientTokenLedger, eq(clientTokenLedger.id, postpaidWaiveRequests.ledgerEntryId))
+			.leftJoin(
+				postpaidStatements,
+				eq(postpaidStatements.id, clientTokenLedger.postpaidStatementId)
+			)
+			.where(eq(postpaidWaiveRequests.id, requestId))
+			.limit(1)
+		if (!row) throw new ORPCError("NOT_FOUND", { message: "Waive request not found." })
+
+		const ledger = row.ledger
+		const appointmentId = ledger.appointmentId
+		const chargeLabel = postpaidChargeLabel(ledger.entryType)
+
+		const [apptRow] = appointmentId
+			? await db
+					.select({
+						appointment: appointments,
+						clientName: clientUsers.name,
+						clientEmail: clientUsers.email,
+						enpName: users.name,
+					})
+					.from(appointments)
+					.leftJoin(clientUsers, eq(clientUsers.id, appointments.clientUserId))
+					.leftJoin(users, eq(users.id, appointments.enpUserId))
+					.where(eq(appointments.id, appointmentId))
+					.limit(1)
+			: []
+
+		const [roomRows, participantRows, chargeRows, siblingRows] = appointmentId
+			? await Promise.all([
+					db
+						.select()
+						.from(sessionRooms)
+						.where(eq(sessionRooms.appointmentId, appointmentId))
+						.orderBy(desc(sessionRooms.startedAt)),
+					db
+						.select({
+							participantUserId: livekitParticipantSessions.participantUserId,
+							role: livekitParticipantSessions.participantRole,
+							joinedAt: livekitParticipantSessions.joinedAt,
+							leftAt: livekitParticipantSessions.leftAt,
+							durationSeconds: livekitParticipantSessions.durationSeconds,
+							name: users.name,
+						})
+						.from(livekitParticipantSessions)
+						.leftJoin(users, eq(users.id, livekitParticipantSessions.participantUserId))
+						.where(eq(livekitParticipantSessions.appointmentId, appointmentId))
+						.orderBy(asc(livekitParticipantSessions.joinedAt)),
+					db
+						.select()
+						.from(clientTokenLedger)
+						.where(
+							and(
+								eq(clientTokenLedger.appointmentId, appointmentId),
+								eq(clientTokenLedger.userId, ledger.userId),
+								lt(clientTokenLedger.amountTokens, 0)
+							)
+						)
+						.orderBy(asc(clientTokenLedger.createdAt)),
+					db
+						.select({ request: postpaidWaiveRequests, entryType: clientTokenLedger.entryType })
+						.from(postpaidWaiveRequests)
+						.innerJoin(
+							clientTokenLedger,
+							eq(clientTokenLedger.id, postpaidWaiveRequests.ledgerEntryId)
+						)
+						.where(
+							and(
+								eq(clientTokenLedger.appointmentId, appointmentId),
+								ne(postpaidWaiveRequests.id, requestId)
+							)
+						)
+						.orderBy(desc(postpaidWaiveRequests.createdAt)),
+				])
+			: [[], [], [ledger], []]
+
+		const room = roomRows[0] ?? null
+		const appt = apptRow?.appointment ?? null
+		const charges = chargeRows.some(c => c.id === ledger.id) ? chargeRows : [...chargeRows, ledger]
+
+		const reviewSummary = buildWaiveReviewSummary({
+			entryType: ledger.entryType,
+			chargeLabel,
+			appointment: appt
+				? {
+						status: appt.status,
+						cancelledBy: appt.cancelledBy ?? null,
+						cancelReasonCode: appt.cancelReasonCode ?? null,
+					}
+				: null,
+			sessionRoom: room ? { startedAt: room.startedAt, endedAt: room.endedAt } : null,
+			participants: participantRows.map(p => ({
+				participantUserId: p.participantUserId,
+				durationSeconds: p.durationSeconds,
+			})),
+		})
+
+		return {
+			request: {
+				...toWaiveRequestView(row.request),
+				enpName: row.enpName,
+				enpEmail: row.enpEmail,
+				entryType: ledger.entryType,
+				chargeLabel,
+				appointmentId,
+				appointmentTitle: appt?.title ?? null,
+				clientName: apptRow?.clientName ?? null,
+				postpaidPhp: row.request.requestedTokens * TOKEN_PHP_PER_TOKEN,
+				ledgerCreatedAt: ledger.createdAt.toISOString(),
+				statementId: ledger.postpaidStatementId ?? null,
+				statementNumber: ledger.postpaidStatementId
+					? row.statementInvoiceRef?.trim() || ledger.postpaidStatementId
+					: null,
+				statementStatus: row.statementStatus ?? null,
+			},
+			reviewSummary,
+			appointment: appt
+				? {
+						id: appt.id,
+						title: appt.title,
+						status: appt.status,
+						purpose: appt.appointmentPurpose,
+						scheduledAt: appt.scheduledAt.toISOString(),
+						durationMinutes: appt.durationMinutes,
+						cancelledBy: appt.cancelledBy ?? null,
+						cancelReasonCode: appt.cancelReasonCode ?? null,
+						cancelReasonText: appt.declineReason ?? null,
+						enpName: apptRow?.enpName ?? null,
+						clientName: apptRow?.clientName ?? null,
+						clientEmail: apptRow?.clientEmail ?? null,
+						updatedAt: appt.updatedAt.toISOString(),
+					}
+				: null,
+			sessionRoom: room
+				? {
+						startedAt: room.startedAt.toISOString(),
+						endedAt: iso(room.endedAt),
+						hasRecording: Boolean(room.recordingFileObjectId || room.recordingStartedAt),
+					}
+				: null,
+			participants: participantRows.map(p => ({
+				name: p.name ?? null,
+				role: p.role,
+				joinedAt: p.joinedAt.toISOString(),
+				leftAt: iso(p.leftAt),
+				minutes: p.durationSeconds === null ? null : Math.round(p.durationSeconds / 60),
+			})),
+			charges: charges.map(c => {
+				const tokens = Math.abs(Math.floor(c.amountTokens))
+				return {
+					ledgerEntryId: c.id,
+					entryType: c.entryType,
+					label: postpaidChargeLabel(c.entryType),
+					tokens,
+					php: tokens * TOKEN_PHP_PER_TOKEN,
+					createdAt: c.createdAt.toISOString(),
+					isWaiveTarget: c.id === ledger.id,
+				}
+			}),
+			otherWaiveRequests: siblingRows.map(s => ({
+				id: s.request.id,
+				status: s.request.status,
+				requestedTokens: s.request.requestedTokens,
+				chargeLabel: postpaidChargeLabel(s.entryType),
+				createdAt: s.request.createdAt.toISOString(),
+			})),
 		}
 	}
 
@@ -2555,10 +2796,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 					updatedAt: now,
 				})
 				.where(
-					and(
-						eq(postpaidWaiveRequests.id, request.id),
-						eq(postpaidWaiveRequests.status, "pending")
-					)
+					and(eq(postpaidWaiveRequests.id, request.id), eq(postpaidWaiveRequests.status, "pending"))
 				)
 				.returning()
 			if (!row) throw new ORPCError("CONFLICT", { message: "Request changed; refresh and retry." })

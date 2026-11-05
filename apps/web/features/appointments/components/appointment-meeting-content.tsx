@@ -645,8 +645,11 @@ export function AppointmentMeetingContent({
 	const myEnbPending = enbSigningData?.myPending ?? []
 	const ienLiveUsesDoconchainPrincipalSignature =
 		enbSigningData?.ienLiveUsesDoconchainPrincipalSignature === true
-	/** DocOnChain IEN/REN: no party checkbox invites — ENB auto-records on ENP seal. */
-	const enbModalPending = ienLiveUsesDoconchainPrincipalSignature ? [] : myEnbPending
+	/**
+	 * Live DocOnChain rows auto-record on ENP seal. Pre-signed rows (including in a mixed
+	 * batch) still need the in-app pad — keep myPending so the client can sign those.
+	 */
+	const enbModalPending = myEnbPending
 	/**
 	 * canEndSession is only true once every sealed notarized PDF is stored (View works), so the
 	 * ENP cannot end the session while a document still says it has not been published yet.
@@ -766,7 +769,13 @@ export function AppointmentMeetingContent({
 	const documentSignedPrincipalCount = enbSigningData?.documentSignedPrincipalCount ?? 0
 	const canStartEnbSigning = enbSigningData?.canStartEnbSigning ?? false
 	const showCompleteNotarization =
-		isEnp && !isConsultation && !enbSigningComplete && !ienLiveUsesDoconchainPrincipalSignature
+		isEnp &&
+		!isConsultation &&
+		!enbSigningComplete &&
+		// Pure live DocOnChain auto-opens ENB; keep the CTA for pre-signed-only and mixed batches.
+		(!ienLiveUsesDoconchainPrincipalSignature ||
+			enbSigningStatus === "not_started" ||
+			myEnbPending.length > 0)
 	const completeNotarizationDisabled =
 		startEnbSigning.isPending || (enbSigningStatus === "not_started" && !canStartEnbSigning)
 	const enbProgressTotal = Math.max(assignedPrincipalCount, 1)
@@ -1755,16 +1764,13 @@ export function AppointmentMeetingContent({
 		})
 	const showRecordingStatusBanner = Boolean(payload.sessionRoomId) && meetingWillRecord
 	const showEnbSignAction =
-		!isConsultation &&
-		myEnbPending.length > 0 &&
-		enbSigningStatus === "active" &&
-		!ienLiveUsesDoconchainPrincipalSignature
+		!isConsultation && myEnbPending.length > 0 && enbSigningStatus === "active"
 	const showEnbHandoffAction =
 		isEnp &&
 		!isConsultation &&
 		enbSigningStatus === "active" &&
 		!enbSigningComplete &&
-		!ienLiveUsesDoconchainPrincipalSignature
+		(enbSigningData?.pendingCount ?? 0) > 0
 	const showExtendSessionAction =
 		isEnp && isMeetingTimeBilling && extendOfferOpen && !paymentStatus?.extensionPaymentPending
 	const showEndSessionAction = isEnp
@@ -2402,7 +2408,7 @@ export function AppointmentMeetingContent({
 				onConfirm={() => void onConfirmSignAttestation()}
 			/>
 
-			{!ienLiveUsesDoconchainPrincipalSignature ? (
+			{!ienLiveUsesDoconchainPrincipalSignature || myEnbPending.length > 0 ? (
 				<Dialog open={enbHandoffOpen} onOpenChange={setEnbHandoffOpen}>
 					<DialogContent className="max-w-sm">
 						<DialogHeader>

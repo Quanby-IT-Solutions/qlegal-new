@@ -114,3 +114,25 @@ describe("ph notarial document type migration", () => {
 		expect(migrationSql).not.toMatch(/ALTER\s+COLUMN\s+"document_type"/i)
 	})
 })
+
+describe("persistedPhDocumentTypeFields shared catalog (QUA-304)", () => {
+	it("keeps a shared catalog name that matches the category", () => {
+		expect(
+			persistedPhDocumentTypeFields({
+				phDocumentType: "affidavit",
+				documentType: "Affidavit of Loss",
+			})
+		).toEqual({
+			phDocumentType: "affidavit",
+			documentTypeOther: null,
+			documentType: "Affidavit of Loss",
+		})
+	})
+
+	it("falls back to the category label for a mismatched name", () => {
+		expect(
+			persistedPhDocumentTypeFields({ phDocumentType: "deed", documentType: "Affidavit of Loss" })
+				.documentType
+		).toBe("Deed (Sale, Donation, Assignment, Extrajudicial Settlement)")
+	})
+})

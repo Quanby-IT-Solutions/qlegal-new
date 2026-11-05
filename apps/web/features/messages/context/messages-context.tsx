@@ -9,7 +9,7 @@ import { useFilterTerms } from "@/core/hooks/use-filter-terms"
 import { scan } from "@/core/lib/content-filter/client-filter"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { authClient } from "@/services/better-auth/auth-client"
-import { orpc, orpcClient } from "@/services/orpc/client"
+import { orpc } from "@/services/orpc/client"
 import {
 	emitQlegalClientEvent,
 	ensureQlegalSocketConnected,
@@ -40,10 +40,6 @@ import {
 	findSalesSupportPeer,
 	findTechSupportPeer,
 } from "@/features/messages/lib/support-peer-display"
-import {
-	pendingTicketHandoffFromRoute,
-	sendTextWithTicketHandoff,
-} from "@/features/messages/lib/ticket-message-handoff"
 import {
 	dmFileUrlFromObjectId,
 	uploadDmAttachmentFile,
@@ -88,8 +84,6 @@ type MessagesContextValue = {
 	profileChatPeerId: string
 }
 
-type TicketStatus = "received" | "in_progress" | "resolved" | "closed"
-
 const MessagesContext = React.createContext<MessagesContextValue | null>(null)
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
@@ -102,9 +96,6 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	const draftParam = searchParams.get("draft")
 	const supportParam = searchParams.get("support")
 	const withParam = searchParams.get("with")?.trim() ?? ""
-	const ticketIdParam = searchParams.get("ticketId")
-	const statusTicketIdParam = searchParams.get("statusTicketId")
-	const ticketStatusParam = searchParams.get("ticketStatus")
 	const { data: session } = authClient.useSession()
 	const userId = session?.user?.id ?? ""
 	const profileQuery = useAuthProfileMeQuery()
@@ -276,26 +267,6 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	)
 
 	const [isUploadingAttachment, setIsUploadingAttachment] = React.useState(false)
-	const consumedTicketStatusUpdateRef = React.useRef("")
-	const consumedTicketHandoffRef = React.useRef("")
-	const [pendingTicketHandoff, setPendingTicketHandoff] = React.useState<{
-		ticketId: number
-		conversationId: string
-	} | null>(null)
-
-	React.useEffect(() => {
-		const handoff = pendingTicketHandoffFromRoute({
-			ticketIdParam,
-			handoffConversationId: conversationParam,
-		})
-		if (!handoff) {
-			return
-		}
-
-		const handoffKey = `${handoff.ticketId}:${handoff.conversationId}`
-		if (consumedTicketHandoffRef.current === handoffKey) return
-		setPendingTicketHandoff(handoff)
-	}, [conversationParam, ticketIdParam])
 
 	const sendMessage = React.useCallback(
 		(opts?: { file?: File | null; content?: string }) => {
@@ -334,52 +305,17 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 					}
 
 					if (text) {
-						const nextPendingTicketHandoff = await sendTextWithTicketHandoff({
-							send: send.mutateAsync,
-							pending: pendingTicketHandoff,
-							message: {
-								conversationId: selectedId,
-								content: text,
-								type: "text",
-							},
+						await send.mutateAsync({
+							conversationId: selectedId,
+							content: text,
+							type: "text",
 						})
-						if (!nextPendingTicketHandoff && pendingTicketHandoff) {
-							consumedTicketHandoffRef.current = `${pendingTicketHandoff.ticketId}:${pendingTicketHandoff.conversationId}`
-						}
-						setPendingTicketHandoff(nextPendingTicketHandoff)
 					}
 
 					setDraft("")
 					setPendingSharedFiles([])
 					setComposeSourceLabel(null)
 					clearSecretaryComposeDraft(selectedId)
-
-					const ticketStatusId = Number(statusTicketIdParam ?? ticketIdParam)
-					if (
-						Number.isInteger(ticketStatusId) &&
-						ticketStatusId > 0 &&
-						ticketStatusParam === "received" &&
-						consumedTicketStatusUpdateRef.current !== `${ticketStatusId}:${selectedId}`
-					) {
-						try {
-							await (
-								orpcClient as {
-									admin: {
-										updateTicketStatus: (input: {
-											id: number
-											status: TicketStatus
-										}) => Promise<unknown>
-									}
-								}
-							).admin.updateTicketStatus({ id: ticketStatusId, status: "in_progress" })
-							consumedTicketStatusUpdateRef.current = `${ticketStatusId}:${selectedId}`
-							await queryClient.invalidateQueries({ queryKey: api.admin.listTickets.key() })
-							await queryClient.invalidateQueries({ queryKey: api.admin.getTicket.key() })
-							await queryClient.invalidateQueries({ queryKey: api.admin.listTicketAudits.key() })
-						} catch {
-							toast.error("Message sent, but the ticket status could not be updated.")
-						}
-					}
 				} catch (error) {
 					if (isMessageBlockedError(error)) {
 						toast.error("This message can't be sent.")
@@ -397,19 +333,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 
 			void run()
 		},
-		[
-			draft,
-			draftFilter.blocked.length,
-			filterTermsQuery.data,
-			pendingSharedFiles,
-			pendingTicketHandoff,
-			queryClient,
-			selectedId,
-			send,
-			ticketIdParam,
-			statusTicketIdParam,
-			ticketStatusParam,
-		]
+		[draft, draftFilter.blocked.length, filterTermsQuery.data, pendingSharedFiles, selectedId, send]
 	)
 
 	const loadOlderMessages = React.useCallback(() => {

@@ -1,6 +1,7 @@
 import { ORPCError } from "@orpc/server"
 
 import {
+	findSharedDocumentType,
 	PH_DOCUMENT_TYPE_OTHER_MAX_LENGTH,
 	PH_NOTARIAL_DOCUMENT_TYPE_LABELS,
 	PhNotarialDocumentTypeEnum,
@@ -14,7 +15,8 @@ export interface PersistedPhDocumentType {
 	documentTypeOther: string | null
 	/**
 	 * Instrument name stored on the existing `document_type` text column.
-	 * Listed categories use their label. Other uses the typed name.
+	 * Listed categories use the shared catalog name when one was sent for that
+	 * category, else the category label. Other uses the typed name.
 	 * Legacy callers that omit the category keep the name they already sent.
 	 */
 	documentType: string | null
@@ -68,10 +70,16 @@ export function persistedPhDocumentTypeFields(input: {
 		})
 	}
 
+	// QUA-304: a shared catalog name (e.g. Affidavit of Loss) is kept when it
+	// belongs to the chosen category, so Client and ENP see the same name.
+	const shared = findSharedDocumentType(legacyName)
 	return {
 		phDocumentType: parsed.data,
 		documentTypeOther: null,
-		documentType: PH_NOTARIAL_DOCUMENT_TYPE_LABELS[parsed.data],
+		documentType:
+			shared && shared.phDocumentType === parsed.data
+				? shared.name
+				: PH_NOTARIAL_DOCUMENT_TYPE_LABELS[parsed.data],
 	}
 }
 

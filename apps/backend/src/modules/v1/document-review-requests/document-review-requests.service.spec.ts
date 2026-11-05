@@ -239,6 +239,12 @@ describe("DocumentReviewRequestsService source contract", () => {
 		expect(uploadVersion).toContain("signingCopies.projects.some(project => project.atProvider)")
 		expect(uploadVersion).toContain("replacementFor(doc.fileObjectId)")
 		expect(uploadVersion).toContain("replacementFor(project.documentFileObjectId)")
+		// QUA-266: every signer is confirmed for the new version; old statuses do not carry over.
+		expect(uploadVersion).toContain("this.resolvePaidVersionSigning(target, input.signerStatuses)")
+		expect(uploadVersion).toContain("clientSigningDetails: signing")
+		// QUA-298: version label uses the newly uploaded file name, not the prior stem + `_vN`.
+		expect(uploadVersion).toContain("this.resolveNewVersionDisplayName(")
+		expect(uploadVersion).not.toContain("const versionedName = (version: number)")
 
 		const findCopies = source.slice(
 			source.indexOf("private async findSigningCopiesOfReviewFile("),
@@ -253,6 +259,7 @@ describe("DocumentReviewRequestsService source contract", () => {
 		)
 		expect(prepare).toContain("copyReviewAttachmentToMeetingDocument(")
 		expect(prepare).toContain("copyReviewAttachmentToQsOriginal(")
+		expect(prepare).toContain("this.resolveNewVersionDisplayName(")
 	})
 
 	it("finalizes IEN quotes after online payment without waiting for client acceptQuote", () => {

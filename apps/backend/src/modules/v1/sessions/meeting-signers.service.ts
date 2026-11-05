@@ -62,6 +62,7 @@ import {
 	assertDoconchainProjectReadyForSigning,
 	generateDoconchainSignLink,
 } from "@/services/doconchain/generate-sign-link"
+import { toDoconchainPlotterUserMessage } from "@/services/doconchain/lib/doconchain-plotter-user-message"
 import {
 	DocusignEsignService,
 	type DocusignEnvelopeSigner,
@@ -93,6 +94,10 @@ import {
 	presignedHasDoconchainProject,
 	presignedRequiresEnpDoconchainSigning,
 } from "@/modules/v1/quicksign/lib/resolve-quicksign-signing-mode"
+import {
+	reviewFileSigningDetailsForAppointmentFile,
+	toSignUserIdsFromSigningDetails,
+} from "@/modules/v1/quicksign/lib/review-file-signing-mode"
 import type { QuicksignService } from "@/modules/v1/quicksign/quicksign.service"
 import { RegistryService } from "@/modules/v1/registry/registry.service"
 import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
@@ -574,6 +579,11 @@ export class MeetingSignersService {
 
 		await this.enforceQuoteParticipantModes(apt, orderedSigners, userMeta)
 
+		// QUA-297: on a pre-signed file, signers still marked Unsigned sign during the session.
+		const toSignUserIds = isPreSigned
+			? await this.loadToSignUserIds(apt.id, documentId, apt.clientUserId, userMeta)
+			: new Set<string>()
+
 		if (!isPreSigned) {
 			const projectUuid = quicksignProject.doconchainProjectUuid?.trim()
 			if (!projectUuid) {
@@ -606,7 +616,10 @@ export class MeetingSignersService {
 							: "principal"
 			/** Pre-signed paper docs: parties do not sign on DocOnChain — mark them ready for ENB. */
 			const preSignedPartyAlreadySigned =
-				isPreSigned && (role === "principal" || role === "witness") && s.userId !== apt.enpUserId
+				isPreSigned &&
+				(role === "principal" || role === "witness") &&
+				s.userId !== apt.enpUserId &&
+				!toSignUserIds.has(s.userId)
 			const appearanceMode =
 				role === "notary"
 					? null
@@ -669,7 +682,8 @@ export class MeetingSignersService {
 							email: meta.email,
 							role,
 							sequenceOrder: 0,
-							signedAt: isPreSigned && role !== "notary" ? now : null,
+							signedAt:
+								isPreSigned && role !== "notary" && !toSignUserIds.has(s.userId) ? now : null,
 						},
 					]
 				})
@@ -2139,6 +2153,9 @@ export class MeetingSignersService {
 				signers: signersForPlot,
 				userMeta,
 				preSignedEnpOnly: isPreSignedEnpDoconchain,
+				toSignUserIds: isPreSignedEnpDoconchain
+					? await this.loadToSignUserIds(apt.id, documentId, apt.clientUserId, userMeta)
+					: undefined,
 			})
 		}
 
@@ -2337,8 +2354,12 @@ export class MeetingSignersService {
 						"Signature fields were already sent in DocOnChain. The document was marked ready for signing; refresh if the signer view does not update.",
 				})
 			}
+			// Raw DocOnChain status/body stays in server logs for QA/devs; never shown in the UI.
+			this.log.warn(
+				`Could not open DocOnChain plotter (meeting) appointment=${apt.id} document=${documentId}: ${msg.slice(0, 500)}`
+			)
 			throw new ORPCError("BAD_REQUEST", {
-				message: `Could not open DocOnChain plotter: ${msg.slice(0, 240)}`,
+				message: toDoconchainPlotterUserMessage(msg),
 			})
 		}
 	}
@@ -2402,13 +2423,16 @@ export class MeetingSignersService {
 		const userMeta = await this.loadSignerUserMeta(signersForDc.map(s => s.userId))
 		const projectUuid = this.requireMeetingDoconchainProjectUuid(qs)
 
+		const enp = await this.loadEnpRow(apt.enpUserId)
+		if (!enp?.email?.trim()) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: usesDocusignForLiveSigning(qs.signingMode)
+					? "ENP profile email is required for DocuSign"
+					: "ENP profile email is required for DocOnChain signing",
+			})
+		}
+
 		if (usesDocusignForLiveSigning(qs.signingMode)) {
-			const enp = await this.loadEnpRow(apt.enpUserId)
-			if (!enp?.email) {
-				throw new ORPCError("BAD_REQUEST", {
-					message: "ENP profile email is required for DocuSign",
-				})
-			}
 			try {
 				const envelopeStatus = await this.docusign.getEnvelopeStatus(projectUuid)
 				const alreadySent =
@@ -2444,6 +2468,38 @@ export class MeetingSignersService {
 			return { ok: true, plotCompletedAt }
 		}
 
+		// ENP already clicked Send in Blockchain before answering Yes. Mutating a
+		// sent envelope (removeSignersExceptOwner + re-add Viewers) is what made
+		// pre-signed "Saving…" hang — skip straight to plot-complete when left draft.
+		try {
+			const token = await this.dc.getAccessToken(enp.email, {
+				allowOrgFallback: false,
+				preferGenerated: true,
+			})
+			const details = await this.dc.getProjectDetails({
+				token,
+				projectUuid,
+				bypassCache: true,
+			})
+			if (
+				details &&
+				!isDoconchainEnvelopeDeclined(details) &&
+				!isDoconchainProjectStillDraft(details.projectStatus)
+			) {
+				const plotCompletedAt = await this.persistPlotCompleteAndNotify({
+					quicksignProjectId: qs.id,
+					appointmentId: apt.id,
+					documentId,
+				})
+				return { ok: true, plotCompletedAt }
+			}
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(
+				`markMeetingDocumentPlotComplete sent-check failed document=${documentId}: ${msg.slice(0, 200)}`
+			)
+		}
+
 		try {
 			await this.syncDoconchainPlotSigners({
 				enpUserId: apt.enpUserId,
@@ -2451,6 +2507,9 @@ export class MeetingSignersService {
 				signers: signersForDc,
 				userMeta,
 				preSignedEnpOnly: isPreSignedEnpDoconchain,
+				toSignUserIds: isPreSignedEnpDoconchain
+					? await this.loadToSignUserIds(apt.id, documentId, apt.clientUserId, userMeta)
+					: undefined,
 			})
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
@@ -2459,12 +2518,6 @@ export class MeetingSignersService {
 			})
 		}
 
-		const enp = await this.loadEnpRow(apt.enpUserId)
-		if (!enp?.email?.trim()) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "ENP profile email is required for DocOnChain signing",
-			})
-		}
 		try {
 			await assertDoconchainProjectReadyForSigning(this.dc, {
 				ownerEmail: enp.email,
@@ -4069,6 +4122,8 @@ export class MeetingSignersService {
 		userMeta: Map<string, { firstName: string; lastName: string; email: string }>
 		/** Pre-signed REN/IEN: principal already signed on PDF; ENP plots notary fields only. */
 		preSignedEnpOnly?: boolean
+		/** QUA-297: pre-signed file signers still marked Unsigned — they join as `Signer`. */
+		toSignUserIds?: Set<string>
 	}) {
 		const guestSigners = args.signers.filter(s => s.userId !== args.enpUserId)
 		if (args.preSignedEnpOnly) {
@@ -4087,11 +4142,21 @@ export class MeetingSignersService {
 			})
 			// Add Signer does not change an existing email. The stamp enrolled the principal as a
 			// Signer, so that row is removed first, then POST /projects/{uuid}/signers with Viewer.
-			if (guestSigners.length) {
+			const toSign = args.toSignUserIds ?? new Set<string>()
+			const viewers = guestSigners.filter(s => !toSign.has(s.userId))
+			const unsignedSigners = guestSigners.filter(s => toSign.has(s.userId))
+			if (viewers.length) {
 				await this.syncDoconchainProjectSigners({
 					...args,
-					signers: guestSigners,
+					signers: viewers,
 					signerRole: "Viewer",
+				})
+			}
+			if (unsignedSigners.length) {
+				await this.syncDoconchainProjectSigners({
+					...args,
+					signers: unsignedSigners,
+					signerRole: "Signer",
 				})
 			}
 			return
@@ -4103,6 +4168,19 @@ export class MeetingSignersService {
 			...args,
 			signers: guestSigners,
 		})
+	}
+
+	/** QUA-297: user ids of signers still marked Unsigned on this meeting file's review row. */
+	private async loadToSignUserIds(
+		appointmentId: string,
+		documentId: string,
+		clientUserId: string | null,
+		userMeta: Map<string, { email: string }>
+	): Promise<Set<string>> {
+		const details = await reviewFileSigningDetailsForAppointmentFile(appointmentId, documentId)
+		const emailByUserId = new Map<string, string>()
+		for (const [userId, meta] of userMeta) emailByUserId.set(userId, meta.email)
+		return toSignUserIdsFromSigningDetails(details, { clientUserId, emailByUserId })
 	}
 
 	/**
@@ -4129,7 +4207,7 @@ export class MeetingSignersService {
 		const details = await this.dc.getProjectDetails({
 			token,
 			projectUuid: args.projectUuid,
-			bypassCache: args.signerRole === "Viewer",
+			bypassCache: args.signerRole !== undefined,
 		})
 		const existingByEmail = new Map(
 			(details?.signers ?? []).map(s => [s.email.trim().toLowerCase(), s])
@@ -4158,6 +4236,19 @@ export class MeetingSignersService {
 					sequence: signingGroup,
 					signerType: "GUEST",
 					signerRole: "Viewer",
+					existing,
+				})
+			} else if (existing?.isViewer === true) {
+				// QUA-297: an earlier pre-signed sync left this person as Viewer; they must sign.
+				await this.dc.ensureGuestParticipantRole({
+					token,
+					projectUuid: args.projectUuid,
+					email: meta.email,
+					firstName: meta.firstName,
+					lastName: meta.lastName,
+					sequence: signingGroup,
+					signerType: "GUEST",
+					signerRole: "Signer",
 					existing,
 				})
 			} else {

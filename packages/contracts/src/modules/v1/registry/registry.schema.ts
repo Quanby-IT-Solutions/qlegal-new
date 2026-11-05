@@ -258,9 +258,13 @@ export const AdminMonthlyBookSubmissionSchema = z.object({
 	name: z.string(),
 	email: z.string().nullable(),
 	commissionNumber: z.string().nullable(),
+	/** City / province (or office address fallback) for Region / Location filters. */
+	location: z.string().nullable().default(null),
 	bookYearKey: BookYearKeySchema,
 	bookLabel: z.string(),
 	entryCount: z.number().int().nonnegative(),
+	/** Distinct notarial act types present in this month's book (for Act type filter). */
+	actTypes: z.array(z.string()).default([]),
 	/** ISO timestamp when the book PDF was emailed to ENF accreditation. */
 	emailedAt: z.string().nullable(),
 	scpStatus: z.enum(["submitted", "failed", "skipped"]).nullable(),

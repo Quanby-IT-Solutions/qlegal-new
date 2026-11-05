@@ -370,7 +370,7 @@ export function MyDocumentsSection({
 					kindLabel="Personal"
 					rows={personalRows}
 					limit={PERSONAL_TEMPLATE_LIMIT}
-					emptyText="No templates yet. Use New template to upload a Word document or start a blank one."
+					emptyText="No templates yet. Upload a Word document or start a blank one."
 					action={
 						<DropdownMenu>
 							<DropdownMenuTrigger

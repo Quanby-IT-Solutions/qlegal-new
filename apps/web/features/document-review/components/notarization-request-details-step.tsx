@@ -1,11 +1,8 @@
 "use client"
 
 import * as React from "react"
-import {
-	documentTypeRequiresUnsigned,
-	PH_DOCUMENT_TYPE_OTHER_MAX_LENGTH,
-	PH_NOTARIAL_DOCUMENT_TYPE_OPTIONS,
-} from "@repo/contracts"
+
+import { documentTypeRequiresUnsigned, PH_DOCUMENT_TYPE_OTHER_MAX_LENGTH } from "@repo/contracts"
 
 import { DocumentInstrumentSelect } from "@/core/components/document-instrument-select"
 import { Button } from "@/core/components/ui/button"
@@ -18,6 +15,7 @@ import {
 } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
+import { manilaNowDateTimeLocal } from "@/core/lib/manila-date-bounds"
 import { CopyRequestVerificationFormDialog } from "@/features/legal-templates/components/copy-request-verification-form-dialog"
 import {
 	defaultCopyRequestVerification,
@@ -26,10 +24,14 @@ import {
 
 import type { WizardNotarizationType } from "../lib/constants"
 import {
+	NOTARIZATION_DOCUMENT_TYPE_OTHER_VALUE,
+	notarizationDocumentDetailsFieldErrors,
+	notarizationDocumentTypeOptionsFor,
+	notarizationDocumentTypeUnsignedInput,
 	validateNotarizationAppointment,
-	validateNotarizationDocumentDetails,
 	type NotarizationDocumentDetails,
 } from "../lib/notarization-request-details"
+import { ClientSigningStatusInstructions } from "./client-signing-status-instructions"
 import {
 	CLIENT_JURAT_UNSIGNED_BODY,
 	CLIENT_JURAT_UNSIGNED_TITLE,
@@ -82,13 +84,14 @@ export function NotarizationDocumentInfoFields({
 	showErrors?: boolean
 	enpName?: string | null
 }) {
-	const validation = validateNotarizationDocumentDetails(value)
-	const mustBeUnsigned = documentTypeRequiresUnsigned({
-		phDocumentType: value.documentTypeSelection,
-		documentType: value.documentTypeSelection === "other" ? value.customDocumentType : "",
-	})
+	const fieldErrors = notarizationDocumentDetailsFieldErrors(value)
+	const mustBeUnsigned = documentTypeRequiresUnsigned(notarizationDocumentTypeUnsignedInput(value))
 	const started =
 		value.purposeOfNotarization.trim().length > 0 || value.documentTypeSelection.length > 0
+	const showFieldErrors = showErrors || started
+	const documentTypeError = showFieldErrors ? fieldErrors.documentTypeSelection : undefined
+	const customDocumentTypeError = showFieldErrors ? fieldErrors.customDocumentType : undefined
+	const purposeError = showFieldErrors ? fieldErrors.purposeOfNotarization : undefined
 	const isCopyRequest = value.notarizationType === "copy_certification"
 	const [copyFormOpen, setCopyFormOpen] = React.useState(false)
 	const [copyFormData, setCopyFormData] = React.useState<CopyRequestVerificationData>(() => ({
@@ -99,7 +102,9 @@ export function NotarizationDocumentInfoFields({
 	React.useEffect(() => {
 		const nextEnp = enpName?.trim() ?? ""
 		if (!nextEnp) return
-		setCopyFormData(current => (current.enpName.trim() ? current : { ...current, enpName: nextEnp }))
+		setCopyFormData(current =>
+			current.enpName.trim() ? current : { ...current, enpName: nextEnp }
+		)
 	}, [enpName])
 
 	React.useEffect(() => {
@@ -118,13 +123,15 @@ export function NotarizationDocumentInfoFields({
 					onSelectedChange={documentTypeSelection => onChange({ ...value, documentTypeSelection })}
 					onCustomTitleChange={customDocumentType => onChange({ ...value, customDocumentType })}
 					disabled={disabled}
-					options={PH_NOTARIAL_DOCUMENT_TYPE_OPTIONS}
-					otherValue="other"
+					options={notarizationDocumentTypeOptionsFor(value.documentTypeSelection)}
+					otherValue={NOTARIZATION_DOCUMENT_TYPE_OTHER_VALUE}
 					otherMaxLength={PH_DOCUMENT_TYPE_OTHER_MAX_LENGTH}
 					placeholder={`Select document type${value.notarizationType === "jurat" || notarizationType === "jurat" ? " (e.g. Affidavit)" : ""}`}
 					otherDescription="The notary sees this name when reviewing your request."
+					error={documentTypeError}
+					customTitleError={customDocumentTypeError}
 				/>
-				{value.documentTypeSelection !== "other" ? (
+				{value.documentTypeSelection !== NOTARIZATION_DOCUMENT_TYPE_OTHER_VALUE ? (
 					<p className="text-muted-foreground text-xs">
 						Choose the closest match. If your document is not listed, select Other and type its
 						name.
@@ -135,6 +142,7 @@ export function NotarizationDocumentInfoFields({
 						{CLIENT_JURAT_UNSIGNED_BODY}
 					</JuratUnsignedReminder>
 				) : null}
+				<ClientSigningStatusInstructions />
 			</div>
 			<NotarialCategoryField
 				idPrefix={`${idPrefix}notarial`}
@@ -172,17 +180,27 @@ export function NotarizationDocumentInfoFields({
 					onChange={event => onChange({ ...value, purposeOfNotarization: event.target.value })}
 					disabled={disabled}
 					placeholder="Why do you need this document notarized or this notarial request?"
+					aria-invalid={purposeError ? true : undefined}
+					aria-describedby={
+						[`${idPrefix}purpose-helper`, purposeError ? `${idPrefix}purpose-error` : null]
+							.filter(Boolean)
+							.join(" ") || undefined
+					}
 				/>
-				<p className="text-muted-foreground text-xs">
+				<p id={`${idPrefix}purpose-helper`} className="text-muted-foreground text-xs">
 					A short reason is enough. For example, bidding, a bank requirement, inspection of ENB, or
 					verification of a notarized document.
 				</p>
+				{purposeError ? (
+					<p
+						id={`${idPrefix}purpose-error`}
+						className="text-destructive text-xs font-medium"
+						role="alert"
+					>
+						{purposeError}
+					</p>
+				) : null}
 			</div>
-			{(showErrors || started) && !validation.valid ? (
-				<p className="text-destructive text-sm" role="alert">
-					{validation.errors[0]}
-				</p>
-			) : null}
 		</div>
 	)
 }
@@ -201,6 +219,10 @@ export function NotarizationAppointmentCard({
 }) {
 	const appointmentValidation = validateNotarizationAppointment(scheduledNotarizationAt)
 	const appointmentStarted = scheduledNotarizationAt.trim().length > 0
+	const appointmentError =
+		(showErrors || appointmentStarted) && !appointmentValidation.valid
+			? appointmentValidation.errors[0]
+			: undefined
 	return (
 		<Card>
 			<CardHeader>
@@ -208,20 +230,34 @@ export function NotarizationAppointmentCard({
 				<CardDescription>One appointment time for every document in this request.</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-1.5">
-				<Label htmlFor="upload-notarization-schedule">Appointment time</Label>
+				<Label htmlFor="upload-notarization-schedule">Appointment time (PHT)</Label>
 				<Input
 					id="upload-notarization-schedule"
 					type="datetime-local"
+					min={manilaNowDateTimeLocal()}
 					value={scheduledNotarizationAt}
 					onChange={event => onScheduleChange(event.target.value)}
 					disabled={disabled}
+					aria-invalid={appointmentError ? true : undefined}
+					aria-describedby={
+						[
+							"upload-notarization-schedule-helper",
+							appointmentError ? "upload-notarization-schedule-error" : null,
+						]
+							.filter(Boolean)
+							.join(" ") || undefined
+					}
 				/>
-				<p className="text-muted-foreground text-xs">
+				<p id="upload-notarization-schedule-helper" className="text-muted-foreground text-xs">
 					This is the appointment time, not the date the document was signed.
 				</p>
-				{(showErrors || appointmentStarted) && !appointmentValidation.valid ? (
-					<p className="text-destructive text-sm" role="alert">
-						{appointmentValidation.errors[0]}
+				{appointmentError ? (
+					<p
+						id="upload-notarization-schedule-error"
+						className="text-destructive text-xs font-medium"
+						role="alert"
+					>
+						{appointmentError}
 					</p>
 				) : null}
 			</CardContent>

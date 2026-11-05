@@ -79,7 +79,15 @@ import {
 	isMeetingSessionPath,
 	isMessagesPath,
 } from "@/features/navigation/lib/navigation-layout-preference"
-import { enpNavItems, isNavItemActive, type NavItem } from "@/features/navigation/nav-config"
+import { SUPPORT_URL } from "@/features/navigation/lib/support-link"
+import {
+	enpNavHelpTextByHref,
+	enpNavItems,
+	enpNavSections,
+	isNavItemActive,
+	lawyerNavSections,
+	type NavItem,
+} from "@/features/navigation/nav-config"
 import { isLawyerAccount } from "@/features/profile/lib/account-role-badge"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
 import { RedeemVoucherDialog } from "@/features/vouchers/components/redeem-voucher-dialog"
@@ -108,42 +116,6 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	// "/contract-copilot": SparklesIcon,
 }
 
-const enpNavGroups = [
-	{ label: "Overview", hrefs: ["/dashboard"] },
-	{
-		label: "Work",
-		hrefs: [
-			"/appointments",
-			"/available-documents",
-			"/book-appointments",
-			"/signed",
-			"/recordings",
-			"/registry",
-			"/enb-access",
-			"/legal-templates",
-		],
-	},
-	// Contract Agent is temporarily disabled on the public branch.
-	{ label: "Tools", hrefs: ["/messages", "/billing-accounts"] },
-] as const
-
-/** Lawyer portal: consultations only — hide notarial book / ENB tools. */
-const lawyerNavGroups = [
-	{ label: "Overview", hrefs: ["/dashboard"] },
-	{
-		label: "Work",
-		hrefs: [
-			"/appointments",
-			"/available-documents",
-			"/book-appointments",
-			"/signed",
-			"/recordings",
-			"/legal-templates",
-		],
-	},
-	{ label: "Tools", hrefs: ["/messages", "/billing-accounts"] },
-] as const
-
 const enpNavItemsByHref = new Map(enpNavItems.map(item => [item.href, item]))
 
 const accountMenuItemClass =
@@ -162,11 +134,29 @@ const enpNavTourAnchorByHref: Record<string, string> = {
 	// "/contract-copilot": tourAnchors.enpSidebarContractCopilot,
 }
 
-function EnpSectionLabel({ children }: { children: React.ReactNode }) {
+function EnpSectionLabel({
+	id,
+	children,
+	caption,
+}: {
+	id: string
+	children: React.ReactNode
+	caption?: string
+}) {
 	return (
-		<SidebarGroupLabel className="text-muted-foreground/80 px-2 text-[0.625rem] font-semibold tracking-widest uppercase">
-			{children}
-		</SidebarGroupLabel>
+		<>
+			<SidebarGroupLabel
+				id={id}
+				className="text-muted-foreground/80 px-2 text-[0.625rem] font-semibold uppercase tracking-widest"
+			>
+				{children}
+			</SidebarGroupLabel>
+			{caption ? (
+				<p className="text-muted-foreground/70 -mt-1 mb-1 px-2 text-[0.6875rem] leading-snug group-data-[collapsible=icon]:hidden">
+					{caption}
+				</p>
+			) : null}
+		</>
 	)
 }
 
@@ -183,12 +173,28 @@ function EnpNavLink({
 }) {
 	const icon = navIconByHref[item.href] ?? Home01Icon
 	const tourId = enpNavTourAnchorByHref[item.href]
+	const { isMobile } = useSidebar()
+	const helpText = enpNavHelpTextByHref[item.href]
+	const helpId = helpText ? `enp-nav-help-${item.href.replace(/[^a-z0-9]+/gi, "-")}` : undefined
 
 	return (
 		<SidebarMenuItem id={tourId}>
 			<SidebarMenuButton
 				isActive={isActive}
-				tooltip={item.label}
+				tooltip={{
+					// Shown on hover/focus in the expanded sidebar too; touch devices get the
+					// screen-reader description only.
+					hidden: isMobile,
+					children: helpText ? (
+						<span className="flex flex-col gap-0.5">
+							<span className="font-medium">{item.label}</span>
+							<span className="opacity-80">{helpText}</span>
+						</span>
+					) : (
+						item.label
+					),
+				}}
+				aria-describedby={helpId}
 				render={<Link href={item.href as Route} onClick={onNavigate} />}
 				className={cn(
 					"h-9 rounded-lg transition-all duration-150 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:[&>span]:hidden",
@@ -209,6 +215,11 @@ function EnpNavLink({
 				/>
 				<span>{item.label}</span>
 			</SidebarMenuButton>
+			{helpText ? (
+				<span id={helpId} className="sr-only">
+					{helpText}
+				</span>
+			) : null}
 			{item.href === "/messages" && unreadMsgCount > 0 ? (
 				<SidebarMenuBadge className="bg-primary text-primary-foreground text-[0.625rem]">
 					{unreadMsgCount > 9 ? "9+" : unreadMsgCount}
@@ -232,7 +243,7 @@ function EnpSidebarNav({
 		if (isMobile) setOpenMobile(false)
 	}, [isMobile, setOpenMobile])
 
-	const navGroups = consultationsOnly ? lawyerNavGroups : enpNavGroups
+	const navGroups = consultationsOnly ? lawyerNavSections : enpNavSections
 
 	return (
 		<>
@@ -244,10 +255,17 @@ function EnpSidebarNav({
 				if (items.length === 0) return null
 
 				return (
-					<React.Fragment key={group.label}>
+					<React.Fragment key={group.id}>
 						{index > 0 ? <SidebarSeparator className="bg-sidebar-border/60 mx-2 my-2" /> : null}
-						<SidebarGroup className="py-0.5">
-							<EnpSectionLabel>{group.label}</EnpSectionLabel>
+						<SidebarGroup
+							className="py-0.5"
+							role="group"
+							aria-labelledby={`enp-nav-section-${group.id}`}
+							data-testid={`enp-nav-section-${group.id}`}
+						>
+							<EnpSectionLabel id={`enp-nav-section-${group.id}`} caption={group.caption}>
+								{group.label}
+							</EnpSectionLabel>
 							<SidebarGroupContent>
 								<SidebarMenu className="gap-0.5">
 									{items.map(item => (
@@ -279,7 +297,7 @@ function EnpUserMenu({ user }: { user: { name: string; email: string; image?: st
 			<DropdownMenu>
 				<DropdownMenuTrigger
 					className={cn(
-						"ring-sidebar-ring hover:bg-sidebar-accent flex w-full items-center gap-2.5 rounded-lg p-2 text-left text-sm outline-hidden transition-colors",
+						"ring-sidebar-ring hover:bg-sidebar-accent outline-hidden flex w-full items-center gap-2.5 rounded-lg p-2 text-left text-sm transition-colors",
 						"focus-visible:ring-2",
 						"group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-2"
 					)}
@@ -291,7 +309,7 @@ function EnpUserMenu({ user }: { user: { name: string; email: string; image?: st
 						</AvatarFallback>
 					</Avatar>
 					<div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
-						<p className="truncate text-sm leading-tight font-medium">{user.name}</p>
+						<p className="truncate text-sm font-medium leading-tight">{user.name}</p>
 						<p className="text-muted-foreground truncate text-[0.6875rem] leading-tight">
 							{user.email}
 						</p>
@@ -338,7 +356,9 @@ function EnpUserMenu({ user }: { user: { name: string; email: string; image?: st
 					</DropdownMenuItem>
 					<DropdownMenuItem
 						className={accountMenuItemClass}
-						render={<Link href="/submit-ticket" className="gap-2" />}
+						render={
+							<a href={SUPPORT_URL} target="_blank" rel="noopener noreferrer" className="gap-2" />
+						}
 					>
 						<HugeiconsIcon icon={HelpCircleFreeIcons} className="size-4" strokeWidth={2} />
 						Help & Support

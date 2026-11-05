@@ -19,6 +19,10 @@ import {
 	notarizedPdfOpenErrorMessage,
 	notifyNotarizedPdfOpenFailure,
 } from "@/features/appointments/lib/open-notarized-pdf"
+import {
+	inspectPdfPageSize,
+	type PdfPageSizeSummary,
+} from "@/features/appointments/lib/pdf-page-size"
 import { env } from "@/env"
 
 export type DocumentPreviewKycImage = {
@@ -59,6 +63,8 @@ type DocumentPreviewSourceProps = {
 	kyc?: DocumentPreviewKycPanel | null
 	/** Extra content shown at the top of the right panel (e.g. per-party signing status). */
 	sidePanelExtra?: React.ReactNode
+	/** Called after the uploaded PDF's page dimensions are inspected. */
+	onPageSizeChange?: (summary: PdfPageSizeSummary | null) => void
 }
 
 export type DocumentPreviewWithKycPanelProps = DocumentPreviewSourceProps & {
@@ -201,6 +207,7 @@ export function DocumentPreviewWithKycPanel({
 	displayName,
 	kyc = null,
 	sidePanelExtra = null,
+	onPageSizeChange,
 	active = true,
 	className,
 }: DocumentPreviewWithKycPanelProps) {
@@ -222,6 +229,7 @@ export function DocumentPreviewWithKycPanel({
 			})
 			setPdfError(null)
 			setPdfLoading(false)
+			onPageSizeChange?.(null)
 			return
 		}
 
@@ -229,6 +237,7 @@ export function DocumentPreviewWithKycPanel({
 		let createdBlobUrl: string | null = null
 		setPdfLoading(true)
 		setPdfError(null)
+		onPageSizeChange?.(null)
 
 		const load = notarizedUrl
 			? fetchNotarizedPdfBlob(notarizedUrl, {
@@ -240,6 +249,9 @@ export function DocumentPreviewWithKycPanel({
 
 		void load
 			.then(blob => {
+				void inspectPdfPageSize(blob).then(size => {
+					if (!cancelled) onPageSizeChange?.(size)
+				})
 				const url = URL.createObjectURL(blob)
 				if (cancelled) {
 					URL.revokeObjectURL(url)
@@ -266,7 +278,7 @@ export function DocumentPreviewWithKycPanel({
 			cancelled = true
 			if (createdBlobUrl) URL.revokeObjectURL(createdBlobUrl)
 		}
-	}, [active, canLoadPdf, loadKey, notarizedUrl, fileObjectId])
+	}, [active, canLoadPdf, loadKey, notarizedUrl, onPageSizeChange, fileObjectId])
 
 	const hasKycImages = Boolean(kyc?.front?.url || kyc?.back?.url)
 	const kycName = kyc?.name?.trim() || "Participant"
@@ -392,6 +404,7 @@ export function DocumentPreviewWithKycDialog({
 	...preview
 }: DocumentPreviewWithKycDialogProps) {
 	const title = displayName.trim() || "Document"
+	const [pageSize, setPageSize] = React.useState<PdfPageSizeSummary | null>(null)
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
@@ -399,8 +412,19 @@ export function DocumentPreviewWithKycDialog({
 				<DialogHeader className="border-border shrink-0 border-b px-5 py-4 pr-14">
 					<DialogTitle className="truncate pr-2">{title}</DialogTitle>
 					<DialogDescription>{description}</DialogDescription>
+					{pageSize ? (
+						<p className="text-muted-foreground text-xs">
+							Paper size: {pageSize.label} ({pageSize.dimensions}) · {pageSize.pageCount}{" "}
+							{pageSize.pageCount === 1 ? "page" : "pages"}
+						</p>
+					) : null}
 				</DialogHeader>
-				<DocumentPreviewWithKycPanel {...preview} displayName={displayName} active={open} />
+				<DocumentPreviewWithKycPanel
+					{...preview}
+					displayName={displayName}
+					active={open}
+					onPageSizeChange={setPageSize}
+				/>
 			</DialogContent>
 		</Dialog>
 	)

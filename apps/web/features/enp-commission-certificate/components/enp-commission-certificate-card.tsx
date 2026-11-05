@@ -29,7 +29,15 @@ const STATUS_BADGE = {
 	rejected: { label: "Rejected", variant: "destructive" },
 } as const
 
-export function EnpCommissionCertificateCard({ profile }: { profile: UserProfile }) {
+export function EnpCommissionCertificateCard({
+	profile,
+	title = "Supreme Court commission certificate",
+	description,
+}: {
+	profile: UserProfile
+	title?: string
+	description?: string
+}) {
 	const upload = useUploadEnpCommissionCertificateMutation()
 	const inputRef = React.useRef<HTMLInputElement>(null)
 	const [file, setFile] = React.useState<File | null>(null)
@@ -38,8 +46,9 @@ export function EnpCommissionCertificateCard({ profile }: { profile: UserProfile
 	const certificate = profile.enpCommissionCertificate
 	const status = certificate?.status ?? "none"
 	const isEnp = profile.accountRoleBadge === "enp" || profile.role === "enp"
+	// A rejected upload stays on file but must be replaceable.
 	const hasExistingCertificate =
-		Boolean(certificate?.fileObjectId) ||
+		(Boolean(certificate?.fileObjectId) && status !== "rejected") ||
 		status === "approved" ||
 		profile.certificateStatus === "active" ||
 		Boolean(profile.certificateId) ||
@@ -83,13 +92,15 @@ export function EnpCommissionCertificateCard({ profile }: { profile: UserProfile
 		>
 			<CardHeader className="space-y-1">
 				<div className="flex items-center justify-between gap-3">
-					<CardTitle className="text-xl">Supreme Court commission certificate</CardTitle>
+					<CardTitle className="text-xl">{title}</CardTitle>
 					{badge ? <Badge variant={badge.variant}>{badge.label}</Badge> : null}
 				</div>
 				<CardDescription>
-					{isEnp
-						? "Your Supreme Court ENP Commission Certificate is on file. View or download it below."
-						: "Keep your current Supreme Court ENP Commission Certificate on file. You can view or download the certificate below, or upload a replacement when needed."}
+					{description && !isEnp
+						? description
+						: isEnp
+							? "Your Supreme Court ENP Commission Certificate is on file. View or download it below."
+							: "Keep your current Supreme Court ENP Commission Certificate on file. You can view or download the certificate below, or upload a replacement when needed."}
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="grid gap-4">

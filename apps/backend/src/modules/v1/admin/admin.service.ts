@@ -1,6 +1,5 @@
 import {
 	BadRequestException,
-	ConflictException,
 	ForbiddenException,
 	Inject,
 	Injectable,
@@ -29,10 +28,8 @@ import {
 import { invalidateEmailMfaPreferenceCache } from "@repo/auth/mfa-requirement"
 import {
 	CHATBOT_FEATURED_QUESTION_LIMIT,
-	formatTicketCode,
 	labelForCancelReasonCode,
 	resolveCancelReasonCodeFromStored,
-	TicketCategoryMetadata,
 	type AccountTier,
 	type AdminApproveChatbotDocumentUploadInput,
 	type AdminApproveChatbotOcrUploadInput,
@@ -56,10 +53,12 @@ import {
 	type AdminListCtcRequestsInput,
 	type AdminListCtcRequestsResult,
 	type AdminListEnpPartnerApplicationsInput,
+	type AdminListFreeQreditsInput,
+	type AdminListFreeQreditsResult,
+	type AdminListFreeQreditUsageInput,
+	type AdminListFreeQreditUsageResult,
 	type AdminListPartnerOrdersInput,
 	type AdminListSalesLeadsInput,
-	type AdminListTicketsInput,
-	type AdminListTicketsResult,
 	type AdminListTokenTransactionsInput,
 	type AdminListTokenTransactionsResult,
 	type AdminListUsersInput,
@@ -71,18 +70,15 @@ import {
 	type AdminSalesLead,
 	type AdminSecretary,
 	type AdminSetChatbotKnowledgeItemFeaturedInput,
-	type AdminTicket,
-	type AdminTicketAnalyticsInput,
-	type AdminTicketAnalyticsResult,
 	type AdminUpdateChatbotKnowledgeItemInput,
 	type AdminUpdateIntegrationApiKeyInput,
 	type AdminUser,
+	type AdminUserRole,
 	type AdminUserSummary,
 	type ChatbotConversationDetail,
 	type ChatbotDocumentUpload,
 	type ChatbotKnowledgeItem,
 	type ChatbotOcrUpload,
-	type TicketCategory,
 } from "@repo/contracts"
 import {
 	accounts,
@@ -117,7 +113,6 @@ import {
 	sessions,
 	subOrgAdminInvites,
 	subOrgs,
-	tickets,
 	users,
 	type ClientTokenLedgerEntryType,
 } from "@repo/db/schema"
@@ -207,66 +202,6 @@ function readTxnMeta(raw: unknown): { documentType?: string; reason?: string | n
 	const documentType = typeof o.documentType === "string" ? o.documentType : undefined
 	const reason = typeof o.reason === "string" ? o.reason : null
 	return { documentType, reason }
-}
-
-function parseTicketCode(value: string): { category: TicketCategory; id: number } | null {
-	const match = /^([A-Z]+)-(\d+)-TICKET$/i.exec(value)
-	if (!match) return null
-
-	const category = (
-		Object.entries(TicketCategoryMetadata) as Array<
-			[TicketCategory, (typeof TicketCategoryMetadata)[TicketCategory]]
-		>
-	).find(([, metadata]) => metadata.code === match[1]?.toUpperCase())?.[0]
-	const id = Number(match[2])
-
-	if (!category || !Number.isSafeInteger(id) || id < 1) return null
-	return { category, id }
-}
-
-function ticketCategoryFilter(category: TicketCategory): SQL {
-	if (category === "other") {
-		return or(eq(tickets.category, category), isNull(tickets.category))!
-	}
-	return eq(tickets.category, category)
-}
-
-function ticketStatusLabel(status: string): string {
-	const label = status.replaceAll("_", " ")
-	return `${label.slice(0, 1).toUpperCase()}${label.slice(1)}`
-}
-
-type TicketAnalyticsQueryRow = {
-	summary: unknown
-	timing: unknown
-	categoryBreakdown: unknown
-	statusBreakdown: unknown
-	trend: unknown
-}
-
-function ticketAnalyticsJson<T>(value: unknown, fallback: T): T {
-	if (typeof value === "string") {
-		try {
-			return JSON.parse(value) as T
-		} catch {
-			return fallback
-		}
-	}
-	return (value as T | null | undefined) ?? fallback
-}
-
-function ticketAnalyticsBounds(input: { from: string; to: string }) {
-	return {
-		from: input.from,
-		to: input.to,
-	}
-}
-
-function ticketAnalyticsCategoryFilter(category: TicketCategory): SQL {
-	if (category === "other") {
-		return sql`(t.category = ${category} OR t.category IS NULL)`
-	}
-	return sql`t.category = ${category}`
 }
 
 function slugify(name: string, id: string): string {
@@ -1143,9 +1078,9 @@ export class AdminService {
 			)
 		}
 
-			throw new NotFoundException(
-				"No stored client credentials for this sub-organization. Credentials are saved when DocOnChain returns them at create time."
-			)
+		throw new NotFoundException(
+			"No stored client credentials for this sub-organization. Credentials are saved when DocOnChain returns them at create time."
+		)
 	}
 
 	private async subOrgMemberCount(org: typeof subOrgs.$inferSelect): Promise<number> {
@@ -1191,6 +1126,10 @@ export class AdminService {
 		}
 	}
 
+	/**
+	 * Users & Roles role. `enp` only with a Superadmin-approved commission certificate;
+	 * `lawyer` = QLearn course done without one; other ENP applicants read as `client`.
+	 */
 	private deriveAppRole(
 		platformRole:
 			| "none"
@@ -1201,18 +1140,12 @@ export class AdminService {
 			| "warehouse"
 			| "accounting"
 			| "sales",
-		hasEnp: boolean,
+		enp:
+			| Pick<typeof enpProfiles.$inferSelect, "commissionCertificateStatus" | "courseCompletedAt">
+			| null
+			| undefined,
 		hasClient: boolean
-	):
-		| "enp"
-		| "client"
-		| "admin"
-		| "super_admin"
-		| "sub_org_admin"
-		| "secretary"
-		| "warehouse"
-		| "accounting"
-		| "sales" {
+	): AdminUserRole {
 		if (platformRole === "super_admin") return "super_admin"
 		if (platformRole === "admin") return "admin"
 		if (platformRole === "sub_org_admin") return "sub_org_admin"
@@ -1220,7 +1153,8 @@ export class AdminService {
 		if (platformRole === "warehouse") return "warehouse"
 		if (platformRole === "accounting") return "accounting"
 		if (platformRole === "sales") return "sales"
-		if (hasEnp) return "enp"
+		if (enp?.commissionCertificateStatus === "approved") return "enp"
+		if (enp?.courseCompletedAt) return "lawyer"
 		if (hasClient) return "client"
 		return "client"
 	}
@@ -1333,7 +1267,7 @@ export class AdminService {
 			.where(enpInAnyFirm(subOrgIds))
 		const [clientTotal] = await db
 			.select({ n: count() })
-				.from(clientProfiles)
+			.from(clientProfiles)
 			.where(inArray(clientProfiles.firmSubOrgId, subOrgIds))
 		const [hvPending] =
 			tenantUserIds.length === 0
@@ -1410,6 +1344,7 @@ export class AdminService {
 			active: 0,
 			deactivated: 0,
 			enps: 0,
+			lawyers: 0,
 			clients: 0,
 			qlearnCertificates: 0,
 			issuedToday: 0,
@@ -1441,9 +1376,28 @@ export class AdminService {
 
 		const role = input.role
 		if (role === "enp") {
-			filters.push(and(eq(users.platformRole, "none"), sql`${enpProfiles.userId} is not null`)!)
+			filters.push(
+				and(
+					eq(users.platformRole, "none"),
+					eq(enpProfiles.commissionCertificateStatus, "approved")
+				)!
+			)
+		} else if (role === "lawyer") {
+			filters.push(
+				and(
+					eq(users.platformRole, "none"),
+					sql`${enpProfiles.userId} is not null`,
+					sql`${enpProfiles.commissionCertificateStatus} <> 'approved'`,
+					sql`${enpProfiles.courseCompletedAt} is not null`
+				)!
+			)
 		} else if (role === "client") {
-			filters.push(and(eq(users.platformRole, "none"), sql`${enpProfiles.userId} is null`)!)
+			filters.push(
+				and(
+					eq(users.platformRole, "none"),
+					sql`(${enpProfiles.userId} is null or (${enpProfiles.commissionCertificateStatus} <> 'approved' and ${enpProfiles.courseCompletedAt} is null))`
+				)!
+			)
 		} else if (role) {
 			filters.push(eq(users.platformRole, role))
 		}
@@ -1599,45 +1553,45 @@ export class AdminService {
 		subOrgName: string | null
 	}): AdminUser {
 		const { user: u, enp, client } = row
-			const role = this.deriveAppRole(u.platformRole ?? "none", Boolean(enp), Boolean(client))
-			const phone = (enp?.phoneE164 ?? client?.phoneE164)?.trim() || null
+		const role = this.deriveAppRole(u.platformRole ?? "none", enp, Boolean(client))
+		const phone = (enp?.phoneE164 ?? client?.phoneE164)?.trim() || null
 
 		let identityStatus: AdminUser["identityStatus"] = "unverified"
 		let certificateStatus: AdminUser["certificateStatus"] = "none"
-			if (enp) {
-				if (enp.identityStatus === "pending") identityStatus = "pending"
-				else if (enp.identityStatus === "verified") identityStatus = "verified"
-				else if (enp.identityStatus === "failed") identityStatus = "rejected"
+		if (enp) {
+			if (enp.identityStatus === "pending") identityStatus = "pending"
+			else if (enp.identityStatus === "verified") identityStatus = "verified"
+			else if (enp.identityStatus === "failed") identityStatus = "rejected"
 
-				if (enp.certificateStatus === "none") certificateStatus = "none"
-				else if (enp.certificateStatus === "certified") certificateStatus = "active"
-				else if (enp.certificateStatus === "revoked") certificateStatus = "revoked"
-			}
+			if (enp.certificateStatus === "none") certificateStatus = "none"
+			else if (enp.certificateStatus === "certified") certificateStatus = "active"
+			else if (enp.certificateStatus === "revoked") certificateStatus = "revoked"
+		}
 
 		return {
-				id: u.id,
-				email: u.email,
-				name: u.name,
-				phone,
-				role,
-				complianceAuditAccess: u.complianceAuditAccess ?? false,
+			id: u.id,
+			email: u.email,
+			name: u.name,
+			phone,
+			role,
+			complianceAuditAccess: u.complianceAuditAccess ?? false,
 			emailMfaEnabled: u.emailMfaEnabled,
 			kycBypass: u.kycBypass,
 			accountTier: u.accountTier === "enterprise" ? "enterprise" : "normal",
-				identityStatus,
-				certificateStatus,
-				...(enp
-					? {
-							certificateId: enp.certificateId,
+			identityStatus,
+			certificateStatus,
+			...(enp
+				? {
+						certificateId: enp.certificateId,
 						hasQlearnCertificate: isQlearnCertificateNumber(enp.certificateId),
-							certificateFileObjectId: enp.certificateFileObjectId,
+						certificateFileObjectId: enp.certificateFileObjectId,
 						courseCompletedAt: enp.courseCompletedAt?.toISOString() ?? null,
-							scCommissionStatus: mapAdminScCommissionStatus(enp.scCommissionStatus),
-							scCommissionStatusAdminOverride: enp.scCommissionStatusAdminOverride ?? false,
-						}
-					: {}),
-				isActive: u.deletedAt === null,
-				createdAt: u.createdAt.toISOString(),
+						scCommissionStatus: mapAdminScCommissionStatus(enp.scCommissionStatus),
+						scCommissionStatusAdminOverride: enp.scCommissionStatusAdminOverride ?? false,
+					}
+				: {}),
+			isActive: u.deletedAt === null,
+			createdAt: u.createdAt.toISOString(),
 			subOrgName: enp ? row.subOrgName : null,
 		}
 	}
@@ -1655,6 +1609,7 @@ export class AdminService {
 		let active = 0
 		let deactivated = 0
 		let enps = 0
+		let lawyers = 0
 		let clients = 0
 		let qlearnCertificates = 0
 		let issuedToday = 0
@@ -1666,6 +1621,7 @@ export class AdminService {
 
 			const dto = this.toAdminUser(row)
 			if (dto.role === "enp") enps += 1
+			if (dto.role === "lawyer") lawyers += 1
 			if (dto.role === "client") clients += 1
 			if (!dto.hasQlearnCertificate || !dto.courseCompletedAt) continue
 
@@ -1683,6 +1639,7 @@ export class AdminService {
 			active,
 			deactivated,
 			enps,
+			lawyers,
 			clients,
 			qlearnCertificates,
 			issuedToday,
@@ -1920,7 +1877,7 @@ export class AdminService {
 			.from(clientProfiles)
 			.where(eq(clientProfiles.userId, userId))
 			.limit(1)
-		const r = this.deriveAppRole(after!.platformRole ?? "none", Boolean(enp), Boolean(client))
+		const r = this.deriveAppRole(after!.platformRole ?? "none", enp, Boolean(client))
 
 		let identityStatus: "unverified" | "pending" | "verified" | "rejected" | "expired" =
 			"unverified"
@@ -2208,7 +2165,7 @@ export class AdminService {
 			.from(clientProfiles)
 			.where(eq(clientProfiles.userId, userId))
 			.limit(1)
-		const r = this.deriveAppRole(after!.platformRole ?? "none", Boolean(enp), Boolean(client))
+		const r = this.deriveAppRole(after!.platformRole ?? "none", enp, Boolean(client))
 
 		let identityStatus: "unverified" | "pending" | "verified" | "rejected" | "expired" =
 			"unverified"
@@ -2580,6 +2537,14 @@ export class AdminService {
 				meta && typeof meta.documentTokens === "number" && Number.isFinite(meta.documentTokens)
 					? Math.max(0, Math.floor(meta.documentTokens))
 					: null
+			const reason =
+				meta && typeof meta.reason === "string" && meta.reason.trim() ? meta.reason.trim() : null
+			const workspaceRaw = meta && typeof meta.workspace === "string" ? meta.workspace : null
+			const workspace = workspaceRaw === "personal" || workspaceRaw === "firm" ? workspaceRaw : null
+			const adminActorId =
+				meta && typeof meta.adminActorId === "string" && meta.adminActorId.trim()
+					? meta.adminActorId.trim()
+					: null
 
 			const base = {
 				id: row.id,
@@ -2594,6 +2559,9 @@ export class AdminService {
 				appointmentId: row.appointmentId ?? null,
 				paymentIntentId: row.paymentIntentId ?? null,
 				hypervergeTransactionId: row.hypervergeTransactionId ?? null,
+				reason,
+				workspace,
+				adminActorId,
 			}
 
 			if (row.entryType !== "session_fee") {
@@ -2663,6 +2631,291 @@ export class AdminService {
 		return {
 			total: Number(totalRow?.n ?? 0),
 			items,
+		}
+	}
+
+	async listFreeQredits(input: AdminListFreeQreditsInput): Promise<AdminListFreeQreditsResult> {
+		const limit = input.limit ?? 50
+		const offset = input.offset ?? 0
+		const includeZero = Boolean(input.includeZero)
+		/** Shared free pool lives on the personal wallet only after cutover. */
+		const filters: SQL[] = [isNull(subOrgs.deletedAt), eq(subOrgs.kind, "personal")]
+		if (!includeZero) {
+			filters.push(gt(clientTokenWallets.bonusTokens, 0))
+		}
+		if (input.workspace === "firm") {
+			filters.push(sql`${enpProfiles.firmSubOrgId} is not null`)
+		}
+		const q = input.q?.trim()
+		if (q) {
+			const pattern = `%${q}%`
+			const userMatch = or(ilike(users.name, pattern), ilike(users.email, pattern))
+			if (userMatch) filters.push(userMatch)
+		}
+		const whereClause = and(...filters)
+
+		const [totalRow] = await db
+			.select({ n: count() })
+			.from(clientTokenWallets)
+			.innerJoin(users, eq(clientTokenWallets.userId, users.id))
+			.innerJoin(enpProfiles, eq(enpProfiles.userId, clientTokenWallets.userId))
+			.innerJoin(subOrgs, eq(clientTokenWallets.workspaceSubOrgId, subOrgs.id))
+			.where(whereClause)
+
+		const rows = await db
+			.select({
+				userId: clientTokenWallets.userId,
+				userName: users.name,
+				userEmail: users.email,
+				workspaceSubOrgId: clientTokenWallets.workspaceSubOrgId,
+				workspaceName: subOrgs.name,
+				bonusTokens: clientTokenWallets.bonusTokens,
+				availableTokens: clientTokenWallets.availableTokens,
+				purchasedTokens: clientTokenWallets.purchasedTokens,
+				lifetimeAdminGranted: sql<number>`coalesce((
+					SELECT sum(${clientTokenLedger.amountTokens})
+					FROM ${clientTokenLedger}
+					WHERE ${clientTokenLedger.userId} = ${clientTokenWallets.userId}
+					  AND ${clientTokenLedger.entryType} = 'admin_grant'
+					  AND ${clientTokenLedger.amountTokens} > 0
+				), 0)`.mapWith(Number),
+				lifetimeOtherBonusCredits: sql<number>`coalesce((
+					SELECT sum(${clientTokenLedger.amountTokens})
+					FROM ${clientTokenLedger}
+					WHERE ${clientTokenLedger.userId} = ${clientTokenWallets.userId}
+					  AND ${clientTokenLedger.entryType} IN ('signup_bonus', 'voucher_redeem', 'sub_org_grant', 'cancel_credit')
+					  AND ${clientTokenLedger.amountTokens} > 0
+				), 0)`.mapWith(Number),
+			})
+			.from(clientTokenWallets)
+			.innerJoin(users, eq(clientTokenWallets.userId, users.id))
+			.innerJoin(enpProfiles, eq(enpProfiles.userId, clientTokenWallets.userId))
+			.innerJoin(subOrgs, eq(clientTokenWallets.workspaceSubOrgId, subOrgs.id))
+			.where(whereClause)
+			.orderBy(desc(clientTokenWallets.bonusTokens), users.email)
+			.limit(limit)
+			.offset(offset)
+
+		return {
+			total: Number(totalRow?.n ?? 0),
+			items: rows.map(row => ({
+				userId: row.userId,
+				userName: row.userName,
+				userEmail: row.userEmail,
+				workspaceSubOrgId: row.workspaceSubOrgId,
+				workspaceName: `${row.workspaceName} (shared free pool)`,
+				workspaceKind: "personal" as const,
+				bonusTokens: row.bonusTokens,
+				availableTokens: row.availableTokens,
+				purchasedTokens: row.purchasedTokens,
+				lifetimeAdminGranted: Math.max(0, Math.floor(row.lifetimeAdminGranted ?? 0)),
+				lifetimeOtherBonusCredits: Math.max(0, Math.floor(row.lifetimeOtherBonusCredits ?? 0)),
+			})),
+		}
+	}
+
+	async listFreeQreditUsage(
+		input: AdminListFreeQreditUsageInput
+	): Promise<AdminListFreeQreditUsageResult> {
+		const { resolveQreditUsagePeriod } = await import("./lib/qredit-usage-period")
+		const periodPreset = input.period ?? "month"
+		const period = resolveQreditUsagePeriod({
+			period: periodPreset,
+			from: input.from,
+			to: input.to,
+		})
+		const limit = input.limit ?? 50
+		const offset = input.offset ?? 0
+		const fromDate = new Date(period.from)
+		const toDate = new Date(period.to)
+
+		const filters: SQL[] = [isNull(subOrgs.deletedAt)]
+		if (input.workspace === "personal" || input.workspace === "firm") {
+			filters.push(eq(subOrgs.kind, input.workspace))
+		}
+		const q = input.q?.trim()
+		if (q) {
+			const pattern = `%${q}%`
+			const userMatch = or(ilike(users.name, pattern), ilike(users.email, pattern))
+			if (userMatch) filters.push(userMatch)
+		}
+		const whereClause = and(...filters)
+
+		const freeSpendExpr = sql<number>`coalesce((
+			SELECT sum(
+				least(
+					abs(l.amount_tokens),
+					greatest(
+						coalesce((l.metadata->>'bonusTokensUsed')::int, 0),
+						coalesce((l.metadata->>'sessionBonusTokensUsed')::int, 0)
+					)
+				)
+			)
+			FROM client_token_ledger l
+			WHERE l.user_id = ${clientTokenWallets.userId}
+			  AND l.workspace_sub_org_id = ${clientTokenWallets.workspaceSubOrgId}
+			  AND l.amount_tokens < 0
+			  AND l.created_at >= ${fromDate}
+			  AND l.created_at < ${toDate}
+		), 0)`.mapWith(Number)
+
+		const purchasedSpendExpr = sql<number>`coalesce((
+			SELECT sum(
+				greatest(
+					abs(l.amount_tokens)
+					- greatest(
+						coalesce((l.metadata->>'bonusTokensUsed')::int, 0),
+						coalesce((l.metadata->>'sessionBonusTokensUsed')::int, 0)
+					),
+					0
+				)
+			)
+			FROM client_token_ledger l
+			WHERE l.user_id = ${clientTokenWallets.userId}
+			  AND l.workspace_sub_org_id = ${clientTokenWallets.workspaceSubOrgId}
+			  AND l.amount_tokens < 0
+			  AND l.created_at >= ${fromDate}
+			  AND l.created_at < ${toDate}
+			  AND (
+			  	(l.metadata ? 'bonusTokensUsed')
+			  	OR (l.metadata ? 'sessionBonusTokensUsed')
+			  )
+		), 0)`.mapWith(Number)
+
+		const adminGrantedExpr = sql<number>`coalesce((
+			SELECT sum(l.amount_tokens)
+			FROM client_token_ledger l
+			WHERE l.user_id = ${clientTokenWallets.userId}
+			  AND l.workspace_sub_org_id = ${clientTokenWallets.workspaceSubOrgId}
+			  AND l.entry_type = 'admin_grant'
+			  AND l.amount_tokens > 0
+			  AND l.created_at >= ${fromDate}
+			  AND l.created_at < ${toDate}
+		), 0)`.mapWith(Number)
+
+		const activityFilter = sql`(
+			${freeSpendExpr} > 0
+			OR ${purchasedSpendExpr} > 0
+			OR ${adminGrantedExpr} > 0
+			OR ${clientTokenWallets.bonusTokens} > 0
+		)`
+
+		const [totalRow] = await db
+			.select({ n: count() })
+			.from(clientTokenWallets)
+			.innerJoin(users, eq(clientTokenWallets.userId, users.id))
+			.innerJoin(enpProfiles, eq(enpProfiles.userId, clientTokenWallets.userId))
+			.innerJoin(subOrgs, eq(clientTokenWallets.workspaceSubOrgId, subOrgs.id))
+			.where(and(whereClause, activityFilter))
+
+		const rows = await db
+			.select({
+				userId: clientTokenWallets.userId,
+				userName: users.name,
+				userEmail: users.email,
+				workspaceSubOrgId: clientTokenWallets.workspaceSubOrgId,
+				workspaceName: subOrgs.name,
+				workspaceKind: subOrgs.kind,
+				bonusTokens: clientTokenWallets.bonusTokens,
+				freeQreditsSpent: freeSpendExpr,
+				purchasedQreditsSpent: purchasedSpendExpr,
+				adminGrantedInPeriod: adminGrantedExpr,
+			})
+			.from(clientTokenWallets)
+			.innerJoin(users, eq(clientTokenWallets.userId, users.id))
+			.innerJoin(enpProfiles, eq(enpProfiles.userId, clientTokenWallets.userId))
+			.innerJoin(subOrgs, eq(clientTokenWallets.workspaceSubOrgId, subOrgs.id))
+			.where(and(whereClause, activityFilter))
+			.orderBy(desc(freeSpendExpr), desc(clientTokenWallets.bonusTokens), users.email)
+			.limit(limit)
+			.offset(offset)
+
+		const items = rows.map(row => ({
+			userId: row.userId,
+			userName: row.userName,
+			userEmail: row.userEmail,
+			workspaceSubOrgId: row.workspaceSubOrgId,
+			workspaceName: row.workspaceName,
+			workspaceKind: row.workspaceKind === "firm" ? ("firm" as const) : ("personal" as const),
+			bonusTokens: row.bonusTokens,
+			freeQreditsSpent: Math.max(0, Math.floor(row.freeQreditsSpent ?? 0)),
+			purchasedQreditsSpent: Math.max(0, Math.floor(row.purchasedQreditsSpent ?? 0)),
+			adminGrantedInPeriod: Math.max(0, Math.floor(row.adminGrantedInPeriod ?? 0)),
+		}))
+
+		const [overallRow] = await db
+			.select({
+				freeQreditsSpent: sql<number>`coalesce(sum((
+					SELECT sum(
+						least(
+							abs(l.amount_tokens),
+							greatest(
+								coalesce((l.metadata->>'bonusTokensUsed')::int, 0),
+								coalesce((l.metadata->>'sessionBonusTokensUsed')::int, 0)
+							)
+						)
+					)
+					FROM client_token_ledger l
+					WHERE l.user_id = ${clientTokenWallets.userId}
+					  AND l.workspace_sub_org_id = ${clientTokenWallets.workspaceSubOrgId}
+					  AND l.amount_tokens < 0
+					  AND l.created_at >= ${fromDate}
+					  AND l.created_at < ${toDate}
+				)), 0)`.mapWith(Number),
+				purchasedQreditsSpent: sql<number>`coalesce(sum((
+					SELECT sum(
+						greatest(
+							abs(l.amount_tokens)
+							- greatest(
+								coalesce((l.metadata->>'bonusTokensUsed')::int, 0),
+								coalesce((l.metadata->>'sessionBonusTokensUsed')::int, 0)
+							),
+							0
+						)
+					)
+					FROM client_token_ledger l
+					WHERE l.user_id = ${clientTokenWallets.userId}
+					  AND l.workspace_sub_org_id = ${clientTokenWallets.workspaceSubOrgId}
+					  AND l.amount_tokens < 0
+					  AND l.created_at >= ${fromDate}
+					  AND l.created_at < ${toDate}
+					  AND (
+					  	(l.metadata ? 'bonusTokensUsed')
+					  	OR (l.metadata ? 'sessionBonusTokensUsed')
+					  )
+				)), 0)`.mapWith(Number),
+				adminGranted: sql<number>`coalesce(sum((
+					SELECT sum(l.amount_tokens)
+					FROM client_token_ledger l
+					WHERE l.user_id = ${clientTokenWallets.userId}
+					  AND l.workspace_sub_org_id = ${clientTokenWallets.workspaceSubOrgId}
+					  AND l.entry_type = 'admin_grant'
+					  AND l.amount_tokens > 0
+					  AND l.created_at >= ${fromDate}
+					  AND l.created_at < ${toDate}
+				)), 0)`.mapWith(Number),
+				enpWalletCount: count(),
+			})
+			.from(clientTokenWallets)
+			.innerJoin(users, eq(clientTokenWallets.userId, users.id))
+			.innerJoin(enpProfiles, eq(enpProfiles.userId, clientTokenWallets.userId))
+			.innerJoin(subOrgs, eq(clientTokenWallets.workspaceSubOrgId, subOrgs.id))
+			.where(and(whereClause, activityFilter))
+
+		return {
+			period: {
+				preset: periodPreset,
+				from: period.from,
+				to: period.to,
+			},
+			items,
+			total: Number(totalRow?.n ?? 0),
+			overall: {
+				freeQreditsSpent: Math.max(0, Math.floor(overallRow?.freeQreditsSpent ?? 0)),
+				purchasedQreditsSpent: Math.max(0, Math.floor(overallRow?.purchasedQreditsSpent ?? 0)),
+				adminGranted: Math.max(0, Math.floor(overallRow?.adminGranted ?? 0)),
+				enpWalletCount: Number(overallRow?.enpWalletCount ?? 0),
+			},
 		}
 	}
 
@@ -2749,363 +3002,6 @@ export class AdminService {
 			paymentIntent,
 			refundRequest,
 		}
-	}
-
-	private toAdminTicket(row: typeof tickets.$inferSelect): AdminTicket {
-		const category = row.category ?? "other"
-
-		return {
-			id: row.id,
-			ticketCode: formatTicketCode(category, row.id),
-			category,
-			name: row.name,
-			email: row.email,
-			subject: row.subject,
-			priority: row.priority,
-			concern: row.concern,
-			status: row.status,
-			authorId: row.authorId,
-			firstViewedAt: row.firstViewedAt?.toISOString() ?? null,
-			firstViewedByUserId: row.firstViewedByUserId,
-			isUnread: row.firstViewedAt === null,
-			createdAt: row.createdAt.toISOString(),
-			updatedAt: row.updatedAt.toISOString(),
-		}
-	}
-
-	async listTickets(input: AdminListTicketsInput) {
-		const filters: SQL[] = []
-
-		if (input.status) {
-			filters.push(eq(tickets.status, input.status))
-		} else if (input.statusGroup === "active") {
-			filters.push(inArray(tickets.status, ["received", "in_progress"]))
-		} else if (input.statusGroup === "history") {
-			filters.push(inArray(tickets.status, ["resolved", "closed"]))
-		}
-
-		if (input.priority) {
-			filters.push(eq(tickets.priority, input.priority))
-		}
-
-		if (input.category) {
-			filters.push(ticketCategoryFilter(input.category))
-		}
-
-		if (input.readStatus === "unread") {
-			filters.push(isNull(tickets.firstViewedAt))
-		}
-
-		if (input.readStatus === "viewed") {
-			filters.push(sql`${tickets.firstViewedAt} is not null`)
-		}
-
-		const q = input.q?.trim()
-		if (q) {
-			const like = `%${q}%`
-			const ticketCode = parseTicketCode(q)
-			const searchFilters: SQL[] = [
-					ilike(tickets.name, like),
-					ilike(tickets.email, like),
-					ilike(tickets.subject, like),
-				ilike(tickets.concern, like),
-			]
-			if (ticketCode) {
-				searchFilters.push(
-					and(ticketCategoryFilter(ticketCode.category), eq(tickets.id, ticketCode.id))!
-				)
-			}
-			filters.push(or(...searchFilters)!)
-		}
-
-		const where = filters.length > 0 ? and(...filters) : undefined
-
-		const [countRow] = await db.select({ n: count() }).from(tickets).where(where)
-		const rows = await db
-			.select()
-			.from(tickets)
-			.where(where)
-			.orderBy(desc(tickets.createdAt))
-			.limit(input.limit)
-			.offset(input.offset)
-		const statusRows = await db
-			.select({ status: tickets.status, n: count() })
-			.from(tickets)
-			.groupBy(tickets.status)
-
-		const statusCounts: AdminListTicketsResult["statusCounts"] = {
-			received: 0,
-			inProgress: 0,
-			resolved: 0,
-			closed: 0,
-		}
-		for (const row of Array.isArray(statusRows) ? statusRows : []) {
-			if (row.status === "received") statusCounts.received = Number(row.n)
-			if (row.status === "in_progress") statusCounts.inProgress = Number(row.n)
-			if (row.status === "resolved") statusCounts.resolved = Number(row.n)
-			if (row.status === "closed") statusCounts.closed = Number(row.n)
-		}
-
-		return {
-			items: rows.map(row => this.toAdminTicket(row)),
-			total: Number(countRow?.n ?? 0),
-			statusCounts: {
-				received: statusCounts.received,
-				inProgress: statusCounts.inProgress,
-				resolved: statusCounts.resolved,
-				closed: statusCounts.closed,
-			},
-		}
-	}
-
-	async ticketAnalytics(input: AdminTicketAnalyticsInput): Promise<AdminTicketAnalyticsResult> {
-		const { from, to } = ticketAnalyticsBounds(input)
-		const filters: SQL[] = [
-			sql`t.author_id is not null`,
-			sql`t.created_at >= ${from}::date`,
-			sql`t.created_at < (${to}::date + interval '1 day')`,
-		]
-		if (input.status) filters.push(sql`t.status = ${input.status}`)
-		if (input.category) filters.push(ticketAnalyticsCategoryFilter(input.category))
-		const resolutionFilters: SQL[] = [sql`t.author_id is not null`]
-		if (input.status) resolutionFilters.push(sql`t.status = ${input.status}`)
-		if (input.category) resolutionFilters.push(ticketAnalyticsCategoryFilter(input.category))
-
-		const result = await db.execute(sql`
-			WITH filtered_tickets AS (
-				SELECT t.id, t.category, t.status, t.first_viewed_at, t.created_at
-				FROM tickets AS t
-				WHERE ${sql.join(filters, sql` AND `)}
-			), first_responses AS (
-				SELECT message.ticket_id, MIN(message.created_at) AS responded_at
-				FROM dm_messages AS message
-				INNER JOIN users AS sender ON sender.id = message.sender_user_id
-				INNER JOIN filtered_tickets AS ticket ON ticket.id = message.ticket_id
-				WHERE sender.platform_role = 'super_admin'
-				GROUP BY message.ticket_id
-			), cohort_first_resolutions AS (
-				SELECT ticket.id AS ticket_id, MIN(audit.occurred_at) AS resolved_at
-				FROM filtered_tickets AS ticket
-				INNER JOIN audit_events AS audit
-					ON audit.target_table = 'tickets'
-					AND audit.target_id = ticket.id::text
-					AND audit.event_type = 'admin_ticket_status_updated'
-					AND audit.payload->>'to' IN ('resolved', 'closed')
-				GROUP BY ticket.id
-			), resolution_eligible_tickets AS (
-				SELECT t.id
-				FROM tickets AS t
-				WHERE ${sql.join(resolutionFilters, sql` AND `)}
-			), first_resolutions AS (
-				SELECT ticket.id AS ticket_id, MIN(audit.occurred_at) AS resolved_at
-				FROM resolution_eligible_tickets AS ticket
-				INNER JOIN audit_events AS audit
-					ON audit.target_table = 'tickets'
-					AND audit.target_id = ticket.id::text
-					AND audit.event_type = 'admin_ticket_status_updated'
-					AND audit.payload->>'to' IN ('resolved', 'closed')
-				GROUP BY ticket.id
-			), days AS (
-				SELECT generate_series(${from}::date, ${to}::date, interval '1 day')::date AS day
-			)
-			SELECT
-				(SELECT json_build_object(
-					'submitted', count(*)::int,
-					'unread', count(*) FILTER (WHERE first_viewed_at IS NULL)::int,
-					'open', count(*) FILTER (WHERE status = 'received')::int,
-					'inProgress', count(*) FILTER (WHERE status = 'in_progress')::int,
-					'resolved', count(*) FILTER (WHERE status = 'resolved')::int,
-					'closed', count(*) FILTER (WHERE status = 'closed')::int
-				) FROM filtered_tickets) AS summary,
-				(SELECT json_build_object(
-					'responseRate', COALESCE(
-						100.0 * count(response.ticket_id) FILTER (WHERE response.responded_at >= ticket.created_at)
-						/ NULLIF(count(ticket.id), 0),
-						0
-					),
-					'averageFirstResponseMinutes', AVG(EXTRACT(EPOCH FROM (response.responded_at - ticket.created_at)) / 60.0)
-						FILTER (WHERE response.responded_at >= ticket.created_at),
-					'averageResolutionMinutes', AVG(EXTRACT(EPOCH FROM (resolution.resolved_at - ticket.created_at)) / 60.0)
-						FILTER (WHERE resolution.resolved_at >= ticket.created_at)
-				) FROM filtered_tickets AS ticket
-					LEFT JOIN first_responses AS response ON response.ticket_id = ticket.id
-					LEFT JOIN cohort_first_resolutions AS resolution ON resolution.ticket_id = ticket.id
-				) AS timing,
-				(SELECT COALESCE(json_agg(json_build_object('key', category, 'count', count) ORDER BY count DESC, category), '[]'::json)
-					FROM (SELECT COALESCE(category, 'other') AS category, count(*)::int AS count FROM filtered_tickets GROUP BY COALESCE(category, 'other')) AS category_counts
-				) AS "categoryBreakdown",
-				(SELECT COALESCE(json_agg(json_build_object('key', status, 'count', count) ORDER BY count DESC, status), '[]'::json)
-					FROM (SELECT status, count(*)::int AS count FROM filtered_tickets GROUP BY status) AS status_counts
-				) AS "statusBreakdown",
-				(SELECT COALESCE(json_agg(json_build_object(
-					'date', to_char(days.day, 'YYYY-MM-DD'),
-					'submitted', COALESCE(submissions.count, 0)::int,
-					'resolved', COALESCE(resolutions.count, 0)::int
-				) ORDER BY days.day), '[]'::json)
-					FROM days
-					LEFT JOIN (SELECT created_at::date AS day, count(*)::int AS count FROM filtered_tickets GROUP BY created_at::date) AS submissions ON submissions.day = days.day
-					LEFT JOIN (
-						SELECT resolved_at::date AS day, count(*)::int AS count
-						FROM first_resolutions
-						WHERE resolved_at >= ${from}::date
-							AND resolved_at < (${to}::date + interval '1 day')
-						GROUP BY resolved_at::date
-					) AS resolutions ON resolutions.day = days.day
-				) AS trend
-		`)
-		const row = (result as unknown as { rows: TicketAnalyticsQueryRow[] }).rows[0]
-
-		return {
-			range: { from: input.from, to: input.to },
-			totals: ticketAnalyticsJson(row?.summary, {
-				submitted: 0,
-				unread: 0,
-				open: 0,
-				inProgress: 0,
-				resolved: 0,
-				closed: 0,
-			}),
-			timing: ticketAnalyticsJson(row?.timing, {
-				responseRate: 0,
-				averageFirstResponseMinutes: null,
-				averageResolutionMinutes: null,
-			}),
-			categoryBreakdown: ticketAnalyticsJson(row?.categoryBreakdown, []),
-			statusBreakdown: ticketAnalyticsJson(row?.statusBreakdown, []),
-			trend: ticketAnalyticsJson(row?.trend, []),
-		}
-	}
-
-	async getTicket(id: number) {
-		const [row] = await db.select().from(tickets).where(eq(tickets.id, id)).limit(1)
-		if (!row) {
-			throw new NotFoundException(`Ticket ${id} not found`)
-		}
-
-		return this.toAdminTicket(row)
-	}
-
-	async listTicketAudits(id: number) {
-		const rows = await db
-			.select()
-			.from(auditEvents)
-			.where(
-				and(
-					inArray(auditEvents.eventType, ["admin_ticket_status_updated", "admin_ticket_viewed"]),
-					eq(auditEvents.targetTable, "tickets"),
-					eq(auditEvents.targetId, String(id))
-				)
-			)
-			.orderBy(desc(auditEvents.occurredAt))
-
-		return rows.map(r => ({
-			id: r.id,
-			actorUserId: r.actorUserId,
-			eventType: r.eventType,
-			targetTable: r.targetTable,
-			targetId: r.targetId,
-			occurredAt: r.occurredAt.toISOString(),
-			payload: (r.payload as Record<string, unknown> | null) ?? null,
-		}))
-	}
-
-	async markTicketViewed(id: number, actorUserId: string): Promise<AdminTicket> {
-		const [existing] = await db.select().from(tickets).where(eq(tickets.id, id)).limit(1)
-		if (!existing) throw new NotFoundException(`Ticket ${id} not found`)
-
-		if (existing.firstViewedAt) {
-			return this.toAdminTicket(existing)
-		}
-
-		const updated = await db.transaction(async tx => {
-			const [updated] = await tx
-				.update(tickets)
-				.set({
-					firstViewedAt: new Date(),
-					firstViewedByUserId: actorUserId,
-					updatedAt: new Date(),
-				})
-				.where(and(eq(tickets.id, id), isNull(tickets.firstViewedAt)))
-				.returning()
-
-			if (updated) {
-				await tx.insert(auditEvents).values({
-					actorUserId,
-					subOrgId: null,
-					eventType: "admin_ticket_viewed",
-					targetTable: "tickets",
-					targetId: String(id),
-					payload: { firstView: true },
-				})
-			}
-
-			return updated
-		})
-
-		if (updated) {
-			return this.toAdminTicket(updated)
-		}
-
-		const [current] = await db.select().from(tickets).where(eq(tickets.id, id)).limit(1)
-		if (!current) throw new NotFoundException(`Ticket ${id} not found`)
-
-		return this.toAdminTicket(current)
-	}
-
-	async updateTicketStatus(id: number, status: AdminTicket["status"], actorUserId: string) {
-		const [existing] = await db.select().from(tickets).where(eq(tickets.id, id)).limit(1)
-		if (!existing) {
-			throw new NotFoundException(`Ticket ${id} not found`)
-		}
-		if (existing.status === status) {
-			return this.toAdminTicket(existing)
-		}
-
-		const updated = await db.transaction(async tx => {
-			const [updated] = await tx
-			.update(tickets)
-			.set({ status, updatedAt: new Date() })
-				.where(and(eq(tickets.id, id), eq(tickets.status, existing.status)))
-			.returning()
-
-		if (!updated) {
-				throw new ConflictException(`Ticket ${id} status changed before update`)
-			}
-
-			await tx.insert(auditEvents).values({
-				actorUserId,
-				subOrgId: null,
-				eventType: "admin_ticket_status_updated",
-				targetTable: "tickets",
-				targetId: String(id),
-				payload: { from: existing.status, to: status },
-			})
-
-			return updated
-		})
-
-		if (updated.authorId) {
-			const category = updated.category ?? "other"
-			const ticketCode = formatTicketCode(category, updated.id)
-			try {
-				await this.email.sendTransactional(updated.email, "ticket_status_updated", {
-					ticketId: String(updated.id),
-					ticketCode,
-					subject: updated.subject,
-					category: TicketCategoryMetadata[category].label,
-					previousStatus: ticketStatusLabel(existing.status),
-					newStatus: ticketStatusLabel(updated.status),
-				})
-			} catch (err) {
-				this.log.warn(
-					`Failed to send ticket status email for ticket ${updated.id} (${ticketCode}): ${
-						err instanceof Error ? err.message : String(err)
-					}`
-				)
-			}
-		}
-
-		return this.toAdminTicket(updated)
 	}
 
 	private toAdminSalesLead(
@@ -4483,12 +4379,12 @@ export class AdminService {
 		// Hide Owner + parent-org service account (they appear when DC nests the creator under the sub-org).
 		const listed = members
 			.filter(m => {
-			const role = (m.role ?? "").trim().toLowerCase()
-			if (role === "owner") return false
-			const email = (m.email ?? "").trim().toLowerCase()
-			if (parentOrgEmail && email === parentOrgEmail) return false
-			return true
-		})
+				const role = (m.role ?? "").trim().toLowerCase()
+				if (role === "owner") return false
+				const email = (m.email ?? "").trim().toLowerCase()
+				if (parentOrgEmail && email === parentOrgEmail) return false
+				return true
+			})
 			.map(m => ({
 				...m,
 				name: m.name || m.email || "Unknown",
@@ -4610,12 +4506,12 @@ export class AdminService {
 		const memberIdToMove = target?.id ?? (leftoverEmail ? null : input.subOrgMemberId)
 		if (memberIdToMove) {
 			try {
-		// Prefer move-to-parent over hard delete so membership returns to Quanby parent org.
-		await this.dc.moveOrganizationMember({
+				// Prefer move-to-parent over hard delete so membership returns to Quanby parent org.
+				await this.dc.moveOrganizationMember({
 					memberId: memberIdToMove,
-			organizationId: parentOrganizationId,
-			role: "Member",
-		})
+					organizationId: parentOrganizationId,
+					role: "Member",
+				})
 			} catch (err) {
 				const message = err instanceof Error ? err.message : String(err)
 				this.log.error(`DocOnChain move-to-parent failed for member ${memberIdToMove}: ${message}`)
@@ -4663,8 +4559,8 @@ export class AdminService {
 	) {
 		try {
 			await this.assertDoconchainOrgIdInTenant(input.organizationId, ctx)
-		const email = input.email.trim().toLowerCase()
-		const role = input.role?.trim() || "Member"
+			const email = input.email.trim().toLowerCase()
+			const role = input.role?.trim() || "Member"
 			await this.doconchainInvites.assertEmailEligibleForEnpOrgInvite(email)
 			const target = await this.resolveDoconchainSubOrgTarget(input.organizationId)
 			if (!target) {
@@ -4708,7 +4604,7 @@ export class AdminService {
 				email,
 				firstName,
 				lastName,
-			role,
+				role,
 				doconchainOrganizationId: target.id,
 				subOrganizationUuid: target.uuid,
 			})
@@ -4723,10 +4619,10 @@ export class AdminService {
 			if (invite?.qlegalSubOrgId) {
 				await this.doconchainInvites.attachExistingEnpByEmail(email, invite.qlegalSubOrgId)
 			}
-		await this.insertAudit(
-			actorUserId,
-			"admin_doconchain_member_moved",
-			"doconchain_org_members",
+			await this.insertAudit(
+				actorUserId,
+				"admin_doconchain_member_moved",
+				"doconchain_org_members",
 				moved?.id ?? email,
 				{
 					organizationId: target.id,
@@ -6026,19 +5922,18 @@ export class AdminService {
 			throw new ORPCError("NOT_FOUND", { message: "User is not a registered ENP" })
 		}
 
+		/** Free Qredits always credit the shared personal pool (usable in personal + firm). */
 		const workspace = input.workspace ?? "personal"
 		const { ensureClientPersonalSubOrgId } = await import("@/common/session/resolve-user-workspace")
-		let workspaceSubOrgId: string
+		const workspaceSubOrgId = await ensureClientPersonalSubOrgId(input.enpUserId)
 		if (workspace === "firm") {
 			const firmId = await firmSubOrgIdForEnpUser(input.enpUserId)
 			if (!firmId) {
 				throw new ORPCError("BAD_REQUEST", {
-					message: "This ENP has no firm workspace to receive free Qredits.",
+					message:
+						"This ENP has no firm workspace (workspace note only; credits still go to shared free pool).",
 				})
 			}
-			workspaceSubOrgId = firmId
-		} else {
-			workspaceSubOrgId = await ensureClientPersonalSubOrgId(input.enpUserId)
 		}
 		const tokens = Math.floor(input.tokens)
 
@@ -6074,6 +5969,7 @@ export class AdminService {
 					metadata: {
 						kind: "free_qredits",
 						workspace,
+						sharedPool: true,
 						adminActorId,
 						reason: input.reason,
 						debtRepaid: applied.debtRepaid,

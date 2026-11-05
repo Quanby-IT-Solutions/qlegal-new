@@ -892,168 +892,178 @@ export function normalizeFeeRemarks(value: string | null | undefined): string | 
 }
 
 const BookingQuoteLineItemBaseSchema = z.object({
-		fileObjectId: z.string().min(1),
-		notarizationType: AppointmentNotarizationTypeEnum,
-		feePhp: z.number().int().nonnegative(),
-		/** Shown on every notarial book row. Required when this line's fee is ₱0. */
-		feeRemarks: z.string().trim().max(FEE_REMARKS_MAX_LENGTH).optional(),
-		enpDocumentTypeId: z.string().min(1).optional(),
-		/** ENP sets per document: live = unsigned, pre_signed = signed. */
-		signingMode: SigningModeEnum.optional(),
-		/** ENP sets per document: total signers for this instrument (includes ENP + principal + co-signers). */
-		expectedSessionSignerCount: ExpectedSessionSignerCountSchema.optional(),
-		/** ENP sets the role for each expected session signer. */
-		sessionSignerRoles: SessionSignerRolesSchema.optional(),
-		/** Preferred: role + schedule per signer (Send Quote). */
-		sessionSignerSlots: RequiredSessionSignerSlotsSchema.optional(),
-		/** Free-text instrument name when ENP classifies without a catalog entry. */
-		documentType: z.string().min(1).max(255).optional(),
-		/** ENP/secretary must explicitly confirm the selected document type before quoting. */
-		documentTypeConfirmed: z.boolean().optional(),
-		/** ENP/secretary must explicitly confirm the selected signing status before quoting. */
-		signingStatusConfirmed: z.boolean().optional(),
-		/**
-		 * ENP overrides of each client signing party's status (by party index).
-		 * Used on multi-party pre-signed documents so the ENP can flip Pre-signed ↔ Unsigned
-		 * before sending the quote. Omitted when unchanged or not applicable.
-		 */
-		partySigningStatuses: z
-			.array(
-				z.object({
-					signingStatus: z.enum(["pre_signed", "to_sign"]),
-					/** Kept when marking Pre-signed again after a To-sign flip in the same quote. */
-					signedAt: z.string().trim().nullable().optional(),
-					signedLocation: z.string().trim().nullable().optional(),
-				})
-			)
-			.max(20)
-			.optional(),
-		/** Number of eDST stamps to affix on this document. ENP chooses how many are needed. */
-		edstCount: EdstCountSchema.optional().default(0),
-		/** Whole pesos paid for the stamps. Required when at least one stamp is attached. */
-		edstAmountPhp: z.number().int().positive().max(999_999_999).optional(),
-		/** BIR ATC code. Required when at least one stamp is attached. */
-		edstAtcCode: z
-			.string()
-			.trim()
-			.toUpperCase()
-			.min(1)
-			.max(EDST_ATC_CODE_MAX_LENGTH)
-			.regex(/^[A-Z0-9]+$/, "ATC code must be letters and numbers")
-			.optional(),
-	})
+	fileObjectId: z.string().min(1),
+	notarizationType: AppointmentNotarizationTypeEnum,
+	feePhp: z.number().int().nonnegative(),
+	/** Shown on every notarial book row. Required when this line's fee is ₱0. */
+	feeRemarks: z.string().trim().max(FEE_REMARKS_MAX_LENGTH).optional(),
+	enpDocumentTypeId: z.string().min(1).optional(),
+	/** ENP sets per document: live = unsigned, pre_signed = signed. */
+	signingMode: SigningModeEnum.optional(),
+	/** ENP sets per document: total signers for this instrument (includes ENP + principal + co-signers). */
+	expectedSessionSignerCount: ExpectedSessionSignerCountSchema.optional(),
+	/** ENP sets the role for each expected session signer. */
+	sessionSignerRoles: SessionSignerRolesSchema.optional(),
+	/** Preferred: role + schedule per signer (Send Quote). */
+	sessionSignerSlots: RequiredSessionSignerSlotsSchema.optional(),
+	/** Free-text instrument name when ENP classifies without a catalog entry. */
+	documentType: z.string().min(1).max(255).optional(),
+	/** ENP/secretary must explicitly confirm the selected document type before quoting. */
+	documentTypeConfirmed: z.boolean().optional(),
+	/** ENP/secretary must explicitly confirm the selected signing status before quoting. */
+	signingStatusConfirmed: z.boolean().optional(),
+	/**
+	 * ENP overrides of each client signing party's status (by party index).
+	 * Used on multi-party pre-signed documents so the ENP can flip Pre-signed ↔ Unsigned
+	 * before sending the quote. Omitted when unchanged or not applicable.
+	 */
+	partySigningStatuses: z
+		.array(
+			z.object({
+				signingStatus: z.enum(["pre_signed", "to_sign"]),
+				/** Kept when marking Pre-signed again after a To-sign flip in the same quote. */
+				signedAt: z.string().trim().nullable().optional(),
+				signedLocation: z.string().trim().nullable().optional(),
+			})
+		)
+		.max(20)
+		.optional(),
+	/** Number of eDST stamps to affix on this document. ENP chooses how many are needed. */
+	edstCount: EdstCountSchema.optional().default(0),
+	/** Whole pesos paid for the stamps. Required when at least one stamp is attached. */
+	edstAmountPhp: z.number().int().positive().max(999_999_999).optional(),
+	/** BIR ATC code. Required when at least one stamp is attached. */
+	edstAtcCode: z
+		.string()
+		.trim()
+		.toUpperCase()
+		.min(1)
+		.max(EDST_ATC_CODE_MAX_LENGTH)
+		.regex(/^[A-Z0-9]+$/, "ATC code must be letters and numbers")
+		.optional(),
+})
 
 function refineBookingQuoteLineItem(
 	data: z.infer<typeof BookingQuoteLineItemBaseSchema>,
 	ctx: z.RefinementCtx,
 	requireEdst: boolean
 ) {
-		const edstCount = data.edstCount ?? 0
-		if (requireEdst && notarialActRequiresEdst(data.notarizationType) && edstCount < 1) {
+	const edstCount = data.edstCount ?? 0
+	if (requireEdst && notarialActRequiresEdst(data.notarizationType) && edstCount < 1) {
+		ctx.addIssue({
+			code: "custom",
+			message: EDST_REQUIRED_FOR_ACT_MESSAGE,
+			path: ["edstCount"],
+		})
+	}
+	if (edstCount > 0) {
+		if (data.edstAmountPhp === undefined) {
 			ctx.addIssue({
 				code: "custom",
-				message: EDST_REQUIRED_FOR_ACT_MESSAGE,
-				path: ["edstCount"],
+				message: "Enter the eDST amount paid.",
+				path: ["edstAmountPhp"],
 			})
 		}
-		if (edstCount > 0) {
-			if (data.edstAmountPhp === undefined) {
-				ctx.addIssue({
-					code: "custom",
-					message: "Enter the eDST amount paid.",
-					path: ["edstAmountPhp"],
-				})
-			}
-			if (!data.edstAtcCode) {
-				ctx.addIssue({
-					code: "custom",
-					message: "Enter the eDST ATC code.",
-					path: ["edstAtcCode"],
-				})
-			}
-		}
-		const signingMode = data.signingMode ?? "live"
-		const slots = data.sessionSignerSlots
-		if (slots && slots.length > 0) {
-			const slotError = validateSessionSignerSlots(slots, signingMode)
-			if (slotError) {
-				ctx.addIssue({
-					code: "custom",
-					message: slotError,
-					path: ["sessionSignerSlots"],
-				})
-			}
-			if (
-				data.expectedSessionSignerCount !== undefined &&
-				data.expectedSessionSignerCount !== slots.length
-			) {
-				ctx.addIssue({
-					code: "custom",
-					message: "expectedSessionSignerCount must match sessionSignerSlots length",
-					path: ["expectedSessionSignerCount"],
-				})
-			}
-			if (data.sessionSignerRoles) {
-				const derived = rolesFromSessionSignerSlots(slots)
-				if (
-					data.sessionSignerRoles.length !== derived.length ||
-					data.sessionSignerRoles.some((role, index) => role !== derived[index])
-				) {
-					ctx.addIssue({
-						code: "custom",
-						message: "sessionSignerRoles must match sessionSignerSlots roles",
-						path: ["sessionSignerRoles"],
-					})
-				}
-			}
-			return
-		}
-
-		const roles = data.sessionSignerRoles
-		if (!roles) return
-
-		const roleError = validateSessionSignerRolesForSigningMode(roles, signingMode)
-		if (roleError) {
+		if (!data.edstAtcCode) {
 			ctx.addIssue({
 				code: "custom",
-				message: roleError,
-				path: ["sessionSignerRoles"],
-			})
-		}
-
-		if (
-			data.expectedSessionSignerCount !== undefined &&
-			data.expectedSessionSignerCount !== roles.length
-		) {
-			ctx.addIssue({
-				code: "custom",
-				message: "expectedSessionSignerCount must match sessionSignerRoles length",
-				path: ["expectedSessionSignerCount"],
+				message: "Enter the eDST ATC code.",
+				path: ["edstAtcCode"],
 			})
 		}
 	}
+	const signingMode = data.signingMode ?? "live"
+	const slots = data.sessionSignerSlots
+	if (slots && slots.length > 0) {
+		const slotError = validateSessionSignerSlots(slots, signingMode)
+		if (slotError) {
+			ctx.addIssue({
+				code: "custom",
+				message: slotError,
+				path: ["sessionSignerSlots"],
+			})
+		}
+		if (
+			data.expectedSessionSignerCount !== undefined &&
+			data.expectedSessionSignerCount !== slots.length
+		) {
+			ctx.addIssue({
+				code: "custom",
+				message: "expectedSessionSignerCount must match sessionSignerSlots length",
+				path: ["expectedSessionSignerCount"],
+			})
+		}
+		if (data.sessionSignerRoles) {
+			const derived = rolesFromSessionSignerSlots(slots)
+			if (
+				data.sessionSignerRoles.length !== derived.length ||
+				data.sessionSignerRoles.some((role, index) => role !== derived[index])
+			) {
+				ctx.addIssue({
+					code: "custom",
+					message: "sessionSignerRoles must match sessionSignerSlots roles",
+					path: ["sessionSignerRoles"],
+				})
+			}
+		}
+		return
+	}
+
+	const roles = data.sessionSignerRoles
+	if (!roles) return
+
+	const roleError = validateSessionSignerRolesForSigningMode(roles, signingMode)
+	if (roleError) {
+		ctx.addIssue({
+			code: "custom",
+			message: roleError,
+			path: ["sessionSignerRoles"],
+		})
+	}
+
+	if (
+		data.expectedSessionSignerCount !== undefined &&
+		data.expectedSessionSignerCount !== roles.length
+	) {
+		ctx.addIssue({
+			code: "custom",
+			message: "expectedSessionSignerCount must match sessionSignerRoles length",
+			path: ["expectedSessionSignerCount"],
+		})
+	}
+}
 
 const refineQuoteFeeRemarks = (
 	data: z.infer<typeof BookingQuoteLineItemBaseSchema>,
 	ctx: z.RefinementCtx
 ) => {
-		if (data.feePhp !== 0) return
-		if (normalizeFeeRemarks(data.feeRemarks)) return
-		ctx.addIssue({
-			code: "custom",
-			message: FEE_REMARKS_REQUIRED_MESSAGE,
-			path: ["feeRemarks"],
-		})
-	}
+	if (data.feePhp !== 0) return
+	if (normalizeFeeRemarks(data.feeRemarks)) return
+	ctx.addIssue({
+		code: "custom",
+		message: FEE_REMARKS_REQUIRED_MESSAGE,
+		path: ["feeRemarks"],
+	})
+}
 
-export const BookingQuoteLineItemSchema = BookingQuoteLineItemBaseSchema
-	.superRefine((data, ctx) => refineBookingQuoteLineItem(data, ctx, true))
-	.superRefine(refineQuoteFeeRemarks)
+/** Notarization booking/review lines — ₱0 requires notarial-book fee remarks. */
+export const BookingQuoteLineItemSchema = BookingQuoteLineItemBaseSchema.superRefine((data, ctx) =>
+	refineBookingQuoteLineItem(data, ctx, true)
+).superRefine(refineQuoteFeeRemarks)
 
-/** Consultation documents are not notarized instruments and never require eDST stamps. */
-export const ConsultationQuoteLineItemSchema = BookingQuoteLineItemBaseSchema
-	.superRefine((data, ctx) => refineBookingQuoteLineItem(data, ctx, false))
-	.superRefine(refineQuoteFeeRemarks)
+/**
+ * Booking send path: purpose is known only from the appointment row.
+ * Remarks for ₱0 notarization are enforced in AppointmentsService.sendBookingQuote;
+ * consultation quotes never require notarization remarks.
+ */
+export const SendBookingQuoteLineItemSchema = BookingQuoteLineItemBaseSchema.superRefine(
+	(data, ctx) => refineBookingQuoteLineItem(data, ctx, true)
+)
+
+/** Consultation documents are not notarized instruments and never require eDST stamps or ₱0 fee remarks. */
+export const ConsultationQuoteLineItemSchema = BookingQuoteLineItemBaseSchema.superRefine(
+	(data, ctx) => refineBookingQuoteLineItem(data, ctx, false)
+)
 
 export const SendBookingQuoteSchema = AppointmentIdSchema.extend({
 	notes: z.string().max(2000).optional(),
@@ -1061,7 +1071,7 @@ export const SendBookingQuoteSchema = AppointmentIdSchema.extend({
 	secretaryName: z.string().trim().max(120).default(""),
 	/** Optional. Shown in the client notice when the quoted fee is above ₱0. */
 	secretaryPhone: z.string().trim().max(40).default(""),
-	lineItems: z.array(BookingQuoteLineItemSchema).min(1).max(20),
+	lineItems: z.array(SendBookingQuoteLineItemSchema).min(1).max(20),
 	/** ENP opt-in for REN room recording (requires their tab/screen share). */
 	enpRecordingRequested: z.boolean().default(false).optional(),
 	paymentChannel: QuotePaymentChannelEnum.default("altpaynet"),
@@ -1306,6 +1316,11 @@ export const NotaryDirectoryEntrySchema = z.object({
 	isOnline: z.boolean(),
 	/** Profile photo from the user account when set. */
 	avatarUrl: z.string().nullable(),
+	/**
+	 * `enp` = Superadmin-approved commission certificate and an open commission (can notarize);
+	 * `lawyer` = course done, cannot notarize yet. Optional for older cached payloads.
+	 */
+	kind: z.enum(["enp", "lawyer"]).optional(),
 })
 
 /** Which weekly schedule a booking should read. */

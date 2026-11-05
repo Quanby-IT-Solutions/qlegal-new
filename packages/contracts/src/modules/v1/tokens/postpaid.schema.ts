@@ -347,8 +347,18 @@ export const PostpaidWaiveRequestIdInputSchema = z.object({
 	requestId: z.string().min(1),
 })
 
+/** Manila calendar month `YYYY-MM`, or `"all"` for no decidedAt month filter. */
+export const AdminPostpaidWaiveRequestsMonthKeySchema = z.union([
+	z.literal("all"),
+	z.string().regex(/^\d{4}-\d{2}$/),
+])
+
 export const AdminListPostpaidWaiveRequestsInputSchema = z.object({
 	status: PostpaidWaiveRequestStatusEnum.optional(),
+	/** Filter by when the request was decided (approved/rejected). Pending rows are excluded when set. */
+	monthKey: AdminPostpaidWaiveRequestsMonthKeySchema.default("all"),
+	/** ENP name/email, client name, or appointment title. */
+	search: z.string().max(200).optional(),
 	limit: z.coerce.number().int().min(1).max(100).default(25),
 	offset: z.coerce.number().int().min(0).default(0),
 })
@@ -368,6 +378,72 @@ export const AdminPostpaidWaiveRequestSchema = PostpaidWaiveRequestSchema.extend
 export const AdminListPostpaidWaiveRequestsResultSchema = z.object({
 	items: z.array(AdminPostpaidWaiveRequestSchema),
 	total: z.number().int(),
+	/** Distinct Manila `YYYY-MM` keys from decided requests, newest first. */
+	months: z.array(z.string()),
+})
+
+export const AdminPostpaidWaiveRequestDetailSchema = z.object({
+	request: AdminPostpaidWaiveRequestSchema.extend({
+		statementId: z.string().nullable(),
+		statementNumber: z.string().nullable(),
+		statementStatus: PostpaidStatementStatusEnum.nullable(),
+	}),
+	/** One-line auto-review summary for the drawer header. */
+	reviewSummary: z.string(),
+	appointment: z
+		.object({
+			id: z.string(),
+			title: z.string(),
+			status: z.string(),
+			purpose: z.enum(["notarization", "consultation"]),
+			scheduledAt: z.string(),
+			durationMinutes: z.number().int(),
+			cancelledBy: z.string().nullable(),
+			cancelReasonCode: z.string().nullable(),
+			cancelReasonText: z.string().nullable(),
+			enpName: z.string().nullable(),
+			clientName: z.string().nullable(),
+			clientEmail: z.string().nullable(),
+			/** Closest stored proxy for cancellation time (no cancelled_at column). */
+			updatedAt: z.string(),
+		})
+		.nullable(),
+	sessionRoom: z
+		.object({
+			startedAt: z.string(),
+			endedAt: z.string().nullable(),
+			hasRecording: z.boolean(),
+		})
+		.nullable(),
+	participants: z.array(
+		z.object({
+			name: z.string().nullable(),
+			role: z.string(),
+			joinedAt: z.string(),
+			leftAt: z.string().nullable(),
+			minutes: z.number().int().nullable(),
+		})
+	),
+	charges: z.array(
+		z.object({
+			ledgerEntryId: z.string(),
+			entryType: z.string(),
+			label: z.string(),
+			tokens: z.number().int(),
+			php: z.number().int(),
+			createdAt: z.string(),
+			isWaiveTarget: z.boolean(),
+		})
+	),
+	otherWaiveRequests: z.array(
+		z.object({
+			id: z.string(),
+			status: PostpaidWaiveRequestStatusEnum,
+			requestedTokens: z.number().int(),
+			chargeLabel: z.string(),
+			createdAt: z.string(),
+		})
+	),
 })
 
 export const AdminApprovePostpaidWaiveRequestInputSchema = z.object({
@@ -388,6 +464,7 @@ export type AdminListPostpaidWaiveRequestsInput = z.infer<
 export type AdminListPostpaidWaiveRequestsResult = z.infer<
 	typeof AdminListPostpaidWaiveRequestsResultSchema
 >
+export type AdminPostpaidWaiveRequestDetail = z.infer<typeof AdminPostpaidWaiveRequestDetailSchema>
 export type PostpaidReloadRequestStatus = z.infer<typeof PostpaidReloadRequestStatusEnum>
 export type PostpaidReloadRequest = z.infer<typeof PostpaidReloadRequestSchema>
 export type AdminPostpaidReloadRequest = z.infer<typeof AdminPostpaidReloadRequestSchema>
@@ -413,7 +490,9 @@ export type AdminListPostpaidStatementsInput = z.infer<
 export type AdminListPostpaidStatementsResult = z.infer<
 	typeof AdminListPostpaidStatementsResultSchema
 >
-export type AdminListEnpPostpaidPeriodsInput = z.infer<typeof AdminListEnpPostpaidPeriodsInputSchema>
+export type AdminListEnpPostpaidPeriodsInput = z.infer<
+	typeof AdminListEnpPostpaidPeriodsInputSchema
+>
 export type AdminListEnpPostpaidUsageInput = z.infer<typeof AdminListEnpPostpaidUsageInputSchema>
 export type AdminExportEnpPostpaidStatementInput = z.infer<
 	typeof AdminExportEnpPostpaidStatementInputSchema

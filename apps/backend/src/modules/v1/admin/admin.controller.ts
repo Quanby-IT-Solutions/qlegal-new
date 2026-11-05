@@ -11,10 +11,7 @@ import { QlegalSessionGuard } from "@/shared/guards/qlegal-session.guard"
 import { RoleGuard } from "@/shared/guards/role.guard"
 
 import { ExternalApiService } from "../external-api/external-api.service"
-import {
-	overallQreditUsage,
-	pageAdminQreditUsageEnps,
-} from "../external-api/lib/qredit-usage"
+import { overallQreditUsage, pageAdminQreditUsageEnps } from "../external-api/lib/qredit-usage"
 import { FirmClientInviteService } from "../firm-client-invite/firm-client-invite.service"
 import { applyCommonScenario, getMockScenario } from "../mock-data/mock-scenario.util"
 import { HypervergeManualReviewSyncService } from "../onboarding/hyperverge-manual-review-sync.service"
@@ -107,59 +104,6 @@ export class AdminController {
 			return runOrpcHandler(() =>
 				this.service.deactivateSecretary(input.userId, actorId, req.qlegalSessionContext)
 			)
-		})
-	}
-
-	@Roles("super_admin")
-	@Implement(v1.admin.listTickets)
-	async listTickets() {
-		return implement(v1.admin.listTickets).handler(async ({ input }) => {
-			return this.service.listTickets(input)
-		})
-	}
-
-	@Roles("super_admin")
-	@Implement(v1.admin.ticketAnalytics)
-	async ticketAnalytics() {
-		return implement(v1.admin.ticketAnalytics).handler(async ({ input }) => {
-			return this.service.ticketAnalytics(input)
-		})
-	}
-
-	@Roles("super_admin")
-	@Implement(v1.admin.getTicket)
-	async getTicket() {
-		return implement(v1.admin.getTicket).handler(async ({ input }) => {
-			return this.service.getTicket(input.id)
-		})
-	}
-
-	@Roles("super_admin")
-	@Implement(v1.admin.listTicketAudits)
-	async listTicketAudits() {
-		return implement(v1.admin.listTicketAudits).handler(async ({ input }) => {
-			const ticketId = (input as { id: number }).id
-			return this.service.listTicketAudits(ticketId)
-		})
-	}
-
-	@Roles("super_admin")
-	@Implement(v1.admin.updateTicketStatus)
-	async updateTicketStatus(@Session() session: UserSession) {
-		return implement(v1.admin.updateTicketStatus).handler(async ({ input }) => {
-			const actorId = session.user?.id
-			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			return this.service.updateTicketStatus(input.id, input.status, actorId)
-		})
-	}
-
-	@Roles("super_admin")
-	@Implement(v1.admin.markTicketViewed)
-	async markTicketViewed(@Session() session: UserSession) {
-		return implement(v1.admin.markTicketViewed).handler(async ({ input }) => {
-			const actorId = session.user?.id
-			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			return this.service.markTicketViewed(input.id, actorId)
 		})
 	}
 
@@ -482,6 +426,22 @@ export class AdminController {
 	}
 
 	@Roles(...ACCOUNTING_OPERATOR_ROLES)
+	@Implement(v1.admin.listFreeQredits)
+	async listFreeQredits() {
+		return implement(v1.admin.listFreeQredits).handler(async ({ input }) => {
+			return this.service.listFreeQredits(input)
+		})
+	}
+
+	@Roles(...ACCOUNTING_OPERATOR_ROLES)
+	@Implement(v1.admin.listFreeQreditUsage)
+	async listFreeQreditUsage() {
+		return implement(v1.admin.listFreeQreditUsage).handler(async ({ input }) => {
+			return this.service.listFreeQreditUsage(input)
+		})
+	}
+
+	@Roles(...ACCOUNTING_OPERATOR_ROLES)
 	@Implement(v1.admin.getQreditUsageSummary)
 	async getQreditUsageSummary() {
 		return implement(v1.admin.getQreditUsageSummary).handler(async ({ input }) => {
@@ -508,12 +468,7 @@ export class AdminController {
 					}),
 				])
 				const usageByEnpId = new Map(result.items.map(item => [item.enp.id, item]))
-				const paged = pageAdminQreditUsageEnps(
-					allEnps,
-					usageByEnpId,
-					input.page,
-					input.limit
-				)
+				const paged = pageAdminQreditUsageEnps(allEnps, usageByEnpId, input.page, input.limit)
 				return {
 					period: { preset: input.period, from: period.from, to: period.to },
 					phpPerQredit: result.phpPerQredit,

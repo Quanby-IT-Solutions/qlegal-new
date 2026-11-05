@@ -31,6 +31,9 @@ function formatPhp(amount: number): string {
 
 export const ZERO_PLATFORM_FEE_HELPER = `A ₱0 fee is not charged on ${brand.shortName}. If the whole quote is ₱0, choose waive or a billing arrangement in payment options. Remarks are required for the notarial book.`
 
+/** Consultation quotes have no notarial book / pro-bono remarks. */
+export const ZERO_CONSULTATION_FEE_HELPER = `A ₱0 consultation fee is not charged on ${brand.shortName}. The client can accept the quote without a payment step.`
+
 export function FeeRemarksField({
 	id,
 	value,

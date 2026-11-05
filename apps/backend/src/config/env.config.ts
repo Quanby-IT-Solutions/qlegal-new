@@ -262,6 +262,11 @@ export const env = createEnv({
 		/** Days before `dueAt` the "statement due soon" reminder is sent. */
 		POSTPAID_REMINDER_DAYS_BEFORE_DUE: z.coerce.number().int().nonnegative().default(3),
 		/**
+		 * When true, email ENPs on monthly Qredit statement issue / reminder / overdue / settled.
+		 * Default false — billing still runs; only the transactional emails are skipped.
+		 */
+		POSTPAID_STATEMENT_EMAILS_ENABLED: z.enum(["true", "false"]).default("false"),
+		/**
 		 * e-Snapped Public Integration API (test: https://test-api.e-snapped.com).
 		 * Quanby is the single integrator merchant. When ESNAPPED_ENABLED=true and credentials
 		 * are set, ENP quotes are billed through an emailed e-Snapped e-invoice instead of the

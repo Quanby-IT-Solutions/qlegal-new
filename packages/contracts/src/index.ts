@@ -602,6 +602,8 @@ export {
 export {
 	LEGAL_EXPERTISE_FIELDS,
 	LEGAL_EXPERTISE_OTHER_LABELS,
+	LEGAL_EXPERTISE_RETIRED_FIELDS,
+	isRetiredLegalExpertiseField,
 	type LegalExpertiseField,
 } from "./modules/v1/auth-profile/legal-expertise-fields.js"
 export {
@@ -681,10 +683,6 @@ export type {
 	AdminListEnpPartnerApplicationsResult,
 	AdminListSalesLeadsInput,
 	AdminListSalesLeadsResult,
-	AdminListTicketsInput,
-	AdminListTicketsResult,
-	AdminTicketAnalyticsInput,
-	AdminTicketAnalyticsResult,
 	AdminListTokenTransactionsInput,
 	AdminListTokenTransactionsResult,
 	AdminGetQreditUsageSummaryInput,
@@ -693,6 +691,12 @@ export type {
 	AdminQreditUsageOverall,
 	AdminQreditUsagePeriodPreset,
 	AdminQreditUsageSummaryResult,
+	AdminListFreeQreditsInput,
+	AdminListFreeQreditsResult,
+	AdminFreeQreditBalanceItem,
+	AdminListFreeQreditUsageInput,
+	AdminListFreeQreditUsageResult,
+	AdminFreeQreditUsageItem,
 	AdminGrantQreditsToEnpInput,
 	AdminGrantQreditsToEnpResult,
 	AdminListUsersInput,
@@ -700,7 +704,6 @@ export type {
 	AdminListCtcRequestsInput,
 	AdminListCtcRequestsResult,
 	AdminCtcRequest,
-	AdminMarkTicketViewedInput,
 	AdminPartnerOrder,
 	AdminEnpPartnerApplication,
 	AdminPreparedEnterpriseFormSummary,
@@ -712,14 +715,12 @@ export type {
 	SecretaryKind,
 	AdminSetChatbotKnowledgeItemFeaturedInput,
 	AdminSyncQlearnEnpProfilesResult,
-	AdminTicket,
 	AdminTokenTransaction,
 	AdminTokenTransactionFilter,
 	AdminUpdateChatbotKnowledgeItemInput,
 	AdminUpdatePartnerOrderStatusInput,
 	AdminUpdateEnpPartnerApplicationStatusInput,
 	AdminUpdateSalesLeadStatusInput,
-	AdminUpdateTicketStatusInput,
 	AdminUser,
 	AdminUserSummary,
 	AdminIntegrationApiKey,
@@ -737,8 +738,10 @@ export type {
 	ChatbotKnowledgeItem,
 	ChatbotOcrUpload,
 } from "./modules/v1/admin/admin.schema.js"
+export type { AdminUserRole } from "./modules/v1/admin/admin.schema.js"
 export {
 	AdminGrantFreeQreditsWorkspaceEnum,
+	AdminUserRoleEnum,
 	AdminQreditUsagePeriodPresetEnum,
 	CHATBOT_FEATURED_QUESTION_LIMIT,
 	SecretaryKindEnum,
@@ -1139,6 +1142,11 @@ export {
 	SigningPartyRoleSchema,
 	storedSigningPartyRole,
 	applyQuotePartySigningStatuses,
+	applyReplacementSignerStatuses,
+	REPLACEMENT_CHANGES_SESSION_SIGNERS,
+	REPLACEMENT_SIGNER_STATUS_REQUIRED,
+	ReplacementSignerStatusSchema,
+	type ReplacementSignerStatus,
 	withPersistedPartySigningStatus,
 	resolveCreateFileSigning,
 	SaveHybridParticipantsSchema,
@@ -1301,6 +1309,13 @@ export {
 	instrumentNameRequiresUnsigned,
 	refinePhDocumentTypeSelection,
 } from "./modules/v1/shared/ph-notarial-document-type.js"
+export {
+	SHARED_DOCUMENT_TYPE_NAMES,
+	SHARED_DOCUMENT_TYPES,
+	findSharedDocumentType,
+	persistedFieldsForSharedDocumentType,
+} from "./modules/v1/shared/shared-document-types.js"
+export type { SharedDocumentTypeName } from "./modules/v1/shared/shared-document-types.js"
 export type {
 	PhDocumentTypeSelectionInput,
 	PhNotarialDocumentType,
@@ -1452,6 +1467,7 @@ export {
 	type AdminListPostpaidWaiveRequestsInput,
 	type AdminListPostpaidWaiveRequestsResult,
 	type AdminPostpaidWaiveRequest,
+	type AdminPostpaidWaiveRequestDetail,
 	type PostpaidWaiveRequest,
 	type PostpaidWaiveRequestStatus,
 	type AdminExportEnpPostpaidStatementInput,

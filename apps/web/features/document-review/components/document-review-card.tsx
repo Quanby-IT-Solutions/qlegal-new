@@ -108,7 +108,7 @@ function meetingReadyScheduleLine(quoteScheduledAt: string): string {
 }
 
 const SESSION_POLICY_TEXT =
-	"The ENP and client have a waiting time of 10 minutes after their scheduled session before the session automatically closes. A No show fee will be charged if either ENP or client does not show up during their scheduled session. You may reschedule at least one hour before your session to avoid any inconvenience for both parties."
+	"The ENP and client have a waiting time of 10 minutes after their scheduled session before the session automatically closes. A no-show fee will be charged if either ENP or client does not show up during their scheduled session. You may reschedule at least one hour before your session to avoid any inconvenience for both parties."
 
 function SessionReadyDetails({
 	appointmentLabel,
@@ -216,6 +216,25 @@ function reviewFilesGridClass(count: number, stacked: boolean): string {
 	return "grid-cols-1 sm:grid-cols-2 xl:grid-cols-3"
 }
 
+function fileSigningStatusLabel(
+	file: DocumentReviewRequest["files"][number],
+	requestSigningMode?: DocumentReviewRequest["signingMode"]
+): "Pre-signed" | "Unsigned" | "Mixed" {
+	const statuses = (file.clientSigningDetails?.parties ?? [])
+		.map(party => party.signingStatus)
+		.filter(
+			(status): status is "pre_signed" | "to_sign" =>
+				status === "pre_signed" || status === "to_sign"
+		)
+	const uniqueStatuses = new Set(statuses)
+	if (uniqueStatuses.size > 1) return "Mixed"
+	if (statuses[0] === "pre_signed") return "Pre-signed"
+	if (statuses[0] === "to_sign") return "Unsigned"
+
+	const mode = file.clientSigningMode ?? file.signingMode ?? requestSigningMode ?? "live"
+	return mode === "pre_signed" ? "Pre-signed" : "Unsigned"
+}
+
 function ReviewRequestFilesList({
 	files,
 	isQuoted,
@@ -235,7 +254,7 @@ function ReviewRequestFilesList({
 	onDownload?: (fileObjectId: string, name: string | null) => void
 	signingMode?: DocumentReviewRequest["signingMode"]
 	/** Set when the client may still swap files (before a quote is sent). */
-	replaceRequest?: Pick<DocumentReviewRequest, "id" | "enpId" | "uploadLimitMb">
+	replaceRequest?: Pick<DocumentReviewRequest, "id" | "enpId" | "uploadLimitMb" | "files">
 	className?: string
 	compact?: boolean
 	/** One file per row, for the narrow grid card. */
@@ -246,8 +265,6 @@ function ReviewRequestFilesList({
 	const groups = groupReviewFilesByDocumentType(files)
 	/** Only label groups when this request has more than one document type. */
 	const showGroupHeaders = groups.length > 1
-	const isPreSigned = signingMode === "pre_signed"
-
 	return (
 		<div className={cn("space-y-3", compact && "max-h-56 overflow-y-auto pr-0.5", className)}>
 			{groups.map(group => (
@@ -274,6 +291,7 @@ function ReviewRequestFilesList({
 								? null
 								: (f.clientSigningDetails?.notarizationMode ?? null)
 							const showPartyStatuses = signingPanelApplies(fileParties, fileNotarizationMode)
+							const signingStatusLabel = fileSigningStatusLabel(f, signingMode)
 							const showQuote =
 								!removedReason && isQuoted && typeof f.feePhp === "number" && f.feePhp > 0
 							return (
@@ -294,28 +312,30 @@ function ReviewRequestFilesList({
 										<HugeiconsIcon icon={Pdf01Icon} className="size-5" strokeWidth={1.8} />
 									</span>
 									<div className="min-w-0 flex-1">
-										<p
-											className={cn("truncate font-medium", removedReason && "line-through")}
-											title={f.displayName ?? "Document"}
-										>
-											{f.displayName ?? "Document"}
-										</p>
+										<div className="flex min-w-0 items-center gap-1.5">
+											<p
+												className={cn(
+													"min-w-0 truncate font-medium",
+													removedReason && "line-through"
+												)}
+												title={f.displayName ?? "Document"}
+											>
+												{f.displayName ?? "Document"}
+											</p>
+											{!removedReason ? (
+												<Badge
+													variant={signingStatusLabel === "Unsigned" ? "secondary" : "outline"}
+													className="h-5 shrink-0 px-1.5 text-[0.625rem] font-normal"
+												>
+													{signingStatusLabel}
+												</Badge>
+											) : null}
+										</div>
 										{removedReason ? (
 											<p className="text-muted-foreground text-xs">Removed — {removedReason}</p>
 										) : null}
 										<div className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
 											<span>{formatBytes(f.sizeBytes)}</span>
-											{isPreSigned && !showPartyStatuses ? (
-												<>
-													<span aria-hidden>·</span>
-													<Badge
-														variant="secondary"
-														className="h-5 px-1.5 text-[0.625rem] font-normal"
-													>
-														Pre-signed
-													</Badge>
-												</>
-											) : null}
 											{showQuote && f.notarizationType ? (
 												<>
 													<span aria-hidden>·</span>
@@ -338,6 +358,7 @@ function ReviewRequestFilesList({
 													heading={null}
 													parties={fileParties}
 													notarizationMode={fileNotarizationMode}
+													showStatusBadges={fileParties.length > 1}
 													signingMode={
 														f.clientSigningMode ?? f.signingMode ?? signingMode ?? "live"
 													}
@@ -669,7 +690,7 @@ export function DocumentReviewCard({
 					onClick={() => void handleOpenQuicksign()}
 					disabled={quicksignLaunchBusy || edstBlocksOpenIen}
 					title={edstBlocksOpenIen ? VIEW_DETAILS_REVIEW_REQUIRED_TITLE : undefined}
->
+				>
 					{quicksignLaunchBusy ? "Opening…" : "Open IEN session"}
 				</Button>
 			)}

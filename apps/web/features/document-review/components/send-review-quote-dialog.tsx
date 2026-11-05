@@ -45,7 +45,6 @@ import {
 	type SigningMode,
 } from "@repo/contracts"
 
-import { brand } from "@/core/brand/brand"
 import { DocumentInstrumentSelect } from "@/core/components/document-instrument-select"
 import { Button } from "@/core/components/ui/button"
 import {
@@ -69,6 +68,7 @@ import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { HIDE_SCHEDULE_TIMES, scheduleSlotsNow } from "@/core/lib/schedule-visibility"
 import {
 	FeeRemarksField,
+	ZERO_CONSULTATION_FEE_HELPER,
 	ZERO_PLATFORM_FEE_HELPER,
 } from "@/features/appointments/components/external-paid-quote-statement"
 import { QuoteClientNotice } from "@/features/appointments/components/quote-client-notice"
@@ -112,8 +112,6 @@ import {
 	type DocumentReviewRequest as ReviewRequest,
 } from "../api/document-review.hooks"
 import { clientRequestedScheduleSentence } from "../lib/client-requested-time"
-import { signingModesAllowedForNotarialAct } from "../lib/notarial-category"
-import { NotarialCategoryField } from "./notarial-category-field"
 import {
 	clampConsultationDurationMinutes,
 	CONSULTATION_DURATION_MAX_MINUTES,
@@ -125,20 +123,19 @@ import {
 	isSameSlot,
 	resolveConsultationTimeDecision,
 } from "../lib/consultation-schedule"
+import { signingModesAllowedForNotarialAct } from "../lib/notarial-category"
 import { downloadReviewFile } from "../lib/review-file-actions"
 import { resetReviewerConfirmations } from "../lib/reviewer-confirmation-state"
 import { ConsultationDateTimeFields } from "./consultation-schedule-picker"
 import { EnpReviewDocumentDialog, type EnpReviewDocumentTarget } from "./enp-review-document-dialog"
 import { HybridSetupPanel, type HybridSetupDraftState } from "./hybrid-setup-panel"
 import { MeetingAddressField } from "./meeting-address-field"
+import { NotarialCategoryField } from "./notarial-category-field"
 import {
 	CLIENT_SIGNING_STATUS_CONFIRM_LABEL,
 	QuoteSigningModeField,
 } from "./quote-signing-mode-field"
-import {
-	quotePartySigningStatusEditable,
-	QuoteSigningPartyList,
-} from "./quote-signing-party-list"
+import { quotePartySigningStatusEditable, QuoteSigningPartyList } from "./quote-signing-party-list"
 import { SharedSessionAdmissionNotice } from "./shared-session-admission-notice"
 
 type NotarizationType = NonNullable<DocumentReviewRequest["notarizationType"]>
@@ -241,12 +238,14 @@ interface QuoteLineDraft {
  * and do not invent Pre-signed badges or rewrite clientSigningDetails on send.
  */
 function seedPartySigningStatuses(
-	parties: ReadonlyArray<{
-		signingStatus?: string | null
-		signedAt?: string | null
-		signedLocation?: string | null
-	}> | null
-	| undefined,
+	parties:
+		| ReadonlyArray<{
+				signingStatus?: string | null
+				signedAt?: string | null
+				signedLocation?: string | null
+		  }>
+		| null
+		| undefined,
 	opts: { signingMode: SigningMode; partyStructure?: string | null }
 ): QuotePartySigningStatusUpdate[] {
 	if (!parties?.length) return []
@@ -352,7 +351,6 @@ export function SendReviewQuoteDialog({
 	const isArrangementChannel =
 		paymentChannel.channel === "billing_arrangement" || paymentChannel.channel === "waived"
 	const [consultationFeePhp, setConsultationFeePhp] = React.useState("")
-	const [consultationFeeRemarks, setConsultationFeeRemarks] = React.useState("")
 	const [consultationDurationMinutes, setConsultationDurationMinutes] = React.useState<number>(
 		CONSULTATION_DEFAULT_DURATION_MINUTES
 	)
@@ -553,7 +551,6 @@ export function SendReviewQuoteDialog({
 				? String(request.quoteFeePhp)
 				: ""
 		)
-		setConsultationFeeRemarks(request.quoteFeeRemarks?.trim() ?? "")
 		setConsultationDurationMinutes(clampConsultationDurationMinutes(request.quoteDurationMinutes))
 		setConsultationMeetingIso(isConsultation && isFutureSlot(seededAt) ? (seededAt ?? null) : null)
 		setClientTimeDecision(seededAt ? "accept_client_time" : "no_client_time")
@@ -609,8 +606,7 @@ export function SendReviewQuoteDialog({
 					...next,
 					...resetReviewerConfirmations(next, {
 						documentTypeChanged: "documentTypeSelection" in patch || "documentType" in patch,
-						signingModeChanged:
-							"signingMode" in patch || "partySigningStatuses" in patch,
+						signingModeChanged: "signingMode" in patch || "partySigningStatuses" in patch,
 					}),
 				}
 			})
@@ -810,10 +806,6 @@ export function SendReviewQuoteDialog({
 				return
 			}
 			const feePhp = parseQuotedFeePhp(consultationFeePhp)
-			if (feePhp === 0 && consultationFeeRemarks.trim().length === 0) {
-				toast.error(FEE_REMARKS_REQUIRED_MESSAGE)
-				return
-			}
 
 			sendReviewQuote({
 				id: request.id,
@@ -822,9 +814,6 @@ export function SendReviewQuoteDialog({
 				notes: notes.trim() || undefined,
 				lineItems: [],
 				consultationFeePhp: feePhp,
-				...(consultationFeeRemarks.trim()
-					? { quoteFeeRemarks: consultationFeeRemarks.trim() }
-					: {}),
 				durationMinutes: consultationDurationMinutes,
 			})
 			return
@@ -855,12 +844,14 @@ export function SendReviewQuoteDialog({
 			}
 		}
 
-		const missingRemarks = lines.find(
-			line => parseQuotedFeePhp(line.feePhp) === 0 && line.feeRemarks.trim().length === 0
-		)
-		if (missingRemarks) {
-			toast.error(`${missingRemarks.label}: ${FEE_REMARKS_REQUIRED_MESSAGE}`)
-			return
+		if (!isConsultation) {
+			const missingRemarks = lines.find(
+				line => parseQuotedFeePhp(line.feePhp) === 0 && line.feeRemarks.trim().length === 0
+			)
+			if (missingRemarks) {
+				toast.error(`${missingRemarks.label}: ${FEE_REMARKS_REQUIRED_MESSAGE}`)
+				return
+			}
 		}
 
 		if (!isConsultation) {
@@ -1041,7 +1032,9 @@ export function SendReviewQuoteDialog({
 	const esnappedBlocked = useEsnappedQuoteBlocked(
 		needsPaymentChannel && paymentChannel.channel === "altpaynet"
 	)
-	const feeFieldHelper = ZERO_PLATFORM_FEE_HELPER
+	const feeFieldHelper = isConsultationQuote
+		? ZERO_CONSULTATION_FEE_HELPER
+		: ZERO_PLATFORM_FEE_HELPER
 	const documentFeeLabel = isConsultationQuote ? "Consultation fee (PHP)" : "Fee (PHP)"
 	const consultationFeeLabel = "Consultation fee (PHP)"
 	const quoteBlockers = React.useMemo(() => {
@@ -1086,19 +1079,15 @@ export function SendReviewQuoteDialog({
 			}
 		}
 
-		const missingRemarks = consultationOnlyQuote
-			? parseQuotedFeePhp(consultationFeePhp) === 0 && consultationFeeRemarks.trim().length === 0
-				? ["Consultation fee"]
-				: []
-			: lines
-					.filter(
-						line => parseQuotedFeePhp(line.feePhp) === 0 && line.feeRemarks.trim().length === 0
-					)
-					.map(line => line.label)
-		if (missingRemarks.length > 0) {
-			blockers.push(
-				`Add remarks for the ₱0 fee on ${missingRemarks.join(", ")}. ${FEE_REMARKS_REQUIRED_MESSAGE}`
-			)
+		if (!isConsultationQuote) {
+			const missingRemarks = lines
+				.filter(line => parseQuotedFeePhp(line.feePhp) === 0 && line.feeRemarks.trim().length === 0)
+				.map(line => line.label)
+			if (missingRemarks.length > 0) {
+				blockers.push(
+					`Add remarks for the ₱0 fee on ${missingRemarks.join(", ")}. ${FEE_REMARKS_REQUIRED_MESSAGE}`
+				)
+			}
 		}
 		if (
 			!isConsultationQuote &&
@@ -1123,7 +1112,6 @@ export function SendReviewQuoteDialog({
 		return blockers
 	}, [
 		consultationFeePhp,
-		consultationFeeRemarks,
 		consultationOnlyQuote,
 		esnappedBlocked,
 		hybridDraft.dirty,
@@ -1222,13 +1210,6 @@ export function SendReviewQuoteDialog({
 													onChange={e => setConsultationFeePhp(e.target.value)}
 												/>
 												<p className="text-muted-foreground text-xs">{feeFieldHelper}</p>
-												<FeeRemarksField
-													id="rq-consultation-fee-remarks"
-													value={consultationFeeRemarks}
-													onChange={setConsultationFeeRemarks}
-													required={parseQuotedFeePhp(consultationFeePhp) === 0}
-													disabled={sendPending}
-												/>
 											</div>
 											<div className="space-y-2">
 												<Label>Session length</Label>
@@ -1394,21 +1375,21 @@ export function SendReviewQuoteDialog({
 																						),
 																					}
 																				: {}),
-											...(stayUnsigned && line.signingMode !== "live"
-												? {
-														signingMode: "live" as const,
-														partySigningStatuses: [],
-														sessionSignerSlots: alignLiveSlotsToHybridParticipants(
-															migrateSessionSignerSlotsToSigningMode(
-																line.sessionSignerSlots,
-																"live",
-																scheduledAt
-															),
-															"live",
-															hybridParticipants
-														),
-													}
-												: {}),
+																			...(stayUnsigned && line.signingMode !== "live"
+																				? {
+																						signingMode: "live" as const,
+																						partySigningStatuses: [],
+																						sessionSignerSlots: alignLiveSlotsToHybridParticipants(
+																							migrateSessionSignerSlotsToSigningMode(
+																								line.sessionSignerSlots,
+																								"live",
+																								scheduledAt
+																							),
+																							"live",
+																							hybridParticipants
+																						),
+																					}
+																				: {}),
 																		})
 																	}}
 																	onCustomTitleChange={customTitle => {
@@ -1524,8 +1505,8 @@ export function SendReviewQuoteDialog({
 																							{
 																								signingMode: nextSigningMode,
 																								partyStructure:
-																									lineFile?.clientSigningDetails
-																										?.partyStructure ?? null,
+																									lineFile?.clientSigningDetails?.partyStructure ??
+																									null,
 																							}
 																						),
 																					}
@@ -1570,15 +1551,17 @@ export function SendReviewQuoteDialog({
 																		? `DST (${formatPhpLabel(parseEdstAmountPhp(line.edstAmountPhp))}) stays on the document. ${feeFieldHelper}`
 																		: feeFieldHelper}
 																</p>
-																<FeeRemarksField
-																	id={`rq-fee-remarks-${line.fileObjectId}`}
-																	value={line.feeRemarks}
-																	onChange={feeRemarks =>
-																		patchLine(line.fileObjectId, { feeRemarks })
-																	}
-																	required={parseQuotedFeePhp(line.feePhp) === 0}
-																	disabled={sendPending}
-																/>
+																{!isConsultationQuote ? (
+																	<FeeRemarksField
+																		id={`rq-fee-remarks-${line.fileObjectId}`}
+																		value={line.feeRemarks}
+																		onChange={feeRemarks =>
+																			patchLine(line.fileObjectId, { feeRemarks })
+																		}
+																		required={parseQuotedFeePhp(line.feePhp) === 0}
+																		disabled={sendPending}
+																	/>
+																) : null}
 															</div>
 														</div>
 														{!isConsultationQuote ? (
@@ -1603,8 +1586,7 @@ export function SendReviewQuoteDialog({
 																				{
 																					signingMode,
 																					partyStructure:
-																						lineFile?.clientSigningDetails?.partyStructure ??
-																						null,
+																						lineFile?.clientSigningDetails?.partyStructure ?? null,
 																				}
 																			),
 																			sessionSignerSlots: alignLiveSlotsToHybridParticipants(

@@ -2707,6 +2707,11 @@ export const enpMonthlyNotarialBookSubmissions = createTable(
 		scpStatus: t.text("scp_status").$type<"submitted" | "failed" | "skipped" | null>(),
 		scpSubmittedAt: t.timestamp("scp_submitted_at"),
 		scpMessage: t.text("scp_message"),
+		/**
+		 * When the ENP was emailed a confirmation that this monthly book was submitted.
+		 * Null until sent (including rows that predate the confirmation email feature).
+		 */
+		confirmationEmailedAt: t.timestamp("confirmation_emailed_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
@@ -2716,6 +2721,7 @@ export const enpMonthlyNotarialBookSubmissions = createTable(
 			t.bookYearKey
 		),
 		index("enp_monthly_notarial_book_submissions_book_idx").on(t.bookYearKey),
+		index("enp_monthly_notarial_book_submissions_confirm_idx").on(t.confirmationEmailedAt),
 	]
 )
 

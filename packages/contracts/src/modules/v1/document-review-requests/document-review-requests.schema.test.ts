@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import {
 	additionalPartyInvitesFromSigningDetails,
 	applyQuotePartySigningStatuses,
+	applyReplacementSignerStatuses,
 	CreateDocumentReviewRequestSchema,
 	CreateEnpInitiatedDocumentReviewSchema,
 	documentNotarizationModeLabel,
@@ -12,11 +13,13 @@ import {
 	enpSigningPartyRoleMessage,
 	partySigningStatusLabel,
 	RemoveDocumentReviewFileSchema,
+	ReplaceDocumentReviewFileSchema,
 	resolveCreateFileSigning,
 	SendDocumentReviewQuoteSchema,
 	signingPartyEmailLabel,
 	signingPartyRoleLabel,
 	storedSigningPartyRole,
+	UploadDocumentReviewFileVersionSchema,
 	witnessEmailsFromSigningDetails,
 	witnessPartyEmailErrors,
 } from "./document-review-requests.schema.js"
@@ -1156,5 +1159,110 @@ describe("per-document notarization mode (FEAT-030)", () => {
 		expect(documentNotarizationModeLabel("remote")).toBe("REN")
 		expect(documentNotarizationModeLabel("hybrid")).toBe("Hybrid")
 		expect(documentNotarizationModeLabel(null)).toBeNull()
+	})
+})
+
+describe("applyReplacementSignerStatuses (QUA-266)", () => {
+	const details = {
+		mode: "pre_signed" as const,
+		partyStructure: "multiple" as const,
+		principalCapacity: "individual" as const,
+		parties: [
+			{
+				partyIndex: 0,
+				name: "Ana Cruz",
+				signingStatus: "pre_signed" as const,
+				signedAt: "2026-10-01",
+				signedLocation: "Makati",
+			},
+			{
+				partyIndex: 1,
+				name: "Ben Reyes",
+				signingStatus: "pre_signed" as const,
+				signedAt: "2026-10-02",
+				signedLocation: "Pasig",
+			},
+		],
+	} as unknown as Parameters<typeof applyReplacementSignerStatuses>[0]
+
+	it("needs an answer for every signer", () => {
+		const result = applyReplacementSignerStatuses(details, [
+			{ partyIndex: 0, signingStatus: "to_sign" },
+		])
+		expect(result.ok).toBe(false)
+	})
+
+	it("does not carry the old date and place over", () => {
+		const result = applyReplacementSignerStatuses(details, [
+			{ partyIndex: 0, signingStatus: "pre_signed" },
+			{ partyIndex: 1, signingStatus: "to_sign" },
+		])
+		expect(result).toEqual({
+			ok: false,
+			message: "Enter the date Ana Cruz signed the new document.",
+		})
+	})
+
+	it("applies the new statuses and recomputes the mode", () => {
+		const result = applyReplacementSignerStatuses(details, [
+			{ partyIndex: 0, signingStatus: "to_sign", signedAt: "2026-10-01", signedLocation: "X" },
+			{ partyIndex: 1, signingStatus: "to_sign" },
+		])
+		expect(result.ok).toBe(true)
+		if (!result.ok) return
+		expect(result.details?.mode).toBe("live")
+		expect(
+			result.details?.parties.map(p => [p.signingStatus, p.signedAt, p.signedLocation])
+		).toEqual([
+			["to_sign", null, null],
+			["to_sign", null, null],
+		])
+	})
+
+	it("rejects duplicate answers and pre-signed on unsigned-only types", () => {
+		expect(
+			applyReplacementSignerStatuses(details, [
+				{ partyIndex: 0, signingStatus: "to_sign" },
+				{ partyIndex: 0, signingStatus: "to_sign" },
+			]).ok
+		).toBe(false)
+		expect(
+			applyReplacementSignerStatuses(
+				details,
+				[
+					{
+						partyIndex: 0,
+						signingStatus: "pre_signed",
+						signedAt: "2026-11-01",
+						signedLocation: "QC",
+					},
+					{ partyIndex: 1, signingStatus: "to_sign" },
+				],
+				{ requireUnsigned: true }
+			).ok
+		).toBe(false)
+	})
+
+	it("accepts no answers when the file has no stored signers", () => {
+		expect(applyReplacementSignerStatuses(null, [])).toEqual({ ok: true, details: null })
+	})
+})
+
+describe("replace schemas signerStatuses (QUA-266)", () => {
+	it("leave a missing list to the service so its readable message is shown", () => {
+		expect(
+			ReplaceDocumentReviewFileSchema.safeParse({
+				id: "rev-1",
+				previousFileObjectId: "a",
+				fileObjectId: "b",
+			}).success
+		).toBe(true)
+		expect(
+			UploadDocumentReviewFileVersionSchema.safeParse({
+				id: "rev-1",
+				documentKey: "a",
+				fileObjectId: "b",
+			}).success
+		).toBe(true)
 	})
 })

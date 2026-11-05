@@ -1,8 +1,6 @@
 "use client"
 
 import * as React from "react"
-import type { Route } from "next"
-import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
 	ArrowLeft01Icon,
@@ -10,7 +8,6 @@ import {
 	Cancel01Icon,
 	Delete02Icon,
 	Link04Icon,
-	Mail01Icon,
 	MessageMultiple01Icon,
 	MoreHorizontalCircle01Icon,
 	Sent02Icon,
@@ -317,25 +314,9 @@ export function MessagesChatArea() {
 					<p className="text-muted-foreground max-w-xs text-sm">
 						{!userId
 							? "Your direct messages are available after signing in."
-							: "Choose a conversation from the list to open the chat thread."}
+							: "Pick one from the list, or use New Message to start one."}
 					</p>
 				</div>
-				{userId ? (
-					<div className="m-4 rounded-xl border border-sky-200 bg-sky-50 p-4 dark:border-sky-900 dark:bg-sky-950/40">
-						<div className="flex items-start gap-3">
-							<div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-sky-100 text-sky-700 dark:bg-sky-900 dark:text-sky-200">
-								<HugeiconsIcon icon={Mail01Icon} className="size-4" />
-							</div>
-							<div className="min-w-0 text-left">
-								<p className="text-sm font-semibold">Need to send a new message?</p>
-								<p className="text-muted-foreground mt-1 text-xs leading-relaxed">
-									Click the &quot;New Message&quot; button to start a conversation with an ENP,
-									lawyer, or our support team.
-								</p>
-							</div>
-						</div>
-					</div>
-				) : null}
 			</div>
 		)
 	}
@@ -448,7 +429,7 @@ export function MessagesChatArea() {
 									type="button"
 									variant="ghost"
 									size="sm"
-									className="text-muted-foreground bg-background/80 h-7 rounded-full border px-3 text-xs shadow-xs"
+									className="text-muted-foreground bg-background/80 shadow-xs h-7 rounded-full border px-3 text-xs"
 									onClick={handleLoadOlderMessages}
 									disabled={loadingOlderMessages}
 								>
@@ -496,7 +477,7 @@ export function MessagesChatArea() {
 						})}
 						{isQChatAssistant && showSuggestedQuestions && !draft.trim() && !isSending ? (
 							<React.Fragment>
-								<p className="text-muted-foreground mt-3 mb-1 text-center text-[0.6875rem] font-semibold">
+								<p className="text-muted-foreground mb-1 mt-3 text-center text-[0.6875rem] font-semibold">
 									Suggested questions
 								</p>
 								{QCHAT_SUGGESTED_QUESTIONS.map(question => (
@@ -585,7 +566,7 @@ export function MessagesChatArea() {
 					) : null}
 					<div
 						className={cn(
-							"border-input bg-muted/30 focus-within:border-ring focus-within:ring-ring/30 flex items-end gap-2 rounded-2xl border p-2 transition-colors focus-within:ring-3",
+							"border-input bg-muted/30 focus-within:border-ring focus-within:ring-ring/30 focus-within:ring-3 flex items-end gap-2 rounded-2xl border p-2 transition-colors",
 							draftHasBlock && "border-destructive ring-destructive/20 ring-3"
 						)}
 					>
@@ -707,21 +688,6 @@ function MessageBubble({
 	canManage: boolean
 	onDelete: (message: Message, scope: "me") => void
 }) {
-	const pathname = usePathname()
-	const ticketHref =
-		message.ticketId && message.ticketCode
-			? ((pathname.startsWith("/admin")
-					? `/admin/tickets/${message.ticketId}`
-					: `/submit-ticket?ticketId=${message.ticketId}`) as Route)
-			: null
-	const ticketLink = ticketHref ? (
-		<Link
-			href={ticketHref}
-			className="bg-background/15 hover:bg-background/25 inline-flex max-w-full rounded px-1.5 py-0.5 text-[0.625rem] font-semibold tracking-wide underline-offset-2 hover:underline"
-		>
-			{message.ticketCode}
-		</Link>
-	) : null
 	const messageActions =
 		canManage && !message.isDeletedForEveryone ? (
 			<DropdownMenu>
@@ -730,7 +696,7 @@ function MessageBubble({
 						<button
 							type="button"
 							aria-label="Message actions"
-							className="text-muted-foreground hover:bg-muted absolute -top-2 -right-2 z-10 flex size-6 items-center justify-center rounded-full border bg-white opacity-0 shadow-sm transition-opacity group-hover:opacity-100"
+							className="text-muted-foreground hover:bg-muted absolute -right-2 -top-2 z-10 flex size-6 items-center justify-center rounded-full border bg-white opacity-0 shadow-sm transition-opacity group-hover:opacity-100"
 						>
 							<HugeiconsIcon icon={MoreHorizontalCircle01Icon} className="size-3.5" />
 						</button>
@@ -750,12 +716,11 @@ function MessageBubble({
 		const hearingNotice = passwordNotice ? null : parseCommissionHearingNotice(message.content)
 		return (
 			<div className={cn("mx-auto w-full max-w-md px-2", isFirst ? "mt-2" : "mt-1")}>
-				<div className="bg-muted/60 border-border/60 group relative rounded-xl border px-3 py-2.5 shadow-xs">
+				<div className="bg-muted/60 border-border/60 shadow-xs group relative rounded-xl border px-3 py-2.5">
 					{messageActions}
 					<p className="text-center text-xs font-semibold text-[#0346b4] dark:text-[#f3b11c]">
 						{systemSenderDisplayName(message.senderName)}
 					</p>
-					{ticketLink ? <div className="mt-2 text-center">{ticketLink}</div> : null}
 					{message.isDeletedForEveryone ? (
 						<p className="text-muted-foreground mt-2 text-center text-xs italic">
 							Message deleted for everyone
@@ -763,15 +728,15 @@ function MessageBubble({
 					) : passwordNotice ? (
 						<div className="mt-2 space-y-2 text-left">
 							{passwordNotice.documentName ? (
-								<p className="text-foreground/90 text-xs font-medium wrap-break-word">
+								<p className="text-foreground/90 wrap-break-word text-xs font-medium">
 									{passwordNotice.documentName}
 								</p>
 							) : null}
 							<div className="border-border/70 bg-background/70 rounded-lg border px-3 py-2">
-								<p className="text-muted-foreground text-[0.625rem] font-medium tracking-wide uppercase">
+								<p className="text-muted-foreground text-[0.625rem] font-medium uppercase tracking-wide">
 									Document password
 								</p>
-								<p className="text-foreground mt-0.5 font-mono text-sm font-semibold tracking-tight break-all select-all">
+								<p className="text-foreground mt-0.5 select-all break-all font-mono text-sm font-semibold tracking-tight">
 									{passwordNotice.password}
 								</p>
 							</div>
@@ -787,7 +752,7 @@ function MessageBubble({
 						</div>
 					) : hearingNotice ? (
 						<div className="mt-2 space-y-2 text-left">
-							<p className="text-foreground/90 text-xs font-semibold wrap-break-word">
+							<p className="text-foreground/90 wrap-break-word text-xs font-semibold">
 								{hearingNotice.title}
 							</p>
 							{hearingNotice.bodyLines.length > 0 ? (
@@ -814,7 +779,7 @@ function MessageBubble({
 					) : (
 						<LinkifiedText
 							text={message.content}
-							className="text-foreground/90 mt-1 text-center text-xs wrap-break-word whitespace-pre-wrap"
+							className="text-foreground/90 wrap-break-word mt-1 whitespace-pre-wrap text-center text-xs"
 							linkClassName="text-primary"
 						/>
 					)}
@@ -861,7 +826,6 @@ function MessageBubble({
 			/>
 			<div className="group relative space-y-0.5">
 				{messageActions}
-				{ticketLink}
 				{message.isDeletedForEveryone ? (
 					<Chat.BubbleMessage>
 						<span className="text-muted-foreground text-xs italic">

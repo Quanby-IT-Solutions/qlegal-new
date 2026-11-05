@@ -248,6 +248,7 @@ import {
 } from "./lib/consultation-slot-holds"
 import {
 	buildDirectoryFirmScopeClause,
+	buildDirectoryKindSelect,
 	buildDirectorySearchWhereClause,
 	resolveDirectoryFirmAudience,
 } from "./lib/directory-search-filters"
@@ -271,8 +272,6 @@ import {
 	type BusyPeriod,
 } from "./lib/enp-open-slots"
 import { resolveAppointmentQuoteVatApplied, resolveEnpQuoteVatApplied } from "./lib/enp-quote-vat"
-import { resolveRecordingAccessUntil } from "./lib/recording-access-extension-state"
-import { RecordingAccessExtensionService } from "./recording-access-extension.service"
 import { isNotarizationActInstrumentLabel } from "./lib/known-document-instruments"
 import { assertMeetingParticipantAccess } from "./lib/meeting-participation"
 import {
@@ -290,6 +289,7 @@ import {
 	expectedMeetingChargePhp,
 	isMeetingCheckoutAmountStale,
 } from "./lib/meeting-payment-credit.utils"
+import type { MeetingBookingPaymentMethod } from "./lib/meeting-payment-gates"
 import {
 	getMeetingPaymentProvider,
 	isMeetingPaymentProviderConfigured,
@@ -297,6 +297,7 @@ import {
 	renMeetingSessionDevSimulateEnabled,
 	type MeetingPaymentProviderName,
 } from "./lib/meeting-payment-provider"
+import { resolveRecordingAccessUntil } from "./lib/recording-access-extension-state"
 import { analyzeRenLiveReschedule } from "./lib/ren-live-reschedule"
 import {
 	applyRenMeetingExtensionFee,
@@ -323,11 +324,12 @@ import { resolveAppointmentListQuoteTotalPhp } from "./lib/resolve-appointment-l
 import { resolveInstrumentDocumentType } from "./lib/resolve-instrument-document-type"
 import { resolveMeetingSessionFeeTotal } from "./lib/resolve-meeting-session-fee-total"
 import { resolveUploadLimitMbForAppointment } from "./lib/resolve-upload-limit-mb"
+import { loadReviewRequestTitleForAppointment } from "./lib/review-request-instrument-title"
 import {
 	DETAILS_REVIEW_REQUIRED_MESSAGE,
 	sessionStartBlockedByUnreviewedDetails,
 } from "./lib/session-details-review-gate"
-import { loadReviewRequestTitleForAppointment } from "./lib/review-request-instrument-title"
+import { RecordingAccessExtensionService } from "./recording-access-extension.service"
 
 // Lazy require to break circular value dependencies at module evaluation time.
 // The forwardRef closures run at DI-resolution time, after modules have finished loading.
@@ -867,6 +869,7 @@ export class AppointmentsService {
 				modes: enpProfiles.directoryOfferedModes,
 				subOrgId: enpProfiles.subOrgId,
 				lastSeenAt: userWorkspacePresence.lastSeenAt,
+				kind: buildDirectoryKindSelect(),
 			})
 			.from(enpProfiles)
 			.innerJoin(users, eq(users.id, enpProfiles.userId))
@@ -908,6 +911,7 @@ export class AppointmentsService {
 					nowMs
 				),
 				avatarUrl: r.image?.trim() ? r.image : null,
+				kind: r.kind === "enp" ? "enp" : "lawyer",
 			}
 		})
 	}
@@ -2800,6 +2804,7 @@ export class AppointmentsService {
 					id: string
 					doconchainProjectUuid: string | null
 					signingMode: "live" | "pre_signed" | null
+					plotCompletedAt: Date | null
 				}
 			>()
 			if (fileIds.length > 0) {
@@ -2809,6 +2814,7 @@ export class AppointmentsService {
 						documentFileObjectId: quicksignProjects.documentFileObjectId,
 						doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
 						signingMode: quicksignProjects.signingMode,
+						plotCompletedAt: quicksignProjects.plotCompletedAt,
 					})
 					.from(quicksignProjects)
 					.where(
@@ -2828,6 +2834,7 @@ export class AppointmentsService {
 							id: q.id,
 							doconchainProjectUuid: q.doconchainProjectUuid,
 							signingMode: q.signingMode,
+							plotCompletedAt: q.plotCompletedAt,
 						})
 					}
 				}
@@ -2929,14 +2936,28 @@ export class AppointmentsService {
 				if (qs) {
 					out.quicksignProjectId = qs.id
 					out.doconchainProjectUuid = qs.doconchainProjectUuid
-					if (qs.signingMode) out.signingMode = qs.signingMode
 				}
-				if (!out.signingMode) {
-					const perFile = fileModeBySha.get(typeof r.sha256 === "string" ? r.sha256 : "")
-					const source = perFile ?? (reviewModesMixed ? null : linkedReview?.signingMode) ?? null
-					if (source) {
-						out.signingMode = resolveQuicksignSigningModeFromReview(source, notarizationType)
-					}
+				// Prefer the review-file tag matched by sha256 over quicksign_projects.signingMode.
+				// Positional bootstrap can stamp the wrong mode onto the right PDF; the digest is
+				// the source of truth until plotting locks the envelope.
+				const perFile = fileModeBySha.get(typeof r.sha256 === "string" ? r.sha256 : "")
+				const source =
+					perFile ?? qs?.signingMode ?? (reviewModesMixed ? null : linkedReview?.signingMode) ?? null
+				if (source) {
+					out.signingMode = resolveQuicksignSigningModeFromReview(source, notarizationType)
+				}
+				if (
+					qs &&
+					perFile &&
+					qs.signingMode &&
+					qs.signingMode !== perFile &&
+					!qs.plotCompletedAt
+				) {
+					void db
+						.update(quicksignProjects)
+						.set({ signingMode: perFile, updatedAt: new Date() })
+						.where(eq(quicksignProjects.id, qs.id))
+						.catch(() => undefined)
 				}
 				if (r.ownerUserId) {
 					out.uploadedByUserId = r.ownerUserId
@@ -3036,8 +3057,7 @@ export class AppointmentsService {
 				linkedAt: dateToIsoOrEpoch(r.linkedAt),
 				fileName,
 				accessUntil: dateToIsoOrEpoch(accessUntil),
-				extensionProofStatus:
-					extensionStatuses.get(`${appointmentId}:${r.fileObjectId}`) ?? null,
+				extensionProofStatus: extensionStatuses.get(`${appointmentId}:${r.fileObjectId}`) ?? null,
 			}
 			if (sizeBytes !== undefined) out.sizeBytes = sizeBytes
 			return out
@@ -3269,8 +3289,7 @@ export class AppointmentsService {
 				linkedAt: dateToIsoOrEpoch(r.linkedAt),
 				fileName,
 				accessUntil: dateToIsoOrEpoch(accessUntil),
-				extensionProofStatus:
-					extensionStatuses.get(`${r.appointmentId}:${r.fileObjectId}`) ?? null,
+				extensionProofStatus: extensionStatuses.get(`${r.appointmentId}:${r.fileObjectId}`) ?? null,
 			}
 			if (sizeBytes !== undefined) out.sizeBytes = sizeBytes
 			return out
@@ -4455,7 +4474,7 @@ export class AppointmentsService {
 				item.edstAmountPhp
 			)
 			const feeRemarks = normalizeFeeRemarks(item.feeRemarks)
-			if (feePhp === 0 && !feeRemarks) {
+			if (!isConsultation && feePhp === 0 && !feeRemarks) {
 				throw new ORPCError("BAD_REQUEST", { message: FEE_REMARKS_REQUIRED_MESSAGE })
 			}
 			const edst = persistedEdstQuote({
@@ -6179,7 +6198,7 @@ export class AppointmentsService {
 	private async resolveMeetingPaymentFees(
 		appointmentId: string,
 		paymentBrandLabel?: string | null,
-		bookingPaymentMethod?: "cash" | "online" | "billed" | null,
+		bookingPaymentMethod?: MeetingBookingPaymentMethod,
 		feeMode: "card" | "tokens" = "card",
 		includeProcessingFee = true
 	): Promise<{
@@ -6299,7 +6318,7 @@ export class AppointmentsService {
 
 	private async extensionSettlementOpts(
 		appointmentId: string,
-		bookingPaymentMethod?: "cash" | "online" | "billed" | null
+		bookingPaymentMethod?: MeetingBookingPaymentMethod
 	): Promise<{
 		extensionBlocks: number
 		collectedOnlinePhp: number
@@ -6476,7 +6495,7 @@ export class AppointmentsService {
 		breakdown: MeetingFeeBreakdown,
 		intent: typeof paymentIntents.$inferSelect | null,
 		opts?: {
-			bookingPaymentMethod?: "cash" | "online" | "billed" | null
+			bookingPaymentMethod?: MeetingBookingPaymentMethod
 			appointmentStatus?: (typeof appointments.$inferSelect)["status"]
 			tokenCreditAppliedPhp?: number
 			tokenCreditAppliedTokens?: number
@@ -7046,9 +7065,7 @@ export class AppointmentsService {
 					row
 				)
 			/** Keep base quote paid, but surface the open ₱50 cash/external intent for the Payment tab. */
-			const withOpenExtensionCheckout = (
-				settled: MeetingPaymentStatus
-			): MeetingPaymentStatus => {
+			const withOpenExtensionCheckout = (settled: MeetingPaymentStatus): MeetingPaymentStatus => {
 				if (
 					!active ||
 					!isRenMeetingExtensionPayment(active.metadata) ||
@@ -8104,10 +8121,7 @@ export class AppointmentsService {
 		const feeMode = opts?.feeMode ?? "card"
 		const active = await this.findActiveMeetingPaymentIntent(appointmentId)
 		const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
-		const extension = await this.extensionSettlementOpts(
-			appointmentId,
-			row.bookingPaymentMethod
-		)
+		const extension = await this.extensionSettlementOpts(appointmentId, row.bookingPaymentMethod)
 		const tokenCreditAppliedPhp = 0
 		const tokenCreditAppliedTokens = 0
 		const previewBrand = feeMode === "tokens" ? null : paymentOptionCode?.trim() || null
@@ -8288,10 +8302,7 @@ export class AppointmentsService {
 			...this.meetingPaymentShapeContext(row, tokenCreditAppliedPhp, tokenCreditAppliedTokens),
 		}
 
-		const extension = await this.extensionSettlementOpts(
-			appointmentId,
-			row.bookingPaymentMethod
-		)
+		const extension = await this.extensionSettlementOpts(appointmentId, row.bookingPaymentMethod)
 		const existingPaid = await this.findSucceededMeetingPaymentIntent(appointmentId)
 		if (existingPaid) {
 			const shaped = this.shapeMeetingPaymentStatus(appointmentId, breakdown, existingPaid, {
@@ -8598,10 +8609,7 @@ export class AppointmentsService {
 			})
 		}
 
-		const extension = await this.extensionSettlementOpts(
-			appointmentId,
-			row.bookingPaymentMethod
-		)
+		const extension = await this.extensionSettlementOpts(appointmentId, row.bookingPaymentMethod)
 		const existingPaid = await this.findSucceededMeetingPaymentIntent(appointmentId)
 		if (existingPaid) {
 			const shaped = this.shapeMeetingPaymentStatus(appointmentId, breakdown, existingPaid, {
@@ -9595,10 +9603,32 @@ export class AppointmentsService {
 			)
 			.limit(1)
 
+		const [linkedReview] = await db
+			.select({ signingMode: documentReviewRequests.signingMode })
+			.from(documentReviewRequests)
+			.where(eq(documentReviewRequests.approvedAppointmentId, args.appointmentId))
+			.limit(1)
+		const perFile = await reviewFileSigningModeForAppointmentFile(args.appointmentId, fileObjectId)
+		// Prefer SHA-matched review tags over a stale quicksign row — existingQs.signingMode
+		// previously won and locked swapped pre_signed/live modes from positional bootstrap.
+		const signingMode = resolveQuicksignSigningModeFromReview(
+			perFile.mode ??
+				existingQs?.signingMode ??
+				(perFile.mixed ? null : linkedReview?.signingMode) ??
+				null,
+			args.notarizationType
+		)
+		const isPreSigned = signingMode === "pre_signed"
+
 		if (existingQs?.doconchainProjectUuid?.trim()) {
 			const hasPassword = Boolean(existingQs.documentPassword?.trim())
 			const needsAppointmentLink = existingQs.appointmentId !== args.appointmentId
 			const mustRecreateForPassword = !hasPassword && !existingQs.plotCompletedAt
+			const needsSigningModeHeal =
+				Boolean(perFile.mode) &&
+				Boolean(existingQs.signingMode) &&
+				existingQs.signingMode !== perFile.mode &&
+				!existingQs.plotCompletedAt
 
 			if (!mustRecreateForPassword) {
 				if (!hasPassword) {
@@ -9606,7 +9636,7 @@ export class AppointmentsService {
 						`Meeting DC project missing document_password after plot file=${fileObjectId} — sealed PDF may open without a password`
 					)
 				}
-				if (needsAppointmentLink || !hasPassword) {
+				if (needsAppointmentLink || !hasPassword || needsSigningModeHeal) {
 					const password =
 						existingQs.documentPassword?.trim() || resolveDoconchainDocumentPassword()
 					await db
@@ -9614,6 +9644,7 @@ export class AppointmentsService {
 						.set({
 							...(needsAppointmentLink ? { appointmentId: args.appointmentId } : {}),
 							...(!hasPassword ? { documentPassword: password } : {}),
+							...(needsSigningModeHeal && perFile.mode ? { signingMode: perFile.mode } : {}),
 							updatedAt: new Date(),
 						})
 						.where(eq(quicksignProjects.id, existingQs.id))
@@ -9625,21 +9656,6 @@ export class AppointmentsService {
 				`Meeting DC project missing document_password before plot — recreating file=${fileObjectId}`
 			)
 		}
-
-		const [linkedReview] = await db
-			.select({ signingMode: documentReviewRequests.signingMode })
-			.from(documentReviewRequests)
-			.where(eq(documentReviewRequests.approvedAppointmentId, args.appointmentId))
-			.limit(1)
-		const perFile = await reviewFileSigningModeForAppointmentFile(args.appointmentId, fileObjectId)
-		const signingMode = resolveQuicksignSigningModeFromReview(
-			existingQs?.signingMode ??
-				perFile.mode ??
-				(perFile.mixed ? null : linkedReview?.signingMode) ??
-				null,
-			args.notarizationType
-		)
-		const isPreSigned = signingMode === "pre_signed"
 
 		const subOrgIds = await this.resolveSubOrgIdsForEnp(args.ctx, args.enpUserId)
 

@@ -1,5 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Logger } from "@nestjs/common"
-import { PgDialect } from "drizzle-orm/pg-core"
+import { BadRequestException, ForbiddenException, Logger } from "@nestjs/common"
 
 import type { AdminUser } from "@repo/contracts"
 import {
@@ -7,7 +6,6 @@ import {
 	doconchainSubOrgCredentials,
 	secretaryInvites,
 	secretarySubOrgMemberships,
-	tickets,
 	users,
 } from "@repo/db/schema"
 
@@ -79,8 +77,6 @@ const dbMock = db as unknown as {
 	delete: jest.Mock
 	transaction: jest.Mock
 }
-
-const dialect = new PgDialect()
 
 const emailMock = {
 	sendTransactional: jest.fn().mockResolvedValue(undefined),
@@ -209,29 +205,6 @@ function mockAuditInsert() {
 	return { auditValues }
 }
 
-function mockUpdateReturningRows(rows: unknown[]) {
-	const returning = jest.fn().mockResolvedValue(rows)
-	const where = jest.fn().mockReturnValue({ returning })
-	const set = jest.fn().mockReturnValue({ where })
-	dbMock.update.mockReturnValue({ set })
-	return { returning, set, where }
-}
-
-function mockTicketStatusTransaction(
-	rows: unknown[],
-	auditValues = jest.fn().mockResolvedValue(undefined)
-) {
-	const returning = jest.fn().mockResolvedValue(rows)
-	const where = jest.fn().mockReturnValue({ returning })
-	const set = jest.fn().mockReturnValue({ where })
-	const tx = {
-		update: jest.fn().mockReturnValue({ set }),
-		insert: jest.fn().mockReturnValue({ values: auditValues }),
-	}
-	dbMock.transaction.mockImplementation(async callback => callback(tx))
-	return { auditValues, returning, set, tx, where }
-}
-
 function mockSelectChain(rows: unknown[]) {
 	const limit = jest.fn().mockResolvedValue(rows)
 	const groupBy = jest.fn().mockResolvedValue(rows)
@@ -340,47 +313,6 @@ function userRow(overrides: Partial<typeof users.$inferSelect> = {}): typeof use
 		updatedAt: now,
 		...overrides,
 	}
-}
-
-function ticketRow(
-	overrides: Partial<typeof tickets.$inferSelect> = {}
-): typeof tickets.$inferSelect {
-	const now = new Date("2026-08-17T00:00:00.000Z")
-	return {
-		id: 42,
-		name: "Maria Santos",
-		email: "maria@example.com",
-		subject: "Billing concern",
-		priority: "medium",
-		concern: "I need help with billing.",
-		status: "received",
-		category: "payment",
-		authorId: "client-1",
-		firstViewedAt: null,
-		firstViewedByUserId: null,
-		createdAt: now,
-		updatedAt: now,
-		...overrides,
-	}
-}
-
-function objectGraphContainsReference(
-	value: unknown,
-	target: unknown,
-	seen = new Set<unknown>()
-): boolean {
-	if (value === target) return true
-	if (!value || typeof value !== "object") return false
-	if (seen.has(value)) return false
-	seen.add(value)
-
-	for (const key of Reflect.ownKeys(value)) {
-		if (objectGraphContainsReference((value as Record<PropertyKey, unknown>)[key], target, seen)) {
-			return true
-		}
-	}
-
-	return false
 }
 
 function mockProvisionTransaction(firmId = "firm-org-1") {
@@ -1877,564 +1809,49 @@ describe("AdminService secretary management", () => {
 		expect(tx.insert).toHaveBeenCalledWith(auditEvents)
 	})
 })
+describe("AdminService.deriveAppRole", () => {
+	const svc = Object.create(AdminService.prototype) as unknown as {
+		deriveAppRole: (p: string, enp: unknown, hasClient: boolean) => string
+	}
+	const done = new Date("2026-01-01")
 
-describe("AdminService markTicketViewed", () => {
-	beforeEach(() => {
-		jest.clearAllMocks()
-		dbMock.select.mockReset()
-		dbMock.insert.mockReset()
-		dbMock.update.mockReset()
-	})
-
-	it("sets firstViewedAt and firstViewedByUserId when the ticket is unread", async () => {
-		const service = createService()
-		const existing = ticketRow()
-		const viewedAt = new Date("2026-09-03T01:00:00.000Z")
-		const updated = ticketRow({
-			firstViewedAt: viewedAt,
-			firstViewedByUserId: "super-admin-1",
-			updatedAt: viewedAt,
-		})
-		mockSelectWhereLimitRows([existing])
-		const { auditValues, set } = mockTicketStatusTransaction([updated])
-
-		const result = await service.markTicketViewed(42, "super-admin-1")
-
-		expect(result).toMatchObject({
-			id: 42,
-			ticketCode: "PAY-42-TICKET",
-			category: "payment",
-			firstViewedAt: "2026-09-03T01:00:00.000Z",
-			firstViewedByUserId: "super-admin-1",
-			isUnread: false,
-		})
-		expect(set).toHaveBeenCalledWith(
-			expect.objectContaining({
-				firstViewedAt: expect.any(Date),
-				firstViewedByUserId: "super-admin-1",
-				updatedAt: expect.any(Date),
-			})
-		)
-		expect(auditValues).toHaveBeenCalledTimes(1)
-		expect(auditValues).toHaveBeenCalledWith(
-			expect.objectContaining({
-				actorUserId: "super-admin-1",
-				eventType: "admin_ticket_viewed",
-				targetTable: "tickets",
-				targetId: "42",
-				payload: { firstView: true },
-			})
-		)
-	})
-
-	it("does not overwrite firstViewedAt when the ticket was already viewed", async () => {
-		const service = createService()
-		const firstViewedAt = new Date("2026-09-02T12:00:00.000Z")
-		mockSelectWhereLimitRows([
-			ticketRow({
-				firstViewedAt,
-				firstViewedByUserId: "original-admin",
-			}),
-		])
-		const { auditValues } = mockAuditInsert()
-
-		const result = await service.markTicketViewed(42, "super-admin-1")
-
-		expect(result).toMatchObject({
-			firstViewedAt: "2026-09-02T12:00:00.000Z",
-			firstViewedByUserId: "original-admin",
-			isUnread: false,
-		})
-		expect(dbMock.update).not.toHaveBeenCalled()
-		expect(auditValues).not.toHaveBeenCalled()
-	})
-
-	it("returns the current viewed ticket when another admin wins the first-view race", async () => {
-		const service = createService()
-		const firstViewedAt = new Date("2026-09-03T01:30:00.000Z")
-		const firstSelect = mockSelectWhereLimitRows([ticketRow()])
-		const secondSelect = mockSelectWhereLimitRows([
-			ticketRow({
-				firstViewedAt,
-				firstViewedByUserId: "winning-admin",
-			}),
-		])
-		dbMock.select
-			.mockReturnValueOnce({ from: firstSelect.from })
-			.mockReturnValueOnce({ from: secondSelect.from })
-		const { auditValues } = mockTicketStatusTransaction([])
-
-		const result = await service.markTicketViewed(42, "losing-admin")
-
-		expect(result).toMatchObject({
-			id: 42,
-			firstViewedAt: "2026-09-03T01:30:00.000Z",
-			firstViewedByUserId: "winning-admin",
-			isUnread: false,
-		})
-		expect(dbMock.select).toHaveBeenCalledTimes(2)
-		expect(auditValues).not.toHaveBeenCalled()
-	})
-
-	it("rolls back the first-view update when its audit insert fails", async () => {
-		const service = createService()
-		mockSelectWhereLimitRows([ticketRow()])
-		const auditFailure = new Error("audit unavailable")
-		mockTicketStatusTransaction(
-			[ticketRow({ firstViewedByUserId: "super-admin-1" })],
-			jest.fn().mockRejectedValue(auditFailure)
-		)
-
-		await expect(service.markTicketViewed(42, "super-admin-1")).rejects.toThrow(auditFailure)
-	})
-
-	it("filters unread tickets in listTickets", async () => {
-		const service = createService()
-		const countWhere = jest.fn().mockResolvedValue([{ n: 0 }])
-		const countFrom = jest.fn().mockReturnValue({ where: countWhere })
-		const offset = jest.fn().mockResolvedValue([])
-		const limit = jest.fn().mockReturnValue({ offset })
-		const orderBy = jest.fn().mockReturnValue({ limit })
-		const listWhere = jest.fn().mockReturnValue({ orderBy })
-		const listFrom = jest.fn().mockReturnValue({ where: listWhere })
-		const statusFrom = jest.fn().mockReturnValue({
-			groupBy: jest.fn().mockResolvedValue([]),
-		})
-		dbMock.select
-			.mockReturnValueOnce({ from: countFrom })
-			.mockReturnValueOnce({ from: listFrom })
-			.mockReturnValueOnce({ from: statusFrom })
-
-		await service.listTickets({ limit: 20, offset: 0, readStatus: "unread" })
-
-		expect(objectGraphContainsReference(countWhere.mock.calls[0]?.[0], tickets.firstViewedAt)).toBe(
-			true
-		)
-		expect(objectGraphContainsReference(listWhere.mock.calls[0]?.[0], tickets.firstViewedAt)).toBe(
-			true
-		)
-	})
-
-	it("returns a count for each ticket status", async () => {
-		const service = createService()
-		const countWhere = jest.fn().mockResolvedValue([{ n: 10 }])
-		const countFrom = jest.fn().mockReturnValue({ where: countWhere })
-		const offset = jest.fn().mockResolvedValue([])
-		const limit = jest.fn().mockReturnValue({ offset })
-		const orderBy = jest.fn().mockReturnValue({ limit })
-		const listWhere = jest.fn().mockReturnValue({ orderBy })
-		const listFrom = jest.fn().mockReturnValue({ where: listWhere })
-		const statusGroupBy = jest.fn().mockResolvedValue([
-			{ status: "received", n: 4 },
-			{ status: "in_progress", n: 3 },
-			{ status: "resolved", n: 2 },
-			{ status: "closed", n: 1 },
-		])
-		const statusFrom = jest.fn().mockReturnValue({ groupBy: statusGroupBy })
-		dbMock.select
-			.mockReturnValueOnce({ from: countFrom })
-			.mockReturnValueOnce({ from: listFrom })
-			.mockReturnValueOnce({ from: statusFrom })
-
-		const result = await service.listTickets({ limit: 20, offset: 0, readStatus: "all" })
-
-		expect(result.statusCounts).toEqual({
-			received: 4,
-			inProgress: 3,
-			resolved: 2,
-			closed: 1,
-		})
-	})
-
-	it("filters listTickets by active status group", async () => {
-		const service = createService()
-		const countWhere = jest.fn().mockResolvedValue([{ n: 0 }])
-		const countFrom = jest.fn().mockReturnValue({ where: countWhere })
-		const offset = jest.fn().mockResolvedValue([])
-		const limit = jest.fn().mockReturnValue({ offset })
-		const orderBy = jest.fn().mockReturnValue({ limit })
-		const listWhere = jest.fn().mockReturnValue({ orderBy })
-		const listFrom = jest.fn().mockReturnValue({ where: listWhere })
-		const statusFrom = jest.fn().mockReturnValue({
-			groupBy: jest.fn().mockResolvedValue([]),
-		})
-		dbMock.select
-			.mockReturnValueOnce({ from: countFrom })
-			.mockReturnValueOnce({ from: listFrom })
-			.mockReturnValueOnce({ from: statusFrom })
-
-		await service.listTickets({
-			limit: 20,
-			offset: 0,
-			readStatus: "all",
-			statusGroup: "active",
-		})
-
-		expect(objectGraphContainsReference(countWhere.mock.calls[0]?.[0], tickets.status)).toBe(true)
-		expect(objectGraphContainsReference(listWhere.mock.calls[0]?.[0], tickets.status)).toBe(true)
-	})
-
-	it("filters tickets by category", async () => {
-		const service = createService()
-		const countWhere = jest.fn().mockResolvedValue([{ n: 0 }])
-		const countFrom = jest.fn().mockReturnValue({ where: countWhere })
-		const offset = jest.fn().mockResolvedValue([])
-		const limit = jest.fn().mockReturnValue({ offset })
-		const orderBy = jest.fn().mockReturnValue({ limit })
-		const listWhere = jest.fn().mockReturnValue({ orderBy })
-		const listFrom = jest.fn().mockReturnValue({ where: listWhere })
-		const statusFrom = jest.fn().mockReturnValue({
-			groupBy: jest.fn().mockResolvedValue([]),
-		})
-		dbMock.select
-			.mockReturnValueOnce({ from: countFrom })
-			.mockReturnValueOnce({ from: listFrom })
-			.mockReturnValueOnce({ from: statusFrom })
-
-		await service.listTickets({
-			limit: 20,
-			offset: 0,
-			readStatus: "all",
-			category: "payment",
-		} as never)
-
-		expect(objectGraphContainsReference(countWhere.mock.calls[0]?.[0], tickets.category)).toBe(true)
-		expect(objectGraphContainsReference(listWhere.mock.calls[0]?.[0], tickets.category)).toBe(true)
-	})
-
-	it("searches tickets by their category-derived ticket code", async () => {
-		const service = createService()
-		const countWhere = jest.fn().mockResolvedValue([{ n: 0 }])
-		const countFrom = jest.fn().mockReturnValue({ where: countWhere })
-		const offset = jest.fn().mockResolvedValue([])
-		const limit = jest.fn().mockReturnValue({ offset })
-		const orderBy = jest.fn().mockReturnValue({ limit })
-		const listWhere = jest.fn().mockReturnValue({ orderBy })
-		const listFrom = jest.fn().mockReturnValue({ where: listWhere })
-		const statusFrom = jest.fn().mockReturnValue({
-			groupBy: jest.fn().mockResolvedValue([]),
-		})
-		dbMock.select
-			.mockReturnValueOnce({ from: countFrom })
-			.mockReturnValueOnce({ from: listFrom })
-			.mockReturnValueOnce({ from: statusFrom })
-
-		await service.listTickets({
-			limit: 20,
-			offset: 0,
-			readStatus: "all",
-			q: "PAY-42-TICKET",
-		})
-
-		expect(objectGraphContainsReference(countWhere.mock.calls[0]?.[0], tickets.category)).toBe(true)
-		expect(objectGraphContainsReference(countWhere.mock.calls[0]?.[0], tickets.id)).toBe(true)
-		expect(objectGraphContainsReference(listWhere.mock.calls[0]?.[0], tickets.category)).toBe(true)
-		expect(objectGraphContainsReference(listWhere.mock.calls[0]?.[0], tickets.id)).toBe(true)
-	})
-
-	it("includes legacy missing categories for other filters and ticket-code searches", async () => {
-		const service = createService()
-		const countWhere = jest.fn().mockResolvedValue([{ n: 0 }])
-		const countFrom = jest.fn().mockReturnValue({ where: countWhere })
-		const offset = jest.fn().mockResolvedValue([])
-		const limit = jest.fn().mockReturnValue({ offset })
-		const orderBy = jest.fn().mockReturnValue({ limit })
-		const listWhere = jest.fn().mockReturnValue({ orderBy })
-		const listFrom = jest.fn().mockReturnValue({ where: listWhere })
-		const statusFrom = jest.fn().mockReturnValue({
-			groupBy: jest.fn().mockResolvedValue([]),
-		})
-		dbMock.select
-			.mockReturnValueOnce({ from: countFrom })
-			.mockReturnValueOnce({ from: listFrom })
-			.mockReturnValueOnce({ from: statusFrom })
-			.mockReturnValueOnce({ from: countFrom })
-			.mockReturnValueOnce({ from: listFrom })
-			.mockReturnValueOnce({ from: statusFrom })
-
-		await service.listTickets({
-			limit: 20,
-			offset: 0,
-			readStatus: "all",
-			category: "other",
-		} as never)
-		await service.listTickets({
-			limit: 20,
-			offset: 0,
-			readStatus: "all",
-			q: "OTHER-42-TICKET",
-		})
-
-		expect(dialect.sqlToQuery(countWhere.mock.calls[0]?.[0]).sql).toContain(
-			'"tickets"."category" is null'
-		)
-		expect(dialect.sqlToQuery(countWhere.mock.calls[1]?.[0]).sql).toContain(
-			'"tickets"."category" is null'
-		)
-	})
-})
-
-describe("AdminService updateTicketStatus", () => {
-	beforeEach(() => {
-		jest.clearAllMocks()
-		dbMock.select.mockReset()
-		dbMock.insert.mockReset()
-		dbMock.update.mockReset()
-	})
-
-	it("persists and audits an authenticated status transition before sending its email", async () => {
-		const service = createService()
-		const existing = ticketRow({ status: "received", authorId: "client-1" })
-		const updated = ticketRow({ status: "in_progress", authorId: "client-1" })
-		mockSelectWhereLimitRows([existing])
-		const { auditValues } = mockTicketStatusTransaction([updated])
-
-		const result = await service.updateTicketStatus(42, "in_progress", "super-admin-1")
-
-		expect(result.status).toBe("in_progress")
-		expect(auditValues).toHaveBeenCalledWith(
-			expect.objectContaining({
-				eventType: "admin_ticket_status_updated",
-				payload: { from: "received", to: "in_progress" },
-			})
-		)
-		expect(emailMock.sendTransactional).toHaveBeenCalledWith(
-			"maria@example.com",
-			"ticket_status_updated",
-			{
-				ticketId: "42",
-				ticketCode: "PAY-42-TICKET",
-				subject: "Billing concern",
-				category: "Payment",
-				previousStatus: "Received",
-				newStatus: "In progress",
-			}
-		)
-		expect(auditValues.mock.invocationCallOrder[0]).toBeLessThan(
-			emailMock.sendTransactional.mock.invocationCallOrder[0] ?? Infinity
-		)
-	})
-
-	it("does not persist, audit, or email a no-op status update", async () => {
-		const service = createService()
-		mockSelectWhereLimitRows([ticketRow({ status: "received", authorId: "client-1" })])
-		const { auditValues } = mockAuditInsert()
-
-		const result = await service.updateTicketStatus(42, "received", "super-admin-1")
-
-		expect(result.status).toBe("received")
-		expect(dbMock.update).not.toHaveBeenCalled()
-		expect(auditValues).not.toHaveBeenCalled()
-		expect(emailMock.sendTransactional).not.toHaveBeenCalled()
-	})
-
-	it("rejects a stale status transition without auditing or emailing", async () => {
-		const service = createService()
-		const existing = ticketRow({ status: "received", authorId: "client-1" })
-		mockSelectWhereLimitRows([existing])
-		const { auditValues, where } = mockTicketStatusTransaction([])
-
-		await expect(service.updateTicketStatus(42, "resolved", "super-admin-1")).rejects.toThrow(
-			new ConflictException("Ticket 42 status changed before update")
-		)
-
-		expect(dialect.sqlToQuery(where.mock.calls[0]?.[0]).sql).toContain('"tickets"."status" = $2')
-		expect(auditValues).not.toHaveBeenCalled()
-		expect(emailMock.sendTransactional).not.toHaveBeenCalled()
-	})
-
-	it("does not email a transitioned legacy anonymous ticket", async () => {
-		const service = createService()
-		mockSelectWhereLimitRows([ticketRow({ status: "received", authorId: null })])
-		const { auditValues } = mockTicketStatusTransaction([
-			ticketRow({ status: "resolved", authorId: null }),
-		])
-
-		const result = await service.updateTicketStatus(42, "resolved", "super-admin-1")
-
-		expect(result.status).toBe("resolved")
-		expect(auditValues).toHaveBeenCalledTimes(1)
-		expect(emailMock.sendTransactional).not.toHaveBeenCalled()
-	})
-
-	it("returns the persisted status update when authenticated email delivery fails", async () => {
-		const service = createService()
-		const warn = jest.spyOn(Logger.prototype, "warn").mockImplementation()
-		try {
-			mockSelectWhereLimitRows([ticketRow({ status: "received", authorId: "client-1" })])
-			const { auditValues } = mockTicketStatusTransaction([
-				ticketRow({ status: "resolved", authorId: "client-1" }),
-			])
-			emailMock.sendTransactional.mockRejectedValueOnce(new Error("provider unavailable"))
-
-			const result = await service.updateTicketStatus(42, "resolved", "super-admin-1")
-
-			expect(result.status).toBe("resolved")
-			expect(auditValues).toHaveBeenCalledTimes(1)
-			expect(warn).toHaveBeenCalledWith(
-				"Failed to send ticket status email for ticket 42 (PAY-42-TICKET): provider unavailable"
+	it("returns enp only for an approved commission certificate", () => {
+		expect(
+			svc.deriveAppRole(
+				"none",
+				{ commissionCertificateStatus: "approved", courseCompletedAt: done },
+				false
 			)
-		} finally {
-			warn.mockRestore()
+		).toBe("enp")
+	})
+	it("returns lawyer when the course is done but commission is not approved", () => {
+		for (const s of ["none", "pending", "rejected"]) {
+			expect(
+				svc.deriveAppRole(
+					"none",
+					{ commissionCertificateStatus: s, courseCompletedAt: done },
+					false
+				)
+			).toBe("lawyer")
 		}
 	})
-
-	it("aborts the transactional status update when its audit insert fails and does not email", async () => {
-		const service = createService()
-		mockSelectWhereLimitRows([ticketRow({ status: "received", authorId: "client-1" })])
-		const auditFailure = new Error("audit unavailable")
-		const auditValues = jest.fn().mockRejectedValue(auditFailure)
-		const returning = jest
-			.fn()
-			.mockResolvedValue([ticketRow({ status: "resolved", authorId: "client-1" })])
-		const where = jest.fn().mockReturnValue({ returning })
-		const set = jest.fn().mockReturnValue({ where })
-		const tx = {
-			update: jest.fn().mockReturnValue({ set }),
-			insert: jest.fn().mockReturnValue({ values: auditValues }),
-		}
-		dbMock.transaction.mockImplementation(async callback => callback(tx))
-
-		await expect(service.updateTicketStatus(42, "resolved", "super-admin-1")).rejects.toThrow(
-			auditFailure
-		)
-
-		expect(dbMock.transaction).toHaveBeenCalledTimes(1)
-		expect(tx.update).toHaveBeenCalledWith(tickets)
-		expect(tx.insert).toHaveBeenCalledWith(auditEvents)
-		expect(dialect.sqlToQuery(where.mock.calls[0]?.[0]).sql).toContain('"tickets"."status" = $2')
-		expect(emailMock.sendTransactional).not.toHaveBeenCalled()
+	it("returns client when no course and no approval", () => {
+		expect(
+			svc.deriveAppRole(
+				"none",
+				{ commissionCertificateStatus: "none", courseCompletedAt: null },
+				true
+			)
+		).toBe("client")
+		expect(svc.deriveAppRole("none", null, true)).toBe("client")
 	})
-})
-
-describe("AdminService ticketAnalytics", () => {
-	beforeEach(() => {
-		jest.clearAllMocks()
-	})
-
-	it("excludes anonymous tickets and incomplete response and resolution durations", async () => {
-		const service = createService()
-		dbMock.execute.mockResolvedValue({
-			rows: [
-				{
-					summary: {
-						submitted: 4,
-						unread: 1,
-						open: 1,
-						inProgress: 1,
-						resolved: 1,
-						closed: 0,
-					},
-					timing: {
-						responseRate: 50,
-						averageFirstResponseMinutes: 30,
-						averageResolutionMinutes: 120,
-					},
-					categoryBreakdown: [{ key: "technical", count: 4 }],
-					statusBreakdown: [{ key: "resolved", count: 1 }],
-					trend: [{ date: "2026-09-14", submitted: 4, resolved: 1 }],
-				},
-			],
-		} as never)
-
-		const result = await service.ticketAnalytics({
-			from: "2026-09-14",
-			to: "2026-09-14",
-			category: "technical",
-		})
-
-		expect(result).toEqual({
-			range: { from: "2026-09-14", to: "2026-09-14" },
-			totals: { submitted: 4, unread: 1, open: 1, inProgress: 1, resolved: 1, closed: 0 },
-			timing: {
-				responseRate: 50,
-				averageFirstResponseMinutes: 30,
-				averageResolutionMinutes: 120,
-			},
-			categoryBreakdown: [{ key: "technical", count: 4 }],
-			statusBreakdown: [{ key: "resolved", count: 1 }],
-			trend: [{ date: "2026-09-14", submitted: 4, resolved: 1 }],
-		})
-		const query = dialect.sqlToQuery(dbMock.execute.mock.calls[0]?.[0])
-		expect(query.sql).toContain("t.author_id is not null")
-		expect(query.sql).toContain(
-			"INNER JOIN filtered_tickets AS ticket ON ticket.id = message.ticket_id"
-		)
-		expect(query.sql).toContain("MIN(message.created_at) AS responded_at")
-		expect(query.sql).toContain("GROUP BY message.ticket_id")
-		expect(query.sql).toContain("MIN(audit.occurred_at) AS resolved_at")
-		expect(query.sql).toContain("AND audit.payload->>'to' IN ('resolved', 'closed')")
-	})
-
-	it("binds date strings to SQL-side half-open bounds and includes legacy null categories", async () => {
-		const service = createService()
-		dbMock.execute.mockResolvedValue({ rows: [] } as never)
-
-		const result = await service.ticketAnalytics({
-			from: "2026-09-14",
-			to: "2026-09-14",
-			category: "other",
-		})
-
-		expect(result).toEqual({
-			range: { from: "2026-09-14", to: "2026-09-14" },
-			totals: { submitted: 0, unread: 0, open: 0, inProgress: 0, resolved: 0, closed: 0 },
-			timing: {
-				responseRate: 0,
-				averageFirstResponseMinutes: null,
-				averageResolutionMinutes: null,
-			},
-			categoryBreakdown: [],
-			statusBreakdown: [],
-			trend: [],
-		})
-
-		const query = dialect.sqlToQuery(dbMock.execute.mock.calls[0]?.[0])
-		expect(query.sql).toContain("t.created_at >= $1::date")
-		expect(query.sql).toContain("t.created_at < ($2::date + interval '1 day')")
-		expect(query.sql).toContain("t.category = $3 OR t.category IS NULL")
-		expect(query.sql).toContain("generate_series($5::date, $6::date, interval '1 day')")
-		expect(query.sql).toMatch(
-			/WHERE resolved_at >= \$7::date\s+AND resolved_at < \(\$8::date \+ interval '1 day'\)/
-		)
-		expect(query.params).toEqual([
-			"2026-09-14",
-			"2026-09-14",
-			"other",
-			"other",
-			"2026-09-14",
-			"2026-09-14",
-			"2026-09-14",
-			"2026-09-14",
-		])
-		expect(query.params.every(param => typeof param === "string")).toBe(true)
-	})
-
-	it("counts first authenticated resolution events in range even when the ticket predates the submission cohort", async () => {
-		const service = createService()
-		dbMock.execute.mockResolvedValue({
-			rows: [
-				{
-					summary: { submitted: 0, unread: 0, open: 0, inProgress: 0, resolved: 0, closed: 0 },
-					timing: {
-						responseRate: 0,
-						averageFirstResponseMinutes: null,
-						averageResolutionMinutes: null,
-					},
-					categoryBreakdown: [],
-					statusBreakdown: [],
-					trend: [{ date: "2026-09-14", submitted: 0, resolved: 1 }],
-				},
-			],
-		} as never)
-
-		const result = await service.ticketAnalytics({ from: "2026-09-14", to: "2026-09-14" })
-
-		expect(result.trend).toEqual([{ date: "2026-09-14", submitted: 0, resolved: 1 }])
-		const query = dialect.sqlToQuery(dbMock.execute.mock.calls[0]?.[0])
-		expect(query.sql).toContain("resolution_eligible_tickets AS")
-		expect(query.sql).not.toContain("audit.actor_user_id IS NOT NULL")
-		expect(query.sql).toContain("FROM first_resolutions")
-		expect(query.sql).toContain("WHERE resolved_at >=")
+	it("keeps platform roles", () => {
+		expect(
+			svc.deriveAppRole(
+				"super_admin",
+				{ commissionCertificateStatus: "approved", courseCompletedAt: done },
+				false
+			)
+		).toBe("super_admin")
 	})
 })
