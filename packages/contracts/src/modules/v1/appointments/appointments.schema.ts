@@ -1306,11 +1306,6 @@ export const NotaryDirectoryEntrySchema = z.object({
 	isOnline: z.boolean(),
 	/** Profile photo from the user account when set. */
 	avatarUrl: z.string().nullable(),
-	/**
-	 * `enp` = Superadmin-approved commission certificate and an open commission (can notarize);
-	 * `lawyer` = course done, cannot notarize yet. Optional for older cached payloads.
-	 */
-	kind: z.enum(["enp", "lawyer"]).optional(),
 })
 
 /** Which weekly schedule a booking should read. */

@@ -45,9 +45,7 @@ import {
 	useRejectEnpCommissionCertificateMutation,
 } from "@/features/enp-commission-certificate/api/enp-commission-certificate.hooks"
 
-type StatusFilter = Exclude<AdminListEnpCommissionCertificatesInput["status"], "all">
-
-const STATUS_FILTERS: readonly StatusFilter[] = ["pending", "approved", "rejected"]
+type StatusFilter = AdminListEnpCommissionCertificatesInput["status"]
 
 const STATUS_BADGE: Record<
 	AdminEnpCommissionCertificate["status"],
@@ -153,15 +151,13 @@ export function AdminEnpCommissionCertificatesContent() {
 						<CardTitle>Commission certificates</CardTitle>
 						<CardDescription>
 							Review the commission certificate for every ENP. An approved certificate is required
-							for ENP status and notarization. To see every ENP and lawyer, use Users &amp; Roles.
+							for ENP status and notarization; ENPs without one can be identified in the All tab.
 						</CardDescription>
 					</div>
 					<Tabs
 						value={filter}
 						onValueChange={value => {
-							setFilter(
-								STATUS_FILTERS.includes(value as StatusFilter) ? (value as StatusFilter) : "pending"
-							)
+							setFilter(value as StatusFilter)
 							setPage(1)
 						}}
 					>
@@ -169,6 +165,7 @@ export function AdminEnpCommissionCertificatesContent() {
 							<TabsTrigger value="pending">Pending</TabsTrigger>
 							<TabsTrigger value="approved">Approved</TabsTrigger>
 							<TabsTrigger value="rejected">Rejected</TabsTrigger>
+							<TabsTrigger value="all">All ENPs</TabsTrigger>
 						</TabsList>
 					</Tabs>
 				</div>

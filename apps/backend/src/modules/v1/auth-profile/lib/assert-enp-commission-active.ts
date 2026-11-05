@@ -112,7 +112,8 @@ export async function assertEnpCommissionAllowsNotarialActs(
 		return { ok: false, detail: "ENP profile is required." }
 	}
 
-	const hasCommissionCertificate = enp.commissionCertificateStatus === "approved"
+	const hasCommissionCertificate =
+		enp.commissionCertificateStatus === "approved" || enp.certificateStatus === "certified"
 	if (!hasCommissionCertificate) {
 		return {
 			ok: false,
