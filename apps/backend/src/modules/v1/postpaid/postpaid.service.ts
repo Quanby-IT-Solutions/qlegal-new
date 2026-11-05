@@ -2348,11 +2348,28 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 
 	async adminListWaiveRequests(input: {
 		status?: PostpaidWaiveRequestStatus
+		monthKey?: string
 		limit: number
 		offset: number
 	}) {
-		const where = input.status ? eq(postpaidWaiveRequests.status, input.status) : undefined
-		const [rows, [totalRow]] = await Promise.all([
+		const conditions = []
+		if (input.status) {
+			conditions.push(eq(postpaidWaiveRequests.status, input.status))
+		}
+		const monthKey = input.monthKey && input.monthKey !== "all" ? input.monthKey : null
+		if (monthKey) {
+			const period = periodFromMonthKey(monthKey)
+			if (!period) {
+				throw new ORPCError("BAD_REQUEST", { message: "Invalid monthKey. Use YYYY-MM or all." })
+			}
+			conditions.push(
+				isNotNull(postpaidWaiveRequests.decidedAt),
+				gte(postpaidWaiveRequests.decidedAt, period.periodStart),
+				lt(postpaidWaiveRequests.decidedAt, period.periodEnd)
+			)
+		}
+		const where = conditions.length ? and(...conditions) : undefined
+		const [rows, [totalRow], monthRows] = await Promise.all([
 			db
 				.select({
 					request: postpaidWaiveRequests,
@@ -2377,7 +2394,20 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				.select({ n: sql<number>`count(*)::int` })
 				.from(postpaidWaiveRequests)
 				.where(where),
+			db
+				.select({
+					decidedAt: postpaidWaiveRequests.decidedAt,
+				})
+				.from(postpaidWaiveRequests)
+				.where(isNotNull(postpaidWaiveRequests.decidedAt)),
 		])
+		const months = [
+			...new Set(
+				monthRows
+					.map(r => (r.decidedAt ? postpaidPeriodMonthKey(r.decidedAt) : null))
+					.filter((k): k is string => Boolean(k))
+			),
+		].toSorted((a, b) => b.localeCompare(a))
 		return {
 			items: rows.map(r => ({
 				...toWaiveRequestView(r.request),
@@ -2392,6 +2422,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				ledgerCreatedAt: r.ledgerCreatedAt.toISOString(),
 			})),
 			total: totalRow?.n ?? 0,
+			months,
 		}
 	}
 
