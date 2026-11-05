@@ -42,6 +42,7 @@ import {
 	TableRow,
 } from "@/core/components/ui/table"
 import { Textarea } from "@/core/components/ui/textarea"
+import { buildCalendarMonthKeys } from "@/core/lib/calendar-month-options"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { orpcClient } from "@/services/orpc/client"
 import { formatPhpAmount, formatPostpaidDate } from "@/features/tokens/lib/postpaid-display"
@@ -75,11 +76,6 @@ const STATUS_LABELS: Record<StatusFilter, string> = {
 	approved: "Approved",
 	rejected: "Rejected",
 	cancelled: "Cancelled",
-}
-
-function currentMonthKey(): string {
-	const now = new Date()
-	return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`
 }
 
 function monthLabel(monthKey: string): string {
@@ -135,8 +131,8 @@ export function AdminPostpaidWaiveRequestsCard() {
 
 	const items = listQ.data?.items ?? []
 	const monthOptions = React.useMemo(() => {
-		const keys = new Set<string>(["all", currentMonthKey(), ...(listQ.data?.months ?? [])])
-		return [...keys]
+		// Always list every calendar month through the current one, even months with no requests.
+		return ["all", ...buildCalendarMonthKeys(listQ.data?.months ?? [])]
 	}, [listQ.data?.months])
 
 	const emptyMessage =
@@ -173,10 +169,7 @@ export function AdminPostpaidWaiveRequestsCard() {
 						</div>
 						<div className="space-y-2">
 							<Label htmlFor="waive-month">Month waived</Label>
-							<Select
-								value={monthKey}
-								onValueChange={value => setMonthKey(String(value ?? "all"))}
-							>
+							<Select value={monthKey} onValueChange={value => setMonthKey(String(value ?? "all"))}>
 								<SelectTrigger id="waive-month" className="w-full">
 									<SelectValue />
 								</SelectTrigger>
@@ -189,8 +182,8 @@ export function AdminPostpaidWaiveRequestsCard() {
 								</SelectContent>
 							</Select>
 							<p className="text-muted-foreground text-xs">
-								Filters by when the request was approved or rejected. Pending rows only appear
-								when Month is All time.
+								Filters by when the request was approved or rejected. Pending rows only appear when
+								Month is All time.
 							</p>
 						</div>
 					</div>
@@ -264,9 +257,7 @@ export function AdminPostpaidWaiveRequestsCard() {
 												{formatPostpaidDate(request.createdAt)}
 											</TableCell>
 											<TableCell className="tabular-nums">
-												{request.decidedAt
-													? formatPostpaidDate(request.decidedAt)
-													: "—"}
+												{request.decidedAt ? formatPostpaidDate(request.decidedAt) : "—"}
 											</TableCell>
 											<TableCell>
 												{request.status === "pending" ? (
@@ -288,9 +279,7 @@ export function AdminPostpaidWaiveRequestsCard() {
 														</Button>
 													</div>
 												) : (
-													<span className="text-muted-foreground block text-right text-xs">
-														—
-													</span>
+													<span className="text-muted-foreground block text-right text-xs">—</span>
 												)}
 											</TableCell>
 										</TableRow>
