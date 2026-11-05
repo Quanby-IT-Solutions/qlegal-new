@@ -232,6 +232,23 @@ describe("appointment lifecycle and void emails", () => {
 		expect(mail.text).toContain("Reason given: Incorrect party details")
 	})
 
+	it("renders the monthly notarial book submission confirmation", () => {
+		const mail = renderTransactionalEmail("monthly_notarial_book_submitted", {
+			name: "Maria Santos",
+			bookLabel: "Book 10 — October 2026",
+			entryCount: "3",
+			submittedAt: "2026-11-05T02:00:00.000Z",
+			registryUrl: "https://app.example/registry",
+		})
+
+		expect(mail.subject).toContain("Book 10 — October 2026")
+		expect(mail.html).toBeTruthy()
+		expect(mail.text).toContain("Hello Maria")
+		expect(mail.text).toContain("Book 10 — October 2026")
+		expect(mail.text).toContain("3 entries")
+		expect(mail.text).toContain("https://app.example/registry")
+	})
+
 	it("is drawn in the brand's own colours, not one fixed palette (SET-3)", () => {
 		// The templates shipped with QLegal's purple and pink hard-coded, so a NotarioPH user
 		// got the white label's name and wordmark inside the other brand's colours — which

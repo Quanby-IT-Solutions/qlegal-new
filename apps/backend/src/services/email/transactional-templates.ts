@@ -1259,6 +1259,45 @@ function renderDocumentVoidedEmail(vars: Vars, subjectFallback?: string): Render
 	})
 }
 
+function renderMonthlyNotarialBookSubmittedEmail(
+	vars: Vars,
+	subjectFallback?: string
+): RenderedEmail {
+	const name = firstName(String(vars.name ?? ""))
+	const bookLabel = vars.bookLabel?.trim() || "your monthly notarial book"
+	const entryCountRaw = vars.entryCount?.trim()
+	const entryCount = entryCountRaw ? Number.parseInt(entryCountRaw, 10) : NaN
+	const entryLabel = Number.isFinite(entryCount)
+		? `${entryCount} ${entryCount === 1 ? "entry" : "entries"}`
+		: ""
+	const registryUrl = vars.registryUrl?.trim() || `${publicAppUrl()}/registry`
+	const brand = currentBrand().name
+	const subject = subjectFallback ?? `Your monthly notarial book was submitted — ${bookLabel}`
+
+	return renderNoticeEmail({
+		subject,
+		heading: "Your monthly notarial book was submitted",
+		intro: name
+			? `Hello ${name}, this confirms that ${brand} recorded your monthly Electronic Notarial Book submission.`
+			: `This confirms that ${brand} recorded your monthly Electronic Notarial Book submission.`,
+		rows: [
+			{ label: "Book", value: bookLabel },
+			...(entryLabel ? [{ label: "Entries", value: entryLabel }] : []),
+			...(vars.submittedAt?.trim()
+				? [
+						{
+							label: "Submitted on",
+							value: formatAppointmentDateTime(vars.submittedAt.trim()),
+						},
+					]
+				: []),
+		],
+		cta: { label: "Open notarial book", url: registryUrl },
+		footerNote:
+			"Keep this email for your records. Each monthly book is submitted only once to the Supreme Court.",
+	})
+}
+
 function renderNotarioBillingInvoiceEmail(
 	template: "notario_billing_invoice_issued" | "notario_billing_invoice_reminder",
 	vars: Vars,
@@ -1445,6 +1484,10 @@ export function renderTransactionalEmail(
 
 	if (template === "document_voided") {
 		return renderDocumentVoidedEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "monthly_notarial_book_submitted") {
+		return renderMonthlyNotarialBookSubmittedEmail(vars, opts?.subjectFallback)
 	}
 
 	if (

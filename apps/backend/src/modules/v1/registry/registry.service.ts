@@ -120,7 +120,7 @@ import {
 import type { ScUploadOutcome } from "@/services/sc-registry/sync-notarial-act.js"
 import { db } from "@/common/database/database.client"
 import { EnbBackupService } from "@/common/enb-backup/enb-backup.service"
-import { env, usesDocusignForLiveSigning } from "@/config/env.config"
+import { env, publicAppUrl, usesDocusignForLiveSigning } from "@/config/env.config"
 import { resolveEnpQuoteVatApplied } from "@/modules/v1/appointments/lib/enp-quote-vat"
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
@@ -141,6 +141,10 @@ import type { DoconchainNotarialBookStampFields } from "@/utils/build-doconchain
 
 import { allocateEnbEntries, registryFieldsFromEntryNumber } from "./lib/enb-entry-allocation"
 import { loadAllocationCursor, lookupLockedEdstEntryNumber } from "./lib/enb-entry-allocation.db"
+import {
+	shouldRefreshRegistryExecutedAt,
+	shouldSyncRegistryActsFromMeeting,
+} from "./lib/registry-executed-at-refresh"
 import {
 	canVoidRegistryAct,
 	meetingSyncCompletionPatch,
@@ -1099,6 +1103,16 @@ export class RegistryService {
 				.limit(1)
 			if (!appt || appt.enpUserId !== args.enpUserId) return { created: 0, skipped: 0 }
 
+			// Hard stop: cancelled bookings keep their reserved book month / executedAt.
+			// Book-maintenance used to call this with allowDuringActiveSession and `new Date()`,
+			// which moved October Doc Nos (e.g. Talip Doc 2) into November.
+			if (!shouldSyncRegistryActsFromMeeting(appt.status)) {
+				this.log.debug(
+					`Registry populate skipped for ${appt.status} appointment ${args.appointmentId}`
+				)
+				return { created: 0, skipped: 0 }
+			}
+
 			if (!args.allowDuringActiveSession && appt.status !== "ended") {
 				this.log.debug(
 					`Registry populate deferred for appointment ${args.appointmentId} (status=${appt.status})`
@@ -1483,11 +1497,23 @@ export class RegistryService {
 				})
 				if (existingBeforeInsert) {
 					const refreshNow = new Date()
+					// Incomplete reserved/cancelled rows already carry a book month — never let a
+					// later sync move executedAt into a different Manila month (Doc No gaps).
+					const reservedBookNo = Number.parseInt(existingBeforeInsert.bookNo ?? "", 10)
+					const candidateMonth = manilaYearMonth(candidate.executedAt).month
+					const preserveReservedBookDate =
+						existingBeforeInsert.completionStatus === "incomplete" &&
+						Number.isFinite(reservedBookNo) &&
+						reservedBookNo >= 1 &&
+						reservedBookNo <= 12 &&
+						candidateMonth !== reservedBookNo
 					await db
 						.update(registryActs)
 						.set({
 							appointmentId: args.appointmentId,
-							executedAt: candidate.executedAt,
+							executedAt: preserveReservedBookDate
+								? existingBeforeInsert.executedAt
+								: candidate.executedAt,
 							parties: candidate.parties,
 							title: candidate.titleBase,
 							actType: candidate.actType,
@@ -1738,12 +1764,15 @@ export class RegistryService {
 				.where(eq(appointments.id, appointmentId))
 				.limit(1)
 			if (!apt || apt.enpUserId !== enpUserId) continue
+			// Cancelled (and other non-live) appointments must keep their reserved book date.
+			// Using `new Date()` here moved October Doc Nos into later monthly books.
+			if (!shouldRefreshRegistryExecutedAt(apt.status)) continue
 			try {
 				await this.syncActsFromEndedMeeting({
 					appointmentId: apt.id,
 					enpUserId,
 					meetingEndedAt: apt.status === "ended" ? apt.updatedAt : new Date(),
-					allowDuringActiveSession: apt.status !== "ended",
+					allowDuringActiveSession: apt.status === "in_session",
 					allowWhenMeetingSignaturesComplete: true,
 					// Never deepen partial mid-session book rows from a book-maintenance refresh.
 					allowPartialMeetingSignatures: false,
@@ -1901,6 +1930,7 @@ export class RegistryService {
 	/**
 	 * Persist email / SCP outcome for one ENP monthly book so super-admin can track submissions.
 	 * Merges with an existing row so a later SCP upload does not clear an earlier ENF email.
+	 * Sends the ENP a one-time confirmation email when the book is on file.
 	 */
 	private async recordMonthlyBookSubmission(
 		enpUserId: string,
@@ -1922,6 +1952,7 @@ export class RegistryService {
 				scpStatus: enpMonthlyNotarialBookSubmissions.scpStatus,
 				scpSubmittedAt: enpMonthlyNotarialBookSubmissions.scpSubmittedAt,
 				scpMessage: enpMonthlyNotarialBookSubmissions.scpMessage,
+				confirmationEmailedAt: enpMonthlyNotarialBookSubmissions.confirmationEmailedAt,
 				createdAt: enpMonthlyNotarialBookSubmissions.createdAt,
 			})
 			.from(enpMonthlyNotarialBookSubmissions)
@@ -1961,6 +1992,7 @@ export class RegistryService {
 			.values({
 				id: existing?.id ?? crypto.randomUUID(),
 				...values,
+				confirmationEmailedAt: existing?.confirmationEmailedAt ?? null,
 				createdAt: existing?.createdAt ?? now,
 			})
 			.onConflictDoUpdate({
@@ -1977,6 +2009,133 @@ export class RegistryService {
 					updatedAt: values.updatedAt,
 				},
 			})
+
+		const submittedOnFile =
+			values.emailedAt != null || values.scpStatus === "submitted" || values.scpSubmittedAt != null
+		if (submittedOnFile && !existing?.confirmationEmailedAt) {
+			await this.notifyMonthlyBookSubmittedIfNeeded({
+				enpUserId,
+				bookYearKey,
+				entryCount: values.entryCount,
+				submittedAt: values.scpSubmittedAt ?? values.emailedAt ?? now,
+			})
+		}
+	}
+
+	/**
+	 * One-time confirmation to the ENP that their monthly book was recorded as submitted.
+	 * Marks `confirmationEmailedAt` only after a successful send so retries remain possible.
+	 */
+	private async notifyMonthlyBookSubmittedIfNeeded(args: {
+		enpUserId: string
+		bookYearKey: string
+		entryCount: number
+		submittedAt: Date
+	}): Promise<boolean> {
+		try {
+			const [user] = await db
+				.select({ email: users.email, name: users.name })
+				.from(users)
+				.where(eq(users.id, args.enpUserId))
+				.limit(1)
+			const email = user?.email?.trim()
+			if (!email) {
+				this.log.warn(
+					`monthly_notarial_book_submitted skipped — no email enp=${args.enpUserId} book=${args.bookYearKey}`
+				)
+				return false
+			}
+
+			await this.email.sendTransactional(email, "monthly_notarial_book_submitted", {
+				name: user?.name ?? "",
+				bookLabel: this.formatMonthlyBookLabel(args.bookYearKey),
+				entryCount: String(args.entryCount),
+				submittedAt: args.submittedAt.toISOString(),
+				registryUrl: `${publicAppUrl()}/registry`,
+			})
+
+			const now = new Date()
+			await db
+				.update(enpMonthlyNotarialBookSubmissions)
+				.set({ confirmationEmailedAt: now, updatedAt: now })
+				.where(
+					and(
+						eq(enpMonthlyNotarialBookSubmissions.enpUserId, args.enpUserId),
+						eq(enpMonthlyNotarialBookSubmissions.bookYearKey, args.bookYearKey),
+						isNull(enpMonthlyNotarialBookSubmissions.confirmationEmailedAt)
+					)
+				)
+			return true
+		} catch (error) {
+			this.log.error(
+				`Failed to send monthly_notarial_book_submitted enp=${args.enpUserId} book=${args.bookYearKey}: ${
+					error instanceof Error ? error.message : String(error)
+				}`
+			)
+			return false
+		}
+	}
+
+	/**
+	 * Emails ENPs who already submitted a monthly book before confirmation mail existed.
+	 * Safe to re-run: only rows with null `confirmationEmailedAt` are considered.
+	 */
+	async backfillMonthlyBookSubmissionEmails(opts?: {
+		dryRun?: boolean
+	}): Promise<{ candidates: number; sent: number; skipped: number; failed: number }> {
+		const dryRun = opts?.dryRun === true
+		const rows = await db
+			.select({
+				enpUserId: enpMonthlyNotarialBookSubmissions.enpUserId,
+				bookYearKey: enpMonthlyNotarialBookSubmissions.bookYearKey,
+				entryCount: enpMonthlyNotarialBookSubmissions.entryCount,
+				emailedAt: enpMonthlyNotarialBookSubmissions.emailedAt,
+				scpSubmittedAt: enpMonthlyNotarialBookSubmissions.scpSubmittedAt,
+				scpStatus: enpMonthlyNotarialBookSubmissions.scpStatus,
+			})
+			.from(enpMonthlyNotarialBookSubmissions)
+			.where(
+				and(
+					isNull(enpMonthlyNotarialBookSubmissions.confirmationEmailedAt),
+					or(
+						isNotNull(enpMonthlyNotarialBookSubmissions.emailedAt),
+						isNotNull(enpMonthlyNotarialBookSubmissions.scpSubmittedAt),
+						eq(enpMonthlyNotarialBookSubmissions.scpStatus, "submitted")
+					)
+				)
+			)
+
+		let sent = 0
+		let skipped = 0
+		let failed = 0
+		for (const row of rows) {
+			const submittedAt = row.scpSubmittedAt ?? row.emailedAt ?? new Date()
+			if (dryRun) {
+				this.log.log(
+					`[dry-run] would email monthly book confirmation enp=${row.enpUserId} book=${row.bookYearKey}`
+				)
+				sent += 1
+				continue
+			}
+			const ok = await this.notifyMonthlyBookSubmittedIfNeeded({
+				enpUserId: row.enpUserId,
+				bookYearKey: row.bookYearKey,
+				entryCount: row.entryCount,
+				submittedAt,
+			})
+			if (ok) sent += 1
+			else {
+				const [user] = await db
+					.select({ email: users.email })
+					.from(users)
+					.where(eq(users.id, row.enpUserId))
+					.limit(1)
+				if (!user?.email?.trim()) skipped += 1
+				else failed += 1
+			}
+		}
+
+		return { candidates: rows.length, sent, skipped, failed }
 	}
 
 	/**
@@ -4620,6 +4779,14 @@ export class RegistryService {
 		if (!reason) return
 
 		const now = new Date()
+		const [apt] = await db
+			.select({ scheduledAt: appointments.scheduledAt })
+			.from(appointments)
+			.where(eq(appointments.id, args.appointmentId))
+			.limit(1)
+		// Keep cancelled rows in the monthly book that reserved their Doc No.
+		const bookDate = apt?.scheduledAt ?? now
+
 		const existing = await db
 			.select()
 			.from(registryActs)
@@ -4656,6 +4823,7 @@ export class RegistryService {
 				.set({
 					completionStatus: "incomplete",
 					incompleteReason: reason,
+					executedAt: bookDate,
 					updatedAt: now,
 				})
 				.where(eq(registryActs.id, row.id))
@@ -4704,7 +4872,7 @@ export class RegistryService {
 					),
 					title,
 					parties: [],
-					executedAt: now,
+					executedAt: bookDate,
 					documentUrl: null,
 					bookNo: fields.bookNo,
 					pageNo: fields.pageNo,
@@ -4734,12 +4902,12 @@ export class RegistryService {
 		if (coveredEntryNumbers.size > 0 || existing.length > 0) return
 
 		const actNumber = await this.nextActNumber(args.enpUserId)
-		const bookNo = this.resolveEnbBookNo(now)
-		const pageNo = this.formatEnbPageNo(await this.nextEnbPageNo(args.enpUserId, now))
+		const bookNo = this.resolveEnbBookNo(bookDate)
+		const pageNo = this.formatEnbPageNo(await this.nextEnbPageNo(args.enpUserId, bookDate))
 		const enbFields = this.registryEnbFields({
 			actNumber,
 			pageNo,
-			executedAt: now,
+			executedAt: bookDate,
 			completionStatus: "incomplete",
 			incompleteReason: reason,
 		})
@@ -4752,7 +4920,7 @@ export class RegistryService {
 				actType: registryActTypeForCancelledSession(args.notarizationType),
 				title: args.title.trim() || "Cancelled notarization session",
 				parties: [],
-				executedAt: now,
+				executedAt: bookDate,
 				documentUrl: null,
 				bookNo,
 				pageNo,
