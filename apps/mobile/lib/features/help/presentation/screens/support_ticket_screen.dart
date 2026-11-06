@@ -60,6 +60,22 @@ class _SupportTicketScreenState extends State<SupportTicketScreen> {
     _concern = TextEditingController(text: widget.draft.concern);
   }
 
+  /// The draft as the fields hold it now, keeping the caller's help topic.
+  ///
+  /// **Built from all four controllers, never from [SupportTicketScreen.draft]**
+  /// (MQA-13 V). The callers store each change without rebuilding this screen, so
+  /// `widget.draft` stays the one it was built with, and `draft.copyWith(email: v)` threw
+  /// away the name typed a moment before. Signed in it never showed, because name and
+  /// email arrive prefilled and only the concern is typed; signed out, every field is
+  /// typed, and the form could never pass its own validation.
+  SupportTicketDraft _fromFields() => SupportTicketDraft(
+    name: _name.text,
+    email: _email.text,
+    subject: _subject.text,
+    concern: _concern.text,
+    helpTopic: widget.draft.helpTopic,
+  );
+
   @override
   void dispose() {
     _name.dispose();
@@ -73,12 +89,12 @@ class _SupportTicketScreenState extends State<SupportTicketScreen> {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
-    final SupportTicketDraft draft = widget.draft;
+    final SupportTicketDraft draft = _fromFields();
     final SupportTicketReceipt? sent = widget.receipt;
     final bool isSending = widget.isSending;
     final bool hasFailed = widget.hasFailed;
     final bool showValidation = widget.showValidation;
-    void onChanged(SupportTicketDraft next) => widget.onChanged(next);
+    void onChanged(SupportTicketDraft _) => widget.onChanged(_fromFields());
 
     return QAnalyticsStep(
       flow: 'help',
