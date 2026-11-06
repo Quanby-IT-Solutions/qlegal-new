@@ -33,7 +33,8 @@ export function DmReplyQuote({
 		<div
 			className={cn(
 				"border-l-primary/80 relative max-w-full overflow-hidden rounded-lg border-l-[3px] px-2.5 py-1.5",
-				variant === "sent" && "bg-primary-foreground/15 text-primary-foreground/90",
+				// Rendered above the bubble on the page background, so use page tokens (readable light/dark).
+				variant === "sent" && "bg-primary/10 text-foreground/90 dark:bg-primary/20",
 				variant === "received" && "bg-muted/80 text-foreground/90",
 				variant === "composer" && "bg-muted/60 text-foreground",
 				className
@@ -52,6 +53,10 @@ export function DmReplyQuote({
 	)
 }
 
+/** Reply action: always visible on touch/no-hover devices; hover-revealed only where hover exists. */
+export const DM_REPLY_ACTION_CLASS =
+	"text-muted-foreground hover:text-foreground hover:bg-accent bg-background border-border absolute -right-2 -top-2 z-10 flex size-7 items-center justify-center rounded-full border opacity-100 shadow-sm transition-opacity focus-visible:opacity-100 group-focus-within:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100"
+
 export function DmReplyComposerBar({
 	replyTo,
 	onCancel,
@@ -69,10 +74,10 @@ export function DmReplyComposerBar({
 			<button
 				type="button"
 				onClick={onCancel}
-				className="text-muted-foreground hover:text-foreground shrink-0 rounded-md px-1.5 py-0.5 text-xs"
+				className="text-muted-foreground hover:text-foreground hover:bg-accent flex size-6 shrink-0 items-center justify-center rounded-full text-base leading-none"
 				aria-label="Cancel reply"
 			>
-				Cancel
+				<span aria-hidden="true">×</span>
 			</button>
 		</div>
 	)

@@ -59,7 +59,7 @@ import {
 	type Message,
 } from "@/features/messages/api/messages.hooks"
 import { DmMessageAttachment } from "@/features/messages/components/dm-message-attachment"
-import { DmReplyComposerBar, DmReplyQuote } from "@/features/messages/components/dm-reply-quote"
+import { DM_REPLY_ACTION_CLASS, DmReplyComposerBar, DmReplyQuote } from "@/features/messages/components/dm-reply-quote"
 import { SecretaryDocumentShareCard } from "@/features/messages/components/secretary-document-share-card"
 import { SupportPeerTag } from "@/features/messages/components/support-peer-tag"
 import { pastedImageFile } from "@/features/messages/lib/paste-dm-attachment"
@@ -717,7 +717,7 @@ function DmMessageBubble({
 						type="button"
 						aria-label="Reply to message"
 						onClick={() => onReply(message)}
-						className="text-muted-foreground hover:bg-muted absolute -right-2 -top-2 z-10 flex size-6 items-center justify-center rounded-full border bg-white opacity-0 shadow-sm transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+						className={DM_REPLY_ACTION_CLASS}
 					>
 						<HugeiconsIcon icon={Reply} className="size-3.5" />
 					</button>
@@ -726,7 +726,7 @@ function DmMessageBubble({
 					<DmReplyQuote
 						replyTo={message.replyTo}
 						variant={variant}
-						className="-mb-1 max-w-[min(100%,20rem)] shadow-sm"
+						className="mb-0.5 max-w-[min(100%,20rem)]"
 					/>
 				) : null}
 				{showCaption ? (
