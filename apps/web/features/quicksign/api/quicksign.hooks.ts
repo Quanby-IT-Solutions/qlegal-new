@@ -5,7 +5,10 @@ import type { CreateQuicksignProject, EnpDocumentType, SigningMode } from "@repo
 import { orpc, orpcClient } from "@/services/orpc/client"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
-import { refreshQueriesAfterIenCancel } from "../lib/refresh-after-ien-cancel"
+import {
+	isIenProjectCancelled,
+	refreshQueriesAfterIenCancel,
+} from "../lib/refresh-after-ien-cancel"
 
 type QuicksignAddSignerInput = {
 	id: string
@@ -61,8 +64,8 @@ export function useCancelInPersonQuicksignSessionMutation() {
 				id: string
 				status: "cancelled"
 			}>,
-		onSuccess: async () => {
-			await refreshQueriesAfterIenCancel(queryClient)
+		onSuccess: async (_data, variables) => {
+			await refreshQueriesAfterIenCancel(queryClient, { projectId: variables.id })
 		},
 	})
 }
@@ -73,7 +76,7 @@ export function useQuicksignProjectQuery(
 ) {
 	return useQuery({
 		...api.quicksign.get.queryOptions({ input: { id: projectId ?? "" } }),
-		enabled: Boolean(projectId) && (options?.enabled ?? true),
+		enabled: Boolean(projectId) && !isIenProjectCancelled(projectId) && (options?.enabled ?? true),
 		staleTime: 15 * 1000,
 		refetchInterval: query => {
 			if (!projectId) return false

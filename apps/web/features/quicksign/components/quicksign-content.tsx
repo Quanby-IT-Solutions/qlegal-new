@@ -71,6 +71,7 @@ import {
 	resolveIenReviewWizardStep,
 	savePersistedQuicksignSession,
 } from "../lib/quicksign-session"
+import { isIenProjectCancelled } from "../lib/refresh-after-ien-cancel"
 import { uploadQuicksignOriginalFile } from "../lib/upload-quicksign-file"
 import { IenSessionCancelActions } from "./ien-session-cancel-actions"
 import { StepAssignSigner } from "./step-assign-signer"
@@ -117,8 +118,17 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 		// sessionStorage, and review queue metadata merges when the list arrives.
 		if (sessionReady || projectsQ.isPending) return
 
-		const reviewBootstrap = loadReviewQuicksignBootstrap()
-		const persisted = loadPersistedQuicksignSession()
+		let reviewBootstrap = loadReviewQuicksignBootstrap()
+		let persisted = loadPersistedQuicksignSession()
+		// Saved state for a project cancelled in this tab would GET 409; start from the server list.
+		if (reviewBootstrap && isIenProjectCancelled(reviewBootstrap.quicksignProjectId)) {
+			clearReviewQuicksignBootstrap()
+			reviewBootstrap = null
+		}
+		if (persisted?.projectId && isIenProjectCancelled(persisted.projectId)) {
+			clearPersistedQuicksignSession()
+			persisted = null
+		}
 		const projects = (projectsQ.data as QuicksignProject[] | undefined) ?? []
 		const resumable = pickResumableProject(projects, persisted)
 		const reviews = reviewListQ.data ?? []

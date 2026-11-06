@@ -537,11 +537,11 @@ export function useCancelAppointmentMutation() {
 	return useMutation({
 		mutationFn: async (input: { id: string; reason: string; reasonCode?: string }) =>
 			(orpcClient as any).appointment.cancelAppointment(input),
-		onSuccess: async () => {
+		onSuccess: async (_data, variables) => {
 			await Promise.all([
 				// IEN QuickSign sessions share this cancel path: drop cancelled project detail
 				// (GET would 409), refresh Resume list and close the approved review card.
-				refreshQueriesAfterIenCancel(queryClient),
+				refreshQueriesAfterIenCancel(queryClient, { appointmentId: variables.id }),
 				queryClient.invalidateQueries({
 					queryKey: api.appointment.listPendingPrincipalIenQuicksign.key(),
 				}),

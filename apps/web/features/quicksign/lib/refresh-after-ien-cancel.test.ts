@@ -1,7 +1,11 @@
 import { QueryClient, QueryObserver } from "@tanstack/react-query"
 import { describe, expect, it, vi } from "vitest"
 
-import { refreshQueriesAfterIenCancel } from "./refresh-after-ien-cancel"
+import {
+	isIenProjectCancelled,
+	refreshQueriesAfterIenCancel,
+	resetCancelledIenProjects,
+} from "./refresh-after-ien-cancel"
 
 vi.mock("@/services/orpc/client", () => {
 	const node = (path: string[]) => ({ key: () => [path] })
@@ -57,4 +61,35 @@ describe("refreshQueriesAfterIenCancel", () => {
 		expect(apptFn).toHaveBeenCalledTimes(1)
 		subs.forEach(u => u())
 	})
+
+	it.each([
+		["paid POST appointment cancel", { appointmentId: "ien-cancel-list-apt-paid" }],
+		["zero-fee DELETE project cancel", { projectId: "ien-cancel-list-project-paid" }],
+	])(
+		"%s: a re-rendered project query does not GET the cancelled project (QA 409)",
+		async (_l, target) => {
+			resetCancelledIenProjects()
+			const id = "ien-cancel-list-project-paid"
+			const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+			const detailKey = [["quicksign", "get"], { input: { id } }]
+			qc.setQueryData(detailKey, { id, appointmentId: "ien-cancel-list-apt-paid" })
+			const getFn = vi
+				.fn()
+				.mockRejectedValue(Object.assign(new Error("cancelled"), { status: 409 }))
+
+			await refreshQueriesAfterIenCancel(qc, target)
+
+			// React re-renders /ien-session after the list invalidation: same hook, fresh query.
+			const observer = new QueryObserver(qc, {
+				queryKey: detailKey,
+				queryFn: getFn,
+				enabled: !isIenProjectCancelled(id),
+			})
+			const unsub = observer.subscribe(() => {})
+			await new Promise(r => setTimeout(r, 0))
+			expect(isIenProjectCancelled(id)).toBe(true)
+			expect(getFn).not.toHaveBeenCalled()
+			unsub()
+		}
+	)
 })
