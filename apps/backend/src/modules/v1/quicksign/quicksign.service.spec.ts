@@ -165,6 +165,10 @@ jest.mock("../appointments/lib/review-request-instrument-title", () => ({
 	loadReviewRequestTitleForAppointment: jest.fn().mockResolvedValue(null),
 }))
 
+jest.mock("./lib/cancel-ien-review-requests", () => ({
+	cancelIenReviewRequestsForProjects: jest.fn().mockResolvedValue(["review-1"]),
+}))
+
 jest.mock("@/common/database/database.client", () => ({
 	db: {
 		insert: jest.fn(),
@@ -1134,6 +1138,30 @@ describe("QuicksignService", () => {
 			expect(projectUpdate.where).toHaveBeenCalled()
 			expect(reviewUnlink.set).toHaveBeenCalledWith({ quicksignProjectId: null })
 			expect(reviewUnlink.where).toHaveBeenCalled()
+		})
+
+		it("closes the approved IEN review card when a zero-booking project is cancelled (840e… regression)", async () => {
+			const { cancelIenReviewRequestsForProjects } = jest.requireMock(
+				"./lib/cancel-ien-review-requests"
+			) as { cancelIenReviewRequestsForProjects: jest.Mock }
+			cancelIenReviewRequestsForProjects.mockClear()
+			const { service } = createService()
+			jest
+				.spyOn(service as any, "loadProjectForEnp")
+				.mockResolvedValue({ ...activeProject, appointmentId: null })
+			mockSelectLimitRows([])
+			mockUpdateWhere(quicksignProjects)
+			mockUpdateWhere(documentReviewRequestFiles)
+
+			await service.cancelInPersonSession(ctx, "qs-1", {
+				reason: "Client left",
+				reasonCode: "other",
+			})
+
+			expect(cancelIenReviewRequestsForProjects).toHaveBeenCalledWith(["qs-1"], {
+				reason: "Client left",
+				now: expect.any(Date),
+			})
 		})
 
 		it("delegates an already-booked IEN session to the REN cancellation service", async () => {

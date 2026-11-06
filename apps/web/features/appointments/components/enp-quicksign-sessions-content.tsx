@@ -84,7 +84,7 @@ export function EnpQuicksignSessionsContent() {
 			} else {
 				await cancelProject.mutateAsync({ id: cancelTarget.id, ...payload })
 			}
-			toast.success("Appointment cancelled")
+			toast.success(appointmentId ? "Appointment cancelled" : "Session cancelled")
 			setCancelTarget(null)
 			await sessionsQ.refetch()
 		} catch (error) {
@@ -188,6 +188,10 @@ export function EnpQuicksignSessionsContent() {
 				appointmentTitle={cancelTarget?.title}
 				onConfirm={payload => void handleCancelConfirm(payload)}
 				cancelMode
+				sessionOnly={
+					cancelTarget !== null &&
+					!(cancelTarget.cancellationAppointmentId ?? cancelTarget.appointmentId)
+				}
 			/>
 		</div>
 	)
