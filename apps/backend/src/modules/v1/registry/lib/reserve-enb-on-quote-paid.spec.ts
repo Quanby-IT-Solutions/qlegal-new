@@ -26,11 +26,22 @@ jest.mock("@repo/db/schema", () => ({
 		edstEntryNumber: "edstEntryNumber",
 		createdAt: "createdAt",
 	},
-	documentReviewRequests: { id: "id", enpUserId: "enpUserId" },
+	documentReviewRequests: {
+		id: "id",
+		enpUserId: "enpUserId",
+		approvedAppointmentId: "approvedAppointmentId",
+		quoteAppointmentId: "quoteAppointmentId",
+	},
 	documentReviewRequestFiles: {
 		reviewRequestId: "reviewRequestId",
 		fileObjectId: "fileObjectId",
+		displayName: "displayName",
+		documentType: "documentType",
+		notarizationType: "notarizationType",
 		edstEntryNumber: "edstEntryNumber",
+		createdAt: "createdAt",
+		sortOrder: "sortOrder",
+		removedAt: "removedAt",
 	},
 	registryActs: {
 		id: "id",
@@ -44,15 +55,18 @@ jest.mock("@repo/db/schema", () => ({
 jest.mock("@/common/database/database.client", () => ({
 	db: {
 		select: jest.fn(() => ({
-			from: jest.fn(() => ({
-				where: jest.fn(() => {
-					const chain: Record<string, unknown> = {
-						limit: selectLimit,
-						orderBy: selectOrderBy,
-					}
-					return chain
-				}),
-			})),
+			from: jest.fn(() => {
+				const chain: Record<string, unknown> = {
+					limit: selectLimit,
+					orderBy: selectOrderBy,
+				}
+				return {
+					where: jest.fn(() => chain),
+					innerJoin: jest.fn(() => ({
+						where: jest.fn(() => chain),
+					})),
+				}
+			}),
 		})),
 		transaction: (...args: unknown[]) => transactionMock(...args),
 	},
