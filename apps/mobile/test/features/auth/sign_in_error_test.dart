@@ -9,6 +9,7 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/auth/presentation/screens/login_screen.dart';
+import 'package:mobile/features/auth/presentation/widgets/login_problem.dart';
 
 class _Rejecting implements AuthClient {
   _Rejecting(this.kind, {this.retryAfter});
@@ -150,4 +151,57 @@ void main() {
       expect(find.textContaining('serverCode'), findsNothing);
     });
   });
+  testWidgets(
+    'a refusal sent from the keyboard at 200% on a small phone scrolls its reason into view',
+    (WidgetTester tester) async {
+      // MQA-13 finding F (iOS simulator, 375x667, 200% text, 2026-11-06): pressing the
+      // keyboard's done key on a wrong password closed the keyboard, but the reason was
+      // drawn below the fold, so the screen looked unchanged until the user scrolled.
+      tester.view.physicalSize = const Size(750, 1334);
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authClientProvider.overrideWithValue(
+              _Rejecting(FailureKind.unauthorized),
+            ),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light(),
+            locale: AppLocale.english,
+            localizationsDelegates: AppL10n.localizationsDelegates,
+            supportedLocales: AppLocale.supported,
+            builder: (BuildContext context, Widget? child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: const TextScaler.linear(2)),
+              child: child!,
+            ),
+            home: const LoginScreen(),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      await tester.enterText(find.byType(TextField).first, 'juan@example.ph');
+      await tester.enterText(find.byType(TextField).last, 'wrongpassword');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+
+      final Rect reason = tester.getRect(find.byType(LoginProblem));
+      expect(
+        reason.top,
+        greaterThanOrEqualTo(0),
+        reason: 'reason above the screen',
+      );
+      expect(
+        reason.bottom,
+        lessThanOrEqualTo(667),
+        reason: 'reason below the fold',
+      );
+    },
+  );
 }
