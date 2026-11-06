@@ -68,6 +68,7 @@ import {
 	type SessionChargesExportInput,
 } from "@/features/appointments/lib/export-session-charges"
 import { formatMeetingDocumentType } from "@/features/appointments/lib/meeting-document-types"
+import { resolveExtensionDisplayUnit } from "@/features/appointments/lib/meeting-extension-copy"
 import {
 	downloadNotarizedPdfFromApiUrl,
 	fetchNotarizedPdfBlob,
@@ -172,8 +173,10 @@ function InitiateAllSigningDialog({
 	onOpenChange,
 	documents,
 	feeDrafts,
+	remarksDrafts,
 	feeErrors,
 	onFeeChange,
+	onRemarksChange,
 	isSubmitting,
 	progress,
 	onConfirm,
@@ -182,8 +185,10 @@ function InitiateAllSigningDialog({
 	onOpenChange: (open: boolean) => void
 	documents: { fileObjectId: string; displayName: string }[]
 	feeDrafts: Record<string, string>
+	remarksDrafts: Record<string, string>
 	feeErrors: Record<string, string | undefined>
 	onFeeChange: (fileObjectId: string, value: string) => void
+	onRemarksChange: (fileObjectId: string, value: string) => void
 	isSubmitting: boolean
 	progress: { current: number; total: number; name: string } | null
 	onConfirm: () => void
@@ -220,6 +225,13 @@ function InitiateAllSigningDialog({
 									value={feeDrafts[doc.fileObjectId] ?? ""}
 									onChange={event => onFeeChange(doc.fileObjectId, event.target.value)}
 									placeholder="Fee (PHP)"
+									disabled={isSubmitting}
+								/>
+								<FeeRemarksField
+									id={`initiate-all-remarks-${doc.fileObjectId}`}
+									value={remarksDrafts[doc.fileObjectId] ?? ""}
+									onChange={value => onRemarksChange(doc.fileObjectId, value)}
+									required={parseFeePhpInput(feeDrafts[doc.fileObjectId] ?? "") === 0}
 									disabled={isSubmitting}
 								/>
 								{feeErrors[doc.fileObjectId] ? (
@@ -487,6 +499,7 @@ function DocumentInstrumentCard({
 	createProject,
 	notarizedPdfLocked,
 	extensionFeeDue = false,
+	extensionFeeLabel = "₱50",
 	isClientViewer,
 	isInPersonQuickSign,
 	sessionPollsDoconchain,
@@ -516,8 +529,10 @@ function DocumentInstrumentCard({
 	createProject: ReturnType<typeof useCreateMeetingDocumentProjectMutation>
 	/** Clients/witnesses: hide notarized view/download until session payment succeeds. */
 	notarizedPdfLocked: boolean
-	/** REN +30 min ₱50 still owed — clearer notarized-lock copy. */
+	/** Extra meeting-time fee still owed — clearer notarized-lock copy. */
 	extensionFeeDue?: boolean
+	/** Formatted extension fee (e.g. ₱50 or consultation quote fee). */
+	extensionFeeLabel?: string
 	isClientViewer: boolean
 	/** In-person (IEN) QuickSign: signing goes through the acknowledge-before-sign page. */
 	isInPersonQuickSign: boolean
@@ -706,7 +721,8 @@ function DocumentInstrumentCard({
 	const draftFeePhp = parseFeePhpInput(feeDraft)
 	const remarksDirty = feeRemarksDraft.trim() !== (attachment.feeRemarks ?? "").trim()
 	const feeIsDirty =
-		(draftFeePhp !== null && draftFeePhp !== savedFeePhp) || (draftFeePhp === 0 && remarksDirty)
+		(draftFeePhp !== null && draftFeePhp !== savedFeePhp) ||
+		(remarksDirty && (draftFeePhp !== null || savedFeePhp !== null))
 
 	React.useEffect(() => {
 		setFeeDraft(feeDraftFromFeePhp(attachment.feePhp))
@@ -758,7 +774,7 @@ function DocumentInstrumentCard({
 			setFeeInputError(FEE_REMARKS_REQUIRED_MESSAGE)
 			return
 		}
-		await submitCreateProject(feePhp, feePhp === 0 ? feeRemarksDraft.trim() : undefined)
+		await submitCreateProject(feePhp, feeRemarksDraft.trim())
 	}
 
 	async function saveDocumentFee() {
@@ -776,7 +792,7 @@ function DocumentInstrumentCard({
 			await updateFee.mutateAsync({
 				fileObjectId: attachment.fileObjectId,
 				feePhp,
-				...(feePhp === 0 ? { feeRemarks: feeRemarksDraft.trim() } : {}),
+				feeRemarks: feeRemarksDraft.trim(),
 			})
 			toast.success("Notarization fee updated.")
 		} catch (e) {
@@ -938,18 +954,16 @@ function DocumentInstrumentCard({
 									{isUpdatingFeeThis ? "Saving…" : "Save"}
 								</Button>
 							</div>
-							{draftFeePhp === 0 ? (
-								<FeeRemarksField
-									id={`fee-remarks-${attachment.fileObjectId}`}
-									value={feeRemarksDraft}
-									onChange={value => {
-										setFeeRemarksDraft(value)
-										setFeeDraftError(null)
-									}}
-									required
-									disabled={isUpdatingFeeThis}
-								/>
-							) : null}
+							<FeeRemarksField
+								id={`fee-remarks-${attachment.fileObjectId}`}
+								value={feeRemarksDraft}
+								onChange={value => {
+									setFeeRemarksDraft(value)
+									setFeeDraftError(null)
+								}}
+								required={draftFeePhp === 0}
+								disabled={isUpdatingFeeThis}
+							/>
 							{feeDraftError ? (
 								<p className="text-destructive text-xs" role="alert">
 									{feeDraftError}
@@ -957,7 +971,7 @@ function DocumentInstrumentCard({
 							) : savedFeePhp !== null ? (
 								<p className="text-muted-foreground text-[0.6875rem]">
 									Saved: {formatFeePhp(savedFeePhp)}
-									{savedFeePhp === 0 && attachment.feeRemarks ? ` · ${attachment.feeRemarks}` : ""}
+									{attachment.feeRemarks ? ` · ${attachment.feeRemarks}` : ""}
 								</p>
 							) : null}
 						</div>
@@ -1015,10 +1029,10 @@ function DocumentInstrumentCard({
 										<p className="text-muted-foreground text-xs leading-relaxed">
 											{isClientViewer
 												? extensionFeeDue
-													? "Pay ₱50 for extra meeting time in the Payment tab (upload proof) to unlock notarized documents."
+													? `Pay ${extensionFeeLabel} for extra meeting time in the Payment tab (upload proof) to unlock notarized documents.`
 													: "Complete session fee payment in the Payment tab to view or download notarized documents."
 												: extensionFeeDue
-													? "Notarized PDF unlocks after the client pays the ₱50 extension fee."
+													? `Notarized PDF unlocks after the client pays the ${extensionFeeLabel} extension fee.`
 													: "Notarized PDF is available after the client completes session fee payment."}
 										</p>
 									) : (
@@ -1113,10 +1127,10 @@ function DocumentInstrumentCard({
 										<p className="text-muted-foreground text-xs leading-relaxed">
 											{isClientViewer
 												? extensionFeeDue
-													? "Pay ₱50 for extra meeting time in the Payment tab (upload proof) to unlock notarized documents."
+													? `Pay ${extensionFeeLabel} for extra meeting time in the Payment tab (upload proof) to unlock notarized documents.`
 													: "Complete session fee payment in the Payment tab to view or download notarized documents."
 												: extensionFeeDue
-													? "Notarized PDF unlocks after the client pays the ₱50 extension fee."
+													? `Notarized PDF unlocks after the client pays the ${extensionFeeLabel} extension fee.`
 													: "Notarized PDF is available after the client completes session fee payment."}
 										</p>
 									) : (
@@ -1419,7 +1433,7 @@ export function SessionDocumentsPanel({
 		handleSignClick: (email: string, documentId: string, role?: IenAttestationRole) => void
 	}
 	documentPlotting: ReturnType<typeof useMeetingPlotting>
-	/** Client: switch meeting sidebar to Payment when extension ₱50 is due. */
+	/** Client: switch meeting sidebar to Payment when an extension fee is due. */
 	onOpenPaymentTab?: () => void
 }) {
 	const [uploadOpen, setUploadOpen] = React.useState(false)
@@ -1524,6 +1538,17 @@ export function SessionDocumentsPanel({
 	const notarizedPdfLocked = isMeetingNotarizedPdfLocked(paymentStatus, isEnp)
 	const extensionFeeDue =
 		(paymentStatus?.extensionFeeOwedPhp ?? 0) > 0 || paymentStatus?.extensionPaymentPending === true
+	const extensionUnit = resolveExtensionDisplayUnit({
+		extensionBlockMinutes: paymentStatus?.extensionBlockMinutes,
+		extensionFeePerBlockPhp: paymentStatus?.extensionFeePerBlockPhp,
+		extensionFeeOwedPhp: paymentStatus?.extensionFeeOwedPhp,
+		durationMinutes: appointment?.durationMinutes,
+		isConsultation: isConsultationViewOnly,
+	})
+	const extensionFeeLabel =
+		(paymentStatus?.extensionFeeOwedPhp ?? 0) > 0
+			? `₱${Math.floor(paymentStatus!.extensionFeeOwedPhp!).toLocaleString("en-PH")}`
+			: extensionUnit.feeLabel
 
 	const pendingInitiationDocs = React.useMemo(
 		() =>
@@ -1618,13 +1643,13 @@ export function SessionDocumentsPanel({
 
 		for (const att of pendingInitiationDocs) {
 			const raw = (initiateAllFees[att.fileObjectId] ?? "").trim()
+			const feeRemarks = (initiateAllRemarks[att.fileObjectId] ?? "").trim()
 			const feePhp = parseFeePhpInput(raw)
 			if (feePhp === null) {
 				errors[att.fileObjectId] = "Enter a fee of zero or greater (PHP)."
 				continue
 			}
 			if (feePhp === 0) {
-				const feeRemarks = (initiateAllRemarks[att.fileObjectId] ?? "").trim()
 				if (!feeRemarks) {
 					errors[att.fileObjectId] = FEE_REMARKS_REQUIRED_MESSAGE
 					continue
@@ -1632,7 +1657,7 @@ export function SessionDocumentsPanel({
 				docs.push({ fileObjectId: att.fileObjectId, feePhp, feeRemarks })
 				continue
 			}
-			docs.push({ fileObjectId: att.fileObjectId, feePhp })
+			docs.push({ fileObjectId: att.fileObjectId, feePhp, ...(feeRemarks ? { feeRemarks } : {}) })
 		}
 
 		if (Object.keys(errors).length > 0) {
@@ -1741,6 +1766,7 @@ export function SessionDocumentsPanel({
 				createProject={createProject}
 				notarizedPdfLocked={notarizedPdfLocked}
 				extensionFeeDue={extensionFeeDue}
+				extensionFeeLabel={extensionFeeLabel}
 				isClientViewer={isClient}
 				isInPersonQuickSign={isInPersonQuickSign}
 				sessionPollsDoconchain={sessionPollsDoconchain}
@@ -1785,8 +1811,8 @@ export function SessionDocumentsPanel({
 						<div className="flex flex-col gap-2 rounded-md border border-amber-500/35 bg-amber-500/10 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
 							<p className="text-xs leading-relaxed text-amber-950 dark:text-amber-100">
 								{isClient
-									? "Open the Payment tab to pay ₱50 and upload proof so the extra 30 minutes can start."
-									: "Extra meeting time (₱50) is unpaid. Notarized documents stay locked until the client settles it."}
+									? `Open the Payment tab to pay ${extensionFeeLabel} and upload proof so the extra ${extensionUnit.durationPhrase} can start.`
+									: `Extra meeting time (${extensionFeeLabel}) is unpaid. Notarized documents stay locked until the client settles it.`}
 							</p>
 							{isClient && onOpenPaymentTab ? (
 								<Button
@@ -2003,9 +2029,14 @@ export function SessionDocumentsPanel({
 				}}
 				documents={pendingInitiationDialogDocs}
 				feeDrafts={initiateAllFees}
+				remarksDrafts={initiateAllRemarks}
 				feeErrors={initiateAllFeeErrors}
 				onFeeChange={(fileObjectId, value) => {
 					setInitiateAllFees(prev => ({ ...prev, [fileObjectId]: value }))
+					setInitiateAllFeeErrors(prev => ({ ...prev, [fileObjectId]: undefined }))
+				}}
+				onRemarksChange={(fileObjectId, value) => {
+					setInitiateAllRemarks(prev => ({ ...prev, [fileObjectId]: value }))
 					setInitiateAllFeeErrors(prev => ({ ...prev, [fileObjectId]: undefined }))
 				}}
 				isSubmitting={isInitiatingAll}

@@ -312,7 +312,7 @@ describe("SessionSignerRolesField", () => {
 		await user.click(
 			screen.getByRole("combobox", { name: /How many people will sign during this session/i })
 		)
-		await user.click(await screen.findByRole("option", { name: "2 — ENP and 1 witness" }))
+		await user.click(await screen.findByRole("option", { name: "2 — ENP and 1 principal" }))
 		await user.keyboard("{Escape}")
 
 		expect(onChange).toHaveBeenCalledWith([

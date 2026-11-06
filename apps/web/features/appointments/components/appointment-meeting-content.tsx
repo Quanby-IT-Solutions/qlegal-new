@@ -121,6 +121,7 @@ import {
 	sessionEndedPanelContent,
 } from "../lib/consultation-meeting-access"
 import { consultationMeetingEndsAt } from "../lib/consultation-meeting-ends-at"
+import { resolveExtensionDisplayUnit } from "../lib/meeting-extension-copy"
 import { clearJoinPayload, readJoinPayload, storeJoinPayload } from "../lib/livekit-join-storage"
 import {
 	buildIenSignHref,
@@ -417,7 +418,7 @@ export function AppointmentMeetingContent({
 			}
 			setExtendPromptOpen(false)
 			if (result.charged) {
-				toast.success(result.message ?? "Added 30 minutes.")
+				toast.success(result.message ?? "Meeting time extended.")
 			} else if (result.message) {
 				toast.message(result.message)
 			}
@@ -576,6 +577,13 @@ export function AppointmentMeetingContent({
 	const paymentStatus = paymentQ.data as MeetingPaymentStatus | undefined
 	const zeroQuoteRenExtension = paymentStatus?.breakdown?.notarialFeePhp === 0
 	zeroQuoteRenExtensionRef.current = zeroQuoteRenExtension
+	const extensionUnit = resolveExtensionDisplayUnit({
+		extensionBlockMinutes: paymentStatus?.extensionBlockMinutes,
+		extensionFeePerBlockPhp: paymentStatus?.extensionFeePerBlockPhp,
+		extensionFeeOwedPhp: paymentStatus?.extensionFeeOwedPhp,
+		durationMinutes: apt?.durationMinutes,
+		isConsultation,
+	})
 	const sessionFeesSatisfied =
 		Boolean(apt?.bookingPaymentMethod) || Boolean(paymentStatus?.paid) || !paymentStatus?.required
 	const paymentBlocked = Boolean(paymentStatus?.required && !sessionFeesSatisfied)
@@ -603,8 +611,10 @@ export function AppointmentMeetingContent({
 		if (!isClient || !showPaymentTab || extensionPaymentTabPromptedRef.current) return
 		extensionPaymentTabPromptedRef.current = true
 		setMeetingSidebarTab("payment")
-		toast.message("Settle ₱50 in the Payment tab to start the extra 30 minutes.")
-	}, [extensionPayDue, isClient, showPaymentTab])
+		toast.message(
+			`Settle ${extensionUnit.feeLabel} in the Payment tab to start the extra ${extensionUnit.durationPhrase}.`
+		)
+	}, [extensionPayDue, extensionUnit.durationPhrase, extensionUnit.feeLabel, isClient, showPaymentTab])
 
 	const enbSigningQ = useMeetingEnbSigningStatusQuery(appointmentId, {
 		enabled: Boolean(payload?.sessionRoomId),
@@ -1898,7 +1908,9 @@ export function AppointmentMeetingContent({
 											disabled={syncMeetingTimeBlock.isPending}
 											onClick={onExtendThirtyMinutes}
 										>
-											{syncMeetingTimeBlock.isPending ? "Extending…" : "Extend 30 min"}
+											{syncMeetingTimeBlock.isPending
+												? "Extending…"
+												: `Extend ${extensionUnit.shortLabel}`}
 										</DropdownMenuItem>
 									) : null}
 									{showEndSessionAction ? (
@@ -1998,9 +2010,11 @@ export function AppointmentMeetingContent({
 								size="sm"
 								disabled={syncMeetingTimeBlock.isPending}
 								onClick={onExtendThirtyMinutes}
-								title="Add another 30 minutes to this session"
+								title={`Add another ${extensionUnit.durationPhrase} to this session`}
 							>
-								{syncMeetingTimeBlock.isPending ? "Extending…" : "Extend 30 min"}
+								{syncMeetingTimeBlock.isPending
+									? "Extending…"
+									: `Extend ${extensionUnit.shortLabel}`}
 							</Button>
 						) : null}
 						{showEndSessionAction ? (
@@ -2447,11 +2461,13 @@ export function AppointmentMeetingContent({
 				<AlertDialog open={extendPromptOpen} onOpenChange={setExtendPromptOpen}>
 					<AlertDialogContent>
 						<AlertDialogHeader>
-							<AlertDialogTitle>Add another 30 minutes?</AlertDialogTitle>
+							<AlertDialogTitle>
+								Add another {extensionUnit.durationPhrase}?
+							</AlertDialogTitle>
 							<AlertDialogDescription>
 								{zeroQuoteRenExtension
-									? "Another 30 minutes will be added now, and 1 Qredit is charged."
-									: "Request another 30 minutes. The clock starts only after the ₱50 is confirmed on the Payment tab."}
+									? `Another ${extensionUnit.durationPhrase} will be added now, and Qredits are charged for that block.`
+									: `Request another ${extensionUnit.durationPhrase}. The clock starts only after the ${extensionUnit.feeLabel} is confirmed on the Payment tab.`}
 							</AlertDialogDescription>
 						</AlertDialogHeader>
 						<div className="text-muted-foreground space-y-2 text-sm">
@@ -2459,8 +2475,9 @@ export function AppointmentMeetingContent({
 								<div>This quote is ₱0, so the extra time stays on your Qredit balance.</div>
 							) : (
 								<div>
-									Ask the client to settle ₱50 (cash or direct transfer) in the Payment tab. The
-									extra 30 minutes and 1 Qredit charge apply when that payment is confirmed.
+									Ask the client to settle {extensionUnit.feeLabel} (cash or direct transfer) in
+									the Payment tab. The extra {extensionUnit.durationPhrase} and Qredit charge
+									apply when that payment is confirmed.
 								</div>
 							)}
 						</div>
@@ -2478,8 +2495,8 @@ export function AppointmentMeetingContent({
 								{syncMeetingTimeBlock.isPending
 									? "Requesting…"
 									: zeroQuoteRenExtension
-										? "Add 30 minutes"
-										: "Request 30 minutes"}
+										? `Add ${extensionUnit.shortLabel}`
+										: `Request ${extensionUnit.shortLabel}`}
 							</AlertDialogAction>
 						</AlertDialogFooter>
 					</AlertDialogContent>
@@ -2498,7 +2515,7 @@ export function AppointmentMeetingContent({
 							<AlertDialogTitle>Meeting time token</AlertDialogTitle>
 							<AlertDialogDescription>
 								{timeBlockNotice ??
-									"The next 30 minutes will charge 1 token. Your meeting time has been extended."}
+									`The next ${extensionUnit.durationPhrase} will charge Qredits. Your meeting time has been extended.`}
 							</AlertDialogDescription>
 						</AlertDialogHeader>
 						<AlertDialogFooter>

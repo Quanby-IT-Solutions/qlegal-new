@@ -26,16 +26,21 @@ import {
 import { ExternalPaymentDetailsList } from "@/features/appointments/components/external-payment-panel"
 import { ExternalPaymentProofDialog } from "@/features/appointments/components/external-payment-proof-dialog"
 import {
+	formatExtensionBlockDurationPhrase,
+	formatExtensionFeePhp,
+} from "@/features/appointments/lib/meeting-extension-copy"
+import {
 	QUOTE_PAYMENT_PROOF_ACCEPT,
 	uploadQuotePaymentProof,
 	validateQuotePaymentProofFile,
 } from "@/features/appointments/lib/upload-quote-payment-proof"
 
-/** Client proof upload and notary review for the extra ₱50 paid directly to the notary. */
+/** Client proof upload and notary review for the extra meeting-time fee paid directly to the notary. */
 export function MeetingExtensionDirectPayment({
 	appointmentId,
 	summary,
 	amountDuePhp,
+	blockMinutes = 30,
 	isClient,
 	isEnp,
 	intentId,
@@ -44,12 +49,16 @@ export function MeetingExtensionDirectPayment({
 	appointmentId: string
 	summary: ExternalQuotePaymentSummary
 	amountDuePhp: number
+	/** Minutes this extension adds (REN 30; consultation = quoted duration). */
+	blockMinutes?: number
 	isClient: boolean
 	isEnp: boolean
 	intentId?: string | null
-	/** Extra 30 minutes are already on the clock; confirm unlocks Docs instead of starting time. */
+	/** Extra time is already on the clock; confirm unlocks Docs instead of starting time. */
 	timeAlreadyGranted?: boolean
 }) {
+	const feeLabel = formatExtensionFeePhp(amountDuePhp)
+	const durationPhrase = formatExtensionBlockDurationPhrase(blockMinutes)
 	const submit = useSubmitRenExtensionExternalProofMutation(appointmentId)
 	const confirm = useConfirmRenExtensionExternalPaymentMutation(appointmentId)
 	const reject = useRejectRenExtensionExternalPaymentMutation(appointmentId)
@@ -130,8 +139,8 @@ export function MeetingExtensionDirectPayment({
 		<div className="space-y-3">
 			<p className="text-muted-foreground text-xs leading-relaxed">
 				{timeAlreadyGranted
-					? "This is a new ₱50 payment for the extra meeting time already added — do not reuse your earlier session receipt. Notarized documents stay locked until the notary confirms."
-					: "This is a new ₱50 payment for the extra 30 minutes — do not reuse your earlier session receipt. Pay the notary using the details below, then upload proof of this transfer."}
+					? `This is a new ${feeLabel} payment for the extra meeting time already added — do not reuse your earlier session receipt. Notarized documents stay locked until the notary confirms.`
+					: `This is a new ${feeLabel} payment for the extra ${durationPhrase} — do not reuse your earlier session receipt. Pay the notary using the details below, then upload proof of this transfer.`}
 			</p>
 			<ExternalPaymentDetailsList summary={summary} amountDuePhp={amountDuePhp} />
 			{summary.details.instructions ? (
@@ -144,7 +153,7 @@ export function MeetingExtensionDirectPayment({
 				<div className="space-y-2">
 					<p className="text-muted-foreground text-xs leading-relaxed">
 						Proof sent{summary.referenceNo ? ` (reference ${summary.referenceNo})` : ""}. Waiting
-						for the notary to confirm — the extra 30 minutes start only after they confirm.
+						for the notary to confirm — the extra {durationPhrase} start only after they confirm.
 					</p>
 					<Button
 						type="button"
@@ -170,8 +179,8 @@ export function MeetingExtensionDirectPayment({
 						</p>
 						<p className="text-muted-foreground text-xs leading-relaxed">
 							{replacing
-								? "Upload a new receipt or screenshot for this ₱50 transfer and update the reference if needed."
-								: "After you send the ₱50, enter that transfer’s reference number and upload its receipt or screenshot."}
+								? `Upload a new receipt or screenshot for this ${feeLabel} transfer and update the reference if needed.`
+								: `After you send the ${feeLabel}, enter that transfer’s reference number and upload its receipt or screenshot.`}
 						</p>
 					</div>
 					{summary.proofStatus === "rejected" && !replacing ? (
@@ -245,12 +254,13 @@ export function MeetingExtensionDirectPayment({
 					{submitted ? (
 						<>
 							<p className="text-muted-foreground text-xs leading-relaxed">
-								This is a separate ₱50 transfer for extra meeting time. Check that it arrived
+								This is a separate {feeLabel} transfer for extra meeting time. Check that it
+								arrived
 								{summary.referenceNo ? ` (reference ${summary.referenceNo})` : ""} before
 								confirming — not the earlier session fee.{" "}
 								{timeAlreadyGranted
 									? "Confirming unlocks notarized document view and download."
-									: "Confirming starts the next 30 minutes and charges 1 Qredit."}
+									: `Confirming starts the next ${durationPhrase} and charges Qredits.`}
 							</p>
 							<div className="flex flex-wrap gap-2">
 								<Button
@@ -271,7 +281,7 @@ export function MeetingExtensionDirectPayment({
 												toast.success(
 													timeAlreadyGranted
 														? "Payment confirmed. Notarized documents are unlocked."
-														: "Payment confirmed. The next 30 minutes have started."
+														: `Payment confirmed. The next ${durationPhrase} have started.`
 												),
 											onError: err =>
 												toast.error(
@@ -280,7 +290,7 @@ export function MeetingExtensionDirectPayment({
 										})
 									}
 								>
-									{confirm.isPending ? "Confirming…" : "Confirm ₱50 received"}
+									{confirm.isPending ? "Confirming…" : `Confirm ${feeLabel} received`}
 								</Button>
 								<Button
 									type="button"
@@ -299,8 +309,8 @@ export function MeetingExtensionDirectPayment({
 							{summary.proofStatus === "rejected"
 								? timeAlreadyGranted
 									? "You asked for a new proof. Documents unlock after you confirm the payment."
-									: "You asked for a new proof. The next 30 minutes start after you confirm the payment."
-								: "Waiting for the client to pay ₱50 and upload proof."}
+									: `You asked for a new proof. The next ${durationPhrase} start after you confirm the payment.`
+								: `Waiting for the client to pay ${feeLabel} and upload proof.`}
 						</p>
 					)}
 					<ExternalPaymentProofDialog

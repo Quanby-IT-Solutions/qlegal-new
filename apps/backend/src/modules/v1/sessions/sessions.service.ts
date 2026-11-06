@@ -2220,7 +2220,7 @@ export class SessionsService {
 		})
 	}
 
-	/** ENP adds another 30 minutes. Without confirm, this only reads the timer. */
+	/** ENP adds another time block. Without confirm, this only reads the timer. */
 	async syncMeetingTimeBlock(
 		ctx: QlegalSessionContext | null,
 		appointmentId: string,
@@ -2272,7 +2272,7 @@ export class SessionsService {
 		}
 		if ((confirmExtension || confirmCashReceived) && ctx.userId !== apt.enpUserId) {
 			throw new ORPCError("FORBIDDEN", {
-				message: "Only the assigned ENP can add another 30 minutes",
+				message: "Only the assigned ENP can extend meeting time",
 			})
 		}
 
@@ -2283,16 +2283,16 @@ export class SessionsService {
 				return {
 					...read,
 					charged: true,
-					blocksJustCharged: 1,
-					tokensCharged: 1,
-					nextBlockWillChargeTokens: 1,
-					message: "Added 30 minutes. 1 Qredit was charged.",
+					blocksJustCharged: Math.max(1, read.blocksJustCharged),
+					tokensCharged: Math.max(1, read.tokensCharged),
+					nextBlockWillChargeTokens: Math.max(1, read.nextBlockWillChargeTokens),
+					message: read.message ?? "Extra meeting time confirmed.",
 				}
 			}
 			const granted = await this.tokens.grantPendingRenMeetingExtension(appointmentId)
 			if (!granted) {
 				throw new ORPCError("BAD_REQUEST", {
-					message: "There is no unpaid extra 30 minutes to confirm",
+					message: "There is no unpaid extra meeting time to confirm",
 				})
 			}
 			const payload = {
@@ -2302,7 +2302,7 @@ export class SessionsService {
 				timeBlocksCharged: granted.blocksChargedTotal,
 				blocksJustCharged: 1,
 				tokensCharged: granted.tokensCharged,
-				nextBlockWillChargeTokens: 1,
+				nextBlockWillChargeTokens: granted.tokensCharged,
 				message: granted.message,
 				availableTokens: granted.availableTokens,
 				tokenDebt: granted.tokenDebt,
@@ -2315,7 +2315,7 @@ export class SessionsService {
 				blocksJustCharged: 1,
 				tokensCharged: granted.tokensCharged,
 				meetingEndsAt: granted.meetingEndsAt,
-				nextBlockWillChargeTokens: 1,
+				nextBlockWillChargeTokens: granted.tokensCharged,
 				message: granted.message,
 				availableTokens: granted.availableTokens,
 				tokenDebt: granted.tokenDebt,

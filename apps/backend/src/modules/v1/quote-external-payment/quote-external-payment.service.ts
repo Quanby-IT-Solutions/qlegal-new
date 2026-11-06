@@ -6,10 +6,8 @@ import type { ExternalPaymentDetails } from "@repo/contracts"
 import { appointments, enpProfiles, paymentIntents } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
-import {
-	isRenMeetingExtensionPayment,
-	REN_MEETING_EXTENSION_PHP,
-} from "@/modules/v1/appointments/lib/ren-meeting-extension"
+import { formatExtensionBlockDurationPhrase } from "@/modules/v1/appointments/lib/meeting-time-extension"
+import { isRenMeetingExtensionPayment } from "@/modules/v1/appointments/lib/ren-meeting-extension"
 import { QuoteEinvoiceService } from "@/modules/v1/quote-einvoice/quote-einvoice.service"
 
 import {
@@ -153,15 +151,18 @@ export class QuoteExternalPaymentService {
 	}
 
 	/**
-	 * A separate ₱50 checkout for one extra REN block. Does not replace a quote the client
-	 * already paid.
+	 * A separate checkout for one extra meeting-time block (REN ₱50 / consultation quote fee).
+	 * Does not replace a quote the client already paid.
 	 */
 	async issueExtensionPayment(
 		appointmentId: string,
 		clientUserId: string,
 		title: string,
-		details: ExternalPaymentDetails
+		details: ExternalPaymentDetails,
+		opts: { amountPhp: number; blockMinutes: number }
 	): Promise<PaymentIntentRow> {
+		const amountPhp = Math.max(0, Math.floor(opts.amountPhp))
+		const durationLabel = formatExtensionBlockDurationPhrase(opts.blockMinutes)
 		const open = await db
 			.select()
 			.from(paymentIntents)
@@ -178,7 +179,7 @@ export class QuoteExternalPaymentService {
 			const meta = externalIntentMetadata(row)
 			return Boolean(
 				meta &&
-				Math.floor(row.amount) === REN_MEETING_EXTENSION_PHP &&
+				Math.floor(row.amount) === amountPhp &&
 				sameExternalDetails(meta.details, details)
 			)
 		})
@@ -196,10 +197,10 @@ export class QuoteExternalPaymentService {
 			.values({
 				userId: clientUserId,
 				appointmentId,
-				amount: REN_MEETING_EXTENSION_PHP,
+				amount: amountPhp,
 				currency: "PHP",
 				status: "pending",
-				description: `Extra 30-minute meeting time · ${title}`.slice(0, 500),
+				description: `Extra ${durationLabel} meeting time · ${title}`.slice(0, 500),
 				purpose: "meeting_session",
 				provider: "external",
 				metadata: { details, renMeetingExtension: true } satisfies ExternalIntentMetadata,
@@ -215,12 +216,15 @@ export class QuoteExternalPaymentService {
 		return intent
 	}
 
-	/** Pending ₱50 the client will hand to the notary in cash. Cancels other open checkouts. */
+	/** Pending extension fee the client will hand to the notary in cash. Cancels other open checkouts. */
 	async issueCashExtensionPayment(
 		appointmentId: string,
 		clientUserId: string,
-		title: string
+		title: string,
+		opts: { amountPhp: number; blockMinutes: number }
 	): Promise<PaymentIntentRow> {
+		const amountPhp = Math.max(0, Math.floor(opts.amountPhp))
+		const durationLabel = formatExtensionBlockDurationPhrase(opts.blockMinutes)
 		const open = await db
 			.select()
 			.from(paymentIntents)
@@ -236,7 +240,7 @@ export class QuoteExternalPaymentService {
 			row =>
 				row.provider === "cash" &&
 				isRenMeetingExtensionPayment(row.metadata) &&
-				Math.floor(row.amount) === REN_MEETING_EXTENSION_PHP
+				Math.floor(row.amount) === amountPhp
 		)
 		const cancelIds = open.filter(row => row.id !== reusable?.id).map(row => row.id)
 		if (cancelIds.length > 0) {
@@ -252,10 +256,10 @@ export class QuoteExternalPaymentService {
 			.values({
 				userId: clientUserId,
 				appointmentId,
-				amount: REN_MEETING_EXTENSION_PHP,
+				amount: amountPhp,
 				currency: "PHP",
 				status: "pending",
-				description: `Extra 30-minute meeting time · ${title}`.slice(0, 500),
+				description: `Extra ${durationLabel} meeting time · ${title}`.slice(0, 500),
 				purpose: "meeting_session",
 				provider: "cash",
 				metadata: { renMeetingExtension: true, paymentBrandLabel: "Cash" },

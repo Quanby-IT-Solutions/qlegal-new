@@ -39,7 +39,7 @@ export function formatQuoteSignerCountLabel(
 ): string {
 	if (signingMode === "pre_signed") {
 		if (count === 1) return "1 — ENP only (client already signed)"
-		if (count === 2) return "2 — ENP and 1 witness"
+		if (count === 2) return "2 — ENP and 1 principal"
 		return `${count} session signers`
 	}
 	if (count === 2) return "2 — you and the principal"

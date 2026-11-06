@@ -12,7 +12,11 @@ import {
 import { db } from "@/common/database/database.client"
 
 import { bookingSettlesOutsidePlatform } from "./booking-quote-payment"
-import { REN_MEETING_EXTENSION_PHP, renExtensionAmountStillOwedPhp } from "./ren-meeting-extension"
+import {
+	extensionPhpFromSessionTimeLedgerMetadata,
+	REN_MEETING_EXTENSION_PHP,
+	renExtensionAmountStillOwedPhp,
+} from "./ren-meeting-extension"
 
 async function computeMeetingSessionFeeTotal(appointmentId: string): Promise<number> {
 	const rows = await db
@@ -114,11 +118,18 @@ export async function assertMeetingNotarizedPdfViewAllowed(
 	}
 }
 
-/** Extra 30-minute blocks stay unpaid until a payment lands after they were added. */
+/**
+ * Extra meeting-time blocks stay unpaid until a payment lands after they were added.
+ * Prefer ledger `extensionPhp` metadata (consultation quote fee or REN ₱50); fall back
+ * to ₱50 for older REN rows that did not store the amount.
+ */
 async function assertRenTimeExtensionPaid(appointmentId: string): Promise<void> {
 	const [extensions, payments] = await Promise.all([
 		db
-			.select({ createdAt: clientTokenLedger.createdAt })
+			.select({
+				createdAt: clientTokenLedger.createdAt,
+				metadata: clientTokenLedger.metadata,
+			})
 			.from(clientTokenLedger)
 			.where(
 				and(
@@ -158,7 +169,7 @@ async function assertRenTimeExtensionPaid(appointmentId: string): Promise<void> 
 	const owed = renExtensionAmountStillOwedPhp({
 		extensions: extensions.map(row => ({
 			atMs: row.createdAt.getTime(),
-			php: REN_MEETING_EXTENSION_PHP,
+			php: extensionPhpFromSessionTimeLedgerMetadata(row.metadata, REN_MEETING_EXTENSION_PHP),
 		})),
 		payments: payments.map(row => ({
 			atMs: row.createdAt.getTime(),
