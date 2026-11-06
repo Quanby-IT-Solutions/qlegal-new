@@ -22,8 +22,10 @@ import { CancelAppointmentDialog } from "./cancel-appointment-dialog"
 export function ClientCancelAppointmentButton({
 	appointment,
 	appearance = "default",
+	onCancelled,
 }: {
 	appointment: Appointment
+	onCancelled?: () => void
 	/** Compact red action used in the client transactions table. */
 	appearance?: "default" | "row"
 }) {
@@ -44,6 +46,7 @@ export function ClientCancelAppointmentButton({
 			})
 			toast.success("Appointment cancelled")
 			setOpen(false)
+			onCancelled?.()
 		} catch (err) {
 			toast.error(getOrpcMutationErrorMessage(err, "Could not cancel appointment"))
 		}

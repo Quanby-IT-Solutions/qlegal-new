@@ -68,6 +68,9 @@ import {
 import {
 	computePostpaidStatementAmounts,
 	isLegacyNetOnlyPostpaidStatement,
+	priorPeriodCarryoverView,
+	withPriorPeriodCarryover,
+	type PriorPeriodCarryoverView,
 } from "./lib/postpaid-amount"
 import {
 	buildPostpaidInvoiceCsvExport,
@@ -122,6 +125,7 @@ export type PostpaidStatementView = {
 	paidAt: string | null
 	settledAt: string | null
 	createdAt: string
+	priorPeriodCarryover?: PriorPeriodCarryoverView | null
 }
 
 type PostpaidBankPaymentLog = {
@@ -197,6 +201,7 @@ function toStatementView(row: StatementRow): PostpaidStatementView {
 		paidAt: iso(row.paidAt),
 		settledAt: iso(row.settledAt),
 		createdAt: row.createdAt.toISOString(),
+		priorPeriodCarryover: priorPeriodCarryoverView(row.metadata),
 	}
 }
 
@@ -424,7 +429,10 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			await atomicMoveUnbilledToStatement(tx, { userId, workspaceSubOrgId, tokens, now })
 
 			const usageTokens = statement.usageTokens + tokens
-			const amounts = computePostpaidStatementAmounts(usageTokens)
+			const amounts = withPriorPeriodCarryover(
+				computePostpaidStatementAmounts(usageTokens),
+				statement.metadata
+			)
 			await tx
 				.update(postpaidStatements)
 				.set({
@@ -457,7 +465,10 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 	 */
 	async issueStatement(statement: StatementRow, now = new Date()): Promise<boolean> {
 		if (statement.status !== "pending_issue" || statement.usageTokens <= 0) return false
-		const amounts = computePostpaidStatementAmounts(statement.usageTokens)
+		const amounts = withPriorPeriodCarryover(
+			computePostpaidStatementAmounts(statement.usageTokens),
+			statement.metadata
+		)
 		const dueAt = postpaidDueAt(now, env.POSTPAID_GRACE_DAYS)
 		const statementPayOn = await isPostpaidStatementPaymentEnabled()
 
@@ -1491,7 +1502,10 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 	 */
 	private async ensureStatementVat(statement: StatementRow): Promise<StatementRow> {
 		if (!isLegacyNetOnlyPostpaidStatement(statement)) return statement
-		const amounts = computePostpaidStatementAmounts(statement.usageTokens)
+		const amounts = withPriorPeriodCarryover(
+			computePostpaidStatementAmounts(statement.usageTokens),
+			statement.metadata
+		)
 		const now = new Date()
 		const [updated] = await db
 			.update(postpaidStatements)

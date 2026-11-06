@@ -45,6 +45,20 @@ export const PostpaidStatementSchema = z.object({
 	paidAt: z.string().nullable(),
 	settledAt: z.string().nullable(),
 	createdAt: z.string(),
+	/**
+	 * Pesos carried from a prior open statement (e.g. unpaid VAT shortfall after a
+	 * partial bank payment). Shown on View usage so the ENP sees why the total is higher.
+	 */
+	priorPeriodCarryover: z
+		.object({
+			amountPhp: z.number().int().positive(),
+			note: z.string().nullable(),
+			period: z.string().nullable(),
+			fromStatementId: z.string().nullable(),
+			bankReferenceNo: z.string().nullable(),
+		})
+		.nullable()
+		.optional(),
 })
 
 export const PostpaidReloadRequestStatusEnum = z.enum([

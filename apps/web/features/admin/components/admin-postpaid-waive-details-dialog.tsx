@@ -8,13 +8,13 @@ import type { AdminPostpaidWaiveRequestDetail } from "@repo/contracts"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import {
-	Sheet,
-	SheetContent,
-	SheetDescription,
-	SheetFooter,
-	SheetHeader,
-	SheetTitle,
-} from "@/core/components/ui/sheet"
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+} from "@/core/components/ui/dialog"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import {
 	Table,
@@ -288,8 +288,8 @@ function DetailBody({ detail }: { detail: AdminPostpaidWaiveRequestDetail }) {
 	)
 }
 
-/** Right-side drawer for one waive request with its session context. */
-export function AdminPostpaidWaiveDetailsDrawer({
+/** Centered dialog for one waive request with its session context. */
+export function AdminPostpaidWaiveDetailsDialog({
 	requestId,
 	onClose,
 	onDecide,
@@ -309,28 +309,25 @@ export function AdminPostpaidWaiveDetailsDrawer({
 	const isPending = detail?.request.status === "pending"
 
 	return (
-		<Sheet
+		<Dialog
 			open={requestId !== null}
 			disablePointerDismissal={false}
 			onOpenChange={open => {
 				if (!open) onClose()
 			}}
 		>
-			<SheetContent
-				side="right"
-				className="w-full gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[540px]"
-			>
-				<SheetHeader className="border-b pr-12">
+			<DialogContent className="flex max-h-[90vh] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+				<DialogHeader className="shrink-0 border-b p-4 pr-12">
 					<div className="flex items-center gap-2">
-						<SheetTitle>Waive request</SheetTitle>
+						<DialogTitle>Waive request</DialogTitle>
 						{badge ? <Badge variant={badge.variant}>{badge.label}</Badge> : null}
 					</div>
 					{detail ? (
-						<SheetDescription>{detail.reviewSummary}</SheetDescription>
+						<DialogDescription>{detail.reviewSummary}</DialogDescription>
 					) : detailQ.isError ? null : (
 						<Skeleton className="h-4 w-64" />
 					)}
-				</SheetHeader>
+				</DialogHeader>
 				<div className="min-h-0 flex-1 overflow-y-auto p-4">
 					{detailQ.isError ? (
 						<PostpaidListError
@@ -343,7 +340,7 @@ export function AdminPostpaidWaiveDetailsDrawer({
 						<DetailSkeleton />
 					)}
 				</div>
-				<SheetFooter className="bg-popover sticky bottom-0 flex-row justify-end border-t">
+				<DialogFooter className="bg-popover mx-0 mb-0 w-full shrink-0 flex-row justify-end rounded-none border-t">
 					{detail && isPending ? (
 						<>
 							<Button
@@ -363,8 +360,8 @@ export function AdminPostpaidWaiveDetailsDrawer({
 							Close
 						</Button>
 					)}
-				</SheetFooter>
-			</SheetContent>
-		</Sheet>
+				</DialogFooter>
+			</DialogContent>
+		</Dialog>
 	)
 }

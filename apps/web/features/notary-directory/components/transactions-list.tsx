@@ -385,6 +385,7 @@ function TransactionRow({
 					</Button>
 					{appointment.status === "ended" ? (
 						<AppointmentPaymentReceiptDisclosure
+							isConsultation={appointment.appointmentPurpose === "consultation"}
 							appointmentId={appointment.id}
 							appointmentTitle={appointment.title}
 							status={appointment.status}

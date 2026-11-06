@@ -223,6 +223,7 @@ function TransactionDetailsBody({
 					<section className="space-y-3">
 						<h3 className="text-sm font-semibold">Receipt</h3>
 						<AppointmentPaymentReceiptDisclosure
+							isConsultation={appointment.appointmentPurpose === "consultation"}
 							appointmentId={appointment.id}
 							appointmentTitle={appointment.title}
 							status={appointment.status}

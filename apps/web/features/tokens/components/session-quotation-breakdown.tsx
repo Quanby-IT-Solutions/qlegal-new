@@ -55,6 +55,8 @@ export function SessionQuotationBreakdown({
 	qreditLines,
 	qreditsConsumed,
 	notarialFeePhp,
+	inclusiveNotarialFeePhp = notarialFeePhp,
+	edstFeePhp = 0,
 	signerCountLabel,
 	isLoading,
 	isError,
@@ -74,6 +76,10 @@ export function SessionQuotationBreakdown({
 	qreditLines: SessionQuotationBreakdownLine[]
 	qreditsConsumed: number
 	notarialFeePhp: number
+	/** All inclusive quoted fees; sumQuotedEdstPhp has already resolved per-document amounts. */
+	inclusiveNotarialFeePhp?: number
+	/** eDST already included in the fee; displayed separately without changing any totals. */
+	edstFeePhp?: number
 	/** e.g. "3 signers for this session (including you and the principal)." */
 	signerCountLabel?: string | null
 	isLoading?: boolean
@@ -106,7 +112,7 @@ export function SessionQuotationBreakdown({
 
 	const facilityPhp = Math.max(0, Math.floor(onlineFacilityFeePhp))
 	const peso = computeQuotationPesoPreview({
-		notarialFeePhp,
+		notarialFeePhp: inclusiveNotarialFeePhp,
 		qreditsConsumed,
 		onlineFacilityFeePhp: facilityPhp,
 		vatApplicable: showVat,
@@ -191,9 +197,12 @@ export function SessionQuotationBreakdown({
 				<div className="space-y-2">
 					<PesoRow
 						// There is no notarial act in a consultation; the fee is for the session.
-						label={isConsultation ? "Consultation fee" : "ENP notarial act fee"}
-						amountPhp={peso.notarialFeePhp}
+						label={isConsultation ? "ENP Consultation Fee" : "ENP notarial act fee"}
+						amountPhp={notarialFeePhp}
 					/>
+					{edstFeePhp > 0 ? (
+						<PesoRow label="Electronic Documentary Stamp Tax (eDST)" amountPhp={edstFeePhp} />
+					) : null}
 					<PesoRow
 						label={isClient ? "Platform fee" : `Qredits consumed (${peso.qreditsConsumed})`}
 						amountPhp={peso.qreditsFeePhp}

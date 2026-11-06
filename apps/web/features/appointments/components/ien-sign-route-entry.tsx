@@ -57,6 +57,7 @@ import {
 	IEN_ATTESTATION_TEXTS,
 } from "@/features/appointments/lib/ien-attestation-texts"
 import { principalsHaveCompletedSigning } from "@/features/appointments/lib/ien-witness-principal-gate"
+import { isAppointmentTerminalForIenResume } from "../lib/ien-session-cancel-guards"
 import {
 	buildIenSignHref,
 	resolveDefaultIenSignDocumentFileId,
@@ -732,6 +733,28 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 						onClick={() => router.push(`/appointments/${appointmentId}/meeting` as Route)}
 					>
 						Back to meeting
+					</Button>
+				</CardContent>
+			</Card>
+		)
+	}
+
+	if (apt && isAppointmentTerminalForIenResume(apt.status)) {
+		return (
+			<Card className="mx-auto max-w-lg">
+				<CardHeader>
+					<CardTitle className="text-base">Session cancelled</CardTitle>
+					<CardDescription>
+						This appointment was cancelled, so the IEN signing session is no longer available.
+					</CardDescription>
+				</CardHeader>
+				<CardContent>
+					<Button
+						variant="outline"
+						className="w-full"
+						onClick={() => router.push("/appointments" as Route)}
+					>
+						Back to appointments
 					</Button>
 				</CardContent>
 			</Card>

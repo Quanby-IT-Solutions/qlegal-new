@@ -24,6 +24,66 @@ export function computePostpaidStatementAmounts(usageTokens: number): {
 	}
 }
 
+/**
+ * Pesos carried from a prior open statement (e.g. unpaid VAT shortfall after a partial
+ * bank payment). Stored on `metadata.priorPeriodCarryover.amountPhp` so usage recompute
+ * does not drop the adjustment.
+ */
+export function priorPeriodCarryoverPhp(
+	metadata: Record<string, unknown> | null | undefined
+): number {
+	const raw = metadata?.priorPeriodCarryover
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return 0
+	const amount = Number((raw as { amountPhp?: unknown }).amountPhp)
+	if (!Number.isFinite(amount)) return 0
+	return Math.max(0, Math.floor(amount))
+}
+
+/** Add stamped prior-period carryover pesos onto usage-based statement amounts. */
+export function withPriorPeriodCarryover(
+	amounts: { subtotalPhp: number; vatPhp: number; amountPhp: number },
+	metadata: Record<string, unknown> | null | undefined
+): { subtotalPhp: number; vatPhp: number; amountPhp: number } {
+	const carry = priorPeriodCarryoverPhp(metadata)
+	if (carry <= 0) return amounts
+	return {
+		...amounts,
+		amountPhp: amounts.amountPhp + carry,
+	}
+}
+
+export type PriorPeriodCarryoverView = {
+	amountPhp: number
+	note: string | null
+	period: string | null
+	fromStatementId: string | null
+	bankReferenceNo: string | null
+}
+
+/** Shape `metadata.priorPeriodCarryover` for API / ENP usage views. */
+export function priorPeriodCarryoverView(
+	metadata: Record<string, unknown> | null | undefined
+): PriorPeriodCarryoverView | null {
+	const amountPhp = priorPeriodCarryoverPhp(metadata)
+	if (amountPhp <= 0) return null
+	const raw = metadata?.priorPeriodCarryover
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null
+	const row = raw as Record<string, unknown>
+	return {
+		amountPhp,
+		note: typeof row.note === "string" && row.note.trim() ? row.note.trim() : null,
+		period: typeof row.period === "string" && row.period.trim() ? row.period.trim() : null,
+		fromStatementId:
+			typeof row.fromStatementId === "string" && row.fromStatementId.trim()
+				? row.fromStatementId.trim()
+				: null,
+		bankReferenceNo:
+			typeof row.bankReferenceNo === "string" && row.bankReferenceNo.trim()
+				? row.bankReferenceNo.trim()
+				: null,
+	}
+}
+
 const OPEN_LEGACY_VAT_STATUSES = new Set(["pending_issue", "issued", "overdue"])
 
 /**

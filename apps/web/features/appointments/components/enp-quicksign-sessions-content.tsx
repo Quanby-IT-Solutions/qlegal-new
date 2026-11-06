@@ -1,5 +1,6 @@
 "use client"
 
+import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -11,7 +12,9 @@ import type { QuicksignProject } from "@repo/contracts"
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
+import { useCancelAppointmentMutation } from "@/features/appointments/api/appointments.hooks"
 import {
 	useCancelInPersonQuicksignSessionMutation,
 	useInPersonQuicksignSessionsQuery,
@@ -23,6 +26,8 @@ import {
 	quicksignWizardStepLabel,
 } from "@/features/quicksign/lib/quicksign-session"
 import { env } from "@/env"
+
+import { DeclineDialog } from "./decline-dialog"
 
 function projectIsFinished(project: QuicksignProject): boolean {
 	if (project.status === "completed" || project.signingComplete === true || project.completedAt) {
@@ -60,7 +65,9 @@ function signerStatusLabel(signed: boolean): string {
 export function EnpQuicksignSessionsContent() {
 	const router = useRouter()
 	const sessionsQ = useInPersonQuicksignSessionsQuery()
-	const cancelSession = useCancelInPersonQuicksignSessionMutation()
+	const cancelAppointment = useCancelAppointmentMutation()
+	const cancelProject = useCancelInPersonQuicksignSessionMutation()
+	const [cancelTarget, setCancelTarget] = React.useState<QuicksignProject | null>(null)
 	const projects = sortSessions((sessionsQ.data as QuicksignProject[] | undefined) ?? [])
 
 	function handleResume(project: QuicksignProject) {
@@ -68,17 +75,20 @@ export function EnpQuicksignSessionsContent() {
 		router.push("/ien-session" as Route)
 	}
 
-	async function handleDelete(project: QuicksignProject) {
-		if (projectIsFinished(project) || cancelSession.isPending) return
-		const confirmed = window.confirm(
-			`Delete "${project.title}"? This in-person session has not been notarized.`
-		)
-		if (!confirmed) return
+	async function handleCancelConfirm(payload: { reason: string; reasonCode: string }) {
+		const appointmentId = cancelTarget?.cancellationAppointmentId ?? cancelTarget?.appointmentId
+		if (!cancelTarget) return
 		try {
-			await cancelSession.mutateAsync(project.id)
-			toast.success("In-person session deleted")
+			if (appointmentId) {
+				await cancelAppointment.mutateAsync({ id: appointmentId, ...payload })
+			} else {
+				await cancelProject.mutateAsync({ id: cancelTarget.id, ...payload })
+			}
+			toast.success(appointmentId ? "Appointment cancelled" : "Session cancelled")
+			setCancelTarget(null)
+			await sessionsQ.refetch()
 		} catch (error) {
-			toast.error(error instanceof Error ? error.message : "Could not delete this session")
+			toast.error(getOrpcMutationErrorMessage(error, "Could not cancel appointment"))
 		}
 	}
 
@@ -115,6 +125,8 @@ export function EnpQuicksignSessionsContent() {
 					const notary = project.signatories.find(s => s.role === "notary")
 					const principalSigned = Boolean(principal?.signedAt)
 					const notarySigned = Boolean(notary?.signedAt)
+					const canCancel =
+						!finished && project.status !== "cancelled" && project.status !== "expired"
 					return (
 						<Card key={project.id}>
 							<CardContent className="space-y-3 py-4">
@@ -150,23 +162,37 @@ export function EnpQuicksignSessionsContent() {
 									<Button type="button" size="sm" onClick={() => handleResume(project)}>
 										{finished ? "View session" : "Resume session"}
 									</Button>
-									{finished ? null : (
+									{canCancel ? (
 										<Button
 											type="button"
 											size="sm"
-											variant="outline"
-											disabled={cancelSession.isPending}
-											onClick={() => void handleDelete(project)}
+											variant="destructive"
+											disabled={cancelAppointment.isPending || cancelProject.isPending}
+											onClick={() => setCancelTarget(project)}
 										>
-											Delete
+											Cancel
 										</Button>
-									)}
+									) : null}
 								</div>
 							</CardContent>
 						</Card>
 					)
 				})
 			)}
+
+			<DeclineDialog
+				open={cancelTarget !== null}
+				onOpenChange={open => {
+					if (!open) setCancelTarget(null)
+				}}
+				appointmentTitle={cancelTarget?.title}
+				onConfirm={payload => void handleCancelConfirm(payload)}
+				cancelMode
+				sessionOnly={
+					cancelTarget !== null &&
+					!(cancelTarget.cancellationAppointmentId ?? cancelTarget.appointmentId)
+				}
+			/>
 		</div>
 	)
 }

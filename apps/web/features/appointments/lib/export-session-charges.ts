@@ -17,6 +17,7 @@ export interface SessionChargesLineItem {
 export interface SessionChargesExportInput {
 	appointmentId: string
 	appointmentTitle?: string
+	isConsultation?: boolean
 	lineItems: SessionChargesLineItem[]
 	breakdown?: MeetingFeeBreakdown
 	/** TLPE brand label used for payment (e.g. Visa, GCash, QR Ph). */
@@ -72,19 +73,21 @@ export function canDownloadSessionChargesReceipt(
 
 function breakdownExportRows(
 	breakdown: MeetingFeeBreakdown,
-	extensionFeePhp = 0
+	extensionFeePhp = 0,
+	isConsultation = false
 ): [string, number][] {
+	const enpFeeLabel = isConsultation ? "ENP Consultation Fee" : "ENP notarial act fee"
 	const extra = Math.max(0, Math.floor(extensionFeePhp))
 	const platformFee = Math.max(0, breakdown.qreditsFeePhp - extra)
 	const rows: [string, number][] = [
-		["ENP notarial act fee", breakdown.notarialFeePhp],
+		[enpFeeLabel, breakdown.notarialFeePhp],
 		["Platform fee", platformFee],
 	]
 	if (extra > 0) rows.push(["Extra meeting time", extra])
 	rows.push(["Processing fee", breakdown.processingFeePhp], ["VAT (12%)", breakdown.vatPhp])
 	const visible = rows.filter(([, amount]) => amount > 0)
 	if (visible.length > 0) return visible
-	return [["ENP notarial act fee (billing arrangement)", breakdown.notarialFeePhp]]
+	return [[`${enpFeeLabel} (billing arrangement)`, breakdown.notarialFeePhp]]
 }
 
 export function buildSessionChargesExportInput(
@@ -92,7 +95,11 @@ export function buildSessionChargesExportInput(
 	appointmentTitle: string | undefined,
 	attachments: AppointmentAttachment[],
 	paymentStatus: MeetingPaymentStatus | null | undefined,
-	options?: { allowZeroTotal?: boolean; billingArrangementFeePhp?: number | null }
+	options?: {
+		allowZeroTotal?: boolean
+		billingArrangementFeePhp?: number | null
+		isConsultation?: boolean
+	}
 ): SessionChargesExportInput | null {
 	if (!canDownloadSessionChargesReceipt(paymentStatus, options)) return null
 	const billingArrangementFeePhp =
@@ -116,6 +123,7 @@ export function buildSessionChargesExportInput(
 	return {
 		appointmentId,
 		appointmentTitle,
+		isConsultation: options?.isConsultation,
 		lineItems: lineItemsFromAttachments(attachments),
 		breakdown: paymentStatus?.breakdown,
 		paymentOption:
@@ -559,7 +567,7 @@ export async function buildSessionChargesReceiptPdf(
 		y -= RECEIPT_LINE + 4
 
 		const b = input.breakdown
-		const summaryRows = breakdownExportRows(b, extensionFeePhp)
+		const summaryRows = breakdownExportRows(b, extensionFeePhp, input.isConsultation)
 		for (const [label, amount] of summaryRows) {
 			drawReceiptAmountRow(page, regular, bold, label, amount, y, layout, {
 				mutedLabel: true,
@@ -620,9 +628,18 @@ export async function buildSessionChargesReceiptPdf(
 			y -= 6
 			drawReceiptDivider(page, y, RECEIPT_PAGE_WIDTH, margin)
 			y -= 16
-			drawReceiptAmountRow(page, regular, bold, "Subtotal (notarial)", docTotal, y, layout, {
-				boldLabel: true,
-			})
+			drawReceiptAmountRow(
+				page,
+				regular,
+				bold,
+				input.isConsultation ? "Subtotal (consultation)" : "Subtotal (notarial)",
+				docTotal,
+				y,
+				layout,
+				{
+					boldLabel: true,
+				}
+			)
 			y -= RECEIPT_LINE
 		}
 	}
@@ -634,7 +651,9 @@ export async function buildSessionChargesReceiptPdf(
 	const footerLines = [
 		`Thank you for using ${brand.shortName}.`,
 		"This receipt summarizes session charges for your",
-		"notarization appointment. Keep for your records.",
+		input.isConsultation
+			? "consultation appointment. Keep for your records."
+			: "notarization appointment. Keep for your records.",
 	]
 	for (const line of footerLines) {
 		drawReceiptCentered(page, regular, line, y, RECEIPT_FONT_XS, RECEIPT_PAGE_WIDTH, RECEIPT_MUTED)
@@ -783,7 +802,11 @@ export function buildSessionChargesCsv(input: SessionChargesExportInput): string
 			`Settled on,${escapeCsvField(formatSettlementDateLabel(input.settledAt) ?? input.settledAt)}`
 		)
 	}
-	rows.push(`Generated at,${escapeCsvField(generatedAt)}`, "", "Document,Notarial fee (PHP)")
+	rows.push(
+		`Generated at,${escapeCsvField(generatedAt)}`,
+		"",
+		input.isConsultation ? "Document,Consultation fee (PHP)" : "Document,Notarial fee (PHP)"
+	)
 
 	for (const item of input.lineItems) {
 		const fee =
@@ -795,7 +818,7 @@ export function buildSessionChargesCsv(input: SessionChargesExportInput): string
 
 	if (input.breakdown) {
 		const b = input.breakdown
-		const summaryRows = breakdownExportRows(b, input.extensionFeePhp ?? 0)
+		const summaryRows = breakdownExportRows(b, input.extensionFeePhp ?? 0, input.isConsultation)
 		rows.push(
 			"",
 			"Fee breakdown",

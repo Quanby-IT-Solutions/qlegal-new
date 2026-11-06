@@ -990,6 +990,7 @@ function RowActions({
 			) : null}
 			{completed && row.appointment ? (
 				<AppointmentPaymentReceiptDisclosure
+					isConsultation={row.appointment.appointmentPurpose === "consultation"}
 					appointmentId={row.appointment.id}
 					appointmentTitle={row.appointment.title}
 					status={row.appointment.status}

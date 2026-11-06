@@ -289,6 +289,7 @@ export function ClientAppointmentCard({
 
 	const receiptDisclosure = showReceipt ? (
 		<AppointmentPaymentReceiptDisclosure
+			isConsultation={a.appointmentPurpose === "consultation"}
 			appointmentId={a.id}
 			appointmentTitle={a.title}
 			status={a.status}

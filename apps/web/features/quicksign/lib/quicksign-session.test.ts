@@ -206,6 +206,44 @@ describe("primeQuicksignProjectResume", () => {
 		expect(persisted?.sessionMode).toBe("in_person")
 		expect(isIenQuicksignSessionPending()).toBe(true)
 	})
+
+	it("drops stale cancelled project state and review bootstrap before a new Resume (QA stale resume)", () => {
+		sessionStorage.setItem(
+			"qlegal-review-quicksign-bootstrap",
+			JSON.stringify({
+				quicksignProjectId: "ien-cancel-project-active",
+				queue: { reviewRequestId: "review-active" },
+				fromReview: true,
+			})
+		)
+		primeQuicksignProjectResume("ien-cancel-project-active", { ienFromReview: true })
+		sessionStorage.setItem(
+			"qlegal-quicksign-wizard-session:v2",
+			JSON.stringify({
+				...JSON.parse(sessionStorage.getItem("qlegal-quicksign-wizard-session:v2") ?? "{}"),
+				appointmentId: "ien-cancel-apt-active",
+				step: "sign",
+			})
+		)
+
+		primeQuicksignProjectResume("ien-cancel-list-project-paid", { ienFromReview: true })
+
+		const persisted = loadPersistedQuicksignSession()
+		expect(persisted?.projectId).toBe("ien-cancel-list-project-paid")
+		expect(persisted?.appointmentId).toBeUndefined()
+		expect(sessionStorage.getItem("qlegal-review-quicksign-bootstrap")).toBeNull()
+	})
+
+	it("keeps the review bootstrap when resuming that same project", () => {
+		const bootstrap = {
+			quicksignProjectId: "p1",
+			queue: { reviewRequestId: "r1" },
+			fromReview: true,
+		}
+		sessionStorage.setItem("qlegal-review-quicksign-bootstrap", JSON.stringify(bootstrap))
+		primeQuicksignProjectResume("p1", { ienFromReview: true })
+		expect(sessionStorage.getItem("qlegal-review-quicksign-bootstrap")).not.toBeNull()
+	})
 })
 
 describe("isIenQuicksignSessionPending", () => {

@@ -629,6 +629,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 							) : null}
 							{appointment.status === "ended" ? (
 								<AppointmentPaymentReceiptDisclosure
+									isConsultation={appointment.appointmentPurpose === "consultation"}
 									appointmentId={appointment.id}
 									appointmentTitle={appointment.title}
 									status={appointment.status}
