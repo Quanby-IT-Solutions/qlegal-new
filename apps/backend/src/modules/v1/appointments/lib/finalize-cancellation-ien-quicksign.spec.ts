@@ -25,4 +25,17 @@ describe("finalizeCancellation IEN quicksign linkage", () => {
 		expect(body).toMatch(/inArray\(quicksignProjects\.id, reviewProjects\)/)
 		expect(body).toMatch(/ne\(quicksignProjects\.status, "completed"\)/)
 	})
+	it("closes the approved IEN review so /appointments stops offering Open IEN session", () => {
+		const body = source.slice(
+			source.indexOf("private async finalizeCancellation("),
+			source.indexOf("/** Paid/confirmed", source.indexOf("private async finalizeCancellation("))
+		)
+		expect(body).toMatch(
+			/cancelIenReviewRequestsForProjects\(\s*cancelledQuicksign\.map\(project => project\.id\),\s*\{ reason, now, appointmentId: row\.id \}/
+		)
+		// Must run before file links are cleared, or file-linked reviews are not found.
+		expect(body.indexOf("cancelIenReviewRequestsForProjects(")).toBeLessThan(
+			body.indexOf("set({ quicksignProjectId: null })")
+		)
+	})
 })

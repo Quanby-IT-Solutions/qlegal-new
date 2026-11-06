@@ -39,6 +39,7 @@ import {
 } from "@/core/lib/tlpe-transaction-id"
 import { orpc, orpcClient } from "@/services/orpc/client"
 import { subscribeQlegalEvent, useQlegalSocketConnected } from "@/services/ws/ws-client"
+import { refreshQueriesAfterIenCancel } from "@/features/quicksign/lib/refresh-after-ien-cancel"
 import { useRefetchOnSocketReconnect } from "@/features/realtime/hooks/use-refetch-on-socket-reconnect"
 import { shouldApplyRealtimeEvent } from "@/features/realtime/lib/realtime-event-guard"
 
@@ -538,9 +539,9 @@ export function useCancelAppointmentMutation() {
 			(orpcClient as any).appointment.cancelAppointment(input),
 		onSuccess: async () => {
 			await Promise.all([
-				queryClient.invalidateQueries({ queryKey: api.appointment.key() }),
-				// IEN QuickSign sessions share this cancel path; drop cancelled cards from Resume.
-				queryClient.invalidateQueries({ queryKey: api.quicksign.key() }),
+				// IEN QuickSign sessions share this cancel path: drop cancelled project detail
+				// (GET would 409), refresh Resume list and close the approved review card.
+				refreshQueriesAfterIenCancel(queryClient),
 				queryClient.invalidateQueries({
 					queryKey: api.appointment.listPendingPrincipalIenQuicksign.key(),
 				}),

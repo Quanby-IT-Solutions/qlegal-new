@@ -5,6 +5,8 @@ import type { CreateQuicksignProject, EnpDocumentType, SigningMode } from "@repo
 import { orpc, orpcClient } from "@/services/orpc/client"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
+import { refreshQueriesAfterIenCancel } from "../lib/refresh-after-ien-cancel"
+
 type QuicksignAddSignerInput = {
 	id: string
 	firstName: string
@@ -60,10 +62,7 @@ export function useCancelInPersonQuicksignSessionMutation() {
 				status: "cancelled"
 			}>,
 		onSuccess: async () => {
-			await queryClient.invalidateQueries({
-				queryKey: api.quicksign.listInPersonSessions.key(),
-			})
-			await queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
+			await refreshQueriesAfterIenCancel(queryClient)
 		},
 	})
 }
@@ -78,6 +77,8 @@ export function useQuicksignProjectQuery(
 		staleTime: 15 * 1000,
 		refetchInterval: query => {
 			if (!projectId) return false
+			// A cancelled project answers 409; polling it again only spams the console.
+			if (isConflictError(query.state.error)) return false
 			if (typeof document !== "undefined" && document.visibilityState === "hidden") return false
 			const data = query.state.data as
 				| { signingComplete?: boolean; notarizedPdfReady?: boolean }
@@ -88,6 +89,7 @@ export function useQuicksignProjectQuery(
 			return 15_000
 		},
 		refetchIntervalInBackground: false,
+		retry: (failureCount, error) => !isConflictError(error) && failureCount < 3,
 	})
 }
 
@@ -277,4 +279,9 @@ export function useFinalizeQuicksignMutation() {
 			})
 		},
 	})
+}
+
+function isConflictError(error: unknown): boolean {
+	const e = error as { code?: unknown; status?: unknown } | null | undefined
+	return e?.code === "CONFLICT" || e?.status === 409
 }
