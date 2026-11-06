@@ -16,6 +16,7 @@ import 'package:mobile/features/ops/domain/operational_state.dart';
 import 'package:mobile/features/ops/presentation/screens/feature_gate.dart';
 import 'package:mobile/features/messages/data/qchat.dart';
 import 'package:mobile/features/help/presentation/screens/help_route.dart';
+import 'package:mobile/features/help/presentation/screens/support_message_route.dart';
 import 'package:mobile/features/help/presentation/screens/messages_route.dart';
 import 'package:mobile/features/settings/domain/legal_document.dart';
 import 'package:mobile/features/settings/presentation/screens/profile_route.dart';
@@ -317,6 +318,10 @@ class AppRoutes {
 
   /// NAV-1 — the Help tab. SUP-1 owns the content.
   static const help = '/help';
+
+  /// The support message form on its own, open to anyone (MQA-13 V): the signed-out
+  /// help sheet's one working channel. Outside `/help`, which needs a session.
+  static const supportMessage = '/support/message';
 
   /// WN-260 — the Messages surface, at web's own address. A pushed route, not a fifth
   /// destination: Annex A-2 fixes the bar at four and DES-04 forbids inventing another.
@@ -1197,6 +1202,15 @@ GoRouter appRouter(Ref ref) {
           context,
           state,
           child: const RecoveryEmailRoute(),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.supportMessage,
+        name: AppRoutes.supportMessage,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: const SupportMessageRoute(),
         ),
       ),
       GoRoute(

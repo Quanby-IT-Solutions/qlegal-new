@@ -65,6 +65,10 @@ abstract final class RouteRules {
         at == AppRoutes.mfaOtp ||
         at == AppRoutes.recovery ||
         at == AppRoutes.recoveryEmail ||
+        // MQA-13 V: the support message form, reached *because* sign-in keeps failing
+        // (SF-29's banner, the signed-out help sheet). Guarding it sent that user to
+        // Welcome. Not in [isSignInRoute]: a signed-in user may use it too.
+        at == AppRoutes.supportMessage ||
         at.startsWith(AppRoutes.invitation);
   }
 

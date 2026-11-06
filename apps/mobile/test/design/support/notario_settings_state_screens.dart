@@ -51,6 +51,8 @@ import 'package:mobile/features/settings/presentation/screens/profile_screen.dar
 import 'package:mobile/features/settings/presentation/screens/settings_screen.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
+import 'package:mobile/features/help/data/support_tickets.dart';
+import 'package:mobile/features/help/presentation/screens/support_ticket_screen.dart';
 
 import 'notario_screen_entry.dart';
 import 'notario_shell_fixture.dart';
@@ -419,6 +421,19 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
         appointmentId: 'appointment-1',
         onBack: _noop,
       ),
+    ),
+  ),
+  // MQA-13 V: the support message form on its own route, reachable signed out. The
+  // form itself is frame 28; this is what a signed-out sender is left with: the reference.
+  _entry(
+    'support_message',
+    '78-support-message-sent-final.png',
+    (_) => SupportTicketScreen(
+      draft: const SupportTicketDraft(),
+      receipt: const SupportTicketReceipt(reference: '1042'),
+      onChanged: (SupportTicketDraft _) {},
+      onSend: _noop,
+      onBack: _noop,
     ),
   ),
 ];

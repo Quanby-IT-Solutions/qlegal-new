@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile/core/a11y/motion_policy.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/support/bottom_obstruction.dart';
 import 'package:mobile/core/support/support_context.dart';
 import 'package:mobile/core/support/support_controller.dart';
@@ -238,6 +239,9 @@ class _SupportScopeState extends ConsumerState<SupportScope> {
                       ),
                       onDial:
                           widget.dialler ?? ref.watch(supportDiallerProvider),
+                      // MQA-13 V: the sheet shows this only when there is no chat,
+                      // i.e. signed out, where it is the one channel that works.
+                      onLeaveMessage: _openMessageForm,
                     ),
             ),
           ),
@@ -302,6 +306,15 @@ class _SupportScopeState extends ConsumerState<SupportScope> {
 
   /// [opener] with this sheet closed first. The sheet is drawn above the Navigator, so a
   /// chat opened under it (the opening sheet, then the thread) would sit behind it.
+  /// Closes the sheet and opens the support message form (MQA-13 V).
+  ///
+  /// Through the router, because this scope sits above the Navigator (see
+  /// [SupportSheet.onDismiss]); the form's route needs no session.
+  void _openMessageForm() {
+    _close();
+    ref.read(appRouterProvider).push(AppRoutes.supportMessage);
+  }
+
   SupportChatOpener? _closingFirst(SupportChatOpener? opener) {
     if (opener == null) return null;
     return (SupportContext supportContext) {

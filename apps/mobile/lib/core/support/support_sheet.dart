@@ -36,9 +36,18 @@ class SupportSheet extends ConsumerWidget {
     required this.onDial,
     required this.isOffline,
     required this.onDismiss,
+    this.onLeaveMessage,
   });
 
   final SupportChatOpener? onOpenChat;
+
+  /// Opens the support message form, which needs no sign-in (MQA-13 V).
+  ///
+  /// Offered only when there is no chat: signed out, the sheet otherwise had nothing to
+  /// act on (no hotline while open item #9 is unanswered, chat needs a session), and the
+  /// user SF-29 shows it to is the one who cannot sign in. The server takes a message
+  /// without a session (`POST /tickets`) and answers with a reference.
+  final VoidCallback? onLeaveMessage;
   final SupportDialler onDial;
 
   /// NFR-OFF-04: offline changes what is said, never whether the number is dialable.
@@ -100,6 +109,20 @@ class SupportSheet extends ConsumerWidget {
                         '${context.l10n.supportChatTitle}. '
                         '${context.l10n.supportChatSubtitle}',
                     onTap: () => chat(supportContext),
+                  ),
+                  const SizedBox(height: AppSizing.minNeighbourSpacing),
+                ],
+
+                // MQA-13 V: signed out, a message is the channel that works.
+                if (chat == null && onLeaveMessage != null) ...<Widget>[
+                  QOptionTile(
+                    title: context.l10n.supTicketTitle,
+                    description: context.l10n.supTicketBody,
+                    icon: Icons.mail_outline,
+                    semanticLabel:
+                        '${context.l10n.supTicketTitle}. '
+                        '${context.l10n.supTicketBody}',
+                    onTap: onLeaveMessage!,
                   ),
                   const SizedBox(height: AppSizing.minNeighbourSpacing),
                 ],
