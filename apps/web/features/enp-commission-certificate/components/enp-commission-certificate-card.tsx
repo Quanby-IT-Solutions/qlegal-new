@@ -45,7 +45,10 @@ export function EnpCommissionCertificateCard({
 
 	const certificate = profile.enpCommissionCertificate
 	const status = certificate?.status ?? "none"
-	const isEnp = profile.accountRoleBadge === "enp" || profile.role === "enp"
+	// `profile.role` can remain `enp` while the account is still waiting for an
+	// approved commission certificate. The computed badge is the source of truth
+	// for whether the certificate is already approved and on file.
+	const isEnp = profile.accountRoleBadge === "enp"
 	// A rejected upload stays on file but must be replaceable.
 	const hasExistingCertificate =
 		(Boolean(certificate?.fileObjectId) && status !== "rejected") ||

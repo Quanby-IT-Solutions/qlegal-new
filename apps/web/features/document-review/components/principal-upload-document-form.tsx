@@ -30,6 +30,7 @@ import { manilaDateTimeLocalToIso } from "@/core/lib/manila-date-bounds"
 import { cn } from "@/core/lib/utils"
 import { useNotaryDirectoryQuery } from "@/features/appointments/api/appointments.hooks"
 import { EnpSessionPolicyNotice } from "@/features/appointments/components/quote-client-notice"
+import { RenRecordingPreferenceCheckbox } from "@/features/appointments/components/ren-recording-preference-checkbox"
 import { ConsultationDisclaimer } from "@/features/consultation/components/consultation-disclaimer"
 import { LegalExpertiseFieldsPicker } from "@/features/consultation/components/legal-expertise-fields-picker"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
@@ -268,6 +269,7 @@ export function PrincipalUploadDocumentForm({
 		React.useState<WizardClientAppearanceMode>("in_person")
 	const [hybridParticipants, setHybridParticipants] = React.useState<HybridParticipant[]>([])
 	const [note, setNote] = React.useState("")
+	const [clientRecordingRequested, setClientRecordingRequested] = React.useState(false)
 	const [uploadedDocs, setUploadedDocs] = React.useState<UploadedDocument[]>([])
 	const [docsUploading, setDocsUploading] = React.useState(false)
 	const [uploadLimitMb, setUploadLimitMb] = React.useState<DocumentUploadLimitMb>(
@@ -548,6 +550,8 @@ export function PrincipalUploadDocumentForm({
 				appointmentPurpose,
 				...(submitSessionMode === "hybrid" ? { clientAppearanceMode: submitAppearanceMode } : {}),
 				hybridParticipants: participantsToSend,
+				clientRecordingRequested:
+					appointmentPurpose === "notarization" ? clientRecordingRequested : false,
 				documentTypeIds: [],
 				enpId: targetEnpId ?? undefined,
 				enpClientInviteToken: lockedEnp?.inviteToken,
@@ -943,6 +947,14 @@ export function PrincipalUploadDocumentForm({
 							onChange={setSessionDurationMinutes}
 							documentCount={uploadedDocs.length}
 							disabled={createMutation.isPending}
+						/>
+						<RenRecordingPreferenceCheckbox
+							id="client-request-recording"
+							checked={clientRecordingRequested}
+							onCheckedChange={setClientRecordingRequested}
+							disabled={createMutation.isPending}
+							label="Request a recording of the meeting"
+							description="Your ENP will see this request before sending the quote and may turn recording off. Recording is available for remote or hybrid notarization meetings."
 						/>
 						<EnpSessionPolicyNotice enpName={enpDisplayName} enpPolicy={enpPolicy} />
 					</div>
