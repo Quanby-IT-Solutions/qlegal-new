@@ -297,6 +297,8 @@ class _SecurityNote extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
+    final TextScaler scaler = MediaQuery.textScalerOf(context);
+    final bool largeText = scaler.scale(1) >= 1.5;
     return Semantics(
       container: true,
       child: QCard(
@@ -304,31 +306,31 @@ class _SecurityNote extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            SizedBox.square(
-              // Scales with the text beside it, so the tile does not become a stamp next
-              // to four lines at 200%.
-              dimension: MediaQuery.textScalerOf(
-                context,
-              ).scale(AppSizing.minTouchTarget),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.surface,
-                  borderRadius: AppRadius.controlAll,
-                ),
-                child: Center(
-                  child: QIcon(QIcons.shieldCheck, size: AppSizing.iconMd),
+            // From 1.5x the tile and its rule are dropped (MQA-13 E), the same rule as
+            // the boxed field: at 200% on a 375-point phone they took about 40% of the
+            // card and left the note one or two words a line. Below 1.5x the tile
+            // scales with the text, so it does not become a stamp next to four lines.
+            if (!largeText) ...<Widget>[
+              SizedBox.square(
+                dimension: scaler.scale(AppSizing.minTouchTarget),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.surface,
+                    borderRadius: AppRadius.controlAll,
+                  ),
+                  child: Center(
+                    child: QIcon(QIcons.shieldCheck, size: AppSizing.iconMd),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            Container(
-              width: AppSizing.borderWidth,
-              height: MediaQuery.textScalerOf(
-                context,
-              ).scale(AppSizing.minTouchTarget),
-              color: theme.colorScheme.outlineVariant,
-            ),
-            const SizedBox(width: AppSpacing.sm),
+              const SizedBox(width: AppSpacing.sm),
+              Container(
+                width: AppSizing.borderWidth,
+                height: scaler.scale(AppSizing.minTouchTarget),
+                color: theme.colorScheme.outlineVariant,
+              ),
+              const SizedBox(width: AppSpacing.sm),
+            ],
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

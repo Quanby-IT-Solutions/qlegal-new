@@ -308,6 +308,7 @@ class _BoxedFieldState extends State<_BoxedField> {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final QTextField parent = widget.parent;
+    final bool largeText = MediaQuery.textScalerOf(context).scale(1) >= 1.5;
 
     final Color border = switch ((widget.hasError, _focused)) {
       (true, _) => theme.colorScheme.error,
@@ -336,27 +337,34 @@ class _BoxedFieldState extends State<_BoxedField> {
         ),
         child: Row(
           children: <Widget>[
-            SizedBox.square(
-              // Scales with the label beside it, so the tile does not shrink to a stamp
-              // next to a two-line field name at 200%.
-              dimension: MediaQuery.textScalerOf(
-                context,
-              ).scale(AppSizing.minTouchTarget),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.primaryContainer,
-                  borderRadius: AppRadius.controlAll,
-                ),
-                child: IconTheme.merge(
-                  data: IconThemeData(
-                    size: AppSizing.iconMd,
-                    color: theme.colorScheme.onPrimaryContainer,
+            // From 1.5x the tile is dropped (MQA-13 E): at 200% on a 375-point phone it
+            // took a third of the field and left about nine characters of a typed email
+            // in view. The label and input then take the full width, like the plain
+            // fields on sign-up. Below 1.5x it scales with the label beside it, so it
+            // does not shrink to a stamp next to a two-line field name.
+            if (!largeText) ...<Widget>[
+              SizedBox.square(
+                dimension: MediaQuery.textScalerOf(
+                  context,
+                ).scale(AppSizing.minTouchTarget),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.primaryContainer,
+                    borderRadius: AppRadius.controlAll,
                   ),
-                  child: Center(child: parent.leadingIcon),
+                  child: IconTheme.merge(
+                    data: IconThemeData(
+                      size: AppSizing.iconMd,
+                      color: theme.colorScheme.onPrimaryContainer,
+                    ),
+                    child: Center(child: parent.leadingIcon),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: AppSpacing.sm),
+              const SizedBox(width: AppSpacing.sm),
+            ] else
+              // The tile's own inset, kept so the label does not touch the border.
+              const SizedBox(width: AppSpacing.xs),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
