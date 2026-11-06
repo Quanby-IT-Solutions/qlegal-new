@@ -4,7 +4,6 @@ import type { Route } from "next"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { format } from "date-fns"
-import { toast } from "sonner"
 
 import type { QuicksignProject } from "@repo/contracts"
 
@@ -12,10 +11,7 @@ import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
 import { cn } from "@/core/lib/utils"
-import {
-	useCancelInPersonQuicksignSessionMutation,
-	useInPersonQuicksignSessionsQuery,
-} from "@/features/quicksign/api/quicksign.hooks"
+import { useInPersonQuicksignSessionsQuery } from "@/features/quicksign/api/quicksign.hooks"
 import { formatQuicksignProjectLabel } from "@/features/quicksign/lib/quicksign-error"
 import {
 	deriveWizardStepFromProject,
@@ -60,26 +56,11 @@ function signerStatusLabel(signed: boolean): string {
 export function EnpQuicksignSessionsContent() {
 	const router = useRouter()
 	const sessionsQ = useInPersonQuicksignSessionsQuery()
-	const cancelSession = useCancelInPersonQuicksignSessionMutation()
 	const projects = sortSessions((sessionsQ.data as QuicksignProject[] | undefined) ?? [])
 
 	function handleResume(project: QuicksignProject) {
 		primeQuicksignProjectResume(project.id, { ienFromReview: true })
 		router.push("/ien-session" as Route)
-	}
-
-	async function handleDelete(project: QuicksignProject) {
-		if (projectIsFinished(project) || cancelSession.isPending) return
-		const confirmed = window.confirm(
-			`Delete "${project.title}"? This in-person session has not been notarized.`
-		)
-		if (!confirmed) return
-		try {
-			await cancelSession.mutateAsync(project.id)
-			toast.success("In-person session deleted")
-		} catch (error) {
-			toast.error(error instanceof Error ? error.message : "Could not delete this session")
-		}
 	}
 
 	return (
@@ -150,17 +131,6 @@ export function EnpQuicksignSessionsContent() {
 									<Button type="button" size="sm" onClick={() => handleResume(project)}>
 										{finished ? "View session" : "Resume session"}
 									</Button>
-									{finished ? null : (
-										<Button
-											type="button"
-											size="sm"
-											variant="outline"
-											disabled={cancelSession.isPending}
-											onClick={() => void handleDelete(project)}
-										>
-											Delete
-										</Button>
-									)}
 								</div>
 							</CardContent>
 						</Card>
