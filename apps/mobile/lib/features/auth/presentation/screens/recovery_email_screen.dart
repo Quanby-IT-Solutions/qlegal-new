@@ -244,43 +244,76 @@ class _RecoveryEmailScreenState extends State<RecoveryEmailScreen> {
 
   Widget _sentBody(AppL10n l10n) {
     final ThemeData theme = Theme.of(context);
+    const EdgeInsets padding = EdgeInsets.fromLTRB(
+      AppSpacing.xl,
+      AppSpacing.sm,
+      AppSpacing.xl,
+      AppSpacing.xl,
+    );
+
+    // The primary action out of the sent state is **not** resend. A user whose link is
+    // simply late would tap it repeatedly and hit the throttle; the one who needs help
+    // is the one whose address was wrong, and only the other routes help them.
+    final Widget primary = QButton.primary(
+      label: l10n.recoverySentOtherWays,
+      onPressed: widget.onTryAnotherWay,
+      analyticsAction: 'recovery_try_another_way',
+    );
+    // Same defect the support chat's send button had: nulling `onPressed` leaves the
+    // control disabled with no reason given, which `QButton` asserts against (SF-08) —
+    // a red screen on the next build, on the screen someone reaches when they are
+    // already locked out. `isLoading` disables it *and* says why.
+    final Widget secondary = QButton.secondary(
+      label: l10n.recoverySentResend,
+      isLoading: _busy,
+      loadingLabel: l10n.shellLoadingLabel,
+      onPressed: () {
+        setState(() => _sent = false);
+        _send();
+      },
+      analyticsAction: 'recovery_resend_link',
+    );
+    final List<Widget> message = <Widget>[
+      Text(l10n.recoverySentTitle, style: theme.textTheme.headlineSmall),
+      const SizedBox(height: AppSpacing.sm),
+      Text(l10n.recoverySentBody(_sentTo), style: theme.textTheme.bodyLarge),
+      const SizedBox(height: AppSpacing.lg),
+      Text(l10n.recoverySentNotArrived, style: theme.textTheme.titleMedium),
+    ];
+
+    // **At large text this screen scrolls as one page** (MQA-13 H, Miguel 2026-11-06).
+    // Pinned, the buttons left the message a short window cut mid-line on a 375x667
+    // phone at 200%. This screen has no field and so no keyboard, which is the case
+    // SF-13's pin exists for; the deviation is this screen only, from 1.5x, and every
+    // other QFormLayout screen keeps its pinned action.
+    if (MediaQuery.textScalerOf(context).scale(1) >= 1.5) {
+      return SafeArea(
+        bottom: false,
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          // The help pill's gutter (`WN-097`), which QFormLayout would have reserved.
+          padding: padding.copyWith(
+            bottom: padding.bottom + MediaQuery.paddingOf(context).bottom,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              ...message,
+              const SizedBox(height: AppSpacing.lg),
+              primary,
+              const SizedBox(height: AppSpacing.sm),
+              secondary,
+            ],
+          ),
+        ),
+      );
+    }
 
     return QFormLayout(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.xl,
-        AppSpacing.sm,
-        AppSpacing.xl,
-        AppSpacing.xl,
-      ),
-      // The primary action out of the sent state is **not** resend. A user whose link is
-      // simply late would tap it repeatedly and hit the throttle; the one who needs help
-      // is the one whose address was wrong, and only the other routes help them.
-      primaryAction: QButton.primary(
-        label: l10n.recoverySentOtherWays,
-        onPressed: widget.onTryAnotherWay,
-        analyticsAction: 'recovery_try_another_way',
-      ),
-      // Same defect the support chat's send button had: nulling `onPressed` leaves the
-      // control disabled with no reason given, which `QButton` asserts against (SF-08) —
-      // a red screen on the next build, on the screen someone reaches when they are
-      // already locked out. `isLoading` disables it *and* says why.
-      secondaryAction: QButton.secondary(
-        label: l10n.recoverySentResend,
-        isLoading: _busy,
-        loadingLabel: l10n.shellLoadingLabel,
-        onPressed: () {
-          setState(() => _sent = false);
-          _send();
-        },
-        analyticsAction: 'recovery_resend_link',
-      ),
-      children: <Widget>[
-        Text(l10n.recoverySentTitle, style: theme.textTheme.headlineSmall),
-        const SizedBox(height: AppSpacing.sm),
-        Text(l10n.recoverySentBody(_sentTo), style: theme.textTheme.bodyLarge),
-        const SizedBox(height: AppSpacing.lg),
-        Text(l10n.recoverySentNotArrived, style: theme.textTheme.titleMedium),
-      ],
+      padding: padding,
+      primaryAction: primary,
+      secondaryAction: secondary,
+      children: message,
     );
   }
 }

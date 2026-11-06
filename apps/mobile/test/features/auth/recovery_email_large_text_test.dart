@@ -75,4 +75,55 @@ void main() {
     expect(shield(), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  /// Sends the link and lands on "Check your email".
+  Future<void> sendLink(WidgetTester tester) async {
+    await tester.enterText(find.byType(TextField), 'juan@example.ph');
+    await tester.ensureVisible(find.text('Send reset link'));
+    await tester.tap(find.text('Send reset link'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Check your email'), findsOneWidget);
+  }
+
+  /// The scroll view a widget sits in.
+  ScrollableState scrollOf(WidgetTester tester, Finder finder) =>
+      tester.state<ScrollableState>(
+        find.ancestor(of: finder, matching: find.byType(Scrollable)).first,
+      );
+
+  testWidgets('at 100% "Check your email" keeps its buttons pinned', (
+    WidgetTester tester,
+  ) async {
+    await pump(tester, 1);
+    await sendLink(tester);
+    // Pinned: the buttons are not in the message's scroll view (their region has its
+    // own, for the 3.1x guard rail, which is a different one).
+    final ScrollableState page = scrollOf(
+      tester,
+      find.text('Check your email'),
+    );
+    expect(
+      scrollOf(tester, find.text('Try another way in')),
+      isNot(same(page)),
+    );
+  });
+
+  testWidgets(
+    'at 200% "Check your email" scrolls as one page, message and buttons together',
+    (WidgetTester tester) async {
+      // MQA-13 finding H (iOS simulator, 375x667, 2026-11-06): the message read through
+      // a short window cut mid-line above pinned buttons, with empty space below them.
+      // Miguel's call: on this screen, at large text, the whole page scrolls.
+      await pump(tester, 2);
+      await sendLink(tester);
+      final ScrollableState page = scrollOf(
+        tester,
+        find.text('Check your email'),
+      );
+      expect(scrollOf(tester, find.text('Try another way in')), same(page));
+      expect(scrollOf(tester, find.text('Send it again')), same(page));
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

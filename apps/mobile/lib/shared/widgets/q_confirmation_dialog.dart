@@ -29,6 +29,7 @@ class QConfirmationDialog extends StatelessWidget {
     required this.confirmLabel,
     required this.cancelLabel,
     this.isDestructive = true,
+    this.scrollActionsAtLargeText = false,
   }) : assert(title != '', 'SF-24: the confirmation names what is affected.'),
        assert(
          consequence != '',
@@ -54,6 +55,15 @@ class QConfirmationDialog extends StatelessWidget {
   /// and the consequence requirement do not relax.
   final bool isDestructive;
 
+  /// From 1.5x, scroll the buttons with the message instead of pinning them (MQA-13 H).
+  ///
+  /// **Off by default, on for sign-out only** (Miguel, 2026-11-06). Pinned, a long
+  /// message reads through a short window cut mid-line at 200% on a small phone; scrolled,
+  /// the confirm button can sit below the fold. For a destructive or in-session dialog
+  /// (End session, Delete account) the reachable button wins, and their tests hold it
+  /// in view at 200%. Sign-out is the reading case.
+  final bool scrollActionsAtLargeText;
+
   /// Shows the dialog and resolves to whether the user confirmed.
   ///
   /// Resolves `false` on a barrier tap, an Escape key or a system back gesture, so the
@@ -76,6 +86,7 @@ class QConfirmationDialog extends StatelessWidget {
     required String confirmLabel,
     required String cancelLabel,
     bool isDestructive = true,
+    bool scrollActionsAtLargeText = false,
   }) async {
     final bool? result = await showGeneralDialog<bool>(
       context: context,
@@ -114,6 +125,7 @@ class QConfirmationDialog extends StatelessWidget {
                 confirmLabel: confirmLabel,
                 cancelLabel: cancelLabel,
                 isDestructive: isDestructive,
+                scrollActionsAtLargeText: scrollActionsAtLargeText,
               ),
             ),
           ),
@@ -124,44 +136,65 @@ class QConfirmationDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
+    final Text message = Text(consequence, style: theme.textTheme.bodyMedium);
+
+    // The buttons are laid out by this widget, not by `actions`, because `actions`
+    // lays out horizontally and wraps unpredictably at 200% font scale — which is
+    // exactly where a mis-tap between "keep" and "delete" would happen (SF-03, SF-11).
+    final Widget buttons = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        // Safe option first (SF-24).
+        QButton.secondary(
+          label: cancelLabel,
+          onPressed: () => Navigator.of(context).pop(false),
+        ),
+        const SizedBox(height: AppSizing.destructiveNeighbourSpacing),
+        if (isDestructive)
+          QButton.destructive(
+            label: confirmLabel,
+            onPressed: () => Navigator.of(context).pop(true),
+          )
+        else
+          QButton.primary(
+            label: confirmLabel,
+            onPressed: () => Navigator.of(context).pop(true),
+          ),
+      ],
+    );
+
+    // **From 1.5x, where the caller asks, the buttons scroll with the message** (MQA-13
+    // H). `scrollable` scrolls the title and content but pins `actions`; see
+    // [scrollActionsAtLargeText]. Below 1.5x nothing changes.
+    if (scrollActionsAtLargeText &&
+        MediaQuery.textScalerOf(context).scale(1) >= 1.5) {
+      return AlertDialog(
+        scrollable: true,
+        title: Text(title),
+        content: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            message,
+            const SizedBox(height: AppSpacing.lg),
+            buttons,
+          ],
+        ),
+      );
+    }
 
     return AlertDialog(
       scrollable: true,
       title: Text(title),
-      content: Text(consequence, style: theme.textTheme.bodyMedium),
-      // The buttons are laid out by this widget, not by `actions`, because `actions`
-      // lays out horizontally and wraps unpredictably at 200% font scale — which is
-      // exactly where a mis-tap between "keep" and "delete" would happen (SF-03, SF-11).
+      content: message,
       actionsPadding: const EdgeInsets.fromLTRB(
         AppSpacing.xl,
         0,
         AppSpacing.xl,
         AppSpacing.xl,
       ),
-      actions: <Widget>[
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            // Safe option first (SF-24).
-            QButton.secondary(
-              label: cancelLabel,
-              onPressed: () => Navigator.of(context).pop(false),
-            ),
-            const SizedBox(height: AppSizing.destructiveNeighbourSpacing),
-            if (isDestructive)
-              QButton.destructive(
-                label: confirmLabel,
-                onPressed: () => Navigator.of(context).pop(true),
-              )
-            else
-              QButton.primary(
-                label: confirmLabel,
-                onPressed: () => Navigator.of(context).pop(true),
-              ),
-          ],
-        ),
-      ],
+      actions: <Widget>[buttons],
     );
   }
 }

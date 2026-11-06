@@ -33,6 +33,9 @@ Future<bool> confirmAndSignOut(BuildContext context, WidgetRef ref) async {
     consequence: l10n.setSignOutConfirmBody,
     confirmLabel: l10n.setSignOut,
     cancelLabel: l10n.commonCancel,
+    // A reading dialog, not a destructive one: at 200% the message scrolls whole with
+    // its buttons (MQA-13 H).
+    scrollActionsAtLargeText: true,
   );
   if (!confirmed) return false;
 
