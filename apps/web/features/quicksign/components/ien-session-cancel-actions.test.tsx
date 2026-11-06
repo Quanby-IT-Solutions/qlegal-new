@@ -58,7 +58,8 @@ describe("IEN session Cancel actions", () => {
 			)
 			expect(mocks.query).toHaveBeenCalledWith("review-apt")
 			await user.click(screen.getByRole("button", { name: "Cancel" }))
-			expect(screen.getByRole("heading", { name: /Cancel appointment/ })).toBeInTheDocument()
+			expect(screen.getByRole("heading", { name: /Confirm cancellation/ })).toBeInTheDocument()
+			expect(screen.getByRole("button", { name: "Confirm Cancellation" })).toBeDisabled()
 			expect(mocks.cancel).not.toHaveBeenCalled()
 		}
 	)
