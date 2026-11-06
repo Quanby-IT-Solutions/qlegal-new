@@ -81,7 +81,9 @@ export function AppointmentEnbSignRouteEntry({ appointmentId }: { appointmentId:
 
 	/** Open the acknowledgment as soon as pending entries are ready (email / Messages lander). */
 	React.useEffect(() => {
-		if (enbSigningStatus !== "active" || !hasPending || dismissedForLater || needsPresenceGate) {
+		const padOpen =
+			enbSigningStatus === "active" || (enbSigningStatus === "completed" && hasPending)
+		if (!padOpen || !hasPending || dismissedForLater || needsPresenceGate) {
 			return
 		}
 		setEnbModalOpen(true)
@@ -145,7 +147,7 @@ export function AppointmentEnbSignRouteEntry({ appointmentId }: { appointmentId:
 		)
 	}
 
-	if (enbSigningStatus === "active") {
+	if (enbSigningStatus === "active" || (enbSigningStatus === "completed" && hasPending)) {
 		// Pure live DocOnChain: nothing left to pad-sign. Mixed meetings can still have
 		// pending pre-signed ENB rows — fall through to the pad when hasPending.
 		if (ienLiveUsesDoconchainPrincipalSignature && !hasPending) {

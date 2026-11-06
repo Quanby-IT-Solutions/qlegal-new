@@ -38,7 +38,7 @@ function hasRecentUnsyncedAct(acts: RegistryAct[] | undefined): boolean {
 	const cutoff = Date.now() - SC_SYNC_POLL_WINDOW_MS
 	return (acts ?? []).some(
 		act =>
-			act.completionStatus === "completed" &&
+			(act.completionStatus === "completed" || act.completionStatus === "incomplete") &&
 			SC_UNSYNCED_STATUSES.has(act.scStatus) &&
 			new Date(act.createdAt).getTime() >= cutoff
 	)

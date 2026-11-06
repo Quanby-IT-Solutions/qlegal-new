@@ -640,9 +640,12 @@ export function AppointmentMeetingContent({
 	const attachmentsQ = useAppointmentAttachmentsQuery(appointmentId)
 	const enbSigningData = enbSigningQ.data as MeetingEnbSigningStatus | undefined
 	const enbSigningStatus = enbSigningData?.status ?? apt?.enbSigningStatus ?? "not_started"
-	const enbSigningComplete = enbSigningStatus === "completed"
-	const canEndSession = enbSigningData?.canEndSession ?? false
 	const myEnbPending = enbSigningData?.myPending ?? []
+	const enbPendingCount = enbSigningData?.pendingCount ?? 0
+	/** False "completed" with pad-needed rows still blocks ENB — treat as incomplete. */
+	const enbSigningComplete =
+		enbSigningStatus === "completed" && myEnbPending.length === 0 && enbPendingCount === 0
+	const canEndSession = enbSigningData?.canEndSession ?? false
 	const ienLiveUsesDoconchainPrincipalSignature =
 		enbSigningData?.ienLiveUsesDoconchainPrincipalSignature === true
 	/**
@@ -1276,6 +1279,10 @@ export function AppointmentMeetingContent({
 					? "Notarial book is ready. Party Blockchain signatures record automatically when you seal as ENP."
 					: "Signing prompts emailed again to participants who have not signed yet."
 			)
+		} else if (usesDoconchainSignature && (result.myPending?.length ?? 0) > 0) {
+			toast.success(
+				"Notarization opened. Live DocOnChain entries record automatically; principals still need to sign the notarial book for pre-signed documents."
+			)
 		} else if (usesDoconchainSignature) {
 			toast.success(
 				"Notarization opened. Seal as ENP to finish — party Blockchain signatures are recorded on the notarial book automatically."
@@ -1426,11 +1433,12 @@ export function AppointmentMeetingContent({
 					"Please wait, your document is still processing. Open it with View, then end the session once it is ready."
 				)
 			} else {
+				const padStillPending = enbPendingCount > 0 || myEnbPending.length > 0
 				toast.error(
-					ienLiveUsesDoconchainPrincipalSignature
-						? "Wait for all document signatures (including your ENP seal) to finish before ending the session."
-						: enbSigningStatus === "active"
-							? "All signers must finish document and notarial book signing before you can end the session."
+					enbSigningStatus === "active" || padStillPending
+						? "All signers must finish document and notarial book signing before you can end the session."
+						: ienLiveUsesDoconchainPrincipalSignature
+							? "Wait for all document signatures (including your ENP seal) to finish before ending the session."
 							: "Use Complete notarization to open notarial book signing before ending the session."
 				)
 			}
@@ -1763,8 +1771,9 @@ export function AppointmentMeetingContent({
 			enpRecordingRequested: apt!.enpRecordingRequested,
 		})
 	const showRecordingStatusBanner = Boolean(payload.sessionRoomId) && meetingWillRecord
+	// Mixed live+pre-signed: myPending can remain after a false "completed" — still show the pad.
 	const showEnbSignAction =
-		!isConsultation && myEnbPending.length > 0 && enbSigningStatus === "active"
+		!isConsultation && myEnbPending.length > 0 && enbSigningStatus !== "not_started"
 	const showEnbHandoffAction =
 		isEnp &&
 		!isConsultation &&

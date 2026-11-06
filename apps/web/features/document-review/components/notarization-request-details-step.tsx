@@ -153,8 +153,8 @@ export function NotarizationDocumentInfoFields({
 			{isCopyRequest ? (
 				<div className="bg-muted/40 space-y-2 rounded-lg border px-3 py-3">
 					<p className="text-muted-foreground text-xs leading-relaxed">
-						Prepare the Copy Request letter for verification of the electronic notarial commission
-						and/or electronic notarization. The letter preview updates as you type.
+						You should already have uploaded the notarized document. Fill out this Copy Request
+						letter next — the preview updates as you type — then submit as usual.
 					</p>
 					<Button
 						type="button"

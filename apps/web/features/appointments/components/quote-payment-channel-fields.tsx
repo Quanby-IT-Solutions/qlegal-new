@@ -167,6 +167,8 @@ export function quoteSendPaymentSelection(args: {
 	totalPhp: number
 	selection: QuotePaymentSelection | null
 	availableCompanies: ClientBillingAvailableCompany[]
+	/** Consultation quotes never use waive / billing arrangement (notarization only). */
+	isConsultation?: boolean
 }):
 	| {
 			ok: true
@@ -174,6 +176,16 @@ export function quoteSendPaymentSelection(args: {
 			billingCompanyId?: string
 	  }
 	| { ok: false; message: string } {
+	if (args.isConsultation) {
+		// ₱0 consultation sends with no waive / billing choice; nothing is collected.
+		if (args.totalPhp === 0) return { ok: true, payment: { paymentChannel: "altpaynet" } }
+		if (
+			args.selection?.paymentChannel === "waived" ||
+			args.selection?.paymentChannel === "billing_arrangement"
+		) {
+			return { ok: false, message: "Check the payment details before sending" }
+		}
+	}
 	if (args.selection?.paymentChannel === "waived") {
 		if (args.totalPhp !== 0) {
 			return { ok: false, message: WAIVED_FEE_PLATFORM_BALANCE_MESSAGE }
@@ -230,6 +242,7 @@ export function QuotePaymentChannelFields({
 	allowCash = false,
 	availableCompanies = [],
 	companiesLoading = false,
+	allowBilling = true,
 }: {
 	state: QuotePaymentChannelDraft
 	disabled?: boolean
@@ -243,12 +256,14 @@ export function QuotePaymentChannelFields({
 	allowCash?: boolean
 	availableCompanies?: ClientBillingAvailableCompany[]
 	companiesLoading?: boolean
+	/** Billing arrangement is notarization-only; consultation quotes hide it. */
+	allowBilling?: boolean
 }) {
 	const { channel, setChannel, draft, patchDraft, errors, billingCompanyId, setBillingCompanyId } =
 		state
 	const isBank = draft.method === "bank_transfer"
 	const canUseBilling = availableCompanies.length > 0
-	const showBilling = true
+	const showBilling = allowBilling
 	const showCompanyPicker = channel === "billing_arrangement" && canUseBilling
 	const showInlineGrantForm =
 		channel === "billing_arrangement" && !companiesLoading && !canUseBilling
@@ -257,6 +272,9 @@ export function QuotePaymentChannelFields({
 		if (!showOutright && channel !== "waived" && channel !== "billing_arrangement") {
 			setChannel("waived")
 		}
+		if (!allowBilling && channel === "billing_arrangement") {
+			setChannel(altpaynetEnabled ? "altpaynet" : "external")
+		}
 		if (!showWaiver && channel === "waived") {
 			setChannel(altpaynetEnabled ? "altpaynet" : "external")
 		}
@@ -264,7 +282,7 @@ export function QuotePaymentChannelFields({
 		if (!allowCash && channel === "cash") {
 			setChannel(altpaynetEnabled ? "altpaynet" : "external")
 		}
-	}, [allowCash, altpaynetEnabled, channel, setChannel, showOutright, showWaiver])
+	}, [allowBilling, allowCash, altpaynetEnabled, channel, setChannel, showOutright, showWaiver])
 
 	React.useEffect(() => {
 		if (!showCompanyPicker) return
