@@ -163,6 +163,7 @@ function ReceiptDetails({
 		>
 			<MeetingFeeBreakdownView
 				breakdown={paymentStatus.breakdown}
+				isConsultation={exportInput.isConsultation}
 				compact
 				indicateBillingArrangement={(paymentStatus.totalFeePhp ?? 0) === 0}
 				billingArrangementFeePhp={billingArrangementFeePhp}
@@ -205,6 +206,7 @@ function ReceiptDetails({
 }
 
 export function AppointmentPaymentReceiptDisclosure({
+	isConsultation = false,
 	appointmentId,
 	appointmentTitle,
 	status,
@@ -215,6 +217,7 @@ export function AppointmentPaymentReceiptDisclosure({
 }: {
 	appointmentId: string
 	appointmentTitle: string
+	isConsultation?: boolean
 	status: AppointmentStatus
 	variant?: "default" | "compact"
 	presentation?: "inline" | "dialog"
@@ -232,6 +235,7 @@ export function AppointmentPaymentReceiptDisclosure({
 	if (paymentQ.isLoading || attachmentsQ.isLoading) return null
 	const receiptOptions = {
 		allowZeroTotal: true,
+		isConsultation,
 		billingArrangementFeePhp,
 	}
 	if (!canDownloadSessionChargesReceipt(paymentStatus, receiptOptions)) return null

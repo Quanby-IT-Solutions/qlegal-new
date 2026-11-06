@@ -4,6 +4,22 @@ import { describe, expect, it } from "vitest"
 import { SessionQuotationBreakdown } from "./session-quotation-breakdown"
 
 describe("SessionQuotationBreakdown", () => {
+	it("labels consultation quotes without changing the 100 + 100 total", () => {
+		render(
+			<SessionQuotationBreakdown
+				audience="client"
+				qreditLines={[]}
+				qreditsConsumed={2}
+				notarialFeePhp={100}
+				isConsultation
+				showVat={false}
+			/>
+		)
+		expect(screen.getByText("ENP Consultation Fee")).toBeInTheDocument()
+		expect(screen.queryByText(/notarial/i)).not.toBeInTheDocument()
+		expect(screen.getAllByText("₱200")).toHaveLength(2)
+	})
+
 	it("renders outside Qredit lines and inside peso quotation for ENP (300+100+48=448)", () => {
 		render(
 			<SessionQuotationBreakdown

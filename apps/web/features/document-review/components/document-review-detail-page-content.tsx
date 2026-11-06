@@ -124,13 +124,13 @@ import { HybridSetupPanel } from "./hybrid-setup-panel"
 import { IenSessionLaunchDialog } from "./ien-session-launch-dialog"
 import { MarketplaceOfferCountdown } from "./marketplace-offer-countdown"
 import { RejectReviewDialog } from "./reject-review-dialog"
-import { SendReviewQuoteDialog } from "./send-review-quote-dialog"
-import { SigningPartyStatusList } from "./signing-party-status-list"
-import { SplitRenChildMeetingActions } from "./split-ren-child-meeting-actions"
 import {
 	DOCUMENT_REVIEW_REPLACE_ADVISORY,
 	ReplaceReviewFileVersionButton,
 } from "./replace-review-file-version-button"
+import { SendReviewQuoteDialog } from "./send-review-quote-dialog"
+import { SigningPartyStatusList } from "./signing-party-status-list"
+import { SplitRenChildMeetingActions } from "./split-ren-child-meeting-actions"
 import {
 	canUploadReviewFileVersion,
 	UploadReviewFileVersionButton,
@@ -713,7 +713,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					</Link>
 					<div className="space-y-2">
 						<div className="flex flex-wrap items-center gap-2">
-							<h1 className="text-2xl leading-tight font-semibold">{request.title}</h1>
+							<h1 className="text-2xl font-semibold leading-tight">{request.title}</h1>
 							{isMeetingStopped(approvedMeeting) ? (
 								<Badge variant="outline" className="border-destructive/40 text-destructive">
 									Cancelled
@@ -1027,8 +1027,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						<ul className="grid gap-2">
 							{previewRows.map(row => {
 								const selected = selectedPreview?.fileObjectId === row.fileObjectId
-								const showReplace =
-									uploadViewer !== "other" && row.latest && !row.removedReason
+								const showReplace = uploadViewer !== "other" && row.latest && !row.removedReason
 								return (
 									<li
 										key={row.fileObjectId}
@@ -1152,7 +1151,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				>
 					{request.quoteSentAt ? (
 						<div className="space-y-1">
-							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 								Quote
 							</p>
 							<p className="text-sm font-medium">
@@ -1166,7 +1165,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						</div>
 					) : null}
 					<div className="space-y-1">
-						<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+						<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 							Documents
 						</p>
 						<p className="text-sm font-medium">
@@ -1175,17 +1174,17 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					</div>
 					{request.quoteMeetingAddress ? (
 						<div className="space-y-1 sm:col-span-2">
-							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 								Meeting address
 							</p>
-							<p className="text-sm font-medium whitespace-pre-wrap">
+							<p className="whitespace-pre-wrap text-sm font-medium">
 								{request.quoteMeetingAddress}
 							</p>
 						</div>
 					) : null}
 					{consultationDurationLabel ? (
 						<div className="space-y-1">
-							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 								Duration
 							</p>
 							<p className="text-sm font-medium">{consultationDurationLabel}</p>
@@ -1196,7 +1195,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					meetingScheduleIso &&
 					!showSplitSignerSchedules ? (
 						<div className="space-y-1 sm:col-span-2">
-							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 								Schedule
 							</p>
 							<p className="text-sm font-medium">{formatSlotIso(meetingScheduleIso)}</p>
@@ -1204,7 +1203,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					) : null}
 					{!HIDE_SCHEDULE_TIMES && showSplitSignerSchedules ? (
 						<div className="space-y-2 sm:col-span-2">
-							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 								Signer schedules
 							</p>
 							<ul className="space-y-1.5">
@@ -1225,7 +1224,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					) : null}
 					{recordingLabel ? (
 						<div className="space-y-1 sm:col-span-2">
-							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 								Recording
 							</p>
 							<p className="text-sm font-medium">{recordingLabel}</p>
@@ -1261,6 +1260,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				) : null}
 				{approvedMeeting?.status === "ended" ? (
 					<AppointmentPaymentReceiptDisclosure
+						isConsultation={approvedMeeting.appointmentPurpose === "consultation"}
 						appointmentId={approvedMeeting.id}
 						appointmentTitle={approvedMeeting.title}
 						status={approvedMeeting.status}

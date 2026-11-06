@@ -191,7 +191,7 @@ export function SessionQuotationBreakdown({
 				<div className="space-y-2">
 					<PesoRow
 						// There is no notarial act in a consultation; the fee is for the session.
-						label={isConsultation ? "Consultation fee" : "ENP notarial act fee"}
+						label={isConsultation ? "ENP Consultation Fee" : "ENP notarial act fee"}
 						amountPhp={peso.notarialFeePhp}
 					/>
 					<PesoRow

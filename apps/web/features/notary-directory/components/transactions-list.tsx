@@ -201,7 +201,7 @@ export function TransactionsList({
 									aria-label={format(date, "EEEE, MMMM d")}
 									onClick={() => setDay(selected ? null : date)}
 									className={cn(
-										"focus-visible:ring-ring/50 flex flex-col items-center rounded-lg px-1 py-1 text-xs transition-colors outline-none focus-visible:ring-[3px]",
+										"focus-visible:ring-ring/50 flex flex-col items-center rounded-lg px-1 py-1 text-xs outline-none transition-colors focus-visible:ring-[3px]",
 										selected
 											? "bg-primary/10 text-primary"
 											: "text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -385,6 +385,7 @@ function TransactionRow({
 					</Button>
 					{appointment.status === "ended" ? (
 						<AppointmentPaymentReceiptDisclosure
+							isConsultation={appointment.appointmentPurpose === "consultation"}
 							appointmentId={appointment.id}
 							appointmentTitle={appointment.title}
 							status={appointment.status}

@@ -133,6 +133,21 @@ describe("AppointmentPaymentReceiptDisclosure (external payment)", () => {
 		expect(screen.getAllByText("₱300").length).toBeGreaterThan(0)
 	})
 
+	it("shows consultation-specific summary labels in the completed receipt", async () => {
+		paymentStatus = externalStatus(false)
+		render(
+			<AppointmentPaymentReceiptDisclosure
+				appointmentId="appt-1"
+				appointmentTitle="Consultation"
+				status="ended"
+				isConsultation
+			/>
+		)
+		await userEvent.click(screen.getByRole("button", { name: "Open payment receipt" }))
+		expect(await screen.findByText("ENP Consultation Fee")).toBeInTheDocument()
+		expect(screen.queryByText(/ENP notarial/i)).not.toBeInTheDocument()
+	})
+
 	it("hides the proof button when no proof was uploaded", async () => {
 		paymentStatus = externalStatus(false)
 		await openReceipt()

@@ -155,6 +155,7 @@ export function BookingQuotePaymentContent({
 				</div>
 			) : showOnlineFlow ? (
 				<BookingQuotePaymentPanel
+					isConsultation={appointment.appointmentPurpose === "consultation"}
 					appointmentId={appointment.id}
 					enabled={enabled && showOnlineFlow}
 					onPaid={handlePaid}

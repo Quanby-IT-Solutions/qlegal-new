@@ -181,10 +181,10 @@ function TransactionDetailsBody({
 							.filter(d => d.value)
 							.map(d => (
 								<div key={d.label} className="min-w-0">
-									<dt className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+									<dt className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 										{d.label}
 									</dt>
-									<dd className="mt-0.5 text-sm break-words">{d.value}</dd>
+									<dd className="mt-0.5 break-words text-sm">{d.value}</dd>
 								</div>
 							))}
 					</dl>
@@ -223,6 +223,7 @@ function TransactionDetailsBody({
 					<section className="space-y-3">
 						<h3 className="text-sm font-semibold">Receipt</h3>
 						<AppointmentPaymentReceiptDisclosure
+							isConsultation={appointment.appointmentPurpose === "consultation"}
 							appointmentId={appointment.id}
 							appointmentTitle={appointment.title}
 							status={appointment.status}
