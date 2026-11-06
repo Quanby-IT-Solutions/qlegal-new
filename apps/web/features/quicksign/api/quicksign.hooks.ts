@@ -54,8 +54,8 @@ export function useInPersonQuicksignSessionsQuery(options?: { enabled?: boolean 
 export function useCancelInPersonQuicksignSessionMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (id: string) =>
-			(orpcClient as any).quicksign.cancelInPersonSession({ id }) as Promise<{
+		mutationFn: async (input: { id: string; reason: string; reasonCode: string }) =>
+			(orpcClient as any).quicksign.cancelInPersonSession(input) as Promise<{
 				id: string
 				status: "cancelled"
 			}>,

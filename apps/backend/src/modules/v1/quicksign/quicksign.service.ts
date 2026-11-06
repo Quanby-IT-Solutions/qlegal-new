@@ -84,6 +84,7 @@ import type { AppointmentSessionMode } from "@/utils/build-doconchain-document-s
 import { notarialActReplacesFilenameJurat } from "@/utils/doconchain-notarial-template"
 
 import { AppointmentsService } from "../appointments/appointments.service"
+import { isAppointmentTerminalForIenResume } from "../appointments/lib/ien-session-cancel-guards"
 import { formatIenScheduleLabel } from "../appointments/lib/reschedule-ien-signer-slots"
 import { resolveInstrumentDocumentType } from "../appointments/lib/resolve-instrument-document-type"
 import { loadReviewRequestTitleForAppointment } from "../appointments/lib/review-request-instrument-title"
@@ -100,7 +101,6 @@ import { ensureIenWitnessMeetingSignatureRequest } from "../sessions/lib/is-ien-
 import { MeetingSignersService } from "../sessions/meeting-signers.service"
 import { SessionsService } from "../sessions/sessions.service"
 import { TokensService } from "../tokens/tokens.service"
-import { isAppointmentTerminalForIenResume } from "../appointments/lib/ien-session-cancel-guards"
 import { completePreSignedDocumentSigning } from "./lib/complete-pre-signed-document-signing"
 import {
 	ensureReviewFileQuicksignLink,
@@ -1055,6 +1055,10 @@ export class QuicksignService {
 			documentUrl: this.documentUrlPlaceholder(row.documentFileObjectId),
 			doconchainProjectUuid: row.doconchainProjectUuid,
 			appointmentId: row.appointmentId,
+			cancellationAppointmentId:
+				row.appointmentId ??
+				(await this.loadReviewBookingAppointment(row.id, row.enpUserId))?.id ??
+				null,
 			plotCompletedAt: row.plotCompletedAt?.toISOString() ?? null,
 			principalSigningInviteSentAt: row.principalSigningInviteSentAt?.toISOString() ?? null,
 			signatories: signers.map(s => ({
@@ -1181,6 +1185,10 @@ export class QuicksignService {
 			if (seen.has(row.id)) continue
 			seen.add(row.id)
 
+			if (!row.appointmentId) {
+				const reviewBooking = await this.loadReviewBookingAppointment(row.id, row.enpUserId)
+				if (isAppointmentTerminalForIenResume(reviewBooking?.status)) continue
+			}
 			const signers = await this.loadSigners(row.id)
 			const resumable = await this.isInPersonSessionResumableFromDb(row, signers, {
 				kind: candidate.aptKind,
@@ -1275,7 +1283,11 @@ export class QuicksignService {
 	}
 
 	/** Cancel an in-person session that has not been notarized yet. */
-	async cancelInPersonSession(ctx: QlegalSessionContext | null, id: string) {
+	async cancelInPersonSession(
+		ctx: QlegalSessionContext | null,
+		id: string,
+		reason?: { reason: string; reasonCode: string }
+	) {
 		ctx = await this.assertEnp(ctx)
 		const row = await this.loadProjectForEnp(id, ctx.userId)
 		if (row.status === "cancelled") {
@@ -1284,6 +1296,19 @@ export class QuicksignService {
 			})
 		}
 
+		if (row.status === "completed" || row.completedAt || row.notarizedFileObjectId) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "A finished in-person session cannot be cancelled",
+			})
+		}
+		const bookingId =
+			row.appointmentId ?? (await this.loadReviewBookingAppointment(row.id, row.enpUserId))?.id
+		if (bookingId) {
+			if (!reason?.reason.trim())
+				throw new ORPCError("BAD_REQUEST", { message: "A cancellation reason is required" })
+			await this.appointments.cancelAppointment(ctx, { id: bookingId, ...reason })
+			return { id: row.id, status: "cancelled" as const }
+		}
 		const signers = await this.loadSigners(row.id)
 		const apt = row.appointmentId
 			? await db
@@ -1307,14 +1332,19 @@ export class QuicksignService {
 			})
 		) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "A finished in-person session cannot be deleted",
+				message: "A finished in-person session cannot be cancelled",
 			})
 		}
 
 		const now = new Date()
 		await db
 			.update(quicksignProjects)
-			.set({ status: "cancelled", updatedAt: now })
+			.set({
+				status: "cancelled",
+				cancelReason: reason?.reason.trim() ?? null,
+				cancelReasonCode: reason?.reasonCode ?? null,
+				updatedAt: now,
+			})
 			.where(eq(quicksignProjects.id, row.id))
 		await db
 			.update(documentReviewRequestFiles)
@@ -1336,11 +1366,13 @@ export class QuicksignService {
 				message: "This in-person session was cancelled",
 			})
 		}
-		if (row.appointmentId) {
+		const cancellationAppointmentId =
+			row.appointmentId ?? (await this.loadReviewBookingAppointment(row.id, row.enpUserId))?.id
+		if (cancellationAppointmentId) {
 			const [apt] = await db
 				.select({ status: appointments.status })
 				.from(appointments)
-				.where(eq(appointments.id, row.appointmentId))
+				.where(eq(appointments.id, cancellationAppointmentId))
 				.limit(1)
 			if (isAppointmentTerminalForIenResume(apt?.status)) {
 				throw new ORPCError("CONFLICT", {
@@ -2647,7 +2679,9 @@ export class QuicksignService {
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			// Raw DocOnChain status/body stays in server logs for QA/devs; never shown in the UI.
-			this.log.warn(`Could not open DocOnChain plotter (quicksign) project=${id}: ${msg.slice(0, 500)}`)
+			this.log.warn(
+				`Could not open DocOnChain plotter (quicksign) project=${id}: ${msg.slice(0, 500)}`
+			)
 			throwQuicksign("INVALID_STATE", toDoconchainPlotterUserMessage(msg))
 		}
 	}
@@ -2930,9 +2964,7 @@ export class QuicksignService {
 			}
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
-			this.log.warn(
-				`markPlotComplete sent-check failed project=${row.id}: ${msg.slice(0, 200)}`
-			)
+			this.log.warn(`markPlotComplete sent-check failed project=${row.id}: ${msg.slice(0, 200)}`)
 		}
 
 		try {
@@ -4632,7 +4664,17 @@ export class QuicksignService {
 	/** Paid document-review quote appointment the client booked (IEN path). */
 	private async resolveReviewBookingAppointmentId(projectId: string): Promise<string | null> {
 		await ensureReviewFileQuicksignLink(projectId)
+		const apt = await this.loadReviewBookingAppointment(projectId)
+		if (!apt) return null
+		if (apt.kind === "quicksign" && apt.status === "in_session") return apt.id
+		if (apt.kind === "standard" && apt.status === "confirmed") return apt.id
+		return null
+	}
 
+	/** The paid review booking exists before finalize sets quicksign_projects.appointmentId.
+	 * Keep it separate: appointmentId is also used to determine signing/wizard progress.
+	 */
+	private async loadReviewBookingAppointment(projectId: string, enpUserId?: string) {
 		const [review] = await db
 			.select({
 				approvedAppointmentId: documentReviewRequests.approvedAppointmentId,
@@ -4649,6 +4691,7 @@ export class QuicksignService {
 			.where(eq(documentReviewRequestFiles.quicksignProjectId, projectId))
 			.limit(1)
 		if (!review || review.sessionMode !== "in_person") return null
+		if (enpUserId && review.enpUserId !== enpUserId) return null
 
 		const candidateId = review.approvedAppointmentId?.trim() ?? review.quoteAppointmentId?.trim()
 		if (!candidateId) return null
@@ -4670,12 +4713,7 @@ export class QuicksignService {
 			return null
 		}
 		if (apt.sessionMode !== "in_person") return null
-		if (apt.status === "ended" || apt.status === "declined" || apt.status === "cancelled") {
-			return null
-		}
-		if (apt.kind === "quicksign" && apt.status === "in_session") return apt.id
-		if (apt.kind === "standard" && apt.status === "confirmed") return apt.id
-		return null
+		return apt
 	}
 
 	/** IEN review queues: attach document 2+ to the same in-person appointment as document 1. */
@@ -5153,6 +5191,15 @@ export class QuicksignService {
 			ctx = await this.assertEnp(ctx)
 			await this.assertCommissionForNotarialActs(ctx)
 			const row = await this.loadProjectForEnp(input.id, ctx.userId)
+			if (row.status === "cancelled") {
+				throw new ORPCError("CONFLICT", { message: "This in-person session was cancelled" })
+			}
+			if (!row.appointmentId) {
+				const booking = await this.loadReviewBookingAppointment(row.id, row.enpUserId)
+				if (isAppointmentTerminalForIenResume(booking?.status)) {
+					throw new ORPCError("CONFLICT", { message: "This in-person session was cancelled" })
+				}
+			}
 			const signers = await this.loadSigners(row.id)
 			const isPreSigned = row.signingMode === "pre_signed"
 			if (!signers.length && !isPreSigned) {

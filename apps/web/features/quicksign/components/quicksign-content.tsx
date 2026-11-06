@@ -6,12 +6,7 @@ import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import {
-	witnessAttestationApplies,
-	type Appointment,
-	type QuicksignProject,
-	type UserProfile,
-} from "@repo/contracts"
+import { witnessAttestationApplies, type QuicksignProject, type UserProfile } from "@repo/contracts"
 
 import { PageHeader } from "@/core/components/page-header"
 import { Badge } from "@/core/components/ui/badge"
@@ -27,9 +22,6 @@ import {
 import { Spinner } from "@/core/components/ui/spinner"
 import { orpc } from "@/services/orpc/client"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
-import { EnpCancelAppointmentButton } from "@/features/appointments/components/enp-cancel-appointment-button"
-import { ClientCancelAppointmentButton } from "@/features/appointments/components/client-cancel-appointment-button"
 import {
 	useAdvanceDocumentReviewQuicksignMutation,
 	useDocumentReviewRequestsQuery,
@@ -80,6 +72,7 @@ import {
 	savePersistedQuicksignSession,
 } from "../lib/quicksign-session"
 import { uploadQuicksignOriginalFile } from "../lib/upload-quicksign-file"
+import { IenSessionCancelActions } from "./ien-session-cancel-actions"
 import { StepAssignSigner } from "./step-assign-signer"
 import { StepCreateMeeting } from "./step-create-meeting"
 import { StepPlotFields } from "./step-plot-fields"
@@ -105,12 +98,6 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 	const activeProjectQ = useQuicksignProjectQuery(state.projectId, {
 		enabled: sessionReady && Boolean(state.projectId),
 	})
-	const linkedAppointmentQ = useAppointmentQuery(state.appointmentId ?? undefined)
-	const linkedAppointment = linkedAppointmentQ.data as Appointment | undefined
-	const isEnpForLinkedAppointment =
-		Boolean(profile?.id) && Boolean(linkedAppointment) && profile?.id === linkedAppointment?.enpId
-	const isClientForLinkedAppointment =
-		Boolean(profile?.id) && Boolean(linkedAppointment) && profile?.id === linkedAppointment?.clientId
 
 	React.useEffect(() => {
 		setPendingIenChrome(
@@ -754,20 +741,13 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 				title={pageMode.title}
 				description={pageMode.description}
 				actions={
-					showAsIenSession && linkedAppointment ? (
-						<>
-							{isClientForLinkedAppointment ? (
-								<ClientCancelAppointmentButton appointment={linkedAppointment} />
-							) : null}
-							{isEnpForLinkedAppointment ? (
-								<EnpCancelAppointmentButton
-									appointment={linkedAppointment}
-									onCancelled={() => {
-										handleExitIenSession()
-									}}
-								/>
-							) : null}
-						</>
+					showAsIenSession ? (
+						<IenSessionCancelActions
+							project={activeProjectQ.data as QuicksignProject | undefined}
+							appointmentId={state.appointmentId}
+							userId={profile?.id}
+							onCancelled={handleExitIenSession}
+						/>
 					) : null
 				}
 			/>
