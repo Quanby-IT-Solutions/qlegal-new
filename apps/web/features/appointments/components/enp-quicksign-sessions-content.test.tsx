@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
 import type { QuicksignProject } from "@repo/contracts"
@@ -6,9 +7,17 @@ import type { QuicksignProject } from "@repo/contracts"
 import { EnpQuicksignSessionsContent } from "./enp-quicksign-sessions-content"
 
 const push = vi.fn()
+const mutateAsync = vi.fn()
 
 vi.mock("next/navigation", () => ({
 	useRouter: () => ({ push }),
+}))
+
+vi.mock("@/features/appointments/api/appointments.hooks", () => ({
+	useCancelAppointmentMutation: () => ({
+		mutateAsync,
+		isPending: false,
+	}),
 }))
 
 vi.mock("@/features/quicksign/api/quicksign.hooks", () => ({
@@ -54,6 +63,7 @@ vi.mock("@/features/quicksign/api/quicksign.hooks", () => ({
 		],
 		isLoading: false,
 		isError: false,
+		refetch: vi.fn(),
 	}),
 }))
 
@@ -68,10 +78,14 @@ vi.mock("@/features/quicksign/lib/quicksign-session", async () => {
 })
 
 describe("EnpQuicksignSessionsContent", () => {
-	it("keeps Resume session and does not render a Delete action", () => {
+	it("offers REN-style Cancel for linked appointments and no Delete action", async () => {
+		const user = userEvent.setup()
 		render(<EnpQuicksignSessionsContent />)
 
 		expect(screen.getByRole("button", { name: "Resume session" })).toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument()
+
+		await user.click(screen.getByRole("button", { name: "Cancel" }))
+		expect(screen.getByRole("heading", { name: "Cancel appointment" })).toBeInTheDocument()
 	})
 })

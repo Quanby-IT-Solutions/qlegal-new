@@ -6,7 +6,12 @@ import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import { witnessAttestationApplies, type QuicksignProject, type UserProfile } from "@repo/contracts"
+import {
+	witnessAttestationApplies,
+	type Appointment,
+	type QuicksignProject,
+	type UserProfile,
+} from "@repo/contracts"
 
 import { PageHeader } from "@/core/components/page-header"
 import { Badge } from "@/core/components/ui/badge"
@@ -22,6 +27,9 @@ import {
 import { Spinner } from "@/core/components/ui/spinner"
 import { orpc } from "@/services/orpc/client"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
+import { EnpCancelAppointmentButton } from "@/features/appointments/components/enp-cancel-appointment-button"
+import { ClientCancelAppointmentButton } from "@/features/appointments/components/client-cancel-appointment-button"
 import {
 	useAdvanceDocumentReviewQuicksignMutation,
 	useDocumentReviewRequestsQuery,
@@ -97,6 +105,12 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 	const activeProjectQ = useQuicksignProjectQuery(state.projectId, {
 		enabled: sessionReady && Boolean(state.projectId),
 	})
+	const linkedAppointmentQ = useAppointmentQuery(state.appointmentId ?? undefined)
+	const linkedAppointment = linkedAppointmentQ.data as Appointment | undefined
+	const isEnpForLinkedAppointment =
+		Boolean(profile?.id) && Boolean(linkedAppointment) && profile?.id === linkedAppointment?.enpId
+	const isClientForLinkedAppointment =
+		Boolean(profile?.id) && Boolean(linkedAppointment) && profile?.id === linkedAppointment?.clientId
 
 	React.useEffect(() => {
 		setPendingIenChrome(
@@ -736,7 +750,27 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 
 	return (
 		<div className="space-y-4">
-			<PageHeader title={pageMode.title} description={pageMode.description} />
+			<PageHeader
+				title={pageMode.title}
+				description={pageMode.description}
+				actions={
+					showAsIenSession && linkedAppointment ? (
+						<>
+							{isClientForLinkedAppointment ? (
+								<ClientCancelAppointmentButton appointment={linkedAppointment} />
+							) : null}
+							{isEnpForLinkedAppointment ? (
+								<EnpCancelAppointmentButton
+									appointment={linkedAppointment}
+									onCancelled={() => {
+										handleExitIenSession()
+									}}
+								/>
+							) : null}
+						</>
+					) : null
+				}
+			/>
 
 			{showStandaloneWizard && (
 				<Card className="border-dashed border-amber-500/40 bg-amber-50/30 dark:bg-amber-950/10">
