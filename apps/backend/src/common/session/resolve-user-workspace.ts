@@ -12,6 +12,7 @@ import {
 
 import { db } from "@/common/database/database.client"
 import { workspacePresenceIdToClearOnSwitch } from "@/modules/v1/events/lib/enp-presence"
+import { firmSubOrgIdForOwner } from "@/modules/v1/sub-orgs/lib/firm-scope"
 
 export type ActiveWorkspace = "personal" | "firm"
 
@@ -139,7 +140,7 @@ export async function resolveUserWorkspace(
 ): Promise<ResolvedWorkspace> {
 	const [[user], [client], [enp]] = await Promise.all([
 		db
-			.select({ activeWorkspace: users.activeWorkspace })
+			.select({ activeWorkspace: users.activeWorkspace, platformRole: users.platformRole })
 			.from(users)
 			.where(eq(users.id, userId))
 			.limit(1),
@@ -184,6 +185,15 @@ export async function resolveUserWorkspace(
 	if (!firm && enp?.subOrgId) {
 		const name = await loadFirmName(enp.subOrgId)
 		if (name) firm = { subOrgId: enp.subOrgId, name }
+	}
+
+	// Firm admins get firm workspace from ownership (invite claim does not set membership).
+	if (!firm && user?.platformRole === "sub_org_admin") {
+		const ownedFirmId = await firmSubOrgIdForOwner(userId)
+		if (ownedFirmId) {
+			const name = await loadFirmName(ownedFirmId)
+			if (name) firm = { subOrgId: ownedFirmId, name }
+		}
 	}
 
 	const preferred =
