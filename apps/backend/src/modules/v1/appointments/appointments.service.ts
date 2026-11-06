@@ -5621,14 +5621,39 @@ export class AppointmentsService {
 			await this.sessions.endRoomForAppointment(row.id)
 		}
 
-		// IEN / in-person QuickSign sessions share this cancel path with REN. Closing the
-		// appointment must also cancel linked QuickSign projects so the session cannot resume.
+		// Before finalize, a plotted IEN project belongs to the review booking but has
+		// no appointmentId yet. Cancel those projects too, for either ENP or client.
+		const reviewProjects = db
+			.select({ id: documentReviewRequestFiles.quicksignProjectId })
+			.from(documentReviewRequestFiles)
+			.innerJoin(
+				documentReviewRequests,
+				eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
+			)
+			.where(
+				and(
+					eq(documentReviewRequests.enpUserId, row.enpUserId),
+					eq(documentReviewRequests.clientUserId, row.clientUserId),
+					eq(documentReviewRequests.sessionMode, "in_person"),
+					or(
+						eq(documentReviewRequests.approvedAppointmentId, row.id),
+						eq(documentReviewRequests.quoteAppointmentId, row.id)
+					)
+				)
+			)
 		const cancelledQuicksign = await db
 			.update(quicksignProjects)
 			.set({ status: "cancelled", updatedAt: now })
 			.where(
 				and(
-					eq(quicksignProjects.appointmentId, row.id),
+					or(
+						eq(quicksignProjects.appointmentId, row.id),
+						and(
+							isNull(quicksignProjects.appointmentId),
+							eq(quicksignProjects.enpUserId, row.enpUserId),
+							inArray(quicksignProjects.id, reviewProjects)
+						)
+					),
 					ne(quicksignProjects.status, "cancelled"),
 					ne(quicksignProjects.status, "completed")
 				)

@@ -11,4 +11,18 @@ describe("finalizeCancellation IEN quicksign linkage", () => {
 		expect(source).toMatch(/eq\(quicksignProjects\.appointmentId,\s*row\.id\)/)
 		expect(source).toMatch(/documentReviewRequestFiles/)
 	})
+	it("also cancels pre-finalize projects through the same ENP/client review booking", () => {
+		const body = source.slice(
+			source.indexOf("private async finalizeCancellation("),
+			source.indexOf("/** Paid/confirmed", source.indexOf("private async finalizeCancellation("))
+		)
+		expect(body).toMatch(/const reviewProjects = db/)
+		expect(body).toMatch(/eq\(documentReviewRequests\.approvedAppointmentId, row\.id\)/)
+		expect(body).toMatch(/eq\(documentReviewRequests\.quoteAppointmentId, row\.id\)/)
+		expect(body).toMatch(/eq\(documentReviewRequests\.enpUserId, row\.enpUserId\)/)
+		expect(body).toMatch(/eq\(documentReviewRequests\.clientUserId, row\.clientUserId\)/)
+		expect(body).toMatch(/isNull\(quicksignProjects\.appointmentId\)/)
+		expect(body).toMatch(/inArray\(quicksignProjects\.id, reviewProjects\)/)
+		expect(body).toMatch(/ne\(quicksignProjects\.status, "completed"\)/)
+	})
 })

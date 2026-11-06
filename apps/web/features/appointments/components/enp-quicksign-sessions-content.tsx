@@ -15,7 +15,10 @@ import { Card, CardContent } from "@/core/components/ui/card"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { useCancelAppointmentMutation } from "@/features/appointments/api/appointments.hooks"
-import { useInPersonQuicksignSessionsQuery } from "@/features/quicksign/api/quicksign.hooks"
+import {
+	useCancelInPersonQuicksignSessionMutation,
+	useInPersonQuicksignSessionsQuery,
+} from "@/features/quicksign/api/quicksign.hooks"
 import { formatQuicksignProjectLabel } from "@/features/quicksign/lib/quicksign-error"
 import {
 	deriveWizardStepFromProject,
@@ -63,6 +66,7 @@ export function EnpQuicksignSessionsContent() {
 	const router = useRouter()
 	const sessionsQ = useInPersonQuicksignSessionsQuery()
 	const cancelAppointment = useCancelAppointmentMutation()
+	const cancelProject = useCancelInPersonQuicksignSessionMutation()
 	const [cancelTarget, setCancelTarget] = React.useState<QuicksignProject | null>(null)
 	const projects = sortSessions((sessionsQ.data as QuicksignProject[] | undefined) ?? [])
 
@@ -72,13 +76,14 @@ export function EnpQuicksignSessionsContent() {
 	}
 
 	async function handleCancelConfirm(payload: { reason: string; reasonCode: string }) {
-		if (!cancelTarget?.appointmentId) return
+		const appointmentId = cancelTarget?.cancellationAppointmentId ?? cancelTarget?.appointmentId
+		if (!cancelTarget) return
 		try {
-			await cancelAppointment.mutateAsync({
-				id: cancelTarget.appointmentId,
-				reason: payload.reason,
-				reasonCode: payload.reasonCode,
-			})
+			if (appointmentId) {
+				await cancelAppointment.mutateAsync({ id: appointmentId, ...payload })
+			} else {
+				await cancelProject.mutateAsync({ id: cancelTarget.id, ...payload })
+			}
 			toast.success("Appointment cancelled")
 			setCancelTarget(null)
 			await sessionsQ.refetch()
@@ -120,7 +125,8 @@ export function EnpQuicksignSessionsContent() {
 					const notary = project.signatories.find(s => s.role === "notary")
 					const principalSigned = Boolean(principal?.signedAt)
 					const notarySigned = Boolean(notary?.signedAt)
-					const canCancel = Boolean(project.appointmentId) && !finished
+					const canCancel =
+						!finished && project.status !== "cancelled" && project.status !== "expired"
 					return (
 						<Card key={project.id}>
 							<CardContent className="space-y-3 py-4">
@@ -161,7 +167,7 @@ export function EnpQuicksignSessionsContent() {
 											type="button"
 											size="sm"
 											variant="destructive"
-											disabled={cancelAppointment.isPending}
+											disabled={cancelAppointment.isPending || cancelProject.isPending}
 											onClick={() => setCancelTarget(project)}
 										>
 											Cancel

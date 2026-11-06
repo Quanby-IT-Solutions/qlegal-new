@@ -1,13 +1,15 @@
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { QuicksignProject } from "@repo/contracts"
 
 import { EnpQuicksignSessionsContent } from "./enp-quicksign-sessions-content"
 
+const fixture = vi.hoisted(() => ({ preFinalize: false, completed: false, noBooking: false }))
 const push = vi.fn()
 const mutateAsync = vi.fn()
+const cancelProject = vi.fn()
 
 vi.mock("next/navigation", () => ({
 	useRouter: () => ({ push }),
@@ -21,6 +23,10 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 }))
 
 vi.mock("@/features/quicksign/api/quicksign.hooks", () => ({
+	useCancelInPersonQuicksignSessionMutation: () => ({
+		mutateAsync: cancelProject,
+		isPending: false,
+	}),
 	useInPersonQuicksignSessionsQuery: () => ({
 		data: [
 			{
@@ -34,8 +40,10 @@ vi.mock("@/features/quicksign/api/quicksign.hooks", () => ({
 				documentFileId: "file_1",
 				documentUrl: "https://example.test/doc.pdf",
 				doconchainProjectUuid: "dc-1",
-				appointmentId: "apt_1",
-				plotCompletedAt: "2026-11-06T01:00:00.000Z",
+				appointmentId: fixture.preFinalize ? null : "apt_1",
+				cancellationAppointmentId:
+					fixture.preFinalize && !fixture.noBooking ? "review_apt_1" : null,
+				plotCompletedAt: fixture.preFinalize ? null : "2026-11-06T01:00:00.000Z",
 				signatories: [
 					{
 						id: "sig_p",
@@ -56,7 +64,7 @@ vi.mock("@/features/quicksign/api/quicksign.hooks", () => ({
 				],
 				documentTypes: [],
 				expiresAt: null,
-				completedAt: null,
+				completedAt: fixture.completed ? "2026-11-06T02:00:00.000Z" : null,
 				createdAt: "2026-11-06T00:00:00.000Z",
 				updatedAt: "2026-11-06T01:00:00.000Z",
 			} satisfies QuicksignProject,
@@ -78,6 +86,36 @@ vi.mock("@/features/quicksign/lib/quicksign-session", async () => {
 })
 
 describe("EnpQuicksignSessionsContent", () => {
+	beforeEach(() => {
+		fixture.preFinalize = false
+		fixture.noBooking = false
+		fixture.completed = false
+		vi.clearAllMocks()
+	})
+	it.each([false, true])("cancels the plotting session (no booking=%s)", async noBooking => {
+		fixture.noBooking = noBooking
+		fixture.preFinalize = true
+		const user = userEvent.setup()
+		render(<EnpQuicksignSessionsContent />)
+		expect(screen.getByText("Plot signatures")).toBeInTheDocument()
+		await user.click(screen.getByRole("button", { name: "Cancel" }))
+		screen.getByRole("combobox").focus()
+		await user.keyboard("{ArrowDown}")
+		await user.click(await screen.findByRole("option", { name: /Other/i }))
+		await user.type(screen.getByLabelText("Tell us more"), "Cannot proceed today")
+		await user.click(screen.getByRole("button", { name: "Cancel appointment" }))
+		expect(noBooking ? cancelProject : mutateAsync).toHaveBeenCalledWith({
+			id: noBooking ? "qs_open" : "review_apt_1",
+			reason: "Cannot proceed today",
+			reasonCode: "other",
+		})
+	})
+	it("does not offer cancellation for finished sessions", () => {
+		fixture.preFinalize = true
+		fixture.completed = true
+		render(<EnpQuicksignSessionsContent />)
+		expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument()
+	})
 	it("offers REN-style Cancel for linked appointments and no Delete action", async () => {
 		const user = userEvent.setup()
 		render(<EnpQuicksignSessionsContent />)
