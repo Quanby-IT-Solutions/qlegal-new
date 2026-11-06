@@ -4,7 +4,6 @@ import { z } from "zod"
 import {
 	ConversationIdSchema,
 	ConversationSchema,
-	DeleteMessageSchema,
 	DmPeerIdSchema,
 	DmPeerProfileSchema,
 	DmPeerSchema,
@@ -127,24 +126,4 @@ export const messagesContract = {
 		})
 		.input(SetConversationArchiveSchema)
 		.output(z.object({ ok: z.literal(true), archived: z.boolean() })),
-
-	deleteConversation: oc
-		.route({
-			method: "POST",
-			path: "/messages/conversations/{id}",
-			summary: "Delete a QChat conversation (Superadmin only)",
-			tags: ["Messages"],
-		})
-		.input(ConversationIdSchema)
-		.output(z.object({ ok: z.literal(true) })),
-
-	deleteMessage: oc
-		.route({
-			method: "POST",
-			path: "/messages/delete",
-			summary: "Remove a QChat message from the Superadmin view (Superadmin only)",
-			tags: ["Messages"],
-		})
-		.input(DeleteMessageSchema)
-		.output(z.object({ ok: z.literal(true), scope: z.literal("me") })),
 }
