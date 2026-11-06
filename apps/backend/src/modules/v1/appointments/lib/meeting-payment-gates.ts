@@ -3,7 +3,6 @@ import { and, desc, eq, isNull } from "drizzle-orm"
 
 import {
 	appointmentDocuments,
-	appointments,
 	clientTokenLedger,
 	fileObjects,
 	paymentIntents,
@@ -13,13 +12,11 @@ import {
 import { db } from "@/common/database/database.client"
 
 import { bookingSettlesOutsidePlatform } from "./booking-quote-payment"
-import { resolveMeetingTimeExtensionPolicy } from "./meeting-time-extension"
 import {
 	extensionPhpFromSessionTimeLedgerMetadata,
 	REN_MEETING_EXTENSION_PHP,
 	renExtensionAmountStillOwedPhp,
 } from "./ren-meeting-extension"
-import { resolveMeetingSessionFeeTotal } from "./resolve-meeting-session-fee-total"
 
 async function computeMeetingSessionFeeTotal(appointmentId: string): Promise<number> {
 	const rows = await db
@@ -121,18 +118,13 @@ export async function assertMeetingNotarizedPdfViewAllowed(
 	}
 }
 
-/** Extra meeting-time blocks stay unpaid until a payment lands after they were added. */
+/**
+ * Extra meeting-time blocks stay unpaid until a payment lands after they were added.
+ * Prefer ledger `extensionPhp` metadata (consultation quote fee or REN ₱50); fall back
+ * to ₱50 for older REN rows that did not store the amount.
+ */
 async function assertRenTimeExtensionPaid(appointmentId: string): Promise<void> {
-	const [apt, extensions, payments] = await Promise.all([
-		db
-			.select({
-				appointmentPurpose: appointments.appointmentPurpose,
-				durationMinutes: appointments.durationMinutes,
-			})
-			.from(appointments)
-			.where(eq(appointments.id, appointmentId))
-			.limit(1)
-			.then(rows => rows[0] ?? null),
+	const [extensions, payments] = await Promise.all([
 		db
 			.select({
 				createdAt: clientTokenLedger.createdAt,
@@ -174,19 +166,10 @@ async function assertRenTimeExtensionPaid(appointmentId: string): Promise<void> 
 		return
 	}
 
-	const sessionFeePhp = await resolveMeetingSessionFeeTotal(appointmentId)
-	const policy = resolveMeetingTimeExtensionPolicy({
-		appointmentPurpose: apt?.appointmentPurpose,
-		durationMinutes: apt?.durationMinutes,
-		sessionFeePhp,
-	})
-	const fallbackPhp =
-		policy.extensionPhp > 0 ? policy.extensionPhp : REN_MEETING_EXTENSION_PHP
-
 	const owed = renExtensionAmountStillOwedPhp({
 		extensions: extensions.map(row => ({
 			atMs: row.createdAt.getTime(),
-			php: extensionPhpFromSessionTimeLedgerMetadata(row.metadata, fallbackPhp),
+			php: extensionPhpFromSessionTimeLedgerMetadata(row.metadata, REN_MEETING_EXTENSION_PHP),
 		})),
 		payments: payments.map(row => ({
 			atMs: row.createdAt.getTime(),
