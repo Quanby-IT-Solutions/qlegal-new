@@ -17,6 +17,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/core/components/ui/select"
+import { Textarea } from "@/core/components/ui/textarea"
 import { cn } from "@/core/lib/utils"
 
 import {
@@ -51,13 +52,24 @@ export function FeeRemarksField({
 		if (value === NOTARIAL_FEE_RETAINER_REMARK) onChange("")
 	}, [onChange, value])
 
-	if (!required) return null
-
 	const presetReason = NOTARIAL_FEE_WAIVER_REASONS.find(reason => reason === value) ?? null
 
 	return (
 		<div className="space-y-1.5">
 			<Label htmlFor={id}>Remarks</Label>
+			<Textarea
+				id={id}
+				value={value}
+				onChange={event => onChange(event.target.value)}
+				placeholder={
+					required ? "Explain the free notarial service" : "Optional remarks for the notarial book"
+				}
+				aria-label={required ? "Required remarks" : "Remarks"}
+				required={required}
+				disabled={disabled}
+				className="max-h-48 overflow-y-auto break-words whitespace-pre-wrap"
+				rows={3}
+			/>
 			<Select
 				value={presetReason}
 				onValueChange={next => {
@@ -65,7 +77,7 @@ export function FeeRemarksField({
 				}}
 				disabled={disabled}
 			>
-				<SelectTrigger id={id} className="h-auto w-full min-w-0 py-2">
+				<SelectTrigger aria-label="Waiver reason" className="h-auto w-full min-w-0 py-2">
 					<SelectValue className={presetReason ? undefined : "text-muted-foreground"}>
 						{presetReason ?? "Choose a reason"}
 					</SelectValue>

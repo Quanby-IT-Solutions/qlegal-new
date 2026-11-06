@@ -298,8 +298,8 @@ function remarksCell(act: RegistryAct): string {
 		empty: "—",
 	})
 	if (resolved === "—") return EMPTY
-	if (parts.length > 1) return parts.map(part => text(part)).join("<br />")
-	return text(resolved)
+	if (parts.length > 1) return parts.map(part => lines(part.split("\n"))).join("<br />")
+	return lines(resolved.split("\n"))
 }
 
 /** SC notarial registry ID from consolidated create; stub and missing IDs are not real SC records. */
@@ -461,7 +461,9 @@ function buildRegisterBodyRows(
 	return rows.join("")
 }
 
-function parseBookYearKey(bookYearKey: string | null | undefined): { year: number; month: number } | null {
+function parseBookYearKey(
+	bookYearKey: string | null | undefined
+): { year: number; month: number } | null {
 	const raw = bookYearKey?.trim()
 	if (!raw) return null
 	const [yearStr, monthStr] = raw.split("-")
