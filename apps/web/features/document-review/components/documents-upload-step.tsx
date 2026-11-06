@@ -67,6 +67,11 @@ interface DocumentsUploadStepProps {
 	allowUploadLimitChoice?: boolean
 	/** Any document type and notarial act may be uploaded already signed. */
 	showJuratUploadNotice?: boolean
+	/**
+	 * Notarial requests (Certified True Copy, inspection, reproduction): remind the client
+	 * to upload the already-notarized document before filling the request form.
+	 */
+	showNotarialRequestUploadNotice?: boolean
 }
 
 const NEAR_UPLOAD_LIMIT_RATIO = 0.85
@@ -187,6 +192,7 @@ export function DocumentsUploadStep({
 	onUploadLimitChange,
 	allowUploadLimitChoice = false,
 	showJuratUploadNotice = false,
+	showNotarialRequestUploadNotice = false,
 }: DocumentsUploadStepProps) {
 	const [busy, setBusy] = React.useState<{ name: string; progress: number } | null>(null)
 	const [dropActive, setDropActive] = React.useState(false)
@@ -341,6 +347,19 @@ export function DocumentsUploadStep({
 				<JuratUnsignedReminder title="Jurat documents must be unsigned">
 					{CLIENT_JURAT_UNSIGNED_BODY}
 				</JuratUnsignedReminder>
+			) : null}
+			{showNotarialRequestUploadNotice ? (
+				<div
+					role="note"
+					className="border-border bg-muted/40 space-y-1 rounded-lg border px-4 py-3 text-sm"
+				>
+					<p className="font-medium">Notarial requests need the notarized document</p>
+					<p className="text-muted-foreground text-xs leading-relaxed">
+						For Certified True Copy, inspection, or reproduction, upload the already notarized
+						document here first. On the next step, fill out the Copy Request form and any other
+						required details, then submit as usual.
+					</p>
+				</div>
 			) : null}
 			<section
 				className={cn(
