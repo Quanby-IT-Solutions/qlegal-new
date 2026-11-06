@@ -79,7 +79,7 @@ import {
 	useAppointmentQreditPreview,
 } from "@/features/tokens/components/enp-session-qredit-estimate"
 import { SessionQuotationBreakdown } from "@/features/tokens/components/session-quotation-breakdown"
-import { sumQuotedEdstPhp } from "@/features/tokens/lib/quotation-edst"
+import { splitDisplayedNotarialFee } from "@/features/tokens/lib/quotation-edst"
 import { computeQuotationPesoPreview } from "@/features/tokens/lib/session-quotation-math"
 
 import {
@@ -366,7 +366,11 @@ export function SendBookingQuoteDialog({
 		return sum + (Number.isFinite(feePhp) && feePhp > 0 ? feePhp : 0)
 	}, 0)
 
-	const quotedEdstPhp = isConsultationQuote ? 0 : sumQuotedEdstPhp(lines)
+	const quoteFees = splitDisplayedNotarialFee({
+		inclusiveFeePhp: totalPhp,
+		lines,
+		includeEdst: !isConsultationQuote,
+	})
 
 	const qreditPreviewQ = useAppointmentQreditPreview(appointment?.id, {
 		enabled: open && Boolean(appointment),
@@ -703,9 +707,9 @@ export function SendBookingQuoteDialog({
 								<SessionQuotationBreakdown
 									qreditLines={qreditPreviewQ.preview?.breakdown ?? []}
 									qreditsConsumed={qreditsConsumed}
-									notarialFeePhp={totalPhp - quotedEdstPhp}
-									inclusiveNotarialFeePhp={totalPhp}
-									edstFeePhp={quotedEdstPhp}
+									notarialFeePhp={quoteFees.serviceFeePhp}
+									inclusiveNotarialFeePhp={quoteFees.inclusiveFeePhp}
+									edstFeePhp={quoteFees.edstFeePhp}
 									isLoading={qreditPreviewQ.isLoading}
 									isError={qreditPreviewQ.isError}
 									availableTokens={qreditPreviewQ.preview?.availableTokens}

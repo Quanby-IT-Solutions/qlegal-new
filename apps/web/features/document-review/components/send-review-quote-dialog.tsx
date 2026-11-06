@@ -102,7 +102,7 @@ import {
 	useDocumentReviewQreditPreview,
 } from "@/features/tokens/components/enp-session-qredit-estimate"
 import { SessionQuotationBreakdown } from "@/features/tokens/components/session-quotation-breakdown"
-import { sumQuotedEdstPhp } from "@/features/tokens/lib/quotation-edst"
+import { splitDisplayedNotarialFee } from "@/features/tokens/lib/quotation-edst"
 import { computeQuotationPesoPreview } from "@/features/tokens/lib/session-quotation-math"
 import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
 
@@ -952,7 +952,11 @@ export function SendReviewQuoteDialog({
 				return sum + (Number.isFinite(feePhp) && feePhp > 0 ? feePhp : 0)
 			}, 0)
 
-	const quotedEdstPhp = isConsultationQuote ? 0 : sumQuotedEdstPhp(lines)
+	const quoteFees = splitDisplayedNotarialFee({
+		inclusiveFeePhp: totalPhp,
+		lines,
+		includeEdst: !isConsultationQuote,
+	})
 
 	const isVideoMeeting = request ? sessionUsesVideoMeeting(request.sessionMode) : false
 	// A consultation is a video meeting that is never recorded, so the quote does not offer it.
@@ -1965,9 +1969,9 @@ export function SendReviewQuoteDialog({
 									<SessionQuotationBreakdown
 										qreditLines={qreditPreviewQ.preview?.breakdown ?? []}
 										qreditsConsumed={qreditsConsumed}
-										notarialFeePhp={totalPhp - quotedEdstPhp}
-										inclusiveNotarialFeePhp={totalPhp}
-										edstFeePhp={quotedEdstPhp}
+										notarialFeePhp={quoteFees.serviceFeePhp}
+										inclusiveNotarialFeePhp={quoteFees.inclusiveFeePhp}
+										edstFeePhp={quoteFees.edstFeePhp}
 										isLoading={qreditPreviewQ.isLoading}
 										isError={qreditPreviewQ.isError}
 										availableTokens={qreditPreviewQ.preview?.availableTokens}
