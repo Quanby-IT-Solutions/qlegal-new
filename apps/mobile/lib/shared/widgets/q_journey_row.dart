@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/shared/widgets/q_card.dart';
 import 'package:mobile/shared/widgets/q_icon.dart';
+import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 
 /// One row of the notarisation journey, as the approved onboarding references draw it:
 /// a tinted icon tile, an optional step number, a title, one line of detail, and — when
@@ -284,7 +285,9 @@ class _Badge extends StatelessWidget {
         color: theme.colorScheme.primaryContainer,
         borderRadius: AppRadius.pillAll,
       ),
-      child: Text(
+      // A badge is one short word, and at 200% on a small phone it can be wider than the
+      // row ("Recommende" / "d", MQA-13 G). QWordSafeText keeps it whole.
+      child: QWordSafeText(
         label,
         style: theme.textTheme.labelSmall?.copyWith(
           color: theme.colorScheme.onPrimaryContainer,
