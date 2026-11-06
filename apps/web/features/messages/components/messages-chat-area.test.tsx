@@ -39,6 +39,7 @@ vi.mock("@/features/messages/context/messages-context", () => ({
 				ticketCode: "TECH-42-TICKET",
 				isRead: false,
 				isDeletedForEveryone: false,
+				replyTo: null,
 				createdAt: "2026-09-03T02:00:00.000Z",
 				updatedAt: "2026-09-03T02:00:00.000Z",
 			},
@@ -62,6 +63,8 @@ vi.mock("@/features/messages/context/messages-context", () => ({
 		pendingSharedFiles: [],
 		composeSourceLabel: null,
 		clearPendingSharedFile: vi.fn(),
+		replyingTo: null,
+		setReplyingTo: vi.fn(),
 	}),
 }))
 

@@ -36,6 +36,18 @@ describe("QuoteLineSessionDetails", () => {
 		expect(screen.getByText("1 — ENP only (client already signed)")).toBeInTheDocument()
 	})
 
+	it("labels the second pre-signed session signer as principal", () => {
+		render(
+			<QuoteLineSessionDetails
+				documentType="Affidavit of Loss"
+				signingMode="pre_signed"
+				sessionSignerRoles={["enp", "witness"]}
+			/>
+		)
+
+		expect(screen.getByText("2 — ENP and 1 principal")).toBeInTheDocument()
+	})
+
 	it("lists each signer name when provided", () => {
 		render(
 			<QuoteLineSessionDetails

@@ -66,7 +66,7 @@ function liveSignerOptionLabel(count: number): string {
 
 function preSignedSignerOptionLabel(count: number): string {
 	if (count === 1) return "1 — ENP only (client already signed)"
-	if (count === 2) return "2 — ENP and 1 witness"
+	if (count === 2) return "2 — ENP and 1 principal"
 	return `${count} signers during session`
 }
 

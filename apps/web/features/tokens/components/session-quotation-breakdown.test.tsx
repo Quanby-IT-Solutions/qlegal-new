@@ -4,6 +4,53 @@ import { describe, expect, it } from "vitest"
 import { SessionQuotationBreakdown } from "./session-quotation-breakdown"
 
 describe("SessionQuotationBreakdown", () => {
+	it("labels consultation quotes without changing the 100 + 100 total", () => {
+		render(
+			<SessionQuotationBreakdown
+				audience="client"
+				qreditLines={[]}
+				qreditsConsumed={2}
+				notarialFeePhp={100}
+				isConsultation
+				showVat={false}
+			/>
+		)
+		expect(screen.getByText("ENP Consultation Fee")).toBeInTheDocument()
+		expect(screen.queryByText(/notarial/i)).not.toBeInTheDocument()
+		expect(screen.getAllByText("₱200")).toHaveLength(2)
+	})
+
+	it("splits eDST without adding it again to subtotal, VAT, or total", () => {
+		const { unmount } = render(
+			<SessionQuotationBreakdown
+				qreditLines={[]}
+				qreditsConsumed={5}
+				notarialFeePhp={100}
+				inclusiveNotarialFeePhp={130}
+				edstFeePhp={30}
+				showVat={false}
+			/>
+		)
+		expect(screen.getByText("Electronic Documentary Stamp Tax (eDST)")).toBeVisible()
+		expect(screen.getByText("₱100")).toBeVisible()
+		expect(screen.getByText("₱30")).toBeVisible()
+		expect(screen.getAllByText("₱380")).toHaveLength(2)
+		unmount()
+		render(
+			<SessionQuotationBreakdown
+				audience="client"
+				qreditLines={[]}
+				qreditsConsumed={5}
+				notarialFeePhp={100}
+				inclusiveNotarialFeePhp={130}
+				edstFeePhp={30}
+				showVat={false}
+			/>
+		)
+		expect(screen.getByText("Electronic Documentary Stamp Tax (eDST)")).toBeVisible()
+		expect(screen.getAllByText("₱380")).toHaveLength(2)
+	})
+
 	it("renders outside Qredit lines and inside peso quotation for ENP (300+100+48=448)", () => {
 		render(
 			<SessionQuotationBreakdown

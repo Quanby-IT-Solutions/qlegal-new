@@ -483,6 +483,7 @@ export class MessagesService {
 			ticketCode: null,
 			isRead: false,
 			isDeletedForEveryone: false,
+			replyTo: null,
 			createdAt: inserted.createdAt.toISOString(),
 			updatedAt: inserted.createdAt.toISOString(),
 		}
@@ -829,6 +830,10 @@ export class MessagesService {
 			(viewerUserId === conv.lowUserId ? conv.highUserLastReadAt : conv.lowUserLastReadAt) ??
 			new Date(0)
 
+		const replyToMap = await this.loadReplyToMap(
+			chronological.flatMap(m => (m.replyToMessageId ? [m.replyToMessageId] : []))
+		)
+
 		const items = chronological.map(m => ({
 			id: m.id,
 			conversationId,
@@ -840,6 +845,7 @@ export class MessagesService {
 			isDeletedForEveryone: Boolean(m.deletedForEveryoneAt),
 			ticketId: m.ticketId ?? null,
 			ticketCode: m.ticketId === null ? null : (ticketCodeById.get(m.ticketId) ?? null),
+			replyTo: m.replyToMessageId ? (replyToMap.get(m.replyToMessageId) ?? this.unavailableReplyTo(m.replyToMessageId)) : null,
 			isRead:
 				m.type === "system" || m.type === "notification"
 					? m.createdAt <= myReadThrough
@@ -1250,6 +1256,103 @@ export class MessagesService {
 		}
 	}
 
+	private unavailableReplyTo(replyToMessageId: string) {
+		return {
+			id: replyToMessageId,
+			senderId: "",
+			senderName: "Unknown",
+			type: "text" as const,
+			content: "",
+			fileUrl: null,
+			isDeletedForEveryone: false,
+			unavailable: true,
+		}
+	}
+
+	private async buildReplyToDto(
+		replyToMessageId: string | null | undefined,
+		expectedConversationId?: string
+	) {
+		if (!replyToMessageId) return null
+		const [parent] = await db
+			.select()
+			.from(dmMessages)
+			.where(eq(dmMessages.id, replyToMessageId))
+			.limit(1)
+		if (!parent) return this.unavailableReplyTo(replyToMessageId)
+		if (expectedConversationId && parent.conversationId !== expectedConversationId) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "You can only reply to a message in the same conversation",
+			})
+		}
+		const [sender] = await db
+			.select({ id: users.id, name: users.name, platformRole: users.platformRole })
+			.from(users)
+			.where(eq(users.id, parent.senderUserId))
+			.limit(1)
+		const senderName =
+			this.systemMessageSenderName(parent.type) ??
+			(sender
+				? isQuanbyLegalSystemUserId(sender.id)
+					? QUANBY_LEGAL_SYSTEM_SENDER
+					: resolveSupportPeerDisplayName(sender.platformRole, sender.name)
+				: "User")
+		return {
+			id: parent.id,
+			senderId: parent.senderUserId,
+			senderName,
+			type: parent.type,
+			content: parent.content,
+			fileUrl: parent.fileUrl ?? null,
+			isDeletedForEveryone: Boolean(parent.deletedForEveryoneAt),
+			unavailable: false,
+		}
+	}
+
+	private async loadReplyToMap(messageIds: string[]) {
+		const uniqueIds = [...new Set(messageIds.filter(Boolean))]
+		if (uniqueIds.length === 0) return new Map<string, Awaited<ReturnType<MessagesService["buildReplyToDto"]>>>()
+		const parents = await db.select().from(dmMessages).where(inArray(dmMessages.id, uniqueIds))
+		const byId = new Map(parents.map(parent => [parent.id, parent]))
+		const senderIds = [...new Set(parents.map(parent => parent.senderUserId))]
+		const senders =
+			senderIds.length === 0
+				? []
+				: await db
+						.select({ id: users.id, name: users.name, platformRole: users.platformRole })
+						.from(users)
+						.where(inArray(users.id, senderIds))
+		const senderNames = new Map(
+			senders.map(s => [
+				s.id,
+				isQuanbyLegalSystemUserId(s.id)
+					? QUANBY_LEGAL_SYSTEM_SENDER
+					: resolveSupportPeerDisplayName(s.platformRole, s.name),
+			])
+		)
+		const map = new Map<string, NonNullable<Awaited<ReturnType<MessagesService["buildReplyToDto"]>>>>()
+		for (const id of uniqueIds) {
+			const parent = byId.get(id)
+			if (!parent) {
+				map.set(id, this.unavailableReplyTo(id))
+				continue
+			}
+			map.set(id, {
+				id: parent.id,
+				senderId: parent.senderUserId,
+				senderName:
+					this.systemMessageSenderName(parent.type) ?? senderNames.get(parent.senderUserId) ?? "User",
+				type: parent.type,
+				content: parent.content,
+				fileUrl: parent.fileUrl ?? null,
+				isDeletedForEveryone: Boolean(parent.deletedForEveryoneAt),
+				unavailable: false,
+			})
+		}
+		return map
+	}
+
+
 	async sendMessage(
 		senderUserId: string,
 		data: {
@@ -1258,6 +1361,7 @@ export class MessagesService {
 			type?: string
 			fileUrl?: string
 			ticketId?: number
+			replyToMessageId?: string
 		}
 	) {
 		const [conv] = await db
@@ -1274,6 +1378,14 @@ export class MessagesService {
 			await this.assertDirectPeerAllowed(senderUserId, peerUserId)
 		}
 		const ticketLink = await this.resolveTicketLink(senderUserId, peerUserId, data.ticketId)
+		const replyTo = data.replyToMessageId
+			? await this.buildReplyToDto(data.replyToMessageId, data.conversationId)
+			: null
+		if (data.replyToMessageId && replyTo?.unavailable) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "The message you are replying to could not be found",
+			})
+		}
 
 		const verdict = this.contentFilter.scan(data.content)
 		if (verdict.blocked.length > 0) {
@@ -1312,6 +1424,7 @@ export class MessagesService {
 				content: safeContent,
 				fileUrl: data.fileUrl ?? null,
 				ticketId: ticketLink?.id ?? null,
+				replyToMessageId: data.replyToMessageId ?? null,
 				createdAt: now,
 			})
 			.returning()
@@ -1346,6 +1459,7 @@ export class MessagesService {
 			ticketCode: ticketLink?.ticketCode ?? null,
 			isRead: false,
 			isDeletedForEveryone: false,
+			replyTo,
 			createdAt: m.createdAt.toISOString(),
 			updatedAt: m.createdAt.toISOString(),
 		}
@@ -1464,6 +1578,7 @@ export class MessagesService {
 			ticketCode: null,
 			isRead: false,
 			isDeletedForEveryone: false,
+			replyTo: null,
 			createdAt: inserted.createdAt.toISOString(),
 			updatedAt: inserted.createdAt.toISOString(),
 		}
@@ -1532,39 +1647,6 @@ export class MessagesService {
 			archived,
 		})
 		return { ok: true as const, archived }
-	}
-
-	async deleteConversation(viewerUserId: string, conversationId: string) {
-		await this.getSuperAdminConversation(viewerUserId, conversationId)
-		const now = new Date()
-		await db
-			.update(dmConversations)
-			.set({ superAdminDeletedAt: now, updatedAt: now })
-			.where(eq(dmConversations.id, conversationId))
-		this.events.emitToUser(viewerUserId, "dm:conversation-deleted", { conversationId })
-		return { ok: true as const }
-	}
-
-	async deleteMessage(viewerUserId: string, messageId: string, scope: "me") {
-		await this.assertSuperAdmin(viewerUserId)
-		const [message] = await db
-			.select()
-			.from(dmMessages)
-			.where(eq(dmMessages.id, messageId))
-			.limit(1)
-		if (!message) throw new NotFoundException(`Message ${messageId} not found`)
-
-		await this.getSuperAdminConversation(viewerUserId, message.conversationId)
-		await db
-			.insert(dmMessageUserDeletions)
-			.values({ messageId, userId: viewerUserId, deletedAt: new Date() })
-			.onConflictDoNothing()
-
-		this.events.emitToDm(message.conversationId, "dm:message-deleted", {
-			messageId,
-			scope,
-		})
-		return { ok: true as const, scope }
 	}
 
 	async markRead(viewerUserId: string, conversationId: string) {

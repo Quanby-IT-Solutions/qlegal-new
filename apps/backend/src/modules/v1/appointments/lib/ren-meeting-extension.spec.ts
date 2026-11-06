@@ -1,6 +1,7 @@
 import {
 	applyRenMeetingExtensionFee,
 	appointmentAcceptsQuotePaymentProof,
+	extensionPhpFromSessionTimeLedgerMetadata,
 	REN_MEETING_BLOCK_MS,
 	REN_MEETING_EXTENSION_PHP,
 	renExtensionAmountStillOwedPhp,
@@ -94,6 +95,14 @@ describe("REN extend offer", () => {
 		)
 	})
 
+	it("adds a custom consultation block onto the time still left", () => {
+		const nowMs = endsAt - 4 * 60_000
+		const blockMs = 60 * 60_000
+		expect(renMeetingEndsAfterEnpExtend({ nowMs, meetingEndsAtMs: endsAt, blockMs })).toBe(
+			endsAt + blockMs
+		)
+	})
+
 	it("treats a clock that already moved with the request as applied", () => {
 		const requestedAt = 500
 		expect(
@@ -108,6 +117,38 @@ describe("REN extend offer", () => {
 				meetingEndsAtMs: requestedAt + 4 * 60_000,
 			})
 		).toBe(false)
+		expect(
+			renExtensionClockAlreadyApplied({
+				extensionRequestedAtMs: requestedAt,
+				meetingEndsAtMs: requestedAt + 60 * 60_000,
+				blockMs: 60 * 60_000,
+			})
+		).toBe(true)
+	})
+})
+
+describe("extensionPhpFromSessionTimeLedgerMetadata", () => {
+	it("reads extensionPhp from ledger metadata", () => {
+		expect(extensionPhpFromSessionTimeLedgerMetadata({ extensionPhp: 100 }, 50)).toBe(100)
+		expect(extensionPhpFromSessionTimeLedgerMetadata({}, 50)).toBe(50)
+		expect(extensionPhpFromSessionTimeLedgerMetadata(null, 50)).toBe(50)
+	})
+})
+
+describe("applyRenMeetingExtensionFee tokens per block", () => {
+	it("adds consultation Qredit multiples when tokensPerBlock > 1", () => {
+		expect(
+			applyRenMeetingExtensionFee(
+				{ qreditsConsumed: 2, qreditsFeePhp: 100, totalPhp: 100 },
+				1,
+				100,
+				2
+			)
+		).toEqual({
+			qreditsConsumed: 4,
+			qreditsFeePhp: 200,
+			totalPhp: 200,
+		})
 	})
 })
 
@@ -174,6 +215,24 @@ describe("renExtensionAmountStillOwedPhp", () => {
 				payments: [{ atMs: 300, php: 50 }],
 			})
 		).toBe(50)
+	})
+
+	it("tracks consultation quote-fee extension amounts", () => {
+		expect(
+			renExtensionAmountStillOwedPhp({
+				extensions: [{ atMs: 200, php: 100 }],
+				payments: [{ atMs: 100, php: 100 }],
+			})
+		).toBe(100)
+		expect(
+			renExtensionAmountStillOwedPhp({
+				extensions: [{ atMs: 200, php: 100 }],
+				payments: [
+					{ atMs: 100, php: 100 },
+					{ atMs: 300, php: 100 },
+				],
+			})
+		).toBe(0)
 	})
 })
 

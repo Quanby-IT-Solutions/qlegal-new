@@ -526,3 +526,110 @@ describe("MessagesService ticket-linked messages", () => {
 		])
 	})
 })
+
+
+describe("MessagesService replies", () => {
+	const events = {
+		emitToDm: jest.fn(),
+		emitToUser: jest.fn(),
+	}
+	const contentFilter = {
+		scan: jest.fn(),
+		getActiveTerms: jest.fn(),
+	} as unknown as jest.Mocked<ContentFilterService>
+
+	let service: MessagesService
+
+	beforeEach(() => {
+		jest.clearAllMocks()
+		service = new MessagesService(events as never, contentFilter)
+		contentFilter.scan.mockReturnValue({
+			blocked: [],
+			masked: false,
+			maskedText: "Thanks",
+		})
+	})
+
+	it("rejects replies that target a message from another conversation", async () => {
+		mockSelectLimitOnce([{ id: "conv-1", lowUserId: "user-1", highUserId: "user-2" }])
+		mockSelectLimitOnce([
+			{
+				id: "msg-other",
+				conversationId: "conv-other",
+				senderUserId: "user-9",
+				type: "text",
+				content: "Nope",
+				fileUrl: null,
+				deletedForEveryoneAt: null,
+			},
+		])
+
+		await expect(
+			service.sendMessage("user-1", {
+				conversationId: "conv-1",
+				content: "Thanks",
+				type: "text",
+				replyToMessageId: "msg-other",
+			})
+		).rejects.toMatchObject({
+			code: "BAD_REQUEST",
+			message: "You can only reply to a message in the same conversation",
+		})
+		expect(mockDb.insert).not.toHaveBeenCalled()
+	})
+
+	it("persists replyToMessageId and returns the quoted original", async () => {
+		mockSelectLimitOnce([{ id: "conv-1", lowUserId: "user-1", highUserId: "user-2" }])
+		mockSelectLimitOnce([
+			{
+				id: "msg-parent",
+				conversationId: "conv-1",
+				senderUserId: "user-2",
+				type: "text",
+				content: "Can you help?",
+				fileUrl: null,
+				deletedForEveryoneAt: null,
+			},
+		])
+		mockSelectLimitOnce([{ id: "user-2", name: "Peer", platformRole: null }])
+		const insert = mockInsertReturningOnce([
+			{
+				id: "msg-reply",
+				type: "text",
+				content: "Thanks",
+				fileUrl: null,
+				ticketId: null,
+				createdAt: new Date("2026-11-06T00:00:00.000Z"),
+			},
+		])
+		mockUpdateOnce()
+		mockSelectLimitOnce([{ name: "Sender" }])
+
+		const result = await service.sendMessage("user-1", {
+			conversationId: "conv-1",
+			content: "Thanks",
+			type: "text",
+			replyToMessageId: "msg-parent",
+		})
+
+		expect(insert.values).toHaveBeenCalledWith(
+			expect.objectContaining({ replyToMessageId: "msg-parent", content: "Thanks" })
+		)
+		expect(result.replyTo).toEqual(
+			expect.objectContaining({
+				id: "msg-parent",
+				senderId: "user-2",
+				content: "Can you help?",
+				unavailable: false,
+			})
+		)
+		expect(events.emitToDm).toHaveBeenCalledWith(
+			"conv-1",
+			"dm:message",
+			expect.objectContaining({
+				id: "msg-reply",
+				replyTo: expect.objectContaining({ id: "msg-parent" }),
+			})
+		)
+	})
+})

@@ -27,8 +27,39 @@ import {
 } from "@/modules/v1/registry/lib/enb-entry-allocation.db"
 import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 
+import { loadEdstFinalizedRecords } from "./edst-finalized-load"
+import {
+	EDST_FINALIZED_READONLY_MESSAGE,
+	edstDocumentFinalized,
+	edstSetFinalized,
+	type EdstFinalizedFile,
+} from "./edst-finalized-state"
+
 /** Quote paid and the certificate not yet sealed. */
 const EDST_EDITABLE_APPOINTMENT_STATUSES = new Set(["confirmed", "in_session"])
+
+const EDST_APPOINTMENT_CLOSED_MESSAGE =
+	"eDST details can only be entered after the quote is paid and before the session ends"
+
+const EDST_REVIEW_UNPAID_MESSAGE =
+	"eDST details can only be entered after the client pays the quote"
+
+function guardFiles(
+	rows: EdstDocumentRow[],
+	fallbackNotarizationType: string | null
+): EdstFinalizedFile[] {
+	return rows.map(row => ({
+		fileObjectId: row.fileObjectId,
+		documentType: row.documentType,
+		notarizationType: row.notarizationType ?? fallbackNotarizationType,
+		quicksignProjectId: row.quicksignProjectId ?? null,
+	}))
+}
+
+function assertEdstNotFinalized(finalized: boolean) {
+	if (!finalized) return
+	throw new ORPCError("CONFLICT", { message: EDST_FINALIZED_READONLY_MESSAGE })
+}
 
 type EntryExecutor = Pick<typeof db, "select" | "execute" | "update">
 
@@ -42,6 +73,8 @@ type EdstDocumentRow = {
 	edstAmountCentavos: number | null
 	edstAtcCode: string | null
 	edstEntryNumber: string | null
+	notarizationType: string | null
+	quicksignProjectId?: string | null
 }
 
 type EdstWrite = {
@@ -62,6 +95,7 @@ const appointmentEdstColumns = {
 	edstAmountCentavos: appointmentDocuments.edstAmountCentavos,
 	edstAtcCode: appointmentDocuments.edstAtcCode,
 	edstEntryNumber: appointmentDocuments.edstEntryNumber,
+	notarizationType: appointmentDocuments.notarizationType,
 }
 
 const reviewFileEdstColumns = {
@@ -74,6 +108,8 @@ const reviewFileEdstColumns = {
 	edstAmountCentavos: documentReviewRequestFiles.edstAmountCentavos,
 	edstAtcCode: documentReviewRequestFiles.edstAtcCode,
 	edstEntryNumber: documentReviewRequestFiles.edstEntryNumber,
+	notarizationType: documentReviewRequestFiles.notarizationType,
+	quicksignProjectId: documentReviewRequestFiles.quicksignProjectId,
 }
 
 function toEdstDocument(
@@ -310,6 +346,10 @@ async function loadReadableAppointment(actorUserId: string, appointmentId: strin
 			enpUserId: appointments.enpUserId,
 			clientUserId: appointments.clientUserId,
 			status: appointments.status,
+			kind: appointments.kind,
+			sessionMode: appointments.sessionMode,
+			enbSigningStatus: appointments.enbSigningStatus,
+			notarizationType: appointments.notarizationType,
 			parentAppointmentId: appointments.parentAppointmentId,
 			scheduledAt: appointments.scheduledAt,
 		})
@@ -334,6 +374,10 @@ async function loadManagedAppointment(actorUserId: string, appointmentId: string
 			id: appointments.id,
 			enpUserId: appointments.enpUserId,
 			status: appointments.status,
+			kind: appointments.kind,
+			sessionMode: appointments.sessionMode,
+			enbSigningStatus: appointments.enbSigningStatus,
+			notarizationType: appointments.notarizationType,
 			parentAppointmentId: appointments.parentAppointmentId,
 			scheduledAt: appointments.scheduledAt,
 		})
@@ -413,9 +457,21 @@ export async function listAppointmentEdstDocuments(
 		.orderBy(asc(appointmentDocuments.createdAt))
 	const rows = appointmentRows.length ? appointmentRows : (await loadLinkedReviewEdst(rootId)).rows
 	const cursor = await loadAllocationCursor(enpUserId, appointment.scheduledAt)
+	const baseEditable =
+		appointment.canEdit && EDST_EDITABLE_APPOINTMENT_STATUSES.has(appointment.status)
+	const finalized = baseEditable
+		? edstSetFinalized({
+				...(await loadEdstFinalizedRecords(db, {
+					enpUserId,
+					appointmentIds: [rootId, appointment.id],
+					files: rows,
+				})),
+				files: guardFiles(rows, appointment.notarizationType),
+			})
+		: false
 
 	return {
-		editable: appointment.canEdit && EDST_EDITABLE_APPOINTMENT_STATUSES.has(appointment.status),
+		editable: baseEditable && !finalized,
 		documents: withPreviews(rows, cursor, appointment.scheduledAt),
 	}
 }
@@ -426,24 +482,22 @@ export async function updateAppointmentDocumentEdst(
 ): Promise<AppointmentEdstDocument> {
 	const appointment = await loadManagedAppointment(actorUserId, input.id)
 	if (!EDST_EDITABLE_APPOINTMENT_STATUSES.has(appointment.status)) {
-		throw new ORPCError("BAD_REQUEST", {
-			message:
-				"eDST details can only be entered after the quote is paid and before the session ends",
-		})
+		throw new ORPCError("BAD_REQUEST", { message: EDST_APPOINTMENT_CLOSED_MESSAGE })
 	}
 
 	const enpUserId = appointment.enpUserId
 	const rootId = appointment.parentAppointmentId ?? appointment.id
 	return db.transaction(async tx => {
 		await lockEnpEntryAllocation(tx, enpUserId)
-		let rows = await tx
+		let rows: EdstDocumentRow[] = await tx
 			.select(appointmentEdstColumns)
 			.from(appointmentDocuments)
 			.where(
 				and(eq(appointmentDocuments.appointmentId, rootId), gt(appointmentDocuments.edstCount, 0))
 			)
 			.orderBy(asc(appointmentDocuments.createdAt))
-		let target = rows.find(row => row.fileObjectId === input.fileObjectId) ?? null
+		let target: EdstDocumentRow | null =
+			rows.find(row => row.fileObjectId === input.fileObjectId) ?? null
 		if (!target) {
 			const [fallback] = await tx
 				.select(appointmentEdstColumns)
@@ -475,6 +529,25 @@ export async function updateAppointmentDocumentEdst(
 		}
 
 		const documents = rows.some(row => row.fileObjectId === target.fileObjectId) ? rows : [target]
+		const records = await loadEdstFinalizedRecords(tx, {
+			enpUserId,
+			appointmentIds: [rootId, appointment.id],
+			files: documents,
+		})
+		const fresh = records.appointments.find(row => row.id === appointment.id)
+		if (!fresh) {
+			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointment.id} not found` })
+		}
+		if (!EDST_EDITABLE_APPOINTMENT_STATUSES.has(fresh.status)) {
+			throw new ORPCError("BAD_REQUEST", { message: EDST_APPOINTMENT_CLOSED_MESSAGE })
+		}
+		assertEdstNotFinalized(
+			edstDocumentFinalized({
+				appointments: records.appointments,
+				projects: records.projects,
+				file: guardFiles([target], appointment.notarizationType)[0]!,
+			})
+		)
 		const assigned = await lockMissingEntryNumbers(
 			enpUserId,
 			documents,
@@ -513,6 +586,7 @@ async function loadReviewRequestEdstRow(reviewRequestId: string) {
 			enpUserId: documentReviewRequests.enpUserId,
 			clientUserId: documentReviewRequests.clientUserId,
 			status: documentReviewRequests.status,
+			notarizationType: documentReviewRequests.notarizationType,
 			approvedAppointmentId: documentReviewRequests.approvedAppointmentId,
 			quoteAppointmentId: documentReviewRequests.quoteAppointmentId,
 		})
@@ -576,9 +650,20 @@ export async function listReviewRequestEdstDocuments(
 		)
 		.orderBy(asc(documentReviewRequestFiles.sortOrder))
 	const cursor = await loadAllocationCursor(review.enpUserId, referenceDate)
+	const baseEditable = review.canEdit && review.status === "approved"
+	const finalized = baseEditable
+		? edstSetFinalized({
+				...(await loadEdstFinalizedRecords(db, {
+					enpUserId: review.enpUserId,
+					appointmentIds: [review.approvedAppointmentId, review.quoteAppointmentId],
+					files: rows,
+				})),
+				files: guardFiles(rows, review.notarizationType),
+			})
+		: false
 
 	return {
-		editable: review.canEdit && review.status === "approved",
+		editable: baseEditable && !finalized,
 		documents: withPreviews(rows, cursor, referenceDate),
 	}
 }
@@ -589,15 +674,24 @@ export async function updateReviewRequestDocumentEdst(
 ): Promise<AppointmentEdstDocument> {
 	const review = await loadManagedReviewRequest(actorUserId, input.id)
 	if (review.status !== "approved") {
-		throw new ORPCError("BAD_REQUEST", {
-			message: "eDST details can only be entered after the client pays the quote",
-		})
+		throw new ORPCError("BAD_REQUEST", { message: EDST_REVIEW_UNPAID_MESSAGE })
 	}
 	const enpUserId = review.enpUserId
 	const referenceDate = await referenceDateForReview(review)
 
 	return db.transaction(async tx => {
 		await lockEnpEntryAllocation(tx, enpUserId)
+		const [freshReview] = await tx
+			.select({ status: documentReviewRequests.status })
+			.from(documentReviewRequests)
+			.where(eq(documentReviewRequests.id, input.id))
+			.limit(1)
+		if (!freshReview) {
+			throw new ORPCError("NOT_FOUND", { message: `Upload ${input.id} not found` })
+		}
+		if (freshReview.status !== "approved") {
+			throw new ORPCError("BAD_REQUEST", { message: EDST_REVIEW_UNPAID_MESSAGE })
+		}
 		const rows = await tx
 			.select(reviewFileEdstColumns)
 			.from(documentReviewRequestFiles)
@@ -615,6 +709,19 @@ export async function updateReviewRequestDocumentEdst(
 				message: "This document has no eDST stamps attached on this upload",
 			})
 		}
+
+		const records = await loadEdstFinalizedRecords(tx, {
+			enpUserId,
+			appointmentIds: [review.approvedAppointmentId, review.quoteAppointmentId],
+			files: rows,
+		})
+		assertEdstNotFinalized(
+			edstDocumentFinalized({
+				appointments: records.appointments,
+				projects: records.projects,
+				file: guardFiles([target], review.notarizationType)[0]!,
+			})
+		)
 
 		const assigned = await lockMissingEntryNumbers(
 			enpUserId,

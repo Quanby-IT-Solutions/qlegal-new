@@ -31,6 +31,7 @@ jest.mock("@repo/db/schema", () => ({
 		appointmentId: "appointmentId",
 		entryType: "entryType",
 		createdAt: "createdAt",
+		metadata: "metadata",
 	},
 	fileObjects: { id: "id", purpose: "purpose", deletedAt: "deletedAt" },
 	paymentIntents: {

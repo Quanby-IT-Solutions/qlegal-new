@@ -120,6 +120,7 @@ import {
 	userWorkspacePresence,
 } from "@repo/db/schema"
 
+import { cancelIenReviewRequestsForProjects } from "../quicksign/lib/cancel-ien-review-requests"
 import { createDoconchainProjectWithEnbStamp } from "@/services/doconchain/create-doconchain-project-with-enb-stamp"
 import {
 	DoconchainProjectProvisionService,
@@ -300,12 +301,16 @@ import {
 import { resolveRecordingAccessUntil } from "./lib/recording-access-extension-state"
 import { analyzeRenLiveReschedule } from "./lib/ren-live-reschedule"
 import {
+	formatExtensionBlockDurationPhrase,
+	resolveMeetingTimeExtensionPolicy,
+	type MeetingTimeExtensionPolicy,
+} from "./lib/meeting-time-extension"
+import {
 	applyRenMeetingExtensionFee,
+	extensionPhpFromSessionTimeLedgerMetadata,
 	isRenMeetingExtensionPayment,
 	REN_MEETING_EXTENSION_DECISION_MS,
-	REN_MEETING_EXTENSION_PHP,
 	renExtensionAmountStillOwedPhp,
-	renExtensionClientPhpPerBlock,
 	withRenMeetingExtensionMetadata,
 } from "./lib/ren-meeting-extension"
 import {
@@ -5621,6 +5626,61 @@ export class AppointmentsService {
 			await this.sessions.endRoomForAppointment(row.id)
 		}
 
+		// Before finalize, a plotted IEN project belongs to the review booking but has
+		// no appointmentId yet. Cancel those projects too, for either ENP or client.
+		const reviewProjects = db
+			.select({ id: documentReviewRequestFiles.quicksignProjectId })
+			.from(documentReviewRequestFiles)
+			.innerJoin(
+				documentReviewRequests,
+				eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
+			)
+			.where(
+				and(
+					eq(documentReviewRequests.enpUserId, row.enpUserId),
+					eq(documentReviewRequests.clientUserId, row.clientUserId),
+					eq(documentReviewRequests.sessionMode, "in_person"),
+					or(
+						eq(documentReviewRequests.approvedAppointmentId, row.id),
+						eq(documentReviewRequests.quoteAppointmentId, row.id)
+					)
+				)
+			)
+		const cancelledQuicksign = await db
+			.update(quicksignProjects)
+			.set({ status: "cancelled", updatedAt: now })
+			.where(
+				and(
+					or(
+						eq(quicksignProjects.appointmentId, row.id),
+						and(
+							isNull(quicksignProjects.appointmentId),
+							eq(quicksignProjects.enpUserId, row.enpUserId),
+							inArray(quicksignProjects.id, reviewProjects)
+						)
+					),
+					ne(quicksignProjects.status, "cancelled"),
+					ne(quicksignProjects.status, "completed")
+				)
+			)
+			.returning({ id: quicksignProjects.id })
+		// Close the approved IEN review too (REN-consistent: cancelled booking = cancelled card).
+		await cancelIenReviewRequestsForProjects(
+			cancelledQuicksign.map(project => project.id),
+			{ reason, now, appointmentId: row.id }
+		)
+		if (cancelledQuicksign.length > 0) {
+			await db
+				.update(documentReviewRequestFiles)
+				.set({ quicksignProjectId: null })
+				.where(
+					inArray(
+						documentReviewRequestFiles.quicksignProjectId,
+						cancelledQuicksign.map(project => project.id)
+					)
+				)
+		}
+
 		/** Paid/confirmed (and in-session) notarizations keep reserved ENB numbers in the book. */
 		if (
 			(row.status === "in_session" || row.status === "confirmed") &&
@@ -6192,6 +6252,25 @@ export class AppointmentsService {
 		})
 	}
 
+	private async resolveExtensionPolicyForAppointment(
+		appointmentId: string
+	): Promise<MeetingTimeExtensionPolicy> {
+		const [row] = await db
+			.select({
+				appointmentPurpose: appointments.appointmentPurpose,
+				durationMinutes: appointments.durationMinutes,
+			})
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		const sessionFeePhp = await this.computeMeetingSessionFeeTotal(appointmentId)
+		return resolveMeetingTimeExtensionPolicy({
+			appointmentPurpose: row?.appointmentPurpose,
+			durationMinutes: row?.durationMinutes,
+			sessionFeePhp,
+		})
+	}
+
 	private async resolveMeetingPaymentFees(
 		appointmentId: string,
 		paymentBrandLabel?: string | null,
@@ -6202,15 +6281,21 @@ export class AppointmentsService {
 		notarialFeePhp: number
 		breakdown: MeetingFeeBreakdown
 	}> {
-		const [notarialFeePhp, qreditsConsumed, vatApplicable, extensionBlocks] = await Promise.all([
-			this.computeMeetingSessionFeeTotal(appointmentId),
-			this.resolveMeetingQreditsConsumed(appointmentId),
-			resolveAppointmentQuoteVatApplied(appointmentId),
-			this.renTimeBlocksCharged(appointmentId),
-		])
-		const extensionPhpPerBlock = renExtensionClientPhpPerBlock(notarialFeePhp)
+		const [notarialFeePhp, qreditsConsumed, vatApplicable, extensionBlocks, policy] =
+			await Promise.all([
+				this.computeMeetingSessionFeeTotal(appointmentId),
+				this.resolveMeetingQreditsConsumed(appointmentId),
+				resolveAppointmentQuoteVatApplied(appointmentId),
+				this.renTimeBlocksCharged(appointmentId),
+				this.resolveExtensionPolicyForAppointment(appointmentId),
+			])
 		const withExtension = (breakdown: MeetingFeeBreakdown) =>
-			applyRenMeetingExtensionFee(breakdown, extensionBlocks, extensionPhpPerBlock)
+			applyRenMeetingExtensionFee(
+				breakdown,
+				extensionBlocks,
+				policy.extensionPhp,
+				policy.tokens
+			)
 		if (bookingPaymentMethod === "cash") {
 			return {
 				notarialFeePhp,
@@ -6276,10 +6361,16 @@ export class AppointmentsService {
 	}
 
 	/** Same ledger/payment timing as the Docs gate (`assertRenTimeExtensionPaid`). */
-	private async renExtensionFeeOwedPhp(appointmentId: string): Promise<number> {
+	private async renExtensionFeeOwedPhp(
+		appointmentId: string,
+		fallbackPhpPerBlock: number
+	): Promise<number> {
 		const [extensions, payments] = await Promise.all([
 			db
-				.select({ createdAt: clientTokenLedger.createdAt })
+				.select({
+					createdAt: clientTokenLedger.createdAt,
+					metadata: clientTokenLedger.metadata,
+				})
 				.from(clientTokenLedger)
 				.where(
 					and(
@@ -6304,7 +6395,7 @@ export class AppointmentsService {
 		return renExtensionAmountStillOwedPhp({
 			extensions: extensions.map(row => ({
 				atMs: row.createdAt.getTime(),
-				php: REN_MEETING_EXTENSION_PHP,
+				php: extensionPhpFromSessionTimeLedgerMetadata(row.metadata, fallbackPhpPerBlock),
 			})),
 			payments: payments.map(row => ({
 				atMs: row.createdAt.getTime(),
@@ -6323,18 +6414,22 @@ export class AppointmentsService {
 		extensionFeeOwedPhp: number
 		extensionRequestPending: boolean
 		chargedBlocks: number
+		extensionPhpPerBlock: number
+		extensionBlockMinutes: number
+		extensionTokensPerBlock: number
 	}> {
+		const policy = await this.resolveExtensionPolicyForAppointment(appointmentId)
 		const [state, collectedOnlinePhp, ledgerOwedPhp] = await Promise.all([
 			this.renExtensionBillState(appointmentId),
 			this.sumSucceededMeetingSessionPhp(appointmentId),
-			this.renExtensionFeeOwedPhp(appointmentId),
+			this.renExtensionFeeOwedPhp(appointmentId, policy.extensionPhp),
 		])
-		/** Cash/billed bookings settle the ₱50 with the notary in person — Docs does not gate on it. */
+		/** Cash/billed bookings settle the extension with the notary in person — Docs does not gate on it. */
 		const settlesOutside = bookingSettlesOutsidePlatform(bookingPaymentMethod)
-		/** Request open before grant still needs ₱50 even though the ledger entry is not written yet. */
+		/** Request open before grant still needs the fee even though the ledger entry is not written yet. */
 		const extensionFeeOwedPhp = settlesOutside
 			? 0
-			: Math.max(ledgerOwedPhp, state.pending ? REN_MEETING_EXTENSION_PHP : 0)
+			: Math.max(ledgerOwedPhp, state.pending ? policy.extensionPhp : 0)
 		return {
 			extensionBlocks: state.chargedBlocks + (state.pending ? 1 : 0),
 			collectedOnlinePhp,
@@ -6344,6 +6439,9 @@ export class AppointmentsService {
 				: state.pending || extensionFeeOwedPhp > 0,
 			extensionFeeOwedPhp,
 			chargedBlocks: state.chargedBlocks,
+			extensionPhpPerBlock: policy.extensionPhp,
+			extensionBlockMinutes: policy.blockMinutes,
+			extensionTokensPerBlock: policy.tokens,
 		}
 	}
 
@@ -6512,8 +6610,10 @@ export class AppointmentsService {
 			tokenCreditAppliedTokens?: number
 			reusableTokenCreditPhp?: number | null
 			reusableTokenCreditTokens?: number | null
-			/** Extra 30-minute REN blocks already accepted by the ENP. */
+			/** Extra meeting-time blocks already accepted by the ENP (or pending payment). */
 			extensionBlocks?: number
+			/** Client PHP per extension block (REN ₱50 or consultation quote fee). */
+			extensionPhpPerBlock?: number
 			/** Sum of succeeded meeting_session payments, in PHP. */
 			collectedOnlinePhp?: number
 		}
@@ -6539,10 +6639,10 @@ export class AppointmentsService {
 			tokenCreditAppliedPhp,
 			intentSucceeded: intent?.status === "succeeded",
 		})
-		const extensionClientPhp =
-			extensionBlocks * renExtensionClientPhpPerBlock(breakdown.notarialFeePhp)
+		const extensionPhpPerBlock = Math.max(0, Math.floor(opts?.extensionPhpPerBlock ?? 0))
+		const extensionClientPhp = extensionBlocks * extensionPhpPerBlock
 		// Extra blocks stay on the fee breakdown for audit. The client pays that
-		// ₱50 outside the meeting, so it must not reopen checkout or mark the session unpaid.
+		// fee outside the meeting, so it must not reopen checkout or mark the session unpaid.
 		if (extensionClientPhp > 0) {
 			amountDuePhp = Math.max(0, amountDuePhp - extensionClientPhp)
 		}
@@ -7068,14 +7168,15 @@ export class AppointmentsService {
 					{
 						...status,
 						extensionPaymentPending: extension.extensionPaymentPending,
-						extensionFeePhp:
-							extension.chargedBlocks * renExtensionClientPhpPerBlock(breakdown.notarialFeePhp),
+						extensionFeePhp: extension.chargedBlocks * extension.extensionPhpPerBlock,
 						extensionFeeOwedPhp: extension.extensionFeeOwedPhp,
+						extensionBlockMinutes: extension.extensionBlockMinutes,
+						extensionFeePerBlockPhp: extension.extensionPhpPerBlock,
 						sessionPayments,
 					},
 					row
 				)
-			/** Keep base quote paid, but surface the open ₱50 cash/external intent for the Payment tab. */
+			/** Keep base quote paid, but surface the open extension cash/external intent for the Payment tab. */
 			const withOpenExtensionCheckout = (settled: MeetingPaymentStatus): MeetingPaymentStatus => {
 				if (extension.extensionFeeOwedPhp <= 0) return settled
 				if (!active || !isRenMeetingExtensionPayment(active.metadata)) {
@@ -7391,17 +7492,27 @@ export class AppointmentsService {
 	): Promise<MeetingPaymentStatus> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		const row = await this.loadRenExtensionAppointment(ctx, appointmentId, "client")
-		await this.quoteExternalPayment.issueCashExtensionPayment(row.id, row.clientUserId, row.title)
+		const policy = await this.resolveExtensionPolicyForAppointment(row.id)
+		if (policy.extensionPhp <= 0) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "This session has no extension fee to collect",
+			})
+		}
+		await this.quoteExternalPayment.issueCashExtensionPayment(row.id, row.clientUserId, row.title, {
+			amountPhp: policy.extensionPhp,
+			blockMinutes: policy.blockMinutes,
+		})
 		this.emitMeetingPaymentRefresh(row.id, row.clientUserId, row.enpUserId)
 		return this.getMeetingPaymentStatus(ctx, row.id)
 	}
 
-	/** Notary confirms the open cash ₱50. Marks that intent succeeded, which starts the 30 minutes. */
+	/** Notary confirms the open cash extension fee. Marks that intent succeeded, which starts the extra time. */
 	async confirmRenExtensionCashPayment(
 		ctx: QlegalSessionContext | null,
 		appointmentId: string
 	): Promise<MeetingPaymentStatus> {
 		const row = await this.loadRenExtensionAppointment(ctx, appointmentId, "enp")
+		const policy = await this.resolveExtensionPolicyForAppointment(row.id)
 		const [intent] = await db
 			.select()
 			.from(paymentIntents)
@@ -7417,7 +7528,7 @@ export class AppointmentsService {
 			.limit(1)
 		if (!intent || !isRenMeetingExtensionPayment(intent.metadata)) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "The client has not chosen to pay this ₱50 in cash",
+				message: `The client has not chosen to pay this ₱${policy.extensionPhp} in cash`,
 			})
 		}
 		await this.markMeetingPaymentIntentSucceeded(intent, row.clientUserId, row.enpUserId)
@@ -7430,6 +7541,12 @@ export class AppointmentsService {
 	): Promise<MeetingPaymentStatus> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		const row = await this.loadRenExtensionAppointment(ctx, appointmentId, "client")
+		const policy = await this.resolveExtensionPolicyForAppointment(row.id)
+		if (policy.extensionPhp <= 0) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "This session has no extension fee to collect",
+			})
+		}
 		const [enp] = await db
 			.select({ details: enpProfiles.externalPaymentDetails })
 			.from(enpProfiles)
@@ -7444,7 +7561,8 @@ export class AppointmentsService {
 			row.id,
 			row.clientUserId,
 			row.title,
-			enp.details
+			enp.details,
+			{ amountPhp: policy.extensionPhp, blockMinutes: policy.blockMinutes }
 		)
 		this.emitMeetingPaymentRefresh(row.id, row.clientUserId, row.enpUserId)
 		return this.getMeetingPaymentStatus(ctx, row.id)
@@ -7455,10 +7573,11 @@ export class AppointmentsService {
 		input: SubmitExternalQuotePayment
 	): Promise<MeetingPaymentStatus> {
 		const row = await this.loadRenExtensionAppointment(ctx, input.id, "client")
+		const policy = await this.resolveExtensionPolicyForAppointment(row.id)
 		const open = await this.quoteExternalPayment.latestOpenIntent(row.id)
 		if (!open || !isRenMeetingExtensionPayment(open.metadata)) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "Open a new ₱50 payment for extra meeting time before uploading proof",
+				message: `Open a new ₱${policy.extensionPhp} payment for extra meeting time before uploading proof`,
 			})
 		}
 		const [proof] = await db
@@ -7551,9 +7670,10 @@ export class AppointmentsService {
 				message: "Extra meeting time can only be paid during the session",
 			})
 		}
+		const policy = await this.resolveExtensionPolicyForAppointment(row.id)
 		const [bill, owedPhp] = await Promise.all([
 			this.renExtensionBillState(row.id),
-			this.renExtensionFeeOwedPhp(row.id),
+			this.renExtensionFeeOwedPhp(row.id, policy.extensionPhp),
 		])
 		if (!bill.pending && owedPhp <= 0) {
 			throw new ORPCError("BAD_REQUEST", {
@@ -7562,7 +7682,7 @@ export class AppointmentsService {
 		}
 		if (bookingSettlesOutsidePlatform(row.bookingPaymentMethod)) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "This session settles the extra ₱50 with the notary directly in person",
+				message: `This session settles the extra ₱${policy.extensionPhp} with the notary directly in person`,
 			})
 		}
 		return row
@@ -8155,9 +8275,10 @@ export class AppointmentsService {
 			let next: MeetingPaymentStatus = {
 				...status,
 				extensionPaymentPending: extension.extensionPaymentPending,
-				extensionFeePhp:
-					extension.chargedBlocks * renExtensionClientPhpPerBlock(breakdown.notarialFeePhp),
+				extensionFeePhp: extension.chargedBlocks * extension.extensionPhpPerBlock,
 				extensionFeeOwedPhp: extension.extensionFeeOwedPhp,
+				extensionBlockMinutes: extension.extensionBlockMinutes,
+				extensionFeePerBlockPhp: extension.extensionPhpPerBlock,
 			}
 			if (
 				status.paid &&
@@ -8333,8 +8454,7 @@ export class AppointmentsService {
 			...paymentCtx,
 			...extension,
 		}
-		const extensionClientPhp =
-			extension.extensionBlocks * renExtensionClientPhpPerBlock(notarialFeePhp)
+		const extensionClientPhp = extension.extensionBlocks * extension.extensionPhpPerBlock
 		const grossPhp = breakdown.totalPhp
 		const chargePhp = Math.max(0, grossPhp - extensionClientPhp)
 		if (chargePhp <= 0) {
@@ -8342,6 +8462,9 @@ export class AppointmentsService {
 				message: "No amount due for this quote",
 			})
 		}
+		const extensionDurationLabel = formatExtensionBlockDurationPhrase(
+			extension.extensionBlockMinutes
+		)
 
 		if (visaClickToPay) {
 			if (!this.visaSrc.isEnabled()) {
@@ -8415,7 +8538,7 @@ export class AppointmentsService {
 				status: "pending",
 				description:
 					extension.extensionBlocks > 0 && existingPaid
-						? `Extra 30-minute meeting time · ${row.title}`
+						? `Extra ${extensionDurationLabel} meeting time · ${row.title}`
 						: `Meeting session fees · ${row.title}`,
 				purpose: "meeting_session",
 				provider,
@@ -8642,8 +8765,7 @@ export class AppointmentsService {
 
 		const provider = getMeetingPaymentProvider()
 		const now = new Date()
-		const extensionClientPhp =
-			extension.extensionBlocks * renExtensionClientPhpPerBlock(breakdown.notarialFeePhp)
+		const extensionClientPhp = extension.extensionBlocks * extension.extensionPhpPerBlock
 		const simulateAmountPhp = Math.max(0, breakdown.totalPhp - extensionClientPhp)
 		let intent = await this.findActiveMeetingPaymentIntent(appointmentId)
 		if (!intent) {
@@ -8730,8 +8852,11 @@ export class AppointmentsService {
 			"tokens"
 		)
 		if (notarialFeePhp <= 0) return
-		const extensionBlocks = await this.renTimeBlocksCharged(appointmentId)
-		const extensionPhp = extensionBlocks * renExtensionClientPhpPerBlock(notarialFeePhp)
+		const [extensionBlocks, policy] = await Promise.all([
+			this.renTimeBlocksCharged(appointmentId),
+			this.resolveExtensionPolicyForAppointment(appointmentId),
+		])
+		const extensionPhp = extensionBlocks * policy.extensionPhp
 
 		const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
 		const paidOnline = succeeded ? Math.floor(succeeded.amount) : 0

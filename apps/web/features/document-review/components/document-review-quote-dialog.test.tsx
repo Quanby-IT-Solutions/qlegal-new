@@ -133,6 +133,88 @@ describe("DocumentReviewQuoteDialog", () => {
 		expect(screen.queryByText(/and eDST fees are strictly non-refundable/i)).not.toBeInTheDocument()
 	})
 
+	it("keeps several waived documents free while the stamps stay attached", () => {
+		const waived = {
+			...requestFixture,
+			quotePaymentChannel: "waived",
+			quoteTotalPhp: 0,
+			files: [
+				{
+					...requestFixture.files[0],
+					fileObjectId: "file_1",
+					displayName: "Affidavit of Loss",
+					feePhp: 0,
+					edstCount: 1,
+					edstAmountPhp: 40,
+				},
+				{
+					...requestFixture.files[0],
+					fileObjectId: "file_2",
+					displayName: "Special Power of Attorney",
+					feePhp: 0,
+					edstCount: 2,
+					edstAmountPhp: 55,
+				},
+			],
+		} as unknown as DocumentReviewRequest
+
+		render(<DocumentReviewQuoteDialog request={waived} open onOpenChange={vi.fn()} />)
+
+		expect(screen.getByText("Platform due: ₱0")).toBeVisible()
+		expect(screen.queryByText("Electronic Documentary Stamp Tax (eDST)")).not.toBeInTheDocument()
+		expect(screen.queryByText(/₱-/)).not.toBeInTheDocument()
+		expect(screen.getAllByTestId("edst-attach").map(stamp => stamp.textContent)).toEqual([
+			"eDST ×1",
+			"eDST ×2",
+		])
+	})
+
+	it("does not subtract a waived document's eDST from a mixed quote", () => {
+		const mixed = {
+			...requestFixture,
+			quoteTotalPhp: 380,
+			quoteVatApplied: false,
+			files: [
+				{
+					...requestFixture.files[0],
+					fileObjectId: "file_1",
+					displayName: "Affidavit of Loss",
+					feePhp: 130,
+					edstCount: 1,
+					edstAmountPhp: 30,
+				},
+				{
+					...requestFixture.files[0],
+					fileObjectId: "file_2",
+					displayName: "Waiver",
+					feePhp: 0,
+					edstCount: 3,
+					edstAmountPhp: 80,
+				},
+				{
+					...requestFixture.files[0],
+					fileObjectId: "file_3",
+					displayName: "Deed of Sale",
+					feePhp: 250,
+					edstCount: 1,
+				},
+			],
+		} as unknown as DocumentReviewRequest
+
+		render(<DocumentReviewQuoteDialog request={mixed} open onOpenChange={vi.fn()} />)
+
+		const row = (label: string) => screen.getByText(label).parentElement?.textContent ?? ""
+		expect(row("ENP notarial act fee")).toContain("₱320")
+		expect(row("Electronic Documentary Stamp Tax (eDST)")).toContain("₱60")
+		expect(screen.queryByText("₱80")).not.toBeInTheDocument()
+		expect(screen.queryByText(/₱-/)).not.toBeInTheDocument()
+		expect(screen.getAllByTestId("edst-attach").map(stamp => stamp.textContent)).toEqual([
+			"eDST ×1",
+			"eDST ×3",
+			"eDST ×1",
+		])
+	})
+
 	it("hides peso figures for a billing arrangement and shows the internal-billing notice", () => {
 		const arranged = {
 			...requestFixture,

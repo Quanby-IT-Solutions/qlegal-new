@@ -102,6 +102,7 @@ import {
 	useDocumentReviewQreditPreview,
 } from "@/features/tokens/components/enp-session-qredit-estimate"
 import { SessionQuotationBreakdown } from "@/features/tokens/components/session-quotation-breakdown"
+import { splitDisplayedNotarialFee } from "@/features/tokens/lib/quotation-edst"
 import { computeQuotationPesoPreview } from "@/features/tokens/lib/session-quotation-math"
 import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
 
@@ -558,7 +559,9 @@ export function SendReviewQuoteDialog({
 		setNotes("")
 		setSecretaryName("")
 		setSecretaryPhone("")
-		setEnpRecordingRequested(Boolean(request.enpRecordingRequested))
+		setEnpRecordingRequested(
+			Boolean(request.enpRecordingRequested || request.clientRecordingRequested)
+		)
 		// Asked again each time the dialog opens: the undertaking is about this consultation.
 		setLawyerDisclaimerAccepted(false)
 	}, [open, request, defaultAct, actRatesKey])
@@ -948,6 +951,12 @@ export function SendReviewQuoteDialog({
 				const feePhp = Number.parseInt(line.feePhp, 10)
 				return sum + (Number.isFinite(feePhp) && feePhp > 0 ? feePhp : 0)
 			}, 0)
+
+	const quoteFees = splitDisplayedNotarialFee({
+		inclusiveFeePhp: totalPhp,
+		lines,
+		includeEdst: !isConsultationQuote,
+	})
 
 	const isVideoMeeting = request ? sessionUsesVideoMeeting(request.sessionMode) : false
 	// A consultation is a video meeting that is never recorded, so the quote does not offer it.
@@ -1939,20 +1948,30 @@ export function SendReviewQuoteDialog({
 								) : null}
 
 								{canRecordSession ? (
-									<RenRecordingPreferenceCheckbox
-										id="review-quote-enp-recording"
-										checked={enpRecordingRequested}
-										onCheckedChange={setEnpRecordingRequested}
-										disabled={sendPending}
-										label="Record my screen in this session (optional)"
-									/>
+									<div className="space-y-2">
+										{request?.clientRecordingRequested ? (
+											<div className="border-primary/25 bg-primary/5 text-primary rounded-lg border px-3 py-2 text-xs">
+												The client requested that this meeting be recorded. Recording is enabled by
+												default, but you can turn it off below.
+											</div>
+										) : null}
+										<RenRecordingPreferenceCheckbox
+											id="review-quote-enp-recording"
+											checked={enpRecordingRequested}
+											onCheckedChange={setEnpRecordingRequested}
+											disabled={sendPending}
+											label="Record my screen in this session (optional)"
+										/>
+									</div>
 								) : null}
 
 								{showQreditQuotation ? (
 									<SessionQuotationBreakdown
 										qreditLines={qreditPreviewQ.preview?.breakdown ?? []}
 										qreditsConsumed={qreditsConsumed}
-										notarialFeePhp={totalPhp}
+										notarialFeePhp={quoteFees.serviceFeePhp}
+										inclusiveNotarialFeePhp={quoteFees.inclusiveFeePhp}
+										edstFeePhp={quoteFees.edstFeePhp}
 										isLoading={qreditPreviewQ.isLoading}
 										isError={qreditPreviewQ.isError}
 										availableTokens={qreditPreviewQ.preview?.availableTokens}

@@ -162,7 +162,10 @@ import {
 	registryStorageExpiredHttpBody,
 	STORAGE_UPGRADE_TOKENS,
 } from "./lib/registry-storage-validation"
-import { AWAITING_NOTARIZATION_REASON } from "./lib/reserve-enb-on-quote-paid"
+import {
+	AWAITING_NOTARIZATION_REASON,
+	loadNotarizationDocsForAppointment,
+} from "./lib/reserve-enb-on-quote-paid"
 import { resolveNotarizationLocationsForAppointments } from "./lib/resolve-notarization-location.js"
 import { resolvePartyIdentityEvidenceForActs } from "./lib/resolve-party-identity-evidence.js"
 import {
@@ -4885,17 +4888,8 @@ export class RegistryService {
 			this.scheduleEnbBackup(row.id)
 		}
 
-		const lockedDocs = await db
-			.select({
-				fileObjectId: appointmentDocuments.fileObjectId,
-				displayName: appointmentDocuments.displayName,
-				documentType: appointmentDocuments.documentType,
-				notarizationType: appointmentDocuments.notarizationType,
-				edstEntryNumber: appointmentDocuments.edstEntryNumber,
-			})
-			.from(appointmentDocuments)
-			.where(eq(appointmentDocuments.appointmentId, args.appointmentId))
-			.orderBy(asc(appointmentDocuments.createdAt))
+		// IEN payment shells have no appointment_documents; use review-file eDST locks.
+		const lockedDocs = await loadNotarizationDocsForAppointment(args.appointmentId)
 
 		for (const doc of lockedDocs) {
 			const entryNumber = doc.edstEntryNumber?.trim()

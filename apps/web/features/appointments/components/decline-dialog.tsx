@@ -38,6 +38,11 @@ interface DeclineDialogProps {
 	onConfirm: (payload: CancelReasonPayload) => void
 	/** When true, copy reflects ENP cancellation (refund may apply). */
 	cancelMode?: boolean
+	/**
+	 * Cancelling an IEN signing session that has no booking/fee yet: no appointment or
+	 * payment-credit wording applies.
+	 */
+	sessionOnly?: boolean
 }
 
 export function DeclineDialog({
@@ -46,7 +51,9 @@ export function DeclineDialog({
 	appointmentTitle,
 	onConfirm,
 	cancelMode = false,
+	sessionOnly = false,
 }: DeclineDialogProps) {
+	const subject = sessionOnly ? "IEN session" : "appointment"
 	const [selectedReason, setSelectedReason] = React.useState("")
 	const [otherReason, setOtherReason] = React.useState("")
 	const options = cancelMode ? ENP_CANCEL_REASON_OPTIONS : ENP_DECLINE_REASON_OPTIONS
@@ -82,7 +89,7 @@ export function DeclineDialog({
 			<DialogContent className="sm:max-w-md">
 				<form onSubmit={handleSubmit}>
 					<DialogHeader>
-						<DialogTitle>{cancelMode ? "Cancel appointment" : "Decline appointment"}</DialogTitle>
+						<DialogTitle>{cancelMode ? `Cancel ${subject}` : "Decline appointment"}</DialogTitle>
 						<DialogDescription>
 							{appointmentTitle ? (
 								<>
@@ -90,9 +97,11 @@ export function DeclineDialog({
 									<strong>{appointmentTitle}</strong>.{" "}
 								</>
 							) : null}
-							{cancelMode
-								? "Choose a reason for cancelling this appointment. If the client already paid online, that payment is saved as a credit toward their next quote — it is not refunded as cash."
-								: "Choose a reason for declining this appointment request."}
+							{cancelMode && sessionOnly
+								? "Choose a reason for cancelling this IEN session. Signing stops for everyone and the session can no longer be resumed. No booking or payment is attached, so there is nothing to credit."
+								: cancelMode
+									? "Choose a reason for cancelling this appointment. If the client already paid online, that payment is saved as a credit toward their next quote — it is not refunded as cash."
+									: "Choose a reason for declining this appointment request."}
 						</DialogDescription>
 					</DialogHeader>
 					<div className="space-y-3 py-4">
@@ -136,7 +145,7 @@ export function DeclineDialog({
 							Back
 						</Button>
 						<Button type="submit" variant="destructive" disabled={!resolvedReason}>
-							{cancelMode ? "Cancel appointment" : "Decline"}
+							{cancelMode ? `Cancel ${subject}` : "Decline"}
 						</Button>
 					</DialogFooter>
 				</form>

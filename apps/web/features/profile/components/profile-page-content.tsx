@@ -1367,6 +1367,9 @@ export function ProfilePageContent({
 					<div className="flex flex-col gap-4 lg:gap-3">
 						<IdentityVerificationCard profile={profile} onRefetch={refetchProfile} />
 						{profile.dailyLivenessRequired ? <DailyLivenessCard profile={profile} /> : null}
+						{profile.hasEnpProfile && profile.accountRoleBadge !== "enp" ? (
+							<EnpCommissionCertificateCard profile={profile} />
+						) : null}
 					</div>
 				) : undefined
 			}

@@ -51,7 +51,7 @@ import {
 	PostpaidListSkeleton,
 	waiveStatusBadge,
 } from "@/features/admin/components/admin-postpaid-list-parts"
-import { AdminPostpaidWaiveDetailsDrawer } from "@/features/admin/components/admin-postpaid-waive-details-drawer"
+import { AdminPostpaidWaiveDetailsDialog } from "@/features/admin/components/admin-postpaid-waive-details-dialog"
 import { POSTPAID_ADMIN_PAGE_SIZE } from "@/features/admin/lib/postpaid-admin-tabs"
 import { formatPhpAmount, formatPostpaidDate } from "@/features/tokens/lib/postpaid-display"
 import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
@@ -322,7 +322,7 @@ export function AdminPostpaidWaiveRequestsPanel() {
 				) : null}
 			</CardContent>
 
-			<AdminPostpaidWaiveDetailsDrawer
+			<AdminPostpaidWaiveDetailsDialog
 				requestId={detailId}
 				onClose={() => setDetailId(null)}
 				onDecide={(kind, request) => setDecision({ kind, request })}
@@ -383,7 +383,7 @@ function WaiveDecisionDialog({
 				if (!open) onClose()
 			}}
 		>
-			<DialogContent className="sm:max-w-md">
+			<DialogContent className="z-[60] sm:max-w-md" overlayClassName="z-[60]">
 				{decision ? (
 					<form
 						className="space-y-4"

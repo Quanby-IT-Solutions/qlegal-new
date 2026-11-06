@@ -31,6 +31,7 @@ import { storeTlpeCheckoutTransactionId } from "@/core/lib/tlpe-transaction-id"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
 import { buildSessionChargesExportInput } from "@/features/appointments/lib/export-session-charges"
+import { resolveExtensionDisplayUnit } from "@/features/appointments/lib/meeting-extension-copy"
 
 import {
 	useAppointmentAttachmentsQuery,
@@ -187,7 +188,7 @@ export function MeetingPaymentBrandPicker({
 			className="border-foreground/15 overflow-hidden rounded-md border"
 		>
 			<CollapsibleTrigger
-				className="group hover:bg-muted/40 flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left transition-colors"
+				className="hover:bg-muted/40 group flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left transition-colors"
 				aria-label="Toggle payment methods"
 			>
 				<div className="min-w-0 flex-1">
@@ -243,6 +244,7 @@ export function MeetingPaymentBrandPicker({
 }
 
 export function MeetingPaymentPanel({
+	isConsultation = false,
 	appointmentId,
 	isClient,
 	isEnp,
@@ -250,6 +252,7 @@ export function MeetingPaymentPanel({
 	appointmentId: string
 	isClient: boolean
 	isEnp: boolean
+	isConsultation?: boolean
 }) {
 	const queryClient = useQueryClient()
 	const attachmentsQ = useAppointmentAttachmentsQuery(appointmentId)
@@ -275,8 +278,16 @@ export function MeetingPaymentPanel({
 	const paymentProvider = status?.paymentProvider ?? "tlpe"
 	const qrStale = status?.qrStale ?? false
 	const extensionOwedPhp = status?.extensionFeeOwedPhp ?? 0
-	const extensionPending =
-		status?.extensionPaymentPending === true || extensionOwedPhp > 0
+	const extensionPending = status?.extensionPaymentPending === true || extensionOwedPhp > 0
+	const extensionUnit = resolveExtensionDisplayUnit({
+		extensionBlockMinutes: status?.extensionBlockMinutes,
+		extensionFeePerBlockPhp: status?.extensionFeePerBlockPhp,
+		extensionFeeOwedPhp: extensionOwedPhp,
+		isConsultation,
+	})
+	const extensionDueLabel = formatFeePhp(
+		extensionOwedPhp > 0 ? extensionOwedPhp : extensionUnit.feePhp
+	)
 	const settlesOutside =
 		status?.bookingPaymentMethod === "cash" || status?.bookingPaymentMethod === "billed"
 	const extensionChannelOpen =
@@ -286,15 +297,10 @@ export function MeetingPaymentPanel({
 		!settlesOutside &&
 		paymentProvider === "external" &&
 		Boolean(status?.externalPayment)
-	const openCashExtension =
-		extensionPending && !settlesOutside && paymentProvider === "cash"
+	const openCashExtension = extensionPending && !settlesOutside && paymentProvider === "cash"
 	const timeAlreadyGranted = (status?.extensionFeePhp ?? 0) > 0
 	const showTlpeBrands =
-		isClient &&
-		!paid &&
-		paymentProvider === "tlpe" &&
-		!devSimulateEnabled &&
-		!extensionPending
+		isClient && !paid && paymentProvider === "tlpe" && !devSimulateEnabled && !extensionPending
 
 	const brandsQ = useMeetingPaymentBrandsQuery(appointmentId, { enabled: showTlpeBrands })
 	const brands = React.useMemo(() => brandsQ.data?.brands ?? [], [brandsQ.data?.brands])
@@ -368,7 +374,8 @@ export function MeetingPaymentPanel({
 		appointmentId,
 		undefined,
 		attachments,
-		status
+		status,
+		{ isConsultation }
 	)
 	const displayPaymentUrl = showTlpeBrands ? paymentUrl : legacyPaymentUrl
 	const showPaymentLink = showTlpeBrands
@@ -382,8 +389,8 @@ export function MeetingPaymentPanel({
 				<CardDescription className="text-xs leading-relaxed">
 					{extensionPending
 						? timeAlreadyGranted
-							? "Session fees are paid. Settle the ₱50 extra meeting time before notarized documents unlock."
-							: "Extra 30 minutes were requested. Confirm the ₱50 on this tab to start the clock."
+							? `Session fees are paid. Settle the ${extensionDueLabel} extra meeting time before notarized documents unlock.`
+							: `Extra ${extensionUnit.durationPhrase} ${extensionUnit.durationPhrase.endsWith("s") ? "were" : "was"} requested. Confirm the ${extensionDueLabel} on this tab to start the clock.`
 						: paid
 							? "Payment received. The notary can end the session."
 							: isEnp
@@ -404,7 +411,11 @@ export function MeetingPaymentPanel({
 								/>
 							) : null}
 						</div>
-						<MeetingFeeBreakdownView breakdown={status.breakdown} className="w-full" />
+						<MeetingFeeBreakdownView
+							breakdown={status.breakdown}
+							isConsultation={isConsultation}
+							className="w-full"
+						/>
 						{chargePhp < totalFeePhp ? (
 							<p className="text-muted-foreground text-xs leading-relaxed">
 								{formatFeePhp(totalFeePhp - chargePhp)} is already covered. Pay the remaining{" "}
@@ -438,21 +449,20 @@ export function MeetingPaymentPanel({
 				{extensionPending ? (
 					<div className="space-y-3 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3">
 						<p className="text-xs font-medium">
-							Extra meeting time · {formatFeePhp(extensionOwedPhp > 0 ? extensionOwedPhp : 50)}{" "}
-							due
+							Extra meeting time · {extensionDueLabel} due
 						</p>
 						{!settlesOutside && !extensionChannelOpen && isClient ? (
 							<p className="text-muted-foreground text-xs leading-relaxed">
-								The base session fee does not cover this. Choose how to pay the new ₱50, then upload
-								proof if you pay by transfer.
+								The base session fee does not cover this. Choose how to pay the new{" "}
+								{extensionDueLabel}, then upload proof if you pay by transfer.
 							</p>
 						) : null}
 						{settlesOutside ? (
 							<div className="space-y-2">
 								<p className="text-muted-foreground text-xs leading-relaxed">
 									{isEnp
-										? "Confirm when you have received the ₱50. That starts the next 30 minutes and charges 1 Qredit."
-										: "Pay ₱50 to your notary in person. The extra 30 minutes start when they record it."}
+										? `Confirm when you have received the ${extensionDueLabel}. That starts the next ${extensionUnit.durationPhrase} and charges Qredits.`
+										: `Pay ${extensionDueLabel} to your notary in person. The extra ${extensionUnit.durationPhrase} start when they record it.`}
 								</p>
 								{isEnp ? (
 									<Button
@@ -468,21 +478,23 @@ export function MeetingPaymentPanel({
 														void refetchStatus()
 														toast.success(
 															result.message ??
-																"₱50 recorded. The next 30 minutes have started."
+																`${extensionDueLabel} recorded. The next ${extensionUnit.durationPhrase} have started.`
 														)
 													},
 													onError: err =>
 														toast.error(
 															getOrpcMutationErrorMessage(
 																err,
-																"Could not record the ₱50"
+																`Could not record the ${extensionDueLabel}`
 															)
 														),
 												}
 											)
 										}
 									>
-										{syncMeetingTimeBlock.isPending ? "Recording…" : "Record ₱50 received"}
+										{syncMeetingTimeBlock.isPending
+											? "Recording…"
+											: `Record ${extensionDueLabel} received`}
 									</Button>
 								) : null}
 							</div>
@@ -490,7 +502,8 @@ export function MeetingPaymentPanel({
 							<MeetingExtensionDirectPayment
 								appointmentId={appointmentId}
 								summary={status.externalPayment}
-								amountDuePhp={extensionOwedPhp > 0 ? extensionOwedPhp : 50}
+								amountDuePhp={extensionOwedPhp > 0 ? extensionOwedPhp : extensionUnit.feePhp}
+								blockMinutes={extensionUnit.blockMinutes}
 								isClient={isClient}
 								isEnp={isEnp}
 								intentId={status.paymentIntentId}
@@ -500,8 +513,8 @@ export function MeetingPaymentPanel({
 							<div className="space-y-2">
 								<p className="text-muted-foreground text-xs leading-relaxed">
 									{isClient
-										? "Hand ₱50 cash to your notary. They will confirm once received — that starts the next 30 minutes."
-										: "The client chose to pay the extra ₱50 in cash. Confirming starts the next 30 minutes."}
+										? `Hand ${extensionDueLabel} cash to your notary. They will confirm once received — that starts the next ${extensionUnit.durationPhrase}.`
+										: `The client chose to pay the extra ${extensionDueLabel} in cash. Confirming starts the next ${extensionUnit.durationPhrase}.`}
 								</p>
 								{isEnp ? (
 									<Button
@@ -513,28 +526,26 @@ export function MeetingPaymentPanel({
 											confirmExtensionCash.mutate(undefined as never, {
 												onSuccess: () =>
 													toast.success(
-														"Cash received. The next 30 minutes have started."
+														`Cash received. The next ${extensionUnit.durationPhrase} have started.`
 													),
 												onError: err =>
 													toast.error(
-														getOrpcMutationErrorMessage(
-															err,
-															"Could not confirm the cash payment"
-														)
+														getOrpcMutationErrorMessage(err, "Could not confirm the cash payment")
 													),
 											})
 										}
 									>
 										{confirmExtensionCash.isPending
 											? "Confirming…"
-											: "Confirm ₱50 cash received"}
+											: `Confirm ${extensionDueLabel} cash received`}
 									</Button>
 								) : null}
 							</div>
 						) : isClient ? (
 							<div className="space-y-2">
 								<p className="text-muted-foreground text-xs leading-relaxed">
-									Pay the notary directly. The extra 30 minutes start after they confirm.
+									Pay the notary directly. The extra {extensionUnit.durationPhrase} start after
+									they confirm.
 								</p>
 								<div className="flex flex-col gap-2 sm:flex-row">
 									<Button
@@ -542,19 +553,16 @@ export function MeetingPaymentPanel({
 										variant="outline"
 										size="sm"
 										className="flex-1"
-										disabled={
-											createExtensionCash.isPending || createExtensionExternal.isPending
-										}
+										disabled={createExtensionCash.isPending || createExtensionExternal.isPending}
 										onClick={() =>
 											createExtensionCash.mutate(undefined as never, {
 												onSuccess: () =>
-													toast.success("Tell your notary you will pay ₱50 in cash."),
+													toast.success(
+														`Tell your notary you will pay ${extensionDueLabel} in cash.`
+													),
 												onError: err =>
 													toast.error(
-														getOrpcMutationErrorMessage(
-															err,
-															"Could not start cash payment"
-														)
+														getOrpcMutationErrorMessage(err, "Could not start cash payment")
 													),
 											})
 										}
@@ -565,19 +573,13 @@ export function MeetingPaymentPanel({
 										type="button"
 										size="sm"
 										className="flex-1"
-										disabled={
-											createExtensionCash.isPending || createExtensionExternal.isPending
-										}
+										disabled={createExtensionCash.isPending || createExtensionExternal.isPending}
 										onClick={() =>
 											createExtensionExternal.mutate(undefined as never, {
-												onSuccess: () =>
-													toast.success("Pay the notary, then upload your proof."),
+												onSuccess: () => toast.success("Pay the notary, then upload your proof."),
 												onError: err =>
 													toast.error(
-														getOrpcMutationErrorMessage(
-															err,
-															"Could not start direct payment"
-														)
+														getOrpcMutationErrorMessage(err, "Could not start direct payment")
 													),
 											})
 										}
@@ -596,7 +598,8 @@ export function MeetingPaymentPanel({
 							</div>
 						) : (
 							<p className="text-muted-foreground text-xs leading-relaxed">
-								Waiting for the client to choose cash or a direct transfer for the ₱50.
+								Waiting for the client to choose cash or a direct transfer for the{" "}
+								{extensionDueLabel}.
 							</p>
 						)}
 					</div>

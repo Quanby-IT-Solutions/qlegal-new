@@ -43,6 +43,8 @@ export const QuicksignProjectSchema = z.object({
 	documentUrl: z.string(),
 	doconchainProjectUuid: z.string().nullable(),
 	appointmentId: z.string().nullable(),
+	/** Review booking to cancel before finalize links the signing appointment. */
+	cancellationAppointmentId: z.string().nullable().optional(),
 	plotCompletedAt: z.string().nullable(),
 	principalSigningInviteSentAt: z.string().nullable().optional(),
 	signatories: z.array(

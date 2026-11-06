@@ -166,3 +166,55 @@ describe("external quote payment receipts", () => {
 		expect(proof.bytes.byteLength).toBe(TINY_PNG.byteLength)
 	})
 })
+
+describe("consultation session charges", () => {
+	it("carries consultation purpose into exports without double-counting document fees", async () => {
+		const status = {
+			...paidExternalStatus(false),
+			totalFeePhp: 200,
+			breakdown: {
+				notarialFeePhp: 100,
+				qreditsFeePhp: 100,
+				processingFeePhp: 0,
+				vatPhp: 0,
+				totalPhp: 200,
+			},
+		}
+		const input = buildSessionChargesExportInput("consultation-1", "Consultation", [], status, {
+			isConsultation: true,
+		})!
+		input.lineItems = [
+			{ name: "Contract of Lease", notarialFeePhp: 0 },
+			{ name: "A-CONTRACT AFFECTING LAND.pdf", notarialFeePhp: 100 },
+		]
+		expect(input.isConsultation).toBe(true)
+		expect(input.breakdown).toEqual(status.breakdown)
+		const csv = buildSessionChargesCsv(input)
+		expect(csv).toContain("Document,Consultation fee (PHP)")
+		expect(csv).toContain("A-CONTRACT AFFECTING LAND.pdf,100")
+		expect(csv).toContain("ENP Consultation Fee,100\nPlatform fee,100\nTotal,200")
+		expect(csv).not.toMatch(/notarial|blockchain/i)
+		const pdf = await PDFDocument.load(await buildSessionChargesReceiptPdf(input))
+		expect(pdf.getPageCount()).toBe(1)
+	}, 30_000)
+	it("preserves the notarial export label by default", () => {
+		expect(buildSessionChargesCsv(exportInput())).toContain("ENP notarial act fee,1000")
+	})
+	it("labels zero consultation summaries without inventing a fee", () => {
+		const input = {
+			...exportInput(),
+			isConsultation: true,
+			breakdown: {
+				notarialFeePhp: 0,
+				qreditsFeePhp: 0,
+				processingFeePhp: 0,
+				vatPhp: 0,
+				totalPhp: 0,
+			},
+		}
+		const csv = buildSessionChargesCsv(input)
+		expect(csv).toContain("ENP Consultation Fee (billing arrangement),0")
+		expect(csv).toContain("Total,0")
+		expect(csv).not.toMatch(/notarial/i)
+	})
+})

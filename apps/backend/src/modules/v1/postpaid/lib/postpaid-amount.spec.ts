@@ -4,6 +4,9 @@ import {
 	computePostpaidStatementAmounts,
 	isLegacyNetOnlyPostpaidStatement,
 	POSTPAID_VAT_BPS,
+	priorPeriodCarryoverPhp,
+	priorPeriodCarryoverView,
+	withPriorPeriodCarryover,
 } from "./postpaid-amount"
 
 describe("computePostpaidStatementAmounts", () => {
@@ -41,6 +44,51 @@ describe("computePostpaidStatementAmounts", () => {
 			vatPhp: 6,
 			amountPhp: 56,
 		})
+	})
+})
+
+describe("withPriorPeriodCarryover", () => {
+	it("adds stamped carryover pesos onto the usage total", () => {
+		expect(
+			withPriorPeriodCarryover(computePostpaidStatementAmounts(2), {
+				priorPeriodCarryover: { amountPhp: 202 },
+			})
+		).toEqual({
+			subtotalPhp: 100,
+			vatPhp: 12,
+			amountPhp: 314,
+		})
+	})
+
+	it("ignores missing or invalid carryover metadata", () => {
+		expect(priorPeriodCarryoverPhp(null)).toBe(0)
+		expect(priorPeriodCarryoverPhp({ priorPeriodCarryover: { amountPhp: -9 } })).toBe(0)
+		expect(withPriorPeriodCarryover(computePostpaidStatementAmounts(1), null)).toEqual({
+			subtotalPhp: 50,
+			vatPhp: 6,
+			amountPhp: 56,
+		})
+	})
+
+	it("shapes carryover metadata for the usage view", () => {
+		expect(
+			priorPeriodCarryoverView({
+				priorPeriodCarryover: {
+					amountPhp: 202,
+					note: "Unpaid remainder (VAT shortfall) from October after ₱2,150 bank payment",
+					period: "2026-10",
+					fromStatementId: "stmt-oct",
+					bankReferenceNo: "PC-NDBMOB-20261101-46832928",
+				},
+			})
+		).toEqual({
+			amountPhp: 202,
+			note: "Unpaid remainder (VAT shortfall) from October after ₱2,150 bank payment",
+			period: "2026-10",
+			fromStatementId: "stmt-oct",
+			bankReferenceNo: "PC-NDBMOB-20261101-46832928",
+		})
+		expect(priorPeriodCarryoverView(null)).toBeNull()
 	})
 })
 

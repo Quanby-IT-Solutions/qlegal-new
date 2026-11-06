@@ -272,6 +272,7 @@ export function AppointmentRow({
 					</div>
 				</div>
 				<AppointmentPaymentReceiptDisclosure
+					isConsultation={a.appointmentPurpose === "consultation"}
 					appointmentId={a.id}
 					appointmentTitle={a.title}
 					status={a.status}
