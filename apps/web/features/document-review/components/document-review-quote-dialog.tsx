@@ -46,6 +46,7 @@ import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
 import { SessionQuotationBreakdown } from "@/features/tokens/components/session-quotation-breakdown"
 import { buildClientQuoteQuotation } from "@/features/tokens/lib/client-quote-quotation"
+import { sumQuotedEdstPhp } from "@/features/tokens/lib/quotation-edst"
 import { computeQuotationPesoPreview } from "@/features/tokens/lib/session-quotation-math"
 
 import {
@@ -172,6 +173,7 @@ export function DocumentReviewQuoteDialog({
 				files: quotedLines,
 			})
 		: null
+	const quotedEdstPhp = showSigningDetails ? sumQuotedEdstPhp(quotedLines) : 0
 	const quoteVatApplied = request?.quoteVatApplied ?? false
 	const quotedClientTotalPhp = quotation
 		? computeQuotationPesoPreview({
@@ -630,7 +632,9 @@ export function DocumentReviewQuoteDialog({
 									audience="client"
 									qreditLines={quotation.qreditLines}
 									qreditsConsumed={quotation.qreditsConsumed}
-									notarialFeePhp={quotation.notarialFeePhp}
+									notarialFeePhp={quotation.notarialFeePhp - quotedEdstPhp}
+									inclusiveNotarialFeePhp={quotation.notarialFeePhp}
+									edstFeePhp={quotedEdstPhp}
 									isEstimate={false}
 									isConsultation={quotation.isConsultation}
 									signerCountLabel={quotation.signerCountLabel}
