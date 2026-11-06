@@ -215,6 +215,7 @@ export function SecretaryAppointmentSigningContent({ appointmentId }: { appointm
 
 	const inSession = apt.status === "in_session"
 	const canPrepSigning = inSession || apt.status === "confirmed"
+	const canViewEdst = canPrepSigning || apt.status === "ended"
 	const requestsBackHref = (
 		inSession ? "/secretary/requests?when=in_session" : "/secretary/requests?when=upcoming"
 	) as Route
@@ -244,7 +245,7 @@ export function SecretaryAppointmentSigningContent({ appointmentId }: { appointm
 				</Badge>
 			</div>
 
-			{!canPrepSigning ? (
+			{!canPrepSigning && apt.status !== "ended" ? (
 				<Card>
 					<CardContent className="pt-6">
 						<p className="text-muted-foreground text-sm leading-relaxed">
@@ -256,7 +257,7 @@ export function SecretaryAppointmentSigningContent({ appointmentId }: { appointm
 				</Card>
 			) : null}
 
-			{canPrepSigning ? <EdstDetailsCard source="appointment" id={appointmentId} /> : null}
+			{canViewEdst ? <EdstDetailsCard source="appointment" id={appointmentId} /> : null}
 
 			{canPrepSigning && attachments.length === 0 ? (
 				<Card>

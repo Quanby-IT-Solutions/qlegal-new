@@ -1,6 +1,15 @@
 import { z } from "zod"
 
-import { EXPECTED_SESSION_SIGNER_COUNT_MAX, type SessionSignerSlot } from "../shared/schemas.js"
+import {
+	defaultSessionSignerRoles,
+	EXPECTED_SESSION_SIGNER_COUNT_MAX,
+	pickSessionSignerRolesForEstimate,
+	rolesFromSessionSignerSlots,
+	sessionSignerSlotsFromRoles,
+	type SessionSignerRole,
+	type SessionSignerSlot,
+	type SessionSigningMode,
+} from "../shared/schemas.js"
 import type { SignerAppearanceMode } from "./session-mode.js"
 
 /** ENP + principal + one slot per participant must fit the session signer cap. */
@@ -92,4 +101,70 @@ export function alignSlotsWithParticipants(
 		role,
 		scheduledAt: slots[index]?.scheduledAt ?? fallbackScheduledAt,
 	}))
+}
+
+type QuotedSignerLine = {
+	expectedSessionSignerCount?: number
+	sessionSignerRoles?: SessionSignerRole[]
+	signingMode?: SessionSigningMode
+	sessionSignerSlots?: SessionSignerSlot[]
+}
+
+/**
+ * Session seats for a quote. Each document keeps its own slots.
+ * Hybrid guests expand the session only when they add seats beyond the largest document,
+ * and they never rewrite a document that already has as many seats (two principals stay two principals).
+ */
+export function resolveQuotedSessionSignerSeats(args: {
+	lines: readonly QuotedSignerLine[]
+	participants?: readonly HybridParticipant[] | null
+	fallbackScheduledAt: string
+	/** Remote, in-person, consultation, and all-pre-signed quotes ignore hybrid guests. */
+	includeHybridParticipants?: boolean
+}): { roles: SessionSignerRole[]; slots: SessionSignerSlot[] } {
+	const lines = args.lines.map(line => {
+		const slotRoles = line.sessionSignerSlots?.length
+			? rolesFromSessionSignerSlots(line.sessionSignerSlots)
+			: undefined
+		const sessionSignerRoles = line.sessionSignerRoles?.length ? line.sessionSignerRoles : slotRoles
+		return {
+			...line,
+			sessionSignerRoles,
+			expectedSessionSignerCount:
+				line.sessionSignerSlots?.length ??
+				sessionSignerRoles?.length ??
+				line.expectedSessionSignerCount,
+		}
+	})
+	const rolesFromLines = lines.length
+		? pickSessionSignerRolesForEstimate(lines)
+		: defaultSessionSignerRoles()
+	let best = lines[0]
+	let bestCount = -1
+	for (const line of lines) {
+		const count = line.sessionSignerRoles?.length ?? line.expectedSessionSignerCount ?? 0
+		if (count > bestCount) {
+			best = line
+			bestCount = count
+		}
+	}
+	const bestSlots = best?.sessionSignerSlots ?? []
+	const lineSlots =
+		bestSlots.length === rolesFromLines.length
+			? bestSlots
+			: sessionSignerSlotsFromRoles(rolesFromLines, args.fallbackScheduledAt)
+	const participants = args.participants ?? []
+	const includeParticipants = args.includeHybridParticipants !== false && participants.length > 0
+	if (!includeParticipants || participants.length === 0) {
+		return { roles: rolesFromLines, slots: lineSlots }
+	}
+	const aligned = alignSlotsWithParticipants(lineSlots, [...participants], args.fallbackScheduledAt)
+	if (aligned.length > rolesFromLines.length) {
+		const extra = aligned.slice(rolesFromLines.length)
+		return {
+			roles: [...rolesFromLines, ...extra.map(slot => slot.role)],
+			slots: [...lineSlots, ...extra],
+		}
+	}
+	return { roles: rolesFromLines, slots: lineSlots }
 }

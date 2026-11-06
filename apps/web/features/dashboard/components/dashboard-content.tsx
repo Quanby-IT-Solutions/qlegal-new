@@ -18,7 +18,6 @@ import {
 	useMaintenanceNoticesQuery,
 } from "@/features/dashboard/api/dashboard.hooks"
 import { ClientActivityBento } from "@/features/dashboard/components/client-dashboard-bento"
-import { EnpCommissionCertificateNoticeDialog } from "@/features/enp-commission-certificate/components/enp-commission-certificate-notice-dialog"
 
 const EnpDashboard = dynamic(
 	() =>
@@ -69,7 +68,6 @@ function ClientDashboard({ profile }: { profile: UserProfile }) {
 
 	return (
 		<div className="space-y-8">
-			<EnpCommissionCertificateNoticeDialog profile={profile} />
 			<MaintenanceNoticesBanner
 				notices={(maintenanceQ.data as MaintenanceWindow[] | undefined) ?? []}
 			/>
@@ -187,9 +185,13 @@ export function DashboardContent({ initialProfile }: { initialProfile: UserProfi
 		return null
 	}
 
-	if (profile.role === "enp") {
-		return <EnpDashboard profile={profile} />
-	}
-
-	return <ClientDashboard profile={profile} />
+	return (
+		<>
+			{profile.role === "enp" ? (
+				<EnpDashboard profile={profile} />
+			) : (
+				<ClientDashboard profile={profile} />
+			)}
+		</>
+	)
 }

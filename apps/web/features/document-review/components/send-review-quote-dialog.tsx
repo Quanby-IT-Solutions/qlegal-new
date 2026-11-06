@@ -8,7 +8,6 @@ import { toast } from "sonner"
 
 import {
 	adjustQuotedFeePhpForEdstAmount,
-	alignSlotsWithParticipants,
 	CONSULTATION_DEFAULT_DURATION_MINUTES,
 	defaultEdstCountForNotarialAct,
 	defaultSessionSignerRoles,
@@ -17,6 +16,7 @@ import {
 	EDST_REQUIRED_FOR_ACT_MESSAGE,
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
 	FEE_REMARKS_REQUIRED_MESSAGE,
+	hybridSessionSignerMinimumMessage,
 	MEETING_ADDRESS_MIN_LENGTH,
 	migrateSessionSignerSlotsToSigningMode,
 	minEdstCountForNotarialAct,
@@ -25,8 +25,8 @@ import {
 	notarialActRequiresEdst,
 	parseEdstAmountPhp,
 	parseQuotedFeePhp,
-	pickSessionSignerRolesForEstimate,
 	resolveQuotedFeeAndEdst,
+	resolveQuotedSessionSignerSeats,
 	rolesFromSessionSignerSlots,
 	seedQuotedFeePhp,
 	sessionSignerDisplayNames,
@@ -102,6 +102,7 @@ import {
 	useDocumentReviewQreditPreview,
 } from "@/features/tokens/components/enp-session-qredit-estimate"
 import { SessionQuotationBreakdown } from "@/features/tokens/components/session-quotation-breakdown"
+import { splitDisplayedNotarialFee } from "@/features/tokens/lib/quotation-edst"
 import { computeQuotationPesoPreview } from "@/features/tokens/lib/session-quotation-math"
 import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
 
@@ -139,20 +140,6 @@ import { quotePartySigningStatusEditable, QuoteSigningPartyList } from "./quote-
 import { SharedSessionAdmissionNotice } from "./shared-session-admission-notice"
 
 type NotarizationType = NonNullable<DocumentReviewRequest["notarizationType"]>
-
-/** Hybrid: live lines seat ENP + booking client + one per participant (matches the server). */
-function alignLiveSlotsToHybridParticipants(
-	slots: SessionSignerSlot[],
-	signingMode: SigningMode,
-	participants: HybridParticipant[] | null
-): SessionSignerSlot[] {
-	if (!participants || participants.length === 0 || signingMode !== "live") return slots
-	return alignSlotsWithParticipants(
-		slots,
-		participants,
-		slots[0]?.scheduledAt || new Date().toISOString()
-	)
-}
 
 function formatPhpLabel(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
@@ -509,9 +496,7 @@ export function SendReviewQuoteDialog({
 								slot.role === "principal" ? { ...slot, scheduledAt: seededAt } : slot
 							)
 						: savedSlots
-					const sessionSignerSlots = isConsultation
-						? seededSlots
-						: alignLiveSlotsToHybridParticipants(seededSlots, signingMode, hybridParticipants)
+					const sessionSignerSlots = seededSlots
 					return {
 						fileObjectId: f.fileObjectId,
 						label: f.displayName ?? f.fileObjectId.slice(0, 8),
@@ -564,21 +549,6 @@ export function SendReviewQuoteDialog({
 		// Asked again each time the dialog opens: the undertaking is about this consultation.
 		setLawyerDisclaimerAccepted(false)
 	}, [open, request, defaultAct, actRatesKey])
-
-	// Hybrid: re-seat live lines whenever the saved participant list changes.
-	React.useEffect(() => {
-		if (!open || !hybridParticipants) return
-		setLines(current =>
-			current.map(line => ({
-				...line,
-				sessionSignerSlots: alignLiveSlotsToHybridParticipants(
-					line.sessionSignerSlots,
-					line.signingMode,
-					hybridParticipants
-				),
-			}))
-		)
-	}, [open, hybridParticipants])
 
 	React.useEffect(() => {
 		if (!open || !request || !documentTypesQ.data?.length) return
@@ -951,6 +921,12 @@ export function SendReviewQuoteDialog({
 				return sum + (Number.isFinite(feePhp) && feePhp > 0 ? feePhp : 0)
 			}, 0)
 
+	const quoteFees = splitDisplayedNotarialFee({
+		inclusiveFeePhp: totalPhp,
+		lines,
+		includeEdst: !isConsultationQuote,
+	})
+
 	const isVideoMeeting = request ? sessionUsesVideoMeeting(request.sessionMode) : false
 	// A consultation is a video meeting that is never recorded, so the quote does not offer it.
 	const canRecordSession = renRecordingAvailable({
@@ -959,26 +935,32 @@ export function SendReviewQuoteDialog({
 	})
 	const signerAdmissionFields = isVideoMeeting ? <SharedSessionAdmissionNotice /> : null
 
+	const sessionQuoteSeats = React.useMemo(() => {
+		if (isConsultationQuote || lines.length === 0) return null
+		const fallbackScheduledAt =
+			lines.find(line => line.sessionSignerSlots[0]?.scheduledAt)?.sessionSignerSlots[0]
+				?.scheduledAt || new Date().toISOString()
+		return resolveQuotedSessionSignerSeats({
+			lines: lines.map(line => ({
+				expectedSessionSignerCount: line.sessionSignerSlots.length,
+				sessionSignerRoles: rolesFromSessionSignerSlots(line.sessionSignerSlots),
+				signingMode: line.signingMode,
+				sessionSignerSlots: line.sessionSignerSlots,
+			})),
+			participants: hybridParticipants,
+			fallbackScheduledAt,
+			includeHybridParticipants:
+				request?.sessionMode === "hybrid" && (hybridParticipants?.length ?? 0) > 0,
+		})
+	}, [hybridParticipants, isConsultationQuote, lines, request?.sessionMode])
 	const draftSessionSignerCount = isConsultationQuote
 		? 2
-		: lines.length > 0
-			? Math.max(...lines.map(line => line.sessionSignerSlots.length))
-			: (request?.expectedSessionSignerCount ?? EXPECTED_SESSION_SIGNER_COUNT_DEFAULT)
-	const draftSessionSignerRoles = React.useMemo(
-		() =>
-			isConsultationQuote
-				? defaultSessionSignerRoles(2)
-				: lines.length > 0
-					? pickSessionSignerRolesForEstimate(
-							lines.map(line => ({
-								expectedSessionSignerCount: line.sessionSignerSlots.length,
-								sessionSignerRoles: rolesFromSessionSignerSlots(line.sessionSignerSlots),
-								signingMode: line.signingMode,
-							}))
-						)
-					: defaultSessionSignerRoles(draftSessionSignerCount),
-		[isConsultationQuote, lines, draftSessionSignerCount]
-	)
+		: (sessionQuoteSeats?.roles.length ??
+			request?.expectedSessionSignerCount ??
+			EXPECTED_SESSION_SIGNER_COUNT_DEFAULT)
+	const draftSessionSignerRoles = isConsultationQuote
+		? defaultSessionSignerRoles(2)
+		: (sessionQuoteSeats?.roles ?? defaultSessionSignerRoles(draftSessionSignerCount))
 
 	const qreditLiveDraft = React.useMemo(
 		() =>
@@ -1065,6 +1047,10 @@ export function SendReviewQuoteDialog({
 		if (!isConsultationQuote && lines.length === 0) {
 			blockers.push("Add at least one document before sending the quote.")
 		}
+		if (!isConsultationQuote && request.sessionMode === "hybrid") {
+			const hybridMinimum = hybridSessionSignerMinimumMessage(draftSessionSignerCount)
+			if (hybridMinimum) blockers.push(hybridMinimum)
+		}
 
 		const missingType = lines.filter(line => line.documentType.trim().length === 0)
 		if (missingType.length > 0) {
@@ -1122,6 +1108,7 @@ export function SendReviewQuoteDialog({
 		esnappedBlocked,
 		hybridDraft.dirty,
 		hybridDraft.valid,
+		draftSessionSignerCount,
 		hybridSetupBlocksSend,
 		isConsultationQuote,
 		lawyerDisclaimerAccepted,
@@ -1137,7 +1124,7 @@ export function SendReviewQuoteDialog({
 		<>
 			<Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
 				<DialogContent className="flex max-h-[90vh] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
-					<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6 py-5">
+					<div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-6 py-5">
 						<DialogHeader className="space-y-2 pb-1 text-left">
 							<DialogTitle className="text-lg">{draft?.title ?? "Send quote"}</DialogTitle>
 							<DialogDescription className="leading-relaxed">
@@ -1287,7 +1274,7 @@ export function SendReviewQuoteDialog({
 													>
 														<div className="flex items-start justify-between gap-3 border-b pb-3">
 															<div className="min-w-0 space-y-1">
-																<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+																<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 																	Document {index + 1}
 																</p>
 																<p className="truncate text-sm font-medium" title={line.label}>
@@ -1385,15 +1372,12 @@ export function SendReviewQuoteDialog({
 																				? {
 																						signingMode: "live" as const,
 																						partySigningStatuses: [],
-																						sessionSignerSlots: alignLiveSlotsToHybridParticipants(
+																						sessionSignerSlots:
 																							migrateSessionSignerSlotsToSigningMode(
 																								line.sessionSignerSlots,
 																								"live",
 																								scheduledAt
 																							),
-																							"live",
-																							hybridParticipants
-																						),
 																					}
 																				: {}),
 																		})
@@ -1413,15 +1397,12 @@ export function SendReviewQuoteDialog({
 																				? {
 																						signingMode: "live" as const,
 																						partySigningStatuses: [],
-																						sessionSignerSlots: alignLiveSlotsToHybridParticipants(
+																						sessionSignerSlots:
 																							migrateSessionSignerSlotsToSigningMode(
 																								line.sessionSignerSlots,
 																								"live",
 																								scheduledAt
 																							),
-																							"live",
-																							hybridParticipants
-																						),
 																					}
 																				: {}),
 																		})
@@ -1494,14 +1475,10 @@ export function SendReviewQuoteDialog({
 																		patchLine(line.fileObjectId, {
 																			notarizationType: act,
 																			signingMode: nextSigningMode,
-																			sessionSignerSlots: alignLiveSlotsToHybridParticipants(
-																				migrateSessionSignerSlotsToSigningMode(
-																					line.sessionSignerSlots,
-																					nextSigningMode,
-																					scheduledAt
-																				),
+																			sessionSignerSlots: migrateSessionSignerSlotsToSigningMode(
+																				line.sessionSignerSlots,
 																				nextSigningMode,
-																				hybridParticipants
+																				scheduledAt
 																			),
 																			...(nextSigningMode !== line.signingMode
 																				? {
@@ -1595,15 +1572,11 @@ export function SendReviewQuoteDialog({
 																						lineFile?.clientSigningDetails?.partyStructure ?? null,
 																				}
 																			),
-																			sessionSignerSlots: alignLiveSlotsToHybridParticipants(
-																				migrateSessionSignerSlotsToSigningMode(
-																					line.sessionSignerSlots,
-																					signingMode,
-																					line.sessionSignerSlots[0]?.scheduledAt ||
-																						new Date().toISOString()
-																				),
+																			sessionSignerSlots: migrateSessionSignerSlotsToSigningMode(
+																				line.sessionSignerSlots,
 																				signingMode,
-																				hybridParticipants
+																				line.sessionSignerSlots[0]?.scheduledAt ||
+																					new Date().toISOString()
 																			),
 																		})
 																	}
@@ -1962,7 +1935,9 @@ export function SendReviewQuoteDialog({
 									<SessionQuotationBreakdown
 										qreditLines={qreditPreviewQ.preview?.breakdown ?? []}
 										qreditsConsumed={qreditsConsumed}
-										notarialFeePhp={totalPhp}
+										notarialFeePhp={quoteFees.serviceFeePhp}
+										inclusiveNotarialFeePhp={quoteFees.inclusiveFeePhp}
+										edstFeePhp={quoteFees.edstFeePhp}
 										isLoading={qreditPreviewQ.isLoading}
 										isError={qreditPreviewQ.isError}
 										availableTokens={qreditPreviewQ.preview?.availableTokens}

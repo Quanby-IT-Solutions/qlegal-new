@@ -305,7 +305,7 @@ describe("saveHybridParticipants", () => {
 		expect(quoteEinvoice.issueForAppointment).not.toHaveBeenCalled()
 	})
 
-	it("re-seats the quote, its files, and the unpaid payment shell", async () => {
+	it("re-seats the session quote and the unpaid payment shell without rewriting each document", async () => {
 		state.selectByTable.set(documentReviewRequests, [hybridRow])
 		state.selectByTable.set(documentReviewRequestFiles, [
 			{ fileObjectId: "file-1", signingMode: "live", slots: hybridRow.sessionSignerSlots },
@@ -315,8 +315,11 @@ describe("saveHybridParticipants", () => {
 		await save(service, "enp-1")
 
 		const expectedRoles = ["enp", "principal", "witness"]
-		const fileUpdate = state.updates.find(u => u.table === documentReviewRequestFiles)
-		expect(fileUpdate?.values).toMatchObject({
+		expect(state.updates.find(u => u.table === documentReviewRequestFiles)).toBeUndefined()
+		const reviewSeatUpdate = state.updates.find(
+			u => u.table === documentReviewRequests && Array.isArray(u.values.sessionSignerRoles)
+		)
+		expect(reviewSeatUpdate?.values).toMatchObject({
 			sessionSignerRoles: expectedRoles,
 			expectedSessionSignerCount: 3,
 		})
@@ -328,9 +331,59 @@ describe("saveHybridParticipants", () => {
 		expect((shellUpdate?.values.sessionSignerSlots as unknown[]).length).toBe(3)
 	})
 
-	it("rejects removing every participant from a sent quote, which would drop it below 3 signers", async () => {
+	it("accepts removing an extra hybrid guest when the documents already seat 3 and 2", async () => {
+		const at = "2026-11-01T02:00:00.000Z"
+		const doc1 = [
+			{ role: "enp", scheduledAt: at },
+			{ role: "principal", scheduledAt: at },
+			{ role: "principal", scheduledAt: at },
+		]
+		const doc2 = [
+			{ role: "enp", scheduledAt: at },
+			{ role: "principal", scheduledAt: at },
+		]
 		state.selectByTable.set(documentReviewRequests, [hybridRow])
-		state.selectByTable.set(documentReviewRequestFiles, [{ signingMode: "live" }])
+		state.selectByTable.set(documentReviewRequestFiles, [
+			{
+				fileObjectId: "file-1",
+				signingMode: "live",
+				slots: doc1,
+				roles: ["enp", "principal", "principal"],
+			},
+			{
+				fileObjectId: "file-2",
+				signingMode: "live",
+				slots: doc2,
+				roles: ["enp", "principal"],
+			},
+		])
+		const { service } = makeService()
+
+		await expect(save(service, "enp-1", { participants: [] })).resolves.toMatchObject({
+			id: "rev-1",
+		})
+
+		expect(state.updates.find(u => u.table === documentReviewRequestFiles)).toBeUndefined()
+		const reviewSeatUpdate = state.updates.find(
+			u => u.table === documentReviewRequests && Array.isArray(u.values.sessionSignerRoles)
+		)
+		expect(reviewSeatUpdate?.values).toMatchObject({
+			sessionSignerRoles: ["enp", "principal", "principal"],
+			expectedSessionSignerCount: 3,
+		})
+	})
+
+	it("rejects removing participants when the document aggregate is below 3 signers", async () => {
+		const at = "2026-11-01T02:00:00.000Z"
+		const two = [
+			{ role: "enp", scheduledAt: at },
+			{ role: "principal", scheduledAt: at },
+		]
+		state.selectByTable.set(documentReviewRequests, [hybridRow])
+		state.selectByTable.set(documentReviewRequestFiles, [
+			{ fileObjectId: "file-1", signingMode: "live", slots: two, roles: ["enp", "principal"] },
+			{ fileObjectId: "file-2", signingMode: "live", slots: two, roles: ["enp", "principal"] },
+		])
 		const { service, quoteEinvoice, quoteExternalPayment } = makeService()
 
 		await expect(save(service, "enp-1", { participants: [] })).rejects.toMatchObject({
@@ -340,6 +393,54 @@ describe("saveHybridParticipants", () => {
 		expect(state.updates).toHaveLength(0)
 		expect(quoteEinvoice.supersedeOpen).not.toHaveBeenCalled()
 		expect(quoteExternalPayment.supersedeOpen).not.toHaveBeenCalled()
+	})
+
+	it("appends a distinct witness without dropping a document's second principal", async () => {
+		const at = "2026-11-01T02:00:00.000Z"
+		const doc1 = [
+			{ role: "enp", scheduledAt: at },
+			{ role: "principal", scheduledAt: at },
+			{ role: "principal", scheduledAt: at },
+		]
+		const doc2 = [
+			{ role: "enp", scheduledAt: at },
+			{ role: "principal", scheduledAt: at },
+		]
+		const extraWitness = {
+			role: "witness" as const,
+			email: "guest@example.com",
+			appearanceMode: "remote" as const,
+			modeEdited: false,
+		}
+		state.selectByTable.set(documentReviewRequests, [hybridRow])
+		state.selectByTable.set(documentReviewRequestFiles, [
+			{
+				fileObjectId: "file-1",
+				signingMode: "live",
+				slots: doc1,
+				roles: ["enp", "principal", "principal"],
+			},
+			{
+				fileObjectId: "file-2",
+				signingMode: "live",
+				slots: doc2,
+				roles: ["enp", "principal"],
+			},
+		])
+		const { service } = makeService()
+
+		await expect(
+			save(service, "enp-1", { participants: [participant, extraWitness] })
+		).resolves.toMatchObject({ id: "rev-1" })
+
+		expect(state.updates.find(u => u.table === documentReviewRequestFiles)).toBeUndefined()
+		const reviewSeatUpdate = state.updates.find(
+			u => u.table === documentReviewRequests && Array.isArray(u.values.sessionSignerRoles)
+		)
+		expect(reviewSeatUpdate?.values).toMatchObject({
+			sessionSignerRoles: ["enp", "principal", "principal", "witness"],
+			expectedSessionSignerCount: 4,
+		})
 	})
 
 	it("still lets participants be cleared before the quote is sent", async () => {

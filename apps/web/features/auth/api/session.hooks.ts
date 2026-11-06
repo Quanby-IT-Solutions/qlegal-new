@@ -69,6 +69,13 @@ export function useSignOutMutation() {
 			}
 			return result
 		},
+		// Sign-out is idempotent; a transient gateway 5xx (seen as 502s in production)
+		// shouldn't surface as a failure when a retry moments later succeeds.
+		retry: (failureCount, error) => {
+			if (isUnauthorizedQueryError(error)) return false
+			return failureCount < 2
+		},
+		retryDelay: attempt => Math.min(500 * (attempt + 1), 2_000),
 		onSettled: () => {
 			clearBetterAuthBrowserState()
 			destroyQlegalSocket()

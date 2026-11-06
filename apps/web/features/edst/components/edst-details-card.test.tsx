@@ -1,0 +1,91 @@
+import { render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+import type { AppointmentEdstDocument } from "@repo/contracts"
+
+import { EdstDetailsCard } from "./edst-details-card"
+
+const mutateAsync = vi.hoisted(() => vi.fn())
+const queryState = vi.hoisted(() => ({
+	data: undefined as
+		| {
+				editable: boolean
+				documents: AppointmentEdstDocument[]
+		  }
+		| undefined,
+}))
+
+vi.mock("@/features/edst/api/edst.hooks", () => ({
+	useEdstDocumentsQuery: () => queryState,
+	useUpdateEdstDocumentMutation: () => ({
+		mutateAsync,
+		isPending: false,
+	}),
+}))
+
+const savedDocument: AppointmentEdstDocument = {
+	fileObjectId: "file-1",
+	displayName: "Affidavit of Loss",
+	documentType: "Affidavit",
+	edstCount: 1,
+	quotedAmountPhp: 30,
+	amountPhp: 30,
+	atcCode: "DST114",
+	transactionNo: "25-0000184-0000417",
+	paidAt: "2026-11-01T01:10:00.000Z",
+	entryNumber: "15-003-11-2026",
+	entryNumberLocked: true,
+}
+
+describe("EdstDetailsCard", () => {
+	beforeEach(() => {
+		mutateAsync.mockReset()
+		mutateAsync.mockResolvedValue(savedDocument)
+		queryState.data = { editable: true, documents: [savedDocument] }
+	})
+
+	it("keeps the certificate preview and update action while editing is still allowed", async () => {
+		const user = userEvent.setup()
+		render(<EdstDetailsCard source="documentReviewRequest" id="review-1" />)
+
+		expect(screen.getByText("eDST PAID")).toBeVisible()
+		expect(screen.getByText("25-0000184-0000417")).toBeVisible()
+		expect(screen.getByLabelText("eDST transaction no.")).toBeEnabled()
+		expect(screen.getByLabelText("Entry no.")).toHaveValue("15-003-11-2026")
+		expect(screen.getByRole("button", { name: "Update eDST details" })).toBeEnabled()
+
+		await user.clear(screen.getByLabelText("eDST transaction no."))
+		await user.type(screen.getByLabelText("eDST transaction no."), "25-0000184-0000999")
+		await user.click(screen.getByRole("button", { name: "Update eDST details" }))
+
+		expect(mutateAsync).toHaveBeenCalledWith(
+			expect.objectContaining({
+				id: "review-1",
+				fileObjectId: "file-1",
+				transactionNo: "25-0000184-0000999",
+				amountPhp: 30,
+				atcCode: "DST114",
+			})
+		)
+	})
+
+	it("shows a read-only receipt and hides the update action after finalization", () => {
+		queryState.data = { editable: false, documents: [savedDocument] }
+		render(<EdstDetailsCard source="documentReviewRequest" id="review-1" />)
+
+		expect(
+			screen.getByText("BIR eDST receipt details printed on the notarial certificate.")
+		).toBeVisible()
+		expect(screen.getByText("eDST PAID")).toBeVisible()
+		expect(screen.getByText("25-0000184-0000417")).toBeVisible()
+		expect(screen.getByText("PHP 30.00")).toBeVisible()
+		expect(screen.getByText("DST114")).toBeVisible()
+		expect(screen.getByLabelText("eDST transaction no.")).toBeDisabled()
+		expect(screen.getByLabelText("Entry no.")).toHaveValue("15-003-11-2026")
+		expect(screen.getByText("Locked for this document.")).toBeVisible()
+		expect(screen.queryByRole("button", { name: "Update eDST details" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Save eDST details" })).not.toBeInTheDocument()
+		expect(mutateAsync).not.toHaveBeenCalled()
+	})
+})

@@ -25,7 +25,8 @@ function differentTimeText(): string {
 }
 
 describe("SessionSignerRolesField", () => {
-	it("lifts a two-signer hybrid draft to the three-signer minimum and says why", () => {
+	it("keeps a hybrid document at ENP plus one principal and still offers 2", async () => {
+		const user = userEvent.setup()
 		const onChange = vi.fn()
 		render(
 			<SessionSignerRolesField
@@ -35,9 +36,60 @@ describe("SessionSignerRolesField", () => {
 			/>
 		)
 
-		expect(screen.getByText(/Hybrid sessions need at least 3 signers/)).toBeInTheDocument()
-		expect(onChange).toHaveBeenCalledTimes(1)
-		expect(onChange.mock.calls[0]?.[0]).toHaveLength(3)
+		expect(onChange).not.toHaveBeenCalled()
+		expect(screen.queryByText(/Hybrid sessions need at least 3 signers/)).not.toBeInTheDocument()
+		expect(screen.getByRole("combobox", { name: /How many people will sign/i })).toHaveTextContent(
+			"2 — you and the principal only"
+		)
+
+		await user.click(screen.getByRole("combobox", { name: /How many people will sign/i }))
+		expect(
+			await screen.findByRole("option", { name: "2 — you and the principal only" })
+		).toBeInTheDocument()
+		expect(screen.getByRole("option", { name: "3 signers" })).toBeInTheDocument()
+	})
+
+	it("leaves a hybrid document with two principals plus ENP at 3", () => {
+		const onChange = vi.fn()
+		render(
+			<SessionSignerRolesField
+				value={[
+					{ role: "enp", scheduledAt: FIXED_SCHEDULE },
+					{ role: "principal", scheduledAt: FIXED_SCHEDULE },
+					{ role: "principal", scheduledAt: FIXED_SCHEDULE },
+				]}
+				sessionMode="hybrid"
+				onChange={onChange}
+			/>
+		)
+
+		expect(onChange).not.toHaveBeenCalled()
+		expect(screen.getByRole("combobox", { name: /How many people will sign/i })).toHaveTextContent(
+			"3 signers"
+		)
+		expect(screen.getAllByText("Client (principal)")).toHaveLength(2)
+	})
+
+	it("still adds a witness when a hybrid document's signer count increases", async () => {
+		const user = userEvent.setup()
+		const onChange = vi.fn()
+		render(
+			<SessionSignerRolesField
+				value={defaultSessionSignerSlots("live", FIXED_SCHEDULE)}
+				sessionMode="hybrid"
+				onChange={onChange}
+			/>
+		)
+
+		await user.click(screen.getByRole("combobox", { name: /How many people will sign/i }))
+		await user.click(await screen.findByRole("option", { name: "3 signers" }))
+		await user.keyboard("{Escape}")
+
+		expect(onChange).toHaveBeenCalledWith([
+			{ role: "enp", scheduledAt: FIXED_SCHEDULE },
+			{ role: "principal", scheduledAt: FIXED_SCHEDULE },
+			{ role: "witness", scheduledAt: FIXED_SCHEDULE },
+		])
 	})
 
 	it("leaves a remote two-signer draft alone", () => {
@@ -312,7 +364,7 @@ describe("SessionSignerRolesField", () => {
 		await user.click(
 			screen.getByRole("combobox", { name: /How many people will sign during this session/i })
 		)
-		await user.click(await screen.findByRole("option", { name: "2 — ENP and 1 witness" }))
+		await user.click(await screen.findByRole("option", { name: "2 — ENP and 1 principal" }))
 		await user.keyboard("{Escape}")
 
 		expect(onChange).toHaveBeenCalledWith([

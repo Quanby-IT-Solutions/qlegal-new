@@ -2,16 +2,17 @@ import { Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, sql } from "drizzle-orm"
 
-import type {
-	CreateTokenPurchaseResult,
-	MeetingPaymentBrands,
-	SessionTokenChargePreview,
-	TokenApplyToQuoteResult,
-	TokenBalance,
-	TokenLedgerEntry,
-	TokenPurchaseChannel,
-	TokenPurchaseStatus,
-	TokenRemoveFromQuoteResult,
+import {
+	preferredQuotedSessionSignerRoles,
+	type CreateTokenPurchaseResult,
+	type MeetingPaymentBrands,
+	type SessionTokenChargePreview,
+	type TokenApplyToQuoteResult,
+	type TokenBalance,
+	type TokenLedgerEntry,
+	type TokenPurchaseChannel,
+	type TokenPurchaseStatus,
+	type TokenRemoveFromQuoteResult,
 } from "@repo/contracts"
 import {
 	appointmentDocuments,
@@ -112,7 +113,6 @@ import {
 import { resolveEnpSessionWalletWorkspace } from "./lib/resolve-enp-session-wallet-workspace"
 import {
 	defaultSessionSignerRoles,
-	pickSessionSignerRolesForEstimate,
 	quotedSessionSignerCountForFile,
 } from "./lib/session-signer-roles"
 import {
@@ -2124,17 +2124,23 @@ export class TokensService {
 		const documentCount = fileRows.length
 		const quotedFiles = fileRows.filter(f => typeof f.feePhp === "number" && f.feePhp > 0)
 		const quotedSignerCounts = quotedFiles.map(f => quotedSessionSignerCountForFile(f))
-		const declaredCount =
-			quotedSignerCounts.length > 0
-				? Math.max(...quotedSignerCounts)
-				: quotedSessionSignerCountForFile({
-						expectedSessionSignerCount: row.expectedSessionSignerCount,
-						signingMode: fileRows[0]?.signingMode,
-					})
+		const fallbackSignerCount = quotedSessionSignerCountForFile({
+			expectedSessionSignerCount: row.expectedSessionSignerCount,
+			signingMode: fileRows[0]?.signingMode,
+		})
 		const declaredRoles =
 			quotedFiles.length > 0
-				? pickSessionSignerRolesForEstimate(quotedFiles)
-				: (row.sessionSignerRoles ?? defaultSessionSignerRoles(declaredCount))
+				? preferredQuotedSessionSignerRoles({
+						lines: quotedFiles.map(file => ({
+							expectedSessionSignerCount: file.expectedSessionSignerCount ?? undefined,
+							sessionSignerRoles: file.sessionSignerRoles ?? undefined,
+							signingMode: file.signingMode === "pre_signed" ? "pre_signed" : "live",
+						})),
+						requestExpectedSessionSignerCount: row.expectedSessionSignerCount,
+						requestSessionSignerRoles: row.sessionSignerRoles,
+					})
+				: (row.sessionSignerRoles ?? defaultSessionSignerRoles(fallbackSignerCount))
+		const declaredCount = quotedFiles.length > 0 ? declaredRoles.length : fallbackSignerCount
 		const quoteFinalized = quotedSignerCounts.length > 0
 		const estimate = estimateSessionTokenCharge({
 			expectedSessionSignerCount: declaredCount,
