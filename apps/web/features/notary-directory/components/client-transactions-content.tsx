@@ -432,18 +432,18 @@ export function ClientTransactionsContent({
 								onChange={value => setSessionMode(value as SessionModeTab)}
 							/>
 						) : null}
-						<label className="relative min-w-40 max-w-xs grow basis-52">
+						<label className="relative max-w-xs min-w-40 grow basis-52">
 							<span className="sr-only">Search transactions</span>
 							<input
 								type="search"
 								value={search}
 								onChange={event => setSearch(event.target.value)}
 								placeholder="Search by document name, ENP, date, or reference..."
-								className="border-border bg-card text-foreground placeholder:text-muted-foreground h-10 w-full rounded-xl border pl-10 pr-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[color-mix(in_srgb,var(--brand-navy,#0b2a68)_30%,transparent)] dark:focus-visible:ring-[color-mix(in_srgb,var(--brand-royal-soft,#6b93ff)_40%,transparent)]"
+								className="border-border bg-card text-foreground placeholder:text-muted-foreground h-10 w-full rounded-xl border pr-3 pl-10 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[color-mix(in_srgb,var(--brand-navy,#0b2a68)_30%,transparent)] dark:focus-visible:ring-[color-mix(in_srgb,var(--brand-royal-soft,#6b93ff)_40%,transparent)]"
 							/>
 							<HugeiconsIcon
 								icon={Search01Icon}
-								className="text-muted-foreground pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2"
+								className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
 								aria-hidden
 							/>
 						</label>
@@ -619,7 +619,7 @@ export function ClientTransactionsContent({
 						<DialogTitle>Consultation notes</DialogTitle>
 						<DialogDescription>{notesRow?.title}</DialogDescription>
 					</DialogHeader>
-					<p className="whitespace-pre-wrap text-sm">
+					<p className="text-sm whitespace-pre-wrap">
 						{notesRow?.notes ?? "No consultation notes were saved for this session."}
 					</p>
 				</DialogContent>
@@ -729,7 +729,7 @@ function ViewToggle({
 			aria-pressed={selected}
 			onClick={onClick}
 			className={cn(
-				"inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-sm font-medium",
+				"inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium whitespace-nowrap",
 				selected ? surfaceMark.navy : "text-muted-foreground hover:text-foreground"
 			)}
 		>
@@ -826,9 +826,9 @@ function TransactionsTable({
 					<thead>
 						<tr className="text-muted-foreground border-b text-xs font-medium">
 							<th className="px-4 py-3 font-medium">Document / Service</th>
-							<th className="whitespace-nowrap px-3 py-3 font-medium">Type</th>
-							<th className="whitespace-nowrap px-3 py-3 font-medium">ENP / Lawyer</th>
-							<th className="whitespace-nowrap px-3 py-3 font-medium">Date & Time</th>
+							<th className="px-3 py-3 font-medium whitespace-nowrap">Type</th>
+							<th className="px-3 py-3 font-medium whitespace-nowrap">ENP / Lawyer</th>
+							<th className="px-3 py-3 font-medium whitespace-nowrap">Date & Time</th>
 							<th className="px-3 py-3 font-medium">Amount</th>
 							<th className="px-3 py-3 font-medium">Status</th>
 							<th className="px-4 py-3 text-right font-medium">Actions</th>
@@ -840,19 +840,19 @@ function TransactionsTable({
 								<td className="px-4 py-3 align-middle">
 									<DocumentCell row={row} />
 								</td>
-								<td className="whitespace-nowrap px-3 py-3 align-middle">
+								<td className="px-3 py-3 align-middle whitespace-nowrap">
 									<TypePill row={row} />
 								</td>
-								<td className="whitespace-nowrap px-3 py-3 align-middle">
+								<td className="px-3 py-3 align-middle whitespace-nowrap">
 									<EnpCell name={row.enpName} />
 								</td>
-								<td className="whitespace-nowrap px-3 py-3 align-middle">
+								<td className="px-3 py-3 align-middle whitespace-nowrap">
 									<WhenCell start={row.start} />
 								</td>
-								<td className="whitespace-nowrap px-3 py-3 align-middle font-medium tabular-nums">
+								<td className="px-3 py-3 align-middle font-medium whitespace-nowrap tabular-nums">
 									{row.amountPhp === null ? "—" : formatPeso(row.amountPhp)}
 								</td>
-								<td className="whitespace-nowrap px-3 py-3 align-middle">
+								<td className="px-3 py-3 align-middle whitespace-nowrap">
 									<StatusPill status={row.status} />
 								</td>
 								<td className="px-4 py-3 align-middle">

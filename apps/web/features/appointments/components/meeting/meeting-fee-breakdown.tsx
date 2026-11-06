@@ -92,7 +92,7 @@ export function MeetingFeeBreakdownView({
 					compact && "pt-1.5"
 				)}
 			>
-				<span className="text-foreground text-xs font-semibold uppercase tracking-wide">Total</span>
+				<span className="text-foreground text-xs font-semibold tracking-wide uppercase">Total</span>
 				<span
 					className={cn("text-right font-semibold tabular-nums", compact ? "text-sm" : "text-base")}
 				>

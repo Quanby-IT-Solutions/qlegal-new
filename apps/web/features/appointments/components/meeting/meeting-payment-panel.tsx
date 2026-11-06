@@ -207,7 +207,7 @@ export function MeetingPaymentBrandPicker({
 				<HugeiconsIcon
 					icon={ArrowDown01Icon}
 					strokeWidth={2}
-					className="text-muted-foreground group-data-panel-open:rotate-180 size-4 shrink-0 transition-transform duration-200"
+					className="text-muted-foreground size-4 shrink-0 transition-transform duration-200 group-data-panel-open:rotate-180"
 				/>
 			</CollapsibleTrigger>
 			<CollapsibleContent>
@@ -388,7 +388,7 @@ export function MeetingPaymentPanel({
 								: "Choose a payment method and pay the total below before leaving or before the notary ends the session."}
 				</CardDescription>
 			</CardHeader>
-			<CardContent className="flex w-full flex-col items-stretch gap-3 px-3 pb-4 pt-0">
+			<CardContent className="flex w-full flex-col items-stretch gap-3 px-3 pt-0 pb-4">
 				{status?.breakdown ? (
 					<div className="space-y-2">
 						<div className="flex items-center justify-between gap-2">
