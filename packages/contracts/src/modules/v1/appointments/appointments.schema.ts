@@ -763,16 +763,23 @@ export const MeetingPaymentStatusSchema = z.object({
 	remoteSyncPending: z.boolean().optional(),
 	/** True when dev payment simulation (skip real charge) is available for REN session fees. */
 	devSimulateEnabled: z.boolean().optional(),
-	/** The notary asked for another 30 minutes and the ₱50 is not paid yet. */
+	/** The notary asked for another time block and the extension fee is not paid yet. */
 	extensionPaymentPending: z.boolean().optional(),
-	/** ₱50 times the extra blocks already paid for. Split out of the platform fee on the receipt. */
+	/**
+	 * Extension fee already charged (per-block fee × granted blocks).
+	 * REN: ₱50 × blocks. Consultation: quote fee × blocks.
+	 */
 	extensionFeePhp: z.number().int().nonnegative().optional(),
 	/**
 	 * Extra meeting-time fee still unpaid (after grant and/or while a request is open).
 	 * Independent of `paid`, which stays true for the base quote.
 	 */
 	extensionFeeOwedPhp: z.number().int().nonnegative().optional(),
-	/** Every succeeded session payment, including a later ₱50 checkout. */
+	/** Minutes added by one extension (REN 30; consultation = quoted duration). */
+	extensionBlockMinutes: z.number().int().positive().optional(),
+	/** Client PHP charged for one extension block (REN ₱50 or consultation quote fee). */
+	extensionFeePerBlockPhp: z.number().int().nonnegative().optional(),
+	/** Every succeeded session payment, including a later extension checkout. */
 	sessionPayments: z
 		.array(
 			z.object({

@@ -3,6 +3,7 @@ import { and, desc, eq, isNull } from "drizzle-orm"
 
 import {
 	appointmentDocuments,
+	appointments,
 	clientTokenLedger,
 	fileObjects,
 	paymentIntents,
@@ -12,7 +13,13 @@ import {
 import { db } from "@/common/database/database.client"
 
 import { bookingSettlesOutsidePlatform } from "./booking-quote-payment"
-import { REN_MEETING_EXTENSION_PHP, renExtensionAmountStillOwedPhp } from "./ren-meeting-extension"
+import { resolveMeetingTimeExtensionPolicy } from "./meeting-time-extension"
+import {
+	extensionPhpFromSessionTimeLedgerMetadata,
+	REN_MEETING_EXTENSION_PHP,
+	renExtensionAmountStillOwedPhp,
+} from "./ren-meeting-extension"
+import { resolveMeetingSessionFeeTotal } from "./resolve-meeting-session-fee-total"
 
 async function computeMeetingSessionFeeTotal(appointmentId: string): Promise<number> {
 	const rows = await db
@@ -114,11 +121,23 @@ export async function assertMeetingNotarizedPdfViewAllowed(
 	}
 }
 
-/** Extra 30-minute blocks stay unpaid until a payment lands after they were added. */
+/** Extra meeting-time blocks stay unpaid until a payment lands after they were added. */
 async function assertRenTimeExtensionPaid(appointmentId: string): Promise<void> {
-	const [extensions, payments] = await Promise.all([
+	const [apt, extensions, payments] = await Promise.all([
 		db
-			.select({ createdAt: clientTokenLedger.createdAt })
+			.select({
+				appointmentPurpose: appointments.appointmentPurpose,
+				durationMinutes: appointments.durationMinutes,
+			})
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+			.then(rows => rows[0] ?? null),
+		db
+			.select({
+				createdAt: clientTokenLedger.createdAt,
+				metadata: clientTokenLedger.metadata,
+			})
 			.from(clientTokenLedger)
 			.where(
 				and(
@@ -155,10 +174,19 @@ async function assertRenTimeExtensionPaid(appointmentId: string): Promise<void> 
 		return
 	}
 
+	const sessionFeePhp = await resolveMeetingSessionFeeTotal(appointmentId)
+	const policy = resolveMeetingTimeExtensionPolicy({
+		appointmentPurpose: apt?.appointmentPurpose,
+		durationMinutes: apt?.durationMinutes,
+		sessionFeePhp,
+	})
+	const fallbackPhp =
+		policy.extensionPhp > 0 ? policy.extensionPhp : REN_MEETING_EXTENSION_PHP
+
 	const owed = renExtensionAmountStillOwedPhp({
 		extensions: extensions.map(row => ({
 			atMs: row.createdAt.getTime(),
-			php: REN_MEETING_EXTENSION_PHP,
+			php: extensionPhpFromSessionTimeLedgerMetadata(row.metadata, fallbackPhp),
 		})),
 		payments: payments.map(row => ({
 			atMs: row.createdAt.getTime(),

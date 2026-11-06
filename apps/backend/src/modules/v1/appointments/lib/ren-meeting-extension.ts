@@ -24,24 +24,32 @@ export function renMeetingExtensionOfferOpen(input: {
 /**
  * The ENP pressed extend. One block is added onto whatever time is still left,
  * or onto now when the current block has already hit zero.
+ * `blockMs` defaults to the REN 30-minute block; consultation passes the quoted duration.
  */
 export function renMeetingEndsAfterEnpExtend(input: {
 	nowMs: number
 	meetingEndsAtMs: number
+	blockMs?: number
 }): number {
-	return Math.max(input.nowMs, input.meetingEndsAtMs) + REN_MEETING_BLOCK_MS
+	const blockMs =
+		typeof input.blockMs === "number" && input.blockMs > 0 ? input.blockMs : REN_MEETING_BLOCK_MS
+	return Math.max(input.nowMs, input.meetingEndsAtMs) + blockMs
 }
 
 /**
- * The extend button already moved the clock by one block. Confirming the ₱50
+ * The extend button already moved the clock by one block. Confirming payment
  * must not add a second block. A request that has not moved the clock yet
  * (the end is still near the request time) still needs the block applied.
+ * `blockMs` defaults to the REN 30-minute block; consultation passes the quoted duration.
  */
 export function renExtensionClockAlreadyApplied(input: {
 	extensionRequestedAtMs: number
 	meetingEndsAtMs: number
+	blockMs?: number
 }): boolean {
-	return input.meetingEndsAtMs >= input.extensionRequestedAtMs + REN_MEETING_BLOCK_MS - 10_000
+	const blockMs =
+		typeof input.blockMs === "number" && input.blockMs > 0 ? input.blockMs : REN_MEETING_BLOCK_MS
+	return input.meetingEndsAtMs >= input.extensionRequestedAtMs + blockMs - 10_000
 }
 
 /** Client session-fee add-on for one extra 30-minute block. Flat; no MDR or VAT. */
@@ -88,16 +96,36 @@ export function withRenMeetingExtensionMetadata(metadata: unknown): Record<strin
 
 export function applyRenMeetingExtensionFee<
 	T extends { qreditsConsumed: number; qreditsFeePhp: number; totalPhp: number },
->(breakdown: T, blocks: number, phpPerBlock: number = REN_MEETING_EXTENSION_PHP): T {
+>(
+	breakdown: T,
+	blocks: number,
+	phpPerBlock: number = REN_MEETING_EXTENSION_PHP,
+	tokensPerBlock: number = 1
+): T {
 	const extraBlocks = Math.max(0, Math.floor(blocks))
 	const extraPhp = extraBlocks * Math.max(0, Math.floor(phpPerBlock))
+	const extraTokens = extraBlocks * Math.max(0, Math.floor(tokensPerBlock))
 	if (extraPhp <= 0) return breakdown
 	return {
 		...breakdown,
-		qreditsConsumed: breakdown.qreditsConsumed + extraBlocks,
+		qreditsConsumed: breakdown.qreditsConsumed + extraTokens,
 		qreditsFeePhp: breakdown.qreditsFeePhp + extraPhp,
 		totalPhp: breakdown.totalPhp + extraPhp,
 	}
+}
+
+/** Prefer ledger `extensionPhp` metadata; fall back for older REN rows that only charged ₱50. */
+export function extensionPhpFromSessionTimeLedgerMetadata(
+	metadata: unknown,
+	fallbackPhp: number = REN_MEETING_EXTENSION_PHP
+): number {
+	if (metadata && typeof metadata === "object") {
+		const php = (metadata as { extensionPhp?: unknown }).extensionPhp
+		if (typeof php === "number" && Number.isFinite(php) && php >= 0) {
+			return Math.floor(php)
+		}
+	}
+	return Math.max(0, Math.floor(fallbackPhp))
 }
 
 /**

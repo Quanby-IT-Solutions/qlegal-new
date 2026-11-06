@@ -61,6 +61,7 @@ import { useAppointmentQuery } from "@/features/appointments/api/appointments.ho
 import { DocumentPasswordCopy } from "@/features/appointments/components/document-password-copy"
 import { FeeRemarksField } from "@/features/appointments/components/external-paid-quote-statement"
 import { canUploadMeetingDocuments } from "@/features/appointments/lib/consultation-meeting-access"
+import { resolveExtensionDisplayUnit } from "@/features/appointments/lib/meeting-extension-copy"
 import {
 	canDownloadSessionChargesReceipt,
 	lineItemsFromAttachments,
@@ -487,6 +488,7 @@ function DocumentInstrumentCard({
 	createProject,
 	notarizedPdfLocked,
 	extensionFeeDue = false,
+	extensionFeeLabel = "₱50",
 	isClientViewer,
 	isInPersonQuickSign,
 	sessionPollsDoconchain,
@@ -516,8 +518,10 @@ function DocumentInstrumentCard({
 	createProject: ReturnType<typeof useCreateMeetingDocumentProjectMutation>
 	/** Clients/witnesses: hide notarized view/download until session payment succeeds. */
 	notarizedPdfLocked: boolean
-	/** REN +30 min ₱50 still owed — clearer notarized-lock copy. */
+	/** Extra meeting-time fee still owed — clearer notarized-lock copy. */
 	extensionFeeDue?: boolean
+	/** Formatted extension fee (e.g. ₱50 or consultation quote fee). */
+	extensionFeeLabel?: string
 	isClientViewer: boolean
 	/** In-person (IEN) QuickSign: signing goes through the acknowledge-before-sign page. */
 	isInPersonQuickSign: boolean
@@ -1015,10 +1019,10 @@ function DocumentInstrumentCard({
 										<p className="text-muted-foreground text-xs leading-relaxed">
 											{isClientViewer
 												? extensionFeeDue
-													? "Pay ₱50 for extra meeting time in the Payment tab (upload proof) to unlock notarized documents."
+													? `Pay ${extensionFeeLabel} for extra meeting time in the Payment tab (upload proof) to unlock notarized documents.`
 													: "Complete session fee payment in the Payment tab to view or download notarized documents."
 												: extensionFeeDue
-													? "Notarized PDF unlocks after the client pays the ₱50 extension fee."
+													? `Notarized PDF unlocks after the client pays the ${extensionFeeLabel} extension fee.`
 													: "Notarized PDF is available after the client completes session fee payment."}
 										</p>
 									) : (
@@ -1113,10 +1117,10 @@ function DocumentInstrumentCard({
 										<p className="text-muted-foreground text-xs leading-relaxed">
 											{isClientViewer
 												? extensionFeeDue
-													? "Pay ₱50 for extra meeting time in the Payment tab (upload proof) to unlock notarized documents."
+													? `Pay ${extensionFeeLabel} for extra meeting time in the Payment tab (upload proof) to unlock notarized documents.`
 													: "Complete session fee payment in the Payment tab to view or download notarized documents."
 												: extensionFeeDue
-													? "Notarized PDF unlocks after the client pays the ₱50 extension fee."
+													? `Notarized PDF unlocks after the client pays the ${extensionFeeLabel} extension fee.`
 													: "Notarized PDF is available after the client completes session fee payment."}
 										</p>
 									) : (
@@ -1419,7 +1423,7 @@ export function SessionDocumentsPanel({
 		handleSignClick: (email: string, documentId: string, role?: IenAttestationRole) => void
 	}
 	documentPlotting: ReturnType<typeof useMeetingPlotting>
-	/** Client: switch meeting sidebar to Payment when extension ₱50 is due. */
+	/** Client: switch meeting sidebar to Payment when an extension fee is due. */
 	onOpenPaymentTab?: () => void
 }) {
 	const [uploadOpen, setUploadOpen] = React.useState(false)
@@ -1524,6 +1528,17 @@ export function SessionDocumentsPanel({
 	const notarizedPdfLocked = isMeetingNotarizedPdfLocked(paymentStatus, isEnp)
 	const extensionFeeDue =
 		(paymentStatus?.extensionFeeOwedPhp ?? 0) > 0 || paymentStatus?.extensionPaymentPending === true
+	const extensionUnit = resolveExtensionDisplayUnit({
+		extensionBlockMinutes: paymentStatus?.extensionBlockMinutes,
+		extensionFeePerBlockPhp: paymentStatus?.extensionFeePerBlockPhp,
+		extensionFeeOwedPhp: paymentStatus?.extensionFeeOwedPhp,
+		durationMinutes: appointment?.durationMinutes,
+		isConsultation: isConsultationViewOnly,
+	})
+	const extensionFeeLabel =
+		(paymentStatus?.extensionFeeOwedPhp ?? 0) > 0
+			? `₱${Math.floor(paymentStatus!.extensionFeeOwedPhp!).toLocaleString("en-PH")}`
+			: extensionUnit.feeLabel
 
 	const pendingInitiationDocs = React.useMemo(
 		() =>
@@ -1741,6 +1756,7 @@ export function SessionDocumentsPanel({
 				createProject={createProject}
 				notarizedPdfLocked={notarizedPdfLocked}
 				extensionFeeDue={extensionFeeDue}
+				extensionFeeLabel={extensionFeeLabel}
 				isClientViewer={isClient}
 				isInPersonQuickSign={isInPersonQuickSign}
 				sessionPollsDoconchain={sessionPollsDoconchain}
@@ -1785,8 +1801,8 @@ export function SessionDocumentsPanel({
 						<div className="flex flex-col gap-2 rounded-md border border-amber-500/35 bg-amber-500/10 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
 							<p className="text-xs leading-relaxed text-amber-950 dark:text-amber-100">
 								{isClient
-									? "Open the Payment tab to pay ₱50 and upload proof so the extra 30 minutes can start."
-									: "Extra meeting time (₱50) is unpaid. Notarized documents stay locked until the client settles it."}
+									? `Open the Payment tab to pay ${extensionFeeLabel} and upload proof so the extra ${extensionUnit.durationPhrase} can start.`
+									: `Extra meeting time (${extensionFeeLabel}) is unpaid. Notarized documents stay locked until the client settles it.`}
 							</p>
 							{isClient && onOpenPaymentTab ? (
 								<Button
