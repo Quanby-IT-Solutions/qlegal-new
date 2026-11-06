@@ -23,7 +23,6 @@ import {
 import {
 	areSignerSchedulesShared,
 	canAccessRenSessionRecording,
-	CLIENT_CANCEL_REASON_OPTIONS,
 	CONSULTATION_BOOKING_HOLD_MINUTES,
 	earliestSessionSignerScheduledAt,
 	ENP_CANCEL_REASON_OPTIONS,
@@ -35,6 +34,7 @@ import {
 	normalizeAppointmentCancelReasonCode,
 	normalizeEdstCount,
 	normalizeFeeRemarks,
+	normalizePersistedCancelReasonCode,
 	persistedEdstQuote,
 	quoteRequiresClientPayment,
 	resolveClientAppearanceModeForSession,
@@ -45,6 +45,7 @@ import {
 	syncEnpScheduledAtFromNonEnpSigners,
 	TOKEN_PHP_PER_TOKEN,
 	validateSessionSignerSlotsForReschedule,
+	validConfirmedCancellationReason,
 	WAIVED_FEE_PLATFORM_BALANCE_MESSAGE,
 	type AcceptBookingQuote,
 	type Appointment,
@@ -120,7 +121,6 @@ import {
 	userWorkspacePresence,
 } from "@repo/db/schema"
 
-import { cancelIenReviewRequestsForProjects } from "../quicksign/lib/cancel-ien-review-requests"
 import { createDoconchainProjectWithEnbStamp } from "@/services/doconchain/create-doconchain-project-with-enb-stamp"
 import {
 	DoconchainProjectProvisionService,
@@ -191,6 +191,7 @@ import { verifyGatewayOwnsIntentOrReject } from "../payments/lib/verify-gateway-
 import { PaymentRefundService } from "../payments/payment-refund.service"
 import { assertNotarizeModuleEnabled } from "../platform-modules/lib/notarize-module"
 import { assertPaymentsModuleEnabled } from "../platform-modules/lib/payments-module"
+import { cancelIenReviewRequestsForProjects } from "../quicksign/lib/cancel-ien-review-requests"
 import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
 import { reviewFileSigningModeForAppointmentFile } from "../quicksign/lib/review-file-signing-mode"
 import {
@@ -298,13 +299,13 @@ import {
 	renMeetingSessionDevSimulateEnabled,
 	type MeetingPaymentProviderName,
 } from "./lib/meeting-payment-provider"
-import { resolveRecordingAccessUntil } from "./lib/recording-access-extension-state"
-import { analyzeRenLiveReschedule } from "./lib/ren-live-reschedule"
 import {
 	formatExtensionBlockDurationPhrase,
 	resolveMeetingTimeExtensionPolicy,
 	type MeetingTimeExtensionPolicy,
 } from "./lib/meeting-time-extension"
+import { resolveRecordingAccessUntil } from "./lib/recording-access-extension-state"
+import { analyzeRenLiveReschedule } from "./lib/ren-live-reschedule"
 import {
 	applyRenMeetingExtensionFee,
 	extensionPhpFromSessionTimeLedgerMetadata,
@@ -4992,7 +4993,20 @@ export class AppointmentsService {
 			if (blockReason) {
 				throw new ORPCError("BAD_REQUEST", { message: blockReason })
 			}
+		} else if (!canClientCancelAppointment(row.status)) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Only pending, quote-sent, or confirmed appointments can be cancelled by clients",
+			})
+		}
 
+		const actor = isEnp ? "enp" : "client"
+		if (!validConfirmedCancellationReason(input.reasonCode, input.reason, actor)) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Select Expensive, Conflict of Time / Schedule, or Other with an explanation",
+			})
+		}
+
+		if (isEnp) {
 			const cancelled = await this.finalizeCancellation(ctx, row, input.reason, "enp", {
 				reasonCode: input.reasonCode,
 			})
@@ -5000,15 +5014,6 @@ export class AppointmentsService {
 				throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Update failed" })
 			}
 			return cancelled
-		}
-
-		if (!canClientCancelAppointment(row.status)) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Only pending, quote-sent, or confirmed appointments can be cancelled by clients",
-			})
-		}
-		if (!input.reason?.trim()) {
-			throw new ORPCError("BAD_REQUEST", { message: "A cancellation reason is required" })
 		}
 
 		await db
@@ -5578,12 +5583,7 @@ export class AppointmentsService {
 		}
 	): Promise<Appointment | null> {
 		const now = new Date()
-		const reasonOptions =
-			cancelledBy === "enp" ? ENP_CANCEL_REASON_OPTIONS : CLIENT_CANCEL_REASON_OPTIONS
-		const cancelReasonCode = normalizeAppointmentCancelReasonCode(
-			opts?.reasonCode ?? "other",
-			reasonOptions
-		)
+		const cancelReasonCode = normalizePersistedCancelReasonCode(opts?.reasonCode, cancelledBy)
 		const cancelPatch = {
 			status: "cancelled" as const,
 			declineReason: reason.trim(),
@@ -6290,12 +6290,7 @@ export class AppointmentsService {
 				this.resolveExtensionPolicyForAppointment(appointmentId),
 			])
 		const withExtension = (breakdown: MeetingFeeBreakdown) =>
-			applyRenMeetingExtensionFee(
-				breakdown,
-				extensionBlocks,
-				policy.extensionPhp,
-				policy.tokens
-			)
+			applyRenMeetingExtensionFee(breakdown, extensionBlocks, policy.extensionPhp, policy.tokens)
 		if (bookingPaymentMethod === "cash") {
 			return {
 				notarialFeePhp,

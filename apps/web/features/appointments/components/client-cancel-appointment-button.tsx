@@ -62,7 +62,7 @@ export function ClientCancelAppointmentButton({
 				disabled={cancel.isPending}
 				className={cn(
 					appearance === "row" && surfaceText.crimson,
-					"bg-card h-9 shrink-0 gap-1.5 rounded-lg whitespace-nowrap hover:bg-[color-mix(in_srgb,var(--brand-red,#d71920)_10%,transparent)]"
+					"bg-card h-9 shrink-0 gap-1.5 whitespace-nowrap rounded-lg hover:bg-[color-mix(in_srgb,var(--brand-red,#d71920)_10%,transparent)]"
 				)}
 			>
 				{appearance === "row" ? (
@@ -74,6 +74,7 @@ export function ClientCancelAppointmentButton({
 				open={open}
 				onOpenChange={setOpen}
 				appointmentTitle={appointment.title}
+				actor="client"
 				isPending={cancel.isPending || previewQuery.isLoading}
 				isFirstFreeCancellation={preview?.isFirstFreeCancellation ?? true}
 				cancellationFeePhp={preview?.cancellationFeePhp ?? 0}

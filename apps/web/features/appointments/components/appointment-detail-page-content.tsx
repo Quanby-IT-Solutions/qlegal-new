@@ -71,6 +71,7 @@ import {
 	viewerIsHybridIenBookingClient,
 } from "../lib/meeting-access"
 import { AppointmentAppliedSavedPaymentNotice } from "./appointment-applied-saved-payment-notice"
+import { AppointmentCancellationDetails } from "./appointment-cancellation-details"
 import { AppointmentEnpCancelledPaymentNotice } from "./appointment-enp-cancelled-payment-notice"
 import { AppointmentEnpChangeRequestPanel } from "./appointment-enp-change-request-panel"
 import { AppointmentGuestInviteActions } from "./appointment-guest-invite-actions"
@@ -510,6 +511,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 				<Card className="min-w-0">
 					<CardHeader>
 						<AppointmentStatusSummary appointment={appointment} />
+						<AppointmentCancellationDetails appointment={appointment} />
 					</CardHeader>
 					<CardContent className="space-y-5">
 						<div className="grid max-w-2xl min-w-0 gap-x-8 gap-y-4 sm:grid-cols-2">

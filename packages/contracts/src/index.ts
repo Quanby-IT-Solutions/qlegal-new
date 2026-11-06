@@ -862,16 +862,22 @@ export {
 	APPOINTMENT_CANCEL_REASON_OTHER,
 	CLIENT_CANCEL_REASON_OPTIONS,
 	CLIENT_NO_SHOW_CANCEL_REASON,
+	CONFIRM_CANCEL_REASON_OPTIONS,
+	confirmedScheduleConflictReason,
 	ENP_CANCEL_REASON_OPTIONS,
 	ENP_DECLINE_REASON_OPTIONS,
 	ENP_NO_SHOW_CANCEL_REASON,
 	labelForCancelReasonCode,
 	normalizeAppointmentCancelReasonCode,
+	normalizePersistedCancelReasonCode,
 	resolveAppointmentCancelReason,
 	resolveCancelReasonCodeFromStored,
+	resolveConfirmedCancellationReason,
+	validConfirmedCancellationReason,
 } from "./modules/v1/appointments/appointment-cancel-reasons.js"
 export type {
 	ClientCancelReasonCode,
+	ConfirmCancelReasonCode,
 	EnpCancelReasonCode,
 	EnpDeclineReasonCode,
 } from "./modules/v1/appointments/appointment-cancel-reasons.js"

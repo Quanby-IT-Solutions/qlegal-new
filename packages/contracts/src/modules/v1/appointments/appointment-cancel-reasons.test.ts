@@ -4,12 +4,17 @@ import {
 	APPOINTMENT_CANCEL_REASON_OTHER,
 	CLIENT_CANCEL_REASON_OPTIONS,
 	CLIENT_NO_SHOW_CANCEL_REASON,
+	CONFIRM_CANCEL_REASON_OPTIONS,
+	confirmedScheduleConflictReason,
 	ENP_CANCEL_REASON_OPTIONS,
 	ENP_NO_SHOW_CANCEL_REASON,
 	labelForCancelReasonCode,
 	normalizeAppointmentCancelReasonCode,
+	normalizePersistedCancelReasonCode,
 	resolveAppointmentCancelReason,
 	resolveCancelReasonCodeFromStored,
+	resolveConfirmedCancellationReason,
+	validConfirmedCancellationReason,
 } from "./appointment-cancel-reasons.js"
 
 describe("CLIENT_NO_SHOW_CANCEL_REASON", () => {
@@ -182,7 +187,9 @@ describe("resolveCancelReasonCodeFromStored", () => {
 
 describe("labelForCancelReasonCode", () => {
 	it("returns the preset label for client and ENP codes", () => {
-		expect(labelForCancelReasonCode("schedule_conflict", "client")).toBe("Schedule conflict")
+		expect(labelForCancelReasonCode("schedule_conflict", "client")).toBe(
+			"Conflict of Time / Schedule"
+		)
 		expect(labelForCancelReasonCode("cannot_notarize", "enp")).toBe(
 			"Cannot notarize this instrument"
 		)
@@ -196,6 +203,94 @@ describe("labelForCancelReasonCode", () => {
 	it("echoes unknown codes", () => {
 		expect(labelForCancelReasonCode("custom_analytics_code", "client")).toBe(
 			"custom_analytics_code"
+		)
+	})
+})
+
+describe("CONFIRM_CANCEL_REASON_OPTIONS", () => {
+	it("exposes Expensive, Conflict of Time / Schedule, and Other", () => {
+		expect(CONFIRM_CANCEL_REASON_OPTIONS.map(option => option.value)).toEqual([
+			"expensive",
+			"schedule_conflict",
+			"other",
+		])
+	})
+})
+
+describe("resolveConfirmedCancellationReason", () => {
+	it("returns Expensive and actor-specific schedule conflict text", () => {
+		expect(resolveConfirmedCancellationReason("expensive", "", "client")).toBe("Expensive")
+		expect(resolveConfirmedCancellationReason("schedule_conflict", "", "client")).toBe(
+			confirmedScheduleConflictReason("client")
+		)
+		expect(resolveConfirmedCancellationReason("schedule_conflict", "", "enp")).toBe(
+			confirmedScheduleConflictReason("enp")
+		)
+		expect(confirmedScheduleConflictReason("client")).toContain("Client unavailable")
+		expect(confirmedScheduleConflictReason("enp")).toContain("Notary unavailable")
+	})
+
+	it("requires nonblank Other text", () => {
+		expect(resolveConfirmedCancellationReason("other", "  ", "client")).toBeNull()
+		expect(resolveConfirmedCancellationReason("other", " Need to travel ", "enp")).toBe(
+			"Need to travel"
+		)
+	})
+})
+
+describe("validConfirmedCancellationReason", () => {
+	it("accepts matching confirm payloads only", () => {
+		expect(validConfirmedCancellationReason("expensive", "Expensive", "client")).toBe(true)
+		expect(
+			validConfirmedCancellationReason(
+				"schedule_conflict",
+				confirmedScheduleConflictReason("enp"),
+				"enp"
+			)
+		).toBe(true)
+		expect(validConfirmedCancellationReason("other", "Custom", "client")).toBe(true)
+		expect(validConfirmedCancellationReason("expensive", "too pricey", "client")).toBe(false)
+		expect(validConfirmedCancellationReason("other", "  ", "enp")).toBe(false)
+		expect(validConfirmedCancellationReason("change_of_plans", "Change of plans", "client")).toBe(
+			false
+		)
+	})
+})
+
+describe("normalizePersistedCancelReasonCode", () => {
+	it("keeps expensive instead of collapsing to other", () => {
+		expect(normalizePersistedCancelReasonCode("expensive", "client")).toBe("expensive")
+		expect(normalizePersistedCancelReasonCode("schedule_conflict", "enp")).toBe("schedule_conflict")
+		expect(normalizePersistedCancelReasonCode("change_of_plans", "client")).toBe("change_of_plans")
+		expect(normalizePersistedCancelReasonCode("cannot_notarize", "enp")).toBe("cannot_notarize")
+	})
+})
+
+describe("resolveCancelReasonCodeFromStored confirm texts", () => {
+	it("maps Expensive and Conflict of Time texts", () => {
+		expect(
+			resolveCancelReasonCodeFromStored({
+				cancelledBy: "client",
+				declineReason: "Expensive",
+				cancelReasonCode: null,
+			})
+		).toBe("expensive")
+		expect(
+			resolveCancelReasonCodeFromStored({
+				cancelledBy: "enp",
+				declineReason: confirmedScheduleConflictReason("enp"),
+				cancelReasonCode: null,
+			})
+		).toBe("schedule_conflict")
+	})
+})
+
+describe("labelForCancelReasonCode confirm codes", () => {
+	it("labels expensive for both actors", () => {
+		expect(labelForCancelReasonCode("expensive", "client")).toBe("Expensive")
+		expect(labelForCancelReasonCode("expensive", "enp")).toBe("Expensive")
+		expect(labelForCancelReasonCode("schedule_conflict", "client")).toBe(
+			"Conflict of Time / Schedule"
 		)
 	})
 })
