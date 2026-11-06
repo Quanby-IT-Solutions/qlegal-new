@@ -280,6 +280,7 @@ export type {
 } from "./modules/v1/appointments/session-mode.js"
 export {
 	alignSlotsWithParticipants,
+	resolveQuotedSessionSignerSeats,
 	HYBRID_MODE_LABEL,
 	HybridParticipantSchema,
 	HybridParticipantsSchema,
@@ -501,6 +502,7 @@ export {
 	EXPECTED_SESSION_SIGNER_COUNT_MAX,
 	EXPECTED_SESSION_SIGNER_COUNT_MIN,
 	HYBRID_MIN_SESSION_SIGNERS,
+	hybridSessionSignerMinimumMessage,
 	clampPreSignedSessionSignerCount,
 	defaultSessionSignerRoles,
 	defaultPreSignedSessionSignerRoles,
@@ -517,6 +519,7 @@ export {
 	resolveSplitBookingClientChildId,
 	shouldSplitRenIntoChildMeetings,
 	pickSessionSignerRolesForEstimate,
+	preferredQuotedSessionSignerRoles,
 	PRE_SIGNED_SESSION_SIGNER_COUNT_MIN,
 	resizeSessionSignerRoles,
 	resizeSessionSignerSlots,

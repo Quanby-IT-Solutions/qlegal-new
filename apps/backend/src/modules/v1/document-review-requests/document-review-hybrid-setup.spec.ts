@@ -305,7 +305,7 @@ describe("saveHybridParticipants", () => {
 		expect(quoteEinvoice.issueForAppointment).not.toHaveBeenCalled()
 	})
 
-	it("re-seats the quote, its files, and the unpaid payment shell", async () => {
+	it("re-seats the session quote and the unpaid payment shell without rewriting each document", async () => {
 		state.selectByTable.set(documentReviewRequests, [hybridRow])
 		state.selectByTable.set(documentReviewRequestFiles, [
 			{ fileObjectId: "file-1", signingMode: "live", slots: hybridRow.sessionSignerSlots },
@@ -315,8 +315,11 @@ describe("saveHybridParticipants", () => {
 		await save(service, "enp-1")
 
 		const expectedRoles = ["enp", "principal", "witness"]
-		const fileUpdate = state.updates.find(u => u.table === documentReviewRequestFiles)
-		expect(fileUpdate?.values).toMatchObject({
+		expect(state.updates.find(u => u.table === documentReviewRequestFiles)).toBeUndefined()
+		const reviewSeatUpdate = state.updates.find(
+			u => u.table === documentReviewRequests && Array.isArray(u.values.sessionSignerRoles)
+		)
+		expect(reviewSeatUpdate?.values).toMatchObject({
 			sessionSignerRoles: expectedRoles,
 			expectedSessionSignerCount: 3,
 		})

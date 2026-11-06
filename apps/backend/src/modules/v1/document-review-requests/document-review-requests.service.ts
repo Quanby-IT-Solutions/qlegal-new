@@ -8,7 +8,6 @@ import {
 	alignSlotsWithParticipants,
 	applyQuotePartySigningStatuses,
 	applyReplacementSignerStatuses,
-	clampPreSignedSessionSignerCount,
 	CONSULTATION_DEFAULT_DURATION_MINUTES,
 	consultationFeePhpForDuration,
 	DEFAULT_REN_SESSION_DURATION_MINUTES,
@@ -41,6 +40,7 @@ import {
 	resolveConsultationPlatformFeePhp,
 	resolveCreateFileSigning,
 	resolveQuotedFeeAndEdst,
+	resolveQuotedSessionSignerSeats,
 	resolveQuoteExternalPaidFeePhp,
 	sessionSignerRolesFromDocumentSigning,
 	sessionUsesVideoMeeting,
@@ -360,44 +360,6 @@ function deriveReviewSigningModeFromQuoteLineItems(
 	lineItems: { signingMode?: "live" | "pre_signed" }[]
 ): "live" | "pre_signed" {
 	return lineItems.some(item => item.signingMode === "pre_signed") ? "pre_signed" : "live"
-}
-
-function normalizeQuoteLineSignerCount(
-	value: number | undefined,
-	signingMode: "live" | "pre_signed" = "live"
-): number {
-	if (signingMode === "pre_signed") {
-		return clampPreSignedSessionSignerCount(value)
-	}
-	const parsed = Math.floor(Number(value) || 2)
-	return Math.min(10, Math.max(2, parsed))
-}
-
-function deriveReviewSignerCountFromQuoteLineItems(
-	lineItems: {
-		expectedSessionSignerCount?: number
-		sessionSignerRoles?: string[]
-		signingMode?: "live" | "pre_signed"
-	}[]
-): number {
-	if (!lineItems.length) return 2
-	return Math.max(
-		...lineItems.map(item =>
-			normalizeQuoteLineSignerCount(
-				item.sessionSignerRoles?.length ?? item.expectedSessionSignerCount,
-				item.signingMode === "pre_signed" ? "pre_signed" : "live"
-			)
-		)
-	)
-}
-
-function deriveReviewSignerRolesFromQuoteLineItems(
-	lineItems: {
-		expectedSessionSignerCount?: number
-		sessionSignerRoles?: ("enp" | "principal" | "witness")[]
-	}[]
-): ("enp" | "principal" | "witness")[] {
-	return pickSessionSignerRolesForEstimate(lineItems)
 }
 
 function requireAssignedEnpUserId(row: DocumentReviewRequestRow): string {
@@ -2468,12 +2430,26 @@ export class DocumentReviewRequestsService {
 			isConsultation,
 		})
 
-		const quoteSignerCount = isConsultation
-			? 2
-			: deriveReviewSignerCountFromQuoteLineItems(input.lineItems)
-		const quoteSignerRoles = isConsultation
-			? defaultSessionSignerRoles(2)
-			: deriveReviewSignerRolesFromQuoteLineItems(input.lineItems)
+		const marketplaceSeats = isConsultation
+			? null
+			: resolveQuotedSessionSignerSeats({
+					lines: input.lineItems.map(item => ({
+						expectedSessionSignerCount: item.expectedSessionSignerCount,
+						sessionSignerRoles: item.sessionSignerRoles,
+						signingMode: item.signingMode === "pre_signed" ? "pre_signed" : "live",
+						sessionSignerSlots: item.sessionSignerSlots,
+					})),
+					participants: row.hybridParticipants,
+					fallbackScheduledAt:
+						input.lineItems.find(item => item.sessionSignerSlots?.[0]?.scheduledAt)
+							?.sessionSignerSlots?.[0]?.scheduledAt ?? new Date().toISOString(),
+					includeHybridParticipants:
+						row.sessionMode === "hybrid" &&
+						(row.hybridParticipants?.length ?? 0) > 0 &&
+						input.lineItems.some(item => item.signingMode !== "pre_signed"),
+				})
+		const quoteSignerCount = isConsultation ? 2 : marketplaceSeats!.roles.length
+		const quoteSignerRoles = isConsultation ? defaultSessionSignerRoles(2) : marketplaceSeats!.roles
 		const hybridSignerErrorOnSend = hybridQuoteSignerError({
 			sessionMode: row.sessionMode,
 			isConsultation,
@@ -2854,12 +2830,6 @@ export class DocumentReviewRequestsService {
 			}
 		}
 
-		const derivedQuoteSignerCount = isConsultation
-			? 2
-			: deriveReviewSignerCountFromQuoteLineItems(input.lineItems)
-		const derivedQuoteSignerRoles = isConsultation
-			? defaultSessionSignerRoles(2)
-			: deriveReviewSignerRolesFromQuoteLineItems(input.lineItems)
 		const quoteFallbackSchedule = resolveConsultationQuoteSchedule({
 			consultationScheduledAt: isConsultation
 				? parseConsultationScheduledAtForSend(input.consultationScheduledAt)
@@ -2867,52 +2837,58 @@ export class DocumentReviewRequestsService {
 			quoteProposedSlots,
 			clientProposedSlots: row.proposedSlots,
 		})
-		// Hybrid participants chosen at upload decide the seats: ENP + client + one per participant.
-		// Pre-signed lines never seat the client, so they keep the ENP's own slots.
-		const alignToHybridParticipants =
-			!isConsultation &&
-			row.sessionMode === "hybrid" &&
-			(row.hybridParticipants?.length ?? 0) > 0 &&
-			input.lineItems.some(li => li.signingMode !== "pre_signed")
-		const alignedSlots = (
-			slots: SessionSignerSlot[],
-			signingMode: "live" | "pre_signed" = "live"
-		): SessionSignerSlot[] =>
-			alignToHybridParticipants && signingMode === "live"
-				? alignSlotsWithParticipants(slots, row.hybridParticipants, quoteFallbackSchedule)
-				: slots
-		const quoteSignerSlots: SessionSignerSlot[] = alignedSlots(
-			isConsultation
-				? resolveLineSessionSignerSlots({
-						sessionSignerRoles: derivedQuoteSignerRoles,
+		// Each document keeps the seats the ENP quoted for that file.
+		// Hybrid guests can add session seats, but they do not pad every document.
+		const resolvedLineSlots = new Map<string, SessionSignerSlot[]>()
+		const resolvedLineModes = new Map<string, "live" | "pre_signed">()
+		for (const item of input.lineItems) {
+			const lineSigningMode = normalizeReviewSigningMode(row.sessionMode, item.signingMode)
+			resolvedLineModes.set(item.fileObjectId, lineSigningMode)
+			try {
+				resolvedLineSlots.set(
+					item.fileObjectId,
+					resolveLineSessionSignerSlots({
+						sessionSignerSlots: item.sessionSignerSlots,
+						sessionSignerRoles: item.sessionSignerRoles,
+						signingMode: lineSigningMode,
 						fallbackScheduledAt: quoteFallbackSchedule,
 					})
-				: (() => {
-						const fromLines = input.lineItems
-							.map(item =>
-								resolveLineSessionSignerSlots({
-									sessionSignerSlots: item.sessionSignerSlots,
-									sessionSignerRoles: item.sessionSignerRoles,
-									signingMode: item.signingMode === "pre_signed" ? "pre_signed" : "live",
-									fallbackScheduledAt: quoteFallbackSchedule,
-								})
-							)
-							.sort((a, b) => b.length - a.length)[0]
-						return (
-							fromLines ??
-							resolveLineSessionSignerSlots({
-								sessionSignerRoles: derivedQuoteSignerRoles,
-								fallbackScheduledAt: quoteFallbackSchedule,
-							})
-						)
-					})()
-		)
-		const quoteSignerCount = alignToHybridParticipants
-			? quoteSignerSlots.length
-			: derivedQuoteSignerCount
-		const quoteSignerRoles = alignToHybridParticipants
-			? rolesFromSessionSignerSlots(quoteSignerSlots)
-			: derivedQuoteSignerRoles
+				)
+			} catch (error) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: error instanceof Error ? error.message : "Invalid signer schedules",
+				})
+			}
+		}
+		const consultationRoles = defaultSessionSignerRoles(2)
+		const sessionSeats = isConsultation
+			? {
+					roles: consultationRoles,
+					slots: resolveLineSessionSignerSlots({
+						sessionSignerRoles: consultationRoles,
+						fallbackScheduledAt: quoteFallbackSchedule,
+					}),
+				}
+			: resolveQuotedSessionSignerSeats({
+					lines: input.lineItems.map(item => {
+						const slots = resolvedLineSlots.get(item.fileObjectId) ?? []
+						return {
+							signingMode: resolvedLineModes.get(item.fileObjectId) ?? "live",
+							sessionSignerSlots: slots,
+							sessionSignerRoles: rolesFromSessionSignerSlots(slots),
+							expectedSessionSignerCount: slots.length,
+						}
+					}),
+					participants: row.hybridParticipants,
+					fallbackScheduledAt: quoteFallbackSchedule,
+					includeHybridParticipants:
+						row.sessionMode === "hybrid" &&
+						(row.hybridParticipants?.length ?? 0) > 0 &&
+						[...resolvedLineModes.values()].some(mode => mode !== "pre_signed"),
+				})
+		const quoteSignerSlots = sessionSeats.slots
+		const quoteSignerCount = sessionSeats.roles.length
+		const quoteSignerRoles = sessionSeats.roles
 		const hybridSignerError = hybridQuoteSignerError({
 			sessionMode: row.sessionMode,
 			isConsultation,
@@ -3072,24 +3048,10 @@ export class DocumentReviewRequestsService {
 			}
 			const catalogDocumentType = enpDocTypeId ? catalogById.get(enpDocTypeId)?.trim() : undefined
 			const resolvedDocumentType = catalogDocumentType ?? freeTextDocumentType
-			const lineSigningMode = normalizeReviewSigningMode(row.sessionMode, item.signingMode)
-			const lineSignerSlots = alignedSlots(
-				(() => {
-					try {
-						return resolveLineSessionSignerSlots({
-							sessionSignerSlots: item.sessionSignerSlots,
-							sessionSignerRoles: item.sessionSignerRoles,
-							signingMode: lineSigningMode,
-							fallbackScheduledAt: quoteFallbackSchedule,
-						})
-					} catch (error) {
-						throw new ORPCError("BAD_REQUEST", {
-							message: error instanceof Error ? error.message : "Invalid signer schedules",
-						})
-					}
-				})(),
-				lineSigningMode
-			)
+			const lineSigningMode =
+				resolvedLineModes.get(item.fileObjectId) ??
+				normalizeReviewSigningMode(row.sessionMode, item.signingMode)
+			const lineSignerSlots = resolvedLineSlots.get(item.fileObjectId) ?? []
 			const lineSignerCount = lineSignerSlots.length
 			const lineSignerRoles = rolesFromSessionSignerSlots(lineSignerSlots)
 			const roleError = validateSessionSignerRolesForSigningMode(lineSignerRoles, lineSigningMode)
@@ -3624,7 +3586,10 @@ export class DocumentReviewRequestsService {
 		}
 	}
 
-	/** Re-seat a sent quote's signer slots after participants change (live lines only). */
+	/**
+	 * Re-seat a sent quote's session seats after participants change.
+	 * Document files keep the signer list quoted for that document.
+	 */
 	private async realignQuoteSlotsToParticipants(
 		reviewId: string,
 		participants: HybridParticipant[]
@@ -3640,54 +3605,50 @@ export class DocumentReviewRequestsService {
 		const fallback = (review.quoteScheduledAt ?? new Date()).toISOString()
 		const files = await db
 			.select({
-				fileObjectId: documentReviewRequestFiles.fileObjectId,
 				signingMode: documentReviewRequestFiles.signingMode,
 				slots: documentReviewRequestFiles.sessionSignerSlots,
+				roles: documentReviewRequestFiles.sessionSignerRoles,
 			})
 			.from(documentReviewRequestFiles)
 			.where(and(eq(documentReviewRequestFiles.reviewRequestId, reviewId), activeReviewFileSql()))
-		let anyLive = false
-		for (const file of files) {
-			// Pre-signed lines never seat the client; leave their ENP-only slots alone.
-			if (file.signingMode === "pre_signed") continue
-			anyLive = true
-			const aligned = alignSlotsWithParticipants(file.slots ?? [], participants, fallback)
-			await db
-				.update(documentReviewRequestFiles)
-				.set({
-					sessionSignerSlots: aligned,
-					sessionSignerRoles: rolesFromSessionSignerSlots(aligned),
-					expectedSessionSignerCount: aligned.length,
-				})
-				.where(
-					and(
-						eq(documentReviewRequestFiles.reviewRequestId, reviewId),
-						eq(documentReviewRequestFiles.fileObjectId, file.fileObjectId)
-					)
-				)
-		}
+		const anyLive = files.some(file => file.signingMode !== "pre_signed")
 		if (files.length > 0 && !anyLive) return
-		const aligned = alignSlotsWithParticipants(
-			review.sessionSignerSlots ?? [],
+		const seats = resolveQuotedSessionSignerSeats({
+			lines:
+				files.length > 0
+					? files.map(file => ({
+							signingMode: file.signingMode === "pre_signed" ? "pre_signed" : "live",
+							sessionSignerSlots: file.slots ?? [],
+							sessionSignerRoles: file.roles ?? undefined,
+							expectedSessionSignerCount: file.slots?.length,
+						}))
+					: [
+							{
+								signingMode: "live" as const,
+								sessionSignerSlots: review.sessionSignerSlots ?? [],
+								sessionSignerRoles: review.sessionSignerRoles ?? undefined,
+							},
+						],
 			participants,
-			fallback
-		)
+			fallbackScheduledAt: fallback,
+			includeHybridParticipants: anyLive || files.length === 0,
+		})
 		await db
 			.update(documentReviewRequests)
 			.set({
-				sessionSignerSlots: aligned,
-				sessionSignerRoles: rolesFromSessionSignerSlots(aligned),
-				expectedSessionSignerCount: aligned.length,
+				sessionSignerSlots: seats.slots,
+				sessionSignerRoles: seats.roles,
+				expectedSessionSignerCount: seats.roles.length,
 			})
 			.where(eq(documentReviewRequests.id, reviewId))
-		// Keep the unpaid payment shell's seats in step with the quote.
+		// Keep the unpaid payment shell's session seats in step with the quote.
 		if (review.quoteAppointmentId) {
 			await db
 				.update(appointments)
 				.set({
-					sessionSignerSlots: aligned,
-					sessionSignerRoles: rolesFromSessionSignerSlots(aligned),
-					expectedSessionSignerCount: aligned.length,
+					sessionSignerSlots: seats.slots,
+					sessionSignerRoles: seats.roles,
+					expectedSessionSignerCount: seats.roles.length,
 					updatedAt: new Date(),
 				})
 				.where(
