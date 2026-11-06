@@ -2210,13 +2210,18 @@ export class AdminService {
 			.where(isNull(hypervergeTransactions.deletedAt))
 			.orderBy(desc(hypervergeTransactions.createdAt))
 
+		const userIds = [...new Set(rows.map(t => t.userId))]
+		const userRows = userIds.length
+			? await db
+					.select({ id: users.id, name: users.name, email: users.email })
+					.from(users)
+					.where(inArray(users.id, userIds))
+			: []
+		const usersById = new Map(userRows.map(u => [u.id, u]))
+
 		const out = []
 		for (const t of rows) {
-			const [u] = await db
-				.select({ name: users.name, email: users.email })
-				.from(users)
-				.where(eq(users.id, t.userId))
-				.limit(1)
+			const u = usersById.get(t.userId)
 			const meta = readTxnMeta(t.rawResponseJson)
 			const apiStatus = mapHypervergeTxnToAdminStatus(t.status, t.rawResponseJson)
 			const reviewed = t.status === "success" || t.status === "fail"
@@ -2272,17 +2277,21 @@ export class AdminService {
 			.where(notInArray(registryActs.scStatus, ["synced", "rejected"]))
 			.orderBy(desc(registryActs.updatedAt))
 
+		const enpUserIds = [...new Set(rows.map(act => act.enpUserId))]
+		const nameRows = enpUserIds.length
+			? await db
+					.select({ id: users.id, name: users.name })
+					.from(users)
+					.where(inArray(users.id, enpUserIds))
+			: []
+		const nameById = new Map(nameRows.map(u => [u.id, u.name]))
+
 		const out = []
 		for (const act of rows) {
-			const [u] = await db
-				.select({ name: users.name })
-				.from(users)
-				.where(eq(users.id, act.enpUserId))
-				.limit(1)
 			out.push({
 				id: act.id,
 				actNumber: act.actNumber,
-				enpName: u?.name ?? "Unknown",
+				enpName: nameById.get(act.enpUserId) ?? "Unknown",
 				scStatus: act.scStatus,
 				lastAttemptAt: act.scSubmittedAt?.toISOString() ?? act.updatedAt.toISOString(),
 				errorMessage: act.scRejectionReason ?? null,
