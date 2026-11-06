@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
-import { DM_REPLY_ACTION_CLASS, DmReplyComposerBar, DmReplyQuote } from "./dm-reply-quote"
+import { DM_REPLY_ACTION_CLASS, DmReplyComposerBar, DmReplyQuote, dmDeletedBubbleTextClass } from "./dm-reply-quote"
 
 const replyTo = { id: "m1", senderName: "Ana", content: "Hello there", type: "text" } as never
 
@@ -17,6 +17,22 @@ describe("DmReplyQuote", () => {
 	it("received variant uses muted tokens", () => {
 		const { container } = render(<DmReplyQuote replyTo={replyTo} variant="received" />)
 		expect((container.firstChild as HTMLElement).className).toMatch(/bg-muted/)
+	})
+})
+
+
+describe("dmDeletedBubbleTextClass", () => {
+	it("uses primary-foreground on sent so light/dark purple bubbles stay readable", () => {
+		const cls = dmDeletedBubbleTextClass("sent")
+		expect(cls).toMatch(/text-primary-foreground/)
+		expect(cls).not.toMatch(/text-muted-foreground/)
+		expect(cls).toMatch(/italic/)
+	})
+
+	it("keeps muted foreground on received bubbles", () => {
+		const cls = dmDeletedBubbleTextClass("received")
+		expect(cls).toMatch(/text-muted-foreground/)
+		expect(cls).not.toMatch(/primary-foreground/)
 	})
 })
 

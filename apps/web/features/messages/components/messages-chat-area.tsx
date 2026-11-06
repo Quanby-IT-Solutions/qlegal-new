@@ -46,7 +46,7 @@ import {
 	type Message,
 } from "@/features/messages/api/messages.hooks"
 import { DmMessageAttachment } from "@/features/messages/components/dm-message-attachment"
-import { DM_REPLY_ACTION_CLASS, DmReplyComposerBar, DmReplyQuote } from "@/features/messages/components/dm-reply-quote"
+import { DM_REPLY_ACTION_CLASS, DmReplyComposerBar, DmReplyQuote, dmDeletedBubbleTextClass } from "@/features/messages/components/dm-reply-quote"
 import { SecretaryDocumentShareCard } from "@/features/messages/components/secretary-document-share-card"
 import { SupportPeerTag } from "@/features/messages/components/support-peer-tag"
 import { useMessagesContext } from "@/features/messages/context/messages-context"
@@ -775,7 +775,7 @@ function MessageBubble({
 				) : null}
 				{message.isDeletedForEveryone ? (
 					<Chat.BubbleMessage>
-						<span className="text-muted-foreground text-xs italic">
+						<span className={dmDeletedBubbleTextClass(variant)}>
 							Message deleted for everyone
 						</span>
 					</Chat.BubbleMessage>

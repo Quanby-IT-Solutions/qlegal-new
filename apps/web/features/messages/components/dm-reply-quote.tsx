@@ -53,6 +53,14 @@ export function DmReplyQuote({
 	)
 }
 
+/** Deleted placeholder inside a Chat.BubbleMessage — sent sits on primary, received on page bubble. */
+export function dmDeletedBubbleTextClass(variant: "sent" | "received") {
+	return cn(
+		"text-xs italic",
+		variant === "sent" ? "text-primary-foreground/85" : "text-muted-foreground"
+	)
+}
+
 /** Reply action: always visible on touch/no-hover devices; hover-revealed only where hover exists. */
 export const DM_REPLY_ACTION_CLASS =
 	"text-muted-foreground hover:text-foreground hover:bg-accent bg-background border-border absolute -right-2 -top-2 z-10 flex size-7 items-center justify-center rounded-full border opacity-100 shadow-sm transition-opacity focus-visible:opacity-100 group-focus-within:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100"
