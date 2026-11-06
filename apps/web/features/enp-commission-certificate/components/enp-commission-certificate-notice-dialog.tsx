@@ -53,7 +53,7 @@ export function EnpCommissionCertificateNoticeDialog({ profile }: { profile: Use
 				if (!dismiss.isPending) dismissAnd(() => undefined)
 			}}
 		>
-			<DialogContent className="sm:max-w-lg">
+			<DialogContent className="sm:max-w-2xl">
 				<DialogHeader>
 					<DialogTitle>Commission certificate required for ENP status</DialogTitle>
 					<DialogDescription>
@@ -69,7 +69,7 @@ export function EnpCommissionCertificateNoticeDialog({ profile }: { profile: Use
 					</p>
 					<p>You can upload the certificate now or return to it later from your Profile.</p>
 				</div>
-				<DialogFooter className="sm:flex-row sm:justify-end">
+				<DialogFooter className="flex-wrap gap-2 sm:flex-row sm:justify-end">
 					<Button
 						variant="ghost"
 						disabled={dismiss.isPending}
