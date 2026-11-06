@@ -814,6 +814,22 @@ class _FilterChip extends StatelessWidget {
   /// constraint and is better served by the status in full — "Your quote is ready" rather
   /// than "Quote".
   final String? spokenLabel;
+
+  /// What the screen reader hears: the full status, **containing the words on the chip**.
+  ///
+  /// Voice Control and similar tools match what the user sees (WCAG 2.5.3, label in
+  /// name), so "Time passed" announced as "Session time has passed" could not be tapped
+  /// by saying it (MQA-13 N). Where the full status already contains the chip's words
+  /// ("Waiting" in "Waiting for notary") it is spoken as it is; otherwise the chip's own
+  /// words go first and the full status follows.
+  String _spoken() {
+    final String? full = spokenLabel;
+    if (full == null || full.toLowerCase().contains(label.toLowerCase())) {
+      return full ?? label;
+    }
+    return '$label, $full';
+  }
+
   final int count;
   final bool isSelected;
 
@@ -863,7 +879,7 @@ class _FilterChip extends StatelessWidget {
           // screen reader reading the digit alone gives it no noun. The eye gets the short
           // form, the ear gets the sentence.
           label: Semantics(
-            label: '${spokenLabel ?? label}, ${l10n.docListFilterCount(count)}',
+            label: '${_spoken()}, ${l10n.docListFilterCount(count)}',
             excludeSemantics: true,
             // **The label, not the chip, is what has to be told how wide it may be.**
             // Capping the chip alone left the text laying itself out unbounded and being

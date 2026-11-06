@@ -146,6 +146,41 @@ void main() {
       );
     });
 
+    testWidgets('every chip is announced with the words it shows (label in name)', (
+      WidgetTester tester,
+    ) async {
+      // MQA-13 N (iOS, 2026-11-06): the chip showing "Time passed" was announced
+      // "Session time has passed, 5 of them". Voice Control matches the visible words,
+      // so "tap Time passed" found nothing (WCAG 2.5.3). The full status may still be
+      // spoken; the visible words have to be in it.
+      final List<DocumentSummary> everyPile = <DocumentSummary>[
+        for (final (int i, PlainStatus s) in PlainStatus.values.indexed)
+          if (s != PlainStatus.unknown) doc('$i', s),
+      ];
+      tester.view.physicalSize = const Size(1600, 4000);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(wrap(everyPile));
+      await tester.pump();
+
+      final AppL10n l10n = tester.element(find.byType(DocumentListScreen)).l10n;
+      for (final PlainStatus s in PlainStatus.values) {
+        if (s == PlainStatus.unknown) continue;
+        final String visible = s.chipLabelOf(l10n);
+        final Finder chip = find.text('$visible  1');
+        if (chip.evaluate().isEmpty) continue;
+        final String spoken = tester.getSemantics(chip).label;
+        expect(
+          spoken.toLowerCase(),
+          contains(visible.toLowerCase()),
+          reason: '"$visible" is announced as "$spoken"',
+        );
+      }
+      expect(
+        tester.getSemantics(find.text('Time passed  1')).label,
+        startsWith('Time passed'),
+      );
+    });
+
     testWidgets('choosing one shows only that pile', (
       WidgetTester tester,
     ) async {
