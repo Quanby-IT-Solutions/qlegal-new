@@ -62,7 +62,11 @@ export const ListAppointmentEdstDocumentsSchema = z.object({
 })
 
 export const AppointmentEdstDocumentsResponseSchema = z.object({
-	/** True while the ENP or assigned secretary can still edit (quote paid, session not ended). */
+	/**
+	 * True while an authorized ENP or assigned secretary can still edit: the quote is paid,
+	 * the session is still open, and the IEN appointment plus its required certificate are
+	 * not both finalized.
+	 */
 	editable: z.boolean(),
 	documents: z.array(AppointmentEdstDocumentSchema),
 })

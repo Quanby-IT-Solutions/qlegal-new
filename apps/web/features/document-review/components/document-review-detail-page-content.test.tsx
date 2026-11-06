@@ -430,6 +430,24 @@ describe("DocumentReviewDetailPageContent", () => {
 		expect(card).toHaveAttribute("data-id", "review_123")
 	})
 
+	it("shows the assigned secretary the same IEN eDST card", () => {
+		profileData = { id: "sec_1", role: "secretary" }
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			sessionMode: "in_person",
+			approvedPath: "quicksign",
+			approvedAppointmentId: "apt_payment_shell",
+			enpId: "enp_123",
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		const card = screen.getByTestId("edst-details")
+		expect(card).toHaveAttribute("data-source", "documentReviewRequest")
+		expect(card).toHaveAttribute("data-id", "review_123")
+	})
+
 	it("asks the ENP for eDST details on the appointment after a REN quote is paid", () => {
 		profileData = { id: "enp_123", role: "enp" }
 		requestData = {

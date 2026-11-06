@@ -517,7 +517,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		((request.hybridParticipants?.length ?? 0) > 0 ||
 			(isEnp && ["pending", "quote_sent"].includes(request.status) && !request.hybridSetupLockedAt))
 	const showEdstDetails =
-		isAssignedEnp &&
+		(isAssignedEnp || isSecretary) &&
 		request.status === "approved" &&
 		(request.appointmentPurpose ?? "notarization") !== "consultation"
 	/**
