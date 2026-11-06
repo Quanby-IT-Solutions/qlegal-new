@@ -537,7 +537,14 @@ export function useCancelAppointmentMutation() {
 		mutationFn: async (input: { id: string; reason: string; reasonCode?: string }) =>
 			(orpcClient as any).appointment.cancelAppointment(input),
 		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: api.appointment.key() })
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: api.appointment.key() }),
+				// IEN QuickSign sessions share this cancel path; drop cancelled cards from Resume.
+				queryClient.invalidateQueries({ queryKey: api.quicksign.key() }),
+				queryClient.invalidateQueries({
+					queryKey: api.appointment.listPendingPrincipalIenQuicksign.key(),
+				}),
+			])
 		},
 	})
 }

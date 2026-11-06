@@ -186,13 +186,6 @@ function formatCreatedAt(iso: string): string {
 	})
 }
 
-function formatChartDayLabel(date: Date): string {
-	return date.toLocaleDateString(undefined, {
-		month: "short",
-		day: "numeric",
-	})
-}
-
 function userStatus(user: AdminUser): "active" | "deleted" {
 	return user.isActive ? "active" : "deleted"
 }
@@ -299,17 +292,11 @@ export function AdminUsersContent() {
 	const summary = summaryData?.summary
 	const visibleClientCount = visibleUsers.filter(user => user.role === "client").length
 	const kpis = {
-		total: summary?.total ?? 0,
-		active: summary?.active ?? 0,
-		deactivated: summary?.deactivated ?? 0,
 		enps: summary?.enps ?? 0,
 		lawyers: summary?.lawyers ?? 0,
 		clients: Math.max(summary?.clients ?? 0, visibleClientCount),
 		qlearnCertificates: summary?.qlearnCertificates ?? 0,
-		issuedToday: summary?.issuedToday ?? 0,
-		certificateIssuanceDaily: summary?.certificateIssuanceDaily ?? [],
 	}
-	const certificateIssuanceDaily = kpis.certificateIssuanceDaily
 	const pageOffset = page * USERS_PAGE_SIZE
 	const rangeStart = total > 0 ? pageOffset + 1 : 0
 	const rangeEnd = Math.min(pageOffset + visibleUsers.length, total)
@@ -444,31 +431,6 @@ export function AdminUsersContent() {
 					icon={AiUserIcon}
 					tone="primary"
 				/>
-			</div>
-
-			<div className="grid gap-4 xl:grid-cols-[1.2fr_1fr]">
-				<Card>
-					<CardHeader className="flex flex-row items-center justify-between gap-3">
-						<CardTitle>ENP Certificate Issuance</CardTitle>
-						<div className="flex flex-wrap items-center gap-2">
-							<Badge variant="outline">Last 7 days</Badge>
-							<Badge variant="secondary" className="tabular-nums">
-								Today · {formatChartDayLabel(new Date())} · {kpis.issuedToday}
-							</Badge>
-						</div>
-					</CardHeader>
-					<CardContent>
-						<CertificateIssuanceChart data={certificateIssuanceDaily} />
-					</CardContent>
-				</Card>
-				<Card>
-					<CardHeader>
-						<CardTitle>Users by Status</CardTitle>
-					</CardHeader>
-					<CardContent>
-						<UsersStatusChart active={kpis.active} deactivated={kpis.deactivated} />
-					</CardContent>
-				</Card>
 			</div>
 
 			<div className="border-primary/15 bg-primary/5 text-foreground flex gap-2 rounded-lg border px-3 py-2 text-xs">
@@ -905,194 +867,6 @@ function AdminUsersTableSkeleton({ showMfa }: { showMfa: boolean }) {
 				</TableRow>
 			))}
 		</>
-	)
-}
-
-function CertificateIssuanceChart({
-	data,
-}: {
-	data: Array<{ date: string; label: string; count: number }>
-}) {
-	const [hoveredDate, setHoveredDate] = React.useState<string | null>(null)
-	const max = Math.max(1, ...data.map(day => day.count))
-	const points = data.map((day, index) => {
-		const x = data.length <= 1 ? 320 : 40 + (index / (data.length - 1)) * 560
-		const y = 105 - (day.count / max) * 70
-		return { ...day, x, y }
-	})
-	const hoveredPoint = points.find(point => point.date === hoveredDate)
-	const path = points
-		.map((point, index) => `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`)
-		.join(" ")
-	const peopleLabel = (count: number) => `${count} ${count === 1 ? "person" : "people"}`
-
-	return (
-		<div className="relative h-48" onPointerLeave={() => setHoveredDate(null)}>
-			<svg
-				viewBox="0 0 640 180"
-				className="h-full w-full"
-				role="img"
-				aria-label="Certificate issuance trend"
-			>
-				<line x1="40" y1="105" x2="610" y2="105" className="stroke-border" strokeWidth="1" />
-				<line x1="40" y1="35" x2="610" y2="35" className="stroke-border/60" strokeWidth="1" />
-				<text x="12" y="39" className="fill-muted-foreground text-[0.625rem]">
-					{max}
-				</text>
-				<text x="14" y="109" className="fill-muted-foreground text-[0.625rem]">
-					0
-				</text>
-				{points.length > 0 ? (
-					<path
-						d={path}
-						fill="none"
-						className="stroke-primary"
-						strokeWidth="2"
-						strokeLinecap="round"
-					/>
-				) : null}
-				{points.map(point => {
-					const isHovered = hoveredDate === point.date
-					return (
-						<g
-							key={point.date}
-							tabIndex={0}
-							className="cursor-pointer outline-none"
-							onPointerEnter={() => setHoveredDate(point.date)}
-							onFocus={() => setHoveredDate(point.date)}
-							onBlur={() => setHoveredDate(null)}
-							aria-label={`${point.label}: ${peopleLabel(point.count)}`}
-						>
-							<line
-								x1={point.x}
-								y1="28"
-								x2={point.x}
-								y2="112"
-								className="stroke-border/60"
-								strokeWidth="1"
-								strokeDasharray="4 4"
-							/>
-							<circle cx={point.x} cy={point.y} r="16" className="fill-transparent" />
-							<circle
-								cx={point.x}
-								cy={point.y}
-								r={isHovered ? "5.5" : "4"}
-								className="fill-primary transition-all"
-							/>
-							<text
-								x={point.x}
-								y="136"
-								textAnchor="middle"
-								className="fill-muted-foreground text-[0.625rem]"
-							>
-								{point.label}
-							</text>
-							<title>{`${point.label}: ${peopleLabel(point.count)}`}</title>
-						</g>
-					)
-				})}
-				<circle cx="280" cy="162" r="4" className="fill-primary" />
-				<text x="292" y="166" className="fill-muted-foreground text-[0.6875rem]">
-					Certificates Issued
-				</text>
-			</svg>
-			{hoveredPoint ? (
-				<div
-					className="bg-popover text-popover-foreground border-border pointer-events-none absolute z-10 rounded-lg border px-3 py-2 text-xs shadow-lg"
-					style={{
-						left: `${(hoveredPoint.x / 640) * 100}%`,
-						top: `${((hoveredPoint.y - 10) / 180) * 100}%`,
-						transform: "translate(-50%, -100%)",
-					}}
-				>
-					<p className="font-medium">{hoveredPoint.label}</p>
-					<p className="text-muted-foreground tabular-nums">
-						{peopleLabel(hoveredPoint.count)} issued
-					</p>
-				</div>
-			) : null}
-		</div>
-	)
-}
-
-function UsersStatusChart({ active, deactivated }: { active: number; deactivated: number }) {
-	const total = active + deactivated
-	const activePercent = total > 0 ? Math.round((active / total) * 100) : 0
-	const deactivatedPercent = total > 0 ? 100 - activePercent : 0
-
-	return (
-		<div className="grid min-h-48 gap-4 md:grid-cols-[minmax(12rem,1fr)_12rem] md:items-center">
-			<div className="relative mx-auto size-40">
-				<svg
-					viewBox="0 0 120 120"
-					className="size-full -rotate-90"
-					role="img"
-					aria-label="Users by status"
-				>
-					<circle
-						cx="60"
-						cy="60"
-						r="42"
-						fill="none"
-						className="stroke-muted"
-						strokeWidth="16"
-						pathLength="100"
-					/>
-					<circle
-						cx="60"
-						cy="60"
-						r="42"
-						fill="none"
-						className="stroke-primary"
-						strokeWidth="16"
-						strokeLinecap="round"
-						pathLength="100"
-						strokeDasharray={`${activePercent} ${100 - activePercent}`}
-					/>
-				</svg>
-				<div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-					<p className="text-2xl font-bold tabular-nums">{total}</p>
-					<p className="text-muted-foreground text-xs">Total Users</p>
-				</div>
-			</div>
-			<div className="space-y-2">
-				<StatusLegend label="Active" value={active} percent={activePercent} tone="primary" />
-				<StatusLegend
-					label="Deactivated"
-					value={deactivated}
-					percent={deactivatedPercent}
-					tone="muted"
-				/>
-			</div>
-		</div>
-	)
-}
-
-function StatusLegend({
-	label,
-	value,
-	percent,
-	tone,
-}: {
-	label: string
-	value: number
-	percent: number
-	tone: "primary" | "muted"
-}) {
-	return (
-		<div className="rounded-lg border px-3 py-2">
-			<div className="flex items-start gap-2">
-				<span
-					className={cn("mt-1 size-2 rounded-full", tone === "primary" ? "bg-primary" : "bg-muted")}
-				/>
-				<div>
-					<p className="text-xs font-medium">{label}</p>
-					<p className="text-sm font-semibold tabular-nums">
-						{value} <span className="text-muted-foreground text-xs font-normal">({percent}%)</span>
-					</p>
-				</div>
-			</div>
-		</div>
 	)
 }
 

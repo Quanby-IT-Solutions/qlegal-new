@@ -5621,6 +5621,31 @@ export class AppointmentsService {
 			await this.sessions.endRoomForAppointment(row.id)
 		}
 
+		// IEN / in-person QuickSign sessions share this cancel path with REN. Closing the
+		// appointment must also cancel linked QuickSign projects so the session cannot resume.
+		const cancelledQuicksign = await db
+			.update(quicksignProjects)
+			.set({ status: "cancelled", updatedAt: now })
+			.where(
+				and(
+					eq(quicksignProjects.appointmentId, row.id),
+					ne(quicksignProjects.status, "cancelled"),
+					ne(quicksignProjects.status, "completed")
+				)
+			)
+			.returning({ id: quicksignProjects.id })
+		if (cancelledQuicksign.length > 0) {
+			await db
+				.update(documentReviewRequestFiles)
+				.set({ quicksignProjectId: null })
+				.where(
+					inArray(
+						documentReviewRequestFiles.quicksignProjectId,
+						cancelledQuicksign.map(project => project.id)
+					)
+				)
+		}
+
 		/** Paid/confirmed (and in-session) notarizations keep reserved ENB numbers in the book. */
 		if (
 			(row.status === "in_session" || row.status === "confirmed") &&
