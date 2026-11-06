@@ -558,7 +558,9 @@ export function SendReviewQuoteDialog({
 		setNotes("")
 		setSecretaryName("")
 		setSecretaryPhone("")
-		setEnpRecordingRequested(Boolean(request.enpRecordingRequested))
+		setEnpRecordingRequested(
+			Boolean(request.enpRecordingRequested || request.clientRecordingRequested)
+		)
 		// Asked again each time the dialog opens: the undertaking is about this consultation.
 		setLawyerDisclaimerAccepted(false)
 	}, [open, request, defaultAct, actRatesKey])
@@ -1939,13 +1941,21 @@ export function SendReviewQuoteDialog({
 								) : null}
 
 								{canRecordSession ? (
-									<RenRecordingPreferenceCheckbox
-										id="review-quote-enp-recording"
-										checked={enpRecordingRequested}
-										onCheckedChange={setEnpRecordingRequested}
-										disabled={sendPending}
-										label="Record my screen in this session (optional)"
-									/>
+									<div className="space-y-2">
+										{request?.clientRecordingRequested ? (
+											<div className="border-primary/25 bg-primary/5 text-primary rounded-lg border px-3 py-2 text-xs">
+												The client requested that this meeting be recorded. Recording is enabled by
+												default, but you can turn it off below.
+											</div>
+										) : null}
+										<RenRecordingPreferenceCheckbox
+											id="review-quote-enp-recording"
+											checked={enpRecordingRequested}
+											onCheckedChange={setEnpRecordingRequested}
+											disabled={sendPending}
+											label="Record my screen in this session (optional)"
+										/>
+									</div>
 								) : null}
 
 								{showQreditQuotation ? (

@@ -45,22 +45,19 @@ export function EnpCommissionCertificateCard({
 
 	const certificate = profile.enpCommissionCertificate
 	const status = certificate?.status ?? "none"
-	const isEnp = profile.accountRoleBadge === "enp" || profile.role === "enp"
-	// A rejected upload stays on file but must be replaceable.
+	// `profile.role` can remain `enp` while the account is still waiting for an
+	// approved commission certificate. The computed badge is the source of truth
+	// for whether the certificate is already approved and on file.
+	const isEnp = profile.accountRoleBadge === "enp"
+	// Legacy commission fields do not prove that a certificate was submitted
+	// through the current upload flow. Only the submission record controls this
+	// card so older ENP/lawyer profiles can still upload their certificate.
 	const hasExistingCertificate =
 		(Boolean(certificate?.fileObjectId) && status !== "rejected") ||
 		status === "approved" ||
-		profile.certificateStatus === "active" ||
-		Boolean(profile.certificateId) ||
-		(Boolean(profile.commissionNumber?.trim()) && Boolean(profile.commissionExpiry))
+		status === "pending"
 	const badge = status === "none" ? null : STATUS_BADGE[status]
-	// `hasExistingCertificate` already covers status === "approved".
-	const canUpload = !isEnp && !hasExistingCertificate && status !== "pending"
-
-	if (isEnp && !certificate?.fileObjectId) return null
-	if (!isEnp && hasExistingCertificate && !certificate?.fileObjectId && status === "none") {
-		return null
-	}
+	const canUpload = !hasExistingCertificate
 
 	const onFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
 		const next = event.target.files?.[0] ?? null
