@@ -3,8 +3,12 @@ import { describe, expect, it, vi } from "vitest"
 
 import {
 	isIenProjectCancelled,
+	isIenProjectFetchBlocked,
+	prepareIenCancellation,
 	refreshQueriesAfterIenCancel,
 	resetCancelledIenProjects,
+	rollbackIenCancellation,
+	settleIenCancellation,
 } from "./refresh-after-ien-cancel"
 
 vi.mock("@/services/orpc/client", () => {
@@ -24,7 +28,7 @@ vi.mock("@/services/orpc/client", () => {
 const PROJECT = "840e4af6-9752-4869-83b1-293197c3000c"
 
 describe("refreshQueriesAfterIenCancel", () => {
-	it("drops the cancelled project detail instead of refetching it (no 409) and refreshes lists", async () => {
+	it("retains a live cancelled project without refetching it and refreshes lists", async () => {
 		const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 		const detailKey = [["quicksign", "get"], { input: { id: PROJECT } }]
 		const getFn = vi.fn().mockRejectedValue(Object.assign(new Error("cancelled"), { status: 409 }))
@@ -52,10 +56,10 @@ describe("refreshQueriesAfterIenCancel", () => {
 		reviewsFn.mockClear()
 		apptFn.mockClear()
 
-		await refreshQueriesAfterIenCancel(qc)
+		await refreshQueriesAfterIenCancel(qc, { projectId: PROJECT })
 
 		expect(getFn).not.toHaveBeenCalled()
-		expect(qc.getQueryData(detailKey)).toBeUndefined()
+		expect(qc.getQueryData(detailKey)).toEqual({ id: PROJECT, status: "pending_signatures" })
 		expect(listFn).toHaveBeenCalledTimes(1)
 		expect(reviewsFn).toHaveBeenCalledTimes(1)
 		expect(apptFn).toHaveBeenCalledTimes(1)
@@ -92,4 +96,42 @@ describe("refreshQueriesAfterIenCancel", () => {
 			unsub()
 		}
 	)
+})
+
+describe("pending IEN cancellation ownership", () => {
+	it("keeps a concurrent cancellation blocked when one attempt fails", async () => {
+		resetCancelledIenProjects()
+		const qc = new QueryClient()
+		const first = await prepareIenCancellation(qc, { projectId: PROJECT })
+		const second = await prepareIenCancellation(qc, { projectId: PROJECT })
+		rollbackIenCancellation(qc, first)
+		expect(isIenProjectFetchBlocked(PROJECT)).toBe(true)
+		expect(isIenProjectCancelled(PROJECT)).toBe(false)
+		settleIenCancellation(second, true)
+		expect(isIenProjectFetchBlocked(PROJECT)).toBe(true)
+		expect(isIenProjectCancelled(PROJECT)).toBe(true)
+		qc.clear()
+	})
+
+	it("resolves all projects linked via the review cancellation appointment before cache refresh", async () => {
+		resetCancelledIenProjects()
+		const qc = new QueryClient()
+		qc.setQueryData(
+			[["quicksign", "listInPersonSessions"]],
+			[
+				{ id: "first-document", cancellationAppointmentId: "review-booking" },
+				{ id: "second-document", cancellationAppointmentId: "review-booking" },
+				{ id: "unrelated", appointmentId: "other-booking" },
+			]
+		)
+		const context = await prepareIenCancellation(qc, { appointmentId: "review-booking" })
+		expect(isIenProjectFetchBlocked("first-document")).toBe(true)
+		expect(isIenProjectFetchBlocked("second-document")).toBe(true)
+		expect(isIenProjectFetchBlocked("unrelated")).toBe(false)
+		// Captured ids survive a list replacement before the mutation's onSuccess.
+		qc.clear()
+		settleIenCancellation(context, true)
+		expect(isIenProjectCancelled("first-document")).toBe(true)
+		expect(isIenProjectCancelled("second-document")).toBe(true)
+	})
 })

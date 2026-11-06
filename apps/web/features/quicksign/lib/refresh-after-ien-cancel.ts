@@ -11,15 +11,16 @@ function startsWith(key: QueryKey, prefix: QueryKey) {
 
 /**
  * After an IEN booking/project is cancelled, a cancelled project's GET returns 409.
- * Drop cached project detail queries instead of refetching them, then refresh the
+ * Disable cancelled project detail queries instead of refetching them, then refresh the
  * lists (QuickSign sessions, appointments, review cards) so the cancelled item
  * shows as cancelled and no "Open IEN session" remains.
  */
 const cancelledProjectIds = new Set<string>()
+const cancellingProjectIds = new Map<string, number>()
 
 /**
- * Projects cancelled in this tab. A mounted `useQuicksignProjectQuery` re-creates its query on
- * the next render after `removeQueries`, so it must be disabled for these ids or it GETs (409).
+ * Projects cancelled in this tab. Kept separate from pending cancellations so a failed
+ * request can resume polling without poisoning a project as permanently cancelled.
  */
 export function markIenProjectCancelled(projectId: string | null | undefined): void {
 	if (projectId?.trim()) cancelledProjectIds.add(projectId)
@@ -29,14 +30,31 @@ export function isIenProjectCancelled(projectId: string | null | undefined): boo
 	return Boolean(projectId && cancelledProjectIds.has(projectId))
 }
 
+export function isIenProjectFetchBlocked(projectId: string | null | undefined): boolean {
+	return Boolean(
+		projectId && (cancelledProjectIds.has(projectId) || cancellingProjectIds.has(projectId))
+	)
+}
+
 /** Test helper. */
 export function resetCancelledIenProjects(): void {
 	cancelledProjectIds.clear()
+	cancellingProjectIds.clear()
 }
 
 type CancelTarget = { projectId?: string | null; appointmentId?: string | null }
 
-function markCachedProjectsForAppointment(queryClient: QueryClient, appointmentId: string) {
+function projectIdForQuery(query: { queryKey: QueryKey; state: { data: unknown } }) {
+	const dataId = (query.state.data as { id?: string } | undefined)?.id
+	const keyId = (query.queryKey[1] as { input?: { id?: string } } | undefined)?.input?.id
+	return keyId ?? dataId
+}
+
+function projectsForTarget(queryClient: QueryClient, target: CancelTarget): Set<string> {
+	const ids = new Set<string>()
+	if (target.projectId) ids.add(target.projectId)
+	const appointmentId = target.appointmentId
+	if (!appointmentId) return ids
 	const key = api.quicksign.get.key() as QueryKey
 	for (const query of queryClient.getQueryCache().findAll({ queryKey: key })) {
 		const data = query.state.data as
@@ -46,7 +64,7 @@ function markCachedProjectsForAppointment(queryClient: QueryClient, appointmentI
 			data?.id &&
 			(data.appointmentId === appointmentId || data.cancellationAppointmentId === appointmentId)
 		) {
-			markIenProjectCancelled(data.id)
+			ids.add(data.id)
 		}
 	}
 	for (const query of queryClient
@@ -63,21 +81,74 @@ function markCachedProjectsForAppointment(queryClient: QueryClient, appointmentI
 				row?.id &&
 				(row.appointmentId === appointmentId || row.cancellationAppointmentId === appointmentId)
 			) {
-				markIenProjectCancelled(row.id)
+				ids.add(row.id)
 			}
 		}
 	}
+	return ids
+}
+
+/** Block synchronously, then abort/settle any GET before the destructive request starts. */
+export async function prepareIenCancellation(queryClient: QueryClient, target: CancelTarget) {
+	const projectIds = [...projectsForTarget(queryClient, target)]
+	for (const id of projectIds) {
+		cancellingProjectIds.set(id, (cancellingProjectIds.get(id) ?? 0) + 1)
+	}
+	await queryClient.cancelQueries({
+		queryKey: api.quicksign.get.key() as QueryKey,
+		predicate: query => projectIds.includes(projectIdForQuery(query) ?? ""),
+	})
+	return { projectIds }
+}
+
+export function settleIenCancellation(
+	context: { projectIds: string[] } | undefined,
+	succeeded: boolean
+) {
+	for (const id of context?.projectIds ?? []) {
+		// Commit before releasing the pending barrier: there must never be an unblocked gap.
+		if (succeeded) markIenProjectCancelled(id)
+		const count = (cancellingProjectIds.get(id) ?? 1) - 1
+		if (count > 0) cancellingProjectIds.set(id, count)
+		else cancellingProjectIds.delete(id)
+	}
+}
+
+/** A failed mutation must wake observers whose polling timer was suspended. */
+export function rollbackIenCancellation(
+	queryClient: QueryClient,
+	context: { projectIds: string[] } | undefined
+) {
+	settleIenCancellation(context, false)
+	void queryClient.invalidateQueries({
+		queryKey: api.quicksign.get.key() as QueryKey,
+		predicate: query => {
+			const id = projectIdForQuery(query)
+			return Boolean(id && context?.projectIds.includes(id) && !isIenProjectFetchBlocked(id))
+		},
+	})
 }
 
 export async function refreshQueriesAfterIenCancel(
 	queryClient: QueryClient,
 	target: CancelTarget = {}
 ) {
-	markIenProjectCancelled(target.projectId)
-	if (target.appointmentId) markCachedProjectsForAppointment(queryClient, target.appointmentId)
+	for (const id of projectsForTarget(queryClient, target)) markIenProjectCancelled(id)
 	const projectDetailKey = api.quicksign.get.key() as QueryKey
-	await queryClient.cancelQueries({ queryKey: projectDetailKey })
-	queryClient.removeQueries({ queryKey: projectDetailKey })
+	// Do not remove a live query: its mounted observers retain their old options/timer
+	// and can reattach/refetch before React commits new options. Keep it disabled until
+	// navigation unmounts it; only evict inactive details for the cancelled project.
+	const cancelledDetail = {
+		queryKey: projectDetailKey,
+		predicate: (query: { queryKey: QueryKey; state: { data: unknown } }) =>
+			isIenProjectCancelled(projectIdForQuery(query)),
+	}
+	await queryClient.cancelQueries(cancelledDetail)
+	queryClient.removeQueries({
+		queryKey: projectDetailKey,
+		// TanStack "inactive" also includes mounted-but-disabled queries.
+		predicate: query => query.getObserversCount() === 0 && cancelledDetail.predicate(query),
+	})
 	await Promise.all([
 		queryClient.invalidateQueries({
 			queryKey: api.quicksign.key() as QueryKey,
