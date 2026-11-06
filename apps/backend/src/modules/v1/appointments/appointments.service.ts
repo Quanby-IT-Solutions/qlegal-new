@@ -120,6 +120,7 @@ import {
 	userWorkspacePresence,
 } from "@repo/db/schema"
 
+import { cancelIenReviewRequestsForProjects } from "../quicksign/lib/cancel-ien-review-requests"
 import { createDoconchainProjectWithEnbStamp } from "@/services/doconchain/create-doconchain-project-with-enb-stamp"
 import {
 	DoconchainProjectProvisionService,
@@ -5659,6 +5660,11 @@ export class AppointmentsService {
 				)
 			)
 			.returning({ id: quicksignProjects.id })
+		// Close the approved IEN review too (REN-consistent: cancelled booking = cancelled card).
+		await cancelIenReviewRequestsForProjects(
+			cancelledQuicksign.map(project => project.id),
+			{ reason, now, appointmentId: row.id }
+		)
 		if (cancelledQuicksign.length > 0) {
 			await db
 				.update(documentReviewRequestFiles)

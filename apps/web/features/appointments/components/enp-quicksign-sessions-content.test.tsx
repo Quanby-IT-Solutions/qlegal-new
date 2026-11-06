@@ -103,7 +103,16 @@ describe("EnpQuicksignSessionsContent", () => {
 		await user.keyboard("{ArrowDown}")
 		await user.click(await screen.findByRole("option", { name: /Other/i }))
 		await user.type(screen.getByLabelText("Tell us more"), "Cannot proceed today")
-		await user.click(screen.getByRole("button", { name: "Cancel appointment" }))
+		if (noBooking) {
+			// Zero-fee/no-booking: truthful session copy, no payment-credit text.
+			expect(screen.getByRole("heading", { name: "Cancel IEN session" })).toBeInTheDocument()
+			expect(screen.queryByText(/saved as a credit/i)).not.toBeInTheDocument()
+		} else {
+			expect(screen.getByText(/saved as a credit/i)).toBeInTheDocument()
+		}
+		await user.click(
+			screen.getByRole("button", { name: noBooking ? "Cancel IEN session" : "Cancel appointment" })
+		)
 		expect(noBooking ? cancelProject : mutateAsync).toHaveBeenCalledWith({
 			id: noBooking ? "qs_open" : "review_apt_1",
 			reason: "Cannot proceed today",

@@ -369,10 +369,16 @@ export function PostpaidUsageBreakdown({
 								{statement.dueAt ? ` · due ${formatPostpaidDate(statement.dueAt)}` : ""}
 								{statement.paidAt ? ` · paid ${formatPostpaidDate(statement.paidAt)}` : ""}
 							</p>
-							{statement.vatPhp > 0 ? (
+							{statement.vatPhp > 0 || (statement.priorPeriodCarryover?.amountPhp ?? 0) > 0 ? (
 								<p className="tabular-nums">
-									{formatPhpAmount(statement.subtotalPhp)} + {formatPhpAmount(statement.vatPhp)}{" "}
-									VAT = {formatPhpAmount(statement.amountPhp)}
+									{formatPhpAmount(statement.subtotalPhp)}
+									{statement.vatPhp > 0
+										? ` + ${formatPhpAmount(statement.vatPhp)} VAT`
+										: ""}
+									{(statement.priorPeriodCarryover?.amountPhp ?? 0) > 0
+										? ` + ${formatPhpAmount(statement.priorPeriodCarryover!.amountPhp)} prior-period remainder`
+										: ""}{" "}
+									= {formatPhpAmount(statement.amountPhp)}
 									{statement.amountPaidPhp > 0
 										? ` · ${formatPhpAmount(statement.amountPaidPhp)} paid`
 										: ""}
@@ -381,6 +387,30 @@ export function PostpaidUsageBreakdown({
 									statement.status !== "void"
 										? ` · ${formatPhpAmount(statement.amountRemainingPhp)} remaining`
 										: ""}
+								</p>
+							) : null}
+							{statement.priorPeriodCarryover ? (
+								<p className="border-border/60 bg-muted/40 rounded-md border px-2.5 py-2 text-xs leading-relaxed text-foreground">
+									<span className="font-medium">
+										{formatPhpAmount(statement.priorPeriodCarryover.amountPhp)} carried from a
+										prior statement
+										{statement.priorPeriodCarryover.period
+											? ` (${statement.priorPeriodCarryover.period})`
+											: ""}
+										.
+									</span>{" "}
+									{statement.priorPeriodCarryover.note ??
+										"Unpaid remainder from an earlier monthly bill."}
+									{statement.priorPeriodCarryover.bankReferenceNo ? (
+										<>
+											{" "}
+											Bank ref{" "}
+											<span className="font-mono">
+												{statement.priorPeriodCarryover.bankReferenceNo}
+											</span>
+											.
+										</>
+									) : null}
 								</p>
 							) : null}
 						</div>
@@ -422,7 +452,7 @@ export function PostpaidUsageBreakdown({
 						<p className="text-destructive text-sm" role="alert">
 							{getOrpcMutationErrorMessage(usageQ.error, "Could not load usage.")}
 						</p>
-					) : items.length === 0 ? (
+					) : items.length === 0 && !statement?.priorPeriodCarryover ? (
 						<p className="text-muted-foreground text-sm">No Qredit charges in this period.</p>
 					) : (
 						<Table>
@@ -438,6 +468,38 @@ export function PostpaidUsageBreakdown({
 								</TableRow>
 							</TableHeader>
 							<TableBody>
+								{statement?.priorPeriodCarryover ? (
+									<TableRow className="bg-muted/30">
+										<TableCell className="text-muted-foreground whitespace-nowrap text-xs">
+											Prior period
+										</TableCell>
+										<TableCell>
+											<div className="space-y-0.5">
+												<div className="flex flex-wrap items-center gap-1.5">
+													<span className="font-medium">Prior-period remainder</span>
+													<Badge variant="secondary">Carryover</Badge>
+												</div>
+												<p className="text-muted-foreground max-w-md text-xs leading-relaxed">
+													{statement.priorPeriodCarryover.note ??
+														"Unpaid remainder from an earlier monthly bill."}
+													{statement.priorPeriodCarryover.period
+														? ` · ${statement.priorPeriodCarryover.period}`
+														: ""}
+													{statement.priorPeriodCarryover.bankReferenceNo
+														? ` · ${statement.priorPeriodCarryover.bankReferenceNo}`
+														: ""}
+												</p>
+											</div>
+										</TableCell>
+										<TableCell className="text-muted-foreground text-xs">—</TableCell>
+										<TableCell className="text-muted-foreground text-right text-xs">—</TableCell>
+										<TableCell className="text-right font-medium tabular-nums">
+											{formatPhpAmount(statement.priorPeriodCarryover.amountPhp)}
+										</TableCell>
+										<TableCell className="text-muted-foreground text-right text-xs">—</TableCell>
+										{!isAdmin ? <TableCell /> : null}
+									</TableRow>
+								) : null}
 								{items.map(item => {
 									const waiveBadge = waiveStatusBadge(item.waiveStatus ?? null)
 									return (

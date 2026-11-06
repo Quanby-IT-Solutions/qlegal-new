@@ -53,6 +53,7 @@ export function IenProjectCancelButton({
 				appointmentTitle={project.title}
 				onConfirm={payload => void confirm(payload)}
 				cancelMode
+				sessionOnly
 			/>
 		</>
 	)

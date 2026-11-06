@@ -148,11 +148,11 @@ import {
 	DynamicSessionDocumentsPanel,
 	DynamicSessionRecordingsPanel,
 } from "./meeting/meeting-dynamic-panels"
+import { MeetingPaymentStatusStrip } from "./meeting/meeting-payment-status-strip"
 import {
 	clientPaysRenExtension,
 	enpReviewsDirectExtensionPayment,
 } from "./meeting/meeting-payment-tab"
-import { MeetingPaymentStatusStrip } from "./meeting/meeting-payment-status-strip"
 import {
 	MeetingPausedOverlay,
 	MeetingRecordingStatusBanner,
@@ -593,8 +593,7 @@ export function AppointmentMeetingContent({
 	const showPaymentTab =
 		showClientPaymentTab || enpReviewsDirectExtensionPayment(isEnp, paymentStatus)
 	const extensionPayDue =
-		Boolean(paymentStatus?.extensionPaymentPending) ||
-		(paymentStatus?.extensionFeeOwedPhp ?? 0) > 0
+		Boolean(paymentStatus?.extensionPaymentPending) || (paymentStatus?.extensionFeeOwedPhp ?? 0) > 0
 
 	React.useEffect(() => {
 		if (!extensionPayDue) {
@@ -2313,9 +2312,7 @@ export function AppointmentMeetingContent({
 											documentSigning={gatedDocumentSigning}
 											documentPlotting={documentPlotting}
 											onOpenPaymentTab={
-												showPaymentTab
-													? () => setMeetingSidebarTab("payment")
-													: undefined
+												showPaymentTab ? () => setMeetingSidebarTab("payment") : undefined
 											}
 										/>
 									</TabsContent>
@@ -2326,6 +2323,7 @@ export function AppointmentMeetingContent({
 										>
 											<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain">
 												<DynamicMeetingPaymentPanel
+													isConsultation={isConsultation}
 													appointmentId={appointmentId}
 													isClient={isClient}
 													isEnp={isEnp}

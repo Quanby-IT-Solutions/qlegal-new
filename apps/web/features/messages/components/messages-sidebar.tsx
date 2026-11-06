@@ -3,24 +3,11 @@
 import * as React from "react"
 import {
 	ArrowRight01Icon,
-	Delete02Icon,
 	FilterIcon,
 	Search01Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { format, isToday } from "date-fns"
-import { toast } from "sonner"
-
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-} from "@/core/components/ui/alert-dialog"
 import { Avatar, AvatarFallback } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
 import {
@@ -35,7 +22,6 @@ import {
 	getPeerKind,
 	getPeerName,
 	getPeerSupportTag,
-	useDeleteConversationMutation,
 	useSetConversationArchiveMutation,
 	type Conversation,
 } from "@/features/messages/api/messages.hooks"
@@ -84,20 +70,8 @@ export function MessagesSidebar() {
 		x: number
 		y: number
 	} | null>(null)
-	const [pendingDelete, setPendingDelete] = React.useState<Conversation | null>(null)
 	const archiveConversation = useSetConversationArchiveMutation()
-	const deleteConversation = useDeleteConversationMutation()
 
-	async function confirmDeleteConversation() {
-		if (!pendingDelete) return
-		try {
-			await deleteConversation.mutateAsync(pendingDelete.id)
-			if (selectedId === pendingDelete.id) setSelectedId("")
-			setPendingDelete(null)
-		} catch {
-			toast.error("Could not delete the conversation. Please try again.")
-		}
-	}
 
 	React.useEffect(() => {
 		if (!actions) return
@@ -253,46 +227,8 @@ export function MessagesSidebar() {
 							? "Restore conversation"
 							: "Archive conversation"}
 					</button>
-					<button
-						type="button"
-						role="menuitem"
-						className="text-destructive hover:bg-destructive/10 flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm"
-						onPointerDown={event => {
-							event.stopPropagation()
-							const conversation = actions.conversation
-							setActions(null)
-							setPendingDelete(conversation)
-						}}
-					>
-						<HugeiconsIcon icon={Delete02Icon} className="size-4" />
-						Delete conversation
-					</button>
 				</div>
 			) : null}
-			<AlertDialog
-				open={Boolean(pendingDelete)}
-				onOpenChange={open => !open && !deleteConversation.isPending && setPendingDelete(null)}
-			>
-				<AlertDialogContent>
-					<AlertDialogHeader>
-						<AlertDialogTitle>Hide this conversation?</AlertDialogTitle>
-						<AlertDialogDescription>
-							This removes the conversation from your Superadmin QChat view only. The other
-							participant’s conversation and messages will remain available.
-						</AlertDialogDescription>
-					</AlertDialogHeader>
-					<AlertDialogFooter>
-						<AlertDialogCancel disabled={deleteConversation.isPending}>Cancel</AlertDialogCancel>
-						<AlertDialogAction
-							variant="destructive"
-							onClick={() => void confirmDeleteConversation()}
-							disabled={deleteConversation.isPending}
-						>
-							{deleteConversation.isPending ? "Hiding…" : "Hide conversation"}
-						</AlertDialogAction>
-					</AlertDialogFooter>
-				</AlertDialogContent>
-			</AlertDialog>
 		</div>
 	)
 }

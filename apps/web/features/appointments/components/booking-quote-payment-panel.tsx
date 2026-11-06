@@ -30,6 +30,7 @@ function formatPhp(amount: number): string {
 }
 
 interface BookingQuotePaymentPanelProps {
+	isConsultation?: boolean
 	appointmentId: string
 	enabled?: boolean
 	onPaid?: () => void
@@ -46,6 +47,7 @@ interface BookingQuotePaymentPanelProps {
  * applied automatically by the server and shown here read-only.
  */
 export function BookingQuotePaymentPanel({
+	isConsultation = false,
 	appointmentId,
 	enabled = true,
 	onPaid,
@@ -179,7 +181,11 @@ export function BookingQuotePaymentPanel({
 			{!hideFeeBreakdown && status?.breakdown ? (
 				<div className="space-y-2">
 					<p className="text-muted-foreground text-xs font-medium">Fee breakdown</p>
-					<MeetingFeeBreakdownView breakdown={status.breakdown} className="w-full" />
+					<MeetingFeeBreakdownView
+						breakdown={status.breakdown}
+						isConsultation={isConsultation}
+						className="w-full"
+					/>
 				</div>
 			) : null}
 

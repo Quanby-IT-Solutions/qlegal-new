@@ -177,6 +177,16 @@ export function PostpaidBillingCard({ compact = false }: { compact?: boolean }) 
 								{formatPhpAmount(open.amountRemainingPhp)} still due.
 							</p>
 						) : null}
+						{open.priorPeriodCarryover ? (
+							<p className="text-muted-foreground mt-1 text-xs leading-relaxed">
+								Includes {formatPhpAmount(open.priorPeriodCarryover.amountPhp)} carried from a
+								prior statement
+								{open.priorPeriodCarryover.period
+									? ` (${open.priorPeriodCarryover.period})`
+									: ""}
+								.
+							</p>
+						) : null}
 					</div>
 				) : null}
 			</div>

@@ -124,13 +124,13 @@ import { HybridSetupPanel } from "./hybrid-setup-panel"
 import { IenSessionLaunchDialog } from "./ien-session-launch-dialog"
 import { MarketplaceOfferCountdown } from "./marketplace-offer-countdown"
 import { RejectReviewDialog } from "./reject-review-dialog"
-import { SendReviewQuoteDialog } from "./send-review-quote-dialog"
-import { SigningPartyStatusList } from "./signing-party-status-list"
-import { SplitRenChildMeetingActions } from "./split-ren-child-meeting-actions"
 import {
 	DOCUMENT_REVIEW_REPLACE_ADVISORY,
 	ReplaceReviewFileVersionButton,
 } from "./replace-review-file-version-button"
+import { SendReviewQuoteDialog } from "./send-review-quote-dialog"
+import { SigningPartyStatusList } from "./signing-party-status-list"
+import { SplitRenChildMeetingActions } from "./split-ren-child-meeting-actions"
 import {
 	canUploadReviewFileVersion,
 	UploadReviewFileVersionButton,
@@ -1027,8 +1027,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						<ul className="grid gap-2">
 							{previewRows.map(row => {
 								const selected = selectedPreview?.fileObjectId === row.fileObjectId
-								const showReplace =
-									uploadViewer !== "other" && row.latest && !row.removedReason
+								const showReplace = uploadViewer !== "other" && row.latest && !row.removedReason
 								return (
 									<li
 										key={row.fileObjectId}
@@ -1261,6 +1260,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				) : null}
 				{approvedMeeting?.status === "ended" ? (
 					<AppointmentPaymentReceiptDisclosure
+						isConsultation={approvedMeeting.appointmentPurpose === "consultation"}
 						appointmentId={approvedMeeting.id}
 						appointmentTitle={approvedMeeting.title}
 						status={approvedMeeting.status}

@@ -284,6 +284,7 @@ function MeetingDocumentsPosTotal({
 	isClient,
 	paymentStatus,
 	stickyFooter = false,
+	isConsultation = false,
 }: {
 	appointmentId: string
 	appointmentTitle?: string
@@ -292,6 +293,7 @@ function MeetingDocumentsPosTotal({
 	isClient: boolean
 	paymentStatus?: MeetingPaymentStatus
 	stickyFooter?: boolean
+	isConsultation?: boolean
 }) {
 	const feeSummary = summarizeDocumentFees(items)
 	const showPaymentStatus = paymentStatus?.required === true && (paymentStatus.totalFeePhp ?? 0) > 0
@@ -300,6 +302,7 @@ function MeetingDocumentsPosTotal({
 	const exportInput: SessionChargesExportInput = {
 		appointmentId,
 		appointmentTitle,
+		isConsultation,
 		lineItems: lineItemsFromAttachments(items, meetingDocumentDisplayName),
 		breakdown: paymentStatus?.breakdown,
 		paymentOption: paymentStatus?.selectedPaymentBrand ?? null,
@@ -333,7 +336,7 @@ function MeetingDocumentsPosTotal({
 								<span className="text-muted-foreground ml-2 text-xs font-normal">· Paid</span>
 							) : null}
 							{(paymentStatus?.extensionFeeOwedPhp ?? 0) > 0 ? (
-								<span className="text-amber-700 dark:text-amber-400 ml-2 text-xs font-normal">
+								<span className="ml-2 text-xs font-normal text-amber-700 dark:text-amber-400">
 									· {formatFeePhp(paymentStatus!.extensionFeeOwedPhp!)} extension due
 								</span>
 							) : null}
@@ -417,6 +420,7 @@ function MeetingDocumentsPosTotal({
 						<div className="border-foreground/15 mt-2 border-t pt-2.5">
 							<MeetingFeeBreakdownView
 								breakdown={paymentStatus.breakdown}
+								isConsultation={isConsultation}
 								compact
 								indicateBillingArrangement={
 									(paymentStatus.breakdown?.totalPhp ?? feeSummary.totalFeePhp) === 0
@@ -426,7 +430,7 @@ function MeetingDocumentsPosTotal({
 					) : (
 						<div className="border-foreground/15 mt-2 flex items-baseline justify-between gap-3 border-t pt-2.5">
 							<span className="text-muted-foreground font-sans text-xs font-semibold tracking-wide uppercase">
-								Notarial subtotal
+								{isConsultation ? "Consultation subtotal" : "Notarial subtotal"}
 							</span>
 							<span className="text-base font-semibold tabular-nums">
 								{formatFeePhp(feeSummary.totalFeePhp)}
@@ -597,8 +601,7 @@ function DocumentInstrumentCard({
 		!notarizedPdfPrefetchError
 	const notarizedView = useNotarizedPdfViewCooldown()
 	const [notarizedPdfDownloading, setNotarizedPdfDownloading] = React.useState(false)
-	const notarizedActionsBusy =
-		notarizedView.pending || notarizedPdfDownloading || viewPreparing
+	const notarizedActionsBusy = notarizedView.pending || notarizedPdfDownloading || viewPreparing
 	const [feeDialogOpen, setFeeDialogOpen] = React.useState(false)
 	const [feeInput, setFeeInput] = React.useState("")
 	const [feeInputError, setFeeInputError] = React.useState<string | null>(null)
@@ -1520,8 +1523,7 @@ export function SessionDocumentsPanel({
 	const documentFeesEditable = !uploadsLocked
 	const notarizedPdfLocked = isMeetingNotarizedPdfLocked(paymentStatus, isEnp)
 	const extensionFeeDue =
-		(paymentStatus?.extensionFeeOwedPhp ?? 0) > 0 ||
-		paymentStatus?.extensionPaymentPending === true
+		(paymentStatus?.extensionFeeOwedPhp ?? 0) > 0 || paymentStatus?.extensionPaymentPending === true
 
 	const pendingInitiationDocs = React.useMemo(
 		() =>
@@ -1791,7 +1793,7 @@ export function SessionDocumentsPanel({
 									type="button"
 									size="sm"
 									variant="outline"
-									className="h-8 shrink-0 border-amber-600/40 bg-background text-xs"
+									className="bg-background h-8 shrink-0 border-amber-600/40 text-xs"
 									onClick={onOpenPaymentTab}
 								>
 									Open Payment
@@ -1967,6 +1969,7 @@ export function SessionDocumentsPanel({
 					<MeetingDocumentsPosTotal
 						appointmentId={appointmentId}
 						appointmentTitle={appointment?.title}
+						isConsultation={isConsultationViewOnly}
 						items={items}
 						isEnp={isEnp}
 						isClient={isClient}
