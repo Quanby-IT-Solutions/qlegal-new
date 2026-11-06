@@ -313,6 +313,7 @@ export type {
 	GetMessagesInput,
 	Message,
 	MessageListResponse,
+	MessageReplyTo,
 	PublicMessageFilterTerm,
 	SearchDmPeersInput,
 	SendMessage,

@@ -40,6 +40,19 @@ export const ConversationSchema = z.object({
 	...TimestampFields,
 })
 
+/** Compact quote of the message being replied to (Messenger-style). */
+export const MessageReplyToSchema = z.object({
+	id: z.string(),
+	senderId: z.string(),
+	senderName: z.string(),
+	type: MessageTypeEnum,
+	content: z.string(),
+	fileUrl: z.string().nullable(),
+	isDeletedForEveryone: z.boolean(),
+	/** True when the original row is missing (hard-deleted / broken reference). */
+	unavailable: z.boolean(),
+})
+
 export const MessageSchema = z.object({
 	id: z.string(),
 	conversationId: z.string(),
@@ -52,6 +65,7 @@ export const MessageSchema = z.object({
 	ticketCode: z.string().nullable(),
 	isRead: z.boolean(),
 	isDeletedForEveryone: z.boolean(),
+	replyTo: MessageReplyToSchema.nullable(),
 	...TimestampFields,
 })
 
@@ -63,6 +77,8 @@ export const SendMessageSchema = z
 		type: MessageTypeEnum.default("text"),
 		fileUrl: z.string().url().optional(),
 		ticketId: z.coerce.number().int().positive().optional(),
+		/** Optional message in the same conversation to quote as a reply. */
+		replyToMessageId: z.string().min(1).optional(),
 	})
 	.superRefine((value, ctx) => {
 		const hasText = value.content.trim().length > 0
@@ -85,11 +101,6 @@ export const ConversationIdSchema = z.object({
 
 export const SetConversationArchiveSchema = ConversationIdSchema.extend({
 	archived: z.boolean(),
-})
-
-export const DeleteMessageSchema = z.object({
-	messageId: z.string().min(1),
-	scope: z.literal("me"),
 })
 
 export const GetMessagesInputSchema = ConversationIdSchema.extend({
@@ -159,6 +170,7 @@ export const DmPeerProfileSchema = z.object({
 })
 
 export type Conversation = z.infer<typeof ConversationSchema>
+export type MessageReplyTo = z.infer<typeof MessageReplyToSchema>
 export type Message = z.infer<typeof MessageSchema>
 export type MessageListResponse = z.infer<typeof MessageListResponseSchema>
 export type PublicMessageFilterTerm = z.infer<typeof PublicMessageFilterTermSchema>

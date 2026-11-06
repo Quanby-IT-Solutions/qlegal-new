@@ -5,6 +5,7 @@ import Link from "next/link"
 import {
 	Attachment01Icon,
 	Cancel01Icon,
+	Reply,
 	Sent02Icon,
 	Tick01Icon,
 	TickDouble01Icon,
@@ -58,6 +59,7 @@ import {
 	type Message,
 } from "@/features/messages/api/messages.hooks"
 import { DmMessageAttachment } from "@/features/messages/components/dm-message-attachment"
+import { DmReplyComposerBar, DmReplyQuote } from "@/features/messages/components/dm-reply-quote"
 import { SecretaryDocumentShareCard } from "@/features/messages/components/secretary-document-share-card"
 import { SupportPeerTag } from "@/features/messages/components/support-peer-tag"
 import { pastedImageFile } from "@/features/messages/lib/paste-dm-attachment"
@@ -176,6 +178,7 @@ export function DmPeerChatSheet({
 
 	const [conversationId, setConversationId] = React.useState<string | null>(null)
 	const [draft, setDraft] = React.useState("")
+	const [replyingTo, setReplyingTo] = React.useState<Message | null>(null)
 	const [pendingFile, setPendingFile] = React.useState<File | null>(null)
 	const [uploading, setUploading] = React.useState(false)
 	const [opening, setOpening] = React.useState(false)
@@ -392,6 +395,10 @@ export function DmPeerChatSheet({
 		if (fileInputRef.current) fileInputRef.current.value = ""
 	}
 
+	React.useEffect(() => {
+		setReplyingTo(null)
+	}, [conversationId, open])
+
 	const canCompose =
 		Boolean(userId) && !opening && !openError && (Boolean(conversationId) || deferCreateUntilSend)
 
@@ -425,8 +432,10 @@ export function DmPeerChatSheet({
 					content: text || (file ? file.name : ""),
 					type: fileUrl ? "file" : "text",
 					fileUrl,
+					...(replyingTo ? { replyToMessageId: replyingTo.id } : {}),
 				})
 				setDraft("")
+				setReplyingTo(null)
 				clearPendingFile()
 				onSent?.(id)
 			} catch (error) {
@@ -527,6 +536,7 @@ export function DmPeerChatSheet({
 										isFirst={isFirst}
 										isLast={isLast}
 										peerImage={peerImage}
+										onReply={setReplyingTo}
 									/>
 								</React.Fragment>
 							)
@@ -556,6 +566,9 @@ export function DmPeerChatSheet({
 					handleSend()
 				}}
 			>
+				{replyingTo ? (
+					<DmReplyComposerBar replyTo={replyingTo} onCancel={() => setReplyingTo(null)} />
+				) : null}
 				{pendingFile ? (
 					<div className="flex items-center gap-2 rounded-xl border px-3 py-2">
 						<p className="min-w-0 flex-1 truncate text-xs font-medium">{pendingFile.name}</p>
@@ -665,12 +678,14 @@ function DmMessageBubble({
 	isFirst,
 	isLast,
 	peerImage,
+	onReply,
 }: {
 	message: Message
 	currentUserId: string
 	isFirst: boolean
 	isLast: boolean
 	peerImage: string | null
+	onReply: (message: Message) => void
 }) {
 	const isMe = message.senderId === currentUserId
 	const variant = isMe ? "sent" : "received"
@@ -696,7 +711,24 @@ function DmMessageBubble({
 				src={!isMe ? (peerImage ?? undefined) : undefined}
 				fallback={avatarFallback}
 			/>
-			<div className="space-y-0.5">
+			<div className="group relative space-y-0.5">
+				{!message.isDeletedForEveryone ? (
+					<button
+						type="button"
+						aria-label="Reply to message"
+						onClick={() => onReply(message)}
+						className="text-muted-foreground hover:bg-muted absolute -right-2 -top-2 z-10 flex size-6 items-center justify-center rounded-full border bg-white opacity-0 shadow-sm transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+					>
+						<HugeiconsIcon icon={Reply} className="size-3.5" />
+					</button>
+				) : null}
+				{message.replyTo ? (
+					<DmReplyQuote
+						replyTo={message.replyTo}
+						variant={variant}
+						className="-mb-1 max-w-[min(100%,20rem)] shadow-sm"
+					/>
+				) : null}
 				{showCaption ? (
 					<Chat.BubbleMessage>
 						<LinkifiedText

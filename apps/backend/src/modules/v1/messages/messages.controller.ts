@@ -136,21 +136,4 @@ export class MessagesController {
 		})
 	}
 
-	@Implement(v1.message.deleteConversation)
-	async deleteConversation(@Session() session: UserSession) {
-		return implement(v1.message.deleteConversation).handler(async ({ input }) => {
-			const userId = session.user?.id
-			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			return this.service.deleteConversation(userId, input.id)
-		})
-	}
-
-	@Implement(v1.message.deleteMessage)
-	async deleteMessage(@Session() session: UserSession) {
-		return implement(v1.message.deleteMessage).handler(async ({ input }) => {
-			const userId = session.user?.id
-			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			return this.service.deleteMessage(userId, input.messageId, input.scope)
-		})
-	}
 }

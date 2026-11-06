@@ -21,7 +21,6 @@ import {
 	flattenMessagePages,
 	useConversationMessagesQuery,
 	useConversationsQuery,
-	useDeleteMessageMutation,
 	useMarkConversationReadMutation,
 	useOpenDmConversationMutation,
 	useSendMessageMutation,
@@ -72,9 +71,10 @@ type MessagesContextValue = {
 	clearSelectedConversation: () => void
 	clearPendingSharedFile: (fileObjectId: string) => void
 	setTyping: (isTyping: boolean) => void
-	deleteMessage: (messageId: string, scope: "me") => Promise<void>
 	loadOlderMessages: () => void
 	sendMessage: (opts?: { file?: File | null; content?: string }) => void
+	replyingTo: Message | null
+	setReplyingTo: (message: Message | null) => void
 	startConversationWithPeer: (
 		peerUserId: string,
 		existingConversationId?: string | null,
@@ -112,6 +112,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 		[]
 	)
 	const [composeSourceLabel, setComposeSourceLabel] = React.useState<string | null>(null)
+	const [replyingTo, setReplyingTo] = React.useState<Message | null>(null)
 	const filterTermsQuery = useFilterTerms()
 	const draftFilter = React.useMemo(() => {
 		const terms = filterTermsQuery.data ?? []
@@ -127,7 +128,6 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	const loadingOlderMessages = messagesQuery.isFetchingNextPage
 
 	const send = useSendMessageMutation()
-	const deleteMessageMutation = useDeleteMessageMutation()
 	const markRead = useMarkConversationReadMutation()
 	const openConversation = useOpenDmConversationMutation()
 	const supportPeers = useSupportPeersQuery(supportParam === "sales")
@@ -163,6 +163,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	}, [draftParam, selectedId])
 
 	React.useEffect(() => {
+		setReplyingTo(null)
 		if (!selectedId) {
 			setPendingSharedFiles([])
 			setComposeSourceLabel(null)
@@ -273,6 +274,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 			const text = (opts?.content ?? draft).trim()
 			const file = opts?.file ?? null
 			const sharedFiles = pendingSharedFiles
+			const replyToMessageId = replyingTo?.id
 			const textFilter = opts?.content ? scan(text, filterTermsQuery.data ?? []) : draftFilter
 			if ((!text && !file && sharedFiles.length === 0) || !selectedId) return
 			if (text.length > DM_MESSAGE_MAX_LENGTH) return
@@ -281,38 +283,53 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 			const run = async () => {
 				try {
 					if (file) setIsUploadingAttachment(true)
+					let replyAttached = false
+					const withReply = <T extends Record<string, unknown>>(payload: T): T & {
+						replyToMessageId?: string
+					} => {
+						if (replyAttached || !replyToMessageId) return payload
+						replyAttached = true
+						return { ...payload, replyToMessageId }
+					}
 
 					if (file) {
 						const uploaded = await uploadDmAttachmentFile({
 							file,
 							conversationId: selectedId,
 						})
-						await send.mutateAsync({
-							conversationId: selectedId,
-							content: file.name,
-							type: "file",
-							fileUrl: uploaded.fileUrl,
-						})
+						await send.mutateAsync(
+							withReply({
+								conversationId: selectedId,
+								content: file.name,
+								type: "file" as const,
+								fileUrl: uploaded.fileUrl,
+							})
+						)
 					}
 
 					for (const shared of sharedFiles) {
-						await send.mutateAsync({
-							conversationId: selectedId,
-							content: serializeSecretaryDocumentShare(shared),
-							type: "file",
-							fileUrl: dmFileUrlFromObjectId(shared.fileObjectId),
-						})
+						await send.mutateAsync(
+							withReply({
+								conversationId: selectedId,
+								content: serializeSecretaryDocumentShare(shared),
+								type: "file" as const,
+								fileUrl: dmFileUrlFromObjectId(shared.fileObjectId),
+							})
+						)
 					}
 
 					if (text) {
-						await send.mutateAsync({
-							conversationId: selectedId,
-							content: text,
-							type: "text",
-						})
+						await send.mutateAsync(
+							withReply({
+								conversationId: selectedId,
+								content: text,
+								type: "text" as const,
+							})
+						)
 					}
 
 					setDraft("")
+					setReplyingTo(null)
 					setPendingSharedFiles([])
 					setComposeSourceLabel(null)
 					clearSecretaryComposeDraft(selectedId)
@@ -333,7 +350,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 
 			void run()
 		},
-		[draft, draftFilter.blocked.length, filterTermsQuery.data, pendingSharedFiles, selectedId, send]
+		[draft, draftFilter.blocked.length, filterTermsQuery.data, pendingSharedFiles, replyingTo?.id, selectedId, send]
 	)
 
 	const loadOlderMessages = React.useCallback(() => {
@@ -409,12 +426,6 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 		[selectedId]
 	)
 
-	const deleteMessage = React.useCallback(
-		async (messageId: string, scope: "me") => {
-			await deleteMessageMutation.mutateAsync({ messageId, scope })
-		},
-		[deleteMessageMutation]
-	)
 
 	const isPeerTyping = selectedId ? (typingByConversation[selectedId]?.isTyping ?? false) : false
 	const typingParticipantName = isPeerTyping
@@ -453,9 +464,10 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 			clearSelectedConversation,
 			clearPendingSharedFile,
 			setTyping,
-			deleteMessage,
 			loadOlderMessages,
 			sendMessage,
+			replyingTo,
+			setReplyingTo,
 			startConversationWithPeer,
 			profileChatPeerId,
 		}),
@@ -482,9 +494,10 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 			clearSelectedConversation,
 			clearPendingSharedFile,
 			setTyping,
-			deleteMessage,
 			loadOlderMessages,
 			sendMessage,
+			replyingTo,
+			setReplyingTo,
 			startConversationWithPeer,
 			profileChatPeerId,
 		]

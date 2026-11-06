@@ -6209,6 +6209,10 @@ export const dmMessages = createTable(
 		fileUrl: t.text("file_url"),
 		deletedForEveryoneAt: t.timestamp("deleted_for_everyone_at"),
 		ticketId: t.integer("ticket_id").references(() => tickets.id, { onDelete: "set null" }),
+		/** Messenger-style reply target in the same conversation; null when not a reply. */
+		replyToMessageId: t
+			.text("reply_to_message_id")
+			.references((): AnyPgColumn => dmMessages.id, { onDelete: "set null" }),
 		/**
 		 * What a system message *is*, for the one-shot check — `welcome`, and whatever
 		 * follows it. Null for everything a person typed.
@@ -6225,6 +6229,7 @@ export const dmMessages = createTable(
 	t => [
 		index("dm_messages_conversation_id_created_at_idx").on(t.conversationId, t.createdAt),
 		index("dm_messages_ticket_id_created_at_idx").on(t.ticketId, t.createdAt),
+		index("dm_messages_reply_to_message_id_idx").on(t.replyToMessageId),
 		uniqueIndex("dm_messages_sender_dedupe_key_uidx")
 			.on(t.conversationId, t.senderUserId, t.dedupeKey)
 			.where(sql`${t.dedupeKey} is not null`),
@@ -8083,6 +8088,10 @@ export const relations = defineRelations(
 			ticket: r.one.tickets({
 				from: r.dmMessages.ticketId,
 				to: r.tickets.id,
+			}),
+			replyTo: r.one.dmMessages({
+				from: r.dmMessages.replyToMessageId,
+				to: r.dmMessages.id,
 			}),
 			userDeletions: r.many.dmMessageUserDeletions(),
 		},
