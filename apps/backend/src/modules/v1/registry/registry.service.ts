@@ -2419,7 +2419,7 @@ export class RegistryService {
 		)
 		const pendingScWhere = and(
 			eq(registryActs.enpUserId, enpUserId),
-			ne(registryActs.completionStatus, "incomplete"),
+			inArray(registryActs.completionStatus, ["completed", "incomplete"]),
 			or(isNull(registryActs.appointmentId), eq(appointments.status, "ended")),
 			inArray(registryActs.scStatus, [
 				"draft",
@@ -2432,7 +2432,7 @@ export class RegistryService {
 		)
 		const syncedWhere = and(
 			eq(registryActs.enpUserId, enpUserId),
-			ne(registryActs.completionStatus, "incomplete"),
+			inArray(registryActs.completionStatus, ["completed", "incomplete"]),
 			or(isNull(registryActs.appointmentId), eq(appointments.status, "ended")),
 			inArray(registryActs.scStatus, ["synced", "approved"])
 		)
@@ -4605,7 +4605,11 @@ export class RegistryService {
 				row.scStatus === "approved" ||
 				hasLiveScExternalRef(row.scExternalRef)
 			) {
-				if (row.scUploadStatus !== "failed" && row.scUploadStatus !== "missing_pdf") {
+				// Incomplete ENB slots are registered without a notarized PDF — do not retry upload.
+				if (
+					row.completionStatus === "incomplete" ||
+					(row.scUploadStatus !== "failed" && row.scUploadStatus !== "missing_pdf")
+				) {
 					return { actId, success: true, error: null }
 				}
 				const uploadError = await this.retryScDocumentUpload(enpUserId, row, meetingDocumentType)
@@ -4697,7 +4701,8 @@ export class RegistryService {
 			.where(
 				and(
 					enpUserId ? eq(registryActs.enpUserId, enpUserId) : undefined,
-					eq(registryActs.completionStatus, "completed"),
+					// Incomplete ENB slots are still Supreme Court / notarial-book records.
+					inArray(registryActs.completionStatus, ["completed", "incomplete"]),
 					or(isNull(registryActs.appointmentId), eq(appointments.status, "ended")),
 					isNotNull(enpProfiles.rollNo),
 					ne(enpProfiles.rollNo, ""),
@@ -4709,7 +4714,9 @@ export class RegistryService {
 							lt(registryActs.updatedAt, settledBefore)
 						),
 						and(eq(registryActs.scStatus, "sync_failed"), lt(registryActs.updatedAt, retryBefore)),
+						// PDF upload retries only for completed acts — incomplete slots have no notarized PDF.
 						and(
+							eq(registryActs.completionStatus, "completed"),
 							inArray(registryActs.scStatus, ["synced", "approved"]),
 							inArray(registryActs.scUploadStatus, ["failed", "missing_pdf"]),
 							lt(registryActs.updatedAt, retryBefore)

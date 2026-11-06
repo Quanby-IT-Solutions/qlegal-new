@@ -700,7 +700,7 @@ export function PrincipalUploadDocumentForm({
 								description={
 									isConsultation
 										? "You can request a consultation without files. Attach PDFs if they help the lawyer prepare."
-										: undefined
+										: "Upload your PDF first. For notarial requests such as Certified True Copy, use the already notarized document, then fill out the form details on the next step."
 								}
 							/>
 							<ClientUploadPhoneGate phone={profile?.phone} onSaved={() => setPhoneReady(true)}>
@@ -718,7 +718,8 @@ export function PrincipalUploadDocumentForm({
 										uploadLimitMb={uploadLimitMb}
 										allowUploadLimitChoice={!isConsultation}
 										onUploadLimitChange={setUploadLimitMb}
-										showJuratUploadNotice
+										showJuratUploadNotice={!isConsultation}
+										showNotarialRequestUploadNotice={!isConsultation}
 									/>
 								)}
 							</ClientUploadPhoneGate>
