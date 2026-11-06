@@ -67,7 +67,7 @@ export function FeeRemarksField({
 				aria-label={required ? "Required remarks" : "Remarks"}
 				required={required}
 				disabled={disabled}
-				className="max-h-48 overflow-y-auto whitespace-pre-wrap break-words"
+				className="max-h-48 overflow-y-auto break-words whitespace-pre-wrap"
 				rows={3}
 			/>
 			<Select
@@ -82,7 +82,7 @@ export function FeeRemarksField({
 						{presetReason ?? "Choose a reason"}
 					</SelectValue>
 				</SelectTrigger>
-				<SelectContent className="min-w-(--anchor-width) w-max max-w-[min(28rem,var(--available-width))]">
+				<SelectContent className="w-max max-w-[min(28rem,var(--available-width))] min-w-(--anchor-width)">
 					{NOTARIAL_FEE_WAIVER_REASONS.map(reason => (
 						<SelectItem key={reason} value={reason}>
 							{reason}
@@ -112,7 +112,7 @@ function ReceiptRow({
 		>
 			<span
 				className={cn(
-					emphasis ? "text-xs font-semibold uppercase tracking-wide" : "text-muted-foreground"
+					emphasis ? "text-xs font-semibold tracking-wide uppercase" : "text-muted-foreground"
 				)}
 			>
 				{label}

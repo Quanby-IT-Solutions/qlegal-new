@@ -238,7 +238,7 @@ export function UploadDocumentModal({
 			documentType: name,
 			enpDocumentTypeId: bookedDocumentType?.id,
 			feePhp,
-			...(feePhp === 0 && feeRemarks.trim() ? { feeRemarks: feeRemarks.trim() } : {}),
+			...(feePhp !== undefined && feeRemarks.trim() ? { feeRemarks: feeRemarks.trim() } : {}),
 		})
 	}
 
