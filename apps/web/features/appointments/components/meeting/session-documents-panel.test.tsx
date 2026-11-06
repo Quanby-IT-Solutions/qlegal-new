@@ -1,5 +1,5 @@
 import type * as ReactQuery from "@tanstack/react-query"
-import { render, screen } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
 import type { Appointment, AppointmentAttachment, MeetingPaymentStatus } from "@repo/contracts"
@@ -70,23 +70,13 @@ vi.mock("../../api/meeting.hooks", () => ({
 		dataUpdatedAt: 1,
 	}),
 	useAppointmentBookedDocumentTypesQuery: () => ({ data: [] }),
-	useLinkMeetingDocumentMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
-	usePrincipalMeetingDocumentUploadMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
-	useCreateMeetingDocumentProjectMutation: () => ({
-		mutateAsync: vi.fn(),
-		isPending: false,
-		variables: undefined,
-	}),
-	useUpdateMeetingDocumentFeeMutation: () => ({
-		mutateAsync: vi.fn(),
-		isPending: false,
-		variables: undefined,
-	}),
-	useDeleteMeetingDocumentMutation: () => ({
-		mutateAsync: vi.fn(),
-		isPending: false,
-		variables: undefined,
-	}),
+	useLinkMeetingDocumentMutation: (...args: unknown[]) => linkMeetingDocumentMock(...args),
+	usePrincipalMeetingDocumentUploadMutation: (...args: unknown[]) => principalUploadMock(...args),
+	useCreateMeetingDocumentProjectMutation: (...args: unknown[]) =>
+		createMeetingDocumentProjectMock(...args),
+	useUpdateMeetingDocumentFeeMutation: (...args: unknown[]) =>
+		updateMeetingDocumentFeeMock(...args),
+	useDeleteMeetingDocumentMutation: (...args: unknown[]) => deleteMeetingDocumentMock(...args),
 	useMeetingSignerParticipantsQuery: () => ({ data: [], isSuccess: true }),
 	useListMeetingDocumentSignersQuery: () => ({
 		data: {
@@ -163,6 +153,29 @@ const unpaidStatus: MeetingPaymentStatus = {
 	status: "pending",
 } as MeetingPaymentStatus
 
+const principalUploadMock = vi.fn((..._args: unknown[]) => ({
+	mutateAsync: vi.fn(),
+	isPending: false,
+}))
+const deleteMeetingDocumentMock = vi.fn((..._args: unknown[]) => ({
+	mutateAsync: vi.fn(),
+	isPending: false,
+}))
+const linkMeetingDocumentMock = vi.fn((..._args: unknown[]) => ({
+	mutateAsync: vi.fn(),
+	isPending: false,
+}))
+const createMeetingDocumentProjectMock = vi.fn((..._args: unknown[]) => ({
+	mutateAsync: vi.fn(),
+	isPending: false,
+	variables: undefined,
+}))
+const updateMeetingDocumentFeeMock = vi.fn((..._args: unknown[]) => ({
+	mutateAsync: vi.fn(),
+	isPending: false,
+	variables: undefined,
+}))
+
 describe("SessionDocumentsPanel document cards", () => {
 	it("shows the ENP fee editor with a Save button before payment", () => {
 		render(
@@ -180,6 +193,43 @@ describe("SessionDocumentsPanel document cards", () => {
 		expect(screen.getByRole("button", { name: "Save" })).toBeDisabled()
 		expect(screen.getByText(/Saved:/)).toBeInTheDocument()
 	})
+
+	it("saves edited remarks with a charged notarial fee", async () => {
+		const updateFee = vi.fn().mockResolvedValue({
+			...attachment,
+			feeRemarks: "First line\nSecond line",
+		})
+		updateMeetingDocumentFeeMock.mockReturnValue({
+			mutateAsync: updateFee,
+			isPending: false,
+			variables: undefined,
+		} as never)
+		renderMeetingDocuments(unpaidStatus)
+		fireEvent.change(screen.getByLabelText("Remarks"), {
+			target: { value: "First line\nSecond line" },
+		})
+		fireEvent.click(screen.getByRole("button", { name: "Save" }))
+		await waitFor(() =>
+			expect(updateFee).toHaveBeenCalledWith({
+				fileObjectId: "file-1",
+				feePhp: 230,
+				feeRemarks: "First line\nSecond line",
+			})
+		)
+	})
+
+	function renderMeetingDocuments(status: MeetingPaymentStatus) {
+		return render(
+			<SessionDocumentsPanel
+				appointmentId="apt-1"
+				isEnp
+				isClient={false}
+				paymentStatus={status}
+				documentSigning={documentSigning}
+				documentPlotting={documentPlotting}
+			/>
+		)
+	}
 
 	it("does not show per-document fee text or the ENP fee editor after payment", () => {
 		render(

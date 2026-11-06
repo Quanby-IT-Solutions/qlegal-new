@@ -61,7 +61,6 @@ import { useAppointmentQuery } from "@/features/appointments/api/appointments.ho
 import { DocumentPasswordCopy } from "@/features/appointments/components/document-password-copy"
 import { FeeRemarksField } from "@/features/appointments/components/external-paid-quote-statement"
 import { canUploadMeetingDocuments } from "@/features/appointments/lib/consultation-meeting-access"
-import { resolveExtensionDisplayUnit } from "@/features/appointments/lib/meeting-extension-copy"
 import {
 	canDownloadSessionChargesReceipt,
 	lineItemsFromAttachments,
@@ -69,6 +68,7 @@ import {
 	type SessionChargesExportInput,
 } from "@/features/appointments/lib/export-session-charges"
 import { formatMeetingDocumentType } from "@/features/appointments/lib/meeting-document-types"
+import { resolveExtensionDisplayUnit } from "@/features/appointments/lib/meeting-extension-copy"
 import {
 	downloadNotarizedPdfFromApiUrl,
 	fetchNotarizedPdfBlob,
@@ -173,8 +173,10 @@ function InitiateAllSigningDialog({
 	onOpenChange,
 	documents,
 	feeDrafts,
+	remarksDrafts,
 	feeErrors,
 	onFeeChange,
+	onRemarksChange,
 	isSubmitting,
 	progress,
 	onConfirm,
@@ -183,8 +185,10 @@ function InitiateAllSigningDialog({
 	onOpenChange: (open: boolean) => void
 	documents: { fileObjectId: string; displayName: string }[]
 	feeDrafts: Record<string, string>
+	remarksDrafts: Record<string, string>
 	feeErrors: Record<string, string | undefined>
 	onFeeChange: (fileObjectId: string, value: string) => void
+	onRemarksChange: (fileObjectId: string, value: string) => void
 	isSubmitting: boolean
 	progress: { current: number; total: number; name: string } | null
 	onConfirm: () => void
@@ -221,6 +225,13 @@ function InitiateAllSigningDialog({
 									value={feeDrafts[doc.fileObjectId] ?? ""}
 									onChange={event => onFeeChange(doc.fileObjectId, event.target.value)}
 									placeholder="Fee (PHP)"
+									disabled={isSubmitting}
+								/>
+								<FeeRemarksField
+									id={`initiate-all-remarks-${doc.fileObjectId}`}
+									value={remarksDrafts[doc.fileObjectId] ?? ""}
+									onChange={value => onRemarksChange(doc.fileObjectId, value)}
+									required={parseFeePhpInput(feeDrafts[doc.fileObjectId] ?? "") === 0}
 									disabled={isSubmitting}
 								/>
 								{feeErrors[doc.fileObjectId] ? (
@@ -710,7 +721,8 @@ function DocumentInstrumentCard({
 	const draftFeePhp = parseFeePhpInput(feeDraft)
 	const remarksDirty = feeRemarksDraft.trim() !== (attachment.feeRemarks ?? "").trim()
 	const feeIsDirty =
-		(draftFeePhp !== null && draftFeePhp !== savedFeePhp) || (draftFeePhp === 0 && remarksDirty)
+		(draftFeePhp !== null && draftFeePhp !== savedFeePhp) ||
+		(remarksDirty && (draftFeePhp !== null || savedFeePhp !== null))
 
 	React.useEffect(() => {
 		setFeeDraft(feeDraftFromFeePhp(attachment.feePhp))
@@ -762,7 +774,7 @@ function DocumentInstrumentCard({
 			setFeeInputError(FEE_REMARKS_REQUIRED_MESSAGE)
 			return
 		}
-		await submitCreateProject(feePhp, feePhp === 0 ? feeRemarksDraft.trim() : undefined)
+		await submitCreateProject(feePhp, feeRemarksDraft.trim())
 	}
 
 	async function saveDocumentFee() {
@@ -780,7 +792,7 @@ function DocumentInstrumentCard({
 			await updateFee.mutateAsync({
 				fileObjectId: attachment.fileObjectId,
 				feePhp,
-				...(feePhp === 0 ? { feeRemarks: feeRemarksDraft.trim() } : {}),
+				feeRemarks: feeRemarksDraft.trim(),
 			})
 			toast.success("Notarization fee updated.")
 		} catch (e) {
@@ -942,18 +954,16 @@ function DocumentInstrumentCard({
 									{isUpdatingFeeThis ? "Saving…" : "Save"}
 								</Button>
 							</div>
-							{draftFeePhp === 0 ? (
-								<FeeRemarksField
-									id={`fee-remarks-${attachment.fileObjectId}`}
-									value={feeRemarksDraft}
-									onChange={value => {
-										setFeeRemarksDraft(value)
-										setFeeDraftError(null)
-									}}
-									required
-									disabled={isUpdatingFeeThis}
-								/>
-							) : null}
+							<FeeRemarksField
+								id={`fee-remarks-${attachment.fileObjectId}`}
+								value={feeRemarksDraft}
+								onChange={value => {
+									setFeeRemarksDraft(value)
+									setFeeDraftError(null)
+								}}
+								required={draftFeePhp === 0}
+								disabled={isUpdatingFeeThis}
+							/>
 							{feeDraftError ? (
 								<p className="text-destructive text-xs" role="alert">
 									{feeDraftError}
@@ -961,7 +971,7 @@ function DocumentInstrumentCard({
 							) : savedFeePhp !== null ? (
 								<p className="text-muted-foreground text-[0.6875rem]">
 									Saved: {formatFeePhp(savedFeePhp)}
-									{savedFeePhp === 0 && attachment.feeRemarks ? ` · ${attachment.feeRemarks}` : ""}
+									{attachment.feeRemarks ? ` · ${attachment.feeRemarks}` : ""}
 								</p>
 							) : null}
 						</div>
@@ -1633,13 +1643,13 @@ export function SessionDocumentsPanel({
 
 		for (const att of pendingInitiationDocs) {
 			const raw = (initiateAllFees[att.fileObjectId] ?? "").trim()
+			const feeRemarks = (initiateAllRemarks[att.fileObjectId] ?? "").trim()
 			const feePhp = parseFeePhpInput(raw)
 			if (feePhp === null) {
 				errors[att.fileObjectId] = "Enter a fee of zero or greater (PHP)."
 				continue
 			}
 			if (feePhp === 0) {
-				const feeRemarks = (initiateAllRemarks[att.fileObjectId] ?? "").trim()
 				if (!feeRemarks) {
 					errors[att.fileObjectId] = FEE_REMARKS_REQUIRED_MESSAGE
 					continue
@@ -1647,7 +1657,7 @@ export function SessionDocumentsPanel({
 				docs.push({ fileObjectId: att.fileObjectId, feePhp, feeRemarks })
 				continue
 			}
-			docs.push({ fileObjectId: att.fileObjectId, feePhp })
+			docs.push({ fileObjectId: att.fileObjectId, feePhp, ...(feeRemarks ? { feeRemarks } : {}) })
 		}
 
 		if (Object.keys(errors).length > 0) {
@@ -2019,9 +2029,14 @@ export function SessionDocumentsPanel({
 				}}
 				documents={pendingInitiationDialogDocs}
 				feeDrafts={initiateAllFees}
+				remarksDrafts={initiateAllRemarks}
 				feeErrors={initiateAllFeeErrors}
 				onFeeChange={(fileObjectId, value) => {
 					setInitiateAllFees(prev => ({ ...prev, [fileObjectId]: value }))
+					setInitiateAllFeeErrors(prev => ({ ...prev, [fileObjectId]: undefined }))
+				}}
+				onRemarksChange={(fileObjectId, value) => {
+					setInitiateAllRemarks(prev => ({ ...prev, [fileObjectId]: value }))
 					setInitiateAllFeeErrors(prev => ({ ...prev, [fileObjectId]: undefined }))
 				}}
 				isSubmitting={isInitiatingAll}

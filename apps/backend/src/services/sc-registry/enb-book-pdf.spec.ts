@@ -68,8 +68,12 @@ describe("joinEnpRemarks", () => {
 		)
 	})
 
-	it("does not invent a remark for a paid row", () => {
-		expect(joinEnpRemarks("-", 110, "Re-notarization after the notary's own error")).toBe("-")
+	it("keeps a charged or free remark regardless of fee amount", () => {
+		for (const feePhp of [110, 0]) {
+			expect(joinEnpRemarks("-", feePhp, "Collected at the office\nAfter reviewing the copy")).toBe(
+				"Collected at the office\nAfter reviewing the copy"
+			)
+		}
 	})
 })
 

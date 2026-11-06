@@ -387,15 +387,13 @@ export function UploadDocumentModal({
 								}}
 								aria-invalid={feesError ? true : undefined}
 							/>
-							{parsedFee === 0 ? (
-								<FeeRemarksField
-									id="meeting-doc-fee-remarks"
-									value={feeRemarks}
-									onChange={setFeeRemarks}
-									required
-									disabled={isSubmitting}
-								/>
-							) : null}
+							<FeeRemarksField
+								id="meeting-doc-fee-remarks"
+								value={feeRemarks}
+								onChange={setFeeRemarks}
+								required={parsedFee === 0}
+								disabled={isSubmitting}
+							/>
 							{feesError ? (
 								<p className="text-destructive text-xs" role="alert">
 									{feesError}
