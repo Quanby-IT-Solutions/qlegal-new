@@ -98,6 +98,65 @@ export function validConfirmedCancellationReason(
 	return (reason ?? "").trim() === expected
 }
 
+/**
+ * Existing IEN / quicksign / ENP-list cancels still submit ENP_CANCEL_REASON_OPTIONS.
+ * Accept only when the text matches that preset's label (or nonblank Other), the same
+ * rule `resolveAppointmentCancelReason` used before the request-detail triad.
+ */
+export function validLegacyEnpCancellationReason(
+	reasonCode: string | undefined,
+	reason: string | undefined
+): boolean {
+	const expected = resolveAppointmentCancelReason(
+		reasonCode ?? "",
+		reason ?? "",
+		ENP_CANCEL_REASON_OPTIONS
+	)
+	if (!expected) return false
+	return (reason ?? "").trim() === expected
+}
+
+/**
+ * Request-detail confirmation requires the three-choice payload.
+ * Authorized ENP callers may also send a legacy preset that still normalizes to itself.
+ */
+export function validAppointmentCancellationReason(
+	reasonCode: string | undefined,
+	reason: string | undefined,
+	actor: "client" | "enp"
+): boolean {
+	if (validConfirmedCancellationReason(reasonCode, reason, actor)) return true
+	return actor === "enp" && validLegacyEnpCancellationReason(reasonCode, reason)
+}
+
+const PRESET_CANCEL_REASON_LABELS = new Set<string>(
+	[
+		...CLIENT_CANCEL_REASON_OPTIONS,
+		...ENP_CANCEL_REASON_OPTIONS,
+		...ENP_DECLINE_REASON_OPTIONS,
+		...CONFIRM_CANCEL_REASON_OPTIONS,
+	]
+		.filter(option => option.value !== APPOINTMENT_CANCEL_REASON_OTHER)
+		.map(option => option.label)
+)
+
+/**
+ * The "Other — explanation" caption is only for a real free-text Other.
+ * Legacy preset labels and the standardized Expensive / schedule sentences are not generic Other.
+ */
+export function showsGenericOtherCancellationNote(
+	cancelReasonCode: string | null | undefined,
+	declineReason: string | null | undefined
+): boolean {
+	const code = cancelReasonCode?.trim() ?? ""
+	if (!code || code !== APPOINTMENT_CANCEL_REASON_OTHER) return false
+	const text = declineReason?.trim() ?? ""
+	if (!text) return false
+	if (PRESET_CANCEL_REASON_LABELS.has(text)) return false
+	if (text === "Expensive" || text.startsWith("Conflict of Time / Schedule")) return false
+	return true
+}
+
 /** Resolves the stored/submitted reason string from a preset or custom “Other” text. */
 export function resolveAppointmentCancelReason(
 	selectedValue: string,
@@ -169,11 +228,20 @@ export function resolveCancelReasonCodeFromStored(input: {
 }
 
 export function labelForCancelReasonCode(code: string, cancelledBy: "client" | "enp"): string {
-	const confirm = CONFIRM_CANCEL_REASON_OPTIONS.find(opt => opt.value === code)
-	if (confirm) return confirm.label
+	const trimmed = code.trim()
 	const options = cancelledBy === "enp" ? ENP_CANCEL_REASON_OPTIONS : CLIENT_CANCEL_REASON_OPTIONS
-	const match = options.find(opt => opt.value === code)
-	if (match) return match.label
-	if (code === APPOINTMENT_CANCEL_REASON_OTHER) return "Other"
-	return code
+	const legacy = options.find(opt => opt.value === trimmed)
+	// Legacy-only presets keep their own labels. Never relabel them as generic Other.
+	if (
+		legacy &&
+		legacy.value !== APPOINTMENT_CANCEL_REASON_OTHER &&
+		legacy.value !== "schedule_conflict"
+	) {
+		return legacy.label
+	}
+	const confirm = CONFIRM_CANCEL_REASON_OPTIONS.find(opt => opt.value === trimmed)
+	if (confirm) return confirm.label
+	if (legacy) return legacy.label
+	if (trimmed === APPOINTMENT_CANCEL_REASON_OTHER) return "Other"
+	return trimmed
 }

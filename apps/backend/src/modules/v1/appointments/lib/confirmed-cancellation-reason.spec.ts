@@ -1,6 +1,10 @@
 import {
 	confirmedScheduleConflictReason,
+	ENP_CANCEL_REASON_OPTIONS,
+	labelForCancelReasonCode,
 	normalizePersistedCancelReasonCode,
+	showsGenericOtherCancellationNote,
+	validAppointmentCancellationReason,
 	validConfirmedCancellationReason,
 } from "@repo/contracts"
 
@@ -44,6 +48,22 @@ describe("confirmed cancellation reason (service gate)", () => {
 		expect(normalizePersistedCancelReasonCode("expensive", "enp")).toBe("expensive")
 		expect(normalizePersistedCancelReasonCode("personal_emergency", "enp")).toBe(
 			"personal_emergency"
+		)
+	})
+
+	it("accepts legacy ENP preset codes and does not render them as generic Other", () => {
+		for (const option of ENP_CANCEL_REASON_OPTIONS) {
+			if (option.value === "other") continue
+			expect(validAppointmentCancellationReason(option.value, option.label, "enp")).toBe(true)
+			expect(normalizePersistedCancelReasonCode(option.value, "enp")).toBe(option.value)
+			expect(labelForCancelReasonCode(option.value, "enp")).not.toBe("Other")
+			expect(showsGenericOtherCancellationNote(option.value, option.label)).toBe(false)
+		}
+		expect(
+			validConfirmedCancellationReason("client_unresponsive", "Client unresponsive", "enp")
+		).toBe(false)
+		expect(validAppointmentCancellationReason("change_of_plans", "Change of plans", "client")).toBe(
+			false
 		)
 	})
 })

@@ -14,7 +14,10 @@ import {
 	resolveAppointmentCancelReason,
 	resolveCancelReasonCodeFromStored,
 	resolveConfirmedCancellationReason,
+	showsGenericOtherCancellationNote,
+	validAppointmentCancellationReason,
 	validConfirmedCancellationReason,
+	validLegacyEnpCancellationReason,
 } from "./appointment-cancel-reasons.js"
 
 describe("CLIENT_NO_SHOW_CANCEL_REASON", () => {
@@ -205,6 +208,22 @@ describe("labelForCancelReasonCode", () => {
 			"custom_analytics_code"
 		)
 	})
+
+	it("does not relabel legacy ENP presets as generic Other", () => {
+		for (const option of ENP_CANCEL_REASON_OPTIONS) {
+			if (option.value === "other") continue
+			expect(labelForCancelReasonCode(option.value, "enp")).not.toBe("Other")
+			expect(showsGenericOtherCancellationNote(option.value, option.label)).toBe(false)
+		}
+		expect(labelForCancelReasonCode("client_unresponsive", "enp")).toBe("Client unresponsive")
+		expect(labelForCancelReasonCode("cannot_notarize", "enp")).toBe(
+			"Cannot notarize this instrument"
+		)
+		expect(labelForCancelReasonCode("incomplete_documents", "enp")).toBe("Incomplete documents")
+		expect(labelForCancelReasonCode("personal_emergency", "enp")).toBe("Personal emergency")
+		expect(showsGenericOtherCancellationNote("other", "Client unresponsive")).toBe(false)
+		expect(showsGenericOtherCancellationNote("other", "Need to travel")).toBe(true)
+	})
 })
 
 describe("CONFIRM_CANCEL_REASON_OPTIONS", () => {
@@ -254,6 +273,53 @@ describe("validConfirmedCancellationReason", () => {
 		expect(validConfirmedCancellationReason("change_of_plans", "Change of plans", "client")).toBe(
 			false
 		)
+	})
+})
+
+describe("validAppointmentCancellationReason", () => {
+	it("accepts authorized legacy ENP presets and persists their codes", () => {
+		for (const option of ENP_CANCEL_REASON_OPTIONS) {
+			const reason = option.value === "other" ? "Need to travel" : option.label
+			expect(validLegacyEnpCancellationReason(option.value, reason)).toBe(true)
+			expect(validAppointmentCancellationReason(option.value, reason, "enp")).toBe(true)
+			expect(normalizePersistedCancelReasonCode(option.value, "enp")).toBe(option.value)
+			expect(labelForCancelReasonCode(option.value, "enp")).not.toBe(
+				option.value === "other" ? "Client unresponsive" : "Other"
+			)
+		}
+	})
+
+	it("keeps the request-detail triad and rejects legacy client or mismatched ENP payloads", () => {
+		expect(validAppointmentCancellationReason("expensive", "Expensive", "client")).toBe(true)
+		expect(validAppointmentCancellationReason("expensive", "Expensive", "enp")).toBe(true)
+		expect(
+			validAppointmentCancellationReason(
+				"schedule_conflict",
+				confirmedScheduleConflictReason("enp"),
+				"enp"
+			)
+		).toBe(true)
+		expect(validAppointmentCancellationReason("other", "  ", "client")).toBe(false)
+		expect(validAppointmentCancellationReason("other", "  ", "enp")).toBe(false)
+		expect(validAppointmentCancellationReason("change_of_plans", "Change of plans", "client")).toBe(
+			false
+		)
+		expect(
+			validAppointmentCancellationReason(
+				"cannot_notarize",
+				"Cannot notarize this instrument",
+				"client"
+			)
+		).toBe(false)
+		expect(validLegacyEnpCancellationReason("client_unresponsive", "Schedule conflict")).toBe(false)
+		expect(validAppointmentCancellationReason("made_up", "Schedule conflict", "enp")).toBe(false)
+		expect(
+			validAppointmentCancellationReason(
+				"schedule_conflict",
+				confirmedScheduleConflictReason("client"),
+				"enp"
+			)
+		).toBe(false)
 	})
 })
 

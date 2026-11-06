@@ -873,7 +873,10 @@ export {
 	resolveAppointmentCancelReason,
 	resolveCancelReasonCodeFromStored,
 	resolveConfirmedCancellationReason,
+	showsGenericOtherCancellationNote,
+	validAppointmentCancellationReason,
 	validConfirmedCancellationReason,
+	validLegacyEnpCancellationReason,
 } from "./modules/v1/appointments/appointment-cancel-reasons.js"
 export type {
 	ClientCancelReasonCode,

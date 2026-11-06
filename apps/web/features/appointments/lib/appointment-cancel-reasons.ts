@@ -13,5 +13,8 @@ export {
 	normalizePersistedCancelReasonCode,
 	resolveAppointmentCancelReason,
 	resolveConfirmedCancellationReason,
+	showsGenericOtherCancellationNote,
+	validAppointmentCancellationReason,
 	validConfirmedCancellationReason,
+	validLegacyEnpCancellationReason,
 } from "@repo/contracts"

@@ -44,8 +44,8 @@ import {
 	sessionUsesVideoMeeting,
 	syncEnpScheduledAtFromNonEnpSigners,
 	TOKEN_PHP_PER_TOKEN,
+	validAppointmentCancellationReason,
 	validateSessionSignerSlotsForReschedule,
-	validConfirmedCancellationReason,
 	WAIVED_FEE_PLATFORM_BALANCE_MESSAGE,
 	type AcceptBookingQuote,
 	type Appointment,
@@ -5000,7 +5000,7 @@ export class AppointmentsService {
 		}
 
 		const actor = isEnp ? "enp" : "client"
-		if (!validConfirmedCancellationReason(input.reasonCode, input.reason, actor)) {
+		if (!validAppointmentCancellationReason(input.reasonCode, input.reason, actor)) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Select Expensive, Conflict of Time / Schedule, or Other with an explanation",
 			})
