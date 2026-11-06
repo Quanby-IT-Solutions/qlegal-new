@@ -4281,6 +4281,9 @@ export const quicksignProjects = createTable(
 			.references(() => fileObjects.id, { onDelete: "restrict" }),
 		title: t.text("title").notNull(),
 		description: t.text("description"),
+		/** Cancellation audit for zero-fee IEN sessions before an appointment exists. */
+		cancelReason: t.text("cancel_reason"),
+		cancelReasonCode: t.text("cancel_reason_code"),
 		status: t
 			.text("status")
 			.notNull()
