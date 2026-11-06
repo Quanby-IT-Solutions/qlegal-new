@@ -35,6 +35,9 @@ void main() {
 
   test('CONDEV19-T02 — each prompt still says what the permission is for', () {
     expect(usage['NSCameraUsageDescription'], contains('government ID'));
+    // MQA-13 L (iOS, 2026-11-06): the first time the camera is asked for is on Scan, so
+    // the prompt has to say it scans QR codes, not only ID photos and session video.
+    expect(usage['NSCameraUsageDescription'], contains('QR codes'));
     expect(usage['NSFaceIDUsageDescription'], contains('unlock'));
     expect(
       usage['NSMicrophoneUsageDescription'],

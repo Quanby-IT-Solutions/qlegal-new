@@ -71,7 +71,7 @@
 		</dict>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>Your camera is used to photograph your government ID and face for identity checks, and to show your video during live notarial sessions with your notary.</string>
+	<string>Your camera is used to scan QR codes from your notary or on a notarized document, to photograph your government ID and face for identity checks, and to show your video during live notarial sessions with your notary.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Face ID is used to unlock the app, so you do not have to type your password each time.</string>
 	<key>NSMicrophoneUsageDescription</key>
