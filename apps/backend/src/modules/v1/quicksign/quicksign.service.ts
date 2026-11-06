@@ -100,6 +100,7 @@ import { ensureIenWitnessMeetingSignatureRequest } from "../sessions/lib/is-ien-
 import { MeetingSignersService } from "../sessions/meeting-signers.service"
 import { SessionsService } from "../sessions/sessions.service"
 import { TokensService } from "../tokens/tokens.service"
+import { isAppointmentTerminalForIenResume } from "../appointments/lib/ien-session-cancel-guards"
 import { completePreSignedDocumentSigning } from "./lib/complete-pre-signed-document-signing"
 import {
 	ensureReviewFileQuicksignLink,
@@ -1202,6 +1203,8 @@ export class QuicksignService {
 		apt: InPersonAppointmentSnapshot
 	): Promise<boolean> {
 		if (row.completedAt) return false
+		if (row.status === "cancelled") return false
+		if (isAppointmentTerminalForIenResume(apt.status)) return false
 
 		const sessionWrappedUp = apt.enbSigningStatus === "completed" || apt.status === "ended"
 
@@ -1328,6 +1331,23 @@ export class QuicksignService {
 			this.loadEnpRow(ctx.userId),
 			this.loadProjectDocumentTypes(id),
 		])
+		if (row.status === "cancelled") {
+			throw new ORPCError("CONFLICT", {
+				message: "This in-person session was cancelled",
+			})
+		}
+		if (row.appointmentId) {
+			const [apt] = await db
+				.select({ status: appointments.status })
+				.from(appointments)
+				.where(eq(appointments.id, row.appointmentId))
+				.limit(1)
+			if (isAppointmentTerminalForIenResume(apt?.status)) {
+				throw new ORPCError("CONFLICT", {
+					message: "This in-person session was cancelled",
+				})
+			}
+		}
 		await this.notarizedArchive.isPreSignedQuicksignProject(id)
 		let signingComplete = row.status === "completed"
 		let registrySynced = false
