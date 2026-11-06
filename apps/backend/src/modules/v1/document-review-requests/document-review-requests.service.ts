@@ -5,7 +5,6 @@ import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or } from "
 
 import {
 	additionalPartyInvitesFromSigningDetails,
-	alignSlotsWithParticipants,
 	applyQuotePartySigningStatuses,
 	applyReplacementSignerStatuses,
 	CONSULTATION_DEFAULT_DURATION_MINUTES,
@@ -3558,9 +3557,10 @@ export class DocumentReviewRequestsService {
 	}
 
 	/**
-	 * Re-seating a sent quote gives it ENP + client + one seat per participant. Reject a save that
-	 * would leave a hybrid notarization below the minimum signer count sendQuote enforces.
-	 * Consultations and quotes with only pre-signed lines are not re-seated, so they pass.
+	 * Reject a sent-quote participant save that would leave the session aggregate below the hybrid
+	 * minimum. The aggregate is the quoted document lists plus any remaining guests, the same seats
+	 * `resolveQuotedSessionSignerSeats` uses for send and re-seat. Consultations and quotes with
+	 * only pre-signed lines are not re-seated, so they pass.
 	 */
 	private async assertRealignedQuoteKeepsHybridMinimum(
 		row: typeof documentReviewRequests.$inferSelect,
@@ -3569,15 +3569,40 @@ export class DocumentReviewRequestsService {
 		const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
 		if (isConsultation) return
 		const files = await db
-			.select({ signingMode: documentReviewRequestFiles.signingMode })
+			.select({
+				signingMode: documentReviewRequestFiles.signingMode,
+				slots: documentReviewRequestFiles.sessionSignerSlots,
+				roles: documentReviewRequestFiles.sessionSignerRoles,
+			})
 			.from(documentReviewRequestFiles)
 			.where(and(eq(documentReviewRequestFiles.reviewRequestId, row.id), activeReviewFileSql()))
-		if (files.length > 0 && files.every(f => f.signingMode === "pre_signed")) return
-		const seats = alignSlotsWithParticipants([], participants, new Date(0).toISOString()).length
+		const anyLive = files.some(file => file.signingMode !== "pre_signed")
+		if (files.length > 0 && !anyLive) return
+		const fallback = (row.quoteScheduledAt ?? new Date()).toISOString()
+		const seats = resolveQuotedSessionSignerSeats({
+			lines:
+				files.length > 0
+					? files.map(file => ({
+							signingMode: file.signingMode === "pre_signed" ? "pre_signed" : "live",
+							sessionSignerSlots: file.slots ?? [],
+							sessionSignerRoles: file.roles ?? undefined,
+							expectedSessionSignerCount: file.slots?.length,
+						}))
+					: [
+							{
+								signingMode: "live" as const,
+								sessionSignerSlots: row.sessionSignerSlots ?? [],
+								sessionSignerRoles: row.sessionSignerRoles ?? undefined,
+							},
+						],
+			participants,
+			fallbackScheduledAt: fallback,
+			includeHybridParticipants: anyLive || files.length === 0,
+		})
 		const error = hybridQuoteSignerError({
 			sessionMode: row.sessionMode,
 			isConsultation,
-			signerCount: seats,
+			signerCount: seats.roles.length,
 		})
 		if (error) {
 			throw new ORPCError("BAD_REQUEST", {
