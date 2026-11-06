@@ -1,6 +1,9 @@
 import type { DocumentReviewQuicksignQueue, QuicksignProject, SigningMode } from "@repo/contracts"
 
-import { loadReviewQuicksignBootstrap } from "@/features/document-review/lib/review-quicksign-bootstrap"
+import {
+	clearReviewQuicksignBootstrap,
+	loadReviewQuicksignBootstrap,
+} from "@/features/document-review/lib/review-quicksign-bootstrap"
 
 import {
 	createInitialQuickSignState,
@@ -265,7 +268,11 @@ export function primeQuicksignProjectResume(
 	options?: { ienFromReview?: boolean }
 ): void {
 	if (typeof window === "undefined" || !projectId.trim()) return
-	const existing = loadPersistedQuicksignSession()
+	const persisted = loadPersistedQuicksignSession()
+	// Never carry a different (possibly cancelled) project's wizard state into this Resume.
+	const existing = persisted?.projectId === projectId ? persisted : null
+	const bootstrap = loadReviewQuicksignBootstrap()
+	if (bootstrap && bootstrap.quicksignProjectId !== projectId) clearReviewQuicksignBootstrap()
 	try {
 		sessionStorage.setItem(
 			STORAGE_KEY,

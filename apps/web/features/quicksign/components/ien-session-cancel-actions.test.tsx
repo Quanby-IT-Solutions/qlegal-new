@@ -78,7 +78,8 @@ describe("IEN session Cancel actions", () => {
 			/>
 		)
 		await user.click(screen.getByRole("button", { name: "Cancel" }))
-		expect(screen.getByRole("heading", { name: /Cancel appointment/ })).toBeInTheDocument()
+		expect(screen.getByRole("heading", { name: "Cancel IEN session" })).toBeInTheDocument()
+		expect(screen.queryByText(/saved as a credit/i)).not.toBeInTheDocument()
 	})
 
 	it("hides Cancel for unrelated users", () => {

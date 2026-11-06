@@ -101,6 +101,7 @@ import { ensureIenWitnessMeetingSignatureRequest } from "../sessions/lib/is-ien-
 import { MeetingSignersService } from "../sessions/meeting-signers.service"
 import { SessionsService } from "../sessions/sessions.service"
 import { TokensService } from "../tokens/tokens.service"
+import { cancelIenReviewRequestsForProjects } from "./lib/cancel-ien-review-requests"
 import { completePreSignedDocumentSigning } from "./lib/complete-pre-signed-document-signing"
 import {
 	ensureReviewFileQuicksignLink,
@@ -1346,6 +1347,7 @@ export class QuicksignService {
 				updatedAt: now,
 			})
 			.where(eq(quicksignProjects.id, row.id))
+		await cancelIenReviewRequestsForProjects([row.id], { reason: reason?.reason, now })
 		await db
 			.update(documentReviewRequestFiles)
 			.set({ quicksignProjectId: null })
