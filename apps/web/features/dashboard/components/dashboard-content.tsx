@@ -69,7 +69,6 @@ function ClientDashboard({ profile }: { profile: UserProfile }) {
 
 	return (
 		<div className="space-y-8">
-			<EnpCommissionCertificateNoticeDialog profile={profile} />
 			<MaintenanceNoticesBanner
 				notices={(maintenanceQ.data as MaintenanceWindow[] | undefined) ?? []}
 			/>
@@ -187,9 +186,15 @@ export function DashboardContent({ initialProfile }: { initialProfile: UserProfi
 		return null
 	}
 
-	if (profile.role === "enp") {
-		return <EnpDashboard profile={profile} />
-	}
-
-	return <ClientDashboard profile={profile} />
+	return (
+		<>
+			{/* The notice is account-badge gated and must also reach ENP-role applicants. */}
+			<EnpCommissionCertificateNoticeDialog profile={profile} />
+			{profile.role === "enp" ? (
+				<EnpDashboard profile={profile} />
+			) : (
+				<ClientDashboard profile={profile} />
+			)}
+		</>
+	)
 }
