@@ -16,25 +16,20 @@ import {
 	DialogTitle,
 } from "@/core/components/ui/dialog"
 import { useDismissEnpCommissionCertificateNoticeMutation } from "@/features/enp-commission-certificate/api/enp-commission-certificate.hooks"
+import { isLawyerAccount } from "@/features/profile/lib/account-role-badge"
 
 export function EnpCommissionCertificateNoticeDialog({ profile }: { profile: UserProfile }) {
 	const router = useRouter()
 	const dismiss = useDismissEnpCommissionCertificateNoticeMutation()
 	const [open, setOpen] = React.useState(true)
 	const certificate = profile.enpCommissionCertificate
-	// Existing ENPs created before the commission-certificate upload flow do not
-	// have a fileObjectId. Legacy certified status, certificate id, or an already
-	// issued NPN + commission term are proof a certificate was already accepted.
-	const hasExistingCommissionCertificate =
-		certificate?.status === "approved" ||
-		Boolean(certificate?.fileObjectId) ||
-		profile.certificateStatus === "active" ||
-		Boolean(profile.certificateId) ||
-		(Boolean(profile.commissionNumber?.trim()) && Boolean(profile.commissionExpiry))
+	// This notice is for accounts that have not submitted a certificate through
+	// the current upload flow. Legacy commission fields do not dismiss it.
+	const hasUploadedCommissionCertificate = Boolean(certificate?.fileObjectId)
 
 	if (
-		profile.accountRoleBadge !== "lawyer" ||
-		hasExistingCommissionCertificate ||
+		!isLawyerAccount(profile) ||
+		hasUploadedCommissionCertificate ||
 		certificate?.noticeDismissedAt
 	) {
 		return null
@@ -76,11 +71,18 @@ export function EnpCommissionCertificateNoticeDialog({ profile }: { profile: Use
 				</div>
 				<DialogFooter className="sm:flex-row sm:justify-end">
 					<Button
+						variant="ghost"
+						disabled={dismiss.isPending}
+						onClick={() => dismissAnd(() => undefined)}
+					>
+						{dismiss.isPending ? "Saving…" : "I don't have one yet"}
+					</Button>
+					<Button
 						variant="outline"
 						disabled={dismiss.isPending}
 						onClick={() => dismissAnd(() => undefined)}
 					>
-						{dismiss.isPending ? "Saving…" : "Upload later"}
+						{dismiss.isPending ? "Saving…" : "Skip for now"}
 					</Button>
 					<Button
 						disabled={dismiss.isPending}

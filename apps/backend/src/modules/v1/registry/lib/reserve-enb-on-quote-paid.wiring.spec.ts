@@ -45,6 +45,15 @@ describe("reserve ENB on quote paid wiring", () => {
 		expect(source).toMatch(/row\.status === "in_session" \|\| row\.status === "confirmed"/)
 	})
 
+	it("cancel and reserve read IEN review-file eDST when the payment shell has no meeting docs", () => {
+		const reserveSource = readFileSync(join(__dirname, "./reserve-enb-on-quote-paid.ts"), "utf8")
+		const registrySource = readFileSync(join(__dirname, "../registry.service.ts"), "utf8")
+		expect(reserveSource).toContain("loadNotarizationDocsForAppointment")
+		expect(reserveSource).toContain("quoteAppointmentId")
+		expect(reserveSource).toContain("approvedAppointmentId")
+		expect(registrySource).toContain("loadNotarizationDocsForAppointment")
+	})
+
 	it("eDST save only allocates when a quote-time lock is missing", () => {
 		const source = readFileSync(
 			join(__dirname, "../../appointments/lib/appointment-edst-documents.ts"),

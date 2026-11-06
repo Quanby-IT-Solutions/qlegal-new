@@ -1,5 +1,5 @@
 import { Logger } from "@nestjs/common"
-import { and, asc, eq, like, or } from "drizzle-orm"
+import { and, asc, eq, isNull, like, or } from "drizzle-orm"
 
 import {
 	appointmentDocuments,
@@ -22,6 +22,64 @@ const MEETING_FILE_DEDUPE_PREFIX = "qlegal-file:"
 const log = new Logger("ReserveEnbOnQuotePaid")
 
 type EntryExecutor = Pick<typeof db, "select" | "execute" | "update" | "insert">
+
+/** Meeting copies when present; IEN payment shells fall back to linked review files. */
+export type NotarizationDocForEnb = {
+	fileObjectId: string
+	displayName: string | null
+	documentType: string | null
+	notarizationType: string | null
+	edstEntryNumber: string | null
+	createdAt: Date
+}
+
+/**
+ * Paid IEN quote shells intentionally have no appointment_documents rows — eDST / Doc Nos
+ * live on document_review_request_files. REN meetings use appointment_documents copies.
+ */
+export async function loadNotarizationDocsForAppointment(
+	appointmentId: string,
+	executor: EntryExecutor = db
+): Promise<NotarizationDocForEnb[]> {
+	const meetingDocs = await executor
+		.select({
+			fileObjectId: appointmentDocuments.fileObjectId,
+			displayName: appointmentDocuments.displayName,
+			documentType: appointmentDocuments.documentType,
+			notarizationType: appointmentDocuments.notarizationType,
+			edstEntryNumber: appointmentDocuments.edstEntryNumber,
+			createdAt: appointmentDocuments.createdAt,
+		})
+		.from(appointmentDocuments)
+		.where(eq(appointmentDocuments.appointmentId, appointmentId))
+		.orderBy(asc(appointmentDocuments.createdAt))
+	if (meetingDocs.length) return meetingDocs
+
+	return executor
+		.select({
+			fileObjectId: documentReviewRequestFiles.fileObjectId,
+			displayName: documentReviewRequestFiles.displayName,
+			documentType: documentReviewRequestFiles.documentType,
+			notarizationType: documentReviewRequestFiles.notarizationType,
+			edstEntryNumber: documentReviewRequestFiles.edstEntryNumber,
+			createdAt: documentReviewRequestFiles.createdAt,
+		})
+		.from(documentReviewRequestFiles)
+		.innerJoin(
+			documentReviewRequests,
+			eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
+		)
+		.where(
+			and(
+				or(
+					eq(documentReviewRequests.approvedAppointmentId, appointmentId),
+					eq(documentReviewRequests.quoteAppointmentId, appointmentId)
+				),
+				isNull(documentReviewRequestFiles.removedAt)
+			)
+		)
+		.orderBy(asc(documentReviewRequestFiles.sortOrder), asc(documentReviewRequestFiles.createdAt))
+}
 
 function actTypeFromNotarization(
 	notarizationType: string | null | undefined
@@ -140,19 +198,7 @@ export async function reserveEnbEntriesForPaidQuote(appointmentId: string): Prom
 	if (apt.status !== "confirmed" && apt.status !== "in_session") return 0
 	if ((apt.appointmentPurpose ?? "notarization") === "consultation") return 0
 
-	const docs = await db
-		.select({
-			fileObjectId: appointmentDocuments.fileObjectId,
-			displayName: appointmentDocuments.displayName,
-			documentType: appointmentDocuments.documentType,
-			notarizationType: appointmentDocuments.notarizationType,
-			edstEntryNumber: appointmentDocuments.edstEntryNumber,
-			createdAt: appointmentDocuments.createdAt,
-		})
-		.from(appointmentDocuments)
-		.where(eq(appointmentDocuments.appointmentId, appointmentId))
-		.orderBy(asc(appointmentDocuments.createdAt))
-
+	const docs = await loadNotarizationDocsForAppointment(appointmentId)
 	if (!docs.length) return 0
 
 	const referenceDate = apt.scheduledAt ?? new Date()

@@ -356,6 +356,38 @@ describe("DocumentReviewDetailPageContent", () => {
 		expect(screen.getByText(/Review details and EDST in View Details first/)).toBeVisible()
 	})
 
+	it("shows Cancel for the ENP on a paid IEN (quicksign) before Open IEN session", () => {
+		edstGate.documentReviewRequest = false
+		profileData = { id: "enp_123", role: "enp" }
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			sessionMode: "in_person",
+			approvedPath: "quicksign",
+			approvedAppointmentId: "apt_ien_shell",
+			activeQuicksignProjectId: "qs_1",
+			enpId: "enp_123",
+		}
+		appointmentData = {
+			id: "apt_ien_shell",
+			status: "confirmed",
+			sessionMode: "in_person",
+			enpId: "enp_123",
+			clientId: "client_123",
+			clientName: "Maya Cruz",
+			title: "Affidavit",
+			canRejoin: false,
+			canStart: true,
+		} as Appointment
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByRole("button", { name: "Cancel" })).toBeVisible()
+		expect(screen.getByRole("button", { name: "Open IEN session" })).toBeVisible()
+		expect(screen.queryByRole("link", { name: "Start meeting" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("link", { name: "Start REN" })).not.toBeInTheDocument()
+	})
+
 	it("keeps Start REN available when no eDST was added", () => {
 		profileData = { id: "enp_123", role: "enp" }
 		requestData = {
@@ -382,6 +414,24 @@ describe("DocumentReviewDetailPageContent", () => {
 
 	it("asks the ENP for eDST details on the upload after an IEN quote is paid", () => {
 		profileData = { id: "enp_123", role: "enp" }
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			sessionMode: "in_person",
+			approvedPath: "quicksign",
+			approvedAppointmentId: "apt_payment_shell",
+			enpId: "enp_123",
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		const card = screen.getByTestId("edst-details")
+		expect(card).toHaveAttribute("data-source", "documentReviewRequest")
+		expect(card).toHaveAttribute("data-id", "review_123")
+	})
+
+	it("shows the assigned secretary the same IEN eDST card", () => {
+		profileData = { id: "sec_1", role: "secretary" }
 		requestData = {
 			...requestFixture,
 			status: "approved",

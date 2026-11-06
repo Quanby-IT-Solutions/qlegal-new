@@ -28,6 +28,7 @@ import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
 import { SessionQuotationBreakdown } from "@/features/tokens/components/session-quotation-breakdown"
 import { buildClientQuoteQuotation } from "@/features/tokens/lib/client-quote-quotation"
+import { splitDisplayedNotarialFee } from "@/features/tokens/lib/quotation-edst"
 import { computeQuotationPesoPreview } from "@/features/tokens/lib/session-quotation-math"
 
 import { BookingQuotePaymentContent } from "./booking-quote-payment-content"
@@ -127,6 +128,11 @@ export function BookingQuoteReviewDialog({
 				enpRecordingRequested: liveAppointment.enpRecordingRequested,
 			})
 		: null
+	const quoteFees = splitDisplayedNotarialFee({
+		inclusiveFeePhp: quotation?.notarialFeePhp ?? quoteTotalPhp,
+		lines: quotedLines,
+		includeEdst: (liveAppointment?.appointmentPurpose ?? "notarization") === "notarization",
+	})
 	const quoteVatApplied = liveAppointment?.quoteVatApplied ?? false
 	const quotedClientTotalPhp = quotation
 		? computeQuotationPesoPreview({
@@ -278,7 +284,9 @@ export function BookingQuoteReviewDialog({
 							audience="client"
 							qreditLines={quotation.qreditLines}
 							qreditsConsumed={quotation.qreditsConsumed}
-							notarialFeePhp={quotation.notarialFeePhp}
+							notarialFeePhp={quoteFees.serviceFeePhp}
+							inclusiveNotarialFeePhp={quoteFees.inclusiveFeePhp}
+							edstFeePhp={quoteFees.edstFeePhp}
 							isEstimate={false}
 							isConsultation={quotation.isConsultation}
 							signerCountLabel={quotation.signerCountLabel}

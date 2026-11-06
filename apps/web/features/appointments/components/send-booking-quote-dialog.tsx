@@ -79,6 +79,7 @@ import {
 	useAppointmentQreditPreview,
 } from "@/features/tokens/components/enp-session-qredit-estimate"
 import { SessionQuotationBreakdown } from "@/features/tokens/components/session-quotation-breakdown"
+import { splitDisplayedNotarialFee } from "@/features/tokens/lib/quotation-edst"
 import { computeQuotationPesoPreview } from "@/features/tokens/lib/session-quotation-math"
 
 import {
@@ -359,10 +360,17 @@ export function SendBookingQuoteDialog({
 		)
 	}
 
+	const isConsultationQuote = (appointment?.appointmentPurpose ?? "notarization") === "consultation"
 	const totalPhp = lines.reduce((sum, line) => {
 		const feePhp = Number.parseInt(line.feePhp, 10)
 		return sum + (Number.isFinite(feePhp) && feePhp > 0 ? feePhp : 0)
 	}, 0)
+
+	const quoteFees = splitDisplayedNotarialFee({
+		inclusiveFeePhp: totalPhp,
+		lines,
+		includeEdst: !isConsultationQuote,
+	})
 
 	const qreditPreviewQ = useAppointmentQreditPreview(appointment?.id, {
 		enabled: open && Boolean(appointment),
@@ -373,7 +381,6 @@ export function SendBookingQuoteDialog({
 		enpRecordingRequested,
 	})
 	const qreditsConsumed = qreditPreviewQ.preview?.totalTokens ?? 0
-	const isConsultationQuote = (appointment?.appointmentPurpose ?? "notarization") === "consultation"
 	const qreditSignerCountLabel = isConsultationQuote
 		? consultationQreditCountLabel(
 				qreditPreviewQ.preview?.isEstimate ?? true,
@@ -700,7 +707,9 @@ export function SendBookingQuoteDialog({
 								<SessionQuotationBreakdown
 									qreditLines={qreditPreviewQ.preview?.breakdown ?? []}
 									qreditsConsumed={qreditsConsumed}
-									notarialFeePhp={totalPhp}
+									notarialFeePhp={quoteFees.serviceFeePhp}
+									inclusiveNotarialFeePhp={quoteFees.inclusiveFeePhp}
+									edstFeePhp={quoteFees.edstFeePhp}
 									isLoading={qreditPreviewQ.isLoading}
 									isError={qreditPreviewQ.isError}
 									availableTokens={qreditPreviewQ.preview?.availableTokens}

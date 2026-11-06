@@ -360,12 +360,16 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		request?.quoteAppointmentId,
 	])
 	const externalPaymentSubmitted = quotePaymentStatus?.externalPayment?.proofStatus === "submitted"
+	/**
+	 * REN/hybrid: approvedPath=meeting. Paid IEN: approvedPath=quicksign but still stamps
+	 * approvedAppointmentId on the quote payment shell — load it so Cancel works before
+	 * Open IEN session. Video lobby CTAs stay gated on approvedPath=meeting below.
+	 */
 	const approvedMeetingAppointmentId =
-		request?.status === "approved" &&
-		request.approvedPath === "meeting" &&
-		request.approvedAppointmentId
+		request?.status === "approved" && request.approvedAppointmentId
 			? request.approvedAppointmentId
 			: undefined
+	const approvedPathIsMeeting = request?.approvedPath === "meeting"
 	const approvedMeetingQ = useAppointmentQuery(approvedMeetingAppointmentId)
 	const approvedMeeting = approvedMeetingQ.data
 	const refetchApprovedMeeting = approvedMeetingQ.refetch
@@ -495,9 +499,10 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		request.quoteDurationMinutes > 0
 			? formatConsultationDurationLabel(request.quoteDurationMinutes)
 			: null
-	const approvedMeetingHref = approvedMeetingAppointmentId
-		? (`/appointments/${approvedMeetingAppointmentId}` as Route)
-		: null
+	const approvedMeetingHref =
+		approvedPathIsMeeting && approvedMeetingAppointmentId
+			? (`/appointments/${approvedMeetingAppointmentId}` as Route)
+			: null
 	const isAssignedEnp = Boolean(isEnp && profile?.id && request.enpId === profile.id)
 	const isClientForApprovedMeeting = Boolean(
 		!isEnp && profile?.id && approvedMeeting?.clientId === profile.id
@@ -512,7 +517,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		((request.hybridParticipants?.length ?? 0) > 0 ||
 			(isEnp && ["pending", "quote_sent"].includes(request.status) && !request.hybridSetupLockedAt))
 	const showEdstDetails =
-		isAssignedEnp &&
+		(isAssignedEnp || isSecretary) &&
 		request.status === "approved" &&
 		(request.appointmentPurpose ?? "notarization") !== "consultation"
 	/**
@@ -532,6 +537,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		approvedMeeting && viewerIsHybridIenBookingClient(approvedMeeting, profile?.id)
 	)
 	const meetingEligibleForStart =
+		approvedPathIsMeeting &&
 		Boolean(approvedMeetingHref) &&
 		(isAssignedEnp || isClientForApprovedMeeting) &&
 		!clientUsesIenSigning &&
@@ -541,17 +547,22 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const showStartMeeting = meetingEligibleForStart && startWindowOpen
 	const showPrepareLobby = meetingEligibleForStart && isAssignedEnp && !startWindowOpen
 	const showJoinMeeting = Boolean(
-		approvedMeetingHref && approvedMeetingStarted && !hasSplitRenChildren && !clientUsesIenSigning
+		approvedPathIsMeeting &&
+			approvedMeetingHref &&
+			approvedMeetingStarted &&
+			!hasSplitRenChildren &&
+			!clientUsesIenSigning
 	)
 	const showWaitingForSchedule = Boolean(
-		approvedMeetingHref &&
-		approvedMeeting?.status === "confirmed" &&
-		isClientForApprovedMeeting &&
-		!clientUsesIenSigning &&
-		!isAssignedEnp &&
-		!approvedMeetingStarted &&
-		!startWindowOpen &&
-		!hasSplitRenChildren
+		approvedPathIsMeeting &&
+			approvedMeetingHref &&
+			approvedMeeting?.status === "confirmed" &&
+			isClientForApprovedMeeting &&
+			!clientUsesIenSigning &&
+			!isAssignedEnp &&
+			!approvedMeetingStarted &&
+			!startWindowOpen &&
+			!hasSplitRenChildren
 	)
 	const showIenSigningLink = Boolean(
 		clientUsesIenSigning &&
