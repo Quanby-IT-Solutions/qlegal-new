@@ -108,6 +108,7 @@ import {
 	fileObjects,
 	livekitParticipantSessions,
 	meetingEnbSignatureRequests,
+	meetingExtensionRequests,
 	meetingSignatureRequests,
 	meetingSigningScreenShareAcknowledgments,
 	paymentIntents,
@@ -116,6 +117,7 @@ import {
 	quicksignSigners,
 	registryActs,
 	secretarySubOrgMemberships,
+	sessionRoomGuests,
 	sessionRooms,
 	subOrgs,
 	users,
@@ -306,6 +308,13 @@ import {
 	type MeetingTimeExtensionPolicy,
 } from "./lib/meeting-time-extension"
 import { resolveRecordingAccessUntil } from "./lib/recording-access-extension-state"
+import {
+	confirmedExtensionAnnouncement,
+	guestMeetingTimeBlockPayload,
+	meetingTimeRecipientIds,
+	renSessionNotarizationComplete,
+	type RenNotarizationDocument,
+} from "./lib/ren-extension-request"
 import { analyzeRenLiveReschedule } from "./lib/ren-live-reschedule"
 import {
 	applyRenMeetingExtensionFee,
@@ -5874,7 +5883,66 @@ export class AppointmentsService {
 					lte(sessionRooms.meetingEndsAt, endBefore)
 				)
 			)
-		return rows.map(r => r.appointmentId)
+		const ids = rows.map(r => r.appointmentId)
+		if (ids.length === 0) return []
+		const pending = await db
+			.select({ appointmentId: meetingExtensionRequests.appointmentId })
+			.from(meetingExtensionRequests)
+			.where(
+				and(
+					inArray(meetingExtensionRequests.appointmentId, ids),
+					eq(meetingExtensionRequests.kind, "client_request"),
+					eq(meetingExtensionRequests.status, "pending")
+				)
+			)
+		const pendingIds = [...new Set(pending.map(row => row.appointmentId))]
+		if (pendingIds.length === 0) return ids
+		const notarized = await this.notarizedAppointmentIds(pendingIds)
+		return ids.filter(id => !pendingIds.includes(id) || notarized.has(id))
+	}
+
+	/** True when every instrument on the appointment is notarized. Empty and partial sets are not. */
+	async sessionDocumentsNotarized(appointmentId: string): Promise<boolean> {
+		const notarized = await this.notarizedAppointmentIds([appointmentId])
+		return notarized.has(appointmentId)
+	}
+
+	private async notarizedAppointmentIds(appointmentIds: string[]): Promise<Set<string>> {
+		if (appointmentIds.length === 0) return new Set()
+		const documents = await db
+			.select({
+				appointmentId: appointmentDocuments.appointmentId,
+				fileObjectId: appointmentDocuments.fileObjectId,
+			})
+			.from(appointmentDocuments)
+			.where(inArray(appointmentDocuments.appointmentId, appointmentIds))
+		const signatures = await db
+			.select({
+				appointmentId: meetingSignatureRequests.appointmentId,
+				documentFileObjectId: meetingSignatureRequests.documentFileObjectId,
+				signerRole: meetingSignatureRequests.signerRole,
+				status: meetingSignatureRequests.status,
+			})
+			.from(meetingSignatureRequests)
+			.where(inArray(meetingSignatureRequests.appointmentId, appointmentIds))
+		const byAppointment = new Map<string, RenNotarizationDocument[]>()
+		const byDocument = new Map<string, RenNotarizationDocument>()
+		for (const id of appointmentIds) byAppointment.set(id, [])
+		for (const document of documents) {
+			const entry: RenNotarizationDocument = { fileObjectId: document.fileObjectId, signatures: [] }
+			byDocument.set(`${document.appointmentId}:${document.fileObjectId}`, entry)
+			byAppointment.get(document.appointmentId)?.push(entry)
+		}
+		for (const signature of signatures) {
+			byDocument
+				.get(`${signature.appointmentId}:${signature.documentFileObjectId}`)
+				?.signatures.push({ signerRole: signature.signerRole, status: signature.status })
+		}
+		const complete = new Set<string>()
+		for (const [id, docs] of byAppointment) {
+			if (renSessionNotarizationComplete(docs)) complete.add(id)
+		}
+		return complete
 	}
 
 	/** End a meeting whose booked time is up, as the assigned ENP, on the system's behalf. */
@@ -5885,6 +5953,18 @@ export class AppointmentsService {
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
 		if (!row || row.status !== "in_session") return
+		const [pendingDecision] = await db
+			.select({ id: meetingExtensionRequests.id })
+			.from(meetingExtensionRequests)
+			.where(
+				and(
+					eq(meetingExtensionRequests.appointmentId, appointmentId),
+					eq(meetingExtensionRequests.kind, "client_request"),
+					eq(meetingExtensionRequests.status, "pending")
+				)
+			)
+			.limit(1)
+		if (pendingDecision && !(await this.sessionDocumentsNotarized(appointmentId))) return
 		const systemCtx: QlegalSessionContext = {
 			userId: row.enpUserId,
 			sessionId: "system:meeting-time-limit",
@@ -6828,21 +6908,44 @@ export class AppointmentsService {
 		if (!isRenMeetingExtensionPayment(intent.metadata)) return
 		const granted = await this.tokens.grantPendingRenMeetingExtension(appointmentId)
 		if (!granted) return
+		const notice = confirmedExtensionAnnouncement({
+			blocksJustCharged: granted.blocksJustCharged,
+			payer: granted.payer,
+			addedMinutes: granted.addedMinutes,
+			clientFeePhp: granted.clientFeePhp,
+		})
+		if (!notice.emit) return
 		const payload = {
 			sessionRoomId: granted.sessionRoomId,
 			appointmentId,
 			meetingEndsAt: granted.meetingEndsAt,
 			timeBlocksCharged: granted.blocksChargedTotal,
-			blocksJustCharged: 1,
+			blocksJustCharged: granted.blocksJustCharged,
 			tokensCharged: granted.tokensCharged,
-			nextBlockWillChargeTokens: 1,
-			message: granted.message,
+			nextBlockWillChargeTokens: granted.tokensCharged,
+			message: notice.message,
+			payer: notice.payer,
+			addedMinutes: notice.addedMinutes,
+			clientFeePhp: notice.clientFeePhp,
 			availableTokens: granted.availableTokens,
 			tokenDebt: granted.tokenDebt,
 		}
-		this.events.emitToUser(clientUserId, "session:meeting-time-block", payload)
-		if (enpUserId !== clientUserId) {
-			this.events.emitToUser(enpUserId, "session:meeting-time-block", payload)
+		const guests = await db
+			.select({ userId: sessionRoomGuests.userId })
+			.from(sessionRoomGuests)
+			.where(eq(sessionRoomGuests.sessionRoomId, granted.sessionRoomId))
+		const guestPayload = guestMeetingTimeBlockPayload(payload)
+		const partyIds = new Set([clientUserId, enpUserId])
+		for (const userId of meetingTimeRecipientIds(
+			clientUserId,
+			enpUserId,
+			guests.map(guest => guest.userId)
+		)) {
+			this.events.emitToUser(
+				userId,
+				"session:meeting-time-block",
+				partyIds.has(userId) ? payload : guestPayload
+			)
 		}
 	}
 
@@ -9220,31 +9323,41 @@ export class AppointmentsService {
 			}
 		}
 
-		const [updated] = await db
-			.update(appointments)
-			.set({
-				status,
-				declineReason:
-					status === "declined" || status === "cancelled" ? (declineReason ?? null) : null,
-				cancelledBy: status === "cancelled" ? "enp" : row.cancelledBy,
-				cancelReasonCode:
-					status === "cancelled"
-						? normalizeAppointmentCancelReasonCode(reasonCode ?? "other", ENP_CANCEL_REASON_OPTIONS)
-						: row.cancelReasonCode,
-				confirmedAt: status === "confirmed" ? now : row.confirmedAt,
-				canStart: nextCanStart,
-				canRejoin: status === "cancelled" ? false : nextCanRejoin,
-				updatedAt: now,
-			})
-			.where(eq(appointments.id, id))
-			.returning()
-
-		if (!updated) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Update failed" })
+		const closingExtension =
+			status === "ended" || (status === "cancelled" && row.status === "in_session")
+		const updated = await db.transaction(async tx => {
+			const [next] = await tx
+				.update(appointments)
+				.set({
+					status,
+					declineReason:
+						status === "declined" || status === "cancelled" ? (declineReason ?? null) : null,
+					cancelledBy: status === "cancelled" ? "enp" : row.cancelledBy,
+					cancelReasonCode:
+						status === "cancelled"
+							? normalizeAppointmentCancelReasonCode(
+									reasonCode ?? "other",
+									ENP_CANCEL_REASON_OPTIONS
+								)
+							: row.cancelReasonCode,
+					confirmedAt: status === "confirmed" ? now : row.confirmedAt,
+					canStart: nextCanStart,
+					canRejoin: status === "cancelled" ? false : nextCanRejoin,
+					updatedAt: now,
+				})
+				.where(eq(appointments.id, id))
+				.returning()
+			if (!next) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Update failed" })
+			if (closingExtension) {
+				await this.tokens.closePendingClientExtensionRequests(id, ctx.userId, tx)
+			}
+			return next
+		})
 
 		if (status === "in_session") {
 			await this.sessions.ensureRoomForAppointment(id)
 		}
-		if (status === "ended" || (status === "cancelled" && row.status === "in_session")) {
+		if (closingExtension) {
 			await this.tokens.cancelPendingRenMeetingExtension(id)
 			await this.sessions.endRoomForAppointment(id)
 		}

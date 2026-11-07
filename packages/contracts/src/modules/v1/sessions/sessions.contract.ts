@@ -10,12 +10,18 @@ import {
 	SessionSignerQueueSnapshotSchema,
 } from "./session-signer-queue.schema.js"
 import {
+	AppointmentIdSchema,
+	ApproveUnfinishedExtensionResultSchema,
+	ClientExtensionRequestResultSchema,
 	CompleteDailyLivenessInputSchema,
 	CompleteSessionLivenessInputSchema,
 	CompleteSessionLivenessResponseSchema,
+	CreateClientExtensionRequestSchema,
 	DocoChainSignLinkResultSchema,
 	EnableGuestSignerOutputSchema,
 	GenerateDocoChainSignLinkInputSchema,
+	GrantEnpFaultMeetingExtensionInputSchema,
+	GrantEnpFaultMeetingExtensionResultSchema,
 	HybridSignerSetupInputSchema,
 	HybridSignerSetupSchema,
 	InitiateMeetingSigningInputSchema,
@@ -63,6 +69,7 @@ import {
 	SyncMeetingDocumentPlotStatusResultSchema,
 	SyncMeetingTimeBlockInputSchema,
 	SyncMeetingTimeBlockResultSchema,
+	UnfinishedExtensionChoiceSchema,
 	UpdateSessionStatusSchema,
 } from "./sessions.schema.js"
 
@@ -298,6 +305,59 @@ export const sessionsContract = {
 		})
 		.input(SyncMeetingTimeBlockInputSchema)
 		.output(SyncMeetingTimeBlockResultSchema),
+
+	grantEnpFaultMeetingExtension: oc
+		.route({
+			method: "POST",
+			path: "/sessions/meeting-time-block/enp-fault",
+			summary:
+				"ENP covers one REN 30-minute block. The client is charged ₱0. One Qredit is debited when the time is added.",
+			tags: ["Sessions"],
+		})
+		.input(GrantEnpFaultMeetingExtensionInputSchema)
+		.output(GrantEnpFaultMeetingExtensionResultSchema),
+
+	readUnfinishedExtensionChoice: oc
+		.route({
+			method: "GET",
+			path: "/sessions/meeting-time-block/unfinished-choice/{appointmentId}",
+			summary:
+				"Whether the ENP must choose Extend or End because the timer is at zero and a document is still unfinished",
+			tags: ["Sessions"],
+		})
+		.input(AppointmentIdSchema)
+		.output(UnfinishedExtensionChoiceSchema),
+
+	approveUnfinishedClientExtension: oc
+		.route({
+			method: "POST",
+			path: "/sessions/meeting-time-block/unfinished-choice/extend",
+			summary:
+				"ENP extends an unfinished REN session. A positive quote waits for client payment before time is added.",
+			tags: ["Sessions"],
+		})
+		.input(AppointmentIdSchema)
+		.output(ApproveUnfinishedExtensionResultSchema),
+
+	createClientExtensionRequest: oc
+		.route({
+			method: "POST",
+			path: "/sessions/meeting-time-block/client-request",
+			summary: "Client asks for one more REN block. No time or charge until the ENP approves.",
+			tags: ["Sessions"],
+		})
+		.input(CreateClientExtensionRequestSchema)
+		.output(ClientExtensionRequestResultSchema),
+
+	rejectClientExtensionRequest: oc
+		.route({
+			method: "POST",
+			path: "/sessions/meeting-time-block/client-request/reject",
+			summary: "ENP rejects a client extension request. No time or charge is added.",
+			tags: ["Sessions"],
+		})
+		.input(AppointmentIdSchema)
+		.output(ClientExtensionRequestResultSchema),
 
 	listMeetingSignerParticipants: oc
 		.route({
