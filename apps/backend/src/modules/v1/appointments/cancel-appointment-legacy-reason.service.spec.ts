@@ -9,6 +9,10 @@ import {
 } from "@repo/contracts"
 
 import { db } from "@/common/database/database.client"
+import {
+	qlegalSessionFallback,
+	type QlegalSessionContext,
+} from "@/common/session/qlegal-session.types"
 
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
@@ -93,9 +97,13 @@ function createService() {
 	return { service, finalize, findPayment }
 }
 
+function session(userId: string, role: QlegalSessionContext["role"]): QlegalSessionContext {
+	return qlegalSessionFallback({ userId, role })
+}
+
 describe("cancelAppointment legacy ENP reasons", () => {
-	const enp = { userId: "enp-1", role: "enp" as const }
-	const client = { userId: "client-1", role: "client" as const }
+	const enp = session("enp-1", "enp")
+	const client = session("client-1", "client")
 
 	beforeEach(() => {
 		jest.clearAllMocks()
@@ -128,12 +136,14 @@ describe("cancelAppointment legacy ENP reasons", () => {
 				"enp",
 				{ reasonCode: option.value }
 			)
-			expect(cancelled.cancelReasonCode).toBe(option.value)
+			const persistedCode = cancelled.cancelReasonCode
+			if (typeof persistedCode !== "string") {
+				throw new Error("Expected a persisted cancel reason code")
+			}
+			expect(persistedCode).toBe(option.value)
 			expect(cancelled.declineReason).toBe(option.label)
-			expect(labelForCancelReasonCode(cancelled.cancelReasonCode, "enp")).not.toBe("Other")
-			expect(
-				showsGenericOtherCancellationNote(cancelled.cancelReasonCode, cancelled.declineReason)
-			).toBe(false)
+			expect(labelForCancelReasonCode(persistedCode, "enp")).not.toBe("Other")
+			expect(showsGenericOtherCancellationNote(persistedCode, cancelled.declineReason)).toBe(false)
 			expect(findPayment).toHaveBeenCalledWith("apt-1")
 		}
 
@@ -262,10 +272,11 @@ describe("cancelAppointment legacy ENP reasons", () => {
 		mockAppointmentLookup(appointmentRow())
 
 		await expect(
-			service.cancelAppointment(
-				{ userId: "stranger", role: "client" },
-				{ id: "apt-1", reason: "Client unresponsive", reasonCode: "client_unresponsive" }
-			)
+			service.cancelAppointment(session("stranger", "client"), {
+				id: "apt-1",
+				reason: "Client unresponsive",
+				reasonCode: "client_unresponsive",
+			})
 		).rejects.toMatchObject({ code: "FORBIDDEN" })
 
 		expect(finalize).not.toHaveBeenCalled()

@@ -29,7 +29,7 @@ export function AppointmentCancellationDetails({
 			<CardContent className="space-y-2 text-sm">
 				<div>
 					<span className="font-medium">Reason: </span>
-					<span className="whitespace-pre-wrap break-words">{reason}</span>
+					<span className="break-words whitespace-pre-wrap">{reason}</span>
 				</div>
 				{showsGenericOtherCancellationNote(appointment.cancelReasonCode, reason) ? (
 					<p className="text-muted-foreground text-xs">Other — explanation provided above.</p>
