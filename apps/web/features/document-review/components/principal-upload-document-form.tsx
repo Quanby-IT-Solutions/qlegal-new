@@ -88,6 +88,7 @@ import {
 	type NotarizationDocumentDetails,
 	type NotarizationRequestDetails,
 } from "../lib/notarization-request-details"
+import { firstInvalidField, revealInScrollport } from "../lib/scroll-form-error"
 import {
 	createUploadDocumentDraft,
 	describeUploadDocumentDraftErrors,
@@ -327,6 +328,8 @@ export function PrincipalUploadDocumentForm({
 	 */
 	const [wizardStep, setWizardStep] = React.useState<"request" | "details">("request")
 	const [detailsAttempted, setDetailsAttempted] = React.useState(false)
+	const [detailsErrorAttempt, setDetailsErrorAttempt] = React.useState(0)
+	const detailsScrollRef = React.useRef<HTMLDivElement>(null)
 	const [draftByFile, setDraftByFile] = React.useState<Record<string, UploadDocumentDraft>>({})
 	const [notarizationRequest, setNotarizationRequest] = React.useState<NotarizationRequestDetails>(
 		createInitialNotarizationRequestDetails
@@ -362,6 +365,18 @@ export function PrincipalUploadDocumentForm({
 		setClientAppearanceMode("in_person")
 		setHybridParticipants(prev => syncParticipantsToClientMode(prev, "in_person"))
 	}, [sessionMode])
+
+	// Error text is committed with this attempt. Reveal the first invalid control in the
+	// form scrollport before paint; focus({ preventScroll }) keeps the page behind still.
+	React.useLayoutEffect(() => {
+		if (detailsErrorAttempt === 0) return
+		const container = detailsScrollRef.current
+		if (!container) return
+		const target = firstInvalidField(container)
+		if (!target) return
+		revealInScrollport(container, target.reveal)
+		target.focus.focus({ preventScroll: true })
+	}, [detailsErrorAttempt])
 
 	function changeClientAppearanceMode(next: WizardClientAppearanceMode) {
 		setClientAppearanceMode(next)
@@ -621,6 +636,7 @@ export function PrincipalUploadDocumentForm({
 			const detailErrors = collectDocumentDetailErrors()
 			if (detailErrors.length > 0) {
 				setDetailsAttempted(true)
+				setDetailsErrorAttempt(attempt => attempt + 1)
 				return
 			}
 		}
@@ -748,9 +764,17 @@ export function PrincipalUploadDocumentForm({
 		)
 	}
 
+	const stepTwoDetailErrors =
+		detailsAttempted && !isConsultation && wizardStep === "details"
+			? collectDocumentDetailErrors()
+			: []
+
 	return (
 		<form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-			<div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-6">
+			<div
+				ref={detailsScrollRef}
+				className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-6"
+			>
 				<nav aria-label="Upload request progress">
 					{wizardSteps.length > 1 ? (
 						<p className="text-muted-foreground mb-2 text-xs">
@@ -1011,9 +1035,9 @@ export function PrincipalUploadDocumentForm({
 								</p>
 							</section>
 						) : null}
-						{detailsAttempted ? (
+						{stepTwoDetailErrors.length > 0 ? (
 							<ul className="text-destructive list-disc space-y-1 pl-5 text-sm" role="alert">
-								{collectDocumentDetailErrors().map(error => (
+								{stepTwoDetailErrors.map(error => (
 									<li key={error}>{error}</li>
 								))}
 							</ul>
