@@ -84,6 +84,8 @@ import { computeQuotationPesoPreview } from "@/features/tokens/lib/session-quota
 
 import {
 	FeeRemarksField,
+	quoteLineFeeRemarksForSubmit,
+	showSendQuoteZeroFeeControls,
 	ZERO_CONSULTATION_FEE_HELPER,
 	ZERO_PLATFORM_FEE_HELPER,
 } from "./external-paid-quote-statement"
@@ -301,11 +303,16 @@ export function SendBookingQuoteDialog({
 				line.edstCount,
 				edstAmountPhp
 			)
+			const feeRemarks = quoteLineFeeRemarksForSubmit({
+				feePhp: line.feePhp,
+				feeRemarks: line.feeRemarks,
+				isConsultation,
+			})
 			lineItems.push({
 				fileObjectId: line.fileObjectId,
 				notarizationType: line.notarizationType,
 				feePhp,
-				...(line.feeRemarks.trim() ? { feeRemarks: line.feeRemarks.trim() } : {}),
+				...(feeRemarks ? { feeRemarks } : {}),
 				edstCount,
 				...(edstCount > 0 && edstAtcCode ? { edstAmountPhp, edstAtcCode } : {}),
 				...(line.enpDocumentTypeId ? { enpDocumentTypeId: line.enpDocumentTypeId } : {}),
@@ -409,14 +416,11 @@ export function SendBookingQuoteDialog({
 		needsPaymentChannel && paymentChannel.channel === "altpaynet"
 	)
 	const feeFieldLabel = "Fee (PHP)"
-	const feeFieldHelper = isConsultationQuote
-		? ZERO_CONSULTATION_FEE_HELPER
-		: ZERO_PLATFORM_FEE_HELPER
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
 			<DialogContent className="flex max-h-[min(90vh,44rem)] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
-				<div className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-4 pt-4">
+				<div className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-4 pt-4">
 					<DialogHeader>
 						<DialogTitle>Send booking quote</DialogTitle>
 						<DialogDescription>
@@ -439,13 +443,27 @@ export function SendBookingQuoteDialog({
 									const isDownloadBusy =
 										fileBusy?.id === line.fileObjectId && fileBusy.action === "download"
 									const anyFileBusy = fileBusy !== null
+									const showZeroFeeControls = showSendQuoteZeroFeeControls(
+										line.feePhp,
+										isConsultationQuote
+									)
+									const dstNote =
+										line.edstCount > 0 && parseEdstAmountPhp(line.edstAmountPhp) > 0
+											? `DST (${formatPhpLabel(parseEdstAmountPhp(line.edstAmountPhp))}) stays on the document.`
+											: null
+									const feeHelper = isConsultationQuote
+										? ZERO_CONSULTATION_FEE_HELPER
+										: showZeroFeeControls
+											? ZERO_PLATFORM_FEE_HELPER
+											: null
+									const feeHelpText = [dstNote, feeHelper].filter(Boolean).join(" ")
 									return (
 										<div
 											key={line.fileObjectId}
 											className="min-w-0 space-y-3 rounded-lg border p-3"
 										>
 											<div className="space-y-2">
-												<p className="text-sm leading-snug font-medium break-all">{line.label}</p>
+												<p className="break-all text-sm font-medium leading-snug">{line.label}</p>
 												<div className="flex flex-wrap gap-2">
 													<Button
 														type="button"
@@ -543,17 +561,15 @@ export function SendBookingQuoteDialog({
 														value={line.feePhp}
 														onChange={e => patchLine(line.fileObjectId, { feePhp: e.target.value })}
 													/>
-													<p className="text-muted-foreground text-xs">
-														{line.edstCount > 0 && parseEdstAmountPhp(line.edstAmountPhp) > 0
-															? `DST (${formatPhpLabel(parseEdstAmountPhp(line.edstAmountPhp))}) stays on the document. ${feeFieldHelper}`
-															: feeFieldHelper}
-													</p>
-													{!isConsultationQuote ? (
+													{feeHelpText ? (
+														<p className="text-muted-foreground text-xs">{feeHelpText}</p>
+													) : null}
+													{showZeroFeeControls ? (
 														<FeeRemarksField
 															id={`booking-quote-fee-remarks-${line.fileObjectId}`}
 															value={line.feeRemarks}
 															onChange={feeRemarks => patchLine(line.fileObjectId, { feeRemarks })}
-															required={parseQuotedFeePhp(line.feePhp) === 0}
+															required
 															disabled={sendQuote.isPending}
 														/>
 													) : null}

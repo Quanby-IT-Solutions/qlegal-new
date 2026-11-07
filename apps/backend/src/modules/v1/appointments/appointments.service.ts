@@ -36,6 +36,7 @@ import {
 	normalizeFeeRemarks,
 	normalizePersistedCancelReasonCode,
 	persistedEdstQuote,
+	persistedNotarialQuoteFeeRemarks,
 	quoteRequiresClientPayment,
 	resolveClientAppearanceModeForSession,
 	resolveQuotedFeeAndEdst,
@@ -4476,7 +4477,11 @@ export class AppointmentsService {
 				item.edstCount,
 				item.edstAmountPhp
 			)
-			const feeRemarks = normalizeFeeRemarks(item.feeRemarks)
+			const feeRemarks = persistedNotarialQuoteFeeRemarks({
+				feePhp,
+				feeRemarks: item.feeRemarks,
+				isConsultation,
+			})
 			if (!isConsultation && feePhp === 0 && !feeRemarks) {
 				throw new ORPCError("BAD_REQUEST", { message: FEE_REMARKS_REQUIRED_MESSAGE })
 			}
