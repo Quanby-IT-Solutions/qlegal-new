@@ -43,7 +43,6 @@ import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { publicAppUrl } from "@/config/env.config"
-import { tenantSubOrgIds } from "@/modules/v1/admin/lib/tenant-admin-scope"
 import { EventsService } from "@/modules/v1/events/events.service"
 import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 import {
@@ -58,6 +57,7 @@ import {
 	previousBillingPeriod,
 } from "./lib/billing-period"
 import { enpCanUseBillingAccount } from "./lib/firm-billing-access"
+import { firmBillingSubOrgIds, requireFirmBillingScope } from "./lib/firm-billing-scope"
 import { retainerChargeToInsert } from "./lib/retainer-agreement"
 import { retainerPoolCoversAmount, retainerPoolRemainingPhp } from "./lib/retainer-pool"
 import { arrangementTotalPhp, PLATFORM_DUE_PHP } from "./lib/statement-math"
@@ -167,19 +167,8 @@ export class ClientBillingService {
 		}
 	}
 
-	private requireFirmAdminScope(ctx: QlegalSessionContext | null): string {
-		requireUserId(ctx)
-		const ids = tenantSubOrgIds(ctx)
-		if (!ids || ids.length === 0) {
-			throw new ORPCError("FORBIDDEN", { message: "No sub-organization is assigned to this admin" })
-		}
-		const firmId = ids[0]
-		if (!firmId || ids.length !== 1) {
-			throw new ORPCError("FORBIDDEN", {
-				message: "Billing arrangement management requires exactly one firm",
-			})
-		}
-		return firmId
+	private async requireFirmAdminScope(ctx: QlegalSessionContext | null): Promise<string> {
+		return requireFirmBillingScope(ctx)
 	}
 
 	private async canAccessAccountAsEnp(userId: string, account: AccountRow): Promise<boolean> {
@@ -211,7 +200,7 @@ export class ClientBillingService {
 		ctx: QlegalSessionContext | null,
 		accountId: string
 	): Promise<AccountRow> {
-		const firmId = this.requireFirmAdminScope(ctx)
+		const firmId = await this.requireFirmAdminScope(ctx)
 		const [account] = await db
 			.select()
 			.from(clientBillingAccounts)
@@ -765,7 +754,7 @@ export class ClientBillingService {
 		ctx: QlegalSessionContext | null,
 		input: ListClientBillingAccountsInput
 	): Promise<{ items: ClientBillingAccount[] }> {
-		const firmId = this.requireFirmAdminScope(ctx)
+		const firmId = await this.requireFirmAdminScope(ctx)
 		const rows = await db
 			.select()
 			.from(clientBillingAccounts)
@@ -858,7 +847,7 @@ export class ClientBillingService {
 		input: GrantClientBillingAccountInput
 	): Promise<ClientBillingAccount> {
 		const actorUserId = requireUserId(ctx)
-		const firmId = this.requireFirmAdminScope(ctx)
+		const firmId = await this.requireFirmAdminScope(ctx)
 		const companyName = normalizeCompanyName(input.companyName)
 		if (!companyName) {
 			throw new ORPCError("BAD_REQUEST", { message: "Enter the company name." })
@@ -1509,13 +1498,13 @@ export class ClientBillingService {
 			.where(eq(clientBillingAccounts.id, statement.accountId))
 			.limit(1)
 		if (!account) throw new ORPCError("NOT_FOUND", { message: "Billing statement not found" })
+		const firmBillingIds = await firmBillingSubOrgIds(ctx)
 		const canView =
 			(account.clientUserId != null && account.clientUserId === userId) ||
 			(await this.canAccessAccountAsEnp(userId, account)) ||
-			(ctx?.role === "sub_org_admin" &&
-				account.workspaceSubOrgId != null &&
-				(tenantSubOrgIds(ctx) ?? []).includes(account.workspaceSubOrgId) &&
-				account.enpUserId == null)
+			(account.workspaceSubOrgId != null &&
+				account.enpUserId == null &&
+				(firmBillingIds ?? []).includes(account.workspaceSubOrgId))
 		if (!canView) throw new ORPCError("NOT_FOUND", { message: "Billing statement not found" })
 		const charges = await db
 			.select()

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest"
 
+import { ENTERPRISE_SECRETARY_HREFS } from "@/features/secretary/lib/secretary-kind-context"
+
 import {
 	enpNavHelpTextByHref,
 	enpNavItems,
@@ -18,6 +20,23 @@ describe("isNavItemActive", () => {
 		expect(isNavItemActive("/secretary/requests/detail-1", "/secretary/requests")).toBe(true)
 	})
 })
+
+describe("secretary navigation", () => {
+	it("includes firm billing arrangements for secretaries", () => {
+		expect(getNavItemsByRole("secretary")).toContainEqual(
+			expect.objectContaining({
+				href: "/secretary/billing-accounts",
+				label: "Billing arrangements",
+			})
+		)
+	})
+
+	it("keeps billing arrangements out of the enterprise secretary surface", () => {
+		expect(ENTERPRISE_SECRETARY_HREFS.has("/secretary/billing-accounts")).toBe(false)
+	})
+})
+
+
 
 describe("ENP navigation", () => {
 	it("shows Available Documents only to ENPs and keeps Appointments", () => {

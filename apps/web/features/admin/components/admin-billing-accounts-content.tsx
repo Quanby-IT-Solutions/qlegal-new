@@ -29,7 +29,12 @@ function accountTitle(account: { companyName: string | null; clientName: string 
 	return account.companyName?.trim() || account.clientName?.trim() || "Billing account"
 }
 
-export function AdminBillingAccountsContent() {
+export function AdminBillingAccountsContent({
+	basePath = "/admin/billing-accounts",
+}: {
+	/** List/detail path for admin or secretary shell. */
+	basePath?: "/admin/billing-accounts" | "/secretary/billing-accounts"
+}) {
 	const accountsQ = useFirmBillingAccountsQuery()
 	const updateAccount = useUpdateFirmBillingAccountMutation()
 	const [grantOpen, setGrantOpen] = React.useState(false)
@@ -69,7 +74,7 @@ export function AdminBillingAccountsContent() {
 						<div className="flex flex-wrap items-start justify-between gap-3">
 							<div>
 								<Link
-									href={`/admin/billing-accounts/${account.id}`}
+									href={`${basePath}/${account.id}`}
 									className="font-medium hover:underline"
 								>
 									{accountTitle(account)}
