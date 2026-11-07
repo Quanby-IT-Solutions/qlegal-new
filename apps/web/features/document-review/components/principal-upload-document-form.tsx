@@ -23,7 +23,18 @@ import {
 } from "@repo/contracts"
 
 import { brand } from "@/core/brand/brand"
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+} from "@/core/components/ui/alert-dialog"
 import { Button } from "@/core/components/ui/button"
+import { Checkbox } from "@/core/components/ui/checkbox"
 import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
 import { manilaDateTimeLocalToIso } from "@/core/lib/manila-date-bounds"
@@ -61,12 +72,19 @@ import {
 } from "../lib/group-uploaded-documents-by-type"
 import { prepareHybridParticipantsForSubmit } from "../lib/hybrid-participants-submit"
 import {
+	autofillPlansMatch,
 	createInitialNotarizationDocumentDetails,
 	createInitialNotarizationRequestDetails,
 	notarizationDocumentTypeUnsignedInput,
+	noteNewlyAddedUploadIds,
+	planNotarizationDetailsAutofill,
+	resolveNotarizationDocumentDetails,
 	resolvePersistedNotarizationDocumentType,
+	seedNewlyAddedDocumentDetails,
 	validateNotarizationAppointment,
 	validateNotarizationDocumentDetails,
+	type NotarizationAutofillOverwrite,
+	type NotarizationAutofillPlan,
 	type NotarizationDocumentDetails,
 	type NotarizationRequestDetails,
 } from "../lib/notarization-request-details"
@@ -97,6 +115,33 @@ import {
 } from "./session-duration-picker"
 import { UploadDocumentDetailsCard } from "./upload-document-details-card"
 import { UploadModeSection } from "./upload-mode-section"
+
+function pruneNotarizationDetails(
+	current: Record<string, NotarizationDocumentDetails>,
+	ids: readonly string[]
+): Record<string, NotarizationDocumentDetails> {
+	const idSet = new Set(ids)
+	const stale = Object.keys(current).filter(id => !idSet.has(id))
+	if (stale.length === 0) return current
+	const next = { ...current }
+	for (const id of stale) delete next[id]
+	return next
+}
+
+function groupAutofillOverwrites(overwrites: readonly NotarizationAutofillOverwrite[]) {
+	const groups: {
+		fileObjectId: string
+		documentName: string
+		rows: NotarizationAutofillOverwrite[]
+	}[] = []
+	for (const row of overwrites) {
+		const last = groups[groups.length - 1]
+		if (last && last.fileObjectId === row.fileObjectId) last.rows.push(row)
+		else
+			groups.push({ fileObjectId: row.fileObjectId, documentName: row.documentName, rows: [row] })
+	}
+	return groups
+}
 
 function mutationErrorMessage(error: unknown): string {
 	if (!error || typeof error !== "object") return "Could not submit your upload. Try again."
@@ -289,6 +334,16 @@ export function PrincipalUploadDocumentForm({
 	const [notarizationByFile, setNotarizationByFile] = React.useState<
 		Record<string, NotarizationDocumentDetails>
 	>({})
+	/**
+	 * Stays as the user left it when the list drops below two files. Hiding the
+	 * checkbox is not an uncheck, and the remaining file is not rewritten.
+	 * Only an id that newly appears in `uploadedDocs` is seeded while this is on.
+	 */
+	const [autofillAllDocuments, setAutofillAllDocuments] = React.useState(false)
+	const [autofillPreview, setAutofillPreview] = React.useState<NotarizationAutofillPlan | null>(
+		null
+	)
+	const seenUploadIdsRef = React.useRef<Set<string>>(new Set())
 
 	React.useEffect(() => {
 		if (!lockConsultationRen && !lockNotarizationRen) return
@@ -390,18 +445,39 @@ export function PrincipalUploadDocumentForm({
 		setWizardStep(tourWizardStep)
 	}, [tourWizardStep])
 
-	// Removing a file on Step 1 drops its Step 2 details; the other documents keep theirs.
+	// Drop details for removed files. Seed only ids that newly appear in the upload
+	// list while autofill is on. Absence from `notarizationByFile` is not "new".
 	React.useEffect(() => {
-		const ids = new Set(uploadedDocs.map(doc => doc.fileObjectId))
-		const prune = <T,>(current: Record<string, T>) => {
-			const stale = Object.keys(current).filter(id => !ids.has(id))
-			if (stale.length === 0) return current
-			const next = { ...current }
-			for (const id of stale) delete next[id]
-			return next
-		}
-		setNotarizationByFile(prune)
-	}, [uploadedDocs])
+		const currentIds = uploadedDocs.map(doc => doc.fileObjectId)
+		const noted = noteNewlyAddedUploadIds(seenUploadIdsRef.current, currentIds)
+		seenUploadIdsRef.current = noted.seen
+		const sourceId = currentIds[0]
+		setNotarizationByFile(current => {
+			const pruned = pruneNotarizationDetails(current, currentIds)
+			if (
+				!autofillAllDocuments ||
+				!sourceId ||
+				currentIds.length < 2 ||
+				noted.addedIds.length === 0
+			) {
+				return pruned
+			}
+			const source = resolveNotarizationDocumentDetails(pruned, sourceId)
+			return seedNewlyAddedDocumentDetails({
+				autofillEnabled: true,
+				sourceId,
+				source,
+				addedIds: noted.addedIds,
+				detailsByFile: pruned,
+			})
+		})
+	}, [autofillAllDocuments, uploadedDocs])
+
+	React.useEffect(() => {
+		if (!autofillPreview) return
+		const fresh = planNotarizationDetailsAutofill(uploadedDocs, notarizationByFile)
+		if (!fresh || !autofillPlansMatch(autofillPreview, fresh)) setAutofillPreview(null)
+	}, [autofillPreview, notarizationByFile, uploadedDocs])
 
 	const createMutation = useCreateDocumentReviewRequestMutation()
 
@@ -487,6 +563,37 @@ export function PrincipalUploadDocumentForm({
 		const appointment = validateNotarizationAppointment(notarizationRequest.scheduledNotarizationAt)
 		if (!appointment.valid) errors.push(...appointment.errors)
 		return errors
+	}
+
+	function applyAutofillPlan(plan: NotarizationAutofillPlan) {
+		setNotarizationByFile(plan.nextDetails)
+		setAutofillAllDocuments(true)
+		setAutofillPreview(null)
+	}
+
+	function requestAutofill(checked: boolean) {
+		if (!checked) {
+			setAutofillAllDocuments(false)
+			setAutofillPreview(null)
+			return
+		}
+		const plan = planNotarizationDetailsAutofill(uploadedDocs, notarizationByFile)
+		if (!plan) return
+		if (plan.overwrites.length > 0) {
+			setAutofillPreview(plan)
+			return
+		}
+		applyAutofillPlan(plan)
+	}
+
+	function confirmAutofill() {
+		if (!autofillPreview) return
+		const fresh = planNotarizationDetailsAutofill(uploadedDocs, notarizationByFile)
+		if (!fresh || !autofillPlansMatch(autofillPreview, fresh)) {
+			setAutofillPreview(null)
+			return
+		}
+		applyAutofillPlan(fresh)
 	}
 
 	/** Close without the cancel-confirm detour; picking a professional reopens this dialog locked. */
@@ -913,6 +1020,36 @@ export function PrincipalUploadDocumentForm({
 						) : null}
 						<section id={tourAnchors.documentDetails} className="space-y-4">
 							<h3 className="text-sm font-semibold">Document details</h3>
+							{/* QUA-382 owns requiring the Copy Request letter. This checkbox does not copy it or add a submit check. */}
+							{uploadedDocs.length >= 2 ? (
+								<div className="border-border/80 bg-muted/20 flex items-start gap-3 rounded-xl border px-3.5 py-3">
+									<Checkbox
+										checked={autofillAllDocuments}
+										disabled={createMutation.isPending}
+										onCheckedChange={value => requestAutofill(value === true)}
+										aria-labelledby="autofill-all-documents-label"
+										aria-describedby="autofill-all-documents-help"
+										className="mt-0.5"
+									/>
+									<div className="min-w-0 space-y-1">
+										<span
+											id="autofill-all-documents-label"
+											className="text-sm leading-none font-medium"
+										>
+											Autofill all documents
+										</span>
+										<p
+											id="autofill-all-documents-help"
+											className="text-muted-foreground text-xs leading-relaxed"
+										>
+											Copies the current document type, name, notarial act, and purpose from the
+											first document onto the others once. Files added while this stays checked
+											start from that first document at that time. Signers and each Copy Request
+											form stay on their own file.
+										</p>
+									</div>
+								</div>
+							) : null}
 							{uploadedDocs.map((doc, index) => (
 								<UploadDocumentDetailsCard
 									key={doc.fileObjectId}
@@ -1019,6 +1156,42 @@ export function PrincipalUploadDocumentForm({
 								: "Submit request"}
 				</Button>
 			</div>
+			<AlertDialog
+				open={autofillPreview !== null}
+				onOpenChange={open => {
+					if (!open) setAutofillPreview(null)
+				}}
+			>
+				<AlertDialogContent className="data-[size=default]:max-w-lg data-[size=default]:sm:max-w-lg">
+					<AlertDialogHeader>
+						<AlertDialogTitle>Overwrite document details?</AlertDialogTitle>
+						<AlertDialogDescription>
+							Some documents already have details that differ from the first document. Autofill
+							replaces only the fields listed here.
+						</AlertDialogDescription>
+					</AlertDialogHeader>
+					<ul className="max-h-64 space-y-3 overflow-y-auto text-left text-sm">
+						{groupAutofillOverwrites(autofillPreview?.overwrites ?? []).map(group => (
+							<li key={group.fileObjectId}>
+								<p className="font-medium">{group.documentName}</p>
+								<ul className="text-muted-foreground mt-1 list-disc space-y-1 pl-5">
+									{group.rows.map(row => (
+										<li key={row.field}>
+											{row.label}: {row.fromLabel} → {row.toLabel}
+										</li>
+									))}
+								</ul>
+							</li>
+						))}
+					</ul>
+					<AlertDialogFooter>
+						<AlertDialogCancel type="button">Cancel</AlertDialogCancel>
+						<AlertDialogAction type="button" onClick={confirmAutofill}>
+							Autofill and overwrite
+						</AlertDialogAction>
+					</AlertDialogFooter>
+				</AlertDialogContent>
+			</AlertDialog>
 		</form>
 	)
 }
