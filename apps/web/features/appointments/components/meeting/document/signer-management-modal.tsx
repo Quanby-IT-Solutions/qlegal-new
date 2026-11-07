@@ -62,14 +62,23 @@ import {
 
 type WizardStep = "invite" | "select" | "roles" | "order"
 
+function lockedRoleFromUploadOrInvite(
+	p: SignerParticipant | undefined
+): SignerRole | undefined {
+	if (p?.intendedSignerRole === "witness" || p?.intendedSignerRole === "principal") {
+		return p.intendedSignerRole
+	}
+	return undefined
+}
+
 function defaultRoleForParticipant(
 	p: SignerParticipant | undefined,
 	existing?: SignerRole
 ): SignerRole {
+	// Upload / invite role wins — ENP must not reclassify a party already set as witness or principal.
+	const locked = lockedRoleFromUploadOrInvite(p)
+	if (locked) return locked
 	if (existing) return existing
-	if (p?.intendedSignerRole === "witness" || p?.intendedSignerRole === "principal") {
-		return p.intendedSignerRole
-	}
 	return "principal"
 }
 
@@ -194,8 +203,9 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 			const seededRoles: Record<string, SignerRole> = { ...prev }
 			for (const p of participants) {
 				if (p.userId === enpUserId) continue
-				if (!seededRoles[p.userId] && p.intendedSignerRole) {
-					seededRoles[p.userId] = p.intendedSignerRole
+				const locked = lockedRoleFromUploadOrInvite(p)
+				if (locked) {
+					seededRoles[p.userId] = locked
 				}
 			}
 			return seededRoles
@@ -405,8 +415,8 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 				? `Choose who must sign this instrument (up to ${maxSignerCount} signers including the notary).`
 				: step === "roles"
 					? isHybrid
-						? "Confirm Principal or Witness, and assign each signer IEN (signing link) or REN (meeting link)."
-						: "Roles are prefilled from invites when available. Confirm Principal or Witness for each signer (ENP signs as notary)."
+						? "Roles from document upload or invite stay locked. Assign each signer IEN (signing link) or REN (meeting link)."
+						: "Roles from document upload or invite stay locked as Witness or Principal. Only unset roles can be chosen here (ENP signs as notary)."
 					: queuedAdmission
 						? "Signing order follows each person's schedule. The earliest client or witness signs first. The notary always signs last."
 						: pinnedFirstId
@@ -569,6 +579,8 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 							{selectedNonEnp.map(userId => {
 								const p = participants.find(x => x.userId === userId)
 								if (!p) return null
+								const lockedRole = lockedRoleFromUploadOrInvite(p)
+								const roleValue = roles[userId] ?? defaultRoleForParticipant(p)
 								return (
 									<div
 										key={userId}
@@ -579,20 +591,29 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 											<p className="text-muted-foreground truncate text-xs">{p.email}</p>
 										</div>
 										<div className="flex shrink-0 flex-col items-end gap-2 sm:flex-row">
-											<Select
-												value={roles[userId] ?? defaultRoleForParticipant(p)}
-												onValueChange={v =>
-													setRoles(prev => ({ ...prev, [userId]: v as SignerRole }))
-												}
-											>
-												<SelectTrigger className="h-9 w-[8.5rem] text-sm capitalize">
-													<SelectValue />
-												</SelectTrigger>
-												<SelectContent>
-													<SelectItem value="principal">Principal</SelectItem>
-													<SelectItem value="witness">Witness</SelectItem>
-												</SelectContent>
-											</Select>
+											{lockedRole ? (
+												<span
+													className="border-border bg-background text-foreground inline-flex h-9 w-[8.5rem] items-center justify-center rounded-md border px-3 text-sm font-medium capitalize"
+													title="Role was set when this person was invited or listed on the uploaded document"
+												>
+													{lockedRole}
+												</span>
+											) : (
+												<Select
+													value={roleValue}
+													onValueChange={v =>
+														setRoles(prev => ({ ...prev, [userId]: v as SignerRole }))
+													}
+												>
+													<SelectTrigger className="h-9 w-[8.5rem] text-sm capitalize">
+														<SelectValue />
+													</SelectTrigger>
+													<SelectContent>
+														<SelectItem value="principal">Principal</SelectItem>
+														<SelectItem value="witness">Witness</SelectItem>
+													</SelectContent>
+												</Select>
+											)}
 											{isHybrid ? (
 												<Select
 													value={resolveAppearanceForParticipant(p, {
