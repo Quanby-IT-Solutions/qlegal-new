@@ -898,6 +898,21 @@ export function normalizeFeeRemarks(value: string | null | undefined): string | 
 	return trimmed.length > 0 ? trimmed : null
 }
 
+/**
+ * Remarks stored on a new notarization quote line.
+ * A ₱0 line keeps the trimmed remark. A charged line ignores any remark the
+ * client sent. Consultation quotes keep the previous normalize-only behavior.
+ */
+export function persistedNotarialQuoteFeeRemarks(input: {
+	feePhp: number
+	feeRemarks?: string | null
+	isConsultation: boolean
+}): string | null {
+	const normalized = normalizeFeeRemarks(input.feeRemarks)
+	if (!input.isConsultation && input.feePhp !== 0) return null
+	return normalized
+}
+
 const BookingQuoteLineItemBaseSchema = z.object({
 	fileObjectId: z.string().min(1),
 	notarizationType: AppointmentNotarizationTypeEnum,

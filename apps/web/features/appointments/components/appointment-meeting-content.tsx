@@ -1780,12 +1780,18 @@ export function AppointmentMeetingContent({
 			enpRecordingRequested: apt!.enpRecordingRequested,
 		})
 	const showRecordingStatusBanner = Boolean(payload.sessionRoomId) && meetingWillRecord
+	// Live DocOnChain already records party signatures on the document — ENB QR/handoff is only
+	// for pre-signed REN docs where principals still need to acknowledge on the notarial book.
+	const hasPreSignedMeetingDocuments = (
+		(attachmentsQ.data as AppointmentAttachment[] | undefined) ?? []
+	).some(a => a.signingMode === "pre_signed")
 	// Mixed live+pre-signed: myPending can remain after a false "completed" — still show the pad.
 	const showEnbSignAction =
 		!isConsultation && myEnbPending.length > 0 && enbSigningStatus !== "not_started"
 	const showEnbHandoffAction =
 		isEnp &&
 		!isConsultation &&
+		hasPreSignedMeetingDocuments &&
 		enbSigningStatus === "active" &&
 		!enbSigningComplete &&
 		(enbSigningData?.pendingCount ?? 0) > 0
@@ -1999,7 +2005,7 @@ export function AppointmentMeetingContent({
 								variant="outline"
 								size="sm"
 								onClick={() => setEnbHandoffOpen(true)}
-								title="Show QR code and signing link for in-person principals"
+								title="Show QR code and notarial book link for pre-signed principals"
 							>
 								QR / signing link
 							</Button>
@@ -2429,13 +2435,13 @@ export function AppointmentMeetingContent({
 				onConfirm={() => void onConfirmSignAttestation()}
 			/>
 
-			{!ienLiveUsesDoconchainPrincipalSignature || myEnbPending.length > 0 ? (
+			{hasPreSignedMeetingDocuments ? (
 				<Dialog open={enbHandoffOpen} onOpenChange={setEnbHandoffOpen}>
 					<DialogContent className="max-w-sm">
 						<DialogHeader>
 							<DialogTitle>Principal acknowledgement signing</DialogTitle>
 							<DialogDescription>
-								Share this with principals who are in the room — no need to open email.
+								Share this with principals for pre-signed documents — no need to open email.
 							</DialogDescription>
 						</DialogHeader>
 						<EnbPrincipalHandoffPanel signUrl={principalEnbUrl} principalLabel="the principal" />

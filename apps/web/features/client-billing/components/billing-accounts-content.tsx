@@ -20,6 +20,7 @@ import {
 	useGrantBillingAccountMutation,
 	useUpdateBillingAccountMutation,
 } from "@/features/client-billing/api/client-billing.hooks"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
@@ -30,6 +31,8 @@ function accountTitle(account: { companyName: string | null; clientName: string 
 }
 
 export function BillingAccountsContent() {
+	const profileQ = useAuthProfileMeQuery()
+	const readOnly = Boolean(profileQ.data?.firmBranding)
 	const accountsQ = useBillingAccountsQuery()
 	const updateAccount = useUpdateBillingAccountMutation()
 	const [grantOpen, setGrantOpen] = React.useState(false)
@@ -41,13 +44,16 @@ export function BillingAccountsContent() {
 				<div>
 					<h1 className="text-2xl font-semibold tracking-tight">Billing accounts</h1>
 					<p className="text-muted-foreground mt-1 text-sm">
-						Grant companies a monthly retainer. Quotes draw from that pool and record which client
-						used it. Clients pay ₱0 on the platform.
+						{readOnly
+							? "View firm billing companies and remaining retainer. Your firm admin sets retainers; you can use them when quoting."
+							: "Grant companies a monthly retainer. Quotes draw from that pool and record which client used it. Clients pay ₱0 on the platform."}
 					</p>
 				</div>
-				<Button type="button" onClick={() => setGrantOpen(true)}>
-					Grant company
-				</Button>
+				{readOnly ? null : (
+					<Button type="button" onClick={() => setGrantOpen(true)}>
+						Grant company
+					</Button>
+				)}
 			</div>
 
 			{accountsQ.isLoading ? (
@@ -89,7 +95,7 @@ export function BillingAccountsContent() {
 							</div>
 							<div className="flex flex-wrap gap-2">
 								<span className="text-muted-foreground text-xs capitalize">{account.status}</span>
-								{account.status === "active" ? (
+								{readOnly ? null : account.status === "active" ? (
 									<Button
 										type="button"
 										variant="outline"
@@ -125,7 +131,9 @@ export function BillingAccountsContent() {
 					</li>
 				))}
 			</ul>
-			<GrantBillingCompanyDialog open={grantOpen} onOpenChange={setGrantOpen} />
+			{readOnly ? null : (
+				<GrantBillingCompanyDialog open={grantOpen} onOpenChange={setGrantOpen} />
+			)}
 		</div>
 	)
 }

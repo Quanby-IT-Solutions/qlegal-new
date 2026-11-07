@@ -52,7 +52,8 @@ export type QuotePaymentSelection =
 
 /**
  * Draft state for the send-quote payment picker. Re-seeds from the ENP's last-used
- * external details each time the dialog opens; defaults to external when they exist.
+ * external details each time the dialog opens. Default channel is always External
+ * (GCash / Maya / bank transfer); AltPayNet remains available as an explicit choice.
  */
 export function useQuotePaymentChannelDraft({
 	open,
@@ -65,22 +66,15 @@ export function useQuotePaymentChannelDraft({
 	altpaynetEnabled?: boolean
 }) {
 	const savedKey = JSON.stringify(saved ?? null)
-	const altpaynetEnabledRef = React.useRef(altpaynetEnabled)
-	const [channel, setChannel] = React.useState<QuotePaymentChannel>(() =>
-		altpaynetEnabled ? "altpaynet" : "external"
-	)
+	const [channel, setChannel] = React.useState<QuotePaymentChannel>("external")
 	const [draft, setDraft] = React.useState<ExternalPaymentDraft>(() => draftFromSaved(saved))
 	const [errors, setErrors] = React.useState<DraftErrors>({})
 	const [billingCompanyId, setBillingCompanyId] = React.useState<string | null>(null)
 
 	React.useEffect(() => {
-		altpaynetEnabledRef.current = altpaynetEnabled
-	}, [altpaynetEnabled])
-
-	React.useEffect(() => {
 		if (!open) return
 		const parsed = JSON.parse(savedKey) as ExternalPaymentDetails | null
-		setChannel(parsed ? "external" : altpaynetEnabledRef.current ? "altpaynet" : "external")
+		setChannel("external")
 		setDraft(draftFromSaved(parsed))
 		setErrors({})
 		setBillingCompanyId(null)
@@ -243,6 +237,7 @@ export function QuotePaymentChannelFields({
 	availableCompanies = [],
 	companiesLoading = false,
 	allowBilling = true,
+	allowInlineGrant = true,
 }: {
 	state: QuotePaymentChannelDraft
 	disabled?: boolean
@@ -258,6 +253,8 @@ export function QuotePaymentChannelFields({
 	companiesLoading?: boolean
 	/** Billing arrangement is notarization-only; consultation quotes hide it. */
 	allowBilling?: boolean
+	/** Solo ENPs can grant a company inline; firm ENPs cannot. */
+	allowInlineGrant?: boolean
 }) {
 	const { channel, setChannel, draft, patchDraft, errors, billingCompanyId, setBillingCompanyId } =
 		state
@@ -266,21 +263,24 @@ export function QuotePaymentChannelFields({
 	const showBilling = allowBilling
 	const showCompanyPicker = channel === "billing_arrangement" && canUseBilling
 	const showInlineGrantForm =
-		channel === "billing_arrangement" && !companiesLoading && !canUseBilling
+		allowInlineGrant &&
+		channel === "billing_arrangement" &&
+		!companiesLoading &&
+		!canUseBilling
 
 	React.useEffect(() => {
 		if (!showOutright && channel !== "waived" && channel !== "billing_arrangement") {
 			setChannel("waived")
 		}
 		if (!allowBilling && channel === "billing_arrangement") {
-			setChannel(altpaynetEnabled ? "altpaynet" : "external")
+			setChannel("external")
 		}
 		if (!showWaiver && channel === "waived") {
-			setChannel(altpaynetEnabled ? "altpaynet" : "external")
+			setChannel("external")
 		}
 		if (!altpaynetEnabled && channel === "altpaynet") setChannel("external")
 		if (!allowCash && channel === "cash") {
-			setChannel(altpaynetEnabled ? "altpaynet" : "external")
+			setChannel("external")
 		}
 	}, [allowBilling, allowCash, altpaynetEnabled, channel, setChannel, showOutright, showWaiver])
 
@@ -295,7 +295,9 @@ export function QuotePaymentChannelFields({
 	const billingHint = companiesLoading
 		? "Loading billing companies…"
 		: !canUseBilling
-			? "No company with a monthly retainer yet. Create one below, then send the quote."
+			? allowInlineGrant
+				? "No company with a monthly retainer yet. Create one below, then send the quote."
+				: "No company with a monthly retainer yet. Ask your firm admin to set up a billing arrangement."
 			: "Select the company whose monthly retainer covers this quote."
 
 	const selectedBillingCompany = availableCompanies.find(company => company.id === billingCompanyId)

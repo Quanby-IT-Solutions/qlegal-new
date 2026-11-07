@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { manilaDateTimeLocalToIso } from "@/core/lib/manila-date-bounds"
 import { uploadOpenDocumentFile } from "@/features/appointments/lib/upload-appointment-file"
 import {
 	BOOK_NOTARIZATION_TOUR,
@@ -175,6 +176,59 @@ function setAppointment() {
 	fireEvent.change(screen.getByLabelText("Appointment time (PHT)"), {
 		target: { value: "2099-11-20T10:00" },
 	})
+}
+
+const PAST_APPOINTMENT = "2020-01-01T12:05"
+const FUTURE_APPOINTMENT = "2099-11-20T10:00"
+const PAST_APPOINTMENT_MESSAGE = "Choose an appointment time that hasn't passed yet."
+
+function appointmentField() {
+	return screen.getByLabelText("Appointment time (PHT)")
+}
+
+function detailsScroller(container: HTMLElement): HTMLElement {
+	const scroller = container.querySelector("form .overflow-y-auto")
+	if (!(scroller instanceof HTMLElement)) throw new Error("Upload scrollport was not rendered")
+	return scroller
+}
+
+function box(top: number, height: number): DOMRect {
+	return {
+		x: 0,
+		y: top,
+		top,
+		left: 0,
+		right: 320,
+		bottom: top + height,
+		width: 320,
+		height,
+		toJSON() {
+			return {}
+		},
+	} as DOMRect
+}
+
+/** Lay the named field below a short modal body so only that scrollport should move. */
+function placeFieldBelowFold(scroller: HTMLElement, fieldId: string) {
+	const scrollTo = vi.fn()
+	scroller.scrollTo = scrollTo
+	Object.defineProperty(scroller, "clientHeight", { configurable: true, value: 180 })
+	Object.defineProperty(scroller, "scrollTop", { configurable: true, writable: true, value: 0 })
+	const original = HTMLElement.prototype.getBoundingClientRect
+	HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+		if (this === scroller) return box(0, 180)
+		if (this.id === fieldId) return box(700, 44)
+		if (this.id === `${fieldId}-helper`) return box(748, 16)
+		if (this.id === `${fieldId}-error`) return box(770, 16)
+		if (this instanceof HTMLLabelElement && this.htmlFor === fieldId) return box(660, 20)
+		return original.call(this)
+	}
+	return {
+		scrollTo,
+		restore() {
+			HTMLElement.prototype.getBoundingClientRect = original
+		},
+	}
 }
 
 function pick(scope: ReturnType<typeof within>, group: string, option: string) {
@@ -621,4 +675,134 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		expect(screen.queryByText(/booked directly with a lawyer or ENP/i)).not.toBeInTheDocument()
 		expect(screen.getByLabelText("Description (optional)")).toBeInTheDocument()
 	})
+
+	it("reveals a past appointment inside the modal scroller, then accepts a later time", async () => {
+		const user = userEvent.setup()
+		const { container } = render(<PrincipalUploadDocumentForm />)
+		await reachDocumentDetails(container)
+		const doc = card("deed.pdf")
+		pick(doc, "Who signs this document?", "Only me (single party)")
+		const you = within(doc.getByRole("group", { name: "Your details" }))
+		pick(doc, "How will you meet the notary?", "In person (IEN)")
+		pick(you, "Who are you signing for?", "Myself (individual)")
+		pick(you, "Have you already signed this document?", "Yes, already signed (pre-signed)")
+		fireEvent.change(you.getByLabelText("Date signed"), { target: { value: "2026-10-30" } })
+		fireEvent.change(you.getByLabelText("Place signed"), { target: { value: "Quezon City" } })
+		await fillDocumentInfo(user)
+		fireEvent.change(appointmentField(), { target: { value: PAST_APPOINTMENT } })
+
+		const scroller = detailsScroller(container)
+		const placed = placeFieldBelowFold(scroller, "upload-notarization-schedule")
+		const intoView = vi.mocked(Element.prototype.scrollIntoView)
+		intoView.mockClear()
+		const windowScroll = vi.spyOn(window, "scrollTo").mockImplementation(() => {})
+		document.documentElement.scrollTo = vi.fn()
+		const matchMedia = window.matchMedia
+		const form = container.querySelector("form")
+		if (!(form instanceof HTMLFormElement)) throw new Error("Upload form was not rendered")
+		try {
+			// fireEvent submits the form directly. A coordinate click misses once the
+			// scrollport reports a real box and jsdom still has no layout for the button.
+			fireEvent.submit(form)
+
+			const appointment = appointmentField()
+			expect(appointment).toHaveFocus()
+			expect(appointment).toHaveAttribute("aria-invalid", "true")
+			expect(appointment.getAttribute("aria-describedby")).toContain(
+				"upload-notarization-schedule-error"
+			)
+			expect(document.getElementById("upload-notarization-schedule-error")).toHaveTextContent(
+				PAST_APPOINTMENT_MESSAGE
+			)
+			expect(appointment).toHaveValue(PAST_APPOINTMENT)
+			expect(screen.getByLabelText("Purpose of notarization or notarial request")).toHaveValue(
+				"Bank requirement"
+			)
+			expect(screen.getByLabelText("Document type name")).toHaveValue("Deed of Sale")
+			// Label top 660 through error bottom 786, padded view ends at 168.
+			expect(placed.scrollTo).toHaveBeenCalledWith({ top: 618, behavior: "smooth" })
+			expect(intoView).not.toHaveBeenCalled()
+			expect(windowScroll).not.toHaveBeenCalled()
+			expect(document.documentElement.scrollTo).not.toHaveBeenCalled()
+			expect(document.documentElement.scrollTop).toBe(0)
+			expect(createRequest).not.toHaveBeenCalled()
+			expect(container.querySelector("ul[role='alert']")).not.toBeNull()
+
+			window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+				matches: query === "(prefers-reduced-motion: reduce)",
+				media: query,
+				onchange: null,
+				addListener: vi.fn(),
+				removeListener: vi.fn(),
+				addEventListener: vi.fn(),
+				removeEventListener: vi.fn(),
+				dispatchEvent: vi.fn(),
+			}))
+			placed.scrollTo.mockClear()
+			fireEvent.submit(form)
+			expect(appointmentField()).toHaveFocus()
+			expect(appointmentField()).toHaveValue(PAST_APPOINTMENT)
+			expect(placed.scrollTo).toHaveBeenCalledWith({ top: 618, behavior: "auto" })
+			expect(intoView).not.toHaveBeenCalled()
+			expect(windowScroll).not.toHaveBeenCalled()
+
+			fireEvent.change(appointmentField(), { target: { value: FUTURE_APPOINTMENT } })
+			expect(container.querySelector("ul[role='alert']")).toBeNull()
+			expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+			placed.scrollTo.mockClear()
+			fireEvent.submit(form)
+			await waitFor(() => expect(createRequest).toHaveBeenCalledTimes(1))
+			expect(screen.queryByText(PAST_APPOINTMENT_MESSAGE)).not.toBeInTheDocument()
+			expect(container.querySelector("ul[role='alert']")).toBeNull()
+			expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+			expect(appointmentField()).toHaveValue(FUTURE_APPOINTMENT)
+			expect(screen.getByLabelText("Purpose of notarization or notarial request")).toHaveValue(
+				"Bank requirement"
+			)
+			expect(placed.scrollTo).not.toHaveBeenCalled()
+			const payload = createRequest.mock.calls[0]?.[0] as { scheduledNotarizationAt?: string }
+			expect(payload.scheduledNotarizationAt).toBe(manilaDateTimeLocalToIso(FUTURE_APPOINTMENT))
+		} finally {
+			placed.restore()
+			window.matchMedia = matchMedia
+			windowScroll.mockRestore()
+		}
+	}, 60_000)
+
+	it("moves to the first invalid control in document order when several fields fail", async () => {
+		const { container } = render(<PrincipalUploadDocumentForm />)
+		await reachDocumentDetails(container)
+		fireEvent.change(appointmentField(), { target: { value: PAST_APPOINTMENT } })
+
+		const scroller = detailsScroller(container)
+		const placed = placeFieldBelowFold(scroller, "upload-doc-0-document-type")
+		const intoView = vi.mocked(Element.prototype.scrollIntoView)
+		intoView.mockClear()
+		const windowScroll = vi.spyOn(window, "scrollTo").mockImplementation(() => {})
+		document.documentElement.scrollTo = vi.fn()
+		try {
+			const form = container.querySelector("form")
+			if (!(form instanceof HTMLFormElement)) throw new Error("Upload form was not rendered")
+			fireEvent.submit(form)
+
+			const documentType = screen.getByRole("combobox", { name: "Document type" })
+			expect(documentType).toHaveFocus()
+			expect(documentType).toHaveAttribute("aria-invalid", "true")
+			expect(documentType.getAttribute("aria-describedby")).toContain(
+				"upload-doc-0-document-type-error"
+			)
+			expect(appointmentField()).not.toHaveFocus()
+			expect(appointmentField()).toHaveValue(PAST_APPOINTMENT)
+			expect(appointmentField()).toHaveAttribute("aria-invalid", "true")
+			expect(placed.scrollTo).toHaveBeenCalledTimes(1)
+			expect(placed.scrollTo.mock.calls[0]?.[0]).toMatchObject({ behavior: "smooth" })
+			expect(scroller.contains(document.activeElement)).toBe(true)
+			expect(intoView).not.toHaveBeenCalled()
+			expect(windowScroll).not.toHaveBeenCalled()
+			expect(createRequest).not.toHaveBeenCalled()
+		} finally {
+			placed.restore()
+			windowScroll.mockRestore()
+		}
+	}, 60_000)
 })

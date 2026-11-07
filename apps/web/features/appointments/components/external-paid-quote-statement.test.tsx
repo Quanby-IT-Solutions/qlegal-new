@@ -2,7 +2,11 @@ import { useState } from "react"
 import { fireEvent, render, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
-import { FeeRemarksField } from "./external-paid-quote-statement"
+import {
+	FeeRemarksField,
+	quoteLineFeeRemarksForSubmit,
+	showSendQuoteZeroFeeControls,
+} from "./external-paid-quote-statement"
 
 function ControlledRemarks({ required = false }: { required?: boolean }) {
 	const [remarks, setRemarks] = useState("")
@@ -26,5 +30,43 @@ describe("FeeRemarksField", () => {
 		render(<ControlledRemarks required />)
 		expect(screen.getByLabelText("Required remarks")).toBeRequired()
 		expect(screen.getByLabelText("Waiver reason")).toBeInTheDocument()
+	})
+})
+
+describe("send quote zero-fee controls", () => {
+	it("treats an empty or invalid fee as ₱0 and omits remarks once the fee is positive", () => {
+		for (const feePhp of ["", "abc", "0"]) {
+			expect(showSendQuoteZeroFeeControls(feePhp, false)).toBe(true)
+		}
+		expect(showSendQuoteZeroFeeControls("100", false)).toBe(false)
+		expect(showSendQuoteZeroFeeControls("0", true)).toBe(false)
+		expect(
+			quoteLineFeeRemarksForSubmit({
+				feePhp: "100",
+				feeRemarks: "  Kept for the book  ",
+				isConsultation: false,
+			})
+		).toBeNull()
+		expect(
+			quoteLineFeeRemarksForSubmit({
+				feePhp: "0",
+				feeRemarks: "  Kept for the book  ",
+				isConsultation: false,
+			})
+		).toBe("Kept for the book")
+		expect(
+			quoteLineFeeRemarksForSubmit({
+				feePhp: "",
+				feeRemarks: "Kept for the book",
+				isConsultation: false,
+			})
+		).toBe("Kept for the book")
+		expect(
+			quoteLineFeeRemarksForSubmit({
+				feePhp: "100",
+				feeRemarks: "Kept for the book",
+				isConsultation: true,
+			})
+		).toBe("Kept for the book")
 	})
 })

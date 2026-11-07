@@ -10,16 +10,20 @@ vi.mock("@/features/appointments/api/meeting.hooks", () => ({
 	useMeetingSigningUpdatedSync: vi.fn(),
 }))
 
-vi.mock("@/features/appointments/lib/use-notarized-pdf-prefetch", () => ({
-	useNotarizedPdfPrefetch: vi.fn(() => ({ isReady: true, error: null })),
-}))
-
 vi.mock("@/features/appointments/lib/open-notarized-pdf", () => ({
 	downloadNotarizedPdfFromApiUrl: vi.fn(),
 	notifyNotarizedPdfOpenFailure: vi.fn(),
 	NOTARIZED_PDF_PROCESSING_MESSAGE:
 		"Please wait, your document is still processing. We will notify you once your document is ready.",
 	viewNotarizedPdfFromApiUrl: vi.fn(),
+}))
+
+vi.mock("@/features/appointments/lib/use-notarized-pdf-view-cooldown", () => ({
+	useNotarizedPdfViewCooldown: () => ({
+		pending: false,
+		onCooldown: false,
+		runView: async (action: () => Promise<void>) => action(),
+	}),
 }))
 
 function renderActions(notarizedStoredInDb: boolean) {

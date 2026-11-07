@@ -180,9 +180,9 @@ function rowFromAppointment(appointment: Appointment): ClientTransactionRow {
 
 function rowFromUpload(upload: DocumentReviewRequest): ClientTransactionRow | null {
 	const status = clientStatusFromUpload(upload.status) ?? "scheduled"
-	if (upload.status === "approved" && (upload.approvedAppointmentId || upload.quoteAppointmentId)) {
-		return null
-	}
+	// Do not drop approved uploads here. buildClientTransactionRows already skips an upload
+	// when its linked appointment is in the list; if that appointment is staging-excluded or
+	// outside the page window, hiding the upload too makes the booking vanish from Transactions.
 	const notes = [upload.note, upload.quoteNotes]
 		.map(part => part?.trim())
 		.filter(Boolean)

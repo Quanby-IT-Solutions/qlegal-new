@@ -229,6 +229,7 @@ export {
 	NOTARIAL_FEE_RETAINER_REMARK,
 	NOTARIAL_FEE_WAIVER_REASONS,
 	normalizeFeeRemarks,
+	persistedNotarialQuoteFeeRemarks,
 } from "./modules/v1/appointments/appointments.schema.js"
 export {
 	EDST_AMOUNT_PHP,

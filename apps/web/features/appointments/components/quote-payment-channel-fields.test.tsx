@@ -44,6 +44,7 @@ function Harness({
 	showWaiver = false,
 	allowCash = false,
 	allowBilling = true,
+	allowInlineGrant = true,
 	onResolve,
 }: {
 	availableCompanies?: ClientBillingAvailableCompany[]
@@ -51,6 +52,7 @@ function Harness({
 	showWaiver?: boolean
 	allowCash?: boolean
 	allowBilling?: boolean
+	allowInlineGrant?: boolean
 	onResolve: (value: ReturnType<ReturnType<typeof useQuotePaymentChannelDraft>["resolve"]>) => void
 }) {
 	const state = useQuotePaymentChannelDraft({ open: true, saved: null })
@@ -62,6 +64,7 @@ function Harness({
 				showWaiver={showWaiver}
 				allowCash={allowCash}
 				allowBilling={allowBilling}
+				allowInlineGrant={allowInlineGrant}
 				availableCompanies={availableCompanies}
 			/>
 			<button type="button" onClick={() => onResolve(state.resolve())}>
@@ -72,6 +75,14 @@ function Harness({
 }
 
 describe("QuotePaymentChannelFields", () => {
+	it("defaults to External (GCash, Maya, bank transfer)", () => {
+		renderWithQuery(<Harness onResolve={vi.fn()} />)
+		expect(
+			screen.getByRole("radio", { name: /External \(GCash, Maya, bank transfer\)/i })
+		).toBeChecked()
+		expect(screen.getByRole("radio", { name: /AltPayNet e-invoice/i })).not.toBeChecked()
+	})
+
 	it("lists companies under billing arrangement and omits one-transaction", async () => {
 		const user = userEvent.setup()
 		renderWithQuery(<Harness onResolve={vi.fn()} />)
@@ -106,6 +117,18 @@ describe("QuotePaymentChannelFields", () => {
 		expect(screen.getByLabelText("Company name")).toBeVisible()
 		expect(screen.getByLabelText("Monthly amount (PHP)")).toBeVisible()
 		expect(screen.getByRole("button", { name: "Save company retainer" })).toBeVisible()
+	})
+
+	it("hides the inline grant form for firm ENPs and tells them to ask their firm admin", async () => {
+		const user = userEvent.setup()
+		renderWithQuery(
+			<Harness availableCompanies={[]} allowInlineGrant={false} onResolve={vi.fn()} />
+		)
+		await user.click(screen.getByRole("radio", { name: /Billing arrangement \(paid outside/i }))
+		expect(screen.queryByLabelText("Company name")).not.toBeInTheDocument()
+		expect(
+			screen.getByText(/Ask your firm admin to set up a billing arrangement/i)
+		).toBeVisible()
 	})
 
 	it("hides billing arrangement for consultation quotes", () => {

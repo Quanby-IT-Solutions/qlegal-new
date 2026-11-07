@@ -80,6 +80,18 @@ describe("buildClientTransactionRows", () => {
 		expect(rows[0]?.source).toBe("appointment")
 	})
 
+	it("keeps an approved upload when its appointment is missing from the fetched page", () => {
+		// Staging shells and oldest-first pagination can omit the linked appointment; the
+		// upload must still surface so the client's booking does not disappear from Transactions.
+		const rows = buildClientTransactionRows(
+			[],
+			[upload({ id: "up-missing-apt", status: "approved", approvedAppointmentId: "apt-gone" })]
+		)
+		expect(rows).toHaveLength(1)
+		expect(rows[0]?.source).toBe("upload")
+		expect(rows[0]?.uploadId).toBe("up-missing-apt")
+	})
+
 	it("lists an upload that is still waiting on a quote without showing an estimated amount", () => {
 		const [row] = buildClientTransactionRows(
 			[],

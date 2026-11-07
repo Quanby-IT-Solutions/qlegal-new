@@ -9,6 +9,7 @@ import { toast } from "sonner"
 import {
 	adjustQuotedFeePhpForEdstAmount,
 	CONSULTATION_DEFAULT_DURATION_MINUTES,
+	DEFAULT_REN_SESSION_DURATION_MINUTES,
 	defaultEdstCountForNotarialAct,
 	defaultSessionSignerRoles,
 	defaultSessionSignerRolesForSigningMode,
@@ -16,7 +17,9 @@ import {
 	EDST_REQUIRED_FOR_ACT_MESSAGE,
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
 	FEE_REMARKS_REQUIRED_MESSAGE,
+	formatRenSessionDurationLabel,
 	hybridSessionSignerMinimumMessage,
+	isRenSessionDurationMinutes,
 	MEETING_ADDRESS_MIN_LENGTH,
 	migrateSessionSignerSlotsToSigningMode,
 	minEdstCountForNotarialAct,
@@ -40,6 +43,7 @@ import {
 	type NotarialActRates,
 	type PartySigningStatus,
 	type QuotePartySigningStatusUpdate,
+	type RenSessionDurationMinutes,
 	type SendDocumentReviewQuote,
 	type SessionSignerSlot,
 	type SigningMode,
@@ -68,6 +72,8 @@ import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { HIDE_SCHEDULE_TIMES, scheduleSlotsNow } from "@/core/lib/schedule-visibility"
 import {
 	FeeRemarksField,
+	quoteLineFeeRemarksForSubmit,
+	showSendQuoteZeroFeeControls,
 	ZERO_CONSULTATION_FEE_HELPER,
 	ZERO_PLATFORM_FEE_HELPER,
 } from "@/features/appointments/components/external-paid-quote-statement"
@@ -113,6 +119,7 @@ import {
 	type DocumentReviewRequest as ReviewRequest,
 } from "../api/document-review.hooks"
 import { clientRequestedScheduleSentence } from "../lib/client-requested-time"
+import { SessionDurationPicker } from "./session-duration-picker"
 import {
 	clampConsultationDurationMinutes,
 	CONSULTATION_DURATION_MAX_MINUTES,
@@ -341,6 +348,8 @@ export function SendReviewQuoteDialog({
 	const [consultationDurationMinutes, setConsultationDurationMinutes] = React.useState<number>(
 		CONSULTATION_DEFAULT_DURATION_MINUTES
 	)
+	const [sessionDurationMinutes, setSessionDurationMinutes] =
+		React.useState<RenSessionDurationMinutes>(DEFAULT_REN_SESSION_DURATION_MINUTES)
 	const [consultationMeetingIso, setConsultationMeetingIso] = React.useState<string | null>(null)
 	const [clientTimeDecision, setClientTimeDecision] = React.useState<
 		"accept_client_time" | "propose_another_time" | "no_client_time"
@@ -537,6 +546,13 @@ export function SendReviewQuoteDialog({
 				: ""
 		)
 		setConsultationDurationMinutes(clampConsultationDurationMinutes(request.quoteDurationMinutes))
+		const seededSessionDuration = request.quoteDurationMinutes
+		setSessionDurationMinutes(
+			typeof seededSessionDuration === "number" &&
+				isRenSessionDurationMinutes(seededSessionDuration)
+				? seededSessionDuration
+				: DEFAULT_REN_SESSION_DURATION_MINUTES
+		)
 		setConsultationMeetingIso(isConsultation && isFutureSlot(seededAt) ? (seededAt ?? null) : null)
 		setClientTimeDecision(seededAt ? "accept_client_time" : "no_client_time")
 		setReviewerProposedSlot(null)
@@ -717,7 +733,9 @@ export function SendReviewQuoteDialog({
 						),
 						...(consultationMeetingIso ? { consultationScheduledAt: consultationMeetingIso } : {}),
 					}
-				: {}),
+				: {
+						durationMinutes: quoteDraft.durationMinutes ?? sessionDurationMinutes,
+					}),
 		}
 
 		if (draft) {
@@ -869,11 +887,16 @@ export function SendReviewQuoteDialog({
 					return
 				}
 			}
+			const feeRemarks = quoteLineFeeRemarksForSubmit({
+				feePhp: line.feePhp,
+				feeRemarks: line.feeRemarks,
+				isConsultation,
+			})
 			lineItems.push({
 				fileObjectId: line.fileObjectId,
 				notarizationType: line.notarizationType,
 				feePhp,
-				...(line.feeRemarks.trim() ? { feeRemarks: line.feeRemarks.trim() } : {}),
+				...(feeRemarks ? { feeRemarks } : {}),
 				edstCount,
 				...(edstCount > 0 && edstAtcCode ? { edstAmountPhp, edstAtcCode } : {}),
 				documentTypeConfirmed: line.documentTypeConfirmed,
@@ -901,7 +924,7 @@ export function SendReviewQuoteDialog({
 			...(reviewerProposedSlot ? { reviewerProposedSlot } : {}),
 			notes: notes.trim() || undefined,
 			lineItems,
-			durationMinutes: consultationDurationMinutes,
+			durationMinutes: isConsultation ? consultationDurationMinutes : sessionDurationMinutes,
 		})
 	}
 
@@ -962,6 +985,9 @@ export function SendReviewQuoteDialog({
 		? defaultSessionSignerRoles(2)
 		: (sessionQuoteSeats?.roles ?? defaultSessionSignerRoles(draftSessionSignerCount))
 
+	const quotedDurationMinutes = isConsultationQuote
+		? consultationDurationMinutes
+		: sessionDurationMinutes
 	const qreditLiveDraft = React.useMemo(
 		() =>
 			request
@@ -971,7 +997,7 @@ export function SendReviewQuoteDialog({
 						documentCount: lines.length,
 						sessionMode: request.sessionMode,
 						appointmentPurpose: request.appointmentPurpose ?? "notarization",
-						durationMinutes: consultationDurationMinutes,
+						durationMinutes: quotedDurationMinutes,
 						clientRecordingRequested: Boolean(request.clientRecordingRequested),
 						enpRecordingRequested,
 						uploadLimitMb: request.uploadLimitMb,
@@ -983,7 +1009,7 @@ export function SendReviewQuoteDialog({
 			lines.length,
 			request,
 			enpRecordingRequested,
-			consultationDurationMinutes,
+			quotedDurationMinutes,
 		]
 	)
 	const qreditPreviewQ = useDocumentReviewQreditPreview(
@@ -1020,9 +1046,7 @@ export function SendReviewQuoteDialog({
 	const esnappedBlocked = useEsnappedQuoteBlocked(
 		needsPaymentChannel && paymentChannel.channel === "altpaynet"
 	)
-	const feeFieldHelper = isConsultationQuote
-		? ZERO_CONSULTATION_FEE_HELPER
-		: ZERO_PLATFORM_FEE_HELPER
+	const consultationFeeHelper = ZERO_CONSULTATION_FEE_HELPER
 	const documentFeeLabel = isConsultationQuote ? "Consultation fee (PHP)" : "Fee (PHP)"
 	const consultationFeeLabel = "Consultation fee (PHP)"
 	const quoteBlockers = React.useMemo(() => {
@@ -1202,7 +1226,7 @@ export function SendReviewQuoteDialog({
 													value={consultationFeePhp}
 													onChange={e => setConsultationFeePhp(e.target.value)}
 												/>
-												<p className="text-muted-foreground text-xs">{feeFieldHelper}</p>
+												<p className="text-muted-foreground text-xs">{consultationFeeHelper}</p>
 											</div>
 											<div className="space-y-2">
 												<Label>Session length</Label>
@@ -1267,6 +1291,20 @@ export function SendReviewQuoteDialog({
 													fileBusy?.id === line.fileObjectId && fileBusy.action === "view"
 												const isDownloadBusy =
 													fileBusy?.id === line.fileObjectId && fileBusy.action === "download"
+												const showZeroFeeControls = showSendQuoteZeroFeeControls(
+													line.feePhp,
+													isConsultationQuote
+												)
+												const dstNote =
+													line.edstCount > 0 && parseEdstAmountPhp(line.edstAmountPhp) > 0
+														? `DST (${formatPhpLabel(parseEdstAmountPhp(line.edstAmountPhp))}) stays on the document.`
+														: null
+												const feeHelper = isConsultationQuote
+													? ZERO_CONSULTATION_FEE_HELPER
+													: showZeroFeeControls
+														? ZERO_PLATFORM_FEE_HELPER
+														: null
+												const feeHelpText = [dstNote, feeHelper].filter(Boolean).join(" ")
 												return (
 													<article
 														key={line.fileObjectId}
@@ -1529,19 +1567,17 @@ export function SendReviewQuoteDialog({
 																		patchLine(line.fileObjectId, { feePhp: e.target.value })
 																	}
 																/>
-																<p className="text-muted-foreground text-xs">
-																	{line.edstCount > 0 && parseEdstAmountPhp(line.edstAmountPhp) > 0
-																		? `DST (${formatPhpLabel(parseEdstAmountPhp(line.edstAmountPhp))}) stays on the document. ${feeFieldHelper}`
-																		: feeFieldHelper}
-																</p>
-																{!isConsultationQuote ? (
+																{feeHelpText ? (
+																	<p className="text-muted-foreground text-xs">{feeHelpText}</p>
+																) : null}
+																{showZeroFeeControls ? (
 																	<FeeRemarksField
 																		id={`rq-fee-remarks-${line.fileObjectId}`}
 																		value={line.feeRemarks}
 																		onChange={feeRemarks =>
 																			patchLine(line.fileObjectId, { feeRemarks })
 																		}
-																		required={parseQuotedFeePhp(line.feePhp) === 0}
+																		required
 																		disabled={sendPending}
 																	/>
 																) : null}
@@ -1905,6 +1941,28 @@ export function SendReviewQuoteDialog({
 									/>
 								</section>
 
+								{!isConsultationQuote ? (
+									<section className="space-y-3">
+										{typeof request.quoteDurationMinutes === "number" &&
+										request.quoteDurationMinutes > 0 ? (
+											<div className="border-primary/25 bg-primary/5 text-primary rounded-lg border px-3 py-2 text-xs leading-relaxed">
+												The client requested a{" "}
+												<strong>
+													{formatRenSessionDurationLabel(request.quoteDurationMinutes)}
+												</strong>{" "}
+												session. Confirm or change the length below before sending.
+											</div>
+										) : null}
+										<SessionDurationPicker
+											value={sessionDurationMinutes}
+											onChange={setSessionDurationMinutes}
+											documentCount={lines.length}
+											disabled={sendPending}
+											id="review-quote-session-duration"
+										/>
+									</section>
+								) : null}
+
 								{!isConsultationQuote && request.sessionMode === "in_person" ? (
 									<MeetingAddressField
 										key={`${request.id}-${open}`}
@@ -1928,6 +1986,12 @@ export function SendReviewQuoteDialog({
 											disabled={sendPending}
 											label="Record my screen in this session (optional)"
 										/>
+									</div>
+								) : request?.clientRecordingRequested ? (
+									<div className="border-amber-500/30 bg-amber-500/10 text-amber-950 dark:text-amber-50 rounded-lg border px-3 py-2 text-xs leading-relaxed">
+										The client requested a meeting recording. Recording is only available for
+										remote or hybrid notarization sessions, so it cannot be enabled for this
+										in-person quote.
 									</div>
 								) : null}
 
@@ -1964,6 +2028,7 @@ export function SendReviewQuoteDialog({
 										showOutright={showOutrightPayments}
 										showWaiver={!isConsultationQuote && totalPhp === 0}
 										allowBilling={!isConsultationQuote}
+										allowInlineGrant={!profileQ.data?.firmBranding}
 										altpaynetEnabled={altpaynetEnabled}
 										allowCash={allowCashQuote}
 										availableCompanies={availableCompanies}
