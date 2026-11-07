@@ -149,7 +149,9 @@ export function ReplaceSignerStatusDialog({
 				{postPayment ? (
 					<p className="text-muted-foreground text-sm">
 						Your quote is already paid. Keep each signer as quoted.{" "}
-						{REPLACEMENT_CHANGES_SESSION_SIGNERS}
+						{viewer === "assigned-enp"
+							? "This change affects who signs during the session. Update the quote if this signing arrangement needs to change."
+							: REPLACEMENT_CHANGES_SESSION_SIGNERS}
 					</p>
 				) : null}
 				<div className="space-y-4">

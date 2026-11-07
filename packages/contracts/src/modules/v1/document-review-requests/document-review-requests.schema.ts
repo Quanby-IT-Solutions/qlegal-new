@@ -14,6 +14,7 @@ import {
 	NewBookingSignerAdmissionModeSchema,
 	SignerAdmissionModeEnum,
 } from "../appointments/signer-admission-mode.js"
+import { isRetiredLegalExpertiseField } from "../auth-profile/legal-expertise-fields.js"
 import { LegalSpecializationsSchema } from "../auth-profile/legal-specializations.js"
 import { MeetingAddressSchema } from "../enp-saved-addresses/enp-saved-addresses.schema.js"
 import {
@@ -1229,6 +1230,14 @@ export const CreateDocumentReviewRequestSchema = z
 			})
 		}
 		if (purpose === "consultation") {
+			for (const [index, field] of (value.legalSpecializations ?? []).entries()) {
+				if (!isRetiredLegalExpertiseField(field)) continue
+				ctx.addIssue({
+					code: z.ZodIssueCode.custom,
+					path: ["legalSpecializations", index],
+					message: "This area of practice can no longer be selected.",
+				})
+			}
 			const slots = value.proposedSlots ?? []
 			const slotTime = slots.length === 1 ? Date.parse(slots[0] ?? "") : Number.NaN
 			if (slots.length !== 1 || Number.isNaN(slotTime) || slotTime <= Date.now()) {

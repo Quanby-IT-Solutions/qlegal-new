@@ -9,7 +9,7 @@ import { Button } from "@/core/components/ui/button"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 
 import { useCancelAppointmentMutation } from "../api/appointments.hooks"
-import { DeclineDialog } from "./decline-dialog"
+import { CancelAppointmentDialog } from "./cancel-appointment-dialog"
 
 const ENP_CANCELLABLE_STATUSES: Appointment["status"][] = [
 	"pending",
@@ -56,12 +56,13 @@ export function EnpCancelAppointmentButton({
 			>
 				Cancel
 			</Button>
-			<DeclineDialog
+			<CancelAppointmentDialog
 				open={open}
 				onOpenChange={setOpen}
 				appointmentTitle={`${appointment.clientName} · ${appointment.title}`}
+				actor="enp"
+				isPending={cancel.isPending}
 				onConfirm={handleConfirm}
-				cancelMode
 			/>
 		</>
 	)

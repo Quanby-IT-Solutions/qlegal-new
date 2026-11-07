@@ -624,6 +624,21 @@ describe("DocumentReviewCard", () => {
 		expect(screen.getByText("123 Ayala Ave, Makati City")).toBeInTheDocument()
 	})
 
+	it("still shows a stored test area beside a real one on an existing consultation", () => {
+		render(
+			<DocumentReviewCard
+				request={request({
+					appointmentPurpose: "consultation",
+					legalSpecializations: ["test", "Criminal Law"],
+				})}
+			/>
+		)
+
+		expect(screen.getByText("Fields of law:")).toBeVisible()
+		expect(screen.getByText("test", { exact: true })).toBeVisible()
+		expect(screen.getByText("Criminal Law")).toBeVisible()
+	})
+
 	it("shows a removed document and its reason to the client", () => {
 		render(
 			<DocumentReviewCard
