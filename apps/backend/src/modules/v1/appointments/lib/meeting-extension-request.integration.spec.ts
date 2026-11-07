@@ -2,14 +2,16 @@
  * Disposable local Postgres only. Refuses any non-loopback or non-test database.
  * Applies the extension migration against stub parent keys, then checks the real
  * unique indexes, row locks, and rollbacks.
+ *
+ * Skips unless EXTENSION_TEST_DATABASE_URL is set (e.g. docker-compose.load-test.yml):
+ * postgres://qlegal_load_test:qlegal_load_test@127.0.0.1:55432/qlegal_load_test
  */
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { Client } from "pg"
 
-const databaseUrl =
-	process.env.EXTENSION_TEST_DATABASE_URL ??
-	"postgres://qlegal_test:qlegal_test@127.0.0.1:5432/qlegal_load_test"
+const databaseUrl = process.env.EXTENSION_TEST_DATABASE_URL
+const suite = databaseUrl ? describe : describe.skip
 
 function assertLocalTestDatabase(url: string) {
 	const parsed = new URL(url)
@@ -52,28 +54,22 @@ async function applyMigration(client: Client) {
 	)
 }
 
-describe("meeting extension request migration", () => {
+suite("meeting extension request migration", () => {
 	let client: Client
-	let available = true
 
 	beforeAll(async () => {
+		if (!databaseUrl) return
 		assertLocalTestDatabase(databaseUrl)
 		client = new Client({ connectionString: databaseUrl })
-		try {
-			await client.connect()
-			await applyMigration(client)
-		} catch (error) {
-			available = false
-			throw error
-		}
+		await client.connect()
+		await applyMigration(client)
 	})
 
 	afterAll(async () => {
-		await client?.end()
+		await client?.end().catch(() => undefined)
 	})
 
 	beforeEach(async () => {
-		if (!available) return
 		await client.query("DELETE FROM meeting_extension_events")
 		await client.query("DELETE FROM meeting_extension_requests")
 		await client.query(
