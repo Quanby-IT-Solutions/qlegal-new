@@ -57,9 +57,9 @@ CREATE TABLE IF NOT EXISTS "meeting_extension_events" (
 	"block_number" integer,
 	"reason" text,
 	"created_at" timestamp DEFAULT now() NOT NULL,
-	CONSTRAINT "meeting_extension_events_request_id_fk" FOREIGN KEY ("request_id") REFERENCES "meeting_extension_requests"("id") ON DELETE restrict,
-	CONSTRAINT "meeting_extension_events_appointment_id_fk" FOREIGN KEY ("appointment_id") REFERENCES "appointments"("id") ON DELETE cascade,
-	CONSTRAINT "meeting_extension_events_actor_user_id_fk" FOREIGN KEY ("actor_user_id") REFERENCES "users"("id") ON DELETE restrict,
+	CONSTRAINT "meeting_extension_events_request_id_meeting_extension_requests_id_fk" FOREIGN KEY ("request_id") REFERENCES "meeting_extension_requests"("id") ON DELETE restrict,
+	CONSTRAINT "meeting_extension_events_appointment_id_appointments_id_fk" FOREIGN KEY ("appointment_id") REFERENCES "appointments"("id") ON DELETE cascade,
+	CONSTRAINT "meeting_extension_events_actor_user_id_users_id_fk" FOREIGN KEY ("actor_user_id") REFERENCES "users"("id") ON DELETE restrict,
 	CONSTRAINT "meeting_extension_events_type_chk" CHECK (
 		"event_type" IN ('requested', 'approved', 'rejected', 'granted', 'session_ended')
 	)

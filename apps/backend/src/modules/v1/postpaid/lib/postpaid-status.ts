@@ -153,6 +153,57 @@ export async function loadPostpaidWalletStatus(
 	}
 }
 
+/** Same status as {@link loadPostpaidWalletStatus}, read on the caller's connection. */
+export async function loadPostpaidWalletStatusOn(
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- db or drizzle tx
+	executor: any,
+	userId: string,
+	workspaceSubOrgId: string
+): Promise<PostpaidWalletStatus> {
+	const moduleEnabled = await isPostpaidBillingModuleEnabled(executor)
+	const defaultLimit = await loadPostpaidDefaultCreditLimitTokens(executor)
+	const statementTokens = await loadUnpaidStatementTokens(executor, userId, workspaceSubOrgId)
+	const [enp] = await executor
+		.select({ userId: enpProfiles.userId })
+		.from(enpProfiles)
+		.where(eq(enpProfiles.userId, userId))
+		.limit(1)
+	const [wallet] = await executor
+		.select({
+			postpaidUnbilledTokens: clientTokenWallets.postpaidUnbilledTokens,
+			postpaidSuspendedAt: clientTokenWallets.postpaidSuspendedAt,
+			postpaidCreditLimitTokens: clientTokenWallets.postpaidCreditLimitTokens,
+			postpaidLimitWarnedAt: clientTokenWallets.postpaidLimitWarnedAt,
+		})
+		.from(clientTokenWallets)
+		.where(
+			and(
+				eq(clientTokenWallets.userId, userId),
+				eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
+			)
+		)
+		.limit(1)
+	const isEnp = Boolean(enp)
+	const suspendedAt = wallet?.postpaidSuspendedAt ?? null
+	const unbilledTokens = wallet?.postpaidUnbilledTokens ?? 0
+	const customLimit = wallet?.postpaidCreditLimitTokens ?? null
+	return {
+		moduleEnabled,
+		isEnp,
+		suspended: Boolean(suspendedAt),
+		active: resolvePostpaidActive({ moduleEnabled, isEnp, suspendedAt }),
+		unbilledTokens,
+		suspendedAt,
+		hasCustomLimit: customLimit !== null,
+		limitWarnedAt: wallet?.postpaidLimitWarnedAt ?? null,
+		...computePostpaidHeadroom({
+			limit: customLimit ?? defaultLimit,
+			unbilled: unbilledTokens,
+			outstandingStatementTokens: statementTokens,
+		}),
+	}
+}
+
 export async function isPostpaidActive(
 	userId: string,
 	workspaceSubOrgId: string

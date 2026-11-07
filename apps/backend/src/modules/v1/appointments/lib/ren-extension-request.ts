@@ -204,6 +204,41 @@ export function holdsSessionForEnpDecision(input: {
 	return input.extensionPaymentWait || input.unansweredClientRequest
 }
 
+/**
+ * An unanswered request holds the automatic end only while notarization is unfinished.
+ * Once every instrument is notarized, the existing end path may close the session.
+ * An empty document list and one signed instrument of several are unfinished.
+ */
+export function unansweredRequestHoldsAutomaticEnd(input: {
+	hasPendingClientRequest: boolean
+	notarizationComplete: boolean
+}): boolean {
+	return input.hasPendingClientRequest && !input.notarizationComplete
+}
+
+const GUEST_PRIVATE_MEETING_TIME_FIELDS = new Set([
+	"availableTokens",
+	"tokenDebt",
+	"clientFeePhp",
+	"message",
+	"tokensCharged",
+	"nextBlockWillChargeTokens",
+	"reason",
+	"faultReason",
+])
+
+/** Guests learn the added minutes, the payer, and the shared timer. Wallet and fee stay with the parties. */
+export function guestMeetingTimeBlockPayload(
+	party: Record<string, unknown>
+): Record<string, unknown> {
+	const guest: Record<string, unknown> = {}
+	for (const [key, value] of Object.entries(party)) {
+		if (GUEST_PRIVATE_MEETING_TIME_FIELDS.has(key)) continue
+		guest[key] = value
+	}
+	return guest
+}
+
 export type ClientExtensionRequestPlan =
 	| { ok: true; clientPhp: 0; qredits: 0; grantsTime: false; setsPaymentWait: false }
 	| { ok: false; code: "consultation" | "in_person" | "not_in_session" | "notarized" | "bad_key" }

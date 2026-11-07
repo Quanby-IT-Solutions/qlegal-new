@@ -53,6 +53,7 @@ import { meetingStartWindowOpensAt } from "@/modules/v1/appointments/lib/compute
 import {
 	authorizeExtensionAction,
 	confirmedExtensionAnnouncement,
+	guestMeetingTimeBlockPayload,
 	holdsSessionForEnpDecision,
 	meetingTimeRecipientIds,
 } from "@/modules/v1/appointments/lib/ren-extension-request"
@@ -1553,10 +1554,13 @@ export class SessionsService {
 				)
 			)
 			.limit(1)
+		const notarized = pendingClientRequest
+			? await this.appointments.sessionDocumentsNotarized(roomMeta.appointmentId)
+			: false
 		if (
 			!holdsSessionForEnpDecision({
 				extensionPaymentWait: Boolean(roomMeta.extensionRequestedAt),
-				unansweredClientRequest: Boolean(pendingClientRequest),
+				unansweredClientRequest: Boolean(pendingClientRequest) && !notarized,
 			}) &&
 			meetingEndsAt &&
 			meetingEndsAt.getTime() + REN_MEETING_EXTENSION_DECISION_MS <= Date.now()
@@ -2631,11 +2635,17 @@ async function emitSessionMeetingTimeBlock(
 		.select({ userId: sessionRoomGuests.userId })
 		.from(sessionRoomGuests)
 		.where(eq(sessionRoomGuests.sessionRoomId, input.sessionRoomId))
+	const guestPayload = guestMeetingTimeBlockPayload(input.payload)
+	const partyIds = new Set([input.clientUserId, input.enpUserId])
 	for (const userId of meetingTimeRecipientIds(
 		input.clientUserId,
 		input.enpUserId,
 		guests.map(guest => guest.userId)
 	)) {
-		events.emitToUser(userId, "session:meeting-time-block", input.payload)
+		events.emitToUser(
+			userId,
+			"session:meeting-time-block",
+			partyIds.has(userId) ? input.payload : guestPayload
+		)
 	}
 }

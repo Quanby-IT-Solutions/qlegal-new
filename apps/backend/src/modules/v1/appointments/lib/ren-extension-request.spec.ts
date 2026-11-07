@@ -6,6 +6,7 @@ import {
 	CLIENT_EXTENSION_REQUEST_LIFECYCLE,
 	confirmedExtensionAnnouncement,
 	evaluateEnpFaultExtension,
+	guestMeetingTimeBlockPayload,
 	holdsSessionForEnpDecision,
 	meetingTimeRecipientIds,
 	offerUnfinishedDocumentExtendOrEnd,
@@ -14,6 +15,7 @@ import {
 	planTimerZeroExtend,
 	renSessionNotarizationComplete,
 	SETTLED_CLIENT_APPROVAL_TIMING,
+	unansweredRequestHoldsAutomaticEnd,
 	type RenNotarizationDocument,
 } from "./ren-extension-request"
 import {
@@ -278,7 +280,9 @@ describe("unfinished document Extend or End", () => {
 			appointments.indexOf("async endMeetingAtTimeLimit"),
 			appointments.indexOf("Finished remote sessions")
 		)
-		expect(end).toContain("if (pendingDecision) return")
+		expect(end).toContain(
+			"if (pendingDecision && !(await this.sessionDocumentsNotarized(appointmentId))) return"
+		)
 
 		const sessions = readFileSync(join(__dirname, "../../sessions/sessions.service.ts"), "utf8")
 		const joinGate = sessions.slice(
@@ -389,5 +393,68 @@ describe("meetingTimeRecipientIds", () => {
 			"enp",
 			"guest",
 		])
+	})
+})
+
+describe("unanswered request hold after notarization", () => {
+	it("holds only while a pending request still has unfinished documents", () => {
+		expect(
+			unansweredRequestHoldsAutomaticEnd({
+				hasPendingClientRequest: true,
+				notarizationComplete: false,
+			})
+		).toBe(true)
+		expect(
+			unansweredRequestHoldsAutomaticEnd({
+				hasPendingClientRequest: true,
+				notarizationComplete: true,
+			})
+		).toBe(false)
+		expect(
+			unansweredRequestHoldsAutomaticEnd({
+				hasPendingClientRequest: false,
+				notarizationComplete: false,
+			})
+		).toBe(false)
+	})
+})
+
+describe("guest meeting-time payload", () => {
+	const party = {
+		sessionRoomId: "room",
+		appointmentId: "appt",
+		meetingEndsAt: "2026-11-07T12:00:00.000Z",
+		timeBlocksCharged: 2,
+		blocksJustCharged: 1,
+		tokensCharged: 1,
+		nextBlockWillChargeTokens: 1,
+		message: "Added 30 minutes. The ENP covers this block. The client is not charged.",
+		payer: "enp",
+		addedMinutes: 30,
+		clientFeePhp: 0,
+		availableTokens: 4,
+		tokenDebt: 2,
+		reason: "connection dropped",
+		faultReason: "connection dropped",
+	}
+
+	it("gives guests the minutes, the payer, and the timer without wallet or fee fields", () => {
+		const guest = guestMeetingTimeBlockPayload(party)
+		expect(guest).toEqual({
+			sessionRoomId: "room",
+			appointmentId: "appt",
+			meetingEndsAt: "2026-11-07T12:00:00.000Z",
+			timeBlocksCharged: 2,
+			blocksJustCharged: 1,
+			payer: "enp",
+			addedMinutes: 30,
+		})
+		expect(guest).not.toHaveProperty("availableTokens")
+		expect(guest).not.toHaveProperty("tokenDebt")
+		expect(guest).not.toHaveProperty("clientFeePhp")
+		expect(guest).not.toHaveProperty("message")
+		expect(guest).not.toHaveProperty("reason")
+		expect(guest).not.toHaveProperty("faultReason")
+		expect(guest).not.toHaveProperty("tokensCharged")
 	})
 })

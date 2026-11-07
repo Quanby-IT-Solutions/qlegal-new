@@ -1,5 +1,12 @@
 import { defineRelations, sql } from "drizzle-orm"
-import { index, pgEnum, primaryKey, uniqueIndex, type AnyPgColumn } from "drizzle-orm/pg-core"
+import {
+	check,
+	index,
+	pgEnum,
+	primaryKey,
+	uniqueIndex,
+	type AnyPgColumn,
+} from "drizzle-orm/pg-core"
 
 import { createTable } from "./utils/table.js"
 
@@ -6204,6 +6211,32 @@ export const meetingExtensionRequests = createTable(
 			.on(t.appointmentId)
 			.where(sql`${t.kind} = 'client_request' AND ${t.status} IN ('pending', 'approved')`),
 		index("meeting_extension_requests_appointment_idx").on(t.appointmentId, t.createdAt),
+		check(
+			"meeting_extension_requests_kind_chk",
+			sql.raw(`"kind" IN ('client_request', 'enp_fault', 'enp_client_pays')`)
+		),
+		check(
+			"meeting_extension_requests_status_chk",
+			sql.raw(`"status" IN ('pending', 'approved', 'rejected', 'granted', 'session_ended')`)
+		),
+		check(
+			"meeting_extension_requests_terminal_chk",
+			sql.raw(
+				`"terminal_outcome" IS NULL OR "terminal_outcome" IN ('rejected', 'session_ended', 'granted')`
+			)
+		),
+		check(
+			"meeting_extension_requests_fault_shape_chk",
+			sql.raw(
+				`"kind" <> 'enp_fault' OR ("status" = 'granted' AND "client_php" = 0 AND "qredits" = 1 AND "reason" IS NOT NULL AND length(trim("reason")) > 0)`
+			)
+		),
+		check(
+			"meeting_extension_requests_pending_shape_chk",
+			sql.raw(
+				`"kind" <> 'client_request' OR "status" <> 'pending' OR ("client_php" = 0 AND "qredits" = 0)`
+			)
+		),
 	]
 )
 
@@ -6237,6 +6270,10 @@ export const meetingExtensionEvents = createTable(
 	t => [
 		index("meeting_extension_events_request_idx").on(t.requestId, t.createdAt),
 		index("meeting_extension_events_appointment_idx").on(t.appointmentId, t.createdAt),
+		check(
+			"meeting_extension_events_type_chk",
+			sql.raw(`"event_type" IN ('requested', 'approved', 'rejected', 'granted', 'session_ended')`)
+		),
 	]
 )
 
