@@ -187,6 +187,9 @@ export function quoteSendPaymentSelection(args: {
 		return { ok: true, payment: { paymentChannel: "waived" } }
 	}
 	if (args.selection?.paymentChannel === "billing_arrangement") {
+		if (args.totalPhp === 0) {
+			return { ok: false, message: "Choose waive for a ₱0 quote." }
+		}
 		const companyId = args.selection.billingCompanyId?.trim()
 		if (!companyId) {
 			return { ok: false, message: BILLING_COMPANY_REQUIRED_MESSAGE }
@@ -202,7 +205,7 @@ export function quoteSendPaymentSelection(args: {
 			}
 		}
 		const remaining = company.activeRetainer.remainingPhp
-		if (args.totalPhp > 0 && args.totalPhp > remaining) {
+		if (args.totalPhp > remaining) {
 			return {
 				ok: false,
 				message: `${RETAINER_EXCEEDS_REMAINING_MESSAGE} ₱${remaining.toLocaleString("en-PH")} left this month.`,
@@ -215,7 +218,7 @@ export function quoteSendPaymentSelection(args: {
 		}
 	}
 	if (args.totalPhp === 0) {
-		return { ok: false, message: "Choose waive or a billing arrangement for a ₱0 quote." }
+		return { ok: false, message: "Choose waive for a ₱0 quote." }
 	}
 	if (!args.selection) return { ok: false, message: "Check the payment details before sending" }
 	return { ok: true, payment: args.selection }
@@ -260,7 +263,8 @@ export function QuotePaymentChannelFields({
 		state
 	const isBank = draft.method === "bank_transfer"
 	const canUseBilling = availableCompanies.length > 0
-	const showBilling = allowBilling
+	/** Billing arrangement covers a positive platform fee; ₱0 quotes use waive only. */
+	const showBilling = allowBilling && showOutright
 	const showCompanyPicker = channel === "billing_arrangement" && canUseBilling
 	const showInlineGrantForm =
 		allowInlineGrant &&
@@ -269,11 +273,11 @@ export function QuotePaymentChannelFields({
 		!canUseBilling
 
 	React.useEffect(() => {
-		if (!showOutright && channel !== "waived" && channel !== "billing_arrangement") {
+		if (!showOutright && channel !== "waived") {
 			setChannel("waived")
 		}
-		if (!allowBilling && channel === "billing_arrangement") {
-			setChannel("external")
+		if (!showBilling && channel === "billing_arrangement") {
+			setChannel(showOutright ? "external" : "waived")
 		}
 		if (!showWaiver && channel === "waived") {
 			setChannel("external")
@@ -282,7 +286,15 @@ export function QuotePaymentChannelFields({
 		if (!allowCash && channel === "cash") {
 			setChannel("external")
 		}
-	}, [allowBilling, allowCash, altpaynetEnabled, channel, setChannel, showOutright, showWaiver])
+	}, [
+		allowCash,
+		altpaynetEnabled,
+		channel,
+		setChannel,
+		showBilling,
+		showOutright,
+		showWaiver,
+	])
 
 	React.useEffect(() => {
 		if (!showCompanyPicker) return
@@ -308,13 +320,7 @@ export function QuotePaymentChannelFields({
 				{showOutright ? "How the client pays" : "How this ₱0 quote is recorded"}
 			</legend>
 			<RadioGroup
-				value={
-					showOutright
-						? channel
-						: channel === "billing_arrangement"
-							? "billing_arrangement"
-							: "waived"
-				}
+				value={showOutright ? channel : "waived"}
 				onValueChange={value => setChannel(value as QuotePaymentChannel)}
 				className="gap-2"
 			>
