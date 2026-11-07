@@ -953,7 +953,7 @@ describe("DocumentReviewDetailPageContent", () => {
 		expect(screen.getByText("1 hour")).toBeVisible()
 	})
 
-	it("shows the quoted duration for notarization reviews", () => {
+	it("does not show Duration for notarization reviews", () => {
 		requestData = {
 			...requestFixture,
 			appointmentPurpose: "notarization",
@@ -962,8 +962,7 @@ describe("DocumentReviewDetailPageContent", () => {
 
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
-		expect(screen.getByText("Duration")).toBeVisible()
-		expect(screen.getByText("1 hour")).toBeVisible()
+		expect(screen.queryByText("Duration")).not.toBeInTheDocument()
 	})
 
 	it("shows the meeting address for an in-person quote", () => {
