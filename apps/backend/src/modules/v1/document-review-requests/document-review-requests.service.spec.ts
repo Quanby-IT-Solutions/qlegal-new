@@ -137,6 +137,7 @@ describe("DocumentReviewRequestsService source contract", () => {
 			source.indexOf("async selectOffer(")
 		)
 		expect(applyFn).toContain("buildEnpSessionContext(offer.enpUserId)")
+		expect(applyFn).toContain("await this.sendQuote(enpCtx,")
 		expect(applyFn).not.toMatch(/const enpCtx:\s*QlegalSessionContext\s*=\s*\{\s*\.\.\.clientCtx/)
 		expect(applyFn).toContain(
 			"This notary no longer has enough Qredits for this session. Choose another offer or try again later."

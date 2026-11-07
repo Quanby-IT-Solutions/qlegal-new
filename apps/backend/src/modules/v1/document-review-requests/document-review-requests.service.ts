@@ -30,6 +30,7 @@ import {
 	normalizeLegalSpecializations,
 	notarialActRequiresEdst,
 	persistedEdstQuote,
+	persistedNotarialQuoteFeeRemarks,
 	pickSessionSignerRolesForEstimate,
 	QUEUED_SIGNER_ADMISSION_RETIRED_MESSAGE,
 	QUOTE_PAYMENT_WINDOW_MINUTES,
@@ -3062,7 +3063,11 @@ export class DocumentReviewRequestsService {
 				item.edstCount,
 				item.edstAmountPhp
 			)
-			const feeRemarks = normalizeFeeRemarks(item.feeRemarks)
+			const feeRemarks = persistedNotarialQuoteFeeRemarks({
+				feePhp,
+				feeRemarks: item.feeRemarks,
+				isConsultation,
+			})
 			const edst = persistedEdstQuote({
 				edstCount,
 				edstAmountPhp,
