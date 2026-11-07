@@ -59,12 +59,15 @@ export function BillingAccountDetailContent({
 	accountId,
 	variant = "enp",
 	readOnly = false,
+	firmBasePath = "/admin/billing-accounts",
 }: {
 	accountId: string
-	/** Firm admin uses firm-scoped APIs and admin list links. */
+	/** Firm admin/secretary uses firm-scoped APIs and list links. */
 	variant?: "enp" | "firm"
 	/** Firm ENPs can view but not edit retainers. */
 	readOnly?: boolean
+	/** List path when variant is firm (admin or secretary shell). */
+	firmBasePath?: "/admin/billing-accounts" | "/secretary/billing-accounts"
 }) {
 	const isFirm = variant === "firm"
 	const enpAccountQ = useBillingAccountQuery(accountId, !isFirm)
@@ -79,7 +82,7 @@ export function BillingAccountDetailContent({
 	const setRetainer = isFirm ? setFirmRetainer : setEnpRetainer
 	const endRetainer = isFirm ? endFirmRetainer : endEnpRetainer
 	const updateCoverage = isFirm ? updateFirmCoverage : updateEnpCoverage
-	const listHref = isFirm ? "/admin/billing-accounts" : "/billing-accounts"
+	const listHref = isFirm ? firmBasePath : "/billing-accounts"
 	const listLabel = isFirm ? "Billing arrangements" : "Billing accounts"
 	const canManage = !readOnly
 	const [monthlyAmountPhp, setMonthlyAmountPhp] = React.useState("")

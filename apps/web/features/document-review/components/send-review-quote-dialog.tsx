@@ -546,9 +546,11 @@ export function SendReviewQuoteDialog({
 				: ""
 		)
 		setConsultationDurationMinutes(clampConsultationDurationMinutes(request.quoteDurationMinutes))
+		const seededSessionDuration = request.quoteDurationMinutes
 		setSessionDurationMinutes(
-			isRenSessionDurationMinutes(request.quoteDurationMinutes ?? NaN)
-				? request.quoteDurationMinutes!
+			typeof seededSessionDuration === "number" &&
+				isRenSessionDurationMinutes(seededSessionDuration)
+				? seededSessionDuration
 				: DEFAULT_REN_SESSION_DURATION_MINUTES
 		)
 		setConsultationMeetingIso(isConsultation && isFutureSlot(seededAt) ? (seededAt ?? null) : null)

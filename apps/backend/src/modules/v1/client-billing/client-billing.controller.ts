@@ -160,7 +160,7 @@ export class ClientBillingController {
 	}
 
 	@UseGuards(QlegalSessionGuard, RoleGuard)
-	@Roles("sub_org_admin")
+	@Roles("sub_org_admin", "secretary")
 	@Implement(v1.clientBilling.listFirmAccounts)
 	async listFirmAccounts(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.clientBilling.listFirmAccounts).handler(async ({ input, context }) => {
@@ -170,7 +170,7 @@ export class ClientBillingController {
 	}
 
 	@UseGuards(QlegalSessionGuard, RoleGuard)
-	@Roles("sub_org_admin")
+	@Roles("sub_org_admin", "secretary")
 	@Implement(v1.clientBilling.getFirmAccount)
 	async getFirmAccount(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.clientBilling.getFirmAccount).handler(async ({ input, context }) => {
@@ -183,7 +183,7 @@ export class ClientBillingController {
 	}
 
 	@UseGuards(QlegalSessionGuard, RoleGuard)
-	@Roles("sub_org_admin")
+	@Roles("sub_org_admin", "secretary")
 	@Implement(v1.clientBilling.grantFirmAccount)
 	async grantFirmAccount(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.clientBilling.grantFirmAccount).handler(async ({ input, context }) => {
@@ -193,7 +193,7 @@ export class ClientBillingController {
 	}
 
 	@UseGuards(QlegalSessionGuard, RoleGuard)
-	@Roles("sub_org_admin")
+	@Roles("sub_org_admin", "secretary")
 	@Implement(v1.clientBilling.updateFirmAccount)
 	async updateFirmAccount(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.clientBilling.updateFirmAccount).handler(async ({ input, context }) => {
@@ -203,7 +203,7 @@ export class ClientBillingController {
 	}
 
 	@UseGuards(QlegalSessionGuard, RoleGuard)
-	@Roles("sub_org_admin")
+	@Roles("sub_org_admin", "secretary")
 	@Implement(v1.clientBilling.setFirmRetainer)
 	async setFirmRetainer(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.clientBilling.setFirmRetainer).handler(async ({ input, context }) => {
@@ -213,7 +213,7 @@ export class ClientBillingController {
 	}
 
 	@UseGuards(QlegalSessionGuard, RoleGuard)
-	@Roles("sub_org_admin")
+	@Roles("sub_org_admin", "secretary")
 	@Implement(v1.clientBilling.endFirmRetainer)
 	async endFirmRetainer(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.clientBilling.endFirmRetainer).handler(async ({ input, context }) => {
@@ -223,7 +223,7 @@ export class ClientBillingController {
 	}
 
 	@UseGuards(QlegalSessionGuard, RoleGuard)
-	@Roles("sub_org_admin")
+	@Roles("sub_org_admin", "secretary")
 	@Implement(v1.clientBilling.updateFirmRetainerCoverage)
 	async updateFirmRetainerCoverage(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.clientBilling.updateFirmRetainerCoverage).handler(

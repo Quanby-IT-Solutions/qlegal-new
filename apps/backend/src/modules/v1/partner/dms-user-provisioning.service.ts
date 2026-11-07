@@ -29,7 +29,11 @@ function parseRetryAfterMs(header: string | null, attempt: number): number {
 }
 
 function sleep(ms: number): Promise<void> {
-	return new Promise(resolve => setTimeout(resolve, ms))
+	if (ms <= 0) return Promise.resolve()
+	return new Promise(resolve => {
+		const timer = setTimeout(resolve, ms)
+		timer.unref?.()
+	})
 }
 
 export function dmsProvisioningConfigured(): boolean {
@@ -127,6 +131,9 @@ export class DmsUserProvisioningService {
 
 	private async attempt(body: string, attempt: number): Promise<AttemptResult> {
 		const url = `${env.DMS_API_BASE_URL!.trim().replace(/\/$/, "")}/integrations/users`
+		const controller = new AbortController()
+		const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+		timeout.unref?.()
 		try {
 			const res = await fetch(url, {
 				method: "POST",
@@ -136,7 +143,7 @@ export class DmsUserProvisioningService {
 					"user-agent": "QLegal-UserProvisioning/1.0",
 				},
 				body,
-				signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+				signal: controller.signal,
 				redirect: "manual",
 			})
 			const text = await res.text().catch(() => "")
@@ -182,6 +189,8 @@ export class DmsUserProvisioningService {
 				error: "DMS request failed or timed out",
 				retryAfterMs: parseRetryAfterMs(null, attempt),
 			}
+		} finally {
+			clearTimeout(timeout)
 		}
 	}
 
