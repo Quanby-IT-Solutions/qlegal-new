@@ -129,6 +129,90 @@ export function useResumeMeetingMutation() {
 	})
 }
 
+export function useUnfinishedExtensionChoiceQuery(appointmentId: string, enabled: boolean) {
+	return useQuery({
+		queryKey: ["session", "unfinished-extension-choice", appointmentId],
+		enabled,
+		refetchInterval: enabled ? 5_000 : false,
+		queryFn: async () =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).session.readUnfinishedExtensionChoice({
+				appointmentId,
+			}) as Promise<{
+				choiceRequired: boolean
+				canRequest: boolean
+				canDecide: boolean
+				holdsAutomaticEnd: boolean
+				requestStatus: "none" | "pending" | "approved" | "rejected" | "granted" | "session_ended"
+				clientFeePhp: number | null
+				blockMinutes: number | null
+			}>,
+	})
+}
+
+export function useCreateClientExtensionRequestMutation() {
+	return useMutation({
+		mutationFn: async (input: { appointmentId: string; idempotencyKey: string }) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).session.createClientExtensionRequest(input) as Promise<{
+				replayed: boolean
+				status: "pending" | "approved" | "rejected" | "granted"
+			}>,
+	})
+}
+
+export function useRejectClientExtensionRequestMutation() {
+	return useMutation({
+		mutationFn: async (appointmentId: string) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).session.rejectClientExtensionRequest({ appointmentId }) as Promise<{
+				replayed: boolean
+				status: "rejected"
+			}>,
+	})
+}
+
+export function useApproveUnfinishedClientExtensionMutation() {
+	return useMutation({
+		mutationFn: async (appointmentId: string) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).session.approveUnfinishedClientExtension({
+				appointmentId,
+			}) as Promise<{
+				replayed: boolean
+				charged: boolean
+				waitingForPayment: boolean
+				clientFeePhp: number
+				meetingEndsAt: string | null
+				message: string | null
+			}>,
+	})
+}
+
+export function useGrantEnpFaultMeetingExtensionMutation() {
+	return useMutation({
+		mutationFn: async (input: { appointmentId: string; reason: string; idempotencyKey: string }) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).session.grantEnpFaultMeetingExtension({
+				appointmentId: input.appointmentId,
+				reason: input.reason,
+				idempotencyKey: input.idempotencyKey,
+			}) as Promise<{
+				replayed: boolean
+				charged: boolean
+				blocksChargedTotal: number
+				blocksJustCharged: number
+				tokensCharged: number
+				meetingEndsAt: string | null
+				nextBlockWillChargeTokens: number
+				message: string | null
+				availableTokens: number
+				tokenDebt: number
+				sessionRoomId: string | null
+			}>,
+	})
+}
+
 export function useSyncMeetingTimeBlockMutation() {
 	return useMutation({
 		mutationFn: async (input: {

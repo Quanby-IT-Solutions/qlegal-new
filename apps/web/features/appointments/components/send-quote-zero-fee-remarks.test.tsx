@@ -302,6 +302,16 @@ describe.each(dialogs)("$name zero-fee remarks", ({ open, kind }) => {
 			reviewFile("file_1", "Affidavit of Loss"),
 			reviewFile("file_2", "Special Power of Attorney"),
 		])
+		if (kind === "review") {
+			expect(feeInputs()).toHaveLength(1)
+			setFee(0, "0")
+			expectZeroControls(1)
+			fireEvent.click(screen.getByRole("button", { name: "Next document" }))
+			expect(feeInputs()).toHaveLength(1)
+			expect(feeInputs()[0]).toHaveValue(500)
+			expectNoZeroControls()
+			return
+		}
 		expect(feeInputs()).toHaveLength(2)
 		setFee(0, "0")
 		expectZeroControls(1)
@@ -384,13 +394,15 @@ describe("send quote payloads", () => {
 		setFee(0, "0")
 		fireEvent.change(screen.getByLabelText("Required remarks"), { target: { value: KEPT } })
 		setFee(0, "100")
-		setFee(1, "0")
+		fillEdst(0, "30")
+		confirmReviewLines(1)
+		fireEvent.click(screen.getByRole("button", { name: "Next document" }))
+		setFee(0, "0")
 		fireEvent.change(screen.getByLabelText("Required remarks"), {
 			target: { value: "Pro bono or legal aid" },
 		})
 		fillEdst(0, "30")
-		fillEdst(1, "30")
-		confirmReviewLines(2)
+		confirmReviewLines(1)
 		fireEvent.click(screen.getByRole("radio", { name: "Cash" }))
 		fireEvent.click(screen.getByRole("button", { name: "Send quote" }))
 
