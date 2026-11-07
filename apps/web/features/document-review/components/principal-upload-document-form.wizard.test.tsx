@@ -726,6 +726,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 			expect(document.documentElement.scrollTo).not.toHaveBeenCalled()
 			expect(document.documentElement.scrollTop).toBe(0)
 			expect(createRequest).not.toHaveBeenCalled()
+			expect(container.querySelector("ul[role='alert']")).not.toBeNull()
 
 			window.matchMedia = vi.fn().mockImplementation((query: string) => ({
 				matches: query === "(prefers-reduced-motion: reduce)",
@@ -746,10 +747,14 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 			expect(windowScroll).not.toHaveBeenCalled()
 
 			fireEvent.change(appointmentField(), { target: { value: FUTURE_APPOINTMENT } })
+			expect(container.querySelector("ul[role='alert']")).toBeNull()
+			expect(screen.queryByRole("alert")).not.toBeInTheDocument()
 			placed.scrollTo.mockClear()
 			fireEvent.submit(form)
 			await waitFor(() => expect(createRequest).toHaveBeenCalledTimes(1))
 			expect(screen.queryByText(PAST_APPOINTMENT_MESSAGE)).not.toBeInTheDocument()
+			expect(container.querySelector("ul[role='alert']")).toBeNull()
+			expect(screen.queryByRole("alert")).not.toBeInTheDocument()
 			expect(appointmentField()).toHaveValue(FUTURE_APPOINTMENT)
 			expect(screen.getByLabelText("Purpose of notarization or notarial request")).toHaveValue(
 				"Bank requirement"

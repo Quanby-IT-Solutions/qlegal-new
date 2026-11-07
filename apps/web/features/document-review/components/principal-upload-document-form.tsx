@@ -657,6 +657,11 @@ export function PrincipalUploadDocumentForm({
 		)
 	}
 
+	const stepTwoDetailErrors =
+		detailsAttempted && !isConsultation && wizardStep === "details"
+			? collectDocumentDetailErrors()
+			: []
+
 	return (
 		<form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
 			<div
@@ -923,9 +928,9 @@ export function PrincipalUploadDocumentForm({
 								</p>
 							</section>
 						) : null}
-						{detailsAttempted ? (
+						{stepTwoDetailErrors.length > 0 ? (
 							<ul className="text-destructive list-disc space-y-1 pl-5 text-sm" role="alert">
-								{collectDocumentDetailErrors().map(error => (
+								{stepTwoDetailErrors.map(error => (
 									<li key={error}>{error}</li>
 								))}
 							</ul>
