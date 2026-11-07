@@ -6213,29 +6213,23 @@ export const meetingExtensionRequests = createTable(
 		index("meeting_extension_requests_appointment_idx").on(t.appointmentId, t.createdAt),
 		check(
 			"meeting_extension_requests_kind_chk",
-			sql.raw(`"kind" IN ('client_request', 'enp_fault', 'enp_client_pays')`)
+			sql`"kind" IN ('client_request', 'enp_fault', 'enp_client_pays')`
 		),
 		check(
 			"meeting_extension_requests_status_chk",
-			sql.raw(`"status" IN ('pending', 'approved', 'rejected', 'granted', 'session_ended')`)
+			sql`"status" IN ('pending', 'approved', 'rejected', 'granted', 'session_ended')`
 		),
 		check(
 			"meeting_extension_requests_terminal_chk",
-			sql.raw(
-				`"terminal_outcome" IS NULL OR "terminal_outcome" IN ('rejected', 'session_ended', 'granted')`
-			)
+			sql`"terminal_outcome" IS NULL OR "terminal_outcome" IN ('rejected', 'session_ended', 'granted')`
 		),
 		check(
 			"meeting_extension_requests_fault_shape_chk",
-			sql.raw(
-				`"kind" <> 'enp_fault' OR ("status" = 'granted' AND "client_php" = 0 AND "qredits" = 1 AND "reason" IS NOT NULL AND length(trim("reason")) > 0)`
-			)
+			sql`"kind" <> 'enp_fault' OR ("status" = 'granted' AND "client_php" = 0 AND "qredits" = 1 AND "reason" IS NOT NULL AND length(trim("reason")) > 0)`
 		),
 		check(
 			"meeting_extension_requests_pending_shape_chk",
-			sql.raw(
-				`"kind" <> 'client_request' OR "status" <> 'pending' OR ("client_php" = 0 AND "qredits" = 0)`
-			)
+			sql`"kind" <> 'client_request' OR "status" <> 'pending' OR ("client_php" = 0 AND "qredits" = 0)`
 		),
 	]
 )
@@ -6272,7 +6266,7 @@ export const meetingExtensionEvents = createTable(
 		index("meeting_extension_events_appointment_idx").on(t.appointmentId, t.createdAt),
 		check(
 			"meeting_extension_events_type_chk",
-			sql.raw(`"event_type" IN ('requested', 'approved', 'rejected', 'granted', 'session_ended')`)
+			sql`"event_type" IN ('requested', 'approved', 'rejected', 'granted', 'session_ended')`
 		),
 	]
 )
