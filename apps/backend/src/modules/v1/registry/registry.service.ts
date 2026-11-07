@@ -163,6 +163,11 @@ import {
 	STORAGE_UPGRADE_TOKENS,
 } from "./lib/registry-storage-validation"
 import {
+	MID_SESSION_INCOMPLETE_REASON,
+	pickQuicksignProjectForRegistryPopulate,
+	registryActNeedsMeetingPopulate,
+} from "./lib/registry-act-populate-guard"
+import {
 	AWAITING_NOTARIZATION_REASON,
 	loadNotarizationDocsForAppointment,
 } from "./lib/reserve-enb-on-quote-paid"
@@ -323,8 +328,6 @@ function fileLabelFromS3Key(key: string): string {
 		return base
 	}
 }
-
-const MID_SESSION_INCOMPLETE_REASON = "Awaiting end of notarization session"
 
 /** Reserved DocOnChain stamp row that was never filled in by meeting populate. */
 function isUnresolvedDoconchainStampAct(row: typeof registryActs.$inferSelect): boolean {
@@ -1209,7 +1212,9 @@ export class RegistryService {
 					continue
 				}
 
-				const [projectByAppointment] = await db
+				// Prefer the QuickSign row that has a DocOnChain UUID. Duplicate shells
+				// (null UUID + live UUID) used to make `.limit(1)` skip populate entirely.
+				const projectsByAppointmentDoc = await db
 					.select()
 					.from(quicksignProjects)
 					.where(
@@ -1218,25 +1223,21 @@ export class RegistryService {
 							eq(quicksignProjects.documentFileObjectId, link.fileObjectId)
 						)
 					)
-					.limit(1)
+					.orderBy(desc(quicksignProjects.createdAt))
 
-				let project = projectByAppointment
+				let project = pickQuicksignProjectForRegistryPopulate(projectsByAppointmentDoc)
 				if (!project) {
-					const [projectByAppointmentOnly] = await db
+					const projectsByAppointmentOnly = await db
 						.select()
 						.from(quicksignProjects)
 						.where(eq(quicksignProjects.appointmentId, args.appointmentId))
 						.orderBy(desc(quicksignProjects.createdAt))
-						.limit(1)
-					if (
-						projectByAppointmentOnly &&
-						projectByAppointmentOnly.documentFileObjectId === link.fileObjectId
-					) {
-						project = projectByAppointmentOnly
-					}
+					project = pickQuicksignProjectForRegistryPopulate(
+						projectsByAppointmentOnly.filter(p => p.documentFileObjectId === link.fileObjectId)
+					)
 				}
 				if (!project) {
-					const [projectByFile] = await db
+					const projectsByFile = await db
 						.select()
 						.from(quicksignProjects)
 						.where(
@@ -1246,8 +1247,7 @@ export class RegistryService {
 							)
 						)
 						.orderBy(desc(quicksignProjects.createdAt))
-						.limit(1)
-					project = projectByFile
+					project = pickQuicksignProjectForRegistryPopulate(projectsByFile)
 				}
 
 				if (!project) {
@@ -1707,7 +1707,12 @@ export class RegistryService {
 				if (!doc.fileObjectId) continue
 				const marker = `${MEETING_FILE_DEDUPE_PREFIX}${doc.fileObjectId}`
 				const [act] = await db
-					.select({ id: registryActs.id })
+					.select({
+						id: registryActs.id,
+						completionStatus: registryActs.completionStatus,
+						incompleteReason: registryActs.incompleteReason,
+						parties: registryActs.parties,
+					})
 					.from(registryActs)
 					.where(
 						and(
@@ -1716,18 +1721,23 @@ export class RegistryService {
 						)
 					)
 					.limit(1)
-				if (!act) {
+				// Reserved shells (empty parties / awaiting session) still need populate.
+				if (!act || registryActNeedsMeetingPopulate(act)) {
 					needsPopulate = true
 					break
 				}
 			}
 		} else {
-			const [existing] = await db
-				.select({ id: registryActs.id })
+			const existing = await db
+				.select({
+					id: registryActs.id,
+					completionStatus: registryActs.completionStatus,
+					incompleteReason: registryActs.incompleteReason,
+					parties: registryActs.parties,
+				})
 				.from(registryActs)
 				.where(eq(registryActs.appointmentId, latestEnded.id))
-				.limit(1)
-			if (existing) return
+			if (existing.length > 0 && !existing.some(registryActNeedsMeetingPopulate)) return
 			needsPopulate = true
 		}
 
@@ -5978,6 +5988,19 @@ export class RegistryService {
 		documentFileId: string
 	): Promise<boolean> {
 		return Boolean(await this.findRegistryActForAppointmentDocument(appointmentId, documentFileId))
+	}
+
+	/**
+	 * True when a finalized (parties + completion) act already exists for this document.
+	 * Reserved quote-paid shells must not short-circuit meeting populate / SC prep.
+	 */
+	async hasFinalizedRegistryActForAppointmentDocument(
+		appointmentId: string,
+		documentFileId: string
+	): Promise<boolean> {
+		const act = await this.findRegistryActForAppointmentDocument(appointmentId, documentFileId)
+		if (!act) return false
+		return !registryActNeedsMeetingPopulate(act)
 	}
 
 	/**

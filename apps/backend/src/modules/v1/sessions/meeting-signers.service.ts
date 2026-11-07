@@ -3009,8 +3009,9 @@ export class MeetingSignersService {
 		this.lastRegistrySyncAt.set(key, Date.now())
 		this.registrySyncInflight.add(key)
 		void (async () => {
+			// Reserved quote-paid shells still need populate — only skip when finalized.
 			if (
-				await this.registry.hasRegistryActForAppointmentDocument(
+				await this.registry.hasFinalizedRegistryActForAppointmentDocument(
 					args.appointmentId,
 					args.documentId
 				)
@@ -3026,7 +3027,15 @@ export class MeetingSignersService {
 				allowDuringActiveSession: true,
 				allowWhenMeetingSignaturesComplete: args.allowWhenMeetingSignaturesComplete,
 			})
-			if (created > 0) this.registrySyncDone.add(key)
+			if (
+				created > 0 ||
+				(await this.registry.hasFinalizedRegistryActForAppointmentDocument(
+					args.appointmentId,
+					args.documentId
+				))
+			) {
+				this.registrySyncDone.add(key)
+			}
 		})()
 			.catch(e => {
 				const msg = e instanceof Error ? e.message : String(e)
