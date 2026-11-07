@@ -108,6 +108,7 @@ import {
 	fileObjects,
 	livekitParticipantSessions,
 	meetingEnbSignatureRequests,
+	meetingExtensionRequests,
 	meetingSignatureRequests,
 	meetingSigningScreenShareAcknowledgments,
 	paymentIntents,
@@ -116,6 +117,7 @@ import {
 	quicksignSigners,
 	registryActs,
 	secretarySubOrgMemberships,
+	sessionRoomGuests,
 	sessionRooms,
 	subOrgs,
 	users,
@@ -306,6 +308,10 @@ import {
 	type MeetingTimeExtensionPolicy,
 } from "./lib/meeting-time-extension"
 import { resolveRecordingAccessUntil } from "./lib/recording-access-extension-state"
+import {
+	confirmedExtensionAnnouncement,
+	meetingTimeRecipientIds,
+} from "./lib/ren-extension-request"
 import { analyzeRenLiveReschedule } from "./lib/ren-live-reschedule"
 import {
 	applyRenMeetingExtensionFee,
@@ -5871,7 +5877,19 @@ export class AppointmentsService {
 					eq(appointments.status, "in_session"),
 					isNull(sessionRooms.endedAt),
 					isNull(sessionRooms.extensionRequestedAt),
-					lte(sessionRooms.meetingEndsAt, endBefore)
+					lte(sessionRooms.meetingEndsAt, endBefore),
+					notExists(
+						db
+							.select({ id: meetingExtensionRequests.id })
+							.from(meetingExtensionRequests)
+							.where(
+								and(
+									eq(meetingExtensionRequests.appointmentId, appointments.id),
+									eq(meetingExtensionRequests.kind, "client_request"),
+									eq(meetingExtensionRequests.status, "pending")
+								)
+							)
+					)
 				)
 			)
 		return rows.map(r => r.appointmentId)
@@ -5885,6 +5903,18 @@ export class AppointmentsService {
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
 		if (!row || row.status !== "in_session") return
+		const [pendingDecision] = await db
+			.select({ id: meetingExtensionRequests.id })
+			.from(meetingExtensionRequests)
+			.where(
+				and(
+					eq(meetingExtensionRequests.appointmentId, appointmentId),
+					eq(meetingExtensionRequests.kind, "client_request"),
+					eq(meetingExtensionRequests.status, "pending")
+				)
+			)
+			.limit(1)
+		if (pendingDecision) return
 		const systemCtx: QlegalSessionContext = {
 			userId: row.enpUserId,
 			sessionId: "system:meeting-time-limit",
@@ -6828,21 +6858,38 @@ export class AppointmentsService {
 		if (!isRenMeetingExtensionPayment(intent.metadata)) return
 		const granted = await this.tokens.grantPendingRenMeetingExtension(appointmentId)
 		if (!granted) return
+		const notice = confirmedExtensionAnnouncement({
+			blocksJustCharged: granted.blocksJustCharged,
+			payer: granted.payer,
+			addedMinutes: granted.addedMinutes,
+			clientFeePhp: granted.clientFeePhp,
+		})
+		if (!notice.emit) return
 		const payload = {
 			sessionRoomId: granted.sessionRoomId,
 			appointmentId,
 			meetingEndsAt: granted.meetingEndsAt,
 			timeBlocksCharged: granted.blocksChargedTotal,
-			blocksJustCharged: 1,
+			blocksJustCharged: granted.blocksJustCharged,
 			tokensCharged: granted.tokensCharged,
-			nextBlockWillChargeTokens: 1,
-			message: granted.message,
+			nextBlockWillChargeTokens: granted.tokensCharged,
+			message: notice.message,
+			payer: notice.payer,
+			addedMinutes: notice.addedMinutes,
+			clientFeePhp: notice.clientFeePhp,
 			availableTokens: granted.availableTokens,
 			tokenDebt: granted.tokenDebt,
 		}
-		this.events.emitToUser(clientUserId, "session:meeting-time-block", payload)
-		if (enpUserId !== clientUserId) {
-			this.events.emitToUser(enpUserId, "session:meeting-time-block", payload)
+		const guests = await db
+			.select({ userId: sessionRoomGuests.userId })
+			.from(sessionRoomGuests)
+			.where(eq(sessionRoomGuests.sessionRoomId, granted.sessionRoomId))
+		for (const userId of meetingTimeRecipientIds(
+			clientUserId,
+			enpUserId,
+			guests.map(guest => guest.userId)
+		)) {
+			this.events.emitToUser(userId, "session:meeting-time-block", payload)
 		}
 	}
 
@@ -9246,6 +9293,7 @@ export class AppointmentsService {
 		}
 		if (status === "ended" || (status === "cancelled" && row.status === "in_session")) {
 			await this.tokens.cancelPendingRenMeetingExtension(id)
+			await this.tokens.closePendingClientExtensionRequests(id, ctx.userId)
 			await this.sessions.endRoomForAppointment(id)
 		}
 		if (status === "ended") {

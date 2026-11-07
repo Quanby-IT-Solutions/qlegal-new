@@ -26,7 +26,13 @@ export function resolveExtensionDisplayUnit(input: {
 	extensionFeeOwedPhp?: number | null
 	durationMinutes?: number | null
 	isConsultation?: boolean
-}): { blockMinutes: number; feePhp: number; shortLabel: string; durationPhrase: string; feeLabel: string } {
+}): {
+	blockMinutes: number
+	feePhp: number
+	shortLabel: string
+	durationPhrase: string
+	feeLabel: string
+} {
 	const blockMinutes =
 		typeof input.extensionBlockMinutes === "number" && input.extensionBlockMinutes > 0
 			? Math.floor(input.extensionBlockMinutes)
@@ -47,5 +53,39 @@ export function resolveExtensionDisplayUnit(input: {
 		shortLabel: formatExtensionBlockShortLabel(blockMinutes),
 		durationPhrase: formatExtensionBlockDurationPhrase(blockMinutes),
 		feeLabel: formatExtensionFeePhp(feePhp),
+	}
+}
+
+/** Existing ENP-initiated action. The label names who pays. */
+export function clientPaysExtensionActionLabel(input: {
+	shortLabel: string
+	clientFeePhp: number
+}): string {
+	if (input.clientFeePhp > 0) return `Extend ${input.shortLabel} (client pays)`
+	return `Extend ${input.shortLabel} (no client fee)`
+}
+
+/** ENP-fault action. The client is not charged. */
+export function enpCoversExtensionActionLabel(shortLabel: string): string {
+	return `Extend ${shortLabel} (ENP covers fee)`
+}
+
+export function renExtensionControls(input: {
+	isClient: boolean
+	isEnp: boolean
+	canRequest: boolean
+	canDecide: boolean
+	choiceRequired: boolean
+}): {
+	showRequest: boolean
+	showApprove: boolean
+	showReject: boolean
+	showTimerChoice: boolean
+} {
+	return {
+		showRequest: input.isClient && input.canRequest,
+		showApprove: input.isEnp && input.canDecide && !input.choiceRequired,
+		showReject: input.isEnp && input.canDecide,
+		showTimerChoice: input.isEnp && input.choiceRequired,
 	}
 }
