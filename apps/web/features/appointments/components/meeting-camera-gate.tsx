@@ -63,7 +63,9 @@ export function MeetingCameraOffWarningGuard({
 		void localParticipant
 			.setCameraEnabled(true)
 			.catch(e => {
-				if (!cancelled) setError(cameraErrorMessage(e))
+				if (cancelled) return
+				setError(cameraErrorMessage(e))
+				setWarningOpen(true)
 			})
 			.finally(() => {
 				restoringRef.current = false
