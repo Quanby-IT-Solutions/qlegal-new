@@ -494,9 +494,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			? "Join REN"
 			: "Join meeting"
 	const consultationDurationLabel =
-		isConsultation &&
-		typeof request.quoteDurationMinutes === "number" &&
-		request.quoteDurationMinutes > 0
+		typeof request.quoteDurationMinutes === "number" && request.quoteDurationMinutes > 0
 			? formatConsultationDurationLabel(request.quoteDurationMinutes)
 			: null
 	const approvedMeetingHref =

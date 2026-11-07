@@ -72,6 +72,14 @@ function Harness({
 }
 
 describe("QuotePaymentChannelFields", () => {
+	it("defaults to External (GCash, Maya, bank transfer)", () => {
+		renderWithQuery(<Harness onResolve={vi.fn()} />)
+		expect(
+			screen.getByRole("radio", { name: /External \(GCash, Maya, bank transfer\)/i })
+		).toBeChecked()
+		expect(screen.getByRole("radio", { name: /AltPayNet e-invoice/i })).not.toBeChecked()
+	})
+
 	it("lists companies under billing arrangement and omits one-transaction", async () => {
 		const user = userEvent.setup()
 		renderWithQuery(<Harness onResolve={vi.fn()} />)

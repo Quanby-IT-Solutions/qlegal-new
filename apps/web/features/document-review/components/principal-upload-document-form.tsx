@@ -31,6 +31,7 @@ import { cn } from "@/core/lib/utils"
 import { useNotaryDirectoryQuery } from "@/features/appointments/api/appointments.hooks"
 import { EnpSessionPolicyNotice } from "@/features/appointments/components/quote-client-notice"
 import { RenRecordingPreferenceCheckbox } from "@/features/appointments/components/ren-recording-preference-checkbox"
+import { renRecordingAvailable } from "@/features/appointments/lib/ren-recording-availability"
 import { ConsultationDisclaimer } from "@/features/consultation/components/consultation-disclaimer"
 import { LegalExpertiseFieldsPicker } from "@/features/consultation/components/legal-expertise-fields-picker"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
@@ -949,14 +950,19 @@ export function PrincipalUploadDocumentForm({
 							documentCount={uploadedDocs.length}
 							disabled={createMutation.isPending}
 						/>
-						<RenRecordingPreferenceCheckbox
-							id="client-request-recording"
-							checked={clientRecordingRequested}
-							onCheckedChange={setClientRecordingRequested}
-							disabled={createMutation.isPending}
-							label="Request a recording of the meeting"
-							description="Your ENP will see this request before sending the quote and may turn recording off. Recording is available for remote or hybrid notarization meetings."
-						/>
+						{renRecordingAvailable({
+							sessionMode,
+							appointmentPurpose,
+						}) ? (
+							<RenRecordingPreferenceCheckbox
+								id="client-request-recording"
+								checked={clientRecordingRequested}
+								onCheckedChange={setClientRecordingRequested}
+								disabled={createMutation.isPending}
+								label="Request a recording of the meeting"
+								description="Your ENP will see this request before sending the quote and may turn recording off. Recording is available for remote or hybrid notarization meetings."
+							/>
+						) : null}
 						<EnpSessionPolicyNotice enpName={enpDisplayName} enpPolicy={enpPolicy} />
 					</div>
 				)}

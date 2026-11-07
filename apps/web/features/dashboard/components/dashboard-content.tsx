@@ -61,7 +61,7 @@ function MaintenanceNoticesBanner({ notices }: { notices: MaintenanceWindow[] })
 }
 
 function ClientDashboard({ profile }: { profile: UserProfile }) {
-	const apptQ = useAppointmentsQuery({ page: 1, limit: 100 })
+	const apptQ = useAppointmentsQuery({ page: 1, limit: 100, order: "newest" })
 	const maintenanceQ = useMaintenanceNoticesQuery()
 	const appointmentList = selectAppointmentList(apptQ.data)
 	const appointments = appointmentList?.items ?? []

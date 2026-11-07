@@ -59,7 +59,9 @@ export function useAppointmentsQuery(input: Partial<ListAppointmentsInput> = {})
 	const limit = input.limit ?? APPOINTMENTS_PAGE_SIZE
 	const status = input.status
 	const excludeInPersonQuicksign = input.excludeInPersonQuicksign
+	const includeDocumentReviewQuoteStaging = input.includeDocumentReviewQuoteStaging
 	const asPrincipal = input.asPrincipal
+	const order = input.order
 	const socketConnected = useQlegalSocketConnected()
 
 	return useQuery({
@@ -69,7 +71,9 @@ export function useAppointmentsQuery(input: Partial<ListAppointmentsInput> = {})
 				limit,
 				...(status ? { status } : {}),
 				...(excludeInPersonQuicksign ? { excludeInPersonQuicksign } : {}),
+				...(includeDocumentReviewQuoteStaging ? { includeDocumentReviewQuoteStaging } : {}),
 				...(asPrincipal ? { asPrincipal } : {}),
+				...(order ? { order } : {}),
 			},
 			// Short stale window + poll: when the notary confirms or starts the session, the client list must refresh quickly or "Join meeting" stays hidden.
 			staleTime: 5 * 1000,
