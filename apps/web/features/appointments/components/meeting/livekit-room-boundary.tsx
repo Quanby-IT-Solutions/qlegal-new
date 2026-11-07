@@ -6,26 +6,33 @@ import { ConnectionStateToast, LiveKitRoom, RoomAudioRenderer } from "@livekit/c
 import "@livekit/components-styles"
 
 /**
- * Names rethrown by livekit-client 2.18.9 capture (`createLocalTracks` /
- * `createLocalScreenTracks` / `setTrackEnabled`) and listed by
- * `MediaDeviceFailure.getFailure`, plus `OverconstrainedError` from getUserMedia.
- * `room.connect()` rejects with `ConnectionError`, so these names are not signal failures.
- * `AbortError` and `SecurityError` are omitted: getUserMedia can throw them, and a
- * connection attempt can too. Those stay joined only when `MediaDevicesError` just fired.
+ * Names that livekit-client 2.18.9 only surfaces from getUserMedia
+ * (`MediaDeviceFailure.getFailure` and the getUserMedia shim). `room.connect()`
+ * rejects with `ConnectionError`, not these names.
  */
 const MEDIA_CAPTURE_ERROR_NAMES = new Set([
-	"NotAllowedError",
 	"PermissionDeniedError",
 	"NotFoundError",
 	"DevicesNotFoundError",
 	"NotReadableError",
 	"TrackStartError",
 	"OverconstrainedError",
-	"DeviceUnsupportedError",
-	"TrackInvalidError",
 ])
 
-const MEDIA_CAPTURE_ERRORS_NEEDING_PROVENANCE = new Set(["AbortError", "SecurityError"])
+/**
+ * Same strings are also thrown outside capture, with no `MediaDevicesError`:
+ * `NotAllowedError` from `element.play()`, `TrackInvalidError` from `addTrack`
+ * (duplicate client id) and `publishTrack` (unsupported kind), and
+ * `DeviceUnsupportedError` from end-to-end encryption setup. Retain them only
+ * when `setTrackEnabled` just emitted `MediaDevicesError`.
+ */
+const MEDIA_CAPTURE_ERRORS_NEEDING_PROVENANCE = new Set([
+	"NotAllowedError",
+	"AbortError",
+	"SecurityError",
+	"TrackInvalidError",
+	"DeviceUnsupportedError",
+])
 
 function shouldRetainJoinedRoom(error: Error, mediaCaptureProvenance: boolean): boolean {
 	if (MEDIA_CAPTURE_ERROR_NAMES.has(error.name)) return true

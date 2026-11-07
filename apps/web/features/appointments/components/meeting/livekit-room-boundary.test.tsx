@@ -51,16 +51,13 @@ describe("LiveKitRoomBoundary media capture errors", () => {
 	})
 
 	it.each([
-		"NotAllowedError",
 		"PermissionDeniedError",
 		"NotFoundError",
 		"DevicesNotFoundError",
 		"NotReadableError",
 		"TrackStartError",
 		"OverconstrainedError",
-		"DeviceUnsupportedError",
-		"TrackInvalidError",
-	])("keeps the joined room for capture error %s", name => {
+	])("keeps the joined room for a getUserMedia-only error %s", name => {
 		const clearJoinedRoom = renderBoundary()
 
 		act(() => {
@@ -97,33 +94,39 @@ describe("LiveKitRoomBoundary media capture errors", () => {
 		expect(clearJoinedRoom.mock.calls[0]?.[0].name).toBe("BoomError")
 	})
 
-	it.each(["AbortError", "SecurityError"])(
-		"clears the room for %s when no media-device callback fired",
-		name => {
-			const clearJoinedRoom = renderBoundary()
+	it.each([
+		"AbortError",
+		"SecurityError",
+		"NotAllowedError",
+		"TrackInvalidError",
+		"DeviceUnsupportedError",
+	])("clears the room for %s when no media-device callback fired", name => {
+		const clearJoinedRoom = renderBoundary()
 
-			act(() => {
-				roomHandlers.onError?.(namedError(name))
-			})
+		act(() => {
+			roomHandlers.onError?.(namedError(name))
+		})
 
-			expect(clearJoinedRoom).toHaveBeenCalledTimes(1)
-		}
-	)
+		expect(clearJoinedRoom).toHaveBeenCalledTimes(1)
+	})
 
-	it.each(["AbortError", "SecurityError"])(
-		"keeps the room for %s when the media-device callback just fired",
-		name => {
-			const clearJoinedRoom = renderBoundary()
+	it.each([
+		"AbortError",
+		"SecurityError",
+		"NotAllowedError",
+		"TrackInvalidError",
+		"DeviceUnsupportedError",
+	])("keeps the room for %s when the media-device callback just fired", name => {
+		const clearJoinedRoom = renderBoundary()
 
-			act(() => {
-				roomHandlers.onMediaDeviceFailure?.()
-				roomHandlers.onError?.(namedError(name))
-			})
+		act(() => {
+			roomHandlers.onMediaDeviceFailure?.()
+			roomHandlers.onError?.(namedError(name))
+		})
 
-			expect(clearJoinedRoom).not.toHaveBeenCalled()
-			expect(screen.getByText("Meeting stage")).toBeInTheDocument()
-		}
-	)
+		expect(clearJoinedRoom).not.toHaveBeenCalled()
+		expect(screen.getByText("Meeting stage")).toBeInTheDocument()
+	})
 
 	it("does not let a media-device callback mask a fatal error", () => {
 		const clearJoinedRoom = renderBoundary()
@@ -153,6 +156,27 @@ describe("LiveKitRoomBoundary media capture errors", () => {
 		expect(clearJoinedRoom).toHaveBeenCalledTimes(1)
 		expect(clearJoinedRoom.mock.calls[0]?.[0].name).toBe("PublishTrackError")
 		expect(screen.getByTestId("livekit-room")).toBeInTheDocument()
+	})
+
+	it("forwards a later non-capture TrackInvalidError after a capture failure was kept", () => {
+		const clearJoinedRoom = renderBoundary()
+
+		act(() => {
+			roomHandlers.onMediaDeviceFailure?.()
+			roomHandlers.onError?.(namedError("TrackInvalidError", "no video track found"))
+		})
+		expect(clearJoinedRoom).not.toHaveBeenCalled()
+
+		act(() => {
+			roomHandlers.onError?.(
+				namedError("TrackInvalidError", "a track with the same ID has already been published")
+			)
+		})
+
+		expect(clearJoinedRoom).toHaveBeenCalledTimes(1)
+		expect(clearJoinedRoom.mock.calls[0]?.[0].message).toBe(
+			"a track with the same ID has already been published"
+		)
 	})
 
 	it("does not let an expired media-device callback mask a later AbortError", () => {
