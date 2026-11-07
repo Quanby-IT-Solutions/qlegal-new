@@ -11,6 +11,8 @@ import {
 
 import { isPastDateTimeLocal, PAST_APPOINTMENT_ERROR } from "@/core/lib/manila-date-bounds"
 
+import { NOTARIAL_ACT_TYPE_OPTIONS, NOTARIAL_REQUEST_TYPE_OPTIONS } from "./notarial-category"
+
 /** Free-text name stored when the client chooses Other. */
 export const NOTARIZATION_DOCUMENT_TYPE_OTHER_MAX_LENGTH = PH_DOCUMENT_TYPE_OTHER_MAX_LENGTH
 
@@ -203,4 +205,217 @@ export function validateNotarizationRequestDetails(value: NotarizationRequestDet
 		valid: document.valid && appointment.valid,
 		errors: [...document.errors, ...appointment.errors],
 	}
+}
+
+/**
+ * Fields QUA-380 may copy from the first uploaded file.
+ * The Copy Request verification letter stays in each card's local state and is
+ * not eligible. Submit still does not require that letter; QUA-382 tracks that gap.
+ */
+export const NOTARIZATION_AUTOFILL_FIELDS = [
+	"documentTypeSelection",
+	"customDocumentType",
+	"notarizationType",
+	"purposeOfNotarization",
+] as const
+
+export type NotarizationAutofillField = (typeof NOTARIZATION_AUTOFILL_FIELDS)[number]
+
+const AUTOFILL_FIELD_LABELS: Record<NotarizationAutofillField, string> = {
+	documentTypeSelection: "Document type",
+	customDocumentType: "Document type name",
+	notarizationType: "Notarial act / request",
+	purposeOfNotarization: "Purpose of notarization or notarial request",
+}
+
+export interface NotarizationAutofillOverwrite {
+	fileObjectId: string
+	documentName: string
+	field: NotarizationAutofillField
+	label: string
+	fromLabel: string
+	toLabel: string
+}
+
+export interface NotarizationAutofillPlan {
+	sourceId: string
+	orderedIds: string[]
+	source: NotarizationDocumentDetails
+	/** Resolved current details for every file in this plan, including the source. */
+	resolvedById: Record<string, NotarizationDocumentDetails>
+	overwrites: NotarizationAutofillOverwrite[]
+	/** Map after copying eligible fields onto destinations. Absent source keys stay absent. */
+	nextDetails: Record<string, NotarizationDocumentDetails>
+}
+
+export interface NotarizationAutofillDocument {
+	fileObjectId: string
+	displayName: string | null
+}
+
+/** Fresh object. Destinations must not share this reference with the source or each other. */
+export function copyEligibleNotarizationDetails(
+	source: NotarizationDocumentDetails
+): NotarizationDocumentDetails {
+	return {
+		documentTypeSelection: source.documentTypeSelection,
+		customDocumentType: source.customDocumentType,
+		notarizationType: source.notarizationType,
+		purposeOfNotarization: source.purposeOfNotarization,
+	}
+}
+
+/** Stored details, or the same initial value the details card shows when the key is absent. */
+export function resolveNotarizationDocumentDetails(
+	detailsByFile: Record<string, NotarizationDocumentDetails>,
+	fileObjectId: string
+): NotarizationDocumentDetails {
+	const stored = detailsByFile[fileObjectId]
+	return stored
+		? copyEligibleNotarizationDetails(stored)
+		: createInitialNotarizationDocumentDetails()
+}
+
+/**
+ * Ids that newly appear in `uploadedDocs`. An id missing from `notarizationByFile`
+ * is not new. Ids stay in `seen` after removal so a later reorder cannot seed them.
+ */
+export function noteNewlyAddedUploadIds(
+	seen: ReadonlySet<string>,
+	currentIds: readonly string[]
+): { seen: Set<string>; addedIds: string[] } {
+	const addedIds: string[] = []
+	for (const id of currentIds) {
+		if (!seen.has(id)) addedIds.push(id)
+	}
+	const next = new Set(seen)
+	for (const id of currentIds) next.add(id)
+	return { seen: next, addedIds }
+}
+
+/**
+ * Copies `source` onto ids that just appeared, except the current first file.
+ * Caller resolves `source` from the current first file before calling.
+ */
+export function seedNewlyAddedDocumentDetails(input: {
+	autofillEnabled: boolean
+	sourceId: string
+	source: NotarizationDocumentDetails
+	addedIds: readonly string[]
+	detailsByFile: Record<string, NotarizationDocumentDetails>
+}): Record<string, NotarizationDocumentDetails> {
+	if (!input.autofillEnabled || input.addedIds.length === 0) return input.detailsByFile
+	let next: Record<string, NotarizationDocumentDetails> | null = null
+	for (const id of input.addedIds) {
+		if (id === input.sourceId) continue
+		if (!next) next = { ...input.detailsByFile }
+		next[id] = copyEligibleNotarizationDetails(input.source)
+	}
+	return next ?? input.detailsByFile
+}
+
+function eligibleFieldIsEmpty(
+	field: NotarizationAutofillField,
+	value: NotarizationDocumentDetails
+): boolean {
+	if (field === "notarizationType") return false
+	return value[field].trim().length === 0
+}
+
+function eligibleFieldDiffers(
+	field: NotarizationAutofillField,
+	source: NotarizationDocumentDetails,
+	dest: NotarizationDocumentDetails
+): boolean {
+	if (field === "notarizationType") return source.notarizationType !== dest.notarizationType
+	return source[field].trim() !== dest[field].trim()
+}
+
+function displayEligibleValue(
+	field: NotarizationAutofillField,
+	value: NotarizationDocumentDetails
+): string {
+	if (field === "documentTypeSelection") {
+		const selection = value.documentTypeSelection
+		if (!selection.trim()) return ""
+		return (
+			notarizationDocumentTypeOptionsFor(selection).find(option => option.value === selection)
+				?.label ?? selection
+		)
+	}
+	if (field === "notarizationType") {
+		return (
+			[...NOTARIAL_ACT_TYPE_OPTIONS, ...NOTARIAL_REQUEST_TYPE_OPTIONS].find(
+				option => option.value === value.notarizationType
+			)?.label ?? value.notarizationType
+		)
+	}
+	return value[field]
+}
+
+function detailsRawEqual(
+	left: NotarizationDocumentDetails,
+	right: NotarizationDocumentDetails
+): boolean {
+	return (
+		left.documentTypeSelection === right.documentTypeSelection &&
+		left.customDocumentType === right.customDocumentType &&
+		left.notarizationType === right.notarizationType &&
+		left.purposeOfNotarization === right.purposeOfNotarization
+	)
+}
+
+/** One-time copy plan. Returns null when fewer than two documents are present. */
+export function planNotarizationDetailsAutofill(
+	documents: readonly NotarizationAutofillDocument[],
+	detailsByFile: Record<string, NotarizationDocumentDetails>
+): NotarizationAutofillPlan | null {
+	const sourceDocument = documents[0]
+	if (!sourceDocument || documents.length < 2) return null
+	const sourceId = sourceDocument.fileObjectId
+	const source = resolveNotarizationDocumentDetails(detailsByFile, sourceId)
+	const orderedIds = documents.map(document => document.fileObjectId)
+	const resolvedById: Record<string, NotarizationDocumentDetails> = { [sourceId]: source }
+	const overwrites: NotarizationAutofillOverwrite[] = []
+	const nextDetails = { ...detailsByFile }
+	documents.forEach((document, index) => {
+		if (index === 0 || document.fileObjectId === sourceId) return
+		const resolved = resolveNotarizationDocumentDetails(detailsByFile, document.fileObjectId)
+		resolvedById[document.fileObjectId] = resolved
+		const documentName = document.displayName?.trim() || `Document ${index + 1}`
+		for (const field of NOTARIZATION_AUTOFILL_FIELDS) {
+			if (eligibleFieldIsEmpty(field, resolved) || !eligibleFieldDiffers(field, source, resolved)) {
+				continue
+			}
+			overwrites.push({
+				fileObjectId: document.fileObjectId,
+				documentName,
+				field,
+				label: AUTOFILL_FIELD_LABELS[field],
+				fromLabel: displayEligibleValue(field, resolved),
+				toLabel: displayEligibleValue(field, source),
+			})
+		}
+		nextDetails[document.fileObjectId] = copyEligibleNotarizationDetails(source)
+	})
+	return { sourceId, orderedIds, source, resolvedById, overwrites, nextDetails }
+}
+
+/** True when a stored preview still describes the current file list and eligible values. */
+export function autofillPlansMatch(
+	preview: NotarizationAutofillPlan,
+	fresh: NotarizationAutofillPlan
+): boolean {
+	if (preview.sourceId !== fresh.sourceId) return false
+	if (preview.orderedIds.length !== fresh.orderedIds.length) return false
+	for (let index = 0; index < preview.orderedIds.length; index++) {
+		if (preview.orderedIds[index] !== fresh.orderedIds[index]) return false
+	}
+	if (!detailsRawEqual(preview.source, fresh.source)) return false
+	for (const id of preview.orderedIds) {
+		const left = preview.resolvedById[id]
+		const right = fresh.resolvedById[id]
+		if (!left || !right || !detailsRawEqual(left, right)) return false
+	}
+	return true
 }
