@@ -308,6 +308,70 @@ export const SyncMeetingTimeBlockInputSchema = z.object({
 	externalPayment: ExternalPaymentDetailsSchema.optional(),
 })
 
+/** ENP covers one REN block. The client is charged ₱0. One Qredit is debited when time is added. */
+export const GrantEnpFaultMeetingExtensionInputSchema = z.object({
+	appointmentId: z.string().min(1),
+	reason: z.string().trim().min(1).max(500),
+	idempotencyKey: z
+		.string()
+		.trim()
+		.regex(/^[A-Za-z0-9_-]{8,80}$/),
+})
+
+export const GrantEnpFaultMeetingExtensionResultSchema = z.object({
+	replayed: z.boolean(),
+	charged: z.boolean(),
+	blocksChargedTotal: z.number().int().nonnegative(),
+	blocksJustCharged: z.number().int().nonnegative(),
+	tokensCharged: z.number().int().nonnegative(),
+	meetingEndsAt: z.string().datetime().nullable(),
+	nextBlockWillChargeTokens: z.number().int().nonnegative(),
+	message: z.string().nullable(),
+	availableTokens: z.number().int().nonnegative(),
+	tokenDebt: z.number().int().nonnegative(),
+	sessionRoomId: z.string().nullable(),
+})
+
+export const UnfinishedExtensionChoiceSchema = z.object({
+	choiceRequired: z.boolean(),
+	canRequest: z.boolean(),
+	canDecide: z.boolean(),
+	holdsAutomaticEnd: z.boolean(),
+	requestStatus: z.enum(["none", "pending", "approved", "rejected", "granted", "session_ended"]),
+	clientFeePhp: z.number().int().nonnegative().nullable(),
+	blockMinutes: z.number().int().positive().nullable(),
+})
+
+export const CreateClientExtensionRequestSchema = z.object({
+	appointmentId: z.string().min(1),
+	idempotencyKey: z
+		.string()
+		.trim()
+		.regex(/^[A-Za-z0-9_-]{8,80}$/),
+})
+
+export const ClientExtensionRequestResultSchema = z.object({
+	replayed: z.boolean(),
+	status: z.enum(["pending", "approved", "rejected", "granted", "session_ended"]),
+})
+
+export const AppointmentIdSchema = z.object({
+	appointmentId: z.string().min(1),
+})
+
+export const ApproveUnfinishedExtensionResultSchema = z.object({
+	replayed: z.boolean(),
+	charged: z.boolean(),
+	waitingForPayment: z.boolean(),
+	clientFeePhp: z.number().int().nonnegative(),
+	blocksChargedTotal: z.number().int().nonnegative(),
+	blocksJustCharged: z.number().int().nonnegative(),
+	tokensCharged: z.number().int().nonnegative(),
+	meetingEndsAt: z.string().datetime().nullable(),
+	message: z.string().nullable(),
+	sessionRoomId: z.string().nullable(),
+})
+
 export const SyncMeetingTimeBlockResultSchema = z.object({
 	charged: z.boolean(),
 	blocksChargedTotal: z.number().int().nonnegative(),
@@ -319,6 +383,9 @@ export const SyncMeetingTimeBlockResultSchema = z.object({
 	availableTokens: z.number().int().nonnegative(),
 	tokenDebt: z.number().int().nonnegative(),
 	sessionRoomId: z.string().nullable(),
+	payer: z.enum(["client", "enp"]).optional(),
+	addedMinutes: z.number().int().positive().optional(),
+	clientFeePhp: z.number().int().nonnegative().optional(),
 })
 
 export const SessionMeetingTimeBlockWsEventSchema = z.object({
@@ -332,6 +399,9 @@ export const SessionMeetingTimeBlockWsEventSchema = z.object({
 	message: z.string().nullable().optional(),
 	availableTokens: z.number().int().nonnegative().optional(),
 	tokenDebt: z.number().int().nonnegative().optional(),
+	payer: z.enum(["client", "enp"]).optional(),
+	addedMinutes: z.number().int().positive().optional(),
+	clientFeePhp: z.number().int().nonnegative().optional(),
 })
 
 export const SessionMeetingPauseNoticeSchema = z.object({

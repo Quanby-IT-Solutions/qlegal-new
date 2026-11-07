@@ -1,0 +1,182 @@
+import { describe, expect, it } from "vitest"
+
+import { FEE_REMARKS_REQUIRED_MESSAGE } from "@repo/contracts"
+
+import {
+	canShowNextQuoteDocument,
+	canShowPreviousQuoteDocument,
+	clampQuoteDocumentPage,
+	findFirstInvalidQuoteLine,
+	pageIndexForDocumentId,
+	patchQuoteLineById,
+	quoteDocumentPositionLabel,
+	quoteLinePatchClearsFieldError,
+	quoteSubmitToastForIssue,
+	removeQuoteLineById,
+	reorderQuoteLines,
+	shouldPaginateQuoteDocuments,
+	sumQuotedFeePhp,
+	type QuoteLineValidationInput,
+} from "./send-quote-document-pages"
+
+function line(
+	fileObjectId: string,
+	patch: Partial<QuoteLineValidationInput> = {}
+): QuoteLineValidationInput {
+	return {
+		fileObjectId,
+		label: fileObjectId,
+		documentType: "Certificate of Employment",
+		documentTypeConfirmed: true,
+		signingStatusConfirmed: true,
+		feePhp: "500",
+		feeRemarks: "",
+		notarizationType: "acknowledgment",
+		edstCount: 1,
+		edstAmountPhp: "30",
+		edstAtcCode: "DS2114",
+		...patch,
+	}
+}
+
+describe("send quote document pages", () => {
+	it("paginates only when two or more documents are present and clamps the ends", () => {
+		expect(shouldPaginateQuoteDocuments(0)).toBe(false)
+		expect(shouldPaginateQuoteDocuments(1)).toBe(false)
+		expect(shouldPaginateQuoteDocuments(2)).toBe(true)
+		expect(clampQuoteDocumentPage(-4, 3)).toBe(0)
+		expect(clampQuoteDocumentPage(0, 3)).toBe(0)
+		expect(clampQuoteDocumentPage(8, 3)).toBe(2)
+		expect(canShowPreviousQuoteDocument(0)).toBe(false)
+		expect(canShowPreviousQuoteDocument(1)).toBe(true)
+		expect(canShowNextQuoteDocument(0, 3)).toBe(true)
+		expect(canShowNextQuoteDocument(2, 3)).toBe(false)
+		expect(quoteDocumentPositionLabel(0, 3)).toBe("Document 1 of 3")
+		expect(quoteDocumentPositionLabel(2, 3)).toBe("Document 3 of 3")
+		expect(quoteLinePatchClearsFieldError("feeRemarks", { feeRemarks: "Aid" })).toBe(true)
+		expect(quoteLinePatchClearsFieldError("feeRemarks", { feePhp: "0" })).toBe(false)
+	})
+
+	it("keeps edits on the document id across patches, reorders, and removal", () => {
+		const original = [
+			line("doc-a", { feePhp: "111", feeRemarks: "Aid", documentTypeConfirmed: true }),
+			line("doc-b", { feePhp: "222", signingStatusConfirmed: false, edstAmountPhp: "45" }),
+			line("doc-c", { feePhp: "333", edstAtcCode: "DS0100" }),
+		]
+
+		const patched = patchQuoteLineById(original, "doc-b", { feePhp: "900", feeRemarks: "Kept" })
+		expect(patched.find(item => item.fileObjectId === "doc-a")).toMatchObject({
+			feePhp: "111",
+			feeRemarks: "Aid",
+		})
+		expect(patched.find(item => item.fileObjectId === "doc-b")).toMatchObject({
+			feePhp: "900",
+			feeRemarks: "Kept",
+			edstAmountPhp: "45",
+		})
+		expect(patched.find(item => item.fileObjectId === "doc-c")?.edstAtcCode).toBe("DS0100")
+
+		const reordered = reorderQuoteLines(patched, 2, 0)
+		expect(reordered.map(item => item.fileObjectId)).toEqual(["doc-c", "doc-a", "doc-b"])
+		expect(reordered.find(item => item.fileObjectId === "doc-b")?.feePhp).toBe("900")
+		expect(
+			pageIndexForDocumentId(
+				reordered.map(item => item.fileObjectId),
+				"doc-b",
+				1
+			)
+		).toBe(2)
+
+		const removed = removeQuoteLineById(reordered, "doc-b")
+		expect(removed.map(item => item.fileObjectId)).toEqual(["doc-c", "doc-a"])
+		expect(removed.find(item => item.fileObjectId === "doc-a")?.feeRemarks).toBe("Aid")
+		expect(
+			pageIndexForDocumentId(
+				removed.map(item => item.fileObjectId),
+				null,
+				2
+			)
+		).toBe(1)
+		expect(
+			pageIndexForDocumentId(
+				removed.map(item => item.fileObjectId),
+				"doc-a",
+				0
+			)
+		).toBe(1)
+	})
+
+	it("sums every document fee, including lines that are not on the current page", () => {
+		expect(sumQuotedFeePhp(["500", "0", "700", "", "abc", -20])).toBe(1200)
+		const lines = [line("doc-a", { feePhp: "500" }), line("doc-b", { feePhp: "0" })]
+		expect(sumQuotedFeePhp(lines.map(item => item.feePhp))).toBe(500)
+		expect(sumQuotedFeePhp([lines[1]!.feePhp])).toBe(0)
+	})
+
+	it("jumps to the earliest document that fails the existing send checks", () => {
+		const lines = [
+			line("doc-a", { feePhp: "0", feeRemarks: "" }),
+			line("doc-b", { documentTypeConfirmed: false, signingStatusConfirmed: false }),
+			line("doc-c", { edstCount: 0 }),
+		]
+
+		const issue = findFirstInvalidQuoteLine(lines, { isConsultation: false })
+		expect(issue).toMatchObject({
+			fileObjectId: "doc-b",
+			field: "documentTypeConfirmed",
+		})
+		expect(quoteSubmitToastForIssue(issue!, lines, false)).toBe(
+			"Confirm the document type and signing status for doc-b before sending the quote."
+		)
+
+		const afterConfirmations = findFirstInvalidQuoteLine(
+			lines.map(item =>
+				item.fileObjectId === "doc-b"
+					? { ...item, documentTypeConfirmed: true, signingStatusConfirmed: true }
+					: item
+			),
+			{ isConsultation: false }
+		)
+		expect(afterConfirmations).toMatchObject({
+			fileObjectId: "doc-a",
+			field: "feeRemarks",
+			message: FEE_REMARKS_REQUIRED_MESSAGE,
+		})
+
+		const removed = removeQuoteLineById(
+			[line("doc-a"), line("doc-b", { signingStatusConfirmed: false })],
+			"doc-b"
+		)
+		expect(findFirstInvalidQuoteLine(removed, { isConsultation: false })).toBeNull()
+	})
+
+	it("reports eDST and signer failures on the document that owns them", () => {
+		const lines = [
+			line("doc-a"),
+			line("doc-b", { edstAmountPhp: "", edstAtcCode: "" }),
+			line("doc-c", { edstAtcCode: "" }),
+		]
+		expect(findFirstInvalidQuoteLine(lines, { isConsultation: false })?.field).toBe("edstAmount")
+		expect(
+			findFirstInvalidQuoteLine([line("doc-a"), line("doc-b", { edstAtcCode: "not valid" })], {
+				isConsultation: false,
+			})
+		).toMatchObject({ fileObjectId: "doc-b", field: "edstAtc" })
+		expect(
+			findFirstInvalidQuoteLine([line("doc-a"), line("doc-b")], {
+				isConsultation: false,
+				signerError: current =>
+					current.fileObjectId === "doc-b" ? "Signer 1 schedule cannot be in the past." : null,
+			})
+		).toMatchObject({
+			fileObjectId: "doc-b",
+			field: "sessionSigners",
+			message: "Signer 1 schedule cannot be in the past.",
+		})
+		expect(
+			findFirstInvalidQuoteLine([line("doc-a", { documentType: "  " })], {
+				isConsultation: true,
+			})?.field
+		).toBe("documentType")
+	})
+})
