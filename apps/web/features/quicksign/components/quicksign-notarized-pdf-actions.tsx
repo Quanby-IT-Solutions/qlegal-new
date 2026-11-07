@@ -19,7 +19,6 @@ import {
 	notifyNotarizedPdfOpenFailure,
 	viewNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
-import { useNotarizedPdfPrefetch } from "@/features/appointments/lib/use-notarized-pdf-prefetch"
 import { useNotarizedPdfViewCooldown } from "@/features/appointments/lib/use-notarized-pdf-view-cooldown"
 import { env } from "@/env"
 
@@ -93,21 +92,13 @@ export function QuicksignNotarizedPdfActions({
 	})
 	useMeetingSigningUpdatedSync(appointmentId, documentFileId)
 
-	const signersStatusLoading = meetingSignersQ.isPending && meetingSignersQ.data === undefined
 	const [downloading, setDownloading] = React.useState(false)
 	const notarizedView = useNotarizedPdfViewCooldown()
 	const signers = meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined
 	const documentPassword = signers?.documentPassword?.trim() || documentPasswordProp?.trim() || null
 	const sealedPdfStored = signers?.notarizedStoredInDb === true
-	const notarizedPdfExpected = canAccessNotarized && !isPreSigned
-	const notarizedPdfFetchable = notarizedPdfExpected && sealedPdfStored
-	const { isReady: notarizedPdfViewable, error: notarizedPdfPrefetchError } =
-		useNotarizedPdfPrefetch(notarizedPdfBase, notarizedPdfFetchable, meetingSignersQ.dataUpdatedAt)
-	const viewPreparing =
-		sealedPdfStored && notarizedPdfExpected && !notarizedPdfViewable && !notarizedPdfPrefetchError
 
-	const notarizedActionsBusy =
-		notarizedView.pending || downloading || viewPreparing || signersStatusLoading
+	const actionsBusy = notarizedView.pending || downloading
 
 	async function handleViewNotarizedPdf() {
 		await notarizedView.runView(() =>
@@ -146,11 +137,7 @@ export function QuicksignNotarizedPdfActions({
 						? "Pre-signed document is ready — use View or Download."
 						: !sealedPdfStored
 							? NOTARIZED_PDF_PROCESSING_MESSAGE
-							: viewPreparing
-								? "Please wait, your document is still processing…"
-								: notarizedPdfPrefetchError
-									? NOTARIZED_PDF_PROCESSING_MESSAGE
-									: "Your notarized document is ready — use View or Download."}
+							: "Your notarized document is ready — use View or Download."}
 			</p>
 
 			{canAccessNotarized ? (
@@ -170,18 +157,13 @@ export function QuicksignNotarizedPdfActions({
 									? "Open the pre-signed document uploaded by the principal"
 									: "Sealed notarized PDF with electronic notarial certificate"
 							}
-							disabled={isPreSigned ? notarizedView.pending || downloading : notarizedActionsBusy}
+							disabled={actionsBusy}
 							onClick={() => void handleViewNotarizedPdf()}
 						>
 							{notarizedView.pending ? (
 								<>
 									<Spinner className="mr-1.5 size-3.5" />
 									{notarizedView.onCooldown ? "Pending…" : "Loading PDF…"}
-								</>
-							) : viewPreparing ? (
-								<>
-									<Spinner className="mr-1.5 size-3.5" />
-									Preparing seal…
 								</>
 							) : (
 								"View"
@@ -193,14 +175,10 @@ export function QuicksignNotarizedPdfActions({
 							variant="outline"
 							size="sm"
 							title="Download sealed notarized PDF"
-							disabled={isPreSigned ? notarizedView.pending || downloading : notarizedActionsBusy}
+							disabled={actionsBusy}
 							onClick={() => void handleDownloadNotarizedPdf()}
 						>
-							{downloading
-								? "Downloading…"
-								: viewPreparing
-									? "Preparing seal…"
-									: "Download"}
+							{downloading ? "Downloading…" : "Download"}
 						</Button>
 
 						{registrySynced ? (
@@ -212,9 +190,6 @@ export function QuicksignNotarizedPdfActions({
 							</Link>
 						) : null}
 					</div>
-					{notarizedPdfPrefetchError ? (
-						<p className="text-muted-foreground text-xs">{NOTARIZED_PDF_PROCESSING_MESSAGE}</p>
-					) : null}
 				</>
 			) : null}
 		</div>

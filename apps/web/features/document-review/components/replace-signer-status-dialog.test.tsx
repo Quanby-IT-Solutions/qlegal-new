@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { ReplaceReviewFileVersionButton } from "./replace-review-file-version-button"
 import { ReplaceSignerStatusDialog } from "./replace-signer-status-dialog"
+import { UploadReviewFileVersionButton } from "./upload-review-file-version-button"
 
 const mocks = vi.hoisted(() => ({
 	mutateAsync: vi.fn(async () => ({})),
@@ -27,6 +28,10 @@ vi.mock("@/features/appointments/lib/upload-appointment-file", () => ({
 }))
 
 const TIMEOUT = { timeout: 5000 }
+const CLIENT_PAID_QUOTE_NOTE =
+	"Your quote is already paid. Keep each signer as quoted. This change affects who signs during the session. Ask your notary to send an updated quote."
+const ENP_PAID_QUOTE_NOTE =
+	"Your quote is already paid. Keep each signer as quoted. This change affects who signs during the session. Update the quote if this signing arrangement needs to change."
 const signers = [
 	{ partyIndex: 0, name: "Ana Cruz" },
 	{ partyIndex: 1, name: "Ben Reyes" },
@@ -226,8 +231,98 @@ describe("ReplaceSignerStatusDialog answers and quote note (QUA-266)", () => {
 				onConfirm={vi.fn()}
 			/>
 		)
-		expect(
-			await screen.findByText(/Ask your notary to send an updated quote\./, {}, TIMEOUT)
-		).toBeTruthy()
+		expect(await screen.findByText(CLIENT_PAID_QUOTE_NOTE, {}, TIMEOUT)).toBeTruthy()
+	})
+
+	it("tells the assigned ENP to update the quote after payment", async () => {
+		render(
+			<ReplaceSignerStatusDialog
+				open
+				postPayment
+				fileName="Deed-v2.pdf"
+				signers={signers}
+				viewer="assigned-enp"
+				unsignedOnly={false}
+				onCancel={vi.fn()}
+				onConfirm={vi.fn()}
+			/>
+		)
+		expect(await screen.findByText(ENP_PAID_QUOTE_NOTE, {}, TIMEOUT)).toBeTruthy()
+		expect(screen.queryByText(/Ask your notary/)).toBeNull()
+	})
+})
+
+const paidVersionRequest = {
+	id: "rev-1",
+	enpId: "enp-1",
+	clientId: "client-1",
+	uploadLimitMb: 20,
+	files: [
+		{
+			fileObjectId: "file-old",
+			documentKey: "doc-1",
+			documentType: "Deed of Sale",
+			phDocumentType: null,
+			documentTypeOther: null,
+			clientDocumentType: null,
+			clientSigningDetails: {
+				mode: "pre_signed",
+				partyStructure: "multiple",
+				principalCapacity: "individual",
+				parties: [
+					{
+						partyIndex: 0,
+						name: "Ana Cruz",
+						signingStatus: "pre_signed",
+						signedAt: "2026-10-01",
+						signedLocation: "Pasig",
+					},
+					{
+						partyIndex: 1,
+						name: "Ben Reyes",
+						signingStatus: "pre_signed",
+						signedAt: "2026-10-01",
+						signedLocation: "Pasig",
+					},
+				],
+			},
+		},
+	],
+} as never
+
+function chooseReplacementFile(container: HTMLElement, name: string) {
+	const input = container.querySelector('input[type="file"]') as HTMLInputElement
+	fireEvent.change(input, {
+		target: { files: [new File(["x"], name, { type: "application/pdf" })] },
+	})
+}
+
+describe("Paid quote entry points forward the assigned ENP viewer (QUA-330)", () => {
+	it("shows the ENP quote note from per-document Replace", async () => {
+		const { container } = render(
+			<ReplaceReviewFileVersionButton
+				request={paidVersionRequest}
+				documentKey="doc-1"
+				displayName="Deed.pdf"
+				viewer="assigned-enp"
+			/>
+		)
+		chooseReplacementFile(container, "Deed-v2.pdf")
+		expect(await screen.findByText(ENP_PAID_QUOTE_NOTE, {}, TIMEOUT)).toBeTruthy()
+		expect(screen.queryByText(/Ask your notary/)).toBeNull()
+	})
+
+	it("shows the ENP quote note from header Upload", async () => {
+		const { container } = render(
+			<UploadReviewFileVersionButton
+				request={paidVersionRequest}
+				documents={[{ documentKey: "doc-1", displayName: "Deed.pdf" }]}
+				viewer="assigned-enp"
+			/>
+		)
+		fireEvent.click(screen.getByRole("button", { name: "Upload a new version" }))
+		chooseReplacementFile(container, "Deed-v2.pdf")
+		expect(await screen.findByText(ENP_PAID_QUOTE_NOTE, {}, TIMEOUT)).toBeTruthy()
+		expect(screen.queryByText(/Ask your notary/)).toBeNull()
 	})
 })

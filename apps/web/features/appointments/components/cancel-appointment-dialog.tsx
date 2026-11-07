@@ -1,6 +1,13 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
+
+import {
+	APPOINTMENT_CANCEL_REASON_OTHER,
+	CONFIRM_CANCEL_REASON_OPTIONS,
+	normalizeAppointmentCancelReasonCode,
+	resolveConfirmedCancellationReason,
+} from "@repo/contracts"
 
 import {
 	AlertDialog,
@@ -22,13 +29,6 @@ import {
 } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
 
-import {
-	CLIENT_CANCEL_REASON_OPTIONS,
-	CLIENT_CANCEL_REASON_OTHER,
-	normalizeAppointmentCancelReasonCode,
-	resolveAppointmentCancelReason,
-} from "../lib/appointment-cancel-reasons"
-
 export type CancelReasonPayload = {
 	reason: string
 	reasonCode: string
@@ -38,8 +38,10 @@ interface CancelAppointmentDialogProps {
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	appointmentTitle?: string
-	onConfirm: (payload: CancelReasonPayload) => void
+	onConfirm: (payload: CancelReasonPayload) => void | Promise<void>
 	isPending?: boolean
+	/** Acting party — drives Conflict of Time / Schedule copy. */
+	actor?: "client" | "enp"
 	/** @deprecated Fees removed; kept for call-site compat. */
 	isFirstFreeCancellation?: boolean
 	/** @deprecated Fees removed; kept for call-site compat. */
@@ -59,43 +61,62 @@ export function CancelAppointmentDialog({
 	appointmentTitle,
 	onConfirm,
 	isPending = false,
+	actor = "client",
 	creditToTokenPhp = 0,
 }: CancelAppointmentDialogProps) {
 	const [selectedReason, setSelectedReason] = useState("")
 	const [otherReason, setOtherReason] = useState("")
+	const submittingRef = useRef(false)
 
-	const resolvedReason = resolveAppointmentCancelReason(
-		selectedReason,
-		otherReason,
-		CLIENT_CANCEL_REASON_OPTIONS
-	)
-	const showOtherField = selectedReason === CLIENT_CANCEL_REASON_OTHER
+	const resolvedReason = resolveConfirmedCancellationReason(selectedReason, otherReason, actor)
+	const showOtherField = selectedReason === APPOINTMENT_CANCEL_REASON_OTHER
 	const selectedLabel =
-		CLIENT_CANCEL_REASON_OPTIONS.find(opt => opt.value === selectedReason)?.label ?? null
+		CONFIRM_CANCEL_REASON_OPTIONS.find(opt => opt.value === selectedReason)?.label ?? null
 
 	function reset() {
 		setSelectedReason("")
 		setOtherReason("")
+		submittingRef.current = false
+	}
+
+	async function handleConfirm() {
+		if (!resolvedReason || isPending || submittingRef.current) return
+		submittingRef.current = true
+		try {
+			await onConfirm({
+				reason: resolvedReason,
+				reasonCode: normalizeAppointmentCancelReasonCode(
+					selectedReason,
+					CONFIRM_CANCEL_REASON_OPTIONS
+				),
+			})
+		} finally {
+			submittingRef.current = false
+		}
 	}
 
 	return (
 		<AlertDialog
 			open={open}
 			onOpenChange={next => {
-				if (!next) reset()
+				if (!next) {
+					if (isPending) return
+					reset()
+				}
 				onOpenChange(next)
 			}}
 		>
 			<AlertDialogContent>
 				<AlertDialogHeader>
-					<AlertDialogTitle>Cancel appointment?</AlertDialogTitle>
+					<AlertDialogTitle>Confirm cancellation</AlertDialogTitle>
 					<AlertDialogDescription>
 						{appointmentTitle ? (
 							<>
-								You are about to cancel <strong>{appointmentTitle}</strong>.
+								You are about to cancel <strong>{appointmentTitle}</strong>. Choose a reason to
+								continue.
 							</>
 						) : (
-							"You are about to cancel this appointment."
+							"You are about to cancel this appointment. Choose a reason to continue."
 						)}
 					</AlertDialogDescription>
 				</AlertDialogHeader>
@@ -110,13 +131,13 @@ export function CancelAppointmentDialog({
 				</div>
 				<div className="space-y-3">
 					<div className="space-y-2">
-						<Label htmlFor="client-cancel-reason">Reason</Label>
+						<Label htmlFor="confirm-cancel-reason">Reason</Label>
 						<Select
 							value={selectedReason}
 							onValueChange={value => setSelectedReason(String(value ?? ""))}
 							disabled={isPending}
 						>
-							<SelectTrigger id="client-cancel-reason" className="w-full">
+							<SelectTrigger id="confirm-cancel-reason" className="w-full">
 								{selectedLabel ? (
 									<span className="truncate text-left">{selectedLabel}</span>
 								) : (
@@ -124,45 +145,49 @@ export function CancelAppointmentDialog({
 								)}
 							</SelectTrigger>
 							<SelectContent>
-								{CLIENT_CANCEL_REASON_OPTIONS.map(option => (
+								{CONFIRM_CANCEL_REASON_OPTIONS.map(option => (
 									<SelectItem key={option.value} value={option.value}>
 										{option.label}
 									</SelectItem>
 								))}
 							</SelectContent>
 						</Select>
+						{selectedReason === "expensive" ? (
+							<p className="text-muted-foreground text-xs">
+								The quotation or service fee is too high.
+							</p>
+						) : null}
+						{selectedReason === "schedule_conflict" ? (
+							<p className="text-muted-foreground text-xs">
+								You are unavailable at the scheduled time.
+							</p>
+						) : null}
 					</div>
 					{showOtherField ? (
 						<div className="space-y-2">
-							<Label htmlFor="client-cancel-reason-other">Tell us more</Label>
+							<Label htmlFor="confirm-cancel-reason-other">Explain the reason</Label>
 							<Textarea
-								id="client-cancel-reason-other"
+								id="confirm-cancel-reason-other"
 								value={otherReason}
 								onChange={e => setOtherReason(e.target.value)}
 								placeholder="Why are you cancelling?"
 								rows={3}
 								disabled={isPending}
+								required
 							/>
 						</div>
 					) : null}
 				</div>
 				<AlertDialogFooter>
-					<AlertDialogCancel disabled={isPending}>Keep appointment</AlertDialogCancel>
+					<AlertDialogCancel disabled={isPending}>Go Back</AlertDialogCancel>
 					<AlertDialogAction
 						disabled={isPending || !resolvedReason}
 						onClick={e => {
 							e.preventDefault()
-							if (!resolvedReason) return
-							onConfirm({
-								reason: resolvedReason,
-								reasonCode: normalizeAppointmentCancelReasonCode(
-									selectedReason,
-									CLIENT_CANCEL_REASON_OPTIONS
-								),
-							})
+							void handleConfirm()
 						}}
 					>
-						{isPending ? "Cancelling…" : "Cancel appointment"}
+						{isPending ? "Cancelling…" : "Confirm Cancellation"}
 					</AlertDialogAction>
 				</AlertDialogFooter>
 			</AlertDialogContent>

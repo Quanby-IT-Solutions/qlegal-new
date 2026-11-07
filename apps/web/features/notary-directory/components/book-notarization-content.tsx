@@ -91,8 +91,15 @@ export function BookNotarizationContent() {
 
 	// An ENP's transactions are both sides of their work: the bookings they notarize, and the
 	// ones where they are a client of another notary. A client account only has the second.
-	const ownBookingsQ = useAppointmentsQuery({ page: 1, limit: 100, asPrincipal: isEnp })
-	const notaryBookingsQ = useAppointmentsQuery({ page: 1, limit: 100 })
+	// Newest-first: the API defaults to oldest-first and caps at 100, which hid recent bookings
+	// (and the ones the "waiting for signature" banner counts) behind ancient cancelled rows.
+	const ownBookingsQ = useAppointmentsQuery({
+		page: 1,
+		limit: 100,
+		order: "newest",
+		asPrincipal: isEnp,
+	})
+	const notaryBookingsQ = useAppointmentsQuery({ page: 1, limit: 100, order: "newest" })
 	const ownBookings = selectAppointmentList(ownBookingsQ.data)?.items ?? []
 	const notaryBookings = isEnp ? (selectAppointmentList(notaryBookingsQ.data)?.items ?? []) : []
 	const allTransactions = appointmentsForSessionList(

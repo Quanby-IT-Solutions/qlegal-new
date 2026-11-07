@@ -15,6 +15,7 @@ export const CLIENT_NO_SHOW_CANCEL_REASON =
 export const ENP_NO_SHOW_CANCEL_REASON =
 	"Notary unresponsive (no-show after session start)" as const
 
+/** Legacy client cancel presets (analytics + historical rows). */
 export const CLIENT_CANCEL_REASON_OPTIONS = [
 	{ value: "schedule_conflict", label: "Schedule conflict" },
 	{ value: "change_of_plans", label: "Change of plans" },
@@ -25,12 +26,23 @@ export const CLIENT_CANCEL_REASON_OPTIONS = [
 	{ value: APPOINTMENT_CANCEL_REASON_OTHER, label: "Other" },
 ] as const
 
+/** Legacy ENP cancel presets (IEN cancel dialog + analytics + historical rows). */
 export const ENP_CANCEL_REASON_OPTIONS = [
 	{ value: "schedule_conflict", label: "Schedule conflict" },
 	{ value: "client_unresponsive", label: "Client unresponsive" },
 	{ value: "incomplete_documents", label: "Incomplete documents" },
 	{ value: "cannot_notarize", label: "Cannot notarize this instrument" },
 	{ value: "personal_emergency", label: "Personal emergency" },
+	{ value: APPOINTMENT_CANCEL_REASON_OTHER, label: "Other" },
+] as const
+
+/**
+ * Three-choice confirmation set for ENP + Client request-detail cancellation.
+ * Persisted reason text for schedule conflict is actor-specific so both sides can read it.
+ */
+export const CONFIRM_CANCEL_REASON_OPTIONS = [
+	{ value: "expensive", label: "Expensive" },
+	{ value: "schedule_conflict", label: "Conflict of Time / Schedule" },
 	{ value: APPOINTMENT_CANCEL_REASON_OTHER, label: "Other" },
 ] as const
 
@@ -45,8 +57,105 @@ export const ENP_DECLINE_REASON_OPTIONS = [
 export type ClientCancelReasonCode = (typeof CLIENT_CANCEL_REASON_OPTIONS)[number]["value"]
 export type EnpCancelReasonCode = (typeof ENP_CANCEL_REASON_OPTIONS)[number]["value"]
 export type EnpDeclineReasonCode = (typeof ENP_DECLINE_REASON_OPTIONS)[number]["value"]
+export type ConfirmCancelReasonCode = (typeof CONFIRM_CANCEL_REASON_OPTIONS)[number]["value"]
 
 type ReasonOption = { readonly value: string; readonly label: string }
+
+/** Actor-readable schedule-conflict text stored on cancel (no literal "User"). */
+export function confirmedScheduleConflictReason(actor: "client" | "enp"): string {
+	const who = actor === "client" ? "Client" : "Notary"
+	return `Conflict of Time / Schedule — ${who} unavailable at the scheduled time.`
+}
+
+/** Resolve the persisted reason string for the request-detail confirmation modal. */
+export function resolveConfirmedCancellationReason(
+	selectedValue: string,
+	otherText: string,
+	actor: "client" | "enp"
+): string | null {
+	const selected = selectedValue.trim()
+	if (!CONFIRM_CANCEL_REASON_OPTIONS.some(option => option.value === selected)) return null
+	if (selected === APPOINTMENT_CANCEL_REASON_OTHER) {
+		const custom = otherText.trim()
+		return custom.length > 0 ? custom : null
+	}
+	if (selected === "expensive") return "Expensive"
+	if (selected === "schedule_conflict") return confirmedScheduleConflictReason(actor)
+	return null
+}
+
+export function validConfirmedCancellationReason(
+	reasonCode: string | undefined,
+	reason: string | undefined,
+	actor: "client" | "enp"
+): boolean {
+	const code = reasonCode?.trim() ?? ""
+	const expected = resolveConfirmedCancellationReason(code, reason ?? "", actor)
+	if (!expected) return false
+	if (code === APPOINTMENT_CANCEL_REASON_OTHER) {
+		return Boolean((reason ?? "").trim())
+	}
+	return (reason ?? "").trim() === expected
+}
+
+/**
+ * Existing IEN / quicksign / ENP-list cancels still submit ENP_CANCEL_REASON_OPTIONS.
+ * Accept only when the text matches that preset's label (or nonblank Other), the same
+ * rule `resolveAppointmentCancelReason` used before the request-detail triad.
+ */
+export function validLegacyEnpCancellationReason(
+	reasonCode: string | undefined,
+	reason: string | undefined
+): boolean {
+	const expected = resolveAppointmentCancelReason(
+		reasonCode ?? "",
+		reason ?? "",
+		ENP_CANCEL_REASON_OPTIONS
+	)
+	if (!expected) return false
+	return (reason ?? "").trim() === expected
+}
+
+/**
+ * Request-detail confirmation requires the three-choice payload.
+ * Authorized ENP callers may also send a legacy preset that still normalizes to itself.
+ */
+export function validAppointmentCancellationReason(
+	reasonCode: string | undefined,
+	reason: string | undefined,
+	actor: "client" | "enp"
+): boolean {
+	if (validConfirmedCancellationReason(reasonCode, reason, actor)) return true
+	return actor === "enp" && validLegacyEnpCancellationReason(reasonCode, reason)
+}
+
+const PRESET_CANCEL_REASON_LABELS = new Set<string>(
+	[
+		...CLIENT_CANCEL_REASON_OPTIONS,
+		...ENP_CANCEL_REASON_OPTIONS,
+		...ENP_DECLINE_REASON_OPTIONS,
+		...CONFIRM_CANCEL_REASON_OPTIONS,
+	]
+		.filter(option => option.value !== APPOINTMENT_CANCEL_REASON_OTHER)
+		.map(option => option.label)
+)
+
+/**
+ * The "Other — explanation" caption is only for a real free-text Other.
+ * Legacy preset labels and the standardized Expensive / schedule sentences are not generic Other.
+ */
+export function showsGenericOtherCancellationNote(
+	cancelReasonCode: string | null | undefined,
+	declineReason: string | null | undefined
+): boolean {
+	const code = cancelReasonCode?.trim() ?? ""
+	if (!code || code !== APPOINTMENT_CANCEL_REASON_OTHER) return false
+	const text = declineReason?.trim() ?? ""
+	if (!text) return false
+	if (PRESET_CANCEL_REASON_LABELS.has(text)) return false
+	if (text === "Expensive" || text.startsWith("Conflict of Time / Schedule")) return false
+	return true
+}
 
 /** Resolves the stored/submitted reason string from a preset or custom “Other” text. */
 export function resolveAppointmentCancelReason(
@@ -77,6 +186,22 @@ export function normalizeAppointmentCancelReasonCode(
 }
 
 /**
+ * Prefer confirmation codes when present so `expensive` is not collapsed to `other`
+ * by legacy CLIENT/ENP option lists in finalizeCancellation.
+ */
+export function normalizePersistedCancelReasonCode(
+	selectedValue: string | undefined,
+	cancelledBy: "client" | "enp"
+): string {
+	const raw = (selectedValue ?? "other").trim() || APPOINTMENT_CANCEL_REASON_OTHER
+	if (CONFIRM_CANCEL_REASON_OPTIONS.some(option => option.value === raw)) {
+		return raw
+	}
+	const legacy = cancelledBy === "enp" ? ENP_CANCEL_REASON_OPTIONS : CLIENT_CANCEL_REASON_OPTIONS
+	return normalizeAppointmentCancelReasonCode(raw, legacy)
+}
+
+/**
  * Map a stored row to a stable analytics code.
  * Prefers `cancelReasonCode`; falls back to matching known labels; else `other`.
  */
@@ -91,6 +216,9 @@ export function resolveCancelReasonCodeFromStored(input: {
 	const reason = input.declineReason?.trim()
 	if (!reason) return APPOINTMENT_CANCEL_REASON_OTHER
 
+	if (reason === "Expensive") return "expensive"
+	if (reason.startsWith("Conflict of Time / Schedule")) return "schedule_conflict"
+
 	const options =
 		input.cancelledBy === "enp" ? ENP_CANCEL_REASON_OPTIONS : CLIENT_CANCEL_REASON_OPTIONS
 	const byLabel = options.find(opt => opt.label === reason)
@@ -100,9 +228,20 @@ export function resolveCancelReasonCodeFromStored(input: {
 }
 
 export function labelForCancelReasonCode(code: string, cancelledBy: "client" | "enp"): string {
+	const trimmed = code.trim()
 	const options = cancelledBy === "enp" ? ENP_CANCEL_REASON_OPTIONS : CLIENT_CANCEL_REASON_OPTIONS
-	const match = options.find(opt => opt.value === code)
-	if (match) return match.label
-	if (code === APPOINTMENT_CANCEL_REASON_OTHER) return "Other"
-	return code
+	const legacy = options.find(opt => opt.value === trimmed)
+	// Legacy-only presets keep their own labels. Never relabel them as generic Other.
+	if (
+		legacy &&
+		legacy.value !== APPOINTMENT_CANCEL_REASON_OTHER &&
+		legacy.value !== "schedule_conflict"
+	) {
+		return legacy.label
+	}
+	const confirm = CONFIRM_CANCEL_REASON_OPTIONS.find(opt => opt.value === trimmed)
+	if (confirm) return confirm.label
+	if (legacy) return legacy.label
+	if (trimmed === APPOINTMENT_CANCEL_REASON_OTHER) return "Other"
+	return trimmed
 }

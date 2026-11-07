@@ -30,6 +30,7 @@ import {
 	normalizeLegalSpecializations,
 	notarialActRequiresEdst,
 	persistedEdstQuote,
+	persistedNotarialQuoteFeeRemarks,
 	pickSessionSignerRolesForEstimate,
 	QUEUED_SIGNER_ADMISSION_RETIRED_MESSAGE,
 	QUOTE_PAYMENT_WINDOW_MINUTES,
@@ -252,6 +253,24 @@ function resolveClientRenSessionDurationMinutes(
 		})
 	}
 	return durationMinutes
+}
+
+/**
+ * Prefer the ENP override, else keep the client's stored length, else the purpose default.
+ * Notarization must not wipe `quoteDurationMinutes` when the quote payload omits duration.
+ */
+function resolveQuoteDurationMinutes(args: {
+	inputDurationMinutes: number | undefined
+	storedDurationMinutes: number | null | undefined
+	isConsultation: boolean
+}): number {
+	if (typeof args.inputDurationMinutes === "number" && args.inputDurationMinutes > 0) {
+		return args.inputDurationMinutes
+	}
+	if (typeof args.storedDurationMinutes === "number" && args.storedDurationMinutes > 0) {
+		return args.storedDurationMinutes
+	}
+	return args.isConsultation ? CONSULTATION_DEFAULT_DURATION_MINUTES : REN_DEFAULT_DURATION_MINUTES
 }
 
 function quoteExternalPaidFeeOrThrow(input: {
@@ -1345,8 +1364,9 @@ export class DocumentReviewRequestsService {
 					hybridParticipants: participantsForInsert,
 					signingMode: resolvedSigning.requestSigningMode,
 					appointmentPurpose,
-					clientRecordingRequested:
-						sessionUsesVideoMeeting(input.sessionMode) && Boolean(input.clientRecordingRequested),
+					// Persist the request even for IEN so the ENP sees it; actual recording
+					// stays gated to remote/hybrid when the session starts.
+					clientRecordingRequested: Boolean(input.clientRecordingRequested),
 					enpRecordingRequested: false,
 					status: targetEnpId ? "pending" : "open",
 					// A directory pick, firm pick, or valid ENP invite is already an explicit
@@ -1619,8 +1639,7 @@ export class DocumentReviewRequestsService {
 				}),
 				signingMode: resolvedSigning.requestSigningMode,
 				appointmentPurpose,
-				clientRecordingRequested:
-					sessionUsesVideoMeeting(input.sessionMode) && Boolean(input.clientRecordingRequested),
+				clientRecordingRequested: Boolean(input.clientRecordingRequested),
 				enpRecordingRequested: false,
 				status: "pending",
 				// Secretary assignment is a directed booking: the ENP can quote immediately,
@@ -2382,11 +2401,11 @@ export class DocumentReviewRequestsService {
 				throw new ORPCError("FORBIDDEN", { message: commission.detail })
 			}
 		}
-		const resolvedDurationMinutes =
-			input.durationMinutes ??
-			(isConsultation && typeof row.quoteDurationMinutes === "number"
-				? row.quoteDurationMinutes
-				: undefined)
+		const resolvedDurationMinutes = resolveQuoteDurationMinutes({
+			inputDurationMinutes: input.durationMinutes,
+			storedDurationMinutes: row.quoteDurationMinutes,
+			isConsultation,
+		})
 		const consultationOnlyFee = resolveConsultationPlatformFeePhp({
 			hasDocuments: fileLinks.length > 0,
 			isConsultation,
@@ -2464,10 +2483,7 @@ export class DocumentReviewRequestsService {
 			documentCount: fileLinks.length,
 			sessionMode: row.sessionMode,
 			appointmentPurpose: row.appointmentPurpose ?? "notarization",
-			durationMinutes:
-				input.durationMinutes ??
-				row.quoteDurationMinutes ??
-				(isConsultation ? CONSULTATION_DEFAULT_DURATION_MINUTES : REN_DEFAULT_DURATION_MINUTES),
+			durationMinutes: resolvedDurationMinutes,
 			clientRecordingRequested: Boolean(row.clientRecordingRequested),
 			enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
 				? Boolean(input.enpRecordingRequested)
@@ -2501,7 +2517,7 @@ export class DocumentReviewRequestsService {
 					quoteSecretaryName: (input.secretaryName ?? "").trim() || null,
 					quoteSecretaryPhone: (input.secretaryPhone ?? "").trim() || null,
 					quoteProposedSlots,
-					quoteDurationMinutes: resolvedDurationMinutes ?? null,
+					quoteDurationMinutes: resolvedDurationMinutes,
 					quoteFeePhp: consultationOnlyFee,
 					enpRecordingRequested: Boolean(input.enpRecordingRequested),
 					totalPhp,
@@ -2518,7 +2534,7 @@ export class DocumentReviewRequestsService {
 				quoteSecretaryName: (input.secretaryName ?? "").trim() || null,
 				quoteSecretaryPhone: (input.secretaryPhone ?? "").trim() || null,
 				quoteProposedSlots,
-				quoteDurationMinutes: resolvedDurationMinutes ?? null,
+				quoteDurationMinutes: resolvedDurationMinutes,
 				quoteFeePhp: consultationOnlyFee,
 				enpRecordingRequested: Boolean(input.enpRecordingRequested),
 				totalPhp,
@@ -2796,11 +2812,11 @@ export class DocumentReviewRequestsService {
 				message: "Add the meeting address for this in-person session",
 			})
 		}
-		const resolvedDurationMinutes =
-			input.durationMinutes ??
-			(isConsultation && typeof row.quoteDurationMinutes === "number"
-				? row.quoteDurationMinutes
-				: undefined)
+		const resolvedDurationMinutes = resolveQuoteDurationMinutes({
+			inputDurationMinutes: input.durationMinutes,
+			storedDurationMinutes: row.quoteDurationMinutes,
+			isConsultation,
+		})
 		const consultationOnlyFee = resolveConsultationPlatformFeePhp({
 			hasDocuments: fileLinks.length > 0,
 			isConsultation,
@@ -2908,8 +2924,7 @@ export class DocumentReviewRequestsService {
 		await this.googleCalendar.assertSlotsAvailable(
 			requireAssignedEnpUserId(row),
 			quoteSignerSlots.filter(slot => slot.role === "enp").map(slot => slot.scheduledAt),
-			input.durationMinutes ??
-				(isConsultation ? CONSULTATION_DEFAULT_DURATION_MINUTES : REN_DEFAULT_DURATION_MINUTES)
+			resolvedDurationMinutes
 		)
 		await this.tokens.assertSufficientSessionQredits({
 			enpUserId: requireAssignedEnpUserId(row),
@@ -2918,10 +2933,7 @@ export class DocumentReviewRequestsService {
 			documentCount: fileLinks.length,
 			sessionMode: row.sessionMode,
 			appointmentPurpose: row.appointmentPurpose ?? "notarization",
-			durationMinutes:
-				input.durationMinutes ??
-				row.quoteDurationMinutes ??
-				(isConsultation ? CONSULTATION_DEFAULT_DURATION_MINUTES : REN_DEFAULT_DURATION_MINUTES),
+			durationMinutes: resolvedDurationMinutes,
 			clientRecordingRequested: Boolean(row.clientRecordingRequested),
 			enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
 				? Boolean(input.enpRecordingRequested)
@@ -3062,7 +3074,11 @@ export class DocumentReviewRequestsService {
 				item.edstCount,
 				item.edstAmountPhp
 			)
-			const feeRemarks = normalizeFeeRemarks(item.feeRemarks)
+			const feeRemarks = persistedNotarialQuoteFeeRemarks({
+				feePhp,
+				feeRemarks: item.feeRemarks,
+				isConsultation,
+			})
 			const edst = persistedEdstQuote({
 				edstCount,
 				edstAmountPhp,
@@ -3198,7 +3214,7 @@ export class DocumentReviewRequestsService {
 				quoteScheduledAt: areSignerSchedulesShared(quoteSignerSlots)
 					? sharedOrEarliestSignerSchedule(quoteSignerSlots)
 					: null,
-				quoteDurationMinutes: resolvedDurationMinutes ?? null,
+				quoteDurationMinutes: resolvedDurationMinutes,
 				quoteMeetingAddress: meetingAddress || null,
 				quoteFeePhp: consultationOnlyFee,
 				quoteFeeRemarks: fileLinks.length === 0 ? normalizeFeeRemarks(input.quoteFeeRemarks) : null,

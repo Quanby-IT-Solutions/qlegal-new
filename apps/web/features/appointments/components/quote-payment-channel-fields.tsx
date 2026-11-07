@@ -52,7 +52,8 @@ export type QuotePaymentSelection =
 
 /**
  * Draft state for the send-quote payment picker. Re-seeds from the ENP's last-used
- * external details each time the dialog opens; defaults to external when they exist.
+ * external details each time the dialog opens. Default channel is always External
+ * (GCash / Maya / bank transfer); AltPayNet remains available as an explicit choice.
  */
 export function useQuotePaymentChannelDraft({
 	open,
@@ -65,22 +66,15 @@ export function useQuotePaymentChannelDraft({
 	altpaynetEnabled?: boolean
 }) {
 	const savedKey = JSON.stringify(saved ?? null)
-	const altpaynetEnabledRef = React.useRef(altpaynetEnabled)
-	const [channel, setChannel] = React.useState<QuotePaymentChannel>(() =>
-		altpaynetEnabled ? "altpaynet" : "external"
-	)
+	const [channel, setChannel] = React.useState<QuotePaymentChannel>("external")
 	const [draft, setDraft] = React.useState<ExternalPaymentDraft>(() => draftFromSaved(saved))
 	const [errors, setErrors] = React.useState<DraftErrors>({})
 	const [billingCompanyId, setBillingCompanyId] = React.useState<string | null>(null)
 
 	React.useEffect(() => {
-		altpaynetEnabledRef.current = altpaynetEnabled
-	}, [altpaynetEnabled])
-
-	React.useEffect(() => {
 		if (!open) return
 		const parsed = JSON.parse(savedKey) as ExternalPaymentDetails | null
-		setChannel(parsed ? "external" : altpaynetEnabledRef.current ? "altpaynet" : "external")
+		setChannel("external")
 		setDraft(draftFromSaved(parsed))
 		setErrors({})
 		setBillingCompanyId(null)
@@ -279,14 +273,14 @@ export function QuotePaymentChannelFields({
 			setChannel("waived")
 		}
 		if (!allowBilling && channel === "billing_arrangement") {
-			setChannel(altpaynetEnabled ? "altpaynet" : "external")
+			setChannel("external")
 		}
 		if (!showWaiver && channel === "waived") {
-			setChannel(altpaynetEnabled ? "altpaynet" : "external")
+			setChannel("external")
 		}
 		if (!altpaynetEnabled && channel === "altpaynet") setChannel("external")
 		if (!allowCash && channel === "cash") {
-			setChannel(altpaynetEnabled ? "altpaynet" : "external")
+			setChannel("external")
 		}
 	}, [allowBilling, allowCash, altpaynetEnabled, channel, setChannel, showOutright, showWaiver])
 

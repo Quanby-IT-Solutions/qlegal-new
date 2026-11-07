@@ -18,6 +18,14 @@ vi.mock("next/navigation", () => ({
 
 /** The bar is the subject; everything it sits above is scenery. */
 vi.mock("@/services/orpc/client", () => ({ orpcClient: {} }))
+vi.mock("@/features/recordings/api/recordings.hooks", () => ({
+	useAllMeetingRecordingsQuery: () => ({
+		data: [],
+		isPending: false,
+		isError: false,
+		dataUpdatedAt: 0,
+	}),
+}))
 vi.mock("@/features/document-review/api/document-review.hooks", () => ({
 	useCancelDocumentReviewRequestMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }))

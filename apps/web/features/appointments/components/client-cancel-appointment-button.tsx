@@ -74,6 +74,7 @@ export function ClientCancelAppointmentButton({
 				open={open}
 				onOpenChange={setOpen}
 				appointmentTitle={appointment.title}
+				actor="client"
 				isPending={cancel.isPending || previewQuery.isLoading}
 				isFirstFreeCancellation={preview?.isFirstFreeCancellation ?? true}
 				cancellationFeePhp={preview?.cancellationFeePhp ?? 0}
