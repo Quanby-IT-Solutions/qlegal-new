@@ -44,6 +44,7 @@ function response(status: number, body: unknown, headers: Record<string, string>
 describe("DmsUserProvisioningService", () => {
 	const fetchMock = jest.fn()
 	const service = new DmsUserProvisioningService()
+	const originalFetch = global.fetch
 
 	beforeEach(() => {
 		mockEnv.DMS_API_BASE_URL = "https://dms.example.com/api/v1/"
@@ -53,6 +54,10 @@ describe("DmsUserProvisioningService", () => {
 		upserts.length = 0
 		fetchMock.mockReset()
 		global.fetch = fetchMock as unknown as typeof fetch
+	})
+
+	afterEach(() => {
+		global.fetch = originalFetch
 	})
 
 	it("creates the DMS account and stores the DMS user id", async () => {
@@ -168,9 +173,12 @@ describe("DmsUserProvisioningService", () => {
 
 	it("retries on 503 and succeeds", async () => {
 		selectQueue.push([])
-		fetchMock
-			.mockResolvedValueOnce(response(503, "down", { "retry-after": "0" }))
-			.mockResolvedValueOnce(response(201, { id: "dms-2" }))
+		let calls = 0
+		fetchMock.mockImplementation(async () => {
+			calls += 1
+			if (calls === 1) return response(503, "down", { "retry-after": "0" })
+			return response(201, { id: "dms-2" })
+		})
 
 		await service.provisionOnSignUp(payload)
 
