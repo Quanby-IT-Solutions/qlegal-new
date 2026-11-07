@@ -72,6 +72,8 @@ import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { HIDE_SCHEDULE_TIMES, scheduleSlotsNow } from "@/core/lib/schedule-visibility"
 import {
 	FeeRemarksField,
+	quoteLineFeeRemarksForSubmit,
+	showSendQuoteZeroFeeControls,
 	ZERO_CONSULTATION_FEE_HELPER,
 	ZERO_PLATFORM_FEE_HELPER,
 } from "@/features/appointments/components/external-paid-quote-statement"
@@ -883,11 +885,16 @@ export function SendReviewQuoteDialog({
 					return
 				}
 			}
+			const feeRemarks = quoteLineFeeRemarksForSubmit({
+				feePhp: line.feePhp,
+				feeRemarks: line.feeRemarks,
+				isConsultation,
+			})
 			lineItems.push({
 				fileObjectId: line.fileObjectId,
 				notarizationType: line.notarizationType,
 				feePhp,
-				...(line.feeRemarks.trim() ? { feeRemarks: line.feeRemarks.trim() } : {}),
+				...(feeRemarks ? { feeRemarks } : {}),
 				edstCount,
 				...(edstCount > 0 && edstAtcCode ? { edstAmountPhp, edstAtcCode } : {}),
 				documentTypeConfirmed: line.documentTypeConfirmed,
@@ -1037,9 +1044,7 @@ export function SendReviewQuoteDialog({
 	const esnappedBlocked = useEsnappedQuoteBlocked(
 		needsPaymentChannel && paymentChannel.channel === "altpaynet"
 	)
-	const feeFieldHelper = isConsultationQuote
-		? ZERO_CONSULTATION_FEE_HELPER
-		: ZERO_PLATFORM_FEE_HELPER
+	const consultationFeeHelper = ZERO_CONSULTATION_FEE_HELPER
 	const documentFeeLabel = isConsultationQuote ? "Consultation fee (PHP)" : "Fee (PHP)"
 	const consultationFeeLabel = "Consultation fee (PHP)"
 	const quoteBlockers = React.useMemo(() => {
@@ -1219,7 +1224,7 @@ export function SendReviewQuoteDialog({
 													value={consultationFeePhp}
 													onChange={e => setConsultationFeePhp(e.target.value)}
 												/>
-												<p className="text-muted-foreground text-xs">{feeFieldHelper}</p>
+												<p className="text-muted-foreground text-xs">{consultationFeeHelper}</p>
 											</div>
 											<div className="space-y-2">
 												<Label>Session length</Label>
@@ -1284,6 +1289,20 @@ export function SendReviewQuoteDialog({
 													fileBusy?.id === line.fileObjectId && fileBusy.action === "view"
 												const isDownloadBusy =
 													fileBusy?.id === line.fileObjectId && fileBusy.action === "download"
+												const showZeroFeeControls = showSendQuoteZeroFeeControls(
+													line.feePhp,
+													isConsultationQuote
+												)
+												const dstNote =
+													line.edstCount > 0 && parseEdstAmountPhp(line.edstAmountPhp) > 0
+														? `DST (${formatPhpLabel(parseEdstAmountPhp(line.edstAmountPhp))}) stays on the document.`
+														: null
+												const feeHelper = isConsultationQuote
+													? ZERO_CONSULTATION_FEE_HELPER
+													: showZeroFeeControls
+														? ZERO_PLATFORM_FEE_HELPER
+														: null
+												const feeHelpText = [dstNote, feeHelper].filter(Boolean).join(" ")
 												return (
 													<article
 														key={line.fileObjectId}
@@ -1546,19 +1565,17 @@ export function SendReviewQuoteDialog({
 																		patchLine(line.fileObjectId, { feePhp: e.target.value })
 																	}
 																/>
-																<p className="text-muted-foreground text-xs">
-																	{line.edstCount > 0 && parseEdstAmountPhp(line.edstAmountPhp) > 0
-																		? `DST (${formatPhpLabel(parseEdstAmountPhp(line.edstAmountPhp))}) stays on the document. ${feeFieldHelper}`
-																		: feeFieldHelper}
-																</p>
-																{!isConsultationQuote ? (
+																{feeHelpText ? (
+																	<p className="text-muted-foreground text-xs">{feeHelpText}</p>
+																) : null}
+																{showZeroFeeControls ? (
 																	<FeeRemarksField
 																		id={`rq-fee-remarks-${line.fileObjectId}`}
 																		value={line.feeRemarks}
 																		onChange={feeRemarks =>
 																			patchLine(line.fileObjectId, { feeRemarks })
 																		}
-																		required={parseQuotedFeePhp(line.feePhp) === 0}
+																		required
 																		disabled={sendPending}
 																	/>
 																) : null}
