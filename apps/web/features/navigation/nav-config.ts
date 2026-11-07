@@ -184,6 +184,12 @@ export const adminNavItems: NavItem[] = [
 		roles: ["sub_org_admin"],
 	},
 	{
+		label: "Billing arrangements",
+		shortLabel: "Billing",
+		href: "/admin/billing-accounts" as Route,
+		roles: ["sub_org_admin"],
+	},
+	{
 		label: "Enterprise intake",
 		shortLabel: "Intake",
 		href: "/admin/intake" as Route,

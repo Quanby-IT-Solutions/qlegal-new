@@ -31,11 +31,11 @@ export function useBillingAccountsQuery(status?: ClientBillingAccountStatus) {
 	})
 }
 
-export function useBillingAccountQuery(accountId: string) {
+export function useBillingAccountQuery(accountId: string, enabled = true) {
 	return useQuery<ClientBillingAccountDetail>({
 		queryKey: ["client-billing", "account", accountId],
 		queryFn: () => billingApi().getAccount({ accountId }),
-		enabled: Boolean(accountId),
+		enabled: enabled && Boolean(accountId),
 	})
 }
 
@@ -135,6 +135,74 @@ export function useUpdateBillingAccountMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
 		mutationFn: (input: UpdateClientBillingAccountInput) => billingApi().updateAccount(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: ["client-billing"] })
+		},
+	})
+}
+
+export function useFirmBillingAccountsQuery(status?: ClientBillingAccountStatus) {
+	return useQuery<ListClientBillingAccountsResult>({
+		queryKey: ["client-billing", "firm-accounts", status ?? "all"],
+		queryFn: () => billingApi().listFirmAccounts(status ? { status } : {}),
+	})
+}
+
+export function useFirmBillingAccountQuery(accountId: string, enabled = true) {
+	return useQuery<ClientBillingAccountDetail>({
+		queryKey: ["client-billing", "firm-account", accountId],
+		queryFn: () => billingApi().getFirmAccount({ accountId }),
+		enabled: enabled && Boolean(accountId),
+	})
+}
+
+export function useGrantFirmBillingAccountMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: (input: GrantClientBillingAccountInput): Promise<ClientBillingAccount> =>
+			billingApi().grantFirmAccount(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: ["client-billing"] })
+		},
+	})
+}
+
+export function useSetFirmBillingRetainerMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: (input: SetClientBillingRetainerInput): Promise<ClientBillingRetainer> =>
+			billingApi().setFirmRetainer(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: ["client-billing"] })
+		},
+	})
+}
+
+export function useEndFirmBillingRetainerMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: (accountId: string) => billingApi().endFirmRetainer({ accountId }),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: ["client-billing"] })
+		},
+	})
+}
+
+export function useUpdateFirmBillingRetainerCoverageMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: (input: UpdateClientBillingRetainerCoverageInput): Promise<ClientBillingRetainer> =>
+			billingApi().updateFirmRetainerCoverage(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: ["client-billing"] })
+		},
+	})
+}
+
+export function useUpdateFirmBillingAccountMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: (input: UpdateClientBillingAccountInput) => billingApi().updateFirmAccount(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: ["client-billing"] })
 		},

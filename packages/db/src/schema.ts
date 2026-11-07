@@ -5280,8 +5280,9 @@ export type ClientBillingStatementStatus = "issued" | "void"
 export type ClientBillingRetainerStatus = "active" | "ended"
 
 /**
- * ENP-granted billing company (or legacy per-client account).
- * New grants are company-scoped: `companyName` set, `clientUserId` null.
+ * Billing company (or legacy per-client account).
+ * Solo ENP grants: `enpUserId` set, `companyName` set, `clientUserId` null.
+ * Firm-shared grants: `enpUserId` null, `workspaceSubOrgId` = firm id.
  * Legacy rows keep `clientUserId` until closed. Arrangement fees stay off-platform (₱0 due).
  */
 export const clientBillingAccounts = createTable(
@@ -5291,10 +5292,8 @@ export const clientBillingAccounts = createTable(
 			.text("id")
 			.primaryKey()
 			.default(sql`gen_random_uuid()::text`),
-		enpUserId: t
-			.text("enp_user_id")
-			.notNull()
-			.references(() => users.id, { onDelete: "cascade" }),
+		/** Null for firm-shared accounts owned via `workspaceSubOrgId`. */
+		enpUserId: t.text("enp_user_id").references(() => users.id, { onDelete: "cascade" }),
 		workspaceSubOrgId: t
 			.text("workspace_sub_org_id")
 			.references(() => subOrgs.id, { onDelete: "set null" }),
@@ -5318,11 +5317,19 @@ export const clientBillingAccounts = createTable(
 	t => [
 		uniqueIndex("client_billing_accounts_enp_client_uidx")
 			.on(t.enpUserId, t.clientUserId)
-			.where(sql`${t.clientUserId} IS NOT NULL`),
+			.where(sql`${t.clientUserId} IS NOT NULL AND ${t.enpUserId} IS NOT NULL`),
 		uniqueIndex("client_billing_accounts_enp_company_uidx")
 			.on(t.enpUserId, sql`lower(trim(${t.companyName}))`)
-			.where(sql`${t.companyName} IS NOT NULL AND length(trim(${t.companyName})) > 0`),
+			.where(
+				sql`${t.enpUserId} IS NOT NULL AND ${t.companyName} IS NOT NULL AND length(trim(${t.companyName})) > 0`
+			),
+		uniqueIndex("client_billing_accounts_firm_company_uidx")
+			.on(t.workspaceSubOrgId, sql`lower(trim(${t.companyName}))`)
+			.where(
+				sql`${t.enpUserId} IS NULL AND ${t.workspaceSubOrgId} IS NOT NULL AND ${t.companyName} IS NOT NULL AND length(trim(${t.companyName})) > 0`
+			),
 		index("client_billing_accounts_client_idx").on(t.clientUserId),
+		index("client_billing_accounts_workspace_idx").on(t.workspaceSubOrgId),
 	]
 )
 

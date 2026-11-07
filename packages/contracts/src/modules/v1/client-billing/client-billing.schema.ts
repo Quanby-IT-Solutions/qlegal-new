@@ -43,8 +43,12 @@ export const ClientBillingRetainerSchema = z.object({
  */
 export const ClientBillingAccountSchema = z.object({
 	id: z.string(),
-	enpUserId: z.string(),
+	/** Null for firm-shared accounts managed by the firm admin. */
+	enpUserId: z.string().nullable(),
+	/** ENP display name, or firm label for firm-shared accounts. */
 	enpName: z.string(),
+	/** Firm workspace that owns a firm-shared account; personal workspace for solo ENP grants. */
+	workspaceSubOrgId: z.string().nullable().default(null),
 	/** Legacy per-client accounts only; null for company accounts. */
 	clientUserId: z.string().nullable(),
 	/** Legacy display; company accounts use companyName. */
@@ -59,7 +63,7 @@ export const ClientBillingAccountSchema = z.object({
 	arrangementUnbilledPhp: z.number().int().nonnegative(),
 	/** Always ₱0. The client does not pay this account on the platform. */
 	platformDuePhp: z.literal(0),
-	/** The retainer currently in force, if the ENP has set one. */
+	/** The retainer currently in force, if one has been set. */
 	activeRetainer: ClientBillingRetainerSchema.nullable(),
 	createdAt: z.string(),
 })

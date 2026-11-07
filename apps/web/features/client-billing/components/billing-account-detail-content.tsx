@@ -22,8 +22,12 @@ import { AppointmentsListPagination } from "@/features/appointments/components/a
 import {
 	useBillingAccountQuery,
 	useEndBillingRetainerMutation,
+	useEndFirmBillingRetainerMutation,
+	useFirmBillingAccountQuery,
 	useSetBillingRetainerMutation,
+	useSetFirmBillingRetainerMutation,
 	useUpdateBillingRetainerCoverageMutation,
+	useUpdateFirmBillingRetainerCoverageMutation,
 } from "@/features/client-billing/api/client-billing.hooks"
 
 const TABLE_PAGE_SIZE = 10
@@ -51,11 +55,33 @@ function retainerUsageSourceLabel(charge: {
 	return "—"
 }
 
-export function BillingAccountDetailContent({ accountId }: { accountId: string }) {
-	const accountQ = useBillingAccountQuery(accountId)
-	const setRetainer = useSetBillingRetainerMutation()
-	const endRetainer = useEndBillingRetainerMutation()
-	const updateCoverage = useUpdateBillingRetainerCoverageMutation()
+export function BillingAccountDetailContent({
+	accountId,
+	variant = "enp",
+	readOnly = false,
+}: {
+	accountId: string
+	/** Firm admin uses firm-scoped APIs and admin list links. */
+	variant?: "enp" | "firm"
+	/** Firm ENPs can view but not edit retainers. */
+	readOnly?: boolean
+}) {
+	const isFirm = variant === "firm"
+	const enpAccountQ = useBillingAccountQuery(accountId, !isFirm)
+	const firmAccountQ = useFirmBillingAccountQuery(accountId, isFirm)
+	const accountQ = isFirm ? firmAccountQ : enpAccountQ
+	const setEnpRetainer = useSetBillingRetainerMutation()
+	const setFirmRetainer = useSetFirmBillingRetainerMutation()
+	const endEnpRetainer = useEndBillingRetainerMutation()
+	const endFirmRetainer = useEndFirmBillingRetainerMutation()
+	const updateEnpCoverage = useUpdateBillingRetainerCoverageMutation()
+	const updateFirmCoverage = useUpdateFirmBillingRetainerCoverageMutation()
+	const setRetainer = isFirm ? setFirmRetainer : setEnpRetainer
+	const endRetainer = isFirm ? endFirmRetainer : endEnpRetainer
+	const updateCoverage = isFirm ? updateFirmCoverage : updateEnpCoverage
+	const listHref = isFirm ? "/admin/billing-accounts" : "/billing-accounts"
+	const listLabel = isFirm ? "Billing arrangements" : "Billing accounts"
+	const canManage = !readOnly
 	const [monthlyAmountPhp, setMonthlyAmountPhp] = React.useState("")
 	const [coverage, setCoverage] = React.useState("")
 	const [startsOn, setStartsOn] = React.useState("")
@@ -163,13 +189,18 @@ export function BillingAccountDetailContent({ accountId }: { accountId: string }
 	return (
 		<div className="space-y-6">
 			<div>
-				<Link href="/billing-accounts" className="text-muted-foreground text-sm hover:underline">
-					Billing accounts
+				<Link href={listHref} className="text-muted-foreground text-sm hover:underline">
+					{listLabel}
 				</Link>
 				<h1 className="mt-2 text-2xl font-semibold tracking-tight">{title}</h1>
 				{detail.account.clientName ? (
 					<p className="text-muted-foreground text-sm">
 						Legacy client account · {detail.account.clientName}
+					</p>
+				) : null}
+				{readOnly ? (
+					<p className="text-muted-foreground mt-1 text-sm">
+						Your firm admin manages retainers. You can use this company when quoting.
 					</p>
 				) : null}
 			</div>
@@ -213,10 +244,11 @@ export function BillingAccountDetailContent({ accountId }: { accountId: string }
 								rows={2}
 								maxLength={500}
 								value={activeCoverage}
+								readOnly={!canManage}
 								onChange={event => setActiveCoverage(event.target.value)}
 							/>
 						</div>
-						{coverageDirty ? (
+						{canManage && coverageDirty ? (
 							<div className="sm:col-span-2">
 								<Button
 									type="button"
@@ -232,34 +264,38 @@ export function BillingAccountDetailContent({ accountId }: { accountId: string }
 				) : (
 					<p className="text-muted-foreground text-sm">No active retainer.</p>
 				)}
-				<div className="flex flex-wrap gap-2">
-					{active ? (
-						<Button
-							type="button"
-							variant="outline"
-							size="sm"
-							disabled={endRetainer.isPending}
-							onClick={() =>
-								endRetainer.mutate(accountId, {
-									onSuccess: () => toast.success("Retainer ended."),
-									onError: error =>
-										toast.error(getOrpcMutationErrorMessage(error, "Could not end the retainer.")),
-								})
-							}
-						>
-							End retainer
-						</Button>
-					) : null}
-					{detail.account.status === "active" ? (
-						<Button type="button" onClick={() => setRetainerDialogOpen(true)}>
-							{retainerActionLabel}
-						</Button>
-					) : (
-						<p className="text-muted-foreground text-sm">
-							Reactivate this account before setting a retainer.
-						</p>
-					)}
-				</div>
+				{canManage ? (
+					<div className="flex flex-wrap gap-2">
+						{active ? (
+							<Button
+								type="button"
+								variant="outline"
+								size="sm"
+								disabled={endRetainer.isPending}
+								onClick={() =>
+									endRetainer.mutate(accountId, {
+										onSuccess: () => toast.success("Retainer ended."),
+										onError: error =>
+											toast.error(
+												getOrpcMutationErrorMessage(error, "Could not end the retainer.")
+											),
+									})
+								}
+							>
+								End retainer
+							</Button>
+						) : null}
+						{detail.account.status === "active" ? (
+							<Button type="button" onClick={() => setRetainerDialogOpen(true)}>
+								{retainerActionLabel}
+							</Button>
+						) : (
+							<p className="text-muted-foreground text-sm">
+								Reactivate this account before setting a retainer.
+							</p>
+						)}
+					</div>
+				) : null}
 			</section>
 
 			{history.length > 0 ? (

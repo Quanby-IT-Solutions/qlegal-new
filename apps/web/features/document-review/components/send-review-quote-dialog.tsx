@@ -1964,6 +1964,7 @@ export function SendReviewQuoteDialog({
 										showOutright={showOutrightPayments}
 										showWaiver={!isConsultationQuote && totalPhp === 0}
 										allowBilling={!isConsultationQuote}
+										allowInlineGrant={!profileQ.data?.firmBranding}
 										altpaynetEnabled={altpaynetEnabled}
 										allowCash={allowCashQuote}
 										availableCompanies={availableCompanies}
