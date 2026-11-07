@@ -3,7 +3,10 @@ export type SignerParticipant = {
 	displayName: string
 	email: string
 	role: "enp" | "client" | "guest_signer"
-	/** Prefills Assign Roles from invite-time Witness/Principal selection. */
+	/**
+	 * Role set at document upload or guest invite (Witness/Principal).
+	 * Assign Roles should lock to this value — ENP must not re-pick it.
+	 */
 	intendedSignerRole?: "principal" | "witness"
 	/** Hybrid sessions: in-person vs remote appearance. */
 	appearanceMode?: "in_person" | "remote"
