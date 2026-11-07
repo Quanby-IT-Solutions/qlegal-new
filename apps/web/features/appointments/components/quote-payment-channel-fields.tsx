@@ -237,6 +237,7 @@ export function QuotePaymentChannelFields({
 	availableCompanies = [],
 	companiesLoading = false,
 	allowBilling = true,
+	allowInlineGrant = true,
 }: {
 	state: QuotePaymentChannelDraft
 	disabled?: boolean
@@ -252,6 +253,8 @@ export function QuotePaymentChannelFields({
 	companiesLoading?: boolean
 	/** Billing arrangement is notarization-only; consultation quotes hide it. */
 	allowBilling?: boolean
+	/** Solo ENPs can grant a company inline; firm ENPs cannot. */
+	allowInlineGrant?: boolean
 }) {
 	const { channel, setChannel, draft, patchDraft, errors, billingCompanyId, setBillingCompanyId } =
 		state
@@ -260,7 +263,10 @@ export function QuotePaymentChannelFields({
 	const showBilling = allowBilling
 	const showCompanyPicker = channel === "billing_arrangement" && canUseBilling
 	const showInlineGrantForm =
-		channel === "billing_arrangement" && !companiesLoading && !canUseBilling
+		allowInlineGrant &&
+		channel === "billing_arrangement" &&
+		!companiesLoading &&
+		!canUseBilling
 
 	React.useEffect(() => {
 		if (!showOutright && channel !== "waived" && channel !== "billing_arrangement") {
@@ -289,7 +295,9 @@ export function QuotePaymentChannelFields({
 	const billingHint = companiesLoading
 		? "Loading billing companies…"
 		: !canUseBilling
-			? "No company with a monthly retainer yet. Create one below, then send the quote."
+			? allowInlineGrant
+				? "No company with a monthly retainer yet. Create one below, then send the quote."
+				: "No company with a monthly retainer yet. Ask your firm admin to set up a billing arrangement."
 			: "Select the company whose monthly retainer covers this quote."
 
 	const selectedBillingCompany = availableCompanies.find(company => company.id === billingCompanyId)

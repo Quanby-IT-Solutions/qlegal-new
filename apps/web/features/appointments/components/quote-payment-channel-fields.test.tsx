@@ -44,6 +44,7 @@ function Harness({
 	showWaiver = false,
 	allowCash = false,
 	allowBilling = true,
+	allowInlineGrant = true,
 	onResolve,
 }: {
 	availableCompanies?: ClientBillingAvailableCompany[]
@@ -51,6 +52,7 @@ function Harness({
 	showWaiver?: boolean
 	allowCash?: boolean
 	allowBilling?: boolean
+	allowInlineGrant?: boolean
 	onResolve: (value: ReturnType<ReturnType<typeof useQuotePaymentChannelDraft>["resolve"]>) => void
 }) {
 	const state = useQuotePaymentChannelDraft({ open: true, saved: null })
@@ -62,6 +64,7 @@ function Harness({
 				showWaiver={showWaiver}
 				allowCash={allowCash}
 				allowBilling={allowBilling}
+				allowInlineGrant={allowInlineGrant}
 				availableCompanies={availableCompanies}
 			/>
 			<button type="button" onClick={() => onResolve(state.resolve())}>
@@ -114,6 +117,18 @@ describe("QuotePaymentChannelFields", () => {
 		expect(screen.getByLabelText("Company name")).toBeVisible()
 		expect(screen.getByLabelText("Monthly amount (PHP)")).toBeVisible()
 		expect(screen.getByRole("button", { name: "Save company retainer" })).toBeVisible()
+	})
+
+	it("hides the inline grant form for firm ENPs and tells them to ask their firm admin", async () => {
+		const user = userEvent.setup()
+		renderWithQuery(
+			<Harness availableCompanies={[]} allowInlineGrant={false} onResolve={vi.fn()} />
+		)
+		await user.click(screen.getByRole("radio", { name: /Billing arrangement \(paid outside/i }))
+		expect(screen.queryByLabelText("Company name")).not.toBeInTheDocument()
+		expect(
+			screen.getByText(/Ask your firm admin to set up a billing arrangement/i)
+		).toBeVisible()
 	})
 
 	it("hides billing arrangement for consultation quotes", () => {

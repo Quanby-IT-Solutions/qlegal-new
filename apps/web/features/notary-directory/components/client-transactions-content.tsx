@@ -83,6 +83,7 @@ import {
 import type { SessionModeTab } from "@/features/document-review/lib/review-session-mode-tabs"
 import { PrincipalBookNotarizationGuidesMenu } from "@/features/guided-tours/components/principal-book-notarization-guides-menu"
 import { RenPrincipalSessionDemo } from "@/features/guided-tours/components/ren-principal-session-demo"
+import { useAllMeetingRecordingsQuery } from "@/features/recordings/api/recordings.hooks"
 
 import {
 	buildClientTransactionRows,
@@ -97,6 +98,10 @@ import {
 	type ClientTransactionsView,
 	type ClientTransactionTab,
 } from "../lib/client-transaction-rows"
+import {
+	sessionRecordingAction,
+	type SessionRecordingAction,
+} from "../lib/session-recording-action"
 import { BookNotarizationBookingQuotes } from "./book-notarization-booking-quotes"
 import { BookNotarizationPageActions } from "./book-notarization-page-actions"
 import { StatusPill } from "./client-status-pill"
@@ -758,6 +763,14 @@ function TransactionsTable({
 	onNotes: (row: ClientTransactionRow) => void
 	hasFilters: boolean
 }) {
+	// One list for both layouts. Rows only read this result; they do not subscribe.
+	const recordingsQ = useAllMeetingRecordingsQuery()
+	let recordingQuery: "loading" | "error" | "ready" = "ready"
+	if (recordingsQ.isPending) recordingQuery = "loading"
+	else if (recordingsQ.isError) recordingQuery = "error"
+	const recordings = (recordingsQ.data as MeetingRecording[] | undefined) ?? []
+	const recordingNow = new Date()
+
 	if (loading) {
 		return (
 			<div className="bg-card space-y-3 rounded-2xl border p-4">
@@ -815,6 +828,9 @@ function TransactionsTable({
 							row={row}
 							onOpen={onOpen}
 							onNotes={onNotes}
+							recordingQuery={recordingQuery}
+							recordings={recordings}
+							recordingNow={recordingNow}
 							className="flex-col items-stretch *:w-full"
 						/>
 					</li>
@@ -856,7 +872,14 @@ function TransactionsTable({
 									<StatusPill status={row.status} />
 								</td>
 								<td className="px-4 py-3 align-middle">
-									<TransactionActions row={row} onOpen={onOpen} onNotes={onNotes} />
+									<TransactionActions
+										row={row}
+										onOpen={onOpen}
+										onNotes={onNotes}
+										recordingQuery={recordingQuery}
+										recordings={recordings}
+										recordingNow={recordingNow}
+									/>
 								</td>
 							</tr>
 						))}
@@ -879,11 +902,17 @@ function TransactionActions({
 	row,
 	onOpen,
 	onNotes,
+	recordingQuery,
+	recordings,
+	recordingNow,
 	className,
 }: {
 	row: ClientTransactionRow
 	onOpen: (row: ClientTransactionRow) => void
 	onNotes: (row: ClientTransactionRow) => void
+	recordingQuery: "loading" | "error" | "ready"
+	recordings: MeetingRecording[]
+	recordingNow: Date
 	className?: string
 }) {
 	return (
@@ -898,7 +927,13 @@ function TransactionActions({
 				<HugeiconsIcon icon={ViewIcon} className="size-4" aria-hidden />
 				View Details
 			</Button>
-			<RowActions row={row} onNotes={onNotes} />
+			<RowActions
+				row={row}
+				onNotes={onNotes}
+				recordingQuery={recordingQuery}
+				recordings={recordings}
+				recordingNow={recordingNow}
+			/>
 		</div>
 	)
 }
@@ -972,11 +1007,26 @@ function WhenCell({ start }: { start: Date | null }) {
 function RowActions({
 	row,
 	onNotes,
+	recordingQuery,
+	recordings,
+	recordingNow,
 }: {
 	row: ClientTransactionRow
 	onNotes: (row: ClientTransactionRow) => void
+	recordingQuery: "loading" | "error" | "ready"
+	recordings: MeetingRecording[]
+	recordingNow: Date
 }) {
 	const completed = row.status === "completed"
+	const recordingAction =
+		completed && row.kind === "ren" && row.appointment
+			? sessionRecordingAction({
+					query: recordingQuery,
+					recordings,
+					appointmentId: row.appointment.id,
+					now: recordingNow,
+				})
+			: null
 	return (
 		<>
 			{row.appointment &&
@@ -1002,9 +1052,7 @@ function RowActions({
 			{completed && row.kind !== "consultation" && row.appointment ? (
 				<DownloadNotarizedButton appointmentId={row.appointment.id} title={row.title} />
 			) : null}
-			{completed && row.kind === "ren" && row.appointment ? (
-				<ViewRecordingButton appointmentId={row.appointment.id} />
-			) : null}
+			{recordingAction ? <RecordingAvailability action={recordingAction} /> : null}
 			{completed && row.kind === "consultation" ? (
 				<Button
 					type="button"
@@ -1070,23 +1118,35 @@ function DownloadNotarizedButton({
 	)
 }
 
-function ViewRecordingButton({ appointmentId }: { appointmentId: string }) {
+function RecordingAvailability({ action }: { action: SessionRecordingAction }) {
+	if (action.kind === "play") return <ViewRecordingButton fileObjectId={action.fileObjectId} />
+	if (action.kind === "loading") {
+		return (
+			<span
+				role="status"
+				aria-busy="true"
+				className="text-muted-foreground inline-flex h-9 items-center text-sm"
+			>
+				Checking recording
+			</span>
+		)
+	}
+	const label =
+		action.kind === "error"
+			? "Recording status unavailable"
+			: action.kind === "expired"
+				? "Recording access ended"
+				: "No recording"
+	return <span className="text-muted-foreground inline-flex h-9 items-center text-sm">{label}</span>
+}
+
+function ViewRecordingButton({ fileObjectId }: { fileObjectId: string }) {
 	const [pending, setPending] = React.useState(false)
 
 	async function open() {
 		setPending(true)
 		try {
-			const recordings =
-				(await // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
-				(orpcClient as any).appointment.listMeetingRecordings({
-					id: appointmentId,
-				})) as MeetingRecording[]
-			const recording = recordings[0]
-			if (!recording) {
-				toast.error("No recording is available for this session.")
-				return
-			}
-			await openReviewFile(recording.fileObjectId)
+			await openReviewFile(fileObjectId)
 		} catch (error) {
 			toast.error(getOrpcMutationErrorMessage(error, "Could not open the recording"))
 		} finally {
