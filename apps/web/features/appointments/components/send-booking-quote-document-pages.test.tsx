@@ -132,8 +132,8 @@ describe("Send booking quote document pages", () => {
 		expect(card).toBeInTheDocument()
 		expect(screen.getByPlaceholderText("e.g. 1500")).toHaveValue(500)
 		expect(screen.queryByText(/Document 1 of/)).not.toBeInTheDocument()
-		expect(screen.queryByRole("button", { name: "Next document" })).not.toBeInTheDocument()
-		expect(screen.queryByRole("button", { name: "Previous document" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Show next document" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Show previous document" })).not.toBeInTheDocument()
 	})
 
 	it("shows one document at a time and keeps each document's draft", async () => {
@@ -148,8 +148,10 @@ describe("Send booking quote document pages", () => {
 			"Affidavit of Loss.pdf"
 		)
 		expect(screen.queryByText("Special Power of Attorney.pdf")).not.toBeInTheDocument()
-		expect(screen.getByRole("button", { name: "Previous document" })).toBeDisabled()
+		expect(screen.getByRole("button", { name: "Show previous document" })).toBeDisabled()
+		expect(screen.getByRole("button", { name: "Show next document" })).toBeEnabled()
 		expect(screen.getByRole("button", { name: "Next document" })).toBeEnabled()
+		expect(screen.queryByRole("button", { name: "Send quote" })).not.toBeInTheDocument()
 
 		const feeInput = screen.getByPlaceholderText("e.g. 1500")
 		fireEvent.change(feeInput, { target: { value: "800" } })
@@ -160,26 +162,29 @@ describe("Send booking quote document pages", () => {
 		)
 		expect(screen.getByPlaceholderText("e.g. 1500")).toHaveValue(500)
 		expect(screen.queryByText("Affidavit of Loss.pdf")).not.toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Next document" })).toBeEnabled()
 
 		await user.click(screen.getByRole("button", { name: "Next document" }))
 		expect(screen.getByRole("heading", { name: /Document 3 of 3/ })).toHaveTextContent(
 			"Board Resolution.pdf"
 		)
-		expect(screen.getByRole("button", { name: "Next document" })).toBeDisabled()
+		expect(screen.getByRole("button", { name: "Show next document" })).toBeDisabled()
+		expect(screen.getByRole("button", { name: "Send quote" })).toBeEnabled()
 
-		await user.click(screen.getByRole("button", { name: "Previous document" }))
+		await user.click(screen.getByRole("button", { name: "Show previous document" }))
 		expect(screen.getByRole("heading", { name: /Document 2 of 3/ })).toHaveTextContent(
 			"Special Power of Attorney.pdf"
 		)
+		expect(screen.getByRole("button", { name: "Next document" })).toBeEnabled()
 
-		await user.click(screen.getByRole("button", { name: "Previous document" }))
+		await user.click(screen.getByRole("button", { name: "Show previous document" }))
 		expect(screen.getByRole("heading", { name: /Document 1 of 3/ })).toHaveTextContent(
 			"Affidavit of Loss.pdf"
 		)
 		await waitFor(() => {
 			expect(screen.getByPlaceholderText("e.g. 1500")).toHaveValue(800)
 		})
-		expect(screen.getByRole("button", { name: "Previous document" })).toBeDisabled()
+		expect(screen.getByRole("button", { name: "Show previous document" })).toBeDisabled()
 		expect(quoteMutations.booking).not.toHaveBeenCalled()
 	})
 })

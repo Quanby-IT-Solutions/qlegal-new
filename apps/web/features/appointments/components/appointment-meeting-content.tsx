@@ -1904,16 +1904,11 @@ export function AppointmentMeetingContent({
 	}
 	if (!isGuestParticipant && apt && !canAccessMeetingLobby(apt)) {
 		return (
-			<div className="space-y-4">
-				<p className="text-muted-foreground text-sm">
-					{apt.status === "cancelled"
-						? "This appointment was cancelled, so the meeting is no longer available."
-						: "This meeting link is not active for the current time window."}
-				</p>
-				<Link href={appointmentsHomeHref} className={buttonVariants({ variant: "outline" })}>
-					Back
-				</Link>
-			</div>
+			<MeetingLobbyUnavailablePanel
+				reason={apt.status === "cancelled" ? "cancelled" : "inactive"}
+				sessionTitle={apt.title}
+				appointmentsHref={appointmentsHomeHref}
+			/>
 		)
 	}
 	if (
@@ -3254,6 +3249,91 @@ export function AppointmentMeetingContent({
 				</AlertDialog>
 			) : null}
 		</div>
+	)
+}
+
+function MeetingLobbyUnavailablePanel({
+	reason,
+	sessionTitle,
+	appointmentsHref,
+}: {
+	reason: "cancelled" | "inactive"
+	sessionTitle?: string | null
+	appointmentsHref: Route
+}) {
+	const cancelled = reason === "cancelled"
+	const title = cancelled ? "Meeting unavailable" : "Meeting link not active"
+	const description = cancelled
+		? "This appointment was cancelled, so the video meeting is no longer available."
+		: "This meeting link is not active for the current time window. Open it again from your appointments when the session is ready."
+
+	return (
+		<main className="bg-muted/20 relative isolate flex min-h-dvh items-center justify-center overflow-hidden px-4 py-12 sm:px-6">
+			<section className="bg-card ring-border/70 w-full max-w-lg overflow-hidden rounded-3xl shadow-xl ring-1">
+				<div className="px-6 py-10 text-center sm:px-10 sm:py-12">
+					<div className="bg-muted/40 mx-auto mb-5 grid size-14 place-items-center rounded-2xl border">
+						<HugeiconsIcon
+							icon={cancelled ? AlertCircleFreeIcons : Calendar03FreeIcons}
+							className="text-muted-foreground size-7"
+						/>
+					</div>
+					<Badge
+						variant="outline"
+						className={
+							cancelled
+								? "border-destructive/30 bg-destructive/10 text-destructive"
+								: "border-amber-500/30 bg-amber-500/10 text-amber-800"
+						}
+					>
+						{cancelled ? "Cancelled" : "Outside time window"}
+					</Badge>
+					<h1 className="text-foreground mt-4 text-2xl font-semibold tracking-tight">{title}</h1>
+					<p className="text-muted-foreground mx-auto mt-3 max-w-md text-sm leading-6">
+						{sessionTitle ? (
+							<>
+								<span className="text-foreground font-medium">{sessionTitle}</span>
+								{" — "}
+							</>
+						) : null}
+						{description}
+					</p>
+				</div>
+
+				<div className="space-y-5 border-t px-6 py-7 sm:px-10 sm:py-8">
+					<div className="bg-muted/50 rounded-2xl border p-5 text-left">
+						<h2 className="text-foreground text-sm font-semibold">What you can do</h2>
+						<ul className="text-muted-foreground mt-3 space-y-3 text-sm leading-5">
+							<li className="flex gap-3">
+								<span className="bg-primary mt-2 size-1.5 shrink-0 rounded-full" />
+								<span>
+									{cancelled
+										? "Return to appointments to review the booking or schedule a new session."
+										: "Check the scheduled start time, then rejoin from Appointments when the session window opens."}
+								</span>
+							</li>
+							<li className="flex gap-3">
+								<span className="bg-primary mt-2 size-1.5 shrink-0 rounded-full" />
+								<span>
+									{cancelled
+										? "If this looks wrong, contact your notary or support with the appointment title."
+										: "If the notary already started the session, refresh this page or open Join from the appointment details."}
+								</span>
+							</li>
+						</ul>
+					</div>
+
+					<div className="flex justify-center">
+						<Link
+							href={appointmentsHref}
+							className={buttonVariants({ variant: "outline", size: "lg" })}
+						>
+							<HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" strokeWidth={2} />
+							Back to appointments
+						</Link>
+					</div>
+				</div>
+			</section>
+		</main>
 	)
 }
 

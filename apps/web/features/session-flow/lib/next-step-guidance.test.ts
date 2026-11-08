@@ -5,6 +5,7 @@ import { AppointmentStatusEnum, DocumentReviewRequestStatusEnum } from "@repo/co
 import {
 	clientAppointmentNextStep,
 	clientReviewNextStep,
+	CONFIRM_NOTARIAL_BOOK_ACTION,
 	enpAppointmentNextStep,
 	enpReviewNextStep,
 } from "./next-step-guidance"
@@ -153,6 +154,24 @@ describe("client next-step guidance map", () => {
 		})
 		expect(beforeLink.action).toBeNull()
 		expect(beforeLink.instruction).not.toMatch(/link is in QChat/)
+	})
+
+	it("prioritizes Confirm notarial book when ENB confirmation is still pending", () => {
+		const step = clientReviewNextStep({
+			...baseReview,
+			status: "approved",
+			approvedPath: "quicksign",
+			notarizationComplete: true,
+			pendingEnbSignAppointmentId: "apt_enb_1",
+		})
+		expect(step.action).toBe(CONFIRM_NOTARIAL_BOOK_ACTION)
+		expect(step.instruction).toMatch(/notarial book/i)
+
+		const ended = clientAppointmentNextStep("ended", {
+			...baseAppointment,
+			enbSigningStatus: "active",
+		})
+		expect(ended.action).toBe(CONFIRM_NOTARIAL_BOOK_ACTION)
 	})
 
 	it("says the session link arrives in QChat once a meeting is approved", () => {

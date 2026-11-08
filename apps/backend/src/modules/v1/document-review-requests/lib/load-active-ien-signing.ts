@@ -17,6 +17,7 @@ interface IenSigningCandidate {
 	documentFileObjectId: string | null
 	principalSigningInviteSentAt: Date | null
 	status: string
+	signingMode?: "live" | "pre_signed" | null
 }
 
 function toActiveIenSigning(project: IenSigningCandidate): ActiveIenSigning | null {
@@ -28,10 +29,36 @@ function toActiveIenSigning(project: IenSigningCandidate): ActiveIenSigning | nu
 	return { appointmentId, documentFileId, linksSentAt }
 }
 
+function isPreSignedProject(project: IenSigningCandidate): boolean {
+	return project.signingMode === "pre_signed"
+}
+
+/**
+ * Prefer the first pending live document with links sent. Pre-signed attestation invites also
+ * claim principalSigningInviteSentAt, so a pending pre-signed doc must not block a later live
+ * Sign IEN turn — but if no live doc is ready, keep pre-signed so NEXT STEP / QChat guidance
+ * still surfaces the attestation link.
+ */
+function pickActiveIenSigning(
+	projects: IenSigningCandidate[]
+): ActiveIenSigning | null {
+	let preSignedFallback: ActiveIenSigning | null = null
+	for (const project of projects) {
+		const active = toActiveIenSigning(project)
+		if (!active) continue
+		if (isPreSignedProject(project)) {
+			preSignedFallback ??= active
+			continue
+		}
+		return active
+	}
+	return preSignedFallback
+}
+
 /**
  * IEN QuickSign reviews: the active document's sign session once principal links were sent.
- * Multi-document reviews scan every linked project in document order, so "Start IEN" moves to
- * the next pending document once an earlier one completes instead of staying disabled.
+ * Multi-document reviews scan every linked project in document order. Live/UNSIGNED documents
+ * win over pending pre-signed ones so mixed queues do not lock Sign IEN behind attestation.
  */
 export async function loadActiveIenSigningByReviewId(
 	rows: Pick<
@@ -57,6 +84,7 @@ export async function loadActiveIenSigningByReviewId(
 			documentFileObjectId: quicksignProjects.documentFileObjectId,
 			principalSigningInviteSentAt: quicksignProjects.principalSigningInviteSentAt,
 			status: quicksignProjects.status,
+			signingMode: quicksignProjects.signingMode,
 		})
 		.from(documentReviewRequestFiles)
 		.innerJoin(
@@ -66,10 +94,15 @@ export async function loadActiveIenSigningByReviewId(
 		.where(inArray(documentReviewRequestFiles.reviewRequestId, reviewIds))
 		.orderBy(asc(documentReviewRequestFiles.sortOrder), asc(documentReviewRequestFiles.createdAt))
 
+	const linkedByReview = new Map<string, IenSigningCandidate[]>()
 	for (const project of linkedProjects) {
-		if (result.has(project.reviewRequestId)) continue
-		const active = toActiveIenSigning(project)
-		if (active) result.set(project.reviewRequestId, active)
+		const list = linkedByReview.get(project.reviewRequestId) ?? []
+		list.push(project)
+		linkedByReview.set(project.reviewRequestId, list)
+	}
+	for (const [reviewId, projects] of linkedByReview) {
+		const active = pickActiveIenSigning(projects)
+		if (active) result.set(reviewId, active)
 	}
 
 	// Reviews without file-linked projects keep the old single-project behavior.
@@ -85,6 +118,7 @@ export async function loadActiveIenSigningByReviewId(
 			documentFileObjectId: quicksignProjects.documentFileObjectId,
 			principalSigningInviteSentAt: quicksignProjects.principalSigningInviteSentAt,
 			status: quicksignProjects.status,
+			signingMode: quicksignProjects.signingMode,
 		})
 		.from(quicksignProjects)
 		.where(
@@ -95,7 +129,7 @@ export async function loadActiveIenSigningByReviewId(
 	for (const [reviewId, projectId] of fallbackLookups) {
 		const project = fallbackById.get(projectId)
 		if (!project) continue
-		const active = toActiveIenSigning(project)
+		const active = pickActiveIenSigning([project])
 		if (active) result.set(reviewId, active)
 	}
 	return result

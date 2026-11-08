@@ -1212,10 +1212,17 @@ export function SendReviewQuoteDialog({
 			? [{ line: visibleLine, index: safeDocumentPage }]
 			: []
 		: lines.map((line, index) => ({ line, index }))
+	const onLastQuoteDocument =
+		!paginateDocuments || safeDocumentPage >= lines.length - 1
 	const sendLocked =
 		quoteGate.sessionBlockers.length > 0 ||
 		(!paginateDocuments && quoteGate.documentBlockers.length > 0)
 	const quoteBlockers = [...quoteGate.sessionBlockers, ...quoteGate.documentBlockers]
+	const quotePrimaryLabel = sendPending
+		? "Sending…"
+		: !onLastQuoteDocument
+			? "Next document"
+			: (draft?.submitLabel ?? "Send quote")
 
 	function quoteLineFieldMessage(fileObjectId: string, field: QuoteLineField) {
 		if (quoteFieldError?.fileObjectId !== fileObjectId || quoteFieldError.field !== field) {
@@ -1395,7 +1402,7 @@ export function SendReviewQuoteDialog({
 														className="shrink-0"
 														disabled={!canShowPreviousQuoteDocument(safeDocumentPage)}
 														onClick={() => goToQuoteDocument(safeDocumentPage - 1)}
-														aria-label="Previous document"
+														aria-label="Show previous document"
 													>
 														Previous
 													</Button>
@@ -1413,7 +1420,7 @@ export function SendReviewQuoteDialog({
 														className="shrink-0"
 														disabled={!canShowNextQuoteDocument(safeDocumentPage, lines.length)}
 														onClick={() => goToQuoteDocument(safeDocumentPage + 1)}
-														aria-label="Next document"
+														aria-label="Show next document"
 													>
 														Next
 													</Button>
@@ -2327,14 +2334,22 @@ export function SendReviewQuoteDialog({
 							>
 								{draft?.onBack ? "Back" : "Cancel"}
 							</Button>
-							{sendLocked ? (
+							{!onLastQuoteDocument ? (
+								<Button
+									type="button"
+									disabled={sendPending}
+									onClick={() => goToQuoteDocument(safeDocumentPage + 1)}
+								>
+									{quotePrimaryLabel}
+								</Button>
+							) : sendLocked ? (
 								<TooltipProvider delay={200}>
 									<Tooltip>
 										<TooltipTrigger
 											render={<span className="inline-flex cursor-not-allowed" tabIndex={0} />}
 										>
 											<Button type="submit" form="send-review-quote-form" disabled>
-												{sendPending ? "Sending…" : (draft?.submitLabel ?? "Send quote")}
+												{quotePrimaryLabel}
 											</Button>
 										</TooltipTrigger>
 										<TooltipContent
@@ -2353,7 +2368,7 @@ export function SendReviewQuoteDialog({
 								</TooltipProvider>
 							) : (
 								<Button type="submit" form="send-review-quote-form" disabled={sendPending}>
-									{sendPending ? "Sending…" : (draft?.submitLabel ?? "Send quote")}
+									{quotePrimaryLabel}
 								</Button>
 							)}
 						</div>
