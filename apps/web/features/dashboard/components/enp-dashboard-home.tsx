@@ -579,7 +579,7 @@ export function EnpDashboardHome({
 											</p>
 										</div>
 										<div className="flex shrink-0 flex-col items-end gap-1">
-											<StatusPill status={clientStatusFromAppointment(appointment.status)} />
+											<StatusPill status={clientStatusFromAppointment(appointment)} />
 											{amount ? (
 												<span className={cn("text-sm font-semibold", surfaceText.navy)}>
 													{amount}

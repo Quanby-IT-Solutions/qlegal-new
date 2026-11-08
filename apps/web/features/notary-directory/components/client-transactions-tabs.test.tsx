@@ -112,6 +112,7 @@ describe("completed client transactions show a payment receipt", () => {
 				status: "ended",
 				sessionMode: "remote",
 				appointmentPurpose: "notarization",
+				enbSigningStatus: "completed",
 				enpName: "Atty. Santos",
 				scheduledAt: "2026-10-21T02:00:00.000Z",
 				quoteTotalPhp: 600,

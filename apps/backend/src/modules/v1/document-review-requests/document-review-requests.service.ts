@@ -1,7 +1,7 @@
 import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { createHash, randomUUID } from "node:crypto"
 import { ORPCError } from "@orpc/server"
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or } from "drizzle-orm"
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, or } from "drizzle-orm"
 
 import {
 	additionalPartyInvitesFromSigningDetails,
@@ -15,6 +15,7 @@ import {
 	defaultSessionSignerRolesForSigningMode,
 	DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS,
 	DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS,
+	documentReviewQuoteSendExpiresAt,
 	DocumentSigningDetailsSchema,
 	documentTypeRequiresUnsigned,
 	EDST_REQUIRED_FOR_ACT_MESSAGE,
@@ -1389,7 +1390,8 @@ export class DocumentReviewRequestsService {
 					quoteDurationMinutes:
 						consultationQuote?.durationMinutes ?? renSessionDurationMinutes ?? null,
 					quoteFeePhp: consultationQuote?.feePhp ?? null,
-					offersOpenUntil: null,
+					/** 30-minute window for the ENP to send a quote (or open-pool competing offers). */
+					offersOpenUntil: documentReviewQuoteSendExpiresAt(now),
 					signerAdmissionMode,
 					createdAt: now,
 					updatedAt: now,
@@ -1491,9 +1493,17 @@ export class DocumentReviewRequestsService {
 
 		const shaped = (await this.shapeMany([inserted], { viewerUserId: ctx.userId }))[0]!
 		if (targetEnpId) {
-			void this.notifyUploadNeedsQuote(shaped).catch(err => {
+			const viaQrInvite = Boolean(input.enpClientInviteToken?.trim())
+			const notifyPayload = shaped.enpId
+				? shaped
+				: {
+						...shaped,
+						enpId: targetEnpId,
+						directEnpUserId: shaped.directEnpUserId ?? targetEnpId,
+					}
+			void this.notifyUploadNeedsQuote(notifyPayload, { viaQrInvite }).catch(err => {
 				this.log.warn(
-					`upload-needs-quote email failed for review=${shaped.id}: ${
+					`upload-needs-quote email failed for review=${shaped.id} viaQr=${viaQrInvite}: ${
 						err instanceof Error ? err.message : String(err)
 					}`
 				)
@@ -2026,23 +2036,36 @@ export class DocumentReviewRequestsService {
 		})
 	}
 
-	/** Client + assigned ENP: upload is pending and waiting for a quote. */
-	private async notifyUploadNeedsQuote(review: DocumentReviewRequest): Promise<void> {
+	/**
+	 * Client + assigned ENP: upload is pending and waiting for a quote.
+	 * When `viaQrInvite` is set, the ENP email says the client booked via their QR code.
+	 */
+	private async notifyUploadNeedsQuote(
+		review: DocumentReviewRequest,
+		opts?: { viaQrInvite?: boolean }
+	): Promise<void> {
 		const roleLabel = this.reviewRoleLabel(review)
 		const reviewUrl = `${publicAppUrl()}/upload-document/${review.id}`
+		const enpUserId = review.enpId ?? review.directEnpUserId ?? null
 		const enpName =
-			review.enpName ?? (review.enpId ? await this.loadDisplayName(review.enpId) : null)
+			review.enpName ?? (enpUserId ? await this.loadDisplayName(enpUserId) : null)
 
 		await this.notifyClientUploadNeedsQuote(review)
 
-		if (!review.enpId || review.enpId === review.clientId) return
-		const enpEmail = await this.emailForUser(review.enpId)
-		if (!enpEmail) return
+		if (!enpUserId || enpUserId === review.clientId) return
+		const enpEmail = await this.emailForUser(enpUserId)
+		if (!enpEmail) {
+			this.log.warn(
+				`upload-needs-quote ENP email skipped: no email for enp=${enpUserId} review=${review.id}`
+			)
+			return
+		}
 		await this.email.sendTransactional(enpEmail, "upload_needs_quote_enp", {
 			name: enpName ?? `Your ${roleLabel}`,
 			clientName: review.clientName,
 			title: review.title,
 			reviewUrl,
+			...(opts?.viaQrInvite ? { viaQrInvite: "yes" } : {}),
 		})
 	}
 
@@ -2248,7 +2271,8 @@ export class DocumentReviewRequestsService {
 				status: "pending",
 				// ENP approval is final. The client is not asked to accept or deny.
 				clientAcceptedEnpAt: now,
-				offersOpenUntil: null,
+				/** Fresh 30-minute window for this ENP to send the quote. */
+				offersOpenUntil: documentReviewQuoteSendExpiresAt(now),
 				updatedAt: now,
 			})
 			.where(
@@ -2763,6 +2787,16 @@ export class DocumentReviewRequestsService {
 		const row = await this.assertEnpCanRespondToReview(ctx, input.id, {
 			allowedStatuses: ["pending", "quote_sent"],
 		})
+		if (
+			row.status === "pending" &&
+			!row.quoteSentAt &&
+			row.offersOpenUntil &&
+			row.offersOpenUntil.getTime() <= Date.now()
+		) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "The 30-minute window to send a quote has ended for this upload.",
+			})
+		}
 		if (row.hybridSetupLockedAt) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Signing setup is locked because the quote has been paid.",
@@ -3200,6 +3234,8 @@ export class DocumentReviewRequestsService {
 				signerAdmissionMode,
 				quoteSentAt: now,
 				quoteExpiresAt: null,
+				/** Quote-send timer ends once a quote is out; payment uses quoteExpiresAt later. */
+				offersOpenUntil: null,
 				// The record of the undertaking, not just the fact a quote went out.
 				...(isConsultation ? { lawyerAcknowledgmentAcceptedAt: now } : {}),
 				quoteVatApplied: await resolveEnpQuoteVatApplied(requireAssignedEnpUserId(row)),
@@ -5075,7 +5111,9 @@ export class DocumentReviewRequestsService {
 			.update(documentReviewRequests)
 			.set({
 				updatedAt: now,
-				...(withdrawnOffers.length > 0 ? { offersOpenUntil: null } : {}),
+				...(withdrawnOffers.length > 0
+					? { offersOpenUntil: documentReviewQuoteSendExpiresAt(now) }
+					: {}),
 				...(requestSeats && requestSigningMode
 					? {
 							signingMode: requestSigningMode,
@@ -6697,7 +6735,7 @@ export class DocumentReviewRequestsService {
 			.set({
 				status: "open",
 				enpUserId: null,
-				offersOpenUntil: null,
+				offersOpenUntil: documentReviewQuoteSendExpiresAt(now),
 				rejectionReason: opts.clientNotice,
 				declineReason: null,
 				quoteSentAt: null,
@@ -6762,6 +6800,44 @@ export class DocumentReviewRequestsService {
 				expired++
 			} catch (error) {
 				this.log.error(`Failed to expire quoted request ${row.id}`, error as Error)
+			}
+		}
+		return expired
+	}
+
+	/**
+	 * Pending uploads whose ENP missed the 30-minute quote-send window.
+	 * Direct / ENP-initiated bookings cancel; open-pool uploads return to Available.
+	 */
+	async expireMissedQuoteSends(now = new Date()): Promise<number> {
+		const rows = await db
+			.select()
+			.from(documentReviewRequests)
+			.where(
+				and(
+					eq(documentReviewRequests.status, "pending"),
+					isNotNull(documentReviewRequests.enpUserId),
+					isNull(documentReviewRequests.quoteSentAt),
+					isNotNull(documentReviewRequests.offersOpenUntil),
+					lte(documentReviewRequests.offersOpenUntil, now)
+				)
+			)
+		let expired = 0
+		const notice =
+			"The notary did not send a quote within the 30-minute window, so this request was closed."
+		for (const row of rows) {
+			try {
+				await this.closeOrPoolUpload(row, {
+					previousEnpUserId: row.enpUserId,
+					clientNotice: notice,
+					enpInitiated: {
+						status: "cancelled",
+						rejectionReason: notice,
+					},
+				})
+				expired++
+			} catch (error) {
+				this.log.error(`Failed to expire missed quote-send ${row.id}`, error as Error)
 			}
 		}
 		return expired

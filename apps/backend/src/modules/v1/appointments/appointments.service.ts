@@ -336,6 +336,7 @@ import {
 	sessionSlotRoleOccurrenceIndex,
 	sessionSlotRolesMatch,
 } from "./lib/reschedule-ien-signer-slots"
+import { meetingSignatureScheduleUpdatesFromSlots } from "./lib/sync-meeting-signature-schedules-from-slots"
 import { resolveAppointmentListQuoteTotalPhp } from "./lib/resolve-appointment-list-quote-total"
 import { resolveInstrumentDocumentType } from "./lib/resolve-instrument-document-type"
 import { resolveMeetingSessionFeeTotal } from "./lib/resolve-meeting-session-fee-total"
@@ -2028,6 +2029,68 @@ export class AppointmentsService {
 						expectedSessionSignerCount: nextSlots.length,
 					})
 					.where(eq(documentReviewRequestFiles.reviewRequestId, review.id))
+			}
+
+			/**
+			 * Signing gates read meeting_signature_requests.scheduledAt. Without this sync, a live
+			 * REN can be rescheduled while Sign Document still says "Available at <old quote time>".
+			 */
+			const parentMsrRows = await tx
+				.select({
+					id: meetingSignatureRequests.id,
+					signerRole: meetingSignatureRequests.signerRole,
+					status: meetingSignatureRequests.status,
+					documentFileObjectId: meetingSignatureRequests.documentFileObjectId,
+					signingOrder: meetingSignatureRequests.signingOrder,
+				})
+				.from(meetingSignatureRequests)
+				.where(eq(meetingSignatureRequests.appointmentId, appointmentId))
+				.orderBy(asc(meetingSignatureRequests.signingOrder))
+			for (const update of meetingSignatureScheduleUpdatesFromSlots({
+				nextSlots,
+				changedIndexes,
+				msrRows: parentMsrRows,
+			})) {
+				await tx
+					.update(meetingSignatureRequests)
+					.set({ scheduledAt: update.scheduledAt, updatedAt: now })
+					.where(eq(meetingSignatureRequests.id, update.id))
+			}
+
+			for (let i = 0; i < children.length; i++) {
+				const child = children[i]!
+				const slot = nextNonEnp[i]
+				if (!slot || !touchedChildIds.includes(child.id)) continue
+				const childSlots: SessionSignerSlot[] = [
+					{ role: "enp", scheduledAt: slot.scheduledAt },
+					slot,
+				]
+				const childChanged = changedSessionSignerSlotIndexes(
+					(child.sessionSignerSlots ?? []) as SessionSignerSlot[],
+					childSlots
+				)
+				if (!childChanged.length) continue
+				const childMsrRows = await tx
+					.select({
+						id: meetingSignatureRequests.id,
+						signerRole: meetingSignatureRequests.signerRole,
+						status: meetingSignatureRequests.status,
+						documentFileObjectId: meetingSignatureRequests.documentFileObjectId,
+						signingOrder: meetingSignatureRequests.signingOrder,
+					})
+					.from(meetingSignatureRequests)
+					.where(eq(meetingSignatureRequests.appointmentId, child.id))
+					.orderBy(asc(meetingSignatureRequests.signingOrder))
+				for (const update of meetingSignatureScheduleUpdatesFromSlots({
+					nextSlots: childSlots,
+					changedIndexes: childChanged,
+					msrRows: childMsrRows,
+				})) {
+					await tx
+						.update(meetingSignatureRequests)
+						.set({ scheduledAt: update.scheduledAt, updatedAt: now })
+						.where(eq(meetingSignatureRequests.id, update.id))
+				}
 			}
 		})
 

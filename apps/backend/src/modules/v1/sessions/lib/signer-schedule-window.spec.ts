@@ -75,6 +75,9 @@ describe("signer schedule window", () => {
 
 	it("formats a soft UI gate message", () => {
 		expect(formatSignerScheduleNotOpenMessage(scheduledAt)).toMatch(/^Available at /)
+		expect(formatSignerScheduleNotOpenMessage(scheduledAt, { suggestReschedule: true })).toMatch(
+			/Reschedule the signing time to continue in this live session/
+		)
 	})
 
 	it("gates LiveKit admission from lead open through duration end", () => {

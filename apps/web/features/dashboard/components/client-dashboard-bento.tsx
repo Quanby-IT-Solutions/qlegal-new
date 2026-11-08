@@ -61,6 +61,7 @@ import {
 	clientStatusFromAppointment,
 	type ClientTransactionStatus,
 } from "@/features/notary-directory/lib/client-transaction-rows"
+import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-badge"
 import { profilePath } from "@/features/profile/lib/profile-routes"
 import { useAllMeetingRecordingsQuery } from "@/features/recordings/api/recordings.hooks"
 
@@ -130,7 +131,9 @@ function appointmentSummary(
 	const upcoming = appointments.filter(
 		appointment => !CLOSED_APPOINTMENT.has(appointment.status) && appointment.status !== "ended"
 	).length
-	const completed = appointments.filter(appointment => appointment.status === "ended").length
+	const completed = appointments.filter(
+		appointment => clientStatusFromAppointment(appointment) === "completed"
+	).length
 	return { upcoming, completed, total: upcoming + completed }
 }
 
@@ -143,7 +146,8 @@ function documentBuckets(reviews: DocumentReviewRequest[], appointments: Appoint
 	for (const review of reviews) {
 		if (review.approvedAppointmentId) linkedAppointmentIds.add(review.approvedAppointmentId)
 		if (CLOSED_REVIEW.has(review.status)) continue
-		if (review.status === "approved") completed += 1
+		if (review.status === "approved" && review.notarizationComplete) completed += 1
+		else if (review.status === "approved") ready += 1
 		else if (READY_REVIEW.has(review.status)) ready += 1
 		else uploaded += 1
 	}
@@ -152,11 +156,14 @@ function documentBuckets(reviews: DocumentReviewRequest[], appointments: Appoint
 		if (linkedAppointmentIds.has(appointment.id) || CLOSED_APPOINTMENT.has(appointment.status))
 			continue
 		if (appointment.documentsCount <= 0) continue
-		if (appointment.status === "ended") completed += appointment.documentsCount
+		const clientStatus = clientStatusFromAppointment(appointment)
+		if (clientStatus === "completed") completed += appointment.documentsCount
 		else if (
 			appointment.status === "confirmed" ||
 			appointment.status === "in_session" ||
-			appointment.status === "quote_sent"
+			appointment.status === "quote_sent" ||
+			clientStatus === "incomplete" ||
+			clientStatus === "scheduled"
 		) {
 			ready += appointment.documentsCount
 		} else {
@@ -168,14 +175,15 @@ function documentBuckets(reviews: DocumentReviewRequest[], appointments: Appoint
 }
 
 /**
- * Same vocabulary as the book-appointments transactions list (`clientStatusFromAppointment`),
- * so a transaction keeps one status colour on both pages. Reviews differ from that page in one
- * case only: an approved review with no appointment row of its own reads "Completed" here.
+ * Same vocabulary as the book-appointments transactions list: approved is only
+ * "Completed" when notarization (or a consultation) actually finished.
  */
-function reviewStatus(status: DocumentReviewRequest["status"]): ClientTransactionStatus {
-	switch (status) {
+function reviewStatus(review: DocumentReviewRequest): ClientTransactionStatus {
+	switch (review.status) {
 		case "approved":
-			return "completed"
+			if (isConsultationOnlyPurpose(review.appointmentPurpose)) return "completed"
+			if (review.notarizationComplete) return "completed"
+			return review.approvedPath === "meeting" ? "scheduled" : "incomplete"
 		case "quote_sent":
 			return "quote_sent"
 		case "rejected":
@@ -201,7 +209,7 @@ function recentTransactions(
 			title: appointment.title,
 			when: appointment.scheduledAt,
 			counterpart: appointment.enpName,
-			status: clientStatusFromAppointment(appointment.status),
+			status: clientStatusFromAppointment(appointment),
 			amount: appointment.quoteTotalPhp ?? null,
 			href: `/appointments/${appointment.id}` as Route,
 		})
@@ -215,7 +223,7 @@ function recentTransactions(
 			title: review.title,
 			when: review.createdAt,
 			counterpart: review.enpName,
-			status: reviewStatus(review.status),
+			status: reviewStatus(review),
 			amount: review.quoteTotalPhp ?? review.quoteFeePhp ?? null,
 			href: `/upload-document/${review.id}` as Route,
 		})

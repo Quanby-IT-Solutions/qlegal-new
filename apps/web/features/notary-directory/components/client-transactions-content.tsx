@@ -141,6 +141,7 @@ const STATUS_FILTERS: { value: ClientTransactionStatus | "all"; label: string }[
 	{ value: "scheduled", label: "Scheduled" },
 	{ value: "in_session", label: "In session" },
 	{ value: "completed", label: "Completed" },
+	{ value: "incomplete", label: "Session ended" },
 	{ value: "cancelled", label: "Cancelled" },
 	{ value: "pending", label: "For Review" },
 	{ value: "quote_sent", label: "Quote sent" },
@@ -1018,8 +1019,9 @@ function RowActions({
 	recordingNow: Date
 }) {
 	const completed = row.status === "completed"
+	const sessionClosed = completed || row.status === "incomplete"
 	const recordingAction =
-		completed && row.kind === "ren" && row.appointment
+		sessionClosed && row.kind === "ren" && row.appointment
 			? sessionRecordingAction({
 					query: recordingQuery,
 					recordings,
@@ -1038,7 +1040,7 @@ function RowActions({
 			row.uploadId ? (
 				<CancelUploadButton uploadId={row.uploadId} title={row.title} />
 			) : null}
-			{completed && row.appointment ? (
+			{sessionClosed && row.appointment ? (
 				<AppointmentPaymentReceiptDisclosure
 					isConsultation={row.appointment.appointmentPurpose === "consultation"}
 					appointmentId={row.appointment.id}

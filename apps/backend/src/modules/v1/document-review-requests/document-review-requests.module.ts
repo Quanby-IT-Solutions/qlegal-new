@@ -18,6 +18,7 @@ import {
 	DmsNotarizedResultsController,
 	DocumentReviewRequestsController,
 } from "./document-review-requests.controller"
+import { DocumentReviewQuoteSendExpiryCron } from "./document-review-quote-send-expiry.cron"
 import { DocumentReviewRequestsService } from "./document-review-requests.service"
 
 @Module({
@@ -37,7 +38,11 @@ import { DocumentReviewRequestsService } from "./document-review-requests.servic
 		WalletModule,
 	],
 	controllers: [DocumentReviewRequestsController, DmsNotarizedResultsController],
-	providers: [DocumentReviewRequestsService, emailAdapterProvider],
+	providers: [
+		DocumentReviewRequestsService,
+		DocumentReviewQuoteSendExpiryCron,
+		emailAdapterProvider,
+	],
 	exports: [DocumentReviewRequestsService],
 })
 export class DocumentReviewRequestsModule {}

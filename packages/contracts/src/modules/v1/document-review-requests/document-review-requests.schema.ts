@@ -102,8 +102,19 @@ export {
 } from "./document-upload-limit.js"
 export type { DocumentUploadLimitMb } from "./document-upload-limit.js"
 
-/** Open-pool competing-quote window (5 minutes). Server rolls it forward until the client accepts. */
-export const DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS = 300_000
+/**
+ * How long an assigned ENP has to send a quote after approving / being booked,
+ * and how long an open-pool competing-quote window stays open.
+ * Server may roll open-pool windows forward until the client accepts an offer.
+ */
+export const DOCUMENT_REVIEW_QUOTE_SEND_WINDOW_MS = 30 * 60 * 1000
+
+/** @deprecated Prefer {@link DOCUMENT_REVIEW_QUOTE_SEND_WINDOW_MS}. */
+export const DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS = DOCUMENT_REVIEW_QUOTE_SEND_WINDOW_MS
+
+export function documentReviewQuoteSendExpiresAt(from: Date = new Date()): Date {
+	return new Date(from.getTime() + DOCUMENT_REVIEW_QUOTE_SEND_WINDOW_MS)
+}
 
 /** Max concurrent exclusive open-pool approvals an ENP may hold at once. */
 export const DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS = 3

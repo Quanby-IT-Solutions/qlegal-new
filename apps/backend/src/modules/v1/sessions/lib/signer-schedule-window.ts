@@ -88,8 +88,13 @@ function formatPhScheduleLabel(value: Date | string): string {
 	})
 }
 
-export function formatSignerScheduleNotOpenMessage(scheduledAt: Date | string): string {
-	return `Available at ${formatPhScheduleLabel(scheduledAt)}`
+export function formatSignerScheduleNotOpenMessage(
+	scheduledAt: Date | string,
+	opts?: { suggestReschedule?: boolean }
+): string {
+	const available = `Available at ${formatPhScheduleLabel(scheduledAt)}`
+	if (!opts?.suggestReschedule) return available
+	return `${available}. Reschedule the signing time to continue in this live session.`
 }
 
 export function formatSignerScheduleWindowEndedMessage(

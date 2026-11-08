@@ -95,6 +95,7 @@ function endedAppointment(overrides: Partial<Appointment> = {}): Appointment {
 		status: "ended",
 		sessionMode: "remote",
 		appointmentPurpose: "notarization",
+		enbSigningStatus: "completed",
 		enpName: "Atty. Santos",
 		scheduledAt: "2026-10-21T02:00:00.000Z",
 		clientRecordingRequested: true,

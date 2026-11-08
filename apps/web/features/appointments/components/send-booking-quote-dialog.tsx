@@ -73,6 +73,13 @@ import {
 	downloadReviewFile,
 	openReviewFile,
 } from "@/features/document-review/lib/review-file-actions"
+import {
+	canShowNextQuoteDocument,
+	canShowPreviousQuoteDocument,
+	clampQuoteDocumentPage,
+	quoteDocumentPositionLabel,
+	shouldPaginateQuoteDocuments,
+} from "@/features/document-review/lib/send-quote-document-pages"
 import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
 import {
 	consultationQreditCountLabel,
@@ -132,6 +139,7 @@ export function SendBookingQuoteDialog({
 	const [secretaryPhone, setSecretaryPhone] = React.useState("")
 	const [enpRecordingRequested, setEnpRecordingRequested] = React.useState(false)
 	const [lines, setLines] = React.useState<QuoteLineDraft[]>([])
+	const [documentPageIndex, setDocumentPageIndex] = React.useState(0)
 	const paymentChannel = useQuotePaymentChannelDraft({
 		open,
 		saved: profileQ.data?.externalPaymentDetails,
@@ -206,6 +214,7 @@ export function SendBookingQuoteDialog({
 				edstAtcCode: "",
 			}))
 		)
+		setDocumentPageIndex(0)
 		setNotes("")
 		setSecretaryName("")
 		setSecretaryPhone("")
@@ -225,6 +234,15 @@ export function SendBookingQuoteDialog({
 		setLines(prev =>
 			prev.map(line => (line.fileObjectId === fileObjectId ? { ...line, ...patch } : line))
 		)
+	}
+
+	function goToQuoteDocument(nextIndex: number) {
+		setDocumentPageIndex(clampQuoteDocumentPage(nextIndex, lines.length))
+	}
+
+	function showQuoteDocument(fileObjectId: string) {
+		const index = lines.findIndex(line => line.fileObjectId === fileObjectId)
+		if (index >= 0) setDocumentPageIndex(index)
 	}
 
 	function selectBookedType(fileObjectId: string, typeId: string) {
@@ -274,6 +292,7 @@ export function SendBookingQuoteDialog({
 				line => parseQuotedFeePhp(line.feePhp) === 0 && line.feeRemarks.trim().length === 0
 			)
 			if (missingRemarks) {
+				showQuoteDocument(missingRemarks.fileObjectId)
 				toast.error(`${missingRemarks.label}: ${FEE_REMARKS_REQUIRED_MESSAGE}`)
 				return
 			}
@@ -283,6 +302,7 @@ export function SendBookingQuoteDialog({
 			line => notarialActRequiresEdst(line.notarizationType) && line.edstCount < 1
 		)
 		if (missingEdst) {
+			showQuoteDocument(missingEdst.fileObjectId)
 			toast.error(`${missingEdst.label}: ${EDST_REQUIRED_FOR_ACT_MESSAGE}`)
 			return
 		}
@@ -291,10 +311,12 @@ export function SendBookingQuoteDialog({
 			const edstAmountPhp = line.edstCount > 0 ? parseEdstAmountPhp(line.edstAmountPhp) : 0
 			const edstAtcCode = line.edstCount > 0 ? normalizeEdstAtcCode(line.edstAtcCode) : null
 			if (line.edstCount > 0 && edstAmountPhp <= 0) {
+				showQuoteDocument(line.fileObjectId)
 				toast.error(`${line.label}: Enter the eDST amount paid.`)
 				return
 			}
 			if (line.edstCount > 0 && !edstAtcCode) {
+				showQuoteDocument(line.fileObjectId)
 				toast.error(`${line.label}: Enter the eDST ATC code.`)
 				return
 			}
@@ -416,6 +438,14 @@ export function SendBookingQuoteDialog({
 		needsPaymentChannel && paymentChannel.channel === "altpaynet"
 	)
 	const feeFieldLabel = "Fee (PHP)"
+	const paginateDocuments = shouldPaginateQuoteDocuments(lines.length)
+	const safeDocumentPage = clampQuoteDocumentPage(documentPageIndex, lines.length)
+	const visibleLine = lines[safeDocumentPage]
+	const renderedQuoteLines = paginateDocuments
+		? visibleLine
+			? [{ line: visibleLine, index: safeDocumentPage }]
+			: []
+		: lines.map((line, index) => ({ line, index }))
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
@@ -436,7 +466,43 @@ export function SendBookingQuoteDialog({
 					) : (
 						<form id="send-booking-quote-form" onSubmit={handleSubmit} className="space-y-4 pb-4">
 							<div className="space-y-3">
-								{lines.map(line => {
+								{paginateDocuments ? (
+									<nav
+										aria-label="Quote documents"
+										className="flex w-full flex-wrap items-center justify-between gap-2"
+									>
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											className="shrink-0"
+											disabled={!canShowPreviousQuoteDocument(safeDocumentPage)}
+											onClick={() => goToQuoteDocument(safeDocumentPage - 1)}
+											aria-label="Previous document"
+										>
+											Previous
+										</Button>
+										<p
+											aria-live="polite"
+											aria-atomic="true"
+											className="text-muted-foreground min-w-0 flex-1 text-center text-xs sm:text-sm"
+										>
+											{quoteDocumentPositionLabel(safeDocumentPage, lines.length)}
+										</p>
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											className="shrink-0"
+											disabled={!canShowNextQuoteDocument(safeDocumentPage, lines.length)}
+											onClick={() => goToQuoteDocument(safeDocumentPage + 1)}
+											aria-label="Next document"
+										>
+											Next
+										</Button>
+									</nav>
+								) : null}
+								{renderedQuoteLines.map(({ line, index }) => {
 									const selectedBookedType = bookedTypes?.find(t => t.id === line.enpDocumentTypeId)
 									const isViewBusy =
 										fileBusy?.id === line.fileObjectId && fileBusy.action === "view"
@@ -460,10 +526,26 @@ export function SendBookingQuoteDialog({
 									return (
 										<div
 											key={line.fileObjectId}
+											id={`quote-document-card-${line.fileObjectId}`}
 											className="min-w-0 space-y-3 rounded-lg border p-3"
 										>
 											<div className="space-y-2">
-												<p className="text-sm leading-snug font-medium break-all">{line.label}</p>
+												{paginateDocuments ? (
+													<h4
+														id={`quote-document-heading-${line.fileObjectId}`}
+														tabIndex={-1}
+														className="focus:ring-ring scroll-mt-4 rounded-sm text-sm leading-snug font-medium break-all outline-none focus:ring-2"
+													>
+														<span className="text-muted-foreground block text-xs font-medium tracking-wide uppercase">
+															{quoteDocumentPositionLabel(index, lines.length)}
+														</span>
+														<span className="mt-1 block" title={line.label}>
+															{line.label}
+														</span>
+													</h4>
+												) : (
+													<p className="text-sm leading-snug font-medium break-all">{line.label}</p>
+												)}
 												<div className="flex flex-wrap gap-2">
 													<Button
 														type="button"
