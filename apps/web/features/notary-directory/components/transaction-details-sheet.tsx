@@ -33,7 +33,9 @@ import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-b
 import { NextStepBanner } from "@/features/session-flow/components/next-step-banner"
 import { clientAppointmentNextStep } from "@/features/session-flow/lib/next-step-guidance"
 
+import { clientStatusFromAppointment } from "../lib/client-transaction-rows"
 import { transactionStart, transactionStatus } from "../lib/transaction-calendar"
+import { StatusPill } from "./client-status-pill"
 import { TransactionStatusBadge } from "./transaction-status-badge"
 
 function formatDateTime(iso: string | null | undefined): string | null {
@@ -60,11 +62,14 @@ export function TransactionDetailsSheet({
 	appointment,
 	onOpenChange,
 	viewerIsClient = false,
+	notarizationComplete = null,
 }: {
 	appointment: Appointment | null
 	onOpenChange: (open: boolean) => void
 	/** SE-4: true when the viewer is the booking client; shows their next-step banner. */
 	viewerIsClient?: boolean
+	/** Linked upload finished notarization — same signal the transactions list uses for Completed. */
+	notarizationComplete?: boolean | null
 }) {
 	const appointmentId = appointment?.id
 	const detailQ = useAppointmentQuery(appointmentId)
@@ -81,6 +86,7 @@ export function TransactionDetailsSheet({
 						attachmentsLoading={attachmentsQ.isLoading}
 						attachmentsError={attachmentsQ.isError}
 						viewerIsClient={viewerIsClient}
+						notarizationComplete={notarizationComplete}
 					/>
 				) : null}
 			</SheetContent>
@@ -94,14 +100,17 @@ function TransactionDetailsBody({
 	attachmentsLoading,
 	attachmentsError,
 	viewerIsClient,
+	notarizationComplete,
 }: {
 	appointment: Appointment
 	attachments: AppointmentAttachment[]
 	attachmentsLoading: boolean
 	attachmentsError: boolean
 	viewerIsClient: boolean
+	notarizationComplete: boolean | null
 }) {
-	const status = transactionStatus(appointment)
+	const calendarStatus = transactionStatus(appointment)
+	const clientStatus = clientStatusFromAppointment(appointment, { notarizationComplete })
 	const start = transactionStart(appointment)
 	const end = start ? new Date(start.getTime() + appointment.durationMinutes * 60_000) : null
 	const consultation = isConsultationOnlyPurpose(appointment.appointmentPurpose)
@@ -152,7 +161,11 @@ function TransactionDetailsBody({
 		<>
 			<SheetHeader className="space-y-3 border-b p-5 pr-12">
 				<div className="flex flex-wrap items-center gap-2">
-					{status ? <TransactionStatusBadge status={status} /> : null}
+					{viewerIsClient ? (
+						<StatusPill status={clientStatus} />
+					) : calendarStatus ? (
+						<TransactionStatusBadge status={calendarStatus} />
+					) : null}
 					{start && end ? (
 						<span className="text-muted-foreground text-sm tabular-nums">
 							{format(start, "EEE, MMM d, yyyy")} · {format(start, "h:mm a")} –{" "}
@@ -170,7 +183,12 @@ function TransactionDetailsBody({
 
 			<div className="flex-1 space-y-6 overflow-y-auto p-5">
 				{viewerIsClient ? (
-					<NextStepBanner step={clientAppointmentNextStep(appointment.status, appointment)} />
+					<NextStepBanner
+						step={clientAppointmentNextStep(appointment.status, {
+							...appointment,
+							notarizationComplete,
+						})}
+					/>
 				) : null}
 				<section aria-labelledby="transaction-details-heading" className="space-y-3">
 					<h3 id="transaction-details-heading" className="text-sm font-semibold">

@@ -9,6 +9,7 @@ import {
 	clientTransactionsSearch,
 	clientTransactionTypeLabel,
 	filterClientTransactionRows,
+	isClientEndedAppointmentComplete,
 } from "./client-transaction-rows"
 
 function appointment(
@@ -104,6 +105,30 @@ describe("buildClientTransactionRows", () => {
 				})
 			)
 		).toBe("completed")
+	})
+
+	it("shares the ended-complete predicate with next-step guidance", () => {
+		expect(
+			isClientEndedAppointmentComplete(
+				appointment({ id: "apt-incomplete", status: "ended", sessionMode: "remote" })
+			)
+		).toBe(false)
+		expect(
+			isClientEndedAppointmentComplete(
+				appointment({
+					id: "apt-enb",
+					status: "ended",
+					sessionMode: "remote",
+					enbSigningStatus: "completed",
+				})
+			)
+		).toBe(true)
+		expect(
+			isClientEndedAppointmentComplete(
+				appointment({ id: "apt-upload", status: "ended", sessionMode: "remote" }),
+				{ notarizationComplete: true }
+			)
+		).toBe(true)
 	})
 
 	it("keeps an in-person confirmed booking as a scheduled notarization", () => {
