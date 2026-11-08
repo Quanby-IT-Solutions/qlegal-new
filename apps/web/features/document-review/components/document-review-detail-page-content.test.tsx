@@ -29,6 +29,7 @@ const requestFixture: DocumentReviewRequest = {
 	enpName: "Atty. Reyes",
 	title: "Affidavit",
 	note: "Need notarization.",
+	companyRetainerName: null,
 	notarizationType: "acknowledgment",
 	sessionMode: "remote",
 	signingMode: "live",

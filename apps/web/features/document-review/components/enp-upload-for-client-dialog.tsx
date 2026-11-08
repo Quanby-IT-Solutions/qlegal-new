@@ -60,6 +60,7 @@ function buildDraftRequest(args: {
 		enpName: args.enpName,
 		title: args.title,
 		note: args.note || null,
+		companyRetainerName: null,
 		notarizationType: null,
 		sessionMode: args.sessionMode,
 		signingMode: "live",
