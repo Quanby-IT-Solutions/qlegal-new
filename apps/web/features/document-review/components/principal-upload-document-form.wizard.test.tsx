@@ -1,8 +1,12 @@
 /// <reference types="@testing-library/jest-dom" />
 
+import type { ReactElement } from "react"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+
+import { CONSULTATION_SLOT_TAKEN_MESSAGE } from "@repo/contracts"
 
 import { manilaDateTimeLocalToIso } from "@/core/lib/manila-date-bounds"
 import { uploadOpenDocumentFile } from "@/features/appointments/lib/upload-appointment-file"
@@ -30,6 +34,15 @@ const profile = vi.hoisted(() => ({
 }))
 
 const createRequest = vi.hoisted(() => vi.fn(async () => ({ id: "req_1" })))
+const toastError = vi.hoisted(() => vi.fn())
+
+vi.mock("sonner", () => ({
+	toast: {
+		error: (...args: unknown[]) => toastError(...args),
+		success: vi.fn(),
+		message: vi.fn(),
+	},
+}))
 
 vi.mock("next/navigation", () => ({
 	useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
@@ -91,6 +104,18 @@ vi.mock("@/features/appointments/lib/upload-appointment-file", () => ({
 	uploadDocumentReviewFile: vi.fn(),
 	uploadOpenDocumentFile: vi.fn(async () => ({ fileObjectId: "file-1" })),
 }))
+
+function renderForm(ui: ReactElement) {
+	const client = new QueryClient({
+		defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+	})
+	const wrapped = render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>)
+	return {
+		...wrapped,
+		rerenderForm: (next: ReactElement) =>
+			wrapped.rerender(<QueryClientProvider client={client}>{next}</QueryClientProvider>),
+	}
+}
 
 function dropzoneBeforeMode(): boolean {
 	const dropzone = screen.getByText(/Drag and drop PDF files here/i)
@@ -242,6 +267,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		profile.name = "Ana Cruz"
 		directory.data = []
 		createRequest.mockClear()
+		toastError.mockClear()
 		tour.currentTour = null
 		tour.currentStep = 0
 		tour.isNextStepVisible = false
@@ -253,7 +279,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 	})
 
 	it("Step 1 is upload only and needs a file to continue", async () => {
-		const { container } = render(<PrincipalUploadDocumentForm />)
+		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 
 		expect(screen.getByText("1 of 2")).toBeInTheDocument()
 		expect(screen.getByText("Upload documents")).toBeInTheDocument()
@@ -278,7 +304,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 
 	it("shows inline errors and submits a single pre-signed party with the uploader as client", async () => {
 		const user = userEvent.setup()
-		const { container } = render(<PrincipalUploadDocumentForm />)
+		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await reachDocumentDetails(container)
 
 		await user.click(screen.getByRole("button", { name: "Submit request" }))
@@ -323,7 +349,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 
 	it("multiple parties: hides capacity for witnesses, needs a method per signer under hybrid and keeps spaces in names", async () => {
 		const user = userEvent.setup()
-		const { container } = render(<PrincipalUploadDocumentForm />)
+		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await reachDocumentDetails(container)
 		const doc = card("deed.pdf")
 		pick(doc, "Who signs this document?", "Me and others (multiple parties)")
@@ -386,7 +412,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 
 	it("keeps each document's details separate and sends the request mode as hybrid when they differ", async () => {
 		const user = userEvent.setup()
-		const { container } = render(<PrincipalUploadDocumentForm />)
+		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await reachDocumentDetails(container, ["one.pdf", "two.pdf"])
 		const one = card("one.pdf")
 		const two = card("two.pdf")
@@ -438,7 +464,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 
 	it("gives each document its own signer list with the uploader on every one", async () => {
 		const user = userEvent.setup()
-		const { container } = render(<PrincipalUploadDocumentForm />)
+		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await reachDocumentDetails(container, ["one.pdf", "two.pdf"])
 		const one = card("one.pdf")
 		const two = card("two.pdf")
@@ -512,7 +538,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 
 	it("returns to Step 1 on Back and keeps the remaining document's details", async () => {
 		const user = userEvent.setup()
-		const { container } = render(<PrincipalUploadDocumentForm />)
+		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await reachDocumentDetails(container, ["a.pdf", "b.pdf"])
 		const purposes = screen.getAllByLabelText("Purpose of notarization or notarial request")
 		fireEvent.change(purposes[0]!, { target: { value: "Purpose A" } })
@@ -550,7 +576,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 	}, 60000)
 
 	it("locks every document to REN when the request is REN-only", async () => {
-		const { container } = render(<PrincipalUploadDocumentForm lockNotarizationRen />)
+		const { container } = renderForm(<PrincipalUploadDocumentForm lockNotarizationRen />)
 		await reachDocumentDetails(container)
 		const doc = card("deed.pdf")
 		pick(doc, "Who signs this document?", "Only me (single party)")
@@ -562,7 +588,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 	})
 
 	it("hides the service cards when the tab already chose notarization", async () => {
-		const { container } = render(<PrincipalUploadDocumentForm lockedPurpose="notarization" />)
+		const { container } = renderForm(<PrincipalUploadDocumentForm lockedPurpose="notarization" />)
 		await reachDocumentDetails(container)
 		expect(screen.queryByRole("button", { name: "Consultation" })).not.toBeInTheDocument()
 		expect(document.body.textContent).not.toMatch(/available notary/)
@@ -572,12 +598,12 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		tour.currentTour = BOOK_NOTARIZATION_TOUR
 		tour.isNextStepVisible = true
 		tour.currentStep = UPLOAD_FORM_TOUR_STEP_INDEX
-		const { rerender } = render(<PrincipalUploadDocumentForm />)
+		const { rerenderForm } = renderForm(<PrincipalUploadDocumentForm />)
 		expect(document.getElementById(tourAnchors.documentUpload)).toBeInTheDocument()
 		expect(document.getElementById(tourAnchors.documentDetails)).toBeNull()
 
 		tour.currentStep = UPLOAD_DETAILS_TOUR_STEP_INDEX
-		rerender(<PrincipalUploadDocumentForm />)
+		rerenderForm(<PrincipalUploadDocumentForm />)
 		await waitFor(() => expect(screen.getByText("2 of 2")).toBeInTheDocument())
 		expect(document.getElementById(tourAnchors.documentDetails)).toBeInTheDocument()
 		expect(document.getElementById(tourAnchors.documentUpload)).toBeNull()
@@ -595,7 +621,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 			},
 		]
 
-		render(
+		renderForm(
 			<PrincipalUploadDocumentForm
 				lockConsultationRen
 				lockedEnp={{ id: "enp_1", displayName: "Atty. Maria Santos", source: "directory" }}
@@ -622,7 +648,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 			},
 		]
 
-		render(
+		renderForm(
 			<PrincipalUploadDocumentForm
 				lockConsultationRen
 				lockedEnp={{
@@ -640,7 +666,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 
 	it("keeps consultations on a single request step", () => {
 		directory.data = []
-		render(<PrincipalUploadDocumentForm lockConsultationRen />)
+		renderForm(<PrincipalUploadDocumentForm lockConsultationRen />)
 
 		expect(screen.queryByText(/of 2/)).not.toBeInTheDocument()
 		expect(screen.getByText("Request details")).toBeInTheDocument()
@@ -653,7 +679,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 
 	it("asks for a professional before any consultation fields — consultations are direct-only", () => {
 		directory.data = []
-		render(<PrincipalUploadDocumentForm lockedPurpose="consultation" />)
+		renderForm(<PrincipalUploadDocumentForm lockedPurpose="consultation" />)
 
 		expect(screen.getByText(/booked directly with a lawyer or ENP/i)).toBeInTheDocument()
 		expect(screen.getByRole("button", { name: /browse professionals/i })).toBeInTheDocument()
@@ -665,7 +691,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 
 	it("shows the consultation fields once a professional is locked", () => {
 		directory.data = []
-		render(
+		renderForm(
 			<PrincipalUploadDocumentForm
 				lockConsultationRen
 				lockedEnp={{ id: "enp_1", displayName: "Atty. Maria Santos", source: "directory" }}
@@ -676,9 +702,33 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		expect(screen.getByLabelText("Description (optional)")).toBeInTheDocument()
 	})
 
+	it("turns When should we meet? red when the selected consultation slot was just taken", async () => {
+		const user = userEvent.setup()
+		createRequest.mockRejectedValueOnce(new Error(CONSULTATION_SLOT_TAKEN_MESSAGE))
+		renderForm(
+			<PrincipalUploadDocumentForm
+				lockConsultationRen
+				lockedEnp={{ id: "enp_1", displayName: "Atty. Maria Santos", source: "directory" }}
+				initialScheduledAtIso="2099-11-07T07:30:00.000Z"
+			/>
+		)
+
+		await user.click(screen.getByRole("checkbox", { name: /I have read and agree/i }))
+		await user.click(screen.getByRole("button", { name: "Submit request" }))
+
+		await waitFor(() => {
+			expect(toastError).toHaveBeenCalledWith(CONSULTATION_SLOT_TAKEN_MESSAGE)
+		})
+		expect(screen.getByRole("heading", { name: "When should we meet?" })).toHaveClass(
+			"text-destructive"
+		)
+		expect(screen.getByRole("alert")).toHaveTextContent(CONSULTATION_SLOT_TAKEN_MESSAGE)
+		expect(createRequest).toHaveBeenCalledTimes(1)
+	})
+
 	it("reveals a past appointment inside the modal scroller, then accepts a later time", async () => {
 		const user = userEvent.setup()
-		const { container } = render(<PrincipalUploadDocumentForm />)
+		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await reachDocumentDetails(container)
 		const doc = card("deed.pdf")
 		pick(doc, "Who signs this document?", "Only me (single party)")
@@ -770,7 +820,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 	}, 60_000)
 
 	it("moves to the first invalid control in document order when several fields fail", async () => {
-		const { container } = render(<PrincipalUploadDocumentForm />)
+		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await reachDocumentDetails(container)
 		fireEvent.change(appointmentField(), { target: { value: PAST_APPOINTMENT } })
 

@@ -538,6 +538,7 @@ export {
 	validatePreSignedSessionSignerRoles,
 	validateSessionSignerRoles,
 	validateSessionSignerRolesForSigningMode,
+	sessionSignerScheduleInPastMessage,
 	validateSessionSignerSlots,
 	validateSessionSignerSlotsForReschedule,
 	SessionSignerRoleSchema,
@@ -1173,7 +1174,11 @@ export type {
 	QuotePartySigningStatusUpdate,
 	SigningPartyRole,
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
-export { DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
+export {
+	DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS,
+	DOCUMENT_REVIEW_QUOTE_SEND_WINDOW_MS,
+	documentReviewQuoteSendExpiresAt,
+} from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export {
 	availableDocumentQuoteWindowOpen,
 	countAvailableDocumentCategories,
@@ -1200,6 +1205,7 @@ export {
 	CONSULTATION_DURATION_OPTIONS_MINUTES,
 	CONSULTATION_DURATION_STEP_MINUTES,
 	CONSULTATION_RATE_PHP_PER_STEP,
+	CONSULTATION_SLOT_TAKEN_MESSAGE,
 	DEFAULT_CONSULTATION_DURATION_MINUTES,
 	consultationBookingHoldMinutes,
 	consultationFeePhpForDuration,
