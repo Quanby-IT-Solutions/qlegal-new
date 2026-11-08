@@ -1,7 +1,10 @@
 import { ORPCError } from "@orpc/server"
 import { and, eq, gte, inArray, lt, notInArray } from "drizzle-orm"
 
-import { consultationBookingHoldMinutes } from "@repo/contracts"
+import {
+	CONSULTATION_SLOT_TAKEN_MESSAGE,
+	consultationBookingHoldMinutes,
+} from "@repo/contracts"
 import { appointments, documentReviewRequests } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
@@ -11,8 +14,7 @@ import { calendarHoldsConflict, type BookedHold } from "./enp-open-slots"
 /** Longest consultation is 3 hours, so look back far enough to catch a hold that started earlier. */
 const HOLD_LOOKBACK_MS = 180 * 60_000
 
-export const CONSULTATION_SLOT_TAKEN_MESSAGE =
-	"That time is no longer available. A consultation holds the calendar for 1 hour, including the time it ends."
+export { CONSULTATION_SLOT_TAKEN_MESSAGE }
 
 export async function loadBookedHoldsForOpenSlots(
 	enpId: string,

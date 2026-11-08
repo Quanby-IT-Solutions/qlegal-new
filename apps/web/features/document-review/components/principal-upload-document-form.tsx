@@ -4,10 +4,12 @@ import * as React from "react"
 import { useRouter } from "next/navigation"
 import { File01Icon, NoteIcon, UserMultiple02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { useQueryClient } from "@tanstack/react-query"
 import { useNextStep } from "nextstepjs"
 import { toast } from "sonner"
 
 import {
+	CONSULTATION_SLOT_TAKEN_MESSAGE,
 	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
 	isConsultationDurationMinutes,
 	syncParticipantsToClientMode,
@@ -23,6 +25,7 @@ import { brand } from "@/core/brand/brand"
 import { Button } from "@/core/components/ui/button"
 import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { useNotaryDirectoryQuery } from "@/features/appointments/api/appointments.hooks"
 import { shouldNudgeRenRecordingPreference } from "@/features/appointments/components/ren-recording-preference-checkbox"
@@ -75,13 +78,7 @@ import { NotaryPickerStep } from "./notary-picker-step"
 import { UploadModeSection } from "./upload-mode-section"
 
 function mutationErrorMessage(error: unknown): string {
-	if (!error || typeof error !== "object") return "Could not submit your upload. Try again."
-	const maybeMessage = (error as { message?: unknown }).message
-	if (typeof maybeMessage === "string" && maybeMessage.trim()) return maybeMessage
-	const shape = error as { data?: { message?: unknown } }
-	if (typeof shape.data?.message === "string" && shape.data.message.trim())
-		return shape.data.message
-	return "Could not submit your upload. Try again."
+	return getOrpcMutationErrorMessage(error, "Could not submit your upload. Try again.")
 }
 
 interface PrincipalUploadDocumentFormProps {
@@ -148,9 +145,11 @@ export function PrincipalUploadDocumentForm({
 	const [legalSpecializations, setLegalSpecializations] = React.useState<string[]>([])
 	/** Required before a consultation request can be sent; see `ConsultationDisclaimer`. */
 	const [disclaimerAccepted, setDisclaimerAccepted] = React.useState(false)
+	const queryClient = useQueryClient()
 	const [scheduledSlotIso, setScheduledSlotIso] = React.useState<string | null>(() =>
 		initialScheduledAtIso?.trim() ? initialScheduledAtIso.trim() : null
 	)
+	const [scheduleError, setScheduleError] = React.useState<string | null>(null)
 	const [consultationDurationMinutes, setConsultationDurationMinutes] =
 		React.useState<ConsultationDurationMinutes>(() =>
 			typeof initialDurationMinutes === "number" &&
@@ -474,7 +473,21 @@ export function PrincipalUploadDocumentForm({
 			)
 			void router.push(resolveCreatedDocumentReviewRedirectHref(created))
 		} catch (error) {
-			toast.error(mutationErrorMessage(error))
+			const message = mutationErrorMessage(error)
+			toast.error(message)
+			if (message === CONSULTATION_SLOT_TAKEN_MESSAGE) {
+				setScheduleError(CONSULTATION_SLOT_TAKEN_MESSAGE)
+				if (targetEnpId) {
+					void queryClient.invalidateQueries({
+						queryKey: ["appointments", "enp-open-slots", targetEnpId, "consultation"],
+					})
+				}
+				requestAnimationFrame(() => {
+					document
+						.getElementById("consultation-schedule")
+						?.scrollIntoView({ block: "nearest", behavior: "smooth" })
+				})
+			}
 		}
 	}
 
@@ -632,16 +645,23 @@ export function PrincipalUploadDocumentForm({
 						{isConsultation ? (
 							<ConsultationDurationPicker
 								value={consultationDurationMinutes}
-								onChange={setConsultationDurationMinutes}
+								onChange={mins => {
+									setScheduleError(null)
+									setConsultationDurationMinutes(mins)
+								}}
 							/>
 						) : null}
 
 						{isConsultation && (!requiresNotaryPick || notary) ? (
 							<ConsultationSchedulePicker
 								value={scheduledSlotIso}
-								onChange={setScheduledSlotIso}
+								onChange={iso => {
+									setScheduleError(null)
+									setScheduledSlotIso(iso)
+								}}
 								durationMinutes={consultationDurationMinutes}
 								enpId={targetEnpId}
+								error={scheduleError}
 							/>
 						) : null}
 

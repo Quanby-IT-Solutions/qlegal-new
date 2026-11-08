@@ -77,4 +77,23 @@ describe("getOrpcMutationErrorMessage", () => {
 			})
 		).toBe("Enter remarks when the fee is ₱0.")
 	})
+
+	it("surfaces a nested consultation slot conflict from Nest OpenAPI bodies", () => {
+		expect(
+			getOrpcMutationErrorMessage({
+				message: "Internal server error",
+				data: {
+					body: {
+						success: false,
+						error: {
+							message:
+								"The selected time slot is no longer available. Please select a different schedule.",
+						},
+					},
+				},
+			})
+		).toBe(
+			"The selected time slot is no longer available. Please select a different schedule."
+		)
+	})
 })
