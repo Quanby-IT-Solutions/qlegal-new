@@ -267,6 +267,15 @@ export const AppointmentSchema = z.object({
 	parentAppointmentId: z.string().nullable().optional(),
 	/** Child REN meetings when this appointment is the split-schedule parent shell. */
 	childAppointmentIds: z.array(z.string()).optional().default([]),
+	/**
+	 * True when the authenticated viewer is on this appointment only as an invited
+	 * guest principal/witness (not the booking client or assigned ENP).
+	 */
+	viewerIsGuestInvitee: z.boolean().optional().default(false),
+	/** Invite role when viewerIsGuestInvitee; null when unknown or not an invitee. */
+	viewerInviteRole: z.enum(["principal", "witness"]).nullable().optional().default(null),
+	/** Hybrid invite appearance when viewerIsGuestInvitee. */
+	viewerAppearanceMode: z.enum(["in_person", "remote"]).nullable().optional().default(null),
 	...TimestampFields,
 })
 

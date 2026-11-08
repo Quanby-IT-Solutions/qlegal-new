@@ -25,11 +25,12 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { format } from "date-fns"
 import { toast } from "sonner"
 
-import type {
-	Appointment,
-	AppointmentAttachment,
-	DocumentReviewRequest,
-	MeetingRecording,
+import {
+	signerUsesIenSigningPath,
+	type Appointment,
+	type AppointmentAttachment,
+	type DocumentReviewRequest,
+	type MeetingRecording,
 } from "@repo/contracts"
 
 import {
@@ -100,6 +101,7 @@ import {
 	clientTransactionsSearch,
 	clientTransactionTypeLabel,
 	filterClientTransactionRows,
+	guestInviteJoinHref,
 	type ClientDateFilter,
 	type ClientTransactionKind,
 	type ClientTransactionRow,
@@ -927,18 +929,23 @@ function TransactionActions({
 	const [downloadPending, setDownloadPending] = React.useState(false)
 	const [recordingPending, setRecordingPending] = React.useState(false)
 
+	const invitee = row.viewerIsGuestInvitee
+	const joinHref =
+		invitee && row.appointment ? guestInviteJoinHref(row.appointment) : null
 	const completed = row.status === "completed"
 	const sessionClosed = completed || row.status === "incomplete"
 	const canCancelAppointment =
+		!invitee &&
 		Boolean(row.appointment) &&
 		(row.status === "scheduled" || row.status === "pending" || row.status === "quote_sent") &&
 		canClientCancelAppointment(row.appointment!.status)
 	const canCancelUpload =
+		!invitee &&
 		row.source === "upload" &&
 		(row.status === "pending" || row.status === "quote_sent") &&
 		Boolean(row.uploadId)
 	const recordingAction =
-		sessionClosed && row.kind === "ren" && row.appointment
+		!invitee && sessionClosed && row.kind === "ren" && row.appointment
 			? sessionRecordingAction({
 					query: recordingQuery,
 					recordings,
@@ -947,9 +954,10 @@ function TransactionActions({
 				})
 			: null
 	const canViewRecording = recordingAction?.kind === "play"
-	const canDownload = completed && row.kind !== "consultation" && Boolean(row.appointment)
-	const canOpenNotes = completed && row.kind === "consultation"
-	const showReceiptSlot = sessionClosed && Boolean(row.appointment)
+	const canDownload =
+		!invitee && completed && row.kind !== "consultation" && Boolean(row.appointment)
+	const canOpenNotes = !invitee && completed && row.kind === "consultation"
+	const showReceiptSlot = !invitee && sessionClosed && Boolean(row.appointment)
 
 	async function downloadNotarized() {
 		if (!row.appointment) return
@@ -1015,6 +1023,22 @@ function TransactionActions({
 						<HugeiconsIcon icon={ViewIcon} className="size-4" />
 						View Details
 					</DropdownMenuItem>
+					{joinHref ? (
+						<DropdownMenuItem
+							onClick={() => {
+								window.location.assign(joinHref)
+							}}
+						>
+							<HugeiconsIcon icon={Video01Icon} className="size-4" />
+							{row.appointment &&
+							signerUsesIenSigningPath(
+								row.appointment.sessionMode,
+								row.appointment.viewerAppearanceMode
+							)
+								? "Open signing"
+								: "Join session"}
+						</DropdownMenuItem>
+					) : null}
 					{receiptAvailable ? (
 						<DropdownMenuItem onClick={() => setReceiptOpen(true)}>
 							<HugeiconsIcon icon={CreditCardIcon} className="size-4" />
@@ -1100,6 +1124,12 @@ function TransactionActions({
 }
 
 function DocumentCell({ row }: { row: ClientTransactionRow }) {
+	const inviteRoleLabel =
+		row.viewerInviteRole === "principal"
+			? "Principal"
+			: row.viewerInviteRole === "witness"
+				? "Witness"
+				: null
 	return (
 		<div className="flex min-w-0 items-center gap-3">
 			<span
@@ -1117,6 +1147,19 @@ function DocumentCell({ row }: { row: ClientTransactionRow }) {
 			<div className="min-w-0">
 				<p className={cn("max-w-56 truncate font-semibold", surfaceText.navy)}>{row.title}</p>
 				<p className="text-muted-foreground text-xs">{row.reference}</p>
+				{row.viewerIsGuestInvitee ? (
+					<p className="mt-1">
+						<span
+							className={cn(
+								"inline-flex rounded-md px-2 py-0.5 text-[0.6875rem] font-medium",
+								surfaceMark.teal
+							)}
+						>
+							Invited to sign
+							{inviteRoleLabel ? ` · ${inviteRoleLabel}` : ""}
+						</span>
+					</p>
+				) : null}
 			</div>
 		</div>
 	)

@@ -233,7 +233,8 @@ export const JoinTokenPayloadSchema = z.object({
 
 export const IssueGuestJoinTokenInputSchema = z.object({
 	appointmentId: z.string().uuid(),
-	guestInviteToken: z.string().min(8),
+	/** Optional when the signed-in user already has a guest invite on file for this appointment. */
+	guestInviteToken: z.string().min(8).optional(),
 })
 
 export const EnableGuestSignerOutputSchema = z.object({

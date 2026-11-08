@@ -178,7 +178,11 @@ export function BookNotarizationContent() {
 				<TransactionDetailsSheet
 					appointment={detailsTarget}
 					onOpenChange={open => !open && setDetailsTarget(null)}
-					viewerIsClient={Boolean(profile?.id && detailsTarget?.clientId === profile.id)}
+					viewerIsClient={Boolean(
+						profile?.id &&
+							detailsTarget?.clientId === profile.id &&
+							detailsTarget?.viewerIsGuestInvitee !== true
+					)}
 					notarizationComplete={detailsNotarizationComplete}
 				/>
 			</>
@@ -359,7 +363,11 @@ export function BookNotarizationContent() {
 			<TransactionDetailsSheet
 				appointment={detailsTarget}
 				onOpenChange={open => !open && setDetailsTarget(null)}
-				viewerIsClient={Boolean(profile?.id && detailsTarget?.clientId === profile.id)}
+				viewerIsClient={Boolean(
+					profile?.id &&
+						detailsTarget?.clientId === profile.id &&
+						detailsTarget?.viewerIsGuestInvitee !== true
+				)}
 				notarizationComplete={detailsNotarizationComplete}
 			/>
 
