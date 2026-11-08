@@ -100,6 +100,7 @@ function buildDraftRequest(args: {
 		activeQuicksignProjectId: null,
 		quicksignQueue: null,
 		activeIenSigning: null,
+		pendingEnbSignAppointmentId: null,
 		notarizationComplete: false,
 		expectedSessionSignerCount: 2,
 		sessionSignerRoles: ["enp", "principal"],
