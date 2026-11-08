@@ -1,5 +1,6 @@
 import {
 	AWAITING_NOTARIZATION_REASON,
+	SESSION_ENDED_WITHOUT_NOTARIZATION_REASON,
 	reserveEnbEntriesForPaidQuote,
 } from "./reserve-enb-on-quote-paid"
 
@@ -100,6 +101,12 @@ describe("reserveEnbEntriesForPaidQuote", () => {
 
 	it("exports the awaiting-notarization placeholder reason", () => {
 		expect(AWAITING_NOTARIZATION_REASON).toBe("Awaiting notarization session")
+	})
+
+	it("exports the unfinished session-end incomplete reason", () => {
+		expect(SESSION_ENDED_WITHOUT_NOTARIZATION_REASON).toBe(
+			"Session ended without notarization"
+		)
 	})
 
 	it("skips reservation when the appointment is not confirmed", async () => {

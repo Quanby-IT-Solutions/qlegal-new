@@ -6019,13 +6019,19 @@ export class AppointmentsService {
 	/**
 	 * Live meetings whose booked time is up: the room's `meeting_ends_at` has passed.
 	 * Remote consultations are included: their booked end time is saved on the room.
+	 * Notarization meetings are listed only when ENB signing is already completed — unfinished
+	 * notarizations stay open past the clock so the ENP can extend or finish signing.
 	 * In-person sessions have no end time and are never listed.
 	 */
 	async listMeetingsPastTimeLimit(now = new Date()): Promise<string[]> {
 		// Leave a short window after the clock hits zero so the ENP can add another 30 minutes.
 		const endBefore = new Date(now.getTime() - REN_MEETING_EXTENSION_DECISION_MS)
 		const rows = await db
-			.select({ appointmentId: appointments.id })
+			.select({
+				appointmentId: appointments.id,
+				appointmentPurpose: appointments.appointmentPurpose,
+				enbSigningStatus: appointments.enbSigningStatus,
+			})
 			.from(appointments)
 			.innerJoin(sessionRooms, eq(sessionRooms.appointmentId, appointments.id))
 			.where(
@@ -6036,7 +6042,11 @@ export class AppointmentsService {
 					lte(sessionRooms.meetingEndsAt, endBefore)
 				)
 			)
-		const ids = rows.map(r => r.appointmentId)
+		const eligible = rows.filter(row => {
+			if ((row.appointmentPurpose ?? "notarization") === "consultation") return true
+			return row.enbSigningStatus === "completed"
+		})
+		const ids = eligible.map(r => r.appointmentId)
 		if (ids.length === 0) return []
 		const pending = await db
 			.select({ appointmentId: meetingExtensionRequests.appointmentId })
@@ -6098,10 +6108,18 @@ export class AppointmentsService {
 		return complete
 	}
 
-	/** End a meeting whose booked time is up, as the assigned ENP, on the system's behalf. */
+	/**
+	 * End a meeting whose booked time is up, as the assigned ENP, on the system's behalf.
+	 * Consultations always auto-end. Notarization meetings only auto-end once they pass the same
+	 * readiness check as End Session (docs + ENB + sealed PDFs).
+	 */
 	async endMeetingAtTimeLimit(appointmentId: string): Promise<void> {
 		const [row] = await db
-			.select({ enpUserId: appointments.enpUserId, status: appointments.status })
+			.select({
+				enpUserId: appointments.enpUserId,
+				status: appointments.status,
+				appointmentPurpose: appointments.appointmentPurpose,
+			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
@@ -6118,6 +6136,21 @@ export class AppointmentsService {
 			)
 			.limit(1)
 		if (pendingDecision && !(await this.sessionDocumentsNotarized(appointmentId))) return
+
+		const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
+		if (!isConsultation) {
+			try {
+				await this.meetingEnbSigning.assertReadyToEndSession(appointmentId)
+			} catch (error) {
+				this.log.debug(
+					`Time-limit auto-end deferred for ${appointmentId}: ${
+						error instanceof Error ? error.message : String(error)
+					}`
+				)
+				return
+			}
+		}
+
 		const systemCtx: QlegalSessionContext = {
 			userId: row.enpUserId,
 			sessionId: "system:meeting-time-limit",
@@ -9520,6 +9553,27 @@ export class AppointmentsService {
 			if (row.kind !== "commission_hearing") {
 				await this.markQuicksignProjectsCompletedWhenMeetingEnds(id, row.enpUserId)
 				this.populateNotarialRegistryOnMeetingEnd(id, row.enpUserId, now)
+				/**
+				 * Time-limit auto-end (and any unfinished end) must not leave reserved ENB slots on
+				 * "Awaiting notarization session" after the meeting already closed.
+				 */
+				if ((row.appointmentPurpose ?? "notarization") !== "consultation") {
+					const notarized = await this.sessionDocumentsNotarized(id)
+					if (!notarized) {
+						try {
+							await this.registry.recordEndedWithoutNotarizationAct({
+								enpUserId: row.enpUserId,
+								appointmentId: id,
+							})
+						} catch (error) {
+							this.log.warn(
+								`Unfinished-end ENB rewrite failed for ${id}: ${
+									error instanceof Error ? error.message : String(error)
+								}`
+							)
+						}
+					}
+				}
 				/** Child REN meetings roll billing/Qredit up to the parent when all siblings end. */
 				if (!row.parentAppointmentId) {
 					await this.tokens.chargeEnpTokensForCompletedSession(id, preparedCharge)

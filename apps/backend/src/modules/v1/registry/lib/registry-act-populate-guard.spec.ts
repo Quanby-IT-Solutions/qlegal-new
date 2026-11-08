@@ -59,6 +59,23 @@ describe("registryActNeedsMeetingPopulate", () => {
 			})
 		).toBe(false)
 	})
+
+	it("does not keep populating after session ended without notarization", () => {
+		expect(
+			registryActNeedsMeetingPopulate({
+				completionStatus: "incomplete",
+				incompleteReason: "Session ended without notarization",
+				parties: [],
+			})
+		).toBe(false)
+		expect(
+			registryActNeedsMeetingPopulate({
+				completionStatus: "incomplete",
+				incompleteReason: "Session ended without notarization",
+				parties: [{ name: "Ada Principal", role: "Principal" }],
+			})
+		).toBe(false)
+	})
 })
 
 describe("pickQuicksignProjectForRegistryPopulate", () => {
