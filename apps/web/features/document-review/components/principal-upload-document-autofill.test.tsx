@@ -108,6 +108,38 @@ function card(name: string) {
 	return within(screen.getByLabelText(name, { selector: "div" }))
 }
 
+function isUploadDocumentVisible(name: string): boolean {
+	const node = screen.queryByLabelText(name, { selector: "div" })
+	if (!node) return false
+	return node.closest("[aria-hidden='true']") === null
+}
+
+async function showDocument(user: ReturnType<typeof userEvent.setup>, name: string) {
+	if (isUploadDocumentVisible(name)) return
+	// Rewind to the first page, then step forward until the card is visible.
+	for (let attempt = 0; attempt < 12; attempt++) {
+		const previous = screen.queryByRole("button", { name: "Show previous document" })
+		if (!(previous instanceof HTMLButtonElement) || previous.disabled) break
+		await user.click(previous)
+	}
+	for (let attempt = 0; attempt < 12; attempt++) {
+		if (isUploadDocumentVisible(name)) return
+		const next = screen.queryByRole("button", { name: "Show next document" })
+		if (!(next instanceof HTMLButtonElement) || next.disabled) break
+		await user.click(next)
+	}
+	expect(isUploadDocumentVisible(name)).toBe(true)
+}
+
+async function onDocument(
+	user: ReturnType<typeof userEvent.setup>,
+	name: string,
+	run: (scope: ReturnType<typeof within>) => void | Promise<void>
+) {
+	await showDocument(user, name)
+	await run(card(name))
+}
+
 function purposeInput(scope: ReturnType<typeof within>) {
 	return scope.getByLabelText("Purpose of notarization or notarial request")
 }
@@ -226,41 +258,54 @@ describe("Principal upload autofill (QUA-380)", () => {
 		const user = userEvent.setup()
 		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await reachDocumentDetails(container, ["one.pdf", "two.pdf"])
-		const one = card("one.pdf")
-		const two = card("two.pdf")
-		setPurpose(one, "Bank requirement")
-		await chooseDocumentType(user, one, "Deed of Absolute Sale")
+		expect(screen.getByText("Document 1 of 2")).toBeInTheDocument()
+		await onDocument(user, "one.pdf", async one => {
+			setPurpose(one, "Bank requirement")
+			await chooseDocumentType(user, one, "Deed of Absolute Sale")
+		})
 
 		await user.click(autofillCheckbox())
 		expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
 		expect(autofillCheckbox()).toBeChecked()
-		expect(purposeInput(two)).toHaveValue("Bank requirement")
-		expect(two.getByRole("combobox", { name: "Document type" })).toHaveTextContent(
-			"Deed of Absolute Sale"
-		)
-		expect(purposeInput(one)).toHaveValue("Bank requirement")
-
-		setPurpose(two, "Dest only")
-		expect(purposeInput(one)).toHaveValue("Bank requirement")
-		setPurpose(one, "Source only")
-		expect(purposeInput(two)).toHaveValue("Dest only")
+		await onDocument(user, "two.pdf", two => {
+			expect(purposeInput(two)).toHaveValue("Bank requirement")
+			expect(two.getByRole("combobox", { name: "Document type" })).toHaveTextContent(
+				"Deed of Absolute Sale"
+			)
+			setPurpose(two, "Dest only")
+		})
+		await onDocument(user, "one.pdf", one => {
+			expect(purposeInput(one)).toHaveValue("Bank requirement")
+			setPurpose(one, "Source only")
+		})
+		await onDocument(user, "two.pdf", two => {
+			expect(purposeInput(two)).toHaveValue("Dest only")
+		})
 
 		await user.click(autofillCheckbox())
 		expect(autofillCheckbox()).not.toBeChecked()
-		expect(purposeInput(two)).toHaveValue("Dest only")
-		setPurpose(one, "After uncheck")
-		expect(purposeInput(two)).toHaveValue("Dest only")
+		await onDocument(user, "two.pdf", two => {
+			expect(purposeInput(two)).toHaveValue("Dest only")
+		})
+		await onDocument(user, "one.pdf", one => {
+			setPurpose(one, "After uncheck")
+		})
+		await onDocument(user, "two.pdf", two => {
+			expect(purposeInput(two)).toHaveValue("Dest only")
+		})
 	}, 60_000)
 
 	it("lists a differing acknowledgment and leaves every field unchanged on cancel and escape", async () => {
 		const user = userEvent.setup()
 		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await reachDocumentDetails(container, ["one.pdf", "two.pdf"])
-		const one = card("one.pdf")
-		const two = card("two.pdf")
-		setPurpose(two, "Keep me")
-		await chooseNotarialAct(user, one, "Jurat")
-		setPurpose(one, "Court")
+		await onDocument(user, "two.pdf", two => {
+			setPurpose(two, "Keep me")
+		})
+		await onDocument(user, "one.pdf", async one => {
+			await chooseNotarialAct(user, one, "Jurat")
+			setPurpose(one, "Court")
+		})
 
 		await user.click(autofillCheckbox())
 		const dialog = await screen.findByRole("alertdialog")
@@ -270,73 +315,112 @@ describe("Principal upload autofill (QUA-380)", () => {
 		await user.click(within(dialog).getByRole("button", { name: "Cancel" }))
 		expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
 		expect(autofillCheckbox()).not.toBeChecked()
-		expect(purposeInput(two)).toHaveValue("Keep me")
-		expect(two.getByRole("combobox", { name: "Notarial act" })).toHaveTextContent("Acknowledgment")
+		await onDocument(user, "two.pdf", two => {
+			expect(purposeInput(two)).toHaveValue("Keep me")
+			expect(two.getByRole("combobox", { name: "Notarial act" })).toHaveTextContent(
+				"Acknowledgment"
+			)
+		})
 
 		await user.click(autofillCheckbox())
 		expect(await screen.findByRole("alertdialog")).toBeInTheDocument()
 		await user.keyboard("{Escape}")
 		await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument())
 		expect(autofillCheckbox()).not.toBeChecked()
-		expect(purposeInput(two)).toHaveValue("Keep me")
-		expect(two.getByRole("combobox", { name: "Notarial act" })).toHaveTextContent("Acknowledgment")
+		await onDocument(user, "two.pdf", two => {
+			expect(purposeInput(two)).toHaveValue("Keep me")
+			expect(two.getByRole("combobox", { name: "Notarial act" })).toHaveTextContent(
+				"Acknowledgment"
+			)
+		})
 	}, 60_000)
 
 	it("drops the overwrite preview when details change and does not apply the old plan", async () => {
 		const user = userEvent.setup()
 		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await reachDocumentDetails(container, ["one.pdf", "two.pdf"])
-		const one = card("one.pdf")
-		const two = card("two.pdf")
-		setPurpose(one, "Court")
-		setPurpose(two, "Keep me")
+		await onDocument(user, "one.pdf", one => {
+			setPurpose(one, "Court")
+		})
+		await onDocument(user, "two.pdf", two => {
+			setPurpose(two, "Keep me")
+		})
+		await showDocument(user, "one.pdf")
 		await user.click(autofillCheckbox())
 		expect(await screen.findByRole("alertdialog")).toBeInTheDocument()
 
-		setPurpose(one, "Changed after")
+		setPurpose(card("one.pdf"), "Changed after")
 		await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument())
 		expect(autofillCheckbox()).not.toBeChecked()
-		expect(purposeInput(two)).toHaveValue("Keep me")
-		expect(purposeInput(one)).toHaveValue("Changed after")
+		await onDocument(user, "two.pdf", two => {
+			expect(purposeInput(two)).toHaveValue("Keep me")
+		})
+		await onDocument(user, "one.pdf", one => {
+			expect(purposeInput(one)).toHaveValue("Changed after")
+		})
 	}, 60_000)
 
 	it("gives a file added while checked the first document's latest details only", async () => {
 		const user = userEvent.setup()
 		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await reachDocumentDetails(container, ["one.pdf", "two.pdf"])
-		setPurpose(card("one.pdf"), "Snapshot")
-		setPurpose(card("two.pdf"), "Other purpose")
+		await onDocument(user, "one.pdf", one => {
+			setPurpose(one, "Snapshot")
+		})
+		await onDocument(user, "two.pdf", two => {
+			setPurpose(two, "Other purpose")
+		})
 		await user.click(autofillCheckbox())
 		await user.click(
 			within(await screen.findByRole("alertdialog")).getByRole("button", {
 				name: "Autofill and overwrite",
 			})
 		)
-		expect(purposeInput(card("two.pdf"))).toHaveValue("Snapshot")
-		setPurpose(card("one.pdf"), "Latest")
-		expect(purposeInput(card("two.pdf"))).toHaveValue("Snapshot")
+		await onDocument(user, "two.pdf", two => {
+			expect(purposeInput(two)).toHaveValue("Snapshot")
+		})
+		await onDocument(user, "one.pdf", one => {
+			setPurpose(one, "Latest")
+		})
+		await onDocument(user, "two.pdf", two => {
+			expect(purposeInput(two)).toHaveValue("Snapshot")
+		})
 
 		await backAndAdd(container, "three.pdf")
 		expect(autofillCheckbox()).toBeChecked()
-		expect(purposeInput(card("two.pdf"))).toHaveValue("Snapshot")
-		expect(purposeInput(card("three.pdf"))).toHaveValue("Latest")
-		expect(purposeInput(card("one.pdf"))).toHaveValue("Latest")
+		await onDocument(user, "two.pdf", two => {
+			expect(purposeInput(two)).toHaveValue("Snapshot")
+		})
+		await onDocument(user, "three.pdf", three => {
+			expect(purposeInput(three)).toHaveValue("Latest")
+		})
+		await onDocument(user, "one.pdf", one => {
+			expect(purposeInput(one)).toHaveValue("Latest")
+		})
 	}, 60_000)
 
 	it("does not rewrite an existing file when the first file is removed, and new files follow the new first file", async () => {
 		const user = userEvent.setup()
 		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await reachDocumentDetails(container, ["one.pdf", "two.pdf"])
-		setPurpose(card("one.pdf"), "Alpha")
-		setPurpose(card("two.pdf"), "Beta")
+		await onDocument(user, "one.pdf", one => {
+			setPurpose(one, "Alpha")
+		})
+		await onDocument(user, "two.pdf", two => {
+			setPurpose(two, "Beta")
+		})
 		await user.click(autofillCheckbox())
 		await user.click(
 			within(await screen.findByRole("alertdialog")).getByRole("button", {
 				name: "Autofill and overwrite",
 			})
 		)
-		setPurpose(card("one.pdf"), "Gamma")
-		expect(purposeInput(card("two.pdf"))).toHaveValue("Alpha")
+		await onDocument(user, "one.pdf", one => {
+			setPurpose(one, "Gamma")
+		})
+		await onDocument(user, "two.pdf", two => {
+			expect(purposeInput(two)).toHaveValue("Alpha")
+		})
 
 		fireEvent.click(screen.getByRole("button", { name: "Back to upload" }))
 		fireEvent.click(screen.getByRole("button", { name: "Remove one.pdf" }))
@@ -345,41 +429,52 @@ describe("Principal upload autofill (QUA-380)", () => {
 		fireEvent.click(continueButton)
 		await screen.findByRole("heading", { name: "Document details" })
 
-		expect(screen.queryByLabelText("one.pdf", { selector: "div" })).not.toBeInTheDocument()
 		expect(autofillCheckbox()).toBeChecked()
-		expect(purposeInput(card("two.pdf"))).toHaveValue("Alpha")
-		expect(purposeInput(card("three.pdf"))).toHaveValue("Alpha")
+		await onDocument(user, "two.pdf", two => {
+			expect(purposeInput(two)).toHaveValue("Alpha")
+		})
+		await onDocument(user, "three.pdf", three => {
+			expect(purposeInput(three)).toHaveValue("Alpha")
+		})
 	}, 60_000)
 
 	it("keeps each Copy Request form on its own file", async () => {
 		const user = userEvent.setup()
 		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await reachDocumentDetails(container, ["one.pdf", "two.pdf"])
-		const one = card("one.pdf")
-		const two = card("two.pdf")
-		for (const scope of [one, two]) {
-			fireEvent.click(
-				within(scope.getByRole("radiogroup", { name: "Notarial act or request" })).getByRole(
-					"radio",
-					{ name: /Notarial Request/ }
+		for (const name of ["one.pdf", "two.pdf"] as const) {
+			await onDocument(user, name, scope => {
+				fireEvent.click(
+					within(scope.getByRole("radiogroup", { name: "Notarial act or request" })).getByRole(
+						"radio",
+						{ name: /Notarial Request/ }
+					)
 				)
-			)
+			})
 		}
 
-		await user.click(two.getByRole("button", { name: "Fill out Form" }))
+		await onDocument(user, "two.pdf", async two => {
+			await user.click(two.getByRole("button", { name: "Fill out Form" }))
+		})
 		fireEvent.change(screen.getByLabelText("Name of Requesting Party"), {
 			target: { value: "Dest Party Only" },
 		})
 		await closeCopyRequestForm(user)
 
-		await user.click(one.getByRole("button", { name: "Fill out Form" }))
+		await onDocument(user, "one.pdf", async one => {
+			await user.click(one.getByRole("button", { name: "Fill out Form" }))
+		})
 		fireEvent.change(screen.getByLabelText("Name of Requesting Party"), {
 			target: { value: "Source Party" },
 		})
 		await closeCopyRequestForm(user)
 
-		setPurpose(one, "Bank requirement")
-		setPurpose(two, "Keep me")
+		await onDocument(user, "one.pdf", one => {
+			setPurpose(one, "Bank requirement")
+		})
+		await onDocument(user, "two.pdf", two => {
+			setPurpose(two, "Keep me")
+		})
 		await user.click(autofillCheckbox())
 		await user.click(
 			within(await screen.findByRole("alertdialog")).getByRole("button", {
@@ -387,28 +482,34 @@ describe("Principal upload autofill (QUA-380)", () => {
 			})
 		)
 
-		await user.click(card("two.pdf").getByRole("button", { name: "Fill out Form" }))
-		expect(screen.getByLabelText("Name of Requesting Party")).toHaveValue("Dest Party Only")
+		await onDocument(user, "two.pdf", async two => {
+			await user.click(two.getByRole("button", { name: "Fill out Form" }))
+		})
+		expect(await screen.findByLabelText("Name of Requesting Party")).toHaveValue("Dest Party Only")
 		await closeCopyRequestForm(user)
-		await user.click(card("one.pdf").getByRole("button", { name: "Fill out Form" }))
-		expect(screen.getByLabelText("Name of Requesting Party")).toHaveValue("Source Party")
+		await onDocument(user, "one.pdf", async one => {
+			await user.click(one.getByRole("button", { name: "Fill out Form" }))
+		})
+		expect(await screen.findByLabelText("Name of Requesting Party")).toHaveValue("Source Party")
 	}, 60_000)
 
 	it("forces unsigned on a copied jurat type and leaves the signer's identity in place", async () => {
 		const user = userEvent.setup()
 		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await reachDocumentDetails(container, ["one.pdf", "two.pdf"])
-		const one = card("one.pdf")
-		const two = card("two.pdf")
-		signAsUploader(one, "to_sign")
-		await chooseDocumentType(user, one, "Affidavit of Loss")
-		setPurpose(one, "Court")
-		await chooseDocumentType(user, two, "Deed of Absolute Sale")
-		setPurpose(two, "Sale")
-		signAsUploader(two, "pre_signed")
-		expect(
-			within(two.getByRole("group", { name: "Your details" })).getByLabelText("Place signed")
-		).toHaveValue("Quezon City")
+		await onDocument(user, "one.pdf", async one => {
+			signAsUploader(one, "to_sign")
+			await chooseDocumentType(user, one, "Affidavit of Loss")
+			setPurpose(one, "Court")
+		})
+		await onDocument(user, "two.pdf", async two => {
+			await chooseDocumentType(user, two, "Deed of Absolute Sale")
+			setPurpose(two, "Sale")
+			signAsUploader(two, "pre_signed")
+			expect(
+				within(two.getByRole("group", { name: "Your details" })).getByLabelText("Place signed")
+			).toHaveValue("Quezon City")
+		})
 
 		await user.click(autofillCheckbox())
 		await user.click(
@@ -416,6 +517,7 @@ describe("Principal upload autofill (QUA-380)", () => {
 				name: "Autofill and overwrite",
 			})
 		)
+		await showDocument(user, "two.pdf")
 		await waitFor(() =>
 			expect(
 				within(card("two.pdf").getByRole("group", { name: "Your details" })).queryByLabelText(
@@ -449,26 +551,28 @@ describe("Principal upload autofill (QUA-380)", () => {
 		const user = userEvent.setup()
 		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await reachDocumentDetails(container, ["one.pdf", "two.pdf"])
-		const one = card("one.pdf")
-		const two = card("two.pdf")
-		await chooseDocumentType(user, one, "Deed of Absolute Sale")
-		setPurpose(one, "Bank requirement")
-		signAsUploader(one, "to_sign")
-		await chooseDocumentType(user, two, "Special Power of Attorney")
-		setPurpose(two, "Representation")
-		pick(two, "Who signs this document?", "Me and others (multiple parties)")
-		pick(two, "How will you meet the notary?", "In person (IEN)")
-		const you = within(two.getByRole("group", { name: "Your details" }))
-		pick(you, "Who are you signing for?", "Myself (individual)")
-		pick(you, "Have you already signed this document?", "Yes, already signed (pre-signed)")
-		fireEvent.change(you.getByLabelText("Date signed"), { target: { value: "2026-10-30" } })
-		fireEvent.change(you.getByLabelText("Place signed"), { target: { value: "Quezon City" } })
-		const signer = within(two.getByRole("group", { name: "Signer 2" }))
-		fireEvent.change(signer.getByLabelText("First name"), { target: { value: "Maria" } })
-		fireEvent.change(signer.getByLabelText("Last name"), { target: { value: "Clara" } })
-		fireEvent.change(signer.getByLabelText("Email"), { target: { value: "maria@example.com" } })
-		pick(signer, "What is this person's role?", "Witness")
-		pick(signer, "Has this person already signed the document?", "No, not yet (for signature)")
+		await onDocument(user, "one.pdf", async one => {
+			await chooseDocumentType(user, one, "Deed of Absolute Sale")
+			setPurpose(one, "Bank requirement")
+			signAsUploader(one, "to_sign")
+		})
+		await onDocument(user, "two.pdf", async two => {
+			await chooseDocumentType(user, two, "Special Power of Attorney")
+			setPurpose(two, "Representation")
+			pick(two, "Who signs this document?", "Me and others (multiple parties)")
+			pick(two, "How will you meet the notary?", "In person (IEN)")
+			const you = within(two.getByRole("group", { name: "Your details" }))
+			pick(you, "Who are you signing for?", "Myself (individual)")
+			pick(you, "Have you already signed this document?", "Yes, already signed (pre-signed)")
+			fireEvent.change(you.getByLabelText("Date signed"), { target: { value: "2026-10-30" } })
+			fireEvent.change(you.getByLabelText("Place signed"), { target: { value: "Quezon City" } })
+			const signer = within(two.getByRole("group", { name: "Signer 2" }))
+			fireEvent.change(signer.getByLabelText("First name"), { target: { value: "Maria" } })
+			fireEvent.change(signer.getByLabelText("Last name"), { target: { value: "Clara" } })
+			fireEvent.change(signer.getByLabelText("Email"), { target: { value: "maria@example.com" } })
+			pick(signer, "What is this person's role?", "Witness")
+			pick(signer, "Has this person already signed the document?", "No, not yet (for signature)")
+		})
 
 		await user.click(autofillCheckbox())
 		await user.click(
@@ -476,15 +580,23 @@ describe("Principal upload autofill (QUA-380)", () => {
 				name: "Autofill and overwrite",
 			})
 		)
-		expect(two.getByRole("combobox", { name: "Document type" })).toHaveTextContent(
-			"Deed of Absolute Sale"
-		)
-		expect(you.getByLabelText("Place signed")).toHaveValue("Quezon City")
-		expect(signer.getByLabelText("Email")).toHaveValue("maria@example.com")
-
-		await chooseDocumentType(user, two, "Special Power of Attorney")
-		setPurpose(two, "Dest only")
-		setPurpose(one, "Source only")
+		await onDocument(user, "two.pdf", async two => {
+			expect(two.getByRole("combobox", { name: "Document type" })).toHaveTextContent(
+				"Deed of Absolute Sale"
+			)
+			expect(
+				within(two.getByRole("group", { name: "Your details" })).getByLabelText("Place signed")
+			).toHaveValue("Quezon City")
+			expect(
+				within(two.getByRole("group", { name: "Signer 2" })).getByLabelText("Email")
+			).toHaveValue("maria@example.com")
+			await chooseDocumentType(user, two, "Special Power of Attorney")
+			setPurpose(two, "Dest only")
+		})
+		await onDocument(user, "one.pdf", one => {
+			setPurpose(one, "Source only")
+		})
+		await showDocument(user, "two.pdf")
 		setAppointment()
 		await user.click(screen.getByRole("button", { name: "Submit request" }))
 		await waitFor(() => expect(createRequest).toHaveBeenCalledTimes(1))
@@ -521,16 +633,18 @@ describe("Principal upload autofill (QUA-380)", () => {
 		const user = userEvent.setup()
 		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await reachDocumentDetails(container, ["one.pdf", "two.pdf"])
-		const one = card("one.pdf")
-		const two = card("two.pdf")
-		setPurpose(one, "Bank requirement")
-		await chooseDocumentType(user, one, "Other")
-		fireEvent.change(one.getByLabelText("Document type name"), { target: { value: "MOA" } })
-		setPurpose(two, "Sale")
-		await chooseDocumentType(user, two, "Other")
-		fireEvent.change(two.getByLabelText("Document type name"), { target: { value: "SPA" } })
-		signAsUploader(one, "to_sign")
-		signAsUploader(two, "to_sign")
+		await onDocument(user, "one.pdf", async one => {
+			setPurpose(one, "Bank requirement")
+			await chooseDocumentType(user, one, "Other")
+			fireEvent.change(one.getByLabelText("Document type name"), { target: { value: "MOA" } })
+			signAsUploader(one, "to_sign")
+		})
+		await onDocument(user, "two.pdf", async two => {
+			setPurpose(two, "Sale")
+			await chooseDocumentType(user, two, "Other")
+			fireEvent.change(two.getByLabelText("Document type name"), { target: { value: "SPA" } })
+			signAsUploader(two, "to_sign")
+		})
 
 		await user.click(autofillCheckbox())
 		await user.click(
@@ -538,8 +652,10 @@ describe("Principal upload autofill (QUA-380)", () => {
 				name: "Autofill and overwrite",
 			})
 		)
-		expect(two.getByLabelText("Document type name")).toHaveValue("MOA")
-		fireEvent.change(two.getByLabelText("Document type name"), { target: { value: "" } })
+		await onDocument(user, "two.pdf", two => {
+			expect(two.getByLabelText("Document type name")).toHaveValue("MOA")
+			fireEvent.change(two.getByLabelText("Document type name"), { target: { value: "" } })
+		})
 		setAppointment()
 		await user.click(screen.getByRole("button", { name: "Submit request" }))
 		expect(await screen.findByText("two.pdf: This field is required.")).toBeInTheDocument()

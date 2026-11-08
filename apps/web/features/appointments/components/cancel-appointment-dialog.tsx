@@ -29,6 +29,8 @@ import {
 } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
 
+import { REN_IN_SESSION_CANCEL_FEE_NOTICE } from "../lib/ren-in-session-cancel"
+
 export type CancelReasonPayload = {
 	reason: string
 	reasonCode: string
@@ -42,6 +44,11 @@ interface CancelAppointmentDialogProps {
 	isPending?: boolean
 	/** Acting party — drives Conflict of Time / Schedule copy. */
 	actor?: "client" | "enp"
+	/**
+	 * Live REN/hybrid cancel: state platform fees are non-refundable and that a new
+	 * schedule/reschedule with the ENP remains available.
+	 */
+	inSessionRen?: boolean
 	/** @deprecated Fees removed; kept for call-site compat. */
 	isFirstFreeCancellation?: boolean
 	/** @deprecated Fees removed; kept for call-site compat. */
@@ -62,6 +69,7 @@ export function CancelAppointmentDialog({
 	onConfirm,
 	isPending = false,
 	actor = "client",
+	inSessionRen = false,
 	creditToTokenPhp = 0,
 }: CancelAppointmentDialogProps) {
 	const [selectedReason, setSelectedReason] = useState("")
@@ -108,19 +116,24 @@ export function CancelAppointmentDialog({
 		>
 			<AlertDialogContent>
 				<AlertDialogHeader>
-					<AlertDialogTitle>Confirm cancellation</AlertDialogTitle>
+					<AlertDialogTitle>
+						{inSessionRen ? "Cancel ongoing session" : "Confirm cancellation"}
+					</AlertDialogTitle>
 					<AlertDialogDescription>
 						{appointmentTitle ? (
 							<>
 								You are about to cancel <strong>{appointmentTitle}</strong>. Choose a reason to
 								continue.
 							</>
+						) : inSessionRen ? (
+							"You are about to cancel this live session. Choose a reason to continue."
 						) : (
 							"You are about to cancel this appointment. Choose a reason to continue."
 						)}
 					</AlertDialogDescription>
 				</AlertDialogHeader>
 				<div className="text-muted-foreground space-y-2 text-sm">
+					{inSessionRen ? <div>{REN_IN_SESSION_CANCEL_FEE_NOTICE}</div> : null}
 					{creditToTokenPhp > 0 ? (
 						<div>
 							Your online payment of <strong>₱{creditToTokenPhp.toLocaleString("en-PH")}</strong>{" "}

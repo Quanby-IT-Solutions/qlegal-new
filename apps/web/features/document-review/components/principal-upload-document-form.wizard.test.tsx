@@ -181,16 +181,39 @@ function card(name: string) {
 	return within(screen.getByLabelText(name, { selector: "div" }))
 }
 
-async function fillDocumentInfo(user: ReturnType<typeof userEvent.setup>, index = 0) {
-	fireEvent.change(
-		screen.getAllByLabelText("Purpose of notarization or notarial request")[index]!,
-		{
-			target: { value: "Bank requirement" },
-		}
-	)
-	await user.click(screen.getAllByRole("combobox", { name: "Document type" })[index]!)
+function isUploadDocumentVisible(name: string): boolean {
+	const node = screen.queryByLabelText(name, { selector: "div" })
+	if (!node) return false
+	return node.closest("[aria-hidden='true']") === null
+}
+
+async function showDocument(user: ReturnType<typeof userEvent.setup>, name: string) {
+	if (isUploadDocumentVisible(name)) return
+	// Rewind to the first page, then step forward until the card is visible.
+	for (let attempt = 0; attempt < 12; attempt++) {
+		const previous = screen.queryByRole("button", { name: "Show previous document" })
+		if (!(previous instanceof HTMLButtonElement) || previous.disabled) break
+		await user.click(previous)
+	}
+	for (let attempt = 0; attempt < 12; attempt++) {
+		if (isUploadDocumentVisible(name)) return
+		const next = screen.queryByRole("button", { name: "Show next document" })
+		if (!(next instanceof HTMLButtonElement) || next.disabled) break
+		await user.click(next)
+	}
+	expect(isUploadDocumentVisible(name)).toBe(true)
+}
+
+async function fillDocumentInfo(
+	user: ReturnType<typeof userEvent.setup>,
+	scope: ReturnType<typeof within> = within(document.body)
+) {
+	fireEvent.change(scope.getByLabelText("Purpose of notarization or notarial request"), {
+		target: { value: "Bank requirement" },
+	})
+	await user.click(scope.getByRole("combobox", { name: "Document type" }))
 	await user.click(await screen.findByRole("option", { name: "Other" }))
-	fireEvent.change(screen.getAllByLabelText("Document type name")[index]!, {
+	fireEvent.change(scope.getByLabelText("Document type name"), {
 		target: { value: "Deed of Sale" },
 	})
 }
@@ -412,36 +435,38 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		const user = userEvent.setup()
 		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await reachDocumentDetails(container, ["one.pdf", "two.pdf"])
-		const one = card("one.pdf")
-		const two = card("two.pdf")
+		expect(screen.getByText("Document 1 of 2")).toBeInTheDocument()
+		expect(isUploadDocumentVisible("one.pdf")).toBe(true)
+		expect(isUploadDocumentVisible("two.pdf")).toBe(false)
 
-		pick(one, "Who signs this document?", "Only me (single party)")
-		pick(one, "How will you meet the notary?", "Online (REN)")
-		expect(two.queryByRole("group", { name: "Your details" })).not.toBeInTheDocument()
-		pick(two, "Who signs this document?", "Only me (single party)")
-		pick(two, "How will you meet the notary?", "In person (IEN)")
-		expect(
-			within(one.getByRole("radiogroup", { name: "How will you meet the notary?" })).getByRole(
-				"radio",
-				{
-					name: "Online (REN)",
-				}
-			)
-		).toHaveAttribute("aria-checked", "true")
-
-		const youOne = within(one.getByRole("group", { name: "Your details" }))
+		await showDocument(user, "one.pdf")
+		pick(card("one.pdf"), "Who signs this document?", "Only me (single party)")
+		pick(card("one.pdf"), "How will you meet the notary?", "Online (REN)")
+		const youOne = within(card("one.pdf").getByRole("group", { name: "Your details" }))
 		expect(
 			youOne.queryByRole("radiogroup", { name: "Who are you signing for?" })
 		).not.toBeInTheDocument()
 		expect(youOne.getByText("Myself (individual, locked)")).toBeInTheDocument()
 		pick(youOne, "Have you already signed this document?", "No, not yet (for signature)")
-		const youTwo = within(two.getByRole("group", { name: "Your details" }))
+		await fillDocumentInfo(user, card("one.pdf"))
+
+		await showDocument(user, "two.pdf")
+		pick(card("two.pdf"), "Who signs this document?", "Only me (single party)")
+		pick(card("two.pdf"), "How will you meet the notary?", "In person (IEN)")
+		const youTwo = within(card("two.pdf").getByRole("group", { name: "Your details" }))
 		pick(youTwo, "Who are you signing for?", "Someone else (representative)")
 		pick(youTwo, "Have you already signed this document?", "No, not yet (for signature)")
-		await fillDocumentInfo(user, 0)
-		await fillDocumentInfo(user, 1)
-		setAppointment()
+		await fillDocumentInfo(user, card("two.pdf"))
 
+		await showDocument(user, "one.pdf")
+		expect(
+			within(
+				card("one.pdf").getByRole("radiogroup", { name: "How will you meet the notary?" })
+			).getByRole("radio", { name: "Online (REN)" })
+		).toHaveAttribute("aria-checked", "true")
+
+		await showDocument(user, "two.pdf")
+		setAppointment()
 		await user.click(screen.getByRole("button", { name: "Submit request" }))
 		await waitFor(() => expect(createRequest).toHaveBeenCalledTimes(1))
 		const payload = sentPayload()
@@ -464,20 +489,6 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		const user = userEvent.setup()
 		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await reachDocumentDetails(container, ["one.pdf", "two.pdf"])
-		const one = card("one.pdf")
-		const two = card("two.pdf")
-		pick(one, "Who signs this document?", "Me and others (multiple parties)")
-		pick(two, "Who signs this document?", "Me and others (multiple parties)")
-		pick(one, "How will you meet the notary?", "Online (REN)")
-		pick(two, "How will you meet the notary?", "In person (IEN)")
-
-		// The uploader is pre-filled on both documents.
-		for (const scope of [one, two]) {
-			const you = within(scope.getByRole("group", { name: "Your details" }))
-			expect(you.getByLabelText("Name")).toHaveValue("Ana Cruz")
-			if (scope === two) pick(you, "Who are you signing for?", "Myself (individual)")
-			pick(you, "Have you already signed this document?", "No, not yet (for signature)")
-		}
 
 		function fillSigner(
 			scope: ReturnType<typeof within>,
@@ -494,26 +505,39 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 			pick(signer, "Has this person already signed the document?", "No, not yet (for signature)")
 		}
 
-		fillSigner(one, "Signer 2", "Ben", "Reyes", "ben@example.com")
-		// Adding signers on doc two leaves doc one alone.
-		await user.click(two.getByRole("button", { name: "Add another signer" }))
-		await user.click(two.getByRole("button", { name: "Add another signer" }))
-		expect(two.getAllByRole("group")).toHaveLength(4)
-		expect(one.getAllByRole("group")).toHaveLength(2)
-		fillSigner(two, "Signer 2", "Carla", "Santos", "carla@example.com")
-		fillSigner(two, "Signer 3", "Dan", "Lim", "dan@example.com")
-		fillSigner(two, "Signer 4", "Eva", "Tan", "eva@example.com")
+		await showDocument(user, "one.pdf")
+		pick(card("one.pdf"), "Who signs this document?", "Me and others (multiple parties)")
+		pick(card("one.pdf"), "How will you meet the notary?", "Online (REN)")
+		const youOne = within(card("one.pdf").getByRole("group", { name: "Your details" }))
+		expect(youOne.getByLabelText("Name")).toHaveValue("Ana Cruz")
+		pick(youOne, "Have you already signed this document?", "No, not yet (for signature)")
+		fillSigner(card("one.pdf"), "Signer 2", "Ben", "Reyes", "ben@example.com")
+		await fillDocumentInfo(user, card("one.pdf"))
 
-		// Removing a signer on doc two leaves doc one alone.
-		await user.click(two.getByRole("button", { name: "Remove signer 4" }))
-		expect(two.getAllByRole("group")).toHaveLength(3)
-		expect(one.getAllByRole("group")).toHaveLength(2)
+		await showDocument(user, "two.pdf")
+		pick(card("two.pdf"), "Who signs this document?", "Me and others (multiple parties)")
+		pick(card("two.pdf"), "How will you meet the notary?", "In person (IEN)")
+		const youTwo = within(card("two.pdf").getByRole("group", { name: "Your details" }))
+		expect(youTwo.getByLabelText("Name")).toHaveValue("Ana Cruz")
+		pick(youTwo, "Who are you signing for?", "Myself (individual)")
+		pick(youTwo, "Have you already signed this document?", "No, not yet (for signature)")
+		await user.click(card("two.pdf").getByRole("button", { name: "Add another signer" }))
+		await user.click(card("two.pdf").getByRole("button", { name: "Add another signer" }))
+		expect(card("two.pdf").getAllByRole("group")).toHaveLength(4)
+		fillSigner(card("two.pdf"), "Signer 2", "Carla", "Santos", "carla@example.com")
+		fillSigner(card("two.pdf"), "Signer 3", "Dan", "Lim", "dan@example.com")
+		fillSigner(card("two.pdf"), "Signer 4", "Eva", "Tan", "eva@example.com")
+		await user.click(card("two.pdf").getByRole("button", { name: "Remove signer 4" }))
+		expect(card("two.pdf").getAllByRole("group")).toHaveLength(3)
+		await fillDocumentInfo(user, card("two.pdf"))
+
+		await showDocument(user, "one.pdf")
+		expect(card("one.pdf").getAllByRole("group")).toHaveLength(2)
 		expect(
-			within(one.getByRole("group", { name: "Signer 2" })).getByLabelText("First name")
+			within(card("one.pdf").getByRole("group", { name: "Signer 2" })).getByLabelText("First name")
 		).toHaveValue("Ben")
 
-		await fillDocumentInfo(user, 0)
-		await fillDocumentInfo(user, 1)
+		await showDocument(user, "two.pdf")
 		setAppointment()
 		await user.click(screen.getByRole("button", { name: "Submit request" }))
 		await waitFor(() => expect(createRequest).toHaveBeenCalledTimes(1))
@@ -538,9 +562,14 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		const user = userEvent.setup()
 		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await reachDocumentDetails(container, ["a.pdf", "b.pdf"])
-		const purposes = screen.getAllByLabelText("Purpose of notarization or notarial request")
-		fireEvent.change(purposes[0]!, { target: { value: "Purpose A" } })
-		fireEvent.change(purposes[1]!, { target: { value: "Purpose B" } })
+		await showDocument(user, "a.pdf")
+		fireEvent.change(card("a.pdf").getByLabelText("Purpose of notarization or notarial request"), {
+			target: { value: "Purpose A" },
+		})
+		await showDocument(user, "b.pdf")
+		fireEvent.change(card("b.pdf").getByLabelText("Purpose of notarization or notarial request"), {
+			target: { value: "Purpose B" },
+		})
 		pick(card("b.pdf"), "Who signs this document?", "Me and others (multiple parties)")
 
 		await user.click(screen.getByRole("button", { name: "Back to upload" }))
@@ -558,10 +587,10 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		await user.click(continueButton)
 		await screen.findByRole("heading", { name: "Document details" }, { timeout: 10000 })
 
-		const after = screen.getAllByLabelText(
-			"Purpose of notarization or notarial request"
-		) as HTMLInputElement[]
-		expect(after.map(el => el.value)).toEqual(["Purpose B"])
+		expect(screen.queryByText("Document 1 of 2")).not.toBeInTheDocument()
+		expect(card("b.pdf").getByLabelText("Purpose of notarization or notarial request")).toHaveValue(
+			"Purpose B"
+		)
 		expect(
 			within(card("b.pdf").getByRole("radiogroup", { name: "Who signs this document?" })).getByRole(
 				"radio",

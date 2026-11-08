@@ -2323,6 +2323,49 @@ export class AppointmentsService {
 		}
 	}
 
+	/** QChat notice to the principal when their lawyer cancels a consultation booking. */
+	private async notifyConsultationCancelledByEnp(args: {
+		enpUserId: string
+		clientUserId: string | null
+		appointmentId: string
+		title: string
+		scheduledAt: Date
+		reason: string
+		enpName?: string | null
+	}): Promise<void> {
+		if (!args.clientUserId || args.clientUserId === args.enpUserId) return
+		const scheduleLabel = formatIenScheduleLabel(args.scheduledAt.toISOString())
+		const notary = args.enpName?.trim() || "Your lawyer"
+		const content = [
+			"Consultation cancelled",
+			`Appointment: ${args.title}`,
+			"",
+			scheduleLabel ? `Scheduled time: ${scheduleLabel}` : null,
+			`${notary} cancelled this consultation booking.`,
+			args.reason ? `Reason: ${args.reason}` : null,
+			"",
+			"Open Transactions to review this booking or book another consultation.",
+		]
+			.filter((line): line is string => line !== null)
+			.join("\n")
+		try {
+			const sent = await this.messages.sendDirectTextMessage({
+				senderUserId: args.enpUserId,
+				recipientUserId: args.clientUserId,
+				content,
+			})
+			if (!sent) {
+				this.log.warn(
+					`Consultation cancel DM not delivered appointment=…${args.appointmentId.slice(-8)}`
+				)
+			}
+		} catch (error) {
+			this.log.warn(
+				`Failed consultation cancel DM: ${error instanceof Error ? error.message : String(error)}`
+			)
+		}
+	}
+
 	private async notifyRenSignerScheduleChanges(args: {
 		enpUserId: string
 		clientUserId: string
@@ -4906,6 +4949,7 @@ export class AppointmentsService {
 				appointmentUrl: `${publicAppUrl()}/appointments/${encodeURIComponent(row.id)}`,
 				reason: opts.reason ?? "",
 				declineReason: template === "appointment_declined" ? (opts.reason ?? "") : "",
+				appointmentPurpose: row.appointmentPurpose ?? "notarization",
 			}
 			// Only a confirmed appointment is worth adding to a calendar.
 			const attachments =
@@ -5060,9 +5104,10 @@ export class AppointmentsService {
 			if (blockReason) {
 				throw new ORPCError("BAD_REQUEST", { message: blockReason })
 			}
-		} else if (!canClientCancelAppointment(row.status)) {
+		} else if (!canClientCancelAppointment(row.status, row.sessionMode)) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "Only pending, quote-sent, or confirmed appointments can be cancelled by clients",
+				message:
+					"Only pending, quote-sent, confirmed, or live REN/hybrid sessions can be cancelled by clients",
 			})
 		}
 
@@ -5785,6 +5830,24 @@ export class AppointmentsService {
 			reason: reason.trim(),
 			notifyEnp: true,
 		})
+		/**
+		 * Consultation principals often miss the cancel email (portal + QChat is where they live).
+		 * Mirror reschedule: when the ENP cancels, send a direct message so the principal is told.
+		 */
+		if (
+			cancelledBy === "enp" &&
+			(row.appointmentPurpose ?? "notarization") === "consultation"
+		) {
+			await this.notifyConsultationCancelledByEnp({
+				enpUserId: row.enpUserId,
+				clientUserId: row.clientUserId,
+				appointmentId: row.id,
+				title: row.title,
+				scheduledAt: row.scheduledAt,
+				reason: reason.trim(),
+				enpName: shaped.enpName,
+			})
+		}
 		return shaped
 	}
 
