@@ -2271,6 +2271,20 @@ export function SendReviewQuoteDialog({
 										showVat={enpVatRegistered}
 									/>
 								) : null}
+								{showPaymentFields && request.companyRetainerName?.trim() ? (
+									<div
+										className="border-primary/20 bg-primary/5 rounded-lg border px-3 py-2 text-sm"
+										role="status"
+									>
+										<p className="font-medium">
+											Client noted company retainer: {request.companyRetainerName.trim()}
+										</p>
+										<p className="text-muted-foreground mt-0.5 text-xs">
+											Choose billing arrangement yourself below if this quote should draw from a
+											company retainer.
+										</p>
+									</div>
+								) : null}
 								{showPaymentFields ? (
 									<QuotePaymentChannelFields
 										state={paymentChannel}

@@ -29,6 +29,7 @@ const directory = vi.hoisted(() => ({
 
 const profile = vi.hoisted(() => ({
 	name: "",
+	firmBranding: null as { firmName: string } | null,
 }))
 
 const createRequest = vi.hoisted(() => vi.fn(async () => ({ id: "req_1" })))
@@ -70,7 +71,7 @@ vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
 			name: profile.name,
 			email: "client@example.com",
 			role: "client",
-			firmBranding: null,
+			firmBranding: profile.firmBranding,
 		},
 	}),
 }))
@@ -286,6 +287,7 @@ function pick(scope: ReturnType<typeof within>, group: string, option: string) {
 describe("PrincipalUploadDocumentForm wizard", () => {
 	beforeEach(() => {
 		profile.name = "Ana Cruz"
+		profile.firmBranding = null
 		directory.data = []
 		createRequest.mockClear()
 		toastError.mockClear()
@@ -727,6 +729,26 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 
 		expect(screen.queryByText(/booked directly with a lawyer or ENP/i)).not.toBeInTheDocument()
 		expect(screen.getByLabelText("Description (optional)")).toBeInTheDocument()
+	})
+
+	it("hides company retainer on open-pool uploads", () => {
+		renderForm(<PrincipalUploadDocumentForm />)
+		expect(screen.queryByLabelText("Company retainer (optional)")).not.toBeInTheDocument()
+	})
+
+	it("shows company retainer for a direct locked ENP booking", () => {
+		renderForm(
+			<PrincipalUploadDocumentForm
+				lockedEnp={{ id: "enp_1", displayName: "Atty. Maria Santos", source: "directory" }}
+			/>
+		)
+		expect(screen.getByLabelText("Company retainer (optional)")).toBeInTheDocument()
+	})
+
+	it("shows company retainer for firm clients", () => {
+		profile.firmBranding = { firmName: "Santos Law" }
+		renderForm(<PrincipalUploadDocumentForm />)
+		expect(screen.getByLabelText("Company retainer (optional)")).toBeInTheDocument()
 	})
 
 	it("reveals a past appointment inside the modal scroller, then accepts a later time", async () => {

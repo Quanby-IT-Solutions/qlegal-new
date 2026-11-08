@@ -969,6 +969,11 @@ export const DocumentReviewRequestSchema = z.object({
 	paymentCancellationPolicy: z.string().nullable().optional(),
 	title: z.string(),
 	note: z.string().nullable(),
+	/**
+	 * Optional company name the client noted at upload (direct / firm bookings).
+	 * Display-only hint for the ENP; does not select billing arrangement.
+	 */
+	companyRetainerName: z.string().nullable().optional().default(null),
 	notarizationType: AppointmentNotarizationTypeEnum.nullable(),
 	sessionMode: AppointmentSessionModeEnum,
 	signingMode: SigningModeEnum,
@@ -1134,6 +1139,11 @@ export const CreateDocumentReviewRequestSchema = z
 		enpSelectedByClient: z.boolean().optional(),
 		title: z.string().min(1).max(255),
 		note: z.string().max(2000).optional(),
+		/**
+		 * Optional free-text company name for direct / firm uploads.
+		 * Rejected on open-pool creates (no `enpId`).
+		 */
+		companyRetainerName: z.string().trim().max(200).optional(),
 		notarizationType: AppointmentNotarizationTypeEnum.optional(),
 		sessionMode: AppointmentSessionModeEnum.default("remote"),
 		/** IEN uploads: principal confirms signatures were affixed before the notary session. */

@@ -5006,6 +5006,11 @@ export const documentReviewRequests = createTable(
 		dmsSubmissionHash: t.text("dms_submission_hash"),
 		title: t.text("title").notNull(),
 		note: t.text("note"),
+		/**
+		 * Optional free-text company name the client notes on direct / firm uploads.
+		 * Hint only for the ENP when sending a quote — does not select billing arrangement.
+		 */
+		companyRetainerName: t.text("company_retainer_name"),
 		notarizationType: t
 			.text("notarization_type")
 			.$type<

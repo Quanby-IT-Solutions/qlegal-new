@@ -35,6 +35,7 @@ import {
 } from "@/core/components/ui/alert-dialog"
 import { Button } from "@/core/components/ui/button"
 import { Checkbox } from "@/core/components/ui/checkbox"
+import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
 import { manilaDateTimeLocalToIso } from "@/core/lib/manila-date-bounds"
@@ -253,6 +254,8 @@ export function PrincipalUploadDocumentForm({
 	const requiresNotaryPick = isFirmClient && !lockedEnp
 	const selectedEnpOffline = Boolean(requiresNotaryPick && notary && !notary.isOnline)
 	const requiresOfflineSchedule = selectedEnpOffline
+	/** Direct bookings and firm clients may note a company retainer; open-pool hides it. */
+	const showCompanyRetainerField = Boolean(lockedEnp) || isFirmClient
 
 	React.useEffect(() => {
 		const next = initialScheduledAtIso?.trim() || null
@@ -320,6 +323,7 @@ export function PrincipalUploadDocumentForm({
 		React.useState<WizardClientAppearanceMode>("in_person")
 	const [hybridParticipants, setHybridParticipants] = React.useState<HybridParticipant[]>([])
 	const [note, setNote] = React.useState("")
+	const [companyRetainerName, setCompanyRetainerName] = React.useState("")
 	const [clientRecordingRequested, setClientRecordingRequested] = React.useState(false)
 	const [uploadedDocs, setUploadedDocs] = React.useState<UploadedDocument[]>([])
 	const [docsUploading, setDocsUploading] = React.useState(false)
@@ -722,6 +726,9 @@ export function PrincipalUploadDocumentForm({
 			const created = await createMutation.mutateAsync({
 				title,
 				note: note.trim() || undefined,
+				...(showCompanyRetainerField && companyRetainerName.trim()
+					? { companyRetainerName: companyRetainerName.trim() }
+					: {}),
 				sessionMode: submitSessionMode,
 				signingMode: "live",
 				scheduledNotarizationAt: preferredNotarizationAtIso,
@@ -940,6 +947,24 @@ export function PrincipalUploadDocumentForm({
 									onSelect={setNotary}
 									pollPresence
 								/>
+							</section>
+						) : null}
+						{showCompanyRetainerField ? (
+							<section className="space-y-1.5">
+								<Label htmlFor="upload-company-retainer">Company retainer (optional)</Label>
+								<Input
+									id="upload-company-retainer"
+									value={companyRetainerName}
+									onChange={e => setCompanyRetainerName(e.target.value)}
+									placeholder="Company name"
+									maxLength={200}
+									disabled={createMutation.isPending}
+									autoComplete="organization"
+								/>
+								<p className="text-muted-foreground text-xs">
+									Optional. Name the company if this is covered by a retainer. Your notary still
+									chooses the billing arrangement when they send the quote.
+								</p>
 							</section>
 						) : null}
 						{isConsultation ? (

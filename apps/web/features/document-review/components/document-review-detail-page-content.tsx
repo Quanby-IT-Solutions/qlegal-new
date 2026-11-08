@@ -775,6 +775,12 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									? "Shared pool — waiting for a notary to approve"
 									: "Waiting for ENP assignment"}
 						</p>
+						{isEnp && request.companyRetainerName?.trim() ? (
+							<p className="text-sm" role="status">
+								<span className="font-medium">Client noted company retainer: </span>
+								{request.companyRetainerName.trim()}
+							</p>
+						) : null}
 					</div>
 				</div>
 

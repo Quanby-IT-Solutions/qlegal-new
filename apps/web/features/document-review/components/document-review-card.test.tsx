@@ -67,6 +67,7 @@ function request(overrides: Partial<DocumentReviewRequest> = {}): DocumentReview
 		enpName: "Atty. Reyes",
 		title: "Affidavit",
 		note: null,
+		companyRetainerName: null,
 		notarizationType: "acknowledgment",
 		sessionMode: "remote",
 		signingMode: "live",

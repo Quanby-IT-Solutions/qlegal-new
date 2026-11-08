@@ -119,7 +119,10 @@ function reviewFile(
 	}
 }
 
-function reviewRequest(files: ReturnType<typeof reviewFile>[]) {
+function reviewRequest(
+	files: ReturnType<typeof reviewFile>[],
+	patch: Partial<DocumentReviewRequest> = {}
+) {
 	return {
 		id: "rev_pages",
 		status: "in_review",
@@ -128,12 +131,16 @@ function reviewRequest(files: ReturnType<typeof reviewFile>[]) {
 		enpId: "enp_1",
 		expectedSessionSignerCount: 2,
 		files,
+		...patch,
 	} as unknown as DocumentReviewRequest
 }
 
-function openQuote(files: ReturnType<typeof reviewFile>[]) {
+function openQuote(
+	files: ReturnType<typeof reviewFile>[],
+	patch: Partial<DocumentReviewRequest> = {}
+) {
 	return renderDialog(
-		<SendReviewQuoteDialog request={reviewRequest(files)} open onOpenChange={vi.fn()} />
+		<SendReviewQuoteDialog request={reviewRequest(files, patch)} open onOpenChange={vi.fn()} />
 	)
 }
 
@@ -178,6 +185,16 @@ describe("Send review quote document pages", () => {
 		expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Remove" })).toBeInTheDocument()
 		expect(feeInput()).toHaveValue(500)
+	})
+
+	it("shows the client-noted company retainer as a hint above payment options", () => {
+		openQuote([reviewFile("file_1", "deed.pdf")], { companyRetainerName: "Acme Holdings" })
+
+		expect(screen.getByText(/Client noted company retainer: Acme Holdings/)).toBeInTheDocument()
+		expect(
+			screen.getByText(/Choose billing arrangement yourself below if this quote should draw/)
+		).toBeInTheDocument()
+		expect(screen.getByRole("radio", { name: "Cash" })).toBeInTheDocument()
 	})
 
 	it("shows one document at a time and keeps each document's draft", async () => {
