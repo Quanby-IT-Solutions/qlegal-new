@@ -1,5 +1,12 @@
 import { defineRelations, sql } from "drizzle-orm"
-import { index, pgEnum, primaryKey, uniqueIndex, type AnyPgColumn } from "drizzle-orm/pg-core"
+import {
+	check,
+	index,
+	pgEnum,
+	primaryKey,
+	uniqueIndex,
+	type AnyPgColumn,
+} from "drizzle-orm/pg-core"
 
 import { createTable } from "./utils/table.js"
 
@@ -6129,6 +6136,141 @@ export const sessionRooms = createTable(
 	]
 )
 
+export type MeetingExtensionRequestKind = "client_request" | "enp_fault" | "enp_client_pays"
+export type MeetingExtensionRequestStatus =
+	| "pending"
+	| "approved"
+	| "rejected"
+	| "granted"
+	| "session_ended"
+export type MeetingExtensionTerminalOutcome = "rejected" | "session_ended" | "granted"
+export type MeetingExtensionEventType =
+	| "requested"
+	| "approved"
+	| "rejected"
+	| "granted"
+	| "session_ended"
+
+/**
+ * Append-only history of extension requests, approvals, rejections, and ENP-fault grants.
+ * Rows are updated from pending to a terminal status. They are not deleted.
+ * `extension_requested_at` stays the client-payment wait flag and is not reused
+ * for a client request that has not been approved.
+ */
+export const meetingExtensionRequests = createTable(
+	"meeting_extension_requests",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		appointmentId: t
+			.text("appointment_id")
+			.notNull()
+			.references(() => appointments.id, { onDelete: "cascade" }),
+		sessionRoomId: t
+			.text("session_room_id")
+			.notNull()
+			.references(() => sessionRooms.id, { onDelete: "cascade" }),
+		kind: t.text("kind").notNull().$type<MeetingExtensionRequestKind>(),
+		status: t.text("status").notNull().$type<MeetingExtensionRequestStatus>(),
+		requestedByUserId: t
+			.text("requested_by_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		requestedAt: t.timestamp("requested_at").notNull(),
+		approvedByUserId: t
+			.text("approved_by_user_id")
+			.references(() => users.id, { onDelete: "restrict" }),
+		approvedAt: t.timestamp("approved_at"),
+		closedByUserId: t
+			.text("closed_by_user_id")
+			.references(() => users.id, { onDelete: "restrict" }),
+		closedAt: t.timestamp("closed_at"),
+		/** Set once. Grant does not clear approval, and end is not stored as a rejection. */
+		terminalOutcome: t.text("terminal_outcome").$type<MeetingExtensionTerminalOutcome>(),
+		/** `time_blocks_charged` when this request was approved. A later grant must start there. */
+		openedAtBlock: t.integer("opened_at_block"),
+		reason: t.text("reason"),
+		/** Client PHP for this action. 0 while pending, on ENP-fault, and on a ₱0 quote. */
+		clientPhp: t.integer("client_php").notNull().default(0),
+		/** ENP Qredits debited for this action. 0 until the clock actually moves. */
+		qredits: t.integer("qredits").notNull().default(0),
+		idempotencyKey: t.text("idempotency_key").notNull(),
+		/** `session_rooms.time_blocks_charged` after a grant. Null until time is added. */
+		blockNumber: t.integer("block_number"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("meeting_extension_requests_idempotency_uidx").on(
+			t.appointmentId,
+			t.idempotencyKey
+		),
+		uniqueIndex("meeting_extension_requests_one_open_uidx")
+			.on(t.appointmentId)
+			.where(sql`${t.kind} = 'client_request' AND ${t.status} IN ('pending', 'approved')`),
+		index("meeting_extension_requests_appointment_idx").on(t.appointmentId, t.createdAt),
+		check(
+			"meeting_extension_requests_kind_chk",
+			sql`"kind" IN ('client_request', 'enp_fault', 'enp_client_pays')`
+		),
+		check(
+			"meeting_extension_requests_status_chk",
+			sql`"status" IN ('pending', 'approved', 'rejected', 'granted', 'session_ended')`
+		),
+		check(
+			"meeting_extension_requests_terminal_chk",
+			sql`"terminal_outcome" IS NULL OR "terminal_outcome" IN ('rejected', 'session_ended', 'granted')`
+		),
+		check(
+			"meeting_extension_requests_fault_shape_chk",
+			sql`"kind" <> 'enp_fault' OR ("status" = 'granted' AND "client_php" = 0 AND "qredits" = 1 AND "reason" IS NOT NULL AND length(trim("reason")) > 0)`
+		),
+		check(
+			"meeting_extension_requests_pending_shape_chk",
+			sql`"kind" <> 'client_request' OR "status" <> 'pending' OR ("client_php" = 0 AND "qredits" = 0)`
+		),
+	]
+)
+
+/** Append-only. These rows are never updated or deleted by the extension flow. */
+export const meetingExtensionEvents = createTable(
+	"meeting_extension_events",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		requestId: t
+			.text("request_id")
+			.notNull()
+			.references(() => meetingExtensionRequests.id, { onDelete: "restrict" }),
+		appointmentId: t
+			.text("appointment_id")
+			.notNull()
+			.references(() => appointments.id, { onDelete: "cascade" }),
+		eventType: t.text("event_type").notNull().$type<MeetingExtensionEventType>(),
+		actorUserId: t
+			.text("actor_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		clientPhp: t.integer("client_php").notNull().default(0),
+		qredits: t.integer("qredits").notNull().default(0),
+		blockNumber: t.integer("block_number"),
+		reason: t.text("reason"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("meeting_extension_events_request_idx").on(t.requestId, t.createdAt),
+		index("meeting_extension_events_appointment_idx").on(t.appointmentId, t.createdAt),
+		check(
+			"meeting_extension_events_type_chk",
+			sql`"event_type" IN ('requested', 'approved', 'rejected', 'granted', 'session_ended')`
+		),
+	]
+)
+
 /** In-session chat (E5). DM channels use a separate flow in E8. */
 export const sessionMessages = createTable(
 	"messages",
@@ -6887,6 +7029,8 @@ export const relations = defineRelations(
 		meetingSigningScreenShareAcknowledgments,
 		meetingEnbSignatureRequests,
 		sessionRooms,
+		meetingExtensionRequests,
+		meetingExtensionEvents,
 		sessionMessages,
 		sessionRoomGuests,
 		sessionRoomGuestInvites,
@@ -8304,6 +8448,8 @@ export const schema: Record<string, unknown> = Object.assign(
 		meetingSigningScreenShareAcknowledgments,
 		meetingEnbSignatureRequests,
 		sessionRooms,
+		meetingExtensionRequests,
+		meetingExtensionEvents,
 		sessionMessages,
 		sessionRoomGuests,
 		sessionRoomGuestInvites,

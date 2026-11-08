@@ -70,12 +70,16 @@ export function FeeRemarksField({
 	onChange,
 	required,
 	disabled,
+	"aria-invalid": ariaInvalid,
+	"aria-describedby": ariaDescribedBy,
 }: {
-	id: string
-	value: string
-	onChange: (value: string) => void
-	required: boolean
-	disabled?: boolean
+	"id": string
+	"value": string
+	"onChange": (value: string) => void
+	"required": boolean
+	"disabled"?: boolean
+	"aria-invalid"?: boolean
+	"aria-describedby"?: string
 }) {
 	React.useEffect(() => {
 		if (value === NOTARIAL_FEE_RETAINER_REMARK) onChange("")
@@ -94,6 +98,8 @@ export function FeeRemarksField({
 					required ? "Explain the free notarial service" : "Optional remarks for the notarial book"
 				}
 				aria-label={required ? "Required remarks" : "Remarks"}
+				aria-invalid={ariaInvalid || undefined}
+				aria-describedby={ariaDescribedBy}
 				required={required}
 				disabled={disabled}
 				className="max-h-48 overflow-y-auto break-words whitespace-pre-wrap"

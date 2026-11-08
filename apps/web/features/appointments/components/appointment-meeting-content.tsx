@@ -80,18 +80,23 @@ import {
 import { useRecordAppointmentIenAttestationMutation } from "@/features/appointments/api/ien-attestation.hooks"
 import {
 	useAppointmentAttachmentsQuery,
+	useApproveUnfinishedClientExtensionMutation,
+	useCreateClientExtensionRequestMutation,
 	useDeleteMeetingRecordingMutation,
+	useGrantEnpFaultMeetingExtensionMutation,
 	useListMeetingDocumentSignersQuery,
 	useMeetingEnbSigningStatusQuery,
 	useMeetingPaymentStatusQuery,
 	useMeetingRecordingsQuery,
 	usePauseMeetingMutation,
+	useRejectClientExtensionRequestMutation,
 	useResumeMeetingMutation,
 	useSessionChatQuery,
 	useSignMeetingEnbEntryMutation,
 	useStartMeetingEnbSigningMutation,
 	useStartSessionRecordingMutation,
 	useSyncMeetingTimeBlockMutation,
+	useUnfinishedExtensionChoiceQuery,
 } from "@/features/appointments/api/meeting.hooks"
 import { useIssueGuestJoinTokenMutation } from "@/features/appointments/api/session-guest.hooks"
 import { useDocumentSigning } from "@/features/appointments/api/use-document-signing"
@@ -121,8 +126,8 @@ import {
 	sessionEndedPanelContent,
 } from "../lib/consultation-meeting-access"
 import { consultationMeetingEndsAt } from "../lib/consultation-meeting-ends-at"
-import { resolveExtensionDisplayUnit } from "../lib/meeting-extension-copy"
 import { clearJoinPayload, readJoinPayload, storeJoinPayload } from "../lib/livekit-join-storage"
+import { liveKitTokenRefreshDelayMs } from "../lib/livekit-token-expiry"
 import {
 	buildIenSignHref,
 	canAccessMeetingLobby,
@@ -137,6 +142,12 @@ import {
 	endSessionConfirmVariant,
 	HYBRID_END_SESSION_CONFIRM_COPY,
 } from "../lib/meeting-client-no-show"
+import {
+	clientPaysExtensionActionLabel,
+	enpCoversExtensionActionLabel,
+	renExtensionControls,
+	resolveExtensionDisplayUnit,
+} from "../lib/meeting-extension-copy"
 import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
 import { ClientJoinPresenceWatcher } from "./meeting/client-join-presence-watcher"
 import { EnbPrincipalHandoffPanel } from "./meeting/enb-principal-handoff-panel"
@@ -353,6 +364,7 @@ export function AppointmentMeetingContent({
 	})
 
 	const syncMeetingTimeBlock = useSyncMeetingTimeBlockMutation()
+	const grantEnpFaultExtension = useGrantEnpFaultMeetingExtensionMutation()
 	const [liveMeetingEndsAt, setLiveMeetingEndsAt] = React.useState<string | null>(
 		() => payload?.meetingEndsAt ?? null
 	)
@@ -364,12 +376,32 @@ export function AppointmentMeetingContent({
 	)
 	const [timeBlockNotice, setTimeBlockNotice] = React.useState<string | null>(null)
 	const [extendPromptOpen, setExtendPromptOpen] = React.useState(false)
+	const [enpFaultOpen, setEnpFaultOpen] = React.useState(false)
+	const [enpFaultReason, setEnpFaultReason] = React.useState("")
+	const enpFaultKeyRef = React.useRef<string | null>(null)
 	const timeBlockNoticeKeyRef = React.useRef<string | null>(null)
 	const promptedEndsAtRef = React.useRef<string | null>(null)
 	const timeBlockSyncInFlightRef = React.useRef(false)
 	const zeroQuoteRenExtensionRef = React.useRef(false)
 
 	const isMeetingTimeBilling = apt !== undefined && apt.sessionMode !== "in_person"
+	const unfinishedChoiceQ = useUnfinishedExtensionChoiceQuery(
+		appointmentId,
+		(isEnp || isClient) && !isConsultation && isMeetingTimeBilling
+	)
+	const createClientExtension = useCreateClientExtensionRequestMutation()
+	const rejectClientExtension = useRejectClientExtensionRequestMutation()
+	const clientRequestKeyRef = React.useRef<string | null>(null)
+	const approveUnfinishedExtension = useApproveUnfinishedClientExtensionMutation()
+	const unfinishedChoiceRequired = unfinishedChoiceQ.data?.choiceRequired === true
+	const [hideUnfinishedChoice, setHideUnfinishedChoice] = React.useState(false)
+	React.useEffect(() => {
+		setHideUnfinishedChoice(false)
+	}, [appointmentId])
+	React.useEffect(() => {
+		const status = unfinishedChoiceQ.data?.requestStatus
+		if (status && status !== "none") clientRequestKeyRef.current = null
+	}, [unfinishedChoiceQ.data?.requestStatus])
 
 	const requireMeetingScreenShare =
 		apt !== undefined &&
@@ -431,6 +463,84 @@ export function AppointmentMeetingContent({
 	const onExtendThirtyMinutes = React.useCallback(() => {
 		setExtendPromptOpen(true)
 	}, [])
+	const grantEnpFaultAsync = grantEnpFaultExtension.mutateAsync
+	const confirmEnpFaultExtension = React.useCallback(async () => {
+		if (!isEnp || !isMeetingTimeBilling || timeBlockSyncInFlightRef.current) return
+		const reason = enpFaultReason.trim()
+		if (!reason) {
+			toast.error("A reason is required when the ENP covers the extension.")
+			return
+		}
+		const idempotencyKey = enpFaultKeyRef.current ?? crypto.randomUUID()
+		enpFaultKeyRef.current = idempotencyKey
+		timeBlockSyncInFlightRef.current = true
+		try {
+			const result = await grantEnpFaultAsync({
+				appointmentId,
+				reason,
+				idempotencyKey,
+			})
+			if (result.meetingEndsAt) {
+				setLiveMeetingEndsAt(result.meetingEndsAt)
+			}
+			setEnpFaultOpen(false)
+			setEnpFaultReason("")
+			enpFaultKeyRef.current = null
+			if (result.charged && result.message) {
+				toast.success(result.message)
+			}
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e, "Could not extend meeting time."))
+		} finally {
+			timeBlockSyncInFlightRef.current = false
+		}
+	}, [appointmentId, enpFaultReason, grantEnpFaultAsync, isEnp, isMeetingTimeBilling])
+	const onEnpFaultExtension = React.useCallback(() => {
+		enpFaultKeyRef.current ??= crypto.randomUUID()
+		setEnpFaultOpen(true)
+	}, [])
+	const approveUnfinishedAsync = approveUnfinishedExtension.mutateAsync
+	const chooseUnfinishedExtend = React.useCallback(async () => {
+		if (!isEnp || timeBlockSyncInFlightRef.current) return
+		timeBlockSyncInFlightRef.current = true
+		try {
+			const result = await approveUnfinishedAsync(appointmentId)
+			if (result.meetingEndsAt) setLiveMeetingEndsAt(result.meetingEndsAt)
+			if (result.waitingForPayment && result.message) toast.message(result.message)
+			else if (result.charged && result.message) toast.success(result.message)
+			void unfinishedChoiceQ.refetch()
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e, "Could not extend meeting time."))
+		} finally {
+			timeBlockSyncInFlightRef.current = false
+		}
+	}, [appointmentId, approveUnfinishedAsync, isEnp, unfinishedChoiceQ])
+	const createClientExtensionAsync = createClientExtension.mutateAsync
+	const requestClientExtension = React.useCallback(async () => {
+		if (!isClient) return
+		const idempotencyKey = clientRequestKeyRef.current ?? crypto.randomUUID()
+		clientRequestKeyRef.current = idempotencyKey
+		try {
+			const result = await createClientExtensionAsync({ appointmentId, idempotencyKey })
+			if (result.status === "pending") {
+				toast.message("Extension requested. Waiting for the notary.")
+			}
+			void unfinishedChoiceQ.refetch()
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e, "Could not request more time."))
+		}
+	}, [appointmentId, createClientExtensionAsync, isClient, unfinishedChoiceQ])
+	const rejectClientExtensionAsync = rejectClientExtension.mutateAsync
+	const rejectClientRequest = React.useCallback(async () => {
+		if (!isEnp) return
+		try {
+			await rejectClientExtensionAsync(appointmentId)
+			toast.message("Extension request rejected. No time was added.")
+			void unfinishedChoiceQ.refetch()
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e, "Could not reject the extension request."))
+		}
+	}, [appointmentId, isEnp, rejectClientExtensionAsync, unfinishedChoiceQ])
 
 	React.useEffect(() => {
 		const roomId = payload?.sessionRoomId
@@ -446,8 +556,19 @@ export function AppointmentMeetingContent({
 				meetingEndsAt: event.meetingEndsAt,
 				blocksKey: event.timeBlocksCharged,
 			})
-			if (!isEnp && event.meetingEndsAt) {
-				toast.message("The next 30 minutes have started.")
+			if (!isEnp && (event.blocksJustCharged ?? 0) > 0) {
+				const minutes = event.addedMinutes ?? 30
+				if (event.message) {
+					toast.message(event.message)
+				} else if (event.payer === "enp") {
+					toast.message(`Added ${minutes} minutes. The ENP covers this block.`)
+				} else if (event.payer === "client" && event.clientFeePhp && event.clientFeePhp > 0) {
+					toast.message(`Added ${minutes} minutes. The client pays ₱${event.clientFeePhp}.`)
+				} else if (event.payer === "client") {
+					toast.message(`Added ${minutes} minutes. The client covers this block.`)
+				} else {
+					toast.message(`Added ${minutes} minutes.`)
+				}
 			}
 		})
 		return off
@@ -614,7 +735,13 @@ export function AppointmentMeetingContent({
 		toast.message(
 			`Settle ${extensionUnit.feeLabel} in the Payment tab to start the extra ${extensionUnit.durationPhrase}.`
 		)
-	}, [extensionPayDue, extensionUnit.durationPhrase, extensionUnit.feeLabel, isClient, showPaymentTab])
+	}, [
+		extensionPayDue,
+		extensionUnit.durationPhrase,
+		extensionUnit.feeLabel,
+		isClient,
+		showPaymentTab,
+	])
 
 	const enbSigningQ = useMeetingEnbSigningStatusQuery(appointmentId, {
 		enabled: Boolean(payload?.sessionRoomId),
@@ -980,6 +1107,7 @@ export function AppointmentMeetingContent({
 		const offPayment = subscribeQlegalEvent("appointments:payment-updated", p => {
 			if (p.appointmentId !== appointmentId) return
 			void paymentQ.refetch()
+			void unfinishedChoiceQ.refetch()
 			if (p.status === "succeeded" && payload?.participantRole === "enp") {
 				toast.success("Client payment received. You can end the session when ready.")
 			}
@@ -988,7 +1116,7 @@ export function AppointmentMeetingContent({
 			}
 		})
 		return () => offPayment()
-	}, [appointmentId, paymentQ, payload?.participantRole, isGuestParticipant])
+	}, [appointmentId, paymentQ, unfinishedChoiceQ, payload?.participantRole, isGuestParticipant])
 
 	React.useEffect(() => {
 		if (!isGuestInvite || sessionPending || session?.user?.id) return
@@ -1155,6 +1283,50 @@ export function AppointmentMeetingContent({
 		if (readJoinPayload(appointmentId)) return
 		guestPreparedRef.current = false
 	}, [appointmentId, guestPrejoinReady, isGuestInvite, session?.user?.id])
+
+	/**
+	 * Keep the app-held LiveKit JWT fresh for remounts / retry. LiveKitRoomBoundary
+	 * pins the first connect token so this refresh does not call `room.connect()` again.
+	 */
+	React.useEffect(() => {
+		if (!payload?.token || tabTakeoverRequested) return
+		const delayMs = liveKitTokenRefreshDelayMs(payload.token)
+		if (delayMs == null) return
+
+		let cancelled = false
+		const timer = window.setTimeout(() => {
+			void (async () => {
+				try {
+					const join = (
+						isGuestInvite && guestInviteToken
+							? await issueGuestJoin.mutateAsync({
+									appointmentId,
+									guestInviteToken,
+								})
+							: await issueJoin.mutateAsync(appointmentId)
+					) as JoinTokenPayload
+					if (cancelled || sessionEndedRef.current) return
+					storeJoinPayload(appointmentId, join)
+					setPayload(join)
+				} catch {
+					/* Keep the live room; a later remount remints via the join endpoints. */
+				}
+			})()
+		}, delayMs)
+
+		return () => {
+			cancelled = true
+			window.clearTimeout(timer)
+		}
+		// Mutation objects are unstable; key off the token and invite identity only.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [
+		appointmentId,
+		guestInviteToken,
+		isGuestInvite,
+		payload?.token,
+		tabTakeoverRequested,
+	])
 
 	function onLeave() {
 		if (!isGuestParticipant && paymentBlocked && isClient) {
@@ -1797,6 +1969,19 @@ export function AppointmentMeetingContent({
 		(enbSigningData?.pendingCount ?? 0) > 0
 	const showExtendSessionAction =
 		isEnp && isMeetingTimeBilling && extendOfferOpen && !paymentStatus?.extensionPaymentPending
+	const showEnpFaultExtension = showExtendSessionAction && !isConsultation
+	const extensionControls = renExtensionControls({
+		isClient,
+		isEnp,
+		canRequest: unfinishedChoiceQ.data?.canRequest === true,
+		canDecide: unfinishedChoiceQ.data?.canDecide === true,
+		choiceRequired: unfinishedChoiceRequired,
+	})
+	const clientPaysExtensionLabel = clientPaysExtensionActionLabel({
+		shortLabel: extensionUnit.shortLabel,
+		clientFeePhp: extensionUnit.feePhp,
+	})
+	const enpCoversExtensionLabel = enpCoversExtensionActionLabel(extensionUnit.shortLabel)
 	const showEndSessionAction = isEnp
 	const endSessionDisabled =
 		startSession.isPending ||
@@ -1911,12 +2096,18 @@ export function AppointmentMeetingContent({
 									) : null}
 									{showExtendSessionAction ? (
 										<DropdownMenuItem
-											disabled={syncMeetingTimeBlock.isPending}
+											disabled={syncMeetingTimeBlock.isPending || grantEnpFaultExtension.isPending}
 											onClick={onExtendThirtyMinutes}
 										>
-											{syncMeetingTimeBlock.isPending
-												? "Extending…"
-												: `Extend ${extensionUnit.shortLabel}`}
+											{syncMeetingTimeBlock.isPending ? "Extending…" : clientPaysExtensionLabel}
+										</DropdownMenuItem>
+									) : null}
+									{showEnpFaultExtension ? (
+										<DropdownMenuItem
+											disabled={syncMeetingTimeBlock.isPending || grantEnpFaultExtension.isPending}
+											onClick={onEnpFaultExtension}
+										>
+											{grantEnpFaultExtension.isPending ? "Extending…" : enpCoversExtensionLabel}
 										</DropdownMenuItem>
 									) : null}
 									{showEndSessionAction ? (
@@ -2014,14 +2205,75 @@ export function AppointmentMeetingContent({
 							<Button
 								variant="outline"
 								size="sm"
-								disabled={syncMeetingTimeBlock.isPending}
+								disabled={syncMeetingTimeBlock.isPending || grantEnpFaultExtension.isPending}
 								onClick={onExtendThirtyMinutes}
-								title={`Add another ${extensionUnit.durationPhrase} to this session`}
+								title={
+									extensionUnit.feePhp > 0
+										? `Add another ${extensionUnit.durationPhrase}. The client pays ${extensionUnit.feeLabel}.`
+										: `Add another ${extensionUnit.durationPhrase}. The client is not charged.`
+								}
 							>
-								{syncMeetingTimeBlock.isPending
-									? "Extending…"
-									: `Extend ${extensionUnit.shortLabel}`}
+								{syncMeetingTimeBlock.isPending ? "Extending…" : clientPaysExtensionLabel}
 							</Button>
+						) : null}
+						{showEnpFaultExtension ? (
+							<Button
+								variant="outline"
+								size="sm"
+								disabled={syncMeetingTimeBlock.isPending || grantEnpFaultExtension.isPending}
+								onClick={onEnpFaultExtension}
+								title={`Add another ${extensionUnit.durationPhrase}. The client is not charged. One Qredit is used when the time is added.`}
+							>
+								{grantEnpFaultExtension.isPending ? "Extending…" : enpCoversExtensionLabel}
+							</Button>
+						) : null}
+						{isClient && unfinishedChoiceQ.data?.requestStatus === "pending" ? (
+							<span className="text-muted-foreground text-xs">
+								Waiting for the notary. No time has been added.
+							</span>
+						) : null}
+						{isClient &&
+						unfinishedChoiceQ.data?.requestStatus === "rejected" &&
+						unfinishedChoiceQ.data.canRequest ? (
+							<span className="text-muted-foreground text-xs">
+								The notary rejected the extension. No time was added.
+							</span>
+						) : null}
+						{extensionControls.showRequest ? (
+							<Button
+								variant="outline"
+								size="sm"
+								disabled={createClientExtension.isPending}
+								onClick={() => void requestClientExtension()}
+							>
+								{createClientExtension.isPending
+									? "Requesting…"
+									: `Request ${extensionUnit.shortLabel} (${
+											(unfinishedChoiceQ.data?.clientFeePhp ?? 0) > 0
+												? extensionUnit.feeLabel
+												: "no client fee"
+										})`}
+							</Button>
+						) : null}
+						{extensionControls.showApprove ? (
+							<>
+								<Button
+									variant="outline"
+									size="sm"
+									disabled={approveUnfinishedExtension.isPending}
+									onClick={() => void chooseUnfinishedExtend()}
+								>
+									Approve extension
+								</Button>
+								<Button
+									variant="outline"
+									size="sm"
+									disabled={rejectClientExtension.isPending}
+									onClick={() => void rejectClientRequest()}
+								>
+									Reject extension
+								</Button>
+							</>
 						) : null}
 						{showEndSessionAction ? (
 							<Button
@@ -2463,13 +2715,108 @@ export function AppointmentMeetingContent({
 				}
 			/>
 
+			{extensionControls.showTimerChoice && !hideUnfinishedChoice ? (
+				<AlertDialog
+					open
+					onOpenChange={open => {
+						if (!open) setHideUnfinishedChoice(true)
+					}}
+				>
+					<AlertDialogContent>
+						<AlertDialogHeader>
+							<AlertDialogTitle>Time is up</AlertDialogTitle>
+							<AlertDialogDescription>
+								{unfinishedChoiceQ.data?.clientFeePhp
+									? `A document is still not notarized. Extend waits for the client to pay ₱${unfinishedChoiceQ.data.clientFeePhp} before the extra time starts. End session uses the same end action as usual.`
+									: "A document is still not notarized. Extend adds the time now and does not charge the client. End session uses the same end action as usual."}
+							</AlertDialogDescription>
+						</AlertDialogHeader>
+						<AlertDialogFooter>
+							<Button
+								type="button"
+								variant="outline"
+								disabled={approveUnfinishedExtension.isPending || rejectClientExtension.isPending}
+								onClick={() => void rejectClientRequest()}
+							>
+								Reject
+							</Button>
+							<Button
+								type="button"
+								variant="outline"
+								disabled={approveUnfinishedExtension.isPending}
+								onClick={() => void onEndSessionForEnp()}
+							>
+								End session
+							</Button>
+							<AlertDialogAction
+								disabled={approveUnfinishedExtension.isPending}
+								onClick={event => {
+									event.preventDefault()
+									void chooseUnfinishedExtend()
+								}}
+							>
+								{approveUnfinishedExtension.isPending ? "Extending…" : "Extend"}
+							</AlertDialogAction>
+						</AlertDialogFooter>
+					</AlertDialogContent>
+				</AlertDialog>
+			) : null}
+
+			{showEnpFaultExtension || enpFaultOpen ? (
+				<AlertDialog
+					open={enpFaultOpen}
+					onOpenChange={open => {
+						setEnpFaultOpen(open)
+						if (!open && !grantEnpFaultExtension.isPending) {
+							setEnpFaultReason("")
+							enpFaultKeyRef.current = null
+						}
+					}}
+				>
+					<AlertDialogContent>
+						<AlertDialogHeader>
+							<AlertDialogTitle>
+								Extend {extensionUnit.durationPhrase} (ENP covers fee)?
+							</AlertDialogTitle>
+							<AlertDialogDescription>
+								The client is not charged. One Qredit is used when the time is added. A reason is
+								required.
+							</AlertDialogDescription>
+						</AlertDialogHeader>
+						<label className="grid gap-1.5 text-sm">
+							<span className="font-medium">Reason</span>
+							<textarea
+								value={enpFaultReason}
+								onChange={event => setEnpFaultReason(event.target.value)}
+								maxLength={500}
+								rows={3}
+								className="border-input bg-background w-full rounded-md border px-3 py-2 text-sm"
+								placeholder="Why the ENP is covering this block"
+							/>
+						</label>
+						<AlertDialogFooter>
+							<AlertDialogCancel disabled={grantEnpFaultExtension.isPending}>
+								Not now
+							</AlertDialogCancel>
+							<AlertDialogAction
+								disabled={grantEnpFaultExtension.isPending || enpFaultReason.trim().length === 0}
+								onClick={event => {
+									event.preventDefault()
+									void confirmEnpFaultExtension()
+								}}
+							>
+								{grantEnpFaultExtension.isPending ? "Extending…" : "Add time"}
+							</AlertDialogAction>
+						</AlertDialogFooter>
+					</AlertDialogContent>
+				</AlertDialog>
+			) : null}
+
 			{isEnp && isMeetingTimeBilling ? (
 				<AlertDialog open={extendPromptOpen} onOpenChange={setExtendPromptOpen}>
 					<AlertDialogContent>
 						<AlertDialogHeader>
-							<AlertDialogTitle>
-								Add another {extensionUnit.durationPhrase}?
-							</AlertDialogTitle>
+							<AlertDialogTitle>Add another {extensionUnit.durationPhrase}?</AlertDialogTitle>
 							<AlertDialogDescription>
 								{zeroQuoteRenExtension
 									? `Another ${extensionUnit.durationPhrase} will be added now, and Qredits are charged for that block.`
@@ -2481,9 +2828,9 @@ export function AppointmentMeetingContent({
 								<div>This quote is ₱0, so the extra time stays on your Qredit balance.</div>
 							) : (
 								<div>
-									Ask the client to settle {extensionUnit.feeLabel} (cash or direct transfer) in
-									the Payment tab. The extra {extensionUnit.durationPhrase} and Qredit charge
-									apply when that payment is confirmed.
+									Ask the client to settle {extensionUnit.feeLabel} (cash or direct transfer) in the
+									Payment tab. The extra {extensionUnit.durationPhrase} and Qredit charge apply when
+									that payment is confirmed.
 								</div>
 							)}
 						</div>
