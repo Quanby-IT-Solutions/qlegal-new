@@ -54,6 +54,29 @@ describe("canEnpRescheduleRenAppointment", () => {
 			})
 		).toBe(false)
 	})
+
+	it("hides when all documents are already signed", () => {
+		expect(
+			canEnpRescheduleRenAppointment(
+				{
+					sessionMode: "remote",
+					status: "in_session",
+					appointmentPurpose: "notarization",
+				},
+				{ allDocumentsSigned: true }
+			)
+		).toBe(false)
+		expect(
+			canEnpRescheduleRenAppointment(
+				{
+					sessionMode: "remote",
+					status: "in_session",
+					appointmentPurpose: "notarization",
+				},
+				{ allDocumentsSigned: false }
+			)
+		).toBe(true)
+	})
 })
 
 describe("renRescheduleTargetAppointmentId", () => {

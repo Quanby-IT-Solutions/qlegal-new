@@ -332,6 +332,10 @@ import {
 } from "./lib/ren-notarized-enp-left"
 import { renRescheduleTopologyError } from "./lib/ren-reschedule-topology"
 import {
+	REN_RESCHEDULE_ALL_DOCUMENTS_SIGNED_MESSAGE,
+	renRescheduleBlockedByCompletedSigning,
+} from "./lib/ren-reschedule-signing-complete"
+import {
 	changedSessionSignerSlotIndexes,
 	formatIenScheduleLabel,
 	meetingRoleFromSessionSlotRole,
@@ -1882,6 +1886,25 @@ export class AppointmentsService {
 		})
 		if (topologyError) {
 			throw new ORPCError("BAD_REQUEST", { message: topologyError })
+		}
+
+		/** Include ended split children so fully signed meetings still block reschedule. */
+		const signingChildIds = (
+			await db
+				.select({ id: appointments.id })
+				.from(appointments)
+				.where(eq(appointments.parentAppointmentId, appointmentId))
+		).map(child => child.id)
+		const signingCompleteRows = await db
+			.select({ status: meetingSignatureRequests.status })
+			.from(meetingSignatureRequests)
+			.where(
+				inArray(meetingSignatureRequests.appointmentId, [appointmentId, ...signingChildIds])
+			)
+		if (renRescheduleBlockedByCompletedSigning(signingCompleteRows)) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: REN_RESCHEDULE_ALL_DOCUMENTS_SIGNED_MESSAGE,
+			})
 		}
 
 		const changedIndexes = changedSessionSignerSlotIndexes(

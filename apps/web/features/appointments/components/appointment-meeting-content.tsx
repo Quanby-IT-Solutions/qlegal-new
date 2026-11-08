@@ -1309,7 +1309,7 @@ export function AppointmentMeetingContent({
 	React.useEffect(() => {
 		if (!payload?.token || tabTakeoverRequested) return
 		const delayMs = liveKitTokenRefreshDelayMs(payload.token)
-		if (delayMs == null) return
+		if (delayMs === null) return
 
 		let cancelled = false
 		const timer = window.setTimeout(() => {
@@ -2021,7 +2021,9 @@ export function AppointmentMeetingContent({
 		isEnp &&
 		!isConsultation &&
 		Boolean(apt) &&
-		canEnpRescheduleRenAppointment(apt!)
+		canEnpRescheduleRenAppointment(apt!, {
+			allDocumentsSigned: notarizedPdfEndSessionGate.allDocumentsSigned,
+		})
 	const showEndSessionAction = isEnp
 	const endSessionDisabled =
 		startSession.isPending ||

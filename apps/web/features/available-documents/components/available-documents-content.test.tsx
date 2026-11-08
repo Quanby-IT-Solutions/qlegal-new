@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { toast } from "sonner"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import type { AvailableDocument } from "@repo/contracts"
+import type { AvailableDocument, AvailableDocumentFile } from "@repo/contracts"
 
 import { AvailableDocumentsContent } from "./available-documents-content"
 
@@ -111,14 +111,22 @@ vi.mock("@/services/ws/ws-client", () => ({
 	subscribeQlegalEvent: () => () => undefined,
 }))
 
-function row(overrides: Partial<AvailableDocument> = {}): AvailableDocument {
+function documentFile(overrides: Partial<AvailableDocumentFile> = {}): AvailableDocumentFile {
 	return {
-		reviewRequestId: "review-deed",
 		documentKey: "deed",
 		documentName: "deed.pdf",
 		category: "deed",
 		otherName: null,
 		uploadedAt: "2026-10-31T07:05:00.000Z",
+		...overrides,
+	}
+}
+
+function row(overrides: Partial<AvailableDocument> = {}): AvailableDocument {
+	const { documents, ...rest } = overrides
+	return {
+		reviewRequestId: "review-deed",
+		documents: documents ?? [documentFile()],
 		offersOpenUntil: null,
 		alreadyApprovedByViewer: false,
 		viewerBusyWithExclusiveUpload: false,
@@ -126,7 +134,7 @@ function row(overrides: Partial<AvailableDocument> = {}): AvailableDocument {
 		appointmentPurpose: "notarization",
 		clientId: "client-maya",
 		clientName: "Maya Cruz",
-		...overrides,
+		...rest,
 	}
 }
 
@@ -134,8 +142,12 @@ function numberedDeeds(count: number): AvailableDocument[] {
 	return Array.from({ length: count }, (_, index) =>
 		row({
 			reviewRequestId: `review-${index + 1}`,
-			documentKey: `deed-${index + 1}`,
-			documentName: `deed-${String(index + 1).padStart(2, "0")}.pdf`,
+			documents: [
+				documentFile({
+					documentKey: `deed-${index + 1}`,
+					documentName: `deed-${String(index + 1).padStart(2, "0")}.pdf`,
+				}),
+			],
 		})
 	)
 }
@@ -146,10 +158,14 @@ describe("AvailableDocumentsContent", () => {
 			row(),
 			row({
 				reviewRequestId: "review-other",
-				documentKey: "other",
-				documentName: "clearance.pdf",
-				category: "other",
-				otherName: "Barangay clearance",
+				documents: [
+					documentFile({
+						documentKey: "other",
+						documentName: "clearance.pdf",
+						category: "other",
+						otherName: "Barangay clearance",
+					}),
+				],
 			}),
 		]
 		rows.isLoading = false
@@ -218,8 +234,12 @@ describe("AvailableDocumentsContent", () => {
 			row({ offersOpenUntil: "2020-01-01T00:00:00.000Z" }),
 			row({
 				reviewRequestId: "review-open",
-				documentKey: "open",
-				documentName: "still-open.pdf",
+				documents: [
+					documentFile({
+						documentKey: "open",
+						documentName: "still-open.pdf",
+					}),
+				],
 				offersOpenUntil: null,
 			}),
 		]
@@ -253,10 +273,14 @@ describe("AvailableDocumentsContent", () => {
 			...numberedDeeds(11),
 			row({
 				reviewRequestId: "review-other",
-				documentKey: "other",
-				documentName: "clearance.pdf",
-				category: "other",
-				otherName: "Barangay clearance",
+				documents: [
+					documentFile({
+						documentKey: "other",
+						documentName: "clearance.pdf",
+						category: "other",
+						otherName: "Barangay clearance",
+					}),
+				],
 			}),
 		]
 
@@ -290,9 +314,13 @@ describe("AvailableDocumentsContent", () => {
 			...numberedDeeds(10),
 			row({
 				reviewRequestId: "review-affidavit",
-				documentKey: "affidavit",
-				documentName: "affidavit.pdf",
-				category: "affidavit",
+				documents: [
+					documentFile({
+						documentKey: "affidavit",
+						documentName: "affidavit.pdf",
+						category: "affidavit",
+					}),
+				],
 			}),
 		]
 
@@ -345,9 +373,13 @@ describe("AvailableDocumentsContent", () => {
 		rows.current = [
 			row({
 				reviewRequestId: "review-waiver",
-				documentKey: "waiver",
-				documentName: "quitclaim.pdf",
-				category: "waiver_release_quitclaim",
+				documents: [
+					documentFile({
+						documentKey: "waiver",
+						documentName: "quitclaim.pdf",
+						category: "waiver_release_quitclaim",
+					}),
+				],
 			}),
 		]
 
@@ -357,6 +389,47 @@ describe("AvailableDocumentsContent", () => {
 		expect(cell).toHaveClass("break-words")
 		expect(cell).toHaveAttribute("title", "Waiver/Release/Quitclaim")
 		expect(cell.querySelector("wbr")).toBeInTheDocument()
+	})
+
+	it("groups multiple files from one upload into a single row with one Approve", async () => {
+		const user = userEvent.setup()
+		rows.current = [
+			row({
+				reviewRequestId: "review-multi",
+				documents: [
+					documentFile({
+						documentKey: "aff",
+						documentName: "affidavit-of-loss.pdf",
+						category: "affidavit",
+					}),
+					documentFile({
+						documentKey: "poa",
+						documentName: "notarials-spa.pdf",
+						category: "power_of_attorney",
+					}),
+				],
+			}),
+		]
+
+		render(<AvailableDocumentsContent />)
+
+		expect(screen.getByRole("button", { name: "All 1" })).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Affidavit 1" })).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Power of Attorney 1" })).toBeInTheDocument()
+		expect(screen.getAllByRole("button", { name: "Actions" })).toHaveLength(1)
+
+		const multiRow = screen.getByRole("row", { name: /affidavit-of-loss\.pdf/ })
+		expect(within(multiRow).getByText("affidavit-of-loss.pdf")).toBeInTheDocument()
+		expect(within(multiRow).getByText("notarials-spa.pdf")).toBeInTheDocument()
+		expect(within(multiRow).getByText("Affidavit")).toBeInTheDocument()
+		expect(within(multiRow).getByText("Power of Attorney")).toBeInTheDocument()
+
+		await user.click(screen.getByRole("button", { name: "Affidavit 1" }))
+		expect(screen.getAllByRole("button", { name: "Actions" })).toHaveLength(1)
+
+		openActionsMenu(0)
+		expect(menuItem("Approve")).toBeInTheDocument()
+		expect(menuItem("Review")).toBeInTheDocument()
 	})
 
 	it("renders Review, QChat, and Approve in each row's Actions menu", () => {
@@ -394,6 +467,52 @@ describe("AvailableDocumentsContent", () => {
 
 		expect(getReview).toHaveBeenCalledWith({ id: "review-deed" })
 		expect(await screen.findByText("Review open file-deed")).toBeInTheDocument()
+	})
+
+	it("opens a specific file from a multi-file Review submenu", async () => {
+		const user = userEvent.setup()
+		rows.current = [
+			row({
+				reviewRequestId: "review-multi",
+				documents: [
+					documentFile({
+						documentKey: "aff",
+						documentName: "affidavit.pdf",
+						category: "affidavit",
+					}),
+					documentFile({
+						documentKey: "poa",
+						documentName: "poa.pdf",
+						category: "power_of_attorney",
+					}),
+				],
+			}),
+		]
+		getReview.mockResolvedValue({
+			id: "review-multi",
+			files: [
+				{
+					documentKey: "aff",
+					fileObjectId: "file-aff",
+					displayName: "affidavit.pdf",
+					removedAt: null,
+				},
+				{
+					documentKey: "poa",
+					fileObjectId: "file-poa",
+					displayName: "poa.pdf",
+					removedAt: null,
+				},
+			],
+		})
+
+		render(<AvailableDocumentsContent />)
+		openActionsMenu(0)
+		await user.hover(menuItem("Review"))
+		fireEvent.click(await screen.findByRole("menuitem", { name: "poa.pdf" }))
+
+		expect(getReview).toHaveBeenCalledWith({ id: "review-multi" })
+		expect(await screen.findByText("Review open file-poa")).toBeInTheDocument()
 	})
 
 	it("opens the existing QChat sheet for the client who uploaded the row", () => {
