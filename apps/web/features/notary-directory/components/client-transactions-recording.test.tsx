@@ -62,7 +62,7 @@ vi.mock("@/features/appointments/components/client-cancel-appointment-button", (
 	ClientCancelAppointmentButton: () => null,
 }))
 vi.mock("@/features/appointments/components/appointment-payment-receipt-disclosure", () => ({
-	AppointmentPaymentReceiptDisclosure: () => <div>Payment receipt</div>,
+	AppointmentPaymentReceiptDisclosure: () => null,
 }))
 vi.mock("@/features/document-review/components/landing-upload-resume-handler", () => ({
 	LandingUploadResumeHandler: () => null,
@@ -118,8 +118,24 @@ function renderTransactions(appointment: Appointment) {
 	)
 }
 
-function viewButtons() {
-	return screen.queryAllByRole("button", { name: "View Recording" })
+function actionButtons() {
+	return screen.getAllByRole("button", { name: "Actions" })
+}
+
+function openFirstActionsMenu() {
+	fireEvent.click(actionButtons()[0]!)
+}
+
+function openAllActionsMenus() {
+	for (const button of actionButtons()) fireEvent.click(button)
+}
+
+function viewRecordingItems() {
+	return screen.queryAllByRole("menuitem", { name: "View Recording" })
+}
+
+function downloadItems() {
+	return screen.queryAllByRole("menuitem", { name: "Download Notarized Document" })
 }
 
 describe("client transaction recording actions", () => {
@@ -135,29 +151,24 @@ describe("client transaction recording actions", () => {
 		files.openReviewFile.mockResolvedValue(undefined)
 	})
 
-	it("shows No recording in both layouts when the asset list is empty, even if both opt-in flags are set", () => {
+	it("omits View Recording from the Actions menu when there is no asset", () => {
 		renderTransactions(endedAppointment())
 
-		expect(screen.getAllByText("No recording")).toHaveLength(2)
-		expect(viewButtons()).toHaveLength(0)
-		expect(screen.getAllByRole("button", { name: "Download Notarized Document" })).toHaveLength(2)
+		expect(actionButtons()).toHaveLength(2)
+		openAllActionsMenus()
+		expect(viewRecordingItems()).toHaveLength(0)
+		expect(downloadItems().length).toBeGreaterThan(0)
+		expect(screen.queryByText("No recording")).not.toBeInTheDocument()
 		expect(recordingsQuery.calls).toBe(1)
 	})
 
-	it("shows No recording in both layouts when a pending recording has not produced an asset", () => {
+	it("omits View Recording while a pending recording has not produced an asset", () => {
 		recordingsQuery.current.data = []
 		renderTransactions(endedAppointment())
 
-		expect(screen.getAllByText("No recording")).toHaveLength(2)
-		expect(viewButtons()).toHaveLength(0)
-	})
-
-	it("shows No recording in both layouts when a failed recording left no asset", () => {
-		recordingsQuery.current.data = []
-		renderTransactions(endedAppointment())
-
-		expect(screen.getAllByText("No recording")).toHaveLength(2)
-		expect(viewButtons()).toHaveLength(0)
+		openAllActionsMenus()
+		expect(viewRecordingItems()).toHaveLength(0)
+		expect(screen.queryByText("No recording")).not.toBeInTheDocument()
 	})
 
 	it("opens the newest open asset from both layouts when both opt-in flags are false", () => {
@@ -179,18 +190,24 @@ describe("client transaction recording actions", () => {
 			})
 		)
 
-		const buttons = screen.getAllByRole("button", { name: "View Recording" })
-		expect(buttons).toHaveLength(2)
-		for (const button of buttons) fireEvent.click(button)
+		expect(actionButtons()).toHaveLength(2)
+		openFirstActionsMenu()
+		const first = screen.getByRole("menuitem", { name: "View Recording" })
+		fireEvent.click(first)
+
+		fireEvent.click(actionButtons()[1]!)
+		const second = screen.getByRole("menuitem", { name: "View Recording" })
+		fireEvent.click(second)
 
 		expect(files.openReviewFile).toHaveBeenCalledTimes(2)
 		expect(files.openReviewFile).toHaveBeenNthCalledWith(1, "file-exact")
 		expect(files.openReviewFile).toHaveBeenNthCalledWith(2, "file-exact")
-		expect(screen.getAllByRole("button", { name: "Download Notarized Document" })).toHaveLength(2)
+		openFirstActionsMenu()
+		expect(screen.getByRole("menuitem", { name: "Download Notarized Document" })).toBeInTheDocument()
 		expect(recordingsQuery.calls).toBe(1)
 	})
 
-	it("keeps the recording slot non-actionable while the list is loading", () => {
+	it("keeps View Recording out of the menu while the list is loading", () => {
 		recordingsQuery.current = {
 			data: [recording()],
 			isPending: true,
@@ -199,18 +216,14 @@ describe("client transaction recording actions", () => {
 		}
 		renderTransactions(endedAppointment())
 
-		const notices = screen.getAllByText("Checking recording")
-		expect(notices).toHaveLength(2)
-		for (const notice of notices) {
-			expect(notice.tagName).toBe("SPAN")
-			expect(notice.closest("button")).toBeNull()
-		}
-		expect(viewButtons()).toHaveLength(0)
+		openAllActionsMenus()
+		expect(viewRecordingItems()).toHaveLength(0)
+		expect(screen.queryByText("Checking recording")).not.toBeInTheDocument()
 		expect(screen.queryByText("No recording")).not.toBeInTheDocument()
-		expect(screen.getAllByRole("button", { name: "Download Notarized Document" })).toHaveLength(2)
+		expect(downloadItems().length).toBeGreaterThan(0)
 	})
 
-	it("keeps the recording slot non-actionable when the list request fails", () => {
+	it("keeps View Recording out of the menu when the list request fails", () => {
 		recordingsQuery.current = {
 			data: [recording()],
 			isPending: false,
@@ -219,12 +232,13 @@ describe("client transaction recording actions", () => {
 		}
 		renderTransactions(endedAppointment())
 
-		expect(screen.getAllByText("Recording status unavailable")).toHaveLength(2)
-		expect(viewButtons()).toHaveLength(0)
+		openAllActionsMenus()
+		expect(viewRecordingItems()).toHaveLength(0)
+		expect(screen.queryByText("Recording status unavailable")).not.toBeInTheDocument()
 		expect(files.openReviewFile).not.toHaveBeenCalled()
 	})
 
-	it("shows Recording access ended in both layouts when the chosen asset is expired", () => {
+	it("omits View Recording when the chosen asset is expired", () => {
 		recordingsQuery.current.data = [
 			recording({
 				fileObjectId: "file-older-open",
@@ -240,20 +254,22 @@ describe("client transaction recording actions", () => {
 		]
 		renderTransactions(endedAppointment())
 
-		expect(screen.getAllByText("Recording access ended")).toHaveLength(2)
-		expect(viewButtons()).toHaveLength(0)
+		openAllActionsMenus()
+		expect(viewRecordingItems()).toHaveLength(0)
+		expect(screen.queryByText("Recording access ended")).not.toBeInTheDocument()
 		expect(files.openReviewFile).not.toHaveBeenCalled()
-		expect(screen.getAllByRole("button", { name: "Download Notarized Document" })).toHaveLength(2)
+		expect(downloadItems().length).toBeGreaterThan(0)
 	})
 
-	it("leaves an in-person notarization without a recording slot", () => {
+	it("leaves an in-person notarization without a recording menu item", () => {
 		recordingsQuery.current.data = [recording()]
 		renderTransactions(endedAppointment({ sessionMode: "in_person" }))
 
-		expect(viewButtons()).toHaveLength(0)
+		openAllActionsMenus()
+		expect(viewRecordingItems()).toHaveLength(0)
 		expect(screen.queryByText("No recording")).not.toBeInTheDocument()
 		expect(screen.queryByText("Recording access ended")).not.toBeInTheDocument()
 		expect(screen.queryByText("Recording status unavailable")).not.toBeInTheDocument()
-		expect(screen.getAllByRole("button", { name: "Download Notarized Document" })).toHaveLength(2)
+		expect(downloadItems().length).toBeGreaterThan(0)
 	})
 })

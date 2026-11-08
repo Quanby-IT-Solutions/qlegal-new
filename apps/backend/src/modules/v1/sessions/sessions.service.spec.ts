@@ -969,6 +969,35 @@ describe("SessionsService hybrid guest lobby check", () => {
 
 		expect(result).toEqual({ kind: "guest_invite_invalid" })
 	})
+
+	it("admits a logged-in invitee with no guest token when a meeting invite is on file", async () => {
+		mockHybridInSession()
+		mockSelectLimitOnce([{ id: "hv-1" }])
+		internals.hasMeetingInviteForUser.mockResolvedValue(true)
+
+		const result = await service.lobbyCheck(ctx, { appointmentId: "apt-1" })
+
+		expect(result.kind).toBe("ok")
+		expect(internals.verifyGuestInvite).not.toHaveBeenCalled()
+		expect(internals.hasMeetingInviteForUser).toHaveBeenCalledWith("room-1", "guest-1", {
+			id: "apt-1",
+			status: "in_session",
+			sessionMode: "hybrid",
+			kind: "standard",
+			enpUserId: "enp-1",
+			clientUserId: "client-1",
+			scheduledAt: expect.any(Date),
+		})
+	})
+
+	it("refuses a logged-in user with no guest token and no invite on file", async () => {
+		mockHybridInSession()
+		internals.hasMeetingInviteForUser.mockResolvedValue(false)
+
+		const result = await service.lobbyCheck(ctx, { appointmentId: "apt-1" })
+
+		expect(result).toEqual({ kind: "forbidden" })
+	})
 })
 
 describe("SessionsService assignUnsetHybridGuestsToRemote", () => {

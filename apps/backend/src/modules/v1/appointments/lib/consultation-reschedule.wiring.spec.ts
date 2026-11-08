@@ -7,11 +7,10 @@ describe("consultation reschedule wiring", () => {
 	const end = source.indexOf("private async notifyConsultationRescheduled", start)
 	const body = source.slice(start, end)
 
-	it("checks the consultation slot is open before the transaction, excluding itself", () => {
+	it("does not assert consultation slot holds before the transaction", () => {
 		expect(start).toBeGreaterThan(-1)
-		expect(body).toMatch(
-			/assertConsultationSlotsOpen\(\{\s*enpId: row\.enpUserId,\s*slots: \[input\.scheduledAt\],\s*durationMinutes: row\.durationMinutes,\s*excludeAppointmentId: appointmentId,\s*\}\)[\s\S]*db\.transaction/
-		)
+		expect(body).not.toMatch(/assertConsultationSlotsOpen/)
+		expect(body).toMatch(/await db\.transaction/)
 	})
 
 	it("only updates confirmed or in-session rows and returns CONFLICT when none updated", () => {

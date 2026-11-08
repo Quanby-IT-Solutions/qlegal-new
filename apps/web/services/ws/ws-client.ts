@@ -124,6 +124,14 @@ export type QlegalServerToClientEvents = {
 		/** SE-5: per-resource version; older values are stale. */
 		emittedAtMs?: number
 	}) => void
+	/** Registered user was invited as a guest principal/witness on a notarization */
+	"sessions:guest-invited": (payload: {
+		appointmentId: string
+		intendedRole: "principal" | "witness" | null
+		appearanceMode: "in_person" | "remote" | null
+		eventId?: string
+		emittedAtMs?: number
+	}) => void
 	/** LiveKit session room: persisted chat mirrored over WebSocket */
 	"session:chat": (payload: SessionChatMessage) => void
 	/** LiveKit session room: ENP started or stopped local session recording */
@@ -373,6 +381,7 @@ function attachBufferedEventForwarders(instance: Socket): void {
 	forward("document-review:pending")
 	forward("document-review:open")
 	forward("document-review:updated")
+	forward("sessions:guest-invited")
 	forward("session:chat")
 	forward("session:recording-notice")
 	forward("session:meeting-paused")

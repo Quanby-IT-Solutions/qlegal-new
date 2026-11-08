@@ -113,7 +113,6 @@ import { buildQuicksignSessionInviteEmail } from "@/services/email/quicksign-ses
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { publicAppUrl } from "@/config/env.config"
-import { assertConsultationSlotsOpen } from "@/modules/v1/appointments/lib/consultation-slot-holds"
 import {
 	DETAILS_REVIEW_REQUIRED_MESSAGE,
 	sessionStartBlockedByUnreviewedDetails,
@@ -1310,14 +1309,6 @@ export class DocumentReviewRequestsService {
 			scheduledNotarizationAt: input.scheduledNotarizationAt,
 		})
 
-		if (appointmentPurpose === "consultation" && targetEnpId && proposedSlots.length > 0) {
-			await assertConsultationSlotsOpen({
-				enpId: targetEnpId,
-				slots: proposedSlots,
-				durationMinutes: consultationQuote?.durationMinutes ?? input.durationMinutes,
-			})
-		}
-
 		let participantsForInsert: HybridParticipant[] = []
 		if (input.sessionMode === "hybrid") {
 			// Participants may not reuse the client's or the assigned ENP's email.
@@ -1622,14 +1613,6 @@ export class DocumentReviewRequestsService {
 			proposedSlots: input.proposedSlots,
 			scheduledNotarizationAt: input.scheduledNotarizationAt,
 		})
-
-		if (appointmentPurpose === "consultation" && proposedSlots.length > 0) {
-			await assertConsultationSlotsOpen({
-				enpId,
-				slots: proposedSlots,
-				durationMinutes: consultationQuote?.durationMinutes ?? input.durationMinutes,
-			})
-		}
 
 		const workspaceSubOrgId = await firmSubOrgIdForEnpUser(enpId)
 
@@ -2947,15 +2930,6 @@ export class DocumentReviewRequestsService {
 		if (hybridSignerError) {
 			throw new ORPCError("BAD_REQUEST", { message: hybridSignerError })
 		}
-		if (isConsultation) {
-			await assertConsultationSlotsOpen({
-				enpId: requireAssignedEnpUserId(row),
-				slots: quoteSignerSlots.filter(slot => slot.role === "enp").map(slot => slot.scheduledAt),
-				durationMinutes: resolvedDurationMinutes,
-				excludeReviewId: row.id,
-				excludeAppointmentId: row.quoteAppointmentId ?? undefined,
-			})
-		}
 		await this.googleCalendar.assertSlotsAvailable(
 			requireAssignedEnpUserId(row),
 			quoteSignerSlots.filter(slot => slot.role === "enp").map(slot => slot.scheduledAt),
@@ -3856,15 +3830,6 @@ export class DocumentReviewRequestsService {
 				? CONSULTATION_DEFAULT_DURATION_MINUTES
 				: REN_DEFAULT_DURATION_MINUTES
 		const quoteDurationMinutes = row.quoteDurationMinutes ?? quoteDurationDefault
-		if ((row.appointmentPurpose ?? "notarization") === "consultation") {
-			await assertConsultationSlotsOpen({
-				enpId: enpUserId,
-				slots: [scheduledAt.toISOString()],
-				durationMinutes: quoteDurationMinutes,
-				excludeReviewId: row.id,
-				excludeAppointmentId: row.quoteAppointmentId ?? undefined,
-			})
-		}
 		if (!enpSubOrgId && normalizeQuoteProposedSlots(row.quoteProposedSlots).length > 0) {
 			await this.googleCalendar.assertSlotsAvailable(
 				enpUserId,

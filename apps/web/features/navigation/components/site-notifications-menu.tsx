@@ -8,6 +8,7 @@ import {
 	Message01Icon,
 	MoneyReceive01Icon,
 	Notification03FreeIcons,
+	SignatureIcon,
 	Tick02Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -37,6 +38,7 @@ const FILTERS: { key: Filter; label: string }[] = [
 	{ key: "all", label: "All" },
 	{ key: "payment", label: "Payments" },
 	{ key: "upload", label: "Uploads" },
+	{ key: "invite", label: "Invites" },
 	{ key: "message", label: "Messages" },
 ]
 
@@ -48,6 +50,10 @@ const KIND_STYLES: Record<SiteNotificationKind, { icon: typeof Message01Icon; ti
 	upload: {
 		icon: CloudUploadIcon,
 		tile: "bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400",
+	},
+	invite: {
+		icon: SignatureIcon,
+		tile: "bg-teal-50 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300",
 	},
 	message: {
 		icon: Message01Icon,
@@ -164,6 +170,7 @@ export function SiteNotificationsMenu({ triggerClassName }: { triggerClassName?:
 			all: notifications.length,
 			payment: 0,
 			upload: 0,
+			invite: 0,
 			message: 0,
 		}
 		for (const item of notifications) next[item.kind]++
@@ -297,7 +304,7 @@ export function SiteNotificationsMenu({ triggerClassName }: { triggerClassName?:
 							</span>
 							<p className="text-sm font-medium">You&apos;re all caught up</p>
 							<p className="text-muted-foreground text-xs">
-								Payments, new uploads and messages will show up here.
+								Payments, uploads, signer invites and messages will show up here.
 							</p>
 						</div>
 					) : (

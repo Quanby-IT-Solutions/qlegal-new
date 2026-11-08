@@ -12,6 +12,7 @@ import {
 	InformationCircleIcon,
 	LeftToRightListBulletIcon,
 	Message01Icon,
+	MoreVerticalIcon,
 	Note01Icon,
 	PencilEdit02Icon,
 	Search01Icon,
@@ -24,11 +25,12 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { format } from "date-fns"
 import { toast } from "sonner"
 
-import type {
-	Appointment,
-	AppointmentAttachment,
-	DocumentReviewRequest,
-	MeetingRecording,
+import {
+	signerUsesIenSigningPath,
+	type Appointment,
+	type AppointmentAttachment,
+	type DocumentReviewRequest,
+	type MeetingRecording,
 } from "@repo/contracts"
 
 import {
@@ -51,6 +53,13 @@ import {
 	DialogTitle,
 } from "@/core/components/ui/dialog"
 import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuSeparator,
+	DropdownMenuTrigger,
+} from "@/core/components/ui/dropdown-menu"
+import {
 	Select,
 	SelectContent,
 	SelectItem,
@@ -71,6 +80,7 @@ import { orpcClient } from "@/services/orpc/client"
 import { AppointmentPaymentReceiptDisclosure } from "@/features/appointments/components/appointment-payment-receipt-disclosure"
 import { ClientCancelAppointmentButton } from "@/features/appointments/components/client-cancel-appointment-button"
 import { PrincipalIenSigningContent } from "@/features/appointments/components/principal-ien-signing-content"
+import { canClientCancelAppointment } from "@/features/appointments/lib/can-client-cancel-appointment"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { useCancelDocumentReviewRequestMutation } from "@/features/document-review/api/document-review.hooks"
 import { DocumentReviewPagination } from "@/features/document-review/components/document-review-pagination"
@@ -91,6 +101,7 @@ import {
 	clientTransactionsSearch,
 	clientTransactionTypeLabel,
 	filterClientTransactionRows,
+	guestInviteJoinHref,
 	type ClientDateFilter,
 	type ClientTransactionKind,
 	type ClientTransactionRow,
@@ -98,10 +109,7 @@ import {
 	type ClientTransactionsView,
 	type ClientTransactionTab,
 } from "../lib/client-transaction-rows"
-import {
-	sessionRecordingAction,
-	type SessionRecordingAction,
-} from "../lib/session-recording-action"
+import { sessionRecordingAction } from "../lib/session-recording-action"
 import { BookNotarizationBookingQuotes } from "./book-notarization-booking-quotes"
 import { BookNotarizationPageActions } from "./book-notarization-page-actions"
 import { StatusPill } from "./client-status-pill"
@@ -832,7 +840,7 @@ function TransactionsTable({
 							recordingQuery={recordingQuery}
 							recordings={recordings}
 							recordingNow={recordingNow}
-							className="flex-col items-stretch *:w-full"
+							className="justify-stretch"
 						/>
 					</li>
 				))}
@@ -897,8 +905,6 @@ function TransactionsTable({
 	)
 }
 
-const ACTION_BUTTON = "h-9 shrink-0 justify-center gap-1.5 rounded-lg whitespace-nowrap"
-
 function TransactionActions({
 	row,
 	onOpen,
@@ -916,30 +922,214 @@ function TransactionActions({
 	recordingNow: Date
 	className?: string
 }) {
+	const [receiptOpen, setReceiptOpen] = React.useState(false)
+	const [receiptAvailable, setReceiptAvailable] = React.useState(false)
+	const [cancelAppointmentOpen, setCancelAppointmentOpen] = React.useState(false)
+	const [cancelUploadOpen, setCancelUploadOpen] = React.useState(false)
+	const [downloadPending, setDownloadPending] = React.useState(false)
+	const [recordingPending, setRecordingPending] = React.useState(false)
+
+	const invitee = row.viewerIsGuestInvitee
+	const joinHref =
+		invitee && row.appointment ? guestInviteJoinHref(row.appointment) : null
+	const completed = row.status === "completed"
+	const sessionClosed = completed || row.status === "incomplete"
+	const canCancelAppointment =
+		!invitee &&
+		Boolean(row.appointment) &&
+		(row.status === "scheduled" || row.status === "pending" || row.status === "quote_sent") &&
+		canClientCancelAppointment(row.appointment!.status)
+	const canCancelUpload =
+		!invitee &&
+		row.source === "upload" &&
+		(row.status === "pending" || row.status === "quote_sent") &&
+		Boolean(row.uploadId)
+	const recordingAction =
+		!invitee && sessionClosed && row.kind === "ren" && row.appointment
+			? sessionRecordingAction({
+					query: recordingQuery,
+					recordings,
+					appointmentId: row.appointment.id,
+					now: recordingNow,
+				})
+			: null
+	const canViewRecording = recordingAction?.kind === "play"
+	const canDownload =
+		!invitee && completed && row.kind !== "consultation" && Boolean(row.appointment)
+	const canOpenNotes = !invitee && completed && row.kind === "consultation"
+	const showReceiptSlot = !invitee && sessionClosed && Boolean(row.appointment)
+
+	async function downloadNotarized() {
+		if (!row.appointment) return
+		setDownloadPending(true)
+		try {
+			const files =
+				(await // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+				(orpcClient as any).appointment.listAttachments({
+					id: row.appointment.id,
+				})) as AppointmentAttachment[]
+			const file =
+				files.find(item =>
+					/notar/i.test(`${item.documentName ?? ""} ${item.documentType ?? ""}`)
+				) ?? files[0]
+			if (!file) {
+				toast.message(
+					"Please wait, your document is still processing. We will notify you once your document is ready."
+				)
+				return
+			}
+			await downloadReviewFile(file.fileObjectId, file.documentName ?? row.title)
+		} catch (error) {
+			toast.error(getOrpcMutationErrorMessage(error, "Could not download the notarized document"))
+		} finally {
+			setDownloadPending(false)
+		}
+	}
+
+	async function openRecording() {
+		if (!recordingAction || recordingAction.kind !== "play") return
+		setRecordingPending(true)
+		try {
+			await openReviewFile(recordingAction.fileObjectId)
+		} catch (error) {
+			toast.error(getOrpcMutationErrorMessage(error, "Could not open the recording"))
+		} finally {
+			setRecordingPending(false)
+		}
+	}
+
+	const onReceiptAvailableChange = React.useCallback((available: boolean) => {
+		setReceiptAvailable(available)
+	}, [])
+
 	return (
-		<div className={cn("flex flex-nowrap items-center justify-end gap-2", className)}>
-			<Button
-				type="button"
-				variant="outline"
-				size="sm"
-				className={ACTION_BUTTON}
-				onClick={() => onOpen(row)}
-			>
-				<HugeiconsIcon icon={ViewIcon} className="size-4" aria-hidden />
-				View Details
-			</Button>
-			<RowActions
-				row={row}
-				onNotes={onNotes}
-				recordingQuery={recordingQuery}
-				recordings={recordings}
-				recordingNow={recordingNow}
-			/>
+		<div className={cn("flex justify-end", className)}>
+			<DropdownMenu>
+				<DropdownMenuTrigger
+					render={
+						<Button
+							type="button"
+							variant="outline"
+							size="icon"
+							className="size-9 shrink-0 rounded-lg"
+							aria-label="Actions"
+						/>
+					}
+				>
+					<HugeiconsIcon icon={MoreVerticalIcon} className="size-4" aria-hidden />
+				</DropdownMenuTrigger>
+				<DropdownMenuContent align="end" className="min-w-56">
+					<DropdownMenuItem onClick={() => onOpen(row)}>
+						<HugeiconsIcon icon={ViewIcon} className="size-4" />
+						View Details
+					</DropdownMenuItem>
+					{joinHref ? (
+						<DropdownMenuItem
+							onClick={() => {
+								window.location.assign(joinHref)
+							}}
+						>
+							<HugeiconsIcon icon={Video01Icon} className="size-4" />
+							{row.appointment &&
+							signerUsesIenSigningPath(
+								row.appointment.sessionMode,
+								row.appointment.viewerAppearanceMode
+							)
+								? "Open signing"
+								: "Join session"}
+						</DropdownMenuItem>
+					) : null}
+					{receiptAvailable ? (
+						<DropdownMenuItem onClick={() => setReceiptOpen(true)}>
+							<HugeiconsIcon icon={CreditCardIcon} className="size-4" />
+							Payment receipt
+						</DropdownMenuItem>
+					) : null}
+					{canDownload ? (
+						<DropdownMenuItem
+							disabled={downloadPending}
+							onClick={() => void downloadNotarized()}
+						>
+							<HugeiconsIcon icon={Download04Icon} className="size-4" />
+							{downloadPending ? "Downloading…" : "Download Notarized Document"}
+						</DropdownMenuItem>
+					) : null}
+					{canOpenNotes ? (
+						<DropdownMenuItem onClick={() => onNotes(row)}>
+							<HugeiconsIcon icon={Note01Icon} className="size-4" />
+							Consultation Notes
+						</DropdownMenuItem>
+					) : null}
+					{canViewRecording ? (
+						<DropdownMenuItem
+							disabled={recordingPending}
+							onClick={() => void openRecording()}
+						>
+							<HugeiconsIcon icon={Video01Icon} className="size-4" />
+							{recordingPending ? "Opening…" : "View Recording"}
+						</DropdownMenuItem>
+					) : null}
+					{canCancelAppointment || canCancelUpload ? <DropdownMenuSeparator /> : null}
+					{canCancelAppointment ? (
+						<DropdownMenuItem
+							variant="destructive"
+							onClick={() => setCancelAppointmentOpen(true)}
+						>
+							<HugeiconsIcon icon={Cancel01Icon} className="size-4" />
+							Cancel
+						</DropdownMenuItem>
+					) : null}
+					{canCancelUpload ? (
+						<DropdownMenuItem variant="destructive" onClick={() => setCancelUploadOpen(true)}>
+							<HugeiconsIcon icon={Cancel01Icon} className="size-4" />
+							Cancel
+						</DropdownMenuItem>
+					) : null}
+				</DropdownMenuContent>
+			</DropdownMenu>
+
+			{showReceiptSlot && row.appointment ? (
+				<AppointmentPaymentReceiptDisclosure
+					isConsultation={row.appointment.appointmentPurpose === "consultation"}
+					appointmentId={row.appointment.id}
+					appointmentTitle={row.appointment.title}
+					status={row.appointment.status}
+					variant="compact"
+					presentation="dialog"
+					billingArrangementFeePhp={row.appointment.quoteExternalPaidFeePhp}
+					open={receiptOpen}
+					onOpenChange={setReceiptOpen}
+					onAvailableChange={onReceiptAvailableChange}
+				/>
+			) : null}
+
+			{canCancelAppointment && row.appointment ? (
+				<ClientCancelAppointmentButton
+					appointment={row.appointment}
+					open={cancelAppointmentOpen}
+					onOpenChange={setCancelAppointmentOpen}
+				/>
+			) : null}
+
+			{canCancelUpload && row.uploadId ? (
+				<CancelUploadDialog
+					uploadId={row.uploadId}
+					title={row.title}
+					open={cancelUploadOpen}
+					onOpenChange={setCancelUploadOpen}
+				/>
+			) : null}
 		</div>
 	)
 }
 
 function DocumentCell({ row }: { row: ClientTransactionRow }) {
+	const inviteRoleLabel =
+		row.viewerInviteRole === "principal"
+			? "Principal"
+			: row.viewerInviteRole === "witness"
+				? "Witness"
+				: null
 	return (
 		<div className="flex min-w-0 items-center gap-3">
 			<span
@@ -957,6 +1147,19 @@ function DocumentCell({ row }: { row: ClientTransactionRow }) {
 			<div className="min-w-0">
 				<p className={cn("max-w-56 truncate font-semibold", surfaceText.navy)}>{row.title}</p>
 				<p className="text-muted-foreground text-xs">{row.reference}</p>
+				{row.viewerIsGuestInvitee ? (
+					<p className="mt-1">
+						<span
+							className={cn(
+								"inline-flex rounded-md px-2 py-0.5 text-[0.6875rem] font-medium",
+								surfaceMark.teal
+							)}
+						>
+							Invited to sign
+							{inviteRoleLabel ? ` · ${inviteRoleLabel}` : ""}
+						</span>
+					</p>
+				) : null}
 			</div>
 		</div>
 	)
@@ -1005,218 +1208,45 @@ function WhenCell({ start }: { start: Date | null }) {
 	)
 }
 
-function RowActions({
-	row,
-	onNotes,
-	recordingQuery,
-	recordings,
-	recordingNow,
-}: {
-	row: ClientTransactionRow
-	onNotes: (row: ClientTransactionRow) => void
-	recordingQuery: "loading" | "error" | "ready"
-	recordings: MeetingRecording[]
-	recordingNow: Date
-}) {
-	const completed = row.status === "completed"
-	const sessionClosed = completed || row.status === "incomplete"
-	const recordingAction =
-		sessionClosed && row.kind === "ren" && row.appointment
-			? sessionRecordingAction({
-					query: recordingQuery,
-					recordings,
-					appointmentId: row.appointment.id,
-					now: recordingNow,
-				})
-			: null
-	return (
-		<>
-			{row.appointment &&
-			(row.status === "scheduled" || row.status === "pending" || row.status === "quote_sent") ? (
-				<ClientCancelAppointmentButton appointment={row.appointment} appearance="row" />
-			) : null}
-			{row.source === "upload" &&
-			(row.status === "pending" || row.status === "quote_sent") &&
-			row.uploadId ? (
-				<CancelUploadButton uploadId={row.uploadId} title={row.title} />
-			) : null}
-			{sessionClosed && row.appointment ? (
-				<AppointmentPaymentReceiptDisclosure
-					isConsultation={row.appointment.appointmentPurpose === "consultation"}
-					appointmentId={row.appointment.id}
-					appointmentTitle={row.appointment.title}
-					status={row.appointment.status}
-					variant="compact"
-					presentation="dialog"
-					billingArrangementFeePhp={row.appointment.quoteExternalPaidFeePhp}
-				/>
-			) : null}
-			{completed && row.kind !== "consultation" && row.appointment ? (
-				<DownloadNotarizedButton appointmentId={row.appointment.id} title={row.title} />
-			) : null}
-			{recordingAction ? <RecordingAvailability action={recordingAction} /> : null}
-			{completed && row.kind === "consultation" ? (
-				<Button
-					type="button"
-					variant="outline"
-					size="sm"
-					className={ACTION_BUTTON}
-					onClick={() => onNotes(row)}
-				>
-					<HugeiconsIcon icon={Note01Icon} className="size-4" aria-hidden />
-					Consultation Notes
-				</Button>
-			) : null}
-		</>
-	)
-}
-
-function DownloadNotarizedButton({
-	appointmentId,
+function CancelUploadDialog({
+	uploadId,
 	title,
+	open,
+	onOpenChange,
 }: {
-	appointmentId: string
+	uploadId: string
 	title: string
+	open: boolean
+	onOpenChange: (open: boolean) => void
 }) {
-	const [pending, setPending] = React.useState(false)
-
-	async function download() {
-		setPending(true)
-		try {
-			const files =
-				(await // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
-				(orpcClient as any).appointment.listAttachments({
-					id: appointmentId,
-				})) as AppointmentAttachment[]
-			const file =
-				files.find(item =>
-					/notar/i.test(`${item.documentName ?? ""} ${item.documentType ?? ""}`)
-				) ?? files[0]
-			if (!file) {
-				toast.message(
-					"Please wait, your document is still processing. We will notify you once your document is ready."
-				)
-				return
-			}
-			await downloadReviewFile(file.fileObjectId, file.documentName ?? title)
-		} catch (error) {
-			toast.error(getOrpcMutationErrorMessage(error, "Could not download the notarized document"))
-		} finally {
-			setPending(false)
-		}
-	}
-
-	return (
-		<Button
-			type="button"
-			size="sm"
-			className={ACTION_BUTTON}
-			disabled={pending}
-			onClick={() => void download()}
-		>
-			<HugeiconsIcon icon={Download04Icon} className="size-4" aria-hidden />
-			{pending ? "Downloading…" : "Download Notarized Document"}
-		</Button>
-	)
-}
-
-function RecordingAvailability({ action }: { action: SessionRecordingAction }) {
-	if (action.kind === "play") return <ViewRecordingButton fileObjectId={action.fileObjectId} />
-	if (action.kind === "loading") {
-		return (
-			<span
-				role="status"
-				aria-busy="true"
-				className="text-muted-foreground inline-flex h-9 items-center text-sm"
-			>
-				Checking recording
-			</span>
-		)
-	}
-	const label =
-		action.kind === "error"
-			? "Recording status unavailable"
-			: action.kind === "expired"
-				? "Recording access ended"
-				: "No recording"
-	return <span className="text-muted-foreground inline-flex h-9 items-center text-sm">{label}</span>
-}
-
-function ViewRecordingButton({ fileObjectId }: { fileObjectId: string }) {
-	const [pending, setPending] = React.useState(false)
-
-	async function open() {
-		setPending(true)
-		try {
-			await openReviewFile(fileObjectId)
-		} catch (error) {
-			toast.error(getOrpcMutationErrorMessage(error, "Could not open the recording"))
-		} finally {
-			setPending(false)
-		}
-	}
-
-	return (
-		<Button
-			type="button"
-			size="sm"
-			className={ACTION_BUTTON}
-			disabled={pending}
-			onClick={() => void open()}
-		>
-			<HugeiconsIcon icon={Video01Icon} className="size-4" aria-hidden />
-			{pending ? "Opening…" : "View Recording"}
-		</Button>
-	)
-}
-
-function CancelUploadButton({ uploadId, title }: { uploadId: string; title: string }) {
-	const [open, setOpen] = React.useState(false)
 	const cancel = useCancelDocumentReviewRequestMutation()
 
 	async function confirm() {
 		try {
 			await cancel.mutateAsync(uploadId)
 			toast.success("Upload cancelled")
-			setOpen(false)
+			onOpenChange(false)
 		} catch (error) {
 			toast.error(getOrpcMutationErrorMessage(error, "Could not cancel this upload"))
 		}
 	}
 
 	return (
-		<>
-			<Button
-				type="button"
-				size="sm"
-				variant="outline"
-				className={cn(
-					ACTION_BUTTON,
-					surfaceText.crimson,
-					"bg-card",
-					"hover:bg-[color-mix(in_srgb,var(--brand-red,#d71920)_10%,transparent)]"
-				)}
-				onClick={() => setOpen(true)}
-			>
-				<HugeiconsIcon icon={Cancel01Icon} className="size-4" aria-hidden />
-				Cancel
-			</Button>
-			<AlertDialog open={open} onOpenChange={setOpen}>
-				<AlertDialogContent>
-					<AlertDialogHeader>
-						<AlertDialogTitle>Cancel this upload?</AlertDialogTitle>
-						<AlertDialogDescription>
-							{title} will be withdrawn. You can upload it again if you still need it notarized.
-						</AlertDialogDescription>
-					</AlertDialogHeader>
-					<AlertDialogFooter>
-						<AlertDialogCancel disabled={cancel.isPending}>Keep it</AlertDialogCancel>
-						<AlertDialogAction disabled={cancel.isPending} onClick={() => void confirm()}>
-							{cancel.isPending ? "Cancelling…" : "Cancel upload"}
-						</AlertDialogAction>
-					</AlertDialogFooter>
-				</AlertDialogContent>
-			</AlertDialog>
-		</>
+		<AlertDialog open={open} onOpenChange={onOpenChange}>
+			<AlertDialogContent>
+				<AlertDialogHeader>
+					<AlertDialogTitle>Cancel this upload?</AlertDialogTitle>
+					<AlertDialogDescription>
+						{title} will be withdrawn. You can upload it again if you still need it notarized.
+					</AlertDialogDescription>
+				</AlertDialogHeader>
+				<AlertDialogFooter>
+					<AlertDialogCancel disabled={cancel.isPending}>Keep it</AlertDialogCancel>
+					<AlertDialogAction disabled={cancel.isPending} onClick={() => void confirm()}>
+						{cancel.isPending ? "Cancelling…" : "Cancel upload"}
+					</AlertDialogAction>
+				</AlertDialogFooter>
+			</AlertDialogContent>
+		</AlertDialog>
 	)
 }

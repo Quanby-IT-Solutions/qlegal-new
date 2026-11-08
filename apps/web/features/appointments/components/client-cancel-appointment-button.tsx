@@ -24,13 +24,21 @@ export function ClientCancelAppointmentButton({
 	appointment,
 	appearance = "default",
 	onCancelled,
+	open: openProp,
+	onOpenChange,
 }: {
 	appointment: Appointment
 	onCancelled?: () => void
 	/** Compact red action used in the client transactions table. */
 	appearance?: "default" | "row"
+	/** Controlled open — when set with onOpenChange, the trigger button is hidden. */
+	open?: boolean
+	onOpenChange?: (open: boolean) => void
 }) {
-	const [open, setOpen] = useState(false)
+	const [uncontrolledOpen, setUncontrolledOpen] = useState(false)
+	const controlled = openProp !== undefined && onOpenChange !== undefined
+	const open = controlled ? openProp : uncontrolledOpen
+	const setOpen = controlled ? onOpenChange : setUncontrolledOpen
 	const cancel = useCancelAppointmentMutation()
 	const previewQuery = useClientCancelPreviewQuery(appointment.id, open)
 
@@ -56,22 +64,24 @@ export function ClientCancelAppointmentButton({
 
 	return (
 		<>
-			<Button
-				type="button"
-				size="sm"
-				variant="outline"
-				onClick={() => setOpen(true)}
-				disabled={cancel.isPending}
-				className={cn(
-					appearance === "row" && surfaceText.crimson,
-					"bg-card h-9 shrink-0 gap-1.5 rounded-lg whitespace-nowrap hover:bg-[color-mix(in_srgb,var(--brand-red,#d71920)_10%,transparent)]"
-				)}
-			>
-				{appearance === "row" ? (
-					<HugeiconsIcon icon={Cancel01Icon} className="size-4" aria-hidden />
-				) : null}
-				{inSessionRen ? "Cancel session" : "Cancel"}
-			</Button>
+			{controlled ? null : (
+				<Button
+					type="button"
+					size="sm"
+					variant="outline"
+					onClick={() => setOpen(true)}
+					disabled={cancel.isPending}
+					className={cn(
+						appearance === "row" && surfaceText.crimson,
+						"bg-card h-9 shrink-0 gap-1.5 rounded-lg whitespace-nowrap hover:bg-[color-mix(in_srgb,var(--brand-red,#d71920)_10%,transparent)]"
+					)}
+				>
+					{appearance === "row" ? (
+						<HugeiconsIcon icon={Cancel01Icon} className="size-4" aria-hidden />
+					) : null}
+					{inSessionRen ? "Cancel session" : "Cancel"}
+				</Button>
+			)}
 			<CancelAppointmentDialog
 				open={open}
 				onOpenChange={setOpen}

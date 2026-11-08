@@ -378,29 +378,32 @@ export class SessionsService {
 			}
 		}
 
-		if (!input.guestInviteToken?.trim()) {
-			return { kind: "forbidden" }
-		}
-
-		const guestOk = await this.verifyGuestInvite(sessionRoom, input.guestInviteToken.trim())
-		if (guestOk === "ok" && apt.sessionMode === "hybrid") {
-			// The room token is shared, so a valid token alone must not admit a guest the ENP
-			// has since moved to in-person (IEN) signing.
-			if (await this.hasHybridInPersonInviteForUser(sessionRoom.id, ctx.userId)) {
-				return { kind: "guest_invite_invalid" }
+		const inviteToken = input.guestInviteToken?.trim()
+		if (inviteToken) {
+			const guestOk = await this.verifyGuestInvite(sessionRoom, inviteToken)
+			if (guestOk === "ok" && apt.sessionMode === "hybrid") {
+				// The room token is shared, so a valid token alone must not admit a guest the ENP
+				// has since moved to in-person (IEN) signing.
+				if (await this.hasHybridInPersonInviteForUser(sessionRoom.id, ctx.userId)) {
+					return { kind: "guest_invite_invalid" }
+				}
 			}
-		}
-		if (guestOk !== "ok") {
-			/**
-			 * The room keeps one link token, so each new invite replaces it. Guests invited
-			 * by email still get in with an older link once signed in with that email.
-			 */
+			if (guestOk !== "ok") {
+				/**
+				 * The room keeps one link token, so each new invite replaces it. Guests invited
+				 * by email still get in with an older link once signed in with that email.
+				 */
+				const invited = await this.hasMeetingInviteForUser(sessionRoom.id, ctx.userId, apt)
+				if (!invited) {
+					return guestOk === "expired"
+						? { kind: "guest_invite_expired" }
+						: { kind: "guest_invite_invalid" }
+				}
+			}
+		} else {
+			// Logged-in invitees opening from Transactions have no email token.
 			const invited = await this.hasMeetingInviteForUser(sessionRoom.id, ctx.userId, apt)
-			if (!invited) {
-				return guestOk === "expired"
-					? { kind: "guest_invite_expired" }
-					: { kind: "guest_invite_invalid" }
-			}
+			if (!invited) return { kind: "forbidden" }
 		}
 
 		const guestKycComplete = await isGuestIdentityVerified(ctx.userId)
@@ -483,7 +486,7 @@ export class SessionsService {
 
 	async issueGuestJoinToken(
 		ctx: QlegalSessionContext | null,
-		input: { appointmentId: string; guestInviteToken: string }
+		input: { appointmentId: string; guestInviteToken?: string }
 	): Promise<JoinTokenPayload> {
 		const lobby = await this.lobbyCheck(ctx, {
 			appointmentId: input.appointmentId,
@@ -1694,6 +1697,19 @@ export class SessionsService {
 				.insert(sessionRoomGuests)
 				.values({ sessionRoomId, userId: inviteeUserId, createdAt: now })
 				.onConflictDoNothing()
+
+			const [room] = await db
+				.select({ appointmentId: sessionRooms.appointmentId })
+				.from(sessionRooms)
+				.where(eq(sessionRooms.id, sessionRoomId))
+				.limit(1)
+			if (room?.appointmentId) {
+				this.events.emitToUser(inviteeUserId, "sessions:guest-invited", {
+					appointmentId: room.appointmentId,
+					intendedRole: role,
+					appearanceMode: appearance,
+				})
+			}
 		}
 	}
 
