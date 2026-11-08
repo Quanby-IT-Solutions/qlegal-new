@@ -247,10 +247,7 @@ import { canEnpCancelAppointment, enpCancelBlockedReason } from "./lib/can-enp-c
 import { completedAppointmentForOverviewWhere } from "./lib/completed-appointment-for-overview"
 import { computeCanStart, formatRenMeetingStartBlockedMessage } from "./lib/compute-can-start"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "./lib/confirm-booking-quote-payment"
-import {
-	assertConsultationSlotsOpen,
-	loadBookedHoldsForOpenSlots,
-} from "./lib/consultation-slot-holds"
+import { loadBookedHoldsForOpenSlots } from "./lib/consultation-slot-holds"
 import {
 	buildDirectoryFirmScopeClause,
 	buildDirectoryKindSelect,
@@ -2211,13 +2208,6 @@ export class AppointmentsService {
 			now,
 			leadMinutes: env.APPOINTMENT_SESSION_LEAD_MINUTES,
 			appointmentPurpose: "consultation",
-		})
-
-		await assertConsultationSlotsOpen({
-			enpId: row.enpUserId,
-			slots: [input.scheduledAt],
-			durationMinutes: row.durationMinutes,
-			excludeAppointmentId: appointmentId,
 		})
 
 		await db.transaction(async tx => {

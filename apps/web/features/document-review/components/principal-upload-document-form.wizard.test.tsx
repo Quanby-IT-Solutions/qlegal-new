@@ -6,8 +6,6 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import { CONSULTATION_SLOT_TAKEN_MESSAGE } from "@repo/contracts"
-
 import { manilaDateTimeLocalToIso } from "@/core/lib/manila-date-bounds"
 import { uploadOpenDocumentFile } from "@/features/appointments/lib/upload-appointment-file"
 import {
@@ -700,30 +698,6 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 
 		expect(screen.queryByText(/booked directly with a lawyer or ENP/i)).not.toBeInTheDocument()
 		expect(screen.getByLabelText("Description (optional)")).toBeInTheDocument()
-	})
-
-	it("turns When should we meet? red when the selected consultation slot was just taken", async () => {
-		const user = userEvent.setup()
-		createRequest.mockRejectedValueOnce(new Error(CONSULTATION_SLOT_TAKEN_MESSAGE))
-		renderForm(
-			<PrincipalUploadDocumentForm
-				lockConsultationRen
-				lockedEnp={{ id: "enp_1", displayName: "Atty. Maria Santos", source: "directory" }}
-				initialScheduledAtIso="2099-11-07T07:30:00.000Z"
-			/>
-		)
-
-		await user.click(screen.getByRole("checkbox", { name: /I have read and agree/i }))
-		await user.click(screen.getByRole("button", { name: "Submit request" }))
-
-		await waitFor(() => {
-			expect(toastError).toHaveBeenCalledWith(CONSULTATION_SLOT_TAKEN_MESSAGE)
-		})
-		expect(screen.getByRole("heading", { name: "When should we meet?" })).toHaveClass(
-			"text-destructive"
-		)
-		expect(screen.getByRole("alert")).toHaveTextContent(CONSULTATION_SLOT_TAKEN_MESSAGE)
-		expect(createRequest).toHaveBeenCalledTimes(1)
 	})
 
 	it("reveals a past appointment inside the modal scroller, then accepts a later time", async () => {

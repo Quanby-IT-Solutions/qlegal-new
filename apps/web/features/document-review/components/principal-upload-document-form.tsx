@@ -5,12 +5,10 @@ import type { Route } from "next"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { File01Icon, NoteIcon, UserMultiple02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { useQueryClient } from "@tanstack/react-query"
 import { useNextStep } from "nextstepjs"
 import { toast } from "sonner"
 
 import {
-	CONSULTATION_SLOT_TAKEN_MESSAGE,
 	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
 	documentTypeRequiresUnsigned,
 	isConsultationDurationMinutes,
@@ -224,7 +222,6 @@ export function PrincipalUploadDocumentForm({
 	const [legalSpecializations, setLegalSpecializations] = React.useState<string[]>([])
 	/** Required before a consultation request can be sent; see `ConsultationDisclaimer`. */
 	const [disclaimerAccepted, setDisclaimerAccepted] = React.useState(false)
-	const queryClient = useQueryClient()
 	const [scheduledSlotIso, setScheduledSlotIso] = React.useState<string | null>(() =>
 		initialScheduledAtIso?.trim() ? initialScheduledAtIso.trim() : null
 	)
@@ -739,23 +736,7 @@ export function PrincipalUploadDocumentForm({
 			)
 			void router.push(resolveCreatedDocumentReviewRedirectHref(created))
 		} catch (error) {
-			const message = mutationErrorMessage(error)
-			toast.error(message)
-			if (message === CONSULTATION_SLOT_TAKEN_MESSAGE) {
-				setScheduleError(CONSULTATION_SLOT_TAKEN_MESSAGE)
-				if (targetEnpId) {
-					void queryClient.invalidateQueries({
-						queryKey: ["appointments", "enp-open-slots", targetEnpId, "consultation"],
-					})
-				}
-				requestAnimationFrame(() => {
-					const container = detailsScrollRef.current
-					const schedule = document.getElementById("consultation-schedule")
-					if (container && schedule instanceof HTMLElement) {
-						revealInScrollport(container, [schedule])
-					}
-				})
-			}
+			toast.error(mutationErrorMessage(error))
 		}
 	}
 
