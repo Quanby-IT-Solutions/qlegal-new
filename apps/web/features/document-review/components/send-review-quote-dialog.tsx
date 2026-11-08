@@ -370,7 +370,8 @@ export function SendReviewQuoteDialog({
 	const sendQuote = useSendDocumentReviewQuoteMutation()
 	const sendPending = draft ? draft.pending : sendQuote.isPending
 	const profileQ = useAuthProfileMeQuery()
-	const altpaynetEnabled = profileQ.data?.paymentsModuleEnabled === true
+	/** e-Snapped / AltPayNet e-invoice is being retired; keep hidden until fully removed. */
+	const altpaynetEnabled = false
 	const documentTypesQ = useEnpDocumentTypesForEnpQuery(request?.enpId ?? null)
 	const [notes, setNotes] = React.useState("")
 	const [secretaryName, setSecretaryName] = React.useState("")
