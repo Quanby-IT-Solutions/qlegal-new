@@ -59,7 +59,6 @@ import { EnpQreditsBankTransferCard } from "./enp-qredits-bank-transfer-card"
 import { EnpReviewsCard } from "./enp-reviews-card"
 import { EnpServicesProvidedCard } from "./enp-services-provided-card"
 import { EnpTaxInformationCard } from "./enp-tax-information-card"
-import { EsnappedAccountCard } from "./esnapped-account-card"
 import { IdentityVerificationCard } from "./identity-verification-card"
 import { LawyerProfileBento } from "./lawyer-profile-bento"
 import { LawyerUnlockEnpCta } from "./lawyer-unlock-enp-cta"
@@ -1300,7 +1299,6 @@ export function ProfilePageContent({
 						<IdentityVerificationCard profile={profile} onRefetch={refetchProfile} />
 						{profile.dailyLivenessRequired ? <DailyLivenessCard profile={profile} /> : null}
 						<EnpCommissionCertificateCard profile={profile} />
-						<EsnappedAccountCard />
 					</div>
 				}
 				scheduleCard={

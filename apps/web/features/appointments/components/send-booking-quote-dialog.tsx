@@ -131,7 +131,8 @@ export function SendBookingQuoteDialog({
 }: SendBookingQuoteDialogProps) {
 	const sendQuote = useSendBookingQuoteMutation()
 	const profileQ = useAuthProfileMeQuery()
-	const altpaynetEnabled = profileQ.data?.paymentsModuleEnabled === true
+	/** e-Snapped / AltPayNet e-invoice is being retired; keep hidden until fully removed. */
+	const altpaynetEnabled = false
 	const attachmentsQ = useAppointmentAttachmentsQuery(appointment?.id, { enabled: open })
 	const bookedTypesQ = useAppointmentBookedDocumentTypesQuery(appointment?.id)
 	const [notes, setNotes] = React.useState("")
