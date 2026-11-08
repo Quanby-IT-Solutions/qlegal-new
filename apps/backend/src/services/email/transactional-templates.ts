@@ -634,14 +634,25 @@ function renderUploadNeedsQuoteEnpEmail(vars: Vars, subjectFallback?: string): R
 	const clientName = vars.clientName?.trim() || "A client"
 	const title = vars.title?.trim() || "an upload"
 	const reviewUrl = vars.reviewUrl?.trim() || publicAppUrl()
-	const subject = subjectFallback ?? "An upload needs a quote from you"
-	const text = [
-		`Hello ${name},`,
-		"",
-		`${clientName} submitted "${title}" and it is waiting for your quote.`,
-		"Open the upload to review the documents and send pricing:",
-		reviewUrl,
-	].join("\n")
+	const viaQrInvite = vars.viaQrInvite === "yes"
+	const subject = viaQrInvite
+		? "A client booked you via your QR code"
+		: (subjectFallback ?? "An upload needs a quote from you")
+	const text = viaQrInvite
+		? [
+				`Hello ${name},`,
+				"",
+				`${clientName} booked you directly using your QR code and submitted "${title}".`,
+				"Open the upload to review the documents and send your quote:",
+				reviewUrl,
+			].join("\n")
+		: [
+				`Hello ${name},`,
+				"",
+				`${clientName} submitted "${title}" and it is waiting for your quote.`,
+				"Open the upload to review the documents and send pricing:",
+				reviewUrl,
+			].join("\n")
 	return { subject, text }
 }
 

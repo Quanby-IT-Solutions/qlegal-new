@@ -1,5 +1,7 @@
 /// <reference types="@testing-library/jest-dom" />
 
+import type { ReactElement } from "react"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
@@ -66,6 +68,13 @@ vi.mock("@/features/appointments/lib/upload-appointment-file", () => ({
 	uploadDocumentReviewFile: vi.fn(),
 	uploadOpenDocumentFile: vi.fn(async () => ({ fileObjectId: "file-1" })),
 }))
+
+function renderForm(ui: ReactElement) {
+	const client = new QueryClient({
+		defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+	})
+	return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>)
+}
 
 type SentParty = {
 	name?: string
@@ -205,7 +214,7 @@ describe("Principal upload autofill (QUA-380)", () => {
 	})
 
 	it("hides the checkbox when only one file is uploaded", async () => {
-		const { container } = render(<PrincipalUploadDocumentForm />)
+		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await reachDocumentDetails(container, ["one.pdf"])
 		expect(
 			screen.queryByRole("checkbox", { name: "Autofill all documents" })
@@ -215,7 +224,7 @@ describe("Principal upload autofill (QUA-380)", () => {
 
 	it("copies empty destination fields immediately and keeps later edits independent", async () => {
 		const user = userEvent.setup()
-		const { container } = render(<PrincipalUploadDocumentForm />)
+		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await reachDocumentDetails(container, ["one.pdf", "two.pdf"])
 		const one = card("one.pdf")
 		const two = card("two.pdf")
@@ -245,7 +254,7 @@ describe("Principal upload autofill (QUA-380)", () => {
 
 	it("lists a differing acknowledgment and leaves every field unchanged on cancel and escape", async () => {
 		const user = userEvent.setup()
-		const { container } = render(<PrincipalUploadDocumentForm />)
+		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await reachDocumentDetails(container, ["one.pdf", "two.pdf"])
 		const one = card("one.pdf")
 		const two = card("two.pdf")
@@ -275,7 +284,7 @@ describe("Principal upload autofill (QUA-380)", () => {
 
 	it("drops the overwrite preview when details change and does not apply the old plan", async () => {
 		const user = userEvent.setup()
-		const { container } = render(<PrincipalUploadDocumentForm />)
+		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await reachDocumentDetails(container, ["one.pdf", "two.pdf"])
 		const one = card("one.pdf")
 		const two = card("two.pdf")
@@ -293,7 +302,7 @@ describe("Principal upload autofill (QUA-380)", () => {
 
 	it("gives a file added while checked the first document's latest details only", async () => {
 		const user = userEvent.setup()
-		const { container } = render(<PrincipalUploadDocumentForm />)
+		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await reachDocumentDetails(container, ["one.pdf", "two.pdf"])
 		setPurpose(card("one.pdf"), "Snapshot")
 		setPurpose(card("two.pdf"), "Other purpose")
@@ -316,7 +325,7 @@ describe("Principal upload autofill (QUA-380)", () => {
 
 	it("does not rewrite an existing file when the first file is removed, and new files follow the new first file", async () => {
 		const user = userEvent.setup()
-		const { container } = render(<PrincipalUploadDocumentForm />)
+		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await reachDocumentDetails(container, ["one.pdf", "two.pdf"])
 		setPurpose(card("one.pdf"), "Alpha")
 		setPurpose(card("two.pdf"), "Beta")
@@ -344,7 +353,7 @@ describe("Principal upload autofill (QUA-380)", () => {
 
 	it("keeps each Copy Request form on its own file", async () => {
 		const user = userEvent.setup()
-		const { container } = render(<PrincipalUploadDocumentForm />)
+		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await reachDocumentDetails(container, ["one.pdf", "two.pdf"])
 		const one = card("one.pdf")
 		const two = card("two.pdf")
@@ -387,7 +396,7 @@ describe("Principal upload autofill (QUA-380)", () => {
 
 	it("forces unsigned on a copied jurat type and leaves the signer's identity in place", async () => {
 		const user = userEvent.setup()
-		const { container } = render(<PrincipalUploadDocumentForm />)
+		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await reachDocumentDetails(container, ["one.pdf", "two.pdf"])
 		const one = card("one.pdf")
 		const two = card("two.pdf")
@@ -438,7 +447,7 @@ describe("Principal upload autofill (QUA-380)", () => {
 
 	it("submits independent per-file details and keeps a pre-signed signer when the type is not unsigned", async () => {
 		const user = userEvent.setup()
-		const { container } = render(<PrincipalUploadDocumentForm />)
+		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await reachDocumentDetails(container, ["one.pdf", "two.pdf"])
 		const one = card("one.pdf")
 		const two = card("two.pdf")
@@ -510,7 +519,7 @@ describe("Principal upload autofill (QUA-380)", () => {
 
 	it("requires the Other name on each document after autofill", async () => {
 		const user = userEvent.setup()
-		const { container } = render(<PrincipalUploadDocumentForm />)
+		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 		await reachDocumentDetails(container, ["one.pdf", "two.pdf"])
 		const one = card("one.pdf")
 		const two = card("two.pdf")

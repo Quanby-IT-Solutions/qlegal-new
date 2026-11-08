@@ -66,6 +66,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import { useCanShareScreen } from "@/core/hooks/use-can-share-screen"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpc } from "@/services/orpc/client"
@@ -105,6 +106,7 @@ import { buildEnbSignPageUrl } from "@/features/appointments/lib/enb-sign-page-u
 import { guestJoinFailureOutcome } from "@/features/appointments/lib/guest-join-failure"
 import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
 import { enbSignActionLabel } from "@/features/appointments/lib/labels"
+import { canEnpRescheduleRenAppointment } from "@/features/appointments/lib/can-enp-reschedule-ren"
 import { QUEUED_ENP_ADMISSION_BANNER } from "@/features/appointments/lib/queued-admission-copy"
 import { useRenMeetingTabCoordinator } from "@/features/appointments/lib/ren-meeting-tab-coordinator"
 import {
@@ -149,6 +151,7 @@ import {
 	resolveExtensionDisplayUnit,
 } from "../lib/meeting-extension-copy"
 import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
+import { RenRescheduleDialog } from "./ren-reschedule-dialog"
 import { ClientJoinPresenceWatcher } from "./meeting/client-join-presence-watcher"
 import { EnbPrincipalHandoffPanel } from "./meeting/enb-principal-handoff-panel"
 import { EnpJoinPresenceWatcher } from "./meeting/enp-join-presence-watcher"
@@ -749,6 +752,7 @@ export function AppointmentMeetingContent({
 	const startEnbSigning = useStartMeetingEnbSigningMutation(appointmentId)
 	const signEnbEntry = useSignMeetingEnbEntryMutation(appointmentId)
 	const [enbModalOpen, setEnbModalOpen] = React.useState(false)
+	const [rescheduleOpen, setRescheduleOpen] = React.useState(false)
 	const [enbHandoffOpen, setEnbHandoffOpen] = React.useState(false)
 	const [signingEnbRequestId, setSigningEnbRequestId] = React.useState<string | null>(null)
 	const [enpAttestationOpen, setEnpAttestationOpen] = React.useState(false)
@@ -1982,6 +1986,12 @@ export function AppointmentMeetingContent({
 		clientFeePhp: extensionUnit.feePhp,
 	})
 	const enpCoversExtensionLabel = enpCoversExtensionActionLabel(extensionUnit.shortLabel)
+	const showRescheduleAction =
+		!HIDE_SCHEDULE_TIMES &&
+		isEnp &&
+		!isConsultation &&
+		Boolean(apt) &&
+		canEnpRescheduleRenAppointment(apt!)
 	const showEndSessionAction = isEnp
 	const endSessionDisabled =
 		startSession.isPending ||
@@ -2008,6 +2018,7 @@ export function AppointmentMeetingContent({
 		showEnbSignAction ||
 		showCompleteNotarization ||
 		showEnbHandoffAction ||
+		showRescheduleAction ||
 		showExtendSessionAction ||
 		showEndSessionAction ||
 		showNoShowCancelButton
@@ -2093,6 +2104,11 @@ export function AppointmentMeetingContent({
 									{(showEndSessionAction || showNoShowCancelButton) &&
 									(showEnbSignAction || showCompleteNotarization || showEnbHandoffAction) ? (
 										<DropdownMenuSeparator />
+									) : null}
+									{showRescheduleAction ? (
+										<DropdownMenuItem onClick={() => setRescheduleOpen(true)}>
+											Reschedule signing time
+										</DropdownMenuItem>
 									) : null}
 									{showExtendSessionAction ? (
 										<DropdownMenuItem
@@ -2274,6 +2290,16 @@ export function AppointmentMeetingContent({
 									Reject extension
 								</Button>
 							</>
+						) : null}
+						{showRescheduleAction ? (
+							<Button
+								variant="outline"
+								size="sm"
+								onClick={() => setRescheduleOpen(true)}
+								title="Move signing times so participants are not blocked on the original schedule"
+							>
+								Reschedule
+							</Button>
 						) : null}
 						{showEndSessionAction ? (
 							<Button
@@ -2699,6 +2725,14 @@ export function AppointmentMeetingContent({
 						<EnbPrincipalHandoffPanel signUrl={principalEnbUrl} principalLabel="the principal" />
 					</DialogContent>
 				</Dialog>
+			) : null}
+
+			{apt ? (
+				<RenRescheduleDialog
+					open={rescheduleOpen}
+					onOpenChange={setRescheduleOpen}
+					appointment={apt}
+				/>
 			) : null}
 
 			<DynamicEnbSigningModal

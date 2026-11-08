@@ -309,7 +309,27 @@ describe("SessionSignerRolesField", () => {
 			/>
 		)
 
-		expect(screen.getByText(/cannot be in the past/i)).toBeInTheDocument()
+		expect(
+			screen.getByText(/already passed[\s\S]*original appointment time has passed/i)
+		).toBeInTheDocument()
+	})
+
+	it("explains shared past schedules without naming a single signer", () => {
+		render(
+			<SessionSignerRolesField
+				sharedSchedule
+				sessionMode="remote"
+				value={[
+					{ role: "enp", scheduledAt: "2020-01-01T00:00:00.000Z" },
+					{ role: "principal", scheduledAt: "2020-01-01T00:00:00.000Z" },
+				]}
+				onChange={() => {}}
+			/>
+		)
+
+		expect(
+			screen.getByText(/This schedule is in the past[\s\S]*original appointment time has passed/i)
+		).toBeInTheDocument()
 	})
 
 	it("adds witness slots when signer count increases", async () => {

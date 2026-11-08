@@ -26,6 +26,8 @@ export type ClientTransactionStatus =
 	| "scheduled"
 	| "in_session"
 	| "completed"
+	/** Session closed without a finished notarization (or consultation). */
+	| "incomplete"
 	| "cancelled"
 	| "pending"
 	| "quote_sent"
@@ -103,16 +105,28 @@ export function clientTransactionTypeLabel(
 	return `${service} (${scNotarizationMode(row.sessionMode)})`
 }
 
+/**
+ * Client-facing status for an appointment row.
+ *
+ * `ended` alone is not "Completed" — that label is reserved for finished work
+ * (consultation ended, or notarization with ENB signing / linked review complete).
+ * Otherwise the client sees "Session ended" so a closed empty meeting is not mistaken
+ * for a successful notarization.
+ */
 export function clientStatusFromAppointment(
-	status: Appointment["status"]
+	appointment: Pick<Appointment, "status" | "appointmentPurpose" | "enbSigningStatus">,
+	opts?: { notarizationComplete?: boolean | null }
 ): ClientTransactionStatus {
-	switch (status) {
+	switch (appointment.status) {
 		case "confirmed":
 			return "scheduled"
 		case "in_session":
 			return "in_session"
 		case "ended":
-			return "completed"
+			if (isConsultationOnlyPurpose(appointment.appointmentPurpose)) return "completed"
+			if (opts?.notarizationComplete === true) return "completed"
+			if (appointment.enbSigningStatus === "completed") return "completed"
+			return "incomplete"
 		case "cancelled":
 		case "declined":
 			return "cancelled"
@@ -155,7 +169,10 @@ function uploadStart(upload: DocumentReviewRequest): Date | null {
 	)
 }
 
-function rowFromAppointment(appointment: Appointment): ClientTransactionRow {
+function rowFromAppointment(
+	appointment: Appointment,
+	linkedUpload?: DocumentReviewRequest | null
+): ClientTransactionRow {
 	const notes = [appointment.notes, appointment.quoteNotes, appointment.description]
 		.map(part => part?.trim())
 		.filter(Boolean)
@@ -172,7 +189,9 @@ function rowFromAppointment(appointment: Appointment): ClientTransactionRow {
 		enpName: appointment.enpName?.trim() || "Unassigned",
 		start: parseDate(appointment.scheduledAt),
 		amountPhp: typeof appointment.quoteTotalPhp === "number" ? appointment.quoteTotalPhp : null,
-		status: clientStatusFromAppointment(appointment.status),
+		status: clientStatusFromAppointment(appointment, {
+			notarizationComplete: linkedUpload?.notarizationComplete,
+		}),
 		notarizationType: appointment.notarizationType,
 		notes: notes || null,
 	}
@@ -221,7 +240,16 @@ export function buildClientTransactionRows(
 	uploads: DocumentReviewRequest[]
 ): ClientTransactionRow[] {
 	const appointmentIds = new Set(appointments.map(appointment => appointment.id))
-	const rows = appointments.map(rowFromAppointment)
+	const uploadByAppointmentId = new Map<string, DocumentReviewRequest>()
+	for (const upload of uploads) {
+		const linkedId = upload.approvedAppointmentId?.trim()
+		if (linkedId && !uploadByAppointmentId.has(linkedId)) {
+			uploadByAppointmentId.set(linkedId, upload)
+		}
+	}
+	const rows = appointments.map(appointment =>
+		rowFromAppointment(appointment, uploadByAppointmentId.get(appointment.id) ?? null)
+	)
 	for (const upload of uploads) {
 		const linked = [
 			upload.approvedAppointmentId,

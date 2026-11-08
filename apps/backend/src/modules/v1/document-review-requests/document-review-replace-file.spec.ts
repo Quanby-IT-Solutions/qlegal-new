@@ -175,7 +175,7 @@ describe("DocumentReviewRequestsService.replaceFile", () => {
 			notarizationType: null,
 		})
 		const reviewUpdate = state.updates.find(u => u.table === documentReviewRequests)
-		expect(reviewUpdate?.values).toMatchObject({ offersOpenUntil: null })
+		expect(reviewUpdate?.values.offersOpenUntil).toBeInstanceOf(Date)
 		expect(events.emitToUser).toHaveBeenCalledWith("enp-offer", "document-review:updated", {
 			reviewRequestId: "rev-1",
 			status: "open",

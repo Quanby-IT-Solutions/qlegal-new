@@ -101,11 +101,19 @@ describe("QuotePaymentChannelFields", () => {
 		expect(screen.getByText(NOTARIAL_FEE_RETAINER_REMARK)).toBeVisible()
 	})
 
-	it("hides the fixed retainer remark for ₱0 billing arrangement quotes", async () => {
-		const user = userEvent.setup()
+	it("hides billing arrangement on ₱0 quotes and shows waive only", () => {
 		renderWithQuery(<Harness showOutright={false} showWaiver onResolve={vi.fn()} />)
-		await user.click(screen.getByRole("radio", { name: /Billing arrangement \(paid outside/i }))
-		expect(screen.queryByText(NOTARIAL_FEE_RETAINER_REMARK)).not.toBeInTheDocument()
+		expect(
+			screen.queryByRole("radio", { name: /Billing arrangement \(paid outside/i })
+		).not.toBeInTheDocument()
+		expect(screen.getByRole("radio", { name: "Waive notarial fee" })).toBeChecked()
+	})
+
+	it("still shows billing arrangement when the quote is above ₱0", () => {
+		renderWithQuery(<Harness showOutright onResolve={vi.fn()} />)
+		expect(
+			screen.getByRole("radio", { name: /Billing arrangement \(paid outside/i })
+		).toBeInTheDocument()
 	})
 
 	it("keeps billing enabled and shows the inline retainer form when no companies exist", async () => {
@@ -198,9 +206,29 @@ describe("quoteSendPaymentSelection", () => {
 		).toEqual({ ok: true, payment: { paymentChannel: "altpaynet" } })
 	})
 
-	it("still requires waive or billing for a ₱0 notarization", () => {
+	it("requires waive for a ₱0 notarization", () => {
 		expect(
-			quoteSendPaymentSelection({ totalPhp: 0, selection: null, availableCompanies: [] }).ok
-		).toBe(false)
+			quoteSendPaymentSelection({ totalPhp: 0, selection: null, availableCompanies: [] })
+		).toEqual({ ok: false, message: "Choose waive for a ₱0 quote." })
+	})
+
+	it("rejects billing arrangement for a ₱0 notarization", () => {
+		expect(
+			quoteSendPaymentSelection({
+				totalPhp: 0,
+				selection: { paymentChannel: "billing_arrangement", billingCompanyId: "company-1" },
+				availableCompanies: [COMPANY],
+			})
+		).toEqual({ ok: false, message: "Choose waive for a ₱0 quote." })
+	})
+
+	it("accepts waive for a ₱0 notarization", () => {
+		expect(
+			quoteSendPaymentSelection({
+				totalPhp: 0,
+				selection: { paymentChannel: "waived" },
+				availableCompanies: [],
+			})
+		).toEqual({ ok: true, payment: { paymentChannel: "waived" } })
 	})
 })

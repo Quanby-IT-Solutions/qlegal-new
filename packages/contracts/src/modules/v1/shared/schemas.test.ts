@@ -269,13 +269,24 @@ describe("session signer slots", () => {
 		)
 	})
 
-	it("rejects schedules in the past", () => {
+	it("rejects schedules in the past with guidance to pick a future slot", () => {
 		expect(
 			validateSessionSignerSlots(
 				[{ role: "enp", scheduledAt: "2020-01-01T00:00:00.000Z" }],
 				"pre_signed"
 			)
-		).toMatch(/cannot be in the past/)
+		).toMatch(/already passed[\s\S]*original appointment time has passed/i)
+
+		expect(
+			validateSessionSignerSlots(
+				[
+					{ role: "enp", scheduledAt: "2020-01-01T00:00:00.000Z" },
+					{ role: "principal", scheduledAt: "2020-01-01T00:00:00.000Z" },
+				],
+				"live",
+				{ sharedSchedule: true }
+			)
+		).toMatch(/This schedule is in the past[\s\S]*original appointment time has passed/i)
 	})
 })
 

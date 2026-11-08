@@ -951,6 +951,14 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						</Button>
 					) : null}
 				</div>
+				{(request.status === "pending" || request.status === "open") &&
+				request.offersOpenUntil ? (
+					<MarketplaceOfferCountdown
+						offersOpenUntil={request.offersOpenUntil}
+						isEnp={isEnp}
+						mode={request.status === "pending" ? "send-quote" : "offer"}
+					/>
+				) : null}
 			</div>
 
 			{request.status === "quote_sent" ? (

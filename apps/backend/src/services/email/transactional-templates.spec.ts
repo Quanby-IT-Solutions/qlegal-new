@@ -392,6 +392,19 @@ describe("quote lifecycle transactional emails", () => {
 		expect(enp.subject).toBe("An upload needs a quote from you")
 		expect(enp.text).toContain("Ada Client submitted")
 		expect(enp.text).toContain("waiting for your quote")
+		expect(enp.text).not.toContain("QR code")
+	})
+
+	it("tells the ENP when the client booked via their QR code", () => {
+		const enp = renderTransactionalEmail("upload_needs_quote_enp", {
+			...VARS,
+			viaQrInvite: "yes",
+		})
+		expect(enp.subject).toBe("A client booked you via your QR code")
+		expect(enp.text).toContain("booked you directly using your QR code")
+		expect(enp.text).toContain("Ada Client")
+		expect(enp.text).toContain("Deed of Absolute Sale")
+		expect(enp.text).toContain("http://localhost:3001/upload-document/abc")
 	})
 
 	it("tells both sides when a quote was sent", () => {

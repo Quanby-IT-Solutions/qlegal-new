@@ -4,6 +4,7 @@ import type { Appointment, DocumentReviewRequest } from "@repo/contracts"
 
 import {
 	buildClientTransactionRows,
+	clientStatusFromAppointment,
 	clientTransactionsLocation,
 	clientTransactionsSearch,
 	clientTransactionTypeLabel,
@@ -51,15 +52,58 @@ function upload(
 }
 
 describe("buildClientTransactionRows", () => {
-	it("labels a remote notarization as a completed REN session", () => {
+	it("labels an ended REN without finished notarization as session ended", () => {
 		const [row] = buildClientTransactionRows(
 			[appointment({ id: "apt-1026001", status: "ended", sessionMode: "remote" })],
 			[]
 		)
 		expect(row?.kind).toBe("ren")
-		expect(row?.status).toBe("completed")
+		expect(row?.status).toBe("incomplete")
 		expect(row?.amountPhp).toBe(600)
 		expect(row?.reference).toBe("REF-026001")
+	})
+
+	it("labels an ended REN as completed only after ENB signing finishes", () => {
+		const [row] = buildClientTransactionRows(
+			[
+				appointment({
+					id: "apt-1026002",
+					status: "ended",
+					sessionMode: "remote",
+					enbSigningStatus: "completed",
+				}),
+			],
+			[]
+		)
+		expect(row?.status).toBe("completed")
+	})
+
+	it("labels an ended REN as completed when the linked upload is notarization-complete", () => {
+		const [row] = buildClientTransactionRows(
+			[appointment({ id: "apt-1026003", status: "ended", sessionMode: "remote" })],
+			[
+				upload({
+					id: "up-complete",
+					status: "approved",
+					approvedAppointmentId: "apt-1026003",
+					notarizationComplete: true,
+				}),
+			]
+		)
+		expect(row?.status).toBe("completed")
+	})
+
+	it("still treats an ended consultation as completed", () => {
+		expect(
+			clientStatusFromAppointment(
+				appointment({
+					id: "con-ended",
+					status: "ended",
+					sessionMode: "remote",
+					appointmentPurpose: "consultation",
+				})
+			)
+		).toBe("completed")
 	})
 
 	it("keeps an in-person confirmed booking as a scheduled notarization", () => {

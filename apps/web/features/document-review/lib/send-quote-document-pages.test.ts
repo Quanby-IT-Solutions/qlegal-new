@@ -166,12 +166,15 @@ describe("send quote document pages", () => {
 			findFirstInvalidQuoteLine([line("doc-a"), line("doc-b")], {
 				isConsultation: false,
 				signerError: current =>
-					current.fileObjectId === "doc-b" ? "Signer 1 schedule cannot be in the past." : null,
+					current.fileObjectId === "doc-b"
+						? "This schedule is in the past. Choose a new date and time in the future — once the original appointment time has passed, that slot can no longer be used."
+						: null,
 			})
 		).toMatchObject({
 			fileObjectId: "doc-b",
 			field: "sessionSigners",
-			message: "Signer 1 schedule cannot be in the past.",
+			message:
+				"This schedule is in the past. Choose a new date and time in the future — once the original appointment time has passed, that slot can no longer be used.",
 		})
 		expect(
 			findFirstInvalidQuoteLine([line("doc-a", { documentType: "  " })], {

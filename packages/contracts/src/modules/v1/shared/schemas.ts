@@ -409,9 +409,21 @@ export function migrateSessionSignerSlotsToSigningMode(
 	})
 }
 
+/** Copy when a quote/booking schedule is already past (create path; reschedule allows past windows). */
+export function sessionSignerScheduleInPastMessage(
+	signerIndex: number,
+	opts?: { sharedSchedule?: boolean }
+): string {
+	if (opts?.sharedSchedule) {
+		return "This schedule is in the past. Choose a new date and time in the future — once the original appointment time has passed, that slot can no longer be used."
+	}
+	return `Signer ${signerIndex + 1}: that scheduled time has already passed. Choose a new date and time in the future — once the original appointment time has passed, that slot can no longer be used.`
+}
+
 export function validateSessionSignerSlots(
 	slots: SessionSignerSlot[],
-	signingMode: SessionSigningMode = "live"
+	signingMode: SessionSigningMode = "live",
+	opts?: { sharedSchedule?: boolean }
 ): string | null {
 	const roleError = validateSessionSignerRolesForSigningMode(
 		rolesFromSessionSignerSlots(slots),
@@ -429,7 +441,7 @@ export function validateSessionSignerSlots(
 			return `Signer ${index + 1} has an invalid schedule.`
 		}
 		if (scheduledMs < earliestAllowedMs) {
-			return `Signer ${index + 1} schedule cannot be in the past.`
+			return sessionSignerScheduleInPastMessage(index, opts)
 		}
 	}
 	return null

@@ -69,6 +69,7 @@ import { ConsultationScheduleSummary } from "./consultation-schedule-summary"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
 import { EnpReviewDocumentDialog, type EnpReviewDocumentTarget } from "./enp-review-document-dialog"
 import { IenSessionLaunchDialog } from "./ien-session-launch-dialog"
+import { MarketplaceOfferCountdown } from "./marketplace-offer-countdown"
 import { clientCanReplaceReviewFiles, ReplaceReviewFileButton } from "./replace-review-file-button"
 import { SigningPartyStatusList } from "./signing-party-status-list"
 
@@ -857,6 +858,14 @@ export function DocumentReviewCard({
 								Waiting for {r.enpName ?? `the ${assignedRoleLabel}`} to send a quote.
 							</p>
 						</ReviewCallout>
+					) : null}
+
+					{(r.status === "pending" || r.status === "open") && r.offersOpenUntil ? (
+						<MarketplaceOfferCountdown
+							offersOpenUntil={r.offersOpenUntil}
+							isEnp={isEnp}
+							mode={r.status === "pending" ? "send-quote" : "offer"}
+						/>
 					) : null}
 
 					{/*

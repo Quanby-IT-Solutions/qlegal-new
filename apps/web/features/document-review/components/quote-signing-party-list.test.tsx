@@ -114,7 +114,7 @@ describe("QuoteSigningPartyList", () => {
 		)
 
 		await user.click(screen.getByRole("combobox", { name: /Signing status for Ana/i }))
-		await user.click(screen.getByRole("option", { name: "Unsigned" }))
+		await user.click(await screen.findByRole("option", { name: "Unsigned" }))
 		expect(onPartySigningStatusChange).toHaveBeenCalledWith(1, "to_sign")
 	})
 

@@ -75,6 +75,7 @@ import {
 	ZERO_CONSULTATION_FEE_HELPER,
 	ZERO_PLATFORM_FEE_HELPER,
 } from "@/features/appointments/components/external-paid-quote-statement"
+import { MarketplaceOfferCountdown } from "@/features/document-review/components/marketplace-offer-countdown"
 import { QuoteClientNotice } from "@/features/appointments/components/quote-client-notice"
 import {
 	QuoteEinvoiceRequirementNotice,
@@ -907,7 +908,9 @@ export function SendReviewQuoteDialog({
 					: sessionUsesVideoMeeting(request.sessionMode) || request.sessionMode === "in_person"
 						? syncEnpScheduledAtFromNonEnpSigners(draftLine.sessionSignerSlots)
 						: draftLine.sessionSignerSlots
-				return validateSessionSignerSlots(slotsForQuote, draftLine.signingMode)
+				return validateSessionSignerSlots(slotsForQuote, draftLine.signingMode, {
+					sharedSchedule: sessionUsesVideoMeeting(request.sessionMode),
+				})
 			},
 		})
 		if (fieldIssue) {
@@ -1246,6 +1249,16 @@ export function SendReviewQuoteDialog({
 									: " EDST is non-refundable. Once completed go to Appointments for plotting of signatures."}
 							</DialogDescription>
 						</DialogHeader>
+
+						{request?.offersOpenUntil && request.status === "pending" ? (
+							<div className="mt-4">
+								<MarketplaceOfferCountdown
+									offersOpenUntil={request.offersOpenUntil}
+									isEnp
+									mode="send-quote"
+								/>
+							</div>
+						) : null}
 
 						{request && (
 							<form

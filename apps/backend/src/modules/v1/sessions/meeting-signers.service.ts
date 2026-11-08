@@ -3293,28 +3293,34 @@ export class MeetingSignersService {
 			})
 		}
 
-		let scheduledAt = mine.scheduledAt
-		if (!scheduledAt) {
-			const [apt] = await db
-				.select({
-					sessionSignerSlots: appointments.sessionSignerSlots,
-					scheduledAt: appointments.scheduledAt,
-					kind: appointments.kind,
-					sessionMode: appointments.sessionMode,
-				})
-				.from(appointments)
-				.where(eq(appointments.id, args.appointmentId))
-				.limit(1)
-			const fromSlot = findSignerSlotScheduledAt({
-				slots: apt?.sessionSignerSlots,
-				role: mine.signerRole,
+		/**
+		 * Prefer live appointment sessionSignerSlots over the MSR copy. REN reschedule updates
+		 * slots first; until both are synced (and for older rows), the appointment schedule is
+		 * the source of truth for "Available at …".
+		 */
+		const [apt] = await db
+			.select({
+				sessionSignerSlots: appointments.sessionSignerSlots,
+				scheduledAt: appointments.scheduledAt,
+				kind: appointments.kind,
+				sessionMode: appointments.sessionMode,
+				status: appointments.status,
 			})
-			if (fromSlot) {
-				const parsed = new Date(fromSlot)
-				scheduledAt = Number.isNaN(parsed.getTime()) ? null : parsed
-			} else if (apt?.kind === "quicksign" && apt.sessionMode === "in_person") {
-				scheduledAt = apt.scheduledAt
-			}
+			.from(appointments)
+			.where(eq(appointments.id, args.appointmentId))
+			.limit(1)
+		const fromSlot = findSignerSlotScheduledAt({
+			slots: apt?.sessionSignerSlots,
+			role: mine.signerRole,
+		})
+		let scheduledAt: Date | null = null
+		if (fromSlot) {
+			const parsed = new Date(fromSlot)
+			scheduledAt = Number.isNaN(parsed.getTime()) ? null : parsed
+		} else if (mine.scheduledAt) {
+			scheduledAt = mine.scheduledAt
+		} else if (apt?.kind === "quicksign" && apt.sessionMode === "in_person") {
+			scheduledAt = apt.scheduledAt
 		}
 
 		if (
@@ -3324,7 +3330,9 @@ export class MeetingSignersService {
 			})
 		) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: formatSignerScheduleNotOpenMessage(scheduledAt!),
+				message: formatSignerScheduleNotOpenMessage(scheduledAt!, {
+					suggestReschedule: apt?.status === "in_session",
+				}),
 			})
 		}
 	}

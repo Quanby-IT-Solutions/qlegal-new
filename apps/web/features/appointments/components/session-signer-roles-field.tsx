@@ -203,7 +203,8 @@ export function SessionSignerRolesField({
 			: defaultSessionSignerSlots(signingMode, fallbackScheduledAt)
 	const validationMessage = validateSessionSignerSlots(
 		HIDE_SCHEDULE_TIMES ? scheduleSlotsNow(slots) : slots,
-		signingMode
+		signingMode,
+		{ sharedSchedule: Boolean(sharedSchedule) }
 	)
 	const countOptions = isPreSigned ? PRE_SIGNED_SIGNER_COUNT_OPTIONS : LIVE_SIGNER_COUNT_OPTIONS
 	const roleOptions = isPreSigned ? PRE_SIGNED_ROLE_OPTIONS : LIVE_ROLE_OPTIONS
