@@ -26,6 +26,7 @@ import {
 	useUpdateEdstDocumentMutation,
 	type EdstDocumentsSource,
 } from "@/features/edst/api/edst.hooks"
+import { edstReceiptIsSaved } from "@/features/edst/lib/edst-session-start-gate"
 
 /** BIR portal times are Philippine time; the certificate prints them as UTC+8. */
 const MANILA_OFFSET_MS = 8 * 60 * 60 * 1000
@@ -75,7 +76,7 @@ function EdstReceiptForm({
 	const atc = doc.atcCode?.trim().toUpperCase() ?? ""
 	const amountDisplay = amountPhp !== null && amountPhp > 0 ? String(amountPhp) : "—"
 	const atcDisplay = /^[A-Z0-9]{1,16}$/.test(atc) ? atc : "—"
-	const saved = Boolean(doc.transactionNo && doc.paidAt && doc.atcCode)
+	const saved = edstReceiptIsSaved(doc)
 	const entryNumber = doc.entryNumber?.trim() ?? ""
 	const paidAtInFuture = isFutureManilaDateTime(paidAt.date, paidAt.time)
 	const canSave =
@@ -233,26 +234,111 @@ function EdstReceiptForm({
 }
 
 /** ENP or assigned secretary enters BIR eDST receipt details after the client pays; printed on the certificate. */
-export function EdstDetailsCard({ source, id }: { source: EdstDocumentsSource; id: string }) {
+export function EdstDetailsCard({
+	source,
+	id,
+	collapseWhenSaved = false,
+}: {
+	source: EdstDocumentsSource
+	id: string
+	/**
+	 * IEN session: after receipts are saved, show a compact summary so plot / send-links
+	 * stay primary. Expand to edit BIR corrections.
+	 */
+	collapseWhenSaved?: boolean
+}) {
 	const edstQ = useEdstDocumentsQuery(source, id)
 	const documents = edstQ.data?.documents ?? []
+	const allSaved = documents.length > 0 && documents.every(edstReceiptIsSaved)
+	const [expanded, setExpanded] = React.useState(!collapseWhenSaved)
+	const showCompact = collapseWhenSaved && allSaved && !expanded
+
+	React.useEffect(() => {
+		if (!collapseWhenSaved) {
+			setExpanded(true)
+			return
+		}
+		if (!allSaved) setExpanded(true)
+	}, [allSaved, collapseWhenSaved])
+
 	if (!documents.length) return null
 
 	const editable = edstQ.data?.editable ?? false
-	const missing = documents.filter(doc => !doc.transactionNo || !doc.paidAt).length
+	const missing = documents.filter(doc => !edstReceiptIsSaved(doc)).length
+
+	if (showCompact) {
+		return (
+			<Card>
+				<CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 space-y-0">
+					<div className="space-y-1.5">
+						<CardTitle>eDST details</CardTitle>
+						<CardDescription>
+							Receipts are saved. Continue plotting and sending signing links — expand only if BIR
+							details need a correction.
+						</CardDescription>
+					</div>
+					<div className="flex flex-wrap items-center gap-2">
+						<Badge variant="default">Saved</Badge>
+						{editable ? (
+							<Button type="button" variant="outline" size="sm" onClick={() => setExpanded(true)}>
+								Edit eDST details
+							</Button>
+						) : null}
+					</div>
+				</CardHeader>
+				<CardContent className="space-y-2">
+					{documents.map((doc, index) => {
+						const label = documentLabel(doc, index)
+						const paid = toManilaParts(doc.paidAt)
+						const amountPhp =
+							typeof doc.amountPhp === "number" && Number.isFinite(doc.amountPhp)
+								? doc.amountPhp
+								: null
+						return (
+							<div
+								key={doc.fileObjectId}
+								className="text-muted-foreground flex flex-wrap items-baseline justify-between gap-2 rounded-md border px-3 py-2 text-xs"
+							>
+								<span className="text-foreground truncate font-medium" title={label}>
+									{label}
+								</span>
+								<span className="font-mono">
+									{[
+										amountPhp !== null && amountPhp > 0 ? formatPhp(amountPhp) : null,
+										doc.transactionNo?.trim() || null,
+										formatCertificatePaidAt(paid.date, paid.time),
+										doc.atcCode?.trim().toUpperCase() || null,
+									]
+										.filter(Boolean)
+										.join(" · ")}
+								</span>
+							</div>
+						)
+					})}
+				</CardContent>
+			</Card>
+		)
+	}
 
 	return (
 		<Card>
-			<CardHeader>
-				<CardTitle>eDST details</CardTitle>
-				<CardDescription>
-					{editable
-						? "Enter the BIR eDST receipt for each stamped document before signing. These print in the eDST PAID box of the notarial certificate."
-						: "BIR eDST receipt details printed on the notarial certificate."}
-					{editable && missing > 0
-						? ` ${missing} document${missing === 1 ? "" : "s"} still need${missing === 1 ? "s" : ""} details.`
-						: ""}
-				</CardDescription>
+			<CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 space-y-0">
+				<div className="space-y-1.5">
+					<CardTitle>eDST details</CardTitle>
+					<CardDescription>
+						{editable
+							? "Enter the BIR eDST receipt for each stamped document before signing. These print in the eDST PAID box of the notarial certificate."
+							: "BIR eDST receipt details printed on the notarial certificate."}
+						{editable && missing > 0
+							? ` ${missing} document${missing === 1 ? "" : "s"} still need${missing === 1 ? "s" : ""} details.`
+							: ""}
+					</CardDescription>
+				</div>
+				{collapseWhenSaved && allSaved && editable ? (
+					<Button type="button" variant="ghost" size="sm" onClick={() => setExpanded(false)}>
+						Collapse
+					</Button>
+				) : null}
 			</CardHeader>
 			<CardContent className="space-y-4">
 				{documents.map((doc, index) => (

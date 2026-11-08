@@ -4,6 +4,15 @@ import { z } from "zod"
 export const EXPECTED_SESSION_SIGNER_COUNT_MIN = 2 as const
 /** Hybrid sessions mix IEN and REN signers, so the notary and client need at least one more signer. */
 export const HYBRID_MIN_SESSION_SIGNERS = 3 as const
+
+/**
+ * Session-level hybrid minimum. Per-document signer lists are not padded to this count.
+ * Returns null when the session already has enough seats.
+ */
+export function hybridSessionSignerMinimumMessage(signerCount: number): string | null {
+	if (signerCount >= HYBRID_MIN_SESSION_SIGNERS) return null
+	return `Hybrid sessions need at least ${HYBRID_MIN_SESSION_SIGNERS} signers (the notary, the client, and at least one more). Add a witness or another principal, or use a remote or in-person session.`
+}
 export const EXPECTED_SESSION_SIGNER_COUNT_MAX = 10 as const
 export const EXPECTED_SESSION_SIGNER_COUNT_DEFAULT = 2 as const
 
@@ -400,9 +409,21 @@ export function migrateSessionSignerSlotsToSigningMode(
 	})
 }
 
+/** Copy when a quote/booking schedule is already past (create path; reschedule allows past windows). */
+export function sessionSignerScheduleInPastMessage(
+	signerIndex: number,
+	opts?: { sharedSchedule?: boolean }
+): string {
+	if (opts?.sharedSchedule) {
+		return "This schedule is in the past. Choose a new date and time in the future — once the original appointment time has passed, that slot can no longer be used."
+	}
+	return `Signer ${signerIndex + 1}: that scheduled time has already passed. Choose a new date and time in the future — once the original appointment time has passed, that slot can no longer be used.`
+}
+
 export function validateSessionSignerSlots(
 	slots: SessionSignerSlot[],
-	signingMode: SessionSigningMode = "live"
+	signingMode: SessionSigningMode = "live",
+	opts?: { sharedSchedule?: boolean }
 ): string | null {
 	const roleError = validateSessionSignerRolesForSigningMode(
 		rolesFromSessionSignerSlots(slots),
@@ -420,7 +441,7 @@ export function validateSessionSignerSlots(
 			return `Signer ${index + 1} has an invalid schedule.`
 		}
 		if (scheduledMs < earliestAllowedMs) {
-			return `Signer ${index + 1} schedule cannot be in the past.`
+			return sessionSignerScheduleInPastMessage(index, opts)
 		}
 	}
 	return null
@@ -666,6 +687,44 @@ export function pickSessionSignerRolesForEstimate(
 		}
 	}
 	return normalizeSessionSignerRolesForSigningMode(best.sessionSignerRoles, bestMode, bestCount)
+}
+
+/**
+ * Qredit and client quote totals use the longest signer list.
+ * A session aggregate stored on the review wins only when it is longer than every document,
+ * so an extra real session witness is billed and a shorter document cannot pad the others.
+ */
+export function preferredQuotedSessionSignerRoles(args: {
+	lines: {
+		expectedSessionSignerCount?: number
+		sessionSignerRoles?: SessionSignerRole[]
+		signingMode?: SessionSigningMode
+	}[]
+	requestExpectedSessionSignerCount?: number | null
+	requestSessionSignerRoles?: SessionSignerRole[] | null
+}): SessionSignerRole[] {
+	const fromLines = args.lines.length > 0 ? pickSessionSignerRolesForEstimate(args.lines) : []
+	const requestRoles = args.requestSessionSignerRoles ?? []
+	const requestCount = Math.max(
+		requestRoles.length,
+		Math.floor(Number(args.requestExpectedSessionSignerCount) || 0)
+	)
+	if (requestCount > fromLines.length) {
+		if (requestRoles.length > 0) {
+			return requestRoles.length >= requestCount
+				? requestRoles
+				: normalizeSessionSignerRoles(requestRoles, requestCount)
+		}
+		return defaultSessionSignerRoles(Math.max(EXPECTED_SESSION_SIGNER_COUNT_MIN, requestCount))
+	}
+	if (fromLines.length > 0) return fromLines
+	if (requestRoles.length > 0) return requestRoles
+	return defaultSessionSignerRoles(
+		Math.max(
+			EXPECTED_SESSION_SIGNER_COUNT_MIN,
+			requestCount || EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
+		)
+	)
 }
 
 /** `YYYY-MM-DD` calendar date string pattern */

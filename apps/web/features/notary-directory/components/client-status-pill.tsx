@@ -54,6 +54,12 @@ export const STATUS_PILL: Record<
 		className: "bg-emerald-100 text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-100",
 		icon: CheckmarkCircle02Icon,
 	},
+	// Meeting closed without a finished notarization — not success green.
+	incomplete: {
+		label: "Session ended",
+		className: "bg-slate-100 text-slate-800 dark:bg-slate-500/20 dark:text-slate-100",
+		icon: Clock01Icon,
+	},
 	cancelled: {
 		label: "Cancelled",
 		className: "bg-rose-100 text-rose-900 dark:bg-rose-500/20 dark:text-rose-100",

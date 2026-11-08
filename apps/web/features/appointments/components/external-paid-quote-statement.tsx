@@ -5,7 +5,11 @@ import { Csv01Icon, Loading03Icon, Pdf01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
-import { NOTARIAL_FEE_RETAINER_REMARK, NOTARIAL_FEE_WAIVER_REASONS } from "@repo/contracts"
+import {
+	NOTARIAL_FEE_RETAINER_REMARK,
+	NOTARIAL_FEE_WAIVER_REASONS,
+	parseQuotedFeePhp,
+} from "@repo/contracts"
 
 import { brand } from "@/core/brand/brand"
 import { Button } from "@/core/components/ui/button"
@@ -30,10 +34,35 @@ function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
 }
 
-export const ZERO_PLATFORM_FEE_HELPER = `A ₱0 fee is not charged on ${brand.shortName}. If the whole quote is ₱0, choose waive or a billing arrangement in payment options. Remarks are required for the notarial book.`
+export const ZERO_PLATFORM_FEE_HELPER = `A ₱0 fee is not charged on ${brand.shortName}. If the whole quote is ₱0, choose waive in payment options. Remarks are required for the notarial book.`
 
 /** Consultation quotes have no notarial book / pro-bono remarks. */
 export const ZERO_CONSULTATION_FEE_HELPER = `A ₱0 consultation fee is not charged on ${brand.shortName}. The client can accept the quote without a payment step.`
+
+/**
+ * Non-consultation Send Quote lines show the ₱0 helper, remarks, and waiver reason
+ * only when the parsed fee is exactly ₱0. Empty and invalid fee text parses as ₱0,
+ * which is the same rule the existing required-remarks check uses.
+ */
+export function showSendQuoteZeroFeeControls(feePhp: unknown, isConsultation: boolean): boolean {
+	return !isConsultation && parseQuotedFeePhp(feePhp) === 0
+}
+
+/**
+ * Remark sent with a new quote line. The open modal may keep the draft when the fee
+ * moves above ₱0 and back; a positive notarization fee omits it. Consultation quotes
+ * still send a trimmed remark when one is present.
+ */
+export function quoteLineFeeRemarksForSubmit(input: {
+	feePhp: unknown
+	feeRemarks: string
+	isConsultation: boolean
+}): string | null {
+	const trimmed = input.feeRemarks.trim()
+	if (!trimmed) return null
+	if (!input.isConsultation && parseQuotedFeePhp(input.feePhp) !== 0) return null
+	return trimmed
+}
 
 export function FeeRemarksField({
 	id,
@@ -41,12 +70,16 @@ export function FeeRemarksField({
 	onChange,
 	required,
 	disabled,
+	"aria-invalid": ariaInvalid,
+	"aria-describedby": ariaDescribedBy,
 }: {
-	id: string
-	value: string
-	onChange: (value: string) => void
-	required: boolean
-	disabled?: boolean
+	"id": string
+	"value": string
+	"onChange": (value: string) => void
+	"required": boolean
+	"disabled"?: boolean
+	"aria-invalid"?: boolean
+	"aria-describedby"?: string
 }) {
 	React.useEffect(() => {
 		if (value === NOTARIAL_FEE_RETAINER_REMARK) onChange("")
@@ -65,6 +98,8 @@ export function FeeRemarksField({
 					required ? "Explain the free notarial service" : "Optional remarks for the notarial book"
 				}
 				aria-label={required ? "Required remarks" : "Remarks"}
+				aria-invalid={ariaInvalid || undefined}
+				aria-describedby={ariaDescribedBy}
 				required={required}
 				disabled={disabled}
 				className="max-h-48 overflow-y-auto break-words whitespace-pre-wrap"

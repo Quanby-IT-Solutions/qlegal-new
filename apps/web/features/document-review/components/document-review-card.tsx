@@ -69,6 +69,7 @@ import { ConsultationScheduleSummary } from "./consultation-schedule-summary"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
 import { EnpReviewDocumentDialog, type EnpReviewDocumentTarget } from "./enp-review-document-dialog"
 import { IenSessionLaunchDialog } from "./ien-session-launch-dialog"
+import { MarketplaceOfferCountdown } from "./marketplace-offer-countdown"
 import { clientCanReplaceReviewFiles, ReplaceReviewFileButton } from "./replace-review-file-button"
 import { SigningPartyStatusList } from "./signing-party-status-list"
 
@@ -216,6 +217,9 @@ function reviewFilesGridClass(count: number, stacked: boolean): string {
 	return "grid-cols-1 sm:grid-cols-2 xl:grid-cols-3"
 }
 
+/** Each document group shows this many files until its own View more control is used. */
+const COLLAPSED_REVIEW_FILE_COUNT = 2
+
 function fileSigningStatusLabel(
 	file: DocumentReviewRequest["files"][number],
 	requestSigningMode?: DocumentReviewRequest["signingMode"]
@@ -233,6 +237,188 @@ function fileSigningStatusLabel(
 
 	const mode = file.clientSigningMode ?? file.signingMode ?? requestSigningMode ?? "live"
 	return mode === "pre_signed" ? "Pre-signed" : "Unsigned"
+}
+
+function ReviewFileGroup({
+	group,
+	showHeader,
+	isQuoted,
+	fileBusy,
+	onView,
+	onDownload,
+	signingMode,
+	replaceRequest,
+	compact,
+	stacked,
+}: {
+	group: { documentType: string | null; files: DocumentReviewRequest["files"] }
+	showHeader: boolean
+	isQuoted: boolean
+	fileBusy: { id: string; action: "view" | "download" } | null
+	onView?: (fileObjectId: string, displayName: string | null) => void
+	onDownload?: (fileObjectId: string, name: string | null) => void
+	signingMode?: DocumentReviewRequest["signingMode"]
+	replaceRequest?: Pick<DocumentReviewRequest, "id" | "enpId" | "uploadLimitMb" | "files">
+	compact: boolean
+	stacked: boolean
+}) {
+	const listId = React.useId()
+	const [expanded, setExpanded] = React.useState(false)
+	const canToggle = group.files.length > COLLAPSED_REVIEW_FILE_COUNT
+	const visibleFiles =
+		canToggle && !expanded ? group.files.slice(0, COLLAPSED_REVIEW_FILE_COUNT) : group.files
+	const hiddenCount = group.files.length - COLLAPSED_REVIEW_FILE_COUNT
+
+	return (
+		<section className="space-y-2">
+			{showHeader ? (
+				<div className="flex items-baseline justify-between gap-2">
+					<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+						{group.documentType ?? "Documents"}
+					</p>
+					<span className="text-muted-foreground text-xs">
+						{group.files.length} file{group.files.length === 1 ? "" : "s"}
+					</span>
+				</div>
+			) : null}
+			<ul
+				id={listId}
+				className={cn("grid gap-2", reviewFilesGridClass(group.files.length, stacked))}
+			>
+				{visibleFiles.map(f => {
+					const removedReason = f.removedReason?.trim() || ""
+					const isViewBusy = fileBusy?.id === f.fileObjectId && fileBusy.action === "view"
+					const isDownloadBusy = fileBusy?.id === f.fileObjectId && fileBusy.action === "download"
+					const anyBusy = fileBusy !== null
+					const fileParties = removedReason ? [] : (f.clientSigningDetails?.parties ?? [])
+					const fileNotarizationMode = removedReason
+						? null
+						: (f.clientSigningDetails?.notarizationMode ?? null)
+					const showPartyStatuses = signingPanelApplies(fileParties, fileNotarizationMode)
+					const signingStatusLabel = fileSigningStatusLabel(f, signingMode)
+					const showQuote =
+						!removedReason && isQuoted && typeof f.feePhp === "number" && f.feePhp > 0
+					return (
+						<li
+							key={f.fileObjectId}
+							className={cn(
+								"border-border flex items-center gap-2.5 rounded-lg border px-2.5 text-sm",
+								removedReason ? "bg-muted/40 text-muted-foreground opacity-70" : "bg-background",
+								compact ? "py-2" : "py-2.5"
+							)}
+						>
+							<span
+								className="flex size-9 shrink-0 items-center justify-center rounded-md bg-red-500/10 text-red-600 dark:text-red-400"
+								aria-hidden
+							>
+								<HugeiconsIcon icon={Pdf01Icon} className="size-5" strokeWidth={1.8} />
+							</span>
+							<div className="min-w-0 flex-1">
+								<div className="flex min-w-0 items-center gap-1.5">
+									<p
+										className={cn("min-w-0 truncate font-medium", removedReason && "line-through")}
+										title={f.displayName ?? "Document"}
+									>
+										{f.displayName ?? "Document"}
+									</p>
+									{!removedReason ? (
+										<Badge
+											variant={signingStatusLabel === "Unsigned" ? "secondary" : "outline"}
+											className="h-5 shrink-0 px-1.5 text-[0.625rem] font-normal"
+										>
+											{signingStatusLabel}
+										</Badge>
+									) : null}
+								</div>
+								{removedReason ? (
+									<p className="text-muted-foreground text-xs">Removed — {removedReason}</p>
+								) : null}
+								<div className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
+									<span>{formatBytes(f.sizeBytes)}</span>
+									{showQuote && f.notarizationType ? (
+										<>
+											<span aria-hidden>·</span>
+											<Badge variant="outline" className="h-5 px-1.5 text-[0.625rem] font-normal">
+												{notarizationLabel(f.notarizationType)}
+											</Badge>
+											<span aria-hidden>·</span>
+											<span className="text-foreground font-medium">{formatPhp(f.feePhp!)}</span>
+										</>
+									) : null}
+								</div>
+								{showPartyStatuses ? (
+									<div className="mt-1.5">
+										<SigningPartyStatusList
+											heading={null}
+											parties={fileParties}
+											notarizationMode={fileNotarizationMode}
+											showStatusBadges={fileParties.length > 1}
+											signingMode={f.clientSigningMode ?? f.signingMode ?? signingMode ?? "live"}
+										/>
+									</div>
+								) : null}
+							</div>
+							{removedReason ? null : (
+								<div className="flex shrink-0 items-center gap-1">
+									{onView ? (
+										<Button
+											type="button"
+											size="default"
+											variant="outline"
+											className="h-8 px-3.5 text-sm"
+											onClick={() => onView(f.fileObjectId, f.displayName)}
+											disabled={anyBusy}
+											aria-label={`Review ${f.displayName ?? "document"}`}
+										>
+											{isViewBusy ? "Opening…" : "Review"}
+										</Button>
+									) : null}
+									{replaceRequest ? (
+										<ReplaceReviewFileButton
+											request={replaceRequest}
+											fileObjectId={f.fileObjectId}
+											displayName={f.displayName}
+											disabled={anyBusy}
+										/>
+									) : null}
+									{onDownload ? (
+										<Button
+											type="button"
+											size="icon"
+											variant="ghost"
+											onClick={() => onDownload(f.fileObjectId, f.displayName)}
+											disabled={anyBusy}
+											aria-label={`Download ${f.displayName ?? "document"}`}
+											title="Download"
+										>
+											<HugeiconsIcon
+												icon={Download04FreeIcons}
+												className="size-4"
+												strokeWidth={2}
+											/>
+										</Button>
+									) : null}
+									<span className="sr-only">{isDownloadBusy ? "Saving…" : ""}</span>
+								</div>
+							)}
+						</li>
+					)
+				})}
+			</ul>
+			{canToggle ? (
+				<Button
+					type="button"
+					variant="ghost"
+					size="sm"
+					aria-expanded={expanded}
+					aria-controls={listId}
+					onClick={() => setExpanded(current => !current)}
+				>
+					{expanded ? "View less" : `View ${hiddenCount} more`}
+				</Button>
+			) : null}
+		</section>
+	)
 }
 
 function ReviewRequestFilesList({
@@ -268,152 +454,19 @@ function ReviewRequestFilesList({
 	return (
 		<div className={cn("space-y-3", compact && "max-h-56 overflow-y-auto pr-0.5", className)}>
 			{groups.map(group => (
-				<section key={group.documentType ?? "__untyped__"} className="space-y-2">
-					{showGroupHeaders ? (
-						<div className="flex items-baseline justify-between gap-2">
-							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-								{group.documentType ?? "Documents"}
-							</p>
-							<span className="text-muted-foreground text-xs">
-								{group.files.length} file{group.files.length === 1 ? "" : "s"}
-							</span>
-						</div>
-					) : null}
-					<ul className={cn("grid gap-2", reviewFilesGridClass(group.files.length, stacked))}>
-						{group.files.map(f => {
-							const removedReason = f.removedReason?.trim() || ""
-							const isViewBusy = fileBusy?.id === f.fileObjectId && fileBusy.action === "view"
-							const isDownloadBusy =
-								fileBusy?.id === f.fileObjectId && fileBusy.action === "download"
-							const anyBusy = fileBusy !== null
-							const fileParties = removedReason ? [] : (f.clientSigningDetails?.parties ?? [])
-							const fileNotarizationMode = removedReason
-								? null
-								: (f.clientSigningDetails?.notarizationMode ?? null)
-							const showPartyStatuses = signingPanelApplies(fileParties, fileNotarizationMode)
-							const signingStatusLabel = fileSigningStatusLabel(f, signingMode)
-							const showQuote =
-								!removedReason && isQuoted && typeof f.feePhp === "number" && f.feePhp > 0
-							return (
-								<li
-									key={f.fileObjectId}
-									className={cn(
-										"border-border flex items-center gap-2.5 rounded-lg border px-2.5 text-sm",
-										removedReason
-											? "bg-muted/40 text-muted-foreground opacity-70"
-											: "bg-background",
-										compact ? "py-2" : "py-2.5"
-									)}
-								>
-									<span
-										className="flex size-9 shrink-0 items-center justify-center rounded-md bg-red-500/10 text-red-600 dark:text-red-400"
-										aria-hidden
-									>
-										<HugeiconsIcon icon={Pdf01Icon} className="size-5" strokeWidth={1.8} />
-									</span>
-									<div className="min-w-0 flex-1">
-										<div className="flex min-w-0 items-center gap-1.5">
-											<p
-												className={cn(
-													"min-w-0 truncate font-medium",
-													removedReason && "line-through"
-												)}
-												title={f.displayName ?? "Document"}
-											>
-												{f.displayName ?? "Document"}
-											</p>
-											{!removedReason ? (
-												<Badge
-													variant={signingStatusLabel === "Unsigned" ? "secondary" : "outline"}
-													className="h-5 shrink-0 px-1.5 text-[0.625rem] font-normal"
-												>
-													{signingStatusLabel}
-												</Badge>
-											) : null}
-										</div>
-										{removedReason ? (
-											<p className="text-muted-foreground text-xs">Removed — {removedReason}</p>
-										) : null}
-										<div className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
-											<span>{formatBytes(f.sizeBytes)}</span>
-											{showQuote && f.notarizationType ? (
-												<>
-													<span aria-hidden>·</span>
-													<Badge
-														variant="outline"
-														className="h-5 px-1.5 text-[0.625rem] font-normal"
-													>
-														{notarizationLabel(f.notarizationType)}
-													</Badge>
-													<span aria-hidden>·</span>
-													<span className="text-foreground font-medium">
-														{formatPhp(f.feePhp!)}
-													</span>
-												</>
-											) : null}
-										</div>
-										{showPartyStatuses ? (
-											<div className="mt-1.5">
-												<SigningPartyStatusList
-													heading={null}
-													parties={fileParties}
-													notarizationMode={fileNotarizationMode}
-													showStatusBadges={fileParties.length > 1}
-													signingMode={
-														f.clientSigningMode ?? f.signingMode ?? signingMode ?? "live"
-													}
-												/>
-											</div>
-										) : null}
-									</div>
-									{removedReason ? null : (
-										<div className="flex shrink-0 items-center gap-1">
-											{onView ? (
-												<Button
-													type="button"
-													size="default"
-													variant="outline"
-													className="h-8 px-3.5 text-sm"
-													onClick={() => onView(f.fileObjectId, f.displayName)}
-													disabled={anyBusy}
-													aria-label={`Review ${f.displayName ?? "document"}`}
-												>
-													{isViewBusy ? "Opening…" : "Review"}
-												</Button>
-											) : null}
-											{replaceRequest ? (
-												<ReplaceReviewFileButton
-													request={replaceRequest}
-													fileObjectId={f.fileObjectId}
-													displayName={f.displayName}
-													disabled={anyBusy}
-												/>
-											) : null}
-											{onDownload ? (
-												<Button
-													type="button"
-													size="icon"
-													variant="ghost"
-													onClick={() => onDownload(f.fileObjectId, f.displayName)}
-													disabled={anyBusy}
-													aria-label={`Download ${f.displayName ?? "document"}`}
-													title="Download"
-												>
-													<HugeiconsIcon
-														icon={Download04FreeIcons}
-														className="size-4"
-														strokeWidth={2}
-													/>
-												</Button>
-											) : null}
-											<span className="sr-only">{isDownloadBusy ? "Saving…" : ""}</span>
-										</div>
-									)}
-								</li>
-							)
-						})}
-					</ul>
-				</section>
+				<ReviewFileGroup
+					key={group.documentType ?? "__untyped__"}
+					group={group}
+					showHeader={showGroupHeaders}
+					isQuoted={isQuoted}
+					fileBusy={fileBusy}
+					onView={onView}
+					onDownload={onDownload}
+					signingMode={signingMode}
+					replaceRequest={replaceRequest}
+					compact={compact}
+					stacked={stacked}
+				/>
 			))}
 		</div>
 	)
@@ -805,6 +858,14 @@ export function DocumentReviewCard({
 								Waiting for {r.enpName ?? `the ${assignedRoleLabel}`} to send a quote.
 							</p>
 						</ReviewCallout>
+					) : null}
+
+					{(r.status === "pending" || r.status === "open") && r.offersOpenUntil ? (
+						<MarketplaceOfferCountdown
+							offersOpenUntil={r.offersOpenUntil}
+							isEnp={isEnp}
+							mode={r.status === "pending" ? "send-quote" : "offer"}
+						/>
 					) : null}
 
 					{/*

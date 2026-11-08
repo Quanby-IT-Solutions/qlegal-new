@@ -102,6 +102,29 @@ describe("CreateDocumentReviewRequestSchema consultation scheduling", () => {
 		expect(result.success).toBe(false)
 		expect(result.error?.issues.some(issue => issue.path[0] === "durationMinutes")).toBe(true)
 	})
+
+	it("accepts an optional company retainer name", () => {
+		const result = CreateDocumentReviewRequestSchema.safeParse({
+			title: "Deed",
+			appointmentPurpose: "notarization",
+			documents: [{ fileObjectId: "file-1" }],
+			enpId: "enp_1",
+			companyRetainerName: "Acme Holdings",
+		})
+		expect(result.success).toBe(true)
+		if (result.success) expect(result.data.companyRetainerName).toBe("Acme Holdings")
+	})
+
+	it("rejects a company retainer name over 200 characters", () => {
+		const result = CreateDocumentReviewRequestSchema.safeParse({
+			title: "Deed",
+			appointmentPurpose: "notarization",
+			documents: [{ fileObjectId: "file-1" }],
+			companyRetainerName: "A".repeat(201),
+		})
+		expect(result.success).toBe(false)
+		expect(result.error?.issues.some(issue => issue.path[0] === "companyRetainerName")).toBe(true)
+	})
 })
 
 describe("SendDocumentReviewQuoteSchema", () => {

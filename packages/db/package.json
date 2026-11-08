@@ -66,6 +66,8 @@
 		"db:seed:filters": "tsx src/seed/filter-terms.seed.ts",
 		"reconcile:enb-backup": "tsx scripts/reconcile-enb-backup.ts",
 		"db:promote-enp": "tsx scripts/promote-client-to-enp.ts",
+		"db:report-firm-billing-adopt": "tsx scripts/report-firm-enp-billing-adopt.ts",
+		"test:firm-billing-adopt": "node --import tsx --test scripts/lib/adopt-firm-enp-billing.test.ts",
 		"db:extend-gov-id": "tsx scripts/extend-government-id-expiry.ts",
 		"db:force-kyc-reverify": "tsx scripts/force-kyc-reverify-flow-upgrade.ts",
 		"db:export-kyc-ids": "tsx scripts/export-kyc-id-images.ts",

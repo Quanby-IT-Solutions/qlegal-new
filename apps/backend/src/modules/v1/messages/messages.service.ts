@@ -47,8 +47,10 @@ import { EventsService } from "../events/events.service"
 import { isOnlineInWorkspace } from "../events/lib/enp-presence"
 import {
 	assertClientEnaDmAllowed,
+	assertClientEnaDmAllowedForKinds,
 	isClientEnaDmPair,
 	resolveDmParticipantKind,
+	resolveDmParticipantKinds,
 	type DmParticipantKind,
 } from "./lib/assert-client-ena-dm-allowed"
 import { resolveSupportPeerDisplayName, resolveSupportPeerTag } from "./lib/support-peer-display"
@@ -658,7 +660,6 @@ export class MessagesService {
 			)
 			.orderBy(desc(dmConversations.lastMessageAt), desc(dmConversations.updatedAt))
 
-		const viewerKind = await resolveDmParticipantKind(viewerUserId)
 		const [viewer] = await db
 			.select({ platformRole: users.platformRole })
 			.from(users)
@@ -670,10 +671,10 @@ export class MessagesService {
 				rows.map(row => (row.lowUserId === viewerUserId ? row.highUserId : row.lowUserId))
 			),
 		]
-		const peerKinds = await Promise.all(
-			peerIds.map(async id => [id, await resolveDmParticipantKind(id)] as const)
-		)
-		const peerKindById = new Map(peerKinds)
+		// One batched lookup for viewer + every peer — this was an N+1 (one query per peer,
+		// then two more per conversation inside the allowed-peer check).
+		const peerKindById = await resolveDmParticipantKinds([viewerUserId, ...peerIds])
+		const viewerKind = peerKindById.get(viewerUserId) ?? "other"
 		const visibleRows = rows.filter(row => {
 			if (isSuperAdmin && row.superAdminDeletedAt) return false
 			const peerId = row.lowUserId === viewerUserId ? row.highUserId : row.lowUserId
@@ -684,7 +685,12 @@ export class MessagesService {
 		for (const row of visibleRows) {
 			const peerId = row.lowUserId === viewerUserId ? row.highUserId : row.lowUserId
 			try {
-				await this.assertDirectPeerAllowed(viewerUserId, peerId)
+				await assertClientEnaDmAllowedForKinds(
+					viewerKind,
+					peerKindById.get(peerId) ?? "other",
+					viewerUserId,
+					peerId
+				)
 				allowedRows.push(row)
 			} catch {
 				// Existing conversations remain in the database, but hidden once access is revoked.

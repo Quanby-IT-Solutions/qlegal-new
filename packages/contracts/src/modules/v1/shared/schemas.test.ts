@@ -9,6 +9,7 @@ import {
 	expectedSessionSignerCountForDocumentSigning,
 	ExpectedSessionSignerCountSchema,
 	HexColorSchema,
+	hybridSessionSignerMinimumMessage,
 	isCalendarYmd,
 	migrateSessionSignerRolesToSigningMode,
 	nonEnpSessionSignerSlots,
@@ -16,6 +17,7 @@ import {
 	OptionalPhoneSchema,
 	orderQueuedSignersBySchedule,
 	PhilippinePhoneSchema,
+	preferredQuotedSessionSignerRoles,
 	queuedSigningOrderIndexes,
 	RequiredSessionSignerSlotsSchema,
 	resolveSplitBookingClientChildId,
@@ -267,13 +269,24 @@ describe("session signer slots", () => {
 		)
 	})
 
-	it("rejects schedules in the past", () => {
+	it("rejects schedules in the past with guidance to pick a future slot", () => {
 		expect(
 			validateSessionSignerSlots(
 				[{ role: "enp", scheduledAt: "2020-01-01T00:00:00.000Z" }],
 				"pre_signed"
 			)
-		).toMatch(/cannot be in the past/)
+		).toMatch(/already passed[\s\S]*original appointment time has passed/i)
+
+		expect(
+			validateSessionSignerSlots(
+				[
+					{ role: "enp", scheduledAt: "2020-01-01T00:00:00.000Z" },
+					{ role: "principal", scheduledAt: "2020-01-01T00:00:00.000Z" },
+				],
+				"live",
+				{ sharedSchedule: true }
+			)
+		).toMatch(/This schedule is in the past[\s\S]*original appointment time has passed/i)
 	})
 })
 
@@ -481,5 +494,49 @@ describe("resolveSplitBookingClientChildId", () => {
 				[{ id: "child_w", sessionSignerSlots: [enp, witness] }]
 			)
 		).toBeNull()
+	})
+})
+
+describe("preferredQuotedSessionSignerRoles", () => {
+	it("uses the longer document and does not let a 2-signer line add a witness", () => {
+		expect(
+			preferredQuotedSessionSignerRoles({
+				lines: [
+					{
+						signingMode: "live",
+						sessionSignerRoles: ["enp", "principal", "principal"],
+						expectedSessionSignerCount: 3,
+					},
+					{
+						signingMode: "live",
+						sessionSignerRoles: ["enp", "principal"],
+						expectedSessionSignerCount: 2,
+					},
+				],
+				requestExpectedSessionSignerCount: 3,
+				requestSessionSignerRoles: ["enp", "principal", "principal"],
+			})
+		).toEqual(["enp", "principal", "principal"])
+	})
+
+	it("keeps a longer stored session witness when every document is shorter", () => {
+		expect(
+			preferredQuotedSessionSignerRoles({
+				lines: [
+					{
+						signingMode: "live",
+						sessionSignerRoles: ["enp", "principal"],
+						expectedSessionSignerCount: 2,
+					},
+				],
+				requestExpectedSessionSignerCount: 3,
+				requestSessionSignerRoles: ["enp", "principal", "witness"],
+			})
+		).toEqual(["enp", "principal", "witness"])
+	})
+
+	it("states the hybrid minimum only for a session under 3", () => {
+		expect(hybridSessionSignerMinimumMessage(2)).toMatch(/at least 3 signers/)
+		expect(hybridSessionSignerMinimumMessage(3)).toBeNull()
 	})
 })

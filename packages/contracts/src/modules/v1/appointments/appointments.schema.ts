@@ -267,6 +267,15 @@ export const AppointmentSchema = z.object({
 	parentAppointmentId: z.string().nullable().optional(),
 	/** Child REN meetings when this appointment is the split-schedule parent shell. */
 	childAppointmentIds: z.array(z.string()).optional().default([]),
+	/**
+	 * True when the authenticated viewer is on this appointment only as an invited
+	 * guest principal/witness (not the booking client or assigned ENP).
+	 */
+	viewerIsGuestInvitee: z.boolean().optional().default(false),
+	/** Invite role when viewerIsGuestInvitee; null when unknown or not an invitee. */
+	viewerInviteRole: z.enum(["principal", "witness"]).nullable().optional().default(null),
+	/** Hybrid invite appearance when viewerIsGuestInvitee. */
+	viewerAppearanceMode: z.enum(["in_person", "remote"]).nullable().optional().default(null),
 	...TimestampFields,
 })
 
@@ -896,6 +905,21 @@ export const NOTARIAL_FEE_WAIVER_REASONS = [
 export function normalizeFeeRemarks(value: string | null | undefined): string | null {
 	const trimmed = value?.trim() ?? ""
 	return trimmed.length > 0 ? trimmed : null
+}
+
+/**
+ * Remarks stored on a new notarization quote line.
+ * A ₱0 line keeps the trimmed remark. A charged line ignores any remark the
+ * client sent. Consultation quotes keep the previous normalize-only behavior.
+ */
+export function persistedNotarialQuoteFeeRemarks(input: {
+	feePhp: number
+	feeRemarks?: string | null
+	isConsultation: boolean
+}): string | null {
+	const normalized = normalizeFeeRemarks(input.feeRemarks)
+	if (!input.isConsultation && input.feePhp !== 0) return null
+	return normalized
 }
 
 const BookingQuoteLineItemBaseSchema = z.object({

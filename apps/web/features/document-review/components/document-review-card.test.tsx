@@ -1,9 +1,15 @@
-import { fireEvent, render, screen } from "@testing-library/react"
+import { fireEvent, render, screen, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
 import type { DocumentReviewRequest } from "@repo/contracts"
 
+import { downloadReviewFile } from "../lib/review-file-actions"
 import { DocumentReviewCard } from "./document-review-card"
+
+vi.mock("../lib/review-file-actions", () => ({
+	downloadReviewFile: vi.fn(() => Promise.resolve()),
+}))
 
 vi.mock("next/navigation", () => ({
 	useRouter: () => ({ push: vi.fn() }),
@@ -61,6 +67,7 @@ function request(overrides: Partial<DocumentReviewRequest> = {}): DocumentReview
 		enpName: "Atty. Reyes",
 		title: "Affidavit",
 		note: null,
+		companyRetainerName: null,
 		notarizationType: "acknowledgment",
 		sessionMode: "remote",
 		signingMode: "live",
@@ -624,6 +631,21 @@ describe("DocumentReviewCard", () => {
 		expect(screen.getByText("123 Ayala Ave, Makati City")).toBeInTheDocument()
 	})
 
+	it("still shows a stored test area beside a real one on an existing consultation", () => {
+		render(
+			<DocumentReviewCard
+				request={request({
+					appointmentPurpose: "consultation",
+					legalSpecializations: ["test", "Criminal Law"],
+				})}
+			/>
+		)
+
+		expect(screen.getByText("Fields of law:")).toBeVisible()
+		expect(screen.getByText("test", { exact: true })).toBeVisible()
+		expect(screen.getByText("Criminal Law")).toBeVisible()
+	})
+
 	it("shows a removed document and its reason to the client", () => {
 		render(
 			<DocumentReviewCard
@@ -651,5 +673,220 @@ describe("DocumentReviewCard", () => {
 		expect(screen.getByText("deed.pdf").className).toContain("line-through")
 		expect(screen.getByText("Removed — Wrong affidavit")).toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: "Download deed.pdf" })).not.toBeInTheDocument()
+	})
+})
+
+function groupFile(
+	displayName: string,
+	documentType: string,
+	overrides: Record<string, unknown> = {}
+) {
+	return {
+		fileObjectId: `id-${displayName}`,
+		displayName,
+		sizeBytes: 2_048,
+		mime: "application/pdf",
+		documentType,
+		notarizationType: "acknowledgment",
+		feePhp: null,
+		documentTypeId: null,
+		documentTypeName: null,
+		signingMode: "live",
+		clientSigningDetails: {
+			notarizationMode: "remote",
+			parties: [{ name: "Ana Cruz", role: "principal", signingStatus: "to_sign" }],
+		},
+		...overrides,
+	}
+}
+
+function fileTitles(): string[] {
+	return screen.getAllByTitle(/\.pdf$/).map(node => node.getAttribute("title") ?? "")
+}
+
+function renderPendingEnp(
+	files: ReturnType<typeof groupFile>[],
+	handlers?: {
+		onSendQuote?: (request: unknown) => void
+		onReject?: (request: unknown) => void
+		onMessageClient?: (request: unknown) => void
+	}
+) {
+	const onSendQuote = handlers?.onSendQuote ?? vi.fn()
+	const onReject = handlers?.onReject ?? vi.fn()
+	const onMessageClient = handlers?.onMessageClient ?? vi.fn()
+	const view = render(
+		<DocumentReviewCard
+			request={request({ status: "pending", files })}
+			isEnp
+			onSendQuote={onSendQuote}
+			onReject={onReject}
+			onMessageClient={onMessageClient}
+		/>
+	)
+	return { ...view, onSendQuote, onReject, onMessageClient }
+}
+
+describe("document group file collapse", () => {
+	it("shows the first two files and toggles the rest with the keyboard", async () => {
+		const user = userEvent.setup()
+		const onSendQuote = vi.fn()
+		const onReject = vi.fn()
+		const onMessageClient = vi.fn()
+		renderPendingEnp(
+			[
+				groupFile("a.pdf", "Memorandum of Agreement", { sizeBytes: 2_048 }),
+				groupFile("b.pdf", "Memorandum of Agreement", { sizeBytes: 4_096 }),
+				groupFile("c.pdf", "Memorandum of Agreement", {
+					sizeBytes: 512,
+					clientSigningDetails: {
+						notarizationMode: "remote",
+						parties: [{ name: "Ben Santos", role: "principal", signingStatus: "to_sign" }],
+					},
+				}),
+				groupFile("d.pdf", "Memorandum of Agreement", { sizeBytes: 3_072 }),
+			],
+			{ onSendQuote, onReject, onMessageClient }
+		)
+
+		expect(fileTitles()).toEqual(["a.pdf", "b.pdf"])
+		expect(screen.getByText("2.0 KB")).toBeVisible()
+		expect(screen.getByText("4.0 KB")).toBeVisible()
+		expect(screen.queryByText("512 B")).not.toBeInTheDocument()
+		expect(screen.getAllByText("Ana Cruz — Principal")).toHaveLength(2)
+		expect(screen.getAllByText("Notarization mode: REN")).toHaveLength(2)
+		expect(screen.getAllByText("Unsigned")).toHaveLength(2)
+		expect(screen.getByTitle("a.pdf").className).toContain("truncate")
+		expect(screen.queryByRole("button", { name: "Review c.pdf" })).not.toBeInTheDocument()
+
+		const toggle = screen.getByRole("button", { name: "View 2 more" })
+		expect(toggle).toHaveAttribute("aria-expanded", "false")
+		expect(toggle.className).toContain("focus-visible:ring")
+		const listId = toggle.getAttribute("aria-controls")
+		expect(listId).toBeTruthy()
+		const list = document.getElementById(listId!)
+		expect(list).not.toBeNull()
+		expect(within(list!).getByText("a.pdf")).toBeVisible()
+		expect(within(list!).queryByText("c.pdf")).not.toBeInTheDocument()
+
+		await user.click(screen.getByRole("button", { name: "QChat" }))
+		await user.click(screen.getByRole("button", { name: "Decline" }))
+		await user.click(screen.getByRole("button", { name: "Send quote" }))
+		expect(onMessageClient).toHaveBeenCalledTimes(1)
+		expect(onReject).toHaveBeenCalledTimes(1)
+		expect(onSendQuote).toHaveBeenCalledTimes(1)
+
+		toggle.focus()
+		await user.keyboard("{Enter}")
+		expect(toggle).toHaveAttribute("aria-expanded", "true")
+		expect(toggle).toHaveAccessibleName("View less")
+		expect(fileTitles()).toEqual(["a.pdf", "b.pdf", "c.pdf", "d.pdf"])
+		expect(screen.getByText("512 B")).toBeVisible()
+		expect(screen.getByText("Ben Santos — Principal")).toBeVisible()
+		expect(screen.getByText("3.0 KB")).toBeVisible()
+		expect(within(list!).getByText("c.pdf")).toBeVisible()
+
+		await user.click(screen.getByRole("button", { name: "Review c.pdf" }))
+		expect(screen.getByRole("dialog")).toHaveTextContent("c.pdf")
+		await user.click(screen.getByRole("button", { name: "Download c.pdf" }))
+		expect(downloadReviewFile).toHaveBeenCalledTimes(1)
+		expect(downloadReviewFile).toHaveBeenCalledWith("id-c.pdf", "c.pdf")
+
+		await user.click(screen.getByRole("button", { name: "QChat" }))
+		await user.click(screen.getByRole("button", { name: "Decline" }))
+		await user.click(screen.getByRole("button", { name: "Send quote" }))
+		expect(onMessageClient).toHaveBeenCalledTimes(2)
+		expect(onReject).toHaveBeenCalledTimes(2)
+		expect(onSendQuote).toHaveBeenCalledTimes(2)
+
+		toggle.focus()
+		await user.keyboard(" ")
+		expect(toggle).toHaveAttribute("aria-expanded", "false")
+		expect(toggle).toHaveAccessibleName("View 2 more")
+		expect(fileTitles()).toEqual(["a.pdf", "b.pdf"])
+		expect(screen.queryByTitle("c.pdf")).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Review c.pdf" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Download c.pdf" })).not.toBeInTheDocument()
+	})
+
+	it("shows exactly two files with no toggle", () => {
+		renderPendingEnp([
+			groupFile("a.pdf", "Memorandum of Agreement"),
+			groupFile("b.pdf", "Memorandum of Agreement"),
+		])
+
+		expect(fileTitles()).toEqual(["a.pdf", "b.pdf"])
+		expect(
+			screen.queryByRole("button", { name: /View \d+ more|View less/ })
+		).not.toBeInTheDocument()
+	})
+
+	it("shows one file with no toggle", () => {
+		renderPendingEnp([groupFile("a.pdf", "Memorandum of Agreement")])
+
+		expect(fileTitles()).toEqual(["a.pdf"])
+		expect(
+			screen.queryByRole("button", { name: /View \d+ more|View less/ })
+		).not.toBeInTheDocument()
+	})
+
+	it("keeps each group's expansion on that document type when groups reorder", async () => {
+		const user = userEvent.setup()
+		const memorandum = [
+			groupFile("moa-1.pdf", "Memorandum of Agreement"),
+			groupFile("moa-2.pdf", "Memorandum of Agreement"),
+			groupFile("moa-3.pdf", "Memorandum of Agreement"),
+		]
+		const affidavit = [
+			groupFile("affidavit-1.pdf", "Affidavit"),
+			groupFile("affidavit-2.pdf", "Affidavit"),
+			groupFile("affidavit-3.pdf", "Affidavit"),
+		]
+		const view = renderPendingEnp([...memorandum, ...affidavit])
+
+		expect(fileTitles()).toEqual(["moa-1.pdf", "moa-2.pdf", "affidavit-1.pdf", "affidavit-2.pdf"])
+		const [memorandumToggle, affidavitToggle] = screen.getAllByRole("button", {
+			name: "View 1 more",
+		})
+		expect(memorandumToggle).toHaveAttribute("aria-expanded", "false")
+		expect(affidavitToggle).toHaveAttribute("aria-expanded", "false")
+
+		await user.click(memorandumToggle)
+		expect(fileTitles()).toEqual([
+			"moa-1.pdf",
+			"moa-2.pdf",
+			"moa-3.pdf",
+			"affidavit-1.pdf",
+			"affidavit-2.pdf",
+		])
+		expect(memorandumToggle).toHaveAttribute("aria-expanded", "true")
+		expect(affidavitToggle).toHaveAttribute("aria-expanded", "false")
+
+		view.rerender(
+			<DocumentReviewCard
+				request={request({ status: "pending", files: [...affidavit, ...memorandum] })}
+				isEnp
+				onSendQuote={view.onSendQuote}
+				onReject={view.onReject}
+				onMessageClient={view.onMessageClient}
+			/>
+		)
+
+		expect(fileTitles()).toEqual([
+			"affidavit-1.pdf",
+			"affidavit-2.pdf",
+			"moa-1.pdf",
+			"moa-2.pdf",
+			"moa-3.pdf",
+		])
+		expect(screen.queryByText("affidavit-3.pdf")).not.toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "View 1 more" })).toHaveAttribute(
+			"aria-expanded",
+			"false"
+		)
+		expect(screen.getByRole("button", { name: "View less" })).toHaveAttribute(
+			"aria-expanded",
+			"true"
+		)
 	})
 })

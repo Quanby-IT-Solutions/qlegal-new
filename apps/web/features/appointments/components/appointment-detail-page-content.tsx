@@ -3,6 +3,7 @@
 import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { format, parseISO } from "date-fns"
 
 import {
@@ -52,6 +53,7 @@ import { DmPeerChatSheet } from "@/features/messages/components/dm-peer-chat-she
 import { NextStepBanner } from "@/features/session-flow/components/next-step-banner"
 import {
 	clientAppointmentNextStep,
+	CONFIRM_NOTARIAL_BOOK_ACTION,
 	enpAppointmentNextStep,
 	OPEN_QCHAT_ACTION,
 } from "@/features/session-flow/lib/next-step-guidance"
@@ -71,6 +73,7 @@ import {
 	viewerIsHybridIenBookingClient,
 } from "../lib/meeting-access"
 import { AppointmentAppliedSavedPaymentNotice } from "./appointment-applied-saved-payment-notice"
+import { AppointmentCancellationDetails } from "./appointment-cancellation-details"
 import { AppointmentEnpCancelledPaymentNotice } from "./appointment-enp-cancelled-payment-notice"
 import { AppointmentEnpChangeRequestPanel } from "./appointment-enp-change-request-panel"
 import { AppointmentGuestInviteActions } from "./appointment-guest-invite-actions"
@@ -117,6 +120,7 @@ function DetailItem({ label, value }: { label: string; value: React.ReactNode })
 }
 
 export function AppointmentDetailPageContent({ appointmentId }: { appointmentId: string }) {
+	const router = useRouter()
 	const appointmentQ = useAppointmentQuery(appointmentId)
 	const quoteAwaitingPayment = appointmentQ.data?.status === "quote_sent"
 	const paymentStatusQ = useBookingQuotePaymentStatusQuery(
@@ -293,12 +297,23 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 			: formatAppointmentDate(appointment.scheduledAt)
 	const displayTitle = formatAppointmentTitleDisplay(appointment.title)
 
+	const showConfirmNotarialBook =
+		isClientForAppointment && appointment.enbSigningStatus === "active"
+
 	const headerActions = (
 		<>
 			{appointment.status === "quote_sent" ? (
 				<Button type="button" onClick={() => setQuoteReviewOpen(true)}>
 					Review quote
 				</Button>
+			) : null}
+			{showConfirmNotarialBook ? (
+				<Link
+					href={`/appointments/${appointment.id}/enb-sign` as Route}
+					className={buttonVariants()}
+				>
+					{CONFIRM_NOTARIAL_BOOK_ACTION}
+				</Link>
 			) : null}
 			{isClientForAppointment ? <ClientCancelAppointmentButton appointment={appointment} /> : null}
 			{isEnpForAppointment ? (
@@ -463,9 +478,12 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 								<NextStepBanner
 									step={clientStep}
 									onAction={
-										clientStep.action === OPEN_QCHAT_ACTION && appointment.enpId
-											? () => setClientChatOpen(true)
-											: undefined
+										clientStep.action === CONFIRM_NOTARIAL_BOOK_ACTION
+											? () =>
+													router.push(`/appointments/${appointment.id}/enb-sign` as Route)
+											: clientStep.action === OPEN_QCHAT_ACTION && appointment.enpId
+												? () => setClientChatOpen(true)
+												: undefined
 									}
 								/>
 							)
@@ -510,6 +528,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 				<Card className="min-w-0">
 					<CardHeader>
 						<AppointmentStatusSummary appointment={appointment} />
+						<AppointmentCancellationDetails appointment={appointment} />
 					</CardHeader>
 					<CardContent className="space-y-5">
 						<div className="grid max-w-2xl min-w-0 gap-x-8 gap-y-4 sm:grid-cols-2">

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { toast } from "sonner"
 import { beforeEach, describe, expect, it, vi } from "vitest"
@@ -6,6 +6,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { AvailableDocument } from "@repo/contracts"
 
 import { AvailableDocumentsContent } from "./available-documents-content"
+
+function openActionsMenu(index = 0) {
+	fireEvent.click(screen.getAllByRole("button", { name: "Actions" })[index]!)
+}
+
+function menuItem(name: string | RegExp) {
+	return screen.getByRole("menuitem", { name })
+}
 
 const rows = vi.hoisted(() => ({
 	current: [] as AvailableDocument[],
@@ -175,13 +183,13 @@ describe("AvailableDocumentsContent", () => {
 		).toBeInTheDocument()
 		expect(within(otherRow).getByRole("cell", { name: "Maya Cruz" })).toBeInTheDocument()
 		expect(screen.getByRole("cell", { name: "deed.pdf" })).toBeInTheDocument()
-		expect(screen.getAllByRole("button", { name: "Approve" })).toHaveLength(2)
+		expect(screen.getAllByRole("button", { name: "Actions" })).toHaveLength(2)
 
 		await user.click(screen.getByRole("button", { name: "Deed 1" }))
 
 		expect(screen.getByRole("cell", { name: "deed.pdf" })).toBeInTheDocument()
 		expect(screen.queryByRole("cell", { name: "clearance.pdf" })).not.toBeInTheDocument()
-		expect(screen.getAllByRole("button", { name: "Approve" })).toHaveLength(1)
+		expect(screen.getAllByRole("button", { name: "Actions" })).toHaveLength(1)
 		expect(screen.getByRole("button", { name: "Other 1" })).toBeInTheDocument()
 	})
 
@@ -232,9 +240,10 @@ describe("AvailableDocumentsContent", () => {
 		]
 
 		render(<AvailableDocumentsContent />)
+		openActionsMenu()
 
-		const approve = screen.getByRole("button", { name: "Approve" })
-		expect(approve).toBeDisabled()
+		const approve = menuItem("Approve")
+		expect(approve).toHaveAttribute("data-disabled", "")
 		expect(approve).toHaveAttribute("title", "You can approve this upload again in 20 minutes")
 	})
 
@@ -255,7 +264,7 @@ describe("AvailableDocumentsContent", () => {
 
 		expect(screen.getByRole("button", { name: "All 12" })).toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Other 1" })).toBeInTheDocument()
-		expect(screen.getAllByRole("button", { name: "Approve" })).toHaveLength(10)
+		expect(screen.getAllByRole("button", { name: "Actions" })).toHaveLength(10)
 		expect(screen.getByRole("cell", { name: "deed-01.pdf" })).toBeInTheDocument()
 		expect(screen.queryByRole("cell", { name: "clearance.pdf" })).not.toBeInTheDocument()
 		expect(screen.getByText("Page 1 of 2")).toBeInTheDocument()
@@ -263,7 +272,7 @@ describe("AvailableDocumentsContent", () => {
 		await user.click(screen.getByRole("button", { name: "Next" }))
 
 		expect(screen.getByRole("button", { name: "All 12" })).toBeInTheDocument()
-		expect(screen.getAllByRole("button", { name: "Approve" })).toHaveLength(2)
+		expect(screen.getAllByRole("button", { name: "Actions" })).toHaveLength(2)
 		expect(screen.getByRole("cell", { name: "deed-11.pdf" })).toBeInTheDocument()
 		expect(screen.getByRole("cell", { name: "Other · Barangay clearance" })).toBeInTheDocument()
 		expect(screen.queryByRole("cell", { name: "deed-01.pdf" })).not.toBeInTheDocument()
@@ -310,7 +319,7 @@ describe("AvailableDocumentsContent", () => {
 		await user.selectOptions(screen.getByLabelText("Rows per page"), "25")
 
 		expect(screen.getByText("Page 1 of 1")).toBeInTheDocument()
-		expect(screen.getAllByRole("button", { name: "Approve" })).toHaveLength(12)
+		expect(screen.getAllByRole("button", { name: "Actions" })).toHaveLength(12)
 		expect(screen.getByRole("cell", { name: "deed-01.pdf" })).toBeInTheDocument()
 		expect(screen.getByRole("cell", { name: "deed-12.pdf" })).toBeInTheDocument()
 	})
@@ -329,7 +338,7 @@ describe("AvailableDocumentsContent", () => {
 		expect(screen.getByText("Page 1 of 1")).toBeInTheDocument()
 		expect(screen.getByRole("cell", { name: "deed-01.pdf" })).toBeInTheDocument()
 		expect(screen.queryByRole("cell", { name: "deed-11.pdf" })).not.toBeInTheDocument()
-		expect(screen.getAllByRole("button", { name: "Approve" })).toHaveLength(10)
+		expect(screen.getAllByRole("button", { name: "Actions" })).toHaveLength(10)
 	})
 
 	it("keeps a long document type inside its column", () => {
@@ -350,16 +359,17 @@ describe("AvailableDocumentsContent", () => {
 		expect(cell.querySelector("wbr")).toBeInTheDocument()
 	})
 
-	it("renders Review, QChat, and Approve on each row", () => {
+	it("renders Review, QChat, and Approve in each row's Actions menu", () => {
 		render(<AvailableDocumentsContent />)
 
-		expect(screen.getAllByRole("button", { name: "Review" })).toHaveLength(2)
-		expect(screen.getAllByRole("button", { name: "QChat" })).toHaveLength(2)
-		expect(screen.getAllByRole("button", { name: "Approve" })).toHaveLength(2)
+		expect(screen.getAllByRole("button", { name: "Actions" })).toHaveLength(2)
+		openActionsMenu(0)
+		expect(menuItem("Review")).toBeInTheDocument()
+		expect(menuItem("QChat")).toBeInTheDocument()
+		expect(menuItem("Approve")).toBeInTheDocument()
 	})
 
 	it("opens the existing review dialog for that row's file", async () => {
-		const user = userEvent.setup()
 		getReview.mockResolvedValue({
 			id: "review-deed",
 			files: [
@@ -379,24 +389,24 @@ describe("AvailableDocumentsContent", () => {
 		})
 
 		render(<AvailableDocumentsContent />)
-		await user.click(screen.getAllByRole("button", { name: "Review" })[0]!)
+		openActionsMenu(0)
+		fireEvent.click(menuItem("Review"))
 
 		expect(getReview).toHaveBeenCalledWith({ id: "review-deed" })
 		expect(await screen.findByText("Review open file-deed")).toBeInTheDocument()
 	})
 
-	it("opens the existing QChat sheet for the client who uploaded the row", async () => {
-		const user = userEvent.setup()
+	it("opens the existing QChat sheet for the client who uploaded the row", () => {
 		render(<AvailableDocumentsContent />)
 
-		await user.click(screen.getAllByRole("button", { name: "QChat" })[1]!)
+		openActionsMenu(1)
+		fireEvent.click(menuItem("QChat"))
 
 		expect(screen.getByText("QChat open client-maya Maya Cruz")).toBeInTheDocument()
 		expect(getReview).not.toHaveBeenCalled()
 	})
 
 	it("redirects to the claimed request on Appointments after Approve", async () => {
-		const user = userEvent.setup()
 		claim.mutateAsync.mockResolvedValue({
 			id: "review-deed",
 			status: "pending",
@@ -407,7 +417,8 @@ describe("AvailableDocumentsContent", () => {
 		})
 
 		render(<AvailableDocumentsContent />)
-		await user.click(screen.getAllByRole("button", { name: "Approve" })[0]!)
+		openActionsMenu(0)
+		fireEvent.click(menuItem("Approve"))
 
 		await waitFor(() => {
 			expect(router.push).toHaveBeenCalledWith("/appointments?review=review-deed")
@@ -418,11 +429,11 @@ describe("AvailableDocumentsContent", () => {
 	})
 
 	it("stays on the page and shows an error when Approve fails", async () => {
-		const user = userEvent.setup()
 		claim.mutateAsync.mockRejectedValue(new Error("Quote window closed"))
 
 		render(<AvailableDocumentsContent />)
-		await user.click(screen.getAllByRole("button", { name: "Approve" })[0]!)
+		openActionsMenu(0)
+		fireEvent.click(menuItem("Approve"))
 
 		await waitFor(() => {
 			expect(vi.mocked(toast.error)).toHaveBeenCalledWith("Quote window closed")

@@ -68,12 +68,32 @@ function appointment(overrides: Partial<Appointment> = {}): Appointment {
 }
 
 describe("RenRescheduleDialog", () => {
-	it("shows the 1 Qredit live-meeting notice when in session", () => {
+	it("keeps the shared live room open and explains signing unlock when in session", () => {
 		render(
 			<RenRescheduleDialog
 				open
 				onOpenChange={() => {}}
-				appointment={appointment({ status: "in_session" })}
+				appointment={appointment({ status: "in_session", childAppointmentIds: [] })}
+			/>
+		)
+
+		expect(screen.getByTestId("ren-reschedule-live-keep-room-notice")).toBeVisible()
+		expect(screen.getByText(/live room stays open/i)).toBeVisible()
+		expect(screen.queryByTestId("ren-reschedule-live-fee-notice")).not.toBeInTheDocument()
+		expect(screen.getByTestId("ren-signer-schedule-editor")).toBeVisible()
+	})
+
+	it("shows the 1 Qredit live-meeting notice for split child meetings", () => {
+		render(
+			<RenRescheduleDialog
+				open
+				onOpenChange={() => {}}
+				appointment={
+					appointment({
+						status: "in_session",
+						childAppointmentIds: ["child_1", "child_2"],
+					})
+				}
 			/>
 		)
 
@@ -93,6 +113,7 @@ describe("RenRescheduleDialog", () => {
 		)
 
 		expect(screen.queryByTestId("ren-reschedule-live-fee-notice")).not.toBeInTheDocument()
+		expect(screen.queryByTestId("ren-reschedule-live-keep-room-notice")).not.toBeInTheDocument()
 		expect(screen.getByTestId("ren-signer-schedule-editor")).toBeVisible()
 	})
 })

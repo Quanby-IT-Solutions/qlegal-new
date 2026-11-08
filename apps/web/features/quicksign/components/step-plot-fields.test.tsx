@@ -91,9 +91,39 @@ vi.mock("./ien-review-documents-panel", () => ({
 	IenReviewDocumentsPanel: () => <div>Ien review documents</div>,
 }))
 
+vi.mock("@/features/edst/api/edst.hooks", () => ({
+	useEdstDocumentsQuery: () => ({
+		data: {
+			editable: true,
+			documents: [
+				{
+					fileObjectId: "file-1",
+					transactionNo: "324567",
+					paidAt: "2026-11-04T03:45:00+08:00",
+					atcCode: "DS114",
+					edstCount: 1,
+				},
+			],
+		},
+	}),
+}))
+
 vi.mock("@/features/edst/components/edst-details-card", () => ({
-	EdstDetailsCard: ({ source, id }: { source: string; id: string }) => (
-		<div data-testid="edst-details" data-source={source} data-id={id} />
+	EdstDetailsCard: ({
+		source,
+		id,
+		collapseWhenSaved,
+	}: {
+		source: string
+		id: string
+		collapseWhenSaved?: boolean
+	}) => (
+		<div
+			data-testid="edst-details"
+			data-source={source}
+			data-id={id}
+			data-collapse={collapseWhenSaved ? "1" : "0"}
+		/>
 	),
 }))
 
@@ -187,7 +217,7 @@ describe("StepPlotFields", () => {
 		expect(onContinue).not.toHaveBeenCalled()
 	})
 
-	it("shows eDST details for a paid IEN review while the session is open", () => {
+	it("keeps saved eDST collapsed below session actions while the IEN session is open", () => {
 		renderPlotFields({
 			reviewQueue: {
 				reviewRequestId: "review_123",
@@ -201,6 +231,7 @@ describe("StepPlotFields", () => {
 		const card = screen.getByTestId("edst-details")
 		expect(card).toHaveAttribute("data-source", "documentReviewRequest")
 		expect(card).toHaveAttribute("data-id", "review_123")
+		expect(card).toHaveAttribute("data-collapse", "1")
 	})
 
 	it("continues when plotting is complete and the signing project is ready", async () => {

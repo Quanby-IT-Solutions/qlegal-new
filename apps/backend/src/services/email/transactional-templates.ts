@@ -634,14 +634,25 @@ function renderUploadNeedsQuoteEnpEmail(vars: Vars, subjectFallback?: string): R
 	const clientName = vars.clientName?.trim() || "A client"
 	const title = vars.title?.trim() || "an upload"
 	const reviewUrl = vars.reviewUrl?.trim() || publicAppUrl()
-	const subject = subjectFallback ?? "An upload needs a quote from you"
-	const text = [
-		`Hello ${name},`,
-		"",
-		`${clientName} submitted "${title}" and it is waiting for your quote.`,
-		"Open the upload to review the documents and send pricing:",
-		reviewUrl,
-	].join("\n")
+	const viaQrInvite = vars.viaQrInvite === "yes"
+	const subject = viaQrInvite
+		? "A client booked you via your QR code"
+		: (subjectFallback ?? "An upload needs a quote from you")
+	const text = viaQrInvite
+		? [
+				`Hello ${name},`,
+				"",
+				`${clientName} booked you directly using your QR code and submitted "${title}".`,
+				"Open the upload to review the documents and send your quote:",
+				reviewUrl,
+			].join("\n")
+		: [
+				`Hello ${name},`,
+				"",
+				`${clientName} submitted "${title}" and it is waiting for your quote.`,
+				"Open the upload to review the documents and send pricing:",
+				reviewUrl,
+			].join("\n")
 	return { subject, text }
 }
 
@@ -1205,24 +1216,45 @@ const APPOINTMENT_LIFECYCLE_COPY: Record<
 	},
 }
 
+function appointmentLifecycleCopy(
+	template: AppointmentLifecycleTemplate,
+	vars: Vars
+): (typeof APPOINTMENT_LIFECYCLE_COPY)[AppointmentLifecycleTemplate] {
+	const base = APPOINTMENT_LIFECYCLE_COPY[template]
+	if (template !== "appointment_cancelled") return base
+	if ((vars.appointmentPurpose?.trim() || "notarization") !== "consultation") return base
+	return {
+		heading: "Your consultation was cancelled",
+		intro: "This consultation booking is no longer scheduled.",
+		calloutLabel: "Reason given",
+	}
+}
+
 function renderAppointmentLifecycleEmail(
 	template: AppointmentLifecycleTemplate,
 	vars: Vars,
 	subjectFallback?: string
 ): RenderedEmail {
-	const copy = APPOINTMENT_LIFECYCLE_COPY[template]
+	const copy = appointmentLifecycleCopy(template, vars)
+	const isConsultation = (vars.appointmentPurpose?.trim() || "notarization") === "consultation"
 	const scheduledAt = vars.scheduledAt?.trim() ?? ""
 	const rows = [
-		{ label: "Appointment", value: vars.appointmentTitle?.trim() || "Notarization appointment" },
+		{
+			label: isConsultation ? "Consultation" : "Appointment",
+			value:
+				vars.appointmentTitle?.trim() ||
+				(isConsultation ? "Consultation booking" : "Notarization appointment"),
+		},
 		{ label: "Date and time", value: scheduledAt ? formatAppointmentDateTime(scheduledAt) : "" },
-		{ label: "Notary public", value: vars.enpName?.trim() || "" },
+		{ label: isConsultation ? "Lawyer" : "Notary public", value: vars.enpName?.trim() || "" },
 		{ label: "Location", value: vars.location?.trim() || "" },
 	]
 	const appointmentUrl = vars.appointmentUrl?.trim()
 	const reason = vars.declineReason?.trim() || vars.reason?.trim() || ""
 
 	return renderNoticeEmail({
-		subject: subjectFallback ?? copy.heading,
+		// Consultation cancel must not keep the generic notarization subject.
+		subject: isConsultation && template === "appointment_cancelled" ? copy.heading : (subjectFallback ?? copy.heading),
 		heading: copy.heading,
 		intro: copy.intro,
 		rows,
@@ -1230,7 +1262,14 @@ function renderAppointmentLifecycleEmail(
 			? { callout: { label: copy.calloutLabel, value: reason } }
 			: {}),
 		...(appointmentUrl
-			? { cta: { label: vars.ctaLabel?.trim() || "View appointment", url: appointmentUrl } }
+			? {
+					cta: {
+						label:
+							vars.ctaLabel?.trim() ||
+							(isConsultation ? "View consultation" : "View appointment"),
+						url: appointmentUrl,
+					},
+				}
 			: {}),
 		...(copy.footerNote ? { footerNote: copy.footerNote } : {}),
 	})

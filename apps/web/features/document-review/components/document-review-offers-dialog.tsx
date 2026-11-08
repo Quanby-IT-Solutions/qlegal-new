@@ -103,7 +103,11 @@ export function DocumentReviewOffersDialog({
 
 				<div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4">
 					{request?.offersOpenUntil ? (
-						<MarketplaceOfferCountdown offersOpenUntil={request.offersOpenUntil} isEnp={false} />
+						<MarketplaceOfferCountdown
+							offersOpenUntil={request.offersOpenUntil}
+							isEnp={false}
+							mode="offer"
+						/>
 					) : null}
 
 					{offers.length === 0 ? (

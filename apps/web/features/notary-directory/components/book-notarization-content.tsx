@@ -91,8 +91,15 @@ export function BookNotarizationContent() {
 
 	// An ENP's transactions are both sides of their work: the bookings they notarize, and the
 	// ones where they are a client of another notary. A client account only has the second.
-	const ownBookingsQ = useAppointmentsQuery({ page: 1, limit: 100, asPrincipal: isEnp })
-	const notaryBookingsQ = useAppointmentsQuery({ page: 1, limit: 100 })
+	// Newest-first: the API defaults to oldest-first and caps at 100, which hid recent bookings
+	// (and the ones the "waiting for signature" banner counts) behind ancient cancelled rows.
+	const ownBookingsQ = useAppointmentsQuery({
+		page: 1,
+		limit: 100,
+		order: "newest",
+		asPrincipal: isEnp,
+	})
+	const notaryBookingsQ = useAppointmentsQuery({ page: 1, limit: 100, order: "newest" })
 	const ownBookings = selectAppointmentList(ownBookingsQ.data)?.items ?? []
 	const notaryBookings = isEnp ? (selectAppointmentList(notaryBookingsQ.data)?.items ?? []) : []
 	const allTransactions = appointmentsForSessionList(
@@ -116,6 +123,16 @@ export function BookNotarizationContent() {
 
 	const [detailsTarget, setDetailsTarget] = React.useState<Appointment | null>(null)
 	const uploadIdByAppointment = uploadIdsByAppointment(uploads)
+	const notarizationCompleteByAppointment = React.useMemo(() => {
+		const map = new Map<string, boolean>()
+		for (const upload of uploads) {
+			const linkedId = upload.approvedAppointmentId?.trim()
+			if (linkedId && upload.notarizationComplete === true && !map.has(linkedId)) {
+				map.set(linkedId, true)
+			}
+		}
+		return map
+	}, [uploads])
 
 	function viewDetails(appointment: Appointment) {
 		const destination = transactionViewDetailsDestination(appointment, uploadIdByAppointment)
@@ -125,6 +142,10 @@ export function BookNotarizationContent() {
 		}
 		setDetailsTarget(appointment)
 	}
+
+	const detailsNotarizationComplete = detailsTarget
+		? (notarizationCompleteByAppointment.get(detailsTarget.id) ?? null)
+		: null
 
 	function navigate(next: {
 		service?: TransactionService
@@ -157,7 +178,12 @@ export function BookNotarizationContent() {
 				<TransactionDetailsSheet
 					appointment={detailsTarget}
 					onOpenChange={open => !open && setDetailsTarget(null)}
-					viewerIsClient={Boolean(profile?.id && detailsTarget?.clientId === profile.id)}
+					viewerIsClient={Boolean(
+						profile?.id &&
+							detailsTarget?.clientId === profile.id &&
+							detailsTarget?.viewerIsGuestInvitee !== true
+					)}
+					notarizationComplete={detailsNotarizationComplete}
 				/>
 			</>
 		)
@@ -337,7 +363,12 @@ export function BookNotarizationContent() {
 			<TransactionDetailsSheet
 				appointment={detailsTarget}
 				onOpenChange={open => !open && setDetailsTarget(null)}
-				viewerIsClient={Boolean(profile?.id && detailsTarget?.clientId === profile.id)}
+				viewerIsClient={Boolean(
+					profile?.id &&
+						detailsTarget?.clientId === profile.id &&
+						detailsTarget?.viewerIsGuestInvitee !== true
+				)}
+				notarizationComplete={detailsNotarizationComplete}
 			/>
 
 			{!isEnp ? <RenPrincipalSessionDemo /> : null}

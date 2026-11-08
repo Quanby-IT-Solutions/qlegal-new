@@ -78,4 +78,51 @@ describe("choosing the fields of law a consultation is about", () => {
 
 		expect(onChange).toHaveBeenLastCalledWith(["Criminal Law", "Maritime"])
 	})
+
+	it("hides a lawyer-entered test placeholder and Area of education (QUA-376)", () => {
+		directory.data = [
+			{
+				id: "l1",
+				legalSpecializations: [
+					"test",
+					" Test ",
+					"TEST",
+					"Area of education",
+					"Criminal Law",
+					"testing",
+					"Maritime Law",
+				],
+			},
+		]
+
+		render(<LegalExpertiseFieldsPicker value={[]} onChange={vi.fn()} />)
+
+		const offered = screen.getAllByRole("checkbox").map(box => box.getAttribute("aria-label") ?? "")
+		expect(offered).toEqual(["Criminal Law", "Maritime Law", "testing"])
+		expect(screen.getByLabelText("Other Practice Areas")).toBeInTheDocument()
+		expect(screen.getByLabelText("Other Area of Practice")).toBeInTheDocument()
+	})
+
+	it("falls back to the presets when every lawyer field is retired", () => {
+		directory.data = [{ id: "l1", legalSpecializations: ["test", " Test ", "Area of education"] }]
+
+		render(<LegalExpertiseFieldsPicker value={[]} onChange={vi.fn()} />)
+
+		const offered = screen.getAllByRole("checkbox").map(box => box.getAttribute("aria-label") ?? "")
+		expect(offered).toEqual([...LEGAL_EXPERTISE_FIELDS])
+	})
+
+	it("does not submit a retired literal typed into either Other row", async () => {
+		directory.data = [{ id: "l1", legalSpecializations: ["Criminal Law"] }]
+		const onChange = vi.fn()
+		const user = userEvent.setup()
+		render(<LegalExpertiseFieldsPicker value={["Criminal Law"]} onChange={onChange} />)
+
+		await user.type(screen.getByLabelText("Other Area of Practice"), "test")
+		expect(onChange).toHaveBeenLastCalledWith(["Criminal Law"])
+
+		await user.clear(screen.getByLabelText("Other Area of Practice"))
+		await user.type(screen.getByLabelText("Other Practice Areas"), "testing")
+		expect(onChange).toHaveBeenLastCalledWith(["Criminal Law", "testing"])
+	})
 })

@@ -32,6 +32,7 @@ import {
 	hypervergeTransactions,
 	livekitParticipantSessions,
 	livenessValidations,
+	meetingExtensionRequests,
 	sessionMessages,
 	sessionRoomGuestInvites,
 	sessionRoomGuests,
@@ -49,6 +50,13 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { env, publicAppUrl } from "@/config/env.config"
 import { bookingClientBelongsToMeeting } from "@/modules/v1/appointments/lib/booking-client-in-split-child"
 import { meetingStartWindowOpensAt } from "@/modules/v1/appointments/lib/compute-can-start"
+import {
+	authorizeExtensionAction,
+	confirmedExtensionAnnouncement,
+	guestMeetingTimeBlockPayload,
+	holdsSessionForEnpDecision,
+	meetingTimeRecipientIds,
+} from "@/modules/v1/appointments/lib/ren-extension-request"
 import {
 	REN_MEETING_BLOCK_MS,
 	REN_MEETING_EXTENSION_DECISION_MS,
@@ -370,29 +378,32 @@ export class SessionsService {
 			}
 		}
 
-		if (!input.guestInviteToken?.trim()) {
-			return { kind: "forbidden" }
-		}
-
-		const guestOk = await this.verifyGuestInvite(sessionRoom, input.guestInviteToken.trim())
-		if (guestOk === "ok" && apt.sessionMode === "hybrid") {
-			// The room token is shared, so a valid token alone must not admit a guest the ENP
-			// has since moved to in-person (IEN) signing.
-			if (await this.hasHybridInPersonInviteForUser(sessionRoom.id, ctx.userId)) {
-				return { kind: "guest_invite_invalid" }
+		const inviteToken = input.guestInviteToken?.trim()
+		if (inviteToken) {
+			const guestOk = await this.verifyGuestInvite(sessionRoom, inviteToken)
+			if (guestOk === "ok" && apt.sessionMode === "hybrid") {
+				// The room token is shared, so a valid token alone must not admit a guest the ENP
+				// has since moved to in-person (IEN) signing.
+				if (await this.hasHybridInPersonInviteForUser(sessionRoom.id, ctx.userId)) {
+					return { kind: "guest_invite_invalid" }
+				}
 			}
-		}
-		if (guestOk !== "ok") {
-			/**
-			 * The room keeps one link token, so each new invite replaces it. Guests invited
-			 * by email still get in with an older link once signed in with that email.
-			 */
+			if (guestOk !== "ok") {
+				/**
+				 * The room keeps one link token, so each new invite replaces it. Guests invited
+				 * by email still get in with an older link once signed in with that email.
+				 */
+				const invited = await this.hasMeetingInviteForUser(sessionRoom.id, ctx.userId, apt)
+				if (!invited) {
+					return guestOk === "expired"
+						? { kind: "guest_invite_expired" }
+						: { kind: "guest_invite_invalid" }
+				}
+			}
+		} else {
+			// Logged-in invitees opening from Transactions have no email token.
 			const invited = await this.hasMeetingInviteForUser(sessionRoom.id, ctx.userId, apt)
-			if (!invited) {
-				return guestOk === "expired"
-					? { kind: "guest_invite_expired" }
-					: { kind: "guest_invite_invalid" }
-			}
+			if (!invited) return { kind: "forbidden" }
 		}
 
 		const guestKycComplete = await isGuestIdentityVerified(ctx.userId)
@@ -475,7 +486,7 @@ export class SessionsService {
 
 	async issueGuestJoinToken(
 		ctx: QlegalSessionContext | null,
-		input: { appointmentId: string; guestInviteToken: string }
+		input: { appointmentId: string; guestInviteToken?: string }
 	): Promise<JoinTokenPayload> {
 		const lobby = await this.lobbyCheck(ctx, {
 			appointmentId: input.appointmentId,
@@ -1534,8 +1545,26 @@ export class SessionsService {
 
 		// Time is up, and the ENP's window to add another block has passed.
 		// A pending ₱50 request keeps the room joinable until it is paid or the meeting is ended.
+		// An unanswered client extension request does the same until the ENP chooses.
+		const [pendingClientRequest] = await db
+			.select({ id: meetingExtensionRequests.id })
+			.from(meetingExtensionRequests)
+			.where(
+				and(
+					eq(meetingExtensionRequests.appointmentId, roomMeta.appointmentId),
+					eq(meetingExtensionRequests.kind, "client_request"),
+					eq(meetingExtensionRequests.status, "pending")
+				)
+			)
+			.limit(1)
+		const notarized = pendingClientRequest
+			? await this.appointments.sessionDocumentsNotarized(roomMeta.appointmentId)
+			: false
 		if (
-			!roomMeta.extensionRequestedAt &&
+			!holdsSessionForEnpDecision({
+				extensionPaymentWait: Boolean(roomMeta.extensionRequestedAt),
+				unansweredClientRequest: Boolean(pendingClientRequest) && !notarized,
+			}) &&
 			meetingEndsAt &&
 			meetingEndsAt.getTime() + REN_MEETING_EXTENSION_DECISION_MS <= Date.now()
 		) {
@@ -1668,6 +1697,19 @@ export class SessionsService {
 				.insert(sessionRoomGuests)
 				.values({ sessionRoomId, userId: inviteeUserId, createdAt: now })
 				.onConflictDoNothing()
+
+			const [room] = await db
+				.select({ appointmentId: sessionRooms.appointmentId })
+				.from(sessionRooms)
+				.where(eq(sessionRooms.id, sessionRoomId))
+				.limit(1)
+			if (room?.appointmentId) {
+				this.events.emitToUser(inviteeUserId, "sessions:guest-invited", {
+					appointmentId: room.appointmentId,
+					intendedRole: role,
+					appearanceMode: appearance,
+				})
+			}
 		}
 	}
 
@@ -2295,20 +2337,34 @@ export class SessionsService {
 					message: "There is no unpaid extra meeting time to confirm",
 				})
 			}
-			const payload = {
-				sessionRoomId: granted.sessionRoomId,
-				appointmentId,
-				meetingEndsAt: granted.meetingEndsAt,
-				timeBlocksCharged: granted.blocksChargedTotal,
-				blocksJustCharged: 1,
-				tokensCharged: granted.tokensCharged,
-				nextBlockWillChargeTokens: granted.tokensCharged,
-				message: granted.message,
-				availableTokens: granted.availableTokens,
-				tokenDebt: granted.tokenDebt,
+			const notice = confirmedExtensionAnnouncement({
+				blocksJustCharged: granted.blocksJustCharged,
+				payer: granted.payer,
+				addedMinutes: granted.addedMinutes,
+				clientFeePhp: granted.clientFeePhp,
+			})
+			if (notice.emit) {
+				await emitSessionMeetingTimeBlock(this.events, {
+					sessionRoomId: granted.sessionRoomId,
+					clientUserId: apt.clientUserId,
+					enpUserId: apt.enpUserId,
+					payload: {
+						sessionRoomId: granted.sessionRoomId,
+						appointmentId,
+						meetingEndsAt: granted.meetingEndsAt,
+						timeBlocksCharged: granted.blocksChargedTotal,
+						blocksJustCharged: granted.blocksJustCharged,
+						tokensCharged: granted.tokensCharged,
+						nextBlockWillChargeTokens: granted.tokensCharged,
+						message: notice.message,
+						payer: notice.payer,
+						addedMinutes: notice.addedMinutes,
+						clientFeePhp: notice.clientFeePhp,
+						availableTokens: granted.availableTokens,
+						tokenDebt: granted.tokenDebt,
+					},
+				})
 			}
-			this.events.emitToUser(apt.clientUserId, "session:meeting-time-block", payload)
-			this.events.emitToUser(apt.enpUserId, "session:meeting-time-block", payload)
 			return {
 				charged: true,
 				blocksChargedTotal: granted.blocksChargedTotal,
@@ -2329,20 +2385,34 @@ export class SessionsService {
 
 		const result = await this.tokens.syncMeetingTimeBlocks(appointmentId, { confirmExtension })
 		if (confirmExtension && result.sessionRoomId && result.meetingEndsAt) {
-			const payload = {
-				sessionRoomId: result.sessionRoomId,
-				appointmentId,
-				meetingEndsAt: result.meetingEndsAt,
-				timeBlocksCharged: result.blocksChargedTotal,
+			const notice = confirmedExtensionAnnouncement({
 				blocksJustCharged: result.blocksJustCharged,
-				tokensCharged: result.tokensCharged,
-				nextBlockWillChargeTokens: result.nextBlockWillChargeTokens,
-				message: result.message,
-				availableTokens: result.availableTokens,
-				tokenDebt: result.tokenDebt,
+				payer: result.payer ?? "client",
+				addedMinutes: result.addedMinutes ?? 30,
+				clientFeePhp: result.clientFeePhp ?? 0,
+			})
+			if (notice.emit) {
+				await emitSessionMeetingTimeBlock(this.events, {
+					sessionRoomId: result.sessionRoomId,
+					clientUserId: apt.clientUserId,
+					enpUserId: apt.enpUserId,
+					payload: {
+						sessionRoomId: result.sessionRoomId,
+						appointmentId,
+						meetingEndsAt: result.meetingEndsAt,
+						timeBlocksCharged: result.blocksChargedTotal,
+						blocksJustCharged: result.blocksJustCharged,
+						tokensCharged: result.tokensCharged,
+						nextBlockWillChargeTokens: result.nextBlockWillChargeTokens,
+						message: notice.message,
+						payer: notice.payer,
+						addedMinutes: notice.addedMinutes,
+						clientFeePhp: notice.clientFeePhp,
+						availableTokens: result.availableTokens,
+						tokenDebt: result.tokenDebt,
+					},
+				})
 			}
-			this.events.emitToUser(apt.clientUserId, "session:meeting-time-block", payload)
-			this.events.emitToUser(apt.enpUserId, "session:meeting-time-block", payload)
 		}
 		if (confirmExtension) {
 			const payment = { appointmentId, status: "refresh" as const }
@@ -2350,5 +2420,248 @@ export class SessionsService {
 			this.events.emitToUser(apt.enpUserId, "appointments:payment-updated", payment)
 		}
 		return result
+	}
+
+	async readUnfinishedExtensionChoice(ctx: QlegalSessionContext | null, appointmentId: string) {
+		await this.assertMeetingParty(ctx, appointmentId)
+		return this.tokens.readUnfinishedExtensionChoice(appointmentId)
+	}
+
+	async createClientExtensionRequest(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string,
+		idempotencyKey: string
+	) {
+		const apt = await this.assertMeetingParty(ctx, appointmentId)
+		if (
+			!ctx?.userId ||
+			!authorizeExtensionAction({
+				action: "request",
+				userId: ctx.userId,
+				clientUserId: apt.clientUserId,
+				enpUserId: apt.enpUserId,
+			}).ok
+		) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the client can request more meeting time",
+			})
+		}
+		const result = await this.tokens.createClientExtensionRequest({
+			appointmentId,
+			actorUserId: apt.clientUserId,
+			idempotencyKey,
+		})
+		this.notifyExtensionParties(apt, appointmentId)
+		return result
+	}
+
+	async rejectClientExtensionRequest(ctx: QlegalSessionContext | null, appointmentId: string) {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		const apt = await this.assertMeetingParty(ctx, appointmentId)
+		if (
+			!authorizeExtensionAction({
+				action: "reject",
+				userId: ctx.userId,
+				clientUserId: apt.clientUserId,
+				enpUserId: apt.enpUserId,
+			}).ok
+		) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the assigned ENP can reject an extension request",
+			})
+		}
+		const result = await this.tokens.rejectClientExtensionRequest({
+			appointmentId,
+			actorUserId: ctx.userId,
+		})
+		this.notifyExtensionParties(apt, appointmentId)
+		return result
+	}
+
+	/** ENP Extend at timer zero. Does not change the two-minute decision timeout. */
+	async approveUnfinishedClientExtension(ctx: QlegalSessionContext | null, appointmentId: string) {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		const apt = await this.assertMeetingParty(ctx, appointmentId)
+		if (
+			!authorizeExtensionAction({
+				action: "approve",
+				userId: ctx.userId,
+				clientUserId: apt.clientUserId,
+				enpUserId: apt.enpUserId,
+			}).ok
+		) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the assigned ENP can extend meeting time",
+			})
+		}
+		const result = await this.tokens.approveUnfinishedClientExtension({
+			appointmentId,
+			actorUserId: ctx.userId,
+		})
+		if (!result.replayed && result.charged && result.sessionRoomId && result.meetingEndsAt) {
+			const notice = confirmedExtensionAnnouncement({
+				blocksJustCharged: result.blocksJustCharged,
+				payer: "client",
+				addedMinutes: 30,
+				clientFeePhp: result.clientFeePhp,
+			})
+			if (notice.emit) {
+				await emitSessionMeetingTimeBlock(this.events, {
+					sessionRoomId: result.sessionRoomId,
+					clientUserId: apt.clientUserId,
+					enpUserId: apt.enpUserId,
+					payload: {
+						sessionRoomId: result.sessionRoomId,
+						appointmentId,
+						meetingEndsAt: result.meetingEndsAt,
+						timeBlocksCharged: result.blocksChargedTotal,
+						blocksJustCharged: result.blocksJustCharged,
+						tokensCharged: result.tokensCharged,
+						nextBlockWillChargeTokens: result.tokensCharged,
+						message: notice.message,
+						payer: notice.payer,
+						addedMinutes: notice.addedMinutes,
+						clientFeePhp: notice.clientFeePhp,
+					},
+				})
+			}
+		}
+		if (!result.replayed && result.waitingForPayment) {
+			this.notifyExtensionParties(apt, appointmentId)
+		}
+		return result
+	}
+
+	private notifyExtensionParties(
+		apt: { clientUserId: string; enpUserId: string },
+		appointmentId: string
+	) {
+		const payment = { appointmentId, status: "refresh" as const }
+		this.events.emitToUser(apt.clientUserId, "appointments:payment-updated", payment)
+		if (apt.enpUserId !== apt.clientUserId) {
+			this.events.emitToUser(apt.enpUserId, "appointments:payment-updated", payment)
+		}
+	}
+
+	private async assertMeetingParty(ctx: QlegalSessionContext | null, appointmentId: string) {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		const [apt] = await db
+			.select({
+				id: appointments.id,
+				enpUserId: appointments.enpUserId,
+				clientUserId: appointments.clientUserId,
+			})
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!apt) throw new ORPCError("NOT_FOUND", { message: "Appointment not found" })
+		if (
+			!authorizeExtensionAction({
+				action: "read",
+				userId: ctx.userId,
+				clientUserId: apt.clientUserId,
+				enpUserId: apt.enpUserId,
+			}).ok
+		) {
+			throw new ORPCError("FORBIDDEN", { message: "Not a participant of this meeting" })
+		}
+		return apt
+	}
+
+	/** ENP covers the extension. Client is charged ₱0. One Qredit is debited when time is added. */
+	async grantEnpFaultMeetingExtension(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string,
+		input: { reason: string; idempotencyKey: string }
+	) {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		const [apt] = await db
+			.select({
+				id: appointments.id,
+				enpUserId: appointments.enpUserId,
+				clientUserId: appointments.clientUserId,
+			})
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!apt) throw new ORPCError("NOT_FOUND", { message: "Appointment not found" })
+		if (
+			!authorizeExtensionAction({
+				action: "enp_fault",
+				userId: ctx.userId,
+				clientUserId: apt.clientUserId,
+				enpUserId: apt.enpUserId,
+			}).ok
+		) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the assigned ENP can cover an extension",
+			})
+		}
+		const result = await this.tokens.grantEnpFaultMeetingExtension({
+			appointmentId,
+			actorUserId: ctx.userId,
+			reason: input.reason,
+			idempotencyKey: input.idempotencyKey,
+		})
+		if (!result.replayed && result.sessionRoomId && result.meetingEndsAt) {
+			const notice = confirmedExtensionAnnouncement({
+				blocksJustCharged: result.blocksJustCharged,
+				replayed: result.replayed,
+				payer: "enp",
+				addedMinutes: 30,
+				clientFeePhp: 0,
+			})
+			if (notice.emit) {
+				await emitSessionMeetingTimeBlock(this.events, {
+					sessionRoomId: result.sessionRoomId,
+					clientUserId: apt.clientUserId,
+					enpUserId: apt.enpUserId,
+					payload: {
+						sessionRoomId: result.sessionRoomId,
+						appointmentId,
+						meetingEndsAt: result.meetingEndsAt,
+						timeBlocksCharged: result.blocksChargedTotal,
+						blocksJustCharged: result.blocksJustCharged,
+						tokensCharged: result.tokensCharged,
+						nextBlockWillChargeTokens: result.nextBlockWillChargeTokens,
+						message: notice.message,
+						payer: notice.payer,
+						addedMinutes: notice.addedMinutes,
+						clientFeePhp: notice.clientFeePhp,
+						availableTokens: result.availableTokens,
+						tokenDebt: result.tokenDebt,
+					},
+				})
+			}
+		}
+		return result
+	}
+}
+
+async function emitSessionMeetingTimeBlock(
+	events: EventsService,
+	input: {
+		sessionRoomId: string
+		clientUserId: string
+		enpUserId: string
+		payload: Record<string, unknown>
+	}
+) {
+	const guests = await db
+		.select({ userId: sessionRoomGuests.userId })
+		.from(sessionRoomGuests)
+		.where(eq(sessionRoomGuests.sessionRoomId, input.sessionRoomId))
+	const guestPayload = guestMeetingTimeBlockPayload(input.payload)
+	const partyIds = new Set([input.clientUserId, input.enpUserId])
+	for (const userId of meetingTimeRecipientIds(
+		input.clientUserId,
+		input.enpUserId,
+		guests.map(guest => guest.userId)
+	)) {
+		events.emitToUser(
+			userId,
+			"session:meeting-time-block",
+			partyIds.has(userId) ? input.payload : guestPayload
+		)
 	}
 }

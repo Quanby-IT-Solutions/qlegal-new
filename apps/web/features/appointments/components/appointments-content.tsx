@@ -238,6 +238,9 @@ export function AppointmentsContent({
 		status: isClientView ? undefined : listStatus,
 		excludeInPersonQuicksign: !isClientView,
 		asPrincipal: asPrincipal && profile?.role === "enp",
+		// Clients expect recent bookings first; the API's default oldest-first order hid new
+		// sessions behind long histories of cancelled/completed rows.
+		...(isClientView ? { order: "newest" as const } : {}),
 	})
 	const directoryQuery = useNotaryDirectoryQuery({})
 	const listResponse = selectAppointmentList(listQuery.data)

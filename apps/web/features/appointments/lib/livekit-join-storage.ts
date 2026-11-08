@@ -1,7 +1,9 @@
 import type { JoinTokenPayload } from "@repo/contracts"
 
-/** Bump when LiveKit grants change so cached join tokens are refreshed. */
-const JOIN_PAYLOAD_CACHE_VERSION = 6
+import { isLiveKitJoinTokenFresh } from "./livekit-token-expiry"
+
+/** Bump when LiveKit grants or token TTL change so cached join tokens are refreshed. */
+const JOIN_PAYLOAD_CACHE_VERSION = 7
 
 type StoredJoinPayload = JoinTokenPayload & { _cacheVersion?: number }
 
@@ -38,6 +40,10 @@ export function readJoinPayload(appointmentId: string): JoinTokenPayload | null 
 		}
 		const { _cacheVersion: _v, ...payload } = parsed
 		void _v
+		if (!payload.token || !isLiveKitJoinTokenFresh(payload.token)) {
+			s.removeItem(storageKey(appointmentId))
+			return null
+		}
 		return payload
 	} catch {
 		s.removeItem(storageKey(appointmentId))

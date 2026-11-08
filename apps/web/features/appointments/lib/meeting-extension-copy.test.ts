@@ -1,6 +1,9 @@
 import {
+	clientPaysExtensionActionLabel,
+	enpCoversExtensionActionLabel,
 	formatExtensionBlockDurationPhrase,
 	formatExtensionBlockShortLabel,
+	renExtensionControls,
 	resolveExtensionDisplayUnit,
 } from "./meeting-extension-copy"
 
@@ -47,5 +50,45 @@ describe("meeting-extension-copy", () => {
 			feePhp: 150,
 			shortLabel: "1 hour 30 min",
 		})
+	})
+
+	it("shows request, approve, reject, and the timer choice without overlapping approve", () => {
+		expect(
+			renExtensionControls({
+				isClient: true,
+				isEnp: false,
+				canRequest: true,
+				canDecide: false,
+				choiceRequired: false,
+			}).showRequest
+		).toBe(true)
+		expect(
+			renExtensionControls({
+				isClient: false,
+				isEnp: true,
+				canRequest: false,
+				canDecide: true,
+				choiceRequired: false,
+			})
+		).toMatchObject({ showApprove: true, showReject: true, showTimerChoice: false })
+		expect(
+			renExtensionControls({
+				isClient: false,
+				isEnp: true,
+				canRequest: false,
+				canDecide: true,
+				choiceRequired: true,
+			}).showTimerChoice
+		).toBe(true)
+	})
+
+	it("names the client-pays and ENP-covers actions separately", () => {
+		expect(clientPaysExtensionActionLabel({ shortLabel: "30 min", clientFeePhp: 50 })).toBe(
+			"Extend 30 min (client pays)"
+		)
+		expect(clientPaysExtensionActionLabel({ shortLabel: "30 min", clientFeePhp: 0 })).toBe(
+			"Extend 30 min (no client fee)"
+		)
+		expect(enpCoversExtensionActionLabel("30 min")).toBe("Extend 30 min (ENP covers fee)")
 	})
 })

@@ -14,6 +14,7 @@ import {
 	NewBookingSignerAdmissionModeSchema,
 	SignerAdmissionModeEnum,
 } from "../appointments/signer-admission-mode.js"
+import { isRetiredLegalExpertiseField } from "../auth-profile/legal-expertise-fields.js"
 import { LegalSpecializationsSchema } from "../auth-profile/legal-specializations.js"
 import { MeetingAddressSchema } from "../enp-saved-addresses/enp-saved-addresses.schema.js"
 import {
@@ -101,8 +102,19 @@ export {
 } from "./document-upload-limit.js"
 export type { DocumentUploadLimitMb } from "./document-upload-limit.js"
 
-/** Open-pool competing-quote window (5 minutes). Server rolls it forward until the client accepts. */
-export const DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS = 300_000
+/**
+ * How long an assigned ENP has to send a quote after approving / being booked,
+ * and how long an open-pool competing-quote window stays open.
+ * Server may roll open-pool windows forward until the client accepts an offer.
+ */
+export const DOCUMENT_REVIEW_QUOTE_SEND_WINDOW_MS = 30 * 60 * 1000
+
+/** @deprecated Prefer {@link DOCUMENT_REVIEW_QUOTE_SEND_WINDOW_MS}. */
+export const DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS = DOCUMENT_REVIEW_QUOTE_SEND_WINDOW_MS
+
+export function documentReviewQuoteSendExpiresAt(from: Date = new Date()): Date {
+	return new Date(from.getTime() + DOCUMENT_REVIEW_QUOTE_SEND_WINDOW_MS)
+}
 
 /** Max concurrent exclusive open-pool approvals an ENP may hold at once. */
 export const DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS = 3
@@ -957,6 +969,11 @@ export const DocumentReviewRequestSchema = z.object({
 	paymentCancellationPolicy: z.string().nullable().optional(),
 	title: z.string(),
 	note: z.string().nullable(),
+	/**
+	 * Optional company name the client noted at upload (direct / firm bookings).
+	 * Display-only hint for the ENP; does not select billing arrangement.
+	 */
+	companyRetainerName: z.string().nullable().optional().default(null),
 	notarizationType: AppointmentNotarizationTypeEnum.nullable(),
 	sessionMode: AppointmentSessionModeEnum,
 	signingMode: SigningModeEnum,
@@ -1040,6 +1057,11 @@ export const DocumentReviewRequestSchema = z.object({
 		.nullable()
 		.optional()
 		.default(null),
+	/**
+	 * IEN QuickSign: appointment whose electronic notarial book (ENB) still needs this
+	 * viewer's confirmation. Drives the in-app Confirm notarial book CTA (not only QChat).
+	 */
+	pendingEnbSignAppointmentId: z.string().nullable().optional().default(null),
 	/** True when all documents in this request have finished notarization (QuickSign + ENB for IEN, or REN session ended). */
 	notarizationComplete: z.boolean().default(false),
 	/** Total signers expected in session (ENP + principal + co-signers). */
@@ -1117,6 +1139,11 @@ export const CreateDocumentReviewRequestSchema = z
 		enpSelectedByClient: z.boolean().optional(),
 		title: z.string().min(1).max(255),
 		note: z.string().max(2000).optional(),
+		/**
+		 * Optional free-text company name for direct / firm uploads.
+		 * Rejected on open-pool creates (no `enpId`).
+		 */
+		companyRetainerName: z.string().trim().max(200).optional(),
 		notarizationType: AppointmentNotarizationTypeEnum.optional(),
 		sessionMode: AppointmentSessionModeEnum.default("remote"),
 		/** IEN uploads: principal confirms signatures were affixed before the notary session. */
@@ -1229,6 +1256,14 @@ export const CreateDocumentReviewRequestSchema = z
 			})
 		}
 		if (purpose === "consultation") {
+			for (const [index, field] of (value.legalSpecializations ?? []).entries()) {
+				if (!isRetiredLegalExpertiseField(field)) continue
+				ctx.addIssue({
+					code: z.ZodIssueCode.custom,
+					path: ["legalSpecializations", index],
+					message: "This area of practice can no longer be selected.",
+				})
+			}
 			const slots = value.proposedSlots ?? []
 			const slotTime = slots.length === 1 ? Date.parse(slots[0] ?? "") : Number.NaN
 			if (slots.length !== 1 || Number.isNaN(slotTime) || slotTime <= Date.now()) {

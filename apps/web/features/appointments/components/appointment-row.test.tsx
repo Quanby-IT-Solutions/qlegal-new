@@ -212,3 +212,27 @@ describe("AppointmentRow", () => {
 		expect(screen.getByRole("button", { name: "Send payment notice" })).toBeVisible()
 	})
 })
+
+describe("appointment row cancellation reason", () => {
+	it("shows the saved cancellation reason on cancelled rows", () => {
+		render(
+			<AppointmentRow
+				appointment={toRowAppointment(
+					appointment({
+						status: "cancelled",
+						declineReason: "Expensive",
+						cancelledBy: "client",
+						cancelReasonCode: "expensive",
+					})
+				)}
+				onConfirm={noop}
+				onSendQuote={noop}
+				onCancel={noop}
+				onJoinLobby={noop}
+				kycVerified
+				commissionBlocked={false}
+			/>
+		)
+		expect(screen.getByText(/Reason: Expensive/)).toBeVisible()
+	})
+})

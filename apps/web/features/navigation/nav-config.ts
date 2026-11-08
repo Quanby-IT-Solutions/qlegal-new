@@ -184,6 +184,12 @@ export const adminNavItems: NavItem[] = [
 		roles: ["sub_org_admin"],
 	},
 	{
+		label: "Billing arrangements",
+		shortLabel: "Billing",
+		href: "/admin/billing-accounts" as Route,
+		roles: ["sub_org_admin"],
+	},
+	{
 		label: "Enterprise intake",
 		shortLabel: "Intake",
 		href: "/admin/intake" as Route,
@@ -369,6 +375,11 @@ export const secretaryNavItems: NavItem[] = [
 	{ label: "Requests", href: "/secretary/requests" as Route },
 	{ label: "ENB Access", shortLabel: "ENB", href: "/secretary/enb-access" as Route },
 	{ label: "Registry", href: "/secretary/registry" as Route },
+	{
+		label: "Billing arrangements",
+		shortLabel: "Billing",
+		href: "/secretary/billing-accounts" as Route,
+	},
 	{ label: "Reports", href: "/secretary/reports" as Route },
 	{ label: "QChat", href: "/secretary/messages" as Route },
 ]

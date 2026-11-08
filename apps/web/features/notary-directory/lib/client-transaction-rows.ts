@@ -8,8 +8,13 @@ import {
 	startOfWeek,
 } from "date-fns"
 
-import type { Appointment, DocumentReviewRequest } from "@repo/contracts"
+import {
+	signerUsesIenSigningPath,
+	type Appointment,
+	type DocumentReviewRequest,
+} from "@repo/contracts"
 
+import { buildIenSignHref } from "@/features/appointments/lib/meeting-access"
 import type { SessionModeTab } from "@/features/document-review/lib/review-session-mode-tabs"
 import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-badge"
 import { scNotarizationMode } from "@/features/registry/lib/sc-notarial-act-labels"
@@ -26,6 +31,8 @@ export type ClientTransactionStatus =
 	| "scheduled"
 	| "in_session"
 	| "completed"
+	/** Session closed without a finished notarization (or consultation). */
+	| "incomplete"
 	| "cancelled"
 	| "pending"
 	| "quote_sent"
@@ -50,6 +57,22 @@ export type ClientTransactionRow = {
 	status: ClientTransactionStatus
 	notarizationType: Appointment["notarizationType"] | null
 	notes: string | null
+	/** Viewer is on this booking only as an invited guest principal/witness. */
+	viewerIsGuestInvitee: boolean
+	viewerInviteRole: "principal" | "witness" | null
+}
+
+/** Join / sign destination for an invited guest principal or witness. */
+export function guestInviteJoinHref(appointment: Appointment): string | null {
+	if (appointment.viewerIsGuestInvitee !== true) return null
+	const role =
+		appointment.viewerInviteRole === "principal" || appointment.viewerInviteRole === "witness"
+			? appointment.viewerInviteRole
+			: "witness"
+	if (signerUsesIenSigningPath(appointment.sessionMode, appointment.viewerAppearanceMode)) {
+		return buildIenSignHref({ appointmentId: appointment.id, role })
+	}
+	return `/appointments/${appointment.id}/lobby`
 }
 
 export function clientTransactionReference(id: string): string {
@@ -103,16 +126,38 @@ export function clientTransactionTypeLabel(
 	return `${service} (${scNotarizationMode(row.sessionMode)})`
 }
 
+/**
+ * Whether an `ended` booking is finished work from the client's point of view.
+ * Shared by the transactions list and the details next-step banner so they cannot drift.
+ */
+export function isClientEndedAppointmentComplete(
+	appointment: Pick<Appointment, "appointmentPurpose" | "enbSigningStatus">,
+	opts?: { notarizationComplete?: boolean | null }
+): boolean {
+	if (isConsultationOnlyPurpose(appointment.appointmentPurpose)) return true
+	if (opts?.notarizationComplete === true) return true
+	return appointment.enbSigningStatus === "completed"
+}
+
+/**
+ * Client-facing status for an appointment row.
+ *
+ * `ended` alone is not "Completed" — that label is reserved for finished work
+ * (consultation ended, or notarization with ENB signing / linked review complete).
+ * Otherwise the client sees "Session ended" so a closed empty meeting is not mistaken
+ * for a successful notarization.
+ */
 export function clientStatusFromAppointment(
-	status: Appointment["status"]
+	appointment: Pick<Appointment, "status" | "appointmentPurpose" | "enbSigningStatus">,
+	opts?: { notarizationComplete?: boolean | null }
 ): ClientTransactionStatus {
-	switch (status) {
+	switch (appointment.status) {
 		case "confirmed":
 			return "scheduled"
 		case "in_session":
 			return "in_session"
 		case "ended":
-			return "completed"
+			return isClientEndedAppointmentComplete(appointment, opts) ? "completed" : "incomplete"
 		case "cancelled":
 		case "declined":
 			return "cancelled"
@@ -155,7 +200,10 @@ function uploadStart(upload: DocumentReviewRequest): Date | null {
 	)
 }
 
-function rowFromAppointment(appointment: Appointment): ClientTransactionRow {
+function rowFromAppointment(
+	appointment: Appointment,
+	linkedUpload?: DocumentReviewRequest | null
+): ClientTransactionRow {
 	const notes = [appointment.notes, appointment.quoteNotes, appointment.description]
 		.map(part => part?.trim())
 		.filter(Boolean)
@@ -172,17 +220,24 @@ function rowFromAppointment(appointment: Appointment): ClientTransactionRow {
 		enpName: appointment.enpName?.trim() || "Unassigned",
 		start: parseDate(appointment.scheduledAt),
 		amountPhp: typeof appointment.quoteTotalPhp === "number" ? appointment.quoteTotalPhp : null,
-		status: clientStatusFromAppointment(appointment.status),
+		status: clientStatusFromAppointment(appointment, {
+			notarizationComplete: linkedUpload?.notarizationComplete,
+		}),
 		notarizationType: appointment.notarizationType,
 		notes: notes || null,
+		viewerIsGuestInvitee: appointment.viewerIsGuestInvitee === true,
+		viewerInviteRole:
+			appointment.viewerInviteRole === "principal" || appointment.viewerInviteRole === "witness"
+				? appointment.viewerInviteRole
+				: null,
 	}
 }
 
 function rowFromUpload(upload: DocumentReviewRequest): ClientTransactionRow | null {
 	const status = clientStatusFromUpload(upload.status) ?? "scheduled"
-	if (upload.status === "approved" && (upload.approvedAppointmentId || upload.quoteAppointmentId)) {
-		return null
-	}
+	// Do not drop approved uploads here. buildClientTransactionRows already skips an upload
+	// when its linked appointment is in the list; if that appointment is staging-excluded or
+	// outside the page window, hiding the upload too makes the booking vanish from Transactions.
 	const notes = [upload.note, upload.quoteNotes]
 		.map(part => part?.trim())
 		.filter(Boolean)
@@ -208,6 +263,8 @@ function rowFromUpload(upload: DocumentReviewRequest): ClientTransactionRow | nu
 		sessionMode: upload.sessionMode ?? null,
 		enpName: upload.enpName?.trim() || "Waiting for a notary",
 		start: uploadStart(upload),
+		viewerIsGuestInvitee: false,
+		viewerInviteRole: null,
 		amountPhp,
 		status,
 		notarizationType: upload.notarizationType,
@@ -221,7 +278,16 @@ export function buildClientTransactionRows(
 	uploads: DocumentReviewRequest[]
 ): ClientTransactionRow[] {
 	const appointmentIds = new Set(appointments.map(appointment => appointment.id))
-	const rows = appointments.map(rowFromAppointment)
+	const uploadByAppointmentId = new Map<string, DocumentReviewRequest>()
+	for (const upload of uploads) {
+		const linkedId = upload.approvedAppointmentId?.trim()
+		if (linkedId && !uploadByAppointmentId.has(linkedId)) {
+			uploadByAppointmentId.set(linkedId, upload)
+		}
+	}
+	const rows = appointments.map(appointment =>
+		rowFromAppointment(appointment, uploadByAppointmentId.get(appointment.id) ?? null)
+	)
 	for (const upload of uploads) {
 		const linked = [
 			upload.approvedAppointmentId,

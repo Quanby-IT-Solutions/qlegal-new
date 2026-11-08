@@ -104,6 +104,7 @@ describe("AppointmentsController source contract", () => {
 		expect(scopeFn).toContain('ctx.activeContext === "firm"')
 		expect(scopeFn).toContain("eq(appointments.workspaceSubOrgId, ctx.activeSubOrgId)")
 		expect(scopeFn).toContain("this.personalAppointmentWorkspaceScope()")
+		expect(scopeFn).toContain("guestInviteeAppointmentExists")
 		// Firm branch uses exact match; personal uses non-firm scope helper
 		expect(scopeFn).toMatch(
 			/ctx\.activeContext === "firm" && ctx\.activeSubOrgId[\s\S]*eq\(appointments\.workspaceSubOrgId,\s*ctx\.activeSubOrgId\)/

@@ -64,7 +64,7 @@ export function LegalExpertiseFieldsPicker({
 		const typed = [
 			(next.practiceAreas ?? otherPracticeAreas).trim(),
 			(next.expertise ?? otherExpertise).trim(),
-		].filter(Boolean)
+		].filter(field => field.length > 0 && !isRetiredLegalExpertiseField(field))
 		onChange([...offered.filter(field => chosen.has(field)), ...typed])
 	}
 
@@ -97,7 +97,7 @@ export function LegalExpertiseFieldsPicker({
 								onCheckedChange={checked => toggle(field, checked === true)}
 								aria-label={field}
 							/>
-							<Label htmlFor={id} className="cursor-pointer text-sm font-normal leading-5">
+							<Label htmlFor={id} className="cursor-pointer text-sm leading-5 font-normal">
 								{field}
 							</Label>
 						</div>

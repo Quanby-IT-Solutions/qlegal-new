@@ -3,6 +3,8 @@
 import * as React from "react"
 import type { Route } from "next"
 import { useRouter, useSearchParams } from "next/navigation"
+import { MoreVerticalIcon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import {
@@ -17,6 +19,12 @@ import {
 
 import { EmptyState, ErrorState, LoadingState } from "@/core/components/shared-states"
 import { Button } from "@/core/components/ui/button"
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuTrigger,
+} from "@/core/components/ui/dropdown-menu"
 import {
 	Table,
 	TableBody,
@@ -76,7 +84,7 @@ function reclaimMinutesLeft(reclaimAvailableAt: string | null, nowMs: number): n
 	return Math.max(1, Math.ceil((reclaimAt - nowMs) / 60_000))
 }
 
-function AvailableDocumentClaimButton({
+function AvailableDocumentClaimMenuItem({
 	row,
 	pending,
 	nowMs,
@@ -99,27 +107,75 @@ function AvailableDocumentClaimButton({
 				: qreditBlocked && qreditGateQ.shortfall > 0
 					? `You need ${formatQreditsLabel(qreditGateQ.shortfall)} more before you can proceed. Buy Qredits on Profile.`
 					: undefined
+	const disabled =
+		pending ||
+		Boolean(reclaimMinutes) ||
+		row.alreadyApprovedByViewer ||
+		row.viewerBusyWithExclusiveUpload ||
+		qreditBlocked
 
 	return (
-		<Button
-			type="button"
-			onClick={() => onClaim(row.reviewRequestId)}
-			disabled={
-				pending ||
-				Boolean(reclaimMinutes) ||
-				row.alreadyApprovedByViewer ||
-				row.viewerBusyWithExclusiveUpload ||
-				qreditBlocked
-			}
+		<DropdownMenuItem
+			disabled={disabled}
 			title={title}
+			onClick={() => onClaim(row.reviewRequestId)}
 		>
 			{pending ? "Approving…" : "Approve"}
-		</Button>
+		</DropdownMenuItem>
+	)
+}
+
+function AvailableDocumentRowActions({
+	row,
+	claimPending,
+	reviewPending,
+	nowMs,
+	onReview,
+	onQChat,
+	onClaim,
+}: {
+	row: AvailableDocument
+	claimPending: boolean
+	reviewPending: boolean
+	nowMs: number
+	onReview: () => void
+	onQChat: () => void
+	onClaim: (reviewRequestId: string) => void
+}) {
+	return (
+		<DropdownMenu>
+			<DropdownMenuTrigger
+				render={
+					<Button
+						type="button"
+						variant="outline"
+						size="icon"
+						className="relative size-9 shrink-0 rounded-lg"
+						aria-label="Actions"
+					/>
+				}
+			>
+				<HugeiconsIcon icon={MoreVerticalIcon} className="size-4" aria-hidden />
+				<DmPeerUnreadBadge peerUserId={row.clientId} />
+			</DropdownMenuTrigger>
+			<DropdownMenuContent align="end" className="min-w-44">
+				<DropdownMenuItem disabled={reviewPending} onClick={onReview}>
+					{reviewPending ? "Opening…" : "Review"}
+				</DropdownMenuItem>
+				<DropdownMenuItem onClick={onQChat}>QChat</DropdownMenuItem>
+				<AvailableDocumentClaimMenuItem
+					row={row}
+					pending={claimPending}
+					nowMs={nowMs}
+					onClaim={onClaim}
+				/>
+			</DropdownMenuContent>
+		</DropdownMenu>
 	)
 }
 
 const actionCellClass =
-	"sticky right-0 z-10 bg-background whitespace-nowrap shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.12)] xl:w-[22rem]"
+	"sticky right-0 z-10 bg-background w-14 whitespace-nowrap shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.12)]"
 
 /** Text columns stay inside their fixed-layout width instead of painting over the next cell. */
 const textCellClass = "max-w-0 min-w-0 whitespace-normal break-words"
@@ -369,32 +425,16 @@ export function AvailableDocumentsContent() {
 											</div>
 										</TableCell>
 										<TableCell className={actionCellClass}>
-											<div className="flex items-center justify-end gap-2">
-												<Button
-													type="button"
-													variant="outline"
-													disabled={
+											<div className="flex justify-end">
+												<AvailableDocumentRowActions
+													row={row}
+													claimPending={pending}
+													reviewPending={
 														reviewPendingKey === `${row.reviewRequestId}:${row.documentKey}`
 													}
-													onClick={() => void reviewDocument(row)}
-												>
-													{reviewPendingKey === `${row.reviewRequestId}:${row.documentKey}`
-														? "Opening…"
-														: "Review"}
-												</Button>
-												<Button
-													type="button"
-													variant="outline"
-													className="relative"
-													onClick={() => openQChat(row)}
-												>
-													QChat
-													<DmPeerUnreadBadge peerUserId={row.clientId} />
-												</Button>
-												<AvailableDocumentClaimButton
-													row={row}
-													pending={pending}
 													nowMs={nowMs}
+													onReview={() => void reviewDocument(row)}
+													onQChat={() => openQChat(row)}
 													onClaim={id => void claimRequest(id)}
 												/>
 											</div>

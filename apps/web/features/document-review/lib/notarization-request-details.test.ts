@@ -8,17 +8,25 @@ import {
 } from "@/features/legal-templates/lib/document-instrument-options"
 
 import {
+	autofillPlansMatch,
+	copyEligibleNotarizationDetails,
+	createInitialNotarizationDocumentDetails,
 	createInitialNotarizationRequestDetails,
 	NOTARIZATION_DOCUMENT_TYPE_OPTIONS,
 	NOTARIZATION_DOCUMENT_TYPE_OTHER_VALUE,
 	notarizationDocumentDetailsFieldErrors,
 	notarizationDocumentTypeOptionsFor,
 	notarizationDocumentTypeUnsignedInput,
+	noteNewlyAddedUploadIds,
+	planNotarizationDetailsAutofill,
+	resolveNotarizationDocumentDetails,
 	resolveNotarizationDocumentType,
 	resolvePersistedNotarizationDocumentType,
+	seedNewlyAddedDocumentDetails,
 	validateNotarizationAppointment,
 	validateNotarizationDocumentDetails,
 	validateNotarizationRequestDetails,
+	type NotarizationDocumentDetails,
 } from "./notarization-request-details"
 
 const complete = {
@@ -181,5 +189,189 @@ describe("notarizationDocumentDetailsFieldErrors (QUA-309 / FEAT-018)", () => {
 		).toEqual({
 			documentTypeSelection: "This field is required.",
 		})
+	})
+})
+
+function autofillDetails(
+	overrides: Partial<NotarizationDocumentDetails> = {}
+): NotarizationDocumentDetails {
+	return { ...createInitialNotarizationDocumentDetails(), ...overrides }
+}
+
+const autofillDocs = [
+	{ fileObjectId: "doc-1", displayName: "one.pdf" },
+	{ fileObjectId: "doc-2", displayName: "two.pdf" },
+	{ fileObjectId: "doc-3", displayName: null },
+]
+
+describe("notarization details autofill (QUA-380)", () => {
+	it("copies the four eligible fields into independent objects and leaves an absent source key absent", () => {
+		const source = autofillDetails({
+			documentTypeSelection: "other",
+			customDocumentType: "MOA",
+			notarizationType: "jurat",
+			purposeOfNotarization: "Bank requirement",
+		})
+		const dest = autofillDetails({
+			documentTypeSelection: "Deed of Absolute Sale",
+			purposeOfNotarization: "Keep me",
+		})
+		const stored = { "doc-1": source, "doc-2": dest }
+		const plan = planNotarizationDetailsAutofill(autofillDocs.slice(0, 2), stored)
+		expect(plan).not.toBeNull()
+		if (!plan) return
+		expect(plan.nextDetails["doc-1"]).toBe(source)
+		expect(plan.nextDetails["doc-2"]).toEqual(source)
+		expect(plan.nextDetails["doc-2"]).not.toBe(source)
+		expect(plan.nextDetails["doc-2"]).not.toBe(plan.source)
+		plan.nextDetails["doc-2"]!.purposeOfNotarization = "mutated"
+		expect(dest.purposeOfNotarization).toBe("Keep me")
+		expect(source.purposeOfNotarization).toBe("Bank requirement")
+		expect(stored["doc-2"]).toBe(dest)
+
+		const absentSource = { "doc-2": dest }
+		const absentPlan = planNotarizationDetailsAutofill(autofillDocs.slice(0, 2), absentSource)
+		expect(absentPlan?.nextDetails["doc-1"]).toBeUndefined()
+		expect(absentPlan?.nextDetails["doc-2"]).toEqual(createInitialNotarizationDocumentDetails())
+		expect(absentPlan?.source).not.toBe(createInitialNotarizationDocumentDetails())
+	})
+
+	it("treats the default acknowledgment as a real nonempty value and skips empty dest fields", () => {
+		const source = autofillDetails({
+			documentTypeSelection: "Affidavit of Loss",
+			notarizationType: "jurat",
+			purposeOfNotarization: "Court",
+		})
+		const plan = planNotarizationDetailsAutofill(autofillDocs.slice(0, 2), { "doc-1": source })
+		expect(plan?.overwrites.map(row => row.field)).toEqual(["notarizationType"])
+		expect(plan?.overwrites[0]).toMatchObject({
+			documentName: "two.pdf",
+			label: "Notarial act / request",
+			fromLabel: "Acknowledgment",
+			toLabel: "Jurat",
+		})
+		expect(plan?.nextDetails["doc-2"]?.documentTypeSelection).toBe("Affidavit of Loss")
+		expect(plan?.nextDetails["doc-2"]?.purposeOfNotarization).toBe("Court")
+	})
+
+	it("does not list a destination value that matches after trim, and still copies the source text", () => {
+		const source = autofillDetails({ purposeOfNotarization: "Bank requirement" })
+		const dest = autofillDetails({ purposeOfNotarization: "Bank requirement " })
+		const plan = planNotarizationDetailsAutofill(autofillDocs.slice(0, 2), {
+			"doc-1": source,
+			"doc-2": dest,
+		})
+		expect(plan?.overwrites).toEqual([])
+		expect(plan?.nextDetails["doc-2"]?.purposeOfNotarization).toBe("Bank requirement")
+	})
+
+	it("keeps an over-long Other name and the existing per-file validation", () => {
+		const source = autofillDetails({
+			documentTypeSelection: "other",
+			customDocumentType: "a".repeat(121),
+			purposeOfNotarization: "Bank requirement",
+		})
+		const copied = copyEligibleNotarizationDetails(source)
+		expect(copied.customDocumentType).toHaveLength(121)
+		expect(validateNotarizationDocumentDetails(copied).errors).toContain(
+			"Document type name must be 120 characters or fewer."
+		)
+		expect(
+			documentTypeRequiresUnsigned(
+				notarizationDocumentTypeUnsignedInput(
+					autofillDetails({ documentTypeSelection: "Affidavit of Loss" })
+				)
+			)
+		).toBe(true)
+		expect(
+			documentTypeRequiresUnsigned(
+				notarizationDocumentTypeUnsignedInput(
+					autofillDetails({ documentTypeSelection: "Deed of Absolute Sale" })
+				)
+			)
+		).toBe(false)
+	})
+
+	it("does not reseed an absent first entry or existing ids after remove and reorder", () => {
+		const first = noteNewlyAddedUploadIds(new Set(), ["doc-1", "doc-2"])
+		expect(first.addedIds).toEqual(["doc-1", "doc-2"])
+		const removed = noteNewlyAddedUploadIds(first.seen, ["doc-2"])
+		expect(removed.addedIds).toEqual([])
+		const reordered = noteNewlyAddedUploadIds(removed.seen, ["doc-2", "doc-1"])
+		expect(reordered.addedIds).toEqual([])
+		const untouched = {}
+		const source = resolveNotarizationDocumentDetails(untouched, "doc-2")
+		expect(source).toEqual(createInitialNotarizationDocumentDetails())
+		expect(untouched).toEqual({})
+		const seeded = seedNewlyAddedDocumentDetails({
+			autofillEnabled: true,
+			sourceId: "doc-2",
+			source,
+			addedIds: reordered.addedIds,
+			detailsByFile: untouched,
+		})
+		expect(seeded).toBe(untouched)
+	})
+
+	it("seeds only a newly added id from the resolved source and leaves absent existing ids alone", () => {
+		const seen = noteNewlyAddedUploadIds(new Set(), ["doc-1", "doc-2"]).seen
+		const added = noteNewlyAddedUploadIds(seen, ["doc-1", "doc-2", "doc-3"])
+		expect(added.addedIds).toEqual(["doc-3"])
+		const details = {
+			"doc-2": autofillDetails({ purposeOfNotarization: "Already stored" }),
+		}
+		const source = resolveNotarizationDocumentDetails(details, "doc-1")
+		const next = seedNewlyAddedDocumentDetails({
+			autofillEnabled: true,
+			sourceId: "doc-1",
+			source,
+			addedIds: added.addedIds,
+			detailsByFile: details,
+		})
+		expect(next["doc-1"]).toBeUndefined()
+		expect(next["doc-2"]?.purposeOfNotarization).toBe("Already stored")
+		expect(next["doc-3"]).toEqual(source)
+		expect(next["doc-3"]).not.toBe(source)
+		expect(
+			seedNewlyAddedDocumentDetails({
+				autofillEnabled: false,
+				sourceId: "doc-1",
+				source,
+				addedIds: added.addedIds,
+				detailsByFile: details,
+			})
+		).toBe(details)
+	})
+
+	it("invalidates a preview when the source, destination, or file order changed", () => {
+		const source = autofillDetails({
+			notarizationType: "jurat",
+			purposeOfNotarization: "Court",
+		})
+		const dest = autofillDetails({ purposeOfNotarization: "Keep me" })
+		const documents = autofillDocs.slice(0, 2)
+		const preview = planNotarizationDetailsAutofill(documents, { "doc-1": source, "doc-2": dest })
+		expect(preview).not.toBeNull()
+		if (!preview) return
+		expect(autofillPlansMatch(preview, preview)).toBe(true)
+		const changedSource = planNotarizationDetailsAutofill(documents, {
+			"doc-1": { ...source, purposeOfNotarization: "Changed" },
+			"doc-2": dest,
+		})
+		const changedDest = planNotarizationDetailsAutofill(documents, {
+			"doc-1": source,
+			"doc-2": { ...dest, purposeOfNotarization: "Edited" },
+		})
+		const reordered = planNotarizationDetailsAutofill(
+			[
+				{ fileObjectId: "doc-2", displayName: "two.pdf" },
+				{ fileObjectId: "doc-1", displayName: "one.pdf" },
+			],
+			{ "doc-1": source, "doc-2": dest }
+		)
+		expect(changedSource && autofillPlansMatch(preview, changedSource)).toBe(false)
+		expect(changedDest && autofillPlansMatch(preview, changedDest)).toBe(false)
+		expect(reordered && autofillPlansMatch(preview, reordered)).toBe(false)
+		expect(planNotarizationDetailsAutofill(documents.slice(0, 1), {})).toBeNull()
 	})
 })

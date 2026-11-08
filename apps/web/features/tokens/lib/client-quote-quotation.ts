@@ -2,7 +2,7 @@ import {
 	CONSULTATION_DEFAULT_DURATION_MINUTES,
 	defaultSessionSignerRoles,
 	estimateSessionTokenCharge,
-	pickSessionSignerRolesForEstimate,
+	preferredQuotedSessionSignerRoles,
 	sessionUsesVideoMeeting,
 	type SessionSignerRole,
 } from "@repo/contracts"
@@ -49,23 +49,23 @@ export function buildClientQuoteQuotation(
 	const quotedFiles = (input.files ?? []).filter(
 		f => typeof f.feePhp === "number" && (f.feePhp ?? 0) > 0
 	)
-	const fileCounts = quotedFiles
-		.map(f => f.expectedSessionSignerCount)
-		.filter((n): n is number => typeof n === "number" && n > 0)
-	const declaredCount =
-		fileCounts.length > 0
-			? Math.max(...fileCounts)
-			: Math.max(2, Math.floor(input.expectedSessionSignerCount ?? 2))
 	const declaredRoles =
 		quotedFiles.length > 0
-			? pickSessionSignerRolesForEstimate(
-					quotedFiles.map(f => ({
+			? preferredQuotedSessionSignerRoles({
+					lines: quotedFiles.map(f => ({
 						expectedSessionSignerCount: f.expectedSessionSignerCount ?? undefined,
 						sessionSignerRoles: f.sessionSignerRoles ?? undefined,
 						signingMode: f.signingMode ?? undefined,
-					}))
-				)
-			: (input.sessionSignerRoles ?? defaultSessionSignerRoles(declaredCount))
+					})),
+					requestExpectedSessionSignerCount: input.expectedSessionSignerCount,
+					requestSessionSignerRoles: input.sessionSignerRoles,
+				})
+			: (input.sessionSignerRoles ??
+				defaultSessionSignerRoles(Math.max(2, Math.floor(input.expectedSessionSignerCount ?? 2))))
+	const declaredCount =
+		quotedFiles.length > 0
+			? declaredRoles.length
+			: Math.max(2, Math.floor(input.expectedSessionSignerCount ?? declaredRoles.length))
 
 	const durationMinutes = input.durationMinutes ?? CONSULTATION_DEFAULT_DURATION_MINUTES
 	const estimate = estimateSessionTokenCharge({

@@ -203,6 +203,17 @@ describe("appointment lifecycle and void emails", () => {
 			reason: "Client requested a different date",
 		})
 		expect(cancelled.text).toContain("Reason given: Client requested a different date")
+		expect(cancelled.text).toContain("notarization appointment is no longer scheduled")
+
+		const consultationCancelled = renderTransactionalEmail("appointment_cancelled", {
+			...VARS,
+			appointmentPurpose: "consultation",
+			reason: "Lawyer schedule conflict",
+		})
+		expect(consultationCancelled.subject).toBe("Your consultation was cancelled")
+		expect(consultationCancelled.text).toContain("consultation booking is no longer scheduled")
+		expect(consultationCancelled.text).toContain("Reason given: Lawyer schedule conflict")
+		expect(consultationCancelled.text).toContain("View consultation")
 
 		// A confirmation has no reason to show, even if one is passed through.
 		const confirmed = renderTransactionalEmail("appointment_confirmed", {
@@ -392,6 +403,19 @@ describe("quote lifecycle transactional emails", () => {
 		expect(enp.subject).toBe("An upload needs a quote from you")
 		expect(enp.text).toContain("Ada Client submitted")
 		expect(enp.text).toContain("waiting for your quote")
+		expect(enp.text).not.toContain("QR code")
+	})
+
+	it("tells the ENP when the client booked via their QR code", () => {
+		const enp = renderTransactionalEmail("upload_needs_quote_enp", {
+			...VARS,
+			viaQrInvite: "yes",
+		})
+		expect(enp.subject).toBe("A client booked you via your QR code")
+		expect(enp.text).toContain("booked you directly using your QR code")
+		expect(enp.text).toContain("Ada Client")
+		expect(enp.text).toContain("Deed of Absolute Sale")
+		expect(enp.text).toContain("http://localhost:3001/upload-document/abc")
 	})
 
 	it("tells both sides when a quote was sent", () => {

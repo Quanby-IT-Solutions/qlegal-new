@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import { EXPECTED_SESSION_SIGNER_COUNT_MAX } from "../shared/schemas"
+import { estimateSessionTokenCharge } from "../tokens/session-token-charge-estimate"
 import {
 	alignSlotsWithParticipants,
 	HYBRID_MODE_LABEL,
@@ -8,6 +9,7 @@ import {
 	newHybridParticipant,
 	oppositeAppearance,
 	participantSeatRoles,
+	resolveQuotedSessionSignerSeats,
 	syncParticipantsToClientMode,
 	validateHybridParticipants,
 } from "./hybrid-participants"
@@ -83,6 +85,118 @@ describe("hybrid participants", () => {
 		)
 		const aligned = alignSlotsWithParticipants(slots, participants, "2026-11-02T00:00:00.000Z")
 		expect(aligned.length).toBeLessThanOrEqual(EXPECTED_SESSION_SIGNER_COUNT_MAX)
+	})
+
+	it("keeps doc2 at principal plus ENP while the session keeps doc1's two principals", () => {
+		const at = "2026-11-02T00:00:00.000Z"
+		const doc1 = [
+			{ role: "enp" as const, scheduledAt: at },
+			{ role: "principal" as const, scheduledAt: at },
+			{ role: "principal" as const, scheduledAt: at },
+		]
+		const doc2 = [
+			{ role: "enp" as const, scheduledAt: at },
+			{ role: "principal" as const, scheduledAt: at },
+		]
+		const seats = resolveQuotedSessionSignerSeats({
+			lines: [
+				{ signingMode: "live", sessionSignerSlots: doc1 },
+				{ signingMode: "live", sessionSignerSlots: doc2 },
+			],
+			participants: [
+				newHybridParticipant({ role: "principal", email: "second@x.com", clientMode: "in_person" }),
+			],
+			fallbackScheduledAt: at,
+		})
+
+		expect(doc2).toHaveLength(2)
+		expect(seats.roles).toEqual(["enp", "principal", "principal"])
+		expect(seats.slots).toEqual(doc1)
+		const estimate = estimateSessionTokenCharge({
+			expectedSessionSignerCount: seats.roles.length,
+			sessionSignerRoles: seats.roles,
+			documentCount: 2,
+			sessionMode: "hybrid",
+			enpUserId: "enp-1",
+		})
+		expect(estimate.totalTokens).toBe(3)
+		expect(estimate.breakdown).toEqual([
+			{ label: "1 Principal × 1 Qredit", tokens: 1 },
+			{ label: "1 Principal × 1 Qredit", tokens: 1 },
+			{ label: "ENP × 1 Qredit", tokens: 1 },
+		])
+	})
+
+	it("adds a real hybrid witness to the session without inventing one on a 2-signer document", () => {
+		const at = "2026-11-02T00:00:00.000Z"
+		const doc = [
+			{ role: "enp" as const, scheduledAt: at },
+			{ role: "principal" as const, scheduledAt: at },
+		]
+		const seats = resolveQuotedSessionSignerSeats({
+			lines: [
+				{ signingMode: "live", sessionSignerSlots: doc },
+				{ signingMode: "live", sessionSignerSlots: doc },
+			],
+			participants: [
+				newHybridParticipant({ role: "witness", email: "w@x.com", clientMode: "in_person" }),
+			],
+			fallbackScheduledAt: at,
+		})
+
+		expect(seats.roles).toEqual(["enp", "principal", "witness"])
+		expect(seats.slots).toHaveLength(3)
+		expect(doc).toHaveLength(2)
+	})
+
+	it("appends an extra hybrid guest without replacing the second principal", () => {
+		const at = "2026-11-02T00:00:00.000Z"
+		const doc1 = [
+			{ role: "enp" as const, scheduledAt: at },
+			{ role: "principal" as const, scheduledAt: at },
+			{ role: "principal" as const, scheduledAt: at },
+		]
+		const seats = resolveQuotedSessionSignerSeats({
+			lines: [
+				{ signingMode: "live", sessionSignerSlots: doc1 },
+				{
+					signingMode: "live",
+					sessionSignerSlots: [
+						{ role: "enp", scheduledAt: at },
+						{ role: "principal", scheduledAt: at },
+					],
+				},
+			],
+			participants: [
+				newHybridParticipant({ role: "principal", email: "second@x.com", clientMode: "in_person" }),
+				newHybridParticipant({ role: "witness", email: "w@x.com", clientMode: "in_person" }),
+			],
+			fallbackScheduledAt: at,
+		})
+
+		expect(seats.roles).toEqual(["enp", "principal", "principal", "witness"])
+		expect(seats.slots.slice(0, 3)).toEqual(doc1)
+	})
+
+	it("does not apply hybrid guests to remote or in-person quotes", () => {
+		const at = "2026-11-02T00:00:00.000Z"
+		const seats = resolveQuotedSessionSignerSeats({
+			lines: [
+				{
+					signingMode: "live",
+					sessionSignerSlots: [
+						{ role: "enp", scheduledAt: at },
+						{ role: "principal", scheduledAt: at },
+					],
+				},
+			],
+			participants: [
+				newHybridParticipant({ role: "witness", email: "w@x.com", clientMode: "in_person" }),
+			],
+			fallbackScheduledAt: at,
+			includeHybridParticipants: false,
+		})
+		expect(seats.roles).toEqual(["enp", "principal"])
 	})
 
 	it("labels modes", () => {

@@ -1,5 +1,8 @@
 import type { Appointment, DocumentReviewRequest } from "@repo/contracts"
 
+import { isClientEndedAppointmentComplete } from "@/features/notary-directory/lib/client-transaction-rows"
+import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-badge"
+
 /**
  * SE-3/SE-4: the single status → guidance map owned by `session-flow` (DOMAIN-MODEL
  * §5). Every ENP- and client-facing screen renders its next action through this map
@@ -172,6 +175,9 @@ function closedWithReason(outcome: string, reason: string | null | undefined): N
 /** SE-6: the action label screens bind to their QChat control. */
 export const OPEN_QCHAT_ACTION = "Open QChat"
 
+/** Principal still owes an electronic notarial book confirmation (IEN). */
+export const CONFIRM_NOTARIAL_BOOK_ACTION = "Confirm notarial book"
+
 type ClientReviewGuidanceInput = Pick<
 	DocumentReviewRequest,
 	| "status"
@@ -181,6 +187,7 @@ type ClientReviewGuidanceInput = Pick<
 	| "rejectionReason"
 	| "declineReason"
 	| "activeIenSigning"
+	| "pendingEnbSignAppointmentId"
 >
 
 const CLIENT_REVIEW_GUIDANCE: Record<
@@ -203,6 +210,14 @@ const CLIENT_REVIEW_GUIDANCE: Record<
 		waitingOnOthers: false,
 	}),
 	approved: request => {
+		if (request.pendingEnbSignAppointmentId) {
+			return {
+				action: CONFIRM_NOTARIAL_BOOK_ACTION,
+				instruction:
+					"Confirm the electronic notarial book entry for this notarization. You can also open the link from QChat.",
+				waitingOnOthers: false,
+			}
+		}
 		if (request.notarizationComplete) {
 			return {
 				action: "Download document",
@@ -276,17 +291,50 @@ const CLIENT_APPOINTMENT_GUIDANCE: Record<
 			waitingOnOthers: false,
 		}
 	},
-	in_session: () => ({
-		action: "Join session",
-		instruction: "Your session is live. Join it from this page.",
-		waitingOnOthers: false,
-	}),
-	ended: () => ({
-		action: null,
-		instruction:
-			"The session has ended. Your notarized document is being prepared and will appear here.",
-		waitingOnOthers: true,
-	}),
+	in_session: appointment => {
+		if (appointment.enbSigningStatus === "active") {
+			return {
+				action: CONFIRM_NOTARIAL_BOOK_ACTION,
+				instruction:
+					"Confirm the electronic notarial book entry for this notarization from this page or QChat.",
+				waitingOnOthers: false,
+			}
+		}
+		return {
+			action: "Join session",
+			instruction: "Your session is live. Join it from this page.",
+			waitingOnOthers: false,
+		}
+	},
+	ended: appointment => {
+		if (appointment.enbSigningStatus === "active") {
+			return {
+				action: CONFIRM_NOTARIAL_BOOK_ACTION,
+				instruction:
+					"Confirm the electronic notarial book entry to finish this notarization. You can also open the link from QChat.",
+				waitingOnOthers: false,
+			}
+		}
+		if (
+			isClientEndedAppointmentComplete(appointment, {
+				notarizationComplete: appointment.notarizationComplete,
+			})
+		) {
+			return {
+				action: null,
+				instruction: isConsultationOnlyPurpose(appointment.appointmentPurpose)
+					? "Your consultation is complete. No further action is needed."
+					: "Your session is complete. Your documents are available below.",
+				waitingOnOthers: false,
+			}
+		}
+		return {
+			action: null,
+			instruction:
+				"The session has ended. Your notarized document is being prepared and will appear here.",
+			waitingOnOthers: true,
+		}
+	},
 	declined: appointment => closedWithReason("This booking was declined", appointment.declineReason),
 	cancelled: appointment =>
 		closedWithReason("This booking was cancelled", appointment.declineReason),
@@ -296,7 +344,13 @@ export function clientReviewNextStep(request: ClientReviewGuidanceInput): NextSt
 	return CLIENT_REVIEW_GUIDANCE[request.status](request)
 }
 
-type ClientAppointmentGuidanceInput = Pick<Appointment, "declineReason" | "hybridClientLinkSentAt">
+type ClientAppointmentGuidanceInput = Pick<
+	Appointment,
+	"declineReason" | "hybridClientLinkSentAt" | "appointmentPurpose" | "enbSigningStatus"
+> & {
+	/** Linked document-review upload finished notarization (same signal as the transactions list). */
+	notarizationComplete?: boolean | null
+}
 
 export function clientAppointmentNextStep(
 	status: Appointment["status"],

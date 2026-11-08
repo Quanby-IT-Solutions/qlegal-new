@@ -40,9 +40,12 @@ export async function loadPostpaidDefaultCreditLimitTokens(
 	}
 }
 
-export async function isPostpaidBillingModuleEnabled(): Promise<boolean> {
+export async function isPostpaidBillingModuleEnabled(
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- db or drizzle tx
+	executor: any = db
+): Promise<boolean> {
 	try {
-		const [row] = await db
+		const [row] = await executor
 			.select({ enabled: platformModuleFlags.postpaidBillingEnabled })
 			.from(platformModuleFlags)
 			.where(eq(platformModuleFlags.id, PLATFORM_MODULE_FLAGS_ROW_ID))

@@ -24,7 +24,9 @@ import {
 	useDocumentReviewRequestQuery,
 	usePrepareReviewQuicksignSigningMutation,
 } from "@/features/document-review/api/document-review.hooks"
+import { useEdstDocumentsQuery } from "@/features/edst/api/edst.hooks"
 import { EdstDetailsCard } from "@/features/edst/components/edst-details-card"
+import { sessionStartBlockedByIncompleteEdst } from "@/features/edst/lib/edst-session-start-gate"
 
 import {
 	useInitiateQuicksignSigningMutation,
@@ -111,6 +113,13 @@ export function StepPlotFields({
 	const autoInitiateAttemptedRef = React.useRef(false)
 	const [autoInitiateFailed, setAutoInitiateFailed] = React.useState(false)
 	const publishToNotarialBook = usePublishIenToNotarialBookMutation()
+	const reviewRequestId = reviewQueue?.reviewRequestId ?? ""
+	const showSessionEdst = Boolean(ienFromReview && reviewRequestId)
+	const sessionEdstQ = useEdstDocumentsQuery("documentReviewRequest", reviewRequestId, {
+		enabled: showSessionEdst,
+	})
+	const sessionEdstIncomplete = sessionStartBlockedByIncompleteEdst(sessionEdstQ.data?.documents)
+	const sessionEdstHasDocuments = (sessionEdstQ.data?.documents?.length ?? 0) > 0
 
 	const plotting = useQuicksignPlotting(projectId)
 	const initiateSigning = useInitiateQuicksignSigningMutation()
@@ -322,8 +331,8 @@ export function StepPlotFields({
 
 	return (
 		<>
-			{ienFromReview && reviewQueue?.reviewRequestId ? (
-				<EdstDetailsCard source="documentReviewRequest" id={reviewQueue.reviewRequestId} />
+			{showSessionEdst && sessionEdstHasDocuments && sessionEdstIncomplete ? (
+				<EdstDetailsCard source="documentReviewRequest" id={reviewRequestId} />
 			) : null}
 			<Card
 				className={
@@ -564,6 +573,14 @@ export function StepPlotFields({
 					</div>
 				</CardContent>
 			</Card>
+
+			{showSessionEdst && sessionEdstHasDocuments && !sessionEdstIncomplete ? (
+				<EdstDetailsCard
+					source="documentReviewRequest"
+					id={reviewRequestId}
+					collapseWhenSaved
+				/>
+			) : null}
 
 			{!showReviewDocumentsPanel ? (
 				<PlotConfirmDialog

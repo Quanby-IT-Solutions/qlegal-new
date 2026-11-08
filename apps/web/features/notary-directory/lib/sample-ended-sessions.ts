@@ -88,6 +88,9 @@ export function buildSampleEndedAppointments(
 			childAppointmentIds: [],
 			clientRecordingRequested: false,
 			enpRecordingRequested: false,
+			viewerIsGuestInvitee: false,
+			viewerInviteRole: null,
+			viewerAppearanceMode: null,
 			createdAt: now,
 			updatedAt: now,
 		} satisfies Appointment

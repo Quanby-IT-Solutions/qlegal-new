@@ -52,7 +52,8 @@ export type QuotePaymentSelection =
 
 /**
  * Draft state for the send-quote payment picker. Re-seeds from the ENP's last-used
- * external details each time the dialog opens; defaults to external when they exist.
+ * external details each time the dialog opens. Default channel is always External
+ * (GCash / Maya / bank transfer); AltPayNet remains available as an explicit choice.
  */
 export function useQuotePaymentChannelDraft({
 	open,
@@ -65,22 +66,15 @@ export function useQuotePaymentChannelDraft({
 	altpaynetEnabled?: boolean
 }) {
 	const savedKey = JSON.stringify(saved ?? null)
-	const altpaynetEnabledRef = React.useRef(altpaynetEnabled)
-	const [channel, setChannel] = React.useState<QuotePaymentChannel>(() =>
-		altpaynetEnabled ? "altpaynet" : "external"
-	)
+	const [channel, setChannel] = React.useState<QuotePaymentChannel>("external")
 	const [draft, setDraft] = React.useState<ExternalPaymentDraft>(() => draftFromSaved(saved))
 	const [errors, setErrors] = React.useState<DraftErrors>({})
 	const [billingCompanyId, setBillingCompanyId] = React.useState<string | null>(null)
 
 	React.useEffect(() => {
-		altpaynetEnabledRef.current = altpaynetEnabled
-	}, [altpaynetEnabled])
-
-	React.useEffect(() => {
 		if (!open) return
 		const parsed = JSON.parse(savedKey) as ExternalPaymentDetails | null
-		setChannel(parsed ? "external" : altpaynetEnabledRef.current ? "altpaynet" : "external")
+		setChannel("external")
 		setDraft(draftFromSaved(parsed))
 		setErrors({})
 		setBillingCompanyId(null)
@@ -193,6 +187,9 @@ export function quoteSendPaymentSelection(args: {
 		return { ok: true, payment: { paymentChannel: "waived" } }
 	}
 	if (args.selection?.paymentChannel === "billing_arrangement") {
+		if (args.totalPhp === 0) {
+			return { ok: false, message: "Choose waive for a ₱0 quote." }
+		}
 		const companyId = args.selection.billingCompanyId?.trim()
 		if (!companyId) {
 			return { ok: false, message: BILLING_COMPANY_REQUIRED_MESSAGE }
@@ -208,7 +205,7 @@ export function quoteSendPaymentSelection(args: {
 			}
 		}
 		const remaining = company.activeRetainer.remainingPhp
-		if (args.totalPhp > 0 && args.totalPhp > remaining) {
+		if (args.totalPhp > remaining) {
 			return {
 				ok: false,
 				message: `${RETAINER_EXCEEDS_REMAINING_MESSAGE} ₱${remaining.toLocaleString("en-PH")} left this month.`,
@@ -221,7 +218,7 @@ export function quoteSendPaymentSelection(args: {
 		}
 	}
 	if (args.totalPhp === 0) {
-		return { ok: false, message: "Choose waive or a billing arrangement for a ₱0 quote." }
+		return { ok: false, message: "Choose waive for a ₱0 quote." }
 	}
 	if (!args.selection) return { ok: false, message: "Check the payment details before sending" }
 	return { ok: true, payment: args.selection }
@@ -243,6 +240,7 @@ export function QuotePaymentChannelFields({
 	availableCompanies = [],
 	companiesLoading = false,
 	allowBilling = true,
+	allowInlineGrant = true,
 }: {
 	state: QuotePaymentChannelDraft
 	disabled?: boolean
@@ -258,31 +256,45 @@ export function QuotePaymentChannelFields({
 	companiesLoading?: boolean
 	/** Billing arrangement is notarization-only; consultation quotes hide it. */
 	allowBilling?: boolean
+	/** Solo ENPs can grant a company inline; firm ENPs cannot. */
+	allowInlineGrant?: boolean
 }) {
 	const { channel, setChannel, draft, patchDraft, errors, billingCompanyId, setBillingCompanyId } =
 		state
 	const isBank = draft.method === "bank_transfer"
 	const canUseBilling = availableCompanies.length > 0
-	const showBilling = allowBilling
+	/** Billing arrangement covers a positive platform fee; ₱0 quotes use waive only. */
+	const showBilling = allowBilling && showOutright
 	const showCompanyPicker = channel === "billing_arrangement" && canUseBilling
 	const showInlineGrantForm =
-		channel === "billing_arrangement" && !companiesLoading && !canUseBilling
+		allowInlineGrant &&
+		channel === "billing_arrangement" &&
+		!companiesLoading &&
+		!canUseBilling
 
 	React.useEffect(() => {
-		if (!showOutright && channel !== "waived" && channel !== "billing_arrangement") {
+		if (!showOutright && channel !== "waived") {
 			setChannel("waived")
 		}
-		if (!allowBilling && channel === "billing_arrangement") {
-			setChannel(altpaynetEnabled ? "altpaynet" : "external")
+		if (!showBilling && channel === "billing_arrangement") {
+			setChannel(showOutright ? "external" : "waived")
 		}
 		if (!showWaiver && channel === "waived") {
-			setChannel(altpaynetEnabled ? "altpaynet" : "external")
+			setChannel("external")
 		}
 		if (!altpaynetEnabled && channel === "altpaynet") setChannel("external")
 		if (!allowCash && channel === "cash") {
-			setChannel(altpaynetEnabled ? "altpaynet" : "external")
+			setChannel("external")
 		}
-	}, [allowBilling, allowCash, altpaynetEnabled, channel, setChannel, showOutright, showWaiver])
+	}, [
+		allowCash,
+		altpaynetEnabled,
+		channel,
+		setChannel,
+		showBilling,
+		showOutright,
+		showWaiver,
+	])
 
 	React.useEffect(() => {
 		if (!showCompanyPicker) return
@@ -295,7 +307,9 @@ export function QuotePaymentChannelFields({
 	const billingHint = companiesLoading
 		? "Loading billing companies…"
 		: !canUseBilling
-			? "No company with a monthly retainer yet. Create one below, then send the quote."
+			? allowInlineGrant
+				? "No company with a monthly retainer yet. Create one below, then send the quote."
+				: "No company with a monthly retainer yet. Ask your firm admin to set up a billing arrangement."
 			: "Select the company whose monthly retainer covers this quote."
 
 	const selectedBillingCompany = availableCompanies.find(company => company.id === billingCompanyId)
@@ -306,13 +320,7 @@ export function QuotePaymentChannelFields({
 				{showOutright ? "How the client pays" : "How this ₱0 quote is recorded"}
 			</legend>
 			<RadioGroup
-				value={
-					showOutright
-						? channel
-						: channel === "billing_arrangement"
-							? "billing_arrangement"
-							: "waived"
-				}
+				value={showOutright ? channel : "waived"}
 				onValueChange={value => setChannel(value as QuotePaymentChannel)}
 				className="gap-2"
 			>

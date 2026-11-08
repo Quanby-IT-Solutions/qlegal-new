@@ -76,7 +76,7 @@ export function LobbyMediaCheck({
 	onReadyChange?: (ready: boolean) => void
 	/** Stop the preview while the meeting is opening so the camera is free for the call. */
 	release?: boolean
-	/** Shorter preview so the check can sit beside the acknowledgment. */
+	/** Denser card chrome when the check sits beside the acknowledgment — preview stays large. */
 	compact?: boolean
 }) {
 	const videoRef = React.useRef<HTMLVideoElement>(null)
@@ -246,12 +246,8 @@ export function LobbyMediaCheck({
 				)}
 			</CardHeader>
 			<CardContent className={cn("space-y-3", compact && "px-4 pt-0 pb-3")}>
-				<div
-					className={cn(
-						"bg-muted relative overflow-hidden rounded-lg",
-						compact ? "h-28" : "aspect-video"
-					)}
-				>
+				{/* Compact densifies chrome only — keep a full video frame beside attestation. */}
+				<div className="bg-muted relative aspect-video min-h-44 overflow-hidden rounded-lg">
 					<video
 						ref={videoRef}
 						className={cn("size-full object-cover", ready && !release ? "block" : "hidden")}

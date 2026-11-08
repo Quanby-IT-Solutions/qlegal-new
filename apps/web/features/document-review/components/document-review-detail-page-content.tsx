@@ -85,6 +85,7 @@ import { shouldApplyRealtimeEvent } from "@/features/realtime/lib/realtime-event
 import { NextStepBanner } from "@/features/session-flow/components/next-step-banner"
 import {
 	clientReviewNextStep,
+	CONFIRM_NOTARIAL_BOOK_ACTION,
 	enpReviewNextStep,
 	OPEN_QCHAT_ACTION,
 } from "@/features/session-flow/lib/next-step-guidance"
@@ -587,8 +588,14 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		request.status === "approved" &&
 		request.approvedPath === "quicksign" &&
 		!request.notarizationComplete
+	// Pre-signed docs only need attestation (QChat / ien-sign), not a live principal signature.
+	// Including them in Sign IEN locks later UNSIGNED docs behind a turn the client cannot finish.
 	const ienSignDocuments = [...request.files]
-		.filter(file => !file.removedAt)
+		.filter(file => {
+			if (file.removedAt) return false
+			const mode = file.clientSigningMode ?? file.signingMode ?? request.signingMode ?? "live"
+			return mode !== "pre_signed"
+		})
 		.sort((a, b) => a.sortOrder - b.sortOrder)
 		.map(file => ({
 			fileObjectId: file.fileObjectId,
@@ -597,7 +604,29 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			sortOrder: file.sortOrder,
 			versionFileIds: (file.versions ?? []).map(version => version.fileObjectId),
 		}))
-	const multipleIenDocuments = showClientStartIen && ienSignDocuments.length > 1
+	// Keep request.activeIenSigning for NEXT STEP / QChat (may point at pre-signed attestation).
+	// Sign IEN only unlocks when the active target is a live document in this filtered list.
+	const activeIenSigningForLiveSign = (() => {
+		const active = request.activeIenSigning ?? null
+		if (!active) return null
+		const matchesLive = ienSignDocuments.some(
+			doc =>
+				doc.fileObjectId === active.documentFileId ||
+				(doc.versionFileIds ?? []).includes(active.documentFileId)
+		)
+		return matchesLive ? active : null
+	})()
+	const ienSignCurrentIndex = (() => {
+		const activeId = activeIenSigningForLiveSign?.documentFileId
+		if (!activeId) return 1
+		const matched = ienSignDocuments.findIndex(
+			doc =>
+				doc.fileObjectId === activeId || (doc.versionFileIds ?? []).includes(activeId)
+		)
+		return matched >= 0 ? matched + 1 : 1
+	})()
+	const showClientIenSignActions = showClientStartIen && ienSignDocuments.length > 0
+	const multipleIenDocuments = showClientIenSignActions && ienSignDocuments.length > 1
 	const canOpenIen =
 		isEnp &&
 		request.status === "approved" &&
@@ -746,6 +775,12 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									? "Shared pool — waiting for a notary to approve"
 									: "Waiting for ENP assignment"}
 						</p>
+						{isEnp && request.companyRetainerName?.trim() ? (
+							<p className="text-sm" role="status">
+								<span className="font-medium">Client noted company retainer: </span>
+								{request.companyRetainerName.trim()}
+							</p>
+						) : null}
 					</div>
 				</div>
 
@@ -760,15 +795,29 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						<NextStepBanner
 							step={clientStep}
 							onAction={
-								clientStep?.action === OPEN_QCHAT_ACTION && chatPeerId
-									? () => setChatOpen(true)
-									: undefined
+								clientStep?.action === CONFIRM_NOTARIAL_BOOK_ACTION &&
+								request.pendingEnbSignAppointmentId
+									? () =>
+											router.push(
+												`/appointments/${request.pendingEnbSignAppointmentId}/enb-sign` as Route
+											)
+									: clientStep?.action === OPEN_QCHAT_ACTION && chatPeerId
+										? () => setChatOpen(true)
+										: undefined
 							}
 						/>
 					) : null
 				) : null}
 
 				<div className="flex flex-wrap items-center gap-2">
+					{!isEnp && request.pendingEnbSignAppointmentId ? (
+						<Link
+							href={`/appointments/${request.pendingEnbSignAppointmentId}/enb-sign` as Route}
+							className={buttonVariants()}
+						>
+							{CONFIRM_NOTARIAL_BOOK_ACTION}
+						</Link>
+					) : null}
 					{showChatButton ? (
 						<Button
 							type="button"
@@ -855,11 +904,11 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							Open signing link
 						</Link>
 					) : null}
-					{showClientStartIen && !multipleIenDocuments ? (
+					{showClientIenSignActions && !multipleIenDocuments ? (
 						<ClientIenSignActions
 							documents={ienSignDocuments}
-							activeIenSigning={request.activeIenSigning ?? null}
-							currentIndex={request.quicksignQueue?.currentIndex ?? 1}
+							activeIenSigning={activeIenSigningForLiveSign}
+							currentIndex={ienSignCurrentIndex}
 							layout="single"
 						/>
 					) : null}
@@ -951,6 +1000,14 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						</Button>
 					) : null}
 				</div>
+				{(request.status === "pending" || request.status === "open") &&
+				request.offersOpenUntil ? (
+					<MarketplaceOfferCountdown
+						offersOpenUntil={request.offersOpenUntil}
+						isEnp={isEnp}
+						mode={request.status === "pending" ? "send-quote" : "offer"}
+					/>
+				) : null}
 			</div>
 
 			{request.status === "quote_sent" ? (
@@ -977,11 +1034,11 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				</div>
 			) : null}
 
-			{multipleIenDocuments ? (
+			{showClientIenSignActions && multipleIenDocuments ? (
 				<ClientIenSignActions
 					documents={ienSignDocuments}
-					activeIenSigning={request.activeIenSigning ?? null}
-					currentIndex={request.quicksignQueue?.currentIndex ?? 1}
+					activeIenSigning={activeIenSigningForLiveSign}
+					currentIndex={ienSignCurrentIndex}
 					layout="list"
 				/>
 			) : null}
