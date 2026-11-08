@@ -64,6 +64,18 @@ export function LiveKitRoomBoundary({
 	const mediaCaptureProvenanceRef = React.useRef(false)
 	const mediaCaptureTokenRef = React.useRef(0)
 	const mediaCaptureTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
+	/**
+	 * `useLiveKitRoom` re-runs `room.connect()` whenever the `token` prop changes.
+	 * Silent app-held JWT refresh must not tear down a live call, so pin the first
+	 * connect token until the room intentionally disconnects.
+	 */
+	const pinnedConnectTokenRef = React.useRef<string | null>(null)
+	if (!connect) {
+		pinnedConnectTokenRef.current = null
+	} else if (token && pinnedConnectTokenRef.current === null) {
+		pinnedConnectTokenRef.current = token
+	}
+	const roomToken = pinnedConnectTokenRef.current ?? token
 
 	React.useEffect(() => {
 		return () => {
@@ -75,14 +87,14 @@ export function LiveKitRoomBoundary({
 
 	const noteMediaCaptureFailure = React.useCallback(() => {
 		mediaCaptureProvenanceRef.current = true
-		const token = ++mediaCaptureTokenRef.current
+		const captureToken = ++mediaCaptureTokenRef.current
 		if (mediaCaptureTimerRef.current !== null) {
 			clearTimeout(mediaCaptureTimerRef.current)
 		}
 		// Promise rejection reaches onError as a microtask. Drop unused provenance on the
 		// following macrotask so a later connection AbortError/SecurityError still clears.
 		mediaCaptureTimerRef.current = setTimeout(() => {
-			if (mediaCaptureTokenRef.current === token) {
+			if (mediaCaptureTokenRef.current === captureToken) {
 				mediaCaptureProvenanceRef.current = false
 			}
 			mediaCaptureTimerRef.current = null
@@ -102,7 +114,7 @@ export function LiveKitRoomBoundary({
 	return (
 		<LiveKitRoom
 			serverUrl={serverUrl}
-			token={token}
+			token={roomToken}
 			connect={connect}
 			audio
 			video={video}

@@ -127,6 +127,7 @@ import {
 } from "../lib/consultation-meeting-access"
 import { consultationMeetingEndsAt } from "../lib/consultation-meeting-ends-at"
 import { clearJoinPayload, readJoinPayload, storeJoinPayload } from "../lib/livekit-join-storage"
+import { liveKitTokenRefreshDelayMs } from "../lib/livekit-token-expiry"
 import {
 	buildIenSignHref,
 	canAccessMeetingLobby,
@@ -1282,6 +1283,50 @@ export function AppointmentMeetingContent({
 		if (readJoinPayload(appointmentId)) return
 		guestPreparedRef.current = false
 	}, [appointmentId, guestPrejoinReady, isGuestInvite, session?.user?.id])
+
+	/**
+	 * Keep the app-held LiveKit JWT fresh for remounts / retry. LiveKitRoomBoundary
+	 * pins the first connect token so this refresh does not call `room.connect()` again.
+	 */
+	React.useEffect(() => {
+		if (!payload?.token || tabTakeoverRequested) return
+		const delayMs = liveKitTokenRefreshDelayMs(payload.token)
+		if (delayMs == null) return
+
+		let cancelled = false
+		const timer = window.setTimeout(() => {
+			void (async () => {
+				try {
+					const join = (
+						isGuestInvite && guestInviteToken
+							? await issueGuestJoin.mutateAsync({
+									appointmentId,
+									guestInviteToken,
+								})
+							: await issueJoin.mutateAsync(appointmentId)
+					) as JoinTokenPayload
+					if (cancelled || sessionEndedRef.current) return
+					storeJoinPayload(appointmentId, join)
+					setPayload(join)
+				} catch {
+					/* Keep the live room; a later remount remints via the join endpoints. */
+				}
+			})()
+		}, delayMs)
+
+		return () => {
+			cancelled = true
+			window.clearTimeout(timer)
+		}
+		// Mutation objects are unstable; key off the token and invite identity only.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [
+		appointmentId,
+		guestInviteToken,
+		isGuestInvite,
+		payload?.token,
+		tabTakeoverRequested,
+	])
 
 	function onLeave() {
 		if (!isGuestParticipant && paymentBlocked && isClient) {

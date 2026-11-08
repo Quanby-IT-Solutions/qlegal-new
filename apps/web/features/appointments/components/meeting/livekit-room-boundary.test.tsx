@@ -7,6 +7,8 @@ import { LiveKitRoomBoundary } from "./livekit-room-boundary"
 type RoomErrorHandlers = {
 	onError?: (error: Error) => void
 	onMediaDeviceFailure?: () => void
+	token?: string
+	connect?: boolean
 }
 
 let roomHandlers: RoomErrorHandlers = {}
@@ -16,8 +18,10 @@ vi.mock("@livekit/components-react", () => ({
 		children,
 		onError,
 		onMediaDeviceFailure,
+		token,
+		connect,
 	}: RoomErrorHandlers & { children?: ReactNode }) => {
-		roomHandlers = { onError, onMediaDeviceFailure }
+		roomHandlers = { onError, onMediaDeviceFailure, token, connect }
 		return <div data-testid="livekit-room">{children}</div>
 	},
 	ConnectionStateToast: () => null,
@@ -43,6 +47,51 @@ function renderBoundary() {
 	)
 	return clearJoinedRoom
 }
+
+describe("LiveKitRoomBoundary connect token pinning", () => {
+	afterEach(() => {
+		roomHandlers = {}
+	})
+
+	it("keeps the first connect token when the parent refreshes the JWT", () => {
+		const view = render(
+			<LiveKitRoomBoundary serverUrl="wss://livekit.example" token="token-a" connect>
+				<div>Meeting stage</div>
+			</LiveKitRoomBoundary>
+		)
+
+		expect(roomHandlers.token).toBe("token-a")
+
+		view.rerender(
+			<LiveKitRoomBoundary serverUrl="wss://livekit.example" token="token-b" connect>
+				<div>Meeting stage</div>
+			</LiveKitRoomBoundary>
+		)
+
+		expect(roomHandlers.token).toBe("token-a")
+	})
+
+	it("accepts a new token after connect is toggled off", () => {
+		const view = render(
+			<LiveKitRoomBoundary serverUrl="wss://livekit.example" token="token-a" connect>
+				<div>Meeting stage</div>
+			</LiveKitRoomBoundary>
+		)
+
+		view.rerender(
+			<LiveKitRoomBoundary serverUrl="wss://livekit.example" token="token-a" connect={false}>
+				<div>Meeting stage</div>
+			</LiveKitRoomBoundary>
+		)
+		view.rerender(
+			<LiveKitRoomBoundary serverUrl="wss://livekit.example" token="token-b" connect>
+				<div>Meeting stage</div>
+			</LiveKitRoomBoundary>
+		)
+
+		expect(roomHandlers.token).toBe("token-b")
+	})
+})
 
 describe("LiveKitRoomBoundary media capture errors", () => {
 	afterEach(() => {
