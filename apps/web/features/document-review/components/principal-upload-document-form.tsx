@@ -93,6 +93,14 @@ import {
 } from "../lib/notarization-request-details"
 import { firstInvalidField, revealInScrollport } from "../lib/scroll-form-error"
 import {
+	canShowNextQuoteDocument,
+	canShowPreviousQuoteDocument,
+	clampQuoteDocumentPage,
+	pageIndexForDocumentId,
+	quoteDocumentPositionLabel,
+	shouldPaginateQuoteDocuments,
+} from "../lib/send-quote-document-pages"
+import {
 	createUploadDocumentDraft,
 	describeUploadDocumentDraftErrors,
 	requestSessionModeFromDrafts,
@@ -328,6 +336,8 @@ export function PrincipalUploadDocumentForm({
 	const [wizardStep, setWizardStep] = React.useState<"request" | "details">("request")
 	const [detailsAttempted, setDetailsAttempted] = React.useState(false)
 	const [detailsErrorAttempt, setDetailsErrorAttempt] = React.useState(0)
+	/** Multi-doc details: one card at a time (same pattern as Send quote). */
+	const [documentPageIndex, setDocumentPageIndex] = React.useState(0)
 	const detailsScrollRef = React.useRef<HTMLDivElement>(null)
 	const [draftByFile, setDraftByFile] = React.useState<Record<string, UploadDocumentDraft>>({})
 	const [notarizationRequest, setNotarizationRequest] = React.useState<NotarizationRequestDetails>(
@@ -364,6 +374,18 @@ export function PrincipalUploadDocumentForm({
 		setClientAppearanceMode("in_person")
 		setHybridParticipants(prev => syncParticipantsToClientMode(prev, "in_person"))
 	}, [sessionMode])
+
+	// Keep the open document page when files are added/removed; never leave the index dangling.
+	React.useEffect(() => {
+		setDocumentPageIndex(current => {
+			const currentId = uploadedDocs[current]?.fileObjectId ?? null
+			return pageIndexForDocumentId(
+				uploadedDocs.map(doc => doc.fileObjectId),
+				currentId,
+				current
+			)
+		})
+	}, [uploadedDocs])
 
 	// Error text is committed with this attempt. Reveal the first invalid control in the
 	// form scrollport before paint; focus({ preventScroll }) keeps the page behind still.
@@ -498,7 +520,18 @@ export function PrincipalUploadDocumentForm({
 	function advanceFromRequestStep() {
 		if (!uploadStepReady) return
 		setDetailsAttempted(false)
+		setDocumentPageIndex(0)
 		setWizardStep("details")
+	}
+
+	function goToUploadDocument(nextIndex: number) {
+		setDocumentPageIndex(clampQuoteDocumentPage(nextIndex, uploadedDocs.length))
+		requestAnimationFrame(() => {
+			document.getElementById(tourAnchors.documentDetails)?.scrollIntoView({
+				block: "start",
+				behavior: "smooth",
+			})
+		})
 	}
 
 	const title = resolveUploadRequestTitle(uploadedDocs, { appointmentPurpose })
@@ -547,6 +580,12 @@ export function PrincipalUploadDocumentForm({
 		0,
 		wizardSteps.findIndex(step => step.key === wizardStep)
 	)
+	const paginateDocuments = shouldPaginateQuoteDocuments(uploadedDocs.length)
+	const safeDocumentPage = clampQuoteDocumentPage(documentPageIndex, uploadedDocs.length)
+	/** Keep every card mounted while paginating so per-card local state (Copy Request) survives. */
+	const renderedUploadDocs = uploadedDocs.map((doc, index) => ({ doc, index }))
+	const onLastUploadDocument =
+		!paginateDocuments || safeDocumentPage >= uploadedDocs.length - 1
 
 	const draftErrorsByFile: Record<string, ReturnType<typeof validateUploadDocumentDraft>> = {}
 	for (const doc of uploadedDocs) {
@@ -577,6 +616,23 @@ export function PrincipalUploadDocumentForm({
 		const appointment = validateNotarizationAppointment(notarizationRequest.scheduledNotarizationAt)
 		if (!appointment.valid) errors.push(...appointment.errors)
 		return errors
+	}
+
+	/** First document whose details still fail, so submit can open that page before focusing. */
+	function firstInvalidDocumentIndex(): number | null {
+		for (let index = 0; index < uploadedDocs.length; index++) {
+			const doc = uploadedDocs[index]!
+			const notarization = validateNotarizationDocumentDetails(
+				notarizationDetailsFor(doc.fileObjectId)
+			)
+			if (!notarization.valid) return index
+			const draftMessages = describeUploadDocumentDraftErrors(
+				draftFor(doc.fileObjectId),
+				draftErrorsByFile[doc.fileObjectId] ?? {}
+			)
+			if (draftMessages.length > 0) return index
+		}
+		return null
 	}
 
 	function applyAutofillPlan(plan: NotarizationAutofillPlan) {
@@ -634,6 +690,8 @@ export function PrincipalUploadDocumentForm({
 		if (!isConsultation) {
 			const detailErrors = collectDocumentDetailErrors()
 			if (detailErrors.length > 0) {
+				const invalidDocument = firstInvalidDocumentIndex()
+				if (invalidDocument !== null) setDocumentPageIndex(invalidDocument)
 				setDetailsAttempted(true)
 				setDetailsErrorAttempt(attempt => attempt + 1)
 				return
@@ -1096,28 +1154,80 @@ export function PrincipalUploadDocumentForm({
 									</div>
 								</div>
 							) : null}
-							{uploadedDocs.map((doc, index) => (
-								<UploadDocumentDetailsCard
-									key={doc.fileObjectId}
-									index={index}
-									documentName={doc.displayName?.trim() || `Document ${index + 1}`}
-									info={notarizationDetailsFor(doc.fileObjectId)}
-									onInfoChange={value =>
-										setNotarizationByFile(current => ({ ...current, [doc.fileObjectId]: value }))
-									}
-									draft={draftFor(doc.fileObjectId)}
-									onDraftChange={next =>
-										setDraftByFile(current => ({ ...current, [doc.fileObjectId]: next }))
-									}
-									uploader={uploader}
-									notarizationType="acknowledgment"
-									lockedMode={lockedDocumentMode}
-									errors={draftErrorsByFile[doc.fileObjectId] ?? {}}
-									showErrors={detailsAttempted}
-									disabled={createMutation.isPending}
-									enpName={enpDisplayName}
-								/>
-							))}
+							{paginateDocuments ? (
+								<nav
+									aria-label="Uploaded documents"
+									className="flex w-full flex-wrap items-center justify-between gap-2"
+								>
+									<Button
+										type="button"
+										variant="outline"
+										size="sm"
+										className="shrink-0"
+										disabled={
+											!canShowPreviousQuoteDocument(safeDocumentPage) || createMutation.isPending
+										}
+										onClick={() => goToUploadDocument(safeDocumentPage - 1)}
+										aria-label="Show previous document"
+									>
+										Previous
+									</Button>
+									<p
+										aria-live="polite"
+										aria-atomic="true"
+										className="text-muted-foreground min-w-0 flex-1 text-center text-xs sm:text-sm"
+									>
+										{quoteDocumentPositionLabel(safeDocumentPage, uploadedDocs.length)}
+									</p>
+									<Button
+										type="button"
+										variant="outline"
+										size="sm"
+										className="shrink-0"
+										disabled={
+											!canShowNextQuoteDocument(safeDocumentPage, uploadedDocs.length) ||
+											createMutation.isPending
+										}
+										onClick={() => goToUploadDocument(safeDocumentPage + 1)}
+										aria-label="Show next document"
+									>
+										Next
+									</Button>
+								</nav>
+							) : null}
+							{renderedUploadDocs.map(({ doc, index }) => {
+								const isActive = !paginateDocuments || index === safeDocumentPage
+								return (
+									<div
+										key={doc.fileObjectId}
+										className={isActive ? undefined : "hidden"}
+										aria-hidden={isActive ? undefined : true}
+									>
+										<UploadDocumentDetailsCard
+											index={index}
+											documentName={doc.displayName?.trim() || `Document ${index + 1}`}
+											info={notarizationDetailsFor(doc.fileObjectId)}
+											onInfoChange={value =>
+												setNotarizationByFile(current => ({
+													...current,
+													[doc.fileObjectId]: value,
+												}))
+											}
+											draft={draftFor(doc.fileObjectId)}
+											onDraftChange={next =>
+												setDraftByFile(current => ({ ...current, [doc.fileObjectId]: next }))
+											}
+											uploader={uploader}
+											notarizationType="acknowledgment"
+											lockedMode={lockedDocumentMode}
+											errors={draftErrorsByFile[doc.fileObjectId] ?? {}}
+											showErrors={detailsAttempted}
+											disabled={createMutation.isPending}
+											enpName={enpDisplayName}
+										/>
+									</div>
+								)
+							})}
 						</section>
 						<NotarizationAppointmentCard
 							scheduledNotarizationAt={notarizationRequest.scheduledNotarizationAt}
@@ -1173,11 +1283,27 @@ export function PrincipalUploadDocumentForm({
 					</Button>
 				) : null}
 				<Button
-					type={wizardStep === "details" || isConsultation ? "submit" : "button"}
+					type={
+						wizardStep === "details" && onLastUploadDocument && !isConsultation
+							? "submit"
+							: isConsultation
+								? "submit"
+								: "button"
+					}
 					onClick={event => {
 						if (wizardStep === "request" && !isConsultation) {
 							event.preventDefault()
 							advanceFromRequestStep()
+							return
+						}
+						if (
+							wizardStep === "details" &&
+							!isConsultation &&
+							paginateDocuments &&
+							!onLastUploadDocument
+						) {
+							event.preventDefault()
+							goToUploadDocument(safeDocumentPage + 1)
 							return
 						}
 						// Continue and Submit are the same button. The second click of a
@@ -1187,7 +1313,13 @@ export function PrincipalUploadDocumentForm({
 					disabled={
 						!kycVerified ||
 						!hasPhone ||
-						(isConsultation ? !isValid : wizardStep === "request" ? !uploadStepReady : !isValid) ||
+						(isConsultation
+							? !isValid
+							: wizardStep === "request"
+								? !uploadStepReady
+								: paginateDocuments && !onLastUploadDocument
+									? false
+									: !isValid) ||
 						createMutation.isPending ||
 						docsUploading
 					}
@@ -1199,7 +1331,12 @@ export function PrincipalUploadDocumentForm({
 							? "Uploading…"
 							: wizardStep === "request" && !isConsultation
 								? "Next: Document details"
-								: "Submit request"}
+								: wizardStep === "details" &&
+									  !isConsultation &&
+									  paginateDocuments &&
+									  !onLastUploadDocument
+									? "Next document"
+									: "Submit request"}
 				</Button>
 			</div>
 			<AlertDialog
