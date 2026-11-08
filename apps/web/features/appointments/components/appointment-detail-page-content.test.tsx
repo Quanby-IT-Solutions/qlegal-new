@@ -7,6 +7,11 @@ import type { Appointment } from "@repo/contracts"
 import { AppointmentDetailPageContent } from "./appointment-detail-page-content"
 
 const edstGate = vi.hoisted(() => ({ appointment: false, documentReviewRequest: false }))
+const routerPush = vi.hoisted(() => vi.fn())
+
+vi.mock("next/navigation", () => ({
+	useRouter: () => ({ push: routerPush, replace: vi.fn(), prefetch: vi.fn() }),
+}))
 
 vi.mock("@/features/edst/api/edst.hooks", () => ({
 	useSessionStartBlockedByEdst: (source: "appointment" | "documentReviewRequest") =>
@@ -176,6 +181,7 @@ describe("AppointmentDetailPageContent", () => {
 	beforeEach(() => {
 		edstGate.appointment = false
 		edstGate.documentReviewRequest = false
+		routerPush.mockReset()
 		appointmentData = appointmentFixture
 		profileData = {
 			id: "client_123",
@@ -705,5 +711,24 @@ describe("AppointmentDetailPageContent", () => {
 
 		expect(screen.queryByText(/Your session link is in QChat/)).not.toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: "Open QChat" })).not.toBeInTheDocument()
+	})
+
+	it("shows Confirm notarial book when ENB signing is still pending for the client", async () => {
+		profileData = { id: "client_123", identityStatus: "verified" }
+		appointmentData = {
+			...appointmentFixture,
+			status: "ended",
+			enbSigningStatus: "active",
+		}
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(screen.getByRole("link", { name: "Confirm notarial book" })).toHaveAttribute(
+			"href",
+			"/appointments/apt_123/enb-sign"
+		)
+		expect(screen.getByText(/Confirm the electronic notarial book entry/i)).toBeVisible()
+		await userEvent.click(screen.getByRole("button", { name: "Confirm notarial book" }))
+		expect(routerPush).toHaveBeenCalledWith("/appointments/apt_123/enb-sign")
 	})
 })

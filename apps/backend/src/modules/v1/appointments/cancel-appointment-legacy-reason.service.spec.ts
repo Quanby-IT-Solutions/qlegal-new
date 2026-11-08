@@ -251,7 +251,7 @@ describe("cancelAppointment legacy ENP reasons", () => {
 			).rejects.toMatchObject({ code: "BAD_REQUEST" })
 		}
 
-		mockAppointmentLookup(appointmentRow({ status: "in_session" }))
+		mockAppointmentLookup(appointmentRow({ status: "in_session", sessionMode: "in_person" }))
 		await expect(
 			service.cancelAppointment(client, {
 				id: "apt-1",
@@ -260,7 +260,8 @@ describe("cancelAppointment legacy ENP reasons", () => {
 			})
 		).rejects.toMatchObject({
 			code: "BAD_REQUEST",
-			message: "Only pending, quote-sent, or confirmed appointments can be cancelled by clients",
+			message:
+				"Only pending, quote-sent, confirmed, or live REN/hybrid sessions can be cancelled by clients",
 		})
 
 		expect(finalize).toHaveBeenCalledTimes(1)

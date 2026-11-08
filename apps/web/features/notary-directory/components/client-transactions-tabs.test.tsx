@@ -1,4 +1,5 @@
-import { render, screen } from "@testing-library/react"
+import * as React from "react"
+import { fireEvent, render, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
 import type { Appointment } from "@repo/contracts"
@@ -47,9 +48,18 @@ vi.mock("@/features/appointments/components/client-cancel-appointment-button", (
 	ClientCancelAppointmentButton: () => null,
 }))
 vi.mock("@/features/appointments/components/appointment-payment-receipt-disclosure", () => ({
-	AppointmentPaymentReceiptDisclosure: ({ appointmentId }: { appointmentId: string }) => (
-		<div data-testid={`payment-receipt-${appointmentId}`}>Payment receipt</div>
-	),
+	AppointmentPaymentReceiptDisclosure: ({
+		appointmentId,
+		onAvailableChange,
+	}: {
+		appointmentId: string
+		onAvailableChange?: (available: boolean) => void
+	}) => {
+		React.useEffect(() => {
+			onAvailableChange?.(true)
+		}, [onAvailableChange])
+		return <div data-testid={`payment-receipt-${appointmentId}`}>Payment receipt</div>
+	},
 }))
 vi.mock("@/features/document-review/components/landing-upload-resume-handler", () => ({
 	LandingUploadResumeHandler: () => null,
@@ -104,7 +114,7 @@ describe("the Transactions bar separates filters from actions", () => {
 })
 
 describe("completed client transactions show a payment receipt", () => {
-	it("mounts the receipt disclosure next to View Details for ended appointments", () => {
+	it("offers Payment receipt and View Details from the Actions kebab for ended appointments", () => {
 		renderBar([
 			{
 				id: "apt_ended",
@@ -120,8 +130,12 @@ describe("completed client transactions show a payment receipt", () => {
 			} as Appointment,
 		])
 
-		// List and card layouts both mount row actions.
+		// List and card layouts both mount the controlled receipt host + kebab.
 		expect(screen.getAllByTestId("payment-receipt-apt_ended").length).toBeGreaterThan(0)
-		expect(screen.getAllByRole("button", { name: /view details/i }).length).toBeGreaterThan(0)
+		const kebabs = screen.getAllByRole("button", { name: "Actions" })
+		expect(kebabs.length).toBeGreaterThan(0)
+		fireEvent.click(kebabs[0]!)
+		expect(screen.getByRole("menuitem", { name: /view details/i })).toBeInTheDocument()
+		expect(screen.getByRole("menuitem", { name: /payment receipt/i })).toBeInTheDocument()
 	})
 })

@@ -9,6 +9,7 @@ import {
 	clientTransactionsSearch,
 	clientTransactionTypeLabel,
 	filterClientTransactionRows,
+	guestInviteJoinHref,
 	isClientEndedAppointmentComplete,
 } from "./client-transaction-rows"
 
@@ -62,6 +63,24 @@ describe("buildClientTransactionRows", () => {
 		expect(row?.status).toBe("incomplete")
 		expect(row?.amountPhp).toBe(600)
 		expect(row?.reference).toBe("REF-026001")
+	})
+
+	it("marks guest-invite appointments so the list can show Invited to sign", () => {
+		const [row] = buildClientTransactionRows(
+			[
+				appointment({
+					id: "apt-invite-1",
+					status: "confirmed",
+					sessionMode: "remote",
+					viewerIsGuestInvitee: true,
+					viewerInviteRole: "witness",
+					viewerAppearanceMode: "remote",
+				}),
+			],
+			[]
+		)
+		expect(row?.viewerIsGuestInvitee).toBe(true)
+		expect(row?.viewerInviteRole).toBe("witness")
 	})
 
 	it("labels an ended REN as completed only after ENB signing finishes", () => {
@@ -196,6 +215,45 @@ describe("buildClientTransactionRows", () => {
 		expect(row?.kind).toBe("consultation")
 		expect(row?.status).toBe("quote_sent")
 		expect(row?.amountPhp).toBe(50)
+	})
+})
+
+describe("guestInviteJoinHref", () => {
+	it("sends remote invitees to the session lobby", () => {
+		expect(
+			guestInviteJoinHref(
+				appointment({
+					id: "apt-r1",
+					status: "confirmed",
+					sessionMode: "remote",
+					viewerIsGuestInvitee: true,
+					viewerInviteRole: "witness",
+				})
+			)
+		).toBe("/appointments/apt-r1/lobby")
+	})
+
+	it("sends hybrid in-person invitees to IEN signing", () => {
+		expect(
+			guestInviteJoinHref(
+				appointment({
+					id: "apt-h1",
+					status: "confirmed",
+					sessionMode: "hybrid",
+					viewerIsGuestInvitee: true,
+					viewerInviteRole: "principal",
+					viewerAppearanceMode: "in_person",
+				})
+			)
+		).toBe("/appointments/apt-h1/ien-sign?role=principal")
+	})
+
+	it("returns null for the booking client", () => {
+		expect(
+			guestInviteJoinHref(
+				appointment({ id: "apt-own", status: "confirmed", sessionMode: "remote" })
+			)
+		).toBeNull()
 	})
 })
 

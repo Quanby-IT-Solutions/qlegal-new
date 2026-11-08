@@ -216,6 +216,11 @@ import {
 } from "../secretary/lib/secretary-can-act-for-enp"
 import { canPrepareMeetingSigning } from "../sessions/lib/can-prepare-meeting-signing"
 import { isIenQuicksignWitnessOnAppointment } from "../sessions/lib/is-ien-quicksign-witness"
+import {
+	guestInviteeAppointmentExists,
+	isGuestInviteeForAppointment,
+	listGuestInvitesForUser,
+} from "../sessions/lib/guest-invite-for-user"
 import { isSessionRoomGuestForAppointment } from "../sessions/lib/is-session-room-guest"
 import type { MeetingEnbSigningService } from "../sessions/meeting-enb-signing.service"
 import type { SessionsService } from "../sessions/sessions.service"
@@ -247,10 +252,7 @@ import { canEnpCancelAppointment, enpCancelBlockedReason } from "./lib/can-enp-c
 import { completedAppointmentForOverviewWhere } from "./lib/completed-appointment-for-overview"
 import { computeCanStart, formatRenMeetingStartBlockedMessage } from "./lib/compute-can-start"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "./lib/confirm-booking-quote-payment"
-import {
-	assertConsultationSlotsOpen,
-	loadBookedHoldsForOpenSlots,
-} from "./lib/consultation-slot-holds"
+import { loadBookedHoldsForOpenSlots } from "./lib/consultation-slot-holds"
 import {
 	buildDirectoryFirmScopeClause,
 	buildDirectoryKindSelect,
@@ -1252,13 +1254,22 @@ export class AppointmentsService {
 	}
 
 	private appointmentsScopeWhere(ctx: QlegalSessionContext, asPrincipal = false) {
+		const guestInviteScope = guestInviteeAppointmentExists(ctx.userId)
+		const ownedAsClient = or(
+			eq(appointments.clientUserId, ctx.userId),
+			guestInviteScope
+		)!
 		const roleScope = asPrincipal
-			? eq(appointments.clientUserId, ctx.userId)
+			? ownedAsClient
 			: ctx.role === "enp"
-				? eq(appointments.enpUserId, ctx.userId)
+				? or(eq(appointments.enpUserId, ctx.userId), guestInviteScope)!
 				: ctx.role === "client"
-					? eq(appointments.clientUserId, ctx.userId)
-					: or(eq(appointments.enpUserId, ctx.userId), eq(appointments.clientUserId, ctx.userId))!
+					? ownedAsClient
+					: or(
+							eq(appointments.enpUserId, ctx.userId),
+							eq(appointments.clientUserId, ctx.userId),
+							guestInviteScope
+						)!
 		if (ctx.activeContext === "firm" && ctx.activeSubOrgId) {
 			return and(roleScope, eq(appointments.workspaceSubOrgId, ctx.activeSubOrgId))!
 		}
@@ -1380,7 +1391,7 @@ export class AppointmentsService {
 		])
 
 		const total = Number(totalRow[0]?.total ?? 0)
-		const items = await this.shapeMany(rows)
+		const items = await this.shapeMany(rows, { viewerUserId: ctx.userId })
 		const includeDocumentTypeOverview = await this.isEnpActor(ctx)
 		const documentTypeOverview = includeDocumentTypeOverview
 			? await this.buildDocumentTypeOverview(ctx)
@@ -1551,7 +1562,7 @@ export class AppointmentsService {
 		if (!row) throw new ORPCError("NOT_FOUND", { message: `Appointment ${id} not found` })
 
 		await this.assertAppointmentParticipantAccess(ctx, row, { allowViewOnlySecretary: true })
-		return (await this.shapeMany([row]))[0]!
+		return (await this.shapeMany([row], { viewerUserId: ctx.userId }))[0]!
 	}
 
 	async rescheduleIenSignerSlots(
@@ -2211,13 +2222,6 @@ export class AppointmentsService {
 			now,
 			leadMinutes: env.APPOINTMENT_SESSION_LEAD_MINUTES,
 			appointmentPurpose: "consultation",
-		})
-
-		await assertConsultationSlotsOpen({
-			enpId: row.enpUserId,
-			slots: [input.scheduledAt],
-			durationMinutes: row.durationMinutes,
-			excludeAppointmentId: appointmentId,
 		})
 
 		await db.transaction(async tx => {
@@ -9657,6 +9661,8 @@ export class AppointmentsService {
 			: await secretaryCanActForEnp(ctx.userId, row.enpUserId)
 		if (secretaryAllowed) return
 		if (await isSessionRoomGuestForAppointment(row.id, ctx.userId)) return
+		// Invited by email / registered invitee — may not have joined LiveKit yet.
+		if (await isGuestInviteeForAppointment(row.id, ctx.userId)) return
 		// IEN witnesses sign without joining a LiveKit room — still need getOne for the presence gate.
 		if (await isIenQuicksignWitnessOnAppointment(row, ctx.userId)) return
 		throw new ORPCError("FORBIDDEN", { message: "You cannot access this appointment" })
@@ -10218,11 +10224,27 @@ export class AppointmentsService {
 		}
 	}
 
-	private async shapeMany(rows: (typeof appointments.$inferSelect)[]): Promise<Appointment[]> {
+	private async shapeMany(
+		rows: (typeof appointments.$inferSelect)[],
+		opts?: { viewerUserId?: string }
+	): Promise<Appointment[]> {
 		if (!rows.length) return []
 
 		const userIds = [...new Set(rows.flatMap(r => [r.clientUserId, r.enpUserId]))]
 		const names = await this.loadDisplayNames(userIds)
+		const viewerInviteByAppointmentId = new Map<
+			string,
+			{ intendedRole: "principal" | "witness" | null; appearanceMode: "in_person" | "remote" | null }
+		>()
+		if (opts?.viewerUserId) {
+			const invites = await listGuestInvitesForUser(opts.viewerUserId)
+			for (const invite of invites) {
+				viewerInviteByAppointmentId.set(invite.appointmentId, {
+					intendedRole: invite.intendedRole,
+					appearanceMode: invite.appearanceMode,
+				})
+			}
+		}
 
 		const ids = rows.map(r => r.id)
 		const counts =
@@ -10387,6 +10409,14 @@ export class AppointmentsService {
 				leadMinutes: lead,
 				appointmentPurpose: row.appointmentPurpose,
 			})
+			const viewerId = opts?.viewerUserId
+			const inviteMeta = viewerId ? viewerInviteByAppointmentId.get(row.id) : undefined
+			const viewerIsGuestInvitee = Boolean(
+				inviteMeta &&
+					viewerId &&
+					viewerId !== row.clientUserId &&
+					viewerId !== row.enpUserId
+			)
 			return {
 				id: row.id,
 				clientId: row.clientUserId,
@@ -10462,6 +10492,11 @@ export class AppointmentsService {
 				signerAdmissionMode: row.signerAdmissionMode ?? "shared_room",
 				parentAppointmentId: row.parentAppointmentId ?? null,
 				childAppointmentIds: childIdsByParent.get(row.id) ?? [],
+				viewerIsGuestInvitee,
+				viewerInviteRole: viewerIsGuestInvitee ? (inviteMeta?.intendedRole ?? null) : null,
+				viewerAppearanceMode: viewerIsGuestInvitee
+					? (inviteMeta?.appearanceMode ?? null)
+					: null,
 				createdAt: row.createdAt,
 				updatedAt: row.updatedAt,
 			}

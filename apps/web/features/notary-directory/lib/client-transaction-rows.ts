@@ -8,8 +8,13 @@ import {
 	startOfWeek,
 } from "date-fns"
 
-import type { Appointment, DocumentReviewRequest } from "@repo/contracts"
+import {
+	signerUsesIenSigningPath,
+	type Appointment,
+	type DocumentReviewRequest,
+} from "@repo/contracts"
 
+import { buildIenSignHref } from "@/features/appointments/lib/meeting-access"
 import type { SessionModeTab } from "@/features/document-review/lib/review-session-mode-tabs"
 import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-badge"
 import { scNotarizationMode } from "@/features/registry/lib/sc-notarial-act-labels"
@@ -52,6 +57,22 @@ export type ClientTransactionRow = {
 	status: ClientTransactionStatus
 	notarizationType: Appointment["notarizationType"] | null
 	notes: string | null
+	/** Viewer is on this booking only as an invited guest principal/witness. */
+	viewerIsGuestInvitee: boolean
+	viewerInviteRole: "principal" | "witness" | null
+}
+
+/** Join / sign destination for an invited guest principal or witness. */
+export function guestInviteJoinHref(appointment: Appointment): string | null {
+	if (appointment.viewerIsGuestInvitee !== true) return null
+	const role =
+		appointment.viewerInviteRole === "principal" || appointment.viewerInviteRole === "witness"
+			? appointment.viewerInviteRole
+			: "witness"
+	if (signerUsesIenSigningPath(appointment.sessionMode, appointment.viewerAppearanceMode)) {
+		return buildIenSignHref({ appointmentId: appointment.id, role })
+	}
+	return `/appointments/${appointment.id}/lobby`
 }
 
 export function clientTransactionReference(id: string): string {
@@ -204,6 +225,11 @@ function rowFromAppointment(
 		}),
 		notarizationType: appointment.notarizationType,
 		notes: notes || null,
+		viewerIsGuestInvitee: appointment.viewerIsGuestInvitee === true,
+		viewerInviteRole:
+			appointment.viewerInviteRole === "principal" || appointment.viewerInviteRole === "witness"
+				? appointment.viewerInviteRole
+				: null,
 	}
 }
 
@@ -237,6 +263,8 @@ function rowFromUpload(upload: DocumentReviewRequest): ClientTransactionRow | nu
 		sessionMode: upload.sessionMode ?? null,
 		enpName: upload.enpName?.trim() || "Waiting for a notary",
 		start: uploadStart(upload),
+		viewerIsGuestInvitee: false,
+		viewerInviteRole: null,
 		amountPhp,
 		status,
 		notarizationType: upload.notarizationType,

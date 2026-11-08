@@ -1052,6 +1052,11 @@ export const DocumentReviewRequestSchema = z.object({
 		.nullable()
 		.optional()
 		.default(null),
+	/**
+	 * IEN QuickSign: appointment whose electronic notarial book (ENB) still needs this
+	 * viewer's confirmation. Drives the in-app Confirm notarial book CTA (not only QChat).
+	 */
+	pendingEnbSignAppointmentId: z.string().nullable().optional().default(null),
 	/** True when all documents in this request have finished notarization (QuickSign + ENB for IEN, or REN session ended). */
 	notarizationComplete: z.boolean().default(false),
 	/** Total signers expected in session (ENP + principal + co-signers). */

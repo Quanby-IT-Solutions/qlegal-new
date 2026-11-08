@@ -1,14 +1,17 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
+import Link from "next/link"
 import { Download04FreeIcons, Pdf01Icon, ViewIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { format, parseISO } from "date-fns"
 import { toast } from "sonner"
 
-import type { Appointment, AppointmentAttachment } from "@repo/contracts"
+import { signerUsesIenSigningPath, type Appointment, type AppointmentAttachment } from "@repo/contracts"
 
-import { Button } from "@/core/components/ui/button"
+import { Button, buttonVariants } from "@/core/components/ui/button"
+import { cn } from "@/core/lib/utils"
 import {
 	Sheet,
 	SheetContent,
@@ -33,7 +36,10 @@ import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-b
 import { NextStepBanner } from "@/features/session-flow/components/next-step-banner"
 import { clientAppointmentNextStep } from "@/features/session-flow/lib/next-step-guidance"
 
-import { clientStatusFromAppointment } from "../lib/client-transaction-rows"
+import {
+	clientStatusFromAppointment,
+	guestInviteJoinHref,
+} from "../lib/client-transaction-rows"
 import { transactionStart, transactionStatus } from "../lib/transaction-calendar"
 import { StatusPill } from "./client-status-pill"
 import { TransactionStatusBadge } from "./transaction-status-badge"
@@ -166,6 +172,16 @@ function TransactionDetailsBody({
 					) : calendarStatus ? (
 						<TransactionStatusBadge status={calendarStatus} />
 					) : null}
+					{appointment.viewerIsGuestInvitee ? (
+						<span className="bg-primary/10 text-primary inline-flex rounded-md px-2 py-0.5 text-xs font-medium">
+							Invited to sign
+							{appointment.viewerInviteRole === "principal"
+								? " · Principal"
+								: appointment.viewerInviteRole === "witness"
+									? " · Witness"
+									: ""}
+						</span>
+					) : null}
 					{start && end ? (
 						<span className="text-muted-foreground text-sm tabular-nums">
 							{format(start, "EEE, MMM d, yyyy")} · {format(start, "h:mm a")} –{" "}
@@ -190,6 +206,32 @@ function TransactionDetailsBody({
 						})}
 					/>
 				) : null}
+				{appointment.viewerIsGuestInvitee
+					? (() => {
+							const joinHref = guestInviteJoinHref(appointment)
+							if (!joinHref) return null
+							const ien = signerUsesIenSigningPath(
+								appointment.sessionMode,
+								appointment.viewerAppearanceMode
+							)
+							return (
+								<div className="bg-primary/5 border-primary/15 rounded-xl border p-4">
+									<p className="text-sm font-medium">You were invited to sign on this notarization.</p>
+									<p className="text-muted-foreground mt-1 text-xs">
+										{ien
+											? "Open the signing page when it is your turn."
+											: "Join the session lobby when the meeting is open."}
+									</p>
+									<Link
+										href={joinHref as Route}
+										className={cn(buttonVariants({ size: "sm" }), "mt-3")}
+									>
+										{ien ? "Open signing" : "Join session"}
+									</Link>
+								</div>
+							)
+						})()
+					: null}
 				<section aria-labelledby="transaction-details-heading" className="space-y-3">
 					<h3 id="transaction-details-heading" className="text-sm font-semibold">
 						Details
@@ -237,7 +279,7 @@ function TransactionDetailsBody({
 					)}
 				</section>
 
-				{appointment.status === "ended" ? (
+				{appointment.status === "ended" && !appointment.viewerIsGuestInvitee ? (
 					<section className="space-y-3">
 						<h3 className="text-sm font-semibold">Receipt</h3>
 						<AppointmentPaymentReceiptDisclosure

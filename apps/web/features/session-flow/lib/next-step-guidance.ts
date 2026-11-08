@@ -175,6 +175,9 @@ function closedWithReason(outcome: string, reason: string | null | undefined): N
 /** SE-6: the action label screens bind to their QChat control. */
 export const OPEN_QCHAT_ACTION = "Open QChat"
 
+/** Principal still owes an electronic notarial book confirmation (IEN). */
+export const CONFIRM_NOTARIAL_BOOK_ACTION = "Confirm notarial book"
+
 type ClientReviewGuidanceInput = Pick<
 	DocumentReviewRequest,
 	| "status"
@@ -184,6 +187,7 @@ type ClientReviewGuidanceInput = Pick<
 	| "rejectionReason"
 	| "declineReason"
 	| "activeIenSigning"
+	| "pendingEnbSignAppointmentId"
 >
 
 const CLIENT_REVIEW_GUIDANCE: Record<
@@ -206,6 +210,14 @@ const CLIENT_REVIEW_GUIDANCE: Record<
 		waitingOnOthers: false,
 	}),
 	approved: request => {
+		if (request.pendingEnbSignAppointmentId) {
+			return {
+				action: CONFIRM_NOTARIAL_BOOK_ACTION,
+				instruction:
+					"Confirm the electronic notarial book entry for this notarization. You can also open the link from QChat.",
+				waitingOnOthers: false,
+			}
+		}
 		if (request.notarizationComplete) {
 			return {
 				action: "Download document",
@@ -279,12 +291,30 @@ const CLIENT_APPOINTMENT_GUIDANCE: Record<
 			waitingOnOthers: false,
 		}
 	},
-	in_session: () => ({
-		action: "Join session",
-		instruction: "Your session is live. Join it from this page.",
-		waitingOnOthers: false,
-	}),
+	in_session: appointment => {
+		if (appointment.enbSigningStatus === "active") {
+			return {
+				action: CONFIRM_NOTARIAL_BOOK_ACTION,
+				instruction:
+					"Confirm the electronic notarial book entry for this notarization from this page or QChat.",
+				waitingOnOthers: false,
+			}
+		}
+		return {
+			action: "Join session",
+			instruction: "Your session is live. Join it from this page.",
+			waitingOnOthers: false,
+		}
+	},
 	ended: appointment => {
+		if (appointment.enbSigningStatus === "active") {
+			return {
+				action: CONFIRM_NOTARIAL_BOOK_ACTION,
+				instruction:
+					"Confirm the electronic notarial book entry to finish this notarization. You can also open the link from QChat.",
+				waitingOnOthers: false,
+			}
+		}
 		if (
 			isClientEndedAppointmentComplete(appointment, {
 				notarizationComplete: appointment.notarizationComplete,

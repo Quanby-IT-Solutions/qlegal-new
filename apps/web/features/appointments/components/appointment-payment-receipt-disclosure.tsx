@@ -214,6 +214,9 @@ export function AppointmentPaymentReceiptDisclosure({
 	presentation = "dialog",
 	className,
 	billingArrangementFeePhp = null,
+	open,
+	onOpenChange,
+	onAvailableChange,
 }: {
 	appointmentId: string
 	appointmentTitle: string
@@ -224,31 +227,44 @@ export function AppointmentPaymentReceiptDisclosure({
 	className?: string
 	/** Fee already paid outside QLegal for a ₱0 platform quote. */
 	billingArrangementFeePhp?: number | null
+	/** Controlled dialog open state — hides the bordered trigger when provided with onOpenChange. */
+	open?: boolean
+	onOpenChange?: (open: boolean) => void
+	/** Lets a parent (e.g. Actions menu) show a Payment receipt item only when data is ready. */
+	onAvailableChange?: (available: boolean) => void
 }) {
 	const enabled = status === "ended"
 	const paymentQ = useMeetingPaymentStatusQuery(appointmentId, { enabled })
 	const attachmentsQ = useAppointmentAttachmentsQuery(appointmentId, { enabled })
-
-	if (!enabled) return null
+	const controlled = open !== undefined && onOpenChange !== undefined
 
 	const paymentStatus = paymentQ.data as MeetingPaymentStatus | undefined
-	if (paymentQ.isLoading || attachmentsQ.isLoading) return null
+	const loading = enabled && (paymentQ.isLoading || attachmentsQ.isLoading)
 	const receiptOptions = {
 		allowZeroTotal: true,
 		isConsultation,
 		billingArrangementFeePhp,
 	}
-	if (!canDownloadSessionChargesReceipt(paymentStatus, receiptOptions)) return null
-
 	const attachments = (attachmentsQ.data ?? []) as AppointmentAttachment[]
-	const exportInput = buildSessionChargesExportInput(
-		appointmentId,
-		appointmentTitle,
-		attachments,
-		paymentStatus,
-		receiptOptions
-	)
-	if (!exportInput || !paymentStatus?.breakdown) return null
+	const exportInput =
+		enabled && !loading && canDownloadSessionChargesReceipt(paymentStatus, receiptOptions)
+			? buildSessionChargesExportInput(
+					appointmentId,
+					appointmentTitle,
+					attachments,
+					paymentStatus,
+					receiptOptions
+				)
+			: null
+	const available = Boolean(exportInput && paymentStatus?.breakdown)
+
+	React.useEffect(() => {
+		onAvailableChange?.(available)
+	}, [available, onAvailableChange])
+
+	if (!enabled || loading || !available || !exportInput || !paymentStatus?.breakdown) {
+		return null
+	}
 
 	const compact = variant === "compact"
 	const arrangedFeePhp =
@@ -269,17 +285,19 @@ export function AppointmentPaymentReceiptDisclosure({
 
 	if (presentation === "dialog") {
 		return (
-			<Dialog>
-				<div className={cn(shellClassName, className)}>
-					<DialogTrigger className={triggerClassName} aria-label="Open payment receipt">
-						<ReceiptTrigger
-							compact={compact}
-							totalPhp={receiptTotalPhp}
-							cashPayment={cashPayment}
-							billingArrangement={billingArrangement}
-						/>
-					</DialogTrigger>
-				</div>
+			<Dialog open={controlled ? open : undefined} onOpenChange={controlled ? onOpenChange : undefined}>
+				{controlled ? null : (
+					<div className={cn(shellClassName, className)}>
+						<DialogTrigger className={triggerClassName} aria-label="Open payment receipt">
+							<ReceiptTrigger
+								compact={compact}
+								totalPhp={receiptTotalPhp}
+								cashPayment={cashPayment}
+								billingArrangement={billingArrangement}
+							/>
+						</DialogTrigger>
+					</div>
+				)}
 				<DialogContent className="gap-5 sm:max-w-md">
 					<DialogHeader>
 						<DialogTitle>Payment receipt</DialogTitle>

@@ -113,7 +113,6 @@ import { buildQuicksignSessionInviteEmail } from "@/services/email/quicksign-ses
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { publicAppUrl } from "@/config/env.config"
-import { assertConsultationSlotsOpen } from "@/modules/v1/appointments/lib/consultation-slot-holds"
 import {
 	DETAILS_REVIEW_REQUIRED_MESSAGE,
 	sessionStartBlockedByUnreviewedDetails,
@@ -192,6 +191,7 @@ import {
 	HYBRID_QUOTE_PAYMENT_IN_FLIGHT_MESSAGE,
 } from "./lib/hybrid-setup-payment-gate"
 import { loadActiveIenSigningByReviewId } from "./lib/load-active-ien-signing.js"
+import { loadPendingEnbSignAppointmentByReviewId } from "./lib/load-pending-enb-sign.js"
 import { pairReviewFilesWithAppointmentDocuments } from "./lib/pair-review-files-with-appointment-documents"
 import { assertPartySigningStatuses } from "./lib/party-signing-status"
 import { persistedPhDocumentTypeForUploadFile } from "./lib/persist-ph-document-type"
@@ -1309,14 +1309,6 @@ export class DocumentReviewRequestsService {
 			scheduledNotarizationAt: input.scheduledNotarizationAt,
 		})
 
-		if (appointmentPurpose === "consultation" && targetEnpId && proposedSlots.length > 0) {
-			await assertConsultationSlotsOpen({
-				enpId: targetEnpId,
-				slots: proposedSlots,
-				durationMinutes: consultationQuote?.durationMinutes ?? input.durationMinutes,
-			})
-		}
-
 		let participantsForInsert: HybridParticipant[] = []
 		if (input.sessionMode === "hybrid") {
 			// Participants may not reuse the client's or the assigned ENP's email.
@@ -1621,14 +1613,6 @@ export class DocumentReviewRequestsService {
 			proposedSlots: input.proposedSlots,
 			scheduledNotarizationAt: input.scheduledNotarizationAt,
 		})
-
-		if (appointmentPurpose === "consultation" && proposedSlots.length > 0) {
-			await assertConsultationSlotsOpen({
-				enpId,
-				slots: proposedSlots,
-				durationMinutes: consultationQuote?.durationMinutes ?? input.durationMinutes,
-			})
-		}
 
 		const workspaceSubOrgId = await firmSubOrgIdForEnpUser(enpId)
 
@@ -2946,15 +2930,6 @@ export class DocumentReviewRequestsService {
 		if (hybridSignerError) {
 			throw new ORPCError("BAD_REQUEST", { message: hybridSignerError })
 		}
-		if (isConsultation) {
-			await assertConsultationSlotsOpen({
-				enpId: requireAssignedEnpUserId(row),
-				slots: quoteSignerSlots.filter(slot => slot.role === "enp").map(slot => slot.scheduledAt),
-				durationMinutes: resolvedDurationMinutes,
-				excludeReviewId: row.id,
-				excludeAppointmentId: row.quoteAppointmentId ?? undefined,
-			})
-		}
 		await this.googleCalendar.assertSlotsAvailable(
 			requireAssignedEnpUserId(row),
 			quoteSignerSlots.filter(slot => slot.role === "enp").map(slot => slot.scheduledAt),
@@ -3855,15 +3830,6 @@ export class DocumentReviewRequestsService {
 				? CONSULTATION_DEFAULT_DURATION_MINUTES
 				: REN_DEFAULT_DURATION_MINUTES
 		const quoteDurationMinutes = row.quoteDurationMinutes ?? quoteDurationDefault
-		if ((row.appointmentPurpose ?? "notarization") === "consultation") {
-			await assertConsultationSlotsOpen({
-				enpId: enpUserId,
-				slots: [scheduledAt.toISOString()],
-				durationMinutes: quoteDurationMinutes,
-				excludeReviewId: row.id,
-				excludeAppointmentId: row.quoteAppointmentId ?? undefined,
-			})
-		}
 		if (!enpSubOrgId && normalizeQuoteProposedSlots(row.quoteProposedSlots).length > 0) {
 			await this.googleCalendar.assertSlotsAvailable(
 				enpUserId,
@@ -7877,7 +7843,8 @@ export class DocumentReviewRequestsService {
 					const apt = aptById.get(aptId)
 					if (!apt) return false
 					if (apt.kind === "quicksign" && apt.sessionMode === "in_person") {
-						return apt.enbSigningStatus === "completed" || apt.status === "ended"
+						// Appointment may end before principals finish ENB confirmation — wait on ENB.
+						return apt.enbSigningStatus === "completed"
 					}
 					return apt.status === "ended"
 				})
@@ -8180,6 +8147,10 @@ export class DocumentReviewRequestsService {
 			rawFilesByRequest
 		)
 		const activeIenSigningById = await loadActiveIenSigningByReviewId(rows)
+		const pendingEnbSignAppointmentById = await loadPendingEnbSignAppointmentByReviewId(
+			rows,
+			viewerUserId
+		)
 
 		const approvedParentIds = [
 			...new Set(
@@ -8341,6 +8312,7 @@ export class DocumentReviewRequestsService {
 				activeQuicksignProjectId: row.activeQuicksignProjectId ?? null,
 				quicksignQueue: await this.buildQuicksignQueueForReview(row, rawFiles),
 				activeIenSigning: activeIenSigningById.get(row.id) ?? null,
+				pendingEnbSignAppointmentId: pendingEnbSignAppointmentById.get(row.id) ?? null,
 				notarizationComplete: notarizationCompleteById.get(row.id) ?? false,
 				expectedSessionSignerCount: row.expectedSessionSignerCount ?? 2,
 				sessionSignerRoles: row.sessionSignerRoles ?? defaultSessionSignerRoles(),
