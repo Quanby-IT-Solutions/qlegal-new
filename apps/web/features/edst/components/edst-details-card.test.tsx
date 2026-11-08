@@ -88,4 +88,22 @@ describe("EdstDetailsCard", () => {
 		expect(screen.queryByRole("button", { name: "Save eDST details" })).not.toBeInTheDocument()
 		expect(mutateAsync).not.toHaveBeenCalled()
 	})
+
+	it("collapses saved receipts in session layout until the ENP expands to edit", async () => {
+		const user = userEvent.setup()
+		render(
+			<EdstDetailsCard source="documentReviewRequest" id="review-1" collapseWhenSaved />
+		)
+
+		expect(
+			screen.getByText(/Receipts are saved. Continue plotting and sending signing links/i)
+		).toBeVisible()
+		expect(screen.queryByLabelText("eDST transaction no.")).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Update eDST details" })).not.toBeInTheDocument()
+
+		await user.click(screen.getByRole("button", { name: "Edit eDST details" }))
+		expect(screen.getByLabelText("eDST transaction no.")).toBeEnabled()
+		expect(screen.getByRole("button", { name: "Update eDST details" })).toBeEnabled()
+		expect(screen.getByRole("button", { name: "Collapse" })).toBeEnabled()
+	})
 })

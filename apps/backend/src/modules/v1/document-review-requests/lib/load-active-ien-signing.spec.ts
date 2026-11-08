@@ -49,6 +49,7 @@ describe("loadActiveIenSigningByReviewId", () => {
 				documentFileObjectId: "file-1",
 				principalSigningInviteSentAt: new Date("2026-10-10T01:00:00.000Z"),
 				status: "pending_signatures",
+				signingMode: "live",
 			},
 		])
 
@@ -69,6 +70,7 @@ describe("loadActiveIenSigningByReviewId", () => {
 				documentFileObjectId: "file-1",
 				principalSigningInviteSentAt: new Date("2026-10-10T01:00:00.000Z"),
 				status: "completed",
+				signingMode: "live",
 			},
 			{
 				reviewRequestId: "review-1",
@@ -76,6 +78,7 @@ describe("loadActiveIenSigningByReviewId", () => {
 				documentFileObjectId: "file-2",
 				principalSigningInviteSentAt: new Date("2026-10-10T02:00:00.000Z"),
 				status: "pending_signatures",
+				signingMode: "live",
 			},
 		])
 
@@ -88,6 +91,64 @@ describe("loadActiveIenSigningByReviewId", () => {
 		})
 	})
 
+	it("prefers a later live document over a pending pre-signed one for Sign IEN", async () => {
+		mockLinkedProjects([
+			{
+				reviewRequestId: "review-1",
+				appointmentId: "apt-1",
+				documentFileObjectId: "file-presigned",
+				principalSigningInviteSentAt: new Date("2026-10-10T01:00:00.000Z"),
+				status: "pending_signatures",
+				signingMode: "pre_signed",
+			},
+			{
+				reviewRequestId: "review-1",
+				appointmentId: "apt-1",
+				documentFileObjectId: "file-live",
+				principalSigningInviteSentAt: new Date("2026-10-10T02:00:00.000Z"),
+				status: "pending_signatures",
+				signingMode: "live",
+			},
+		])
+
+		const result = await loadActiveIenSigningByReviewId([reviewRow()])
+
+		expect(result.get("review-1")).toEqual({
+			appointmentId: "apt-1",
+			documentFileId: "file-live",
+			linksSentAt: "2026-10-10T02:00:00.000Z",
+		})
+	})
+
+	it("keeps a pending pre-signed document when no live Sign IEN link is ready yet", async () => {
+		mockLinkedProjects([
+			{
+				reviewRequestId: "review-1",
+				appointmentId: "apt-1",
+				documentFileObjectId: "file-presigned",
+				principalSigningInviteSentAt: new Date("2026-10-10T01:00:00.000Z"),
+				status: "pending_signatures",
+				signingMode: "pre_signed",
+			},
+			{
+				reviewRequestId: "review-1",
+				appointmentId: "apt-1",
+				documentFileObjectId: "file-live",
+				principalSigningInviteSentAt: null,
+				status: "pending_signatures",
+				signingMode: "live",
+			},
+		])
+
+		const result = await loadActiveIenSigningByReviewId([reviewRow()])
+
+		expect(result.get("review-1")).toEqual({
+			appointmentId: "apt-1",
+			documentFileId: "file-presigned",
+			linksSentAt: "2026-10-10T01:00:00.000Z",
+		})
+	})
+
 	it("stays empty before the ENP sends signing links", async () => {
 		mockLinkedProjects([
 			{
@@ -96,6 +157,7 @@ describe("loadActiveIenSigningByReviewId", () => {
 				documentFileObjectId: "file-1",
 				principalSigningInviteSentAt: null,
 				status: "pending_signatures",
+				signingMode: "live",
 			},
 		])
 		mockFallbackProjects([
@@ -105,6 +167,7 @@ describe("loadActiveIenSigningByReviewId", () => {
 				documentFileObjectId: "file-1",
 				principalSigningInviteSentAt: null,
 				status: "pending_signatures",
+				signingMode: "live",
 			},
 		])
 
@@ -121,6 +184,7 @@ describe("loadActiveIenSigningByReviewId", () => {
 				documentFileObjectId: "file-1",
 				principalSigningInviteSentAt: new Date("2026-10-10T01:00:00.000Z"),
 				status: "completed",
+				signingMode: "live",
 			},
 		])
 		mockFallbackProjects([
@@ -130,6 +194,7 @@ describe("loadActiveIenSigningByReviewId", () => {
 				documentFileObjectId: "file-1",
 				principalSigningInviteSentAt: new Date("2026-10-10T01:00:00.000Z"),
 				status: "completed",
+				signingMode: "live",
 			},
 		])
 
@@ -147,6 +212,7 @@ describe("loadActiveIenSigningByReviewId", () => {
 				documentFileObjectId: "file-1",
 				principalSigningInviteSentAt: new Date("2026-10-10T01:00:00.000Z"),
 				status: "pending_signatures",
+				signingMode: "live",
 			},
 		])
 

@@ -192,6 +192,7 @@ import {
 	HYBRID_QUOTE_PAYMENT_IN_FLIGHT_MESSAGE,
 } from "./lib/hybrid-setup-payment-gate"
 import { loadActiveIenSigningByReviewId } from "./lib/load-active-ien-signing.js"
+import { loadPendingEnbSignAppointmentByReviewId } from "./lib/load-pending-enb-sign.js"
 import { pairReviewFilesWithAppointmentDocuments } from "./lib/pair-review-files-with-appointment-documents"
 import { assertPartySigningStatuses } from "./lib/party-signing-status"
 import { persistedPhDocumentTypeForUploadFile } from "./lib/persist-ph-document-type"
@@ -7877,7 +7878,8 @@ export class DocumentReviewRequestsService {
 					const apt = aptById.get(aptId)
 					if (!apt) return false
 					if (apt.kind === "quicksign" && apt.sessionMode === "in_person") {
-						return apt.enbSigningStatus === "completed" || apt.status === "ended"
+						// Appointment may end before principals finish ENB confirmation — wait on ENB.
+						return apt.enbSigningStatus === "completed"
 					}
 					return apt.status === "ended"
 				})
@@ -8180,6 +8182,10 @@ export class DocumentReviewRequestsService {
 			rawFilesByRequest
 		)
 		const activeIenSigningById = await loadActiveIenSigningByReviewId(rows)
+		const pendingEnbSignAppointmentById = await loadPendingEnbSignAppointmentByReviewId(
+			rows,
+			viewerUserId
+		)
 
 		const approvedParentIds = [
 			...new Set(
@@ -8341,6 +8347,7 @@ export class DocumentReviewRequestsService {
 				activeQuicksignProjectId: row.activeQuicksignProjectId ?? null,
 				quicksignQueue: await this.buildQuicksignQueueForReview(row, rawFiles),
 				activeIenSigning: activeIenSigningById.get(row.id) ?? null,
+				pendingEnbSignAppointmentId: pendingEnbSignAppointmentById.get(row.id) ?? null,
 				notarizationComplete: notarizationCompleteById.get(row.id) ?? false,
 				expectedSessionSignerCount: row.expectedSessionSignerCount ?? 2,
 				sessionSignerRoles: row.sessionSignerRoles ?? defaultSessionSignerRoles(),
