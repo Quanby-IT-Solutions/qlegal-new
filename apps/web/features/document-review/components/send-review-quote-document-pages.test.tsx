@@ -172,8 +172,8 @@ describe("Send review quote document pages", () => {
 
 		expect(screen.getByText("Document 1")).toBeInTheDocument()
 		expect(screen.queryByText(/Document 1 of/)).not.toBeInTheDocument()
-		expect(screen.queryByRole("button", { name: "Next document" })).not.toBeInTheDocument()
-		expect(screen.queryByRole("button", { name: "Previous document" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Show next document" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Show previous document" })).not.toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Review" })).toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Remove" })).toBeInTheDocument()
@@ -193,8 +193,10 @@ describe("Send review quote document pages", () => {
 		)
 		expect(screen.getByText("Purpose: company")).toBeInTheDocument()
 		expect(screen.queryByText("Special Power of Attorney.pdf")).not.toBeInTheDocument()
-		expect(screen.getByRole("button", { name: "Previous document" })).toBeDisabled()
+		expect(screen.getByRole("button", { name: "Show previous document" })).toBeDisabled()
+		expect(screen.getByRole("button", { name: "Show next document" })).toBeEnabled()
 		expect(screen.getByRole("button", { name: "Next document" })).toBeEnabled()
+		expect(screen.queryByRole("button", { name: "Send quote" })).not.toBeInTheDocument()
 
 		const initialTotal = quotedTotal()
 		fireEvent.change(feeInput(), { target: { value: "800" } })
@@ -219,25 +221,27 @@ describe("Send review quote document pages", () => {
 		const midTotal = quotedTotal()
 		expect(midTotal).not.toBe(initialTotal)
 
-		const next = screen.getByRole("button", { name: "Next document" })
+		const next = screen.getByRole("button", { name: "Show next document" })
 		next.focus()
 		await user.keyboard("{Enter}")
 		expect(screen.getByRole("heading", { name: /Document 3 of 3/ })).toHaveFocus()
-		expect(screen.getByRole("button", { name: "Next document" })).toBeDisabled()
-		fireEvent.click(screen.getByRole("button", { name: "Next document" }))
+		expect(screen.getByRole("button", { name: "Show next document" })).toBeDisabled()
+		expect(screen.getByRole("button", { name: "Send quote" })).toBeEnabled()
+		fireEvent.click(screen.getByRole("button", { name: "Show next document" }))
 		expect(screen.getByRole("heading", { name: /Document 3 of 3/ })).toBeInTheDocument()
 
-		await user.click(screen.getByRole("button", { name: "Previous document" }))
+		await user.click(screen.getByRole("button", { name: "Show previous document" }))
 		expect(feeInput()).toHaveValue(0)
 		expect(screen.getByLabelText("Required remarks")).toHaveValue("Pro bono or legal aid")
 		expect(quotedTotal()).toBe(midTotal)
+		expect(screen.getByRole("button", { name: "Next document" })).toBeEnabled()
 
-		await user.click(screen.getByRole("button", { name: "Previous document" }))
+		await user.click(screen.getByRole("button", { name: "Show previous document" }))
 		expect(feeInput()).toHaveValue(800)
 		expect(
 			screen.getByRole("checkbox", { name: "I confirm this is the correct document type." })
 		).toBeChecked()
-		expect(screen.getByRole("button", { name: "Previous document" })).toBeDisabled()
+		expect(screen.getByRole("button", { name: "Show previous document" })).toBeDisabled()
 	})
 
 	it("does not validate a removed document and keeps the other drafts", async () => {
@@ -245,7 +249,7 @@ describe("Send review quote document pages", () => {
 		openQuote([reviewFile("file_1", "First.pdf"), reviewFile("file_2", "Second.pdf")])
 		confirmVisibleDocument()
 		fireEvent.change(feeInput(), { target: { value: "111" } })
-		await user.click(screen.getByRole("button", { name: "Next document" }))
+		await user.click(screen.getByRole("button", { name: "Show next document" }))
 		fireEvent.change(feeInput(), { target: { value: "222" } })
 
 		fireEvent.click(screen.getByRole("button", { name: "Remove" }))
@@ -253,7 +257,7 @@ describe("Send review quote document pages", () => {
 		fireEvent.click(screen.getByRole("button", { name: "Remove" }))
 
 		await waitFor(() => {
-			expect(screen.queryByRole("button", { name: "Next document" })).not.toBeInTheDocument()
+			expect(screen.queryByRole("button", { name: "Show next document" })).not.toBeInTheDocument()
 		})
 		expect(screen.getByText("Document 1")).toBeInTheDocument()
 		expect(screen.getByText("Second.pdf")).toHaveClass("line-through")
@@ -281,7 +285,6 @@ describe("Send review quote document pages", () => {
 		await user.click(screen.getByRole("button", { name: "Next document" }))
 		fireEvent.change(feeInput(), { target: { value: "275" } })
 		expect(screen.getByRole("alert")).toHaveTextContent(/must be unsigned/i)
-		await user.click(screen.getByRole("button", { name: "Previous document" }))
 
 		fireEvent.click(screen.getByRole("button", { name: "Send quote" }))
 
@@ -293,11 +296,12 @@ describe("Send review quote document pages", () => {
 		expect(feeInput()).toHaveValue(275)
 		expect(quoteMutations.review).not.toHaveBeenCalled()
 
-		await user.click(screen.getByRole("button", { name: "Previous document" }))
+		await user.click(screen.getByRole("button", { name: "Show previous document" }))
 		expect(feeInput()).toHaveValue(640)
 		expect(
 			screen.getByRole("checkbox", { name: "I confirm this is the correct document type." })
 		).toBeChecked()
+		expect(screen.getByRole("button", { name: "Next document" })).toBeEnabled()
 	})
 
 	it("keeps the draft when sending or removing fails", async () => {
@@ -315,7 +319,7 @@ describe("Send review quote document pages", () => {
 		expect(screen.getByRole("heading", { name: /Document 1 of 2/ })).toHaveTextContent("First.pdf")
 		expect(feeInput()).toHaveValue(810)
 
-		await user.click(screen.getByRole("button", { name: "Next document" }))
+		await user.click(screen.getByRole("button", { name: "Show next document" }))
 		confirmVisibleDocument()
 		fireEvent.change(feeInput(), { target: { value: "420" } })
 		quoteMutations.review.mockImplementation(
@@ -329,7 +333,7 @@ describe("Send review quote document pages", () => {
 		await waitFor(() => expect(quoteMutations.review).toHaveBeenCalledTimes(1))
 		expect(screen.getByRole("heading", { name: /Document 2 of 2/ })).toHaveTextContent("Second.pdf")
 		expect(feeInput()).toHaveValue(420)
-		await user.click(screen.getByRole("button", { name: "Previous document" }))
+		await user.click(screen.getByRole("button", { name: "Show previous document" }))
 		expect(feeInput()).toHaveValue(810)
 	})
 })

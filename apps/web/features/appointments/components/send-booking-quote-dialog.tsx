@@ -446,6 +446,8 @@ export function SendBookingQuoteDialog({
 			? [{ line: visibleLine, index: safeDocumentPage }]
 			: []
 		: lines.map((line, index) => ({ line, index }))
+	const onLastQuoteDocument =
+		!paginateDocuments || safeDocumentPage >= lines.length - 1
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
@@ -478,7 +480,7 @@ export function SendBookingQuoteDialog({
 											className="shrink-0"
 											disabled={!canShowPreviousQuoteDocument(safeDocumentPage)}
 											onClick={() => goToQuoteDocument(safeDocumentPage - 1)}
-											aria-label="Previous document"
+											aria-label="Show previous document"
 										>
 											Previous
 										</Button>
@@ -496,7 +498,7 @@ export function SendBookingQuoteDialog({
 											className="shrink-0"
 											disabled={!canShowNextQuoteDocument(safeDocumentPage, lines.length)}
 											onClick={() => goToQuoteDocument(safeDocumentPage + 1)}
-											aria-label="Next document"
+											aria-label="Show next document"
 										>
 											Next
 										</Button>
@@ -852,21 +854,31 @@ export function SendBookingQuoteDialog({
 						<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
 							Cancel
 						</Button>
-						<Button
-							type="submit"
-							form="send-booking-quote-form"
-							disabled={
-								sendQuote.isPending ||
-								esnappedBlocked ||
-								(!isConsultationQuote &&
-									lines.some(
-										line =>
-											parseQuotedFeePhp(line.feePhp) === 0 && line.feeRemarks.trim().length === 0
-									))
-							}
-						>
-							{sendQuote.isPending ? "Sending…" : "Send quote"}
-						</Button>
+						{!onLastQuoteDocument ? (
+							<Button
+								type="button"
+								disabled={sendQuote.isPending}
+								onClick={() => goToQuoteDocument(safeDocumentPage + 1)}
+							>
+								Next document
+							</Button>
+						) : (
+							<Button
+								type="submit"
+								form="send-booking-quote-form"
+								disabled={
+									sendQuote.isPending ||
+									esnappedBlocked ||
+									(!isConsultationQuote &&
+										lines.some(
+											line =>
+												parseQuotedFeePhp(line.feePhp) === 0 && line.feeRemarks.trim().length === 0
+										))
+								}
+							>
+								{sendQuote.isPending ? "Sending…" : "Send quote"}
+							</Button>
+						)}
 					</DialogFooter>
 				) : null}
 			</DialogContent>

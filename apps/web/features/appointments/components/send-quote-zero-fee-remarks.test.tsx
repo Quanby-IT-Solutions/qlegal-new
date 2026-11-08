@@ -305,7 +305,7 @@ describe.each(dialogs)("$name zero-fee remarks", ({ open, kind }) => {
 		expect(feeInputs()).toHaveLength(1)
 		setFee(0, "0")
 		expectZeroControls(1)
-		fireEvent.click(screen.getByRole("button", { name: "Next document" }))
+		fireEvent.click(screen.getByRole("button", { name: "Show next document" }))
 		expect(feeInputs()).toHaveLength(1)
 		expect(feeInputs()[0]).toHaveValue(500)
 		expectNoZeroControls()
@@ -354,7 +354,7 @@ describe("send quote payloads", () => {
 		fireEvent.change(screen.getByLabelText("Required remarks"), { target: { value: KEPT } })
 		setFee(0, "100")
 		fillEdst(0, "30")
-		fireEvent.click(screen.getByRole("button", { name: "Next document" }))
+		fireEvent.click(screen.getByRole("button", { name: "Show next document" }))
 		setFee(0, "0")
 		fireEvent.change(screen.getByLabelText("Required remarks"), {
 			target: { value: "Pro bono or legal aid" },
@@ -390,7 +390,7 @@ describe("send quote payloads", () => {
 		setFee(0, "100")
 		fillEdst(0, "30")
 		confirmReviewLines(1)
-		fireEvent.click(screen.getByRole("button", { name: "Next document" }))
+		fireEvent.click(screen.getByRole("button", { name: "Show next document" }))
 		setFee(0, "0")
 		fireEvent.change(screen.getByLabelText("Required remarks"), {
 			target: { value: "Pro bono or legal aid" },
