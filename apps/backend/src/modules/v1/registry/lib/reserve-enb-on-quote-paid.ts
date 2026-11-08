@@ -18,6 +18,12 @@ import { loadAllocationCursor, lockEnpEntryAllocation } from "./enb-entry-alloca
 /** Reserved at quote payment; stays off the book until the session ends or is cancelled. */
 export const AWAITING_NOTARIZATION_REASON = "Awaiting notarization session"
 
+/**
+ * Terminal incomplete reason after a meeting ends without notarization (e.g. time-limit auto-end).
+ * Replaces pre-session / mid-session placeholders so the book does not keep saying the session is pending.
+ */
+export const SESSION_ENDED_WITHOUT_NOTARIZATION_REASON = "Session ended without notarization"
+
 const MEETING_FILE_DEDUPE_PREFIX = "qlegal-file:"
 const log = new Logger("ReserveEnbOnQuotePaid")
 

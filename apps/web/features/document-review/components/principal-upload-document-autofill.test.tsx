@@ -251,7 +251,7 @@ describe("Principal upload autofill (QUA-380)", () => {
 		expect(
 			screen.queryByRole("checkbox", { name: "Autofill all documents" })
 		).not.toBeInTheDocument()
-		expect(screen.queryByText(/Copies the current document type/)).not.toBeInTheDocument()
+		expect(screen.queryByText(/Automatically copies the document type/)).not.toBeInTheDocument()
 	}, 60_000)
 
 	it("copies empty destination fields immediately and keeps later edits independent", async () => {

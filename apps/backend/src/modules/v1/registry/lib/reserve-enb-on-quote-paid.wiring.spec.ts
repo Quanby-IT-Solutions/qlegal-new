@@ -45,6 +45,22 @@ describe("reserve ENB on quote paid wiring", () => {
 		expect(source).toMatch(/row\.status === "in_session" \|\| row\.status === "confirmed"/)
 	})
 
+	it("rewrites reserved ENB placeholders when a notarization meeting ends unfinished", () => {
+		const appointmentsSource = readFileSync(
+			join(__dirname, "../../appointments/appointments.service.ts"),
+			"utf8"
+		)
+		const registrySource = readFileSync(join(__dirname, "../registry.service.ts"), "utf8")
+		const reserveSource = readFileSync(join(__dirname, "./reserve-enb-on-quote-paid.ts"), "utf8")
+		expect(reserveSource).toContain("SESSION_ENDED_WITHOUT_NOTARIZATION_REASON")
+		expect(registrySource).toContain("recordEndedWithoutNotarizationAct")
+		expect(appointmentsSource).toContain("recordEndedWithoutNotarizationAct")
+		expect(appointmentsSource).toContain("sessionDocumentsNotarized")
+		expect(appointmentsSource).toMatch(
+			/status === "ended"[\s\S]*recordEndedWithoutNotarizationAct/
+		)
+	})
+
 	it("cancel and reserve read IEN review-file eDST when the payment shell has no meeting docs", () => {
 		const reserveSource = readFileSync(join(__dirname, "./reserve-enb-on-quote-paid.ts"), "utf8")
 		const registrySource = readFileSync(join(__dirname, "../registry.service.ts"), "utf8")

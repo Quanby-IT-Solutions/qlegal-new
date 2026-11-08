@@ -10,6 +10,7 @@ import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { useAppointmentAttachmentsQuery } from "@/features/appointments/api/meeting.hooks"
 import {
 	documentNotarizedPdfFetchable,
+	isDocumentSigningCompleteForNotarizedPdf,
 	REN_END_SESSION_NOTARIZED_PDF_MESSAGE,
 	renEndSessionNotarizedPdfGate,
 	type RenNotarizedPdfGateDoc,
@@ -125,9 +126,17 @@ export function useMeetingNotarizedPdfEndSessionGate(
 
 	const { blocked, awaitingCount } = renEndSessionNotarizedPdfGate(gateDocs)
 
+	const allDocumentsSigned =
+		enabled &&
+		attachments.length > 0 &&
+		signerQueries.length === attachments.length &&
+		signerQueries.every(q => q.isSuccess) &&
+		gateDocsWithoutPrefetch.every(doc => isDocumentSigningCompleteForNotarizedPdf(doc.signers))
+
 	return {
 		blocked: enabled && blocked,
 		awaitingCount,
+		allDocumentsSigned,
 		message: REN_END_SESSION_NOTARIZED_PDF_MESSAGE,
 	}
 }

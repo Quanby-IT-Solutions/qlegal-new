@@ -8,11 +8,10 @@ import {
 } from "../shared/ph-notarial-document-type.js"
 
 /**
- * One client file on an unclaimed open-pool request.
+ * One client file inside an Available Documents upload row.
  * File bytes, storage ids, and download URLs stay off this payload.
  */
-export const AvailableDocumentSchema = z.object({
-	reviewRequestId: z.string(),
+export const AvailableDocumentFileSchema = z.object({
 	documentKey: z.string(),
 	documentName: z.string(),
 	/** FEAT-021 category. Null legacy types are stored as `other`. */
@@ -20,6 +19,15 @@ export const AvailableDocumentSchema = z.object({
 	/** Client free-text name when the category is Other, including a legacy document name. */
 	otherName: z.string().nullable(),
 	uploadedAt: z.string(),
+})
+
+/**
+ * One unclaimed open-pool upload (may contain multiple client files).
+ * Approve/claim is per `reviewRequestId`, so the list keeps one row per upload.
+ */
+export const AvailableDocumentSchema = z.object({
+	reviewRequestId: z.string(),
+	documents: z.array(AvailableDocumentFileSchema).min(1),
 	/** Null when the restored exclusivity flow has no quote timer. */
 	offersOpenUntil: z.string().nullable(),
 	alreadyApprovedByViewer: z.boolean(),
@@ -30,6 +38,7 @@ export const AvailableDocumentSchema = z.object({
 	clientName: z.string(),
 })
 
+export type AvailableDocumentFile = z.infer<typeof AvailableDocumentFileSchema>
 export type AvailableDocument = z.infer<typeof AvailableDocumentSchema>
 
 export type AvailableDocumentCategoryFilter = "all" | PhNotarialDocumentType
@@ -106,10 +115,58 @@ function documentNameFor(
 	return fallback || "Document"
 }
 
+function toAvailableDocumentFile(
+	file: AvailableDocumentSourceFile | null | undefined,
+	request: AvailableDocumentSourceRequest,
+	index: number
+): AvailableDocumentFile {
+	return {
+		documentKey: file?.documentKey?.trim() || `${request.id}:${index}`,
+		documentName: documentNameFor(file, request.title),
+		category: categoryFor(file),
+		otherName: otherNameFor(file),
+		uploadedAt: file?.createdAt?.trim() || request.createdAt,
+	}
+}
+
+/**
+ * Earliest file upload time on the row, for the Uploaded column.
+ */
+export function availableDocumentUploadedAt(row: Pick<AvailableDocument, "documents">): string {
+	let earliest = row.documents[0]?.uploadedAt ?? ""
+	let earliestMs = Date.parse(earliest)
+	for (let i = 1; i < row.documents.length; i++) {
+		const uploadedAt = row.documents[i]?.uploadedAt ?? ""
+		const ms = Date.parse(uploadedAt)
+		if (!Number.isFinite(ms)) continue
+		if (!Number.isFinite(earliestMs) || ms < earliestMs) {
+			earliest = uploadedAt
+			earliestMs = ms
+		}
+	}
+	return earliest
+}
+
+/**
+ * Unique FEAT-021 categories present on an upload, in document order.
+ */
+export function availableDocumentCategories(
+	row: Pick<AvailableDocument, "documents">
+): PhNotarialDocumentType[] {
+	const seen = new Set<PhNotarialDocumentType>()
+	const categories: PhNotarialDocumentType[] = []
+	for (const document of row.documents) {
+		if (seen.has(document.category)) continue
+		seen.add(document.category)
+		categories.push(document.category)
+	}
+	return categories
+}
+
 /**
  * Metadata rows for the ENP Available Documents list.
- * Reuses whatever the open-pool list already returned: claimed requests, the viewer's own
- * uploads, and closed quote windows are left out.
+ * One row per open-pool upload (multi-file uploads stay grouped). Claimed requests,
+ * the viewer's own uploads, and closed quote windows are left out.
  */
 export function toAvailableDocumentRows(
 	requests: readonly AvailableDocumentSourceRequest[],
@@ -125,24 +182,18 @@ export function toAvailableDocumentRows(
 
 		const activeFiles = (request.files ?? []).filter(file => !file.removedAt)
 		const sources = activeFiles.length > 0 ? activeFiles : [null]
+		const documents = sources.map((file, index) => toAvailableDocumentFile(file, request, index))
 
-		sources.forEach((file, index) => {
-			const documentKey = file?.documentKey?.trim() || `${request.id}:${index}`
-			rows.push({
-				reviewRequestId: request.id,
-				documentKey,
-				documentName: documentNameFor(file, request.title),
-				category: categoryFor(file),
-				otherName: otherNameFor(file),
-				uploadedAt: file?.createdAt?.trim() || request.createdAt,
-				offersOpenUntil: request.offersOpenUntil ?? null,
-				alreadyApprovedByViewer: Boolean(request.alreadyApprovedByViewer),
-				viewerBusyWithExclusiveUpload: Boolean(request.viewerBusyWithExclusiveUpload),
-				reclaimAvailableAt: request.reclaimAvailableAt ?? null,
-				appointmentPurpose: request.appointmentPurpose ?? "notarization",
-				clientId: request.clientId,
-				clientName: request.clientName?.trim() || "Client",
-			})
+		rows.push({
+			reviewRequestId: request.id,
+			documents,
+			offersOpenUntil: request.offersOpenUntil ?? null,
+			alreadyApprovedByViewer: Boolean(request.alreadyApprovedByViewer),
+			viewerBusyWithExclusiveUpload: Boolean(request.viewerBusyWithExclusiveUpload),
+			reclaimAvailableAt: request.reclaimAvailableAt ?? null,
+			appointmentPurpose: request.appointmentPurpose ?? "notarization",
+			clientId: request.clientId,
+			clientName: request.clientName?.trim() || "Client",
 		})
 	}
 
@@ -150,18 +201,22 @@ export function toAvailableDocumentRows(
 }
 
 export function countAvailableDocumentCategories(
-	rows: readonly Pick<AvailableDocument, "category">[]
+	rows: readonly Pick<AvailableDocument, "documents">[]
 ): Record<AvailableDocumentCategoryFilter, number> {
 	const counts = { all: rows.length } as Record<AvailableDocumentCategoryFilter, number>
 	for (const category of PH_NOTARIAL_DOCUMENT_TYPES) counts[category] = 0
-	for (const row of rows) counts[row.category] += 1
+	for (const row of rows) {
+		for (const category of availableDocumentCategories(row)) {
+			counts[category] += 1
+		}
+	}
 	return counts
 }
 
 export function matchesAvailableDocumentCategory(
-	row: Pick<AvailableDocument, "category">,
+	row: Pick<AvailableDocument, "documents">,
 	filter: AvailableDocumentCategoryFilter
 ): boolean {
 	if (filter === "all") return true
-	return row.category === filter
+	return row.documents.some(document => document.category === filter)
 }

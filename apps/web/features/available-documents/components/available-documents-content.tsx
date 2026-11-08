@@ -9,11 +9,13 @@ import { toast } from "sonner"
 
 import {
 	availableDocumentQuoteWindowOpen,
+	availableDocumentUploadedAt,
 	countAvailableDocumentCategories,
 	matchesAvailableDocumentCategory,
 	PH_NOTARIAL_DOCUMENT_TYPES,
 	type AvailableDocument,
 	type AvailableDocumentCategoryFilter,
+	type AvailableDocumentFile,
 	type DocumentReviewRequest,
 } from "@repo/contracts"
 
@@ -23,6 +25,9 @@ import {
 	DropdownMenu,
 	DropdownMenuContent,
 	DropdownMenuItem,
+	DropdownMenuSub,
+	DropdownMenuSubContent,
+	DropdownMenuSubTrigger,
 	DropdownMenuTrigger,
 } from "@/core/components/ui/dropdown-menu"
 import {
@@ -68,7 +73,9 @@ import {
 } from "../lib/available-documents-pagination"
 import {
 	availableDocumentCategoryShortLabel,
+	availableDocumentChatLabel,
 	availableDocumentTypeLabel,
+	availableDocumentTypesTitle,
 } from "../lib/available-documents-route"
 
 function formatUploadedAt(iso: string): string {
@@ -128,7 +135,7 @@ function AvailableDocumentClaimMenuItem({
 function AvailableDocumentRowActions({
 	row,
 	claimPending,
-	reviewPending,
+	reviewPendingKey,
 	nowMs,
 	onReview,
 	onQChat,
@@ -136,12 +143,17 @@ function AvailableDocumentRowActions({
 }: {
 	row: AvailableDocument
 	claimPending: boolean
-	reviewPending: boolean
+	reviewPendingKey: string | null
 	nowMs: number
-	onReview: () => void
+	onReview: (document: AvailableDocumentFile) => void
 	onQChat: () => void
 	onClaim: (reviewRequestId: string) => void
 }) {
+	const documents = row.documents
+	const singleDocument = documents.length === 1 ? documents[0] : null
+	const reviewPending =
+		reviewPendingKey !== null && reviewPendingKey.startsWith(`${row.reviewRequestId}:`)
+
 	return (
 		<DropdownMenu>
 			<DropdownMenuTrigger
@@ -159,9 +171,35 @@ function AvailableDocumentRowActions({
 				<DmPeerUnreadBadge peerUserId={row.clientId} />
 			</DropdownMenuTrigger>
 			<DropdownMenuContent align="end" className="min-w-44">
-				<DropdownMenuItem disabled={reviewPending} onClick={onReview}>
-					{reviewPending ? "Opening…" : "Review"}
-				</DropdownMenuItem>
+				{singleDocument ? (
+					<DropdownMenuItem
+						disabled={reviewPending}
+						onClick={() => onReview(singleDocument)}
+					>
+						{reviewPending ? "Opening…" : "Review"}
+					</DropdownMenuItem>
+				) : (
+					<DropdownMenuSub>
+						<DropdownMenuSubTrigger disabled={reviewPending}>
+							{reviewPending ? "Opening…" : "Review"}
+						</DropdownMenuSubTrigger>
+						<DropdownMenuSubContent className="min-w-44">
+							{documents.map(document => {
+								const pending =
+									reviewPendingKey === `${row.reviewRequestId}:${document.documentKey}`
+								return (
+									<DropdownMenuItem
+										key={document.documentKey}
+										disabled={pending}
+										onClick={() => onReview(document)}
+									>
+										{pending ? "Opening…" : document.documentName}
+									</DropdownMenuItem>
+								)
+							})}
+						</DropdownMenuSubContent>
+					</DropdownMenuSub>
+				)}
 				<DropdownMenuItem onClick={onQChat}>QChat</DropdownMenuItem>
 				<AvailableDocumentClaimMenuItem
 					row={row}
@@ -287,8 +325,8 @@ export function AvailableDocumentsContent() {
 		setPage(1)
 	}
 
-	async function reviewDocument(row: AvailableDocument) {
-		const key = `${row.reviewRequestId}:${row.documentKey}`
+	async function reviewDocument(row: AvailableDocument, document: AvailableDocumentFile) {
+		const key = `${row.reviewRequestId}:${document.documentKey}`
 		setReviewPendingKey(key)
 		try {
 			const request = (await (
@@ -298,7 +336,11 @@ export function AvailableDocumentsContent() {
 					}
 				}
 			).documentReviewRequest.get({ id: row.reviewRequestId })) as DocumentReviewRequest
-			const target = availableDocumentReviewTarget(request.files, row, request.signingMode)
+			const target = availableDocumentReviewTarget(
+				request.files,
+				document,
+				request.signingMode
+			)
 			if (!target) {
 				toast.error("Could not open this document")
 				return
@@ -390,24 +432,33 @@ export function AvailableDocumentsContent() {
 								const pending =
 									claimMutation.isPending && claimMutation.variables === row.reviewRequestId
 								const highlighted = highlightedReviewId === row.reviewRequestId
+								const typeTitle = availableDocumentTypesTitle(row.documents)
+								const nameTitle = row.documents.map(document => document.documentName).join(", ")
 								return (
 									<TableRow
-										key={`${row.reviewRequestId}:${row.documentKey}`}
+										key={row.reviewRequestId}
 										id={highlighted ? `available-document-${row.reviewRequestId}` : undefined}
 										data-state={highlighted ? "selected" : undefined}
 										className={cn(highlighted && "ring-primary ring-2 ring-inset")}
 									>
-										<TableCell className={textCellClass} title={availableDocumentTypeLabel(row)}>
-											{withSlashBreaks(availableDocumentTypeLabel(row))}
+										<TableCell className={textCellClass} title={typeTitle}>
+											<div className="flex flex-col gap-1">
+												{row.documents.map(document => (
+													<span key={document.documentKey}>
+														{withSlashBreaks(availableDocumentTypeLabel(document))}
+													</span>
+												))}
+											</div>
 										</TableCell>
-										<TableCell
-											className={cn(textCellClass, "font-medium")}
-											title={row.documentName}
-										>
-											{row.documentName}
+										<TableCell className={cn(textCellClass, "font-medium")} title={nameTitle}>
+											<div className="flex flex-col gap-1">
+												{row.documents.map(document => (
+													<span key={document.documentKey}>{document.documentName}</span>
+												))}
+											</div>
 										</TableCell>
 										<TableCell className={textCellClass}>
-											{formatUploadedAt(row.uploadedAt)}
+											{formatUploadedAt(availableDocumentUploadedAt(row))}
 										</TableCell>
 										<TableCell className={textCellClass} title={row.clientName}>
 											{row.clientName}
@@ -429,11 +480,9 @@ export function AvailableDocumentsContent() {
 												<AvailableDocumentRowActions
 													row={row}
 													claimPending={pending}
-													reviewPending={
-														reviewPendingKey === `${row.reviewRequestId}:${row.documentKey}`
-													}
+													reviewPendingKey={reviewPendingKey}
 													nowMs={nowMs}
-													onReview={() => void reviewDocument(row)}
+													onReview={document => void reviewDocument(row, document)}
 													onQChat={() => openQChat(row)}
 													onClaim={id => void claimRequest(id)}
 												/>
@@ -474,7 +523,9 @@ export function AvailableDocumentsContent() {
 				}}
 				peerUserId={chatTarget?.clientId ?? null}
 				peerName={chatTarget?.clientName ?? "Client"}
-				contextLabel={chatTarget?.documentName}
+				contextLabel={
+					chatTarget ? availableDocumentChatLabel(chatTarget.documents) : undefined
+				}
 			/>
 		</div>
 	)

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest"
 
 import {
+	availableDocumentCategories,
 	availableDocumentQuoteWindowOpen,
+	availableDocumentUploadedAt,
 	countAvailableDocumentCategories,
 	isEnpAvailableDocumentsRole,
 	isUnclaimedOpenPoolRequest,
@@ -50,14 +52,53 @@ describe("toAvailableDocumentRows", () => {
 		const [row] = toAvailableDocumentRows([request()], "enp-1", NOW)
 		expect(row).toMatchObject({
 			reviewRequestId: "review-1",
-			documentName: "deed.pdf",
-			category: "deed",
-			otherName: null,
-			uploadedAt: "2026-10-31T07:05:00.000Z",
 			offersOpenUntil: null,
 			clientId: "client-1",
+			documents: [
+				{
+					documentKey: "file-1",
+					documentName: "deed.pdf",
+					category: "deed",
+					otherName: null,
+					uploadedAt: "2026-10-31T07:05:00.000Z",
+				},
+			],
 		})
 		expect(row).not.toHaveProperty("fileObjectId")
+		expect(row?.documents[0]).not.toHaveProperty("fileObjectId")
+	})
+
+	it("keeps multiple files from one upload on a single row", () => {
+		const [row] = toAvailableDocumentRows(
+			[
+				request({
+					files: [
+						{
+							documentKey: "aff",
+							displayName: "affidavit.pdf",
+							phDocumentType: "affidavit",
+							createdAt: "2026-10-31T07:05:00.000Z",
+						},
+						{
+							documentKey: "poa",
+							displayName: "notarials-spa.pdf",
+							phDocumentType: "power_of_attorney",
+							createdAt: "2026-10-31T07:05:00.000Z",
+						},
+					],
+				}),
+			],
+			"enp-1",
+			NOW
+		)
+		expect(row?.reviewRequestId).toBe("review-1")
+		expect(row?.documents).toHaveLength(2)
+		expect(row?.documents.map(document => document.category)).toEqual([
+			"affidavit",
+			"power_of_attorney",
+		])
+		expect(availableDocumentCategories(row!)).toEqual(["affidavit", "power_of_attorney"])
+		expect(availableDocumentUploadedAt(row!)).toBe("2026-10-31T07:05:00.000Z")
 	})
 
 	it("shows Other with the client's free-text name", () => {
@@ -77,9 +118,9 @@ describe("toAvailableDocumentRows", () => {
 			"enp-1",
 			NOW
 		)
-		expect(row?.category).toBe("other")
-		expect(row?.otherName).toBe("Barangay clearance")
-		expect(row?.documentName).toBe("clearance.pdf")
+		expect(row?.documents[0]?.category).toBe("other")
+		expect(row?.documents[0]?.otherName).toBe("Barangay clearance")
+		expect(row?.documents[0]?.documentName).toBe("clearance.pdf")
 	})
 
 	it("groups a null legacy type under Other and keeps its original name", () => {
@@ -99,8 +140,8 @@ describe("toAvailableDocumentRows", () => {
 			"enp-1",
 			NOW
 		)
-		expect(row?.category).toBe("other")
-		expect(row?.otherName).toBe("Barangay clearance")
+		expect(row?.documents[0]?.category).toBe("other")
+		expect(row?.documents[0]?.otherName).toBe("Barangay clearance")
 	})
 
 	it("drops a request once it is claimed", () => {
@@ -174,6 +215,38 @@ describe("available document category filter", () => {
 
 		const deeds = rows.filter(row => matchesAvailableDocumentCategory(row, "deed"))
 		expect(deeds).toHaveLength(counts.deed)
-		expect(deeds.every(row => row.category === "deed")).toBe(true)
+		expect(deeds.every(row => row.documents.some(document => document.category === "deed"))).toBe(
+			true
+		)
+	})
+
+	it("counts a multi-type upload once in All and once per matching category", () => {
+		const rows = toAvailableDocumentRows(
+			[
+				request({
+					files: [
+						{
+							documentKey: "aff",
+							displayName: "affidavit.pdf",
+							phDocumentType: "affidavit",
+						},
+						{
+							documentKey: "poa",
+							displayName: "poa.pdf",
+							phDocumentType: "power_of_attorney",
+						},
+					],
+				}),
+			],
+			"enp-1",
+			NOW
+		)
+		const counts = countAvailableDocumentCategories(rows)
+		expect(counts.all).toBe(1)
+		expect(counts.affidavit).toBe(1)
+		expect(counts.power_of_attorney).toBe(1)
+		expect(matchesAvailableDocumentCategory(rows[0]!, "affidavit")).toBe(true)
+		expect(matchesAvailableDocumentCategory(rows[0]!, "power_of_attorney")).toBe(true)
+		expect(matchesAvailableDocumentCategory(rows[0]!, "deed")).toBe(false)
 	})
 })

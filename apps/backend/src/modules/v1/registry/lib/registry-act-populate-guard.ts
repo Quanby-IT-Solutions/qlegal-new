@@ -9,6 +9,9 @@
 /** Must match `AWAITING_NOTARIZATION_REASON` in reserve-enb-on-quote-paid.ts */
 const AWAITING_NOTARIZATION_REASON = "Awaiting notarization session"
 
+/** Must match `SESSION_ENDED_WITHOUT_NOTARIZATION_REASON` in reserve-enb-on-quote-paid.ts */
+const SESSION_ENDED_WITHOUT_NOTARIZATION_REASON = "Session ended without notarization"
+
 export const MID_SESSION_INCOMPLETE_REASON = "Awaiting end of notarization session"
 
 type PopulateCheckRow = {
@@ -29,9 +32,11 @@ function hasRealPartyName(parties: unknown): boolean {
 /** True when meeting-end / signature sync must still write parties and/or completion. */
 export function registryActNeedsMeetingPopulate(row: PopulateCheckRow): boolean {
 	if (row.completionStatus === "void") return false
+	const reason = row.incompleteReason?.trim() ?? ""
+	/** Terminal unfinished-end reason — do not keep asking populate to finalize. */
+	if (reason === SESSION_ENDED_WITHOUT_NOTARIZATION_REASON) return false
 	if (!hasRealPartyName(row.parties)) return true
 	if (row.completionStatus === "completed") return false
-	const reason = row.incompleteReason?.trim() ?? ""
 	return (
 		row.completionStatus === "incomplete" &&
 		(reason === AWAITING_NOTARIZATION_REASON ||

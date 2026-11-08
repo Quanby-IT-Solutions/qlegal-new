@@ -22,7 +22,7 @@ export default async function AvailableDocumentsPage() {
 			<PageHeader
 				title="Available Documents"
 				titleClassName="text-3xl font-bold"
-				description="Client uploads in the open pool, grouped by document type. Approve one to claim it and send a quote."
+				description="Client uploads in the open pool, grouped by document type. Multi-file uploads appear as one item — approve to claim the upload and send a quote."
 			/>
 			<Suspense fallback={<AvailableDocumentsSkeleton />}>
 				<AvailableDocumentsContent />

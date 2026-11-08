@@ -31,6 +31,22 @@ export function availableDocumentTypeLabel(row: {
 	return CATEGORY_SHORT_LABELS[row.category]
 }
 
+/** Title / tooltip for every document type on a grouped upload row. */
+export function availableDocumentTypesTitle(
+	documents: readonly { category: PhNotarialDocumentType; otherName: string | null }[]
+): string {
+	return documents.map(document => availableDocumentTypeLabel(document)).join(", ")
+}
+
+/** QChat context for a single-file or multi-file upload. */
+export function availableDocumentChatLabel(
+	documents: readonly { documentName: string }[]
+): string | undefined {
+	if (documents.length === 0) return undefined
+	if (documents.length === 1) return documents[0]?.documentName
+	return `${documents.length} documents`
+}
+
 export function availableDocumentsHref(reviewRequestId?: string | null): string {
 	const id = reviewRequestId?.trim()
 	if (!id) return AVAILABLE_DOCUMENTS_PATH
