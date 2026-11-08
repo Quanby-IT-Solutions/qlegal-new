@@ -1,5 +1,8 @@
 import type { Appointment, DocumentReviewRequest } from "@repo/contracts"
 
+import { isClientEndedAppointmentComplete } from "@/features/notary-directory/lib/client-transaction-rows"
+import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-badge"
+
 /**
  * SE-3/SE-4: the single status → guidance map owned by `session-flow` (DOMAIN-MODEL
  * §5). Every ENP- and client-facing screen renders its next action through this map
@@ -281,12 +284,27 @@ const CLIENT_APPOINTMENT_GUIDANCE: Record<
 		instruction: "Your session is live. Join it from this page.",
 		waitingOnOthers: false,
 	}),
-	ended: () => ({
-		action: null,
-		instruction:
-			"The session has ended. Your notarized document is being prepared and will appear here.",
-		waitingOnOthers: true,
-	}),
+	ended: appointment => {
+		if (
+			isClientEndedAppointmentComplete(appointment, {
+				notarizationComplete: appointment.notarizationComplete,
+			})
+		) {
+			return {
+				action: null,
+				instruction: isConsultationOnlyPurpose(appointment.appointmentPurpose)
+					? "Your consultation is complete. No further action is needed."
+					: "Your session is complete. Your documents are available below.",
+				waitingOnOthers: false,
+			}
+		}
+		return {
+			action: null,
+			instruction:
+				"The session has ended. Your notarized document is being prepared and will appear here.",
+			waitingOnOthers: true,
+		}
+	},
 	declined: appointment => closedWithReason("This booking was declined", appointment.declineReason),
 	cancelled: appointment =>
 		closedWithReason("This booking was cancelled", appointment.declineReason),
@@ -296,7 +314,13 @@ export function clientReviewNextStep(request: ClientReviewGuidanceInput): NextSt
 	return CLIENT_REVIEW_GUIDANCE[request.status](request)
 }
 
-type ClientAppointmentGuidanceInput = Pick<Appointment, "declineReason" | "hybridClientLinkSentAt">
+type ClientAppointmentGuidanceInput = Pick<
+	Appointment,
+	"declineReason" | "hybridClientLinkSentAt" | "appointmentPurpose" | "enbSigningStatus"
+> & {
+	/** Linked document-review upload finished notarization (same signal as the transactions list). */
+	notarizationComplete?: boolean | null
+}
 
 export function clientAppointmentNextStep(
 	status: Appointment["status"],

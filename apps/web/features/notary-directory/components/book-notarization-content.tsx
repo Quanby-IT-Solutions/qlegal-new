@@ -123,6 +123,16 @@ export function BookNotarizationContent() {
 
 	const [detailsTarget, setDetailsTarget] = React.useState<Appointment | null>(null)
 	const uploadIdByAppointment = uploadIdsByAppointment(uploads)
+	const notarizationCompleteByAppointment = React.useMemo(() => {
+		const map = new Map<string, boolean>()
+		for (const upload of uploads) {
+			const linkedId = upload.approvedAppointmentId?.trim()
+			if (linkedId && upload.notarizationComplete === true && !map.has(linkedId)) {
+				map.set(linkedId, true)
+			}
+		}
+		return map
+	}, [uploads])
 
 	function viewDetails(appointment: Appointment) {
 		const destination = transactionViewDetailsDestination(appointment, uploadIdByAppointment)
@@ -132,6 +142,10 @@ export function BookNotarizationContent() {
 		}
 		setDetailsTarget(appointment)
 	}
+
+	const detailsNotarizationComplete = detailsTarget
+		? (notarizationCompleteByAppointment.get(detailsTarget.id) ?? null)
+		: null
 
 	function navigate(next: {
 		service?: TransactionService
@@ -165,6 +179,7 @@ export function BookNotarizationContent() {
 					appointment={detailsTarget}
 					onOpenChange={open => !open && setDetailsTarget(null)}
 					viewerIsClient={Boolean(profile?.id && detailsTarget?.clientId === profile.id)}
+					notarizationComplete={detailsNotarizationComplete}
 				/>
 			</>
 		)
@@ -345,6 +360,7 @@ export function BookNotarizationContent() {
 				appointment={detailsTarget}
 				onOpenChange={open => !open && setDetailsTarget(null)}
 				viewerIsClient={Boolean(profile?.id && detailsTarget?.clientId === profile.id)}
+				notarizationComplete={detailsNotarizationComplete}
 			/>
 
 			{!isEnp ? <RenPrincipalSessionDemo /> : null}

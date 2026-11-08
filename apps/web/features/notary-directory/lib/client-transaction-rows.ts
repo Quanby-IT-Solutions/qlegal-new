@@ -106,6 +106,19 @@ export function clientTransactionTypeLabel(
 }
 
 /**
+ * Whether an `ended` booking is finished work from the client's point of view.
+ * Shared by the transactions list and the details next-step banner so they cannot drift.
+ */
+export function isClientEndedAppointmentComplete(
+	appointment: Pick<Appointment, "appointmentPurpose" | "enbSigningStatus">,
+	opts?: { notarizationComplete?: boolean | null }
+): boolean {
+	if (isConsultationOnlyPurpose(appointment.appointmentPurpose)) return true
+	if (opts?.notarizationComplete === true) return true
+	return appointment.enbSigningStatus === "completed"
+}
+
+/**
  * Client-facing status for an appointment row.
  *
  * `ended` alone is not "Completed" — that label is reserved for finished work
@@ -123,10 +136,7 @@ export function clientStatusFromAppointment(
 		case "in_session":
 			return "in_session"
 		case "ended":
-			if (isConsultationOnlyPurpose(appointment.appointmentPurpose)) return "completed"
-			if (opts?.notarizationComplete === true) return "completed"
-			if (appointment.enbSigningStatus === "completed") return "completed"
-			return "incomplete"
+			return isClientEndedAppointmentComplete(appointment, opts) ? "completed" : "incomplete"
 		case "cancelled":
 		case "declined":
 			return "cancelled"
