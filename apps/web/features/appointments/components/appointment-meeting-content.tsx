@@ -76,6 +76,8 @@ import {
 	useApplyEnpNoShowMutation,
 	useAppointmentQuery,
 	useAppointmentStatusMutation,
+	useCancelAppointmentMutation,
+	useClientCancelPreviewQuery,
 	useIssueJoinTokenMutation,
 } from "@/features/appointments/api/appointments.hooks"
 import { useRecordAppointmentIenAttestationMutation } from "@/features/appointments/api/ien-attestation.hooks"
@@ -107,6 +109,7 @@ import { guestJoinFailureOutcome } from "@/features/appointments/lib/guest-join-
 import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
 import { enbSignActionLabel } from "@/features/appointments/lib/labels"
 import { canEnpRescheduleRenAppointment } from "@/features/appointments/lib/can-enp-reschedule-ren"
+import { canCancelRenInSessionAppointment } from "@/features/appointments/lib/ren-in-session-cancel"
 import { QUEUED_ENP_ADMISSION_BANNER } from "@/features/appointments/lib/queued-admission-copy"
 import { useRenMeetingTabCoordinator } from "@/features/appointments/lib/ren-meeting-tab-coordinator"
 import {
@@ -150,6 +153,7 @@ import {
 	renExtensionControls,
 	resolveExtensionDisplayUnit,
 } from "../lib/meeting-extension-copy"
+import { CancelAppointmentDialog } from "./cancel-appointment-dialog"
 import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
 import { RenRescheduleDialog } from "./ren-reschedule-dialog"
 import { ClientJoinPresenceWatcher } from "./meeting/client-join-presence-watcher"
@@ -322,6 +326,7 @@ export function AppointmentMeetingContent({
 	const [clientNoShowConfirmOpen, setClientNoShowConfirmOpen] = React.useState(false)
 	const [enpNoShowPromptOpen, setEnpNoShowPromptOpen] = React.useState(false)
 	const [enpNoShowConfirmOpen, setEnpNoShowConfirmOpen] = React.useState(false)
+	const [renInSessionCancelOpen, setRenInSessionCancelOpen] = React.useState(false)
 	const [keepWaitingAfterNoShow, setKeepWaitingAfterNoShow] = React.useState(() =>
 		readNoShowKeepWaiting(appointmentId)
 	)
@@ -608,6 +613,15 @@ export function AppointmentMeetingContent({
 		apt?.status === "in_session"
 	const showEnpNoShowCancelButton =
 		isClient && !enpHasJoinedRoom && keepWaitingAfterEnpNoShow && apt?.status === "in_session"
+	const showRenInSessionCancelButton =
+		!isGuestParticipant &&
+		(isEnp || isClient) &&
+		canCancelRenInSessionAppointment(apt)
+	const cancelAppointment = useCancelAppointmentMutation()
+	const renInSessionCancelPreviewQ = useClientCancelPreviewQuery(
+		appointmentId,
+		Boolean(showRenInSessionCancelButton && isClient && renInSessionCancelOpen)
+	)
 
 	React.useEffect(() => {
 		if (
@@ -1354,6 +1368,27 @@ export function AppointmentMeetingContent({
 			return
 		}
 		leave()
+	}
+
+	async function onConfirmRenInSessionCancel(payloadReason: {
+		reason: string
+		reasonCode: string
+	}) {
+		try {
+			await cancelAppointment.mutateAsync({
+				id: appointmentId,
+				reason: payloadReason.reason,
+				reasonCode: payloadReason.reasonCode,
+			})
+			toast.success("Session cancelled")
+			setRenInSessionCancelOpen(false)
+			const roomId = payload?.sessionRoomId
+			if (roomId) leaveSessionRoom(roomId)
+			clearJoinPayload(appointmentId)
+			router.replace(appointmentsHomeHref)
+		} catch (error) {
+			toast.error(getOrpcMutationErrorMessage(error, "Could not cancel session"))
+		}
 	}
 
 	function onDisconnected() {
@@ -2158,6 +2193,17 @@ export function AppointmentMeetingContent({
 								Cancel appointment
 							</Button>
 						) : null}
+						{showRenInSessionCancelButton ? (
+							<Button
+								variant="destructive"
+								size="sm"
+								className="min-w-0 flex-1"
+								disabled={cancelAppointment.isPending}
+								onClick={() => setRenInSessionCancelOpen(true)}
+							>
+								Cancel session
+							</Button>
+						) : null}
 						<Button
 							variant="outline"
 							size="sm"
@@ -2332,6 +2378,17 @@ export function AppointmentMeetingContent({
 								title="Cancel this appointment as a notary no-show"
 							>
 								Cancel appointment
+							</Button>
+						) : null}
+						{showRenInSessionCancelButton ? (
+							<Button
+								variant="destructive"
+								size="sm"
+								disabled={cancelAppointment.isPending}
+								onClick={() => setRenInSessionCancelOpen(true)}
+								title="Cancel this live session with a remarked reason"
+							>
+								Cancel session
 							</Button>
 						) : null}
 						<Button
@@ -3079,6 +3136,23 @@ export function AppointmentMeetingContent({
 						</AlertDialogFooter>
 					</AlertDialogContent>
 				</AlertDialog>
+			) : null}
+
+			{showRenInSessionCancelButton ? (
+				<CancelAppointmentDialog
+					open={renInSessionCancelOpen}
+					onOpenChange={setRenInSessionCancelOpen}
+					appointmentTitle={apt?.title}
+					actor={isEnp ? "enp" : "client"}
+					inSessionRen
+					isPending={
+						cancelAppointment.isPending ||
+						(isClient && renInSessionCancelPreviewQ.isLoading)
+					}
+					creditToTokenPhp={renInSessionCancelPreviewQ.data?.creditToTokenPhp ?? 0}
+					creditToTokenTokens={renInSessionCancelPreviewQ.data?.creditToTokenTokens ?? 0}
+					onConfirm={onConfirmRenInSessionCancel}
+				/>
 			) : null}
 
 			{isClient ? (

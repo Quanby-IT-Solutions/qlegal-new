@@ -103,6 +103,19 @@ describe("appointment lifecycle notifications", () => {
 		expect(vars.reason).toBe("Notary unavailable")
 		expect(vars.scheduledAt).toBe("2026-10-20T06:30:00.000Z")
 		expect(vars.appointmentUrl).toBe("https://app.test/appointments/appt-1")
+		expect(vars.appointmentPurpose).toBe("notarization")
+	})
+
+	it("marks consultation cancellations so the email copy can name the booking", async () => {
+		mockRecipients([{ email: "client@outlook.com" }])
+
+		await notify(appointmentRow({ appointmentPurpose: "consultation" }), "appointment_cancelled", {
+			reason: "Lawyer unavailable",
+		})
+
+		const vars = sendTransactional.mock.calls[0][2] as Record<string, string>
+		expect(vars.appointmentPurpose).toBe("consultation")
+		expect(vars.reason).toBe("Lawyer unavailable")
 	})
 
 	it("skips recipients with no email instead of throwing", async () => {

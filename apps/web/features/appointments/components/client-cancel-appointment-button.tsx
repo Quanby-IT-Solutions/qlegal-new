@@ -17,6 +17,7 @@ import {
 	useClientCancelPreviewQuery,
 } from "../api/appointments.hooks"
 import { canClientCancelAppointment } from "../lib/can-client-cancel-appointment"
+import { canCancelRenInSessionAppointment } from "../lib/ren-in-session-cancel"
 import { CancelAppointmentDialog } from "./cancel-appointment-dialog"
 
 export function ClientCancelAppointmentButton({
@@ -33,9 +34,10 @@ export function ClientCancelAppointmentButton({
 	const cancel = useCancelAppointmentMutation()
 	const previewQuery = useClientCancelPreviewQuery(appointment.id, open)
 
-	if (!canClientCancelAppointment(appointment.status)) return null
+	if (!canClientCancelAppointment(appointment.status, appointment.sessionMode)) return null
 
 	const preview = previewQuery.data
+	const inSessionRen = canCancelRenInSessionAppointment(appointment)
 
 	async function handleConfirm(payload: { reason: string; reasonCode: string }) {
 		try {
@@ -44,7 +46,7 @@ export function ClientCancelAppointmentButton({
 				reason: payload.reason,
 				reasonCode: payload.reasonCode,
 			})
-			toast.success("Appointment cancelled")
+			toast.success(inSessionRen ? "Session cancelled" : "Appointment cancelled")
 			setOpen(false)
 			onCancelled?.()
 		} catch (err) {
@@ -68,13 +70,14 @@ export function ClientCancelAppointmentButton({
 				{appearance === "row" ? (
 					<HugeiconsIcon icon={Cancel01Icon} className="size-4" aria-hidden />
 				) : null}
-				Cancel
+				{inSessionRen ? "Cancel session" : "Cancel"}
 			</Button>
 			<CancelAppointmentDialog
 				open={open}
 				onOpenChange={setOpen}
 				appointmentTitle={appointment.title}
 				actor="client"
+				inSessionRen={inSessionRen}
 				isPending={cancel.isPending || previewQuery.isLoading}
 				isFirstFreeCancellation={preview?.isFirstFreeCancellation ?? true}
 				cancellationFeePhp={preview?.cancellationFeePhp ?? 0}
