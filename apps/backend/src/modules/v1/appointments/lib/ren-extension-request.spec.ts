@@ -276,12 +276,19 @@ describe("unfinished document Extend or End", () => {
 		expect(list).toContain("isNull(sessionRooms.extensionRequestedAt)")
 		expect(list).toContain("meetingExtensionRequests.status")
 		expect(list).toContain('"pending"')
+		expect(list).toContain('enbSigningStatus === "completed"')
+		expect(list).toContain('"consultation"')
 		const end = appointments.slice(
 			appointments.indexOf("async endMeetingAtTimeLimit"),
 			appointments.indexOf("Finished remote sessions")
 		)
 		expect(end).toContain(
 			"if (pendingDecision && !(await this.sessionDocumentsNotarized(appointmentId))) return"
+		)
+		expect(end).toContain("assertReadyToEndSession")
+		expect(end).toContain('"consultation"')
+		expect(end).toMatch(
+			/isConsultation[\s\S]*assertReadyToEndSession\(appointmentId\)/
 		)
 
 		const sessions = readFileSync(join(__dirname, "../../sessions/sessions.service.ts"), "utf8")

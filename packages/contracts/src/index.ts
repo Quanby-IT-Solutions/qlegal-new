@@ -1180,7 +1180,9 @@ export {
 	documentReviewQuoteSendExpiresAt,
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export {
+	availableDocumentCategories,
 	availableDocumentQuoteWindowOpen,
+	availableDocumentUploadedAt,
 	countAvailableDocumentCategories,
 	isEnpAvailableDocumentsRole,
 	isUnclaimedOpenPoolRequest,
@@ -1190,6 +1192,7 @@ export {
 export type {
 	AvailableDocument,
 	AvailableDocumentCategoryFilter,
+	AvailableDocumentFile,
 	AvailableDocumentSourceRequest,
 } from "./modules/v1/document-review-requests/available-documents.js"
 export { DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"

@@ -1152,10 +1152,10 @@ export function PrincipalUploadDocumentForm({
 											id="autofill-all-documents-help"
 											className="text-muted-foreground text-xs leading-relaxed"
 										>
-											Copies the current document type, name, notarial act, and purpose from the
-											first document onto the others once. Files added while this stays checked
-											start from that first document at that time. Signers and each Copy Request
-											form stay on their own file.
+											Automatically copies the document type, name, notarial act, and purpose from
+											the first document to all other documents. Any files added while this option
+											is enabled will use the same details. Signer information and Copy Request
+											forms must be completed separately for each document.
 										</p>
 									</div>
 								</div>

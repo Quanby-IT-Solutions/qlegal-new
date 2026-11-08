@@ -169,6 +169,7 @@ import {
 } from "./lib/registry-act-populate-guard"
 import {
 	AWAITING_NOTARIZATION_REASON,
+	SESSION_ENDED_WITHOUT_NOTARIZATION_REASON,
 	loadNotarizationDocsForAppointment,
 } from "./lib/reserve-enb-on-quote-paid"
 import { resolveNotarizationLocationsForAppointments } from "./lib/resolve-notarization-location.js"
@@ -4998,6 +4999,58 @@ export class RegistryService {
 			})
 			.returning({ id: registryActs.id })
 		if (row) this.scheduleEnbBackup(row.id)
+	}
+
+	/**
+	 * After a notarization meeting ends without notarizing, rewrite reserved / mid-session
+	 * placeholder ENB rows so the book does not keep saying the session is still pending.
+	 * Does not create new acts, complete acts, or overwrite real notarized / void rows.
+	 */
+	async recordEndedWithoutNotarizationAct(args: {
+		enpUserId: string
+		appointmentId: string
+	}): Promise<void> {
+		const reason = SESSION_ENDED_WITHOUT_NOTARIZATION_REASON
+		const now = new Date()
+		const existing = await db
+			.select()
+			.from(registryActs)
+			.where(
+				and(
+					eq(registryActs.enpUserId, args.enpUserId),
+					eq(registryActs.appointmentId, args.appointmentId)
+				)
+			)
+
+		const placeholderReasons = new Set([
+			MID_SESSION_INCOMPLETE_REASON,
+			AWAITING_NOTARIZATION_REASON,
+		])
+
+		for (const row of existing) {
+			if (row.completionStatus === "void") continue
+			if (isRealNotarizedAct(row)) continue
+
+			const current = row.incompleteReason?.trim() ?? ""
+			const shouldRewrite =
+				row.completionStatus === "incomplete" &&
+				(current.length === 0 ||
+					placeholderReasons.has(current) ||
+					isUnresolvedDoconchainStampAct(row))
+
+			if (!shouldRewrite) continue
+			if (current === reason) continue
+
+			await db
+				.update(registryActs)
+				.set({
+					completionStatus: "incomplete",
+					incompleteReason: reason,
+					updatedAt: now,
+				})
+				.where(eq(registryActs.id, row.id))
+			this.scheduleEnbBackup(row.id)
+		}
 	}
 
 	async voidAct(enpUserId: string, actId: string, reason: string): Promise<RegistryAct> {

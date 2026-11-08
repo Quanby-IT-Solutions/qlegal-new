@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest"
 
 import {
+	availableDocumentChatLabel,
 	availableDocumentsHref,
 	availableDocumentTypeLabel,
+	availableDocumentTypesTitle,
 	enpShouldLeaveOpenPoolDetail,
 } from "./available-documents-route"
 
@@ -24,5 +26,18 @@ describe("available documents routes", () => {
 			"Other · Barangay clearance"
 		)
 		expect(availableDocumentTypeLabel({ category: "deed", otherName: null })).toBe("Deed")
+	})
+
+	it("joins type labels and chat labels for multi-file uploads", () => {
+		expect(
+			availableDocumentTypesTitle([
+				{ category: "affidavit", otherName: null },
+				{ category: "power_of_attorney", otherName: null },
+			])
+		).toBe("Affidavit, Power of Attorney")
+		expect(availableDocumentChatLabel([{ documentName: "deed.pdf" }])).toBe("deed.pdf")
+		expect(
+			availableDocumentChatLabel([{ documentName: "a.pdf" }, { documentName: "b.pdf" }])
+		).toBe("2 documents")
 	})
 })
