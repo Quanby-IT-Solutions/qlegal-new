@@ -1181,6 +1181,12 @@ export class DocumentReviewRequestsService {
 		const clientPhoneE164 = resolveClientUploadPhone(await this.loadClientUploadPhone(ctx))
 
 		const targetEnpId = input.enpId?.trim() || null
+		const companyRetainerName = input.companyRetainerName?.trim() || null
+		if (companyRetainerName && !targetEnpId) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "A company retainer name is only allowed when sending to a specific notary.",
+			})
+		}
 		if (targetEnpId && targetEnpId === ctx.userId) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "You cannot send a document to yourself. Choose another notary.",
@@ -1348,6 +1354,7 @@ export class DocumentReviewRequestsService {
 					workspaceSubOrgId: ctx.activeSubOrgId ?? null,
 					title: input.title.trim(),
 					note: input.note?.trim() || null,
+					companyRetainerName,
 					notarizationType: input.notarizationType ?? null,
 					sessionMode: input.sessionMode,
 					clientAppearanceMode: resolveClientAppearanceModeForSession({
@@ -8256,6 +8263,7 @@ export class DocumentReviewRequestsService {
 					: null,
 				title: row.title,
 				note: row.note,
+				companyRetainerName: row.companyRetainerName ?? null,
 				notarizationType: row.notarizationType,
 				sessionMode: row.sessionMode,
 				signingMode: row.signingMode,

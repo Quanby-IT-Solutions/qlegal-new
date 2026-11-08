@@ -336,6 +336,32 @@ describe("DocumentReviewDetailPageContent", () => {
 		expect(screen.getByText("+639171234567")).toBeVisible()
 	})
 
+	it("shows the client-noted company retainer to the ENP", () => {
+		profileData = { id: "enp_123", role: "enp" }
+		requestData = {
+			...requestFixture,
+			enpId: "enp_123",
+			companyRetainerName: "Acme Holdings",
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByText(/Client noted company retainer:/)).toBeVisible()
+		expect(screen.getByText("Acme Holdings")).toBeVisible()
+	})
+
+	it("hides the company retainer hint from the client", () => {
+		profileData = { id: "client_123", role: "user" }
+		requestData = {
+			...requestFixture,
+			companyRetainerName: "Acme Holdings",
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.queryByText(/Client noted company retainer:/)).not.toBeInTheDocument()
+	})
+
 	it("keeps Open IEN session disabled until View Details (eDST) is saved", () => {
 		edstGate.documentReviewRequest = true
 		profileData = { id: "enp_123", role: "enp" }
