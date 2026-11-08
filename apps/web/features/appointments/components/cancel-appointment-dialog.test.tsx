@@ -104,4 +104,21 @@ describe("CancelAppointmentDialog", () => {
 		expect(screen.getByRole("button", { name: "Go Back" })).toBeDisabled()
 		expect(onConfirm).not.toHaveBeenCalled()
 	})
+
+	it("shows non-refundable fee notice for live REN cancel", () => {
+		render(
+			<CancelAppointmentDialog
+				open
+				onOpenChange={() => {}}
+				actor="client"
+				inSessionRen
+				onConfirm={() => {}}
+			/>
+		)
+		expect(screen.getByRole("heading", { name: "Cancel ongoing session" })).toBeVisible()
+		expect(
+			screen.getByText(/Platform fees are not refundable when an ongoing session is cancelled/i)
+		).toBeVisible()
+		expect(screen.getByText(/schedule or reschedule a new session with your ENP/i)).toBeVisible()
+	})
 })

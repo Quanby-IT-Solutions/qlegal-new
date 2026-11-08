@@ -9,6 +9,7 @@ import { Button } from "@/core/components/ui/button"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 
 import { useCancelAppointmentMutation } from "../api/appointments.hooks"
+import { canCancelRenInSessionAppointment } from "../lib/ren-in-session-cancel"
 import { CancelAppointmentDialog } from "./cancel-appointment-dialog"
 
 const ENP_CANCELLABLE_STATUSES: Appointment["status"][] = [
@@ -30,6 +31,8 @@ export function EnpCancelAppointmentButton({
 
 	if (!ENP_CANCELLABLE_STATUSES.includes(appointment.status)) return null
 
+	const inSessionRen = canCancelRenInSessionAppointment(appointment)
+
 	async function handleConfirm(payload: { reason: string; reasonCode: string }) {
 		try {
 			await cancel.mutateAsync({
@@ -37,7 +40,7 @@ export function EnpCancelAppointmentButton({
 				reason: payload.reason,
 				reasonCode: payload.reasonCode,
 			})
-			toast.success("Appointment cancelled")
+			toast.success(inSessionRen ? "Session cancelled" : "Appointment cancelled")
 			setOpen(false)
 			onCancelled?.()
 		} catch (error) {
@@ -54,13 +57,14 @@ export function EnpCancelAppointmentButton({
 				onClick={() => setOpen(true)}
 				disabled={cancel.isPending}
 			>
-				Cancel
+				{inSessionRen ? "Cancel session" : "Cancel"}
 			</Button>
 			<CancelAppointmentDialog
 				open={open}
 				onOpenChange={setOpen}
 				appointmentTitle={`${appointment.clientName} · ${appointment.title}`}
 				actor="enp"
+				inSessionRen={inSessionRen}
 				isPending={cancel.isPending}
 				onConfirm={handleConfirm}
 			/>

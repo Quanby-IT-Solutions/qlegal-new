@@ -203,6 +203,17 @@ describe("appointment lifecycle and void emails", () => {
 			reason: "Client requested a different date",
 		})
 		expect(cancelled.text).toContain("Reason given: Client requested a different date")
+		expect(cancelled.text).toContain("notarization appointment is no longer scheduled")
+
+		const consultationCancelled = renderTransactionalEmail("appointment_cancelled", {
+			...VARS,
+			appointmentPurpose: "consultation",
+			reason: "Lawyer schedule conflict",
+		})
+		expect(consultationCancelled.subject).toBe("Your consultation was cancelled")
+		expect(consultationCancelled.text).toContain("consultation booking is no longer scheduled")
+		expect(consultationCancelled.text).toContain("Reason given: Lawyer schedule conflict")
+		expect(consultationCancelled.text).toContain("View consultation")
 
 		// A confirmation has no reason to show, even if one is passed through.
 		const confirmed = renderTransactionalEmail("appointment_confirmed", {
