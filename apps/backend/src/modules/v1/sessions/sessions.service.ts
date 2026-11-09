@@ -8,6 +8,7 @@ import {
 	canAccessRenSessionRecording,
 	DEFAULT_CONSULTATION_DURATION_MINUTES,
 	nonEnpSessionSignerSlots,
+	REN_DEFAULT_DURATION_MINUTES,
 	sessionUsesVideoMeeting,
 	shouldAutoStartRenRoomRecording,
 	signerUsesIenSigningPath,
@@ -55,7 +56,6 @@ import {
 	guestMeetingTimeBlockPayload,
 	meetingTimeRecipientIds,
 } from "@/modules/v1/appointments/lib/ren-extension-request"
-import { REN_MEETING_BLOCK_MS } from "@/modules/v1/appointments/lib/ren-meeting-extension"
 import { formatIenScheduleLabel } from "@/modules/v1/appointments/lib/reschedule-ien-signer-slots"
 import { isGuestIdentityVerified } from "@/modules/v1/sessions/lib/guest-identity-verified"
 import { computeGuestInviteExpiresAt } from "@/modules/v1/sessions/lib/guest-invite-expiry"
@@ -1513,7 +1513,12 @@ export class SessionsService {
 							? roomMeta.durationMinutes
 							: DEFAULT_CONSULTATION_DURATION_MINUTES
 					) * 60_000
-				: REN_MEETING_BLOCK_MS
+				: Math.max(
+						1,
+						roomMeta.durationMinutes && roomMeta.durationMinutes > 0
+							? roomMeta.durationMinutes
+							: REN_DEFAULT_DURATION_MINUTES
+					) * 60_000
 			const computed = new Date(roomMeta.startedAt.getTime() + firstBlockMs)
 			await db
 				.update(sessionRooms)
