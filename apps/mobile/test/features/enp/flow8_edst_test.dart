@@ -215,4 +215,15 @@ void main() {
       expect(find.text('Enter the eDST ATC code.'), findsNothing);
     },
   );
+
+  testWidgets('MQA13-ATC the stamp fields are not flush against each other', (
+    WidgetTester tester,
+  ) async {
+    await mount(tester, act: 'acknowledgment');
+    await tester.ensureVisible(find.byKey(atc));
+    await tester.pumpAndSettle();
+    final Rect a = tester.getRect(find.byKey(amount));
+    final Rect b = tester.getRect(find.byKey(atc));
+    expect(b.top - a.bottom, greaterThanOrEqualTo(8));
+  });
 }

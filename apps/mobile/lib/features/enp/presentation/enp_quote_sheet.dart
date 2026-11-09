@@ -966,6 +966,8 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                 ? null
                 : context.l10n.enpQuoteEdstAmountNeeded,
           ),
+          // Apart, so two boxes do not read as one (MQA-13, 11/3: flush at 375x667).
+          const SizedBox(height: AppSpacing.sm),
           TextFormField(
             key: ValueKey('enp-quote-edst-atc-${line.file['fileObjectId']}'),
             controller: line.edstAtc,
