@@ -365,6 +365,95 @@ function detailsRawEqual(
 	)
 }
 
+/** True when the card still shows the same blanks as a never-edited details form. */
+export function isUntouchedNotarizationDetails(value: NotarizationDocumentDetails): boolean {
+	return detailsRawEqual(value, createInitialNotarizationDocumentDetails())
+}
+
+/**
+ * Merge first-document eligible fields into a destination while autofill stays on.
+ * Untouched destinations — or ones still mirroring `lastMirroredSource` — get a
+ * full eligible copy so check-then-fill can progress field by field. Other
+ * destinations only receive empty string fields.
+ */
+export function mergeAutofillIntoDestination(
+	source: NotarizationDocumentDetails,
+	dest: NotarizationDocumentDetails,
+	lastMirroredSource?: NotarizationDocumentDetails | null
+): NotarizationDocumentDetails {
+	if (
+		isUntouchedNotarizationDetails(dest) ||
+		(lastMirroredSource != null && detailsRawEqual(dest, lastMirroredSource))
+	) {
+		return copyEligibleNotarizationDetails(source)
+	}
+	const next = copyEligibleNotarizationDetails(dest)
+	let changed = false
+	for (const field of NOTARIZATION_AUTOFILL_FIELDS) {
+		if (field === "notarizationType") continue
+		if (!eligibleFieldIsEmpty(field, dest) || eligibleFieldIsEmpty(field, source)) continue
+		next[field] = source[field]
+		changed = true
+	}
+	return changed ? next : dest
+}
+
+export interface PropagateAutofillDetailsResult {
+	detailsByFile: Record<string, NotarizationDocumentDetails>
+	lastMirroredSource: NotarizationDocumentDetails | null
+}
+
+/**
+ * While autofill is enabled, keep live (unpinned) destinations aligned with the
+ * first document as it is filled. Pinned ids already received a committed one-shot
+ * snapshot and are left alone so later source edits stay independent.
+ */
+export function propagateAutofillDetailsWhileEnabled(input: {
+	autofillEnabled: boolean
+	documents: readonly NotarizationAutofillDocument[]
+	detailsByFile: Record<string, NotarizationDocumentDetails>
+	pinnedIds?: ReadonlySet<string>
+	lastMirroredSource?: NotarizationDocumentDetails | null
+}): PropagateAutofillDetailsResult {
+	const lastMirroredSource = input.lastMirroredSource ?? null
+	if (!input.autofillEnabled || input.documents.length < 2) {
+		return { detailsByFile: input.detailsByFile, lastMirroredSource }
+	}
+	const sourceDocument = input.documents[0]
+	if (!sourceDocument) {
+		return { detailsByFile: input.detailsByFile, lastMirroredSource }
+	}
+	const sourceId = sourceDocument.fileObjectId
+	const source = resolveNotarizationDocumentDetails(input.detailsByFile, sourceId)
+	if (isUntouchedNotarizationDetails(source)) {
+		return { detailsByFile: input.detailsByFile, lastMirroredSource }
+	}
+	const pinnedIds = input.pinnedIds
+	let next: Record<string, NotarizationDocumentDetails> | null = null
+	for (let index = 1; index < input.documents.length; index++) {
+		const document = input.documents[index]
+		if (!document || document.fileObjectId === sourceId) continue
+		const id = document.fileObjectId
+		if (pinnedIds?.has(id)) continue
+		const dest = resolveNotarizationDocumentDetails(input.detailsByFile, id)
+		const merged = mergeAutofillIntoDestination(source, dest, lastMirroredSource)
+		if (detailsRawEqual(merged, dest) && input.detailsByFile[id]) continue
+		if (
+			detailsRawEqual(merged, dest) &&
+			!input.detailsByFile[id] &&
+			isUntouchedNotarizationDetails(merged)
+		) {
+			continue
+		}
+		if (!next) next = { ...input.detailsByFile }
+		next[id] = merged
+	}
+	return {
+		detailsByFile: next ?? input.detailsByFile,
+		lastMirroredSource: copyEligibleNotarizationDetails(source),
+	}
+}
+
 /** One-time copy plan. Returns null when fewer than two documents are present. */
 export function planNotarizationDetailsAutofill(
 	documents: readonly NotarizationAutofillDocument[],

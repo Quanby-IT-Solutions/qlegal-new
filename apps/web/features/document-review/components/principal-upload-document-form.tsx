@@ -75,17 +75,19 @@ import {
 import { prepareHybridParticipantsForSubmit } from "../lib/hybrid-participants-submit"
 import {
 	autofillPlansMatch,
+	copyEligibleNotarizationDetails,
 	createInitialNotarizationDocumentDetails,
 	createInitialNotarizationRequestDetails,
+	isUntouchedNotarizationDetails,
 	notarizationDocumentTypeUnsignedInput,
 	noteNewlyAddedUploadIds,
 	planNotarizationDetailsAutofill,
+	propagateAutofillDetailsWhileEnabled,
 	resolveNotarizationDocumentDetails,
 	resolvePersistedNotarizationDocumentType,
 	seedNewlyAddedDocumentDetails,
 	validateNotarizationAppointment,
 	validateNotarizationDocumentDetails,
-	type NotarizationAutofillOverwrite,
 	type NotarizationAutofillPlan,
 	type NotarizationDocumentDetails,
 	type NotarizationRequestDetails,
@@ -100,14 +102,22 @@ import {
 	shouldPaginateQuoteDocuments,
 } from "../lib/send-quote-document-pages"
 import {
+	copyEligibleUploadDocumentDraft,
 	createUploadDocumentDraft,
 	describeUploadDocumentDraftErrors,
+	isUntouchedUploadDocumentDraft,
+	planUploadDraftAutofill,
+	propagateUploadDraftAutofillWhileEnabled,
 	requestSessionModeFromDrafts,
+	resolveUploadDocumentDraft,
+	seedNewlyAddedUploadDrafts,
 	syncUploaderIdentity,
+	uploadDraftAutofillPlansMatch,
 	uploadDraftToSigningDetails,
 	uploaderAppearanceFromDrafts,
 	validateUploadDocumentDraft,
 	type UploadDocumentDraft,
+	type UploadDraftAutofillPlan,
 	type UploaderIdentity,
 } from "../lib/upload-document-draft"
 import { ClientUploadPhoneGate, hasProfileMobile } from "./client-upload-phone-gate"
@@ -139,11 +149,25 @@ function pruneNotarizationDetails(
 	return next
 }
 
-function groupAutofillOverwrites(overwrites: readonly NotarizationAutofillOverwrite[]) {
+type AutofillOverwriteRow = {
+	fileObjectId: string
+	documentName: string
+	field: string
+	label: string
+	fromLabel: string
+	toLabel: string
+}
+
+type AutofillPreviewState = {
+	details: NotarizationAutofillPlan
+	drafts: UploadDraftAutofillPlan
+}
+
+function groupAutofillOverwrites(overwrites: readonly AutofillOverwriteRow[]) {
 	const groups: {
 		fileObjectId: string
 		documentName: string
-		rows: NotarizationAutofillOverwrite[]
+		rows: AutofillOverwriteRow[]
 	}[] = []
 	for (const row of overwrites) {
 		const last = groups[groups.length - 1]
@@ -353,10 +377,31 @@ export function PrincipalUploadDocumentForm({
 	 * Only an id that newly appears in `uploadedDocs` is seeded while this is on.
 	 */
 	const [autofillAllDocuments, setAutofillAllDocuments] = React.useState(false)
-	const [autofillPreview, setAutofillPreview] = React.useState<NotarizationAutofillPlan | null>(
-		null
-	)
+	const [autofillPreview, setAutofillPreview] = React.useState<AutofillPreviewState | null>(null)
 	const seenUploadIdsRef = React.useRef<Set<string>>(new Set())
+	/** Destinations that already received a committed one-shot details snapshot. */
+	const autofillPinnedDetailsIdsRef = React.useRef<Set<string>>(new Set())
+	/** Destinations that already received a committed one-shot signing/meeting snapshot. */
+	const autofillPinnedDraftIdsRef = React.useRef<Set<string>>(new Set())
+	/** Last first-document details mirrored onto live (unpinned) destinations. */
+	const autofillMirroredSourceRef = React.useRef<NotarizationDocumentDetails | null>(null)
+	/** Last first-document draft mirrored onto live (unpinned) destinations. */
+	const autofillMirroredDraftRef = React.useRef<UploadDocumentDraft | null>(null)
+
+	function clearAutofillLiveState() {
+		autofillPinnedDetailsIdsRef.current = new Set()
+		autofillPinnedDraftIdsRef.current = new Set()
+		autofillMirroredSourceRef.current = null
+		autofillMirroredDraftRef.current = null
+	}
+
+	function destinationIdsFromPlan(orderedIds: readonly string[], sourceId: string): Set<string> {
+		const pinned = new Set<string>()
+		for (const id of orderedIds) {
+			if (id !== sourceId) pinned.add(id)
+		}
+		return pinned
+	}
 
 	React.useEffect(() => {
 		if (!lockConsultationRen && !lockNotarizationRen) return
@@ -484,37 +529,102 @@ export function PrincipalUploadDocumentForm({
 
 	// Drop details for removed files. Seed only ids that newly appear in the upload
 	// list while autofill is on. Absence from `notarizationByFile` is not "new".
+	// When autofill stays on, also fill still-blank destinations from the first file
+	// (covers check-then-fill on paginated document pages).
 	React.useEffect(() => {
 		const currentIds = uploadedDocs.map(doc => doc.fileObjectId)
 		const noted = noteNewlyAddedUploadIds(seenUploadIdsRef.current, currentIds)
 		seenUploadIdsRef.current = noted.seen
 		const sourceId = currentIds[0]
+		const currentIdSet = new Set(currentIds)
+		for (const id of [...autofillPinnedDetailsIdsRef.current]) {
+			if (!currentIdSet.has(id)) autofillPinnedDetailsIdsRef.current.delete(id)
+		}
+		for (const id of [...autofillPinnedDraftIdsRef.current]) {
+			if (!currentIdSet.has(id)) autofillPinnedDraftIdsRef.current.delete(id)
+		}
 		setNotarizationByFile(current => {
 			const pruned = pruneNotarizationDetails(current, currentIds)
-			if (
-				!autofillAllDocuments ||
-				!sourceId ||
-				currentIds.length < 2 ||
-				noted.addedIds.length === 0
-			) {
-				return pruned
+			let next = pruned
+			if (autofillAllDocuments && sourceId && currentIds.length >= 2 && noted.addedIds.length > 0) {
+				const source = resolveNotarizationDocumentDetails(pruned, sourceId)
+				next = seedNewlyAddedDocumentDetails({
+					autofillEnabled: true,
+					sourceId,
+					source,
+					addedIds: noted.addedIds,
+					detailsByFile: pruned,
+				})
+				for (const id of noted.addedIds) {
+					if (id !== sourceId) autofillPinnedDetailsIdsRef.current.add(id)
+				}
 			}
-			const source = resolveNotarizationDocumentDetails(pruned, sourceId)
-			return seedNewlyAddedDocumentDetails({
-				autofillEnabled: true,
-				sourceId,
-				source,
-				addedIds: noted.addedIds,
-				detailsByFile: pruned,
+			const propagated = propagateAutofillDetailsWhileEnabled({
+				autofillEnabled: autofillAllDocuments,
+				documents: uploadedDocs,
+				detailsByFile: next,
+				pinnedIds: autofillPinnedDetailsIdsRef.current,
+				lastMirroredSource: autofillMirroredSourceRef.current,
 			})
+			autofillMirroredSourceRef.current = propagated.lastMirroredSource
+			return propagated.detailsByFile
 		})
-	}, [autofillAllDocuments, uploadedDocs])
+		setDraftByFile(current => {
+			const pruned: Record<string, UploadDocumentDraft> = {}
+			for (const id of currentIds) {
+				if (current[id]) pruned[id] = current[id]!
+			}
+			let next = pruned
+			if (autofillAllDocuments && sourceId && currentIds.length >= 2 && noted.addedIds.length > 0) {
+				const source = resolveUploadDocumentDraft(
+					pruned,
+					sourceId,
+					uploader,
+					lockedDocumentMode
+				)
+				next = seedNewlyAddedUploadDrafts({
+					autofillEnabled: true,
+					sourceId,
+					source,
+					addedIds: noted.addedIds,
+					draftsByFile: pruned,
+					uploader,
+					lockedMode: lockedDocumentMode,
+				})
+				for (const id of noted.addedIds) {
+					if (id !== sourceId) autofillPinnedDraftIdsRef.current.add(id)
+				}
+			}
+			const propagated = propagateUploadDraftAutofillWhileEnabled({
+				autofillEnabled: autofillAllDocuments,
+				documents: uploadedDocs,
+				draftsByFile: next,
+				uploader,
+				lockedMode: lockedDocumentMode,
+				pinnedIds: autofillPinnedDraftIdsRef.current,
+				lastMirroredSource: autofillMirroredDraftRef.current,
+			})
+			autofillMirroredDraftRef.current = propagated.lastMirroredSource
+			return propagated.draftsByFile
+		})
+	}, [autofillAllDocuments, lockedDocumentMode, uploadedDocs, uploader])
 
 	React.useEffect(() => {
 		if (!autofillPreview) return
-		const fresh = planNotarizationDetailsAutofill(uploadedDocs, notarizationByFile)
-		if (!fresh || !autofillPlansMatch(autofillPreview, fresh)) setAutofillPreview(null)
-	}, [autofillPreview, notarizationByFile, uploadedDocs])
+		const freshDetails = planNotarizationDetailsAutofill(uploadedDocs, notarizationByFile)
+		const freshDrafts = planUploadDraftAutofill(uploadedDocs, draftByFile, {
+			uploader,
+			lockedMode: lockedDocumentMode,
+		})
+		if (
+			!freshDetails ||
+			!freshDrafts ||
+			!autofillPlansMatch(autofillPreview.details, freshDetails) ||
+			!uploadDraftAutofillPlansMatch(autofillPreview.drafts, freshDrafts)
+		) {
+			setAutofillPreview(null)
+		}
+	}, [autofillPreview, draftByFile, lockedDocumentMode, notarizationByFile, uploadedDocs, uploader])
 
 	const createMutation = useCreateDocumentReviewRequestMutation()
 
@@ -636,35 +746,69 @@ export function PrincipalUploadDocumentForm({
 		return null
 	}
 
-	function applyAutofillPlan(plan: NotarizationAutofillPlan) {
-		setNotarizationByFile(plan.nextDetails)
+	function applyAutofillPlan(preview: AutofillPreviewState) {
+		const { details, drafts } = preview
+		setNotarizationByFile(details.nextDetails)
+		setDraftByFile(drafts.nextDrafts)
 		setAutofillAllDocuments(true)
 		setAutofillPreview(null)
+		const detailsLive = isUntouchedNotarizationDetails(details.source)
+		const draftsLive = isUntouchedUploadDocumentDraft(
+			drafts.source,
+			uploader,
+			lockedDocumentMode
+		)
+		autofillPinnedDetailsIdsRef.current = detailsLive
+			? new Set()
+			: destinationIdsFromPlan(details.orderedIds, details.sourceId)
+		autofillPinnedDraftIdsRef.current = draftsLive
+			? new Set()
+			: destinationIdsFromPlan(drafts.orderedIds, drafts.sourceId)
+		autofillMirroredSourceRef.current = copyEligibleNotarizationDetails(details.source)
+		autofillMirroredDraftRef.current = copyEligibleUploadDocumentDraft(drafts.source, {
+			uploader,
+			lockedMode: lockedDocumentMode,
+		})
 	}
 
 	function requestAutofill(checked: boolean) {
 		if (!checked) {
 			setAutofillAllDocuments(false)
 			setAutofillPreview(null)
+			clearAutofillLiveState()
 			return
 		}
-		const plan = planNotarizationDetailsAutofill(uploadedDocs, notarizationByFile)
-		if (!plan) return
-		if (plan.overwrites.length > 0) {
-			setAutofillPreview(plan)
+		const details = planNotarizationDetailsAutofill(uploadedDocs, notarizationByFile)
+		const drafts = planUploadDraftAutofill(uploadedDocs, draftByFile, {
+			uploader,
+			lockedMode: lockedDocumentMode,
+		})
+		if (!details || !drafts) return
+		const preview = { details, drafts }
+		if (details.overwrites.length > 0 || drafts.overwrites.length > 0) {
+			setAutofillPreview(preview)
 			return
 		}
-		applyAutofillPlan(plan)
+		applyAutofillPlan(preview)
 	}
 
 	function confirmAutofill() {
 		if (!autofillPreview) return
-		const fresh = planNotarizationDetailsAutofill(uploadedDocs, notarizationByFile)
-		if (!fresh || !autofillPlansMatch(autofillPreview, fresh)) {
+		const freshDetails = planNotarizationDetailsAutofill(uploadedDocs, notarizationByFile)
+		const freshDrafts = planUploadDraftAutofill(uploadedDocs, draftByFile, {
+			uploader,
+			lockedMode: lockedDocumentMode,
+		})
+		if (
+			!freshDetails ||
+			!freshDrafts ||
+			!autofillPlansMatch(autofillPreview.details, freshDetails) ||
+			!uploadDraftAutofillPlansMatch(autofillPreview.drafts, freshDrafts)
+		) {
 			setAutofillPreview(null)
 			return
 		}
-		applyAutofillPlan(fresh)
+		applyAutofillPlan({ details: freshDetails, drafts: freshDrafts })
 	}
 
 	/** Close without the cancel-confirm detour; picking a professional reopens this dialog locked. */
@@ -1130,7 +1274,7 @@ export function PrincipalUploadDocumentForm({
 						) : null}
 						<section id={tourAnchors.documentDetails} className="space-y-4">
 							<h3 className="text-sm font-semibold">Document details</h3>
-							{/* QUA-382 owns requiring the Copy Request letter. This checkbox does not copy it or add a submit check. */}
+							{/* QUA-382 owns requiring the Copy Request letter. This checkbox does not copy that letter. */}
 							{uploadedDocs.length >= 2 ? (
 								<div className="border-border/80 bg-muted/20 flex items-start gap-3 rounded-xl border px-3.5 py-3">
 									<Checkbox
@@ -1152,10 +1296,11 @@ export function PrincipalUploadDocumentForm({
 											id="autofill-all-documents-help"
 											className="text-muted-foreground text-xs leading-relaxed"
 										>
-											Automatically copies the document type, name, notarial act, and purpose from
-											the first document to all other documents. Any files added while this option
-											is enabled will use the same details. Signer information and Copy Request
-											forms must be completed separately for each document.
+											Automatically copies the document type, name, notarial act, purpose, who
+											signs, meeting mode, and signer details from the first document to all other
+											documents. Any files added while this option is enabled will use the same
+											details. You can still edit each document afterward. Copy Request forms must
+											be completed separately for each document.
 										</p>
 									</div>
 								</div>
@@ -1214,14 +1359,59 @@ export function PrincipalUploadDocumentForm({
 											documentName={doc.displayName?.trim() || `Document ${index + 1}`}
 											info={notarizationDetailsFor(doc.fileObjectId)}
 											onInfoChange={value =>
-												setNotarizationByFile(current => ({
-													...current,
-													[doc.fileObjectId]: value,
-												}))
+												setNotarizationByFile(current => {
+													const withUpdate = {
+														...current,
+														[doc.fileObjectId]: value,
+													}
+													const sourceId = uploadedDocs[0]?.fileObjectId
+													// Only push from the first document. Editing a later page must
+													// not pull source values back into a field the user just cleared.
+													if (
+														!autofillAllDocuments ||
+														!sourceId ||
+														doc.fileObjectId !== sourceId
+													) {
+														return withUpdate
+													}
+													const propagated = propagateAutofillDetailsWhileEnabled({
+														autofillEnabled: true,
+														documents: uploadedDocs,
+														detailsByFile: withUpdate,
+														pinnedIds: autofillPinnedDetailsIdsRef.current,
+														lastMirroredSource: autofillMirroredSourceRef.current,
+													})
+													autofillMirroredSourceRef.current = propagated.lastMirroredSource
+													return propagated.detailsByFile
+												})
 											}
 											draft={draftFor(doc.fileObjectId)}
 											onDraftChange={next =>
-												setDraftByFile(current => ({ ...current, [doc.fileObjectId]: next }))
+												setDraftByFile(current => {
+													const withUpdate = {
+														...current,
+														[doc.fileObjectId]: next,
+													}
+													const sourceId = uploadedDocs[0]?.fileObjectId
+													if (
+														!autofillAllDocuments ||
+														!sourceId ||
+														doc.fileObjectId !== sourceId
+													) {
+														return withUpdate
+													}
+													const propagated = propagateUploadDraftAutofillWhileEnabled({
+														autofillEnabled: true,
+														documents: uploadedDocs,
+														draftsByFile: withUpdate,
+														uploader,
+														lockedMode: lockedDocumentMode,
+														pinnedIds: autofillPinnedDraftIdsRef.current,
+														lastMirroredSource: autofillMirroredDraftRef.current,
+													})
+													autofillMirroredDraftRef.current = propagated.lastMirroredSource
+													return propagated.draftsByFile
+												})
 											}
 											uploader={uploader}
 											notarizationType="acknowledgment"
@@ -1360,12 +1550,15 @@ export function PrincipalUploadDocumentForm({
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<ul className="max-h-64 space-y-3 overflow-y-auto text-left text-sm">
-						{groupAutofillOverwrites(autofillPreview?.overwrites ?? []).map(group => (
+						{groupAutofillOverwrites([
+							...(autofillPreview?.details.overwrites ?? []),
+							...(autofillPreview?.drafts.overwrites ?? []),
+						]).map(group => (
 							<li key={group.fileObjectId}>
 								<p className="font-medium">{group.documentName}</p>
 								<ul className="text-muted-foreground mt-1 list-disc space-y-1 pl-5">
 									{group.rows.map(row => (
-										<li key={row.field}>
+										<li key={`${row.field}-${row.label}`}>
 											{row.label}: {row.fromLabel} → {row.toLabel}
 										</li>
 									))}

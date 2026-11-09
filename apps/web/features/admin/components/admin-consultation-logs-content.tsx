@@ -475,7 +475,7 @@ export function AdminConsultationLogsContent() {
 									<TableHead>Progress</TableHead>
 									<TableHead>Fee</TableHead>
 									<TableHead>Scheduled</TableHead>
-									<TableHead>Last update</TableHead>
+									<TableHead>Latest event</TableHead>
 								</TableRow>
 							</TableHeader>
 							<TableBody>
@@ -526,8 +526,11 @@ export function AdminConsultationLogsContent() {
 												<TableCell className="text-muted-foreground text-sm whitespace-nowrap">
 													{row.scheduledAt ? formatManilaDateTime(row.scheduledAt) : "—"}
 												</TableCell>
-												<TableCell className="text-muted-foreground text-sm whitespace-nowrap">
-													{formatManilaDateTime(row.lastActivityAt)}
+												<TableCell className="text-sm whitespace-nowrap">
+													<p className="font-medium">{row.latestEventLabel}</p>
+													<p className="text-muted-foreground text-xs">
+														{formatManilaDateTime(row.latestEventAt)}
+													</p>
 												</TableCell>
 											</TableRow>
 											{expandedIds.has(row.id) ? (

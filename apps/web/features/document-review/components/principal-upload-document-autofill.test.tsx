@@ -295,6 +295,80 @@ describe("Principal upload autofill (QUA-380)", () => {
 		})
 	}, 60_000)
 
+	it("autofills later document pages when the checkbox is checked before the first document is filled", async () => {
+		const user = userEvent.setup()
+		const { container } = renderForm(<PrincipalUploadDocumentForm />)
+		await reachDocumentDetails(container, ["one.pdf", "two.pdf"])
+
+		await user.click(autofillCheckbox())
+		expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
+		expect(autofillCheckbox()).toBeChecked()
+
+		await onDocument(user, "one.pdf", async one => {
+			setPurpose(one, "Bank requirement")
+			await chooseDocumentType(user, one, "Deed of Absolute Sale")
+			signAsUploader(one, "pre_signed")
+		})
+
+		await onDocument(user, "two.pdf", two => {
+			expect(purposeInput(two)).toHaveValue("Bank requirement")
+			expect(two.getByRole("combobox", { name: "Document type" })).toHaveTextContent(
+				"Deed of Absolute Sale"
+			)
+			expect(
+				within(two.getByRole("radiogroup", { name: "Who signs this document?" })).getByRole(
+					"radio",
+					{ name: "Only me (single party)" }
+				)
+			).toBeChecked()
+			expect(
+				within(two.getByRole("radiogroup", { name: "How will you meet the notary?" })).getByRole(
+					"radio",
+					{ name: "In person (IEN)" }
+				)
+			).toBeChecked()
+			const you = within(two.getByRole("group", { name: "Your details" }))
+			expect(you.getByRole("radio", { name: "Yes, already signed (pre-signed)" })).toBeChecked()
+			expect(you.getByLabelText("Place signed")).toHaveValue("Quezon City")
+		})
+	}, 60_000)
+
+	it("copies who signs, meeting mode, and signer answers when autofill is checked", async () => {
+		const user = userEvent.setup()
+		const { container } = renderForm(<PrincipalUploadDocumentForm />)
+		await reachDocumentDetails(container, ["one.pdf", "two.pdf"])
+		await onDocument(user, "one.pdf", async one => {
+			await chooseDocumentType(user, one, "Deed of Absolute Sale")
+			setPurpose(one, "Bank requirement")
+			signAsUploader(one, "pre_signed")
+		})
+
+		await user.click(autofillCheckbox())
+		expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
+		expect(autofillCheckbox()).toBeChecked()
+
+		await onDocument(user, "two.pdf", two => {
+			expect(
+				within(two.getByRole("radiogroup", { name: "Who signs this document?" })).getByRole(
+					"radio",
+					{ name: "Only me (single party)" }
+				)
+			).toBeChecked()
+			expect(
+				within(two.getByRole("radiogroup", { name: "How will you meet the notary?" })).getByRole(
+					"radio",
+					{ name: "In person (IEN)" }
+				)
+			).toBeChecked()
+			const you = within(two.getByRole("group", { name: "Your details" }))
+			expect(
+				you.getByRole("radio", { name: "Yes, already signed (pre-signed)" })
+			).toBeChecked()
+			expect(you.getByLabelText("Date signed")).toHaveValue("2026-10-30")
+			expect(you.getByLabelText("Place signed")).toHaveValue("Quezon City")
+		})
+	}, 60_000)
+
 	it("lists a differing acknowledgment and leaves every field unchanged on cancel and escape", async () => {
 		const user = userEvent.setup()
 		const { container } = renderForm(<PrincipalUploadDocumentForm />)
@@ -584,14 +658,28 @@ describe("Principal upload autofill (QUA-380)", () => {
 			expect(two.getByRole("combobox", { name: "Document type" })).toHaveTextContent(
 				"Deed of Absolute Sale"
 			)
+			// Autofill copied document 1's single-party / for-signature answers.
 			expect(
-				within(two.getByRole("group", { name: "Your details" })).getByLabelText("Place signed")
-			).toHaveValue("Quezon City")
-			expect(
-				within(two.getByRole("group", { name: "Signer 2" })).getByLabelText("Email")
-			).toHaveValue("maria@example.com")
+				within(two.getByRole("radiogroup", { name: "Who signs this document?" })).getByRole(
+					"radio",
+					{ name: "Only me (single party)" }
+				)
+			).toBeChecked()
 			await chooseDocumentType(user, two, "Special Power of Attorney")
 			setPurpose(two, "Dest only")
+			pick(two, "Who signs this document?", "Me and others (multiple parties)")
+			pick(two, "How will you meet the notary?", "In person (IEN)")
+			const you = within(two.getByRole("group", { name: "Your details" }))
+			pick(you, "Who are you signing for?", "Myself (individual)")
+			pick(you, "Have you already signed this document?", "Yes, already signed (pre-signed)")
+			fireEvent.change(you.getByLabelText("Date signed"), { target: { value: "2026-10-30" } })
+			fireEvent.change(you.getByLabelText("Place signed"), { target: { value: "Quezon City" } })
+			const signer = within(two.getByRole("group", { name: "Signer 2" }))
+			fireEvent.change(signer.getByLabelText("First name"), { target: { value: "Maria" } })
+			fireEvent.change(signer.getByLabelText("Last name"), { target: { value: "Clara" } })
+			fireEvent.change(signer.getByLabelText("Email"), { target: { value: "maria@example.com" } })
+			pick(signer, "What is this person's role?", "Witness")
+			pick(signer, "Has this person already signed the document?", "No, not yet (for signature)")
 		})
 		await onDocument(user, "one.pdf", one => {
 			setPurpose(one, "Source only")
