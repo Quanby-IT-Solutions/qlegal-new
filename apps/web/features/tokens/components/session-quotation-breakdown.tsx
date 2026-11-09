@@ -1,6 +1,7 @@
 "use client"
 
 import { cn } from "@/core/lib/utils"
+import { EnpAvailableQreditBalance } from "@/features/tokens/components/enp-available-qredit-balance"
 import { computeQuotationPesoPreview } from "@/features/tokens/lib/session-quotation-math"
 import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
 
@@ -168,12 +169,11 @@ export function SessionQuotationBreakdown({
 						</p>
 					) : null}
 					{availableTokens !== null && availableTokens !== undefined ? (
-						<p className="text-muted-foreground text-xs">
-							Your balance: {formatQreditsLabel(availableTokens)}
-							{tokenDebt !== null && tokenDebt !== undefined && tokenDebt > 0
-								? ` · ${formatQreditsLabel(tokenDebt)} debt`
-								: null}
-						</p>
+						<EnpAvailableQreditBalance
+							availableTokens={availableTokens}
+							tokenDebt={tokenDebt}
+							insufficient={shortfall > 0 && !postpaidActive}
+						/>
 					) : null}
 					{shortfall > 0 && postpaidActive ? (
 						<p className="text-muted-foreground text-xs font-medium">

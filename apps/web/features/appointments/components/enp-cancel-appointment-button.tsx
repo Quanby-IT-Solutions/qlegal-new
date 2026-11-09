@@ -9,6 +9,7 @@ import { Button } from "@/core/components/ui/button"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 
 import { useCancelAppointmentMutation } from "../api/appointments.hooks"
+import { enpCancelPaidBookingNotice } from "../lib/client-appointment-lifecycle-toast"
 import { canCancelRenInSessionAppointment } from "../lib/ren-in-session-cancel"
 import { CancelAppointmentDialog } from "./cancel-appointment-dialog"
 
@@ -32,6 +33,15 @@ export function EnpCancelAppointmentButton({
 	if (!ENP_CANCELLABLE_STATUSES.includes(appointment.status)) return null
 
 	const inSessionRen = canCancelRenInSessionAppointment(appointment)
+	const paidPhp =
+		typeof appointment.quoteTotalPhp === "number" && appointment.quoteTotalPhp > 0
+			? appointment.quoteTotalPhp
+			: 0
+	const isConsultation = (appointment.appointmentPurpose ?? "notarization") === "consultation"
+	const paidBookingNotice =
+		paidPhp > 0
+			? enpCancelPaidBookingNotice({ amountPhp: paidPhp, isConsultation })
+			: null
 
 	async function handleConfirm(payload: { reason: string; reasonCode: string }) {
 		try {
@@ -65,6 +75,7 @@ export function EnpCancelAppointmentButton({
 				appointmentTitle={`${appointment.clientName} · ${appointment.title}`}
 				actor="enp"
 				inSessionRen={inSessionRen}
+				enpPaidBookingNotice={paidBookingNotice}
 				isPending={cancel.isPending}
 				onConfirm={handleConfirm}
 			/>

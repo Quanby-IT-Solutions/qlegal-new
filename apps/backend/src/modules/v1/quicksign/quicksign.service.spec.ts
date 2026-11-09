@@ -333,6 +333,7 @@ function createService() {
 	const dc = {
 		getAccessToken: jest.fn().mockResolvedValue("token"),
 		addSigner: jest.fn().mockResolvedValue(undefined),
+		ensureGuestParticipantRole: jest.fn().mockResolvedValue(undefined),
 	}
 	const doconchainProvision = {
 		createProjectUuidFromPdfFile: jest.fn().mockResolvedValue({
@@ -1100,6 +1101,85 @@ describe("QuicksignService", () => {
 			)
 
 			expect(mockDb.update).not.toHaveBeenCalled()
+		})
+	})
+
+	describe("addSigner (pre-signed Viewer)", () => {
+		it("registers an invited pre-signed party as a DocOnChain Viewer", async () => {
+			const { service, dc } = createService()
+			mockDb.select.mockReset()
+			mockDb.insert.mockReset()
+			jest.spyOn(service as any, "loadProjectForEnp").mockResolvedValue({
+				...completedProject,
+				signingMode: "pre_signed",
+				appointmentId: "apt-1",
+				doconchainProjectUuid: "dc-presigned-1",
+			})
+			const maxWhere = jest.fn().mockResolvedValue([{ maxSeq: 1 }])
+			const maxFrom = jest.fn().mockReturnValue({ where: maxWhere })
+			mockDb.select.mockReturnValueOnce({ from: maxFrom })
+			mockInsertReturning(quicksignSigners, [
+				{
+					id: "signer-2",
+					projectId: "qs-1",
+					firstName: "Invited",
+					lastName: "Witness",
+					email: "invited@example.com",
+					role: "witness",
+					sequenceOrder: 2,
+					signedAt: null,
+					createdAt: new Date("2026-06-15T00:00:00.000Z"),
+					updatedAt: new Date("2026-06-15T00:00:00.000Z"),
+				},
+			])
+			jest.spyOn(service as any, "loadSigners").mockResolvedValue([
+				{
+					id: "signer-1",
+					projectId: "qs-1",
+					firstName: "Priya",
+					lastName: "Client",
+					email: "client@example.com",
+					role: "principal",
+					sequenceOrder: 1,
+					signedAt: null,
+					createdAt: new Date("2026-06-15T00:00:00.000Z"),
+					updatedAt: new Date("2026-06-15T00:00:00.000Z"),
+				},
+				{
+					id: "signer-2",
+					projectId: "qs-1",
+					firstName: "Invited",
+					lastName: "Witness",
+					email: "invited@example.com",
+					role: "witness",
+					sequenceOrder: 2,
+					signedAt: null,
+					createdAt: new Date("2026-06-15T00:00:00.000Z"),
+					updatedAt: new Date("2026-06-15T00:00:00.000Z"),
+				},
+			])
+			jest.spyOn(service as any, "shapeProject").mockResolvedValue({
+				id: "qs-1",
+				signingMode: "pre_signed",
+			})
+
+			await service.addSigner(ctx, {
+				id: "qs-1",
+				firstName: "Invited",
+				lastName: "Witness",
+				email: "invited@example.com",
+				role: "witness",
+			})
+
+			expect(dc.ensureGuestParticipantRole).toHaveBeenCalledWith(
+				expect.objectContaining({
+					projectUuid: "dc-presigned-1",
+					email: "invited@example.com",
+					signerRole: "Viewer",
+					signerType: "GUEST",
+				})
+			)
+			expect(dc.addSigner).not.toHaveBeenCalled()
 		})
 	})
 

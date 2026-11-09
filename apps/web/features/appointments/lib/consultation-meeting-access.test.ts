@@ -7,14 +7,13 @@ import {
 } from "./consultation-meeting-access"
 
 describe("canUploadMeetingDocuments", () => {
-	it("allows ENP and client on consultation even when documents already exist", () => {
+	it("allows ENP and client on consultation", () => {
 		expect(
 			canUploadMeetingDocuments({
 				isConsultation: true,
 				isEnp: false,
 				isClient: true,
 				isGuestParticipant: false,
-				documentCount: 3,
 			})
 		).toBe(true)
 		expect(
@@ -23,7 +22,6 @@ describe("canUploadMeetingDocuments", () => {
 				isEnp: true,
 				isClient: false,
 				isGuestParticipant: false,
-				documentCount: 3,
 			})
 		).toBe(true)
 	})
@@ -35,19 +33,17 @@ describe("canUploadMeetingDocuments", () => {
 				isEnp: false,
 				isClient: true,
 				isGuestParticipant: true,
-				documentCount: 0,
 			})
 		).toBe(false)
 	})
 
-	it("keeps notarization principal limited to empty docs list", () => {
+	it("blocks ENP and client uploads during notarization REN sessions", () => {
 		expect(
 			canUploadMeetingDocuments({
 				isConsultation: false,
-				isEnp: false,
-				isClient: true,
+				isEnp: true,
+				isClient: false,
 				isGuestParticipant: false,
-				documentCount: 1,
 			})
 		).toBe(false)
 		expect(
@@ -56,9 +52,8 @@ describe("canUploadMeetingDocuments", () => {
 				isEnp: false,
 				isClient: true,
 				isGuestParticipant: false,
-				documentCount: 0,
 			})
-		).toBe(true)
+		).toBe(false)
 	})
 })
 

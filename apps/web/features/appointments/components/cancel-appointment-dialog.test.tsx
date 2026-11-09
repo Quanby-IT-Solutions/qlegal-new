@@ -121,4 +121,18 @@ describe("CancelAppointmentDialog", () => {
 		).toBeVisible()
 		expect(screen.getByText(/schedule or reschedule a new session with your ENP/i)).toBeVisible()
 	})
+
+	it("shows ENP paid-booking refund note before confirm", () => {
+		render(
+			<CancelAppointmentDialog
+				open
+				onOpenChange={() => {}}
+				actor="enp"
+				enpPaidBookingNotice="This consultation was paid (₱100). Under the platform policy, that payment is not refunded when you cancel."
+				onConfirm={() => {}}
+			/>
+		)
+		expect(screen.getByRole("note")).toHaveTextContent(/not refunded when you cancel/i)
+		expect(screen.getByRole("note")).toHaveTextContent(/₱100/)
+	})
 })

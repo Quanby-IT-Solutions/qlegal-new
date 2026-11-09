@@ -363,6 +363,55 @@ describe("DocumentReviewDetailPageContent", () => {
 		expect(screen.queryByText(/Client noted company retainer:/)).not.toBeInTheDocument()
 	})
 
+	it("shows the client note on consultation details for the ENP", () => {
+		profileData = { id: "enp_123", role: "enp" }
+		requestData = {
+			...requestFixture,
+			enpId: "enp_123",
+			title: "Consultation",
+			appointmentPurpose: "consultation",
+			note: "talk about intellectual property about the project that i think has been stolen from me.",
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByRole("status", { name: "Client note" })).toBeVisible()
+		expect(screen.getByText("Client note:")).toBeVisible()
+		expect(
+			screen.getByText(
+				/talk about intellectual property about the project that i think has been stolen from me\./
+			)
+		).toBeVisible()
+	})
+
+	it("labels the same note as Your note for the client", () => {
+		profileData = { id: "client_123", role: "user" }
+		requestData = {
+			...requestFixture,
+			note: "Please review the attached SPA.",
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByRole("status", { name: "Your note" })).toBeVisible()
+		expect(screen.getByText("Your note:")).toBeVisible()
+		expect(screen.getByText(/Please review the attached SPA\./)).toBeVisible()
+	})
+
+	it("omits the note callout when the request has no note", () => {
+		profileData = { id: "enp_123", role: "enp" }
+		requestData = {
+			...requestFixture,
+			enpId: "enp_123",
+			note: null,
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.queryByRole("status", { name: "Client note" })).not.toBeInTheDocument()
+		expect(screen.queryByText("Client note:")).not.toBeInTheDocument()
+	})
+
 	it("keeps Open IEN session disabled until View Details (eDST) is saved", () => {
 		edstGate.documentReviewRequest = true
 		profileData = { id: "enp_123", role: "enp" }
@@ -1285,6 +1334,33 @@ describe("DocumentReviewDetailPageContent", () => {
 
 		expect(screen.getByText(/Your session link is in QChat/)).toBeVisible()
 		expect(screen.getByRole("button", { name: "Open QChat" })).toBeVisible()
+	})
+
+	it("enables Sign IEN when links were sent even if the project file id no longer matches review files", () => {
+		profileData = { id: "client_123", role: "user" }
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			approvedPath: "quicksign",
+			activeQuicksignProjectId: "qs_1",
+			notarizationComplete: false,
+			activeIenSigning: {
+				appointmentId: "apt_1",
+				// Meeting-tenant copy rewrites quicksignProjects.documentFileObjectId.
+				documentFileId: "copied-meeting-file",
+				linksSentAt: "2026-11-02T01:00:00.000Z",
+			},
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByText(/Your session link is in QChat/)).toBeVisible()
+		const signLink = screen.getByRole("link", { name: "Sign IEN" })
+		expect(signLink).toHaveAttribute(
+			"href",
+			"/appointments/apt_1/ien-sign?documentFileId=copied-meeting-file&role=principal"
+		)
+		expect(screen.queryByText(/Available once your notary sends the signing link/)).toBeNull()
 	})
 
 	it("drops the QChat link message once signing completes (SE-6)", () => {

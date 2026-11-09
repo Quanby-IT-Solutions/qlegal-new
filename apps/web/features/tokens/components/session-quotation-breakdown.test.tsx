@@ -155,4 +155,20 @@ describe("SessionQuotationBreakdown", () => {
 		expect(screen.queryByText("Wallet credit applied")).not.toBeInTheDocument()
 		expect(screen.queryByText("Signer wallet")).not.toBeInTheDocument()
 	})
+
+	it("highlights the ENP available balance above the peso quotation", () => {
+		render(
+			<SessionQuotationBreakdown
+				qreditLines={[{ label: "ENP × 1 Qredit", tokens: 1 }]}
+				qreditsConsumed={2}
+				notarialFeePhp={70}
+				availableTokens={99872}
+				showVat={false}
+			/>
+		)
+
+		expect(screen.getByRole("status", { name: /Your balance: 99,872 Qredits/i })).toBeVisible()
+		expect(screen.getByText("Your balance")).toBeVisible()
+		expect(screen.getByText("99,872 Qredits")).toBeVisible()
+	})
 })
