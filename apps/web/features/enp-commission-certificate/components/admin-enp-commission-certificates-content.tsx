@@ -95,7 +95,7 @@ type MetricCardProps = {
 
 function MetricCard({ label, value, change, detail, icon, iconClassName }: MetricCardProps) {
 	return (
-		<Card className="border-slate-200/80 bg-white/80 shadow-sm shadow-slate-200/40">
+		<Card className="border-border/80 bg-card/80 shadow-sm shadow-black/5 dark:shadow-black/20">
 			<CardContent className="flex items-start gap-3 p-4">
 				<div
 					className={cn(
@@ -108,7 +108,7 @@ function MetricCard({ label, value, change, detail, icon, iconClassName }: Metri
 				<div className="min-w-0">
 					<p className="text-muted-foreground text-sm font-medium">{label}</p>
 					<div className="mt-1 flex items-baseline gap-2">
-						<p className="text-2xl font-semibold tracking-tight text-slate-900">
+						<p className="text-foreground text-2xl font-semibold tracking-tight">
 							{value.toLocaleString("en-PH")}
 						</p>
 						{change ? <span className="text-sm font-medium text-emerald-600">{change}</span> : null}
@@ -130,7 +130,7 @@ function SectionTitle({
 	return (
 		<div className="flex items-center gap-2.5">
 			<HugeiconsIcon icon={icon} className="text-primary size-5" strokeWidth={1.8} />
-			<h2 className="text-base font-semibold text-slate-900">{children}</h2>
+			<h2 className="text-foreground text-base font-semibold">{children}</h2>
 		</div>
 	)
 }
@@ -244,7 +244,7 @@ export function AdminEnpCommissionCertificatesContent() {
 					value={summary.pending}
 					detail="Require attention"
 					icon={Clock01Icon}
-					iconClassName="bg-blue-100 text-blue-600"
+					iconClassName="bg-blue-500/10 text-blue-600 dark:text-blue-400"
 				/>
 				<MetricCard
 					label="Approved"
@@ -252,26 +252,26 @@ export function AdminEnpCommissionCertificatesContent() {
 					change="Active"
 					detail="Successfully processed"
 					icon={CheckmarkCircle02Icon}
-					iconClassName="bg-blue-100 text-blue-600"
+					iconClassName="bg-blue-500/10 text-blue-600 dark:text-blue-400"
 				/>
 				<MetricCard
 					label="Rejected"
 					value={summary.rejected}
 					detail="Needs clarification"
 					icon={Cancel01Icon}
-					iconClassName="bg-rose-100 text-rose-600"
+					iconClassName="bg-rose-500/10 text-rose-600 dark:text-rose-400"
 				/>
 				<MetricCard
 					label="Missing notarial requirements"
 					value={approvedQ.data?.missingNotarialRequirements ?? 0}
 					detail="Approved ENPs needing credentials"
 					icon={FileEditIcon}
-					iconClassName="bg-amber-100 text-amber-700"
+					iconClassName="bg-amber-500/10 text-amber-700 dark:text-amber-400"
 				/>
 			</div>
 
-			<Card className="border-slate-200/80 bg-white/80 shadow-sm shadow-slate-200/40">
-				<CardHeader className="gap-4 border-b border-slate-100 pb-4">
+			<Card className="border-border/80 bg-card/80 shadow-sm shadow-black/5 dark:shadow-black/20">
+				<CardHeader className="border-border gap-4 border-b pb-4">
 					<div className="flex items-center justify-between gap-3">
 						<SectionTitle icon={FileEditIcon}>Recent certificates</SectionTitle>
 					</div>
@@ -333,7 +333,7 @@ export function AdminEnpCommissionCertificatesContent() {
 						<div className="overflow-x-auto">
 							<Table>
 								<TableHeader>
-									<TableRow className="bg-slate-50/80 hover:bg-slate-50/80">
+									<TableRow className="bg-muted/50 hover:bg-muted/70">
 										<TableHead className="pl-5">ENP</TableHead>
 										<TableHead>Notarial requirements</TableHead>
 										<TableHead>Services provided</TableHead>
@@ -345,9 +345,9 @@ export function AdminEnpCommissionCertificatesContent() {
 								</TableHeader>
 								<TableBody>
 									{rows.map(row => (
-										<TableRow key={row.userId} className="hover:bg-blue-50/40">
+										<TableRow key={row.userId} className="hover:bg-muted/50">
 											<TableCell className="pl-5">
-												<div className="font-medium text-slate-900">{row.fullName}</div>
+												<div className="text-foreground font-medium">{row.fullName}</div>
 												<div className="text-muted-foreground text-xs">{row.email}</div>
 												{row.phone ? (
 													<div className="text-muted-foreground text-xs">{row.phone}</div>
@@ -362,7 +362,9 @@ export function AdminEnpCommissionCertificatesContent() {
 																<div
 																	className={cn(
 																		"font-medium",
-																		missing.length ? "text-amber-700" : "text-emerald-700"
+																		missing.length
+																			? "text-amber-700 dark:text-amber-400"
+																			: "text-emerald-700 dark:text-emerald-400"
 																	)}
 																>
 																	{missing.length
@@ -453,7 +455,7 @@ export function AdminEnpCommissionCertificatesContent() {
 							</Table>
 						</div>
 					)}
-					<div className="flex flex-col items-center gap-2 border-t border-slate-100 px-5 py-4 sm:flex-row sm:justify-between">
+					<div className="border-border flex flex-col items-center gap-2 border-t px-5 py-4 sm:flex-row sm:justify-between">
 						<p className="text-muted-foreground text-xs">
 							{total === 0
 								? "0 certificates"
