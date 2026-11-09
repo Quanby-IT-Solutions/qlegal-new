@@ -316,7 +316,14 @@ class SettingsScreen extends StatelessWidget {
                   Center(
                     child: QButton.tertiary(
                       label: l10n.setSignOut,
-                      onPressed: onSignOut,
+                      // A block body, so nothing is returned to the tap guard (MQA-13 J).
+                      // The route's handler awaits the confirmation dialog first; handed a
+                      // Future, the guard marked the screen busy ("Just a moment") while
+                      // the dialog was still waiting for an answer. The dialog is modal,
+                      // so a second tap cannot reach this button meanwhile.
+                      onPressed: () {
+                        onSignOut();
+                      },
                       analyticsAction: 'settings_sign_out',
                     ),
                   ),
