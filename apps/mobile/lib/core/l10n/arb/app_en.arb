@@ -3541,9 +3541,9 @@
   "@reqModeNeededConsultation": {
     "description": "CON-DEV-16 — why Continue is unavailable on the meeting step of a consultation. The notarisation reason ('how you want the notarization to happen') was shown on consultations."
   },
-  "reqModeNextStep": "You can review notary schedule availability in the next step.",
+  "reqModeNextStep": "Your notary proposes a time when they send your quote.",
   "@reqModeNextStep": {
-    "description": "REQ-1 — the notice directly above the continuing action, verbatim from the approved reference."
+    "description": "REQ-1 — the notice directly above the continuing action. MQA-13 Y (2026-11-09): the approved reference said 'You can review notary schedule availability in the next step', but the next step is the review screen and the time arrives with the quote."
   },
   "reqModeNextStepConsultation": "You'll check your request before sending it in the next step.",
   "@reqModeNextStepConsultation": {

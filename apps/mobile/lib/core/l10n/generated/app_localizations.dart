@@ -4680,10 +4680,10 @@ abstract class AppL10n {
   /// **'Choose how you\'ll meet to continue.'**
   String get reqModeNeededConsultation;
 
-  /// REQ-1 — the notice directly above the continuing action, verbatim from the approved reference.
+  /// REQ-1 — the notice directly above the continuing action. MQA-13 Y (2026-11-09): the approved reference said 'You can review notary schedule availability in the next step', but the next step is the review screen and the time arrives with the quote.
   ///
   /// In en, this message translates to:
-  /// **'You can review notary schedule availability in the next step.'**
+  /// **'Your notary proposes a time when they send your quote.'**
   String get reqModeNextStep;
 
   /// CON copy sweep (PAL-72 device pass, 2026-10-07) — the consultation counterpart of `reqModeNextStep`. A consultation's next step is the review; there is no notary schedule to look at.

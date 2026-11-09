@@ -2774,7 +2774,7 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get reqModeNextStep =>
-      'You can review notary schedule availability in the next step.';
+      'Your notary proposes a time when they send your quote.';
 
   @override
   String get reqModeNextStepConsultation =>
@@ -12964,7 +12964,7 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get reqModeNextStep =>
-      '«Ÿôû çáñ řévîéŵ ñôţářÿ šçĥéðûļé áváîļábîļîţÿ îñ ţĥé ñéxţ šţép. ng ang mga sa ay at ito para»';
+      '«Ÿôûř ñôţářÿ přôpôšéš á ţîmé ŵĥéñ ţĥéÿ šéñð ÿôûř qûôţé. ng ang mga sa ay at ito»';
 
   @override
   String get reqModeNextStepConsultation =>
