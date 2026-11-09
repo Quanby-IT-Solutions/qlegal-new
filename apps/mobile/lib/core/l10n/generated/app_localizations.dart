@@ -5226,6 +5226,12 @@ abstract class AppL10n {
   /// **'Please bring a valid government-issued ID and the original document to be notarized.'**
   String get reqQuoteBeforeBody;
 
+  /// MQA-13 (iOS walk, 2026-11-09) — the online notarization counterpart of `reqQuoteBeforeBody`. The document was uploaded and the meeting is on video, so there is nothing to bring; the ID is still shown to the notary on camera.
+  ///
+  /// In en, this message translates to:
+  /// **'Have a valid government-issued ID with you, and join from a quiet place with a steady internet connection.'**
+  String get reqQuoteBeforeBodyOnline;
+
   /// CON copy sweep (PAL-72 device pass, 2026-10-07) — the consultation counterpart of `reqQuoteBeforeBody`. A consultation is online only and notarizes nothing, so there is no original document to bring.
   ///
   /// In en, this message translates to:

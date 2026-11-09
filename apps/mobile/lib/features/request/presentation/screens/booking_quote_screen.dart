@@ -181,6 +181,14 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
     final BookingQuote? value = widget.quote;
     final bool consultation = value?.purpose == AppointmentPurpose.consultation;
 
+    /// What to have ready, by how they meet (MQA-13, 11/9): "bring the original document"
+    /// only means something in person; an online notarization has nothing to bring.
+    final String beforeBody = consultation
+        ? l10n.reqQuoteBeforeBodyConsultation
+        : (value?.isVideoMeeting ?? false)
+        ? l10n.reqQuoteBeforeBodyOnline
+        : l10n.reqQuoteBeforeBody;
+
     final QuoteAction? running = widget.busyAction;
 
     /// A caller that says only "busy" keeps the behaviour it had: everything disabled, and
@@ -311,8 +319,7 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
                     const SizedBox(height: AppSpacing.sm),
                     Semantics(
                       container: true,
-                      label:
-                          '${l10n.reqQuoteBeforeTitle}. ${consultation ? l10n.reqQuoteBeforeBodyConsultation : l10n.reqQuoteBeforeBody}',
+                      label: '${l10n.reqQuoteBeforeTitle}. $beforeBody',
                       excludeSemantics: true,
                       child: QCard(
                         tone: QCardTone.tinted,
@@ -349,9 +356,7 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
                                     ),
                                   ),
                                   QWordSafeText(
-                                    consultation
-                                        ? l10n.reqQuoteBeforeBodyConsultation
-                                        : l10n.reqQuoteBeforeBody,
+                                    beforeBody,
                                     style: theme.textTheme.bodyMedium?.copyWith(
                                       color: theme.colorScheme.onSurfaceVariant,
                                     ),

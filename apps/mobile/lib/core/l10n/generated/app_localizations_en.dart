@@ -3098,6 +3098,10 @@ class AppL10nEn extends AppL10n {
       'Please bring a valid government-issued ID and the original document to be notarized.';
 
   @override
+  String get reqQuoteBeforeBodyOnline =>
+      'Have a valid government-issued ID with you, and join from a quiet place with a steady internet connection.';
+
+  @override
   String get reqQuoteBeforeBodyConsultation =>
       'Join from a quiet place with a steady internet connection.';
 
@@ -13282,6 +13286,10 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get reqQuoteBeforeBody =>
       '«Pļéášé břîñğ á váļîð ğôvéřñméñţ-îššûéð ÎÐ áñð ţĥé ôřîğîñáļ ðôçûméñţ ţô bé ñôţářîžéð. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get reqQuoteBeforeBodyOnline =>
+      '«Ĥávé á váļîð ğôvéřñméñţ-îššûéð ÎÐ ŵîţĥ ÿôû, áñð ĵôîñ fřôm á qûîéţ pļáçé ŵîţĥ á šţéáðÿ îñţéřñéţ çôññéçţîôñ. ng ang mga sa ay at ito para ng ang mga sa»';
 
   @override
   String get reqQuoteBeforeBodyConsultation =>
