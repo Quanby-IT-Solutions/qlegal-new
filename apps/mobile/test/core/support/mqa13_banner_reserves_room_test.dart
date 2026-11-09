@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/support/support.dart';
-import 'package:mobile/core/support/support_controller.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 
 /// MQA-13 U (iOS walk, 2026-11-06, `1106-91`): after two refused sign-ins the "Having

@@ -167,8 +167,9 @@ class _SupportScopeState extends ConsumerState<SupportScope> {
     // height, and reserving only the pill's gutter left it over the very message that
     // brought it ("That didn't match", `1106-91`). Measured after layout, so a larger text
     // size reserves more.
-    if (proactive)
+    if (proactive) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _measureBanner());
+    }
     final double bannerRoom = proactive && _bannerHeight > 0
         ? _bannerHeight + AppSpacing.md
         : 0;
