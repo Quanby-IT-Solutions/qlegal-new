@@ -56,7 +56,19 @@ import {
 
 type StatusFilter = Exclude<NonNullable<AdminListEnpCommissionCertificatesInput["status"]>, "all">
 
-const STATUS_FILTERS: readonly StatusFilter[] = ["pending", "approved", "rejected"]
+const STATUS_FILTERS: readonly StatusFilter[] = [
+	"pending",
+	"approved",
+	"rejected",
+	"missing_credentials",
+]
+
+const STATUS_FILTER_LABELS: Record<StatusFilter, string> = {
+	pending: "Pending",
+	approved: "Approved",
+	rejected: "Rejected",
+	missing_credentials: "Missing credentials",
+}
 
 const STATUS_BADGE: Record<
 	AdminEnpCommissionCertificate["status"],
@@ -308,13 +320,14 @@ export function AdminEnpCommissionCertificatesContent() {
 									setPage(1)
 								}}
 							>
-								<SelectTrigger id="certificate-status-filter" className="h-10 w-36 rounded-xl">
-									<SelectValue>{STATUS_BADGE[filter].label}</SelectValue>
+									<SelectTrigger id="certificate-status-filter" className="h-10 w-48 rounded-xl">
+									<SelectValue>{STATUS_FILTER_LABELS[filter]}</SelectValue>
 								</SelectTrigger>
 								<SelectContent>
 									<SelectItem value="pending">Pending</SelectItem>
 									<SelectItem value="approved">Approved</SelectItem>
 									<SelectItem value="rejected">Rejected</SelectItem>
+									<SelectItem value="missing_credentials">Missing credentials</SelectItem>
 								</SelectContent>
 							</Select>
 						</div>

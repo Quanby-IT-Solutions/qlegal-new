@@ -3,15 +3,17 @@
 import * as React from "react"
 import type { Route } from "next"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { Search01Icon } from "@hugeicons/core-free-icons"
+import { FilterHorizontalFreeIcons, Search01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import type { NotaryDirectoryEntry } from "@repo/contracts"
 
 import { ErrorState } from "@/core/components/shared-states"
 import { Button } from "@/core/components/ui/button"
+import { Checkbox } from "@/core/components/ui/checkbox"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
+import { Popover, PopoverContent, PopoverTrigger } from "@/core/components/ui/popover"
 import {
 	Select,
 	SelectContent,
@@ -20,11 +22,7 @@ import {
 	SelectValue,
 } from "@/core/components/ui/select"
 import { Skeleton } from "@/core/components/ui/skeleton"
-import {
-	formatDirectoryLocation,
-	getDirectoryLocation,
-	getDirectoryLocationOptions,
-} from "@/core/lib/directory-location"
+import { getDirectoryLocation, getDirectoryLocationOptions } from "@/core/lib/directory-location"
 import { cn } from "@/core/lib/utils"
 import { useNotaryDirectoryQuery } from "@/features/appointments/api/appointments.hooks"
 import { AppointmentsListPagination } from "@/features/appointments/components/appointments-list-pagination"
@@ -62,9 +60,11 @@ function uniqueSorted(values: Iterable<string>): string[] {
 	)
 }
 
-function matchesSpecialization(entry: NotaryDirectoryEntry, value: string): boolean {
-	if (value === ANY) return true
-	return (entry.legalSpecializations ?? []).some(item => item.trim() === value)
+function matchesSpecialization(entry: NotaryDirectoryEntry, values: string[]): boolean {
+	if (values.length === 0) return true
+	return values.some(value =>
+		(entry.legalSpecializations ?? []).some(item => item.trim() === value)
+	)
 }
 
 function FilterField({
@@ -126,7 +126,7 @@ export function ConsultationDirectoryContent({
 	/** Fixed per mount: re-reading it would reshuffle the list under whoever is reading. */
 	const [rotationSeed] = React.useState(directoryRotationSeed)
 	const [search, setSearch] = React.useState("")
-	const [specialization, setSpecialization] = React.useState(ANY)
+	const [specializations, setSpecializations] = React.useState<string[]>([])
 	const [region, setRegion] = React.useState(ANY)
 	const [sort, setSort] = React.useState<SortOption>("recommended")
 	const [page, setPage] = React.useState(1)
@@ -152,10 +152,15 @@ export function ConsultationDirectoryContent({
 	const regionOptions = React.useMemo(() => getDirectoryLocationOptions(lawyers), [lawyers])
 	const selectedRegionLabel =
 		regionOptions.find(option => option.value === region)?.label ?? "All locations"
+	const selectedSpecializationLabel =
+		specializations.length === 0
+			? "All specializations"
+			: specializations.length === 1
+				? specializations[0]
+				: `${specializations.length} selected`
 
 	const filtered = React.useMemo(() => {
 		const q = search.trim().toLowerCase()
-		const searchedLocation = getDirectoryLocation({ city: search })
 		const rank = rotationRanks(
 			lawyers.map(lawyer => lawyer.id),
 			rotationSeed
@@ -164,24 +169,19 @@ export function ConsultationDirectoryContent({
 			.filter(lawyer => {
 				const lawyerKind = kindOf(lawyer)
 				if (isNotarization && lawyerKind !== "enp") return false
-				if (!matchesSpecialization(lawyer, specialization)) return false
+				if (!matchesSpecialization(lawyer, specializations)) return false
 				if (region !== ANY && getDirectoryLocation(lawyer)?.value !== region) {
 					return false
 				}
 				if (!q) return true
-				if (searchedLocation && getDirectoryLocation(lawyer)?.value === searchedLocation.value) {
-					return true
-				}
-				return [
-					lawyerDisplayName(lawyer),
-					lawyer.city,
-					lawyer.province,
-					formatDirectoryLocation(lawyer),
-					...(lawyer.legalSpecializations ?? []),
-				].some(value => value?.toLowerCase().includes(q))
+				return lawyerDisplayName(lawyer).toLowerCase().includes(q)
 			})
 			.toSorted(compareLawyers(sort, rank))
-	}, [lawyers, kindOf, search, specialization, region, sort, isNotarization, rotationSeed])
+	}, [lawyers, kindOf, search, specializations, region, sort, isNotarization, rotationSeed])
+	const activeCommissionedCount = React.useMemo(
+		() => lawyers.filter(lawyer => kindOf(lawyer) === "enp").length,
+		[lawyers, kindOf]
+	)
 	const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
 	const currentPage = Math.min(page, totalPages)
 	const paginatedLawyers = React.useMemo(() => {
@@ -212,31 +212,22 @@ export function ConsultationDirectoryContent({
 		next.delete("chat")
 		const query = next.toString()
 		router.replace((query ? `${pathname}?${query}` : pathname) as Route, { scroll: false })
-	}, [
-		allQuery.isPending,
-		chatParam,
-		isLoggedIn,
-		kindOf,
-		lawyers,
-		pathname,
-		router,
-		searchParams,
-	])
+	}, [allQuery.isPending, chatParam, isLoggedIn, kindOf, lawyers, pathname, router, searchParams])
 
 	React.useEffect(() => {
 		setPage(1)
-	}, [search, specialization, region, sort])
+	}, [search, specializations, region, sort])
 	React.useEffect(() => {
 		if (page > totalPages) setPage(totalPages)
 	}, [page, totalPages])
 
-	const hasFilters = search.trim() !== "" || specialization !== ANY || region !== ANY
+	const hasFilters = search.trim() !== "" || specializations.length > 0 || region !== ANY
 	const isPending = allQuery.isPending
 	const isError = allQuery.isError
 
 	function clearFilters() {
 		setSearch("")
-		setSpecialization(ANY)
+		setSpecializations([])
 		setRegion(ANY)
 	}
 
@@ -273,92 +264,144 @@ export function ConsultationDirectoryContent({
 				</p>
 			</div>
 
-			<div className="bg-card border-border/70 mx-auto max-w-5xl space-y-4 rounded-2xl border p-4 shadow-sm sm:p-5">
-				<div className="relative">
-					<HugeiconsIcon
-						icon={Search01Icon}
-						strokeWidth={1.75}
-						className="text-muted-foreground pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2"
-						aria-hidden
-					/>
-					<Input
-						value={search}
-						onChange={event => setSearch(event.target.value)}
-						placeholder="Search by name, city, or area of law…"
-						aria-label={isNotarization ? "Search ENPs" : "Search lawyers and ENPs"}
-						className="bg-background h-11 rounded-lg pl-10"
-					/>
-				</div>
-
-				<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-					<FilterField id="consultation-specialization" label="Specialization">
-						<Select value={specialization} onValueChange={value => setSpecialization(value ?? ANY)}>
-							<SelectTrigger id="consultation-specialization" className={TRIGGER_CLASS}>
-								<SelectValue className={VALUE_CLASS}>
-									{(value: string) => (value === ANY ? "All specializations" : value)}
-								</SelectValue>
-							</SelectTrigger>
-							<SelectContent alignItemWithTrigger={false} className="max-h-80">
-								<SelectItem value={ANY}>All specializations</SelectItem>
-								{specializationOptions.map(option => (
-									<SelectItem key={option} value={option}>
-										{option}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
-					</FilterField>
-
-					<FilterField id="consultation-region" label="Location">
-						<Select value={region} onValueChange={value => setRegion(value ?? ANY)}>
-							<SelectTrigger
-								id="consultation-region"
-								className={TRIGGER_CLASS}
-								title={selectedRegionLabel}
-							>
-								<SelectValue className={VALUE_CLASS}>{selectedRegionLabel}</SelectValue>
-							</SelectTrigger>
-							<SelectContent alignItemWithTrigger={false} className="max-h-80">
-								<SelectItem value={ANY}>All locations</SelectItem>
-								{regionOptions.map(option => (
-									<SelectItem key={option.value} value={option.value}>
-										<span className="min-w-0 whitespace-normal">{option.label}</span>
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
-					</FilterField>
-
-					<FilterField id="consultation-sort" label="Sort by">
-						<Select
-							value={sort}
-							onValueChange={value => setSort((value as SortOption | null) ?? "recommended")}
-						>
-							<SelectTrigger id="consultation-sort" className={TRIGGER_CLASS}>
-								<SelectValue className={VALUE_CLASS}>
-									{(value: SortOption) =>
-										SORT_OPTIONS.find(option => option.value === value)?.label ?? "Recommended"
-									}
-								</SelectValue>
-							</SelectTrigger>
-							<SelectContent alignItemWithTrigger={false}>
-								{SORT_OPTIONS.map(option => (
-									<SelectItem key={option.value} value={option.value}>
-										{option.label}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
-					</FilterField>
-				</div>
-
-				{hasFilters ? (
-					<div className="flex justify-end">
-						<Button type="button" variant="ghost" size="sm" onClick={clearFilters}>
-							Clear filters
-						</Button>
+			<div className="bg-card border-border/70 mx-auto max-w-5xl overflow-hidden rounded-2xl border shadow-sm">
+				<div className="border-border/70 space-y-4 border-b p-4 sm:p-5">
+					<div className="flex items-center justify-between gap-3">
+						<div className="flex items-center gap-2.5">
+							<HugeiconsIcon
+								icon={FilterHorizontalFreeIcons}
+								className="text-primary size-4"
+								strokeWidth={1.8}
+								aria-hidden
+							/>
+							<h2 className="text-foreground text-sm font-semibold">
+								Find the right {isNotarization ? "ENP" : "legal professional"}
+							</h2>
+						</div>
+						{hasFilters ? (
+							<Button type="button" variant="ghost" size="sm" onClick={clearFilters}>
+								Clear filters
+							</Button>
+						) : (
+							<span className="text-muted-foreground text-xs">No filters applied</span>
+						)}
 					</div>
-				) : null}
+
+					<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+						<FilterField id="consultation-search" label="Search">
+							<div className="relative">
+								<HugeiconsIcon
+									icon={Search01Icon}
+									strokeWidth={1.75}
+									className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+									aria-hidden
+								/>
+								<Input
+									id="consultation-search"
+									value={search}
+									onChange={event => setSearch(event.target.value)}
+									placeholder={isNotarization ? "Search ENP by name…" : "Search by name…"}
+									aria-label={isNotarization ? "Search ENPs" : "Search lawyers and ENPs"}
+									className="bg-background h-10 rounded-lg pl-9"
+								/>
+							</div>
+						</FilterField>
+
+						<FilterField id="consultation-specialization" label="Specialization">
+							<Popover>
+								<PopoverTrigger
+									className={cn(
+										TRIGGER_CLASS,
+										"border-input flex items-center justify-between gap-2 border text-left"
+									)}
+								>
+									<span
+										className={cn(
+											"block min-w-0 flex-1 truncate",
+											specializations.length === 0 && "text-muted-foreground"
+										)}
+									>
+										{selectedSpecializationLabel}
+									</span>
+								</PopoverTrigger>
+								<PopoverContent align="start" className="w-(--anchor-width) gap-0 p-1">
+									<div className="max-h-60 overflow-y-auto">
+										{specializationOptions.length === 0 ? (
+											<p className="text-muted-foreground px-2 py-2 text-sm">
+												No specializations available.
+											</p>
+										) : (
+											specializationOptions.map(option => {
+												const checked = specializations.includes(option)
+												return (
+													<label
+														key={option}
+														className="hover:bg-muted flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-2 text-sm"
+														onMouseDown={event => event.preventDefault()}
+													>
+														<Checkbox
+															checked={checked}
+															onCheckedChange={value =>
+																setSpecializations(current =>
+																	value === true
+																		? [...current, option]
+																		: current.filter(item => item !== option)
+																)
+															}
+														/>
+														<span className="min-w-0 truncate">{option}</span>
+													</label>
+												)
+											})
+										)}
+									</div>
+								</PopoverContent>
+							</Popover>
+						</FilterField>
+
+						<FilterField id="consultation-region" label="Location">
+							<Select value={region} onValueChange={value => setRegion(value ?? ANY)}>
+								<SelectTrigger
+									id="consultation-region"
+									className={TRIGGER_CLASS}
+									title={selectedRegionLabel}
+								>
+									<SelectValue className={VALUE_CLASS}>{selectedRegionLabel}</SelectValue>
+								</SelectTrigger>
+								<SelectContent alignItemWithTrigger={false} className="max-h-80">
+									<SelectItem value={ANY}>All locations</SelectItem>
+									{regionOptions.map(option => (
+										<SelectItem key={option.value} value={option.value}>
+											<span className="min-w-0 whitespace-normal">{option.label}</span>
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
+						</FilterField>
+
+						<FilterField id="consultation-sort" label="Sort by">
+							<Select
+								value={sort}
+								onValueChange={value => setSort((value as SortOption | null) ?? "recommended")}
+							>
+								<SelectTrigger id="consultation-sort" className={TRIGGER_CLASS}>
+									<SelectValue className={VALUE_CLASS}>
+										{(value: SortOption) =>
+											SORT_OPTIONS.find(option => option.value === value)?.label ?? "Recommended"
+										}
+									</SelectValue>
+								</SelectTrigger>
+								<SelectContent alignItemWithTrigger={false}>
+									{SORT_OPTIONS.map(option => (
+										<SelectItem key={option.value} value={option.value}>
+											{option.label}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
+						</FilterField>
+					</div>
+				</div>
 			</div>
 
 			{isPending ? (
@@ -378,17 +421,19 @@ export function ConsultationDirectoryContent({
 				/>
 			) : (
 				<>
-					<div className="text-muted-foreground space-y-1 text-center text-sm">
-						<p>
-							We&apos;ve found{" "}
-							<span className="text-foreground font-semibold">{filtered.length}</span>{" "}
-							{isNotarization ? "ENP" : "professional"}
-							{filtered.length === 1 ? "" : "s"} available for{" "}
-							{isNotarization ? "notarization" : "online consultation"}.
-						</p>
-						<p className="text-xs">
-							Times are shown in each {isNotarization ? "ENP" : "professional"}&apos;s timezone.
-						</p>
+					<div className="border-border/70 flex items-end justify-between gap-4 border-b pb-4">
+						<div className="min-w-0">
+							<p className="text-muted-foreground text-xs font-medium tracking-[0.14em] uppercase">
+								Directory results
+							</p>
+							<h2 className="text-foreground mt-1 text-lg font-semibold sm:text-xl">
+								Available {isNotarization ? "ENPs" : "legal professionals"}
+							</h2>
+						</div>
+						<div className="bg-primary/10 text-primary flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium">
+							<HugeiconsIcon icon={Search01Icon} className="size-4" strokeWidth={1.8} aria-hidden />
+							<span>{activeCommissionedCount.toLocaleString("en-PH")} commissioned ENPs</span>
+						</div>
 					</div>
 
 					{filtered.length === 0 ? (
