@@ -7513,6 +7513,14 @@
   "@verifyScanInstruction": {
     "description": "WN-254 — what to do, said before the camera opens rather than left to be worked out."
   },
+  "verifyScanCameraOff": "Camera access is off for NotarioPH. Turn it on in Settings, or type the reference instead.",
+  "@verifyScanCameraOff": {
+    "description": "MQA-13 (iOS walk, 2026-11-09) — Scan after the camera permission was denied. iOS will not ask again, so the way back is Settings."
+  },
+  "verifyScanOpenSettings": "Open Settings",
+  "@verifyScanOpenSettings": {
+    "description": "MQA-13 — opens this app's page in the phone's Settings from Scan after a camera denial."
+  },
   "verifyScanNoCamera": "We can't open the camera. Type the reference instead.",
   "@verifyScanNoCamera": {
     "description": "WN-254 / SF-08 — the camera was refused or is unavailable, and the alternative is named in the same breath."

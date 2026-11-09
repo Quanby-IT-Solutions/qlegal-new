@@ -1646,6 +1646,8 @@
   "verifyReferenceMissing": "«Éñţéř ţĥé řéféřéñçé fřôm ÿôûř ðôçûméñţ. ng ang mga sa ay»",
   "verifyScanAction": "«Šçáñ ţĥé QŘ çôðé ng ang»",
   "verifyScanInstruction": "«Pôîñţ ÿôûř çáméřá áţ ţĥé QŘ çôðé ôñ ţĥé ñôţářîžéð ðôçûméñţ. ng ang mga sa ay at ito»",
+  "verifyScanCameraOff": "«Çáméřá áççéšš îš ôff fôř ÑôţářîôPĤ. Ţûřñ îţ ôñ îñ Šéţţîñğš, ôř ţÿpé ţĥé řéféřéñçé îñšţéáð. ng ang mga sa ay at ito para ng ang»",
+  "verifyScanOpenSettings": "«Ôpéñ Šéţţîñğš ng ang»",
   "verifyScanNoCamera": "«Ŵé çáñ'ţ ôpéñ ţĥé çáméřá. Ţÿpé ţĥé řéféřéñçé îñšţéáð. ng ang mga sa ay at ito»",
   "verifyScanTitle": "«Šçáñ ţĥé ðôçûméñţ'š QŘ çôðé ng ang mga»",
   "homeScanAction": "«Šçáñ á QŘ çôðé ng ang»",

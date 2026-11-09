@@ -9966,6 +9966,18 @@ abstract class AppL10n {
   /// **'Point your camera at the QR code on the notarized document.'**
   String get verifyScanInstruction;
 
+  /// MQA-13 (iOS walk, 2026-11-09) — Scan after the camera permission was denied. iOS will not ask again, so the way back is Settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera access is off for NotarioPH. Turn it on in Settings, or type the reference instead.'**
+  String get verifyScanCameraOff;
+
+  /// MQA-13 — opens this app's page in the phone's Settings from Scan after a camera denial.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Settings'**
+  String get verifyScanOpenSettings;
+
   /// WN-254 / SF-08 — the camera was refused or is unavailable, and the alternative is named in the same breath.
   ///
   /// In en, this message translates to:

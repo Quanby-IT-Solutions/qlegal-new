@@ -5902,6 +5902,13 @@ class AppL10nEn extends AppL10n {
       'Point your camera at the QR code on the notarized document.';
 
   @override
+  String get verifyScanCameraOff =>
+      'Camera access is off for NotarioPH. Turn it on in Settings, or type the reference instead.';
+
+  @override
+  String get verifyScanOpenSettings => 'Open Settings';
+
+  @override
   String get verifyScanNoCamera =>
       'We can\'t open the camera. Type the reference instead.';
 
@@ -16190,6 +16197,13 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get verifyScanInstruction =>
       '«Pôîñţ ÿôûř çáméřá áţ ţĥé QŘ çôðé ôñ ţĥé ñôţářîžéð ðôçûméñţ. ng ang mga sa ay at ito»';
+
+  @override
+  String get verifyScanCameraOff =>
+      '«Çáméřá áççéšš îš ôff fôř ÑôţářîôPĤ. Ţûřñ îţ ôñ îñ Šéţţîñğš, ôř ţÿpé ţĥé řéféřéñçé îñšţéáð. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get verifyScanOpenSettings => '«Ôpéñ Šéţţîñğš ng ang»';
 
   @override
   String get verifyScanNoCamera =>

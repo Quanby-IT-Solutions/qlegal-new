@@ -10,6 +10,7 @@ import 'package:mobile/features/delivery/domain/enp_commission_status.dart';
 import 'package:mobile/features/session/domain/signing_scan.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:permission_handler/permission_handler.dart' as ph;
 
 /// Reading the QR on a sealed notarized document (`WN-254`).
 ///
@@ -38,6 +39,7 @@ class ScanDocumentCodeScreen extends StatefulWidget {
     this.signingApiBase,
     this.previewBuilder,
     this.captures,
+    this.onOpenSettings,
   });
 
   /// Called once, with the code read out of the QR.
@@ -84,6 +86,10 @@ class ScanDocumentCodeScreen extends StatefulWidget {
   /// nothing else in the app passes this.
   final WidgetBuilder? previewBuilder;
 
+  /// Opens this app's page in the phone's Settings after a camera denial. Null uses the
+  /// system call; tests pass their own.
+  final Future<bool> Function()? onOpenSettings;
+
   /// Leaves for the keyboard. The SF-14 equivalent, offered from the start.
   final VoidCallback onTypeInstead;
 
@@ -94,6 +100,17 @@ class ScanDocumentCodeScreen extends StatefulWidget {
 }
 
 class _ScanDocumentCodeScreenState extends State<ScanDocumentCodeScreen> {
+  /// The scanner reported it cannot run. Set from its error builder after the frame,
+  /// because a builder must not change state while building.
+  bool _cameraFailed = false;
+
+  void _noteCameraFailed() {
+    if (_cameraFailed) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_cameraFailed) setState(() => _cameraFailed = true);
+    });
+  }
+
   /// Null when a [ScanDocumentCodeScreen.previewBuilder] stands in for the camera:
   /// constructing a controller there would reach for the same absent platform channels
   /// the stand-in exists to avoid.
@@ -262,9 +279,13 @@ class _ScanDocumentCodeScreenState extends State<ScanDocumentCodeScreen> {
                       child: Semantics(
                         // A live camera feed, announced as an image with a purpose rather
                         // than left as an unlabelled surface. The usable path for a
-                        // screen-reader user is the control below it.
-                        image: true,
-                        label: l10n.verifyScanInstruction,
+                        // screen-reader user is the control below it. **Not once the
+                        // camera has failed** (MQA-13): "Point your camera" was read over
+                        // the message saying it cannot open.
+                        image: !_cameraFailed,
+                        label: _cameraFailed
+                            ? null
+                            : l10n.verifyScanInstruction,
                         child:
                             widget.previewBuilder?.call(context) ??
                             MobileScanner(
@@ -276,16 +297,18 @@ class _ScanDocumentCodeScreenState extends State<ScanDocumentCodeScreen> {
                                   (
                                     BuildContext context,
                                     MobileScannerException error,
-                                  ) => Center(
-                                    child: Padding(
-                                      padding: AppLayout.pagePadding,
-                                      child: Text(
-                                        l10n.verifyScanNoCamera,
-                                        textAlign: TextAlign.center,
-                                        style: theme.textTheme.bodyLarge,
-                                      ),
-                                    ),
-                                  ),
+                                  ) {
+                                    _noteCameraFailed();
+                                    return ScanCameraUnavailable(
+                                      permissionDenied:
+                                          error.errorCode ==
+                                          MobileScannerErrorCode
+                                              .permissionDenied,
+                                      onOpenSettings:
+                                          widget.onOpenSettings ??
+                                          ph.openAppSettings,
+                                    );
+                                  },
                             ),
                       ),
                     ),
@@ -317,6 +340,53 @@ class _ScanDocumentCodeScreenState extends State<ScanDocumentCodeScreen> {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// What the viewfinder shows when the camera cannot run.
+///
+/// **A denial gets a way back** (MQA-13, iOS `1106-55`). iOS asks once; after "Don't
+/// Allow" the only route to the camera is the app's page in Settings, so that page is
+/// offered. A missing or broken camera has nothing to switch on and keeps the plain line.
+class ScanCameraUnavailable extends StatelessWidget {
+  const ScanCameraUnavailable({
+    super.key,
+    required this.permissionDenied,
+    required this.onOpenSettings,
+  });
+
+  final bool permissionDenied;
+  final Future<bool> Function() onOpenSettings;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppL10n l10n = context.l10n;
+    final ThemeData theme = Theme.of(context);
+    return Center(
+      child: SingleChildScrollView(
+        padding: AppLayout.pagePadding,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Text(
+              permissionDenied
+                  ? l10n.verifyScanCameraOff
+                  : l10n.verifyScanNoCamera,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyLarge,
+            ),
+            if (permissionDenied) ...<Widget>[
+              const SizedBox(height: AppSpacing.md),
+              QButton.secondary(
+                label: l10n.verifyScanOpenSettings,
+                onPressed: onOpenSettings,
+                analyticsAction: 'verify_scan_open_settings',
+              ),
+            ],
+          ],
         ),
       ),
     );
