@@ -1139,6 +1139,8 @@ class _DocumentRow extends StatelessWidget {
         : status.labelOf(l10n, isConsultation: document.isConsultation);
     final String? detail = isInPerson
         ? _inPersonDetail(l10n, document, pending, inPerson.now)
+        : document.proofAwaitingNotary
+        ? l10n.docStatusProofSentDetail
         : status.detailOf(l10n, isConsultation: document.isConsultation);
     // CON-15 — the consultation's own facts. For the client this row is the only place
     // the booking appears, so it says who, when and for how long.

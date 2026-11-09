@@ -79,6 +79,7 @@ List<HomeDocument> recentHomeDocuments(
         // row should lead with, and the reassuring sentence is better company for a
         // session nobody started.
         scheduledAt: booked.contains(d.id) ? d.scheduledAt : null,
+        proofAwaitingNotary: d.proofAwaitingNotary,
       ),
   ];
 }

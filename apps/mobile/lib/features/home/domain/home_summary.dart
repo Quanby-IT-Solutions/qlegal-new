@@ -20,7 +20,11 @@ class HomeDocument {
     this.isConsultation = false,
     this.scheduledAt,
     this.isInPerson = false,
+    this.proofAwaitingNotary = false,
   });
+
+  /// See [DocumentSummary.proofAwaitingNotary] (MQA-13 AB).
+  final bool proofAwaitingNotary;
 
   final String id;
 
@@ -122,6 +126,8 @@ class HomeDocument {
     // the badge above already carries the words.
     HomeDocumentStatus.inProgress when scheduledAt != null =>
       PhFormats.dateTime(scheduledAt!),
+    HomeDocumentStatus.inProgress when proofAwaitingNotary =>
+      l10n.docStatusProofSentDetail,
     HomeDocumentStatus.inProgress =>
       plainStatus?.detailOf(l10n, isConsultation: isConsultation) ??
           l10n.statusWaitingForNotary,

@@ -4158,6 +4158,12 @@ abstract class AppL10n {
   /// **'We\'ll notify you once a lawyer is ready.'**
   String get docStatusWaitingForLawyerDetail;
 
+  /// MQA-13 AB — a quote paid directly whose proof the client has sent; the notary has not confirmed it yet. Replaces 'Open it to accept or decline', which asked for a decision already made.
+  ///
+  /// In en, this message translates to:
+  /// **'Proof sent. Waiting for your notary to confirm it.'**
+  String get docStatusProofSentDetail;
+
   /// CON-15 — the consultation form of docStatusQuoteReadyDetail.
   ///
   /// In en, this message translates to:

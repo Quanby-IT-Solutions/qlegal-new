@@ -51,9 +51,15 @@ class DocumentSummary {
     this.scheduledAt,
     this.durationMinutes,
     this.meetingEndsAt,
+    this.proofAwaitingNotary = false,
   });
 
   final String id;
+
+  /// The client has sent proof of a direct payment and the notary has not confirmed it
+  /// (MQA-13 AB). The request stays `quote_sent` on the server until they do, so without
+  /// this the row kept asking the client to accept or decline a quote already paid.
+  final bool proofAwaitingNotary;
 
   /// The document's name, as the user or the notary named it.
   final String title;

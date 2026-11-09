@@ -201,7 +201,59 @@ class HttpDocumentSource implements DocumentSource {
 
   Future<List<DocumentSummary>> _reviewRequests() async {
     final List<Map<String, Object?>> rows = await _list(reviewRequestsEndpoint);
-    return rows.map(_fromReviewRequest).nonNulls.toList();
+    final Set<String> proofSent = await _proofAwaitingNotary(rows);
+    return rows
+        .map(
+          (Map<String, Object?> row) => _fromReviewRequest(
+            row,
+            proofAwaitingNotary: proofSent.contains(row['id']),
+          ),
+        )
+        .nonNulls
+        .toList();
+  }
+
+  /// The review requests whose direct-payment proof is in and waiting for the notary
+  /// (MQA-13 AB).
+  ///
+  /// **The list rows carry no payment fields**, so this reads what the payment screen
+  /// reads, `GET /appointments/{quoteAppointmentId}/booking-quote/payment`, the way the
+  /// notary's list already does (`EnpProofWaitingBadge`). Only for a quote the client pays
+  /// the notary directly, which is a handful of rows at most, and all at once. A row that
+  /// cannot be read keeps its quote wording: one stale line beats a list that fails.
+  Future<Set<String>> _proofAwaitingNotary(
+    List<Map<String, Object?>> rows,
+  ) async {
+    final List<(String, String)> asks = <(String, String)>[
+      for (final Map<String, Object?> row in rows)
+        if (row['status'] == 'quote_sent' &&
+            row['quotePaymentChannel'] == 'external' &&
+            row['id'] is String &&
+            _nonEmpty(row['quoteAppointmentId']) != null)
+          (row['id']! as String, _nonEmpty(row['quoteAppointmentId'])!),
+    ];
+    if (asks.isEmpty) return const <String>{};
+    final List<String?> waiting = await Future.wait<String?>(<Future<String?>>[
+      for (final (String id, String appointmentId) in asks)
+        _dio
+            .get<Object?>(
+              '$appointmentsEndpoint/${Uri.encodeComponent(appointmentId)}'
+              '/booking-quote/payment',
+            )
+            .then<String?>((Response<Object?> response) {
+              final Object? body = response.data;
+              if (body is! Map<String, Object?> || body['paid'] == true) {
+                return null;
+              }
+              final Object? direct = body['externalPayment'];
+              return direct is Map<String, Object?> &&
+                      direct['proofStatus'] == 'submitted'
+                  ? id
+                  : null;
+            })
+            .catchError((Object _) => null),
+    ]);
+    return waiting.nonNulls.toSet();
   }
 
   Future<List<Map<String, Object?>>> _list(String url) async {
@@ -324,7 +376,10 @@ class HttpDocumentSource implements DocumentSource {
   /// **An approved request is skipped**, because approving it creates the appointment that
   /// `/appointments` already returns. Showing both would list one document twice, under two
   /// different statuses.
-  static DocumentSummary? _fromReviewRequest(Map<String, Object?> json) {
+  static DocumentSummary? _fromReviewRequest(
+    Map<String, Object?> json, {
+    bool proofAwaitingNotary = false,
+  }) {
     final Object? id = json['id'];
     if (id is! String || id.isEmpty) return null;
     if (json['approvedAppointmentId'] is String) return null;
@@ -382,6 +437,8 @@ class HttpDocumentSource implements DocumentSource {
       // in the pool, where nobody has taken it on.
       enpId: _nonEmpty(json['enpId']),
       enpName: json['enpName'] as String?,
+      proofAwaitingNotary:
+          plain == PlainStatus.quoteReady && proofAwaitingNotary,
     );
   }
 

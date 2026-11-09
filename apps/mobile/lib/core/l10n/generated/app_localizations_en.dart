@@ -2429,6 +2429,10 @@ class AppL10nEn extends AppL10n {
       'We\'ll notify you once a lawyer is ready.';
 
   @override
+  String get docStatusProofSentDetail =>
+      'Proof sent. Waiting for your notary to confirm it.';
+
+  @override
   String get docStatusQuoteReadyDetailConsultation =>
       'Your lawyer has sent a price. Open it to accept or decline — nothing is charged until you agree.';
 
@@ -12623,6 +12627,10 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get docStatusWaitingForLawyerDetail =>
       '«Ŵé\'ļļ ñôţîfÿ ÿôû ôñçé á ļáŵÿéř îš řéáðÿ. ng ang mga sa ay»';
+
+  @override
+  String get docStatusProofSentDetail =>
+      '«Přôôf šéñţ. Ŵáîţîñğ fôř ÿôûř ñôţářÿ ţô çôñfîřm îţ. ng ang mga sa ay at»';
 
   @override
   String get docStatusQuoteReadyDetailConsultation =>

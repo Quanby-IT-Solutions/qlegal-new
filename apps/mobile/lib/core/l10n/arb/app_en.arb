@@ -3100,6 +3100,10 @@
   "@docStatusWaitingForLawyerDetail": {
     "description": "CON-15 — second line under docStatusWaitingForLawyer; the consultation form of docStatusWaitingForNotaryDetail."
   },
+  "docStatusProofSentDetail": "Proof sent. Waiting for your notary to confirm it.",
+  "@docStatusProofSentDetail": {
+    "description": "MQA-13 AB — a quote paid directly whose proof the client has sent; the notary has not confirmed it yet. Replaces 'Open it to accept or decline', which asked for a decision already made."
+  },
   "docStatusQuoteReadyDetailConsultation": "Your lawyer has sent a price. Open it to accept or decline — nothing is charged until you agree.",
   "@docStatusQuoteReadyDetailConsultation": {
     "description": "CON-15 — the consultation form of docStatusQuoteReadyDetail."
