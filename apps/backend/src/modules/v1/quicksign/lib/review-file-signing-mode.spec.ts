@@ -1,4 +1,7 @@
-import { toSignUserIdsFromSigningDetails } from "./review-file-signing-mode"
+import {
+	preSignedInvitedPartyEmailsFromSigningDetails,
+	toSignUserIdsFromSigningDetails,
+} from "./review-file-signing-mode"
 
 jest.mock("@/common/database/database.client", () => ({ db: {} }))
 
@@ -31,5 +34,37 @@ describe("toSignUserIdsFromSigningDetails (QUA-297)", () => {
 		expect(
 			toSignUserIdsFromSigningDetails(null, { clientUserId: "client", emailByUserId }).size
 		).toBe(0)
+	})
+})
+
+describe("preSignedInvitedPartyEmailsFromSigningDetails", () => {
+	it("returns invited pre-signed parties and skips the client and Unsigned rows", () => {
+		const details = {
+			mode: "pre_signed",
+			parties: [
+				{ partyIndex: 0, name: "Client", signingStatus: "pre_signed" },
+				{
+					partyIndex: 1,
+					name: "Janine",
+					email: "Janine@Example.com",
+					role: "witness",
+					signingStatus: "to_sign",
+				},
+				{
+					partyIndex: 2,
+					name: "Josie",
+					email: "josie@example.com",
+					role: "principal",
+					signingStatus: "pre_signed",
+				},
+			],
+		}
+		expect(preSignedInvitedPartyEmailsFromSigningDetails(details)).toEqual([
+			{ email: "josie@example.com", role: "principal" },
+		])
+	})
+
+	it("returns an empty list when details are missing", () => {
+		expect(preSignedInvitedPartyEmailsFromSigningDetails(null)).toEqual([])
 	})
 })
