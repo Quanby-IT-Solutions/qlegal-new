@@ -33,7 +33,7 @@ class HomeDashboard extends StatelessWidget {
     this.onRefresh,
     this.now,
     this.onOpenMessages,
-    this.unreadMessages,
+    this.unreadConversations,
     this.onConfirmEmail,
     this.readyToSign = const <PendingIenSigning>[],
     this.onSignPending,
@@ -82,9 +82,9 @@ class HomeDashboard extends StatelessWidget {
   /// conversations, and the route is gated on one.
   final QAction? onOpenMessages;
 
-  /// The server's unread count across conversations, or null while it is not known. Null
+  /// How many conversations have unread messages, or null while it is not known. Null
   /// draws no badge rather than a zero nobody reported.
-  final int? unreadMessages;
+  final int? unreadConversations;
 
   /// Injected so the greeting is testable. `DateTime.now()` in a build method is a widget
   /// that renders differently depending on when the test runs.
@@ -200,7 +200,7 @@ class HomeDashboard extends StatelessWidget {
                       const SizedBox(height: AppSpacing.md),
                       if (onOpenMessages != null) ...<Widget>[
                         _MessagesEntry(
-                          unread: unreadMessages,
+                          unread: unreadConversations,
                           onOpen: onOpenMessages!,
                         ),
                         const SizedBox(height: AppSpacing.md),
@@ -217,7 +217,7 @@ class HomeDashboard extends StatelessWidget {
                       const SizedBox(height: AppSpacing.md),
                       if (onOpenMessages != null) ...<Widget>[
                         _MessagesEntry(
-                          unread: unreadMessages,
+                          unread: unreadConversations,
                           onOpen: onOpenMessages!,
                         ),
                         const SizedBox(height: AppSpacing.md),
@@ -332,7 +332,9 @@ class _MessagesEntry extends StatelessWidget {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
     final int count = unread ?? 0;
-    final String? badge = count > 0 ? l10n.msgUnreadBadge(count) : null;
+    final String? badge = count > 0
+        ? l10n.homeMessagesUnreadConversations(count)
+        : null;
     return QCard(
       key: const Key('home-messages'),
       tone: count > 0 ? QCardTone.tinted : QCardTone.surface,

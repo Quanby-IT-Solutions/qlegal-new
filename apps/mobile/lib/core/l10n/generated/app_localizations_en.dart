@@ -6238,6 +6238,17 @@ class AppL10nEn extends AppL10n {
   String get msgTitle => 'Messages';
 
   @override
+  String homeMessagesUnreadConversations(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'New messages in $count conversations',
+      one: 'New messages in 1 conversation',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String msgUnreadBadge(num count) {
     final intl.NumberFormat countNumberFormat = intl.NumberFormat.compact(
       locale: localeName,
@@ -16567,6 +16578,17 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get msgTitle => '«Méššáğéš ng ang»';
+
+  @override
+  String homeMessagesUnreadConversations(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Ñéŵ méššáğéš îñ $count çôñvéřšáţîôñš',
+      one: 'Ñéŵ méššáğéš îñ 1 çôñvéřšáţîôñ',
+    );
+    return '«$_temp0 ng ang mga sa ay at ito para»';
+  }
 
   @override
   String msgUnreadBadge(num count) {

@@ -67,13 +67,15 @@ final Provider<DmOutbox> dmOutboxProvider = Provider<DmOutbox>((Ref ref) {
   return outbox;
 });
 
-/// How many messages are unread across every conversation (QC-9, PAL-120).
+/// How many conversations have messages the user has not read (QC-9, PAL-120).
 ///
-/// **The server's count, summed; never counted here.** Each conversation carries its own
-/// `unreadCount`, which is what web's badge reads. Asked again whenever a conversation
+/// **Conversations, not messages** (MQA-13, decided 11/9 by Miguel). Home's Messages card
+/// said "6 unread" while the Notifications badge, one entry per conversation, said 2:
+/// two numbers for one inbox. The user opens conversations, so that is what both count.
+/// Read from the server's own per-conversation `unreadCount`, never counted here. Asked again whenever a conversation
 /// changes or a read is reported on the live connection, and by a thread that has just
 /// marked itself read.
-final FutureProvider<int> unreadMessagesProvider = FutureProvider<int>((
+final FutureProvider<int> unreadConversationsProvider = FutureProvider<int>((
   Ref ref,
 ) async {
   // PAL-111: an unconfirmed address is refused every message route with a 403, so the
@@ -92,7 +94,7 @@ final FutureProvider<int> unreadMessagesProvider = FutureProvider<int>((
   final List<DmConversation> rows = await ref
       .watch(qChatProvider)
       .conversations();
-  return rows.fold<int>(0, (int n, DmConversation c) => n + c.unreadCount);
+  return rows.where((DmConversation c) => c.unreadCount > 0).length;
 });
 
 /// The Messages surface, wired (`WN-260`).
@@ -357,7 +359,7 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
       // changed. So did Home's count (QC-9).
       ref
         ..invalidate(notificationCentreProvider)
-        ..invalidate(unreadMessagesProvider);
+        ..invalidate(unreadConversationsProvider);
     } on Object {
       // A read receipt that did not land is not worth interrupting a conversation for.
     }

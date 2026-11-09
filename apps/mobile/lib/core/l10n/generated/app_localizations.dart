@@ -10566,6 +10566,12 @@ abstract class AppL10n {
   /// **'Messages'**
   String get msgTitle;
 
+  /// MQA-13 — Home's Messages card: how many conversations have unread messages. Counts conversations, as the Notifications badge does.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{New messages in 1 conversation} other{New messages in {count} conversations}}'**
+  String homeMessagesUnreadConversations(int count);
+
   /// WN-260 — how many messages in one conversation are unread. Announced in words, never as a bare dot (SF-07).
   ///
   /// In en, this message translates to:

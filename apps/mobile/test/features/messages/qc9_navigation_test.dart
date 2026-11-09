@@ -48,7 +48,7 @@ void main() {
             onSeeAllDocuments: () {},
             onOpenDocument: (_) {},
             onOpenMessages: onOpen,
-            unreadMessages: unread,
+            unreadConversations: unread,
           ),
         ),
       ),
@@ -64,17 +64,23 @@ void main() {
       final Finder entry = find.byKey(const Key('home-messages'));
       expect(entry, findsOneWidget);
       expect(
-        find.descendant(of: entry, matching: find.text(l10n.msgUnreadBadge(3))),
+        find.descendant(
+          of: entry,
+          matching: find.text(l10n.homeMessagesUnreadConversations(3)),
+        ),
         findsOneWidget,
       );
       expect(
         // One stop between parts, and none doubled at the end (QC-DEV-2).
         find.bySemanticsLabel(
-          'Messages. 3 unread. Chat with your notary or our support team',
+          'Messages. New messages in 3 conversations. Chat with your notary or '
+          'our support team',
         ),
         findsOneWidget,
       );
       await tester.ensureVisible(entry);
+      // ensureVisible scrolls without drawing; the tap needs the frame it scrolled to.
+      await tester.pumpAndSettle();
       await tester.tap(entry);
       expect(opened, 1);
       semantics.dispose();
@@ -136,11 +142,11 @@ void main() {
       await tester.pumpWidget(dashboard(onOpen: () {}, unread: 0));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('home-messages')), findsOneWidget);
-      expect(find.textContaining('unread'), findsNothing);
+      expect(find.textContaining('New messages'), findsNothing);
 
       await tester.pumpWidget(dashboard(onOpen: () {}));
       await tester.pumpAndSettle();
-      expect(find.textContaining('unread'), findsNothing);
+      expect(find.textContaining('New messages'), findsNothing);
 
       await tester.pumpWidget(dashboard());
       await tester.pumpAndSettle();
@@ -168,24 +174,24 @@ void main() {
         );
         addTearDown(container.dispose);
         final ProviderSubscription<AsyncValue<int>> sub = container.listen(
-          unreadMessagesProvider,
+          unreadConversationsProvider,
           (_, _) {},
         );
         addTearDown(sub.close);
 
-        expect(await container.read(unreadMessagesProvider.future), 5);
+        expect(await container.read(unreadConversationsProvider.future), 2);
 
         // A conversation changed on the server: its new count, not a local +1.
         qchat.conversationList = <DmConversation>[row('a', 1), row('b', 0)];
         events.update('b');
         await Future<void>.delayed(Duration.zero);
-        expect(await container.read(unreadMessagesProvider.future), 1);
+        expect(await container.read(unreadConversationsProvider.future), 1);
 
         // A read reported on the connection asks again too.
         qchat.conversationList = <DmConversation>[row('a', 0)];
         events.read('a', 'me', DateTime.utc(2026, 10, 11));
         await Future<void>.delayed(Duration.zero);
-        expect(await container.read(unreadMessagesProvider.future), 0);
+        expect(await container.read(unreadConversationsProvider.future), 0);
       },
     );
   });
@@ -238,16 +244,21 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('signed in: the server\'s total, and one tap to Messages', (
-      WidgetTester tester,
-    ) async {
+    testWidgets('signed in: conversations with unread messages, and one tap to '
+        'Messages', (WidgetTester tester) async {
       await pumpHome(tester, profile: qchatSelf);
       final Finder entry = find.byKey(const Key('home-messages'));
       expect(
-        find.descendant(of: entry, matching: find.text(l10n.msgUnreadBadge(5))),
+        // Two conversations hold the five unread messages (MQA-13).
+        find.descendant(
+          of: entry,
+          matching: find.text(l10n.homeMessagesUnreadConversations(2)),
+        ),
         findsOneWidget,
       );
       await tester.ensureVisible(entry);
+      // ensureVisible scrolls without drawing; the tap needs the frame it scrolled to.
+      await tester.pumpAndSettle();
       await tester.tap(entry);
       await tester.pumpAndSettle();
       expect(find.text('messages-screen'), findsOneWidget);

@@ -479,7 +479,7 @@ void main() {
       addTearDown(container.dispose);
       await container.read(currentProfileProvider.future);
 
-      expect(await container.read(unreadMessagesProvider.future), 0);
+      expect(await container.read(unreadConversationsProvider.future), 0);
       expect(chat.conversationCalls, 0);
     });
 
@@ -515,7 +515,7 @@ void main() {
       addTearDown(container.dispose);
       await container.read(currentProfileProvider.future);
 
-      await container.read(unreadMessagesProvider.future);
+      await container.read(unreadConversationsProvider.future);
       await container.read(documentListControllerProvider.future);
       await container.read(documentListControllerProvider.notifier).refresh();
       expect(chat.conversationCalls, 1);

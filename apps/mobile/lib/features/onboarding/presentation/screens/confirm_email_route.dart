@@ -56,7 +56,7 @@ class ConfirmEmailRoute extends ConsumerWidget {
         ref
           ..invalidate(currentProfileProvider)
           ..invalidate(documentListControllerProvider)
-          ..invalidate(unreadMessagesProvider);
+          ..invalidate(unreadConversationsProvider);
         _leave(context, confirmed: true);
       },
       onBack: () => _leave(context, confirmed: false),

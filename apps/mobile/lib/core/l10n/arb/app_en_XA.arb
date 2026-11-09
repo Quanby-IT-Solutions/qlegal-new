@@ -1746,6 +1746,7 @@
   "msgEmptyTitle": "«Ñô méššáğéš ÿéţ ng ang»",
   "msgNoPreview": "«Ñô méššáğéš ÿéţ ng ang»",
   "msgTitle": "«Méššáğéš ng ang»",
+  "homeMessagesUnreadConversations": "«{count, plural, =1{Ñéŵ méššáğéš îñ 1 çôñvéřšáţîôñ} other{Ñéŵ méššáğéš îñ {count} çôñvéřšáţîôñš}} ng ang mga sa ay at ito para»",
   "msgUnreadBadge": "«{count, plural, =1{1 ûñřéáð} other{{count} ûñřéáð}} ng ang mga»",
   "reqOffersChoose": "«Çĥôôšé ţĥîš ñôţářÿ ng ang mga»",
   "reqOffersChoosing": "«Áššîğñîñğ ÿôûř ñôţářÿ… ng ang mga»",

@@ -177,9 +177,9 @@ class HomeRoute extends ConsumerWidget {
         onOpenMessages: profile.value == null
             ? null
             : () => context.push(AppRoutes.messages),
-        unreadMessages: profile.value == null
+        unreadConversations: profile.value == null
             ? null
-            : ref.watch(unreadMessagesProvider).value,
+            : ref.watch(unreadConversationsProvider).value,
       ),
     );
   }
