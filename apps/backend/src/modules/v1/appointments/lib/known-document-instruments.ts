@@ -1,6 +1,22 @@
-/** Standard principal instrument titles (legal template catalog + common extras). */
+/** Standard principal instrument titles (current shared catalog + legacy catalog names). */
 export const STANDARD_DOCUMENT_INSTRUMENT_TITLES = new Set(
 	[
+		// Current shared Document Type catalog
+		"Powers of Attorney (POAs)",
+		"Sworn Statements",
+		"Real Estate Deeds",
+		"Mortgage Documents",
+		"Bid Security",
+		"Lien Releases",
+		"Business Contracts",
+		"Agreements & Waivers",
+		"Life & Annuity Claims",
+		"Consent Forms",
+		"Affidavits",
+		"Lease Agreements",
+		"Loan Documents",
+		"Medical Documents",
+		// Legacy shared catalog names (still recognized on historical rows)
 		"Affidavit of Loss",
 		"Affidavit of Discrepancy",
 		"Affidavit of Name Discrepancy (Stocks)",
@@ -10,12 +26,15 @@ export const STANDARD_DOCUMENT_INSTRUMENT_TITLES = new Set(
 		"Affidavit of Undertaking to Submit PSA Copy of Birth/Marriage Certificate",
 		"Omnibus Sworn Statement",
 		"Copy Certification",
+		"Copy Request",
 		"Verification and Certification Against Forum Shopping",
 		"Petition for Voluntary Confinement for Treatment",
 		"GSIS Board of Trustees Petition",
 		"Sworn Statement of Assets, Liabilities and Net Worth",
 		"Affidavit of Desistance",
 		"Deed of Absolute Sale",
+		"Deed of Absolute Sale (Contract Affecting Land)",
+		"Deed of Absolute Sale of Motor Vehicle",
 		"Special Power of Attorney",
 		"Deed of Donation",
 		"Contract of Lease",
@@ -27,8 +46,8 @@ export const STANDARD_DOCUMENT_INSTRUMENT_TITLES = new Set(
 
 /** Legacy test / placeholder values that must never appear on the dashboard chart. */
 export const JUNK_INSTRUMENT_LABELS = new Set(
-	["sample", "asd", "modo", "sadasd", "test", "document", "untitled", "other", "n/a", "na"].map(s =>
-		s.toLowerCase()
+	["sample", "asd", "modo", "sadasd", "test", "document", "untitled", "other", "others", "n/a", "na"].map(
+		s => s.toLowerCase()
 	)
 )
 
@@ -62,6 +81,6 @@ export function isRecognizedInstrumentTitle(
 	if (STANDARD_DOCUMENT_INSTRUMENT_TITLES.has(lower)) return true
 	if (enpCustomNames.has(lower)) return true
 
-	// Principal "Other" custom titles and ENP-added instruments — require substantive text.
+	// Principal "Others" custom titles and ENP-added instruments — require substantive text.
 	return trimmed.length >= 12 && /\s/.test(trimmed)
 }

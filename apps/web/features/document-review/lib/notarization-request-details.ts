@@ -57,29 +57,43 @@ export function createInitialNotarizationRequestDetails(): NotarizationRequestDe
 	}
 }
 
-/** Value used for Other in the client Document Type picker. */
+/** Value used for Others in the client Document Type picker. */
 export const NOTARIZATION_DOCUMENT_TYPE_OTHER_VALUE = "other"
 
-/** Shared catalog options plus Other: the same names the ENP Send quote modal shows. */
+/** Shared catalog options plus Others: the same names the ENP Send quote modal shows. */
 export const NOTARIZATION_DOCUMENT_TYPE_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
 	...SHARED_DOCUMENT_TYPES.map(t => ({ value: t.name, label: t.name })),
-	{ value: NOTARIZATION_DOCUMENT_TYPE_OTHER_VALUE, label: "Other" },
+	{ value: NOTARIZATION_DOCUMENT_TYPE_OTHER_VALUE, label: "Others" },
 ]
 
 /**
- * Options for one picker. A legacy broad category saved before QUA-304 stays
- * visible (with its old label) so the field never blanks out.
+ * Options for one picker. A legacy broad category or a removed catalog name
+ * stays visible (with its old label) so the field never blanks out.
  */
 export function notarizationDocumentTypeOptionsFor(
 	selection: string
 ): ReadonlyArray<{ value: string; label: string }> {
-	const legacy = legacyCategory(selection)
-	if (!legacy || legacy === "other") return NOTARIZATION_DOCUMENT_TYPE_OPTIONS
-	return [
-		...NOTARIZATION_DOCUMENT_TYPE_OPTIONS.slice(0, -1),
-		{ value: legacy, label: PH_NOTARIAL_DOCUMENT_TYPE_LABELS[legacy] },
-		...NOTARIZATION_DOCUMENT_TYPE_OPTIONS.slice(-1),
-	]
+	const trimmed = selection.trim()
+	const legacy = legacyCategory(trimmed)
+	if (legacy && legacy !== "other") {
+		return [
+			...NOTARIZATION_DOCUMENT_TYPE_OPTIONS.slice(0, -1),
+			{ value: legacy, label: PH_NOTARIAL_DOCUMENT_TYPE_LABELS[legacy] },
+			...NOTARIZATION_DOCUMENT_TYPE_OPTIONS.slice(-1),
+		]
+	}
+	if (
+		trimmed &&
+		trimmed !== NOTARIZATION_DOCUMENT_TYPE_OTHER_VALUE &&
+		!NOTARIZATION_DOCUMENT_TYPE_OPTIONS.some(option => option.value === trimmed)
+	) {
+		return [
+			...NOTARIZATION_DOCUMENT_TYPE_OPTIONS.slice(0, -1),
+			{ value: trimmed, label: trimmed },
+			...NOTARIZATION_DOCUMENT_TYPE_OPTIONS.slice(-1),
+		]
+	}
+	return NOTARIZATION_DOCUMENT_TYPE_OPTIONS
 }
 
 function legacyCategory(selection: string): PhNotarialDocumentType | null {
@@ -157,7 +171,7 @@ export function notarizationDocumentDetailsFieldErrors(
 	if (!selection) {
 		errors.documentTypeSelection = "This field is required."
 	} else if (!known) {
-		errors.documentTypeSelection = "Select a document type. Choose Other if yours is not listed."
+		errors.documentTypeSelection = "Select a document type. Choose Others if yours is not listed."
 	} else if (isOther && !value.customDocumentType.trim()) {
 		errors.customDocumentType = "This field is required."
 	} else if (

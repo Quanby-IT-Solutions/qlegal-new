@@ -35,7 +35,7 @@ interface DocumentInstrumentSelectProps {
 	otherValue?: string
 	/** Max length of the free-text name. */
 	otherMaxLength?: number
-	/** Shown under the free-text field after Other is selected. */
+	/** Shown under the free-text field after Others is selected. */
 	otherDescription?: string
 	/** Combobox validation message (QUA-309 / FEAT-018). */
 	error?: string
@@ -62,10 +62,11 @@ export function DocumentInstrumentSelect({
 	const [open, setOpen] = React.useState(false)
 	const showOther = selected === otherValue
 	const customName = customTitle.trim()
+	const otherLabel = options.find(option => option.value === otherValue)?.label ?? "Others"
 	const selectedLabel = showOther
 		? customName
-			? `Other — ${customName}`
-			: "Other"
+			? `${otherLabel} — ${customName}`
+			: otherLabel
 		: (options.find(option => option.value === selected)?.label ?? null)
 	const errorId = error ? `${id}-error` : undefined
 	const customErrorId = customTitleError ? `${id}-other-error` : undefined

@@ -344,6 +344,28 @@ describe("DocumentReviewCard", () => {
 		expect(screen.queryByText(/REN meeting ready/i)).not.toBeInTheDocument()
 	})
 
+	it("shows Cancelled (not Scheduled) after a REN meeting is cancelled", () => {
+		render(
+			<DocumentReviewCard
+				request={request({
+					title: "Memorandum of Agreement",
+					status: "cancelled",
+					approvedPath: "meeting",
+					approvedAppointmentId: "apt_cancelled",
+					sessionMode: "remote",
+					quoteScheduledAt: "2026-11-09T05:30:00.000Z",
+					declineReason: "Conflict of Time / Schedule",
+				})}
+				isEnp
+			/>
+		)
+
+		expect(screen.getByText("Cancelled")).toBeInTheDocument()
+		expect(screen.queryByText("Scheduled")).not.toBeInTheDocument()
+		expect(screen.queryByText(/REN meeting ready/i)).not.toBeInTheDocument()
+		expect(screen.queryByRole("link", { name: "View details" })).not.toBeInTheDocument()
+	})
+
 	/**
 	 * A notary who turns an upload down writes a reason, and so does a client who turns down
 	 * a quote. Both are saved on the request; the upload then goes back to the open pool.
