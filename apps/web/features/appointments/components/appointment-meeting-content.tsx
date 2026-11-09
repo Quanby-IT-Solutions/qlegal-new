@@ -10,7 +10,7 @@ import {
 	ArrowLeft01Icon,
 	Calendar03FreeIcons,
 	CheckmarkCircle02Icon,
-	MoreHorizontalCircle01Icon,
+	MoreHorizontalIcon,
 	RefreshIcon,
 	Video01Icon,
 } from "@hugeicons/core-free-icons"
@@ -2046,14 +2046,29 @@ export function AppointmentMeetingContent({
 			: notarizedPdfEndSessionGate.blocked
 				? notarizedPdfEndSessionGate.message
 				: "End the meeting for everyone and register completed acts"
-	const hasMobileMeetingActions =
-		showEnbSignAction ||
-		showCompleteNotarization ||
-		showEnbHandoffAction ||
-		showRescheduleAction ||
+	const hasSigningActions =
+		showEnbSignAction || showCompleteNotarization || showEnbHandoffAction
+	const hasExtensionOrRescheduleActions =
 		showExtendSessionAction ||
+		showEnpFaultExtension ||
+		extensionControls.showRequest ||
+		extensionControls.showApprove ||
+		showRescheduleAction
+	const hasDestructiveActions =
 		showEndSessionAction ||
-		showNoShowCancelButton
+		showNoShowCancelButton ||
+		showEnpNoShowCancelButton ||
+		showRenInSessionCancelButton
+	const leaveMeetingTitle =
+		!isGuestParticipant && paymentBlocked && (isClient || isEnp)
+			? "Complete QRPH payment before leaving"
+			: "Leave and clear join credentials"
+	const showExtensionPendingStatus =
+		isClient && unfinishedChoiceQ.data?.requestStatus === "pending"
+	const showExtensionRejectedStatus =
+		isClient &&
+		unfinishedChoiceQ.data?.requestStatus === "rejected" &&
+		unfinishedChoiceQ.data.canRequest
 
 	return (
 		<div className="mx-[calc(50%-50vw)] w-screen max-w-[100vw] min-w-0 shrink-0 overflow-x-hidden px-4 pt-4 pb-6 sm:px-6 sm:pt-5 lg:px-8 lg:pt-6">
@@ -2090,316 +2105,154 @@ export function AppointmentMeetingContent({
 							{payload.displayName}
 						</span>
 					</div>
-					<div className="flex w-full min-w-0 items-center gap-2 md:hidden">
-						{hasMobileMeetingActions ? (
-							<DropdownMenu>
-								<DropdownMenuTrigger
-									className={cn(
-										buttonVariants({ variant: "secondary", size: "sm" }),
-										"min-w-0 flex-1 justify-center"
-									)}
-									aria-label="Open meeting actions"
-								>
-									<HugeiconsIcon
-										icon={MoreHorizontalCircle01Icon}
-										strokeWidth={2}
-										className="size-4"
-									/>
-									Actions
-								</DropdownMenuTrigger>
-								<DropdownMenuContent align="end" className="w-[min(18rem,calc(100vw-2rem))]">
-									{showEnbSignAction ? (
-										<DropdownMenuItem onClick={() => setEnbModalOpen(true)}>
-											{enbSignLabel}
-											{myEnbPending.length > 1 ? ` (${myEnbPending.length})` : ""}
-										</DropdownMenuItem>
-									) : null}
-									{showCompleteNotarization ? (
-										<DropdownMenuItem
-											disabled={completeNotarizationDisabled}
-											onClick={() => void onCompleteNotarization()}
-										>
-											{startEnbSigning.isPending
-												? "Starting..."
-												: enbSigningStatus === "active"
-													? `ENB signing (${enbSignedPrincipalCount}/${enbProgressTotal})`
-													: documentSignedPrincipalCount > 0
-														? `Complete notarization (${documentSignedPrincipalCount}/${enbProgressTotal} doc signed)`
-														: "Complete notarization"}
-										</DropdownMenuItem>
-									) : null}
-									{showEnbHandoffAction ? (
-										<DropdownMenuItem onClick={() => setEnbHandoffOpen(true)}>
-											QR / signing link
-										</DropdownMenuItem>
-									) : null}
-									{(showEndSessionAction || showNoShowCancelButton) &&
-									(showEnbSignAction || showCompleteNotarization || showEnbHandoffAction) ? (
-										<DropdownMenuSeparator />
-									) : null}
-									{showRescheduleAction ? (
-										<DropdownMenuItem onClick={() => setRescheduleOpen(true)}>
-											Reschedule signing time
-										</DropdownMenuItem>
-									) : null}
-									{showExtendSessionAction ? (
-										<DropdownMenuItem
-											disabled={syncMeetingTimeBlock.isPending || grantEnpFaultExtension.isPending}
-											onClick={onExtendThirtyMinutes}
-										>
-											{syncMeetingTimeBlock.isPending ? "Extending…" : clientPaysExtensionLabel}
-										</DropdownMenuItem>
-									) : null}
-									{showEnpFaultExtension ? (
-										<DropdownMenuItem
-											disabled={syncMeetingTimeBlock.isPending || grantEnpFaultExtension.isPending}
-											onClick={onEnpFaultExtension}
-										>
-											{grantEnpFaultExtension.isPending ? "Extending…" : enpCoversExtensionLabel}
-										</DropdownMenuItem>
-									) : null}
-									{showEndSessionAction ? (
-										<DropdownMenuItem
-											variant="destructive"
-											disabled={endSessionDisabled}
-											onClick={() => void onEndSessionForEnp()}
-										>
-											End session
-										</DropdownMenuItem>
-									) : null}
-									{showNoShowCancelButton ? (
-										<DropdownMenuItem
-											variant="destructive"
-											disabled={applyClientNoShow.isPending}
-											onClick={() => setClientNoShowConfirmOpen(true)}
-										>
-											Cancel appointment
-										</DropdownMenuItem>
-									) : null}
-								</DropdownMenuContent>
-							</DropdownMenu>
-						) : null}
-						{showEnpNoShowCancelButton ? (
-							<Button
-								variant="destructive"
-								size="sm"
-								className="min-w-0 flex-1"
-								disabled={applyEnpNoShow.isPending}
-								onClick={() => setEnpNoShowConfirmOpen(true)}
-							>
-								Cancel appointment
-							</Button>
-						) : null}
-						{showRenInSessionCancelButton ? (
-							<Button
-								variant="destructive"
-								size="sm"
-								className="min-w-0 flex-1"
-								disabled={cancelAppointment.isPending}
-								onClick={() => setRenInSessionCancelOpen(true)}
-							>
-								Cancel session
-							</Button>
-						) : null}
-						<Button
-							variant="outline"
-							size="sm"
-							className="min-w-0 flex-1"
-							onClick={onLeave}
-							title={
-								!isGuestParticipant && paymentBlocked && (isClient || isEnp)
-									? "Complete QRPH payment before leaving"
-									: "Leave and clear join credentials"
-							}
-						>
-							Leave meeting
-						</Button>
-					</div>
-					<div className="hidden shrink-0 flex-wrap items-center justify-end gap-2 md:flex">
-						{showEnbSignAction ? (
-							<Button
-								variant="default"
-								size="sm"
-								onClick={() => setEnbModalOpen(true)}
-								title={`Open the ${enbSignLabel.toLowerCase()} pad`}
-							>
-								{enbSignLabel}
-								{myEnbPending.length > 1 ? ` (${myEnbPending.length})` : ""}
-							</Button>
-						) : null}
-						{showCompleteNotarization ? (
-							<Button
-								variant="default"
-								size="sm"
-								disabled={completeNotarizationDisabled}
-								onClick={() => void onCompleteNotarization()}
-								title={
-									enbSigningStatus === "active"
-										? "Open notarial book signing for principals who finished the document, or re-send prompts"
-										: canStartEnbSigning
-											? "Open notarial book signing for principals who have finished the document"
-											: "Waiting for at least one principal to finish signing the document"
-								}
-							>
-								{startEnbSigning.isPending
-									? "Starting…"
-									: enbSigningStatus === "active"
-										? `ENB signing (${enbSignedPrincipalCount}/${enbProgressTotal})`
-										: documentSignedPrincipalCount > 0
-											? `Complete notarization (${documentSignedPrincipalCount}/${enbProgressTotal} doc signed)`
-											: "Complete notarization"}
-							</Button>
-						) : null}
-						{showEnbHandoffAction ? (
-							<Button
-								variant="outline"
-								size="sm"
-								onClick={() => setEnbHandoffOpen(true)}
-								title="Show QR code and notarial book link for pre-signed principals"
-							>
-								QR / signing link
-							</Button>
-						) : null}
-						{showExtendSessionAction ? (
-							<Button
-								variant="outline"
-								size="sm"
-								disabled={syncMeetingTimeBlock.isPending || grantEnpFaultExtension.isPending}
-								onClick={onExtendThirtyMinutes}
-								title={
-									extensionUnit.feePhp > 0
-										? `Add another ${extensionUnit.durationPhrase}. The client pays ${extensionUnit.feeLabel}.`
-										: `Add another ${extensionUnit.durationPhrase}. The client is not charged.`
-								}
-							>
-								{syncMeetingTimeBlock.isPending ? "Extending…" : clientPaysExtensionLabel}
-							</Button>
-						) : null}
-						{showEnpFaultExtension ? (
-							<Button
-								variant="outline"
-								size="sm"
-								disabled={syncMeetingTimeBlock.isPending || grantEnpFaultExtension.isPending}
-								onClick={onEnpFaultExtension}
-								title={`Add another ${extensionUnit.durationPhrase}. The client is not charged. One Qredit is used when the time is added.`}
-							>
-								{grantEnpFaultExtension.isPending ? "Extending…" : enpCoversExtensionLabel}
-							</Button>
-						) : null}
-						{isClient && unfinishedChoiceQ.data?.requestStatus === "pending" ? (
-							<span className="text-muted-foreground text-xs">
+					<div className="flex shrink-0 items-center justify-end gap-2">
+						{showExtensionPendingStatus ? (
+							<span className="text-muted-foreground max-w-[12rem] truncate text-xs sm:max-w-none">
 								Waiting for the notary. No time has been added.
 							</span>
 						) : null}
-						{isClient &&
-						unfinishedChoiceQ.data?.requestStatus === "rejected" &&
-						unfinishedChoiceQ.data.canRequest ? (
-							<span className="text-muted-foreground text-xs">
+						{showExtensionRejectedStatus ? (
+							<span className="text-muted-foreground max-w-[12rem] truncate text-xs sm:max-w-none">
 								The notary rejected the extension. No time was added.
 							</span>
 						) : null}
-						{extensionControls.showRequest ? (
-							<Button
-								variant="outline"
-								size="sm"
-								disabled={createClientExtension.isPending}
-								onClick={() => void requestClientExtension()}
+						<DropdownMenu>
+							<DropdownMenuTrigger
+								render={<Button variant="outline" size="icon" aria-label="Meeting actions" />}
 							>
-								{createClientExtension.isPending
-									? "Requesting…"
-									: `Request ${extensionUnit.shortLabel} (${
-											(unfinishedChoiceQ.data?.clientFeePhp ?? 0) > 0
-												? extensionUnit.feeLabel
-												: "no client fee"
-										})`}
-							</Button>
-						) : null}
-						{extensionControls.showApprove ? (
-							<>
-								<Button
-									variant="outline"
-									size="sm"
-									disabled={approveUnfinishedExtension.isPending}
-									onClick={() => void chooseUnfinishedExtend()}
-								>
-									Approve extension
-								</Button>
-								<Button
-									variant="outline"
-									size="sm"
-									disabled={rejectClientExtension.isPending}
-									onClick={() => void rejectClientRequest()}
-								>
-									Reject extension
-								</Button>
-							</>
-						) : null}
-						{showRescheduleAction ? (
-							<Button
-								variant="outline"
-								size="sm"
-								onClick={() => setRescheduleOpen(true)}
-								title="Move signing times so participants are not blocked on the original schedule"
-							>
-								Reschedule
-							</Button>
-						) : null}
-						{showEndSessionAction ? (
-							<Button
-								variant="destructive"
-								size="sm"
-								disabled={endSessionDisabled}
-								onClick={() => void onEndSessionForEnp()}
-								title={endSessionTitle}
-							>
-								End session
-							</Button>
-						) : null}
-						{showNoShowCancelButton ? (
-							<Button
-								variant="destructive"
-								size="sm"
-								disabled={applyClientNoShow.isPending}
-								onClick={() => setClientNoShowConfirmOpen(true)}
-								title="Cancel this appointment as a client no-show"
-							>
-								Cancel appointment
-							</Button>
-						) : null}
-						{showEnpNoShowCancelButton ? (
-							<Button
-								variant="destructive"
-								size="sm"
-								disabled={applyEnpNoShow.isPending}
-								onClick={() => setEnpNoShowConfirmOpen(true)}
-								title="Cancel this appointment as a notary no-show"
-							>
-								Cancel appointment
-							</Button>
-						) : null}
-						{showRenInSessionCancelButton ? (
-							<Button
-								variant="destructive"
-								size="sm"
-								disabled={cancelAppointment.isPending}
-								onClick={() => setRenInSessionCancelOpen(true)}
-								title="Cancel this live session with a remarked reason"
-							>
-								Cancel session
-							</Button>
-						) : null}
-						<Button
-							variant="outline"
-							size="sm"
-							onClick={onLeave}
-							title={
-								!isGuestParticipant && paymentBlocked && (isClient || isEnp)
-									? "Complete QRPH payment before leaving"
-									: "Leave and clear join credentials"
-							}
-						>
-							Leave meeting
-						</Button>
+								<HugeiconsIcon icon={MoreHorizontalIcon} className="size-4" />
+							</DropdownMenuTrigger>
+							<DropdownMenuContent align="end" className="w-[min(18rem,calc(100vw-2rem))]">
+								{showEnbSignAction ? (
+									<DropdownMenuItem onClick={() => setEnbModalOpen(true)}>
+										{enbSignLabel}
+										{myEnbPending.length > 1 ? ` (${myEnbPending.length})` : ""}
+									</DropdownMenuItem>
+								) : null}
+								{showCompleteNotarization ? (
+									<DropdownMenuItem
+										disabled={completeNotarizationDisabled}
+										onClick={() => void onCompleteNotarization()}
+									>
+										{startEnbSigning.isPending
+											? "Starting…"
+											: enbSigningStatus === "active"
+												? `ENB signing (${enbSignedPrincipalCount}/${enbProgressTotal})`
+												: documentSignedPrincipalCount > 0
+													? `Complete notarization (${documentSignedPrincipalCount}/${enbProgressTotal} doc signed)`
+													: "Complete notarization"}
+									</DropdownMenuItem>
+								) : null}
+								{showEnbHandoffAction ? (
+									<DropdownMenuItem onClick={() => setEnbHandoffOpen(true)}>
+										QR / signing link
+									</DropdownMenuItem>
+								) : null}
+								{hasSigningActions &&
+								(hasExtensionOrRescheduleActions || hasDestructiveActions) ? (
+									<DropdownMenuSeparator />
+								) : null}
+								{showExtendSessionAction ? (
+									<DropdownMenuItem
+										disabled={syncMeetingTimeBlock.isPending || grantEnpFaultExtension.isPending}
+										onClick={onExtendThirtyMinutes}
+									>
+										{syncMeetingTimeBlock.isPending ? "Extending…" : clientPaysExtensionLabel}
+									</DropdownMenuItem>
+								) : null}
+								{showEnpFaultExtension ? (
+									<DropdownMenuItem
+										disabled={syncMeetingTimeBlock.isPending || grantEnpFaultExtension.isPending}
+										onClick={onEnpFaultExtension}
+									>
+										{grantEnpFaultExtension.isPending ? "Extending…" : enpCoversExtensionLabel}
+									</DropdownMenuItem>
+								) : null}
+								{extensionControls.showRequest ? (
+									<DropdownMenuItem
+										disabled={createClientExtension.isPending}
+										onClick={() => void requestClientExtension()}
+									>
+										{createClientExtension.isPending
+											? "Requesting…"
+											: `Request ${extensionUnit.shortLabel} (${
+													(unfinishedChoiceQ.data?.clientFeePhp ?? 0) > 0
+														? extensionUnit.feeLabel
+														: "no client fee"
+												})`}
+									</DropdownMenuItem>
+								) : null}
+								{extensionControls.showApprove ? (
+									<>
+										<DropdownMenuItem
+											disabled={approveUnfinishedExtension.isPending}
+											onClick={() => void chooseUnfinishedExtend()}
+										>
+											Approve extension
+										</DropdownMenuItem>
+										<DropdownMenuItem
+											disabled={rejectClientExtension.isPending}
+											onClick={() => void rejectClientRequest()}
+										>
+											Reject extension
+										</DropdownMenuItem>
+									</>
+								) : null}
+								{showRescheduleAction ? (
+									<DropdownMenuItem onClick={() => setRescheduleOpen(true)}>
+										Reschedule
+									</DropdownMenuItem>
+								) : null}
+								{hasExtensionOrRescheduleActions && hasDestructiveActions ? (
+									<DropdownMenuSeparator />
+								) : null}
+								{showEndSessionAction ? (
+									<DropdownMenuItem
+										variant="destructive"
+										disabled={endSessionDisabled}
+										title={endSessionTitle}
+										onClick={() => void onEndSessionForEnp()}
+									>
+										End session
+									</DropdownMenuItem>
+								) : null}
+								{showNoShowCancelButton ? (
+									<DropdownMenuItem
+										variant="destructive"
+										disabled={applyClientNoShow.isPending}
+										onClick={() => setClientNoShowConfirmOpen(true)}
+									>
+										Cancel appointment
+									</DropdownMenuItem>
+								) : null}
+								{showEnpNoShowCancelButton ? (
+									<DropdownMenuItem
+										variant="destructive"
+										disabled={applyEnpNoShow.isPending}
+										onClick={() => setEnpNoShowConfirmOpen(true)}
+									>
+										Cancel appointment
+									</DropdownMenuItem>
+								) : null}
+								{showRenInSessionCancelButton ? (
+									<DropdownMenuItem
+										variant="destructive"
+										disabled={cancelAppointment.isPending}
+										onClick={() => setRenInSessionCancelOpen(true)}
+									>
+										Cancel session
+									</DropdownMenuItem>
+								) : null}
+								{(hasSigningActions ||
+									hasExtensionOrRescheduleActions ||
+									hasDestructiveActions) ? (
+									<DropdownMenuSeparator />
+								) : null}
+								<DropdownMenuItem title={leaveMeetingTitle} onClick={onLeave}>
+									Leave meeting
+								</DropdownMenuItem>
+							</DropdownMenuContent>
+						</DropdownMenu>
 					</div>
 				</div>
 
