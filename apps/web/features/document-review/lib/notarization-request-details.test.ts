@@ -19,6 +19,7 @@ import {
 	notarizationDocumentTypeUnsignedInput,
 	noteNewlyAddedUploadIds,
 	planNotarizationDetailsAutofill,
+	propagateAutofillDetailsWhileEnabled,
 	resolveNotarizationDocumentDetails,
 	resolveNotarizationDocumentType,
 	resolvePersistedNotarizationDocumentType,
@@ -373,5 +374,61 @@ describe("notarization details autofill (QUA-380)", () => {
 		expect(changedDest && autofillPlansMatch(preview, changedDest)).toBe(false)
 		expect(reordered && autofillPlansMatch(preview, reordered)).toBe(false)
 		expect(planNotarizationDetailsAutofill(documents.slice(0, 1), {})).toBeNull()
+	})
+
+	it("propagates first-document details onto untouched pages while autofill stays on", () => {
+		const source = autofillDetails({
+			documentTypeSelection: "Affidavit of Loss",
+			notarizationType: "jurat",
+			purposeOfNotarization: "Court",
+		})
+		const filled = propagateAutofillDetailsWhileEnabled({
+			autofillEnabled: true,
+			documents: autofillDocs.slice(0, 2),
+			detailsByFile: { "doc-1": source },
+		})
+		expect(filled.detailsByFile["doc-2"]).toEqual(source)
+		expect(filled.detailsByFile["doc-2"]).not.toBe(source)
+		expect(filled.lastMirroredSource).toEqual(source)
+
+		const mirrored = autofillDetails({ purposeOfNotarization: "Bank requirement" })
+		const progressive = propagateAutofillDetailsWhileEnabled({
+			autofillEnabled: true,
+			documents: autofillDocs.slice(0, 2),
+			detailsByFile: {
+				"doc-1": source,
+				"doc-2": mirrored,
+			},
+			lastMirroredSource: mirrored,
+		})
+		expect(progressive.detailsByFile["doc-2"]).toEqual(source)
+
+		const snapshot = autofillDetails({ purposeOfNotarization: "Snapshot" })
+		const afterSourceEdit = propagateAutofillDetailsWhileEnabled({
+			autofillEnabled: true,
+			documents: autofillDocs.slice(0, 2),
+			detailsByFile: {
+				"doc-1": autofillDetails({ purposeOfNotarization: "Latest" }),
+				"doc-2": snapshot,
+			},
+			pinnedIds: new Set(["doc-2"]),
+		})
+		expect(afterSourceEdit.detailsByFile["doc-2"]?.purposeOfNotarization).toBe("Snapshot")
+
+		const partialDest = autofillDetails({ documentTypeSelection: "Affidavit of Loss" })
+		const fillsEmptyOnly = propagateAutofillDetailsWhileEnabled({
+			autofillEnabled: true,
+			documents: autofillDocs.slice(0, 2),
+			detailsByFile: {
+				"doc-1": source,
+				"doc-2": partialDest,
+			},
+		})
+		expect(fillsEmptyOnly.detailsByFile["doc-2"]).toEqual({
+			...partialDest,
+			purposeOfNotarization: "Court",
+			customDocumentType: "",
+		})
+		expect(fillsEmptyOnly.detailsByFile["doc-2"]?.notarizationType).toBe("acknowledgment")
 	})
 })
