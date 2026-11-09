@@ -320,7 +320,6 @@ export function AppointmentRequestForm({
 							uploaded={uploadedDocs}
 							onChange={setUploadedDocs}
 							onUploadingChange={setDocsUploading}
-							showJuratUploadNotice
 						/>
 					</div>
 

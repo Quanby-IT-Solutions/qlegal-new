@@ -51,6 +51,49 @@ function documentLabel(document: ClientIenSignDocument, index: number): string {
 	return document.displayName?.trim() || document.documentType?.trim() || `Document ${index + 1}`
 }
 
+/**
+ * Decide which `activeIenSigning` should drive the Sign IEN button.
+ *
+ * NEXT STEP / QChat uses the raw `activeIenSigning` (including pre-signed attestation).
+ * Sign IEN only covers live / UNSIGNED documents. When the quicksign project file id was
+ * rewritten (ENP-tenant meeting copy) it may not appear on any review file — still pass the
+ * active target through so {@link buildClientIenSignItems} can unlock the current live doc
+ * and match the QChat NEXT STEP. Suppress only when the active target is explicitly a
+ * pre-signed review file.
+ */
+export function resolveActiveIenSigningForLiveSign(input: {
+	activeIenSigning: ClientIenActiveSigning | null
+	liveDocuments: ClientIenSignDocument[]
+	reviewFiles: Array<{
+		fileObjectId: string
+		removedAt?: string | null
+		clientSigningMode?: string | null
+		signingMode?: string | null
+		versions?: Array<{ fileObjectId: string }> | null
+	}>
+	requestSigningMode?: string | null
+}): ClientIenActiveSigning | null {
+	const active = input.activeIenSigning
+	if (!active) return null
+	if (input.liveDocuments.length === 0) return null
+
+	const matchesLive = input.liveDocuments.some(document =>
+		documentMatchesActiveSigning(document, active.documentFileId)
+	)
+	if (matchesLive) return active
+
+	const matchesPreSignedFile = input.reviewFiles.some(file => {
+		if (file.removedAt) return false
+		const mode = file.clientSigningMode ?? file.signingMode ?? input.requestSigningMode ?? "live"
+		if (mode !== "pre_signed") return false
+		const ids = [file.fileObjectId, ...(file.versions ?? []).map(version => version.fileObjectId)]
+		return ids.includes(active.documentFileId)
+	})
+	if (matchesPreSignedFile) return null
+
+	return active
+}
+
 export function buildClientIenSignItems(input: {
 	documents: ClientIenSignDocument[]
 	activeIenSigning: ClientIenActiveSigning | null

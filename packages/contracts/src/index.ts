@@ -1330,6 +1330,7 @@ export {
 	PhNotarialDocumentTypeEnum,
 	documentTypeRequiresUnsigned,
 	instrumentNameRequiresUnsigned,
+	notarialActRequiresUnsigned,
 	refinePhDocumentTypeSelection,
 } from "./modules/v1/shared/ph-notarial-document-type.js"
 export {

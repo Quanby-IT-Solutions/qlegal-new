@@ -8,6 +8,7 @@ import {
 	isInPersonQuicksignAppointment,
 	resolveDefaultIenSignDocumentFileId,
 	resolveIenSignPathFromLobby,
+	shouldExitLiveMeetingAfterSessionEnded,
 	shouldRedirectEndedPrincipalLobby,
 	shouldRedirectUnavailablePrincipalSessionRoute,
 	viewerIsHybridIenBookingClient,
@@ -79,6 +80,26 @@ describe("shouldRedirectUnavailablePrincipalSessionRoute", () => {
 
 	it("does not redirect ENP ended session routes", () => {
 		expect(shouldRedirectUnavailablePrincipalSessionRoute(appointment(), "enp_123")).toBe(false)
+	})
+})
+
+describe("shouldExitLiveMeetingAfterSessionEnded", () => {
+	it("exits guests and principals when the session ended", () => {
+		expect(
+			shouldExitLiveMeetingAfterSessionEnded({ appointmentStatus: "ended", isEnp: false })
+		).toBe(true)
+	})
+
+	it("keeps the ENP on the ended session panel", () => {
+		expect(
+			shouldExitLiveMeetingAfterSessionEnded({ appointmentStatus: "ended", isEnp: true })
+		).toBe(false)
+	})
+
+	it("does not exit while the session is still live", () => {
+		expect(
+			shouldExitLiveMeetingAfterSessionEnded({ appointmentStatus: "in_session", isEnp: false })
+		).toBe(false)
 	})
 })
 

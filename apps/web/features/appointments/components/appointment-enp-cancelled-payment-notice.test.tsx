@@ -39,6 +39,8 @@ describe("AppointmentEnpCancelledPaymentNotice", () => {
 			/>
 		)
 
-		expect(screen.getByText(/is not returned/i)).toBeVisible()
+		expect(screen.getByText(/not refundable under the platform policy/i)).toBeVisible()
+		expect(screen.getByText(/not returned to your original payment method/i)).toBeVisible()
+		expect(screen.getByText(/contact support/i)).toBeVisible()
 	})
 })

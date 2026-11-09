@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { documentTypeRequiresUnsigned } from "@repo/contracts"
+import { notarialActRequiresUnsigned } from "@repo/contracts"
 
 import {
 	DOCUMENT_INSTRUMENT_OPTIONS,
@@ -16,7 +16,6 @@ import {
 	NOTARIZATION_DOCUMENT_TYPE_OTHER_VALUE,
 	notarizationDocumentDetailsFieldErrors,
 	notarizationDocumentTypeOptionsFor,
-	notarizationDocumentTypeUnsignedInput,
 	noteNewlyAddedUploadIds,
 	planNotarizationDetailsAutofill,
 	propagateAutofillDetailsWhileEnabled,
@@ -143,12 +142,18 @@ describe("shared Document Type catalog (QUA-304)", () => {
 			documentType: "Affidavit of Loss",
 		})
 		expect(validateNotarizationDocumentDetails(value).valid).toBe(true)
-		expect(documentTypeRequiresUnsigned(notarizationDocumentTypeUnsignedInput(value))).toBe(true)
+		expect(notarialActRequiresUnsigned(value.notarizationType)).toBe(false)
 	})
 
-	it("does not flag non-jurat catalog names as must-be-unsigned", () => {
-		const value = { ...complete, documentTypeSelection: "Special Power of Attorney" }
-		expect(documentTypeRequiresUnsigned(notarizationDocumentTypeUnsignedInput(value))).toBe(false)
+	it("requires unsigned only when the notarial act is Jurat", () => {
+		expect(
+			notarialActRequiresUnsigned({ ...complete, notarizationType: "jurat" }.notarizationType)
+		).toBe(true)
+		expect(
+			notarialActRequiresUnsigned(
+				{ ...complete, documentTypeSelection: "Special Power of Attorney" }.notarizationType
+			)
+		).toBe(false)
 	})
 
 	it("keeps a legacy broad category visible and valid", () => {
@@ -157,7 +162,7 @@ describe("shared Document Type catalog (QUA-304)", () => {
 			expect.objectContaining({ value: "certification_sworn_declaration" })
 		)
 		expect(validateNotarizationDocumentDetails(value).valid).toBe(true)
-		expect(documentTypeRequiresUnsigned(notarizationDocumentTypeUnsignedInput(value))).toBe(true)
+		expect(notarialActRequiresUnsigned(value.notarizationType)).toBe(false)
 		expect(notarizationDocumentTypeOptionsFor("Affidavit of Loss")).toBe(
 			NOTARIZATION_DOCUMENT_TYPE_OPTIONS
 		)
@@ -278,19 +283,18 @@ describe("notarization details autofill (QUA-380)", () => {
 			"Document type name must be 120 characters or fewer."
 		)
 		expect(
-			documentTypeRequiresUnsigned(
-				notarizationDocumentTypeUnsignedInput(
-					autofillDetails({ documentTypeSelection: "Affidavit of Loss" })
-				)
-			)
-		).toBe(true)
-		expect(
-			documentTypeRequiresUnsigned(
-				notarizationDocumentTypeUnsignedInput(
-					autofillDetails({ documentTypeSelection: "Deed of Absolute Sale" })
-				)
+			notarialActRequiresUnsigned(
+				autofillDetails({ documentTypeSelection: "Affidavit of Loss" }).notarizationType
 			)
 		).toBe(false)
+		expect(
+			notarialActRequiresUnsigned(
+				autofillDetails({
+					documentTypeSelection: "Affidavit of Loss",
+					notarizationType: "jurat",
+				}).notarizationType
+			)
+		).toBe(true)
 	})
 
 	it("does not reseed an absent first entry or existing ids after remove and reorder", () => {

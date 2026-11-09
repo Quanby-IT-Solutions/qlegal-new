@@ -52,4 +52,13 @@ describe("LiveKitTokenService", () => {
 			})
 		).rejects.toThrow("LIVEKIT_API_KEY and LIVEKIT_API_SECRET must be configured")
 	})
+
+	it("no-ops deleteRoom in load-test mode", async () => {
+		mutableEnv.LOAD_TEST_MODE = "true"
+		await expect(service.deleteRoom("room-1")).resolves.toBeUndefined()
+	})
+
+	it("no-ops deleteRoom when LiveKit credentials are missing", async () => {
+		await expect(service.deleteRoom("room-1")).resolves.toBeUndefined()
+	})
 })

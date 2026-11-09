@@ -117,6 +117,7 @@ import {
 	quicksignSigners,
 	registryActs,
 	secretarySubOrgMemberships,
+	sessionRoomGuestInvites,
 	sessionRoomGuests,
 	sessionRooms,
 	subOrgs,
@@ -248,7 +249,12 @@ import {
 	meetingStartRequiresOnlinePaymentCoverage,
 } from "./lib/booking-quote-payment"
 import { canClientCancelAppointment } from "./lib/can-client-cancel-appointment"
-import { canEnpCancelAppointment, enpCancelBlockedReason } from "./lib/can-enp-cancel-appointment"
+import {
+	canEnpCancelAppointment,
+	enpCancelBlockedReason,
+	NOTARIZATION_COMPLETE_CANCEL_BLOCKED_REASON,
+	notarizationCompleteBlocksCancel,
+} from "./lib/can-enp-cancel-appointment"
 import { completedAppointmentForOverviewWhere } from "./lib/completed-appointment-for-overview"
 import { computeCanStart, formatRenMeetingStartBlockedMessage } from "./lib/compute-can-start"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "./lib/confirm-booking-quote-payment"
@@ -2380,6 +2386,8 @@ export class AppointmentsService {
 			scheduleLabel ? `Scheduled time: ${scheduleLabel}` : null,
 			`${notary} cancelled this consultation booking.`,
 			args.reason ? `Reason: ${args.reason}` : null,
+			"",
+			"Payment: Paid consultation fees are not refundable under the platform policy and are not returned to your original payment method. Open Transactions for details, or contact support if you need help with this payment.",
 			"",
 			"Open Transactions to review this booking or book another consultation.",
 		]
@@ -5137,7 +5145,10 @@ export class AppointmentsService {
 			}
 
 			const succeeded = await this.findSucceededMeetingPaymentIntent(input.id)
-			const blockReason = enpCancelBlockedReason(row.status, succeeded?.settlementStatus)
+			const blockReason = enpCancelBlockedReason(row.status, succeeded?.settlementStatus, {
+				appointmentPurpose: row.appointmentPurpose,
+				enbSigningStatus: row.enbSigningStatus,
+			})
 			if (blockReason) {
 				throw new ORPCError("BAD_REQUEST", { message: blockReason })
 			}
@@ -5145,6 +5156,15 @@ export class AppointmentsService {
 			throw new ORPCError("BAD_REQUEST", {
 				message:
 					"Only pending, quote-sent, confirmed, or live REN/hybrid sessions can be cancelled by clients",
+			})
+		} else if (
+			notarizationCompleteBlocksCancel({
+				appointmentPurpose: row.appointmentPurpose,
+				enbSigningStatus: row.enbSigningStatus,
+			})
+		) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: NOTARIZATION_COMPLETE_CANCEL_BLOCKED_REASON,
 			})
 		}
 
@@ -5818,6 +5838,7 @@ export class AppointmentsService {
 			cancelledQuicksign.map(project => project.id),
 			{ reason, now, appointmentId: row.id }
 		)
+		await this.cancelLinkedReviewRequestsForAppointment(row.id, reason, now)
 		if (cancelledQuicksign.length > 0) {
 			await db
 				.update(documentReviewRequestFiles)
@@ -5886,6 +5907,44 @@ export class AppointmentsService {
 			})
 		}
 		return shaped
+	}
+
+	/** Keep regular REN/hybrid/consultation review cards in sync with appointment cancellation. */
+	private async cancelLinkedReviewRequestsForAppointment(
+		appointmentId: string,
+		reason: string,
+		now: Date
+	): Promise<void> {
+		const cancelled = await db
+			.update(documentReviewRequests)
+			.set({
+				status: "cancelled",
+				rejectionReason: reason.trim() || null,
+				updatedAt: now,
+			})
+			.where(
+				and(
+					or(
+						eq(documentReviewRequests.approvedAppointmentId, appointmentId),
+						eq(documentReviewRequests.quoteAppointmentId, appointmentId)
+					),
+					inArray(documentReviewRequests.status, ["approved", "quote_sent", "pending"])
+				)
+			)
+			.returning({
+				id: documentReviewRequests.id,
+				clientUserId: documentReviewRequests.clientUserId,
+				enpUserId: documentReviewRequests.enpUserId,
+			})
+
+		for (const review of cancelled) {
+			const payload = { reviewRequestId: review.id, status: "cancelled" as const }
+			this.events.emitToUser(review.clientUserId, "document-review:updated", payload)
+			if (review.enpUserId) {
+				this.events.emitToUser(review.enpUserId, "document-review:updated", payload)
+				this.notifySecretaryUsersForEnp(review.enpUserId, "document-review:updated", payload)
+			}
+		}
 	}
 
 	/** Cancel quotes whose ENP-set payment deadline has passed. Quotes with no deadline stay open. */
@@ -6300,6 +6359,14 @@ export class AppointmentsService {
 		const hybridBlockedReason = clientNoShowCancelBlockedReason({ sessionMode: row.sessionMode })
 		if (hybridBlockedReason) {
 			return { status: "skipped", reason: hybridBlockedReason }
+		}
+		if (
+			notarizationCompleteBlocksCancel({
+				appointmentPurpose: row.appointmentPurpose,
+				enbSigningStatus: row.enbSigningStatus,
+			})
+		) {
+			return { status: "skipped", reason: NOTARIZATION_COMPLETE_CANCEL_BLOCKED_REASON }
 		}
 
 		const [room] = await db
@@ -7005,6 +7072,53 @@ export class AppointmentsService {
 				const message = error instanceof Error ? error.message : String(error)
 				this.log.warn(`Could not notify secretary users for ENP ${enpUserId}: ${message}`)
 			})
+	}
+
+	/**
+	 * Notify invited principals/witnesses joined via guest invite (not the booking client/ENP).
+	 * Without this, guests stay in the LiveKit UI after the ENP ends or cancels the session.
+	 */
+	private async notifySessionGuestUsers(
+		appointmentId: string,
+		event: string,
+		payload: unknown,
+		alreadyNotifiedUserIds: string[]
+	): Promise<void> {
+		try {
+			const [room] = await db
+				.select({ id: sessionRooms.id })
+				.from(sessionRooms)
+				.where(eq(sessionRooms.appointmentId, appointmentId))
+				.limit(1)
+			if (!room) return
+
+			const [guests, invites] = await Promise.all([
+				db
+					.select({ userId: sessionRoomGuests.userId })
+					.from(sessionRoomGuests)
+					.where(eq(sessionRoomGuests.sessionRoomId, room.id)),
+				db
+					.select({ userId: sessionRoomGuestInvites.inviteeUserId })
+					.from(sessionRoomGuestInvites)
+					.where(eq(sessionRoomGuestInvites.sessionRoomId, room.id)),
+			])
+
+			const skip = new Set(alreadyNotifiedUserIds.filter(Boolean))
+			const recipientIds = new Set<string>()
+			for (const row of guests) {
+				if (row.userId) recipientIds.add(row.userId)
+			}
+			for (const row of invites) {
+				if (row.userId) recipientIds.add(row.userId)
+			}
+			for (const userId of recipientIds) {
+				if (skip.has(userId)) continue
+				this.events.emitToUser(userId, event, payload)
+			}
+		} catch (error) {
+			const message = error instanceof Error ? error.message : String(error)
+			this.log.warn(`Could not notify session guests for appointment ${appointmentId}: ${message}`)
+		}
 	}
 
 	/**
@@ -9162,8 +9276,10 @@ export class AppointmentsService {
 		}
 	}
 
-	/** Blocks new meeting document uploads after the client has paid session fees.
+	/**
 	 * Consultation meetings allow mutual uploads throughout the session.
+	 * Notarization/REN meetings do not allow live document uploads — instruments
+	 * must already be attached from the approved booking.
 	 */
 	async assertMeetingDocumentUploadAllowed(appointmentId: string): Promise<void> {
 		const [row] = await db
@@ -9173,16 +9289,10 @@ export class AppointmentsService {
 			.limit(1)
 		if ((row?.appointmentPurpose ?? "notarization") === "consultation") return
 
-		const { notarialFeePhp } = await this.resolveMeetingPaymentFees(appointmentId)
-		if (notarialFeePhp <= 0) return
-
-		const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
-		if (succeeded) {
-			throw new ORPCError("BAD_REQUEST", {
-				message:
-					"Session payment is complete. No further documents can be uploaded for this meeting.",
-			})
-		}
+		throw new ORPCError("BAD_REQUEST", {
+			message:
+				"Documents cannot be uploaded during a notarization session. Use the documents attached when the booking was approved.",
+		})
 	}
 
 	async updateStatus(
@@ -9288,7 +9398,10 @@ export class AppointmentsService {
 				})
 			}
 			const succeeded = await this.findSucceededMeetingPaymentIntent(id)
-			const blockReason = enpCancelBlockedReason(row.status, succeeded?.settlementStatus)
+			const blockReason = enpCancelBlockedReason(row.status, succeeded?.settlementStatus, {
+				appointmentPurpose: row.appointmentPurpose,
+				enbSigningStatus: row.enbSigningStatus,
+			})
 			if (blockReason) {
 				throw new ORPCError("BAD_REQUEST", { message: blockReason })
 			}
@@ -9602,6 +9715,13 @@ export class AppointmentsService {
 				this.events.emitToUser(row.enpUserId, "appointments:updated", payload)
 			}
 			this.notifySecretaryUsersForEnp(row.enpUserId, "appointments:updated", payload)
+			/** Invited principals/witnesses are not the booking client — notify them too. */
+			if (status === "ended" || status === "cancelled") {
+				await this.notifySessionGuestUsers(id, "appointments:updated", payload, [
+					row.clientUserId,
+					row.enpUserId,
+				])
+			}
 		}
 
 		// Cancellation used to emit only a websocket event, so a client whose appointment was

@@ -5945,6 +5945,7 @@ export class AdminService {
 			}
 		}
 		const tokens = Math.floor(input.tokens)
+		const reason = input.reason ?? "Admin bonus Qredit grant"
 
 		const result = await db.transaction(async tx => {
 			const now = new Date()
@@ -5980,7 +5981,7 @@ export class AdminService {
 						workspace,
 						sharedPool: true,
 						adminActorId,
-						reason: input.reason,
+						reason,
 						debtRepaid: applied.debtRepaid,
 						creditedToBalance: applied.creditedToBalance,
 					},
@@ -5999,7 +6000,7 @@ export class AdminService {
 			{
 				enpUserId: input.enpUserId,
 				tokens,
-				reason: input.reason,
+				reason,
 				workspace,
 				workspaceSubOrgId,
 				kind: "free_qredits",
