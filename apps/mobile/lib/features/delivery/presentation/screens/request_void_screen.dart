@@ -69,72 +69,65 @@ class _RequestVoidScreenState extends State<RequestVoidScreen> {
 
     return Material(
       type: MaterialType.transparency,
-      child: SafeArea(
-        child: SingleChildScrollView(
-          padding: AppLayout.pagePadding,
-          child: QReadableWidth(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                QBackControl(label: l10n.commonBack, onPressed: widget.onBack),
-                const SizedBox(height: AppSpacing.xs),
-                Semantics(
-                  header: true,
-                  child: Text(
-                    l10n.voidRequestTitle,
-                    style: theme.textTheme.headlineMedium,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(l10n.voidRequestBody, style: theme.textTheme.bodyMedium),
-                const SizedBox(height: AppSpacing.md),
-                QCard(
-                  tone: QCardTone.tinted,
-                  child: Text(
-                    l10n.ctcFormDocument(widget.documentTitle),
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                QTextField(
-                  label: l10n.voidReasonLabel,
-                  helperText: l10n.voidReasonHelper,
-                  controller: _reason,
-                  enabled: !disabled,
-                  disabledReason: disabled ? l10n.voidSubmitting : null,
-                  errorText: _error,
-                  maxLines: 4,
-                  onChanged: (String _) {
-                    if (_error != null) setState(() => _error = null);
-                  },
-                ),
-                if (widget.failure case final String message?) ...<Widget>[
-                  const SizedBox(height: AppSpacing.sm),
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      message,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.error,
-                      ),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: AppSizing.destructiveNeighbourSpacing),
-                QButton.destructive(
-                  // SF-24 — the control names the verb and its object, never "OK".
-                  label: l10n.voidSubmitAction,
-                  onPressed: disabled ? null : _submit,
-                  disabledReason: disabled ? l10n.voidSubmitting : null,
-                  isLoading: disabled,
-                  loadingLabel: l10n.voidSubmitting,
-                  analyticsAction: 'void_submit_request',
-                ),
-                const SizedBox(height: AppSpacing.xl),
-              ],
+      // **Send is pinned** (MQA-13, `1109-09`): it sat at the end of the scroll and opened
+      // half under the tab bar on a 375x667 phone. A form's one action stays in reach
+      // (SF-13), as on every QFormLayout screen.
+      child: QFormLayout(
+        primaryAction: QButton.destructive(
+          // SF-24 — the control names the verb and its object, never "OK".
+          label: l10n.voidSubmitAction,
+          onPressed: disabled ? null : _submit,
+          disabledReason: disabled ? l10n.voidSubmitting : null,
+          isLoading: disabled,
+          loadingLabel: l10n.voidSubmitting,
+          analyticsAction: 'void_submit_request',
+        ),
+        children: <Widget>[
+          QBackControl(label: l10n.commonBack, onPressed: widget.onBack),
+          const SizedBox(height: AppSpacing.xs),
+          Semantics(
+            header: true,
+            child: Text(
+              l10n.voidRequestTitle,
+              style: theme.textTheme.headlineMedium,
             ),
           ),
-        ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(l10n.voidRequestBody, style: theme.textTheme.bodyMedium),
+          const SizedBox(height: AppSpacing.md),
+          QCard(
+            tone: QCardTone.tinted,
+            child: Text(
+              l10n.ctcFormDocument(widget.documentTitle),
+              style: theme.textTheme.bodyMedium,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          QTextField(
+            label: l10n.voidReasonLabel,
+            helperText: l10n.voidReasonHelper,
+            controller: _reason,
+            enabled: !disabled,
+            disabledReason: disabled ? l10n.voidSubmitting : null,
+            errorText: _error,
+            maxLines: 4,
+            onChanged: (String _) {
+              if (_error != null) setState(() => _error = null);
+            },
+          ),
+          if (widget.failure case final String message?) ...<Widget>[
+            const SizedBox(height: AppSpacing.sm),
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                message,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.error,
+                ),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
