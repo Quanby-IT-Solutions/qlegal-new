@@ -5835,6 +5835,7 @@ export class AppointmentsService {
 			cancelledQuicksign.map(project => project.id),
 			{ reason, now, appointmentId: row.id }
 		)
+		await this.cancelLinkedReviewRequestsForAppointment(row.id, reason, now)
 		if (cancelledQuicksign.length > 0) {
 			await db
 				.update(documentReviewRequestFiles)
@@ -5903,6 +5904,44 @@ export class AppointmentsService {
 			})
 		}
 		return shaped
+	}
+
+	/** Keep regular REN/hybrid/consultation review cards in sync with appointment cancellation. */
+	private async cancelLinkedReviewRequestsForAppointment(
+		appointmentId: string,
+		reason: string,
+		now: Date
+	): Promise<void> {
+		const cancelled = await db
+			.update(documentReviewRequests)
+			.set({
+				status: "cancelled",
+				rejectionReason: reason.trim() || null,
+				updatedAt: now,
+			})
+			.where(
+				and(
+					or(
+						eq(documentReviewRequests.approvedAppointmentId, appointmentId),
+						eq(documentReviewRequests.quoteAppointmentId, appointmentId)
+					),
+					inArray(documentReviewRequests.status, ["approved", "quote_sent", "pending"])
+				)
+			)
+			.returning({
+				id: documentReviewRequests.id,
+				clientUserId: documentReviewRequests.clientUserId,
+				enpUserId: documentReviewRequests.enpUserId,
+			})
+
+		for (const review of cancelled) {
+			const payload = { reviewRequestId: review.id, status: "cancelled" as const }
+			this.events.emitToUser(review.clientUserId, "document-review:updated", payload)
+			if (review.enpUserId) {
+				this.events.emitToUser(review.enpUserId, "document-review:updated", payload)
+				this.notifySecretaryUsersForEnp(review.enpUserId, "document-review:updated", payload)
+			}
+		}
 	}
 
 	/** Cancel quotes whose ENP-set payment deadline has passed. Quotes with no deadline stay open. */

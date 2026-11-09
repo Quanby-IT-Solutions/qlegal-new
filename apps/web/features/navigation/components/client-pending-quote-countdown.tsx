@@ -73,6 +73,12 @@ function reviewQuoteAsPendingQuote(review: DocumentReviewRequest): PendingQuote 
 	}
 }
 
+function reviewMatchesAppointment(review: DocumentReviewRequest, appointmentId: string): boolean {
+	return (
+		review.quoteAppointmentId === appointmentId || review.approvedAppointmentId === appointmentId
+	)
+}
+
 export function ClientPendingQuoteCountdown() {
 	const appointmentsQ = useAppointmentsQuery({
 		status: "quote_sent",
@@ -91,24 +97,44 @@ export function ClientPendingQuoteCountdown() {
 	}, [])
 
 	const appointment = React.useMemo(() => {
-		const appointmentItems: PendingQuote[] = (
-			selectAppointmentList(appointmentsQ.data)?.items ?? []
-		).map(item => ({
-			id: item.id,
-			title: item.title,
-			status: item.status,
-			scheduledAt: item.scheduledAt,
-			quoteSentAt: item.quoteSentAt,
-			quoteExpiresAt: item.quoteExpiresAt,
-			quoteTotalPhp: item.quoteTotalPhp,
-			quotePaymentChannel: item.quotePaymentChannel,
-		}))
 		const reviewItems = (reviewsQ.data ?? [])
 			.map(reviewQuoteAsPendingQuote)
 			.filter((review): review is PendingQuote => review !== null)
+		const reviewByAppointmentId = new Map<string, PendingQuote>()
+		for (const review of reviewItems) {
+			if (review.reviewRequest) {
+				for (const appointmentId of [
+					review.reviewRequest.quoteAppointmentId,
+					review.reviewRequest.approvedAppointmentId,
+				]) {
+					if (appointmentId) reviewByAppointmentId.set(appointmentId, review)
+				}
+			}
+		}
+		const appointmentItems: PendingQuote[] = (
+			selectAppointmentList(appointmentsQ.data)?.items ?? []
+		).map(item => {
+			const review = reviewByAppointmentId.get(item.id)
+			if (review) return review
+			return {
+				id: item.id,
+				title: item.title,
+				status: item.status,
+				scheduledAt: item.scheduledAt,
+				quoteSentAt: item.quoteSentAt,
+				quoteExpiresAt: item.quoteExpiresAt,
+				quoteTotalPhp: item.quoteTotalPhp,
+				quotePaymentChannel: item.quotePaymentChannel,
+			}
+		})
 		const items = [
 			...appointmentItems,
-			...reviewItems.filter(review => !appointmentItems.some(item => item.id === review.id)),
+			...reviewItems.filter(
+				review =>
+					!appointmentItems.some(item =>
+						review.reviewRequest ? reviewMatchesAppointment(review.reviewRequest, item.id) : false
+					)
+			),
 		]
 		const ranked = items
 			.filter(item => isPendingQuote(item) && Boolean(item.quoteExpiresAt))
