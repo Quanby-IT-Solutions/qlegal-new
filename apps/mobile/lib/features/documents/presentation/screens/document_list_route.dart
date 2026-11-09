@@ -453,8 +453,7 @@ class DocumentListRoute extends ConsumerWidget {
           // named for notarized documents, and this one is not one yet.
           notice: fetched.sealed ? null : context.l10n.delViewerOriginalNotice,
           // **The same password the fetch already resolved** (`WN-262`). It was read from
-          // the roster, put on the clipboard for the system sheet's prompt, and returned
-          // to the caller — and then not given to the one viewer that renders the file
+          // the roster and returned to the caller — and then not given to the one viewer that renders the file
           // itself, which is why every notarized instrument reported itself unreadable.
           password: fetched.password,
           onBack: () => Navigator.of(context).pop(),
@@ -483,6 +482,12 @@ class DocumentListRoute extends ConsumerWidget {
       documentFileId: documentFileId,
       title: title,
     );
+    // The saved copy asks for its password when opened outside the app; the page says
+    // "Copied. Paste it when your phone asks for a password." Awaited, so the page never
+    // says copied before the clipboard holds it.
+    if (fetched.password case final String password?) {
+      await ref.read(clipboardWriterProvider).copy(password);
+    }
     // **And again, where the phone itself will list it.** The copy above is the one the
     // reader opens offline, in the app's own folder — browsable on iOS, private on
     // Android, which is why a download there was on the device and unreachable. This
@@ -550,9 +555,6 @@ class DocumentListRoute extends ConsumerWidget {
       documentFileId,
     );
     if (onPhone != null) {
-      if (onPhone.password case final String password?) {
-        await ref.read(clipboardWriterProvider).copy(password);
-      }
       return _FetchedDocument(
         file: onPhone.file,
         password: onPhone.password,
@@ -629,10 +631,11 @@ class DocumentListRoute extends ConsumerWidget {
     final String? password = sealed && roster.isPasswordProtected
         ? roster.documentPassword!.trim()
         : null;
-    if (password != null) {
-      // Awaited: nothing opens before the clipboard holds it.
-      await ref.read(clipboardWriterProvider).copy(password);
-    }
+    // **Not copied here** (MQA-13, 11/9). Reading hands the password to the in-app
+    // viewer, which never asks for it, so a copy on every read only put a notarial
+    // password on the system clipboard, shared with other apps and, on iOS, with the
+    // owner's other devices. [_downloadDocumentFile] copies it: a saved copy opened
+    // outside the app does ask.
 
     await saved.remember(
       document.id,

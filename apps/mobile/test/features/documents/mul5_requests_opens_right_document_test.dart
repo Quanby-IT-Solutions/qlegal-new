@@ -12,6 +12,7 @@ import 'package:mobile/features/delivery/data/delivery_seams.dart';
 import 'package:mobile/features/delivery/domain/certified_copy.dart';
 import 'package:mobile/features/delivery/presentation/screens/certified_copy_route.dart';
 import 'package:mobile/features/delivery/presentation/screens/delivery_route.dart';
+import 'package:mobile/features/delivery/presentation/screens/notarized_pdf_viewer_screen.dart';
 import 'package:mobile/features/documents/domain/document_status.dart';
 import 'package:mobile/features/documents/domain/document_summary.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
@@ -177,6 +178,35 @@ void main() {
     expect(find.text(l10n.delDownload), findsOneWidget);
     await download(tester, l10n);
     expect(signing.sealedReads, <String>['doc-1']);
+  });
+
+  testWidgets('MQA13-W1 — Read here opens the sealed copy without putting its '
+      'password on the clipboard', (WidgetTester tester) async {
+    final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+    signing.sealed = <String>{'doc-1'};
+    signing.passwords = <String, String>{'doc-1': 'pw-one'};
+    await pumpList(tester, const <SigningDocument>[
+      SigningDocument(fileObjectId: 'doc-1', name: 'Deed of Sale'),
+    ]);
+    await tester.tap(find.text('Deed of Sale').first);
+    await tester.pumpAndSettle();
+
+    // The in-app viewer is handed the password and never asks for it, so nothing goes
+    // to the system clipboard (iOS shares it with other apps and the owner's other
+    // devices). Download still copies it: MUL5-T01.
+    final Finder read = find.text(l10n.delView);
+    await tester.ensureVisible(read);
+    await tester.tap(read);
+    final Finder viewer = find.byType(NotarizedPdfViewerScreen);
+    for (int i = 0; i < 80 && viewer.evaluate().isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 25)),
+      );
+      await tester.pump(const Duration(milliseconds: 25));
+    }
+    expect(viewer, findsOneWidget);
+    expect(signing.sealedReads, <String>['doc-1']);
+    expect(clipboard.copied, isEmpty);
   });
 }
 

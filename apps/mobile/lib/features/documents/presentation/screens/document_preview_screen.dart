@@ -502,13 +502,9 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
     });
     try {
       final String? password = await view();
-      if (mounted && password != null) {
-        setState(() {
-          _password = password;
-          // Copied, because the viewer it opens will ask for it.
-          _passwordCopied = true;
-        });
-      }
+      // Learnt, not copied: the in-app viewer never asks for it (MQA-13, 11/9). The
+      // panel offers Copy password for a saved copy opened elsewhere.
+      if (mounted && password != null) setState(() => _password = password);
     } on Object catch (error) {
       if (!mounted) return;
       setState(
