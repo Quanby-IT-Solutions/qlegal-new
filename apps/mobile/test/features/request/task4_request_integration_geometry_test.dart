@@ -131,16 +131,12 @@ Future<void> _bringAboveObstruction(
   for (int attempt = 0; attempt < 4; attempt++) {
     final Rect rect = tester.getRect(target);
     if (rect.bottom <= size.height - SupportScope.reservedGutter) break;
-    final Finder actionScroll = find.descendant(
-      of: find.byKey(const Key('q-form-action-region')),
-      matching: find.byType(Scrollable),
-    );
-    final Finder contentScroll = find.byKey(const Key('q-form-content-scroll'));
-    final Finder scroll = actionScroll.evaluate().isNotEmpty
-        ? actionScroll.first
-        : contentScroll.evaluate().isNotEmpty
-        ? contentScroll
-        : find.byType(Scrollable).first;
+    // The scroll view that holds the target: the pinned action region's own for an action,
+    // the content's for anything on the page (MQA-13 Z put steps 1 and 3 on QFormLayout,
+    // whose action region is always a scroll view; dragging it moved nothing on the page).
+    final Finder scroll = find
+        .ancestor(of: target, matching: find.byType(Scrollable))
+        .first;
     await tester.drag(scroll, const Offset(0, -120), warnIfMissed: false);
     await tester.pumpAndSettle();
   }

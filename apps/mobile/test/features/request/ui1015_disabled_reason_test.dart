@@ -44,9 +44,9 @@ void main() {
   ) async {
     await tester.pumpWidget(
       app(
-        SingleChildScrollView(
-          child: RequestActStep(onChosen: (_) {}, onContinue: () {}),
-        ),
+        // The step pins Continue (MQA-13 Z), so it is given the bounded page the
+        // wizard gives it, not an unbounded scroll view.
+        RequestActStep(onChosen: (_) {}, onContinue: () {}),
       ),
     );
     await tester.pumpAndSettle();
@@ -59,13 +59,11 @@ void main() {
   ) async {
     await tester.pumpWidget(
       app(
-        SingleChildScrollView(
-          child: RequestModeStep(
-            purpose: AppointmentPurpose.notarization,
-            onChosen: (_) {},
-            onContinue: () {},
-            onRecordingChanged: (_) {},
-          ),
+        RequestModeStep(
+          purpose: AppointmentPurpose.notarization,
+          onChosen: (_) {},
+          onContinue: () {},
+          onRecordingChanged: (_) {},
         ),
       ),
     );

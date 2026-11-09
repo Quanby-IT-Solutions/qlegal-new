@@ -48,77 +48,72 @@ class _RequestActStepState extends State<RequestActStep> {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
 
-    return SingleChildScrollView(
+    // **Continue is pinned** (MQA-13 Z, decided 11/9): it sat at the end of the scroll, so
+    // mid-scroll the help pill covered it (`1109-17`). QFormLayout pins it above the pill's
+    // gutter, as the document, lawyer and review steps already do.
+    return QFormLayout(
       key: const Key('request-act-scroll'),
       padding: _pagePadding(context),
-      child: QReadableWidth(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Text(
-              l10n.reqEyebrow,
-              style: theme.textTheme.labelLarge?.copyWith(
-                color: theme.colorScheme.primary,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xxs),
-            Text(l10n.reqActTitle, style: theme.textTheme.displaySmall),
-            const SizedBox(height: AppSpacing.xxs),
-            Text(
-              l10n.reqActIntro,
-              style: theme.textTheme.bodyLarge?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: QTapTarget(
-                child: TextButton.icon(
-                  onPressed: () => setState(() => _comparing = !_comparing),
-                  icon: QIcon(
-                    _comparing ? QIcons.next : QIcons.help,
-                    size: AppSizing.iconSm,
-                  ),
-                  label: Text(l10n.reqActCompare),
-                ),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xxs),
-            for (final NotarialAct act in NotarialAct.values)
-              Padding(
-                padding: const EdgeInsets.only(
-                  bottom: AppSizing.minNeighbourSpacing,
-                ),
-                child: QJourneyRow(
-                  key: Key('request-act-option-${act.name}'),
-                  icon: RequestActStep.iconFor(act),
-                  title: act.labelOf(l10n),
-                  detail: _comparing
-                      ? '${act.explanationOf(l10n)}\n${act.differenceOf(l10n)}'
-                      : act.explanationOf(l10n),
-                  selected: widget.selected == act,
-                  onTap: () => widget.onChosen(act),
-                ),
-              ),
-            const SizedBox(height: AppSpacing.xs),
-            QButton.primary(
-              key: const Key('request-act-continue'),
-              label: l10n.commonContinue,
-              icon: Icons.arrow_forward,
-              iconAlignment: IconAlignment.end,
-              fullWidth: true,
-              onPressed: widget.selected == null ? null : widget.onContinue,
-              // SF-08: unavailable until there is something to continue with, and it
-              // says which.
-              disabledReason: widget.selected == null
-                  ? l10n.reqActNeeded
-                  : null,
-              analyticsAction: 'request_act_chosen',
-            ),
-          ],
-        ),
+      primaryAction: QButton.primary(
+        key: const Key('request-act-continue'),
+        label: l10n.commonContinue,
+        icon: Icons.arrow_forward,
+        iconAlignment: IconAlignment.end,
+        fullWidth: true,
+        onPressed: widget.selected == null ? null : widget.onContinue,
+        // SF-08: unavailable until there is something to continue with, and it
+        // says which.
+        disabledReason: widget.selected == null ? l10n.reqActNeeded : null,
+        analyticsAction: 'request_act_chosen',
       ),
+      children: <Widget>[
+        Text(
+          l10n.reqEyebrow,
+          style: theme.textTheme.labelLarge?.copyWith(
+            color: theme.colorScheme.primary,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xxs),
+        Text(l10n.reqActTitle, style: theme.textTheme.displaySmall),
+        const SizedBox(height: AppSpacing.xxs),
+        Text(
+          l10n.reqActIntro,
+          style: theme.textTheme.bodyLarge?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: QTapTarget(
+            child: TextButton.icon(
+              onPressed: () => setState(() => _comparing = !_comparing),
+              icon: QIcon(
+                _comparing ? QIcons.next : QIcons.help,
+                size: AppSizing.iconSm,
+              ),
+              label: Text(l10n.reqActCompare),
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xxs),
+        for (final NotarialAct act in NotarialAct.values)
+          Padding(
+            padding: const EdgeInsets.only(
+              bottom: AppSizing.minNeighbourSpacing,
+            ),
+            child: QJourneyRow(
+              key: Key('request-act-option-${act.name}'),
+              icon: RequestActStep.iconFor(act),
+              title: act.labelOf(l10n),
+              detail: _comparing
+                  ? '${act.explanationOf(l10n)}\n${act.differenceOf(l10n)}'
+                  : act.explanationOf(l10n),
+              selected: widget.selected == act,
+              onTap: () => widget.onChosen(act),
+            ),
+          ),
+      ],
     );
   }
 }
@@ -174,126 +169,123 @@ class RequestModeStep extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppL10n l10n = context.l10n;
-    return SingleChildScrollView(
+    // **Continue is pinned** (MQA-13 Z, decided 11/9): it sat at the end of the scroll, so
+    // mid-scroll the help pill covered it (`1109-17`). QFormLayout pins it above the pill's
+    // gutter, as the document, lawyer and review steps already do.
+    return QFormLayout(
       key: const Key('request-mode-scroll'),
       padding: _pagePadding(context),
-      child: QReadableWidth(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Text(
-              // A consultation is not a notarisation request, and the eyebrow must not
-              // say it is (NPR-2).
-              purpose == AppointmentPurpose.consultation
-                  ? l10n.reqEyebrowNeutral
-                  : l10n.reqEyebrow,
-              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+      primaryAction: QButton.primary(
+        key: const Key('request-mode-continue'),
+        label: l10n.commonContinue,
+        icon: Icons.arrow_forward,
+        iconAlignment: IconAlignment.end,
+        fullWidth: true,
+        onPressed: selected == null ? null : onContinue,
+        // SF-08: unavailable until there is something to continue with, and it
+        // says which.
+        // A consultation's reason names its own step (CON-DEV-16): this said
+        // "how you want the notarization to happen" on a consultation.
+        disabledReason: selected == null
+            ? (purpose == AppointmentPurpose.consultation
+                  ? l10n.reqModeNeededConsultation
+                  : l10n.reqModeNeeded)
+            : null,
+        analyticsAction: 'request_mode_chosen',
+      ),
+      children: <Widget>[
+        Text(
+          // A consultation is not a notarisation request, and the eyebrow must not
+          // say it is (NPR-2).
+          purpose == AppointmentPurpose.consultation
+              ? l10n.reqEyebrowNeutral
+              : l10n.reqEyebrow,
+          style: Theme.of(context).textTheme.labelLarge?.copyWith(
+            color: Theme.of(context).colorScheme.primary,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xxs),
+        Text(
+          l10n.reqModeTitle,
+          style: Theme.of(context).textTheme.displaySmall,
+        ),
+        const SizedBox(height: AppSpacing.xxs),
+        Text(
+          purpose == AppointmentPurpose.consultation
+              ? l10n.reqModeIntroConsultation
+              : l10n.reqModeIntro,
+          style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        // **`principalSelectable`, not `values`** (NPR-1). Hybrid is a real server
+        // mode an ENP may run, but it is not a booking choice on either surface — and
+        // `isComplete` refuses it, so offering "Either" here handed the client a third
+        // option that silently made their request unsendable. The domain comment on
+        // `principalSelectable` names this exact loop as the cause.
+        // **The purpose decides the list** (NPR-2). `reviewSessionModesForPurpose`
+        // allows remote alone for a consultation; drawing In person as well would
+        // offer a booking no lawyer can accept.
+        for (final SessionMode mode in purpose.selectableModes)
+          Padding(
+            padding: const EdgeInsets.only(
+              bottom: AppSizing.minNeighbourSpacing,
+            ),
+            child: QJourneyRow(
+              key: Key('request-mode-option-${mode.name}'),
+              icon: RequestModeStep.iconFor(mode),
+              title: mode.labelOf(l10n),
+              detail: mode.explanationOf(l10n),
+              selected: selected == mode,
+              onTap: () => onChosen(mode),
+            ),
+          ),
+        if (purpose == AppointmentPurpose.consultation) ...<Widget>[
+          const SizedBox(height: AppSpacing.xxs),
+          Text(
+            l10n.reqPurposeConsultationRemoteOnly,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+        // Only where there is a video meeting to record, and never for a
+        // consultation, which is not recorded (CON-3).
+        if (purpose.asksRecordingFor(selected)) ...<Widget>[
+          const SizedBox(height: AppSpacing.xs),
+          _RecordingChoice(
+            value: recordingRequested ?? false,
+            onChanged: onRecordingChanged,
+          ),
+        ],
+        const SizedBox(height: AppSpacing.xs),
+        // What the next step answers, said before the user commits to a mode whose
+        // availability this screen cannot promise.
+        QCard(
+          tone: QCardTone.tinted,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              QIcon(
+                QIcons.information,
                 color: Theme.of(context).colorScheme.primary,
               ),
-            ),
-            const SizedBox(height: AppSpacing.xxs),
-            Text(
-              l10n.reqModeTitle,
-              style: Theme.of(context).textTheme.displaySmall,
-            ),
-            const SizedBox(height: AppSpacing.xxs),
-            Text(
-              purpose == AppointmentPurpose.consultation
-                  ? l10n.reqModeIntroConsultation
-                  : l10n.reqModeIntro,
-              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            // **`principalSelectable`, not `values`** (NPR-1). Hybrid is a real server
-            // mode an ENP may run, but it is not a booking choice on either surface — and
-            // `isComplete` refuses it, so offering "Either" here handed the client a third
-            // option that silently made their request unsendable. The domain comment on
-            // `principalSelectable` names this exact loop as the cause.
-            // **The purpose decides the list** (NPR-2). `reviewSessionModesForPurpose`
-            // allows remote alone for a consultation; drawing In person as well would
-            // offer a booking no lawyer can accept.
-            for (final SessionMode mode in purpose.selectableModes)
-              Padding(
-                padding: const EdgeInsets.only(
-                  bottom: AppSizing.minNeighbourSpacing,
-                ),
-                child: QJourneyRow(
-                  key: Key('request-mode-option-${mode.name}'),
-                  icon: RequestModeStep.iconFor(mode),
-                  title: mode.labelOf(l10n),
-                  detail: mode.explanationOf(l10n),
-                  selected: selected == mode,
-                  onTap: () => onChosen(mode),
-                ),
-              ),
-            if (purpose == AppointmentPurpose.consultation) ...<Widget>[
-              const SizedBox(height: AppSpacing.xxs),
-              Text(
-                l10n.reqPurposeConsultationRemoteOnly,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  purpose == AppointmentPurpose.consultation
+                      ? l10n.reqModeNextStepConsultation
+                      : l10n.reqModeNextStep,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ),
             ],
-            // Only where there is a video meeting to record, and never for a
-            // consultation, which is not recorded (CON-3).
-            if (purpose.asksRecordingFor(selected)) ...<Widget>[
-              const SizedBox(height: AppSpacing.xs),
-              _RecordingChoice(
-                value: recordingRequested ?? false,
-                onChanged: onRecordingChanged,
-              ),
-            ],
-            const SizedBox(height: AppSpacing.xs),
-            // What the next step answers, said before the user commits to a mode whose
-            // availability this screen cannot promise.
-            QCard(
-              tone: QCardTone.tinted,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  QIcon(
-                    QIcons.information,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: Text(
-                      purpose == AppointmentPurpose.consultation
-                          ? l10n.reqModeNextStepConsultation
-                          : l10n.reqModeNextStep,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            QButton.primary(
-              key: const Key('request-mode-continue'),
-              label: l10n.commonContinue,
-              icon: Icons.arrow_forward,
-              iconAlignment: IconAlignment.end,
-              fullWidth: true,
-              onPressed: selected == null ? null : onContinue,
-              // SF-08: unavailable until there is something to continue with, and it
-              // says which.
-              // A consultation's reason names its own step (CON-DEV-16): this said
-              // "how you want the notarization to happen" on a consultation.
-              disabledReason: selected == null
-                  ? (purpose == AppointmentPurpose.consultation
-                        ? l10n.reqModeNeededConsultation
-                        : l10n.reqModeNeeded)
-                  : null,
-              analyticsAction: 'request_mode_chosen',
-            ),
-          ],
+          ),
         ),
-      ),
+      ],
     );
   }
 }

@@ -41,6 +41,8 @@ void main() {
           onContinue: () {},
           onRecordingChanged: (_) {},
         ),
+        // Pinned Continue (MQA-13 Z): the step needs a bounded page.
+        scroll: false,
       ),
     );
     await tester.pumpAndSettle();
