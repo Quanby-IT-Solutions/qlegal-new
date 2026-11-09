@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
@@ -6,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'package:mobile/core/security/diagnostics.dart';
+import 'package:mobile/features/documents/data/photo_location.dart';
 import 'package:mobile/features/documents/domain/document_source.dart';
 
 /// What choosing a document produced (DOC-1, FR-DOC-01).
@@ -74,10 +76,12 @@ class PlatformDocumentPicker implements DocumentPicker {
     PickFile? files,
     TakePhoto? gallery,
     NormaliseImage? normalise,
+    Future<Directory> Function()? tempDir,
   }) : _camera = camera,
        _files = files,
        _gallery = gallery,
-       _normalise = normalise;
+       _normalise = normalise,
+       _tempDir = tempDir;
 
   /// Injected as functions rather than as the packages' own types, because `FilePicker` is
   /// an `abstract final class` of statics in v12 and cannot be substituted. A function is
@@ -86,6 +90,10 @@ class PlatformDocumentPicker implements DocumentPicker {
   final PickFile? _files;
   final TakePhoto? _gallery;
   final NormaliseImage? _normalise;
+
+  /// Where a copy without location is written. Null uses the app's temporary directory;
+  /// tests pass their own, because path_provider has no platform channel there.
+  final Future<Directory> Function()? _tempDir;
 
   @override
   Future<DocumentChoice> choose(DocumentSource source) async {
@@ -168,10 +176,11 @@ class PlatformDocumentPicker implements DocumentPicker {
         ? path.split(Platform.pathSeparator).last
         : fallbackName;
 
-    final (String usablePath, String usableName) = await _asUsableImage(
+    final (String convertedPath, String usableName) = await _asUsableImage(
       path,
       name,
     );
+    final String usablePath = await _withoutLocation(convertedPath);
 
     final File file = File(usablePath);
     if (!file.existsSync()) return const DocumentChoiceUnavailable();
@@ -181,6 +190,29 @@ class PlatformDocumentPicker implements DocumentPicker {
       sizeBytes: file.statSync().size,
       displayName: usableName,
     );
+  }
+
+  /// A JPEG's copy without the place it was taken, or [path] itself when there is no
+  /// location in it (MQA-13 AC, [jpegWithoutLocation]).
+  ///
+  /// **A new file, never the picked one rewritten**: a file chosen through Files can be
+  /// the user's own original. A failure keeps [path]: the upload still works, as before.
+  Future<String> _withoutLocation(String path) async {
+    if (mimeTypeOf(path) != 'image/jpeg') return path;
+    try {
+      final Uint8List? cleaned = jpegWithoutLocation(
+        await File(path).readAsBytes(),
+      );
+      if (cleaned == null) return path;
+      final String target =
+          '${(await (_tempDir ?? getTemporaryDirectory)()).path}${Platform.pathSeparator}'
+          'qlegal-${DateTime.now().microsecondsSinceEpoch}.jpg';
+      await File(target).writeAsBytes(cleaned, flush: true);
+      return target;
+    } on Object catch (error) {
+      QDiagnostics.debugPrint('[documents] location not removed: $error');
+      return path;
+    }
   }
 
   /// The image types Gotenberg's LibreOffice route can read, and so the only ones worth

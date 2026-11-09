@@ -114,6 +114,10 @@ dependencies:
   flutter_webrtc: ^1.6.0
   webview_flutter: ^4.14.1
   flutter_image_compress: ^2.5.1
+  # MQA-13 AC: removes the GPS block from a picked JPEG's EXIF without re-encoding it
+  # (`photo_location.dart`). Already resolved through other packages; named directly
+  # because the app now calls it.
+  image: ^4.10.1
 
   # Reads the QR on a notarized document so the reference does not have to be typed.
   # A fallback, not the flow — and it is the one this product's user is least able to
