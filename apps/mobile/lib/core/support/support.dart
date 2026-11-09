@@ -7,6 +7,7 @@
 /// inherit it; `scripts/mobile/support-coverage.mjs` verifies that they did.
 library;
 
+export 'package:mobile/core/support/open_popups.dart';
 export 'package:mobile/core/support/support_contact.dart';
 export 'package:mobile/core/support/support_context.dart';
 export 'package:mobile/core/support/support_controller.dart';

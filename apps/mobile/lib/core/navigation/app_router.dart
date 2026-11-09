@@ -445,6 +445,8 @@ GoRouter appRouter(Ref ref) {
   final router = GoRouter(
     initialLocation: AppRoutes.home,
     debugLogDiagnostics: true,
+    // MQA-13 S: tells the help pill when a sheet or dialog is open (`OpenPopupsObserver`).
+    observers: <NavigatorObserver>[ref.read(openPopupsObserverProvider)],
     refreshListenable: refreshNotifier,
     redirect: (context, state) {
       // ONB-11 / FR-ON-RES-01 — every arrival at an Annex A screen is recorded as the

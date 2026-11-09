@@ -8,6 +8,7 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/support/bottom_obstruction.dart';
+import 'package:mobile/core/support/open_popups.dart';
 import 'package:mobile/core/support/support_context.dart';
 import 'package:mobile/core/support/support_controller.dart';
 import 'package:mobile/core/support/support_sheet.dart';
@@ -239,7 +240,17 @@ class _SupportScopeState extends ConsumerState<SupportScope> {
             // `SafeArea` the gutter reservation works through. The shell reports its height
             // upwards; this is zero on every screen that has no such bar.
             bottom: AppSpacing.md + obstruction,
-            child: _SupportButton(onPressed: () => _open('persistent_button')),
+            // **Not over a sheet or a dialog** (MQA-13 S, `1106-85`): the pill floated
+            // above the scrim, a second control on top of a choice in progress. It steps
+            // aside while one is open and returns when it closes.
+            child: ValueListenableBuilder<int>(
+              valueListenable: ref.watch(openPopupsObserverProvider).open,
+              builder: (BuildContext context, int popups, Widget? pill) =>
+                  popups > 0 ? const SizedBox.shrink() : pill!,
+              child: _SupportButton(
+                onPressed: () => _open('persistent_button'),
+              ),
+            ),
           ),
 
         // The sheet, rendered here rather than pushed as a route — see
