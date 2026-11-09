@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/auth/terms_acceptance_interceptor.dart';
@@ -14,10 +15,12 @@ import 'package:mobile/core/navigation/route_decision.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/onboarding/data/terms_acceptance_client.dart';
+import 'package:mobile/features/onboarding/data/terms_consent_memory.dart';
 import 'package:mobile/features/onboarding/presentation/screens/terms_acceptance_route.dart';
 import 'package:mobile/features/onboarding/presentation/terms_acceptance.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
+import 'package:mobile/services/storage/theme_storage_service.dart';
 
 /// SHIP-13 — mobile never recorded the Terms and Privacy acceptance.
 ///
@@ -384,7 +387,11 @@ void main() {
     });
 
     /// A router that applies the real rules, reading the same provider the app's does.
-    Future<GoRouter> pump(WidgetTester tester, {required bool owes}) async {
+    Future<GoRouter> pump(
+      WidgetTester tester, {
+      required bool owes,
+      SharedPreferences? prefs,
+    }) async {
       await tester.binding.setSurfaceSize(const Size(402, 874));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       accepted = !owes;
@@ -405,6 +412,7 @@ void main() {
             );
           }),
           termsAcceptanceClientProvider.overrideWithValue(terms),
+          if (prefs != null) sharedPreferencesProvider.overrideWithValue(prefs),
           profileClientProvider.overrideWithValue(
             const UnavailableProfileClient(),
           ),
@@ -593,6 +601,72 @@ void main() {
       expect(terms.calls, 1);
       expect(find.text('identity-screen'), findsNothing);
       expect(find.text('review-screen'), findsOneWidget);
+    });
+
+    // MQA-13 AG (iOS walk, 2026-11-09): the server records the acceptance only after
+    // identity is verified, so an account that agreed and left the identity check was
+    // asked to tick the box again on every launch.
+    group('MQA13-AG the phone remembers the agreement', () {
+      testWidgets('agreeing while identity is unverified is kept, and the next '
+          'visit goes straight to the identity check without the box', (
+        WidgetTester tester,
+      ) async {
+        SharedPreferences.setMockInitialValues(<String, Object>{});
+        final SharedPreferences prefs = await SharedPreferences.getInstance();
+        terms.result = TermsAcceptance.identityRequired;
+
+        await pump(tester, owes: true, prefs: prefs);
+        await tickAndAccept(tester);
+        expect(find.text('identity-screen'), findsOneWidget);
+        expect(TermsConsentMemory(prefs).givenBy('u1'), isNotNull);
+
+        // A relaunch: a new step, nothing tapped.
+        await pump(tester, owes: true, prefs: prefs);
+        expect(terms.calls, 2, reason: 'sent again on arrival, not re-asked');
+        expect(find.text('identity-screen'), findsOneWidget);
+      });
+
+      testWidgets('back from the identity check, the step offers it instead of '
+          'the box', (WidgetTester tester) async {
+        SharedPreferences.setMockInitialValues(<String, Object>{});
+        final SharedPreferences prefs = await SharedPreferences.getInstance();
+        await TermsConsentMemory(
+          prefs,
+        ).remember('u1', DateTime.utc(2026, 11, 9));
+        terms.result = TermsAcceptance.identityRequired;
+
+        final GoRouter router = await pump(tester, owes: true, prefs: prefs);
+        expect(find.text('identity-screen'), findsOneWidget);
+        router.pop();
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('terms-gate-agree')), findsNothing);
+        expect(find.text(l10n.termsGateVerifyIdentity), findsOneWidget);
+        expect(terms.calls, 1, reason: 'once per visit, never a loop');
+      });
+
+      testWidgets('once the server records it, the phone forgets it', (
+        WidgetTester tester,
+      ) async {
+        SharedPreferences.setMockInitialValues(<String, Object>{});
+        final SharedPreferences prefs = await SharedPreferences.getInstance();
+        await TermsConsentMemory(
+          prefs,
+        ).remember('u1', DateTime.utc(2026, 11, 9));
+
+        await pump(tester, owes: true, prefs: prefs);
+        expect(find.text('home-screen'), findsOneWidget);
+        expect(TermsConsentMemory(prefs).givenBy('u1'), isNull);
+      });
+
+      test('another account on the phone reads nothing', () async {
+        SharedPreferences.setMockInitialValues(<String, Object>{});
+        final SharedPreferences prefs = await SharedPreferences.getInstance();
+        await TermsConsentMemory(
+          prefs,
+        ).remember('u1', DateTime.utc(2026, 11, 9));
+        expect(TermsConsentMemory(prefs).givenBy('u2'), isNull);
+      });
     });
 
     testWidgets('a failed acceptance says so on the step and can be retried', (

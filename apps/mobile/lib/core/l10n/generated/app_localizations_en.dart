@@ -10104,6 +10104,14 @@ class AppL10nEn extends AppL10n {
       'I have read and agree to the Terms of Use and the Privacy Policy.';
 
   @override
+  String termsGateAgreedBody(String date) {
+    return 'You agreed to the Terms of Use and the Privacy Policy on $date. We record it once your identity is verified, so that comes next.';
+  }
+
+  @override
+  String get termsGateVerifyIdentity => 'Verify my identity';
+
+  @override
   String get termsGateAccept => 'Accept and continue';
 
   @override
@@ -20559,6 +20567,14 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get termsGateAgree =>
       '«Î ĥávé řéáð áñð áğřéé ţô ţĥé Ţéřmš ôf Ûšé áñð ţĥé Přîváçÿ Pôļîçÿ. ng ang mga sa ay at ito para»';
+
+  @override
+  String termsGateAgreedBody(String date) {
+    return '«Ÿôû áğřééð ţô ţĥé Ţéřmš ôf Ûšé áñð ţĥé Přîváçÿ Pôļîçÿ ôñ $date. Ŵé řéçôřð îţ ôñçé ÿôûř îðéñţîţÿ îš véřîfîéð, šô ţĥáţ çôméš ñéxţ. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+  }
+
+  @override
+  String get termsGateVerifyIdentity => '«Véřîfÿ mÿ îðéñţîţÿ ng ang mga»';
 
   @override
   String get termsGateAccept => '«Áççépţ áñð çôñţîñûé ng ang mga»';

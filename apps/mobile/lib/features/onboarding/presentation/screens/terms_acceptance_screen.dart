@@ -22,12 +22,19 @@ class TermsAcceptanceScreen extends StatefulWidget {
     required this.onSignOut,
     this.isSubmitting = false,
     this.errorMessage,
+    this.agreedOn,
   });
 
   final VoidCallback onReadTerms;
   final VoidCallback onReadPrivacy;
   final Future<void> Function() onAccept;
   final VoidCallback onSignOut;
+
+  /// When this account already agreed on this phone, while the server could not record it
+  /// yet (MQA-13 AG, `TermsConsentMemory`). Set, the step says so and offers the identity
+  /// check, which is what stands between the agreement and the server, instead of asking
+  /// for the tick again.
+  final DateTime? agreedOn;
 
   /// The acceptance is in flight; the button says so and cannot be pressed twice.
   final bool isSubmitting;
@@ -46,6 +53,7 @@ class _TermsAcceptanceScreenState extends State<TermsAcceptanceScreen> {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
+    final DateTime? agreedOn = widget.agreedOn;
 
     return Scaffold(
       body: SafeArea(
@@ -63,7 +71,13 @@ class _TermsAcceptanceScreenState extends State<TermsAcceptanceScreen> {
                   ),
                 ),
                 const SizedBox(height: AppSpacing.xs),
-                Text(l10n.termsGateBody, style: theme.textTheme.bodyLarge),
+                Text(
+                  agreedOn == null
+                      ? l10n.termsGateBody
+                      : l10n.termsGateAgreedBody(PhFormats.date(agreedOn)),
+                  key: const Key('terms-gate-body'),
+                  style: theme.textTheme.bodyLarge,
+                ),
                 const SizedBox(height: AppSpacing.md),
                 Align(
                   alignment: Alignment.centerLeft,
@@ -85,15 +99,17 @@ class _TermsAcceptanceScreenState extends State<TermsAcceptanceScreen> {
                     analyticsAction: 'terms_gate_read_privacy',
                   ),
                 ),
-                const SizedBox(height: AppSpacing.sm),
-                _ConsentRow(
-                  key: const Key('terms-gate-agree'),
-                  value: _agreed,
-                  label: l10n.termsGateAgree,
-                  onChanged: widget.isSubmitting
-                      ? null
-                      : (bool? v) => setState(() => _agreed = v ?? false),
-                ),
+                if (agreedOn == null) ...<Widget>[
+                  const SizedBox(height: AppSpacing.sm),
+                  _ConsentRow(
+                    key: const Key('terms-gate-agree'),
+                    value: _agreed,
+                    label: l10n.termsGateAgree,
+                    onChanged: widget.isSubmitting
+                        ? null
+                        : (bool? v) => setState(() => _agreed = v ?? false),
+                  ),
+                ],
                 if (widget.errorMessage != null) ...<Widget>[
                   const SizedBox(height: AppSpacing.sm),
                   Semantics(
@@ -110,9 +126,15 @@ class _TermsAcceptanceScreenState extends State<TermsAcceptanceScreen> {
                 const SizedBox(height: AppSpacing.md),
                 QButton.primary(
                   key: const Key('terms-gate-accept'),
-                  label: l10n.termsGateAccept,
-                  onPressed: _agreed ? widget.onAccept : null,
-                  disabledReason: _agreed ? null : l10n.termsGateAcceptDisabled,
+                  label: agreedOn == null
+                      ? l10n.termsGateAccept
+                      : l10n.termsGateVerifyIdentity,
+                  onPressed: _agreed || agreedOn != null
+                      ? widget.onAccept
+                      : null,
+                  disabledReason: _agreed || agreedOn != null
+                      ? null
+                      : l10n.termsGateAcceptDisabled,
                   isLoading: widget.isSubmitting,
                   loadingLabel: l10n.shellLoadingLabel,
                   analyticsAction: 'terms_gate_accept',

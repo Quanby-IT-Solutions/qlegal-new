@@ -17136,6 +17136,18 @@ abstract class AppL10n {
   /// **'I have read and agree to the Terms of Use and the Privacy Policy.'**
   String get termsGateAgree;
 
+  /// MQA-13 AG — the terms step for an account that already ticked the box on this phone; the server records the acceptance only after identity verification.
+  ///
+  /// In en, this message translates to:
+  /// **'You agreed to the Terms of Use and the Privacy Policy on {date}. We record it once your identity is verified, so that comes next.'**
+  String termsGateAgreedBody(String date);
+
+  /// MQA-13 AG — the terms step's button once the user has already agreed: what is left is the identity check.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify my identity'**
+  String get termsGateVerifyIdentity;
+
   /// SHIP-13 — the button that records the acceptance.
   ///
   /// In en, this message translates to:

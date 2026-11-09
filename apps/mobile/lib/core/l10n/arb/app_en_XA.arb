@@ -2840,6 +2840,8 @@
   "termsGateReadTerms": "«Řéáð ţĥé Ţéřmš ôf Ûšé ng ang mga»",
   "termsGateReadPrivacy": "«Řéáð ţĥé Přîváçÿ Pôļîçÿ ng ang mga»",
   "termsGateAgree": "«Î ĥávé řéáð áñð áğřéé ţô ţĥé Ţéřmš ôf Ûšé áñð ţĥé Přîváçÿ Pôļîçÿ. ng ang mga sa ay at ito para»",
+  "termsGateAgreedBody": "«Ÿôû áğřééð ţô ţĥé Ţéřmš ôf Ûšé áñð ţĥé Přîváçÿ Pôļîçÿ ôñ {date}. Ŵé řéçôřð îţ ôñçé ÿôûř îðéñţîţÿ îš véřîfîéð, šô ţĥáţ çôméš ñéxţ. ng ang mga sa ay at ito para ng ang mga sa ay at ito»",
+  "termsGateVerifyIdentity": "«Véřîfÿ mÿ îðéñţîţÿ ng ang mga»",
   "termsGateAccept": "«Áççépţ áñð çôñţîñûé ng ang mga»",
   "termsGateAcceptDisabled": "«Ţîçķ ţĥé bôx ábôvé ţô çôñţîñûé. ng ang mga sa»",
   "shellErrorIdentityTitle": "«Véřîfÿ ÿôûř îðéñţîţÿ fîřšţ ng ang mga»",
