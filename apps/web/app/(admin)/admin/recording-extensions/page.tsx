@@ -19,7 +19,7 @@ export default async function AdminRecordingExtensionsPage() {
 		<div className="space-y-6">
 			<PageHeader
 				title="Recording extensions"
-				description="Users pay ₱50 by bank transfer to Quanby to keep a recording accessible for 365 more days. Check the receipt against Quanby's BDO or UnionBank account, then confirm to extend access or reject with a reason."
+				description="Users pay ₱50 by bank transfer to Quanby to keep a recording accessible for 365 more days. Check the receipt against Quanby's Landbank account (6272-1130-23, Rotonda Branch), then confirm to extend access or reject with a reason."
 			/>
 			<AdminRecordingExtensionsContent />
 		</div>
