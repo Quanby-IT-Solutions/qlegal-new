@@ -2,11 +2,33 @@ import type { PhNotarialDocumentType } from "./ph-notarial-document-type.js"
 
 /**
  * One Document Type catalog for the client Upload Document details step and the
- * ENP Send quote modal. Both pickers show these names, in this order, plus Other.
+ * ENP Send quote modal. Both pickers show these names, in this order, plus Others.
  * Each name maps to the PH notarial category stored in `ph_document_type`.
  * Names with no listed category are stored as Other with the name as free text.
  */
 export const SHARED_DOCUMENT_TYPES = [
+	{ name: "Powers of Attorney (POAs)", phDocumentType: "power_of_attorney" },
+	{ name: "Sworn Statements", phDocumentType: "certification_sworn_declaration" },
+	{ name: "Real Estate Deeds", phDocumentType: "deed" },
+	{ name: "Mortgage Documents", phDocumentType: "mortgage_security" },
+	{ name: "Bid Security", phDocumentType: "mortgage_security" },
+	{ name: "Lien Releases", phDocumentType: "waiver_release_quitclaim" },
+	{ name: "Business Contracts", phDocumentType: "contract_agreement" },
+	{ name: "Agreements & Waivers", phDocumentType: "waiver_release_quitclaim" },
+	{ name: "Life & Annuity Claims", phDocumentType: "other" },
+	{ name: "Consent Forms", phDocumentType: "consent_authorization" },
+	{ name: "Affidavits", phDocumentType: "affidavit" },
+	{ name: "Lease Agreements", phDocumentType: "contract_agreement" },
+	{ name: "Loan Documents", phDocumentType: "contract_agreement" },
+	{ name: "Medical Documents", phDocumentType: "other" },
+] as const satisfies ReadonlyArray<{ name: string; phDocumentType: PhNotarialDocumentType }>
+
+export type SharedDocumentTypeName = (typeof SHARED_DOCUMENT_TYPES)[number]["name"]
+
+export const SHARED_DOCUMENT_TYPE_NAMES: readonly string[] = SHARED_DOCUMENT_TYPES.map(t => t.name)
+
+/** Pre-update catalog names kept for drafts and historical rows. */
+const LEGACY_SHARED_DOCUMENT_TYPES = [
 	{ name: "Affidavit of Loss", phDocumentType: "affidavit" },
 	{ name: "Affidavit of Discrepancy", phDocumentType: "affidavit" },
 	{ name: "Affidavit of Name Discrepancy (Stocks)", phDocumentType: "affidavit" },
@@ -45,13 +67,10 @@ export const SHARED_DOCUMENT_TYPES = [
 	{ name: "General Power of Attorney", phDocumentType: "power_of_attorney" },
 ] as const satisfies ReadonlyArray<{ name: string; phDocumentType: PhNotarialDocumentType }>
 
-export type SharedDocumentTypeName = (typeof SHARED_DOCUMENT_TYPES)[number]["name"]
-
-export const SHARED_DOCUMENT_TYPE_NAMES: readonly string[] = SHARED_DOCUMENT_TYPES.map(t => t.name)
-
-const BY_LOWER_NAME = new Map<string, (typeof SHARED_DOCUMENT_TYPES)[number]>(
-	SHARED_DOCUMENT_TYPES.map(t => [t.name.toLowerCase(), t])
-)
+const BY_LOWER_NAME = new Map<string, { name: string; phDocumentType: PhNotarialDocumentType }>([
+	...SHARED_DOCUMENT_TYPES.map(t => [t.name.toLowerCase(), t] as const),
+	...LEGACY_SHARED_DOCUMENT_TYPES.map(t => [t.name.toLowerCase(), t] as const),
+])
 
 /** Catalog entry for a name (case and surrounding space ignored), or null. */
 export function findSharedDocumentType(

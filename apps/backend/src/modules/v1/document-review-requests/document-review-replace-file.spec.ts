@@ -371,8 +371,8 @@ describe("DocumentReviewRequestsService.replaceFile signer statuses (QUA-266)", 
 		})
 	})
 
-	it("forces Unsigned for a document type signed during the session", async () => {
-		files[0] = { ...files[0], documentType: null, phDocumentType: "affidavit" }
+	it("forces Unsigned when replacing a Jurat signed during the session", async () => {
+		files[0] = { ...files[0], notarizationType: "jurat" }
 		const { service } = makeService()
 
 		await expect(

@@ -213,7 +213,7 @@ async function fillDocumentInfo(
 		target: { value: "Bank requirement" },
 	})
 	await user.click(scope.getByRole("combobox", { name: "Document type" }))
-	await user.click(await screen.findByRole("option", { name: "Other" }))
+	await user.click(await screen.findByRole("option", { name: "Others" }))
 	fireEvent.change(scope.getByLabelText("Document type name"), {
 		target: { value: "Deed of Sale" },
 	})

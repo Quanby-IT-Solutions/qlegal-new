@@ -73,7 +73,7 @@ describe("NotarizationRequestDetailsStep document type", () => {
 		render(<Harness />)
 
 		await user.click(screen.getByRole("combobox", { name: "Document type" }))
-		await user.click(await screen.findByRole("option", { name: "Affidavit of Loss" }))
+		await user.click(await screen.findByRole("option", { name: "Affidavits" }))
 		expect(screen.queryByText(/must be unsigned/i)).not.toBeInTheDocument()
 
 		await user.click(screen.getByRole("combobox", { name: "Notarial act" }))
@@ -90,7 +90,7 @@ describe("NotarizationRequestDetailsStep document type", () => {
 			target: { value: "Bank requirement" },
 		})
 		await user.click(screen.getByRole("combobox", { name: "Document type" }))
-		await user.click(await screen.findByRole("option", { name: "Other" }))
+		await user.click(await screen.findByRole("option", { name: "Others" }))
 
 		const name = screen.getByLabelText("Document type name")
 		expect(name).toBeRequired()

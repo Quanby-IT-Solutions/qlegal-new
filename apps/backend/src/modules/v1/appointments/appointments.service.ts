@@ -196,6 +196,7 @@ import { PaymentRefundService } from "../payments/payment-refund.service"
 import { assertNotarizeModuleEnabled } from "../platform-modules/lib/notarize-module"
 import { assertPaymentsModuleEnabled } from "../platform-modules/lib/payments-module"
 import { cancelIenReviewRequestsForProjects } from "../quicksign/lib/cancel-ien-review-requests"
+import { cancelMeetingReviewRequestsForAppointment } from "../quicksign/lib/cancel-meeting-review-requests"
 import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
 import { reviewFileSigningModeForAppointmentFile } from "../quicksign/lib/review-file-signing-mode"
 import {
@@ -5791,6 +5792,38 @@ export class AppointmentsService {
 			updated = written
 		}
 
+		// Split-REN parents cancel every open child so Client Transactions and the ENP
+		// calendar cannot disagree on sibling meetings.
+		const cancelledChildIds: string[] = []
+		if (!row.parentAppointmentId) {
+			const openChildren = await db
+				.select({ id: appointments.id, status: appointments.status })
+				.from(appointments)
+				.where(
+					and(
+						eq(appointments.parentAppointmentId, row.id),
+						inArray(appointments.status, ["pending", "quote_sent", "confirmed", "in_session"])
+					)
+				)
+			if (openChildren.length > 0) {
+				await db
+					.update(appointments)
+					.set(cancelPatch)
+					.where(
+						inArray(
+							appointments.id,
+							openChildren.map(child => child.id)
+						)
+					)
+				for (const child of openChildren) {
+					cancelledChildIds.push(child.id)
+					if (child.status === "in_session") {
+						await this.sessions.endRoomForAppointment(child.id)
+					}
+				}
+			}
+		}
+
 		if (row.status === "in_session") {
 			await this.sessions.endRoomForAppointment(row.id)
 		}
@@ -5851,6 +5884,26 @@ export class AppointmentsService {
 				)
 		}
 
+		// Close approved REN/hybrid meeting reviews so the Document reviews card
+		// leaves "Scheduled" / "REN meeting ready" and View details is suppressed.
+		// Include the parent id when a split child is cancelled — reviews point at the parent.
+		const cancelledMeetingReviews = await cancelMeetingReviewRequestsForAppointment(
+			[row.id, row.parentAppointmentId, ...cancelledChildIds].filter(
+				(id): id is string => Boolean(id)
+			),
+			{ reason, now }
+		)
+		for (const review of cancelledMeetingReviews) {
+			const reviewPayload = { reviewRequestId: review.id, status: "cancelled" as const }
+			this.events.emitToUser(review.clientUserId, "document-review:updated", reviewPayload)
+			if (review.enpUserId && review.enpUserId !== review.clientUserId) {
+				this.events.emitToUser(review.enpUserId, "document-review:updated", reviewPayload)
+			}
+			if (review.enpUserId) {
+				this.notifySecretaryUsersForEnp(review.enpUserId, "document-review:updated", reviewPayload)
+			}
+		}
+
 		/** Paid/confirmed (and in-session) notarizations keep reserved ENB numbers in the book. */
 		if (
 			(row.status === "in_session" || row.status === "confirmed") &&
@@ -5880,6 +5933,14 @@ export class AppointmentsService {
 			this.events.emitToUser(row.enpUserId, "appointments:updated", payload)
 		}
 		this.notifySecretaryUsersForEnp(row.enpUserId, "appointments:updated", payload)
+		for (const childId of cancelledChildIds) {
+			const childPayload = { appointmentId: childId, status: "cancelled" as const }
+			this.events.emitToUser(row.clientUserId, "appointments:updated", childPayload)
+			if (row.enpUserId !== row.clientUserId) {
+				this.events.emitToUser(row.enpUserId, "appointments:updated", childPayload)
+			}
+			this.notifySecretaryUsersForEnp(row.enpUserId, "appointments:updated", childPayload)
+		}
 		// This is the real cancellation path for every caller — both UI buttons and the two
 		// system-initiated cancellations. It writes the status directly rather than going through
 		// updateStatus, so the email must be sent here or a cancellation emails nobody.

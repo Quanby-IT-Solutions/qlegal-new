@@ -27,10 +27,11 @@ import {
 	inspectPdfPageSize,
 	type PdfPageSizeSummary,
 } from "@/features/appointments/lib/pdf-page-size"
+import { brand } from "@/core/brand/brand"
 import { env } from "@/env"
 
 const PASSWORD_PROTECTED_NOTARIZED_PREVIEW_MESSAGE =
-	"This notarized PDF is password-protected, so the in-app preview cannot show its contents. Use Download PDF and open it with the document password from your Quanby Legal messages."
+	`This notarized PDF is password-protected, so the in-app preview cannot show its contents. Use Download PDF and open it with the document password from your ${brand.name} messages.`
 
 export type DocumentPreviewKycImage = {
 	url: string
