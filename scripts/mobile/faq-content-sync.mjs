@@ -46,6 +46,30 @@ const VIRTUAL_MODULES = {
 	},
 }
 
+/**
+ * Spelling the app corrects on the way through, applied to every string of the snapshot.
+ *
+ * **Spelling only, never wording.** The answers are the Client's published words and the
+ * app repeats them as written; a misspelling of the product's own credit unit is not a
+ * wording choice. The website's copy carries "QRedits" three times beside "Qredit(s)",
+ * which every other screen in the app uses (MQA-13 T, 2026-11-09). The same fix was handed
+ * to the web team; once the website carries it, a refreshed snapshot makes the entry a
+ * no-op and it can be deleted.
+ */
+export const SPELLING_CORRECTIONS = [[/\bQRedits\b/g, "Qredits"]]
+
+/** [value] with [SPELLING_CORRECTIONS] applied to every string inside it. */
+export function corrected(value) {
+	if (typeof value === "string") {
+		return SPELLING_CORRECTIONS.reduce((text, [pattern, fix]) => text.replace(pattern, fix), value)
+	}
+	if (Array.isArray(value)) return value.map(corrected)
+	if (value && typeof value === "object") {
+		return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, corrected(inner)]))
+	}
+	return value
+}
+
 export const DART_OUTPUT_PATH = join(
 	REPO_ROOT,
 	"apps",
@@ -243,7 +267,9 @@ function entry(faq) {
 }
 
 export function generateDart() {
-	const { faqs, faqCategories } = loadModule(FAQ_MODULE)
+	const loaded = loadModule(FAQ_MODULE)
+	const faqs = corrected(loaded.faqs)
+	const faqCategories = corrected(loaded.faqCategories)
 	if (!Array.isArray(faqs) || faqs.length === 0) {
 		throw new Error("faq-content.ts no longer exports a list of questions")
 	}

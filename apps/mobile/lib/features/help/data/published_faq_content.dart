@@ -567,13 +567,13 @@ const List<PublishedFaq> publishedFaqs = <PublishedFaq>[
   PublishedFaq(
     id: 'what-are-qredits-and-how-are-they-consumed',
     category: 'For Electronic Notary Publics (ENPs)',
-    question: 'What are QRedits and how are they consumed?',
+    question: 'What are Qredits and how are they consumed?',
     blocks: <FaqBlock>[
       FaqParagraph(
-        'QRedits are NotarioPH by Qlegal’s platform usage credits. 1 Qredit = ₱50 and may be used for eligible platform services and features.',
+        'Qredits are NotarioPH by Qlegal’s platform usage credits. 1 Qredit = ₱50 and may be used for eligible platform services and features.',
       ),
       FaqParagraph(
-        'For participating Partner ENPs, the applicable partnership package may include a minimum monthly or annual QRedits commitment, with credits consumed based on the services used.',
+        'For participating Partner ENPs, the applicable partnership package may include a minimum monthly or annual Qredits commitment, with credits consumed based on the services used.',
       ),
       FaqParagraph(
         'Qredit validity and transferability depend on the applicable partnership terms and policies.',

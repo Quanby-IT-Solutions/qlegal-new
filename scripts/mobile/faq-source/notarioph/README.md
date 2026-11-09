@@ -15,6 +15,12 @@ and `faq-accordion-content.ts`. At the commit above nothing on the website's FAQ
 the first two (`feeFaqs` / `policyFaqs` are exported but not imported by `faq.tsx`), and the
 accordion file only feeds the SEO structured data.
 
+## Spelling the app corrects
+
+The snapshot stays an exact copy. `SPELLING_CORRECTIONS` in `faq-content-sync.mjs` fixes
+spelling (never wording) as the Dart is generated: today only "QRedits" to "Qredits"
+(MQA-13 T). When the website carries the fix, a refresh makes the entry a no-op; delete it.
+
 ## Refresh
 
 ```bash
