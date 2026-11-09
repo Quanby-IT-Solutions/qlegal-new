@@ -196,6 +196,12 @@ class _RecoveryEmailScreenState extends State<RecoveryEmailScreen> {
               leadingIcon: const Icon(Icons.email_outlined),
               errorText: _error,
               enabled: !_busy,
+              // Return sends, as it does on Sign in (MQA-13): it did nothing, and the
+              // button was the only way to send the link.
+              textInputAction: TextInputAction.send,
+              onSubmitted: (String _) {
+                if (!_busy) _send();
+              },
               onChanged: (String _) {
                 if (_error != null) setState(() => _error = null);
               },
