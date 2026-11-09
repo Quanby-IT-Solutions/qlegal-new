@@ -37,7 +37,9 @@ export const AdminEnpCommissionCertificateSchema = z.object({
 })
 
 export const AdminListEnpCommissionCertificatesInputSchema = z.object({
-	status: z.enum(["pending", "approved", "rejected", "all"]).default("pending"),
+	status: z
+		.enum(["pending", "approved", "rejected", "missing_credentials", "all"])
+		.default("pending"),
 	search: z.string().trim().min(2).max(120).optional(),
 	page: z.coerce.number().int().min(1).default(1),
 	pageSize: z.coerce.number().int().min(1).max(10).default(10),

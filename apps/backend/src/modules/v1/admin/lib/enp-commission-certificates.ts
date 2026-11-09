@@ -76,8 +76,20 @@ function toAdminCertificate(row: CertificateRow): AdminEnpCommissionCertificate 
 export async function listEnpCommissionCertificates(
 	input: AdminListEnpCommissionCertificatesInput
 ): Promise<AdminEnpCommissionCertificatesPage> {
-	const conditions: SQL[] = []
-	if (input.status !== "all") {
+	// Deactivated accounts should not appear in the commission-certificate queue or
+	// contribute to its status totals. They are no longer active ENP applicants.
+	const conditions: SQL[] = [isNull(users.deletedAt)]
+	const missingRequirementsSql = sql`(
+		NULLIF(BTRIM(${enpProfiles.rollNo}), '') IS NULL
+		OR NULLIF(BTRIM(${enpProfiles.npnCommissionNo}), '') IS NULL
+		OR ${enpProfiles.commissionValidUntil} IS NULL
+	)`
+	if (input.status === "missing_credentials") {
+		conditions.push(
+			eq(enpProfiles.commissionCertificateStatus, "approved"),
+			missingRequirementsSql
+		)
+	} else if (input.status !== "all") {
 		conditions.push(eq(enpProfiles.commissionCertificateStatus, input.status))
 	}
 	if (input.search) {
@@ -117,11 +129,7 @@ export async function listEnpCommissionCertificates(
 			and(
 				eq(enpProfiles.commissionCertificateStatus, "approved"),
 				isNull(users.deletedAt),
-				sql`(
-					NULLIF(BTRIM(${enpProfiles.rollNo}), '') IS NULL
-					OR NULLIF(BTRIM(${enpProfiles.npnCommissionNo}), '') IS NULL
-					OR ${enpProfiles.commissionValidUntil} IS NULL
-				)`
+				missingRequirementsSql
 			)
 		)
 
