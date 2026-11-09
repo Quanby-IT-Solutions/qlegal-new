@@ -49,48 +49,32 @@ export const PH_NOTARIAL_DOCUMENT_TYPE_OPTIONS = PH_NOTARIAL_DOCUMENT_TYPES.map(
 }))
 
 /**
- * Categories the client swears to in front of the notary.
- * Affidavits cover identity affidavits. Sworn declarations cover verifications
- * and the court forms bundled in that option.
+ * Jurat is always signed in front of the notary — pre-signed is never offered.
+ * Instrument / PH document category alone must not hide the signing-status choice;
+ * only the selected notarial act does.
  */
-const JURAT_PH_DOCUMENT_TYPES = new Set<PhNotarialDocumentType>([
-	"affidavit",
-	"certification_sworn_declaration",
-])
-
-/**
- * Instrument names that are jurats even under Other or an ENP-typed title:
- * affidavits, sworn declarations and statements, depositions, court verifications
- * and pleadings, petitions, and license applications.
- */
-const JURAT_INSTRUMENT_NAME =
-	/\b(affidavits?|sworn|depositions?|verifications?|pleadings?|petitions?)\b/i
-
-const LICENSE_APPLICATION_NAME = /\blicen[cs]e\b/i
-const APPLICATION_NAME = /\bapplications?\b/i
-
-export function instrumentNameRequiresUnsigned(name: string | null | undefined): boolean {
-	const title = name?.trim() ?? ""
-	if (!title) return false
-	if (JURAT_INSTRUMENT_NAME.test(title)) return true
-	return LICENSE_APPLICATION_NAME.test(title) && APPLICATION_NAME.test(title)
+export function notarialActRequiresUnsigned(
+	notarizationType: string | null | undefined
+): boolean {
+	return notarizationType === "jurat"
 }
 
 /**
- * True when this document must be unsigned because it is a jurat.
- * A concrete instrument name that is not a jurat wins, so an ENP can reclassify
- * a mislabeled upload. An empty name falls back to the PH category.
+ * @deprecated Use {@link notarialActRequiresUnsigned}. Kept as a thin alias so older
+ * call sites keep compiling until they switch to the notarial-act gate.
  */
 export function documentTypeRequiresUnsigned(input: {
 	phDocumentType?: string | null
 	documentType?: string | null
 	documentTypeOther?: string | null
+	notarizationType?: string | null
 }): boolean {
-	const category = input.phDocumentType?.trim() ?? ""
-	const name = input.documentTypeOther?.trim() || input.documentType?.trim() || ""
-	if (name && instrumentNameRequiresUnsigned(name)) return true
-	if (name) return false
-	return JURAT_PH_DOCUMENT_TYPES.has(category as PhNotarialDocumentType)
+	return notarialActRequiresUnsigned(input.notarizationType)
+}
+
+/** @deprecated Prefer {@link notarialActRequiresUnsigned}; instrument names no longer force live. */
+export function instrumentNameRequiresUnsigned(_name: string | null | undefined): boolean {
+	return false
 }
 
 export const PhDocumentTypeOtherSchema = z

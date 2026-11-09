@@ -33,7 +33,7 @@ export function defaultTypeForNotarialCategory(category: NotarialCategory): Nota
 	return category === "request" ? "copy_certification" : "acknowledgment"
 }
 
-/** Jurat must be unsigned (live) — pre-signed is not offered. */
+/** Jurat must be unsigned (live) — pre-signed is not offered. Document type alone never gates this. */
 export function signingModesAllowedForNotarialAct(
 	type: string | null | undefined
 ): Array<"live" | "pre_signed"> {

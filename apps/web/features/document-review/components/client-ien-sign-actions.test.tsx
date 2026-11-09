@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest"
 import {
 	buildClientIenSignItems,
 	ClientIenSignActions,
+	resolveActiveIenSigningForLiveSign,
 	type ClientIenSignDocument,
 } from "./client-ien-sign-actions"
 
@@ -95,6 +96,43 @@ describe("buildClientIenSignItems", () => {
 				href: "/appointments/apt-1/ien-sign?documentFileId=copied-meeting-file&role=principal",
 			},
 		])
+	})
+})
+
+describe("resolveActiveIenSigningForLiveSign", () => {
+	it("keeps an exact live-file match", () => {
+		const active = { appointmentId: "apt-1", documentFileId: "file-a" }
+		expect(
+			resolveActiveIenSigningForLiveSign({
+				activeIenSigning: active,
+				liveDocuments: [documents[0]!],
+				reviewFiles: [{ fileObjectId: "file-a", signingMode: "live" }],
+			})
+		).toEqual(active)
+	})
+
+	it("still unlocks when the project file id was rewritten and no longer matches review files", () => {
+		const active = { appointmentId: "apt-1", documentFileId: "copied-meeting-file" }
+		expect(
+			resolveActiveIenSigningForLiveSign({
+				activeIenSigning: active,
+				liveDocuments: [documents[0]!],
+				reviewFiles: [{ fileObjectId: "file-a", signingMode: "live" }],
+			})
+		).toEqual(active)
+	})
+
+	it("suppresses pre-signed attestation targets so live Sign IEN stays locked", () => {
+		expect(
+			resolveActiveIenSigningForLiveSign({
+				activeIenSigning: { appointmentId: "apt-1", documentFileId: "presigned-file" },
+				liveDocuments: [documents[0]!],
+				reviewFiles: [
+					{ fileObjectId: "presigned-file", signingMode: "pre_signed" },
+					{ fileObjectId: "file-a", signingMode: "live" },
+				],
+			})
+		).toBeNull()
 	})
 })
 

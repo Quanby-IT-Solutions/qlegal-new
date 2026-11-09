@@ -5,6 +5,7 @@ import {
 	formatExtensionBlockShortLabel,
 	renExtensionControls,
 	resolveExtensionDisplayUnit,
+	shouldHideUnfinishedTimerChoice,
 } from "./meeting-extension-copy"
 
 describe("meeting-extension-copy", () => {
@@ -79,6 +80,37 @@ describe("meeting-extension-copy", () => {
 				canDecide: true,
 				choiceRequired: true,
 			}).showTimerChoice
+		).toBe(true)
+	})
+
+	it("hides Time is up after Extend or when the choice is no longer required", () => {
+		expect(
+			shouldHideUnfinishedTimerChoice({
+				choiceRequired: true,
+				requestStatus: "pending",
+				forceHidden: false,
+			})
+		).toBe(false)
+		expect(
+			shouldHideUnfinishedTimerChoice({
+				choiceRequired: true,
+				requestStatus: "pending",
+				forceHidden: true,
+			})
+		).toBe(true)
+		expect(
+			shouldHideUnfinishedTimerChoice({
+				choiceRequired: false,
+				requestStatus: "pending",
+				forceHidden: false,
+			})
+		).toBe(true)
+		expect(
+			shouldHideUnfinishedTimerChoice({
+				choiceRequired: true,
+				requestStatus: "approved",
+				forceHidden: false,
+			})
 		).toBe(true)
 	})
 

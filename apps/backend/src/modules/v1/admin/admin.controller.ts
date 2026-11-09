@@ -1013,7 +1013,7 @@ export class AdminController {
 		})
 	}
 
-	@Roles("super_admin")
+	@Roles("admin", "super_admin")
 	@Implement(v1.admin.grantQreditsToEnp)
 	async grantQreditsToEnp(@Session() session: UserSession) {
 		return implement(v1.admin.grantQreditsToEnp).handler(async ({ input }) => {

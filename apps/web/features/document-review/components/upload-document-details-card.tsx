@@ -2,7 +2,7 @@
 
 import * as React from "react"
 
-import { documentTypeRequiresUnsigned, type DocumentNotarizationMode } from "@repo/contracts"
+import { notarialActRequiresUnsigned, type DocumentNotarizationMode } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import {
@@ -18,10 +18,7 @@ import { FUTURE_DATE_ERROR, isFutureDateKey, manilaTodayKey } from "@/core/lib/m
 import { cn } from "@/core/lib/utils"
 
 import type { WizardNotarizationType } from "../lib/constants"
-import {
-	notarizationDocumentTypeUnsignedInput,
-	type NotarizationDocumentDetails,
-} from "../lib/notarization-request-details"
+import type { NotarizationDocumentDetails } from "../lib/notarization-request-details"
 import {
 	changePartyType,
 	createEmptySigner,
@@ -291,7 +288,7 @@ export function SignerSigningStatusFields({
 	value: SignerSigningStatusValue
 	onChange: (patch: Partial<SignerSigningStatusValue>) => void
 	disabled?: boolean
-	/** Jurat document types are signed during the session. */
+	/** Jurat notarial act is signed during the session — hide pre-signed. */
 	unsignedOnly?: boolean
 	errors?: { signingType?: string; signedAt?: string; signedLocation?: string }
 }) {
@@ -595,7 +592,7 @@ export function UploadDocumentDetailsCard({
 }) {
 	const idPrefix = `upload-doc-${index}-`
 	const shown = showErrors ? errors : {}
-	const mustBeUnsigned = documentTypeRequiresUnsigned(notarizationDocumentTypeUnsignedInput(info))
+	const mustBeUnsigned = notarialActRequiresUnsigned(info.notarizationType)
 	React.useEffect(() => {
 		if (!mustBeUnsigned) return
 		const needsReset = draft.signers.some(

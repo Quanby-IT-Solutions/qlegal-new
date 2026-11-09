@@ -10,8 +10,8 @@ import { toast } from "sonner"
 
 import {
 	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
-	documentTypeRequiresUnsigned,
 	isConsultationDurationMinutes,
+	notarialActRequiresUnsigned,
 	isRenSessionDurationMinutes,
 	syncParticipantsToClientMode,
 	type ConsultationDurationMinutes,
@@ -79,7 +79,6 @@ import {
 	createInitialNotarizationDocumentDetails,
 	createInitialNotarizationRequestDetails,
 	isUntouchedNotarizationDetails,
-	notarizationDocumentTypeUnsignedInput,
 	noteNewlyAddedUploadIds,
 	planNotarizationDetailsAutofill,
 	propagateAutofillDetailsWhileEnabled,
@@ -703,7 +702,7 @@ export function PrincipalUploadDocumentForm({
 		const details = notarizationDetailsFor(doc.fileObjectId)
 		draftErrorsByFile[doc.fileObjectId] = validateUploadDocumentDraft(draftFor(doc.fileObjectId), {
 			uploaderEmail: profile?.email,
-			requireUnsigned: documentTypeRequiresUnsigned(notarizationDocumentTypeUnsignedInput(details)),
+			requireUnsigned: notarialActRequiresUnsigned(details.notarizationType),
 		})
 	}
 
@@ -1059,7 +1058,6 @@ export function PrincipalUploadDocumentForm({
 										uploadLimitMb={uploadLimitMb}
 										allowUploadLimitChoice={!isConsultation}
 										onUploadLimitChange={setUploadLimitMb}
-										showJuratUploadNotice={!isConsultation}
 										showNotarialRequestUploadNotice={!isConsultation}
 									/>
 								)}

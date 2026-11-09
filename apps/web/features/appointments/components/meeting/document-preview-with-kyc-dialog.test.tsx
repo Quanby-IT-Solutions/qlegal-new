@@ -181,4 +181,59 @@ describe("DocumentPreviewWithKycDialog", () => {
 			expect.objectContaining({ credentials: "include" })
 		)
 	})
+
+	it("shows a clear unlock message instead of a blank preview for password-protected uploads", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockResolvedValue({
+				ok: true,
+				blob: async () =>
+					new Blob(["%PDF-1.7\n/Encrypt 9 0 R\n"], { type: "application/pdf" }),
+			})
+		)
+
+		render(
+			<DocumentPreviewWithKycDialog
+				open
+				onOpenChange={vi.fn()}
+				fileObjectId="file_1"
+				displayName="Notarized-Affidavit-notarized.pdf"
+				description="Review the uploaded document."
+				kyc={null}
+			/>
+		)
+
+		await waitFor(() => {
+			expect(screen.getByText(/password-protected or encrypted/i)).toBeVisible()
+		})
+		expect(
+			screen.getByText(/re-upload an unlocked PDF/i)
+		).toBeVisible()
+		expect(
+			screen.queryByTitle("Document preview: Notarized-Affidavit-notarized.pdf")
+		).not.toBeInTheDocument()
+	})
+
+	it("explains password-protected notarized sealed PDFs without asking for a re-upload", async () => {
+		fetchNotarizedPdfBlob.mockResolvedValue(
+			new Blob(["%PDF-1.7\n/Encrypt 9 0 R\n"], { type: "application/pdf" })
+		)
+
+		render(
+			<DocumentPreviewWithKycDialog
+				open
+				onOpenChange={vi.fn()}
+				pdfSourceUrl="https://api.test/v1/sessions/meetings/m1/documents/f1/notarized-pdf"
+				displayName="Affidavit.pdf"
+				description="Review the notarized document."
+				kyc={null}
+			/>
+		)
+
+		await waitFor(() => {
+			expect(screen.getByText(/notarized PDF is password-protected/i)).toBeVisible()
+		})
+		expect(screen.getByText(/document password from your Quanby Legal messages/i)).toBeVisible()
+		expect(screen.queryByText(/re-upload an unlocked PDF/i)).not.toBeInTheDocument()
+	})
 })

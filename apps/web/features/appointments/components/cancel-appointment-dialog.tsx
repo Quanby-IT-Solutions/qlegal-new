@@ -56,6 +56,11 @@ interface CancelAppointmentDialogProps {
 	/** Succeeded online payment amount that will not be returned. */
 	creditToTokenPhp?: number
 	creditToTokenTokens?: number
+	/**
+	 * ENP cancel of a paid booking: remind the notary that payment is not refunded
+	 * and that the client will be notified.
+	 */
+	enpPaidBookingNotice?: string | null
 	/** @deprecated Fee is never charged. */
 	requiresCancellationFeePayment?: boolean
 	/** @deprecated Fee is never charged. */
@@ -71,6 +76,7 @@ export function CancelAppointmentDialog({
 	actor = "client",
 	inSessionRen = false,
 	creditToTokenPhp = 0,
+	enpPaidBookingNotice = null,
 }: CancelAppointmentDialogProps) {
 	const [selectedReason, setSelectedReason] = useState("")
 	const [otherReason, setOtherReason] = useState("")
@@ -134,7 +140,15 @@ export function CancelAppointmentDialog({
 				</AlertDialogHeader>
 				<div className="text-muted-foreground space-y-2 text-sm">
 					{inSessionRen ? <div>{REN_IN_SESSION_CANCEL_FEE_NOTICE}</div> : null}
-					{creditToTokenPhp > 0 ? (
+					{actor === "enp" && enpPaidBookingNotice?.trim() ? (
+						<div
+							className="border-amber-200/80 bg-amber-50/90 text-amber-950 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-50 rounded-md border px-3 py-2 text-xs leading-relaxed"
+							role="note"
+						>
+							{enpPaidBookingNotice.trim()}
+						</div>
+					) : null}
+					{actor === "client" && creditToTokenPhp > 0 ? (
 						<div>
 							Your online payment of <strong>₱{creditToTokenPhp.toLocaleString("en-PH")}</strong>{" "}
 							will not be returned.

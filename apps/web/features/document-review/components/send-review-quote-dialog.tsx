@@ -13,8 +13,8 @@ import {
 	defaultEdstCountForNotarialAct,
 	defaultSessionSignerRoles,
 	defaultSessionSignerRolesForSigningMode,
-	documentTypeRequiresUnsigned,
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
+	notarialActRequiresUnsigned,
 	FEE_REMARKS_REQUIRED_MESSAGE,
 	formatRenSessionDurationLabel,
 	hybridSessionSignerMinimumMessage,
@@ -186,16 +186,10 @@ function formatPhpLabel(amount: number): string {
 
 function quoteLineMustStayUnsigned(input: {
 	notarizationType: string
-	documentType: string
+	documentType?: string
 	phDocumentType?: string | null
 }): boolean {
-	return (
-		input.notarizationType === "jurat" ||
-		documentTypeRequiresUnsigned({
-			phDocumentType: input.phDocumentType,
-			documentType: input.documentType,
-		})
-	)
+	return notarialActRequiresUnsigned(input.notarizationType)
 }
 
 function ConfirmationTooltip({

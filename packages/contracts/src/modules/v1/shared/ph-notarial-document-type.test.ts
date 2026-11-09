@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import { CreateDocumentReviewRequestSchema } from "../document-review-requests/document-review-requests.schema.js"
 import {
-	documentTypeRequiresUnsigned,
+	notarialActRequiresUnsigned,
 	PH_NOTARIAL_DOCUMENT_TYPE_LABELS,
 	PH_NOTARIAL_DOCUMENT_TYPE_OPTIONS,
 	PH_NOTARIAL_DOCUMENT_TYPES,
@@ -69,41 +69,14 @@ describe("PH notarial document type", () => {
 		expect(tooLong.success).toBe(false)
 	})
 
-	it("requires affidavits and sworn declarations to stay unsigned", () => {
-		expect(documentTypeRequiresUnsigned({ phDocumentType: "affidavit" })).toBe(true)
-		expect(
-			documentTypeRequiresUnsigned({ phDocumentType: "certification_sworn_declaration" })
-		).toBe(true)
-		expect(
-			documentTypeRequiresUnsigned({
-				phDocumentType: "other",
-				documentTypeOther: "Joint tenant affidavit of death",
-			})
-		).toBe(true)
-		expect(documentTypeRequiresUnsigned({ documentType: "Sworn statement of assets" })).toBe(true)
-		expect(documentTypeRequiresUnsigned({ documentType: "Deposition of Maria Cruz" })).toBe(true)
-		expect(
-			documentTypeRequiresUnsigned({
-				documentType: "Verification and Certification Against Forum Shopping",
-			})
-		).toBe(true)
-		expect(documentTypeRequiresUnsigned({ documentType: "Petition for a driver's license" })).toBe(
-			true
-		)
-		expect(documentTypeRequiresUnsigned({ documentType: "Driver's license application" })).toBe(
-			true
-		)
-		expect(documentTypeRequiresUnsigned({ phDocumentType: "deed" })).toBe(false)
-		expect(documentTypeRequiresUnsigned({ documentType: "Deed of Absolute Sale" })).toBe(false)
-		expect(
-			documentTypeRequiresUnsigned({
-				phDocumentType: "affidavit",
-				documentType: "Deed of Absolute Sale",
-			})
-		).toBe(false)
+	it("requires unsigned only for the Jurat notarial act", () => {
+		expect(notarialActRequiresUnsigned("jurat")).toBe(true)
+		expect(notarialActRequiresUnsigned("acknowledgment")).toBe(false)
+		expect(notarialActRequiresUnsigned("oath_affirmation")).toBe(false)
+		expect(notarialActRequiresUnsigned(null)).toBe(false)
 	})
 
-	it("rejects an already-signed affidavit on the create-upload API", () => {
+	it("rejects an already-signed Jurat on the create-upload API", () => {
 		const result = CreateDocumentReviewRequestSchema.safeParse({
 			title: "Affidavit",
 			appointmentPurpose: "notarization",
@@ -112,6 +85,7 @@ describe("PH notarial document type", () => {
 					fileObjectId: "file-1",
 					phDocumentType: "affidavit",
 					documentType: "Affidavit",
+					notarizationType: "jurat",
 					signingDetails: {
 						mode: "pre_signed",
 						partyStructure: "individual",
@@ -133,6 +107,36 @@ describe("PH notarial document type", () => {
 		if (!result.success) {
 			expect(result.error.issues.some(issue => /must be unsigned/i.test(issue.message))).toBe(true)
 		}
+	})
+
+	it("allows a pre-signed affidavit when the notarial act is not Jurat", () => {
+		const result = CreateDocumentReviewRequestSchema.safeParse({
+			title: "Affidavit",
+			appointmentPurpose: "notarization",
+			documents: [
+				{
+					fileObjectId: "file-1",
+					phDocumentType: "affidavit",
+					documentType: "Affidavit of Loss",
+					notarizationType: "acknowledgment",
+					signingDetails: {
+						mode: "pre_signed",
+						partyStructure: "individual",
+						principalCapacity: "individual",
+						parties: [
+							{
+								partyIndex: 0,
+								name: "Ana Cruz",
+								signingStatus: "pre_signed",
+								signedAt: "2026-10-01",
+								signedLocation: "Manila",
+							},
+						],
+					},
+				},
+			],
+		})
+		expect(result.success).toBe(true)
 	})
 
 	it("rejects an unknown category on the create-upload API", () => {

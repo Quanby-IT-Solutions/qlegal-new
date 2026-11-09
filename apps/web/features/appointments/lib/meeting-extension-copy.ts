@@ -89,3 +89,23 @@ export function renExtensionControls(input: {
 		showTimerChoice: input.isEnp && input.choiceRequired,
 	}
 }
+
+/** Hide Time-is-up once Extend was taken or the server no longer requires a choice. */
+export function shouldHideUnfinishedTimerChoice(input: {
+	choiceRequired: boolean
+	requestStatus: "none" | "pending" | "approved" | "rejected" | "granted" | "session_ended" | null | undefined
+	forceHidden: boolean
+}): boolean {
+	if (input.forceHidden) return true
+	if (!input.choiceRequired) return true
+	const status = input.requestStatus
+	if (
+		status === "approved" ||
+		status === "granted" ||
+		status === "rejected" ||
+		status === "session_ended"
+	) {
+		return true
+	}
+	return false
+}

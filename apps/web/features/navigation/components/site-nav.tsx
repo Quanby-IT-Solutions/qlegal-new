@@ -41,6 +41,7 @@ import { GuidedToursProvider } from "@/features/guided-tours/components/guided-t
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
 import { ApplyAsEnpButton } from "@/features/navigation/components/apply-as-enp-button"
+import { ClientAppointmentLifecycleNotifier } from "@/features/appointments/components/client-appointment-lifecycle-notifier"
 import { ClientEnpReassignmentNotifier } from "@/features/navigation/components/client-enp-reassignment-notifier"
 import { ClientPendingQuoteCountdown } from "@/features/navigation/components/client-pending-quote-countdown"
 import { ClientSidebarShell } from "@/features/navigation/components/client-sidebar-shell"
@@ -372,6 +373,7 @@ export function SiteNav({
 				{isClientRole ? (
 					<>
 						<ClientEnpReassignmentNotifier />
+						<ClientAppointmentLifecycleNotifier />
 						<PrincipalDocumentApprovedNotifier />
 						<ClientPendingQuoteCountdown />
 					</>
@@ -400,6 +402,7 @@ export function SiteNav({
 				{isClientRole ? (
 					<>
 						<ClientEnpReassignmentNotifier />
+						<ClientAppointmentLifecycleNotifier />
 						<PrincipalDocumentApprovedNotifier />
 						<ClientPendingQuoteCountdown />
 					</>

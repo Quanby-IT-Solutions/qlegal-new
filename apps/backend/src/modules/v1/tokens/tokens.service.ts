@@ -3760,6 +3760,18 @@ export class TokensService {
 		const state = await this.loadUnfinishedExtensionChoice(input.appointmentId)
 		const pendingRequestId = state.pendingRequestId
 		const roomId = state.roomId
+		if (state.extensionPaymentWaitOpen && roomId) {
+			if (pendingRequestId) {
+				await this.linkPendingRequestToOpenPaymentWait({
+					appointmentId: input.appointmentId,
+					actorUserId: input.actorUserId,
+					pendingRequestId,
+					clientPhp: state.clientFeePhp,
+					timeBlocksCharged: state.timeBlocksCharged,
+				})
+			}
+			return this.replayUnfinishedExtensionApproval(input.appointmentId, state.sessionRoomId)
+		}
 		if (!state.canDecide || !pendingRequestId || !roomId) {
 			throw new ORPCError("PRECONDITION_FAILED", {
 				message: state.notarizationComplete
@@ -3828,6 +3840,13 @@ export class TokensService {
 			return request
 		})
 		if (!approved) {
+			await this.linkPendingRequestToOpenPaymentWait({
+				appointmentId: input.appointmentId,
+				actorUserId: input.actorUserId,
+				pendingRequestId,
+				clientPhp: plan.clientPhp,
+				timeBlocksCharged: state.timeBlocksCharged,
+			})
 			return this.replayUnfinishedExtensionApproval(input.appointmentId, state.sessionRoomId)
 		}
 
@@ -4082,6 +4101,7 @@ export class TokensService {
 		timeBlocksCharged: number
 		clientFeePhp: number
 		blockMinutes: number
+		extensionPaymentWaitOpen: boolean
 		policy: MeetingTimeExtensionPolicy
 	}> {
 		const [row] = await db
@@ -4094,6 +4114,7 @@ export class TokensService {
 				endedAt: sessionRooms.endedAt,
 				meetingEndsAt: sessionRooms.meetingEndsAt,
 				timeBlocksCharged: sessionRooms.timeBlocksCharged,
+				extensionRequestedAt: sessionRooms.extensionRequestedAt,
 			})
 			.from(appointments)
 			.leftJoin(sessionRooms, eq(sessionRooms.appointmentId, appointments.id))
@@ -4113,6 +4134,7 @@ export class TokensService {
 			timeBlocksCharged: row?.timeBlocksCharged ?? 0,
 			clientFeePhp: 0,
 			blockMinutes: 30,
+			extensionPaymentWaitOpen: Boolean(row?.extensionRequestedAt),
 			policy: resolveMeetingTimeExtensionPolicy({
 				appointmentPurpose: row?.appointmentPurpose,
 				durationMinutes: row?.durationMinutes,
@@ -4155,12 +4177,14 @@ export class TokensService {
 		const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
 		const notarizationComplete = renSessionNotarizationComplete(documents)
 		const hasPending = pending.length > 0
+		const extensionPaymentWaitOpen = Boolean(row.extensionRequestedAt)
 		const choiceRequired = offerUnfinishedDocumentExtendOrEnd({
 			inSession,
 			isConsultation,
 			timerReachedZero: Boolean(row.meetingEndsAt && row.meetingEndsAt.getTime() <= Date.now()),
 			hasPendingClientRequest: hasPending,
 			notarizationComplete,
+			extensionPaymentWaitOpen,
 		})
 		const requestPlan = planClientExtensionRequest({
 			isConsultation,
@@ -4173,7 +4197,12 @@ export class TokensService {
 		return {
 			choiceRequired,
 			canRequest: requestPlan.ok && !openClientRequest,
-			canDecide: inSession && !isConsultation && hasPending && !notarizationComplete,
+			canDecide:
+				inSession &&
+				!isConsultation &&
+				hasPending &&
+				!notarizationComplete &&
+				!extensionPaymentWaitOpen,
 			holdsAutomaticEnd: unansweredRequestHoldsAutomaticEnd({
 				hasPendingClientRequest: hasPending,
 				notarizationComplete,
@@ -4187,8 +4216,51 @@ export class TokensService {
 			timeBlocksCharged: row.timeBlocksCharged ?? 0,
 			clientFeePhp: policy.extensionPhp,
 			blockMinutes: policy.blockMinutes,
+			extensionPaymentWaitOpen,
 			policy,
 		}
+	}
+
+	private async linkPendingRequestToOpenPaymentWait(input: {
+		appointmentId: string
+		actorUserId: string
+		pendingRequestId: string
+		clientPhp: number
+		timeBlocksCharged: number
+	}): Promise<void> {
+		const now = new Date()
+		const clientPhp = Math.max(0, Math.floor(input.clientPhp))
+		await db.transaction(async tx => {
+			const [request] = await tx
+				.update(meetingExtensionRequests)
+				.set({
+					status: "approved",
+					approvedByUserId: input.actorUserId,
+					approvedAt: now,
+					openedAtBlock: input.timeBlocksCharged,
+					clientPhp,
+					qredits: 0,
+					updatedAt: now,
+				})
+				.where(
+					and(
+						eq(meetingExtensionRequests.id, input.pendingRequestId),
+						eq(meetingExtensionRequests.status, "pending")
+					)
+				)
+				.returning({ id: meetingExtensionRequests.id })
+			if (!request) return
+			await tx.insert(meetingExtensionEvents).values({
+				requestId: request.id,
+				appointmentId: input.appointmentId,
+				eventType: "approved",
+				actorUserId: input.actorUserId,
+				clientPhp,
+				qredits: 0,
+				blockNumber: null,
+				createdAt: now,
+			})
+		})
 	}
 
 	private async replayUnfinishedExtensionApproval(
@@ -4197,6 +4269,7 @@ export class TokensService {
 	) {
 		const [request] = await db
 			.select({
+				id: meetingExtensionRequests.id,
 				status: meetingExtensionRequests.status,
 				clientPhp: meetingExtensionRequests.clientPhp,
 				qredits: meetingExtensionRequests.qredits,
@@ -4235,16 +4308,36 @@ export class TokensService {
 				sessionRoomId,
 			}
 		}
-		if (request?.status === "approved" && request.clientPhp > 0 && room?.extensionRequestedAt) {
+		if (room?.extensionRequestedAt) {
+			const clientFeePhp =
+				request?.status === "approved" && request.clientPhp > 0
+					? request.clientPhp
+					: request?.status === "pending"
+						? Math.max(0, Math.floor(request.clientPhp ?? 0))
+						: 0
+			return {
+				replayed: true,
+				charged: false,
+				waitingForPayment: true,
+				clientFeePhp,
+				blocksChargedTotal: room.timeBlocksCharged ?? 0,
+				blocksJustCharged: 0,
+				tokensCharged: 0,
+				meetingEndsAt: room.meetingEndsAt?.toISOString() ?? null,
+				message: null,
+				sessionRoomId,
+			}
+		}
+		if (request?.status === "approved" && request.clientPhp > 0) {
 			return {
 				replayed: true,
 				charged: false,
 				waitingForPayment: true,
 				clientFeePhp: request.clientPhp,
-				blocksChargedTotal: room.timeBlocksCharged ?? 0,
+				blocksChargedTotal: room?.timeBlocksCharged ?? 0,
 				blocksJustCharged: 0,
 				tokensCharged: 0,
-				meetingEndsAt: room.meetingEndsAt?.toISOString() ?? null,
+				meetingEndsAt: room?.meetingEndsAt?.toISOString() ?? null,
 				message: null,
 				sessionRoomId,
 			}

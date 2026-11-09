@@ -1530,7 +1530,6 @@ export function SessionDocumentsPanel({
 		isEnp,
 		isClient,
 		isGuestParticipant,
-		documentCount: items.length,
 	})
 	const participantsLoaded = participantsQ.isSuccess
 	const base = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
@@ -1686,6 +1685,14 @@ export function SessionDocumentsPanel({
 		feePhp?: number
 		feeRemarks?: string
 	}) {
+		if (!canUploadDocuments) {
+			toast.error(
+				isConsultationViewOnly
+					? "You cannot upload documents in this session."
+					: "Documents cannot be uploaded during a notarization session."
+			)
+			return
+		}
 		if (uploadsLocked) {
 			toast.error("Session payment is complete. No further documents can be uploaded.")
 			return
@@ -1796,14 +1803,10 @@ export function SessionDocumentsPanel({
 							: uploadsLocked
 								? "Session payment is complete. You can continue signing and reviewing session documents."
 								: isEnp
-									? items.length > 0 || hasBookedSections
-										? "Documents attached when the booking was approved appear here. Create signing projects, assign signers, then plot and sign."
-										: "Upload instruments for this live session. Everyone in the meeting can view them here."
+									? "Documents attached when the booking was approved appear here. Create signing projects, assign signers, then plot and sign."
 									: isGuestParticipant
 										? "Documents for this session appear here. Sign when the notary assigns you as a witness."
-										: items.length > 0
-											? "Your reviewed document is attached. The ENP will create the signing project."
-											: "Upload documents for this session. The ENP will create the signing project."}
+										: "Documents attached when the booking was approved appear here. The ENP will create the signing project."}
 					</p>
 					{uploadsLocked ? (
 						<p className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs leading-relaxed text-emerald-800 dark:text-emerald-200">
@@ -1845,18 +1848,9 @@ export function SessionDocumentsPanel({
 							</summary>
 							<ol className="mt-2 space-y-1.5 pl-4 text-xs leading-relaxed">
 								<li>
-									{items.length > 0 || hasBookedSections ? (
-										<>
-											<span className="font-medium">Initiate signing:</span> create the Blockchain
-											project for each document using its Initiate Signing Process button.
-											Pre-signed uploads still need this step before plotting.
-										</>
-									) : (
-										<>
-											<span className="font-medium">Upload document:</span> add the PDF for each
-											booked document type section.
-										</>
-									)}
+									<span className="font-medium">Initiate signing:</span> create the Blockchain
+									project for each document using its Initiate Signing Process button. Pre-signed
+									uploads still need this step before plotting.
 								</li>
 								<li>
 									<span className="font-medium">Plot fields:</span> for pre-signed documents, only
@@ -1927,9 +1921,11 @@ export function SessionDocumentsPanel({
 						<CardContent className="text-muted-foreground px-3 py-6 text-xs leading-relaxed">
 							{uploadsLocked
 								? "No documents in this session. Uploads are closed after payment."
-								: isGuestParticipant
-									? "No documents in this session yet. The notary will add instruments for signing."
-									: "No documents yet. Use Upload document to add one."}
+								: isConsultationViewOnly && canUploadDocuments
+									? "No documents yet. Use Upload document to add one."
+									: isGuestParticipant
+										? "No documents in this session yet. The notary will add instruments for signing."
+										: "No documents are attached for this session. Documents must be included when the booking is approved."}
 						</CardContent>
 					</Card>
 				) : null}
@@ -2008,7 +2004,7 @@ export function SessionDocumentsPanel({
 				</div>
 			) : null}
 
-			{appointment && !uploadsLocked ? (
+			{appointment && canUploadDocuments && !uploadsLocked ? (
 				<UploadDocumentModal
 					open={uploadOpen}
 					onOpenChange={open => {

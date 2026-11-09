@@ -87,6 +87,27 @@ export class LiveKitTokenService {
 		}
 	}
 
+	/**
+	 * Tear down the LiveKit room so every remaining participant is disconnected.
+	 * Best-effort: missing rooms are ignored (already empty / already deleted).
+	 */
+	async deleteRoom(roomName: string): Promise<void> {
+		if (env.LOAD_TEST_MODE === "true") return
+		const host = env.LIVEKIT_URL?.trim()
+		const apiKey = env.LIVEKIT_API_KEY?.trim()
+		const apiSecret = env.LIVEKIT_API_SECRET?.trim()
+		if (!host || !apiKey || !apiSecret) return
+
+		const client = new RoomServiceClient(host, apiKey, apiSecret)
+		try {
+			await client.deleteRoom(roomName)
+		} catch (err) {
+			const message = err instanceof Error ? err.message : String(err)
+			if (/not found|does not exist|room/i.test(message)) return
+			throw err
+		}
+	}
+
 	livekitWsUrl(): string | undefined {
 		if (env.LOAD_TEST_MODE === "true") return LOAD_TEST_LIVEKIT_URL
 		const raw = env.LIVEKIT_URL?.trim()

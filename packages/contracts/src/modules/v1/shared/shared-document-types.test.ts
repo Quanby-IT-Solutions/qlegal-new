@@ -50,16 +50,14 @@ describe("shared document type catalog (QUA-304)", () => {
 		})
 	})
 
-	it("keeps the jurat must-be-unsigned rule for jurat names", () => {
+	it("does not force unsigned from document names alone (only Jurat act does)", () => {
 		for (const entry of SHARED_DOCUMENT_TYPES) {
-			const unsigned = documentTypeRequiresUnsigned({
-				phDocumentType: entry.phDocumentType,
-				documentType: entry.name,
-			})
-			const jurat =
-				entry.phDocumentType === "affidavit" ||
-				entry.phDocumentType === "certification_sworn_declaration"
-			expect({ name: entry.name, unsigned }).toEqual({ name: entry.name, unsigned: jurat })
+			expect(
+				documentTypeRequiresUnsigned({
+					phDocumentType: entry.phDocumentType,
+					documentType: entry.name,
+				})
+			).toBe(false)
 		}
 	})
 })

@@ -117,6 +117,7 @@ import {
 	quicksignSigners,
 	registryActs,
 	secretarySubOrgMemberships,
+	sessionRoomGuestInvites,
 	sessionRoomGuests,
 	sessionRooms,
 	subOrgs,
@@ -2386,6 +2387,8 @@ export class AppointmentsService {
 			scheduleLabel ? `Scheduled time: ${scheduleLabel}` : null,
 			`${notary} cancelled this consultation booking.`,
 			args.reason ? `Reason: ${args.reason}` : null,
+			"",
+			"Payment: Paid consultation fees are not refundable under the platform policy and are not returned to your original payment method. Open Transactions for details, or contact support if you need help with this payment.",
 			"",
 			"Open Transactions to review this booking or book another consultation.",
 		]
@@ -7133,6 +7136,53 @@ export class AppointmentsService {
 	}
 
 	/**
+	 * Notify invited principals/witnesses joined via guest invite (not the booking client/ENP).
+	 * Without this, guests stay in the LiveKit UI after the ENP ends or cancels the session.
+	 */
+	private async notifySessionGuestUsers(
+		appointmentId: string,
+		event: string,
+		payload: unknown,
+		alreadyNotifiedUserIds: string[]
+	): Promise<void> {
+		try {
+			const [room] = await db
+				.select({ id: sessionRooms.id })
+				.from(sessionRooms)
+				.where(eq(sessionRooms.appointmentId, appointmentId))
+				.limit(1)
+			if (!room) return
+
+			const [guests, invites] = await Promise.all([
+				db
+					.select({ userId: sessionRoomGuests.userId })
+					.from(sessionRoomGuests)
+					.where(eq(sessionRoomGuests.sessionRoomId, room.id)),
+				db
+					.select({ userId: sessionRoomGuestInvites.inviteeUserId })
+					.from(sessionRoomGuestInvites)
+					.where(eq(sessionRoomGuestInvites.sessionRoomId, room.id)),
+			])
+
+			const skip = new Set(alreadyNotifiedUserIds.filter(Boolean))
+			const recipientIds = new Set<string>()
+			for (const row of guests) {
+				if (row.userId) recipientIds.add(row.userId)
+			}
+			for (const row of invites) {
+				if (row.userId) recipientIds.add(row.userId)
+			}
+			for (const userId of recipientIds) {
+				if (skip.has(userId)) continue
+				this.events.emitToUser(userId, event, payload)
+			}
+		} catch (error) {
+			const message = error instanceof Error ? error.message : String(error)
+			this.log.warn(`Could not notify session guests for appointment ${appointmentId}: ${message}`)
+		}
+	}
+
+	/**
 	 * After a meeting_session intent is paid, confirm the quote appointment and approve
 	 * linked document-review staging. Safe to call repeatedly (no-ops when already done).
 	 */
@@ -9287,8 +9337,10 @@ export class AppointmentsService {
 		}
 	}
 
-	/** Blocks new meeting document uploads after the client has paid session fees.
+	/**
 	 * Consultation meetings allow mutual uploads throughout the session.
+	 * Notarization/REN meetings do not allow live document uploads — instruments
+	 * must already be attached from the approved booking.
 	 */
 	async assertMeetingDocumentUploadAllowed(appointmentId: string): Promise<void> {
 		const [row] = await db
@@ -9298,16 +9350,10 @@ export class AppointmentsService {
 			.limit(1)
 		if ((row?.appointmentPurpose ?? "notarization") === "consultation") return
 
-		const { notarialFeePhp } = await this.resolveMeetingPaymentFees(appointmentId)
-		if (notarialFeePhp <= 0) return
-
-		const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
-		if (succeeded) {
-			throw new ORPCError("BAD_REQUEST", {
-				message:
-					"Session payment is complete. No further documents can be uploaded for this meeting.",
-			})
-		}
+		throw new ORPCError("BAD_REQUEST", {
+			message:
+				"Documents cannot be uploaded during a notarization session. Use the documents attached when the booking was approved.",
+		})
 	}
 
 	async updateStatus(
@@ -9730,6 +9776,13 @@ export class AppointmentsService {
 				this.events.emitToUser(row.enpUserId, "appointments:updated", payload)
 			}
 			this.notifySecretaryUsersForEnp(row.enpUserId, "appointments:updated", payload)
+			/** Invited principals/witnesses are not the booking client — notify them too. */
+			if (status === "ended" || status === "cancelled") {
+				await this.notifySessionGuestUsers(id, "appointments:updated", payload, [
+					row.clientUserId,
+					row.enpUserId,
+				])
+			}
 		}
 
 		// Cancellation used to emit only a websocket event, so a client whose appointment was

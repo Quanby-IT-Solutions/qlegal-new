@@ -72,7 +72,9 @@ export function AppointmentEnpCancelledPaymentNotice({
 							<span className="text-foreground/80">({appointment.declineReason})</span>
 						</>
 					) : null}
-					. Any online payment for this appointment is not returned.
+					. Paid fees are not refundable under the platform policy and are not returned to your
+					original payment method. If you need help with this payment, contact support from
+					Transactions or QChat.
 				</p>
 			</AlertDescription>
 		</Alert>
