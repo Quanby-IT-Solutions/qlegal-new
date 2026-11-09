@@ -67,6 +67,7 @@ import {
 	assertMimeAllowedForPurpose,
 	assertPurposeForBucket,
 	DM_ATTACHMENT_MAX_BYTES,
+	isQlegalFilePurpose,
 	type QlegalFileBucket,
 	type QlegalFilePurpose,
 } from "./file-buckets"
@@ -98,30 +99,6 @@ async function sha256File(filePath: string): Promise<string> {
 
 const BUCKETS = ["qlegal-kyc", "qlegal-documents", "qlegal-sessions"] as const
 const BUCKET_SET = new Set<string>(BUCKETS)
-const PURPOSES = [
-	"kyc_id",
-	"kyc_liveness",
-	"kyc_national_id",
-	"qs_original",
-	"qs_signed",
-	"ai_analysis",
-	"session_recording",
-	"generated_certificate",
-	"registry_pdf",
-	"appointment_attachment",
-	"commission_application",
-	"commission_opposition",
-	"compliance_export",
-	"dm_attachment",
-	"legal_template_upload",
-	"org_logo",
-	"void_request_attachment",
-	"enp_commission_certificate",
-	"profile_photo",
-	"quote_payment_proof",
-	"qredit_purchase_proof",
-] as const
-const PURPOSE_SET = new Set<string>(PURPOSES)
 
 /** Same-origin path stored on `users.image`; the web edge routes `/api` to Nest. */
 export function profilePhotoUrl(fileObjectId: string): string {
@@ -143,10 +120,10 @@ function parseBucket(v: unknown): QlegalFileBucket {
 }
 
 function parsePurpose(v: unknown): QlegalFilePurpose {
-	if (typeof v !== "string" || !PURPOSE_SET.has(v)) {
+	if (typeof v !== "string" || !isQlegalFilePurpose(v)) {
 		throw new BadRequestException("Invalid purpose")
 	}
-	return v as QlegalFilePurpose
+	return v
 }
 
 function shouldForceVideoMp4(row: { purpose: string | null; mime: string | null }): boolean {

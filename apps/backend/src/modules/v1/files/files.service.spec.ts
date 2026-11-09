@@ -223,6 +223,46 @@ describe("FilesService", () => {
 		}
 	})
 
+	it("accepts recording_extension_proof through multipart upload", async () => {
+		const tempPath = await createTempFile("extension-receipt.pdf", "pdf")
+		try {
+			const result = await service.uploadMultipart({
+				subOrgId: "client-sub-org",
+				userId: "client-user-id",
+				file: {
+					path: tempPath,
+					mimetype: "application/pdf",
+					size: 3,
+					originalname: "extension-receipt.pdf",
+				} as Express.Multer.File,
+				rawBucket: "qlegal-documents",
+				rawPurpose: "recording_extension_proof",
+			})
+
+			expect(result).toEqual({ fileObjectId: "file-object-id" })
+			expect(insertedValues).toMatchObject({
+				subOrgId: "client-sub-org",
+				ownerUserId: "client-user-id",
+				bucket: "qlegal-documents",
+				mime: "application/pdf",
+				sizeBytes: 3,
+				purpose: "recording_extension_proof",
+				virusScanStatus: "pending",
+			})
+			expect(storage.putObjectFromFile).toHaveBeenCalledWith(
+				expect.objectContaining({
+					bucket: "qlegal-documents",
+					subOrgId: "client-sub-org",
+					filePath: tempPath,
+					contentType: "application/pdf",
+					key: insertedValues?.s3Key,
+				})
+			)
+		} finally {
+			await unlink(tempPath).catch(() => undefined)
+		}
+	})
+
 	it("rejects legal template uploads when the user has no ENP profile", async () => {
 		const tempPath = await createTempFile("template.pdf", "pdf")
 		try {
