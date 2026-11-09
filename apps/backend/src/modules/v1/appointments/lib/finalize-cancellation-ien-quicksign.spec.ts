@@ -38,4 +38,14 @@ describe("finalizeCancellation IEN quicksign linkage", () => {
 			body.indexOf("set({ quicksignProjectId: null })")
 		)
 	})
+	it("closes regular linked reviews so document reviews stop showing Scheduled", () => {
+		const body = source.slice(source.indexOf("private async finalizeCancellation("))
+		expect(body).toMatch(/cancelLinkedReviewRequestsForAppointment\(row\.id, reason, now\)/)
+		expect(body).toMatch(/private async cancelLinkedReviewRequestsForAppointment\(/)
+		expect(body).toMatch(/status: "cancelled"/)
+		expect(body).toMatch(
+			/inArray\(documentReviewRequests\.status, \["approved", "quote_sent", "pending"\]\)/
+		)
+		expect(body).toMatch(/document-review:updated/)
+	})
 })
