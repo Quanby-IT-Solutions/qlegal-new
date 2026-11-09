@@ -274,6 +274,7 @@ export function planRejectClientExtension(): { grantsTime: false; clientPhp: 0; 
 /**
  * Timer-zero Extend/End is only for an unanswered client request while notarization
  * is still unfinished. A notarized or completed document does not get this choice.
+ * Once payment wait is already open, Extend was already chosen — do not re-offer it.
  * This does not read or change the two-minute decision timeout.
  */
 export function offerUnfinishedDocumentExtendOrEnd(input: {
@@ -282,9 +283,11 @@ export function offerUnfinishedDocumentExtendOrEnd(input: {
 	timerReachedZero: boolean
 	hasPendingClientRequest: boolean
 	notarizationComplete: boolean
+	extensionPaymentWaitOpen?: boolean
 }): boolean {
 	if (!input.inSession || input.isConsultation) return false
 	if (!input.timerReachedZero || !input.hasPendingClientRequest) return false
+	if (input.extensionPaymentWaitOpen) return false
 	return !input.notarizationComplete
 }
 

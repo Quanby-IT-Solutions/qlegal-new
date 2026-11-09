@@ -21,7 +21,7 @@ describe("DocumentsUploadStep", () => {
 		render(<DocumentsUploadStep uploaded={[]} onChange={() => {}} showJuratUploadNotice />)
 
 		expect(screen.getByRole("alert")).toHaveTextContent(/Jurat documents must be unsigned/i)
-		expect(screen.getByText(/Affidavits, sworn declarations/i)).toBeInTheDocument()
+		expect(screen.getByText(/signed in front of the notary/i)).toBeInTheDocument()
 	})
 
 	it("offers 25MB and 50MB choices with the quote fee copy", () => {

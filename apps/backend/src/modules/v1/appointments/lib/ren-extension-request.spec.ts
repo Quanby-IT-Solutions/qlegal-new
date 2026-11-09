@@ -250,6 +250,12 @@ describe("unfinished document Extend or End", () => {
 		expect(offerUnfinishedDocumentExtendOrEnd({ ...open, isConsultation: true })).toBe(false)
 	})
 
+	it("does not re-offer Extend once payment wait is already open", () => {
+		expect(
+			offerUnfinishedDocumentExtendOrEnd({ ...open, extensionPaymentWaitOpen: true })
+		).toBe(false)
+	})
+
 	it("waits for client payment on a positive quote and grants a free quote immediately", () => {
 		expect(planTimerZeroExtend(50)).toEqual({
 			ok: true,

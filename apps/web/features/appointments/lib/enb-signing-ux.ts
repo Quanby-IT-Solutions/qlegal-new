@@ -1,0 +1,66 @@
+import type { Appointment } from "@repo/contracts"
+
+import { enbSignActionLabel, NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
+
+export function enbActShortName(
+	notarizationType: Appointment["notarizationType"] = "acknowledgment"
+): string {
+	return NOTARIZATION_TYPE_LABELS[notarizationType]
+}
+
+/** Client banner when a pad signature on the notarial book is still required. */
+export function clientPendingEnbBannerCopy(input: {
+	notarizationType: Appointment["notarizationType"]
+}): { title: string; body: string; actionLabel: string } {
+	const act = enbActShortName(input.notarizationType)
+	const actionLabel = enbSignActionLabel(input.notarizationType)
+	return {
+		title: `${act} signature required`,
+		body: `Sign the ${act} (notarial book entry) before this session can be completed. Use ${actionLabel} now.`,
+		actionLabel,
+	}
+}
+
+/** ENP banner / toast when End session is blocked on a pending client book signature. */
+export function enpWaitingForClientEnbMessage(input: {
+	notarizationType: Appointment["notarizationType"]
+}): string {
+	const act = enbActShortName(input.notarizationType)
+	return `Cannot end session. Waiting for the Client to sign the ${act}.`
+}
+
+export function clientEnbSignedConfirmation(input: {
+	notarizationType: Appointment["notarizationType"]
+	remainingPendingCount: number
+}): string {
+	const act = enbActShortName(input.notarizationType)
+	if (input.remainingPendingCount > 0) {
+		return `${act} entry signed. Please sign the remaining notarial book ${
+			input.remainingPendingCount === 1 ? "entry" : "entries"
+		}.`
+	}
+	return `${act} signed. The notary can finish and end the session once everything else is complete.`
+}
+
+export function shouldPromptClientForPendingEnb(input: {
+	isConsultation: boolean
+	pendingForMe: number
+	enbSigningStatus: string
+}): boolean {
+	if (input.isConsultation) return false
+	if (input.pendingForMe <= 0) return false
+	return input.enbSigningStatus !== "not_started"
+}
+
+export function shouldShowEnpWaitingForClientEnb(input: {
+	isEnp: boolean
+	isConsultation: boolean
+	endSessionBlockedByEnb: boolean
+	waitingForSealedPdfPublish: boolean
+	enbSigningStatus: string
+	pendingCount: number
+}): boolean {
+	if (!input.isEnp || input.isConsultation) return false
+	if (!input.endSessionBlockedByEnb || input.waitingForSealedPdfPublish) return false
+	return input.enbSigningStatus === "active" && input.pendingCount > 0
+}

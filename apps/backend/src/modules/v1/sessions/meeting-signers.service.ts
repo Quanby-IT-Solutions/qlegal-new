@@ -708,7 +708,45 @@ export class MeetingSignersService {
 			`setMeetingDocumentSigners appointment=${apt.id} document=${documentId} count=${orderedSigners.length}`
 		)
 
-		if (!isPreSigned && hadPlotted && options?.preservePlottedProject) {
+		if (isPreSigned && presignedHasDoconchainProject(quicksignProject)) {
+			// Invited/assigned pre-signed parties must appear as DocOnChain Viewers (QUA-297
+			// unsigned parties stay Signers). Sync on assign — not only at plot complete.
+			// Prefer ensure/replace over removeSignersExceptOwner so a sent envelope is not mutated.
+			const projectUuid = quicksignProject.doconchainProjectUuid!.trim()
+			const guestSigners = orderedSigners
+				.filter(s => s.userId !== apt.enpUserId)
+				.map(s => ({
+					userId: s.userId,
+					role: s.role as MeetingSignerRole,
+				}))
+			const viewers = guestSigners.filter(s => !toSignUserIds.has(s.userId))
+			const unsignedSigners = guestSigners.filter(s => toSignUserIds.has(s.userId))
+			try {
+				if (viewers.length) {
+					await this.syncDoconchainProjectSigners({
+						enpUserId: apt.enpUserId,
+						projectUuid,
+						signers: viewers,
+						userMeta,
+						signerRole: "Viewer",
+					})
+				}
+				if (unsignedSigners.length) {
+					await this.syncDoconchainProjectSigners({
+						enpUserId: apt.enpUserId,
+						projectUuid,
+						signers: unsignedSigners,
+						userMeta,
+						signerRole: "Signer",
+					})
+				}
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				throw new ORPCError("BAD_REQUEST", {
+					message: `Could not register pre-signed parties as DocOnChain Viewers: ${msg.slice(0, 240)}`,
+				})
+			}
+		} else if (!isPreSigned && hadPlotted && options?.preservePlottedProject) {
 			const projectUuid = quicksignProject.doconchainProjectUuid?.trim()
 			if (!projectUuid) {
 				throw new ORPCError("BAD_REQUEST", {

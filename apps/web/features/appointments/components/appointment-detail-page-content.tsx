@@ -129,10 +129,13 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	)
 	const profileQ = useAuthProfileMeQuery()
 	const appointmentPreview = appointmentQ.data
+	const sessionStartable =
+		appointmentPreview?.status === "confirmed" || appointmentPreview?.status === "in_session"
 	const edstBlocksStartRen = useSessionStartBlockedByEdst(
 		"appointment",
 		appointmentId,
 		Boolean(
+			sessionStartable &&
 			appointmentPreview &&
 			(appointmentPreview.appointmentPurpose ?? "notarization") !== "consultation" &&
 			appointmentPreview.sessionMode === "remote"
@@ -143,6 +146,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 		"appointment",
 		appointmentId,
 		Boolean(
+			sessionStartable &&
 			appointmentPreview &&
 			(appointmentPreview.appointmentPurpose ?? "notarization") !== "consultation" &&
 			appointmentPreview.sessionMode === "hybrid"

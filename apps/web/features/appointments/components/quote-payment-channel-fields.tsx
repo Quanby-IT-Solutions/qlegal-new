@@ -14,6 +14,7 @@ import {
 } from "@repo/contracts"
 
 import { brand } from "@/core/brand/brand"
+import { Button } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
@@ -266,11 +267,15 @@ export function QuotePaymentChannelFields({
 	/** Billing arrangement covers a positive platform fee; ₱0 quotes use waive only. */
 	const showBilling = allowBilling && showOutright
 	const showCompanyPicker = channel === "billing_arrangement" && canUseBilling
-	const showInlineGrantForm =
-		allowInlineGrant &&
-		channel === "billing_arrangement" &&
-		!companiesLoading &&
-		!canUseBilling
+	const canInlineGrant =
+		allowInlineGrant && channel === "billing_arrangement" && !companiesLoading
+	/** Empty list: form is always open. Existing companies: expand via "Add company retainer". */
+	const [grantFormOpen, setGrantFormOpen] = React.useState(false)
+	const showInlineGrantForm = canInlineGrant && (!canUseBilling || grantFormOpen)
+
+	React.useEffect(() => {
+		if (channel !== "billing_arrangement") setGrantFormOpen(false)
+	}, [channel])
 
 	React.useEffect(() => {
 		if (!showOutright && channel !== "waived") {
@@ -298,9 +303,8 @@ export function QuotePaymentChannelFields({
 
 	React.useEffect(() => {
 		if (!showCompanyPicker) return
-		if (billingCompanyId && availableCompanies.some(company => company.id === billingCompanyId)) {
-			return
-		}
+		// Keep a freshly granted id while the companies query refreshes.
+		if (billingCompanyId) return
 		setBillingCompanyId(availableCompanies[0]?.id ?? null)
 	}, [availableCompanies, billingCompanyId, setBillingCompanyId, showCompanyPicker])
 
@@ -310,7 +314,9 @@ export function QuotePaymentChannelFields({
 			? allowInlineGrant
 				? "No company with a monthly retainer yet. Create one below, then send the quote."
 				: "No company with a monthly retainer yet. Ask your firm admin to set up a billing arrangement."
-			: "Select the company whose monthly retainer covers this quote."
+			: allowInlineGrant
+				? "Select the company whose monthly retainer covers this quote, or add another below."
+				: "Select the company whose monthly retainer covers this quote."
 
 	const selectedBillingCompany = availableCompanies.find(company => company.id === billingCompanyId)
 
@@ -426,6 +432,17 @@ export function QuotePaymentChannelFields({
 					{showOutright ? (
 						<p className="text-muted-foreground text-xs">{NOTARIAL_FEE_RETAINER_REMARK}</p>
 					) : null}
+					{canInlineGrant ? (
+						<Button
+							type="button"
+							variant="link"
+							size="sm"
+							className="h-auto px-0 text-xs"
+							onClick={() => setGrantFormOpen(open => !open)}
+						>
+							{grantFormOpen ? "Cancel adding retainer" : "Add company retainer"}
+						</Button>
+					) : null}
 				</div>
 			) : null}
 
@@ -433,7 +450,10 @@ export function QuotePaymentChannelFields({
 				<InlineGrantCompanyRetainerForm
 					idPrefix={idPrefix}
 					disabled={disabled}
-					onCreated={setBillingCompanyId}
+					onCreated={accountId => {
+						setBillingCompanyId(accountId)
+						setGrantFormOpen(false)
+					}}
 				/>
 			) : null}
 

@@ -68,15 +68,18 @@ describe("NotarizationRequestDetailsStep document type", () => {
 		])
 	})
 
-	it("tells the client an affidavit must be unsigned", async () => {
+	it("tells the client a Jurat must be unsigned", async () => {
 		const user = userEvent.setup()
 		render(<Harness />)
 
 		await user.click(screen.getByRole("combobox", { name: "Document type" }))
-		await user.click(await screen.findByRole("option", { name: "Affidavit of Loss" }))
+		await user.click(await screen.findByRole("option", { name: "Affidavits" }))
+		expect(screen.queryByText(/must be unsigned/i)).not.toBeInTheDocument()
 
-		expect(screen.getByText("Your selected document type must be unsigned")).toBeInTheDocument()
-		expect(screen.getByText(/Upload this document without a signature/i)).toBeInTheDocument()
+		await user.click(screen.getByRole("combobox", { name: "Notarial act" }))
+		await user.click(await screen.findByRole("option", { name: "Jurat" }))
+		expect(screen.getByText("Jurat must be unsigned")).toBeInTheDocument()
+		expect(screen.getByText(/signed in front of the notary/i)).toBeInTheDocument()
 	})
 
 	it("shows a required name after Other and a validation error when it is empty", async () => {
@@ -87,7 +90,7 @@ describe("NotarizationRequestDetailsStep document type", () => {
 			target: { value: "Bank requirement" },
 		})
 		await user.click(screen.getByRole("combobox", { name: "Document type" }))
-		await user.click(await screen.findByRole("option", { name: "Other" }))
+		await user.click(await screen.findByRole("option", { name: "Others" }))
 
 		const name = screen.getByLabelText("Document type name")
 		expect(name).toBeRequired()

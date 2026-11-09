@@ -237,6 +237,13 @@ export class SessionsService {
 			.set({ endedAt: now, recordingFileObjectId, recordingStoppedAt, updatedAt: now })
 			.where(eq(sessionRooms.id, room.id))
 
+		/** Tell every WS client still in the session room (incl. invited guests) to leave. */
+		this.events.emitToSession(room.id, "session:ended", {
+			sessionRoomId: room.id,
+			appointmentId,
+			status: "ended" as const,
+		})
+
 		if (hadActiveEgress) {
 			this.events.emitToSession(room.id, "session:recording-notice", {
 				sessionRoomId: room.id,
@@ -252,6 +259,17 @@ export class SessionsService {
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.warn(`LiveKit usage finalize failed for room ${room.id}: ${msg}`)
+		}
+
+		/**
+		 * Close the LiveKit room so principals/witnesses still connected are force-disconnected.
+		 * Without this, invited guests remain in the call after the ENP ends the session.
+		 */
+		try {
+			await this.livekit.deleteRoom(room.livekitRoomName)
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(`LiveKit deleteRoom failed for ${room.livekitRoomName}: ${msg}`)
 		}
 	}
 

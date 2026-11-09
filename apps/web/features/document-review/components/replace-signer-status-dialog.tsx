@@ -3,7 +3,7 @@
 import * as React from "react"
 
 import {
-	documentTypeRequiresUnsigned,
+	notarialActRequiresUnsigned,
 	REPLACEMENT_CHANGES_SESSION_SIGNERS,
 	type DocumentReviewRequestFile,
 	type ReplacementSignerStatus,
@@ -28,6 +28,7 @@ import {
 type ReplacementFile = Pick<
 	DocumentReviewRequestFile,
 	| "clientSigningDetails"
+	| "notarizationType"
 	| "phDocumentType"
 	| "documentType"
 	| "documentTypeOther"
@@ -46,11 +47,7 @@ export function replacementSigners(file: ReplacementFile | null | undefined): Re
 
 export function replacementRequiresUnsigned(file: ReplacementFile | null | undefined): boolean {
 	if (!file) return false
-	return documentTypeRequiresUnsigned({
-		phDocumentType: file.phDocumentType,
-		documentType: file.clientDocumentType ?? file.documentType,
-		documentTypeOther: file.documentTypeOther,
-	})
+	return notarialActRequiresUnsigned(file.notarizationType)
 }
 
 const EMPTY: SignerSigningStatusValue = { signingType: null, signedAt: "", signedLocation: "" }

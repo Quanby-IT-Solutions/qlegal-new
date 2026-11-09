@@ -138,6 +138,17 @@ export function shouldRedirectUnavailablePrincipalSessionRoute(
 	return shouldRedirectEndedPrincipalLobby(apt, currentUserId)
 }
 
+/**
+ * True when a live-meeting participant (booking client or invited guest principal/witness)
+ * should leave the room after the ENP ends the session. ENP stays for the post-end panel.
+ */
+export function shouldExitLiveMeetingAfterSessionEnded(input: {
+	appointmentStatus: Appointment["status"] | null | undefined
+	isEnp: boolean
+}): boolean {
+	return input.appointmentStatus === "ended" && !input.isEnp
+}
+
 /** True when the appointment was cancelled because the client never joined after session start. */
 export function isClientNoShowCancellation(apt: Appointment): boolean {
 	return (

@@ -2,16 +2,23 @@ import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
+import type { MeetingRecording } from "@repo/contracts"
+
 import { RecordingsContent } from "./recordings-content"
 
 const profile = vi.hoisted(() => ({ data: undefined as unknown }))
+const recordings = vi.hoisted(() => ({ data: [] as MeetingRecording[] }))
 
 vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
 	useAuthProfileMeQuery: () => profile,
 }))
 
 vi.mock("@/features/recordings/api/recordings.hooks", () => ({
-	useAllMeetingRecordingsQuery: () => ({ data: [], isLoading: false, isError: false }),
+	useAllMeetingRecordingsQuery: () => ({
+		data: recordings.data,
+		isLoading: false,
+		isError: false,
+	}),
 	useDeleteMeetingRecordingGlobalMutation: () => ({
 		isPending: false,
 		variables: undefined,
@@ -41,10 +48,36 @@ vi.mock("@/features/recordings/components/extend-recording-access-dialog", () =>
 	ExtendRecordingAccessDialog: () => null,
 }))
 
+vi.mock("@/features/recordings/components/recording-preview-dialog", () => ({
+	RecordingPreviewDialog: () => null,
+}))
+
+vi.mock("@/features/profile/components/quanby-bank-accounts-list", () => ({
+	QuanbyBankAccountsList: () => null,
+}))
+
 vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 	useAppointmentsQuery: () => ({ data: undefined, isPending: false }),
 	selectAppointmentList: () => undefined,
 }))
+
+vi.mock("@/env", () => ({
+	env: { NEXT_PUBLIC_API_BASE_URL: "http://localhost:3001" },
+}))
+
+function availableRecording(overrides: Partial<MeetingRecording> = {}): MeetingRecording {
+	return {
+		id: "rec_1",
+		appointmentId: "apt_1",
+		appointmentTitle: "1AFFIDAVIT_OF_LOSS",
+		fileObjectId: "file-1",
+		mimeType: "video/mp4",
+		linkedAt: "2026-10-26T09:30:00.000Z",
+		fileName: "session.mp4",
+		accessUntil: "2099-01-01T00:00:00.000Z",
+		...overrides,
+	}
+}
 
 describe("RecordingsContent", () => {
 	/**
@@ -53,6 +86,7 @@ describe("RecordingsContent", () => {
 	 */
 	it("explains recording opt-in Qredit charges", async () => {
 		profile.data = { role: "enp" }
+		recordings.data = []
 		render(<RecordingsContent />)
 
 		expect(screen.getByRole("heading", { name: "Session Recordings" })).toBeInTheDocument()
@@ -86,6 +120,7 @@ describe("RecordingsContent", () => {
 	 */
 	it("tells each side who starts the recording and who is told", () => {
 		profile.data = { role: "client" }
+		recordings.data = []
 		const { unmount } = render(<RecordingsContent />)
 
 		expect(
@@ -105,5 +140,25 @@ describe("RecordingsContent", () => {
 				"At the start of the session, the ENP chooses to record the session and informs all signers that recording and screen sharing will take place."
 			)
 		).toBeInTheDocument()
+	})
+
+	/**
+	 * "Choose a recording" used to force the expired status filter, which hid Available rows
+	 * until a full refresh reset state. The CTA must keep the library visible.
+	 */
+	it("keeps available recordings visible after choosing a recording", async () => {
+		profile.data = { role: "client" }
+		recordings.data = [availableRecording()]
+		Element.prototype.scrollIntoView = vi.fn()
+
+		render(<RecordingsContent />)
+
+		expect(screen.getAllByText("1AFFIDAVIT_OF_LOSS").length).toBeGreaterThan(0)
+
+		await userEvent.click(screen.getByRole("button", { name: "Choose a recording" }))
+
+		expect(screen.getAllByText("1AFFIDAVIT_OF_LOSS").length).toBeGreaterThan(0)
+		expect(screen.getByLabelText("Status")).toHaveValue("all")
+		expect(screen.queryByText("No recordings match this search.")).not.toBeInTheDocument()
 	})
 })

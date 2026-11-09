@@ -1366,7 +1366,7 @@ export type AdminRotateIntegrationWebhookSecretResult = z.infer<
 export const AdminGrantQreditsToEnpInputSchema = z.object({
 	enpUserId: z.string().min(1),
 	tokens: z.coerce.number().int().positive().max(100_000),
-	reason: z.string().trim().min(1).max(500),
+	reason: z.string().trim().min(1).max(500).optional(),
 	/** Wallet that receives the free Qredits. Defaults to personal when omitted. */
 	workspace: AdminGrantFreeQreditsWorkspaceEnum.optional(),
 })

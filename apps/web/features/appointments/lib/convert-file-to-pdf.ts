@@ -208,6 +208,17 @@ export async function ensureMeetingDocumentPdf(
 							lastModified: file.lastModified,
 						})
 					: file
+			const { assertPdfNotPasswordProtected, PASSWORD_PROTECTED_PDF_UPLOAD_MESSAGE } =
+				await import("@/features/appointments/lib/pdf-encryption")
+			try {
+				await assertPdfNotPasswordProtected(normalized)
+			} catch (protectedError) {
+				const message =
+					protectedError instanceof Error
+						? protectedError.message
+						: PASSWORD_PROTECTED_PDF_UPLOAD_MESSAGE
+				throw new MeetingDocumentConversionError(message)
+			}
 			const { runAiCompressionAgentClient } =
 				await import("@/features/document-compression/lib/ai-compression-agent")
 			const { file: optimized } = await runAiCompressionAgentClient(normalized)

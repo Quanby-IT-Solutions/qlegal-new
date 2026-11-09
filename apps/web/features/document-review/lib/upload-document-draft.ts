@@ -226,11 +226,10 @@ export function validateUploadDocumentDraft(
 		}
 		if (!signer.signingType) {
 			errors[at("signingType")] = options.requireUnsigned
-				? "This document type must be unsigned. You will sign it during the session."
+				? "Jurat must be unsigned. You will sign it during the session."
 				: "Say whether this document is already signed or will be signed at the session."
 		} else if (options.requireUnsigned && signer.signingType === "pre_signed") {
-			errors[at("signingType")] =
-				"This document type must be unsigned. You will sign it during the session."
+			errors[at("signingType")] = "Jurat must be unsigned. You will sign it during the session."
 		}
 		if (signer.role === "client" && !signerUsesRen(draft, signer) && !signer.capacity) {
 			errors[at("capacity")] = "Choose who this signer is signing for: themselves or someone else."

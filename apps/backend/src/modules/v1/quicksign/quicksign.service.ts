@@ -2289,12 +2289,28 @@ export class QuicksignService {
 
 		const enpForRole = await this.loadEnpRow(enpUserId)
 		const isEnpSigner = enpForRole?.email?.trim().toLowerCase() === input.email.trim().toLowerCase()
+		/** Pre-signed parties must be DocOnChain Viewers (not omitted, and not live Signers). */
 		const presignedParty = !isEnpSigner && row.signingMode === "pre_signed"
-		if (!presignedParty) {
-			try {
-				const enp = enpForRole
-				if (!enp?.email) throw new Error("ENP profile missing")
-				const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
+		try {
+			const enp = enpForRole
+			if (!enp?.email) throw new Error("ENP profile missing")
+			const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
+			if (presignedParty) {
+				await this.dc.ensureGuestParticipantRole({
+					token,
+					projectUuid,
+					email: input.email,
+					firstName: input.firstName,
+					lastName: input.lastName,
+					sequence: sequenceOrder,
+					signerType: "GUEST",
+					signerRole: "Viewer",
+					allowMock: false,
+				})
+				this.log.debug(
+					`DC ensureGuest Viewer quicksign project=…${projectUuid.slice(-8)} seq=${sequenceOrder} email=${input.email}`
+				)
+			} else {
 				await this.dc.addSigner({
 					token,
 					projectUuid,
@@ -2308,13 +2324,13 @@ export class QuicksignService {
 				this.log.debug(
 					`DC addSigner quicksign project=…${projectUuid.slice(-8)} seq=${sequenceOrder} email=${input.email} type=${isEnpSigner ? "ME" : "GUEST"}`
 				)
-			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e)
-				throwQuicksign(
-					"DC_SIGNER_FAILED",
-					`Could not register signer in DOCONCHAIN: ${msg.slice(0, 240)}`
-				)
 			}
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			throwQuicksign(
+				"DC_SIGNER_FAILED",
+				`Could not register signer in DOCONCHAIN: ${msg.slice(0, 240)}`
+			)
 		}
 
 		const now = new Date()
