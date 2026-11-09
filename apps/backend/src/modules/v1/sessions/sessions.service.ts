@@ -32,7 +32,6 @@ import {
 	hypervergeTransactions,
 	livekitParticipantSessions,
 	livenessValidations,
-	meetingExtensionRequests,
 	sessionMessages,
 	sessionRoomGuestInvites,
 	sessionRoomGuests,
@@ -54,13 +53,9 @@ import {
 	authorizeExtensionAction,
 	confirmedExtensionAnnouncement,
 	guestMeetingTimeBlockPayload,
-	holdsSessionForEnpDecision,
 	meetingTimeRecipientIds,
 } from "@/modules/v1/appointments/lib/ren-extension-request"
-import {
-	REN_MEETING_BLOCK_MS,
-	REN_MEETING_EXTENSION_DECISION_MS,
-} from "@/modules/v1/appointments/lib/ren-meeting-extension"
+import { REN_MEETING_BLOCK_MS } from "@/modules/v1/appointments/lib/ren-meeting-extension"
 import { formatIenScheduleLabel } from "@/modules/v1/appointments/lib/reschedule-ien-signer-slots"
 import { isGuestIdentityVerified } from "@/modules/v1/sessions/lib/guest-identity-verified"
 import { computeGuestInviteExpiresAt } from "@/modules/v1/sessions/lib/guest-invite-expiry"
@@ -1461,7 +1456,6 @@ export class SessionsService {
 				appointmentId: sessionRooms.appointmentId,
 				startedAt: sessionRooms.startedAt,
 				meetingEndsAt: sessionRooms.meetingEndsAt,
-				extensionRequestedAt: sessionRooms.extensionRequestedAt,
 				sessionMode: appointments.sessionMode,
 				appointmentPurpose: appointments.appointmentPurpose,
 				durationMinutes: appointments.durationMinutes,
@@ -1541,36 +1535,6 @@ export class SessionsService {
 					}`
 				)
 			}
-		}
-
-		// Time is up, and the ENP's window to add another block has passed.
-		// A pending ₱50 request keeps the room joinable until it is paid or the meeting is ended.
-		// An unanswered client extension request does the same until the ENP chooses.
-		const [pendingClientRequest] = await db
-			.select({ id: meetingExtensionRequests.id })
-			.from(meetingExtensionRequests)
-			.where(
-				and(
-					eq(meetingExtensionRequests.appointmentId, roomMeta.appointmentId),
-					eq(meetingExtensionRequests.kind, "client_request"),
-					eq(meetingExtensionRequests.status, "pending")
-				)
-			)
-			.limit(1)
-		const notarized = pendingClientRequest
-			? await this.appointments.sessionDocumentsNotarized(roomMeta.appointmentId)
-			: false
-		if (
-			!holdsSessionForEnpDecision({
-				extensionPaymentWait: Boolean(roomMeta.extensionRequestedAt),
-				unansweredClientRequest: Boolean(pendingClientRequest) && !notarized,
-			}) &&
-			meetingEndsAt &&
-			meetingEndsAt.getTime() + REN_MEETING_EXTENSION_DECISION_MS <= Date.now()
-		) {
-			throw new ORPCError("FORBIDDEN", {
-				message: "This session's booked time is up, so it can no longer be joined.",
-			})
 		}
 
 		let token: string
