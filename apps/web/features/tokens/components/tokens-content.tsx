@@ -94,7 +94,7 @@ const PAYMENT_CHANNEL_OPTIONS: { value: TokenPurchaseChannel; label: string; hin
 	{
 		value: "external",
 		label: "Bank transfer to Quanby",
-		hint: "BDO / UnionBank, confirmed by Quanby",
+		hint: "Landbank, confirmed by Quanby",
 	},
 ]
 
@@ -1014,7 +1014,7 @@ export function TokensContent({
 							) : amountValid ? (
 								<div className="space-y-2">
 									<p className="text-muted-foreground text-xs leading-relaxed">
-										Confirming shows Quanby&apos;s bank accounts. Transfer the amount, then upload
+										Confirming shows Quanby&apos;s Landbank account. Transfer the amount, then upload
 										your receipt — your Qredits are added once Quanby confirms the transfer.
 									</p>
 									<Button

@@ -210,7 +210,7 @@ export function ExtendRecordingAccessDialog({
 				) : (
 					<div className="space-y-3">
 						<p className="text-muted-foreground text-xs leading-relaxed">
-							Transfer ₱{RECORDING_EXTENSION_PRICE_PHP} to any of Quanby&apos;s bank accounts, then
+							Transfer ₱{RECORDING_EXTENSION_PRICE_PHP} to Quanby&apos;s Landbank account, then
 							upload your receipt. Access is extended once Quanby confirms the transfer.
 						</p>
 						<QuanbyBankAccountsList amountDuePhp={RECORDING_EXTENSION_PRICE_PHP} />

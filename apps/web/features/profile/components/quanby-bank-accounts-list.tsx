@@ -24,7 +24,7 @@ async function copyAccountNumber(accountNumber: string) {
 	}
 }
 
-/** Quanby's bank accounts for Qredit purchases paid by bank transfer, with copy buttons. */
+/** Quanby's Landbank account for Qredit purchases paid by bank transfer. */
 export function QuanbyBankAccountsList({
 	amountDuePhp,
 	className,
@@ -38,20 +38,22 @@ export function QuanbyBankAccountsList({
 				<dt className="text-muted-foreground">Account name</dt>
 				<dd className="font-medium">{QUANBY_BANK_ACCOUNT_NAME}</dd>
 			</div>
-			{QUANBY_BANK_ACCOUNTS.map(({ bank, accountNumber }) => (
-				<div key={bank} className="flex items-center justify-between gap-3 px-3 py-2">
-					<dt className="text-muted-foreground">{bank}</dt>
-					<dd className="flex items-center gap-1 font-medium tabular-nums">
-						{accountNumber}
-						<Button
-							type="button"
-							variant="ghost"
-							size="icon-sm"
-							aria-label={`Copy ${bank} account number`}
-							onClick={() => void copyAccountNumber(accountNumber)}
-						>
-							<HugeiconsIcon icon={Copy01Icon} className="size-3.5" />
-						</Button>
+			{QUANBY_BANK_ACCOUNTS.map(({ label, value, copyable }) => (
+				<div key={label} className="flex items-center justify-between gap-3 px-3 py-2">
+					<dt className="text-muted-foreground">{label}</dt>
+					<dd className="flex items-center gap-1 text-right font-medium tabular-nums">
+						{value}
+						{copyable ? (
+							<Button
+								type="button"
+								variant="ghost"
+								size="icon-sm"
+								aria-label={`Copy ${label}`}
+								onClick={() => void copyAccountNumber(value)}
+							>
+								<HugeiconsIcon icon={Copy01Icon} className="size-3.5" />
+							</Button>
+						) : null}
 					</dd>
 				</div>
 			))}

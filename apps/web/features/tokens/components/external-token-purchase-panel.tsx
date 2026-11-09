@@ -164,7 +164,7 @@ export function ExternalTokenPurchasePanel({
 	return (
 		<div className="space-y-3">
 			<p className="text-muted-foreground text-xs leading-relaxed">
-				Transfer the amount below to any of Quanby&apos;s bank accounts, then upload your receipt.{" "}
+				Transfer the amount below to Quanby&apos;s Landbank account, then upload your receipt.{" "}
 				{isStatement
 					? "Quanby records what arrived; any remaining balance stays on your statement until paid in full."
 					: "Your Qredits are added once Quanby confirms the transfer."}
