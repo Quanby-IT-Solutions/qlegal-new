@@ -134,11 +134,17 @@ class SettingsScreen extends StatelessWidget {
               subtitle: l10n.setAppearanceSubtitle,
               onTap: onAppearance,
             ),
+            // **One language is information, not a choice** (MQA-13 P). The page it
+            // opened listed English alone under "You can change it back any time"; the
+            // row names the language and leads nowhere until a second one ships.
             SettingsNavigationRow(
               key: const Key('settings-row-language'),
               icon: QIcons.chat,
               title: l10n.setLanguage,
-              onTap: onLanguage,
+              subtitle: AppLocale.selectable.length < 2
+                  ? _onlyLanguageName(l10n)
+                  : null,
+              onTap: AppLocale.selectable.length < 2 ? null : onLanguage,
             ),
           ],
         ),
@@ -349,3 +355,10 @@ String _stepLabel(AppL10n l10n, AppTextScale scale) => switch (scale) {
   AppTextScale.largest => l10n.textSizeStepLargest,
   AppTextScale.maximum => l10n.textSizeStepMaximum,
 };
+
+/// The one selectable language's name, in that language.
+String _onlyLanguageName(AppL10n l10n) =>
+    switch (AppLocale.tag(AppLocale.selectable.single)) {
+      'en' => l10n.localeNameEnglish,
+      final String tag => tag,
+    };

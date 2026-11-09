@@ -53,7 +53,10 @@ class SettingsNavigationRow extends StatelessWidget {
   final String icon;
   final String title;
   final String? subtitle;
-  final VoidCallback onTap;
+
+  /// Null makes the row information only: no chevron, not announced as a button, and
+  /// a tap does nothing (MQA-13 P, Language with one language).
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -80,8 +83,9 @@ class SettingsNavigationRow extends StatelessWidget {
       ],
     );
 
+    final bool leads = onTap != null;
     return Semantics(
-      button: true,
+      button: leads,
       label: QSemantics.spoken(<String?>[title, subtitle]),
       excludeSemantics: true,
       child: QTapTarget(
@@ -106,11 +110,13 @@ class SettingsNavigationRow extends StatelessWidget {
                           SettingsRowIcon(icon),
                           const SizedBox(height: AppSpacing.xs),
                           text,
-                          const SizedBox(height: AppSpacing.xs),
-                          QIcon(
-                            QIcons.next,
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
+                          if (leads) ...<Widget>[
+                            const SizedBox(height: AppSpacing.xs),
+                            QIcon(
+                              QIcons.next,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ],
                         ],
                       ),
                     )
@@ -119,11 +125,13 @@ class SettingsNavigationRow extends StatelessWidget {
                         SettingsRowIcon(icon),
                         const SizedBox(width: AppSpacing.sm),
                         Expanded(child: text),
-                        const SizedBox(width: AppSpacing.xs),
-                        QIcon(
-                          QIcons.next,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
+                        if (leads) ...<Widget>[
+                          const SizedBox(width: AppSpacing.xs),
+                          QIcon(
+                            QIcons.next,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ],
                       ],
                     ),
             ),

@@ -134,7 +134,13 @@ void main() {
         await tester.tap(find.text(label));
         await tester.pump();
       }
-      expect(tapped, <String>['language', 'notifications', 'contact']);
+      // Language leads to its page only once a second language is selectable (MQA-13
+      // P); with one, the row is information and stays in Settings.
+      expect(tapped, <String>[
+        if (AppLocale.selectable.length > 1) 'language',
+        'notifications',
+        'contact',
+      ]);
     });
 
     test('Settings is gated on a session, not on verification (FR-NAV-04)', () {
