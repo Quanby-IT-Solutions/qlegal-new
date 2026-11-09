@@ -29,6 +29,35 @@ describe("ren in-session cancel helpers", () => {
 		).toBe(false)
 	})
 
+	it("blocks cancel once notarization ENB signing is completed", () => {
+		expect(
+			canCancelRenInSessionAppointment({
+				status: "in_session",
+				sessionMode: "remote",
+				appointmentPurpose: "notarization",
+				enbSigningStatus: "completed",
+			})
+		).toBe(false)
+		expect(
+			canCancelRenInSessionAppointment({
+				status: "in_session",
+				sessionMode: "hybrid",
+				enbSigningStatus: "completed",
+			})
+		).toBe(false)
+	})
+
+	it("still allows cancel for consultations even if enbSigningStatus is completed", () => {
+		expect(
+			canCancelRenInSessionAppointment({
+				status: "in_session",
+				sessionMode: "remote",
+				appointmentPurpose: "consultation",
+				enbSigningStatus: "completed",
+			})
+		).toBe(true)
+	})
+
 	it("keeps the non-refundable fee / reschedule notice", () => {
 		expect(REN_IN_SESSION_CANCEL_FEE_NOTICE).toMatch(/not refundable/i)
 		expect(REN_IN_SESSION_CANCEL_FEE_NOTICE).toMatch(/schedule or reschedule/i)
