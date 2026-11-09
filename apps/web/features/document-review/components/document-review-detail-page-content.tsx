@@ -69,6 +69,8 @@ import {
 } from "@/features/available-documents/lib/available-documents-route"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { ClientIenSignActions } from "@/features/document-review/components/client-ien-sign-actions"
+import { NotarialCredentialsRequiredDialog } from "@/features/profile/components/notarial-credentials-required-dialog"
+import { needsNotarialCredentialsForQuote } from "@/features/profile/lib/notarial-credentials-gate"
 import {
 	useSessionStartBlockedByEdst,
 	useSessionStartBlockedByUnreviewedDetails,
@@ -301,6 +303,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const claimMutation = useClaimDocumentReviewRequestMutation()
 	const [reviewQuoteOpen, setReviewQuoteOpen] = React.useState(false)
 	const [sendQuoteOpen, setSendQuoteOpen] = React.useState(false)
+	const [credentialsGateOpen, setCredentialsGateOpen] = React.useState(false)
 	const [declineOpen, setDeclineOpen] = React.useState(false)
 	const [quicksignBusy, setQuicksignBusy] = React.useState(false)
 	const [chatOpen, setChatOpen] = React.useState(false)
@@ -666,6 +669,14 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		}
 	}
 
+	function openSendQuote() {
+		if (needsNotarialCredentialsForQuote(profile, request.appointmentPurpose)) {
+			setCredentialsGateOpen(true)
+			return
+		}
+		setSendQuoteOpen(true)
+	}
+
 	async function approveUpload() {
 		if (
 			claimMutation.isPending ||
@@ -681,7 +692,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			})
 			toast.success("Upload approved — send your quote next")
 			await requestQ.refetch()
-			setSendQuoteOpen(true)
+			openSendQuote()
 		} catch (error) {
 			toast.error(getOrpcMutationErrorMessage(error, "Could not approve upload"))
 		}
@@ -725,6 +736,13 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				onOpenChange={setSendQuoteOpen}
 				onSent={() => void requestQ.refetch()}
 			/>
+			{profile ? (
+				<NotarialCredentialsRequiredDialog
+					open={credentialsGateOpen}
+					onOpenChange={setCredentialsGateOpen}
+					profile={profile}
+				/>
+			) : null}
 			<RejectReviewDialog
 				request={request}
 				open={declineOpen}
@@ -865,7 +883,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						</span>
 					) : null}
 					{isEnp && request.status === "pending" ? (
-						<Button type="button" onClick={() => setSendQuoteOpen(true)}>
+						<Button type="button" onClick={openSendQuote}>
 							Send quote
 						</Button>
 					) : null}
