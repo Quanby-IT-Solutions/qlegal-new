@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -34,6 +35,9 @@ class _Routes implements HttpClientAdapter {
   final List<String> called = <String>[];
   final List<Object?> writes = <Object?>[];
 
+  /// When set, a preference write waits for it: a write still in flight (MQA-13).
+  Completer<void>? hold;
+
   @override
   void close({bool force = false}) {}
 
@@ -56,6 +60,8 @@ class _Routes implements HttpClientAdapter {
     if (options.path.endsWith('/email/mfa/preference')) {
       if (options.method == 'GET') return _json('{"enabled":$enabled}');
       writes.add(options.data);
+      final Completer<void>? h = hold;
+      if (h != null) await h.future;
       if (writeFails) return _error();
       // The server's own answer, which the client is required to believe over the value
       // it sent.
@@ -173,6 +179,35 @@ void main() {
       expect(routes.writes.single, containsPair('enabled', false));
       expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
       expect(find.text(l10n.setMfaTurnedOff), findsOneWidget);
+    });
+
+    // MQA-13 (iOS walk, 11/6): turned on, then straight back off; the off tap landed
+    // while the on write was in flight and was dropped, so it took a second tap.
+    testWidgets('MQA13-MFA a tap during a write is kept: the last tap wins', (
+      WidgetTester tester,
+    ) async {
+      final _Routes routes = _Routes()..hold = Completer<void>();
+      await tester.pumpWidget(tile(routes));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(Switch)); // on, held in flight
+      await tester.pump();
+      await tester.tap(find.byType(Switch)); // straight back off
+      await tester.pump();
+      expect(
+        tester.widget<Switch>(find.byType(Switch)).value,
+        isFalse,
+        reason: 'the switch shows the last tap at once',
+      );
+
+      routes.hold!.complete();
+      routes.hold = null;
+      await tester.pumpAndSettle();
+
+      expect(routes.writes, hasLength(2));
+      expect(routes.writes.last, containsPair('enabled', false));
+      expect(routes.enabled, isFalse);
+      expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
     });
 
     testWidgets('a refused write puts the switch back and says so', (

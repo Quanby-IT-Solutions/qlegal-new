@@ -37,7 +37,17 @@ class _MfaPreferenceTileState extends ConsumerState<MfaPreferenceTile> {
   /// the hidden screen underneath and the switch simply flipped back without a word.
   bool _failed = false;
 
+  /// The position the user last asked for, while a write is in flight.
+  ///
+  /// **The last tap wins** (MQA-13, 11/6 iOS walk). A tap during a write used to return
+  /// at once: the switch had already flipped (the controller is optimistic) and the
+  /// write and its re-read were still running, so turning it straight back off did
+  /// nothing until a second tap. Now the tap is kept, shown, and sent when the write in
+  /// flight returns.
+  bool? _wanted;
+
   Future<void> _set({required bool enabled}) async {
+    setState(() => _wanted = enabled);
     if (_writing) return;
     final AppL10n l10n = context.l10n;
     setState(() {
@@ -45,17 +55,27 @@ class _MfaPreferenceTileState extends ConsumerState<MfaPreferenceTile> {
       _failed = false;
     });
     try {
-      await ref
-          .read(mfaPreferenceControllerProvider.notifier)
-          .setEnabled(enabled: enabled);
-      if (!mounted) return;
-      _say(enabled ? l10n.setMfaTurnedOn : l10n.setMfaTurnedOff);
+      bool? sent;
+      while (mounted && _wanted != null && _wanted != sent) {
+        final bool next = _wanted!;
+        await ref
+            .read(mfaPreferenceControllerProvider.notifier)
+            .setEnabled(enabled: next);
+        sent = next;
+      }
+      if (!mounted || sent == null) return;
+      _say(sent ? l10n.setMfaTurnedOn : l10n.setMfaTurnedOff);
     } on Object {
       // The controller has already put the switch back where the server still holds it;
       // this only explains why it moved.
       if (mounted) setState(() => _failed = true);
     } finally {
-      if (mounted) setState(() => _writing = false);
+      if (mounted) {
+        setState(() {
+          _writing = false;
+          _wanted = null;
+        });
+      }
     }
   }
 
@@ -95,11 +115,11 @@ class _MfaPreferenceTileState extends ConsumerState<MfaPreferenceTile> {
           icon: QIcons.privacy,
           title: l10n.setMfaTitle,
           subtitle: status.enabled ? l10n.setMfaOn : l10n.setMfaOff,
-          value: status.enabled,
+          value: _wanted ?? status.enabled,
           // **A switch, so deliberately `unawaited`.** A guard that refuses the second
           // activation would leave someone who turned this on unable to turn it off
           // until the write returned — the same reasoning as the request flow's
-          // recording checkbox. `_busy` disables the row while the write is in flight.
+          // recording checkbox. A tap during a write is kept and sent next ([_wanted]).
           onChanged: (bool next) => unawaited(_set(enabled: next)),
         ),
         // Where this sign-in stands, which is a different fact from whether the setting is
