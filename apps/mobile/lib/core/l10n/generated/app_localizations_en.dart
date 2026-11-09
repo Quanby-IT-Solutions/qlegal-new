@@ -992,7 +992,7 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get onbCameraPrePermissionBody =>
-      'Your phone will ask for permission. We use the camera only to photograph your ID and take a short video of your face, and nothing else.';
+      'Your phone will ask for permission. For this check, the camera takes a photo of your ID and a short video of your face.';
 
   @override
   String get onbCameraPrePermissionAction => 'Continue';
@@ -11137,7 +11137,7 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get onbCameraPrePermissionBody =>
-      '«Ÿôûř pĥôñé ŵîļļ ášķ fôř péřmîššîôñ. Ŵé ûšé ţĥé çáméřá ôñļÿ ţô pĥôţôğřápĥ ÿôûř ÎÐ áñð ţáķé á šĥôřţ vîðéô ôf ÿôûř fáçé, áñð ñôţĥîñğ éļšé. ng ang mga sa ay at ito para ng ang mga sa ay at ito para»';
+      '«Ÿôûř pĥôñé ŵîļļ ášķ fôř péřmîššîôñ. Fôř ţĥîš çĥéçķ, ţĥé çáméřá ţáķéš á pĥôţô ôf ÿôûř ÎÐ áñð á šĥôřţ vîðéô ôf ÿôûř fáçé. ng ang mga sa ay at ito para ng ang mga sa ay at»';
 
   @override
   String get onbCameraPrePermissionAction => '«Çôñţîñûé ng ang»';

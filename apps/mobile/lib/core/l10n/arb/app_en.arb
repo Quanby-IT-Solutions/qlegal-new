@@ -1299,7 +1299,7 @@
   "@onbCameraPrePermissionTitle": {
     "description": "ONB-7 AC 3 — SEC-10 requires a plain-language explanation before the OS prompt. Developer-authored pending the Copy Deck."
   },
-  "onbCameraPrePermissionBody": "Your phone will ask for permission. We use the camera only to photograph your ID and take a short video of your face, and nothing else.",
+  "onbCameraPrePermissionBody": "Your phone will ask for permission. For this check, the camera takes a photo of your ID and a short video of your face.",
   "@onbCameraPrePermissionBody": {
     "description": "ONB-7 AC 3 — says what the permission is for and bounds it, so the OS dialog is expected rather than alarming. Developer-authored pending the Copy Deck."
   },

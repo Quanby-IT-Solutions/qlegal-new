@@ -25,7 +25,7 @@ void main() {
 
         expect(find.text("Next, we'll need your camera"), findsOneWidget);
         expect(
-          find.textContaining('only to photograph your ID'),
+          find.textContaining('the camera takes a photo of your ID'),
           findsOneWidget,
         );
         expect(requests, 0);

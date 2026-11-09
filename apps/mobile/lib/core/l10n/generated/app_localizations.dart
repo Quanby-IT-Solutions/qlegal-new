@@ -1821,7 +1821,7 @@ abstract class AppL10n {
   /// ONB-7 AC 3 — says what the permission is for and bounds it, so the OS dialog is expected rather than alarming. Developer-authored pending the Copy Deck.
   ///
   /// In en, this message translates to:
-  /// **'Your phone will ask for permission. We use the camera only to photograph your ID and take a short video of your face, and nothing else.'**
+  /// **'Your phone will ask for permission. For this check, the camera takes a photo of your ID and a short video of your face.'**
   String get onbCameraPrePermissionBody;
 
   /// ONB-7 AC 3 — the action that raises the OS prompt. Shared wording with the other onboarding screens.
