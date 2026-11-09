@@ -110,6 +110,7 @@ import {
 	clientPendingEnbBannerCopy,
 	enpWaitingForClientEnbMessage,
 	shouldPromptClientForPendingEnb,
+	shouldPromptClientLeaveForPendingEnb,
 	shouldShowEnpWaitingForClientEnb,
 } from "@/features/appointments/lib/enb-signing-ux"
 import { guestJoinFailureOutcome } from "@/features/appointments/lib/guest-join-failure"
@@ -193,6 +194,7 @@ import {
 	MeetingTimeWarningBanner,
 	useRenExtendOfferOpen,
 } from "./meeting/meeting-ren-countdown"
+import { LeavePendingEnbDialog } from "./meeting/dialogs/leave-pending-enb-dialog"
 import { MeetingVideoStage } from "./meeting/meeting-video-stage"
 import { SessionChatPanel } from "./meeting/session-chat-panel"
 import { SessionParticipantsPanel } from "./meeting/session-participants-panel"
@@ -749,6 +751,7 @@ export function AppointmentMeetingContent({
 	const startEnbSigning = useStartMeetingEnbSigningMutation(appointmentId)
 	const signEnbEntry = useSignMeetingEnbEntryMutation(appointmentId)
 	const [enbModalOpen, setEnbModalOpen] = React.useState(false)
+	const [leavePendingEnbOpen, setLeavePendingEnbOpen] = React.useState(false)
 	const [enbPromptDismissed, setEnbPromptDismissed] = React.useState(false)
 	const enbReadyNotifiedRef = React.useRef<string | null>(null)
 	const [rescheduleOpen, setRescheduleOpen] = React.useState(false)
@@ -1480,6 +1483,21 @@ export function AppointmentMeetingContent({
 		}
 		if (!isGuestParticipant && paymentBlocked && isEnp) {
 			toast.error("The client must complete QRPH payment before you can leave the meeting.")
+			return
+		}
+		const hasPreSignedDocuments = (
+			(attachmentsQ.data as AppointmentAttachment[] | undefined) ?? []
+		).some(a => a.signingMode === "pre_signed")
+		if (
+			!isEnp &&
+			shouldPromptClientLeaveForPendingEnb({
+				isConsultation,
+				pendingForMe: myEnbPending.length,
+				enbSigningStatus,
+				hasPreSignedDocuments,
+			})
+		) {
+			setLeavePendingEnbOpen(true)
 			return
 		}
 		const roomId = payload?.sessionRoomId
@@ -2228,10 +2246,20 @@ export function AppointmentMeetingContent({
 		showNoShowCancelButton ||
 		showEnpNoShowCancelButton ||
 		showRenInSessionCancelButton
+	const leaveBlockedByPendingEnb =
+		!isEnp &&
+		shouldPromptClientLeaveForPendingEnb({
+			isConsultation,
+			pendingForMe: myEnbPending.length,
+			enbSigningStatus,
+			hasPreSignedDocuments: hasPreSignedMeetingDocuments,
+		})
 	const leaveMeetingTitle =
 		!isGuestParticipant && paymentBlocked && (isClient || isEnp)
 			? "Complete QRPH payment before leaving"
-			: "Leave and clear join credentials"
+			: leaveBlockedByPendingEnb
+				? "Sign the notarial book before leaving"
+				: "Leave and clear join credentials"
 	const showExtensionPendingStatus =
 		isClient && unfinishedChoiceQ.data?.requestStatus === "pending"
 	const showExtensionRejectedStatus =
@@ -2862,6 +2890,18 @@ export function AppointmentMeetingContent({
 					open={rescheduleOpen}
 					onOpenChange={setRescheduleOpen}
 					appointment={apt}
+				/>
+			) : null}
+
+			{!isEnp ? (
+				<LeavePendingEnbDialog
+					open={leavePendingEnbOpen}
+					onOpenChange={setLeavePendingEnbOpen}
+					onSignEnb={() => {
+						setLeavePendingEnbOpen(false)
+						setEnbPromptDismissed(false)
+						setEnbModalOpen(true)
+					}}
 				/>
 			) : null}
 
