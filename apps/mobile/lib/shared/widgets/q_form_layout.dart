@@ -68,6 +68,19 @@ class QFormLayout extends StatefulWidget {
 }
 
 class _QFormLayoutState extends State<QFormLayout> {
+  /// Whether the content continues below the pinned action (FND-2, MQA-13).
+  ///
+  /// The content stops where the action begins, so on a short phone a card can end at the
+  /// action's edge and read as the bottom of the page (the payment details on "Pay your
+  /// notary directly", `1109-28`). While there is more below, the action region casts a
+  /// shadow upwards, so the content visibly goes on under it. Gone at the end of the scroll.
+  bool _moreBelow = false;
+
+  void _read(ScrollMetrics metrics) {
+    final bool more = metrics.extentAfter > 0.5;
+    if (more != _moreBelow) setState(() => _moreBelow = more);
+  }
+
   @override
   Widget build(BuildContext context) {
     final double keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
@@ -100,30 +113,44 @@ class _QFormLayoutState extends State<QFormLayout> {
           child: Column(
             children: <Widget>[
               Expanded(
-                child: SingleChildScrollView(
-                  key: const Key('q-form-content-scroll'),
-                  controller: widget.contentController,
-                  // Always scrollable: a screen that fits at 100% and not at 200% should
-                  // not change its interaction model between the two.
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: widget.padding,
-                  // **DES-22's cap, applied** (`WN-242`). `AppLayout.maxContentWidth`
-                  // existed and its test asserted only that it was greater than zero,
-                  // which it was while every screen stretched the full width of an iPad. A
-                  // field 1366 points wide is not a readable column, and a primary button
-                  // that wide is a target whose ends are in different hands.
-                  //
-                  // Centred, not flush left: capped-but-left-hugging puts the text where
-                  // the eye starts and the action under the other thumb.
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(
-                        maxWidth: AppLayout.maxContentWidth,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        mainAxisSize: MainAxisSize.min,
-                        children: widget.children,
+                // Layout changes (a field growing, the keyboard) and scrolling both move
+                // the end of the content; either can change whether there is more below.
+                child: NotificationListener<ScrollMetricsNotification>(
+                  onNotification: (ScrollMetricsNotification n) {
+                    if (n.depth == 0) _read(n.metrics);
+                    return false;
+                  },
+                  child: NotificationListener<ScrollUpdateNotification>(
+                    onNotification: (ScrollUpdateNotification n) {
+                      if (n.depth == 0) _read(n.metrics);
+                      return false;
+                    },
+                    child: SingleChildScrollView(
+                      key: const Key('q-form-content-scroll'),
+                      controller: widget.contentController,
+                      // Always scrollable: a screen that fits at 100% and not at 200% should
+                      // not change its interaction model between the two.
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: widget.padding,
+                      // **DES-22's cap, applied** (`WN-242`). `AppLayout.maxContentWidth`
+                      // existed and its test asserted only that it was greater than zero,
+                      // which it was while every screen stretched the full width of an iPad. A
+                      // field 1366 points wide is not a readable column, and a primary button
+                      // that wide is a target whose ends are in different hands.
+                      //
+                      // Centred, not flush left: capped-but-left-hugging puts the text where
+                      // the eye starts and the action under the other thumb.
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            maxWidth: AppLayout.maxContentWidth,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            mainAxisSize: MainAxisSize.min,
+                            children: widget.children,
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -159,6 +186,17 @@ class _QFormLayoutState extends State<QFormLayout> {
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       color: Theme.of(context).colorScheme.surface,
+                      boxShadow: _moreBelow
+                          ? <BoxShadow>[
+                              BoxShadow(
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.shadow.withValues(alpha: 0.12),
+                                blurRadius: AppSpacing.sm,
+                                offset: const Offset(0, -AppSpacing.xxs),
+                              ),
+                            ]
+                          : null,
                     ),
                     child: ConstrainedBox(
                       constraints: BoxConstraints(
