@@ -391,7 +391,7 @@ describe("AvailableDocumentsContent", () => {
 		expect(cell.querySelector("wbr")).toBeInTheDocument()
 	})
 
-	it("groups multiple files from one upload into a single row with one Approve", async () => {
+	it("groups multiple files from one upload into aligned sub-rows with one Approve", async () => {
 		const user = userEvent.setup()
 		rows.current = [
 			row({
@@ -418,11 +418,15 @@ describe("AvailableDocumentsContent", () => {
 		expect(screen.getByRole("button", { name: "Power of Attorney 1" })).toBeInTheDocument()
 		expect(screen.getAllByRole("button", { name: "Actions" })).toHaveLength(1)
 
-		const multiRow = screen.getByRole("row", { name: /affidavit-of-loss\.pdf/ })
-		expect(within(multiRow).getByText("affidavit-of-loss.pdf")).toBeInTheDocument()
-		expect(within(multiRow).getByText("notarials-spa.pdf")).toBeInTheDocument()
-		expect(within(multiRow).getByText("Affidavit")).toBeInTheDocument()
-		expect(within(multiRow).getByText("Power of Attorney")).toBeInTheDocument()
+		const affidavitRow = screen.getByRole("row", { name: /affidavit-of-loss\.pdf/ })
+		expect(within(affidavitRow).getByText("Affidavit")).toBeInTheDocument()
+		expect(within(affidavitRow).getByText("affidavit-of-loss.pdf")).toBeInTheDocument()
+		expect(within(affidavitRow).queryByText("notarials-spa.pdf")).not.toBeInTheDocument()
+
+		const poaRow = screen.getByRole("row", { name: /notarials-spa\.pdf/ })
+		expect(within(poaRow).getByText("Power of Attorney")).toBeInTheDocument()
+		expect(within(poaRow).getByText("notarials-spa.pdf")).toBeInTheDocument()
+		expect(within(poaRow).queryByText("affidavit-of-loss.pdf")).not.toBeInTheDocument()
 
 		await user.click(screen.getByRole("button", { name: "Affidavit 1" }))
 		expect(screen.getAllByRole("button", { name: "Actions" })).toHaveLength(1)
