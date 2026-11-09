@@ -216,8 +216,12 @@ export const NotarizationUploadRowSchema = z.object({
 	/** Appointment or quoted time, when one is set. */
 	scheduledAt: z.string().nullable(),
 	createdAt: z.string(),
-	/** Latest change on the upload, its appointment, or its QuickSign project. */
-	lastActivityAt: z.string(),
+	/**
+	 * Current progress milestone (Uploaded / Quote sent / Approved / …) and when that
+	 * milestone happened. Not a raw DB `updatedAt` — that was confusing admins.
+	 */
+	latestEventLabel: z.string(),
+	latestEventAt: z.string(),
 
 	/** Raw document review request status. */
 	drrStatus: NotarizationUploadDrrStatusSchema,

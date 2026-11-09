@@ -61,7 +61,11 @@ export const ConsultationLogRowSchema = z.object({
 	enpEmail: z.string().nullable(),
 	scheduledAt: z.string().nullable(),
 	createdAt: z.string(),
-	lastActivityAt: z.string(),
+	/**
+	 * Current progress milestone and when it happened (not raw DB updatedAt).
+	 */
+	latestEventLabel: z.string(),
+	latestEventAt: z.string(),
 
 	drrStatus: ConsultationLogDrrStatusSchema,
 	appointmentStatus: ConsultationLogAppointmentStatusSchema.nullable(),

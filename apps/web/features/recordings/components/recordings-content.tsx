@@ -410,7 +410,7 @@ export function RecordingsContent() {
 						<ExtensionStep
 							n={2}
 							title="Pay via bank transfer"
-							body={`Send ₱${EXTENSION_PRICE_PHP} to Quanby Solutions Inc. (BDO or UnionBank).`}
+							body={`Send ₱${EXTENSION_PRICE_PHP} to Quanby Solutions Inc. (Landbank Rotonda Branch).`}
 						/>
 						<ExtensionStep
 							n={3}

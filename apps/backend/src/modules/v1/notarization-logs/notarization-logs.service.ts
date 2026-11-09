@@ -43,6 +43,7 @@ import {
 	partyNames,
 	previousPeriod,
 } from "./notarization-log-range"
+import { resolveUploadLatestEvent } from "./upload-latest-event"
 
 type LogRow = NotarizationLogsResult["rows"][number]
 type ListedAct = Omit<
@@ -266,6 +267,16 @@ export class NotarizationLogsService {
 					>`coalesce(${appointments.declineReason}, ${appointments.cancelReasonCode}, ${documentReviewRequests.declineReason}, ${documentReviewRequests.rejectionReason})`,
 					quoteSentAt: documentReviewRequests.quoteSentAt,
 					respondedAt: documentReviewRequests.respondedAt,
+					confirmedAt: appointments.confirmedAt,
+					sessionStartedAt: sql<Date | null>`coalesce(
+						${appointments.enbSigningStartedAt},
+						${quicksignProjects.principalSigningInviteSentAt},
+						${appointments.confirmedAt}
+					)`,
+					completedAt: sql<Date | null>`coalesce(
+						${quicksignProjects.completedAt},
+						${appointments.enbSigningCompletedAt}
+					)`,
 					paymentChannel: sql<
 						string | null
 					>`coalesce(${appointments.quotePaymentChannel}, ${documentReviewRequests.quotePaymentChannel})`,
@@ -324,30 +335,44 @@ export class NotarizationLogsService {
 			total,
 			limit: input.limit,
 			offset: input.offset,
-			rows: rows.map(row => ({
-				id: row.id,
-				title: row.title,
-				stage: row.stage,
-				appointmentPurpose: row.appointmentPurpose,
-				sessionMode: row.sessionMode,
-				clientName: row.clientName?.trim() || row.clientEmail,
-				clientEmail: row.clientEmail,
-				enpName: row.enpName?.trim() || null,
-				scheduledAt: toIsoOrNull(row.scheduledAt),
-				createdAt: toIso(row.createdAt),
-				lastActivityAt: toIso(row.lastActivityAt),
-				drrStatus: row.drrStatus,
-				appointmentStatus: row.appointmentStatus ?? null,
-				signingStatus: row.signingStatus ?? null,
-				quicksignStatus: row.quicksignStatus ?? null,
-				approvedPath: row.approvedPath ?? null,
-				appointmentId: row.appointmentId ?? null,
-				cancelledBy: row.cancelledBy ?? null,
-				cancelReason: row.cancelReason ?? null,
-				quoteSentAt: toIsoOrNull(row.quoteSentAt ?? null),
-				respondedAt: toIsoOrNull(row.respondedAt ?? null),
-				paymentChannel: row.paymentChannel ?? null,
-			})),
+			rows: rows.map(row => {
+				const createdAt = toIso(row.createdAt)
+				const latestEvent = resolveUploadLatestEvent({
+					stage: row.stage,
+					appointmentPurpose: row.appointmentPurpose,
+					createdAt,
+					quoteSentAt: toIsoOrNull(row.quoteSentAt ?? null),
+					respondedAt: toIsoOrNull(row.respondedAt ?? null),
+					confirmedAt: toIsoOrNull(row.confirmedAt ?? null),
+					sessionStartedAt: toIsoOrNull(row.sessionStartedAt ?? null),
+					completedAt: toIsoOrNull(row.completedAt ?? null),
+				})
+				return {
+					id: row.id,
+					title: row.title,
+					stage: row.stage,
+					appointmentPurpose: row.appointmentPurpose,
+					sessionMode: row.sessionMode,
+					clientName: row.clientName?.trim() || row.clientEmail,
+					clientEmail: row.clientEmail,
+					enpName: row.enpName?.trim() || null,
+					scheduledAt: toIsoOrNull(row.scheduledAt),
+					createdAt,
+					latestEventLabel: latestEvent.label,
+					latestEventAt: latestEvent.at,
+					drrStatus: row.drrStatus,
+					appointmentStatus: row.appointmentStatus ?? null,
+					signingStatus: row.signingStatus ?? null,
+					quicksignStatus: row.quicksignStatus ?? null,
+					approvedPath: row.approvedPath ?? null,
+					appointmentId: row.appointmentId ?? null,
+					cancelledBy: row.cancelledBy ?? null,
+					cancelReason: row.cancelReason ?? null,
+					quoteSentAt: toIsoOrNull(row.quoteSentAt ?? null),
+					respondedAt: toIsoOrNull(row.respondedAt ?? null),
+					paymentChannel: row.paymentChannel ?? null,
+				}
+			}),
 		}
 	}
 

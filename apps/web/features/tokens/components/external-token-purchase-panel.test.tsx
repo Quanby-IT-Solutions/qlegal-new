@@ -65,8 +65,8 @@ describe("ExternalTokenPurchasePanel", () => {
 		renderPanel(makeStatus())
 
 		expect(screen.getByText("QUANBY SOLUTIONS INC")).toBeInTheDocument()
-		expect(screen.getByText("012748005712")).toBeInTheDocument()
-		expect(screen.getByText("00-024-001990-8")).toBeInTheDocument()
+		expect(screen.getByText("6272-1130-23")).toBeInTheDocument()
+		expect(screen.getByText("Landbank Rotonda Branch")).toBeInTheDocument()
 		expect(screen.getByText("₱500")).toBeInTheDocument()
 	})
 

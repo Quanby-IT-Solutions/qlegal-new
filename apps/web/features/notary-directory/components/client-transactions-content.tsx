@@ -7,7 +7,6 @@ import {
 	Calendar03Icon,
 	Cancel01Icon,
 	CreditCardIcon,
-	Download04Icon,
 	File01Icon,
 	InformationCircleIcon,
 	LeftToRightListBulletIcon,
@@ -28,7 +27,6 @@ import { toast } from "sonner"
 import {
 	signerUsesIenSigningPath,
 	type Appointment,
-	type AppointmentAttachment,
 	type DocumentReviewRequest,
 	type MeetingRecording,
 } from "@repo/contracts"
@@ -76,7 +74,6 @@ import {
 	type SurfaceTone,
 } from "@/core/lib/surface-palette"
 import { cn } from "@/core/lib/utils"
-import { orpcClient } from "@/services/orpc/client"
 import { AppointmentPaymentReceiptDisclosure } from "@/features/appointments/components/appointment-payment-receipt-disclosure"
 import { ClientCancelAppointmentButton } from "@/features/appointments/components/client-cancel-appointment-button"
 import { PrincipalIenSigningContent } from "@/features/appointments/components/principal-ien-signing-content"
@@ -86,10 +83,7 @@ import { useCancelDocumentReviewRequestMutation } from "@/features/document-revi
 import { DocumentReviewPagination } from "@/features/document-review/components/document-review-pagination"
 import { LandingUploadResumeHandler } from "@/features/document-review/components/landing-upload-resume-handler"
 import { clampPage } from "@/features/document-review/lib/document-review-pagination"
-import {
-	downloadReviewFile,
-	openReviewFile,
-} from "@/features/document-review/lib/review-file-actions"
+import { openReviewFile } from "@/features/document-review/lib/review-file-actions"
 import type { SessionModeTab } from "@/features/document-review/lib/review-session-mode-tabs"
 import { PrincipalBookNotarizationGuidesMenu } from "@/features/guided-tours/components/principal-book-notarization-guides-menu"
 import { RenPrincipalSessionDemo } from "@/features/guided-tours/components/ren-principal-session-demo"
@@ -926,7 +920,6 @@ function TransactionActions({
 	const [receiptAvailable, setReceiptAvailable] = React.useState(false)
 	const [cancelAppointmentOpen, setCancelAppointmentOpen] = React.useState(false)
 	const [cancelUploadOpen, setCancelUploadOpen] = React.useState(false)
-	const [downloadPending, setDownloadPending] = React.useState(false)
 	const [recordingPending, setRecordingPending] = React.useState(false)
 
 	const invitee = row.viewerIsGuestInvitee
@@ -954,37 +947,8 @@ function TransactionActions({
 				})
 			: null
 	const canViewRecording = recordingAction?.kind === "play"
-	const canDownload =
-		!invitee && completed && row.kind !== "consultation" && Boolean(row.appointment)
 	const canOpenNotes = !invitee && completed && row.kind === "consultation"
 	const showReceiptSlot = !invitee && sessionClosed && Boolean(row.appointment)
-
-	async function downloadNotarized() {
-		if (!row.appointment) return
-		setDownloadPending(true)
-		try {
-			const files =
-				(await // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
-				(orpcClient as any).appointment.listAttachments({
-					id: row.appointment.id,
-				})) as AppointmentAttachment[]
-			const file =
-				files.find(item =>
-					/notar/i.test(`${item.documentName ?? ""} ${item.documentType ?? ""}`)
-				) ?? files[0]
-			if (!file) {
-				toast.message(
-					"Please wait, your document is still processing. We will notify you once your document is ready."
-				)
-				return
-			}
-			await downloadReviewFile(file.fileObjectId, file.documentName ?? row.title)
-		} catch (error) {
-			toast.error(getOrpcMutationErrorMessage(error, "Could not download the notarized document"))
-		} finally {
-			setDownloadPending(false)
-		}
-	}
 
 	async function openRecording() {
 		if (!recordingAction || recordingAction.kind !== "play") return
@@ -1043,15 +1007,6 @@ function TransactionActions({
 						<DropdownMenuItem onClick={() => setReceiptOpen(true)}>
 							<HugeiconsIcon icon={CreditCardIcon} className="size-4" />
 							Payment receipt
-						</DropdownMenuItem>
-					) : null}
-					{canDownload ? (
-						<DropdownMenuItem
-							disabled={downloadPending}
-							onClick={() => void downloadNotarized()}
-						>
-							<HugeiconsIcon icon={Download04Icon} className="size-4" />
-							{downloadPending ? "Downloading…" : "Download Notarized Document"}
 						</DropdownMenuItem>
 					) : null}
 					{canOpenNotes ? (

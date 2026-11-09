@@ -39,7 +39,6 @@ vi.mock("@/features/recordings/api/recordings.hooks", () => ({
 }))
 vi.mock("@/features/document-review/lib/review-file-actions", () => ({
 	openReviewFile: files.openReviewFile,
-	downloadReviewFile: vi.fn(),
 }))
 vi.mock("@/features/document-review/api/document-review.hooks", () => ({
 	useCancelDocumentReviewRequestMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
@@ -157,7 +156,7 @@ describe("client transaction recording actions", () => {
 		expect(actionButtons()).toHaveLength(2)
 		openAllActionsMenus()
 		expect(viewRecordingItems()).toHaveLength(0)
-		expect(downloadItems().length).toBeGreaterThan(0)
+		expect(downloadItems()).toHaveLength(0)
 		expect(screen.queryByText("No recording")).not.toBeInTheDocument()
 		expect(recordingsQuery.calls).toBe(1)
 	})
@@ -203,7 +202,9 @@ describe("client transaction recording actions", () => {
 		expect(files.openReviewFile).toHaveBeenNthCalledWith(1, "file-exact")
 		expect(files.openReviewFile).toHaveBeenNthCalledWith(2, "file-exact")
 		openFirstActionsMenu()
-		expect(screen.getByRole("menuitem", { name: "Download Notarized Document" })).toBeInTheDocument()
+		expect(
+			screen.queryByRole("menuitem", { name: "Download Notarized Document" })
+		).not.toBeInTheDocument()
 		expect(recordingsQuery.calls).toBe(1)
 	})
 
@@ -220,7 +221,7 @@ describe("client transaction recording actions", () => {
 		expect(viewRecordingItems()).toHaveLength(0)
 		expect(screen.queryByText("Checking recording")).not.toBeInTheDocument()
 		expect(screen.queryByText("No recording")).not.toBeInTheDocument()
-		expect(downloadItems().length).toBeGreaterThan(0)
+		expect(downloadItems()).toHaveLength(0)
 	})
 
 	it("keeps View Recording out of the menu when the list request fails", () => {
@@ -258,7 +259,7 @@ describe("client transaction recording actions", () => {
 		expect(viewRecordingItems()).toHaveLength(0)
 		expect(screen.queryByText("Recording access ended")).not.toBeInTheDocument()
 		expect(files.openReviewFile).not.toHaveBeenCalled()
-		expect(downloadItems().length).toBeGreaterThan(0)
+		expect(downloadItems()).toHaveLength(0)
 	})
 
 	it("leaves an in-person notarization without a recording menu item", () => {
@@ -270,6 +271,6 @@ describe("client transaction recording actions", () => {
 		expect(screen.queryByText("No recording")).not.toBeInTheDocument()
 		expect(screen.queryByText("Recording access ended")).not.toBeInTheDocument()
 		expect(screen.queryByText("Recording status unavailable")).not.toBeInTheDocument()
-		expect(downloadItems().length).toBeGreaterThan(0)
+		expect(downloadItems()).toHaveLength(0)
 	})
 })
