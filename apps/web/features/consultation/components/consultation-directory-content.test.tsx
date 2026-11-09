@@ -92,6 +92,23 @@ describe("notarization directory", () => {
 		expect(screen.queryByText("Notary")).not.toBeInTheDocument()
 		expect(screen.queryByText("Lawyer")).not.toBeInTheDocument()
 	})
+
+	it("shows the directory-results count while searching names only", async () => {
+		const user = userEvent.setup()
+		render(<ConsultationDirectoryContent isLoggedIn={false} purpose="notarization" />)
+
+		expect(screen.getByText("Directory results")).toBeInTheDocument()
+		expect(screen.getByText("Available ENPs")).toBeInTheDocument()
+		expect(screen.getByText("1 commissioned ENPs")).toBeInTheDocument()
+
+		const search = screen.getByRole("textbox", { name: "Search ENPs" })
+		await user.type(search, "Manila")
+
+		expect(
+			screen.getByText("No ENPs match your filters or are available right now.")
+		).toBeInTheDocument()
+		expect(screen.getByText("1 commissioned ENPs")).toBeInTheDocument()
+	})
 })
 
 describe("lawyer directory pagination", () => {
