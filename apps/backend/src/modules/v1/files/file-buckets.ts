@@ -59,6 +59,15 @@ const BUCKET_PURPOSES: Record<QlegalFileBucket, readonly QlegalFilePurpose[]> = 
 	"qlegal-sessions": ["session_recording"],
 }
 
+/** Flat allowlist derived from bucket maps — keeps upload parsing in sync with purpose definitions. */
+export const ALL_FILE_PURPOSES: readonly QlegalFilePurpose[] = Object.values(BUCKET_PURPOSES).flat()
+
+const ALL_FILE_PURPOSE_SET = new Set<string>(ALL_FILE_PURPOSES)
+
+export function isQlegalFilePurpose(v: string): v is QlegalFilePurpose {
+	return ALL_FILE_PURPOSE_SET.has(v)
+}
+
 /** Soft cap for DM attach uploads (documents bucket max is higher). */
 export const DM_ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024
 
