@@ -15162,6 +15162,18 @@ abstract class AppL10n {
   /// **'We are checking that your signature was recorded. This takes a moment.'**
   String get ienSignConfirmingBody;
 
+  /// MQA-13 O (iOS walk, 2026-11-09) — heading when the signing page closed and the server has no signature for this signer; the question below asks whether they finished. Replaces 'Confirming your signature', which assumed one.
+  ///
+  /// In en, this message translates to:
+  /// **'Your signature isn\'t showing yet'**
+  String get ienSignNotShowingTitle;
+
+  /// MQA-13 O — body under ienSignNotShowingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'The signing page closed, and we can\'t see your signature on the document.'**
+  String get ienSignNotShowingBody;
+
   /// IEN-3 (PAL-135) — End state heading once this signer's row reads signed.
   ///
   /// In en, this message translates to:

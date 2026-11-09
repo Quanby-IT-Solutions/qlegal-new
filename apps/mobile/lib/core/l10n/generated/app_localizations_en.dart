@@ -8957,6 +8957,13 @@ class AppL10nEn extends AppL10n {
       'We are checking that your signature was recorded. This takes a moment.';
 
   @override
+  String get ienSignNotShowingTitle => 'Your signature isn\'t showing yet';
+
+  @override
+  String get ienSignNotShowingBody =>
+      'The signing page closed, and we can\'t see your signature on the document.';
+
+  @override
   String get ienSignSignedTitle => 'You signed';
 
   @override
@@ -19342,6 +19349,14 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get ienSignConfirmingBody =>
       '«Ŵé ářé çĥéçķîñğ ţĥáţ ÿôûř šîğñáţûřé ŵáš řéçôřðéð. Ţĥîš ţáķéš á môméñţ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get ienSignNotShowingTitle =>
+      '«Ÿôûř šîğñáţûřé îšñ\'ţ šĥôŵîñğ ÿéţ ng ang mga sa»';
+
+  @override
+  String get ienSignNotShowingBody =>
+      '«Ţĥé šîğñîñğ páğé çļôšéð, áñð ŵé çáñ\'ţ šéé ÿôûř šîğñáţûřé ôñ ţĥé ðôçûméñţ. ng ang mga sa ay at ito para ng»';
 
   @override
   String get ienSignSignedTitle => '«Ÿôû šîğñéð ng ang»';

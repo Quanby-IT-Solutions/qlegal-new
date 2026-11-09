@@ -287,15 +287,25 @@ class IenSignScreen extends StatelessWidget {
           key: const Key('ien-sign-confirming'),
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
+            // **Says what is known** (MQA-13 O). Once the roster has no signature and the
+            // signer is asked whether they finished, "Confirming your signature" claimed
+            // one that may not exist; this state says it is not showing instead.
             Semantics(
               header: true,
               child: Text(
-                l10n.ienSignConfirmingTitle,
+                state.askSigned
+                    ? l10n.ienSignNotShowingTitle
+                    : l10n.ienSignConfirmingTitle,
                 style: theme.textTheme.headlineMedium,
               ),
             ),
             const SizedBox(height: AppSpacing.sm),
-            Text(l10n.ienSignConfirmingBody, style: theme.textTheme.bodyLarge),
+            Text(
+              state.askSigned
+                  ? l10n.ienSignNotShowingBody
+                  : l10n.ienSignConfirmingBody,
+              style: theme.textTheme.bodyLarge,
+            ),
             if (notice != null) ...<Widget>[
               const SizedBox(height: AppSpacing.md),
               QStatusBadge(
