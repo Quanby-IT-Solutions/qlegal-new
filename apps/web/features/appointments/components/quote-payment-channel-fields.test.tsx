@@ -1,3 +1,4 @@
+import * as React from "react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
@@ -127,6 +128,30 @@ describe("QuotePaymentChannelFields", () => {
 		expect(screen.getByRole("button", { name: "Save company retainer" })).toBeVisible()
 	})
 
+	it("lets solo ENPs add another company retainer when companies already exist", async () => {
+		const user = userEvent.setup()
+		renderWithQuery(<Harness availableCompanies={[COMPANY]} onResolve={vi.fn()} />)
+		await user.click(screen.getByRole("radio", { name: /Billing arrangement \(paid outside/i }))
+		expect(screen.getByRole("combobox", { name: "Billing company" })).toBeVisible()
+		expect(screen.queryByLabelText("Company name")).not.toBeInTheDocument()
+		await user.click(screen.getByRole("button", { name: "Add company retainer" }))
+		expect(screen.getByLabelText("Company name")).toBeVisible()
+		expect(screen.getByLabelText("Monthly amount (PHP)")).toBeVisible()
+		expect(screen.getByRole("button", { name: "Save company retainer" })).toBeVisible()
+		expect(screen.getByText(/or add another below/i)).toBeVisible()
+	})
+
+	it("hides add-company-retainer for firm ENPs when companies already exist", async () => {
+		const user = userEvent.setup()
+		renderWithQuery(
+			<Harness availableCompanies={[COMPANY]} allowInlineGrant={false} onResolve={vi.fn()} />
+		)
+		await user.click(screen.getByRole("radio", { name: /Billing arrangement \(paid outside/i }))
+		expect(screen.getByRole("combobox", { name: "Billing company" })).toBeVisible()
+		expect(screen.queryByRole("button", { name: "Add company retainer" })).not.toBeInTheDocument()
+		expect(screen.queryByLabelText("Company name")).not.toBeInTheDocument()
+	})
+
 	it("hides the inline grant form for firm ENPs and tells them to ask their firm admin", async () => {
 		const user = userEvent.setup()
 		renderWithQuery(
@@ -134,9 +159,7 @@ describe("QuotePaymentChannelFields", () => {
 		)
 		await user.click(screen.getByRole("radio", { name: /Billing arrangement \(paid outside/i }))
 		expect(screen.queryByLabelText("Company name")).not.toBeInTheDocument()
-		expect(
-			screen.getByText(/Ask your firm admin to set up a billing arrangement/i)
-		).toBeVisible()
+		expect(screen.getByText(/Ask your firm admin to set up a billing arrangement/i)).toBeVisible()
 	})
 
 	it("hides billing arrangement for consultation quotes", () => {
