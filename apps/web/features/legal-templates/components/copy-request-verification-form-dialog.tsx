@@ -1,8 +1,14 @@
 "use client"
 
 import * as React from "react"
+import { Calendar03Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
+import { format, isValid, parse } from "date-fns"
+import { toast } from "sonner"
 
+import { DocumentInstrumentSelect } from "@/core/components/document-instrument-select"
 import { Button } from "@/core/components/ui/button"
+import { Calendar } from "@/core/components/ui/calendar"
 import {
 	Dialog,
 	DialogContent,
@@ -12,15 +18,46 @@ import {
 } from "@/core/components/ui/dialog"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
+import { Popover, PopoverContent, PopoverTrigger } from "@/core/components/ui/popover"
 import { Textarea } from "@/core/components/ui/textarea"
+import { cn } from "@/core/lib/utils"
+import {
+	DOCUMENT_INSTRUMENT_OPTIONS,
+	DOCUMENT_INSTRUMENT_OTHER_VALUE,
+	resolveDocumentInstrumentTitle,
+} from "@/features/legal-templates/lib/document-instrument-options"
 import { ENF_NAME } from "@/features/legal-templates/lib/notarial-venue"
 import {
 	defaultCopyRequestVerification,
 	type CopyRequestVerificationData,
 } from "@/features/legal-templates/types"
 
+/** Letter-friendly date shown in the Copy Request preview, e.g. "November 11, 2026". */
+const LETTER_DATE_FORMAT = "MMMM d, yyyy"
+
+function formatLetterDate(date: Date): string {
+	return format(date, LETTER_DATE_FORMAT)
+}
+
+function parseLetterDate(text: string): Date | undefined {
+	const trimmed = text.trim()
+	if (!trimmed) return undefined
+	const parsed = parse(trimmed, LETTER_DATE_FORMAT, new Date())
+	return isValid(parsed) ? parsed : undefined
+}
+
 function blank(value: string | undefined, fallback = "_____________") {
 	return value && value.trim() ? value : fallback
+}
+
+function documentTypeSelection(documentType: string): { selected: string; customTitle: string } {
+	const trimmed = documentType.trim()
+	if (!trimmed) return { selected: "", customTitle: "" }
+	const listed = DOCUMENT_INSTRUMENT_OPTIONS.some(
+		option => option.value === trimmed && option.value !== DOCUMENT_INSTRUMENT_OTHER_VALUE
+	)
+	if (listed) return { selected: trimmed, customTitle: "" }
+	return { selected: DOCUMENT_INSTRUMENT_OTHER_VALUE, customTitle: trimmed }
 }
 
 function Field({
@@ -64,6 +101,94 @@ function Field({
 	)
 }
 
+function LetterDateField({
+	label,
+	id,
+	value,
+	onChange,
+	placeholder = "November 11, 2026",
+}: {
+	label: string
+	id: string
+	value: string
+	onChange: (value: string) => void
+	placeholder?: string
+}) {
+	const [open, setOpen] = React.useState(false)
+	const selected = parseLetterDate(value)
+
+	return (
+		<div className="space-y-1.5">
+			<Label htmlFor={id} className="text-xs font-medium">
+				{label}
+			</Label>
+			<div className="flex gap-1.5">
+				<div className="relative min-w-0 flex-1">
+					<Input
+						id={id}
+						value={value}
+						onChange={e => onChange(e.target.value)}
+						placeholder={placeholder}
+						className={cn("h-8 text-sm", value && "pr-7")}
+					/>
+					{value ? (
+						<button
+							type="button"
+							onClick={() => onChange("")}
+							aria-label={`Clear ${label}`}
+							title="Clear date"
+							className="text-muted-foreground hover:text-foreground absolute top-1/2 right-1.5 flex size-5 -translate-y-1/2 items-center justify-center rounded text-sm"
+						>
+							×
+						</button>
+					) : null}
+				</div>
+				<Popover open={open} onOpenChange={setOpen}>
+					<PopoverTrigger
+						render={
+							<Button
+								type="button"
+								variant="outline"
+								size="sm"
+								className="size-8 shrink-0 p-0"
+								aria-label={`Pick ${label} from calendar`}
+							/>
+						}
+					>
+						<HugeiconsIcon icon={Calendar03Icon} strokeWidth={2} className="size-4" />
+					</PopoverTrigger>
+					<PopoverContent align="end" className="w-auto p-0">
+						<Calendar
+							mode="single"
+							selected={selected}
+							defaultMonth={selected}
+							onSelect={date => {
+								if (!date) return
+								onChange(formatLetterDate(date))
+								setOpen(false)
+							}}
+							className="rounded-md p-2"
+						/>
+					</PopoverContent>
+				</Popover>
+				<Button
+					type="button"
+					variant="outline"
+					size="sm"
+					className="h-8 shrink-0 px-2 text-xs"
+					onClick={() => onChange(formatLetterDate(new Date()))}
+				>
+					Today
+				</Button>
+			</div>
+		</div>
+	)
+}
+
+function PreviewValue({ children }: { children: React.ReactNode }) {
+	return <span className="whitespace-nowrap">{children}</span>
+}
+
 function CopyRequestVerificationPreview({ data }: { data: CopyRequestVerificationData }) {
 	const b = (v: string, fb = "_____________") => blank(v, fb)
 	const party = b(data.requestingPartyName, "[Name of Requesting Party]")
@@ -71,7 +196,10 @@ function CopyRequestVerificationPreview({ data }: { data: CopyRequestVerificatio
 
 	return (
 		<div className="min-h-264 w-full max-w-204 shrink-0 bg-white px-10 py-12 font-sans text-[10pt] leading-relaxed text-black shadow-lg sm:px-16">
-			<p className="mb-6">Date of Request: {b(data.dateOfRequest, "_________________________")}</p>
+			<p className="mb-6">
+				Date of Request:{" "}
+				<PreviewValue>{b(data.dateOfRequest, "_________________________")}</PreviewValue>
+			</p>
 
 			<div className="mb-4 text-center leading-snug">
 				<div className="font-semibold">OFFICE OF THE ELECTRONIC NOTARY ADMINISTRATOR</div>
@@ -98,23 +226,33 @@ function CopyRequestVerificationPreview({ data }: { data: CopyRequestVerificatio
 			</p>
 
 			<div className="mb-4 space-y-1 text-justify">
-				<div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
-					<div>
-						Electronic Notary Public (ENP): {b(data.enpName, "____________________________")}
-					</div>
-					<div>Date of Notarization: {b(data.dateOfNotarization, "_______________")}</div>
-					<div>
-						Electronic Notarial Commission No.: {b(data.commissionNo, "________________________")}
-					</div>
-					<div>Document Type: {b(data.documentType, "___________________")}</div>
+				{/* Full-width rows keep ENP name and commission number from wrapping mid-token. */}
+				<div>
+					Electronic Notary Public (ENP):{" "}
+					<PreviewValue>{b(data.enpName, "____________________________")}</PreviewValue>
 				</div>
-				<div>Principal/s: {b(data.principals, "____________________________________________________________________________")}</div>
-				<div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
-					<div>
-						Electronic Notarization Facility (ENF):{" "}
-						{b(data.enfName, "_______________________")}
-					</div>
-					<div>ENB Doc Entry No.: {b(data.enbDocEntryNo, "_______________")}</div>
+				<div>
+					Date of Notarization:{" "}
+					<PreviewValue>{b(data.dateOfNotarization, "_______________")}</PreviewValue>
+				</div>
+				<div>
+					Electronic Notarial Commission No.:{" "}
+					<PreviewValue>{b(data.commissionNo, "________________________")}</PreviewValue>
+				</div>
+				<div>
+					Document Type: <PreviewValue>{b(data.documentType, "___________________")}</PreviewValue>
+				</div>
+				<div>
+					Principal/s:{" "}
+					{b(data.principals, "____________________________________________________________________________")}
+				</div>
+				<div>
+					Electronic Notarization Facility (ENF):{" "}
+					<PreviewValue>{b(data.enfName, "_______________________")}</PreviewValue>
+				</div>
+				<div>
+					ENB Doc Entry No.:{" "}
+					<PreviewValue>{b(data.enbDocEntryNo, "_______________")}</PreviewValue>
 				</div>
 			</div>
 
@@ -200,13 +338,21 @@ export function CopyRequestVerificationFormDialog({
 	})
 	const data = controlled ? value : uncontrolled
 	const wasOpenRef = React.useRef(false)
+	const [instrumentSelected, setInstrumentSelected] = React.useState("")
+	const [instrumentCustom, setInstrumentCustom] = React.useState("")
 
 	React.useEffect(() => {
 		const justOpened = open && !wasOpenRef.current
 		wasOpenRef.current = open
-		if (!justOpened || controlled) return
-		setUncontrolled({ ...defaultCopyRequestVerification, ...initialValues })
-	}, [open, controlled, initialValues])
+		if (!justOpened) return
+		const seeded = controlled
+			? (value ?? defaultCopyRequestVerification)
+			: { ...defaultCopyRequestVerification, ...initialValues }
+		if (!controlled) setUncontrolled(seeded)
+		const next = documentTypeSelection(seeded.documentType)
+		setInstrumentSelected(next.selected)
+		setInstrumentCustom(next.customTitle)
+	}, [open, controlled, initialValues, value])
 
 	function setField<K extends keyof CopyRequestVerificationData>(
 		key: K,
@@ -215,6 +361,11 @@ export function CopyRequestVerificationFormDialog({
 		const next = { ...data, [key]: nextValue }
 		if (controlled) onChange(next)
 		else setUncontrolled(next)
+	}
+
+	function saveAndClose() {
+		toast.success("Copy Request details saved.")
+		onOpenChange(false)
 	}
 
 	return (
@@ -227,19 +378,23 @@ export function CopyRequestVerificationFormDialog({
 				<DialogHeader className="shrink-0 border-b px-6 py-4 pr-12 text-left">
 					<DialogTitle>Fill out Copy Request</DialogTitle>
 					<DialogDescription>
-						Complete the fields on the left. The letter preview updates as you type.
+						Complete the fields on the left. The letter preview updates as you type. Your changes
+						are saved automatically for this document.
 					</DialogDescription>
 				</DialogHeader>
 
 				<div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(18rem,22rem)_minmax(0,1fr)]">
 					<div className="max-h-[calc(92vh-5.5rem)] space-y-4 overflow-y-auto border-b p-4 lg:border-r lg:border-b-0">
 						<p className="text-primary text-sm font-semibold">Request details</p>
-						<Field
+						<p className="text-muted-foreground -mt-2 text-xs leading-relaxed">
+							Edits apply as you type. Use Save when you are done so you know this letter is kept
+							with the document.
+						</p>
+						<LetterDateField
 							label="Date of Request"
 							id="copy-request-date"
 							value={data.dateOfRequest}
 							onChange={value => setField("dateOfRequest", value)}
-							placeholder="e.g. 4 November 2026"
 						/>
 						<Field
 							label="Name of Requesting Party"
@@ -253,7 +408,7 @@ export function CopyRequestVerificationFormDialog({
 							value={data.enpName}
 							onChange={value => setField("enpName", value)}
 						/>
-						<Field
+						<LetterDateField
 							label="Date of Notarization"
 							id="copy-request-notarization-date"
 							value={data.dateOfNotarization}
@@ -264,13 +419,40 @@ export function CopyRequestVerificationFormDialog({
 							id="copy-request-commission"
 							value={data.commissionNo}
 							onChange={value => setField("commissionNo", value)}
+							placeholder="e.g. NPN-2026-00013"
 						/>
-						<Field
-							label="Document Type"
-							id="copy-request-doc-type"
-							value={data.documentType}
-							onChange={value => setField("documentType", value)}
-						/>
+						<div className="space-y-1.5">
+							<DocumentInstrumentSelect
+								id="copy-request-doc-type"
+								label="Document Type"
+								selected={instrumentSelected}
+								customTitle={instrumentCustom}
+								onSelectedChange={selected => {
+									setInstrumentSelected(selected)
+									if (selected === DOCUMENT_INSTRUMENT_OTHER_VALUE) {
+										setField(
+											"documentType",
+											resolveDocumentInstrumentTitle(selected, instrumentCustom)
+										)
+										return
+									}
+									setInstrumentCustom("")
+									setField("documentType", selected)
+								}}
+								onCustomTitleChange={customTitle => {
+									setInstrumentCustom(customTitle)
+									setInstrumentSelected(DOCUMENT_INSTRUMENT_OTHER_VALUE)
+									setField(
+										"documentType",
+										resolveDocumentInstrumentTitle(DOCUMENT_INSTRUMENT_OTHER_VALUE, customTitle)
+									)
+								}}
+								options={DOCUMENT_INSTRUMENT_OPTIONS}
+								otherValue={DOCUMENT_INSTRUMENT_OTHER_VALUE}
+								placeholder="Select document type"
+								otherDescription="The name as it should appear on the Copy Request letter."
+							/>
+						</div>
 						<Field
 							label="Principal/s"
 							id="copy-request-principals"
@@ -290,6 +472,7 @@ export function CopyRequestVerificationFormDialog({
 							id="copy-request-enb-entry"
 							value={data.enbDocEntryNo}
 							onChange={value => setField("enbDocEntryNo", value)}
+							placeholder="e.g. 62 - 23 - 11 - 2026"
 						/>
 						<Field
 							label="Purpose of request"
@@ -327,9 +510,12 @@ export function CopyRequestVerificationFormDialog({
 							value={data.contactNumber}
 							onChange={value => setField("contactNumber", value)}
 						/>
-						<div className="flex justify-end pt-2">
+						<div className="flex flex-wrap justify-end gap-2 pt-2">
 							<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
 								Close
+							</Button>
+							<Button type="button" onClick={saveAndClose}>
+								Save
 							</Button>
 						</div>
 					</div>
