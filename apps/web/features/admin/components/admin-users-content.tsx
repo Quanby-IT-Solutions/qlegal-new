@@ -17,6 +17,7 @@ import { toast } from "sonner"
 
 import type {
 	AccountTier,
+	AdminGrantQreditsToEnpInput,
 	AdminListUsersInput,
 	AdminUser,
 	AdminUserRole,
@@ -52,6 +53,7 @@ import {
 	DropdownMenuTrigger,
 } from "@/core/components/ui/dropdown-menu"
 import { Input } from "@/core/components/ui/input"
+import { Label } from "@/core/components/ui/label"
 import {
 	Select,
 	SelectContent,
@@ -70,10 +72,12 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/core/components/ui/table"
+import { Textarea } from "@/core/components/ui/textarea"
 import { cn } from "@/core/lib/utils"
 import {
 	fetchAllAdminUsers,
 	useAdminUsersQuery,
+	useGrantQreditsToEnpMutation,
 	usePromoteUserToEnpMutation,
 	useReinstateCertificateMutation,
 	useRestoreUserMutation,
@@ -1002,6 +1006,7 @@ type PendingDialog =
 	| "promoteEnp"
 	| "kycBypass"
 	| "accountTier"
+	| "grantQredits"
 	| null
 
 const ACCOUNT_TIER_OPTIONS: { value: AccountTier; label: string; description: string }[] = [
@@ -1054,7 +1059,10 @@ function AdminUserActionsMenu({
 	const promoteEnp = usePromoteUserToEnpMutation()
 	const kycBypass = useSetUserKycBypassMutation()
 	const accountTier = useSetUserAccountTierMutation()
+	const grantQredits = useGrantQreditsToEnpMutation()
 	const [accountTierDraft, setAccountTierDraft] = React.useState<AccountTier>(user.accountTier)
+	const [grantTokensDraft, setGrantTokensDraft] = React.useState("")
+	const [grantReasonDraft, setGrantReasonDraft] = React.useState("")
 	const isEnp = user.role === "enp" || user.role === "lawyer"
 	const manageAccess = canManagePlatformAccess(user)
 	const certRevoked = isCertificateRevoked(user)
@@ -1068,6 +1076,7 @@ function AdminUserActionsMenu({
 		promoteEnp.isPending ||
 		kycBypass.isPending ||
 		accountTier.isPending ||
+		grantQredits.isPending ||
 		softDeleteUser.isPending ||
 		restoreUser.isPending ||
 		revokeCert.isPending ||
@@ -1086,6 +1095,13 @@ function AdminUserActionsMenu({
 	React.useEffect(() => {
 		setAccountTierDraft(user.accountTier)
 	}, [user.accountTier, pendingDialog])
+
+	React.useEffect(() => {
+		if (pendingDialog !== "grantQredits") {
+			setGrantTokensDraft("")
+			setGrantReasonDraft("")
+		}
+	}, [pendingDialog])
 
 	const closeDialog = () => setPendingDialog(null)
 
@@ -1152,6 +1168,9 @@ function AdminUserActionsMenu({
 							</DropdownMenuItem>
 							<DropdownMenuItem onClick={() => openDialog("syncSc")}>
 								Sync SC status from Supreme Court
+							</DropdownMenuItem>
+							<DropdownMenuItem onClick={() => openDialog("grantQredits")}>
+								Add bonus Qredits
 							</DropdownMenuItem>
 						</>
 					) : null}
@@ -1499,6 +1518,79 @@ function AdminUserActionsMenu({
 							}}
 						>
 							{accountTier.isPending ? "Saving…" : "Save account type"}
+						</Button>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
+
+			<Dialog open={pendingDialog === "grantQredits"} onOpenChange={open => !open && closeDialog()}>
+				<DialogContent className="sm:max-w-md">
+					<DialogHeader>
+						<DialogTitle>Add bonus Qredits</DialogTitle>
+						<DialogDescription>
+							Add complimentary Qredits to <strong>{user.name}</strong> ({user.email}). Bonus
+							Qredits are used before purchased Qredits and are not billed as postpaid usage.
+						</DialogDescription>
+					</DialogHeader>
+					<div className="space-y-4">
+						<div className="space-y-2">
+							<Label htmlFor={`grant-qredits-${user.id}`}>Bonus Qredits</Label>
+							<Input
+								id={`grant-qredits-${user.id}`}
+								type="number"
+								min={1}
+								max={100000}
+								step={1}
+								placeholder="Number of Qredits"
+								value={grantTokensDraft}
+								onChange={event => setGrantTokensDraft(event.target.value)}
+							/>
+						</div>
+						<div className="space-y-2">
+							<Label htmlFor={`grant-qredits-reason-${user.id}`}>Reason</Label>
+							<Textarea
+								id={`grant-qredits-reason-${user.id}`}
+								maxLength={500}
+								rows={3}
+								placeholder="Why are you adding these bonus Qredits?"
+								value={grantReasonDraft}
+								onChange={event => setGrantReasonDraft(event.target.value)}
+							/>
+						</div>
+					</div>
+					<DialogFooter>
+						<Button variant="outline" onClick={closeDialog} disabled={grantQredits.isPending}>
+							Cancel
+						</Button>
+						<Button
+							disabled={
+								grantQredits.isPending ||
+								!grantReasonDraft.trim() ||
+								!/^[0-9]+$/.test(grantTokensDraft) ||
+								Number(grantTokensDraft) < 1 ||
+								Number(grantTokensDraft) > 100000
+							}
+							onClick={() => {
+								const input: AdminGrantQreditsToEnpInput = {
+									enpUserId: user.id,
+									tokens: Number(grantTokensDraft),
+									reason: grantReasonDraft.trim(),
+									workspace: "personal",
+								}
+								void grantQredits
+									.mutateAsync(input)
+									.then(result => {
+										toast.success(
+											`Added ${input.tokens.toLocaleString("en-PH")} bonus Qredits to ${user.name}. Available balance: ${result.enpAvailableTokens.toLocaleString("en-PH")}`
+										)
+										closeDialog()
+									})
+									.catch((err: unknown) => {
+										toast.error(err instanceof Error ? err.message : "Could not add bonus Qredits")
+									})
+							}}
+						>
+							{grantQredits.isPending ? "Adding…" : "Confirm"}
 						</Button>
 					</DialogFooter>
 				</DialogContent>

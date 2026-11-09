@@ -160,6 +160,7 @@ export function useAppointmentQreditPreview(
 		enpRecordingRequested?: boolean
 		sessionMode?: "remote" | "in_person" | "hybrid"
 		appointmentPurpose?: "notarization" | "consultation"
+		durationMinutes?: number | null
 	}
 ) {
 	const previewQ = useSessionTokenChargePreviewQuery(appointmentId, {
@@ -171,6 +172,7 @@ export function useAppointmentQreditPreview(
 	const sessionMode = opts?.sessionMode
 	const appointmentPurpose = opts?.appointmentPurpose
 	const expectedSessionSignerCount = opts?.expectedSessionSignerCount
+	const durationMinutes = opts?.durationMinutes
 
 	const preview = React.useMemo((): SessionTokenChargePreview | undefined => {
 		if (!previewQ.data) return undefined
@@ -184,6 +186,7 @@ export function useAppointmentQreditPreview(
 			documentCount: previewQ.data.documentCount,
 			sessionMode,
 			appointmentPurpose,
+			durationMinutes,
 			clientRecordingRequested: Boolean(clientRecordingRequested),
 			enpRecordingRequested: Boolean(enpRecordingRequested),
 			uploadLimitMb: previewHasUploadLimitUpgrade(previewQ.data)
@@ -197,6 +200,7 @@ export function useAppointmentQreditPreview(
 		sessionMode,
 		appointmentPurpose,
 		expectedSessionSignerCount,
+		durationMinutes,
 	])
 
 	return {
@@ -239,6 +243,7 @@ export function AppointmentQreditEstimate({
 		enpRecordingRequested,
 		sessionMode,
 		appointmentPurpose,
+		durationMinutes,
 	})
 	const preview = previewQ.preview
 	const count = expectedSessionSignerCount ?? preview?.expectedSessionSignerCount ?? 2

@@ -407,6 +407,7 @@ export function SendBookingQuoteDialog({
 		expectedSessionSignerCount: appointment?.expectedSessionSignerCount,
 		sessionMode: appointment?.sessionMode,
 		appointmentPurpose: appointment?.appointmentPurpose ?? "notarization",
+		durationMinutes: appointment?.durationMinutes,
 		clientRecordingRequested: Boolean(appointment?.clientRecordingRequested),
 		enpRecordingRequested,
 	})

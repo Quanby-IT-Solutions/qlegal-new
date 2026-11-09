@@ -57,10 +57,12 @@ import {
 	buildSampleEndedAppointments,
 	mergeSampleEndedAppointments,
 } from "@/features/notary-directory/lib/sample-ended-sessions"
+import { NotarialCredentialsRequiredDialog } from "@/features/profile/components/notarial-credentials-required-dialog"
 import {
 	isConsultationOnlyPurpose,
 	isLawyerAccount,
 } from "@/features/profile/lib/account-role-badge"
+import { needsNotarialCredentialsForQuote } from "@/features/profile/lib/notarial-credentials-gate"
 import { env } from "@/env"
 
 import { toRowAppointment, type AppointmentRowModel } from "../lib/appointment-row-model"
@@ -217,6 +219,7 @@ export function AppointmentsContent({
 	const [rescheduleTarget, setRescheduleTarget] = React.useState<Appointment | null>(null)
 	const [kycGateOpen, setKycGateOpen] = React.useState(false)
 	const [commissionGateOpen, setCommissionGateOpen] = React.useState(false)
+	const [credentialsGateOpen, setCredentialsGateOpen] = React.useState(false)
 	const [enpEndedDialogOpen, setEnpEndedDialogOpen] = React.useState(false)
 	const [commissionGateContext, setCommissionGateContext] =
 		React.useState<EnpCommissionGateContext>("generic")
@@ -367,6 +370,10 @@ export function AppointmentsContent({
 		}
 		if (!kycVerified) {
 			setKycGateOpen(true)
+			return
+		}
+		if (needsNotarialCredentialsForQuote(profile, appointment.appointmentPurpose)) {
+			setCredentialsGateOpen(true)
 			return
 		}
 		setQuoteTarget(appointment)
@@ -670,6 +677,14 @@ export function AppointmentsContent({
 					onOpenChange={setCommissionGateOpen}
 					profile={profile}
 					context={commissionGateContext}
+				/>
+			) : null}
+
+			{profile ? (
+				<NotarialCredentialsRequiredDialog
+					open={credentialsGateOpen}
+					onOpenChange={setCredentialsGateOpen}
+					profile={profile}
 				/>
 			) : null}
 		</>

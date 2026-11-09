@@ -153,8 +153,10 @@ import {
 } from "../lib/meeting-access"
 import {
 	clientNoShowAppliesToSession,
+	clientNoShowUiEligible,
 	endSessionConfirmVariant,
 	HYBRID_END_SESSION_CONFIRM_COPY,
+	notarizationCompleteBlocksCancel,
 } from "../lib/meeting-client-no-show"
 import {
 	clientPaysExtensionActionLabel,
@@ -628,59 +630,17 @@ export function AppointmentMeetingContent({
 	const enpNoShowGraceMinutes = payload?.enpNoShowGraceMinutes ?? 10
 	/** Only hybrid turns this off; REN / IEN (and not-yet-loaded) keep the client no-show flow. */
 	const clientNoShowEnabled = clientNoShowAppliesToSession(apt?.sessionMode)
-	const showNoShowCancelButton =
-		isEnp &&
-		clientNoShowEnabled &&
-		!clientHasJoinedRoom &&
-		keepWaitingAfterNoShow &&
-		apt?.status === "in_session"
-	const showEnpNoShowCancelButton =
-		isClient && !enpHasJoinedRoom && keepWaitingAfterEnpNoShow && apt?.status === "in_session"
-	const showRenInSessionCancelButton =
-		!isGuestParticipant &&
-		(isEnp || isClient) &&
-		canCancelRenInSessionAppointment(apt)
 	const cancelAppointment = useCancelAppointmentMutation()
 	const renInSessionCancelPreviewQ = useClientCancelPreviewQuery(
 		appointmentId,
-		Boolean(showRenInSessionCancelButton && isClient && renInSessionCancelOpen)
+		Boolean(
+			!isGuestParticipant &&
+				(isEnp || isClient) &&
+				canCancelRenInSessionAppointment(apt) &&
+				isClient &&
+				renInSessionCancelOpen
+		)
 	)
-
-	React.useEffect(() => {
-		if (
-			!isEnp ||
-			!clientNoShowEnabled ||
-			clientHasJoinedRoom ||
-			keepWaitingAfterNoShow ||
-			!sessionStartedAtMs
-		) {
-			return undefined
-		}
-		if (apt?.status !== "in_session") return undefined
-
-		const graceMs = clientNoShowGraceMinutes * 60_000
-		const openWhenDue = () => {
-			if (noShowPromptShownRef.current || readNoShowKeepWaiting(appointmentId)) return
-			if (Date.now() < sessionStartedAtMs + graceMs) return
-			noShowPromptShownRef.current = true
-			setClientNoShowPromptOpen(true)
-		}
-
-		openWhenDue()
-		const remaining = sessionStartedAtMs + graceMs - Date.now()
-		if (remaining <= 0) return undefined
-		const timer = window.setTimeout(openWhenDue, remaining + 50)
-		return () => window.clearTimeout(timer)
-	}, [
-		appointmentId,
-		apt?.status,
-		clientHasJoinedRoom,
-		clientNoShowEnabled,
-		clientNoShowGraceMinutes,
-		isEnp,
-		keepWaitingAfterNoShow,
-		sessionStartedAtMs,
-	])
 
 	React.useEffect(() => {
 		if (!isClient || enpHasJoinedRoom || keepWaitingAfterEnpNoShow || !sessionStartedAtMs) {
@@ -821,6 +781,72 @@ export function AppointmentMeetingContent({
 	const enbSigningStatus = enbSigningData?.status ?? apt?.enbSigningStatus ?? "not_started"
 	const myEnbPending = enbSigningData?.myPending ?? []
 	const enbPendingCount = enbSigningData?.pendingCount ?? 0
+	const clientNoShowEligible = clientNoShowUiEligible({
+		sessionMode: apt?.sessionMode,
+		status: apt?.status,
+		clientHasJoinedRoom,
+		appointmentPurpose: apt?.appointmentPurpose,
+		enbSigningStatus,
+	})
+	const showNoShowCancelButton = isEnp && clientNoShowEligible && keepWaitingAfterNoShow
+	const showEnpNoShowCancelButton =
+		isClient && !enpHasJoinedRoom && keepWaitingAfterEnpNoShow && apt?.status === "in_session"
+	const showRenInSessionCancelButton =
+		!isGuestParticipant &&
+		(isEnp || isClient) &&
+		Boolean(apt) &&
+		canCancelRenInSessionAppointment({
+			status: apt!.status,
+			sessionMode: apt!.sessionMode,
+			appointmentPurpose: apt!.appointmentPurpose,
+			enbSigningStatus,
+		})
+	const notarizationBlocksCancel = notarizationCompleteBlocksCancel({
+		appointmentPurpose: apt?.appointmentPurpose,
+		enbSigningStatus,
+	})
+
+	React.useEffect(() => {
+		if (
+			!isEnp ||
+			!clientNoShowEligible ||
+			keepWaitingAfterNoShow ||
+			!sessionStartedAtMs
+		) {
+			return undefined
+		}
+
+		const graceMs = clientNoShowGraceMinutes * 60_000
+		const openWhenDue = () => {
+			if (noShowPromptShownRef.current || readNoShowKeepWaiting(appointmentId)) return
+			if (Date.now() < sessionStartedAtMs + graceMs) return
+			noShowPromptShownRef.current = true
+			setClientNoShowPromptOpen(true)
+		}
+
+		openWhenDue()
+		const remaining = sessionStartedAtMs + graceMs - Date.now()
+		if (remaining <= 0) return undefined
+		const timer = window.setTimeout(openWhenDue, remaining + 50)
+		return () => window.clearTimeout(timer)
+	}, [
+		appointmentId,
+		clientNoShowEligible,
+		clientNoShowGraceMinutes,
+		isEnp,
+		keepWaitingAfterNoShow,
+		sessionStartedAtMs,
+	])
+
+	React.useEffect(() => {
+		if (!notarizationBlocksCancel) return
+		setClientNoShowPromptOpen(false)
+		setClientNoShowConfirmOpen(false)
+		setRenInSessionCancelOpen(false)
+		clearNoShowKeepWaiting(appointmentId)
+		setKeepWaitingAfterNoShow(false)
+	}, [appointmentId, notarizationBlocksCancel])
+
 	/** False "completed" with pad-needed rows still blocks ENB — treat as incomplete. */
 	const enbSigningComplete =
 		enbSigningStatus === "completed" && myEnbPending.length === 0 && enbPendingCount === 0
@@ -2490,7 +2516,7 @@ export function AppointmentMeetingContent({
 					</div>
 				) : null}
 
-				{isEnp && clientNoShowEnabled && !clientHasJoinedRoom && !isQueuedAdmission ? (
+				{isEnp && clientNoShowEligible && !isQueuedAdmission ? (
 					<div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:text-amber-100">
 						<span className="font-medium">Waiting for the client.</span>{" "}
 						{keepWaitingAfterNoShow ? (
@@ -3102,8 +3128,7 @@ export function AppointmentMeetingContent({
 							!noShowCancelStartedRef.current &&
 							!applyClientNoShow.isPending &&
 							!keepWaitingAfterNoShow &&
-							!clientHasJoinedRoom &&
-							apt?.status === "in_session"
+							clientNoShowEligible
 						) {
 							onKeepWaitingForClient()
 						}

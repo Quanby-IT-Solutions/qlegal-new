@@ -1438,7 +1438,7 @@ export function PrincipalUploadDocumentForm({
 							disabled={createMutation.isPending}
 						/>
 						{renRecordingAvailable({
-							sessionMode,
+							sessionMode: requestSessionMode,
 							appointmentPurpose,
 						}) ? (
 							<RenRecordingPreferenceCheckbox

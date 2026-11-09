@@ -4,21 +4,22 @@ import { TOKEN_PHP_PER_TOKEN } from "@repo/contracts"
 export const REN_MEETING_BLOCK_MS = 30 * 60_000
 
 /**
- * After the clock hits zero the ENP can still add another block. The meeting is
- * ended only once this decision window has passed.
+ * After the clock hits zero, cron waits this long before auto-ending eligible
+ * meetings (consultations / completed notarizations). Join and extend stay
+ * available for the whole open session; this grace is only for auto-end.
  */
 export const REN_MEETING_EXTENSION_DECISION_MS = 2 * 60_000
 
 /**
- * True while the ENP may press extend: any time before the end, plus the short
- * decision window after zero.
+ * True while the ENP may press extend for a timed open session: any time a
+ * meeting end is set, including after the clock hits zero.
  */
 export function renMeetingExtensionOfferOpen(input: {
 	nowMs: number
 	meetingEndsAtMs: number
 }): boolean {
-	const remainingMs = input.meetingEndsAtMs - input.nowMs
-	return remainingMs >= -REN_MEETING_EXTENSION_DECISION_MS
+	void input.nowMs
+	return Number.isFinite(input.meetingEndsAtMs)
 }
 
 /**

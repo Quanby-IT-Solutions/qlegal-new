@@ -67,6 +67,8 @@ import {
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { DmPeerChatSheet } from "@/features/messages/components/dm-peer-chat-sheet"
 import { BookNotarizationPageActions } from "@/features/notary-directory/components/book-notarization-page-actions"
+import { NotarialCredentialsRequiredDialog } from "@/features/profile/components/notarial-credentials-required-dialog"
+import { needsNotarialCredentialsForQuote } from "@/features/profile/lib/notarial-credentials-gate"
 
 import {
 	useCancelDocumentReviewRequestMutation,
@@ -245,6 +247,7 @@ export function DocumentReviewsContent({
 	const purposeTab: PurposeTab = purpose ?? "all"
 	const [sessionModeTab, setSessionModeTab] = React.useState<SessionModeTab>("all")
 	const [quoteTarget, setQuoteTarget] = React.useState<DocumentReviewRequest | null>(null)
+	const [credentialsGateOpen, setCredentialsGateOpen] = React.useState(false)
 	const [reviewQuoteTarget, setReviewQuoteTarget] = React.useState<DocumentReviewRequest | null>(
 		null
 	)
@@ -507,6 +510,17 @@ export function DocumentReviewsContent({
 	const normalizedFocusId = focusReviewId?.trim() || null
 	const focusAppliedRef = React.useRef<string | null>(null)
 
+	const openSendQuote = React.useCallback(
+		(request: DocumentReviewRequest) => {
+			if (needsNotarialCredentialsForQuote(profile, request.appointmentPurpose)) {
+				setCredentialsGateOpen(true)
+				return
+			}
+			setQuoteTarget(request)
+		},
+		[profile]
+	)
+
 	// A new filter is a new list: start it from the top. A review deep link applies its
 	// own page first, so this reset does not wipe that jump before the row is found.
 	React.useEffect(() => {
@@ -549,7 +563,7 @@ export function DocumentReviewsContent({
 		if (targetPage === null) return
 		focusAppliedRef.current = normalizedFocusId
 		setPage(targetPage)
-		if (isEnp) setQuoteTarget(request)
+		if (isEnp) openSendQuote(request)
 	}, [
 		activeTab,
 		dateFilter,
@@ -558,6 +572,7 @@ export function DocumentReviewsContent({
 		listQuery.isLoading,
 		matchesTab,
 		normalizedFocusId,
+		openSendQuote,
 		pageSize,
 		requests,
 		search,
@@ -599,7 +614,7 @@ export function DocumentReviewsContent({
 			const updated = await claimMutation.mutateAsync(id)
 			toast.success("Upload approved — send your quote next")
 			setActiveTab("pending")
-			setQuoteTarget(updated)
+			openSendQuote(updated)
 		} catch (e) {
 			// oRPC fetch errors bury the server message under data.body; raw
 			// e.message rendered as a generic failure.
@@ -837,7 +852,7 @@ export function DocumentReviewsContent({
 												onApprove={id => void approveRequest(id)}
 												approvePending={claimMutation.isPending && claimMutation.variables === r.id}
 												onReviewQuote={setReviewQuoteTarget}
-												onSendQuote={setQuoteTarget}
+												onSendQuote={openSendQuote}
 												onReject={setRejectTarget}
 												onMessageClient={setMessageTarget}
 											/>
@@ -888,6 +903,13 @@ export function DocumentReviewsContent({
 				peerName={messageTarget?.clientName ?? "Client"}
 				contextLabel={messageTarget?.title}
 			/>
+			{profile ? (
+				<NotarialCredentialsRequiredDialog
+					open={credentialsGateOpen}
+					onOpenChange={setCredentialsGateOpen}
+					profile={profile}
+				/>
+			) : null}
 		</>
 	)
 }

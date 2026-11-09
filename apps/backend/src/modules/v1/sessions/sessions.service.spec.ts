@@ -277,6 +277,17 @@ describe("SessionsService video-room eligibility", () => {
 		expect(modeGuard).toBeGreaterThan(-1)
 		expect(recovery).toBeGreaterThan(modeGuard)
 	})
+
+	it("starts a remote notarization countdown with the booked duration", () => {
+		const source = readFileSync(join(__dirname, "sessions.service.ts"), "utf8")
+		const start = source.indexOf("let meetingEndsAt = roomMeta.meetingEndsAt")
+		const end = source.indexOf("if (isTimedRemoteMeeting) {", start)
+		const timerSetup = source.slice(start, end)
+
+		expect(timerSetup).toContain("roomMeta.durationMinutes")
+		expect(timerSetup).toContain("REN_DEFAULT_DURATION_MINUTES")
+		expect(timerSetup).not.toContain(": REN_MEETING_BLOCK_MS")
+	})
 })
 
 describe("SessionsService inviteSessionGuest", () => {
