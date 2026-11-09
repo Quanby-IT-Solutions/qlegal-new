@@ -220,10 +220,17 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
               // of a 375x667 screen while the page scrolled under it. The summary card below
               // already names the document, so the pinned copy was a duplicate; that one is
               // now the screen's heading and scrolls with the page, still whole.
+              // **Where every other page has it** (MQA-13, `1109-03`): the page gutter
+              // and the page's top margin, as the void form and the notarized document
+              // page lay it out. It sat 12pt in from the edge and 24pt higher, so Back
+              // jumped between this page and the ones it leads to.
               Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: Padding(
-                  padding: const EdgeInsets.only(left: AppSpacing.sm),
+                  padding: const EdgeInsetsDirectional.only(
+                    start: AppLayout.pageGutter,
+                    top: AppSpacing.xl,
+                  ),
                   child: QBackControl(
                     label: l10n.commonBack,
                     onPressed: widget.onBack,
@@ -249,7 +256,11 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
                         // form's `QReadableWidth`; it is stated directly now that the
                         // form is gone, which is where it should have been anyway.
                         Padding(
-                          padding: AppLayout.pagePadding.copyWith(bottom: 0),
+                          // The gap under Back every page keeps (Back, then xs).
+                          padding: AppLayout.pagePadding.copyWith(
+                            top: AppSpacing.xs,
+                            bottom: 0,
+                          ),
                           child: QReadableWidth(
                             child: _SummaryCard(document: widget.document),
                           ),

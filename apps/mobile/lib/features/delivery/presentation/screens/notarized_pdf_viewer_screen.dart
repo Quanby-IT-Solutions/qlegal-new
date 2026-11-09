@@ -89,8 +89,11 @@ class _NotarizedPdfViewerScreenState extends State<NotarizedPdfViewerScreen> {
                 Padding(
                   padding: AppLayout.pagePadding,
                   child: QReadableWidth(
+                    // **Stretched, so Back starts at the gutter** (MQA-13, `1109-04`).
+                    // With `start` the column was as wide as its title, and the readable
+                    // width centres it: Back sat wherever a centred title began.
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: <Widget>[
                         QBackControl(
                           label: l10n.commonBack,

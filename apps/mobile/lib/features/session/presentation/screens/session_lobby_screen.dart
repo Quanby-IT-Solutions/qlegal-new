@@ -165,38 +165,48 @@ class SessionLobbyScreen extends StatelessWidget {
           bottom: false,
           child: Column(
             children: <Widget>[
+              // **Full width, at the page gutter** (MQA-13). The `Wrap` shrank to its
+              // two controls and the column centred it, so Back sat wherever the pair
+              // happened to start and `spaceBetween` had nothing to spread.
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-                child: Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  // **A floor, not only an arrangement.** `spaceBetween` distributes what
-                  // is spare, and a `Wrap` that shrink-wraps its children has none — so
-                  // Back and "Check again" rendered flush against each other, 0.0 dp
-                  // apart against SF-11's 8. The spacing is set from the rule so the
-                  // arrangement cannot take it away.
-                  spacing: AppSizing.minNeighbourSpacing,
-                  runSpacing: AppSizing.minNeighbourSpacing,
-                  children: <Widget>[
-                    QBackControl(label: l10n.commonBack, onPressed: onBack),
-                    if (isAvailable)
-                      QTapTarget(
-                        // Re-runs the four device checks; a bare `TextButton` would run
-                        // them once per tap.
-                        child: QSingleTap(
-                          action: onRecheck,
-                          builder:
-                              (BuildContext context, VoidCallback? activate) =>
-                                  TextButton.icon(
-                                    onPressed: activate,
-                                    icon: const Icon(
-                                      Icons.refresh,
-                                      size: AppSizing.iconSm,
-                                    ),
-                                    label: Text(l10n.vidCheckAgain),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppLayout.pageGutter,
+                ),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    // **A floor, not only an arrangement.** `spaceBetween` distributes what
+                    // is spare, and a `Wrap` that shrink-wraps its children has none — so
+                    // Back and "Check again" rendered flush against each other, 0.0 dp
+                    // apart against SF-11's 8. The spacing is set from the rule so the
+                    // arrangement cannot take it away.
+                    spacing: AppSizing.minNeighbourSpacing,
+                    runSpacing: AppSizing.minNeighbourSpacing,
+                    children: <Widget>[
+                      QBackControl(label: l10n.commonBack, onPressed: onBack),
+                      if (isAvailable)
+                        QTapTarget(
+                          // Re-runs the four device checks; a bare `TextButton` would run
+                          // them once per tap.
+                          child: QSingleTap(
+                            action: onRecheck,
+                            builder:
+                                (
+                                  BuildContext context,
+                                  VoidCallback? activate,
+                                ) => TextButton.icon(
+                                  onPressed: activate,
+                                  icon: const Icon(
+                                    Icons.refresh,
+                                    size: AppSizing.iconSm,
                                   ),
+                                  label: Text(l10n.vidCheckAgain),
+                                ),
+                          ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
               Expanded(

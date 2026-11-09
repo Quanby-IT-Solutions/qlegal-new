@@ -69,7 +69,10 @@ class InvitationScreen extends StatelessWidget {
               Align(
                 alignment: Alignment.centerLeft,
                 child: Padding(
-                  padding: const EdgeInsets.only(left: AppSpacing.sm),
+                  // The page gutter, where every other Back starts (MQA-13).
+                  padding: const EdgeInsetsDirectional.only(
+                    start: AppLayout.pageGutter,
+                  ),
                   child: QBackControl(
                     label: l10n.commonBack,
                     onPressed: onBack,
