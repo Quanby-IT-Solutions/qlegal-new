@@ -886,6 +886,8 @@
   "supChatSend": "«Šéñð ng»",
   "supChatSending": "«Šéñðîñğ… ng ang»",
   "supChatFailed": "«Ţĥáţ ðîð ñôţ šéñð. Çĥéçķ ÿôûř çôññéçţîôñ áñð ţřÿ áğáîñ — ÿôûř ŵôřðš ářé šţîļļ ĥéřé. ng ang mga sa ay at ito para ng ang»",
+  "msgOpenSigningPage": "«Ôpéñ šîğñîñğ páğé ng ang»",
+  "msgOpenLobby": "«Ğô ţô ţĥé ļôbbÿ ng ang»",
   "supChatNoteFrom": "«Ñôţé ng»",
   "opsPlannedTitle": "«Pļáññéð máîñţéñáñçé ng ang mga»",
   "opsPlannedWindow": "«Ţĥé ápp ŵîļļ bé ûñáváîļábļé fřôm {start} ţô {end}. ng ang mga sa ay»",

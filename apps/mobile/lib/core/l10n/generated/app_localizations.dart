@@ -5406,6 +5406,18 @@ abstract class AppL10n {
   /// **'That did not send. Check your connection and try again — your words are still here.'**
   String get supChatFailed;
 
+  /// MQA-13 — a signing link in a message, shown as a button under it instead of the raw web address. Opens the in-app sign page.
+  ///
+  /// In en, this message translates to:
+  /// **'Open signing page'**
+  String get msgOpenSigningPage;
+
+  /// MQA-13 — a session lobby link in a message, shown as a button under it instead of the raw web address.
+  ///
+  /// In en, this message translates to:
+  /// **'Go to the lobby'**
+  String get msgOpenLobby;
+
   /// WIR-19 — labels a platform note, so it is not read as something a person typed.
   ///
   /// In en, this message translates to:

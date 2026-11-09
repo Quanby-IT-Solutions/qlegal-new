@@ -4089,6 +4089,14 @@
   "@supChatFailed": {
     "description": "WIR-19 — says the text was not lost, which is the first thing anyone wants to know."
   },
+  "msgOpenSigningPage": "Open signing page",
+  "@msgOpenSigningPage": {
+    "description": "MQA-13 — a signing link in a message, shown as a button under it instead of the raw web address. Opens the in-app sign page."
+  },
+  "msgOpenLobby": "Go to the lobby",
+  "@msgOpenLobby": {
+    "description": "MQA-13 — a session lobby link in a message, shown as a button under it instead of the raw web address."
+  },
   "supChatNoteFrom": "Note",
   "@supChatNoteFrom": {
     "description": "WIR-19 — labels a platform note, so it is not read as something a person typed."

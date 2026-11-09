@@ -11,6 +11,7 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/messages/data/dm_outbox.dart';
 import 'package:mobile/features/messages/data/qchat.dart';
 import 'package:mobile/features/messages/presentation/widgets/peer_profile_sheet.dart';
+import 'package:mobile/features/session/presentation/open_appointment_signing.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// A conversation with a person at QLegal (WIR-19, FR-SUP-01, FR-SUP-02).
@@ -546,6 +547,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                               message: message,
                               loadAttachment: widget.loadAttachment,
                               onOpenAttachment: widget.onOpenAttachment,
+                              onOpenLink: widget.onOpenLink,
                               now: DateTime.now(),
                               isMine:
                                   widget.selfId.isNotEmpty &&
@@ -586,9 +588,13 @@ class _Bubble extends StatelessWidget {
     this.seen = false,
     this.loadAttachment,
     this.onOpenAttachment,
+    this.onOpenLink,
   });
 
   final DirectMessage message;
+
+  /// Opens an in-app link the message carries ([SupportChatScreen.onOpenLink]).
+  final Future<bool> Function(Uri link)? onOpenLink;
   final Future<Uint8List> Function(String fileObjectId)? loadAttachment;
   final void Function(DirectMessage message)? onOpenAttachment;
   final bool isMine;
@@ -610,7 +616,14 @@ class _Bubble extends StatelessWidget {
         ? l10n.supChatNoteFrom
         : (isMine ? l10n.reqReviewYou : message.senderName);
 
-    final String? caption = message.caption;
+    // MQA-13 (`1106-82`): a signing or lobby link is a page in this app, not text to read.
+    // It leaves the words and becomes a button under the bubble, opened through the
+    // app's own entry ([SupportChatScreen.onOpenLink]); any other link stays as written.
+    final ({String? text, List<(Uri, AppointmentLinkKind)> links}) parsed =
+        onOpenLink == null
+        ? (text: message.caption, links: const <(Uri, AppointmentLinkKind)>[])
+        : inAppLinksOf(message.caption);
+    final String? caption = parsed.text;
     final String? ticket = message.ticketReference == null
         ? null
         : l10n.msgTicketReference(message.ticketReference!);
@@ -721,6 +734,24 @@ class _Bubble extends StatelessWidget {
               ],
             ),
           ),
+          // Outside the bubble's one semantics node, so each is its own button.
+          for (final (Uri link, AppointmentLinkKind kind)
+              in parsed.links) ...<Widget>[
+            const SizedBox(height: AppSpacing.xs),
+            QButton.secondary(
+              label: switch (kind) {
+                AppointmentLinkKind.signing => l10n.msgOpenSigningPage,
+                AppointmentLinkKind.lobby => l10n.msgOpenLobby,
+              },
+              icon: switch (kind) {
+                AppointmentLinkKind.signing => Icons.draw_outlined,
+                AppointmentLinkKind.lobby => Icons.meeting_room_outlined,
+              },
+              fullWidth: false,
+              analyticsAction: 'message_in_app_link_opened',
+              onPressed: () => onOpenLink!(link),
+            ),
+          ],
           if (seen) ...<Widget>[
             const SizedBox(height: AppSpacing.xxs),
             // Already spoken as part of the message's own label.
@@ -939,4 +970,39 @@ String? seenMarkerId(List<DirectMessage> messages, String selfId) {
     if (m.isRead && !m.isSystem && m.senderId == selfId) return m.id;
   }
   return null;
+}
+
+/// A message's text with its in-app links taken out, and those links in order (MQA-13).
+///
+/// Only links [appointmentLinkFrom] names (a signing page, a session lobby) are taken;
+/// any other URL stays in the text as written. Blank lines left behind are collapsed, and
+/// text that was nothing but a link comes back null.
+@visibleForTesting
+({String? text, List<(Uri, AppointmentLinkKind)> links}) inAppLinksOf(
+  String? caption,
+) {
+  if (caption == null || caption.isEmpty) {
+    return (text: caption, links: const <(Uri, AppointmentLinkKind)>[]);
+  }
+  final List<(Uri, AppointmentLinkKind)> links = <(Uri, AppointmentLinkKind)>[];
+  final String text = caption.replaceAllMapped(RegExp(r'https?://\S+'), (
+    Match match,
+  ) {
+    final String raw = match[0]!.replaceFirst(RegExp(r'[.,;:)]+$'), '');
+    final Uri? uri = Uri.tryParse(raw);
+    final AppointmentLink? target = uri == null
+        ? null
+        : appointmentLinkFrom(uri);
+    if (uri == null || target == null) return match[0]!;
+    links.add((uri, target.kind));
+    return match[0]!.substring(raw.length);
+  });
+  if (links.isEmpty) return (text: caption, links: links);
+  final String tidy = text
+      .split('\n')
+      .map((String line) => line.trimRight())
+      .join('\n')
+      .replaceAll(RegExp(r'\n{3,}'), '\n\n')
+      .trim();
+  return (text: tidy.isEmpty ? null : tidy, links: links);
 }

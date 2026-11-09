@@ -3205,6 +3205,12 @@ class AppL10nEn extends AppL10n {
       'That did not send. Check your connection and try again — your words are still here.';
 
   @override
+  String get msgOpenSigningPage => 'Open signing page';
+
+  @override
+  String get msgOpenLobby => 'Go to the lobby';
+
+  @override
   String get supChatNoteFrom => 'Note';
 
   @override
@@ -13409,6 +13415,12 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get supChatFailed =>
       '«Ţĥáţ ðîð ñôţ šéñð. Çĥéçķ ÿôûř çôññéçţîôñ áñð ţřÿ áğáîñ — ÿôûř ŵôřðš ářé šţîļļ ĥéřé. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get msgOpenSigningPage => '«Ôpéñ šîğñîñğ páğé ng ang»';
+
+  @override
+  String get msgOpenLobby => '«Ğô ţô ţĥé ļôbbÿ ng ang»';
 
   @override
   String get supChatNoteFrom => '«Ñôţé ng»';
