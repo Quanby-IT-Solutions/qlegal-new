@@ -17,7 +17,7 @@ import {
 	DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS,
 	documentReviewQuoteSendExpiresAt,
 	DocumentSigningDetailsSchema,
-	documentTypeRequiresUnsigned,
+	notarialActRequiresUnsigned,
 	EDST_REQUIRED_FOR_ACT_MESSAGE,
 	FEE_REMARKS_REQUIRED_MESSAGE,
 	formatQuotePaymentWindow,
@@ -5828,10 +5828,7 @@ export class DocumentReviewRequestsService {
 	private resolveReplacementSigning(
 		target: {
 			clientSigningDetails: unknown
-			phDocumentType?: string | null
-			documentType?: string | null
-			documentTypeOther?: string | null
-			clientDocumentType?: string | null
+			notarizationType?: string | null
 		},
 		statuses: ReplacementSignerStatus[] | undefined
 	): DocumentSigningDetails | null {
@@ -5839,11 +5836,7 @@ export class DocumentReviewRequestsService {
 			(target.clientSigningDetails as DocumentSigningDetails | null) ?? null,
 			statuses ?? [],
 			{
-				requireUnsigned: documentTypeRequiresUnsigned({
-					phDocumentType: target.phDocumentType,
-					documentType: target.clientDocumentType ?? target.documentType,
-					documentTypeOther: target.documentTypeOther,
-				}),
+				requireUnsigned: notarialActRequiresUnsigned(target.notarizationType),
 			}
 		)
 		if (!result.ok) throw new ORPCError("BAD_REQUEST", { message: result.message })
