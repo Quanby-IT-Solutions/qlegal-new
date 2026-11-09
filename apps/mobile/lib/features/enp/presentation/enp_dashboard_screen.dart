@@ -359,9 +359,12 @@ class _DashboardState extends ConsumerState<_Dashboard>
           },
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppLayout.pageGutter,
-              vertical: AppSpacing.md,
+            // Top as every other tab (MQA-13 I): see the Appointments screen.
+            padding: EdgeInsets.fromLTRB(
+              AppLayout.pageGutter,
+              AppLayout.pagePadding.top,
+              AppLayout.pageGutter,
+              AppSpacing.md,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,

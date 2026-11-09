@@ -1531,9 +1531,12 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
             : RefreshIndicator(
                 onRefresh: _load,
                 child: ListView(
-                  padding: const EdgeInsets.fromLTRB(
+                  // Top as every other tab (`AppLayout.pagePadding`): at 16 pt the header,
+                  // and the profile button in it, sat 8 pt higher than on Notifications
+                  // and Help and jumped when switching tabs (MQA-13 I).
+                  padding: EdgeInsets.fromLTRB(
                     AppLayout.pageGutter,
-                    AppSpacing.md,
+                    AppLayout.pagePadding.top,
                     AppLayout.pageGutter,
                     AppSpacing.xxl,
                   ),
