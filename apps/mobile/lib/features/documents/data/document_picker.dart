@@ -205,8 +205,8 @@ class PlatformDocumentPicker implements DocumentPicker {
       );
       if (cleaned == null) return path;
       final String target =
-          '${(await (_tempDir ?? getTemporaryDirectory)()).path}${Platform.pathSeparator}'
-          'qlegal-${DateTime.now().microsecondsSinceEpoch}.jpg';
+          '${(await (_tempDir ?? getTemporaryDirectory)()).path}'
+          '${Platform.pathSeparator}${_tempJpegName()}';
       await File(target).writeAsBytes(cleaned, flush: true);
       return target;
     } on Object catch (error) {
@@ -214,6 +214,12 @@ class PlatformDocumentPicker implements DocumentPicker {
       return path;
     }
   }
+
+  // l10n-exempt-start: a temporary file's name on disk, never shown (FR-GEN-05)
+  /// A unique name for a JPEG this picker writes to the temporary directory.
+  static String _tempJpegName() =>
+      'qlegal-${DateTime.now().microsecondsSinceEpoch}.jpg';
+  // l10n-exempt-end
 
   /// The image types Gotenberg's LibreOffice route can read, and so the only ones worth
   /// sending as they are. Kept beside `mimeTypeOf`, whose job is to name the rest.
@@ -259,8 +265,7 @@ class PlatformDocumentPicker implements DocumentPicker {
     try {
       final Directory dir = await getTemporaryDirectory();
       final String target =
-          '${dir.path}${Platform.pathSeparator}'
-          'qlegal-${DateTime.now().microsecondsSinceEpoch}.jpg';
+          '${dir.path}${Platform.pathSeparator}${_tempJpegName()}';
       final XFile? out = await FlutterImageCompress.compressAndGetFile(
         path,
         target,

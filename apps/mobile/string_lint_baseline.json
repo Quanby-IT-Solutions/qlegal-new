@@ -17,7 +17,6 @@
 		"lib/core/shell/failure_mapper.dart": 1,
 		"lib/core/shell/shell_provider.dart": 1,
 		"lib/features/delivery/domain/enp_commission_status.dart": 1,
-		"lib/features/documents/data/document_picker.dart": 1,
 		"lib/features/enp/data/enp_appointments.dart": 26,
 		"lib/features/enp/data/enp_dashboard.dart": 13,
 		"lib/features/help/data/support_tickets.dart": 1,

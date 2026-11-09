@@ -358,6 +358,8 @@ class _IssuedCredential {
   /// honour still answers `200` — and a bearer server is sent a cookie it issued itself.
   Map<String, Object?> get headers => <String, Object?>{
     if (_hasToken) 'Authorization': 'Bearer $token',
+    // l10n-exempt-start: an HTTP header name, never shown (FR-GEN-05)
     if (_hasCookie) 'Cookie': cookie,
+    // l10n-exempt-end
   };
 }

@@ -51,7 +51,9 @@ class Session {
   /// bearer plus cookie both authenticate). Empty when there is nothing to send.
   Map<String, String> get authHeaders => <String, String>{
     if (accessToken.isNotEmpty) 'Authorization': 'Bearer $accessToken',
+    // l10n-exempt-start: an HTTP header name, never shown (FR-GEN-05)
     if (hasSessionCookie) 'Cookie': sessionCookie,
+    // l10n-exempt-end
   };
 
   /// Long-lived, rotated on use. The one thing on the device worth stealing, which is
