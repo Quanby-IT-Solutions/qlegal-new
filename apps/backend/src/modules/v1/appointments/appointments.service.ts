@@ -248,7 +248,12 @@ import {
 	meetingStartRequiresOnlinePaymentCoverage,
 } from "./lib/booking-quote-payment"
 import { canClientCancelAppointment } from "./lib/can-client-cancel-appointment"
-import { canEnpCancelAppointment, enpCancelBlockedReason } from "./lib/can-enp-cancel-appointment"
+import {
+	canEnpCancelAppointment,
+	enpCancelBlockedReason,
+	NOTARIZATION_COMPLETE_CANCEL_BLOCKED_REASON,
+	notarizationCompleteBlocksCancel,
+} from "./lib/can-enp-cancel-appointment"
 import { completedAppointmentForOverviewWhere } from "./lib/completed-appointment-for-overview"
 import { computeCanStart, formatRenMeetingStartBlockedMessage } from "./lib/compute-can-start"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "./lib/confirm-booking-quote-payment"
@@ -5137,7 +5142,10 @@ export class AppointmentsService {
 			}
 
 			const succeeded = await this.findSucceededMeetingPaymentIntent(input.id)
-			const blockReason = enpCancelBlockedReason(row.status, succeeded?.settlementStatus)
+			const blockReason = enpCancelBlockedReason(row.status, succeeded?.settlementStatus, {
+				appointmentPurpose: row.appointmentPurpose,
+				enbSigningStatus: row.enbSigningStatus,
+			})
 			if (blockReason) {
 				throw new ORPCError("BAD_REQUEST", { message: blockReason })
 			}
@@ -5145,6 +5153,15 @@ export class AppointmentsService {
 			throw new ORPCError("BAD_REQUEST", {
 				message:
 					"Only pending, quote-sent, confirmed, or live REN/hybrid sessions can be cancelled by clients",
+			})
+		} else if (
+			notarizationCompleteBlocksCancel({
+				appointmentPurpose: row.appointmentPurpose,
+				enbSigningStatus: row.enbSigningStatus,
+			})
+		) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: NOTARIZATION_COMPLETE_CANCEL_BLOCKED_REASON,
 			})
 		}
 
@@ -6300,6 +6317,14 @@ export class AppointmentsService {
 		const hybridBlockedReason = clientNoShowCancelBlockedReason({ sessionMode: row.sessionMode })
 		if (hybridBlockedReason) {
 			return { status: "skipped", reason: hybridBlockedReason }
+		}
+		if (
+			notarizationCompleteBlocksCancel({
+				appointmentPurpose: row.appointmentPurpose,
+				enbSigningStatus: row.enbSigningStatus,
+			})
+		) {
+			return { status: "skipped", reason: NOTARIZATION_COMPLETE_CANCEL_BLOCKED_REASON }
 		}
 
 		const [room] = await db
@@ -9288,7 +9313,10 @@ export class AppointmentsService {
 				})
 			}
 			const succeeded = await this.findSucceededMeetingPaymentIntent(id)
-			const blockReason = enpCancelBlockedReason(row.status, succeeded?.settlementStatus)
+			const blockReason = enpCancelBlockedReason(row.status, succeeded?.settlementStatus, {
+				appointmentPurpose: row.appointmentPurpose,
+				enbSigningStatus: row.enbSigningStatus,
+			})
 			if (blockReason) {
 				throw new ORPCError("BAD_REQUEST", { message: blockReason })
 			}

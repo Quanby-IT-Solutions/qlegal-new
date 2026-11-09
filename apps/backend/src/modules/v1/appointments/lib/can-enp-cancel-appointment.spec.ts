@@ -1,4 +1,9 @@
-import { canEnpCancelAppointment, enpCancelBlockedReason } from "./can-enp-cancel-appointment"
+import {
+	canEnpCancelAppointment,
+	enpCancelBlockedReason,
+	NOTARIZATION_COMPLETE_CANCEL_BLOCKED_REASON,
+	notarizationCompleteBlocksCancel,
+} from "./can-enp-cancel-appointment"
 
 describe("canEnpCancelAppointment", () => {
 	it("allows pending, quote_sent, confirmed, and in_session", () => {
@@ -12,6 +17,29 @@ describe("canEnpCancelAppointment", () => {
 		expect(canEnpCancelAppointment("ended")).toBe(false)
 		expect(canEnpCancelAppointment("declined")).toBe(false)
 		expect(canEnpCancelAppointment("cancelled")).toBe(false)
+	})
+})
+
+describe("notarizationCompleteBlocksCancel", () => {
+	it("is true only for completed notarization ENB signing", () => {
+		expect(
+			notarizationCompleteBlocksCancel({
+				appointmentPurpose: "notarization",
+				enbSigningStatus: "completed",
+			})
+		).toBe(true)
+		expect(
+			notarizationCompleteBlocksCancel({
+				appointmentPurpose: "consultation",
+				enbSigningStatus: "completed",
+			})
+		).toBe(false)
+		expect(
+			notarizationCompleteBlocksCancel({
+				appointmentPurpose: "notarization",
+				enbSigningStatus: "active",
+			})
+		).toBe(false)
 	})
 })
 
@@ -31,5 +59,20 @@ describe("enpCancelBlockedReason", () => {
 		expect(enpCancelBlockedReason("confirmed", "cancelled")).toBeNull()
 		expect(enpCancelBlockedReason("in_session", "not_applicable")).toBeNull()
 		expect(enpCancelBlockedReason("confirmed", undefined)).toBeNull()
+	})
+
+	it("blocks in-session cancel after notarization is complete", () => {
+		expect(
+			enpCancelBlockedReason("in_session", null, {
+				appointmentPurpose: "notarization",
+				enbSigningStatus: "completed",
+			})
+		).toBe(NOTARIZATION_COMPLETE_CANCEL_BLOCKED_REASON)
+		expect(
+			enpCancelBlockedReason("in_session", null, {
+				appointmentPurpose: "consultation",
+				enbSigningStatus: "completed",
+			})
+		).toBeNull()
 	})
 })
