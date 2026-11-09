@@ -3,7 +3,7 @@
  * pattern for the ENP quote wizard / Upload for a client).
  */
 
-import type { SessionSignerSlot } from "@repo/contracts"
+import type { QuotePartySigningStatusUpdate, SessionSignerSlot } from "@repo/contracts"
 
 export const QUOTE_LINE_AUTOFILL_FIELDS = [
 	"documentType",
@@ -59,11 +59,7 @@ export interface QuoteLineAutofillSource {
 	edstAtcCode: string
 	documentTypeConfirmed: boolean
 	signingStatusConfirmed: boolean
-	partySigningStatuses: ReadonlyArray<{
-		signingStatus: "pre_signed" | "to_sign"
-		signedAt: string | null
-		signedLocation: string | null
-	}>
+	partySigningStatuses: ReadonlyArray<QuotePartySigningStatusUpdate>
 	purposeOfNotarization: string
 }
 
