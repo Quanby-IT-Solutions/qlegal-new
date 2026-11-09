@@ -121,6 +121,19 @@ class SupportScope extends ConsumerStatefulWidget {
 class _SupportScopeState extends ConsumerState<SupportScope> {
   bool _isSheetOpen = false;
 
+  /// The SF-29 banner's height as last laid out, so the room it takes is reserved like
+  /// the pill's (MQA-13 U). Zero until it has been measured once.
+  double _bannerHeight = 0;
+  final GlobalKey _bannerKey = GlobalKey();
+
+  void _measureBanner() {
+    final RenderObject? box = _bannerKey.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return;
+    final double height = box.size.height;
+    if ((height - _bannerHeight).abs() < 0.5) return;
+    setState(() => _bannerHeight = height);
+  }
+
   @override
   Widget build(BuildContext context) {
     final bool proactive = ref.watch(shouldOfferProactiveHelpProvider);
@@ -150,7 +163,20 @@ class _SupportScopeState extends ConsumerState<SupportScope> {
     // already drops it in the same case; this does it once for the screens that lay
     // themselves out. Read here, above every `Scaffold`, where the inset is still real.
     final bool keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
-    final double reserved = helpIsATab || keyboardOpen
+    // **The banner reserves its own room** (MQA-13 U). It is three times the pill's
+    // height, and reserving only the pill's gutter left it over the very message that
+    // brought it ("That didn't match", `1106-91`). Measured after layout, so a larger text
+    // size reserves more.
+    if (proactive)
+      WidgetsBinding.instance.addPostFrameCallback((_) => _measureBanner());
+    final double bannerRoom = proactive && _bannerHeight > 0
+        ? _bannerHeight + AppSpacing.md
+        : 0;
+    final double reserved = keyboardOpen
+        ? 0
+        : bannerRoom > 0
+        ? bannerRoom
+        : helpIsATab
         ? 0
         : SupportScope.reservedGutterOf(context);
 
@@ -185,6 +211,7 @@ class _SupportScopeState extends ConsumerState<SupportScope> {
             right: AppSpacing.md,
             bottom: AppSpacing.md,
             child: _ProactiveHelpBanner(
+              key: _bannerKey,
               onOpen: () => _open('proactive_banner'),
               onDismiss: () => ref
                   .read(supportContextControllerProvider.notifier)
@@ -384,7 +411,11 @@ class _SupportButton extends StatelessWidget {
 }
 
 class _ProactiveHelpBanner extends StatelessWidget {
-  const _ProactiveHelpBanner({required this.onOpen, required this.onDismiss});
+  const _ProactiveHelpBanner({
+    super.key,
+    required this.onOpen,
+    required this.onDismiss,
+  });
 
   final VoidCallback onOpen;
   final VoidCallback onDismiss;
