@@ -62,7 +62,7 @@ export function ClientAppointmentLifecycleNotifier() {
 		}
 
 		const openLobby = (appointmentId: string) => {
-			router.push(appointmentLobbyPath(appointmentId, "user"))
+			router.push(appointmentLobbyPath(appointmentId, "client"))
 		}
 
 		const onMeetingPath = (appointmentId: string) => {
