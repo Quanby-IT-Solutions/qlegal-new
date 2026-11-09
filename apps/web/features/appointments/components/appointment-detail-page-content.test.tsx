@@ -6,7 +6,12 @@ import type { Appointment } from "@repo/contracts"
 
 import { AppointmentDetailPageContent } from "./appointment-detail-page-content"
 
-const edstGate = vi.hoisted(() => ({ appointment: false, documentReviewRequest: false }))
+const edstGate = vi.hoisted(() => ({
+	appointment: false,
+	documentReviewRequest: false,
+	lastEdstEnabled: undefined as boolean | undefined,
+	lastDetailsEnabled: undefined as boolean | undefined,
+}))
 const routerPush = vi.hoisted(() => vi.fn())
 
 vi.mock("next/navigation", () => ({
@@ -14,10 +19,22 @@ vi.mock("next/navigation", () => ({
 }))
 
 vi.mock("@/features/edst/api/edst.hooks", () => ({
-	useSessionStartBlockedByEdst: (source: "appointment" | "documentReviewRequest") =>
-		edstGate[source],
-	useSessionStartBlockedByUnreviewedDetails: (source: "appointment" | "documentReviewRequest") =>
-		edstGate[source],
+	useSessionStartBlockedByEdst: (
+		source: "appointment" | "documentReviewRequest",
+		_id: string | null | undefined,
+		enabled: boolean
+	) => {
+		edstGate.lastEdstEnabled = enabled
+		return enabled ? edstGate[source] : false
+	},
+	useSessionStartBlockedByUnreviewedDetails: (
+		source: "appointment" | "documentReviewRequest",
+		_id: string | null | undefined,
+		enabled: boolean
+	) => {
+		edstGate.lastDetailsEnabled = enabled
+		return enabled ? edstGate[source] : false
+	},
 }))
 
 const appointmentFixture: Appointment = {
@@ -586,6 +603,29 @@ describe("AppointmentDetailPageContent", () => {
 		expect(screen.queryByText("Lawyer Change Requested")).not.toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: "Accept Change" })).not.toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: "Deny Change" })).not.toBeInTheDocument()
+	})
+
+	it("does not load eDST session-start gates for a cancelled REN appointment", () => {
+		profileData = {
+			id: "enp_123",
+			identityStatus: "verified",
+		}
+		appointmentData = {
+			...appointmentFixture,
+			status: "cancelled",
+			cancelledBy: "client",
+			declineReason: "Conflict of Time / Schedule",
+			sessionMode: "remote",
+			quoteSentAt: null,
+			confirmedAt: "2026-11-09T04:00:00.000Z",
+			bookingPaymentMethod: "online",
+		}
+		edstGate.lastEdstEnabled = undefined
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(screen.getAllByText("Appointment cancelled").length).toBeGreaterThan(0)
+		expect(edstGate.lastEdstEnabled).toBe(false)
 	})
 
 	it("shows reassignment decisions to the principal", () => {
