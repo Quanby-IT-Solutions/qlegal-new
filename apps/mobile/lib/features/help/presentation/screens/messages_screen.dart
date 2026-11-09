@@ -221,7 +221,18 @@ class _ConversationRow extends StatelessWidget {
                 // **The preview belongs here and not in a notification.** On this screen
                 // the reader has already opened Messages; on a lock screen they have not,
                 // which is the whole of FR-NOT-06's argument and why the card withholds it.
-                QWordSafeText(preview, style: theme.textTheme.bodyMedium),
+                // **Reading size, wrapped** (MQA-13 Q). Previews are server messages
+                // that carry file names; with no floor the word-safe text shrank the
+                // whole preview until one identifier fit (about 11 pt on an iPhone SE,
+                // `1106-81`). An identifier that needs more than a small reduction now
+                // wraps at the size the user chose, and four lines are enough to
+                // recognise a conversation.
+                QWordSafeText(
+                  preview,
+                  style: theme.textTheme.bodyMedium,
+                  minScale: 0.85,
+                  maxLines: 4,
+                ),
                 if (stamp != null) ...<Widget>[
                   const SizedBox(height: AppSpacing.xxs),
                   QWordSafeText(
