@@ -189,4 +189,30 @@ void main() {
       expect(find.text('Check the highlighted fields.'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'MQA13-AA after a refused Send, filling a field clears its error at once',
+    (WidgetTester tester) async {
+      await mount(tester, act: 'acknowledgment');
+      await tickQuoteConfirmations(tester);
+      final Finder send = find.widgetWithText(
+        FilledButton,
+        'Send quote to client',
+      );
+      await tester.ensureVisible(send);
+      await tester.pumpAndSettle();
+      await tester.tap(send);
+      await tester.pumpAndSettle();
+      expect(find.text('Enter the eDST amount paid.'), findsOneWidget);
+      expect(find.text('Enter the eDST ATC code.'), findsOneWidget);
+
+      // MQA-13 AA (iOS 1109-25): both lines stayed under filled fields until the next Send.
+      await tester.enterText(find.byKey(amount), '30');
+      await tester.pumpAndSettle();
+      expect(find.text('Enter the eDST amount paid.'), findsNothing);
+      await tester.enterText(find.byKey(atc), 'DS125');
+      await tester.pumpAndSettle();
+      expect(find.text('Enter the eDST ATC code.'), findsNothing);
+    },
+  );
 }

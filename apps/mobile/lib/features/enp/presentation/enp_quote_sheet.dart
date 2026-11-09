@@ -178,6 +178,10 @@ class _QuoteLine {
 
 class _EnpQuoteSheetState extends State<_QuoteForm> {
   final _form = GlobalKey<FormState>();
+
+  /// Off until a Send is refused, then each field re-checks as it is edited (MQA-13 AA):
+  /// errors shown by a refused Send stayed under fields the notary had already filled.
+  AutovalidateMode _autovalidate = AutovalidateMode.disabled;
   final _notes = TextEditingController();
 
   /// Who the client contacts after paying (FLOW-6), optional, sent only with a fee.
@@ -615,6 +619,7 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
         _offersPaymentChannel && _payment.external && externalPayment == null;
     final invalid = _form.currentState!.validateGranularly();
     if (invalid.isNotEmpty) {
+      setState(() => _autovalidate = AutovalidateMode.onUserInteraction);
       // The fields in error can be screens above Send (the eDST amount and ATC code sit
       // under each document), so take the notary to the first one (FLOW-8, 11/3).
       _revealFirst(invalid);
@@ -996,6 +1001,7 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
             constraints: const BoxConstraints(maxWidth: 640),
             child: Form(
               key: _form,
+              autovalidateMode: _autovalidate,
               child: SingleChildScrollView(
                 keyboardDismissBehavior:
                     ScrollViewKeyboardDismissBehavior.onDrag,
