@@ -233,6 +233,9 @@ class _ExternalPaymentRouteState extends ConsumerState<ExternalPaymentRoute>
         _reference.clear();
       });
       _say(l10n.payExtSent);
+      // MQA-13 AB: the Requests row reads the proof's state, so the list is asked again
+      // now; it kept "Open it to accept or decline" until pulled to refresh.
+      unawaited(ref.read(documentListControllerProvider.notifier).refresh());
     } on Object catch (error) {
       if (!mounted) return;
       final DateTime? at = _expiresAt;

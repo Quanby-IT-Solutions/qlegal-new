@@ -13,6 +13,10 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/documents/data/document_picker.dart';
+import 'package:mobile/features/documents/data/http_document_source.dart'
+    as list_source;
+import 'package:mobile/features/documents/domain/document_summary.dart';
+import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
 import 'package:mobile/features/documents/domain/document_source.dart';
 import 'package:mobile/features/ops/domain/operational_state.dart';
 import 'package:mobile/features/ops/presentation/screens/operational_gate.dart';
@@ -236,6 +240,7 @@ void main() {
             externalProofLibraryPickerProvider.overrideWithValue(
               () async => libraryChoice ?? const DocumentChoiceCancelled(),
             ),
+            documentSourceProvider.overrideWithValue(fakes.documents),
           ],
           child: MaterialApp(
             theme: AppTheme.light(),
@@ -428,6 +433,34 @@ void main() {
       expect(find.text(l10n.payExtSubmittedTitle), findsOneWidget);
       expect(find.text(l10n.payExtSubmittedBody('REF-77')), findsOneWidget);
       expect(find.byKey(const Key('external-payment-submit')), findsNothing);
+    });
+
+    testWidgets('MQA13-AB a sent proof asks the Requests list again', (
+      WidgetTester tester,
+    ) async {
+      final _Fakes fakes = await pump(
+        tester,
+        status: payment(external: external()),
+        choice: good,
+        afterSubmit: payment(
+          external: external(proofStatus: 'submitted', referenceNo: 'REF-1'),
+        ),
+      );
+      await tester.enterText(
+        find.byKey(const Key('external-payment-reference')),
+        'REF-1',
+      );
+      await tapVisible(tester, const Key('external-payment-choose-file'));
+      await tester.pumpAndSettle();
+      expect(fakes.documents.fetches, 0);
+
+      await tester.tap(find.byKey(const Key('external-payment-submit')));
+      fakes.payment.uploadGate.complete();
+      fakes.payment.submitGate.complete();
+      await tester.pumpAndSettle();
+
+      expect(fakes.payment.calls.last, startsWith('submit:'));
+      expect(fakes.documents.fetches, 1);
     });
 
     testWidgets('PAYEXT-T18: a receipt screenshot can come straight from the '
@@ -785,6 +818,18 @@ class _Fakes {
   final _FakeRequestClient request;
   final _FakePaymentClient payment;
   final _FakePicker picker;
+  final _CountingSource documents = _CountingSource();
+}
+
+/// The Requests list's source, counting how often it is asked (MQA-13 AB).
+class _CountingSource implements list_source.DocumentSource {
+  int fetches = 0;
+
+  @override
+  Future<DocumentList> fetch() async {
+    fetches++;
+    return const DocumentList(documents: <DocumentSummary>[]);
+  }
 }
 
 class _FakeRequestClient extends UnavailableRequestClient {
