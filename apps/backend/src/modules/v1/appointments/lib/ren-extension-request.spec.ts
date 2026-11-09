@@ -148,22 +148,28 @@ describe("evaluateEnpFaultExtension", () => {
 		if (!decision.ok) expect(decision.code).toBe("extension_already_open")
 	})
 
-	it("keeps today's offer window for this immediate grant", () => {
-		const closed = evaluateEnpFaultExtension(
-			faultInput({
-				meetingEndsAtMs: now - REN_MEETING_EXTENSION_DECISION_MS - 1,
-			})
-		)
-		expect(closed.ok).toBe(false)
-		if (!closed.ok) expect(closed.code).toBe("offer_closed")
+	it("keeps the offer open after the cron auto-end grace has passed", () => {
+		expect(
+			evaluateEnpFaultExtension(
+				faultInput({
+					meetingEndsAtMs: now - REN_MEETING_EXTENSION_DECISION_MS - 1,
+				})
+			).ok
+		).toBe(true)
 	})
 
-	it("still allows the grant inside the existing two-minute window", () => {
+	it("still allows the grant while time remains on the block", () => {
 		expect(
 			evaluateEnpFaultExtension(
 				faultInput({ meetingEndsAtMs: now - REN_MEETING_EXTENSION_DECISION_MS + 1_000 })
 			).ok
 		).toBe(true)
+	})
+
+	it("refuses when the meeting has no end time set", () => {
+		const closed = evaluateEnpFaultExtension(faultInput({ meetingEndsAtMs: null }))
+		expect(closed.ok).toBe(false)
+		if (!closed.ok) expect(closed.code).toBe("offer_closed")
 	})
 })
 
@@ -244,6 +250,12 @@ describe("unfinished document Extend or End", () => {
 		expect(offerUnfinishedDocumentExtendOrEnd({ ...open, isConsultation: true })).toBe(false)
 	})
 
+	it("does not re-offer Extend once payment wait is already open", () => {
+		expect(
+			offerUnfinishedDocumentExtendOrEnd({ ...open, extensionPaymentWaitOpen: true })
+		).toBe(false)
+	})
+
 	it("waits for client payment on a positive quote and grants a free quote immediately", () => {
 		expect(planTimerZeroExtend(50)).toEqual({
 			ok: true,
@@ -261,7 +273,7 @@ describe("unfinished document Extend or End", () => {
 		})
 	})
 
-	it("keeps an unanswered client request out of the automatic end and the join cutoff", () => {
+	it("keeps an unanswered client request out of the automatic end; join stays open past booked time", () => {
 		expect(
 			holdsSessionForEnpDecision({
 				extensionPaymentWait: false,
@@ -292,21 +304,14 @@ describe("unfinished document Extend or End", () => {
 		)
 
 		const sessions = readFileSync(join(__dirname, "../../sessions/sessions.service.ts"), "utf8")
-		const joinGate = sessions.slice(
-			sessions.indexOf("A pending ₱50 request keeps the room joinable"),
-			sessions.indexOf("let token: string")
-		)
-		expect(joinGate).toContain("holdsSessionForEnpDecision")
-		expect(joinGate).toContain("REN_MEETING_EXTENSION_DECISION_MS")
-		expect(joinGate).toContain("meetingExtensionRequests")
 		const mint = sessions.slice(
 			sessions.indexOf("private async mintJoinPayload"),
-			sessions.indexOf("let token: string")
+			sessions.indexOf("private buildGuestMeetingUrl")
 		)
-		expect(mint.indexOf("assertCanMintLiveKitToken")).toBeGreaterThan(-1)
-		expect(mint.indexOf("assertCanMintLiveKitToken")).toBeLessThan(
-			mint.indexOf("holdsSessionForEnpDecision")
-		)
+		expect(mint).toContain("assertCanMintLiveKitToken")
+		expect(mint).not.toContain("holdsSessionForEnpDecision")
+		expect(mint).not.toContain("REN_MEETING_EXTENSION_DECISION_MS")
+		expect(mint).not.toContain("booked time is up")
 	})
 })
 

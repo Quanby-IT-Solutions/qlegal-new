@@ -63,9 +63,9 @@ export function QuoteSigningModeField({
 		<div className="space-y-2">
 			<p className="text-sm font-medium">{CLIENT_SIGNING_STATUS_HEADING}</p>
 			{unsignedOnly ? (
-				<JuratUnsignedReminder title="This document must be unsigned">
-					The selected document type is a jurat. It cannot be pre-signed. The principal signs it in
-					front of the notary during the session.
+				<JuratUnsignedReminder title="Jurat must be unsigned">
+					Jurat cannot be pre-signed. The principal signs it in front of the notary during the
+					session.
 				</JuratUnsignedReminder>
 			) : null}
 			<div className={cn("grid gap-2", liveOnly ? "grid-cols-1" : "sm:grid-cols-2")}>

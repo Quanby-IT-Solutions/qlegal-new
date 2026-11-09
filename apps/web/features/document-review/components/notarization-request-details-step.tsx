@@ -2,7 +2,7 @@
 
 import * as React from "react"
 
-import { documentTypeRequiresUnsigned, PH_DOCUMENT_TYPE_OTHER_MAX_LENGTH } from "@repo/contracts"
+import { notarialActRequiresUnsigned, PH_DOCUMENT_TYPE_OTHER_MAX_LENGTH } from "@repo/contracts"
 
 import { DocumentInstrumentSelect } from "@/core/components/document-instrument-select"
 import { Button } from "@/core/components/ui/button"
@@ -27,7 +27,6 @@ import {
 	NOTARIZATION_DOCUMENT_TYPE_OTHER_VALUE,
 	notarizationDocumentDetailsFieldErrors,
 	notarizationDocumentTypeOptionsFor,
-	notarizationDocumentTypeUnsignedInput,
 	validateNotarizationAppointment,
 	type NotarizationDocumentDetails,
 } from "../lib/notarization-request-details"
@@ -85,7 +84,7 @@ export function NotarizationDocumentInfoFields({
 	enpName?: string | null
 }) {
 	const fieldErrors = notarizationDocumentDetailsFieldErrors(value)
-	const mustBeUnsigned = documentTypeRequiresUnsigned(notarizationDocumentTypeUnsignedInput(value))
+	const mustBeUnsigned = notarialActRequiresUnsigned(value.notarizationType)
 	const started =
 		value.purposeOfNotarization.trim().length > 0 || value.documentTypeSelection.length > 0
 	const showFieldErrors = showErrors || started

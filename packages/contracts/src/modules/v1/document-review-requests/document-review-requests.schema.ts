@@ -34,7 +34,7 @@ import {
 	refineQuotePaymentChannel,
 } from "../shared/external-payment.schema.js"
 import {
-	documentTypeRequiresUnsigned,
+	notarialActRequiresUnsigned,
 	PH_DOCUMENT_TYPE_OTHER_MAX_LENGTH,
 	PhNotarialDocumentTypeEnum,
 	refinePhDocumentTypeSelection,
@@ -1296,11 +1296,9 @@ export const CreateDocumentReviewRequestSchema = z
 			}
 		}
 		value.documents.forEach((doc, index) => {
-			const requiresUnsigned = documentTypeRequiresUnsigned({
-				phDocumentType: doc.phDocumentType ?? value.phDocumentType,
-				documentType: doc.documentType ?? value.documentType,
-				documentTypeOther: doc.documentTypeOther ?? value.documentTypeOther,
-			})
+			const requiresUnsigned = notarialActRequiresUnsigned(
+				doc.notarizationType ?? value.notarizationType
+			)
 			if (!requiresUnsigned) return
 			const details = doc.signingDetails ?? value.documentSigningDetails
 			const preSigned =
@@ -1310,7 +1308,7 @@ export const CreateDocumentReviewRequestSchema = z
 			ctx.addIssue({
 				code: "custom",
 				path: ["documents", index, "signingDetails"],
-				message: "This document type must be unsigned. The principal signs it during the session.",
+				message: "Jurat must be unsigned. The principal signs it during the session.",
 			})
 		})
 		const requireWitnessEmail =
@@ -1456,13 +1454,12 @@ function refineSendDocumentReviewQuote(
 		}
 		if (
 			lineItem.signingMode === "pre_signed" &&
-			(lineItem.notarizationType === "jurat" ||
-				documentTypeRequiresUnsigned({ documentType: lineItem.documentType }))
+			notarialActRequiresUnsigned(lineItem.notarizationType)
 		) {
 			ctx.addIssue({
 				code: "custom",
 				path: ["lineItems", index, "signingMode"],
-				message: "This document type must be unsigned. The principal signs it during the session.",
+				message: "Jurat must be unsigned. The principal signs it during the session.",
 			})
 		}
 	})

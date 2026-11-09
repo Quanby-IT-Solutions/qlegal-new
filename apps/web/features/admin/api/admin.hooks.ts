@@ -25,6 +25,8 @@ import type {
 	AdminDoconchainTransferCreditsResult,
 	AdminEnpPartnerApplication,
 	AdminFirmClientInvite,
+	AdminGrantQreditsToEnpInput,
+	AdminGrantQreditsToEnpResult,
 	AdminIdentityAudit,
 	AdminIntegrationApiKey,
 	AdminListChatbotConversationsInput,
@@ -411,6 +413,25 @@ export function useSetUserAccountTierMutation() {
 				queryClient.invalidateQueries({ queryKey: api.admin.listUsers.key() }),
 				queryClient.invalidateQueries({ queryKey: api.appointment.searchDirectory.key() }),
 			])
+		},
+	})
+}
+
+export function useGrantQreditsToEnpMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminGrantQreditsToEnpInput) =>
+			(
+				orpcClient as {
+					admin: {
+						grantQreditsToEnp: (
+							input: AdminGrantQreditsToEnpInput
+						) => Promise<AdminGrantQreditsToEnpResult>
+					}
+				}
+			).admin.grantQreditsToEnp(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listUsers.key() })
 		},
 	})
 }

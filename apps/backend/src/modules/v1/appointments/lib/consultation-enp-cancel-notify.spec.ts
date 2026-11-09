@@ -16,10 +16,11 @@ describe("notifyConsultationCancelledByEnp", () => {
 		expect(body).toContain("if (!args.clientUserId || args.clientUserId === args.enpUserId) return")
 	})
 
-	it("sends a QChat DM that names the cancel and reason", () => {
+	it("sends a QChat DM that names the cancel, reason, and payment policy", () => {
 		expect(body).toMatch(/Consultation cancelled/)
 		expect(body).toMatch(/cancelled this consultation booking/)
 		expect(body).toMatch(/Reason: \$\{args\.reason\}/)
+		expect(body).toMatch(/Paid consultation fees are not refundable/)
 		expect(body).toMatch(/sendDirectTextMessage\(\{/)
 		expect(body).toMatch(/senderUserId: args\.enpUserId/)
 		expect(body).toMatch(/recipientUserId: args\.clientUserId/)

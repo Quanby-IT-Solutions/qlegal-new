@@ -17,7 +17,7 @@ import {
 	DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS,
 	documentReviewQuoteSendExpiresAt,
 	DocumentSigningDetailsSchema,
-	documentTypeRequiresUnsigned,
+	notarialActRequiresUnsigned,
 	EDST_REQUIRED_FOR_ACT_MESSAGE,
 	FEE_REMARKS_REQUIRED_MESSAGE,
 	formatQuotePaymentWindow,
@@ -157,6 +157,7 @@ import { MessagesService } from "../messages/messages.service"
 import { isEnpApproveLimitEnabled } from "../platform-modules/lib/enp-approve-limit-module"
 import { assertNotarizeModuleEnabled } from "../platform-modules/lib/notarize-module"
 import { assertPaymentsModuleEnabled } from "../platform-modules/lib/payments-module"
+import { healCancelledMeetingReviews } from "../quicksign/lib/cancel-meeting-review-requests"
 import { pruneOrphanAppointmentDocumentLinks } from "../quicksign/lib/prune-orphan-appointment-document-links"
 import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
 import { QuicksignService } from "../quicksign/quicksign.service"
@@ -543,6 +544,44 @@ export class DocumentReviewRequestsService {
 		return true
 	}
 
+	/**
+	 * Close approved meeting-path reviews whose linked appointment is already
+	 * cancelled/declined (left behind before finalizeCancellation cancelled REN cards).
+	 * Reloads healed rows so list/get return Cancelled instead of Scheduled.
+	 */
+	private async healOrphanedCancelledMeetingReviews(
+		rows: (typeof documentReviewRequests.$inferSelect)[]
+	): Promise<(typeof documentReviewRequests.$inferSelect)[]> {
+		const candidates = rows.filter(
+			row => row.status === "approved" && row.approvedPath === "meeting"
+		)
+		if (!candidates.length) return rows
+
+		const healed = await healCancelledMeetingReviews({
+			reviewIds: candidates.map(row => row.id),
+		})
+		if (!healed.length) return rows
+
+		const healedIds = new Set(healed.map(row => row.id))
+		for (const review of healed) {
+			const payload = { reviewRequestId: review.id, status: "cancelled" as const }
+			this.events.emitToUser(review.clientUserId, "document-review:updated", payload)
+			if (review.enpUserId && review.enpUserId !== review.clientUserId) {
+				this.events.emitToUser(review.enpUserId, "document-review:updated", payload)
+			}
+			if (review.enpUserId) {
+				this.notifySecretaryUsersForEnp(review.enpUserId, "document-review:updated", payload)
+			}
+		}
+
+		const refreshed = await db
+			.select()
+			.from(documentReviewRequests)
+			.where(inArray(documentReviewRequests.id, [...healedIds]))
+		const byId = new Map(refreshed.map(row => [row.id, row]))
+		return rows.map(row => byId.get(row.id) ?? row)
+	}
+
 	private enqueueCalendarSync(
 		appointmentId: string,
 		operation: "upsert" | "delete" = "upsert"
@@ -902,7 +941,8 @@ export class DocumentReviewRequestsService {
 		}
 
 		const visibleRows = await this.promoteLegacyPendingClientAcceptances(candidateRows)
-		const shaped = await this.shapeMany(visibleRows, { viewerUserId: ctx.userId })
+		const healedRows = await this.healOrphanedCancelledMeetingReviews(visibleRows)
+		const shaped = await this.shapeMany(healedRows, { viewerUserId: ctx.userId })
 		if (!canBrowseOpenPool) return shaped
 
 		const viewerApprovals = await this.loadAlreadyApprovedReviewIds(ctx.userId)
@@ -960,7 +1000,8 @@ export class DocumentReviewRequestsService {
 		await this.assertAccessOrOpenPool(ctx, row)
 		const relinked = await this.relinkAcceptedReassignment(row)
 		const [current] = await this.promoteLegacyPendingClientAcceptances([relinked])
-		return (await this.shapeMany([current ?? relinked], { viewerUserId: ctx.userId }))[0]!
+		const [healed] = await this.healOrphanedCancelledMeetingReviews([current ?? relinked])
+		return (await this.shapeMany([healed ?? current ?? relinked], { viewerUserId: ctx.userId }))[0]!
 	}
 
 	/**
@@ -5787,10 +5828,7 @@ export class DocumentReviewRequestsService {
 	private resolveReplacementSigning(
 		target: {
 			clientSigningDetails: unknown
-			phDocumentType?: string | null
-			documentType?: string | null
-			documentTypeOther?: string | null
-			clientDocumentType?: string | null
+			notarizationType?: string | null
 		},
 		statuses: ReplacementSignerStatus[] | undefined
 	): DocumentSigningDetails | null {
@@ -5798,11 +5836,7 @@ export class DocumentReviewRequestsService {
 			(target.clientSigningDetails as DocumentSigningDetails | null) ?? null,
 			statuses ?? [],
 			{
-				requireUnsigned: documentTypeRequiresUnsigned({
-					phDocumentType: target.phDocumentType,
-					documentType: target.clientDocumentType ?? target.documentType,
-					documentTypeOther: target.documentTypeOther,
-				}),
+				requireUnsigned: notarialActRequiresUnsigned(target.notarizationType),
 			}
 		)
 		if (!result.ok) throw new ORPCError("BAD_REQUEST", { message: result.message })

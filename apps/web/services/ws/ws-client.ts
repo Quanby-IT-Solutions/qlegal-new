@@ -150,6 +150,12 @@ export type QlegalServerToClientEvents = {
 		pausedAt?: string | null
 		pausedByUserId?: string | null
 	}) => void
+	/** Live session: ENP ended (or system closed) the meeting — all participants should leave */
+	"session:ended": (payload: {
+		sessionRoomId: string
+		appointmentId: string
+		status: "ended" | string
+	}) => void
 	/** LiveKit session room: ENB principal e-sign phase updated */
 	"session:enb-signing": (payload: MeetingEnbSigningWsEvent) => void
 	/** Live session: document signing order or signer status changed */
@@ -386,6 +392,7 @@ function attachBufferedEventForwarders(instance: Socket): void {
 	forward("session:recording-notice")
 	forward("session:meeting-paused")
 	forward("session:meeting-resumed")
+	forward("session:ended")
 	forward("session:enb-signing")
 	forward("session:meeting-signing-updated")
 	forward("session:meeting-time-block")

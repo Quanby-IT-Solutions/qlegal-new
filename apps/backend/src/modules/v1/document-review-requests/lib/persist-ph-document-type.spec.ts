@@ -120,18 +120,18 @@ describe("persistedPhDocumentTypeFields shared catalog (QUA-304)", () => {
 		expect(
 			persistedPhDocumentTypeFields({
 				phDocumentType: "affidavit",
-				documentType: "Affidavit of Loss",
+				documentType: "Affidavits",
 			})
 		).toEqual({
 			phDocumentType: "affidavit",
 			documentTypeOther: null,
-			documentType: "Affidavit of Loss",
+			documentType: "Affidavits",
 		})
 	})
 
 	it("falls back to the category label for a mismatched name", () => {
 		expect(
-			persistedPhDocumentTypeFields({ phDocumentType: "deed", documentType: "Affidavit of Loss" })
+			persistedPhDocumentTypeFields({ phDocumentType: "deed", documentType: "Affidavits" })
 				.documentType
 		).toBe("Deed (Sale, Donation, Assignment, Extrajudicial Settlement)")
 	})

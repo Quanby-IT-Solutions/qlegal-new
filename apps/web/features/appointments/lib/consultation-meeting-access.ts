@@ -1,15 +1,15 @@
-/** Consultation REN meetings: mutual upload (ENP + booking client); notarization keeps principal one-shot when empty. */
+/**
+ * In-meeting uploads are consultation-only (ENP + booking client).
+ * Notarization/REN sessions use documents attached at booking — no live uploads.
+ */
 export function canUploadMeetingDocuments(input: {
 	isConsultation: boolean
 	isEnp: boolean
 	isClient: boolean
 	isGuestParticipant: boolean
-	documentCount: number
 }): boolean {
-	if (input.isConsultation) {
-		return input.isEnp || (input.isClient && !input.isGuestParticipant)
-	}
-	return input.isEnp || (input.isClient && !input.isGuestParticipant && input.documentCount === 0)
+	if (!input.isConsultation) return false
+	return input.isEnp || (input.isClient && !input.isGuestParticipant)
 }
 
 /** Consultation: ENP may end anytime (no ENB / complete-notarization gate). */

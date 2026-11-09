@@ -183,12 +183,12 @@ describe("TokensContent payment method", () => {
 		await openBuyDialog()
 
 		await userEvent.click(screen.getByRole("radio", { name: /Bank transfer to Quanby/ }))
-		expect(screen.getByText(/Confirming shows Quanby's bank accounts/)).toBeInTheDocument()
+		expect(screen.getByText(/Confirming shows Quanby's Landbank account/)).toBeInTheDocument()
 
 		await userEvent.click(screen.getByRole("button", { name: /Confirm purchase · ₱1,000/ }))
 
 		expect(createExternalMutate).toHaveBeenCalledWith(1_000, expect.any(Object))
-		expect(await screen.findByText("012748005712")).toBeInTheDocument()
+		expect(await screen.findByText("6272-1130-23")).toBeInTheDocument()
 		expect(screen.getByLabelText("Reference number")).toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Submit proof of payment" })).toBeInTheDocument()
 		expect(autoCheckout).not.toHaveBeenCalledWith(true)

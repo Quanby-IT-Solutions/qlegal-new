@@ -57,29 +57,43 @@ export function createInitialNotarizationRequestDetails(): NotarizationRequestDe
 	}
 }
 
-/** Value used for Other in the client Document Type picker. */
+/** Value used for Others in the client Document Type picker. */
 export const NOTARIZATION_DOCUMENT_TYPE_OTHER_VALUE = "other"
 
-/** Shared catalog options plus Other: the same names the ENP Send quote modal shows. */
+/** Shared catalog options plus Others: the same names the ENP Send quote modal shows. */
 export const NOTARIZATION_DOCUMENT_TYPE_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
 	...SHARED_DOCUMENT_TYPES.map(t => ({ value: t.name, label: t.name })),
-	{ value: NOTARIZATION_DOCUMENT_TYPE_OTHER_VALUE, label: "Other" },
+	{ value: NOTARIZATION_DOCUMENT_TYPE_OTHER_VALUE, label: "Others" },
 ]
 
 /**
- * Options for one picker. A legacy broad category saved before QUA-304 stays
- * visible (with its old label) so the field never blanks out.
+ * Options for one picker. A legacy broad category or a removed catalog name
+ * stays visible (with its old label) so the field never blanks out.
  */
 export function notarizationDocumentTypeOptionsFor(
 	selection: string
 ): ReadonlyArray<{ value: string; label: string }> {
-	const legacy = legacyCategory(selection)
-	if (!legacy || legacy === "other") return NOTARIZATION_DOCUMENT_TYPE_OPTIONS
-	return [
-		...NOTARIZATION_DOCUMENT_TYPE_OPTIONS.slice(0, -1),
-		{ value: legacy, label: PH_NOTARIAL_DOCUMENT_TYPE_LABELS[legacy] },
-		...NOTARIZATION_DOCUMENT_TYPE_OPTIONS.slice(-1),
-	]
+	const trimmed = selection.trim()
+	const legacy = legacyCategory(trimmed)
+	if (legacy && legacy !== "other") {
+		return [
+			...NOTARIZATION_DOCUMENT_TYPE_OPTIONS.slice(0, -1),
+			{ value: legacy, label: PH_NOTARIAL_DOCUMENT_TYPE_LABELS[legacy] },
+			...NOTARIZATION_DOCUMENT_TYPE_OPTIONS.slice(-1),
+		]
+	}
+	if (
+		trimmed &&
+		trimmed !== NOTARIZATION_DOCUMENT_TYPE_OTHER_VALUE &&
+		!NOTARIZATION_DOCUMENT_TYPE_OPTIONS.some(option => option.value === trimmed)
+	) {
+		return [
+			...NOTARIZATION_DOCUMENT_TYPE_OPTIONS.slice(0, -1),
+			{ value: trimmed, label: trimmed },
+			...NOTARIZATION_DOCUMENT_TYPE_OPTIONS.slice(-1),
+		]
+	}
+	return NOTARIZATION_DOCUMENT_TYPE_OPTIONS
 }
 
 function legacyCategory(selection: string): PhNotarialDocumentType | null {
@@ -157,7 +171,7 @@ export function notarizationDocumentDetailsFieldErrors(
 	if (!selection) {
 		errors.documentTypeSelection = "This field is required."
 	} else if (!known) {
-		errors.documentTypeSelection = "Select a document type. Choose Other if yours is not listed."
+		errors.documentTypeSelection = "Select a document type. Choose Others if yours is not listed."
 	} else if (isOther && !value.customDocumentType.trim()) {
 		errors.customDocumentType = "This field is required."
 	} else if (
@@ -363,6 +377,95 @@ function detailsRawEqual(
 		left.notarizationType === right.notarizationType &&
 		left.purposeOfNotarization === right.purposeOfNotarization
 	)
+}
+
+/** True when the card still shows the same blanks as a never-edited details form. */
+export function isUntouchedNotarizationDetails(value: NotarizationDocumentDetails): boolean {
+	return detailsRawEqual(value, createInitialNotarizationDocumentDetails())
+}
+
+/**
+ * Merge first-document eligible fields into a destination while autofill stays on.
+ * Untouched destinations — or ones still mirroring `lastMirroredSource` — get a
+ * full eligible copy so check-then-fill can progress field by field. Other
+ * destinations only receive empty string fields.
+ */
+export function mergeAutofillIntoDestination(
+	source: NotarizationDocumentDetails,
+	dest: NotarizationDocumentDetails,
+	lastMirroredSource?: NotarizationDocumentDetails | null
+): NotarizationDocumentDetails {
+	if (
+		isUntouchedNotarizationDetails(dest) ||
+		(lastMirroredSource != null && detailsRawEqual(dest, lastMirroredSource))
+	) {
+		return copyEligibleNotarizationDetails(source)
+	}
+	const next = copyEligibleNotarizationDetails(dest)
+	let changed = false
+	for (const field of NOTARIZATION_AUTOFILL_FIELDS) {
+		if (field === "notarizationType") continue
+		if (!eligibleFieldIsEmpty(field, dest) || eligibleFieldIsEmpty(field, source)) continue
+		next[field] = source[field]
+		changed = true
+	}
+	return changed ? next : dest
+}
+
+export interface PropagateAutofillDetailsResult {
+	detailsByFile: Record<string, NotarizationDocumentDetails>
+	lastMirroredSource: NotarizationDocumentDetails | null
+}
+
+/**
+ * While autofill is enabled, keep live (unpinned) destinations aligned with the
+ * first document as it is filled. Pinned ids already received a committed one-shot
+ * snapshot and are left alone so later source edits stay independent.
+ */
+export function propagateAutofillDetailsWhileEnabled(input: {
+	autofillEnabled: boolean
+	documents: readonly NotarizationAutofillDocument[]
+	detailsByFile: Record<string, NotarizationDocumentDetails>
+	pinnedIds?: ReadonlySet<string>
+	lastMirroredSource?: NotarizationDocumentDetails | null
+}): PropagateAutofillDetailsResult {
+	const lastMirroredSource = input.lastMirroredSource ?? null
+	if (!input.autofillEnabled || input.documents.length < 2) {
+		return { detailsByFile: input.detailsByFile, lastMirroredSource }
+	}
+	const sourceDocument = input.documents[0]
+	if (!sourceDocument) {
+		return { detailsByFile: input.detailsByFile, lastMirroredSource }
+	}
+	const sourceId = sourceDocument.fileObjectId
+	const source = resolveNotarizationDocumentDetails(input.detailsByFile, sourceId)
+	if (isUntouchedNotarizationDetails(source)) {
+		return { detailsByFile: input.detailsByFile, lastMirroredSource }
+	}
+	const pinnedIds = input.pinnedIds
+	let next: Record<string, NotarizationDocumentDetails> | null = null
+	for (let index = 1; index < input.documents.length; index++) {
+		const document = input.documents[index]
+		if (!document || document.fileObjectId === sourceId) continue
+		const id = document.fileObjectId
+		if (pinnedIds?.has(id)) continue
+		const dest = resolveNotarizationDocumentDetails(input.detailsByFile, id)
+		const merged = mergeAutofillIntoDestination(source, dest, lastMirroredSource)
+		if (detailsRawEqual(merged, dest) && input.detailsByFile[id]) continue
+		if (
+			detailsRawEqual(merged, dest) &&
+			!input.detailsByFile[id] &&
+			isUntouchedNotarizationDetails(merged)
+		) {
+			continue
+		}
+		if (!next) next = { ...input.detailsByFile }
+		next[id] = merged
+	}
+	return {
+		detailsByFile: next ?? input.detailsByFile,
+		lastMirroredSource: copyEligibleNotarizationDetails(source),
+	}
 }
 
 /** One-time copy plan. Returns null when fewer than two documents are present. */

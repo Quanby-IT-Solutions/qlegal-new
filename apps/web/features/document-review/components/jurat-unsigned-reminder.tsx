@@ -20,7 +20,7 @@ export function JuratUnsignedReminder({ title, children }: { title: string; chil
 	)
 }
 
-export const CLIENT_JURAT_UNSIGNED_TITLE = "Your selected document type must be unsigned"
+export const CLIENT_JURAT_UNSIGNED_TITLE = "Jurat must be unsigned"
 
 export const CLIENT_JURAT_UNSIGNED_BODY =
-	"Affidavits, sworn declarations, depositions, court verifications, and license petitions are jurats. Upload this document without a signature. You will sign it during the session. They have to be signed in front of the notary."
+	"A jurat is always signed in front of the notary. Upload this document without a signature — you will sign it during the session. Pre-signed is not available for jurat."

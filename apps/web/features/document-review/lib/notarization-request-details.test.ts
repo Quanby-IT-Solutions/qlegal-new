@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { documentTypeRequiresUnsigned } from "@repo/contracts"
+import { notarialActRequiresUnsigned } from "@repo/contracts"
 
 import {
 	DOCUMENT_INSTRUMENT_OPTIONS,
@@ -16,9 +16,9 @@ import {
 	NOTARIZATION_DOCUMENT_TYPE_OTHER_VALUE,
 	notarizationDocumentDetailsFieldErrors,
 	notarizationDocumentTypeOptionsFor,
-	notarizationDocumentTypeUnsignedInput,
 	noteNewlyAddedUploadIds,
 	planNotarizationDetailsAutofill,
+	propagateAutofillDetailsWhileEnabled,
 	resolveNotarizationDocumentDetails,
 	resolveNotarizationDocumentType,
 	resolvePersistedNotarizationDocumentType,
@@ -132,34 +132,50 @@ describe("shared Document Type catalog (QUA-304)", () => {
 			o => o.value !== NOTARIZATION_DOCUMENT_TYPE_OTHER_VALUE
 		).map(o => o.label)
 		expect(clientNames).toEqual(enpNames)
-		expect(clientNames).toContain("Omnibus Sworn Statement")
+		expect(clientNames).toContain("Affidavits")
+		expect(clientNames).toContain("Powers of Attorney (POAs)")
+		expect(DOCUMENT_INSTRUMENT_OPTIONS.at(-1)?.label).toBe("Others")
+		expect(NOTARIZATION_DOCUMENT_TYPE_OPTIONS.at(-1)?.label).toBe("Others")
 	})
 
 	it("persists a catalog name with its mapped category", () => {
-		const value = { ...complete, documentTypeSelection: "Affidavit of Loss" }
+		const value = { ...complete, documentTypeSelection: "Affidavits" }
 		expect(resolvePersistedNotarizationDocumentType(value)).toEqual({
 			phDocumentType: "affidavit",
-			documentType: "Affidavit of Loss",
+			documentType: "Affidavits",
 		})
 		expect(validateNotarizationDocumentDetails(value).valid).toBe(true)
-		expect(documentTypeRequiresUnsigned(notarizationDocumentTypeUnsignedInput(value))).toBe(true)
+		expect(notarialActRequiresUnsigned(value.notarizationType)).toBe(false)
 	})
 
-	it("does not flag non-jurat catalog names as must-be-unsigned", () => {
-		const value = { ...complete, documentTypeSelection: "Special Power of Attorney" }
-		expect(documentTypeRequiresUnsigned(notarizationDocumentTypeUnsignedInput(value))).toBe(false)
+	it("requires unsigned only when the notarial act is Jurat", () => {
+		expect(
+			notarialActRequiresUnsigned({ ...complete, notarizationType: "jurat" }.notarizationType)
+		).toBe(true)
+		expect(
+			notarialActRequiresUnsigned(
+				{ ...complete, documentTypeSelection: "Powers of Attorney (POAs)" }.notarizationType
+			)
+		).toBe(false)
 	})
 
-	it("keeps a legacy broad category visible and valid", () => {
+	it("keeps a legacy broad category or removed catalog name visible and valid", () => {
 		const value = { ...complete, documentTypeSelection: "certification_sworn_declaration" }
 		expect(notarizationDocumentTypeOptionsFor(value.documentTypeSelection)).toContainEqual(
 			expect.objectContaining({ value: "certification_sworn_declaration" })
 		)
 		expect(validateNotarizationDocumentDetails(value).valid).toBe(true)
-		expect(documentTypeRequiresUnsigned(notarizationDocumentTypeUnsignedInput(value))).toBe(true)
-		expect(notarizationDocumentTypeOptionsFor("Affidavit of Loss")).toBe(
-			NOTARIZATION_DOCUMENT_TYPE_OPTIONS
+		expect(notarialActRequiresUnsigned(value.notarizationType)).toBe(false)
+		expect(notarizationDocumentTypeOptionsFor("Affidavits")).toBe(NOTARIZATION_DOCUMENT_TYPE_OPTIONS)
+		expect(notarizationDocumentTypeOptionsFor("Affidavit of Loss")).toContainEqual(
+			expect.objectContaining({ value: "Affidavit of Loss", label: "Affidavit of Loss" })
 		)
+		expect(
+			validateNotarizationDocumentDetails({
+				...complete,
+				documentTypeSelection: "Affidavit of Loss",
+			}).valid
+		).toBe(true)
 	})
 })
 
@@ -238,7 +254,7 @@ describe("notarization details autofill (QUA-380)", () => {
 
 	it("treats the default acknowledgment as a real nonempty value and skips empty dest fields", () => {
 		const source = autofillDetails({
-			documentTypeSelection: "Affidavit of Loss",
+			documentTypeSelection: "Affidavits",
 			notarizationType: "jurat",
 			purposeOfNotarization: "Court",
 		})
@@ -250,7 +266,7 @@ describe("notarization details autofill (QUA-380)", () => {
 			fromLabel: "Acknowledgment",
 			toLabel: "Jurat",
 		})
-		expect(plan?.nextDetails["doc-2"]?.documentTypeSelection).toBe("Affidavit of Loss")
+		expect(plan?.nextDetails["doc-2"]?.documentTypeSelection).toBe("Affidavits")
 		expect(plan?.nextDetails["doc-2"]?.purposeOfNotarization).toBe("Court")
 	})
 
@@ -277,19 +293,18 @@ describe("notarization details autofill (QUA-380)", () => {
 			"Document type name must be 120 characters or fewer."
 		)
 		expect(
-			documentTypeRequiresUnsigned(
-				notarizationDocumentTypeUnsignedInput(
-					autofillDetails({ documentTypeSelection: "Affidavit of Loss" })
-				)
-			)
-		).toBe(true)
-		expect(
-			documentTypeRequiresUnsigned(
-				notarizationDocumentTypeUnsignedInput(
-					autofillDetails({ documentTypeSelection: "Deed of Absolute Sale" })
-				)
+			notarialActRequiresUnsigned(
+				autofillDetails({ documentTypeSelection: "Affidavits" }).notarizationType
 			)
 		).toBe(false)
+		expect(
+			notarialActRequiresUnsigned(
+				autofillDetails({
+					documentTypeSelection: "Affidavits",
+					notarizationType: "jurat",
+				}).notarizationType
+			)
+		).toBe(true)
 	})
 
 	it("does not reseed an absent first entry or existing ids after remove and reorder", () => {
@@ -373,5 +388,61 @@ describe("notarization details autofill (QUA-380)", () => {
 		expect(changedDest && autofillPlansMatch(preview, changedDest)).toBe(false)
 		expect(reordered && autofillPlansMatch(preview, reordered)).toBe(false)
 		expect(planNotarizationDetailsAutofill(documents.slice(0, 1), {})).toBeNull()
+	})
+
+	it("propagates first-document details onto untouched pages while autofill stays on", () => {
+		const source = autofillDetails({
+			documentTypeSelection: "Affidavits",
+			notarizationType: "jurat",
+			purposeOfNotarization: "Court",
+		})
+		const filled = propagateAutofillDetailsWhileEnabled({
+			autofillEnabled: true,
+			documents: autofillDocs.slice(0, 2),
+			detailsByFile: { "doc-1": source },
+		})
+		expect(filled.detailsByFile["doc-2"]).toEqual(source)
+		expect(filled.detailsByFile["doc-2"]).not.toBe(source)
+		expect(filled.lastMirroredSource).toEqual(source)
+
+		const mirrored = autofillDetails({ purposeOfNotarization: "Bank requirement" })
+		const progressive = propagateAutofillDetailsWhileEnabled({
+			autofillEnabled: true,
+			documents: autofillDocs.slice(0, 2),
+			detailsByFile: {
+				"doc-1": source,
+				"doc-2": mirrored,
+			},
+			lastMirroredSource: mirrored,
+		})
+		expect(progressive.detailsByFile["doc-2"]).toEqual(source)
+
+		const snapshot = autofillDetails({ purposeOfNotarization: "Snapshot" })
+		const afterSourceEdit = propagateAutofillDetailsWhileEnabled({
+			autofillEnabled: true,
+			documents: autofillDocs.slice(0, 2),
+			detailsByFile: {
+				"doc-1": autofillDetails({ purposeOfNotarization: "Latest" }),
+				"doc-2": snapshot,
+			},
+			pinnedIds: new Set(["doc-2"]),
+		})
+		expect(afterSourceEdit.detailsByFile["doc-2"]?.purposeOfNotarization).toBe("Snapshot")
+
+		const partialDest = autofillDetails({ documentTypeSelection: "Affidavits" })
+		const fillsEmptyOnly = propagateAutofillDetailsWhileEnabled({
+			autofillEnabled: true,
+			documents: autofillDocs.slice(0, 2),
+			detailsByFile: {
+				"doc-1": source,
+				"doc-2": partialDest,
+			},
+		})
+		expect(fillsEmptyOnly.detailsByFile["doc-2"]).toEqual({
+			...partialDest,
+			purposeOfNotarization: "Court",
+			customDocumentType: "",
+		})
+		expect(fillsEmptyOnly.detailsByFile["doc-2"]?.notarizationType).toBe("acknowledgment")
 	})
 })

@@ -353,4 +353,74 @@ describe("Send review quote document pages", () => {
 		await user.click(screen.getByRole("button", { name: "Show previous document" }))
 		expect(feeInput()).toHaveValue(810)
 	})
+
+	it("hides Autofill all documents for a single-document quote", () => {
+		openQuote([reviewFile("file_1", "Only.pdf")])
+		expect(
+			screen.queryByRole("checkbox", { name: "Autofill all documents" })
+		).not.toBeInTheDocument()
+	})
+
+	it("autofills later documents from the first document's quote details", async () => {
+		const user = userEvent.setup()
+		openQuote([
+			reviewFile("file_1", "First.pdf", { documentType: "SPA" }),
+			reviewFile("file_2", "Second.pdf", { documentType: "SPA" }),
+		])
+
+		expect(
+			screen.getByRole("checkbox", { name: "Autofill all documents" })
+		).not.toBeChecked()
+
+		// Matching quote fields: apply immediately with no overwrite prompt.
+		await user.click(screen.getByRole("checkbox", { name: "Autofill all documents" }))
+		expect(screen.getByRole("checkbox", { name: "Autofill all documents" })).toBeChecked()
+		expect(
+			screen.queryByRole("heading", { name: "Overwrite document details?" })
+		).not.toBeInTheDocument()
+
+		await user.click(screen.getByRole("checkbox", { name: "Autofill all documents" }))
+		confirmVisibleDocument()
+		fireEvent.change(feeInput(), { target: { value: "777" } })
+		await user.click(screen.getByRole("checkbox", { name: "Autofill all documents" }))
+
+		expect(screen.getByRole("heading", { name: "Overwrite document details?" })).toBeInTheDocument()
+		await user.click(screen.getByRole("button", { name: "Autofill and overwrite" }))
+		expect(screen.getByRole("checkbox", { name: "Autofill all documents" })).toBeChecked()
+
+		await user.click(screen.getByRole("button", { name: "Show next document" }))
+		expect(screen.getByRole("heading", { name: /Document 2 of 2/ })).toHaveTextContent(
+			"Second.pdf"
+		)
+		expect(feeInput()).toHaveValue(777)
+		expect(
+			screen.getByRole("checkbox", { name: "I confirm this is the correct document type." })
+		).toBeChecked()
+		expect(
+			screen.getByRole("checkbox", {
+				name: "I Confirm that I have corrected the Client Signing Status",
+			})
+		).toBeChecked()
+	})
+
+	it("asks before overwriting differing quote details on other documents", async () => {
+		const user = userEvent.setup()
+		openQuote([reviewFile("file_1", "First.pdf"), reviewFile("file_2", "Second.pdf")])
+
+		confirmVisibleDocument()
+		fireEvent.change(feeInput(), { target: { value: "640" } })
+		await user.click(screen.getByRole("button", { name: "Show next document" }))
+		confirmVisibleDocument()
+		fireEvent.change(feeInput(), { target: { value: "275" } })
+		await user.click(screen.getByRole("button", { name: "Show previous document" }))
+
+		await user.click(screen.getByRole("checkbox", { name: "Autofill all documents" }))
+		expect(screen.getByRole("heading", { name: "Overwrite document details?" })).toBeInTheDocument()
+		expect(screen.getByText(/Fee:/)).toBeInTheDocument()
+
+		await user.click(screen.getByRole("button", { name: "Autofill and overwrite" }))
+		expect(screen.getByRole("checkbox", { name: "Autofill all documents" })).toBeChecked()
+		await user.click(screen.getByRole("button", { name: "Show next document" }))
+		expect(feeInput()).toHaveValue(640)
+	})
 })

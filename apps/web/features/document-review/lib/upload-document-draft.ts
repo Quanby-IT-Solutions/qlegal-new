@@ -226,11 +226,10 @@ export function validateUploadDocumentDraft(
 		}
 		if (!signer.signingType) {
 			errors[at("signingType")] = options.requireUnsigned
-				? "This document type must be unsigned. You will sign it during the session."
+				? "Jurat must be unsigned. You will sign it during the session."
 				: "Say whether this document is already signed or will be signed at the session."
 		} else if (options.requireUnsigned && signer.signingType === "pre_signed") {
-			errors[at("signingType")] =
-				"This document type must be unsigned. You will sign it during the session."
+			errors[at("signingType")] = "Jurat must be unsigned. You will sign it during the session."
 		}
 		if (signer.role === "client" && !signerUsesRen(draft, signer) && !signer.capacity) {
 			errors[at("capacity")] = "Choose who this signer is signing for: themselves or someone else."
@@ -336,4 +335,372 @@ export function uploaderAppearanceFromDrafts(drafts: UploadDocumentDraft[]): Par
 		return draft.signers[0]?.method ?? "in_person"
 	})
 	return methods.length > 0 && methods.every(method => method === "remote") ? "remote" : "in_person"
+}
+
+/** Eligible signing/meeting fields copied with Autofill all documents (QUA-380). */
+export const UPLOAD_DRAFT_AUTOFILL_FIELDS = ["partyType", "mode", "signers"] as const
+
+export type UploadDraftAutofillField = (typeof UPLOAD_DRAFT_AUTOFILL_FIELDS)[number]
+
+const UPLOAD_DRAFT_AUTOFILL_LABELS: Record<UploadDraftAutofillField, string> = {
+	partyType: "Who signs this document",
+	mode: "How you'll meet the notary",
+	signers: "Signer details",
+}
+
+export interface UploadDraftAutofillOverwrite {
+	fileObjectId: string
+	documentName: string
+	field: UploadDraftAutofillField
+	label: string
+	fromLabel: string
+	toLabel: string
+}
+
+export interface UploadDraftAutofillDocument {
+	fileObjectId: string
+	displayName: string | null
+}
+
+export interface UploadDraftAutofillPlan {
+	sourceId: string
+	orderedIds: string[]
+	source: UploadDocumentDraft
+	resolvedById: Record<string, UploadDocumentDraft>
+	overwrites: UploadDraftAutofillOverwrite[]
+	nextDrafts: Record<string, UploadDocumentDraft>
+}
+
+function cloneSignerDraft(signer: UploadSignerDraft): UploadSignerDraft {
+	return { ...signer, key: nextSignerKey() }
+}
+
+/**
+ * Fresh draft copy for another document. Uploader identity stays tied to the
+ * account; signing answers and additional signers come from `source`.
+ */
+export function copyEligibleUploadDocumentDraft(
+	source: UploadDocumentDraft,
+	options: {
+		uploader: UploaderIdentity
+		lockedMode?: DocumentNotarizationMode | null
+	}
+): UploadDocumentDraft {
+	const lockedMode = options.lockedMode ?? null
+	const mode = lockedMode ?? source.mode
+	const partyType = source.partyType
+	const sourceSigners =
+		partyType === "individual" ? source.signers.slice(0, 1) : [...source.signers]
+	const signers = sourceSigners.map((signer, index) => {
+		if (index === 0 && signer.isUploader) {
+			const identity = createUploaderSigner(options.uploader)
+			return {
+				...identity,
+				role: signer.role,
+				capacity: signer.capacity,
+				signingType: signer.signingType,
+				signedAt: signer.signedAt,
+				signedLocation: signer.signedLocation,
+				method: mode === "hybrid" ? signer.method : null,
+			}
+		}
+		return {
+			...cloneSignerDraft(signer),
+			method: mode === "hybrid" ? signer.method : null,
+		}
+	})
+	const resolvedMode = partyType === "individual" && mode === "hybrid" ? null : mode
+	return { partyType, mode: resolvedMode, signers }
+}
+
+function signerDraftEqual(left: UploadSignerDraft, right: UploadSignerDraft): boolean {
+	return (
+		left.isUploader === right.isUploader &&
+		left.firstName === right.firstName &&
+		left.middleName === right.middleName &&
+		left.lastName === right.lastName &&
+		left.suffix === right.suffix &&
+		left.email === right.email &&
+		left.role === right.role &&
+		left.capacity === right.capacity &&
+		left.signingType === right.signingType &&
+		left.signedAt === right.signedAt &&
+		left.signedLocation === right.signedLocation &&
+		left.method === right.method
+	)
+}
+
+export function uploadDraftsRawEqual(left: UploadDocumentDraft, right: UploadDocumentDraft): boolean {
+	if (left.partyType !== right.partyType || left.mode !== right.mode) return false
+	if (left.signers.length !== right.signers.length) return false
+	return left.signers.every((signer, index) => {
+		const other = right.signers[index]
+		return other != null && signerDraftEqual(signer, other)
+	})
+}
+
+export function isUntouchedUploadDocumentDraft(
+	draft: UploadDocumentDraft,
+	uploader: UploaderIdentity,
+	lockedMode?: DocumentNotarizationMode | null
+): boolean {
+	return uploadDraftsRawEqual(draft, createUploadDocumentDraft(uploader, lockedMode))
+}
+
+function partyTypeLabel(value: UploadPartyType | null): string {
+	if (value === "individual") return "Only me (single party)"
+	if (value === "multiple") return "Me and others (multiple parties)"
+	return ""
+}
+
+function modeLabel(value: DocumentNotarizationMode | null): string {
+	if (value === "remote") return "Online (REN)"
+	if (value === "in_person") return "In person (IEN)"
+	if (value === "hybrid") return "Hybrid"
+	return ""
+}
+
+function signersSummary(draft: UploadDocumentDraft): string {
+	if (!draft.partyType) return ""
+	const signers = draft.partyType === "individual" ? draft.signers.slice(0, 1) : draft.signers
+	const parts = signers.map((signer, index) => {
+		const who = signer.isUploader
+			? "You"
+			: [signer.firstName, signer.lastName].map(part => part.trim()).filter(Boolean).join(" ") ||
+				`Signer ${index + 1}`
+		const status =
+			signer.signingType === "pre_signed"
+				? "pre-signed"
+				: signer.signingType === "to_sign"
+					? "for signature"
+					: "signing unset"
+		return `${who} (${status})`
+	})
+	return parts.join(", ")
+}
+
+function displayDraftAutofillValue(
+	field: UploadDraftAutofillField,
+	draft: UploadDocumentDraft
+): string {
+	if (field === "partyType") return partyTypeLabel(draft.partyType)
+	if (field === "mode") return modeLabel(draft.mode)
+	return signersSummary(draft)
+}
+
+function draftFieldIsEmpty(field: UploadDraftAutofillField, draft: UploadDocumentDraft): boolean {
+	if (field === "partyType") return draft.partyType == null
+	if (field === "mode") return draft.mode == null
+	if (!draft.partyType) return true
+	return draft.signers.every(signer => signer.signingType == null)
+}
+
+function draftFieldDiffers(
+	field: UploadDraftAutofillField,
+	source: UploadDocumentDraft,
+	dest: UploadDocumentDraft
+): boolean {
+	if (field === "partyType") return source.partyType !== dest.partyType
+	if (field === "mode") return source.mode !== dest.mode
+	const left = source.partyType === "individual" ? source.signers.slice(0, 1) : source.signers
+	const right = dest.partyType === "individual" ? dest.signers.slice(0, 1) : dest.signers
+	if (left.length !== right.length) return true
+	return left.some((signer, index) => {
+		const other = right[index]
+		return other == null || !signerDraftEqual(signer, other)
+	})
+}
+
+export function resolveUploadDocumentDraft(
+	draftsByFile: Record<string, UploadDocumentDraft>,
+	fileObjectId: string,
+	uploader: UploaderIdentity,
+	lockedMode?: DocumentNotarizationMode | null
+): UploadDocumentDraft {
+	return draftsByFile[fileObjectId] ?? createUploadDocumentDraft(uploader, lockedMode)
+}
+
+/** Merge live autofill into a destination draft (mirrors notarization propagate rules). */
+export function mergeAutofillIntoUploadDraft(
+	source: UploadDocumentDraft,
+	dest: UploadDocumentDraft,
+	options: {
+		uploader: UploaderIdentity
+		lockedMode?: DocumentNotarizationMode | null
+		lastMirroredSource?: UploadDocumentDraft | null
+	}
+): UploadDocumentDraft {
+	const lockedMode = options.lockedMode ?? null
+	if (
+		isUntouchedUploadDocumentDraft(dest, options.uploader, lockedMode) ||
+		(options.lastMirroredSource != null &&
+			uploadDraftsRawEqual(dest, options.lastMirroredSource))
+	) {
+		return copyEligibleUploadDocumentDraft(source, {
+			uploader: options.uploader,
+			lockedMode,
+		})
+	}
+	if (!draftFieldIsEmpty("partyType", dest) || !draftFieldIsEmpty("mode", dest)) {
+		return dest
+	}
+	if (!draftFieldIsEmpty("signers", dest)) return dest
+	return copyEligibleUploadDocumentDraft(source, {
+		uploader: options.uploader,
+		lockedMode,
+	})
+}
+
+export function seedNewlyAddedUploadDrafts(input: {
+	autofillEnabled: boolean
+	sourceId: string
+	source: UploadDocumentDraft
+	addedIds: readonly string[]
+	draftsByFile: Record<string, UploadDocumentDraft>
+	uploader: UploaderIdentity
+	lockedMode?: DocumentNotarizationMode | null
+}): Record<string, UploadDocumentDraft> {
+	if (!input.autofillEnabled || input.addedIds.length === 0) return input.draftsByFile
+	let next: Record<string, UploadDocumentDraft> | null = null
+	for (const id of input.addedIds) {
+		if (id === input.sourceId) continue
+		if (!next) next = { ...input.draftsByFile }
+		next[id] = copyEligibleUploadDocumentDraft(input.source, {
+			uploader: input.uploader,
+			lockedMode: input.lockedMode,
+		})
+	}
+	return next ?? input.draftsByFile
+}
+
+export interface PropagateUploadDraftAutofillResult {
+	draftsByFile: Record<string, UploadDocumentDraft>
+	lastMirroredSource: UploadDocumentDraft | null
+}
+
+export function propagateUploadDraftAutofillWhileEnabled(input: {
+	autofillEnabled: boolean
+	documents: readonly UploadDraftAutofillDocument[]
+	draftsByFile: Record<string, UploadDocumentDraft>
+	uploader: UploaderIdentity
+	lockedMode?: DocumentNotarizationMode | null
+	pinnedIds?: ReadonlySet<string>
+	lastMirroredSource?: UploadDocumentDraft | null
+}): PropagateUploadDraftAutofillResult {
+	const lastMirroredSource = input.lastMirroredSource ?? null
+	if (!input.autofillEnabled || input.documents.length < 2) {
+		return { draftsByFile: input.draftsByFile, lastMirroredSource }
+	}
+	const sourceDocument = input.documents[0]
+	if (!sourceDocument) {
+		return { draftsByFile: input.draftsByFile, lastMirroredSource }
+	}
+	const sourceId = sourceDocument.fileObjectId
+	const lockedMode = input.lockedMode ?? null
+	const source = resolveUploadDocumentDraft(
+		input.draftsByFile,
+		sourceId,
+		input.uploader,
+		lockedMode
+	)
+	if (isUntouchedUploadDocumentDraft(source, input.uploader, lockedMode)) {
+		return { draftsByFile: input.draftsByFile, lastMirroredSource }
+	}
+	let next: Record<string, UploadDocumentDraft> | null = null
+	for (let index = 1; index < input.documents.length; index++) {
+		const document = input.documents[index]
+		if (!document || document.fileObjectId === sourceId) continue
+		const id = document.fileObjectId
+		if (input.pinnedIds?.has(id)) continue
+		const dest = resolveUploadDocumentDraft(input.draftsByFile, id, input.uploader, lockedMode)
+		const merged = mergeAutofillIntoUploadDraft(source, dest, {
+			uploader: input.uploader,
+			lockedMode,
+			lastMirroredSource,
+		})
+		if (uploadDraftsRawEqual(merged, dest) && input.draftsByFile[id]) continue
+		if (
+			uploadDraftsRawEqual(merged, dest) &&
+			!input.draftsByFile[id] &&
+			isUntouchedUploadDocumentDraft(merged, input.uploader, lockedMode)
+		) {
+			continue
+		}
+		if (!next) next = { ...input.draftsByFile }
+		next[id] = merged
+	}
+	return {
+		draftsByFile: next ?? input.draftsByFile,
+		lastMirroredSource: copyEligibleUploadDocumentDraft(source, {
+			uploader: input.uploader,
+			lockedMode,
+		}),
+	}
+}
+
+/** One-time draft copy plan. Returns null when fewer than two documents are present. */
+export function planUploadDraftAutofill(
+	documents: readonly UploadDraftAutofillDocument[],
+	draftsByFile: Record<string, UploadDocumentDraft>,
+	options: {
+		uploader: UploaderIdentity
+		lockedMode?: DocumentNotarizationMode | null
+	}
+): UploadDraftAutofillPlan | null {
+	const sourceDocument = documents[0]
+	if (!sourceDocument || documents.length < 2) return null
+	const lockedMode = options.lockedMode ?? null
+	const sourceId = sourceDocument.fileObjectId
+	const source = resolveUploadDocumentDraft(draftsByFile, sourceId, options.uploader, lockedMode)
+	const orderedIds = documents.map(document => document.fileObjectId)
+	const resolvedById: Record<string, UploadDocumentDraft> = { [sourceId]: source }
+	const overwrites: UploadDraftAutofillOverwrite[] = []
+	const nextDrafts = { ...draftsByFile }
+	documents.forEach((document, index) => {
+		if (index === 0 || document.fileObjectId === sourceId) return
+		const resolved = resolveUploadDocumentDraft(
+			draftsByFile,
+			document.fileObjectId,
+			options.uploader,
+			lockedMode
+		)
+		resolvedById[document.fileObjectId] = resolved
+		const documentName = document.displayName?.trim() || `Document ${index + 1}`
+		for (const field of UPLOAD_DRAFT_AUTOFILL_FIELDS) {
+			if (draftFieldIsEmpty(field, resolved) || !draftFieldDiffers(field, source, resolved)) {
+				continue
+			}
+			overwrites.push({
+				fileObjectId: document.fileObjectId,
+				documentName,
+				field,
+				label: UPLOAD_DRAFT_AUTOFILL_LABELS[field],
+				fromLabel: displayDraftAutofillValue(field, resolved),
+				toLabel: displayDraftAutofillValue(field, source),
+			})
+		}
+		nextDrafts[document.fileObjectId] = copyEligibleUploadDocumentDraft(source, {
+			uploader: options.uploader,
+			lockedMode,
+		})
+	})
+	return { sourceId, orderedIds, source, resolvedById, overwrites, nextDrafts }
+}
+
+export function uploadDraftAutofillPlansMatch(
+	preview: UploadDraftAutofillPlan,
+	fresh: UploadDraftAutofillPlan
+): boolean {
+	if (preview.sourceId !== fresh.sourceId) return false
+	if (preview.orderedIds.length !== fresh.orderedIds.length) return false
+	for (let index = 0; index < preview.orderedIds.length; index++) {
+		if (preview.orderedIds[index] !== fresh.orderedIds[index]) return false
+	}
+	if (!uploadDraftsRawEqual(preview.source, fresh.source)) return false
+	for (const id of preview.orderedIds) {
+		const left = preview.resolvedById[id]
+		const right = fresh.resolvedById[id]
+		if (!left || !right || !uploadDraftsRawEqual(left, right)) return false
+	}
+	return true
 }

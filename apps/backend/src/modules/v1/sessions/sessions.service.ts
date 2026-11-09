@@ -8,6 +8,7 @@ import {
 	canAccessRenSessionRecording,
 	DEFAULT_CONSULTATION_DURATION_MINUTES,
 	nonEnpSessionSignerSlots,
+	REN_DEFAULT_DURATION_MINUTES,
 	sessionUsesVideoMeeting,
 	shouldAutoStartRenRoomRecording,
 	signerUsesIenSigningPath,
@@ -32,7 +33,6 @@ import {
 	hypervergeTransactions,
 	livekitParticipantSessions,
 	livenessValidations,
-	meetingExtensionRequests,
 	sessionMessages,
 	sessionRoomGuestInvites,
 	sessionRoomGuests,
@@ -54,13 +54,8 @@ import {
 	authorizeExtensionAction,
 	confirmedExtensionAnnouncement,
 	guestMeetingTimeBlockPayload,
-	holdsSessionForEnpDecision,
 	meetingTimeRecipientIds,
 } from "@/modules/v1/appointments/lib/ren-extension-request"
-import {
-	REN_MEETING_BLOCK_MS,
-	REN_MEETING_EXTENSION_DECISION_MS,
-} from "@/modules/v1/appointments/lib/ren-meeting-extension"
 import { formatIenScheduleLabel } from "@/modules/v1/appointments/lib/reschedule-ien-signer-slots"
 import { isGuestIdentityVerified } from "@/modules/v1/sessions/lib/guest-identity-verified"
 import { computeGuestInviteExpiresAt } from "@/modules/v1/sessions/lib/guest-invite-expiry"
@@ -242,6 +237,13 @@ export class SessionsService {
 			.set({ endedAt: now, recordingFileObjectId, recordingStoppedAt, updatedAt: now })
 			.where(eq(sessionRooms.id, room.id))
 
+		/** Tell every WS client still in the session room (incl. invited guests) to leave. */
+		this.events.emitToSession(room.id, "session:ended", {
+			sessionRoomId: room.id,
+			appointmentId,
+			status: "ended" as const,
+		})
+
 		if (hadActiveEgress) {
 			this.events.emitToSession(room.id, "session:recording-notice", {
 				sessionRoomId: room.id,
@@ -257,6 +259,17 @@ export class SessionsService {
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.warn(`LiveKit usage finalize failed for room ${room.id}: ${msg}`)
+		}
+
+		/**
+		 * Close the LiveKit room so principals/witnesses still connected are force-disconnected.
+		 * Without this, invited guests remain in the call after the ENP ends the session.
+		 */
+		try {
+			await this.livekit.deleteRoom(room.livekitRoomName)
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(`LiveKit deleteRoom failed for ${room.livekitRoomName}: ${msg}`)
 		}
 	}
 
@@ -1461,7 +1474,6 @@ export class SessionsService {
 				appointmentId: sessionRooms.appointmentId,
 				startedAt: sessionRooms.startedAt,
 				meetingEndsAt: sessionRooms.meetingEndsAt,
-				extensionRequestedAt: sessionRooms.extensionRequestedAt,
 				sessionMode: appointments.sessionMode,
 				appointmentPurpose: appointments.appointmentPurpose,
 				durationMinutes: appointments.durationMinutes,
@@ -1519,7 +1531,12 @@ export class SessionsService {
 							? roomMeta.durationMinutes
 							: DEFAULT_CONSULTATION_DURATION_MINUTES
 					) * 60_000
-				: REN_MEETING_BLOCK_MS
+				: Math.max(
+						1,
+						roomMeta.durationMinutes && roomMeta.durationMinutes > 0
+							? roomMeta.durationMinutes
+							: REN_DEFAULT_DURATION_MINUTES
+					) * 60_000
 			const computed = new Date(roomMeta.startedAt.getTime() + firstBlockMs)
 			await db
 				.update(sessionRooms)
@@ -1541,36 +1558,6 @@ export class SessionsService {
 					}`
 				)
 			}
-		}
-
-		// Time is up, and the ENP's window to add another block has passed.
-		// A pending ₱50 request keeps the room joinable until it is paid or the meeting is ended.
-		// An unanswered client extension request does the same until the ENP chooses.
-		const [pendingClientRequest] = await db
-			.select({ id: meetingExtensionRequests.id })
-			.from(meetingExtensionRequests)
-			.where(
-				and(
-					eq(meetingExtensionRequests.appointmentId, roomMeta.appointmentId),
-					eq(meetingExtensionRequests.kind, "client_request"),
-					eq(meetingExtensionRequests.status, "pending")
-				)
-			)
-			.limit(1)
-		const notarized = pendingClientRequest
-			? await this.appointments.sessionDocumentsNotarized(roomMeta.appointmentId)
-			: false
-		if (
-			!holdsSessionForEnpDecision({
-				extensionPaymentWait: Boolean(roomMeta.extensionRequestedAt),
-				unansweredClientRequest: Boolean(pendingClientRequest) && !notarized,
-			}) &&
-			meetingEndsAt &&
-			meetingEndsAt.getTime() + REN_MEETING_EXTENSION_DECISION_MS <= Date.now()
-		) {
-			throw new ORPCError("FORBIDDEN", {
-				message: "This session's booked time is up, so it can no longer be joined.",
-			})
 		}
 
 		let token: string

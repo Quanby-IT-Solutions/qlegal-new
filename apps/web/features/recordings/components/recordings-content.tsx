@@ -242,7 +242,10 @@ export function RecordingsContent() {
 				/>
 			</section>
 
-			<div className="flex flex-col gap-3 border-b lg:flex-row lg:items-center lg:justify-between">
+			<div
+				id="recordings-library"
+				className="flex flex-col gap-3 border-b lg:flex-row lg:items-center lg:justify-between"
+			>
 				<div className="flex gap-6">
 					<TabButton selected={tab === "recordings"} onClick={() => setTab("recordings")}>
 						Recordings
@@ -410,7 +413,7 @@ export function RecordingsContent() {
 						<ExtensionStep
 							n={2}
 							title="Pay via bank transfer"
-							body={`Send ₱${EXTENSION_PRICE_PHP} to Quanby Solutions Inc. (BDO or UnionBank).`}
+							body={`Send ₱${EXTENSION_PRICE_PHP} to Quanby Solutions Inc. (Landbank Rotonda Branch).`}
 						/>
 						<ExtensionStep
 							n={3}
@@ -442,7 +445,11 @@ export function RecordingsContent() {
 						className={cn(buttonVariants({ size: "sm" }), "rounded-lg")}
 						onClick={() => {
 							setTab("recordings")
-							setStatus("expired")
+							setStatus("all")
+							setQuery("")
+							document
+								.getElementById("recordings-library")
+								?.scrollIntoView({ behavior: "smooth", block: "start" })
 						}}
 					>
 						Choose a recording
@@ -638,11 +645,9 @@ function RecordingActions({
 					Download
 				</a>
 			)}
-			{expired || row.access === "expiring" ? (
-				<Button type="button" size="sm" className="rounded-lg" onClick={onExtend}>
-					{pendingExtension ? "Continue extension" : "Extend Access"}
-				</Button>
-			) : null}
+			<Button type="button" size="sm" className="rounded-lg" onClick={onExtend}>
+				{pendingExtension ? "Continue extension" : "Extend Access"}
+			</Button>
 			<DropdownMenu>
 				<DropdownMenuTrigger
 					render={

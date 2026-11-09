@@ -13,8 +13,8 @@ import {
 	defaultEdstCountForNotarialAct,
 	defaultSessionSignerRoles,
 	defaultSessionSignerRolesForSigningMode,
-	documentTypeRequiresUnsigned,
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
+	notarialActRequiresUnsigned,
 	FEE_REMARKS_REQUIRED_MESSAGE,
 	formatRenSessionDurationLabel,
 	hybridSessionSignerMinimumMessage,
@@ -48,7 +48,18 @@ import {
 } from "@repo/contracts"
 
 import { DocumentInstrumentSelect } from "@/core/components/document-instrument-select"
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+} from "@/core/components/ui/alert-dialog"
 import { Button } from "@/core/components/ui/button"
+import { Checkbox } from "@/core/components/ui/checkbox"
 import {
 	Dialog,
 	DialogContent,
@@ -130,6 +141,12 @@ import {
 	resolveConsultationTimeDecision,
 } from "../lib/consultation-schedule"
 import { signingModesAllowedForNotarialAct } from "../lib/notarial-category"
+import {
+	groupQuoteAutofillOverwrites,
+	planQuoteLineAutofill,
+	quoteAutofillPlansMatch,
+	type QuoteLineAutofillPlan,
+} from "../lib/quote-line-autofill"
 import { downloadReviewFile } from "../lib/review-file-actions"
 import { resetReviewerConfirmations } from "../lib/reviewer-confirmation-state"
 import {
@@ -169,16 +186,10 @@ function formatPhpLabel(amount: number): string {
 
 function quoteLineMustStayUnsigned(input: {
 	notarizationType: string
-	documentType: string
+	documentType?: string
 	phDocumentType?: string | null
 }): boolean {
-	return (
-		input.notarizationType === "jurat" ||
-		documentTypeRequiresUnsigned({
-			phDocumentType: input.phDocumentType,
-			documentType: input.documentType,
-		})
-	)
+	return notarialActRequiresUnsigned(input.notarizationType)
 }
 
 function ConfirmationTooltip({
@@ -388,6 +399,10 @@ export function SendReviewQuoteDialog({
 	const [enpRecordingRequested, setEnpRecordingRequested] = React.useState(false)
 	const [lines, setLines] = React.useState<QuoteLineDraft[]>([])
 	const [documentPageIndex, setDocumentPageIndex] = React.useState(0)
+	const [autofillAllDocuments, setAutofillAllDocuments] = React.useState(false)
+	const [autofillPreview, setAutofillPreview] = React.useState<QuoteLineAutofillPlan<QuoteLineDraft> | null>(
+		null
+	)
 	const [quoteFieldError, setQuoteFieldError] = React.useState<QuoteLineFieldIssue | null>(null)
 	const pendingQuoteFocus = React.useRef<
 		| { kind: "heading"; fileObjectId: string }
@@ -500,6 +515,8 @@ export function SendReviewQuoteDialog({
 				setRemoveReason("")
 				setDocumentPageIndex(0)
 				setQuoteFieldError(null)
+				setAutofillAllDocuments(false)
+				setAutofillPreview(null)
 			}
 			return
 		}
@@ -507,11 +524,15 @@ export function SendReviewQuoteDialog({
 		initializedRequestRef.current = request.id
 		setDocumentPageIndex(0)
 		setQuoteFieldError(null)
+		setAutofillAllDocuments(false)
+		setAutofillPreview(null)
 		const clientProposed = request.proposedSlots?.[0]?.trim()
 		const seededAt =
 			clientProposed && !Number.isNaN(Date.parse(clientProposed))
 				? new Date(clientProposed).toISOString()
 				: undefined
+		// One shared clock for all docs so Autofill does not treat fresh drafts as slot overwrites.
+		const defaultScheduledAt = seededAt ?? new Date().toISOString()
 		const isConsultation = (request.appointmentPurpose ?? "notarization") === "consultation"
 		const rates = JSON.parse(actRatesKey) as NotarialActRates
 		const fallbackAct = (request.notarizationType ?? defaultAct) as NotarizationType
@@ -553,7 +574,7 @@ export function SendReviewQuoteDialog({
 								f.expectedSessionSignerCount ?? 2
 							)
 					const signerCount = f.expectedSessionSignerCount ?? derivedRoles.length
-					const scheduledAt = seededAt ?? new Date().toISOString()
+					const scheduledAt = defaultScheduledAt
 					const savedSlots =
 						f.sessionSignerSlots && f.sessionSignerSlots.length === signerCount
 							? f.sessionSignerSlots
@@ -674,6 +695,39 @@ export function SendReviewQuoteDialog({
 				}
 			})
 		)
+		if (autofillPreview) setAutofillPreview(null)
+	}
+
+	function applyAutofillPlan(plan: QuoteLineAutofillPlan<QuoteLineDraft>) {
+		setLines(plan.nextLines)
+		setAutofillAllDocuments(true)
+		setAutofillPreview(null)
+		setQuoteFieldError(null)
+	}
+
+	function requestAutofill(checked: boolean) {
+		if (!checked) {
+			setAutofillAllDocuments(false)
+			setAutofillPreview(null)
+			return
+		}
+		const plan = planQuoteLineAutofill(lines)
+		if (!plan) return
+		if (plan.overwrites.length > 0) {
+			setAutofillPreview(plan)
+			return
+		}
+		applyAutofillPlan(plan)
+	}
+
+	function confirmAutofill() {
+		if (!autofillPreview) return
+		const fresh = planQuoteLineAutofill(lines)
+		if (!fresh || !quoteAutofillPlansMatch(autofillPreview, fresh)) {
+			setAutofillPreview(null)
+			return
+		}
+		applyAutofillPlan(fresh)
 	}
 
 	function handleView(fileObjectId: string, displayName: string | null) {
@@ -1312,6 +1366,35 @@ export function SendReviewQuoteDialog({
 											</p>
 										) : null}
 									</div>
+
+									{!consultationOnlyQuote && lines.length >= 2 ? (
+										<div className="border-border/80 bg-muted/20 flex items-start gap-3 rounded-xl border px-3.5 py-3">
+											<Checkbox
+												checked={autofillAllDocuments}
+												disabled={sendPending}
+												onCheckedChange={value => requestAutofill(value === true)}
+												aria-labelledby="quote-autofill-all-documents-label"
+												aria-describedby="quote-autofill-all-documents-help"
+												className="mt-0.5"
+											/>
+											<div className="min-w-0 space-y-1">
+												<span
+													id="quote-autofill-all-documents-label"
+													className="text-sm leading-none font-medium"
+												>
+													Autofill all documents
+												</span>
+												<p
+													id="quote-autofill-all-documents-help"
+													className="text-muted-foreground text-xs leading-relaxed"
+												>
+													Copies document type, notarial act, fee, eDST, signing status, and
+													signer roles from the first document onto every other document in this
+													quote.
+												</p>
+											</div>
+										</div>
+									) : null}
 
 									{consultationOnlyQuote ? (
 										<div className="bg-muted/20 space-y-4 rounded-lg border p-4">
@@ -2451,6 +2534,42 @@ export function SendReviewQuoteDialog({
 					showClientKyc
 				/>
 			) : null}
+			<AlertDialog
+				open={autofillPreview !== null}
+				onOpenChange={openDialog => {
+					if (!openDialog) setAutofillPreview(null)
+				}}
+			>
+				<AlertDialogContent className="data-[size=default]:max-w-lg data-[size=default]:sm:max-w-lg">
+					<AlertDialogHeader>
+						<AlertDialogTitle>Overwrite document details?</AlertDialogTitle>
+						<AlertDialogDescription>
+							Some documents already have quote details that differ from the first document.
+							Autofill replaces only the fields listed here.
+						</AlertDialogDescription>
+					</AlertDialogHeader>
+					<ul className="max-h-64 space-y-3 overflow-y-auto text-left text-sm">
+						{groupQuoteAutofillOverwrites(autofillPreview?.overwrites ?? []).map(group => (
+							<li key={group.fileObjectId}>
+								<p className="font-medium">{group.documentName}</p>
+								<ul className="text-muted-foreground mt-1 list-disc space-y-1 pl-5">
+									{group.rows.map(row => (
+										<li key={`${row.fileObjectId}-${row.field}`}>
+											{row.label}: {row.fromLabel} → {row.toLabel}
+										</li>
+									))}
+								</ul>
+							</li>
+						))}
+					</ul>
+					<AlertDialogFooter>
+						<AlertDialogCancel type="button">Cancel</AlertDialogCancel>
+						<AlertDialogAction type="button" onClick={confirmAutofill}>
+							Autofill and overwrite
+						</AlertDialogAction>
+					</AlertDialogFooter>
+				</AlertDialogContent>
+			</AlertDialog>
 		</>
 	)
 }

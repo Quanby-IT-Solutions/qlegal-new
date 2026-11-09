@@ -20,10 +20,18 @@ import {
 	notifyNotarizedPdfOpenFailure,
 } from "@/features/appointments/lib/open-notarized-pdf"
 import {
+	PASSWORD_PROTECTED_PDF_PREVIEW_MESSAGE,
+	pdfBlobLooksEncrypted,
+} from "@/features/appointments/lib/pdf-encryption"
+import {
 	inspectPdfPageSize,
 	type PdfPageSizeSummary,
 } from "@/features/appointments/lib/pdf-page-size"
+import { brand } from "@/core/brand/brand"
 import { env } from "@/env"
+
+const PASSWORD_PROTECTED_NOTARIZED_PREVIEW_MESSAGE =
+	`This notarized PDF is password-protected, so the in-app preview cannot show its contents. Use Download PDF and open it with the document password from your ${brand.name} messages.`
 
 export type DocumentPreviewKycImage = {
 	url: string
@@ -248,7 +256,17 @@ export function DocumentPreviewWithKycPanel({
 			: fetchFileBlob(fileObjectId!)
 
 		void load
-			.then(blob => {
+			.then(async blob => {
+				if (await pdfBlobLooksEncrypted(blob)) {
+					if (cancelled) return
+					onPageSizeChange?.(null)
+					setPdfError(
+						notarizedUrl
+							? PASSWORD_PROTECTED_NOTARIZED_PREVIEW_MESSAGE
+							: PASSWORD_PROTECTED_PDF_PREVIEW_MESSAGE
+					)
+					return
+				}
 				void inspectPdfPageSize(blob).then(size => {
 					if (!cancelled) onPageSizeChange?.(size)
 				})

@@ -13,33 +13,51 @@ describe("shared document type catalog (QUA-304)", () => {
 		expect(new Set(SHARED_DOCUMENT_TYPE_NAMES).size).toBe(SHARED_DOCUMENT_TYPE_NAMES.length)
 	})
 
-	it("finds names case-insensitively", () => {
+	it("lists the recommended categories in display order", () => {
+		expect(SHARED_DOCUMENT_TYPE_NAMES).toEqual([
+			"Powers of Attorney (POAs)",
+			"Sworn Statements",
+			"Real Estate Deeds",
+			"Mortgage Documents",
+			"Bid Security",
+			"Lien Releases",
+			"Business Contracts",
+			"Agreements & Waivers",
+			"Life & Annuity Claims",
+			"Consent Forms",
+			"Affidavits",
+			"Lease Agreements",
+			"Loan Documents",
+			"Medical Documents",
+		])
+	})
+
+	it("finds names case-insensitively, including legacy catalog titles", () => {
+		expect(findSharedDocumentType("  affidavits ")?.name).toBe("Affidavits")
 		expect(findSharedDocumentType("  affidavit of loss ")?.name).toBe("Affidavit of Loss")
 		expect(findSharedDocumentType("Contract/Agreement")).toBeNull()
 	})
 
 	it("persists Other-mapped names as free text", () => {
-		expect(persistedFieldsForSharedDocumentType("Copy Request")).toEqual({
+		expect(persistedFieldsForSharedDocumentType("Medical Documents")).toEqual({
 			phDocumentType: "other",
-			documentType: "Copy Request",
-			documentTypeOther: "Copy Request",
+			documentType: "Medical Documents",
+			documentTypeOther: "Medical Documents",
 		})
-		expect(persistedFieldsForSharedDocumentType("Deed of Donation")).toEqual({
+		expect(persistedFieldsForSharedDocumentType("Real Estate Deeds")).toEqual({
 			phDocumentType: "deed",
-			documentType: "Deed of Donation",
+			documentType: "Real Estate Deeds",
 		})
 	})
 
-	it("keeps the jurat must-be-unsigned rule for jurat names", () => {
+	it("does not force unsigned from document names alone (only Jurat act does)", () => {
 		for (const entry of SHARED_DOCUMENT_TYPES) {
-			const unsigned = documentTypeRequiresUnsigned({
-				phDocumentType: entry.phDocumentType,
-				documentType: entry.name,
-			})
-			const jurat =
-				entry.phDocumentType === "affidavit" ||
-				entry.phDocumentType === "certification_sworn_declaration"
-			expect({ name: entry.name, unsigned }).toEqual({ name: entry.name, unsigned: jurat })
+			expect(
+				documentTypeRequiresUnsigned({
+					phDocumentType: entry.phDocumentType,
+					documentType: entry.name,
+				})
+			).toBe(false)
 		}
 	})
 })

@@ -16,9 +16,9 @@ export function EnpQreditsBankTransferCard({ className }: { className?: string }
 			<CardHeader className="space-y-1 pb-3">
 				<CardTitle className="text-base">Recharge Qredits via bank transfer</CardTitle>
 				<CardDescription>
-					You can pay for Qredits by depositing to any of Quanby&apos;s bank accounts below. Start
-					with Buy Qredits and choose Bank transfer, then upload your receipt so Quanby can confirm
-					it and add your Qredits.
+					You can pay for Qredits by depositing to Quanby&apos;s Landbank account below. Start with
+					Buy Qredits and choose Bank transfer, then upload your receipt so Quanby can confirm it and
+					add your Qredits.
 				</CardDescription>
 			</CardHeader>
 			<CardContent>

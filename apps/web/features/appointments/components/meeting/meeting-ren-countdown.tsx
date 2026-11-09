@@ -11,9 +11,6 @@ import { cn } from "@/core/lib/utils"
 /** The warning banner inside the video appears for the last five minutes. */
 const BANNER_FROM_SECONDS = 5 * 60
 
-/** Matches the server window after zero during which the ENP can still add a block. */
-const EXTEND_AFTER_END_MS = 2 * 60_000
-
 export type MeetingTimerVariant = "ren" | "consultation"
 
 type TimeWarning = { atSeconds: number; message: string; tone: "warning" | "error" }
@@ -95,12 +92,10 @@ function useMeetingTimeLeft(meetingEndsAt: string | null | undefined) {
 	}
 }
 
-/** True from meeting start until the short decision window after the clock hits zero. */
+/** True for the whole timed open session, including after the clock hits zero. */
 export function useRenExtendOfferOpen(meetingEndsAt: string | null | undefined): boolean {
-	const { endsAtMs, nowMs } = useMeetingTimeLeft(meetingEndsAt)
-	if (endsAtMs === null) return false
-	const remainingMs = endsAtMs - nowMs
-	return remainingMs >= -EXTEND_AFTER_END_MS
+	const { endsAtMs } = useMeetingTimeLeft(meetingEndsAt)
+	return endsAtMs !== null
 }
 
 export function MeetingRenCountdown({

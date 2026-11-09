@@ -72,13 +72,13 @@ describe("REN extend offer", () => {
 		expect(renMeetingExtensionOfferOpen({ nowMs: endsAt, meetingEndsAtMs: endsAt })).toBe(true)
 	})
 
-	it("stays open for the short decision window after zero", () => {
+	it("stays open after zero, including past the cron auto-end grace", () => {
 		expect(renMeetingExtensionOfferOpen({ nowMs: endsAt + 60_000, meetingEndsAtMs: endsAt })).toBe(
 			true
 		)
 		expect(
 			renMeetingExtensionOfferOpen({ nowMs: endsAt + 2 * 60_000 + 1, meetingEndsAtMs: endsAt })
-		).toBe(false)
+		).toBe(true)
 	})
 
 	it("adds 30 minutes onto the time still left", () => {

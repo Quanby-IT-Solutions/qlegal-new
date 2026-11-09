@@ -75,7 +75,6 @@ import {
 	availableDocumentCategoryShortLabel,
 	availableDocumentChatLabel,
 	availableDocumentTypeLabel,
-	availableDocumentTypesTitle,
 } from "../lib/available-documents-route"
 
 function formatUploadedAt(iso: string): string {
@@ -428,68 +427,92 @@ export function AvailableDocumentsContent() {
 							</TableRow>
 						</TableHeader>
 						<TableBody>
-							{pageRows.map(row => {
+							{pageRows.flatMap(row => {
+								const documents = row.documents
+								const span = documents.length
 								const pending =
 									claimMutation.isPending && claimMutation.variables === row.reviewRequestId
 								const highlighted = highlightedReviewId === row.reviewRequestId
-								const typeTitle = availableDocumentTypesTitle(row.documents)
-								const nameTitle = row.documents.map(document => document.documentName).join(", ")
-								return (
-									<TableRow
-										key={row.reviewRequestId}
-										id={highlighted ? `available-document-${row.reviewRequestId}` : undefined}
-										data-state={highlighted ? "selected" : undefined}
-										className={cn(highlighted && "ring-primary ring-2 ring-inset")}
-									>
-										<TableCell className={textCellClass} title={typeTitle}>
-											<div className="flex flex-col gap-1">
-												{row.documents.map(document => (
-													<span key={document.documentKey}>
-														{withSlashBreaks(availableDocumentTypeLabel(document))}
-													</span>
-												))}
-											</div>
-										</TableCell>
-										<TableCell className={cn(textCellClass, "font-medium")} title={nameTitle}>
-											<div className="flex flex-col gap-1">
-												{row.documents.map(document => (
-													<span key={document.documentKey}>{document.documentName}</span>
-												))}
-											</div>
-										</TableCell>
-										<TableCell className={textCellClass}>
-											{formatUploadedAt(availableDocumentUploadedAt(row))}
-										</TableCell>
-										<TableCell className={textCellClass} title={row.clientName}>
-											{row.clientName}
-										</TableCell>
-										<TableCell className={textCellClass}>
-											<div className="flex flex-wrap items-center gap-2">
-												<span>Open for quotes</span>
-												{row.offersOpenUntil ? (
-													<MarketplaceOfferCountdown
-														offersOpenUntil={row.offersOpenUntil}
-														variant="badge"
-														isEnp
-													/>
-												) : null}
-											</div>
-										</TableCell>
-										<TableCell className={actionCellClass}>
-											<div className="flex justify-end">
-												<AvailableDocumentRowActions
-													row={row}
-													claimPending={pending}
-													reviewPendingKey={reviewPendingKey}
-													nowMs={nowMs}
-													onReview={document => void reviewDocument(row, document)}
-													onQChat={() => openQChat(row)}
-													onClaim={id => void claimRequest(id)}
-												/>
-											</div>
-										</TableCell>
-									</TableRow>
-								)
+								return documents.map((document, index) => {
+									const typeLabel = availableDocumentTypeLabel(document)
+									const isGroupContinuation = span > 1 && index < span - 1
+									return (
+										<TableRow
+											key={`${row.reviewRequestId}:${document.documentKey}`}
+											id={
+												highlighted && index === 0
+													? `available-document-${row.reviewRequestId}`
+													: undefined
+											}
+											data-state={highlighted ? "selected" : undefined}
+											className={cn(
+												highlighted && "ring-primary ring-2 ring-inset",
+												isGroupContinuation && "border-border/40"
+											)}
+										>
+											<TableCell
+												className={cn(textCellClass, "align-top")}
+												title={typeLabel}
+											>
+												{withSlashBreaks(typeLabel)}
+											</TableCell>
+											<TableCell
+												className={cn(textCellClass, "align-top font-medium")}
+												title={document.documentName}
+											>
+												{document.documentName}
+											</TableCell>
+											{index === 0 ? (
+												<>
+													<TableCell
+														className={cn(textCellClass, "align-top")}
+														rowSpan={span}
+													>
+														{formatUploadedAt(availableDocumentUploadedAt(row))}
+													</TableCell>
+													<TableCell
+														className={cn(textCellClass, "align-top")}
+														title={row.clientName}
+														rowSpan={span}
+													>
+														{row.clientName}
+													</TableCell>
+													<TableCell
+														className={cn(textCellClass, "align-top")}
+														rowSpan={span}
+													>
+														<div className="flex flex-wrap items-center gap-2">
+															<span>Open for quotes</span>
+															{row.offersOpenUntil ? (
+																<MarketplaceOfferCountdown
+																	offersOpenUntil={row.offersOpenUntil}
+																	variant="badge"
+																	isEnp
+																/>
+															) : null}
+														</div>
+													</TableCell>
+													<TableCell
+														className={cn(actionCellClass, "align-top")}
+														rowSpan={span}
+													>
+														<div className="flex justify-end">
+															<AvailableDocumentRowActions
+																row={row}
+																claimPending={pending}
+																reviewPendingKey={reviewPendingKey}
+																nowMs={nowMs}
+																onReview={file => void reviewDocument(row, file)}
+																onQChat={() => openQChat(row)}
+																onClaim={id => void claimRequest(id)}
+															/>
+														</div>
+													</TableCell>
+												</>
+											) : null}
+										</TableRow>
+									)
+								})
 							})}
 						</TableBody>
 					</Table>
