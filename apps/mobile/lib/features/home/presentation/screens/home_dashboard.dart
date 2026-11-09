@@ -653,6 +653,7 @@ class _DocumentRow extends StatelessWidget {
                 QStatusBadge(
                   label: status,
                   tone: document.tone,
+                  icon: document.badgeIcon,
                   wordSafe: true,
                 ),
               ],

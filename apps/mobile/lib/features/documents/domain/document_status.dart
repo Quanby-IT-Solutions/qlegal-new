@@ -82,6 +82,10 @@ enum NotarisationStage {
 /// three server vocabularies it is derived from. The server distinguishes `pending` from
 /// `quote_sent` because its own workflow needs to; a user waiting for a notary does not
 /// need two words for waiting.
+/// The chip icon for an in-person booking (MQA-13, iOS `1106-59`): an appointment. The
+/// in-progress tone's rotating arrows read as loading, which MQA-7 moved away from.
+const IconData inPersonBadgeIcon = Icons.event_outlined;
+
 enum PlainStatus {
   /// The file has not cleared scanning yet (FR-DOC-05).
   ///

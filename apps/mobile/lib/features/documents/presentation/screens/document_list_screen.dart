@@ -1266,7 +1266,7 @@ class _DocumentRow extends StatelessWidget {
           QStatusBadge(
             label: label,
             tone: status.tone,
-            icon: status.badgeIcon,
+            icon: isInPerson ? inPersonBadgeIcon : status.badgeIcon,
             wordSafe: true,
           ),
           if (detail != null || date != null) ...<Widget>[

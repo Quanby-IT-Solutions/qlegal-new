@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/features/documents/domain/document_status.dart';
 import 'package:mobile/shared/widgets/q_status_badge.dart';
@@ -92,6 +93,10 @@ class HomeDocument {
   /// the in-progress tone is a label and a colour disagreeing about urgency, which is the
   /// defect this fixes wearing different clothes.
   QStatusTone get tone => plainStatus?.tone ?? status.tone;
+
+  /// The badge's icon, with the same in-person rule as [labelOf] (MQA-13).
+  IconData? get badgeIcon =>
+      _saysInPerson ? inPersonBadgeIcon : plainStatus?.badgeIcon;
 
   /// The plain-language line beneath the status.
   ///
