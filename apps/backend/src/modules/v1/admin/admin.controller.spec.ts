@@ -52,4 +52,12 @@ describe("AdminController tenant role contract", () => {
 			)
 		}
 	})
+
+	it("limits bonus Qredit grants to platform admin roles", () => {
+		const implementIndex = source.indexOf("@Implement(v1.admin.grantQreditsToEnp)")
+		const grantBlock = source.slice(source.lastIndexOf("@Roles", implementIndex), implementIndex)
+
+		expect(grantBlock).toContain('@Roles("admin", "super_admin")')
+		expect(grantBlock).not.toContain("sub_org_admin")
+	})
 })

@@ -1,10 +1,28 @@
 import { describe, expect, it } from "vitest"
 
 import {
+	AdminGrantQreditsToEnpInputSchema,
 	AdminListUsersResultSchema,
 	AdminSubOrgUpdateSchema,
 	AdminUserSchema,
 } from "./admin.schema.js"
+
+describe("AdminGrantQreditsToEnpInputSchema", () => {
+	it("accepts the frontend payload without an optional reason", () => {
+		expect(
+			AdminGrantQreditsToEnpInputSchema.parse({ enpUserId: "enp-1", tokens: 5 })
+		).toMatchObject({ enpUserId: "enp-1", tokens: 5 })
+	})
+
+	it("rejects non-positive or excessive grants", () => {
+		expect(
+			AdminGrantQreditsToEnpInputSchema.safeParse({ enpUserId: "enp-1", tokens: 0 }).success
+		).toBe(false)
+		expect(
+			AdminGrantQreditsToEnpInputSchema.safeParse({ enpUserId: "enp-1", tokens: 100_001 }).success
+		).toBe(false)
+	})
+})
 
 describe("AdminUserSchema", () => {
 	it("accepts ENP certificate identifiers and linked certificate files", () => {
