@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
-import { Award04FreeIcons } from "@hugeicons/core-free-icons"
+import { ArrowRight01Icon, Award04FreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
@@ -45,11 +45,14 @@ export function ApplyAsEnpButton({
 	id = tourAnchors.enpApplyBtn,
 	profile,
 	visibility = "desktop",
+	glyph = "award",
 }: {
 	className?: string
 	id?: string
 	profile: UserProfile | SessionBootstrap | null | undefined
 	visibility?: "desktop" | "mobile" | "always"
+	/** Header keeps the award mark. The dashboard card uses a trailing arrow. */
+	glyph?: "award" | "arrow"
 }) {
 	const router = useRouter()
 	const bootstrap = useBootstrapRoleMutation()
@@ -104,6 +107,14 @@ export function ApplyAsEnpButton({
 				: "hidden sm:inline-flex",
 		className
 	)
+	const glyphIcon = (
+		<HugeiconsIcon
+			icon={glyph === "arrow" ? ArrowRight01Icon : Award04FreeIcons}
+			className="size-4"
+			strokeWidth={2}
+			aria-hidden
+		/>
+	)
 
 	if (ENP_APPLY_TEMPORARILY_DISABLED) {
 		return (
@@ -112,8 +123,9 @@ export function ApplyAsEnpButton({
 					<TooltipTrigger
 						render={
 							<button type="button" id={id} disabled className={buttonClassName}>
-								<HugeiconsIcon icon={Award04FreeIcons} className="size-4" strokeWidth={2} />
+								{glyph === "award" ? glyphIcon : null}
 								{label}
+								{glyph === "arrow" ? glyphIcon : null}
 							</button>
 						}
 					/>
@@ -139,8 +151,9 @@ export function ApplyAsEnpButton({
 				disabled={bootstrap.isPending}
 				className={buttonClassName}
 			>
-				<HugeiconsIcon icon={Award04FreeIcons} className="size-4" strokeWidth={2} />
+				{glyph === "award" ? glyphIcon : null}
 				{label}
+				{glyph === "arrow" ? glyphIcon : null}
 			</button>
 			{profile && kycGateOpen ? (
 				<ProfileKycRequiredDialog
