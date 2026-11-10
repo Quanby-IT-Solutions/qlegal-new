@@ -46,6 +46,7 @@ describe("SessionLivenessService startDailyLiveness (hv txn)", () => {
 	beforeEach(() => {
 		jest.clearAllMocks()
 		inserted.length = 0
+		mockDb.select.mockImplementation(() => selectLimit([]))
 		mockDb.insert.mockImplementation(() => ({
 			values: async (vals: unknown) => {
 				inserted.push(vals)
@@ -64,16 +65,10 @@ describe("SessionLivenessService startDailyLiveness (hv txn)", () => {
 	})
 
 	function selectLimit(rows: unknown[]) {
-		return {
-			from: () => ({
-				where: () => ({
-					limit: async () => rows,
-					orderBy: () => ({
-						limit: async () => rows,
-					}),
-				}),
-			}),
-		}
+		const limit = async () => rows
+		const orderBy = () => ({ limit })
+		const where = () => ({ limit, orderBy })
+		return { from: () => ({ where, orderBy }) }
 	}
 
 	it("asks a verified user without a face-auth enrollment to verify again, without calling HyperVerge", async () => {
@@ -159,7 +154,10 @@ describe("SessionLivenessService startDailyLiveness (hv txn)", () => {
 
 	it("auto-passes a commission-hearing admin host without a face-auth enrollment", async () => {
 		const internals = service as unknown as Record<string, unknown>
-		internals.assertLobbyLivenessAccess = jest.fn(async () => ({ kind: "commission_hearing" }))
+		internals.assertLobbyLivenessAccess = jest.fn(async () => ({
+			kind: "commission_hearing",
+			clientUserId: "admin-1",
+		}))
 		internals.hasDailyLivenessPass = jest.fn(async () => false)
 		internals.loadFaceAuthUid = jest.fn(async () => null)
 
