@@ -53,7 +53,10 @@ import {
 	isPostpaidStatementPaymentEnabled,
 	loadPostpaidDefaultCreditLimitTokens,
 } from "@/modules/v1/platform-modules/lib/postpaid-billing-module"
-import { externalTokenPurchaseSummary } from "@/modules/v1/tokens/lib/external-token-purchase-state"
+import {
+	externalTokenPurchaseMetadata,
+	externalTokenPurchaseSummary,
+} from "@/modules/v1/tokens/lib/external-token-purchase-state"
 import {
 	qreditUsageBillableAtCorrelated,
 	qreditUsageEndedSessionFilterCorrelated,
@@ -134,6 +137,68 @@ type PostpaidBankPaymentLog = {
 	referenceNo: string | null
 	confirmedAt: string
 	confirmedByUserId: string
+}
+
+export type AdminPostpaidBankProofView = {
+	paymentIntentId: string
+	referenceNo: string | null
+	amountPhp: number | null
+	confirmedAt: string | null
+	hasProof: boolean
+}
+
+/** Confirmed bank payments logged on the statement metadata. */
+function bankPaymentsFromMetadata(metadata: StatementRow["metadata"]): PostpaidBankPaymentLog[] {
+	const meta = metadata && typeof metadata === "object" ? metadata : null
+	const raw = meta && Array.isArray((meta as { bankPayments?: unknown }).bankPayments)
+		? ((meta as { bankPayments: unknown[] }).bankPayments ?? [])
+		: []
+	const out: PostpaidBankPaymentLog[] = []
+	for (const entry of raw) {
+		if (!entry || typeof entry !== "object") continue
+		const row = entry as Partial<PostpaidBankPaymentLog>
+		const paymentIntentId =
+			typeof row.paymentIntentId === "string" ? row.paymentIntentId.trim() : ""
+		if (!paymentIntentId) continue
+		out.push({
+			paymentIntentId,
+			amountPhp: Math.max(0, Math.floor(Number(row.amountPhp) || 0)),
+			referenceNo: typeof row.referenceNo === "string" ? row.referenceNo : null,
+			confirmedAt: typeof row.confirmedAt === "string" ? row.confirmedAt : "",
+			confirmedByUserId:
+				typeof row.confirmedByUserId === "string" ? row.confirmedByUserId : "",
+		})
+	}
+	return out
+}
+
+/**
+ * Candidate proof payment intents for an admin statement row: confirmed bankPayments first,
+ * then the open paymentIntentId when it is not already in the log.
+ */
+function collectStatementBankProofCandidates(row: StatementRow): Array<{
+	paymentIntentId: string
+	referenceNo: string | null
+	amountPhp: number | null
+	confirmedAt: string | null
+}> {
+	const logged = bankPaymentsFromMetadata(row.metadata).map(p => ({
+		paymentIntentId: p.paymentIntentId,
+		referenceNo: p.referenceNo,
+		amountPhp: p.amountPhp,
+		confirmedAt: p.confirmedAt || null,
+	}))
+	const seen = new Set(logged.map(p => p.paymentIntentId))
+	const openId = row.paymentIntentId?.trim() || null
+	if (openId && !seen.has(openId)) {
+		logged.push({
+			paymentIntentId: openId,
+			referenceNo: null,
+			amountPhp: null,
+			confirmedAt: null,
+		})
+	}
+	return logged
 }
 
 function statementAmountPaidPhp(row: Pick<StatementRow, "amountPaidPhp">): number {
@@ -792,6 +857,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			enpEmail: string
 			creditLimitTokens: number
 			isDefaultLimit: boolean
+			bankProofs: AdminPostpaidBankProofView[]
 		})[]
 		total: number
 	}> {
@@ -832,14 +898,50 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				.where(where),
 			loadPostpaidDefaultCreditLimitTokens(),
 		])
+
+		const proofCandidatesByStatementId = new Map(
+			rows.map(r => [r.statement.id, collectStatementBankProofCandidates(r.statement)] as const)
+		)
+		const allProofIntentIds = [
+			...new Set(
+				[...proofCandidatesByStatementId.values()].flatMap(list =>
+					list.map(p => p.paymentIntentId)
+				)
+			),
+		]
+		const intentById = new Map<string, typeof paymentIntents.$inferSelect>()
+		if (allProofIntentIds.length > 0) {
+			const intents = await db
+				.select()
+				.from(paymentIntents)
+				.where(inArray(paymentIntents.id, allProofIntentIds))
+			for (const intent of intents) intentById.set(intent.id, intent)
+		}
+
 		return {
-			items: rows.map(r => ({
-				...toStatementView(r.statement),
-				enpName: r.enpName,
-				enpEmail: r.enpEmail,
-				creditLimitTokens: r.walletLimit ?? defaultLimit,
-				isDefaultLimit: r.walletLimit === null || r.walletLimit === undefined,
-			})),
+			items: rows.map(r => {
+				const candidates = proofCandidatesByStatementId.get(r.statement.id) ?? []
+				const bankProofs: AdminPostpaidBankProofView[] = candidates.map(candidate => {
+					const intent = intentById.get(candidate.paymentIntentId) ?? null
+					const summary = externalTokenPurchaseSummary(intent)
+					const meta = intent ? externalTokenPurchaseMetadata(intent) : null
+					return {
+						paymentIntentId: candidate.paymentIntentId,
+						referenceNo: candidate.referenceNo ?? meta?.referenceNo ?? null,
+						amountPhp: candidate.amountPhp,
+						confirmedAt: candidate.confirmedAt,
+						hasProof: summary?.hasProof ?? Boolean(meta?.proofFileObjectId),
+					}
+				})
+				return {
+					...toStatementView(r.statement),
+					enpName: r.enpName,
+					enpEmail: r.enpEmail,
+					creditLimitTokens: r.walletLimit ?? defaultLimit,
+					isDefaultLimit: r.walletLimit === null || r.walletLimit === undefined,
+					bankProofs,
+				}
+			}),
 			total: totalRow?.n ?? 0,
 		}
 	}

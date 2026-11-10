@@ -250,6 +250,16 @@ export const AdminExportEnpPostpaidStatementInputSchema = z.object({
 	statementId: z.string().min(1),
 })
 
+/** Bank-transfer proof linked to a postpaid statement (confirmed log and/or open intent). */
+export const AdminPostpaidBankProofSchema = z.object({
+	paymentIntentId: z.string().min(1),
+	referenceNo: z.string().nullable(),
+	/** Confirmed pesos from this transfer; null for an open/unconfirmed proof. */
+	amountPhp: z.number().int().nonnegative().nullable(),
+	confirmedAt: z.string().nullable(),
+	hasProof: z.boolean(),
+})
+
 export const AdminPostpaidStatementSchema = PostpaidStatementSchema.extend({
 	enpName: z.string(),
 	enpEmail: z.string(),
@@ -257,6 +267,8 @@ export const AdminPostpaidStatementSchema = PostpaidStatementSchema.extend({
 	creditLimitTokens: z.number().int().nonnegative(),
 	/** True when the wallet uses the platform default limit. */
 	isDefaultLimit: z.boolean(),
+	/** Bank-transfer proofs toward this monthly bill (newest last). */
+	bankProofs: z.array(AdminPostpaidBankProofSchema).default([]),
 })
 
 export const AdminListPostpaidStatementsResultSchema = z.object({
@@ -497,6 +509,7 @@ export type PostpaidUsageItem = z.infer<typeof PostpaidUsageItemSchema>
 export type PostpaidUsageSubtotal = z.infer<typeof PostpaidUsageSubtotalSchema>
 export type ListPostpaidUsageInput = z.infer<typeof ListPostpaidUsageInputSchema>
 export type ListPostpaidUsageResult = z.infer<typeof ListPostpaidUsageResultSchema>
+export type AdminPostpaidBankProof = z.infer<typeof AdminPostpaidBankProofSchema>
 export type AdminPostpaidStatement = z.infer<typeof AdminPostpaidStatementSchema>
 export type AdminListPostpaidStatementsInput = z.infer<
 	typeof AdminListPostpaidStatementsInputSchema
