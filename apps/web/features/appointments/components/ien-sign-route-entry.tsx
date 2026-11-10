@@ -303,36 +303,17 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		sessionStorage.removeItem(ienSignRedirectLockKey(appointmentId, documentFileId, role))
 	}, [appointmentId, documentFileId, role])
 
-	const notaryHasSigned = React.useMemo(() => {
-		const signers = (meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined)?.signers
-		const notary = signers?.find(s => s.role === "notary")
-		return notary?.status === "signed"
-	}, [meetingSignersQ.data])
-
+	/**
+	 * Parent "Sign as notary" clones sessionStorage into this tab. That pending flag is for the
+	 * opener to auto-verify when this tab closes (REN-style). Do not trap the ENP in a confirm
+	 * dialog here — closing DocOnChain without finishing must still allow reopening signing.
+	 * Signer status itself is driven by DocOnChain webhooks + live markSigned checks.
+	 */
 	React.useEffect(() => {
 		if (role !== "enp" || !documentFileId) return
-		const pendingKey = ienEnpSignPendingStorageKey(appointmentId, documentFileId)
-		const pending = sessionStorage.getItem(pendingKey)
-		if (!pending) return
-		if (notaryHasSigned) {
-			clearEnpSignPending(appointmentId, documentFileId)
-			return
-		}
-		const declined =
-			(meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined)?.doconchainDeclined ===
-			true
-		if (declined) {
-			clearEnpSignPending(appointmentId, documentFileId)
-			return
-		}
-		const redirectLockKey = ienSignRedirectLockKey(appointmentId, documentFileId, role)
-		if (hasActiveIenSignRedirectLock(redirectLockKey)) return
-
-		redirectAttemptedRef.current = true
-		presenceGateCompletedRef.current = true
-		setRedirecting(false)
-		setShowEnpSignConfirm(true)
-	}, [appointmentId, documentFileId, meetingSignersQ.data, notaryHasSigned, role])
+		clearEnpSignPending(appointmentId, documentFileId)
+		setShowEnpSignConfirm(false)
+	}, [appointmentId, documentFileId, role])
 
 	const principalHasSigned = React.useMemo(() => {
 		const signers = (meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined)?.signers
@@ -924,10 +905,29 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 			setShowEnpSignConfirm(false)
 			router.push(`/appointments/${appointmentId}/meeting` as Route)
 		} catch (e) {
-			toast.error(getOrpcMutationErrorMessage(e, "Could not update your signature status."))
+			const msg = getOrpcMutationErrorMessage(e, "Could not update your signature status.")
+			clearEnpSignPending(appointmentId, documentFileId)
+			setShowEnpSignConfirm(false)
+			redirectAttemptedRef.current = false
+			if (/does not show your signature yet|not finished/i.test(msg)) {
+				toast.info(
+					"Signing not finished — your notary seal was not recorded. Open signing again when you're ready."
+				)
+			} else {
+				toast.error(msg)
+			}
 		} finally {
 			setConfirmingEnpSign(false)
 		}
+	}
+
+	function handleCancelEnpSignConfirm() {
+		clearEnpSignPending(appointmentId, documentFileId)
+		setShowEnpSignConfirm(false)
+		redirectAttemptedRef.current = false
+		toast.info(
+			"Signing not finished — your notary seal was not recorded. Open signing again when you're ready."
+		)
 	}
 
 	if (role === "enp" && showEnpSignConfirm) {
@@ -963,6 +963,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 					documentName={null}
 					isConfirming={confirmingEnpSign}
 					onConfirm={() => void handleConfirmEnpSignDone()}
+					onCancel={handleCancelEnpSignConfirm}
 				/>
 			</>
 		)

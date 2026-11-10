@@ -1538,4 +1538,16 @@ describe("QuicksignService resolveSubOrgIds source contract", () => {
 		expect(resolveFn).toContain("practiceId")
 		expect(resolveFn).toMatch(/if \(practiceId && !fromCtx\.includes\(practiceId\)\)/)
 	})
+
+	it("blocks markPlotComplete when document_password is missing", () => {
+		const method = source.slice(
+			source.indexOf("async markPlotComplete("),
+			source.indexOf("private formatNotarizationLabel(")
+		)
+		expect(method).toMatch(/documentPassword\?\.trim\(\)/)
+		expect(method).toMatch(/Document open-password is missing/)
+		expect(method.indexOf("documentPassword?.trim()")).toBeLessThan(
+			method.indexOf("plotCompletedAt")
+		)
+	})
 })

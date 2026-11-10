@@ -85,4 +85,20 @@ describe("doconchain-multipart", () => {
 		expect(text).toContain(quanbyUrl)
 		expect(multipartContainsIntactPdf(body, pdf)).toBe(true)
 	})
+
+	it("puts document_password in the create-project multipart body for DocOnChain /Encrypt", () => {
+		const password = "abcDEF123456"
+		const body = buildDoconchainCreateProjectMultipart({
+			boundary,
+			fields: {
+				document_stamp: "{}",
+				document_password: password,
+			},
+			pdf,
+		})
+		const text = body.toString("utf8")
+		expect(text).toContain('name="document_password"')
+		expect(text).toContain(password)
+		expect(multipartContainsIntactPdf(body, pdf)).toBe(true)
+	})
 })

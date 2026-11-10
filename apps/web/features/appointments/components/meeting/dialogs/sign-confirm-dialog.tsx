@@ -56,7 +56,13 @@ export function SignConfirmDialog({
 						size="sm"
 						className="text-xs"
 						disabled={isConfirming}
-						onClick={onCancel ?? onConfirm}
+						onClick={() => {
+							if (onCancel) {
+								onCancel()
+								return
+							}
+							onOpenChange(false)
+						}}
 					>
 						No, I didn&apos;t sign
 					</Button>
