@@ -45,17 +45,17 @@ export function WhatsNewMenu({ triggerClassName }: { triggerClassName?: string }
 			    discoverability is this feature's whole job — but header width is scarce on mobile. */}
 			<PopoverTrigger
 				className={cn(
-					"ring-ring hover:bg-muted text-foreground relative flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-md px-2 outline-hidden transition-colors sm:px-2.5",
+					"ring-ring hover:bg-muted text-foreground outline-hidden relative flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-md px-2 transition-colors sm:px-2.5",
 					"focus-visible:ring-2",
 					triggerClassName
 				)}
-				aria-label={hasUnseen ? "What's new, unread updates" : "What's new"}
+				aria-label={hasUnseen ? "What’s new, unread updates" : "What’s new"}
 			>
 				<HugeiconsIcon icon={Megaphone01Icon} className="size-4 shrink-0" strokeWidth={2} />
 				<span className="hidden text-sm font-medium sm:inline">What’s new</span>
 				{hasUnseen ? (
 					<span
-						className="bg-primary ring-background absolute top-1 right-1 size-2 rounded-full ring-2"
+						className="bg-primary ring-background absolute right-1 top-1 size-2 rounded-full ring-2"
 						aria-hidden
 					/>
 				) : null}
@@ -65,14 +65,14 @@ export function WhatsNewMenu({ triggerClassName }: { triggerClassName?: string }
 				align="end"
 				className="w-[min(22rem,calc(100vw-2rem))] gap-0 overflow-hidden p-0"
 			>
-				<header className="px-4 pt-3.5 pb-2">
+				<header className="px-4 pb-2 pt-3.5">
 					<h2 className="text-sm font-semibold">What’s new</h2>
 				</header>
 				<ul className="max-h-96 overflow-y-auto">
 					{whatsNewReleases().map(release => (
 						<li key={release.date} className="border-border border-t px-4 py-3">
 							{/* The release label is the ship date — the platform "version" users can reason about. */}
-							<p className="text-muted-foreground text-[0.6875rem] font-medium tracking-wide uppercase">
+							<p className="text-muted-foreground text-[0.6875rem] font-medium uppercase tracking-wide">
 								Release · {format(new Date(release.date), "MMM d, yyyy")}
 							</p>
 							<ul className="mt-0.5 space-y-3">

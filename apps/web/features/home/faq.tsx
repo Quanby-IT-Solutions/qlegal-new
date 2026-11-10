@@ -267,10 +267,10 @@ export function FAQ() {
 											: "text-muted-foreground hover:text-foreground border-transparent"
 									)}
 								>
-									{category === "For Electronic Notary Publics (ENPs)"
+									{category === "For Electronic Notaries Public (ENPs)"
 										? "For ENPs"
 										: category === "Electronic Notarization"
-											? "ENotarization"
+											? "eNotarization"
 											: category === "General Information"
 												? "General"
 												: category === "Legal Compliance"

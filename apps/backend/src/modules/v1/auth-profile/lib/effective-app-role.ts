@@ -19,9 +19,12 @@ export type EffectiveAppRole =
 	| "client"
 
 /**
- * API/session role: clients stay `client` until a Superadmin-approved commission certificate
- * exists, even when `enp_profiles` or a completed course exists. The UI exposes course-only
- * applicants as the Lawyer account badge.
+ * API/session role for the ENP/lawyer portal shell.
+ *
+ * - Commission-approved profiles are `enp` (full notarial acts stay gated elsewhere).
+ * - Course-completed lawyers are also `enp` so they can run consultations (send quotes,
+ *   lawyer portal). The Lawyer badge still marks them as consultation-only.
+ * - Incomplete applicants (no course, no approved commission) stay `client`.
  */
 export function effectiveAppRole(
 	platformRole: PlatformRole,
@@ -36,6 +39,8 @@ export function effectiveAppRole(
 	if (platformRole === "accounting") return "accounting"
 	if (platformRole === "sales") return "sales"
 	if (enp && isEnpOnboardingComplete(enp)) return "enp"
+	// Consultation lawyers share the ENP session role before commission approval.
+	if (enp?.courseCompletedAt) return "enp"
 	if (client) return "client"
 	return "client"
 }

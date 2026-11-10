@@ -3276,7 +3276,10 @@ export type PostpaidStatementStatus =
 	| "settled"
 	| "void"
 
-/** Monthly bill for an ENP wallet's postpaid Qredit usage, collected as a Billeroo invoice. */
+/** Who is billed for the statement: the ENP personally, or the firm admin for firm-workspace usage. */
+export type PostpaidBillingScope = "personal" | "firm"
+
+/** Monthly bill for postpaid Qredit usage (personal ENP wallet or firm-rolled firm-workspace usage). */
 export const postpaidStatements = createTable(
 	"postpaid_statements",
 	t => ({
@@ -3284,6 +3287,10 @@ export const postpaidStatements = createTable(
 			.text("id")
 			.primaryKey()
 			.default(sql`gen_random_uuid()::text`),
+		/**
+		 * Payer / notification recipient.
+		 * Personal bills: the ENP. Firm bills: the firm `sub_orgs.owner_id`.
+		 */
 		userId: t
 			.text("user_id")
 			.notNull()
@@ -3292,6 +3299,15 @@ export const postpaidStatements = createTable(
 			.text("workspace_sub_org_id")
 			.notNull()
 			.references(() => subOrgs.id, { onDelete: "cascade" }),
+		/**
+		 * `personal` — one ENP wallet. `firm` — all firm-workspace ENP usage for this firm,
+		 * billed to the firm admin (`userId` = owner).
+		 */
+		billingScope: t
+			.text("billing_scope")
+			.notNull()
+			.default("personal")
+			.$type<PostpaidBillingScope>(),
 		/** Inclusive start of the billed month (Asia/Manila midnight, stored as UTC). */
 		periodStart: t.timestamp("period_start").notNull(),
 		/** Exclusive end of the billed month. */
@@ -3301,7 +3317,7 @@ export const postpaidStatements = createTable(
 		subtotalPhp: t.integer("subtotal_php").notNull().default(0),
 		/** 12% VAT on subtotalPhp. */
 		vatPhp: t.integer("vat_php").notNull().default(0),
-		/** VAT-inclusive total the ENP owes (subtotalPhp + vatPhp). */
+		/** VAT-inclusive total owed (subtotalPhp + vatPhp). */
 		amountPhp: t.integer("amount_php").notNull(),
 		/** Pesos confirmed from bank-transfer proofs so far (may be partial). */
 		amountPaidPhp: t.integer("amount_paid_php").notNull().default(0),
@@ -3328,6 +3344,11 @@ export const postpaidStatements = createTable(
 		),
 		index("postpaid_statements_status_idx").on(t.status, t.dueAt),
 		index("postpaid_statements_payment_intent_idx").on(t.paymentIntentId),
+		index("postpaid_statements_firm_period_idx").on(
+			t.workspaceSubOrgId,
+			t.periodStart,
+			t.billingScope
+		),
 	]
 )
 
@@ -3528,6 +3549,13 @@ export const subOrgTokenWallets = createTable("sub_org_token_wallets", t => ({
 		.primaryKey()
 		.references(() => subOrgs.id, { onDelete: "cascade" }),
 	availableTokens: t.integer("available_tokens").notNull().default(0),
+	/**
+	 * Firm-wide postpaid credit limit for firm-workspace ENP spends.
+	 * Null uses `platformModuleFlags.postpaidDefaultCreditLimitTokens`.
+	 */
+	postpaidCreditLimitTokens: t.integer("postpaid_credit_limit_tokens"),
+	/** Set when the firm-level 80% limit warning was sent; cleared below 80%. */
+	postpaidLimitWarnedAt: t.timestamp("postpaid_limit_warned_at"),
 	createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 }))

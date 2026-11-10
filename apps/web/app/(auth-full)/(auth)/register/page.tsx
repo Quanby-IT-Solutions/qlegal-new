@@ -4,7 +4,7 @@ import { brand } from "@/core/brand/brand"
 
 export const metadata: Metadata = {
 	title: "Create Account",
-	description: `Create a free ${brand.shortName} account to get started with digital notarization.`,
+	description: `Create a free ${brand.shortName} account to get started with electronic notarization.`,
 	alternates: { canonical: "/register" },
 }
 

@@ -48,11 +48,14 @@ describe("brand resolution", () => {
 	})
 
 	it("presents the white label as a lockup and reads short inline", () => {
-		// "Welcome to NotarioPH by Qlegal" introduces the brand; "Your NotarioPH login code"
+		// "Welcome to Notario.PH by QLegal" introduces the brand; "Your Notario.PH login code"
 		// is the same brand said inside a sentence, where the lockup would be said three
 		// times in a paragraph.
-		expect(brandById("notarioph").name).toBe("NotarioPH by Qlegal")
-		expect(brandById("notarioph").shortName).toBe("NotarioPH")
+		expect(brandById("notarioph").name).toBe("Notario.PH by QLegal")
+		expect(brandById("notarioph").shortName).toBe("Notario.PH")
+		expect(brandById("notarioph").emailFromName).toBe("Notario.PH")
+		expect(brandById("notarioph").supportHours).toBe("24/7")
+		expect(brandById("qlegal").supportHours).toBe("Mon – Fri, 8:00 AM – 5:00 PM")
 		// The brand with no lockup uses one word for both.
 		expect(brandById("qlegal").name).toBe(brandById("qlegal").shortName)
 	})
@@ -73,7 +76,7 @@ describe("the brand in scope", () => {
 			await Promise.resolve()
 			return currentBrand().shortName
 		})
-		expect(seen).toBe("NotarioPH")
+		expect(seen).toBe("Notario.PH")
 	})
 
 	it("does not leak out of the request that set it", async () => {

@@ -166,7 +166,7 @@ export function FullPageSocialAuth({
 			account.
 		</>
 	) : (
-		`Create a free ${brand.name} account to get started with digital notarization.`
+		`Create a free ${brand.shortName} account to get started with electronic notarization.`
 	)
 
 	return (

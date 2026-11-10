@@ -1,7 +1,5 @@
 "use client"
 
-import { brand } from "@/core/brand/brand"
-
 /** Client-facing replacement for billing-arrangement peso figures. */
 export const BILLING_ARRANGEMENT_CLIENT_NOTICE =
 	"Your ENP will send you a billing arrangement internally. Nothing is due on the platform."
@@ -16,15 +14,14 @@ export function BillingArrangementClientNotice() {
 export function FourHourCancellationPolicy() {
 	return (
 		<p>
-			If you need to cancel or reschedule your appointment, please notify us{" "}
-			<strong>at least four (4) hours before your scheduled appointment</strong> to allow us to
-			accommodate other clients. Thank you for your understanding and cooperation.
+			The first cancellation during a notarization session is free. Each later in-session
+			cancellation costs <strong>1 Qredit (PHP 50)</strong>.
 		</p>
 	)
 }
 
 export const PLATFORM_FOUR_HOUR_POLICY_PLACEHOLDER =
-	"If you need to cancel or reschedule your appointment, please notify us at least four (4) hours before your scheduled appointment to allow us to accommodate other clients. Thank you for your understanding and cooperation."
+	"The first cancellation during a notarization session is free. Each later in-session cancellation costs 1 Qredit (PHP 50)."
 
 /** Fixed platform notice, then the ENP's policy or the four-hour default. */
 export function EnpSessionPolicyNotice({
@@ -41,10 +38,9 @@ export function EnpSessionPolicyNotice({
 	return (
 		<div className="space-y-3">
 			<p>
-				Please note that{" "}
-				<strong>{brand.notarialFacility} and eDST fees are strictly non-refundable</strong>, except
-				where required by applicable law. The applicable cancellation and no-show fees will also
-				apply.
+				Please note that eDST fees are non-refundable. Only Qredits already consumed in a
+				transaction are non-refundable, except where required by applicable law. The applicable
+				cancellation and no-show fees will also apply.
 			</p>
 			<div className="space-y-1">
 				<p className="font-medium">{heading}</p>

@@ -92,6 +92,33 @@ export function clientDashboardName(profile: UserProfile | null | undefined): st
 	return parts[0] ?? ""
 }
 
+/** Greeting only: first name, title case. The avatar still uses {@link clientDashboardName}. */
+export function clientWelcomeName(profile: UserProfile | null | undefined): string {
+	const first = profile?.firstName?.trim()
+	if (first) return toTitleCaseName(first)
+	const fallback = firstTokenFromDisplayName(profile?.name ?? "")
+	return fallback ? toTitleCaseName(fallback) : ""
+}
+
+/** "VEGA, CLARENCE BALLERAS" stores the given name after the comma. */
+function firstTokenFromDisplayName(name: string): string {
+	const trimmed = name.trim()
+	if (!trimmed) return ""
+	if (trimmed.includes(",")) {
+		const given = trimmed.split(",")[1]?.trim().split(/\s+/).filter(Boolean)[0]
+		if (given) return given
+	}
+	return trimmed.split(/\s+/).filter(Boolean)[0] ?? ""
+}
+
+function toTitleCaseName(value: string): string {
+	return value
+		.toLocaleLowerCase("en-PH")
+		.replace(/(^|[\s'-])(\p{L})/gu, (_, boundary: string, letter: string) => {
+			return `${boundary}${letter.toLocaleUpperCase("en-PH")}`
+		})
+}
+
 function initialsFrom(name: string): string {
 	const parts = name.trim().split(/\s+/).filter(Boolean)
 	if (parts.length === 0) return "Q"
@@ -299,7 +326,7 @@ function StatCard({
 			<div className="min-w-0 flex-1">
 				<p className="text-muted-foreground text-xs">{label}</p>
 				<p
-					className={cn("mt-1 text-xl leading-none font-semibold tabular-nums", surfaceText[tone])}
+					className={cn("mt-1 text-xl font-semibold tabular-nums leading-none", surfaceText[tone])}
 				>
 					{loading ? "…" : value}
 				</p>
@@ -358,10 +385,10 @@ function DateBlock({ iso }: { iso: string }) {
 				surfaceMark.navy
 			)}
 		>
-			<span className="text-[10px] font-medium tracking-wide uppercase opacity-80">
+			<span className="text-[10px] font-medium uppercase tracking-wide opacity-80">
 				{format(date, "MMM")}
 			</span>
-			<span className="text-sm leading-none font-semibold">{format(date, "d")}</span>
+			<span className="text-sm font-semibold leading-none">{format(date, "d")}</span>
 			<span className="text-[10px] opacity-80">{format(date, "EEE")}</span>
 		</div>
 	)
@@ -451,7 +478,8 @@ export function ClientActivityBento({
 	const shownAppointments = upcomingAppointments(appointments)
 	const transactions = recentTransactions(appointments, reviews)
 	const displayName = clientDashboardName(profile)
-	const welcome = displayName ? `Welcome back, ${displayName}!` : "Welcome back!"
+	const welcomeName = clientWelcomeName(profile)
+	const welcome = welcomeName ? `Welcome back, ${welcomeName}!` : "Welcome back!"
 	const kycHref = profilePath(profile.role, { focus: "kyc" })
 	const appointmentsHref = bookAppointmentHref("appointments") as Route
 	const uploadsHref = bookAppointmentHref("uploads") as Route
@@ -474,12 +502,12 @@ export function ClientActivityBento({
 					</AvatarFallback>
 				</Avatar>
 				<div className="min-w-0">
-					<h1 className={cn("text-xl font-semibold break-words", surfaceText.navy)}>{welcome}</h1>
-					<p className="text-muted-foreground mt-1 text-sm leading-relaxed break-words">
+					<h1 className={cn("break-words text-xl font-semibold", surfaceText.navy)}>{welcome}</h1>
+					<p className="text-muted-foreground mt-1 break-words text-sm leading-relaxed">
 						Manage your notarizations, documents, and appointments in one place.
 					</p>
 					{profile.firmBranding?.name ? (
-						<p className="text-muted-foreground mt-1 text-sm break-words">
+						<p className="text-muted-foreground mt-1 break-words text-sm">
 							Client of{" "}
 							<span className="text-foreground font-medium">{profile.firmBranding.name}</span>
 						</p>
@@ -579,7 +607,7 @@ export function ClientActivityBento({
 											<Link
 												href={detailsHref}
 												className={cn(
-													"font-semibold break-words hover:underline",
+													"break-words font-semibold hover:underline",
 													surfaceText.navy
 												)}
 											>
@@ -662,10 +690,10 @@ export function ClientActivityBento({
 										>
 											<IconMark icon={File01Icon} tone="navy" />
 											<span className="min-w-0 flex-1">
-												<span className={cn("block font-semibold break-words", surfaceText.navy)}>
+												<span className={cn("block break-words font-semibold", surfaceText.navy)}>
 													{transaction.title}
 												</span>
-												<span className="text-muted-foreground block text-xs break-words">
+												<span className="text-muted-foreground block break-words text-xs">
 													{format(new Date(transaction.when), "MMM d, yyyy")}
 													{" · "}
 													{attyLabel(transaction.counterpart)}
@@ -782,7 +810,7 @@ export function ClientActivityBento({
 							onClick={() => setUploadOpen(true)}
 							icon={Upload04Icon}
 							tone="navy"
-							title="Upload Documents"
+							title="Upload document"
 							description="Send a document for notarization."
 						/>
 						<QuickAction
@@ -835,7 +863,7 @@ export function ClientActivityBento({
 							<span>
 								<span className="text-foreground font-medium">Call or Message</span>
 								<br />
-								Mon – Fri, 8:00 AM – 5:00 PM
+								{brand.supportHours}
 							</span>
 						</p>
 						<p className="flex items-start gap-2">
@@ -866,14 +894,17 @@ export function ClientActivityBento({
 				>
 					<IconMark icon={Award04FreeIcons} tone="navy" />
 					<div className="min-w-0 flex-1">
-						<h2 className={cn("text-sm font-medium break-words", surfaceText.navy)}>
+						<h2 className={cn("break-words text-sm font-medium", surfaceText.navy)}>
 							Are you a Lawyer?
 						</h2>
-						<p className="text-muted-foreground mt-1 text-sm leading-relaxed break-words">
+						<p className="text-muted-foreground mt-1 break-words text-sm leading-relaxed">
 							Join the {brand.name} network and be part of a growing community of legal
 							professionals.
 						</p>
-						<Link href={findLawyerHref} className={cn(buttonVariants({ size: "sm" }), "mt-3")}>
+						<Link
+							href={"/enp-partner-network" as Route}
+							className={cn(buttonVariants({ size: "sm" }), "mt-3")}
+						>
 							Learn More
 							<HugeiconsIcon
 								icon={ArrowRight01Icon}
@@ -893,11 +924,11 @@ export function ClientActivityBento({
 				>
 					<IconMark icon={File01Icon} tone="teal" />
 					<div className="min-w-0 flex-1">
-						<h2 className={cn("text-sm font-medium break-words", surfaceText.navy)}>
+						<h2 className={cn("break-words text-sm font-medium", surfaceText.navy)}>
 							Want to apply as an ENP?
 						</h2>
-						<p className="text-muted-foreground mt-1 text-sm leading-relaxed break-words">
-							Become an accredited Electronic Notary Public (ENP) on {brand.name}.
+						<p className="text-muted-foreground mt-1 break-words text-sm leading-relaxed">
+							Become a Supreme Court-commissioned Electronic Notary Public (ENP) on {brand.name}.
 						</p>
 						<div className="mt-3">
 							<ApplyAsEnpButton profile={profile} visibility="always" />

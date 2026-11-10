@@ -6,13 +6,13 @@ type JsonLdGraphNode = Record<string, unknown>
 /**
  * Other names this organization answers to, for entity resolution.
  *
- * NotarioPH is operated by Quanby Legal, so its structured data names both — a searcher
+ * Notario.PH is operated by Quanby Legal, so its structured data names both — a searcher
  * looking for either should land on the same entity. The QLegal site says only its own
- * names: claiming "Notario PH" there points the white label's searches at the wrong door.
+ * names: claiming "Notario.PH" there points the white label's searches at the wrong door.
  */
 function brandAlternateNames(): string[] {
 	const names =
-		brand.id === "notarioph" ? ["Notario PH", brand.shortName, brand.operator] : [brand.shortName]
+		brand.id === "notarioph" ? [brand.shortName, brand.operator] : [brand.shortName]
 	return [...new Set(names)].filter(name => name !== LANDING_BRAND.name)
 }
 

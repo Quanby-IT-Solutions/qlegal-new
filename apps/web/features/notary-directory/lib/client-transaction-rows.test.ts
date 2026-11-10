@@ -408,6 +408,21 @@ describe("filterClientTransactionRows", () => {
 		})
 		expect(filtered.map(row => row.id)).toEqual(["ren-1"])
 	})
+
+	it("does not say a cancelled upload is still waiting for a notary", () => {
+		const [cancelled] = buildClientTransactionRows(
+			[],
+			[upload({ id: "up-cancelled", status: "cancelled", enpName: "" })]
+		)
+		expect(cancelled?.status).toBe("cancelled")
+		expect(cancelled?.enpName).toBe("Unassigned")
+
+		const [pending] = buildClientTransactionRows(
+			[],
+			[upload({ id: "up-open", status: "open", enpName: "" })]
+		)
+		expect(pending?.enpName).toBe("Waiting for a notary")
+	})
 })
 
 describe("clientTransactionsLocation", () => {

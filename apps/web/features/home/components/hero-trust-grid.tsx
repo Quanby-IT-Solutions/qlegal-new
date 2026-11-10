@@ -12,12 +12,12 @@ import { cn } from "@/core/lib/utils"
 const trustItems = [
 	{
 		icon: CourtHouseIcon,
-		title: `Supreme Court Accredited ${brand.shortName} ENF & ENPs`,
-		subtitle: "SCP compliant electronic notarization facility & electronic notaries public",
+		title: `Supreme Court-accredited ${brand.shortName} ENF`,
+		subtitle: "Supreme Court–compliant electronic notarization facility & Electronic Notaries Public",
 	},
 	{
 		icon: UserGroupIcon,
-		title: "Legally Valid, Secured & Tamper Proof",
+		title: "Legally Valid, Secure & Tamper-Proof",
 		subtitle: "Same legal effect as traditional notarization, with blockchain-secured records.",
 	},
 	{
