@@ -87,6 +87,8 @@ jest.mock("@/utils/build-doconchain-document-stamp", () => ({
 jest.mock("@/utils/doconchain-notarial-template", () => ({
 	resolveDoconchainNotarialTemplate: jest.fn(() => 0),
 	doconchainCertificatePageCount: () => 2,
+	doconchainCertificateTitle: (notarizationType?: string | null) =>
+		notarizationType?.trim() ? notarizationType.trim().toUpperCase() : null,
 	buildDoconchainNotarialCertificate: () => ({
 		template: 1,
 		mainText: "SUBSCRIBED AND SWORN",

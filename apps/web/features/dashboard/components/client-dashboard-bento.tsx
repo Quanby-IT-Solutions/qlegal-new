@@ -4,6 +4,7 @@ import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
 import {
+	Alert02FreeIcons,
 	ArrowRight01FreeIcons,
 	ArrowRight01Icon,
 	Award04FreeIcons,
@@ -37,9 +38,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar
 import { buttonVariants } from "@/core/components/ui/button"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import {
-	surfaceEdge,
 	surfaceMark,
-	surfaceRail,
 	surfaceSolid,
 	surfaceText,
 	type SurfaceTone,
@@ -64,6 +63,15 @@ import {
 import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-badge"
 import { profilePath } from "@/features/profile/lib/profile-routes"
 import { useAllMeetingRecordingsQuery } from "@/features/recordings/api/recordings.hooks"
+
+import {
+	flatAccentButtonClass,
+	FlatAccentChip,
+	FlatAccentChips,
+	FlatAccentCta,
+	FlatAccentNote,
+	FlatAccentStat,
+} from "./dashboard-flat-accent"
 
 const CLOSED_APPOINTMENT = new Set<Appointment["status"]>(["cancelled", "declined"])
 const CLOSED_REVIEW = new Set<DocumentReviewRequest["status"]>([
@@ -305,6 +313,7 @@ function StatCard({
 	detail,
 	loading,
 	tone,
+	valueColor = "ink",
 }: {
 	href: Route
 	icon: React.ComponentProps<typeof HugeiconsIcon>["icon"]
@@ -313,37 +322,20 @@ function StatCard({
 	detail: React.ReactNode
 	loading?: boolean
 	tone: SurfaceTone
+	valueColor?: "ink" | "red"
 }) {
 	return (
-		<Link
+		<FlatAccentStat
 			href={href}
-			className={cn(
-				"border-border bg-card text-foreground hover:bg-muted/40 flex items-center gap-3 rounded-xl border border-t-2 px-4 py-3 transition",
-				surfaceEdge[tone]
-			)}
+			icon={icon}
+			tone={tone}
+			label={label}
+			value={loading ? "…" : value}
+			valueColor={valueColor}
 		>
-			<IconMark icon={icon} tone={tone} />
-			<div className="min-w-0 flex-1">
-				<p className="text-muted-foreground text-xs">{label}</p>
-				<p
-					className={cn("mt-1 text-xl font-semibold tabular-nums leading-none", surfaceText[tone])}
-				>
-					{loading ? "…" : value}
-				</p>
-				<div className="text-muted-foreground mt-1.5 text-xs leading-relaxed">{detail}</div>
-			</div>
-			<HugeiconsIcon
-				icon={ArrowRight01Icon}
-				className="text-muted-foreground size-4 shrink-0"
-				strokeWidth={2}
-				aria-hidden
-			/>
-		</Link>
+			{detail}
+		</FlatAccentStat>
 	)
-}
-
-function CountLine({ children }: { children: React.ReactNode }) {
-	return <p className="break-words">{children}</p>
 }
 
 function SectionCard({
@@ -385,10 +377,10 @@ function DateBlock({ iso }: { iso: string }) {
 				surfaceMark.navy
 			)}
 		>
-			<span className="text-[10px] font-medium uppercase tracking-wide opacity-80">
+			<span className="text-[10px] font-medium tracking-wide uppercase opacity-80">
 				{format(date, "MMM")}
 			</span>
-			<span className="text-sm font-semibold leading-none">{format(date, "d")}</span>
+			<span className="text-sm leading-none font-semibold">{format(date, "d")}</span>
 			<span className="text-[10px] opacity-80">{format(date, "EEE")}</span>
 		</div>
 	)
@@ -502,12 +494,12 @@ export function ClientActivityBento({
 					</AvatarFallback>
 				</Avatar>
 				<div className="min-w-0">
-					<h1 className={cn("break-words text-xl font-semibold", surfaceText.navy)}>{welcome}</h1>
-					<p className="text-muted-foreground mt-1 break-words text-sm leading-relaxed">
+					<h1 className={cn("text-xl font-semibold break-words", surfaceText.navy)}>{welcome}</h1>
+					<p className="text-muted-foreground mt-1 text-sm leading-relaxed break-words">
 						Manage your notarizations, documents, and appointments in one place.
 					</p>
 					{profile.firmBranding?.name ? (
-						<p className="text-muted-foreground mt-1 break-words text-sm">
+						<p className="text-muted-foreground mt-1 text-sm break-words">
 							Client of{" "}
 							<span className="text-foreground font-medium">{profile.firmBranding.name}</span>
 						</p>
@@ -518,15 +510,22 @@ export function ClientActivityBento({
 				</div>
 			</div>
 
-			<div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+			<div id="client-overview-stats" className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
 				<StatCard
 					href={actionHref}
-					icon={File01Icon}
-					tone={actionCount > 0 ? "crimson" : "navy"}
+					icon={Alert02FreeIcons}
+					tone="crimson"
+					valueColor="red"
 					label="Action Required"
 					value={actionCount}
 					loading={appointmentsLoading || pendingQ.isPending}
-					detail={actionCount > 0 ? "Please complete your pending items." : "You're all caught up."}
+					detail={
+						actionCount > 0 ? (
+							<FlatAccentNote>Please complete your pending items.</FlatAccentNote>
+						) : (
+							<FlatAccentNote dot="ok">You&apos;re all caught up.</FlatAccentNote>
+						)
+					}
 				/>
 				<StatCard
 					href={uploadsHref}
@@ -536,11 +535,15 @@ export function ClientActivityBento({
 					value={documents.total}
 					loading={appointmentsLoading || reviewsQ.isPending}
 					detail={
-						<>
-							<CountLine>{documents.ready} ready for review</CountLine>
-							<CountLine>{documents.completed} completed</CountLine>
-							<CountLine>{documents.uploaded} uploaded</CountLine>
-						</>
+						<FlatAccentChips>
+							<FlatAccentChip count={documents.ready}>ready for review</FlatAccentChip>
+							<FlatAccentChip count={documents.completed} dot="ok">
+								completed
+							</FlatAccentChip>
+							<FlatAccentChip count={documents.uploaded} dot="dim">
+								uploaded
+							</FlatAccentChip>
+						</FlatAccentChips>
 					}
 				/>
 				<StatCard
@@ -551,10 +554,12 @@ export function ClientActivityBento({
 					value={appointmentCounts.total}
 					loading={appointmentsLoading}
 					detail={
-						<>
-							<CountLine>{appointmentCounts.upcoming} upcoming</CountLine>
-							<CountLine>{appointmentCounts.completed} completed</CountLine>
-						</>
+						<FlatAccentChips>
+							<FlatAccentChip count={appointmentCounts.upcoming}>upcoming</FlatAccentChip>
+							<FlatAccentChip count={appointmentCounts.completed} dot="ok">
+								completed
+							</FlatAccentChip>
+						</FlatAccentChips>
 					}
 				/>
 				<StatCard
@@ -565,10 +570,12 @@ export function ClientActivityBento({
 					value={recordingCount}
 					loading={recordingsQ.isPending}
 					detail={
-						<>
-							<CountLine>{recordingCount} available</CountLine>
-							<CountLine>0 expiring soon</CountLine>
-						</>
+						<FlatAccentChips>
+							<FlatAccentChip count={recordingCount}>available</FlatAccentChip>
+							<FlatAccentChip count={0} dot="dim">
+								expiring soon
+							</FlatAccentChip>
+						</FlatAccentChips>
 					}
 				/>
 			</div>
@@ -607,7 +614,7 @@ export function ClientActivityBento({
 											<Link
 												href={detailsHref}
 												className={cn(
-													"break-words font-semibold hover:underline",
+													"font-semibold break-words hover:underline",
 													surfaceText.navy
 												)}
 											>
@@ -690,10 +697,10 @@ export function ClientActivityBento({
 										>
 											<IconMark icon={File01Icon} tone="navy" />
 											<span className="min-w-0 flex-1">
-												<span className={cn("block break-words font-semibold", surfaceText.navy)}>
+												<span className={cn("block font-semibold break-words", surfaceText.navy)}>
 													{transaction.title}
 												</span>
-												<span className="text-muted-foreground block break-words text-xs">
+												<span className="text-muted-foreground block text-xs break-words">
 													{format(new Date(transaction.when), "MMM d, yyyy")}
 													{" · "}
 													{attyLabel(transaction.counterpart)}
@@ -885,25 +892,16 @@ export function ClientActivityBento({
 				</section>
 			</div>
 
-			<div className="grid gap-4 lg:grid-cols-2">
-				<section
-					className={cn(
-						"border-border bg-card flex flex-col gap-3 rounded-xl border border-l-4 p-5 sm:flex-row sm:items-center",
-						surfaceRail.navy
-					)}
-				>
-					<IconMark icon={Award04FreeIcons} tone="navy" />
-					<div className="min-w-0 flex-1">
-						<h2 className={cn("break-words text-sm font-medium", surfaceText.navy)}>
-							Are you a Lawyer?
-						</h2>
-						<p className="text-muted-foreground mt-1 break-words text-sm leading-relaxed">
-							Join the {brand.name} network and be part of a growing community of legal
-							professionals.
-						</p>
+			<div id="client-overview-signups" className="grid gap-5 lg:grid-cols-2">
+				<FlatAccentCta
+					tone="navy"
+					icon={Award04FreeIcons}
+					title="Are you a Lawyer?"
+					description={`Join the ${brand.name} network and be part of a growing community of legal professionals.`}
+					action={
 						<Link
 							href={"/enp-partner-network" as Route}
-							className={cn(buttonVariants({ size: "sm" }), "mt-3")}
+							className={flatAccentButtonClass("primary", "w-full sm:w-auto")}
 						>
 							Learn More
 							<HugeiconsIcon
@@ -913,28 +911,22 @@ export function ClientActivityBento({
 								aria-hidden
 							/>
 						</Link>
-					</div>
-				</section>
-
-				<section
-					className={cn(
-						"border-border bg-card flex flex-col gap-3 rounded-xl border border-l-4 p-5 sm:flex-row sm:items-center",
-						surfaceRail.teal
-					)}
-				>
-					<IconMark icon={File01Icon} tone="teal" />
-					<div className="min-w-0 flex-1">
-						<h2 className={cn("break-words text-sm font-medium", surfaceText.navy)}>
-							Want to apply as an ENP?
-						</h2>
-						<p className="text-muted-foreground mt-1 break-words text-sm leading-relaxed">
-							Become a Supreme Court-commissioned Electronic Notary Public (ENP) on {brand.name}.
-						</p>
-						<div className="mt-3">
-							<ApplyAsEnpButton profile={profile} visibility="always" />
-						</div>
-					</div>
-				</section>
+					}
+				/>
+				<FlatAccentCta
+					tone="teal"
+					icon={Award04FreeIcons}
+					title="Want to apply as an ENP?"
+					description={`Become a Supreme Court-commissioned Electronic Notary Public (ENP) on ${brand.name}.`}
+					action={
+						<ApplyAsEnpButton
+							profile={profile}
+							visibility="always"
+							glyph="arrow"
+							className={flatAccentButtonClass("primary", "w-full sm:w-auto")}
+						/>
+					}
+				/>
 			</div>
 
 			<UploadDocumentDialog open={uploadOpen} onOpenChange={setUploadOpen} />
