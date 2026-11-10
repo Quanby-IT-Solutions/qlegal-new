@@ -374,6 +374,7 @@ describe("DocOnChain seal date formatting", () => {
 			},
 			{
 				layout: "live",
+				title: "AFFIRMATION OR OATH",
 				certificate: {
 					mainText: "BEFORE ME",
 					additionalTexts: ["Known to me.", ""],
@@ -381,9 +382,11 @@ describe("DocOnChain seal date formatting", () => {
 			}
 		)
 		const stamp = JSON.parse(json) as {
+			title: string
 			description: { main_text: string }
 			additional_texts: string[]
 		}
+		expect(stamp.title).toBe("AFFIRMATION OR OATH")
 		expect(stamp.description).toEqual({ main_text: "BEFORE ME" })
 		expect(stamp.additional_texts).toEqual(["Known to me."])
 	})
@@ -581,6 +584,7 @@ describe("Create Project document_stamp", () => {
 						mode_of_notarization: "REN",
 					},
 					quanby_url: "https://quanbyit.com",
+					title: "AFFIRMATION OR OATH",
 					description: { main_text: "**BEFORE ME,**" },
 					additional_texts: ["They are known to me."],
 				})
@@ -589,6 +593,7 @@ describe("Create Project document_stamp", () => {
 			seal: Record<string, string>
 			notary_info: Record<string, string>
 			quanby_url?: string
+			title?: string
 			description: { main_text: string }
 			additional_texts: string[]
 		}
@@ -607,6 +612,7 @@ describe("Create Project document_stamp", () => {
 		expect(sent.notary_info.mode_of_notarization).toBe("REN (Remote Electronic Notarization)")
 		expect(sent.notary_info.IBP_chapter).toBeUndefined()
 		expect(sent.notary_info.entry_number).toBeUndefined()
+		expect(sent.title).toBe("AFFIRMATION OR OATH")
 		expect(sent.description.main_text).toBe("**BEFORE ME,**")
 		expect(sent.additional_texts).toEqual(["They are known to me."])
 	})

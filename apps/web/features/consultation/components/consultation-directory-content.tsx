@@ -27,6 +27,7 @@ import { cn } from "@/core/lib/utils"
 import { useNotaryDirectoryQuery } from "@/features/appointments/api/appointments.hooks"
 import { AppointmentsListPagination } from "@/features/appointments/components/appointments-list-pagination"
 import type { BookingPurpose } from "@/features/consultation/lib/consultation-booking"
+import { matchesDirectoryNameSearch } from "@/features/consultation/lib/directory-name-search"
 
 import { directoryRotationSeed, rotationRanks } from "../lib/directory-rotation"
 import {
@@ -174,7 +175,8 @@ export function ConsultationDirectoryContent({
 					return false
 				}
 				if (!q) return true
-				return lawyerDisplayName(lawyer).toLowerCase().includes(q)
+				// Name only — Labor Law practice is filtered via Specialization, not this search.
+				return matchesDirectoryNameSearch(lawyer, q)
 			})
 			.toSorted(compareLawyers(sort, rank))
 	}, [lawyers, kindOf, search, specializations, region, sort, isNotarization, rotationSeed])

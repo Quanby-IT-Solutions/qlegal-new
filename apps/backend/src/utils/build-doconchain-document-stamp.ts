@@ -213,6 +213,9 @@ export function toDoconchainCreateProjectStamp(stampJson: string): string {
 			if (texts.length > 0) stamp.additional_texts = texts
 		}
 
+		const title = stampString(parsed.title)
+		if (title) stamp.title = title
+
 		return JSON.stringify(stamp)
 	} catch {
 		return stampJson
@@ -824,6 +827,8 @@ export type DoconchainDocumentStampOptions = {
 		mainText: string
 		additionalTexts?: readonly string[]
 	} | null
+	/** Certificate heading (`document_stamp.title`), e.g. `AFFIRMATION OR OATH`. */
+	title?: string | null
 }
 
 export function buildDoconchainDocumentStampJson(
@@ -878,6 +883,7 @@ export function buildDoconchainDocumentStampJson(
 	const signers = options?.signers ?? (layout === "live" ? [] : null)
 
 	const additionalTexts = options?.certificate?.additionalTexts?.filter(text => text.trim()) ?? []
+	const title = str(options?.title)
 	const stamp = {
 		seal: {
 			type: "seal",
@@ -891,6 +897,7 @@ export function buildDoconchainDocumentStampJson(
 			: {}),
 		notary_info: notaryInfo,
 		...(signers ? { signers: buildSignerRows(signers) } : {}),
+		...(title ? { title } : {}),
 		...(options?.certificate?.mainText
 			? { description: { main_text: options.certificate.mainText } }
 			: {}),

@@ -135,7 +135,7 @@ import {
 	isReviewManagedAppointment,
 	REVIEW_MANAGED_PARTICIPANTS_LOCKED_MESSAGE,
 } from "./lib/is-review-managed-appointment"
-import { MeetingEnbSigningService } from "./meeting-enb-signing.service"
+import type { MeetingEnbSigningService } from "./meeting-enb-signing.service"
 
 type MeetingSignerRole = "notary" | "principal" | "witness"
 type SignerAppearanceMode = "in_person" | "remote"
@@ -157,6 +157,11 @@ const lazyQuicksignService = () =>
 const lazyIenAttestationService = () =>
 	require("../ien-attestation/ien-attestation.service")
 		.IenAttestationService as typeof import("../ien-attestation/ien-attestation.service").IenAttestationService
+
+/** Breaks circular import with meeting-enb-signing.service.ts at module load time. */
+const lazyMeetingEnbSigningService = () =>
+	require("./meeting-enb-signing.service")
+		.MeetingEnbSigningService as typeof import("./meeting-enb-signing.service").MeetingEnbSigningService
 
 @Injectable()
 export class MeetingSignersService {
@@ -191,7 +196,7 @@ export class MeetingSignersService {
 		private readonly registry: RegistryService,
 		@Inject(forwardRef(lazyQuicksignService))
 		private readonly quicksign: QuicksignService,
-		@Inject(forwardRef(() => MeetingEnbSigningService))
+		@Inject(forwardRef(lazyMeetingEnbSigningService))
 		private readonly meetingEnbSigning: MeetingEnbSigningService,
 		private readonly signerQueue: SessionSignerQueueService
 	) {}
