@@ -178,8 +178,8 @@ export function ConsultationDirectoryContent({
 			})
 			.toSorted(compareLawyers(sort, rank))
 	}, [lawyers, kindOf, search, specializations, region, sort, isNotarization, rotationSeed])
-	const activeCommissionedCount = React.useMemo(
-		() => lawyers.filter(lawyer => kindOf(lawyer) === "enp").length,
+	const activeDirectoryCount = React.useMemo(
+		() => lawyers.filter(lawyer => kindOf(lawyer) === (isNotarization ? "enp" : "lawyer")).length,
 		[lawyers, kindOf]
 	)
 	const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
@@ -432,7 +432,10 @@ export function ConsultationDirectoryContent({
 						</div>
 						<div className="bg-primary/10 text-primary flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium">
 							<HugeiconsIcon icon={Search01Icon} className="size-4" strokeWidth={1.8} aria-hidden />
-							<span>{activeCommissionedCount.toLocaleString("en-PH")} commissioned ENPs</span>
+							<span>
+								{activeDirectoryCount.toLocaleString("en-PH")}{" "}
+								{isNotarization ? "commissioned ENPs" : "active lawyers"}
+							</span>
 						</div>
 					</div>
 

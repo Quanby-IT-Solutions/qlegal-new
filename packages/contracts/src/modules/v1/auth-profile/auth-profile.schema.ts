@@ -431,6 +431,8 @@ export const IdentityLatestWorkflowFlagsSchema = z.object({
  * Read-only shell payload for authenticated layouts. No invite claiming, SC sync, or other writes.
  */
 export const SessionBootstrapSchema = z.object({
+	/** Account access state. Older bootstrap/profile payloads may omit this and are active by default. */
+	accountStatus: z.enum(["active", "deactivated"]).optional(),
 	id: z.string(),
 	email: z.string().email(),
 	name: z.string(),
