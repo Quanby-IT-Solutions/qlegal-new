@@ -68,7 +68,7 @@ export function VerifyCertificateContent({ initialId }: VerifyCertificateContent
 						</Button>
 					</form>
 					<p className="text-muted-foreground mt-2 text-xs">
-						Try:{" "}
+						Sample IDs:{" "}
 						<code className="bg-muted rounded px-1 py-0.5 font-mono text-[0.6875rem]">
 							CERT-2024-001
 						</code>{" "}

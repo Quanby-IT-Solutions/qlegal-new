@@ -93,6 +93,7 @@ function statement(overrides: Row = {}) {
 		id: "st-1",
 		userId: "enp-1",
 		workspaceSubOrgId: "ws-1",
+		billingScope: "personal",
 		periodStart: new Date("2026-08-31T16:00:00Z"),
 		periodEnd: new Date("2026-09-30T16:00:00Z"),
 		usageTokens: 4,
@@ -113,6 +114,14 @@ function statement(overrides: Row = {}) {
 		updatedAt: new Date("2026-10-01T00:00:00Z"),
 		...overrides,
 	} as never
+}
+
+function personalWorkspaceInfo(id = "ws-1", ownerId = "enp-1") {
+	return [{ id, kind: "personal", ownerId, deletedAt: null }]
+}
+
+function firmWorkspaceInfo(id = "firm-1", ownerId = "admin-1") {
+	return [{ id, kind: "firm", ownerId, deletedAt: null }]
 }
 
 function makeService() {
@@ -446,6 +455,28 @@ describe("PostpaidService settlement", () => {
 		expect(postpaidModuleLib.assertPostpaidStatementPaymentEnabled).not.toHaveBeenCalled()
 	})
 
+	it("refuses firm ENPs paying a firm-scoped statement", async () => {
+		const { svc } = makeService()
+		results.push(
+			[
+				statement({
+					userId: "admin-1",
+					workspaceSubOrgId: "firm-1",
+					billingScope: "firm",
+					status: "issued",
+					paymentIntentId: null,
+					paidAt: null,
+				}),
+			],
+			firmWorkspaceInfo()
+		)
+
+		await expect(
+			svc.startBankTransfer({ userId: "enp-a", activeSubOrgId: "firm-1" } as never, "st-1")
+		).rejects.toMatchObject({ code: "FORBIDDEN" })
+		expect(calls.some(c => c.op === "insert")).toBe(false)
+	})
+
 	it("ignores generate webhooks for invoices that aren't postpaid statements", async () => {
 		const { svc } = makeService()
 		results.push([])
@@ -488,6 +519,7 @@ describe("PostpaidService monthly statements", () => {
 		const { svc } = makeService()
 		results.push(
 			[{ userId: "enp-1", workspaceSubOrgId: "ws-1" }], // wallets with unbilled usage
+			personalWorkspaceInfo(), // loadWorkspaceBillingInfo
 			[statement({ status: "pending_issue", usageTokens: 0, amountPhp: 0 })], // inserted
 			[{ postpaidTokens: 2 }, { postpaidTokens: 5 }], // attached ledger rows
 			[{ postpaidUnbilledTokens: 9 }], // wallet lock in atomicMoveUnbilledToStatement
@@ -512,13 +544,70 @@ describe("PostpaidService monthly statements", () => {
 			periodStart: new Date("2026-08-31T16:00:00Z"),
 			periodEnd: new Date("2026-09-30T16:00:00Z"),
 			status: "pending_issue",
+			billingScope: "personal",
 		})
+	})
+
+	it("rolls multiple firm ENP wallets into one firm-admin statement", async () => {
+		const { svc } = makeService()
+		results.push(
+			[
+				{ userId: "enp-a", workspaceSubOrgId: "firm-1" },
+				{ userId: "enp-b", workspaceSubOrgId: "firm-1" },
+			],
+			firmWorkspaceInfo(), // classify enp-a wallet
+			firmWorkspaceInfo(), // classify enp-b wallet
+			firmWorkspaceInfo(), // createFirmStatementForPeriod owner lookup
+			[
+				statement({
+					userId: "admin-1",
+					workspaceSubOrgId: "firm-1",
+					billingScope: "firm",
+					status: "pending_issue",
+					usageTokens: 0,
+					amountPhp: 0,
+				}),
+			],
+			[
+				{ userId: "enp-a", postpaidTokens: 3 },
+				{ userId: "enp-b", postpaidTokens: 4 },
+			],
+			[{ postpaidUnbilledTokens: 3 }], // move enp-a
+			[],
+			[{ postpaidUnbilledTokens: 4 }], // move enp-b
+			[],
+			[] // statement totals update
+		)
+
+		await expect(svc.createStatementsForPeriod(NOW)).resolves.toBe(1)
+
+		const inserted = calls.find(c => c.op === "insert")?.args[0]
+		expect(inserted).toMatchObject({
+			userId: "admin-1",
+			workspaceSubOrgId: "firm-1",
+			billingScope: "firm",
+			status: "pending_issue",
+		})
+		const updates = calls.filter(c => c.op === "update").map(c => c.args[0])
+		expect(updates).toContainEqual(
+			expect.objectContaining({
+				billingScope: "firm",
+				usageTokens: 7,
+				metadata: expect.objectContaining({
+					byEnp: expect.arrayContaining([
+						{ userId: "enp-a", usageTokens: 3 },
+						{ userId: "enp-b", usageTokens: 4 },
+					]),
+				}),
+			})
+		)
 	})
 
 	it("does not touch an already-invoiced period on a rerun", async () => {
 		const { svc } = makeService()
 		results.push(
 			[{ userId: "enp-1", workspaceSubOrgId: "ws-1" }],
+			personalWorkspaceInfo(),
 			[], // insert hits the unique index
 			[statement({ status: "issued" })] // existing statement for the period
 		)
@@ -531,6 +620,7 @@ describe("PostpaidService monthly statements", () => {
 		const { svc } = makeService()
 		results.push(
 			[{ userId: "enp-1", workspaceSubOrgId: "ws-1" }],
+			personalWorkspaceInfo(),
 			[statement({ status: "pending_issue", usageTokens: 0 })],
 			[] // nothing attached (another run took it)
 		)
@@ -633,7 +723,7 @@ describe("PostpaidService getSummary", () => {
 				walletStatus({ unbilledTokens: 4, outstandingTokens: 4, remainingTokens: 996 })
 			)
 		jest.mocked(postpaidModuleLib.isPostpaidStatementPaymentEnabled).mockResolvedValueOnce(false)
-		results.push([], []) // open statement + pending reload
+		results.push(personalWorkspaceInfo(), [], []) // workspace + open statement + pending reload
 
 		await expect(
 			svc.getSummary({ userId: "enp-1", activeSubOrgId: "ws-1" } as never)
@@ -642,6 +732,8 @@ describe("PostpaidService getSummary", () => {
 			active: true,
 			statementPaymentsEnabled: false,
 			unbilledTokens: 4,
+			billingScope: "personal",
+			canPayOpenStatement: true,
 		})
 		statusSpy.mockRestore()
 	})
@@ -676,8 +768,9 @@ describe("PostpaidService getSummary", () => {
 			createdAt: new Date(),
 			updatedAt: new Date(),
 		}
-		// findPendingReloadRequest awaits during Promise.all arg eval, so it consumes first.
+		// findPendingReloadRequest awaits during Promise.all arg eval, so it consumes before open stmt.
 		results.push(
+			personalWorkspaceInfo(),
 			[], // pending reload
 			[open], // open statement
 			[cancelledIntent], // linked intent
@@ -723,7 +816,7 @@ describe("PostpaidService getSummary", () => {
 			createdAt: new Date(),
 			updatedAt: new Date(),
 		}
-		results.push([], [open], [pendingIntent])
+		results.push(personalWorkspaceInfo(), [], [open], [pendingIntent])
 
 		const summary = await svc.getSummary({ userId: "enp-1", activeSubOrgId: "ws-1" } as never)
 		expect(summary.openStatement).toMatchObject({
@@ -905,7 +998,7 @@ describe("PostpaidService reload requests", () => {
 
 	it("creates a pending request for an active postpaid ENP", async () => {
 		const { svc } = makeService()
-		results.push([reloadRequest()])
+		results.push(personalWorkspaceInfo(), [reloadRequest()])
 
 		await expect(svc.createReloadRequest(ctx, 500)).resolves.toMatchObject({
 			id: "rr-1",
@@ -922,6 +1015,7 @@ describe("PostpaidService reload requests", () => {
 	it("refuses while postpaid is suspended", async () => {
 		const { svc } = makeService()
 		statusSpy.mockResolvedValue(walletStatus({ suspended: true, active: false }))
+		results.push(personalWorkspaceInfo())
 
 		await expect(svc.createReloadRequest(ctx, 500)).rejects.toBeInstanceOf(ORPCError)
 		expect(calls.some(c => c.op === "insert")).toBe(false)
@@ -929,7 +1023,7 @@ describe("PostpaidService reload requests", () => {
 
 	it("returns CONFLICT when a request is already pending", async () => {
 		const { svc } = makeService()
-		results.push(Object.assign(new Error("dup"), { code: "23505" }))
+		results.push(personalWorkspaceInfo(), Object.assign(new Error("dup"), { code: "23505" }))
 
 		await expect(svc.createReloadRequest(ctx, 500)).rejects.toMatchObject({ code: "CONFLICT" })
 	})
@@ -944,6 +1038,7 @@ describe("PostpaidService reload requests", () => {
 		})
 		results.push(
 			[reloadRequest()], // lock request
+			personalWorkspaceInfo(), // loadWorkspaceBillingInfo
 			[{ limit: null }], // wallet on the platform default
 			[], // wallet limit update
 			[approved], // request -> approved
@@ -980,6 +1075,7 @@ describe("PostpaidService reload requests", () => {
 		const { svc } = makeService()
 		results.push(
 			[reloadRequest()],
+			personalWorkspaceInfo(),
 			[{ limit: 2000 }],
 			[],
 			[reloadRequest({ status: "approved" })],
@@ -1087,6 +1183,7 @@ describe("PostpaidService waive requests", () => {
 			[{ unbilled: 5 }], // wallet lock
 			[], // wallet unbilled update
 			[approved], // request -> approved
+			personalWorkspaceInfo(), // liftSuspensionIfClear workspace kind
 			[{ id: "overdue-keep" }], // liftSuspensionIfClear still overdue → no-op
 			[{ name: "Atty. Cruz", email: "enp@test.ph" }] // notify
 		)
