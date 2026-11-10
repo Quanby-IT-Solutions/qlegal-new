@@ -284,11 +284,12 @@ export function AppointmentLobbyContent({
 	guestInviteToken?: string | null
 	adminShell?: boolean
 }) {
-	const isGuestInvite = Boolean(guestInviteToken)
+	const hasGuestToken = Boolean(guestInviteToken?.trim())
 	const queryClient = useQueryClient()
 	const router = useRouter()
 	const { data: session, isPending: sessionPending } = authClient.useSession()
-	const q = useAppointmentQuery(isGuestInvite ? undefined : appointmentId)
+	/** Always load — tokenless Transactions invitees need viewerIsGuestInvitee. */
+	const q = useAppointmentQuery(appointmentId)
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
@@ -304,21 +305,26 @@ export function AppointmentLobbyContent({
 	const [meetErr, setMeetErr] = React.useState<string | null>(null)
 	const [commissionGateOpen, setCommissionGateOpen] = React.useState(false)
 	const [lobbyCheck, setLobbyCheck] = React.useState<LobbyCheckResult | null>(null)
-	const [lobbyCheckPending, setLobbyCheckPending] = React.useState(isGuestInvite)
+	const [lobbyCheckPending, setLobbyCheckPending] = React.useState(hasGuestToken)
 	const [lobbyCheckErr, setLobbyCheckErr] = React.useState<string | null>(null)
 	const authRedirectedRef = React.useRef(false)
-	const lobbyCheckedRef = React.useRef(false)
 	const enterInFlightRef = React.useRef(false)
 	const isClient = useIsClient()
 	const recordAttestation = useRecordAppointmentIenAttestationMutation()
-	const attachmentsQ = useAppointmentAttachmentsQuery(appointmentId, {
-		enabled: !isGuestInvite,
-	})
+	const attachmentsQ = useAppointmentAttachmentsQuery(appointmentId)
 	const ienLobbyAttachments = (attachmentsQ.data as { fileObjectId?: string }[] | undefined) ?? []
 	const ienLobbyDocumentFileId =
 		ienLobbyAttachments.find(a => a.fileObjectId?.trim())?.fileObjectId?.trim() ?? null
 
 	const aptHint = q.data as Appointment | undefined
+	const isLoggedInInvitee = !hasGuestToken && aptHint?.viewerIsGuestInvitee === true
+	const isGuestInvite = hasGuestToken || isLoggedInInvitee
+
+	React.useEffect(() => {
+		if (!isLoggedInInvitee) return
+		setLobbyCheckPending(true)
+	}, [isLoggedInInvitee])
+
 	const edstBlocksStartRen = useSessionStartBlockedByEdst(
 		"appointment",
 		appointmentId,
@@ -522,12 +528,12 @@ export function AppointmentLobbyContent({
 	}, [appointmentId, apt, currentUserId, ienLobbyDocumentFileId, router, shouldRedirectIenLobby])
 
 	const enterGuestMeeting = React.useCallback(async () => {
-		if (!guestInviteToken) return
+		if (!isGuestInvite) return
 		try {
 			setMeetErr(null)
 			const join = (await issueGuestJoin.mutateAsync({
 				appointmentId,
-				guestInviteToken,
+				...(guestInviteToken?.trim() ? { guestInviteToken: guestInviteToken.trim() } : {}),
 			})) as JoinTokenPayload
 			storeJoinPayload(appointmentId, join)
 			router.push(`/appointments/${appointmentId}/meeting` as Route)
@@ -540,7 +546,7 @@ export function AppointmentLobbyContent({
 			)
 			setGuestPrejoinReady(false)
 		}
-	}, [appointmentId, guestInviteToken, issueGuestJoin, router])
+	}, [appointmentId, guestInviteToken, isGuestInvite, issueGuestJoin, router])
 
 	React.useEffect(() => {
 		if (!isGuestInvite || !guestPrejoinReady) return
@@ -562,18 +568,17 @@ export function AppointmentLobbyContent({
 		if (sessionPending || session?.user?.id) return
 		if (authRedirectedRef.current) return
 		authRedirectedRef.current = true
-		const returnPath = isGuestInvite
-			? buildGuestMeetingPath(appointmentId, guestInviteToken!)
-			: (`/appointments/${appointmentId}/lobby` as const)
+		const returnPath =
+			isGuestInvite && guestInviteToken?.trim()
+				? buildGuestMeetingPath(appointmentId, guestInviteToken.trim())
+				: (`/appointments/${appointmentId}/lobby` as const)
 		savePostLoginRedirect(returnPath)
 		const loginUrl = `/login?redirect=${encodeURIComponent(returnPath)}` as Route
 		router.replace(loginUrl)
 	}, [isGuestInvite, sessionPending, session?.user?.id, appointmentId, guestInviteToken, router])
 
 	React.useEffect(() => {
-		if (!isGuestInvite || !session?.user?.id || !guestInviteToken) return
-		if (lobbyCheckedRef.current) return
-		lobbyCheckedRef.current = true
+		if (!isGuestInvite || !session?.user?.id) return
 		let cancelled = false
 		setLobbyCheckPending(true)
 		setLobbyCheckErr(null)
@@ -583,7 +588,7 @@ export function AppointmentLobbyContent({
 					orpcClient as { session: { lobbyCheck: (p: unknown) => Promise<LobbyCheckResult> } }
 				).session.lobbyCheck({
 					appointmentId,
-					guestInviteToken,
+					...(guestInviteToken?.trim() ? { guestInviteToken: guestInviteToken.trim() } : {}),
 				})) as LobbyCheckResult
 				if (!cancelled) setLobbyCheck(result)
 			} catch (e) {
@@ -605,12 +610,15 @@ export function AppointmentLobbyContent({
 			lobbyCheck?.kind === "signer_slot_not_open")
 
 	React.useEffect(() => {
-		if (!guestAwaitingStart || !guestInviteToken) return
+		if (!guestAwaitingStart) return
 		const id = window.setInterval(() => {
 			void (
 				orpcClient as { session: { lobbyCheck: (p: unknown) => Promise<LobbyCheckResult> } }
 			).session
-				.lobbyCheck({ appointmentId, guestInviteToken })
+				.lobbyCheck({
+					appointmentId,
+					...(guestInviteToken?.trim() ? { guestInviteToken: guestInviteToken.trim() } : {}),
+				})
 				.then(result => setLobbyCheck(result))
 				.catch(() => undefined)
 		}, GUEST_LOBBY_POLL_MS)
@@ -646,7 +654,7 @@ export function AppointmentLobbyContent({
 		)
 	}
 
-	if (isGuestInvite && guestInviteToken && !guestPrejoinReady) {
+	if (isGuestInvite && !guestPrejoinReady) {
 		return (
 			<GuestMeetingPrejoinChecks
 				appointmentId={appointmentId}
@@ -961,7 +969,7 @@ export function AppointmentLobbyContent({
 		try {
 			setMeetErr(null)
 			if (!(await persistLobbyAttestations())) return
-			if (isGuestInvite && guestInviteToken) {
+			if (isGuestInvite) {
 				if (queueWaiting || queueQ.data?.signerAdmissionMode === "queued_1to1") {
 					setQueueWaiting(true)
 					try {
@@ -974,7 +982,9 @@ export function AppointmentLobbyContent({
 				try {
 					const join = (await issueGuestJoin.mutateAsync({
 						appointmentId,
-						guestInviteToken,
+						...(guestInviteToken?.trim()
+							? { guestInviteToken: guestInviteToken.trim() }
+							: {}),
 					})) as JoinTokenPayload
 					storeJoinPayload(appointmentId, join)
 					router.push(`/appointments/${appointmentId}/meeting` as Route)

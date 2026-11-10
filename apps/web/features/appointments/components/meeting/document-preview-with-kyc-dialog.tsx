@@ -76,6 +76,11 @@ type DocumentPreviewSourceProps = {
 }
 
 export type DocumentPreviewWithKycPanelProps = DocumentPreviewSourceProps & {
+	/**
+	 * Native PDF viewer hash (Chrome/Edge), e.g. `#view=FitH` so a narrow pane does not
+	 * open at 100% zoom with the page clipped.
+	 */
+	viewerHash?: string | null
 	/** When false, skip loading and clear the preview. Defaults to true. */
 	active?: boolean
 	className?: string
@@ -85,6 +90,8 @@ type DocumentPreviewWithKycDialogProps = DocumentPreviewSourceProps & {
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	description: string
+	/** Native PDF viewer hash forwarded to the panel (e.g. `#view=FitH`). */
+	viewerHash?: string | null
 }
 
 export function meetingKycImageContentUrl(
@@ -207,6 +214,12 @@ async function downloadFile(fileObjectId: string, filename: string): Promise<voi
 	URL.revokeObjectURL(url)
 }
 
+function resolvePdfViewerSrc(pdfUrl: string, viewerHash?: string | null): string {
+	const hash = viewerHash?.trim()
+	if (!hash) return pdfUrl
+	return `${pdfUrl}${hash.startsWith("#") ? hash : `#${hash}`}`
+}
+
 export function DocumentPreviewWithKycPanel({
 	fileObjectId = null,
 	pdfSourceUrl = null,
@@ -216,6 +229,7 @@ export function DocumentPreviewWithKycPanel({
 	kyc = null,
 	sidePanelExtra = null,
 	onPageSizeChange,
+	viewerHash = null,
 	active = true,
 	className,
 }: DocumentPreviewWithKycPanelProps) {
@@ -345,7 +359,7 @@ export function DocumentPreviewWithKycPanel({
 				) : pdfUrl ? (
 					<iframe
 						title={`Document preview: ${title}`}
-						src={pdfUrl}
+						src={resolvePdfViewerSrc(pdfUrl, viewerHash)}
 						className="size-full min-h-[50vh] border-0"
 					/>
 				) : null}

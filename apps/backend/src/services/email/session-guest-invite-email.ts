@@ -105,6 +105,10 @@ export function buildSessionGuestInviteEmail(args: {
             <a href="${args.joinMeetingUrl}" style="display:inline-block;background:linear-gradient(135deg,#7c3aed,#ec4899);color:#ffffff;padding:14px 28px;border-radius:8px;text-decoration:none;font-weight:700;font-size:15px;">
               ${escapeHtml(ctaLabel)}
             </a>
+            <p style="margin:16px 0 0;color:#8892a4;font-size:12px;line-height:1.5;word-break:break-all;">
+              ${escapeHtml(linkPrompt)}<br />
+              <a href="${args.joinMeetingUrl}" style="color:#a78bfa;text-decoration:underline;">${escapeHtml(args.joinMeetingUrl)}</a>
+            </p>
           </td></tr>
           <tr><td style="color:#8892a4;font-size:12px;line-height:1.5;text-align:center;">
             ${escapeHtml(footerText)}

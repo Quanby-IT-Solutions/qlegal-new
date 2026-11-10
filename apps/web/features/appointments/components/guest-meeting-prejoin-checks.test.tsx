@@ -28,6 +28,17 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 	}),
 }))
 
+vi.mock("@/features/appointments/api/meeting.hooks", () => ({
+	useAppointmentAttachmentsQuery: () => ({ data: [], isLoading: false }),
+}))
+
+vi.mock("@/features/appointments/api/ien-attestation.hooks", () => ({
+	useRecordAppointmentIenAttestationMutation: () => ({
+		mutateAsync: vi.fn(),
+		isPending: false,
+	}),
+}))
+
 vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
 	useAuthProfileMeQuery: () => ({ data: { identityStatus: "verified" }, isLoading: false }),
 }))

@@ -303,13 +303,16 @@ export function AppointmentMeetingContent({
 	const router = useRouter()
 	const queryClient = useQueryClient()
 	const canShareScreen = useCanShareScreen()
-	const isGuestInvite = Boolean(guestInviteToken)
+	const hasGuestToken = Boolean(guestInviteToken?.trim())
 	const { data: session, isPending: sessionPending } = authClient.useSession()
 	const [payload, setPayload] = React.useState<JoinTokenPayload | null>(() =>
 		readJoinPayload(appointmentId)
 	)
-	const isGuestParticipant = isGuestInvite || payload?.participantRole === "guest_signer"
 	const aptQ = useAppointmentQuery(appointmentId)
+	const apt = aptQ.data as Appointment | undefined
+	const isLoggedInInvitee = !hasGuestToken && apt?.viewerIsGuestInvitee === true
+	const isGuestInvite = hasGuestToken || isLoggedInInvitee
+	const isGuestParticipant = isGuestInvite || payload?.participantRole === "guest_signer"
 	const issueJoin = useIssueJoinTokenMutation()
 	const issueGuestJoin = useIssueGuestJoinTokenMutation()
 	const startSession = useAppointmentStatusMutation()
@@ -356,7 +359,6 @@ export function AppointmentMeetingContent({
 	const enpNoShowPromptShownRef = React.useRef(false)
 	const enpNoShowCancelStartedRef = React.useRef(false)
 
-	const apt = aptQ.data as Appointment | undefined
 	const isConsultation = (apt?.appointmentPurpose ?? "notarization") === "consultation"
 	const isEnp = payload?.participantRole === "enp"
 	const isClient = payload?.participantRole === "client"
@@ -1270,7 +1272,9 @@ export function AppointmentMeetingContent({
 		if (!isGuestInvite || sessionPending || session?.user?.id) return
 		if (authRedirectedRef.current) return
 		authRedirectedRef.current = true
-		const returnPath = buildGuestMeetingPath(appointmentId, guestInviteToken!)
+		const returnPath = guestInviteToken?.trim()
+			? buildGuestMeetingPath(appointmentId, guestInviteToken.trim())
+			: (`/appointments/${appointmentId}/lobby` as const)
 		savePostLoginRedirect(returnPath)
 		router.replace(`/login?redirect=${encodeURIComponent(returnPath)}` as Route)
 	}, [appointmentId, guestInviteToken, isGuestInvite, router, session?.user?.id, sessionPending])
@@ -1284,12 +1288,12 @@ export function AppointmentMeetingContent({
 	}, [appointmentId])
 
 	async function prepareGuestJoin() {
-		if (!guestInviteToken) return
+		if (!isGuestInvite) return
 		if (!meetingTab.claim()) return
 		setError(null)
 		const join = (await issueGuestJoin.mutateAsync({
 			appointmentId,
-			guestInviteToken,
+			...(guestInviteToken?.trim() ? { guestInviteToken: guestInviteToken.trim() } : {}),
 		})) as JoinTokenPayload
 		storeJoinPayload(appointmentId, join)
 		setPayload(join)
@@ -1446,10 +1450,12 @@ export function AppointmentMeetingContent({
 			void (async () => {
 				try {
 					const join = (
-						isGuestInvite && guestInviteToken
+						isGuestInvite || payload?.participantRole === "guest_signer"
 							? await issueGuestJoin.mutateAsync({
 									appointmentId,
-									guestInviteToken,
+									...(guestInviteToken?.trim()
+										? { guestInviteToken: guestInviteToken.trim() }
+										: {}),
 								})
 							: await issueJoin.mutateAsync(appointmentId)
 					) as JoinTokenPayload
@@ -1983,7 +1989,7 @@ export function AppointmentMeetingContent({
 		)
 	}
 
-	if (isGuestInvite && guestInviteToken && !guestPrejoinReady) {
+	if (isGuestInvite && !guestPrejoinReady) {
 		return (
 			<GuestMeetingPrejoinChecks
 				appointmentId={appointmentId}
