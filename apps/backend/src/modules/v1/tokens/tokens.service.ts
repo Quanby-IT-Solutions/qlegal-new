@@ -3,6 +3,8 @@ import { ORPCError } from "@orpc/server"
 import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, sql } from "drizzle-orm"
 
 import {
+	ENP_FULL_CANCELLATION_INSUFFICIENT_QREDITS,
+	ENP_FULL_CANCELLATION_POSTPAID_LIMIT,
 	preferredQuotedSessionSignerRoles,
 	type CreateTokenPurchaseResult,
 	type MeetingPaymentBrands,
@@ -275,6 +277,7 @@ function shapeLedger(row: TokenLedgerRow): TokenLedgerEntry {
 		"sub_org_grant",
 		"storage_upgrade",
 		"ren_reschedule",
+		"enp_full_cancellation",
 		"voucher_redeem",
 		"billeroo_sync",
 		"postpaid_settlement",
@@ -2015,6 +2018,128 @@ export class TokensService {
 			if (e instanceof ORPCError) throw e
 			throw e
 		}
+	}
+
+	/**
+	 * Debit 1 Qredit when the assigned ENP cancels the transaction entirely.
+	 * Idempotent per appointment. Does not run for a client cancellation or a reschedule.
+	 * A shortfall refuses the debit and leaves the appointment open.
+	 */
+	async chargeEnpFullCancellationToken(input: {
+		userId: string
+		appointmentId: string
+	}): Promise<{ charged: boolean; availableTokens: number; tokenDebt: number }> {
+		const appointmentId = input.appointmentId.trim()
+		if (!appointmentId) {
+			throw new ORPCError("BAD_REQUEST", { message: "Appointment is required" })
+		}
+		const workspaceSubOrgId = await this.resolveWorkspaceForAppointment(appointmentId, input.userId)
+		const alreadyCharged = await this.findEnpFullCancellationLedger(input.userId, appointmentId)
+		if (alreadyCharged) {
+			const wallet = await this.loadWalletState(input.userId, workspaceSubOrgId)
+			return {
+				charged: false,
+				availableTokens: wallet.availableTokens,
+				tokenDebt: wallet.tokenDebt,
+			}
+		}
+
+		const plan = await this.prepareEnpSpend({
+			userId: input.userId,
+			workspaceSubOrgId,
+			tokens: 1,
+			referenceId: `${appointmentId}:enp_full_cancellation`,
+			entryType: "enp_full_cancellation",
+		})
+		const { redeem } = plan
+
+		const result = await db.transaction(async tx => {
+			const duplicate = await this.findEnpFullCancellationLedger(input.userId, appointmentId, tx)
+			if (duplicate) {
+				const wallet = await this.loadWalletState(input.userId, workspaceSubOrgId)
+				return {
+					charged: false,
+					availableTokens: wallet.availableTokens,
+					tokenDebt: wallet.tokenDebt,
+				}
+			}
+			const now = new Date()
+			const applied = await this.applyEnpSpendTx(tx, plan, {
+				userId: input.userId,
+				workspaceSubOrgId,
+				tokens: 1,
+				now,
+			})
+			if (!applied) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: plan.postpaid
+						? ENP_FULL_CANCELLATION_POSTPAID_LIMIT
+						: ENP_FULL_CANCELLATION_INSUFFICIENT_QREDITS,
+				})
+			}
+			await tx.insert(clientTokenLedger).values({
+				userId: input.userId,
+				workspaceSubOrgId,
+				amountTokens: -1,
+				balanceAfterTokens: applied.availableTokens,
+				entryType: "enp_full_cancellation" satisfies ClientTokenLedgerEntryType,
+				appointmentId,
+				postpaidTokens: applied.postpaidTokens,
+				metadata: {
+					reason: "enp_full_cancellation",
+					detail:
+						"ENP cancelled the transaction entirely. 1 Qredit (PHP 50) is non-refundable.",
+					debitedFromBalance: applied.debitedFromBalance,
+					tokenDebtAfter: applied.tokenDebt,
+					bonusTokensUsed: plan.fromBonus,
+					...(plan.postpaid
+						? { billing: "postpaid", postpaidTokens: applied.postpaidTokens }
+						: {}),
+					...billerooRedeemLedgerMetadata(redeem),
+				},
+				createdAt: now,
+			})
+			return {
+				charged: true,
+				availableTokens: applied.availableTokens,
+				tokenDebt: applied.tokenDebt,
+			}
+		})
+
+		if (result.charged) {
+			if (plan.postpaid) {
+				await this.emitWalletBalance(input.userId, workspaceSubOrgId, {
+					reason: "enp_full_cancellation",
+					appointmentId,
+				})
+			} else {
+				this.emitBalance(input.userId, result.availableTokens, result.tokenDebt, {
+					reason: "enp_full_cancellation",
+					appointmentId,
+				})
+			}
+			if (redeem) void this.syncWalletWithBilleroo(input.userId, workspaceSubOrgId, { fresh: true })
+		}
+		return result
+	}
+
+	private async findEnpFullCancellationLedger(
+		userId: string,
+		appointmentId: string,
+		tx: DbTx | typeof db = db
+	): Promise<boolean> {
+		const [row] = await tx
+			.select({ id: clientTokenLedger.id })
+			.from(clientTokenLedger)
+			.where(
+				and(
+					eq(clientTokenLedger.userId, userId),
+					eq(clientTokenLedger.appointmentId, appointmentId),
+					eq(clientTokenLedger.entryType, "enp_full_cancellation")
+				)
+			)
+			.limit(1)
+		return Boolean(row)
 	}
 
 	async assertNoTokenDebt(enpUserId: string, workspaceSubOrgId?: string | null): Promise<void> {

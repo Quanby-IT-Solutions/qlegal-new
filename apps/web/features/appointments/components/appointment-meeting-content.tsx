@@ -3283,6 +3283,14 @@ export function AppointmentMeetingContent({
 								})
 							: null
 					}
+					onReschedule={
+						showRescheduleAction
+							? () => {
+									setRenInSessionCancelOpen(false)
+									setRescheduleOpen(true)
+								}
+							: undefined
+					}
 					onConfirm={onConfirmRenInSessionCancel}
 				/>
 			) : null}
@@ -3330,9 +3338,10 @@ export function AppointmentMeetingContent({
 								you can cancel as a notary no-show later.
 							</div>
 							<div>
-								<strong>Cancel appointment immediately</strong> ends the booking now. Any held
-								online payment is not returned. You may reschedule with this or another notary at no
-								cancellation fee.
+								<strong>Cancel appointment immediately</strong> ends the booking now. The platform
+								fee and EDST are non-refundable. Any refund of the notarial act fee is between you
+								and the ENP. The platform does not decide or issue that refund. You may reschedule
+								with this or another notary. Rescheduling has no Qredit charge.
 							</div>
 						</div>
 						<AlertDialogFooter className={NO_SHOW_PROMPT_FOOTER_CLASS}>
@@ -3575,7 +3584,8 @@ function EnpNoShowEndedPanel({
 							<li className="flex gap-3">
 								<span className="bg-primary mt-2 size-1.5 shrink-0 rounded-full" />
 								<span>
-									Any held online payment is not returned. No client cancellation fee applies.
+									The platform fee and EDST are non-refundable. Any refund of the notarial act fee is
+									between the client and the ENP. No client cancellation fee applies.
 								</span>
 							</li>
 							<li className="flex gap-3">

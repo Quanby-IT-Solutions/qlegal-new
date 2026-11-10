@@ -77,8 +77,7 @@ describe("DocumentReviewQuoteDialog", () => {
 		expect(screen.getByRole("button", { name: "Decline" })).toBeVisible()
 		expect(screen.queryByRole("button", { name: "Pay now" })).not.toBeInTheDocument()
 		expect(screen.queryByText(/Preparing your e-invoice/i)).not.toBeInTheDocument()
-		expect(screen.getByText(/eDST fees are non-refundable/i)).toBeVisible()
-		expect(screen.getByText(/first cancellation during a notarization session is free/i)).toBeVisible()
+		expect(screen.getAllByText(/platform fee and EDST are non-refundable/i).length).toBeGreaterThan(0)
 		expect(screen.queryByText(/my secretary/i)).not.toBeInTheDocument()
 		expect(screen.getByText(/send me a message through/i)).toBeVisible()
 
