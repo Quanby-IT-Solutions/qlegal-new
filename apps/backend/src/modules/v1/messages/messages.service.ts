@@ -75,7 +75,7 @@ const QCHAT_FAQ_ANSWERS: Record<string, string> = {
 		"QLegal Partner status and platform authority depend on maintaining an active ENP commission. If an ENP's commission expires, is suspended, or revoked, QLegal may place the ENP's electronic notarization access on hold until the applicable requirements are satisfied. Please contact the Electronic Notarial Admin for case-specific guidance.",
 	"What factors can cause delays in the processing time of a notarization?":
 		"Processing times can vary based on document complexity, identity and document verification requirements, ENP availability, and whether the initial submission is complete. Providing complete and accurate information helps avoid additional back-and-forth.",
-	"Are QRedits refundable if a session is cancelled?":
+	"Are Qredits refundable if a session is cancelled?":
 		"All Qredits are non-refundable. Any additional refund eligibility depends on the cancellation reason, transaction status, applicable ENP policies, and QLegal's terms, except where a refund is required by Philippine law.",
 	"What should a user do if they encounter identity verification or liveness check issues?":
 		"The system uses secure KYC and liveness checks to confirm that the user is a live individual who matches their identification. If you encounter an issue, check your camera, lighting, connection, and ID image, then retry. Human ENPs remain essential for validating identity, so contact the ENP or support team if the issue continues.",
