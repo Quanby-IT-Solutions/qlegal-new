@@ -84,14 +84,18 @@ jest.mock("@/utils/build-doconchain-document-stamp", () => ({
 	describeDoconchainStampQuanbyUrl: () => "https://notario.ph/verify?commission=NPN-1&roll=12345",
 	toDoconchainCreateProjectStamp: (s: string) => s,
 }))
-jest.mock("@/utils/doconchain-notarial-template", () => ({
-	resolveDoconchainNotarialTemplate: jest.fn(() => 0),
-	doconchainCertificatePageCount: () => 2,
-	buildDoconchainNotarialCertificate: () => ({
-		template: 1,
-		mainText: "SUBSCRIBED AND SWORN",
-	}),
-}))
+jest.mock("@/utils/doconchain-notarial-template", () => {
+	const actual = jest.requireActual("@/utils/doconchain-notarial-template")
+	return {
+		...actual,
+		resolveDoconchainNotarialTemplate: jest.fn(() => 0),
+		doconchainCertificatePageCount: () => 2,
+		buildDoconchainNotarialCertificate: () => ({
+			template: 1,
+			mainText: "SUBSCRIBED AND SWORN",
+		}),
+	}
+})
 jest.mock("./lib/resolve-doconchain-jurat-stamp-context", () => ({
 	resolveDoconchainJuratStampContext: async () => null,
 }))
