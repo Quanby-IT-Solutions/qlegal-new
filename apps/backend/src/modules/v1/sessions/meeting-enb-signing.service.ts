@@ -44,12 +44,17 @@ import {
 	isPreSignedMeetingDocument,
 } from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
 import { isPresenceGateOpenForUser } from "@/modules/v1/sessions/session-presence.service"
-import { MeetingSignersService } from "@/modules/v1/sessions/meeting-signers.service"
+import type { MeetingSignersService } from "@/modules/v1/sessions/meeting-signers.service"
 
 // Lazy require breaks the circular value dependency with RegistryService at module load time.
 const getRegistryService = () =>
 	require("../registry/registry.service")
 		.RegistryService as typeof import("../registry/registry.service").RegistryService
+
+/** Breaks circular import with meeting-signers.service.ts at module load time. */
+const lazyMeetingSignersService = () =>
+	require("./meeting-signers.service")
+		.MeetingSignersService as typeof import("./meeting-signers.service").MeetingSignersService
 
 const MEETING_FILE_DEDUPE_PREFIX = "qlegal-file:"
 
@@ -113,7 +118,7 @@ export class MeetingEnbSigningService {
 		private readonly messages: MessagesService,
 		@Inject(forwardRef(() => AppointmentsService))
 		private readonly appointments: AppointmentsService,
-		@Inject(forwardRef(() => MeetingSignersService))
+		@Inject(forwardRef(lazyMeetingSignersService))
 		private readonly meetingSigners: MeetingSignersService,
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter
 	) {}
