@@ -17,8 +17,8 @@ export type BookedHold = {
 	start: string
 	holdMinutes: number
 	/**
-	 * Consultation holds are closed: a booking that ends at 11:30 also blocks a start at 11:30.
-	 * Other reservations stay half-open so a meeting can begin when the previous one ends.
+	 * When set, this hold also blocks a start at its exact end minute.
+	 * Bookings leave this unset so the interval stays half-open and back-to-back is allowed.
 	 */
 	inclusiveEnd?: boolean
 }
