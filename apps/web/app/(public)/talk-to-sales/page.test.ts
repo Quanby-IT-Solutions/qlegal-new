@@ -26,14 +26,11 @@ vi.mock("@/features/auth/components/session-recovery-shell", () => ({
 }))
 
 describe("TalkToSalesPage", () => {
-	it("requires sign-in before opening sales communication", async () => {
+	it("shows the public form to logged-out visitors", async () => {
 		resolveProtectedSessionMock.mockResolvedValueOnce({ kind: "unauthenticated" })
 
-		await expect(TalkToSalesPage()).rejects.toThrow(
-			"redirect:/login?intent=signin&redirect=%2Ftalk-to-sales"
-		)
-
-		expect(redirectMock).toHaveBeenCalledWith("/login?intent=signin&redirect=%2Ftalk-to-sales")
+		await expect(TalkToSalesPage()).resolves.toBeTruthy()
+		expect(redirectMock).not.toHaveBeenCalled()
 	})
 
 	it("sends authenticated users to QChat with sales intent", async () => {
@@ -42,7 +39,7 @@ describe("TalkToSalesPage", () => {
 			session: { user: { id: "user-1" } },
 		})
 
-		await expect(TalkToSalesPage()).rejects.toThrow("redirect:/messages?support=sales")
+		await expect(TalkToSalesPage()).rejects.toThrow("redirect:/qchat?support=sales")
 
 		expect(redirectMock).toHaveBeenCalledWith("/qchat?support=sales")
 	})
