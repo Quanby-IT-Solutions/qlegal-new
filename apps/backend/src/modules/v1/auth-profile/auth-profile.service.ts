@@ -1170,7 +1170,35 @@ export class AuthProfileService {
 			.from(users)
 			.where(eq(users.id, userId))
 			.limit(1)
-		if (!loadedUser || loadedUser.deletedAt) throw new NotFoundException("User profile not found")
+		if (!loadedUser) throw new NotFoundException("User profile not found")
+		if (loadedUser.deletedAt) {
+			return {
+				accountStatus: "deactivated",
+				id: loadedUser.id,
+				email: loadedUser.email,
+				name: loadedUser.name,
+				role: "client",
+				accountRoleBadge: "client",
+				avatarUrl: loadedUser.image ?? null,
+				termsAcceptedAt: dateToIsoOrNull(loadedUser.termsAcceptedAt ?? undefined),
+				hasEnpProfile: false,
+				onboardingStep: "complete",
+				identityStatus: "unverified",
+				dailyLivenessRequired: false,
+				dailyLivenessComplete: false,
+				dailyLivenessValidForDate: null,
+				complianceAuditAccess: false,
+				commissionApplicationsModuleEnabled: false,
+				notarizeModuleEnabled: false,
+				appointmentsModuleEnabled: false,
+				tokenPurchaseModuleEnabled: false,
+				paymentsModuleEnabled: false,
+				secretaryKind: null,
+				firmBranding: null,
+				activeContext: "personal",
+				availableContexts: { personal: false, firm: null },
+			}
+		}
 		let userRow = loadedUser
 		if (userRow.platformRole === "none") {
 			try {
@@ -1264,6 +1292,7 @@ export class AuthProfileService {
 		])
 
 		return {
+			accountStatus: "active",
 			id: userRow.id,
 			email: userRow.email,
 			name: accountDisplayName,

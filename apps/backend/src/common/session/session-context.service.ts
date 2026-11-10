@@ -96,8 +96,24 @@ export class SessionContextService {
 			return null
 		}
 
-		if (!userRow || (userRow.deletedAt !== null && userRow.deletedAt !== undefined)) {
+		if (!userRow) {
 			return null
+		}
+
+		// Keep the authenticated identity available for the read-only bootstrap endpoint.
+		// Other global guards reject this context before protected handlers run.
+		if (userRow.deletedAt !== null && userRow.deletedAt !== undefined) {
+			return {
+				userId,
+				sessionId,
+				accountStatus: "deactivated",
+				role: "none",
+				subOrgIds: [],
+				complianceAuditAccess: false,
+				activeContext: "personal",
+				activeSubOrgId: null,
+				availableContexts: { personal: false, firm: null },
+			}
 		}
 
 		if (userRow.platformRole === "none") {
