@@ -67,6 +67,8 @@ import {
 	RecordingAccessExtensionIntentIdSchema,
 	NotaryDirectoryEntrySchema,
 	RejectExternalQuotePaymentSchema,
+	ClientRescheduleResultSchema,
+	ClientRescheduleSchema,
 	RescheduleConsultationSchema,
 	RescheduleIenSignerSlotsSchema,
 	RescheduleRenSignerSlotsSchema,
@@ -411,6 +413,16 @@ export const appointmentsContract = {
 		})
 		.input(RescheduleConsultationSchema)
 		.output(AppointmentSchema),
+
+	clientReschedule: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/client-reschedule",
+			summary: "Client reschedules. After payment, PHP 50 checkout confirms the new time.",
+			tags: ["Appointments"],
+		})
+		.input(ClientRescheduleSchema)
+		.output(ClientRescheduleResultSchema),
 
 	listEdstDocuments: oc
 		.route({

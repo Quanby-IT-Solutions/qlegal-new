@@ -23,6 +23,8 @@ import {
 import {
 	areSignerSchedulesShared,
 	canAccessRenSessionRecording,
+	CLIENT_RESCHEDULE_FEE_PHP,
+	clientRescheduleRequiresFee,
 	CONSULTATION_BOOKING_HOLD_MINUTES,
 	earliestSessionSignerScheduledAt,
 	ENP_CANCEL_REASON_OPTIONS,
@@ -318,6 +320,11 @@ import {
 	type MeetingTimeExtensionPolicy,
 } from "./lib/meeting-time-extension"
 import { resolveRecordingAccessUntil } from "./lib/recording-access-extension-state"
+import {
+	applyClientRescheduleSchedule,
+	clientRescheduleKey,
+	type ClientRescheduleMetadata,
+} from "./lib/settle-client-reschedule"
 import {
 	confirmedExtensionAnnouncement,
 	guestMeetingTimeBlockPayload,
@@ -1690,6 +1697,13 @@ export class AppointmentsService {
 		const now = new Date()
 		const quoteScheduledAt = areSignerSchedulesShared(nextSlots) ? earliestAt : null
 
+		await this.tokens.chargeEnpRescheduleToken({
+			userId: row.enpUserId,
+			appointmentId,
+			rescheduleKey: `enp:${appointmentId}:${nextSlots.map(slot => `${slot.role}@${slot.scheduledAt}`).join("|")}`,
+			audience: "enp",
+		})
+
 		await db.transaction(async tx => {
 			await tx
 				.update(appointments)
@@ -1961,12 +1975,12 @@ export class AppointmentsService {
 		if (row.status === "in_session" && !keepsSingleMeetingLive) roomEndIds.add(appointmentId)
 		for (const id of liveChildIds) roomEndIds.add(id)
 
-		if (wasLive) {
-			await this.tokens.chargeEnpRenRescheduleToken({
-				userId: row.enpUserId,
-				appointmentId,
-			})
-		}
+		await this.tokens.chargeEnpRescheduleToken({
+			userId: row.enpUserId,
+			appointmentId,
+			rescheduleKey: `enp:${appointmentId}:${nextSlots.map(slot => `${slot.role}@${slot.scheduledAt}`).join("|")}`,
+			audience: "enp",
+		})
 
 		await db.transaction(async tx => {
 			const parentCanStart =
@@ -2243,6 +2257,17 @@ export class AppointmentsService {
 			})
 		}
 
+		if (row.scheduledAt.getTime() === scheduledAt.getTime()) {
+			return (await this.shapeMany([row]))[0]!
+		}
+
+		await this.tokens.chargeEnpRescheduleToken({
+			userId: row.enpUserId,
+			appointmentId,
+			rescheduleKey: `enp:${appointmentId}:${scheduledAt.toISOString()}`,
+			audience: "enp",
+		})
+
 		const now = new Date()
 		const wasLive = row.status === "in_session"
 		const nextStatus = "confirmed" as const
@@ -2324,6 +2349,173 @@ export class AppointmentsService {
 		this.notifySecretaryUsersForEnp(row.enpUserId, "appointments:updated", payload)
 
 		return this.getOne(ctx, appointmentId)
+	}
+
+	/**
+	 * Client moves the schedule. Before payment this is free. After a succeeded
+	 * session payment, the new time is saved only once the PHP 50 checkout succeeds,
+	 * and that success debits 1 Qredit from the ENP or lawyer.
+	 */
+	async beginClientReschedule(
+		ctx: QlegalSessionContext | null,
+		input: { id: string; scheduledAt: string }
+	): Promise<{
+		applied: boolean
+		paymentRequired: boolean
+		amountPhp: number
+		paymentIntentId: string | null
+		checkoutUrl: string | null
+		message: string
+	}> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		const scheduledAt = new Date(input.scheduledAt)
+		if (Number.isNaN(scheduledAt.getTime()) || scheduledAt.getTime() <= Date.now()) {
+			throw new ORPCError("BAD_REQUEST", { message: "Choose a time in the future" })
+		}
+		const [row] = await db.select().from(appointments).where(eq(appointments.id, input.id)).limit(1)
+		if (!row) throw new ORPCError("NOT_FOUND", { message: `Appointment ${input.id} not found` })
+		if (row.clientUserId !== ctx.userId) {
+			throw new ORPCError("FORBIDDEN", { message: "Only the client can reschedule from here" })
+		}
+		if (row.status === "ended" || row.status === "cancelled" || row.status === "declined") {
+			throw new ORPCError("BAD_REQUEST", { message: "This appointment can no longer be rescheduled" })
+		}
+		if (row.scheduledAt.getTime() === scheduledAt.getTime()) {
+			return {
+				applied: true,
+				paymentRequired: false,
+				amountPhp: 0,
+				paymentIntentId: null,
+				checkoutUrl: null,
+				message: "That is already the scheduled time.",
+			}
+		}
+
+		const paid = await this.findSucceededMeetingPaymentIntent(input.id)
+		if (!clientRescheduleRequiresFee(Boolean(paid))) {
+			await applyClientRescheduleSchedule({ appointmentId: input.id, scheduledAt })
+			return {
+				applied: true,
+				paymentRequired: false,
+				amountPhp: 0,
+				paymentIntentId: null,
+				checkoutUrl: null,
+				message: "The schedule was updated. There is no charge before payment.",
+			}
+		}
+
+		await this.tokens.assertEnpRescheduleAffordable({
+			userId: row.enpUserId,
+			appointmentId: input.id,
+			audience: "client",
+		})
+		if (!isMeetingPaymentProviderConfigured()) {
+			throw new ORPCError("SERVICE_UNAVAILABLE", {
+				message: "Online checkout is not configured, so the PHP 50 reschedule fee cannot be collected. The schedule was not changed.",
+			})
+		}
+
+		const rescheduleKey = clientRescheduleKey(input.id, scheduledAt.toISOString())
+		const [openFee] = await db
+			.select()
+			.from(paymentIntents)
+			.where(
+				and(
+					eq(paymentIntents.appointmentId, input.id),
+					eq(paymentIntents.purpose, "reschedule_fee"),
+					inArray(paymentIntents.status, ["pending", "processing"])
+				)
+			)
+			.orderBy(desc(paymentIntents.createdAt))
+			.limit(1)
+		const openMeta =
+			openFee && typeof openFee.metadata === "object" && openFee.metadata
+				? (openFee.metadata as { rescheduleKey?: string; checkoutUrl?: string })
+				: null
+		if (openFee && openMeta?.rescheduleKey === rescheduleKey && openMeta.checkoutUrl) {
+			return {
+				applied: false,
+				paymentRequired: true,
+				amountPhp: CLIENT_RESCHEDULE_FEE_PHP,
+				paymentIntentId: openFee.id,
+				checkoutUrl: openMeta.checkoutUrl,
+				message:
+					"Pay PHP 50 to confirm this reschedule. The new time is saved after payment, and 1 Qredit is debited from your ENP or lawyer. That Qredit is non-refundable.",
+			}
+		}
+
+		const metadata: ClientRescheduleMetadata = {
+			kind: "client_reschedule",
+			appointmentId: input.id,
+			scheduledAt: scheduledAt.toISOString(),
+			rescheduleKey,
+			enpUserId: row.enpUserId,
+		}
+		const now = new Date()
+		const [intent] = await db
+			.insert(paymentIntents)
+			.values({
+				userId: row.clientUserId,
+				appointmentId: input.id,
+				amount: CLIENT_RESCHEDULE_FEE_PHP,
+				currency: "PHP",
+				status: "pending",
+				description: `Reschedule fee · ${row.title}`.slice(0, 500),
+				purpose: "reschedule_fee",
+				provider: "tlpe",
+				metadata,
+				createdAt: now,
+				updatedAt: now,
+			})
+			.returning()
+		if (!intent) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not start the reschedule payment" })
+		}
+
+		const [clientUser] = await db
+			.select({ email: users.email, name: users.name })
+			.from(users)
+			.where(eq(users.id, row.clientUserId))
+			.limit(1)
+		try {
+			const link = await this.tlpe.createEasyPaymentLink({
+				amountPhp: CLIENT_RESCHEDULE_FEE_PHP,
+				transactionId: intent.id,
+				description: `Reschedule fee · ${row.title}`,
+				customer: { email: clientUser?.email, name: clientUser?.name },
+			})
+			const gatewayId =
+				link.tlpeTransactionId ?? extractTlpeTransactionIdFromCheckoutUrl(link.link)
+			await db
+				.update(paymentIntents)
+				.set({
+					status: "processing",
+					...(gatewayId ? { externalId: gatewayId } : {}),
+					metadata: { ...metadata, checkoutUrl: link.link },
+					updatedAt: new Date(),
+				})
+				.where(eq(paymentIntents.id, intent.id))
+			return {
+				applied: false,
+				paymentRequired: true,
+				amountPhp: CLIENT_RESCHEDULE_FEE_PHP,
+				paymentIntentId: intent.id,
+				checkoutUrl: link.link,
+				message:
+					"Pay PHP 50 to confirm this reschedule. The new time is saved after payment, and 1 Qredit is debited from your ENP or lawyer. That Qredit is non-refundable.",
+			}
+		} catch (error) {
+			await db
+				.update(paymentIntents)
+				.set({ status: "cancelled", updatedAt: new Date() })
+				.where(eq(paymentIntents.id, intent.id))
+			throw new ORPCError("SERVICE_UNAVAILABLE", {
+				message:
+					error instanceof Error
+						? error.message
+						: "Could not open checkout. The schedule was not changed.",
+			})
+		}
 	}
 
 	private async notifyConsultationRescheduled(args: {

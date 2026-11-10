@@ -83,6 +83,7 @@ import { AppointmentRefundStatusNotice } from "./appointment-refund-status-notic
 import { AppointmentStatusSummary } from "./appointment-status-summary"
 import { BookingQuoteReviewDialog } from "./booking-quote-review-dialog"
 import { ClientCancelAppointmentButton } from "./client-cancel-appointment-button"
+import { ClientRescheduleDialog } from "./client-reschedule-dialog"
 import { ConsultationRescheduleDialog } from "./consultation-reschedule-dialog"
 import { EnpCancelAppointmentButton } from "./enp-cancel-appointment-button"
 import { ExternalPaidQuoteStatement } from "./external-paid-quote-statement"
@@ -157,6 +158,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
 	const [quoteReviewOpen, setQuoteReviewOpen] = React.useState(false)
 	const [rescheduleOpen, setRescheduleOpen] = React.useState(false)
+	const [clientRescheduleOpen, setClientRescheduleOpen] = React.useState(false)
 	// SE-6: the client's "Open QChat" banner action opens the chat with their ENP.
 	const [clientChatOpen, setClientChatOpen] = React.useState(false)
 
@@ -319,6 +321,14 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 					{CONFIRM_NOTARIAL_BOOK_ACTION}
 				</Link>
 			) : null}
+			{isClientForAppointment &&
+			appointment.status !== "ended" &&
+			appointment.status !== "cancelled" &&
+			appointment.status !== "declined" ? (
+				<Button type="button" variant="outline" onClick={() => setClientRescheduleOpen(true)}>
+					Reschedule
+				</Button>
+			) : null}
 			{isClientForAppointment ? <ClientCancelAppointmentButton appointment={appointment} /> : null}
 			{isEnpForAppointment ? (
 				<EnpCancelAppointmentButton
@@ -420,6 +430,13 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 				onOpenChange={setQuoteReviewOpen}
 				onResponded={() => setQuoteReviewOpen(false)}
 			/>
+			{isClientForAppointment ? (
+				<ClientRescheduleDialog
+					open={clientRescheduleOpen}
+					onOpenChange={setClientRescheduleOpen}
+					appointment={appointment}
+				/>
+			) : null}
 			{isConsultation ? (
 				<ConsultationRescheduleDialog
 					open={rescheduleOpen}

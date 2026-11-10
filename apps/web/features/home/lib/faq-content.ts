@@ -584,7 +584,7 @@ export const faqs: FaqEntry[] = [
 			{
 				type: "ul",
 				items: [
-					"Rescheduling has no Qredit charge and is subject to ENP availability.",
+					"Before payment, rescheduling has no charge. After payment, choosing a new time costs PHP 50, and 1 Qredit is debited from the ENP or lawyer. That Qredit is non-refundable.",
 					"An ENP who will continue with the client should reschedule instead of cancelling the transaction.",
 				],
 			},

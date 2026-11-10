@@ -3,8 +3,11 @@ import { ORPCError } from "@orpc/server"
 import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, sql } from "drizzle-orm"
 
 import {
+	CLIENT_RESCHEDULE_ENP_CANNOT_COVER,
 	ENP_FULL_CANCELLATION_INSUFFICIENT_QREDITS,
 	ENP_FULL_CANCELLATION_POSTPAID_LIMIT,
+	ENP_RESCHEDULE_INSUFFICIENT_QREDITS,
+	ENP_RESCHEDULE_POSTPAID_LIMIT,
 	preferredQuotedSessionSignerRoles,
 	type CreateTokenPurchaseResult,
 	type MeetingPaymentBrands,
@@ -278,6 +281,7 @@ function shapeLedger(row: TokenLedgerRow): TokenLedgerEntry {
 		"storage_upgrade",
 		"ren_reschedule",
 		"enp_full_cancellation",
+		"enp_reschedule",
 		"voucher_redeem",
 		"billeroo_sync",
 		"postpaid_settlement",
@@ -2121,6 +2125,165 @@ export class TokensService {
 			if (redeem) void this.syncWalletWithBilleroo(input.userId, workspaceSubOrgId, { fresh: true })
 		}
 		return result
+	}
+
+	/**
+	 * Debit 1 Qredit for one reschedule. Idempotent on `rescheduleKey`.
+	 * Throws before any schedule change when the wallet cannot cover it.
+	 */
+	async chargeEnpRescheduleToken(input: {
+		userId: string
+		appointmentId: string
+		rescheduleKey: string
+		audience?: "enp" | "client"
+	}): Promise<{ charged: boolean; availableTokens: number; tokenDebt: number }> {
+		const appointmentId = input.appointmentId.trim()
+		const rescheduleKey = input.rescheduleKey.trim()
+		if (!appointmentId || !rescheduleKey) {
+			throw new ORPCError("BAD_REQUEST", { message: "Appointment is required" })
+		}
+		const audience = input.audience ?? "enp"
+		const workspaceSubOrgId = await this.resolveWorkspaceForAppointment(appointmentId, input.userId)
+		if (await this.findEnpRescheduleLedger(input.userId, appointmentId, rescheduleKey)) {
+			const wallet = await this.loadWalletState(input.userId, workspaceSubOrgId)
+			return { charged: false, availableTokens: wallet.availableTokens, tokenDebt: wallet.tokenDebt }
+		}
+		await this.assertEnpRescheduleAffordable({
+			userId: input.userId,
+			appointmentId,
+			audience,
+		})
+
+		const plan = await this.prepareEnpSpend({
+			userId: input.userId,
+			workspaceSubOrgId,
+			tokens: 1,
+			referenceId: rescheduleKey,
+			entryType: "enp_reschedule",
+		})
+		const { redeem } = plan
+		const result = await db.transaction(async tx => {
+			if (await this.findEnpRescheduleLedger(input.userId, appointmentId, rescheduleKey, tx)) {
+				const wallet = await this.loadWalletState(input.userId, workspaceSubOrgId)
+				return {
+					charged: false,
+					availableTokens: wallet.availableTokens,
+					tokenDebt: wallet.tokenDebt,
+				}
+			}
+			const now = new Date()
+			const applied = await this.applyEnpSpendTx(tx, plan, {
+				userId: input.userId,
+				workspaceSubOrgId,
+				tokens: 1,
+				now,
+			})
+			if (!applied) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: plan.postpaid
+						? audience === "client"
+							? CLIENT_RESCHEDULE_ENP_CANNOT_COVER
+							: ENP_RESCHEDULE_POSTPAID_LIMIT
+						: audience === "client"
+							? CLIENT_RESCHEDULE_ENP_CANNOT_COVER
+							: ENP_RESCHEDULE_INSUFFICIENT_QREDITS,
+				})
+			}
+			await tx.insert(clientTokenLedger).values({
+				userId: input.userId,
+				workspaceSubOrgId,
+				amountTokens: -1,
+				balanceAfterTokens: applied.availableTokens,
+				entryType: "enp_reschedule" satisfies ClientTokenLedgerEntryType,
+				appointmentId,
+				postpaidTokens: applied.postpaidTokens,
+				metadata: {
+					reason: "enp_reschedule",
+					rescheduleKey,
+					detail: "Reschedule. 1 Qredit (PHP 50) is non-refundable.",
+					debitedFromBalance: applied.debitedFromBalance,
+					tokenDebtAfter: applied.tokenDebt,
+					bonusTokensUsed: plan.fromBonus,
+					audience,
+					...(plan.postpaid
+						? { billing: "postpaid", postpaidTokens: applied.postpaidTokens }
+						: {}),
+					...billerooRedeemLedgerMetadata(redeem),
+				},
+				createdAt: now,
+			})
+			return {
+				charged: true,
+				availableTokens: applied.availableTokens,
+				tokenDebt: applied.tokenDebt,
+			}
+		})
+		if (result.charged) {
+			if (plan.postpaid) {
+				await this.emitWalletBalance(input.userId, workspaceSubOrgId, {
+					reason: "enp_reschedule",
+					appointmentId,
+				})
+			} else {
+				this.emitBalance(input.userId, result.availableTokens, result.tokenDebt, {
+					reason: "enp_reschedule",
+					appointmentId,
+				})
+			}
+			if (redeem) void this.syncWalletWithBilleroo(input.userId, workspaceSubOrgId, { fresh: true })
+		}
+		return result
+	}
+
+	/** Refuse a reschedule before checkout or a schedule write when 1 Qredit is unavailable. */
+	async assertEnpRescheduleAffordable(input: {
+		userId: string
+		appointmentId: string
+		audience?: "enp" | "client"
+	}): Promise<void> {
+		const workspaceSubOrgId = await this.resolveWorkspaceForAppointment(
+			input.appointmentId,
+			input.userId
+		)
+		const audience = input.audience ?? "enp"
+		const postpaid = await loadPostpaidWalletStatus(input.userId, workspaceSubOrgId)
+		const wallet = await this.loadWalletBuckets(input.userId, workspaceSubOrgId)
+		const clientMessage = CLIENT_RESCHEDULE_ENP_CANNOT_COVER
+		if (!postpaid.active) {
+			if (wallet.availableTokens < 1) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: audience === "client" ? clientMessage : ENP_RESCHEDULE_INSUFFICIENT_QREDITS,
+				})
+			}
+			return
+		}
+		const fromBonus = Math.min(Math.max(0, wallet.bonusTokens), 1)
+		if (1 - fromBonus > postpaid.remainingTokens) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: audience === "client" ? clientMessage : ENP_RESCHEDULE_POSTPAID_LIMIT,
+			})
+		}
+	}
+
+	private async findEnpRescheduleLedger(
+		userId: string,
+		appointmentId: string,
+		rescheduleKey: string,
+		tx: DbTx | typeof db = db
+	): Promise<boolean> {
+		const [row] = await tx
+			.select({ id: clientTokenLedger.id })
+			.from(clientTokenLedger)
+			.where(
+				and(
+					eq(clientTokenLedger.userId, userId),
+					eq(clientTokenLedger.appointmentId, appointmentId),
+					eq(clientTokenLedger.entryType, "enp_reschedule"),
+					sql`${clientTokenLedger.metadata}->>'rescheduleKey' = ${rescheduleKey}`
+				)
+			)
+			.limit(1)
+		return Boolean(row)
 	}
 
 	private async findEnpFullCancellationLedger(
