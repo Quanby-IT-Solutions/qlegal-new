@@ -86,6 +86,7 @@ jest.mock("@/utils/build-doconchain-document-stamp", () => ({
 }))
 jest.mock("@/utils/doconchain-notarial-template", () => ({
 	resolveDoconchainNotarialTemplate: jest.fn(() => 0),
+	doconchainCertificateTitle: () => null,
 	doconchainCertificatePageCount: () => 2,
 	buildDoconchainNotarialCertificate: () => ({
 		template: 1,
