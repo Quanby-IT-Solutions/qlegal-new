@@ -1,0 +1,207 @@
+/**
+ * @repo/notarial-pdf
+ *
+ * Host-agnostic notarial PDF rendering: certificate pages, the per-page seal
+ * card, the jurat, and the verification stamp.
+ *
+ * Bytes in, bytes out. The only dependencies are pdf-lib, qrcode, and the
+ * contract types. Nothing here imports NestJS, Drizzle, Supabase, or an app.
+ * A host supplies its own notary, register, and storage. Qsign's backend
+ * adapts its rows into NotarialRenderInput and keeps the database services.
+ */
+
+export {
+	loadNotarialAssets,
+	notarialAssetDirs,
+	readNotarialAsset,
+	type NotarialAssets,
+} from "./assets.js"
+export {
+	certificateClauseOf,
+	certificateIsPrefilled,
+	certificateLayout,
+	certificateLayoutFor,
+	certificateLayoutVersionForLayout,
+	certificateLayoutVersionOf,
+	certificateRects,
+	certificateStyle,
+	certificateUsesSignerCount,
+	clauseHeight,
+	clauseSectionHeight,
+	CERTIFICATE_CLAUSE_LAYOUT_VERSION,
+	CERTIFICATE_CLAUSE_LINES,
+	CERTIFICATE_CLAUSE_SECTION_LINES,
+	CERTIFICATE_DETAIL_LABELS,
+	CERTIFICATE_LAYOUT_VERSION,
+	CERTIFICATE_LAYOUT_VERSIONS,
+	CERTIFICATE_RULE_I_LAYOUT_VERSION,
+	CERTIFICATE_SECTIONED_LAYOUT_VERSION,
+	CERTIFICATE_SIGNER_CAPACITY,
+	CERTIFICATE_SIGNER_COLUMNS,
+	CERTIFICATE_SIGNER_COLUMNS_V2,
+	CERTIFICATE_SIGNER_ROW_HEIGHT,
+	CERTIFICATE_V2,
+	CERTIFICATE_V4,
+	CERTIFICATE_V5,
+	CERTIFICATE_V6,
+	CERTIFICATE_V7,
+	CERTIFICATE_V8,
+	type BlockStyle,
+	type CertificateLayout,
+	type CertificateStyle,
+	type Rect,
+	type StoredCertificateGeometry,
+} from "./certificate-layout.js"
+export { certificateNotaryPrefill, type CertificateNotaryPrefill } from "./certificate-prefill.js"
+export {
+	certificateDetailValues,
+	edstDetailLines,
+	formatCertificateEnb,
+	notaryDetailValues,
+	resolvedCertificateValues,
+} from "./certificate-values.js"
+export { composeResolvedNotarizedPdf } from "./compose-resolved-notarized-pdf.js"
+export { NotarialRenderError } from "./errors.js"
+export {
+	clauseKeyForAct,
+	clauseOverrideFor,
+	enbEntryFor,
+	juratSnapshotFromNotarialRenderInput,
+	parseNotarialRenderInput,
+	renderNotarialCertificate,
+} from "./render-notarial-certificate.js"
+export {
+	EDST_STATUS_LABELS,
+	NOTARIZATION_MODE_LABELS,
+	type EdstStatus,
+	type NotarizationMode,
+	type RenderedAffiant,
+	type RenderedNotary,
+	type RenderedNotaryProfile,
+} from "./render-model.js"
+export {
+	formatCalendarDate,
+	formatEdstPaidAt,
+	formatManilaDate,
+	formatManilaSignedStamp,
+	formatManilaSwornDate,
+	formatOrdinalDay,
+	manilaParts,
+	type ManilaParts,
+} from "./format-dates.js"
+export {
+	A4_PAGE_HEIGHT,
+	A4_PAGE_WIDTH,
+	CARD_LINE_SIZE,
+	CARD_PAD,
+	FRAME_MARGIN,
+	LOGO_HEIGHT,
+	LOGO_LEFT_X,
+	LOGO_TOP,
+	MIN_FRAME_SCALE,
+	NAME_SIZE,
+	notarialFrameScale,
+	PAGE_LABEL_BASELINE,
+	PAGE_LABEL_SIZE,
+	SEAL_CARD_BORDER,
+	SEAL_CARD_BOTTOM,
+	SEAL_CARD_HEIGHT,
+	SEAL_CARD_WIDTH,
+	SEAL_SLOT,
+} from "./frame-geometry.js"
+export { idIssuedOnIsFuture, manilaDate, manilaYearMonth } from "./manila-calendar.js"
+export {
+	decodeSignatureImage,
+	imageKindFromMagic,
+	mergeSignatures,
+	rotatedPlacement,
+	type FieldRotation,
+	type MergeResult,
+	type MergeSkip,
+	type SignatureToMerge,
+} from "./merge-signatures.js"
+export {
+	drawRuleIElectronicSeal,
+	layoutRuleISealName,
+	rollNumberFromSealLines,
+	ruleIPageSealBox,
+	ruleISealQrText,
+	RULE_I_SEAL_FONT_PT,
+	RULE_I_SEAL_HEIGHT_PT,
+	RULE_I_SEAL_MIN_FONT_PT,
+	RULE_I_SEAL_WIDTH_PT,
+	type RuleISealContent,
+} from "./rule-i-seal.js"
+export {
+	drawPendingField,
+	PENDING_CAPTION_INK,
+	PENDING_FILL,
+	PENDING_INK,
+	roundedRectPath,
+	type PendingFieldFonts,
+	type PendingFieldText,
+	type PendingFieldVariant,
+} from "./pending-field.js"
+export {
+	CERTIFICATE_PENDING_TEXT,
+	composeCertificateTemplate,
+	type CertificatePrefill,
+	type CertificateTemplateFonts,
+} from "./render-certificate-template.js"
+export {
+	assertRenderableSeal,
+	compositedSealRgb,
+	embedKnown,
+	layoutNotarialFrame,
+	MAX_PNG_SIDE,
+	redrawNotarialSealCards,
+	renderNotarialFrame,
+	renderNotarialFrameChrome,
+	trimSignaturePngToInk,
+	type NotarialFrameInput,
+	type NotarialFrameLayout,
+} from "./render-frame.js"
+export {
+	checkNotarySignature,
+	embedSeal,
+	embedSignature,
+	INK,
+	renderJuratPage,
+	sanitizeWinAnsi,
+	signerColumnInnerWidth,
+	signerRowHeight,
+	wrapText,
+	type JuratEnb,
+	type JuratPreviewText,
+	type JuratSnapshot,
+	type NotarySignatureCheck,
+	type PreEmbeddedNotarialImages,
+} from "./render-jurat.js"
+export {
+	drawCertificateActValues,
+	drawClauseBody,
+	drawClauseParagraphs,
+	drawClauseSections,
+	drawNotaryBlockValues,
+	fitInkInSlot,
+	resolveCertificatePage,
+	type CertificateActValues,
+	type CertificateFaces,
+	type CertificateFonts,
+	type NotaryBlockValues,
+	type ResolvedCertificateImages,
+	type ResolvedCertificateValues,
+} from "./resolve-certificate.js"
+export {
+	addLinkAnnotation,
+	drawQrCode,
+	MUTED,
+	stampVerification,
+	type StampOptions,
+	type StampResult,
+} from "./stamp-verification.js"
+export {
+	formatVerificationCode,
+	generateVerificationCode,
+	normalizeVerificationCode,
+} from "./verification-code.js"

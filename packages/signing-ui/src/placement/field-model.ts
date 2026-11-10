@@ -1,0 +1,202 @@
+import type { FieldRotation } from "../field-rotation.js"
+
+/**
+ * The shape of a placed field and of the people fields are placed for.
+ *
+ * Local to the editor so a host does not have to import the web app. The
+ * layout maths itself lives in `@repo/qsign-contracts/field-geometry`.
+ */
+
+export type RecipientStatus =
+	| "PENDING"
+	| "ACCESS_REQUESTED"
+	| "CLEARED_TO_SIGN"
+	| "DECLINED"
+	| "COMPLETED"
+
+export type FieldType =
+	| "SIGNATURE"
+	| "INITIAL"
+	| "NAME"
+	| "DATE"
+	| "TEXT"
+	| "EMAIL"
+	| "CHECKBOX"
+	| "RADIO"
+
+/** Every field type, in palette order. */
+export const FIELD_TYPE_VALUES: readonly FieldType[] = [
+	"SIGNATURE",
+	"INITIAL",
+	"NAME",
+	"DATE",
+	"TEXT",
+	"EMAIL",
+	"CHECKBOX",
+	"RADIO",
+]
+
+/**
+ * Server-owned field roles. Mirrors `DocumentFieldPurposeSchema`.
+ *
+ * Hand-written like the rest of this file. A field carrying a purpose was
+ * created by the server from a layout rather than by somebody dragging it, and
+ * every server write path refuses to move, resize, reassign or delete it —
+ * so the editor must render it fixed, withhold its handles, and leave it out
+ * of the whole-set save. See {@link isServerOwnedField}.
+ */
+export type FieldPurpose = "notary_certificate_signature"
+
+/** What the editor calls the notary's locked slot on a composed certificate. */
+export const NOTARY_CERTIFICATE_FIELD_LABEL = "Notary signature — certificate"
+
+export interface DocumentField {
+	id: string
+	type: FieldType
+	label: string
+	placeholder?: string
+	required: boolean
+	options?: string[]
+	/** Coordinates are in PDF points, measured from the page's top-left. */
+	position: {
+		x: number
+		y: number
+		pageNumber: number
+	}
+	/** Also in PDF points, so it survives a zoom change unchanged. */
+	size: {
+		width: number
+		height: number
+	}
+	/**
+	 * Clockwise rotation of the field's content in 90° steps (AD4). The box
+	 * above stays axis-aligned; absent means upright.
+	 */
+	rotation?: FieldRotation
+	recipientId: string
+	/**
+	 * Null or absent for a hand-placed field, set for a server-owned one.
+	 *
+	 * Optional rather than required because every field the editor itself
+	 * creates is hand-placed, and making the common case spell out `purpose:
+	 * null` would be noise at nine call sites to describe one exception.
+	 */
+	purpose?: FieldPurpose | null
+}
+
+/**
+ * Whether the server owns this field, and the editor may therefore only look
+ * at it.
+ *
+ * Asked as "has a purpose" rather than "is the notary's certificate slot" on
+ * purpose: the exception the UI has to honour is server ownership, and a
+ * second purposed role added later should inherit the same treatment without
+ * anybody having to remember to widen a comparison.
+ */
+export function isServerOwnedField(field: Pick<DocumentField, "purpose">): boolean {
+	return Boolean(field.purpose)
+}
+
+export interface Recipient {
+	id: string
+	email: string
+	name: string
+	role: "SIGNER" | "APPROVER" | "CC"
+	color: string
+	/**
+	 * Set once the person has an account linked to this slot.
+	 *
+	 * The invite and remove actions used to key off whether the address
+	 * contained "placeholder.com", which stops being true the moment real
+	 * signers are added — and would have silently removed the only way to
+	 * delete one. Whether the slot has been claimed is the actual question.
+	 */
+	userId?: string | null
+	/**
+	 * Where this slot is in the acceptance handshake; the plotting gate waits
+	 * on it. See `RecipientStatus` for what each value means — the shared type
+	 * rather than a copy, because the copy that used to live here drifted out
+	 * of step with the backend the moment the states were renamed.
+	 */
+	status?: RecipientStatus
+	/**
+	 * This slot is the NOTARY's, on a composed jurat.
+	 *
+	 * DERIVED rather than served, unlike the same flag on the envelope's
+	 * document rows: `RecipientSchema` — what the editor's recipient query
+	 * returns — carries no `isNotary`, but the editor already holds the
+	 * document's fields and the notary is *defined* as whoever owns the locked
+	 * certificate-signature field. Reading it off that field keeps the one
+	 * definition the server uses instead of guessing at
+	 * `userId === initiatorId`, which is false the moment a shared document is
+	 * claimed by somebody other than its uploader.
+	 *
+	 * The row is still counted as a signer. It is marked so it reads as the
+	 * person who signs the certificate last, and so the canvas refuses to make
+	 * it the target of a new field — their only field is the server's.
+	 */
+	isNotary?: boolean
+}
+
+/**
+ * The palette each recipient's swatch is drawn from, by position in the list.
+ *
+ * Position rather than identity, so the same document always colours its first
+ * signer the same way regardless of who that turns out to be.
+ */
+export const RECIPIENT_COLORS = [
+	"#3B82F6", // Blue
+	"#EF4444", // Red
+	"#10B981", // Green
+	"#F59E0B", // Orange
+	"#8B5CF6", // Purple
+	"#EC4899", // Pink
+	"#06B6D4", // Cyan
+	"#84CC16", // Lime
+] as const
+
+/** The colour for the recipient at `index`, wrapping once the palette runs out. */
+export function recipientColorAt(index: number): string {
+	return RECIPIENT_COLORS[index % RECIPIENT_COLORS.length] as string
+}
+
+/**
+ * A client-side id for a freshly placed field.
+ *
+ * The server assigns real ids on save; this only has to be unique within the
+ * working copy long enough for React keys and the drag handlers to track it.
+ */
+export function createLocalFieldId(): string {
+	return `field_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`
+}
+
+/**
+ * The domain synthesised for a signer slot that has no real person yet.
+ *
+ * `.invalid` is reserved by RFC 2606 and can never resolve, so a slot created
+ * from a saved layout cannot accidentally mail a stranger. The old app used
+ * `placeholder.com` — a real, registrable domain — which could.
+ */
+export const PLACEHOLDER_EMAIL_DOMAIN = "placeholder.invalid"
+
+/**
+ * Whether a recipient's address is a synthesised stand-in rather than a real
+ * one.
+ *
+ * Needed because a slot's address is shown to the owner, and showing
+ * `lawyer@placeholder.invalid` as though it were real invites them to think an
+ * invite is on its way. `userId` alone cannot answer this: a genuinely invited
+ * recipient has a real address and no `userId` until they sign up, and their
+ * address *should* be displayed.
+ *
+ * Matches the reserved TLDs from RFC 2606 plus the legacy `placeholder.com`,
+ * so rows written by the previous app still read correctly.
+ */
+export function isPlaceholderEmail(email: string): boolean {
+	const normalised = email.trim().toLowerCase()
+	return (
+		normalised.endsWith(`@${PLACEHOLDER_EMAIL_DOMAIN}`) ||
+		normalised.endsWith("@placeholder.com") ||
+		/\.(invalid|test|example|localhost)$/.test(normalised)
+	)
+}

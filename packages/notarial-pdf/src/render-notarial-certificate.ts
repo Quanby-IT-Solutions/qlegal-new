@@ -1,0 +1,207 @@
+import { PDFDocument } from "pdf-lib"
+
+import { type CertificateClauseKey } from "@repo/qsign-contracts/jurat-layout"
+import {
+	NotarialRenderInputSchema,
+	type NotarialRenderAct,
+	type NotarialRenderInput,
+} from "@repo/qsign-contracts/notarial-render"
+
+import { CERTIFICATE_RULE_I_LAYOUT_VERSION, certificateLayout } from "./certificate-layout.js"
+import { certificateNotaryPrefill } from "./certificate-prefill.js"
+import { edstDetailLines } from "./certificate-values.js"
+import { NotarialRenderError } from "./errors.js"
+import { formatCalendarDate } from "./format-dates.js"
+import { composeCertificateTemplate } from "./render-certificate-template.js"
+import { embedSeal, type JuratSnapshot } from "./render-jurat.js"
+import { EDST_STATUS_LABELS } from "./render-model.js"
+import { assertRuleISealText } from "./rule-i-seal.js"
+
+/**
+ * Parse a host's render input. Failure is a {@link NotarialRenderError} and
+ * happens before any PDF bytes are allocated.
+ */
+export function parseNotarialRenderInput(raw: unknown): NotarialRenderInput {
+	const parsed = NotarialRenderInputSchema.safeParse(raw)
+	if (!parsed.success) {
+		throw new NotarialRenderError(parsed.error.issues.map(issue => issue.message).join("; "))
+	}
+	return parsed.data
+}
+
+/** Clause key the current Qsign templates use for a host act. */
+export function clauseKeyForAct(act: NotarialRenderAct): CertificateClauseKey {
+	switch (act) {
+		case "ACKNOWLEDGMENT":
+			return "ACKNOWLEDGMENT"
+		case "OATH":
+			return "OATH_AFFIRMATION"
+		case "SIGNATURE_WITNESSING":
+			return "SIGNATURE_WITNESSING"
+		default:
+			return "JURAT"
+	}
+}
+
+/** Host wording for this act, or undefined so the current template is used. */
+export function clauseOverrideFor(input: NotarialRenderInput): string | undefined {
+	switch (input.actType) {
+		case "JURAT":
+			return input.clauseText?.jurat
+		case "ACKNOWLEDGMENT":
+			return input.clauseText?.acknowledgment
+		case "OATH":
+			return input.clauseText?.oath
+		case "SIGNATURE_WITNESSING":
+			return input.clauseText?.signatureWitnessing
+	}
+}
+
+/** Printed register entry. A host `display` wins; otherwise Qsign's spelling. */
+export function enbEntryFor(input: NotarialRenderInput): string {
+	return (
+		input.enb.display ??
+		`${input.enb.docNo} - ${input.enb.pageNo} - ${input.enb.book} - ${input.enb.series}`
+	)
+}
+
+/**
+ * The drawing snapshot for one validated host input.
+ *
+ * Qsign's notarize path uses this after its adapter, so the bytes stay the
+ * ones the existing renderers already draw.
+ */
+export function juratSnapshotFromNotarialRenderInput(input: NotarialRenderInput): JuratSnapshot {
+	const month = Number(input.enb.book)
+	const seriesYear = Number(input.enb.series)
+	return {
+		notary: {
+			name: input.enp.fullName,
+			rollNumber: input.enp.rollNumber,
+			commissionNumber: input.enp.commissionNumber,
+			commissionValidUntil: input.enp.commissionValidUntil,
+			ptrNumber: input.enp.ptrNumber,
+			ptrDate: input.enp.ptrDate,
+			ptrPlace: input.enp.ptrPlace,
+			ibpNumber: input.enp.ibpNumber,
+			ibpDate: input.enp.ibpDate,
+			ibpChapter: input.enp.ibpChapter,
+			enpEmail: input.enp.email,
+			businessAddress: input.enp.businessAddress,
+			mcleComplianceNumber: input.enp.mcleComplianceNumber,
+			mcleComplianceDate: input.enp.mcleComplianceDate,
+			ulasCompliance: input.enp.ulasCompliance ?? null,
+			defaultMode: input.mode,
+			sealImagePath: null,
+			signatureDataUrl: input.enp.signatureImage ?? null,
+		},
+		signers: input.affiants.map(affiant => ({
+			name: affiant.fullName,
+			idType: affiant.competentEvidence.idType,
+			idNumber: affiant.competentEvidence.idNumber,
+			idIssuedOn: affiant.competentEvidence.issuedOn,
+			idIssuedPlace: affiant.competentEvidence.issuedPlace,
+		})),
+		notarizedAt: input.notarizedAt,
+		ipLocation: input.ipLocation ?? null,
+		mode: input.mode,
+		edstStatus: input.edst.status,
+		edstReference: input.edst.reference ?? null,
+		edstAmount: input.edst.amount ?? null,
+		edstPaidAt: input.edst.paidAt ?? null,
+		edstDsCode: input.edst.dsCode ?? null,
+		edstDocType: input.edst.docType ?? null,
+		enb: {
+			docNo: input.enb.docNo,
+			pageNo: input.enb.pageNo,
+			month: Number.isInteger(month) ? month : 0,
+			seriesYear: Number.isInteger(seriesYear) ? seriesYear : 0,
+		},
+		verifyUrl: input.verifyUrl,
+		sealImage: input.sealImage,
+	}
+}
+
+/**
+ * Render one notarial certificate from a host's own values.
+ *
+ * Clause text the host omits is Qsign's current template for that act. Clause
+ * text the host supplies replaces that template.
+ */
+export async function renderNotarialCertificate(raw: unknown): Promise<Uint8Array> {
+	const input = parseNotarialRenderInput(raw)
+	const override = clauseOverrideFor(input)
+	const clause = clauseKeyForAct(input.actType)
+	// New host renders use the Rule I seal. Omitted clause text still follows
+	// the current template: a jurat keeps v6's sentence, every other act keeps
+	// v8's sections. The version number is what makes v1–v8 re-renderable.
+	const layout = certificateLayout(CERTIFICATE_RULE_I_LAYOUT_VERSION, input.affiants.length, clause)
+	// Before any PDF exists. A name that does not fit must not leave a partial file.
+	assertRuleISealText({ fullName: input.enp.fullName, rollNumber: input.enp.rollNumber })
+
+	const pdf = await PDFDocument.create()
+	const seal = await embedSeal(pdf, input.sealImage)
+	const details = edstDetailLines({
+		status: input.edst.status,
+		amount: input.edst.amount,
+		reference: input.edst.reference,
+		paidAt: input.edst.paidAt,
+		dsCode: input.edst.dsCode,
+		docType: input.edst.docType,
+	})
+	await composeCertificateTemplate(pdf, layout, {
+		notary: certificateNotaryPrefill({
+			name: input.enp.fullName,
+			profile: {
+				rollNumber: input.enp.rollNumber,
+				commissionNumber: input.enp.commissionNumber,
+				commissionValidUntil: input.enp.commissionValidUntil,
+				ptrNumber: input.enp.ptrNumber,
+				ptrDate: input.enp.ptrDate,
+				ptrPlace: input.enp.ptrPlace,
+				ibpNumber: input.enp.ibpNumber,
+				ibpDate: input.enp.ibpDate,
+				ibpChapter: input.enp.ibpChapter,
+				enpEmail: input.enp.email,
+				businessAddress: input.enp.businessAddress,
+				mcleComplianceNumber: input.enp.mcleComplianceNumber,
+				mcleComplianceDate: input.enp.mcleComplianceDate,
+				ulasCompliance: input.enp.ulasCompliance ?? null,
+				defaultMode: input.mode,
+				sealImagePath: null,
+			},
+		}),
+		seal,
+		verifyBaseUrl: input.qrPayload,
+		signers: input.affiants.map(affiant => affiant.fullName),
+		signerDetails: input.affiants.map(affiant => {
+			const evidence = affiant.competentEvidence
+			const idType = evidence.idType.trim()
+			const idNumber = evidence.idNumber.trim()
+			const issuedOn = evidence.issuedOn.trim()
+			const issuedPlace = evidence.issuedPlace.trim()
+			return {
+				name: affiant.fullName,
+				identity: idNumber ? `${idType} No. ${idNumber}` : idType,
+				issuance: [issuedOn ? formatCalendarDate(issuedOn) : "", issuedPlace]
+					.filter(Boolean)
+					.join(" | "),
+			}
+		}),
+		edstLabel: EDST_STATUS_LABELS[input.edst.status],
+		edstReference: input.edst.reference?.trim() ? input.edst.reference.trim() : null,
+		edstDetails: details,
+		enbEntry: enbEntryFor(input),
+		swornDate: "",
+		clauseFacts: {
+			totalPages: pdf.getPageCount() + layout.pageCount,
+			parcels: input.parcelCount ?? 1,
+		},
+		signedStamp: "",
+		ipLocation: input.ipLocation?.trim()
+			? `IP Geolocation: ${input.ipLocation.trim()}`
+			: "IP Geolocation: Not available",
+		...(override ? { clauseOverride: override } : {}),
+	})
+	return pdf.save()
+}

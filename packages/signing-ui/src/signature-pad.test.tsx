@@ -1,0 +1,313 @@
+import * as React from "react"
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import type { SignaturePadRef } from "./signature-pad"
+
+const toastError = vi.fn()
+vi.mock("sonner", () => ({
+	toast: { error: (...args: unknown[]) => toastError(...args), success: vi.fn(), info: vi.fn() },
+}))
+
+const { SignaturePad } = await import("./signature-pad")
+
+const DEFAULT_SIGNATURE = "data:image/png;base64,SAVED"
+const DRAWN_DATA_URL = "data:image/png;base64,DRAWN"
+
+/**
+ * jsdom has no 2D context and no canvas encoder, so every pixel path in the pad
+ * — ink detection, `toDataURL`, the backing-store resize — returns nothing
+ * useful unless it is stood up here. `inkAlpha` is the one knob the tests
+ * need: it decides what `canvasHasInk` sees.
+ */
+function stubCanvas({ inkAlpha = 0 }: { inkAlpha?: number } = {}) {
+	const context = {
+		clearRect: vi.fn(),
+		fillRect: vi.fn(),
+		beginPath: vi.fn(),
+		moveTo: vi.fn(),
+		lineTo: vi.fn(),
+		stroke: vi.fn(),
+		closePath: vi.fn(),
+		save: vi.fn(),
+		restore: vi.fn(),
+		scale: vi.fn(),
+		drawImage: vi.fn(),
+		setTransform: vi.fn(),
+		globalCompositeOperation: "source-over",
+		lineWidth: 1,
+		lineCap: "round",
+		lineJoin: "round",
+		strokeStyle: "#000",
+		fillStyle: "#000",
+		// One opaque-or-not pixel is enough: the detector scans every 4th byte
+		// and returns on the first non-zero alpha.
+		getImageData: vi.fn(() => ({ data: new Uint8ClampedArray([0, 0, 0, inkAlpha]) })),
+	}
+
+	vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
+		context as unknown as CanvasRenderingContext2D
+	)
+	vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue(DRAWN_DATA_URL)
+	// Canvases are 0×0 in jsdom, and both the ink scan and `rememberDrawing`
+	// bail out on a zero width.
+	vi.spyOn(HTMLCanvasElement.prototype, "getBoundingClientRect").mockReturnValue({
+		width: 600,
+		height: 200,
+		top: 0,
+		left: 0,
+		right: 600,
+		bottom: 200,
+		x: 0,
+		y: 0,
+		toJSON: () => ({}),
+	})
+	Object.defineProperty(HTMLCanvasElement.prototype, "width", {
+		configurable: true,
+		get: () => 600,
+		set: () => {},
+	})
+	Object.defineProperty(HTMLCanvasElement.prototype, "height", {
+		configurable: true,
+		get: () => 200,
+		set: () => {},
+	})
+
+	return context
+}
+
+function renderPad(props: Partial<React.ComponentProps<typeof SignaturePad>> = {}) {
+	const ref = React.createRef<SignaturePadRef>()
+	const onSignatureChange = vi.fn()
+	const result = render(<SignaturePad ref={ref} onSignatureChange={onSignatureChange} {...props} />)
+	return { ...result, ref, onSignatureChange }
+}
+
+const tab = (name: "Draw" | "Type" | "Upload" | "Default") => screen.getByRole("tab", { name })
+
+beforeEach(() => {
+	toastError.mockClear()
+	stubCanvas()
+})
+
+afterEach(() => {
+	vi.restoreAllMocks()
+})
+
+describe("SignaturePad tab selection", () => {
+	it("opens on Draw when the signer has no saved signature", () => {
+		renderPad()
+		expect(tab("Draw")).toHaveAttribute("aria-selected", "true")
+	})
+
+	it("opens on Default when a saved signature exists", () => {
+		renderPad({ defaultSignature: DEFAULT_SIGNATURE })
+		expect(tab("Default")).toHaveAttribute("aria-selected", "true")
+	})
+
+	it("switches to Default when the saved signature arrives after mount", () => {
+		// The query usually resolves after the first render. A `useState`
+		// initialiser would already have settled on Draw and left the signer
+		// staring at an empty canvas despite having a signature on file.
+		const { rerender } = renderPad()
+		expect(tab("Draw")).toHaveAttribute("aria-selected", "true")
+
+		rerender(<SignaturePad defaultSignature={DEFAULT_SIGNATURE} />)
+
+		expect(tab("Default")).toHaveAttribute("aria-selected", "true")
+	})
+
+	it("keeps the signer's own choice once they have made one", async () => {
+		const user = userEvent.setup()
+		const { rerender } = renderPad()
+
+		await user.click(tab("Type"))
+		rerender(<SignaturePad defaultSignature={DEFAULT_SIGNATURE} />)
+
+		// A late-arriving default must not yank the signer off the tab they picked.
+		expect(tab("Type")).toHaveAttribute("aria-selected", "true")
+	})
+})
+
+describe("SignaturePad typed signatures", () => {
+	it("reports a typed name as a signature and carries the text, not an image", async () => {
+		const user = userEvent.setup()
+		const { ref, onSignatureChange } = renderPad()
+
+		await user.click(tab("Type"))
+		await user.type(screen.getByLabelText("Type your signature"), "Juan Dela Cruz")
+
+		await waitFor(() => expect(onSignatureChange).toHaveBeenCalledWith(true))
+		expect(ref.current?.getSignatureType()).toBe("typed")
+		expect(ref.current?.getSignatureText()).toBe("Juan Dela Cruz")
+		// A typed name is rendered as text by the consumer, so there is
+		// deliberately no data URL for it.
+		expect(ref.current?.getSignatureData()).toBeNull()
+	})
+
+	it("does not count whitespace as a typed signature", async () => {
+		const user = userEvent.setup()
+		const { ref } = renderPad()
+
+		await user.click(tab("Type"))
+		await user.type(screen.getByLabelText("Type your signature"), "   ")
+
+		expect(ref.current?.getSignatureType()).toBeNull()
+	})
+
+	it("shows a preview of what will be applied", async () => {
+		const user = userEvent.setup()
+		renderPad()
+
+		await user.click(tab("Type"))
+		await user.type(screen.getByLabelText("Type your signature"), "Maria")
+
+		expect(screen.getByText("Maria", { selector: "p" })).toBeInTheDocument()
+	})
+})
+
+describe("SignaturePad uploads", () => {
+	/** `scaleImageToFit` goes through an `Image`, which jsdom never loads. */
+	function stubImageDecode(succeed: boolean) {
+		class StubImage {
+			onload: (() => void) | null = null
+			onerror: (() => void) | null = null
+			width = 400
+			height = 100
+			set src(_value: string) {
+				queueMicrotask(() => (succeed ? this.onload?.() : this.onerror?.()))
+			}
+		}
+		vi.stubGlobal("Image", StubImage)
+	}
+
+	/**
+	 * `fireEvent`, not `userEvent.upload`.
+	 *
+	 * `userEvent` enforces the input's `accept` attribute and silently drops a
+	 * non-matching file, so it can never reach the handler — which would make
+	 * these two tests vacuously green. In a real browser `accept` is only a
+	 * filter on the picker: a drag-and-drop, or a file whose type the OS
+	 * reports differently, arrives anyway. The JS guard is the real check, and
+	 * that is what is under test here.
+	 */
+	function dropFile(file: File) {
+		const input = screen.getByLabelText("Upload signature image") as HTMLInputElement
+		Object.defineProperty(input, "files", { configurable: true, value: [file] })
+		fireEvent.change(input)
+	}
+
+	it("rejects a non-image file before reading it", async () => {
+		const user = userEvent.setup()
+		const { ref } = renderPad()
+
+		await user.click(tab("Upload"))
+		dropFile(new File(["not an image"], "contract.pdf", { type: "application/pdf" }))
+
+		expect(toastError).toHaveBeenCalledWith("Please choose an image file")
+		expect(ref.current?.getSignatureType()).toBeNull()
+	})
+
+	it("explains the HEIC case rather than failing silently", async () => {
+		// An iPhone photo is HEIC, which no browser can decode — the single most
+		// likely upload failure, and the one worth naming.
+		stubImageDecode(false)
+		const user = userEvent.setup()
+		const { ref } = renderPad()
+
+		await user.click(tab("Upload"))
+		dropFile(new File(["\x89PNG"], "photo.heic", { type: "image/heic" }))
+
+		await waitFor(() =>
+			expect(toastError).toHaveBeenCalledWith(
+				"That image could not be read",
+				expect.objectContaining({ description: expect.stringContaining("HEIC") })
+			)
+		)
+		expect(ref.current?.getSignatureType()).toBeNull()
+	})
+})
+
+describe("SignaturePad saved default", () => {
+	it("treats opening the Default tab as the choice, with no extra click", () => {
+		// Requiring a separate "Use Default" press cost two clicks per field, and
+		// the pad remounts per field so the choice never stuck.
+		const { ref } = renderPad({ defaultSignature: DEFAULT_SIGNATURE })
+
+		expect(ref.current?.isEmpty()).toBe(false)
+		expect(ref.current?.getSignatureType()).toBe("default")
+		expect(ref.current?.getSignatureData()).toBe(DEFAULT_SIGNATURE)
+	})
+
+	it("is empty on the Default tab when there is nothing saved", async () => {
+		const user = userEvent.setup()
+		const { ref } = renderPad()
+
+		await user.click(tab("Default"))
+
+		expect(ref.current?.getSignatureType()).toBeNull()
+		expect(ref.current?.isEmpty()).toBe(true)
+	})
+
+	it("says it is still loading rather than claiming there is no default", () => {
+		// Otherwise the tab tells the signer something untrue for the duration
+		// of the request.
+		renderPad({ isLoadingDefaultSignature: true })
+		expect(screen.queryByText(/no default signature/i)).not.toBeInTheDocument()
+	})
+})
+
+describe("SignaturePad save-as-default control", () => {
+	it("is absent entirely when the caller offers no handler", async () => {
+		const user = userEvent.setup()
+		stubCanvas({ inkAlpha: 255 })
+		renderPad()
+
+		await user.click(tab("Draw"))
+
+		expect(screen.queryByRole("button", { name: /save as default/i })).not.toBeInTheDocument()
+	})
+
+	it("is not offered for a typed name, which is not a new mark", async () => {
+		const user = userEvent.setup()
+		renderPad({ onSaveAsDefault: vi.fn() })
+
+		await user.click(tab("Type"))
+		await user.type(screen.getByLabelText("Type your signature"), "Juan")
+
+		expect(screen.queryByRole("button", { name: /save as default/i })).not.toBeInTheDocument()
+	})
+})
+
+describe("SignaturePad imperative handle", () => {
+	it("clears every mode and reports back to the parent", async () => {
+		const user = userEvent.setup()
+		const { ref, onSignatureChange } = renderPad()
+
+		await user.click(tab("Type"))
+		await user.type(screen.getByLabelText("Type your signature"), "Juan")
+		onSignatureChange.mockClear()
+
+		act(() => ref.current?.clear())
+
+		expect(onSignatureChange).toHaveBeenCalledWith(false)
+		expect(ref.current?.getSignatureText()).toBe("")
+		expect(ref.current?.getSignatureType()).toBeNull()
+		expect(ref.current?.isEmpty()).toBe(true)
+	})
+
+	it("reads the current mark through refs, so it is valid mid-event", async () => {
+		// The handle is invoked before React re-renders; reading state there
+		// reported a just-typed signature's type as null and made it
+		// unsubmittable.
+		const user = userEvent.setup()
+		const { ref } = renderPad()
+
+		await user.click(tab("Type"))
+		const input = screen.getByLabelText("Type your signature")
+		await user.type(input, "A")
+
+		expect(ref.current?.getSignatureText()).toBe("A")
+	})
+})

@@ -53,9 +53,13 @@
 		"typescript": "catalog:"
 	},
 	"prettier": "@repo/prettier-config",
+	"sherif": {
+		"ignoreDependency": ["pdfjs-dist"]
+	},
 	"pnpm": {
 		"overrides": {
 			"@graphql-tools/utils@>=10.10.1 <12.0.2": "12.0.2",
+			"crypto-js": "4.2.0",
 			"ajv@<6.14.0": "6.14.0",
 			"ajv@>=7.0.0-alpha.0 <8.18.0": "8.18.0",
 			"zod@>=4.0.0 <5.0.0": "4.3.5",

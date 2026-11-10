@@ -1,0 +1,59 @@
+{
+	"name": "@repo/notarial-pdf",
+	"version": "0.0.1",
+	"description": "Host-agnostic notarial PDF renderers. Certificate, seal, jurat, and verification stamp — pdf-lib, qrcode, and contract types only.",
+	"author": "",
+	"private": true,
+	"license": "UNLICENSED",
+	"type": "module",
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"default": "./dist/index.js"
+		},
+		"./testing": {
+			"types": "./dist/testing/index.d.ts",
+			"default": "./dist/testing/index.js"
+		},
+		"./merge-signatures": {
+			"types": "./dist/merge-signatures.d.ts",
+			"default": "./dist/merge-signatures.js"
+		}
+	},
+	"files": [
+		"dist",
+		"assets"
+	],
+	"scripts": {
+		"build": "tsc",
+		"dev": "tsc --watch",
+		"format": "prettier --check \"src/**/*.ts\"",
+		"format:fix": "prettier --write \"src/**/*.ts\"",
+		"lint": "eslint --flag unstable_native_nodejs_ts_config \"src/**/*.ts\" --fix",
+		"typecheck": "tsc --noEmit",
+		"test": "vitest run",
+		"test:cov": "vitest run --coverage",
+		"test:watch": "vitest"
+	},
+	"dependencies": {
+		"@repo/qsign-contracts": "workspace:*",
+		"pdf-lib": "^1.17.1",
+		"qrcode": "^1.5.4"
+	},
+	"devDependencies": {
+		"@repo/eslint-config": "workspace:*",
+		"@repo/prettier-config": "workspace:*",
+		"@repo/tsconfig": "workspace:*",
+		"@types/node": "catalog:",
+		"@types/qrcode": "^1.5.6",
+		"@vitest/coverage-v8": "^4.1.12",
+		"eslint": "catalog:",
+		"jsqr": "^1.4.0",
+		"prettier": "catalog:",
+		"typescript": "catalog:",
+		"vitest": "^4.1.12"
+	},
+	"prettier": "@repo/prettier-config"
+}

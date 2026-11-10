@@ -1,0 +1,258 @@
+import { useEffect } from "react"
+import { render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+import type { SigningUiDataSource } from "../types.js"
+import { FieldPlacementEditor } from "./field-placement-editor.js"
+
+vi.mock("@repo/signing-ui/pdf", () => ({
+	Document: ({
+		children,
+		onLoadSuccess,
+	}: {
+		children?: React.ReactNode
+		onLoadSuccess?: (info: { numPages: number }) => void
+	}) => {
+		useEffect(() => {
+			onLoadSuccess?.({ numPages: 1 })
+		}, [onLoadSuccess])
+		return <div data-testid="pdf-document">{children}</div>
+	},
+	Page: ({
+		onLoadSuccess,
+	}: {
+		onLoadSuccess?: (page: {
+			originalWidth: number
+			originalHeight: number
+			width: number
+			height: number
+		}) => void
+	}) => {
+		useEffect(() => {
+			onLoadSuccess?.({ originalWidth: 612, originalHeight: 792, width: 612, height: 792 })
+		}, [onLoadSuccess])
+		return <div data-testid="pdf-page" />
+	},
+}))
+
+const recipient = {
+	id: "role-1",
+	email: "elena@example.com",
+	name: "Elena",
+	role: "SIGNER" as const,
+	color: "#3B82F6",
+	userId: "user-1",
+}
+
+function source(): SigningUiDataSource & { saveFields: ReturnType<typeof vi.fn> } {
+	return {
+		loadDocument: vi.fn(async () => ({ url: "https://files.test/doc.pdf" })),
+		listFields: vi.fn(async () => []),
+		saveField: vi.fn(async () => {}),
+		saveFields: vi.fn(async () => {}),
+		signField: vi.fn(async () => {}),
+		submit: vi.fn(async () => {}),
+		listLayouts: vi.fn(async () => [
+			{
+				id: "layout-1",
+				name: "Affidavit",
+				layout: {
+					roles: [{ index: 0, label: "Principal" }],
+					fields: [
+						{
+							type: "SIGNATURE",
+							label: "Sign",
+							required: true,
+							options: [],
+							roleIndex: 0,
+							pageNumber: 1,
+							x: 72,
+							y: 140,
+							width: 160,
+							height: 48,
+						},
+					],
+					sourcePage: { width: 612, height: 792 },
+				},
+			},
+		]),
+	}
+}
+
+describe("FieldPlacementEditor", () => {
+	beforeEach(() => {
+		Object.defineProperty(window, "innerWidth", { value: 1440, writable: true, configurable: true })
+		window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+			matches: false,
+			media: query,
+			onchange: null,
+			addEventListener: vi.fn(),
+			removeEventListener: vi.fn(),
+			dispatchEvent: vi.fn(),
+		}))
+	})
+
+	it("persists a placed field only through saveFields", async () => {
+		const user = userEvent.setup()
+		const dataSource = source()
+		render(
+			<FieldPlacementEditor
+				documentId="doc-1"
+				documentUrl="https://files.test/doc.pdf"
+				recipients={[recipient]}
+				existingFields={[]}
+				dataSource={dataSource}
+			/>
+		)
+
+		await user.click(screen.getByRole("button", { name: /^date$/i }))
+		await user.click(screen.getByTestId("pdf-page"))
+
+		await waitFor(() => expect(dataSource.saveFields).toHaveBeenCalledTimes(1))
+		const saved = dataSource.saveFields.mock.calls[0]![1] as Array<{
+			type: string
+			recipientId?: string
+		}>
+		expect(saved).toHaveLength(1)
+		expect(saved[0]).toMatchObject({ type: "DATE", recipientId: "role-1" })
+	})
+
+	it("keeps a field whose recipient is no longer in the list when Add signer replaces it", async () => {
+		const user = userEvent.setup()
+		const dataSource = source()
+		const placed = {
+			id: "f-kept",
+			type: "SIGNATURE" as const,
+			label: "Signature",
+			required: true,
+			options: [] as string[],
+			position: { x: 72, y: 140, pageNumber: 1 },
+			size: { width: 160, height: 48 },
+			recipientId: "role-1",
+		}
+		const added = { ...recipient, id: "role-2", name: "Mateo", email: "mateo@example.com" }
+		const { rerender } = render(
+			<FieldPlacementEditor
+				documentId="doc-1"
+				documentUrl="https://files.test/doc.pdf"
+				recipients={[recipient]}
+				existingFields={[placed]}
+				dataSource={dataSource}
+			/>
+		)
+		rerender(
+			<FieldPlacementEditor
+				documentId="doc-1"
+				documentUrl="https://files.test/doc.pdf"
+				recipients={[added]}
+				existingFields={[placed]}
+				dataSource={dataSource}
+			/>
+		)
+		await user.click(screen.getByRole("button", { name: /mateo/i }))
+		await user.click(screen.getByRole("button", { name: /^date$/i }))
+		await user.click(screen.getByTestId("pdf-page"))
+		await waitFor(() => expect(dataSource.saveFields).toHaveBeenCalled())
+		const saved = dataSource.saveFields.mock.calls.at(-1)![1] as Array<{
+			id: string
+			recipientId?: string
+		}>
+		expect(saved.some(field => field.id === "f-kept" && field.recipientId === "role-1")).toBe(true)
+	})
+
+	it("shows a saved layout in Apply without remounting, then drops it when deleted", async () => {
+		const user = userEvent.setup()
+		vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({
+			x: 0,
+			y: 0,
+			top: 0,
+			left: 0,
+			bottom: 800,
+			right: 600,
+			width: 600,
+			height: 800,
+			toJSON() {},
+		})
+		let rows: Awaited<ReturnType<NonNullable<SigningUiDataSource["listLayouts"]>>> = []
+		const dataSource = source()
+		dataSource.listLayouts = vi.fn(async () => rows)
+		dataSource.saveLayout = vi.fn(async input => {
+			rows = [
+				{
+					id: "layout-new",
+					name: input.name,
+					layout: {
+						roles: [{ index: 0, label: "Elena" }],
+						fields: [],
+						sourcePage: input.pageSize,
+					},
+				},
+			]
+		})
+		dataSource.deleteLayout = vi.fn(async () => {
+			rows = []
+		})
+		render(
+			<FieldPlacementEditor
+				documentId="doc-1"
+				documentUrl="https://files.test/doc.pdf"
+				recipients={[recipient]}
+				existingFields={[
+					{
+						id: "f1",
+						type: "SIGNATURE",
+						label: "Signature",
+						required: true,
+						options: [],
+						position: { x: 10, y: 10, pageNumber: 1 },
+						size: { width: 120, height: 40 },
+						recipientId: "role-1",
+					},
+				]}
+				dataSource={dataSource}
+			/>
+		)
+		await user.click(screen.getByRole("button", { name: /layouts/i }))
+		await user.click(screen.getByRole("button", { name: /save this layout/i }))
+		await user.type(screen.getByLabelText(/layout name/i), "Affidavit")
+		await user.click(screen.getByRole("button", { name: /^save layout$/i }))
+		await waitFor(() => expect(dataSource.saveLayout).toHaveBeenCalled())
+		await user.click(screen.getByRole("button", { name: /apply a layout/i }))
+		expect(await screen.findByText("Affidavit")).toBeInTheDocument()
+
+		await user.click(screen.getByRole("button", { name: /delete affidavit/i }))
+		await waitFor(() => expect(dataSource.deleteLayout).toHaveBeenCalledWith("layout-new"))
+		await waitFor(() => expect(screen.queryByText("Affidavit")).not.toBeInTheDocument())
+		expect(screen.getByRole("dialog", { name: /apply a saved layout/i })).toBeInTheDocument()
+	})
+
+	it("does not fetch, beacon, or write storage outside the data source", async () => {
+		const user = userEvent.setup()
+		const fetchSpy = vi.spyOn(globalThis, "fetch")
+		const xhrSpy = vi.spyOn(XMLHttpRequest.prototype, "open")
+		const beacon = vi.fn(() => true)
+		Object.defineProperty(navigator, "sendBeacon", { configurable: true, value: beacon })
+		const storageSpy = vi.spyOn(Storage.prototype, "setItem")
+		const dataSource = source()
+		render(
+			<FieldPlacementEditor
+				documentId="doc-1"
+				documentUrl="https://files.test/doc.pdf"
+				recipients={[recipient]}
+				existingFields={[]}
+				dataSource={dataSource}
+			/>
+		)
+		await user.click(screen.getByRole("button", { name: /^date$/i }))
+		await user.click(screen.getByTestId("pdf-page"))
+		await waitFor(() => expect(dataSource.saveFields).toHaveBeenCalled())
+		expect(fetchSpy).not.toHaveBeenCalled()
+		expect(xhrSpy).not.toHaveBeenCalled()
+		expect(beacon).not.toHaveBeenCalled()
+		expect(storageSpy).not.toHaveBeenCalled()
+		fetchSpy.mockRestore()
+		xhrSpy.mockRestore()
+		storageSpy.mockRestore()
+	})
+})

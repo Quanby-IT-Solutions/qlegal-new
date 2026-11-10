@@ -113,6 +113,7 @@ overrides:
   brace-expansion@1: 1.1.21
   brace-expansion@2: 2.1.7
   browserslist: 4.29.4
+  crypto-js: 4.2.0
   defu: ^6.1.5
   diff: 4.0.4
   engine.io: 6.6.11
