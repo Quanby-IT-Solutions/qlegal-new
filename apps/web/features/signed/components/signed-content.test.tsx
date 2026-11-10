@@ -1,0 +1,149 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { render, screen } from "@testing-library/react"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+import type { SignedDocument } from "@repo/contracts"
+
+import { SignedContent } from "./signed-content"
+
+const nav = vi.hoisted(() => ({
+	search: new URLSearchParams(),
+}))
+
+const signed = vi.hoisted(() => ({
+	data: [] as SignedDocument[],
+}))
+
+vi.mock("next/navigation", () => ({
+	useSearchParams: () => nav.search,
+	useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+	usePathname: () => "/notarized",
+}))
+
+vi.mock("@/services/orpc/client", () => ({
+	orpc: { signed: { listDocuments: { key: () => ["signed", "list"] } } },
+}))
+
+vi.mock("@/services/ws/ws-client", () => ({
+	subscribeQlegalEvent: () => () => {},
+}))
+
+vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
+	useAuthProfileMeQuery: () => ({
+		data: { role: "client", identityStatus: "unverified", id: "client-1" },
+		isPending: false,
+	}),
+}))
+
+vi.mock("../api/signed.hooks", () => ({
+	useSignedDocumentsQuery: () => ({
+		data: signed.data,
+		isSuccess: true,
+		isError: false,
+		isLoading: false,
+		isPending: false,
+	}),
+	useRequestCertifiedTrueCopyMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
+	useRequestVoidDocumentMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
+	useSignedCtcPaymentReturnFromAltPayNet: () => {},
+}))
+
+function signedDocument(overrides: Partial<SignedDocument> = {}): SignedDocument {
+	return {
+		id: "apt-1:file-1",
+		appointmentId: "apt-1",
+		documentFileId: "file-1",
+		documentTitle: "Affidavit of Loss",
+		documentType: "Affidavit",
+		enpId: "enp-1",
+		enpName: "Christian ENP",
+		appointmentKind: "standard",
+		notarizationType: "acknowledgment",
+		completedAt: "2026-11-10T00:44:00.000Z",
+		registryEntryHint: null,
+		registryActId: null,
+		documentPassword: null,
+		ctcRequest: null,
+		voidRequest: null,
+		...overrides,
+	}
+}
+
+function renderSigned() {
+	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+	return render(
+		<QueryClientProvider client={client}>
+			<SignedContent />
+		</QueryClientProvider>
+	)
+}
+
+describe("SignedContent deep link", () => {
+	beforeEach(() => {
+		Element.prototype.scrollIntoView = vi.fn()
+		nav.search = new URLSearchParams()
+		signed.data = [
+			signedDocument(),
+			signedDocument({
+				id: "apt-1:file-2",
+				documentFileId: "file-2",
+				documentTitle: "Special Power of Attorney",
+			}),
+			signedDocument({
+				id: "apt-2:file-9",
+				appointmentId: "apt-2",
+				documentFileId: "file-9",
+				documentTitle: "Deed of Sale",
+			}),
+		]
+	})
+
+	it("highlights the session card for an appointmentId that survives in the URL", () => {
+		nav.search = new URLSearchParams("appointmentId=apt-1")
+		renderSigned()
+
+		const highlighted = document.querySelectorAll("[data-notarized-highlight='true']")
+		expect(highlighted).toHaveLength(1)
+		expect(highlighted[0]).toHaveTextContent("Affidavit of Loss")
+		expect(highlighted[0]).toHaveTextContent("Special Power of Attorney")
+		expect(highlighted[0]).not.toHaveTextContent("Deed of Sale")
+		expect(highlighted[0]).toHaveAttribute("aria-current", "location")
+		expect(screen.getByRole("status")).toHaveTextContent(
+			"Highlighted notarized documents for this booking."
+		)
+		expect(document.activeElement).toBe(highlighted[0])
+	})
+
+	it("highlights only the targeted file when documentFileId is present", () => {
+		nav.search = new URLSearchParams("appointmentId=apt-1&documentFileId=file-2")
+		renderSigned()
+
+		const highlighted = document.querySelector("[data-notarized-highlight='true']")
+		expect(highlighted).toHaveTextContent("Special Power of Attorney")
+		expect(highlighted).not.toHaveTextContent("Affidavit of Loss")
+		expect(screen.getByRole("status")).toHaveTextContent(
+			"Highlighted notarized document, Special Power of Attorney."
+		)
+	})
+
+	it("highlights nothing and reveals nothing for an unknown or foreign id", () => {
+		nav.search = new URLSearchParams("appointmentId=someone-else&documentFileId=secret-file")
+		renderSigned()
+
+		expect(document.querySelector("[data-notarized-highlight='true']")).toBeNull()
+		expect(screen.queryByRole("status")).not.toBeInTheDocument()
+		expect(screen.queryByText("someone-else")).not.toBeInTheDocument()
+		expect(screen.queryByText("secret-file")).not.toBeInTheDocument()
+		expect(screen.getByText("Affidavit of Loss")).toBeInTheDocument()
+		expect(screen.getByText("Deed of Sale")).toBeInTheDocument()
+	})
+
+	it("highlights nothing when the file id is not one of the caller's documents", () => {
+		nav.search = new URLSearchParams("appointmentId=apt-1&documentFileId=foreign-file")
+		renderSigned()
+
+		expect(document.querySelector("[data-notarized-highlight='true']")).toBeNull()
+		expect(screen.queryByText("foreign-file")).not.toBeInTheDocument()
+		expect(screen.getByText("Affidavit of Loss")).toBeInTheDocument()
+	})
+})
