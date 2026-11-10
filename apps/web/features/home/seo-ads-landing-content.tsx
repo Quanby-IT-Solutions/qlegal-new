@@ -47,7 +47,7 @@ const landingContent = {
 		secondaryHref: "/talk-to-sales" as Route,
 		secondaryAction: "business_sales_click" as const,
 		proof: [
-			`Supreme Court-accredited ${brand.notarialFacility}`,
+			`Supreme Court-accredited ${brand.accreditedFacility} ENF`,
 			"Identity verification for each notarization session",
 			"IEN and REN workflows supported",
 			"Encrypted, tamper-evident notarial records",
@@ -55,12 +55,12 @@ const landingContent = {
 		steps: [
 			["Upload your document", "Begin with the file that needs notarization."],
 			["Verify your identity", "Complete secure identity and session checks."],
-			["Meet the notarial workflow", "Proceed through IEN or REN steps as applicable."],
+			["Join the notarization session", "Proceed through IEN or REN steps as applicable."],
 			["Receive secured records", "Keep notarized documents and records in one platform."],
 		],
 		useCasesHeading: `Documents and workflows ${brand.name} can support`,
 		useCasesIntro:
-			"Use this page for people who already know they need a document notarized and want to confirm that the online process fits their situation.",
+			"For people who already know they need a document notarized and want to confirm that the online process fits.",
 		useCases: [
 			"Affidavits and declarations",
 			"Business authorizations",
@@ -69,7 +69,7 @@ const landingContent = {
 		],
 		requirementsHeading: "What to prepare before starting",
 		requirementsIntro:
-			"Clear requirements reduce abandoned ad clicks and help visitors understand what happens after they choose to start.",
+			"Gather these before you start so you know what happens after you choose to begin.",
 		requirements: [
 			"A readable copy of the document for review",
 			"A valid identity document for verification",
@@ -83,7 +83,7 @@ const landingContent = {
 			],
 			[
 				`Is ${brand.name} for the Philippines?`,
-				`Yes. ${brand.name} is positioned for electronic notarization workflows in the Philippines and highlights Supreme Court-accredited ENF infrastructure.`,
+				`Yes. ${brand.shortName} provides electronic notarization workflows in the Philippines using Supreme Court-accredited ENF infrastructure.`,
 			],
 			[
 				"Can businesses use this too?",
@@ -125,7 +125,7 @@ const landingContent = {
 		],
 		requirementsHeading: "What sales can help scope",
 		requirementsIntro:
-			"A focused sales conversation should clarify workflow volume, responsible teams, required controls, and integration needs before rollout.",
+			"Have workflow volume, responsible teams, required controls, and integration needs ready so sales can scope the rollout with you.",
 		requirements: [
 			"Expected monthly notarization volume",
 			"Document types and approval paths",
@@ -139,7 +139,7 @@ const landingContent = {
 			],
 			[
 				`Can ${brand.name} support integrations?`,
-				`${brand.name} is positioned for enterprise integration planning alongside notarization workflows, records, and compliance operations.`,
+				`${brand.shortName} offers API and integration support alongside notarization workflows, records, and compliance operations. Sales helps scope what your organization needs.`,
 			],
 			[
 				"What happens after we contact sales?",
@@ -179,15 +179,15 @@ export function SeoAdsLandingContent({ variant }: { variant: AdsLandingVariant }
 		<div className="bg-background min-h-screen">
 			<Header />
 			<main>
-				<section className="relative isolate overflow-hidden px-4 py-14 sm:px-6 sm:py-18 lg:px-8">
-					<div className="absolute inset-0 bg-[linear-gradient(to_right,#8080800d_1px,transparent_1px),linear-gradient(to_bottom,#8080800d_1px,transparent_1px)] bg-size-[24px_24px]" />
-					<div className="from-primary/8 via-background absolute inset-0 bg-linear-to-br to-[rgb(215,25,32)]/8" />
+				<section className="sm:py-18 relative isolate overflow-hidden px-4 py-14 sm:px-6 lg:px-8">
+					<div className="bg-size-[24px_24px] absolute inset-0 bg-[linear-gradient(to_right,#8080800d_1px,transparent_1px),linear-gradient(to_bottom,#8080800d_1px,transparent_1px)]" />
+					<div className="from-primary/8 via-background bg-linear-to-br to-[rgb(215,25,32)]/8 absolute inset-0" />
 					<div className="relative mx-auto grid max-w-7xl gap-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(22rem,0.95fr)] lg:items-center">
 						<div className="max-w-3xl">
-							<p className="text-primary border-primary/20 bg-primary/10 inline-flex rounded-full border px-3 py-1 text-xs font-semibold tracking-wide uppercase">
+							<p className="text-primary border-primary/20 bg-primary/10 inline-flex rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-wide">
 								{content.eyebrow}
 							</p>
-							<h1 className="mt-5 text-4xl font-bold tracking-tight text-balance sm:text-5xl lg:text-6xl">
+							<h1 className="mt-5 text-balance text-4xl font-bold tracking-tight sm:text-5xl lg:text-6xl">
 								{content.title}
 							</h1>
 							<p className="text-muted-foreground mt-5 max-w-2xl text-base leading-relaxed sm:text-lg">
@@ -270,7 +270,7 @@ export function SeoAdsLandingContent({ variant }: { variant: AdsLandingVariant }
 
 						<div className="mt-12 grid gap-8 lg:grid-cols-[0.85fr_1.15fr]">
 							<div>
-								<p className="text-primary text-sm font-semibold tracking-wide uppercase">
+								<p className="text-primary text-sm font-semibold uppercase tracking-wide">
 									Common use cases
 								</p>
 								<h2 className="mt-3 text-3xl font-semibold tracking-tight">
@@ -302,7 +302,7 @@ export function SeoAdsLandingContent({ variant }: { variant: AdsLandingVariant }
 				<section className="px-4 pb-14 sm:px-6 lg:px-8">
 					<div className="border-border/70 bg-background mx-auto grid max-w-7xl gap-8 rounded-2xl border p-6 sm:p-8 lg:grid-cols-[0.85fr_1.15fr]">
 						<div>
-							<p className="text-primary text-sm font-semibold tracking-wide uppercase">
+							<p className="text-primary text-sm font-semibold uppercase tracking-wide">
 								Before you continue
 							</p>
 							<h2 className="mt-3 text-3xl font-semibold tracking-tight">
@@ -330,11 +330,13 @@ export function SeoAdsLandingContent({ variant }: { variant: AdsLandingVariant }
 				<section className="bg-muted/35 px-4 py-14 sm:px-6 lg:px-8">
 					<div className="mx-auto grid max-w-7xl gap-6 lg:grid-cols-[0.8fr_1.2fr]">
 						<div>
-							<p className="text-primary text-sm font-semibold tracking-wide uppercase">
+							<p className="text-primary text-sm font-semibold uppercase tracking-wide">
 								Questions before you start
 							</p>
 							<h2 className="mt-3 text-3xl font-semibold tracking-tight">
-								Fast answers for buyers.
+								{isBusiness
+									? "Quick answers for organizations."
+									: "Quick answers before you start."}
 							</h2>
 						</div>
 						<div className="space-y-3">

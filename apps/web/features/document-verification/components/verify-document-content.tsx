@@ -215,8 +215,7 @@ export function VerifyDocumentContent() {
 								strokeWidth={2}
 								aria-hidden
 							/>
-							Verification lookups are rate-limited per IP. If the code fails, retry using PDF
-							upload.
+							If the code fails, retry using PDF upload.
 						</p>
 					</div>
 				</CardContent>
@@ -291,7 +290,7 @@ export function VerifyDocumentContent() {
 							{result.doconchainDetails ? (
 								<div className="space-y-3 border-t pt-3">
 									<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-										Blockchain verification details
+										blockchain verification details
 									</p>
 									{result.doconchainDetails.documentName ? (
 										<div className="flex justify-between gap-4 text-sm">
@@ -315,7 +314,7 @@ export function VerifyDocumentContent() {
 									) : null}
 									{result.doconchainDetails.verificationDate ? (
 										<div className="flex justify-between gap-4 text-sm">
-											<span className="text-muted-foreground shrink-0">Blockchain verified</span>
+											<span className="text-muted-foreground shrink-0">blockchain verified</span>
 											<span className="text-right">
 												{new Date(result.doconchainDetails.verificationDate).toLocaleString()}
 											</span>
@@ -381,7 +380,7 @@ export function VerifyDocumentContent() {
 			) : null}
 
 			<p className="text-muted-foreground text-center text-xs">
-				Verification is performed on the Blockchain. Lookups are rate-limited per IP.
+				Verification is performed on the blockchain. Lookups are rate-limited per IP.
 			</p>
 
 			{result?.isValid && result.certificateAccessKey && result.hasCertificateOfCompletion ? (
@@ -390,7 +389,7 @@ export function VerifyDocumentContent() {
 						<DialogHeader className="border-b px-4 py-3">
 							<DialogTitle className="text-sm">Certificate of Completion</DialogTitle>
 							<DialogDescription className="text-xs">
-								Blockchain Certificate of Completion is the transaction audit trail for this
+								The blockchain certificate of completion is the transaction audit trail for this
 								notarization, including signature timestamps, authentication key, and recipient
 								activity.
 							</DialogDescription>

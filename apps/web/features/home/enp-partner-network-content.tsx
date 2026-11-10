@@ -400,7 +400,7 @@ export function EnpPartnerNetworkContent() {
 					</h1>
 					<p className="text-foreground/80 text-justify text-sm leading-relaxed sm:text-base">
 						Thank you for your interest in joining the {brand.name} ENP Partner Network. Complete
-						the {TOTAL_STEPS} short steps below. All applications are subject to verification,
+						the four short steps below. All applications are subject to verification,
 						accreditation, and compliance with applicable Supreme Court rules.
 					</p>
 				</header>

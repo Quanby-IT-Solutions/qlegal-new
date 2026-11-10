@@ -46,8 +46,8 @@ export function LiveFacilityAnalytics() {
 							Live at {brand.shortName}
 						</h2>
 						<p className="text-muted-foreground mt-1 text-xs">
-							Average time is notarizations finished in the last 30 days. Online means active in
-							the last 3 minutes.
+							Average time is based on notarizations finished in the last 30 days. “Online” means
+							active in the last 3 minutes.
 						</p>
 					</div>
 					<a
