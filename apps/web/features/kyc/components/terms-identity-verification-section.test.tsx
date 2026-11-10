@@ -1,12 +1,15 @@
 import { render, screen } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import type { UserProfile } from "@repo/contracts"
+
 import { TermsIdentityVerificationSection } from "@/features/kyc/components/terms-identity-verification-section"
 
 const launchHyperverge = vi.fn()
 const workflowFlagsRefetch = vi.fn()
 let workflowFlagsData: { workflowFlags: string[] } = { workflowFlags: [] }
 let workflowFlagsLoading = false
+let profileData: Pick<UserProfile, "identityStatus"> | undefined
 
 vi.mock("@/features/kyc/hooks/use-hyperverge-sdk", () => ({
 	useHyperVergeSdk: () => ({
@@ -18,7 +21,9 @@ vi.mock("@/features/kyc/hooks/use-hyperverge-sdk", () => ({
 
 vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
 	useAuthProfileMeQuery: () => ({
-		data: undefined,
+		get data() {
+			return profileData
+		},
 		refetch: vi.fn(),
 	}),
 }))
@@ -45,6 +50,7 @@ describe("TermsIdentityVerificationSection", () => {
 		workflowFlagsRefetch.mockReset()
 		workflowFlagsData = { workflowFlags: [] }
 		workflowFlagsLoading = false
+		profileData = undefined
 	})
 
 	it("shows Start verification when identity is unverified", () => {
@@ -56,6 +62,23 @@ describe("TermsIdentityVerificationSection", () => {
 		render(<TermsIdentityVerificationSection initialIdentityStatus="verified" role="client" />)
 		expect(screen.queryByRole("button", { name: /start verification/i })).not.toBeInTheDocument()
 		expect(screen.getByText("Verified")).toBeInTheDocument()
+	})
+
+	it("prefers a live verified profile over a stale unverified bootstrap status", () => {
+		profileData = { identityStatus: "verified" }
+		const onIdentityStatusChange = vi.fn()
+
+		render(
+			<TermsIdentityVerificationSection
+				initialIdentityStatus="unverified"
+				role="client"
+				onIdentityStatusChange={onIdentityStatusChange}
+			/>
+		)
+
+		expect(screen.queryByRole("button", { name: /start verification/i })).not.toBeInTheDocument()
+		expect(screen.getByText("Verified")).toBeInTheDocument()
+		expect(onIdentityStatusChange).toHaveBeenCalledWith("verified")
 	})
 
 	it("hides Start verification while the verification awaits review", () => {
