@@ -9,6 +9,7 @@ import { Label } from "@/core/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
 import { Separator } from "@/core/components/ui/separator"
 import { cn } from "@/core/lib/utils"
+import { SAMPLE_VALID_CERTIFICATE_ID } from "@/features/certificate-verification/lib/fixtures"
 
 import {
 	computeMockResult,
@@ -423,7 +424,9 @@ function CertificateConfirmation({ onDone }: { onDone: () => void }) {
 				<p className="text-muted-foreground text-sm">
 					Your Electronic Notary Public certificate has been issued.
 				</p>
-				<p className="text-muted-foreground text-xs">Certificate ID: CERT-2024-001</p>
+				<p className="text-muted-foreground text-xs">
+					Certificate ID: {SAMPLE_VALID_CERTIFICATE_ID}
+				</p>
 			</div>
 
 			<div className="flex flex-col gap-2 sm:flex-row sm:justify-center">

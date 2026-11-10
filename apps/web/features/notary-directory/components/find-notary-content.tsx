@@ -227,7 +227,7 @@ export function FindNotaryContent() {
 		toast.success(`Continuing with ${notary.displayName}`, {
 			description: `${formatFullDateLabel(slot.date)} · ${slot.time} — remote video consultation.`,
 		})
-		router.push(`/book-appointments?${params.toString()}`)
+		router.push(`/transactions?${params.toString()}`)
 	}
 
 	return (

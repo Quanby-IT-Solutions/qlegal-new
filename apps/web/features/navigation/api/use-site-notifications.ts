@@ -135,7 +135,7 @@ function buildVersionNotifications(
 }
 
 /** Where a paid booking opens: the Transactions calendar, which is where paid work lives. */
-const TRANSACTIONS_HREF = "/book-appointments"
+const TRANSACTIONS_HREF = "/transactions"
 
 function buildPaymentNotifications(
 	appointments: Appointment[],
@@ -190,7 +190,7 @@ export function useSiteNotifications() {
 	const profileQ = useSessionBootstrapQuery()
 	const profile = profileQ.data as SessionBootstrap | undefined
 	const isEnp = profile?.role === "enp"
-	const messagesHref = isAdminRole(profile?.role) ? "/admin/messages" : "/messages"
+	const messagesHref = isAdminRole(profile?.role) ? "/admin/messages" : "/qchat"
 	const { data: session } = authClient.useSession()
 	const userId = session?.user?.id ?? ""
 

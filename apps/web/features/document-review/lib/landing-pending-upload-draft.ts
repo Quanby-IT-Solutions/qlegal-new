@@ -7,7 +7,7 @@ import type {
 } from "@/features/document-review/lib/constants"
 
 export const LANDING_PENDING_UPLOAD_DRAFT_KEY = "qlegal-landing-pending-upload-draft:v1"
-export const LANDING_PENDING_UPLOAD_RESUME_PATH = "/book-appointments?resumeLandingUpload=1"
+export const LANDING_PENDING_UPLOAD_RESUME_PATH = "/transactions?resumeLandingUpload=1"
 
 const DB_NAME = "qlegal-landing-upload"
 const DB_VERSION = 1

@@ -35,7 +35,7 @@ export const WHATS_NEW_ENTRIES: WhatsNewEntry[] = [
 		date: "2026-11-04",
 		title: "Signature witnessing, everywhere",
 		body: "Every ENP now offers signature witnessing, so you can pick it when booking an appointment — no more hunting the directory for one who lists it.",
-		href: "/book-appointments",
+		href: "/transactions",
 		linkLabel: "Book an appointment",
 	},
 	{

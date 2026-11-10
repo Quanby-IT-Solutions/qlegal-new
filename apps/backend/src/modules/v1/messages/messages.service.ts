@@ -1136,6 +1136,7 @@ export class MessagesService {
 		if (peerUserId === viewerUserId) return null
 
 		if (isQuanbyLegalSystemUserId(peerUserId)) {
+			const brand = await brandForUser(viewerUserId)
 			return {
 				id: peerUserId,
 				name: QUANBY_LEGAL_SYSTEM_SENDER,
@@ -1143,7 +1144,7 @@ export class MessagesService {
 				image: null,
 				role: "System" as const,
 				isVerified: true,
-				bio: "Automated answers to common notarization questions, document passwords, and platform notices from Quanby Legal.",
+				bio: `Automated answers to common notarization questions, document passwords, and platform notices from ${brand.shortName}.`,
 				joinedAt: new Date(0).toISOString(),
 			}
 		}

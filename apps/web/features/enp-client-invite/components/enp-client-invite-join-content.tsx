@@ -20,7 +20,7 @@ import {
 	writeEnpClientInviteTarget,
 } from "@/features/enp-client-invite/lib/enp-client-invite-target"
 
-const BOOK_APPOINTMENTS_PATH = "/book-appointments"
+const BOOK_APPOINTMENTS_PATH = "/transactions"
 
 type InviteErrorKind = "missing" | "unavailable" | "firm" | "unknown"
 

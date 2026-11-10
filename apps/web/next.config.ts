@@ -5,6 +5,7 @@ import path from "node:path"
 import { withSentryConfig } from "@sentry/nextjs/config"
 
 import "./env"
+import { portalRedirectRules } from "./features/navigation/lib/portal-route-redirects"
 
 /** Nest origin for dev API proxy (server-side only; default Nest listen address). */
 const DEV_BACKEND_ORIGIN = process.env.BACKEND_PROXY_ORIGIN ?? "http://127.0.0.1:3080"
@@ -99,6 +100,8 @@ const config: NextConfig = {
 
 	async redirects() {
 		return [
+			// Sidebar labels now match these paths. Old URLs 308, and Next forwards the query.
+			...portalRedirectRules(),
 			{ source: "/sessions", destination: "/appointments", permanent: false },
 			{ source: "/sessions/:path*", destination: "/appointments", permanent: false },
 			...authRedirects(),

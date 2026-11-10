@@ -294,7 +294,7 @@ function DesktopNavLink({
 			)}
 		>
 			{navItemDisplayLabel(item, true)}
-			{item.href === "/messages" && unreadMsgCount > 0 && (
+			{item.href === "/qchat" && unreadMsgCount > 0 && (
 				<span className="bg-accent shadow-accent/50 absolute -top-0.5 -right-1 flex size-4 items-center justify-center rounded-full text-[0.5625rem] font-bold text-white shadow-sm">
 					{unreadMsgCount > 9 ? "9+" : unreadMsgCount}
 				</span>

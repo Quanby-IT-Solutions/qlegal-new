@@ -3,20 +3,27 @@
 import type { Route } from "next"
 import Link from "next/link"
 import {
+	Alert02FreeIcons,
 	ArrowRight01FreeIcons,
 	Award04FreeIcons,
+	BookOpen01Icon,
 	Calendar03Icon,
 	Call02Icon,
 	CheckmarkCircle02Icon,
+	Download04FreeIcons,
 	File01Icon,
 	HelpCircleFreeIcons,
+	Invoice01Icon,
 	LicenseFreeIcons,
 	Mail01Icon,
 	Message01Icon,
+	RefreshIcon,
 	Shield01FreeIcons,
 	SignatureFreeIcons,
 	StampFreeIcons,
+	UserIcon,
 	Video01Icon,
+	ViewIcon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { format } from "date-fns"
@@ -28,9 +35,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import {
-	surfaceEdge,
 	surfaceMark,
-	surfaceRail,
 	surfaceSolid,
 	surfaceText,
 	type SurfaceTone,
@@ -46,6 +51,16 @@ import { isIdentityBlockedAsDuplicate } from "@/features/kyc/lib/identity-renewa
 import { StatusPill } from "@/features/notary-directory/components/client-status-pill"
 import { clientStatusFromAppointment } from "@/features/notary-directory/lib/client-transaction-rows"
 import { profilePath } from "@/features/profile/lib/profile-routes"
+
+import {
+	flatAccentButtonClass,
+	FlatAccentCert,
+	FlatAccentChip,
+	FlatAccentChips,
+	FlatAccentNote,
+	FlatAccentStat,
+	FlatAccentStatusPill,
+} from "./dashboard-flat-accent"
 
 const CLOSED = new Set<Appointment["status"]>(["cancelled", "declined"])
 
@@ -145,6 +160,7 @@ function StatCard({
 	detail,
 	loading,
 	tone,
+	valueSize = "default",
 }: {
 	href: Route
 	icon: React.ComponentProps<typeof HugeiconsIcon>["icon"]
@@ -153,37 +169,20 @@ function StatCard({
 	detail: React.ReactNode
 	loading?: boolean
 	tone: SurfaceTone
+	valueSize?: "default" | "money"
 }) {
 	return (
-		<Link
+		<FlatAccentStat
 			href={href}
-			className={cn(
-				"border-border bg-card text-foreground hover:bg-muted/40 flex items-center gap-3 rounded-xl border border-t-2 px-4 py-3 transition",
-				surfaceEdge[tone]
-			)}
+			icon={icon}
+			tone={tone}
+			label={label}
+			value={loading ? "…" : value}
+			valueSize={valueSize}
 		>
-			<IconMark icon={icon} tone={tone} />
-			<div className="min-w-0 flex-1">
-				<p className="text-muted-foreground text-xs">{label}</p>
-				<p
-					className={cn("mt-1 text-xl leading-none font-semibold tabular-nums", surfaceText[tone])}
-				>
-					{loading ? "…" : value}
-				</p>
-				<div className="text-muted-foreground mt-1.5 text-xs leading-relaxed">{detail}</div>
-			</div>
-			<HugeiconsIcon
-				icon={ArrowRight01FreeIcons}
-				className="text-muted-foreground size-4 shrink-0"
-				strokeWidth={2}
-				aria-hidden
-			/>
-		</Link>
+			{detail}
+		</FlatAccentStat>
 	)
-}
-
-function CountLine({ children }: { children: React.ReactNode }) {
-	return <p className="break-words">{children}</p>
 }
 
 function SectionCard({
@@ -407,18 +406,22 @@ export function EnpDashboardHome({
 				<StartEnpDashboardTourButton />
 			</div>
 
-			<div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+			<div id="enp-overview-stats" className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
 				<StatCard
 					href={actionHref}
-					icon={File01Icon}
-					tone={actionCount > 0 ? "crimson" : "navy"}
+					icon={actionCount > 0 ? Alert02FreeIcons : CheckmarkCircle02Icon}
+					tone="navy"
 					label="Action Required"
 					value={String(actionCount)}
 					loading={appointmentsLoading}
 					detail={
-						actionCount > 0
-							? `${pendingCount} pending request${pendingCount === 1 ? "" : "s"}.`
-							: "You're all caught up."
+						actionCount > 0 ? (
+							<FlatAccentNote>
+								{pendingCount} pending request{pendingCount === 1 ? "" : "s"}.
+							</FlatAccentNote>
+						) : (
+							<FlatAccentNote dot="ok">You&apos;re all caught up.</FlatAccentNote>
+						)
 					}
 				/>
 				<StatCard
@@ -429,29 +432,32 @@ export function EnpDashboardHome({
 					value={String(appointmentTotal)}
 					loading={appointmentsLoading}
 					detail={
-						<>
-							<CountLine>{upcomingCount} upcoming</CountLine>
-							<CountLine>{completedCount} completed</CountLine>
-						</>
+						<FlatAccentChips>
+							<FlatAccentChip count={upcomingCount}>upcoming</FlatAccentChip>
+							<FlatAccentChip count={completedCount} dot="ok">
+								completed
+							</FlatAccentChip>
+						</FlatAccentChips>
 					}
 				/>
 				<StatCard
 					href={appointmentsHref}
-					icon={File01Icon}
+					icon={Invoice01Icon}
 					tone="navy"
+					valueSize="money"
 					label="Quoted earnings"
 					value={formatPeso(quotedTotal)}
 					loading={appointmentsLoading}
-					detail={<CountLine>Open quotes that are not cancelled</CountLine>}
+					detail={<FlatAccentNote>Open quotes that are not cancelled</FlatAccentNote>}
 				/>
 				<StatCard
 					href={appointmentsHref}
 					icon={Video01Icon}
-					tone={activeCount > 0 ? "teal" : "navy"}
+					tone="teal"
 					label="Active sessions"
 					value={String(activeCount)}
 					loading={appointmentsLoading}
-					detail={<CountLine>{upcomingCount} still ahead</CountLine>}
+					detail={<FlatAccentNote>{upcomingCount} still ahead</FlatAccentNote>}
 				/>
 			</div>
 
@@ -668,7 +674,7 @@ export function EnpDashboardHome({
 							description="Open the electronic notarial registry."
 						/>
 						<QuickAction
-							href={"/messages" as Route}
+							href={"/qchat" as Route}
 							icon={Message01Icon}
 							tone="navy"
 							title="QChat"
@@ -739,141 +745,146 @@ export function EnpDashboardHome({
 				</section>
 			</div>
 
-			<div className="grid gap-4 lg:grid-cols-2">
-				<section
-					className={cn(
-						"border-border bg-card flex flex-col gap-3 rounded-xl border border-l-4 p-5",
-						surfaceRail.navy
-					)}
+			<div id="enp-overview-certificates" className="grid gap-5 lg:grid-cols-2">
+				<FlatAccentCert
+					tone="navy"
+					icon={LicenseFreeIcons}
+					title={courseHref ? `Your ${brand.shortName} ENP Certificate` : "Your Certificate"}
+					pill={certified ? <FlatAccentStatusPill>Certified</FlatAccentStatusPill> : null}
+					actions={
+						<>
+							{canViewCertificate ? (
+								<>
+									<Button
+										type="button"
+										variant="ghost"
+										disabled={certificateViewDisabled}
+										onClick={onViewCertificate}
+										className={flatAccentButtonClass("primary")}
+									>
+										<HugeiconsIcon icon={ViewIcon} className="size-4" strokeWidth={2} aria-hidden />
+										View
+									</Button>
+									<Button
+										type="button"
+										variant="ghost"
+										disabled={certificateViewDisabled}
+										onClick={onDownloadCertificate}
+										className={flatAccentButtonClass("soft")}
+									>
+										<HugeiconsIcon
+											icon={Download04FreeIcons}
+											className="size-4"
+											strokeWidth={2}
+											aria-hidden
+										/>
+										Download
+									</Button>
+								</>
+							) : (
+								<p className="text-[13px] leading-relaxed font-normal">
+									View and download unlock when a QLearn certificate is issued.
+								</p>
+							)}
+							{courseHref ? (
+								<Link
+									href={courseHref}
+									target="_blank"
+									rel="noopener noreferrer"
+									className={flatAccentButtonClass("outline")}
+								>
+									<HugeiconsIcon
+										icon={BookOpen01Icon}
+										className="size-4"
+										strokeWidth={2}
+										aria-hidden
+									/>
+									{brand.shortName} ENP Course
+								</Link>
+							) : null}
+							{verifyHref ? (
+								<Link
+									href={verifyHref}
+									target="_blank"
+									rel="noopener noreferrer"
+									className={flatAccentButtonClass("outline")}
+								>
+									Verify
+								</Link>
+							) : null}
+							{courseHref ? (
+								<Button
+									type="button"
+									variant="ghost"
+									disabled={refreshing}
+									onClick={onRefreshCertificate}
+									className={flatAccentButtonClass("ghost", "sm:ml-auto")}
+								>
+									<HugeiconsIcon
+										icon={RefreshIcon}
+										className="size-4"
+										strokeWidth={2}
+										aria-hidden
+									/>
+									{refreshing ? "Refreshing" : "Refresh"}
+								</Button>
+							) : null}
+						</>
+					}
 				>
-					<div className="flex items-start gap-3">
-						<IconMark icon={LicenseFreeIcons} tone="navy" />
-						<div className="min-w-0">
-							<h2 className={cn("text-sm font-medium", surfaceText.navy)}>
-								{courseHref ? `Your ${brand.shortName} ENP Certificate` : "Your Certificate"}
-							</h2>
-							<p className="text-muted-foreground mt-1 font-mono text-xs break-all">{certId}</p>
-						</div>
-					</div>
-					<div className="text-muted-foreground text-sm leading-relaxed">{certificateHint}</div>
-					<div className="mt-auto flex flex-wrap gap-2">
-						{canViewCertificate ? (
-							<>
-								<Button
-									type="button"
-									size="sm"
-									disabled={certificateViewDisabled}
-									onClick={onViewCertificate}
-								>
-									View
-								</Button>
-								<Button
-									type="button"
-									size="sm"
-									variant="outline"
-									className="bg-card"
-									disabled={certificateViewDisabled}
-									onClick={onDownloadCertificate}
-								>
-									Download
-								</Button>
-							</>
-						) : (
-							<p className="text-xs leading-relaxed">
-								View and download unlock when a QLearn certificate is issued.
-							</p>
-						)}
-						{courseHref ? (
-							<Link
-								href={courseHref}
-								target="_blank"
-								rel="noopener noreferrer"
-								className={cn(buttonVariants({ variant: "outline", size: "sm" }), "bg-card")}
-							>
-								{brand.shortName} ENP Course
-							</Link>
-						) : null}
-						{courseHref ? (
-							<Button
-								type="button"
-								size="sm"
-								variant="outline"
-								className="bg-card"
-								disabled={refreshing}
-								onClick={onRefreshCertificate}
-							>
-								{refreshing ? "Refreshing" : "Refresh"}
-							</Button>
-						) : null}
-						{verifyHref ? (
-							<Link
-								href={verifyHref}
-								target="_blank"
-								rel="noopener noreferrer"
-								className={cn(buttonVariants({ variant: "outline", size: "sm" }), "bg-card")}
-							>
-								Verify
-							</Link>
-						) : null}
-					</div>
-				</section>
+					<p className="font-mono text-xs break-all">{certId}</p>
+					<div className="mt-1">{certificateHint}</div>
+				</FlatAccentCert>
 
 				{showCommission ? (
-					<section
-						className={cn(
-							"border-border bg-card flex flex-col gap-3 rounded-xl border border-l-4 p-5",
-							surfaceRail.teal
-						)}
+					<FlatAccentCert
+						tone="teal"
+						icon={StampFreeIcons}
+						title="Electronic Notarial Commission"
+						actions={
+							<>
+								{profile.enpCommissionCertificate?.fileObjectId ? (
+									<EnpCommissionCertificateFileActions
+										fileObjectId={profile.enpCommissionCertificate.fileObjectId}
+										viewClassName={flatAccentButtonClass("primary")}
+										downloadClassName={flatAccentButtonClass("soft")}
+										className="contents"
+									/>
+								) : null}
+								<Link href={commissionHref} className={flatAccentButtonClass("primary")}>
+									{commissionLabel}
+								</Link>
+							</>
+						}
 					>
-						<div className="flex items-start gap-3">
-							<IconMark icon={StampFreeIcons} tone="teal" />
-							<div>
-								<h2 className={cn("text-sm font-medium", surfaceText.navy)}>
-									Electronic Notarial Commission
-								</h2>
-								<p className="text-muted-foreground mt-1 text-sm leading-relaxed">
-									Submit qualifications, supporting documents, and undertakings to the Electronic
-									Notary Administrator.
-								</p>
-							</div>
-						</div>
-						{profile.enpCommissionCertificate?.fileObjectId ? (
-							<EnpCommissionCertificateFileActions
-								fileObjectId={profile.enpCommissionCertificate.fileObjectId}
-							/>
-						) : null}
-						<Link
-							href={commissionHref}
-							className={cn(buttonVariants({ size: "sm" }), "mt-auto w-fit")}
-						>
-							{commissionLabel}
-						</Link>
-					</section>
+						Submit qualifications, supporting documents, and undertakings to the Electronic Notary
+						Administrator.
+					</FlatAccentCert>
 				) : (
-					<section
-						className={cn(
-							"border-border bg-card flex flex-col gap-3 rounded-xl border border-l-4 p-5",
-							surfaceRail.teal
-						)}
+					<FlatAccentCert
+						tone="teal"
+						icon={StampFreeIcons}
+						title="Supreme Court commission"
+						pill={scLabel === "Active" ? <FlatAccentStatusPill>Active</FlatAccentStatusPill> : null}
+						actions={
+							<>
+								{profile.enpCommissionCertificate?.fileObjectId ? (
+									<EnpCommissionCertificateFileActions
+										fileObjectId={profile.enpCommissionCertificate.fileObjectId}
+										viewClassName={flatAccentButtonClass("primary")}
+										downloadClassName={flatAccentButtonClass("soft")}
+										className="contents"
+									/>
+								) : null}
+								<Link href={profileHref} className={flatAccentButtonClass("outline")}>
+									<HugeiconsIcon icon={UserIcon} className="size-4" strokeWidth={2} aria-hidden />
+									View profile
+								</Link>
+							</>
+						}
 					>
-						<h2 className={cn("text-sm font-medium", surfaceText.navy)}>
-							Supreme Court commission
-						</h2>
-						<p className="text-muted-foreground text-sm leading-relaxed">
-							{scLabel}. {scHint}
-						</p>
-						{profile.enpCommissionCertificate?.fileObjectId ? (
-							<EnpCommissionCertificateFileActions
-								fileObjectId={profile.enpCommissionCertificate.fileObjectId}
-							/>
-						) : null}
-						<Link
-							href={profileHref}
-							className={cn(buttonVariants({ variant: "outline", size: "sm" }), "w-fit")}
-						>
-							View profile
-						</Link>
-					</section>
+						{scLabel}. {scHint}
+					</FlatAccentCert>
 				)}
 			</div>
 		</div>
