@@ -857,7 +857,7 @@ export function SiteNav({
 												disabled={signOut.isPending}
 											>
 												<LogoutIcon />
-												{signOut.isPending ? "Signing out..." : "Sign Out"}
+												{signOut.isPending ? "Signing out..." : "Sign out"}
 											</Button>
 										</div>
 									</DialogContent>
@@ -978,7 +978,7 @@ export function SiteNav({
 									}}
 									className="text-destructive flex-1 rounded-xl bg-red-500/10 py-3 text-center text-sm font-semibold transition-all hover:bg-red-500/20"
 								>
-									Sign Out
+									Sign out
 								</button>
 							</div>
 						</div>

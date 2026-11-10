@@ -568,18 +568,32 @@ export async function atomicApplyPostpaidDebit(
 	})
 
 	if (input.enforceLimit && postpaidTokens > 0) {
-		const [limit, statementTokens] = await Promise.all([
-			before.postpaidCreditLimitTokens == null
-				? loadPostpaidDefaultCreditLimitTokens(tx)
-				: Promise.resolve(before.postpaidCreditLimitTokens),
-			loadUnpaidStatementTokens(tx, input.userId, workspaceSubOrgId),
-		])
-		const { remainingTokens } = computePostpaidHeadroom({
-			limit,
-			unbilled: before.postpaidUnbilledTokens,
-			outstandingStatementTokens: statementTokens,
-		})
-		if (postpaidTokens > remainingTokens) return null
+		const [ws] = await tx
+			.select({ kind: subOrgs.kind })
+			.from(subOrgs)
+			.where(eq(subOrgs.id, workspaceSubOrgId))
+			.limit(1)
+		if (ws?.kind === "firm") {
+			const { loadFirmPostpaidHeadroom } = await import(
+				"@/modules/v1/postpaid/lib/firm-postpaid"
+			)
+			const firmHeadroom = await loadFirmPostpaidHeadroom(tx, workspaceSubOrgId)
+			// Accrual is about to add postpaidTokens to firm unbilled; compare against remaining.
+			if (postpaidTokens > firmHeadroom.remainingTokens) return null
+		} else {
+			const [limit, statementTokens] = await Promise.all([
+				before.postpaidCreditLimitTokens == null
+					? loadPostpaidDefaultCreditLimitTokens(tx)
+					: Promise.resolve(before.postpaidCreditLimitTokens),
+				loadUnpaidStatementTokens(tx, input.userId, workspaceSubOrgId),
+			])
+			const { remainingTokens } = computePostpaidHeadroom({
+				limit,
+				unbilled: before.postpaidUnbilledTokens,
+				outstandingStatementTokens: statementTokens,
+			})
+			if (postpaidTokens > remainingTokens) return null
+		}
 	}
 
 	const { fromBonus, fromPurchased } = splitBonusFirst(pool.bonusTokens, debitedFromBalance)

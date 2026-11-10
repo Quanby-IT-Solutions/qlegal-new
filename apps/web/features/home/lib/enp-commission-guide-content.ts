@@ -62,7 +62,7 @@ export const ENP_COMMISSION_GUIDE = {
 	steps: [
 		{
 			id: "register",
-			title: "Step 1 — Register as an Applicant-ENP",
+			title: "Register as an Applicant-ENP",
 			paragraphs: [
 				[
 					{
@@ -74,7 +74,7 @@ export const ENP_COMMISSION_GUIDE = {
 		},
 		{
 			id: "verify",
-			title: `Step 2 — Complete ${brand.name} Verification`,
+			title: `Complete ${brand.name} Verification`,
 			paragraphs: [
 				[
 					{
@@ -85,7 +85,7 @@ export const ENP_COMMISSION_GUIDE = {
 		},
 		{
 			id: "certify",
-			title: `Step 3 — Complete the ${brand.name} ENP Certification Course`,
+			title: `Complete the ${brand.name} ENP Certification Course`,
 			paragraphs: [
 				[
 					{
@@ -98,7 +98,7 @@ export const ENP_COMMISSION_GUIDE = {
 		},
 		{
 			id: "apply-sc",
-			title: "Step 4 — Apply for Your Supreme Court ENP Commission",
+			title: "Apply for Your Supreme Court ENP Commission",
 			paragraphs: [
 				[
 					{ text: "Prepare and submit your application through the " },
@@ -135,7 +135,7 @@ export const ENP_COMMISSION_GUIDE = {
 		},
 		{
 			id: "hearing",
-			title: "After you submit — Assessment, Virtual Summary Hearing, and Commission",
+			title: "Assessment, Virtual Summary Hearing, and Commission",
 			paragraphs: [
 				[
 					{ text: "After submission, the " },
@@ -149,9 +149,9 @@ export const ENP_COMMISSION_GUIDE = {
 					{ text: "Virtual Summary Hearing", bold: true },
 					{ text: ", where their knowledge of the " },
 					{ text: "Rules on Electronic Notarization", bold: true },
-					{ text: " and proper use of an " },
+					{ text: " and of the proper use of an " },
 					{ text: "Electronic Notarization Facility (ENF)", bold: true },
-					{ text: " are assessed." },
+					{ text: " is assessed." },
 				],
 				[
 					{ text: "Upon successful evaluation, the Supreme Court issues the " },
@@ -166,7 +166,7 @@ export const ENP_COMMISSION_GUIDE = {
 		},
 		{
 			id: "submit-commission",
-			title: `Step 5 — Submit Your Commission to ${brand.name}`,
+			title: `Submit Your Commission to ${brand.name}`,
 			paragraphs: [
 				[
 					{
@@ -181,7 +181,7 @@ export const ENP_COMMISSION_GUIDE = {
 		},
 		{
 			id: "activate",
-			title: `Step 6 — Activate Your ${brand.name} ENP Account`,
+			title: `Activate Your ${brand.name} ENP Account`,
 			paragraphs: [
 				[
 					{ text: "Once verified, your Applicant-ENP account is upgraded to a " },

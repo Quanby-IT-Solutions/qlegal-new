@@ -14,7 +14,7 @@ describe("DocumentsUploadStep", () => {
 	it("defaults to the 25MB included limit", () => {
 		render(<DocumentsUploadStep uploaded={[]} onChange={() => {}} />)
 
-		expect(screen.getByText(/25MB total per request/i)).toBeInTheDocument()
+		expect(screen.getByText(/25 MB total per request/i)).toBeInTheDocument()
 	})
 
 	it("shows the jurat upload notice when enabled", () => {
@@ -84,7 +84,7 @@ describe("DocumentsUploadStep", () => {
 			/>
 		)
 
-		expect(screen.getByText(/Upload limit reached \(25MB\)\. Choose 50 MB/i)).toBeInTheDocument()
+		expect(screen.getByText(/Upload limit reached \(25 MB\)\. Choose 50 MB/i)).toBeInTheDocument()
 	})
 
 	it("guests stay on 25MB with a sign-up CTA and no limit choice", () => {
@@ -108,7 +108,7 @@ describe("DocumentsUploadStep", () => {
 			/>
 		)
 
-		expect(screen.getByText(/Upload limit reached \(25MB\)/i)).toBeInTheDocument()
+		expect(screen.getByText(/Upload limit reached \(25 MB\)/i)).toBeInTheDocument()
 		expect(
 			screen.getByRole("link", { name: /sign up to choose a higher limit/i })
 		).toBeInTheDocument()

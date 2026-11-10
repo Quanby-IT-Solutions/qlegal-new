@@ -30,7 +30,7 @@ const options = [
 			"Convenient, safe and accessible",
 		],
 		cta: {
-			label: "Start Online ENotarization",
+			label: "Start online eNotarization",
 			variant: "solid" as const,
 		},
 	},

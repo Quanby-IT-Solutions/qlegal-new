@@ -514,11 +514,11 @@ export function DocumentsUploadStep({
 						>
 							{atUploadLimit
 								? canUpgrade
-									? `Upload limit reached (${uploadLimitMb}MB). Choose ${DOCUMENT_UPLOAD_LIMIT_MAX_MB} MB to add more files.`
+									? `Upload limit reached (${uploadLimitMb} MB). Choose ${DOCUMENT_UPLOAD_LIMIT_MAX_MB} MB to add more files.`
 									: guestMode
-										? `Upload limit reached (${uploadLimitMb}MB). `
-										: `Upload limit reached (${uploadLimitMb}MB). Remove a file before adding another.`
-								: `You're close to the ${uploadLimitMb}MB upload limit.`}
+										? `Upload limit reached (${uploadLimitMb} MB). `
+										: `Upload limit reached (${uploadLimitMb} MB). Remove a file before adding another.`
+								: `You're close to the ${uploadLimitMb} MB upload limit.`}
 							{atUploadLimit && guestMode ? (
 								<Link href="/register" className="underline underline-offset-2">
 									Sign up to choose a higher limit

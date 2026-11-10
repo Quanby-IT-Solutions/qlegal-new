@@ -175,7 +175,7 @@ export function ServicesGrid(_props: { isLoggedIn?: boolean; homeHref?: HomeHref
 								</strong>
 								. Thus, they should not be signed before uploading to the ENF.{" "}
 								<strong className="text-foreground font-semibold">
-									Acknowledgement, affirmation and oath can be digitally signed
+									Acknowledgment, affirmation, or oath can be digitally signed
 								</strong>{" "}
 								and uploaded in the system prior to notarization.
 							</p>
@@ -195,7 +195,7 @@ export function ServicesGrid(_props: { isLoggedIn?: boolean; homeHref?: HomeHref
 							</h3>
 							<p className="text-muted-foreground mt-3 text-sm leading-relaxed sm:text-base">
 								<strong className="text-foreground font-semibold">
-									Execution of notarial wills, deposition taking, and paper documents and
+									Execution of notarial wills, deposition-taking, and paper documents and
 									instruments with wet signatures or marks
 								</strong>{" "}
 								are strictly not covered and cannot be notarized electronically.

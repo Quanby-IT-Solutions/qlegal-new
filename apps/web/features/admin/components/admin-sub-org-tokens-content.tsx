@@ -46,6 +46,7 @@ import {
 	useSubOrgTokenPoolQuery,
 } from "@/features/sub-org-tokens/api/sub-org-tokens.hooks"
 import { SubOrgRestockApnCard } from "@/features/sub-org-tokens/components/sub-org-restock-apn-card"
+import { PostpaidBillingCard } from "@/features/tokens/components/postpaid-billing-card"
 import { TokenCoinMark } from "@/features/tokens/components/token-coin-mark"
 import {
 	formatQreditsLabel,
@@ -92,15 +93,17 @@ export function AdminSubOrgTokensContent() {
 
 	return (
 		<div className="space-y-6">
+			<PostpaidBillingCard usageBasePath="/admin/tokens/usage" />
+
 			<Card>
 				<CardHeader>
 					<CardTitle>
 						{pool?.subOrgName ?? "Sub-organization"} {QREDITS_PLURAL}
 					</CardTitle>
 					<CardDescription>
-						{QREDITS_PLURAL} in this inventory can be granted to ENPs in your sub-organization.
-						Restock with AltPayNet for instant credit, or bank transfer (a superadmin credits your
-						inventory after the deposit is confirmed).
+						Optional prepaid inventory for grants. With postpaid enabled, firm ENP usage is billed
+						on your monthly firm statement above. Restock with AltPayNet for instant credit, or bank
+						transfer (a superadmin credits your inventory after the deposit is confirmed).
 					</CardDescription>
 				</CardHeader>
 				<CardContent className="space-y-4">
