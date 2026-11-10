@@ -39,6 +39,11 @@ const idleMutation = { mutate: vi.fn(), mutateAsync: vi.fn(), reset: vi.fn(), is
 const queryClient = { invalidateQueries: vi.fn(), setQueryData: vi.fn() }
 
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }))
+vi.mock("next/link", () => ({
+	default: ({ children, href }: { children: React.ReactNode; href: string }) => (
+		<a href={href}>{children}</a>
+	),
+}))
 vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => queryClient }))
 vi.mock("sonner", () => ({
 	toast: { success: vi.fn(), error: vi.fn(), message: vi.fn() },
@@ -126,11 +131,23 @@ describe("TokensContent postpaid", () => {
 		expect(screen.getByText("Includes 5 Qredits from your balance")).toBeInTheDocument()
 	})
 
+	it("shows View usage on the balance card while postpaid is active", () => {
+		balanceQ.data = postpaidBalance()
+		render(<TokensContent role="enp" variant="summary" />)
+
+		expect(screen.getByRole("link", { name: "View usage" })).toHaveAttribute(
+			"href",
+			"/tokens/usage"
+		)
+		expect(screen.queryByRole("button", { name: "Increase Qredits" })).not.toBeInTheDocument()
+	})
+
 	it("hides Increase Qredits when the postpaid limit is reached", () => {
 		balanceQ.data = postpaidBalance({ remainingTokens: 0 })
 		render(<TokensContent role="enp" />)
 
 		expect(screen.queryByRole("button", { name: "Increase Qredits" })).not.toBeInTheDocument()
+		expect(screen.getByRole("link", { name: "View usage" })).toBeInTheDocument()
 		expect(screen.getByText("Postpaid limit reached")).toBeInTheDocument()
 	})
 
@@ -139,6 +156,7 @@ describe("TokensContent postpaid", () => {
 		render(<TokensContent role="enp" />)
 
 		expect(screen.getByRole("button", { name: "Increase Qredits" })).toBeInTheDocument()
+		expect(screen.queryByRole("link", { name: "View usage" })).not.toBeInTheDocument()
 	})
 })
 
