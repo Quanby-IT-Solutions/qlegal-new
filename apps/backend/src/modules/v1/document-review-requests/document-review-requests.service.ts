@@ -17,7 +17,6 @@ import {
 	DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS,
 	documentReviewQuoteSendExpiresAt,
 	DocumentSigningDetailsSchema,
-	notarialActRequiresUnsigned,
 	EDST_REQUIRED_FOR_ACT_MESSAGE,
 	FEE_REMARKS_REQUIRED_MESSAGE,
 	formatQuotePaymentWindow,
@@ -29,6 +28,7 @@ import {
 	normalizeEdstCount,
 	normalizeFeeRemarks,
 	normalizeLegalSpecializations,
+	notarialActRequiresUnsigned,
 	notarialActRequiresEdst,
 	persistedEdstQuote,
 	persistedNotarialQuoteFeeRemarks,
@@ -2336,6 +2336,17 @@ export class DocumentReviewRequestsService {
 				status: "pending",
 			})
 		}
+		void this.notifyCertifiedEnpsOfClaimedUpload(
+			updated.id,
+			updated.clientUserId,
+			ctx.userId
+		).catch(error => {
+			this.log.warn(
+				`Could not notify competing ENPs for review=${updated.id}: ${
+					error instanceof Error ? error.message : String(error)
+				}`
+			)
+		})
 
 		const shaped = (await this.shapeMany([updated], { viewerUserId: ctx.userId }))[0]!
 		if ((updated.initiatedBy ?? "client") === "client") {
@@ -6926,6 +6937,37 @@ export class DocumentReviewRequestsService {
 			this.notifySecretaryUsersForEnp(enp.userId, "document-review:open", {
 				reviewRequestId,
 				clientId,
+			})
+		}
+	}
+
+	private async notifyCertifiedEnpsOfClaimedUpload(
+		reviewRequestId: string,
+		clientId: string,
+		approvedByEnpUserId: string
+	): Promise<void> {
+		const enpRows = await db
+			.select({ userId: enpProfiles.userId, kind: subOrgs.kind })
+			.from(enpProfiles)
+			.innerJoin(users, eq(users.id, enpProfiles.userId))
+			.innerJoin(subOrgs, eq(subOrgs.id, enpProfiles.subOrgId))
+			.where(
+				and(
+					eq(enpProfiles.certificateStatus, "certified"),
+					isNull(users.deletedAt),
+					isNull(subOrgs.deletedAt)
+				)
+			)
+
+		for (const enp of enpRows) {
+			if (enp.kind === "firm" || enp.userId === clientId || enp.userId === approvedByEnpUserId) {
+				continue
+			}
+			this.events.emitToUser(enp.userId, "document-review:updated", {
+				reviewRequestId,
+				status: "pending",
+				enpApprovalFinal: true,
+				approvedByOtherEnp: true,
 			})
 		}
 	}
