@@ -9,10 +9,19 @@ export const PostpaidStatementStatusEnum = z.enum([
 	"void",
 ])
 
+export const PostpaidBillingScopeEnum = z.enum(["personal", "firm"])
+
+export const PostpaidStatementEnpBreakdownSchema = z.object({
+	userId: z.string(),
+	usageTokens: z.number().int().nonnegative(),
+})
+
 export const PostpaidStatementSchema = z.object({
 	id: z.string(),
 	userId: z.string(),
 	workspaceSubOrgId: z.string(),
+	/** personal = ENP wallet bill; firm = firm-admin bill for firm-workspace ENP usage. */
+	billingScope: PostpaidBillingScopeEnum.default("personal"),
 	periodStart: z.string(),
 	periodEnd: z.string(),
 	periodLabel: z.string(),
@@ -25,9 +34,11 @@ export const PostpaidStatementSchema = z.object({
 	amountPhp: z.number().int(),
 	/** Pesos already confirmed from bank-transfer proofs. */
 	amountPaidPhp: z.number().int().nonnegative(),
-	/** amountPhp − amountPaidPhp; what the ENP still owes. */
+	/** amountPhp − amountPaidPhp; what is still owed. */
 	amountRemainingPhp: z.number().int().nonnegative(),
 	status: PostpaidStatementStatusEnum,
+	/** Firm bills: per-ENP usage rolled into this statement. */
+	byEnp: z.array(PostpaidStatementEnpBreakdownSchema).optional(),
 	billerooInvoiceReference: z.string().nullable(),
 	paymentIntentId: z.string().nullable().optional(),
 	externalPayment: z
@@ -83,15 +94,25 @@ export const PostpaidReloadRequestSchema = z.object({
 })
 
 export const PostpaidSummarySchema = z.object({
-	/** Module on and the caller is an ENP. */
+	/**
+	 * Module on and the caller can use postpaid surfaces
+	 * (ENP, or firm admin viewing firm-workspace billing).
+	 */
 	enabled: z.boolean(),
 	/** Enabled and not suspended: spends can go past the balance. */
 	active: z.boolean(),
 	/**
-	 * Platform-wide: ENPs may start paying open monthly statements (bank transfer / Billeroo).
+	 * Platform-wide: payers may start paying open monthly statements (bank transfer / Billeroo).
 	 * Independent of `enabled` / `active` — usage stays visible when this is false.
 	 */
 	statementPaymentsEnabled: z.boolean(),
+	/** personal workspace bill vs firm-admin bill for firm-workspace usage. */
+	billingScope: PostpaidBillingScopeEnum.default("personal"),
+	/**
+	 * Whether the caller may start payment on `openStatement`.
+	 * False for firm ENPs on firm-scoped bills (firm admin pays).
+	 */
+	canPayOpenStatement: z.boolean().default(true),
 	suspended: z.boolean(),
 	suspendedAt: z.string().nullable(),
 	unbilledTokens: z.number().int(),
@@ -106,7 +127,7 @@ export const PostpaidSummarySchema = z.object({
 	currentPeriodLabel: z.string(),
 	graceDays: z.number().int(),
 	openStatement: PostpaidStatementSchema.nullable(),
-	/** Most postpaid Qredits the ENP may owe before new spends are blocked. */
+	/** Most postpaid Qredits that may be owed before new spends are blocked. */
 	creditLimitTokens: z.number().int().nonnegative(),
 	/** Unbilled usage plus unpaid statements. */
 	outstandingTokens: z.number().int().nonnegative(),
