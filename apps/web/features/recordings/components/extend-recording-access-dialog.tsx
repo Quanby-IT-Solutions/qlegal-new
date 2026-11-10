@@ -5,8 +5,11 @@ import { CheckmarkCircle02Icon, Time04Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
-import type { MeetingRecording, RecordingAccessExtension } from "@repo/contracts"
-import { RECORDING_EXTENSION_PRICE_PHP } from "@repo/contracts"
+import {
+	RECORDING_EXTENSION_PRICE_PHP,
+	type MeetingRecording,
+	type RecordingAccessExtension,
+} from "@repo/contracts"
 
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { Button } from "@/core/components/ui/button"
