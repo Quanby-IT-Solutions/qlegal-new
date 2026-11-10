@@ -18,6 +18,7 @@ describe("buildSessionGuestInviteEmail", () => {
 		expect(mail.subject).toContain("notarization session")
 		expect(mail.text).toContain("join a notarization session")
 		expect(mail.html).toContain("Open meeting link")
+		expect(mail.html).toContain(base.joinMeetingUrl)
 		expect(mail.html).not.toContain("appear in person")
 	})
 
