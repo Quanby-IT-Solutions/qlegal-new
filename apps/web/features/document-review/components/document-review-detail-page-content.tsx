@@ -301,7 +301,10 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	)
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
-	const isEnp = profile?.role === "enp" && !(profile.id && requestQ.data?.clientId === profile.id)
+	const isRequestClient = Boolean(profile?.id && requestQ.data?.clientId === profile.id)
+	const isAssignedProvider = Boolean(profile?.id && requestQ.data?.enpId === profile.id)
+	// Provider UI: ENP role, or assigned lawyer/ENP even if bootstrap still says client.
+	const isEnp = !isRequestClient && (profile?.role === "enp" || isAssignedProvider)
 	const kycQ = useDocumentReviewClientKycIdQuery(reviewRequestId, { enabled: isEnp })
 	const cancelMutation = useCancelDocumentReviewRequestMutation()
 	const claimMutation = useClaimDocumentReviewRequestMutation()
