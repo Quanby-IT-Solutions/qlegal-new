@@ -45,8 +45,8 @@ jest.mock("@/config/env.config", () => {
 	})
 })
 
-jest.mock("@/common/database/database.client", () => ({
-	db: {
+jest.mock("@/common/database/database.client", () => {
+	const db = {
 		select: jest.fn(() => {
 			let table: unknown
 			return chain(
@@ -80,8 +80,12 @@ jest.mock("@/common/database/database.client", () => ({
 			})
 			return node
 		}),
-	},
-}))
+		execute: jest.fn(async () => undefined),
+		transaction: jest.fn(),
+	}
+	db.transaction.mockImplementation(async (fn: (tx: typeof db) => Promise<unknown>) => fn(db))
+	return { db }
+})
 
 jest.mock("../platform-modules/lib/payments-module", () => ({
 	isPaymentsModuleEnabled: jest.fn(async () => true),

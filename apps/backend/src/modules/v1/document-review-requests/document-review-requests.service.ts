@@ -17,7 +17,6 @@ import {
 	DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS,
 	documentReviewQuoteSendExpiresAt,
 	DocumentSigningDetailsSchema,
-	notarialActRequiresUnsigned,
 	EDST_REQUIRED_FOR_ACT_MESSAGE,
 	FEE_REMARKS_REQUIRED_MESSAGE,
 	formatQuotePaymentWindow,
@@ -30,6 +29,7 @@ import {
 	normalizeFeeRemarks,
 	normalizeLegalSpecializations,
 	notarialActRequiresEdst,
+	notarialActRequiresUnsigned,
 	persistedEdstQuote,
 	persistedNotarialQuoteFeeRemarks,
 	pickSessionSignerRolesForEstimate,
@@ -113,6 +113,10 @@ import { buildQuicksignSessionInviteEmail } from "@/services/email/quicksign-ses
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { publicAppUrl } from "@/config/env.config"
+import {
+	assertEnpSlotsAvailable,
+	withEnpSlotOccupancyLock,
+} from "@/modules/v1/appointments/lib/enp-slot-guard"
 import {
 	DETAILS_REVIEW_REQUIRED_MESSAGE,
 	sessionStartBlockedByUnreviewedDetails,
@@ -2079,8 +2083,7 @@ export class DocumentReviewRequestsService {
 		const roleLabel = this.reviewRoleLabel(review)
 		const reviewUrl = `${publicAppUrl()}/upload-document/${review.id}`
 		const enpUserId = review.enpId ?? review.directEnpUserId ?? null
-		const enpName =
-			review.enpName ?? (enpUserId ? await this.loadDisplayName(enpUserId) : null)
+		const enpName = review.enpName ?? (enpUserId ? await this.loadDisplayName(enpUserId) : null)
 
 		await this.notifyClientUploadNeedsQuote(review)
 
@@ -2978,11 +2981,25 @@ export class DocumentReviewRequestsService {
 		if (hybridSignerError) {
 			throw new ORPCError("BAD_REQUEST", { message: hybridSignerError })
 		}
+		const enpGuardStarts = quoteSignerSlots
+			.filter(slot => slot.role === "enp")
+			.map(slot => slot.scheduledAt)
+		const quoteGuardStarts = enpGuardStarts.length > 0 ? enpGuardStarts : quoteProposedSlots
 		await this.googleCalendar.assertSlotsAvailable(
 			requireAssignedEnpUserId(row),
-			quoteSignerSlots.filter(slot => slot.role === "enp").map(slot => slot.scheduledAt),
+			enpGuardStarts,
 			resolvedDurationMinutes
 		)
+		await assertEnpSlotsAvailable({
+			enpUserId: requireAssignedEnpUserId(row),
+			slots: quoteGuardStarts.map(start => ({
+				start,
+				purpose: row.appointmentPurpose ?? "notarization",
+				durationMinutes: resolvedDurationMinutes,
+			})),
+			excludeReviewId: row.id,
+			excludeAppointmentIds: row.quoteAppointmentId ? [row.quoteAppointmentId] : [],
+		})
 		await this.tokens.assertSufficientSessionQredits({
 			enpUserId: requireAssignedEnpUserId(row),
 			expectedSessionSignerCount: quoteSignerCount,
@@ -3243,58 +3260,72 @@ export class DocumentReviewRequestsService {
 			signerAdmissionMode = DEFAULT_SIGNER_ADMISSION_MODE
 		}
 
-		const [updated] = await db
-			.update(documentReviewRequests)
-			.set({
-				status: "quote_sent",
-				// The client must re-confirm the signing setup the ENP just quoted.
-				hybridSetupConfirmedAt: null,
-				...(primaryNotarizationType ? { notarizationType: primaryNotarizationType } : {}),
-				signingMode: normalizeReviewSigningMode(row.sessionMode, quoteSigningMode),
-				expectedSessionSignerCount: quoteSignerCount,
-				sessionSignerRoles: quoteSignerRoles,
-				sessionSignerSlots: quoteSignerSlots,
-				signerAdmissionMode,
-				quoteSentAt: now,
-				quoteExpiresAt: null,
-				/** Quote-send timer ends once a quote is out; payment uses quoteExpiresAt later. */
-				offersOpenUntil: null,
-				// The record of the undertaking, not just the fact a quote went out.
-				...(isConsultation ? { lawyerAcknowledgmentAcceptedAt: now } : {}),
-				quoteVatApplied: await resolveEnpQuoteVatApplied(requireAssignedEnpUserId(row)),
-				quoteNotes: input.notes?.trim() || null,
-				quoteSecretaryName: (input.secretaryName ?? "").trim() || null,
-				quoteSecretaryPhone: (input.secretaryPhone ?? "").trim() || null,
-				quoteProposedSlots,
-				quoteClientTimeDecision: input.clientTimeDecision,
-				quoteReviewerProposedSlot: input.reviewerProposedSlot
-					? new Date(input.reviewerProposedSlot)
-					: null,
-				quoteScheduledAt: areSignerSchedulesShared(quoteSignerSlots)
-					? sharedOrEarliestSignerSchedule(quoteSignerSlots)
-					: null,
-				quoteDurationMinutes: resolvedDurationMinutes,
-				quoteMeetingAddress: meetingAddress || null,
-				quoteFeePhp: consultationOnlyFee,
-				quoteFeeRemarks: fileLinks.length === 0 ? normalizeFeeRemarks(input.quoteFeeRemarks) : null,
-				quoteExternalPaidFeePhp,
-				quoteBillingCompanyId: isBillingArrangement ? billingCompanyId : null,
-				quotePaymentChannel: isBillingArrangement
-					? "billing_arrangement"
-					: isWaived
-						? "waived"
-						: isCash
-							? "cash"
-							: useExternalPayment
-								? "external"
-								: "altpaynet",
-				enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
-					? Boolean(input.enpRecordingRequested)
-					: false,
-				updatedAt: now,
+		const [updated] = await withEnpSlotOccupancyLock(requireAssignedEnpUserId(row), async tx => {
+			await assertEnpSlotsAvailable({
+				executor: tx,
+				enpUserId: requireAssignedEnpUserId(row),
+				slots: quoteGuardStarts.map(start => ({
+					start,
+					purpose: row.appointmentPurpose ?? "notarization",
+					durationMinutes: resolvedDurationMinutes,
+				})),
+				excludeReviewId: row.id,
+				excludeAppointmentIds: row.quoteAppointmentId ? [row.quoteAppointmentId] : [],
 			})
-			.where(eq(documentReviewRequests.id, row.id))
-			.returning()
+			return tx
+				.update(documentReviewRequests)
+				.set({
+					status: "quote_sent",
+					// The client must re-confirm the signing setup the ENP just quoted.
+					hybridSetupConfirmedAt: null,
+					...(primaryNotarizationType ? { notarizationType: primaryNotarizationType } : {}),
+					signingMode: normalizeReviewSigningMode(row.sessionMode, quoteSigningMode),
+					expectedSessionSignerCount: quoteSignerCount,
+					sessionSignerRoles: quoteSignerRoles,
+					sessionSignerSlots: quoteSignerSlots,
+					signerAdmissionMode,
+					quoteSentAt: now,
+					quoteExpiresAt: null,
+					/** Quote-send timer ends once a quote is out; payment uses quoteExpiresAt later. */
+					offersOpenUntil: null,
+					// The record of the undertaking, not just the fact a quote went out.
+					...(isConsultation ? { lawyerAcknowledgmentAcceptedAt: now } : {}),
+					quoteVatApplied: await resolveEnpQuoteVatApplied(requireAssignedEnpUserId(row)),
+					quoteNotes: input.notes?.trim() || null,
+					quoteSecretaryName: (input.secretaryName ?? "").trim() || null,
+					quoteSecretaryPhone: (input.secretaryPhone ?? "").trim() || null,
+					quoteProposedSlots,
+					quoteClientTimeDecision: input.clientTimeDecision,
+					quoteReviewerProposedSlot: input.reviewerProposedSlot
+						? new Date(input.reviewerProposedSlot)
+						: null,
+					quoteScheduledAt: areSignerSchedulesShared(quoteSignerSlots)
+						? sharedOrEarliestSignerSchedule(quoteSignerSlots)
+						: null,
+					quoteDurationMinutes: resolvedDurationMinutes,
+					quoteMeetingAddress: meetingAddress || null,
+					quoteFeePhp: consultationOnlyFee,
+					quoteFeeRemarks:
+						fileLinks.length === 0 ? normalizeFeeRemarks(input.quoteFeeRemarks) : null,
+					quoteExternalPaidFeePhp,
+					quoteBillingCompanyId: isBillingArrangement ? billingCompanyId : null,
+					quotePaymentChannel: isBillingArrangement
+						? "billing_arrangement"
+						: isWaived
+							? "waived"
+							: isCash
+								? "cash"
+								: useExternalPayment
+									? "external"
+									: "altpaynet",
+					enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
+						? Boolean(input.enpRecordingRequested)
+						: false,
+					updatedAt: now,
+				})
+				.where(eq(documentReviewRequests.id, row.id))
+				.returning()
+		})
 
 		if (!updated) {
 			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Quote update failed" })
@@ -3885,6 +3916,18 @@ export class DocumentReviewRequestsService {
 				quoteDurationMinutes
 			)
 		}
+		await assertEnpSlotsAvailable({
+			enpUserId,
+			slots: [
+				{
+					start: scheduledAt,
+					purpose: row.appointmentPurpose ?? "notarization",
+					durationMinutes: quoteDurationMinutes,
+				},
+			],
+			excludeReviewId: row.id,
+			excludeAppointmentIds: row.quoteAppointmentId ? [row.quoteAppointmentId] : [],
+		})
 
 		if (row.quotePaymentChannel === "waived" && feeTotal > 0) {
 			throw new ORPCError("BAD_REQUEST", { message: WAIVED_FEE_PLATFORM_BALANCE_MESSAGE })
@@ -4559,63 +4602,78 @@ export class DocumentReviewRequestsService {
 			.from(documentReviewRequestDocumentTypes)
 			.where(eq(documentReviewRequestDocumentTypes.reviewRequestId, row.id))
 
-		const [createdAppt] = await db
-			.insert(appointments)
-			.values({
-				clientUserId: row.clientUserId,
+		const [createdAppt] = await withEnpSlotOccupancyLock(enpUserId, async tx => {
+			await assertEnpSlotsAvailable({
+				executor: tx,
 				enpUserId,
-				workspaceSubOrgId: row.workspaceSubOrgId ?? null,
-				title: row.title,
-				description: row.note,
-				status: "confirmed",
-				kind: "standard",
-				scheduledAt: input.scheduledAt,
-				durationMinutes: input.durationMinutes,
-				quoteSentAt: row.quoteSentAt ?? now,
-				quoteVatApplied: row.quoteVatApplied,
-				quoteExternalPaidFeePhp:
-					typeof row.quoteExternalPaidFeePhp === "number" && row.quoteExternalPaidFeePhp > 0
-						? row.quoteExternalPaidFeePhp
-						: null,
-				quoteBillingCompanyId: row.quoteBillingCompanyId ?? null,
-				quotePaymentChannel:
-					row.quotePaymentChannel === "billing_arrangement"
-						? "billing_arrangement"
-						: row.quotePaymentChannel === "waived"
-							? "waived"
-							: row.quotePaymentChannel === "cash"
-								? "cash"
-								: "altpaynet",
-				bookingPaymentMethod:
-					row.quotePaymentChannel === "cash"
-						? "cash"
-						: row.quotePaymentChannel === "billing_arrangement"
-							? "billed"
-							: null,
-				notes: input.notes ?? null,
-				notarizationType: input.notarizationType,
-				sessionMode: row.sessionMode,
-				appointmentPurpose: row.appointmentPurpose ?? "notarization",
-				clientAppearanceMode: resolveClientAppearanceModeForSession({
-					sessionMode: row.sessionMode,
-					preferred: row.clientAppearanceMode,
-				}),
-				clientRecordingRequested: row.clientRecordingRequested ?? false,
-				enpRecordingRequested: row.enpRecordingRequested ?? false,
-				confirmedAt: now,
-				canStart: true,
-				expectedSessionSignerCount: row.expectedSessionSignerCount ?? 2,
-				sessionSignerRoles: row.sessionSignerRoles ?? defaultSessionSignerRoles(),
-				sessionSignerSlots: resolveReviewSessionSignerSlots({
-					sessionSignerSlots: row.sessionSignerSlots,
-					sessionSignerRoles: row.sessionSignerRoles,
-					fallbackScheduledAt: input.scheduledAt.toISOString(),
-				}),
-				signerAdmissionMode: row.signerAdmissionMode ?? DEFAULT_SIGNER_ADMISSION_MODE,
-				createdAt: now,
-				updatedAt: now,
+				slots: [
+					{
+						start: input.scheduledAt,
+						purpose: row.appointmentPurpose ?? "notarization",
+						durationMinutes: input.durationMinutes,
+					},
+				],
+				excludeReviewId: row.id,
+				excludeAppointmentIds: row.quoteAppointmentId ? [row.quoteAppointmentId] : [],
 			})
-			.returning()
+			return tx
+				.insert(appointments)
+				.values({
+					clientUserId: row.clientUserId,
+					enpUserId,
+					workspaceSubOrgId: row.workspaceSubOrgId ?? null,
+					title: row.title,
+					description: row.note,
+					status: "confirmed",
+					kind: "standard",
+					scheduledAt: input.scheduledAt,
+					durationMinutes: input.durationMinutes,
+					quoteSentAt: row.quoteSentAt ?? now,
+					quoteVatApplied: row.quoteVatApplied,
+					quoteExternalPaidFeePhp:
+						typeof row.quoteExternalPaidFeePhp === "number" && row.quoteExternalPaidFeePhp > 0
+							? row.quoteExternalPaidFeePhp
+							: null,
+					quoteBillingCompanyId: row.quoteBillingCompanyId ?? null,
+					quotePaymentChannel:
+						row.quotePaymentChannel === "billing_arrangement"
+							? "billing_arrangement"
+							: row.quotePaymentChannel === "waived"
+								? "waived"
+								: row.quotePaymentChannel === "cash"
+									? "cash"
+									: "altpaynet",
+					bookingPaymentMethod:
+						row.quotePaymentChannel === "cash"
+							? "cash"
+							: row.quotePaymentChannel === "billing_arrangement"
+								? "billed"
+								: null,
+					notes: input.notes ?? null,
+					notarizationType: input.notarizationType,
+					sessionMode: row.sessionMode,
+					appointmentPurpose: row.appointmentPurpose ?? "notarization",
+					clientAppearanceMode: resolveClientAppearanceModeForSession({
+						sessionMode: row.sessionMode,
+						preferred: row.clientAppearanceMode,
+					}),
+					clientRecordingRequested: row.clientRecordingRequested ?? false,
+					enpRecordingRequested: row.enpRecordingRequested ?? false,
+					confirmedAt: now,
+					canStart: true,
+					expectedSessionSignerCount: row.expectedSessionSignerCount ?? 2,
+					sessionSignerRoles: row.sessionSignerRoles ?? defaultSessionSignerRoles(),
+					sessionSignerSlots: resolveReviewSessionSignerSlots({
+						sessionSignerSlots: row.sessionSignerSlots,
+						sessionSignerRoles: row.sessionSignerRoles,
+						fallbackScheduledAt: input.scheduledAt.toISOString(),
+					}),
+					signerAdmissionMode: row.signerAdmissionMode ?? DEFAULT_SIGNER_ADMISSION_MODE,
+					createdAt: now,
+					updatedAt: now,
+				})
+				.returning()
+		})
 
 		if (!createdAppt) {
 			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Appointment create failed" })
@@ -7333,56 +7391,75 @@ export class DocumentReviewRequestsService {
 					})
 				)
 
-		const [createdAppt] = await db
-			.insert(appointments)
-			.values({
-				clientUserId: row.clientUserId,
+		const [createdAppt] = await withEnpSlotOccupancyLock(enpUserId, async tx => {
+			await assertEnpSlotsAvailable({
+				executor: tx,
 				enpUserId,
-				workspaceSubOrgId: row.workspaceSubOrgId ?? null,
-				title: row.title,
-				description: row.note,
-				status: "quote_sent",
-				kind: "standard",
-				scheduledAt,
-				durationMinutes:
-					row.quoteDurationMinutes ??
-					((row.appointmentPurpose ?? "notarization") === "consultation"
-						? CONSULTATION_DEFAULT_DURATION_MINUTES
-						: REN_DEFAULT_DURATION_MINUTES),
-				notes: row.quoteNotes ?? null,
-				location: row.quoteMeetingAddress ?? null,
-				notarizationType: primaryNotarizationType,
-				sessionMode: row.sessionMode,
-				appointmentPurpose: row.appointmentPurpose ?? "notarization",
-				clientAppearanceMode: resolveClientAppearanceModeForSession({
-					sessionMode: row.sessionMode,
-					preferred: row.clientAppearanceMode,
-				}),
-				clientRecordingRequested: row.clientRecordingRequested ?? false,
-				enpRecordingRequested: row.enpRecordingRequested ?? false,
-				quoteSentAt: row.quoteSentAt ?? now,
-				quoteExpiresAt: row.quoteExpiresAt ?? null,
-				quoteVatApplied: row.quoteVatApplied,
-				quoteNotes: row.quoteNotes,
-				quoteSecretaryName: row.quoteSecretaryName,
-				quoteSecretaryPhone: row.quoteSecretaryPhone,
-				quoteExternalPaidFeePhp:
-					typeof row.quoteExternalPaidFeePhp === "number" && row.quoteExternalPaidFeePhp > 0
-						? row.quoteExternalPaidFeePhp
-						: null,
-				quotePaymentChannel: previousPaymentChannel,
-				expectedSessionSignerCount: row.expectedSessionSignerCount ?? 2,
-				sessionSignerRoles: row.sessionSignerRoles ?? defaultSessionSignerRoles(),
-				sessionSignerSlots: resolveReviewSessionSignerSlots({
-					sessionSignerSlots: row.sessionSignerSlots,
-					sessionSignerRoles: row.sessionSignerRoles,
-					fallbackScheduledAt: scheduledAt.toISOString(),
-				}),
-				signerAdmissionMode: row.signerAdmissionMode ?? DEFAULT_SIGNER_ADMISSION_MODE,
-				createdAt: now,
-				updatedAt: now,
+				slots: [
+					{
+						start: scheduledAt,
+						purpose: row.appointmentPurpose ?? "notarization",
+						durationMinutes:
+							row.quoteDurationMinutes ??
+							((row.appointmentPurpose ?? "notarization") === "consultation"
+								? CONSULTATION_DEFAULT_DURATION_MINUTES
+								: REN_DEFAULT_DURATION_MINUTES),
+					},
+				],
+				excludeReviewId: row.id,
+				excludeAppointmentIds: row.quoteAppointmentId ? [row.quoteAppointmentId] : [],
 			})
-			.returning()
+			return tx
+				.insert(appointments)
+				.values({
+					clientUserId: row.clientUserId,
+					enpUserId,
+					workspaceSubOrgId: row.workspaceSubOrgId ?? null,
+					title: row.title,
+					description: row.note,
+					status: "quote_sent",
+					kind: "standard",
+					scheduledAt,
+					durationMinutes:
+						row.quoteDurationMinutes ??
+						((row.appointmentPurpose ?? "notarization") === "consultation"
+							? CONSULTATION_DEFAULT_DURATION_MINUTES
+							: REN_DEFAULT_DURATION_MINUTES),
+					notes: row.quoteNotes ?? null,
+					location: row.quoteMeetingAddress ?? null,
+					notarizationType: primaryNotarizationType,
+					sessionMode: row.sessionMode,
+					appointmentPurpose: row.appointmentPurpose ?? "notarization",
+					clientAppearanceMode: resolveClientAppearanceModeForSession({
+						sessionMode: row.sessionMode,
+						preferred: row.clientAppearanceMode,
+					}),
+					clientRecordingRequested: row.clientRecordingRequested ?? false,
+					enpRecordingRequested: row.enpRecordingRequested ?? false,
+					quoteSentAt: row.quoteSentAt ?? now,
+					quoteExpiresAt: row.quoteExpiresAt ?? null,
+					quoteVatApplied: row.quoteVatApplied,
+					quoteNotes: row.quoteNotes,
+					quoteSecretaryName: row.quoteSecretaryName,
+					quoteSecretaryPhone: row.quoteSecretaryPhone,
+					quoteExternalPaidFeePhp:
+						typeof row.quoteExternalPaidFeePhp === "number" && row.quoteExternalPaidFeePhp > 0
+							? row.quoteExternalPaidFeePhp
+							: null,
+					quotePaymentChannel: previousPaymentChannel,
+					expectedSessionSignerCount: row.expectedSessionSignerCount ?? 2,
+					sessionSignerRoles: row.sessionSignerRoles ?? defaultSessionSignerRoles(),
+					sessionSignerSlots: resolveReviewSessionSignerSlots({
+						sessionSignerSlots: row.sessionSignerSlots,
+						sessionSignerRoles: row.sessionSignerRoles,
+						fallbackScheduledAt: scheduledAt.toISOString(),
+					}),
+					signerAdmissionMode: row.signerAdmissionMode ?? DEFAULT_SIGNER_ADMISSION_MODE,
+					createdAt: now,
+					updatedAt: now,
+				})
+				.returning()
+		})
 		if (!createdAppt) {
 			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Quote appointment create failed" })
 		}

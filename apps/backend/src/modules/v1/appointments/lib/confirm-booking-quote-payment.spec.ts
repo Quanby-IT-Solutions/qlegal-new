@@ -2,6 +2,7 @@ import { createEmailAdapter } from "@/services/email/email-adapter.provider"
 import { tryReserveEnbEntriesForPaidQuote } from "@/modules/v1/registry/lib/reserve-enb-on-quote-paid"
 
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "./confirm-booking-quote-payment"
+import { assertEnpSlotsAvailable } from "./enp-slot-guard"
 
 jest.mock("@repo/db/schema", () => ({
 	appointments: { id: "id", status: "status" },
@@ -19,6 +20,16 @@ jest.mock("@/services/email/email-adapter.provider", () => ({
 
 jest.mock("@/modules/v1/registry/lib/reserve-enb-on-quote-paid", () => ({
 	tryReserveEnbEntriesForPaidQuote: jest.fn().mockResolvedValue(undefined),
+}))
+
+jest.mock("./enp-slot-guard", () => ({
+	assertEnpSlotsAvailable: jest.fn(async () => undefined),
+	withEnpSlotOccupancyLock: jest.fn(
+		async (_enpUserId: string, run: (tx: unknown) => Promise<unknown>) => {
+			const { db } = jest.requireMock("@/common/database/database.client") as { db: unknown }
+			return run(db)
+		}
+	),
 }))
 
 const selectLimit = jest.fn()
@@ -195,6 +206,19 @@ describe("tryConfirmAppointmentAfterOnlineBookingPayment", () => {
 			tryConfirmAppointmentAfterOnlineBookingPayment("apt-1", emitUpdated)
 		).resolves.toBe(true)
 		expect(updateSet).toHaveBeenCalled()
+	})
+
+	it("re-checks ENP occupancy, excluding this appointment, before confirming", async () => {
+		selectLimit.mockResolvedValue([createQuoteSentRow()])
+
+		await tryConfirmAppointmentAfterOnlineBookingPayment("apt-1", emitUpdated)
+
+		expect(assertEnpSlotsAvailable).toHaveBeenCalledWith(
+			expect.objectContaining({
+				enpUserId: "enp-1",
+				excludeAppointmentIds: ["apt-1"],
+			})
+		)
 	})
 
 	it("sends no email when the appointment was already confirmed", async () => {

@@ -10,6 +10,7 @@ import { env, publicAppUrl } from "@/config/env.config"
 import { tryReserveEnbEntriesForPaidQuote } from "@/modules/v1/registry/lib/reserve-enb-on-quote-paid"
 
 import { computeCanStart } from "./compute-can-start"
+import { assertEnpSlotsAvailable, withEnpSlotOccupancyLock } from "./enp-slot-guard"
 
 const logger = new Logger("ConfirmBookingQuotePayment")
 
@@ -104,16 +105,30 @@ export async function tryConfirmAppointmentAfterOnlineBookingPayment(
 		leadMinutes: env.APPOINTMENT_SESSION_LEAD_MINUTES,
 	})
 
-	await db
-		.update(appointments)
-		.set({
-			status: "confirmed",
-			bookingPaymentMethod: "online",
-			confirmedAt: now,
-			canStart,
-			updatedAt: now,
+	await withEnpSlotOccupancyLock(row.enpUserId, async tx => {
+		await assertEnpSlotsAvailable({
+			executor: tx,
+			enpUserId: row.enpUserId,
+			slots: [
+				{
+					start: scheduledAt,
+					purpose: row.appointmentPurpose ?? "notarization",
+					durationMinutes: row.durationMinutes,
+				},
+			],
+			excludeAppointmentIds: [row.id],
 		})
-		.where(eq(appointments.id, appointmentId))
+		await tx
+			.update(appointments)
+			.set({
+				status: "confirmed",
+				bookingPaymentMethod: "online",
+				confirmedAt: now,
+				canStart,
+				updatedAt: now,
+			})
+			.where(eq(appointments.id, appointmentId))
+	})
 
 	emitUpdated(row.clientUserId, row.enpUserId)
 	await notifyConfirmedByPayment(row)

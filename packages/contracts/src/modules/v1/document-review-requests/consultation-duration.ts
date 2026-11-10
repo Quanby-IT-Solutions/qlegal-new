@@ -3,9 +3,8 @@ export const CONSULTATION_DURATION_STEP_MINUTES = 30 as const
 
 /**
  * Time a consultation reserves on the calendar.
- * The start grid stays on 30-minute steps, but a booking holds at least this long,
- * and the start time at the end of the hold cannot be booked.
- * A 10:30 booking is held through 11:30, so 11:30 is unavailable.
+ * The start grid stays on 30-minute steps, but a booking holds at least this long.
+ * The hold is half-open: a 10:30 booking occupies until 11:30, and 11:30 can be booked.
  */
 export const CONSULTATION_BOOKING_HOLD_MINUTES = 60 as const
 

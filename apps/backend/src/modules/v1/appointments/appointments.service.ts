@@ -217,12 +217,12 @@ import {
 	secretaryCanViewForEnp,
 } from "../secretary/lib/secretary-can-act-for-enp"
 import { canPrepareMeetingSigning } from "../sessions/lib/can-prepare-meeting-signing"
-import { isIenQuicksignWitnessOnAppointment } from "../sessions/lib/is-ien-quicksign-witness"
 import {
 	guestInviteeAppointmentExists,
 	isGuestInviteeForAppointment,
 	listGuestInvitesForUser,
 } from "../sessions/lib/guest-invite-for-user"
+import { isIenQuicksignWitnessOnAppointment } from "../sessions/lib/is-ien-quicksign-witness"
 import { isSessionRoomGuestForAppointment } from "../sessions/lib/is-session-room-guest"
 import type { MeetingEnbSigningService } from "../sessions/meeting-enb-signing.service"
 import type { SessionsService } from "../sessions/sessions.service"
@@ -286,6 +286,11 @@ import {
 	type BusyPeriod,
 } from "./lib/enp-open-slots"
 import { resolveAppointmentQuoteVatApplied, resolveEnpQuoteVatApplied } from "./lib/enp-quote-vat"
+import {
+	assertEnpSlotsAvailable,
+	lockEnpSlotOccupancy,
+	withEnpSlotOccupancyLock,
+} from "./lib/enp-slot-guard"
 import { isNotarizationActInstrumentLabel } from "./lib/known-document-instruments"
 import { assertMeetingParticipantAccess } from "./lib/meeting-participation"
 import {
@@ -337,11 +342,11 @@ import {
 	isRenNotarizedEnpLeftEligible,
 	REN_NOTARIZED_ENP_LEFT_MS,
 } from "./lib/ren-notarized-enp-left"
-import { renRescheduleTopologyError } from "./lib/ren-reschedule-topology"
 import {
 	REN_RESCHEDULE_ALL_DOCUMENTS_SIGNED_MESSAGE,
 	renRescheduleBlockedByCompletedSigning,
 } from "./lib/ren-reschedule-signing-complete"
+import { renRescheduleTopologyError } from "./lib/ren-reschedule-topology"
 import {
 	changedSessionSignerSlotIndexes,
 	formatIenScheduleLabel,
@@ -349,7 +354,6 @@ import {
 	sessionSlotRoleOccurrenceIndex,
 	sessionSlotRolesMatch,
 } from "./lib/reschedule-ien-signer-slots"
-import { meetingSignatureScheduleUpdatesFromSlots } from "./lib/sync-meeting-signature-schedules-from-slots"
 import { resolveAppointmentListQuoteTotalPhp } from "./lib/resolve-appointment-list-quote-total"
 import { resolveInstrumentDocumentType } from "./lib/resolve-instrument-document-type"
 import { resolveMeetingSessionFeeTotal } from "./lib/resolve-meeting-session-fee-total"
@@ -359,6 +363,7 @@ import {
 	DETAILS_REVIEW_REQUIRED_MESSAGE,
 	sessionStartBlockedByUnreviewedDetails,
 } from "./lib/session-details-review-gate"
+import { meetingSignatureScheduleUpdatesFromSlots } from "./lib/sync-meeting-signature-schedules-from-slots"
 import { RecordingAccessExtensionService } from "./recording-access-extension.service"
 
 // Lazy require to break circular value dependencies at module evaluation time.
@@ -1085,11 +1090,8 @@ export class AppointmentsService {
 			timeZone: resolvedTimeZone,
 			busy: input.busy,
 			bookedStarts: input.bookedStarts,
-			bookedHolds: isConsultation
-				? input.bookedHolds
-				: input.bookedHolds.filter(hold => hold.inclusiveEnd),
+			bookedHolds: input.bookedHolds,
 			candidateHoldMinutes: isConsultation ? CONSULTATION_BOOKING_HOLD_MINUTES : undefined,
-			candidateInclusiveEnd: isConsultation,
 			availableByDate: configured
 				? effectiveAvailabilityForOpenSlots(saved, fromDateKey, toDateKey, weekly)
 				: null,
@@ -1266,10 +1268,7 @@ export class AppointmentsService {
 
 	private appointmentsScopeWhere(ctx: QlegalSessionContext, asPrincipal = false) {
 		const guestInviteScope = guestInviteeAppointmentExists(ctx.userId)
-		const ownedAsClient = or(
-			eq(appointments.clientUserId, ctx.userId),
-			guestInviteScope
-		)!
+		const ownedAsClient = or(eq(appointments.clientUserId, ctx.userId), guestInviteScope)!
 		const roleScope = asPrincipal
 			? ownedAsClient
 			: ctx.role === "enp"
@@ -1690,6 +1689,19 @@ export class AppointmentsService {
 		const quoteScheduledAt = areSignerSchedulesShared(nextSlots) ? earliestAt : null
 
 		await db.transaction(async tx => {
+			await lockEnpSlotOccupancy(tx, row.enpUserId)
+			await assertEnpSlotsAvailable({
+				executor: tx,
+				enpUserId: row.enpUserId,
+				slots: [
+					{
+						start: earliestAt,
+						purpose: row.appointmentPurpose ?? "notarization",
+						durationMinutes: row.durationMinutes,
+					},
+				],
+				excludeAppointmentIds: [appointmentId],
+			})
 			await tx
 				.update(appointments)
 				.set({
@@ -1905,9 +1917,7 @@ export class AppointmentsService {
 		const signingCompleteRows = await db
 			.select({ status: meetingSignatureRequests.status })
 			.from(meetingSignatureRequests)
-			.where(
-				inArray(meetingSignatureRequests.appointmentId, [appointmentId, ...signingChildIds])
-			)
+			.where(inArray(meetingSignatureRequests.appointmentId, [appointmentId, ...signingChildIds]))
 		if (renRescheduleBlockedByCompletedSigning(signingCompleteRows)) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: REN_RESCHEDULE_ALL_DOCUMENTS_SIGNED_MESSAGE,
@@ -1968,6 +1978,26 @@ export class AppointmentsService {
 		}
 
 		await db.transaction(async tx => {
+			const childIds = children.map(child => child.id)
+			await lockEnpSlotOccupancy(tx, row.enpUserId)
+			await assertEnpSlotsAvailable({
+				executor: tx,
+				enpUserId: row.enpUserId,
+				slots: [
+					{
+						start: earliestAt,
+						purpose: row.appointmentPurpose ?? "notarization",
+						durationMinutes: row.durationMinutes,
+					},
+					...nextNonEnp.map((slot, index) => ({
+						start: slot.scheduledAt,
+						purpose:
+							children[index]?.appointmentPurpose ?? row.appointmentPurpose ?? "notarization",
+						durationMinutes: children[index]?.durationMinutes ?? row.durationMinutes,
+					})),
+				],
+				excludeAppointmentIds: [appointmentId, ...childIds],
+			})
 			const parentCanStart =
 				children.length > 0
 					? false
@@ -2255,6 +2285,19 @@ export class AppointmentsService {
 		})
 
 		await db.transaction(async tx => {
+			await lockEnpSlotOccupancy(tx, row.enpUserId)
+			await assertEnpSlotsAvailable({
+				executor: tx,
+				enpUserId: row.enpUserId,
+				slots: [
+					{
+						start: scheduledAt,
+						purpose: "consultation",
+						durationMinutes: row.durationMinutes,
+					},
+				],
+				excludeAppointmentIds: [appointmentId],
+			})
 			const updated = await tx
 				.update(appointments)
 				.set({
@@ -4403,36 +4446,51 @@ export class AppointmentsService {
 		})
 
 		const now = new Date()
-		const [inserted] = await db
-			.insert(appointments)
-			.values({
-				clientUserId: ctx.userId,
+		const scheduledAt = new Date(input.scheduledAt)
+		const appointmentPurpose = input.appointmentPurpose ?? "notarization"
+		const [inserted] = await withEnpSlotOccupancyLock(input.enpId, async tx => {
+			await assertEnpSlotsAvailable({
+				executor: tx,
 				enpUserId: input.enpId,
-				workspaceSubOrgId: ctx.activeSubOrgId ?? null,
-				title: input.title,
-				description: input.description ?? null,
-				status: "pending",
-				kind: "standard",
-				scheduledAt: new Date(input.scheduledAt),
-				durationMinutes: input.durationMinutes,
-				location: input.location ?? null,
-				meetingUrl: input.meetingUrl ?? null,
-				notes: input.notes ?? null,
-				notarizationType: input.notarizationType,
-				sessionMode: input.sessionMode,
-				appointmentPurpose: input.appointmentPurpose ?? "notarization",
-				clientAppearanceMode: resolveClientAppearanceModeForSession({
-					sessionMode: input.sessionMode,
-					preferred: input.clientAppearanceMode,
-				}),
-				clientRecordingRequested:
-					sessionUsesVideoMeeting(input.sessionMode) && Boolean(input.clientRecordingRequested),
-				enpRecordingRequested: false,
-				expectedSessionSignerCount: input.expectedSessionSignerCount ?? 2,
-				createdAt: now,
-				updatedAt: now,
+				slots: [
+					{
+						start: scheduledAt,
+						purpose: appointmentPurpose,
+						durationMinutes: input.durationMinutes,
+					},
+				],
 			})
-			.returning()
+			return tx
+				.insert(appointments)
+				.values({
+					clientUserId: ctx.userId,
+					enpUserId: input.enpId,
+					workspaceSubOrgId: ctx.activeSubOrgId ?? null,
+					title: input.title,
+					description: input.description ?? null,
+					status: "pending",
+					kind: "standard",
+					scheduledAt,
+					durationMinutes: input.durationMinutes,
+					location: input.location ?? null,
+					meetingUrl: input.meetingUrl ?? null,
+					notes: input.notes ?? null,
+					notarizationType: input.notarizationType,
+					sessionMode: input.sessionMode,
+					appointmentPurpose,
+					clientAppearanceMode: resolveClientAppearanceModeForSession({
+						sessionMode: input.sessionMode,
+						preferred: input.clientAppearanceMode,
+					}),
+					clientRecordingRequested:
+						sessionUsesVideoMeeting(input.sessionMode) && Boolean(input.clientRecordingRequested),
+					enpRecordingRequested: false,
+					expectedSessionSignerCount: input.expectedSessionSignerCount ?? 2,
+					createdAt: now,
+					updatedAt: now,
+				})
+				.returning()
+		})
 
 		if (!inserted) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Create failed" })
 		await this.messages.ensureDirectContact(ctx.userId, input.enpId)
@@ -4750,6 +4808,17 @@ export class AppointmentsService {
 			})
 		}
 		await assertQuoteAppointmentHybridSetupConfirmed(row.id)
+		await assertEnpSlotsAvailable({
+			enpUserId: row.enpUserId,
+			slots: [
+				{
+					start: row.scheduledAt,
+					purpose: row.appointmentPurpose ?? "notarization",
+					durationMinutes: row.durationMinutes,
+				},
+			],
+			excludeAppointmentIds: [row.id],
+		})
 
 		const { notarialFeePhp } = await this.resolveMeetingPaymentFees(appointmentId)
 		if (row.quotePaymentChannel === "waived") {
@@ -5051,17 +5120,31 @@ export class AppointmentsService {
 			appointmentPurpose: row.appointmentPurpose,
 		})
 
-		const [updated] = await db
-			.update(appointments)
-			.set({
-				status: "confirmed",
-				bookingPaymentMethod,
-				confirmedAt: now,
-				canStart,
-				updatedAt: now,
+		const [updated] = await withEnpSlotOccupancyLock(row.enpUserId, async tx => {
+			await assertEnpSlotsAvailable({
+				executor: tx,
+				enpUserId: row.enpUserId,
+				slots: [
+					{
+						start: row.scheduledAt,
+						purpose: row.appointmentPurpose ?? "notarization",
+						durationMinutes: row.durationMinutes,
+					},
+				],
+				excludeAppointmentIds: [row.id],
 			})
-			.where(eq(appointments.id, row.id))
-			.returning()
+			return tx
+				.update(appointments)
+				.set({
+					status: "confirmed",
+					bookingPaymentMethod,
+					confirmedAt: now,
+					canStart,
+					updatedAt: now,
+				})
+				.where(eq(appointments.id, row.id))
+				.returning()
+		})
 		if (!updated) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Update failed" })
 
 		const shaped = (await this.shapeMany([updated]))[0]!
@@ -5888,8 +5971,8 @@ export class AppointmentsService {
 		// leaves "Scheduled" / "REN meeting ready" and View details is suppressed.
 		// Include the parent id when a split child is cancelled — reviews point at the parent.
 		const cancelledMeetingReviews = await cancelMeetingReviewRequestsForAppointment(
-			[row.id, row.parentAppointmentId, ...cancelledChildIds].filter(
-				(id): id is string => Boolean(id)
+			[row.id, row.parentAppointmentId, ...cancelledChildIds].filter((id): id is string =>
+				Boolean(id)
 			),
 			{ reason, now }
 		)
@@ -5953,10 +6036,7 @@ export class AppointmentsService {
 		 * Consultation principals often miss the cancel email (portal + QChat is where they live).
 		 * Mirror reschedule: when the ENP cancels, send a direct message so the principal is told.
 		 */
-		if (
-			cancelledBy === "enp" &&
-			(row.appointmentPurpose ?? "notarization") === "consultation"
-		) {
+		if (cancelledBy === "enp" && (row.appointmentPurpose ?? "notarization") === "consultation") {
 			await this.notifyConsultationCancelledByEnp({
 				enpUserId: row.enpUserId,
 				clientUserId: row.clientUserId,
@@ -10492,7 +10572,10 @@ export class AppointmentsService {
 		const names = await this.loadDisplayNames(userIds)
 		const viewerInviteByAppointmentId = new Map<
 			string,
-			{ intendedRole: "principal" | "witness" | null; appearanceMode: "in_person" | "remote" | null }
+			{
+				intendedRole: "principal" | "witness" | null
+				appearanceMode: "in_person" | "remote" | null
+			}
 		>()
 		if (opts?.viewerUserId) {
 			const invites = await listGuestInvitesForUser(opts.viewerUserId)
@@ -10670,10 +10753,7 @@ export class AppointmentsService {
 			const viewerId = opts?.viewerUserId
 			const inviteMeta = viewerId ? viewerInviteByAppointmentId.get(row.id) : undefined
 			const viewerIsGuestInvitee = Boolean(
-				inviteMeta &&
-					viewerId &&
-					viewerId !== row.clientUserId &&
-					viewerId !== row.enpUserId
+				inviteMeta && viewerId && viewerId !== row.clientUserId && viewerId !== row.enpUserId
 			)
 			return {
 				id: row.id,
@@ -10752,9 +10832,7 @@ export class AppointmentsService {
 				childAppointmentIds: childIdsByParent.get(row.id) ?? [],
 				viewerIsGuestInvitee,
 				viewerInviteRole: viewerIsGuestInvitee ? (inviteMeta?.intendedRole ?? null) : null,
-				viewerAppearanceMode: viewerIsGuestInvitee
-					? (inviteMeta?.appearanceMode ?? null)
-					: null,
+				viewerAppearanceMode: viewerIsGuestInvitee ? (inviteMeta?.appearanceMode ?? null) : null,
 				createdAt: row.createdAt,
 				updatedAt: row.updatedAt,
 			}

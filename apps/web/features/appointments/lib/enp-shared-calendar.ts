@@ -1,4 +1,4 @@
-import type { Appointment } from "@repo/contracts"
+import { consultationBookingHoldMinutes, type Appointment } from "@repo/contracts"
 
 import { appointmentsForSessionList } from "@/features/appointments/lib/appointments-for-session-list"
 import {
@@ -14,6 +14,16 @@ export type EnpCalendarEntry = {
 	source: EnpCalendarSource
 	start: Date
 	end: Date
+}
+
+/** Occupied length shown on the ENP schedule, matching the booking hold for each kind. */
+export function enpScheduleOccupiedMinutes(
+	appointment: Pick<Appointment, "appointmentPurpose" | "durationMinutes">
+): number {
+	if ((appointment.appointmentPurpose ?? "notarization") === "consultation") {
+		return consultationBookingHoldMinutes(appointment.durationMinutes)
+	}
+	return appointment.durationMinutes > 0 ? appointment.durationMinutes : 60
 }
 
 export function enpCalendarSource(
@@ -45,7 +55,7 @@ export function buildEnpCalendarEntries(
 			appointment,
 			source: enpCalendarSource(appointment, viewerId),
 			start,
-			end: new Date(start.getTime() + appointment.durationMinutes * 60_000),
+			end: new Date(start.getTime() + enpScheduleOccupiedMinutes(appointment) * 60_000),
 		})
 	}
 	return entries
