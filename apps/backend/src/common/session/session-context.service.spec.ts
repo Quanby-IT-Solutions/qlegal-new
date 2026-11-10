@@ -157,4 +157,33 @@ describe("SessionContextService", () => {
 			expect.arrayContaining(["client-personal-1", "enp-practice-1"])
 		)
 	})
+
+	it("keeps a deactivated session available for bootstrap status", async () => {
+		mockGetAuth.mockReturnValue({
+			api: {
+				getSession: jest
+					.fn()
+					.mockResolvedValue({ user: { id: "deactivated-user-1" }, session: { id: "session-1" } }),
+			},
+		})
+		mockDb.select.mockReturnValueOnce(
+			selectWithLimit([
+				{
+					email: "deactivated@example.com",
+					deletedAt: new Date(),
+					platformRole: "none",
+					complianceAuditAccess: false,
+				},
+			])
+		)
+
+		await expect(new SessionContextService().resolveForRequest({ headers: {} } as Request)).resolves.toMatchObject(
+			{
+				userId: "deactivated-user-1",
+				sessionId: "session-1",
+				accountStatus: "deactivated",
+				role: "none",
+			}
+		)
+	})
 })
