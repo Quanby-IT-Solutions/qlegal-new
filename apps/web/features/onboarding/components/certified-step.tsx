@@ -5,6 +5,7 @@ import Link from "next/link"
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
+import { SAMPLE_VALID_CERTIFICATE_ID } from "@/features/certificate-verification/lib/fixtures"
 
 export function CertifiedStep() {
 	return (
@@ -40,7 +41,9 @@ export function CertifiedStep() {
 								</svg>
 							</div>
 							<p className="text-lg font-semibold">Electronic Notary Public</p>
-							<p className="text-muted-foreground text-sm">Certificate ID: CERT-2024-001</p>
+							<p className="text-muted-foreground text-sm">
+								Certificate ID: {SAMPLE_VALID_CERTIFICATE_ID}
+							</p>
 						</div>
 					</div>
 
