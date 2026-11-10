@@ -5,6 +5,7 @@ import type { SessionBootstrap } from "@repo/contracts"
 import {
 	canCompletePlatformEntry,
 	needsPlatformEntryModal,
+	resolveTermsModalIdentityStatus,
 } from "@/features/auth/lib/terms-platform-entry-gate"
 
 function bootstrap(overrides: Partial<SessionBootstrap> = {}): SessionBootstrap {
@@ -123,5 +124,28 @@ describe("canCompletePlatformEntry", () => {
 				acknowledgementChecked: true,
 			})
 		).toBe(false)
+	})
+
+	it("unlocks accept after a healed live verified status", () => {
+		const identityStatus = resolveTermsModalIdentityStatus("verified", "unverified")
+		expect(identityStatus).toBe("verified")
+		expect(
+			canCompletePlatformEntry({
+				isFinalStep: true,
+				kycVerified: identityStatus === "verified",
+				termsAlreadyAccepted: false,
+				acknowledgementChecked: true,
+			})
+		).toBe(true)
+	})
+})
+
+describe("resolveTermsModalIdentityStatus", () => {
+	it("keeps bootstrap status until a live status arrives", () => {
+		expect(resolveTermsModalIdentityStatus(undefined, "unverified")).toBe("unverified")
+	})
+
+	it("adopts a live verified status after the already-verified heal path", () => {
+		expect(resolveTermsModalIdentityStatus("verified", "unverified")).toBe("verified")
 	})
 })

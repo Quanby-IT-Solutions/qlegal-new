@@ -24,7 +24,9 @@ import {
 	IDENTITY_DUPLICATE_BLOCKED_DESCRIPTION,
 	IDENTITY_DUPLICATE_BLOCKED_TITLE,
 	identityRenewalCopy,
+	isKycAlreadyVerifiedMessage,
 	isKycAwaitingReviewMessage,
+	KYC_ALREADY_VERIFIED_TOAST_DESCRIPTION,
 	PENDING_IDENTITY_DESCRIPTION,
 } from "@/features/kyc/lib/identity-reverification-copy"
 import {
@@ -214,6 +216,16 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 			return
 		}
 
+		if (workflow === "onboarding" && profile.identityStatus === "verified") {
+			toast.message("Identity already verified", {
+				description: KYC_ALREADY_VERIFIED_TOAST_DESCRIPTION,
+			})
+			busyRef.current = false
+			setStatus("done")
+			onCompleteRef.current?.("auto_approved")
+			return
+		}
+
 		const renewalPending = workflow === "onboarding" && isIdentityRenewalPending(profile)
 
 		if (renewalPending && !skipExpiryGate) {
@@ -253,6 +265,28 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 				busyRef.current = false
 				setStatus("done")
 				onCompleteRef.current?.("blocked")
+				return
+			}
+			if (isKycAlreadyVerifiedMessage(msg)) {
+				const refreshed = await refetchProfileAndSyncCaches()
+				const next = refreshed.data as UserProfile | undefined
+				if (next?.identityStatus === "verified") {
+					setError(null)
+					toast.message("Identity already verified", {
+						description: KYC_ALREADY_VERIFIED_TOAST_DESCRIPTION,
+					})
+					busyRef.current = false
+					setStatus("done")
+					onCompleteRef.current?.("auto_approved")
+					return
+				}
+				setError(msg)
+				toast.message("Identity already verified", {
+					description: "Refresh the page if your verification status does not update.",
+				})
+				busyRef.current = false
+				setStatus("done")
+				onCompleteRef.current?.("error")
 				return
 			}
 			setError(msg)
