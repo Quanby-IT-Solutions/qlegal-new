@@ -1,0 +1,27 @@
+import type { Metadata } from "next"
+import { redirect } from "next/navigation"
+
+import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
+import { MessagesView } from "@/features/messages/components/messages-view"
+import { messagesInboxPath } from "@/features/messages/lib/profile-chat-link"
+
+export const metadata: Metadata = {
+	title: "QChat",
+}
+
+export default async function MessagesPage({
+	searchParams,
+}: {
+	searchParams: Promise<{ with?: string | string[] }>
+}) {
+	const profile = await loadSessionBootstrap()
+	const params = await searchParams
+	const withId = typeof params.with === "string" ? params.with.trim() : ""
+	const suffix = withId ? `?with=${encodeURIComponent(withId)}` : ""
+	const inbox = messagesInboxPath(profile?.role)
+	if (inbox !== "/qchat") {
+		redirect(`${inbox}${suffix}`)
+	}
+
+	return <MessagesView />
+}

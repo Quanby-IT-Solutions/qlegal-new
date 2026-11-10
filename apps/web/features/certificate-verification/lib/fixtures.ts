@@ -9,28 +9,36 @@ export interface CertificateData {
 	status: CertificateStatus
 }
 
-export const VALID_CERTIFICATE_IDS = ["CERT-2024-001", "CERT-2024-002", "cert-2024-001"]
+/** Public demo IDs. They are not dated, so the examples do not look stale. */
+export const SAMPLE_VALID_CERTIFICATE_ID = "SAMPLE-0001"
+export const SAMPLE_EXPIRED_CERTIFICATE_ID = "SAMPLE-0002"
+
+export const VALID_CERTIFICATE_IDS = [
+	SAMPLE_VALID_CERTIFICATE_ID,
+	SAMPLE_EXPIRED_CERTIFICATE_ID,
+	"sample-0001",
+]
 
 export function lookupCertificate(id: string): CertificateData | null {
 	const normalised = id.trim().toUpperCase()
 
-	if (normalised === "CERT-2024-001") {
+	if (normalised === SAMPLE_VALID_CERTIFICATE_ID) {
 		return {
-			id: "CERT-2024-001",
+			id: SAMPLE_VALID_CERTIFICATE_ID,
 			holderName: "Maria Santos Cruz",
-			issuedDate: "2024-12-15",
-			expiryDate: "2026-12-15",
+			issuedDate: "2026-01-15",
+			expiryDate: "2028-01-15",
 			certificateType: "Electronic Notary Public Certification",
 			status: "valid",
 		}
 	}
 
-	if (normalised === "CERT-2024-002") {
+	if (normalised === SAMPLE_EXPIRED_CERTIFICATE_ID) {
 		return {
-			id: "CERT-2024-002",
+			id: SAMPLE_EXPIRED_CERTIFICATE_ID,
 			holderName: "Juan Pedro Reyes",
-			issuedDate: "2023-06-01",
-			expiryDate: "2025-06-01",
+			issuedDate: "2025-01-01",
+			expiryDate: "2026-01-01",
 			certificateType: "Electronic Notary Public Certification",
 			status: "invalid",
 		}

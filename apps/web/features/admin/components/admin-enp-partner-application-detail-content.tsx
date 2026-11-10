@@ -46,7 +46,7 @@ const INTEREST_LABELS: Record<string, string> = {
 	expand: "Expand my notarial practice",
 	remote: "Serve clients remotely",
 	reach: "Increase client reach",
-	technology: "Access digital notarization technology",
+	technology: "Access electronic notarization technology",
 	records: "Streamline notarial recordkeeping",
 	opportunities: "Generate additional professional opportunities",
 	other: "Other",

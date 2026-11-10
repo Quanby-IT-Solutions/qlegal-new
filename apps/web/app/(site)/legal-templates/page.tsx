@@ -1,11 +1,12 @@
-import { brand } from "@/core/brand/brand"
-import { LegalTemplatesHub } from "@/features/legal-templates/components/legal-templates-hub"
+import { permanentRedirect } from "next/navigation"
 
-export const metadata = {
-	title: `Legal Document Templates | ${brand.shortName}`,
-	description: "Create, fill, and export legal affidavit templates as PDF.",
-}
+import { legacyPortalRedirectHref } from "@/features/navigation/lib/portal-route-redirects"
 
-export default function LegalTemplatesPage() {
-	return <LegalTemplatesHub />
+/** Permanent redirect. Templates live at `/templates`. */
+export default async function LegalTemplatesRedirect({
+	searchParams,
+}: {
+	searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
+	permanentRedirect(legacyPortalRedirectHref("/legal-templates", await searchParams))
 }

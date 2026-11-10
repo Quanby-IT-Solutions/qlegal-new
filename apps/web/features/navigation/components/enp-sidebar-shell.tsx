@@ -104,13 +104,13 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/dashboard": Home01Icon,
 	"/appointments": Calendar03FreeIcons,
 	"/available-documents": File01Icon,
-	"/book-appointments": Upload04Icon,
-	"/signed": SignatureFreeIcons,
+	"/transactions": Upload04Icon,
+	"/notarized": SignatureFreeIcons,
 	"/recordings": CameraVideoFreeIcons,
 	"/registry": BookOpen01Icon,
 	"/enb-access": AccessIcon,
-	"/legal-templates": FileEditFreeIcons,
-	"/messages": Message01FreeIcons,
+	"/templates": FileEditFreeIcons,
+	"/qchat": Message01FreeIcons,
 	"/billing-accounts": Invoice01Icon,
 	// Contract Agent is temporarily disabled on the public branch.
 	// "/contract-copilot": SparklesIcon,
@@ -128,8 +128,8 @@ const enpNavTourAnchorByHref: Record<string, string> = {
 	"/recordings": tourAnchors.enpSidebarRecordings,
 	"/registry": tourAnchors.enpSidebarNotarialBook,
 	"/enb-access": tourAnchors.enpSidebarEnbAccess,
-	"/legal-templates": tourAnchors.enpSidebarLegalTemplates,
-	"/messages": tourAnchors.enpSidebarMessages,
+	"/templates": tourAnchors.enpSidebarLegalTemplates,
+	"/qchat": tourAnchors.enpSidebarMessages,
 	// Contract Agent is temporarily disabled on the public branch.
 	// "/contract-copilot": tourAnchors.enpSidebarContractCopilot,
 }
@@ -220,7 +220,7 @@ function EnpNavLink({
 					{helpText}
 				</span>
 			) : null}
-			{item.href === "/messages" && unreadMsgCount > 0 ? (
+			{item.href === "/qchat" && unreadMsgCount > 0 ? (
 				<SidebarMenuBadge className="bg-primary text-primary-foreground text-[0.625rem]">
 					{unreadMsgCount > 9 ? "9+" : unreadMsgCount}
 				</SidebarMenuBadge>

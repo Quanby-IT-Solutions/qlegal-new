@@ -28,7 +28,7 @@ export function consultationBookingHref(target: ConsultationBookingTarget): stri
 			String(target.durationMinutes ?? DEFAULT_CONSULTATION_DURATION_MINUTES)
 		)
 	}
-	return `/book-appointments?${params.toString()}`
+	return `/transactions?${params.toString()}`
 }
 
 export function consultationAuthHref(kind: "login" | "register", bookingHref: string): string {

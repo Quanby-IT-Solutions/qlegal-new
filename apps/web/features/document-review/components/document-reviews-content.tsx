@@ -329,6 +329,12 @@ export function DocumentReviewsContent({
 		})
 		const offUpdated = subscribeQlegalEvent("document-review:updated", payload => {
 			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.list.key() })
+			if (payload.approvedByOtherEnp) {
+				toast.info("This document was approved by another ENP", {
+					id: `document-review-claimed-${payload.reviewRequestId}`,
+					description: "Your document list has been refreshed.",
+				})
+			}
 			if (payload.reviewRequestId) {
 				void queryClient.invalidateQueries({
 					queryKey: api.documentReviewRequest.get.key({

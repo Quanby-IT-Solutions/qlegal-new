@@ -272,7 +272,7 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 		{
 			title: "8. CROSS-BORDER DATA TRANSFERS",
 			paragraphs: [
-				`Where Personal Information is transferred outside the Philippines, ${brand.name}  shall ensure compliance with:`,
+				`Where Personal Information is transferred outside the Philippines, ${brand.name} shall ensure compliance with:`,
 			],
 			bullets: [
 				"the Data Privacy Act;",
@@ -343,7 +343,7 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 		},
 		{
 			title: "11. RECORD RETENTION",
-			paragraphs: [`${brand.name}  shall retain Personal Information only for:`],
+			paragraphs: [`${brand.name} shall retain Personal Information only for:`],
 			bullets: [
 				"the duration necessary to provide Services;",
 				"compliance with applicable laws;",

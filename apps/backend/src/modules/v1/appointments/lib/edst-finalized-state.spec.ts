@@ -65,10 +65,12 @@ describe("edst finalized state", () => {
 		).toBe(false)
 	})
 
-	it("requires a dedicated certificate for acknowledgment and jurat only", () => {
+	it("requires a dedicated certificate for acknowledgment, jurat, oath, and signature witnessing", () => {
 		expect(notarialCertificateRequired({ notarizationType: "acknowledgment" })).toBe(true)
 		expect(notarialCertificateRequired({ notarizationType: "jurat" })).toBe(true)
-		expect(notarialCertificateRequired({ notarizationType: "oath_affirmation" })).toBe(false)
+		expect(notarialCertificateRequired({ notarizationType: "oath_affirmation" })).toBe(true)
+		expect(notarialCertificateRequired({ notarizationType: "signature_witnessing" })).toBe(true)
+		expect(notarialCertificateRequired({ notarizationType: "copy_certification" })).toBe(false)
 		expect(quicksignCertificateFinalized(project({ status: "completed" }))).toBe(true)
 		expect(quicksignCertificateFinalized(project({ completedAt: new Date() }))).toBe(true)
 		expect(quicksignCertificateFinalized(project({ notarizedFileObjectId: "pdf-1" }))).toBe(true)
@@ -123,7 +125,7 @@ describe("edst finalized state", () => {
 		expect(
 			edstDocumentFinalized({
 				appointments: [appointment({ status: "ended" })],
-				file: file({ notarizationType: "oath_affirmation", documentType: "Oath" }),
+				file: file({ notarizationType: "copy_certification", documentType: "Certified copy" }),
 				projects: [project()],
 			})
 		).toBe(true)
