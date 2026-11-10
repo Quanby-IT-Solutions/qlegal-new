@@ -80,7 +80,7 @@ const organizationJsonLd = {
 	"@context": "https://schema.org",
 	"@type": "Organization",
 	"name": LANDING_BRAND.name,
-	"alternateName": [...new Set(["Quanby Solutions Inc.", brand.operator, brand.shortName])],
+	"alternateName": [...new Set(["Quanby Solutions, Inc.", brand.operator, brand.shortName])],
 	"email": CONTACT_EMAIL,
 	"url": env.NEXT_PUBLIC_APP_URL.replace(/\/$/, ""),
 	"logo": `${env.NEXT_PUBLIC_APP_URL.replace(/\/$/, "")}${LANDING_BRAND.markSrc}`,

@@ -12,7 +12,7 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 	},
 	{
 		type: "p",
-		text: `Quanby Tokens are proprietary, non-monetary Platform consumption units issued, administered, and controlled by Quanby Solutions, Inc. ("${brand.shortName}") solely for the purpose of measuring and consuming designated services, features, resources, and transaction functions made available through the Quanby Solutions Inc. - ${brand.shortName} Electronic Notarization Facility.`,
+		text: `Quanby Tokens are proprietary, non-monetary Platform consumption units issued, administered, and controlled by Quanby Solutions, Inc. ("${brand.shortName}") solely for the purpose of measuring and consuming designated services, features, resources, and transaction functions made available through the Quanby Solutions, Inc. - ${brand.shortName} Electronic Notarization Facility.`,
 	},
 	{
 		type: "p",
@@ -413,7 +413,7 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 	},
 	{
 		type: "p",
-		text: `Quanby Tokens are associated with the purchasing Partner or ENP account and are generally non-transferable between unrelated accounts. Quanby Solutions Inc. - ${brand.shortName} may, however, permit allocation or reassignment of Tokens:`,
+		text: `Quanby Tokens are associated with the purchasing Partner or ENP account and are generally non-transferable between unrelated accounts. Quanby Solutions, Inc. - ${brand.shortName} may, however, permit allocation or reassignment of Tokens:`,
 	},
 	{
 		type: "ul",
@@ -434,7 +434,7 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 	},
 	{
 		type: "p",
-		text: `Unless otherwise stated in the applicable quotation or Commercial Schedule, all prices for Quanby Solutions Inc. - ${brand.shortName} Platform Services and prepaid Platform consumption allocations are exclusive of applicable taxes, government charges, payment-processing fees, bank charges, and other applicable transaction costs. Where required by law, Quanby Solutions Inc. shall issue the appropriate invoice, receipt, or other legally required tax documentation. Any applicable VAT or other lawful tax shall be separately identified or incorporated into the invoice in accordance with applicable Philippine tax requirements.`,
+		text: `Unless otherwise stated in the applicable quotation or Commercial Schedule, all prices for Quanby Solutions, Inc. - ${brand.shortName} Platform Services and prepaid Platform consumption allocations are exclusive of applicable taxes, government charges, payment-processing fees, bank charges, and other applicable transaction costs. Where required by law, Quanby Solutions, Inc. shall issue the appropriate invoice, receipt, or other legally required tax documentation. Any applicable VAT or other lawful tax shall be separately identified or incorporated into the invoice in accordance with applicable Philippine tax requirements.`,
 	},
 	{
 		type: "h",
@@ -703,7 +703,7 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 	},
 	{
 		type: "h",
-		text: `16. Order Acceptance by Quanby Solutions Inc - ${brand.shortName}`,
+		text: `16. Order Acceptance by Quanby Solutions, Inc. - ${brand.shortName}`,
 	},
 	{
 		type: "p",

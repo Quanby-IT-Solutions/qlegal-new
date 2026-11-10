@@ -32,18 +32,25 @@ export type Brand = {
 	/**
 	 * The brand as it is presented: a page title, a welcome, a logo's alt text.
 	 *
-	 * The white label's is a lockup — "NotarioPH by Qlegal" — because that is what the
-	 * product is, and what its own logo says.
+	 * The white label's is a lockup — "Notario.PH by QLegal" — because that is what the
+	 * product is, and what support.notario.ph already says.
 	 */
 	name: string
 	/**
 	 * The same brand inline in a sentence or a subject line.
 	 *
-	 * **"Your NotarioPH login code", not "Your NotarioPH by Qlegal login code".** A lockup
+	 * **"Your Notario.PH login code", not "Your Notario.PH by QLegal login code".** A lockup
 	 * introduces a brand; it is not meant to be read three times in a paragraph. For the
 	 * brand with no lockup the two are the same words.
 	 */
 	shortName: string
+	/**
+	 * Hours shown on the signed-in help card.
+	 *
+	 * Notario.PH is a 24/7 facility. Quanby Legal keeps weekday hours. A shared string
+	 * would print the white label's hours on the other door.
+	 */
+	supportHours: string
 	/**
 	 * The company operating it, for terms, receipts and anything printed on a notarized
 	 * document.
@@ -79,7 +86,7 @@ export type Brand = {
 	 * The wordmark drawn as type, in two tones, where an image cannot go.
 	 *
 	 * Social preview cards are rendered server-side from JSX with no access to the PNG
-	 * lockup, so they spell the name out: "Notario" in navy, "PH" in red. Splitting it here
+	 * lockup, so they spell the name out: "Notario." in navy, "PH" in red. Splitting it here
 	 * keeps that card from being the one place a brand's wordmark is hard-coded.
 	 */
 	lockup: { head: string; tail: string }
@@ -131,6 +138,7 @@ export const QLEGAL: Brand = {
 	// The product and the company are the same thing on this side of the white label.
 	name: "Quanby Legal",
 	shortName: "Quanby Legal",
+	supportHours: "Mon – Fri, 8:00 AM – 5:00 PM",
 	operator: "Quanby Legal",
 	notarialFacility: "QLegal",
 	accreditedFacility: "QLegal",
@@ -144,16 +152,18 @@ export const QLEGAL: Brand = {
 
 export const NOTARIOPH: Brand = {
 	id: "notarioph",
-	name: "NotarioPH by Qlegal",
-	shortName: "NotarioPH",
+	name: "Notario.PH by QLegal",
+	shortName: "Notario.PH",
+	supportHours: "24/7",
 	operator: "Quanby Legal",
+	// Printed on notarized instruments. Spelling stays until legal signs off on a change.
 	notarialFacility: "NotarioPH by Qlegal",
 	accreditedFacility: "QLegal",
 	appUrl: "https://notario.ph",
 	emailLogoPath: "/notarioph-logo-header.png",
-	emailFromName: "NotarioPH",
+	emailFromName: "Notario.PH",
 	supportEmail: "support@notario.ph",
-	lockup: { head: "Notario", tail: "PH" },
+	lockup: { head: "Notario.", tail: "PH" },
 	palette: NOTARIOPH_PALETTE,
 }
 

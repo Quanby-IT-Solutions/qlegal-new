@@ -42,7 +42,7 @@ describe("FAQ", () => {
 
 		render(<FAQ />)
 
-		expect(screen.getByRole("tab", { name: "ENotarization" })).toHaveAttribute(
+		expect(screen.getByRole("tab", { name: "eNotarization" })).toHaveAttribute(
 			"aria-selected",
 			"true"
 		)
@@ -61,12 +61,12 @@ describe("FAQ", () => {
 		).toBeInTheDocument()
 		expect(
 			screen.getByText(
-				"Upload a document. Fill up the required information and choose between remote electronic notarization or in person notarization. Make sure you are within the Philippines for notarization."
+				"Upload a document. Fill out the required information and choose remote or in-person electronic notarization. Make sure you are in the Philippines for notarization."
 			)
 		).toBeInTheDocument()
 		expect(
 			screen.getByText(
-				"Pay and Join the notarization session you scheduled. Sign and Get your document Notarized."
+				"Pay and join the notarization session you scheduled. Sign and get your document notarized."
 			)
 		).toBeInTheDocument()
 		await waitFor(() => expect(scrollIntoView).toHaveBeenCalled())

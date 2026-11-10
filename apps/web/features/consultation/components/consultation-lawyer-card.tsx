@@ -176,7 +176,7 @@ export function ConsultationLawyerCard({
 					<div className="flex flex-wrap gap-2">
 						{kind === "enp" ? (
 							<span
-								title="Commissioned Electronic Notary Public, accredited by the Supreme Court of the Philippines"
+								title="Supreme Court-commissioned Electronic Notary Public. The facility, not the ENP, is the accredited body."
 								className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400"
 							>
 								<HugeiconsIcon
@@ -185,7 +185,7 @@ export function ConsultationLawyerCard({
 									className="size-4"
 									aria-hidden
 								/>
-								Supreme Court Accredited
+								Supreme Court commissioned
 							</span>
 						) : null}
 						{/*

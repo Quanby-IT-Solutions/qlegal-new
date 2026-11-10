@@ -244,7 +244,7 @@ export function ConsultationDirectoryContent({
 			className={
 				embedded
 					? "w-full space-y-6"
-					: "mx-auto w-full max-w-6xl space-y-6 px-4 pt-28 pb-16 sm:px-6 lg:px-8"
+					: "mx-auto w-full max-w-6xl space-y-6 px-4 pb-16 pt-28 sm:px-6 lg:px-8"
 			}
 		>
 			<div className={embedded ? "space-y-1" : "space-y-2 text-center"}>
@@ -262,7 +262,7 @@ export function ConsultationDirectoryContent({
 				<p className="text-muted-foreground text-sm sm:text-base">
 					{isNotarization
 						? "Select an electronic notary and choose an available time slot to schedule your notarization. You can pick REN, IEN, or Hybrid when you upload."
-						: "Browse verified lawyers, choose your preferred legal professional, and book an available time slot for a convenient online consultation."}
+						: "Browse verified lawyers and ENPs, choose a professional, and book an available time slot. The platform fee is 1 Qredit (₱50) per 30 minutes, exclusive of VAT. The lawyer’s professional fee is separate."}
 				</p>
 			</div>
 
@@ -295,7 +295,7 @@ export function ConsultationDirectoryContent({
 								<HugeiconsIcon
 									icon={Search01Icon}
 									strokeWidth={1.75}
-									className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+									className="text-muted-foreground pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2"
 									aria-hidden
 								/>
 								<Input
@@ -425,7 +425,7 @@ export function ConsultationDirectoryContent({
 				<>
 					<div className="border-border/70 flex items-end justify-between gap-4 border-b pb-4">
 						<div className="min-w-0">
-							<p className="text-muted-foreground text-xs font-medium tracking-[0.14em] uppercase">
+							<p className="text-muted-foreground text-xs font-medium uppercase tracking-[0.14em]">
 								Directory results
 							</p>
 							<h2 className="text-foreground mt-1 text-lg font-semibold sm:text-xl">
