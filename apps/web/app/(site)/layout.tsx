@@ -35,7 +35,9 @@ export default async function SiteLayout({
 	}
 
 	const needsPlatformEntry =
-		auth.kind === "authenticated" && bootstrap ? needsPlatformEntryModal(bootstrap) : false
+		auth.kind === "authenticated" && bootstrap?.accountStatus !== "deactivated" && bootstrap
+			? needsPlatformEntryModal(bootstrap)
+			: false
 
 	/**
 	 * Platform entry is a redirect, not an overlay (SEC: devtools bypass).

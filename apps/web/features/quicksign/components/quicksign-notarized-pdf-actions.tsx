@@ -13,11 +13,12 @@ import {
 	useMeetingSigningUpdatedSync,
 } from "@/features/appointments/api/meeting.hooks"
 import { DocumentPasswordCopy } from "@/features/appointments/components/document-password-copy"
+import { DocumentPreviewWithKycDialog } from "@/features/appointments/components/meeting/document-preview-with-kyc-dialog"
 import {
 	downloadNotarizedPdfFromApiUrl,
+	fetchNotarizedPdfBlob,
 	NOTARIZED_PDF_PROCESSING_MESSAGE,
 	notifyNotarizedPdfOpenFailure,
-	viewNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
 import { useNotarizedPdfViewCooldown } from "@/features/appointments/lib/use-notarized-pdf-view-cooldown"
 import { env } from "@/env"
@@ -93,6 +94,7 @@ export function QuicksignNotarizedPdfActions({
 	useMeetingSigningUpdatedSync(appointmentId, documentFileId)
 
 	const [downloading, setDownloading] = React.useState(false)
+	const [previewOpen, setPreviewOpen] = React.useState(false)
 	const notarizedView = useNotarizedPdfViewCooldown()
 	const signers = meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined
 	const documentPassword = signers?.documentPassword?.trim() || documentPasswordProp?.trim() || null
@@ -101,13 +103,14 @@ export function QuicksignNotarizedPdfActions({
 	const actionsBusy = notarizedView.pending || downloading
 
 	async function handleViewNotarizedPdf() {
-		await notarizedView.runView(() =>
-			viewNotarizedPdfFromApiUrl(notarizedViewHref, {
+		await notarizedView.runView(async () => {
+			await fetchNotarizedPdfBlob(notarizedViewHref, {
 				bypassCache: true,
 				maxAttempts: 1,
 				timeoutMs: 45_000,
 			})
-		)
+			setPreviewOpen(true)
+		})
 	}
 
 	async function handleDownloadNotarizedPdf() {
@@ -192,6 +195,23 @@ export function QuicksignNotarizedPdfActions({
 					</div>
 				</>
 			) : null}
+
+			<DocumentPreviewWithKycDialog
+				open={previewOpen}
+				onOpenChange={setPreviewOpen}
+				pdfSourceUrl={notarizedViewHref}
+				downloadPdfSourceUrl={notarizedDownloadHref}
+				downloadFilename={notarizedDownloadName}
+				documentPassword={documentPassword}
+				displayName={docName}
+				description={
+					isPreSigned
+						? "Review the notarized document."
+						: "Review the sealed notarized PDF with the electronic notarial certificate."
+				}
+				kyc={null}
+				viewerHash="#view=FitH"
+			/>
 		</div>
 	)
 }
