@@ -20,11 +20,16 @@ import { cn } from "@/core/lib/utils"
  * than the mockup's pale washes so icon, button, and dot contrast stays
  * at WCAG AA. Success green is #006b45 for the same reason (#00a36f on
  * the mint pill is about 2.9:1).
+ *
+ * Dark mode swaps the glyph to the lifted ink (`--flat-*-ink`) and mixes
+ * the tile over the card instead of white, so these tiles stay fully dark.
+ * Light classes are unchanged. Primary fills stay `--flat-accent`.
  */
 const toneClass: Record<SurfaceTone, string> = {
-	navy: "[--flat-accent:var(--brand-navy,#0b2a68)]",
-	teal: "[--flat-accent:var(--brand-royal,#2f6bff)]",
-	crimson: "[--flat-accent:var(--brand-red,#d71920)]",
+	navy: "[--flat-accent:var(--brand-navy,#0b2a68)] dark:[--flat-accent-ink:var(--flat-navy,#8fb0ff)]",
+	teal: "[--flat-accent:var(--brand-royal,#2f6bff)] dark:[--flat-accent-ink:var(--flat-blue,#7aa2ff)]",
+	crimson:
+		"[--flat-accent:var(--brand-red,#d71920)] dark:[--flat-accent-ink:var(--flat-red,#ff7a7f)]",
 }
 
 const focusRing =
@@ -41,8 +46,11 @@ export function FlatAccentIcon({ icon, size = "md" }: { icon: HugeIcon; size?: "
 		<span
 			className={cn(
 				"flex shrink-0 items-center justify-center text-[var(--flat-accent)]",
+				"dark:text-[var(--flat-accent-ink,var(--flat-accent))]",
 				"bg-[color-mix(in_srgb,var(--flat-accent)_11%,white)]",
+				"dark:bg-[color-mix(in_srgb,var(--flat-accent-ink,var(--flat-accent))_16%,var(--flat-surface,#0a1c3d))]",
 				"shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--flat-accent)_18%,transparent)]",
+				"dark:shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--flat-accent-ink,var(--flat-accent))_22%,transparent)]",
 				size === "lg" ? "size-[52px] rounded-[15px]" : "size-11 rounded-[13px]"
 			)}
 		>
@@ -61,8 +69,11 @@ function FlatAccentChevron() {
 		<span
 			className={cn(
 				"ml-auto flex size-[30px] shrink-0 items-center justify-center rounded-full text-[var(--flat-accent)]",
+				"dark:text-[var(--flat-accent-ink,var(--flat-accent))]",
 				"border border-[color-mix(in_srgb,var(--flat-accent)_16%,transparent)]",
-				"bg-[color-mix(in_srgb,var(--flat-accent)_8%,white)]"
+				"dark:border-[color-mix(in_srgb,var(--flat-accent-ink,var(--flat-accent))_28%,transparent)]",
+				"bg-[color-mix(in_srgb,var(--flat-accent)_8%,white)]",
+				"dark:bg-[color-mix(in_srgb,var(--flat-accent-ink,var(--flat-accent))_16%,var(--flat-surface,#0a1c3d))]"
 			)}
 		>
 			<HugeiconsIcon icon={ArrowRight01Icon} className="size-[15px]" strokeWidth={2} aria-hidden />
@@ -134,7 +145,7 @@ export function FlatAccentChip({
 	children: React.ReactNode
 }) {
 	return (
-		<span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-[color-mix(in_srgb,var(--flat-accent)_6%,#f4f6fa)] px-2.5 py-1 text-[11.5px] leading-none font-normal text-[#3a4256]">
+		<span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-[color-mix(in_srgb,var(--flat-accent)_6%,#f4f6fa)] px-2.5 py-1 text-[11.5px] leading-none font-normal text-[#3a4256] dark:bg-[color-mix(in_srgb,var(--flat-accent-ink,var(--flat-accent))_16%,var(--flat-surface,#0a1c3d))] dark:text-[var(--flat-muted,#a7b4cc)]">
 			<span
 				className={cn(
 					"size-1.5 shrink-0 rounded-full",
@@ -145,7 +156,9 @@ export function FlatAccentChip({
 				)}
 				aria-hidden
 			/>
-			<span className="font-semibold text-[#0f1b33] tabular-nums">{count}</span>
+			<span className="font-semibold text-[#0f1b33] tabular-nums dark:text-[var(--flat-text,#e6ecf7)]">
+				{count}
+			</span>
 			<span className="min-w-0 break-words">{children}</span>
 		</span>
 	)
@@ -196,9 +209,13 @@ export function flatAccentButtonClass(
 		return cn(
 			base,
 			"border border-[color-mix(in_srgb,var(--flat-accent)_18%,transparent)]",
+			"dark:border-[color-mix(in_srgb,var(--flat-accent-ink,var(--flat-accent))_28%,transparent)]",
 			"bg-[color-mix(in_srgb,var(--flat-accent)_8%,white)]",
+			"dark:bg-[color-mix(in_srgb,var(--flat-accent-ink,var(--flat-accent))_16%,var(--flat-surface,#0a1c3d))]",
 			"text-[color-mix(in_srgb,var(--flat-accent)_78%,black)]",
+			"dark:text-[var(--flat-accent-ink,var(--flat-accent))]",
 			"hover:bg-[color-mix(in_srgb,var(--flat-accent)_14%,white)] hover:text-[color-mix(in_srgb,var(--flat-accent)_78%,black)]",
+			"dark:hover:bg-[color-mix(in_srgb,var(--flat-accent-ink,var(--flat-accent))_24%,var(--flat-surface,#0a1c3d))] dark:hover:text-[var(--flat-accent-ink,var(--flat-accent))]",
 			className
 		)
 	}
@@ -211,7 +228,9 @@ export function flatAccentButtonClass(
 	}
 	return cn(
 		base,
-		"text-foreground dark:border-border dark:bg-card dark:hover:bg-muted border border-[#e6eaf2] bg-white hover:bg-[#f7f9fc]",
+		"text-foreground border border-[#e6eaf2] bg-white hover:bg-[#f7f9fc]",
+		"dark:border-[var(--flat-border,#1c3463)] dark:bg-[var(--flat-raised,#0e2550)] dark:text-[var(--flat-text,#e6ecf7)]",
+		"dark:hover:bg-[color-mix(in_srgb,var(--flat-blue,#7aa2ff)_8%,var(--flat-raised,#0e2550))] dark:hover:text-[var(--flat-text,#e6ecf7)]",
 		className
 	)
 }
@@ -253,7 +272,7 @@ export function FlatAccentCta({
 
 export function FlatAccentStatusPill({ children }: { children: React.ReactNode }) {
 	return (
-		<span className="inline-flex items-center gap-1 rounded-full bg-[#e6f7f0] px-2 py-1 text-[10.5px] font-semibold tracking-[0.4px] text-[#006b45] uppercase">
+		<span className="inline-flex items-center gap-1 rounded-full bg-[#e6f7f0] px-2 py-1 text-[10.5px] font-semibold tracking-[0.4px] text-[#006b45] uppercase dark:bg-[color-mix(in_srgb,#4fd1a1_16%,var(--flat-surface,#0a1c3d))] dark:text-[#4fd1a1]">
 			<HugeiconsIcon icon={Tick02Icon} className="size-[11px]" strokeWidth={2.4} aria-hidden />
 			{children}
 		</span>

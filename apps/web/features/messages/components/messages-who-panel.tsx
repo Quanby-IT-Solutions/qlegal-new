@@ -8,20 +8,22 @@ import {
 	LegalDocument01Icon,
 	Shield01Icon,
 } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
 
 import { brand } from "@/core/brand/brand"
 import {
-	surfaceMark,
-	surfaceRail,
-	surfaceSolid,
-	surfaceText,
-	type SurfaceTone,
-} from "@/core/lib/surface-palette"
+	flatCardBodyClass,
+	flatCardClass,
+	FlatCardIcon,
+	FlatCardNumber,
+	flatCardOptionClass,
+	flatCardTitleClass,
+} from "@/core/components/flat-accent-card"
+import type { SurfaceTone } from "@/core/lib/surface-palette"
 import { cn } from "@/core/lib/utils"
 import { useSupportPeersQuery, type DmPeer } from "@/features/messages/api/messages.hooks"
 import { useMessagesContext } from "@/features/messages/context/messages-context"
 import {
+	getPeerSupportTag,
 	isAccountingSupportTag,
 	isLegalSupportTag,
 	isSalesSupportTag,
@@ -77,68 +79,78 @@ const TIPS = [
 	"Select the correct person to message.",
 	"Provide clear details and attach your files if needed.",
 	"You will receive a notification when there is a new message.",
-	`For urgent concerns, you can also contact ${brand.supportEmail}.`,
-]
+] as const
 
 export function MessagesWhoPanel({ onPeerOpened }: { onPeerOpened?: () => void } = {}) {
-	const { startConversationWithPeer } = useMessagesContext()
+	const { startConversationWithPeer, selectedConversation, userId } = useMessagesContext()
 	const supportPeersQuery = useSupportPeersQuery(true)
 	const peers = (supportPeersQuery.data ?? []) as DmPeer[]
+	const activeTag =
+		selectedConversation && userId ? getPeerSupportTag(selectedConversation, userId) : null
 
 	function openPeer(peer: DmPeer) {
 		void startConversationWithPeer(peer.id, peer.existingConversationId)
 		onPeerOpened?.()
 	}
 
+	return <MessagesWhoDirectory peers={peers} activeTag={activeTag} onOpenPeer={openPeer} />
+}
+
+export function MessagesWhoDirectory({
+	peers,
+	activeTag = null,
+	onOpenPeer,
+}: {
+	peers: DmPeer[]
+	activeTag?: string | null
+	onOpenPeer: (peer: DmPeer) => void
+}) {
 	return (
 		<div className="flex flex-col gap-4 p-4">
-			<section className={cn("bg-card rounded-xl border border-l-4 p-4", surfaceRail.navy)}>
-				<div className="mb-3 flex items-center gap-2">
-					<span
-						className={cn("flex size-7 items-center justify-center rounded-md", surfaceMark.navy)}
-					>
-						<HugeiconsIcon icon={InformationCircleIcon} className="size-4" />
-					</span>
-					<h2 className={cn("text-sm font-medium", surfaceText.navy)}>Who can you message?</h2>
+			<section className={cn(flatCardClass, "p-4 sm:px-[22px] sm:py-5")}>
+				<div className="mb-1 flex items-center gap-3">
+					<FlatCardIcon icon={InformationCircleIcon} tone="navy" size="sm" />
+					<h2 className={cn(flatCardTitleClass, "text-base")}>Who can you message?</h2>
 				</div>
-				<div className="flex flex-col gap-2">
-					{DESKS.map((desk, index) => (
+				<div className="mt-2.5 flex flex-col gap-2.5">
+					{DESKS.map(desk => (
 						<DeskCard
 							key={desk.title}
 							desk={desk}
-							tone={index % 2 === 0 ? "navy" : "teal"}
+							tone={activeTag && desk.match(activeTag) ? "teal" : "navy"}
+							selected={Boolean(activeTag && desk.match(activeTag))}
 							peers={peers.filter(peer => desk.match(peer.supportTag))}
-							onOpen={openPeer}
+							onOpen={onOpenPeer}
 						/>
 					))}
 				</div>
 			</section>
 
-			<section className={cn("bg-card rounded-xl border border-l-4 p-4", surfaceRail.teal)}>
-				<div className="mb-3 flex items-center gap-2">
-					<span
-						className={cn("flex size-7 items-center justify-center rounded-md", surfaceMark.teal)}
-					>
-						<HugeiconsIcon icon={Idea01Icon} className="size-4" />
-					</span>
-					<h2 className={cn("text-sm font-medium", surfaceText.navy)}>
-						Tips for a better experience
-					</h2>
+			<section className={cn(flatCardClass, "p-4 sm:px-[22px] sm:py-5")}>
+				<div className="mb-1 flex items-center gap-3">
+					<FlatCardIcon icon={Idea01Icon} tone="teal" size="sm" />
+					<h2 className={cn(flatCardTitleClass, "text-base")}>Tips for a better experience</h2>
 				</div>
-				<ol className="flex flex-col gap-3">
+				<ol className="flex flex-col gap-3.5 pt-1">
 					{TIPS.map((tip, index) => (
-						<li key={tip} className="flex items-start gap-3 text-xs leading-relaxed">
-							<span
-								className={cn(
-									"flex size-5 shrink-0 items-center justify-center rounded-full text-[0.65rem] font-medium",
-									surfaceSolid.navy
-								)}
-							>
-								{index + 1}
-							</span>
-							<span className="text-muted-foreground">{tip}</span>
+						<li key={tip} className="flex items-start gap-3 text-[13.5px] leading-relaxed">
+							<FlatCardNumber value={index + 1} />
+							<span className="text-[var(--flat-text)]">{tip}</span>
 						</li>
 					))}
+					<li className="flex items-start gap-3 text-[13.5px] leading-relaxed">
+						<FlatCardNumber value={4} />
+						<span className="text-[var(--flat-text)]">
+							For urgent concerns, you can also contact{" "}
+							<a
+								href={`mailto:${brand.supportEmail}`}
+								className="font-medium text-[var(--flat-blue)]"
+							>
+								{brand.supportEmail}
+							</a>
+							.
+						</span>
+					</li>
 				</ol>
 			</section>
 		</div>
@@ -149,27 +161,23 @@ function DeskCard({
 	desk,
 	peers,
 	tone,
+	selected,
 	onOpen,
 }: {
 	desk: Desk
 	peers: DmPeer[]
 	tone: SurfaceTone
+	selected: boolean
 	onOpen: (peer: DmPeer) => void
 }) {
 	const single = peers.length === 1 ? peers[0] : null
+	const notaryNote = desk.title === "Notary Admin"
 	const body = (
 		<>
-			<span
-				className={cn(
-					"flex size-8 shrink-0 items-center justify-center rounded-md",
-					surfaceMark[tone]
-				)}
-			>
-				<HugeiconsIcon icon={desk.icon} className="size-4" />
-			</span>
+			<FlatCardIcon icon={desk.icon} tone={tone} size="sm" />
 			<span className="min-w-0 flex-1">
-				<span className={cn("block text-sm font-medium", surfaceText.navy)}>{desk.title}</span>
-				<span className="text-muted-foreground block text-xs leading-relaxed">
+				<span className={cn(flatCardTitleClass, "block text-sm")}>{desk.title}</span>
+				<span className={cn(flatCardBodyClass, "mt-0.5 block text-[12.5px]")}>
 					{desk.description}
 				</span>
 				{peers.length > 1 ? (
@@ -179,7 +187,7 @@ function DeskCard({
 								key={peer.id}
 								type="button"
 								onClick={() => onOpen(peer)}
-								className="text-primary text-left text-xs font-medium hover:underline"
+								className="text-left text-xs font-medium text-[var(--flat-blue)] hover:underline"
 							>
 								Message {peer.name}
 							</button>
@@ -187,21 +195,29 @@ function DeskCard({
 					</span>
 				) : null}
 				{peers.length === 0 ? (
-					<span className="text-muted-foreground mt-1 block text-xs">{desk.emptyLabel}</span>
+					<span
+						className={cn(
+							"mt-2 block text-xs leading-relaxed text-[var(--flat-muted)]",
+							notaryNote && "border-t border-dashed border-[var(--flat-border)] pt-2"
+						)}
+					>
+						{desk.emptyLabel}
+					</span>
 				) : null}
 			</span>
 		</>
 	)
 
 	if (!single) {
-		return <div className="bg-background flex items-start gap-3 rounded-xl border p-3">{body}</div>
+		return <div className={flatCardOptionClass(selected)}>{body}</div>
 	}
 
 	return (
 		<button
 			type="button"
 			onClick={() => onOpen(single)}
-			className="hover:bg-muted/60 bg-background flex w-full items-start gap-3 rounded-xl border p-3 text-left transition-colors"
+			aria-current={selected ? "true" : undefined}
+			className={flatCardOptionClass(selected)}
 		>
 			{body}
 		</button>

@@ -84,6 +84,36 @@ function renderBar(appointments: Appointment[] = []) {
 	)
 }
 
+describe("client transaction cards keep the flat accent shell and the current copy", () => {
+	it("drops the thick rails and keeps the legal copy word for word", () => {
+		renderBar()
+		expect(
+			screen.getByText("Prepaid accounts pay before a notarization is scheduled.")
+		).toBeVisible()
+		expect(screen.getByText(/Only Qredits already/)).toBeVisible()
+		expect(screen.getByText("consumed")).toBeVisible()
+		expect(screen.getByText("Cancellation Policy")).toBeVisible()
+		expect(screen.getAllByText(/platform fee and EDST are non-refundable/i).length).toBeGreaterThan(
+			0
+		)
+		expect(
+			screen.queryByText(/first cancellation you make during a notarization session is free/i)
+		).not.toBeInTheDocument()
+		expect(screen.getByText("Need to cancel or reschedule?")).toBeVisible()
+		expect(screen.getByRole("button", { name: "Learn More" })).toBeVisible()
+		expect(screen.getByRole("heading", { name: "Start a New Notarization" })).toBeVisible()
+		expect(screen.getByRole("heading", { name: "Choose a Notary" })).toBeVisible()
+		expect(
+			screen.getByText("Upload your document and schedule a session with an ENP.")
+		).toBeVisible()
+		expect(
+			screen.getByText("Browse accredited notaries and book with the one you pick.")
+		).toBeVisible()
+		expect(document.body.innerHTML).not.toContain("border-l-4")
+		expect(document.body.innerHTML).toContain("flat-surface")
+	})
+})
+
 describe("the Transactions bar separates filters from actions", () => {
 	it("only the three record filters are tabs", () => {
 		renderBar()

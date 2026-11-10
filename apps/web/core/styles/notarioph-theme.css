@@ -83,6 +83,68 @@
 	--sidebar-accent: color-mix(in srgb, var(--brand-gold) 14%, #0e2550);
 }
 
+/*
+ * Light defaults so a flat card still resolves outside a portal shell.
+ * Shells below replace these for dark mode and for Quanby Legal.
+ */
+:root {
+	--flat-surface: #ffffff;
+	--flat-raised: #ffffff;
+	--flat-border: #e6eaf2;
+	--flat-border-soft: #eef1f6;
+	--flat-title: #0b2a68;
+	--flat-text: #0f1b33;
+	--flat-muted: #5d6577;
+	--flat-navy: #0b2a68;
+	--flat-red: #d71920;
+	--flat-blue: #2f6bff;
+	--flat-navy-ink: #0b2a68;
+	--flat-red-ink: color-mix(in srgb, #d71920 98%, black);
+	--flat-blue-ink: color-mix(in srgb, #2f6bff 92%, black);
+	--flat-btn: #2f6bff;
+	--flat-shadow: 0 1px 2px rgba(15, 27, 51, 0.04);
+	--flat-tint: 11%;
+	--flat-ring: 28%;
+}
+
+/*
+ * Client dark canvas for the approved v2 flat cards (QUA-511).
+ * Page #040E22, cards #0A1C3D, raised controls #0E2550.
+ * ENP keeps the pair above so its shell does not move.
+ */
+.client-notarioph {
+	--background: #040e22;
+	--card: #0a1c3d;
+	--color-card: #0a1c3d;
+	--popover: #0a1c3d;
+	--flat-surface: #0a1c3d;
+	--flat-raised: #0e2550;
+}
+
+.enp-notarioph {
+	--flat-surface: #0e2550;
+	--flat-raised: #0e2550;
+}
+
+.client-notarioph,
+.enp-notarioph {
+	--flat-border: #1c3463;
+	--flat-border-soft: #17305c;
+	--flat-title: #f1f5fc;
+	--flat-text: #e6ecf7;
+	--flat-muted: #a7b4cc;
+	--flat-navy: #8fb0ff;
+	--flat-red: #ff7a7f;
+	--flat-blue: #7aa2ff;
+	--flat-navy-ink: #8fb0ff;
+	--flat-red-ink: #ff7a7f;
+	--flat-blue-ink: #7aa2ff;
+	--flat-btn: #2f63e8;
+	--flat-shadow: none;
+	--flat-tint: 16%;
+	--flat-ring: 45%;
+}
+
 html.light .landing-brand,
 html.light .enp-notarioph,
 html.light .client-notarioph {
@@ -133,6 +195,33 @@ html.light .client-notarioph {
 	color-scheme: light;
 }
 
+/* Card canvas. White cards sit on this, matching the approved page wash. */
+html.light .client-notarioph {
+	--background: #f5f7fb;
+}
+
+html.light .client-notarioph,
+html.light .enp-notarioph {
+	--flat-surface: #ffffff;
+	--flat-raised: #ffffff;
+	--flat-border: #e6eaf2;
+	--flat-border-soft: #eef1f6;
+	--flat-title: var(--brand-navy, #0b2a68);
+	--flat-text: #0f1b33;
+	--flat-muted: #5d6577;
+	--flat-navy: var(--brand-navy, #0b2a68);
+	--flat-red: var(--brand-red, #d71920);
+	--flat-blue: var(--brand-royal, #2f6bff);
+	/* Glyphs on an 11% wash. Buttons stay --brand-royal (#2F6BFF). */
+	--flat-navy-ink: var(--brand-navy, #0b2a68);
+	--flat-red-ink: color-mix(in srgb, var(--brand-red, #d71920) 98%, black);
+	--flat-blue-ink: color-mix(in srgb, var(--brand-royal, #2f6bff) 92%, black);
+	--flat-btn: var(--brand-royal, #2f6bff);
+	--flat-shadow: 0 1px 2px rgba(15, 27, 51, 0.04);
+	--flat-tint: 11%;
+	--flat-ring: 28%;
+}
+
 /*
  * FirmThemeApplier sets tokens on `html`. NotarioPH shells redefine --primary /
  * --color-primary / --brand-royal on themselves, which would hide firm colors.
@@ -159,4 +248,24 @@ html.firm-themed.light .client-notarioph {
 	--accent-foreground: inherit;
 	--color-accent: inherit;
 	--color-accent-foreground: inherit;
+	--flat-btn: color-mix(in srgb, var(--brand-royal) 86%, black);
+	--flat-blue: color-mix(in srgb, var(--brand-royal) 72%, white);
+	--flat-blue-ink: var(--flat-blue);
+	--flat-navy: color-mix(in srgb, var(--brand-navy) 45%, white);
+	--flat-navy-ink: var(--flat-navy);
+	--flat-red: color-mix(in srgb, var(--brand-red) 70%, white);
+	--flat-red-ink: var(--flat-red);
+}
+
+html.firm-themed.light .client-notarioph,
+html.firm-themed.light .enp-notarioph,
+html.light.firm-themed .client-notarioph,
+html.light.firm-themed .enp-notarioph {
+	--flat-btn: var(--brand-royal);
+	--flat-blue: var(--brand-royal);
+	--flat-blue-ink: color-mix(in srgb, var(--brand-royal) 92%, black);
+	--flat-navy: var(--brand-navy);
+	--flat-navy-ink: var(--brand-navy);
+	--flat-red: var(--brand-red);
+	--flat-red-ink: color-mix(in srgb, var(--brand-red) 98%, black);
 }
