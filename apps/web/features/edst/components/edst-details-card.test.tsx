@@ -24,6 +24,19 @@ vi.mock("@/features/edst/api/edst.hooks", () => ({
 	}),
 }))
 
+vi.mock("@/features/appointments/components/meeting/document-preview-with-kyc-dialog", () => ({
+	DocumentPreviewWithKycPanel: ({ displayName }: { displayName: string }) => (
+		<div data-testid="edst-document-preview">{displayName}</div>
+	),
+	DocumentPreviewWithKycDialog: ({
+		open,
+		displayName,
+	}: {
+		open: boolean
+		displayName: string
+	}) => (open ? <div role="dialog">{displayName}</div> : null),
+}))
+
 const savedDocument: AppointmentEdstDocument = {
 	fileObjectId: "file-1",
 	displayName: "Affidavit of Loss",
@@ -105,5 +118,22 @@ describe("EdstDetailsCard", () => {
 		expect(screen.getByLabelText("eDST transaction no.")).toBeEnabled()
 		expect(screen.getByRole("button", { name: "Update eDST details" })).toBeEnabled()
 		expect(screen.getByRole("button", { name: "Collapse" })).toBeEnabled()
+	})
+
+	it("explains that multiple stamps on one document share a single BIR receipt", async () => {
+		const user = userEvent.setup()
+		queryState.data = {
+			editable: true,
+			documents: [{ ...savedDocument, edstCount: 3, transactionNo: null, paidAt: null }],
+		}
+		render(<EdstDetailsCard source="documentReviewRequest" id="review-1" />)
+
+		expect(screen.getByText(/3 stamps on this document share one BIR receipt/i)).toBeVisible()
+		expect(screen.getByText(/Total for all 3 stamps/i)).toBeVisible()
+		expect(screen.getByText(/one BIR eDST receipt per stamped document/i)).toBeVisible()
+		expect(screen.getByRole("button", { name: "Open full preview" })).toBeEnabled()
+
+		await user.click(screen.getByRole("button", { name: "Open full preview" }))
+		expect(screen.getByRole("dialog")).toHaveTextContent("Affidavit of Loss")
 	})
 })

@@ -40,6 +40,11 @@ interface SessionLivenessStatus {
 interface LobbyHypervergeLivenessCheckProps {
 	appointmentId: string
 	guestInviteToken?: string | null
+	/**
+	 * Logged-in invitees from Transactions have no `?guest=` token. Still treat them as
+	 * session guests for copy (backend uses appointment-scoped liveness via invite row).
+	 */
+	asGuestInvitee?: boolean
 	returnShell?: "site" | "admin"
 	returnPath?: string
 	/** When true, parent enables "Enter encrypted meeting". */
@@ -139,6 +144,7 @@ function LivenessDecisionFlags({
 export function LobbyHypervergeLivenessCheck({
 	appointmentId,
 	guestInviteToken,
+	asGuestInvitee = false,
 	returnShell = "site",
 	returnPath,
 	onVerifiedChange,
@@ -149,7 +155,7 @@ export function LobbyHypervergeLivenessCheck({
 	description,
 	verifiedMessage,
 }: LobbyHypervergeLivenessCheckProps) {
-	const isGuest = Boolean(guestInviteToken?.trim())
+	const isGuest = Boolean(guestInviteToken?.trim()) || asGuestInvitee
 	const resolvedTitle = title ?? (isGuest ? "Session liveness" : "Today's liveness")
 	const resolvedCompactDescription =
 		compactDescription ??

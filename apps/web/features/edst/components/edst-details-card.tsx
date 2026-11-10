@@ -21,7 +21,10 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { isFutureManilaDateTime, manilaTodayKey } from "@/core/lib/manila-date-bounds"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
-import { DocumentPreviewWithKycPanel } from "@/features/appointments/components/meeting/document-preview-with-kyc-dialog"
+import {
+	DocumentPreviewWithKycDialog,
+	DocumentPreviewWithKycPanel,
+} from "@/features/appointments/components/meeting/document-preview-with-kyc-dialog"
 import {
 	useEdstDocumentsQuery,
 	useUpdateEdstDocumentMutation,
@@ -89,6 +92,8 @@ function EdstReceiptForm({
 		amountPhp > 0 &&
 		atcDisplay !== "—"
 	const idPrefix = `edst-${doc.fileObjectId}`
+	const [fullPreviewOpen, setFullPreviewOpen] = React.useState(false)
+	const multiStamp = doc.edstCount > 1
 
 	async function copyEntryNumber() {
 		if (!entryNumber) return
@@ -136,113 +141,139 @@ function EdstReceiptForm({
 				<Badge variant={saved ? "default" : "outline"}>{saved ? "Saved" : "Needs details"}</Badge>
 			</div>
 
-			{/* Document beside eDST fields so ENPs can verify contents while entering BIR receipt details. */}
-			<div className="grid gap-4 lg:grid-cols-2 lg:items-start">
-				<div className="overflow-hidden rounded-lg border">
+			{multiStamp ? (
+				<p className="text-muted-foreground text-xs">
+					{doc.edstCount} stamps on this document share one BIR receipt. Amount paid is the total for
+					all stamps — enter the receipt once, not per stamp.
+				</p>
+			) : null}
+
+			{/* Full-width preview (FitH) so the PDF is readable; form sits below, not in a cramped half-column. */}
+			<div className="space-y-2">
+				<div className="flex flex-wrap items-center justify-between gap-2">
+					<p className="text-muted-foreground text-xs">Document preview</p>
+					<Button type="button" variant="outline" size="sm" onClick={() => setFullPreviewOpen(true)}>
+						Open full preview
+					</Button>
+				</div>
+				<div className="h-[min(70vh,42rem)] overflow-hidden rounded-lg border">
 					<DocumentPreviewWithKycPanel
 						fileObjectId={doc.fileObjectId}
 						displayName={label}
-						className="min-h-[28rem]"
+						viewerHash="#view=FitH"
+						className="h-full min-h-[min(70vh,42rem)]"
 					/>
 				</div>
-
-				<div className="space-y-4">
-					<div className="space-y-2">
-						<Label htmlFor={`${idPrefix}-entry`}>Entry no.</Label>
-						<div className="flex gap-2">
-							<Input
-								id={`${idPrefix}-entry`}
-								readOnly
-								value={entryNumber || "—"}
-								className="font-mono"
-							/>
-							<Button
-								type="button"
-								variant="outline"
-								size="icon"
-								aria-label="Copy entry number"
-								disabled={!entryNumber}
-								onClick={() => void copyEntryNumber()}
-							>
-								<HugeiconsIcon icon={Copy01Icon} className="size-4" />
-							</Button>
-						</div>
-						<p className="text-muted-foreground text-xs">
-							{doc.entryNumberLocked
-								? editable
-									? "Locked for this document. Saving again keeps this entry number."
-									: "Locked for this document."
-								: editable
-									? "Next entry in your notarial book. Locks when you save eDST details."
-									: "Next entry in your notarial book."}
-						</p>
-					</div>
-
-					<div className="grid gap-4 sm:grid-cols-2">
-						<div className="space-y-2">
-							<Label htmlFor={`${idPrefix}-amount`}>Amount paid (PHP)</Label>
-							<Input id={`${idPrefix}-amount`} readOnly value={amountDisplay} />
-						</div>
-						<div className="space-y-2">
-							<Label htmlFor={`${idPrefix}-atc`}>ATC code</Label>
-							<Input id={`${idPrefix}-atc`} readOnly value={atcDisplay} />
-						</div>
-						<div className="space-y-2 sm:col-span-2">
-							<Label htmlFor={`${idPrefix}-txn`}>eDST transaction no.</Label>
-							<Input
-								id={`${idPrefix}-txn`}
-								placeholder="25-0000184-0000417"
-								value={transactionNo}
-								onChange={e => setTransactionNo(e.target.value)}
-								maxLength={64}
-								disabled={!editable}
-							/>
-						</div>
-						<div className="sm:col-span-2">
-							<DateTimePicker
-								id={`${idPrefix}-paid-at`}
-								date={paidAt.date}
-								time={paidAt.time}
-								onChange={setPaidAt}
-								maxDate={manilaTodayKey()}
-								dateLabel="BIR payment date"
-								timeLabel="Payment time (PHT)"
-								disabled={!editable}
-							/>
-							{editable && paidAtInFuture ? (
-								<p className="text-destructive mt-1.5 text-sm" role="alert">
-									The payment date and time can&apos;t be in the future.
-								</p>
-							) : null}
-						</div>
-					</div>
-
-					<div className="bg-muted/40 grid gap-1 rounded-md border border-dashed p-3 font-mono text-xs">
-						<p className="font-semibold tracking-wide">{EDST_HEADER}</p>
-						<p>{amountPhp !== null && amountPhp > 0 ? formatPhp(amountPhp) : "—"}</p>
-						<p>{transactionNo.trim() || "—"}</p>
-						<p>{formatCertificatePaidAt(paidAt.date, paidAt.time)}</p>
-						<p>{atcDisplay}</p>
-						<p>{doc.documentType || label}</p>
-					</div>
-
-					{editable ? (
-						<div className="flex justify-end">
-							<Button
-								type="button"
-								onClick={() => void save()}
-								disabled={!canSave || updateMut.isPending}
-							>
-								{updateMut.isPending
-									? "Saving..."
-									: saved
-										? "Update eDST details"
-										: "Save eDST details"}
-							</Button>
-						</div>
-					) : null}
-				</div>
 			</div>
+
+			<div className="mx-auto w-full max-w-xl space-y-4">
+				<div className="space-y-2">
+					<Label htmlFor={`${idPrefix}-entry`}>Entry no.</Label>
+					<div className="flex gap-2">
+						<Input
+							id={`${idPrefix}-entry`}
+							readOnly
+							value={entryNumber || "—"}
+							className="font-mono"
+						/>
+						<Button
+							type="button"
+							variant="outline"
+							size="icon"
+							aria-label="Copy entry number"
+							disabled={!entryNumber}
+							onClick={() => void copyEntryNumber()}
+						>
+							<HugeiconsIcon icon={Copy01Icon} className="size-4" />
+						</Button>
+					</div>
+					<p className="text-muted-foreground text-xs">
+						{doc.entryNumberLocked
+							? editable
+								? "Locked for this document. Saving again keeps this entry number."
+								: "Locked for this document."
+							: editable
+								? "Next entry in your notarial book. Locks when you save eDST details."
+								: "Next entry in your notarial book."}
+					</p>
+				</div>
+
+				<div className="grid gap-4 sm:grid-cols-2">
+					<div className="space-y-2">
+						<Label htmlFor={`${idPrefix}-amount`}>Amount paid (PHP)</Label>
+						<Input id={`${idPrefix}-amount`} readOnly value={amountDisplay} />
+						{multiStamp ? (
+							<p className="text-muted-foreground text-xs">Total for all {doc.edstCount} stamps.</p>
+						) : null}
+					</div>
+					<div className="space-y-2">
+						<Label htmlFor={`${idPrefix}-atc`}>ATC code</Label>
+						<Input id={`${idPrefix}-atc`} readOnly value={atcDisplay} />
+					</div>
+					<div className="space-y-2 sm:col-span-2">
+						<Label htmlFor={`${idPrefix}-txn`}>eDST transaction no.</Label>
+						<Input
+							id={`${idPrefix}-txn`}
+							placeholder="25-0000184-0000417"
+							value={transactionNo}
+							onChange={e => setTransactionNo(e.target.value)}
+							maxLength={64}
+							disabled={!editable}
+						/>
+					</div>
+					<div className="sm:col-span-2">
+						<DateTimePicker
+							id={`${idPrefix}-paid-at`}
+							date={paidAt.date}
+							time={paidAt.time}
+							onChange={setPaidAt}
+							maxDate={manilaTodayKey()}
+							dateLabel="BIR payment date"
+							timeLabel="Payment time (PHT)"
+							disabled={!editable}
+						/>
+						{editable && paidAtInFuture ? (
+							<p className="text-destructive mt-1.5 text-sm" role="alert">
+								The payment date and time can&apos;t be in the future.
+							</p>
+						) : null}
+					</div>
+				</div>
+
+				<div className="bg-muted/40 grid gap-1 rounded-md border border-dashed p-3 font-mono text-xs">
+					<p className="font-semibold tracking-wide">{EDST_HEADER}</p>
+					<p>{amountPhp !== null && amountPhp > 0 ? formatPhp(amountPhp) : "—"}</p>
+					<p>{transactionNo.trim() || "—"}</p>
+					<p>{formatCertificatePaidAt(paidAt.date, paidAt.time)}</p>
+					<p>{atcDisplay}</p>
+					<p>{doc.documentType || label}</p>
+				</div>
+
+				{editable ? (
+					<div className="flex justify-end">
+						<Button
+							type="button"
+							onClick={() => void save()}
+							disabled={!canSave || updateMut.isPending}
+						>
+							{updateMut.isPending
+								? "Saving..."
+								: saved
+									? "Update eDST details"
+									: "Save eDST details"}
+						</Button>
+					</div>
+				) : null}
+			</div>
+
+			<DocumentPreviewWithKycDialog
+				open={fullPreviewOpen}
+				onOpenChange={setFullPreviewOpen}
+				fileObjectId={doc.fileObjectId}
+				displayName={label}
+				description="Review the stamped document while entering BIR eDST receipt details."
+				viewerHash="#view=FitH"
+			/>
 		</div>
 	)
 }
@@ -341,7 +372,7 @@ export function EdstDetailsCard({
 					<CardTitle>eDST details</CardTitle>
 					<CardDescription>
 						{editable
-							? "Enter the BIR eDST receipt for each stamped document before signing. These print in the eDST PAID box of the notarial certificate."
+							? "Enter one BIR eDST receipt per stamped document before signing (multiple stamps on the same file share that receipt). These print in the eDST PAID box of the notarial certificate."
 							: "BIR eDST receipt details printed on the notarial certificate."}
 						{editable && missing > 0
 							? ` ${missing} document${missing === 1 ? "" : "s"} still need${missing === 1 ? "s" : ""} details.`
