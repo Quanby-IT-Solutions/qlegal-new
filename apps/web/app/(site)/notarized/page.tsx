@@ -1,3 +1,4 @@
+import { Suspense } from "react"
 import type { Metadata } from "next"
 
 import { PageHeader } from "@/core/components/page-header"
@@ -14,7 +15,11 @@ export default function SignedPage() {
 				title="Notarized"
 				description="View and download your notarized documents, or request a certified true copy from your notary."
 			/>
-			<SignedContent />
+			<Suspense
+				fallback={<p className="text-muted-foreground text-sm">Loading notarized documents…</p>}
+			>
+				<SignedContent />
+			</Suspense>
 		</div>
 	)
 }
