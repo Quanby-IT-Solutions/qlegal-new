@@ -2,7 +2,7 @@
 
 import * as React from "react"
 
-import type { Appointment } from "@repo/contracts"
+import { ENP_RESCHEDULE_POLICY, type Appointment } from "@repo/contracts"
 
 import {
 	Dialog,
@@ -47,7 +47,8 @@ export function RenRescheduleDialog({
 					<DialogTitle>Reschedule meeting</DialogTitle>
 					<DialogDescription className="[overflow-wrap:anywhere] break-words">
 						Update signer meeting times
-						{editableAppointment?.title ? ` for ${editableAppointment.title}` : ""}.
+						{editableAppointment?.title ? ` for ${editableAppointment.title}` : ""}.{" "}
+						{ENP_RESCHEDULE_POLICY}
 					</DialogDescription>
 				</DialogHeader>
 

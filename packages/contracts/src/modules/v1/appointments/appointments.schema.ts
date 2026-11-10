@@ -886,6 +886,20 @@ export const RescheduleConsultationSchema = AppointmentIdSchema.extend({
 	scheduledAt: z.string().datetime({ offset: true }),
 })
 
+/** Client picks a new schedule. After payment, checkout of PHP 50 confirms it. */
+export const ClientRescheduleSchema = AppointmentIdSchema.extend({
+	scheduledAt: z.string().datetime({ offset: true }),
+})
+
+export const ClientRescheduleResultSchema = z.object({
+	applied: z.boolean(),
+	paymentRequired: z.boolean(),
+	amountPhp: z.number().int(),
+	paymentIntentId: z.string().nullable(),
+	checkoutUrl: z.string().nullable(),
+	message: z.string(),
+})
+
 export const FEE_REMARKS_REQUIRED_MESSAGE = "Enter remarks when the fee is ₱0."
 
 export const FEE_REMARKS_MAX_LENGTH = 500
@@ -1546,6 +1560,8 @@ export type UpdateAppointmentStatus = z.infer<typeof UpdateAppointmentStatusSche
 export type RescheduleIenSignerSlots = z.infer<typeof RescheduleIenSignerSlotsSchema>
 export type RescheduleRenSignerSlots = z.infer<typeof RescheduleRenSignerSlotsSchema>
 export type RescheduleConsultation = z.infer<typeof RescheduleConsultationSchema>
+export type ClientReschedule = z.infer<typeof ClientRescheduleSchema>
+export type ClientRescheduleResult = z.infer<typeof ClientRescheduleResultSchema>
 export type BookingQuoteLineItem = z.infer<typeof BookingQuoteLineItemSchema>
 export type SendBookingQuote = z.infer<typeof SendBookingQuoteSchema>
 export type DeclineBookingQuote = z.infer<typeof DeclineBookingQuoteSchema>
