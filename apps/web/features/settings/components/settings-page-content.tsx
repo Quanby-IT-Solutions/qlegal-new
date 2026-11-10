@@ -3,7 +3,7 @@
 import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
-import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import { usePathname, useSearchParams } from "next/navigation"
 import {
 	ArrowRight01Icon,
 	HelpCircleFreeIcons,
@@ -80,6 +80,7 @@ import {
 	type DocumentUploadAlertMode,
 	type NotificationPreferences,
 } from "@/features/settings/lib/notification-preferences"
+import { settingsSectionFromParam } from "@/features/settings/lib/settings-section"
 import { env } from "@/env"
 
 type SettingsSection =
@@ -90,13 +91,7 @@ type SettingsSection =
 	| "practice"
 	| "support"
 
-type SettingsAccountField =
-	| "firstName"
-	| "lastName"
-	| "phone"
-	| "organization"
-	| "position"
-	| "namePrefix"
+type SettingsAccountField = "firstName" | "lastName" | "phone" | "namePrefix"
 
 type SettingsAccountErrors = Partial<Record<SettingsAccountField, string>>
 
@@ -112,9 +107,7 @@ const ACCOUNT_FIELD_IDS: Record<SettingsAccountField, string> = {
 	firstName: "settings-first-name",
 	lastName: "settings-last-name",
 	phone: "settings-phone",
-	organization: "settings-organization",
-	position: "settings-position",
-	namePrefix: "settings-p refix",
+	namePrefix: "settings-prefix",
 }
 
 function getAccountFieldErrorId(field: SettingsAccountField) {
@@ -154,6 +147,7 @@ function validateAccountForm({
 function roleLabel(
 	profile: Pick<UserProfile, "role" | "accountRoleBadge" | "hasEnpProfile">
 ): string {
+	if (profile.role === "client") return "Client"
 	if (
 		profile.role === "admin" ||
 		profile.role === "super_admin" ||
@@ -180,22 +174,21 @@ function roleLabel(
 }
 
 function SettingsNavLink({
-	section,
 	label,
 	icon,
 	active,
-	onSelect,
+	href,
 }: {
-	section: SettingsSection
 	label: string
 	icon: typeof UserCircleFreeIcons
 	active: boolean
-	onSelect: (section: SettingsSection) => void
+	href: Route
 }) {
 	return (
-		<button
-			type="button"
-			onClick={() => onSelect(section)}
+		<Link
+			href={href}
+			scroll={false}
+			aria-current={active ? "page" : undefined}
 			className={cn(
 				"flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-lg px-3 py-2 text-left text-sm transition-colors lg:w-full",
 				active
@@ -205,7 +198,7 @@ function SettingsNavLink({
 		>
 			<HugeiconsIcon icon={icon} className="size-4 shrink-0" strokeWidth={2} />
 			{label}
-		</button>
+		</Link>
 	)
 }
 
@@ -234,7 +227,6 @@ function PreferenceRow({
 }
 
 export function SettingsPageContent() {
-	const router = useRouter()
 	const pathname = usePathname()
 	const searchParams = useSearchParams()
 	const profileQuery = useAuthProfileMeQuery()
@@ -260,17 +252,15 @@ export function SettingsPageContent() {
 		]
 	}, [isEnp])
 
-	const initialSection = (searchParams.get("section") as SettingsSection | null) ?? "account"
-	const [activeSection, setActiveSection] = React.useState<SettingsSection>(
-		sections.some(s => s.id === initialSection) ? initialSection : "account"
-	)
+	const activeSection = settingsSectionFromParam(
+		searchParams.get("section"),
+		sections.map(section => section.id)
+	) as SettingsSection
 
 	const [firstName, setFirstName] = React.useState("")
 	const [middleName, setMiddleName] = React.useState("")
 	const [lastName, setLastName] = React.useState("")
 	const [phone, setPhone] = React.useState("")
-	const [organization, setOrganization] = React.useState("")
-	const [position, setPosition] = React.useState("")
 	const [namePrefix, setNamePrefix] = React.useState("")
 	const [currentPassword, setCurrentPassword] = React.useState("")
 	const [newPassword, setNewPassword] = React.useState("")
@@ -305,17 +295,8 @@ export function SettingsPageContent() {
 		setMiddleName(profile.middleName?.trim() ?? "")
 		setLastName(profile.lastName?.trim() ?? "")
 		setPhone(sanitizePhoneInput(profile.phone ?? ""))
-		setOrganization(profile.organization ?? "")
-		setPosition(profile.position ?? "")
 		setNamePrefix(profile.namePrefix ?? "")
 	}, [profile])
-
-	React.useEffect(() => {
-		const nextSection = sections.some(section => section.id === initialSection)
-			? initialSection
-			: "account"
-		setActiveSection(current => (current === nextSection ? current : nextSection))
-	}, [initialSection, sections])
 
 	const hasCredentialAccount =
 		linkedAccountsQuery.data?.some(
@@ -388,11 +369,10 @@ export function SettingsPageContent() {
 		}
 	}
 
-	function handleSectionChange(section: SettingsSection) {
-		setActiveSection(section)
+	function sectionHref(section: SettingsSection): Route {
 		const params = new URLSearchParams(searchParams.toString())
 		params.set("section", section)
-		router.replace(`${pathname}?${params.toString()}`, { scroll: false })
+		return `${pathname}?${params.toString()}` as Route
 	}
 
 	async function handleSaveAccount() {
@@ -415,12 +395,6 @@ export function SettingsPageContent() {
 				middleName: middleName.trim(),
 				lastName: lastName.trim(),
 				phone: phone.trim(),
-				...(profile?.role === "client"
-					? {
-							organization: organization.trim(),
-							position: position.trim(),
-						}
-					: {}),
 				...(profile?.role === "enp" ? { namePrefix: namePrefix.trim() } : {}),
 			})
 			setAccountErrors({})
@@ -479,11 +453,10 @@ export function SettingsPageContent() {
 					{sections.map(section => (
 						<SettingsNavLink
 							key={section.id}
-							section={section.id}
 							label={section.label}
 							icon={section.icon}
 							active={activeSection === section.id}
-							onSelect={handleSectionChange}
+							href={sectionHref(section.id)}
 						/>
 					))}
 				</div>
@@ -611,34 +584,6 @@ export function SettingsPageContent() {
 									<Label>Account type</Label>
 									<Input value={roleLabel(profile)} readOnly className="bg-muted/50" />
 								</div>
-								{profile.role === "client" ? (
-									<>
-										<div className="space-y-2">
-											<Label htmlFor="settings-organization">Organization</Label>
-											<Input
-												id="settings-organization"
-												value={organization}
-												onChange={e => {
-													setOrganization(e.target.value)
-													clearAccountError("organization")
-												}}
-												placeholder="Company or institution"
-											/>
-										</div>
-										<div className="space-y-2">
-											<Label htmlFor="settings-position">Position</Label>
-											<Input
-												id="settings-position"
-												value={position}
-												onChange={e => {
-													setPosition(e.target.value)
-													clearAccountError("position")
-												}}
-												placeholder="Your role or title"
-											/>
-										</div>
-									</>
-								) : null}
 								{profile.role === "enp" ? (
 									<div className="space-y-2 sm:col-span-2">
 										<Label htmlFor="settings-prefix">Name prefix</Label>
@@ -979,7 +924,11 @@ export function SettingsPageContent() {
 							/>
 							<PreferenceRow
 								label="Document updates"
-								description="In-app toast, desktop notification (bottom-right), and bell alerts when a client uploads documents."
+								description={
+									isEnp
+										? "In-app toast, desktop notification, and bell alerts when a client uploads documents."
+										: "In-app toast and bell alerts when a document you uploaded is updated."
+								}
 								checked={notificationPrefs.documentUpdates}
 								onCheckedChange={checked => updateNotificationPref("documentUpdates", checked)}
 							/>
