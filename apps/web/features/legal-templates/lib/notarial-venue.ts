@@ -26,7 +26,7 @@ export function withCountry(place: string): string {
 
 /**
  * Where a deed says it "is made and executed":
- * REN — "at NotarioPH by Qlegal, an accredited Electronic Notarial Facility"
+ * REN — "at Notario.PH by Qlegal, an accredited Electronic Notarial Facility"
  * IEN — "in Legazpi City, Philippines"
  */
 export function executionVenue(type: NotarizationType, place: string): string {
@@ -35,8 +35,8 @@ export function executionVenue(type: NotarizationType, place: string): string {
 
 /**
  * Where the deed says it was signed, after "at":
- * REN — "NotarioPH by Qlegal, an accredited Electronic Notarial Facility"
- * IEN — "Legazpi City, Philippines, through NotarioPH by Qlegal, an Electronic Notarial Facility"
+ * REN — "Notario.PH by Qlegal, an accredited Electronic Notarial Facility"
+ * IEN — "Legazpi City, Philippines, through Notario.PH by Qlegal, an Electronic Notarial Facility"
  */
 export function notarialVenue(type: NotarizationType, place: string): string {
 	return type === "ren" ? `${ENF_NAME}, ${ENF_DESCRIPTION}` : `${withCountry(place)}, ${ENF_SUFFIX}`
