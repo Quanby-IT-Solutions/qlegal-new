@@ -128,29 +128,29 @@ describe("effectiveAppRole", () => {
 		expect(effectiveAppRole(platformRole, createEnp(), createClient())).toBe(expected)
 	})
 
-	it("returns enp only when the commission certificate is approved", () => {
+	it("returns enp when the commission certificate is approved", () => {
 		expect(effectiveAppRole("none", createEnp(), createClient())).toBe("enp")
 		expect(effectiveAppRole("none", createEnp(), undefined)).toBe("enp")
 	})
 
-	it("keeps course-only applicants out of the ENP API role", () => {
+	it("returns enp for course-completed lawyers before commission approval", () => {
 		expect(
 			effectiveAppRole(
 				"none",
 				createEnp({ certificateStatus: "none", commissionCertificateStatus: "none" }),
 				createClient()
 			)
-		).toBe("client")
+		).toBe("enp")
 	})
 
-	it("keeps course-certified profiles without an approved commission certificate as client", () => {
+	it("returns enp for course-certified profiles without an approved commission certificate", () => {
 		expect(
 			effectiveAppRole(
 				"none",
 				createEnp({ certificateStatus: "certified", commissionCertificateStatus: "none" }),
 				createClient()
 			)
-		).toBe("client")
+		).toBe("enp")
 	})
 
 	it("keeps client when enp profile exists but onboarding is incomplete", () => {
@@ -181,7 +181,7 @@ describe("effectiveAppRole", () => {
 		expect(effectiveAppRole("none", incompleteEnp(), undefined)).toBe("client")
 	})
 
-	it("does not grant ENP role from LMS course completion without certificate approval", () => {
+	it("grants ENP role from LMS course completion without commission certificate approval", () => {
 		process.env.LMS_INTEGRATION_BASE_URL = "https://lms.example"
 		expect(
 			effectiveAppRole(
@@ -193,7 +193,7 @@ describe("effectiveAppRole", () => {
 				}),
 				undefined
 			)
-		).toBe("client")
+		).toBe("enp")
 	})
 })
 
@@ -226,6 +226,16 @@ describe("qlegalRoleFromProfiles", () => {
 
 	it("maps completed ENP onboarding to enp", () => {
 		expect(qlegalRoleFromProfiles("none", createEnp(), createClient())).toBe("enp")
+	})
+
+	it("maps course-completed lawyers to enp before commission approval", () => {
+		expect(
+			qlegalRoleFromProfiles(
+				"none",
+				createEnp({ commissionCertificateStatus: "none" }),
+				createClient()
+			)
+		).toBe("enp")
 	})
 
 	it("maps client profile to client when ENP onboarding is incomplete", () => {

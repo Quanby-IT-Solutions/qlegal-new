@@ -1882,8 +1882,17 @@ export class QuicksignService {
 				ownerEmail: enpEmail,
 			})
 			const enpEmailNorm = enpEmail.toLowerCase()
+			const details = await this.dc.getProjectDetails({
+				token,
+				projectUuid,
+				bypassCache: true,
+			})
+			const existingByEmail = new Map(
+				(details?.signers ?? []).map(s => [s.email.trim().toLowerCase(), s])
+			)
 			for (const party of signers.filter(s => s.email.trim().toLowerCase() !== enpEmailNorm)) {
-				await this.dc.addSigner({
+				const emailNorm = party.email.trim().toLowerCase()
+				await this.dc.ensureGuestParticipantRole({
 					token,
 					projectUuid,
 					email: party.email,
@@ -1892,6 +1901,7 @@ export class QuicksignService {
 					sequence: 1,
 					signerType: "GUEST",
 					signerRole: "Viewer",
+					existing: existingByEmail.get(emailNorm) ?? null,
 					allowMock: false,
 				})
 			}
@@ -2836,8 +2846,19 @@ export class QuicksignService {
 				projectUuid,
 				ownerEmail: enp.email,
 			})
+			// Stamp enrollment may re-add parties as Signers. Bare addSigner Viewer is a 409
+			// no-op in that case — replace via ensureGuestParticipantRole (meeting path).
+			const details = await this.dc.getProjectDetails({
+				token,
+				projectUuid,
+				bypassCache: true,
+			})
+			const existingByEmail = new Map(
+				(details?.signers ?? []).map(s => [s.email.trim().toLowerCase(), s])
+			)
 			for (const signer of guestSigners) {
-				await this.dc.addSigner({
+				const emailNorm = signer.email.trim().toLowerCase()
+				await this.dc.ensureGuestParticipantRole({
 					token,
 					projectUuid,
 					email: signer.email,
@@ -2846,6 +2867,7 @@ export class QuicksignService {
 					sequence: 1,
 					signerType: "GUEST",
 					signerRole: "Viewer",
+					existing: existingByEmail.get(emailNorm) ?? null,
 					allowMock: false,
 				})
 			}
@@ -2893,6 +2915,12 @@ export class QuicksignService {
 		}
 		if (!row.doconchainProjectUuid?.trim()) {
 			throwQuicksign("INVALID_STATE", "E-sign project is not ready yet")
+		}
+		if (!row.documentPassword?.trim()) {
+			throwQuicksign(
+				"INVALID_STATE",
+				"Document open-password is missing for this DocOnChain project. Recreate the e-sign project before confirming plot so the sealed PDF is password-protected."
+			)
 		}
 		if (row.plotCompletedAt) {
 			return { ok: true as const, plotCompletedAt: row.plotCompletedAt.toISOString() }

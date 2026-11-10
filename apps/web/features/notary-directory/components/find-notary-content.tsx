@@ -132,7 +132,6 @@ export function FindNotaryContent() {
 
 	const filteredNotaries = React.useMemo(() => {
 		const q = searchQuery.trim().toLowerCase()
-		const searchedLocation = getDirectoryLocation({ city: searchQuery })
 
 		return notaries.filter(notary => {
 			if (historyFilter === "recent" && !recentEnpIds.has(notary.id)) {
@@ -148,18 +147,8 @@ export function FindNotaryContent() {
 			}
 
 			if (!q) return true
-			if (searchedLocation && getDirectoryLocation(notary)?.value === searchedLocation.value) {
-				return true
-			}
-
-			return (
-				notary.displayName.toLowerCase().includes(q) ||
-				notary.city.toLowerCase().includes(q) ||
-				notary.province.toLowerCase().includes(q) ||
-				notary.commissionArea.toLowerCase().includes(q) ||
-				notary.bio.toLowerCase().includes(q) ||
-				notary.availabilityLabel.toLowerCase().includes(q)
-			)
+			// Name only — location uses the Area filter; practice is not searched here.
+			return notary.displayName.toLowerCase().includes(q)
 		})
 	}, [notaries, searchQuery, areaFilter, modeFilter, historyFilter, recentEnpIds])
 
@@ -238,7 +227,7 @@ export function FindNotaryContent() {
 		toast.success(`Continuing with ${notary.displayName}`, {
 			description: `${formatFullDateLabel(slot.date)} · ${slot.time} — remote video consultation.`,
 		})
-		router.push(`/book-appointments?${params.toString()}`)
+		router.push(`/transactions?${params.toString()}`)
 	}
 
 	return (
@@ -283,8 +272,8 @@ export function FindNotaryContent() {
 					<Input
 						value={searchQuery}
 						onChange={event => setSearchQuery(event.target.value)}
-						placeholder="Search by name, city, or area..."
-						aria-label="Search lawyers"
+						placeholder="Search by name…"
+						aria-label="Search lawyers by name"
 						className="bg-background pl-9"
 					/>
 				</div>

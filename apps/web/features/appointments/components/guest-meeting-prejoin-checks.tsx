@@ -12,7 +12,10 @@ import {
 } from "@repo/contracts"
 
 import { buttonVariants } from "@/core/components/ui/button"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
+import { useRecordAppointmentIenAttestationMutation } from "@/features/appointments/api/ien-attestation.hooks"
+import { useAppointmentAttachmentsQuery } from "@/features/appointments/api/meeting.hooks"
 import {
 	lobbyCheckErrorMessage,
 	useLobbyCheckQuery,
@@ -35,7 +38,8 @@ import { LobbyHypervergeLivenessCheck } from "./lobby-hyperverge-liveness-check"
 
 interface GuestMeetingPrejoinChecksProps {
 	appointmentId: string
-	guestInviteToken: string
+	/** Email invite token when present; omitted for Transactions invitees. */
+	guestInviteToken?: string | null
 	geoOk: boolean
 	errorMessage?: string | null
 	onGeoVerifiedChange: (verified: boolean) => void
@@ -48,18 +52,21 @@ function lobbyOk(result: LobbyCheckResult | undefined) {
 
 export function GuestMeetingPrejoinChecks({
 	appointmentId,
-	guestInviteToken,
+	guestInviteToken = null,
 	geoOk,
 	errorMessage,
 	onGeoVerifiedChange,
 	onAllStepsReady,
 }: GuestMeetingPrejoinChecksProps) {
+	const trimmedGuestToken = guestInviteToken?.trim() || undefined
 	const lobbyQ = useLobbyCheckQuery({
 		appointmentId,
-		guestInviteToken,
+		guestInviteToken: trimmedGuestToken,
 	})
 	const aptQ = useAppointmentQuery(appointmentId)
 	const apt = aptQ.data as Appointment | undefined
+	const attachmentsQ = useAppointmentAttachmentsQuery(appointmentId)
+	const recordAttestation = useRecordAppointmentIenAttestationMutation()
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
 	const ok = lobbyOk(lobbyQ.data)
@@ -71,6 +78,8 @@ export function GuestMeetingPrejoinChecks({
 	 * still be true from an earlier attempt, so it must not open the meeting on its own.
 	 */
 	const [locationVerified, setLocationVerified] = React.useState(false)
+	const [attestPersistErr, setAttestPersistErr] = React.useState<string | null>(null)
+	const persistedAttestRef = React.useRef(false)
 
 	const onLocationVerifiedChange = React.useCallback(
 		(verified: boolean) => {
@@ -106,6 +115,12 @@ export function GuestMeetingPrejoinChecks({
 		useRenLobbyAttestationState(appointmentId, attestationRole, attestationNeeded)
 	const attestationOk = !attestationNeeded || attestationAcknowledged
 
+	const documentSigningMode = React.useMemo(() => {
+		const rows = (attachmentsQ.data as { signingMode?: string }[] | undefined) ?? []
+		if (rows.some(r => r.signingMode === "pre_signed")) return "pre_signed" as const
+		return "live" as const
+	}, [attachmentsQ.data])
+
 	const refetchLobby = lobbyQ.refetch
 	const refreshLobby = React.useCallback(() => {
 		void refetchLobby()
@@ -118,6 +133,46 @@ export function GuestMeetingPrejoinChecks({
 		[refreshLobby]
 	)
 
+	/** Persist lobby ack to ienNotarialAttestations so ENP pre_signed signing is not blocked. */
+	React.useEffect(() => {
+		if (!attestationNeeded || !attestationAcknowledged || persistedAttestRef.current) return
+		const documentIds = (
+			(attachmentsQ.data as
+				| { fileObjectId: string; quicksignProjectId?: string | null; signingMode?: string }[]
+				| undefined) ?? []
+		)
+			.filter(a => Boolean(a.quicksignProjectId) || a.signingMode === "pre_signed")
+			.map(a => a.fileObjectId)
+		if (!documentIds.length) return
+
+		persistedAttestRef.current = true
+		setAttestPersistErr(null)
+		void (async () => {
+			try {
+				for (const documentFileId of documentIds) {
+					await recordAttestation.mutateAsync({
+						id: appointmentId,
+						documentFileId,
+						role: attestationRole,
+						acknowledged: true,
+					})
+				}
+			} catch (e) {
+				persistedAttestRef.current = false
+				setAttestPersistErr(
+					getOrpcMutationErrorMessage(e, "Could not record your notarial acknowledgment.")
+				)
+			}
+		})()
+	}, [
+		appointmentId,
+		attachmentsQ.data,
+		attestationAcknowledged,
+		attestationNeeded,
+		attestationRole,
+		recordAttestation,
+	])
+
 	React.useEffect(() => {
 		// Parties must not complete the guest-signer pipeline.
 		if (partyRole) {
@@ -125,9 +180,16 @@ export function GuestMeetingPrejoinChecks({
 			return
 		}
 		onAllStepsReady(
-			kycComplete && livenessOk && locationVerified && geoOk && attestationOk && mediaOk
+			kycComplete &&
+				livenessOk &&
+				locationVerified &&
+				geoOk &&
+				attestationOk &&
+				mediaOk &&
+				!attestPersistErr
 		)
 	}, [
+		attestPersistErr,
 		attestationOk,
 		geoOk,
 		kycComplete,
@@ -214,7 +276,8 @@ export function GuestMeetingPrejoinChecks({
 			{kycComplete ? (
 				<LobbyHypervergeLivenessCheck
 					appointmentId={appointmentId}
-					guestInviteToken={guestInviteToken}
+					guestInviteToken={trimmedGuestToken}
+					asGuestInvitee
 					onVerifiedChange={verified => {
 						setLivenessOk(verified)
 						if (verified) refreshLobby()
@@ -228,7 +291,7 @@ export function GuestMeetingPrejoinChecks({
 					role={attestationRole}
 					notarizationType={apt.notarizationType}
 					sessionMode={apt.sessionMode}
-					signingMode="live"
+					signingMode={documentSigningMode}
 					appearanceMode={
 						apt.sessionMode === "hybrid"
 							? defaultSignerAppearance({
@@ -254,6 +317,7 @@ export function GuestMeetingPrejoinChecks({
 			) : null}
 
 			{errorMessage ? <p className="text-destructive text-sm">{errorMessage}</p> : null}
+			{attestPersistErr ? <p className="text-destructive text-sm">{attestPersistErr}</p> : null}
 			{!errorMessage && lobbyQ.data?.kind === "identity_required" && !kycComplete ? (
 				<p className="text-muted-foreground text-sm">{lobbyErr}</p>
 			) : null}

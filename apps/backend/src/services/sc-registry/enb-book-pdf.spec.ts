@@ -1,7 +1,7 @@
 import { inflateSync } from "node:zlib"
 import { PDFDocument, StandardFonts } from "pdf-lib"
 
-import { ENB_FACILITY_NAME, type RegistryAct } from "@repo/contracts"
+import { ENB_FACILITY_NAME, NOTARIOPH_ENB_FACILITY_NAME, type RegistryAct } from "@repo/contracts"
 
 import {
 	buildEnbBookPdf,
@@ -235,6 +235,24 @@ describe("Electronic Notarial Book facility name", () => {
 			width => Math.abs(width - nameWidth) < 0.02
 		)
 		expect(underlines).toHaveLength(2)
+	})
+
+	it("prints Notario.PH by Qlegal when that brand's facility name is passed", async () => {
+		const pdf = await buildEnbBookPdf([], {
+			enpName: "Atty. Ana Cruz",
+			rollNumber: "12345",
+			notaryPublicNumber: "NPN-1",
+			commissionValidUntil: null,
+			notaryFacilityNumber: "ENF-1",
+			bookNumber: 10,
+			year: 2026,
+			month: 10,
+			facilityName: NOTARIOPH_ENB_FACILITY_NAME,
+		})
+		const shown = pdfTextOperands(inflatePdfStreams(pdf)).join("")
+		expect(shown).toContain(`Facility: ${NOTARIOPH_ENB_FACILITY_NAME}`)
+		expect(shown).toContain(NOTARIOPH_ENB_FACILITY_NAME)
+		expect(shown).not.toContain(ENB_FACILITY_NAME)
 	})
 })
 

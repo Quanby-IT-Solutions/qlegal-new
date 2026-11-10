@@ -44,11 +44,17 @@ import {
 	isPreSignedMeetingDocument,
 } from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
 import { isPresenceGateOpenForUser } from "@/modules/v1/sessions/session-presence.service"
+import type { MeetingSignersService } from "@/modules/v1/sessions/meeting-signers.service"
 
 // Lazy require breaks the circular value dependency with RegistryService at module load time.
 const getRegistryService = () =>
 	require("../registry/registry.service")
 		.RegistryService as typeof import("../registry/registry.service").RegistryService
+
+/** Breaks circular import with meeting-signers.service.ts at module load time. */
+const lazyMeetingSignersService = () =>
+	require("./meeting-signers.service")
+		.MeetingSignersService as typeof import("./meeting-signers.service").MeetingSignersService
 
 const MEETING_FILE_DEDUPE_PREFIX = "qlegal-file:"
 
@@ -112,6 +118,8 @@ export class MeetingEnbSigningService {
 		private readonly messages: MessagesService,
 		@Inject(forwardRef(() => AppointmentsService))
 		private readonly appointments: AppointmentsService,
+		@Inject(forwardRef(lazyMeetingSignersService))
+		private readonly meetingSigners: MeetingSignersService,
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter
 	) {}
 
@@ -814,9 +822,6 @@ export class MeetingEnbSigningService {
 			.limit(1)
 		if (!aptRow) return
 
-		const progress = await this.countPrincipalProgress(appointmentId, aptRow.enpUserId)
-		const eligibleSignerIds = new Set(progress.fullyDocumentSignedUserIds)
-
 		const acts = dedupeRegistryActsByDocumentFile(
 			await db
 				.select()
@@ -830,6 +835,26 @@ export class MeetingEnbSigningService {
 		const fileIds = acts
 			.map(a => parseFileObjectIdFromDescription(a.description))
 			.filter((id): id is string => Boolean(id))
+
+		// Pre-signed invitees must be on MSR before ENB rows are created, or they never get a pad.
+		for (const fileId of fileIds) {
+			try {
+				if (!(await isPreSignedMeetingDocument(appointmentId, fileId))) continue
+				await this.meetingSigners.ensurePresignedInvitedPartiesAsMeetingSigners({
+					appointmentId,
+					documentId: fileId,
+					enpUserId: aptRow.enpUserId,
+				})
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(
+					`ENB: could not ensure invited pre-signed parties appointment=${appointmentId} file=${fileId}: ${msg.slice(0, 200)}`
+				)
+			}
+		}
+
+		const progress = await this.countPrincipalProgress(appointmentId, aptRow.enpUserId)
+		const eligibleSignerIds = new Set(progress.fullyDocumentSignedUserIds)
 
 		const signerRows =
 			fileIds.length > 0

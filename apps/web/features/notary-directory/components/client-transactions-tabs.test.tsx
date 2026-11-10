@@ -13,7 +13,7 @@ const nav = vi.hoisted(() => ({
 
 vi.mock("next/navigation", () => ({
 	useRouter: () => ({ replace: nav.replace, push: vi.fn() }),
-	usePathname: () => "/book-appointments",
+	usePathname: () => "/transactions",
 	useSearchParams: () => nav.searchParams,
 }))
 

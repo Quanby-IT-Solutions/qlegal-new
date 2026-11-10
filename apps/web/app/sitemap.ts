@@ -10,7 +10,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
 	return [
 		{ url: `${base}/`, lastModified, changeFrequency: "weekly", priority: 1 },
 		{
-			url: `${base}/book-appointments`,
+			url: `${base}/transactions`,
 			lastModified,
 			changeFrequency: "weekly",
 			priority: 0.9,

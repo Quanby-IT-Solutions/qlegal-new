@@ -619,6 +619,11 @@ export function AppointmentsContent({
 				})()}
 				onConfirm={handleCancelConfirm}
 				cancelMode
+				onReschedule={() => {
+					const target = appointments.find(a => a.id === cancelTarget)
+					setCancelTarget(null)
+					if (target) setRescheduleTarget(target)
+				}}
 			/>
 
 			<SendBookingQuoteDialog

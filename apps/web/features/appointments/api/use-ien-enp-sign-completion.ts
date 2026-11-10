@@ -252,6 +252,9 @@ export function useIenEnpSignCompletion(
 				setLocalEnpSigned(false)
 				await refetchDocumentSigners()
 				toast.error(msg)
+			} else if (/does not show your signature yet|not finished/i.test(msg)) {
+				clearEnpSignPending(meetingId, documentId)
+				toast.info(SIGN_NOT_FINISHED_MSG)
 			} else if (!/not found|forbidden/i.test(msg) && msg.length > 0) {
 				toast.error(getOrpcMutationErrorMessage(e, "Could not update your signature status."))
 			}

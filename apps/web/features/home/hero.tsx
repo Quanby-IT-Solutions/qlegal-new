@@ -312,7 +312,7 @@ export function Hero({
 						) : null}
 
 						<p className="text-[0.7rem] font-semibold tracking-[0.18em] text-[var(--brand-royal)] uppercase sm:text-xs sm:tracking-[0.22em]">
-							Digital. Secure. trusted.
+							Digital. Secure. Trusted.
 						</p>
 
 						<h1 className="mt-3 text-[1.85rem] leading-[1.15] font-bold tracking-tight text-[var(--brand-navy)] sm:mt-4 sm:text-5xl lg:text-[3.1rem] xl:text-6xl dark:text-white">
@@ -340,8 +340,8 @@ export function Hero({
 						</h1>
 
 						<p className="mt-4 max-w-2xl text-[0.95rem] leading-relaxed text-[var(--brand-navy)]/80 sm:mt-5 sm:text-lg 2xl:max-w-3xl dark:text-white/80">
-							Connect with a Supreme Court accredited Electronic Notaries Public (ENP) through{" "}
-							<strong>{brand.notarialFacility}</strong> via a secure online or in-person electronic
+							Connect with Supreme Court-accredited Electronic Notaries Public (ENPs) through{" "}
+							<strong>{brand.shortName}</strong> via a secure online or in-person electronic
 							notarization, anywhere in the Philippines.
 						</p>
 

@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest"
 
 import {
+	CLIENT_LEAVE_PENDING_ENB_COPY,
 	clientEnbSignedConfirmation,
 	clientPendingEnbBannerCopy,
 	enbActShortName,
 	enpWaitingForClientEnbMessage,
 	shouldPromptClientForPendingEnb,
+	shouldPromptClientLeaveForPendingEnb,
 	shouldShowEnpWaitingForClientEnb,
 } from "./enb-signing-ux"
 
@@ -62,6 +64,27 @@ describe("enb-signing-ux", () => {
 				enbSigningStatus: "active",
 			})
 		).toBe(false)
+	})
+
+	it("intercepts leave only for pre-signed sessions with a pending ENB signature", () => {
+		expect(
+			shouldPromptClientLeaveForPendingEnb({
+				isConsultation: false,
+				pendingForMe: 1,
+				enbSigningStatus: "active",
+				hasPreSignedDocuments: true,
+			})
+		).toBe(true)
+		expect(
+			shouldPromptClientLeaveForPendingEnb({
+				isConsultation: false,
+				pendingForMe: 1,
+				enbSigningStatus: "active",
+				hasPreSignedDocuments: false,
+			})
+		).toBe(false)
+		expect(CLIENT_LEAVE_PENDING_ENB_COPY.signLabel).toBe("Sign ENB")
+		expect(CLIENT_LEAVE_PENDING_ENB_COPY.cancelLabel).toBe("Cancel")
 	})
 
 	it("shows the ENP waiting banner only for active pending client book signatures", () => {

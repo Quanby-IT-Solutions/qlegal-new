@@ -1,6 +1,6 @@
 import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm"
 import type { Response } from "express"
 
 import {
@@ -95,6 +95,7 @@ import {
 	presignedRequiresEnpDoconchainSigning,
 } from "@/modules/v1/quicksign/lib/resolve-quicksign-signing-mode"
 import {
+	preSignedInvitedPartyEmailsFromSigningDetails,
 	reviewFileSigningDetailsForAppointmentFile,
 	toSignUserIdsFromSigningDetails,
 } from "@/modules/v1/quicksign/lib/review-file-signing-mode"
@@ -134,7 +135,7 @@ import {
 	isReviewManagedAppointment,
 	REVIEW_MANAGED_PARTICIPANTS_LOCKED_MESSAGE,
 } from "./lib/is-review-managed-appointment"
-import { MeetingEnbSigningService } from "./meeting-enb-signing.service"
+import type { MeetingEnbSigningService } from "./meeting-enb-signing.service"
 
 type MeetingSignerRole = "notary" | "principal" | "witness"
 type SignerAppearanceMode = "in_person" | "remote"
@@ -156,6 +157,11 @@ const lazyQuicksignService = () =>
 const lazyIenAttestationService = () =>
 	require("../ien-attestation/ien-attestation.service")
 		.IenAttestationService as typeof import("../ien-attestation/ien-attestation.service").IenAttestationService
+
+/** Breaks circular import with meeting-enb-signing.service.ts at module load time. */
+const lazyMeetingEnbSigningService = () =>
+	require("./meeting-enb-signing.service")
+		.MeetingEnbSigningService as typeof import("./meeting-enb-signing.service").MeetingEnbSigningService
 
 @Injectable()
 export class MeetingSignersService {
@@ -190,6 +196,7 @@ export class MeetingSignersService {
 		private readonly registry: RegistryService,
 		@Inject(forwardRef(lazyQuicksignService))
 		private readonly quicksign: QuicksignService,
+		@Inject(forwardRef(lazyMeetingEnbSigningService))
 		private readonly meetingEnbSigning: MeetingEnbSigningService,
 		private readonly signerQueue: SessionSignerQueueService
 	) {}
@@ -719,15 +726,31 @@ export class MeetingSignersService {
 					userId: s.userId,
 					role: s.role as MeetingSignerRole,
 				}))
-			const viewers = guestSigners.filter(s => !toSignUserIds.has(s.userId))
+			// Persist invitees onto MSR so ENB pad / attestation include them after plot/assign.
+			const invitedViewers = await this.ensurePresignedInvitedPartiesAsMeetingSigners({
+				appointmentId: apt.id,
+				documentId,
+				enpUserId: apt.enpUserId,
+			})
+			const viewers = [
+				...guestSigners.filter(s => !toSignUserIds.has(s.userId)),
+				...invitedViewers.filter(s => !toSignUserIds.has(s.userId)),
+			]
 			const unsignedSigners = guestSigners.filter(s => toSignUserIds.has(s.userId))
+			const viewerMeta =
+				invitedViewers.length > 0
+					? await this.loadSignerUserMeta([
+							...userMeta.keys(),
+							...invitedViewers.map(s => s.userId),
+						])
+					: userMeta
 			try {
 				if (viewers.length) {
 					await this.syncDoconchainProjectSigners({
 						enpUserId: apt.enpUserId,
 						projectUuid,
 						signers: viewers,
-						userMeta,
+						userMeta: viewerMeta,
 						signerRole: "Viewer",
 					})
 				}
@@ -2144,10 +2167,20 @@ export class MeetingSignersService {
 			})
 		}
 
-		const signersForPlot = assignments.signers.map(s => ({
+		let signersForPlot = assignments.signers.map(s => ({
 			userId: s.userId,
 			role: s.role as MeetingSignerRole,
 		}))
+		if (isPreSignedEnpDoconchain) {
+			const invitedViewers = await this.ensurePresignedInvitedPartiesAsMeetingSigners({
+				appointmentId: apt.id,
+				documentId,
+				enpUserId: apt.enpUserId,
+			})
+			if (invitedViewers.length) {
+				signersForPlot = [...signersForPlot, ...invitedViewers]
+			}
+		}
 		const userMeta = await this.loadSignerUserMeta(signersForPlot.map(s => s.userId))
 
 		if (usesDocusignForLiveSigning(qs?.signingMode)) {
@@ -2454,10 +2487,20 @@ export class MeetingSignersService {
 			})
 		}
 
-		const signersForDc = assignments.signers.map(s => ({
+		let signersForDc = assignments.signers.map(s => ({
 			userId: s.userId,
 			role: s.role as MeetingSignerRole,
 		}))
+		if (isPreSignedEnpDoconchain) {
+			const invitedViewers = await this.ensurePresignedInvitedPartiesAsMeetingSigners({
+				appointmentId: apt.id,
+				documentId,
+				enpUserId: apt.enpUserId,
+			})
+			if (invitedViewers.length) {
+				signersForDc = [...signersForDc, ...invitedViewers]
+			}
+		}
 		const userMeta = await this.loadSignerUserMeta(signersForDc.map(s => s.userId))
 		const projectUuid = this.requireMeetingDoconchainProjectUuid(qs)
 
@@ -2648,6 +2691,26 @@ export class MeetingSignersService {
 		appointmentId: string
 		documentId: string
 	}): Promise<string> {
+		const [qs] = await db
+			.select({
+				documentPassword: quicksignProjects.documentPassword,
+				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+			})
+			.from(quicksignProjects)
+			.where(eq(quicksignProjects.id, args.quicksignProjectId))
+			.limit(1)
+		if (!qs?.doconchainProjectUuid?.trim()) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "E-sign project is not ready yet",
+			})
+		}
+		if (!qs.documentPassword?.trim()) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"Document open-password is missing for this DocOnChain project. Recreate the e-sign project before confirming plot so the sealed PDF is password-protected.",
+			})
+		}
+
 		const now = new Date()
 		await db
 			.update(quicksignProjects)
@@ -4164,6 +4227,133 @@ export class MeetingSignersService {
 			if (!map.has(id)) map.set(id, "User")
 		}
 		return map
+	}
+
+	/**
+	 * Persist invited pre-signed parties onto MSR as already-signed so they appear as DocOnChain
+	 * Viewers and receive ENB pad / attestation rows (same path as assigned principals/witnesses).
+	 */
+	async ensurePresignedInvitedPartiesAsMeetingSigners(args: {
+		appointmentId: string
+		documentId: string
+		enpUserId: string
+	}): Promise<{ userId: string; role: MeetingSignerRole }[]> {
+		const existing = await db
+			.select({
+				signerUserId: meetingSignatureRequests.signerUserId,
+				signingOrder: meetingSignatureRequests.signingOrder,
+			})
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, args.appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, args.documentId)
+				)
+			)
+		const existingUserIds = new Set(
+			existing.map(r => r.signerUserId).filter((id): id is string => Boolean(id))
+		)
+		const invited = await this.resolvePresignedInvitedViewerSigners({
+			appointmentId: args.appointmentId,
+			documentId: args.documentId,
+			enpUserId: args.enpUserId,
+			existingUserIds,
+		})
+		if (!invited.length) return []
+
+		let nextOrder =
+			existing.reduce((max, row) => Math.max(max, row.signingOrder ?? 0), 0) + 1
+		const now = new Date()
+		for (const party of invited) {
+			await db
+				.insert(meetingSignatureRequests)
+				.values({
+					appointmentId: args.appointmentId,
+					documentFileObjectId: args.documentId,
+					signerUserId: party.userId,
+					signerRole: party.role === "witness" ? "witness" : "principal",
+					signingOrder: nextOrder,
+					status: "signed",
+					signedAt: now,
+					createdAt: now,
+					updatedAt: now,
+				})
+				.onConflictDoNothing({
+					target: [
+						meetingSignatureRequests.appointmentId,
+						meetingSignatureRequests.documentFileObjectId,
+						meetingSignatureRequests.signerUserId,
+					],
+				})
+			nextOrder += 1
+		}
+		return invited
+	}
+
+	/**
+	 * Invited pre-signed parties from review signing details + session guest invites.
+	 * Assign/plot MSR rows alone miss invitees who have not been added as document signers yet.
+	 */
+	private async resolvePresignedInvitedViewerSigners(args: {
+		appointmentId: string
+		documentId: string
+		enpUserId: string
+		existingUserIds: Set<string>
+	}): Promise<{ userId: string; role: MeetingSignerRole }[]> {
+		const skip = new Set(args.existingUserIds)
+		skip.add(args.enpUserId)
+		const byUserId = new Map<string, MeetingSignerRole>()
+		const emailRoles = new Map<string, MeetingSignerRole>()
+
+		const details = await reviewFileSigningDetailsForAppointmentFile(
+			args.appointmentId,
+			args.documentId
+		)
+		for (const party of preSignedInvitedPartyEmailsFromSigningDetails(details)) {
+			emailRoles.set(party.email, party.role)
+		}
+
+		const [room] = await db
+			.select({ id: sessionRooms.id })
+			.from(sessionRooms)
+			.where(eq(sessionRooms.appointmentId, args.appointmentId))
+			.limit(1)
+		if (room?.id) {
+			const invites = await db
+				.select({
+					inviteeEmail: sessionRoomGuestInvites.inviteeEmail,
+					inviteeUserId: sessionRoomGuestInvites.inviteeUserId,
+					intendedRole: sessionRoomGuestInvites.intendedRole,
+				})
+				.from(sessionRoomGuestInvites)
+				.where(eq(sessionRoomGuestInvites.sessionRoomId, room.id))
+			for (const invite of invites) {
+				const role: MeetingSignerRole =
+					invite.intendedRole === "witness" ? "witness" : "principal"
+				if (invite.inviteeUserId && !skip.has(invite.inviteeUserId)) {
+					byUserId.set(invite.inviteeUserId, role)
+					continue
+				}
+				const email = invite.inviteeEmail.trim().toLowerCase()
+				if (email && !emailRoles.has(email)) emailRoles.set(email, role)
+			}
+		}
+
+		const emails = [...emailRoles.keys()]
+		if (emails.length) {
+			const emailMatchers = emails.map(email => sql`lower(${users.email}) = ${email}`)
+			const userRows = await db
+				.select({ id: users.id, email: users.email })
+				.from(users)
+				.where(or(...emailMatchers))
+			for (const row of userRows) {
+				if (skip.has(row.id) || byUserId.has(row.id)) continue
+				const email = row.email.trim().toLowerCase()
+				byUserId.set(row.id, emailRoles.get(email) ?? "principal")
+			}
+		}
+
+		return [...byUserId.entries()].map(([userId, role]) => ({ userId, role }))
 	}
 
 	/**

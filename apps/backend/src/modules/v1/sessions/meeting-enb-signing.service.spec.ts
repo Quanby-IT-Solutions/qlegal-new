@@ -67,4 +67,16 @@ describe("MeetingEnbSigningService mixed live + pre-signed ENB", () => {
 
 		expect(method).toMatch(/ensureEnbSigningStillOpen\(row\)/)
 	})
+
+	it("ensures invited pre-signed parties are on MSR before creating ENB pad rows", () => {
+		const source = readFileSync(join(__dirname, "meeting-enb-signing.service.ts"), "utf8")
+		const start = source.indexOf("private async createSignatureRequests(")
+		const end = source.indexOf("private async maybeCompleteSigning(")
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = source.slice(start, end)
+
+		expect(method).toMatch(/ensurePresignedInvitedPartiesAsMeetingSigners/)
+		expect(method).toMatch(/isPreSignedMeetingDocument/)
+	})
 })

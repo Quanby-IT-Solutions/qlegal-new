@@ -87,13 +87,13 @@ interface ClientSidebarShellProps {
 
 const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/dashboard": Home01Icon,
-	"/legal-templates": Edit02Icon,
-	"/book-appointments": Upload04Icon,
+	"/templates": Edit02Icon,
+	"/transactions": Upload04Icon,
 	"/appointments": Calendar03FreeIcons,
 	"/recordings": CameraVideoFreeIcons,
-	"/signed": SignatureFreeIcons,
+	"/notarized": SignatureFreeIcons,
 	"/enb-access": Shield01FreeIcons,
-	"/messages": Message01FreeIcons,
+	"/qchat": Message01FreeIcons,
 	"/billing-statements": Invoice01Icon,
 	// Contract Agent is temporarily disabled on the public branch.
 	// "/contract-copilot": SparklesIcon,
@@ -103,10 +103,10 @@ const clientNavGroups = [
 	{ label: "Overview", hrefs: ["/dashboard"] },
 	{
 		label: "Notarization",
-		hrefs: ["/legal-templates", "/book-appointments", "/recordings", "/signed", "/enb-access"],
+		hrefs: ["/templates", "/transactions", "/recordings", "/notarized", "/enb-access"],
 	},
 	// Contract Agent is temporarily disabled on the public branch.
-	{ label: "Tools", hrefs: ["/messages", "/billing-statements"] },
+	{ label: "Tools", hrefs: ["/qchat", "/billing-statements"] },
 ] as const
 
 const clientNavItemsByHref = new Map(clientNavItems.map(item => [item.href, item]))
@@ -117,12 +117,12 @@ const accountMenuItemClass =
 /** Maps each client nav route to the DOM id the dashboard guided tour targets. */
 const clientNavTourAnchorByHref: Record<string, string> = {
 	"/dashboard": tourAnchors.sidebarDashboard,
-	"/legal-templates": tourAnchors.sidebarLegalTemplates,
-	"/book-appointments": tourAnchors.bookNotarizationNav,
+	"/templates": tourAnchors.sidebarLegalTemplates,
+	"/transactions": tourAnchors.bookNotarizationNav,
 	"/recordings": tourAnchors.sidebarRecordings,
-	"/signed": tourAnchors.sidebarSigned,
+	"/notarized": tourAnchors.sidebarSigned,
 	"/enb-access": tourAnchors.sidebarEnbAccess,
-	"/messages": tourAnchors.sidebarMessages,
+	"/qchat": tourAnchors.sidebarMessages,
 	// Contract Agent is temporarily disabled on the public branch.
 	// "/contract-copilot": tourAnchors.sidebarContractCopilot,
 }
@@ -173,7 +173,7 @@ function ClientNavLink({
 				/>
 				<span>{item.label}</span>
 			</SidebarMenuButton>
-			{item.href === "/messages" && unreadMsgCount > 0 ? (
+			{item.href === "/qchat" && unreadMsgCount > 0 ? (
 				<SidebarMenuBadge className="bg-primary text-primary-foreground min-w-5 text-[0.625rem] font-semibold">
 					{unreadMsgCount > 9 ? "9+" : unreadMsgCount}
 				</SidebarMenuBadge>

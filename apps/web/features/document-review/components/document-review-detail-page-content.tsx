@@ -301,7 +301,10 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	)
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
-	const isEnp = profile?.role === "enp" && !(profile.id && requestQ.data?.clientId === profile.id)
+	const isRequestClient = Boolean(profile?.id && requestQ.data?.clientId === profile.id)
+	const isAssignedProvider = Boolean(profile?.id && requestQ.data?.enpId === profile.id)
+	// Provider UI: ENP role, or assigned lawyer/ENP even if bootstrap still says client.
+	const isEnp = !isRequestClient && (profile?.role === "enp" || isAssignedProvider)
 	const kycQ = useDocumentReviewClientKycIdQuery(reviewRequestId, { enabled: isEnp })
 	const cancelMutation = useCancelDocumentReviewRequestMutation()
 	const claimMutation = useClaimDocumentReviewRequestMutation()
@@ -322,6 +325,12 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			if (payload.reviewRequestId !== reviewRequestId) return
 			// SE-5: duplicate and out-of-order deliveries are dropped by eventId/version.
 			if (!shouldApplyRealtimeEvent(`document-review:${reviewRequestId}`, payload)) return
+			if (payload.approvedByOtherEnp) {
+				toast.info("This document was approved by another ENP", {
+					id: `document-review-claimed-${reviewRequestId}`,
+					description: "This review has been refreshed with the latest status.",
+				})
+			}
 			void refetchReviewRequest()
 		})
 	}, [refetchReviewRequest, reviewRequestId])
@@ -556,21 +565,21 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const showPrepareLobby = meetingEligibleForStart && isAssignedEnp && !startWindowOpen
 	const showJoinMeeting = Boolean(
 		approvedPathIsMeeting &&
-			approvedMeetingHref &&
-			approvedMeetingStarted &&
-			!hasSplitRenChildren &&
-			!clientUsesIenSigning
+		approvedMeetingHref &&
+		approvedMeetingStarted &&
+		!hasSplitRenChildren &&
+		!clientUsesIenSigning
 	)
 	const showWaitingForSchedule = Boolean(
 		approvedPathIsMeeting &&
-			approvedMeetingHref &&
-			approvedMeeting?.status === "confirmed" &&
-			isClientForApprovedMeeting &&
-			!clientUsesIenSigning &&
-			!isAssignedEnp &&
-			!approvedMeetingStarted &&
-			!startWindowOpen &&
-			!hasSplitRenChildren
+		approvedMeetingHref &&
+		approvedMeeting?.status === "confirmed" &&
+		isClientForApprovedMeeting &&
+		!clientUsesIenSigning &&
+		!isAssignedEnp &&
+		!approvedMeetingStarted &&
+		!startWindowOpen &&
+		!hasSplitRenChildren
 	)
 	const showIenSigningLink = Boolean(
 		clientUsesIenSigning &&
@@ -754,7 +763,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					<Link
 						href={
 							(cameFromTransactions
-								? "/book-appointments"
+								? "/transactions"
 								: isEnp
 									? "/appointments"
 									: "/upload-document") as Route

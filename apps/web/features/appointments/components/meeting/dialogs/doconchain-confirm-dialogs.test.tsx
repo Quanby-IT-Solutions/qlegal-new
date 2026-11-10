@@ -67,7 +67,29 @@ describe("DocOnChain confirmation dialogs", () => {
 		expect(onConfirm).toHaveBeenCalledTimes(1)
 	})
 
-	it("marks signing complete from the secondary action", async () => {
+	it("dismisses without marking signed when No is chosen", async () => {
+		const onConfirm = vi.fn()
+		const onOpenChange = vi.fn()
+		const onCancel = vi.fn()
+
+		render(
+			<SignConfirmDialog
+				open
+				onOpenChange={onOpenChange}
+				documentName="Document.pdf"
+				isConfirming={false}
+				onConfirm={onConfirm}
+				onCancel={onCancel}
+			/>
+		)
+
+		await userEvent.click(screen.getByRole("button", { name: "No, I didn't sign" }))
+
+		expect(onCancel).toHaveBeenCalledTimes(1)
+		expect(onConfirm).not.toHaveBeenCalled()
+	})
+
+	it("closes the dialog from No when onCancel is omitted", async () => {
 		const onConfirm = vi.fn()
 		const onOpenChange = vi.fn()
 
@@ -83,7 +105,7 @@ describe("DocOnChain confirmation dialogs", () => {
 
 		await userEvent.click(screen.getByRole("button", { name: "No, I didn't sign" }))
 
-		expect(onConfirm).toHaveBeenCalledTimes(1)
-		expect(onOpenChange).not.toHaveBeenCalledWith(false)
+		expect(onConfirm).not.toHaveBeenCalled()
+		expect(onOpenChange).toHaveBeenCalledWith(false)
 	})
 })

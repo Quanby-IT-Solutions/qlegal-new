@@ -7,6 +7,7 @@ import { buildDoconchainStampJsonFromEnpRow } from "./build-doconchain-document-
 import {
 	buildDoconchainNotarialCertificate,
 	doconchainCertificatePageCount,
+	doconchainCertificateTitle,
 	doconchainCountWord,
 	notarialActReplacesFilenameJurat,
 	resolveDoconchainNotarialTemplate,
@@ -15,6 +16,14 @@ import {
 const SIGNED_AT = new Date("2026-08-18T02:24:15.000Z")
 
 describe("doconchain notarial templates", () => {
+	it("maps notarization types to document_stamp title headings", () => {
+		expect(doconchainCertificateTitle("acknowledgment")).toBe("ACKNOWLEDGMENT")
+		expect(doconchainCertificateTitle("jurat")).toBe("JURAT")
+		expect(doconchainCertificateTitle("oath_affirmation")).toBe("AFFIRMATION OR OATH")
+		expect(doconchainCertificateTitle("signature_witnessing")).toBe("SIGNATURE WITNESSING")
+		expect(doconchainCertificateTitle(null)).toBeNull()
+	})
+
 	it("maps jurats, motor-vehicle deeds, and land instruments", () => {
 		expect(
 			resolveDoconchainNotarialTemplate({
@@ -63,7 +72,13 @@ describe("doconchain notarial templates", () => {
 				documentType: "Affidavit of Loss",
 				notarizationType: "oath_affirmation",
 			})
-		).toBe(0)
+		).toBe(2)
+		expect(
+			resolveDoconchainNotarialTemplate({
+				documentType: "SPA",
+				notarizationType: "signature_witnessing",
+			})
+		).toBe(2)
 		expect(
 			resolveDoconchainNotarialTemplate({
 				documentType: "Contract of Lease",

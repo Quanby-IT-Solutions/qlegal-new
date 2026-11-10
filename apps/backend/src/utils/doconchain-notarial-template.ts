@@ -63,18 +63,29 @@ function isLandContractInstrument(name: string): boolean {
 
 /**
  * The notarial act picks the certificate. An acknowledgment uses the acknowledgment
- * certificate for every document type. Jurat uses the jurat certificate. Other named
- * acts use DocOnChain template `0`. Document type is only a fallback when the act is blank.
+ * certificate for every document type. Jurat uses the jurat certificate.
+ * Oath/affirmation and signature witnessing reuse DocOnChain template `2` (same certificate
+ * layout as acknowledgment) with a distinct `document_stamp.title` heading.
+ * Other named acts use DocOnChain template `0`. Document type is only a fallback when the act is blank.
  */
 export function resolveDoconchainNotarialTemplate(input: {
 	documentType?: string | null
 	notarizationType?: string | null
 }): DoconchainNotarialTemplateId {
 	const name = input.documentType?.trim() ?? ""
-	const act = (input.notarizationType?.trim() ?? "").toLowerCase()
+	const act = (input.notarizationType?.trim() ?? "").toLowerCase().replace(/\s+/g, "_")
 
 	if (act === "jurat") return 1
-	if (act === "acknowledgment" || act === "acknowledgement") return 2
+	if (
+		act === "acknowledgment" ||
+		act === "acknowledgement" ||
+		act === "oath_affirmation" ||
+		act === "oath" ||
+		act === "affirmation" ||
+		act === "signature_witnessing"
+	) {
+		return 2
+	}
 	if (act) return 0
 	if (isMotorVehicleInstrument(name)) return 2
 	if (isLandContractInstrument(name)) return 3
@@ -114,6 +125,35 @@ export function doconchainCertificatePageCount(pdf: Buffer): number {
 	const sourcePages = pdfApproxPageCount(pdf)
 	if (sourcePages < 1) return 2
 	return sourcePages + 1
+}
+
+/**
+ * DocOnChain `document_stamp.title` — certificate heading on the sealed PDF.
+ * Matches partner notarial template samples (e.g. `AFFIRMATION OR OATH`).
+ */
+export function doconchainCertificateTitle(notarizationType?: string | null): string | null {
+	const act = (notarizationType ?? "").trim().toLowerCase().replace(/\s+/g, "_")
+	switch (act) {
+		case "acknowledgment":
+		case "acknowledgement":
+			return "ACKNOWLEDGMENT"
+		case "jurat":
+			return "JURAT"
+		case "oath_affirmation":
+		case "oath":
+		case "affirmation":
+			return "AFFIRMATION OR OATH"
+		case "copy_certification":
+			return "COPY CERTIFICATION"
+		case "signature_witnessing":
+			return "SIGNATURE WITNESSING"
+		case "inspection_request":
+			return "INSPECTION REQUEST"
+		case "reproduction_request":
+			return "REPRODUCTION REQUEST"
+		default:
+			return null
+	}
 }
 
 export type DoconchainNotarialCertificate = {

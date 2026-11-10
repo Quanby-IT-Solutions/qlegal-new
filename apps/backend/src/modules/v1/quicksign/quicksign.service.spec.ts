@@ -334,6 +334,8 @@ function createService() {
 		getAccessToken: jest.fn().mockResolvedValue("token"),
 		addSigner: jest.fn().mockResolvedValue(undefined),
 		ensureGuestParticipantRole: jest.fn().mockResolvedValue(undefined),
+		removeSignersExceptOwner: jest.fn().mockResolvedValue(undefined),
+		getProjectDetails: jest.fn().mockResolvedValue({ signers: [] }),
 	}
 	const doconchainProvision = {
 		createProjectUuidFromPdfFile: jest.fn().mockResolvedValue({
@@ -1104,6 +1106,80 @@ describe("QuicksignService", () => {
 		})
 	})
 
+	describe("syncQuicksignPlotSigners (pre-signed Viewer)", () => {
+		it("replaces stamp-enrolled Signers with Viewers via ensureGuestParticipantRole", async () => {
+			const { service, dc } = createService()
+			dc.getProjectDetails.mockResolvedValue({
+				signers: [
+					{
+						id: "dc-signer-1",
+						email: "invited@example.com",
+						isViewer: false,
+					},
+				],
+			})
+
+			await (
+				service as unknown as {
+					syncQuicksignPlotSigners: (
+						enpUserId: string,
+						projectUuid: string,
+						signers: Array<{
+							id: string
+							projectId: string
+							email: string
+							firstName: string
+							lastName: string
+							role: "witness"
+							sequenceOrder: number
+							signedAt: Date | null
+							createdAt: Date
+							updatedAt: Date
+						}>,
+						opts?: { preSignedEnpOnly?: boolean }
+					) => Promise<void>
+				}
+			).syncQuicksignPlotSigners(
+				"enp-1",
+				"dc-presigned-plot",
+				[
+					{
+						id: "signer-invited",
+						projectId: "qs-1",
+						email: "invited@example.com",
+						firstName: "Invited",
+						lastName: "Witness",
+						role: "witness",
+						sequenceOrder: 2,
+						signedAt: null,
+						createdAt: new Date("2026-06-15T00:00:00.000Z"),
+						updatedAt: new Date("2026-06-15T00:00:00.000Z"),
+					},
+				],
+				{ preSignedEnpOnly: true }
+			)
+
+			expect(dc.removeSignersExceptOwner).toHaveBeenCalledWith(
+				expect.objectContaining({
+					projectUuid: "dc-presigned-plot",
+					ownerEmail: "enp@example.com",
+				})
+			)
+			expect(dc.ensureGuestParticipantRole).toHaveBeenCalledWith(
+				expect.objectContaining({
+					projectUuid: "dc-presigned-plot",
+					email: "invited@example.com",
+					signerRole: "Viewer",
+					existing: expect.objectContaining({
+						email: "invited@example.com",
+						isViewer: false,
+					}),
+				})
+			)
+			expect(dc.addSigner).not.toHaveBeenCalled()
+		})
+	})
+
 	describe("addSigner (pre-signed Viewer)", () => {
 		it("registers an invited pre-signed party as a DocOnChain Viewer", async () => {
 			const { service, dc } = createService()
@@ -1461,5 +1537,17 @@ describe("QuicksignService resolveSubOrgIds source contract", () => {
 		expect(resolveFn).toContain("enpProfiles.subOrgId")
 		expect(resolveFn).toContain("practiceId")
 		expect(resolveFn).toMatch(/if \(practiceId && !fromCtx\.includes\(practiceId\)\)/)
+	})
+
+	it("blocks markPlotComplete when document_password is missing", () => {
+		const method = source.slice(
+			source.indexOf("async markPlotComplete("),
+			source.indexOf("private formatNotarizationLabel(")
+		)
+		expect(method).toMatch(/documentPassword\?\.trim\(\)/)
+		expect(method).toMatch(/Document open-password is missing/)
+		expect(method.indexOf("documentPassword?.trim()")).toBeLessThan(
+			method.indexOf("plotCompletedAt")
+		)
 	})
 })

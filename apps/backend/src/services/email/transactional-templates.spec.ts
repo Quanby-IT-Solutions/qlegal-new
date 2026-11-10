@@ -290,7 +290,7 @@ describe("appointment lifecycle and void emails", () => {
 		)
 
 		expect(notario.html).toContain("https://notario.ph/notarioph-logo-header.png")
-		expect(notario.html).toContain('alt="NotarioPH by Qlegal"')
+		expect(notario.html).toContain('alt="Notario.PH by Qlegal"')
 		expect(notario.html).not.toContain("qlegal_long.png")
 		// The company behind the white label is unchanged, and the legal line still says so.
 		expect(notario.html).toContain("Quanby Legal. All rights reserved.")
@@ -304,7 +304,7 @@ describe("appointment lifecycle and void emails", () => {
 			renderTransactionalEmail("welcome", { name: "Maria" })
 		)
 
-		expect(notario.subject).toBe("Welcome to NotarioPH by Qlegal")
+		expect(notario.subject).toBe("Welcome to Notario.PH by Qlegal")
 		expect(notario.text).toContain("Get started: https://notario.ph")
 	})
 

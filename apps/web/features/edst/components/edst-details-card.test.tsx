@@ -24,6 +24,19 @@ vi.mock("@/features/edst/api/edst.hooks", () => ({
 	}),
 }))
 
+vi.mock("@/features/appointments/components/meeting/document-preview-with-kyc-dialog", () => ({
+	DocumentPreviewWithKycPanel: ({ displayName }: { displayName: string }) => (
+		<div data-testid="edst-document-preview">{displayName}</div>
+	),
+	DocumentPreviewWithKycDialog: ({
+		open,
+		displayName,
+	}: {
+		open: boolean
+		displayName: string
+	}) => (open ? <div role="dialog">{displayName}</div> : null),
+}))
+
 const savedDocument: AppointmentEdstDocument = {
 	fileObjectId: "file-1",
 	displayName: "Affidavit of Loss",
@@ -105,5 +118,66 @@ describe("EdstDetailsCard", () => {
 		expect(screen.getByLabelText("eDST transaction no.")).toBeEnabled()
 		expect(screen.getByRole("button", { name: "Update eDST details" })).toBeEnabled()
 		expect(screen.getByRole("button", { name: "Collapse" })).toBeEnabled()
+	})
+
+	it("explains that multiple stamps on one document share a single BIR receipt", async () => {
+		const user = userEvent.setup()
+		queryState.data = {
+			editable: true,
+			documents: [{ ...savedDocument, edstCount: 3, transactionNo: null, paidAt: null }],
+		}
+		render(<EdstDetailsCard source="documentReviewRequest" id="review-1" />)
+
+		expect(screen.getByText(/3 stamps on this document share one BIR receipt/i)).toBeVisible()
+		expect(screen.getByText(/Total for all 3 stamps/i)).toBeVisible()
+		expect(screen.getByText(/one BIR eDST receipt per stamped document/i)).toBeVisible()
+		expect(screen.getByRole("button", { name: "Open full preview" })).toBeEnabled()
+
+		await user.click(screen.getByRole("button", { name: "Open full preview" }))
+		expect(screen.getByRole("dialog")).toHaveTextContent("Affidavit of Loss")
+	})
+
+	it("groups all receipt forms above a shared tabbed document preview", async () => {
+		const user = userEvent.setup()
+		queryState.data = {
+			editable: true,
+			documents: [
+				{ ...savedDocument, fileObjectId: "file-1", displayName: "Deed of Sale" },
+				{
+					...savedDocument,
+					fileObjectId: "file-2",
+					displayName: "Affidavit of Loss",
+					transactionNo: null,
+					paidAt: null,
+					entryNumber: "15-004-11-2026",
+				},
+				{
+					...savedDocument,
+					fileObjectId: "file-3",
+					displayName: "Special Power of Attorney",
+					transactionNo: null,
+					paidAt: null,
+					entryNumber: "15-005-11-2026",
+				},
+			],
+		}
+		render(<EdstDetailsCard source="documentReviewRequest" id="review-1" />)
+
+		expect(screen.getByText(/3 stamped documents — finish every receipt below/i)).toBeVisible()
+		expect(screen.getByText("Document previews")).toBeVisible()
+		expect(screen.getByRole("tablist", { name: "Stamped documents" })).toBeVisible()
+
+		const transactionFields = screen.getAllByLabelText("eDST transaction no.")
+		expect(transactionFields).toHaveLength(3)
+		expect(screen.getAllByTestId("edst-document-preview")).toHaveLength(1)
+		expect(screen.getByTestId("edst-document-preview")).toHaveTextContent("Deed of Sale")
+
+		await user.click(screen.getByRole("tab", { name: "Affidavit of Loss" }))
+		expect(screen.getByTestId("edst-document-preview")).toHaveTextContent("Affidavit of Loss")
+
+		await user.click(screen.getAllByRole("button", { name: "Show preview" })[2]!)
+		expect(screen.getByTestId("edst-document-preview")).toHaveTextContent(
+			"Special Power of Attorney"
+		)
 	})
 })

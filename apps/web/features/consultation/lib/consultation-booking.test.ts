@@ -14,7 +14,7 @@ describe("consultation booking handoff", () => {
 		for (const kind of ["login", "register"] as const) {
 			const authUrl = new URL(consultationAuthHref(kind, bookingHref), "https://qlegal.test")
 			const bookingUrl = new URL(authUrl.searchParams.get("redirect")!, authUrl.origin)
-			expect(bookingUrl.pathname).toBe("/book-appointments")
+			expect(bookingUrl.pathname).toBe("/transactions")
 			expect(Object.fromEntries(bookingUrl.searchParams)).toEqual({
 				enpId: target.enpId,
 				enpName: target.enpDisplayName,

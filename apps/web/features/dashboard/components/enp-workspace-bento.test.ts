@@ -54,7 +54,7 @@ describe("ENP workspace section mirrors the client's", () => {
 
 	it("points its shortcuts at routes an ENP actually has", () => {
 		const section = enpBento.slice(enpBento.indexOf("export function EnpWorkspaceBento"))
-		for (const href of ["/appointments", "/registry", "/messages"]) {
+		for (const href of ["/appointments", "/registry", "/qchat"]) {
 			expect(section).toContain(`"${href}" as Route`)
 		}
 		// The notarial book is ENP-only; it must not leak into the client's shortcuts.

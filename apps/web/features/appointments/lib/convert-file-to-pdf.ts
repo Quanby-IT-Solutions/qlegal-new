@@ -21,14 +21,14 @@ export const MEETING_DOCUMENT_ABSOLUTE_MAX_BYTES = bytesForUploadLimitMb(
 )
 
 export const MEETING_DOCUMENT_HINT =
-	"PDF, Word (.docx), or image (JPG/PNG) — up to 25MB total per request (50MB available for +1 Qredit on your quote). Word and images convert to PDF on your device; the AI Compression Agent trims easy file bloat before upload."
+	"PDF, Word (.docx), or image (JPG/PNG) — up to 25 MB total per request (50 MB available for +1 Qredit on your quote). Word and images convert to PDF on your device; the AI Compression Agent trims easy file bloat before upload."
 
 export const MEETING_DOCUMENT_HINT_NO_TOTAL_LIMIT =
 	"PDF, Word (.docx), or image (JPG/PNG). Word and images convert to PDF on your device; the AI Compression Agent trims easy file bloat before upload."
 
 export function meetingDocumentHintForLimitMb(limitMb: number): string {
 	const mb = Math.floor(limitMb)
-	return `PDF, Word (.docx), or image (JPG/PNG) — up to ${mb}MB total per request. Word and images convert to PDF on your device; the AI Compression Agent trims easy file bloat before upload.`
+	return `PDF, Word (.docx), or image (JPG/PNG) — up to ${mb} MB total per request. Word and images convert to PDF on your device; the AI Compression Agent trims easy file bloat before upload.`
 }
 
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"

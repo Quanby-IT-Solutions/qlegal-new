@@ -60,7 +60,7 @@ function isComment(line: string): boolean {
 
 describe("the brand this build serves", () => {
 	it("names itself one way when introduced and another inside a sentence", () => {
-		// "Welcome to NotarioPH by Qlegal" introduces it; "Your NotarioPH login code" is the
+		// "Welcome to Notario.PH by Qlegal" introduces it; "Your Notario.PH login code" is the
 		// same brand mid-sentence, where the lockup would be read three times a paragraph.
 		expect(brand.name).toBeTruthy()
 		expect(LANDING_BRAND.name).toBe(brand.name)

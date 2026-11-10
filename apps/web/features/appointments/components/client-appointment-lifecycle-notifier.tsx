@@ -58,7 +58,7 @@ export function ClientAppointmentLifecycleNotifier() {
 
 	React.useEffect(() => {
 		const openTransactions = () => {
-			router.push("/book-appointments" as Route)
+			router.push("/transactions" as Route)
 		}
 
 		const openLobby = (appointmentId: string) => {

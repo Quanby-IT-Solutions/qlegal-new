@@ -459,8 +459,8 @@ export function OrderFormContent() {
 								{brand.shortName} Order Form
 							</h1>
 							<p className="text-muted-foreground mx-auto mt-2 max-w-lg text-sm leading-relaxed dark:text-white/55">
-								Complete partner details, term, and customization for white-label portal and API
-								integration.
+								Complete your partner details, term, and customization for a white-label portal and
+								API integration.
 							</p>
 						</div>
 

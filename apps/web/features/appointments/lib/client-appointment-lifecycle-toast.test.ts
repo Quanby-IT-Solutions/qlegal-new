@@ -48,7 +48,8 @@ describe("client-appointment-lifecycle-toast", () => {
 		})
 
 		expect(copy.title).toMatch(/Consultation cancelled/i)
-		expect(copy.description).toMatch(/not refundable/i)
+		expect(copy.description).toMatch(/non-refundable/i)
+		expect(copy.description).toMatch(/notarial act fee/i)
 		expect(copy.description).toMatch(/not returned to your original payment method/i)
 		expect(copy.description).toMatch(/contact support/i)
 		expect(copy.actionLabel).toBe("View Transactions")
@@ -99,7 +100,7 @@ describe("client-appointment-lifecycle-toast", () => {
 
 	it("builds an ENP cancel note for paid consultations", () => {
 		expect(enpCancelPaidBookingNotice({ amountPhp: 100, isConsultation: true })).toMatch(
-			/₱100[\s\S]*not refunded[\s\S]*client will be notified/i
+			/₱100[\s\S]*non-refundable[\s\S]*notarial act fee[\s\S]*client will be notified/i
 		)
 	})
 })

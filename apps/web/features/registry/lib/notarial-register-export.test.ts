@@ -216,12 +216,12 @@ describe("buildNotarialRegisterHtml purpose of request", () => {
 })
 
 describe("buildNotarialRegisterHtml facility name", () => {
-	it("underlines Quanby Legal operated by Quanby Solutions Inc. in English and Filipino", () => {
+	it("underlines Quanby Legal operated by Quanby Solutions, Inc. in English and Filipino", () => {
 		const html = buildNotarialRegisterHtml([registerAct(null)], {
 			profile,
 			assetOrigin: "https://example.test",
 		})
-		const name = "Quanby Legal operated by Quanby Solutions Inc."
+		const name = "Quanby Legal operated by Quanby Solutions, Inc."
 
 		expect(html).toContain(
 			`in this Electronic Notarial Book, using the facility <span class="facility-line">${name}</span>`

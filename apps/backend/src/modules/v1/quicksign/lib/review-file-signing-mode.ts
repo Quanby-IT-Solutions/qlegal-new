@@ -101,6 +101,33 @@ export function toSignUserIdsFromSigningDetails(
 	return result
 }
 
+type ReviewSigningPartyWithRole = ReviewSigningParty & { role?: string | null }
+
+/**
+ * Additional parties on a pre-signed file (not the booking client, not Unsigned/to_sign).
+ * Used so invited people appear as DocOnChain Viewers on plot even before MSR assignment.
+ */
+export function preSignedInvitedPartyEmailsFromSigningDetails(details: unknown): Array<{
+	email: string
+	role: "principal" | "witness"
+}> {
+	const parties = (details as { parties?: ReviewSigningPartyWithRole[] } | null)?.parties
+	if (!Array.isArray(parties)) return []
+	const out: Array<{ email: string; role: "principal" | "witness" }> = []
+	const seen = new Set<string>()
+	parties.forEach((party, index) => {
+		const partyIndex = typeof party?.partyIndex === "number" ? party.partyIndex : index
+		if (partyIndex === 0) return
+		if (party?.signingStatus === "to_sign") return
+		const email = party?.email?.trim().toLowerCase()
+		if (!email || seen.has(email)) return
+		seen.add(email)
+		const role = party?.role === "witness" ? "witness" : "principal"
+		out.push({ email, role })
+	})
+	return out
+}
+
 /** The active review file's signing details for one meeting file (matched by id, then sha256). */
 export async function reviewFileSigningDetailsForAppointmentFile(
 	appointmentId: string,

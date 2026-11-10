@@ -46,6 +46,8 @@ describe("SessionLivenessService startDailyLiveness (hv txn)", () => {
 	beforeEach(() => {
 		jest.clearAllMocks()
 		inserted.length = 0
+		// Later selects (identity, hearing host) must still expose `.from`.
+		mockDb.select.mockImplementation(() => selectLimit([]))
 		mockDb.insert.mockImplementation(() => ({
 			values: async (vals: unknown) => {
 				inserted.push(vals)
@@ -159,7 +161,10 @@ describe("SessionLivenessService startDailyLiveness (hv txn)", () => {
 
 	it("auto-passes a commission-hearing admin host without a face-auth enrollment", async () => {
 		const internals = service as unknown as Record<string, unknown>
-		internals.assertLobbyLivenessAccess = jest.fn(async () => ({ kind: "commission_hearing" }))
+		internals.assertLobbyLivenessAccess = jest.fn(async () => ({
+			kind: "commission_hearing",
+			enpUserId: "admin-1",
+		}))
 		internals.hasDailyLivenessPass = jest.fn(async () => false)
 		internals.loadFaceAuthUid = jest.fn(async () => null)
 

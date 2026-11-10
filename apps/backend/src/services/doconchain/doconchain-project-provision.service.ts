@@ -27,6 +27,7 @@ import {
 import {
 	buildDoconchainNotarialCertificate,
 	doconchainCertificatePageCount,
+	doconchainCertificateTitle,
 	resolveDoconchainNotarialTemplate,
 } from "@/utils/doconchain-notarial-template"
 import { resolveDoconchainDocumentPassword } from "@/utils/generate-doconchain-document-password"
@@ -271,6 +272,7 @@ export class DoconchainProjectProvisionService {
 			electronicNotary: jurat?.electronicNotary,
 			edst: jurat?.edst,
 			certificate,
+			title: doconchainCertificateTitle(jurat?.notarizationType),
 		})
 		const quanbyUrl = describeDoconchainStampQuanbyUrl(docStamp)
 		const commissionQrOrigin = (() => {

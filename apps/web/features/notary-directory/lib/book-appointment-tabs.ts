@@ -25,16 +25,16 @@ export function bookAppointmentTabFromParam(value: string | null): BookAppointme
 export function bookAppointmentHref(tab: BookAppointmentTab = "uploads"): string {
 	switch (tab) {
 		case "uploads":
-			return "/book-appointments?service=notarization&view=uploads"
+			return "/transactions?service=notarization&view=uploads"
 		case "consultations":
-			return "/book-appointments?service=consultation&view=uploads"
+			return "/transactions?service=consultation&view=uploads"
 		case "find-lawyer":
-			return "/book-appointments?tab=find-lawyer"
+			return "/transactions?tab=find-lawyer"
 		case "find-notary":
-			return "/book-appointments?tab=find-notary"
+			return "/transactions?tab=find-notary"
 		case "appointments":
-			return "/book-appointments"
+			return "/transactions"
 		case "ien-signing":
-			return "/book-appointments?view=signing"
+			return "/transactions?view=signing"
 	}
 }

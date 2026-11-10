@@ -52,6 +52,33 @@ export function shouldPromptClientForPendingEnb(input: {
 	return input.enbSigningStatus !== "not_started"
 }
 
+/** Copy for the leave-meeting gate when a pre-signed ENB signature is still pending. */
+export const CLIENT_LEAVE_PENDING_ENB_COPY = {
+	title: "Notarial book still needs your signature",
+	description:
+		"This session has a pre-signed document. Sign the Electronic Notarial Book (ENB) before leaving the meeting.",
+	cancelLabel: "Cancel",
+	signLabel: "Sign ENB",
+} as const
+
+/**
+ * Pre-signed sessions require the client/principal to sign the notarial book.
+ * Intercept Leave meeting so they see Cancel / Sign ENB before exiting.
+ */
+export function shouldPromptClientLeaveForPendingEnb(input: {
+	isConsultation: boolean
+	pendingForMe: number
+	enbSigningStatus: string
+	hasPreSignedDocuments: boolean
+}): boolean {
+	if (!input.hasPreSignedDocuments) return false
+	return shouldPromptClientForPendingEnb({
+		isConsultation: input.isConsultation,
+		pendingForMe: input.pendingForMe,
+		enbSigningStatus: input.enbSigningStatus,
+	})
+}
+
 export function shouldShowEnpWaitingForClientEnb(input: {
 	isEnp: boolean
 	isConsultation: boolean

@@ -53,8 +53,8 @@ import {
 	useAdminConfirmExternalTokenPurchaseMutation,
 	useAdminExternalTokenPurchasesQuery,
 	useAdminRejectExternalTokenPurchaseMutation,
-	useExternalTokenPurchaseProofUrlMutation,
 } from "@/features/tokens/api/tokens.hooks"
+import { ExternalTokenPurchaseProofDialog } from "@/features/tokens/components/external-token-purchase-proof-dialog"
 import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
 
 const FILTER_OPTIONS: { value: AdminExternalTokenPurchaseFilter; label: string }[] = [
@@ -88,64 +88,6 @@ function statusVariant(status: ExternalTokenPurchaseProofStatus) {
 	if (status === "confirmed") return "default" as const
 	if (status === "rejected") return "destructive" as const
 	return "secondary" as const
-}
-
-/** Inline viewer for the ENP's transfer receipt (image, or PDF in an iframe). */
-function TransferProofDialog({
-	purchase,
-	onOpenChange,
-}: {
-	purchase: AdminExternalTokenPurchase | null
-	onOpenChange: (open: boolean) => void
-}) {
-	const proofUrl = useExternalTokenPurchaseProofUrlMutation()
-	const { mutate, reset } = proofUrl
-	const paymentIntentId = purchase?.paymentIntentId ?? null
-
-	React.useEffect(() => {
-		if (!paymentIntentId) return
-		reset()
-		mutate(paymentIntentId, {
-			onError: err => {
-				onOpenChange(false)
-				toast.error(getOrpcMutationErrorMessage(err, "Could not open the proof of payment"))
-			},
-		})
-	}, [mutate, onOpenChange, paymentIntentId, reset])
-
-	const proof = proofUrl.data
-	const proofIsImage = Boolean(proof?.mimeType?.startsWith("image/"))
-
-	return (
-		<Dialog open={Boolean(purchase)} onOpenChange={onOpenChange}>
-			<DialogContent className="flex h-[85vh] max-w-3xl flex-col gap-3 sm:max-w-3xl">
-				<DialogHeader>
-					<DialogTitle>Proof of payment</DialogTitle>
-					<DialogDescription>
-						{purchase
-							? `${purchase.enpName ?? purchase.enpEmail ?? "ENP"} · ${formatPhp(purchase.amountPhp)}${
-									purchase.referenceNo ? ` · Reference no. ${purchase.referenceNo}` : ""
-								}`
-							: null}
-					</DialogDescription>
-				</DialogHeader>
-				<div className="bg-muted/40 min-h-0 flex-1 overflow-auto rounded-md border">
-					{proofUrl.isPending || !proof ? (
-						<p className="text-muted-foreground p-4 text-sm">Loading proof…</p>
-					) : proofIsImage ? (
-						// eslint-disable-next-line @next/next/no-img-element -- short-lived signed URL, not optimizable
-						<img
-							src={proof.url}
-							alt="Proof of payment"
-							className="mx-auto h-auto max-w-full object-contain"
-						/>
-					) : (
-						<iframe src={proof.url} title="Proof of payment" className="h-full w-full" />
-					)}
-				</div>
-			</DialogContent>
-		</Dialog>
-	)
 }
 
 /** Super-admin review of ENP Qredit purchases paid by bank transfer to Quanby. */
@@ -402,7 +344,17 @@ export function AdminQreditBankTransfersContent() {
 				) : null}
 			</CardContent>
 
-			<TransferProofDialog purchase={proofTarget} onOpenChange={closeProof} />
+			<ExternalTokenPurchaseProofDialog
+				paymentIntentId={proofTarget?.paymentIntentId ?? null}
+				description={
+					proofTarget
+						? `${proofTarget.enpName ?? proofTarget.enpEmail ?? "ENP"} · ${formatPhp(proofTarget.amountPhp)}${
+								proofTarget.referenceNo ? ` · Reference no. ${proofTarget.referenceNo}` : ""
+							}`
+						: null
+				}
+				onOpenChange={closeProof}
+			/>
 
 			<AlertDialog
 				open={Boolean(confirmTarget)}

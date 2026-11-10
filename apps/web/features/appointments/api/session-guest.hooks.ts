@@ -92,17 +92,22 @@ export function useSaveHybridSignerSetupMutation() {
 
 export function useIssueGuestJoinTokenMutation() {
 	return useMutation({
-		mutationFn: async (input: { appointmentId: string; guestInviteToken: string }) =>
+		mutationFn: async (input: { appointmentId: string; guestInviteToken?: string }) =>
 			(
 				orpcClient as {
 					session: {
 						issueGuestJoinToken: (p: {
 							appointmentId: string
-							guestInviteToken: string
+							guestInviteToken?: string
 						}) => Promise<unknown>
 					}
 				}
-			).session.issueGuestJoinToken(input),
+			).session.issueGuestJoinToken({
+				appointmentId: input.appointmentId,
+				...(input.guestInviteToken?.trim()
+					? { guestInviteToken: input.guestInviteToken.trim() }
+					: {}),
+			}),
 	})
 }
 

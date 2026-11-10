@@ -110,10 +110,10 @@ describe("ENP sidebar sections", () => {
 				"/available-documents",
 				"/recordings",
 				"/registry",
-				"/legal-templates",
+				"/templates",
 			])
 		)
-		expect(byId["my-documents"]).toEqual(["/book-appointments", "/signed"])
+		expect(byId["my-documents"]).toEqual(["/transactions", "/notarized"])
 		expect(enpNavItems.map(item => item.label)).toEqual([
 			"Dashboard",
 			"Appointments",
@@ -138,7 +138,7 @@ describe("ENP sidebar sections", () => {
 	it("drops notarial book tools from the lawyer sections only", () => {
 		const lawyerHrefs = lawyerNavSections.flatMap(s => s.hrefs)
 		expect(lawyerHrefs).not.toContain("/registry")
-		expect(lawyerHrefs).toContain("/signed")
+		expect(lawyerHrefs).toContain("/notarized")
 		expect(enpNavSections.flatMap(s => s.hrefs)).toContain("/registry")
 	})
 })
