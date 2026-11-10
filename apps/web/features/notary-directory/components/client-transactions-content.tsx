@@ -646,9 +646,9 @@ export function ClientTransactionsContent({
 							between you and the ENP. The platform does not decide or issue that refund.
 						</p>
 						<p>
-							If the ENP cancels the transaction entirely, 1 Qredit (PHP 50) is deducted from the
-							ENP&apos;s Qredit wallet and is non-refundable. Rescheduling has no Qredit charge.
-							Clients do not hold Qredits.
+							If the ENP or lawyer cancels the transaction entirely, 1 Qredit (PHP 50) is deducted
+							from their Qredit wallet and is non-refundable. After payment, rescheduling costs PHP
+							50 and also debits 1 Qredit from the ENP or lawyer. Clients do not hold Qredits.
 						</p>
 					</div>
 				</DialogContent>

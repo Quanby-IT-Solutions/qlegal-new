@@ -14,14 +14,16 @@ export function BillingArrangementClientNotice() {
 export function FourHourCancellationPolicy() {
 	return (
 		<p>
-			If the ENP cancels the transaction entirely, 1 Qredit (PHP 50) is deducted from the
-			ENP&apos;s Qredit wallet and is non-refundable. Rescheduling has no Qredit charge.
+			If the ENP or lawyer cancels the transaction entirely, 1 Qredit (PHP 50) is deducted from
+			their Qredit wallet and is non-refundable. If they reschedule, 1 Qredit is debited and the
+			client pays nothing. After payment, a client reschedule costs PHP 50 and also debits 1
+			Qredit from the ENP or lawyer. That Qredit is non-refundable.
 		</p>
 	)
 }
 
 export const PLATFORM_FOUR_HOUR_POLICY_PLACEHOLDER =
-	"The platform fee and EDST are non-refundable. Any refund of the notarial act fee is between the client and the ENP. The platform does not decide or issue that refund. If the ENP cancels the transaction entirely, 1 Qredit (PHP 50) is deducted from the ENP's Qredit wallet and is non-refundable. Rescheduling has no Qredit charge."
+	"After payment, the platform fee and EDST are non-refundable. Any reschedule, refund, or no refund of the notarial act fee or consultation fee is between the client and the ENP or lawyer. The platform does not decide or issue that refund. If the ENP or lawyer cancels entirely, 1 Qredit (PHP 50) is deducted from their Qredit wallet and is non-refundable. Their reschedule also debits 1 Qredit. After payment, a client reschedule costs PHP 50 and debits 1 Qredit from the ENP or lawyer."
 
 /** Fixed platform notice, then the ENP's policy or the four-hour default. */
 export function EnpSessionPolicyNotice({

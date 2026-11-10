@@ -218,7 +218,7 @@ export const policyFaqs: FaqEntry[] = [
 			},
 			{
 				type: "p",
-				text: "Rescheduling has no Qredit charge. An ENP who will continue with the client should reschedule instead of cancelling the transaction.",
+				text: "Before payment, the client may reschedule with no charge. After payment, a client reschedule costs PHP 50 when the new time is chosen, and 1 Qredit (PHP 50) is debited from the ENP or lawyer's Qredit wallet. That Qredit is non-refundable. An ENP or lawyer reschedule debits 1 Qredit from their wallet and the client pays nothing.",
 			},
 			{
 				type: "h",
@@ -258,7 +258,7 @@ export const policyFaqs: FaqEntry[] = [
 			},
 			{
 				type: "p",
-				text: "If the ENP will continue with the client, the ENP reschedules. Rescheduling has no Qredit charge.",
+				text: "If the ENP or lawyer will continue with the client, they reschedule. That reschedule debits 1 Qredit (PHP 50) from their Qredit wallet. That Qredit is non-refundable. The client pays nothing.",
 			},
 			{
 				type: "p",

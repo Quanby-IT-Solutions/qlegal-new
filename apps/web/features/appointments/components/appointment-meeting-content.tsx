@@ -3341,7 +3341,8 @@ export function AppointmentMeetingContent({
 								<strong>Cancel appointment immediately</strong> ends the booking now. The platform
 								fee and EDST are non-refundable. Any refund of the notarial act fee is between you
 								and the ENP. The platform does not decide or issue that refund. You may reschedule
-								with this or another notary. Rescheduling has no Qredit charge.
+								with this or another notary. After payment, a reschedule costs PHP 50 and debits 1
+								Qredit from the ENP or lawyer. That Qredit is non-refundable.
 							</div>
 						</div>
 						<AlertDialogFooter className={NO_SHOW_PROMPT_FOOTER_CLASS}>
