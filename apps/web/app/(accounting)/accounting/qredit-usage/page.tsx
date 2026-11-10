@@ -12,7 +12,7 @@ export default function AccountingQreditUsagePage() {
 		<div className="space-y-6">
 			<PageHeader
 				title="ENP Qredit usage"
-				description="Track Qredit consumption across Electronic Notary Publics with period filters, overall totals, and per-ENP breakdowns."
+				description="Track Qredit consumption across Electronic Notaries Public with period filters, overall totals, and per-ENP breakdowns."
 			/>
 			<AdminQreditUsageContent />
 		</div>

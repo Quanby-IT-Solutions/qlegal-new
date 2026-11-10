@@ -676,7 +676,7 @@ export function ClientActivityBento({
 								href={uploadsHref}
 								className="text-primary font-medium underline-offset-2 hover:underline"
 							>
-								Upload a document
+								Upload document
 							</Link>
 						</p>
 					) : (
