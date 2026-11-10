@@ -635,7 +635,7 @@ export function DmPeerChatSheet({
 			</form>
 
 			<div className="text-muted-foreground shrink-0 border-t px-3 py-2 text-center text-[0.6875rem]">
-				<Link href="/messages" className="hover:text-foreground underline-offset-4 hover:underline">
+				<Link href="/qchat" className="hover:text-foreground underline-offset-4 hover:underline">
 					Open in Messages
 				</Link>
 				<span aria-hidden> · </span>

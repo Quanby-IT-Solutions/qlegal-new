@@ -89,7 +89,7 @@ describe("PlatformEntryPage", () => {
 	})
 
 	it("resumes a profile chat link after KYC instead of the dashboard", async () => {
-		cookieJar.value = encodeURIComponent("/messages?with=enp-1")
+		cookieJar.value = encodeURIComponent("/qchat?with=enp-1")
 		bootstrapServer.loadSessionBootstrap.mockResolvedValue({
 			role: "client",
 			termsAcceptedAt: "2026-01-01T00:00:00.000Z",
@@ -98,7 +98,7 @@ describe("PlatformEntryPage", () => {
 
 		await expect(PlatformEntryPage()).rejects.toThrow("NEXT_REDIRECT")
 
-		expect(redirect).toHaveBeenCalledWith("/messages?with=enp-1")
+		expect(redirect).toHaveBeenCalledWith("/qchat?with=enp-1")
 	})
 
 	it("fails closed when bootstrap is unavailable", async () => {

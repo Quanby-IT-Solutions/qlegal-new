@@ -40,7 +40,7 @@ function clearStoredRedirect() {
 }
 
 const BOOKING_PATH =
-	"/book-appointments?enpId=enp-1&enpName=Atty.+Test&upload=1&schedule=2026-10-26T09:30"
+	"/transactions?enpId=enp-1&enpName=Atty.+Test&upload=1&schedule=2026-10-26T09:30"
 
 describe("navigateToMfa", () => {
 	beforeEach(() => {

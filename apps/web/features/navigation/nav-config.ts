@@ -25,17 +25,17 @@ export interface NavItem {
 
 export const clientNavItems: NavItem[] = [
 	{ label: "Dashboard", href: "/dashboard" as Route },
-	{ label: "Templates", href: "/legal-templates" as Route },
+	{ label: "Templates", href: "/templates" as Route },
 	{
 		// The page holds notarizations, consultations, appointments and principal signing;
 		// "Upload" named one of the four and nothing a consultation does.
 		label: "Transactions",
-		href: "/book-appointments" as Route,
+		href: "/transactions" as Route,
 	},
 	{ label: "Recordings", href: "/recordings" as Route },
-	{ label: "Notarized", href: "/signed" as Route },
+	{ label: "Notarized", href: "/notarized" as Route },
 	// ENB Access lives under admin (ENA) — not principal/client nav.
-	{ label: "QChat", href: "/messages" as Route },
+	{ label: "QChat", href: "/qchat" as Route },
 	{ label: "Billing statements", href: "/billing-statements" as Route, overflow: true },
 	// Contract Agent is temporarily disabled on the public branch.
 	// { label: "Contract Agent", href: "/contract-copilot" as Route },
@@ -45,13 +45,13 @@ export const enpNavItems: NavItem[] = [
 	{ label: "Dashboard", href: "/dashboard" as Route },
 	{ label: "Appointments", href: "/appointments" as Route },
 	{ label: "Available Documents", href: "/available-documents" as Route },
-	{ label: "Transactions", href: "/book-appointments" as Route },
-	{ label: "Notarized", href: "/signed" as Route },
+	{ label: "Transactions", href: "/transactions" as Route },
+	{ label: "Notarized", href: "/notarized" as Route },
 	{ label: "Recordings", href: "/recordings" as Route },
 	{ label: "Notarial Book (ENB)", shortLabel: "Notarial Book (ENB)", href: "/registry" as Route },
 	// ENB Access lives under admin (ENA) — ENP reviews pending requests from Registry.
-	{ label: "Templates", href: "/legal-templates" as Route },
-	{ label: "QChat", href: "/messages" as Route },
+	{ label: "Templates", href: "/templates" as Route },
+	{ label: "QChat", href: "/qchat" as Route },
 	{ label: "Billing accounts", href: "/billing-accounts" as Route, overflow: true },
 	// Contract Agent is temporarily disabled on the public branch.
 	// { label: "Contract Agent", href: "/contract-copilot" as Route },
@@ -85,16 +85,16 @@ export const enpNavSections: readonly EnpNavSection[] = [
 			"/recordings",
 			"/registry",
 			"/enb-access",
-			"/legal-templates",
+			"/templates",
 		],
 	},
 	{
 		id: "my-documents",
 		label: "My documents",
 		caption: "Documents you want notarized yourself",
-		hrefs: ["/book-appointments", "/signed"],
+		hrefs: ["/transactions", "/notarized"],
 	},
-	{ id: "account-tools", label: "Account & tools", hrefs: ["/messages", "/billing-accounts"] },
+	{ id: "account-tools", label: "Account & tools", hrefs: ["/qchat", "/billing-accounts"] },
 ]
 
 /** Lawyer (consultations-only) portal: same sections without the notarial book / ENB tools. */
@@ -111,11 +111,11 @@ export const enpNavHelpTextByHref: Record<string, string> = {
 	"/recordings": "Video recordings of your notarization sessions.",
 	"/registry": "Your Electronic Notarial Book of notarial acts.",
 	"/enb-access": "Requests to access your notarial book entries.",
-	"/legal-templates": "Document templates you can use and share.",
-	"/book-appointments":
+	"/templates": "Document templates you can use and share.",
+	"/transactions":
 		"Your own requests: upload a document you want notarized, or book a session.",
-	"/signed": "Your own documents that have been notarized.",
-	"/messages": "Chat with clients and support.",
+	"/notarized": "Your own documents that have been notarized.",
+	"/qchat": "Chat with clients and support.",
 	"/billing-accounts": "Your billing accounts and statements.",
 }
 
@@ -413,7 +413,7 @@ export const witnessNavItems: NavItem[] = [
 	{ label: "Dashboard", href: "/dashboard" as Route },
 	{ label: "Sessions", href: "/appointments" as Route },
 	{ label: "ENB Access", shortLabel: "ENB", href: "/enb-access" as Route },
-	{ label: "QChat", href: "/messages" as Route },
+	{ label: "QChat", href: "/qchat" as Route },
 ]
 
 export const siteNavItems: NavItem[] = clientNavItems

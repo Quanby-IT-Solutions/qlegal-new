@@ -41,7 +41,7 @@ export function BookNotaryContent({ notaryId }: BookNotaryContentProps) {
 						variant="link"
 						nativeButton={false}
 						className="h-auto p-0"
-						render={<a href="/book-appointments" />}
+						render={<a href="/transactions" />}
 					>
 						browse more notaries
 					</Button>
@@ -55,7 +55,7 @@ export function BookNotaryContent({ notaryId }: BookNotaryContentProps) {
 		<div className="mx-auto max-w-2xl">
 			<AppointmentRequestForm
 				notary={notary}
-				onCancel={() => (window.location.href = "/book-appointments")}
+				onCancel={() => (window.location.href = "/transactions")}
 				onSubmitted={() => setDone(true)}
 			/>
 		</div>

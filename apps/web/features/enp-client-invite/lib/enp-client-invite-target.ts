@@ -61,7 +61,7 @@ export function bookAppointmentsUploadHref(target: EnpClientInviteTarget): strin
 		upload: "1",
 	})
 	if (target.inviteToken) params.set("enpInviteToken", target.inviteToken)
-	return `/book-appointments?${params.toString()}`
+	return `/transactions?${params.toString()}`
 }
 
 export function resolveLockedEnpFromSearchParams(

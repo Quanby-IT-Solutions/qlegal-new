@@ -17,6 +17,8 @@ export function isMeetingSessionPath(pathname: string): boolean {
 
 export function isMessagesPath(pathname: string): boolean {
 	return (
+		pathname === "/qchat" ||
+		pathname.startsWith("/qchat/") ||
 		pathname === "/messages" ||
 		pathname.startsWith("/messages/") ||
 		pathname === "/admin/messages" ||

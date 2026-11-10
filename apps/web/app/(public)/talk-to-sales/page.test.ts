@@ -44,6 +44,6 @@ describe("TalkToSalesPage", () => {
 
 		await expect(TalkToSalesPage()).rejects.toThrow("redirect:/messages?support=sales")
 
-		expect(redirectMock).toHaveBeenCalledWith("/messages?support=sales")
+		expect(redirectMock).toHaveBeenCalledWith("/qchat?support=sales")
 	})
 })

@@ -800,7 +800,7 @@ export function ClientActivityBento({
 							description="Find a lawyer or ENP and book a session."
 						/>
 						<QuickAction
-							href={"/messages" as Route}
+							href={"/qchat" as Route}
 							icon={Message01Icon}
 							tone="teal"
 							title="QChat"

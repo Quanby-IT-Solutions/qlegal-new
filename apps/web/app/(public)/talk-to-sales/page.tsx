@@ -28,5 +28,5 @@ export default async function TalkToSalesPage() {
 		)
 	}
 
-	redirect("/messages?support=sales")
+	redirect("/qchat?support=sales")
 }
