@@ -311,7 +311,7 @@ export function ClientTransactionsContent({
 					 * lawyer directory hands off to (`upload=1` with a locked professional).
 					 */}
 					<BookNotarizationPageActions
-						label="Upload Document"
+						label="Upload document"
 						className={uploadButtonClass}
 						showButton={location.tab !== "consultation"}
 					/>
@@ -322,13 +322,12 @@ export function ClientTransactionsContent({
 				<PolicyCard
 					icon={CreditCardIcon}
 					tone="navy"
-					title="Payment is required to schedule a notarization."
+					title="Prepaid accounts pay before a notarization is scheduled."
 					body={
 						<>
-							A payment must be made before your appointment is confirmed. Fees are{" "}
-							<strong>non-refundable</strong>, but can be{" "}
-							<strong>used for another notarization transaction</strong> if you need to reschedule
-							or cancel.
+							Postpaid accounts are billed on their plan instead of paying before the appointment.
+							Only Qredits already <strong>consumed</strong> in a transaction are non-refundable,
+							except where Philippine law requires a refund. Unused Qredits stay on your account.
 						</>
 					}
 				/>
@@ -338,9 +337,8 @@ export function ClientTransactionsContent({
 					title="Cancellation Policy"
 					body={
 						<>
-							You may cancel a scheduled notarization{" "}
-							<strong>at least 4 hours before your appointment</strong>. Cancellations made less
-							than 4 hours before the schedule are not allowed.
+							The first cancellation you make during a notarization session is free. Each later
+							in-session cancellation costs <strong>1 Qredit (PHP 50)</strong>.
 						</>
 					}
 				/>
@@ -580,7 +578,7 @@ export function ClientTransactionsContent({
 						</div>
 					</div>
 					<BookNotarizationPageActions
-						label="Upload Document"
+						label="Upload document"
 						listenForInvite={false}
 						tourAnchor={false}
 						block
@@ -643,12 +641,12 @@ export function ClientTransactionsContent({
 					</DialogHeader>
 					<div className="space-y-3 text-sm">
 						<p>
-							You may cancel a scheduled notarization at least 4 hours before your appointment.
-							Cancellations made less than 4 hours before the schedule are not allowed.
+							The first cancellation you make during a notarization session is free. Each later
+							in-session cancellation costs 1 Qredit (PHP 50).
 						</p>
 						<p>
-							Fees are non-refundable. A payment that is released after a cancellation can be used
-							for another notarization transaction. To move a session, cancel this booking and
+							Only Qredits already consumed in a transaction are non-refundable, except where a
+							refund is required by Philippine law. To move a session, cancel this booking and
 							create a new schedule.
 						</p>
 					</div>

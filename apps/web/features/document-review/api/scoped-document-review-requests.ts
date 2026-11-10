@@ -28,7 +28,7 @@ export function useScopedDocumentReviewRequests({ asPrincipal = false, bothSides
 	const profile = profileQ.data as UserProfile | undefined
 	const viewerId = profile?.id
 	const isEnp = profile?.role === "enp" && !asPrincipal
-	const consultationsOnly = isEnp && isLawyerAccount(profile)
+	const consultationsOnly = isLawyerAccount(profile)
 	const isFirmEnp = isEnp && Boolean(profile?.firmBranding)
 
 	const listQuery = useDocumentReviewRequestsQuery()

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
 
-import { clientDashboardName } from "./client-dashboard-bento"
+import { clientDashboardName, clientWelcomeName } from "./client-dashboard-bento"
 
 const componentDir = path.join(process.cwd(), "features/dashboard/components")
 const clientBentoSource = readFileSync(
@@ -19,6 +19,18 @@ describe("Client dashboard home", () => {
 				name: "VEGA, CLARENCE BALLERAS",
 			} as never)
 		).toBe("CLARENCE VEGA")
+	})
+
+	it("greets with the first name in title case", () => {
+		expect(
+			clientWelcomeName({
+				firstName: "MICHAEL",
+				middleName: "ANTHONY",
+				lastName: "MAXWELL",
+				name: "MICHAEL ANTHONY MAXWELL",
+			} as never)
+		).toBe("Michael")
+		expect(clientWelcomeName({ name: "VEGA, CLARENCE BALLERAS" } as never)).toBe("Clarence")
 	})
 
 	it("renders the home sections from the client dashboard design", () => {
@@ -48,6 +60,9 @@ describe("Client dashboard home", () => {
 		expect(clientBentoSource).toContain('"/recordings"')
 		expect(clientBentoSource).toContain("bookAppointmentHref")
 		expect(clientBentoSource).toContain("ApplyAsEnpButton")
+		expect(clientBentoSource).toContain('"/enp-partner-network"')
+		expect(clientBentoSource).toContain("brand.supportHours")
+		expect(clientBentoSource).toContain("Supreme Court-commissioned")
 		expect(clientBentoSource).toContain("verifyDocumentPageHref")
 	})
 
@@ -68,7 +83,7 @@ describe("Client dashboard home", () => {
 			"Join the ${brand.name} network and be part of a growing community of legal professionals."
 		)
 		expect(clientBentoSource).toContain(
-			"Become an accredited Electronic Notary Public (ENP) on ${brand.name}."
+			"Become a Supreme Court-commissioned Electronic Notary Public (ENP) on ${brand.name}."
 		)
 	})
 })

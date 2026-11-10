@@ -261,7 +261,8 @@ function rowFromUpload(upload: DocumentReviewRequest): ClientTransactionRow | nu
 		reference: clientTransactionReference(upload.id),
 		kind: clientTransactionKind(upload),
 		sessionMode: upload.sessionMode ?? null,
-		enpName: upload.enpName?.trim() || "Waiting for a notary",
+		enpName:
+			upload.enpName?.trim() || (status === "cancelled" ? "Unassigned" : "Waiting for a notary"),
 		start: uploadStart(upload),
 		viewerIsGuestInvitee: false,
 		viewerInviteRole: null,

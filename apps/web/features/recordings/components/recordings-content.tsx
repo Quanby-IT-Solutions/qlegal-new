@@ -15,11 +15,14 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { differenceInCalendarDays, format } from "date-fns"
 import { toast } from "sonner"
 
-import type { Appointment, MeetingRecording, RecordingAccessExtension, UserProfile } from "@repo/contracts"
 import {
 	RECORDING_DEFAULT_ACCESS_DAYS,
 	RECORDING_EXPIRING_WITHIN_DAYS,
 	RECORDING_EXTENSION_PRICE_PHP,
+	type Appointment,
+	type MeetingRecording,
+	type RecordingAccessExtension,
+	type UserProfile,
 } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
@@ -260,7 +263,7 @@ export function RecordingsContent() {
 							<span className="sr-only">Search recordings</span>
 							<HugeiconsIcon
 								icon={Search01Icon}
-								className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2"
+								className="text-muted-foreground absolute left-3 top-1/2 size-4 -translate-y-1/2"
 								strokeWidth={2}
 								aria-hidden
 							/>
@@ -296,9 +299,7 @@ export function RecordingsContent() {
 					<Card className="shadow-sm">
 						<CardContent className="text-destructive px-4 py-6 text-sm leading-relaxed">
 							Could not load extension requests.{" "}
-							{extensionsQ.error instanceof Error
-								? extensionsQ.error.message
-								: "Please try again."}
+							{extensionsQ.error instanceof Error ? extensionsQ.error.message : "Please try again."}
 						</CardContent>
 					</Card>
 				) : extensionItems.length === 0 ? (
@@ -401,8 +402,8 @@ export function RecordingsContent() {
 						Extend Recording Access (1 Year)
 					</h2>
 					<p className="text-muted-foreground mt-1 text-sm">
-						Keep your recording accessible for 365 days for only ₱{EXTENSION_PRICE_PHP} per
-						recording.
+						Keep your recording accessible for 365 days for 1 Qredit (₱{EXTENSION_PRICE_PHP}) per
+						recording. Qredit prices are exclusive of VAT, which is added on top.
 					</p>
 					<ol className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
 						<ExtensionStep
@@ -413,7 +414,7 @@ export function RecordingsContent() {
 						<ExtensionStep
 							n={2}
 							title="Pay via bank transfer"
-							body={`Send ₱${EXTENSION_PRICE_PHP} to Quanby Solutions Inc. (Landbank Rotonda Branch).`}
+							body={`Send ₱${EXTENSION_PRICE_PHP} (1 Qredit, plus VAT) to Quanby Solutions, Inc. (Landbank Rotonda Branch).`}
 						/>
 						<ExtensionStep
 							n={3}
@@ -427,7 +428,7 @@ export function RecordingsContent() {
 						/>
 					</ol>
 				</div>
-				<div className="flex flex-col justify-between gap-3 border-t border-sky-200 pt-4 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-4 dark:border-sky-900">
+				<div className="flex flex-col justify-between gap-3 border-t border-sky-200 pt-4 lg:border-l lg:border-t-0 lg:pl-4 lg:pt-0 dark:border-sky-900">
 					<div className="space-y-2">
 						<p className="text-muted-foreground flex items-center gap-2 text-xs font-medium">
 							<HugeiconsIcon
@@ -491,15 +492,11 @@ function ExtensionRequestCard({ item }: { item: RecordingAccessExtension }) {
 		<Card className="shadow-sm">
 			<CardContent className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between">
 				<div className="min-w-0">
-					<p className="text-foreground font-semibold">
-						{item.appointmentTitle || item.fileName}
-					</p>
+					<p className="text-foreground font-semibold">{item.appointmentTitle || item.fileName}</p>
 					<p className="text-muted-foreground text-xs">
 						₱{item.amountPhp.toLocaleString("en-PH")} ·{" "}
 						{format(new Date(item.createdAt), "MMM d, yyyy")}
-						{item.externalPayment.referenceNo
-							? ` · Ref ${item.externalPayment.referenceNo}`
-							: ""}
+						{item.externalPayment.referenceNo ? ` · Ref ${item.externalPayment.referenceNo}` : ""}
 					</p>
 					{status === "rejected" && item.externalPayment.rejectionReason ? (
 						<p className="text-destructive mt-1 text-xs">{item.externalPayment.rejectionReason}</p>
@@ -699,20 +696,20 @@ function RecordingTableRow({
 			<td className="px-3 py-3">
 				<RecordingThumb />
 			</td>
-			<td className="px-3 py-3 whitespace-nowrap">
+			<td className="whitespace-nowrap px-3 py-3">
 				<p className="text-foreground font-medium">{format(row.recordedAt, "MMM d, yyyy")}</p>
 				<p className="text-muted-foreground text-xs">{format(row.recordedAt, "h:mm a")}</p>
 			</td>
 			<td className="text-foreground px-3 py-3 font-medium">{row.documentName}</td>
 			<td className="text-muted-foreground px-3 py-3">{row.enpName}</td>
-			<td className="text-muted-foreground px-3 py-3 whitespace-nowrap">{row.durationLabel}</td>
-			<td className="px-3 py-3 whitespace-nowrap">
+			<td className="text-muted-foreground whitespace-nowrap px-3 py-3">{row.durationLabel}</td>
+			<td className="whitespace-nowrap px-3 py-3">
 				<AccessUntil row={row} />
 			</td>
 			<td className="px-3 py-3">
 				<span
 					className={cn(
-						"rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap",
+						"whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold",
 						pill.className
 					)}
 				>

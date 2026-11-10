@@ -920,6 +920,46 @@ describe("DocumentReviewDetailPageContent", () => {
 		expect(screen.queryByText(/Waiting for the client to accept you/)).not.toBeInTheDocument()
 	})
 
+	it("lets an assigned lawyer send a consultation quote with the ENP role and Lawyer badge", () => {
+		profileData = { id: "enp_123", role: "enp", accountRoleBadge: "lawyer" }
+		requestData = {
+			...requestFixture,
+			title: "Consultation",
+			appointmentPurpose: "consultation",
+			status: "pending",
+			clientAcceptedEnpAt: null,
+			quoteSentAt: null,
+			files: [],
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByRole("button", { name: "Send quote" })).toBeVisible()
+		expect(
+			screen.queryByText(/approved this upload and will send a quote next/)
+		).not.toBeInTheDocument()
+	})
+
+	it("lets the assigned lawyer send a quote even when bootstrap still says client", () => {
+		profileData = { id: "enp_123", role: "client", accountRoleBadge: "lawyer" }
+		requestData = {
+			...requestFixture,
+			title: "Consultation",
+			appointmentPurpose: "consultation",
+			status: "pending",
+			clientAcceptedEnpAt: null,
+			quoteSentAt: null,
+			files: [],
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByRole("button", { name: "Send quote" })).toBeVisible()
+		expect(
+			screen.queryByText(/approved this upload and will send a quote next/)
+		).not.toBeInTheDocument()
+	})
+
 	it("still describes a notarization as one", () => {
 		// `files: []` keeps the replace-file control (and its hook) out of this render.
 		requestData = {

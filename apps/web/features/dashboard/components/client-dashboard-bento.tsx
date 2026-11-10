@@ -100,6 +100,33 @@ export function clientDashboardName(profile: UserProfile | null | undefined): st
 	return parts[0] ?? ""
 }
 
+/** Greeting only: first name, title case. The avatar still uses {@link clientDashboardName}. */
+export function clientWelcomeName(profile: UserProfile | null | undefined): string {
+	const first = profile?.firstName?.trim()
+	if (first) return toTitleCaseName(first)
+	const fallback = firstTokenFromDisplayName(profile?.name ?? "")
+	return fallback ? toTitleCaseName(fallback) : ""
+}
+
+/** "VEGA, CLARENCE BALLERAS" stores the given name after the comma. */
+function firstTokenFromDisplayName(name: string): string {
+	const trimmed = name.trim()
+	if (!trimmed) return ""
+	if (trimmed.includes(",")) {
+		const given = trimmed.split(",")[1]?.trim().split(/\s+/).filter(Boolean)[0]
+		if (given) return given
+	}
+	return trimmed.split(/\s+/).filter(Boolean)[0] ?? ""
+}
+
+function toTitleCaseName(value: string): string {
+	return value
+		.toLocaleLowerCase("en-PH")
+		.replace(/(^|[\s'-])(\p{L})/gu, (_, boundary: string, letter: string) => {
+			return `${boundary}${letter.toLocaleUpperCase("en-PH")}`
+		})
+}
+
 function initialsFrom(name: string): string {
 	const parts = name.trim().split(/\s+/).filter(Boolean)
 	if (parts.length === 0) return "Q"
@@ -443,7 +470,8 @@ export function ClientActivityBento({
 	const shownAppointments = upcomingAppointments(appointments)
 	const transactions = recentTransactions(appointments, reviews)
 	const displayName = clientDashboardName(profile)
-	const welcome = displayName ? `Welcome back, ${displayName}!` : "Welcome back!"
+	const welcomeName = clientWelcomeName(profile)
+	const welcome = welcomeName ? `Welcome back, ${welcomeName}!` : "Welcome back!"
 	const kycHref = profilePath(profile.role, { focus: "kyc" })
 	const appointmentsHref = bookAppointmentHref("appointments") as Route
 	const uploadsHref = bookAppointmentHref("uploads") as Route
@@ -789,7 +817,7 @@ export function ClientActivityBento({
 							onClick={() => setUploadOpen(true)}
 							icon={Upload04Icon}
 							tone="navy"
-							title="Upload Documents"
+							title="Upload document"
 							description="Send a document for notarization."
 						/>
 						<QuickAction
@@ -842,7 +870,7 @@ export function ClientActivityBento({
 							<span>
 								<span className="text-foreground font-medium">Call or Message</span>
 								<br />
-								Mon – Fri, 8:00 AM – 5:00 PM
+								{brand.supportHours}
 							</span>
 						</p>
 						<p className="flex items-start gap-2">
@@ -872,7 +900,7 @@ export function ClientActivityBento({
 					description={`Join the ${brand.name} network and be part of a growing community of legal professionals.`}
 					action={
 						<Link
-							href={findLawyerHref}
+							href={"/enp-partner-network" as Route}
 							className={flatAccentButtonClass("primary", "w-full sm:w-auto")}
 						>
 							Learn More
@@ -889,7 +917,7 @@ export function ClientActivityBento({
 					tone="teal"
 					icon={Award04FreeIcons}
 					title="Want to apply as an ENP?"
-					description={`Become an accredited Electronic Notary Public (ENP) on ${brand.name}.`}
+					description={`Become a Supreme Court-commissioned Electronic Notary Public (ENP) on ${brand.name}.`}
 					action={
 						<ApplyAsEnpButton
 							profile={profile}
