@@ -254,7 +254,15 @@ export function AvailableDocumentsContent() {
 
 	React.useEffect(() => {
 		const offOpen = subscribeQlegalEvent("document-review:open", () => invalidate())
-		const offUpdated = subscribeQlegalEvent("document-review:updated", () => invalidate())
+		const offUpdated = subscribeQlegalEvent("document-review:updated", payload => {
+			invalidate()
+			if (payload.approvedByOtherEnp) {
+				toast.info("This document was approved by another ENP", {
+					id: `document-review-claimed-${payload.reviewRequestId}`,
+					description: "The available documents list has been refreshed.",
+				})
+			}
+		})
 		return () => {
 			offOpen()
 			offUpdated()
@@ -464,10 +472,10 @@ export function AvailableDocumentsContent() {
 											</TableCell>
 											{index === 0 ? (
 												<>
-													<TableCell
-														className={cn(textCellClass, "align-top")}
-														rowSpan={span}
-													>
+											<TableCell
+												className={cn(textCellClass, "align-top")}
+												rowSpan={span}
+											>
 														{formatUploadedAt(availableDocumentUploadedAt(row))}
 													</TableCell>
 													<TableCell
@@ -477,10 +485,10 @@ export function AvailableDocumentsContent() {
 													>
 														{row.clientName}
 													</TableCell>
-													<TableCell
-														className={cn(textCellClass, "align-top")}
-														rowSpan={span}
-													>
+											<TableCell
+												className={cn(textCellClass, "align-top")}
+												rowSpan={span}
+											>
 														<div className="flex flex-wrap items-center gap-2">
 															<span>Open for quotes</span>
 															{row.offersOpenUntil ? (
@@ -492,10 +500,10 @@ export function AvailableDocumentsContent() {
 															) : null}
 														</div>
 													</TableCell>
-													<TableCell
-														className={cn(actionCellClass, "align-top")}
-														rowSpan={span}
-													>
+											<TableCell
+												className={cn(actionCellClass, "align-top")}
+												rowSpan={span}
+											>
 														<div className="flex justify-end">
 															<AvailableDocumentRowActions
 																row={row}
