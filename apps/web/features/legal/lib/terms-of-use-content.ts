@@ -1,4 +1,4 @@
-import { brand } from "@/core/brand/brand"
+import { brand, isNotarioPh } from "@/core/brand/brand"
 
 export interface LegalPolicySection {
 	title: string
@@ -24,8 +24,8 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 	effectiveDate: "August 6, 2026",
 	intro: [
 		`Welcome! Thank you for choosing ${brand.name}.`,
-		`Please read these Terms of Use carefully. They govern your access to and use of ${brand.name}. ${brand.name} is a professional networking platform operated under a licensing agreement with ${brand.accreditedFacility}, a Supreme Court accredited facility (ENF) and operated by Quanby Solutions, Inc. These Terms cover the ${brand.name} website, dashboard, mobile applications, APIs, access to electronic notarization and identity verification performed through the ${brand.accreditedFacility} facility, electronic document management, video conferencing features, electronic signatures, audit trails, and related services (collectively, the "Platform").`,
-		`These General Terms of Use ("General Terms") constitute a legally binding agreement between Quanby Solutions, Inc. ("${brand.shortName}," "we," "our," or "us"). ${brand.name} is a professional networking platform operated under a licensing agreement with ${brand.accreditedFacility}, a Supreme Court accredited facility (ENF) and operated by Quanby Solutions, Inc. This agreement is made with every person or entity accessing or using the ${brand.name} platform (the "Platform").`,
+		`Please read these Terms of Use carefully. They govern your access to and use of ${brand.shortName}. ${brand.shortName} is a professional networking platform operated under a licensing agreement with ${brand.accreditedFacility}, a Supreme Court-accredited facility (ENF) and operated by Quanby Solutions, Inc. These Terms cover the ${brand.shortName} website, dashboard, mobile applications, APIs, access to electronic notarization and identity verification performed through the ${brand.accreditedFacility} facility, electronic document management, video conferencing features, electronic signatures, audit trails, and related services (collectively, the "Platform").`,
+		`These General Terms of Use ("General Terms") constitute a legally binding agreement between Quanby Solutions, Inc. ("${brand.shortName}," "we," "our," or "us"). ${brand.shortName} is a professional networking platform operated under a licensing agreement with ${brand.accreditedFacility}, a Supreme Court-accredited facility (ENF) and operated by Quanby Solutions, Inc. This agreement is made with every person or entity accessing or using the ${brand.shortName} platform (the "Platform").`,
 		`These General Terms govern the use of the Platform, including access to electronic notarization performed by Electronic Notaries Public through ${brand.name}, which is licensed to use the ${brand.accreditedFacility} Supreme Court-accredited facility; electronic signature services; identity verification, Know Your Customer (KYC) procedures, session recordings, electronic notarial books, audit trails, timestamping and digital notarial certificates, which are provided by ${brand.accreditedFacility}, operated by Quanby Solutions, Inc.; document preparation and management; video conferencing for remote notarization; APIs; integrations; dashboards; mobile applications; cloud storage; and all related products and services offered through ${brand.name} (collectively, the "Services").`,
 		'By creating an account, clicking "I Agree," electronically signing these General Terms, or otherwise accessing or using the Platform, you acknowledge that you have read, understood, and agree to be legally bound by these General Terms.',
 	],
@@ -102,7 +102,7 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 						"maintain good standing with the Integrated Bar of the Philippines (IBP);",
 						"satisfy all accreditation requirements under the Rules on Electronic Notarization (A.M. No. 24-10-14-SC);",
 						"maintain any digital certificates or credentials required by law;",
-						`be onboarded and certified by ${brand.accreditedFacility}, a Supreme Court accredited facility (ENF).`,
+						`be onboarded and certified by ${brand.accreditedFacility}, a Supreme Court-accredited facility (ENF).`,
 					],
 				},
 			],
@@ -253,9 +253,10 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 				"Platform fees are as follows:",
 			],
 			bullets: [
-				"one (1) transaction costs two (2) Qredits (PHP 100), covering the Electronic Notary Public (ENP) and the first signer, and may include as many documents as fit within 25MB;",
+				"one (1) transaction costs two (2) Qredits (PHP 100), covering the Electronic Notary Public (ENP) and the first signer, and may include as many documents as fit within 25 MB;",
 				"each additional unique signer costs one (1) Qredit (PHP 50); a signer who appears more than once in the same transaction is not charged again;",
-				"each additional 25MB of documents costs one (1) Qredit (PHP 50);",
+				"each additional 25 MB of documents costs one (1) Qredit (PHP 50);",
+				"a consultation costs one (1) Qredit (PHP 50) per 30 minutes;",
 				"a session recording, kept available online for ninety (90) days, costs PHP 50;",
 				"identity verification (KYC) and liveness onboarding are free, and repeat identity verification is also free;",
 				"digital notarial certificates are included in the transaction fee for notarial acts;",
@@ -265,7 +266,9 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 			subsections: [
 				{
 					paragraphs: [
-						"There are no subscription plans. All platform fees are paid per transaction in Qredits.",
+						isNotarioPh
+							? "There are no subscription plans. Platform fees are billed on prepaid or postpaid Qredit plans."
+							: "There are no subscription plans. All platform fees are paid per transaction in Qredits.",
 					],
 				},
 				{
@@ -279,6 +282,8 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 					paragraphs: [
 						"Qredit prices are exclusive of value-added tax (VAT). Applicable VAT will be added to the price of Qredits.",
 						"Qredits consumed in a transaction are non-refundable, except where a refund is required by Philippine law.",
+						"When a client cancels an appointment, the platform fee and EDST are non-refundable. Any refund of the notarial act fee is between the client and the Electronic Notary Public. The platform does not decide or issue that refund.",
+						"When an Electronic Notary Public cancels the transaction entirely, 1 Qredit (PHP 50) is deducted from that Electronic Notary Public's Qredit wallet and is non-refundable. Rescheduling has no Qredit charge. A client cancellation does not debit a Qredit. Clients do not hold Qredits.",
 						"Qredits do not expire.",
 						`If an Electronic Notary Public's accreditation or notarial commission expires, their Qredits do not expire and may be transferred to other lawyers or Electronic Notaries Public onboarded on ${brand.name}.`,
 					],
@@ -453,7 +458,7 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 			title: "PART XXI — CONTACT INFORMATION",
 			paragraphs: [
 				`${brand.shortName.toUpperCase()}`,
-				`${brand.name} is a professional networking platform operated under a licensing agreement with ${brand.accreditedFacility}, a Supreme Court accredited facility (ENF) and operated by Quanby Solutions, Inc.`,
+				`${brand.shortName} is a professional networking platform operated under a licensing agreement with ${brand.accreditedFacility}, a Supreme Court-accredited facility (ENF) and operated by Quanby Solutions, Inc.`,
 				"Legal entity: Quanby Solutions, Inc.",
 				"Registered office address: 4F DOSC Bldg., Landco Business Park, Brgy. 36 Kapantawan, Legazpi City, Albay 4500",
 				"SEC Registration No.: 2023030091975-00",

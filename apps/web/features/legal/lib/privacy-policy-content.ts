@@ -1,14 +1,19 @@
 import { brand } from "@/core/brand/brand"
 import type { LegalPolicyDocument } from "@/features/legal/lib/terms-of-use-content"
 
+/** Legal operator named in the Terms. Not the product lockup, and not Innovatech. */
+const OPERATING_COMPANY = "Quanby Solutions, Inc."
+
+const PLATFORM_INTRO = `${brand.shortName} is a professional networking platform operated under a licensing agreement with ${brand.accreditedFacility}, a Supreme Court-accredited facility (ENF) and operated by ${OPERATING_COMPANY}.`
+
 export const PRIVACY_POLICY: LegalPolicyDocument = {
 	title: "Privacy Policy",
 	effectiveDate: "August 6, 2026",
 	intro: [
-		`Thank you for choosing ${brand.name} , an electronic notarization network operated by INNOVATECH SOLUTIONS CORPORATION.`,
-		`At ${brand.name}, protecting your privacy and safeguarding your personal information are fundamental to the trust you place in us. We are committed to processing your personal data responsibly, securely, and transparently in accordance with Republic Act No. 10173 (Data Privacy Act of 2012); The Implementing Rules and Regulations of the Data Privacy Act; National Privacy Commission (NPC) Circulars; The Rules on Electronic Notarization issued by the Supreme Court of the Philippines; Republic Act No. 8792 (Electronic Commerce Act); and other applicable Philippine laws and regulations.`,
-		`This Data Processing Addendum ("DPA") forms an integral part of the ${brand.name} General Terms of Use, Privacy Notice, Service Agreement, Subscription Agreement, or any other agreement governing the use of the ${brand.name} Network Platform (collectively, the "Agreement").`,
-		`This DPA governs the processing of Personal Information by INNOVATECH SOLUTIONS CORPORATION, doing business as ${brand.name} ("${brand.shortName}," "we," "our," or "Provider"), whenever ${brand.name} processes Personal Information on behalf of a customer, subscriber, law firm, Electronic Notary Public, organization, or other entity ("Business" or "Controller").`,
+		PLATFORM_INTRO,
+		`At ${brand.shortName}, protecting your privacy and safeguarding your personal information are fundamental to the trust you place in us. We are committed to processing your personal data responsibly, securely, and transparently in accordance with Republic Act No. 10173 (Data Privacy Act of 2012); The Implementing Rules and Regulations of the Data Privacy Act; National Privacy Commission (NPC) Circulars; The Rules on Electronic Notarization issued by the Supreme Court of the Philippines; Republic Act No. 8792 (Electronic Commerce Act); and other applicable Philippine laws and regulations.`,
+		`This Data Processing Addendum ("DPA") forms an integral part of the ${brand.shortName} General Terms of Use, Privacy Notice, Service Agreement, Subscription Agreement, or any other agreement governing the use of the ${brand.shortName} Network Platform (collectively, the "Agreement").`,
+		`This DPA governs the processing of Personal Information by ${OPERATING_COMPANY} ("${brand.shortName}," "we," "our," or "Provider"), whenever ${brand.shortName} processes Personal Information on behalf of a customer, subscriber, law firm, Electronic Notary Public, organization, or other entity ("Business" or "Controller").`,
 	],
 	sections: [
 		{
@@ -81,7 +86,7 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 				{
 					title: "2.6 Provider",
 					paragraphs: [
-						"INNOVATECH SOLUTIONS CORPORATION, acting as a Personal Information Processor under Philippine law.",
+						`${OPERATING_COMPANY}, acting as a Personal Information Processor under Philippine law.`,
 					],
 				},
 				{
@@ -121,7 +126,7 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 			paragraphs: ["Except where otherwise required by law:"],
 			bullets: [
 				"the Business acts as the Personal Information Controller (PIC);",
-				`${brand.name}  acts as the Personal Information Processor (PIP).`,
+				`${brand.shortName} acts as the Personal Information Processor (PIP).`,
 			],
 			subsections: [
 				{
@@ -139,7 +144,7 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 				"it has lawful authority to collect Personal Information;",
 				"all required privacy notices have been provided;",
 				"all necessary consents or lawful bases have been obtained;",
-				`Personal Information submitted to ${brand.operator} is accurate;`,
+				`Personal Information submitted to ${OPERATING_COMPANY} is accurate;`,
 				"Processing instructions comply with Philippine law.",
 			],
 			subsections: [
@@ -152,8 +157,8 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 			],
 		},
 		{
-			title: `5.  ${brand.name}  RESPONSIBILITIES`,
-			paragraphs: [`${brand.name} shall:`],
+			title: `5. ${brand.shortName} responsibilities`,
+			paragraphs: [`${brand.shortName} shall:`],
 			subsections: [
 				{
 					title: "5.1 Process only documented instructions",
@@ -267,7 +272,7 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 		{
 			title: "8. CROSS-BORDER DATA TRANSFERS",
 			paragraphs: [
-				`Where Personal Information is transferred outside the Philippines, ${brand.name}  shall ensure compliance with:`,
+				`Where Personal Information is transferred outside the Philippines, ${brand.name} shall ensure compliance with:`,
 			],
 			bullets: [
 				"the Data Privacy Act;",
@@ -280,7 +285,7 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 				{
 					title: "Transparency",
 					paragraphs: [
-						`Upon request, ${brand.operator} shall provide information regarding countries where Personal Information may be processed.`,
+						`Upon request, ${OPERATING_COMPANY} shall provide information regarding countries where Personal Information may be processed.`,
 					],
 				},
 			],
@@ -318,7 +323,7 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 			title: "10. PERSONAL DATA BREACHES",
 			paragraphs: [
 				`${brand.name} shall maintain an incident response program.`,
-				`Where required by law, ${brand.operator} shall:`,
+				`Where required by law, ${OPERATING_COMPANY} shall:`,
 			],
 			bullets: [
 				"investigate incidents;",
@@ -338,7 +343,7 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 		},
 		{
 			title: "11. RECORD RETENTION",
-			paragraphs: [`${brand.name}  shall retain Personal Information only for:`],
+			paragraphs: [`${brand.name} shall retain Personal Information only for:`],
 			bullets: [
 				"the duration necessary to provide Services;",
 				"compliance with applicable laws;",
@@ -358,7 +363,7 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 		{
 			title: "12. RETURN OR DELETION OF DATA",
 			paragraphs: [
-				`Upon termination of the Agreement and subject to applicable law, ${brand.operator} shall, upon written request:`,
+				`Upon termination of the Agreement and subject to applicable law, ${OPERATING_COMPANY} shall, upon written request:`,
 			],
 			bullets: [
 				"return Personal Information to the Business;",
@@ -382,7 +387,7 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 		{
 			title: "13. AUDITS",
 			paragraphs: [
-				`Upon reasonable written request, ${brand.operator} may provide documentation demonstrating compliance with this DPA, including:`,
+				`Upon reasonable written request, ${OPERATING_COMPANY} may provide documentation demonstrating compliance with this DPA, including:`,
 			],
 			bullets: [
 				"security certifications;",
@@ -402,7 +407,7 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 		{
 			title: "14. DE-IDENTIFIED DATA",
 			paragraphs: [
-				`Nothing in this DPA prevents ${brand.operator} from creating and using anonymized or aggregated information for:`,
+				`Nothing in this DPA prevents ${OPERATING_COMPANY} from creating and using anonymized or aggregated information for:`,
 			],
 			bullets: [
 				"analytics;",
@@ -421,7 +426,7 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 		},
 		{
 			title: "15. WARRANTIES",
-			paragraphs: [`${brand.operator} represents that:`],
+			paragraphs: [`${OPERATING_COMPANY} represents that:`],
 			bullets: [
 				"it maintains appropriate privacy and security programs;",
 				"personnel receive privacy training;",
@@ -433,7 +438,7 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 				{
 					title: "Business warranty",
 					paragraphs: [
-						`The Business warrants that all Personal Information supplied to ${brand.operator} has been lawfully collected and may lawfully be processed.`,
+						`The Business warrants that all Personal Information supplied to ${OPERATING_COMPANY} has been lawfully collected and may lawfully be processed.`,
 					],
 				},
 			],
@@ -449,7 +454,7 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 			paragraphs: ["This DPA remains effective:"],
 			bullets: [
 				"throughout the duration of the Agreement; and",
-				`for so long as ${brand.operator} continues to Process or retain Personal Information pursuant to legal, regulatory, or contractual obligations.`,
+				`for so long as ${OPERATING_COMPANY} continues to Process or retain Personal Information pursuant to legal, regulatory, or contractual obligations.`,
 			],
 			subsections: [
 				{

@@ -120,7 +120,7 @@ export function AdminNotarizationModulesSettings() {
 						</div>
 						<p className="text-muted-foreground text-xs">
 							{notarizeEnabled
-								? "Clients can open /book-appointments and start notarization."
+								? "Clients can open /transactions and start notarization."
 								: "Client Notarize is paused until Supreme Court–accredited ENPs are available."}
 						</p>
 					</div>

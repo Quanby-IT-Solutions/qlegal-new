@@ -12,6 +12,7 @@ export const POSTPAID_USAGE_CHARGE_TYPES = [
 	"session_kyc",
 	"session_time",
 	"ren_reschedule",
+	"enp_full_cancellation",
 	"storage_upgrade",
 	"kyc",
 ] as const

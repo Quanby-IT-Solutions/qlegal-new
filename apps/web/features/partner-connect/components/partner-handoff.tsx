@@ -27,7 +27,7 @@ import {
 	useSubmitPartnerHandoffMutation,
 } from "@/features/partner-connect/api/partner-connect.hooks"
 
-const AFTER_SUBMIT_ROUTE = "/book-appointments" as Route
+const AFTER_SUBMIT_ROUTE = "/transactions" as Route
 
 const SESSION_OPTIONS: { value: PartnerDocumentSessionMode; label: string; hint: string }[] = [
 	{ value: "remote", label: "Remote", hint: "Video session with a notary online" },

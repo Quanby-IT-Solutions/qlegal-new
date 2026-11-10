@@ -75,8 +75,10 @@ const QCHAT_FAQ_ANSWERS: Record<string, string> = {
 		"QLegal Partner status and platform authority depend on maintaining an active ENP commission. If an ENP's commission expires, is suspended, or revoked, QLegal may place the ENP's electronic notarization access on hold until the applicable requirements are satisfied. Please contact the Electronic Notarial Admin for case-specific guidance.",
 	"What factors can cause delays in the processing time of a notarization?":
 		"Processing times can vary based on document complexity, identity and document verification requirements, ENP availability, and whether the initial submission is complete. Providing complete and accurate information helps avoid additional back-and-forth.",
+	"Are Qredits refundable if a session is cancelled?":
+		"Qredits consumed in a transaction are non-refundable. Unused Qredits stay on the account. Any additional refund eligibility depends on the cancellation reason, transaction status, applicable ENP policies, and the Terms of Use, except where a refund is required by Philippine law.",
 	"Are QRedits refundable if a session is cancelled?":
-		"All Qredits are non-refundable. Any additional refund eligibility depends on the cancellation reason, transaction status, applicable ENP policies, and QLegal's terms, except where a refund is required by Philippine law.",
+		"Qredits consumed in a transaction are non-refundable. Unused Qredits stay on the account. Any additional refund eligibility depends on the cancellation reason, transaction status, applicable ENP policies, and the Terms of Use, except where a refund is required by Philippine law.",
 	"What should a user do if they encounter identity verification or liveness check issues?":
 		"The system uses secure KYC and liveness checks to confirm that the user is a live individual who matches their identification. If you encounter an issue, check your camera, lighting, connection, and ID image, then retry. Human ENPs remain essential for validating identity, so contact the ENP or support team if the issue continues.",
 	"Can a notarization session still proceed if a participant or witness is located outside the Philippines?":
@@ -851,7 +853,9 @@ export class MessagesService {
 			isDeletedForEveryone: Boolean(m.deletedForEveryoneAt),
 			ticketId: m.ticketId ?? null,
 			ticketCode: m.ticketId === null ? null : (ticketCodeById.get(m.ticketId) ?? null),
-			replyTo: m.replyToMessageId ? (replyToMap.get(m.replyToMessageId) ?? this.unavailableReplyTo(m.replyToMessageId)) : null,
+			replyTo: m.replyToMessageId
+				? (replyToMap.get(m.replyToMessageId) ?? this.unavailableReplyTo(m.replyToMessageId))
+				: null,
 			isRead:
 				m.type === "system" || m.type === "notification"
 					? m.createdAt <= myReadThrough
@@ -1132,6 +1136,7 @@ export class MessagesService {
 		if (peerUserId === viewerUserId) return null
 
 		if (isQuanbyLegalSystemUserId(peerUserId)) {
+			const brand = await brandForUser(viewerUserId)
 			return {
 				id: peerUserId,
 				name: QUANBY_LEGAL_SYSTEM_SENDER,
@@ -1139,7 +1144,7 @@ export class MessagesService {
 				image: null,
 				role: "System" as const,
 				isVerified: true,
-				bio: "Automated answers to common notarization questions, document passwords, and platform notices from Quanby Legal.",
+				bio: `Automated answers to common notarization questions, document passwords, and platform notices from ${brand.shortName}.`,
 				joinedAt: new Date(0).toISOString(),
 			}
 		}
@@ -1317,7 +1322,8 @@ export class MessagesService {
 
 	private async loadReplyToMap(messageIds: string[]) {
 		const uniqueIds = [...new Set(messageIds.filter(Boolean))]
-		if (uniqueIds.length === 0) return new Map<string, Awaited<ReturnType<MessagesService["buildReplyToDto"]>>>()
+		if (uniqueIds.length === 0)
+			return new Map<string, Awaited<ReturnType<MessagesService["buildReplyToDto"]>>>()
 		const parents = await db.select().from(dmMessages).where(inArray(dmMessages.id, uniqueIds))
 		const byId = new Map(parents.map(parent => [parent.id, parent]))
 		const senderIds = [...new Set(parents.map(parent => parent.senderUserId))]
@@ -1336,7 +1342,10 @@ export class MessagesService {
 					: resolveSupportPeerDisplayName(s.platformRole, s.name),
 			])
 		)
-		const map = new Map<string, NonNullable<Awaited<ReturnType<MessagesService["buildReplyToDto"]>>>>()
+		const map = new Map<
+			string,
+			NonNullable<Awaited<ReturnType<MessagesService["buildReplyToDto"]>>>
+		>()
 		for (const id of uniqueIds) {
 			const parent = byId.get(id)
 			if (!parent) {
@@ -1347,7 +1356,9 @@ export class MessagesService {
 				id: parent.id,
 				senderId: parent.senderUserId,
 				senderName:
-					this.systemMessageSenderName(parent.type) ?? senderNames.get(parent.senderUserId) ?? "User",
+					this.systemMessageSenderName(parent.type) ??
+					senderNames.get(parent.senderUserId) ??
+					"User",
 				type: parent.type,
 				content: parent.content,
 				fileUrl: parent.fileUrl ?? null,
@@ -1357,7 +1368,6 @@ export class MessagesService {
 		}
 		return map
 	}
-
 
 	async sendMessage(
 		senderUserId: string,

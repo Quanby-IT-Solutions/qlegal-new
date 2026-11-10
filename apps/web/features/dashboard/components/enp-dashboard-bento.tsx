@@ -388,7 +388,7 @@ export function EnpWorkspaceBento({
 							description="Review notarial acts and Supreme Court sync status."
 						/>
 						<QuickActionRow
-							href={"/messages" as Route}
+							href={"/qchat" as Route}
 							icon={icons.messages}
 							title="QChat"
 							description="Message clients and follow up on documents."

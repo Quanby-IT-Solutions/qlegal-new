@@ -45,9 +45,9 @@ describe("ResendEmailAdapter sender resolution", () => {
 			from: string
 			subject: string
 		}
-		expect(body.from).toBe('"NotarioPH" <noreply@quanbyit.com>')
+		expect(body.from).toBe('"Notario.PH" <noreply@quanbyit.com>')
 		// The verified address is untouched; only the name in front of it is the brand's.
-		expect(body.subject).toBe("Your NotarioPH login code")
+		expect(body.subject).toBe("Your Notario.PH login code")
 	})
 
 	it("keeps the configured sender when no brand is in scope", async () => {

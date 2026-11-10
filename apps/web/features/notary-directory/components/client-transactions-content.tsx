@@ -311,7 +311,7 @@ export function ClientTransactionsContent({
 					 * lawyer directory hands off to (`upload=1` with a locked professional).
 					 */}
 					<BookNotarizationPageActions
-						label="Upload Document"
+						label="Upload document"
 						className={uploadButtonClass}
 						showButton={location.tab !== "consultation"}
 					/>
@@ -322,13 +322,12 @@ export function ClientTransactionsContent({
 				<PolicyCard
 					icon={CreditCardIcon}
 					tone="navy"
-					title="Payment is required to schedule a notarization."
+					title="Prepaid accounts pay before a notarization is scheduled."
 					body={
 						<>
-							A payment must be made before your appointment is confirmed. Fees are{" "}
-							<strong>non-refundable</strong>, but can be{" "}
-							<strong>used for another notarization transaction</strong> if you need to reschedule
-							or cancel.
+							Postpaid accounts are billed on their plan instead of paying before the appointment.
+							Only Qredits already <strong>consumed</strong> in a transaction are non-refundable,
+							except where Philippine law requires a refund. Unused Qredits stay on your account.
 						</>
 					}
 				/>
@@ -338,9 +337,8 @@ export function ClientTransactionsContent({
 					title="Cancellation Policy"
 					body={
 						<>
-							You may cancel a scheduled notarization{" "}
-							<strong>at least 4 hours before your appointment</strong>. Cancellations made less
-							than 4 hours before the schedule are not allowed.
+							The platform fee and EDST are non-refundable. Any refund of the notarial act fee is
+							between you and the ENP. The platform does not decide or issue that refund.
 						</>
 					}
 				/>
@@ -545,8 +543,9 @@ export function ClientTransactionsContent({
 					<div className="space-y-1 text-sm">
 						<p className={cn("font-medium", surfaceText.navy)}>Need to cancel or reschedule?</p>
 						<p className="text-muted-foreground max-w-3xl">
-							You can cancel a scheduled notarization at least 4 hours before your appointment. If
-							you need to reschedule, please cancel the booking and create a new schedule.
+							The platform fee and EDST are non-refundable. Any refund of the notarial act fee is
+							between you and the ENP. The platform does not decide or issue that refund. Rescheduling
+							has no Qredit charge.
 						</p>
 					</div>
 				</div>
@@ -580,7 +579,7 @@ export function ClientTransactionsContent({
 						</div>
 					</div>
 					<BookNotarizationPageActions
-						label="Upload Document"
+						label="Upload document"
 						listenForInvite={false}
 						tourAnchor={false}
 						block
@@ -643,13 +642,13 @@ export function ClientTransactionsContent({
 					</DialogHeader>
 					<div className="space-y-3 text-sm">
 						<p>
-							You may cancel a scheduled notarization at least 4 hours before your appointment.
-							Cancellations made less than 4 hours before the schedule are not allowed.
+							The platform fee and EDST are non-refundable. Any refund of the notarial act fee is
+							between you and the ENP. The platform does not decide or issue that refund.
 						</p>
 						<p>
-							Fees are non-refundable. A payment that is released after a cancellation can be used
-							for another notarization transaction. To move a session, cancel this booking and
-							create a new schedule.
+							If the ENP cancels the transaction entirely, 1 Qredit (PHP 50) is deducted from the
+							ENP&apos;s Qredit wallet and is non-refundable. Rescheduling has no Qredit charge.
+							Clients do not hold Qredits.
 						</p>
 					</div>
 				</DialogContent>

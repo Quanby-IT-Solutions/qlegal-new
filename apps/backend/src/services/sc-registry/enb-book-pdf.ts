@@ -28,6 +28,11 @@ export type EnbBookPdfHeader = {
 	month: number
 	/** ENP ledger signature (PNG/JPEG data URL) printed in the certification box. */
 	enpSignatureImageData?: string | null
+	/**
+	 * Platform/facility named in the header and certification. Defaults to the Quanby
+	 * Legal book string so existing callers and tests stay on that wording.
+	 */
+	facilityName?: string
 }
 
 const PAGE_WIDTH = 841.89
@@ -37,7 +42,6 @@ const FONT_SIZE = 6
 const HEADER_FONT_SIZE = 5.5
 const LINE_GAP = 1.6
 const CELL_PADDING = 2.5
-const FACILITY_NAME = ENB_FACILITY_NAME
 const CERT_FONT_SIZE = 6.5
 const CERT_LEADING = 8.5
 const ENGLISH_CERT_BEFORE =
@@ -501,6 +505,7 @@ export async function buildEnbBookPdf(
 	acts: RegistryAct[],
 	header: EnbBookPdfHeader
 ): Promise<Buffer> {
+	const facilityName = header.facilityName?.trim() || ENB_FACILITY_NAME
 	const doc = await PDFDocument.create()
 	const font = await doc.embedFont(StandardFonts.Helvetica)
 	const bold = await doc.embedFont(StandardFonts.HelveticaBold)
@@ -594,7 +599,7 @@ export async function buildEnbBookPdf(
 				`Roll Number: ${header.rollNumber}`,
 				`ENP NPN: ${header.notaryPublicNumber}`,
 				`Commission valid until: ${validUntil}`,
-				`Facility: ${FACILITY_NAME}`,
+				`Facility: ${facilityName}`,
 				`ENF Accreditation No.: ${header.notaryFacilityNumber}`,
 			].join("   |   ")
 		)
@@ -602,7 +607,7 @@ export async function buildEnbBookPdf(
 		const metaLines =
 			font.widthOfTextAtSize(meta, metaSize) <= tableWidth
 				? [meta]
-				: wrapKeepingPhrase(meta, toWinAnsi(FACILITY_NAME), font, metaSize, tableWidth)
+				: wrapKeepingPhrase(meta, toWinAnsi(facilityName), font, metaSize, tableWidth)
 		const metaLeading = 8
 		metaLines.forEach((line, i) => {
 			page.drawText(line, { x: MARGIN, y: y - 32 - i * metaLeading, size: metaSize, font })
@@ -639,8 +644,8 @@ export async function buildEnbBookPdf(
 	}
 
 	const certificationParagraphs = [
-		[{ text: ENGLISH_CERT_BEFORE }, { text: FACILITY_NAME, underline: true }],
-		[{ text: FILIPINO_CERT_BEFORE }, { text: FACILITY_NAME, underline: true }],
+		[{ text: ENGLISH_CERT_BEFORE }, { text: facilityName, underline: true }],
+		[{ text: FILIPINO_CERT_BEFORE }, { text: facilityName, underline: true }],
 	]
 	const certificationLines = certificationParagraphs.map(parts =>
 		layoutEnbCertification(parts, font, CERT_FONT_SIZE, tableWidth)

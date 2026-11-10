@@ -4,7 +4,9 @@ import { useRef, useState } from "react"
 
 import {
 	APPOINTMENT_CANCEL_REASON_OTHER,
+	CLIENT_CANCELLATION_POLICY,
 	CONFIRM_CANCEL_REASON_OPTIONS,
+	ENP_FULL_CANCELLATION_POLICY,
 	normalizeAppointmentCancelReasonCode,
 	resolveConfirmedCancellationReason,
 } from "@repo/contracts"
@@ -65,6 +67,8 @@ interface CancelAppointmentDialogProps {
 	requiresCancellationFeePayment?: boolean
 	/** @deprecated Fee is never charged. */
 	deferFeeToNextQuotePhp?: number
+	/** ENP alternative to the 1 Qredit full-cancellation debit. */
+	onReschedule?: () => void
 }
 
 export function CancelAppointmentDialog({
@@ -77,6 +81,7 @@ export function CancelAppointmentDialog({
 	inSessionRen = false,
 	creditToTokenPhp = 0,
 	enpPaidBookingNotice = null,
+	onReschedule,
 }: CancelAppointmentDialogProps) {
 	const [selectedReason, setSelectedReason] = useState("")
 	const [otherReason, setOtherReason] = useState("")
@@ -139,7 +144,10 @@ export function CancelAppointmentDialog({
 					</AlertDialogDescription>
 				</AlertDialogHeader>
 				<div className="text-muted-foreground space-y-2 text-sm">
-					{inSessionRen ? <div>{REN_IN_SESSION_CANCEL_FEE_NOTICE}</div> : null}
+					{actor === "client" ? (
+						<div>{inSessionRen ? REN_IN_SESSION_CANCEL_FEE_NOTICE : CLIENT_CANCELLATION_POLICY}</div>
+					) : null}
+					{actor === "enp" ? <div>{ENP_FULL_CANCELLATION_POLICY}</div> : null}
 					{actor === "enp" && enpPaidBookingNotice?.trim() ? (
 						<div
 							className="border-amber-200/80 bg-amber-50/90 text-amber-950 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-50 rounded-md border px-3 py-2 text-xs leading-relaxed"
@@ -151,7 +159,7 @@ export function CancelAppointmentDialog({
 					{actor === "client" && creditToTokenPhp > 0 ? (
 						<div>
 							Your online payment of <strong>₱{creditToTokenPhp.toLocaleString("en-PH")}</strong>{" "}
-							will not be returned.
+							includes a platform fee and EDST that are non-refundable.
 						</div>
 					) : null}
 					<div>This cannot be undone.</div>
@@ -207,6 +215,17 @@ export function CancelAppointmentDialog({
 				</div>
 				<AlertDialogFooter>
 					<AlertDialogCancel disabled={isPending}>Go Back</AlertDialogCancel>
+					{actor === "enp" && onReschedule ? (
+						<AlertDialogCancel
+							disabled={isPending}
+							onClick={event => {
+								event.preventDefault()
+								onReschedule()
+							}}
+						>
+							Reschedule
+						</AlertDialogCancel>
+					) : null}
 					<AlertDialogAction
 						disabled={isPending || !resolvedReason}
 						onClick={e => {

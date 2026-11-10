@@ -40,35 +40,93 @@ import { formatQreditsLabel } from "../lib/token-display"
 import { ExternalTokenPurchasePanel } from "./external-token-purchase-panel"
 import { PostpaidReloadAction } from "./postpaid-reload-request"
 
-/** Profile Qredits: this month's unbilled postpaid usage plus the statement history. */
-export function PostpaidBillingCard({ compact = false }: { compact?: boolean }) {
+/** Profile / firm-admin Qredits: this month's unbilled postpaid usage plus statement history. */
+export function PostpaidBillingCard({
+	compact = false,
+	usageBasePath = "/tokens/usage",
+}: {
+	compact?: boolean
+	/** Firm admin usage lives under `/admin/tokens/usage`. */
+	usageBasePath?: "/tokens/usage" | "/admin/tokens/usage"
+}) {
 	const summaryQ = usePostpaidSummaryQuery()
 	const summary = summaryQ.data
 	const enabled = summary?.enabled === true
 	const statementsQ = usePostpaidStatementsQuery(enabled, compact ? 3 : 12)
 	usePostpaidRealtimeSync(enabled)
 
+	const shellClassName = cn(
+		"space-y-4 rounded-lg border p-4",
+		compact && "border-border/80 bg-card shadow-sm"
+	)
+	const usageHref = (statementId?: string | null, periodKey?: string | null) =>
+		postpaidUsageHref(statementId, periodKey, usageBasePath)
+
+	if (summaryQ.isPending && !summary) {
+		return (
+			<section className={shellClassName} aria-labelledby="postpaid-billing-heading">
+				<h2 id="postpaid-billing-heading" className="text-sm font-semibold">
+					Postpaid
+				</h2>
+				<p className="text-muted-foreground text-xs">Loading postpaid…</p>
+			</section>
+		)
+	}
+
+	if (summaryQ.isError && !summary) {
+		return (
+			<section className={shellClassName} aria-labelledby="postpaid-billing-heading">
+				<div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+					<div className="min-w-0">
+						<h2 id="postpaid-billing-heading" className="text-sm font-semibold">
+							Postpaid
+						</h2>
+						<p className="text-destructive mt-1 text-xs" role="alert">
+							Could not load postpaid usage.{" "}
+							<Button
+								type="button"
+								variant="link"
+								className="h-auto p-0 text-xs"
+								onClick={() => void summaryQ.refetch()}
+							>
+								Retry
+							</Button>
+						</p>
+					</div>
+					<Link
+						href={usageHref() as Route}
+						className={cn(
+							buttonVariants({ size: "sm", variant: "outline" }),
+							"shrink-0 self-start"
+						)}
+					>
+						View usage
+					</Link>
+				</div>
+			</section>
+		)
+	}
+
 	if (!summary || !enabled) return null
 
 	const statements = statementsQ.data?.items ?? []
 	const open = summary.openStatement
 	const limit = postpaidLimitUsage(summary)
+	const isFirmBill = summary.billingScope === "firm"
+	const canPay = summary.canPayOpenStatement !== false
 
 	return (
-		<section
-			className={cn(
-				"space-y-4 rounded-lg border p-4",
-				compact && "border-border/80 bg-card shadow-sm"
-			)}
-			aria-labelledby="postpaid-billing-heading"
-		>
+		<section className={shellClassName} aria-labelledby="postpaid-billing-heading">
 			{summary.suspended ? (
 				<Alert variant="destructive">
 					<HugeiconsIcon icon={Alert02Icon} strokeWidth={2} />
 					<AlertTitle>Postpaid billing paused</AlertTitle>
 					<AlertDescription>
-						A statement is past due, so new spends need Qredits in your balance. Paying the open
-						statement restores postpaid billing.
+						{isFirmBill && canPay
+							? "A firm statement is past due, so firm ENP spends need Qredits in balance until it is paid."
+							: isFirmBill
+								? "A firm statement is past due. Your firm admin must pay it to restore postpaid billing."
+								: "A statement is past due, so new spends need Qredits in your balance. Paying the open statement restores postpaid billing."}
 					</AlertDescription>
 				</Alert>
 			) : summary.active && limit.level === "reached" ? (
@@ -77,10 +135,14 @@ export function PostpaidBillingCard({ compact = false }: { compact?: boolean }) 
 					<AlertTitle>Postpaid limit reached</AlertTitle>
 					<AlertDescription className="space-y-2">
 						<p>Request a reload or wait until your statement is paid to start new sessions.</p>
-						<PostpaidReloadAction
-							creditLimitTokens={summary.creditLimitTokens}
-							pendingRequest={summary.pendingReloadRequest}
-						/>
+						{canPay ? (
+							<PostpaidReloadAction
+								creditLimitTokens={summary.creditLimitTokens}
+								pendingRequest={summary.pendingReloadRequest}
+							/>
+						) : (
+							<p>Ask your firm admin to request a higher firm postpaid limit.</p>
+						)}
 					</AlertDescription>
 				</Alert>
 			) : summary.active && limit.level === "near" ? (
@@ -90,15 +152,19 @@ export function PostpaidBillingCard({ compact = false }: { compact?: boolean }) 
 					<AlertDescription className="space-y-2">
 						<p>
 							{formatQreditsLabel(summary.remainingTokens)} left before new sessions are blocked.
-							Request a reload to keep working without interruption.
+							{canPay
+								? " Request a reload to keep working without interruption."
+								: " Your firm admin can request a higher firm limit."}
 						</p>
-						<PostpaidReloadAction
-							creditLimitTokens={summary.creditLimitTokens}
-							pendingRequest={summary.pendingReloadRequest}
-						/>
+						{canPay ? (
+							<PostpaidReloadAction
+								creditLimitTokens={summary.creditLimitTokens}
+								pendingRequest={summary.pendingReloadRequest}
+							/>
+						) : null}
 					</AlertDescription>
 				</Alert>
-			) : summary.active && summary.pendingReloadRequest ? (
+			) : summary.active && summary.pendingReloadRequest && canPay ? (
 				<Alert>
 					<AlertDescription>
 						<PostpaidReloadAction
@@ -113,19 +179,26 @@ export function PostpaidBillingCard({ compact = false }: { compact?: boolean }) 
 				<div className="min-w-0">
 					<div className="flex items-center gap-2">
 						<h2 id="postpaid-billing-heading" className="text-sm font-semibold">
-							Postpaid
+							{isFirmBill ? "Firm postpaid" : "Postpaid"}
 						</h2>
 						<Badge variant={summary.active ? "default" : "destructive"}>
 							{summary.active ? "Active" : "Paused"}
 						</Badge>
+						{isFirmBill && !canPay ? (
+							<Badge variant="outline">Billed to your firm</Badge>
+						) : null}
 					</div>
 					<p className="text-muted-foreground mt-1 text-xs leading-relaxed">
-						Spends beyond your balance are billed on the 1st of each month. Invoices are due{" "}
+						{isFirmBill && canPay
+							? "Firm ENP spends beyond balance are billed to you on the 1st of each month. Invoices are due "
+							: isFirmBill
+								? "Your firm-workspace usage is billed to your firm admin on the 1st of each month. Invoices are due "
+								: "Spends beyond your balance are billed on the 1st of each month. Invoices are due "}
 						{summary.graceDays} days after they&apos;re sent.
 					</p>
 				</div>
 				<Link
-					href={postpaidUsageHref() as Route}
+					href={usageHref() as Route}
 					className={cn(buttonVariants({ size: "sm", variant: "outline" }), "shrink-0 self-start")}
 				>
 					View usage
@@ -191,11 +264,15 @@ export function PostpaidBillingCard({ compact = false }: { compact?: boolean }) 
 				) : null}
 			</div>
 
-			{open ? (
+			{open && canPay ? (
 				<PostpaidStatementPayment
 					statement={open}
 					statementPaymentsEnabled={summary.statementPaymentsEnabled === true}
 				/>
+			) : open && !canPay ? (
+				<p className="text-muted-foreground text-xs leading-relaxed">
+					This statement is billed to your firm admin. You can still view your usage below.
+				</p>
 			) : null}
 
 			<div className="space-y-1.5">
@@ -237,7 +314,7 @@ export function PostpaidBillingCard({ compact = false }: { compact?: boolean }) 
 								<TableRow key={statement.id}>
 									<TableCell>
 										<Link
-											href={postpaidUsageHref(statement.id) as Route}
+											href={usageHref(statement.id) as Route}
 											className="font-medium underline-offset-4 hover:underline"
 										>
 											{statement.periodLabel}
@@ -252,7 +329,7 @@ export function PostpaidBillingCard({ compact = false }: { compact?: boolean }) 
 									{compact ? null : (
 										<TableCell>
 											<Link
-												href={postpaidUsageHref(statement.id) as Route}
+												href={usageHref(statement.id) as Route}
 												className="text-muted-foreground font-mono text-xs underline-offset-4 hover:underline"
 											>
 												{statement.billerooInvoiceReference ?? "View invoice"}

@@ -2691,6 +2691,26 @@ export class MeetingSignersService {
 		appointmentId: string
 		documentId: string
 	}): Promise<string> {
+		const [qs] = await db
+			.select({
+				documentPassword: quicksignProjects.documentPassword,
+				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+			})
+			.from(quicksignProjects)
+			.where(eq(quicksignProjects.id, args.quicksignProjectId))
+			.limit(1)
+		if (!qs?.doconchainProjectUuid?.trim()) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "E-sign project is not ready yet",
+			})
+		}
+		if (!qs.documentPassword?.trim()) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"Document open-password is missing for this DocOnChain project. Recreate the e-sign project before confirming plot so the sealed PDF is password-protected.",
+			})
+		}
+
 		const now = new Date()
 		await db
 			.update(quicksignProjects)

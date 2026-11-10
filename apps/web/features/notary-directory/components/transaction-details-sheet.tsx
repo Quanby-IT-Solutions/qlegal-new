@@ -1,17 +1,16 @@
 "use client"
 
-import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
-import { Download04FreeIcons, Pdf01Icon, ViewIcon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
 import { format, parseISO } from "date-fns"
-import { toast } from "sonner"
 
-import { signerUsesIenSigningPath, type Appointment, type AppointmentAttachment } from "@repo/contracts"
+import {
+	signerUsesIenSigningPath,
+	type Appointment,
+	type AppointmentAttachment,
+} from "@repo/contracts"
 
-import { Button, buttonVariants } from "@/core/components/ui/button"
-import { cn } from "@/core/lib/utils"
+import { buttonVariants } from "@/core/components/ui/button"
 import {
 	Sheet,
 	SheetContent,
@@ -19,7 +18,7 @@ import {
 	SheetHeader,
 	SheetTitle,
 } from "@/core/components/ui/sheet"
-import { Skeleton } from "@/core/components/ui/skeleton"
+import { cn } from "@/core/lib/utils"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { useAppointmentAttachmentsQuery } from "@/features/appointments/api/meeting.hooks"
 import { AppointmentPaymentReceiptDisclosure } from "@/features/appointments/components/appointment-payment-receipt-disclosure"
@@ -28,20 +27,19 @@ import {
 	SESSION_MODE_LABELS,
 	STATUS_LABELS,
 } from "@/features/appointments/lib/labels"
-import {
-	downloadReviewFile,
-	openReviewFile,
-} from "@/features/document-review/lib/review-file-actions"
 import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-badge"
 import { NextStepBanner } from "@/features/session-flow/components/next-step-banner"
 import { clientAppointmentNextStep } from "@/features/session-flow/lib/next-step-guidance"
+import { useSignedDocumentsQuery } from "@/features/signed/api/signed.hooks"
 
+import { clientStatusFromAppointment, guestInviteJoinHref } from "../lib/client-transaction-rows"
 import {
-	clientStatusFromAppointment,
-	guestInviteJoinHref,
-} from "../lib/client-transaction-rows"
+	notarizedDocumentLinkState,
+	shouldReplaceOriginalDocumentRows,
+} from "../lib/notarized-document-link"
 import { transactionStart, transactionStatus } from "../lib/transaction-calendar"
 import { StatusPill } from "./client-status-pill"
+import { TransactionDocumentsSection } from "./transaction-documents-section"
 import { TransactionStatusBadge } from "./transaction-status-badge"
 
 function formatDateTime(iso: string | null | undefined): string | null {
@@ -50,19 +48,12 @@ function formatDateTime(iso: string | null | undefined): string | null {
 	return Number.isNaN(date.getTime()) ? null : format(date, "MMM d, yyyy · h:mm a")
 }
 
-function formatSize(bytes: number | undefined): string | null {
-	if (bytes === undefined) return null
-	if (bytes < 1024) return `${bytes} B`
-	if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-	return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-}
-
 /**
  * Everything about one transaction, without leaving Transactions.
  *
  * The full appointment page is the notary's workbench — start the session, invite signers,
- * cancel. This is the ledger view: who, when, how it was paid, and the documents, each one
- * openable and downloadable.
+ * cancel. This is the ledger view: who, when, how it was paid, and the documents.
+ * A completed client notarization links to the Notarized page instead of the original upload.
  */
 export function TransactionDetailsSheet({
 	appointment,
@@ -121,6 +112,21 @@ function TransactionDetailsBody({
 	const end = start ? new Date(start.getTime() + appointment.durationMinutes * 60_000) : null
 	const consultation = isConsultationOnlyPurpose(appointment.appointmentPurpose)
 	const cancelled = appointment.status === "cancelled" || appointment.status === "declined"
+	const replaceOriginals = shouldReplaceOriginalDocumentRows({
+		viewerIsClient,
+		viewerIsGuestInvitee: appointment.viewerIsGuestInvitee === true,
+		appointmentPurpose: appointment.appointmentPurpose,
+		clientStatus,
+	})
+	const signedQ = useSignedDocumentsQuery(replaceOriginals)
+	const notarizedLink = notarizedDocumentLinkState({
+		replaceOriginals,
+		appointmentId: appointment.id,
+		signedDocuments:
+			signedQ.isSuccess && Array.isArray(signedQ.data)
+				? (signedQ.data as Array<{ appointmentId: string }>)
+				: undefined,
+	})
 
 	const details: { label: string; value: string | null }[] = [
 		{ label: consultation ? "Lawyer" : "Notary", value: appointment.enpName },
@@ -216,7 +222,9 @@ function TransactionDetailsBody({
 							)
 							return (
 								<div className="bg-primary/5 border-primary/15 rounded-xl border p-4">
-									<p className="text-sm font-medium">You were invited to sign on this notarization.</p>
+									<p className="text-sm font-medium">
+										You were invited to sign on this notarization.
+									</p>
 									<p className="text-muted-foreground mt-1 text-xs">
 										{ien
 											? "Open the signing page when it is your turn."
@@ -250,34 +258,12 @@ function TransactionDetailsBody({
 					</dl>
 				</section>
 
-				<section aria-labelledby="transaction-documents-heading" className="space-y-3">
-					<h3 id="transaction-documents-heading" className="text-sm font-semibold">
-						Documents
-						{attachments.length > 0 ? (
-							<span className="text-muted-foreground font-normal"> · {attachments.length}</span>
-						) : null}
-					</h3>
-					{attachmentsLoading ? (
-						<div className="space-y-2">
-							<Skeleton className="h-16 w-full rounded-xl" />
-							<Skeleton className="h-16 w-full rounded-xl" />
-						</div>
-					) : attachmentsError ? (
-						<p className="text-destructive text-sm">Could not load the documents. Try again.</p>
-					) : attachments.length === 0 ? (
-						<p className="text-muted-foreground rounded-xl border border-dashed p-6 text-center text-sm">
-							No documents attached.
-						</p>
-					) : (
-						<ul className="space-y-2">
-							{attachments.map(file => (
-								<li key={file.id}>
-									<TransactionDocumentRow file={file} />
-								</li>
-							))}
-						</ul>
-					)}
-				</section>
+				<TransactionDocumentsSection
+					attachments={attachments}
+					attachmentsLoading={attachmentsLoading}
+					attachmentsError={attachmentsError}
+					notarizedLink={notarizedLink}
+				/>
 
 				{appointment.status === "ended" && !appointment.viewerIsGuestInvitee ? (
 					<section className="space-y-3">
@@ -298,64 +284,5 @@ function TransactionDetailsBody({
 				</p>
 			</div>
 		</>
-	)
-}
-
-function TransactionDocumentRow({ file }: { file: AppointmentAttachment }) {
-	const [busy, setBusy] = React.useState<"view" | "download" | null>(null)
-	const name = file.documentName ?? file.documentType ?? "Document"
-	const meta = [
-		file.documentType && file.documentType !== name ? file.documentType : null,
-		formatSize(file.sizeBytes),
-	]
-		.filter(Boolean)
-		.join(" · ")
-
-	async function run(action: "view" | "download") {
-		setBusy(action)
-		try {
-			if (action === "view") await openReviewFile(file.fileObjectId)
-			else await downloadReviewFile(file.fileObjectId, name)
-		} catch (e) {
-			toast.error(e instanceof Error ? e.message : "Could not open the document")
-		} finally {
-			setBusy(null)
-		}
-	}
-
-	return (
-		<div className="border-border flex items-center gap-3 rounded-xl border p-3">
-			<span
-				className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-red-50 text-red-600 dark:bg-red-500/10 dark:text-red-400"
-				aria-hidden
-			>
-				<HugeiconsIcon icon={Pdf01Icon} className="size-5" />
-			</span>
-			<div className="min-w-0 flex-1">
-				<p className="truncate text-sm font-medium" title={name}>
-					{name}
-				</p>
-				{meta ? <p className="text-muted-foreground truncate text-xs">{meta}</p> : null}
-			</div>
-			<Button
-				variant="outline"
-				size="sm"
-				className="gap-1.5"
-				disabled={busy !== null}
-				onClick={() => void run("view")}
-			>
-				<HugeiconsIcon icon={ViewIcon} className="size-4" aria-hidden />
-				{busy === "view" ? "Opening…" : "View"}
-			</Button>
-			<Button
-				variant="ghost"
-				size="icon-sm"
-				aria-label={`Download ${name}`}
-				disabled={busy !== null}
-				onClick={() => void run("download")}
-			>
-				<HugeiconsIcon icon={Download04FreeIcons} className="size-4" />
-			</Button>
-		</div>
 	)
 }

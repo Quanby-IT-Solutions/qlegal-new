@@ -10,7 +10,7 @@ import {
 
 describe("profile chat links", () => {
 	it("keeps the Chat with me query on the public inbox", () => {
-		expect(profileChatPath("enp 1")).toBe("/messages?with=enp%201")
+		expect(profileChatPath("enp 1")).toBe("/qchat?with=enp%201")
 	})
 
 	it("forwards the full thread the same way the messages page forwards roles", () => {
@@ -18,7 +18,7 @@ describe("profile chat links", () => {
 		expect(messagesInboxPath("super_admin")).toBe("/admin/messages")
 		expect(messagesInboxPath("sales")).toBe("/sales/messages")
 		expect(messagesInboxPath("accounting")).toBe("/accounting/messages")
-		expect(messagesInboxPath("client")).toBe("/messages")
+		expect(messagesInboxPath("client")).toBe("/qchat")
 		expect(messagesThreadPath("admin", "conv 1")).toBe("/admin/messages?conversation=conv%201")
 		expect(messagesThreadPath("client", "conv_1", "/secretary/messages")).toBe(
 			"/secretary/messages?conversation=conv_1"

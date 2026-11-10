@@ -105,36 +105,60 @@ export async function loadPostpaidWalletStatus(
 	userId: string,
 	workspaceSubOrgId: string
 ): Promise<PostpaidWalletStatus> {
-	const [moduleEnabled, defaultLimit, statementTokens, [enp], [wallet]] = await Promise.all([
-		isPostpaidBillingModuleEnabled(),
-		loadPostpaidDefaultCreditLimitTokens(),
-		loadUnpaidStatementTokens(db, userId, workspaceSubOrgId),
-		(async () =>
-			db
-				.select({ userId: enpProfiles.userId })
-				.from(enpProfiles)
-				.where(eq(enpProfiles.userId, userId))
-				.limit(1))(),
-		(async () =>
-			db
-				.select({
-					postpaidUnbilledTokens: clientTokenWallets.postpaidUnbilledTokens,
-					postpaidSuspendedAt: clientTokenWallets.postpaidSuspendedAt,
-					postpaidCreditLimitTokens: clientTokenWallets.postpaidCreditLimitTokens,
-					postpaidLimitWarnedAt: clientTokenWallets.postpaidLimitWarnedAt,
-				})
-				.from(clientTokenWallets)
-				.where(
-					and(
-						eq(clientTokenWallets.userId, userId),
-						eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
+	const { loadWorkspaceBillingInfo, loadFirmPostpaidHeadroom } = await import("./firm-postpaid")
+	const [moduleEnabled, defaultLimit, statementTokens, [enp], [wallet], wsInfo] =
+		await Promise.all([
+			isPostpaidBillingModuleEnabled(),
+			loadPostpaidDefaultCreditLimitTokens(),
+			loadUnpaidStatementTokens(db, userId, workspaceSubOrgId),
+			(async () =>
+				db
+					.select({ userId: enpProfiles.userId })
+					.from(enpProfiles)
+					.where(eq(enpProfiles.userId, userId))
+					.limit(1))(),
+			(async () =>
+				db
+					.select({
+						postpaidUnbilledTokens: clientTokenWallets.postpaidUnbilledTokens,
+						postpaidSuspendedAt: clientTokenWallets.postpaidSuspendedAt,
+						postpaidCreditLimitTokens: clientTokenWallets.postpaidCreditLimitTokens,
+						postpaidLimitWarnedAt: clientTokenWallets.postpaidLimitWarnedAt,
+					})
+					.from(clientTokenWallets)
+					.where(
+						and(
+							eq(clientTokenWallets.userId, userId),
+							eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
+						)
 					)
-				)
-				.limit(1))(),
-	])
+					.limit(1))(),
+			loadWorkspaceBillingInfo(workspaceSubOrgId),
+		])
 	const isEnp = Boolean(enp)
 	const suspendedAt = wallet?.postpaidSuspendedAt ?? null
 	const unbilledTokens = wallet?.postpaidUnbilledTokens ?? 0
+
+	if (wsInfo?.kind === "firm") {
+		const firm = await loadFirmPostpaidHeadroom(db, workspaceSubOrgId)
+		return {
+			moduleEnabled,
+			isEnp,
+			suspended: Boolean(suspendedAt),
+			active: resolvePostpaidActive({ moduleEnabled, isEnp, suspendedAt }),
+			// ENP still sees their own unbilled contribution; headroom is firm-wide.
+			unbilledTokens,
+			suspendedAt,
+			hasCustomLimit: firm.hasCustomLimit,
+			limitWarnedAt: firm.limitWarnedAt,
+			creditLimitTokens: firm.creditLimitTokens,
+			outstandingTokens: firm.outstandingTokens,
+			remainingTokens: firm.remainingTokens,
+			nearLimit: firm.nearLimit,
+			atLimit: firm.atLimit,
+		}
+	}
+
 	const customLimit = wallet?.postpaidCreditLimitTokens ?? null
 	return {
 		moduleEnabled,
@@ -160,6 +184,7 @@ export async function loadPostpaidWalletStatusOn(
 	userId: string,
 	workspaceSubOrgId: string
 ): Promise<PostpaidWalletStatus> {
+	const { loadWorkspaceBillingInfo, loadFirmPostpaidHeadroom } = await import("./firm-postpaid")
 	const moduleEnabled = await isPostpaidBillingModuleEnabled(executor)
 	const defaultLimit = await loadPostpaidDefaultCreditLimitTokens(executor)
 	const statementTokens = await loadUnpaidStatementTokens(executor, userId, workspaceSubOrgId)
@@ -183,9 +208,30 @@ export async function loadPostpaidWalletStatusOn(
 			)
 		)
 		.limit(1)
+	const wsInfo = await loadWorkspaceBillingInfo(workspaceSubOrgId)
 	const isEnp = Boolean(enp)
 	const suspendedAt = wallet?.postpaidSuspendedAt ?? null
 	const unbilledTokens = wallet?.postpaidUnbilledTokens ?? 0
+
+	if (wsInfo?.kind === "firm") {
+		const firm = await loadFirmPostpaidHeadroom(executor, workspaceSubOrgId)
+		return {
+			moduleEnabled,
+			isEnp,
+			suspended: Boolean(suspendedAt),
+			active: resolvePostpaidActive({ moduleEnabled, isEnp, suspendedAt }),
+			unbilledTokens,
+			suspendedAt,
+			hasCustomLimit: firm.hasCustomLimit,
+			limitWarnedAt: firm.limitWarnedAt,
+			creditLimitTokens: firm.creditLimitTokens,
+			outstandingTokens: firm.outstandingTokens,
+			remainingTokens: firm.remainingTokens,
+			nearLimit: firm.nearLimit,
+			atLimit: firm.atLimit,
+		}
+	}
+
 	const customLimit = wallet?.postpaidCreditLimitTokens ?? null
 	return {
 		moduleEnabled,

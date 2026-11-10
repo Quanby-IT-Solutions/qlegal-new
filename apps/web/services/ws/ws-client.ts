@@ -119,6 +119,8 @@ export type QlegalServerToClientEvents = {
 		clientEnpDecision?: "accepted" | "denied"
 		/** ENP approval is final; the client is not asked to accept or deny. */
 		enpApprovalFinal?: boolean
+		/** A competing ENP claimed this open marketplace upload. */
+		approvedByOtherEnp?: boolean
 		/** SE-5: unique per emit; dedupe key for at-most-once application. */
 		eventId?: string
 		/** SE-5: per-resource version; older values are stale. */

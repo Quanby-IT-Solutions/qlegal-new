@@ -108,7 +108,7 @@ describe("EnpQuicksignSessionsContent", () => {
 			expect(screen.getByRole("heading", { name: "Cancel IEN session" })).toBeInTheDocument()
 			expect(screen.queryByText(/saved as a credit/i)).not.toBeInTheDocument()
 		} else {
-			expect(screen.getByText(/saved as a credit/i)).toBeInTheDocument()
+			expect(screen.getByText(/1 Qredit \(PHP 50\)/i)).toBeInTheDocument()
 		}
 		await user.click(
 			screen.getByRole("button", { name: noBooking ? "Cancel IEN session" : "Cancel appointment" })

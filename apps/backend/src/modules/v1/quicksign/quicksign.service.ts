@@ -2916,6 +2916,12 @@ export class QuicksignService {
 		if (!row.doconchainProjectUuid?.trim()) {
 			throwQuicksign("INVALID_STATE", "E-sign project is not ready yet")
 		}
+		if (!row.documentPassword?.trim()) {
+			throwQuicksign(
+				"INVALID_STATE",
+				"Document open-password is missing for this DocOnChain project. Recreate the e-sign project before confirming plot so the sealed PDF is password-protected."
+			)
+		}
 		if (row.plotCompletedAt) {
 			return { ok: true as const, plotCompletedAt: row.plotCompletedAt.toISOString() }
 		}

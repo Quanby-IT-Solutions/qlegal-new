@@ -20,7 +20,7 @@ export const CERTIFICATION_MODULES: CertificationModule[] = [
 			{
 				id: "1.1",
 				title: `1.1 What is ${brand.shortName}`,
-				body: `${brand.shortName} (${brand.shortName}) is an accredited electronic notarization platform aligned with Supreme Court rules for Electronic Notary Publics (ENPs). It connects principals who need notarized instruments with certified ENPs through secure remote or in-person electronic sessions, preserving identity assurance, audit trails, and directory visibility once you are commission-active.`,
+				body: `${brand.shortName} (${brand.shortName}) is an accredited electronic notarization platform aligned with Supreme Court rules for Electronic Notaries Public (ENPs). It connects principals who need notarized instruments with certified ENPs through secure remote or in-person electronic sessions, preserving identity assurance, audit trails, and directory visibility once you are commission-active.`,
 			},
 			{
 				id: "1.2",

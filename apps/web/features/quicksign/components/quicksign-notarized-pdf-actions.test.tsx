@@ -12,10 +12,14 @@ vi.mock("@/features/appointments/api/meeting.hooks", () => ({
 
 vi.mock("@/features/appointments/lib/open-notarized-pdf", () => ({
 	downloadNotarizedPdfFromApiUrl: vi.fn(),
+	fetchNotarizedPdfBlob: vi.fn().mockResolvedValue(new Blob(["%PDF"], { type: "application/pdf" })),
 	notifyNotarizedPdfOpenFailure: vi.fn(),
 	NOTARIZED_PDF_PROCESSING_MESSAGE:
 		"Please wait, your document is still processing. We will notify you once your document is ready.",
-	viewNotarizedPdfFromApiUrl: vi.fn(),
+}))
+
+vi.mock("@/features/appointments/components/meeting/document-preview-with-kyc-dialog", () => ({
+	DocumentPreviewWithKycDialog: () => null,
 }))
 
 vi.mock("@/features/appointments/lib/use-notarized-pdf-view-cooldown", () => ({

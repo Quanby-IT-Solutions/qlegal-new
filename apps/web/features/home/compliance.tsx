@@ -11,7 +11,7 @@ const SC_ENOTARY_RULES_URL = "https://sc.judiciary.gov.ph/enotary-services/enota
 
 const featuredCompliance = {
 	eyebrow: "Accreditation",
-	title: "Supreme Court accredited ENF",
+	title: "Supreme Court-accredited ENF",
 	description: `${brand.shortName} is built for Philippine electronic notarial workflows under Supreme Court eNotary rules: identity assurance, live sessions, sealed documents, and registry-ready records.`,
 	link: SC_ENOTARY_RULES_URL,
 	linkLabel: "Verify on sc.judiciary.gov.ph",

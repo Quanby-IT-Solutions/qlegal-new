@@ -26,7 +26,9 @@ export function BillingStatementsContent() {
 			<div>
 				<h1 className="text-2xl font-semibold tracking-tight">Billing statements</h1>
 				<p className="text-muted-foreground mt-1 text-sm">
-					These list fees paid outside the platform. Nothing is due here.
+					These list fees paid outside the platform. Nothing is collected on this page. Postpaid
+					charges, when your account uses that plan, appear on the statement rather than as an
+					amount due here.
 				</p>
 			</div>
 			{retainers.length > 0 ? (

@@ -27,7 +27,7 @@ function escapeHtml(input: string): string {
 }
 
 function otpEmailCopy(template: "email_verification_otp" | "login_mfa_otp", brand: Brand) {
-	// The short name, not the lockup: these read inside sentences, where "NotarioPH by
+	// The short name, not the lockup: these read inside sentences, where "Notario.PH by
 	// Qlegal account" would be said three times in one paragraph.
 	const label = brand.shortName
 	if (template === "login_mfa_otp") {
@@ -82,7 +82,7 @@ function brandForRender(vars: Vars): Brand {
 		appUrl,
 		...(explicit.name ? { name: explicit.name, shortName: explicit.name } : {}),
 		// The lockup introduces the brand; mid-sentence it is the short name, so a caller that
-		// knows both says both. Without this the welcome reads "NotarioPH by Qlegal" five times.
+		// knows both says both. Without this the welcome reads "Notario.PH by Qlegal" five times.
 		...(explicit.shortName ? { shortName: explicit.shortName } : {}),
 		...(explicit.operator ? { operator: explicit.operator } : {}),
 		...(explicit.emailLogoPath ? { emailLogoPath: explicit.emailLogoPath } : {}),

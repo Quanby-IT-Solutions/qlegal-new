@@ -90,11 +90,15 @@ function createService() {
 		})
 	)
 	const findPayment = jest.fn().mockResolvedValue(null)
+	const chargeEnpFullCancellationToken = jest
+		.fn()
+		.mockResolvedValue({ charged: true, availableTokens: 4, tokenDebt: 0 })
 	Object.assign(service, {
 		finalizeCancellation: finalize,
 		findSucceededMeetingPaymentIntent: findPayment,
+		tokens: { chargeEnpFullCancellationToken },
 	})
-	return { service, finalize, findPayment }
+	return { service, finalize, findPayment, chargeEnpFullCancellationToken }
 }
 
 function session(userId: string, role: QlegalSessionContext["role"]): QlegalSessionContext {
@@ -115,7 +119,7 @@ describe("cancelAppointment legacy ENP reasons", () => {
 	})
 
 	it("persists each authorized legacy ENP code instead of generic other", async () => {
-		const { service, finalize, findPayment } = createService()
+		const { service, finalize, findPayment, chargeEnpFullCancellationToken } = createService()
 
 		for (const option of ENP_CANCEL_REASON_OPTIONS) {
 			if (option.value === "other") continue
@@ -145,6 +149,10 @@ describe("cancelAppointment legacy ENP reasons", () => {
 			expect(labelForCancelReasonCode(persistedCode, "enp")).not.toBe("Other")
 			expect(showsGenericOtherCancellationNote(persistedCode, cancelled.declineReason)).toBe(false)
 			expect(findPayment).toHaveBeenCalledWith("apt-1")
+			expect(chargeEnpFullCancellationToken).toHaveBeenCalledWith({
+				userId: "enp-1",
+				appointmentId: "apt-1",
+			})
 		}
 
 		expect(kyc).toHaveBeenCalled()
@@ -153,7 +161,7 @@ describe("cancelAppointment legacy ENP reasons", () => {
 	})
 
 	it("still requires the request-detail triad and rejects a blank or mismatched reason", async () => {
-		const { service, finalize } = createService()
+		const { service, finalize, chargeEnpFullCancellationToken } = createService()
 		mockAppointmentLookup(appointmentRow({ status: "pending" }))
 
 		await expect(
@@ -182,6 +190,7 @@ describe("cancelAppointment legacy ENP reasons", () => {
 			reason: "Expensive",
 			reasonCode: "expensive",
 		})
+		expect(chargeEnpFullCancellationToken).not.toHaveBeenCalled()
 		expect(cancelled.cancelReasonCode).toBe("expensive")
 		expect(cancelled.declineReason).toBe("Expensive")
 		expect(showsGenericOtherCancellationNote("expensive", "Expensive")).toBe(false)

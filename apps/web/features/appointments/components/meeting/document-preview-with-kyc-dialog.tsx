@@ -16,6 +16,7 @@ import { cn } from "@/core/lib/utils"
 import {
 	downloadNotarizedPdfFromApiUrl,
 	fetchNotarizedPdfBlob,
+	getNotarizedPdfDocumentPassword,
 	notarizedPdfOpenErrorMessage,
 	notifyNotarizedPdfOpenFailure,
 } from "@/features/appointments/lib/open-notarized-pdf"
@@ -29,6 +30,8 @@ import {
 } from "@/features/appointments/lib/pdf-page-size"
 import { brand } from "@/core/brand/brand"
 import { env } from "@/env"
+
+import { PasswordUnlockedPdfPreview } from "./password-unlocked-pdf-preview"
 
 const PASSWORD_PROTECTED_NOTARIZED_PREVIEW_MESSAGE =
 	`This notarized PDF is password-protected, so the in-app preview cannot show its contents. Use Download PDF and open it with the document password from your ${brand.name} messages.`
@@ -66,6 +69,11 @@ type DocumentPreviewSourceProps = {
 	downloadPdfSourceUrl?: string | null
 	/** Filename used when downloading from `downloadPdfSourceUrl` / `pdfSourceUrl`. */
 	downloadFilename?: string | null
+	/**
+	 * Open-password for sealed DocOnChain PDFs when the API header is unavailable.
+	 * Prefer the `X-Qlegal-Document-Password` response header from the inline stream.
+	 */
+	documentPassword?: string | null
 	displayName: string
 	/** When null/undefined, PDF-only layout (no right panel). */
 	kyc?: DocumentPreviewKycPanel | null
@@ -76,6 +84,11 @@ type DocumentPreviewSourceProps = {
 }
 
 export type DocumentPreviewWithKycPanelProps = DocumentPreviewSourceProps & {
+	/**
+	 * Native PDF viewer hash (Chrome/Edge), e.g. `#view=FitH` so a narrow pane does not
+	 * open at 100% zoom with the page clipped.
+	 */
+	viewerHash?: string | null
 	/** When false, skip loading and clear the preview. Defaults to true. */
 	active?: boolean
 	className?: string
@@ -85,6 +98,8 @@ type DocumentPreviewWithKycDialogProps = DocumentPreviewSourceProps & {
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	description: string
+	/** Native PDF viewer hash forwarded to the panel (e.g. `#view=FitH`). */
+	viewerHash?: string | null
 }
 
 export function meetingKycImageContentUrl(
@@ -207,19 +222,29 @@ async function downloadFile(fileObjectId: string, filename: string): Promise<voi
 	URL.revokeObjectURL(url)
 }
 
+function resolvePdfViewerSrc(pdfUrl: string, viewerHash?: string | null): string {
+	const hash = viewerHash?.trim()
+	if (!hash) return pdfUrl
+	return `${pdfUrl}${hash.startsWith("#") ? hash : `#${hash}`}`
+}
+
 export function DocumentPreviewWithKycPanel({
 	fileObjectId = null,
 	pdfSourceUrl = null,
 	downloadPdfSourceUrl = null,
 	downloadFilename = null,
+	documentPassword = null,
 	displayName,
 	kyc = null,
 	sidePanelExtra = null,
 	onPageSizeChange,
+	viewerHash = null,
 	active = true,
 	className,
 }: DocumentPreviewWithKycPanelProps) {
 	const [pdfUrl, setPdfUrl] = React.useState<string | null>(null)
+	const [encryptedBlob, setEncryptedBlob] = React.useState<Blob | null>(null)
+	const [unlockPassword, setUnlockPassword] = React.useState<string | null>(null)
 	const [pdfLoading, setPdfLoading] = React.useState(false)
 	const [pdfError, setPdfError] = React.useState<string | null>(null)
 
@@ -228,6 +253,7 @@ export function DocumentPreviewWithKycPanel({
 	const notarizedUrl = pdfSourceUrl?.trim() || null
 	const canLoadPdf = Boolean(notarizedUrl) || Boolean(fileObjectId)
 	const loadKey = notarizedUrl ?? fileObjectId ?? null
+	const propPassword = documentPassword?.trim() || null
 
 	React.useEffect(() => {
 		if (!active || !canLoadPdf) {
@@ -235,6 +261,8 @@ export function DocumentPreviewWithKycPanel({
 				if (prev?.startsWith("blob:")) URL.revokeObjectURL(prev)
 				return null
 			})
+			setEncryptedBlob(null)
+			setUnlockPassword(null)
 			setPdfError(null)
 			setPdfLoading(false)
 			onPageSizeChange?.(null)
@@ -245,6 +273,8 @@ export function DocumentPreviewWithKycPanel({
 		let createdBlobUrl: string | null = null
 		setPdfLoading(true)
 		setPdfError(null)
+		setEncryptedBlob(null)
+		setUnlockPassword(null)
 		onPageSizeChange?.(null)
 
 		const load = notarizedUrl
@@ -259,12 +289,25 @@ export function DocumentPreviewWithKycPanel({
 			.then(async blob => {
 				if (await pdfBlobLooksEncrypted(blob)) {
 					if (cancelled) return
+					// Sealed notarized PDFs: unlock in-app with the open-password (header or prop).
+					if (notarizedUrl) {
+						const password =
+							getNotarizedPdfDocumentPassword(notarizedUrl)?.trim() || propPassword
+						if (password) {
+							setEncryptedBlob(blob)
+							setUnlockPassword(password)
+							setPdfUrl(prev => {
+								if (prev?.startsWith("blob:")) URL.revokeObjectURL(prev)
+								return null
+							})
+							return
+						}
+						onPageSizeChange?.(null)
+						setPdfError(PASSWORD_PROTECTED_NOTARIZED_PREVIEW_MESSAGE)
+						return
+					}
 					onPageSizeChange?.(null)
-					setPdfError(
-						notarizedUrl
-							? PASSWORD_PROTECTED_NOTARIZED_PREVIEW_MESSAGE
-							: PASSWORD_PROTECTED_PDF_PREVIEW_MESSAGE
-					)
+					setPdfError(PASSWORD_PROTECTED_PDF_PREVIEW_MESSAGE)
 					return
 				}
 				void inspectPdfPageSize(blob).then(size => {
@@ -276,6 +319,8 @@ export function DocumentPreviewWithKycPanel({
 					return
 				}
 				createdBlobUrl = url
+				setEncryptedBlob(null)
+				setUnlockPassword(null)
 				setPdfUrl(prev => {
 					if (prev?.startsWith("blob:")) URL.revokeObjectURL(prev)
 					return url
@@ -296,7 +341,7 @@ export function DocumentPreviewWithKycPanel({
 			cancelled = true
 			if (createdBlobUrl) URL.revokeObjectURL(createdBlobUrl)
 		}
-	}, [active, canLoadPdf, loadKey, notarizedUrl, onPageSizeChange, fileObjectId])
+	}, [active, canLoadPdf, loadKey, notarizedUrl, onPageSizeChange, fileObjectId, propPassword])
 
 	const hasKycImages = Boolean(kyc?.front?.url || kyc?.back?.url)
 	const kycName = kyc?.name?.trim() || "Participant"
@@ -342,10 +387,16 @@ export function DocumentPreviewWithKycPanel({
 					<div className="text-muted-foreground flex h-full min-h-[50vh] items-center justify-center px-6 text-center text-sm">
 						{pdfError}
 					</div>
+				) : encryptedBlob && unlockPassword ? (
+					<PasswordUnlockedPdfPreview
+						blob={encryptedBlob}
+						password={unlockPassword}
+						title={title}
+					/>
 				) : pdfUrl ? (
 					<iframe
 						title={`Document preview: ${title}`}
-						src={pdfUrl}
+						src={resolvePdfViewerSrc(pdfUrl, viewerHash)}
 						className="size-full min-h-[50vh] border-0"
 					/>
 				) : null}
