@@ -148,24 +148,7 @@ function EdstReceiptForm({
 				</p>
 			) : null}
 
-			{/* Full-width preview (FitH) so the PDF is readable; form sits below, not in a cramped half-column. */}
-			<div className="space-y-2">
-				<div className="flex flex-wrap items-center justify-between gap-2">
-					<p className="text-muted-foreground text-xs">Document preview</p>
-					<Button type="button" variant="outline" size="sm" onClick={() => setFullPreviewOpen(true)}>
-						Open full preview
-					</Button>
-				</div>
-				<div className="h-[min(70vh,42rem)] overflow-hidden rounded-lg border">
-					<DocumentPreviewWithKycPanel
-						fileObjectId={doc.fileObjectId}
-						displayName={label}
-						viewerHash="#view=FitH"
-						className="h-full min-h-[min(70vh,42rem)]"
-					/>
-				</div>
-			</div>
-
+			{/* Receipt fields first — primary task; document preview is secondary reference below. */}
 			<div className="mx-auto w-full max-w-xl space-y-4">
 				<div className="space-y-2">
 					<Label htmlFor={`${idPrefix}-entry`}>Entry no.</Label>
@@ -264,6 +247,23 @@ function EdstReceiptForm({
 						</Button>
 					</div>
 				) : null}
+			</div>
+
+			<div className="space-y-2">
+				<div className="flex flex-wrap items-center justify-between gap-2">
+					<p className="text-muted-foreground text-xs">Document preview</p>
+					<Button type="button" variant="outline" size="sm" onClick={() => setFullPreviewOpen(true)}>
+						Open full preview
+					</Button>
+				</div>
+				<div className="h-[min(70vh,42rem)] overflow-hidden rounded-lg border">
+					<DocumentPreviewWithKycPanel
+						fileObjectId={doc.fileObjectId}
+						displayName={label}
+						viewerHash="#view=FitH"
+						className="h-full min-h-[min(70vh,42rem)]"
+					/>
+				</div>
 			</div>
 
 			<DocumentPreviewWithKycDialog
