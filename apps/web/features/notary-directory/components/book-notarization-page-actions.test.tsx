@@ -27,7 +27,7 @@ const router = { replace: nav.replace }
 
 vi.mock("next/navigation", () => ({
 	useRouter: () => router,
-	usePathname: () => "/book-appointments",
+	usePathname: () => "/transactions",
 	useSearchParams: () => nav.getSearchParams(),
 }))
 
@@ -150,7 +150,7 @@ describe("ENP booking upload handoff", () => {
 		expect(screen.queryByRole("button", { name: /upload a document/i })).not.toBeInTheDocument()
 		await user.click(screen.getByRole("button", { name: /book a consultation/i }))
 
-		expect(nav.replace).toHaveBeenCalledWith("/book-appointments?tab=find-lawyer", {
+		expect(nav.replace).toHaveBeenCalledWith("/transactions?tab=find-lawyer", {
 			scroll: false,
 		})
 		expect(screen.queryByText("Upload form open")).not.toBeInTheDocument()

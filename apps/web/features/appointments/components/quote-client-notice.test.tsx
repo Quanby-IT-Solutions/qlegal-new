@@ -7,10 +7,10 @@ describe("EnpSessionPolicyNotice", () => {
 	it("says only consumed Qredits are non-refundable, then the in-session cancellation rule", () => {
 		render(<EnpSessionPolicyNotice enpName="Atty. Cruz" />)
 
-		expect(screen.getByText(/only Qredits already consumed in a transaction are/i)).toBeVisible()
-		expect(screen.getByText(/eDST fees are non-refundable/i)).toBeVisible()
+		expect(screen.getByText(/Qredits already consumed in a transaction are/i)).toBeVisible()
+		expect(screen.getByText(/platform fee and EDST are non-refundable/i)).toBeVisible()
 		expect(screen.getByText("Atty. Cruz's payment & cancellation policy")).toBeVisible()
-		expect(screen.getByText(/first cancellation during a notarization session is free/i)).toBeVisible()
+		expect(screen.getByText(/1 Qredit \(PHP 50\)/i)).toBeVisible()
 	})
 
 	it("shows the ENP policy under the platform notice when one is saved", () => {
@@ -22,10 +22,8 @@ describe("EnpSessionPolicyNotice", () => {
 			/>
 		)
 
-		expect(screen.getByText(/eDST fees are non-refundable/i)).toBeVisible()
+		expect(screen.getByText(/platform fee and EDST are non-refundable/i)).toBeVisible()
 		expect(screen.getByText("Cancel 24 hours ahead for a full courtesy reschedule.")).toBeVisible()
-		expect(
-			screen.queryByText(/first cancellation during a notarization session is free/i)
-		).not.toBeInTheDocument()
+		expect(screen.queryByText(/1 Qredit \(PHP 50\)/i)).not.toBeInTheDocument()
 	})
 })

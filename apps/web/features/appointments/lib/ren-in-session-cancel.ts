@@ -32,4 +32,4 @@ export function canCancelRenInSessionAppointment(
 
 /** Shown when cancelling an ongoing REN/hybrid session. */
 export const REN_IN_SESSION_CANCEL_FEE_NOTICE =
-	"Platform fees are not refundable when an ongoing session is cancelled. You may schedule or reschedule a new session with your ENP."
+	"The platform fee and EDST are non-refundable. Any refund of the notarial act fee is between you and the ENP. The platform does not decide or issue that refund. You may schedule or reschedule a new session with your ENP."

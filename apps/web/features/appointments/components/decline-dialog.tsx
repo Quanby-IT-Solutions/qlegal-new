@@ -2,6 +2,8 @@
 
 import * as React from "react"
 
+import { ENP_FULL_CANCELLATION_POLICY } from "@repo/contracts"
+
 import { Button } from "@/core/components/ui/button"
 import {
 	Dialog,
@@ -43,6 +45,8 @@ interface DeclineDialogProps {
 	 * payment-credit wording applies.
 	 */
 	sessionOnly?: boolean
+	/** Offered before the 1 Qredit debit when this cancel is a real booking. */
+	onReschedule?: () => void
 }
 
 export function DeclineDialog({
@@ -52,6 +56,7 @@ export function DeclineDialog({
 	onConfirm,
 	cancelMode = false,
 	sessionOnly = false,
+	onReschedule,
 }: DeclineDialogProps) {
 	const subject = sessionOnly ? "IEN session" : "appointment"
 	const [selectedReason, setSelectedReason] = React.useState("")
@@ -98,9 +103,9 @@ export function DeclineDialog({
 								</>
 							) : null}
 							{cancelMode && sessionOnly
-								? "Choose a reason for cancelling this IEN session. Signing stops for everyone and the session can no longer be resumed. No booking or payment is attached, so there is nothing to credit."
+								? "Choose a reason for cancelling this IEN session. Signing stops for everyone and the session can no longer be resumed. No booking is attached, so no Qredit is charged."
 								: cancelMode
-									? "Choose a reason for cancelling this appointment. If the client already paid online, that payment is saved as a credit toward their next quote — it is not refunded as cash."
+									? `Choose a reason for cancelling this appointment. ${ENP_FULL_CANCELLATION_POLICY}`
 									: "Choose a reason for declining this appointment request."}
 						</DialogDescription>
 					</DialogHeader>
@@ -144,6 +149,18 @@ export function DeclineDialog({
 						<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
 							Back
 						</Button>
+						{cancelMode && !sessionOnly && onReschedule ? (
+							<Button
+								type="button"
+								variant="outline"
+								onClick={() => {
+									onOpenChange(false)
+									onReschedule()
+								}}
+							>
+								Reschedule
+							</Button>
+						) : null}
 						<Button type="submit" variant="destructive" disabled={!resolvedReason}>
 							{cancelMode ? `Cancel ${subject}` : "Decline"}
 						</Button>

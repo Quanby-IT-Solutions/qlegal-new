@@ -75,6 +75,7 @@ const FILTER_LABELS: Record<EntryTypeFilter, string> = {
 	sub_org_grant: "Sub-org grant",
 	storage_upgrade: "Storage upgrade",
 	ren_reschedule: "REN reschedule",
+	enp_full_cancellation: "ENP full cancellation",
 	voucher_redeem: "Voucher redeemed",
 	billeroo_sync: "Billeroo sync",
 	postpaid_settlement: "Postpaid statement settled",
@@ -106,6 +107,7 @@ function typeLabel(row: AdminTokenTransaction): string {
 	if (row.entryType === "sub_org_grant") return "Sub-org grant"
 	if (row.entryType === "storage_upgrade") return "Storage upgrade"
 	if (row.entryType === "ren_reschedule") return "REN reschedule"
+	if (row.entryType === "enp_full_cancellation") return "ENP full cancellation"
 	if (row.entryType === "voucher_redeem") return "Voucher redeemed"
 	if (row.entryType === "billeroo_sync") return "Billeroo sync"
 	if (row.entryType === "postpaid_settlement") return "Postpaid statement settled"

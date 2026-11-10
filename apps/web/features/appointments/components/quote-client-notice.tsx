@@ -14,14 +14,14 @@ export function BillingArrangementClientNotice() {
 export function FourHourCancellationPolicy() {
 	return (
 		<p>
-			The first cancellation during a notarization session is free. Each later in-session
-			cancellation costs <strong>1 Qredit (PHP 50)</strong>.
+			If the ENP cancels the transaction entirely, 1 Qredit (PHP 50) is deducted from the
+			ENP&apos;s Qredit wallet and is non-refundable. Rescheduling has no Qredit charge.
 		</p>
 	)
 }
 
 export const PLATFORM_FOUR_HOUR_POLICY_PLACEHOLDER =
-	"The first cancellation during a notarization session is free. Each later in-session cancellation costs 1 Qredit (PHP 50)."
+	"The platform fee and EDST are non-refundable. Any refund of the notarial act fee is between the client and the ENP. The platform does not decide or issue that refund. If the ENP cancels the transaction entirely, 1 Qredit (PHP 50) is deducted from the ENP's Qredit wallet and is non-refundable. Rescheduling has no Qredit charge."
 
 /** Fixed platform notice, then the ENP's policy or the four-hour default. */
 export function EnpSessionPolicyNotice({
@@ -38,9 +38,9 @@ export function EnpSessionPolicyNotice({
 	return (
 		<div className="space-y-3">
 			<p>
-				Please note that eDST fees are non-refundable. Only Qredits already consumed in a
-				transaction are non-refundable, except where required by applicable law. The applicable
-				cancellation and no-show fees will also apply.
+				The platform fee and EDST are non-refundable. Any refund of the notarial act fee is between
+				the client and the ENP. The platform does not decide or issue that refund. Qredits already
+				consumed in a transaction are non-refundable, except where required by applicable law.
 			</p>
 			<div className="space-y-1">
 				<p className="font-medium">{heading}</p>

@@ -575,7 +575,7 @@ export const faqs: FaqEntry[] = [
 			},
 			{
 				type: "p",
-				text: "The first client cancellation during an ongoing notarization session is free. Each later in-session cancellation costs 1 Qredit (PHP 50), added to a later quote. Online payments already made for a cancelled appointment are not returned as wallet credit.",
+				text: "When a client cancels, the platform fee and EDST are non-refundable. Any refund of the notarial act fee is between the client and the ENP. The platform does not decide or issue that refund. A client cancellation does not debit a Qredit and does not return the payment as wallet credit.",
 			},
 			{
 				type: "h",
@@ -584,8 +584,8 @@ export const faqs: FaqEntry[] = [
 			{
 				type: "ul",
 				items: [
-					"You may reschedule your session free of charge up to 24 hours before the scheduled appointment, subject to ENP availability.",
-					"If rescheduling is requested during an ongoing notarization session, a ₱50 rescheduling fee will apply.",
+					"Rescheduling has no Qredit charge and is subject to ENP availability.",
+					"An ENP who will continue with the client should reschedule instead of cancelling the transaction.",
 				],
 			},
 			{
@@ -594,7 +594,7 @@ export const faqs: FaqEntry[] = [
 			},
 			{
 				type: "p",
-				text: "If the client/signatory fails to appear or participate during the scheduled notarization session, the ENP may cancel as a client no-show. A ₱50 deferred platform no-show fee is added to a later quote.",
+				text: "If the client/signatory fails to appear or participate during the scheduled notarization session, the ENP may cancel as a client no-show. A no-show does not debit a Qredit. The platform fee and EDST are non-refundable. Any refund of the notarial act fee is between the client and the ENP.",
 			},
 			{
 				type: "p",

@@ -55,7 +55,7 @@ describe("Client dashboard home", () => {
 		expect(clientBentoSource).toContain("appointmentLobbyPath")
 		expect(clientBentoSource).toContain("canAccessMeetingLobby")
 		expect(clientBentoSource).toContain("UploadDocumentDialog")
-		expect(clientBentoSource).toContain('"/messages"')
+		expect(clientBentoSource).toContain('"/qchat"')
 		expect(clientBentoSource).toContain('"/billing-statements"')
 		expect(clientBentoSource).toContain('"/recordings"')
 		expect(clientBentoSource).toContain("bookAppointmentHref")
@@ -69,5 +69,21 @@ describe("Client dashboard home", () => {
 	it("wraps visible titles instead of truncating them", () => {
 		expect(clientBentoSource).not.toContain("truncate")
 		expect(clientBentoSource).toContain("break-words")
+	})
+
+	it("uses the flat accent shell on stat and sign-up cards", () => {
+		expect(clientBentoSource).not.toContain("border-t-2")
+		expect(clientBentoSource).not.toContain("border-l-4")
+		expect(clientBentoSource).not.toContain("surfaceEdge")
+		expect(clientBentoSource).not.toContain("surfaceRail")
+		expect(clientBentoSource).toContain('tone="crimson"')
+		expect(clientBentoSource).toContain('valueColor="red"')
+		expect(clientBentoSource).toContain("FlatAccentStat")
+		expect(clientBentoSource).toContain(
+			"Join the ${brand.name} network and be part of a growing community of legal professionals."
+		)
+		expect(clientBentoSource).toContain(
+			"Become a Supreme Court-commissioned Electronic Notary Public (ENP) on ${brand.name}."
+		)
 	})
 })

@@ -93,7 +93,7 @@ export function notifyPrincipalReviewAttention(options: {
 			body: copy.description,
 			tag: toastId,
 			href:
-				status === "enp_decision" ? `/upload-document/${reviewRequestId}` : "/book-appointments",
+				status === "enp_decision" ? `/upload-document/${reviewRequestId}` : "/transactions",
 			onClickNavigate: handleOpen,
 		})
 	}

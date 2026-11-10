@@ -1,5 +1,5 @@
 import {
-	ENB_FACILITY_NAME,
+	enbFacilityNameForBrand,
 	enpRemarksForNotarialBook,
 	manilaBookYearKey,
 	NOTARIAL_BOOK_ADDRESS_MISSING,
@@ -20,7 +20,7 @@ export { formatScEntryNo } from "./sc-entry-number"
 
 const ENF_NAME = brand.name
 const ENF_ACCREDITATION_PLACEHOLDER = "—"
-const FACILITY_NAME = ENB_FACILITY_NAME
+const FACILITY_NAME = enbFacilityNameForBrand(brand.id)
 
 /** Columns of the SC Electronic Notary Services notarial register template. */
 export const NOTARIAL_REGISTER_COLUMN_COUNT = 16

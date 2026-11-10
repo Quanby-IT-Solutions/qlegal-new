@@ -1,20 +1,12 @@
-import type { Metadata } from "next"
+import { permanentRedirect } from "next/navigation"
 
-import { PageHeader } from "@/core/components/page-header"
-import { SignedContent } from "@/features/signed/components/signed-content"
+import { legacyPortalRedirectHref } from "@/features/navigation/lib/portal-route-redirects"
 
-export const metadata: Metadata = {
-	title: "Notarized",
-}
-
-export default function SignedPage() {
-	return (
-		<div className="space-y-6">
-			<PageHeader
-				title="Notarized"
-				description="View and download your notarized documents, or request a certified true copy from your notary."
-			/>
-			<SignedContent />
-		</div>
-	)
+/** Permanent redirect. Notarized documents live at `/notarized`. */
+export default async function SignedRedirect({
+	searchParams,
+}: {
+	searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
+	permanentRedirect(legacyPortalRedirectHref("/signed", await searchParams))
 }

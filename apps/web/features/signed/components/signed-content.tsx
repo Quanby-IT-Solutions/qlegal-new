@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { useSearchParams } from "next/navigation"
 import { ArrowDown01Icon, File01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueryClient } from "@tanstack/react-query"
@@ -31,6 +32,13 @@ import {
 	useSignedDocumentsQuery,
 } from "../api/signed.hooks"
 import { uploadVoidRequestAttachment } from "../api/void-request-attachment"
+import {
+	notarizedHighlightAnnouncement,
+	parseNotarizedHighlightSearch,
+	resolveNotarizedHighlight,
+	type NotarizedHighlightTarget,
+} from "../lib/notarized-highlight"
+import { NotarizedHighlight } from "./notarized-highlight"
 import { defaultRequesterAddress, defaultRequesterName, RequestCtcModal } from "./request-ctc-modal"
 import { RequestVoidDialog } from "./request-void-dialog"
 import {
@@ -124,10 +132,16 @@ export function SignedContent() {
 			offPayment()
 		}
 	}, [isPrincipal, queryClient])
-	const grouped = React.useMemo(() => {
-		const docs = Array.isArray(listQ.data) ? (listQ.data as SignedDocument[]) : []
-		return groupByAppointment(docs)
-	}, [listQ.data])
+	const searchParams = useSearchParams()
+	const signedDocuments = React.useMemo(
+		() => (Array.isArray(listQ.data) ? (listQ.data as SignedDocument[]) : []),
+		[listQ.data]
+	)
+	const grouped = React.useMemo(() => groupByAppointment(signedDocuments), [signedDocuments])
+	const highlight = React.useMemo(
+		() => resolveNotarizedHighlight(parseNotarizedHighlightSearch(searchParams), signedDocuments),
+		[searchParams, signedDocuments]
+	)
 
 	async function submitCtcRequest(input: {
 		requesterAddress: string
@@ -249,6 +263,7 @@ export function SignedContent() {
 				<SignedSessionCard
 					key={group.appointmentId}
 					group={group}
+					highlight={highlight}
 					onRequestCtc={doc => setCtcTarget(doc)}
 					onRequestVoid={doc => setVoidTarget(doc)}
 				/>
@@ -282,17 +297,29 @@ export function SignedContent() {
 
 function SignedSessionCard({
 	group,
+	highlight,
 	onRequestCtc,
 	onRequestVoid,
 }: {
 	group: GroupedSigned
+	highlight: NotarizedHighlightTarget
 	onRequestCtc: (doc: SignedDocument) => void
 	onRequestVoid: (doc: SignedDocument) => void
 }) {
+	const sessionHighlighted =
+		highlight.kind === "session" && highlight.appointmentId === group.appointmentId
+	const highlightedDocumentFileId =
+		highlight.kind === "document" && highlight.appointmentId === group.appointmentId
+			? highlight.documentFileId
+			: null
 	const [open, setOpen] = React.useState(true)
 	const typeLabel = NOTARIZATION_TYPE_LABELS[group.notarizationType] ?? group.notarizationType
 
-	return (
+	React.useEffect(() => {
+		if (sessionHighlighted || highlightedDocumentFileId) setOpen(true)
+	}, [sessionHighlighted, highlightedDocumentFileId])
+
+	const card = (
 		<Collapsible open={open} onOpenChange={setOpen}>
 			<Card className="overflow-hidden shadow-none">
 				<CollapsibleTrigger className="hover:bg-muted/30 flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors sm:px-5">
@@ -330,54 +357,74 @@ function SignedSessionCard({
 
 				<CollapsibleContent>
 					<CardContent className="divide-y border-t px-0 py-0">
-						{group.documents.map(doc => (
-							<div
-								key={doc.id}
-								className="space-y-3 px-3.5 py-3.5 sm:px-4"
-							>
-								<div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between lg:gap-6">
-									<div className="min-w-0 flex-1 space-y-2">
-										{(doc.ctcRequest || doc.voidRequest) && (
-											<div className="flex flex-wrap gap-1.5">
-												{doc.ctcRequest ? <CtcStatusBadge ctc={doc.ctcRequest} /> : null}
-												{doc.voidRequest ? (
-													<VoidRequestStatusBadge voidRequest={doc.voidRequest} />
-												) : null}
+						{group.documents.map(doc => {
+							const fileHighlighted = highlightedDocumentFileId === doc.documentFileId
+							return (
+								<NotarizedHighlight
+									key={doc.id}
+									active={fileHighlighted}
+									announcement={
+										fileHighlighted
+											? notarizedHighlightAnnouncement({
+													kind: "document",
+													documentTitle: doc.documentTitle,
+												})
+											: ""
+									}
+								>
+									<div className="space-y-3 px-3.5 py-3.5 sm:px-4">
+										<div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between lg:gap-6">
+											<div className="min-w-0 flex-1 space-y-2">
+												{(doc.ctcRequest || doc.voidRequest) && (
+													<div className="flex flex-wrap gap-1.5">
+														{doc.ctcRequest ? <CtcStatusBadge ctc={doc.ctcRequest} /> : null}
+														{doc.voidRequest ? (
+															<VoidRequestStatusBadge voidRequest={doc.voidRequest} />
+														) : null}
+													</div>
+												)}
+												<div className="min-w-0 space-y-0.5">
+													<p className="text-sm leading-snug font-medium break-words">
+														{doc.documentTitle}
+													</p>
+													{doc.documentType ? (
+														<p className="text-muted-foreground text-xs">{doc.documentType}</p>
+													) : null}
+													{doc.registryEntryHint ? (
+														<p className="text-muted-foreground font-mono text-[0.6875rem]">
+															{doc.registryEntryHint}
+														</p>
+													) : null}
+												</div>
 											</div>
-										)}
-										<div className="min-w-0 space-y-0.5">
-											<p className="text-sm leading-snug font-medium break-words">
-												{doc.documentTitle}
-											</p>
-											{doc.documentType ? (
-												<p className="text-muted-foreground text-xs">{doc.documentType}</p>
-											) : null}
-											{doc.registryEntryHint ? (
-												<p className="text-muted-foreground font-mono text-[0.6875rem]">
-													{doc.registryEntryHint}
-												</p>
-											) : null}
+											<div className="shrink-0 lg:pt-0.5">
+												<SignedDocumentActions
+													appointmentId={doc.appointmentId}
+													documentFileId={doc.documentFileId}
+													documentTitle={doc.documentTitle}
+													documentPassword={doc.documentPassword}
+													ctcRequest={doc.ctcRequest}
+													voidRequest={doc.voidRequest}
+													canRequestVoid={Boolean(doc.registryActId)}
+													onRequestCertifiedTrueCopy={() => onRequestCtc(doc)}
+													onRequestVoid={() => onRequestVoid(doc)}
+												/>
+											</div>
 										</div>
 									</div>
-									<div className="shrink-0 lg:pt-0.5">
-										<SignedDocumentActions
-											appointmentId={doc.appointmentId}
-											documentFileId={doc.documentFileId}
-											documentTitle={doc.documentTitle}
-											documentPassword={doc.documentPassword}
-											ctcRequest={doc.ctcRequest}
-											voidRequest={doc.voidRequest}
-											canRequestVoid={Boolean(doc.registryActId)}
-											onRequestCertifiedTrueCopy={() => onRequestCtc(doc)}
-											onRequestVoid={() => onRequestVoid(doc)}
-										/>
-									</div>
-								</div>
-							</div>
-						))}
+								</NotarizedHighlight>
+							)
+						})}
 					</CardContent>
 				</CollapsibleContent>
 			</Card>
 		</Collapsible>
+	)
+
+	if (!sessionHighlighted) return card
+	return (
+		<NotarizedHighlight active announcement={notarizedHighlightAnnouncement({ kind: "session" })}>
+			{card}
+		</NotarizedHighlight>
 	)
 }

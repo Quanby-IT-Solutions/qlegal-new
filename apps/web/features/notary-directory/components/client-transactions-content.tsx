@@ -337,8 +337,8 @@ export function ClientTransactionsContent({
 					title="Cancellation Policy"
 					body={
 						<>
-							The first cancellation you make during a notarization session is free. Each later
-							in-session cancellation costs <strong>1 Qredit (PHP 50)</strong>.
+							The platform fee and EDST are non-refundable. Any refund of the notarial act fee is
+							between you and the ENP. The platform does not decide or issue that refund.
 						</>
 					}
 				/>
@@ -543,8 +543,9 @@ export function ClientTransactionsContent({
 					<div className="space-y-1 text-sm">
 						<p className={cn("font-medium", surfaceText.navy)}>Need to cancel or reschedule?</p>
 						<p className="text-muted-foreground max-w-3xl">
-							You can cancel a scheduled notarization at least 4 hours before your appointment. If
-							you need to reschedule, please cancel the booking and create a new schedule.
+							The platform fee and EDST are non-refundable. Any refund of the notarial act fee is
+							between you and the ENP. The platform does not decide or issue that refund. Rescheduling
+							has no Qredit charge.
 						</p>
 					</div>
 				</div>
@@ -641,13 +642,13 @@ export function ClientTransactionsContent({
 					</DialogHeader>
 					<div className="space-y-3 text-sm">
 						<p>
-							The first cancellation you make during a notarization session is free. Each later
-							in-session cancellation costs 1 Qredit (PHP 50).
+							The platform fee and EDST are non-refundable. Any refund of the notarial act fee is
+							between you and the ENP. The platform does not decide or issue that refund.
 						</p>
 						<p>
-							Only Qredits already consumed in a transaction are non-refundable, except where a
-							refund is required by Philippine law. To move a session, cancel this booking and
-							create a new schedule.
+							If the ENP cancels the transaction entirely, 1 Qredit (PHP 50) is deducted from the
+							ENP&apos;s Qredit wallet and is non-refundable. Rescheduling has no Qredit charge.
+							Clients do not hold Qredits.
 						</p>
 					</div>
 				</DialogContent>

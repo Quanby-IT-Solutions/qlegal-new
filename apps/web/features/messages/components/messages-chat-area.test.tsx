@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest"
 
 import { MessagesChatArea } from "./messages-chat-area"
 
-const usePathname = vi.hoisted(() => vi.fn(() => "/messages"))
+const usePathname = vi.hoisted(() => vi.fn(() => "/qchat"))
 
 Object.defineProperty(HTMLElement.prototype, "scrollTo", {
 	value: vi.fn(),
@@ -83,7 +83,7 @@ describe("MessagesChatArea screenshot paste", () => {
 	 * thread they are typing in, without a file picker and without a file left on their disk.
 	 */
 	it("attaches a pasted screenshot to the message being typed", async () => {
-		usePathname.mockReturnValue("/messages")
+		usePathname.mockReturnValue("/qchat")
 		render(<MessagesChatArea />)
 
 		const composer = screen.getByPlaceholderText("Type a message…")
@@ -101,7 +101,7 @@ describe("MessagesChatArea screenshot paste", () => {
 	})
 
 	it("leaves a text paste to the textarea", () => {
-		usePathname.mockReturnValue("/messages")
+		usePathname.mockReturnValue("/qchat")
 		render(<MessagesChatArea />)
 
 		const composer = screen.getByPlaceholderText("Type a message…")

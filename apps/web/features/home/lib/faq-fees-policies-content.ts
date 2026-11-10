@@ -205,28 +205,8 @@ export const policyFaqs: FaqEntry[] = [
 				text: "3. Cancellation by the Client",
 			},
 			{
-				type: "h",
-				text: "More than 24 Hours Before the Appointment",
-			},
-			{
 				type: "p",
-				text: `A client may cancel an appointment more than 24 hours before the scheduled time without a cancellation fee imposed by ${brand.shortName}. Any refund of an amount already paid to the ENP will be subject to the ENP's disclosed cancellation and refund terms.`,
-			},
-			{
-				type: "h",
-				text: "Within 24 Hours of the Appointment",
-			},
-			{
-				type: "p",
-				text: "For cancellations made within 24 hours but more than 2 hours before the appointment, the ENP may charge a cancellation fee of up to 10% of the quoted notarial service fee, provided that this fee was disclosed to and accepted by the client before confirmation. Documentary Stamps purchased are non-refundable as per BIR policy.",
-			},
-			{
-				type: "h",
-				text: "Less Than 2 Hours Before the Appointment",
-			},
-			{
-				type: "p",
-				text: "For cancellations made less than 2 hours before the appointment, the ENP may charge a cancellation fee of up to 20% of the quoted notarial service fee, subject to prior disclosure and client acceptance.",
+				text: "When a client cancels, the platform fee and EDST are non-refundable. Any refund of the notarial act fee is between the client and the ENP. The platform does not decide or issue that refund. A client cancellation does not debit a Qredit.",
 			},
 			{
 				type: "h",
@@ -237,28 +217,8 @@ export const policyFaqs: FaqEntry[] = [
 				text: `Clients may request to reschedule their appointment through the ${brand.shortName} platform.`,
 			},
 			{
-				type: "h",
-				text: "More Than 24 Hours Before the Appointment",
-			},
-			{
 				type: "p",
-				text: "First rescheduling request: No rescheduling fee.",
-			},
-			{
-				type: "h",
-				text: "Within 24 Hours",
-			},
-			{
-				type: "p",
-				text: "A rescheduling request made within 24 hours may be subject to a ₱50 rescheduling fee, or another amount clearly disclosed by the ENP before confirmation. The fee may be waived at the ENP's discretion for reasonable circumstances.",
-			},
-			{
-				type: "h",
-				text: "Repeated Rescheduling",
-			},
-			{
-				type: "p",
-				text: "A second or subsequent rescheduling request may be subject to a reasonable administrative fee determined by the ENP and disclosed before the rescheduled appointment is confirmed.",
+				text: "Rescheduling has no Qredit charge. An ENP who will continue with the client should reschedule instead of cancelling the transaction.",
 			},
 			{
 				type: "h",
@@ -270,7 +230,7 @@ export const policyFaqs: FaqEntry[] = [
 			},
 			{
 				type: "p",
-				text: "For an ENP REN/IEN appointment, the ENP may charge a no-show fee of up to 20% of the quoted notarial service fee, provided the fee was disclosed and accepted by the client in advance.",
+				text: "A no-show does not debit a Qredit. The platform fee and EDST are non-refundable. Any refund or no-show arrangement for the notarial act fee is between the client and the ENP. The platform does not decide or issue that refund.",
 			},
 			{
 				type: "p",
@@ -290,7 +250,7 @@ export const policyFaqs: FaqEntry[] = [
 			},
 			{
 				type: "p",
-				text: "If the ENP does not join within 10 minutes after the session starts, the client may close the appointment as a notary no-show. No client cancellation fee applies. The client should be offered free rescheduling consistent with Section 6.",
+				text: "If the ENP does not join within 10 minutes after the session starts, the client may close the appointment as a notary no-show. No client cancellation fee applies, and no Qredit is debited for that no-show. The platform fee and EDST are non-refundable. Any refund of the notarial act fee is between the client and the ENP.",
 			},
 			{
 				type: "h",
@@ -298,18 +258,11 @@ export const policyFaqs: FaqEntry[] = [
 			},
 			{
 				type: "p",
-				text: "If the ENP must cancel or reschedule an appointment for reasons attributable to the ENP, the client should be offered:",
-			},
-			{
-				type: "ul",
-				items: [
-					"Free rescheduling; or",
-					"Refund of the amount paid for the affected notarial service, as applicable.",
-				],
+				text: "If the ENP will continue with the client, the ENP reschedules. Rescheduling has no Qredit charge.",
 			},
 			{
 				type: "p",
-				text: "The ENP should not charge the client a cancellation or rescheduling fee when the change is initiated by the ENP, except where otherwise justified and agreed upon.",
+				text: "If the ENP cancels the transaction entirely and will not continue with that client, 1 Qredit (PHP 50) is deducted from the ENP's Qredit wallet. That Qredit is non-refundable. Clients do not hold Qredits. The platform fee and EDST already paid are non-refundable. Any refund of the notarial act fee is between the client and the ENP. The platform does not decide or issue that refund.",
 			},
 			{
 				type: "h",
@@ -317,7 +270,7 @@ export const policyFaqs: FaqEntry[] = [
 			},
 			{
 				type: "p",
-				text: `${brand.shortName} platform-related fees, including applicable Quanby Token consumption, are governed separately by ${brand.shortName}'s applicable commercial and token policies. Where a notarization transaction is cancelled before the ENP begins the notarization process, ${brand.shortName} may, subject to its transaction rules, determine whether the consumed token can be restored or credited.`,
+				text: `${brand.shortName} platform-related fees, including Qredit consumption, are governed by the cancellation rule above. The 1 Qredit charged when an ENP cancels a transaction entirely is non-refundable and is not restored. Rescheduling does not charge a Qredit. A client cancellation does not debit a Qredit. Qredits already consumed in a completed transaction stay consumed, except where a refund is required by Philippine law.`,
 			},
 			{
 				type: "p",

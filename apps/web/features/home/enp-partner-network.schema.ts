@@ -25,7 +25,7 @@ export const INTEREST_OPTIONS = [
 	{ value: "expand", label: "Expand my notarial practice" },
 	{ value: "remote", label: "Serve clients remotely" },
 	{ value: "reach", label: "Increase client reach" },
-	{ value: "technology", label: "Access digital notarization technology" },
+	{ value: "technology", label: "Access electronic notarization technology" },
 	{ value: "records", label: "Streamline notarial recordkeeping" },
 	{ value: "opportunities", label: "Generate additional professional opportunities" },
 	{ value: "other", label: "Other" },
