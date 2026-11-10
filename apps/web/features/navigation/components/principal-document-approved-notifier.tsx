@@ -50,7 +50,7 @@ export function PrincipalDocumentApprovedNotifier() {
 		const onMessage = (event: MessageEvent) => {
 			const data = event.data as { type?: string; url?: string } | undefined
 			if (data?.type !== "qlegal:notification-navigate" || !data.url) return
-			router.push(data.url as "/book-appointments")
+			router.push(data.url as "/transactions")
 		}
 
 		navigator.serviceWorker.addEventListener("message", onMessage)
@@ -59,11 +59,11 @@ export function PrincipalDocumentApprovedNotifier() {
 
 	React.useEffect(() => {
 		const goToUploads = () => {
-			router.push("/book-appointments")
+			router.push("/transactions")
 		}
 
 		const goToReview = (reviewRequestId: string) => {
-			router.push(`/upload-document/${reviewRequestId}` as "/book-appointments")
+			router.push(`/upload-document/${reviewRequestId}` as "/transactions")
 		}
 
 		const alertPrincipal = (reviewRequestId: string, status: PrincipalReviewAttentionStatus) => {

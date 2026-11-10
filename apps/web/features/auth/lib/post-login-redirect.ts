@@ -31,8 +31,8 @@ export function sanitizePostLoginRedirect(value: string | null | undefined): str
 
 /**
  * Deep link created from an ENP or lawyer profile QR or "Chat with me" button.
- * `/consultation?chat=` opens the chat modal on the directory; `/messages?with=`
- * is the older QChat form and still arrives from QR codes already in the wild.
+ * `/consultation?chat=` opens the chat modal on the directory. `/qchat?with=`
+ * is the current QChat form; `/messages?with=` still arrives from QR codes already in the wild.
  */
 export function isProfileChatReturn(path: string | null | undefined): boolean {
 	const safe = sanitizePostLoginRedirect(path)
@@ -42,7 +42,15 @@ export function isProfileChatReturn(path: string | null | undefined): boolean {
 	const query = queryIndex === -1 ? "" : safe.slice(queryIndex + 1)
 	const params = new URLSearchParams(query)
 	if (pathname === "/consultation") return Boolean(params.get("chat")?.trim())
-	if (pathname !== "/messages" && !pathname.endsWith("/messages")) return false
+	// `/messages?with=` is the path printed on QR codes already in circulation.
+	if (
+		pathname !== "/qchat" &&
+		pathname !== "/messages" &&
+		!pathname.endsWith("/qchat") &&
+		!pathname.endsWith("/messages")
+	) {
+		return false
+	}
 	return Boolean(params.get("with")?.trim())
 }
 

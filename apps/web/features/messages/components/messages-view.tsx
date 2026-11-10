@@ -78,7 +78,7 @@ function MessagesPageHeader({ showDirectory = false }: { showDirectory?: boolean
 function MessagesContent() {
 	const { loadingConversations, selectedId } = useMessagesContext()
 	const pathname = usePathname()
-	const isClientQChat = pathname === "/messages"
+	const isClientQChat = pathname === "/qchat"
 	const [hydrated, setHydrated] = React.useState(false)
 
 	React.useEffect(() => {

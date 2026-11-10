@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { EnpSidebarShell } from "@/features/navigation/components/enp-sidebar-shell"
 
 const SETTLE_TIMEOUT_MS = 5_000
-let pathname = "/signed"
+let pathname = "/notarized"
 
 vi.mock("next/navigation", () => ({
 	usePathname: () => pathname,
@@ -63,7 +63,7 @@ function renderShell(profile: Record<string, unknown> = { role: "enp" }) {
 
 describe("EnpSidebarShell sections", () => {
 	beforeEach(() => {
-		pathname = "/signed"
+		pathname = "/notarized"
 	})
 
 	it("groups items under role headings with captions, labels unchanged", async () => {

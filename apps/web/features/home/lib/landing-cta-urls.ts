@@ -9,7 +9,7 @@ export function resolveAppUrl(path = ""): string {
 
 /** Find-an-ENP / book flow — always points at the app env URL, not a relative site path. */
 export function findEnpUrl(query?: string): string {
-	const path = query ? `/book-appointments?${query}` : "/book-appointments"
+	const path = query ? `/transactions?${query}` : "/transactions"
 	return resolveAppUrl(path)
 }
 

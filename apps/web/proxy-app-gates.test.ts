@@ -137,7 +137,7 @@ describe("runAppProxyGates", () => {
 		const cookie = "better-auth.session_token=abc"
 
 		await runAppProxyGates(createRequest("/dashboard", cookie))
-		const second = await runAppProxyGates(createRequest("/signed", cookie))
+		const second = await runAppProxyGates(createRequest("/notarized", cookie))
 
 		expect(second.status).toBe(200)
 		expect(fetch).toHaveBeenCalledTimes(1)

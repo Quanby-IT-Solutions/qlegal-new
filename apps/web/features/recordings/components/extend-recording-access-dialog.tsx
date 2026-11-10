@@ -5,8 +5,11 @@ import { CheckmarkCircle02Icon, Time04Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
-import type { MeetingRecording, RecordingAccessExtension } from "@repo/contracts"
-import { RECORDING_EXTENSION_PRICE_PHP } from "@repo/contracts"
+import {
+	RECORDING_EXTENSION_PRICE_PHP,
+	type MeetingRecording,
+	type RecordingAccessExtension,
+} from "@repo/contracts"
 
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { Button } from "@/core/components/ui/button"
@@ -160,8 +163,9 @@ export function ExtendRecordingAccessDialog({
 				<DialogHeader>
 					<DialogTitle>Extend recording access</DialogTitle>
 					<DialogDescription>
-						Pay ₱{RECORDING_EXTENSION_PRICE_PHP} by bank transfer to keep &ldquo;{title}&rdquo;
-						accessible for 365 more days.
+						Pay 1 Qredit (₱{RECORDING_EXTENSION_PRICE_PHP}) by bank transfer to Quanby Solutions,
+						Inc. to keep &ldquo;{title}&rdquo; accessible for 365 more days. Qredit prices are
+						exclusive of VAT, which is added on top.
 					</DialogDescription>
 				</DialogHeader>
 
@@ -210,8 +214,9 @@ export function ExtendRecordingAccessDialog({
 				) : (
 					<div className="space-y-3">
 						<p className="text-muted-foreground text-xs leading-relaxed">
-							Transfer ₱{RECORDING_EXTENSION_PRICE_PHP} to Quanby&apos;s Landbank account, then
-							upload your receipt. Access is extended once Quanby confirms the transfer.
+							Transfer ₱{RECORDING_EXTENSION_PRICE_PHP} (1 Qredit, plus VAT) to Quanby Solutions,
+							Inc. (Landbank), then upload your receipt. Access is extended once Quanby confirms
+							the transfer.
 						</p>
 						<QuanbyBankAccountsList amountDuePhp={RECORDING_EXTENSION_PRICE_PHP} />
 

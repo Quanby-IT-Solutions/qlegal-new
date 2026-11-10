@@ -2,18 +2,18 @@ import { isAdminRole } from "@/features/auth/lib/admin-role"
 
 /** QChat path that asks who this ENP or lawyer is before the thread opens. */
 export function profileChatPath(userId: string): string {
-	return `/messages?with=${encodeURIComponent(userId)}`
+	return `/qchat?with=${encodeURIComponent(userId)}`
 }
 
 /**
- * Same inbox the public `/messages` page forwards to. Secretary and warehouse
+ * Same inbox the public `/qchat` page forwards to. Secretary and warehouse
  * keep their own routes when the user is already there.
  */
 export function messagesInboxPath(role: string | null | undefined): string {
 	if (isAdminRole(role)) return "/admin/messages"
 	if (role === "sales") return "/sales/messages"
 	if (role === "accounting") return "/accounting/messages"
-	return "/messages"
+	return "/qchat"
 }
 
 /** Full QChat thread after a profile "Chat with me" message is sent. */
@@ -22,8 +22,12 @@ export function messagesThreadPath(
 	conversationId: string,
 	pathname?: string | null
 ): string {
-	const inbox =
-		pathname === "/messages" || pathname?.endsWith("/messages") ? pathname : messagesInboxPath(role)
+	const staysOnThisInbox =
+		pathname === "/qchat" ||
+		pathname === "/messages" ||
+		pathname?.endsWith("/qchat") ||
+		pathname?.endsWith("/messages")
+	const inbox = staysOnThisInbox ? pathname : messagesInboxPath(role)
 	return `${inbox}?conversation=${encodeURIComponent(conversationId)}`
 }
 

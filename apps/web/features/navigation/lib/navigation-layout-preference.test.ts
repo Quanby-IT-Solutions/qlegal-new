@@ -4,6 +4,7 @@ import { isMessagesPath } from "./navigation-layout-preference"
 
 describe("isMessagesPath", () => {
 	it("treats secretary and sales messages like other account inboxes", () => {
+		expect(isMessagesPath("/qchat")).toBe(true)
 		expect(isMessagesPath("/messages")).toBe(true)
 		expect(isMessagesPath("/admin/messages")).toBe(true)
 		expect(isMessagesPath("/secretary/messages")).toBe(true)

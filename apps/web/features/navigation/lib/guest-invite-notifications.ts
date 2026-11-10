@@ -3,7 +3,7 @@ import type { Appointment } from "@repo/contracts"
 import { formatDistanceToNowStrict } from "date-fns"
 
 const INVITE_NOTIFICATION_WINDOW_MS = 14 * 24 * 60 * 60 * 1000
-const TRANSACTIONS_HREF = "/book-appointments"
+const TRANSACTIONS_HREF = "/transactions"
 
 export type GuestInviteNotificationItem = {
 	id: string

@@ -74,7 +74,7 @@ export function ModuleMaintenancePage({
 						Return to dashboard
 					</Link>
 					<Link
-						href={"/messages?support=tech" as Route}
+						href={"/qchat?support=tech" as Route}
 						className={cn(
 							buttonVariants({ variant: "default" }),
 							"mt-3 bg-[#5b56c9] text-white hover:bg-[#4944b0]"

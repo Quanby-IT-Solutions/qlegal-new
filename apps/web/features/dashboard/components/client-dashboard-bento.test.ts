@@ -55,7 +55,7 @@ describe("Client dashboard home", () => {
 		expect(clientBentoSource).toContain("appointmentLobbyPath")
 		expect(clientBentoSource).toContain("canAccessMeetingLobby")
 		expect(clientBentoSource).toContain("UploadDocumentDialog")
-		expect(clientBentoSource).toContain('"/messages"')
+		expect(clientBentoSource).toContain('"/qchat"')
 		expect(clientBentoSource).toContain('"/billing-statements"')
 		expect(clientBentoSource).toContain('"/recordings"')
 		expect(clientBentoSource).toContain("bookAppointmentHref")

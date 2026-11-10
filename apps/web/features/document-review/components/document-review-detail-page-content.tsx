@@ -763,7 +763,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					<Link
 						href={
 							(cameFromTransactions
-								? "/book-appointments"
+								? "/transactions"
 								: isEnp
 									? "/appointments"
 									: "/upload-document") as Route

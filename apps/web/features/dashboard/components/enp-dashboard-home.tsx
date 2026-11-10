@@ -674,7 +674,7 @@ export function EnpDashboardHome({
 							description="Open the electronic notarial registry."
 						/>
 						<QuickAction
-							href={"/messages" as Route}
+							href={"/qchat" as Route}
 							icon={Message01Icon}
 							tone="navy"
 							title="QChat"
