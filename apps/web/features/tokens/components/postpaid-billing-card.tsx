@@ -55,6 +55,58 @@ export function PostpaidBillingCard({
 	const statementsQ = usePostpaidStatementsQuery(enabled, compact ? 3 : 12)
 	usePostpaidRealtimeSync(enabled)
 
+	const shellClassName = cn(
+		"space-y-4 rounded-lg border p-4",
+		compact && "border-border/80 bg-card shadow-sm"
+	)
+	const usageHref = (statementId?: string | null, periodKey?: string | null) =>
+		postpaidUsageHref(statementId, periodKey, usageBasePath)
+
+	if (summaryQ.isPending && !summary) {
+		return (
+			<section className={shellClassName} aria-labelledby="postpaid-billing-heading">
+				<h2 id="postpaid-billing-heading" className="text-sm font-semibold">
+					Postpaid
+				</h2>
+				<p className="text-muted-foreground text-xs">Loading postpaid…</p>
+			</section>
+		)
+	}
+
+	if (summaryQ.isError && !summary) {
+		return (
+			<section className={shellClassName} aria-labelledby="postpaid-billing-heading">
+				<div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+					<div className="min-w-0">
+						<h2 id="postpaid-billing-heading" className="text-sm font-semibold">
+							Postpaid
+						</h2>
+						<p className="text-destructive mt-1 text-xs" role="alert">
+							Could not load postpaid usage.{" "}
+							<Button
+								type="button"
+								variant="link"
+								className="h-auto p-0 text-xs"
+								onClick={() => void summaryQ.refetch()}
+							>
+								Retry
+							</Button>
+						</p>
+					</div>
+					<Link
+						href={usageHref() as Route}
+						className={cn(
+							buttonVariants({ size: "sm", variant: "outline" }),
+							"shrink-0 self-start"
+						)}
+					>
+						View usage
+					</Link>
+				</div>
+			</section>
+		)
+	}
+
 	if (!summary || !enabled) return null
 
 	const statements = statementsQ.data?.items ?? []
@@ -62,17 +114,9 @@ export function PostpaidBillingCard({
 	const limit = postpaidLimitUsage(summary)
 	const isFirmBill = summary.billingScope === "firm"
 	const canPay = summary.canPayOpenStatement !== false
-	const usageHref = (statementId?: string | null, periodKey?: string | null) =>
-		postpaidUsageHref(statementId, periodKey, usageBasePath)
 
 	return (
-		<section
-			className={cn(
-				"space-y-4 rounded-lg border p-4",
-				compact && "border-border/80 bg-card shadow-sm"
-			)}
-			aria-labelledby="postpaid-billing-heading"
-		>
+		<section className={shellClassName} aria-labelledby="postpaid-billing-heading">
 			{summary.suspended ? (
 				<Alert variant="destructive">
 					<HugeiconsIcon icon={Alert02Icon} strokeWidth={2} />

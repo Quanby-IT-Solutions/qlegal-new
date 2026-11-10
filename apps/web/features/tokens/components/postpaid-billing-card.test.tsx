@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { PostpaidStatement, PostpaidSummary } from "@repo/contracts"
@@ -58,6 +59,9 @@ function summary(overrides: Partial<PostpaidSummary> = {}): PostpaidSummary {
 }
 
 let summaryData: PostpaidSummary | undefined
+let summaryPending = false
+let summaryError = false
+const summaryRefetch = vi.fn()
 
 vi.mock("next/link", () => ({
 	default: ({ children, href }: { children: React.ReactNode; href: string }) => (
@@ -72,7 +76,12 @@ vi.mock("./postpaid-reload-request", () => ({
 	PostpaidReloadAction: () => null,
 }))
 vi.mock("../api/tokens.hooks", () => ({
-	usePostpaidSummaryQuery: () => ({ data: summaryData }),
+	usePostpaidSummaryQuery: () => ({
+		data: summaryData,
+		isPending: summaryPending,
+		isError: summaryError,
+		refetch: summaryRefetch,
+	}),
 	usePostpaidStatementsQuery: () => ({ data: { items: [], total: 0 } }),
 	usePostpaidRealtimeSync: () => {},
 	useStartPostpaidBankTransferMutation: () => ({ mutate: vi.fn(), isPending: false }),
@@ -81,6 +90,9 @@ vi.mock("../api/tokens.hooks", () => ({
 describe("PostpaidBillingCard", () => {
 	beforeEach(() => {
 		summaryData = summary()
+		summaryPending = false
+		summaryError = false
+		summaryRefetch.mockReset()
 	})
 
 	it("hides pay CTA when firm usage is billed to the firm admin", () => {
@@ -132,5 +144,35 @@ describe("PostpaidBillingCard", () => {
 
 		expect(screen.getByText("Proof panel")).toBeInTheDocument()
 		expect(screen.queryByText(/Payment is not available yet/i)).not.toBeInTheDocument()
+	})
+
+	it("shows a loading shell while the summary is pending", () => {
+		summaryData = undefined
+		summaryPending = true
+		render(<PostpaidBillingCard />)
+
+		expect(screen.getByText("Postpaid")).toBeInTheDocument()
+		expect(screen.getByText("Loading postpaid…")).toBeInTheDocument()
+		expect(screen.queryByText("View usage")).not.toBeInTheDocument()
+	})
+
+	it("shows retry and View usage when the summary fails to load", async () => {
+		summaryData = undefined
+		summaryError = true
+		render(<PostpaidBillingCard />)
+
+		expect(screen.getByText(/Could not load postpaid usage/i)).toBeInTheDocument()
+		expect(screen.getByRole("link", { name: "View usage" })).toHaveAttribute(
+			"href",
+			"/tokens/usage"
+		)
+		await userEvent.click(screen.getByRole("button", { name: "Retry" }))
+		expect(summaryRefetch).toHaveBeenCalled()
+	})
+
+	it("stays hidden when postpaid surfaces are disabled", () => {
+		summaryData = summary({ enabled: false })
+		const { container } = render(<PostpaidBillingCard />)
+		expect(container).toBeEmptyDOMElement()
 	})
 })

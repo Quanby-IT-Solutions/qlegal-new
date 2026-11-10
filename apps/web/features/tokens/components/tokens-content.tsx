@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
+import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { CheckmarkCircle02Icon, InformationCircleIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -20,7 +22,7 @@ import {
 
 import { brand } from "@/core/brand/brand"
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
-import { Button } from "@/core/components/ui/button"
+import { Button, buttonVariants } from "@/core/components/ui/button"
 import {
 	Dialog,
 	DialogContent,
@@ -69,6 +71,7 @@ import {
 	useTokenPurchaseReturnFromAltPayNet,
 	useTokenPurchaseStatusQuery,
 } from "../api/tokens.hooks"
+import { postpaidUsageHref } from "../lib/postpaid-display"
 import { formatQreditsLabel } from "../lib/token-display"
 import { TOKEN_PURCHASE_COMING_SOON_MESSAGE } from "../lib/token-purchase-gate"
 import { ExternalTokenPurchasePanel } from "./external-token-purchase-panel"
@@ -693,7 +696,18 @@ export function TokensContent({
 							)}
 						</div>
 					</div>
-					{grantFromSubOrg || postpaidActive ? null : tokenPurchaseDisabled ? (
+					{postpaidActive ? (
+						<Link
+							href={postpaidUsageHref() as Route}
+							className={cn(
+								buttonVariants({ size: "sm", variant: "outline" }),
+								"shrink-0 self-start",
+								isSummary ? "w-full sm:w-auto sm:self-center" : "sm:self-center"
+							)}
+						>
+							View usage
+						</Link>
+					) : grantFromSubOrg ? null : tokenPurchaseDisabled ? (
 						<TooltipProvider delay={200}>
 							<Tooltip>
 								<TooltipTrigger

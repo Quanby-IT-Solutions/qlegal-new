@@ -32,6 +32,21 @@ describe("MeetingSignersService listMeetingDocumentSigners", () => {
 		expect(method).toMatch(/Signature fields were already sent/)
 	})
 
+	it("refuses plot complete when document_password is missing so sealed PDFs stay encryptable", () => {
+		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
+		const start = source.indexOf("private async persistPlotCompleteAndNotify(")
+		const end = source.indexOf("private async prepareMeetingDocumentForLiveSigning(")
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = source.slice(start, end)
+
+		expect(method).toMatch(/documentPassword\?\.trim\(\)/)
+		expect(method).toMatch(/Document open-password is missing/)
+		expect(method.indexOf("documentPassword?.trim()")).toBeLessThan(
+			method.indexOf("plotCompletedAt: now")
+		)
+	})
+
 	it("skips DocOnChain signer mutation on plot confirm when the envelope already left draft", () => {
 		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
 		const start = source.indexOf("async markMeetingDocumentPlotComplete(")

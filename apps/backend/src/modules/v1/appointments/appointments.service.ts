@@ -241,6 +241,7 @@ import {
 	updateAppointmentDocumentEdst,
 } from "./lib/appointment-edst-documents"
 import { bookingClientBelongsToMeeting } from "./lib/booking-client-in-split-child"
+import { decideMeetingDcPasswordAction } from "./lib/meeting-dc-password-action"
 import {
 	bookingQuoteCashAllowed,
 	bookingQuoteRequiresOnlinePayment,
@@ -10232,6 +10233,8 @@ export class AppointmentsService {
 				documentPassword: quicksignProjects.documentPassword,
 				plotCompletedAt: quicksignProjects.plotCompletedAt,
 				appointmentId: quicksignProjects.appointmentId,
+				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
+				status: quicksignProjects.status,
 			})
 			.from(quicksignProjects)
 			.where(
@@ -10263,30 +10266,37 @@ export class AppointmentsService {
 		)
 		const isPreSigned = signingMode === "pre_signed"
 
+		let recreateMissingPassword = false
 		if (existingQs?.doconchainProjectUuid?.trim()) {
-			const hasPassword = Boolean(existingQs.documentPassword?.trim())
+			const passwordAction = decideMeetingDcPasswordAction(existingQs)
 			const needsAppointmentLink = existingQs.appointmentId !== args.appointmentId
-			const mustRecreateForPassword = !hasPassword && !existingQs.plotCompletedAt
 			const needsSigningModeHeal =
 				Boolean(perFile.mode) &&
 				Boolean(existingQs.signingMode) &&
 				existingQs.signingMode !== perFile.mode &&
 				!existingQs.plotCompletedAt
 
-			if (!mustRecreateForPassword) {
-				if (!hasPassword) {
-					this.log.warn(
-						`Meeting DC project missing document_password after plot file=${fileObjectId} — sealed PDF may open without a password`
-					)
-				}
-				if (needsAppointmentLink || !hasPassword || needsSigningModeHeal) {
-					const password =
-						existingQs.documentPassword?.trim() || resolveDoconchainDocumentPassword()
+			if (passwordAction.action === "fail") {
+				this.log.error(
+					`Meeting DC project missing document_password after seal file=${fileObjectId} — sealed PDF opens without a password`
+				)
+				throw new ORPCError("BAD_REQUEST", {
+					message:
+						"This document’s DocOnChain project was created without an open-password, so the sealed PDF cannot be password-protected. Start a new DocOnChain project for this file before notarizing again.",
+				})
+			}
+
+			if (passwordAction.action === "recreate") {
+				recreateMissingPassword = true
+				this.log.warn(
+					`Meeting DC project missing document_password (${passwordAction.reason}) — recreating file=${fileObjectId}`
+				)
+			} else {
+				if (needsAppointmentLink || needsSigningModeHeal) {
 					await db
 						.update(quicksignProjects)
 						.set({
 							...(needsAppointmentLink ? { appointmentId: args.appointmentId } : {}),
-							...(!hasPassword ? { documentPassword: password } : {}),
 							...(needsSigningModeHeal && perFile.mode ? { signingMode: perFile.mode } : {}),
 							updatedAt: new Date(),
 						})
@@ -10294,21 +10304,15 @@ export class AppointmentsService {
 				}
 				return fileObjectId
 			}
-
-			this.log.warn(
-				`Meeting DC project missing document_password before plot — recreating file=${fileObjectId}`
-			)
 		}
 
 		const subOrgIds = await this.resolveSubOrgIdsForEnp(args.ctx, args.enpUserId)
 
 		try {
-			const recreateMissingPassword =
-				Boolean(existingQs?.doconchainProjectUuid?.trim()) &&
-				!existingQs?.documentPassword?.trim() &&
-				!existingQs?.plotCompletedAt
 			let uuid = recreateMissingPassword ? undefined : existingQs?.doconchainProjectUuid?.trim()
-			let documentPassword = existingQs?.documentPassword?.trim() || null
+			let documentPassword =
+				existingQs?.documentPassword?.trim() ||
+				resolveDoconchainDocumentPassword(args.documentPassword)
 			if (!uuid) {
 				const created = await createDoconchainProjectWithEnbStamp(
 					this.registry,
@@ -10324,11 +10328,15 @@ export class AppointmentsService {
 						signingMode: isPreSigned ? "pre_signed" : "live",
 						appointmentId: args.appointmentId,
 						creatorAsViewer: false,
-						documentPassword: args.documentPassword ?? existingQs?.documentPassword ?? undefined,
+						documentPassword,
 					}
 				)
 				uuid = created.uuid
 				documentPassword = created.documentPassword
+			}
+
+			if (!documentPassword?.trim()) {
+				throw new Error("DocOnChain project create returned an empty document_password")
 			}
 
 			const now = new Date()
@@ -10346,6 +10354,7 @@ export class AppointmentsService {
 							signingMode,
 							status: "draft",
 							plotCompletedAt: null,
+							notarizedFileObjectId: null,
 							updatedAt: now,
 						})
 						.where(eq(quicksignProjects.id, existingQs.id))
@@ -10356,7 +10365,7 @@ export class AppointmentsService {
 					.update(quicksignProjects)
 					.set({
 						doconchainProjectUuid: uuid,
-						documentPassword: documentPassword ?? existingQs.documentPassword,
+						documentPassword,
 						appointmentId: args.appointmentId,
 						title: args.documentName,
 						description: qsDescription,
@@ -10371,8 +10380,62 @@ export class AppointmentsService {
 							isNull(quicksignProjects.doconchainProjectUuid)
 						)
 					)
-					.returning()
+					.returning({
+						id: quicksignProjects.id,
+						documentPassword: quicksignProjects.documentPassword,
+					})
 				if (!updated) {
+					// Concurrent writer attached the UUID — ensure that row has a password too.
+					const [winner] = await db
+						.select({
+							documentPassword: quicksignProjects.documentPassword,
+							plotCompletedAt: quicksignProjects.plotCompletedAt,
+							notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
+							status: quicksignProjects.status,
+						})
+						.from(quicksignProjects)
+						.where(eq(quicksignProjects.id, existingQs.id))
+						.limit(1)
+					const winnerAction = decideMeetingDcPasswordAction(winner ?? {})
+					if (winnerAction.action === "reuse") return fileObjectId
+					if (winnerAction.action === "fail") {
+						throw new ORPCError("BAD_REQUEST", {
+							message:
+								"This document’s DocOnChain project was created without an open-password, so the sealed PDF cannot be password-protected. Start a new DocOnChain project for this file before notarizing again.",
+						})
+					}
+					const repaired = await createDoconchainProjectWithEnbStamp(
+						this.registry,
+						this.doconchainProvision,
+						{
+							enpUserId: args.enpUserId,
+							subOrgIds,
+							sessionMode: args.sessionMode,
+							fileObjectId,
+							documentName: args.documentName,
+							logContext: "meeting.upload",
+							stampLayout: isPreSigned ? "presigned" : "live",
+							signingMode: isPreSigned ? "pre_signed" : "live",
+							appointmentId: args.appointmentId,
+							creatorAsViewer: false,
+							documentPassword: resolveDoconchainDocumentPassword(args.documentPassword),
+						}
+					)
+					await db
+						.update(quicksignProjects)
+						.set({
+							doconchainProjectUuid: repaired.uuid,
+							documentPassword: repaired.documentPassword,
+							appointmentId: args.appointmentId,
+							title: args.documentName,
+							description: qsDescription,
+							signingMode,
+							status: "draft",
+							plotCompletedAt: null,
+							notarizedFileObjectId: null,
+							updatedAt: new Date(),
+						})
+						.where(eq(quicksignProjects.id, existingQs.id))
 					return fileObjectId
 				}
 				return fileObjectId
@@ -10395,6 +10458,7 @@ export class AppointmentsService {
 			})
 			return fileObjectId
 		} catch (e) {
+			if (e instanceof ORPCError) throw e
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.error(`meeting DocOnChain project failed file=${fileObjectId}: ${msg}`)
 			throw new ORPCError("BAD_REQUEST", {
