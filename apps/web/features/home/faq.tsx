@@ -1,8 +1,6 @@
 "use client"
 
 import * as React from "react"
-import type { Route } from "next"
-import Link from "next/link"
 import { ArrowRight01Icon, Search01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
@@ -345,12 +343,6 @@ export function FAQ() {
 								inquiries@notario.ph
 								<HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} className="size-4" />
 							</a>
-							<Link
-								href={"/talk-to-sales" as Route}
-								className="text-muted-foreground hover:text-foreground text-sm font-medium transition-colors"
-							>
-								Talk to Sales
-							</Link>
 						</div>
 					</div>
 				</MotionEffect>

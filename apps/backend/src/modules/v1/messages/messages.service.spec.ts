@@ -61,11 +61,11 @@ jest.mock("@/utils/quanby-legal-system-user", () => ({
 jest.mock("@/common/brand/brand-account", () => ({
 	brandForUser: jest.fn(async () => ({
 		id: "notarioph",
-		name: "NotarioPH",
+		name: "Notario.PH by Qlegal",
 		operator: "Quanby Legal",
 		appUrl: "https://notario.ph",
 		logoPath: "/notarioph_long.png",
-		emailFromName: "NotarioPH",
+		emailFromName: "Notario.PH",
 		supportEmail: "support@notario.ph",
 	})),
 	stampSignupBrand: jest.fn(async () => undefined),
@@ -319,7 +319,7 @@ describe("MessagesService welcome message", () => {
 		await service.postWelcomeSystemMessage("user-1")
 
 		const values = insert.values.mock.calls[0]?.[0] as { content: string; dedupeKey: string }
-		expect(values.content).toContain("Welcome to NotarioPH")
+		expect(values.content).toContain("Welcome to Notario.PH by Qlegal")
 		// SET-3: the identity of a one-shot message is its key, never its words.
 		expect(values.dedupeKey).toBe("welcome")
 	})

@@ -90,7 +90,7 @@ export function clientAppointmentCancelledToastCopy(
 			title: `${isConsultation ? "Consultation" : "Appointment"} cancelled`,
 			description: [
 				`${who} ${serviceLabel}${reason ? ` (${reason})` : ""}.`,
-				"Paid fees are not refundable under the platform policy and are not returned to your original payment method.",
+				"The platform fee and EDST are non-refundable and are not returned to your original payment method. Any refund of the notarial act fee is between you and the ENP. The platform does not decide or issue that refund.",
 				"Open Transactions for details, or contact support if you need help with this payment.",
 			].join(" "),
 			actionLabel: "View Transactions",
@@ -133,5 +133,5 @@ export function enpCancelPaidBookingNotice(args: {
 }): string {
 	const amount = `₱${args.amountPhp.toLocaleString("en-PH")}`
 	const service = args.isConsultation ? "consultation" : "appointment"
-	return `This ${service} was paid (${amount}). Under the platform policy, that payment is not refunded when you cancel. The client will be notified in-app, by email, and in QChat about the cancellation and payment status.`
+	return `This ${service} was paid (${amount}). The platform fee and EDST are non-refundable. Any refund of the notarial act fee is between the client and you. The platform does not decide or issue that refund. The client will be notified in-app, by email, and in QChat.`
 }

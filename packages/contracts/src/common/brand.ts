@@ -32,14 +32,14 @@ export type Brand = {
 	/**
 	 * The brand as it is presented: a page title, a welcome, a logo's alt text.
 	 *
-	 * The white label's is a lockup — "Notario.PH by QLegal" — because that is what the
+	 * The white label's is a lockup — "Notario.PH by Qlegal" — because that is what the
 	 * product is, and what support.notario.ph already says.
 	 */
 	name: string
 	/**
 	 * The same brand inline in a sentence or a subject line.
 	 *
-	 * **"Your Notario.PH login code", not "Your Notario.PH by QLegal login code".** A lockup
+	 * **"Your Notario.PH login code", not "Your Notario.PH by Qlegal login code".** A lockup
 	 * introduces a brand; it is not meant to be read three times in a paragraph. For the
 	 * brand with no lockup the two are the same words.
 	 */
@@ -60,7 +60,7 @@ export type Brand = {
 	 */
 	operator: string
 	/**
-	 * The Electronic Notarial Facility named on a notarized instrument: "at NotarioPH by
+	 * The Electronic Notarial Facility named on a notarized instrument: "at Notario.PH by
 	 * Qlegal, an accredited Electronic Notarial Facility".
 	 *
 	 * Named as the door the notary came through presents it — the white label's lockup
@@ -152,13 +152,12 @@ export const QLEGAL: Brand = {
 
 export const NOTARIOPH: Brand = {
 	id: "notarioph",
-	name: "Notario.PH by QLegal",
+	name: "Notario.PH by Qlegal",
 	shortName: "Notario.PH",
 	supportHours: "24/7",
 	operator: "Quanby Legal",
-	// Printed on notarized instruments. Spelling stays until legal signs off on a change.
-	notarialFacility: "NotarioPH by Qlegal",
-	accreditedFacility: "QLegal",
+	notarialFacility: "Notario.PH by Qlegal",
+	accreditedFacility: "Qlegal",
 	appUrl: "https://notario.ph",
 	emailLogoPath: "/notarioph-logo-header.png",
 	emailFromName: "Notario.PH",

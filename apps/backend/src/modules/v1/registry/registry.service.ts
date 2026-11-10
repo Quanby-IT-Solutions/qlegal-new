@@ -35,6 +35,7 @@ import {
 	isNotarialPrincipalRole,
 	manilaBookYearKey,
 	manilaMonthBounds,
+	enbFacilityNameForBrand,
 	manilaYearMonth,
 	notarialBookFeePhp,
 	notarialRegisterRoleLabel,
@@ -120,6 +121,7 @@ import {
 	type ScAddress,
 } from "@/services/sc-registry/supreme-court-client.js"
 import type { ScUploadOutcome } from "@/services/sc-registry/sync-notarial-act.js"
+import { currentBrand } from "@/common/brand/brand-context"
 import { db } from "@/common/database/database.client"
 import { EnbBackupService } from "@/common/enb-backup/enb-backup.service"
 import { env, publicAppUrl, usesDocusignForLiveSigning } from "@/config/env.config"
@@ -4311,6 +4313,7 @@ export class RegistryService {
 			year,
 			month,
 			enpSignatureImageData: prof.ledgerSignatureImageData,
+			facilityName: enbFacilityNameForBrand(currentBrand().id),
 		})
 	}
 
@@ -4430,6 +4433,7 @@ export class RegistryService {
 			year,
 			month,
 			enpSignatureImageData: prof.ledgerSignatureImageData,
+			facilityName: enbFacilityNameForBrand(currentBrand().id),
 		})
 
 		const token = await getSupremeCourtAccessToken()
