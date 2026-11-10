@@ -1794,6 +1794,48 @@ abstract class AppL10n {
   /// **'PhilSys ID (National ID)'**
   String get onbAcceptedIdPhilsys;
 
+  /// Accepted-ID list entry. Source: the HyperVerge onboarding workflow's supported documents (`workflow_onboarding`, code `umid`), read 2026-11-10 (MQA-13 finding AE). Keep the list equal to what that workflow offers.
+  ///
+  /// In en, this message translates to:
+  /// **'UMID'**
+  String get onbAcceptedIdUmid;
+
+  /// Accepted-ID list entry. Source: the HyperVerge onboarding workflow's supported documents (`workflow_onboarding`, code `taxid`), read 2026-11-10 (MQA-13 finding AE). Keep the list equal to what that workflow offers.
+  ///
+  /// In en, this message translates to:
+  /// **'TIN ID'**
+  String get onbAcceptedIdTin;
+
+  /// Accepted-ID list entry: the printed digital PhilSys ID. Source: the HyperVerge onboarding workflow's supported documents (`workflow_onboarding`, code `ephil`), read 2026-11-10 (MQA-13 finding AE). Keep the list equal to what that workflow offers.
+  ///
+  /// In en, this message translates to:
+  /// **'ePhil ID'**
+  String get onbAcceptedIdEphil;
+
+  /// Accepted-ID list entry. Source: the HyperVerge onboarding workflow's supported documents (`workflow_onboarding`, code `philhealth`), read 2026-11-10 (MQA-13 finding AE). Keep the list equal to what that workflow offers.
+  ///
+  /// In en, this message translates to:
+  /// **'PhilHealth ID'**
+  String get onbAcceptedIdPhilhealth;
+
+  /// Accepted-ID list entry. Source: the HyperVerge onboarding workflow's supported documents (`workflow_onboarding`, code `postalid`), read 2026-11-10 (MQA-13 finding AE). Keep the list equal to what that workflow offers.
+  ///
+  /// In en, this message translates to:
+  /// **'Postal ID'**
+  String get onbAcceptedIdPostal;
+
+  /// Accepted-ID list entry. Source: the HyperVerge onboarding workflow's supported documents (`workflow_onboarding`, code `sss`), read 2026-11-10 (MQA-13 finding AE). Keep the list equal to what that workflow offers.
+  ///
+  /// In en, this message translates to:
+  /// **'SSS ID'**
+  String get onbAcceptedIdSss;
+
+  /// Accepted-ID list entry. Source: the HyperVerge onboarding workflow's supported documents (`workflow_onboarding`, code `nbi`), read 2026-11-10 (MQA-13 finding AE). Keep the list equal to what that workflow offers.
+  ///
+  /// In en, this message translates to:
+  /// **'NBI Clearance'**
+  String get onbAcceptedIdNbi;
+
   /// ONB-7 AC 2 — the affirmative, unbundled consent action (SEC-08). Covers identity verification and nothing else: consent bundled with anything further would not be consent under RA 10173. Never pre-ticked. Developer-authored pending the Copy Deck and Client legal review.
   ///
   /// In en, this message translates to:

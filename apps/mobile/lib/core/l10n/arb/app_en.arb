@@ -1283,6 +1283,34 @@
   "@onbAcceptedIdPhilsys": {
     "description": "Annex A screen 7 — one entry of the accepted-ID list, transcribed from the approved design pack (screen 07). Client-authored regulatory copy (DES-32): change it only when the Client changes it."
   },
+  "onbAcceptedIdUmid": "UMID",
+  "@onbAcceptedIdUmid": {
+    "description": "Accepted-ID list entry. Source: the HyperVerge onboarding workflow's supported documents (`workflow_onboarding`, code `umid`), read 2026-11-10 (MQA-13 finding AE). Keep the list equal to what that workflow offers."
+  },
+  "onbAcceptedIdTin": "TIN ID",
+  "@onbAcceptedIdTin": {
+    "description": "Accepted-ID list entry. Source: the HyperVerge onboarding workflow's supported documents (`workflow_onboarding`, code `taxid`), read 2026-11-10 (MQA-13 finding AE). Keep the list equal to what that workflow offers."
+  },
+  "onbAcceptedIdEphil": "ePhil ID",
+  "@onbAcceptedIdEphil": {
+    "description": "Accepted-ID list entry: the printed digital PhilSys ID. Source: the HyperVerge onboarding workflow's supported documents (`workflow_onboarding`, code `ephil`), read 2026-11-10 (MQA-13 finding AE). Keep the list equal to what that workflow offers."
+  },
+  "onbAcceptedIdPhilhealth": "PhilHealth ID",
+  "@onbAcceptedIdPhilhealth": {
+    "description": "Accepted-ID list entry. Source: the HyperVerge onboarding workflow's supported documents (`workflow_onboarding`, code `philhealth`), read 2026-11-10 (MQA-13 finding AE). Keep the list equal to what that workflow offers."
+  },
+  "onbAcceptedIdPostal": "Postal ID",
+  "@onbAcceptedIdPostal": {
+    "description": "Accepted-ID list entry. Source: the HyperVerge onboarding workflow's supported documents (`workflow_onboarding`, code `postalid`), read 2026-11-10 (MQA-13 finding AE). Keep the list equal to what that workflow offers."
+  },
+  "onbAcceptedIdSss": "SSS ID",
+  "@onbAcceptedIdSss": {
+    "description": "Accepted-ID list entry. Source: the HyperVerge onboarding workflow's supported documents (`workflow_onboarding`, code `sss`), read 2026-11-10 (MQA-13 finding AE). Keep the list equal to what that workflow offers."
+  },
+  "onbAcceptedIdNbi": "NBI Clearance",
+  "@onbAcceptedIdNbi": {
+    "description": "Accepted-ID list entry. Source: the HyperVerge onboarding workflow's supported documents (`workflow_onboarding`, code `nbi`), read 2026-11-10 (MQA-13 finding AE). Keep the list equal to what that workflow offers."
+  },
   "onbConsentLabel": "I agree to NotarioPH verifying my identity using my government ID and a photo of my face.",
   "@onbConsentLabel": {
     "description": "ONB-7 AC 2 — the affirmative, unbundled consent action (SEC-08). Covers identity verification and nothing else: consent bundled with anything further would not be consent under RA 10173. Never pre-ticked. Developer-authored pending the Copy Deck and Client legal review."

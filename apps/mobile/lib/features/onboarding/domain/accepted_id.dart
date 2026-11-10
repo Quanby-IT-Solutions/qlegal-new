@@ -34,21 +34,29 @@ class AcceptedId {
   final AcceptedIdArt art;
 }
 
-/// The accepted-ID list as the approved design pack states it (screen 07).
+/// The accepted-ID list: every document the HyperVerge step offers, in its order.
 ///
-/// **Transcribed, not decided.** Annex E open item #6 asks the Client which documents
-/// count, and this is their answer: the three IDs drawn and captioned on the signed-off
-/// board. The labels live in the catalogue so they localise (NFR-LOC-01) and so changing
-/// them is a copy change rather than a code change, which is what DES-32 wants of
-/// regulatory wording — but their *authority* is the board, and nothing here may add a
-/// fourth document. If the Client publishes a different list, this function and the
-/// catalogue entries change together; the screen itself still renders whatever it is
-/// handed, and still names nothing when handed nothing.
+/// **Mirrored, not decided.** The design pack (screen 07) drew three IDs, but the very next
+/// screen, HyperVerge's own "Which ID Card are you using?", offers ten, so the intro was
+/// telling users a shorter list than the step that follows it (MQA-13 finding AE). The
+/// authority is now the onboarding workflow's `documentsSupported.phl`
+/// (`workflow_onboarding`, read 2026-11-10): `dl, passport, umid, taxid, sys, ephil,
+/// philhealth, postalid, sss, nbi`. If that workflow changes, this list and its catalogue
+/// entries change with it. The labels stay in the catalogue so they localise (NFR-LOC-01)
+/// and so a change is a copy change (DES-32).
+///
+/// **No drawings.** Only three of the ten have one, and a grid of ten where seven tiles are
+/// blank reads as broken, so every entry uses [AcceptedIdArt.other] and the screen renders
+/// its checkmark list. The drawings stay in [AcceptedIdArt] for any caller that passes them.
 List<AcceptedId> approvedAcceptedIds(AppL10n l10n) => <AcceptedId>[
-  AcceptedId(
-    label: l10n.onbAcceptedIdDriversLicense,
-    art: AcceptedIdArt.driversLicense,
-  ),
-  AcceptedId(label: l10n.onbAcceptedIdPassport, art: AcceptedIdArt.passport),
-  AcceptedId(label: l10n.onbAcceptedIdPhilsys, art: AcceptedIdArt.national),
+  AcceptedId(label: l10n.onbAcceptedIdDriversLicense),
+  AcceptedId(label: l10n.onbAcceptedIdPassport),
+  AcceptedId(label: l10n.onbAcceptedIdUmid),
+  AcceptedId(label: l10n.onbAcceptedIdTin),
+  AcceptedId(label: l10n.onbAcceptedIdPhilsys),
+  AcceptedId(label: l10n.onbAcceptedIdEphil),
+  AcceptedId(label: l10n.onbAcceptedIdPhilhealth),
+  AcceptedId(label: l10n.onbAcceptedIdPostal),
+  AcceptedId(label: l10n.onbAcceptedIdSss),
+  AcceptedId(label: l10n.onbAcceptedIdNbi),
 ];

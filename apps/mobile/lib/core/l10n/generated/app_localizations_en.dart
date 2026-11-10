@@ -977,6 +977,27 @@ class AppL10nEn extends AppL10n {
   String get onbAcceptedIdPhilsys => 'PhilSys ID (National ID)';
 
   @override
+  String get onbAcceptedIdUmid => 'UMID';
+
+  @override
+  String get onbAcceptedIdTin => 'TIN ID';
+
+  @override
+  String get onbAcceptedIdEphil => 'ePhil ID';
+
+  @override
+  String get onbAcceptedIdPhilhealth => 'PhilHealth ID';
+
+  @override
+  String get onbAcceptedIdPostal => 'Postal ID';
+
+  @override
+  String get onbAcceptedIdSss => 'SSS ID';
+
+  @override
+  String get onbAcceptedIdNbi => 'NBI Clearance';
+
+  @override
   String get onbConsentLabel =>
       'I agree to NotarioPH verifying my identity using my government ID and a photo of my face.';
 
@@ -11154,6 +11175,27 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get onbAcceptedIdPhilsys => '«PĥîļŠÿš ÎÐ (Ñáţîôñáļ ÎÐ) ng ang mga»';
+
+  @override
+  String get onbAcceptedIdUmid => '«ÛMÎÐ ng»';
+
+  @override
+  String get onbAcceptedIdTin => '«ŢÎÑ ÎÐ ng»';
+
+  @override
+  String get onbAcceptedIdEphil => '«éPĥîļ ÎÐ ng ang»';
+
+  @override
+  String get onbAcceptedIdPhilhealth => '«PĥîļĤéáļţĥ ÎÐ ng ang»';
+
+  @override
+  String get onbAcceptedIdPostal => '«Pôšţáļ ÎÐ ng ang»';
+
+  @override
+  String get onbAcceptedIdSss => '«ŠŠŠ ÎÐ ng»';
+
+  @override
+  String get onbAcceptedIdNbi => '«ÑBÎ Çļéářáñçé ng ang»';
 
   @override
   String get onbConsentLabel =>
