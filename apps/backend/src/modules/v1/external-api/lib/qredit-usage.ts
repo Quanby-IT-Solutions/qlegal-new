@@ -21,6 +21,7 @@ export const QREDIT_USAGE_ENTRY_TYPES = [
 	"session_kyc",
 	"session_time",
 	"ren_reschedule",
+	"enp_full_cancellation",
 	"kyc",
 	"storage_upgrade",
 	"hearing_apply",

@@ -59,7 +59,7 @@ describe("ren in-session cancel helpers", () => {
 	})
 
 	it("keeps the non-refundable fee / reschedule notice", () => {
-		expect(REN_IN_SESSION_CANCEL_FEE_NOTICE).toMatch(/not refundable/i)
+		expect(REN_IN_SESSION_CANCEL_FEE_NOTICE).toMatch(/non-refundable/i)
 		expect(REN_IN_SESSION_CANCEL_FEE_NOTICE).toMatch(/schedule or reschedule/i)
 		expect(REN_IN_SESSION_CANCEL_FEE_NOTICE).toMatch(/ENP/)
 	})

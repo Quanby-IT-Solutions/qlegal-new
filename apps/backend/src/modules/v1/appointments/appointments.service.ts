@@ -2389,7 +2389,7 @@ export class AppointmentsService {
 			`${notary} cancelled this consultation booking.`,
 			args.reason ? `Reason: ${args.reason}` : null,
 			"",
-			"Payment: Paid consultation fees are not refundable under the platform policy and are not returned to your original payment method. Open Transactions for details, or contact support if you need help with this payment.",
+			"Payment: The platform fee and EDST are non-refundable. Any refund of the notarial act fee is between you and the ENP. The platform does not decide or issue that refund. Open Transactions for details, or contact support if you need help with this payment.",
 			"",
 			"Open Transactions to review this booking or book another consultation.",
 		]
@@ -5178,6 +5178,13 @@ export class AppointmentsService {
 		}
 
 		if (isEnp) {
+			// Charge before the appointment closes. A shortfall throws and leaves it open.
+			// Client cancellation and reschedule do not call this. No-show uses
+			// finalizeCancellation directly and does not debit a Qredit.
+			await this.tokens.chargeEnpFullCancellationToken({
+				userId: ctx.userId,
+				appointmentId: input.id,
+			})
 			const cancelled = await this.finalizeCancellation(ctx, row, input.reason, "enp", {
 				reasonCode: input.reasonCode,
 			})

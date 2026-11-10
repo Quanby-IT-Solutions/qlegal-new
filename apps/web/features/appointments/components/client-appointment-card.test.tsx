@@ -199,7 +199,7 @@ describe("ClientAppointmentCard", () => {
 		)
 
 		expect(screen.getByText("Payment status")).toBeVisible()
-		expect(screen.getByText(/not refundable under the platform policy/i)).toBeVisible()
+		expect(screen.getByText(/platform fee and EDST are non-refundable/i)).toBeVisible()
 		expect(screen.getByText(/not returned to your original payment method/i)).toBeVisible()
 		expect(screen.queryByText(/available in your wallet/i)).not.toBeInTheDocument()
 		expect(screen.queryByText("saved for your next booking")).not.toBeInTheDocument()

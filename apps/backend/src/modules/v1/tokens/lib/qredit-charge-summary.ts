@@ -7,6 +7,7 @@ const CHARGE_LABELS: Record<string, string> = {
 	session_time: "Session time",
 	kyc: "KYC",
 	ren_reschedule: "REN reschedule",
+	enp_full_cancellation: "ENP full cancellation",
 	storage_upgrade: "Storage upgrade",
 	quote_apply: "Quote",
 	hearing_apply: "Commission hearing",
@@ -27,6 +28,7 @@ export const APPOINTMENT_QREDIT_CHARGE_TYPES = [
 	"session_kyc",
 	"session_time",
 	"ren_reschedule",
+	"enp_full_cancellation",
 ] as const
 
 export type AppointmentQreditChargeRow = {

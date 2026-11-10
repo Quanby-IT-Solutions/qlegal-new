@@ -25,7 +25,7 @@ const DEFAULT_ONBOARDING_PARTNERS = [
 	{
 		id: "op_notarioph",
 		slug: "notario.ph",
-		displayName: "NotarioPH",
+		displayName: "Notario.PH",
 		joinToken: "enp-partner-notarioph",
 		sortOrder: 1,
 	},
