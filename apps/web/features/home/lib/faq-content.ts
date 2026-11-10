@@ -678,15 +678,15 @@ export const faqs: FaqEntry[] = [
 	},
 	{
 		category: "For Electronic Notary Publics (ENPs)",
-		question: "What are QRedits and how are they consumed?",
+		question: "What are Qredits and how are they consumed?",
 		blocks: [
 			{
 				type: "p",
-				text: `QRedits are ${brand.name}’s platform usage credits. 1 Qredit = ₱50 and may be used for eligible platform services and features.`,
+				text: `Qredits are ${brand.name}’s platform usage credits. 1 Qredit = ₱50 and may be used for eligible platform services and features.`,
 			},
 			{
 				type: "p",
-				text: "There is no subscription fee and no minimum monthly or annual QRedits commitment. ENPs purchase Qredits as needed for the notarization sessions they perform.",
+				text: "There is no subscription fee and no minimum monthly or annual Qredits commitment. ENPs purchase Qredits as needed for the notarization sessions they perform.",
 			},
 			{
 				type: "p",
