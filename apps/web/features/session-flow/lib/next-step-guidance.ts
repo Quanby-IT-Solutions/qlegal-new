@@ -322,17 +322,20 @@ const CLIENT_APPOINTMENT_GUIDANCE: Record<
 		) {
 			return {
 				action: null,
+				// Completed in the transactions table. Do not claim the sealed file is
+				// ready — that signal is not on this appointment.
 				instruction: isConsultationOnlyPurpose(appointment.appointmentPurpose)
 					? "Your consultation is complete. No further action is needed."
-					: "Your session is complete. Your documents are available below.",
+					: "Your session is complete.",
 				waitingOnOthers: false,
 			}
 		}
+		// Ended, but not finished work. Stay neutral: no WAITING banner and no
+		// claim that a notarized document is being prepared or is ready.
 		return {
 			action: null,
-			instruction:
-				"The session has ended. Your notarized document is being prepared and will appear here.",
-			waitingOnOthers: true,
+			instruction: "The session has ended.",
+			waitingOnOthers: false,
 		}
 	},
 	declined: appointment => closedWithReason("This booking was declined", appointment.declineReason),

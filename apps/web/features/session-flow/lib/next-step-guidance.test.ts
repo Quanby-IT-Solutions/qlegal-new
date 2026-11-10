@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest"
 
 import { AppointmentStatusEnum, DocumentReviewRequestStatusEnum } from "@repo/contracts"
 
+import { clientStatusFromAppointment } from "@/features/notary-directory/lib/client-transaction-rows"
+
 import {
 	clientAppointmentNextStep,
 	clientReviewNextStep,
@@ -172,6 +174,8 @@ describe("client next-step guidance map", () => {
 			enbSigningStatus: "active",
 		})
 		expect(ended.action).toBe(CONFIRM_NOTARIAL_BOOK_ACTION)
+		expect(ended.waitingOnOthers).toBe(false)
+		expect(ended.instruction).not.toMatch(/being prepared/i)
 	})
 
 	it("says the session link arrives in QChat once a meeting is approved", () => {
@@ -217,29 +221,36 @@ describe("client next-step guidance map", () => {
 		expect(clientAppointmentNextStep("pending", baseAppointment).waitingOnOthers).toBe(true)
 	})
 
-	it("keeps WAITING when an ended notarization is not finished yet", () => {
+	it("gives a neutral terminal message when an ended notarization is not finished yet", () => {
 		const step = clientAppointmentNextStep("ended", baseAppointment)
-		expect(step.waitingOnOthers).toBe(true)
-		expect(step.instruction).toMatch(/being prepared/)
+		expect(step.action).toBeNull()
+		expect(step.waitingOnOthers).toBe(false)
+		expect(step.instruction).toBe("The session has ended.")
+		expect(step.instruction).not.toMatch(/being prepared/i)
+		expect(step.instruction).not.toMatch(/ready/i)
 	})
 
-	it("stops WAITING once ENB signing completes on an ended booking", () => {
+	it("does not show WAITING or a document-ready claim once an ended booking is complete", () => {
 		const step = clientAppointmentNextStep("ended", {
 			...baseAppointment,
 			enbSigningStatus: "completed",
 		})
+		expect(step.action).toBeNull()
 		expect(step.waitingOnOthers).toBe(false)
-		expect(step.instruction).toMatch(/session is complete/i)
-		expect(step.instruction).toMatch(/documents are available/i)
+		expect(step.instruction).toBe("Your session is complete.")
+		expect(step.instruction).not.toMatch(/being prepared/i)
+		expect(step.instruction).not.toMatch(/documents are available/i)
+		expect(step.instruction).not.toMatch(/ready/i)
 	})
 
-	it("stops WAITING when the linked upload is notarization-complete", () => {
+	it("does not show WAITING when the linked upload is notarization-complete", () => {
 		const step = clientAppointmentNextStep("ended", {
 			...baseAppointment,
 			notarizationComplete: true,
 		})
 		expect(step.waitingOnOthers).toBe(false)
-		expect(step.instruction).toMatch(/session is complete/i)
+		expect(step.instruction).toBe("Your session is complete.")
+		expect(step.instruction).not.toMatch(/being prepared/i)
 	})
 
 	it("marks an ended consultation complete without waiting", () => {
@@ -249,5 +260,26 @@ describe("client next-step guidance map", () => {
 		})
 		expect(step.waitingOnOthers).toBe(false)
 		expect(step.instruction).toMatch(/consultation is complete/i)
+		expect(step.instruction).not.toMatch(/being prepared/i)
+	})
+
+	it("matches Completed table rows with terminal guidance and no preparation banner", () => {
+		const completedCases = [
+			{ ...baseAppointment, enbSigningStatus: "completed" as const },
+			{ ...baseAppointment, notarizationComplete: true },
+			{ ...baseAppointment, appointmentPurpose: "consultation" as const },
+		]
+		for (const appointment of completedCases) {
+			expect(
+				clientStatusFromAppointment(
+					{ ...appointment, status: "ended" },
+					{ notarizationComplete: appointment.notarizationComplete }
+				)
+			).toBe("completed")
+			const step = clientAppointmentNextStep("ended", appointment)
+			expect(step.waitingOnOthers).toBe(false)
+			expect(step.instruction).not.toMatch(/being prepared/i)
+			expect(step.instruction).not.toMatch(/documents are available/i)
+		}
 	})
 })

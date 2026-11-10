@@ -8,10 +8,13 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { format, parseISO } from "date-fns"
 import { toast } from "sonner"
 
-import { signerUsesIenSigningPath, type Appointment, type AppointmentAttachment } from "@repo/contracts"
+import {
+	signerUsesIenSigningPath,
+	type Appointment,
+	type AppointmentAttachment,
+} from "@repo/contracts"
 
 import { Button, buttonVariants } from "@/core/components/ui/button"
-import { cn } from "@/core/lib/utils"
 import {
 	Sheet,
 	SheetContent,
@@ -20,6 +23,7 @@ import {
 	SheetTitle,
 } from "@/core/components/ui/sheet"
 import { Skeleton } from "@/core/components/ui/skeleton"
+import { cn } from "@/core/lib/utils"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { useAppointmentAttachmentsQuery } from "@/features/appointments/api/meeting.hooks"
 import { AppointmentPaymentReceiptDisclosure } from "@/features/appointments/components/appointment-payment-receipt-disclosure"
@@ -36,12 +40,9 @@ import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-b
 import { NextStepBanner } from "@/features/session-flow/components/next-step-banner"
 import { clientAppointmentNextStep } from "@/features/session-flow/lib/next-step-guidance"
 
-import {
-	clientStatusFromAppointment,
-	guestInviteJoinHref,
-} from "../lib/client-transaction-rows"
+import { clientStatusFromAppointment, guestInviteJoinHref } from "../lib/client-transaction-rows"
 import { transactionStart, transactionStatus } from "../lib/transaction-calendar"
-import { StatusPill } from "./client-status-pill"
+import { STATUS_PILL, StatusPill } from "./client-status-pill"
 import { TransactionStatusBadge } from "./transaction-status-badge"
 
 function formatDateTime(iso: string | null | undefined): string | null {
@@ -131,7 +132,15 @@ function TransactionDetailsBody({
 			label: "Notarial act",
 			value: consultation ? null : NOTARIZATION_TYPE_LABELS[appointment.notarizationType],
 		},
-		{ label: "Booking status", value: STATUS_LABELS[appointment.status] },
+		{
+			label: "Booking status",
+			// Client table maps ended → Completed or Session ended. Match that label
+			// so the drawer does not print raw "Ended" against a Completed row.
+			value:
+				viewerIsClient && appointment.status === "ended"
+					? STATUS_PILL[clientStatus].label
+					: STATUS_LABELS[appointment.status],
+		},
 		{
 			label: "Payment",
 			value:
@@ -216,7 +225,9 @@ function TransactionDetailsBody({
 							)
 							return (
 								<div className="bg-primary/5 border-primary/15 rounded-xl border p-4">
-									<p className="text-sm font-medium">You were invited to sign on this notarization.</p>
+									<p className="text-sm font-medium">
+										You were invited to sign on this notarization.
+									</p>
 									<p className="text-muted-foreground mt-1 text-xs">
 										{ien
 											? "Open the signing page when it is your turn."
