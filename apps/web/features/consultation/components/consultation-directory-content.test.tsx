@@ -128,6 +128,7 @@ describe("lawyer directory pagination", () => {
 		for (const name of ["All", "Lawyers", "ENPs"]) {
 			expect(screen.queryByRole("button", { name })).not.toBeInTheDocument()
 		}
+		expect(screen.getByText("12 active lawyers")).toBeInTheDocument()
 	})
 
 	it("changes the page size and advances through the remaining results", async () => {

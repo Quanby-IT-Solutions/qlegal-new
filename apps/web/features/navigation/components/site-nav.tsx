@@ -5,6 +5,8 @@ import type { Route } from "next"
 import dynamic from "next/dynamic"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
+import { LockIcon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { AnimatePresence, motion } from "motion/react"
 
 import type { SessionBootstrap, UserProfile } from "@repo/contracts"
@@ -31,6 +33,7 @@ import {
 import { Separator } from "@/core/components/ui/separator"
 import { useThemeTransition } from "@/core/context/theme-provider"
 import { cn, getInitials } from "@/core/lib/utils"
+import { ClientAppointmentLifecycleNotifier } from "@/features/appointments/components/client-appointment-lifecycle-notifier"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import {
 	useAuthProfileMeQuery,
@@ -41,7 +44,6 @@ import { GuidedToursProvider } from "@/features/guided-tours/components/guided-t
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
 import { ApplyAsEnpButton } from "@/features/navigation/components/apply-as-enp-button"
-import { ClientAppointmentLifecycleNotifier } from "@/features/appointments/components/client-appointment-lifecycle-notifier"
 import { ClientEnpReassignmentNotifier } from "@/features/navigation/components/client-enp-reassignment-notifier"
 import { ClientPendingQuoteCountdown } from "@/features/navigation/components/client-pending-quote-countdown"
 import { ClientSidebarShell } from "@/features/navigation/components/client-sidebar-shell"
@@ -354,6 +356,8 @@ export function SiteNav({
 	const isEnpRole = activeRole === "enp" || activeRole === "attorney_enp"
 	const isClientRole = Boolean(resolvedRole) && activeRole === "client"
 	const fullBleedContent = isMessagesPath(pathname)
+	const accountDeactivated =
+		profile !== null && "accountStatus" in profile && profile.accountStatus === "deactivated"
 
 	function wrapGuidedTours(node: React.ReactNode) {
 		if (!isClientRole && !isEnpRole) return node
@@ -386,6 +390,33 @@ export function SiteNav({
 
 	function wrapClientGuidedTours(node: React.ReactNode) {
 		return wrapGuidedTours(node)
+	}
+
+	if (accountDeactivated) {
+		return (
+			<div className="bg-background text-foreground relative flex min-h-dvh flex-col">
+				<main className="flex flex-1 flex-col items-center justify-center px-6 py-12 text-center">
+					<div className="border-border bg-muted/50 text-muted-foreground mb-6 flex size-16 items-center justify-center rounded-2xl border">
+						<HugeiconsIcon icon={LockIcon} className="size-8" strokeWidth={1.7} aria-hidden />
+					</div>
+					<h1 className="text-foreground text-xl font-semibold tracking-tight sm:text-2xl">
+						Your account is currently deactivated
+					</h1>
+					<p className="text-muted-foreground mt-3 max-w-md text-sm leading-6">
+						You cannot access your Notario account while it is deactivated. Contact support if you
+						believe this was unexpected or need help restoring access.
+					</p>
+					<a
+						href={SUPPORT_URL}
+						target="_blank"
+						rel="noopener noreferrer"
+						className="bg-primary text-primary-foreground hover:bg-primary/90 mt-6 inline-flex h-10 items-center justify-center rounded-md px-5 text-sm font-medium transition-colors"
+					>
+						Contact support
+					</a>
+				</main>
+			</div>
+		)
 	}
 
 	if (isMeetingSessionPath(pathname)) {

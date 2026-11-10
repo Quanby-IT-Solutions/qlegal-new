@@ -64,10 +64,13 @@ const PREFETCH_MAX_RETRY_DELAY_MS = 2_000
 const CLIENT_BLOB_CACHE_TTL_MS = 30 * 60 * 1000
 
 const clientBlobCache = new Map<string, { blob: Blob; expiresAt: number }>()
+/** Inline View responses expose `X-Qlegal-Document-Password` for pdf.js unlock (CORS exposed). */
+const documentPasswordByCacheKey = new Map<string, string | null>()
 const inFlightByUrl = new Map<string, Promise<Blob>>()
 /** After a failed prefetch, avoid repeating the same URL for a short window. */
 const prefetchFailureUntil = new Map<string, number>()
 const PREFETCH_FAILURE_COOLDOWN_MS = 60_000
+const DOCUMENT_PASSWORD_HEADER = "X-Qlegal-Document-Password"
 
 function isPrefetchOnFailureCooldown(url: string): boolean {
 	const until = prefetchFailureUntil.get(url)
@@ -152,7 +155,17 @@ function notarizedPdfCacheKey(url: string): string {
 
 /** Drop any in-session cached blob for this notarized PDF (e.g. when signing just completed). */
 export function invalidateNotarizedPdfClientCache(url: string): void {
-	clientBlobCache.delete(notarizedPdfCacheKey(url))
+	const key = notarizedPdfCacheKey(url)
+	clientBlobCache.delete(key)
+	documentPasswordByCacheKey.delete(key)
+}
+
+/**
+ * Open-password from the last successful inline notarized-PDF fetch for this URL
+ * (`X-Qlegal-Document-Password`). Used to unlock sealed PDFs in the in-app viewer.
+ */
+export function getNotarizedPdfDocumentPassword(url: string): string | null {
+	return documentPasswordByCacheKey.get(notarizedPdfCacheKey(url)) ?? null
 }
 
 /**
@@ -228,6 +241,10 @@ async function fetchNotarizedPdfBlobFromNetwork(
 				}
 				throw new Error(NOTARIZED_PDF_PROCESSING_MESSAGE)
 			}
+			documentPasswordByCacheKey.set(
+				notarizedPdfCacheKey(url),
+				res.headers.get(DOCUMENT_PASSWORD_HEADER)?.trim() || null
+			)
 			return blob
 		}
 

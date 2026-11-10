@@ -5,8 +5,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { DocumentPreviewWithKycDialog } from "./document-preview-with-kyc-dialog"
 
-const { fetchNotarizedPdfBlob } = vi.hoisted(() => ({
+const { fetchNotarizedPdfBlob, getNotarizedPdfDocumentPassword } = vi.hoisted(() => ({
 	fetchNotarizedPdfBlob: vi.fn(),
+	getNotarizedPdfDocumentPassword: vi.fn(() => null as string | null),
 }))
 
 vi.mock("@/env", () => ({
@@ -15,8 +16,16 @@ vi.mock("@/env", () => ({
 
 vi.mock("@/features/appointments/lib/open-notarized-pdf", () => ({
 	fetchNotarizedPdfBlob,
+	getNotarizedPdfDocumentPassword,
 	downloadNotarizedPdfFromApiUrl: vi.fn(),
 	notarizedPdfOpenErrorMessage: () => null,
+	notifyNotarizedPdfOpenFailure: vi.fn(),
+}))
+
+vi.mock("./password-unlocked-pdf-preview", () => ({
+	PasswordUnlockedPdfPreview: ({ title }: { title: string }) => (
+		<div data-testid="unlocked-pdf-preview">{title}</div>
+	),
 }))
 
 describe("DocumentPreviewWithKycDialog", () => {
@@ -214,7 +223,8 @@ describe("DocumentPreviewWithKycDialog", () => {
 		).not.toBeInTheDocument()
 	})
 
-	it("explains password-protected notarized sealed PDFs without asking for a re-upload", async () => {
+	it("explains password-protected notarized sealed PDFs when no open-password is available", async () => {
+		getNotarizedPdfDocumentPassword.mockReturnValue(null)
 		fetchNotarizedPdfBlob.mockResolvedValue(
 			new Blob(["%PDF-1.7\n/Encrypt 9 0 R\n"], { type: "application/pdf" })
 		)
@@ -235,5 +245,52 @@ describe("DocumentPreviewWithKycDialog", () => {
 		})
 		expect(screen.getByText(/document password from your Quanby Legal messages/i)).toBeVisible()
 		expect(screen.queryByText(/re-upload an unlocked PDF/i)).not.toBeInTheDocument()
+		expect(screen.queryByTestId("unlocked-pdf-preview")).not.toBeInTheDocument()
+	})
+
+	it("unlocks sealed notarized PDFs in the modal when the open-password is available", async () => {
+		getNotarizedPdfDocumentPassword.mockReturnValue("seal-secret")
+		fetchNotarizedPdfBlob.mockResolvedValue(
+			new Blob(["%PDF-1.7\n/Encrypt 9 0 R\n"], { type: "application/pdf" })
+		)
+
+		render(
+			<DocumentPreviewWithKycDialog
+				open
+				onOpenChange={vi.fn()}
+				pdfSourceUrl="https://api.test/v1/sessions/meetings/m1/documents/f1/notarized-pdf"
+				displayName="Affidavit.pdf"
+				description="Review the notarized document."
+				kyc={null}
+			/>
+		)
+
+		await waitFor(() => {
+			expect(screen.getByTestId("unlocked-pdf-preview")).toHaveTextContent("Affidavit.pdf")
+		})
+		expect(screen.queryByText(/notarized PDF is password-protected/i)).not.toBeInTheDocument()
+	})
+
+	it("unlocks sealed notarized PDFs using the documentPassword prop when the header is missing", async () => {
+		getNotarizedPdfDocumentPassword.mockReturnValue(null)
+		fetchNotarizedPdfBlob.mockResolvedValue(
+			new Blob(["%PDF-1.7\n/Encrypt 9 0 R\n"], { type: "application/pdf" })
+		)
+
+		render(
+			<DocumentPreviewWithKycDialog
+				open
+				onOpenChange={vi.fn()}
+				pdfSourceUrl="https://api.test/v1/sessions/meetings/m1/documents/f1/notarized-pdf"
+				documentPassword="from-signers-api"
+				displayName="Affidavit.pdf"
+				description="Review the notarized document."
+				kyc={null}
+			/>
+		)
+
+		await waitFor(() => {
+			expect(screen.getByTestId("unlocked-pdf-preview")).toHaveTextContent("Affidavit.pdf")
+		})
 	})
 })

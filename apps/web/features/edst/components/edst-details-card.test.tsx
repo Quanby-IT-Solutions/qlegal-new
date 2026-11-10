@@ -136,4 +136,48 @@ describe("EdstDetailsCard", () => {
 		await user.click(screen.getByRole("button", { name: "Open full preview" }))
 		expect(screen.getByRole("dialog")).toHaveTextContent("Affidavit of Loss")
 	})
+
+	it("groups all receipt forms above a shared tabbed document preview", async () => {
+		const user = userEvent.setup()
+		queryState.data = {
+			editable: true,
+			documents: [
+				{ ...savedDocument, fileObjectId: "file-1", displayName: "Deed of Sale" },
+				{
+					...savedDocument,
+					fileObjectId: "file-2",
+					displayName: "Affidavit of Loss",
+					transactionNo: null,
+					paidAt: null,
+					entryNumber: "15-004-11-2026",
+				},
+				{
+					...savedDocument,
+					fileObjectId: "file-3",
+					displayName: "Special Power of Attorney",
+					transactionNo: null,
+					paidAt: null,
+					entryNumber: "15-005-11-2026",
+				},
+			],
+		}
+		render(<EdstDetailsCard source="documentReviewRequest" id="review-1" />)
+
+		expect(screen.getByText(/3 stamped documents — finish every receipt below/i)).toBeVisible()
+		expect(screen.getByText("Document previews")).toBeVisible()
+		expect(screen.getByRole("tablist", { name: "Stamped documents" })).toBeVisible()
+
+		const transactionFields = screen.getAllByLabelText("eDST transaction no.")
+		expect(transactionFields).toHaveLength(3)
+		expect(screen.getAllByTestId("edst-document-preview")).toHaveLength(1)
+		expect(screen.getByTestId("edst-document-preview")).toHaveTextContent("Deed of Sale")
+
+		await user.click(screen.getByRole("tab", { name: "Affidavit of Loss" }))
+		expect(screen.getByTestId("edst-document-preview")).toHaveTextContent("Affidavit of Loss")
+
+		await user.click(screen.getAllByRole("button", { name: "Show preview" })[2]!)
+		expect(screen.getByTestId("edst-document-preview")).toHaveTextContent(
+			"Special Power of Attorney"
+		)
+	})
 })
