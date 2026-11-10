@@ -155,7 +155,7 @@ export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 							Watch the {brand.shortName} video and discover the future of electronic notarization.
 						</p>
 						<p className="text-muted-foreground mt-3 leading-relaxed">
-							Explore Announcement and Training for announcements and learning resources.
+							Explore Announcements and Training for news and learning resources.
 						</p>
 					</div>
 					<div className="bg-background shadow-primary/10 w-full rounded-2xl border p-3 shadow-xl sm:p-5">

@@ -354,7 +354,7 @@ export function SidebarAccountMenu({
 							disabled={signOut.isPending}
 						>
 							<HugeiconsIcon icon={Logout01FreeIcons} className="size-4" strokeWidth={2} />
-							{signOut.isPending ? "Signing out..." : "Sign Out"}
+							{signOut.isPending ? "Signing out..." : "Sign out"}
 						</DropdownMenuItem>
 					</DropdownMenuContent>
 				</DropdownMenu>

@@ -65,7 +65,7 @@ import { validateDmAttachmentFile } from "@/features/messages/lib/upload-dm-atta
 const QCHAT_SUGGESTED_QUESTIONS = [
 	"What happens if an ENP's commission expires, is suspended, or revoked?",
 	"What factors can cause delays in the processing time of a notarization?",
-	"Are QRedits refundable if a session is cancelled?",
+	"Are Qredits refundable if a session is cancelled?",
 	"What should a user do if they encounter identity verification or liveness check issues?",
 	"Can a notarization session still proceed if a participant or witness is located outside the Philippines?",
 ] as const
