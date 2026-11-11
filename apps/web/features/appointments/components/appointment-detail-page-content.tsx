@@ -473,6 +473,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 						<NextStepBanner
 							step={enpAppointmentNextStep(appointment.status, {
 								detailsReviewBlocked: detailsBlockStartHybrid || edstBlocksStartRen,
+								appointmentPurpose: appointment.appointmentPurpose,
 							})}
 						/>
 					) : isClientForAppointment ? (

@@ -87,6 +87,37 @@ describe("ENP next-step guidance map", () => {
 		)
 		expect(enpAppointmentNextStep("confirmed", openGates).action).toBe("Start session")
 	})
+
+	it("marks an ended consultation complete without waiting for a notarized document", () => {
+		const step = enpAppointmentNextStep("ended", {
+			...openGates,
+			appointmentPurpose: "consultation",
+		})
+		expect(step.waitingOnOthers).toBe(false)
+		expect(step.instruction).toMatch(/consultation is complete/i)
+		expect(step.instruction).not.toMatch(/notarized document/i)
+	})
+
+	it("keeps WAITING when an ended notarization appointment still needs publishing", () => {
+		const step = enpAppointmentNextStep("ended", openGates)
+		expect(step.waitingOnOthers).toBe(true)
+		expect(step.instruction).toMatch(/notarized document publishes shortly/i)
+	})
+
+	it("describes a complete consultation upload without notarization delivery copy", () => {
+		const step = enpReviewNextStep(
+			{
+				status: "approved",
+				approvedPath: "meeting",
+				notarizationComplete: true,
+				appointmentPurpose: "consultation",
+			},
+			openGates
+		)
+		expect(step.waitingOnOthers).toBe(false)
+		expect(step.instruction).toMatch(/consultation is complete/i)
+		expect(step.instruction).not.toMatch(/notarized document/i)
+	})
 })
 
 describe("client next-step guidance map", () => {
