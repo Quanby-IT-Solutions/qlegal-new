@@ -49,7 +49,7 @@ export async function createOrgSealSource(
 		try {
 			material = {
 				certificatePem,
-				chainPem: config.sealChainPem?.trim() ? [config.sealChainPem] : [],
+				chainPem: splitChain(config.sealChainPem),
 				encryptedPrivateKey,
 				kek: sealKekFromBase64(kek),
 			}
@@ -83,4 +83,17 @@ export function sealBootMessage(error: unknown): string {
 
 function looksLikeSecret(message: string): boolean {
 	return message.includes("BEGIN ") || message.length > 500
+}
+
+/**
+ * One PEM string may carry several certificates. node-forge reads one
+ * certificate per chain element, so each block has to be its own entry.
+ * Same split as qsign's splitChain. @repo/signing does not export it.
+ */
+export function splitChain(chainPem: string | undefined): string[] {
+	if (!chainPem?.trim()) return []
+	return chainPem
+		.split(/(?=-----BEGIN CERTIFICATE-----)/)
+		.map(block => block.trim())
+		.filter(block => block.startsWith("-----BEGIN CERTIFICATE-----"))
 }

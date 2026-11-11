@@ -205,18 +205,48 @@ describe("signing host with a throwaway CA", () => {
 		const opened = parseP12(p12, PASSPHRASE)
 		const kek = randomBytes(32)
 		const wrapped = wrapPkcs8(opened.privateKeyPem, kek)
+		const issuingPem = readFileSync(join(root, "ca", "issuing.pem"), "utf8")
+		const rootPem = readFileSync(join(root, "ca", "root.pem"), "utf8")
 		const source = await createOrgSealSource(
 			hostConfig({
 				nodeEnv: "production",
 				sealCertificatePem: opened.certificatePem,
-				sealChainPem: opened.chainPem.join("\n"),
+				sealChainPem: `${issuingPem.trim()}\n${rootPem.trim()}`,
 				sealEncryptedPrivateKey: wrapped,
 				sealKek: Buffer.from(kek).toString("base64"),
 			})
 		)
 		expect(source).toBeInstanceOf(EncryptedSealSource)
+		if (!(source instanceof EncryptedSealSource)) return
+		const loaded = await source.load()
+		expect(loaded.chainPem).toHaveLength(2)
+		const signed = await signPdfPades({
+			pdf: await onePagePdf(),
+			signingKey: source.signingKey,
+			certificate: loaded.summary,
+			reason: "Organization seal",
+		})
+		const pdfText = Buffer.from(signed.bytes).toString("latin1").toLowerCase()
+		for (const pem of loaded.chainPem) {
+			expect(pdfText.includes(certificateDer(pem).toString("hex"))).toBe(true)
+		}
 	})
 })
+
+function certificateDer(pem: string): Buffer {
+	const forge = signingRequire("node-forge") as {
+		pki: {
+			certificateFromPem: (value: string) => unknown
+			certificateToAsn1: (certificate: unknown) => unknown
+		}
+		asn1: { toDer: (node: unknown) => { getBytes: () => string } }
+	}
+	const certificate = forge.pki.certificateFromPem(pem)
+	return Buffer.from(
+		forge.asn1.toDer(forge.pki.certificateToAsn1(certificate)).getBytes(),
+		"binary"
+	)
+}
 
 async function onePagePdf(): Promise<Uint8Array> {
 	const document = await PDFDocument.create()
