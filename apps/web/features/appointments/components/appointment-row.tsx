@@ -14,7 +14,13 @@ import { EDST_SESSION_START_BLOCKED_TITLE } from "@/features/edst/lib/edst-sessi
 
 import type { AppointmentRowModel } from "../lib/appointment-row-model"
 import { canEnpRescheduleRenAppointment } from "../lib/can-enp-reschedule-ren"
-import { SESSION_MODE_LABELS, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"
+import {
+	appointmentStatusDisplayLabel,
+	isAppointmentRescheduledWaiting,
+	RESCHEDULED_STATUS_BADGE_CLASSNAME,
+	SESSION_MODE_LABELS,
+	type AppointmentStatus,
+} from "../lib/labels"
 import { canAccessMeetingLobby } from "../lib/meeting-access"
 import { AppointmentPaymentReceiptDisclosure } from "./appointment-payment-receipt-disclosure"
 import { QuotePaymentDeadlineControl } from "./quote-payment-deadline-control"
@@ -117,10 +123,15 @@ export function AppointmentRow({
 								</Badge>
 							) : null}
 							<Badge
-								variant={STATUS_VARIANT[a.status]}
-								className={isCalendar ? "text-xs" : "text-[0.625rem]"}
+								variant={
+									isAppointmentRescheduledWaiting(a) ? "outline" : STATUS_VARIANT[a.status]
+								}
+								className={cn(
+									isCalendar ? "text-xs" : "text-[0.625rem]",
+									isAppointmentRescheduledWaiting(a) && RESCHEDULED_STATUS_BADGE_CLASSNAME
+								)}
 							>
-								{STATUS_LABELS[a.status]}
+								{appointmentStatusDisplayLabel(a)}
 							</Badge>
 						</div>
 

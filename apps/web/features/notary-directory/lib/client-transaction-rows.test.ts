@@ -159,6 +159,42 @@ describe("buildClientTransactionRows", () => {
 		expect(row?.status).toBe("scheduled")
 	})
 
+	it("labels a confirmed booking as rescheduled until the new start window opens", () => {
+		expect(
+			clientStatusFromAppointment(
+				appointment({
+					id: "apt-rescheduled",
+					status: "confirmed",
+					sessionMode: "remote",
+					rescheduledAt: "2026-11-11T10:00:00.000Z",
+					canStart: false,
+				})
+			)
+		).toBe("rescheduled")
+		expect(
+			clientStatusFromAppointment(
+				appointment({
+					id: "apt-rescheduled-open",
+					status: "confirmed",
+					sessionMode: "remote",
+					rescheduledAt: "2026-11-11T10:00:00.000Z",
+					canStart: true,
+				})
+			)
+		).toBe("scheduled")
+		expect(
+			clientStatusFromAppointment(
+				appointment({
+					id: "apt-live-again",
+					status: "in_session",
+					sessionMode: "remote",
+					rescheduledAt: "2026-11-11T10:00:00.000Z",
+					canStart: false,
+				})
+			)
+		).toBe("in_session")
+	})
+
 	it("does not duplicate an upload that already became an appointment", () => {
 		const rows = buildClientTransactionRows(
 			[appointment({ id: "apt-1", status: "confirmed", sessionMode: "in_person" })],
