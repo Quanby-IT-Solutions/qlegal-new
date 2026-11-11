@@ -5,7 +5,9 @@ import type { Readable } from "node:stream"
 
 import {
 	buildLocalDiskSignedGetUrl,
+	LOCAL_DISK_SIGNING_DEV_SECRET,
 	LocalDiskPathError,
+	localDiskSigningSecret,
 	LocalDiskTokenError,
 	openLocalDiskObject,
 	resolveLocalDiskObjectPath,
@@ -25,6 +27,34 @@ async function readStream(stream: Readable): Promise<Buffer> {
 	}
 	return Buffer.concat(chunks)
 }
+
+describe("localDiskSigningSecret", () => {
+	it("uses the dev default only when NODE_ENV is exactly development and the secret is unset", () => {
+		expect(localDiskSigningSecret("development", undefined)).toBe(LOCAL_DISK_SIGNING_DEV_SECRET)
+		expect(localDiskSigningSecret("development", "  ")).toBe(LOCAL_DISK_SIGNING_DEV_SECRET)
+		expect(localDiskSigningSecret("development", "explicit-test-secret")).toBe(
+			"explicit-test-secret"
+		)
+	})
+
+	it.each(["production", "test", "staging", "", undefined, "Development"] as const)(
+		"fails closed when NODE_ENV is %j and the secret is unset",
+		nodeEnv => {
+			expect(() => localDiskSigningSecret(nodeEnv, undefined)).toThrow(
+				/LOCAL_DISK_SIGNING_SECRET is required/
+			)
+			expect(() => localDiskSigningSecret(nodeEnv, "   ")).toThrow(
+				/LOCAL_DISK_SIGNING_SECRET is required/
+			)
+		}
+	)
+
+	it("accepts an explicit secret for test and every other non-development env", () => {
+		for (const nodeEnv of ["test", "production", "staging", "", undefined] as const) {
+			expect(localDiskSigningSecret(nodeEnv, "explicit-test-secret")).toBe("explicit-test-secret")
+		}
+	})
+})
 
 describe("local disk signed URLs", () => {
 	it("builds an http URL whose token carries the key and expiry", () => {

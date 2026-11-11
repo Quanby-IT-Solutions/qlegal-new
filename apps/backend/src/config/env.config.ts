@@ -154,7 +154,8 @@ export const env = createEnv({
 		),
 		/**
 		 * HMAC key for local-disk signed GET tokens. Never log it.
-		 * Required in production. Outside production, an unset value uses a dev-only default.
+		 * Required unless NODE_ENV is exactly `development`. Test, production, staging,
+		 * blank, and unset fail closed. Development may omit it and use the dev-only default.
 		 */
 		LOCAL_DISK_SIGNING_SECRET: optionalEnvText,
 

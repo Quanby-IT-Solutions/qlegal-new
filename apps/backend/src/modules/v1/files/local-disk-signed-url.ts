@@ -5,7 +5,7 @@ import type { Readable } from "node:stream"
 
 import type { QlegalFileBucket } from "./file-buckets"
 
-/** Used only when NODE_ENV is not production and LOCAL_DISK_SIGNING_SECRET is unset. */
+/** Used only when NODE_ENV is exactly `development` and LOCAL_DISK_SIGNING_SECRET is unset. */
 export const LOCAL_DISK_SIGNING_DEV_SECRET = "dev-only-local-disk-signing-key"
 
 const LOCAL_OBJECT_PATH = "/api/v1/files/local-object"
@@ -31,10 +31,9 @@ export function localDiskSigningSecret(
 ): string {
 	const secret = configured?.trim()
 	if (secret) return secret
-	if (nodeEnv === "production") {
-		throw new Error("LOCAL_DISK_SIGNING_SECRET is required when NODE_ENV is production")
-	}
-	return LOCAL_DISK_SIGNING_DEV_SECRET
+	if (nodeEnv === "development") return LOCAL_DISK_SIGNING_DEV_SECRET
+	const label = nodeEnv === undefined ? "unset" : nodeEnv.trim() === "" ? "blank" : nodeEnv
+	throw new Error(`LOCAL_DISK_SIGNING_SECRET is required when NODE_ENV is ${label}`)
 }
 
 /** Origin browsers use to reach this API. `BACKEND_PUBLIC_URL`, or loopback plus `PORT`. */

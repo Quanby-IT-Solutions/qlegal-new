@@ -28,6 +28,7 @@ const defaults: Record<string, string> = {
 	DATABASE_URL: "postgres://postgres@127.0.0.1:9/qlegal_jest_unused",
 	BETTER_AUTH_SECRET: "0123456789abcdef0123456789abcdef0123456789abcdef",
 	BETTER_AUTH_TRUSTED_ORIGINS: "http://localhost:3001",
+	LOCAL_DISK_SIGNING_SECRET: "test-local-disk-signing-secret",
 }
 
 for (const [key, value] of Object.entries(defaults)) {

@@ -142,6 +142,25 @@ describe("createFileStorageAdapter", () => {
 		expect(url.startsWith("file:")).toBe(false)
 	})
 
+	it("refuses local disk outside development when the signing secret is unset", () => {
+		expect(() =>
+			createFileStorageAdapter({
+				NODE_ENV: "test",
+				LOCAL_FILE_STORAGE_DIR: "/tmp/qlegal-test-storage",
+			} as never)
+		).toThrow(/LOCAL_DISK_SIGNING_SECRET is required when NODE_ENV is test/)
+	})
+
+	it("uses local disk in test when the signing secret is set", () => {
+		const adapter = createFileStorageAdapter({
+			NODE_ENV: "test",
+			LOCAL_DISK_SIGNING_SECRET: "explicit-test-secret",
+			LOCAL_FILE_STORAGE_DIR: "/tmp/qlegal-test-storage",
+		} as never)
+
+		expect(adapter).toBeInstanceOf(DiskFileStorageAdapter)
+	})
+
 	it("falls back to disk when credentials are absent in development", () => {
 		const adapter = createFileStorageAdapter({
 			NODE_ENV: "development",
