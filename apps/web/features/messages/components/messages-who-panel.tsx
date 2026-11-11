@@ -79,7 +79,6 @@ const TIPS = [
 	"Select the correct person to message.",
 	"Provide clear details and attach your files if needed.",
 	"You will receive a notification when there is a new message.",
-	`For urgent concerns, you can also contact ${brand.supportEmail}.`,
 ]
 
 export function MessagesWhoPanel({ onPeerOpened }: { onPeerOpened?: () => void } = {}) {
@@ -139,6 +138,13 @@ export function MessagesWhoDirectory({
 							<span className="text-[var(--flat-text)]">{tip}</span>
 						</li>
 					))}
+					<li className="flex items-start gap-3 text-[13.5px] leading-relaxed">
+						<FlatCardNumber value={4} />
+						<span className="text-[var(--flat-text)]">
+							For urgent concerns, you can also contact{" "}
+							<span className="font-medium text-[var(--flat-blue)]">{brand.supportEmail}</span>.
+						</span>
+					</li>
 				</ol>
 			</section>
 		</div>

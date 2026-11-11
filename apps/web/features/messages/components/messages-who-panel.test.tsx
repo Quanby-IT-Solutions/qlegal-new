@@ -56,9 +56,10 @@ describe("Messages directory cards", () => {
 		expect(
 			screen.getByText("You will receive a notification when there is a new message.")
 		).toBeVisible()
-		expect(
-			screen.getByText(`For urgent concerns, you can also contact ${brand.supportEmail}.`)
-		).toBeVisible()
+		expect(screen.getByText(/For urgent concerns, you can also contact/)).toBeVisible()
+		const support = screen.getByText(brand.supportEmail)
+		expect(support.tagName).toBe("SPAN")
+		expect(support).toHaveClass("text-[var(--flat-blue)]")
 		expect(screen.queryByRole("link", { name: brand.supportEmail })).not.toBeInTheDocument()
 
 		const accounting = screen.getByRole("button", { name: /Accounting/ })
