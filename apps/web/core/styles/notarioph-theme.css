@@ -108,15 +108,11 @@
 }
 
 /*
- * Client dark canvas for the approved v2 flat cards (QUA-511).
- * Page #040E22, cards #0A1C3D, raised controls #0E2550.
- * ENP keeps the pair above so its shell does not move.
+ * Flat-card tokens only (QUA-511). These do not replace --background or --card,
+ * so the rest of the client portal keeps the shell colours above.
+ * Card fill #0A1C3D, raised controls #0E2550, on the client shell.
  */
 .client-notarioph {
-	--background: #040e22;
-	--card: #0a1c3d;
-	--color-card: #0a1c3d;
-	--popover: #0a1c3d;
 	--flat-surface: #0a1c3d;
 	--flat-raised: #0e2550;
 }
@@ -193,11 +189,6 @@ html.light .client-notarioph {
 	--sidebar-border: color-mix(in srgb, var(--brand-navy) 12%, var(--brand-white));
 	--sidebar-ring: var(--brand-royal);
 	color-scheme: light;
-}
-
-/* Card canvas. White cards sit on this, matching the approved page wash. */
-html.light .client-notarioph {
-	--background: #f5f7fb;
 }
 
 html.light .client-notarioph,

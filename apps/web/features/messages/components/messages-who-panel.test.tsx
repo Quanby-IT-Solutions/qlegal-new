@@ -56,9 +56,10 @@ describe("Messages directory cards", () => {
 		expect(
 			screen.getByText("You will receive a notification when there is a new message.")
 		).toBeVisible()
-		const support = screen.getByRole("link", { name: brand.supportEmail })
-		expect(support).toHaveAttribute("href", `mailto:${brand.supportEmail}`)
-		expect(screen.getByText(/For urgent concerns, you can also contact/)).toBeVisible()
+		expect(
+			screen.getByText(`For urgent concerns, you can also contact ${brand.supportEmail}.`)
+		).toBeVisible()
+		expect(screen.queryByRole("link", { name: brand.supportEmail })).not.toBeInTheDocument()
 
 		const accounting = screen.getByRole("button", { name: /Accounting/ })
 		expect(accounting).toHaveAttribute("aria-current", "true")

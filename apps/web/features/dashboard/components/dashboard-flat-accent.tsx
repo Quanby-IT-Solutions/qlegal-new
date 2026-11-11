@@ -23,7 +23,8 @@ import { cn } from "@/core/lib/utils"
  *
  * Dark mode swaps the glyph to the lifted ink (`--flat-*-ink`) and mixes
  * the tile over the card instead of white, so these tiles stay fully dark.
- * Light classes are unchanged. Primary fills stay `--flat-accent`.
+ * Light classes are unchanged. Dark primary fills use `--flat-btn`
+ * (#2F63E8 on NotarioPH). Dark ok/dim dots clear 3:1 on #0A1C3D.
  */
 const toneClass: Record<SurfaceTone, string> = {
 	navy: "[--flat-accent:var(--brand-navy,#0b2a68)] dark:[--flat-accent-ink:var(--flat-navy,#8fb0ff)]",
@@ -151,8 +152,10 @@ export function FlatAccentChip({
 					"size-1.5 shrink-0 rounded-full",
 					dot === "accent" && "bg-[var(--flat-accent)]",
 					// Darker than the mockup wash so the dot clears 3:1 on the chip.
-					dot === "dim" && "bg-[color-mix(in_srgb,var(--flat-accent)_45%,#3a4256)]",
-					dot === "ok" && "bg-[#006b45]"
+					// Dark mix is 60% lifted ink on #0A1C3D (about 3.3:1 for blue).
+					dot === "dim" &&
+						"bg-[color-mix(in_srgb,var(--flat-accent)_45%,#3a4256)] dark:bg-[color-mix(in_srgb,var(--flat-accent-ink,#7aa2ff)_60%,#0a1c3d)]",
+					dot === "ok" && "bg-[#006b45] dark:bg-[#4fd1a1]"
 				)}
 				aria-hidden
 			/>
@@ -180,7 +183,7 @@ export function FlatAccentNote({
 			<span
 				className={cn(
 					"mt-1.5 size-1.5 shrink-0 rounded-full",
-					dot === "ok" ? "bg-[#006b45]" : "bg-[var(--flat-accent)]"
+					dot === "ok" ? "bg-[#006b45] dark:bg-[#4fd1a1]" : "bg-[var(--flat-accent)]"
 				)}
 				aria-hidden
 			/>
@@ -201,7 +204,9 @@ export function flatAccentButtonClass(
 		return cn(
 			base,
 			"border border-transparent bg-[var(--flat-accent,var(--brand-royal,#2f6bff))] text-white",
+			"dark:bg-[var(--flat-btn,#2f63e8)]",
 			"hover:bg-[color-mix(in_srgb,var(--flat-accent,var(--brand-royal,#2f6bff))_92%,black)] hover:text-white",
+			"dark:hover:bg-[color-mix(in_srgb,var(--flat-btn,#2f63e8)_92%,black)] dark:hover:text-white",
 			className
 		)
 	}
