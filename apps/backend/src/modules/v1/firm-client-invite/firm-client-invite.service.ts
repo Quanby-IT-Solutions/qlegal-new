@@ -328,26 +328,23 @@ export class FirmClientInviteService {
 	async resolve(token: string) {
 		const source = await this.resolveJoinSource(token)
 		if (source.kind === "qr") {
+			const branding = await loadFirmBranding(source.org.id)
 			return {
 				token,
 				kind: "qr" as const,
 				email: null,
-				orgName: source.org.name,
-				photoUrl: null,
+				orgName: branding?.name ?? source.org.name,
+				photoUrl: branding?.logoUrl ?? null,
 			}
 		}
 		const invite = source.invite
-		const [org] = await db
-			.select({ name: subOrgs.name })
-			.from(subOrgs)
-			.where(eq(subOrgs.id, invite.subOrgId))
-			.limit(1)
+		const branding = await loadFirmBranding(invite.subOrgId)
 		return {
 			token,
 			kind: "email" as const,
 			email: invite.email,
-			orgName: org?.name ?? "Organization",
-			photoUrl: null,
+			orgName: branding?.name ?? "Organization",
+			photoUrl: branding?.logoUrl ?? null,
 		}
 	}
 
