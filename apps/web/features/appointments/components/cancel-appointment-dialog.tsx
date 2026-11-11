@@ -4,6 +4,7 @@ import { useRef, useState } from "react"
 
 import {
 	APPOINTMENT_CANCEL_REASON_OTHER,
+	CLIENT_CANCEL_BEFORE_PAYMENT,
 	CLIENT_CANCELLATION_POLICY,
 	CONFIRM_CANCEL_REASON_OPTIONS,
 	ENP_FULL_CANCELLATION_POLICY,
@@ -69,6 +70,8 @@ interface CancelAppointmentDialogProps {
 	deferFeeToNextQuotePhp?: number
 	/** ENP alternative to the 1 Qredit full-cancellation debit. */
 	onReschedule?: () => void
+	/** Pending or quote sent: the client has not paid yet. */
+	beforePayment?: boolean
 }
 
 export function CancelAppointmentDialog({
@@ -82,6 +85,7 @@ export function CancelAppointmentDialog({
 	creditToTokenPhp = 0,
 	enpPaidBookingNotice = null,
 	onReschedule,
+	beforePayment = false,
 }: CancelAppointmentDialogProps) {
 	const [selectedReason, setSelectedReason] = useState("")
 	const [otherReason, setOtherReason] = useState("")
@@ -145,7 +149,13 @@ export function CancelAppointmentDialog({
 				</AlertDialogHeader>
 				<div className="text-muted-foreground space-y-2 text-sm">
 					{actor === "client" ? (
-						<div>{inSessionRen ? REN_IN_SESSION_CANCEL_FEE_NOTICE : CLIENT_CANCELLATION_POLICY}</div>
+						<div>
+							{beforePayment
+								? CLIENT_CANCEL_BEFORE_PAYMENT
+								: inSessionRen
+									? REN_IN_SESSION_CANCEL_FEE_NOTICE
+									: CLIENT_CANCELLATION_POLICY}
+						</div>
 					) : null}
 					{actor === "enp" ? <div>{ENP_FULL_CANCELLATION_POLICY}</div> : null}
 					{actor === "enp" && enpPaidBookingNotice?.trim() ? (

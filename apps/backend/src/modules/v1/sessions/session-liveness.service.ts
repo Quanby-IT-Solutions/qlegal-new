@@ -718,6 +718,12 @@ export class SessionLivenessService {
 		)
 		const isBookingParty = apt.clientUserId === userId || apt.enpUserId === userId
 
+		/** Commission-hearing platform hosts can use the authenticated-session auto-pass. */
+		if (!trimmedGuest) {
+			const autoPass = await this.maybeHearingHostDailyAutoPass(userId, appointmentId)
+			if (autoPass) return autoPass
+		}
+
 		/** Booking client/ENP use once-per-day profile liveness (Asia/Manila). Invitees do not. */
 		if (!trimmedGuest && isBookingParty) {
 			if (await isDevSessionLivenessBypass(userId)) {
@@ -742,9 +748,6 @@ export class SessionLivenessService {
 					alreadyVerified: true,
 				}
 			}
-
-			const autoPass = await this.maybeHearingHostDailyAutoPass(userId, appointmentId)
-			if (autoPass) return autoPass
 
 			const lobbyPath =
 				returnShell === "admin"

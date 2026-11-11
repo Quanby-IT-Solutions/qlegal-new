@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { render, screen, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
 import type { Appointment } from "@repo/contracts"
@@ -97,9 +97,10 @@ describe("RenRescheduleDialog", () => {
 			/>
 		)
 
-		expect(screen.getByTestId("ren-reschedule-live-fee-notice")).toBeVisible()
-		expect(screen.getByText(/charges/i)).toBeVisible()
-		expect(screen.getByText(/1 Qredit/i)).toBeVisible()
+		const notice = screen.getByTestId("ren-reschedule-live-fee-notice")
+		expect(notice).toBeVisible()
+		expect(within(notice).getByText(/charges/i)).toBeVisible()
+		expect(within(notice).getByText(/1 Qredit/i)).toBeVisible()
 		expect(screen.getByTestId("ren-signer-schedule-editor")).toBeVisible()
 	})
 

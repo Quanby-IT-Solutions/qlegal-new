@@ -19,6 +19,14 @@ describe("FAQ", () => {
 		expect(screen.getByRole("searchbox", { name: "Search FAQs" })).toBeInTheDocument()
 		expect(screen.getByRole("tab", { name: "General" })).toHaveAttribute("aria-selected", "true")
 		expect(screen.getByRole("button", { name: `What is ${brand.name}?` })).toBeInTheDocument()
+		expect(screen.getByRole("link", { name: "inquiries@notario.ph" })).toHaveAttribute(
+			"href",
+			"mailto:inquiries@notario.ph"
+		)
+		expect(screen.getByRole("link", { name: "Talk to Sales" })).toHaveAttribute(
+			"href",
+			"/talk-to-sales"
+		)
 	})
 
 	it("switches categories and shows matching questions", async () => {

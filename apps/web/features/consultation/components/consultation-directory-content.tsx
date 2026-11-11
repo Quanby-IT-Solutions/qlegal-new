@@ -244,7 +244,7 @@ export function ConsultationDirectoryContent({
 			className={
 				embedded
 					? "w-full space-y-6"
-					: "mx-auto w-full max-w-6xl space-y-6 px-4 pb-16 pt-28 sm:px-6 lg:px-8"
+					: "mx-auto w-full max-w-6xl space-y-6 px-4 pt-28 pb-16 sm:px-6 lg:px-8"
 			}
 		>
 			<div className={embedded ? "space-y-1" : "space-y-2 text-center"}>
@@ -295,7 +295,7 @@ export function ConsultationDirectoryContent({
 								<HugeiconsIcon
 									icon={Search01Icon}
 									strokeWidth={1.75}
-									className="text-muted-foreground pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2"
+									className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
 									aria-hidden
 								/>
 								<Input
@@ -425,7 +425,7 @@ export function ConsultationDirectoryContent({
 				<>
 					<div className="border-border/70 flex items-end justify-between gap-4 border-b pb-4">
 						<div className="min-w-0">
-							<p className="text-muted-foreground text-xs font-medium uppercase tracking-[0.14em]">
+							<p className="text-muted-foreground text-xs font-medium tracking-[0.14em] uppercase">
 								Directory results
 							</p>
 							<h2 className="text-foreground mt-1 text-lg font-semibold sm:text-xl">
@@ -436,7 +436,7 @@ export function ConsultationDirectoryContent({
 							<HugeiconsIcon icon={Search01Icon} className="size-4" strokeWidth={1.8} aria-hidden />
 							<span>
 								{activeDirectoryCount.toLocaleString("en-PH")}{" "}
-								{isNotarization ? "commissioned ENPs" : "active lawyers"}
+								{isNotarization ? "active ENPs" : "active lawyers"}
 							</span>
 						</div>
 					</div>

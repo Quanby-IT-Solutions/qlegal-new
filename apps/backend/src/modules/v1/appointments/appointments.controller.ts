@@ -380,6 +380,15 @@ export class AppointmentsController {
 		)
 	}
 
+	@Implement(v1.appointment.clientReschedule)
+	async clientReschedule(@Session() session: UserSession) {
+		return implement(v1.appointment.clientReschedule).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.beginClientReschedule(qlegal, input)
+		})
+	}
+
 	@Implement(v1.appointment.rescheduleConsultation)
 	async rescheduleConsultation(@Session() session: UserSession) {
 		return implement(v1.appointment.rescheduleConsultation).handler(async ({ input, context }) => {
