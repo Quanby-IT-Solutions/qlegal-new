@@ -66,6 +66,7 @@ CREATE TABLE quicksign_projects (
 	id text PRIMARY KEY,
 	enp_user_id text NOT NULL REFERENCES users (id),
 	document_file_object_id text NOT NULL REFERENCES file_objects (id),
+	appointment_id text,
 	signing_provider text,
 	status text,
 	plot_completed_at timestamp,

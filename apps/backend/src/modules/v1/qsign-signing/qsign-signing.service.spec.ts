@@ -74,6 +74,7 @@ function chain(rows: Row[]) {
 	const promise = Promise.resolve(rows)
 	const query = Object.assign(promise, {
 		limit: (count: number) => chain(rows.slice(0, count)),
+		orderBy: () => query,
 		for: () => query,
 	})
 	return query
@@ -563,6 +564,60 @@ describe("qsign signing placement", () => {
 			userId: "principal-1",
 			sessionId: "session-1",
 			otp: "123456",
+		})
+	})
+
+	it("does not consume a step-up code when the ceremony is already closed", async () => {
+		ownerProject()
+		state.project = { ...state.project, status: "cancelled" }
+		state.user = { email: "ada@example.com" }
+		state.fields = [signedField({ signedAt: new Date(), signatureValue: "Ada Lovelace" })]
+		const stepUp = {
+			getStatus: jest.fn(async () => ({ enabled: true, mfaVerified: false })),
+			verifyOtp: jest.fn(async () => ({ ok: true as const })),
+		}
+		await expect(
+			new QsignSigningService(files as never, stepUp).completeSigning("principal-1", "session-1", {
+				scope: quicksignScope,
+				assentVersionId: "policy-v3",
+				mfaCode: "123456",
+			})
+		).rejects.toMatchObject({ code: "CONFLICT", status: 409 })
+		expect(stepUp.verifyOtp).not.toHaveBeenCalled()
+		expect(state.updates).toEqual([])
+		expect(state.inserts).toEqual([])
+	})
+
+	it("declines the linked appointment when the QuickSign project has appointment_id", async () => {
+		ownerProject()
+		state.project = {
+			...state.project,
+			appointmentId: "appt-1",
+			documentFileObjectId: "file-1",
+			status: "pending_signatures",
+		}
+		state.appointment = { id: "appt-1", status: "pending" }
+		state.user = { email: "ada@example.com" }
+		const result = await service().declineSigning("principal-1", {
+			scope: quicksignScope,
+			reason: "Changed my mind",
+		})
+		expect(result).toEqual({ declined: true })
+		expect(state.updates).toContainEqual({
+			table: "appointments",
+			values: {
+				status: "declined",
+				declineReason: "Changed my mind",
+				updatedAt: expect.any(Date),
+			},
+		})
+		expect(state.updates).toContainEqual({
+			table: "quicksign_projects",
+			values: {
+				status: "cancelled",
+				cancelReason: "Changed my mind",
+				updatedAt: expect.any(Date),
+			},
 		})
 	})
 

@@ -1,10 +1,10 @@
 import { ORPCError } from "@orpc/server"
-import { eq } from "drizzle-orm"
+import { and, asc, eq } from "drizzle-orm"
 
 import type { SigningScope } from "@repo/contracts"
 import { appointments, quicksignProjects } from "@repo/db/schema"
 
-import type { db } from "@/common/database/database.client"
+import { db } from "@/common/database/database.client"
 
 export type SigningTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
 
@@ -55,13 +55,27 @@ export async function waitSigningDeclineGap() {
 	if (declineGap) await declineGap()
 }
 
+const SIGNING_LOCK_ATTEMPTS = 3
+const NOT_FOUND_MESSAGE = "Signing document not found."
+
+/** The link moved between the unlocked read and the locks. The transaction must roll back. */
+export class SigningLinkChangedError extends Error {
+	constructor() {
+		super("Signing link changed")
+		this.name = "SigningLinkChangedError"
+	}
+}
+
+export type CeremonyLink = {
+	appointmentId: string | null
+	projectIds: string[]
+}
+
 /**
- * Same parent-row lock `replaceSigningFields` takes before it deletes field
- * rows. FEAT-005 takes it before any write of `signature_value` or `signed_at`,
- * in the same transaction, and before the signed check.
- *
- * `quicksign_projects` for a QuickSign project. `appointments` for a meeting
- * document (the row ON DELETE CASCADE locks first).
+ * Parent-row locks for every ceremony write. Resolve the link with a plain
+ * select, then lock the appointment `FOR UPDATE` and then each linked project
+ * `FOR UPDATE` in ascending id order. An unlinked project locks only itself.
+ * Callers retry the transaction when `SigningLinkChangedError` is thrown.
  */
 export async function lockSigningScope(
 	tx: SigningTx,
@@ -70,21 +84,126 @@ export async function lockSigningScope(
 ) {
 	assertTestLockOption(options)
 	if (options?.skipScopeLock) return
+	const before = await readCeremonyLink(tx, scope)
+	if (before.appointmentId) {
+		const appointment = await lockAppointment(tx, before.appointmentId)
+		if (!appointment) {
+			if (scope.kind === "meeting") {
+				throw new ORPCError("NOT_FOUND", { message: NOT_FOUND_MESSAGE })
+			}
+			throw new SigningLinkChangedError()
+		}
+		for (const projectId of before.projectIds) {
+			const locked = await lockProject(tx, projectId)
+			if (!locked) throw new SigningLinkChangedError()
+		}
+	} else if (scope.kind === "quicksign") {
+		const locked = await lockProject(tx, scope.quicksignProjectId)
+		if (!locked) throw new ORPCError("NOT_FOUND", { message: NOT_FOUND_MESSAGE })
+	}
+	const after = await readCeremonyLink(tx, scope)
+	if (!sameLink(before, after)) throw new SigningLinkChangedError()
+}
+
+/**
+ * Projects that share the ceremony. QuickSign with no `appointment_id` is just
+ * that project. Otherwise every project with that appointment and document,
+ * ordered by id. `appointment_id` is not unique.
+ */
+export async function readCeremonyLink(
+	tx: Pick<SigningTx, "select">,
+	scope: SigningScope
+): Promise<CeremonyLink> {
 	if (scope.kind === "quicksign") {
-		const [row] = await tx
-			.select({ id: quicksignProjects.id })
+		const [project] = await tx
+			.select({
+				id: quicksignProjects.id,
+				appointmentId: quicksignProjects.appointmentId,
+				documentFileObjectId: quicksignProjects.documentFileObjectId,
+			})
 			.from(quicksignProjects)
 			.where(eq(quicksignProjects.id, scope.quicksignProjectId))
-			.for("update")
 			.limit(1)
-		if (!row) throw new ORPCError("NOT_FOUND", { message: "Signing document not found." })
-		return
+		if (!project) throw new ORPCError("NOT_FOUND", { message: NOT_FOUND_MESSAGE })
+		if (!project.appointmentId) {
+			return { appointmentId: null, projectIds: [project.id] }
+		}
+		const projectIds = await projectIdsForDocument(
+			tx,
+			project.appointmentId,
+			project.documentFileObjectId
+		)
+		if (!projectIds.includes(project.id)) projectIds.push(project.id)
+		projectIds.sort()
+		return { appointmentId: project.appointmentId, projectIds }
 	}
+	return {
+		appointmentId: scope.appointmentId,
+		projectIds: await projectIdsForDocument(tx, scope.appointmentId, scope.documentFileObjectId),
+	}
+}
+
+export async function runSigningTransaction<T>(
+	scope: SigningScope,
+	options: SigningLockOptions | undefined,
+	work: (tx: SigningTx) => Promise<T>
+): Promise<T> {
+	for (let attempt = 1; attempt <= SIGNING_LOCK_ATTEMPTS; attempt++) {
+		try {
+			return await db.transaction(async tx => {
+				await lockSigningScope(tx, scope, options)
+				return work(tx)
+			})
+		} catch (error) {
+			if (error instanceof SigningLinkChangedError && attempt < SIGNING_LOCK_ATTEMPTS) continue
+			throw error
+		}
+	}
+	throw new SigningLinkChangedError()
+}
+
+async function projectIdsForDocument(
+	tx: Pick<SigningTx, "select">,
+	appointmentId: string,
+	documentFileObjectId: string
+) {
+	const rows = await tx
+		.select({ id: quicksignProjects.id })
+		.from(quicksignProjects)
+		.where(
+			and(
+				eq(quicksignProjects.appointmentId, appointmentId),
+				eq(quicksignProjects.documentFileObjectId, documentFileObjectId)
+			)
+		)
+		.orderBy(asc(quicksignProjects.id))
+	return rows.map(row => row.id).sort()
+}
+
+async function lockAppointment(tx: SigningTx, appointmentId: string) {
 	const [row] = await tx
 		.select({ id: appointments.id })
 		.from(appointments)
-		.where(eq(appointments.id, scope.appointmentId))
+		.where(eq(appointments.id, appointmentId))
 		.for("update")
 		.limit(1)
-	if (!row) throw new ORPCError("NOT_FOUND", { message: "Signing document not found." })
+	return row ?? null
+}
+
+async function lockProject(tx: SigningTx, projectId: string) {
+	const [row] = await tx
+		.select({ id: quicksignProjects.id })
+		.from(quicksignProjects)
+		.where(eq(quicksignProjects.id, projectId))
+		.for("update")
+		.limit(1)
+	return row ?? null
+}
+
+function sameLink(left: CeremonyLink, right: CeremonyLink) {
+	return (
+		left.appointmentId === right.appointmentId &&
+		left.projectIds.length === right.projectIds.length &&
+		left.projectIds.every((id, index) => id === right.projectIds[index])
+	)
 }

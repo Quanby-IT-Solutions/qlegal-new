@@ -1,7 +1,7 @@
 import { Inject, Injectable, Optional } from "@nestjs/common"
 import type { Readable } from "node:stream"
 import { ORPCError } from "@orpc/server"
-import { and, eq, inArray, isNotNull, or, type SQL } from "drizzle-orm"
+import { and, asc, eq, inArray, isNotNull, or, type SQL } from "drizzle-orm"
 import { PDFDocument } from "pdf-lib"
 
 import {
@@ -41,7 +41,8 @@ import {
 } from "../quicksign/lib/ien-live-signing-gates"
 import { openValidEnpKeystore, unavailableEnpNotarizationHandoff } from "./qsign-signing.enp"
 import {
-	lockSigningScope,
+	readCeremonyLink,
+	runSigningTransaction,
 	waitSigningDeclineGap,
 	waitSigningReplaceGap,
 	waitSigningWriteGap,
@@ -137,15 +138,12 @@ export class QsignSigningService {
 			updatedAt: placedAt,
 		}))
 
-		await db.transaction(async tx => {
-			// Lock the scope parent before deleting field rows. At READ COMMITTED a
-			// DELETE does not see rows another transaction inserts after that DELETE
-			// started, so two overlapping replaces would both commit and the union
-			// would survive. The parent is the row ON DELETE CASCADE locks first
-			// (the project, or the appointment for a meeting document), so taking it
-			// here stays in that order. FEAT-005 must take this same lock before it
-			// writes signature_value or signed_at.
-			await lockSigningScope(tx, scope)
+		await runSigningTransaction(scope, undefined, async tx => {
+			// Lock the appointment, then every linked project, before deleting field
+			// rows. At READ COMMITTED a DELETE does not see rows another transaction
+			// inserts after that DELETE started, so two overlapping replaces would
+			// both commit and the union would survive. FEAT-005 takes this same lock
+			// before it writes signature_value or signed_at.
 			await this.assertCeremonyOpen(tx, scope)
 			const [signed] = await tx
 				.select({ id: signingDocumentFields.id })
@@ -214,8 +212,7 @@ export class QsignSigningService {
 		const party = await this.loadParty(userId, input.scope)
 		const signedAt = new Date()
 		let stored: Parameters<typeof toSigningField>[0] | undefined
-		await db.transaction(async tx => {
-			await lockSigningScope(tx, input.scope, options)
+		await runSigningTransaction(input.scope, options, async tx => {
 			await this.assertCeremonyOpen(tx, input.scope)
 			await this.assertScheduleOpen(tx, input.scope, userId)
 			const [field] = await tx
@@ -263,7 +260,7 @@ export class QsignSigningService {
 		options?: SigningLockOptions
 	) {
 		const party = await this.loadParty(userId, input.scope)
-		await this.assertStepUp(userId, sessionId, input.mfaCode)
+		await this.assertStepUp(userId, sessionId, input.scope, input.mfaCode, options)
 		const assentVersionId = input.assentVersionId?.trim()
 		if (!assentVersionId) {
 			throw new ORPCError("BAD_REQUEST", {
@@ -279,8 +276,7 @@ export class QsignSigningService {
 		const signedAt = new Date()
 		const secrets = secretValues(input.passphrase, input.p12Base64)
 		const handoff = this.enpHandoff ?? unavailableEnpNotarizationHandoff
-		await db.transaction(async tx => {
-			await lockSigningScope(tx, input.scope, options)
+		await runSigningTransaction(input.scope, options, async tx => {
 			await this.assertCeremonyOpen(tx, input.scope)
 			await this.assertScheduleOpen(tx, input.scope, userId)
 			if (party.caller.role === "notary") await this.assertNotaryLast(tx, party)
@@ -321,8 +317,10 @@ export class QsignSigningService {
 			}
 		})
 		if (party.caller.role !== "notary") {
-			const projectId = await this.projectIdFor(input.scope)
-			if (projectId) await this.nextTurn?.sendSequentialIenInvitesIfDue(projectId)
+			const projectIds = (await readCeremonyLink(db, input.scope)).projectIds
+			for (const projectId of projectIds) {
+				await this.nextTurn?.sendSequentialIenInvitesIfDue(projectId)
+			}
 		}
 		return { signedAt: signedAt.toISOString(), role: party.caller.role, assentVersionId }
 	}
@@ -331,23 +329,24 @@ export class QsignSigningService {
 		const party = await this.loadParty(userId, input.scope)
 		const now = new Date()
 		const reason = input.reason.trim()
-		let projectId: string | null = null
-		await db.transaction(async tx => {
-			await lockSigningScope(tx, input.scope)
+		let projectIds: string[] = []
+		await runSigningTransaction(input.scope, undefined, async tx => {
 			await this.assertCeremonyOpen(tx, input.scope)
-			if (input.scope.kind === "meeting") {
-				// Meeting requests only store pending | signed. The appointment
-				// status is the terminal declined state, including when no
-				// QuickSign project is linked.
+			const link = await readCeremonyLink(tx, input.scope)
+			projectIds = link.projectIds
+			// Meeting requests only store pending | signed. The appointment status
+			// is the terminal declined state. A linked QuickSign decline sets it
+			// under the appointment lock taken above. An unlinked project has no
+			// appointment id and does not update one.
+			if (link.appointmentId) {
 				await tx
 					.update(appointments)
 					.set({ status: "declined", declineReason: reason, updatedAt: now })
-					.where(eq(appointments.id, input.scope.appointmentId))
-				projectId = await this.projectIdFor(input.scope, tx)
-			} else {
-				projectId = input.scope.quicksignProjectId
+					.where(eq(appointments.id, link.appointmentId))
 			}
-			if (projectId) await this.cancelQuicksignProject(tx, projectId, reason, now)
+			for (const projectId of link.projectIds) {
+				await this.cancelQuicksignProject(tx, projectId, reason, now)
+			}
 			await tx.insert(signingAuditEvents).values(
 				auditRow(input.scope, userId, "declined", now, {
 					metadata: { reason, role: party.caller.role },
@@ -355,8 +354,8 @@ export class QsignSigningService {
 			)
 			await waitSigningDeclineGap()
 		})
-		if (projectId) {
-			await cancelIenReviewRequestsForProjects([projectId], { reason, now })
+		if (projectIds.length > 0) {
+			await cancelIenReviewRequestsForProjects(projectIds, { reason, now })
 		}
 		return { declined: true as const }
 	}
@@ -490,12 +489,22 @@ export class QsignSigningService {
 		return { ...document, caller }
 	}
 
-	private async assertStepUp(userId: string, sessionId: string | null, mfaCode?: string) {
+	private async assertStepUp(
+		userId: string,
+		sessionId: string | null,
+		scope: SigningScope,
+		mfaCode: string | undefined,
+		options?: SigningLockOptions
+	) {
 		if (!this.stepUp) return
 		if (!sessionId) throw stepUpRequiredError()
 		const status = await this.stepUp.getStatus({ userId, sessionId })
 		if (!status.enabled || status.mfaVerified) return
 		if (!mfaCode) throw stepUpRequiredError()
+		// A closed ceremony returns 409 before verifyOtp, so a valid code is not consumed.
+		await runSigningTransaction(scope, options, async tx => {
+			await this.assertCeremonyOpen(tx, scope)
+		})
 		try {
 			await this.stepUp.verifyOtp({ userId, sessionId, otp: mfaCode })
 		} catch (error) {
@@ -504,28 +513,31 @@ export class QsignSigningService {
 	}
 
 	/**
-	 * After the parent-row lock. A declined QuickSign project is `cancelled`.
-	 * A declined meeting is an appointment `declined` or `cancelled`. Either
-	 * state refuses every later ceremony write.
+	 * After the parent-row locks. A declined QuickSign project is `cancelled`
+	 * (the project status has no `declined` value). A declined meeting is an
+	 * appointment `declined` or `cancelled`, or any linked project `cancelled`.
 	 */
 	private async assertCeremonyOpen(tx: SigningTx, scope: SigningScope) {
-		if (scope.kind === "quicksign") {
-			const [project] = await tx
-				.select({ status: quicksignProjects.status })
-				.from(quicksignProjects)
-				.where(eq(quicksignProjects.id, scope.quicksignProjectId))
+		const link = await readCeremonyLink(tx, scope)
+		if (link.appointmentId) {
+			const [appointment] = await tx
+				.select({ status: appointments.status })
+				.from(appointments)
+				.where(eq(appointments.id, link.appointmentId))
 				.limit(1)
-			if (project?.status === "cancelled") {
+			if (appointment?.status === "declined" || appointment?.status === "cancelled") {
 				throw new ORPCError("CONFLICT", { message: DECLINED_CONFLICT_MESSAGE })
 			}
-			return
 		}
-		const [appointment] = await tx
-			.select({ status: appointments.status })
-			.from(appointments)
-			.where(eq(appointments.id, scope.appointmentId))
-			.limit(1)
-		if (appointment?.status === "declined" || appointment?.status === "cancelled") {
+		const projectIds =
+			scope.kind === "quicksign" ? [scope.quicksignProjectId, ...link.projectIds] : link.projectIds
+		if (projectIds.length === 0) return
+		const projects = await tx
+			.select({ id: quicksignProjects.id, status: quicksignProjects.status })
+			.from(quicksignProjects)
+			.where(inArray(quicksignProjects.id, [...new Set(projectIds)]))
+			.orderBy(asc(quicksignProjects.id))
+		if (projects.some(project => closedProjectStatus(project.status))) {
 			throw new ORPCError("CONFLICT", { message: DECLINED_CONFLICT_MESSAGE })
 		}
 	}
@@ -612,17 +624,18 @@ export class QsignSigningService {
 	}
 
 	private async assertNotaryLast(tx: SigningTx, party: PartyDocument) {
-		const projectId = await this.projectIdFor(party.scope, tx)
-		const signerRows = projectId
-			? await tx
-					.select({
-						role: quicksignSigners.role,
-						email: quicksignSigners.email,
-						signedAt: quicksignSigners.signedAt,
-					})
-					.from(quicksignSigners)
-					.where(eq(quicksignSigners.projectId, projectId))
-			: []
+		const projectIds = (await readCeremonyLink(tx, party.scope)).projectIds
+		const signerRows =
+			projectIds.length > 0
+				? await tx
+						.select({
+							role: quicksignSigners.role,
+							email: quicksignSigners.email,
+							signedAt: quicksignSigners.signedAt,
+						})
+						.from(quicksignSigners)
+						.where(inArray(quicksignSigners.projectId, projectIds))
+				: []
 		const [enp] = await tx
 			.select({ email: users.email })
 			.from(users)
@@ -744,21 +757,6 @@ export class QsignSigningService {
 			)
 	}
 
-	private async projectIdFor(scope: SigningScope, tx: SigningTx | typeof db = db) {
-		if (scope.kind === "quicksign") return scope.quicksignProjectId
-		const [row] = await tx
-			.select({ id: quicksignProjects.id })
-			.from(quicksignProjects)
-			.where(
-				and(
-					eq(quicksignProjects.appointmentId, scope.appointmentId),
-					eq(quicksignProjects.documentFileObjectId, scope.documentFileObjectId)
-				)
-			)
-			.limit(1)
-		return row?.id ?? null
-	}
-
 	private async readPageSizes(fileObjectId: string) {
 		let opened: { stream: Readable }
 		try {
@@ -779,6 +777,10 @@ export class QsignSigningService {
 			throw new ORPCError("BAD_REQUEST", { message: "The document could not be read as a PDF." })
 		}
 	}
+}
+
+function closedProjectStatus(status: string | null | undefined) {
+	return status === "cancelled" || status === "declined"
 }
 
 function scopeFilter(scope: SigningScope): SQL {
