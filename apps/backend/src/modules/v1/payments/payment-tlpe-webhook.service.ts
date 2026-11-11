@@ -16,6 +16,7 @@ import { tlpeAuthorizationHeader } from "@/services/tlpe/tlpe.client"
 import { TlpeService } from "@/services/tlpe/tlpe.service"
 import { db } from "@/common/database/database.client"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "@/modules/v1/appointments/lib/confirm-booking-quote-payment"
+import { settleClientReschedulePayment } from "@/modules/v1/appointments/lib/settle-client-reschedule"
 import { tryFinalizeDocumentReviewAfterQuotePayment } from "@/modules/v1/document-review-requests/lib/finalize-document-review-quote-payment"
 import { GoogleCalendarService } from "@/modules/v1/google-calendar/google-calendar.service"
 import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
@@ -217,6 +218,11 @@ export class PaymentTlpeWebhookService {
 				paymentIntentId: intent.id,
 				status: "succeeded" as const,
 			})
+			return
+		}
+
+		if (intent.purpose === "reschedule_fee") {
+			await settleClientReschedulePayment(this.tokens, intent)
 			return
 		}
 

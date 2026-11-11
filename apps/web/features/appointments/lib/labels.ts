@@ -12,6 +12,28 @@ export const STATUS_LABELS: Record<AppointmentStatus, string> = {
 	cancelled: "Cancelled",
 }
 
+/** Confirmed after a reschedule, waiting for the new start window to open. */
+export function isAppointmentRescheduledWaiting(
+	appointment: Pick<Appointment, "status" | "rescheduledAt" | "canStart">
+): boolean {
+	return (
+		appointment.status === "confirmed" &&
+		appointment.rescheduledAt != null &&
+		appointment.canStart === false
+	)
+}
+
+export function appointmentStatusDisplayLabel(
+	appointment: Pick<Appointment, "status" | "rescheduledAt" | "canStart">
+): string {
+	if (isAppointmentRescheduledWaiting(appointment)) return "Rescheduled"
+	return STATUS_LABELS[appointment.status]
+}
+
+/** Amber chip classes when the appointment is waiting on a new reschedule slot. */
+export const RESCHEDULED_STATUS_BADGE_CLASSNAME =
+	"border-transparent bg-orange-100 text-orange-950 dark:bg-orange-500/20 dark:text-orange-100"
+
 export const NOTARIZATION_TYPE_LABELS: Record<Appointment["notarizationType"], string> = {
 	acknowledgment: "Acknowledgment",
 	jurat: "Jurat",

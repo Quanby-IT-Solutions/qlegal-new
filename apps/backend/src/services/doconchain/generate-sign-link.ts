@@ -1,26 +1,16 @@
 import { type DoconchainAdapterService } from "./doconchain-adapter.service"
 import {
+	isDoconchainPlotWorkspaceLink,
+	isDoconchainVaultViewLink,
+} from "./doconchain-link-guards"
+import {
 	DOCONCHAIN_DOCUMENT_DECLINED_MESSAGE,
 	isDoconchainEnvelopeDeclined,
 	isDoconchainProjectDeclined,
 	isDoconchainProjectStillDraft,
 } from "./doconchain-project-details"
 
-/**
- * Plot workspace URLs (`user_type=ENTERPRISE_API` + `rm=true`) must never be
- * opened as a principal/witness signing link.
- */
-export function isDoconchainPlotWorkspaceLink(link: string): boolean {
-	try {
-		const url = new URL(link.trim())
-		return (
-			url.searchParams.get("user_type") === "ENTERPRISE_API" &&
-			url.searchParams.get("rm") === "true"
-		)
-	} catch {
-		return false
-	}
-}
+export { isDoconchainPlotWorkspaceLink, isDoconchainVaultViewLink }
 
 /**
  * Guest signing URLs need `api=true` so DocOnChain opens the signer workspace
@@ -204,6 +194,11 @@ export async function generateDoconchainSignLink(
 	if (isDoconchainPlotWorkspaceLink(link)) {
 		throw new Error(
 			"DocOnChain returned a plot workspace URL instead of a signer link. Confirm plotting with Send, then try Sign Document again."
+		)
+	}
+	if (isDoconchainVaultViewLink(link)) {
+		throw new Error(
+			"DocOnChain returned a vault/view URL instead of a signing pad. Close the password unlock screen and click Sign as notary again — unlocking the PDF is not the notary seal."
 		)
 	}
 	return normalizeDoconchainSignLink(link)

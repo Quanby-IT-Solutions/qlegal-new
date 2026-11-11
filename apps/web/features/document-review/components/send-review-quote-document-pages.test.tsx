@@ -158,7 +158,7 @@ function confirmVisibleDocument() {
 	)
 	fireEvent.click(
 		screen.getByRole("checkbox", {
-			name: "I Confirm that I have corrected the Client Signing Status",
+			name: "I confirm that I have corrected and updated the Client Signing Status.",
 		})
 	)
 	fireEvent.change(screen.getByLabelText("Amount paid (PHP)"), { target: { value: "30" } })
@@ -398,29 +398,28 @@ describe("Send review quote document pages", () => {
 		).toBeChecked()
 		expect(
 			screen.getByRole("checkbox", {
-				name: "I Confirm that I have corrected the Client Signing Status",
+				name: "I confirm that I have corrected and updated the Client Signing Status.",
 			})
 		).toBeChecked()
 	})
 
-	it("asks before overwriting differing quote details on other documents", async () => {
-		const user = userEvent.setup()
+	it("asks before overwriting differing quote details on other documents", () => {
 		openQuote([reviewFile("file_1", "First.pdf"), reviewFile("file_2", "Second.pdf")])
 
 		confirmVisibleDocument()
 		fireEvent.change(feeInput(), { target: { value: "640" } })
-		await user.click(screen.getByRole("button", { name: "Show next document" }))
+		fireEvent.click(screen.getByRole("button", { name: "Show next document" }))
 		confirmVisibleDocument()
 		fireEvent.change(feeInput(), { target: { value: "275" } })
-		await user.click(screen.getByRole("button", { name: "Show previous document" }))
+		fireEvent.click(screen.getByRole("button", { name: "Show previous document" }))
 
-		await user.click(screen.getByRole("checkbox", { name: "Autofill all documents" }))
+		fireEvent.click(screen.getByRole("checkbox", { name: "Autofill all documents" }))
 		expect(screen.getByRole("heading", { name: "Overwrite document details?" })).toBeInTheDocument()
 		expect(screen.getByText(/Fee:/)).toBeInTheDocument()
 
-		await user.click(screen.getByRole("button", { name: "Autofill and overwrite" }))
+		fireEvent.click(screen.getByRole("button", { name: "Autofill and overwrite" }))
 		expect(screen.getByRole("checkbox", { name: "Autofill all documents" })).toBeChecked()
-		await user.click(screen.getByRole("button", { name: "Show next document" }))
+		fireEvent.click(screen.getByRole("button", { name: "Show next document" }))
 		expect(feeInput()).toHaveValue(640)
 	})
 })

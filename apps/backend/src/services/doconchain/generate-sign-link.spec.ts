@@ -6,6 +6,7 @@ import {
 	DOCONCHAIN_SIGN_LINK_NOT_READY_MESSAGE,
 	generateDoconchainSignLink,
 	isDoconchainSignLinkNotYetAvailableError,
+	isDoconchainVaultViewLink,
 	normalizeDoconchainSignLink,
 } from "./generate-sign-link"
 
@@ -19,6 +20,21 @@ jest.mock("@/config/env.config", () => ({
 	},
 	doconchainOrgEmailFallback: () => "org@example.com",
 }))
+
+describe("isDoconchainVaultViewLink", () => {
+	it("detects vault/ORIGINAL password-unlock URLs", () => {
+		expect(
+			isDoconchainVaultViewLink(
+				"https://app.doconchain.com/vault/all?tab=ORIGINAL&uuid=edc0a0ce-a4c0-4470-b375-0b404c675bd6&projectUuid=cq7AmKlQsWyGdv2&guestToken=ZNREW4TDVY"
+			)
+		).toBe(true)
+		expect(
+			isDoconchainVaultViewLink(
+				"https://stg-app.doconchain.com/SKh8em693rz7Y3I?token=abc&page=1&api=true&signer_role=Signer"
+			)
+		).toBe(false)
+	})
+})
 
 describe("normalizeDoconchainSignLink", () => {
 	it("adds api=true and page without plot ENTERPRISE_API params", () => {
@@ -135,6 +151,24 @@ describe("generateDoconchainSignLink", () => {
 				projectOwnerEmail: ownerEmail,
 			})
 		).rejects.toThrow(/plot workspace URL instead of a signer link/i)
+	})
+
+	it("rejects a vault/ORIGINAL view URL from getSignLink", async () => {
+		const dc = readyDc({
+			getSignLink: jest
+				.fn()
+				.mockResolvedValue(
+					"https://app.doconchain.com/vault/all?tab=ORIGINAL&uuid=edc0a0ce-a4c0-4470-b375-0b404c675bd6&projectUuid=cq7AmKlQsWyGdv2&guestToken=ZNREW4TDVY"
+				),
+		})
+
+		await expect(
+			generateDoconchainSignLink(dc as never, {
+				projectUuid,
+				signerEmail,
+				projectOwnerEmail: ownerEmail,
+			})
+		).rejects.toThrow(/vault\/view URL instead of a signing pad/i)
 	})
 
 	it("does not mint the organization email after a sign-link 401", async () => {

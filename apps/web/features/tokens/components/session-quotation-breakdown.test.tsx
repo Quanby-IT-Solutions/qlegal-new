@@ -156,7 +156,7 @@ describe("SessionQuotationBreakdown", () => {
 		expect(screen.queryByText("Signer wallet")).not.toBeInTheDocument()
 	})
 
-	it("highlights the ENP available balance above the peso quotation", () => {
+	it("does not show the ENP balance banner on the quote breakdown", () => {
 		render(
 			<SessionQuotationBreakdown
 				qreditLines={[{ label: "ENP × 1 Qredit", tokens: 1 }]}
@@ -167,8 +167,7 @@ describe("SessionQuotationBreakdown", () => {
 			/>
 		)
 
-		expect(screen.getByRole("status", { name: /Your balance: 99,872 Qredits/i })).toBeVisible()
-		expect(screen.getByText("Your balance")).toBeVisible()
-		expect(screen.getByText("99,872 Qredits")).toBeVisible()
+		expect(screen.queryByRole("status", { name: /Your balance/i })).not.toBeInTheDocument()
+		expect(screen.queryByText("Your balance")).not.toBeInTheDocument()
 	})
 })

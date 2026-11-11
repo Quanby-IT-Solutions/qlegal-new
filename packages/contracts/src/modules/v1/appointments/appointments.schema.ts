@@ -259,6 +259,11 @@ export const AppointmentSchema = z.object({
 	/** Per-signer role + schedule; empty when not yet quoted with schedules. */
 	sessionSignerSlots: SessionSignerSlotsSchema.optional().default([]),
 	/**
+	 * Parallel to sessionSignerSlots: true when that signer has already signed
+	 * (schedule is locked for reschedule). Empty when no signature rows exist.
+	 */
+	sessionSignerSlotSigned: z.array(z.boolean()).optional().default([]),
+	/**
 	 * How non-ENP signers join LiveKit. `queued_1to1` admits them one at a time
 	 * on remote and hybrid video sessions. Default keeps a shared room.
 	 */
@@ -884,6 +889,20 @@ export const RescheduleRenSignerSlotsSchema = AppointmentIdSchema.extend({
 /** ENP moves a consultation meeting to a new start time (single shared schedule). */
 export const RescheduleConsultationSchema = AppointmentIdSchema.extend({
 	scheduledAt: z.string().datetime({ offset: true }),
+})
+
+/** Client picks a new schedule. After payment, checkout of PHP 50 confirms it. */
+export const ClientRescheduleSchema = AppointmentIdSchema.extend({
+	scheduledAt: z.string().datetime({ offset: true }),
+})
+
+export const ClientRescheduleResultSchema = z.object({
+	applied: z.boolean(),
+	paymentRequired: z.boolean(),
+	amountPhp: z.number().int(),
+	paymentIntentId: z.string().nullable(),
+	checkoutUrl: z.string().nullable(),
+	message: z.string(),
 })
 
 export const FEE_REMARKS_REQUIRED_MESSAGE = "Enter remarks when the fee is ₱0."
@@ -1546,6 +1565,8 @@ export type UpdateAppointmentStatus = z.infer<typeof UpdateAppointmentStatusSche
 export type RescheduleIenSignerSlots = z.infer<typeof RescheduleIenSignerSlotsSchema>
 export type RescheduleRenSignerSlots = z.infer<typeof RescheduleRenSignerSlotsSchema>
 export type RescheduleConsultation = z.infer<typeof RescheduleConsultationSchema>
+export type ClientReschedule = z.infer<typeof ClientRescheduleSchema>
+export type ClientRescheduleResult = z.infer<typeof ClientRescheduleResultSchema>
 export type BookingQuoteLineItem = z.infer<typeof BookingQuoteLineItemSchema>
 export type SendBookingQuote = z.infer<typeof SendBookingQuoteSchema>
 export type DeclineBookingQuote = z.infer<typeof DeclineBookingQuoteSchema>

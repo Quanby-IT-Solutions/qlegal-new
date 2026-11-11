@@ -16,7 +16,7 @@ export const QUOTE_SIGNING_MODE_LABELS: Record<SigningMode, string> = {
 export const CLIENT_SIGNING_STATUS_HEADING = "Client signing status"
 
 export const CLIENT_SIGNING_STATUS_CONFIRM_LABEL =
-	"I Confirm that I have corrected the Client Signing Status"
+	"I confirm that I have corrected and updated the Client Signing Status."
 
 const OPTIONS: { value: SigningMode; label: string; description: string }[] = [
 	{

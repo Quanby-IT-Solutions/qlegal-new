@@ -324,6 +324,8 @@ export const AdminSubOrgUpdateSchema = z.object({
 	primaryColor: HexColorSchema.nullable().optional(),
 	accentColor: HexColorSchema.nullable().optional(),
 	logoFileObjectId: z.string().min(1).nullable().optional(),
+	dashboardHeadline: z.string().trim().max(120).nullable().optional(),
+	dashboardTagline: z.string().trim().max(240).nullable().optional(),
 })
 
 export const AdminDoconchainParentOrgSchema = z.object({
@@ -1082,6 +1084,7 @@ export const AdminTokenTransactionEntryTypeEnum = z.enum([
 	"storage_upgrade",
 	"ren_reschedule",
 	"enp_full_cancellation",
+	"enp_reschedule",
 	"voucher_redeem",
 	"billeroo_sync",
 	"postpaid_settlement",
@@ -1110,6 +1113,7 @@ export const AdminTokenTransactionFilterEnum = z.enum([
 	"storage_upgrade",
 	"ren_reschedule",
 	"enp_full_cancellation",
+	"enp_reschedule",
 	"voucher_redeem",
 	"billeroo_sync",
 	"postpaid_settlement",

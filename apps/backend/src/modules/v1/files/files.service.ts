@@ -890,6 +890,27 @@ export class FilesService {
 		return { ...opened, contentType }
 	}
 
+	/** Public read for firm logos on invite/join pages (no session required). */
+	async openOrgLogoStream(fileId: string) {
+		const [row] = await db
+			.select()
+			.from(fileObjects)
+			.where(
+				and(
+					eq(fileObjects.id, fileId),
+					eq(fileObjects.purpose, "org_logo"),
+					isNull(fileObjects.deletedAt)
+				)
+			)
+			.limit(1)
+		if (!row) {
+			throw new NotFoundException()
+		}
+		const opened = await this.storage.openReadStream(row.bucket as QlegalFileBucket, row.s3Key)
+		const contentType = row.mime?.trim() || opened.contentType
+		return { ...opened, contentType }
+	}
+
 	private async replaceUserProfilePhoto(userId: string, nextImage: string | null): Promise<void> {
 		const [current] = await db
 			.select({ image: users.image })

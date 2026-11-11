@@ -616,6 +616,12 @@ export const SetMeetingDocumentSignersInputSchema = z.object({
 		.min(1),
 })
 
+/** ENP/secretary: recreate the DocOnChain draft after a recipient decline (same appointment + signers). */
+export const RestartMeetingDocumentSigningInputSchema = z.object({
+	meetingId: z.string().min(1),
+	documentId: z.string().min(1),
+})
+
 export const ListMeetingDocumentSignerAssignmentsInputSchema = z.object({
 	meetingId: z.coerce.string(),
 	documentId: z.string().min(1),

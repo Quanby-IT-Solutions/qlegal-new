@@ -516,4 +516,62 @@ describe("FilesService", () => {
 			expect(mockAssert).toHaveBeenCalledWith("client", "firm-enp", undefined)
 		})
 	})
+
+	describe("openOrgLogoStream", () => {
+		const storage = {
+			putObject: jest.fn(),
+			openReadStream: jest.fn().mockResolvedValue({
+				stream: Readable.from(["logo"]),
+				contentType: "image/png",
+				contentLength: 4,
+			}),
+			deleteObject: jest.fn(),
+			getSignedDownloadUrl: jest.fn(),
+		} as unknown as FileStorageAdapter
+
+		beforeEach(() => {
+			jest.clearAllMocks()
+			mockDb.select.mockReset()
+		})
+
+		it("streams org_logo files", async () => {
+			const files = new FilesService(storage, {} as never, {} as never)
+			mockDb.select.mockReturnValue({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockReturnValue({
+						limit: jest.fn().mockResolvedValue([
+							{
+								id: "11111111-1111-1111-1111-111111111111",
+								purpose: "org_logo",
+								deletedAt: null,
+								bucket: "qlegal-documents",
+								s3Key: "logos/a.png",
+								mime: "image/png",
+							},
+						]),
+					}),
+				}),
+			})
+
+			const result = await files.openOrgLogoStream("11111111-1111-1111-1111-111111111111")
+			expect(result.contentType).toBe("image/png")
+			expect(storage.openReadStream).toHaveBeenCalledWith("qlegal-documents", "logos/a.png")
+		})
+
+		it("rejects non-org_logo files", async () => {
+			const files = new FilesService(storage, {} as never, {} as never)
+			mockDb.select.mockReturnValue({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockReturnValue({
+						limit: jest.fn().mockResolvedValue([]),
+					}),
+				}),
+			})
+
+			await expect(
+				files.openOrgLogoStream("11111111-1111-1111-1111-111111111111")
+			).rejects.toBeInstanceOf((await import("@nestjs/common")).NotFoundException)
+			expect(storage.openReadStream).not.toHaveBeenCalled()
+		})
+	})
 })

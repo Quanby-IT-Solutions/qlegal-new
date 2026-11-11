@@ -608,6 +608,29 @@ export function useRescheduleRenSignerSlotsMutation() {
 	})
 }
 
+export function useClientRescheduleMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { id: string; scheduledAt: string }) =>
+			(orpcClient as any).appointment.clientReschedule(input) as Promise<{
+				applied: boolean
+				paymentRequired: boolean
+				amountPhp: number
+				paymentIntentId: string | null
+				checkoutUrl: string | null
+				message: string
+			}>,
+		onSuccess: async (_data, variables) => {
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: api.appointment.key() }),
+				queryClient.invalidateQueries({
+					queryKey: api.appointment.get.queryKey({ input: { id: variables.id } }),
+				}),
+			])
+		},
+	})
+}
+
 export function useRescheduleConsultationMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({

@@ -34,7 +34,7 @@ const FIELD_LABELS: Record<QuoteLineAutofillField, string> = {
 	feePhp: "Fee",
 	feeRemarks: "Fee remarks",
 	signingMode: "Client signing status",
-	sessionSignerSlots: "Signer roles & schedules",
+	sessionSignerSlots: "Assign Signer Roles and Select Schedule",
 	edstCount: "eDST count",
 	edstAmountPhp: "eDST amount",
 	edstAtcCode: "eDST ATC",

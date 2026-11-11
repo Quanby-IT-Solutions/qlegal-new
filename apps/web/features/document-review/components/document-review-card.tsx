@@ -1026,18 +1026,22 @@ export function DocumentReviewCard({
 							iconClassName="text-green-600 dark:text-green-400"
 						>
 							<p className="font-medium text-green-700 dark:text-green-400">
-								Notarization complete
+								{isConsultation ? "Consultation complete" : "Notarization complete"}
 							</p>
 							<p className="text-muted-foreground mt-0.5">
-								{r.approvedPath === "meeting"
+								{isConsultation
 									? isEnp
-										? "This remote notarization session is finished. Notarized documents are available in Signed."
-										: "Your remote notarization is finished. Your notarized documents have been sent to your email."
-									: isEnp
-										? "All documents in this request have been notarized and recorded."
-										: "Your in-person notarization is finished. Your notarized documents have been sent to your email."}
+										? "This consultation session is finished."
+										: "Your consultation is finished."
+									: r.approvedPath === "meeting"
+										? isEnp
+											? "This remote notarization session is finished. Notarized documents are available in Signed."
+											: "Your remote notarization is finished. Your notarized documents have been sent to your email."
+										: isEnp
+											? "All documents in this request have been notarized and recorded."
+											: "Your in-person notarization is finished. Your notarized documents have been sent to your email."}
 							</p>
-							{r.quicksignQueue && r.quicksignQueue.totalDocuments > 1 ? (
+							{!isConsultation && r.quicksignQueue && r.quicksignQueue.totalDocuments > 1 ? (
 								<p className="text-muted-foreground mt-1.5 text-xs">
 									{r.quicksignQueue.totalDocuments} documents notarized.
 								</p>

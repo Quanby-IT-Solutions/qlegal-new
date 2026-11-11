@@ -62,9 +62,11 @@ import { SessionQreditsConsumedCard } from "@/features/tokens/components/session
 import { canEnpRescheduleRenAppointment } from "../lib/can-enp-reschedule-ren"
 import { formatAppointmentTitleDisplay } from "../lib/format-appointment-title"
 import {
+	appointmentStatusDisplayLabel,
+	isAppointmentRescheduledWaiting,
 	NOTARIZATION_TYPE_LABELS,
+	RESCHEDULED_STATUS_BADGE_CLASSNAME,
 	sessionModeDisplayLabel,
-	STATUS_LABELS,
 	type AppointmentStatus,
 } from "../lib/labels"
 import {
@@ -83,6 +85,7 @@ import { AppointmentRefundStatusNotice } from "./appointment-refund-status-notic
 import { AppointmentStatusSummary } from "./appointment-status-summary"
 import { BookingQuoteReviewDialog } from "./booking-quote-review-dialog"
 import { ClientCancelAppointmentButton } from "./client-cancel-appointment-button"
+import { ClientRescheduleDialog } from "./client-reschedule-dialog"
 import { ConsultationRescheduleDialog } from "./consultation-reschedule-dialog"
 import { EnpCancelAppointmentButton } from "./enp-cancel-appointment-button"
 import { ExternalPaidQuoteStatement } from "./external-paid-quote-statement"
@@ -157,6 +160,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
 	const [quoteReviewOpen, setQuoteReviewOpen] = React.useState(false)
 	const [rescheduleOpen, setRescheduleOpen] = React.useState(false)
+	const [clientRescheduleOpen, setClientRescheduleOpen] = React.useState(false)
 	// SE-6: the client's "Open QChat" banner action opens the chat with their ENP.
 	const [clientChatOpen, setClientChatOpen] = React.useState(false)
 
@@ -319,6 +323,14 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 					{CONFIRM_NOTARIAL_BOOK_ACTION}
 				</Link>
 			) : null}
+			{isClientForAppointment &&
+			appointment.status !== "ended" &&
+			appointment.status !== "cancelled" &&
+			appointment.status !== "declined" ? (
+				<Button type="button" variant="outline" onClick={() => setClientRescheduleOpen(true)}>
+					Reschedule
+				</Button>
+			) : null}
 			{isClientForAppointment ? <ClientCancelAppointmentButton appointment={appointment} /> : null}
 			{isEnpForAppointment ? (
 				<EnpCancelAppointmentButton
@@ -420,6 +432,13 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 				onOpenChange={setQuoteReviewOpen}
 				onResponded={() => setQuoteReviewOpen(false)}
 			/>
+			{isClientForAppointment ? (
+				<ClientRescheduleDialog
+					open={clientRescheduleOpen}
+					onOpenChange={setClientRescheduleOpen}
+					appointment={appointment}
+				/>
+			) : null}
 			{isConsultation ? (
 				<ConsultationRescheduleDialog
 					open={rescheduleOpen}
@@ -453,8 +472,19 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 						<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
 							<div className="flex flex-wrap items-center gap-2">
 								{isConsultation ? <Badge variant="outline">Consultation</Badge> : null}
-								<Badge variant={STATUS_VARIANT[appointment.status]}>
-									{STATUS_LABELS[appointment.status]}
+								<Badge
+									variant={
+										isAppointmentRescheduledWaiting(appointment)
+											? "outline"
+											: STATUS_VARIANT[appointment.status]
+									}
+									className={
+										isAppointmentRescheduledWaiting(appointment)
+											? RESCHEDULED_STATUS_BADGE_CLASSNAME
+											: undefined
+									}
+								>
+									{appointmentStatusDisplayLabel(appointment)}
 								</Badge>
 								{appointment.status === "confirmed" ? (
 									<AppointmentQuotePaymentHoldNotice
@@ -473,6 +503,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 						<NextStepBanner
 							step={enpAppointmentNextStep(appointment.status, {
 								detailsReviewBlocked: detailsBlockStartHybrid || edstBlocksStartRen,
+								appointmentPurpose: appointment.appointmentPurpose,
 							})}
 						/>
 					) : isClientForAppointment ? (

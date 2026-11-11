@@ -3,8 +3,15 @@
 import * as React from "react"
 import type { Route } from "next"
 import { useRouter } from "next/navigation"
-import { Edit02Icon, Loading03Icon, MapsIcon, UserMultiple02Icon } from "@hugeicons/core-free-icons"
+import {
+	Edit02Icon,
+	Loading03Icon,
+	MapsIcon,
+	RefreshIcon,
+	UserMultiple02Icon,
+} from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { toast } from "sonner"
 
 import type {
 	IenAttestationRole,
@@ -21,6 +28,7 @@ import { cn } from "@/core/lib/utils"
 import {
 	useListMeetingDocumentSignerAssignmentsQuery,
 	useListMeetingDocumentSignersQuery,
+	useRestartMeetingDocumentSigningMutation,
 	useSetMeetingDocumentSignersMutation,
 } from "../../../api/meeting.hooks"
 import { AssignedSignerList } from "./assigned-signer-list"
@@ -129,6 +137,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 		pollWhileSigning: false,
 	})
 	const setSigners = useSetMeetingDocumentSignersMutation(meetingId, documentId)
+	const restartSigning = useRestartMeetingDocumentSigningMutation(meetingId, documentId)
 
 	const assignments = assignmentsQ.data as ListMeetingDocumentSignerAssignmentsResult | undefined
 	const signersResult = signersQ.data as ListMeetingDocumentSignersResult | undefined
@@ -216,12 +225,24 @@ export const DocumentActions = React.memo(function DocumentActions({
 				!allSignersDone)
 
 	const showPlotFields =
+		!declined &&
 		canManageSigning &&
 		hasDoconchainProject &&
 		(presignedEnpDoconchain || signerUserIds.length > 0) &&
 		!plotCompleted &&
 		!allSignersDone &&
 		Boolean(onPlotClick)
+
+	const showRestartSigning = declined && canManageSigning && hasDoconchainProject
+
+	const handleRestartSigning = React.useCallback(async () => {
+		try {
+			await restartSigning.mutateAsync()
+			toast.success("Signing project restarted. Plot signature fields again to send new links.")
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e, "Could not restart signing."))
+		}
+	}, [restartSigning])
 
 	const handleSignersChange = React.useCallback(
 		async (
@@ -265,7 +286,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 
 	const statusMessage = React.useMemo(() => {
 		if (declined) {
-			return "A recipient declined this document in Blockchain. It is not signed. Recreate the signing project to continue."
+			return "A recipient declined this document in Blockchain. It is not signed. Restart signing to create a new project, then plot fields again — new signing links are sent after plotting."
 		}
 		if (allSignersDone || signersStatusLoading) return null
 		if (presignedEnpDoconchain && !canManageSigning && !allSignersDone) {
@@ -369,6 +390,28 @@ export const DocumentActions = React.memo(function DocumentActions({
 
 			{statusMessage ? (
 				<p className={cn("text-xs leading-relaxed font-medium", statusTone)}>{statusMessage}</p>
+			) : null}
+
+			{showRestartSigning ? (
+				<Button
+					type="button"
+					variant="default"
+					size="sm"
+					className="h-9 w-full text-xs"
+					disabled={restartSigning.isPending}
+					onClick={() => void handleRestartSigning()}
+				>
+					{restartSigning.isPending ? (
+						<HugeiconsIcon
+							icon={Loading03Icon}
+							className={cn("mr-1.5 size-3.5 animate-spin")}
+							strokeWidth={2}
+						/>
+					) : (
+						<HugeiconsIcon icon={RefreshIcon} className="mr-1.5 size-3.5" strokeWidth={2} />
+					)}
+					{restartSigning.isPending ? "Restarting…" : "Restart signing"}
+				</Button>
 			) : null}
 
 			{showPlotFields ? (

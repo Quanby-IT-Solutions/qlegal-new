@@ -8,7 +8,7 @@ import { Calendar03Icon, ExternalLink } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import MuxPlayer from "@mux/mux-player-react"
 
-import { brand } from "@/core/brand/brand"
+import { brand, isNotarioPh } from "@/core/brand/brand"
 import { buttonVariants } from "@/core/components/ui/button"
 import {
 	Carousel,
@@ -68,7 +68,9 @@ const trainingSlides = [
 ] as const
 
 export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
-	const [activeTab, setActiveTab] = useState<string | null>("video")
+	const [activeTab, setActiveTab] = useState<string | null>(
+		isNotarioPh ? "notarization-guide" : "video"
+	)
 	const [eventsApi, setEventsApi] = useState<CarouselApi>()
 	const [selectedEventIndex, setSelectedEventIndex] = useState(0)
 	const selectedEvent = notarioEvents[selectedEventIndex] ?? notarioEvents[0]
@@ -123,15 +125,24 @@ export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 			<span id="notarioph-events" aria-hidden className="absolute top-0 scroll-mt-24" />
 			<div className="from-primary/8 via-background pointer-events-none absolute inset-0 bg-linear-to-br to-pink-500/8" />
 			<Tabs value={activeTab} onValueChange={setActiveTab} className="relative gap-8">
-				<div className="mx-auto w-[calc(100%-2rem)] max-w-2xl overflow-x-auto rounded-full p-1">
+				<div className="mx-auto w-[calc(100%-2rem)] max-w-3xl overflow-x-auto rounded-full p-1">
 					<TabsList
 						aria-label={`Explore ${brand.shortName}`}
-						className="bg-background/80 h-12 w-full min-w-[32rem] rounded-full border p-1"
+						className={cn(
+							"bg-background/80 h-12 w-full rounded-full border p-1",
+							isNotarioPh ? "min-w-[38rem]" : "min-w-[32rem]"
+						)}
 					>
-						{["Video", "Announcement", "Events", "Training"].map(label => (
+						{[
+							...(isNotarioPh ? ["Notarization Guide"] : []),
+							"Video",
+							"Announcement",
+							"Events",
+							"Training",
+						].map(label => (
 							<TabsTrigger
 								key={label}
-								value={label.toLowerCase()}
+								value={label.toLowerCase().replaceAll(" ", "-")}
 								className="data-active:bg-primary min-h-10 rounded-full px-3 py-2 text-xs font-semibold transition-colors duration-300 ease-out data-active:text-white motion-reduce:transition-none sm:px-4 sm:text-sm"
 							>
 								{label}
@@ -139,6 +150,56 @@ export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 						))}
 					</TabsList>
 				</div>
+				{isNotarioPh ? (
+					<TabsContent
+						value="notarization-guide"
+						className="animate-in fade-in slide-in-from-bottom-2 mx-auto grid max-w-7xl items-center gap-10 px-4 text-base duration-300 ease-out motion-reduce:animate-none sm:px-6 lg:grid-cols-[0.9fr_1.1fr] lg:gap-16 lg:px-8"
+					>
+						<div>
+							<p className="text-primary border-primary/20 bg-primary/10 mb-4 inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold tracking-wide uppercase">
+								<HugeiconsIcon
+									icon={Calendar03Icon}
+									className="size-4"
+									strokeWidth={2}
+									aria-hidden
+								/>
+								5-minute platform walkthrough
+							</p>
+							<h2 className="text-3xl font-bold tracking-tight text-[var(--brand-navy)] sm:text-4xl dark:text-white">
+								Notarization &amp; Verification
+							</h2>
+							<p className="text-muted-foreground mt-5 leading-relaxed">
+								See how in-person electronic notarization (IEN) and remote electronic notarization
+								(REN) work in {brand.shortName}, from identity verification and document upload to
+								ENP review, quotations, and electronic signing.
+							</p>
+							<p className="text-muted-foreground mt-3 leading-relaxed">
+								Follow the client and ENP through the process, then learn how to access the
+								completed document and use its QR code for verification.
+							</p>
+						</div>
+						<div className="bg-background shadow-primary/10 w-full rounded-2xl border p-3 shadow-xl sm:p-5">
+							<video
+								controls
+								playsInline
+								preload="none"
+								poster="/videos/notarioph-notarization-verification.jpg"
+								src="/videos/notarioph-notarization-verification.mp4"
+								aria-label={`${brand.shortName}: Notarization & Verification`}
+								className="aspect-video w-full rounded-xl bg-[var(--brand-navy)]"
+							>
+								Your browser does not support embedded video.{" "}
+								<a href="/videos/notarioph-notarization-verification.mp4">
+									Watch the notarization guide
+								</a>
+								.
+							</video>
+							<p className="text-muted-foreground mt-3 text-center text-xs">
+								{brand.shortName}: Notarization &amp; Verification · 4:59
+							</p>
+						</div>
+					</TabsContent>
+				) : null}
 				<TabsContent
 					value="video"
 					className="animate-in fade-in slide-in-from-bottom-2 mx-auto grid max-w-7xl items-center gap-10 px-4 text-base duration-300 ease-out motion-reduce:animate-none sm:px-6 lg:grid-cols-[0.9fr_1.1fr] lg:gap-16 lg:px-8"

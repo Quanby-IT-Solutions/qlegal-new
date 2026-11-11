@@ -114,10 +114,10 @@ describe("SessionSignerRolesField", () => {
 			/>
 		)
 
-		expect(screen.getByText("Signer roles & schedules")).toBeInTheDocument()
+		expect(screen.getByText("Assign Signer Roles and Select Schedule")).toBeInTheDocument()
 		expect(screen.getByText("Signer 1")).toBeInTheDocument()
 		expect(screen.getByText("Signer 2")).toBeInTheDocument()
-		expect(screen.getAllByLabelText("Schedule")).toHaveLength(2)
+		expect(screen.getAllByLabelText("Please schedule the appointment in advance of the current time slot.")).toHaveLength(2)
 		const timeInputs = screen.getAllByLabelText("Schedule time")
 		expect(timeInputs).toHaveLength(2)
 		const expected = displayedTime(FIXED_SCHEDULE)
@@ -159,7 +159,7 @@ describe("SessionSignerRolesField", () => {
 			/>
 		)
 
-		expect(screen.getAllByLabelText("Schedule")).toHaveLength(1)
+		expect(screen.getAllByLabelText("Please schedule the appointment in advance of the current time slot.")).toHaveLength(1)
 		expect(
 			screen.getByText(/Signs last — schedule follows the last client or witness/i)
 		).toBeInTheDocument()
@@ -195,10 +195,10 @@ describe("SessionSignerRolesField", () => {
 			/>
 		)
 
-		expect(screen.getAllByLabelText("Schedule")).toHaveLength(1)
+		expect(screen.getAllByLabelText("Please schedule the appointment in advance of the current time slot.")).toHaveLength(1)
 		expect(screen.getAllByLabelText("Schedule time")).toHaveLength(1)
 		expect(screen.queryByText(/Signs last/i)).not.toBeInTheDocument()
-		expect(screen.getByText(/Everyone joins at the same time/i)).toBeInTheDocument()
+		expect(screen.queryByText(/Everyone joins at the same time/i)).not.toBeInTheDocument()
 		expect(onChange).not.toHaveBeenCalled()
 
 		fireEvent.change(screen.getByLabelText("Schedule time"), {
@@ -239,7 +239,7 @@ describe("SessionSignerRolesField", () => {
 		expect(items[2]).toHaveTextContent(/Signs last — schedule follows the last client or witness/i)
 		expect(within(items[0]!).getByLabelText("Schedule time")).toBeInTheDocument()
 		expect(within(items[1]!).getByLabelText("Schedule time")).toBeInTheDocument()
-		expect(within(items[2]!).queryByLabelText("Schedule")).not.toBeInTheDocument()
+		expect(within(items[2]!).queryByLabelText("Please schedule the appointment in advance of the current time slot.")).not.toBeInTheDocument()
 		expect(within(items[2]!).queryByLabelText("Schedule time")).not.toBeInTheDocument()
 	})
 
@@ -277,7 +277,7 @@ describe("SessionSignerRolesField", () => {
 			/>
 		)
 
-		expect(screen.getAllByLabelText("Schedule")).toHaveLength(1)
+		expect(screen.getAllByLabelText("Please schedule the appointment in advance of the current time slot.")).toHaveLength(1)
 		expect(screen.getByText(/Signs last — schedule follows the other signers/i)).toBeInTheDocument()
 		expect(
 			screen.getByText(/You always sign last — set schedules for clients and witnesses only/i)

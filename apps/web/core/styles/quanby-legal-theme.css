@@ -80,6 +80,25 @@ html[data-brand="qlegal"] .client-notarioph {
 	--sidebar-border: color-mix(in srgb, var(--brand-royal) 22%, var(--brand-midnight-elevated));
 	--sidebar-ring: var(--brand-royal);
 	color-scheme: dark;
+
+	/* Same flat-card roles as NotarioPH, lifted on this palette so tiles stay AA. */
+	--flat-surface: var(--brand-midnight-elevated);
+	--flat-raised: var(--brand-midnight-muted);
+	--flat-border: color-mix(in srgb, var(--brand-royal) 32%, var(--brand-midnight));
+	--flat-border-soft: color-mix(in srgb, var(--brand-royal) 22%, var(--brand-midnight));
+	--flat-title: #f7f4fb;
+	--flat-text: #f3e8ff;
+	--flat-muted: #d5c8e6;
+	--flat-navy: #9b73b2;
+	--flat-red: #e45eac;
+	--flat-blue: #b77ff3;
+	--flat-navy-ink: #9b73b2;
+	--flat-red-ink: #e45eac;
+	--flat-blue-ink: #b77ff3;
+	--flat-btn: #7227c2;
+	--flat-shadow: none;
+	--flat-tint: 16%;
+	--flat-ring: 45%;
 }
 
 html.warehouse-quanby.light,
@@ -132,4 +151,22 @@ html[data-brand="qlegal"].light .client-notarioph {
 	--sidebar-border: var(--brand-border, #e8e1f0);
 	--sidebar-ring: var(--brand-royal);
 	color-scheme: light;
+
+	--flat-surface: #ffffff;
+	--flat-raised: #ffffff;
+	--flat-border: var(--brand-border, #e8e1f0);
+	--flat-border-soft: #f3e8ff;
+	--flat-title: var(--brand-navy);
+	--flat-text: #13091f;
+	--flat-muted: var(--brand-dark-gray);
+	--flat-navy: var(--brand-navy);
+	--flat-red: var(--brand-red);
+	--flat-blue: var(--brand-royal);
+	--flat-navy-ink: var(--brand-navy);
+	--flat-red-ink: color-mix(in srgb, var(--brand-red) 98%, black);
+	--flat-blue-ink: color-mix(in srgb, var(--brand-royal) 92%, black);
+	--flat-btn: var(--brand-royal);
+	--flat-shadow: 0 1px 2px rgba(19, 9, 31, 0.04);
+	--flat-tint: 11%;
+	--flat-ring: 28%;
 }

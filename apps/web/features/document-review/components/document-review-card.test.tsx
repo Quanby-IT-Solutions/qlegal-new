@@ -342,6 +342,10 @@ describe("DocumentReviewCard", () => {
 		expect(screen.getByText("Completed")).toBeInTheDocument()
 		expect(screen.queryByText("Scheduled")).not.toBeInTheDocument()
 		expect(screen.queryByText(/REN meeting ready/i)).not.toBeInTheDocument()
+		expect(screen.getByText("Consultation complete")).toBeInTheDocument()
+		expect(screen.getByText("This consultation session is finished.")).toBeInTheDocument()
+		expect(screen.queryByText("Notarization complete")).not.toBeInTheDocument()
+		expect(screen.queryByText(/notarized documents/i)).not.toBeInTheDocument()
 	})
 
 	it("shows Cancelled (not Scheduled) after a REN meeting is cancelled", () => {

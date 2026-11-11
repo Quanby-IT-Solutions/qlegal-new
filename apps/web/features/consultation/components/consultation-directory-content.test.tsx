@@ -99,7 +99,7 @@ describe("notarization directory", () => {
 
 		expect(screen.getByText("Directory results")).toBeInTheDocument()
 		expect(screen.getByText("Available ENPs")).toBeInTheDocument()
-		expect(screen.getByText("1 commissioned ENPs")).toBeInTheDocument()
+		expect(screen.getByText("1 active ENPs")).toBeInTheDocument()
 
 		const search = screen.getByRole("textbox", { name: "Search ENPs" })
 		await user.type(search, "Manila")
@@ -107,7 +107,7 @@ describe("notarization directory", () => {
 		expect(
 			screen.getByText("No ENPs match your filters or are available right now.")
 		).toBeInTheDocument()
-		expect(screen.getByText("1 commissioned ENPs")).toBeInTheDocument()
+		expect(screen.getByText("1 active ENPs")).toBeInTheDocument()
 	})
 })
 

@@ -158,7 +158,7 @@ export const adminNavItems: NavItem[] = [
 		label: "ENP Onboarding",
 		shortLabel: "ENP Onboarding",
 		href: "/admin/sub-orgs" as Route,
-		roles: ["admin", "super_admin", "sub_org_admin"],
+		roles: ["admin", "super_admin"],
 	},
 	{
 		label: "Enterprise Management",

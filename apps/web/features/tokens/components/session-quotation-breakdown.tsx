@@ -1,7 +1,6 @@
 "use client"
 
 import { cn } from "@/core/lib/utils"
-import { EnpAvailableQreditBalance } from "@/features/tokens/components/enp-available-qredit-balance"
 import { computeQuotationPesoPreview } from "@/features/tokens/lib/session-quotation-math"
 import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
 
@@ -62,7 +61,6 @@ export function SessionQuotationBreakdown({
 	isLoading,
 	isError,
 	availableTokens,
-	tokenDebt,
 	postpaidActive = false,
 	isEstimate = true,
 	isConsultation = false,
@@ -167,13 +165,6 @@ export function SessionQuotationBreakdown({
 								? "Consultation sessions charge 1 Qredit for every 30 minutes. Final total uses the actual meeting length when the session ends."
 								: "1 Qredit per signer (including the notary). Final total uses the signer count on the quote."}
 						</p>
-					) : null}
-					{availableTokens !== null && availableTokens !== undefined ? (
-						<EnpAvailableQreditBalance
-							availableTokens={availableTokens}
-							tokenDebt={tokenDebt}
-							insufficient={shortfall > 0 && !postpaidActive}
-						/>
 					) : null}
 					{shortfall > 0 && postpaidActive ? (
 						<p className="text-muted-foreground text-xs font-medium">

@@ -939,6 +939,10 @@ export const subOrgs = createTable(
 		logoFileObjectId: t
 			.text("logo_file_object_id")
 			.references((): AnyPgColumn => fileObjects.id, { onDelete: "set null" }),
+		/** Firm-client dashboard welcome title (falls back to “Welcome back…” when null). */
+		dashboardHeadline: t.text("dashboard_headline"),
+		/** Firm-client dashboard supporting line under the headline. */
+		dashboardTagline: t.text("dashboard_tagline"),
 		/** Reusable client-join QR token (plaintext so ENPs can display the URL). */
 		clientJoinToken: t.text("client_join_token"),
 		/**
@@ -2861,6 +2865,7 @@ export const paymentIntents = createTable(
 				| "ctc_request"
 				| "enb_access_request"
 				| "cancellation_fee"
+				| "reschedule_fee"
 				| "token_purchase"
 				| "postpaid_statement"
 				| "recording_access_extension"
@@ -3263,6 +3268,7 @@ export type ClientTokenLedgerEntryType =
 	| "storage_upgrade"
 	| "ren_reschedule"
 	| "enp_full_cancellation"
+	| "enp_reschedule"
 	| "voucher_redeem"
 	| "billeroo_sync"
 	| "postpaid_settlement"

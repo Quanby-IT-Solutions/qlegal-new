@@ -10,7 +10,6 @@ import {
 	CardTitle,
 } from "@/core/components/ui/card"
 import { cn } from "@/core/lib/utils"
-import { EnpAvailableQreditBalance } from "@/features/tokens/components/enp-available-qredit-balance"
 import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
 
 function QreditSkeleton({ className, isEstimate }: { className?: string; isEstimate: boolean }) {
@@ -103,12 +102,6 @@ export function SessionQreditEstimateCard({
 							: "Based on signer counts you set when sending the quote. Additional participants cannot be added during the session."}
 					</p>
 				)}
-				<EnpAvailableQreditBalance
-					availableTokens={preview.availableTokens}
-					tokenDebt={preview.tokenDebt}
-					pendingApprovalTokens={preview.pendingApprovalTokens}
-					insufficient={shortfall > 0 && !preview.postpaidActive}
-				/>
 				{shortfall > 0 && preview.postpaidActive ? (
 					<p className="text-muted-foreground text-xs font-medium">
 						{formatQreditsLabel(shortfall)} billed on your next statement.
