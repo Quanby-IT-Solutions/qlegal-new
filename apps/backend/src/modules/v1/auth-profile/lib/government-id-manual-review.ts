@@ -6,6 +6,7 @@ import { clientProfiles, enpProfiles, users } from "@repo/db/schema"
 import { db } from "@/common/database/database.client"
 
 import { releaseClearedGovernmentIdIntakeHolds } from "./government-id-intake-hold"
+import { isPendingDatelessGovernmentIdCase } from "./government-id-review-case"
 
 /**
  * Provisional manual-review queue for government IDs with no expiry date.
@@ -93,6 +94,25 @@ export async function decideGovernmentIdReview(input: {
 	reviewerUserId: string
 }): Promise<void> {
 	const note = input.note.trim()
+	const table = input.profileKind === "client" ? clientProfiles : enpProfiles
+	const [existing] = await db
+		.select({
+			governmentIdValidUntil: table.governmentIdValidUntil,
+			identityStatus: table.identityStatus,
+			governmentIdExpiryKind: table.governmentIdExpiryKind,
+			governmentIdReviewStatus: table.governmentIdReviewStatus,
+		})
+		.from(table)
+		.where(eq(table.userId, input.userId))
+		.limit(1)
+	if (!existing) {
+		throw new ORPCError("NOT_FOUND", { message: "Profile not found" })
+	}
+	if (!isPendingDatelessGovernmentIdCase(existing)) {
+		throw new ORPCError("BAD_REQUEST", {
+			message: "Only a pending government ID with no expiry date can be reviewed.",
+		})
+	}
 	if (input.decision === "approved" && note.length === 0) {
 		throw new ORPCError("BAD_REQUEST", {
 			message: "Record why a government ID with no expiry date was accepted.",
