@@ -222,6 +222,9 @@ importers:
       '@repo/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@repo/signing':
+        specifier: workspace:*
+        version: link:../../packages/signing
       '@scalar/nestjs-api-reference':
         specifier: ^1.0.13
         version: 1.0.13

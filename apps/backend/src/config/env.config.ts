@@ -3,6 +3,12 @@ import { z } from "zod"
 
 import { isValidEnvelopeEncryptionKey } from "@/common/security/envelope-encryption"
 
+/** Blank Compose values are unset. Never log the original string. */
+const optionalEnvText = z.preprocess(
+	value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+	z.string().optional()
+)
+
 /**
  * Type-safe environment variable validation for Backend API
  *
@@ -381,7 +387,25 @@ export const env = createEnv({
 		 * Document e-sign vendor for IEN **live** (not pre-signed) QuickSign / meeting signing.
 		 * Pre-signed flows always stay on DocOnChain regardless of this flag.
 		 */
-		DOCUMENT_SIGNING_PROVIDER: z.enum(["docusign", "doconchain"]).default("doconchain"),
+		DOCUMENT_SIGNING_PROVIDER: z.enum(["docusign", "doconchain", "qsign"]).default("doconchain"),
+
+		/** Named trust-anchor bundle shipped with @repo/signing, for example quanby-signing-ca. */
+		SIGNING_TRUST_ANCHORS_BUNDLE: optionalEnvText,
+		/** Extra PEM trust anchors merged after the bundle. Placeholders only in .env.example. */
+		SIGNING_TRUST_ANCHORS_PEM: optionalEnvText,
+		/**
+		 * Non-production organization seal, base64 PKCS#12.
+		 * Refused when NODE_ENV=production. Use the encrypted seal material there.
+		 */
+		SIGNING_SEAL_P12_BASE64: optionalEnvText,
+		SIGNING_SEAL_PASSPHRASE: optionalEnvText,
+		/** AES-256 key-encryption key, base64, for the encrypted organization seal. */
+		SIGNING_SEAL_KEK: optionalEnvText,
+		SIGNING_SEAL_CERTIFICATE_PEM: optionalEnvText,
+		/** Optional PEM intermediates for the encrypted organization seal. */
+		SIGNING_SEAL_CHAIN_PEM: optionalEnvText,
+		/** AES-256-GCM wrapped PKCS#8, base64, produced by wrapPkcs8. */
+		SIGNING_SEAL_ENCRYPTED_PRIVATE_KEY: optionalEnvText,
 
 		/** DocuSign eSignature JWT Grant — required when DOCUMENT_SIGNING_PROVIDER=docusign. */
 		DOCUSIGN_INTEGRATION_KEY: z.string().optional(),
