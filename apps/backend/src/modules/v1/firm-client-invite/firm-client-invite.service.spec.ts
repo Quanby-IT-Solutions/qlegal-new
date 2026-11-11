@@ -361,6 +361,8 @@ describe("FirmClientInviteService QR join", () => {
 			primaryColor: null,
 			accentColor: null,
 			logoUrl: "/v1/org-logos/logo-file-1",
+			dashboardHeadline: null,
+			dashboardTagline: null,
 		})
 		const result = await service.resolve("reusable-join-token-value")
 		expect(result).toEqual({
@@ -381,6 +383,8 @@ describe("FirmClientInviteService QR join", () => {
 			primaryColor: null,
 			accentColor: null,
 			logoUrl: null,
+			dashboardHeadline: null,
+			dashboardTagline: null,
 		})
 		const result = await service.resolve("reusable-join-token-value")
 		expect(result.photoUrl).toBeNull()
