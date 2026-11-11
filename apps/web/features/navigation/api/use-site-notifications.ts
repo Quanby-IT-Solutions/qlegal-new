@@ -23,6 +23,7 @@ import { useSessionBootstrapQuery } from "@/features/dashboard/api/dashboard.hoo
 import { useDocumentReviewRequestsQuery } from "@/features/document-review/api/document-review.hooks"
 import { getPeerName, useConversationsQuery } from "@/features/messages/api/messages.hooks"
 
+import { enpIsRelatedToClientGovernmentId } from "../lib/client-government-id-notice"
 import { buildGuestInviteNotifications } from "../lib/guest-invite-notifications"
 import { paymentNotificationText, recentPaymentAppointments } from "../lib/payment-notifications"
 
@@ -142,9 +143,15 @@ function buildClientGovernmentIdNotifications(
 		})
 	}
 	for (const request of reviews) {
-		const assigned = request.enpId === userId
-		const openPool = !request.enpId && request.status === "open"
-		if (!assigned && !openPool) continue
+		if (
+			!enpIsRelatedToClientGovernmentId({
+				viewerUserId: userId,
+				enpId: request.enpId,
+				offers: request.offers,
+			})
+		) {
+			continue
+		}
 		if (
 			!clientIdNeedsEnpNotice({
 				state: request.clientGovernmentIdState,

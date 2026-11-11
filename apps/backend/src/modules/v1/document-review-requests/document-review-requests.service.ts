@@ -139,6 +139,7 @@ import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/asser
 import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { assertGovernmentIdAllowsIntake } from "../auth-profile/lib/assert-government-id-intake"
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
+import { viewerMaySeeClientGovernmentId } from "../auth-profile/lib/client-government-id-visibility"
 import {
 	governmentIdIntakeBlocksUser,
 	releaseClearedGovernmentIdIntakeHolds,
@@ -8336,6 +8337,19 @@ export class DocumentReviewRequestsService {
 		const clientGovernmentIds = await loadGovernmentIdPublicSummaries(
 			rows.map(row => row.clientUserId)
 		)
+		const [viewer] = viewerUserId
+			? await db
+					.select({ platformRole: users.platformRole })
+					.from(users)
+					.where(eq(users.id, viewerUserId))
+					.limit(1)
+			: []
+		const hiddenClientGovernmentId = {
+			clientGovernmentIdValidUntil: null,
+			clientGovernmentIdState: null,
+			clientGovernmentIdHeld: false,
+			clientGovernmentIdDaysRemaining: null,
+		}
 		const shaped: DocumentReviewRequest[] = []
 		for (const row of rows) {
 			const rawFiles = rawFilesByRequest.get(row.id) ?? []
@@ -8354,11 +8368,24 @@ export class DocumentReviewRequestsService {
 				clientName: names.get(row.clientUserId) ?? "Client",
 				clientEmail: clientEmails.get(row.clientUserId),
 				clientPhone: row.clientPhoneE164 ?? null,
-				clientGovernmentIdValidUntil: clientGovernmentIds.get(row.clientUserId)?.validUntil ?? null,
-				clientGovernmentIdState: clientGovernmentIds.get(row.clientUserId)?.state ?? null,
-				clientGovernmentIdHeld: clientGovernmentIds.get(row.clientUserId)?.held ?? false,
-				clientGovernmentIdDaysRemaining:
-					clientGovernmentIds.get(row.clientUserId)?.daysRemaining ?? null,
+				...(viewerMaySeeClientGovernmentId({
+					viewerUserId,
+					viewerRole: viewer?.platformRole,
+					clientUserId: row.clientUserId,
+					enpUserId: row.enpUserId,
+					activeOfferEnpIds: (offersByRequest.get(row.id) ?? [])
+						.filter(offer => offer.status === "active")
+						.map(offer => offer.enpId),
+				})
+					? {
+							clientGovernmentIdValidUntil:
+								clientGovernmentIds.get(row.clientUserId)?.validUntil ?? null,
+							clientGovernmentIdState: clientGovernmentIds.get(row.clientUserId)?.state ?? null,
+							clientGovernmentIdHeld: clientGovernmentIds.get(row.clientUserId)?.held ?? false,
+							clientGovernmentIdDaysRemaining:
+								clientGovernmentIds.get(row.clientUserId)?.daysRemaining ?? null,
+						}
+					: hiddenClientGovernmentId),
 				enpId: row.enpUserId ?? null,
 				enpName: row.enpUserId ? (names.get(row.enpUserId) ?? "ENP") : null,
 				paymentCancellationPolicy: row.enpUserId
