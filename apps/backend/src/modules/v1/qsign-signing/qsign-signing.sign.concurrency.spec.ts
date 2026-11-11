@@ -97,7 +97,9 @@ CREATE TABLE quicksign_projects (
 	appointment_id text,
 	signing_provider text,
 	status text,
+	doconchain_project_uuid text,
 	plot_completed_at timestamp,
+	created_at timestamp NOT NULL DEFAULT now(),
 	updated_at timestamp NOT NULL DEFAULT now()
 );
 

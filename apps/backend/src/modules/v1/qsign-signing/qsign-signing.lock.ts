@@ -106,6 +106,25 @@ export async function lockSigningScope(
 }
 
 /**
+ * Lock project rows the ceremony link did not already include. Call only after
+ * `lockSigningScope` in the same transaction, so the appointment and the linked
+ * projects are already locked. Extra ids are locked in ascending id order.
+ */
+export async function lockProjectsAfterCeremony(
+	tx: SigningTx,
+	scope: SigningScope,
+	projectIds: readonly string[]
+) {
+	const link = await readCeremonyLink(tx, scope)
+	const alreadyLocked = new Set(link.projectIds)
+	const extras = [...new Set(projectIds.filter(id => !alreadyLocked.has(id)))].sort()
+	for (const projectId of extras) {
+		const locked = await lockProject(tx, projectId)
+		if (!locked) throw new SigningLinkChangedError()
+	}
+}
+
+/**
  * Projects that share the ceremony. QuickSign with no `appointment_id` is just
  * that project. Otherwise every project with that appointment and document,
  * ordered by id. `appointment_id` is not unique.

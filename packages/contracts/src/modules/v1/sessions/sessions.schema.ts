@@ -652,6 +652,11 @@ export const ListMeetingDocumentSignersResultSchema = z.object({
 	notarizationStatus: QuicksignStatusEnum.nullable(),
 	/** `live` uses DocOnChain signing; `pre_signed` confirms signatures already on the upload. */
 	signingMode: SigningModeEnum.default("live"),
+	/**
+	 * Who runs signing for this meeting document. Null or omitted keeps the pop-up.
+	 * `qsign` places fields in the page. Mixed providers stay null so the pop-up is unchanged.
+	 */
+	signingProvider: z.enum(["doconchain", "docusign", "qsign"]).nullable().optional(),
 	/** Sealed PDF copied from DocOnChain into our object storage (`notarized_file_object_id`). */
 	notarizedStoredInDb: z.boolean(),
 	/** View/Download enabled when DocOnChain has published the sealed notarized PDF (`Document Completed` or vault completed). */

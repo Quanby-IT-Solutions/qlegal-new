@@ -1053,6 +1053,7 @@ export class QuicksignService {
 			ownerName,
 			status: row.status,
 			signingMode: row.signingMode,
+			signingProvider: row.signingProvider ?? null,
 			documentFileId: row.documentFileObjectId,
 			documentUrl: this.documentUrlPlaceholder(row.documentFileObjectId),
 			doconchainProjectUuid: row.doconchainProjectUuid,

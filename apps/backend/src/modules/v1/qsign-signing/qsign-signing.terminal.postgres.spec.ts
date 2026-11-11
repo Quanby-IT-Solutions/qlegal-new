@@ -117,7 +117,9 @@ CREATE TABLE quicksign_projects (
 	signing_provider text,
 	status text,
 	cancel_reason text,
+	doconchain_project_uuid text,
 	plot_completed_at timestamp,
+	created_at timestamp NOT NULL DEFAULT now(),
 	sealed_at timestamp,
 	notarized_pdf_sha256 text,
 	updated_at timestamp NOT NULL DEFAULT now()

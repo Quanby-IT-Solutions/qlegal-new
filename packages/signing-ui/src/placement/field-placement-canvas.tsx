@@ -126,6 +126,11 @@ export const NOTARY_SELF_LABEL = "You (notary)"
  */
 interface FieldPlacementCanvasProps {
 	documentUrl: string
+	/**
+	 * pdf.js worker URL. The host serves the worker that matches this package's
+	 * pdfjs-dist. Omitted uses the viewer's default (`/pdf.worker.min.mjs`).
+	 */
+	workerSrc?: string
 	recipients: Recipient[]
 	existingFields?: DocumentField[]
 	onSaveFields: (fields: DocumentField[]) => Promise<void>
@@ -159,6 +164,11 @@ interface FieldPlacementCanvasProps {
 	 */
 	onDocumentUnavailable?: () => void
 	onPendingSaveChange?: (isPending: boolean) => void
+	/**
+	 * Receives a function that writes a drag that is still inside the 1s debounce.
+	 * Done, close, and unmount call it and wait before the parent refetches.
+	 */
+	onRegisterFlush?: (flush: () => Promise<void>) => void
 
 	/** Saved layouts belonging to the signed-in user. */
 	savedLayouts?: SavedLayout[]
@@ -313,6 +323,7 @@ function describeAssignee(
 
 export function FieldPlacementCanvas({
 	documentUrl,
+	workerSrc,
 	fieldablePageCount,
 	recipients,
 	existingFields = NO_FIELDS,
@@ -323,6 +334,7 @@ export function FieldPlacementCanvas({
 	signersFixed = false,
 	onDocumentUnavailable,
 	onPendingSaveChange,
+	onRegisterFlush,
 	savedLayouts = [],
 	isLoadingLayouts = false,
 	onSaveTemplate,
@@ -401,6 +413,8 @@ export function FieldPlacementCanvas({
 	const existingFieldsRef = useRef<DocumentField[]>(existingFields)
 	existingFieldsRef.current = existingFields
 	const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+	/** Fields waiting on the drag debounce. Cleared once a save starts. */
+	const debouncedFieldsRef = useRef<DocumentField[] | null>(null)
 	/** Latest fields waiting to be written; newer calls overwrite older ones. */
 	const pendingSaveFieldsRef = useRef<DocumentField[] | null>(null)
 	/** Shared in-flight save promise so callers coalesce instead of stacking PUTs. */
@@ -719,39 +733,58 @@ export function FieldPlacementCanvas({
 		[onSaveFields]
 	)
 
-	// Debounced auto-save to prevent excessive saves during drag operations
-	const debouncedAutoSave = useCallback(
-		(fieldsToSave: DocumentField[]) => {
-			if (saveTimeoutRef.current) {
-				clearTimeout(saveTimeoutRef.current)
-			}
+	const flushPendingAutoSave = useCallback(() => {
+		const fields = debouncedFieldsRef.current
+		if (saveTimeoutRef.current) {
+			clearTimeout(saveTimeoutRef.current)
+			saveTimeoutRef.current = null
+		}
+		debouncedFieldsRef.current = null
+		if (!fields) {
+			setIsPendingAutoSave(false)
+			return saveInFlightRef.current ?? Promise.resolve()
+		}
+		setIsPendingAutoSave(false)
+		return autoSave(fields)
+	}, [autoSave])
+	const flushPendingAutoSaveRef = useRef(flushPendingAutoSave)
+	flushPendingAutoSaveRef.current = flushPendingAutoSave
 
-			setIsPendingAutoSave(true)
+	// Debounced auto-save to prevent excessive saves during drag operations.
+	// Done, close, and unmount flush this instead of dropping the timer.
+	const debouncedAutoSave = useCallback((fieldsToSave: DocumentField[]) => {
+		if (saveTimeoutRef.current) {
+			clearTimeout(saveTimeoutRef.current)
+		}
 
-			// Save after a second of inactivity.
-			saveTimeoutRef.current = setTimeout(() => {
-				void (async () => {
-					await autoSave(fieldsToSave)
-					setIsPendingAutoSave(false)
-				})()
-			}, 1000)
-		},
-		[autoSave]
-	)
+		debouncedFieldsRef.current = fieldsToSave
+		setIsPendingAutoSave(true)
+
+		// Save after a second of inactivity.
+		saveTimeoutRef.current = setTimeout(() => {
+			saveTimeoutRef.current = null
+			void flushPendingAutoSaveRef.current()
+		}, 1000)
+	}, [])
 
 	const cancelPendingAutoSave = useCallback(() => {
 		if (saveTimeoutRef.current) {
 			clearTimeout(saveTimeoutRef.current)
 			saveTimeoutRef.current = null
-			setIsPendingAutoSave(false)
 		}
+		debouncedFieldsRef.current = null
+		setIsPendingAutoSave(false)
 	}, [])
 
 	useEffect(() => {
+		onRegisterFlush?.(() => flushPendingAutoSaveRef.current())
+	}, [onRegisterFlush])
+
+	useEffect(() => {
 		return () => {
-			cancelPendingAutoSave()
+			void flushPendingAutoSaveRef.current()
 		}
-	}, [cancelPendingAutoSave])
+	}, [])
 
 	/**
 	 * Publishes the result of a completed gesture: once, on mouseup.
@@ -1978,6 +2011,7 @@ export function FieldPlacementCanvas({
 	const documentCanvas = (
 		<Document
 			file={documentUrl}
+			workerSrc={workerSrc}
 			onLoadSuccess={onDocumentLoadSuccess}
 			onLoadError={onDocumentLoadError}
 			loading={null}
@@ -2682,7 +2716,9 @@ export function FieldPlacementCanvas({
 								{onDone && (
 									<Button
 										className="h-11 min-w-[7.5rem] flex-[1.35] gap-1.5 rounded-full"
-										onClick={onDone}
+										onClick={() => {
+											void flushPendingAutoSave().then(() => onDone())
+										}}
 										disabled={isSavingProp}
 									>
 										{isSavingProp ? (

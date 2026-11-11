@@ -27,6 +27,11 @@ import {
 import { useEdstDocumentsQuery } from "@/features/edst/api/edst.hooks"
 import { EdstDetailsCard } from "@/features/edst/components/edst-details-card"
 import { sessionStartBlockedByIncompleteEdst } from "@/features/edst/lib/edst-session-start-gate"
+import { QsignFieldPlacement } from "@/features/qsign-signing/components/qsign-field-placement"
+import {
+	isQsignSigningProvider,
+	placementSignersFromQuicksign,
+} from "@/features/qsign-signing/lib/signing-ui-data-source"
 
 import {
 	useInitiateQuicksignSigningMutation,
@@ -133,9 +138,11 @@ export function StepPlotFields({
 	const isReviewQueueFlow = ienFromReview || Boolean(reviewQueue)
 	const multiDocReview = Boolean(reviewQueue && reviewQueue.totalDocuments > 1)
 	const isPreSignedReview = signingMode === "pre_signed"
-	const projectStatus = (projectQ.data as QuicksignProject | undefined)?.status
-	const projectUuid = (projectQ.data as QuicksignProject | undefined)?.doconchainProjectUuid
+	const project = projectQ.data as QuicksignProject | undefined
+	const projectStatus = project?.status
+	const projectUuid = project?.doconchainProjectUuid
 	const projectLoaded = projectQ.isSuccess
+	const isQsignPlacement = isQsignSigningProvider(project?.signingProvider)
 
 	const allReviewDocumentsPlotReady = React.useMemo(() => {
 		const files = reviewDetailQ.data?.files
@@ -175,6 +182,7 @@ export function StepPlotFields({
 	])
 
 	const needsInitiate =
+		!isQsignPlacement &&
 		isReviewQueueFlow &&
 		!plotCompletedAt &&
 		!allReviewInitiated &&
@@ -182,6 +190,7 @@ export function StepPlotFields({
 		(!projectUuid?.trim() || projectStatus === "pending_signatures")
 
 	const signingProjectReady =
+		isQsignPlacement ||
 		!isReviewQueueFlow ||
 		Boolean(plotCompletedAt) ||
 		(multiDocReview ? allReviewDocumentsPlotReady : allReviewInitiated) ||
@@ -202,6 +211,22 @@ export function StepPlotFields({
 		? headlinePhase
 		: "plotting"
 	const sessionComplete = sessionPhase === "complete"
+
+	const handlePlacementSaved = React.useCallback(
+		(result: { plotCompletedAt: string | null }) => {
+			if (result.plotCompletedAt) {
+				queryClient.setQueryData(
+					api.quicksign.get.queryKey({ input: { id: projectId } }),
+					(prev: { plotCompletedAt?: string | null } | undefined) =>
+						prev
+							? { ...prev, plotCompletedAt: prev.plotCompletedAt ?? result.plotCompletedAt }
+							: prev
+				)
+			}
+			void queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
+		},
+		[projectId, queryClient]
+	)
 
 	const invalidateProject = React.useCallback(async () => {
 		await queryClient.invalidateQueries({
@@ -340,9 +365,11 @@ export function StepPlotFields({
 						? multiDocReview
 							? "w-full"
 							: "mx-auto w-full max-w-xl"
-						: ienFromReview
-							? "mx-auto w-full max-w-4xl"
-							: "mx-auto max-w-lg"
+						: isQsignPlacement
+							? "mx-auto w-full max-w-6xl"
+							: ienFromReview
+								? "mx-auto w-full max-w-4xl"
+								: "mx-auto max-w-lg"
 				}
 			>
 				<CardHeader>
@@ -497,20 +524,29 @@ export function StepPlotFields({
 								{!needsInitiate ? " and any witnesses, then confirm below." : ""}
 							</p>
 
-							<Button
-								type="button"
-								className="w-full"
-								disabled={
-									(!signingProjectReady && isReviewQueueFlow) ||
-									plotLoading ||
-									isLoading ||
-									initiateLoading
-								}
-								onClick={() => void plotting.handlePlotClick()}
-							>
-								{plotLoading && <Spinner className="mr-2" />}
-								{plotLoading ? "Preparing plotter…" : "Open signature plotter"}
-							</Button>
+							{isQsignPlacement ? (
+								<QsignFieldPlacement
+									scope={{ kind: "quicksign", quicksignProjectId: projectId }}
+									signers={placementSignersFromQuicksign(project?.signatories)}
+									documentName={documentTitle || projectRef}
+									onSaved={handlePlacementSaved}
+								/>
+							) : (
+								<Button
+									type="button"
+									className="w-full"
+									disabled={
+										(!signingProjectReady && isReviewQueueFlow) ||
+										plotLoading ||
+										isLoading ||
+										initiateLoading
+									}
+									onClick={() => void plotting.handlePlotClick()}
+								>
+									{plotLoading && <Spinner className="mr-2" />}
+									{plotLoading ? "Preparing plotter…" : "Open signature plotter"}
+								</Button>
+							)}
 						</>
 					)}
 
@@ -575,14 +611,10 @@ export function StepPlotFields({
 			</Card>
 
 			{showSessionEdst && sessionEdstHasDocuments && !sessionEdstIncomplete ? (
-				<EdstDetailsCard
-					source="documentReviewRequest"
-					id={reviewRequestId}
-					collapseWhenSaved
-				/>
+				<EdstDetailsCard source="documentReviewRequest" id={reviewRequestId} collapseWhenSaved />
 			) : null}
 
-			{!showReviewDocumentsPanel ? (
+			{!showReviewDocumentsPanel && !isQsignPlacement ? (
 				<PlotConfirmDialog
 					open={Boolean(plotting.plotConfirmOpen)}
 					onOpenChange={open => {

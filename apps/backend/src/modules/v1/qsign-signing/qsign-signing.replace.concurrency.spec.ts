@@ -66,10 +66,12 @@ CREATE TABLE quicksign_projects (
 	id text PRIMARY KEY,
 	enp_user_id text NOT NULL REFERENCES users (id),
 	document_file_object_id text NOT NULL REFERENCES file_objects (id),
-	appointment_id text,
+	appointment_id text REFERENCES appointments (id) ON DELETE SET NULL,
+	doconchain_project_uuid text,
 	signing_provider text,
 	status text,
 	plot_completed_at timestamp,
+	created_at timestamp NOT NULL DEFAULT now(),
 	updated_at timestamp NOT NULL DEFAULT now()
 );
 
@@ -164,15 +166,16 @@ suite("replaceSigningFields concurrency on Postgres", () => {
 			`INSERT INTO users (id, email) VALUES ('enp-1', 'enp@example.com'), ('principal-1', 'ada@example.com')`
 		)
 		await client.query(`INSERT INTO file_objects (id) VALUES ('file-1')`)
+		await client.query(`INSERT INTO appointments (id, enp_user_id) VALUES ('appt-1', 'enp-1')`)
 		await client.query(
-			`INSERT INTO quicksign_projects (id, enp_user_id, document_file_object_id, signing_provider)
-			 VALUES ('project-1', 'enp-1', 'file-1', 'qsign')`
+			`INSERT INTO quicksign_projects (
+				id, enp_user_id, document_file_object_id, appointment_id, signing_provider
+			) VALUES ('project-1', 'enp-1', 'file-1', 'appt-1', 'qsign')`
 		)
 		await client.query(
 			`INSERT INTO quicksign_signers (id, project_id, role, email)
 			 VALUES ('signer-1', 'project-1', 'principal', 'ada@example.com')`
 		)
-		await client.query(`INSERT INTO appointments (id, enp_user_id) VALUES ('appt-1', 'enp-1')`)
 		await client.query(
 			`INSERT INTO meeting_signature_requests
 				(id, appointment_id, document_file_object_id, signer_user_id, signer_role, signing_provider)

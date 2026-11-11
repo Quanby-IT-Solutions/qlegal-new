@@ -1,0 +1,232 @@
+import type { SigningField, SigningFieldInput, SigningScope } from "@repo/contracts"
+import type { SigningUiDataSource, SigningUiField } from "@repo/signing-ui"
+
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { orpcClient } from "@/services/orpc/client"
+
+/** Shown when replaceSigningFields returns 409 after the first signature. */
+export const PLACEMENT_FROZEN_MESSAGE = "Fields can't be changed after the first signature."
+
+export type PlacementSigner = {
+	id: string
+	name: string
+	email: string
+	role: SigningFieldInput["role"]
+}
+
+export type ReplaceSigningFieldsResult = {
+	fields: SigningField[]
+	plotCompletedAt: string | null
+}
+
+export type QsignSigningClient = {
+	getSigningDocument: (scope: SigningScope) => Promise<{ url: string }>
+	listSigningFields: (scope: SigningScope) => Promise<SigningField[]>
+	replaceSigningFields: (input: {
+		scope: SigningScope
+		fields: SigningFieldInput[]
+	}) => Promise<ReplaceSigningFieldsResult>
+}
+
+type CreateDataSourceOptions = {
+	scope: SigningScope
+	signers: readonly PlacementSigner[]
+	client?: QsignSigningClient
+	onReplaced?: (result: ReplaceSigningFieldsResult) => void
+	onFrozen?: () => void
+}
+
+const UI_FIELD_TYPES = {
+	SIGNATURE: "signature",
+	INITIAL: "initials",
+	DATE: "date",
+	TEXT: "text",
+	NAME: "text",
+	EMAIL: "text",
+} as const
+
+const API_FIELD_TYPES = {
+	signature: "SIGNATURE",
+	initials: "INITIAL",
+	date: "DATE",
+	text: "TEXT",
+} as const
+
+export function isQsignSigningProvider(value: string | null | undefined): boolean {
+	return value === "qsign"
+}
+
+export function placementSignersFromQuicksign(
+	signatories:
+		| readonly {
+				id: string
+				name: string
+				email: string
+				role: PlacementSigner["role"]
+		  }[]
+		| undefined
+): PlacementSigner[] {
+	return (signatories ?? []).map(signer => ({
+		id: signer.id,
+		name: signer.name,
+		email: signer.email,
+		role: signer.role,
+	}))
+}
+
+export function placementSignersFromMeeting(
+	signers:
+		| readonly {
+				userId: string
+				displayName: string
+				email: string
+				role: PlacementSigner["role"]
+		  }[]
+		| undefined
+): PlacementSigner[] {
+	return (signers ?? []).map(signer => ({
+		id: signer.userId,
+		name: signer.displayName,
+		email: signer.email,
+		role: signer.role,
+	}))
+}
+
+export function isPlacementFrozenError(error: unknown): boolean {
+	const message = getOrpcMutationErrorMessage(error, "")
+	if (/not using in-house signing/i.test(message)) return false
+	if (/already signed/i.test(message)) return true
+	return readErrorRecords(error).some(record => record.code === "CONFLICT" || record.status === 409)
+}
+
+export function createQsignSigningUiDataSource({
+	scope,
+	signers,
+	client = defaultClient(),
+	onReplaced,
+	onFrozen,
+}: CreateDataSourceOptions): SigningUiDataSource {
+	const unsupported = (message: string) => {
+		throw clientError(message, 400)
+	}
+
+	return {
+		async loadDocument() {
+			const document = await client.getSigningDocument(scope)
+			return { url: document.url }
+		},
+		async listFields() {
+			const fields = await client.listSigningFields(scope)
+			return fields.map(toSigningUiField)
+		},
+		async saveField() {
+			unsupported("Place fields with saveFields. Single-field writes are not used here.")
+		},
+		async saveFields(_documentId, fields) {
+			try {
+				const result = await client.replaceSigningFields({
+					scope,
+					fields: fields.map(field => toSigningFieldInput(scope, field, signers)),
+				})
+				onReplaced?.(result)
+			} catch (error) {
+				if (!isPlacementFrozenError(error)) throw error
+				onFrozen?.()
+				throw clientError(PLACEMENT_FROZEN_MESSAGE, 409)
+			}
+		},
+		async signField() {
+			unsupported("Signing is a later step. This screen only places fields.")
+		},
+		async submit() {
+			unsupported("Signing is a later step. This screen only places fields.")
+		},
+	}
+}
+
+function defaultClient(): QsignSigningClient {
+	const client = orpcClient as {
+		qsignSigning: QsignSigningClient
+	}
+	return {
+		getSigningDocument: scope => client.qsignSigning.getSigningDocument(scope),
+		listSigningFields: scope => client.qsignSigning.listSigningFields(scope),
+		replaceSigningFields: input => client.qsignSigning.replaceSigningFields(input),
+	}
+}
+
+function toSigningUiField(field: SigningField): SigningUiField {
+	return {
+		id: field.id,
+		type: API_FIELD_TYPES[field.type],
+		label: field.label ?? "",
+		pageNumber: field.page,
+		x: field.x,
+		y: field.y,
+		width: field.width,
+		height: field.height,
+		signed: field.signed,
+		rotation: field.rotation,
+		recipientId: field.quicksignSignerId ?? field.signerUserId ?? `role:${field.role}`,
+		required: true,
+		options: [],
+		purpose: null,
+	}
+}
+
+function toSigningFieldInput(
+	scope: SigningScope,
+	field: SigningUiField,
+	signers: readonly PlacementSigner[]
+): SigningFieldInput {
+	const type = UI_FIELD_TYPES[field.type as keyof typeof UI_FIELD_TYPES]
+	if (!type) {
+		throw clientError(
+			"This field type cannot be saved. Use signature, initials, date, or text.",
+			400
+		)
+	}
+	const signer = signers.find(candidate => candidate.id === field.recipientId)
+	if (!signer) {
+		throw clientError("Each field must be assigned to a signer.", 400)
+	}
+	const rotation =
+		field.rotation === 90 || field.rotation === 180 || field.rotation === 270 ? field.rotation : 0
+	return {
+		role: signer.role,
+		type,
+		quicksignSignerId: scope.kind === "quicksign" ? signer.id : null,
+		signerUserId: scope.kind === "meeting" ? signer.id : null,
+		label: field.label.trim() ? field.label.trim() : null,
+		page: field.pageNumber,
+		x: field.x,
+		y: field.y,
+		width: field.width,
+		height: field.height,
+		rotation,
+	}
+}
+
+function clientError(message: string, status: number): Error {
+	return Object.assign(new Error(message), {
+		status,
+		code: status === 409 ? "CONFLICT" : "BAD_REQUEST",
+	})
+}
+
+function readErrorRecords(error: unknown): Record<string, unknown>[] {
+	const records: Record<string, unknown>[] = []
+	const stack = [error]
+	const seen = new Set<unknown>()
+	while (stack.length > 0) {
+		const current = stack.pop()
+		if (!current || typeof current !== "object" || seen.has(current)) continue
+		seen.add(current)
+		const record = current as Record<string, unknown>
+		records.push(record)
+		for (const key of ["data", "error", "body", "cause", "response"] as const) {
+			if (key in record) stack.push(record[key])
+		}
+	}
+	return records
+}

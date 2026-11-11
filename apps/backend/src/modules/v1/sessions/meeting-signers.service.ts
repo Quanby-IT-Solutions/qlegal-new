@@ -994,6 +994,7 @@ export class MeetingSignersService {
 					status: meetingSignatureRequests.status,
 					signedAt: meetingSignatureRequests.signedAt,
 					appearanceMode: meetingSignatureRequests.appearanceMode,
+					signingProvider: meetingSignatureRequests.signingProvider,
 				})
 				.from(meetingSignatureRequests)
 				.where(
@@ -1124,6 +1125,7 @@ export class MeetingSignersService {
 			plotCompletedAt: qs?.plotCompletedAt?.toISOString() ?? null,
 			doconchainProjectUuid: qs?.doconchainProjectUuid?.trim() ?? null,
 			signingMode: resolvedSigningMode,
+			signingProvider: sharedSigningProvider(rows.map(row => row.signingProvider)),
 			notarizedDocumentUrl,
 			notarizationStatus,
 			notarizedStoredInDb,
@@ -4735,4 +4737,24 @@ export class MeetingSignersService {
 		}
 		return map
 	}
+}
+
+const SIGNING_PROVIDER_NAMES = ["doconchain", "docusign", "qsign"] as const
+
+/**
+ * One provider for the whole document. A mix, or a null legacy row, stays null
+ * so the meeting screen keeps the pop-up.
+ */
+function sharedSigningProvider(
+	values: ReadonlyArray<string | null | undefined>
+): (typeof SIGNING_PROVIDER_NAMES)[number] | null {
+	const first = values[0]
+	if (!isSigningProviderName(first)) return null
+	return values.every(value => value === first) ? first : null
+}
+
+function isSigningProviderName(
+	value: string | null | undefined
+): value is (typeof SIGNING_PROVIDER_NAMES)[number] {
+	return SIGNING_PROVIDER_NAMES.some(name => name === value)
 }

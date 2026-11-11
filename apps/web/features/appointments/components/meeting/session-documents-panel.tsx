@@ -572,13 +572,14 @@ function DocumentInstrumentCard({
 	const signerProjectUuid = signersResult?.doconchainProjectUuid?.trim() ?? null
 	const hasDoconchainProject = Boolean(serverProjectUuid || signerProjectUuid)
 	const hasSigningProject = hasDoconchainProject || Boolean(attachment.quicksignProjectId?.trim())
+	const isQsignDocument = signersResult?.signingProvider === "qsign"
 	const isPreSigned =
 		attachment.signingMode === "pre_signed" || signersResult?.signingMode === "pre_signed"
 	/** Pre-signed acknowledgment/oath: ENP plots and signs the notarial seal in DocOnChain. */
 	const presignedEnpDoconchain = isPreSigned
 	const needsDcProjectInitiation =
-		attachmentNeedsSigningProjectInitiation(attachment) && !hasDoconchainProject
-	const showDocumentActions = hasDoconchainProject
+		attachmentNeedsSigningProjectInitiation(attachment) && !hasDoconchainProject && !isQsignDocument
+	const showDocumentActions = hasDoconchainProject || isQsignDocument
 	const signingComplete =
 		signersResult?.doconchainDeclined !== true &&
 		(signersResult?.completed === true ||
@@ -1321,7 +1322,8 @@ function DocumentInstrumentCard({
 								<DocumentActions
 									meetingId={meetingId}
 									documentId={attachment.fileObjectId}
-									hasDoconchainProject={hasSigningProject}
+									hasDoconchainProject={hasSigningProject || isQsignDocument}
+									documentName={docName}
 									participants={participants}
 									participantsLoaded={participantsLoaded}
 									isEnp={isEnp}

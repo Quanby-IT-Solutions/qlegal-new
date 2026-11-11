@@ -57,6 +57,11 @@ import {
 } from "@/features/appointments/lib/open-doconchain-plot-window"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
+import { QsignPlacementDialog } from "@/features/qsign-signing/components/qsign-field-placement"
+import {
+	isQsignSigningProvider,
+	placementSignersFromQuicksign,
+} from "@/features/qsign-signing/lib/signing-ui-data-source"
 
 import {
 	useFinalizeQuicksignMutation,
@@ -287,6 +292,7 @@ export function IenReviewDocumentCard({
 	const quoteSignersSnapshotRef = React.useRef<QuoteSignerFormState | null>(null)
 	const quoteSignersDidInitialCollapseRef = React.useRef(false)
 	const presignedAutoSessionRef = React.useRef(false)
+	const [qsignPlacementOpen, setQsignPlacementOpen] = React.useState(false)
 
 	const profileQ = useAuthProfileMeQuery()
 	const projectQ = useQuicksignProjectQuery(projectId)
@@ -1126,6 +1132,10 @@ export function IenReviewDocumentCard({
 			toast.error("Complete and save all quote signer slots before plotting.")
 			return
 		}
+		if (isQsignSigningProvider(project?.signingProvider)) {
+			setQsignPlacementOpen(true)
+			return
+		}
 
 		const pendingTab = openDoconchainPendingTab()
 		if (!pendingTab) {
@@ -1730,6 +1740,26 @@ export function IenReviewDocumentCard({
 				onConfirm={() => void enpSignCompletion.handleConfirmSignDone()}
 				onCancel={() => void enpSignCompletion.handleCancelSign()}
 			/>
+
+			{isQsignSigningProvider(project?.signingProvider) ? (
+				<QsignPlacementDialog
+					open={qsignPlacementOpen}
+					onOpenChange={open => {
+						setQsignPlacementOpen(open)
+						if (!open) {
+							void projectQ.refetch()
+							onStatusChange?.()
+						}
+					}}
+					scope={{ kind: "quicksign", quicksignProjectId: projectId }}
+					signers={placementSignersFromQuicksign(project?.signatories)}
+					documentName={documentTitle}
+					onSaved={() => {
+						void projectQ.refetch()
+						onStatusChange?.()
+					}}
+				/>
+			) : null}
 
 			<PlotConfirmDialog
 				open={Boolean(plotting.plotConfirmOpen)}
