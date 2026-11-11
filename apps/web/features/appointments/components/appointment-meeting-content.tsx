@@ -782,6 +782,11 @@ export function AppointmentMeetingContent({
 	const recordEnpAttestation = useRecordAppointmentIenAttestationMutation()
 	const recordSignAttestation = useRecordAppointmentIenAttestationMutation()
 	const attachmentsQ = useAppointmentAttachmentsQuery(appointmentId)
+	// Live DocOnChain already records party signatures on the document — ENB pad / modal is only
+	// for pre-signed docs (and mixed batches that still have pre-signed pad rows).
+	const hasPreSignedMeetingDocuments = (
+		(attachmentsQ.data as AppointmentAttachment[] | undefined) ?? []
+	).some(a => a.signingMode === "pre_signed")
 	const enbSigningData = enbSigningQ.data as MeetingEnbSigningStatus | undefined
 	const enbSigningStatus = enbSigningData?.status ?? apt?.enbSigningStatus ?? "not_started"
 	const myEnbPending = enbSigningData?.myPending ?? []
@@ -950,6 +955,7 @@ export function AppointmentMeetingContent({
 			}
 			if (
 				!isEnp &&
+				hasPreSignedMeetingDocuments &&
 				event.status === "active" &&
 				(event.pendingCount ?? 0) > 0 &&
 				enbReadyNotifiedRef.current !==
@@ -965,7 +971,15 @@ export function AppointmentMeetingContent({
 			}
 		})
 		return () => off()
-	}, [appointmentId, apt?.notarizationType, aptQ, enbSigningQ, isEnp, payload?.sessionRoomId])
+	}, [
+		appointmentId,
+		apt?.notarizationType,
+		aptQ,
+		enbSigningQ,
+		hasPreSignedMeetingDocuments,
+		isEnp,
+		payload?.sessionRoomId,
+	])
 
 	React.useEffect(() => {
 		setEnbPromptDismissed(false)
@@ -978,6 +992,7 @@ export function AppointmentMeetingContent({
 				isConsultation,
 				pendingForMe: myEnbPending.length,
 				enbSigningStatus,
+				hasPreSignedDocuments: hasPreSignedMeetingDocuments,
 			})
 		) {
 			return
@@ -987,6 +1002,7 @@ export function AppointmentMeetingContent({
 	}, [
 		enbPromptDismissed,
 		enbSigningStatus,
+		hasPreSignedMeetingDocuments,
 		isConsultation,
 		isEnp,
 		myEnbPending.length,
@@ -2154,16 +2170,12 @@ export function AppointmentMeetingContent({
 			enpRecordingRequested: apt!.enpRecordingRequested,
 		})
 	const showRecordingStatusBanner = Boolean(payload.sessionRoomId) && meetingWillRecord
-	// Live DocOnChain already records party signatures on the document — ENB QR/handoff is only
-	// for pre-signed REN docs where principals still need to acknowledge on the notarial book.
-	const hasPreSignedMeetingDocuments = (
-		(attachmentsQ.data as AppointmentAttachment[] | undefined) ?? []
-	).some(a => a.signingMode === "pre_signed")
 	// Mixed live+pre-signed: myPending can remain after a false "completed" — still show the pad.
 	const showEnbSignAction = shouldPromptClientForPendingEnb({
 		isConsultation,
 		pendingForMe: myEnbPending.length,
 		enbSigningStatus,
+		hasPreSignedDocuments: hasPreSignedMeetingDocuments,
 	})
 	const clientEnbBanner = showEnbSignAction
 		? clientPendingEnbBannerCopy({
@@ -2177,6 +2189,7 @@ export function AppointmentMeetingContent({
 		waitingForSealedPdfPublish,
 		enbSigningStatus,
 		pendingCount: enbPendingCount,
+		hasPreSignedDocuments: hasPreSignedMeetingDocuments,
 	})
 	const showEnbHandoffAction =
 		isEnp &&
@@ -3341,8 +3354,7 @@ export function AppointmentMeetingContent({
 								<strong>Cancel appointment immediately</strong> ends the booking now. The platform
 								fee and EDST are non-refundable. Any refund of the notarial act fee is between you
 								and the ENP. The platform does not decide or issue that refund. You may reschedule
-								with this or another notary. After payment, a reschedule costs PHP 50 and debits 1
-								Qredit from the ENP or lawyer. That Qredit is non-refundable.
+								with this or another notary. Rescheduling has no Qredit charge.
 							</div>
 						</div>
 						<AlertDialogFooter className={NO_SHOW_PROMPT_FOOTER_CLASS}>

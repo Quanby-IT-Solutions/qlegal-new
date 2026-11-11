@@ -64,6 +64,22 @@ describe("enb-signing-ux", () => {
 				enbSigningStatus: "active",
 			})
 		).toBe(false)
+		expect(
+			shouldPromptClientForPendingEnb({
+				isConsultation: false,
+				pendingForMe: 1,
+				enbSigningStatus: "active",
+				hasPreSignedDocuments: false,
+			})
+		).toBe(false)
+		expect(
+			shouldPromptClientForPendingEnb({
+				isConsultation: false,
+				pendingForMe: 1,
+				enbSigningStatus: "active",
+				hasPreSignedDocuments: true,
+			})
+		).toBe(true)
 	})
 
 	it("intercepts leave only for pre-signed sessions with a pending ENB signature", () => {
@@ -106,6 +122,17 @@ describe("enb-signing-ux", () => {
 				waitingForSealedPdfPublish: true,
 				enbSigningStatus: "active",
 				pendingCount: 1,
+			})
+		).toBe(false)
+		expect(
+			shouldShowEnpWaitingForClientEnb({
+				isEnp: true,
+				isConsultation: false,
+				endSessionBlockedByEnb: true,
+				waitingForSealedPdfPublish: false,
+				enbSigningStatus: "active",
+				pendingCount: 1,
+				hasPreSignedDocuments: false,
 			})
 		).toBe(false)
 	})

@@ -42,6 +42,67 @@ describe("MeetingEnbSigningService mixed live + pre-signed ENB", () => {
 
 		expect(method).toMatch(/padNeededPending/)
 		expect(method).toMatch(/padNeededPending\.length === 0/)
+		// Live DocOnChain rows must not surface as pad prompts / pendingCount for UX.
+		expect(method).toMatch(/filterPendingThatNeedEnbPad\(workingApt, myPending\)/)
+		expect(method).toMatch(/ienLiveUsesDoconchainPrincipalSignature/)
+		expect(method).toMatch(/padNeededPending\.length/)
+		expect(method).toMatch(/const pendingCount = ienLiveUsesDoconchainPrincipalSignature/)
+	})
+
+	it("skips progressive ENB open when a live DocOnChain document is signed", () => {
+		const source = readFileSync(join(__dirname, "meeting-enb-signing.service.ts"), "utf8")
+		const start = source.indexOf("async syncProgressiveEnbAfterDocumentSigning(")
+		const end = source.indexOf(
+			"async autoRecordDoconchainEnbSignaturesIfDocumentComplete("
+		)
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = source.slice(start, end)
+
+		expect(method).toMatch(/liveDoconchainForThisDoc/)
+		expect(method).toMatch(/shouldRecordDoconchainPrincipalSignature/)
+		expect(method).toMatch(
+			/Progressive ENB skipped for live DocOnChain doc/
+		)
+		expect(method).toMatch(/if \(apt\.enbSigningStatus === "not_started"\) \{/)
+	})
+
+	it("still opens progressive ENB for pre-signed documents (pad path)", () => {
+		const source = readFileSync(join(__dirname, "meeting-enb-signing.service.ts"), "utf8")
+		const start = source.indexOf("async syncProgressiveEnbAfterDocumentSigning(")
+		const end = source.indexOf(
+			"async autoRecordDoconchainEnbSignaturesIfDocumentComplete("
+		)
+		const method = source.slice(start, end)
+
+		// Pre-signed: shouldRecordDoconchainPrincipalSignature is false → falls through past the
+		// live early-return into openingEnb / active / createSignatureRequests / notify.
+		const liveGuardIdx = method.indexOf("liveDoconchainForThisDoc")
+		const liveReturnIdx = method.indexOf(
+			"Progressive ENB skipped for live DocOnChain doc"
+		)
+		const openingIdx = method.indexOf('const openingEnb = apt.enbSigningStatus === "not_started"')
+		const createAfterOpenIdx = method.indexOf(
+			"await this.createSignatureRequests(apt.id, apt.clientUserId)",
+			openingIdx
+		)
+		const notifyIdx = method.indexOf("notifyEnbSignersForCurrentTurn", openingIdx)
+
+		expect(liveGuardIdx).toBeGreaterThan(-1)
+		expect(liveReturnIdx).toBeGreaterThan(liveGuardIdx)
+		expect(openingIdx).toBeGreaterThan(liveReturnIdx)
+		expect(createAfterOpenIdx).toBeGreaterThan(openingIdx)
+		expect(notifyIdx).toBeGreaterThan(createAfterOpenIdx)
+		expect(method.slice(openingIdx)).toMatch(/enbSigningStatus:\s*"active"/)
+
+		// Pre-signed exclusion is hard-coded in shouldRecordDoconchainPrincipalSignature.
+		const shouldRecord = source.slice(
+			source.indexOf("private async shouldRecordDoconchainPrincipalSignature("),
+			source.indexOf("private async appointmentUsesIenLiveDoconchainPrincipalSignature(")
+		)
+		expect(shouldRecord).toMatch(/isPreSignedMeetingDocument/)
+		expect(shouldRecord).toMatch(/signingMode === "pre_signed"/)
+		expect(shouldRecord).toMatch(/return false/)
 	})
 
 	it("reopens false completed ENB before pad sign and always notifies pad-needed after sign", () => {
