@@ -1,3 +1,5 @@
+import "@/test-support/signing-spec-env"
+
 import { Readable } from "node:stream"
 import { getTableName } from "drizzle-orm"
 import { PDFDocument } from "pdf-lib"

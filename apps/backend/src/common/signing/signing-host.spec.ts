@@ -1,3 +1,5 @@
+import "@/test-support/signing-spec-env"
+
 import { BadRequestException, UnprocessableEntityException } from "@nestjs/common"
 import { Test } from "@nestjs/testing"
 import { randomBytes } from "node:crypto"
