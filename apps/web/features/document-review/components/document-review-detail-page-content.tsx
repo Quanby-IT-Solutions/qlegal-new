@@ -781,7 +781,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					</Link>
 					<div className="space-y-2">
 						<div className="flex flex-wrap items-center gap-2">
-							<h1 className="text-2xl font-semibold leading-tight">{request.title}</h1>
+							<h1 className="text-2xl leading-tight font-semibold">{request.title}</h1>
 							{isMeetingStopped(approvedMeeting) ? (
 								<Badge variant="outline" className="border-destructive/40 text-destructive">
 									Cancelled
@@ -1273,7 +1273,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				>
 					{request.quoteSentAt ? (
 						<div className="space-y-1">
-							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 								Quote
 							</p>
 							<p className="text-sm font-medium">
@@ -1287,7 +1287,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						</div>
 					) : null}
 					<div className="space-y-1">
-						<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+						<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 							Documents
 						</p>
 						<p className="text-sm font-medium">
@@ -1296,17 +1296,17 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					</div>
 					{request.quoteMeetingAddress ? (
 						<div className="space-y-1 sm:col-span-2">
-							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 								Meeting address
 							</p>
-							<p className="whitespace-pre-wrap text-sm font-medium">
+							<p className="text-sm font-medium whitespace-pre-wrap">
 								{request.quoteMeetingAddress}
 							</p>
 						</div>
 					) : null}
 					{consultationDurationLabel ? (
 						<div className="space-y-1">
-							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 								Duration
 							</p>
 							<p className="text-sm font-medium">{consultationDurationLabel}</p>
@@ -1317,7 +1317,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					meetingScheduleIso &&
 					!showSplitSignerSchedules ? (
 						<div className="space-y-1 sm:col-span-2">
-							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 								Schedule
 							</p>
 							<p className="text-sm font-medium">{formatSlotIso(meetingScheduleIso)}</p>
@@ -1325,7 +1325,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					) : null}
 					{!HIDE_SCHEDULE_TIMES && showSplitSignerSchedules ? (
 						<div className="space-y-2 sm:col-span-2">
-							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 								Signer schedules
 							</p>
 							<ul className="space-y-1.5">
@@ -1346,7 +1346,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					) : null}
 					{recordingLabel ? (
 						<div className="space-y-1 sm:col-span-2">
-							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 								Recording
 							</p>
 							<p className="text-sm font-medium">{recordingLabel}</p>

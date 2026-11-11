@@ -277,7 +277,7 @@ function ReviewFileGroup({
 		<section className="space-y-2">
 			{showHeader ? (
 				<div className="flex items-baseline justify-between gap-2">
-					<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+					<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 						{group.documentType ?? "Documents"}
 					</p>
 					<span className="text-muted-foreground text-xs">
@@ -778,7 +778,7 @@ export function DocumentReviewCard({
 			<Card
 				size="sm"
 				className={cn(
-					"border-border bg-card shadow-xs gap-0 border py-0 ring-0 data-[size=sm]:gap-0 data-[size=sm]:py-0",
+					"border-border bg-card gap-0 border py-0 shadow-xs ring-0 data-[size=sm]:gap-0 data-[size=sm]:py-0",
 					isGrid ? "flex h-full flex-col" : "w-full",
 					approvalGlow && "animate-document-approved-glow z-10 transition-[box-shadow] duration-300"
 				)}
@@ -787,14 +787,14 @@ export function DocumentReviewCard({
 					<div className="space-y-1">
 						<div className="flex min-w-0 items-start justify-between gap-2">
 							<h3
-								className="min-w-0 flex-1 break-words text-base font-semibold leading-snug"
+								className="min-w-0 flex-1 text-base leading-snug font-semibold break-words"
 								title={r.title}
 							>
 								{displayTitle}
 							</h3>
 							{statusBadge}
 						</div>
-						<p className="text-muted-foreground break-words text-sm leading-snug">{partyLine}</p>
+						<p className="text-muted-foreground text-sm leading-snug break-words">{partyLine}</p>
 					</div>
 
 					<div className="text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">

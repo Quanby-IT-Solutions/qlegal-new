@@ -283,7 +283,7 @@ export function GovernmentIdExpiryNotice({
 						<div className="flex gap-3">
 							<span
 								className={cn(
-									"ring-current/20 inline-flex size-10 shrink-0 items-center justify-center rounded-full ring-2",
+									"inline-flex size-10 shrink-0 items-center justify-center rounded-full ring-2 ring-current/20",
 									styles.iconWrap
 								)}
 								aria-hidden
@@ -293,7 +293,7 @@ export function GovernmentIdExpiryNotice({
 							<div className="min-w-0 flex-1 space-y-1">
 								<p
 									className={cn(
-										"text-[0.65rem] font-semibold uppercase tracking-wider",
+										"text-[0.65rem] font-semibold tracking-wider uppercase",
 										styles.badge
 									)}
 								>
@@ -301,7 +301,7 @@ export function GovernmentIdExpiryNotice({
 								</p>
 								<div className="flex flex-wrap items-baseline gap-x-2">
 									<span
-										className={cn("text-3xl font-bold tabular-nums leading-none", styles.countdown)}
+										className={cn("text-3xl leading-none font-bold tabular-nums", styles.countdown)}
 									>
 										{warningTier ?? "—"}
 									</span>
@@ -341,7 +341,7 @@ export function GovernmentIdExpiryNotice({
 									<p className={cn("font-semibold", styles.calloutTitle)}>Before your ID expires</p>
 									<ol
 										className={cn(
-											"ml-4 mt-1.5 list-decimal space-y-1 leading-relaxed",
+											"mt-1.5 ml-4 list-decimal space-y-1 leading-relaxed",
 											styles.calloutBody
 										)}
 									>
@@ -418,7 +418,7 @@ export function GovernmentIdExpiryNotice({
 								<HugeiconsIcon icon={Alert02FreeIcons} className="size-5" strokeWidth={2} />
 							</span>
 							<div className="min-w-0 flex-1 space-y-1">
-								<p className="text-destructive text-[0.65rem] font-semibold uppercase tracking-wider">
+								<p className="text-destructive text-[0.65rem] font-semibold tracking-wider uppercase">
 									{needsKycAgain
 										? "Identity verification required"
 										: "Notarial participation blocked"}
