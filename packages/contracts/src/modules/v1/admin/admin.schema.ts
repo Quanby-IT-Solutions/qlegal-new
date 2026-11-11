@@ -324,6 +324,8 @@ export const AdminSubOrgUpdateSchema = z.object({
 	primaryColor: HexColorSchema.nullable().optional(),
 	accentColor: HexColorSchema.nullable().optional(),
 	logoFileObjectId: z.string().min(1).nullable().optional(),
+	dashboardHeadline: z.string().trim().max(120).nullable().optional(),
+	dashboardTagline: z.string().trim().max(240).nullable().optional(),
 })
 
 export const AdminDoconchainParentOrgSchema = z.object({

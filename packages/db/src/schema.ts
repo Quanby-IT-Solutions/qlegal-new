@@ -939,6 +939,10 @@ export const subOrgs = createTable(
 		logoFileObjectId: t
 			.text("logo_file_object_id")
 			.references((): AnyPgColumn => fileObjects.id, { onDelete: "set null" }),
+		/** Firm-client dashboard welcome title (falls back to “Welcome back…” when null). */
+		dashboardHeadline: t.text("dashboard_headline"),
+		/** Firm-client dashboard supporting line under the headline. */
+		dashboardTagline: t.text("dashboard_tagline"),
 		/** Reusable client-join QR token (plaintext so ENPs can display the URL). */
 		clientJoinToken: t.text("client_join_token"),
 		/**

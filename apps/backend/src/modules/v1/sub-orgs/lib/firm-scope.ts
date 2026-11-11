@@ -22,6 +22,8 @@ export type FirmBrandingDto = {
 	primaryColor: string | null
 	accentColor: string | null
 	logoUrl: string | null
+	dashboardHeadline: string | null
+	dashboardTagline: string | null
 }
 
 export function evaluateFirmPairing(
@@ -240,6 +242,8 @@ export async function loadFirmBranding(
 			accentColor: subOrgs.accentColor,
 			logoFileObjectId: subOrgs.logoFileObjectId,
 			logoDeletedAt: fileObjects.deletedAt,
+			dashboardHeadline: subOrgs.dashboardHeadline,
+			dashboardTagline: subOrgs.dashboardTagline,
 		})
 		.from(subOrgs)
 		.leftJoin(fileObjects, eq(fileObjects.id, subOrgs.logoFileObjectId))
@@ -252,5 +256,7 @@ export async function loadFirmBranding(
 		primaryColor: row.primaryColor,
 		accentColor: row.accentColor,
 		logoUrl: row.logoDeletedAt ? null : firmLogoUrl(row.logoFileObjectId),
+		dashboardHeadline: row.dashboardHeadline?.trim() || null,
+		dashboardTagline: row.dashboardTagline?.trim() || null,
 	}
 }
