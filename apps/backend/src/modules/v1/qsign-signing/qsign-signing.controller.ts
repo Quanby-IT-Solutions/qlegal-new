@@ -1,0 +1,61 @@
+import { Controller, Req } from "@nestjs/common"
+import { Implement } from "@orpc/nest"
+import { implement, ORPCError } from "@orpc/server"
+import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
+import type { Request } from "express"
+
+import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { v1 } from "@/config/api-versions.config"
+
+import { QsignSigningService } from "./qsign-signing.service"
+
+function resolveUserId(context: unknown, session: UserSession, req: Request): string {
+	const qlegal =
+		(context as { qlegal?: QlegalSessionContext | null }).qlegal ?? req.qlegalSessionContext ?? null
+	const sessionUserId = session.user?.id ?? null
+	if (qlegal?.userId) {
+		if (sessionUserId && sessionUserId !== qlegal.userId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Session context does not match authenticated user",
+			})
+		}
+		return qlegal.userId
+	}
+	if (!sessionUserId) {
+		throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+	}
+	return sessionUserId
+}
+
+@Controller()
+export class QsignSigningController {
+	constructor(private readonly qsignSigningService: QsignSigningService) {}
+
+	@Implement(v1.qsignSigning.getSigningDocument)
+	getSigningDocument(@Session() session: UserSession, @Req() req: Request) {
+		return implement(v1.qsignSigning.getSigningDocument).handler(async ({ input, context }) => {
+			return this.qsignSigningService.getSigningDocument(
+				resolveUserId(context, session, req),
+				input
+			)
+		})
+	}
+
+	@Implement(v1.qsignSigning.listSigningFields)
+	listSigningFields(@Session() session: UserSession, @Req() req: Request) {
+		return implement(v1.qsignSigning.listSigningFields).handler(async ({ input, context }) => {
+			return this.qsignSigningService.listSigningFields(resolveUserId(context, session, req), input)
+		})
+	}
+
+	@Implement(v1.qsignSigning.replaceSigningFields)
+	replaceSigningFields(@Session() session: UserSession, @Req() req: Request) {
+		return implement(v1.qsignSigning.replaceSigningFields).handler(async ({ input, context }) => {
+			return this.qsignSigningService.replaceSigningFields(
+				resolveUserId(context, session, req),
+				input.scope,
+				input.fields
+			)
+		})
+	}
+}

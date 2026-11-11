@@ -49,6 +49,7 @@ import { partnerOrderContract } from "./partner-orders/partner-orders.contract.j
 import { partnerConnectContract, partnerContract } from "./partner/partner.contract.js"
 import { paymentsContract } from "./payments/payments.contract.js"
 import { platformModulesContract } from "./platform-modules/platform-modules.contract.js"
+import { qsignSigningContract } from "./qsign-signing/qsign-signing.contract.js"
 import { quicksignContract } from "./quicksign/quicksign.contract.js"
 import { registryContract } from "./registry/registry.contract.js"
 import { salesEventContract } from "./sales-events/sales-events.contract.js"
@@ -97,6 +98,7 @@ export type V1Contract = {
 	ienAttestation: typeof ienAttestationContract
 	session: typeof sessionsContract
 	quicksign: typeof quicksignContract
+	qsignSigning: typeof qsignSigningContract
 	registry: typeof registryContract
 	enbAccess: typeof enbAccessContract
 	signed: typeof signedContract
@@ -166,6 +168,7 @@ export const v1Contract: V1Contract = oc.prefix("/v1").router(
 		ienAttestation: ienAttestationContract,
 		session: sessionsContract,
 		quicksign: quicksignContract,
+		qsignSigning: qsignSigningContract,
 		registry: registryContract,
 		enbAccess: enbAccessContract,
 		signed: signedContract,

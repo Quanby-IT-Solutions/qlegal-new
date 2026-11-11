@@ -22,6 +22,7 @@
 	"dependencies": {
 		"@orpc/contract": "catalog:",
 		"@orpc/nest": "catalog:",
+		"@repo/qsign-contracts": "workspace:*",
 		"nestjs-zod": "catalog:",
 		"orpc": "^0.1.1",
 		"zod": "catalog:"

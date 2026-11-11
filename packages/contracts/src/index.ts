@@ -414,6 +414,12 @@ export type {
 	QuicksignProject,
 	SetQuicksignSigningMode,
 } from "./modules/v1/quicksign/quicksign.schema.js"
+export type {
+	SigningField,
+	SigningFieldInput,
+	SigningScope,
+} from "./modules/v1/qsign-signing/qsign-signing.schema.js"
+export { SigningFieldInputSchema } from "./modules/v1/qsign-signing/qsign-signing.schema.js"
 export { SetQuicksignSigningModeSchema } from "./modules/v1/quicksign/quicksign.schema.js"
 export type {
 	SecretaryAppointment,
