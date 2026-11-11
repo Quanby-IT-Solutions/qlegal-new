@@ -411,15 +411,11 @@ The SHA-256 column is the upstream bytes, before those rewrites. The script then
 ## Workspace exception
 
 - Sherif ignores \`pdfjs-dist\` only. \`@repo/signing-ui\` pins 5.4.296, and the web app keeps 6.x.
-- \`@repo/signing-ui\` \`jsdom\` is \`^29.0.1\`, the same range as \`apps/web\`. Upstream wrote \`^29.1.1\`.
-
-## Workspace overrides
-
-- \`crypto-js\` is forced to \`4.2.0\` for GHSA-xwcq-pm8m-c4vf (\`>=4.2.0\`) and GHSA-rg76-677x-56q9 (\`>=4.0.0\`). \`4.2.0\` is the lowest version that fixes both. The pin is in \`pnpm-workspace.yaml\` \`overrides\` and in the root \`package.json\` \`pnpm.overrides\`, because pnpm 10.27 writes the lockfile override map from \`package.json\`. pdfkit 0.10 asks for crypto-js 3.x through \`@signpdf/placeholder-pdfkit010\`. The same override is needed upstream in qsign-platform. Remove it after a re-sync if upstream resolves it.
 
 ## Patches
 
-None.
+- \`pdfkit>crypto-js\` forced to \`4.2.0\` for GHSA-xwcq-pm8m-c4vf (\`>=4.2.0\`) and GHSA-rg76-677x-56q9 (\`>=4.0.0\`). Path: signing > \`@signpdf/placeholder-plain\` > \`@signpdf/placeholder-pdfkit010\` > pdfkit > crypto-js. \`@signpdf/placeholder-pdfkit010\` does not load pdfkit at runtime; pdfkit is only its auto-installed peer. The pin is in root \`package.json\` \`pnpm.overrides\` and mirrored in \`pnpm-workspace.yaml\` \`overrides\`, because pnpm 10.27 applies the root \`package.json\` map in this repo. Mirrors qsign-platform's existing crypto-js override. CHORE-005 / QUA-513. The sync script does not own these host files; re-sync leaves them in place.
+- \`packages/signing-ui/package.json\` \`jsdom\` \`^29.1.1\` to \`^29.0.1\` (D10). Same range as \`apps/web\`, so sherif does not report two jsdom ranges. \`scripts/sync-qsign-packages.mjs\` re-applies this replacement on every sync.
 
 ## Upstream bugs carried
 
@@ -449,7 +445,8 @@ function main() {
 		const resolved = path.resolve(fromTarball)
 		if (!existsSync(resolved)) fail(`Tarball not found: ${resolved}`)
 		tarball = resolved
-		sourceLabel = `\`--from-tarball ${resolved}\``
+		sourceLabel = "pinned tarball supplied to the agent via `--from-tarball`"
+		console.log(`sync tarball: ${resolved}`)
 	} else {
 		fetchTarball(tarball)
 		sourceLabel = `\`gh api repos/${QSIGN_REPO}/tarball/${QSIGN_COMMIT}\``

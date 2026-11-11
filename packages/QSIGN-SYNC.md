@@ -2,7 +2,7 @@
 
 - Commit: `2974323e76f5b5b9a9cbd56c88c101d7097a1560`
 - Sync date: 2026-11-11 (Asia/Manila)
-- Source: `--from-tarball /home/ubuntu/.cursor/projects/workspace/uploads/qsign-2974323e-packages.tar_a93e.gz`
+- Source: pinned tarball supplied to the agent via `--from-tarball`
 - Upstream: `Quanby-IT-Solutions/qsign-platform` `dev`
 
 ## Rewrite rules
@@ -21,15 +21,11 @@ The SHA-256 column is the upstream bytes, before those rewrites. The script then
 ## Workspace exception
 
 - Sherif ignores `pdfjs-dist` only. `@repo/signing-ui` pins 5.4.296, and the web app keeps 6.x.
-- `@repo/signing-ui` `jsdom` is `^29.0.1`, the same range as `apps/web`. Upstream wrote `^29.1.1`.
-
-## Workspace overrides
-
-- `crypto-js` is forced to `4.2.0` for GHSA-xwcq-pm8m-c4vf (`>=4.2.0`) and GHSA-rg76-677x-56q9 (`>=4.0.0`). `4.2.0` is the lowest version that fixes both. The pin is in `pnpm-workspace.yaml` `overrides` and in the root `package.json` `pnpm.overrides`, because pnpm 10.27 writes the lockfile override map from `package.json`. pdfkit 0.10 asks for crypto-js 3.x through `@signpdf/placeholder-pdfkit010`. The same override is needed upstream in qsign-platform. Remove it after a re-sync if upstream resolves it.
 
 ## Patches
 
-None.
+- `pdfkit>crypto-js` forced to `4.2.0` for GHSA-xwcq-pm8m-c4vf (`>=4.2.0`) and GHSA-rg76-677x-56q9 (`>=4.0.0`). Path: signing > `@signpdf/placeholder-plain` > `@signpdf/placeholder-pdfkit010` > pdfkit > crypto-js. `@signpdf/placeholder-pdfkit010` does not load pdfkit at runtime; pdfkit is only its auto-installed peer. Placement: root `package.json` `pnpm.overrides` line 62, mirrored at `pnpm-workspace.yaml` `overrides` line 144 (comment lines 140–143). pnpm 10.27 applies the root `package.json` map in this repo, so the workspace entry mirrors it. Mirrors qsign-platform's existing crypto-js override. CHORE-005 / QUA-513.
+- `packages/signing-ui/package.json` line 87: `jsdom` `^29.1.1` changed to `^29.0.1` (D10). Same range as `apps/web`, so sherif does not report two jsdom ranges. `scripts/sync-qsign-packages.mjs` line 175 re-applies this replacement on every sync.
 
 ## Upstream bugs carried
 

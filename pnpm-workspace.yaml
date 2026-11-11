@@ -113,7 +113,6 @@ overrides:
   brace-expansion@1: 1.1.21
   brace-expansion@2: 2.1.7
   browserslist: 4.29.4
-  crypto-js: 4.2.0
   defu: ^6.1.5
   diff: 4.0.4
   engine.io: 6.6.11
@@ -138,6 +137,11 @@ overrides:
   nanoid@5: ^5.1.16
   nodemailer: 10.0.9
   path-to-regexp: ^8.4.0
+  # pdfkit>crypto-js: GHSA-xwcq-pm8m-c4vf and GHSA-rg76-677x-56q9.
+  # Path: signing > placeholder-plain > placeholder-pdfkit010 > pdfkit > crypto-js.
+  # Mirrors qsign-platform's existing crypto-js override.
+  # pnpm 10.27 applies the root package.json pnpm.overrides in this repo, so this entry mirrors it.
+  "pdfkit>crypto-js": 4.2.0
   picomatch: 4.0.4
   picomatch@2: ^2.3.2
   piscina: 4.9.4
