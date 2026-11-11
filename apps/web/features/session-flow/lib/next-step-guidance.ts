@@ -31,6 +31,8 @@ export type EnpGuidanceGates = {
 	 * (or a receipt is still incomplete), so the session may not start.
 	 */
 	detailsReviewBlocked: boolean
+	/** Needed so ended/complete consultation copy does not talk about notarized documents. */
+	appointmentPurpose?: Appointment["appointmentPurpose"] | null
 }
 
 const CLOSED: EnpNextStep = {
@@ -64,14 +66,16 @@ const ENP_REVIEW_GUIDANCE: Record<
 		waitingOnOthers: true,
 	}),
 	approved: (request, gates) => {
+		const isConsultation = (request.appointmentPurpose ?? "notarization") === "consultation"
 		if (request.notarizationComplete) {
 			return {
 				action: null,
-				instruction: "This request is complete. The notarized document has been delivered.",
+				instruction: isConsultation
+					? "This consultation is complete. No further action is needed."
+					: "This request is complete. The notarized document has been delivered.",
 				waitingOnOthers: false,
 			}
 		}
-		const isConsultation = (request.appointmentPurpose ?? "notarization") === "consultation"
 		if (request.approvedPath === "quicksign") {
 			if (gates.detailsReviewBlocked) {
 				return {
@@ -139,11 +143,18 @@ const ENP_APPOINTMENT_GUIDANCE: Record<
 		instruction: "The session is live. Rejoin it if you stepped out.",
 		waitingOnOthers: false,
 	}),
-	ended: () => ({
-		action: null,
-		instruction: "The session has ended. The notarized document publishes shortly.",
-		waitingOnOthers: true,
-	}),
+	ended: gates =>
+		isConsultationOnlyPurpose(gates.appointmentPurpose)
+			? {
+					action: null,
+					instruction: "This consultation is complete. No further action is needed.",
+					waitingOnOthers: false,
+				}
+			: {
+					action: null,
+					instruction: "The session has ended. The notarized document publishes shortly.",
+					waitingOnOthers: true,
+				},
 	declined: () => CLOSED,
 	cancelled: () => CLOSED,
 }
