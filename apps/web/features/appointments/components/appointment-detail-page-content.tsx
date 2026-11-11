@@ -62,9 +62,11 @@ import { SessionQreditsConsumedCard } from "@/features/tokens/components/session
 import { canEnpRescheduleRenAppointment } from "../lib/can-enp-reschedule-ren"
 import { formatAppointmentTitleDisplay } from "../lib/format-appointment-title"
 import {
+	appointmentStatusDisplayLabel,
+	isAppointmentRescheduledWaiting,
 	NOTARIZATION_TYPE_LABELS,
+	RESCHEDULED_STATUS_BADGE_CLASSNAME,
 	sessionModeDisplayLabel,
-	STATUS_LABELS,
 	type AppointmentStatus,
 } from "../lib/labels"
 import {
@@ -470,8 +472,19 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 						<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
 							<div className="flex flex-wrap items-center gap-2">
 								{isConsultation ? <Badge variant="outline">Consultation</Badge> : null}
-								<Badge variant={STATUS_VARIANT[appointment.status]}>
-									{STATUS_LABELS[appointment.status]}
+								<Badge
+									variant={
+										isAppointmentRescheduledWaiting(appointment)
+											? "outline"
+											: STATUS_VARIANT[appointment.status]
+									}
+									className={
+										isAppointmentRescheduledWaiting(appointment)
+											? RESCHEDULED_STATUS_BADGE_CLASSNAME
+											: undefined
+									}
+								>
+									{appointmentStatusDisplayLabel(appointment)}
 								</Badge>
 								{appointment.status === "confirmed" ? (
 									<AppointmentQuotePaymentHoldNotice

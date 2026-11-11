@@ -71,3 +71,70 @@ export function formatIenScheduleLabel(
 		timeStyle: "short",
 	})
 }
+
+export type MeetingSignatureSignedCheckRow = {
+	signerRole: string
+	status: string
+	documentFileObjectId: string
+	signingOrder: number
+}
+
+function msrRowsByRole(
+	msrRows: ReadonlyArray<MeetingSignatureSignedCheckRow>
+): Map<string, MeetingSignatureSignedCheckRow[]> {
+	const msrByRole = new Map<string, MeetingSignatureSignedCheckRow[]>()
+	for (const msr of msrRows) {
+		const bucket = msrByRole.get(msr.signerRole) ?? []
+		bucket.push(msr)
+		msrByRole.set(msr.signerRole, bucket)
+	}
+	return msrByRole
+}
+
+/** True when the Nth occurrence of this session slot role has a signed MSR on any document. */
+export function sessionSignerSlotHasSignedMsr(
+	slots: SessionSignerSlot[],
+	slotIndex: number,
+	msrRows: ReadonlyArray<MeetingSignatureSignedCheckRow>
+): boolean {
+	const slot = slots[slotIndex]
+	if (!slot) return false
+	const meetingRole = meetingRoleFromSessionSlotRole(slot.role)
+	const occurrence = sessionSlotRoleOccurrenceIndex(slots, slotIndex)
+	const roleRows = msrRowsByRole(msrRows).get(meetingRole) ?? []
+	const docs = [...new Set(roleRows.map(row => row.documentFileObjectId))]
+	for (const documentFileObjectId of docs) {
+		const forDoc = roleRows
+			.filter(row => row.documentFileObjectId === documentFileObjectId)
+			.toSorted((a, b) => a.signingOrder - b.signingOrder)
+		if (forDoc[occurrence]?.status === "signed") return true
+	}
+	return false
+}
+
+/**
+ * Reject schedule changes for signers who already signed (IEN + REN).
+ * Returns an error message, or null when all changed slots are still pending.
+ */
+export function rescheduleSignedSignerSlotError(args: {
+	nextSlots: SessionSignerSlot[]
+	changedIndexes: number[]
+	msrRows: ReadonlyArray<MeetingSignatureSignedCheckRow>
+}): string | null {
+	for (const slotIndex of args.changedIndexes) {
+		const slot = args.nextSlots[slotIndex]
+		if (!slot) continue
+		if (sessionSignerSlotHasSignedMsr(args.nextSlots, slotIndex, args.msrRows)) {
+			return `Cannot reschedule ${slot.role} — that signer has already signed`
+		}
+	}
+	return null
+}
+
+/** Parallel to sessionSignerSlots: true when that slot’s matching MSR is already signed. */
+export function sessionSignerSlotsSignedFlags(
+	slots: SessionSignerSlot[],
+	msrRows: ReadonlyArray<MeetingSignatureSignedCheckRow>
+): boolean[] {
+	return slots.map((_, index) => sessionSignerSlotHasSignedMsr(slots, index, msrRows))
+}

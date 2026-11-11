@@ -84,6 +84,7 @@ export function buildSampleEndedAppointments(
 			expectedSessionSignerCount: 2,
 			sessionSignerRoles: ["enp", "principal"],
 			sessionSignerSlots: [],
+			sessionSignerSlotSigned: [],
 			signerAdmissionMode: "shared_room",
 			childAppointmentIds: [],
 			clientRecordingRequested: false,

@@ -288,6 +288,21 @@ describe("SessionsService video-room eligibility", () => {
 		expect(timerSetup).toContain("REN_DEFAULT_DURATION_MINUTES")
 		expect(timerSetup).not.toContain(": REN_MEETING_BLOCK_MS")
 	})
+
+	it("reopens an ended session room so leftover duration can start a new timer", () => {
+		const source = readFileSync(join(__dirname, "sessions.service.ts"), "utf8")
+		const start = source.indexOf("async ensureRoomForAppointment(")
+		const end = source.indexOf("async ensureRoomForGuestInvite(")
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = source.slice(start, end)
+
+		expect(method).toContain("if (existing.endedAt)")
+		expect(method).toContain("endedAt: null")
+		expect(method).toContain("meetingEndsAt: null")
+		expect(method).toContain("timeBlocksCharged: 0")
+		expect(method).toContain("extensionRequestedAt: null")
+	})
 })
 
 describe("SessionsService inviteSessionGuest", () => {

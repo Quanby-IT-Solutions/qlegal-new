@@ -147,6 +147,7 @@ import {
 	canAccessMeetingLobby,
 	isClientNoShowCancellation,
 	isEnpNoShowCancellation,
+	isSessionEndedForReschedule,
 	MEETING_ENDED_BY_NOTARY_STORAGE_KEY,
 	shouldExitLiveMeetingAfterSessionEnded,
 	shouldRedirectUnavailablePrincipalSessionRoute,
@@ -782,6 +783,11 @@ export function AppointmentMeetingContent({
 	const recordEnpAttestation = useRecordAppointmentIenAttestationMutation()
 	const recordSignAttestation = useRecordAppointmentIenAttestationMutation()
 	const attachmentsQ = useAppointmentAttachmentsQuery(appointmentId)
+	// Live DocOnChain already records party signatures on the document — ENB pad / modal is only
+	// for pre-signed docs (and mixed batches that still have pre-signed pad rows).
+	const hasPreSignedMeetingDocuments = (
+		(attachmentsQ.data as AppointmentAttachment[] | undefined) ?? []
+	).some(a => a.signingMode === "pre_signed")
 	const enbSigningData = enbSigningQ.data as MeetingEnbSigningStatus | undefined
 	const enbSigningStatus = enbSigningData?.status ?? apt?.enbSigningStatus ?? "not_started"
 	const myEnbPending = enbSigningData?.myPending ?? []
@@ -950,6 +956,7 @@ export function AppointmentMeetingContent({
 			}
 			if (
 				!isEnp &&
+				hasPreSignedMeetingDocuments &&
 				event.status === "active" &&
 				(event.pendingCount ?? 0) > 0 &&
 				enbReadyNotifiedRef.current !==
@@ -965,7 +972,15 @@ export function AppointmentMeetingContent({
 			}
 		})
 		return () => off()
-	}, [appointmentId, apt?.notarizationType, aptQ, enbSigningQ, isEnp, payload?.sessionRoomId])
+	}, [
+		appointmentId,
+		apt?.notarizationType,
+		aptQ,
+		enbSigningQ,
+		hasPreSignedMeetingDocuments,
+		isEnp,
+		payload?.sessionRoomId,
+	])
 
 	React.useEffect(() => {
 		setEnbPromptDismissed(false)
@@ -978,6 +993,7 @@ export function AppointmentMeetingContent({
 				isConsultation,
 				pendingForMe: myEnbPending.length,
 				enbSigningStatus,
+				hasPreSignedDocuments: hasPreSignedMeetingDocuments,
 			})
 		) {
 			return
@@ -987,6 +1003,7 @@ export function AppointmentMeetingContent({
 	}, [
 		enbPromptDismissed,
 		enbSigningStatus,
+		hasPreSignedMeetingDocuments,
 		isConsultation,
 		isEnp,
 		myEnbPending.length,
@@ -1199,6 +1216,28 @@ export function AppointmentMeetingContent({
 		router.replace(appointmentsHomeHref)
 	}, [appointmentId, appointmentsHomeHref, payload?.sessionRoomId, router])
 
+	const exitMeetingAfterReschedule = React.useCallback(() => {
+		if (sessionEndedRef.current) return
+		sessionEndedRef.current = true
+		endedLocallyRef.current = false
+		const roomId = payload?.sessionRoomId
+		if (roomId) leaveSessionRoom(roomId)
+		clearJoinPayload(appointmentId)
+		toast.message(
+			"Live meeting closed for the new schedule. Start meeting again at the updated signer time."
+		)
+		const detailHref = (
+			isGuestParticipant ? appointmentsHomeHref : (`/appointments/${appointmentId}` as const)
+		) as Route
+		router.replace(detailHref)
+	}, [
+		appointmentId,
+		appointmentsHomeHref,
+		isGuestParticipant,
+		payload?.sessionRoomId,
+		router,
+	])
+
 	React.useEffect(() => {
 		const off = subscribeQlegalEvent("appointments:updated", p => {
 			if (p.appointmentId !== appointmentId) return
@@ -1226,6 +1265,10 @@ export function AppointmentMeetingContent({
 		const roomId = payload.sessionRoomId
 		const off = subscribeQlegalEvent("session:ended", p => {
 			if (p.sessionRoomId !== roomId && p.appointmentId !== appointmentId) return
+			if (isSessionEndedForReschedule(p.reason)) {
+				exitMeetingAfterReschedule()
+				return
+			}
 			if (isEnp) {
 				if (endedLocallyRef.current) {
 					endedLocallyRef.current = false
@@ -1237,7 +1280,13 @@ export function AppointmentMeetingContent({
 			exitMeetingAfterEnpEnded()
 		})
 		return () => off()
-	}, [appointmentId, exitMeetingAfterEnpEnded, isEnp, payload?.sessionRoomId])
+	}, [
+		appointmentId,
+		exitMeetingAfterEnpEnded,
+		exitMeetingAfterReschedule,
+		isEnp,
+		payload?.sessionRoomId,
+	])
 
 	React.useEffect(() => {
 		if (!apt) return
@@ -2154,16 +2203,12 @@ export function AppointmentMeetingContent({
 			enpRecordingRequested: apt!.enpRecordingRequested,
 		})
 	const showRecordingStatusBanner = Boolean(payload.sessionRoomId) && meetingWillRecord
-	// Live DocOnChain already records party signatures on the document — ENB QR/handoff is only
-	// for pre-signed REN docs where principals still need to acknowledge on the notarial book.
-	const hasPreSignedMeetingDocuments = (
-		(attachmentsQ.data as AppointmentAttachment[] | undefined) ?? []
-	).some(a => a.signingMode === "pre_signed")
 	// Mixed live+pre-signed: myPending can remain after a false "completed" — still show the pad.
 	const showEnbSignAction = shouldPromptClientForPendingEnb({
 		isConsultation,
 		pendingForMe: myEnbPending.length,
 		enbSigningStatus,
+		hasPreSignedDocuments: hasPreSignedMeetingDocuments,
 	})
 	const clientEnbBanner = showEnbSignAction
 		? clientPendingEnbBannerCopy({
@@ -2177,6 +2222,7 @@ export function AppointmentMeetingContent({
 		waitingForSealedPdfPublish,
 		enbSigningStatus,
 		pendingCount: enbPendingCount,
+		hasPreSignedDocuments: hasPreSignedMeetingDocuments,
 	})
 	const showEnbHandoffAction =
 		isEnp &&
@@ -2274,9 +2320,9 @@ export function AppointmentMeetingContent({
 		unfinishedChoiceQ.data.canRequest
 
 	return (
-		<div className="mx-[calc(50%-50vw)] w-screen max-w-[100vw] min-w-0 shrink-0 overflow-x-hidden px-4 pt-4 pb-6 sm:px-6 sm:pt-5 lg:px-8 lg:pt-6">
-			<div className="flex flex-col gap-4 sm:gap-5">
-				<div className="flex flex-col gap-3 border-b pt-0.5 pb-4 md:flex-row md:items-center md:justify-between">
+		<div className="mx-[calc(50%-50vw)] flex h-dvh max-h-dvh w-screen max-w-[100vw] min-w-0 flex-col overflow-hidden px-4 pt-4 pb-4 sm:px-6 sm:pt-5 lg:px-8 lg:pt-6">
+			<div className="flex min-h-0 flex-1 flex-col gap-3 sm:gap-4">
+				<div className="flex shrink-0 flex-col gap-3 border-b pt-0.5 pb-4 md:flex-row md:items-center md:justify-between">
 					<div className="flex min-w-0 flex-wrap items-center gap-2.5 md:gap-3">
 						<Link
 							href={appointmentsHomeHref}
@@ -2312,6 +2358,11 @@ export function AppointmentMeetingContent({
 						{showExtensionPendingStatus ? (
 							<span className="text-muted-foreground max-w-[12rem] truncate text-xs sm:max-w-none">
 								Waiting for the notary. No time has been added.
+							</span>
+						) : null}
+						{extensionControls.showApprove ? (
+							<span className="text-amber-800 max-w-[12rem] truncate text-xs font-medium sm:max-w-none dark:text-amber-200">
+								Client requested more time.
 							</span>
 						) : null}
 						{showExtensionRejectedStatus ? (
@@ -2494,11 +2545,49 @@ export function AppointmentMeetingContent({
 				</p> */}
 
 				{isEnp && paymentStatus?.required && paymentStatus.totalFeePhp > 0 ? (
-					<MeetingPaymentStatusStrip paymentStatus={paymentStatus} role="enp" />
+					<div className="shrink-0">
+						<MeetingPaymentStatusStrip paymentStatus={paymentStatus} role="enp" />
+					</div>
+				) : null}
+
+				{extensionControls.showApprove ? (
+					<div className="flex shrink-0 flex-col gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 text-xs leading-relaxed text-amber-950 sm:flex-row sm:items-center sm:justify-between dark:text-amber-100">
+						<div className="min-w-0">
+							<p className="font-medium">Client requested more time</p>
+							<p className="mt-0.5 opacity-90">
+								They asked for {extensionUnit.shortLabel}. No time has been added yet
+								{(unfinishedChoiceQ.data?.clientFeePhp ?? extensionUnit.feePhp) > 0
+									? ` — client pays ${extensionUnit.feeLabel} if approved`
+									: ""}
+								.
+							</p>
+						</div>
+						<div className="flex shrink-0 items-center gap-2">
+							<Button
+								type="button"
+								size="sm"
+								variant="outline"
+								className="h-8"
+								disabled={rejectClientExtension.isPending || approveUnfinishedExtension.isPending}
+								onClick={() => void rejectClientRequest()}
+							>
+								{rejectClientExtension.isPending ? "Rejecting…" : "Reject"}
+							</Button>
+							<Button
+								type="button"
+								size="sm"
+								className="h-8"
+								disabled={approveUnfinishedExtension.isPending || rejectClientExtension.isPending}
+								onClick={() => void chooseUnfinishedExtend()}
+							>
+								{approveUnfinishedExtension.isPending ? "Approving…" : "Approve"}
+							</Button>
+						</div>
+					</div>
 				) : null}
 
 				{showNotarizedPdfEndSessionBanner ? (
-					<div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:text-amber-100">
+					<div className="shrink-0 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:text-amber-100">
 						<span className="font-medium">End session can&apos;t be clicked yet.</span> Wait until
 						each notarized document has finished fetching and View is available in Documents
 						{notarizedPdfEndSessionGate.awaitingCount > 1
@@ -2509,7 +2598,7 @@ export function AppointmentMeetingContent({
 				) : null}
 
 				{showEnpWaitingForClientEnbBanner ? (
-					<div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:text-amber-100">
+					<div className="shrink-0 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:text-amber-100">
 						<span className="font-medium">
 							{enpWaitingForClientEnbMessage({
 								notarizationType: apt?.notarizationType ?? "acknowledgment",
@@ -2524,7 +2613,7 @@ export function AppointmentMeetingContent({
 				) : null}
 
 				{clientEnbBanner ? (
-					<div className="flex flex-col gap-2 rounded-md border border-sky-500/40 bg-sky-500/10 px-3 py-2.5 text-xs leading-relaxed text-sky-950 sm:flex-row sm:items-center sm:justify-between dark:text-sky-100">
+					<div className="flex shrink-0 flex-col gap-2 rounded-md border border-sky-500/40 bg-sky-500/10 px-3 py-2.5 text-xs leading-relaxed text-sky-950 sm:flex-row sm:items-center sm:justify-between dark:text-sky-100">
 						<div className="min-w-0">
 							<p className="font-medium">{clientEnbBanner.title}</p>
 							<p className="mt-0.5 opacity-90">{clientEnbBanner.body}</p>
@@ -2544,14 +2633,14 @@ export function AppointmentMeetingContent({
 				) : null}
 
 				{isEnp && isQueuedAdmission ? (
-					<div className="rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs leading-relaxed text-emerald-950 dark:text-emerald-100">
+					<div className="shrink-0 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs leading-relaxed text-emerald-950 dark:text-emerald-100">
 						<span className="font-medium">Queued signer admission is on.</span>{" "}
 						{QUEUED_ENP_ADMISSION_BANNER}
 					</div>
 				) : null}
 
 				{isEnp && clientNoShowEligible && !isQueuedAdmission ? (
-					<div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:text-amber-100">
+					<div className="shrink-0 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:text-amber-100">
 						<span className="font-medium">Waiting for the client.</span>{" "}
 						{keepWaitingAfterNoShow ? (
 							<>
@@ -2569,7 +2658,7 @@ export function AppointmentMeetingContent({
 				) : null}
 
 				{isClient && !enpHasJoinedRoom ? (
-					<div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:text-amber-100">
+					<div className="shrink-0 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:text-amber-100">
 						<span className="font-medium">Waiting for the notary.</span>{" "}
 						{keepWaitingAfterEnpNoShow ? (
 							<>
@@ -2586,14 +2675,14 @@ export function AppointmentMeetingContent({
 					</div>
 				) : null}
 
-				<div className="border-border/60 bg-muted/40 text-muted-foreground rounded-md border px-3 py-2 text-xs leading-relaxed">
+				<div className="border-border/60 bg-muted/40 text-muted-foreground shrink-0 rounded-md border px-3 py-2 text-xs leading-relaxed">
 					<span className="text-foreground font-medium">Note:</span> A stable internet speed of at
 					least <span className="text-foreground font-medium">2 Mbps</span> and{" "}
 					<span className="text-foreground font-medium">HD (1280×720) video</span> is recommended
 					for a smooth session and video recording.
 				</div>
 
-				<div className="ring-border bg-background h-[min(85vh,calc(100vh-10rem))] min-h-[380px] min-w-0 overflow-hidden rounded-xl border shadow-md lg:min-h-[420px]">
+				<div className="ring-border bg-background min-h-0 min-w-0 flex-1 overflow-hidden rounded-xl border shadow-md">
 					<LiveKitRoomBoundary
 						serverUrl={payload.livekitUrl}
 						token={payload.token}
@@ -2624,10 +2713,10 @@ export function AppointmentMeetingContent({
 								onEnpJoined={() => setEnpHasJoinedRoom(true)}
 							/>
 						) : null}
-						<div className="flex min-h-0 min-w-0 flex-1 flex-col gap-0 overflow-x-hidden lg:flex-row">
+						<div className="grid min-h-0 min-w-0 flex-1 grid-rows-[minmax(0,1fr)_minmax(16rem,36vh)] gap-0 overflow-hidden lg:grid-cols-[minmax(0,1fr)_minmax(19rem,22rem)] lg:grid-rows-1 xl:grid-cols-[minmax(0,1fr)_minmax(20rem,23rem)]">
 							<div
 								data-lk-theme="default"
-								className="[&_.lk-control-bar]:bg-background/95 [&_.lk-track-toggle]:border-border [&_.lk-track-toggle]:bg-background relative flex min-h-[320px] min-w-0 flex-1 flex-col overflow-hidden bg-black lg:min-h-0 [&_.lk-chat-toggle]:rounded-md [&_.lk-chat-toggle]:text-xs [&_.lk-control-bar]:shrink-0 [&_.lk-control-bar]:gap-1 [&_.lk-control-bar]:border-t [&_.lk-control-bar]:border-white/10 [&_.lk-control-bar]:px-2 [&_.lk-control-bar]:py-2 [&_.lk-focus-layout]:h-full [&_.lk-focus-layout]:max-h-full [&_.lk-focus-layout]:min-h-0 [&_.lk-grid-layout]:h-full [&_.lk-grid-layout]:min-h-0 [&_.lk-grid-layout]:flex-1 [&_.lk-grid-layout_.lk-participant-tile]:h-full [&_.lk-grid-layout_.lk-participant-tile]:min-h-0 [&_.lk-participant-tile_video]:h-full [&_.lk-participant-tile_video]:w-full [&_.lk-participant-tile_video]:object-cover [&_.lk-track-toggle]:rounded-md [&_.lk-video-conference]:h-full [&_.lk-video-conference-inner]:h-full"
+								className="[&_.lk-control-bar]:bg-background/95 [&_.lk-track-toggle]:border-border [&_.lk-track-toggle]:bg-background relative flex min-h-0 min-w-0 flex-col overflow-hidden bg-black [&_.lk-chat-toggle]:rounded-md [&_.lk-chat-toggle]:text-xs [&_.lk-control-bar]:shrink-0 [&_.lk-control-bar]:gap-1 [&_.lk-control-bar]:border-t [&_.lk-control-bar]:border-white/10 [&_.lk-control-bar]:px-2 [&_.lk-control-bar]:py-2 [&_.lk-focus-layout]:h-full [&_.lk-focus-layout]:max-h-full [&_.lk-focus-layout]:min-h-0 [&_.lk-grid-layout]:h-full [&_.lk-grid-layout]:min-h-0 [&_.lk-grid-layout]:flex-1 [&_.lk-grid-layout_.lk-participant-tile]:h-full [&_.lk-grid-layout_.lk-participant-tile]:min-h-0 [&_.lk-participant-tile_video]:h-full [&_.lk-participant-tile_video]:w-full [&_.lk-participant-tile_video]:object-cover [&_.lk-track-toggle]:rounded-md [&_.lk-video-conference]:h-full [&_.lk-video-conference-inner]:h-full"
 							>
 								<div className="pointer-events-none absolute inset-x-3 top-2 z-[1] flex gap-2 text-[0.625rem] text-white/70">
 									<span title="Camera and screen share in a single grid">Conference view</span>
@@ -2673,7 +2762,7 @@ export function AppointmentMeetingContent({
 									requireScreenShare={requireMeetingScreenShare}
 								/>
 							</div>
-							<div className="bg-background border-border flex h-full min-h-0 w-full shrink-0 flex-col overflow-hidden border-t px-3 py-3 lg:w-[22rem] lg:border-t-0 lg:border-l xl:w-[23rem]">
+							<div className="bg-background border-border flex h-full min-h-0 min-w-0 flex-col overflow-hidden border-t px-3 py-3 lg:border-t-0 lg:border-l">
 								<Tabs
 									value={meetingSidebarTab}
 									onValueChange={setMeetingSidebarTab}
@@ -3341,8 +3430,7 @@ export function AppointmentMeetingContent({
 								<strong>Cancel appointment immediately</strong> ends the booking now. The platform
 								fee and EDST are non-refundable. Any refund of the notarial act fee is between you
 								and the ENP. The platform does not decide or issue that refund. You may reschedule
-								with this or another notary. After payment, a reschedule costs PHP 50 and debits 1
-								Qredit from the ENP or lawyer. That Qredit is non-refundable.
+								with this or another notary. Rescheduling has no Qredit charge.
 							</div>
 						</div>
 						<AlertDialogFooter className={NO_SHOW_PROMPT_FOOTER_CLASS}>
