@@ -47,6 +47,7 @@ import { cn } from "@/core/lib/utils"
 import { usePendingPrincipalIenQuicksignQuery } from "@/features/appointments/api/appointments.hooks"
 import { appointmentLobbyPath } from "@/features/appointments/lib/appointment-lobby-routes"
 import { canAccessMeetingLobby } from "@/features/appointments/lib/meeting-access"
+import { firmDashboardWelcome } from "@/features/dashboard/lib/firm-dashboard-welcome"
 import { useDocumentReviewRequestsQuery } from "@/features/document-review/api/document-review.hooks"
 import { UploadDocumentDialog } from "@/features/document-review/components/upload-document-dialog"
 import { verifyDocumentPageHref } from "@/features/document-verification/lib/verify-document-url"
@@ -471,7 +472,11 @@ export function ClientActivityBento({
 	const transactions = recentTransactions(appointments, reviews)
 	const displayName = clientDashboardName(profile)
 	const welcomeName = clientWelcomeName(profile)
-	const welcome = welcomeName ? `Welcome back, ${welcomeName}!` : "Welcome back!"
+	const { headline: welcome, tagline: welcomeDetail } = firmDashboardWelcome({
+		welcomeName,
+		dashboardHeadline: profile.firmBranding?.dashboardHeadline,
+		dashboardTagline: profile.firmBranding?.dashboardTagline,
+	})
 	const kycHref = profilePath(profile.role, { focus: "kyc" })
 	const appointmentsHref = bookAppointmentHref("appointments") as Route
 	const uploadsHref = bookAppointmentHref("uploads") as Route
@@ -496,7 +501,7 @@ export function ClientActivityBento({
 				<div className="min-w-0">
 					<h1 className={cn("text-xl font-semibold break-words", surfaceText.navy)}>{welcome}</h1>
 					<p className="text-muted-foreground mt-1 text-sm leading-relaxed break-words">
-						Manage your notarizations, documents, and appointments in one place.
+						{welcomeDetail}
 					</p>
 					{profile.firmBranding?.name ? (
 						<p className="text-muted-foreground mt-1 text-sm break-words">

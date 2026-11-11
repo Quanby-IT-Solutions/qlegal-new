@@ -158,7 +158,7 @@ function confirmVisibleDocument() {
 	)
 	fireEvent.click(
 		screen.getByRole("checkbox", {
-			name: "I Confirm that I have corrected the Client Signing Status",
+			name: "I confirm that I have corrected and updated the Client Signing Status.",
 		})
 	)
 	fireEvent.change(screen.getByLabelText("Amount paid (PHP)"), { target: { value: "30" } })
@@ -398,7 +398,7 @@ describe("Send review quote document pages", () => {
 		).toBeChecked()
 		expect(
 			screen.getByRole("checkbox", {
-				name: "I Confirm that I have corrected the Client Signing Status",
+				name: "I confirm that I have corrected and updated the Client Signing Status.",
 			})
 		).toBeChecked()
 	})

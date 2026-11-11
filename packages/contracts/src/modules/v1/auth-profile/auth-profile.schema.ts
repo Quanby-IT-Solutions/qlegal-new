@@ -194,6 +194,8 @@ export const UserProfileSchema = z.object({
 			primaryColor: z.string().nullable(),
 			accentColor: z.string().nullable(),
 			logoUrl: z.string().nullable(),
+			dashboardHeadline: z.string().nullable().optional(),
+			dashboardTagline: z.string().nullable().optional(),
 		})
 		.nullable()
 		.default(null),
@@ -464,6 +466,8 @@ export const SessionBootstrapSchema = z.object({
 			primaryColor: z.string().nullable(),
 			accentColor: z.string().nullable(),
 			logoUrl: z.string().nullable(),
+			dashboardHeadline: z.string().nullable().optional(),
+			dashboardTagline: z.string().nullable().optional(),
 		})
 		.nullable()
 		.default(null),

@@ -8,11 +8,13 @@ import {
 	formatRenSessionDurationLabel,
 	recommendedRenSessionDurationMinutes,
 	REN_SESSION_DURATION_ADVISORY,
+	REN_SESSION_DURATION_ADVISORY_EXTENSION,
 	REN_SESSION_DURATION_OPTIONS_MINUTES,
 	REN_SESSION_LONGER_DURATION_DOC_THRESHOLD,
 	type RenSessionDurationMinutes,
 } from "@repo/contracts"
 
+import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { Button } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 
@@ -43,7 +45,7 @@ export function SessionDurationPicker({
 				</div>
 				<div className="min-w-0">
 					<h3 id={`${id}-heading`} className="text-sm font-semibold tracking-tight">
-						Session duration
+						Choose Your Session Duration
 					</h3>
 					<p className="text-muted-foreground mt-0.5 text-xs leading-relaxed">
 						Choose how long to book. You can extend during a live REN session for an extra fee.
@@ -51,8 +53,8 @@ export function SessionDurationPicker({
 				</div>
 			</div>
 
-			<div
-				className="border-amber-500/30 bg-amber-500/10 text-amber-950 dark:text-amber-50 flex gap-2.5 rounded-lg border px-3 py-2.5"
+			<Alert
+				className="border-amber-500/30 bg-amber-500/10 text-amber-950 dark:text-amber-50 px-3 py-2.5"
 				role="status"
 			>
 				<HugeiconsIcon
@@ -61,8 +63,14 @@ export function SessionDurationPicker({
 					className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-300"
 					aria-hidden
 				/>
-				<p className="text-xs leading-relaxed">{REN_SESSION_DURATION_ADVISORY}</p>
-			</div>
+				<AlertTitle className="text-amber-950 dark:text-amber-50 text-xs font-medium">
+					Recommended Session Duration
+				</AlertTitle>
+				<AlertDescription className="text-amber-950 dark:text-amber-50 space-y-1.5 text-xs leading-relaxed">
+					<p>{REN_SESSION_DURATION_ADVISORY}</p>
+					<p>{REN_SESSION_DURATION_ADVISORY_EXTENSION}</p>
+				</AlertDescription>
+			</Alert>
 
 			{recommendsLonger && value === 30 ? (
 				<p className="text-muted-foreground text-xs leading-relaxed" role="status">

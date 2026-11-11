@@ -80,6 +80,7 @@ import {
 	resolveDoconchainApiCredentialsForEmail,
 	resolveDoconchainApiCredentialsForSubOrganization,
 } from "./lib/resolve-doconchain-api-credentials.js"
+import { isDoconchainVaultViewLink } from "./doconchain-link-guards.js"
 import {
 	deleteNotarizedPdfBytesCache,
 	readNotarizedPdfBytesCache,
@@ -2760,9 +2761,19 @@ export class DoconchainAdapterService {
 
 	/**
 	 * DocOnChain sign-link responses vary by environment (data.link, message.link, signing_url, etc.).
+	 * Prefer a real signing URL; never return vault/ORIGINAL view links (password unlock ≠ seal).
 	 */
 	private extractDoconchainLinkPayload(json: unknown): string | null {
-		if (typeof json === "string" && /^https?:\/\//i.test(json.trim())) return json.trim()
+		const preferSignLink = (candidates: string[]): string | null => {
+			const https = candidates.map(c => c.trim()).filter(c => /^https?:\/\//i.test(c))
+			if (!https.length) return null
+			const nonVault = https.find(c => !isDoconchainVaultViewLink(c))
+			return nonVault ?? null
+		}
+
+		if (typeof json === "string" && /^https?:\/\//i.test(json.trim())) {
+			return preferSignLink([json.trim()])
+		}
 
 		const pickFromRecord = (rec: Record<string, unknown>): string | null => {
 			const keys = [
@@ -2779,18 +2790,20 @@ export class DoconchainAdapterService {
 				"magic_link",
 				"magicLink",
 			]
+			const found: string[] = []
 			for (const k of keys) {
 				const v = rec[k]
-				if (typeof v === "string" && /^https?:\/\//i.test(v.trim())) return v.trim()
+				if (typeof v === "string" && /^https?:\/\//i.test(v.trim())) found.push(v.trim())
 			}
-			return null
+			return preferSignLink(found)
 		}
 
 		if (!json || typeof json !== "object") return null
 		const root = json as Record<string, unknown>
+		const collected: string[] = []
 
 		const msg = root.message
-		if (typeof msg === "string" && /^https?:\/\//i.test(msg.trim())) return msg.trim()
+		if (typeof msg === "string" && /^https?:\/\//i.test(msg.trim())) collected.push(msg.trim())
 		if (msg && typeof msg === "object") {
 			const m = pickFromRecord(msg as Record<string, unknown>)
 			if (m) return m
@@ -2816,7 +2829,10 @@ export class DoconchainAdapterService {
 		while (queue.length && steps < 100) {
 			steps++
 			const cur = queue.shift()
-			if (typeof cur === "string" && /^https?:\/\//i.test(cur.trim())) return cur.trim()
+			if (typeof cur === "string" && /^https?:\/\//i.test(cur.trim())) {
+				collected.push(cur.trim())
+				continue
+			}
 			if (cur && typeof cur === "object" && !Array.isArray(cur)) {
 				for (const v of Object.values(cur as Record<string, unknown>)) {
 					if (v && (typeof v === "object" || typeof v === "string")) queue.push(v)
@@ -2827,7 +2843,7 @@ export class DoconchainAdapterService {
 				}
 			}
 		}
-		return null
+		return preferSignLink(collected)
 	}
 
 	/**

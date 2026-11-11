@@ -360,6 +360,89 @@ export class MeetingSignersService {
 		}
 	}
 
+	/**
+	 * After a DocOnChain recipient decline the envelope is terminal — minting the old
+	 * signing link is blocked. Recreate a fresh draft project for the same appointment
+	 * document and signer roster so the ENP can re-plot; new links go out after plot.
+	 */
+	async restartMeetingDocumentSigning(
+		ctx: QlegalSessionContext | null,
+		meetingId: string,
+		documentId: string
+	): Promise<ListMeetingDocumentSignerAssignmentsResult> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const apt = await this.loadAppointmentForMeeting(ctx, meetingId)
+		await this.assertCanManageMeetingSigning(ctx, apt)
+		await this.assertDocumentOnAppointment(apt.id, documentId)
+
+		const declineKey = `${apt.id}:${documentId}`
+		if (!this.dcDeclinedDocs.has(declineKey)) {
+			const qsProbe = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id)
+			const projectUuid = qsProbe?.doconchainProjectUuid?.trim()
+			if (projectUuid) {
+				const enp = await this.loadEnpRow(apt.enpUserId)
+				if (enp?.email) {
+					try {
+						const details = await this.loadDoconchainDetailsForMeeting(enp.email, projectUuid)
+						if (details && isDoconchainEnvelopeDeclined(details)) {
+							this.dcDeclinedDocs.add(declineKey)
+						}
+					} catch {
+						/* ignore — fall through to explicit decline requirement below */
+					}
+				}
+			}
+		}
+		if (!this.dcDeclinedDocs.has(declineKey)) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Signing can only be restarted after a recipient declined the Blockchain document.",
+			})
+		}
+
+		const rows = await db
+			.select({
+				signerUserId: meetingSignatureRequests.signerUserId,
+				signerRole: meetingSignatureRequests.signerRole,
+				signingOrder: meetingSignatureRequests.signingOrder,
+				appearanceMode: meetingSignatureRequests.appearanceMode,
+			})
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, apt.id),
+					eq(meetingSignatureRequests.documentFileObjectId, documentId)
+				)
+			)
+			.orderBy(asc(meetingSignatureRequests.signingOrder))
+
+		const signers = rows
+			.filter(r => r.signerUserId !== apt.enpUserId)
+			.map(r => ({
+				userId: r.signerUserId,
+				role: (r.signerRole === "witness" ? "witness" : "principal") as MeetingSignerRole,
+				...(r.appearanceMode === "in_person" || r.appearanceMode === "remote"
+					? { appearanceMode: r.appearanceMode as SignerAppearanceMode }
+					: {}),
+			}))
+
+		if (signers.length === 0) {
+			const qs = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id)
+			const isPreSignedEnpOnly = qs ? presignedHasDoconchainProject(qs) : false
+			if (!isPreSignedEnpOnly) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Assign signers before restarting the signing project.",
+				})
+			}
+		}
+
+		this.dcDeclinedDocs.delete(declineKey)
+
+		return this.setMeetingDocumentSigners(ctx, meetingId, documentId, signers, {
+			allowAssignedWithoutLiveJoin: true,
+		})
+	}
+
 	async setMeetingDocumentSigners(
 		ctx: QlegalSessionContext | null,
 		meetingId: string,
@@ -368,6 +451,8 @@ export class MeetingSignersService {
 		options?: {
 			preservePlottedProject?: boolean
 			quicksignSignerRows?: QuicksignSignerPersistRow[]
+			/** Restart-after-decline: keep already-assigned people even if they left the video room. */
+			allowAssignedWithoutLiveJoin?: boolean
 		}
 	): Promise<ListMeetingDocumentSignerAssignmentsResult> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
@@ -487,6 +572,7 @@ export class MeetingSignersService {
 		 * Pure IEN and hybrid in-person parties skip the video room — assign from the roster
 		 * like IEN when they have an account.
 		 */
+		const previouslyAssignedIds = new Set(existingSignerRows.map(r => r.signerUserId))
 		for (const s of signers) {
 			if (isPendingInviteSignerUserId(s.userId)) {
 				throw new ORPCError("BAD_REQUEST", {
@@ -505,7 +591,9 @@ export class MeetingSignersService {
 							})
 						: undefined
 			const needsLiveJoin = signerUsesVideoMeeting(apt.sessionMode, appearanceForGate)
-			if (needsLiveJoin && !participantIds.has(s.userId)) {
+			const skipLiveJoin =
+				options?.allowAssignedWithoutLiveJoin === true && previouslyAssignedIds.has(s.userId)
+			if (needsLiveJoin && !participantIds.has(s.userId) && !skipLiveJoin) {
 				throw new ORPCError("BAD_REQUEST", {
 					message: "All signers must be meeting participants",
 				})
@@ -4572,6 +4660,9 @@ export class MeetingSignersService {
 				updatedAt: now,
 			})
 			.where(eq(quicksignProjects.id, args.qsId))
+
+		// Fresh draft is never the declined envelope — drop the runtime decline latch.
+		this.dcDeclinedDocs.delete(`${args.apt.id}:${args.documentId}`)
 
 		this.log.debug(
 			`Recreated draft DC project for re-plot appointment=${args.apt.id} document=${args.documentId} uuid=…${uuid.slice(-12)}`

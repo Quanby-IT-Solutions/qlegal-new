@@ -114,9 +114,13 @@ describe("AdminSubOrgUpdateSchema", () => {
 			primaryColor: "#8B30EC",
 			accentColor: "#E22C9A",
 			logoFileObjectId: "file-logo-1",
+			dashboardHeadline: "Welcome to Santos Law",
+			dashboardTagline: "Your firm portal for notarization.",
 		})
 		expect(parsed.primaryColor).toBe("#8B30EC")
 		expect(parsed.logoFileObjectId).toBe("file-logo-1")
+		expect(parsed.dashboardHeadline).toBe("Welcome to Santos Law")
+		expect(parsed.dashboardTagline).toBe("Your firm portal for notarization.")
 	})
 
 	it("rejects invalid hex colors", () => {

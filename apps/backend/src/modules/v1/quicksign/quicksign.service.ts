@@ -107,6 +107,7 @@ import {
 	ensureReviewFileQuicksignLink,
 	resolveEffectiveQuicksignSigningMode,
 } from "./lib/ensure-review-quicksign-link"
+import { reopenEndedIenQuicksignAppointmentForRemainingDocs } from "./lib/ien-review-queue-unfinished-docs"
 import { pruneOrphanAppointmentDocumentLinks } from "./lib/prune-orphan-appointment-document-links"
 import {
 	presignedHasDoconchainProject,
@@ -4817,7 +4818,7 @@ export class QuicksignService {
 				scheduledAt: (input.scheduledAt ? new Date(input.scheduledAt) : now).toISOString(),
 			}))
 
-		const [apt] = await db
+		let [apt] = await db
 			.select()
 			.from(appointments)
 			.where(eq(appointments.id, sharedAppointmentId))
@@ -4826,6 +4827,34 @@ export class QuicksignService {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Could not attach this document to the shared IEN session",
 			})
+		}
+
+		// Document 1 sealing used to end the shared appointment before document 2 linked.
+		// Re-open so Send sign links / signer assignment can run for remaining docs.
+		if (apt.status === "ended") {
+			const reopened = await reopenEndedIenQuicksignAppointmentForRemainingDocs(sharedAppointmentId)
+			if (!reopened) {
+				throw new ORPCError("BAD_REQUEST", {
+					message:
+						"This in-person session already ended. Start a new signing session for remaining documents.",
+				})
+			}
+			const [fresh] = await db
+				.select()
+				.from(appointments)
+				.where(eq(appointments.id, sharedAppointmentId))
+				.limit(1)
+			if (!fresh) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Could not attach this document to the shared IEN session",
+				})
+			}
+			apt = fresh
+			const payload = { appointmentId: sharedAppointmentId, status: "in_session" as const }
+			this.events.emitToUser(clientUserId, "appointments:updated", payload)
+			if (ctx.userId !== clientUserId) {
+				this.events.emitToUser(ctx.userId, "appointments:updated", payload)
+			}
 		}
 
 		if (apt.kind === "standard" && apt.status === "confirmed") {
