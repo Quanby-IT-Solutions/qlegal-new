@@ -206,6 +206,11 @@ describe("qsign signing placement", () => {
 		files.openDownloadStreamById.mockResolvedValue({
 			stream: Readable.from([Buffer.from(pdfBytes)]),
 		})
+		// `scripts/run-jest.cjs` calls `jest.run()` and never sets NODE_ENV.
+		// `jest-cli/bin/jest.js` sets it to "test" only when it is unset, so a
+		// worker started by the package script keeps the parent value
+		// (unset or development). These helpers throw unless it is "test".
+		process.env.NODE_ENV = "test"
 		setSigningGapsForTest({ replace: null, write: null, decline: null })
 		setOpenValidEnpKeystoreForTest(null)
 	})
