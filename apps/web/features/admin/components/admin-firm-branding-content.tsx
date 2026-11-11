@@ -59,6 +59,7 @@ export function AdminFirmBrandingContent() {
 		null
 	const firm = pickFirmOrg(subOrgsQ.data, preferredFirmId)
 
+	const [firmName, setFirmName] = React.useState("")
 	const [primaryColor, setPrimaryColor] = React.useState<string>(PLATFORM_PRIMARY)
 	const [accentColor, setAccentColor] = React.useState<string>(PLATFORM_ACCENT)
 	const [dashboardHeadline, setDashboardHeadline] = React.useState("")
@@ -69,6 +70,7 @@ export function AdminFirmBrandingContent() {
 
 	React.useEffect(() => {
 		if (!firm) return
+		setFirmName(firm.name)
 		setPrimaryColor(firm.primaryColor ?? PLATFORM_PRIMARY)
 		setAccentColor(firm.accentColor ?? PLATFORM_ACCENT)
 		setDashboardHeadline(firm.dashboardHeadline ?? "")
@@ -119,6 +121,11 @@ export function AdminFirmBrandingContent() {
 	}
 
 	async function handleSave() {
+		const trimmedName = firmName.trim()
+		if (!trimmedName) {
+			toast.error("Firm name is required")
+			return
+		}
 		const primary = normalizeHex(primaryColor)
 		const accent = normalizeHex(accentColor)
 		if (!primary || !accent) {
@@ -128,6 +135,7 @@ export function AdminFirmBrandingContent() {
 		try {
 			await updateM.mutateAsync({
 				id: subOrgId,
+				name: trimmedName,
 				primaryColor: primary,
 				accentColor: accent,
 				dashboardHeadline: dashboardHeadline.trim() || null,
@@ -162,9 +170,10 @@ export function AdminFirmBrandingContent() {
 		}
 	}
 
+	const previewName = firmName.trim() || firm.name
 	const previewPrimary = normalizeHex(primaryColor) ?? PLATFORM_PRIMARY
 	const previewAccent = normalizeHex(accentColor) ?? PLATFORM_ACCENT
-	const previewHeadline = dashboardHeadline.trim() || `Welcome to ${firm.name}`
+	const previewHeadline = dashboardHeadline.trim() || `Welcome to ${previewName}`
 	const previewTagline = dashboardTagline.trim() || DEFAULT_CLIENT_TAGLINE
 	const hasSavedBranding = Boolean(
 		firm.primaryColor || firm.accentColor || firm.logoUrl || firm.dashboardHeadline || firm.dashboardTagline
@@ -177,7 +186,7 @@ export function AdminFirmBrandingContent() {
 					<CardHeader>
 						<CardTitle>Colors and logo</CardTitle>
 						<CardDescription>
-							These appear in the sidebar, theme accents, and headers for {firm.name} notaries,
+							These appear in the sidebar, theme accents, and headers for {previewName} notaries,
 							secretaries, and invited clients after they sign in.
 						</CardDescription>
 					</CardHeader>
@@ -188,6 +197,17 @@ export function AdminFirmBrandingContent() {
 								colors or a logo and click Save branding.
 							</p>
 						) : null}
+						<div className="space-y-2">
+							<Label htmlFor="firm-name">Firm name</Label>
+							<Input
+								id="firm-name"
+								value={firmName}
+								onChange={e => setFirmName(e.target.value)}
+								placeholder="Your firm name"
+								maxLength={255}
+								required
+							/>
+						</div>
 						<div className="grid gap-4 sm:grid-cols-2">
 							<div className="space-y-2">
 								<Label htmlFor="firm-primary-color">Primary</Label>
@@ -267,7 +287,7 @@ export function AdminFirmBrandingContent() {
 								id="firm-dashboard-headline"
 								value={dashboardHeadline}
 								onChange={e => setDashboardHeadline(e.target.value)}
-								placeholder={`Welcome to ${firm.name}`}
+								placeholder={`Welcome to ${previewName}`}
 								maxLength={120}
 							/>
 						</div>
@@ -314,9 +334,9 @@ export function AdminFirmBrandingContent() {
 							}}
 						>
 							<div className="flex items-center gap-2">
-								<LogoIcon size="sm" src={logoPreview} alt={`${firm.name} logo`} />
+								<LogoIcon size="sm" src={logoPreview} alt={`${previewName} logo`} />
 								<div>
-									<p className="text-sm font-semibold">{firm.name}</p>
+									<p className="text-sm font-semibold">{previewName}</p>
 									<p className="text-xs" style={{ color: previewAccent }}>
 										Admin Portal
 									</p>
@@ -337,14 +357,14 @@ export function AdminFirmBrandingContent() {
 					<CardContent>
 						<div className="rounded-xl border p-4">
 							<div className="flex items-start gap-3">
-								<LogoIcon size="sm" src={logoPreview} alt={`${firm.name} logo`} />
+								<LogoIcon size="sm" src={logoPreview} alt={`${previewName} logo`} />
 								<div className="min-w-0 space-y-1">
 									<p className="text-base font-semibold break-words">{previewHeadline}</p>
 									<p className="text-muted-foreground text-sm leading-relaxed break-words">
 										{previewTagline}
 									</p>
 									<p className="text-muted-foreground text-sm">
-										Client of <span className="text-foreground font-medium">{firm.name}</span>
+										Client of <span className="text-foreground font-medium">{previewName}</span>
 									</p>
 								</div>
 							</div>

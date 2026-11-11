@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { AdminFirmBrandingContent } from "./admin-firm-branding-content"
@@ -30,16 +31,18 @@ const subOrgsState = vi.hoisted(() => ({
 	isLoading: false,
 }))
 
+const updateMutation = vi.hoisted(() => ({
+	mutateAsync: vi.fn(),
+	isPending: false,
+}))
+
 vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
 	useAuthProfileMeQuery: () => profileState,
 }))
 
 vi.mock("@/features/admin/api/admin.hooks", () => ({
 	useAdminSubOrgsQuery: () => subOrgsState,
-	useUpdateAdminSubOrgMutation: () => ({
-		mutateAsync: vi.fn(),
-		isPending: false,
-	}),
+	useUpdateAdminSubOrgMutation: () => updateMutation,
 }))
 
 vi.mock("@/features/admin/lib/upload-org-logo", () => ({
@@ -51,6 +54,9 @@ describe("AdminFirmBrandingContent", () => {
 	beforeEach(() => {
 		profileState.isLoading = false
 		subOrgsState.isLoading = false
+		updateMutation.isPending = false
+		updateMutation.mutateAsync.mockReset()
+		updateMutation.mutateAsync.mockResolvedValue({})
 		profileState.data = {
 			firmBranding: null,
 			availableContexts: { personal: true, firm: { subOrgId: "firm-1", name: "Santos Law" } },
@@ -76,7 +82,25 @@ describe("AdminFirmBrandingContent", () => {
 		expect(screen.getByText("Colors and logo")).toBeVisible()
 		expect(screen.getByText("Client dashboard copy")).toBeVisible()
 		expect(screen.getByRole("button", { name: "Save branding" })).toBeEnabled()
+		expect(screen.getByLabelText("Firm name")).toHaveValue("Santos Law")
 		expect(screen.getByLabelText("Headline")).toBeEnabled()
+	})
+
+	it("saves firm name with branding fields", async () => {
+		const user = userEvent.setup()
+		render(<AdminFirmBrandingContent />)
+
+		const nameInput = screen.getByLabelText("Firm name")
+		await user.clear(nameInput)
+		await user.type(nameInput, "Santos & Partners")
+		await user.click(screen.getByRole("button", { name: "Save branding" }))
+
+		expect(updateMutation.mutateAsync).toHaveBeenCalledWith(
+			expect.objectContaining({
+				id: "firm-1",
+				name: "Santos & Partners",
+			})
+		)
 	})
 
 	it("shows setup guidance when no firm organization exists", () => {
