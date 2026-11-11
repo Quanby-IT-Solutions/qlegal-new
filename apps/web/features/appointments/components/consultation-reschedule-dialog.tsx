@@ -3,7 +3,7 @@
 import * as React from "react"
 import { toast } from "sonner"
 
-import type { Appointment } from "@repo/contracts"
+import { ENP_RESCHEDULE_POLICY, type Appointment } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import {
@@ -56,7 +56,7 @@ export function ConsultationRescheduleDialog({
 					<DialogTitle>Reschedule consultation</DialogTitle>
 					<DialogDescription className="[overflow-wrap:anywhere] break-words">
 						Pick a new meeting time
-						{appointment?.title ? ` for ${appointment.title}` : ""}.
+						{appointment?.title ? ` for ${appointment.title}` : ""}. {ENP_RESCHEDULE_POLICY}
 					</DialogDescription>
 				</DialogHeader>
 

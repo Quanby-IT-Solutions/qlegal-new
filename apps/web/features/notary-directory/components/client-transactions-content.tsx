@@ -32,6 +32,13 @@ import {
 } from "@repo/contracts"
 
 import {
+	flatCardBodyClass,
+	flatCardButtonClass,
+	flatCardClass,
+	FlatCardIcon,
+	flatCardTitleClass,
+} from "@/core/components/flat-accent-card"
+import {
 	AlertDialog,
 	AlertDialogAction,
 	AlertDialogCancel,
@@ -68,7 +75,6 @@ import { Skeleton } from "@/core/components/ui/skeleton"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import {
 	surfaceMark,
-	surfaceRail,
 	surfaceSolid,
 	surfaceText,
 	type SurfaceTone,
@@ -284,9 +290,9 @@ export function ClientTransactionsContent({
 		.map(row => row.appointment)
 		.filter((appointment): appointment is Appointment => appointment !== null)
 
-	const uploadButtonClass = "h-9 px-4"
+	const uploadButtonClass = flatCardButtonClass("primary")
 	/** Both cards below the list share one full-width action button. */
-	const cardActionClass = "h-9 w-full"
+	const cardActionClass = flatCardButtonClass("primary", "mt-4 w-full")
 
 	return (
 		<div className="space-y-5">
@@ -295,10 +301,10 @@ export function ClientTransactionsContent({
 
 			<div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
 				<div className="space-y-1">
-					<h1 className={cn("text-2xl font-semibold tracking-tight", surfaceText.navy)}>
+					<h1 className="text-2xl font-semibold tracking-tight text-[var(--flat-title)]">
 						Transactions
 					</h1>
-					<p className="text-muted-foreground max-w-2xl text-sm">
+					<p className="max-w-2xl text-sm text-[var(--flat-muted)]">
 						View and manage your notarizations, consultations, and documents — all in one place.
 					</p>
 				</div>
@@ -527,32 +533,25 @@ export function ClientTransactionsContent({
 
 			<section
 				className={cn(
-					"border-border bg-card flex flex-col gap-3 rounded-xl border border-l-4 px-5 py-4 sm:flex-row sm:items-center sm:justify-between",
-					surfaceRail.teal
+					flatCardClass,
+					"flex flex-col items-start gap-3.5 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-5 sm:px-[22px] sm:py-5"
 				)}
 			>
-				<div className="flex gap-3">
-					<span
-						className={cn(
-							"flex size-8 shrink-0 items-center justify-center rounded-md",
-							surfaceMark.teal
-						)}
-					>
-						<HugeiconsIcon icon={InformationCircleIcon} className="size-4" aria-hidden />
-					</span>
-					<div className="space-y-1 text-sm">
-						<p className={cn("font-medium", surfaceText.navy)}>Need to cancel or reschedule?</p>
-						<p className="text-muted-foreground max-w-3xl">
+				<div className="flex min-w-0 gap-3.5">
+					<FlatCardIcon icon={InformationCircleIcon} tone="teal" />
+					<div className="min-w-0 space-y-1">
+						<p className={flatCardTitleClass}>Need to cancel or reschedule?</p>
+						<p className={cn(flatCardBodyClass, "max-w-3xl")}>
 							The platform fee and EDST are non-refundable. Any refund of the notarial act fee is
-							between you and the ENP. The platform does not decide or issue that refund. Rescheduling
-							has no Qredit charge.
+							between you and the ENP. The platform does not decide or issue that refund.
+							Rescheduling has no Qredit charge.
 						</p>
 					</div>
 				</div>
 				<Button
 					type="button"
 					variant="outline"
-					className="h-9 shrink-0"
+					className={flatCardButtonClass("outline", "shrink-0 self-start")}
 					onClick={() => setPolicyOpen(true)}
 				>
 					Learn More
@@ -560,20 +559,12 @@ export function ClientTransactionsContent({
 			</section>
 
 			<div className="grid gap-4 lg:grid-cols-2">
-				<section
-					className={cn("border-border bg-card rounded-xl border border-l-4 p-5", surfaceRail.navy)}
-				>
-					<div className="mb-4 flex gap-3">
-						<span
-							className={cn("flex size-8 items-center justify-center rounded-md", surfaceMark.navy)}
-						>
-							<HugeiconsIcon icon={File01Icon} className="size-4" aria-hidden />
-						</span>
-						<div>
-							<h2 className={cn("text-sm font-medium", surfaceText.navy)}>
-								Start a New Notarization
-							</h2>
-							<p className="text-muted-foreground text-sm">
+				<section className={cn(flatCardClass, "p-4 sm:px-[22px] sm:py-5")}>
+					<div className="flex gap-3.5">
+						<FlatCardIcon icon={File01Icon} tone="navy" />
+						<div className="min-w-0">
+							<h2 className={flatCardTitleClass}>Start a New Notarization</h2>
+							<p className={cn(flatCardBodyClass, "mt-1")}>
 								Upload your document and schedule a session with an ENP.
 							</p>
 						</div>
@@ -586,18 +577,12 @@ export function ClientTransactionsContent({
 						className={cardActionClass}
 					/>
 				</section>
-				<section
-					className={cn("border-border bg-card rounded-xl border border-l-4 p-5", surfaceRail.teal)}
-				>
-					<div className="mb-4 flex gap-3">
-						<span
-							className={cn("flex size-8 items-center justify-center rounded-md", surfaceMark.teal)}
-						>
-							<HugeiconsIcon icon={StampFreeIcons} className="size-4" aria-hidden />
-						</span>
-						<div>
-							<h2 className={cn("text-sm font-medium", surfaceText.navy)}>Choose a Notary</h2>
-							<p className="text-muted-foreground text-sm">
+				<section className={cn(flatCardClass, "p-4 sm:px-[22px] sm:py-5")}>
+					<div className="flex gap-3.5">
+						<FlatCardIcon icon={StampFreeIcons} tone="teal" />
+						<div className="min-w-0">
+							<h2 className={flatCardTitleClass}>Choose a Notary</h2>
+							<p className={cn(flatCardBodyClass, "mt-1")}>
 								Browse accredited notaries and book with the one you pick.
 							</p>
 						</div>
@@ -646,9 +631,9 @@ export function ClientTransactionsContent({
 							between you and the ENP. The platform does not decide or issue that refund.
 						</p>
 						<p>
-							If the ENP cancels the transaction entirely, 1 Qredit (PHP 50) is deducted from the
-							ENP&apos;s Qredit wallet and is non-refundable. Rescheduling has no Qredit charge.
-							Clients do not hold Qredits.
+							If the ENP or lawyer cancels the transaction entirely, 1 Qredit (PHP 50) is deducted
+							from their Qredit wallet and is non-refundable. After payment, rescheduling costs PHP
+							50 and also debits 1 Qredit from the ENP or lawyer. Clients do not hold Qredits.
 						</p>
 					</div>
 				</DialogContent>
@@ -669,23 +654,11 @@ function PolicyCard({
 	tone: SurfaceTone
 }) {
 	return (
-		<section
-			className={cn(
-				"border-border bg-card flex gap-3 rounded-xl border border-l-4 p-4",
-				surfaceRail[tone]
-			)}
-		>
-			<span
-				className={cn(
-					"flex size-8 shrink-0 items-center justify-center rounded-md",
-					surfaceMark[tone]
-				)}
-			>
-				<HugeiconsIcon icon={icon} className="size-4" aria-hidden />
-			</span>
-			<div className="space-y-1 text-sm">
-				<p className={cn("font-medium", surfaceText.navy)}>{title}</p>
-				<p className="text-muted-foreground leading-relaxed">{body}</p>
+		<section className={cn(flatCardClass, "flex gap-3.5 p-4 sm:px-[22px] sm:py-5")}>
+			<FlatCardIcon icon={icon} tone={tone} />
+			<div className="min-w-0 space-y-1">
+				<p className={flatCardTitleClass}>{title}</p>
+				<p className={flatCardBodyClass}>{body}</p>
 			</div>
 		</section>
 	)
@@ -893,6 +866,7 @@ function TransactionsTable({
 				pageSize={PAGE_SIZE}
 				total={total}
 				onPageChange={onPageChange}
+				variant="flat"
 			/>
 		</div>
 	)
@@ -922,8 +896,7 @@ function TransactionActions({
 	const [recordingPending, setRecordingPending] = React.useState(false)
 
 	const invitee = row.viewerIsGuestInvitee
-	const joinHref =
-		invitee && row.appointment ? guestInviteJoinHref(row.appointment) : null
+	const joinHref = invitee && row.appointment ? guestInviteJoinHref(row.appointment) : null
 	const completed = row.status === "completed"
 	const sessionClosed = completed || row.status === "incomplete"
 	const canCancelAppointment =
@@ -1015,20 +988,14 @@ function TransactionActions({
 						</DropdownMenuItem>
 					) : null}
 					{canViewRecording ? (
-						<DropdownMenuItem
-							disabled={recordingPending}
-							onClick={() => void openRecording()}
-						>
+						<DropdownMenuItem disabled={recordingPending} onClick={() => void openRecording()}>
 							<HugeiconsIcon icon={Video01Icon} className="size-4" />
 							{recordingPending ? "Opening…" : "View Recording"}
 						</DropdownMenuItem>
 					) : null}
 					{canCancelAppointment || canCancelUpload ? <DropdownMenuSeparator /> : null}
 					{canCancelAppointment ? (
-						<DropdownMenuItem
-							variant="destructive"
-							onClick={() => setCancelAppointmentOpen(true)}
-						>
+						<DropdownMenuItem variant="destructive" onClick={() => setCancelAppointmentOpen(true)}>
 							<HugeiconsIcon icon={Cancel01Icon} className="size-4" />
 							Cancel
 						</DropdownMenuItem>

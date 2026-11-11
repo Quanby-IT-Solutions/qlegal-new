@@ -36,7 +36,8 @@ export function evaluateFirmPairing(
 export function firmLogoUrl(fileObjectId: string | null | undefined): string | null {
 	const id = fileObjectId?.trim()
 	if (!id) return null
-	return `/v1/files/${id}`
+	/** Public path — join pages and guests can load firm logos without a session. */
+	return `/v1/org-logos/${id}`
 }
 
 export async function firmSubOrgIdForEnpUser(enpUserId: string): Promise<string | null> {

@@ -282,8 +282,8 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 					paragraphs: [
 						"Qredit prices are exclusive of value-added tax (VAT). Applicable VAT will be added to the price of Qredits.",
 						"Qredits consumed in a transaction are non-refundable, except where a refund is required by Philippine law.",
-						"When a client cancels an appointment, the platform fee and EDST are non-refundable. Any refund of the notarial act fee is between the client and the Electronic Notary Public. The platform does not decide or issue that refund.",
-						"When an Electronic Notary Public cancels the transaction entirely, 1 Qredit (PHP 50) is deducted from that Electronic Notary Public's Qredit wallet and is non-refundable. Rescheduling has no Qredit charge. A client cancellation does not debit a Qredit. Clients do not hold Qredits.",
+						"Before payment, a client may cancel with no charge. After payment, whether or not the session has started, the platform fee and EDST are non-refundable. That includes the client leaving after an outage in the middle of a session. Any reschedule, refund, or no refund of the notarial act fee or consultation fee is between the client and the Electronic Notary Public or lawyer. The platform does not decide or issue that refund.",
+						"When an Electronic Notary Public or lawyer cancels the transaction entirely, 1 Qredit (PHP 50) is deducted from their Qredit wallet and is non-refundable. Their reschedule also debits 1 Qredit, and the client pays nothing. After payment, a client reschedule costs PHP 50 and debits 1 Qredit from the Electronic Notary Public or lawyer. That Qredit is non-refundable. Clients do not hold Qredits.",
 						"Qredits do not expire.",
 						`If an Electronic Notary Public's accreditation or notarial commission expires, their Qredits do not expire and may be transferred to other lawyers or Electronic Notaries Public onboarded on ${brand.name}.`,
 					],

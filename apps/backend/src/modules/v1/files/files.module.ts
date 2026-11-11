@@ -13,13 +13,14 @@ import {
 } from "./file-storage.adapter"
 import { FilesController } from "./files.controller"
 import { FilesService } from "./files.service"
+import { OrgLogosController } from "./org-logos.controller"
 import { ProfilePhotosController } from "./profile-photos.controller"
 
 const fileStorageLog = new Logger("FileStorage")
 
 @Module({
 	imports: [QuoteExternalPaymentModule],
-	controllers: [FilesController, ProfilePhotosController],
+	controllers: [FilesController, ProfilePhotosController, OrgLogosController],
 	exports: [FilesService, FILE_STORAGE_ADAPTER],
 	providers: [
 		FilesService,
