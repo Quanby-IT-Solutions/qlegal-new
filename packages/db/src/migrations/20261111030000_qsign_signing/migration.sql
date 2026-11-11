@@ -174,30 +174,26 @@ CREATE TABLE IF NOT EXISTS "signing_audit_events" (
 );
 --> statement-breakpoint
 
-DO $$ BEGIN
-	ALTER TABLE "signing_audit_events"
-		ADD CONSTRAINT "signing_audit_events_quicksign_project_id_quicksign_projects_id_fk"
-		FOREIGN KEY ("quicksign_project_id") REFERENCES "quicksign_projects"("id") ON DELETE cascade ON UPDATE no action;
-EXCEPTION
-	WHEN duplicate_object THEN NULL;
-END $$;
---> statement-breakpoint
-
-DO $$ BEGIN
-	ALTER TABLE "signing_audit_events"
-		ADD CONSTRAINT "signing_audit_events_appointment_id_appointments_id_fk"
-		FOREIGN KEY ("appointment_id") REFERENCES "appointments"("id") ON DELETE cascade ON UPDATE no action;
-EXCEPTION
-	WHEN duplicate_object THEN NULL;
-END $$;
---> statement-breakpoint
-
-DO $$ BEGIN
-	ALTER TABLE "signing_audit_events"
-		ADD CONSTRAINT "signing_audit_events_document_file_object_id_file_objects_id_fk"
-		FOREIGN KEY ("document_file_object_id") REFERENCES "file_objects"("id") ON DELETE restrict ON UPDATE no action;
-EXCEPTION
-	WHEN duplicate_object THEN NULL;
+-- Scope ids are plain indexed columns. Drop any foreign key already created on them
+-- (the earlier SQL names, their 63-byte truncations, and hashed names from drizzle push)
+-- so a database that already applied this file converges. actor_user_id stays ON DELETE SET NULL.
+DO $$
+DECLARE
+	constraint_name text;
+BEGIN
+	FOR constraint_name IN
+		SELECT DISTINCT c.conname
+		FROM pg_constraint c
+		JOIN pg_class t ON t.oid = c.conrelid
+		JOIN pg_namespace n ON n.oid = t.relnamespace
+		JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = ANY (c.conkey)
+		WHERE n.nspname = 'public'
+			AND t.relname = 'signing_audit_events'
+			AND c.contype = 'f'
+			AND a.attname IN ('quicksign_project_id', 'appointment_id', 'document_file_object_id')
+	LOOP
+		EXECUTE format('ALTER TABLE %I.%I DROP CONSTRAINT %I', 'public', 'signing_audit_events', constraint_name);
+	END LOOP;
 END $$;
 --> statement-breakpoint
 

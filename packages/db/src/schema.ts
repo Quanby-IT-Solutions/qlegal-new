@@ -4635,7 +4635,11 @@ export const signingDocumentFields = createTable(
 	]
 )
 
-/** Append-only ceremony audit. metadata must not store secrets, keys, or passphrases. */
+/**
+ * Append-only ceremony audit. metadata must not store secrets, keys, or passphrases.
+ * Scope ids are deliberately not foreign keys, so audit rows outlive deletion of the
+ * project, appointment, or file. actor_user_id stays a foreign key with ON DELETE SET NULL.
+ */
 export const signingAuditEvents = createTable(
 	"signing_audit_events",
 	t => ({
@@ -4643,15 +4647,9 @@ export const signingAuditEvents = createTable(
 			.text("id")
 			.primaryKey()
 			.default(sql`gen_random_uuid()::text`),
-		quicksignProjectId: t
-			.text("quicksign_project_id")
-			.references(() => quicksignProjects.id, { onDelete: "cascade" }),
-		appointmentId: t
-			.text("appointment_id")
-			.references(() => appointments.id, { onDelete: "cascade" }),
-		documentFileObjectId: t
-			.text("document_file_object_id")
-			.references(() => fileObjects.id, { onDelete: "restrict" }),
+		quicksignProjectId: t.text("quicksign_project_id"),
+		appointmentId: t.text("appointment_id"),
+		documentFileObjectId: t.text("document_file_object_id"),
 		actorUserId: t.text("actor_user_id").references(() => users.id, { onDelete: "set null" }),
 		event: t
 			.text("event")
