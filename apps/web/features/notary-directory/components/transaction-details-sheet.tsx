@@ -23,9 +23,9 @@ import { useAppointmentQuery } from "@/features/appointments/api/appointments.ho
 import { useAppointmentAttachmentsQuery } from "@/features/appointments/api/meeting.hooks"
 import { AppointmentPaymentReceiptDisclosure } from "@/features/appointments/components/appointment-payment-receipt-disclosure"
 import {
+	appointmentStatusDisplayLabel,
 	NOTARIZATION_TYPE_LABELS,
 	SESSION_MODE_LABELS,
-	STATUS_LABELS,
 } from "@/features/appointments/lib/labels"
 import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-badge"
 import { NextStepBanner } from "@/features/session-flow/components/next-step-banner"
@@ -137,7 +137,10 @@ function TransactionDetailsBody({
 			label: "Notarial act",
 			value: consultation ? null : NOTARIZATION_TYPE_LABELS[appointment.notarizationType],
 		},
-		{ label: "Booking status", value: STATUS_LABELS[appointment.status] },
+		{
+			label: "Booking status",
+			value: appointmentStatusDisplayLabel(appointment),
+		},
 		{
 			label: "Payment",
 			value:

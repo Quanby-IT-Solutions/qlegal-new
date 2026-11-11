@@ -216,14 +216,14 @@ export function RenSignerScheduleEditor({
 			<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 				{hasSplitChildren || perSignerSchedules ? "Signer schedules" : "Schedule"}
 			</p>
-			{showLiveFeeNotice && appointment.status === "in_session" && hasSplitChildren ? (
+			{showLiveFeeNotice && appointment.status === "in_session" ? (
 				<p
 					className="min-w-0 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed break-words text-amber-950 dark:text-amber-100"
 					data-testid="ren-schedule-live-fee-notice"
 				>
 					Updating schedules while in session ends the live meeting, returns this appointment to
-					confirmed, charges 1 Qredit, and Start meeting is available again only at the new signer
-					schedule.
+					confirmed, charges 1 Qredit, transfers remaining meeting time to the next Start meeting, and
+					Start meeting is available again only at the new signer schedule.
 				</p>
 			) : null}
 			{hasSplitChildren ? (

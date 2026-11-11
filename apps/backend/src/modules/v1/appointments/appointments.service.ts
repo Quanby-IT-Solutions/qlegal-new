@@ -333,6 +333,7 @@ import {
 	type RenNotarizationDocument,
 } from "./lib/ren-extension-request"
 import { analyzeRenLiveReschedule } from "./lib/ren-live-reschedule"
+import { renRescheduleLeftoverMinutes } from "./lib/ren-reschedule-leftover-minutes"
 import {
 	applyRenMeetingExtensionFee,
 	extensionPhpFromSessionTimeLedgerMetadata,
@@ -1956,11 +1957,10 @@ export class AppointmentsService {
 			throw new ORPCError("BAD_REQUEST", { message: liveAnalysis.error })
 		}
 		/**
-		 * One meeting hosts every signer at their own time, so moving a later signer while it is
-		 * live must not close the room — each signer is gated by their own slot instead.
+		 * Mid-session REN reschedule always ends the live room(s), returns appointments to
+		 * confirmed, and banks leftover meeting minutes onto durationMinutes for the next Start.
 		 */
-		const keepsSingleMeetingLive = children.length === 0 && row.status === "in_session"
-		const wasLive = keepsSingleMeetingLive ? false : liveAnalysis.wasLive
+		const wasLive = liveAnalysis.wasLive
 		const { liveChildIds } = liveAnalysis
 
 		const earliestIso = earliestSessionSignerScheduledAt(nextSlots)
@@ -1972,8 +1972,48 @@ export class AppointmentsService {
 		const parentNextStatus =
 			wasLive && row.status === "in_session" ? ("confirmed" as const) : row.status
 		const roomEndIds = new Set<string>()
-		if (row.status === "in_session" && !keepsSingleMeetingLive) roomEndIds.add(appointmentId)
+		if (row.status === "in_session") roomEndIds.add(appointmentId)
 		for (const id of liveChildIds) roomEndIds.add(id)
+
+		const leftoverByAppointmentId = new Map<string, number>()
+		if (roomEndIds.size > 0) {
+			const liveRooms = await db
+				.select({
+					appointmentId: sessionRooms.appointmentId,
+					meetingEndsAt: sessionRooms.meetingEndsAt,
+				})
+				.from(sessionRooms)
+				.where(
+					and(inArray(sessionRooms.appointmentId, [...roomEndIds]), isNull(sessionRooms.endedAt))
+				)
+			const roomByAppointmentId = new Map(
+				liveRooms.map(room => [room.appointmentId, room.meetingEndsAt] as const)
+			)
+			if (roomEndIds.has(appointmentId)) {
+				leftoverByAppointmentId.set(
+					appointmentId,
+					renRescheduleLeftoverMinutes({
+						meetingEndsAt: roomByAppointmentId.get(appointmentId) ?? null,
+						now,
+						fallbackDurationMinutes: row.durationMinutes,
+					})
+				)
+			}
+			for (const child of children) {
+				if (!roomEndIds.has(child.id)) continue
+				leftoverByAppointmentId.set(
+					child.id,
+					renRescheduleLeftoverMinutes({
+						meetingEndsAt: roomByAppointmentId.get(child.id) ?? null,
+						now,
+						fallbackDurationMinutes: child.durationMinutes,
+					})
+				)
+			}
+		}
+
+		const parentDurationMinutes =
+			leftoverByAppointmentId.get(appointmentId) ?? row.durationMinutes
 
 		await this.tokens.chargeEnpRescheduleToken({
 			userId: row.enpUserId,
@@ -1989,7 +2029,7 @@ export class AppointmentsService {
 					: computeCanStart({
 							status: parentNextStatus,
 							scheduledAt: earliestAt,
-							durationMinutes: row.durationMinutes,
+							durationMinutes: parentDurationMinutes,
 							now,
 							leadMinutes,
 							appointmentPurpose: row.appointmentPurpose,
@@ -2001,9 +2041,12 @@ export class AppointmentsService {
 					sessionSignerRoles: rolesFromSessionSignerSlots(nextSlots),
 					expectedSessionSignerCount: nextSlots.length,
 					scheduledAt: earliestAt,
+					...(parentDurationMinutes !== row.durationMinutes
+						? { durationMinutes: parentDurationMinutes }
+						: {}),
 					...(parentNextStatus !== row.status ? { status: parentNextStatus } : {}),
 					canStart: parentCanStart,
-					...(row.status === "in_session" && !keepsSingleMeetingLive ? { canRejoin: false } : {}),
+					...(row.status === "in_session" ? { canRejoin: false } : {}),
 					rescheduledAt: now,
 					updatedAt: now,
 				})
@@ -2028,10 +2071,12 @@ export class AppointmentsService {
 				const scheduledAt = new Date(slot.scheduledAt)
 				const childNextStatus =
 					child.status === "in_session" ? ("confirmed" as const) : child.status
+				const childDurationMinutes =
+					leftoverByAppointmentId.get(child.id) ?? child.durationMinutes
 				const canStart = computeCanStart({
 					status: childNextStatus,
 					scheduledAt,
-					durationMinutes: child.durationMinutes,
+					durationMinutes: childDurationMinutes,
 					now,
 					leadMinutes,
 					appointmentPurpose: child.appointmentPurpose,
@@ -2043,6 +2088,9 @@ export class AppointmentsService {
 						sessionSignerSlots: childSlots,
 						sessionSignerRoles: rolesFromSessionSignerSlots(childSlots),
 						expectedSessionSignerCount: 2,
+						...(childDurationMinutes !== child.durationMinutes
+							? { durationMinutes: childDurationMinutes }
+							: {}),
 						...(childNextStatus !== child.status ? { status: childNextStatus } : {}),
 						canStart,
 						...(child.status === "in_session" ? { canRejoin: false } : {}),
