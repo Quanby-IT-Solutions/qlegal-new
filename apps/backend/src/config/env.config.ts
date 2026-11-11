@@ -143,6 +143,20 @@ export const env = createEnv({
 		 * when no S3 credentials are configured. Defaults to `<backend cwd>/.local-storage`.
 		 */
 		LOCAL_FILE_STORAGE_DIR: z.string().optional(),
+		/**
+		 * Origin browsers use to fetch local-disk objects (`http://127.0.0.1:3080`).
+		 * Disk `getSignedGetUrl` builds `BACKEND_PUBLIC_URL/api/v1/files/local-object?token=…`.
+		 * Unset outside production falls back to `http://127.0.0.1:$PORT`.
+		 */
+		BACKEND_PUBLIC_URL: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().url().optional()
+		),
+		/**
+		 * HMAC key for local-disk signed GET tokens. Never log it.
+		 * Required in production. Outside production, an unset value uses a dev-only default.
+		 */
+		LOCAL_DISK_SIGNING_SECRET: optionalEnvText,
 
 		/** ClamAV daemon used exclusively by the file-scan worker. */
 		CLAMAV_HOST: z.string().min(1).default("clamav"),

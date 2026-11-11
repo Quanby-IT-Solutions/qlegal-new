@@ -128,6 +128,20 @@ describe("createFileStorageAdapter", () => {
 		expect(adapter).toBeInstanceOf(S3FileStorageAdapter)
 	})
 
+	it("returns an http URL for a local disk object", async () => {
+		const adapter = new DiskFileStorageAdapter("/tmp/qlegal-test-storage", {
+			publicBaseUrl: "http://127.0.0.1:3080",
+			signingSecret: "dev-only-local-disk-signing-key",
+		})
+		const url = await adapter.getSignedGetUrl({
+			bucket: "qlegal-documents",
+			key: "org/deed.pdf",
+			expiresSeconds: 60,
+		})
+		expect(url.startsWith("http://127.0.0.1:3080/api/v1/files/local-object?token=")).toBe(true)
+		expect(url.startsWith("file:")).toBe(false)
+	})
+
 	it("falls back to disk when credentials are absent in development", () => {
 		const adapter = createFileStorageAdapter({
 			NODE_ENV: "development",
