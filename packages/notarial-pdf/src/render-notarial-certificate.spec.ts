@@ -1,10 +1,11 @@
+import { createHash } from "node:crypto"
 import { PDFDocument } from "pdf-lib"
 
 import { type NotarialRenderInput } from "@repo/qsign-contracts/notarial-render"
 
 import { NotarialRenderError } from "./errors.js"
 import { renderNotarialCertificate } from "./render-notarial-certificate.js"
-import { measurePdfLines } from "./testing/pdf-style.js"
+import { measurePdfLines, measurePdfStyle, type TextRun } from "./testing/pdf-style.js"
 import { extractPdfText } from "./testing/pdf-text.js"
 
 /** 1×1 PNG. Enough for the seal embed; the text under test is not the image. */
@@ -92,6 +93,34 @@ type DrawnLine = { x: number; y: number; text: string }
  * a left-to-right join reads "this ," and then the date. Compare baselines
  * instead: the date shares the sworn line, and the closing "on this" line.
  */
+function readingText(runs: TextRun[]): string {
+	const clusters: { y: number; parts: { x: number; text: string }[] }[] = []
+	const sorted = [...runs].sort((a, b) => b.y - a.y || a.x - b.x)
+	for (const run of sorted) {
+		const cluster = clusters.find(item => Math.abs(item.y - run.y) <= 1.5)
+		if (cluster) cluster.parts.push({ x: run.x, text: run.text })
+		else clusters.push({ y: run.y, parts: [{ x: run.x, text: run.text }] })
+	}
+	return clusters
+		.map(cluster =>
+			cluster.parts
+				.sort((a, b) => a.x - b.x)
+				.map(part => part.text)
+				.join("")
+		)
+		.join(" ")
+		.replace(/\s+/g, " ")
+		.trim()
+}
+
+function sliceBetween(text: string, start: string, end: string): string {
+	const from = text.indexOf(start)
+	const to = text.indexOf(end, from + start.length)
+	expect(from).toBeGreaterThanOrEqual(0)
+	expect(to).toBeGreaterThan(from)
+	return text.slice(from, to).replace(/\s+/g, " ").trim()
+}
+
 function expectActDate(lines: DrawnLine[], sworn: string, signed: string, act: string): void {
 	const signedLine = lines.find(line => line.text.includes("Digitally signed on"))
 	expect(signedLine?.text).toContain(signed)
@@ -211,6 +240,77 @@ describe("renderNotarialCertificate", () => {
 			"JURAT"
 		)
 		expect(tenth.some(line => line.text.includes("11th day of November"))).toBe(false)
+	})
+
+	it("prints each act's own recital, and leaves jurat and acknowledgment text unchanged", async () => {
+		const sworn = "11th day of November, 2026"
+		const opening = `BEFORE ME, an Electronic Notary Public in the Philippines, the following persons appeared personally or through electronic means, in accordance with the Rules on Electronic Notarization, this ${sworn}:`
+		const inWitness = `IN WITNESS of the foregoing, I have set my signature and seal on this instrument on this ${sworn}.`
+		const oath =
+			"The affiant was identified through competent evidence of identity and declared under oath (or affirmation) and under penalty of law that the statements in the foregoing electronic document are true and correct based on personal knowledge and/or authentic records."
+		const witnessed =
+			"The affiant was identified through competent evidence of identity and signed the foregoing electronic document in my full view."
+		const acknowledgment = `They are known to me to be the same persons who executed the foregoing instrument and acknowledged that the same is their free act and voluntary deed. This instrument, consisting of one (1) page, including this page where the acknowledgment is written, has been signed by the parties and their instrumental witnesses. ${inWitness}`
+		const title = {
+			JURAT: "JURAT",
+			ACKNOWLEDGMENT: "ACKNOWLEDGMENT",
+			OATH: "AFFIRMATION OR OATH",
+			SIGNATURE_WITNESSING: "SIGNATURE WITNESSING",
+		} as const
+		const expected = {
+			JURAT: `JURAT SUBSCRIBED AND SWORN to before me through electronic means this ${sworn}, in accordance with the Rules on Electronic Notarization, with the affiant showing the following competent evidence of identity.`,
+			ACKNOWLEDGMENT: `ACKNOWLEDGMENT ${opening} ${acknowledgment}`,
+			OATH: `AFFIRMATION OR OATH ${opening} ${oath} ${inWitness}`,
+			SIGNATURE_WITNESSING: `SIGNATURE WITNESSING ${opening} ${witnessed} ${inWitness}`,
+		} as const
+		const pageHash = {
+			"JURAT IEN": "1965542e7da86deb8f8a81c94779bf145c2749794c9cc09d46def13d16712fb3",
+			"JURAT REN": "dc09487ccb8edc0dfd5340ae4ff294ba7a66db951a35bc9eed0138a6a519cfec",
+			"ACKNOWLEDGMENT IEN": "d5946a02d70ec1dbd238a15ff1d0f081b4a01761a89ad00cd0b3a6197af19f94",
+			"ACKNOWLEDGMENT REN": "2148be6dc747baacd9938146b716ec17a8b741e6ef7146774e5fc169d7ada477",
+		} as const
+
+		for (const actType of ["JURAT", "ACKNOWLEDGMENT", "OATH", "SIGNATURE_WITNESSING"] as const) {
+			for (const mode of ["IEN", "REN"] as const) {
+				const bytes = await renderNotarialCertificate(
+					hostInput({
+						actType,
+						mode,
+						clauseText: undefined,
+						notarizedAt: new Date("2026-11-10T16:30:00.000Z"),
+						affiants: [hostInput().affiants[0]!],
+						verifyUrl: "https://notario.ph/verify/document?actNumber=1",
+						qrPayload: "https://notario.ph/verify/document?actNumber=1",
+					})
+				)
+				const { runs } = await measurePdfStyle(bytes)
+				const text = readingText(runs)
+				const openingSlice = sliceBetween(text, title[actType], "NAME OF SIGNERS")
+				const recital =
+					actType === "JURAT"
+						? openingSlice
+						: `${openingSlice} ${sliceBetween(text, actType === "ACKNOWLEDGMENT" ? "They are known to me" : "The affiant was identified", "ELENA CRUZ SANTOS")}`
+				expect(recital.replace(/\s+/g, " ").trim()).toBe(expected[actType])
+				if (actType === "JURAT" || actType === "ACKNOWLEDGMENT") {
+					expect(createHash("sha256").update(text).digest("hex")).toBe(
+						pageHash[`${actType} ${mode}`]
+					)
+				}
+				if (actType === "OATH" || actType === "SIGNATURE_WITNESSING") {
+					expect(recital.toLowerCase()).not.toContain("acknowledgment")
+					expect(recital).not.toContain("free act and voluntary deed")
+				}
+				if (actType === "OATH") expect(recital).not.toContain("in my full view")
+				if (
+					actType === "SIGNATURE_WITNESSING" ||
+					actType === "ACKNOWLEDGMENT" ||
+					actType === "JURAT"
+				) {
+					expect(recital).not.toContain("penalty of law")
+				}
+				if (actType === "JURAT") expect(recital).not.toContain("free act and voluntary deed")
+			}
+		}
 	})
 
 	it("throws NotarialRenderError before any PDF bytes when the roll number is missing", async () => {

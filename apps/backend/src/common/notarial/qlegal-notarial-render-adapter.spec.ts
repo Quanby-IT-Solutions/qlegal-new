@@ -12,7 +12,7 @@ import {
 	RULE_I_SEAL_WIDTH_PT,
 	ruleISealQrText,
 } from "@repo/notarial-pdf"
-import { measurePdfLines, type StyleRect } from "@repo/notarial-pdf/testing"
+import { measurePdfLines, measurePdfStyle, type StyleRect } from "@repo/notarial-pdf/testing"
 
 import { db } from "@/common/database/database.client"
 
@@ -607,6 +607,73 @@ describe("qlegal notarial render adapter", () => {
 			true
 		)
 		expect(stillTenth.some(line => line.text.includes("11th day of November"))).toBe(false)
+	}, 60_000)
+
+	it("gives oath and signature witnessing their own recital in both modes", async () => {
+		const notarizedAt = new Date("2026-11-10T16:30:00.000Z")
+		const sworn = "11th day of November, 2026"
+		const oath =
+			"The affiant was identified through competent evidence of identity and declared under oath (or affirmation) and under penalty of law that the statements in the foregoing electronic document are true and correct based on personal knowledge and/or authentic records."
+		const witnessed =
+			"The affiant was identified through competent evidence of identity and signed the foregoing electronic document in my full view."
+		const ack =
+			"acknowledged that the same is their free act and voluntary deed. This instrument, consisting of one (1) page, including this page where the acknowledgment is written"
+		const witnessedLine = `IN WITNESS of the foregoing, I have set my signature and seal on this instrument on this ${sworn}.`
+
+		for (const sessionMode of ["in_person", "remote"] as const) {
+			const text = async (
+				notarizationType: "jurat" | "acknowledgment" | "oath" | "signature_witnessing"
+			) => {
+				const bytes = await renderQlegalNotarialCertificate(
+					qlegalRowsToNotarialRenderInput(baseRows({ notarizationType, sessionMode, notarizedAt }))
+				)
+				const { runs } = await measurePdfStyle(bytes)
+				const clusters: { y: number; parts: { x: number; text: string }[] }[] = []
+				for (const run of [...runs].sort((a, b) => b.y - a.y || a.x - b.x)) {
+					const cluster = clusters.find(item => Math.abs(item.y - run.y) <= 1.5)
+					if (cluster) cluster.parts.push({ x: run.x, text: run.text })
+					else clusters.push({ y: run.y, parts: [{ x: run.x, text: run.text }] })
+				}
+				return clusters
+					.map(cluster =>
+						cluster.parts
+							.sort((a, b) => a.x - b.x)
+							.map(part => part.text)
+							.join("")
+					)
+					.join(" ")
+					.replace(/\s+/g, " ")
+			}
+
+			const jurat = await text("jurat")
+			const acknowledgment = await text("acknowledgment")
+			const oathText = await text("oath")
+			const signature = await text("signature_witnessing")
+
+			expect(jurat).toContain(
+				`SUBSCRIBED AND SWORN to before me through electronic means this ${sworn}, in accordance with the Rules on Electronic Notarization, with the affiant showing the following competent evidence of identity.`
+			)
+			expect(jurat).not.toContain("free act and voluntary deed")
+			expect(jurat).not.toContain("penalty of law")
+
+			expect(acknowledgment).toContain(ack)
+			expect(acknowledgment).toContain(witnessedLine)
+			expect(acknowledgment.toLowerCase()).not.toContain("penalty of law")
+
+			expect(oathText).toContain("AFFIRMATION OR OATH")
+			expect(oathText).toContain(oath)
+			expect(oathText).toContain(witnessedLine)
+			expect(oathText.toLowerCase()).not.toContain("acknowledgment")
+			expect(oathText).not.toContain("free act and voluntary deed")
+			expect(oathText).not.toContain("in my full view")
+
+			expect(signature).toContain("SIGNATURE WITNESSING")
+			expect(signature).toContain(witnessed)
+			expect(signature).toContain(witnessedLine)
+			expect(signature.toLowerCase()).not.toContain("acknowledgment")
+			expect(signature).not.toContain("free act and voluntary deed")
+			expect(signature).not.toContain("penalty of law")
+		}
 	}, 60_000)
 
 	it("returns 404 when the QuickSign project does not exist", async () => {

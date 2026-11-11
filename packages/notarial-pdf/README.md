@@ -77,4 +77,6 @@ Call these before rendering when the host must refuse a seal display name that d
 - `assertRuleISealText({ fullName, rollNumber })` throws `NotarialRenderError` with code `SEAL_NAME_TOO_LONG` and does not create a PDF.
 - `planRuleISeal(content, ruleISealFont())` returns the chosen font size and wrapped lines when the name fits.
 
-The Rule I seal paints the name, roll number, and verification text. It does not paint `sealImage`. That field is still required by `NotarialRenderInput` because older layouts embed a commission seal; on the Rule I certificate it is not drawn.
+The Rule I seal paints the name, roll number, and verification text. It does not paint `sealImage`. That field is still required by `NotarialRenderInput` because older layouts embed a commission seal; on the Rule I certificate it is not drawn. A host that only needs the schema satisfied can pass any PNG; qlegal passes a 1×1 placeholder, not the product logo.
+
+`loadNotarialAssets` returns the Notario.PH logo, the Quanby Legal logo, and the Supreme Court seal from `src/notarial-asset-bytes.ts`. That module is generated from `assets/notarial` by `scripts/generate-notarial-asset-bytes.mjs`. The loader does not read the filesystem, `process.cwd()`, or a stack frame.
