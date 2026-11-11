@@ -76,6 +76,20 @@ describe("MeetingSignersService listMeetingDocumentSigners", () => {
 		expect(method).toMatch(/needsLiveJoin && !participantIds\.has/)
 	})
 
+	it("restarts signing after DocOnChain decline by reusing the assigned roster", () => {
+		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
+		const start = source.indexOf("async restartMeetingDocumentSigning(")
+		const end = source.indexOf("async setMeetingDocumentSigners(")
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = source.slice(start, end)
+
+		expect(method).toMatch(/dcDeclinedDocs/)
+		expect(method).toMatch(/allowAssignedWithoutLiveJoin:\s*true/)
+		expect(method).toMatch(/setMeetingDocumentSigners\(/)
+		expect(method).toMatch(/Restart signing to continue|recipient declined/i)
+	})
+
 	it("rebuilds the DocOnChain draft after live signer assign so multi-affiant jurats list every principal", () => {
 		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
 		const start = source.indexOf("async setMeetingDocumentSigners(")

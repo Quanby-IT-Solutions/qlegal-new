@@ -36,6 +36,7 @@ import {
 	ListMeetingDocumentSignersInputSchema,
 	ListMeetingDocumentSignersResultSchema,
 	ListMeetingSignerParticipantsInputSchema,
+	RestartMeetingDocumentSigningInputSchema,
 	LobbyCheckInputSchema,
 	LobbyCheckResultSchema,
 	MarkMeetingDocumentPlotCompleteInputSchema,
@@ -409,6 +410,17 @@ export const sessionsContract = {
 			tags: ["Sessions"],
 		})
 		.input(SetMeetingDocumentSignersInputSchema)
+		.output(ListMeetingDocumentSignerAssignmentsResultSchema),
+
+	restartMeetingDocumentSigning: oc
+		.route({
+			method: "POST",
+			path: "/sessions/meetings/{meetingId}/documents/{documentId}/restart-signing",
+			summary:
+				"Recreate the DocOnChain signing project after a recipient decline (keeps appointment + signers)",
+			tags: ["Sessions"],
+		})
+		.input(RestartMeetingDocumentSigningInputSchema)
 		.output(ListMeetingDocumentSignerAssignmentsResultSchema),
 
 	listMeetingDocumentSigners: oc

@@ -39,6 +39,7 @@ import { assertMeetingParticipantAccess } from "@/modules/v1/appointments/lib/me
 import { EventsService } from "@/modules/v1/events/events.service"
 import { IenAttestationService } from "@/modules/v1/ien-attestation/ien-attestation.service"
 import { MessagesService } from "@/modules/v1/messages/messages.service"
+import { hasUnfinishedIenReviewQueueDocuments } from "@/modules/v1/quicksign/lib/ien-review-queue-unfinished-docs"
 import {
 	ensurePreSignedMeetingQuicksignRow,
 	isPreSignedMeetingDocument,
@@ -1185,6 +1186,15 @@ export class MeetingEnbSigningService {
 			return {
 				ready: false,
 				reason: "Waiting for every document signature and the ENP seal to be recorded.",
+			}
+		}
+
+		// Multi-doc review queues link document 2+ only when Send sign links runs.
+		// Do not end the shared appointment after document 1 seals.
+		if (await hasUnfinishedIenReviewQueueDocuments(apt.id)) {
+			return {
+				ready: false,
+				reason: "Waiting for remaining documents in this review queue to be sealed.",
 			}
 		}
 

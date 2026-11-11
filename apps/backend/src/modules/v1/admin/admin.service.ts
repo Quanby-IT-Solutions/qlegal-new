@@ -163,6 +163,7 @@ import {
 	enpInFirm,
 	firmLogoUrl,
 	firmSubOrgIdForEnpUser,
+	firmSubOrgIdForOwner,
 } from "@/modules/v1/sub-orgs/lib/firm-scope"
 import { restoreUserById, softDeleteUserById } from "@/utils/user-soft-delete"
 
@@ -393,18 +394,32 @@ export class AdminService {
 		}
 	}
 
-	private requireSingleSubOrgAdminScope(ctx: QlegalSessionContext | null | undefined): string {
+	/**
+	 * Secretaries are firm-scoped. Prefer the active firm workspace, then the
+	 * workspace-resolved firm, then an owned firm — never `subOrgIds.length === 1`,
+	 * which breaks when the admin also owns a personal workspace.
+	 */
+	private async requireSingleSubOrgAdminScope(
+		ctx: QlegalSessionContext | null | undefined
+	): Promise<string> {
 		if (ctx?.role !== "sub_org_admin") {
 			throw new ForbiddenException("Only sub-organization admins can manage secretaries")
 		}
-		if (ctx.subOrgIds.length !== 1) {
-			throw new ForbiddenException("Secretary management requires exactly one sub-organization")
+
+		if (ctx.activeContext === "firm") {
+			const activeId = ctx.activeSubOrgId?.trim()
+			if (activeId) return activeId
 		}
-		const subOrgId = ctx.subOrgIds[0]
-		if (!subOrgId) {
-			throw new ForbiddenException("Secretary management requires exactly one sub-organization")
-		}
-		return subOrgId
+
+		const availableFirmId = ctx.availableContexts.firm?.subOrgId?.trim()
+		if (availableFirmId) return availableFirmId
+
+		const ownedFirmId = await firmSubOrgIdForOwner(ctx.userId)
+		if (ownedFirmId) return ownedFirmId
+
+		throw new ForbiddenException(
+			"Secretary management requires a law firm organization. Switch to your firm workspace."
+		)
 	}
 
 	private async secretaryCoverageForSubOrg(subOrgId: string) {
@@ -1507,7 +1522,7 @@ export class AdminService {
 	}
 
 	async listSecretaries(ctx?: QlegalSessionContext | null): Promise<AdminSecretary[]> {
-		const subOrgId = this.requireSingleSubOrgAdminScope(ctx)
+		const subOrgId = await this.requireSingleSubOrgAdminScope(ctx)
 		const rows = await db
 			.select({
 				user: users,
@@ -1652,7 +1667,7 @@ export class AdminService {
 		actorUserId: string,
 		ctx?: QlegalSessionContext | null
 	): Promise<AdminCreateSecretaryResult> {
-		const subOrgId = this.requireSingleSubOrgAdminScope(ctx)
+		const subOrgId = await this.requireSingleSubOrgAdminScope(ctx)
 		const name = input.name.trim()
 		const email = input.email.trim().toLowerCase()
 		const kind = input.kind ?? "enp"
@@ -1778,7 +1793,7 @@ export class AdminService {
 		actorUserId: string,
 		ctx?: QlegalSessionContext | null
 	): Promise<{ ok: true }> {
-		const subOrgId = this.requireSingleSubOrgAdminScope(ctx)
+		const subOrgId = await this.requireSingleSubOrgAdminScope(ctx)
 
 		const [pendingInvite] = await db
 			.select({ id: secretaryInvites.id, email: secretaryInvites.email })
