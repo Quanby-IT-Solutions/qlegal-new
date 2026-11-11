@@ -587,6 +587,55 @@ describe("qsign signing placement", () => {
 		expect(result.plotCompletedAt).toEqual(expect.any(String))
 	})
 
+	it("refuses a cancelled ENP-file fallback after the lock and writes nothing", async () => {
+		state.locks = []
+		state.appointment = { id: "appt-1", enpUserId: "enp-1" }
+		state.project = {
+			id: "project-fallback",
+			enpUserId: "enp-1",
+			appointmentId: null,
+			documentFileObjectId: "file-1",
+			signingProvider: "qsign",
+			status: "cancelled",
+		}
+		state.requests = [
+			{
+				id: "req-1",
+				signerUserId: "principal-1",
+				signerRole: "principal",
+				signingProvider: "qsign",
+			},
+		]
+		state.user = { email: "enp@example.com" }
+		database.select.mockImplementation(() => ({
+			from: (table: unknown) => ({
+				where: (clause: unknown) => {
+					const name = getTableName(table as Parameters<typeof getTableName>[0])
+					let rows = rowsFor(table)
+					if (name === "quicksign_projects" && clauseMentionsAppointment(clause)) {
+						rows = []
+					}
+					return chain(rows)
+				},
+			}),
+		}))
+		await expect(
+			service().replaceSigningFields(
+				"enp-1",
+				{ kind: "meeting", appointmentId: "appt-1", documentFileObjectId: "file-1" },
+				[{ ...field, quicksignSignerId: null, signerUserId: "principal-1" }]
+			)
+		).rejects.toMatchObject({
+			code: "CONFLICT",
+			status: 409,
+			message: "This signing was declined in Notario.PH by Qlegal.",
+		})
+		expect(state.locks).toEqual(["appt-1", "project-fallback"])
+		expect(state.inserts).toEqual([])
+		expect(state.updates).toEqual([])
+		expect(state.deletes).toEqual([])
+	})
+
 	function signedField(overrides: Row = {}): Row {
 		return {
 			id: "field-1",
