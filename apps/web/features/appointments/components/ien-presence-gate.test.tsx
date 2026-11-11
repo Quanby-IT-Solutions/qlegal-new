@@ -51,12 +51,18 @@ vi.mock("@/features/appointments/api/session-presence.hooks", () => ({
 vi.mock("@/features/sessions/components/lobby-location-blocker", () => ({
 	LobbyLocationBlocker: ({
 		livenessVerified,
+		pipelineEnabled,
 		geolocationTimeoutMs,
 	}: {
 		livenessVerified: boolean
+		pipelineEnabled?: boolean
 		geolocationTimeoutMs?: number
 	}) => (
-		<div data-testid="location-gate" data-geolocation-timeout-ms={geolocationTimeoutMs ?? ""}>
+		<div
+			data-testid="location-gate"
+			data-geolocation-timeout-ms={geolocationTimeoutMs ?? ""}
+			data-pipeline={pipelineEnabled === false ? "held" : "on"}
+		>
 			{livenessVerified ? "Location unlocked" : "Location locked"}
 		</div>
 	),
@@ -125,5 +131,27 @@ describe("IenPresenceGate", () => {
 			"data-geolocation-timeout-ms",
 			"60000"
 		)
+	})
+
+	it("keeps the location card on liveness complete while the acknowledgment is unchecked", () => {
+		mocks.dailyLivenessVerified = true
+		render(
+			<IenPresenceGate
+				appointmentId="apt-1"
+				role="principal"
+				returnPath="/sign"
+				onGateOpen={vi.fn()}
+				attestation={{
+					role: "principal",
+					notarizationType: "acknowledgment",
+					attestationText: "I acknowledge this document.",
+					acknowledged: false,
+					onAcknowledgedChange: vi.fn(),
+					alreadyRecorded: false,
+				}}
+			/>
+		)
+		expect(screen.getByTestId("location-gate")).toHaveTextContent("Location unlocked")
+		expect(screen.getByTestId("location-gate")).toHaveAttribute("data-pipeline", "held")
 	})
 })

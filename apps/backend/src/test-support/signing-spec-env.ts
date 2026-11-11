@@ -13,10 +13,14 @@
  * the service module loads — before `beforeEach`.
  *
  * Existing values win, except `NODE_ENV`, which these suites require to be
- * "test". The database URL uses a closed port so a missed mock cannot reach
+ * "test". An empty `NODE_ENV` is treated as unset before that assignment.
+ * The database URL uses a closed port so a missed mock cannot reach
  * the working database. The auth value is long enough for the schema and
  * avoids placeholder words.
  */
+if (!process.env.NODE_ENV?.trim()) {
+	delete process.env.NODE_ENV
+}
 process.env.NODE_ENV = "test"
 
 const defaults: Record<string, string> = {

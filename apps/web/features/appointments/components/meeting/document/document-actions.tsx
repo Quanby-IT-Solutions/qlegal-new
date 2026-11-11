@@ -420,7 +420,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 			) : null}
 
 			{statusMessage ? (
-				<p className={cn("text-xs font-medium leading-relaxed", statusTone)}>{statusMessage}</p>
+				<p className={cn("text-xs leading-relaxed font-medium", statusTone)}>{statusMessage}</p>
 			) : null}
 
 			{showRestartSigning ? (

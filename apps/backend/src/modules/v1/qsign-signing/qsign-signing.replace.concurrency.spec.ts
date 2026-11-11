@@ -10,6 +10,8 @@
  * Timing-injected cases install a statement-level BEFORE DELETE trigger that
  * only runs pg_sleep. It does not change row data. Uninstrumented cases do not.
  */
+import "@/test-support/signing-spec-env"
+
 import { Readable } from "node:stream"
 import { PDFDocument } from "pdf-lib"
 import { Client } from "pg"
