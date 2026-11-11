@@ -2,11 +2,16 @@ import { oc } from "@orpc/contract"
 import { z } from "zod"
 
 import {
+	CompleteSigningResultSchema,
+	CompleteSigningSchema,
+	DeclineSigningResultSchema,
+	DeclineSigningSchema,
 	ReplaceSigningFieldsResultSchema,
 	ReplaceSigningFieldsSchema,
 	SigningDocumentSchema,
 	SigningFieldSchema,
 	SigningScopeSchema,
+	SignSigningFieldSchema,
 } from "./qsign-signing.schema.js"
 
 export const qsignSigningContract = {
@@ -39,4 +44,34 @@ export const qsignSigningContract = {
 		})
 		.input(ReplaceSigningFieldsSchema)
 		.output(ReplaceSigningFieldsResultSchema),
+
+	signSigningField: oc
+		.route({
+			method: "POST",
+			path: "/qsign-signing/fields/sign",
+			summary: "Sign one assigned field on a qsign document",
+			tags: ["Qsign signing"],
+		})
+		.input(SignSigningFieldSchema)
+		.output(SigningFieldSchema),
+
+	completeSigning: oc
+		.route({
+			method: "POST",
+			path: "/qsign-signing/complete",
+			summary: "Complete a signer after every assigned field is signed and assent is accepted",
+			tags: ["Qsign signing"],
+		})
+		.input(CompleteSigningSchema)
+		.output(CompleteSigningResultSchema),
+
+	declineSigning: oc
+		.route({
+			method: "POST",
+			path: "/qsign-signing/decline",
+			summary: "Decline a qsign document and record the reason",
+			tags: ["Qsign signing"],
+		})
+		.input(DeclineSigningSchema)
+		.output(DeclineSigningResultSchema),
 }

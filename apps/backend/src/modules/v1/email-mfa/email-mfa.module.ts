@@ -8,5 +8,6 @@ import { EmailMfaService } from "./email-mfa.service"
 @Module({
 	controllers: [EmailMfaController],
 	providers: [EmailMfaService, emailAdapterProvider],
+	exports: [EmailMfaService],
 })
 export class EmailMfaModule {}

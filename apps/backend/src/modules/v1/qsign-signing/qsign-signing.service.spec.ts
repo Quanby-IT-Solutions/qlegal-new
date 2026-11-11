@@ -2,12 +2,16 @@ import { Readable } from "node:stream"
 import { getTableName } from "drizzle-orm"
 import { PDFDocument } from "pdf-lib"
 
-import { SigningFieldInputSchema } from "@repo/contracts"
+import { CompleteQsignSignatureRequestSchema, SigningFieldInputSchema } from "@repo/contracts"
 
 import { db } from "@/common/database/database.client"
 
+import { completeQsignSignatureRequestFromSignerFlow } from "./qsign-signing.assent"
+import { setOpenValidEnpKeystoreForTest } from "./qsign-signing.enp"
+import { setSigningGapsForTest } from "./qsign-signing.lock"
 import { offPageMessage, placementAccess } from "./qsign-signing.placement"
 import { QsignSigningService } from "./qsign-signing.service"
+import { isStepUp } from "./qsign-signing.step-up"
 
 jest.mock("../files/files.service", () => ({
 	FilesService: class FilesService {},
@@ -148,11 +152,13 @@ describe("qsign signing placement", () => {
 		}))
 		database.update.mockImplementation((table: unknown) => ({
 			set: (values: unknown) => ({
-				where: async () => {
+				where: () => {
 					state.updates.push({
 						table: getTableName(table as Parameters<typeof getTableName>[0]),
 						values,
 					})
+					const result = Promise.resolve([])
+					return Object.assign(result, { returning: () => Promise.resolve([]) })
 				},
 			}),
 		}))
@@ -171,6 +177,8 @@ describe("qsign signing placement", () => {
 		files.openDownloadStreamById.mockResolvedValue({
 			stream: Readable.from([Buffer.from(pdfBytes)]),
 		})
+		setSigningGapsForTest({ replace: null, write: null })
+		setOpenValidEnpKeystoreForTest(null)
 	})
 
 	function service() {
@@ -380,5 +388,328 @@ describe("qsign signing placement", () => {
 				quicksignProjectId: null,
 			}),
 		])
+	})
+
+	function signedField(overrides: Row = {}): Row {
+		return {
+			id: "field-1",
+			role: "principal",
+			type: "signature",
+			quicksignSignerId: "signer-1",
+			signerUserId: null,
+			label: "Sign",
+			page: 1,
+			x: 72,
+			y: 140,
+			width: 160,
+			height: 40,
+			rotation: 0,
+			signedAt: null,
+			signatureValue: null,
+			...overrides,
+		}
+	}
+
+	it("stores a validated signature with a JS Date and a field_signed event, and refuses someone else's field", async () => {
+		ownerProject()
+		state.user = { email: "ada@example.com" }
+		state.fields = [signedField()]
+		const signed = await service().signSigningField("principal-1", {
+			scope: quicksignScope,
+			fieldId: "field-1",
+			signatureType: "typed",
+			signatureValue: "Ada Lovelace",
+			clientTimezone: "Asia/Manila",
+		})
+		expect(signed.signed).toBe(true)
+		expect(state.updates).toEqual([
+			{
+				table: "signing_document_fields",
+				values: {
+					signatureValue: "Ada Lovelace",
+					signatureType: "typed",
+					signedAt: expect.any(Date),
+					updatedAt: expect.any(Date),
+				},
+			},
+		])
+		expect(state.inserts.find(insert => insert.table === "signing_audit_events")?.values).toEqual(
+			expect.objectContaining({
+				event: "field_signed",
+				assentVersionId: null,
+				clientTimezone: "Asia/Manila",
+				metadata: { fieldId: "field-1", role: "principal", type: "signature" },
+				createdAt: expect.any(Date),
+			})
+		)
+		expect(JSON.stringify(state.inserts)).not.toContain("Ada Lovelace")
+
+		state.updates = []
+		state.fields = [signedField({ id: "field-2", quicksignSignerId: "signer-2" })]
+		await expect(
+			service().signSigningField("principal-1", {
+				scope: quicksignScope,
+				fieldId: "field-2",
+				signatureType: "typed",
+				signatureValue: "Ada Lovelace",
+			})
+		).rejects.toMatchObject({ code: "FORBIDDEN" })
+		expect(state.updates).toEqual([])
+
+		await expect(
+			service().signSigningField("principal-1", {
+				scope: quicksignScope,
+				fieldId: "field-1",
+				signatureType: "typed",
+				signatureValue: "data:image/png;base64,QQ==",
+			})
+		).rejects.toMatchObject({ code: "BAD_REQUEST" })
+	})
+
+	it("keeps the IEN schedule gate on meeting_signature_requests.scheduled_at", async () => {
+		state.appointment = { id: "appt-1", enpUserId: "enp-1" }
+		state.requests = [
+			{
+				id: "req-1",
+				signerUserId: "principal-1",
+				signerRole: "principal",
+				signingProvider: "qsign",
+				scheduledAt: new Date("2999-01-01T00:00:00.000Z"),
+			},
+		]
+		state.user = { email: "ada@example.com" }
+		state.fields = [signedField({ quicksignSignerId: null, signerUserId: "principal-1" })]
+		await expect(
+			service().signSigningField("principal-1", {
+				scope: { kind: "meeting", appointmentId: "appt-1", documentFileObjectId: "file-1" },
+				fieldId: "field-1",
+				signatureType: "typed",
+				signatureValue: "Ada Lovelace",
+			})
+		).rejects.toMatchObject({ code: "CONFLICT", message: expect.stringContaining("Available at") })
+		expect(state.updates).toEqual([])
+	})
+
+	it("stores SignerFlow assentVersionId on the assent_accepted event and notifies the next turn", async () => {
+		ownerProject()
+		state.user = { email: "ada@example.com" }
+		state.fields = [
+			signedField({
+				signedAt: new Date("2026-11-11T00:00:00.000Z"),
+				signatureValue: "Ada Lovelace",
+			}),
+		]
+		const body = completeQsignSignatureRequestFromSignerFlow({
+			assentVersionId: "policy-v3",
+			assentPresentationId: "upstream-presentation",
+		})
+		const parsed = CompleteQsignSignatureRequestSchema.parse(body)
+		expect(parsed).toEqual({ assentVersionId: "policy-v3" })
+		const nextTurn = { sendSequentialIenInvitesIfDue: jest.fn(async () => undefined) }
+		const signing = new QsignSigningService(files as never, undefined, nextTurn)
+		const result = await signing.completeSigning("principal-1", "session-1", {
+			scope: quicksignScope,
+			...parsed,
+		})
+		expect(result).toEqual({
+			signedAt: expect.any(String),
+			role: "principal",
+			assentVersionId: "policy-v3",
+		})
+		expect(state.updates).toContainEqual({
+			table: "quicksign_signers",
+			values: { signedAt: expect.any(Date), updatedAt: expect.any(Date) },
+		})
+		const audits = state.inserts.find(insert => insert.table === "signing_audit_events")
+			?.values as Row[]
+		expect(audits).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ event: "assent_accepted", assentVersionId: "policy-v3" }),
+				expect.objectContaining({ event: "completed" }),
+			])
+		)
+		expect(JSON.stringify(audits)).not.toContain("upstream-presentation")
+		expect(nextTurn.sendSequentialIenInvitesIfDue).toHaveBeenCalledWith("project-1")
+	})
+
+	it("returns the email-mfa step-up shape when completion has no valid code", async () => {
+		ownerProject()
+		state.user = { email: "ada@example.com" }
+		state.fields = [signedField({ signedAt: new Date(), signatureValue: "Ada Lovelace" })]
+		const stepUp = {
+			getStatus: jest.fn(async () => ({ enabled: true, mfaVerified: false })),
+			verifyOtp: jest.fn(async () => ({ ok: true as const })),
+		}
+		const signing = new QsignSigningService(files as never, stepUp)
+		const input = {
+			scope: quicksignScope,
+			assentVersionId: "policy-v3",
+		}
+		await expect(signing.completeSigning("principal-1", "session-1", input)).rejects.toMatchObject({
+			code: "FORBIDDEN",
+			data: { code: "STEP_UP_REQUIRED", stepUp: true },
+		})
+		try {
+			await signing.completeSigning("principal-1", "session-1", input)
+			throw new Error("expected step-up")
+		} catch (error) {
+			expect(isStepUp(error)).toBe(true)
+		}
+		expect(stepUp.verifyOtp).not.toHaveBeenCalled()
+		expect(state.updates).toEqual([])
+
+		await signing.completeSigning("principal-1", "session-1", { ...input, mfaCode: "123456" })
+		expect(stepUp.verifyOtp).toHaveBeenCalledWith({
+			userId: "principal-1",
+			sessionId: "session-1",
+			otp: "123456",
+		})
+	})
+
+	it("returns NOTARY_SIGNS_LAST with otherSignersPending while a principal is unsigned", async () => {
+		ownerProject()
+		state.signers = [
+			{ id: "signer-1", role: "principal", email: "ada@example.com", signedAt: null },
+			{ id: "notary-1", role: "notary", email: "enp@example.com" },
+		]
+		state.user = { email: "enp@example.com" }
+		state.fields = [
+			signedField({
+				id: "field-n",
+				role: "notary",
+				quicksignSignerId: "notary-1",
+				signedAt: new Date(),
+				signatureValue: "ENP",
+			}),
+		]
+		await expect(
+			service().completeSigning("enp-1", "session-1", {
+				scope: quicksignScope,
+				assentVersionId: "policy-v3",
+				p12Base64: "QUJD",
+				passphrase: "phrase-value",
+			})
+		).rejects.toMatchObject({
+			code: "CONFLICT",
+			data: { code: "NOTARY_SIGNS_LAST", otherSignersPending: true },
+		})
+		expect(state.updates).toEqual([])
+	})
+
+	it("hands a valid ENP keystore to the notarize stub and never stores the passphrase", async () => {
+		ownerProject()
+		state.signers = [
+			{ id: "signer-1", role: "principal", email: "ada@example.com", signedAt: new Date() },
+			{ id: "notary-1", role: "notary", email: "enp@example.com" },
+		]
+		state.user = { email: "enp@example.com" }
+		state.fields = [
+			signedField({
+				id: "field-n",
+				role: "notary",
+				quicksignSignerId: "notary-1",
+				signedAt: new Date(),
+				signatureValue: "ENP",
+			}),
+		]
+		const passphrase = "super-secret-passphrase"
+		const p12Base64 = "not-a-real-keystore-base64"
+		let opened = 0
+		setOpenValidEnpKeystoreForTest(async () => {
+			opened += 1
+		})
+		await expect(
+			service().completeSigning("enp-1", "session-1", {
+				scope: quicksignScope,
+				assentVersionId: "policy-v3",
+				p12Base64,
+				passphrase,
+			})
+		).rejects.toMatchObject({ code: "NOT_IMPLEMENTED" })
+		expect(opened).toBe(1)
+		const stored = JSON.stringify({ inserts: state.inserts, updates: state.updates })
+		expect(stored).not.toContain(passphrase)
+		expect(stored).not.toContain(p12Base64)
+		expect(state.updates).toContainEqual({
+			table: "quicksign_signers",
+			values: { signedAt: expect.any(Date), updatedAt: expect.any(Date) },
+		})
+
+		state.project = { ...state.project, signingProvider: "doconchain" }
+		opened = 0
+		await expect(
+			service().completeSigning("enp-1", "session-1", {
+				scope: quicksignScope,
+				assentVersionId: "policy-v3",
+				p12Base64,
+				passphrase,
+			})
+		).rejects.toMatchObject({ code: "CONFLICT" })
+		expect(opened).toBe(0)
+	})
+
+	it("refuses a keystore that does not open and does not echo the passphrase", async () => {
+		ownerProject()
+		state.signers = [
+			{ id: "signer-1", role: "principal", email: "ada@example.com", signedAt: new Date() },
+			{ id: "notary-1", role: "notary", email: "enp@example.com" },
+		]
+		state.user = { email: "enp@example.com" }
+		state.fields = [
+			signedField({
+				role: "notary",
+				quicksignSignerId: "notary-1",
+				signedAt: new Date(),
+				signatureValue: "ENP",
+			}),
+		]
+		const passphrase = "super-secret-passphrase"
+		await expect(
+			service().completeSigning("enp-1", "session-1", {
+				scope: quicksignScope,
+				assentVersionId: "policy-v3",
+				p12Base64: "%%%%",
+				passphrase,
+			})
+		).rejects.toThrow(/keystore|PKCS|certificate|password/i)
+		await service()
+			.completeSigning("enp-1", "session-1", {
+				scope: quicksignScope,
+				assentVersionId: "policy-v3",
+				p12Base64: "%%%%",
+				passphrase,
+			})
+			.catch((error: unknown) => {
+				const message = error instanceof Error ? error.message : ""
+				expect(message).not.toContain(passphrase)
+				expect(message).not.toContain("%%%%")
+			})
+		expect(JSON.stringify(state.inserts)).not.toContain(passphrase)
+	})
+
+	it("runs the existing cancel path and stores a declined event", async () => {
+		ownerProject()
+		state.user = { email: "ada@example.com" }
+		const result = await service().declineSigning("principal-1", {
+			scope: quicksignScope,
+			reason: "Wrong terms",
+		})
+		expect(result).toEqual({ declined: true })
+		expect(state.updates).toContainEqual({
+			table: "quicksign_projects",
+			values: {
+				status: "cancelled",
+				cancelReason: "Wrong terms",
+				updatedAt: expect.any(Date),
+			},
+		})
+		expect(state.updates.some(update => update.table === "document_review_requests")).toBe(true)
+		expect(state.inserts.find(insert => insert.table === "signing_audit_events")?.values).toEqual(
+			expect.objectContaining({
+				event: "declined",
+				metadata: { reason: "Wrong terms", role: "principal" },
+				createdAt: expect.any(Date),
+			})
+		)
 	})
 })

@@ -426,11 +426,20 @@ export type {
 	SetQuicksignSigningMode,
 } from "./modules/v1/quicksign/quicksign.schema.js"
 export type {
+	CompleteQsignSignatureRequest,
+	CompleteSigningInput,
+	DeclineSigningInput,
 	SigningField,
 	SigningFieldInput,
 	SigningScope,
+	SignSigningFieldInput,
 } from "./modules/v1/qsign-signing/qsign-signing.schema.js"
-export { SigningFieldInputSchema } from "./modules/v1/qsign-signing/qsign-signing.schema.js"
+export {
+	CompleteQsignSignatureRequestSchema,
+	NotarySignsLastErrorDataSchema,
+	QsignStepUpErrorDataSchema,
+	SigningFieldInputSchema,
+} from "./modules/v1/qsign-signing/qsign-signing.schema.js"
 export { SetQuicksignSigningModeSchema } from "./modules/v1/quicksign/quicksign.schema.js"
 export type {
 	SecretaryAppointment,

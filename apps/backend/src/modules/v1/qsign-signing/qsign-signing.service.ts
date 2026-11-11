@@ -1,10 +1,18 @@
-import { Injectable } from "@nestjs/common"
+import { Inject, Injectable, Optional } from "@nestjs/common"
 import type { Readable } from "node:stream"
 import { ORPCError } from "@orpc/server"
-import { and, eq, isNotNull, or, type SQL } from "drizzle-orm"
+import { and, eq, inArray, isNotNull, or, type SQL } from "drizzle-orm"
 import { PDFDocument } from "pdf-lib"
 
-import type { SigningField, SigningFieldInput, SigningScope } from "@repo/contracts"
+import {
+	NotarySignsLastErrorDataSchema,
+	type CompleteSigningInput,
+	type DeclineSigningInput,
+	type SigningField,
+	type SigningFieldInput,
+	type SigningScope,
+	type SignSigningFieldInput,
+} from "@repo/contracts"
 import {
 	appointments,
 	meetingSignatureRequests,
@@ -14,11 +22,39 @@ import {
 	signingDocumentFields,
 	users,
 } from "@repo/db/schema"
+import { signatureValueProblem } from "@repo/qsign-contracts/signature-value"
+import type { TrustAnchorStore } from "@repo/signing"
 
 import { db } from "@/common/database/database.client"
+import { TRUST_ANCHORS } from "@/common/signing/signing.tokens"
+import { env } from "@/config/env.config"
+import {
+	formatSignerScheduleNotOpenMessage,
+	isSignerScheduleWindowOpen,
+} from "@/modules/v1/sessions/lib/signer-schedule-window"
 
 import type { FilesService } from "../files/files.service"
+import { cancelIenReviewRequestsForProjects } from "../quicksign/lib/cancel-ien-review-requests"
+import {
+	ienLivePartySignersFromQuicksign,
+	listPendingIenLivePartySigners,
+} from "../quicksign/lib/ien-live-signing-gates"
+import { handoffEnpNotarization, openValidEnpKeystore } from "./qsign-signing.enp"
+import {
+	lockSigningScope,
+	waitSigningReplaceGap,
+	waitSigningWriteGap,
+	type SigningLockOptions,
+	type SigningTx,
+} from "./qsign-signing.lock"
 import { offPageMessage, placementAccess, signerBindingMessage } from "./qsign-signing.placement"
+import {
+	QSIGN_NEXT_TURN,
+	QSIGN_STEP_UP,
+	type QsignNextTurnNotifier,
+	type QsignStepUp,
+} from "./qsign-signing.ports"
+import { asStepUpError, stepUpRequiredError } from "./qsign-signing.step-up"
 
 const SIGNED_URL_SECONDS = 300
 
@@ -36,9 +72,19 @@ type AuthorizedDocument = {
 	signers: SignerRef[]
 }
 
+type PartyDocument = AuthorizedDocument & {
+	signingProvider: string | null
+	caller: SignerRef
+}
+
 @Injectable()
 export class QsignSigningService {
-	constructor(private readonly filesService: FilesService) {}
+	constructor(
+		private readonly filesService: FilesService,
+		@Optional() @Inject(QSIGN_STEP_UP) private readonly stepUp?: QsignStepUp,
+		@Optional() @Inject(QSIGN_NEXT_TURN) private readonly nextTurn?: QsignNextTurnNotifier,
+		@Optional() @Inject(TRUST_ANCHORS) private readonly anchors?: TrustAnchorStore
+	) {}
 
 	async getSigningDocument(userId: string, scope: SigningScope) {
 		const document = await this.authorize(userId, scope)
@@ -105,6 +151,7 @@ export class QsignSigningService {
 					message: "A field on this document is already signed, so the set cannot be replaced.",
 				})
 			}
+			await waitSigningReplaceGap()
 			await tx.delete(signingDocumentFields).where(scopeFilter(scope))
 			if (stored.length > 0) {
 				await tx.insert(signingDocumentFields).values(stored)
@@ -149,6 +196,146 @@ export class QsignSigningService {
 			fields: stored.map(field => toSigningField({ ...field, signedAt: null })),
 			plotCompletedAt: scope.kind === "quicksign" ? placedAt.toISOString() : null,
 		}
+	}
+
+	async signSigningField(
+		userId: string,
+		input: SignSigningFieldInput,
+		options?: SigningLockOptions
+	): Promise<SigningField> {
+		const problem = signatureValueProblem(input.signatureType, input.signatureValue)
+		if (problem) throw new ORPCError("BAD_REQUEST", { message: problem })
+		const party = await this.loadParty(userId, input.scope)
+		const signedAt = new Date()
+		let stored: Parameters<typeof toSigningField>[0] | undefined
+		await db.transaction(async tx => {
+			await lockSigningScope(tx, input.scope, options)
+			await this.assertScheduleOpen(tx, input.scope, userId)
+			const [field] = await tx
+				.select()
+				.from(signingDocumentFields)
+				.where(and(scopeFilter(input.scope), eq(signingDocumentFields.id, input.fieldId)))
+				.limit(1)
+			if (!field) throw new ORPCError("NOT_FOUND", { message: "Signing field not found." })
+			if (!signerOwnsField(input.scope, party.caller, userId, field)) {
+				throw new ORPCError("FORBIDDEN", {
+					message: "You can only sign your own fields in Notario.PH by Qlegal.",
+				})
+			}
+			if (party.caller.role === "notary") await this.assertNotaryLast(tx, party)
+			if (field.signedAt || field.signatureValue) {
+				throw new ORPCError("CONFLICT", { message: "This field is already signed." })
+			}
+			await waitSigningWriteGap()
+			const written = {
+				signatureValue: input.signatureValue,
+				signatureType: input.signatureType,
+				signedAt,
+				updatedAt: signedAt,
+			}
+			await tx
+				.update(signingDocumentFields)
+				.set(written)
+				.where(eq(signingDocumentFields.id, field.id))
+			await tx.insert(signingAuditEvents).values(
+				auditRow(input.scope, userId, "field_signed", signedAt, {
+					clientTimezone: input.clientTimezone ?? null,
+					metadata: { fieldId: field.id, role: field.role, type: field.type },
+				})
+			)
+			stored = { ...field, signedAt }
+		})
+		if (!stored) throw new ORPCError("NOT_FOUND", { message: "Signing field not found." })
+		return toSigningField(stored)
+	}
+
+	async completeSigning(
+		userId: string,
+		sessionId: string | null,
+		input: CompleteSigningInput,
+		options?: SigningLockOptions
+	) {
+		const party = await this.loadParty(userId, input.scope)
+		await this.assertStepUp(userId, sessionId, input.mfaCode)
+		const assentVersionId = input.assentVersionId?.trim()
+		if (!assentVersionId) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Accept the assent statement before completing in Notario.PH by Qlegal.",
+			})
+		}
+		if (party.caller.role === "notary" && (!input.p12Base64 || !input.passphrase)) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"The ENP certificate and passphrase are required to complete in Notario.PH by Qlegal.",
+			})
+		}
+		const signedAt = new Date()
+		const secrets = secretValues(input.passphrase, input.p12Base64)
+		await db.transaction(async tx => {
+			await lockSigningScope(tx, input.scope, options)
+			await this.assertScheduleOpen(tx, input.scope, userId)
+			if (party.caller.role === "notary") await this.assertNotaryLast(tx, party)
+			await this.assertOwnFieldsSigned(tx, party, userId)
+			if (party.caller.role === "notary" && input.p12Base64 && input.passphrase) {
+				await openValidEnpKeystore(input.p12Base64, input.passphrase, this.anchors)
+			}
+			await this.markSignerSigned(tx, party, userId, signedAt)
+			const audits = [
+				auditRow(input.scope, userId, "assent_accepted", signedAt, {
+					assentVersionId,
+					clientTimezone: input.clientTimezone ?? null,
+					metadata: { role: party.caller.role },
+				}),
+				auditRow(input.scope, userId, "completed", signedAt, {
+					metadata: { role: party.caller.role },
+				}),
+			]
+			assertNoSecrets(audits, secrets)
+			await tx.insert(signingAuditEvents).values(audits)
+		})
+		if (party.caller.role !== "notary") {
+			const projectId = await this.projectIdFor(input.scope)
+			if (projectId) await this.nextTurn?.sendSequentialIenInvitesIfDue(projectId)
+		} else {
+			handoffEnpNotarization(party.signingProvider)
+		}
+		return { signedAt: signedAt.toISOString(), role: party.caller.role, assentVersionId }
+	}
+
+	async declineSigning(userId: string, input: DeclineSigningInput) {
+		const party = await this.loadParty(userId, input.scope)
+		const now = new Date()
+		const reason = input.reason.trim()
+		let projectId: string | null = null
+		await db.transaction(async tx => {
+			await lockSigningScope(tx, input.scope)
+			projectId = await this.projectIdFor(input.scope, tx)
+			if (projectId) {
+				const [project] = await tx
+					.select({ status: quicksignProjects.status })
+					.from(quicksignProjects)
+					.where(eq(quicksignProjects.id, projectId))
+					.limit(1)
+				if (project?.status === "completed") {
+					throw new ORPCError("CONFLICT", {
+						message: "A finished document cannot be declined in Notario.PH by Qlegal.",
+					})
+				}
+				await tx
+					.update(quicksignProjects)
+					.set({ status: "cancelled", cancelReason: reason, updatedAt: now })
+					.where(eq(quicksignProjects.id, projectId))
+			}
+			await tx.insert(signingAuditEvents).values(
+				auditRow(input.scope, userId, "declined", now, {
+					metadata: { reason, role: party.caller.role },
+				})
+			)
+		})
+		if (projectId) {
+			await cancelIenReviewRequestsForProjects([projectId], { reason, now })
+		}
+		return { declined: true as const }
 	}
 
 	private async authorize(userId: string, scope: SigningScope): Promise<AuthorizedDocument> {
@@ -259,6 +446,246 @@ export class QsignSigningService {
 		}
 	}
 
+	private async loadParty(userId: string, scope: SigningScope): Promise<PartyDocument> {
+		const document = await this.loadDocument(scope)
+		if (document.signingProvider !== "qsign") {
+			throw new ORPCError("CONFLICT", {
+				message: "This document is not using in-house signing in Notario.PH by Qlegal.",
+			})
+		}
+		const [user] = await db
+			.select({ email: users.email })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
+		const caller = resolveCaller(userId, user?.email ?? null, document)
+		if (!caller) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only a signer on this document can do that in Notario.PH by Qlegal.",
+			})
+		}
+		return { ...document, caller }
+	}
+
+	private async assertStepUp(userId: string, sessionId: string | null, mfaCode?: string) {
+		if (!this.stepUp) return
+		if (!sessionId) throw stepUpRequiredError()
+		const status = await this.stepUp.getStatus({ userId, sessionId })
+		if (!status.enabled || status.mfaVerified) return
+		if (!mfaCode) throw stepUpRequiredError()
+		try {
+			await this.stepUp.verifyOtp({ userId, sessionId, otp: mfaCode })
+		} catch (error) {
+			throw asStepUpError(error)
+		}
+	}
+
+	private async assertScheduleOpen(tx: SigningTx, scope: SigningScope, userId: string) {
+		const scheduledAt = await this.scheduledAtFor(tx, scope, userId)
+		if (!scheduledAt) return
+		const open = isSignerScheduleWindowOpen({
+			scheduledAt,
+			leadMinutes: env.APPOINTMENT_SESSION_LEAD_MINUTES,
+		})
+		if (open) return
+		throw new ORPCError("CONFLICT", {
+			message: formatSignerScheduleNotOpenMessage(scheduledAt),
+		})
+	}
+
+	private async scheduledAtFor(
+		tx: SigningTx,
+		scope: SigningScope,
+		userId: string
+	): Promise<Date | null> {
+		if (scope.kind === "quicksign") {
+			const [project] = await tx
+				.select({
+					appointmentId: quicksignProjects.appointmentId,
+					documentFileObjectId: quicksignProjects.documentFileObjectId,
+				})
+				.from(quicksignProjects)
+				.where(eq(quicksignProjects.id, scope.quicksignProjectId))
+				.limit(1)
+			if (!project?.appointmentId || !project.documentFileObjectId) return null
+			return this.meetingScheduledAt(
+				tx,
+				project.appointmentId,
+				project.documentFileObjectId,
+				userId
+			)
+		}
+		return this.meetingScheduledAt(tx, scope.appointmentId, scope.documentFileObjectId, userId)
+	}
+
+	private async meetingScheduledAt(
+		tx: SigningTx,
+		appointmentId: string,
+		documentFileObjectId: string,
+		userId: string
+	): Promise<Date | null> {
+		const [row] = await tx
+			.select({ scheduledAt: meetingSignatureRequests.scheduledAt })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, documentFileObjectId),
+					eq(meetingSignatureRequests.signerUserId, userId)
+				)
+			)
+			.limit(1)
+		return row?.scheduledAt ?? null
+	}
+
+	private async assertNotaryLast(tx: SigningTx, party: PartyDocument) {
+		const projectId = await this.projectIdFor(party.scope, tx)
+		const signerRows = projectId
+			? await tx
+					.select({
+						role: quicksignSigners.role,
+						email: quicksignSigners.email,
+						signedAt: quicksignSigners.signedAt,
+					})
+					.from(quicksignSigners)
+					.where(eq(quicksignSigners.projectId, projectId))
+			: []
+		const [enp] = await tx
+			.select({ email: users.email })
+			.from(users)
+			.where(eq(users.id, party.enpUserId))
+			.limit(1)
+		const requests = await this.meetingRequestRows(tx, party)
+		const emails = await this.emailsFor(
+			tx,
+			requests.map(row => row.signerUserId)
+		)
+		const meetingRows = requests.map(row => ({
+			signerRole: row.signerRole,
+			status: row.status,
+			signerEmail: emails.get(row.signerUserId) ?? "",
+		}))
+		const pendingParties = listPendingIenLivePartySigners({
+			partySigners: ienLivePartySignersFromQuicksign(
+				signerRows.map(row => ({ email: row.email, role: row.role, signedAt: row.signedAt })),
+				enp?.email ?? ""
+			),
+			meetingRows,
+		})
+		const pendingMeeting = requests.some(
+			row => row.signerRole !== "notary" && row.status !== "signed"
+		)
+		if (pendingParties.length === 0 && !pendingMeeting) return
+		throw new ORPCError("CONFLICT", {
+			message: "The notary signs last in Notario.PH by Qlegal. Other signers are still pending.",
+			data: NotarySignsLastErrorDataSchema.parse({
+				code: "NOTARY_SIGNS_LAST",
+				otherSignersPending: true,
+			}),
+		})
+	}
+
+	private async meetingRequestRows(tx: SigningTx, party: PartyDocument) {
+		const target = await this.meetingTarget(tx, party.scope)
+		if (!target) return []
+		return tx
+			.select({
+				signerUserId: meetingSignatureRequests.signerUserId,
+				signerRole: meetingSignatureRequests.signerRole,
+				status: meetingSignatureRequests.status,
+			})
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, target.appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, target.documentFileObjectId)
+				)
+			)
+	}
+
+	private async meetingTarget(
+		tx: SigningTx,
+		scope: SigningScope
+	): Promise<{ appointmentId: string; documentFileObjectId: string } | null> {
+		if (scope.kind === "meeting") {
+			return {
+				appointmentId: scope.appointmentId,
+				documentFileObjectId: scope.documentFileObjectId,
+			}
+		}
+		const [project] = await tx
+			.select({
+				appointmentId: quicksignProjects.appointmentId,
+				documentFileObjectId: quicksignProjects.documentFileObjectId,
+			})
+			.from(quicksignProjects)
+			.where(eq(quicksignProjects.id, scope.quicksignProjectId))
+			.limit(1)
+		if (!project?.appointmentId || !project.documentFileObjectId) return null
+		return {
+			appointmentId: project.appointmentId,
+			documentFileObjectId: project.documentFileObjectId,
+		}
+	}
+
+	private async emailsFor(tx: SigningTx, ids: string[]) {
+		if (ids.length === 0) return new Map<string, string>()
+		const rows = await tx
+			.select({ id: users.id, email: users.email })
+			.from(users)
+			.where(inArray(users.id, ids))
+		return new Map(rows.map(row => [row.id, row.email]))
+	}
+
+	private async assertOwnFieldsSigned(tx: SigningTx, party: PartyDocument, userId: string) {
+		const fields = await tx.select().from(signingDocumentFields).where(scopeFilter(party.scope))
+		const mine = fields.filter(field => signerOwnsField(party.scope, party.caller, userId, field))
+		const unsigned = mine.filter(field => !field.signedAt && !field.signatureValue)
+		if (mine.length === 0 || unsigned.length > 0) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Sign every assigned field before completing in Notario.PH by Qlegal.",
+			})
+		}
+	}
+
+	private async markSignerSigned(
+		tx: SigningTx,
+		party: PartyDocument,
+		userId: string,
+		signedAt: Date
+	) {
+		const written = { signedAt, updatedAt: signedAt }
+		if (party.scope.kind === "quicksign") {
+			await tx.update(quicksignSigners).set(written).where(eq(quicksignSigners.id, party.caller.id))
+			return
+		}
+		await tx
+			.update(meetingSignatureRequests)
+			.set({ ...written, status: "signed" })
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, party.scope.appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, party.scope.documentFileObjectId),
+					eq(meetingSignatureRequests.signerUserId, userId)
+				)
+			)
+	}
+
+	private async projectIdFor(scope: SigningScope, tx: SigningTx | typeof db = db) {
+		if (scope.kind === "quicksign") return scope.quicksignProjectId
+		const [row] = await tx
+			.select({ id: quicksignProjects.id })
+			.from(quicksignProjects)
+			.where(
+				and(
+					eq(quicksignProjects.appointmentId, scope.appointmentId),
+					eq(quicksignProjects.documentFileObjectId, scope.documentFileObjectId)
+				)
+			)
+			.limit(1)
+		return row?.id ?? null
+	}
+
 	private async readPageSizes(fileObjectId: string) {
 		let opened: { stream: Readable }
 		try {
@@ -279,28 +706,6 @@ export class QsignSigningService {
 			throw new ORPCError("BAD_REQUEST", { message: "The document could not be read as a PDF." })
 		}
 	}
-}
-
-type SigningTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
-
-async function lockSigningScope(tx: SigningTx, scope: SigningScope) {
-	if (scope.kind === "quicksign") {
-		const [row] = await tx
-			.select({ id: quicksignProjects.id })
-			.from(quicksignProjects)
-			.where(eq(quicksignProjects.id, scope.quicksignProjectId))
-			.for("update")
-			.limit(1)
-		if (!row) throw new ORPCError("NOT_FOUND", { message: "Signing document not found." })
-		return
-	}
-	const [row] = await tx
-		.select({ id: appointments.id })
-		.from(appointments)
-		.where(eq(appointments.id, scope.appointmentId))
-		.for("update")
-		.limit(1)
-	if (!row) throw new ORPCError("NOT_FOUND", { message: "Signing document not found." })
 }
 
 function scopeFilter(scope: SigningScope): SQL {
@@ -385,4 +790,77 @@ function asBuffer(chunk: unknown): Buffer {
 	if (typeof chunk === "string") return Buffer.from(chunk)
 	if (chunk instanceof Uint8Array) return Buffer.from(chunk)
 	throw new ORPCError("BAD_REQUEST", { message: "The document could not be read as a PDF." })
+}
+
+function resolveCaller(
+	userId: string,
+	email: string | null,
+	document: AuthorizedDocument
+): SignerRef | null {
+	const byUser = document.signers.find(signer => signer.userId === userId)
+	if (byUser) return byUser
+	const emailNorm = email?.trim().toLowerCase()
+	if (emailNorm) {
+		const byEmail = document.signers.find(
+			signer => signer.email?.trim().toLowerCase() === emailNorm
+		)
+		if (byEmail) return byEmail
+	}
+	if (userId !== document.enpUserId) return null
+	return (
+		document.signers.find(signer => signer.role === "notary") ?? {
+			id: userId,
+			role: "notary",
+			email,
+			userId,
+		}
+	)
+}
+
+function signerOwnsField(
+	scope: SigningScope,
+	caller: SignerRef,
+	userId: string,
+	field: { quicksignSignerId: string | null; signerUserId: string | null; role: string }
+): boolean {
+	if (field.role !== caller.role) return false
+	if (scope.kind === "quicksign") return field.quicksignSignerId === caller.id
+	return field.signerUserId === userId
+}
+
+type CeremonyEvent = "field_signed" | "assent_accepted" | "declined" | "completed"
+
+function auditRow(
+	scope: SigningScope,
+	userId: string,
+	event: CeremonyEvent,
+	createdAt: Date,
+	extra: {
+		assentVersionId?: string | null
+		clientTimezone?: string | null
+		metadata?: Record<string, unknown>
+	} = {}
+) {
+	return {
+		quicksignProjectId: scope.kind === "quicksign" ? scope.quicksignProjectId : null,
+		appointmentId: scope.kind === "meeting" ? scope.appointmentId : null,
+		documentFileObjectId: scope.kind === "meeting" ? scope.documentFileObjectId : null,
+		actorUserId: userId,
+		event,
+		assentVersionId: extra.assentVersionId ?? null,
+		clientTimezone: extra.clientTimezone ?? null,
+		metadata: extra.metadata ?? {},
+		createdAt,
+	}
+}
+
+function secretValues(...values: Array<string | undefined>): string[] {
+	return values.filter((value): value is string => typeof value === "string" && value.length >= 8)
+}
+
+function assertNoSecrets(value: unknown, secrets: string[]) {
+	const encoded = JSON.stringify(value)
+	for (const secret of secrets) {
+		if (encoded.includes(secret)) throw new Error("Refusing to store a signing secret")
+	}
 }

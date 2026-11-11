@@ -32,7 +32,7 @@ The SHA-256 column is the upstream bytes, before those rewrites. The script then
 - QUA-471 — `ruleISealFont()` module resolution.
 - QUA-472 — seal display name longer than the Rule I seal fits.
 - QUA-488 — `enp-harness.spec.ts` hook timeout under parallel turbo.
-- QUA-492 — SignerFlow submits `assentVersionId`; qsign's contract names the field differently. qlegal defines its own contract. A stray README fence is cosmetic and is carried.
+- QUA-492 — SignerFlow submits `assentVersionId`; qsign's contract names that value `assentPresentationId`. qlegal's `CompleteQsignSignatureRequest` keeps `assentVersionId` and stores it on the `assent_accepted` audit event. See `docs/qsign/assent-version-id.md`. A stray README fence is cosmetic and is carried.
 
 ## Upstream manifest
 

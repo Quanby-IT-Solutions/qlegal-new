@@ -82,6 +82,68 @@ export const ReplaceSigningFieldsResultSchema = z.object({
 	plotCompletedAt: z.string().datetime().nullable(),
 })
 
+/**
+ * QUA-492. SignerFlow submits `assentVersionId` (the id the assent slot
+ * accepted). Upstream qsign names that same value `assentPresentationId` on
+ * `CompleteDocumentSignatureRequestSchema`. Zod would strip `assentVersionId`
+ * there, so this QLegal contract keeps `assentVersionId` and handlers store
+ * it on `signing_audit_events.assent_version_id` for `assent_accepted`.
+ * `assentPresentationId` is not a field here and is stripped.
+ */
+export const CompleteQsignSignatureRequestSchema = z.object({
+	assentVersionId: z.string().trim().min(1).optional(),
+	mfaCode: z.string().trim().min(1).optional(),
+	p12Base64: z.string().min(1).optional(),
+	passphrase: z.string().min(1).optional(),
+})
+
+export const CompleteSigningSchema = CompleteQsignSignatureRequestSchema.extend({
+	scope: SigningScopeSchema,
+	clientTimezone: z.string().trim().min(1).max(120).optional(),
+})
+
+/** Same cap `@repo/qsign-contracts/signature-value` uses for a drawn image. */
+const MAX_SIGNATURE_VALUE_LENGTH = 200_000
+
+export const SignSigningFieldSchema = z.object({
+	scope: SigningScopeSchema,
+	fieldId: z.string().trim().min(1),
+	signatureType: z.enum(["drawn", "typed", "uploaded", "default"]),
+	signatureValue: z.string().min(1).max(MAX_SIGNATURE_VALUE_LENGTH),
+	clientTimezone: z.string().trim().min(1).max(120).optional(),
+})
+
+export const DeclineSigningSchema = z.object({
+	scope: SigningScopeSchema,
+	reason: z.string().trim().min(1).max(2_000),
+})
+
+export const CompleteSigningResultSchema = z.object({
+	signedAt: z.string().datetime(),
+	role: SigningFieldRoleSchema,
+	assentVersionId: z.string().min(1),
+})
+
+export const DeclineSigningResultSchema = z.object({
+	declined: z.literal(true),
+})
+
+/** Error `data` the web detects with `isStepUp`. */
+export const QsignStepUpErrorDataSchema = z.object({
+	code: z.literal("STEP_UP_REQUIRED"),
+	stepUp: z.literal(true),
+})
+
+/** Error `data` when the ENP completes before every other signer. */
+export const NotarySignsLastErrorDataSchema = z.object({
+	code: z.literal("NOTARY_SIGNS_LAST"),
+	otherSignersPending: z.literal(true),
+})
+
 export type SigningScope = z.infer<typeof SigningScopeSchema>
 export type SigningFieldInput = z.infer<typeof SigningFieldInputSchema>
 export type SigningField = z.infer<typeof SigningFieldSchema>
+export type CompleteQsignSignatureRequest = z.infer<typeof CompleteQsignSignatureRequestSchema>
+export type CompleteSigningInput = z.infer<typeof CompleteSigningSchema>
+export type SignSigningFieldInput = z.infer<typeof SignSigningFieldSchema>
+export type DeclineSigningInput = z.infer<typeof DeclineSigningSchema>

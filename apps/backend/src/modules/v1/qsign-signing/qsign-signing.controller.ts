@@ -27,6 +27,12 @@ function resolveUserId(context: unknown, session: UserSession, req: Request): st
 	return sessionUserId
 }
 
+function resolveSessionId(context: unknown, session: UserSession, req: Request): string | null {
+	const qlegal =
+		(context as { qlegal?: QlegalSessionContext | null }).qlegal ?? req.qlegalSessionContext ?? null
+	return qlegal?.sessionId ?? session.session?.id ?? null
+}
+
 @Controller()
 export class QsignSigningController {
 	constructor(private readonly qsignSigningService: QsignSigningService) {}
@@ -56,6 +62,31 @@ export class QsignSigningController {
 				input.scope,
 				input.fields
 			)
+		})
+	}
+
+	@Implement(v1.qsignSigning.signSigningField)
+	signSigningField(@Session() session: UserSession, @Req() req: Request) {
+		return implement(v1.qsignSigning.signSigningField).handler(async ({ input, context }) => {
+			return this.qsignSigningService.signSigningField(resolveUserId(context, session, req), input)
+		})
+	}
+
+	@Implement(v1.qsignSigning.completeSigning)
+	completeSigning(@Session() session: UserSession, @Req() req: Request) {
+		return implement(v1.qsignSigning.completeSigning).handler(async ({ input, context }) => {
+			return this.qsignSigningService.completeSigning(
+				resolveUserId(context, session, req),
+				resolveSessionId(context, session, req),
+				input
+			)
+		})
+	}
+
+	@Implement(v1.qsignSigning.declineSigning)
+	declineSigning(@Session() session: UserSession, @Req() req: Request) {
+		return implement(v1.qsignSigning.declineSigning).handler(async ({ input, context }) => {
+			return this.qsignSigningService.declineSigning(resolveUserId(context, session, req), input)
 		})
 	}
 }

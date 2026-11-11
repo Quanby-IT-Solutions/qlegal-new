@@ -130,12 +130,15 @@ describe("SignerFlow host embed", () => {
 				"completed:enp-1:policy-v3",
 			])
 		)
+		expect(submits[0]).toEqual({ assentVersionId: "policy-v3" })
+		expect(submits[0]).not.toHaveProperty("assentPresentationId")
 		expect(submits[1]).toMatchObject({
 			mfaCode: "123456",
 			p12Base64: "CERT-BYTES",
 			passphrase: "phrase-value",
 			assentVersionId: "policy-v3",
 		})
+		expect(submits[1]).not.toHaveProperty("assentPresentationId")
 	})
 
 	it("declines with a reason through the adapter only", async () => {
