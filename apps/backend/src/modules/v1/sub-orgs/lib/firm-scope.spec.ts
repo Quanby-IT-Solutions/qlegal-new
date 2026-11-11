@@ -58,8 +58,8 @@ describe("evaluateFirmPairing", () => {
 })
 
 describe("firmLogoUrl", () => {
-	it("returns an authenticated files path", () => {
-		expect(firmLogoUrl("file-1")).toBe("/v1/files/file-1")
+	it("returns a public org-logos path", () => {
+		expect(firmLogoUrl("file-1")).toBe("/v1/org-logos/file-1")
 		expect(firmLogoUrl("  ")).toBeNull()
 		expect(firmLogoUrl(null)).toBeNull()
 	})

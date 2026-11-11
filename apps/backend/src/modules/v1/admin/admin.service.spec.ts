@@ -360,9 +360,12 @@ const subOrgAdminCtx = {
 	role: "sub_org_admin",
 	subOrgIds: ["firm-sub-org-1"],
 	complianceAuditAccess: false,
-	activeContext: "personal" as const,
-	activeSubOrgId: null,
-	availableContexts: { personal: true, firm: null },
+	activeContext: "firm" as const,
+	activeSubOrgId: "firm-sub-org-1",
+	availableContexts: {
+		personal: true,
+		firm: { subOrgId: "firm-sub-org-1", name: "Firm One" },
+	},
 } satisfies QlegalSessionContext
 
 describe("AdminService DocOnChain sub-org secrets", () => {
@@ -1691,19 +1694,63 @@ describe("AdminService secretary management", () => {
 		expect(dbMock.select).not.toHaveBeenCalled()
 	})
 
-	it("rejects secretary creation when sub-org admin has zero or multiple sub-org ids", async () => {
+	it("rejects secretary creation when sub-org admin has no firm organization", async () => {
 		const service = secretaryService(createService())
+		// owned-firm fallback lookup returns empty
+		dbMock.select.mockReturnValueOnce({
+			from: jest.fn().mockReturnValue({
+				where: jest.fn().mockReturnValue({
+					orderBy: jest.fn().mockReturnValue({
+						limit: jest.fn().mockResolvedValue([]),
+					}),
+				}),
+			}),
+		})
 
-		for (const subOrgIds of [[], ["firm-sub-org-1", "firm-sub-org-2"]]) {
-			await expect(
-				service.createSecretary(
-					{ name: "Case Secretary", email: "secretary@firm.ph" },
-					subOrgAdminCtx.userId,
-					{ ...subOrgAdminCtx, subOrgIds }
-				)
-			).rejects.toThrow("Secretary management requires exactly one sub-organization")
-		}
-		expect(dbMock.select).not.toHaveBeenCalled()
+		await expect(
+			service.createSecretary(
+				{ name: "Case Secretary", email: "secretary@firm.ph" },
+				subOrgAdminCtx.userId,
+				{
+					...subOrgAdminCtx,
+					activeContext: "personal",
+					activeSubOrgId: null,
+					availableContexts: { personal: true, firm: null },
+					subOrgIds: [],
+				}
+			)
+		).rejects.toThrow("Secretary management requires a law firm organization")
+	})
+
+	it("scopes secretaries to the firm when personal and firm are both in subOrgIds", async () => {
+		const service = secretaryService(createService())
+		dbMock.select
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					innerJoin: jest.fn().mockReturnValue({
+						innerJoin: jest.fn().mockReturnValue({
+							where: jest.fn().mockReturnValue({
+								orderBy: jest.fn().mockResolvedValue([]),
+							}),
+						}),
+					}),
+				}),
+			})
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockResolvedValue([]),
+				}),
+			})
+			.mockReturnValueOnce(selectLimit([{ name: "Firm One" }]))
+			.mockReturnValueOnce(selectCoverage(0))
+
+		const listed = await service.listSecretaries({
+			...subOrgAdminCtx,
+			subOrgIds: ["personal-sub-org-1", "firm-sub-org-1"],
+		})
+
+		expect(listed).toEqual([])
+		expect(dbMock.select).toHaveBeenCalled()
 	})
 
 	it("lists claimed secretaries and pending invites for the sub-org admin's sub-org", async () => {

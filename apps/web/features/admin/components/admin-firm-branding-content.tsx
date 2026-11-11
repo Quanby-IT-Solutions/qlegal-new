@@ -72,7 +72,7 @@ export function AdminFirmBrandingContent() {
 		try {
 			const uploaded = await uploadOrgLogoFile({ file, subOrgId })
 			setLogoFileObjectId(uploaded.fileObjectId)
-			setLogoPreview(`/v1/files/${uploaded.fileObjectId}`)
+			setLogoPreview(`/v1/org-logos/${uploaded.fileObjectId}`)
 			toast.success("Logo uploaded. Save to apply it.")
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : "Could not upload logo")
