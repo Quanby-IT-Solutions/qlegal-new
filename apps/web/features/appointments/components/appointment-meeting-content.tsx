@@ -147,6 +147,7 @@ import {
 	canAccessMeetingLobby,
 	isClientNoShowCancellation,
 	isEnpNoShowCancellation,
+	isSessionEndedForReschedule,
 	MEETING_ENDED_BY_NOTARY_STORAGE_KEY,
 	shouldExitLiveMeetingAfterSessionEnded,
 	shouldRedirectUnavailablePrincipalSessionRoute,
@@ -1199,6 +1200,28 @@ export function AppointmentMeetingContent({
 		router.replace(appointmentsHomeHref)
 	}, [appointmentId, appointmentsHomeHref, payload?.sessionRoomId, router])
 
+	const exitMeetingAfterReschedule = React.useCallback(() => {
+		if (sessionEndedRef.current) return
+		sessionEndedRef.current = true
+		endedLocallyRef.current = false
+		const roomId = payload?.sessionRoomId
+		if (roomId) leaveSessionRoom(roomId)
+		clearJoinPayload(appointmentId)
+		toast.message(
+			"Live meeting closed for the new schedule. Start meeting again at the updated signer time."
+		)
+		const detailHref = (
+			isGuestParticipant ? appointmentsHomeHref : (`/appointments/${appointmentId}` as const)
+		) as Route
+		router.replace(detailHref)
+	}, [
+		appointmentId,
+		appointmentsHomeHref,
+		isGuestParticipant,
+		payload?.sessionRoomId,
+		router,
+	])
+
 	React.useEffect(() => {
 		const off = subscribeQlegalEvent("appointments:updated", p => {
 			if (p.appointmentId !== appointmentId) return
@@ -1226,6 +1249,10 @@ export function AppointmentMeetingContent({
 		const roomId = payload.sessionRoomId
 		const off = subscribeQlegalEvent("session:ended", p => {
 			if (p.sessionRoomId !== roomId && p.appointmentId !== appointmentId) return
+			if (isSessionEndedForReschedule(p.reason)) {
+				exitMeetingAfterReschedule()
+				return
+			}
 			if (isEnp) {
 				if (endedLocallyRef.current) {
 					endedLocallyRef.current = false
@@ -1237,7 +1264,13 @@ export function AppointmentMeetingContent({
 			exitMeetingAfterEnpEnded()
 		})
 		return () => off()
-	}, [appointmentId, exitMeetingAfterEnpEnded, isEnp, payload?.sessionRoomId])
+	}, [
+		appointmentId,
+		exitMeetingAfterEnpEnded,
+		exitMeetingAfterReschedule,
+		isEnp,
+		payload?.sessionRoomId,
+	])
 
 	React.useEffect(() => {
 		if (!apt) return

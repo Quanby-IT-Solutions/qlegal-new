@@ -15,6 +15,11 @@ describe("endRoomForAppointment closes LiveKit for remaining guests", () => {
 		expect(endRoomSource).toContain('emitToSession(room.id, "session:ended"')
 	})
 
+	it("includes a completed-or-rescheduled reason on session:ended", () => {
+		expect(endRoomSource).toContain('opts?: { reason?: "completed" | "rescheduled" }')
+		expect(endRoomSource).toContain("reason,")
+	})
+
 	it("deletes the LiveKit room so connected guests disconnect", () => {
 		expect(endRoomSource).toContain("this.livekit.deleteRoom(room.livekitRoomName)")
 	})

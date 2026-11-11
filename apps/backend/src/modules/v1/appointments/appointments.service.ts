@@ -355,8 +355,10 @@ import {
 	changedSessionSignerSlotIndexes,
 	formatIenScheduleLabel,
 	meetingRoleFromSessionSlotRole,
+	rescheduleSignedSignerSlotError,
 	sessionSlotRoleOccurrenceIndex,
 	sessionSlotRolesMatch,
+	sessionSignerSlotsSignedFlags,
 } from "./lib/reschedule-ien-signer-slots"
 import { meetingSignatureScheduleUpdatesFromSlots } from "./lib/sync-meeting-signature-schedules-from-slots"
 import { resolveAppointmentListQuoteTotalPhp } from "./lib/resolve-appointment-list-quote-total"
@@ -1666,31 +1668,13 @@ export class AppointmentsService {
 			.where(eq(meetingSignatureRequests.appointmentId, appointmentId))
 			.orderBy(asc(meetingSignatureRequests.signingOrder))
 
-		const msrByRole = new Map<string, typeof msrRows>()
-		for (const msr of msrRows) {
-			const key = msr.signerRole
-			const bucket = msrByRole.get(key) ?? []
-			bucket.push(msr)
-			msrByRole.set(key, bucket)
-		}
-
-		for (const slotIndex of changedIndexes) {
-			const slot = nextSlots[slotIndex]!
-			const meetingRole = meetingRoleFromSessionSlotRole(slot.role)
-			const occurrence = sessionSlotRoleOccurrenceIndex(nextSlots, slotIndex)
-			const roleRows = msrByRole.get(meetingRole) ?? []
-			const docs = [...new Set(roleRows.map(r => r.documentFileObjectId))]
-			for (const documentFileObjectId of docs) {
-				const forDoc = roleRows
-					.filter(r => r.documentFileObjectId === documentFileObjectId)
-					.toSorted((a, b) => a.signingOrder - b.signingOrder)
-				const match = forDoc[occurrence]
-				if (match?.status === "signed") {
-					throw new ORPCError("BAD_REQUEST", {
-						message: `Cannot reschedule ${slot.role} — that signer has already signed`,
-					})
-				}
-			}
+		const signedSlotError = rescheduleSignedSignerSlotError({
+			nextSlots,
+			changedIndexes,
+			msrRows,
+		})
+		if (signedSlotError) {
+			throw new ORPCError("BAD_REQUEST", { message: signedSlotError })
 		}
 
 		const earliestIso = earliestSessionSignerScheduledAt(nextSlots)
@@ -1751,24 +1735,15 @@ export class AppointmentsService {
 					.where(eq(documentReviewRequestFiles.reviewRequestId, review.id))
 			}
 
-			for (const slotIndex of changedIndexes) {
-				const slot = nextSlots[slotIndex]!
-				const meetingRole = meetingRoleFromSessionSlotRole(slot.role)
-				const occurrence = sessionSlotRoleOccurrenceIndex(nextSlots, slotIndex)
-				const scheduledAt = new Date(slot.scheduledAt)
-				const roleRows = msrByRole.get(meetingRole) ?? []
-				const docs = [...new Set(roleRows.map(r => r.documentFileObjectId))]
-				for (const documentFileObjectId of docs) {
-					const forDoc = roleRows
-						.filter(r => r.documentFileObjectId === documentFileObjectId)
-						.toSorted((a, b) => a.signingOrder - b.signingOrder)
-					const match = forDoc[occurrence]
-					if (!match || match.status === "signed") continue
-					await tx
-						.update(meetingSignatureRequests)
-						.set({ scheduledAt, updatedAt: now })
-						.where(eq(meetingSignatureRequests.id, match.id))
-				}
+			for (const update of meetingSignatureScheduleUpdatesFromSlots({
+				nextSlots,
+				changedIndexes,
+				msrRows,
+			})) {
+				await tx
+					.update(meetingSignatureRequests)
+					.set({ scheduledAt: update.scheduledAt, updatedAt: now })
+					.where(eq(meetingSignatureRequests.id, update.id))
 			}
 		})
 
@@ -1918,13 +1893,18 @@ export class AppointmentsService {
 				.from(appointments)
 				.where(eq(appointments.parentAppointmentId, appointmentId))
 		).map(child => child.id)
-		const signingCompleteRows = await db
-			.select({ status: meetingSignatureRequests.status })
+		const signingAppointmentIds = [appointmentId, ...signingChildIds]
+		const signingMsrRows = await db
+			.select({
+				signerRole: meetingSignatureRequests.signerRole,
+				status: meetingSignatureRequests.status,
+				documentFileObjectId: meetingSignatureRequests.documentFileObjectId,
+				signingOrder: meetingSignatureRequests.signingOrder,
+			})
 			.from(meetingSignatureRequests)
-			.where(
-				inArray(meetingSignatureRequests.appointmentId, [appointmentId, ...signingChildIds])
-			)
-		if (renRescheduleBlockedByCompletedSigning(signingCompleteRows)) {
+			.where(inArray(meetingSignatureRequests.appointmentId, signingAppointmentIds))
+			.orderBy(asc(meetingSignatureRequests.signingOrder))
+		if (renRescheduleBlockedByCompletedSigning(signingMsrRows)) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: REN_RESCHEDULE_ALL_DOCUMENTS_SIGNED_MESSAGE,
 			})
@@ -1938,6 +1918,15 @@ export class AppointmentsService {
 		)
 		if (!changedIndexes.length) {
 			return (await this.shapeMany([row]))[0]!
+		}
+
+		const signedSlotError = rescheduleSignedSignerSlotError({
+			nextSlots,
+			changedIndexes,
+			msrRows: signingMsrRows,
+		})
+		if (signedSlotError) {
+			throw new ORPCError("BAD_REQUEST", { message: signedSlotError })
 		}
 
 		const nextNonEnp = nonEnpSessionSignerSlots(nextSlots)
@@ -2200,7 +2189,7 @@ export class AppointmentsService {
 
 		for (const id of roomEndIds) {
 			try {
-				await this.sessions.endRoomForAppointment(id)
+				await this.sessions.endRoomForAppointment(id, { reason: "rescheduled" })
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
 				this.log.warn(
@@ -2371,7 +2360,7 @@ export class AppointmentsService {
 
 		if (wasLive) {
 			try {
-				await this.sessions.endRoomForAppointment(appointmentId)
+				await this.sessions.endRoomForAppointment(appointmentId, { reason: "rescheduled" })
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
 				this.log.warn(
@@ -10948,6 +10937,45 @@ export class AppointmentsService {
 			childIdsByParent.set(parentId, bucket)
 		}
 
+		const signingLookupIds = [
+			...ids,
+			...[...childIdsByParent.values()].flat(),
+		]
+		const uniqueSigningLookupIds = [...new Set(signingLookupIds)]
+		const msrRowsForSignedFlags =
+			uniqueSigningLookupIds.length > 0
+				? await db
+						.select({
+							appointmentId: meetingSignatureRequests.appointmentId,
+							signerRole: meetingSignatureRequests.signerRole,
+							status: meetingSignatureRequests.status,
+							documentFileObjectId: meetingSignatureRequests.documentFileObjectId,
+							signingOrder: meetingSignatureRequests.signingOrder,
+						})
+						.from(meetingSignatureRequests)
+						.where(inArray(meetingSignatureRequests.appointmentId, uniqueSigningLookupIds))
+						.orderBy(asc(meetingSignatureRequests.signingOrder))
+				: []
+		const msrRowsByAppointmentId = new Map<
+			string,
+			Array<{
+				signerRole: string
+				status: string
+				documentFileObjectId: string
+				signingOrder: number
+			}>
+		>()
+		for (const msr of msrRowsForSignedFlags) {
+			const bucket = msrRowsByAppointmentId.get(msr.appointmentId) ?? []
+			bucket.push({
+				signerRole: msr.signerRole,
+				status: msr.status,
+				documentFileObjectId: msr.documentFileObjectId,
+				signingOrder: msr.signingOrder,
+			})
+			msrRowsByAppointmentId.set(msr.appointmentId, bucket)
+		}
+
 		const enpIds = [...new Set(rows.map(row => row.enpUserId).filter(Boolean))]
 		const policyByEnpId = new Map<string, string>()
 		if (enpIds.length > 0) {
@@ -10986,6 +11014,16 @@ export class AppointmentsService {
 					viewerId !== row.clientUserId &&
 					viewerId !== row.enpUserId
 			)
+			const childIds = childIdsByParent.get(row.id) ?? []
+			const slots = (row.sessionSignerSlots ?? []) as SessionSignerSlot[]
+			const msrForSignedFlags = [
+				...(msrRowsByAppointmentId.get(row.id) ?? []),
+				...childIds.flatMap(childId => msrRowsByAppointmentId.get(childId) ?? []),
+			]
+			const sessionSignerSlotSigned =
+				slots.length > 0 && msrForSignedFlags.length > 0
+					? sessionSignerSlotsSignedFlags(slots, msrForSignedFlags)
+					: []
 			return {
 				id: row.id,
 				clientId: row.clientUserId,
@@ -11057,10 +11095,11 @@ export class AppointmentsService {
 				meetingEndsAt: meetingEndsAtMap.get(row.id) ?? null,
 				expectedSessionSignerCount: row.expectedSessionSignerCount ?? 2,
 				sessionSignerRoles: row.sessionSignerRoles ?? ["enp", "principal"],
-				sessionSignerSlots: row.sessionSignerSlots ?? [],
+				sessionSignerSlots: slots,
+				sessionSignerSlotSigned,
 				signerAdmissionMode: row.signerAdmissionMode ?? "shared_room",
 				parentAppointmentId: row.parentAppointmentId ?? null,
-				childAppointmentIds: childIdsByParent.get(row.id) ?? [],
+				childAppointmentIds: childIds,
 				viewerIsGuestInvitee,
 				viewerInviteRole: viewerIsGuestInvitee ? (inviteMeta?.intendedRole ?? null) : null,
 				viewerAppearanceMode: viewerIsGuestInvitee

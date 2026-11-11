@@ -149,6 +149,16 @@ export function shouldExitLiveMeetingAfterSessionEnded(input: {
 	return input.appointmentStatus === "ended" && !input.isEnp
 }
 
+/**
+ * Live room closed because the ENP rescheduled mid-session. Appointment stays confirmed —
+ * do not show the notarization "Session complete" panel.
+ */
+export function isSessionEndedForReschedule(
+	reason: "completed" | "rescheduled" | string | null | undefined
+): boolean {
+	return reason === "rescheduled"
+}
+
 /** True when the appointment was cancelled because the client never joined after session start. */
 export function isClientNoShowCancellation(apt: Appointment): boolean {
 	return (

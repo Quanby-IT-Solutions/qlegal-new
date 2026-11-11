@@ -6,6 +6,7 @@ import {
 	buildIenSignHref,
 	canAccessMeetingLobby,
 	isInPersonQuicksignAppointment,
+	isSessionEndedForReschedule,
 	resolveDefaultIenSignDocumentFileId,
 	resolveIenSignPathFromLobby,
 	shouldExitLiveMeetingAfterSessionEnded,
@@ -100,6 +101,15 @@ describe("shouldExitLiveMeetingAfterSessionEnded", () => {
 		expect(
 			shouldExitLiveMeetingAfterSessionEnded({ appointmentStatus: "in_session", isEnp: false })
 		).toBe(false)
+	})
+})
+
+describe("isSessionEndedForReschedule", () => {
+	it("is true only for reschedule room closes", () => {
+		expect(isSessionEndedForReschedule("rescheduled")).toBe(true)
+		expect(isSessionEndedForReschedule("completed")).toBe(false)
+		expect(isSessionEndedForReschedule(undefined)).toBe(false)
+		expect(isSessionEndedForReschedule(null)).toBe(false)
 	})
 })
 

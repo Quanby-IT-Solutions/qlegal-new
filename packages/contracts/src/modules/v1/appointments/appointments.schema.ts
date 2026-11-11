@@ -259,6 +259,11 @@ export const AppointmentSchema = z.object({
 	/** Per-signer role + schedule; empty when not yet quoted with schedules. */
 	sessionSignerSlots: SessionSignerSlotsSchema.optional().default([]),
 	/**
+	 * Parallel to sessionSignerSlots: true when that signer has already signed
+	 * (schedule is locked for reschedule). Empty when no signature rows exist.
+	 */
+	sessionSignerSlotSigned: z.array(z.boolean()).optional().default([]),
+	/**
 	 * How non-ENP signers join LiveKit. `queued_1to1` admits them one at a time
 	 * on remote and hybrid video sessions. Default keeps a shared room.
 	 */
