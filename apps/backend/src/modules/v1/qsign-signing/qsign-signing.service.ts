@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common"
 import type { Readable } from "node:stream"
 import { ORPCError } from "@orpc/server"
-import { and, eq, isNotNull, or, type SQL } from "drizzle-orm"
+import { and, desc, eq, isNotNull, or, sql, type SQL } from "drizzle-orm"
 import { PDFDocument } from "pdf-lib"
 
 import type { SigningField, SigningFieldInput, SigningScope } from "@repo/contracts"
@@ -76,6 +76,7 @@ export class QsignSigningService {
 		if (offPage) throw new ORPCError("BAD_REQUEST", { message: offPage })
 
 		const placedAt = new Date()
+		let plotCompletedAt: string | null = null
 		const stored = fields.map(field => ({
 			id: crypto.randomUUID(),
 			...fieldValues(scope, field),
@@ -137,17 +138,24 @@ export class QsignSigningService {
 							},
 						]
 			)
-			if (scope.kind === "quicksign") {
+			// QuickSign stamps plotCompletedAt even when the saved set is empty. A meeting
+			// document uses the same marker the meeting screen already reads.
+			const projectId =
+				scope.kind === "quicksign"
+					? scope.quicksignProjectId
+					: await linkedMeetingProjectId(tx, scope, document.enpUserId)
+			if (projectId) {
 				await tx
 					.update(quicksignProjects)
 					.set({ plotCompletedAt: placedAt, updatedAt: placedAt })
-					.where(eq(quicksignProjects.id, scope.quicksignProjectId))
+					.where(eq(quicksignProjects.id, projectId))
+				plotCompletedAt = placedAt.toISOString()
 			}
 		})
 
 		return {
 			fields: stored.map(field => toSigningField({ ...field, signedAt: null })),
-			plotCompletedAt: scope.kind === "quicksign" ? placedAt.toISOString() : null,
+			plotCompletedAt,
 		}
 	}
 
@@ -282,6 +290,58 @@ export class QsignSigningService {
 }
 
 type SigningTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
+
+async function linkedMeetingProjectId(
+	tx: SigningTx,
+	scope: Extract<SigningScope, { kind: "meeting" }>,
+	enpUserId: string
+): Promise<string | null> {
+	const [byAppointmentDoc] = await tx
+		.select({ id: quicksignProjects.id })
+		.from(quicksignProjects)
+		.where(
+			and(
+				eq(quicksignProjects.appointmentId, scope.appointmentId),
+				eq(quicksignProjects.documentFileObjectId, scope.documentFileObjectId)
+			)
+		)
+		.orderBy(
+			desc(sql`(${quicksignProjects.doconchainProjectUuid} is not null)`),
+			desc(quicksignProjects.updatedAt)
+		)
+		.limit(1)
+	if (byAppointmentDoc) return byAppointmentDoc.id
+
+	const [byAppointment] = await tx
+		.select({
+			id: quicksignProjects.id,
+			documentFileObjectId: quicksignProjects.documentFileObjectId,
+		})
+		.from(quicksignProjects)
+		.where(eq(quicksignProjects.appointmentId, scope.appointmentId))
+		.orderBy(
+			desc(sql`(${quicksignProjects.doconchainProjectUuid} is not null)`),
+			desc(quicksignProjects.createdAt)
+		)
+		.limit(1)
+	if (byAppointment?.documentFileObjectId === scope.documentFileObjectId) return byAppointment.id
+
+	const [byEnpFile] = await tx
+		.select({ id: quicksignProjects.id })
+		.from(quicksignProjects)
+		.where(
+			and(
+				eq(quicksignProjects.enpUserId, enpUserId),
+				eq(quicksignProjects.documentFileObjectId, scope.documentFileObjectId)
+			)
+		)
+		.orderBy(
+			desc(sql`(${quicksignProjects.doconchainProjectUuid} is not null)`),
+			desc(quicksignProjects.updatedAt)
+		)
+		.limit(1)
+	return byEnpFile?.id ?? null
+}
 
 async function lockSigningScope(tx: SigningTx, scope: SigningScope) {
 	if (scope.kind === "quicksign") {

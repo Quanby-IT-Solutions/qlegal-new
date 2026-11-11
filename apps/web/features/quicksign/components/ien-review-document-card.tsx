@@ -1744,7 +1744,13 @@ export function IenReviewDocumentCard({
 			{isQsignSigningProvider(project?.signingProvider) ? (
 				<QsignPlacementDialog
 					open={qsignPlacementOpen}
-					onOpenChange={setQsignPlacementOpen}
+					onOpenChange={open => {
+						setQsignPlacementOpen(open)
+						if (!open) {
+							void projectQ.refetch()
+							onStatusChange?.()
+						}
+					}}
 					scope={{ kind: "quicksign", quicksignProjectId: projectId }}
 					signers={placementSignersFromQuicksign(project?.signatories)}
 					documentName={documentTitle}

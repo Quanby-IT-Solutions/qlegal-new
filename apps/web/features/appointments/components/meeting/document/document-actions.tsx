@@ -136,6 +136,13 @@ export const DocumentActions = React.memo(function DocumentActions({
 	const queryClient = useQueryClient()
 	const [isSignerModalOpen, setIsSignerModalOpen] = React.useState(false)
 	const [qsignPlacementOpen, setQsignPlacementOpen] = React.useState(false)
+	const refreshMeetingSigners = React.useCallback(() => {
+		void queryClient.invalidateQueries({
+			queryKey: api.session.listMeetingDocumentSigners.key({
+				input: { meetingId, documentId },
+			}),
+		})
+	}, [documentId, meetingId, queryClient])
 
 	const assignmentsQ = useListMeetingDocumentSignerAssignmentsQuery(meetingId, documentId)
 	const signersQ = useListMeetingDocumentSignersQuery(meetingId, documentId, {
@@ -479,7 +486,10 @@ export const DocumentActions = React.memo(function DocumentActions({
 			{isQsignPlacement ? (
 				<QsignPlacementDialog
 					open={qsignPlacementOpen}
-					onOpenChange={setQsignPlacementOpen}
+					onOpenChange={open => {
+						setQsignPlacementOpen(open)
+						if (!open) refreshMeetingSigners()
+					}}
 					scope={{
 						kind: "meeting",
 						appointmentId: meetingId,
@@ -487,13 +497,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 					}}
 					signers={placementSignersFromMeeting(signersResult?.signers)}
 					documentName={documentName?.trim() || "Document"}
-					onSaved={() => {
-						void queryClient.invalidateQueries({
-							queryKey: api.session.listMeetingDocumentSigners.key({
-								input: { meetingId, documentId },
-							}),
-						})
-					}}
+					onSaved={refreshMeetingSigners}
 				/>
 			) : null}
 		</div>

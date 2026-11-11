@@ -1,70 +1,105 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { render, screen } from "@testing-library/react"
+import { cleanup, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { DocumentActions } from "./document-actions"
 
-const { onPlotClick, signersState } = vi.hoisted(() => ({
-	onPlotClick: vi.fn(),
-	signersState: {
-		signingProvider: "qsign" as "qsign" | "doconchain" | "docusign" | null,
-	},
-}))
+const { onPlotClick, signersState } = vi.hoisted(() => {
+	const listeners = new Set<() => void>()
+	return {
+		onPlotClick: vi.fn(),
+		signersState: {
+			signingProvider: "qsign" as "qsign" | "doconchain" | "docusign" | null,
+			plotCompletedAt: null as string | null,
+			subscribe(listener: () => void) {
+				listeners.add(listener)
+				return () => {
+					listeners.delete(listener)
+				}
+			},
+			completePlot() {
+				signersState.plotCompletedAt = "2026-11-11T12:00:00.000Z"
+				for (const listener of listeners) listener()
+			},
+		},
+	}
+})
 
 vi.mock("next/navigation", () => ({
 	useRouter: () => ({ push: vi.fn() }),
 }))
 
 vi.mock("@/features/qsign-signing/components/qsign-field-placement", () => ({
-	QsignPlacementDialog: ({ open }: { open: boolean }) =>
-		open ? <div role="dialog">qsign placement dialog</div> : null,
+	QsignPlacementDialog: ({ open, onSaved }: { open: boolean; onSaved?: () => void }) =>
+		open ? (
+			<div role="dialog">
+				qsign placement dialog
+				<button
+					type="button"
+					onClick={() => {
+						signersState.completePlot()
+						onSaved?.()
+					}}
+				>
+					Save fields
+				</button>
+			</div>
+		) : null,
 }))
 
-vi.mock("../../../api/meeting.hooks", () => ({
-	useListMeetingDocumentSignerAssignmentsQuery: () => ({
-		data: {
-			signers: [{ userId: "user-1", role: "principal", signingOrder: 1 }],
-		},
-		isPending: false,
-	}),
-	useListMeetingDocumentSignersQuery: () => ({
-		data: {
-			signers: [
-				{
-					userId: "user-1",
-					email: "ana@example.com",
-					displayName: "Ana",
-					sequence: 1,
-					role: "principal",
-					signedAt: null,
-					status: "waiting",
-					appearanceMode: null,
+vi.mock("../../../api/meeting.hooks", async () => {
+	const React = await import("react")
+	return {
+		useListMeetingDocumentSignerAssignmentsQuery: () => ({
+			data: {
+				signers: [{ userId: "user-1", role: "principal", signingOrder: 1 }],
+			},
+			isPending: false,
+		}),
+		useListMeetingDocumentSignersQuery: () => {
+			const [, setTick] = React.useState(0)
+			React.useEffect(() => signersState.subscribe(() => setTick(tick => tick + 1)), [])
+			return {
+				data: {
+					signers: [
+						{
+							userId: "user-1",
+							email: "ana@example.com",
+							displayName: "Ana",
+							sequence: 1,
+							role: "principal",
+							signedAt: null,
+							status: "waiting",
+							appearanceMode: null,
+						},
+					],
+					persistedSignerCount: 1,
+					signedCount: 0,
+					totalCount: 1,
+					completed: false,
+					plotCompletedAt: signersState.plotCompletedAt,
+					doconchainProjectUuid: "dc-1",
+					notarizedDocumentUrl: null,
+					notarizationStatus: "draft",
+					signingMode: "live",
+					signingProvider: signersState.signingProvider,
+					notarizedStoredInDb: false,
+					notarizedPdfReady: false,
+					documentPassword: null,
 				},
-			],
-			persistedSignerCount: 1,
-			signedCount: 0,
-			totalCount: 1,
-			completed: false,
-			plotCompletedAt: null,
-			doconchainProjectUuid: "dc-1",
-			notarizedDocumentUrl: null,
-			notarizationStatus: "draft",
-			signingMode: "live",
-			signingProvider: signersState.signingProvider,
-			notarizedStoredInDb: false,
-			notarizedPdfReady: false,
-			documentPassword: null,
+				isPending: false,
+			}
 		},
-		isPending: false,
-	}),
-	useSetMeetingDocumentSignersMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
-}))
+		useSetMeetingDocumentSignersMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
+	}
+})
 
-function renderActions() {
+function renderActions(options?: { isEnp?: boolean; currentUserId?: string }) {
 	const queryClient = new QueryClient({
 		defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
 	})
+	const isEnp = options?.isEnp ?? true
 	return render(
 		<QueryClientProvider client={queryClient}>
 			<DocumentActions
@@ -73,9 +108,9 @@ function renderActions() {
 				hasDoconchainProject
 				participants={[]}
 				participantsLoaded
-				isEnp
+				isEnp={isEnp}
 				enpUserId="enp-1"
-				currentUserId="enp-1"
+				currentUserId={options?.currentUserId ?? "enp-1"}
 				currentUserEmail="enp@example.com"
 				onSignClick={() => undefined}
 				isLocallySigned={() => false}
@@ -92,6 +127,7 @@ describe("DocumentActions qsign plotting", () => {
 	beforeEach(() => {
 		onPlotClick.mockReset()
 		signersState.signingProvider = "qsign"
+		signersState.plotCompletedAt = null
 	})
 
 	it("opens the embedded editor for a qsign meeting document", async () => {
@@ -113,5 +149,27 @@ describe("DocumentActions qsign plotting", () => {
 
 		expect(onPlotClick).toHaveBeenCalledWith("file-1")
 		expect(screen.queryByRole("dialog")).toBeNull()
+	})
+
+	it("shows Sign Document after a meeting save refreshes plot completion", async () => {
+		const user = userEvent.setup()
+		renderActions({ isEnp: true, currentUserId: "user-1" })
+
+		expect(screen.getByText("Plot signature fields before signers can sign.")).toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Sign Document" })).toBeNull()
+
+		await user.click(screen.getByRole("button", { name: /plot signature fields/i }))
+		await user.click(screen.getByRole("button", { name: "Save fields" }))
+
+		expect(await screen.findByRole("button", { name: "Sign Document" })).toBeInTheDocument()
+		expect(screen.queryByText("Plot signature fields before signers can sign.")).toBeNull()
+		expect(screen.queryByText("Waiting for signature fields to be plotted.")).toBeNull()
+
+		cleanup()
+		renderActions({ isEnp: false, currentUserId: "user-1" })
+
+		expect(screen.getByRole("button", { name: "Sign Document" })).toBeInTheDocument()
+		expect(screen.queryByText("Plot signature fields before signers can sign.")).toBeNull()
+		expect(screen.queryByText("Waiting for signature fields to be plotted.")).toBeNull()
 	})
 })

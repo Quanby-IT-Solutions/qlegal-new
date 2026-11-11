@@ -70,6 +70,7 @@ function chain(rows: Row[]) {
 	const promise = Promise.resolve(rows)
 	const query = Object.assign(promise, {
 		limit: (count: number) => chain(rows.slice(0, count)),
+		orderBy: () => query,
 		for: () => query,
 	})
 	return query
@@ -351,8 +352,15 @@ describe("qsign signing placement", () => {
 		expect(state.deletes).toEqual([])
 	})
 
-	it("keeps meeting audit rows on the appointment document and does not stamp a QuickSign project", async () => {
+	it("keeps meeting audit rows on the appointment document and stamps the linked project's plot completion", async () => {
 		state.appointment = { id: "appt-1", enpUserId: "enp-1" }
+		state.project = {
+			id: "project-meeting",
+			enpUserId: "enp-1",
+			appointmentId: "appt-1",
+			documentFileObjectId: "file-1",
+			signingProvider: "qsign",
+		}
 		state.requests = [
 			{
 				id: "req-1",
@@ -370,8 +378,11 @@ describe("qsign signing placement", () => {
 		const result = await service().replaceSigningFields("enp-1", scope, [
 			{ ...field, quicksignSignerId: null, signerUserId: "principal-1" },
 		])
-		expect(result.plotCompletedAt).toBeNull()
-		expect(state.updates).toEqual([])
+		const stamp = state.updates.find(update => update.table === "quicksign_projects")
+		const stampedAt = (stamp?.values as { plotCompletedAt?: Date } | undefined)?.plotCompletedAt
+		expect(stampedAt).toEqual(expect.any(Date))
+		expect(stamp?.values).toEqual({ plotCompletedAt: stampedAt, updatedAt: stampedAt })
+		expect(result.plotCompletedAt).toBe(stampedAt?.toISOString())
 		expect(state.inserts.find(insert => insert.table === "signing_audit_events")?.values).toEqual([
 			expect.objectContaining({
 				event: "field_placed",
@@ -380,5 +391,50 @@ describe("qsign signing placement", () => {
 				quicksignProjectId: null,
 			}),
 		])
+	})
+
+	it("stamps plot completion when a save leaves zero fields, for QuickSign and for a meeting", async () => {
+		files.openDownloadStreamById.mockImplementation(async () => ({
+			stream: Readable.from([Buffer.from(pdfBytes)]),
+		}))
+		ownerProject()
+		const quicksign = await service().replaceSigningFields("enp-1", quicksignScope, [])
+		const quicksignStamp = state.updates.find(update => update.table === "quicksign_projects")
+		const quicksignAt = (quicksignStamp?.values as { plotCompletedAt?: Date } | undefined)
+			?.plotCompletedAt
+		expect(quicksignAt).toEqual(expect.any(Date))
+		expect(quicksignStamp?.values).toEqual({ plotCompletedAt: quicksignAt, updatedAt: quicksignAt })
+		expect(quicksign.plotCompletedAt).toBe(quicksignAt?.toISOString())
+		expect(quicksign.fields).toEqual([])
+
+		state.updates = []
+		state.appointment = { id: "appt-1", enpUserId: "enp-1" }
+		state.project = {
+			id: "project-meeting",
+			enpUserId: "enp-1",
+			appointmentId: "appt-1",
+			documentFileObjectId: "file-1",
+			signingProvider: "qsign",
+		}
+		state.requests = [
+			{
+				id: "req-1",
+				signerUserId: "principal-1",
+				signerRole: "principal",
+				signingProvider: "qsign",
+			},
+		]
+		const meeting = await service().replaceSigningFields(
+			"enp-1",
+			{ kind: "meeting", appointmentId: "appt-1", documentFileObjectId: "file-1" },
+			[]
+		)
+		const meetingStamp = state.updates.find(update => update.table === "quicksign_projects")
+		const meetingAt = (meetingStamp?.values as { plotCompletedAt?: Date } | undefined)
+			?.plotCompletedAt
+		expect(meetingAt).toEqual(expect.any(Date))
+		expect(meetingStamp?.values).toEqual({ plotCompletedAt: meetingAt, updatedAt: meetingAt })
+		expect(meeting.plotCompletedAt).toBe(meetingAt?.toISOString())
+		expect(meeting.plotCompletedAt).not.toBeNull()
 	})
 })

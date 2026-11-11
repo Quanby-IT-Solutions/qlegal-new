@@ -157,6 +157,26 @@ describe("QsignFieldPlacement", () => {
 		expect(screen.getByTestId("placement-editor-frame")).toHaveAttribute("aria-disabled", "true")
 	})
 
+	it("leaves the editor unfrozen when replace returns 409 because signing is not in-house", async () => {
+		const user = userEvent.setup()
+		replaceSigningFields.mockRejectedValueOnce({
+			code: "CONFLICT",
+			status: 409,
+			message: "This document is not using in-house signing in Notario.PH by Qlegal.",
+		})
+		renderPlacement()
+		await screen.findByTestId("field-placement-editor")
+
+		await user.click(screen.getByRole("button", { name: "Save fields" }))
+
+		await waitFor(() => expect(replaceSigningFields).toHaveBeenCalled())
+		expect(screen.queryByText(PLACEMENT_FROZEN_MESSAGE)).toBeNull()
+		expect(screen.getByTestId("placement-editor-frame")).not.toHaveAttribute(
+			"aria-disabled",
+			"true"
+		)
+	})
+
 	it("opens already locked when a field is signed", async () => {
 		listSigningFields.mockResolvedValue([
 			{
@@ -195,13 +215,19 @@ describe("QsignPlacementDialog", () => {
 		})
 	})
 
-	it("closes after a successful save", async () => {
+	it("stays open after an autosave and closes on Done", async () => {
 		const user = userEvent.setup()
 		const onOpenChange = vi.fn()
+		const onSaved = vi.fn()
+		replaceSigningFields.mockResolvedValue({
+			fields: [],
+			plotCompletedAt: "2026-11-11T12:00:00.000Z",
+		})
 		render(
 			<QsignPlacementDialog
 				open
 				onOpenChange={onOpenChange}
+				onSaved={onSaved}
 				scope={{
 					kind: "meeting",
 					appointmentId: "apt-1",
@@ -229,6 +255,13 @@ describe("QsignPlacementDialog", () => {
 				})
 			)
 		})
+		expect(onSaved).toHaveBeenCalledWith(
+			expect.objectContaining({ plotCompletedAt: "2026-11-11T12:00:00.000Z" })
+		)
+		expect(onOpenChange).not.toHaveBeenCalled()
+		expect(screen.getByTestId("field-placement-editor")).toBeInTheDocument()
+
+		await user.click(screen.getByRole("button", { name: "Done" }))
 		expect(onOpenChange).toHaveBeenCalledWith(false)
 	})
 })

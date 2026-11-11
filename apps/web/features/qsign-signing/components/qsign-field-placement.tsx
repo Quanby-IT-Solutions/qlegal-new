@@ -11,10 +11,12 @@ import {
 	type SigningUiField,
 } from "@repo/signing-ui"
 
+import { Button } from "@/core/components/ui/button"
 import {
 	Dialog,
 	DialogContent,
 	DialogDescription,
+	DialogFooter,
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
@@ -176,19 +178,15 @@ export function QsignPlacementDialog({
 				<DialogHeader className="pr-8">
 					<DialogTitle>Place signature fields</DialogTitle>
 					<DialogDescription>
-						Place fields for each signer. They save as you work, and this panel closes when they are
-						saved.
+						Place fields for each signer. They save as you work. Choose Done when you finish.
 					</DialogDescription>
 				</DialogHeader>
-				{open ? (
-					<QsignFieldPlacement
-						{...rest}
-						fill
-						closeOnSave
-						onClose={() => onOpenChange(false)}
-						onSaved={onSaved}
-					/>
-				) : null}
+				{open ? <QsignFieldPlacement {...rest} fill onSaved={onSaved} /> : null}
+				<DialogFooter>
+					<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+						Done
+					</Button>
+				</DialogFooter>
 			</DialogContent>
 		</Dialog>
 	)
