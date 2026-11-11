@@ -157,6 +157,8 @@ export type QlegalServerToClientEvents = {
 		sessionRoomId: string
 		appointmentId: string
 		status: "ended" | string
+		/** `rescheduled` = live room closed for a new schedule; appointment stays confirmed. */
+		reason?: "completed" | "rescheduled"
 	}) => void
 	/** LiveKit session room: ENB principal e-sign phase updated */
 	"session:enb-signing": (payload: MeetingEnbSigningWsEvent) => void

@@ -138,12 +138,33 @@ export class SessionsService {
 			.where(eq(sessionRooms.appointmentId, appointmentId))
 			.limit(1)
 		if (existing) {
+			const now = new Date()
+			/**
+			 * Mid-session REN reschedule ends the room and banks leftover minutes onto
+			 * appointments.durationMinutes. Reopen that row so Start meeting is not stuck on
+			 * session_ended, and clear the timer so mintJoinPayload recomputes from duration.
+			 */
+			if (existing.endedAt) {
+				await db
+					.update(sessionRooms)
+					.set({
+						endedAt: null,
+						startedAt: now,
+						meetingEndsAt: null,
+						timeBlocksCharged: 0,
+						extensionRequestedAt: null,
+						meetingPausedAt: null,
+						meetingPausedByUserId: null,
+						updatedAt: now,
+					})
+					.where(eq(sessionRooms.id, existing.id))
+				return
+			}
 			/**
 			 * Room may have been created early so the ENP could email guest invites from
 			 * the appointment details page. Reset the billing clock when the session actually opens.
 			 */
-			if (!existing.endedAt && !existing.meetingEndsAt && (existing.timeBlocksCharged ?? 0) === 0) {
-				const now = new Date()
+			if (!existing.meetingEndsAt && (existing.timeBlocksCharged ?? 0) === 0) {
 				await db
 					.update(sessionRooms)
 					.set({ startedAt: now, updatedAt: now })
@@ -199,7 +220,11 @@ export class SessionsService {
 		})
 	}
 
-	async endRoomForAppointment(appointmentId: string): Promise<void> {
+	async endRoomForAppointment(
+		appointmentId: string,
+		opts?: { reason?: "completed" | "rescheduled" }
+	): Promise<void> {
+		const reason = opts?.reason ?? "completed"
 		const now = new Date()
 		const [room] = await db
 			.select()
@@ -242,6 +267,7 @@ export class SessionsService {
 			sessionRoomId: room.id,
 			appointmentId,
 			status: "ended" as const,
+			reason,
 		})
 
 		if (hadActiveEgress) {

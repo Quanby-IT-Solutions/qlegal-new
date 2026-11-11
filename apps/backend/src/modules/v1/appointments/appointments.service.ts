@@ -333,6 +333,7 @@ import {
 	type RenNotarizationDocument,
 } from "./lib/ren-extension-request"
 import { analyzeRenLiveReschedule } from "./lib/ren-live-reschedule"
+import { renRescheduleLeftoverMinutes } from "./lib/ren-reschedule-leftover-minutes"
 import {
 	applyRenMeetingExtensionFee,
 	extensionPhpFromSessionTimeLedgerMetadata,
@@ -354,8 +355,10 @@ import {
 	changedSessionSignerSlotIndexes,
 	formatIenScheduleLabel,
 	meetingRoleFromSessionSlotRole,
+	rescheduleSignedSignerSlotError,
 	sessionSlotRoleOccurrenceIndex,
 	sessionSlotRolesMatch,
+	sessionSignerSlotsSignedFlags,
 } from "./lib/reschedule-ien-signer-slots"
 import { meetingSignatureScheduleUpdatesFromSlots } from "./lib/sync-meeting-signature-schedules-from-slots"
 import { resolveAppointmentListQuoteTotalPhp } from "./lib/resolve-appointment-list-quote-total"
@@ -1665,31 +1668,13 @@ export class AppointmentsService {
 			.where(eq(meetingSignatureRequests.appointmentId, appointmentId))
 			.orderBy(asc(meetingSignatureRequests.signingOrder))
 
-		const msrByRole = new Map<string, typeof msrRows>()
-		for (const msr of msrRows) {
-			const key = msr.signerRole
-			const bucket = msrByRole.get(key) ?? []
-			bucket.push(msr)
-			msrByRole.set(key, bucket)
-		}
-
-		for (const slotIndex of changedIndexes) {
-			const slot = nextSlots[slotIndex]!
-			const meetingRole = meetingRoleFromSessionSlotRole(slot.role)
-			const occurrence = sessionSlotRoleOccurrenceIndex(nextSlots, slotIndex)
-			const roleRows = msrByRole.get(meetingRole) ?? []
-			const docs = [...new Set(roleRows.map(r => r.documentFileObjectId))]
-			for (const documentFileObjectId of docs) {
-				const forDoc = roleRows
-					.filter(r => r.documentFileObjectId === documentFileObjectId)
-					.toSorted((a, b) => a.signingOrder - b.signingOrder)
-				const match = forDoc[occurrence]
-				if (match?.status === "signed") {
-					throw new ORPCError("BAD_REQUEST", {
-						message: `Cannot reschedule ${slot.role} — that signer has already signed`,
-					})
-				}
-			}
+		const signedSlotError = rescheduleSignedSignerSlotError({
+			nextSlots,
+			changedIndexes,
+			msrRows,
+		})
+		if (signedSlotError) {
+			throw new ORPCError("BAD_REQUEST", { message: signedSlotError })
 		}
 
 		const earliestIso = earliestSessionSignerScheduledAt(nextSlots)
@@ -1750,24 +1735,15 @@ export class AppointmentsService {
 					.where(eq(documentReviewRequestFiles.reviewRequestId, review.id))
 			}
 
-			for (const slotIndex of changedIndexes) {
-				const slot = nextSlots[slotIndex]!
-				const meetingRole = meetingRoleFromSessionSlotRole(slot.role)
-				const occurrence = sessionSlotRoleOccurrenceIndex(nextSlots, slotIndex)
-				const scheduledAt = new Date(slot.scheduledAt)
-				const roleRows = msrByRole.get(meetingRole) ?? []
-				const docs = [...new Set(roleRows.map(r => r.documentFileObjectId))]
-				for (const documentFileObjectId of docs) {
-					const forDoc = roleRows
-						.filter(r => r.documentFileObjectId === documentFileObjectId)
-						.toSorted((a, b) => a.signingOrder - b.signingOrder)
-					const match = forDoc[occurrence]
-					if (!match || match.status === "signed") continue
-					await tx
-						.update(meetingSignatureRequests)
-						.set({ scheduledAt, updatedAt: now })
-						.where(eq(meetingSignatureRequests.id, match.id))
-				}
+			for (const update of meetingSignatureScheduleUpdatesFromSlots({
+				nextSlots,
+				changedIndexes,
+				msrRows,
+			})) {
+				await tx
+					.update(meetingSignatureRequests)
+					.set({ scheduledAt: update.scheduledAt, updatedAt: now })
+					.where(eq(meetingSignatureRequests.id, update.id))
 			}
 		})
 
@@ -1917,13 +1893,18 @@ export class AppointmentsService {
 				.from(appointments)
 				.where(eq(appointments.parentAppointmentId, appointmentId))
 		).map(child => child.id)
-		const signingCompleteRows = await db
-			.select({ status: meetingSignatureRequests.status })
+		const signingAppointmentIds = [appointmentId, ...signingChildIds]
+		const signingMsrRows = await db
+			.select({
+				signerRole: meetingSignatureRequests.signerRole,
+				status: meetingSignatureRequests.status,
+				documentFileObjectId: meetingSignatureRequests.documentFileObjectId,
+				signingOrder: meetingSignatureRequests.signingOrder,
+			})
 			.from(meetingSignatureRequests)
-			.where(
-				inArray(meetingSignatureRequests.appointmentId, [appointmentId, ...signingChildIds])
-			)
-		if (renRescheduleBlockedByCompletedSigning(signingCompleteRows)) {
+			.where(inArray(meetingSignatureRequests.appointmentId, signingAppointmentIds))
+			.orderBy(asc(meetingSignatureRequests.signingOrder))
+		if (renRescheduleBlockedByCompletedSigning(signingMsrRows)) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: REN_RESCHEDULE_ALL_DOCUMENTS_SIGNED_MESSAGE,
 			})
@@ -1937,6 +1918,15 @@ export class AppointmentsService {
 		)
 		if (!changedIndexes.length) {
 			return (await this.shapeMany([row]))[0]!
+		}
+
+		const signedSlotError = rescheduleSignedSignerSlotError({
+			nextSlots,
+			changedIndexes,
+			msrRows: signingMsrRows,
+		})
+		if (signedSlotError) {
+			throw new ORPCError("BAD_REQUEST", { message: signedSlotError })
 		}
 
 		const nextNonEnp = nonEnpSessionSignerSlots(nextSlots)
@@ -1956,11 +1946,10 @@ export class AppointmentsService {
 			throw new ORPCError("BAD_REQUEST", { message: liveAnalysis.error })
 		}
 		/**
-		 * One meeting hosts every signer at their own time, so moving a later signer while it is
-		 * live must not close the room — each signer is gated by their own slot instead.
+		 * Mid-session REN reschedule always ends the live room(s), returns appointments to
+		 * confirmed, and banks leftover meeting minutes onto durationMinutes for the next Start.
 		 */
-		const keepsSingleMeetingLive = children.length === 0 && row.status === "in_session"
-		const wasLive = keepsSingleMeetingLive ? false : liveAnalysis.wasLive
+		const wasLive = liveAnalysis.wasLive
 		const { liveChildIds } = liveAnalysis
 
 		const earliestIso = earliestSessionSignerScheduledAt(nextSlots)
@@ -1972,8 +1961,48 @@ export class AppointmentsService {
 		const parentNextStatus =
 			wasLive && row.status === "in_session" ? ("confirmed" as const) : row.status
 		const roomEndIds = new Set<string>()
-		if (row.status === "in_session" && !keepsSingleMeetingLive) roomEndIds.add(appointmentId)
+		if (row.status === "in_session") roomEndIds.add(appointmentId)
 		for (const id of liveChildIds) roomEndIds.add(id)
+
+		const leftoverByAppointmentId = new Map<string, number>()
+		if (roomEndIds.size > 0) {
+			const liveRooms = await db
+				.select({
+					appointmentId: sessionRooms.appointmentId,
+					meetingEndsAt: sessionRooms.meetingEndsAt,
+				})
+				.from(sessionRooms)
+				.where(
+					and(inArray(sessionRooms.appointmentId, [...roomEndIds]), isNull(sessionRooms.endedAt))
+				)
+			const roomByAppointmentId = new Map(
+				liveRooms.map(room => [room.appointmentId, room.meetingEndsAt] as const)
+			)
+			if (roomEndIds.has(appointmentId)) {
+				leftoverByAppointmentId.set(
+					appointmentId,
+					renRescheduleLeftoverMinutes({
+						meetingEndsAt: roomByAppointmentId.get(appointmentId) ?? null,
+						now,
+						fallbackDurationMinutes: row.durationMinutes,
+					})
+				)
+			}
+			for (const child of children) {
+				if (!roomEndIds.has(child.id)) continue
+				leftoverByAppointmentId.set(
+					child.id,
+					renRescheduleLeftoverMinutes({
+						meetingEndsAt: roomByAppointmentId.get(child.id) ?? null,
+						now,
+						fallbackDurationMinutes: child.durationMinutes,
+					})
+				)
+			}
+		}
+
+		const parentDurationMinutes =
+			leftoverByAppointmentId.get(appointmentId) ?? row.durationMinutes
 
 		await this.tokens.chargeEnpRescheduleToken({
 			userId: row.enpUserId,
@@ -1989,7 +2018,7 @@ export class AppointmentsService {
 					: computeCanStart({
 							status: parentNextStatus,
 							scheduledAt: earliestAt,
-							durationMinutes: row.durationMinutes,
+							durationMinutes: parentDurationMinutes,
 							now,
 							leadMinutes,
 							appointmentPurpose: row.appointmentPurpose,
@@ -2001,9 +2030,12 @@ export class AppointmentsService {
 					sessionSignerRoles: rolesFromSessionSignerSlots(nextSlots),
 					expectedSessionSignerCount: nextSlots.length,
 					scheduledAt: earliestAt,
+					...(parentDurationMinutes !== row.durationMinutes
+						? { durationMinutes: parentDurationMinutes }
+						: {}),
 					...(parentNextStatus !== row.status ? { status: parentNextStatus } : {}),
 					canStart: parentCanStart,
-					...(row.status === "in_session" && !keepsSingleMeetingLive ? { canRejoin: false } : {}),
+					...(row.status === "in_session" ? { canRejoin: false } : {}),
 					rescheduledAt: now,
 					updatedAt: now,
 				})
@@ -2028,10 +2060,12 @@ export class AppointmentsService {
 				const scheduledAt = new Date(slot.scheduledAt)
 				const childNextStatus =
 					child.status === "in_session" ? ("confirmed" as const) : child.status
+				const childDurationMinutes =
+					leftoverByAppointmentId.get(child.id) ?? child.durationMinutes
 				const canStart = computeCanStart({
 					status: childNextStatus,
 					scheduledAt,
-					durationMinutes: child.durationMinutes,
+					durationMinutes: childDurationMinutes,
 					now,
 					leadMinutes,
 					appointmentPurpose: child.appointmentPurpose,
@@ -2043,6 +2077,9 @@ export class AppointmentsService {
 						sessionSignerSlots: childSlots,
 						sessionSignerRoles: rolesFromSessionSignerSlots(childSlots),
 						expectedSessionSignerCount: 2,
+						...(childDurationMinutes !== child.durationMinutes
+							? { durationMinutes: childDurationMinutes }
+							: {}),
 						...(childNextStatus !== child.status ? { status: childNextStatus } : {}),
 						canStart,
 						...(child.status === "in_session" ? { canRejoin: false } : {}),
@@ -2152,7 +2189,7 @@ export class AppointmentsService {
 
 		for (const id of roomEndIds) {
 			try {
-				await this.sessions.endRoomForAppointment(id)
+				await this.sessions.endRoomForAppointment(id, { reason: "rescheduled" })
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
 				this.log.warn(
@@ -2323,7 +2360,7 @@ export class AppointmentsService {
 
 		if (wasLive) {
 			try {
-				await this.sessions.endRoomForAppointment(appointmentId)
+				await this.sessions.endRoomForAppointment(appointmentId, { reason: "rescheduled" })
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
 				this.log.warn(
@@ -10900,6 +10937,45 @@ export class AppointmentsService {
 			childIdsByParent.set(parentId, bucket)
 		}
 
+		const signingLookupIds = [
+			...ids,
+			...[...childIdsByParent.values()].flat(),
+		]
+		const uniqueSigningLookupIds = [...new Set(signingLookupIds)]
+		const msrRowsForSignedFlags =
+			uniqueSigningLookupIds.length > 0
+				? await db
+						.select({
+							appointmentId: meetingSignatureRequests.appointmentId,
+							signerRole: meetingSignatureRequests.signerRole,
+							status: meetingSignatureRequests.status,
+							documentFileObjectId: meetingSignatureRequests.documentFileObjectId,
+							signingOrder: meetingSignatureRequests.signingOrder,
+						})
+						.from(meetingSignatureRequests)
+						.where(inArray(meetingSignatureRequests.appointmentId, uniqueSigningLookupIds))
+						.orderBy(asc(meetingSignatureRequests.signingOrder))
+				: []
+		const msrRowsByAppointmentId = new Map<
+			string,
+			Array<{
+				signerRole: string
+				status: string
+				documentFileObjectId: string
+				signingOrder: number
+			}>
+		>()
+		for (const msr of msrRowsForSignedFlags) {
+			const bucket = msrRowsByAppointmentId.get(msr.appointmentId) ?? []
+			bucket.push({
+				signerRole: msr.signerRole,
+				status: msr.status,
+				documentFileObjectId: msr.documentFileObjectId,
+				signingOrder: msr.signingOrder,
+			})
+			msrRowsByAppointmentId.set(msr.appointmentId, bucket)
+		}
+
 		const enpIds = [...new Set(rows.map(row => row.enpUserId).filter(Boolean))]
 		const policyByEnpId = new Map<string, string>()
 		if (enpIds.length > 0) {
@@ -10938,6 +11014,16 @@ export class AppointmentsService {
 					viewerId !== row.clientUserId &&
 					viewerId !== row.enpUserId
 			)
+			const childIds = childIdsByParent.get(row.id) ?? []
+			const slots = (row.sessionSignerSlots ?? []) as SessionSignerSlot[]
+			const msrForSignedFlags = [
+				...(msrRowsByAppointmentId.get(row.id) ?? []),
+				...childIds.flatMap(childId => msrRowsByAppointmentId.get(childId) ?? []),
+			]
+			const sessionSignerSlotSigned =
+				slots.length > 0 && msrForSignedFlags.length > 0
+					? sessionSignerSlotsSignedFlags(slots, msrForSignedFlags)
+					: []
 			return {
 				id: row.id,
 				clientId: row.clientUserId,
@@ -11009,10 +11095,11 @@ export class AppointmentsService {
 				meetingEndsAt: meetingEndsAtMap.get(row.id) ?? null,
 				expectedSessionSignerCount: row.expectedSessionSignerCount ?? 2,
 				sessionSignerRoles: row.sessionSignerRoles ?? ["enp", "principal"],
-				sessionSignerSlots: row.sessionSignerSlots ?? [],
+				sessionSignerSlots: slots,
+				sessionSignerSlotSigned,
 				signerAdmissionMode: row.signerAdmissionMode ?? "shared_room",
 				parentAppointmentId: row.parentAppointmentId ?? null,
-				childAppointmentIds: childIdsByParent.get(row.id) ?? [],
+				childAppointmentIds: childIds,
 				viewerIsGuestInvitee,
 				viewerInviteRole: viewerIsGuestInvitee ? (inviteMeta?.intendedRole ?? null) : null,
 				viewerAppearanceMode: viewerIsGuestInvitee

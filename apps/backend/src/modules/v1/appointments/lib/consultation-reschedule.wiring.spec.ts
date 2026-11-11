@@ -25,4 +25,10 @@ describe("consultation reschedule wiring", () => {
 			/notifyConsultationRescheduled[\s\S]*wasLive[\s\S]*live consultation was ended[\s\S]*sendDirectTextMessage/
 		)
 	})
+
+	it("closes the live room with rescheduled reason so the UI does not show Session complete", () => {
+		expect(body).toMatch(
+			/endRoomForAppointment\(appointmentId, \{ reason: "rescheduled" \}\)/
+		)
+	})
 })

@@ -29,6 +29,7 @@ export type ClientTransactionsView = "list" | "calendar" | "signing"
 export type ClientTransactionKind = "notarization" | "ren" | "consultation"
 export type ClientTransactionStatus =
 	| "scheduled"
+	| "rescheduled"
 	| "in_session"
 	| "completed"
 	/** Session closed without a finished notarization (or consultation). */
@@ -148,12 +149,17 @@ export function isClientEndedAppointmentComplete(
  * for a successful notarization.
  */
 export function clientStatusFromAppointment(
-	appointment: Pick<Appointment, "status" | "appointmentPurpose" | "enbSigningStatus">,
+	appointment: Pick<
+		Appointment,
+		"status" | "appointmentPurpose" | "enbSigningStatus" | "rescheduledAt" | "canStart"
+	>,
 	opts?: { notarizationComplete?: boolean | null }
 ): ClientTransactionStatus {
 	switch (appointment.status) {
 		case "confirmed":
-			return "scheduled"
+			return appointment.rescheduledAt != null && appointment.canStart === false
+				? "rescheduled"
+				: "scheduled"
 		case "in_session":
 			return "in_session"
 		case "ended":
