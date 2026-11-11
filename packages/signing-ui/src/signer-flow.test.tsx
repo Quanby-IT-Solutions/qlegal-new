@@ -141,6 +141,66 @@ describe("SignerFlow host embed", () => {
 		expect(submits[1]).not.toHaveProperty("assentPresentationId")
 	})
 
+	it("drops the certificate after the completion request, including a step-up retry", async () => {
+		const user = userEvent.setup()
+		const submits: SigningUiSubmitInput[] = []
+		const source: SigningUiDataSource = {
+			loadDocument: async () => ({ url: "memory://session.pdf" }),
+			listFields: async () => [],
+			saveField: async () => {},
+			signField: async () => {},
+			submit: async (_documentId, input) => {
+				submits.push(input ?? {})
+				if (submits.length === 1) throw new Error("step-up required")
+				return { ok: true }
+			},
+		}
+		render(
+			<SignerFlow
+				documentId="doc-1"
+				dataSource={source}
+				signer={enp}
+				fields={[field("e-field", "ENP signature")]}
+				assentSlot={({ accept }) => (
+					<button type="button" onClick={() => accept("policy-v3")}>
+						Accept policy-v3
+					</button>
+				)}
+				stepUpSlot={async () => "654321"}
+				isStepUp={error => error instanceof Error && /step-up/i.test(error.message)}
+				certificateSlot={({ onReady }) => (
+					<button
+						type="button"
+						onClick={() => onReady({ p12Base64: "CERT-BYTES", passphrase: "phrase-value" })}
+					>
+						Use certificate
+					</button>
+				)}
+			/>
+		)
+		await user.click(screen.getByRole("button", { name: "Use certificate" }))
+		await user.click(screen.getByRole("button", { name: "Accept policy-v3" }))
+		await user.click(screen.getByRole("button", { name: "Complete signature" }))
+		await waitFor(() => expect(submits).toHaveLength(2))
+		expect(submits[0]).toMatchObject({
+			p12Base64: "CERT-BYTES",
+			passphrase: "phrase-value",
+			assentVersionId: "policy-v3",
+		})
+		expect(submits[1]).toMatchObject({
+			mfaCode: "654321",
+			p12Base64: "CERT-BYTES",
+			passphrase: "phrase-value",
+			assentVersionId: "policy-v3",
+		})
+		expect(submits[1]).not.toHaveProperty("assentPresentationId")
+		await user.click(screen.getByRole("button", { name: "Complete signature" }))
+		await waitFor(() => expect(submits).toHaveLength(3))
+		expect(submits[2]).toEqual({ assentVersionId: "policy-v3" })
+		expect(submits[2]).not.toHaveProperty("p12Base64")
+		expect(submits[2]).not.toHaveProperty("passphrase")
+	})
+
 	it("declines with a reason through the adapter only", async () => {
 		const user = userEvent.setup()
 		const decline = vi.fn(async () => {})

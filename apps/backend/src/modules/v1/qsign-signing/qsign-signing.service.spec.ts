@@ -1,3 +1,5 @@
+import "@/test-support/signing-spec-env"
+
 import { Readable } from "node:stream"
 import { getTableName } from "drizzle-orm"
 import { PDFDocument } from "pdf-lib"
@@ -206,6 +208,11 @@ describe("qsign signing placement", () => {
 		files.openDownloadStreamById.mockResolvedValue({
 			stream: Readable.from([Buffer.from(pdfBytes)]),
 		})
+		// `scripts/run-jest.cjs` calls `jest.run()` and never sets NODE_ENV.
+		// `jest-cli/bin/jest.js` sets it to "test" only when it is unset, so a
+		// worker started by the package script keeps the parent value
+		// (unset or development). These helpers throw unless it is "test".
+		process.env.NODE_ENV = "test"
 		setSigningGapsForTest({ replace: null, write: null, decline: null })
 		setOpenValidEnpKeystoreForTest(null)
 	})
@@ -343,6 +350,48 @@ describe("qsign signing placement", () => {
 		expect(JSON.stringify(document)).not.toMatch(/bucket|s3Key|amazonaws/i)
 		const listed = await service().listSigningFields("enp-1", quicksignScope)
 		expect(listed).toEqual([expect.objectContaining({ id: "field-1", signed: false })])
+	})
+
+	it("lets a signer read the document and only their own fields", async () => {
+		ownerProject()
+		state.user = { email: "ada@example.com" }
+		state.fields = [
+			{
+				id: "field-principal",
+				role: "principal",
+				type: "signature",
+				quicksignSignerId: "signer-1",
+				signerUserId: null,
+				label: "Principal",
+				page: 1,
+				x: 72,
+				y: 140,
+				width: 160,
+				height: 40,
+				rotation: 0,
+				signedAt: null,
+			},
+			{
+				id: "field-notary",
+				role: "notary",
+				type: "signature",
+				quicksignSignerId: "notary-1",
+				signerUserId: null,
+				label: "Notary",
+				page: 1,
+				x: 72,
+				y: 200,
+				width: 160,
+				height: 40,
+				rotation: 0,
+				signedAt: null,
+			},
+		]
+		const listed = await service().listSigningFields("ada-user", quicksignScope)
+		expect(listed.map(field => field.id)).toEqual(["field-principal"])
+		const document = await service().getSigningDocument("ada-user", quicksignScope)
+		expect(document.url).toContain("https://signed.example/")
+		expect(document.fileObjectId).toBe("file-1")
 	})
 
 	it("refuses to replace a set once any field is signed and writes nothing", async () => {

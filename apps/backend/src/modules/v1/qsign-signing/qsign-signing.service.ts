@@ -34,7 +34,7 @@ import {
 	isSignerScheduleWindowOpen,
 } from "@/modules/v1/sessions/lib/signer-schedule-window"
 
-import type { FilesService } from "../files/files.service"
+import { FilesService } from "../files/files.service"
 import { cancelIenReviewRequestsForProjects } from "../quicksign/lib/cancel-ien-review-requests"
 import {
 	ienLivePartySignersFromQuicksign,
@@ -102,7 +102,7 @@ export class QsignSigningService {
 	) {}
 
 	async getSigningDocument(userId: string, scope: SigningScope) {
-		const document = await this.authorize(userId, scope)
+		const document = await this.loadParty(userId, scope)
 		let signed: { url: string; expiresInSeconds: number }
 		try {
 			signed = await this.filesService.getSignedDownloadUrlById(
@@ -121,9 +121,13 @@ export class QsignSigningService {
 	}
 
 	async listSigningFields(userId: string, scope: SigningScope): Promise<SigningField[]> {
-		await this.authorize(userId, scope)
+		const party = await this.loadParty(userId, scope)
 		const rows = await db.select().from(signingDocumentFields).where(scopeFilter(scope))
-		return rows.map(toSigningField)
+		const visible =
+			userId === party.enpUserId
+				? rows
+				: rows.filter(row => signerOwnsField(scope, party.caller, userId, row))
+		return visible.map(toSigningField)
 	}
 
 	async replaceSigningFields(userId: string, scope: SigningScope, fields: SigningFieldInput[]) {

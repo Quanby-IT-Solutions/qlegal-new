@@ -27,6 +27,7 @@ import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
 import { QsignPlacementDialog } from "@/features/qsign-signing/components/qsign-field-placement"
+import { QsignSignerCeremony } from "@/features/qsign-signing/components/qsign-signer-ceremony"
 import {
 	isQsignSigningProvider,
 	placementSignersFromMeeting,
@@ -144,6 +145,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 	const queryClient = useQueryClient()
 	const [isSignerModalOpen, setIsSignerModalOpen] = React.useState(false)
 	const [qsignPlacementOpen, setQsignPlacementOpen] = React.useState(false)
+	const [qsignCeremonyOpen, setQsignCeremonyOpen] = React.useState(false)
 	const refreshMeetingSigners = React.useCallback(() => {
 		void queryClient.invalidateQueries({
 			queryKey: api.session.listMeetingDocumentSigners.key({
@@ -235,6 +237,11 @@ export const DocumentActions = React.memo(function DocumentActions({
 	const userNotInSignerList = Boolean(currentUserId) && !isCurrentUserSigner
 	const hasNoSignersSelected = signerUserIds.length === 0
 
+	const qsignEnpCanOpen =
+		isQsignPlacement && isEnp && isCurrentUserSigner && !currentUserSigned && !allSignersDone
+	const otherSignersPending = rosterSigners.some(
+		signer => signer.role !== "notary" && signer.status !== "signed"
+	)
 	const showSignDocument =
 		!declined &&
 		(presignedEnpDoconchain
@@ -243,7 +250,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 				hasDoconchainProject &&
 				signerUserIds.length > 0 &&
 				plotCompleted &&
-				isUsersTurnToSign &&
+				(isUsersTurnToSign || qsignEnpCanOpen) &&
 				!allSignersDone)
 
 	const showPlotFields =
@@ -472,13 +479,19 @@ export const DocumentActions = React.memo(function DocumentActions({
 					variant="default"
 					size="sm"
 					className="h-9 w-full text-xs"
-					disabled={!isUsersTurnToSign || signLoading}
+					disabled={
+						isQsignPlacement ? signLoading || currentUserSigned : !isUsersTurnToSign || signLoading
+					}
 					onClick={() => {
 						const role: IenAttestationRole = isEnp
 							? "enp"
 							: currentUserId && signerRoles[currentUserId] === "witness"
 								? "witness"
 								: "principal"
+						if (isQsignPlacement) {
+							setQsignCeremonyOpen(true)
+							return
+						}
 						const ownAppearance = currentUserId ? signerAppearances[currentUserId] : undefined
 						const useIenSign =
 							isInPersonQuickSign || (sessionMode === "hybrid" && ownAppearance === "in_person")
@@ -523,6 +536,38 @@ export const DocumentActions = React.memo(function DocumentActions({
 					onOpenChange={setIsSignerModalOpen}
 					isEnp={canManageSigning}
 					onSignersChange={handleSignersChange}
+				/>
+			) : null}
+
+			{isQsignPlacement && qsignCeremonyOpen && currentUserId ? (
+				<QsignSignerCeremony
+					scope={{
+						kind: "meeting",
+						appointmentId: meetingId,
+						documentFileObjectId: documentId,
+					}}
+					signer={{
+						id: currentUserId,
+						name:
+							participants
+								.find(participant => participant.userId === currentUserId)
+								?.displayName?.trim() || "Signer",
+						role: isEnp
+							? "enp"
+							: signerRoles[currentUserId] === "witness"
+								? "witness"
+								: "principal",
+					}}
+					fieldOwnerId={currentUserId}
+					otherSignersPending={isEnp && otherSignersPending}
+					onPoll={() => {
+						void signersQ.refetch()
+					}}
+					onClose={() => setQsignCeremonyOpen(false)}
+					onCompleted={() => {
+						setQsignCeremonyOpen(false)
+						refreshMeetingSigners()
+					}}
 				/>
 			) : null}
 

@@ -58,6 +58,7 @@ import {
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { QsignPlacementDialog } from "@/features/qsign-signing/components/qsign-field-placement"
+import { QsignSignerCeremony } from "@/features/qsign-signing/components/qsign-signer-ceremony"
 import {
 	isQsignSigningProvider,
 	placementSignersFromQuicksign,
@@ -293,6 +294,7 @@ export function IenReviewDocumentCard({
 	const quoteSignersDidInitialCollapseRef = React.useRef(false)
 	const presignedAutoSessionRef = React.useRef(false)
 	const [qsignPlacementOpen, setQsignPlacementOpen] = React.useState(false)
+	const [qsignCeremonyOpen, setQsignCeremonyOpen] = React.useState(false)
 
 	const profileQ = useAuthProfileMeQuery()
 	const projectQ = useQuicksignProjectQuery(projectId)
@@ -1171,6 +1173,10 @@ export function IenReviewDocumentCard({
 	}
 
 	function openEnpSign() {
+		if (isQsignSigningProvider(project?.signingProvider)) {
+			setQsignCeremonyOpen(true)
+			return
+		}
 		if (!enpSignUrl.trim()) {
 			toast.error("Signing link is not ready yet. Try again in a moment.")
 			return
@@ -1624,6 +1630,13 @@ export function IenReviewDocumentCard({
 									Signed
 								</Badge>
 							</div>
+						) : isQsignSigningProvider(project?.signingProvider) && plotDone && !enpSigned ? (
+							<div className="space-y-1.5">
+								<p className="text-xs font-medium">ENP (notary)</p>
+								<Button type="button" size="sm" className="sm:flex-1" onClick={openEnpSign}>
+									Sign as notary (ENP)
+								</Button>
+							</div>
 						) : enpReadyToSign && enpSignUrl ? (
 							<div className="space-y-1.5">
 								<p className="text-xs font-medium">ENP (notary)</p>
@@ -1740,6 +1753,31 @@ export function IenReviewDocumentCard({
 				onConfirm={() => void enpSignCompletion.handleConfirmSignDone()}
 				onCancel={() => void enpSignCompletion.handleCancelSign()}
 			/>
+
+			{isQsignSigningProvider(project?.signingProvider) && qsignCeremonyOpen ? (
+				<QsignSignerCeremony
+					scope={{ kind: "quicksign", quicksignProjectId: projectId }}
+					signer={{
+						id: profileQ.data?.id ?? project?.signatories?.find(s => s.role === "notary")?.id ?? "",
+						name: profileQ.data?.name?.trim() || "ENP",
+						role: "enp",
+					}}
+					fieldOwnerId={project?.signatories?.find(s => s.role === "notary")?.id ?? ""}
+					otherSignersPending={(project?.signatories ?? []).some(
+						signer => signer.role !== "notary" && !signer.signedAt
+					)}
+					onPoll={() => {
+						void projectQ.refetch()
+						void meetingSignersQ.refetch()
+					}}
+					onClose={() => setQsignCeremonyOpen(false)}
+					onCompleted={() => {
+						setQsignCeremonyOpen(false)
+						void projectQ.refetch()
+						onStatusChange?.()
+					}}
+				/>
+			) : null}
 
 			{isQsignSigningProvider(project?.signingProvider) ? (
 				<QsignPlacementDialog

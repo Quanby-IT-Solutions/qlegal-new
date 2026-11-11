@@ -264,7 +264,8 @@ export function IenPresenceGate({
 					<LobbyLocationBlocker
 						appointmentId={appointmentId}
 						role={role === "enp" ? "enp" : "client"}
-						livenessVerified={acknowledgmentOk && livenessVerified}
+						livenessVerified={livenessVerified}
+						pipelineEnabled={acknowledgmentOk && livenessVerified}
 						onVerifiedChange={setLobbyLocationVerified}
 						onVerifiedLocationChange={setVerifiedLocation}
 						geolocationTimeoutMs={60_000}
