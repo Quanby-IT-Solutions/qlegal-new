@@ -1,7 +1,4 @@
-import { existsSync } from "node:fs"
-import { createRequire } from "node:module"
-import { dirname, join } from "node:path"
-import { rgb, type PDFFont, type PDFPage } from "pdf-lib"
+import { rgb, StandardFontEmbedder, StandardFonts, type PDFFont, type PDFPage } from "pdf-lib"
 
 import { type Rect } from "./certificate-layout.js"
 import { NotarialRenderError } from "./errors.js"
@@ -136,30 +133,17 @@ export function layoutRuleISealName(
  * The host must be able to refuse a name before `PDFDocument.create`. The
  * embedder is the same metric table pdf-lib uses when it later draws the seal,
  * so a name that passes here does not overflow when it is painted.
+ *
+ * The font is the package's own `pdf-lib` import. It does not walk
+ * `process.cwd()` or `process.argv`, so a host whose working directory has no
+ * `node_modules/pdf-lib` still measures the seal.
  */
 export function ruleISealFont(): SealTextFont {
-	const anchor = timesFontAnchor()
-	const require = createRequire(anchor)
-	const embedder = require("pdf-lib/cjs/core/embedders/StandardFontEmbedder").default as {
-		for(name: string): SealTextFont
-	}
-	return embedder.for("Times-Roman")
-}
-
-function timesFontAnchor(): string {
-	if (typeof __dirname === "string") return join(__dirname, "rule-i-seal.js")
-	const starts = [process.cwd(), dirname(process.argv[1] ?? process.cwd())]
-	for (const start of starts) {
-		let dir = start
-		for (let hop = 0; hop < 8; hop++) {
-			const candidate = join(dir, "node_modules", "pdf-lib", "package.json")
-			if (existsSync(candidate)) return candidate
-			const parent = dirname(dir)
-			if (parent === dir) break
-			dir = parent
-		}
-	}
-	return join(process.cwd(), "package.json")
+	// `StandardFonts` and the embedder's `FontNames` are separate enums with
+	// the same "Times-Roman" value. The cast keeps the public import.
+	return StandardFontEmbedder.for(
+		StandardFonts.TimesRoman as unknown as Parameters<typeof StandardFontEmbedder.for>[0]
+	)
 }
 
 export type RuleISealPlan = {

@@ -4,6 +4,7 @@ import { type NotarialRenderInput } from "@repo/qsign-contracts/notarial-render"
 
 import { NotarialRenderError } from "./errors.js"
 import { renderNotarialCertificate } from "./render-notarial-certificate.js"
+import { measurePdfLines } from "./testing/pdf-style.js"
 import { extractPdfText } from "./testing/pdf-text.js"
 
 /** 1×1 PNG. Enough for the seal embed; the text under test is not the image. */
@@ -84,6 +85,50 @@ function hostInput(overrides: Partial<NotarialRenderInput> = {}): NotarialRender
 	}
 }
 
+type DrawnLine = { x: number; y: number; text: string }
+
+/**
+ * The jurat paints the date into the sentence blank after the chrome run, so
+ * a left-to-right join reads "this ," and then the date. Compare baselines
+ * instead: the date shares the sworn line, and the closing "on this" line.
+ */
+function expectActDate(lines: DrawnLine[], sworn: string, signed: string, act: string): void {
+	const signedLine = lines.find(line => line.text.includes("Digitally signed on"))
+	expect(signedLine?.text).toContain(signed)
+	const dates = lines.filter(line => line.text.includes(sworn))
+	expect(dates.length).toBeGreaterThan(0)
+	for (const date of dates) {
+		expect(date.text.trim()).toBe(sworn)
+		expect(date.y).toBeGreaterThan(signedLine?.y ?? 0)
+	}
+	if (act === "JURAT") {
+		const lead = lines.find(line => line.text.includes("electronic means this"))
+		expect(lead).toBeTruthy()
+		expect(Math.abs((lead?.y ?? 0) - (dates[0]?.y ?? 0))).toBeLessThanOrEqual(2)
+		expect(dates[0]?.x ?? 0).toBeGreaterThan(lead?.x ?? 0)
+		return
+	}
+	expect(dates).toHaveLength(2)
+	const closing = lines.find(line => line.text.includes("on this "))
+	expect(closing).toBeTruthy()
+	const closingDate = dates.find(date => Math.abs(date.y - (closing?.y ?? 0)) <= 1)
+	expect(closingDate).toBeTruthy()
+	expect(closingDate?.x ?? 0).toBeGreaterThan(closing?.x ?? 0)
+	expect(`${closing?.text ?? ""}${closingDate?.text ?? ""}`.replace(/\s+/g, " ")).toContain(
+		`on this ${sworn}`
+	)
+	const openingDate = dates.find(date => date !== closingDate)
+	expect(openingDate?.y ?? 0).toBeGreaterThan(closing?.y ?? 0)
+	const openingThis = lines.find(
+		line =>
+			line.text.includes("this") &&
+			!line.text.includes("on this") &&
+			line.y >= (openingDate?.y ?? 0) &&
+			line.y - (openingDate?.y ?? 0) <= 16
+	)
+	expect(openingThis?.text).toMatch(/this/)
+}
+
 describe("renderNotarialCertificate", () => {
 	it("prints a host's clause, ENP, ENB, eDST and both affiants, and not Qsign template headings", async () => {
 		const text = extractPdfText(Buffer.from(await renderNotarialCertificate(hostInput())))
@@ -122,6 +167,50 @@ describe("renderNotarialCertificate", () => {
 		expect(text).toContain("SUBSCRIBED AND SWORN")
 		expect(text).toContain("JURAT")
 		expect(text).not.toContain("HOST CLAUSE")
+	})
+
+	it("prints the Manila act date in the clause and on the signature line", async () => {
+		const notarizedAt = new Date("2026-11-10T16:30:00.000Z")
+		const sworn = "11th day of November, 2026"
+		const signed = "Digitally signed on 11 November 2026 / 00:30:00 (UTC+8:00)"
+		const acts = ["JURAT", "ACKNOWLEDGMENT", "OATH", "SIGNATURE_WITNESSING"] as const
+		const modes = ["IEN", "REN"] as const
+
+		for (const actType of acts) {
+			for (const mode of modes) {
+				const { lines } = await measurePdfLines(
+					await renderNotarialCertificate(
+						hostInput({
+							actType,
+							mode,
+							clauseText: undefined,
+							notarizedAt,
+							affiants: [hostInput().affiants[0]!],
+						})
+					)
+				)
+				expectActDate(lines, sworn, signed, actType)
+			}
+		}
+
+		const { lines: tenth } = await measurePdfLines(
+			await renderNotarialCertificate(
+				hostInput({
+					actType: "JURAT",
+					mode: "IEN",
+					clauseText: undefined,
+					notarizedAt: new Date("2026-11-10T15:30:00.000Z"),
+					affiants: [hostInput().affiants[0]!],
+				})
+			)
+		)
+		expectActDate(
+			tenth,
+			"10th day of November, 2026",
+			"Digitally signed on 10 November 2026 / 23:30:00 (UTC+8:00)",
+			"JURAT"
+		)
+		expect(tenth.some(line => line.text.includes("11th day of November"))).toBe(false)
 	})
 
 	it("throws NotarialRenderError before any PDF bytes when the roll number is missing", async () => {

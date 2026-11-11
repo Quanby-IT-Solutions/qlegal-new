@@ -26,10 +26,11 @@ The SHA-256 column is the upstream bytes, before those rewrites. The script then
 
 - `pdfkit>crypto-js` forced to `4.2.0` for GHSA-xwcq-pm8m-c4vf (`>=4.2.0`) and GHSA-rg76-677x-56q9 (`>=4.0.0`). Path: signing > `@signpdf/placeholder-plain` > `@signpdf/placeholder-pdfkit010` > pdfkit > crypto-js. `@signpdf/placeholder-pdfkit010` does not load pdfkit at runtime; pdfkit is only its auto-installed peer. Placement: root `package.json` `pnpm.overrides` line 62, mirrored at `pnpm-workspace.yaml` `overrides` line 144 (comment lines 140–143). pnpm 10.27 applies the root `package.json` map in this repo, so the workspace entry mirrors it. Mirrors qsign-platform's existing crypto-js override. CHORE-005 / QUA-513.
 - `packages/signing-ui/package.json` line 87: `jsdom` `^29.1.1` changed to `^29.0.1` (D10). Same range as `apps/web`, so sherif does not report two jsdom ranges. `scripts/sync-qsign-packages.mjs` line 175 re-applies this replacement on every sync.
+- QUA-529: `renderNotarialCertificate` passed `swornDate: ""` and `signedStamp: ""`, so every act printed a blank date rule and a blank "Digitally signed on" line. It now fills both from `notarizedAt` with `formatManilaSwornDate` and `formatManilaSignedStamp` (Asia/Manila), the same helpers the rest of the certificate uses. `packages/notarial-pdf/src/render-notarial-certificate.ts`.
+- QUA-471: `ruleISealFont()` no longer walks `process.cwd()` or `process.argv`. It calls `StandardFontEmbedder.for(StandardFonts.TimesRoman)` on the static `pdf-lib` import, which is CJS-safe for backend Jest. `loadNotarialAssets` resolves `assets/notarial` from this module (`__dirname` when the compiler sets it, otherwise the file URL on the stack) and does not walk the working directory. `ruleISealFont`, `assertRuleISealText`, and `planRuleISeal` are exported; the host pre-check is named in `packages/notarial-pdf/README.md`. Files: `src/rule-i-seal.ts`, `src/assets.ts`, `src/index.ts`.
 
 ## Upstream bugs carried
 
-- QUA-471 — `ruleISealFont()` module resolution.
 - QUA-472 — seal display name longer than the Rule I seal fits.
 - QUA-488 — `enp-harness.spec.ts` hook timeout under parallel turbo.
 - QUA-492 — SignerFlow submits `assentVersionId`; qsign's contract names the field differently. qlegal defines its own contract. A stray README fence is cosmetic and is carried.

@@ -17,12 +17,7 @@ import {
 	registryActs,
 	users,
 } from "@repo/db/schema"
-import {
-	loadNotarialAssets,
-	manilaDate,
-	NotarialRenderError,
-	renderNotarialCertificate,
-} from "@repo/notarial-pdf"
+import { manilaDate, NotarialRenderError, renderNotarialCertificate } from "@repo/notarial-pdf"
 import type {
 	Affiant,
 	EdstBlock,
@@ -58,6 +53,19 @@ import { db } from "@/common/database/database.client"
  */
 export const NOTARIO_PRODUCT_NAME = "Notario.PH by Qlegal"
 export const NOTARIO_COMPANY_NAME = "Quanby Solutions, Inc."
+
+/**
+ * `NotarialRenderInput.sealImage` is required. The Rule I painter does not
+ * draw it: the seal is the ENP name, the roll number, and the verification
+ * URL. This 1×1 PNG only satisfies the schema and the embedder. It is not the
+ * Notario.PH logo and it is not company branding on the seal.
+ */
+const SCHEMA_SEAL_PLACEHOLDER = Uint8Array.from(
+	Buffer.from(
+		"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+		"base64"
+	)
+)
 
 const SEAL_NAME_TOO_LONG = "SEAL_NAME_TOO_LONG"
 const NOTARIAL_RENDER_ERROR = "NOTARIAL_RENDER_ERROR"
@@ -461,7 +469,6 @@ export function qlegalRowsToNotarialRenderInput(rows: QlegalNotarialRows): Notar
 	const entry = text(rows.act.entryNumber) || enb.display || ""
 	const origin = verifyOriginOf(rows.verifyOrigin)
 	const verifyUrl = qlegalNotarialVerifyUrl(entry, origin)
-	const assets = loadNotarialAssets()
 	return {
 		enp: {
 			fullName: sealDisplayName(rows.enp),
@@ -488,7 +495,7 @@ export function qlegalRowsToNotarialRenderInput(rows: QlegalNotarialRows): Notar
 		actType: mapQlegalActType(rows.notarizationType),
 		verifyUrl,
 		qrPayload: verifyUrl,
-		sealImage: assets.notarioPhLogo,
+		sealImage: SCHEMA_SEAL_PLACEHOLDER,
 		notarizedAt: executedAt,
 		ipLocation: text(rows.ipLocation) || null,
 		mode: mapQlegalNotarizationMode(rows.sessionMode),

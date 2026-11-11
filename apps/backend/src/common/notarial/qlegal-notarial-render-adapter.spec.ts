@@ -205,6 +205,52 @@ async function readSeal(bytes: Uint8Array): Promise<{ text: string; qr: string }
 	}
 }
 
+type DrawnLine = { x: number; y: number; text: string }
+
+/** The date slot is painted after the chrome run, so compare baselines. */
+function expectActDate(lines: DrawnLine[], sworn: string, signed: string, jurat: boolean): void {
+	const signedLine = lines.find(line => line.text.includes("Digitally signed on"))
+	expect(signedLine?.text).toContain(signed)
+	const dates = lines.filter(line => line.text.includes(sworn))
+	expect(dates.length).toBeGreaterThan(0)
+	for (const date of dates) {
+		expect(date.text.trim()).toBe(sworn)
+		expect(date.y).toBeGreaterThan(signedLine?.y ?? 0)
+	}
+	if (jurat) {
+		const lead = lines.find(line => line.text.includes("electronic means this"))
+		expect(lead).toBeTruthy()
+		expect(Math.abs((lead?.y ?? 0) - (dates[0]?.y ?? 0))).toBeLessThanOrEqual(2)
+		expect(dates[0]?.x ?? 0).toBeGreaterThan(lead?.x ?? 0)
+		return
+	}
+	expect(dates).toHaveLength(2)
+	const closing = lines.find(line => line.text.includes("on this "))
+	expect(closing).toBeTruthy()
+	const closingDate = dates.find(date => Math.abs(date.y - (closing?.y ?? 0)) <= 1)
+	expect(closingDate).toBeTruthy()
+	expect(closingDate?.x ?? 0).toBeGreaterThan(closing?.x ?? 0)
+	expect(`${closing?.text ?? ""}${closingDate?.text ?? ""}`.replace(/\s+/g, " ")).toContain(
+		`on this ${sworn}`
+	)
+	const openingDate = dates.find(date => date !== closingDate)
+	expect(openingDate?.y ?? 0).toBeGreaterThan(closing?.y ?? 0)
+	const openingThis = lines.find(
+		line =>
+			line.text.includes("this") &&
+			!line.text.includes("on this") &&
+			line.y >= (openingDate?.y ?? 0) &&
+			line.y - (openingDate?.y ?? 0) <= 16
+	)
+	expect(openingThis?.text).toMatch(/this/)
+}
+
+async function certificateLines(rows: QlegalNotarialRows): Promise<DrawnLine[]> {
+	const bytes = await renderQlegalNotarialCertificate(qlegalRowsToNotarialRenderInput(rows))
+	const { lines } = await measurePdfLines(bytes)
+	return lines
+}
+
 function expectHttp(error: unknown, status: number, code: string): Record<string, unknown> {
 	expect(error).toBeInstanceOf(HttpException)
 	const http = error as HttpException
@@ -423,7 +469,8 @@ describe("qlegal notarial render adapter", () => {
 			`https://notario.ph/verify/document?actNumber=${encodeURIComponent(ENTRY)}`
 		)
 		expect(pngMagic(input.sealImage)).toBe(true)
-		expect(input.sealImage).toBe(loadNotarialAssets().notarioPhLogo)
+		// The Rule I painter does not draw sealImage. The product logo is not passed.
+		expect(input.sealImage).not.toBe(loadNotarialAssets().notarioPhLogo)
 	})
 
 	it("keeps a meeting document on REN and signature witnessing", () => {
@@ -529,6 +576,38 @@ describe("qlegal notarial render adapter", () => {
 		expect(create).not.toHaveBeenCalled()
 		create.mockRestore()
 	})
+
+	it("prints the Manila act date in the clause and on the signature line for every act and mode", async () => {
+		const notarizedAt = new Date("2026-11-10T16:30:00.000Z")
+		const sworn = "11th day of November, 2026"
+		const signed = "Digitally signed on 11 November 2026 / 00:30:00 (UTC+8:00)"
+		const acts = ["jurat", "acknowledgment", "oath", "signature_witnessing"] as const
+		const modes = ["in_person", "remote"] as const
+
+		for (const notarizationType of acts) {
+			for (const sessionMode of modes) {
+				const lines = await certificateLines(
+					baseRows({ notarizationType, sessionMode, notarizedAt })
+				)
+				expectActDate(lines, sworn, signed, notarizationType === "jurat")
+			}
+		}
+
+		const stillTenth = await certificateLines(
+			baseRows({
+				notarizationType: "jurat",
+				sessionMode: "in_person",
+				notarizedAt: new Date("2026-11-10T15:30:00.000Z"),
+			})
+		)
+		expectActDate(
+			stillTenth,
+			"10th day of November, 2026",
+			"Digitally signed on 10 November 2026 / 23:30:00 (UTC+8:00)",
+			true
+		)
+		expect(stillTenth.some(line => line.text.includes("11th day of November"))).toBe(false)
+	}, 60_000)
 
 	it("returns 404 when the QuickSign project does not exist", async () => {
 		installDb({})

@@ -67,4 +67,14 @@ const pdf = await renderNotarialCertificate({
 })
 ```
 
-Omit `clauseText` and the certificate uses Qsign's current jurat, acknowledgment, oath, or signature-witnessing template. A missing ENP roll number or a malformed QR payload throws `NotarialRenderError` before any PDF bytes are produced.
+Omit `clauseText` and the certificate uses Qsign's current jurat, acknowledgment, oath, or signature-witnessing template. A missing ENP roll number or a malformed QR payload throws `NotarialRenderError` before any PDF bytes are produced. `notarizedAt` is printed in Asia/Manila: the clause uses `formatManilaSwornDate` ("11th day of November, 2026") and the signature line uses `formatManilaSignedStamp` ("11 November 2026 / 00:30:00 (UTC+8:00)").
+
+## Host pre-check
+
+Call these before rendering when the host must refuse a seal display name that does not fit the Rule I box. They measure Times-Roman through the package's own `pdf-lib` import (`StandardFontEmbedder.for(StandardFonts.TimesRoman)`). They do not read `process.cwd()` or `process.argv`.
+
+- `ruleISealFont()` returns the width measurer.
+- `assertRuleISealText({ fullName, rollNumber })` throws `NotarialRenderError` with code `SEAL_NAME_TOO_LONG` and does not create a PDF.
+- `planRuleISeal(content, ruleISealFont())` returns the chosen font size and wrapped lines when the name fits.
+
+The Rule I seal paints the name, roll number, and verification text. It does not paint `sealImage`. That field is still required by `NotarialRenderInput` because older layouts embed a commission seal; on the Rule I certificate it is not drawn.

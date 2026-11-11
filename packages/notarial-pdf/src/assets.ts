@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs"
 import path from "node:path"
+import { fileURLToPath } from "node:url"
 
 import { NotarialRenderError } from "./errors.js"
 
@@ -23,38 +24,38 @@ let cached: NotarialAssets | undefined
 /**
  * Directories that may hold the bundled logos and the Supreme Court seal.
  *
- * The files live at `packages/notarial-pdf/assets/notarial`. Vitest and the
- * backend suite both execute this file with `__dirname` set to `src/` (one
- * level below the package root). A Node process that loaded `dist/assets.js`
- * has no `__dirname`, so the search also walks the working directory, the
- * main script, and `node_modules/@repo/notarial-pdf`.
+ * The files live at `packages/notarial-pdf/assets/notarial`, one level above
+ * both `src/` (Vitest and the backend Jest transform) and `dist/` (the ESM
+ * build). The directory is this module's own location, never `process.cwd()`
+ * or `process.argv`.
  */
 export function notarialAssetDirs(moduleDir: string): string[] {
 	return [path.resolve(moduleDir, "../assets/notarial")]
 }
 
-function assetCandidates(): string[] {
-	const candidates: string[] = []
-	// Vitest and the Jest transform set this to `src/`. One level up is the
-	// package root, where `assets/notarial` lives. The same relative step
-	// works for a CJS `dist/`.
-	if (typeof __dirname === "string") candidates.push(...notarialAssetDirs(__dirname))
-
-	const starts = [process.cwd()]
-	const entry = process.argv[1]
-	if (typeof entry === "string" && entry.length > 0) starts.push(path.dirname(entry))
-	for (const start of starts) {
-		let dir = start
-		for (let depth = 0; depth < 6; depth++) {
-			candidates.push(path.join(dir, "assets/notarial"))
-			candidates.push(path.join(dir, "packages/notarial-pdf/assets/notarial"))
-			candidates.push(path.join(dir, "node_modules/@repo/notarial-pdf/assets/notarial"))
-			const parent = path.dirname(dir)
-			if (parent === dir) break
-			dir = parent
-		}
+/**
+ * Directory of this file.
+ *
+ * Jest and Vitest set `__dirname`. The ESM `dist` build does not, and
+ * `import.meta` is a syntax error after the backend's ts-jest CJS transform,
+ * so the dist path is taken from this function's own stack frame.
+ */
+function moduleDirectory(): string {
+	if (typeof __dirname === "string") return __dirname
+	const stack = new Error().stack ?? ""
+	for (const line of stack.split("\n")) {
+		const fileUrl = /\(?(file:\/\/[^:)]+):\d+:\d+\)?/.exec(line)
+		if (fileUrl?.[1]) return path.dirname(fileURLToPath(fileUrl[1]))
+		const plain = /\(?(\/[^:)]+\.(?:js|mjs|cjs|ts)):\d+:\d+\)?/.exec(line)
+		if (plain?.[1]) return path.dirname(plain[1])
 	}
-	return candidates
+	throw new NotarialRenderError(
+		"Notarial assets could not be located from this module. The package does not search the working directory."
+	)
+}
+
+function assetCandidates(): string[] {
+	return notarialAssetDirs(moduleDirectory())
 }
 
 /** Read one asset, naming the path in the error when it is missing. */

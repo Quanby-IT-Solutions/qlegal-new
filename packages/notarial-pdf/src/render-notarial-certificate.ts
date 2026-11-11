@@ -11,7 +11,11 @@ import { CERTIFICATE_RULE_I_LAYOUT_VERSION, certificateLayout } from "./certific
 import { certificateNotaryPrefill } from "./certificate-prefill.js"
 import { edstDetailLines } from "./certificate-values.js"
 import { NotarialRenderError } from "./errors.js"
-import { formatCalendarDate } from "./format-dates.js"
+import {
+	formatCalendarDate,
+	formatManilaSignedStamp,
+	formatManilaSwornDate,
+} from "./format-dates.js"
 import { composeCertificateTemplate } from "./render-certificate-template.js"
 import { embedSeal, type JuratSnapshot } from "./render-jurat.js"
 import { EDST_STATUS_LABELS } from "./render-model.js"
@@ -192,12 +196,15 @@ export async function renderNotarialCertificate(raw: unknown): Promise<Uint8Arra
 		edstReference: input.edst.reference?.trim() ? input.edst.reference.trim() : null,
 		edstDetails: details,
 		enbEntry: enbEntryFor(input),
-		swornDate: "",
+		// The clause blank and the "Digitally signed on" line. Manila civil
+		// date, the same helpers the rest of the certificate uses. An empty
+		// string leaves "this ________" and a blank signature line.
+		swornDate: formatManilaSwornDate(input.notarizedAt),
 		clauseFacts: {
 			totalPages: pdf.getPageCount() + layout.pageCount,
 			parcels: input.parcelCount ?? 1,
 		},
-		signedStamp: "",
+		signedStamp: `Digitally signed on ${formatManilaSignedStamp(input.notarizedAt)}`,
 		ipLocation: input.ipLocation?.trim()
 			? `IP Geolocation: ${input.ipLocation.trim()}`
 			: "IP Geolocation: Not available",
