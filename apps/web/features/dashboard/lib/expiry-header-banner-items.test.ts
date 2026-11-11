@@ -128,6 +128,51 @@ describe("collectExpiryHeaderBannerItems", () => {
 		expect(items.some(item => item.id === "identity-renewal")).toBe(false)
 	})
 
+	it("says the ID expires today on the Manila expiry date", () => {
+		const items = collectExpiryHeaderBannerItems(
+			profile({
+				governmentIdValidation: {
+					status: "expires_today",
+					daysRemaining: 0,
+					warningTier: null,
+					expiresToday: true,
+					withinGrace: false,
+					blocked: false,
+					lapseIdentity: false,
+					blockReason: null,
+					governmentIdExpiry: "2026-11-10",
+					pendingReview: false,
+					gracePeriodDays: 3,
+				},
+			})
+		)
+		const message = items.find(item => item.id === "government-id")?.message
+		expect(message).toContain("expires today")
+		expect(message).toContain("2026-11-10")
+		expect(message).not.toContain("1 calendar day")
+	})
+
+	it("keeps the 1-day warning on the Manila day before expiry", () => {
+		const items = collectExpiryHeaderBannerItems(
+			profile({
+				governmentIdValidation: {
+					status: "expiring",
+					daysRemaining: 1,
+					warningTier: 1,
+					expiresToday: false,
+					withinGrace: false,
+					blocked: false,
+					lapseIdentity: false,
+					blockReason: null,
+					governmentIdExpiry: "2026-11-10",
+					pendingReview: false,
+					gracePeriodDays: 3,
+				},
+			})
+		)
+		expect(items.find(item => item.id === "government-id")?.message).toContain("1 calendar day")
+	})
+
 	it("shows the blocked banner instead of renewal when the identity is a duplicate", () => {
 		const items = collectExpiryHeaderBannerItems(
 			profile({

@@ -1704,6 +1704,25 @@ export const clientProfiles = createTable(
 			.notNull()
 			.default(sql`ARRAY[]::text[]`),
 		governmentIdExpiryNoticeSnoozeUntil: t.timestamp("government_id_expiry_notice_snooze_until"),
+		/**
+		 * Manual review for a government ID with no expiry date.
+		 * Null on a verified dateless ID means the same as pending until a reviewer decides.
+		 * Reviewer role and queue placement are provisional (admin / super admin).
+		 */
+		governmentIdReviewStatus: t
+			.text("government_id_review_status")
+			.$type<"pending" | "approved" | "rejected">(),
+		/** Why a dateless ID was approved, or the rejection note. */
+		governmentIdReviewNote: t.text("government_id_review_note"),
+		governmentIdReviewedAt: t.timestamp("government_id_reviewed_at"),
+		governmentIdReviewedByUserId: t
+			.text("government_id_reviewed_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		/**
+		 * Set while new intake is blocked for this profile so open quote timers can be
+		 * extended by the hold length instead of cancelled when the block clears.
+		 */
+		governmentIdIntakeBlockedAt: t.timestamp("government_id_intake_blocked_at"),
 		latestHypervergeTxnId: t
 			.text("latest_hyperverge_txn_id")
 			.references(() => hypervergeTransactions.id, { onDelete: "set null" }),
@@ -1843,6 +1862,19 @@ export const enpProfiles = createTable(
 			.notNull()
 			.default(sql`ARRAY[]::text[]`),
 		governmentIdExpiryNoticeSnoozeUntil: t.timestamp("government_id_expiry_notice_snooze_until"),
+		/**
+		 * Manual review for a government ID with no expiry date.
+		 * Null on a verified dateless ID means the same as pending until a reviewer decides.
+		 */
+		governmentIdReviewStatus: t
+			.text("government_id_review_status")
+			.$type<"pending" | "approved" | "rejected">(),
+		governmentIdReviewNote: t.text("government_id_review_note"),
+		governmentIdReviewedAt: t.timestamp("government_id_reviewed_at"),
+		governmentIdReviewedByUserId: t
+			.text("government_id_reviewed_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		governmentIdIntakeBlockedAt: t.timestamp("government_id_intake_blocked_at"),
 		latestHypervergeTxnId: t
 			.text("latest_hyperverge_txn_id")
 			.references(() => hypervergeTransactions.id, { onDelete: "set null" }),
@@ -3996,6 +4028,11 @@ export const appointments = createTable(
 		 * stays open with no countdown.
 		 */
 		quoteExpiresAt: t.timestamp("quote_expires_at"),
+		/**
+		 * Last ENP notice about the client's government ID:
+		 * `lapses_before_session`, `expired`, or `reverified`.
+		 */
+		clientGovIdEnpNotice: t.text("client_gov_id_enp_notice"),
 		/** ENP VAT status captured when the quote was sent; drives VAT on the client total. */
 		quoteVatApplied: t.boolean("quote_vat_applied").notNull().default(false),
 		quoteNotes: t.text("quote_notes"),
@@ -5143,6 +5180,11 @@ export const documentReviewRequests = createTable(
 		 * or changes a deadline. Null means the quote stays open.
 		 */
 		quoteExpiresAt: t.timestamp("quote_expires_at"),
+		/**
+		 * Last ENP notice about the client's government ID:
+		 * `lapses_before_session`, `expired`, or `reverified`.
+		 */
+		clientGovIdEnpNotice: t.text("client_gov_id_enp_notice"),
 		/** ENP VAT status captured when the quote was sent; drives VAT on the client total. */
 		quoteVatApplied: t.boolean("quote_vat_applied").notNull().default(false),
 		quoteNotes: t.text("quote_notes"),

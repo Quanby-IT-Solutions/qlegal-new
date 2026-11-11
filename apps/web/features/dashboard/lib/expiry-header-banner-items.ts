@@ -31,13 +31,16 @@ function showGovernmentIdExpiringBanner(
 	return days !== null && days > 0 && days <= 30 && validation.warningTier === null
 }
 
-function governmentIdExpiringBannerMessage(
+export function governmentIdExpiringBannerMessage(
 	validation: NonNullable<UserProfile["governmentIdValidation"]>,
 	expiryLabel: string
 ): string {
+	if (validation.expiresToday || validation.daysRemaining === 0) {
+		return `Your government-issued ID expires today (valid until ${expiryLabel}). Renew your ID and complete identity verification again.`
+	}
 	const days = validation.daysRemaining ?? validation.warningTier
-	if (days === null) {
-		return `Your government-issued ID is expiring soon (valid until ${expiryLabel}). Renew your ID and complete identity verification again.`
+	if (days === null || days < 0) {
+		return `Your government-issued ID has expired (valid until ${expiryLabel}). Renew your ID and complete identity verification again.`
 	}
 	return `Your government-issued ID expires in ${days} calendar day${days === 1 ? "" : "s"} (valid until ${expiryLabel}). Renew your ID and complete identity verification again.`
 }
@@ -87,9 +90,20 @@ export function collectExpiryHeaderBannerItems(
 
 	if (profile.role === "enp" || profile.role === "client") {
 		const validation = profile.governmentIdValidation
-		if (validation?.governmentIdExpiry) {
+		if (validation?.pendingReview || (validation?.blocked && !validation.governmentIdExpiry)) {
+			items.push({
+				id: "government-id",
+				message:
+					validation.blockReason ??
+					"Your government-issued ID has no expiry date on file and is waiting for manual review.",
+				linkHref: "/profile?focus=kyc",
+				linkLabel: "Identity verification",
+			})
+		} else if (validation?.governmentIdExpiry) {
 			const expiryLabel = validation.governmentIdExpiry
 			const identityVerified = profile.identityStatus === "verified"
+			const expiresToday = validation.expiresToday || validation.daysRemaining === 0
+			const inGrace = validation.withinGrace
 
 			if (validation.blocked) {
 				items.push({
@@ -97,6 +111,13 @@ export function collectExpiryHeaderBannerItems(
 					message:
 						validation.blockReason ??
 						"Your government-issued ID has expired. Complete identity verification again with your renewed ID.",
+					linkHref: "/profile?focus=kyc",
+					linkLabel: "Identity verification",
+				})
+			} else if (expiresToday || inGrace) {
+				items.push({
+					id: "government-id",
+					message: governmentIdExpiringBannerMessage(validation, expiryLabel),
 					linkHref: "/profile?focus=kyc",
 					linkLabel: "Identity verification",
 				})

@@ -64,6 +64,7 @@ import {
 import {
 	deriveGovernmentIdValidation,
 	GOVERNMENT_ID_EXPIRY_REMIND_SNOOZE_HOURS,
+	governmentIdValidationInputFromProfile,
 	governmentIdWarningDismissKey,
 } from "@/modules/v1/auth-profile/lib/government-id-expiry-validation"
 import { isDedupeEnrolled } from "@/modules/v1/auth-profile/lib/kyc-validity-window"
@@ -219,18 +220,9 @@ async function mapCommissionValidation(
 }
 
 function mapGovernmentIdValidation(
-	row: Pick<
-		typeof enpProfiles.$inferSelect | typeof clientProfiles.$inferSelect,
-		| "governmentIdValidUntil"
-		| "governmentIdExpiryNoticeDismissals"
-		| "governmentIdExpiryNoticeSnoozeUntil"
-	>
-): UserProfileDto["governmentIdValidation"] {
-	return deriveGovernmentIdValidation({
-		governmentIdValidUntil: row.governmentIdValidUntil ?? null,
-		governmentIdExpiryNoticeDismissals: row.governmentIdExpiryNoticeDismissals ?? [],
-		governmentIdExpiryNoticeSnoozeUntil: row.governmentIdExpiryNoticeSnoozeUntil ?? null,
-	})
+	row: Parameters<typeof governmentIdValidationInputFromProfile>[0]
+): NonNullable<UserProfileDto["governmentIdValidation"]> {
+	return deriveGovernmentIdValidation(governmentIdValidationInputFromProfile(row))
 }
 
 function mapHypervergeStatus(
@@ -942,7 +934,7 @@ export class AuthProfileService {
 				...workspaceFields,
 				paymentsModuleEnabled,
 				commissionValidation: await mapCommissionValidation(userId, enpRow),
-				governmentIdExpiry: calendarYmdFromDate(enpRow.governmentIdValidUntil ?? undefined),
+				governmentIdExpiry: mapGovernmentIdValidation(enpRow).governmentIdExpiry,
 				governmentIdType: formatGovernmentIdTypeLabel(enpRow.governmentIdType) ?? null,
 				governmentIdExpiryKind: enpRow.governmentIdExpiryKind ?? "unknown",
 				governmentIdValidation: mapGovernmentIdValidation(enpRow),
@@ -1065,7 +1057,7 @@ export class AuthProfileService {
 				paymentsModuleEnabled,
 				commissionValidation:
 					enpInProgress && enpRow ? await mapCommissionValidation(userId, enpRow) : null,
-				governmentIdExpiry: calendarYmdFromDate(clientRow.governmentIdValidUntil ?? undefined),
+				governmentIdExpiry: mapGovernmentIdValidation(clientRow).governmentIdExpiry,
 				governmentIdType: formatGovernmentIdTypeLabel(clientRow.governmentIdType) ?? null,
 				governmentIdExpiryKind: clientRow.governmentIdExpiryKind ?? "unknown",
 				governmentIdValidation: mapGovernmentIdValidation(clientRow),
@@ -1834,11 +1826,9 @@ export class AuthProfileService {
 		input: V1Inputs["authProfile"]["dismissGovernmentIdExpiryWarning"]
 	): Promise<UserProfileDto> {
 		const profile = await this.loadGovernmentIdProfileRow(userId)
-		const validation = deriveGovernmentIdValidation({
-			governmentIdValidUntil: profile.row.governmentIdValidUntil,
-			governmentIdExpiryNoticeDismissals: profile.row.governmentIdExpiryNoticeDismissals ?? [],
-			governmentIdExpiryNoticeSnoozeUntil: profile.row.governmentIdExpiryNoticeSnoozeUntil ?? null,
-		})
+		const validation = deriveGovernmentIdValidation(
+			governmentIdValidationInputFromProfile(profile.row)
+		)
 
 		if (!validation.governmentIdExpiry || validation.warningTier !== input.warningDay) {
 			throw new BadRequestException("No government ID expiry warning is active for this tier.")
@@ -1867,11 +1857,9 @@ export class AuthProfileService {
 		input?: V1Inputs["authProfile"]["snoozeGovernmentIdExpiryWarning"]
 	): Promise<UserProfileDto> {
 		const profile = await this.loadGovernmentIdProfileRow(userId)
-		const validation = deriveGovernmentIdValidation({
-			governmentIdValidUntil: profile.row.governmentIdValidUntil,
-			governmentIdExpiryNoticeDismissals: profile.row.governmentIdExpiryNoticeDismissals ?? [],
-			governmentIdExpiryNoticeSnoozeUntil: profile.row.governmentIdExpiryNoticeSnoozeUntil ?? null,
-		})
+		const validation = deriveGovernmentIdValidation(
+			governmentIdValidationInputFromProfile(profile.row)
+		)
 
 		if (validation.warningTier === null || validation.blocked) {
 			throw new BadRequestException("No government ID expiry warning is active to snooze.")
@@ -1904,6 +1892,9 @@ export class AuthProfileService {
 					| "governmentIdValidUntil"
 					| "governmentIdExpiryNoticeDismissals"
 					| "governmentIdExpiryNoticeSnoozeUntil"
+					| "governmentIdExpiryKind"
+					| "identityStatus"
+					| "governmentIdReviewStatus"
 				>
 		  }
 		| {
@@ -1913,6 +1904,9 @@ export class AuthProfileService {
 					| "governmentIdValidUntil"
 					| "governmentIdExpiryNoticeDismissals"
 					| "governmentIdExpiryNoticeSnoozeUntil"
+					| "governmentIdExpiryKind"
+					| "identityStatus"
+					| "governmentIdReviewStatus"
 				>
 		  }
 	> {
@@ -1921,6 +1915,9 @@ export class AuthProfileService {
 				governmentIdValidUntil: enpProfiles.governmentIdValidUntil,
 				governmentIdExpiryNoticeDismissals: enpProfiles.governmentIdExpiryNoticeDismissals,
 				governmentIdExpiryNoticeSnoozeUntil: enpProfiles.governmentIdExpiryNoticeSnoozeUntil,
+				governmentIdExpiryKind: enpProfiles.governmentIdExpiryKind,
+				identityStatus: enpProfiles.identityStatus,
+				governmentIdReviewStatus: enpProfiles.governmentIdReviewStatus,
 			})
 			.from(enpProfiles)
 			.where(eq(enpProfiles.userId, userId))
@@ -1932,6 +1929,9 @@ export class AuthProfileService {
 				governmentIdValidUntil: clientProfiles.governmentIdValidUntil,
 				governmentIdExpiryNoticeDismissals: clientProfiles.governmentIdExpiryNoticeDismissals,
 				governmentIdExpiryNoticeSnoozeUntil: clientProfiles.governmentIdExpiryNoticeSnoozeUntil,
+				governmentIdExpiryKind: clientProfiles.governmentIdExpiryKind,
+				identityStatus: clientProfiles.identityStatus,
+				governmentIdReviewStatus: clientProfiles.governmentIdReviewStatus,
 			})
 			.from(clientProfiles)
 			.where(eq(clientProfiles.userId, userId))

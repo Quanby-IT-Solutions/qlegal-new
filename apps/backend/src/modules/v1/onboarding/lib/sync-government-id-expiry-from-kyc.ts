@@ -19,6 +19,7 @@ import {
 	extractIdTypeFromLogs,
 	pickOcrFieldsFromLogs,
 } from "@/services/hyperverge/hyperverge-kyc-ocr"
+import { releaseClearedGovernmentIdIntakeHolds } from "@/modules/v1/auth-profile/lib/government-id-intake-hold"
 
 import { loadKycProfilePair, persistKycIdentityPatch } from "./displayed-kyc-identity"
 import { logsHaveSettledApplicationStatus } from "./hyperverge-results-snapshot"
@@ -165,12 +166,18 @@ export async function syncGovernmentIdExpiryFromKyc(
 				? new Date(`${resolved.expiryYmd}T12:00:00.000Z`)
 				: null
 
+		const dated = resolved.expiryKind === "dated" && resolved.expiryYmd
 		const patch = {
 			governmentIdValidUntil: validUntil,
 			governmentIdType: resolved.typeLabel,
 			governmentIdExpiryKind: resolved.expiryKind,
 			governmentIdExpiryNoticeDismissals: [] as string[],
 			governmentIdExpiryNoticeSnoozeUntil: null,
+			// A later KYC with no date is reviewed again. A dated ID clears the queue.
+			governmentIdReviewStatus: dated ? null : ("pending" as const),
+			governmentIdReviewNote: null,
+			governmentIdReviewedAt: null,
+			governmentIdReviewedByUserId: null,
 			updatedAt: now,
 		}
 
@@ -186,6 +193,7 @@ export async function syncGovernmentIdExpiryFromKyc(
 		}
 
 		await persistKycIdentityPatch(target.kind, userId, patch)
+		await releaseClearedGovernmentIdIntakeHolds(now)
 
 		log.log(
 			`GOV_ID_SYNCED_FROM_KYC userId=${userId} transactionId=${hvTransactionId} type=${resolved.typeLabel ?? "null"} kind=${resolved.expiryKind} expiry=${resolved.expiryYmd ?? "null"}`

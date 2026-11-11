@@ -39,6 +39,8 @@ interface QuotePaymentCountdownProps {
 	quoteExpiresAt?: string | null
 	/** Freeze the clock while the notary reviews a submitted proof. */
 	paused?: boolean
+	/** Freeze the clock while the client's government ID blocks new work. */
+	holdMessage?: string | null
 	className?: string
 }
 
@@ -46,22 +48,30 @@ interface QuotePaymentCountdownProps {
 export function QuotePaymentCountdown({
 	quoteExpiresAt,
 	paused = false,
+	holdMessage = null,
 	className,
 }: QuotePaymentCountdownProps) {
 	const deadlineMs = quotePaymentDeadlineMs({ quoteExpiresAt })
 	const [nowMs, setNowMs] = React.useState(() => Date.now())
+	const held = Boolean(holdMessage)
 
 	React.useEffect(() => {
-		if (paused || deadlineMs === null || deadlineMs === undefined || deadlineMs <= Date.now())
+		if (
+			paused ||
+			held ||
+			deadlineMs === null ||
+			deadlineMs === undefined ||
+			deadlineMs <= Date.now()
+		)
 			return
 		const intervalId = window.setInterval(() => setNowMs(Date.now()), 1000)
 		return () => window.clearInterval(intervalId)
-	}, [deadlineMs, paused])
+	}, [deadlineMs, held, paused])
 
 	if (deadlineMs === null || deadlineMs === undefined) return null
 
 	const remainingMs = deadlineMs - nowMs
-	const open = !paused && remainingMs > 0
+	const open = !paused && !held && remainingMs > 0
 	const secondsLeft = open ? Math.ceil(remainingMs / 1000) : 0
 	const formatted = formatQuotePaymentCountdown(secondsLeft)
 	const urgent = open && remainingMs <= 60 * 60 * 1000
@@ -78,9 +88,15 @@ export function QuotePaymentCountdown({
 		>
 			<div className="flex items-center justify-between gap-3">
 				<p className="text-xs font-medium">
-					{paused ? "Payment timer paused" : open ? "Time left to pay" : "Payment window closed"}
+					{held
+						? "Quote paused"
+						: paused
+							? "Payment timer paused"
+							: open
+								? "Time left to pay"
+								: "Payment window closed"}
 				</p>
-				{paused ? null : (
+				{paused || held ? null : (
 					<span
 						className={cn(
 							"font-mono text-sm font-semibold tabular-nums",
@@ -94,13 +110,15 @@ export function QuotePaymentCountdown({
 				)}
 			</div>
 			<p className="text-muted-foreground text-[0.6875rem] leading-relaxed">
-				{paused
-					? "The clock stays where it is once your payment is in. It starts again only if your notary rejects the proof."
-					: open
-						? deadlineLabel
-							? `Pay by ${deadlineLabel}. The quote can be cancelled if it is still unpaid.`
-							: "Pay before the deadline your notary set."
-						: "This quote can no longer be paid. Ask your notary to send a new one."}
+				{held
+					? holdMessage
+					: paused
+						? "The clock stays where it is once your payment is in. It starts again only if your notary rejects the proof."
+						: open
+							? deadlineLabel
+								? `Pay by ${deadlineLabel}. The quote can be cancelled if it is still unpaid.`
+								: "Pay before the deadline your notary set."
+							: "This quote can no longer be paid. Ask your notary to send a new one."}
 			</p>
 		</div>
 	)

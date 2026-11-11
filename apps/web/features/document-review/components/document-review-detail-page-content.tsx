@@ -45,6 +45,10 @@ import {
 import { AppointmentEnpChangeRequestPanel } from "@/features/appointments/components/appointment-enp-change-request-panel"
 import { AppointmentPaymentReceiptDisclosure } from "@/features/appointments/components/appointment-payment-receipt-disclosure"
 import { ClientCancelAppointmentButton } from "@/features/appointments/components/client-cancel-appointment-button"
+import {
+	CLIENT_GOVERNMENT_ID_HOLD_MESSAGE,
+	ClientGovernmentIdEnpNotice,
+} from "@/features/appointments/components/client-government-id-enp-notice"
 import { EnpCancelAppointmentButton } from "@/features/appointments/components/enp-cancel-appointment-button"
 import { ExternalPaidQuoteStatement } from "@/features/appointments/components/external-paid-quote-statement"
 import { ExternalPaymentReviewCard } from "@/features/appointments/components/external-payment-review-card"
@@ -631,9 +635,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const ienSignCurrentIndex = (() => {
 		const activeId = activeIenSigningForLiveSign?.documentFileId
 		if (!activeId) return 1
-		const matched = ienSignDocuments.findIndex(doc =>
-			documentMatchesActiveSigning(doc, activeId)
-		)
+		const matched = ienSignDocuments.findIndex(doc => documentMatchesActiveSigning(doc, activeId))
 		return matched >= 0 ? matched + 1 : 1
 	})()
 	const showClientIenSignActions = showClientStartIen && ienSignDocuments.length > 0
@@ -779,7 +781,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					</Link>
 					<div className="space-y-2">
 						<div className="flex flex-wrap items-center gap-2">
-							<h1 className="text-2xl leading-tight font-semibold">{request.title}</h1>
+							<h1 className="text-2xl font-semibold leading-tight">{request.title}</h1>
 							{isMeetingStopped(approvedMeeting) ? (
 								<Badge variant="outline" className="border-destructive/40 text-destructive">
 									Cancelled
@@ -1043,12 +1045,20 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						</Button>
 					) : null}
 				</div>
-				{(request.status === "pending" || request.status === "open") &&
-				request.offersOpenUntil ? (
+				{isEnp ? (
+					<ClientGovernmentIdEnpNotice
+						state={request.clientGovernmentIdState}
+						validUntil={request.clientGovernmentIdValidUntil}
+						daysRemaining={request.clientGovernmentIdDaysRemaining}
+						held={request.clientGovernmentIdHeld}
+					/>
+				) : null}
+				{(request.status === "pending" || request.status === "open") && request.offersOpenUntil ? (
 					<MarketplaceOfferCountdown
 						offersOpenUntil={request.offersOpenUntil}
 						isEnp={isEnp}
 						mode={request.status === "pending" ? "send-quote" : "offer"}
+						holdMessage={request.clientGovernmentIdHeld ? CLIENT_GOVERNMENT_ID_HOLD_MESSAGE : null}
 					/>
 				) : null}
 			</div>
@@ -1060,6 +1070,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						quoteSentAt={request.quoteSentAt}
 						quoteExpiresAt={request.quoteExpiresAt}
 						paused={quotePaymentTimerPaused(quotePaymentStatus)}
+						holdMessage={request.clientGovernmentIdHeld ? CLIENT_GOVERNMENT_ID_HOLD_MESSAGE : null}
 					/>
 					{isAssignedEnp &&
 					request.quoteAppointmentId &&
@@ -1262,7 +1273,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				>
 					{request.quoteSentAt ? (
 						<div className="space-y-1">
-							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 								Quote
 							</p>
 							<p className="text-sm font-medium">
@@ -1276,7 +1287,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						</div>
 					) : null}
 					<div className="space-y-1">
-						<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+						<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 							Documents
 						</p>
 						<p className="text-sm font-medium">
@@ -1285,17 +1296,17 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					</div>
 					{request.quoteMeetingAddress ? (
 						<div className="space-y-1 sm:col-span-2">
-							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 								Meeting address
 							</p>
-							<p className="text-sm font-medium whitespace-pre-wrap">
+							<p className="whitespace-pre-wrap text-sm font-medium">
 								{request.quoteMeetingAddress}
 							</p>
 						</div>
 					) : null}
 					{consultationDurationLabel ? (
 						<div className="space-y-1">
-							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 								Duration
 							</p>
 							<p className="text-sm font-medium">{consultationDurationLabel}</p>
@@ -1306,7 +1317,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					meetingScheduleIso &&
 					!showSplitSignerSchedules ? (
 						<div className="space-y-1 sm:col-span-2">
-							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 								Schedule
 							</p>
 							<p className="text-sm font-medium">{formatSlotIso(meetingScheduleIso)}</p>
@@ -1314,7 +1325,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					) : null}
 					{!HIDE_SCHEDULE_TIMES && showSplitSignerSchedules ? (
 						<div className="space-y-2 sm:col-span-2">
-							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 								Signer schedules
 							</p>
 							<ul className="space-y-1.5">
@@ -1335,7 +1346,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					) : null}
 					{recordingLabel ? (
 						<div className="space-y-1 sm:col-span-2">
-							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 								Recording
 							</p>
 							<p className="text-sm font-medium">{recordingLabel}</p>

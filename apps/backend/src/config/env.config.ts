@@ -2,6 +2,7 @@ import { createEnv } from "@t3-oss/env-core"
 import { z } from "zod"
 
 import { isValidEnvelopeEncryptionKey } from "@/common/security/envelope-encryption"
+import { GOVERNMENT_ID_EXPIRY_GRACE_PERIOD_DAYS_DEFAULT } from "@/modules/v1/auth-profile/lib/government-id-expiry-grace"
 
 /**
  * Type-safe environment variable validation for Backend API
@@ -718,6 +719,32 @@ export const env = createEnv({
 		QUANBY_TOKEN_BANK_ACCOUNT_NAME: z.string().optional(),
 		QUANBY_TOKEN_BANK_ACCOUNT_NUMBER: z.string().optional(),
 		QUANBY_TOKEN_BANK_NOTES: z.string().optional(),
+
+		/**
+		 * Manila calendar days after a government ID's printed expiry date before new
+		 * client notarial intake is blocked and in-flight quotes / appointments are held.
+		 * The expiry date itself stays valid through the end of that Manila day.
+		 * Default is 3 (owner decision, Nov 10 2026, 9:01 PM ET). Read this only through
+		 * `governmentIdExpiryGracePeriodDays()` — do not hardcode the number at call sites.
+		 *
+		 * Legal confirmation pending — Rule VII, Section 2(u) of the Rules on Electronic
+		 * Notarization (A.M. No. 24-10-14-SC), as stated on the Supreme Court e-notary FAQ:
+		 * an accredited facility "restricts access of ENPs with expired, canceled, or
+		 * revoked commissions and access of principals and witnesses with expired or
+		 * invalid competent evidence of identity"
+		 * (https://sc.judiciary.gov.ph/enotary-services/faqs/; official PDF
+		 * https://sc.judiciary.gov.ph/wp-content/uploads/2025/03/A.M.-No.-24-10-14-SC-Feb.-4-2025-published-3.9.25.pdf).
+		 * A grace period that still allows new notarial transactions after the ID expiry
+		 * date may be in tension with that restriction. This is not legal advice. The
+		 * notary/legal team should confirm both the Rule VII § 2(u) reading and whether
+		 * any grace is acceptable before the length is treated as legally settled.
+		 */
+		GOVERNMENT_ID_EXPIRY_GRACE_PERIOD_DAYS: z.coerce
+			.number()
+			.int()
+			.min(0)
+			.max(366)
+			.default(GOVERNMENT_ID_EXPIRY_GRACE_PERIOD_DAYS_DEFAULT),
 	},
 	runtimeEnv: process.env,
 	skipValidation: !!process.env.CI || process.env.npm_lifecycle_event === "lint",

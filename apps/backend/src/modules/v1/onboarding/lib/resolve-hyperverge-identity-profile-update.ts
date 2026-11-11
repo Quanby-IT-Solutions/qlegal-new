@@ -1,4 +1,7 @@
-import { deriveGovernmentIdValidation } from "@/modules/v1/auth-profile/lib/government-id-expiry-validation"
+import {
+	deriveGovernmentIdValidation,
+	governmentIdValidationInputFromProfile,
+} from "@/modules/v1/auth-profile/lib/government-id-expiry-validation"
 
 import { mapHypervergeStatusToDbStatus } from "../hyperverge-status-mapping"
 
@@ -9,6 +12,8 @@ export type IdentityProfileRow = {
 	governmentIdValidUntil: Date | null
 	governmentIdExpiryNoticeDismissals: string[]
 	governmentIdExpiryNoticeSnoozeUntil: Date | null
+	governmentIdExpiryKind?: "dated" | "none" | "unknown" | null
+	governmentIdReviewStatus?: "pending" | "approved" | "rejected" | null
 	retakeCount: number
 	hypervergeDedupeEnrolledAt?: Date | null
 	hypervergeDedupeUid?: string | null
@@ -46,14 +51,7 @@ function isVerifiedIdentityStillEffective(profile: IdentityProfileRow, now = new
 		return false
 	}
 
-	const gov = deriveGovernmentIdValidation(
-		{
-			governmentIdValidUntil: profile.governmentIdValidUntil,
-			governmentIdExpiryNoticeDismissals: profile.governmentIdExpiryNoticeDismissals ?? [],
-			governmentIdExpiryNoticeSnoozeUntil: profile.governmentIdExpiryNoticeSnoozeUntil,
-		},
-		now
-	)
+	const gov = deriveGovernmentIdValidation(governmentIdValidationInputFromProfile(profile), now)
 	return !gov.blocked
 }
 

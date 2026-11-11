@@ -37,6 +37,10 @@ export type KycIdentityPatch = Partial<{
 	governmentIdExpiryKind: "dated" | "none" | "unknown"
 	governmentIdExpiryNoticeDismissals: string[]
 	governmentIdExpiryNoticeSnoozeUntil: Date | null
+	governmentIdReviewStatus: "pending" | "approved" | "rejected" | null
+	governmentIdReviewNote: string | null
+	governmentIdReviewedAt: Date | null
+	governmentIdReviewedByUserId: string | null
 	updatedAt: Date
 }>
 

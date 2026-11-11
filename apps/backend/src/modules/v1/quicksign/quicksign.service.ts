@@ -91,6 +91,7 @@ import { loadReviewRequestTitleForAppointment } from "../appointments/lib/review
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
 import { assertEnpSessionAccess } from "../auth-profile/lib/assert-enp-session-access"
 import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
+import { assertGovernmentIdAllowsIntake } from "../auth-profile/lib/assert-government-id-intake"
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
@@ -4829,6 +4830,7 @@ export class QuicksignService {
 		}
 
 		if (apt.kind === "standard" && apt.status === "confirmed") {
+			await assertGovernmentIdAllowsIntake(apt.clientUserId)
 			await this.tokens.assertNoTokenDebt(ctx.userId)
 			const scheduledAt = input.scheduledAt ? new Date(input.scheduledAt) : apt.scheduledAt
 			if (input.scheduledAt && Number.isNaN(scheduledAt.getTime())) {
@@ -5337,6 +5339,7 @@ export class QuicksignService {
 				[row.description, input.notes?.trim()].filter(Boolean).join("\n\n") || null
 			const projectUuid = row.doconchainProjectUuid.trim()
 
+			await assertGovernmentIdAllowsIntake(clientUserId)
 			await this.tokens.assertNoTokenDebt(ctx.userId)
 
 			const sessionSignerQuote = await this.resolveSessionSignerQuoteForProject(row.id)

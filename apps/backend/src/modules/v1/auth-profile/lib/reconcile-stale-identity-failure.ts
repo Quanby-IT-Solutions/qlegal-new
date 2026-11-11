@@ -6,7 +6,10 @@ import { db } from "@/common/database/database.client"
 import { dedupeReviewDecisionFromTxnRaw } from "@/modules/v1/onboarding/lib/apply-dedupe-outcome-from-kyc"
 import { isKycTxnBeforeIdentityLapse } from "@/modules/v1/onboarding/lib/resolve-hyperverge-identity-profile-update"
 
-import { deriveGovernmentIdValidation } from "./government-id-expiry-validation"
+import {
+	deriveGovernmentIdValidation,
+	governmentIdValidationInputFromProfile,
+} from "./government-id-expiry-validation"
 
 type ProfileRow = {
 	userId: string
@@ -30,11 +33,7 @@ async function reconcileProfileRow(row: ProfileRow, table: "enp" | "client"): Pr
 	if (row.identityStatus !== "failed") return false
 	if (row.identityReviewReason) return false
 
-	const gov = deriveGovernmentIdValidation({
-		governmentIdValidUntil: row.governmentIdValidUntil,
-		governmentIdExpiryNoticeDismissals: row.governmentIdExpiryNoticeDismissals ?? [],
-		governmentIdExpiryNoticeSnoozeUntil: row.governmentIdExpiryNoticeSnoozeUntil,
-	})
+	const gov = deriveGovernmentIdValidation(governmentIdValidationInputFromProfile(row))
 	if (gov.blocked) return false
 
 	const [lastSuccess] = await db

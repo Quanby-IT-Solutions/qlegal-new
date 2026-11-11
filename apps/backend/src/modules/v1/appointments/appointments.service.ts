@@ -173,7 +173,14 @@ import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
+import { assertGovernmentIdAllowsIntake } from "../auth-profile/lib/assert-government-id-intake"
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
+import {
+	governmentIdIntakeBlocksUser,
+	releaseClearedGovernmentIdIntakeHolds,
+	rememberGovernmentIdIntakeHold,
+} from "../auth-profile/lib/government-id-intake-hold"
+import { loadGovernmentIdPublicSummaries } from "../auth-profile/lib/load-government-id-public-summary"
 import { ClientBillingService } from "../client-billing/client-billing.service"
 import type { DocumentReviewRequestsService } from "../document-review-requests/document-review-requests.service"
 import { tryFinalizeDocumentReviewAfterQuotePayment } from "../document-review-requests/lib/finalize-document-review-quote-payment"
@@ -219,12 +226,12 @@ import {
 	secretaryCanViewForEnp,
 } from "../secretary/lib/secretary-can-act-for-enp"
 import { canPrepareMeetingSigning } from "../sessions/lib/can-prepare-meeting-signing"
-import { isIenQuicksignWitnessOnAppointment } from "../sessions/lib/is-ien-quicksign-witness"
 import {
 	guestInviteeAppointmentExists,
 	isGuestInviteeForAppointment,
 	listGuestInvitesForUser,
 } from "../sessions/lib/guest-invite-for-user"
+import { isIenQuicksignWitnessOnAppointment } from "../sessions/lib/is-ien-quicksign-witness"
 import { isSessionRoomGuestForAppointment } from "../sessions/lib/is-session-room-guest"
 import type { MeetingEnbSigningService } from "../sessions/meeting-enb-signing.service"
 import type { SessionsService } from "../sessions/sessions.service"
@@ -243,7 +250,6 @@ import {
 	updateAppointmentDocumentEdst,
 } from "./lib/appointment-edst-documents"
 import { bookingClientBelongsToMeeting } from "./lib/booking-client-in-split-child"
-import { decideMeetingDcPasswordAction } from "./lib/meeting-dc-password-action"
 import {
 	bookingQuoteCashAllowed,
 	bookingQuoteRequiresOnlinePayment,
@@ -290,6 +296,7 @@ import {
 } from "./lib/enp-open-slots"
 import { resolveAppointmentQuoteVatApplied, resolveEnpQuoteVatApplied } from "./lib/enp-quote-vat"
 import { isNotarizationActInstrumentLabel } from "./lib/known-document-instruments"
+import { decideMeetingDcPasswordAction } from "./lib/meeting-dc-password-action"
 import { assertMeetingParticipantAccess } from "./lib/meeting-participation"
 import {
 	computeCashMeetingPaymentBreakdown,
@@ -321,11 +328,6 @@ import {
 } from "./lib/meeting-time-extension"
 import { resolveRecordingAccessUntil } from "./lib/recording-access-extension-state"
 import {
-	applyClientRescheduleSchedule,
-	clientRescheduleKey,
-	type ClientRescheduleMetadata,
-} from "./lib/settle-client-reschedule"
-import {
 	confirmedExtensionAnnouncement,
 	guestMeetingTimeBlockPayload,
 	meetingTimeRecipientIds,
@@ -345,11 +347,11 @@ import {
 	isRenNotarizedEnpLeftEligible,
 	REN_NOTARIZED_ENP_LEFT_MS,
 } from "./lib/ren-notarized-enp-left"
-import { renRescheduleTopologyError } from "./lib/ren-reschedule-topology"
 import {
 	REN_RESCHEDULE_ALL_DOCUMENTS_SIGNED_MESSAGE,
 	renRescheduleBlockedByCompletedSigning,
 } from "./lib/ren-reschedule-signing-complete"
+import { renRescheduleTopologyError } from "./lib/ren-reschedule-topology"
 import {
 	changedSessionSignerSlotIndexes,
 	formatIenScheduleLabel,
@@ -357,7 +359,6 @@ import {
 	sessionSlotRoleOccurrenceIndex,
 	sessionSlotRolesMatch,
 } from "./lib/reschedule-ien-signer-slots"
-import { meetingSignatureScheduleUpdatesFromSlots } from "./lib/sync-meeting-signature-schedules-from-slots"
 import { resolveAppointmentListQuoteTotalPhp } from "./lib/resolve-appointment-list-quote-total"
 import { resolveInstrumentDocumentType } from "./lib/resolve-instrument-document-type"
 import { resolveMeetingSessionFeeTotal } from "./lib/resolve-meeting-session-fee-total"
@@ -367,6 +368,12 @@ import {
 	DETAILS_REVIEW_REQUIRED_MESSAGE,
 	sessionStartBlockedByUnreviewedDetails,
 } from "./lib/session-details-review-gate"
+import {
+	applyClientRescheduleSchedule,
+	clientRescheduleKey,
+	type ClientRescheduleMetadata,
+} from "./lib/settle-client-reschedule"
+import { meetingSignatureScheduleUpdatesFromSlots } from "./lib/sync-meeting-signature-schedules-from-slots"
 import { RecordingAccessExtensionService } from "./recording-access-extension.service"
 
 // Lazy require to break circular value dependencies at module evaluation time.
@@ -1274,10 +1281,7 @@ export class AppointmentsService {
 
 	private appointmentsScopeWhere(ctx: QlegalSessionContext, asPrincipal = false) {
 		const guestInviteScope = guestInviteeAppointmentExists(ctx.userId)
-		const ownedAsClient = or(
-			eq(appointments.clientUserId, ctx.userId),
-			guestInviteScope
-		)!
+		const ownedAsClient = or(eq(appointments.clientUserId, ctx.userId), guestInviteScope)!
 		const roleScope = asPrincipal
 			? ownedAsClient
 			: ctx.role === "enp"
@@ -1920,9 +1924,7 @@ export class AppointmentsService {
 		const signingCompleteRows = await db
 			.select({ status: meetingSignatureRequests.status })
 			.from(meetingSignatureRequests)
-			.where(
-				inArray(meetingSignatureRequests.appointmentId, [appointmentId, ...signingChildIds])
-			)
+			.where(inArray(meetingSignatureRequests.appointmentId, [appointmentId, ...signingChildIds]))
 		if (renRescheduleBlockedByCompletedSigning(signingCompleteRows)) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: REN_RESCHEDULE_ALL_DOCUMENTS_SIGNED_MESSAGE,
@@ -2378,7 +2380,9 @@ export class AppointmentsService {
 			throw new ORPCError("FORBIDDEN", { message: "Only the client can reschedule from here" })
 		}
 		if (row.status === "ended" || row.status === "cancelled" || row.status === "declined") {
-			throw new ORPCError("BAD_REQUEST", { message: "This appointment can no longer be rescheduled" })
+			throw new ORPCError("BAD_REQUEST", {
+				message: "This appointment can no longer be rescheduled",
+			})
 		}
 		if (row.scheduledAt.getTime() === scheduledAt.getTime()) {
 			return {
@@ -2411,7 +2415,8 @@ export class AppointmentsService {
 		})
 		if (!isMeetingPaymentProviderConfigured()) {
 			throw new ORPCError("SERVICE_UNAVAILABLE", {
-				message: "Online checkout is not configured, so the PHP 50 reschedule fee cannot be collected. The schedule was not changed.",
+				message:
+					"Online checkout is not configured, so the PHP 50 reschedule fee cannot be collected. The schedule was not changed.",
 			})
 		}
 
@@ -2469,7 +2474,9 @@ export class AppointmentsService {
 			})
 			.returning()
 		if (!intent) {
-			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not start the reschedule payment" })
+			throw new ORPCError("INTERNAL_SERVER_ERROR", {
+				message: "Could not start the reschedule payment",
+			})
 		}
 
 		const [clientUser] = await db
@@ -2484,8 +2491,7 @@ export class AppointmentsService {
 				description: `Reschedule fee · ${row.title}`,
 				customer: { email: clientUser?.email, name: clientUser?.name },
 			})
-			const gatewayId =
-				link.tlpeTransactionId ?? extractTlpeTransactionIdFromCheckoutUrl(link.link)
+			const gatewayId = link.tlpeTransactionId ?? extractTlpeTransactionIdFromCheckoutUrl(link.link)
 			await db
 				.update(paymentIntents)
 				.set({
@@ -4702,6 +4708,7 @@ export class AppointmentsService {
 		if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
 		const enpGovId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
 		if (!enpGovId.ok) throw new ORPCError("FORBIDDEN", { message: enpGovId.detail })
+		await assertGovernmentIdAllowsIntake(row.clientUserId)
 		const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
 		if (!isConsultation) {
 			const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
@@ -4931,6 +4938,7 @@ export class AppointmentsService {
 		if (row.status === "confirmed" && row.bookingPaymentMethod) {
 			return (await this.shapeMany([row]))[0]!
 		}
+		await assertGovernmentIdAllowsIntake(row.clientUserId)
 		if (row.status !== "quote_sent") {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Only appointments with a sent quote can be accepted",
@@ -5557,6 +5565,7 @@ export class AppointmentsService {
 					message: "Only ENP-cancelled appointments can be reassigned",
 				})
 			}
+			await assertGovernmentIdAllowsIntake(source.clientUserId)
 
 			const now = new Date()
 
@@ -6088,8 +6097,8 @@ export class AppointmentsService {
 		// leaves "Scheduled" / "REN meeting ready" and View details is suppressed.
 		// Include the parent id when a split child is cancelled — reviews point at the parent.
 		const cancelledMeetingReviews = await cancelMeetingReviewRequestsForAppointment(
-			[row.id, row.parentAppointmentId, ...cancelledChildIds].filter(
-				(id): id is string => Boolean(id)
+			[row.id, row.parentAppointmentId, ...cancelledChildIds].filter((id): id is string =>
+				Boolean(id)
 			),
 			{ reason, now }
 		)
@@ -6153,10 +6162,7 @@ export class AppointmentsService {
 		 * Consultation principals often miss the cancel email (portal + QChat is where they live).
 		 * Mirror reschedule: when the ENP cancels, send a direct message so the principal is told.
 		 */
-		if (
-			cancelledBy === "enp" &&
-			(row.appointmentPurpose ?? "notarization") === "consultation"
-		) {
+		if (cancelledBy === "enp" && (row.appointmentPurpose ?? "notarization") === "consultation") {
 			await this.notifyConsultationCancelledByEnp({
 				enpUserId: row.enpUserId,
 				clientUserId: row.clientUserId,
@@ -6210,6 +6216,7 @@ export class AppointmentsService {
 
 	/** Cancel quotes whose ENP-set payment deadline has passed. Quotes with no deadline stay open. */
 	async expireUnpaidQuotes(now = new Date()): Promise<number> {
+		await releaseClearedGovernmentIdIntakeHolds(now)
 		const rows = await db
 			.select()
 			.from(appointments)
@@ -6224,6 +6231,10 @@ export class AppointmentsService {
 		const reason = "Quote expired because the payment deadline passed without payment"
 		let expired = 0
 		for (const row of rows) {
+			if (await governmentIdIntakeBlocksUser(row.clientUserId)) {
+				await rememberGovernmentIdIntakeHold(row.clientUserId, now)
+				continue
+			}
 			const hold = await this.quoteExternalPayment.quoteExpiryHold(row.id)
 			if (hold === "settle") {
 				try {
@@ -9686,6 +9697,7 @@ export class AppointmentsService {
 					message: "Only confirmed appointments can move to in session",
 				})
 			}
+			await assertGovernmentIdAllowsIntake(row.clientUserId)
 			if (
 				row.sessionMode === "hybrid" &&
 				(row.appointmentPurpose ?? "notarization") !== "consultation" &&
@@ -10755,7 +10767,10 @@ export class AppointmentsService {
 		const names = await this.loadDisplayNames(userIds)
 		const viewerInviteByAppointmentId = new Map<
 			string,
-			{ intendedRole: "principal" | "witness" | null; appearanceMode: "in_person" | "remote" | null }
+			{
+				intendedRole: "principal" | "witness" | null
+				appearanceMode: "in_person" | "remote" | null
+			}
 		>()
 		if (opts?.viewerUserId) {
 			const invites = await listGuestInvitesForUser(opts.viewerUserId)
@@ -10918,6 +10933,9 @@ export class AppointmentsService {
 
 		const lead = env.APPOINTMENT_SESSION_LEAD_MINUTES
 		const now = new Date()
+		const clientGovernmentIds = await loadGovernmentIdPublicSummaries(
+			rows.map(row => row.clientUserId)
+		)
 
 		return rows.map(row => {
 			const clientName = names.get(row.clientUserId) ?? "Client"
@@ -10933,10 +10951,7 @@ export class AppointmentsService {
 			const viewerId = opts?.viewerUserId
 			const inviteMeta = viewerId ? viewerInviteByAppointmentId.get(row.id) : undefined
 			const viewerIsGuestInvitee = Boolean(
-				inviteMeta &&
-					viewerId &&
-					viewerId !== row.clientUserId &&
-					viewerId !== row.enpUserId
+				inviteMeta && viewerId && viewerId !== row.clientUserId && viewerId !== row.enpUserId
 			)
 			return {
 				id: row.id,
@@ -10946,6 +10961,21 @@ export class AppointmentsService {
 					reviewPhoneByAppointmentId.get(row.id) ??
 					profilePhoneByUserId.get(row.clientUserId) ??
 					null,
+				...(viewerIsGuestInvitee
+					? {
+							clientGovernmentIdValidUntil: null,
+							clientGovernmentIdState: null,
+							clientGovernmentIdHeld: false,
+							clientGovernmentIdDaysRemaining: null,
+						}
+					: {
+							clientGovernmentIdValidUntil:
+								clientGovernmentIds.get(row.clientUserId)?.validUntil ?? null,
+							clientGovernmentIdState: clientGovernmentIds.get(row.clientUserId)?.state ?? null,
+							clientGovernmentIdHeld: clientGovernmentIds.get(row.clientUserId)?.held ?? false,
+							clientGovernmentIdDaysRemaining:
+								clientGovernmentIds.get(row.clientUserId)?.daysRemaining ?? null,
+						}),
 				enpId: row.enpUserId,
 				enpName,
 				paymentCancellationPolicy: policyByEnpId.get(row.enpUserId) ?? null,
@@ -11015,9 +11045,7 @@ export class AppointmentsService {
 				childAppointmentIds: childIdsByParent.get(row.id) ?? [],
 				viewerIsGuestInvitee,
 				viewerInviteRole: viewerIsGuestInvitee ? (inviteMeta?.intendedRole ?? null) : null,
-				viewerAppearanceMode: viewerIsGuestInvitee
-					? (inviteMeta?.appearanceMode ?? null)
-					: null,
+				viewerAppearanceMode: viewerIsGuestInvitee ? (inviteMeta?.appearanceMode ?? null) : null,
 				createdAt: row.createdAt,
 				updatedAt: row.updatedAt,
 			}

@@ -41,6 +41,7 @@ jest.mock("./kyc-bypass", () => ({
 
 jest.mock("./government-id-expiry-validation", () => ({
 	deriveGovernmentIdValidation: jest.fn(() => ({ blocked: false })),
+	governmentIdValidationInputFromProfile: (row: unknown) => row,
 }))
 
 const mockDb = db as unknown as {
@@ -110,7 +111,7 @@ describe("expireIdentityIfNeeded", () => {
 	})
 
 	it("expires both ENP and client when the government ID is expired", async () => {
-		mockGovValidation.mockReturnValue({ blocked: true })
+		mockGovValidation.mockReturnValue({ blocked: true, lapseIdentity: true })
 		queueSelects([[verifiedProfile(daysAgo(1))], [verifiedProfile(daysAgo(1))]])
 		const { set } = mockUpdate()
 
@@ -150,7 +151,7 @@ describe("expireStaleVerifiedIdentities", () => {
 	})
 
 	it("expires a candidate with an expired government ID", async () => {
-		mockGovValidation.mockReturnValue({ blocked: true })
+		mockGovValidation.mockReturnValue({ blocked: true, lapseIdentity: true })
 		queueSelects([[{ userId: "user-1" }], [], [verifiedProfile(daysAgo(3))], []])
 		const { set } = mockUpdate()
 

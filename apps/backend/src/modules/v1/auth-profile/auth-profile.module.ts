@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common"
 
+import { emailAdapterProvider } from "@/services/email/email-adapter.provider"
 import { HypervergeLivenessService } from "@/services/hyperverge/hyperverge-liveness.service"
 
 import { DoconchainInviteModule } from "../doconchain-invite/doconchain-invite.module"
@@ -18,6 +19,7 @@ import { ExpireIdentityCron } from "./expire-identity.cron"
 		EnpScCommissionSyncCron,
 		ExpireIdentityCron,
 		HypervergeLivenessService,
+		emailAdapterProvider,
 	],
 	exports: [AuthProfileService],
 })

@@ -10,6 +10,10 @@ import { Roles } from "@/shared/decorators/roles.decorator"
 import { QlegalSessionGuard } from "@/shared/guards/qlegal-session.guard"
 import { RoleGuard } from "@/shared/guards/role.guard"
 
+import {
+	decideGovernmentIdReview,
+	listPendingGovernmentIdReviews,
+} from "../auth-profile/lib/government-id-manual-review"
 import { ExternalApiService } from "../external-api/external-api.service"
 import { overallQreditUsage, pageAdminQreditUsageEnps } from "../external-api/lib/qredit-usage"
 import { FirmClientInviteService } from "../firm-client-invite/firm-client-invite.service"
@@ -1020,6 +1024,33 @@ export class AdminController {
 			const actorId = session.user?.id
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			return this.service.grantQreditsToEnp(input, actorId)
+		})
+	}
+
+	@Roles("admin", "super_admin")
+	@Implement(v1.admin.listGovernmentIdReviews)
+	async listGovernmentIdReviews() {
+		return implement(v1.admin.listGovernmentIdReviews).handler(async () => {
+			return runOrpcHandler(() => listPendingGovernmentIdReviews())
+		})
+	}
+
+	@Roles("admin", "super_admin")
+	@Implement(v1.admin.decideGovernmentIdReview)
+	async decideGovernmentIdReview(@Session() session: UserSession) {
+		return implement(v1.admin.decideGovernmentIdReview).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			await runOrpcHandler(() =>
+				decideGovernmentIdReview({
+					userId: input.userId,
+					profileKind: input.profileKind,
+					decision: input.decision,
+					note: input.note,
+					reviewerUserId: actorId,
+				})
+			)
+			return { ok: true as const }
 		})
 	}
 }

@@ -260,10 +260,14 @@ export const UserProfileSchema = z.object({
 	 * - unknown: OCR did not yield an expiration for an ID that usually has one
 	 */
 	governmentIdExpiryKind: z.enum(["dated", "none", "unknown"]).nullable(),
-	/** Proactive government ID expiry warnings and notarial-act blocking; null when no expiry on file. */
+	/**
+	 * Proactive government ID expiry warnings and notarial-act blocking.
+	 * `expires_today` is the Manila expiry date (still valid). `grace` is past that date
+	 * and still inside the configured grace window. `pending_review` is a dateless ID.
+	 */
 	governmentIdValidation: z
 		.object({
-			status: z.enum(["active", "expiring", "blocked"]),
+			status: z.enum(["active", "expiring", "expires_today", "grace", "blocked", "pending_review"]),
 			daysRemaining: z.number().int().nullable(),
 			warningTier: z
 				.union([
@@ -275,9 +279,14 @@ export const UserProfileSchema = z.object({
 					z.literal(1),
 				])
 				.nullable(),
+			expiresToday: z.boolean(),
+			withinGrace: z.boolean(),
 			blocked: z.boolean(),
+			lapseIdentity: z.boolean(),
 			blockReason: z.string().nullable(),
 			governmentIdExpiry: z.string().nullable(),
+			pendingReview: z.boolean(),
+			gracePeriodDays: z.number().int().nonnegative(),
 		})
 		.nullable(),
 	/**

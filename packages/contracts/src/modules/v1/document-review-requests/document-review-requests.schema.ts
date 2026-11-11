@@ -963,6 +963,22 @@ export const DocumentReviewRequestSchema = z.object({
 	clientEmail: z.string().email().optional(),
 	/** Client mobile copied from their profile when they uploaded the document. */
 	clientPhone: z.string().nullable().optional(),
+	/** Manila `YYYY-MM-DD` of the client's government ID. No ID number. */
+	clientGovernmentIdValidUntil: z.string().nullable().optional(),
+	clientGovernmentIdState: z
+		.enum([
+			"current",
+			"expiring",
+			"expires_today",
+			"grace",
+			"expired",
+			"pending_review",
+			"rejected",
+		])
+		.nullable()
+		.optional(),
+	clientGovernmentIdHeld: z.boolean().optional(),
+	clientGovernmentIdDaysRemaining: z.number().int().nullable().optional(),
 	enpId: z.string().nullable(),
 	enpName: z.string().nullable(),
 	/** ENP-authored payment and cancellation policy. Null when they have not written one. */
