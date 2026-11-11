@@ -7,7 +7,7 @@ import { ArrowLeft01Icon, Loading03Icon, MapsIcon } from "@hugeicons/core-free-i
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
-import type { AppointmentAttachment } from "@repo/contracts"
+import type { AppointmentAttachment, ListMeetingDocumentSignersResult } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
@@ -25,6 +25,7 @@ import { useAppointmentQuery } from "@/features/appointments/api/appointments.ho
 import {
 	useAppointmentAttachmentsQuery,
 	useCreateMeetingDocumentProjectMutation,
+	useListMeetingDocumentSignersQuery,
 	useMeetingSignerParticipantsQuery,
 } from "@/features/appointments/api/meeting.hooks"
 import { useMeetingPlotting } from "@/features/appointments/api/use-meeting-plotting"
@@ -74,8 +75,13 @@ function SecretarySigningDocumentCard({
 }) {
 	const docName = meetingDocumentDisplayName(attachment, index)
 	const hasDcProject = Boolean(attachment.doconchainProjectUuid?.trim())
+	const signersQ = useListMeetingDocumentSignersQuery(appointmentId, attachment.fileObjectId, {
+		pollWhileSigning: false,
+	})
+	const isQsignDocument =
+		(signersQ.data as ListMeetingDocumentSignersResult | undefined)?.signingProvider === "qsign"
 	const isPreSigned = attachment.signingMode === "pre_signed"
-	const showCreateProject = needsSigningProject(attachment)
+	const showCreateProject = needsSigningProject(attachment) && !isQsignDocument
 	const feeSet =
 		attachment.feePhp !== null && attachment.feePhp !== undefined && attachment.feePhp >= 0
 
@@ -90,7 +96,7 @@ function SecretarySigningDocumentCard({
 							{attachment.signingMode ? ` · ${attachment.signingMode}` : null}
 						</CardDescription>
 					</div>
-					{hasDcProject ? (
+					{hasDcProject || isQsignDocument ? (
 						<Badge variant="secondary">Signing project ready</Badge>
 					) : (
 						<Badge variant="outline">Needs signing project</Badge>
@@ -135,7 +141,8 @@ function SecretarySigningDocumentCard({
 					<DocumentActions
 						meetingId={appointmentId}
 						documentId={attachment.fileObjectId}
-						hasDoconchainProject={hasDcProject}
+						hasDoconchainProject={hasDcProject || isQsignDocument}
+						documentName={docName}
 						participants={participants}
 						participantsLoaded={participantsLoaded}
 						isEnp={false}

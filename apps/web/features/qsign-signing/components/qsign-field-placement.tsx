@@ -1,0 +1,223 @@
+"use client"
+
+import * as React from "react"
+
+import type { SigningScope } from "@repo/contracts"
+import {
+	FieldPlacementEditor,
+	recipientColorAt,
+	type DocumentField,
+	type Recipient,
+	type SigningUiField,
+} from "@repo/signing-ui"
+
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+} from "@/core/components/ui/dialog"
+import { Toaster } from "@/core/components/ui/sonner"
+import { Spinner } from "@/core/components/ui/spinner"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { cn } from "@/core/lib/utils"
+
+import { QSIGN_PDF_WORKER_SRC } from "../lib/pdf-worker"
+import {
+	createQsignSigningUiDataSource,
+	PLACEMENT_FROZEN_MESSAGE,
+	type PlacementSigner,
+	type ReplaceSigningFieldsResult,
+} from "../lib/signing-ui-data-source"
+
+type QsignFieldPlacementProps = {
+	scope: SigningScope
+	signers: readonly PlacementSigner[]
+	documentName: string
+	onSaved?: (result: ReplaceSigningFieldsResult) => void
+	/** Meeting and review dialogs close after a successful replace. */
+	closeOnSave?: boolean
+	onClose?: () => void
+	className?: string
+	fill?: boolean
+}
+
+export function QsignFieldPlacement({
+	scope,
+	signers,
+	documentName,
+	onSaved,
+	closeOnSave = false,
+	onClose,
+	className,
+	fill = false,
+}: QsignFieldPlacementProps) {
+	const documentId =
+		scope.kind === "quicksign" ? scope.quicksignProjectId : scope.documentFileObjectId
+	const [url, setUrl] = React.useState<string | null>(null)
+	const [fields, setFields] = React.useState<SigningUiField[]>([])
+	const [frozen, setFrozen] = React.useState(false)
+	const [error, setError] = React.useState<string | null>(null)
+	const [loading, setLoading] = React.useState(true)
+	const listenersRef = React.useRef({ onSaved, closeOnSave, onClose })
+	listenersRef.current = { onSaved, closeOnSave, onClose }
+
+	const signerKey = signers.map(signer => `${signer.id}:${signer.role}`).join("|")
+	const scopeKey = React.useMemo(() => JSON.stringify(scope), [scope])
+
+	const dataSource = React.useMemo(
+		() =>
+			createQsignSigningUiDataSource({
+				scope,
+				signers,
+				onReplaced: result => {
+					listenersRef.current.onSaved?.(result)
+					if (listenersRef.current.closeOnSave) listenersRef.current.onClose?.()
+				},
+				onFrozen: () => setFrozen(true),
+			}),
+		// signers and scope are read through the keys so a new array identity does not reload the PDF.
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by scopeKey and signerKey
+		[scopeKey, signerKey]
+	)
+
+	React.useEffect(() => {
+		let cancelled = false
+		setLoading(true)
+		setError(null)
+		void Promise.all([dataSource.loadDocument(documentId), dataSource.listFields(documentId)])
+			.then(([document, listed]) => {
+				if (cancelled) return
+				setUrl(document.url)
+				setFields(listed)
+				setFrozen(listed.some(field => field.signed))
+			})
+			.catch((loadError: unknown) => {
+				if (cancelled) return
+				setError(getOrpcMutationErrorMessage(loadError, "Could not open this document."))
+			})
+			.finally(() => {
+				if (!cancelled) setLoading(false)
+			})
+		return () => {
+			cancelled = true
+		}
+	}, [dataSource, documentId])
+
+	const recipients = React.useMemo(() => toRecipients(signers), [signers])
+	const existingFields = React.useMemo(() => toExistingFields(fields), [fields])
+
+	return (
+		<div
+			className={cn(
+				"flex flex-col gap-3",
+				fill ? "h-full min-h-0 flex-1" : "h-[min(72vh,820px)] min-h-[28rem]",
+				className
+			)}
+		>
+			<Toaster />
+			{frozen ? (
+				<p
+					role="status"
+					className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-950 dark:text-amber-100"
+				>
+					{PLACEMENT_FROZEN_MESSAGE}
+				</p>
+			) : null}
+			{error ? (
+				<p className="text-destructive text-sm" role="alert">
+					{error}
+				</p>
+			) : null}
+			{loading ? (
+				<div className="text-muted-foreground flex flex-1 items-center justify-center gap-2 text-sm">
+					<Spinner className="size-4" />
+					Loading the document…
+				</div>
+			) : url ? (
+				<div
+					className="flex min-h-0 flex-1 flex-col"
+					data-testid="placement-editor-frame"
+					aria-disabled={frozen}
+					inert={frozen ? true : undefined}
+				>
+					<FieldPlacementEditor
+						documentId={documentId}
+						documentUrl={url}
+						documentName={documentName}
+						workerSrc={QSIGN_PDF_WORKER_SRC}
+						recipients={recipients}
+						existingFields={existingFields}
+						signersFixed
+						dataSource={dataSource}
+						onDocumentUnavailable={() => {
+							void dataSource.loadDocument(documentId).then(document => setUrl(document.url))
+						}}
+					/>
+				</div>
+			) : null}
+		</div>
+	)
+}
+
+export function QsignPlacementDialog({
+	open,
+	onOpenChange,
+	onSaved,
+	...rest
+}: QsignFieldPlacementProps & {
+	open: boolean
+	onOpenChange: (open: boolean) => void
+}) {
+	return (
+		<Dialog open={open} onOpenChange={onOpenChange}>
+			<DialogContent className="flex h-[min(92dvh,960px)] w-[min(96vw,1200px)] max-w-none flex-col gap-3 overflow-hidden p-4 sm:max-w-none">
+				<DialogHeader className="pr-8">
+					<DialogTitle>Place signature fields</DialogTitle>
+					<DialogDescription>
+						Place fields for each signer. They save as you work, and this panel closes when they are
+						saved.
+					</DialogDescription>
+				</DialogHeader>
+				{open ? (
+					<QsignFieldPlacement
+						{...rest}
+						fill
+						closeOnSave
+						onClose={() => onOpenChange(false)}
+						onSaved={onSaved}
+					/>
+				) : null}
+			</DialogContent>
+		</Dialog>
+	)
+}
+
+function toRecipients(signers: readonly PlacementSigner[]): Recipient[] {
+	return signers.map((signer, index) => ({
+		id: signer.id,
+		email: signer.email.trim() || `${signer.id}@placeholder.invalid`,
+		name: signer.name.trim() || "Signer",
+		role: "SIGNER",
+		color: recipientColorAt(index),
+		userId: signer.id,
+		isNotary: signer.role === "notary",
+	}))
+}
+
+function toExistingFields(fields: readonly SigningUiField[]): DocumentField[] {
+	return fields.map(field => ({
+		id: field.id,
+		type: field.type as DocumentField["type"],
+		label: field.label,
+		required: field.required ?? true,
+		options: field.options ?? [],
+		position: { x: field.x, y: field.y, pageNumber: field.pageNumber },
+		size: { width: field.width, height: field.height },
+		rotation: field.rotation,
+		recipientId: field.recipientId ?? "",
+		placeholder: field.placeholder,
+		purpose: null,
+	}))
+}

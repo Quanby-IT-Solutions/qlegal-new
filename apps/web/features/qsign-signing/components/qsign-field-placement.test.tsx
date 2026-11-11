@@ -1,0 +1,234 @@
+import { render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+import { QSIGN_PDF_WORKER_SRC } from "../lib/pdf-worker"
+import { PLACEMENT_FROZEN_MESSAGE } from "../lib/signing-ui-data-source"
+import { QsignFieldPlacement, QsignPlacementDialog } from "./qsign-field-placement"
+
+const { getSigningDocument, listSigningFields, replaceSigningFields } = vi.hoisted(() => ({
+	getSigningDocument: vi.fn(),
+	listSigningFields: vi.fn(),
+	replaceSigningFields: vi.fn(),
+}))
+
+vi.mock("@/services/orpc/client", () => ({
+	orpcClient: {
+		qsignSigning: {
+			getSigningDocument,
+			listSigningFields,
+			replaceSigningFields,
+		},
+	},
+}))
+
+vi.mock("@/core/components/ui/sonner", () => ({
+	Toaster: () => <div data-testid="placement-toaster" />,
+}))
+
+vi.mock("@repo/signing-ui", () => ({
+	FieldPlacementEditor: ({
+		dataSource,
+		documentId,
+		documentUrl,
+		workerSrc,
+		recipients,
+	}: {
+		dataSource: {
+			saveFields: (id: string, fields: unknown[]) => Promise<void>
+		}
+		documentId: string
+		documentUrl: string
+		workerSrc?: string
+		recipients: { id: string; name: string }[]
+	}) => (
+		<div data-testid="field-placement-editor" data-worker={workerSrc} data-url={documentUrl}>
+			<span>{recipients.map(recipient => recipient.name).join(", ")}</span>
+			<button
+				type="button"
+				onClick={() => {
+					const recipientId = recipients[0]?.id
+					void dataSource
+						.saveFields(documentId, [
+							{
+								id: "local-1",
+								type: "SIGNATURE",
+								label: "Sign",
+								pageNumber: 1,
+								x: 12,
+								y: 24,
+								width: 160,
+								height: 48,
+								signed: false,
+								rotation: 0,
+								recipientId,
+								required: true,
+								options: [],
+							},
+						])
+						.catch(() => undefined)
+				}}
+			>
+				Save fields
+			</button>
+		</div>
+	),
+	recipientColorAt: () => "#3B82F6",
+}))
+
+const quicksignScope = { kind: "quicksign" as const, quicksignProjectId: "qs-1" }
+const signers = [
+	{
+		id: "signer-1",
+		name: "Elena Cruz",
+		email: "elena@example.com",
+		role: "principal" as const,
+	},
+]
+
+function renderPlacement() {
+	return render(
+		<QsignFieldPlacement scope={quicksignScope} signers={signers} documentName="Affidavit.pdf" />
+	)
+}
+
+describe("QsignFieldPlacement", () => {
+	beforeEach(() => {
+		getSigningDocument.mockReset()
+		listSigningFields.mockReset()
+		replaceSigningFields.mockReset()
+		getSigningDocument.mockResolvedValue({ url: "https://files.example/affidavit.pdf" })
+		listSigningFields.mockResolvedValue([])
+		replaceSigningFields.mockResolvedValue({ fields: [], plotCompletedAt: null })
+	})
+
+	it("mounts the editor on the signing-ui pdf.js worker and a toaster", async () => {
+		renderPlacement()
+
+		const editor = await screen.findByTestId("field-placement-editor")
+		expect(editor).toHaveAttribute("data-worker", QSIGN_PDF_WORKER_SRC)
+		expect(editor).toHaveAttribute("data-url", "https://files.example/affidavit.pdf")
+		expect(screen.getByTestId("placement-toaster")).toBeInTheDocument()
+		expect(screen.getByText("Elena Cruz")).toBeInTheDocument()
+	})
+
+	it("saves through replaceSigningFields", async () => {
+		const user = userEvent.setup()
+		renderPlacement()
+		await screen.findByTestId("field-placement-editor")
+
+		await user.click(screen.getByRole("button", { name: "Save fields" }))
+
+		await waitFor(() => {
+			expect(replaceSigningFields).toHaveBeenCalledWith({
+				scope: quicksignScope,
+				fields: [
+					{
+						role: "principal",
+						type: "signature",
+						quicksignSignerId: "signer-1",
+						signerUserId: null,
+						label: "Sign",
+						page: 1,
+						x: 12,
+						y: 24,
+						width: 160,
+						height: 48,
+						rotation: 0,
+					},
+				],
+			})
+		})
+	})
+
+	it("locks the editor when replace returns 409 after the first signature", async () => {
+		const user = userEvent.setup()
+		replaceSigningFields.mockRejectedValueOnce({
+			code: "CONFLICT",
+			status: 409,
+			message: "A field on this document is already signed, so the set cannot be replaced.",
+		})
+		renderPlacement()
+		await screen.findByTestId("field-placement-editor")
+
+		await user.click(screen.getByRole("button", { name: "Save fields" }))
+
+		expect(await screen.findByText(PLACEMENT_FROZEN_MESSAGE)).toBeInTheDocument()
+		expect(screen.getByTestId("placement-editor-frame")).toHaveAttribute("aria-disabled", "true")
+	})
+
+	it("opens already locked when a field is signed", async () => {
+		listSigningFields.mockResolvedValue([
+			{
+				id: "field-1",
+				role: "principal",
+				type: "signature",
+				quicksignSignerId: "signer-1",
+				signerUserId: null,
+				label: "Sign",
+				page: 1,
+				x: 12,
+				y: 24,
+				width: 160,
+				height: 48,
+				rotation: 0,
+				signed: true,
+			},
+		])
+		renderPlacement()
+
+		expect(await screen.findByText(PLACEMENT_FROZEN_MESSAGE)).toBeInTheDocument()
+		expect(screen.getByTestId("placement-editor-frame")).toHaveAttribute("aria-disabled", "true")
+	})
+})
+
+describe("QsignPlacementDialog", () => {
+	beforeEach(() => {
+		getSigningDocument.mockReset()
+		listSigningFields.mockReset()
+		replaceSigningFields.mockReset()
+		getSigningDocument.mockResolvedValue({ url: "https://files.example/meeting.pdf" })
+		listSigningFields.mockResolvedValue([])
+		replaceSigningFields.mockResolvedValue({
+			fields: [],
+			plotCompletedAt: null,
+		})
+	})
+
+	it("closes after a successful save", async () => {
+		const user = userEvent.setup()
+		const onOpenChange = vi.fn()
+		render(
+			<QsignPlacementDialog
+				open
+				onOpenChange={onOpenChange}
+				scope={{
+					kind: "meeting",
+					appointmentId: "apt-1",
+					documentFileObjectId: "file-1",
+				}}
+				signers={[{ id: "user-1", name: "Ana", email: "ana@example.com", role: "witness" }]}
+				documentName="Deed.pdf"
+			/>
+		)
+		await screen.findByTestId("field-placement-editor")
+
+		await user.click(screen.getByRole("button", { name: "Save fields" }))
+
+		await waitFor(() => {
+			expect(replaceSigningFields).toHaveBeenCalledWith(
+				expect.objectContaining({
+					scope: {
+						kind: "meeting",
+						appointmentId: "apt-1",
+						documentFileObjectId: "file-1",
+					},
+					fields: [
+						expect.objectContaining({ role: "witness", signerUserId: "user-1", type: "signature" }),
+					],
+				})
+			)
+		})
+		expect(onOpenChange).toHaveBeenCalledWith(false)
+	})
+})

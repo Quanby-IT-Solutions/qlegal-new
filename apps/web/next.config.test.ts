@@ -14,6 +14,7 @@ describe("next security headers", () => {
 		const csp = headerMap.get("content-security-policy-report-only")
 
 		expect(csp).toContain("default-src 'self'")
+		expect(csp).toContain("worker-src 'self' blob:")
 		expect(csp).toContain("connect-src 'self' https: wss: ws:")
 		expect(csp).toContain("frame-src 'self' https:")
 		expect(headerMap.get("strict-transport-security")).toBe(
@@ -23,6 +24,12 @@ describe("next security headers", () => {
 		expect(headerMap.get("x-content-type-options")).toBe("nosniff")
 		expect(headerMap.get("referrer-policy")).toBe("strict-origin-when-cross-origin")
 		expect(headerMap.get("permissions-policy")).toContain("camera=(self)")
+	})
+})
+
+describe("signing-ui transpile", () => {
+	it("compiles @repo/signing-ui with the web app", () => {
+		expect(config.transpilePackages).toContain("@repo/signing-ui")
 	})
 })
 

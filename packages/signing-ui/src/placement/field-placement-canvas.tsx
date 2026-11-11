@@ -126,6 +126,11 @@ export const NOTARY_SELF_LABEL = "You (notary)"
  */
 interface FieldPlacementCanvasProps {
 	documentUrl: string
+	/**
+	 * pdf.js worker URL. The host serves the worker that matches this package's
+	 * pdfjs-dist. Omitted uses the viewer's default (`/pdf.worker.min.mjs`).
+	 */
+	workerSrc?: string
 	recipients: Recipient[]
 	existingFields?: DocumentField[]
 	onSaveFields: (fields: DocumentField[]) => Promise<void>
@@ -313,6 +318,7 @@ function describeAssignee(
 
 export function FieldPlacementCanvas({
 	documentUrl,
+	workerSrc,
 	fieldablePageCount,
 	recipients,
 	existingFields = NO_FIELDS,
@@ -1978,6 +1984,7 @@ export function FieldPlacementCanvas({
 	const documentCanvas = (
 		<Document
 			file={documentUrl}
+			workerSrc={workerSrc}
 			onLoadSuccess={onDocumentLoadSuccess}
 			onLoadError={onDocumentLoadError}
 			loading={null}

@@ -5,6 +5,7 @@ import type { Route } from "next"
 import { useRouter } from "next/navigation"
 import { Edit02Icon, Loading03Icon, MapsIcon, UserMultiple02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { useQueryClient } from "@tanstack/react-query"
 
 import type {
 	IenAttestationRole,
@@ -17,6 +18,12 @@ import type {
 import { Button } from "@/core/components/ui/button"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
+import { orpc } from "@/services/orpc/client"
+import { QsignPlacementDialog } from "@/features/qsign-signing/components/qsign-field-placement"
+import {
+	isQsignSigningProvider,
+	placementSignersFromMeeting,
+} from "@/features/qsign-signing/lib/signing-ui-data-source"
 
 import {
 	useListMeetingDocumentSignerAssignmentsQuery,
@@ -26,6 +33,9 @@ import {
 import { AssignedSignerList } from "./assigned-signer-list"
 import type { SignerAppearance, SignerParticipant, SignerRole } from "./meeting-signer-types"
 import { SignerManagementModal } from "./signer-management-modal"
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+const api = orpc as any
 
 function assignmentAppearancesFromApi(
 	assignments: {
@@ -83,6 +93,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 	documentExpectedSessionSignerCount,
 	signerAdmissionMode,
 	sessionSignerSlots,
+	documentName,
 }: {
 	meetingId: string
 	documentId: string
@@ -118,10 +129,13 @@ export const DocumentActions = React.memo(function DocumentActions({
 	documentExpectedSessionSignerCount?: number
 	signerAdmissionMode?: SignerAdmissionMode
 	sessionSignerSlots?: SessionSignerSlot[]
+	documentName?: string
 }) {
 	const canManageSigning = canManageSigningProp ?? isEnp
 	const router = useRouter()
+	const queryClient = useQueryClient()
 	const [isSignerModalOpen, setIsSignerModalOpen] = React.useState(false)
+	const [qsignPlacementOpen, setQsignPlacementOpen] = React.useState(false)
 
 	const assignmentsQ = useListMeetingDocumentSignerAssignmentsQuery(meetingId, documentId)
 	const signersQ = useListMeetingDocumentSignersQuery(meetingId, documentId, {
@@ -133,6 +147,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 	const assignments = assignmentsQ.data as ListMeetingDocumentSignerAssignmentsResult | undefined
 	const signersResult = signersQ.data as ListMeetingDocumentSignersResult | undefined
 	const signersStatusLoading = signersQ.isPending && signersResult === undefined
+	const isQsignPlacement = isQsignSigningProvider(signersResult?.signingProvider)
 
 	const signerUserIds = React.useMemo(() => {
 		const rows = assignments?.signers ?? []
@@ -217,11 +232,13 @@ export const DocumentActions = React.memo(function DocumentActions({
 
 	const showPlotFields =
 		canManageSigning &&
-		hasDoconchainProject &&
-		(presignedEnpDoconchain || signerUserIds.length > 0) &&
+		(hasDoconchainProject || isQsignPlacement) &&
+		(presignedEnpDoconchain ||
+			signerUserIds.length > 0 ||
+			(isQsignPlacement && (signersResult?.signers.length ?? 0) > 0)) &&
 		!plotCompleted &&
 		!allSignersDone &&
-		Boolean(onPlotClick)
+		(isQsignPlacement || Boolean(onPlotClick))
 
 	const handleSignersChange = React.useCallback(
 		async (
@@ -334,7 +351,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 		return null
 	}
 
-	if (!hasDoconchainProject && !showAddSigners) return null
+	if (!hasDoconchainProject && !isQsignPlacement && !showAddSigners) return null
 
 	return (
 		<div className="space-y-2.5">
@@ -378,7 +395,13 @@ export const DocumentActions = React.memo(function DocumentActions({
 					size="sm"
 					className="h-9 w-full text-xs"
 					disabled={plotLoading || isPlottingPending}
-					onClick={() => onPlotClick?.(documentId)}
+					onClick={() => {
+						if (isQsignPlacement) {
+							setQsignPlacementOpen(true)
+							return
+						}
+						onPlotClick?.(documentId)
+					}}
 				>
 					{plotLoading ? (
 						<HugeiconsIcon
@@ -450,6 +473,27 @@ export const DocumentActions = React.memo(function DocumentActions({
 					onOpenChange={setIsSignerModalOpen}
 					isEnp={canManageSigning}
 					onSignersChange={handleSignersChange}
+				/>
+			) : null}
+
+			{isQsignPlacement ? (
+				<QsignPlacementDialog
+					open={qsignPlacementOpen}
+					onOpenChange={setQsignPlacementOpen}
+					scope={{
+						kind: "meeting",
+						appointmentId: meetingId,
+						documentFileObjectId: documentId,
+					}}
+					signers={placementSignersFromMeeting(signersResult?.signers)}
+					documentName={documentName?.trim() || "Document"}
+					onSaved={() => {
+						void queryClient.invalidateQueries({
+							queryKey: api.session.listMeetingDocumentSigners.key({
+								input: { meetingId, documentId },
+							}),
+						})
+					}}
 				/>
 			) : null}
 		</div>

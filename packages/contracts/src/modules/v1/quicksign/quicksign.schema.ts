@@ -37,6 +37,11 @@ export const QuicksignProjectSchema = z.object({
 	ownerName: z.string(),
 	status: QuicksignStatusEnum,
 	signingMode: SigningModeEnum,
+	/**
+	 * Who runs signing. Null or omitted keeps the DocOnChain or DocuSign pop-up.
+	 * `qsign` places fields in the page.
+	 */
+	signingProvider: z.enum(["doconchain", "docusign", "qsign"]).nullable().optional(),
 	/** Stored file (`qs_original`); client uses authenticated files API to download. */
 	documentFileId: z.string(),
 	/** Convenience display URL (may be synthetic when no presign is embedded). */

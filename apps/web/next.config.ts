@@ -5,6 +5,7 @@ import path from "node:path"
 import { withSentryConfig } from "@sentry/nextjs/config"
 
 import "./env"
+
 import { portalRedirectRules } from "./features/navigation/lib/portal-route-redirects"
 
 /** Nest origin for dev API proxy (server-side only; default Nest listen address). */
@@ -48,6 +49,9 @@ const contentSecurityPolicyReportOnly = [
 	"connect-src 'self' https: wss: ws:",
 	"media-src 'self' blob: https:",
 	"frame-src 'self' https:",
+	// Same-origin workers, including the pdf.js 5.4.296 file at
+	// `/pdf.worker-5.4.296.min.mjs` used by @repo/signing-ui. The app's pdf.js 6.x
+	// worker stays at `/pdf.worker.min.mjs`.
 	"worker-src 'self' blob:",
 	"manifest-src 'self'",
 	// upgrade-insecure-requests is ignored (and console-errors) in Report-Only CSP.
@@ -113,6 +117,7 @@ const config: NextConfig = {
 	transpilePackages: [
 		"@repo/auth",
 		"@repo/contracts",
+		"@repo/signing-ui",
 		"@t3-oss/env-core",
 		"@t3-oss/env-nextjs",
 		"nextstepjs",
