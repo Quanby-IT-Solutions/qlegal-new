@@ -65,6 +65,7 @@ import { manilaCalendarDate } from "@/modules/v1/sessions/lib/manila-calendar-da
 import { findSignerSlotScheduledAt } from "@/modules/v1/sessions/lib/signer-schedule-window"
 
 import { AppointmentsService } from "../appointments/appointments.service"
+import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
 import { EventsService } from "../events/events.service"
 import { normalizeLogicalFileKey } from "../files/file-storage.adapter"
 import { LivekitUsageService } from "../livekit-usage/livekit-usage.service"
@@ -353,9 +354,13 @@ export class SessionsService {
 					jobWorkspaceSubOrgId: apt.workspaceSubOrgId,
 				})
 			}
-			// This lobby path only runs after status is already `in_session`. A session
-			// that started is allowed to finish even if the government ID lapses during
-			// it. Starting a later session is refused on the appointment transition.
+			if (!(isLegacyCommissionHearingAppointment && isClient)) {
+				const profileKyc = await assertProfileKycVerified(ctx.userId, role)
+				if (!profileKyc.ok) return { kind: "identity_required", detail: profileKyc.detail }
+			}
+			// This path only runs once the appointment is already in_session. Skip the
+			// government-ID expiry re-check so a session that started can finish. KYC
+			// still applies on every join and rejoin. A new session is gated elsewhere.
 			if ((apt.appointmentPurpose ?? "notarization") !== "consultation") {
 				const liveness = await this.assertAppointmentLivenessOk(ctx.userId, input.appointmentId, {
 					mode: "daily",
