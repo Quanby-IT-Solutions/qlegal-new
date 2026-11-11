@@ -1,5 +1,6 @@
 import type { SigningScope } from "@repo/contracts"
 
+import type { HeldEnpKeystore } from "./qsign-signing.enp"
 import type { SigningTx } from "./qsign-signing.lock"
 
 /** Email MFA, the existing step-up check for completion. */
@@ -29,7 +30,11 @@ export type QsignEnpHandoff = {
 	 * when the seal can commit with the notary signature. Throw to roll the
 	 * transaction back so the notary is not recorded as signed.
 	 */
-	complete(ctx: EnpHandoffContext, persistCeremony: () => Promise<void>): Promise<void>
+	complete(
+		ctx: EnpHandoffContext,
+		persistCeremony: () => Promise<void>,
+		material?: HeldEnpKeystore
+	): Promise<void>
 }
 
 export type QsignStepUp = {

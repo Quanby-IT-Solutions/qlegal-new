@@ -23,11 +23,10 @@ import {
 	or,
 	sql,
 } from "drizzle-orm"
-// lt already imported
-import { buildApprovedEnpFilter } from "../appointments/lib/directory-search-filters"
 import type { Response } from "express"
 
 import {
+	enbFacilityNameForBrand,
 	ENF_ACCREDITATION_EMAIL,
 	formatEnbEntryNumber,
 	formatEnbEntryRequested,
@@ -35,7 +34,6 @@ import {
 	isNotarialPrincipalRole,
 	manilaBookYearKey,
 	manilaMonthBounds,
-	enbFacilityNameForBrand,
 	manilaYearMonth,
 	notarialBookFeePhp,
 	notarialRegisterRoleLabel,
@@ -143,12 +141,15 @@ import {
 } from "@/modules/v1/tokens/tokens.service"
 import type { DoconchainNotarialBookStampFields } from "@/utils/build-doconchain-document-stamp"
 
+// lt already imported
+import { buildApprovedEnpFilter } from "../appointments/lib/directory-search-filters"
 import { allocateEnbEntries, registryFieldsFromEntryNumber } from "./lib/enb-entry-allocation"
 import { loadAllocationCursor, lookupLockedEdstEntryNumber } from "./lib/enb-entry-allocation.db"
 import {
-	shouldRefreshRegistryExecutedAt,
-	shouldSyncRegistryActsFromMeeting,
-} from "./lib/registry-executed-at-refresh"
+	MID_SESSION_INCOMPLETE_REASON,
+	pickQuicksignProjectForRegistryPopulate,
+	registryActNeedsMeetingPopulate,
+} from "./lib/registry-act-populate-guard"
 import {
 	canVoidRegistryAct,
 	meetingSyncCompletionPatch,
@@ -156,6 +157,10 @@ import {
 	REGISTRY_ACT_VOID_REQUIRES_COMPLETED_MESSAGE,
 	shouldScSyncAfterMeetingSync,
 } from "./lib/registry-act-void-guard.js"
+import {
+	shouldRefreshRegistryExecutedAt,
+	shouldSyncRegistryActsFromMeeting,
+} from "./lib/registry-executed-at-refresh"
 import {
 	computeInitialStorageExpiresAt,
 	deriveRegistryStorageValidation,
@@ -165,14 +170,9 @@ import {
 	STORAGE_UPGRADE_TOKENS,
 } from "./lib/registry-storage-validation"
 import {
-	MID_SESSION_INCOMPLETE_REASON,
-	pickQuicksignProjectForRegistryPopulate,
-	registryActNeedsMeetingPopulate,
-} from "./lib/registry-act-populate-guard"
-import {
 	AWAITING_NOTARIZATION_REASON,
-	SESSION_ENDED_WITHOUT_NOTARIZATION_REASON,
 	loadNotarizationDocsForAppointment,
+	SESSION_ENDED_WITHOUT_NOTARIZATION_REASON,
 } from "./lib/reserve-enb-on-quote-paid"
 import { resolveNotarizationLocationsForAppointments } from "./lib/resolve-notarization-location.js"
 import { resolvePartyIdentityEvidenceForActs } from "./lib/resolve-party-identity-evidence.js"
@@ -1885,11 +1885,7 @@ export class RegistryService {
 			.from(enpProfiles)
 			.innerJoin(users, eq(users.id, enpProfiles.userId))
 			.where(
-				and(
-					inArray(enpProfiles.userId, ids),
-					buildApprovedEnpFilter(),
-					isNull(users.deletedAt)
-				)
+				and(inArray(enpProfiles.userId, ids), buildApprovedEnpFilter(), isNull(users.deletedAt))
 			)
 
 		return enps
@@ -3075,6 +3071,7 @@ export class RegistryService {
 					status: quicksignProjects.status,
 					notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
 					documentFileObjectId: quicksignProjects.documentFileObjectId,
+					signingProvider: quicksignProjects.signingProvider,
 				})
 				.from(quicksignProjects)
 				.where(
@@ -3093,6 +3090,7 @@ export class RegistryService {
 					status: quicksignProjects.status,
 					notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
 					documentFileObjectId: quicksignProjects.documentFileObjectId,
+					signingProvider: quicksignProjects.signingProvider,
 				})
 				.from(quicksignProjects)
 				.where(eq(quicksignProjects.appointmentId, appointmentId))
@@ -3108,6 +3106,7 @@ export class RegistryService {
 				status: quicksignProjects.status,
 				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
 				documentFileObjectId: quicksignProjects.documentFileObjectId,
+				signingProvider: quicksignProjects.signingProvider,
 			})
 			.from(quicksignProjects)
 			.where(
@@ -3141,6 +3140,12 @@ export class RegistryService {
 				documentFileObjectId,
 				appointmentId
 			)
+			if (qs?.signingProvider === "qsign") {
+				if (qs.status === "completed" && qs.notarizedFileObjectId) {
+					return `/api/v1/quicksign/${qs.id}/notarized-pdf`
+				}
+				return null
+			}
 			const projectUuid = qs?.doconchainProjectUuid?.trim()
 			if (!projectUuid || qs?.status !== "completed") return null
 
@@ -3260,7 +3265,7 @@ export class RegistryService {
 			documentFileObjectId,
 			row.appointmentId
 		)
-		if (!qs?.doconchainProjectUuid?.trim()) {
+		if (!qs || (qs.signingProvider !== "qsign" && !qs.doconchainProjectUuid?.trim())) {
 			throw new BadRequestException("DocOnChain project is required")
 		}
 
@@ -3294,7 +3299,11 @@ export class RegistryService {
 		if (!qs?.id) {
 			throw new BadRequestException("QuickSign project is required")
 		}
-		if (!qs.doconchainProjectUuid?.trim() && parsed.signingMode !== "pre_signed") {
+		if (
+			qs.signingProvider !== "qsign" &&
+			!qs.doconchainProjectUuid?.trim() &&
+			parsed.signingMode !== "pre_signed"
+		) {
 			throw new BadRequestException("DocOnChain project is required")
 		}
 

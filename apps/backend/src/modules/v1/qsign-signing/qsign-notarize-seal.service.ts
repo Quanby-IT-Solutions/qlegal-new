@@ -1,0 +1,300 @@
+import { Inject, Injectable, Optional } from "@nestjs/common"
+import { ORPCError } from "@orpc/server"
+import { and, asc, eq, inArray, isNull, like } from "drizzle-orm"
+
+import { enpProfiles, quicksignProjects, registryActs, signingAuditEvents } from "@repo/db/schema"
+import type { CertificateSource, TrustAnchorStore } from "@repo/signing"
+
+import { NOTARIO_PRODUCT_NAME } from "@/common/notarial/qlegal-notarial-render-adapter"
+import { notarialAnchorsConfigured } from "@/common/signing/signing-host.config"
+import { ORG_SEAL_SOURCE, TRUST_ANCHORS } from "@/common/signing/signing.tokens"
+import { FilesService } from "@/modules/v1/files/files.service"
+
+import {
+	composeQsignNotarizedPackage,
+	loadCeremonySignatures,
+	loadNotarialRenderInput,
+	sha256Hex,
+} from "./qsign-notarize-package"
+import { handoffEnpNotarization, type HeldEnpKeystore } from "./qsign-signing.enp"
+import { readCeremonyLink, type SigningTx } from "./qsign-signing.lock"
+import type { EnpHandoffContext, QsignEnpHandoff } from "./qsign-signing.ports"
+
+/** Same refusal Qsign uses when the trust store has no anchors. */
+const ANCHORS_UNSET_MESSAGE =
+	"No trusted certificate authorities are configured for this deployment, so certificate trust cannot be verified."
+
+const ALREADY_NOTARIZED_MESSAGE = "This document is already notarized in Notario.PH by Qlegal."
+
+type ProjectSealRow = {
+	id: string
+	enpUserId: string
+	documentFileObjectId: string
+	title: string
+	status: string
+	signingProvider: string | null
+	notarizedFileObjectId: string | null
+	sealedAt: Date | null
+}
+
+type PackageBuilder = {
+	compose(input: {
+		tx: SigningTx
+		ctx: EnpHandoffContext
+		project: ProjectSealRow
+		material: HeldEnpKeystore
+		orgSeal: CertificateSource | null
+	}): Promise<Uint8Array>
+}
+
+let notarizeGap: (() => Promise<void>) | null = null
+
+/** Test-only delay while the signing transaction still holds the parent lock. */
+export function setNotarizeSealGapForTest(gap: (() => Promise<void>) | null) {
+	if (process.env.NODE_ENV !== "test") {
+		throw new Error("Notarize seal gaps are only available when NODE_ENV is test")
+	}
+	notarizeGap = gap
+}
+
+@Injectable()
+export class QsignNotarizedPackageBuilder implements PackageBuilder {
+	constructor(private readonly files: FilesService) {}
+
+	async compose(input: {
+		tx: SigningTx
+		ctx: EnpHandoffContext
+		project: ProjectSealRow
+		material: HeldEnpKeystore
+		orgSeal: CertificateSource | null
+	}): Promise<Uint8Array> {
+		const original = await this.files.readStoredFileBuffer(input.project.documentFileObjectId)
+		if (!original?.length || original.subarray(0, 4).toString("ascii") !== "%PDF") {
+			throw new ORPCError("BAD_REQUEST", { message: "The original PDF is not available." })
+		}
+		const [signatures, renderInput] = await Promise.all([
+			loadCeremonySignatures(input.tx, input.ctx.scope),
+			loadNotarialRenderInput(input.ctx.scope, input.project.id, input.ctx.signedAt),
+		])
+		return composeQsignNotarizedPackage({
+			originalPdf: original,
+			signatures,
+			renderInput,
+			signingKey: input.material.signingKey,
+			certificate: input.material.certificate,
+			orgSeal: input.orgSeal,
+		})
+	}
+}
+
+/**
+ * FEAT-008 seal. Runs on `ctx.tx` inside the signing transaction.
+ *
+ * A throw rolls the notary signature back with the package link. The file
+ * upload is a separate `file_objects` insert and is deleted again when the
+ * link does not commit. This service does not open a second transaction on
+ * `quicksign_projects`.
+ */
+@Injectable()
+export class QsignNotarizeSealService implements QsignEnpHandoff {
+	constructor(
+		private readonly files: FilesService,
+		@Inject(TRUST_ANCHORS) private readonly anchors: TrustAnchorStore,
+		@Inject(ORG_SEAL_SOURCE) private readonly orgSeal: CertificateSource | null,
+		@Optional() private readonly packages?: QsignNotarizedPackageBuilder
+	) {}
+
+	async complete(
+		ctx: EnpHandoffContext,
+		persistCeremony: () => Promise<void>,
+		material?: HeldEnpKeystore
+	): Promise<void> {
+		if (ctx.signingProvider !== "qsign") handoffEnpNotarization(ctx.signingProvider)
+
+		const projects = await this.loadProjects(ctx)
+		if (projects.some(project => projectIsSealed(project))) {
+			throw new ORPCError("CONFLICT", {
+				message: ALREADY_NOTARIZED_MESSAGE,
+				data: { code: "ALREADY_NOTARIZED" },
+			})
+		}
+		if (!this.anchors || !notarialAnchorsConfigured(this.anchors)) {
+			throw new ORPCError("UNPROCESSABLE_CONTENT", { message: ANCHORS_UNSET_MESSAGE })
+		}
+		if (!material?.signingKey || !material.certificate) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: `The ENP certificate and passphrase are required to complete in ${NOTARIO_PRODUCT_NAME}.`,
+			})
+		}
+
+		if (notarizeGap) await notarizeGap()
+
+		const primary = primaryProject(ctx, projects)
+		const bytes = await this.builder().compose({
+			tx: ctx.tx,
+			ctx,
+			project: primary,
+			material,
+			orgSeal: this.orgSeal,
+		})
+		const sha256 = sha256Hex(bytes)
+		const profile = await this.enpSubOrg(ctx.tx, primary.enpUserId)
+		let fileObjectId: string | undefined
+		try {
+			const uploaded = await this.files.uploadNotarizedPdfBuffer({
+				subOrgId: profile,
+				ownerUserId: primary.enpUserId,
+				buffer: Buffer.from(bytes),
+				originalName: primary.title,
+			})
+			fileObjectId = uploaded.fileObjectId
+			await this.linkPackage(ctx, projects, fileObjectId, sha256)
+			await persistCeremony()
+		} catch (error) {
+			if (fileObjectId) {
+				await this.files.softDeleteById(fileObjectId).catch(() => undefined)
+			}
+			throw error
+		}
+	}
+
+	private builder(): PackageBuilder {
+		if (!this.packages) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", {
+				message: `${NOTARIO_PRODUCT_NAME} could not seal this document.`,
+			})
+		}
+		return this.packages
+	}
+
+	private async loadProjects(ctx: EnpHandoffContext): Promise<ProjectSealRow[]> {
+		const link = await readCeremonyLink(ctx.tx, ctx.scope)
+		const ids =
+			ctx.scope.kind === "quicksign"
+				? [...new Set([ctx.scope.quicksignProjectId, ...link.projectIds])].sort()
+				: [...link.projectIds].sort()
+		if (ids.length === 0) {
+			throw new ORPCError("NOT_FOUND", { message: "Signing document not found." })
+		}
+		const rows = await ctx.tx
+			.select({
+				id: quicksignProjects.id,
+				enpUserId: quicksignProjects.enpUserId,
+				documentFileObjectId: quicksignProjects.documentFileObjectId,
+				title: quicksignProjects.title,
+				status: quicksignProjects.status,
+				signingProvider: quicksignProjects.signingProvider,
+				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
+				sealedAt: quicksignProjects.sealedAt,
+			})
+			.from(quicksignProjects)
+			.where(inArray(quicksignProjects.id, ids))
+			.orderBy(asc(quicksignProjects.id))
+		if (rows.length !== ids.length) {
+			throw new ORPCError("NOT_FOUND", { message: "Signing document not found." })
+		}
+		for (const row of rows) {
+			if (row.signingProvider !== "qsign") handoffEnpNotarization(row.signingProvider)
+		}
+		return rows
+	}
+
+	private async enpSubOrg(tx: SigningTx, enpUserId: string): Promise<string> {
+		const [profile] = await tx
+			.select({ subOrgId: enpProfiles.subOrgId })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, enpUserId))
+			.limit(1)
+		if (!profile?.subOrgId) {
+			throw new ORPCError("UNPROCESSABLE_CONTENT", {
+				message: `An ENP profile is required before notarizing in ${NOTARIO_PRODUCT_NAME}.`,
+			})
+		}
+		return profile.subOrgId
+	}
+
+	private async linkPackage(
+		ctx: EnpHandoffContext,
+		projects: ProjectSealRow[],
+		fileObjectId: string,
+		sha256: string
+	) {
+		const signedAt = ctx.signedAt
+		for (const project of projects) {
+			await ctx.tx
+				.update(quicksignProjects)
+				.set({
+					notarizedFileObjectId: fileObjectId,
+					notarizedPdfSha256: sha256,
+					sealedAt: signedAt,
+					completedAt: signedAt,
+					status: "completed",
+					updatedAt: signedAt,
+				})
+				.where(eq(quicksignProjects.id, project.id))
+			await ctx.tx.insert(signingAuditEvents).values([
+				auditEvent(project.id, ctx.actorUserId, "notarized", signedAt, {
+					sha256,
+					fileObjectId,
+				}),
+				auditEvent(project.id, ctx.actorUserId, "sealed", signedAt, {
+					sha256,
+					fileObjectId,
+					platformSeal: Boolean(this.orgSeal),
+				}),
+			])
+			await ctx.tx
+				.update(registryActs)
+				.set({
+					documentUrl: `/api/v1/quicksign/${project.id}/notarized-pdf`,
+					updatedAt: signedAt,
+				})
+				.where(
+					and(
+						eq(registryActs.enpUserId, project.enpUserId),
+						like(registryActs.description, `%qlegal-file:${project.documentFileObjectId}%`),
+						isNull(registryActs.documentUrl)
+					)
+				)
+		}
+	}
+}
+
+function projectIsSealed(project: ProjectSealRow): boolean {
+	return (
+		project.status === "completed" &&
+		Boolean(project.notarizedFileObjectId?.trim()) &&
+		project.sealedAt instanceof Date
+	)
+}
+
+function primaryProject(ctx: EnpHandoffContext, projects: ProjectSealRow[]): ProjectSealRow {
+	const scope = ctx.scope
+	if (scope.kind === "quicksign") {
+		return projects.find(project => project.id === scope.quicksignProjectId) ?? projects[0]!
+	}
+	return (
+		projects.find(project => project.documentFileObjectId === scope.documentFileObjectId) ??
+		projects[0]!
+	)
+}
+
+function auditEvent(
+	projectId: string,
+	actorUserId: string,
+	event: "notarized" | "sealed",
+	createdAt: Date,
+	metadata: Record<string, unknown>
+) {
+	return {
+		quicksignProjectId: projectId,
+		appointmentId: null,
+		documentFileObjectId: null,
+		actorUserId,
+		event,
+		assentVersionId: null,
+		clientTimezone: null,
+		metadata,
+		createdAt,
+	}
+}

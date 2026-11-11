@@ -187,6 +187,8 @@ export class NotarizedPdfArchiveService {
 	 */
 	/** Stored sealed copy only. Does not call DocOnChain. */
 	async readStoredNotarizedPdfBytes(projectId: string): Promise<Buffer | null> {
+		const qsign = await this.readQsignStoredPackage(projectId)
+		if (qsign.applies) return qsign.bytes
 		const [row] = await db
 			.select({ notarizedFileObjectId: quicksignProjects.notarizedFileObjectId })
 			.from(quicksignProjects)
@@ -211,11 +213,13 @@ export class NotarizedPdfArchiveService {
 				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
 				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
 				signingMode: quicksignProjects.signingMode,
+				signingProvider: quicksignProjects.signingProvider,
 			})
 			.from(quicksignProjects)
 			.where(eq(quicksignProjects.id, projectId))
 			.limit(1)
 
+		if (row?.signingProvider === "qsign") return row.notarizedFileObjectId
 		if (!row?.doconchainProjectUuid?.trim()) return null
 		const requireReadableSeal = this.shouldRequireReadableSeal(row)
 		const trustPublished = row.status === "completed"
@@ -383,6 +387,7 @@ export class NotarizedPdfArchiveService {
 				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
 				plotCompletedAt: quicksignProjects.plotCompletedAt,
 				documentPassword: quicksignProjects.documentPassword,
+				signingProvider: quicksignProjects.signingProvider,
 			})
 			.from(quicksignProjects)
 			.where(eq(quicksignProjects.id, quicksignProjectId))
@@ -443,6 +448,9 @@ export class NotarizedPdfArchiveService {
 			storedOnly?: boolean
 		}
 	): Promise<Buffer | null> {
+		const qsign = await this.readQsignStoredPackage(quicksignProjectId)
+		if (qsign.applies) return qsign.bytes
+
 		const delays = opts?.retryDelaysMs ?? VIEW_RESOLVE_RETRY_DELAYS_MS
 		for (const delay of delays) {
 			if (delay > 0) await sleep(delay)
@@ -520,6 +528,38 @@ export class NotarizedPdfArchiveService {
 				},
 				404
 			)
+		}
+
+		if (row.signingProvider === "qsign") {
+			const stored = await this.readQsignStoredPackage(quicksignProjectId)
+			if (!stored.bytes?.length) {
+				throw new HttpException(
+					{
+						message: NOTARIZED_PDF_NOT_READY_MESSAGE,
+						error: {
+							code: "NOTARIZED_PDF_NOT_READY",
+							message: NOTARIZED_PDF_NOT_READY_MESSAGE,
+						},
+					},
+					425
+				)
+			}
+			const bundle = await this.integratedBundle.buildBundle({
+				notarizedPdf: stored.bytes,
+				certificateOfCompletionPdf: null,
+				notarialCertificatePdf: null,
+				documentPassword: opts?.allowPasswordDecrypt ? (row.documentPassword ?? null) : null,
+				allowPasswordDecrypt: opts?.allowPasswordDecrypt === true,
+				title: opts?.title?.trim() || row.title || "notarized-document",
+				actNumber: opts?.actNumber ?? null,
+				documentCode: opts?.documentCode ?? null,
+				doconchainProjectUuid: null,
+			})
+			this.dc.streamPdfBufferToExpressResponse(res, bundle.bytes, {
+				asAttachment: opts?.download === true,
+				filename: bundle.filename,
+			})
+			return
 		}
 
 		const notarizedPdf = await this.awaitResolvedNotarizedPdfBytes(quicksignProjectId, {
@@ -655,6 +695,25 @@ export class NotarizedPdfArchiveService {
 		}
 		const retryDelaysMs = opts?.registryResolve ? REGISTRY_VIEW_RESOLVE_RETRY_DELAYS_MS : undefined
 
+		if (row.signingProvider === "qsign") {
+			const stored = await this.readQsignStoredPackage(quicksignProjectId)
+			if (stored.bytes?.length) {
+				await opts?.onStored?.()
+				this.streamNotarizedPdfBytes(res, stored.bytes, row, streamOpts)
+				return
+			}
+			throw new HttpException(
+				{
+					message: NOTARIZED_PDF_NOT_READY_MESSAGE,
+					error: {
+						code: "NOTARIZED_PDF_NOT_READY",
+						message: NOTARIZED_PDF_NOT_READY_MESSAGE,
+					},
+				},
+				425
+			)
+		}
+
 		if (this.servesPreSignedOriginalPdf(row)) {
 			const original = await this.readPreSignedOriginalPdfBytes(row.documentFileObjectId)
 			if (original?.length) {
@@ -727,6 +786,9 @@ export class NotarizedPdfArchiveService {
 	 * electronic notarial seal text (not merely "project completed" without seal bytes).
 	 */
 	async probeQuicksignNotarizedPdfReady(projectId: string): Promise<boolean> {
+		const qsign = await this.readQsignStoredPackage(projectId)
+		if (qsign.applies) return Boolean(qsign.bytes?.length)
+
 		const row = await this.loadQuicksignPdfContext(projectId)
 		if (!row) return false
 
@@ -903,6 +965,9 @@ export class NotarizedPdfArchiveService {
 
 	/** Stored sealed copy only (never calls DocOnChain); null when nothing usable is archived yet. */
 	async readStoredNotarizedPdf(quicksignProjectId: string): Promise<Buffer | null> {
+		const qsign = await this.readQsignStoredPackage(quicksignProjectId)
+		if (qsign.applies) return qsign.bytes
+
 		const [row] = await db
 			.select({
 				status: quicksignProjects.status,
@@ -948,6 +1013,27 @@ export class NotarizedPdfArchiveService {
 		if (pdfHasBlankNotarialTemplateLines(bytes)) return true
 		if (pdfHasQlegalFooterWithoutDoconchainSeal(bytes)) return true
 		return false
+	}
+
+	/**
+	 * A qsign package is the bytes FEAT-008 stored. It is not a DocOnChain export,
+	 * so the sealed-PDF heuristics and the vault are not used.
+	 */
+	private async readQsignStoredPackage(
+		projectId: string
+	): Promise<{ applies: boolean; bytes: Buffer | null }> {
+		const [row] = await db
+			.select({
+				signingProvider: quicksignProjects.signingProvider,
+				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
+			})
+			.from(quicksignProjects)
+			.where(eq(quicksignProjects.id, projectId))
+			.limit(1)
+		if (row?.signingProvider !== "qsign") return { applies: false, bytes: null }
+		if (!row.notarizedFileObjectId) return { applies: true, bytes: null }
+		const stored = await this.files.readStoredFileBuffer(row.notarizedFileObjectId)
+		return { applies: true, bytes: this.isValidPdfBuffer(stored) ? stored : null }
 	}
 
 	/** DocOnChain `Document Completed` — not audit certificate or sign-only interim copy. */
