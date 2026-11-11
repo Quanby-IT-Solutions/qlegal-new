@@ -4355,6 +4355,14 @@ export const quicksignProjects = createTable(
 		completedAt: t.timestamp("completed_at"),
 		/** Set after principal/witness notarized PDF delivery emails are sent. */
 		notarizedPdfEmailedAt: t.timestamp("notarized_pdf_emailed_at"),
+		/**
+		 * Who runs signing for this project. Null means legacy resolution from existing columns.
+		 * New writes pass a JS Date for timestamps; this column is text.
+		 */
+		signingProvider: t.text("signing_provider").$type<"doconchain" | "docusign" | "qsign" | null>(),
+		/** SHA-256 of the stored notarized PDF package. Null until qsign seals it. */
+		notarizedPdfSha256: t.text("notarized_pdf_sha256"),
+		sealedAt: t.timestamp("sealed_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
@@ -4364,6 +4372,10 @@ export const quicksignProjects = createTable(
 		index("quicksign_projects_notarized_file_object_id_idx").on(t.notarizedFileObjectId),
 		index("quicksign_projects_appointment_id_idx").on(t.appointmentId),
 		index("quicksign_projects_doconchain_remote_status_idx").on(t.doconchainRemoteStatus),
+		check(
+			"quicksign_projects_signing_provider_chk",
+			sql`${t.signingProvider} IS NULL OR ${t.signingProvider} IN ('doconchain', 'docusign', 'qsign')`
+		),
 	]
 )
 
@@ -4541,15 +4553,138 @@ export const meetingSignatureRequests = createTable(
 		signedAt: t.timestamp("signed_at"),
 		/** When this signer is allowed to open their signing link (IEN schedule gate). */
 		scheduledAt: t.timestamp("scheduled_at"),
+		/** Null means legacy resolution from existing columns. */
+		signingProvider: t.text("signing_provider").$type<"doconchain" | "docusign" | "qsign" | null>(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
 	t => [
 		index("meeting_sig_req_appt_doc_idx").on(t.appointmentId, t.documentFileObjectId),
+		check(
+			"meeting_sig_req_signing_provider_chk",
+			sql`${t.signingProvider} IS NULL OR ${t.signingProvider} IN ('doconchain', 'docusign', 'qsign')`
+		),
 		uniqueIndex("meeting_sig_req_meeting_doc_signer_uidx").on(
 			t.appointmentId,
 			t.documentFileObjectId,
 			t.signerUserId
+		),
+	]
+)
+
+/** Placed signature, initials, date, or text box for an in-house signing ceremony. */
+export const signingDocumentFields = createTable(
+	"signing_document_fields",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		quicksignProjectId: t
+			.text("quicksign_project_id")
+			.references(() => quicksignProjects.id, { onDelete: "cascade" }),
+		appointmentId: t
+			.text("appointment_id")
+			.references(() => appointments.id, { onDelete: "cascade" }),
+		documentFileObjectId: t
+			.text("document_file_object_id")
+			.references(() => fileObjects.id, { onDelete: "restrict" }),
+		quicksignSignerId: t
+			.text("quicksign_signer_id")
+			.references(() => quicksignSigners.id, { onDelete: "cascade" }),
+		signerUserId: t.text("signer_user_id").references(() => users.id, { onDelete: "restrict" }),
+		role: t.text("role").notNull().$type<"principal" | "witness" | "notary">(),
+		type: t.text("type").notNull().$type<"signature" | "initials" | "date" | "text">(),
+		page: t.integer("page").notNull(),
+		x: t.doublePrecision("x").notNull(),
+		y: t.doublePrecision("y").notNull(),
+		width: t.doublePrecision("width").notNull(),
+		height: t.doublePrecision("height").notNull(),
+		rotation: t.integer("rotation").notNull().default(0),
+		label: t.text("label"),
+		signatureValue: t.text("signature_value"),
+		signatureType: t.text("signature_type"),
+		signedAt: t.timestamp("signed_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("signing_document_fields_quicksign_project_id_idx").on(t.quicksignProjectId),
+		index("signing_document_fields_appointment_doc_idx").on(
+			t.appointmentId,
+			t.documentFileObjectId
+		),
+		index("signing_document_fields_quicksign_signer_id_idx").on(t.quicksignSignerId),
+		index("signing_document_fields_signer_user_id_idx").on(t.signerUserId),
+		check("signing_document_fields_role_chk", sql`${t.role} IN ('principal', 'witness', 'notary')`),
+		check(
+			"signing_document_fields_type_chk",
+			sql`${t.type} IN ('signature', 'initials', 'date', 'text')`
+		),
+		check(
+			"signing_document_fields_scope_chk",
+			sql`(
+				(${t.quicksignProjectId} IS NOT NULL AND ${t.appointmentId} IS NULL AND ${t.documentFileObjectId} IS NULL)
+				OR (${t.quicksignProjectId} IS NULL AND ${t.appointmentId} IS NOT NULL AND ${t.documentFileObjectId} IS NOT NULL)
+			)`
+		),
+		check(
+			"signing_document_fields_signer_chk",
+			sql`(${t.quicksignSignerId} IS NOT NULL) <> (${t.signerUserId} IS NOT NULL)`
+		),
+	]
+)
+
+/** Append-only ceremony audit. metadata must not store secrets, keys, or passphrases. */
+export const signingAuditEvents = createTable(
+	"signing_audit_events",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		quicksignProjectId: t
+			.text("quicksign_project_id")
+			.references(() => quicksignProjects.id, { onDelete: "cascade" }),
+		appointmentId: t
+			.text("appointment_id")
+			.references(() => appointments.id, { onDelete: "cascade" }),
+		documentFileObjectId: t
+			.text("document_file_object_id")
+			.references(() => fileObjects.id, { onDelete: "restrict" }),
+		actorUserId: t.text("actor_user_id").references(() => users.id, { onDelete: "set null" }),
+		event: t
+			.text("event")
+			.notNull()
+			.$type<
+				| "field_placed"
+				| "field_signed"
+				| "assent_accepted"
+				| "declined"
+				| "completed"
+				| "notarized"
+				| "sealed"
+			>(),
+		assentVersionId: t.text("assent_version_id"),
+		clientTimezone: t.text("client_timezone"),
+		metadata: t.jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("signing_audit_events_quicksign_project_id_idx").on(t.quicksignProjectId),
+		index("signing_audit_events_appointment_doc_idx").on(t.appointmentId, t.documentFileObjectId),
+		index("signing_audit_events_actor_user_id_idx").on(t.actorUserId),
+		index("signing_audit_events_created_at_idx").on(t.createdAt),
+		check(
+			"signing_audit_events_event_chk",
+			sql`${t.event} IN ('field_placed', 'field_signed', 'assent_accepted', 'declined', 'completed', 'notarized', 'sealed')`
+		),
+		check(
+			"signing_audit_events_scope_chk",
+			sql`(
+				(${t.quicksignProjectId} IS NOT NULL AND ${t.appointmentId} IS NULL AND ${t.documentFileObjectId} IS NULL)
+				OR (${t.quicksignProjectId} IS NULL AND ${t.appointmentId} IS NOT NULL AND ${t.documentFileObjectId} IS NOT NULL)
+			)`
 		),
 	]
 )
@@ -7059,6 +7194,8 @@ export const relations = defineRelations(
 		ienNotarialAttestations,
 		enpNotarialAttestationTemplates,
 		meetingSignatureRequests,
+		signingDocumentFields,
+		signingAuditEvents,
 		sessionSignerQueue,
 		meetingSigningScreenShareAcknowledgments,
 		meetingEnbSignatureRequests,
@@ -7924,11 +8061,23 @@ export const relations = defineRelations(
 			}),
 			signers: r.many.quicksignSigners(),
 			documentTypes: r.many.quicksignProjectDocumentTypes(),
+			signingFields: r.many.signingDocumentFields({
+				from: r.quicksignProjects.id,
+				to: r.signingDocumentFields.quicksignProjectId,
+			}),
+			signingAuditEvents: r.many.signingAuditEvents({
+				from: r.quicksignProjects.id,
+				to: r.signingAuditEvents.quicksignProjectId,
+			}),
 		},
 		quicksignSigners: {
 			project: r.one.quicksignProjects({
 				from: r.quicksignSigners.projectId,
 				to: r.quicksignProjects.id,
+			}),
+			signingFields: r.many.signingDocumentFields({
+				from: r.quicksignSigners.id,
+				to: r.signingDocumentFields.quicksignSignerId,
 			}),
 		},
 		quicksignProjectDocumentTypes: {
@@ -7952,6 +8101,46 @@ export const relations = defineRelations(
 			}),
 			signer: r.one.users({
 				from: r.meetingSignatureRequests.signerUserId,
+				to: r.users.id,
+			}),
+		},
+		signingDocumentFields: {
+			quicksignProject: r.one.quicksignProjects({
+				from: r.signingDocumentFields.quicksignProjectId,
+				to: r.quicksignProjects.id,
+			}),
+			appointment: r.one.appointments({
+				from: r.signingDocumentFields.appointmentId,
+				to: r.appointments.id,
+			}),
+			documentFile: r.one.fileObjects({
+				from: r.signingDocumentFields.documentFileObjectId,
+				to: r.fileObjects.id,
+			}),
+			quicksignSigner: r.one.quicksignSigners({
+				from: r.signingDocumentFields.quicksignSignerId,
+				to: r.quicksignSigners.id,
+			}),
+			signer: r.one.users({
+				from: r.signingDocumentFields.signerUserId,
+				to: r.users.id,
+			}),
+		},
+		signingAuditEvents: {
+			quicksignProject: r.one.quicksignProjects({
+				from: r.signingAuditEvents.quicksignProjectId,
+				to: r.quicksignProjects.id,
+			}),
+			appointment: r.one.appointments({
+				from: r.signingAuditEvents.appointmentId,
+				to: r.appointments.id,
+			}),
+			documentFile: r.one.fileObjects({
+				from: r.signingAuditEvents.documentFileObjectId,
+				to: r.fileObjects.id,
+			}),
+			actor: r.one.users({
+				from: r.signingAuditEvents.actorUserId,
 				to: r.users.id,
 			}),
 		},
@@ -8478,6 +8667,8 @@ export const schema: Record<string, unknown> = Object.assign(
 		ienNotarialAttestations,
 		enpNotarialAttestationTemplates,
 		meetingSignatureRequests,
+		signingDocumentFields,
+		signingAuditEvents,
 		sessionSignerQueue,
 		meetingSigningScreenShareAcknowledgments,
 		meetingEnbSignatureRequests,
