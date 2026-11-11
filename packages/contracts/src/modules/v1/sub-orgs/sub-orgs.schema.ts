@@ -4,8 +4,12 @@ import { HexColorSchema, TimestampFields } from "../shared/schemas.js"
 
 export const SubOrgKindEnum = z.enum(["personal", "firm"])
 export const SUB_ORG_DESCRIPTION_MAX_LENGTH = 2000
+export const FIRM_DASHBOARD_HEADLINE_MAX_LENGTH = 120
+export const FIRM_DASHBOARD_TAGLINE_MAX_LENGTH = 240
 
 const SubOrgDescriptionSchema = z.string().max(SUB_ORG_DESCRIPTION_MAX_LENGTH)
+const FirmDashboardHeadlineSchema = z.string().trim().max(FIRM_DASHBOARD_HEADLINE_MAX_LENGTH)
+const FirmDashboardTaglineSchema = z.string().trim().max(FIRM_DASHBOARD_TAGLINE_MAX_LENGTH)
 
 export const SubOrgSchema = z.object({
 	id: z.string(),
@@ -15,6 +19,8 @@ export const SubOrgSchema = z.object({
 	logoUrl: z.string().nullable(),
 	primaryColor: HexColorSchema.nullable(),
 	accentColor: HexColorSchema.nullable(),
+	dashboardHeadline: FirmDashboardHeadlineSchema.nullable().optional(),
+	dashboardTagline: FirmDashboardTaglineSchema.nullable().optional(),
 	kind: SubOrgKindEnum,
 	ownerName: z.string(),
 	memberCount: z.number().int(),

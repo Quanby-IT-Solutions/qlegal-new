@@ -79,8 +79,17 @@ describe("meeting-extension-copy", () => {
 				canRequest: false,
 				canDecide: true,
 				choiceRequired: true,
-			}).showTimerChoice
-		).toBe(true)
+			})
+		).toMatchObject({ showApprove: false, showReject: true, showTimerChoice: true })
+		expect(
+			renExtensionControls({
+				isClient: false,
+				isEnp: true,
+				canRequest: false,
+				canDecide: false,
+				choiceRequired: false,
+			}).showApprove
+		).toBe(false)
 	})
 
 	it("hides Time is up after Extend or when the choice is no longer required", () => {

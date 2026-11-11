@@ -16,7 +16,7 @@ const POPUP_MIN_OPEN_MS = 1500
 const SIGN_VERIFY_ATTEMPTS = 3
 const SIGN_VERIFY_RETRY_MS = 1500
 const SIGN_NOT_FINISHED_MSG =
-	"Signing not finished — your notary seal was not recorded. Click Sign as notary again when you're ready."
+	"Signing not finished — Blockchain still shows AWAITING SIGNATURE for you. Finish the notary seal in the signing pad (Password unlock alone is not signing), then click Sign as notary again."
 
 function sleep(ms: number): Promise<void> {
 	return new Promise(resolve => setTimeout(resolve, ms))

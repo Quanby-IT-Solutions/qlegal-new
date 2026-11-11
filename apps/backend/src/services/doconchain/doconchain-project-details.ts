@@ -249,7 +249,7 @@ const DOCONCHAIN_SIGNER_UNFINISHED_STATUS =
 	/AWAIT|PENDING|WAIT|TO_SIGN|UNSIGNED|NOT_SIGNED|IN_PROGRESS|VIEWED|OPENED|SENT/
 
 export const DOCONCHAIN_DOCUMENT_DECLINED_MESSAGE =
-	"A recipient declined this document in DocOnChain. It is not signed, and the notarized PDF cannot be generated. Recreate the signing project to continue."
+	"A recipient declined this document in DocOnChain. It is not signed, and the notarized PDF cannot be generated. Restart signing to continue."
 
 export const DOCONCHAIN_SIGNATURE_NOT_FINISHED_MESSAGE =
 	"DocOnChain does not show your signature yet. Finish signing in the DocOnChain tab before confirming. If you declined or closed without finishing, choose No."

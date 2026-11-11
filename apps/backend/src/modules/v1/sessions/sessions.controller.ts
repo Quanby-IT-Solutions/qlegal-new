@@ -419,6 +419,21 @@ export class SessionsController {
 		})
 	}
 
+	@Implement(v1.session.restartMeetingDocumentSigning)
+	async restartMeetingDocumentSigning(@Session() session: UserSession) {
+		return implement(v1.session.restartMeetingDocumentSigning).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.meetingSigners.restartMeetingDocumentSigning(
+					qlegal,
+					input.meetingId,
+					input.documentId
+				)
+			}
+		)
+	}
+
 	@Implement(v1.session.listMeetingDocumentSigners)
 	async listMeetingDocumentSigners(@Session() session: UserSession) {
 		return implement(v1.session.listMeetingDocumentSigners).handler(async ({ input, context }) => {

@@ -15,7 +15,7 @@ describe("QuoteSigningModeField", () => {
 		expect(screen.getByText("Unsigned")).toBeInTheDocument()
 		expect(screen.getByText("Signed")).toBeInTheDocument()
 		expect(CLIENT_SIGNING_STATUS_CONFIRM_LABEL).toBe(
-			"I Confirm that I have corrected the Client Signing Status"
+			"I confirm that I have corrected and updated the Client Signing Status."
 		)
 		expect(screen.queryByText("Client Signing Status – Instructions")).not.toBeInTheDocument()
 	})

@@ -41,6 +41,12 @@ export const STATUS_PILL: Record<
 		className: "bg-indigo-100 text-indigo-900 dark:bg-indigo-500/20 dark:text-indigo-100",
 		icon: Clock01Icon,
 	},
+	// Waiting for the new slot after a reschedule — distinct from indigo Scheduled.
+	rescheduled: {
+		label: "Rescheduled",
+		className: "bg-orange-100 text-orange-950 dark:bg-orange-500/20 dark:text-orange-100",
+		icon: Clock01Icon,
+	},
 	// Happening right now — the one status that should pull the eye across the row.
 	in_session: {
 		label: "In session",

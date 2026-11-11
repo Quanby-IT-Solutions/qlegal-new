@@ -134,5 +134,6 @@ describe("RenSignerScheduleEditor", () => {
 
 		expect(screen.getByTestId("ren-schedule-live-fee-notice")).toBeVisible()
 		expect(screen.getByText(/charges 1 Qredit/i)).toBeVisible()
+		expect(screen.getByText(/transfers remaining meeting time/i)).toBeVisible()
 	})
 })

@@ -25,7 +25,13 @@ import { RateNotaryDialog } from "@/features/notary-directory/components/rate-no
 import { getClientNotaryRating } from "@/features/notary-directory/lib/client-notary-ratings"
 
 import type { ClientAppointmentsLayout } from "../lib/client-appointments-layout"
-import { sessionModeDisplayLabel, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"
+import {
+	appointmentStatusDisplayLabel,
+	isAppointmentRescheduledWaiting,
+	RESCHEDULED_STATUS_BADGE_CLASSNAME,
+	sessionModeDisplayLabel,
+	type AppointmentStatus,
+} from "../lib/labels"
 import {
 	buildIenSignHref,
 	canAccessMeetingLobby,
@@ -146,10 +152,13 @@ export function ClientAppointmentCard({
 				</Badge>
 			) : null}
 			<Badge
-				variant={STATUS_VARIANT[a.status]}
-				className={isCalendar ? "text-xs" : STATUS_BADGE_UI}
+				variant={isAppointmentRescheduledWaiting(a) ? "outline" : STATUS_VARIANT[a.status]}
+				className={cn(
+					isCalendar ? "text-xs" : STATUS_BADGE_UI,
+					isAppointmentRescheduledWaiting(a) && RESCHEDULED_STATUS_BADGE_CLASSNAME
+				)}
 			>
-				{STATUS_LABELS[a.status]}
+				{appointmentStatusDisplayLabel(a)}
 			</Badge>
 			{a.status === "confirmed" ? (
 				<AppointmentQuotePaymentHoldNotice appointmentId={a.id} status={a.status} />

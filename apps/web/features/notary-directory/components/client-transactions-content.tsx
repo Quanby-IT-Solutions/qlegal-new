@@ -147,6 +147,7 @@ const DIRECTORY_ACTIONS: TabOption[] = [
 const STATUS_FILTERS: { value: ClientTransactionStatus | "all"; label: string }[] = [
 	{ value: "all", label: "All Statuses" },
 	{ value: "scheduled", label: "Scheduled" },
+	{ value: "rescheduled", label: "Rescheduled" },
 	{ value: "in_session", label: "In session" },
 	{ value: "completed", label: "Completed" },
 	{ value: "incomplete", label: "Session ended" },

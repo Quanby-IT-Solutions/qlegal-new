@@ -26,7 +26,11 @@ export function recommendedRenSessionDurationMinutes(
 
 /** Shown on the notarization upload / details step so clients pick an appropriate length. */
 export const REN_SESSION_DURATION_ADVISORY =
-	"For 1–2 documents, a 30-minute session is recommended. For 3 or more documents, please consider booking a 1-hour or 2-hour session. Additional time may be requested during the session, subject to extra fees."
+	"For 1–2 documents, we recommend booking a 30-minute session. For 3 or more documents, please select a 1-hour or 2-hour session, depending on the number and complexity of your documents. Each 30 mins session consumes 1 Qredit."
+
+/** Follow-up line on the session-duration advisory alert. */
+export const REN_SESSION_DURATION_ADVISORY_EXTENSION =
+	"If additional time is needed, you may click extend session that may incur additional fees."
 
 export function formatRenSessionDurationLabel(durationMinutes: number): string {
 	if (durationMinutes < 60) return `${durationMinutes} Minutes`

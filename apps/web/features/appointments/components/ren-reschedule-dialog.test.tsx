@@ -68,7 +68,7 @@ function appointment(overrides: Partial<Appointment> = {}): Appointment {
 }
 
 describe("RenRescheduleDialog", () => {
-	it("keeps the shared live room open and explains signing unlock when in session", () => {
+	it("explains ending the live room and transferring leftover time for shared meetings", () => {
 		render(
 			<RenRescheduleDialog
 				open
@@ -77,13 +77,16 @@ describe("RenRescheduleDialog", () => {
 			/>
 		)
 
-		expect(screen.getByTestId("ren-reschedule-live-keep-room-notice")).toBeVisible()
-		expect(screen.getByText(/live room stays open/i)).toBeVisible()
-		expect(screen.queryByTestId("ren-reschedule-live-fee-notice")).not.toBeInTheDocument()
+		const notice = screen.getByTestId("ren-reschedule-live-fee-notice")
+		expect(notice).toBeVisible()
+		expect(within(notice).getByText(/ends the live room/i)).toBeVisible()
+		expect(within(notice).getByText(/transfers remaining meeting time/i)).toBeVisible()
+		expect(within(notice).getByText(/1 Qredit/i)).toBeVisible()
+		expect(screen.queryByTestId("ren-reschedule-live-keep-room-notice")).not.toBeInTheDocument()
 		expect(screen.getByTestId("ren-signer-schedule-editor")).toBeVisible()
 	})
 
-	it("shows the 1 Qredit live-meeting notice for split child meetings", () => {
+	it("shows the same live-meeting leftover notice for split child meetings", () => {
 		render(
 			<RenRescheduleDialog
 				open
@@ -101,6 +104,7 @@ describe("RenRescheduleDialog", () => {
 		expect(notice).toBeVisible()
 		expect(within(notice).getByText(/charges/i)).toBeVisible()
 		expect(within(notice).getByText(/1 Qredit/i)).toBeVisible()
+		expect(within(notice).getByText(/transfers remaining meeting time/i)).toBeVisible()
 		expect(screen.getByTestId("ren-signer-schedule-editor")).toBeVisible()
 	})
 

@@ -1132,6 +1132,8 @@ export class AdminService {
 			logoUrl: firmLogoUrl(row.logoFileObjectId),
 			primaryColor: row.primaryColor,
 			accentColor: row.accentColor,
+			dashboardHeadline: row.dashboardHeadline?.trim() || null,
+			dashboardTagline: row.dashboardTagline?.trim() || null,
 			kind: row.kind,
 			ownerName,
 			memberCount,
@@ -4745,6 +4747,8 @@ export class AdminService {
 			primaryColor?: string | null
 			accentColor?: string | null
 			logoFileObjectId?: string | null
+			dashboardHeadline?: string | null
+			dashboardTagline?: string | null
 		},
 		actorUserId: string,
 		ctx?: QlegalSessionContext | null
@@ -4758,7 +4762,9 @@ export class AdminService {
 		const brandingPatch =
 			input.primaryColor !== undefined ||
 			input.accentColor !== undefined ||
-			input.logoFileObjectId !== undefined
+			input.logoFileObjectId !== undefined ||
+			input.dashboardHeadline !== undefined ||
+			input.dashboardTagline !== undefined
 		if (brandingPatch && existing.kind !== "firm") {
 			throw new ORPCError("BAD_REQUEST", { message: "Branding can only be set on a law firm" })
 		}
@@ -4785,6 +4791,12 @@ export class AdminService {
 		if (input.primaryColor !== undefined) patch.primaryColor = input.primaryColor
 		if (input.accentColor !== undefined) patch.accentColor = input.accentColor
 		if (input.logoFileObjectId !== undefined) patch.logoFileObjectId = input.logoFileObjectId
+		if (input.dashboardHeadline !== undefined) {
+			patch.dashboardHeadline = input.dashboardHeadline?.trim() || null
+		}
+		if (input.dashboardTagline !== undefined) {
+			patch.dashboardTagline = input.dashboardTagline?.trim() || null
+		}
 		const [row] = await db.update(subOrgs).set(patch).where(eq(subOrgs.id, input.id)).returning()
 		if (!row) throw new NotFoundException("Sub-organization not found")
 		await this.insertAudit(actorUserId, "admin_sub_org_updated", "sub_orgs", row.id, {
@@ -4792,6 +4804,8 @@ export class AdminService {
 			primaryColor: input.primaryColor,
 			accentColor: input.accentColor,
 			logoFileObjectId: input.logoFileObjectId,
+			dashboardHeadline: input.dashboardHeadline,
+			dashboardTagline: input.dashboardTagline,
 		})
 		return this.toSubOrgDto(row)
 	}
