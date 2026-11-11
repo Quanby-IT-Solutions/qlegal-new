@@ -38,6 +38,7 @@ import {
 	type QlegalRoleForLocation,
 } from "./lib/location-verification"
 import { checkVpnStatus, type ProxyCheckIpData } from "./lib/proxycheck-client"
+import { isSessionDevRelaxLocation } from "./lib/session-dev-relax-location"
 import { isVpnOrProxyActive, resolveIpCountryCode, vpnDetectionIpInfo } from "./lib/vpn-detection"
 
 const SESSION_LOCATION_AUDIT_EVENT = "session_location_verify"
@@ -95,6 +96,14 @@ export class LocationVerificationService {
 		}
 
 		const access = await this.assertAppointmentAccess(ctx.userId, input.appointmentId, ctx)
+
+		if (isSessionDevRelaxLocation(env.NODE_ENV, env.SESSION_DEV_RELAX_LOCATION)) {
+			return {
+				allowed: true,
+				reason: "in_philippines",
+				details: { isInPhilippines: true, countryCode: "PH" },
+			}
+		}
 
 		const { latitude, longitude, accuracyMeters, appointmentId } = input
 		const userId = ctx.userId
@@ -880,7 +889,7 @@ export async function getRecentAllowedLocationAudit(
 	userId: string,
 	appointmentId: string
 ): Promise<{ payload: SessionLocationAuditPayload; occurredAt: Date } | null> {
-	if (env.NODE_ENV === "development" && env.SESSION_DEV_RELAX_LOCATION === "true") {
+	if (isSessionDevRelaxLocation(env.NODE_ENV, env.SESSION_DEV_RELAX_LOCATION)) {
 		return {
 			occurredAt: new Date(),
 			payload: {

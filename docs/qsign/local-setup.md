@@ -9,12 +9,12 @@ Follow this sequence on a fresh empty Postgres. `drizzle-kit migrate` fails on a
 ## Copy-paste sequence
 
 ```bash
-git checkout <qsign/qua-503 head>
+git checkout qsign/qua-503
 pnpm --filter @repo/contracts --filter @repo/qsign-contracts --filter @repo/signing --filter @repo/signing-ui build
 
 psql -h 127.0.0.1 -U postgres -d postgres -c "CREATE DATABASE qlegal_local;"
 export DATABASE_URL='postgres://postgres@127.0.0.1:5432/qlegal_local'
-export DEV_ADMIN_PASSWORD='<local-admin-password, min 8>'
+export DEV_ADMIN_PASSWORD='choose-a-local-admin-password'
 pnpm --filter @repo/db exec drizzle-kit push --force   # not db:migrate (QUA-544)
 pnpm --filter @repo/db seed
 
@@ -62,7 +62,7 @@ NODE_OPTIONS=--max-old-space-size=6144 pnpm --filter web dev
 
 `pnpm --filter @repo/contracts --filter @repo/qsign-contracts --filter @repo/signing --filter @repo/signing-ui build` rebuilds workspace packages after checkout. A stale `packages/contracts/dist` breaks the web build because `completeQsignSignatureRequestFromSignerFlow` is missing from the published entry.
 
-`DEV_ADMIN_PASSWORD` (at least 8 characters) has to be exported before the first `pnpm --filter @repo/db seed`. Seed exits 1 without it. Do not commit the value. `qlegal_local` is an approved local seed name. Seed refuses any host other than `localhost`, `127.0.0.1`, `::1`, or `postgres`.
+`DEV_ADMIN_PASSWORD` (at least 8 characters; the sequence uses `choose-a-local-admin-password`) has to be exported before the first `pnpm --filter @repo/db seed`. Seed exits 1 without it. Do not commit the value. `qlegal_local` is an approved local seed name. Seed refuses any host other than `localhost`, `127.0.0.1`, `::1`, or `postgres`.
 
 Without the `platform_module_flags` row, `appointments_enabled` stays false and `/appointments` shows maintenance. The insert turns appointments and notarize on.
 
@@ -96,31 +96,37 @@ These environment variables are local-only. Do not set them in staging or produc
 
 `SESSION_DEV_RELAX_IDENTITY` is read only when `NODE_ENV` is `development`. The liveness bypass list is the same.
 
+`SESSION_DEV_RELAX_LOCATION=true` skips the lobby geocoder, including `verifyLocation`, only when `NODE_ENV` is exactly `development`. Production, test, staging, blank, and unset ignore the flag, so the location service is still called. No web flag is required. The sequence above sets both.
+
+`seed:qsign-local` sets `users.terms_accepted_at` for `lawyer@qlegal.local` and `principal1@qlegal.local` with a JS `Date`, so the first login does not stop on `/platform-entry`. It also stores an approved commission certificate for `seed-user-enp-lawyer`, which is what the ENP shell checks before it shows **Commission certificate required**.
+
 ### Signing rows
 
 `pnpm --filter @repo/db seed:qsign-local` replaces hand-written signing SQL. It refuses a non-local database and refuses `NODE_ENV=production`. It uses a JS `Date` for timestamps and leaves `quicksign_projects.plot_completed_at` null so placement still runs.
 
 It creates:
 
-- an in-person appointment `local-qsign-appointment` (`kind=quicksign`, `session_mode=in_person`) linked by `quicksign_projects.appointment_id`
+- an in-person appointment `a1111111-1111-4111-8111-111111111111` (`kind=quicksign`, `session_mode=in_person`) linked by `quicksign_projects.appointment_id`. Session location and presence routes require a UUID, so this id is a UUID.
 - QuickSign project `local-qsign-project` (`signing_provider=qsign`, `pending_signatures`) for `lawyer@qlegal.local` and `principal1@qlegal.local`
 - document review `local-qsign-review` (`status=approved`, `approved_path=quicksign`) and its file row
-- meeting appointment `local-meeting-appointment` (`kind=standard`, `session_mode=remote`) plus `meeting_signature_requests` for both appointments
+- meeting appointment `a2222222-2222-4222-8222-222222222222` (`kind=standard`, `session_mode=remote`) plus `meeting_signature_requests` for both appointments
 - a one-page PDF on local disk at `apps/backend/.local-storage/qlegal-documents/seed-sub-org-enp-lawyer/local-qsign/deed.pdf`
 
 Run it after `pnpm --filter @repo/db seed`. If you set `LOCAL_FILE_STORAGE_DIR`, export it before this script and before Nest so both use the same directory.
 
-Open `/ien-session` as the ENP to place fields. The meeting screen for `local-meeting-appointment` opens the same ceremony beside the video when `signing_provider` is `qsign`. DocuSign and DocOnChain keep the existing pop-up.
+Open `/ien-session` as the ENP to place fields. The meeting screen for `a2222222-2222-4222-8222-222222222222` opens the same ceremony beside the video when `signing_provider` is `qsign`.
+
+DocuSign and DocOnChain keep the existing pop-up. `document-actions.qsign-plot.test.tsx` covers that branch (`keeps the pop-up plotter for a legacy meeting document`). To see it in this database, set `quicksign_projects.signing_provider` to `doconchain` or `docusign` on a project you are not using for the qsign ceremony. Local disk stays the only local storage option.
 
 ### Local disk storage
 
 Leave `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` unset. Nest then stores files on disk and `getSignedGetUrl` returns an HTTP URL, not `file://`.
 
-| Variable                    | Local example             | What it is                                                                                                                                                                       |
-| --------------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `BACKEND_PUBLIC_URL`        | `http://127.0.0.1:3080`   | Origin the browser uses to call Nest. The disk adapter builds `{BACKEND_PUBLIC_URL}/api/v1/files/local-object?token=…`.                                                          |
-| `LOCAL_DISK_SIGNING_SECRET` | `openssl rand -base64 32` | HMAC key for that token. Never log it. Production fails closed when it is unset. Outside production, an unset value uses the dev-only default `dev-only-local-disk-signing-key`. |
-| `LOCAL_FILE_STORAGE_DIR`    | unset                     | Optional disk root. Default is `apps/backend/.local-storage` when Nest is started from that package.                                                                             |
+| Variable                    | Local example             | What it is                                                                                                                                                                                                                               |
+| --------------------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BACKEND_PUBLIC_URL`        | `http://127.0.0.1:3080`   | Origin the browser uses to call Nest. The disk adapter builds `{BACKEND_PUBLIC_URL}/api/v1/files/local-object?token=…`.                                                                                                                  |
+| `LOCAL_DISK_SIGNING_SECRET` | `openssl rand -base64 32` | HMAC key for that token. Never log it. The dev-only default `dev-only-local-disk-signing-key` is used only when `NODE_ENV` is exactly `development` and this variable is unset. Test, production, staging, blank, and unset fail closed. |
+| `LOCAL_FILE_STORAGE_DIR`    | unset                     | Optional disk root. Default is `apps/backend/.local-storage` when Nest is started from that package.                                                                                                                                     |
 
 The route checks the HMAC with a constant-time compare, rejects a tampered or expired token, and refuses `..`, absolute paths, NUL bytes, and a symlink that leaves the storage root. The response sets the file content type and `Cache-Control: private, no-store`. S3 and other object storage are unchanged.
 
@@ -184,7 +190,7 @@ The dev server listens on port 3001 and proxies `/api` to `BACKEND_PROXY_ORIGIN`
 ## Signing once both processes are up
 
 1. Sign in as `lawyer@qlegal.local` or `principal1@qlegal.local`. Read the password from `packages/db/src/seed.ts`. Read the login code from the Nest `[dev-otp]` line.
-2. Open `/ien-session` for project `local-qsign-project`, or the meeting for `local-meeting-appointment`.
+2. Open `/ien-session` for project `local-qsign-project`, or the meeting for `a2222222-2222-4222-8222-222222222222`.
 3. The ceremony shows **I accept the terms of use of Notario.PH by Qlegal, operated by Quanby Solutions, Inc.** and assent version `notario-ph-by-qlegal-assent-v1`.
 4. While another signer is still pending, the ENP sees **Waiting for signers** and cannot sign their fields.
 5. The ENP uploads `/tmp/qlegal-enp-cert/enp.p12` and the passphrase only on **Complete signature**. A step-up prompt is labeled **Email code**. The code is the `[dev-otp]` line, not an email. The retry uses the same assent id.

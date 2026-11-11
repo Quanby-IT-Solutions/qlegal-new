@@ -9,7 +9,7 @@ import { createHash } from "node:crypto"
 import { mkdir, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-import { inArray } from "drizzle-orm"
+import { eq, inArray } from "drizzle-orm"
 import { drizzle } from "drizzle-orm/node-postgres"
 import { Pool } from "pg"
 
@@ -18,6 +18,7 @@ import {
 	appointments,
 	documentReviewRequestFiles,
 	documentReviewRequests,
+	enpProfiles,
 	fileObjects,
 	meetingSignatureRequests,
 	quicksignProjects,
@@ -30,11 +31,14 @@ const ENP_USER_ID = "seed-user-enp-lawyer"
 const PRINCIPAL_USER_ID = "seed-user-principal-one"
 const SUB_ORG_ID = "seed-sub-org-enp-lawyer"
 const FILE_ID = "local-qsign-file"
-const QUICKSIGN_APPOINTMENT_ID = "local-qsign-appointment"
-const MEETING_APPOINTMENT_ID = "local-meeting-appointment"
+const COMMISSION_FILE_ID = "local-qsign-commission-file"
+// Session location and presence routes require a UUID appointment id.
+const QUICKSIGN_APPOINTMENT_ID = "a1111111-1111-4111-8111-111111111111"
+const MEETING_APPOINTMENT_ID = "a2222222-2222-4222-8222-222222222222"
 const PROJECT_ID = "local-qsign-project"
 const REVIEW_ID = "local-qsign-review"
 const STORAGE_KEY = `${SUB_ORG_ID}/local-qsign/deed.pdf`
+const COMMISSION_KEY = `${SUB_ORG_ID}/local-qsign/commission.pdf`
 
 function storageRoot(): string {
 	const configured = process.env.LOCAL_FILE_STORAGE_DIR?.trim()
@@ -81,9 +85,13 @@ async function main(): Promise<void> {
 	const pdf = minimalPdf()
 	const root = storageRoot()
 	const objectPath = path.join(root, "qlegal-documents", STORAGE_KEY)
+	const commissionPath = path.join(root, "qlegal-documents", COMMISSION_KEY)
 	await mkdir(path.dirname(objectPath), { recursive: true })
+	await mkdir(path.dirname(commissionPath), { recursive: true })
 	await writeFile(objectPath, pdf)
 	await writeFile(`${objectPath}.meta.json`, JSON.stringify({ contentType: "application/pdf" }))
+	await writeFile(commissionPath, pdf)
+	await writeFile(`${commissionPath}.meta.json`, JSON.stringify({ contentType: "application/pdf" }))
 
 	const pool = new Pool({ connectionString: process.env.DATABASE_URL })
 	const db = drizzle({ client: pool })
@@ -99,6 +107,11 @@ async function main(): Promise<void> {
 		}
 
 		await db.transaction(async tx => {
+			await tx
+				.update(users)
+				.set({ termsAcceptedAt: now, updatedAt: now })
+				.where(inArray(users.id, [ENP_USER_ID, PRINCIPAL_USER_ID]))
+
 			await tx
 				.insert(fileObjects)
 				.values({
@@ -126,6 +139,45 @@ async function main(): Promise<void> {
 						deletedAt: null,
 					},
 				})
+
+			await tx
+				.insert(fileObjects)
+				.values({
+					id: COMMISSION_FILE_ID,
+					subOrgId: SUB_ORG_ID,
+					ownerUserId: ENP_USER_ID,
+					bucket: "qlegal-documents",
+					s3Key: COMMISSION_KEY,
+					mime: "application/pdf",
+					sizeBytes: pdf.length,
+					sha256: createHash("sha256").update(pdf).digest("hex"),
+					purpose: "enp_commission_certificate",
+					virusScanStatus: "skipped",
+					createdAt: now,
+				})
+				.onConflictDoUpdate({
+					target: fileObjects.id,
+					set: {
+						s3Key: COMMISSION_KEY,
+						mime: "application/pdf",
+						sizeBytes: pdf.length,
+						sha256: createHash("sha256").update(pdf).digest("hex"),
+						purpose: "enp_commission_certificate",
+						virusScanStatus: "skipped",
+						deletedAt: null,
+					},
+				})
+
+			await tx
+				.update(enpProfiles)
+				.set({
+					commissionCertificateFileObjectId: COMMISSION_FILE_ID,
+					commissionCertificateStatus: "approved",
+					commissionCertificateSubmittedAt: now,
+					commissionCertificateReviewedAt: now,
+					updatedAt: now,
+				})
+				.where(eq(enpProfiles.userId, ENP_USER_ID))
 
 			const appointmentBase = {
 				clientUserId: PRINCIPAL_USER_ID,
@@ -365,7 +417,7 @@ async function main(): Promise<void> {
 	}
 
 	console.log(
-		`Qsign local demo ready. Project ${PROJECT_ID}, in-person appointment ${QUICKSIGN_APPOINTMENT_ID}, meeting appointment ${MEETING_APPOINTMENT_ID}. plot_completed_at is null. PDF: ${objectPath}`
+		`Qsign local demo ready. Project ${PROJECT_ID}, in-person appointment ${QUICKSIGN_APPOINTMENT_ID}, meeting appointment ${MEETING_APPOINTMENT_ID}. plot_completed_at is null. Terms accepted and the ENP commission certificate is approved. PDF: ${objectPath}`
 	)
 }
 
