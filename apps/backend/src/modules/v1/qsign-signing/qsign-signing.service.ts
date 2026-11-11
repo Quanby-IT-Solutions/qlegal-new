@@ -41,6 +41,7 @@ import {
 } from "../quicksign/lib/ien-live-signing-gates"
 import { openValidEnpKeystore, unavailableEnpNotarizationHandoff } from "./qsign-signing.enp"
 import {
+	closedProjectStatus,
 	lockProjectsAfterCeremony,
 	readCeremonyLink,
 	runSigningTransaction,
@@ -147,6 +148,16 @@ export class QsignSigningService {
 			// both commit and the union would survive. FEAT-005 takes this same lock
 			// before it writes signature_value or signed_at.
 			await this.assertCeremonyOpen(tx, scope)
+			// The ENP+file fallback is not in the ceremony link when appointment_id
+			// is null. Lock it after the appointment and the linked projects, then
+			// re-read its status before any field, audit, or stamp write.
+			const projectId =
+				scope.kind === "quicksign"
+					? scope.quicksignProjectId
+					: await linkedMeetingProjectId(tx, scope, document.enpUserId)
+			if (projectId) {
+				await lockProjectsAfterCeremony(tx, scope, [projectId])
+			}
 			const [signed] = await tx
 				.select({ id: signingDocumentFields.id })
 				.from(signingDocumentFields)
@@ -191,13 +202,10 @@ export class QsignSigningService {
 						]
 			)
 			// QuickSign stamps plotCompletedAt even when the saved set is empty. A meeting
-			// document uses the same marker the meeting screen already reads.
-			const projectId =
-				scope.kind === "quicksign"
-					? scope.quicksignProjectId
-					: await linkedMeetingProjectId(tx, scope, document.enpUserId)
+			// document uses the same marker the meeting screen already reads. The
+			// fallback row was locked and re-read above, so a cancelled project never
+			// reaches this write.
 			if (projectId) {
-				await lockProjectsAfterCeremony(tx, scope, [projectId])
 				await tx
 					.update(quicksignProjects)
 					.set({ plotCompletedAt: placedAt, updatedAt: placedAt })
@@ -790,10 +798,6 @@ export class QsignSigningService {
 			throw new ORPCError("BAD_REQUEST", { message: "The document could not be read as a PDF." })
 		}
 	}
-}
-
-function closedProjectStatus(status: string | null | undefined) {
-	return status === "cancelled" || status === "declined"
 }
 
 async function linkedMeetingProjectId(

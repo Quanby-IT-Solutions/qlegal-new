@@ -57,6 +57,12 @@ export async function waitSigningDeclineGap() {
 
 const SIGNING_LOCK_ATTEMPTS = 3
 const NOT_FOUND_MESSAGE = "Signing document not found."
+const CLOSED_PROJECT_MESSAGE = "This signing was declined in Notario.PH by Qlegal."
+
+/** Terminal project rows. `declined` is accepted; stored project rows use `cancelled`. */
+export function closedProjectStatus(status: string | null | undefined) {
+	return status === "cancelled" || status === "declined"
+}
 
 /** The link moved between the unlocked read and the locks. The transaction must roll back. */
 export class SigningLinkChangedError extends Error {
@@ -96,10 +102,12 @@ export async function lockSigningScope(
 		for (const projectId of before.projectIds) {
 			const locked = await lockProject(tx, projectId)
 			if (!locked) throw new SigningLinkChangedError()
+			await assertProjectOpenAfterLock(tx, projectId)
 		}
 	} else if (scope.kind === "quicksign") {
 		const locked = await lockProject(tx, scope.quicksignProjectId)
 		if (!locked) throw new ORPCError("NOT_FOUND", { message: NOT_FOUND_MESSAGE })
+		await assertProjectOpenAfterLock(tx, scope.quicksignProjectId)
 	}
 	const after = await readCeremonyLink(tx, scope)
 	if (!sameLink(before, after)) throw new SigningLinkChangedError()
@@ -108,7 +116,8 @@ export async function lockSigningScope(
 /**
  * Lock project rows the ceremony link did not already include. Call only after
  * `lockSigningScope` in the same transaction, so the appointment and the linked
- * projects are already locked. Extra ids are locked in ascending id order.
+ * projects are already locked. Extra ids are locked in ascending id order, and
+ * each one is re-read after its `FOR UPDATE`. A closed row refuses the ceremony.
  */
 export async function lockProjectsAfterCeremony(
 	tx: SigningTx,
@@ -121,6 +130,7 @@ export async function lockProjectsAfterCeremony(
 	for (const projectId of extras) {
 		const locked = await lockProject(tx, projectId)
 		if (!locked) throw new SigningLinkChangedError()
+		await assertProjectOpenAfterLock(tx, projectId)
 	}
 }
 
@@ -207,6 +217,19 @@ async function lockAppointment(tx: SigningTx, appointmentId: string) {
 		.for("update")
 		.limit(1)
 	return row ?? null
+}
+
+/** The row is already locked. A decline that committed first is visible here. */
+async function assertProjectOpenAfterLock(tx: SigningTx, projectId: string) {
+	const [project] = await tx
+		.select({ status: quicksignProjects.status })
+		.from(quicksignProjects)
+		.where(eq(quicksignProjects.id, projectId))
+		.limit(1)
+	if (!project) throw new SigningLinkChangedError()
+	if (closedProjectStatus(project.status)) {
+		throw new ORPCError("CONFLICT", { message: CLOSED_PROJECT_MESSAGE })
+	}
 }
 
 async function lockProject(tx: SigningTx, projectId: string) {
