@@ -2,6 +2,11 @@ import { existsSync, readFileSync } from "node:fs"
 import path from "node:path"
 
 import { NotarialRenderError } from "./errors.js"
+import {
+	NOTARIO_PH_LOGO_PNG_BASE64,
+	QUANBY_LEGAL_LOGO_PNG_BASE64,
+	SUPREME_COURT_SEAL_PNG_BASE64,
+} from "./notarial-asset-bytes.js"
 
 export type NotarialAssets = {
 	notarioPhLogo: Uint8Array
@@ -14,47 +19,21 @@ export type NotarialAssets = {
 	supremeCourtSeal: Uint8Array
 }
 
-const NOTARIO_FILE = "notarioph-by-qlegal-logo.png"
-const QUANBY_FILE = "quanby-legal-logo.png"
-const SC_SEAL_FILE = "supreme-court-seal.png"
-
 let cached: NotarialAssets | undefined
 
 /**
- * Directories that may hold the bundled logos and the Supreme Court seal.
+ * Directory of the source PNGs, next to this package.
  *
- * The files live at `packages/notarial-pdf/assets/notarial`. Vitest and the
- * backend suite both execute this file with `__dirname` set to `src/` (one
- * level below the package root). A Node process that loaded `dist/assets.js`
- * has no `__dirname`, so the search also walks the working directory, the
- * main script, and `node_modules/@repo/notarial-pdf`.
+ * `loadNotarialAssets` does not read it. The generator
+ * `scripts/generate-notarial-asset-bytes.mjs` does, and a caller that already
+ * has a path can still use {@link readNotarialAsset}.
  */
 export function notarialAssetDirs(moduleDir: string): string[] {
 	return [path.resolve(moduleDir, "../assets/notarial")]
 }
 
-function assetCandidates(): string[] {
-	const candidates: string[] = []
-	// Vitest and the Jest transform set this to `src/`. One level up is the
-	// package root, where `assets/notarial` lives. The same relative step
-	// works for a CJS `dist/`.
-	if (typeof __dirname === "string") candidates.push(...notarialAssetDirs(__dirname))
-
-	const starts = [process.cwd()]
-	const entry = process.argv[1]
-	if (typeof entry === "string" && entry.length > 0) starts.push(path.dirname(entry))
-	for (const start of starts) {
-		let dir = start
-		for (let depth = 0; depth < 6; depth++) {
-			candidates.push(path.join(dir, "assets/notarial"))
-			candidates.push(path.join(dir, "packages/notarial-pdf/assets/notarial"))
-			candidates.push(path.join(dir, "node_modules/@repo/notarial-pdf/assets/notarial"))
-			const parent = path.dirname(dir)
-			if (parent === dir) break
-			dir = parent
-		}
-	}
-	return candidates
+function pngBytes(base64: string): Uint8Array {
+	return Uint8Array.from(Buffer.from(base64, "base64"))
 }
 
 /** Read one asset, naming the path in the error when it is missing. */
@@ -66,24 +45,19 @@ export function readNotarialAsset(filePath: string): Uint8Array {
 }
 
 /**
- * The two logos, read once per process.
+ * The two logos and the Supreme Court seal.
  *
- * The first directory that exists wins. A missing file still names the path
- * that was opened.
+ * The bytes are the generated module `notarial-asset-bytes.ts`, produced from
+ * `assets/notarial`. Nothing here reads `process.cwd()`, `process.argv`, or a
+ * stack frame, so a bundle and a planted file cannot redirect the logo.
  */
 export function loadNotarialAssets(): NotarialAssets {
 	if (cached) return cached
 
-	const dirs = assetCandidates()
-	const dir = dirs.find(candidate => existsSync(path.join(candidate, NOTARIO_FILE)))
-	if (!dir) {
-		throw new NotarialRenderError(`Notarial assets not found. Tried: ${dirs.join(", ")}`)
-	}
-
 	cached = {
-		notarioPhLogo: readNotarialAsset(path.join(dir, NOTARIO_FILE)),
-		quanbyLegalLogo: readNotarialAsset(path.join(dir, QUANBY_FILE)),
-		supremeCourtSeal: readNotarialAsset(path.join(dir, SC_SEAL_FILE)),
+		notarioPhLogo: pngBytes(NOTARIO_PH_LOGO_PNG_BASE64),
+		quanbyLegalLogo: pngBytes(QUANBY_LEGAL_LOGO_PNG_BASE64),
+		supremeCourtSeal: pngBytes(SUPREME_COURT_SEAL_PNG_BASE64),
 	}
 	return cached
 }

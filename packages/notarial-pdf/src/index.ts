@@ -121,16 +121,20 @@ export {
 	type SignatureToMerge,
 } from "./merge-signatures.js"
 export {
+	assertRuleISealText,
 	drawRuleIElectronicSeal,
 	layoutRuleISealName,
+	planRuleISeal,
 	rollNumberFromSealLines,
 	ruleIPageSealBox,
+	ruleISealFont,
 	ruleISealQrText,
 	RULE_I_SEAL_FONT_PT,
 	RULE_I_SEAL_HEIGHT_PT,
 	RULE_I_SEAL_MIN_FONT_PT,
 	RULE_I_SEAL_WIDTH_PT,
 	type RuleISealContent,
+	type RuleISealPlan,
 } from "./rule-i-seal.js"
 export {
 	drawPendingField,

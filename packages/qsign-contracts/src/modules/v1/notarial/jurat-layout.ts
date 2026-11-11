@@ -469,12 +469,12 @@ export function certificateClause(
  * the closing follows the table and ends with the notary's "IN WITNESS"
  * attestation and its date.
  *
- * The jurat has no closing; it is not composed at v8. ACKNOWLEDGMENT,
- * OATH_AFFIRMATION ("AFFIRMATION OR OATH") and SIGNATURE_WITNESSING share one
- * certificate: the "BEFORE ME, … this <date>:" opening and the
- * acknowledgment's closing, under their own titles — the three headers the
- * product owner specified. COPY_CERTIFICATION is legacy and keeps its own
- * drafted text.
+ * The jurat has no closing; it is not composed at v8. ACKNOWLEDGMENT keeps
+ * the acknowledgment closing. OATH_AFFIRMATION and SIGNATURE_WITNESSING use
+ * the same opening (the persons appeared, then the identity table) and their
+ * own closing, from the v7 oath and signature-witnessing sentences. They do
+ * not recite the acknowledgment. COPY_CERTIFICATION is legacy and keeps its
+ * own drafted text.
  */
 export function certificateClauseSections(
 	key: CertificateClauseKey,
@@ -512,19 +512,40 @@ export function certificateClauseSections(
 				opening: [beforeMe],
 				closing: acknowledgmentClosing(key === "ACKNOWLEDGMENT_LAND"),
 			}
-		// Oath / affirmation and signature witnessing print the acknowledgment
-		// certificate under their own title: same opening, same closing.
+		// 2004 Rules on Notarial Practice, oath: the person appears, is identified
+		// through competent evidence of identity, and avows under penalty of law
+		// to the truth of the contents. The appearance and the electronic-means
+		// sentence are the shared opening. The closing is the v7 oath, which
+		// already says "declared under oath (or affirmation) and under penalty
+		// of law" that the statements are true and correct.
 		case "OATH_AFFIRMATION":
 			return {
 				title: "AFFIRMATION OR OATH",
 				opening: [beforeMe],
-				closing: acknowledgmentClosing(false),
+				closing: [
+					[
+						plain(
+							"The affiant was identified through competent evidence of identity and declared under oath (or affirmation) and under penalty of law that the statements in the foregoing electronic document are true and correct based on personal knowledge and/or authentic records."
+						),
+					],
+					inWitness,
+				],
 			}
+		// 2004 Rules, signature witnessing: the person appears, is identified
+		// through competent evidence of identity, and signs in the notary's
+		// presence. v7 already says that signing was "in my full view".
 		case "SIGNATURE_WITNESSING":
 			return {
 				title: "SIGNATURE WITNESSING",
 				opening: [beforeMe],
-				closing: acknowledgmentClosing(false),
+				closing: [
+					[
+						plain(
+							"The affiant was identified through competent evidence of identity and signed the foregoing electronic document in my full view."
+						),
+					],
+					inWitness,
+				],
 			}
 		case "COPY_CERTIFICATION": {
 			// Legacy only (no longer offered for new uploads): keeps its own text.

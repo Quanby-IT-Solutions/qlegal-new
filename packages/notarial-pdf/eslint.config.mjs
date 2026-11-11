@@ -41,7 +41,7 @@ const HOST_BOUNDARY = {
 
 export default defineConfig(
 	{
-		ignores: ["eslint.config.mjs", "dist/**"],
+		ignores: ["eslint.config.mjs", "dist/**", "src/notarial-asset-bytes.ts"],
 	},
 	packageConfig,
 	HOST_BOUNDARY

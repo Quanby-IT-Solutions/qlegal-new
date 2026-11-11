@@ -222,6 +222,9 @@ importers:
       '@repo/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@repo/notarial-pdf':
+        specifier: workspace:*
+        version: link:../../packages/notarial-pdf
       '@repo/qsign-contracts':
         specifier: workspace:*
         version: link:../../packages/qsign-contracts

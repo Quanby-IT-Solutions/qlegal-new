@@ -47,6 +47,7 @@
 		"@repo/auth": "workspace:*",
 		"@repo/contracts": "workspace:*",
 		"@repo/db": "workspace:*",
+		"@repo/notarial-pdf": "workspace:*",
 		"@repo/qsign-contracts": "workspace:*",
 		"@repo/signing": "workspace:*",
 		"@scalar/nestjs-api-reference": "^1.0.13",

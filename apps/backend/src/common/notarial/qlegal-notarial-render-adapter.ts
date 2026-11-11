@@ -1,0 +1,1042 @@
+import { HttpException, HttpStatus, NotFoundException } from "@nestjs/common"
+import { and, asc, desc, eq, inArray, isNull, or } from "drizzle-orm"
+
+import { normalizeEdstAtcCode, resolveNotarialBookFooterFields } from "@repo/contracts"
+import {
+	appointmentDocuments,
+	appointments,
+	auditEvents,
+	clientProfiles,
+	documentReviewRequestFiles,
+	documentReviewRequests,
+	enpProfiles,
+	hypervergeTransactions,
+	meetingSignatureRequests,
+	quicksignProjects,
+	quicksignSigners,
+	registryActs,
+	users,
+} from "@repo/db/schema"
+import { manilaDate, NotarialRenderError, renderNotarialCertificate } from "@repo/notarial-pdf"
+import type {
+	Affiant,
+	EdstBlock,
+	EnbBlock,
+	NotarialRenderAct,
+	NotarialRenderInput,
+	NotarialRenderMode,
+} from "@repo/qsign-contracts/notarial-render"
+
+import {
+	formatGovernmentIdTypeLabel,
+	governmentIdIssuingAuthority,
+	readHypervergeTransactionDocumentType,
+} from "@/services/hyperverge/government-id-type-label"
+import {
+	extractIdIssueDateFromOcr,
+	extractIdNumberFromOcr,
+	extractIdPlaceOfIssueFromOcr,
+	extractIdTypeFromOcr,
+} from "@/services/hyperverge/hyperverge-kyc-ocr"
+import {
+	isLivenessWorkflowKind,
+	workflowKindFromTxnRaw,
+} from "@/services/hyperverge/hyperverge-workflow"
+import { db } from "@/common/database/database.client"
+
+/**
+ * The only place qlegal rows become {@link NotarialRenderInput}.
+ *
+ * A QuickSign project or a meeting document is read from `enp_profiles`,
+ * `registry_acts`, the eDST receipt, and signer KYC. DocOnChain stamp code is
+ * not on this path. Signing and sealing are FEAT-008.
+ */
+export const NOTARIO_PRODUCT_NAME = "Notario.PH by Qlegal"
+export const NOTARIO_COMPANY_NAME = "Quanby Solutions, Inc."
+
+/**
+ * `NotarialRenderInput.sealImage` is required. The Rule I painter does not
+ * draw it: the seal is the ENP name, the roll number, and the verification
+ * URL. This 1×1 PNG only satisfies the schema and the embedder. It is not the
+ * Notario.PH logo and it is not company branding on the seal.
+ */
+const SCHEMA_SEAL_PLACEHOLDER = Uint8Array.from(
+	Buffer.from(
+		"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+		"base64"
+	)
+)
+
+const SEAL_NAME_TOO_LONG = "SEAL_NAME_TOO_LONG"
+const NOTARIAL_RENDER_ERROR = "NOTARIAL_RENDER_ERROR"
+const SESSION_LOCATION_AUDIT_EVENT = "session_location_verify"
+const DEFAULT_VERIFY_ORIGIN = "https://notario.ph"
+
+export type QlegalNotarialDocumentRef =
+	| { kind: "quicksign"; projectId: string }
+	| { kind: "meeting"; appointmentId: string; documentFileObjectId: string }
+
+type CertificateRenderer = (input: NotarialRenderInput) => Promise<Uint8Array>
+
+export type QlegalNotarialPrepareOptions = {
+	/** Instant printed as the notarization time. A JS Date, never SQL now(). */
+	notarizedAt?: Date
+	/** Origin of the Notario.PH by Qlegal verify page. */
+	verifyOrigin?: string
+	/** Certificate renderer. The default is {@link renderNotarialCertificate}. */
+	renderCertificate?: CertificateRenderer
+}
+
+type SessionMode = "remote" | "in_person" | "hybrid"
+
+type ProfileName = {
+	firstName: string
+	middleName: string
+	lastName: string
+	suffix?: string | null
+}
+
+type EnpRow = ProfileName & {
+	userId: string
+	sealDisplayName: string | null
+	rollNo: string | null
+	npnCommissionNo: string | null
+	commissionValidUntil: Date | null
+	ptrNo: string | null
+	ptrDate: Date | null
+	ptrLocation: string | null
+	ibpNo: string | null
+	ibpDate: string | null
+	ibpChapter: string | null
+	mcleNo: string | null
+	mcleDate: Date | null
+	mcleStatus: "newly_admitted" | "practicing" | null
+	ulasCompliance: string | null
+	notaryAddress: string | null
+	homeStreet: string | null
+	barangay: string | null
+	cityProvince: string | null
+	ledgerSignatureImageData: string | null
+	governmentIdType: string | null
+	latestHypervergeTxnId: string | null
+}
+
+type RegistryActRow = {
+	actNumber: string
+	actType: string
+	title: string
+	pageNo: string | null
+	bookNo: string | null
+	entryNumber: string | null
+	executedAt: Date
+	appointmentId: string | null
+}
+
+type ReceiptRow = {
+	transactionNo: string | null
+	paidAt: Date | null
+	amountCentavos: number | null
+	atcCode: string | null
+	edstCount: number
+	edstEntryNumber: string | null
+	documentType: string | null
+	notarizationType: string | null
+}
+
+type SignerRow = {
+	userId: string | null
+	email: string
+	name: string
+	sequence: number
+}
+
+type AccountRow = { id: string; email: string; name: string }
+
+type IdentityProfile = ProfileName & {
+	userId: string
+	governmentIdType: string | null
+	latestHypervergeTxnId: string | null
+}
+
+type KycTxn = {
+	id: string
+	userId: string
+	ocrJson: unknown
+	rawResponseJson: unknown
+	updatedAt: Date
+}
+
+export type QlegalNotarialRows = {
+	kind: QlegalNotarialDocumentRef["kind"]
+	enp: EnpRow
+	email: string
+	act: RegistryActRow
+	receipt: ReceiptRow | null
+	affiants: Affiant[]
+	notarizationType: string | null
+	sessionMode: SessionMode | null
+	ipLocation: string | null
+	notarizedAt: Date
+	verifyOrigin: string
+}
+
+/** Document-type and notarial-act labels that select a certificate clause. */
+export function mapQlegalActType(notarizationType: string | null | undefined): NotarialRenderAct {
+	const value = (notarizationType ?? "")
+		.trim()
+		.toLowerCase()
+		.replace(/[\s-]+/g, "_")
+	if (value === "jurat") return "JURAT"
+	if (value === "acknowledgment") return "ACKNOWLEDGMENT"
+	if (value === "oath" || value === "oath_affirmation" || value === "affirmation") return "OATH"
+	if (value === "signature_witnessing") return "SIGNATURE_WITNESSING"
+	throw new NotarialRenderError(
+		`Notarial act "${notarizationType ?? ""}" is not a certificate act. Use JURAT, ACKNOWLEDGMENT, OATH, or SIGNATURE_WITNESSING.`
+	)
+}
+
+/** In-person sessions are IEN. Remote and hybrid sessions are REN. */
+export function mapQlegalNotarizationMode(
+	sessionMode: SessionMode | null | undefined
+): NotarialRenderMode {
+	return sessionMode === "in_person" ? "IEN" : "REN"
+}
+
+function text(value: string | null | undefined): string {
+	return value?.trim() ?? ""
+}
+
+function asDate(value: Date | string | null | undefined): Date | null {
+	if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value
+	if (typeof value !== "string" || !value.trim()) return null
+	const parsed = new Date(value)
+	return Number.isNaN(parsed.getTime()) ? null : parsed
+}
+
+function calendarDate(value: Date | null | undefined): string {
+	const instant = asDate(value)
+	return instant ? manilaDate(instant) : ""
+}
+
+function personName(parts: ProfileName, fallback: string): string {
+	const joined = [parts.firstName, parts.middleName, parts.lastName, parts.suffix]
+		.map(part => text(part))
+		.filter(Boolean)
+		.join(" ")
+	return joined || text(fallback)
+}
+
+function sealDisplayName(enp: EnpRow): string {
+	return text(enp.sealDisplayName) || personName(enp, "")
+}
+
+function businessAddress(enp: EnpRow): string {
+	const explicit = text(enp.notaryAddress)
+	if (explicit) return explicit
+	return [enp.homeStreet, enp.barangay, enp.cityProvince]
+		.map(part => text(part))
+		.filter(Boolean)
+		.join(", ")
+}
+
+function signatureDataUrl(value: string | null): string | null {
+	const image = text(value)
+	return image.startsWith("data:image/") ? image : null
+}
+
+function positiveInt(value: string | number | null | undefined): number | null {
+	if (typeof value === "number") return Number.isInteger(value) && value > 0 ? value : null
+	const digits = text(value).replace(/[^\d]/g, "")
+	const parsed = Number.parseInt(digits, 10)
+	return Number.isInteger(parsed) && parsed > 0 ? parsed : null
+}
+
+function shortenGeocodedAddress(address: string): string {
+	const parts = address
+		.split(",")
+		.map(part => part.replace(/\b\d{4}\b/g, "").trim())
+		.filter(Boolean)
+	return parts.slice(-3).join(", ")
+}
+
+function verifyOriginOf(explicit?: string): string {
+	const chosen = text(explicit) || text(process.env.NOTARIOPH_APP_URL) || DEFAULT_VERIFY_ORIGIN
+	return chosen.replace(/\/$/, "")
+}
+
+/** Notario.PH by Qlegal document verify page for one register entry. */
+export function qlegalNotarialVerifyUrl(entryNumber: string, origin: string): string {
+	const url = new URL("/verify/document", `${origin}/`)
+	const entry = text(entryNumber)
+	if (entry) url.searchParams.set("actNumber", entry)
+	return url.toString()
+}
+
+function enbFromRegistryAct(act: RegistryActRow): EnbBlock {
+	const executedAt = asDate(act.executedAt)
+	if (!executedAt) {
+		throw new NotarialRenderError(
+			"The registry act has no execution date for the notarial book series."
+		)
+	}
+	const footer = resolveNotarialBookFooterFields({
+		bookNo: act.bookNo,
+		pageNo: act.pageNo,
+		executedAt,
+		actNumber: act.actNumber,
+		entryNumber: act.entryNumber,
+	})
+	const docNo = positiveInt(footer?.docNo ?? act.actNumber)
+	const pageNo = positiveInt(footer?.pageNo ?? act.pageNo)
+	const book = text(footer?.bookNo ?? act.bookNo)
+	const series = text(footer?.seriesYear)
+	if (!docNo || !pageNo || !book || !series) {
+		throw new NotarialRenderError(
+			"The registry act is missing an act number, page, book, or series for the notarial certificate."
+		)
+	}
+	return {
+		docNo,
+		pageNo,
+		book,
+		series,
+		display: `${docNo} - ${pageNo} - ${book} - ${series}`,
+	}
+}
+
+function edstFromReceipt(receipt: ReceiptRow | null, documentTitle: string): EdstBlock {
+	const docType = text(receipt?.documentType) || text(documentTitle) || null
+	const hasReceipt = Boolean(
+		receipt &&
+		(text(receipt.transactionNo) ||
+			receipt.paidAt instanceof Date ||
+			typeof receipt.amountCentavos === "number")
+	)
+	if (!hasReceipt && (receipt?.edstCount ?? 0) <= 0) {
+		return {
+			status: "EXEMPT",
+			reference: null,
+			amount: null,
+			paidAt: null,
+			dsCode: null,
+			docType,
+		}
+	}
+	if (!receipt || !hasReceipt) {
+		return {
+			status: "NOT_PAID",
+			reference: null,
+			amount: null,
+			paidAt: null,
+			dsCode: null,
+			docType,
+		}
+	}
+	const paidAt = asDate(receipt.paidAt)
+	return {
+		status: "PAID",
+		reference: text(receipt.transactionNo) || null,
+		amount:
+			typeof receipt.amountCentavos === "number"
+				? `PHP ${(receipt.amountCentavos / 100).toFixed(2)}`
+				: null,
+		paidAt,
+		dsCode: normalizeEdstAtcCode(receipt.atcCode),
+		docType,
+	}
+}
+
+function flattenKycOcr(ocrJson: unknown): Record<string, unknown> | null {
+	if (!ocrJson || typeof ocrJson !== "object" || Array.isArray(ocrJson)) return null
+	const record = ocrJson as Record<string, unknown>
+	const out: Record<string, unknown> = {}
+	if (Array.isArray(record.modules)) {
+		for (const mod of record.modules) {
+			if (!mod || typeof mod !== "object" || Array.isArray(mod)) continue
+			const fields = (mod as Record<string, unknown>).fieldsExtracted
+			if (!fields || typeof fields !== "object" || Array.isArray(fields)) continue
+			for (const [key, value] of Object.entries(fields as Record<string, unknown>)) {
+				if (!(key in out)) out[key] = value
+			}
+		}
+	}
+	const merged = record.mergedFields
+	if (merged && typeof merged === "object" && !Array.isArray(merged)) {
+		Object.assign(out, merged)
+	}
+	return Object.keys(out).length > 0 ? out : null
+}
+
+function competentEvidence(
+	profile: IdentityProfile | undefined,
+	txn: KycTxn | undefined
+): Affiant["competentEvidence"] {
+	const ocr = flattenKycOcr(txn?.ocrJson)
+	const idType =
+		formatGovernmentIdTypeLabel(profile?.governmentIdType) ||
+		formatGovernmentIdTypeLabel(readHypervergeTransactionDocumentType(txn?.rawResponseJson)) ||
+		(ocr ? formatGovernmentIdTypeLabel(extractIdTypeFromOcr(ocr)) : null) ||
+		""
+	const issuedPlace =
+		(ocr ? extractIdPlaceOfIssueFromOcr(ocr) : null) || governmentIdIssuingAuthority(idType) || ""
+	return {
+		idType,
+		idNumber: ocr ? extractIdNumberFromOcr(ocr) || "" : "",
+		issuedOn: ocr ? extractIdIssueDateFromOcr(ocr) || "" : "",
+		issuedPlace,
+	}
+}
+
+function pickTxn(profile: IdentityProfile | undefined, txns: KycTxn[]): KycTxn | undefined {
+	const idTxns = txns.filter(
+		txn => !isLivenessWorkflowKind(workflowKindFromTxnRaw(txn.rawResponseJson))
+	)
+	const linked = profile?.latestHypervergeTxnId
+		? idTxns.find(txn => txn.id === profile.latestHypervergeTxnId)
+		: undefined
+	if (linked) return linked
+	return idTxns.find(txn => txn.ocrJson) ?? idTxns[0]
+}
+
+function affiantsFromSigners(
+	signers: SignerRow[],
+	accounts: AccountRow[],
+	clients: IdentityProfile[],
+	enps: IdentityProfile[],
+	txns: KycTxn[]
+): Affiant[] {
+	const accountByEmail = new Map(accounts.map(row => [row.email.toLowerCase(), row]))
+	const clientByUser = new Map(clients.map(row => [row.userId, row]))
+	const enpByUser = new Map(enps.map(row => [row.userId, row]))
+	const txnsByUser = new Map<string, KycTxn[]>()
+	const ordered = [...txns].sort(
+		(left, right) => right.updatedAt.getTime() - left.updatedAt.getTime()
+	)
+	for (const txn of ordered) {
+		const list = txnsByUser.get(txn.userId) ?? []
+		list.push(txn)
+		txnsByUser.set(txn.userId, list)
+	}
+
+	return [...signers]
+		.sort((left, right) => left.sequence - right.sequence)
+		.map(signer => {
+			const account =
+				(signer.userId ? accounts.find(row => row.id === signer.userId) : undefined) ??
+				accountByEmail.get(signer.email.toLowerCase())
+			const userId = signer.userId ?? account?.id ?? null
+			const client = userId ? clientByUser.get(userId) : undefined
+			const enp = userId ? enpByUser.get(userId) : undefined
+			const profile = client ?? enp
+			const fullName = profile
+				? personName(profile, signer.name || account?.name || signer.email)
+				: text(signer.name) || text(account?.name) || text(signer.email)
+			return {
+				fullName,
+				competentEvidence: competentEvidence(
+					profile,
+					userId ? pickTxn(profile, txnsByUser.get(userId) ?? []) : undefined
+				),
+			}
+		})
+		.filter(affiant => affiant.fullName.trim().length > 0)
+}
+
+function locationFromAudit(payload: unknown): string | null {
+	if (!payload || typeof payload !== "object" || Array.isArray(payload)) return null
+	const record = payload as { allowed?: boolean; details?: { formattedAddress?: string } }
+	if (record.allowed !== true) return null
+	const address = text(record.details?.formattedAddress)
+	return address ? shortenGeocodedAddress(address) : null
+}
+
+function pickRegistryAct(
+	acts: RegistryActRow[],
+	entryNumber: string | null
+): RegistryActRow | null {
+	const entry = text(entryNumber)
+	if (entry) return acts.find(act => text(act.entryNumber) === entry) ?? null
+	return acts.length === 1 ? (acts[0] ?? null) : null
+}
+
+/** Pure mapping. Database rows enter {@link NotarialRenderInput} only through here. */
+export function qlegalRowsToNotarialRenderInput(rows: QlegalNotarialRows): NotarialRenderInput {
+	const executedAt = asDate(rows.notarizedAt)
+	if (!executedAt) {
+		throw new NotarialRenderError("notarizedAt must be a JavaScript Date.")
+	}
+	const enb = enbFromRegistryAct(rows.act)
+	const entry = text(rows.act.entryNumber) || enb.display || ""
+	const origin = verifyOriginOf(rows.verifyOrigin)
+	const verifyUrl = qlegalNotarialVerifyUrl(entry, origin)
+	return {
+		enp: {
+			fullName: sealDisplayName(rows.enp),
+			rollNumber: text(rows.enp.rollNo),
+			commissionNumber: text(rows.enp.npnCommissionNo),
+			commissionValidUntil: calendarDate(rows.enp.commissionValidUntil),
+			ptrNumber: text(rows.enp.ptrNo),
+			ptrDate: calendarDate(rows.enp.ptrDate),
+			ptrPlace: text(rows.enp.ptrLocation),
+			ibpNumber: text(rows.enp.ibpNo),
+			ibpDate: text(rows.enp.ibpDate),
+			ibpChapter: text(rows.enp.ibpChapter),
+			email: text(rows.email),
+			businessAddress: businessAddress(rows.enp),
+			mcleComplianceNumber:
+				text(rows.enp.mcleNo) || (rows.enp.mcleStatus === "newly_admitted" ? "Newly Admitted" : ""),
+			mcleComplianceDate: calendarDate(rows.enp.mcleDate),
+			ulasCompliance: text(rows.enp.ulasCompliance) || null,
+			signatureImage: signatureDataUrl(rows.enp.ledgerSignatureImageData),
+		},
+		enb,
+		edst: edstFromReceipt(rows.receipt, rows.act.title),
+		affiants: rows.affiants,
+		actType: mapQlegalActType(rows.notarizationType),
+		verifyUrl,
+		qrPayload: verifyUrl,
+		sealImage: SCHEMA_SEAL_PLACEHOLDER,
+		notarizedAt: executedAt,
+		ipLocation: text(rows.ipLocation) || null,
+		mode: mapQlegalNotarizationMode(rows.sessionMode),
+	}
+}
+
+const enpColumns = {
+	userId: enpProfiles.userId,
+	sealDisplayName: enpProfiles.sealDisplayName,
+	firstName: enpProfiles.firstName,
+	middleName: enpProfiles.middleName,
+	lastName: enpProfiles.lastName,
+	suffix: enpProfiles.suffix,
+	rollNo: enpProfiles.rollNo,
+	npnCommissionNo: enpProfiles.npnCommissionNo,
+	commissionValidUntil: enpProfiles.commissionValidUntil,
+	ptrNo: enpProfiles.ptrNo,
+	ptrDate: enpProfiles.ptrDate,
+	ptrLocation: enpProfiles.ptrLocation,
+	ibpNo: enpProfiles.ibpNo,
+	ibpDate: enpProfiles.ibpDate,
+	ibpChapter: enpProfiles.ibpChapter,
+	mcleNo: enpProfiles.mcleNo,
+	mcleDate: enpProfiles.mcleDate,
+	mcleStatus: enpProfiles.mcleStatus,
+	ulasCompliance: enpProfiles.ulasCompliance,
+	notaryAddress: enpProfiles.notaryAddress,
+	homeStreet: enpProfiles.homeStreet,
+	barangay: enpProfiles.barangay,
+	cityProvince: enpProfiles.cityProvince,
+	ledgerSignatureImageData: enpProfiles.ledgerSignatureImageData,
+	governmentIdType: enpProfiles.governmentIdType,
+	latestHypervergeTxnId: enpProfiles.latestHypervergeTxnId,
+}
+
+const receiptColumns = {
+	transactionNo: appointmentDocuments.edstTransactionNo,
+	paidAt: appointmentDocuments.edstPaidAt,
+	amountCentavos: appointmentDocuments.edstAmountCentavos,
+	atcCode: appointmentDocuments.edstAtcCode,
+	edstCount: appointmentDocuments.edstCount,
+	edstEntryNumber: appointmentDocuments.edstEntryNumber,
+	documentType: appointmentDocuments.documentType,
+	notarizationType: appointmentDocuments.notarizationType,
+}
+
+const reviewReceiptColumns = {
+	reviewRequestId: documentReviewRequestFiles.reviewRequestId,
+	transactionNo: documentReviewRequestFiles.edstTransactionNo,
+	paidAt: documentReviewRequestFiles.edstPaidAt,
+	amountCentavos: documentReviewRequestFiles.edstAmountCentavos,
+	atcCode: documentReviewRequestFiles.edstAtcCode,
+	edstCount: documentReviewRequestFiles.edstCount,
+	edstEntryNumber: documentReviewRequestFiles.edstEntryNumber,
+	documentType: documentReviewRequestFiles.documentType,
+	notarizationType: documentReviewRequestFiles.notarizationType,
+}
+
+async function loadAccounts(enpUserId: string, emails: string[]): Promise<AccountRow[]> {
+	const uniqueEmails = [...new Set(emails.map(email => email.trim()).filter(Boolean))]
+	return db
+		.select({ id: users.id, email: users.email, name: users.name })
+		.from(users)
+		.where(
+			uniqueEmails.length > 0
+				? or(eq(users.id, enpUserId), inArray(users.email, uniqueEmails))
+				: eq(users.id, enpUserId)
+		)
+}
+
+async function loadIdentity(
+	userIds: string[]
+): Promise<{ clients: IdentityProfile[]; enps: IdentityProfile[]; txns: KycTxn[] }> {
+	if (userIds.length === 0) return { clients: [], enps: [], txns: [] }
+	const [clients, enps, txns] = await Promise.all([
+		db
+			.select({
+				userId: clientProfiles.userId,
+				firstName: clientProfiles.firstName,
+				middleName: clientProfiles.middleName,
+				lastName: clientProfiles.lastName,
+				governmentIdType: clientProfiles.governmentIdType,
+				latestHypervergeTxnId: clientProfiles.latestHypervergeTxnId,
+			})
+			.from(clientProfiles)
+			.where(inArray(clientProfiles.userId, userIds)),
+		db
+			.select({
+				userId: enpProfiles.userId,
+				firstName: enpProfiles.firstName,
+				middleName: enpProfiles.middleName,
+				lastName: enpProfiles.lastName,
+				suffix: enpProfiles.suffix,
+				governmentIdType: enpProfiles.governmentIdType,
+				latestHypervergeTxnId: enpProfiles.latestHypervergeTxnId,
+			})
+			.from(enpProfiles)
+			.where(inArray(enpProfiles.userId, userIds)),
+		db
+			.select({
+				id: hypervergeTransactions.id,
+				userId: hypervergeTransactions.userId,
+				ocrJson: hypervergeTransactions.ocrJson,
+				rawResponseJson: hypervergeTransactions.rawResponseJson,
+				updatedAt: hypervergeTransactions.updatedAt,
+			})
+			.from(hypervergeTransactions)
+			.where(
+				and(
+					inArray(hypervergeTransactions.userId, userIds),
+					eq(hypervergeTransactions.status, "success")
+				)
+			)
+			.orderBy(desc(hypervergeTransactions.updatedAt)),
+	])
+	return {
+		clients,
+		enps,
+		txns: txns.map(txn => ({ ...txn, updatedAt: asDate(txn.updatedAt) ?? new Date(0) })),
+	}
+}
+
+async function loadIpLocation(
+	enpUserId: string,
+	appointmentId: string | null,
+	cityProvince: string | null
+): Promise<string | null> {
+	if (appointmentId) {
+		const events = await db
+			.select({ payload: auditEvents.payload })
+			.from(auditEvents)
+			.where(
+				and(
+					eq(auditEvents.eventType, SESSION_LOCATION_AUDIT_EVENT),
+					eq(auditEvents.actorUserId, enpUserId),
+					eq(auditEvents.targetId, appointmentId)
+				)
+			)
+			.orderBy(desc(auditEvents.occurredAt))
+			.limit(10)
+		for (const event of events) {
+			const location = locationFromAudit(event.payload)
+			if (location) return location
+		}
+	}
+	const city = text(cityProvince)
+	return city ? `${city}, Philippines` : null
+}
+
+async function loadRegistryAct(
+	enpUserId: string,
+	appointmentId: string | null,
+	entryNumber: string | null
+): Promise<RegistryActRow | null> {
+	const entry = text(entryNumber)
+	const acts = await db
+		.select({
+			actNumber: registryActs.actNumber,
+			actType: registryActs.actType,
+			title: registryActs.title,
+			pageNo: registryActs.pageNo,
+			bookNo: registryActs.bookNo,
+			entryNumber: registryActs.entryNumber,
+			executedAt: registryActs.executedAt,
+			appointmentId: registryActs.appointmentId,
+		})
+		.from(registryActs)
+		.where(
+			entry
+				? and(eq(registryActs.enpUserId, enpUserId), eq(registryActs.entryNumber, entry))
+				: appointmentId
+					? and(
+							eq(registryActs.enpUserId, enpUserId),
+							eq(registryActs.appointmentId, appointmentId)
+						)
+					: eq(registryActs.enpUserId, enpUserId)
+		)
+		.limit(20)
+	return pickRegistryAct(
+		acts.map(act => ({ ...act, executedAt: asDate(act.executedAt) ?? new Date(Number.NaN) })),
+		entry || null
+	)
+}
+
+function requireAct(act: RegistryActRow | null): RegistryActRow {
+	if (!act || Number.isNaN(act.executedAt.getTime())) {
+		throw new NotarialRenderError(
+			"The notarial book entry is not on the register yet. Save the registry act before preparing the certificate."
+		)
+	}
+	return act
+}
+
+async function rowsFromParties(args: {
+	kind: QlegalNotarialDocumentRef["kind"]
+	enpUserId: string
+	signers: SignerRow[]
+	receipt: ReceiptRow | null
+	appointmentId: string | null
+	sessionMode: SessionMode | null
+	fallbackNotarizationType: string | null
+	notarizedAt: Date
+	verifyOrigin: string
+}): Promise<QlegalNotarialRows> {
+	const [enpRow] = await db
+		.select(enpColumns)
+		.from(enpProfiles)
+		.where(eq(enpProfiles.userId, args.enpUserId))
+		.limit(1)
+	if (!enpRow) {
+		throw new NotarialRenderError(
+			"An ENP profile is required before the notarial certificate can be prepared."
+		)
+	}
+
+	const accounts = await loadAccounts(
+		args.enpUserId,
+		args.signers.map(signer => signer.email)
+	)
+	const enpAccount = accounts.find(account => account.id === args.enpUserId)
+	const signerIds = [
+		...new Set(
+			args.signers
+				.map(
+					signer =>
+						signer.userId ??
+						accounts.find(account => account.email.toLowerCase() === signer.email.toLowerCase())?.id
+				)
+				.filter((id): id is string => Boolean(id))
+		),
+	]
+	const [identity, act, ipLocation] = await Promise.all([
+		loadIdentity(signerIds),
+		loadRegistryAct(args.enpUserId, args.appointmentId, args.receipt?.edstEntryNumber ?? null),
+		loadIpLocation(args.enpUserId, args.appointmentId, enpRow.cityProvince),
+	])
+	const affiants = affiantsFromSigners(
+		args.signers,
+		accounts,
+		identity.clients,
+		identity.enps,
+		identity.txns
+	)
+	if (affiants.length === 0) {
+		throw new NotarialRenderError("At least one affiant is required on the notarial certificate.")
+	}
+	return {
+		kind: args.kind,
+		enp: {
+			...enpRow,
+			commissionValidUntil: asDate(enpRow.commissionValidUntil),
+			ptrDate: asDate(enpRow.ptrDate),
+			mcleDate: asDate(enpRow.mcleDate),
+		},
+		email: enpAccount?.email ?? "",
+		act: requireAct(act),
+		receipt: args.receipt ? { ...args.receipt, paidAt: asDate(args.receipt.paidAt) } : null,
+		affiants,
+		notarizationType: args.receipt?.notarizationType || args.fallbackNotarizationType,
+		sessionMode: args.sessionMode,
+		ipLocation,
+		notarizedAt: args.notarizedAt,
+		verifyOrigin: args.verifyOrigin,
+	}
+}
+
+async function loadQuicksign(
+	projectId: string,
+	notarizedAt: Date,
+	verifyOrigin: string
+): Promise<QlegalNotarialRows> {
+	const [project] = await db
+		.select({
+			id: quicksignProjects.id,
+			enpUserId: quicksignProjects.enpUserId,
+			documentFileObjectId: quicksignProjects.documentFileObjectId,
+			appointmentId: quicksignProjects.appointmentId,
+		})
+		.from(quicksignProjects)
+		.where(eq(quicksignProjects.id, projectId))
+		.limit(1)
+	if (!project) throw new NotFoundException("Notarial document not found.")
+
+	const [signers, appointment, appointmentDoc, reviewFile] = await Promise.all([
+		db
+			.select({
+				email: quicksignSigners.email,
+				firstName: quicksignSigners.firstName,
+				lastName: quicksignSigners.lastName,
+				sequence: quicksignSigners.sequenceOrder,
+			})
+			.from(quicksignSigners)
+			.where(
+				and(
+					eq(quicksignSigners.projectId, project.id),
+					inArray(quicksignSigners.role, ["principal", "witness"])
+				)
+			)
+			.orderBy(asc(quicksignSigners.sequenceOrder)),
+		project.appointmentId
+			? db
+					.select({
+						sessionMode: appointments.sessionMode,
+						notarizationType: appointments.notarizationType,
+						clientUserId: appointments.clientUserId,
+					})
+					.from(appointments)
+					.where(eq(appointments.id, project.appointmentId))
+					.limit(1)
+					.then(rows => rows[0] ?? null)
+			: Promise.resolve(null),
+		project.appointmentId
+			? db
+					.select(receiptColumns)
+					.from(appointmentDocuments)
+					.where(
+						and(
+							eq(appointmentDocuments.appointmentId, project.appointmentId),
+							eq(appointmentDocuments.fileObjectId, project.documentFileObjectId)
+						)
+					)
+					.limit(1)
+					.then(rows => rows[0] ?? null)
+			: Promise.resolve(null),
+		db
+			.select(reviewReceiptColumns)
+			.from(documentReviewRequestFiles)
+			.where(
+				and(
+					eq(documentReviewRequestFiles.quicksignProjectId, project.id),
+					isNull(documentReviewRequestFiles.removedAt)
+				)
+			)
+			.orderBy(asc(documentReviewRequestFiles.sortOrder))
+			.limit(1)
+			.then(rows => rows[0] ?? null),
+	])
+
+	const review = reviewFile
+		? await db
+				.select({
+					sessionMode: documentReviewRequests.sessionMode,
+					notarizationType: documentReviewRequests.notarizationType,
+				})
+				.from(documentReviewRequests)
+				.where(eq(documentReviewRequests.id, reviewFile.reviewRequestId))
+				.limit(1)
+				.then(rows => rows[0] ?? null)
+		: null
+
+	const receiptSource = appointmentDoc ?? reviewFile
+	return rowsFromParties({
+		kind: "quicksign",
+		enpUserId: project.enpUserId,
+		signers: signers.map(signer => ({
+			userId: null,
+			email: signer.email,
+			name: `${signer.firstName} ${signer.lastName}`.trim(),
+			sequence: signer.sequence,
+		})),
+		receipt: receiptSource
+			? {
+					transactionNo: receiptSource.transactionNo,
+					paidAt: receiptSource.paidAt,
+					amountCentavos: receiptSource.amountCentavos,
+					atcCode: receiptSource.atcCode,
+					edstCount: receiptSource.edstCount,
+					edstEntryNumber: receiptSource.edstEntryNumber,
+					documentType: receiptSource.documentType,
+					notarizationType: receiptSource.notarizationType,
+				}
+			: null,
+		appointmentId: project.appointmentId,
+		sessionMode: appointment?.sessionMode ?? review?.sessionMode ?? null,
+		fallbackNotarizationType: appointment?.notarizationType ?? review?.notarizationType ?? null,
+		notarizedAt,
+		verifyOrigin,
+	})
+}
+
+async function loadMeeting(
+	appointmentId: string,
+	documentFileObjectId: string,
+	notarizedAt: Date,
+	verifyOrigin: string
+): Promise<QlegalNotarialRows> {
+	const [appointment] = await db
+		.select({
+			id: appointments.id,
+			enpUserId: appointments.enpUserId,
+			clientUserId: appointments.clientUserId,
+			sessionMode: appointments.sessionMode,
+			notarizationType: appointments.notarizationType,
+		})
+		.from(appointments)
+		.where(eq(appointments.id, appointmentId))
+		.limit(1)
+	if (!appointment) throw new NotFoundException("Notarial document not found.")
+
+	const [requests, appointmentDoc] = await Promise.all([
+		db
+			.select({
+				userId: meetingSignatureRequests.signerUserId,
+				email: users.email,
+				name: users.name,
+				sequence: meetingSignatureRequests.signingOrder,
+			})
+			.from(meetingSignatureRequests)
+			.innerJoin(users, eq(users.id, meetingSignatureRequests.signerUserId))
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, documentFileObjectId),
+					inArray(meetingSignatureRequests.signerRole, ["principal", "witness"])
+				)
+			)
+			.orderBy(asc(meetingSignatureRequests.signingOrder)),
+		db
+			.select(receiptColumns)
+			.from(appointmentDocuments)
+			.where(
+				and(
+					eq(appointmentDocuments.appointmentId, appointmentId),
+					eq(appointmentDocuments.fileObjectId, documentFileObjectId)
+				)
+			)
+			.limit(1)
+			.then(rows => rows[0] ?? null),
+	])
+
+	let signers: SignerRow[] = requests.map(request => ({
+		userId: request.userId,
+		email: request.email,
+		name: request.name,
+		sequence: request.sequence,
+	}))
+	if (signers.length === 0) {
+		const [client] = await db
+			.select({ id: users.id, email: users.email, name: users.name })
+			.from(users)
+			.where(eq(users.id, appointment.clientUserId))
+			.limit(1)
+		if (client) {
+			signers = [{ userId: client.id, email: client.email, name: client.name, sequence: 1 }]
+		}
+	}
+
+	return rowsFromParties({
+		kind: "meeting",
+		enpUserId: appointment.enpUserId,
+		signers,
+		receipt: appointmentDoc,
+		appointmentId,
+		sessionMode: appointment.sessionMode,
+		fallbackNotarizationType: appointment.notarizationType,
+		notarizedAt,
+		verifyOrigin,
+	})
+}
+
+export async function loadQlegalNotarialRows(
+	ref: QlegalNotarialDocumentRef,
+	options?: QlegalNotarialPrepareOptions
+): Promise<QlegalNotarialRows> {
+	const notarizedAt = options?.notarizedAt ?? new Date()
+	if (!(notarizedAt instanceof Date) || Number.isNaN(notarizedAt.getTime())) {
+		throw new NotarialRenderError("notarizedAt must be a JavaScript Date.")
+	}
+	const origin = verifyOriginOf(options?.verifyOrigin)
+	if (ref.kind === "quicksign") return loadQuicksign(ref.projectId, notarizedAt, origin)
+	return loadMeeting(ref.appointmentId, ref.documentFileObjectId, notarizedAt, origin)
+}
+
+export async function notarialRenderInputFor(
+	ref: QlegalNotarialDocumentRef,
+	options?: QlegalNotarialPrepareOptions
+): Promise<NotarialRenderInput> {
+	const rows = await loadQlegalNotarialRows(ref, options)
+	return qlegalRowsToNotarialRenderInput(rows)
+}
+
+function sealNameTooLong(): HttpException {
+	return new HttpException(
+		{
+			statusCode: HttpStatus.BAD_REQUEST,
+			code: SEAL_NAME_TOO_LONG,
+			message: `Shorten the seal display name. It does not fit the Rule I seal on ${NOTARIO_PRODUCT_NAME}. ${NOTARIO_COMPANY_NAME} will not print a seal that clips the name.`,
+		},
+		HttpStatus.BAD_REQUEST
+	)
+}
+
+function renderRejected(error: NotarialRenderError): HttpException {
+	if (error.code === SEAL_NAME_TOO_LONG) return sealNameTooLong()
+	const detail = error.message.replace(/^SEAL_NAME_TOO_LONG:\s*/i, "").trim()
+	return new HttpException(
+		{
+			statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
+			code: error.code ?? NOTARIAL_RENDER_ERROR,
+			message: `${NOTARIO_PRODUCT_NAME} could not render the notarial certificate. ${detail}`,
+		},
+		HttpStatus.UNPROCESSABLE_ENTITY
+	)
+}
+
+function isSealNameTooLong(error: unknown): error is NotarialRenderError {
+	return error instanceof NotarialRenderError && error.code === SEAL_NAME_TOO_LONG
+}
+
+/**
+ * Draw the certificate. `renderNotarialCertificate` refuses a seal display
+ * name that does not fit, and a malformed input, before `PDFDocument.create`.
+ * That refusal is 400 `SEAL_NAME_TOO_LONG`. Any other {@link NotarialRenderError}
+ * (missing roll number, malformed QR payload) is 422.
+ */
+export async function renderQlegalNotarialCertificate(
+	input: NotarialRenderInput,
+	renderCertificate: CertificateRenderer = renderNotarialCertificate
+): Promise<Uint8Array> {
+	try {
+		const bytes = await renderCertificate(input)
+		return bytes
+	} catch (error) {
+		if (error instanceof NotarialRenderError) throw renderRejected(error)
+		throw error
+	}
+}
+
+/** Load a QuickSign project or meeting document and prepare its certificate. */
+export async function prepareQlegalNotarialCertificate(
+	ref: QlegalNotarialDocumentRef,
+	options?: QlegalNotarialPrepareOptions
+): Promise<Uint8Array> {
+	try {
+		const input = await notarialRenderInputFor(ref, options)
+		const bytes = await renderQlegalNotarialCertificate(input, options?.renderCertificate)
+		return bytes
+	} catch (error) {
+		if (error instanceof HttpException) throw error
+		if (isSealNameTooLong(error)) throw sealNameTooLong()
+		if (error instanceof NotarialRenderError) throw renderRejected(error)
+		throw error
+	}
+}
