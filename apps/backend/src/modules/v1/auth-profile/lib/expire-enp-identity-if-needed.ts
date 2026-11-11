@@ -4,6 +4,7 @@ import { clientProfiles, enpProfiles } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 
+import { governmentIdGraceDaysForRole } from "./government-id-expiry-grace"
 import {
 	deriveGovernmentIdValidation,
 	governmentIdValidationInputFromProfile,
@@ -50,7 +51,11 @@ export async function expireIdentityIfGovernmentIdExpired(userId: string): Promi
 
 		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
 		if (enp?.identityStatus === "verified") {
-			const validation = deriveGovernmentIdValidation(governmentIdValidationInputFromProfile(enp))
+			const validation = deriveGovernmentIdValidation(
+				governmentIdValidationInputFromProfile(enp),
+				now,
+				governmentIdGraceDaysForRole("enp")
+			)
 			if (validation.lapseIdentity) {
 				await markEnpIdentityExpired(userId, now)
 				expired = true
@@ -64,7 +69,9 @@ export async function expireIdentityIfGovernmentIdExpired(userId: string): Promi
 			.limit(1)
 		if (client?.identityStatus === "verified") {
 			const validation = deriveGovernmentIdValidation(
-				governmentIdValidationInputFromProfile(client)
+				governmentIdValidationInputFromProfile(client),
+				now,
+				governmentIdGraceDaysForRole("client")
 			)
 			if (validation.lapseIdentity) {
 				await markClientIdentityExpired(userId, now)

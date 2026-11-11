@@ -6,6 +6,7 @@ import { db } from "@/common/database/database.client"
 import { dedupeReviewDecisionFromTxnRaw } from "@/modules/v1/onboarding/lib/apply-dedupe-outcome-from-kyc"
 import { isKycTxnBeforeIdentityLapse } from "@/modules/v1/onboarding/lib/resolve-hyperverge-identity-profile-update"
 
+import { governmentIdGraceDaysForRole } from "./government-id-expiry-grace"
 import {
 	deriveGovernmentIdValidation,
 	governmentIdValidationInputFromProfile,
@@ -33,7 +34,11 @@ async function reconcileProfileRow(row: ProfileRow, table: "enp" | "client"): Pr
 	if (row.identityStatus !== "failed") return false
 	if (row.identityReviewReason) return false
 
-	const gov = deriveGovernmentIdValidation(governmentIdValidationInputFromProfile(row))
+	const gov = deriveGovernmentIdValidation(
+		governmentIdValidationInputFromProfile(row),
+		new Date(),
+		governmentIdGraceDaysForRole(table)
+	)
 	if (gov.blocked) return false
 
 	const [lastSuccess] = await db

@@ -75,6 +75,22 @@ describe("assertGovernmentIdAllowsNotarialActs", () => {
 		expect(db.select).toHaveBeenCalledTimes(1)
 	})
 
+	it("blocks an ENP on the Manila day after expiry and still allows a client during grace", async () => {
+		const recent = new Date()
+		recent.setUTCDate(recent.getUTCDate() - 1)
+		recent.setUTCHours(12, 0, 0, 0)
+
+		mockSelectLimit([createGovIdRow({ governmentIdValidUntil: recent })])
+		await expect(assertGovernmentIdAllowsNotarialActs("enp-1")).resolves.toEqual({
+			ok: false,
+			detail: expect.stringContaining("expired"),
+		})
+
+		mockSelectLimit([])
+		mockSelectLimit([createGovIdRow({ governmentIdValidUntil: recent })])
+		await expect(assertGovernmentIdAllowsNotarialActs("client-1")).resolves.toEqual({ ok: true })
+	})
+
 	it("returns ok for ENP when government ID is only in warning tier", async () => {
 		const soon = new Date()
 		soon.setUTCDate(soon.getUTCDate() + 25)

@@ -61,6 +61,7 @@ import {
 	commissionWarningDismissKey,
 	deriveEnpCommissionValidation,
 } from "@/modules/v1/auth-profile/lib/enp-commission-validation"
+import { governmentIdGraceDaysForRole } from "@/modules/v1/auth-profile/lib/government-id-expiry-grace"
 import {
 	deriveGovernmentIdValidation,
 	GOVERNMENT_ID_EXPIRY_REMIND_SNOOZE_HOURS,
@@ -220,9 +221,14 @@ async function mapCommissionValidation(
 }
 
 function mapGovernmentIdValidation(
-	row: Parameters<typeof governmentIdValidationInputFromProfile>[0]
+	row: Parameters<typeof governmentIdValidationInputFromProfile>[0],
+	role: "client" | "enp"
 ): NonNullable<UserProfileDto["governmentIdValidation"]> {
-	return deriveGovernmentIdValidation(governmentIdValidationInputFromProfile(row))
+	return deriveGovernmentIdValidation(
+		governmentIdValidationInputFromProfile(row),
+		new Date(),
+		governmentIdGraceDaysForRole(role)
+	)
 }
 
 function mapHypervergeStatus(
@@ -934,10 +940,10 @@ export class AuthProfileService {
 				...workspaceFields,
 				paymentsModuleEnabled,
 				commissionValidation: await mapCommissionValidation(userId, enpRow),
-				governmentIdExpiry: mapGovernmentIdValidation(enpRow).governmentIdExpiry,
+				governmentIdExpiry: mapGovernmentIdValidation(enpRow, "enp").governmentIdExpiry,
 				governmentIdType: formatGovernmentIdTypeLabel(enpRow.governmentIdType) ?? null,
 				governmentIdExpiryKind: enpRow.governmentIdExpiryKind ?? "unknown",
-				governmentIdValidation: mapGovernmentIdValidation(enpRow),
+				governmentIdValidation: mapGovernmentIdValidation(enpRow, "enp"),
 				termsAcceptedAt: dateToIsoOrNull(userRow.termsAcceptedAt ?? undefined),
 				createdAt: dateToIsoOrEpoch(userRow.createdAt),
 				updatedAt: dateToIsoOrEpoch(userRow.updatedAt),
@@ -1057,10 +1063,10 @@ export class AuthProfileService {
 				paymentsModuleEnabled,
 				commissionValidation:
 					enpInProgress && enpRow ? await mapCommissionValidation(userId, enpRow) : null,
-				governmentIdExpiry: mapGovernmentIdValidation(clientRow).governmentIdExpiry,
+				governmentIdExpiry: mapGovernmentIdValidation(clientRow, "client").governmentIdExpiry,
 				governmentIdType: formatGovernmentIdTypeLabel(clientRow.governmentIdType) ?? null,
 				governmentIdExpiryKind: clientRow.governmentIdExpiryKind ?? "unknown",
-				governmentIdValidation: mapGovernmentIdValidation(clientRow),
+				governmentIdValidation: mapGovernmentIdValidation(clientRow, "client"),
 				termsAcceptedAt: dateToIsoOrNull(userRow.termsAcceptedAt ?? undefined),
 				createdAt: dateToIsoOrEpoch(userRow.createdAt),
 				updatedAt: dateToIsoOrEpoch(userRow.updatedAt),
@@ -1827,7 +1833,9 @@ export class AuthProfileService {
 	): Promise<UserProfileDto> {
 		const profile = await this.loadGovernmentIdProfileRow(userId)
 		const validation = deriveGovernmentIdValidation(
-			governmentIdValidationInputFromProfile(profile.row)
+			governmentIdValidationInputFromProfile(profile.row),
+			new Date(),
+			governmentIdGraceDaysForRole(profile.kind)
 		)
 
 		if (!validation.governmentIdExpiry || validation.warningTier !== input.warningDay) {
@@ -1858,7 +1866,9 @@ export class AuthProfileService {
 	): Promise<UserProfileDto> {
 		const profile = await this.loadGovernmentIdProfileRow(userId)
 		const validation = deriveGovernmentIdValidation(
-			governmentIdValidationInputFromProfile(profile.row)
+			governmentIdValidationInputFromProfile(profile.row),
+			new Date(),
+			governmentIdGraceDaysForRole(profile.kind)
 		)
 
 		if (validation.warningTier === null || validation.blocked) {

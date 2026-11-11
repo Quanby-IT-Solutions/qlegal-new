@@ -461,6 +461,7 @@ export class OnboardingService {
 								dedupeReviewDecisionFromTxnRaw(txn.rawResponseJson) === "rejected",
 							successPendingDedupe: true,
 							txnCreatedAt: txn.createdAt,
+							governmentIdAudience: target.kind,
 						})
 
 			const auditSubOrgId = profileRow.subOrgId ?? null

@@ -26,6 +26,15 @@ export const GOVERNMENT_ID_EXPIRY_GRACE_PERIOD_DAYS_DEFAULT = 3
 
 const MAX_GRACE_DAYS = 366
 
+/**
+ * Clients use the configured grace. An ENP's own government ID keeps the
+ * pre-change rule: blocked on the Manila day after the printed expiry (no grace).
+ */
+export function governmentIdGraceDaysForRole(role: "client" | "enp"): number {
+	if (role === "enp") return 0
+	return governmentIdExpiryGracePeriodDays()
+}
+
 export function governmentIdExpiryGracePeriodDays(
 	raw: string | undefined = process.env[GOVERNMENT_ID_EXPIRY_GRACE_PERIOD_DAYS_ENV]
 ): number {

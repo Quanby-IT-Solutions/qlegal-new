@@ -4,6 +4,7 @@ import { clientProfiles, enpProfiles } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 
+import { governmentIdGraceDaysForRole } from "./government-id-expiry-grace"
 import {
 	clientGovernmentIdPublicSummary,
 	deriveGovernmentIdValidation,
@@ -52,12 +53,19 @@ export async function loadGovernmentIdPublicSummaries(
 	const enpById = new Map(enps.map(row => [row.userId, row]))
 	const clientById = new Map(clients.map(row => [row.userId, row]))
 	for (const userId of ids) {
-		const row = enpById.get(userId) ?? clientById.get(userId)
+		const enp = enpById.get(userId)
+		const client = clientById.get(userId)
+		const row = enp ?? client
 		if (!row) continue
+		const role = enp ? "enp" : "client"
 		summaries.set(
 			userId,
 			clientGovernmentIdPublicSummary(
-				deriveGovernmentIdValidation(governmentIdValidationInputFromProfile(row))
+				deriveGovernmentIdValidation(
+					governmentIdValidationInputFromProfile(row),
+					new Date(),
+					governmentIdGraceDaysForRole(role)
+				)
 			)
 		)
 	}

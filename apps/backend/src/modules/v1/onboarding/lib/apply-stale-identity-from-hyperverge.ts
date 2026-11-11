@@ -40,6 +40,7 @@ export async function applyStaleIdentityFromHypervergeOutcome(input: {
 		successPendingDedupe: true,
 		reviewerApproved: manualReviewDecision(input.hyperStatus) === "approved",
 		txnCreatedAt: input.txnCreatedAt,
+		governmentIdAudience: target.kind,
 	})
 	if (!profileUpdate.apply) return false
 	if (profile.identityStatus === profileUpdate.identityStatus) return false

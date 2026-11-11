@@ -4,6 +4,7 @@ import { clientProfiles, enpProfiles } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 
+import { governmentIdGraceDaysForRole } from "./government-id-expiry-grace"
 import {
 	deriveGovernmentIdValidation,
 	governmentIdValidationInputFromProfile,
@@ -38,7 +39,11 @@ export async function assertGovernmentIdAllowsNotarialActs(
 		.limit(1)
 
 	if (enp) {
-		const validation = deriveGovernmentIdValidation(governmentIdValidationInputFromProfile(enp))
+		const validation = deriveGovernmentIdValidation(
+			governmentIdValidationInputFromProfile(enp),
+			new Date(),
+			governmentIdGraceDaysForRole("enp")
+		)
 		if (validation.blocked && validation.blockReason) {
 			return { ok: false, detail: validation.blockReason }
 		}
@@ -55,7 +60,11 @@ export async function assertGovernmentIdAllowsNotarialActs(
 		return { ok: true }
 	}
 
-	const validation = deriveGovernmentIdValidation(governmentIdValidationInputFromProfile(client))
+	const validation = deriveGovernmentIdValidation(
+		governmentIdValidationInputFromProfile(client),
+		new Date(),
+		governmentIdGraceDaysForRole("client")
+	)
 	if (validation.blocked && validation.blockReason) {
 		return { ok: false, detail: validation.blockReason }
 	}

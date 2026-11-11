@@ -1,3 +1,4 @@
+import { governmentIdGraceDaysForRole } from "@/modules/v1/auth-profile/lib/government-id-expiry-grace"
 import {
 	deriveGovernmentIdValidation,
 	governmentIdValidationInputFromProfile,
@@ -46,12 +47,20 @@ export function isHypervergeAttemptCancelledStatus(status: string): boolean {
 	return x === "user_cancelled" || x === "user_canceled" || x === "cancelled"
 }
 
-function isVerifiedIdentityStillEffective(profile: IdentityProfileRow, now = new Date()): boolean {
+function isVerifiedIdentityStillEffective(
+	profile: IdentityProfileRow,
+	now = new Date(),
+	audience: "client" | "enp" = "client"
+): boolean {
 	if (profile.identityStatus !== "verified" || !profile.identityVerifiedAt) {
 		return false
 	}
 
-	const gov = deriveGovernmentIdValidation(governmentIdValidationInputFromProfile(profile), now)
+	const gov = deriveGovernmentIdValidation(
+		governmentIdValidationInputFromProfile(profile),
+		now,
+		governmentIdGraceDaysForRole(audience)
+	)
 	return !gov.blocked
 }
 
@@ -69,6 +78,8 @@ export function resolveHypervergeIdentityProfileUpdate(
 		/** HyperVerge's reviewer approved (`manually_approved`): verify now, no dedupe wait. */
 		reviewerApproved?: boolean
 		txnCreatedAt?: Date | null
+		/** Whose government ID this profile is. ENPs do not get the client grace period. */
+		governmentIdAudience?: "client" | "enp"
 	}
 ): IdentityProfileUpdate {
 	if (opts.workflowKind === "liveness" || opts.workflowKind === "faceauth") {
@@ -124,7 +135,7 @@ export function resolveHypervergeIdentityProfileUpdate(
 		}
 	}
 
-	if (isVerifiedIdentityStillEffective(profile, opts.now)) {
+	if (isVerifiedIdentityStillEffective(profile, opts.now, opts.governmentIdAudience ?? "client")) {
 		return { apply: false, bumpRetake }
 	}
 
