@@ -228,7 +228,7 @@ function confirmReviewLines(count: number) {
 		name: "I confirm this is the correct document type.",
 	})
 	const signing = screen.getAllByRole("checkbox", {
-		name: "I Confirm that I have corrected the Client Signing Status",
+		name: "I confirm that I have corrected and updated the Client Signing Status.",
 	})
 	for (let index = 0; index < count; index++) {
 		fireEvent.click(types[index]!)

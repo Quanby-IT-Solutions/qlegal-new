@@ -2,7 +2,10 @@ import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
-import { REN_SESSION_DURATION_ADVISORY } from "@repo/contracts"
+import {
+	REN_SESSION_DURATION_ADVISORY,
+	REN_SESSION_DURATION_ADVISORY_EXTENSION,
+} from "@repo/contracts"
 
 import { SessionDurationPicker } from "./session-duration-picker"
 
@@ -12,7 +15,10 @@ describe("SessionDurationPicker", () => {
 			<SessionDurationPicker value={30} onChange={() => {}} documentCount={1} />
 		)
 
+		expect(screen.getByRole("heading", { name: "Choose Your Session Duration" })).toBeInTheDocument()
+		expect(screen.getByText("Recommended Session Duration")).toBeInTheDocument()
 		expect(screen.getByText(REN_SESSION_DURATION_ADVISORY)).toBeInTheDocument()
+		expect(screen.getByText(REN_SESSION_DURATION_ADVISORY_EXTENSION)).toBeInTheDocument()
 		expect(screen.getByRole("radio", { name: /30 Minutes/i })).toHaveAttribute(
 			"aria-checked",
 			"true"

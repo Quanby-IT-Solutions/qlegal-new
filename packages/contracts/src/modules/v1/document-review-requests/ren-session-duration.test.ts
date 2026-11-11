@@ -6,6 +6,7 @@ import {
 	isRenSessionDurationMinutes,
 	recommendedRenSessionDurationMinutes,
 	REN_SESSION_DURATION_ADVISORY,
+	REN_SESSION_DURATION_ADVISORY_EXTENSION,
 	REN_SESSION_DURATION_OPTIONS_MINUTES,
 	REN_SESSION_LONGER_DURATION_DOC_THRESHOLD,
 } from "./ren-session-duration.js"
@@ -34,8 +35,11 @@ describe("ren-session-duration", () => {
 	})
 
 	it("keeps the client-facing advisory copy stable", () => {
-		expect(REN_SESSION_DURATION_ADVISORY).toContain("1–2 documents")
-		expect(REN_SESSION_DURATION_ADVISORY).toContain("3 or more documents")
-		expect(REN_SESSION_DURATION_ADVISORY).toContain("extra fees")
+		expect(REN_SESSION_DURATION_ADVISORY).toBe(
+			"For 1–2 documents, we recommend booking a 30-minute session. For 3 or more documents, please select a 1-hour or 2-hour session, depending on the number and complexity of your documents. Each 30 mins session consumes 1 Qredit."
+		)
+		expect(REN_SESSION_DURATION_ADVISORY_EXTENSION).toBe(
+			"If additional time is needed, you may click extend session that may incur additional fees."
+		)
 	})
 })

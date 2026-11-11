@@ -275,29 +275,29 @@ export function SessionSignerRolesField({
 						))}
 					</SelectContent>
 				</Select>
-				<p className="text-muted-foreground text-xs leading-relaxed">
-					{isPreSigned
-						? "The client's signature is already on the document. Assign ENP and any witnesses who still need to sign during the session."
-						: "Assign each signer as ENP, client (principal), or witness. Exactly one ENP and at least one client are required."}
-				</p>
+				{isPreSigned ? (
+					<p className="text-muted-foreground text-xs leading-relaxed">
+						{
+							"The client's signature is already on the document. Assign ENP and any witnesses who still need to sign during the session."
+						}
+					</p>
+				) : null}
 			</div>
 
 			<div className="space-y-2">
 				<p className="text-sm font-medium">
-					{HIDE_SCHEDULE_TIMES ? "Signer roles" : "Signer roles & schedules"}
+					{HIDE_SCHEDULE_TIMES ? "Signer roles" : "Assign Signer Roles and Select Schedule"}
 				</p>
-				{HIDE_SCHEDULE_TIMES ? null : (
+				{HIDE_SCHEDULE_TIMES || sharedSchedule ? null : (
 					<p className="text-muted-foreground text-xs leading-relaxed">
-						{sharedSchedule
-							? "One REN meeting and one document. Everyone joins at the same time."
-							: queueBySchedule
+						{queueBySchedule
 								? "Each signer joins at their own time. The earliest schedule signs first. You sign last, after the last client or witness."
 								: hideEnpSchedule
 									? isRenMeeting
 										? "One REN meeting and one document. Each signer can only join at their own time; you sign last after everyone else — set schedules for other signers only."
 										: "Same time = one session. Different times = separate signing windows. You always sign last — set schedules for clients and witnesses only."
 									: "Same time = one session. Different times = separate signing windows (IEN), or one REN meeting where each signer joins at their own time."}
-						{sharedSchedule || schedulesShared ? null : " Different schedules detected."}
+						{schedulesShared ? null : " Different schedules detected."}
 					</p>
 				)}
 				<ul className="space-y-2">
@@ -370,7 +370,7 @@ export function SessionSignerRolesField({
 											htmlFor={`${id}-schedule-${index}`}
 											className="text-muted-foreground text-xs"
 										>
-											Schedule
+											Please schedule the appointment in advance of the current time slot.
 										</Label>
 										<DateTimeLocalPicker
 											id={`${id}-schedule-${index}`}
@@ -404,7 +404,7 @@ export function SessionSignerRolesField({
 				{sharedSchedule && !HIDE_SCHEDULE_TIMES ? (
 					<div className="max-w-md space-y-1.5">
 						<Label htmlFor={`${id}-schedule`} className="text-muted-foreground text-xs">
-							Schedule
+							Please schedule the appointment in advance of the current time slot.
 						</Label>
 						<DateTimeLocalPicker
 							id={`${id}-schedule`}
