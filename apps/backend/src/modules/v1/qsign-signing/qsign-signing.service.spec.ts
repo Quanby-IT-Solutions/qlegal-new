@@ -68,9 +68,11 @@ function rowsFor(table: unknown): Row[] {
 
 function chain(rows: Row[]) {
 	const promise = Promise.resolve(rows)
-	return Object.assign(promise, {
-		limit: (count: number) => Promise.resolve(rows.slice(0, count)),
+	const query = Object.assign(promise, {
+		limit: (count: number) => chain(rows.slice(0, count)),
+		for: () => query,
 	})
+	return query
 }
 
 const database = db as unknown as {
@@ -178,6 +180,9 @@ describe("qsign signing placement", () => {
 	it("accepts editor geometry and rejects a rotation the helper does not place", () => {
 		expect(SigningFieldInputSchema.safeParse(field).success).toBe(true)
 		expect(SigningFieldInputSchema.safeParse({ ...field, rotation: 45 }).success).toBe(false)
+		expect(
+			SigningFieldInputSchema.safeParse({ ...field, x: -1000, width: 5000, page: 99 }).success
+		).toBe(true)
 		expect(offPageMessage([{ ...field, x: 180, width: 40 }], [{ width: 200, height: 200 }])).toBe(
 			"A field is outside the page."
 		)
@@ -301,6 +306,49 @@ describe("qsign signing placement", () => {
 		expect(JSON.stringify(document)).not.toMatch(/bucket|s3Key|amazonaws/i)
 		const listed = await service().listSigningFields("enp-1", quicksignScope)
 		expect(listed).toEqual([expect.objectContaining({ id: "field-1", signed: false })])
+	})
+
+	it("refuses to replace a set once any field is signed and writes nothing", async () => {
+		ownerProject()
+		state.fields = [
+			{
+				id: "field-signed",
+				signedAt: new Date("2026-11-11T00:00:00.000Z"),
+				signatureValue: "sig",
+			},
+		]
+		await expect(
+			service().replaceSigningFields("enp-1", quicksignScope, [field])
+		).rejects.toMatchObject({
+			code: "CONFLICT",
+			message: expect.stringContaining("already signed"),
+		})
+		expect(state.deletes).toEqual([])
+		expect(state.inserts).toEqual([])
+		expect(state.updates).toEqual([])
+
+		state.fields = []
+		state.appointment = { id: "appt-1", enpUserId: "enp-1" }
+		state.requests = [
+			{
+				id: "req-1",
+				signerUserId: "principal-1",
+				signerRole: "principal",
+				signingProvider: "qsign",
+			},
+		]
+		state.fields = [{ id: "meeting-signed", signatureValue: "sig", signedAt: null }]
+		files.openDownloadStreamById.mockResolvedValue({
+			stream: Readable.from([Buffer.from(pdfBytes)]),
+		})
+		await expect(
+			service().replaceSigningFields(
+				"enp-1",
+				{ kind: "meeting", appointmentId: "appt-1", documentFileObjectId: "file-1" },
+				[{ ...field, quicksignSignerId: null, signerUserId: "principal-1" }]
+			)
+		).rejects.toMatchObject({ code: "CONFLICT" })
+		expect(state.deletes).toEqual([])
 	})
 
 	it("keeps meeting audit rows on the appointment document and does not stamp a QuickSign project", async () => {

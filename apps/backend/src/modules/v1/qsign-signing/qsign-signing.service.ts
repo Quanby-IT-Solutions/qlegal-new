@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common"
 import type { Readable } from "node:stream"
 import { ORPCError } from "@orpc/server"
-import { and, eq } from "drizzle-orm"
+import { and, eq, isNotNull, or, type SQL } from "drizzle-orm"
 import { PDFDocument } from "pdf-lib"
 
 import type { SigningField, SigningFieldInput, SigningScope } from "@repo/contracts"
@@ -87,6 +87,24 @@ export class QsignSigningService {
 		}))
 
 		await db.transaction(async tx => {
+			// Lock the scope parent before deleting field rows. At READ COMMITTED a
+			// DELETE does not see rows another transaction inserts after that DELETE
+			// started, so two overlapping replaces would both commit and the union
+			// would survive. The parent is the row ON DELETE CASCADE locks first
+			// (the project, or the appointment for a meeting document), so taking it
+			// here stays in that order. FEAT-005 must take this same lock before it
+			// writes signature_value or signed_at.
+			await lockSigningScope(tx, scope)
+			const [signed] = await tx
+				.select({ id: signingDocumentFields.id })
+				.from(signingDocumentFields)
+				.where(signedFieldFilter(scope))
+				.limit(1)
+			if (signed) {
+				throw new ORPCError("CONFLICT", {
+					message: "A field on this document is already signed, so the set cannot be replaced.",
+				})
+			}
 			await tx.delete(signingDocumentFields).where(scopeFilter(scope))
 			if (stored.length > 0) {
 				await tx.insert(signingDocumentFields).values(stored)
@@ -263,14 +281,43 @@ export class QsignSigningService {
 	}
 }
 
-function scopeFilter(scope: SigningScope) {
+type SigningTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
+
+async function lockSigningScope(tx: SigningTx, scope: SigningScope) {
+	if (scope.kind === "quicksign") {
+		const [row] = await tx
+			.select({ id: quicksignProjects.id })
+			.from(quicksignProjects)
+			.where(eq(quicksignProjects.id, scope.quicksignProjectId))
+			.for("update")
+			.limit(1)
+		if (!row) throw new ORPCError("NOT_FOUND", { message: "Signing document not found." })
+		return
+	}
+	const [row] = await tx
+		.select({ id: appointments.id })
+		.from(appointments)
+		.where(eq(appointments.id, scope.appointmentId))
+		.for("update")
+		.limit(1)
+	if (!row) throw new ORPCError("NOT_FOUND", { message: "Signing document not found." })
+}
+
+function scopeFilter(scope: SigningScope): SQL {
 	if (scope.kind === "quicksign") {
 		return eq(signingDocumentFields.quicksignProjectId, scope.quicksignProjectId)
 	}
 	return and(
 		eq(signingDocumentFields.appointmentId, scope.appointmentId),
 		eq(signingDocumentFields.documentFileObjectId, scope.documentFileObjectId)
-	)
+	)!
+}
+
+function signedFieldFilter(scope: SigningScope): SQL {
+	return and(
+		scopeFilter(scope),
+		or(isNotNull(signingDocumentFields.signedAt), isNotNull(signingDocumentFields.signatureValue))
+	)!
 }
 
 function fieldValues(scope: SigningScope, field: SigningFieldInput) {

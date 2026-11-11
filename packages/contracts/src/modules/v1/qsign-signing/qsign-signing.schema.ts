@@ -1,6 +1,6 @@
 import { z } from "zod"
 
-import { buildLayout, type FieldRotation } from "@repo/qsign-contracts/field-geometry"
+import type { FieldRotation } from "@repo/qsign-contracts/field-geometry"
 
 /** Same rotation union `@repo/qsign-contracts/field-geometry` places on a layout field. */
 const FIELD_ROTATIONS = [0, 90, 180, 270] as const satisfies readonly FieldRotation[]
@@ -26,52 +26,28 @@ export const SigningScopeSchema = z.discriminatedUnion("kind", [
 ])
 
 /**
- * Coordinates are PDF points. `buildLayout` is the geometry check: a field the
- * helper cannot place for its signer is rejected before it is stored.
+ * Coordinates are PDF points. Page size is known only after the PDF is read, so
+ * this schema checks shape. The placement service rejects off-page geometry
+ * against that page.
  */
-export const SigningFieldInputSchema = z
-	.object({
-		role: SigningFieldRoleSchema,
-		type: SigningFieldTypeSchema,
-		quicksignSignerId: z.string().trim().min(1).nullable().optional(),
-		signerUserId: z.string().trim().min(1).nullable().optional(),
-		label: z.string().trim().max(200).nullable().optional(),
-		page: z.number().int().positive(),
-		x: z.number().finite(),
-		y: z.number().finite(),
-		width: z.number().finite().positive(),
-		height: z.number().finite().positive(),
-		rotation: z.union([
-			z.literal(FIELD_ROTATIONS[0]),
-			z.literal(FIELD_ROTATIONS[1]),
-			z.literal(FIELD_ROTATIONS[2]),
-			z.literal(FIELD_ROTATIONS[3]),
-		]),
-	})
-	.superRefine((field, ctx) => {
-		const layout = buildLayout({
-			fields: [
-				{
-					type: field.type,
-					label: field.label?.trim() || field.type,
-					required: true,
-					options: [],
-					position: { x: field.x, y: field.y, pageNumber: field.page },
-					size: { width: field.width, height: field.height },
-					rotation: field.rotation,
-					recipientId: "signer",
-				},
-			],
-			recipients: [{ id: "signer", name: field.role }],
-			pageSize: { width: Number.POSITIVE_INFINITY, height: Number.POSITIVE_INFINITY },
-		})
-		if (layout.fields.length !== 1) {
-			ctx.addIssue({
-				code: "custom",
-				message: "Field geometry is not a placement the editor can save.",
-			})
-		}
-	})
+export const SigningFieldInputSchema = z.object({
+	role: SigningFieldRoleSchema,
+	type: SigningFieldTypeSchema,
+	quicksignSignerId: z.string().trim().min(1).nullable().optional(),
+	signerUserId: z.string().trim().min(1).nullable().optional(),
+	label: z.string().trim().max(200).nullable().optional(),
+	page: z.number().int().positive(),
+	x: z.number().finite(),
+	y: z.number().finite(),
+	width: z.number().finite().positive(),
+	height: z.number().finite().positive(),
+	rotation: z.union([
+		z.literal(FIELD_ROTATIONS[0]),
+		z.literal(FIELD_ROTATIONS[1]),
+		z.literal(FIELD_ROTATIONS[2]),
+		z.literal(FIELD_ROTATIONS[3]),
+	]),
+})
 
 export const ReplaceSigningFieldsSchema = z.object({
 	scope: SigningScopeSchema,
