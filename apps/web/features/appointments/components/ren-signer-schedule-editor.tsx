@@ -40,6 +40,29 @@ function slotsEqual(a: SessionSignerSlot[], b: SessionSignerSlot[]): boolean {
 	)
 }
 
+/** Full sessionSignerSlots index for the Nth non-ENP signer (0-based). */
+function fullSlotIndexForNonEnp(slots: SessionSignerSlot[], nonEnpIndex: number): number | null {
+	let seen = -1
+	for (let i = 0; i < slots.length; i++) {
+		if (slots[i]!.role === "enp") continue
+		seen += 1
+		if (seen === nonEnpIndex) return i
+	}
+	return null
+}
+
+function withSignedSlotsLocked(
+	next: SessionSignerSlot[],
+	original: SessionSignerSlot[],
+	signedByIndex: boolean[]
+): SessionSignerSlot[] {
+	return next.map((slot, index) => {
+		if (!signedByIndex[index]) return slot
+		const locked = original[index]
+		return locked ? { ...slot, scheduledAt: locked.scheduledAt } : slot
+	})
+}
+
 export function RenSignerScheduleEditor({
 	appointment,
 	canEdit,
@@ -53,6 +76,7 @@ export function RenSignerScheduleEditor({
 	className?: string
 }) {
 	const slots = appointment.sessionSignerSlots ?? []
+	const signedByIndex = appointment.sessionSignerSlotSigned ?? []
 	const childAppointmentIds = appointment.childAppointmentIds ?? []
 	const hasSplitChildren = childAppointmentIds.length > 0
 	const [draftSlots, setDraftSlots] = React.useState<SessionSignerSlot[]>(slots)
@@ -76,8 +100,18 @@ export function RenSignerScheduleEditor({
 	/** One meeting, several signers: each joins at their own slot, so edit each time separately. */
 	const perSignerSchedules = !hasSplitChildren && signerRows.length > 1
 	const scheduleMin = minDatetimeLocalValue()
+	const anyNonEnpSigned = nonEnpDraft.some((_, nonEnpIndex) => {
+		const fullIndex = fullSlotIndexForNonEnp(displaySlots, nonEnpIndex)
+		return fullIndex !== null && Boolean(signedByIndex[fullIndex])
+	})
+
+	const isNonEnpSigned = (nonEnpIndex: number): boolean => {
+		const fullIndex = fullSlotIndexForNonEnp(displaySlots, nonEnpIndex)
+		return fullIndex !== null && Boolean(signedByIndex[fullIndex])
+	}
 
 	const updateNonEnpAt = (nonEnpIndex: number, scheduledAt: string) => {
+		if (isNonEnpSigned(nonEnpIndex)) return
 		const next = displaySlots.map(slot => ({ ...slot }))
 		let seen = -1
 		for (let i = 0; i < next.length; i++) {
@@ -88,11 +122,14 @@ export function RenSignerScheduleEditor({
 				break
 			}
 		}
-		setDraftSlots(syncEnpScheduledAtFromNonEnpSigners(next))
+		setDraftSlots(
+			syncEnpScheduledAtFromNonEnpSigners(withSignedSlotsLocked(next, slots, signedByIndex))
+		)
 		setDirty(true)
 	}
 
 	const updateSharedSchedule = (scheduledAt: string) => {
+		if (anyNonEnpSigned) return
 		setDraftSlots(
 			syncEnpScheduledAtFromNonEnpSigners(displaySlots.map(slot => ({ ...slot, scheduledAt })))
 		)
@@ -102,13 +139,22 @@ export function RenSignerScheduleEditor({
 	async function handleSave() {
 		if (!dirty || !displaySlots.length) return
 		const sessionSignerSlots = syncEnpScheduledAtFromNonEnpSigners(
-			displaySlots.map(slot => ({
-				...slot,
-				scheduledAt: clampScheduleToNotPast(slot.scheduledAt.trim()),
-			}))
+			withSignedSlotsLocked(
+				displaySlots.map(slot => ({
+					...slot,
+					scheduledAt: clampScheduleToNotPast(slot.scheduledAt.trim()),
+				})),
+				slots,
+				signedByIndex
+			)
 		)
 		if (sessionSignerSlots.some(slot => !slot.scheduledAt || !slot.role)) {
 			toast.error("Each signer needs a valid schedule before updating.")
+			return
+		}
+		if (slotsEqual(sessionSignerSlots, slots)) {
+			setDraftSlots(slots)
+			setDirty(false)
 			return
 		}
 		try {
@@ -230,6 +276,7 @@ export function RenSignerScheduleEditor({
 				<ul className="min-w-0 space-y-2">
 					{splitMeetings.map((meeting, index) => {
 						const slot = nonEnpDraft[index]
+						const signed = isNonEnpSigned(index)
 						return (
 							<li
 								key={meeting.childAppointmentId}
@@ -240,6 +287,9 @@ export function RenSignerScheduleEditor({
 									<p className="text-muted-foreground text-xs">
 										{roleLabelForSignerSchedule(meeting.role)} meeting
 									</p>
+									{signed ? (
+										<p className="text-muted-foreground text-xs">Signed — schedule locked</p>
+									) : null}
 								</div>
 								<div className="min-w-0 space-y-1.5">
 									<Label
@@ -255,6 +305,7 @@ export function RenSignerScheduleEditor({
 										ariaLabel="Schedule"
 										size="sm"
 										min={scheduleMin}
+										disabled={signed}
 										value={toDatetimeLocalValue(slot?.scheduledAt ?? meeting.scheduledAt)}
 										onChange={nextValue => {
 											updateNonEnpAt(
@@ -272,44 +323,51 @@ export function RenSignerScheduleEditor({
 				</ul>
 			) : perSignerSchedules ? (
 				<ul className="min-w-0 space-y-2">
-					{signerRows.map((row, index) => (
-						<li
-							key={`${row.label}-${index}`}
-							className="grid min-w-0 gap-2 rounded-lg border p-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,18rem)] sm:items-end"
-						>
-							<div className="min-w-0 space-y-1">
-								<p className="text-sm font-medium break-words">{row.label}</p>
-								<p className="text-muted-foreground text-xs">
-									{roleLabelForSignerSchedule(row.role)} signing time
-								</p>
-							</div>
-							<div className="min-w-0 space-y-1.5">
-								<Label
-									htmlFor={`ren-signer-schedule-${index}`}
-									className="text-muted-foreground text-xs"
-								>
-									Schedule
-								</Label>
-								<DateTimeLocalPicker
-									id={`ren-signer-schedule-${index}`}
-									dateLabel={null}
-									timeLabel={null}
-									ariaLabel={`${row.label} schedule`}
-									size="sm"
-									min={scheduleMin}
-									value={toDatetimeLocalValue(row.scheduledAt)}
-									onChange={nextValue => {
-										updateNonEnpAt(
-											index,
-											nextValue
-												? clampScheduleToNotPast(fromDatetimeLocalValue(nextValue))
-												: row.scheduledAt
-										)
-									}}
-								/>
-							</div>
-						</li>
-					))}
+					{signerRows.map((row, index) => {
+						const signed = isNonEnpSigned(index)
+						return (
+							<li
+								key={`${row.label}-${index}`}
+								className="grid min-w-0 gap-2 rounded-lg border p-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,18rem)] sm:items-end"
+							>
+								<div className="min-w-0 space-y-1">
+									<p className="text-sm font-medium break-words">{row.label}</p>
+									<p className="text-muted-foreground text-xs">
+										{roleLabelForSignerSchedule(row.role)} signing time
+									</p>
+									{signed ? (
+										<p className="text-muted-foreground text-xs">Signed — schedule locked</p>
+									) : null}
+								</div>
+								<div className="min-w-0 space-y-1.5">
+									<Label
+										htmlFor={`ren-signer-schedule-${index}`}
+										className="text-muted-foreground text-xs"
+									>
+										Schedule
+									</Label>
+									<DateTimeLocalPicker
+										id={`ren-signer-schedule-${index}`}
+										dateLabel={null}
+										timeLabel={null}
+										ariaLabel={`${row.label} schedule`}
+										size="sm"
+										min={scheduleMin}
+										disabled={signed}
+										value={toDatetimeLocalValue(row.scheduledAt)}
+										onChange={nextValue => {
+											updateNonEnpAt(
+												index,
+												nextValue
+													? clampScheduleToNotPast(fromDatetimeLocalValue(nextValue))
+													: row.scheduledAt
+											)
+										}}
+									/>
+								</div>
+							</li>
+						)
+					})}
 				</ul>
 			) : (
 				<div className="min-w-0 space-y-1.5">
@@ -322,6 +380,7 @@ export function RenSignerScheduleEditor({
 						timeLabel={null}
 						ariaLabel="Meeting time"
 						min={scheduleMin}
+						disabled={anyNonEnpSigned}
 						value={toDatetimeLocalValue(displaySlots[0]?.scheduledAt ?? appointment.scheduledAt)}
 						onChange={nextValue => {
 							updateSharedSchedule(
@@ -331,6 +390,9 @@ export function RenSignerScheduleEditor({
 							)
 						}}
 					/>
+					{anyNonEnpSigned ? (
+						<p className="text-muted-foreground text-xs">Signed — schedule locked</p>
+					) : null}
 				</div>
 			)}
 			{hasSplitChildren ? (

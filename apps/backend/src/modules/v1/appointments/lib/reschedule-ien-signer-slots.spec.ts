@@ -2,8 +2,11 @@ import {
 	changedSessionSignerSlotIndexes,
 	formatIenScheduleLabel,
 	meetingRoleFromSessionSlotRole,
+	rescheduleSignedSignerSlotError,
 	sessionSlotRoleOccurrenceIndex,
 	sessionSlotRolesMatch,
+	sessionSignerSlotsSignedFlags,
+	type MeetingSignatureSignedCheckRow,
 	type SessionSignerSlot,
 } from "./reschedule-ien-signer-slots"
 
@@ -53,5 +56,99 @@ describe("reschedule-ien-signer-slots helpers", () => {
 		// 00:50 UTC = 08:50 AM PHT
 		expect(formatIenScheduleLabel("2026-09-18T00:50:00.000Z")).toMatch(/8:50\s*AM/i)
 		expect(formatIenScheduleLabel(null)).toBeNull()
+	})
+})
+
+describe("rescheduleSignedSignerSlotError / sessionSignerSlotsSignedFlags", () => {
+	const slots: SessionSignerSlot[] = [
+		{ role: "enp", scheduledAt: "2026-09-10T02:00:00.000Z" },
+		{ role: "principal", scheduledAt: "2026-09-10T03:00:00.000Z" },
+		{ role: "principal", scheduledAt: "2026-09-10T04:00:00.000Z" },
+		{ role: "witness", scheduledAt: "2026-09-10T05:00:00.000Z" },
+	]
+
+	const pendingPrincipal: MeetingSignatureSignedCheckRow = {
+		signerRole: "principal",
+		status: "pending",
+		documentFileObjectId: "doc-1",
+		signingOrder: 1,
+	}
+	const signedPrincipal: MeetingSignatureSignedCheckRow = {
+		...pendingPrincipal,
+		status: "signed",
+	}
+	const pendingPrincipal2: MeetingSignatureSignedCheckRow = {
+		signerRole: "principal",
+		status: "pending",
+		documentFileObjectId: "doc-1",
+		signingOrder: 2,
+	}
+	const pendingWitness: MeetingSignatureSignedCheckRow = {
+		signerRole: "witness",
+		status: "pending",
+		documentFileObjectId: "doc-1",
+		signingOrder: 3,
+	}
+
+	it("allows changing unsigned signer schedules", () => {
+		expect(
+			rescheduleSignedSignerSlotError({
+				nextSlots: slots,
+				changedIndexes: [1, 3],
+				msrRows: [pendingPrincipal, pendingPrincipal2, pendingWitness],
+			})
+		).toBeNull()
+	})
+
+	it("blocks changing a signed principal schedule", () => {
+		expect(
+			rescheduleSignedSignerSlotError({
+				nextSlots: slots,
+				changedIndexes: [1],
+				msrRows: [signedPrincipal, pendingPrincipal2, pendingWitness],
+			})
+		).toBe("Cannot reschedule principal — that signer has already signed")
+	})
+
+	it("matches the Nth principal occurrence when blocking signed slots", () => {
+		expect(
+			rescheduleSignedSignerSlotError({
+				nextSlots: slots,
+				changedIndexes: [2],
+				msrRows: [
+					signedPrincipal,
+					{ ...pendingPrincipal2, status: "signed" },
+					pendingWitness,
+				],
+			})
+		).toBe("Cannot reschedule principal — that signer has already signed")
+
+		expect(
+			rescheduleSignedSignerSlotError({
+				nextSlots: slots,
+				changedIndexes: [2],
+				msrRows: [signedPrincipal, pendingPrincipal2, pendingWitness],
+			})
+		).toBeNull()
+	})
+
+	it("ignores signed MSRs when that slot’s time did not change", () => {
+		expect(
+			rescheduleSignedSignerSlotError({
+				nextSlots: slots,
+				changedIndexes: [3],
+				msrRows: [signedPrincipal, pendingPrincipal2, pendingWitness],
+			})
+		).toBeNull()
+	})
+
+	it("builds per-slot signed flags parallel to sessionSignerSlots", () => {
+		expect(
+			sessionSignerSlotsSignedFlags(slots, [
+				signedPrincipal,
+				pendingPrincipal2,
+				pendingWitness,
+			])
+		).toEqual([false, true, false, false])
 	})
 })
