@@ -262,7 +262,7 @@ export function ConsultationDirectoryContent({
 				<p className="text-muted-foreground text-sm sm:text-base">
 					{isNotarization
 						? "Select an electronic notary and choose an available time slot to schedule your notarization. You can pick REN, IEN, or Hybrid when you upload."
-						: "Browse verified lawyers and ENPs, choose a professional, and book an available time slot. The platform fee is 1 Qredit (₱50) per 30 minutes, exclusive of VAT. The lawyer’s professional fee is separate."}
+						: "Browse verified lawyers and ENPs, choose a professional, and book an available time slot. The platform fee is ₱50 per 30 minutes exclusive of tax. The lawyer’s consultation fee is separate."}
 				</p>
 			</div>
 
