@@ -43,6 +43,8 @@ type QsignFieldPlacementProps = {
 	onClose?: () => void
 	className?: string
 	fill?: boolean
+	/** Writes a drag that is still inside the placement debounce. */
+	onRegisterFlush?: (flush: () => Promise<void>) => void
 }
 
 export function QsignFieldPlacement({
@@ -54,6 +56,7 @@ export function QsignFieldPlacement({
 	onClose,
 	className,
 	fill = false,
+	onRegisterFlush,
 }: QsignFieldPlacementProps) {
 	const documentId =
 		scope.kind === "quicksign" ? scope.quicksignProjectId : scope.documentFileObjectId
@@ -153,6 +156,7 @@ export function QsignFieldPlacement({
 						existingFields={existingFields}
 						signersFixed
 						dataSource={dataSource}
+						onRegisterFlush={onRegisterFlush}
 						onDocumentUnavailable={() => {
 							void dataSource.loadDocument(documentId).then(document => setUrl(document.url))
 						}}
@@ -172,8 +176,31 @@ export function QsignPlacementDialog({
 	open: boolean
 	onOpenChange: (open: boolean) => void
 }) {
+	const flushRef = React.useRef<(() => Promise<void>) | null>(null)
+	const closingRef = React.useRef(false)
+
+	React.useEffect(() => {
+		if (open) closingRef.current = false
+	}, [open])
+
+	async function closeAfterFlush() {
+		if (closingRef.current) return
+		closingRef.current = true
+		try {
+			await flushRef.current?.()
+		} finally {
+			onOpenChange(false)
+		}
+	}
+
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
+		<Dialog
+			open={open}
+			onOpenChange={next => {
+				if (next) onOpenChange(true)
+				else void closeAfterFlush()
+			}}
+		>
 			<DialogContent className="flex h-[min(92dvh,960px)] w-[min(96vw,1200px)] max-w-none flex-col gap-3 overflow-hidden p-4 sm:max-w-none">
 				<DialogHeader className="pr-8">
 					<DialogTitle>Place signature fields</DialogTitle>
@@ -181,9 +208,18 @@ export function QsignPlacementDialog({
 						Place fields for each signer. They save as you work. Choose Done when you finish.
 					</DialogDescription>
 				</DialogHeader>
-				{open ? <QsignFieldPlacement {...rest} fill onSaved={onSaved} /> : null}
+				{open ? (
+					<QsignFieldPlacement
+						{...rest}
+						fill
+						onSaved={onSaved}
+						onRegisterFlush={flush => {
+							flushRef.current = flush
+						}}
+					/>
+				) : null}
 				<DialogFooter>
-					<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+					<Button type="button" variant="outline" onClick={() => void closeAfterFlush()}>
 						Done
 					</Button>
 				</DialogFooter>

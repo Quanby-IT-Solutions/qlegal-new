@@ -151,6 +151,9 @@ export class QsignSigningService {
 					.where(eq(quicksignProjects.id, projectId))
 				plotCompletedAt = placedAt.toISOString()
 			}
+			// A meeting with no linked quicksign project leaves plotCompletedAt null.
+			// The meeting screen reads that column on the project row, so there is
+			// nothing else to stamp and Sign Document stays gated.
 		})
 
 		return {
