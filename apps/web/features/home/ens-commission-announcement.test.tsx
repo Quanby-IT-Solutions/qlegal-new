@@ -6,8 +6,21 @@ import { brand } from "@/core/brand/brand"
 
 import { EnsCommissionAnnouncement } from "./ens-commission-announcement"
 
+const brandMode = vi.hoisted(() => ({ isNotarioPh: true }))
+
+vi.mock("@/core/brand/brand", async importOriginal => {
+	const actual = await importOriginal<{ brand: typeof brand; isNotarioPh: boolean }>()
+	return {
+		...actual,
+		get isNotarioPh() {
+			return brandMode.isNotarioPh
+		},
+	}
+})
+
 vi.mock("@/env", () => ({
 	env: {
+		NEXT_PUBLIC_BRAND: "notarioph",
 		NEXT_PUBLIC_NOTARIO_DEMO_MUX_PLAYBACK_ID: "test-notarioph-playback-id",
 		NEXT_PUBLIC_HOME_DEMO_MUX_PLAYBACK_ID: "test-qlegal-playback-id",
 	},
@@ -38,17 +51,62 @@ vi.mock("next/image", async () => {
 })
 
 describe("EnsCommissionAnnouncement", () => {
-	it("removes the ended livestream and opens on the video tab", () => {
+	it("keeps the existing video default for the QLegal build", () => {
+		brandMode.isNotarioPh = false
+		try {
+			render(<EnsCommissionAnnouncement />)
+			expect(screen.queryByRole("tab", { name: "Notarization Guide" })).not.toBeInTheDocument()
+			expect(screen.getByRole("tab", { name: "Video" })).toHaveAttribute("aria-selected", "true")
+			expect(
+				screen.queryByLabelText(`${brand.shortName}: Notarization & Verification`)
+			).not.toBeInTheDocument()
+		} finally {
+			brandMode.isNotarioPh = true
+		}
+	})
+	it("opens the supplied notarization guide first without downloading or autoplaying the video", () => {
 		render(<EnsCommissionAnnouncement />)
 		expect(screen.queryByRole("tab", { name: "Livestream" })).not.toBeInTheDocument()
-		expect(screen.getByRole("tab", { name: "Video" })).toHaveAttribute("aria-selected", "true")
+		expect(screen.getByRole("tab", { name: "Notarization Guide" })).toHaveAttribute(
+			"aria-selected",
+			"true"
+		)
+		expect(screen.getByRole("heading", { name: "Notarization & Verification" })).toBeInTheDocument()
+		const video = screen.getByLabelText(`${brand.shortName}: Notarization & Verification`)
+		expect(video.tagName).toBe("VIDEO")
+		expect(video).toHaveAttribute("src", "/videos/notarioph-notarization-verification.mp4")
+		expect(video).toHaveAttribute("poster", "/videos/notarioph-notarization-verification.jpg")
+		expect(video).toHaveAttribute("controls")
+		expect(video).toHaveAttribute("playsinline")
+		expect(video).toHaveAttribute("preload", "none")
+		expect(video).not.toHaveAttribute("autoplay")
+		expect(
+			screen.queryByLabelText(`${brand.shortName}: The Future Needs You`)
+		).not.toBeInTheDocument()
 		expect(screen.queryByRole("heading", { name: "Watch our livestream" })).not.toBeInTheDocument()
+	})
+
+	it("unmounts the notarization guide when switching to the existing video and restores it on return", async () => {
+		const user = userEvent.setup()
+		render(<EnsCommissionAnnouncement />)
+		const guide = screen.getByLabelText(`${brand.shortName}: Notarization & Verification`)
+		await user.click(screen.getByRole("tab", { name: "Video" }))
+		expect(guide).not.toBeInTheDocument()
+		expect(screen.getByLabelText(`${brand.shortName}: The Future Needs You`)).toBeInTheDocument()
+		await user.click(screen.getByRole("tab", { name: "Notarization Guide" }))
+		expect(
+			screen.getByLabelText(`${brand.shortName}: Notarization & Verification`)
+		).toBeInTheDocument()
+		expect(
+			screen.queryByLabelText(`${brand.shortName}: The Future Needs You`)
+		).not.toBeInTheDocument()
 	})
 
 	it("shows an empty state in the Events tab when there are no upcoming events", async () => {
 		const user = userEvent.setup()
 		render(<EnsCommissionAnnouncement />)
 		expect(screen.getAllByRole("tab").map(tab => tab.textContent)).toEqual([
+			"Notarization Guide",
 			"Video",
 			"Announcement",
 			"Events",
