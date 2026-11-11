@@ -79,7 +79,7 @@ export class AdminController {
 			const scenario = getMockScenario(req)
 			if (scenario === "empty") return []
 			applyCommonScenario(scenario, "Secretary management")
-			return this.service.listSecretaries(req.qlegalSessionContext)
+			return runOrpcHandler(() => this.service.listSecretaries(req.qlegalSessionContext))
 		})
 	}
 
