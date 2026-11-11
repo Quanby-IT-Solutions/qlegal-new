@@ -32,12 +32,14 @@ type Gap = (() => Promise<void>) | null
 
 let replaceGap: Gap = null
 let writeGap: Gap = null
+let declineGap: Gap = null
 
-/** Test-only delays. Production leaves both unset, so the awaits are no-ops. */
-export function setSigningGapsForTest(gaps: { replace?: Gap; write?: Gap }) {
+/** Test-only delays. Production leaves these unset, so the awaits are no-ops. */
+export function setSigningGapsForTest(gaps: { replace?: Gap; write?: Gap; decline?: Gap }) {
 	assertTestOnly(true, "Signing gaps are only available when NODE_ENV is test")
 	if ("replace" in gaps) replaceGap = gaps.replace ?? null
 	if ("write" in gaps) writeGap = gaps.write ?? null
+	if ("decline" in gaps) declineGap = gaps.decline ?? null
 }
 
 export async function waitSigningReplaceGap() {
@@ -46,6 +48,11 @@ export async function waitSigningReplaceGap() {
 
 export async function waitSigningWriteGap() {
 	if (writeGap) await writeGap()
+}
+
+/** Test-only. Held while decline still owns the parent-row lock, before commit. */
+export async function waitSigningDeclineGap() {
+	if (declineGap) await declineGap()
 }
 
 /**

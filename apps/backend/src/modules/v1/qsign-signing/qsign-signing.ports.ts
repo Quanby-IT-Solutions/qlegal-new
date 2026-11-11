@@ -1,8 +1,36 @@
+import type { SigningScope } from "@repo/contracts"
+
+import type { SigningTx } from "./qsign-signing.lock"
+
 /** Email MFA, the existing step-up check for completion. */
 export const QSIGN_STEP_UP = Symbol("QSIGN_STEP_UP")
 
 /** Existing principal → witness → ENP invite sender. */
 export const QSIGN_NEXT_TURN = Symbol("QSIGN_NEXT_TURN")
+
+/**
+ * Notary seal seam (QUA-504 / FEAT-008). The completion transaction calls
+ * `complete` after the parent-row lock and before it commits. The passphrase
+ * and the p12 are not on this context and must not be logged.
+ */
+export const QSIGN_ENP_HANDOFF = Symbol("QSIGN_ENP_HANDOFF")
+
+export type EnpHandoffContext = {
+	tx: SigningTx
+	scope: SigningScope
+	signingProvider: string | null
+	actorUserId: string
+	signedAt: Date
+}
+
+export type QsignEnpHandoff = {
+	/**
+	 * Run inside the notary completion transaction. Call `persistCeremony` only
+	 * when the seal can commit with the notary signature. Throw to roll the
+	 * transaction back so the notary is not recorded as signed.
+	 */
+	complete(ctx: EnpHandoffContext, persistCeremony: () => Promise<void>): Promise<void>
+}
 
 export type QsignStepUp = {
 	getStatus(opts: {

@@ -4,8 +4,8 @@
  *
  * Skips unless SIGNING_REPLACE_TEST_DATABASE_URL is a loopback database named
  * qlegal_qua522 and DATABASE_URL is that same database. The service loads
- * inside the suite. Example:
- * postgres://qlegal_qua522:qlegal_qua522@127.0.0.1:5432/qlegal_qua522
+ * inside the suite. Keep the password in the environment, not in this file.
+ * The lock log is written only when QUA502_WRITE_LOCK_ARTIFACT=1.
  *
  * The failing variant skips the lock (test-only) and delays replace after its
  * signed check. The passing variant delays the signer while that lock is held.
@@ -86,7 +86,8 @@ CREATE TABLE file_objects (
 
 CREATE TABLE appointments (
 	id text PRIMARY KEY,
-	enp_user_id text NOT NULL REFERENCES users (id)
+	enp_user_id text NOT NULL REFERENCES users (id),
+	status text
 );
 
 CREATE TABLE quicksign_projects (
@@ -219,9 +220,11 @@ suite("sign field lock vs replace on Postgres", () => {
 	}, 30_000)
 
 	afterAll(async () => {
-		const artifact = join(process.cwd(), "../../scripts/qua502/artifacts/lock-concurrency.txt")
-		mkdirSync(join(artifact, ".."), { recursive: true })
-		writeFileSync(artifact, `${lines.join("\n")}\n`)
+		if (process.env.QUA502_WRITE_LOCK_ARTIFACT === "1") {
+			const artifact = join(process.cwd(), "../../scripts/qua502/artifacts/lock-concurrency.txt")
+			mkdirSync(join(artifact, ".."), { recursive: true })
+			writeFileSync(artifact, `${lines.join("\n")}\n`)
+		}
 		await client?.end().catch(() => undefined)
 		await endPool().catch(() => undefined)
 	})

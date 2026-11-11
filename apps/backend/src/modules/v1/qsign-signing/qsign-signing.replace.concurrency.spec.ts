@@ -4,8 +4,8 @@
  * Skips unless SIGNING_REPLACE_TEST_DATABASE_URL is set to a loopback database
  * named qlegal_qua522, and DATABASE_URL is that same database (the service uses
  * the shared client). The service and database client load only inside this
- * suite, so a skipped run does not validate backend env. Example:
- * postgres://qlegal_qua522:qlegal_qua522@127.0.0.1:5432/qlegal_qua522
+ * suite, so a skipped run does not validate backend env. Keep the password in
+ * the environment, not in this file.
  *
  * Timing-injected cases install a statement-level BEFORE DELETE trigger that
  * only runs pg_sleep. It does not change row data. Uninstrumented cases do not.
@@ -58,7 +58,8 @@ CREATE TABLE file_objects (
 
 CREATE TABLE appointments (
 	id text PRIMARY KEY,
-	enp_user_id text NOT NULL REFERENCES users (id)
+	enp_user_id text NOT NULL REFERENCES users (id),
+	status text
 );
 
 CREATE TABLE quicksign_projects (
@@ -66,6 +67,7 @@ CREATE TABLE quicksign_projects (
 	enp_user_id text NOT NULL REFERENCES users (id),
 	document_file_object_id text NOT NULL REFERENCES file_objects (id),
 	signing_provider text,
+	status text,
 	plot_completed_at timestamp,
 	updated_at timestamp NOT NULL DEFAULT now()
 );

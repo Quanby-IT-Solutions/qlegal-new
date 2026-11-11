@@ -39,9 +39,10 @@ import {
 	ienLivePartySignersFromQuicksign,
 	listPendingIenLivePartySigners,
 } from "../quicksign/lib/ien-live-signing-gates"
-import { handoffEnpNotarization, openValidEnpKeystore } from "./qsign-signing.enp"
+import { openValidEnpKeystore, unavailableEnpNotarizationHandoff } from "./qsign-signing.enp"
 import {
 	lockSigningScope,
+	waitSigningDeclineGap,
 	waitSigningReplaceGap,
 	waitSigningWriteGap,
 	type SigningLockOptions,
@@ -49,14 +50,17 @@ import {
 } from "./qsign-signing.lock"
 import { offPageMessage, placementAccess, signerBindingMessage } from "./qsign-signing.placement"
 import {
+	QSIGN_ENP_HANDOFF,
 	QSIGN_NEXT_TURN,
 	QSIGN_STEP_UP,
+	type QsignEnpHandoff,
 	type QsignNextTurnNotifier,
 	type QsignStepUp,
 } from "./qsign-signing.ports"
 import { asStepUpError, stepUpRequiredError } from "./qsign-signing.step-up"
 
 const SIGNED_URL_SECONDS = 300
+const DECLINED_CONFLICT_MESSAGE = "This signing was declined in Notario.PH by Qlegal."
 
 type SignerRef = {
 	id: string
@@ -83,7 +87,8 @@ export class QsignSigningService {
 		private readonly filesService: FilesService,
 		@Optional() @Inject(QSIGN_STEP_UP) private readonly stepUp?: QsignStepUp,
 		@Optional() @Inject(QSIGN_NEXT_TURN) private readonly nextTurn?: QsignNextTurnNotifier,
-		@Optional() @Inject(TRUST_ANCHORS) private readonly anchors?: TrustAnchorStore
+		@Optional() @Inject(TRUST_ANCHORS) private readonly anchors?: TrustAnchorStore,
+		@Optional() @Inject(QSIGN_ENP_HANDOFF) private readonly enpHandoff?: QsignEnpHandoff
 	) {}
 
 	async getSigningDocument(userId: string, scope: SigningScope) {
@@ -141,6 +146,7 @@ export class QsignSigningService {
 			// here stays in that order. FEAT-005 must take this same lock before it
 			// writes signature_value or signed_at.
 			await lockSigningScope(tx, scope)
+			await this.assertCeremonyOpen(tx, scope)
 			const [signed] = await tx
 				.select({ id: signingDocumentFields.id })
 				.from(signingDocumentFields)
@@ -210,6 +216,7 @@ export class QsignSigningService {
 		let stored: Parameters<typeof toSigningField>[0] | undefined
 		await db.transaction(async tx => {
 			await lockSigningScope(tx, input.scope, options)
+			await this.assertCeremonyOpen(tx, input.scope)
 			await this.assertScheduleOpen(tx, input.scope, userId)
 			const [field] = await tx
 				.select()
@@ -271,33 +278,51 @@ export class QsignSigningService {
 		}
 		const signedAt = new Date()
 		const secrets = secretValues(input.passphrase, input.p12Base64)
+		const handoff = this.enpHandoff ?? unavailableEnpNotarizationHandoff
 		await db.transaction(async tx => {
 			await lockSigningScope(tx, input.scope, options)
+			await this.assertCeremonyOpen(tx, input.scope)
 			await this.assertScheduleOpen(tx, input.scope, userId)
 			if (party.caller.role === "notary") await this.assertNotaryLast(tx, party)
 			await this.assertOwnFieldsSigned(tx, party, userId)
 			if (party.caller.role === "notary" && input.p12Base64 && input.passphrase) {
 				await openValidEnpKeystore(input.p12Base64, input.passphrase, this.anchors)
 			}
-			await this.markSignerSigned(tx, party, userId, signedAt)
-			const audits = [
-				auditRow(input.scope, userId, "assent_accepted", signedAt, {
-					assentVersionId,
-					clientTimezone: input.clientTimezone ?? null,
-					metadata: { role: party.caller.role },
-				}),
-				auditRow(input.scope, userId, "completed", signedAt, {
-					metadata: { role: party.caller.role },
-				}),
-			]
-			assertNoSecrets(audits, secrets)
-			await tx.insert(signingAuditEvents).values(audits)
+			const persistCeremony = async () => {
+				await this.markSignerSigned(tx, party, userId, signedAt)
+				const audits = [
+					auditRow(input.scope, userId, "assent_accepted", signedAt, {
+						assentVersionId,
+						clientTimezone: input.clientTimezone ?? null,
+						metadata: { role: party.caller.role },
+					}),
+					auditRow(input.scope, userId, "completed", signedAt, {
+						metadata: { role: party.caller.role },
+					}),
+				]
+				assertNoSecrets(audits, secrets)
+				await tx.insert(signingAuditEvents).values(audits)
+			}
+			if (party.caller.role === "notary") {
+				// The seal runs in this transaction. A throw rolls the notary
+				// signature and the ceremony audits back with it.
+				await handoff.complete(
+					{
+						tx,
+						scope: input.scope,
+						signingProvider: party.signingProvider,
+						actorUserId: userId,
+						signedAt,
+					},
+					persistCeremony
+				)
+			} else {
+				await persistCeremony()
+			}
 		})
 		if (party.caller.role !== "notary") {
 			const projectId = await this.projectIdFor(input.scope)
 			if (projectId) await this.nextTurn?.sendSequentialIenInvitesIfDue(projectId)
-		} else {
-			handoffEnpNotarization(party.signingProvider)
 		}
 		return { signedAt: signedAt.toISOString(), role: party.caller.role, assentVersionId }
 	}
@@ -309,28 +334,26 @@ export class QsignSigningService {
 		let projectId: string | null = null
 		await db.transaction(async tx => {
 			await lockSigningScope(tx, input.scope)
-			projectId = await this.projectIdFor(input.scope, tx)
-			if (projectId) {
-				const [project] = await tx
-					.select({ status: quicksignProjects.status })
-					.from(quicksignProjects)
-					.where(eq(quicksignProjects.id, projectId))
-					.limit(1)
-				if (project?.status === "completed") {
-					throw new ORPCError("CONFLICT", {
-						message: "A finished document cannot be declined in Notario.PH by Qlegal.",
-					})
-				}
+			await this.assertCeremonyOpen(tx, input.scope)
+			if (input.scope.kind === "meeting") {
+				// Meeting requests only store pending | signed. The appointment
+				// status is the terminal declined state, including when no
+				// QuickSign project is linked.
 				await tx
-					.update(quicksignProjects)
-					.set({ status: "cancelled", cancelReason: reason, updatedAt: now })
-					.where(eq(quicksignProjects.id, projectId))
+					.update(appointments)
+					.set({ status: "declined", declineReason: reason, updatedAt: now })
+					.where(eq(appointments.id, input.scope.appointmentId))
+				projectId = await this.projectIdFor(input.scope, tx)
+			} else {
+				projectId = input.scope.quicksignProjectId
 			}
+			if (projectId) await this.cancelQuicksignProject(tx, projectId, reason, now)
 			await tx.insert(signingAuditEvents).values(
 				auditRow(input.scope, userId, "declined", now, {
 					metadata: { reason, role: party.caller.role },
 				})
 			)
+			await waitSigningDeclineGap()
 		})
 		if (projectId) {
 			await cancelIenReviewRequestsForProjects([projectId], { reason, now })
@@ -478,6 +501,56 @@ export class QsignSigningService {
 		} catch (error) {
 			throw asStepUpError(error)
 		}
+	}
+
+	/**
+	 * After the parent-row lock. A declined QuickSign project is `cancelled`.
+	 * A declined meeting is an appointment `declined` or `cancelled`. Either
+	 * state refuses every later ceremony write.
+	 */
+	private async assertCeremonyOpen(tx: SigningTx, scope: SigningScope) {
+		if (scope.kind === "quicksign") {
+			const [project] = await tx
+				.select({ status: quicksignProjects.status })
+				.from(quicksignProjects)
+				.where(eq(quicksignProjects.id, scope.quicksignProjectId))
+				.limit(1)
+			if (project?.status === "cancelled") {
+				throw new ORPCError("CONFLICT", { message: DECLINED_CONFLICT_MESSAGE })
+			}
+			return
+		}
+		const [appointment] = await tx
+			.select({ status: appointments.status })
+			.from(appointments)
+			.where(eq(appointments.id, scope.appointmentId))
+			.limit(1)
+		if (appointment?.status === "declined" || appointment?.status === "cancelled") {
+			throw new ORPCError("CONFLICT", { message: DECLINED_CONFLICT_MESSAGE })
+		}
+	}
+
+	private async cancelQuicksignProject(
+		tx: SigningTx,
+		projectId: string,
+		reason: string,
+		now: Date
+	) {
+		const [project] = await tx
+			.select({ status: quicksignProjects.status })
+			.from(quicksignProjects)
+			.where(eq(quicksignProjects.id, projectId))
+			.limit(1)
+		if (!project || project.status === "cancelled") return
+		if (project.status === "completed") {
+			throw new ORPCError("CONFLICT", {
+				message: "A finished document cannot be declined in Notario.PH by Qlegal.",
+			})
+		}
+		await tx
+			.update(quicksignProjects)
+			.set({ status: "cancelled", cancelReason: reason, updatedAt: now })
+			.where(eq(quicksignProjects.id, projectId))
 	}
 
 	private async assertScheduleOpen(tx: SigningTx, scope: SigningScope, userId: string) {

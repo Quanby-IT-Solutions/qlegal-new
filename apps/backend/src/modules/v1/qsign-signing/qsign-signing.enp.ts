@@ -1,9 +1,11 @@
-import { BadRequestException, UnprocessableEntityException } from "@nestjs/common"
+import { BadRequestException, Injectable, UnprocessableEntityException } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 
 import { assertUsableForSigning, TrustAnchorStore } from "@repo/signing"
 
 import { withEnpKeystore } from "@/common/signing/enp-keystore"
+
+import type { EnpHandoffContext, QsignEnpHandoff } from "./qsign-signing.ports"
 
 type OpenKeystore = (
 	p12Base64: string,
@@ -53,6 +55,10 @@ export function setOpenValidEnpKeystoreForTest(fn: OpenKeystore | null) {
  * FEAT-008 entry. The provider check runs first. A qsign document then gets
  * 501 until the notarize pipeline lands. Passphrase and p12 are not arguments
  * here, so this handoff cannot persist them.
+ *
+ * Callers must invoke this inside the completion transaction and must not
+ * record the notary signature when it throws. `UnavailableEnpNotarizationHandoff`
+ * does that by throwing before `persistCeremony`.
  */
 export function handoffEnpNotarization(signingProvider: string | null): never {
 	if (signingProvider !== "qsign") {
@@ -65,6 +71,21 @@ export function handoffEnpNotarization(signingProvider: string | null): never {
 		data: { code: "NOTARIZE_PENDING_FEAT_008" },
 	})
 }
+
+/**
+ * Default QUA-504 port. Throws 501 and does not call `persistCeremony`, so the
+ * completion transaction commits nothing. Replace this provider when the seal
+ * pipeline can run on `ctx.tx` and call `persistCeremony` only if that seal
+ * will commit with the signature.
+ */
+@Injectable()
+export class UnavailableEnpNotarizationHandoff implements QsignEnpHandoff {
+	complete(ctx: EnpHandoffContext, _persistCeremony: () => Promise<void>): Promise<void> {
+		handoffEnpNotarization(ctx.signingProvider)
+	}
+}
+
+export const unavailableEnpNotarizationHandoff = new UnavailableEnpNotarizationHandoff()
 
 function certificateFailure(error: unknown): unknown {
 	if (error instanceof ORPCError) return error

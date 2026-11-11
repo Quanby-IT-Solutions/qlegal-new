@@ -177,7 +177,7 @@ describe("qsign signing placement", () => {
 		files.openDownloadStreamById.mockResolvedValue({
 			stream: Readable.from([Buffer.from(pdfBytes)]),
 		})
-		setSigningGapsForTest({ replace: null, write: null })
+		setSigningGapsForTest({ replace: null, write: null, decline: null })
 		setOpenValidEnpKeystoreForTest(null)
 	})
 
@@ -625,15 +625,16 @@ describe("qsign signing placement", () => {
 				p12Base64,
 				passphrase,
 			})
-		).rejects.toMatchObject({ code: "NOT_IMPLEMENTED" })
+		).rejects.toMatchObject({
+			code: "NOT_IMPLEMENTED",
+			data: { code: "NOTARIZE_PENDING_FEAT_008" },
+		})
 		expect(opened).toBe(1)
 		const stored = JSON.stringify({ inserts: state.inserts, updates: state.updates })
 		expect(stored).not.toContain(passphrase)
 		expect(stored).not.toContain(p12Base64)
-		expect(state.updates).toContainEqual({
-			table: "quicksign_signers",
-			values: { signedAt: expect.any(Date), updatedAt: expect.any(Date) },
-		})
+		expect(state.updates).toEqual([])
+		expect(state.inserts).toEqual([])
 
 		state.project = { ...state.project, signingProvider: "doconchain" }
 		opened = 0
@@ -710,6 +711,132 @@ describe("qsign signing placement", () => {
 				metadata: { reason: "Wrong terms", role: "principal" },
 				createdAt: expect.any(Date),
 			})
+		)
+	})
+
+	it("refuses a second decline and a later sign on a cancelled QuickSign project without writes", async () => {
+		ownerProject()
+		state.project = { ...state.project, status: "cancelled", cancelReason: "Wrong terms" }
+		state.user = { email: "ada@example.com" }
+		state.fields = [signedField()]
+		await expect(
+			service().declineSigning("principal-1", { scope: quicksignScope, reason: "Again" })
+		).rejects.toMatchObject({ code: "CONFLICT", status: 409 })
+		await expect(
+			service().signSigningField("principal-1", {
+				scope: quicksignScope,
+				fieldId: "field-1",
+				signatureType: "typed",
+				signatureValue: "Ada Lovelace",
+			})
+		).rejects.toMatchObject({ code: "CONFLICT", status: 409 })
+		expect(state.updates).toEqual([])
+		expect(state.inserts).toEqual([])
+	})
+
+	it("declines a meeting with no QuickSign project by setting the appointment to declined", async () => {
+		state.appointment = { id: "appt-1", enpUserId: "enp-1", status: "pending" }
+		state.requests = [
+			{
+				id: "req-1",
+				signerUserId: "principal-1",
+				signerRole: "principal",
+				signingProvider: "qsign",
+			},
+		]
+		state.user = { email: "ada@example.com" }
+		const meetingScope = {
+			kind: "meeting" as const,
+			appointmentId: "appt-1",
+			documentFileObjectId: "file-1",
+		}
+		const result = await service().declineSigning("principal-1", {
+			scope: meetingScope,
+			reason: "Changed my mind",
+		})
+		expect(result).toEqual({ declined: true })
+		expect(state.updates).toContainEqual({
+			table: "appointments",
+			values: {
+				status: "declined",
+				declineReason: "Changed my mind",
+				updatedAt: expect.any(Date),
+			},
+		})
+		expect(state.updates.some(update => update.table === "quicksign_projects")).toBe(false)
+		expect(state.inserts.find(insert => insert.table === "signing_audit_events")?.values).toEqual(
+			expect.objectContaining({
+				event: "declined",
+				appointmentId: "appt-1",
+				quicksignProjectId: null,
+				createdAt: expect.any(Date),
+			})
+		)
+
+		state.updates = []
+		state.inserts = []
+		state.appointment = { ...state.appointment, status: "declined" }
+		state.fields = [signedField({ quicksignSignerId: null, signerUserId: "principal-1" })]
+		await expect(
+			service().signSigningField("principal-1", {
+				scope: meetingScope,
+				fieldId: "field-1",
+				signatureType: "typed",
+				signatureValue: "Ada Lovelace",
+			})
+		).rejects.toMatchObject({ code: "CONFLICT", status: 409 })
+		expect(state.updates).toEqual([])
+		expect(state.inserts).toEqual([])
+	})
+
+	it("commits the notary ceremony once when the handoff calls persistCeremony", async () => {
+		ownerProject()
+		state.signers = [
+			{ id: "signer-1", role: "principal", email: "ada@example.com", signedAt: new Date() },
+			{ id: "notary-1", role: "notary", email: "enp@example.com" },
+		]
+		state.user = { email: "enp@example.com" }
+		state.fields = [
+			signedField({
+				id: "field-n",
+				role: "notary",
+				quicksignSignerId: "notary-1",
+				signedAt: new Date(),
+				signatureValue: "ENP",
+			}),
+		]
+		const passphrase = "super-secret-passphrase"
+		const p12Base64 = "not-a-real-keystore-base64"
+		setOpenValidEnpKeystoreForTest(async () => undefined)
+		let calls = 0
+		const signing = new QsignSigningService(files as never, undefined, undefined, undefined, {
+			complete: async (_ctx, persistCeremony) => {
+				calls += 1
+				await persistCeremony()
+			},
+		})
+		const result = await signing.completeSigning("enp-1", "session-1", {
+			scope: quicksignScope,
+			assentVersionId: "policy-v3",
+			p12Base64,
+			passphrase,
+		})
+		expect(calls).toBe(1)
+		expect(result.role).toBe("notary")
+		expect(state.updates).toEqual([
+			{
+				table: "quicksign_signers",
+				values: { signedAt: expect.any(Date), updatedAt: expect.any(Date) },
+			},
+		])
+		const audits = state.inserts.find(insert => insert.table === "signing_audit_events")
+			?.values as Row[]
+		expect(audits).toHaveLength(2)
+		expect(JSON.stringify({ inserts: state.inserts, updates: state.updates })).not.toContain(
+			passphrase
+		)
+		expect(JSON.stringify({ inserts: state.inserts, updates: state.updates })).not.toContain(
+			p12Base64
 		)
 	})
 })
