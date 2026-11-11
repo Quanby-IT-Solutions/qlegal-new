@@ -58,6 +58,7 @@ import {
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { QsignPlacementDialog } from "@/features/qsign-signing/components/qsign-field-placement"
+import { QsignSignerCeremony } from "@/features/qsign-signing/components/qsign-signer-ceremony"
 import {
 	isQsignSigningProvider,
 	placementSignersFromQuicksign,
@@ -293,6 +294,7 @@ export function IenReviewDocumentCard({
 	const quoteSignersDidInitialCollapseRef = React.useRef(false)
 	const presignedAutoSessionRef = React.useRef(false)
 	const [qsignPlacementOpen, setQsignPlacementOpen] = React.useState(false)
+	const [qsignCeremonyOpen, setQsignCeremonyOpen] = React.useState(false)
 
 	const profileQ = useAuthProfileMeQuery()
 	const projectQ = useQuicksignProjectQuery(projectId)
@@ -1171,6 +1173,10 @@ export function IenReviewDocumentCard({
 	}
 
 	function openEnpSign() {
+		if (isQsignSigningProvider(project?.signingProvider)) {
+			setQsignCeremonyOpen(true)
+			return
+		}
 		if (!enpSignUrl.trim()) {
 			toast.error("Signing link is not ready yet. Try again in a moment.")
 			return
@@ -1234,7 +1240,7 @@ export function IenReviewDocumentCard({
 			>
 				<div className="space-y-2">
 					<div className="flex flex-wrap items-start justify-between gap-2">
-						<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+						<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 							Document {documentIndex}
 						</p>
 						<div className="flex flex-wrap gap-1.5">
@@ -1279,12 +1285,12 @@ export function IenReviewDocumentCard({
 						</div>
 					</div>
 					<p
-						className="text-sm leading-snug font-medium [overflow-wrap:anywhere] wrap-break-word"
+						className="wrap-break-word text-sm font-medium leading-snug [overflow-wrap:anywhere]"
 						title={documentTitle}
 					>
 						{documentTitle}
 					</p>
-					<p className="text-muted-foreground text-[0.6875rem] leading-snug wrap-break-word">
+					<p className="text-muted-foreground wrap-break-word text-[0.6875rem] leading-snug">
 						Principal: {principalLabel || "—"}
 						{principal.email ? ` (${principal.email})` : null}
 					</p>
@@ -1317,7 +1323,7 @@ export function IenReviewDocumentCard({
 							<HugeiconsIcon
 								icon={ArrowDown01Icon}
 								strokeWidth={2}
-								className="text-muted-foreground mt-0.5 size-4 shrink-0 transition-transform duration-200 group-data-panel-open:rotate-180"
+								className="text-muted-foreground group-data-panel-open:rotate-180 mt-0.5 size-4 shrink-0 transition-transform duration-200"
 							/>
 						</CollapsibleTrigger>
 					) : (
@@ -1518,7 +1524,7 @@ export function IenReviewDocumentCard({
 
 				{isPreSigned && effectiveLinksSent && !enpSigned && partyAttestations.length > 0 ? (
 					<div className="space-y-2 border-t pt-3">
-						<p className="text-muted-foreground text-[0.625rem] font-medium tracking-wide uppercase">
+						<p className="text-muted-foreground text-[0.625rem] font-medium uppercase tracking-wide">
 							Signer attestation
 						</p>
 						<p className="text-muted-foreground text-[0.6875rem] leading-snug">
@@ -1555,7 +1561,7 @@ export function IenReviewDocumentCard({
 
 				{showLiveSigningPanel ? (
 					<div className="space-y-2.5 border-t pt-3">
-						<p className="text-muted-foreground text-[0.625rem] font-medium tracking-wide uppercase">
+						<p className="text-muted-foreground text-[0.625rem] font-medium uppercase tracking-wide">
 							Signing links for this document
 						</p>
 						{signerLinks.map(link => (
@@ -1623,6 +1629,13 @@ export function IenReviewDocumentCard({
 									<HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-3" strokeWidth={2} />
 									Signed
 								</Badge>
+							</div>
+						) : isQsignSigningProvider(project?.signingProvider) && plotDone && !enpSigned ? (
+							<div className="space-y-1.5">
+								<p className="text-xs font-medium">ENP (notary)</p>
+								<Button type="button" size="sm" className="sm:flex-1" onClick={openEnpSign}>
+									Sign as notary (ENP)
+								</Button>
 							</div>
 						) : enpReadyToSign && enpSignUrl ? (
 							<div className="space-y-1.5">
@@ -1740,6 +1753,31 @@ export function IenReviewDocumentCard({
 				onConfirm={() => void enpSignCompletion.handleConfirmSignDone()}
 				onCancel={() => void enpSignCompletion.handleCancelSign()}
 			/>
+
+			{isQsignSigningProvider(project?.signingProvider) && qsignCeremonyOpen ? (
+				<QsignSignerCeremony
+					scope={{ kind: "quicksign", quicksignProjectId: projectId }}
+					signer={{
+						id: profileQ.data?.id ?? project?.signatories?.find(s => s.role === "notary")?.id ?? "",
+						name: profileQ.data?.name?.trim() || "ENP",
+						role: "enp",
+					}}
+					fieldOwnerId={project?.signatories?.find(s => s.role === "notary")?.id ?? ""}
+					otherSignersPending={(project?.signatories ?? []).some(
+						signer => signer.role !== "notary" && !signer.signedAt
+					)}
+					onPoll={() => {
+						void projectQ.refetch()
+						void meetingSignersQ.refetch()
+					}}
+					onClose={() => setQsignCeremonyOpen(false)}
+					onCompleted={() => {
+						setQsignCeremonyOpen(false)
+						void projectQ.refetch()
+						onStatusChange?.()
+					}}
+				/>
+			) : null}
 
 			{isQsignSigningProvider(project?.signingProvider) ? (
 				<QsignPlacementDialog

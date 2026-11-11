@@ -345,6 +345,48 @@ describe("qsign signing placement", () => {
 		expect(listed).toEqual([expect.objectContaining({ id: "field-1", signed: false })])
 	})
 
+	it("lets a signer read the document and only their own fields", async () => {
+		ownerProject()
+		state.user = { email: "ada@example.com" }
+		state.fields = [
+			{
+				id: "field-principal",
+				role: "principal",
+				type: "signature",
+				quicksignSignerId: "signer-1",
+				signerUserId: null,
+				label: "Principal",
+				page: 1,
+				x: 72,
+				y: 140,
+				width: 160,
+				height: 40,
+				rotation: 0,
+				signedAt: null,
+			},
+			{
+				id: "field-notary",
+				role: "notary",
+				type: "signature",
+				quicksignSignerId: "notary-1",
+				signerUserId: null,
+				label: "Notary",
+				page: 1,
+				x: 72,
+				y: 200,
+				width: 160,
+				height: 40,
+				rotation: 0,
+				signedAt: null,
+			},
+		]
+		const listed = await service().listSigningFields("ada-user", quicksignScope)
+		expect(listed.map(field => field.id)).toEqual(["field-principal"])
+		const document = await service().getSigningDocument("ada-user", quicksignScope)
+		expect(document.url).toContain("https://signed.example/")
+		expect(document.fileObjectId).toBe("file-1")
+	})
+
 	it("refuses to replace a set once any field is signed and writes nothing", async () => {
 		ownerProject()
 		state.fields = [
@@ -1046,5 +1088,6 @@ describe("qsign signing placement", () => {
 		)
 		expect(JSON.stringify({ inserts: state.inserts, updates: state.updates })).not.toContain(
 			p12Base64
-		)	})
+		)
+	})
 })

@@ -30,7 +30,7 @@ describe("isDisposableDatabaseName", () => {
 })
 
 describe("assertSeedDatabaseUrl", () => {
-	for (const databaseName of ["q-legal-new", "turbo-template"]) {
+	for (const databaseName of ["q-legal-new", "turbo-template", "qlegal_local"]) {
 		it(`accepts the named local development database ${databaseName}`, () => {
 			assert.doesNotThrow(() =>
 				assertSeedDatabaseUrl(`postgres://postgres:postgres@localhost:5432/${databaseName}`)

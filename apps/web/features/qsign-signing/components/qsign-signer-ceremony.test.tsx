@@ -1,0 +1,182 @@
+import { cleanup, render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { QSIGN_ASSENT_VERSION_ID, QSIGN_ASSENT_WORDING } from "../lib/assent"
+import { QsignSignerCeremony } from "./qsign-signer-ceremony"
+
+const completeSigning = vi.fn()
+const signSigningField = vi.fn()
+
+vi.mock("@/services/orpc/client", () => ({
+	orpcClient: {
+		qsignSigning: {
+			getSigningDocument: vi.fn(async () => ({ url: "https://files.example/deed.pdf" })),
+			listSigningFields: vi.fn(async () => [
+				{
+					id: "field-enp",
+					role: "notary",
+					type: "signature",
+					quicksignSignerId: "notary-1",
+					signerUserId: null,
+					label: "ENP signature",
+					page: 1,
+					x: 10,
+					y: 10,
+					width: 40,
+					height: 16,
+					rotation: 0,
+					signed: false,
+				},
+				{
+					id: "field-principal",
+					role: "principal",
+					type: "signature",
+					quicksignSignerId: "signer-1",
+					signerUserId: null,
+					label: "Principal signature",
+					page: 1,
+					x: 10,
+					y: 40,
+					width: 40,
+					height: 16,
+					rotation: 0,
+					signed: false,
+				},
+			]),
+			signSigningField: (...args: unknown[]) => signSigningField(...args),
+			declineSigning: vi.fn(),
+			completeSigning: (...args: unknown[]) => completeSigning(...args),
+		},
+	},
+}))
+
+const scope = { kind: "quicksign" as const, quicksignProjectId: "project-1" }
+
+function renderEnp(otherSignersPending: boolean) {
+	return render(
+		<QsignSignerCeremony
+			scope={scope}
+			signer={{ id: "enp-user", name: "Atty. Elena Reyes", role: "enp" }}
+			fieldOwnerId="notary-1"
+			otherSignersPending={otherSignersPending}
+		/>
+	)
+}
+
+describe("QsignSignerCeremony", () => {
+	beforeEach(() => {
+		completeSigning.mockReset()
+		signSigningField.mockReset()
+		completeSigning.mockResolvedValue({ ok: true })
+		signSigningField.mockResolvedValue({ ok: true })
+	})
+
+	afterEach(() => {
+		cleanup()
+	})
+
+	it("sends the accepted assent version id and drops assentPresentationId", async () => {
+		const user = userEvent.setup()
+		renderEnp(false)
+		expect(await screen.findByRole("checkbox", { name: QSIGN_ASSENT_WORDING })).toBeInTheDocument()
+		expect(screen.getByText(`Assent version ${QSIGN_ASSENT_VERSION_ID}`)).toBeInTheDocument()
+		expect(screen.getByText("Notario.PH by Qlegal", { exact: false })).toBeInTheDocument()
+		expect(screen.getByText("Quanby Solutions, Inc.", { exact: false })).toBeInTheDocument()
+
+		expect(await screen.findByRole("button", { name: "Sign ENP signature" })).toBeEnabled()
+		await user.click(screen.getByRole("tab", { name: "Type" }))
+		await user.type(screen.getByLabelText("Type your signature"), "Elena Reyes")
+		await user.click(screen.getByRole("button", { name: "Sign ENP signature" }))
+		await waitFor(() =>
+			expect(signSigningField).toHaveBeenCalledWith(
+				expect.objectContaining({
+					fieldId: "field-enp",
+					signatureType: "typed",
+					signatureValue: "Elena Reyes",
+				})
+			)
+		)
+		expect(screen.queryByRole("button", { name: "Sign Principal signature" })).toBeNull()
+
+		await user.click(screen.getByRole("checkbox", { name: QSIGN_ASSENT_WORDING }))
+		await user.click(screen.getByRole("button", { name: "Complete signature" }))
+		await waitFor(() => expect(completeSigning).toHaveBeenCalled())
+		const body = completeSigning.mock.calls[0]?.[0] as Record<string, unknown>
+		expect(body.assentVersionId).toBe(QSIGN_ASSENT_VERSION_ID)
+		expect(body).not.toHaveProperty("assentPresentationId")
+		expect(body).not.toHaveProperty("p12Base64")
+		expect(body).not.toHaveProperty("passphrase")
+	})
+
+	it("keeps ENP fields read-only while other signers are pending", async () => {
+		const user = userEvent.setup()
+		const view = renderEnp(true)
+		expect(await screen.findByRole("status")).toHaveTextContent("Waiting for signers")
+		expect(await screen.findByRole("button", { name: "Sign ENP signature" })).toBeDisabled()
+		await user.click(screen.getByRole("checkbox", { name: QSIGN_ASSENT_WORDING }))
+		expect(screen.getByRole("button", { name: "Complete signature" })).toBeDisabled()
+
+		view.rerender(
+			<QsignSignerCeremony
+				scope={scope}
+				signer={{ id: "enp-user", name: "Atty. Elena Reyes", role: "enp" }}
+				fieldOwnerId="notary-1"
+				otherSignersPending={false}
+			/>
+		)
+		expect(screen.queryByRole("status")).toBeNull()
+		expect(screen.getByRole("button", { name: "Sign ENP signature" })).toBeEnabled()
+	})
+
+	it("sends the certificate only on complete, then clears it, and retries step-up with the same assent id", async () => {
+		const user = userEvent.setup()
+		const storage = vi.spyOn(Storage.prototype, "setItem")
+		completeSigning
+			.mockRejectedValueOnce({
+				data: { code: "STEP_UP_REQUIRED", stepUp: true },
+				message: "step-up required",
+			})
+			.mockResolvedValueOnce({ ok: true })
+			.mockResolvedValueOnce({ ok: true })
+		renderEnp(false)
+
+		await screen.findByLabelText("Certificate file (.p12)")
+		const file = new File(["synthetic-p12"], "enp.p12", { type: "application/x-pkcs12" })
+		await user.upload(screen.getByLabelText("Certificate file (.p12)"), file)
+		await user.type(screen.getByLabelText("Certificate passphrase"), "local-phrase")
+		await user.click(screen.getByRole("checkbox", { name: QSIGN_ASSENT_WORDING }))
+		await user.click(screen.getByRole("button", { name: "Complete signature" }))
+
+		expect(await screen.findByRole("dialog", { name: "Email code" })).toBeInTheDocument()
+		await user.type(screen.getByRole("textbox", { name: "Email code" }), "123456")
+		await user.click(screen.getByRole("button", { name: "Submit code" }))
+
+		await waitFor(() => expect(completeSigning).toHaveBeenCalledTimes(2))
+		const first = completeSigning.mock.calls[0]?.[0] as Record<string, unknown>
+		const second = completeSigning.mock.calls[1]?.[0] as Record<string, unknown>
+		expect(first.p12Base64).toBe(btoa("synthetic-p12"))
+		expect(first.passphrase).toBe("local-phrase")
+		expect(first.assentVersionId).toBe(QSIGN_ASSENT_VERSION_ID)
+		expect(second).toMatchObject({
+			mfaCode: "123456",
+			p12Base64: first.p12Base64,
+			passphrase: "local-phrase",
+			assentVersionId: QSIGN_ASSENT_VERSION_ID,
+		})
+		expect(first).not.toHaveProperty("assentPresentationId")
+		expect(second).not.toHaveProperty("assentPresentationId")
+		expect(storage).not.toHaveBeenCalled()
+
+		await waitFor(() => expect(screen.getByLabelText("Certificate passphrase")).toHaveValue(""))
+		expect(screen.getByLabelText("Certificate file (.p12)")).toHaveValue("")
+
+		await user.click(screen.getByRole("button", { name: "Complete signature" }))
+		await waitFor(() => expect(completeSigning).toHaveBeenCalledTimes(3))
+		const third = completeSigning.mock.calls[2]?.[0] as Record<string, unknown>
+		expect(third.assentVersionId).toBe(QSIGN_ASSENT_VERSION_ID)
+		expect(third).not.toHaveProperty("p12Base64")
+		expect(third).not.toHaveProperty("passphrase")
+		storage.mockRestore()
+	})
+})

@@ -440,6 +440,10 @@ export {
 	QsignStepUpErrorDataSchema,
 	SigningFieldInputSchema,
 } from "./modules/v1/qsign-signing/qsign-signing.schema.js"
+export {
+	completeQsignSignatureRequestFromSignerFlow,
+	type SignerFlowCompletionBody,
+} from "./modules/v1/qsign-signing/qsign-signing.assent.js"
 export { SetQuicksignSigningModeSchema } from "./modules/v1/quicksign/quicksign.schema.js"
 export type {
 	SecretaryAppointment,

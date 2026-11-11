@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 
+import { completeQsignSignatureRequestFromSignerFlow } from "./qsign-signing.assent.js"
 import { qsignSigningContract } from "./qsign-signing.contract.js"
 import {
 	CompleteQsignSignatureRequestSchema,
@@ -15,6 +16,24 @@ describe("CompleteQsignSignatureRequest", () => {
 		})
 		expect(parsed).toEqual({ assentVersionId: "policy-v3", mfaCode: "123456" })
 		expect(parsed.assentVersionId).toBe("policy-v3")
+	})
+
+	it("maps SignerFlow assentVersionId and drops assentPresentationId", () => {
+		const mapped = completeQsignSignatureRequestFromSignerFlow({
+			assentVersionId: "notario-ph-by-qlegal-assent-v1",
+			assentPresentationId: "upstream-presentation",
+			mfaCode: "123456",
+			p12Base64: "QUJD",
+			passphrase: "phrase value",
+		})
+		expect(mapped).toEqual({
+			assentVersionId: "notario-ph-by-qlegal-assent-v1",
+			mfaCode: "123456",
+			p12Base64: "QUJD",
+			passphrase: "phrase value",
+		})
+		expect(mapped.assentVersionId).toBe("notario-ph-by-qlegal-assent-v1")
+		expect(mapped).not.toHaveProperty("assentPresentationId")
 	})
 
 	it("strips the upstream assentPresentationId name and keeps assentVersionId", () => {

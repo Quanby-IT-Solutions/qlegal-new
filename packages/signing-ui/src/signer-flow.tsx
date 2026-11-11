@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 
 import {
 	Button,
@@ -14,7 +14,7 @@ import {
 } from "./placement/ui.js"
 import type { SigningUiDataSource, SigningUiField, SigningUiSubmitInput } from "./types.js"
 
-export type SignerRole = "principal" | "enp"
+export type SignerRole = "principal" | "witness" | "enp"
 
 export type SignerIdentity = {
 	id: string
@@ -59,6 +59,8 @@ export type SignerFlowApi = {
 	acceptedVersionId: string | null
 	acceptAssent: (versionId: string) => void
 	waitingForSigners: boolean
+	/** Fields after a signature lands. Hosts that render `children` read this. */
+	fields: SigningUiField[]
 	/**
 	 * The host keystore, already bound to this flow. Qsign renders it once,
 	 * in place of its own certificate step.
@@ -101,6 +103,12 @@ export type SignerFlowProps = {
 
 const TYPED_MARK = "data:image/png;base64,QQ=="
 
+function signerRoleLabel(role: SignerRole): string {
+	if (role === "enp") return "ENP"
+	if (role === "witness") return "Witness"
+	return "Principal"
+}
+
 export function SignerFlow({
 	documentId,
 	dataSource,
@@ -133,6 +141,9 @@ export function SignerFlow({
 	const [declineOpen, setDeclineOpen] = useState(false)
 	const [reason, setReason] = useState("")
 	const [localFields, setLocalFields] = useState(fields)
+	useEffect(() => {
+		setLocalFields(fields)
+	}, [fields])
 	const waitingForSigners = signer.role === "enp" && otherSignersPending
 
 	const signField: SignerFlowApi["signField"] = async (fieldId, signature) => {
@@ -163,18 +174,23 @@ export function SignerFlow({
 				...(acceptedVersionId ? { assentVersionId: acceptedVersionId } : {}),
 			})
 		try {
-			const result = await send(input?.mfaCode)
-			onCompleted?.({ documentId, signerId: signer.id, assentVersionId: acceptedVersionId })
-			return result
-		} catch (error) {
-			if (!isStepUp?.(error) || !stepUpSlot) throw error
-			const code = await stepUpSlot({
-				message: error instanceof Error ? error.message : undefined,
-			})
-			if (!code) throw error
-			const result = await send(code)
-			onCompleted?.({ documentId, signerId: signer.id, assentVersionId: acceptedVersionId })
-			return result
+			try {
+				const result = await send(input?.mfaCode)
+				onCompleted?.({ documentId, signerId: signer.id, assentVersionId: acceptedVersionId })
+				return result
+			} catch (error) {
+				if (!isStepUp?.(error) || !stepUpSlot) throw error
+				const code = await stepUpSlot({
+					message: error instanceof Error ? error.message : undefined,
+				})
+				if (!code) throw error
+				const result = await send(code)
+				onCompleted?.({ documentId, signerId: signer.id, assentVersionId: acceptedVersionId })
+				return result
+			}
+		} finally {
+			setCredential(null)
+			hostReady.current(null)
 		}
 	}
 
@@ -185,6 +201,7 @@ export function SignerFlow({
 		acceptedVersionId,
 		acceptAssent: setAcceptedVersionId,
 		waitingForSigners,
+		fields: localFields,
 		renderCertificate,
 	}
 
@@ -193,7 +210,7 @@ export function SignerFlow({
 	return (
 		<section aria-label={`${signer.name} signing`}>
 			<h2>
-				{signer.role === "enp" ? "ENP" : "Principal"}: {signer.name}
+				{signerRoleLabel(signer.role)}: {signer.name}
 			</h2>
 			{waitingForSigners ? <p role="status">Waiting for signers</p> : null}
 			<ul>
