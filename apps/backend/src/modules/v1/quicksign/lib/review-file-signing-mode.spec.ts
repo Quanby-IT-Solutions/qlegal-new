@@ -30,6 +30,16 @@ describe("toSignUserIdsFromSigningDetails (QUA-297)", () => {
 		expect([...ids]).toEqual(["client"])
 	})
 
+	it("ignores stale all-Unsigned parties when mode is already pre_signed", () => {
+		const details = {
+			mode: "pre_signed",
+			parties: [{ partyIndex: 0, name: "Client", signingStatus: "to_sign" }],
+		}
+		expect(
+			toSignUserIdsFromSigningDetails(details, { clientUserId: "client", emailByUserId }).size
+		).toBe(0)
+	})
+
 	it("returns an empty set for missing details", () => {
 		expect(
 			toSignUserIdsFromSigningDetails(null, { clientUserId: "client", emailByUserId }).size

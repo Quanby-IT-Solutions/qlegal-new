@@ -106,6 +106,8 @@ function dedupeRegistryActsByDocumentFile<
 @Injectable()
 export class MeetingEnbSigningService {
 	private readonly log = new Logger(MeetingEnbSigningService.name)
+	/** One progressive ENB pass per appointment at a time (list polls must not stack 26s retries). */
+	private readonly progressiveEnbInflight = new Set<string>()
 
 	constructor(
 		@Inject(forwardRef(() => getRegistryService()))
@@ -495,6 +497,19 @@ export class MeetingEnbSigningService {
 	 * "Complete notarization" click.
 	 */
 	async syncProgressiveEnbAfterDocumentSigning(
+		appointmentId: string,
+		documentFileObjectId: string
+	): Promise<void> {
+		if (this.progressiveEnbInflight.has(appointmentId)) return
+		this.progressiveEnbInflight.add(appointmentId)
+		try {
+			await this.runProgressiveEnbAfterDocumentSigning(appointmentId, documentFileObjectId)
+		} finally {
+			this.progressiveEnbInflight.delete(appointmentId)
+		}
+	}
+
+	private async runProgressiveEnbAfterDocumentSigning(
 		appointmentId: string,
 		documentFileObjectId: string
 	): Promise<void> {

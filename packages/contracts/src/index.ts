@@ -1182,6 +1182,8 @@ export {
 	SigningPartyRoleSchema,
 	storedSigningPartyRole,
 	applyQuotePartySigningStatuses,
+	isStaleAllUnsignedUnderPreSignedMode,
+	reconcileSigningDetailsForMode,
 	applyReplacementSignerStatuses,
 	REPLACEMENT_CHANGES_SESSION_SIGNERS,
 	REPLACEMENT_SIGNER_STATUS_REQUIRED,

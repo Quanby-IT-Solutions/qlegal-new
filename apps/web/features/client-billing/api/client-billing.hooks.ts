@@ -58,10 +58,15 @@ export function useClientBillingEligibilityQuery(
 	})
 }
 
-export function useAvailableBillingCompaniesQuery(enabled: boolean) {
+export function useAvailableBillingCompaniesQuery(
+	enabled: boolean,
+	enpUserId?: string | null
+) {
+	const trimmedEnpId = enpUserId?.trim() || undefined
 	return useQuery<ListAvailableBillingCompaniesResult>({
-		queryKey: ["client-billing", "available-companies"],
-		queryFn: () => billingApi().listAvailableCompanies({}),
+		queryKey: ["client-billing", "available-companies", trimmedEnpId ?? "self"],
+		queryFn: () =>
+			billingApi().listAvailableCompanies(trimmedEnpId ? { enpUserId: trimmedEnpId } : {}),
 		enabled,
 	})
 }

@@ -219,6 +219,18 @@ export class MeetingSignersService {
 			})
 	}
 
+	/**
+	 * After every meeting signer is recorded locally: open/complete ENB so End session does not
+	 * wait on a manual Complete notarization click. Sealed PDF archive still happens on View /
+	 * webhook — View remains required before ending.
+	 */
+	private scheduleMeetingDocumentCompletionJobs(args: {
+		appointmentId: string
+		documentId: string
+	}): void {
+		this.scheduleProgressiveEnbSync(args.appointmentId, args.documentId)
+	}
+
 	async listMeetingSignerParticipants(
 		ctx: QlegalSessionContext | null,
 		meetingId: string
@@ -1107,8 +1119,12 @@ export class MeetingSignersService {
 			if (!qs.notarizedPdfEmailedAt) {
 				this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(quicksignProjectId)
 			}
-			// The sealed PDF is fetched once from the project.completed webhook.
-			// This list is a database read and must not call DocOnChain.
+			// Background only — this GET stays a DB read. Kick ENB so End session does not wait
+			// for a manual Complete notarization click. View still archives the sealed PDF.
+			this.scheduleMeetingDocumentCompletionJobs({
+				appointmentId: apt.id,
+				documentId,
+			})
 		}
 
 		const notarizationStatus = qs?.status ?? null
@@ -2895,6 +2911,22 @@ export class MeetingSignersService {
 		}
 
 		if (signerStatus === "signed") {
+			const signerRows = await db
+				.select({ status: meetingSignatureRequests.status })
+				.from(meetingSignatureRequests)
+				.where(
+					and(
+						eq(meetingSignatureRequests.appointmentId, apt.id),
+						eq(meetingSignatureRequests.documentFileObjectId, documentId)
+					)
+				)
+			const allSigned = signerRows.length > 0 && signerRows.every(r => r.status === "signed")
+			if (allSigned) {
+				this.scheduleMeetingDocumentCompletionJobs({
+					appointmentId: apt.id,
+					documentId,
+				})
+			}
 			return { ok: true }
 		}
 
@@ -2939,15 +2971,19 @@ export class MeetingSignersService {
 						.set({ status: "completed", completedAt: now, updatedAt: now })
 						.where(eq(quicksignProjects.id, qs.id))
 				}
-				this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(qs.id)
 			}
 			await this.emitMeetingSigningUpdated(apt.id, documentId)
-			this.scheduleProgressiveEnbSync(apt.id, documentId)
 			if (allSigned) {
+				this.scheduleMeetingDocumentCompletionJobs({
+					appointmentId: apt.id,
+					documentId,
+				})
 				void this.meetingEnbSigning.finalizeDoconchainIenAfterEnpSeal(apt.id).catch(e => {
 					const msg = e instanceof Error ? e.message : String(e)
 					this.log.warn(`IEN finalize after ENP seal appointment=${apt.id}: ${msg.slice(0, 200)}`)
 				})
+			} else {
+				this.scheduleProgressiveEnbSync(apt.id, documentId)
 			}
 			return { ok: true }
 		}
@@ -2993,7 +3029,6 @@ export class MeetingSignersService {
 					.set({ status: "completed", completedAt: now, updatedAt: now })
 					.where(eq(quicksignProjects.id, qs.id))
 			}
-			this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(qs.id)
 		} else if (qs?.id) {
 			try {
 				await this.quicksign.sendSequentialIenInvitesIfDue(qs.id)
@@ -3004,13 +3039,17 @@ export class MeetingSignersService {
 		}
 
 		await this.emitMeetingSigningUpdated(apt.id, documentId)
-		this.scheduleProgressiveEnbSync(apt.id, documentId)
-
 		if (allSigned) {
+			this.scheduleMeetingDocumentCompletionJobs({
+				appointmentId: apt.id,
+				documentId,
+			})
 			void this.meetingEnbSigning.finalizeDoconchainIenAfterEnpSeal(apt.id).catch(e => {
 				const msg = e instanceof Error ? e.message : String(e)
 				this.log.warn(`IEN finalize after ENP seal appointment=${apt.id}: ${msg.slice(0, 200)}`)
 			})
+		} else {
+			this.scheduleProgressiveEnbSync(apt.id, documentId)
 		}
 
 		return { ok: true }

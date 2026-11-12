@@ -122,6 +122,59 @@ vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
 	}),
 }))
 
+const linkedReview = vi.hoisted(() => ({
+	current: null as null | Record<string, unknown>,
+}))
+
+vi.mock("@/features/document-review/api/document-review.hooks", () => ({
+	useDocumentReviewRequestsQuery: () => ({
+		data: linkedReview.current ? [linkedReview.current] : [],
+		isPending: false,
+	}),
+	useDocumentReviewRequestQuery: (id: string | undefined) => ({
+		data: id && linkedReview.current?.id === id ? linkedReview.current : undefined,
+		isPending: false,
+	}),
+}))
+
+vi.mock("@/features/document-review/components/upload-review-file-version-button", () => ({
+	canUploadReviewFileVersion: (
+		request: { status: string },
+		viewer: "client" | "assigned-enp" | "other"
+	) => viewer !== "other" && request.status === "approved",
+	UploadReviewFileVersionButton: ({ disabledReason }: { disabledReason?: string }) => (
+		<button type="button" disabled={Boolean(disabledReason)}>
+			Upload
+		</button>
+	),
+}))
+
+vi.mock("@/features/document-review/components/replace-review-file-version-button", () => ({
+	DOCUMENT_REVIEW_REPLACE_ADVISORY:
+		"Please review the uploaded document to ensure it is correct. If changes are needed, click Replace to upload a new version.",
+	ReplaceReviewFileVersionButton: ({
+		displayName,
+		disabled,
+		disabledReason,
+	}: {
+		displayName?: string | null
+		disabled?: boolean
+		disabledReason?: string
+	}) => (
+		<button
+			type="button"
+			disabled={Boolean(disabled) || Boolean(disabledReason)}
+			aria-label={`Replace ${displayName ?? "document"}`}
+		>
+			Replace
+		</button>
+	),
+}))
+
+vi.mock("@/features/document-review/components/enp-review-document-dialog", () => ({
+	EnpReviewDocumentDialog: () => null,
+}))
+
 vi.mock("./appointment-quote-payment-hold-notice", () => ({
 	AppointmentQuotePaymentHoldNotice: () => null,
 }))
@@ -208,6 +261,7 @@ describe("AppointmentDetailPageContent", () => {
 			id: "client_123",
 			identityStatus: "verified",
 		}
+		linkedReview.current = null
 	})
 
 	it("shows the client's mobile number under their name", () => {
@@ -550,7 +604,7 @@ describe("AppointmentDetailPageContent", () => {
 		expect(screen.queryByRole("link", { name: "Open lobby" })).not.toBeInTheDocument()
 	})
 
-	it("keeps a single live meeting open when rescheduling, so no Qredit fee notice", () => {
+	it("shows the Qredit fee notice when rescheduling a single live meeting", () => {
 		profileData = {
 			id: "enp_123",
 			identityStatus: "verified",
@@ -571,7 +625,9 @@ describe("AppointmentDetailPageContent", () => {
 		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
 
 		expect(screen.getByTestId("ren-signer-schedule-editor")).toBeVisible()
-		expect(screen.queryByTestId("ren-schedule-live-fee-notice")).not.toBeInTheDocument()
+		expect(screen.getByTestId("ren-schedule-live-fee-notice")).toBeVisible()
+		expect(screen.getByText(/charges 1 Qredit/i)).toBeVisible()
+		expect(screen.getByText(/transfers remaining meeting time/i)).toBeVisible()
 	})
 
 	it("does not show reassignment decisions to the assigned ENP", () => {
@@ -661,6 +717,111 @@ describe("AppointmentDetailPageContent", () => {
 		expect(screen.getByText("Lawyer Change Requested")).toBeVisible()
 		expect(screen.getByRole("button", { name: "Accept Change" })).toBeVisible()
 		expect(screen.getByRole("button", { name: "Deny Change" })).toBeVisible()
+	})
+
+	it("keeps shared document versions on a confirmed REN receipt before the session starts", () => {
+		profileData = { id: "enp_123", identityStatus: "verified" }
+		appointmentData = {
+			...appointmentFixture,
+			status: "confirmed",
+			confirmedAt: "2026-08-10T11:00:00.000Z",
+			documentsCount: 1,
+			canStart: true,
+		}
+		linkedReview.current = {
+			id: "review_123",
+			clientName: "Maya Cruz",
+			status: "approved",
+			approvedAppointmentId: "apt_123",
+			quoteAppointmentId: "apt_123",
+			childAppointmentIds: [],
+			notarizationComplete: false,
+			uploadLimitMb: 15,
+			enpId: "enp_123",
+			clientId: "client_123",
+			files: [
+				{
+					fileObjectId: "file_new",
+					documentKey: "doc_1",
+					displayName: "A-DEED OF ABSOLUTE SALE.pdf",
+					sizeBytes: 1200,
+					feePhp: 500,
+					signingLocked: false,
+					versions: [
+						{
+							fileObjectId: "file_old",
+							displayName: "A-DEED OF ABSOLUTE SALE v1.pdf",
+						},
+						{
+							fileObjectId: "file_new",
+							displayName: "A-DEED OF ABSOLUTE SALE.pdf",
+						},
+					],
+				},
+			],
+		}
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(screen.getByText("A-DEED OF ABSOLUTE SALE.pdf")).toBeVisible()
+		expect(screen.getByText("A-DEED OF ABSOLUTE SALE v1.pdf")).toBeVisible()
+		expect(screen.getByText(/upload new versions/i)).toBeVisible()
+		expect(screen.getByText(/Latest version/)).toBeVisible()
+		expect(screen.getByRole("button", { name: "Upload" })).toBeEnabled()
+		expect(
+			screen.getByRole("button", { name: "Replace A-DEED OF ABSOLUTE SALE.pdf" })
+		).toBeEnabled()
+		expect(
+			screen.queryByRole("button", { name: "Replace A-DEED OF ABSOLUTE SALE v1.pdf" })
+		).not.toBeInTheDocument()
+	})
+
+	it("closes shared document versions once REN has started", () => {
+		profileData = { id: "enp_123", identityStatus: "verified" }
+		appointmentData = {
+			...appointmentFixture,
+			status: "in_session",
+			confirmedAt: "2026-08-10T11:00:00.000Z",
+			documentsCount: 1,
+			canRejoin: true,
+		}
+		linkedReview.current = {
+			id: "review_123",
+			status: "approved",
+			approvedAppointmentId: "apt_123",
+			notarizationComplete: false,
+			files: [
+				{
+					fileObjectId: "file_new",
+					documentKey: "doc_1",
+					displayName: "A-DEED OF ABSOLUTE SALE.pdf",
+					sizeBytes: 1200,
+					signingLocked: false,
+					versions: [
+						{
+							fileObjectId: "file_old",
+							displayName: "A-DEED OF ABSOLUTE SALE v1.pdf",
+						},
+						{
+							fileObjectId: "file_new",
+							displayName: "A-DEED OF ABSOLUTE SALE.pdf",
+						},
+					],
+				},
+			],
+		}
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(screen.queryByText("A-DEED OF ABSOLUTE SALE.pdf")).not.toBeInTheDocument()
+		expect(screen.queryByText("A-DEED OF ABSOLUTE SALE v1.pdf")).not.toBeInTheDocument()
+		expect(screen.queryByText(/upload new versions/i)).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Upload" })).not.toBeInTheDocument()
+		expect(
+			screen.queryByRole("button", { name: "Replace A-DEED OF ABSOLUTE SALE.pdf" })
+		).not.toBeInTheDocument()
+		expect(screen.getByText("1 document")).toBeVisible()
+		expect(screen.queryByText(/attached to this appointment/i)).not.toBeInTheDocument()
 	})
 
 	it("shows consultation duration on appointment details", () => {

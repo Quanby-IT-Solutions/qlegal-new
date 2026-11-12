@@ -757,6 +757,7 @@ export function AppointmentMeetingContent({
 	const [leavePendingEnbOpen, setLeavePendingEnbOpen] = React.useState(false)
 	const [enbPromptDismissed, setEnbPromptDismissed] = React.useState(false)
 	const enbReadyNotifiedRef = React.useRef<string | null>(null)
+	const autoCompleteNotarizationRef = React.useRef(false)
 	const [rescheduleOpen, setRescheduleOpen] = React.useState(false)
 	const [enbHandoffOpen, setEnbHandoffOpen] = React.useState(false)
 	const [signingEnbRequestId, setSigningEnbRequestId] = React.useState<string | null>(null)
@@ -1751,6 +1752,28 @@ export function AppointmentMeetingContent({
 		}
 	}
 
+	React.useEffect(() => {
+		if (!isEnp || isConsultation) return
+		if (enbSigningStatus !== "not_started") {
+			autoCompleteNotarizationRef.current = false
+			return
+		}
+		if (!canStartEnbSigning) return
+		if (!notarizedPdfEndSessionGate.allDocumentsSigned) return
+		if (completeNotarizationDisabled || startEnbSigning.isPending) return
+		if (autoCompleteNotarizationRef.current) return
+		autoCompleteNotarizationRef.current = true
+		void onCompleteNotarization()
+	}, [
+		canStartEnbSigning,
+		completeNotarizationDisabled,
+		enbSigningStatus,
+		isConsultation,
+		isEnp,
+		notarizedPdfEndSessionGate.allDocumentsSigned,
+		startEnbSigning.isPending,
+	])
+
 	async function onConfirmEnpAttestation() {
 		if (!enpAttestationAcknowledged) return
 
@@ -2320,9 +2343,9 @@ export function AppointmentMeetingContent({
 		unfinishedChoiceQ.data.canRequest
 
 	return (
-		<div className="mx-[calc(50%-50vw)] flex h-dvh max-h-dvh w-screen max-w-[100vw] min-w-0 flex-col overflow-hidden px-4 pt-4 pb-4 sm:px-6 sm:pt-5 lg:px-8 lg:pt-6">
-			<div className="flex min-h-0 flex-1 flex-col gap-3 sm:gap-4">
-				<div className="flex shrink-0 flex-col gap-3 border-b pt-0.5 pb-4 md:flex-row md:items-center md:justify-between">
+		<div className="mx-[calc(50%-50vw)] flex h-dvh max-h-dvh w-screen max-w-[100vw] min-w-0 flex-col overflow-hidden px-4 pt-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 sm:pt-5 lg:px-8 lg:pt-6">
+			<div className="flex min-h-0 flex-1 flex-col gap-2 sm:gap-4">
+				<div className="flex shrink-0 flex-col gap-2 border-b pt-0.5 pb-2 sm:gap-3 sm:pb-4 md:flex-row md:items-center md:justify-between">
 					<div className="flex min-w-0 flex-wrap items-center gap-2.5 md:gap-3">
 						<Link
 							href={appointmentsHomeHref}
@@ -2551,7 +2574,7 @@ export function AppointmentMeetingContent({
 				) : null}
 
 				{extensionControls.showApprove ? (
-					<div className="flex shrink-0 flex-col gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 text-xs leading-relaxed text-amber-950 sm:flex-row sm:items-center sm:justify-between dark:text-amber-100">
+					<div className="flex shrink-0 flex-col gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs leading-snug text-amber-950 sm:flex-row sm:items-center sm:justify-between sm:py-2.5 sm:leading-relaxed dark:text-amber-100">
 						<div className="min-w-0">
 							<p className="font-medium">Client requested more time</p>
 							<p className="mt-0.5 opacity-90">
@@ -2587,7 +2610,7 @@ export function AppointmentMeetingContent({
 				) : null}
 
 				{showNotarizedPdfEndSessionBanner ? (
-					<div className="shrink-0 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:text-amber-100">
+					<div className="shrink-0 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs leading-snug text-amber-950 sm:py-2 sm:leading-relaxed dark:text-amber-100">
 						<span className="font-medium">End session can&apos;t be clicked yet.</span> Wait until
 						each notarized document has finished fetching and View is available in Documents
 						{notarizedPdfEndSessionGate.awaitingCount > 1
@@ -2598,7 +2621,7 @@ export function AppointmentMeetingContent({
 				) : null}
 
 				{showEnpWaitingForClientEnbBanner ? (
-					<div className="shrink-0 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:text-amber-100">
+					<div className="shrink-0 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs leading-snug text-amber-950 sm:py-2 sm:leading-relaxed dark:text-amber-100">
 						<span className="font-medium">
 							{enpWaitingForClientEnbMessage({
 								notarizationType: apt?.notarizationType ?? "acknowledgment",
@@ -2613,7 +2636,7 @@ export function AppointmentMeetingContent({
 				) : null}
 
 				{clientEnbBanner ? (
-					<div className="flex shrink-0 flex-col gap-2 rounded-md border border-sky-500/40 bg-sky-500/10 px-3 py-2.5 text-xs leading-relaxed text-sky-950 sm:flex-row sm:items-center sm:justify-between dark:text-sky-100">
+					<div className="flex shrink-0 flex-col gap-2 rounded-md border border-sky-500/40 bg-sky-500/10 px-3 py-1.5 text-xs leading-snug text-sky-950 sm:flex-row sm:items-center sm:justify-between sm:py-2.5 sm:leading-relaxed dark:text-sky-100">
 						<div className="min-w-0">
 							<p className="font-medium">{clientEnbBanner.title}</p>
 							<p className="mt-0.5 opacity-90">{clientEnbBanner.body}</p>
@@ -2633,14 +2656,14 @@ export function AppointmentMeetingContent({
 				) : null}
 
 				{isEnp && isQueuedAdmission ? (
-					<div className="shrink-0 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs leading-relaxed text-emerald-950 dark:text-emerald-100">
+					<div className="shrink-0 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs leading-snug text-emerald-950 sm:py-2 sm:leading-relaxed dark:text-emerald-100">
 						<span className="font-medium">Queued signer admission is on.</span>{" "}
 						{QUEUED_ENP_ADMISSION_BANNER}
 					</div>
 				) : null}
 
 				{isEnp && clientNoShowEligible && !isQueuedAdmission ? (
-					<div className="shrink-0 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:text-amber-100">
+					<div className="shrink-0 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs leading-snug text-amber-950 sm:py-2 sm:leading-relaxed dark:text-amber-100">
 						<span className="font-medium">Waiting for the client.</span>{" "}
 						{keepWaitingAfterNoShow ? (
 							<>
@@ -2658,7 +2681,7 @@ export function AppointmentMeetingContent({
 				) : null}
 
 				{isClient && !enpHasJoinedRoom ? (
-					<div className="shrink-0 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:text-amber-100">
+					<div className="shrink-0 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs leading-snug text-amber-950 sm:py-2 sm:leading-relaxed dark:text-amber-100">
 						<span className="font-medium">Waiting for the notary.</span>{" "}
 						{keepWaitingAfterEnpNoShow ? (
 							<>
@@ -2675,7 +2698,7 @@ export function AppointmentMeetingContent({
 					</div>
 				) : null}
 
-				<div className="border-border/60 bg-muted/40 text-muted-foreground shrink-0 rounded-md border px-3 py-2 text-xs leading-relaxed">
+				<div className="border-border/60 bg-muted/40 text-muted-foreground shrink-0 rounded-md border px-2.5 py-1.5 text-xs leading-snug sm:px-3 sm:py-2 sm:leading-relaxed">
 					<span className="text-foreground font-medium">Note:</span> A stable internet speed of at
 					least <span className="text-foreground font-medium">2 Mbps</span> and{" "}
 					<span className="text-foreground font-medium">HD (1280×720) video</span> is recommended
@@ -2713,7 +2736,7 @@ export function AppointmentMeetingContent({
 								onEnpJoined={() => setEnpHasJoinedRoom(true)}
 							/>
 						) : null}
-						<div className="grid min-h-0 min-w-0 flex-1 grid-rows-[minmax(0,1fr)_minmax(16rem,36vh)] gap-0 overflow-hidden lg:grid-cols-[minmax(0,1fr)_minmax(19rem,22rem)] lg:grid-rows-1 xl:grid-cols-[minmax(0,1fr)_minmax(20rem,23rem)]">
+						<div className="grid min-h-0 min-w-0 flex-1 grid-rows-[minmax(0,1fr)_minmax(0,1.15fr)] gap-0 overflow-hidden lg:grid-cols-[minmax(0,1fr)_minmax(19rem,22rem)] lg:grid-rows-1 xl:grid-cols-[minmax(0,1fr)_minmax(20rem,23rem)]">
 							<div
 								data-lk-theme="default"
 								className="[&_.lk-control-bar]:bg-background/95 [&_.lk-track-toggle]:border-border [&_.lk-track-toggle]:bg-background relative flex min-h-0 min-w-0 flex-col overflow-hidden bg-black [&_.lk-chat-toggle]:rounded-md [&_.lk-chat-toggle]:text-xs [&_.lk-control-bar]:shrink-0 [&_.lk-control-bar]:gap-1 [&_.lk-control-bar]:border-t [&_.lk-control-bar]:border-white/10 [&_.lk-control-bar]:px-2 [&_.lk-control-bar]:py-2 [&_.lk-focus-layout]:h-full [&_.lk-focus-layout]:max-h-full [&_.lk-focus-layout]:min-h-0 [&_.lk-grid-layout]:h-full [&_.lk-grid-layout]:min-h-0 [&_.lk-grid-layout]:flex-1 [&_.lk-grid-layout_.lk-participant-tile]:h-full [&_.lk-grid-layout_.lk-participant-tile]:min-h-0 [&_.lk-participant-tile_video]:h-full [&_.lk-participant-tile_video]:w-full [&_.lk-participant-tile_video]:object-cover [&_.lk-track-toggle]:rounded-md [&_.lk-video-conference]:h-full [&_.lk-video-conference-inner]:h-full"
@@ -2852,7 +2875,7 @@ export function AppointmentMeetingContent({
 									</TabsContent>
 									<TabsContent
 										value="docs"
-										className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-3 pt-0.5 pb-2"
+										className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1.5 pt-0.5 pb-2 sm:px-3"
 									>
 										<DynamicSessionDocumentsPanel
 											appointmentId={appointmentId}
@@ -2968,8 +2991,8 @@ export function AppointmentMeetingContent({
 
 			{hasPreSignedMeetingDocuments ? (
 				<Dialog open={enbHandoffOpen} onOpenChange={setEnbHandoffOpen}>
-					<DialogContent className="max-w-sm">
-						<DialogHeader>
+					<DialogContent className="sm:max-w-xl">
+						<DialogHeader className="pr-8">
 							<DialogTitle>Principal acknowledgement signing</DialogTitle>
 							<DialogDescription>
 								Share this with principals for pre-signed documents — no need to open email.
