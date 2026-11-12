@@ -62,7 +62,7 @@ describe("NotarizationRequestDetailsStep document type", () => {
 		expect(screen.queryByText(/Choose the closest match/)).not.toBeInTheDocument()
 	})
 
-	it("tells the client a Jurat must be unsigned", async () => {
+	it("tells the client jurat documents must be unsigned", async () => {
 		const user = userEvent.setup()
 		render(<Harness />)
 
@@ -72,8 +72,17 @@ describe("NotarizationRequestDetailsStep document type", () => {
 
 		await user.click(screen.getByRole("combobox", { name: "Notarial act" }))
 		await user.click(await screen.findByRole("option", { name: "Jurat" }))
-		expect(screen.getByText("Jurat must be unsigned")).toBeInTheDocument()
-		expect(screen.getByText(/signed in front of the notary/i)).toBeInTheDocument()
+		expect(screen.getByText("Jurat Documents Must Be Unsigned")).toBeInTheDocument()
+		expect(
+			screen.getByText(
+				"A jurat requires you to sign the document in the presence of the Notary Public whether In Person (IEN) or Remote (REN) during the notarization session."
+			)
+		).toBeInTheDocument()
+		expect(
+			screen.getByText(
+				"Previously signed documents apply to acknowledgement and affirmation or oath."
+			)
+		).toBeInTheDocument()
 	})
 
 	it("shows a required name after Other and a validation error when it is empty", async () => {

@@ -31,7 +31,10 @@ describe("QuoteSigningModeField", () => {
 		const onChange = vi.fn()
 		render(<QuoteSigningModeField value="pre_signed" onChange={onChange} unsignedOnly />)
 
-		expect(screen.getByRole("alert")).toHaveTextContent(/Jurat must be unsigned/i)
+		expect(screen.getByRole("alert")).toHaveTextContent("Jurat Documents Must Be Unsigned")
+		expect(screen.getByRole("alert")).toHaveTextContent(
+			"Previously signed documents apply to acknowledgement and affirmation or oath."
+		)
 		expect(screen.getByText("Unsigned")).toBeInTheDocument()
 		expect(screen.queryByText("Signed")).not.toBeInTheDocument()
 		expect(onChange).toHaveBeenCalledWith("live")

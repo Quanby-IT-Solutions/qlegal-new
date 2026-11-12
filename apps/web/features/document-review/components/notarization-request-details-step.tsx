@@ -31,7 +31,7 @@ import {
 	type NotarizationDocumentDetails,
 } from "../lib/notarization-request-details"
 import {
-	CLIENT_JURAT_UNSIGNED_BODY,
+	CLIENT_JURAT_UNSIGNED_BODY_PARAGRAPHS,
 	CLIENT_JURAT_UNSIGNED_TITLE,
 	JuratUnsignedReminder,
 } from "./jurat-unsigned-reminder"
@@ -135,7 +135,7 @@ export function NotarizationDocumentInfoFields({
 				/>
 				{mustBeUnsigned ? (
 					<JuratUnsignedReminder title={CLIENT_JURAT_UNSIGNED_TITLE}>
-						{CLIENT_JURAT_UNSIGNED_BODY}
+						{CLIENT_JURAT_UNSIGNED_BODY_PARAGRAPHS}
 					</JuratUnsignedReminder>
 				) : null}
 			</div>

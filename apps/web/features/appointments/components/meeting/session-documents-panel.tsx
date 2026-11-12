@@ -330,7 +330,7 @@ function MeetingDocumentsPosTotal({
 		>
 			<div
 				className={cn(
-					"hover:bg-muted/40 flex w-full items-center gap-2 transition-colors",
+					"hover:bg-muted/40 flex w-full flex-wrap items-center gap-x-2 gap-y-1.5 transition-colors",
 					stickyFooter ? "px-3 py-2" : "px-4 py-2.5"
 				)}
 			>
@@ -365,6 +365,7 @@ function MeetingDocumentsPosTotal({
 						exportInput={exportInput}
 						paymentStatus={paymentStatus}
 						size="xs"
+						className="max-sm:ms-0 max-sm:w-full max-sm:justify-end"
 					/>
 				) : null}
 			</div>
@@ -1992,7 +1993,7 @@ export function SessionDocumentsPanel({
 			</div>
 
 			{!q.isLoading && items.length > 0 ? (
-				<div className="border-border bg-background/95 supports-[backdrop-filter]:bg-background/85 z-10 shrink-0 border-t pt-2 shadow-[0_-6px_16px_-6px_rgba(0,0,0,0.25)] backdrop-blur-sm">
+				<div className="border-border bg-background/95 supports-[backdrop-filter]:bg-background/85 z-10 shrink-0 border-t pt-2 pb-1 shadow-[0_-6px_16px_-6px_rgba(0,0,0,0.25)] backdrop-blur-sm">
 					<MeetingDocumentsPosTotal
 						appointmentId={appointmentId}
 						appointmentTitle={appointment?.title}
