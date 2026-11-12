@@ -2394,10 +2394,9 @@ export class MeetingEnbSigningService {
 	 * rows are auto-recorded on seal and must not get pad invites — but a mixed meeting can
 	 * have both, so we never skip invites for the whole appointment.
 	 */
-	private async filterPendingThatNeedEnbPad(
-		apt: typeof appointments.$inferSelect,
-		pending: (typeof meetingEnbSignatureRequests.$inferSelect)[]
-	): Promise<(typeof meetingEnbSignatureRequests.$inferSelect)[]> {
+	private async filterPendingThatNeedEnbPad<
+		T extends { signerRole: string; registryActId: string },
+	>(apt: typeof appointments.$inferSelect, pending: T[]): Promise<T[]> {
 		const out: (typeof meetingEnbSignatureRequests.$inferSelect)[] = []
 		for (const row of pending) {
 			if (row.signerRole !== "principal" && row.signerRole !== "witness") continue
