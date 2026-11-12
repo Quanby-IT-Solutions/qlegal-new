@@ -488,6 +488,10 @@ export class MeetingEnbSigningService {
 	/**
 	 * When a principal finishes document signing, open or extend ENB signing for that principal
 	 * without requiring them to return for a second session.
+	 *
+	 * Pre-signed only for the pad prompt path. Live DocOnChain / DocuSign document signatures
+	 * are written to the ENB on seal via autoRecord — do not flip ENB to active or emit pad
+	 * prompts when a live document is signed (that opens the in-session ENB modal incorrectly).
 	 */
 	async syncProgressiveEnbAfterDocumentSigning(
 		appointmentId: string,
@@ -507,6 +511,52 @@ export class MeetingEnbSigningService {
 			apt.enbSigningStatus === "completed" &&
 			!(await this.hasMissingEnbCoverageForSealedDocuments(apt))
 		) {
+			return
+		}
+
+		const liveDoconchainForThisDoc =
+			(await this.shouldRecordDoconchainPrincipalSignature(
+				apt,
+				documentFileObjectId,
+				"principal"
+			)) ||
+			(await this.shouldRecordDoconchainPrincipalSignature(apt, documentFileObjectId, "witness"))
+		if (liveDoconchainForThisDoc) {
+			// Live doc signed: never open ENB from not_started. If ENB is already open (mixed /
+			// ENP started), still try auto-record + complete without pad invites for this doc.
+			if (apt.enbSigningStatus === "not_started") {
+				this.log.debug(
+					`Progressive ENB skipped for live DocOnChain doc appointment=${appointmentId} doc=${documentFileObjectId}`
+				)
+				return
+			}
+			try {
+				await this.registry.syncActsFromEndedMeeting({
+					appointmentId: apt.id,
+					enpUserId: apt.enpUserId,
+					meetingEndedAt: new Date(),
+					onlyFileObjectId: documentFileObjectId,
+					allowDuringActiveSession: true,
+					allowWhenMeetingSignaturesComplete: true,
+					allowPartialMeetingSignatures: true,
+				})
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(
+					`Progressive ENB live-doc registry sync appointment=${appointmentId} doc=${documentFileObjectId}: ${msg.slice(0, 200)}`
+				)
+			}
+			await this.createSignatureRequests(apt.id, apt.clientUserId)
+			await this.autoRecordDoconchainEnbSignaturesIfDocumentComplete(appointmentId)
+			const [freshLiveApt] = await db
+				.select()
+				.from(appointments)
+				.where(eq(appointments.id, appointmentId))
+				.limit(1)
+			if (!freshLiveApt) return
+			await this.maybeCompleteSigning(freshLiveApt)
+			const liveStatus = await this.buildStatus(freshLiveApt, apt.enpUserId)
+			await this.emitSigningUpdate(appointmentId, liveStatus)
 			return
 		}
 
@@ -1360,15 +1410,13 @@ export class MeetingEnbSigningService {
 		)
 		const ienLiveUsesDoconchainPrincipalSignature =
 			await this.appointmentUsesIenLiveDoconchainPrincipalSignature(workingApt)
-		// Pure live DocOnChain: completed status can stand in while signature-image backfill lags.
-		// Mixed meetings may still have pre-signed pad rows pending — those must block end/session.
-		const padNeededPending =
-			ienLiveUsesDoconchainPrincipalSignature && workingApt.enbSigningStatus === "completed"
-				? await this.filterPendingThatNeedEnbPad(
-						workingApt,
-						requests.filter(r => r.status === "pending")
-					)
-				: []
+		const allPending = requests.filter(r => r.status === "pending")
+		// Live DocOnChain rows are auto-recorded on seal — never surface them as pad prompts.
+		// Mixed meetings keep only pre-signed rows in myPending / pad-needed pending counts.
+		const padNeededPending = await this.filterPendingThatNeedEnbPad(workingApt, allPending)
+		if (myPending.length > 0) {
+			myPending = await this.filterPendingThatNeedEnbPad(workingApt, myPending)
+		}
 		const enbSigningRecorded =
 			(await this.isEnbSigningFullyComplete(workingApt.id, workingApt.enpUserId)) ||
 			(ienLiveUsesDoconchainPrincipalSignature &&
@@ -1381,6 +1429,11 @@ export class MeetingEnbSigningService {
 			currentUserId,
 			myPending
 		)
+		// Prefer pad-needed pending for client/ENP UX when live DocOnChain rows also exist;
+		// pure pre-signed meetings are unchanged (every pending row needs the pad).
+		const pendingCount = ienLiveUsesDoconchainPrincipalSignature
+			? padNeededPending.length
+			: requests.length - signedCount
 
 		return {
 			appointmentId: workingApt.id,
@@ -1389,7 +1442,7 @@ export class MeetingEnbSigningService {
 			completedAt: workingApt.enbSigningCompletedAt?.toISOString() ?? null,
 			totalRequests: requests.length,
 			signedCount,
-			pendingCount: requests.length - signedCount,
+			pendingCount,
 			assignedPrincipalCount: principalProgress.assignedPrincipalCount,
 			documentSignedPrincipalCount: principalProgress.documentSignedPrincipalCount,
 			enbSignedPrincipalCount,

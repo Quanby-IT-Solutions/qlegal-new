@@ -46,9 +46,16 @@ export function shouldPromptClientForPendingEnb(input: {
 	isConsultation: boolean
 	pendingForMe: number
 	enbSigningStatus: string
+	/**
+	 * Live DocOnChain / DocuSign records the notarial book from the document signature.
+	 * Pad prompts (modal / banner) are only for pre-signed documents.
+	 * Omit to keep legacy behavior; pass false to suppress for pure live sessions.
+	 */
+	hasPreSignedDocuments?: boolean
 }): boolean {
 	if (input.isConsultation) return false
 	if (input.pendingForMe <= 0) return false
+	if (input.hasPreSignedDocuments === false) return false
 	return input.enbSigningStatus !== "not_started"
 }
 
@@ -86,8 +93,11 @@ export function shouldShowEnpWaitingForClientEnb(input: {
 	waitingForSealedPdfPublish: boolean
 	enbSigningStatus: string
 	pendingCount: number
+	/** Live-only meetings auto-record ENB — do not show "waiting for client pad". */
+	hasPreSignedDocuments?: boolean
 }): boolean {
 	if (!input.isEnp || input.isConsultation) return false
 	if (!input.endSessionBlockedByEnb || input.waitingForSealedPdfPublish) return false
+	if (input.hasPreSignedDocuments === false) return false
 	return input.enbSigningStatus === "active" && input.pendingCount > 0
 }

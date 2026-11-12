@@ -220,7 +220,11 @@ export class SessionsService {
 		})
 	}
 
-	async endRoomForAppointment(appointmentId: string): Promise<void> {
+	async endRoomForAppointment(
+		appointmentId: string,
+		opts?: { reason?: "completed" | "rescheduled" }
+	): Promise<void> {
+		const reason = opts?.reason ?? "completed"
 		const now = new Date()
 		const [room] = await db
 			.select()
@@ -263,6 +267,7 @@ export class SessionsService {
 			sessionRoomId: room.id,
 			appointmentId,
 			status: "ended" as const,
+			reason,
 		})
 
 		if (hadActiveEgress) {
