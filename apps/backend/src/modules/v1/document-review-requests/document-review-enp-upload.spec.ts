@@ -442,6 +442,9 @@ describe("secretary createOnBehalfOfClient direct booking", () => {
 			} as never
 		)
 
+		expect(assertSameFirmOrIndependent).toHaveBeenCalledWith("client-1", "enp-1", {
+			clientActiveContext: "firm",
+		})
 		const reviewInsert = state.inserts.find(insert => insert.table === documentReviewRequests)
 		expect(reviewInsert?.values).toMatchObject({
 			clientUserId: "client-1",

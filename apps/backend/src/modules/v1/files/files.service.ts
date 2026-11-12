@@ -385,7 +385,10 @@ export class FilesService {
 			throw new BadRequestException("Client not found")
 		}
 		try {
-			await assertSameFirmOrIndependent(args.clientUserId, args.notaryUserId)
+			// Firm secretary flow: use firm membership, not the client's live personal/firm toggle.
+			await assertSameFirmOrIndependent(args.clientUserId, args.notaryUserId, {
+				clientActiveContext: "firm",
+			})
 		} catch (error) {
 			rethrowOrpcAsHttpException(error)
 		}
@@ -393,6 +396,7 @@ export class FilesService {
 			notaryUserId: args.notaryUserId,
 			userId: args.clientUserId,
 			file: args.file,
+			skipFirmPairing: true,
 		})
 	}
 
