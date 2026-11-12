@@ -7,6 +7,7 @@ export default defineConfig(
 		ignores: [
 			"eslint.config.mjs",
 			"dist/**",
+			"dist.new/**",
 			"drizzle/**",
 			// Standalone scripts (excluded from tsconfig; run via tsx)
 			"src/seed.ts",
