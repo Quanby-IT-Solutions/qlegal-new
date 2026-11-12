@@ -1664,30 +1664,91 @@ export class FilesService {
 		return { fileObjectId: row!.id }
 	}
 
-	/** Persist a sealed notarized PDF (from DocOnChain) under the ENP sub-org. */
+	/**
+	 * Persist a sealed notarized PDF under the ENP sub-org.
+	 *
+	 * Pass `tx` to insert `file_objects` and `file_scan_jobs` on the caller's
+	 * transaction. A rollback then removes the row. The storage object may
+	 * remain with no row, which is not servable. Timestamps are JavaScript
+	 * dates. The temp file is removed in `finally`.
+	 */
 	async uploadNotarizedPdfBuffer(args: {
 		subOrgId: string
 		ownerUserId: string
 		buffer: Buffer
 		originalName: string
+		tx?: Pick<typeof db, "insert">
 	}): Promise<{ fileObjectId: string }> {
 		const tmpPath = join(os.tmpdir(), `notarized-${randomUUID()}.pdf`)
-		const file = {
-			path: tmpPath,
-			mimetype: "application/pdf",
-			size: args.buffer.length,
-			originalname: safeOriginalFileName(
-				args.originalName.endsWith(".pdf") ? args.originalName : `${args.originalName}.pdf`
-			),
-		} as Express.Multer.File
-		await writeFile(tmpPath, args.buffer)
-		return this.uploadMultipart({
-			subOrgId: args.subOrgId,
-			userId: args.ownerUserId,
-			file,
-			rawBucket: "qlegal-documents",
-			rawPurpose: "qs_signed",
-		})
+		const originalName = safeOriginalFileName(
+			args.originalName.endsWith(".pdf") ? args.originalName : `${args.originalName}.pdf`
+		)
+		try {
+			await writeFile(tmpPath, args.buffer)
+			assertMimeAllowedForBucket("qlegal-documents", "application/pdf")
+			assertMimeAllowedForPurpose("qs_signed", "application/pdf")
+			assertFileSizeForBucket("qlegal-documents", args.buffer.length)
+			assertFileSizeForPurpose("qs_signed", args.buffer.length)
+
+			const sha256 = await sha256File(tmpPath)
+			const objectId = randomUUID()
+			const labels = await resolveDocumentStorageLabels({
+				subOrgId: args.subOrgId,
+				preferredUserId: args.ownerUserId,
+			})
+			const s3Key = buildDocumentStorageKey({
+				orgName: labels.orgName,
+				personName: labels.personName,
+				subOrgId: args.subOrgId,
+				objectId,
+				originalName,
+			})
+			await this.storage.putObjectFromFile({
+				bucket: "qlegal-documents",
+				key: s3Key,
+				subOrgId: args.subOrgId,
+				filePath: tmpPath,
+				contentType: "application/pdf",
+			})
+
+			const now = new Date()
+			const insertRow = async (writer: Pick<typeof db, "insert">) => {
+				const [created] = await writer
+					.insert(fileObjects)
+					.values({
+						id: objectId,
+						subOrgId: args.subOrgId,
+						ownerUserId: args.ownerUserId,
+						bucket: "qlegal-documents",
+						s3Key,
+						mime: "application/pdf",
+						sizeBytes: args.buffer.length,
+						sha256,
+						purpose: "qs_signed",
+						virusScanStatus: "pending",
+						createdAt: now,
+					})
+					.returning({ id: fileObjects.id })
+				await writer.insert(fileScanJobs).values({
+					fileObjectId: created!.id,
+					availableAt: now,
+					createdAt: now,
+					updatedAt: now,
+				})
+				return created!.id
+			}
+
+			const fileObjectId = args.tx
+				? await insertRow(args.tx)
+				: await db.transaction(transaction => insertRow(transaction))
+			return { fileObjectId }
+		} finally {
+			try {
+				await unlink(tmpPath)
+			} catch {
+				// The temp file is already gone, or the write never created it.
+			}
+		}
 	}
 
 	async uploadKycImageBuffer(args: {
@@ -1720,9 +1781,9 @@ export class FilesService {
 
 	async readStoredFileBuffer(fileId: string): Promise<Buffer> {
 		const { stream } = await this.openDownloadStreamById(fileId)
-		const chunks: Buffer[] = []
+		const chunks: Uint8Array[] = []
 		for await (const chunk of stream) {
-			chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
+			chunks.push(Buffer.isBuffer(chunk) ? new Uint8Array(chunk) : Buffer.from(String(chunk)))
 		}
 		return Buffer.concat(chunks)
 	}

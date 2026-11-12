@@ -25,6 +25,7 @@ import {
 import { signatureValueProblem } from "@repo/qsign-contracts/signature-value"
 import type { TrustAnchorStore } from "@repo/signing"
 
+import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
 import { db } from "@/common/database/database.client"
 import { TRUST_ANCHORS } from "@/common/signing/signing.tokens"
 import { env } from "@/config/env.config"
@@ -33,13 +34,18 @@ import {
 	isSignerScheduleWindowOpen,
 } from "@/modules/v1/sessions/lib/signer-schedule-window"
 
-import type { FilesService } from "../files/files.service"
+import { FilesService } from "../files/files.service"
 import { cancelIenReviewRequestsForProjects } from "../quicksign/lib/cancel-ien-review-requests"
 import {
 	ienLivePartySignersFromQuicksign,
 	listPendingIenLivePartySigners,
 } from "../quicksign/lib/ien-live-signing-gates"
-import { openValidEnpKeystore, unavailableEnpNotarizationHandoff } from "./qsign-signing.enp"
+import {
+	isHeldEnpKeystore,
+	openValidEnpKeystore,
+	unavailableEnpNotarizationHandoff,
+	type HeldEnpKeystore,
+} from "./qsign-signing.enp"
 import {
 	closedProjectStatus,
 	lockProjectsAfterCeremony,
@@ -91,11 +97,12 @@ export class QsignSigningService {
 		@Optional() @Inject(QSIGN_STEP_UP) private readonly stepUp?: QsignStepUp,
 		@Optional() @Inject(QSIGN_NEXT_TURN) private readonly nextTurn?: QsignNextTurnNotifier,
 		@Optional() @Inject(TRUST_ANCHORS) private readonly anchors?: TrustAnchorStore,
-		@Optional() @Inject(QSIGN_ENP_HANDOFF) private readonly enpHandoff?: QsignEnpHandoff
+		@Optional() @Inject(QSIGN_ENP_HANDOFF) private readonly enpHandoff?: QsignEnpHandoff,
+		@Optional() private readonly notarizedDelivery?: NotarizedPdfDeliveryService
 	) {}
 
 	async getSigningDocument(userId: string, scope: SigningScope) {
-		const document = await this.authorize(userId, scope)
+		const document = await this.loadParty(userId, scope)
 		let signed: { url: string; expiresInSeconds: number }
 		try {
 			signed = await this.filesService.getSignedDownloadUrlById(
@@ -114,9 +121,13 @@ export class QsignSigningService {
 	}
 
 	async listSigningFields(userId: string, scope: SigningScope): Promise<SigningField[]> {
-		await this.authorize(userId, scope)
+		const party = await this.loadParty(userId, scope)
 		const rows = await db.select().from(signingDocumentFields).where(scopeFilter(scope))
-		return rows.map(toSigningField)
+		const visible =
+			userId === party.enpUserId
+				? rows
+				: rows.filter(row => signerOwnsField(scope, party.caller, userId, row))
+		return visible.map(toSigningField)
 	}
 
 	async replaceSigningFields(userId: string, scope: SigningScope, fields: SigningFieldInput[]) {
@@ -297,46 +308,60 @@ export class QsignSigningService {
 		const signedAt = new Date()
 		const secrets = secretValues(input.passphrase, input.p12Base64)
 		const handoff = this.enpHandoff ?? unavailableEnpNotarizationHandoff
-		await runSigningTransaction(input.scope, options, async tx => {
-			await this.assertCeremonyOpen(tx, input.scope)
-			await this.assertScheduleOpen(tx, input.scope, userId)
-			if (party.caller.role === "notary") await this.assertNotaryLast(tx, party)
-			await this.assertOwnFieldsSigned(tx, party, userId)
-			if (party.caller.role === "notary" && input.p12Base64 && input.passphrase) {
-				await openValidEnpKeystore(input.p12Base64, input.passphrase, this.anchors)
-			}
-			const persistCeremony = async () => {
-				await this.markSignerSigned(tx, party, userId, signedAt)
-				const audits = [
-					auditRow(input.scope, userId, "assent_accepted", signedAt, {
-						assentVersionId,
-						clientTimezone: input.clientTimezone ?? null,
-						metadata: { role: party.caller.role },
-					}),
-					auditRow(input.scope, userId, "completed", signedAt, {
-						metadata: { role: party.caller.role },
-					}),
-				]
-				assertNoSecrets(audits, secrets)
-				await tx.insert(signingAuditEvents).values(audits)
-			}
-			if (party.caller.role === "notary") {
-				// The seal runs in this transaction. A throw rolls the notary
-				// signature and the ceremony audits back with it.
-				await handoff.complete(
-					{
-						tx,
-						scope: input.scope,
-						signingProvider: party.signingProvider,
-						actorUserId: userId,
-						signedAt,
-					},
-					persistCeremony
-				)
-			} else {
-				await persistCeremony()
-			}
-		})
+		let held: HeldEnpKeystore | undefined
+		try {
+			await runSigningTransaction(input.scope, options, async tx => {
+				await this.assertCeremonyOpen(tx, input.scope)
+				await this.assertScheduleOpen(tx, input.scope, userId)
+				if (party.caller.role === "notary") await this.assertNotaryLast(tx, party)
+				await this.assertOwnFieldsSigned(tx, party, userId)
+				if (party.caller.role === "notary" && input.p12Base64 && input.passphrase) {
+					// A lock retry opens a new keystore. Drop the previous one first.
+					held?.release()
+					held = undefined
+					const opened = await openValidEnpKeystore(input.p12Base64, input.passphrase, this.anchors)
+					if (isHeldEnpKeystore(opened)) held = opened
+				}
+				const persistCeremony = async () => {
+					await this.markSignerSigned(tx, party, userId, signedAt)
+					const audits = [
+						auditRow(input.scope, userId, "assent_accepted", signedAt, {
+							assentVersionId,
+							clientTimezone: input.clientTimezone ?? null,
+							metadata: { role: party.caller.role },
+						}),
+						auditRow(input.scope, userId, "completed", signedAt, {
+							metadata: { role: party.caller.role },
+						}),
+					]
+					assertNoSecrets(audits, secrets)
+					await tx.insert(signingAuditEvents).values(audits)
+				}
+				if (party.caller.role === "notary") {
+					// The seal runs in this transaction. A throw rolls the notary
+					// signature and the ceremony audits back with it.
+					await handoff.complete(
+						{
+							tx,
+							scope: input.scope,
+							signingProvider: party.signingProvider,
+							actorUserId: userId,
+							signedAt,
+						},
+						persistCeremony,
+						held
+					)
+				} else {
+					await persistCeremony()
+				}
+			})
+		} finally {
+			held?.release()
+			held = undefined
+		}
+		if (party.caller.role === "notary") {
+			await this.scheduleNotarizedDelivery(input.scope)
+		}
 		if (party.caller.role !== "notary") {
 			const projectIds = (await readCeremonyLink(db, input.scope)).projectIds
 			for (const projectId of projectIds) {
@@ -344,6 +369,23 @@ export class QsignSigningService {
 			}
 		}
 		return { signedAt: signedAt.toISOString(), role: party.caller.role, assentVersionId }
+	}
+
+	/** After the signing transaction commits. Does not run inside the parent-row lock. */
+	private async scheduleNotarizedDelivery(scope: SigningScope) {
+		if (!this.notarizedDelivery) return
+		try {
+			const link = await readCeremonyLink(db, scope)
+			const ids =
+				scope.kind === "quicksign"
+					? [...new Set([scope.quicksignProjectId, ...link.projectIds])]
+					: link.projectIds
+			for (const projectId of ids) {
+				this.notarizedDelivery.scheduleDeliveryForQuicksignProject(projectId)
+			}
+		} catch {
+			// The package is already stored. Delivery can be retried from the project.
+		}
 	}
 
 	async declineSigning(userId: string, input: DeclineSigningInput) {

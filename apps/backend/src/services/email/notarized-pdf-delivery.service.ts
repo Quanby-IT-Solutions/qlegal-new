@@ -121,6 +121,7 @@ export class NotarizedPdfDeliveryService {
 				status: quicksignProjects.status,
 				signingMode: quicksignProjects.signingMode,
 				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+				signingProvider: quicksignProjects.signingProvider,
 				appointmentId: quicksignProjects.appointmentId,
 				documentFileObjectId: quicksignProjects.documentFileObjectId,
 				documentPassword: quicksignProjects.documentPassword,
@@ -130,7 +131,9 @@ export class NotarizedPdfDeliveryService {
 			.where(eq(quicksignProjects.id, projectId))
 			.limit(1)
 
-		if (!row?.doconchainProjectUuid?.trim()) return "abort"
+		if (!row) return "abort"
+		const qsign = row.signingProvider === "qsign"
+		if (!qsign && !row.doconchainProjectUuid?.trim()) return "abort"
 		if (row.notarizedPdfEmailedAt) {
 			// PDF emails already sent (possibly before the Quanby Legal DM feature existed, or in a
 			// prior run). Ensure the password DM is posted idempotently so REN/IEN threads aren't missed.
@@ -138,7 +141,7 @@ export class NotarizedPdfDeliveryService {
 			return "done"
 		}
 
-		const projectUuid = row.doconchainProjectUuid.trim()
+		const projectUuid = row.doconchainProjectUuid?.trim() ?? ""
 		const enp = await this.loadEnpRow(row.enpUserId)
 		if (!enp?.email) return "abort"
 
@@ -146,7 +149,7 @@ export class NotarizedPdfDeliveryService {
 			row,
 			enp.email,
 			projectUuid,
-			opts.checkDoconchainStatus
+			qsign ? false : opts.checkDoconchainStatus
 		)
 		if (!signingComplete) return "retry"
 

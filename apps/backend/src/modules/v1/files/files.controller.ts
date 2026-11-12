@@ -4,10 +4,13 @@ import {
 	Delete,
 	Get,
 	HttpCode,
+	NotFoundException,
 	Param,
 	Post,
+	Query,
 	Req,
 	Res,
+	UnauthorizedException,
 	UploadedFile,
 	UseGuards,
 	UseInterceptors,
@@ -16,6 +19,7 @@ import { FileInterceptor } from "@nestjs/platform-express"
 import { randomUUID } from "node:crypto"
 import * as os from "node:os"
 import * as path from "node:path"
+import { AllowAnonymous } from "@thallesp/nestjs-better-auth"
 import type { Express, Request, Response } from "express"
 import { diskStorage } from "multer"
 
@@ -31,7 +35,14 @@ import { RoleGuard } from "@/shared/guards/role.guard"
 import { TenancyGuard } from "@/shared/guards/tenancy.guard"
 
 import { SESSION_RECORDING_MAX_BYTES } from "./file-buckets"
+import { hasS3Credentials, localFileStorageRoot } from "./file-storage.adapter"
 import { FilesService, type FileUploadResult } from "./files.service"
+import {
+	LocalDiskPathError,
+	localDiskSigningSecret,
+	LocalDiskTokenError,
+	openLocalDiskObject,
+} from "./local-disk-signed-url"
 
 const uploadLimitsBytes = SESSION_RECORDING_MAX_BYTES
 
@@ -566,6 +577,58 @@ export class FilesController {
 			res.setHeader("Content-Length", String(contentLength))
 		}
 		stream.pipe(res)
+	}
+
+	/**
+	 * Streams one local-disk object. The HMAC token is the authorization, the same
+	 * way an S3 presigned URL is. Registered as a static path so it is not captured
+	 * by `GET files/:id`. Production object storage never reaches this handler.
+	 */
+	@Get("local-object")
+	@AllowAnonymous()
+	async downloadLocalObject(
+		@Query("token") token: unknown,
+		@Req() req: Request,
+		@Res() res: Response
+	): Promise<void> {
+		if (hasS3Credentials(env)) {
+			throw new NotFoundException()
+		}
+		if (typeof token !== "string" || token.length === 0) {
+			throw new UnauthorizedException("Invalid or expired file link")
+		}
+		let opened
+		try {
+			opened = await openLocalDiskObject({
+				rootDir: localFileStorageRoot(env),
+				token,
+				secret: localDiskSigningSecret(process.env.NODE_ENV, env.LOCAL_DISK_SIGNING_SECRET),
+				rangeHeader: typeof req.headers.range === "string" ? req.headers.range : undefined,
+			})
+		} catch (error) {
+			if (error instanceof LocalDiskTokenError) {
+				throw new UnauthorizedException("Invalid or expired file link")
+			}
+			if (error instanceof LocalDiskPathError && error.reason === "invalid") {
+				throw new BadRequestException("Invalid storage key")
+			}
+			throw new NotFoundException("Object not found in local disk storage")
+		}
+		res.status(opened.statusCode)
+		res.setHeader("Content-Type", opened.contentType)
+		res.setHeader("Content-Length", String(opened.contentLength))
+		res.setHeader("Accept-Ranges", "bytes")
+		// The page is localhost:3001 and this file is 127.0.0.1:3080. Helmet's
+		// default same-origin CORP would hide the body from that cross-site read.
+		res.setHeader("Cross-Origin-Resource-Policy", "cross-origin")
+		res.setHeader("Cache-Control", "private, no-store")
+		res.setHeader("X-Content-Type-Options", "nosniff")
+		if (opened.contentRange) res.setHeader("Content-Range", opened.contentRange)
+		opened.stream.on("error", () => {
+			if (!res.headersSent) res.status(404)
+			res.destroy()
+		})
+		opened.stream.pipe(res)
 	}
 
 	@Get(":id")

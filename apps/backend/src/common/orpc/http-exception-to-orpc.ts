@@ -1,6 +1,8 @@
-import { HttpException } from "@nestjs/common"
+import { HttpException, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import * as Sentry from "@sentry/nestjs"
+
+const orpcHandlerLog = new Logger("OrpcHandler")
 
 export function httpExceptionToOrpc(error: HttpException): never {
 	const status = error.getStatus()
@@ -50,8 +52,10 @@ export async function runOrpcHandler<T>(fn: () => Promise<T>): Promise<T> {
 			httpExceptionToOrpc(error)
 		}
 		// oRPC errors bypass Nest's exception filters, so unexpected throws must be
-		// captured here; 4xx ORPCErrors are expected client errors and stay unreported.
+		// logged here as well as reported. 4xx ORPCErrors are expected client errors.
 		if (!(error instanceof ORPCError) || error.status >= 500) {
+			const detail = error instanceof Error ? `${error.name}: ${error.message}` : "unknown error"
+			orpcHandlerLog.error(detail)
 			Sentry.captureException(error)
 		}
 		throw error

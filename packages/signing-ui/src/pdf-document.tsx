@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, type ComponentType, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react"
 
 import { DEFAULT_PDF_WORKER_SRC } from "./pdf-worker.js"
 
@@ -53,10 +53,13 @@ type PdfModule = {
 export function Document({
 	workerSrc = DEFAULT_PDF_WORKER_SRC,
 	loading,
+	onLoadError,
 	...props
 }: PdfDocumentProps) {
 	const [Ready, setReady] = useState<ComponentType<PdfDocumentProps> | null>(null)
 	const [failed, setFailed] = useState<Error | null>(null)
+	const onLoadErrorRef = useRef(onLoadError)
+	onLoadErrorRef.current = onLoadError
 
 	useEffect(() => {
 		let cancelled = false
@@ -67,8 +70,10 @@ export function Document({
 				if (!cancelled) setReady(() => mod.Document)
 			})
 			.catch((error: unknown) => {
+				const wrapped = error instanceof Error ? error : new Error("Could not load the PDF viewer")
 				if (!cancelled) {
-					setFailed(error instanceof Error ? error : new Error("Could not load the PDF viewer"))
+					setFailed(wrapped)
+					onLoadErrorRef.current?.(wrapped)
 				}
 			})
 		return () => {
@@ -91,7 +96,7 @@ export function Document({
 			)
 		)
 	}
-	return <Ready {...props} />
+	return <Ready {...props} onLoadError={onLoadError} />
 }
 
 export function Page(props: PdfPageProps) {

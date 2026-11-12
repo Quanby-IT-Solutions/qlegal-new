@@ -1,5 +1,6 @@
 import {
 	BadGatewayException,
+	BadRequestException,
 	Injectable,
 	InternalServerErrorException,
 	Logger,
@@ -21,6 +22,14 @@ import type { Env } from "@/config/env.config"
 
 import { isTenantOwnedStorageKey } from "./document-storage-key"
 import type { QlegalFileBucket } from "./file-buckets"
+import {
+	backendPublicUrl,
+	buildLocalDiskSignedGetUrl,
+	lexicalLocalDiskPath,
+	LocalDiskPathError,
+	localDiskSigningSecret,
+	resolveLocalDiskObjectPath,
+} from "./local-disk-signed-url"
 
 export const FILE_STORAGE_ADAPTER = Symbol("FILE_STORAGE_ADAPTER")
 
@@ -244,11 +253,37 @@ export class S3FileStorageAdapter implements FileStorageAdapter {
 @Injectable()
 export class DiskFileStorageAdapter implements FileStorageAdapter {
 	private readonly log = new Logger(DiskFileStorageAdapter.name)
+	private readonly publicBaseUrl: string
+	private readonly signingSecret: string
 
-	constructor(private readonly rootDir: string) {}
+	constructor(
+		private readonly rootDir: string,
+		signing?: { publicBaseUrl: string; signingSecret: string }
+	) {
+		this.publicBaseUrl = signing?.publicBaseUrl ?? "http://127.0.0.1:3000"
+		this.signingSecret =
+			signing?.signingSecret ??
+			localDiskSigningSecret(process.env.NODE_ENV, process.env.LOCAL_DISK_SIGNING_SECRET)
+	}
 
 	private objectPath(bucket: QlegalFileBucket, key: string): string {
-		return path.join(this.rootDir, bucket, key)
+		try {
+			return lexicalLocalDiskPath(this.rootDir, bucket, key)
+		} catch (error) {
+			if (error instanceof LocalDiskPathError) {
+				throw new BadRequestException("Invalid storage key")
+			}
+			throw error
+		}
+	}
+
+	private async assertInsideRoot(candidate: string): Promise<void> {
+		const rootReal = await fs.realpath(this.rootDir)
+		const candidateReal = await fs.realpath(candidate)
+		const relative = path.relative(rootReal, candidateReal)
+		if (!relative || relative.startsWith("..") || path.isAbsolute(relative)) {
+			throw new BadRequestException("Invalid storage key")
+		}
 	}
 
 	async putObjectFromFile(params: FileStoragePutParams): Promise<void> {
@@ -256,6 +291,7 @@ export class DiskFileStorageAdapter implements FileStorageAdapter {
 		const dest = this.objectPath(params.bucket, params.key)
 		try {
 			await fs.mkdir(path.dirname(dest), { recursive: true })
+			await this.assertInsideRoot(path.dirname(dest))
 			// Copy (not rename) — `params.filePath` lives in os.tmpdir() and gets unlinked
 			// by the caller after this returns, so we need our own persistent copy.
 			await fs.copyFile(params.filePath, dest)
@@ -276,6 +312,7 @@ export class DiskFileStorageAdapter implements FileStorageAdapter {
 		const dest = this.objectPath(params.bucket, params.key)
 		try {
 			await fs.mkdir(path.dirname(dest), { recursive: true })
+			await this.assertInsideRoot(path.dirname(dest))
 			await fs.copyFile(src, dest)
 			await fs.writeFile(
 				`${dest}.meta.json`,
@@ -289,14 +326,29 @@ export class DiskFileStorageAdapter implements FileStorageAdapter {
 	}
 
 	async getSignedGetUrl(params: FileStorageGetSignedUrlParams): Promise<string> {
-		return `file://local/${encodeURIComponent(params.bucket)}/${encodeURIComponent(params.key)}?expires=${params.expiresSeconds}`
+		return buildLocalDiskSignedGetUrl({
+			publicBaseUrl: this.publicBaseUrl,
+			secret: this.signingSecret,
+			bucket: params.bucket,
+			key: params.key,
+			expiresSeconds: params.expiresSeconds,
+			responseContentType: params.responseContentType,
+		})
 	}
 
 	async openReadStream(
 		bucket: QlegalFileBucket,
 		key: string
 	): Promise<FileStorageOpenStreamResult> {
-		const src = this.objectPath(bucket, key)
+		let src: string
+		try {
+			src = await resolveLocalDiskObjectPath(this.rootDir, bucket, key)
+		} catch (error) {
+			if (error instanceof LocalDiskPathError && error.reason === "invalid") {
+				throw new BadRequestException("Invalid storage key")
+			}
+			throw new BadGatewayException("Object not found in local disk storage")
+		}
 		let stats
 		try {
 			stats = await fs.stat(src)
@@ -343,7 +395,10 @@ export function createFileStorageAdapter(e: Env): FileStorageAdapter {
 	}
 	// Default to a stable path inside the backend workspace so uploads survive restarts
 	// during local development. Override with `LOCAL_FILE_STORAGE_DIR` if needed.
-	return new DiskFileStorageAdapter(localFileStorageRoot(e))
+	return new DiskFileStorageAdapter(localFileStorageRoot(e), {
+		publicBaseUrl: backendPublicUrl(e),
+		signingSecret: localDiskSigningSecret(process.env.NODE_ENV, e.LOCAL_DISK_SIGNING_SECRET),
+	})
 }
 
 /**

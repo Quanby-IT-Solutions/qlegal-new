@@ -1,0 +1,282 @@
+import { Logger } from "@nestjs/common"
+import { randomBytes } from "node:crypto"
+import { mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { PDFDocument, rgb, StandardFonts } from "pdf-lib"
+
+import {
+	EncryptedSealSource,
+	initQuanbyCa,
+	issueEnpCertificate,
+	issueSealCertificate,
+	keystoreSigningKey,
+	parseP12,
+	releaseKeystore,
+	SessionKeystoreSource,
+	TrustAnchorStore,
+	verifyPadesSignatures,
+	wrapPkcs8,
+} from "@repo/signing"
+
+import {
+	qlegalRowsToNotarialRenderInput,
+	type QlegalNotarialRows,
+} from "@/common/notarial/qlegal-notarial-render-adapter"
+
+import {
+	composeQsignNotarizedPackage,
+	NOTARY_SIGNATURE_MISSING,
+	NOTARY_SIGNATURE_MISSING_MESSAGE,
+} from "./qsign-notarize-package"
+
+/**
+ * FEAT-008 package: a throwaway CA signs the composed PDF, and one changed
+ * byte makes that signature invalid. Key material stays in a temp directory
+ * and is deleted with the suite. Nothing here is a committed key.
+ */
+jest.mock("@/common/database/database.client", () => ({
+	db: {},
+	dbPool: { end: async () => undefined },
+}))
+
+const CA_PASSPHRASE = "throwaway-ca-passphrase"
+const P12_PASSPHRASE = "throwaway-enp-passphrase"
+const ENP_NAME = "Elena Cruz Santos"
+const TINY_PNG =
+	"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+
+jest.setTimeout(180_000)
+
+describe("qsign notarized package PAdES", () => {
+	const roots: string[] = []
+	let anchors: TrustAnchorStore
+	let signingKey: Awaited<ReturnType<typeof keystoreSigningKey>>
+	let certificate: ReturnType<typeof parseP12>["summary"]
+	let orgSeal: EncryptedSealSource
+	let original: Uint8Array
+
+	beforeAll(async () => {
+		const root = mkdtempSync(join(tmpdir(), "qua504-ca-"))
+		roots.push(root)
+		const keyDir = join(root, "keys")
+		const caDir = join(root, "ca")
+		const now = new Date("2026-10-15T02:00:00.000Z")
+		const until = new Date("2028-10-15T02:00:00.000Z")
+		initQuanbyCa({
+			keyDir,
+			outDir: caDir,
+			passphrase: CA_PASSPHRASE,
+			crlUrl: "http://127.0.0.1/qua504-crl",
+			now,
+		})
+		const p12Path = issueEnpCertificate({
+			caDir,
+			keyDir,
+			keyPassphrase: CA_PASSPHRASE,
+			p12Passphrase: P12_PASSPHRASE,
+			outPath: join(root, "enp.p12"),
+			name: ENP_NAME,
+			rollNumber: "88421",
+			email: "elena@notario.example",
+			validUntil: until,
+			now,
+		}).outPath
+		const source = new SessionKeystoreSource(readFileSync(p12Path), P12_PASSPHRASE)
+		const parsed = parseP12(readFileSync(p12Path), P12_PASSPHRASE)
+		certificate = parsed.summary
+		releaseKeystore(parsed)
+		signingKey = await keystoreSigningKey(source)
+		anchors = TrustAnchorStore.fromPem([
+			readFileSync(join(caDir, "root.pem"), "utf8"),
+			readFileSync(join(caDir, "issuing.pem"), "utf8"),
+		])
+		const seal = issueSealCertificate({
+			caDir,
+			keyDir,
+			keyPassphrase: CA_PASSPHRASE,
+			validUntil: until,
+			now,
+		})
+		const kek = randomBytes(32)
+		orgSeal = new EncryptedSealSource({
+			certificatePem: seal.certificatePem,
+			chainPem: seal.chainPem,
+			encryptedPrivateKey: wrapPkcs8(seal.privateKeyPem, kek),
+			kek,
+		})
+		const pdf = await PDFDocument.create()
+		const font = await pdf.embedFont(StandardFonts.Helvetica)
+		const page = pdf.addPage([595.28, 841.89])
+		page.drawText("Affidavit", { x: 72, y: 720, size: 16, font, color: rgb(0, 0, 0) })
+		original = await pdf.save()
+	})
+
+	afterAll(() => {
+		for (const root of roots) rmSync(root, { recursive: true, force: true })
+	})
+
+	it("shows the ENP signature as valid, and one changed byte makes it invalid", async () => {
+		const bytes = await composeQsignNotarizedPackage({
+			originalPdf: original,
+			signatures: [
+				{
+					id: "field-1",
+					signatureValue: "Ada Lovelace",
+					signatureType: "typed",
+					x: 72,
+					y: 140,
+					width: 160,
+					height: 40,
+					pageNumber: 1,
+					rotation: 0,
+				},
+			],
+			renderInput: qlegalRowsToNotarialRenderInput(rows()),
+			signingKey,
+			certificate,
+			orgSeal: null,
+		})
+		const loaded = await PDFDocument.load(bytes)
+		expect(loaded.getPageCount()).toBeGreaterThan(1)
+
+		const verified = verifyPadesSignatures(bytes, { anchors })
+		expect(verified.signatures).toHaveLength(1)
+		expect(verified.signatures[0]).toMatchObject({
+			signatureIntact: true,
+			chainTrusted: true,
+			failureReason: null,
+			coversWholeDocument: true,
+		})
+		expect(verified.signatures[0]?.certificate?.subjectCommonName).toBe(ENP_NAME)
+
+		const tampered = new Uint8Array(bytes)
+		tampered[200] = tampered[200]! ^ 0xff
+		const broken = verifyPadesSignatures(tampered, { anchors })
+		expect(broken.signatures.some(signature => signature.signatureIntact)).toBe(false)
+	})
+
+	it("refuses a missing ENP ledger signature before composing the PDF", async () => {
+		const source = rows()
+		const renderInput = qlegalRowsToNotarialRenderInput({
+			...source,
+			enp: { ...source.enp, ledgerSignatureImageData: null },
+		})
+		const warn = jest.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined)
+		const started = Date.now()
+		await expect(
+			composeQsignNotarizedPackage({
+				originalPdf: original,
+				signatures: [],
+				renderInput,
+				signingKey,
+				certificate,
+				orgSeal: null,
+			})
+		).rejects.toMatchObject({
+			code: "UNPROCESSABLE_CONTENT",
+			message: NOTARY_SIGNATURE_MISSING_MESSAGE,
+			data: { code: NOTARY_SIGNATURE_MISSING },
+		})
+		expect(warn).toHaveBeenCalledWith(expect.stringContaining(NOTARY_SIGNATURE_MISSING))
+		// The pre-check returns before pdf-lib or PAdES. Composing this fixture takes seconds.
+		expect(Date.now() - started).toBeLessThan(1000)
+		warn.mockRestore()
+	})
+
+	it("shows the ENP and the platform seal as valid", async () => {
+		const bytes = await composeQsignNotarizedPackage({
+			originalPdf: original,
+			signatures: [],
+			renderInput: qlegalRowsToNotarialRenderInput(rows()),
+			signingKey,
+			certificate,
+			orgSeal,
+		})
+		const verified = verifyPadesSignatures(bytes, { anchors })
+		expect(verified.signatures).toHaveLength(2)
+		expect(verified.signatures.every(signature => signature.signatureIntact)).toBe(true)
+		expect(verified.signatures.every(signature => signature.chainTrusted)).toBe(true)
+		expect(verified.signatures.every(signature => signature.failureReason === null)).toBe(true)
+		expect(verified.signatures.at(-1)?.coversWholeDocument).toBe(true)
+		expect(verified.signatures.map(signature => signature.certificate?.subjectCommonName)).toEqual(
+			expect.arrayContaining([ENP_NAME, expect.stringContaining("Quanby Solutions, Inc.")])
+		)
+
+		const tampered = new Uint8Array(bytes)
+		tampered[200] = tampered[200]! ^ 0xff
+		const broken = verifyPadesSignatures(tampered, { anchors })
+		expect(broken.signatures.filter(signature => signature.signatureIntact)).toHaveLength(0)
+	})
+})
+
+function rows(): QlegalNotarialRows {
+	return {
+		kind: "quicksign",
+		enp: {
+			userId: "enp-1",
+			sealDisplayName: ENP_NAME,
+			firstName: "Elena Maria",
+			middleName: "Bautista",
+			lastName: "Santos",
+			suffix: null,
+			rollNo: "88421",
+			npnCommissionNo: "NPN-77",
+			commissionValidUntil: new Date("2028-12-31T00:00:00.000Z"),
+			ptrNo: "PTR-1",
+			ptrDate: new Date("2026-01-15T00:00:00.000Z"),
+			ptrLocation: "Cebu City",
+			ibpNo: "IBP-1",
+			ibpDate: "Jan 15, 2026",
+			ibpChapter: "Cebu",
+			mcleNo: "MCLE-1",
+			mcleDate: new Date("2026-01-15T00:00:00.000Z"),
+			mcleStatus: "practicing",
+			ulasCompliance: "ULAS-1",
+			notaryAddress: "1 Host Street, Cebu",
+			homeStreet: null,
+			barangay: null,
+			cityProvince: "Cebu",
+			ledgerSignatureImageData: TINY_PNG,
+			governmentIdType: null,
+			latestHypervergeTxnId: null,
+		},
+		email: "elena@notario.example",
+		act: {
+			actNumber: "15",
+			actType: "acknowledgment",
+			title: "Special Power of Attorney",
+			pageNo: "3",
+			bookNo: "10",
+			entryNumber: "15-003-10-2026",
+			executedAt: new Date("2026-10-15T02:00:00.000Z"),
+			appointmentId: "appt-1",
+		},
+		receipt: {
+			transactionNo: "BIR-REF-7781",
+			paidAt: new Date("2026-10-14T01:30:00.000Z"),
+			amountCentavos: 25000,
+			atcCode: "DS010",
+			edstCount: 1,
+			edstEntryNumber: "15-003-10-2026",
+			documentType: "Special Power of Attorney",
+			notarizationType: "acknowledgment",
+		},
+		affiants: [
+			{
+				fullName: "Ada Lovelace",
+				competentEvidence: {
+					idType: "LTO Driver's License",
+					idNumber: "DL-100",
+					issuedOn: "2020-01-15",
+					issuedPlace: "Cebu City",
+				},
+			},
+		],
+		notarizationType: "acknowledgment",
+		sessionMode: "in_person",
+		ipLocation: "Cebu City, Cebu, Philippines",
+		notarizedAt: new Date("2026-10-15T02:00:00.000Z"),
+		verifyOrigin: "https://notario.ph",
+	}
+}

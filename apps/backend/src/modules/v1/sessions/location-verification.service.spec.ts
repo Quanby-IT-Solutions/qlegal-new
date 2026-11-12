@@ -2,6 +2,7 @@ import type { Request } from "express"
 
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { env } from "@/config/env.config"
 
 import { getCountryFromCoordinates } from "./lib/google-maps-geocode"
 import { checkIpApi, type IpApiCheckResult } from "./lib/ip-api-client"
@@ -21,8 +22,14 @@ jest.mock("@/config/env.config", () => ({
 		SESSION_VPN_DETECTION_ENABLED: "true",
 		SESSION_LOCATION_TOKEN_TTL_MIN: 5,
 		NODE_ENV: "test",
+		SESSION_DEV_RELAX_LOCATION: undefined as string | undefined,
 	},
 }))
+
+const testEnv = env as {
+	NODE_ENV: string
+	SESSION_DEV_RELAX_LOCATION: string | undefined
+}
 
 const APPOINTMENT_ID = "11111111-1111-1111-1111-111111111111"
 const USER_ID = "enp-user-1"
@@ -69,6 +76,8 @@ describe("LocationVerificationService.verifyLocation", () => {
 
 	beforeEach(() => {
 		jest.clearAllMocks()
+		testEnv.NODE_ENV = "test"
+		testEnv.SESSION_DEV_RELAX_LOCATION = undefined
 		service = new LocationVerificationService()
 
 		// assertAppointmentAccess: the caller is the appointment's ENP.
@@ -285,5 +294,35 @@ describe("LocationVerificationService.verifyLocation", () => {
 
 		const ipApiDetails = auditPayload().ipApiDetails as IpApiCheckResult
 		expect(ipApiDetails.isHosting).toBe(true)
+	})
+
+	it("skips the location service in development when the local relax flag is set", async () => {
+		testEnv.NODE_ENV = "development"
+		testEnv.SESSION_DEV_RELAX_LOCATION = "true"
+
+		const result = await service.verifyLocation(ctx, request(), {
+			...MANILA,
+			appointmentId: APPOINTMENT_ID,
+		})
+
+		expect(result.allowed).toBe(true)
+		expect(result.reason).toBe("in_philippines")
+		expect(getCountryFromCoordinates).not.toHaveBeenCalled()
+		expect(checkIpApi).not.toHaveBeenCalled()
+	})
+
+	it("still calls the location service in production when the relax flag is set", async () => {
+		testEnv.NODE_ENV = "production"
+		testEnv.SESSION_DEV_RELAX_LOCATION = "true"
+		;(checkIpApi as jest.Mock).mockResolvedValue(ipApi())
+		;(checkVpnStatus as jest.Mock).mockResolvedValue(proxycheck())
+
+		const result = await service.verifyLocation(ctx, request(), {
+			...MANILA,
+			appointmentId: APPOINTMENT_ID,
+		})
+
+		expect(getCountryFromCoordinates).toHaveBeenCalled()
+		expect(result.allowed).toBe(true)
 	})
 })

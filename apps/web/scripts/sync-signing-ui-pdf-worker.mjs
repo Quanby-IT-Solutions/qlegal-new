@@ -17,6 +17,10 @@ if (version !== REQUIRED_VERSION) {
 }
 
 const workerPath = requireFromSigningUi.resolve("pdfjs-dist/build/pdf.worker.min.mjs")
-const destination = path.join(webRoot, "public", "pdf.worker-5.4.296.min.mjs")
-copyFileSync(workerPath, destination)
+const workerDestination = path.join(webRoot, "public", "pdf.worker-5.4.296.min.mjs")
+copyFileSync(workerPath, workerDestination)
+const pdfPath = requireFromSigningUi.resolve("pdfjs-dist/build/pdf.min.mjs")
+const pdfDestination = path.join(webRoot, "public", "pdfjs-5.4.296.min.mjs")
+copyFileSync(pdfPath, pdfDestination)
 console.log(`Synced pdf.js ${version} worker to public/pdf.worker-5.4.296.min.mjs`)
+console.log(`Synced pdf.js ${version} library to public/pdfjs-5.4.296.min.mjs`)

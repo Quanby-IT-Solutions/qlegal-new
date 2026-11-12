@@ -1,6 +1,6 @@
 import { BadRequestException } from "@nestjs/common"
 import { randomUUID } from "node:crypto"
-import { unlink, writeFile } from "node:fs/promises"
+import { stat, unlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Readable } from "node:stream"
@@ -114,6 +114,7 @@ describe("FilesService", () => {
 
 	beforeEach(() => {
 		jest.clearAllMocks()
+		storage.putObjectFromFile.mockImplementation(async () => undefined)
 		insertedValues = undefined
 		mockResolveLabels.mockResolvedValue({
 			orgName: "Test Firm",
@@ -140,6 +141,65 @@ describe("FilesService", () => {
 				}
 			}),
 		})
+	})
+
+	it("writes the sealed PDF on the caller transaction and deletes the temp file", async () => {
+		const batches: Record<string, unknown>[] = []
+		mockDb.insert.mockReturnValue({
+			values: jest.fn((values: Record<string, unknown>) => {
+				batches.push(values)
+				return {
+					returning: jest.fn().mockResolvedValue([{ id: "sealed-file" }]),
+				}
+			}),
+		})
+		let storedPath = ""
+		storage.putObjectFromFile.mockImplementation(async params => {
+			storedPath = params.filePath
+		})
+
+		const result = await service.uploadNotarizedPdfBuffer({
+			subOrgId: "org-1",
+			ownerUserId: "enp-1",
+			buffer: Buffer.from("%PDF-1.4 sealed"),
+			originalName: "Local acknowledgment",
+			tx: { insert: mockDb.insert },
+		})
+
+		expect(result).toEqual({ fileObjectId: "sealed-file" })
+		expect(mockDb.transaction).not.toHaveBeenCalled()
+		expect(batches[0]).toMatchObject({
+			subOrgId: "org-1",
+			ownerUserId: "enp-1",
+			purpose: "qs_signed",
+			mime: "application/pdf",
+		})
+		expect(batches[0]?.createdAt).toBeInstanceOf(Date)
+		expect(batches[1]).toMatchObject({ fileObjectId: "sealed-file" })
+		expect(batches[1]?.availableAt).toBeInstanceOf(Date)
+		expect(batches[1]?.createdAt).toBeInstanceOf(Date)
+		expect(batches[1]?.updatedAt).toBeInstanceOf(Date)
+		await expect(stat(storedPath)).rejects.toThrow()
+	})
+
+	it("deletes the sealed PDF temp file when storage fails before the row insert", async () => {
+		let storedPath = ""
+		storage.putObjectFromFile.mockImplementation(async params => {
+			storedPath = params.filePath
+			throw new Error("disk failed")
+		})
+
+		await expect(
+			service.uploadNotarizedPdfBuffer({
+				subOrgId: "org-1",
+				ownerUserId: "enp-1",
+				buffer: Buffer.from("%PDF-1.4 sealed"),
+				originalName: "Local acknowledgment",
+				tx: { insert: mockDb.insert },
+			})
+		).rejects.toThrow("disk failed")
+		expect(mockDb.insert).not.toHaveBeenCalled()
+		await expect(stat(storedPath)).rejects.toThrow()
 	})
 
 	it("stores legal template uploads under the ENP profile sub-org", async () => {

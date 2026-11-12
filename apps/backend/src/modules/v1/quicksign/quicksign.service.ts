@@ -96,6 +96,7 @@ import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
 import { IenAttestationService } from "../ien-attestation/ien-attestation.service"
 import { MessagesService } from "../messages/messages.service"
+import { tryReserveEnbEntriesForPaidQuote } from "../registry/lib/reserve-enb-on-quote-paid"
 import { RegistryService } from "../registry/registry.service"
 import { ensureIenWitnessMeetingSignatureRequest } from "../sessions/lib/is-ien-quicksign-witness"
 import { MeetingSignersService } from "../sessions/meeting-signers.service"
@@ -5010,6 +5011,7 @@ export class QuicksignService {
 				}`
 			)
 		}
+		await tryReserveEnbEntriesForPaidQuote(sharedAppointmentId)
 
 		if (isPreSigned) {
 			await this.trySendPreSignedPartyAttestationInvites({
@@ -5464,15 +5466,16 @@ export class QuicksignService {
 					appointmentId: apt.id,
 					doconchainProjectUuid: row.doconchainProjectUuid,
 				})
-			} catch (error) {
-				this.log.warn(
-					`Failed to link reserved registry act to appointment ${apt.id}: ${
-						error instanceof Error ? error.message : String(error)
-					}`
-				)
-			}
+		} catch (error) {
+			this.log.warn(
+				`Failed to link reserved registry act to appointment ${apt.id}: ${
+					error instanceof Error ? error.message : String(error)
+				}`
+			)
+		}
+		await tryReserveEnbEntriesForPaidQuote(apt.id)
 
-			await ensureReviewFileQuicksignLink(row.id)
+		await ensureReviewFileQuicksignLink(row.id)
 
 			await this.ienAttestation.linkProjectAttestationsToAppointment(row.id, apt.id)
 

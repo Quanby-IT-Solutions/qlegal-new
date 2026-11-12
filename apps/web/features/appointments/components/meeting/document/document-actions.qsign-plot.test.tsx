@@ -5,10 +5,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { DocumentActions } from "./document-actions"
 
-const { onPlotClick, signersState } = vi.hoisted(() => {
+const { onPlotClick, onSignClick, signersState } = vi.hoisted(() => {
 	const listeners = new Set<() => void>()
 	return {
 		onPlotClick: vi.fn(),
+		onSignClick: vi.fn(),
 		signersState: {
 			signingProvider: "qsign" as "qsign" | "doconchain" | "docusign" | null,
 			plotCompletedAt: null as string | null,
@@ -28,6 +29,12 @@ const { onPlotClick, signersState } = vi.hoisted(() => {
 
 vi.mock("next/navigation", () => ({
 	useRouter: () => ({ push: vi.fn() }),
+}))
+
+vi.mock("@/features/qsign-signing/components/qsign-signer-ceremony", () => ({
+	QsignSignerCeremony: ({ signer }: { signer: { name: string } }) => (
+		<section aria-label={`${signer.name} signing`}>Notario.PH by Qlegal</section>
+	),
 }))
 
 vi.mock("@/features/qsign-signing/components/qsign-field-placement", () => ({
@@ -89,6 +96,7 @@ vi.mock("../../../api/meeting.hooks", async () => {
 					documentPassword: null,
 				},
 				isPending: false,
+				refetch: vi.fn(),
 			}
 		},
 		useSetMeetingDocumentSignersMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
@@ -113,7 +121,7 @@ function renderActions(options?: { isEnp?: boolean; currentUserId?: string }) {
 				enpUserId="enp-1"
 				currentUserId={options?.currentUserId ?? "enp-1"}
 				currentUserEmail="enp@example.com"
-				onSignClick={() => undefined}
+				onSignClick={onSignClick}
 				isLocallySigned={() => false}
 				isSigningThisDocument={false}
 				isSigningPending={false}
@@ -127,6 +135,7 @@ function renderActions(options?: { isEnp?: boolean; currentUserId?: string }) {
 describe("DocumentActions qsign plotting", () => {
 	beforeEach(() => {
 		onPlotClick.mockReset()
+		onSignClick.mockReset()
 		signersState.signingProvider = "qsign"
 		signersState.plotCompletedAt = null
 	})
@@ -172,5 +181,25 @@ describe("DocumentActions qsign plotting", () => {
 		expect(screen.getByRole("button", { name: "Sign Document" })).toBeInTheDocument()
 		expect(screen.queryByText("Plot signature fields before signers can sign.")).toBeNull()
 		expect(screen.queryByText("Waiting for signature fields to be plotted.")).toBeNull()
+	})
+
+	it("opens the meeting ceremony for qsign and leaves legacy signing on the pop-up", async () => {
+		const user = userEvent.setup()
+		signersState.plotCompletedAt = "2026-11-11T12:00:00.000Z"
+		renderActions({ isEnp: true, currentUserId: "user-1" })
+
+		await user.click(screen.getByRole("button", { name: "Sign Document" }))
+
+		expect(screen.getByRole("region", { name: "Signer signing" })).toHaveTextContent(
+			"Notario.PH by Qlegal"
+		)
+		expect(onSignClick).not.toHaveBeenCalled()
+
+		cleanup()
+		signersState.signingProvider = "docusign"
+		renderActions({ isEnp: false, currentUserId: "user-1" })
+		await user.click(screen.getByRole("button", { name: "Sign Document" }))
+		expect(onSignClick).toHaveBeenCalledWith("enp@example.com", "file-1", "principal")
+		expect(screen.queryByRole("region", { name: "Signer signing" })).toBeNull()
 	})
 })
