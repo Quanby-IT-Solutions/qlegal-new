@@ -9,8 +9,10 @@ import { NOTARIO_PRODUCT_NAME } from "@/common/notarial/qlegal-notarial-render-a
 import { notarialAnchorsConfigured } from "@/common/signing/signing-host.config"
 import { ORG_SEAL_SOURCE, TRUST_ANCHORS } from "@/common/signing/signing.tokens"
 import { FilesService } from "@/modules/v1/files/files.service"
+import { reserveEnbEntriesForPaidQuote } from "@/modules/v1/registry/lib/reserve-enb-on-quote-paid"
 
 import {
+	assertEnpLedgerSignature,
 	composeQsignNotarizedPackage,
 	loadCeremonySignatures,
 	loadNotarialRenderInput,
@@ -35,6 +37,7 @@ type ProjectSealRow = {
 	signingProvider: string | null
 	notarizedFileObjectId: string | null
 	sealedAt: Date | null
+	appointmentId: string | null
 }
 
 type PackageBuilder = {
@@ -48,6 +51,7 @@ type PackageBuilder = {
 }
 
 let notarizeGap: (() => Promise<void>) | null = null
+let notarizeUploadGap: (() => Promise<void>) | null = null
 
 /** Test-only delay while the signing transaction still holds the parent lock. */
 export function setNotarizeSealGapForTest(gap: (() => Promise<void>) | null) {
@@ -55,6 +59,14 @@ export function setNotarizeSealGapForTest(gap: (() => Promise<void>) | null) {
 		throw new Error("Notarize seal gaps are only available when NODE_ENV is test")
 	}
 	notarizeGap = gap
+}
+
+/** Test-only crash after the sealed file row is inserted and before commit. */
+export function setNotarizeUploadGapForTest(gap: (() => Promise<void>) | null) {
+	if (process.env.NODE_ENV !== "test") {
+		throw new Error("Notarize seal gaps are only available when NODE_ENV is test")
+	}
+	notarizeUploadGap = gap
 }
 
 @Injectable()
@@ -76,6 +88,7 @@ export class QsignNotarizedPackageBuilder implements PackageBuilder {
 			loadCeremonySignatures(input.tx, input.ctx.scope),
 			loadNotarialRenderInput(input.ctx.scope, input.project.id, input.ctx.signedAt),
 		])
+		assertEnpLedgerSignature(renderInput.enp.signatureImage)
 		return composeQsignNotarizedPackage({
 			originalPdf: original,
 			signatures,
@@ -90,10 +103,9 @@ export class QsignNotarizedPackageBuilder implements PackageBuilder {
 /**
  * FEAT-008 seal. Runs on `ctx.tx` inside the signing transaction.
  *
- * A throw rolls the notary signature back with the package link. The file
- * upload is a separate `file_objects` insert and is deleted again when the
- * link does not commit. This service does not open a second transaction on
- * `quicksign_projects`.
+ * A throw rolls the notary signature back with the package link. The sealed
+ * `file_objects` row is inserted on `ctx.tx`, so that rollback removes it.
+ * This service does not open a second transaction on `quicksign_projects`.
  */
 @Injectable()
 export class QsignNotarizeSealService implements QsignEnpHandoff {
@@ -130,6 +142,7 @@ export class QsignNotarizeSealService implements QsignEnpHandoff {
 		if (notarizeGap) await notarizeGap()
 
 		const primary = primaryProject(ctx, projects)
+		await this.reserveRegistryActs(projects)
 		const bytes = await this.builder().compose({
 			tx: ctx.tx,
 			ctx,
@@ -139,22 +152,41 @@ export class QsignNotarizeSealService implements QsignEnpHandoff {
 		})
 		const sha256 = sha256Hex(bytes)
 		const profile = await this.enpSubOrg(ctx.tx, primary.enpUserId)
-		let fileObjectId: string | undefined
-		try {
-			const uploaded = await this.files.uploadNotarizedPdfBuffer({
-				subOrgId: profile,
-				ownerUserId: primary.enpUserId,
-				buffer: Buffer.from(bytes),
-				originalName: primary.title,
-			})
-			fileObjectId = uploaded.fileObjectId
-			await this.linkPackage(ctx, projects, fileObjectId, sha256)
-			await persistCeremony()
-		} catch (error) {
-			if (fileObjectId) {
-				await this.files.softDeleteById(fileObjectId).catch(() => undefined)
+		const uploaded = await this.files.uploadNotarizedPdfBuffer({
+			subOrgId: profile,
+			ownerUserId: primary.enpUserId,
+			buffer: Buffer.from(bytes),
+			originalName: primary.title,
+			tx: ctx.tx,
+		})
+		if (notarizeUploadGap) await notarizeUploadGap()
+		await this.linkPackage(ctx, projects, uploaded.fileObjectId, sha256)
+		await persistCeremony()
+	}
+
+	/**
+	 * A paid quote reserves the notarial book entry. Qsign finalize and the
+	 * local demo call that same function. Completion calls it again so an
+	 * appointment that reached signing without that step still has an act.
+	 * The reservation commits on its own transaction and is idempotent.
+	 */
+	private async reserveRegistryActs(projects: ProjectSealRow[]): Promise<void> {
+		const appointmentIds = [
+			...new Set(
+				projects
+					.map(project => project.appointmentId?.trim())
+					.filter((id): id is string => Boolean(id))
+			),
+		].sort()
+		for (const appointmentId of appointmentIds) {
+			try {
+				await reserveEnbEntriesForPaidQuote(appointmentId)
+			} catch (error) {
+				const detail = error instanceof Error ? error.message : "unknown error"
+				throw new ORPCError("UNPROCESSABLE_CONTENT", {
+					message: `${NOTARIO_PRODUCT_NAME} could not reserve the notarial book entry. ${detail}`,
+				})
 			}
-			throw error
 		}
 	}
 
@@ -186,6 +218,7 @@ export class QsignNotarizeSealService implements QsignEnpHandoff {
 				signingProvider: quicksignProjects.signingProvider,
 				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
 				sealedAt: quicksignProjects.sealedAt,
+				appointmentId: quicksignProjects.appointmentId,
 			})
 			.from(quicksignProjects)
 			.where(inArray(quicksignProjects.id, ids))

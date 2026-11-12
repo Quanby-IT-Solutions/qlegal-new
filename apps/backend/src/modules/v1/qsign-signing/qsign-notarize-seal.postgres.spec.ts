@@ -9,6 +9,7 @@
 import { createRequire } from "node:module"
 import { join } from "node:path"
 import { ORPCError } from "@orpc/server"
+import { sql } from "drizzle-orm"
 import { Client } from "pg"
 
 import type { SigningScope } from "@repo/contracts"
@@ -199,7 +200,9 @@ class FakeFiles {
 
 	constructor(private readonly client: Client) {}
 
-	async uploadNotarizedPdfBuffer(): Promise<{ fileObjectId: string }> {
+	async uploadNotarizedPdfBuffer(args?: {
+		tx?: { execute: (query: ReturnType<typeof sql>) => Promise<unknown> }
+	}): Promise<{ fileObjectId: string }> {
 		this.uploads += 1
 		if (this.failUploads > 0) {
 			this.failUploads -= 1
@@ -207,7 +210,10 @@ class FakeFiles {
 		}
 		this.stored += 1
 		const fileObjectId = `sealed-${this.stored}`
-		await this.client.query(`INSERT INTO file_objects (id) VALUES ($1)`, [fileObjectId])
+		if (!args?.tx) {
+			throw new Error("sealed file row must be written on the signing transaction")
+		}
+		await args.tx.execute(sql`INSERT INTO file_objects (id) VALUES (${fileObjectId})`)
 		return { fileObjectId }
 	}
 
@@ -251,6 +257,7 @@ suite("qsign notarize seal on Postgres", () => {
 		packages: FakeBuilder
 	) => { complete: SigningApi["completeSigning"] }
 	let setGap: (gap: (() => Promise<void>) | null) => void
+	let setUploadGap: (gap: (() => Promise<void>) | null) => void
 	let anchors: TrustAnchorStore
 	let files: FakeFiles
 	let builder: FakeBuilder
@@ -270,6 +277,7 @@ suite("qsign notarize seal on Postgres", () => {
 		const sealModule = await import("./qsign-notarize-seal.service")
 		SealService = sealModule.QsignNotarizeSealService as never
 		setGap = sealModule.setNotarizeSealGapForTest
+		setUploadGap = sealModule.setNotarizeUploadGapForTest
 		anchors = TrustAnchorStore.fromPem([publicAnchorPem()])
 		client = new Client({ connectionString: testDatabaseUrl })
 		await client.connect()
@@ -282,6 +290,7 @@ suite("qsign notarize seal on Postgres", () => {
 		files = new FakeFiles(client)
 		builder = new FakeBuilder()
 		setGap(null)
+		setUploadGap(null)
 		setOpenValidEnpKeystoreForTest(async () => held())
 		await client.query(`DELETE FROM signing_audit_events`)
 		await client.query(`DELETE FROM signing_document_fields`)
@@ -328,11 +337,13 @@ suite("qsign notarize seal on Postgres", () => {
 
 	afterEach(() => {
 		setGap?.(null)
+		setUploadGap?.(null)
 		setOpenValidEnpKeystoreForTest(null)
 	})
 
 	afterAll(async () => {
 		setGap?.(null)
+		setUploadGap?.(null)
 		setOpenValidEnpKeystoreForTest(null)
 		await client?.end()
 	})
@@ -413,6 +424,28 @@ suite("qsign notarize seal on Postgres", () => {
 			expect(row.metadata).not.toContain(PASSPHRASE)
 			expect(row.metadata).not.toContain("BEGIN ")
 		}
+	})
+
+	it("a crash after the sealed file insert leaves no servable row", async () => {
+		setUploadGap(async () => {
+			throw new Error("crash before commit")
+		})
+		const signing = service(anchors)
+		await expect(complete(signing)).rejects.toThrow("crash before commit")
+		const visible = await client.query<{ id: string }>(
+			`SELECT id FROM file_objects WHERE id LIKE 'sealed-%'`
+		)
+		expect(visible.rows).toEqual([])
+		expect(await projectRow()).toMatchObject({
+			status: "pending_signatures",
+			notarized_file_object_id: null,
+			sealed_at: null,
+			completed_at: null,
+		})
+		expect(await notarySignedAt()).toBeNull()
+		expect(await auditCount()).toBe(0)
+		expect(files.deleted).toEqual([])
+		expect(releases).toBe(1)
 	})
 
 	it("two concurrent completes produce one seal and one 409", async () => {

@@ -1,4 +1,4 @@
-import { HttpException, NotFoundException } from "@nestjs/common"
+import { HttpException, Logger, NotFoundException } from "@nestjs/common"
 import { createHash } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 import { and, eq, isNotNull, or } from "drizzle-orm"
@@ -20,6 +20,7 @@ import {
 } from "@repo/notarial-pdf"
 import type { NotarialRenderAct, NotarialRenderInput } from "@repo/qsign-contracts/notarial-render"
 import {
+	CertificateError,
 	EncryptedSealSource,
 	keystoreSigningKey,
 	releaseKeystore,
@@ -28,6 +29,8 @@ import {
 	type CertificateSummary,
 	type SigningKey,
 } from "@repo/signing"
+
+import { certificateErrorToHttp } from "@/common/signing/enp-keystore"
 
 import {
 	notarialRenderInputFor,
@@ -39,6 +42,35 @@ import type { SigningTx } from "./qsign-signing.lock"
 
 const NOTARY_REASON = `Notarized in ${NOTARIO_PRODUCT_NAME}`
 const SEAL_REASON = `Platform seal by ${NOTARIO_COMPANY_NAME}`
+
+/** Shown by the ceremony toast. The ENP ledger image was never saved. */
+export const NOTARY_SIGNATURE_MISSING = "NOTARY_SIGNATURE_MISSING"
+export const NOTARY_SIGNATURE_MISSING_MESSAGE =
+	`Add your notary signature in your ENP profile before completing in ${NOTARIO_PRODUCT_NAME}.`
+
+const notarySignatureLog = new Logger("QsignNotarizeSeal")
+
+/**
+ * Refuse before any PDF is merged, rendered, or signed.
+ * A missing ledger image used to escape as an unlogged 500 from the certificate embedder.
+ */
+export function assertEnpLedgerSignature(image: string | null | undefined): void {
+	const value = image?.trim() ?? ""
+	if (
+		value.startsWith("data:image/png") ||
+		value.startsWith("data:image/jpeg") ||
+		value.startsWith("data:image/jpg")
+	) {
+		return
+	}
+	notarySignatureLog.warn(
+		`Refusing notarization before compose: ${NOTARY_SIGNATURE_MISSING}. The ENP ledger signature image is missing.`
+	)
+	throw new ORPCError("UNPROCESSABLE_CONTENT", {
+		message: NOTARY_SIGNATURE_MISSING_MESSAGE,
+		data: { code: NOTARY_SIGNATURE_MISSING },
+	})
+}
 
 export type NotarizedPackageInput = {
 	originalPdf: Uint8Array
@@ -58,6 +90,17 @@ export type NotarizedPackageInput = {
  * byte range.
  */
 export async function composeQsignNotarizedPackage(
+	input: NotarizedPackageInput
+): Promise<Uint8Array> {
+	assertEnpLedgerSignature(input.renderInput.enp.signatureImage)
+	try {
+		return await composeQsignNotarizedPackageBytes(input)
+	} catch (error) {
+		throw renderFailure(error)
+	}
+}
+
+async function composeQsignNotarizedPackageBytes(
 	input: NotarizedPackageInput
 ): Promise<Uint8Array> {
 	const merged = await mergeSignatures(input.originalPdf, input.signatures)
@@ -254,6 +297,9 @@ function renderFailure(error: unknown): unknown {
 		return new ORPCError("UNPROCESSABLE_CONTENT", {
 			message: `${NOTARIO_PRODUCT_NAME} could not render the notarial certificate. ${error.message}`,
 		})
+	}
+	if (error instanceof CertificateError) {
+		return renderFailure(certificateErrorToHttp(error))
 	}
 	return error
 }

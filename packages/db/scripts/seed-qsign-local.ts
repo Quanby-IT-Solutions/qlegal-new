@@ -5,6 +5,7 @@
  * values. plot_completed_at stays null so field placement still runs.
  * Does not print passwords, keys, or passphrases.
  */
+import { spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { mkdir, writeFile } from "node:fs/promises"
 import path from "node:path"
@@ -38,6 +39,9 @@ const MEETING_APPOINTMENT_ID = "a2222222-2222-4222-8222-222222222222"
 const PROJECT_ID = "local-qsign-project"
 const REVIEW_ID = "local-qsign-review"
 const STORAGE_KEY = `${SUB_ORG_ID}/local-qsign/deed.pdf`
+/** 1×1 PNG. Local demo ledger ink so the certificate can embed a signature. Not a key. */
+const LOCAL_LEDGER_SIGNATURE =
+	"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
 const COMMISSION_KEY = `${SUB_ORG_ID}/local-qsign/commission.pdf`
 
 function storageRoot(): string {
@@ -175,6 +179,8 @@ async function main(): Promise<void> {
 					commissionCertificateStatus: "approved",
 					commissionCertificateSubmittedAt: now,
 					commissionCertificateReviewedAt: now,
+					ledgerSignatureImageData: LOCAL_LEDGER_SIGNATURE,
+					ledgerSignatureUpdatedAt: now,
 					updatedAt: now,
 				})
 				.where(eq(enpProfiles.userId, ENP_USER_ID))
@@ -416,9 +422,40 @@ async function main(): Promise<void> {
 		await pool.end()
 	}
 
+	reserveRegistryActsTheWayAPaidQuoteDoes()
+
 	console.log(
-		`Qsign local demo ready. Project ${PROJECT_ID}, in-person appointment ${QUICKSIGN_APPOINTMENT_ID}, meeting appointment ${MEETING_APPOINTMENT_ID}. plot_completed_at is null. Terms accepted and the ENP commission certificate is approved. PDF: ${objectPath}`
+		`Qsign local demo ready. Project ${PROJECT_ID}, in-person appointment ${QUICKSIGN_APPOINTMENT_ID}, meeting appointment ${MEETING_APPOINTMENT_ID}. plot_completed_at is null. Terms accepted and the ENP commission certificate is approved. Registry acts are reserved by reserveEnbEntriesForPaidQuote. PDF: ${objectPath}`
 	)
+}
+
+/** Same reservation a paid quote runs. The seed does not insert registry_acts itself. */
+function reserveRegistryActsTheWayAPaidQuoteDoes(): void {
+	const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..")
+	const script = path.join(repoRoot, "apps/backend/src/scripts/reserve-qsign-local-acts.ts")
+	const tsxBin = path.join(repoRoot, "apps/backend/node_modules/.bin/tsx")
+	const env = {
+		...process.env,
+		NODE_ENV: process.env.NODE_ENV === "test" ? "test" : "development",
+		CORS_ORIGINS: process.env.CORS_ORIGINS?.trim() || "http://localhost:3001",
+		BETTER_AUTH_SECRET:
+			process.env.BETTER_AUTH_SECRET?.trim() || "local-qsign-seed-auth-secret-not-for-login",
+		BETTER_AUTH_TRUSTED_ORIGINS:
+			process.env.BETTER_AUTH_TRUSTED_ORIGINS?.trim() || "http://localhost:3001",
+	}
+	const result = spawnSync(
+		tsxBin,
+		["--tsconfig", path.join(repoRoot, "apps/backend/tsconfig.json"), script],
+		{ cwd: repoRoot, env, stdio: "inherit" }
+	)
+	if (result.error) {
+		throw new Error(
+			`seed:qsign-local could not start registry reservation: ${result.error.message}`
+		)
+	}
+	if (result.status !== 0) {
+		throw new Error("seed:qsign-local could not reserve registry acts the way a paid quote does")
+	}
 }
 
 main().catch(error => {

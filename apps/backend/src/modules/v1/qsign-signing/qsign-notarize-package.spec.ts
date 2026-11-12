@@ -1,3 +1,4 @@
+import { Logger } from "@nestjs/common"
 import { randomBytes } from "node:crypto"
 import { mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -23,7 +24,11 @@ import {
 	type QlegalNotarialRows,
 } from "@/common/notarial/qlegal-notarial-render-adapter"
 
-import { composeQsignNotarizedPackage } from "./qsign-notarize-package"
+import {
+	composeQsignNotarizedPackage,
+	NOTARY_SIGNATURE_MISSING,
+	NOTARY_SIGNATURE_MISSING_MESSAGE,
+} from "./qsign-notarize-package"
 
 /**
  * FEAT-008 package: a throwaway CA signs the composed PDF, and one changed
@@ -149,6 +154,34 @@ describe("qsign notarized package PAdES", () => {
 		tampered[200] = tampered[200]! ^ 0xff
 		const broken = verifyPadesSignatures(tampered, { anchors })
 		expect(broken.signatures.some(signature => signature.signatureIntact)).toBe(false)
+	})
+
+	it("refuses a missing ENP ledger signature before composing the PDF", async () => {
+		const source = rows()
+		const renderInput = qlegalRowsToNotarialRenderInput({
+			...source,
+			enp: { ...source.enp, ledgerSignatureImageData: null },
+		})
+		const warn = jest.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined)
+		const started = Date.now()
+		await expect(
+			composeQsignNotarizedPackage({
+				originalPdf: original,
+				signatures: [],
+				renderInput,
+				signingKey,
+				certificate,
+				orgSeal: null,
+			})
+		).rejects.toMatchObject({
+			code: "UNPROCESSABLE_CONTENT",
+			message: NOTARY_SIGNATURE_MISSING_MESSAGE,
+			data: { code: NOTARY_SIGNATURE_MISSING },
+		})
+		expect(warn).toHaveBeenCalledWith(expect.stringContaining(NOTARY_SIGNATURE_MISSING))
+		// The pre-check returns before pdf-lib or PAdES. Composing this fixture takes seconds.
+		expect(Date.now() - started).toBeLessThan(1000)
+		warn.mockRestore()
 	})
 
 	it("shows the ENP and the platform seal as valid", async () => {

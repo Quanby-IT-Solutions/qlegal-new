@@ -104,6 +104,8 @@ These environment variables are local-only. Do not set them in staging or produc
 
 `pnpm --filter @repo/db seed:qsign-local` replaces hand-written signing SQL. It refuses a non-local database and refuses `NODE_ENV=production`. It uses a JS `Date` for timestamps and leaves `quicksign_projects.plot_completed_at` null so placement still runs.
 
+It creates the registry acts by calling `reserveEnbEntriesForPaidQuote`, the same function a paid quote uses. It does not insert `registry_acts` with its own SQL. It also stores a 1×1 PNG as the ENP ledger signature so the certificate can embed ink. That image is not a key.
+
 It creates:
 
 - an in-person appointment `a1111111-1111-4111-8111-111111111111` (`kind=quicksign`, `session_mode=in_person`) linked by `quicksign_projects.appointment_id`. Session location and presence routes require a UUID, so this id is a UUID.
