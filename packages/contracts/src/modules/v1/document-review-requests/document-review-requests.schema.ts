@@ -667,6 +667,56 @@ export type QuotePartySigningStatusUpdate = {
 }
 
 /**
+ * When the ENP flips a file to/from pre-signed without per-party overrides, keep
+ * `clientSigningDetails.mode` in sync with the file.
+ *
+ * Flipping to `pre_signed` does **not** invent Pre-signed date/place. Parties may
+ * stay `to_sign` until the ENP sends partySigningStatuses. Plot/assign must treat
+ * “all Unsigned under pre_signed mode” as Viewers via
+ * {@link isStaleAllUnsignedUnderPreSignedMode} so they are not DocOnChain Signers.
+ *
+ * Flipping back to `live` clears Pre-signed facts and marks parties Unsigned.
+ */
+export function reconcileSigningDetailsForMode(
+	details: DocumentSigningDetails,
+	nextMode: "live" | "pre_signed"
+): DocumentSigningDetails {
+	const mode = nextMode === "pre_signed" ? "pre_signed" : "live"
+	if (mode === "pre_signed") {
+		return withPersistedPartySigningStatus({ ...details, mode })
+	}
+	const parties = details.parties.map(party => {
+		if (party.signingStatus === "pre_signed") {
+			return {
+				...party,
+				signingStatus: "to_sign" as const,
+				signedAt: null,
+				signedLocation: null,
+			}
+		}
+		return party
+	})
+	return withPersistedPartySigningStatus({ ...details, mode, parties })
+}
+
+/**
+ * True when details look like a stale unsigned→pre_signed flip: mode is already
+ * pre_signed but every party is still Unsigned. Mixed statuses are not stale.
+ */
+export function isStaleAllUnsignedUnderPreSignedMode(details: unknown): boolean {
+	if (!details || typeof details !== "object" || Array.isArray(details)) return false
+	const record = details as { mode?: unknown; parties?: unknown }
+	if (record.mode !== "pre_signed" || !Array.isArray(record.parties) || record.parties.length === 0) {
+		return false
+	}
+	return record.parties.every(party => {
+		if (!party || typeof party !== "object" || Array.isArray(party)) return false
+		const status = (party as { signingStatus?: unknown }).signingStatus
+		return status === "to_sign" || status == null
+	})
+}
+
+/**
  * Apply ENP quote overrides onto stored client signing parties (by index).
  * To-sign clears date/place. Pre-signed keeps the override facts when provided,
  * otherwise the party's existing date/place.
