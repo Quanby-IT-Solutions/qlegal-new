@@ -574,7 +574,11 @@ function DocumentInstrumentCard({
 	const signerProjectUuid = signersResult?.doconchainProjectUuid?.trim() ?? null
 	const hasDoconchainProject = Boolean(serverProjectUuid || signerProjectUuid)
 	const hasSigningProject = hasDoconchainProject || Boolean(attachment.quicksignProjectId?.trim())
-	const isQsignDocument = signersResult?.signingProvider === "qsign"
+	// Before any signer rows exist the signers listing cannot report a provider, so fall
+	// back to the attachment's own qsign project (set when signing is initiated).
+	const isQsignDocument =
+		signersResult?.signingProvider === "qsign" ||
+		(attachment.signingProvider === "qsign" && Boolean(attachment.quicksignProjectId?.trim()))
 	const isPreSigned =
 		attachment.signingMode === "pre_signed" || signersResult?.signingMode === "pre_signed"
 	/** Pre-signed acknowledgment/oath: ENP plots and signs the notarial seal in DocOnChain. */
