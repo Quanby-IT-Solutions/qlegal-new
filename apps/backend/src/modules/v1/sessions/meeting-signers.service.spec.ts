@@ -105,6 +105,9 @@ describe("MeetingSignersService listMeetingDocumentSigners", () => {
 		expect(method).toMatch(/quicksignProject\.doconchainProjectUuid\?\.trim\(\)/)
 		expect(method).toMatch(/recreateDraftDoconchainProjectForMeetingDocument/)
 		expect(method).toMatch(/every principal\/witness appears on the notarial cert/)
+		// qsign initiate stamps signingProvider only — assign must not demand a DC UUID.
+		expect(method).toMatch(/isQsignSigningProject/)
+		expect(method).toMatch(/!isPreSigned && isQsignProject/)
 	})
 
 	it("rebuilds the draft before first plot when more than one party signer is assigned", () => {
