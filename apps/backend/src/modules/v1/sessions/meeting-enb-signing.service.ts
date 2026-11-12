@@ -2397,9 +2397,11 @@ export class MeetingEnbSigningService {
 	private async filterPendingThatNeedEnbPad<
 		T extends { signerRole: string; registryActId: string },
 	>(apt: typeof appointments.$inferSelect, pending: T[]): Promise<T[]> {
-		const out: (typeof meetingEnbSignatureRequests.$inferSelect)[] = []
+		const out: T[] = []
 		for (const row of pending) {
-			if (row.signerRole !== "principal" && row.signerRole !== "witness") continue
+			const signerRole =
+				row.signerRole === "principal" || row.signerRole === "witness" ? row.signerRole : null
+			if (!signerRole) continue
 			const [act] = await db
 				.select({ description: registryActs.description })
 				.from(registryActs)
@@ -2409,7 +2411,7 @@ export class MeetingEnbSigningService {
 			const useDoconchain = await this.shouldRecordDoconchainPrincipalSignature(
 				apt,
 				fileId,
-				row.signerRole
+				signerRole
 			)
 			if (!useDoconchain) out.push(row)
 		}

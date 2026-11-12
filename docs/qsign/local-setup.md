@@ -1,6 +1,6 @@
 # Local setup for Notario.PH by Qlegal signing
 
-Follow this sequence on a fresh empty Postgres. `drizzle-kit migrate` fails on an empty database (QUA-544: non-commutative migrations, 6 conflicts across 4 migrations). Do not edit migration files. Do not merge `origin/dev`.
+Follow this sequence on a fresh empty local Postgres from `notario-qsign`. `drizzle-kit migrate` fails on an empty database (QUA-544: non-commutative migrations, 6 conflicts across 4 migrations). Do not edit migration files. Apply the schema with `drizzle-kit push`, not migrate.
 
 ## Do not point tests at the working database
 
