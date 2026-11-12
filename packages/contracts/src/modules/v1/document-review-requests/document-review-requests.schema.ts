@@ -667,6 +667,56 @@ export type QuotePartySigningStatusUpdate = {
 }
 
 /**
+ * When the ENP flips a file to/from pre-signed without per-party overrides, keep
+ * `clientSigningDetails.mode` in sync with the file.
+ *
+ * Flipping to `pre_signed` does **not** invent Pre-signed date/place. Parties may
+ * stay `to_sign` until the ENP sends partySigningStatuses. Plot/assign must treat
+ * “all Unsigned under pre_signed mode” as Viewers via
+ * {@link isStaleAllUnsignedUnderPreSignedMode} so they are not DocOnChain Signers.
+ *
+ * Flipping back to `live` clears Pre-signed facts and marks parties Unsigned.
+ */
+export function reconcileSigningDetailsForMode(
+	details: DocumentSigningDetails,
+	nextMode: "live" | "pre_signed"
+): DocumentSigningDetails {
+	const mode = nextMode === "pre_signed" ? "pre_signed" : "live"
+	if (mode === "pre_signed") {
+		return withPersistedPartySigningStatus({ ...details, mode })
+	}
+	const parties = details.parties.map(party => {
+		if (party.signingStatus === "pre_signed") {
+			return {
+				...party,
+				signingStatus: "to_sign" as const,
+				signedAt: null,
+				signedLocation: null,
+			}
+		}
+		return party
+	})
+	return withPersistedPartySigningStatus({ ...details, mode, parties })
+}
+
+/**
+ * True when details look like a stale unsigned→pre_signed flip: mode is already
+ * pre_signed but every party is still Unsigned. Mixed statuses are not stale.
+ */
+export function isStaleAllUnsignedUnderPreSignedMode(details: unknown): boolean {
+	if (!details || typeof details !== "object" || Array.isArray(details)) return false
+	const record = details as { mode?: unknown; parties?: unknown }
+	if (record.mode !== "pre_signed" || !Array.isArray(record.parties) || record.parties.length === 0) {
+		return false
+	}
+	return record.parties.every(party => {
+		if (!party || typeof party !== "object" || Array.isArray(party)) return false
+		const status = (party as { signingStatus?: unknown }).signingStatus
+		return status === "to_sign" || status == null
+	})
+}
+
+/**
  * Apply ENP quote overrides onto stored client signing parties (by index).
  * To-sign clears date/place. Pre-signed keeps the override facts when provided,
  * otherwise the party's existing date/place.
@@ -1126,6 +1176,27 @@ export const DocumentReviewRequestSchema = z.object({
 	updatedAt: z.string(),
 })
 
+/**
+ * Per-file metadata collected on Upload a Document (client, ENP-on-behalf, secretary).
+ * DMS correlation fields stay on the client create path only.
+ */
+export const CreateDocumentReviewUploadFileBaseSchema = z.object({
+	fileObjectId: z.string().min(1),
+	displayName: z.string().min(1).max(255).optional(),
+	/** Instrument name for this file. Falls back to the request-level documentType. */
+	documentType: z.string().min(1).max(255).optional(),
+	/** Standard PH notarial category for this file. */
+	phDocumentType: PhNotarialDocumentTypeEnum.optional(),
+	/** Required when this file's category is `other`. */
+	documentTypeOther: z.string().trim().max(PH_DOCUMENT_TYPE_OTHER_MAX_LENGTH).optional(),
+	/** Why the client needs this file notarized. */
+	purposeOfNotarization: z.string().trim().min(1).max(255).optional(),
+	/** Client-selected notarial act or request for this file. */
+	notarizationType: AppointmentNotarizationTypeEnum.optional(),
+	/** Status and parties for this file. Omitted callers keep the request-level answer. */
+	signingDetails: DocumentSigningDetailsInputSchema.optional(),
+})
+
 export const CreateDocumentReviewRequestSchema = z
 	.object({
 		dmsBatchId: z.string().uuid().optional(),
@@ -1173,23 +1244,9 @@ export const CreateDocumentReviewRequestSchema = z
 		/** Files already uploaded as `appointment_attachment` in `qlegal-documents` */
 		documents: z
 			.array(
-				z.object({
-					fileObjectId: z.string().min(1),
+				CreateDocumentReviewUploadFileBaseSchema.extend({
 					dmsReference: DmsDocumentReferenceSchema.optional(),
 					dmsMetadata: DmsDocumentMetadataSchema.optional(),
-					displayName: z.string().min(1).max(255).optional(),
-					/** Instrument name for this file. Falls back to the request-level documentType. */
-					documentType: z.string().min(1).max(255).optional(),
-					/** Standard PH notarial category for this file. */
-					phDocumentType: PhNotarialDocumentTypeEnum.optional(),
-					/** Required when this file's category is `other`. */
-					documentTypeOther: z.string().trim().max(PH_DOCUMENT_TYPE_OTHER_MAX_LENGTH).optional(),
-					/** Why the client needs this file notarized. */
-					purposeOfNotarization: z.string().trim().min(1).max(255).optional(),
-					/** Client-selected notarial act or request for this file. */
-					notarizationType: AppointmentNotarizationTypeEnum.optional(),
-					/** Status and parties for this file. Omitted callers keep the request-level answer. */
-					signingDetails: DocumentSigningDetailsInputSchema.optional(),
 				})
 			)
 			.max(100)
@@ -1512,18 +1569,16 @@ export const CreateEnpInitiatedDocumentReviewSchema = SendDocumentReviewQuoteBas
 		clientAppearanceMode: SignerAppearanceModeEnum.optional(),
 		/** Files uploaded via `/v1/files/for-client` (owned by the client). */
 		documents: z
-			.array(
-				z.object({
-					fileObjectId: z.string().min(1),
-					displayName: z.string().min(1).max(255).optional(),
-				})
-			)
+			.array(CreateDocumentReviewUploadFileBaseSchema)
 			.min(1, "Attach at least one document for notarization.")
 			.max(10),
 		uploadLimitMb: DocumentUploadLimitMbSchema.optional(),
 		lineItems: z.array(BookingQuoteLineItemSchema).min(1).max(10),
 	})
 	.superRefine((val, ctx) => {
+		val.documents.forEach((doc, index) => {
+			refinePhDocumentTypeSelection(doc, ctx, ["documents", index])
+		})
 		refineQuotePaymentChannel(val, ctx)
 		refineExternalPaidFeeForQuote(val, ctx)
 		refineBillingArrangementPlatformFee(val, ctx)

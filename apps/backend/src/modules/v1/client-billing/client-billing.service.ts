@@ -58,6 +58,7 @@ import {
 } from "./lib/billing-period"
 import { enpCanUseBillingAccount } from "./lib/firm-billing-access"
 import { firmBillingSubOrgIds, requireFirmBillingScope } from "./lib/firm-billing-scope"
+import { resolveEnpBillingActor } from "./lib/resolve-enp-billing-actor"
 import { retainerChargeToInsert } from "./lib/retainer-agreement"
 import { retainerPoolCoversAmount, retainerPoolRemainingPhp } from "./lib/retainer-pool"
 import { arrangementTotalPhp, PLATFORM_DUE_PHP } from "./lib/statement-math"
@@ -149,12 +150,7 @@ export class ClientBillingService {
 		ctx: QlegalSessionContext | null,
 		enpUserId?: string
 	): Promise<string> {
-		const userId = requireUserId(ctx)
-		const target = enpUserId?.trim() || userId
-		if (!(await this.canActForEnp(userId, target))) {
-			throw new ORPCError("FORBIDDEN", { message: "You can't manage billing for this notary" })
-		}
-		return target
+		return resolveEnpBillingActor(ctx, enpUserId)
 	}
 
 	private static readonly FIRM_ENP_MANAGE_MESSAGE =
@@ -1076,7 +1072,8 @@ export class ClientBillingService {
 				activeRetainer: toRetainerView(retainer, usageByRetainer.get(retainer.id) ?? 0),
 			})
 		}
-		return { items }
+		// Firm-managed ENPs use admin-owned retainers; only solo ENPs grant inline.
+		return { items, canInlineGrant: firmId == null }
 	}
 
 	private async eligibilityFor(

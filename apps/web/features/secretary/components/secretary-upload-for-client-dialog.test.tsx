@@ -8,6 +8,10 @@ vi.mock("@/features/document-review/components/documents-upload-step", () => ({
 	DocumentsUploadStep: () => <div>Documents</div>,
 }))
 
+vi.mock("@/features/document-review/components/on-behalf-upload-document-details-step", () => ({
+	OnBehalfUploadDocumentDetailsStep: () => <div>Document details form</div>,
+}))
+
 vi.mock("@/features/secretary/api/secretary.hooks", () => ({
 	useCreateSecretaryDocumentReviewMutation: () => ({ mutate: vi.fn(), isPending: false }),
 	useSecretaryAssignedEnpsQuery: () => ({ data: [], isPending: false }),
@@ -23,5 +27,6 @@ describe("SecretaryUploadForClientDialog", () => {
 		expect(screen.getByText("All signers join one shared session.")).toBeVisible()
 		expect(screen.queryByLabelText("Signer admission (REN)")).not.toBeInTheDocument()
 		expect(screen.queryByText(/queued one-at-a-time/i)).not.toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Next: Document details" })).toBeDisabled()
 	})
 })
