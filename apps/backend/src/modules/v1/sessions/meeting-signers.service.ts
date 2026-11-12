@@ -555,7 +555,13 @@ export class MeetingSignersService {
 		const isPreSigned = qs?.id
 			? await this.notarizedArchive.isPreSignedQuicksignProject(qs.id)
 			: await isPreSignedMeetingDocument(apt.id, documentId)
-		if (!isPreSigned && !qs?.doconchainProjectUuid) {
+		// Live DocOnChain needs a project UUID. qsign initiate only stamps signingProvider —
+		// no DocOnChain row — so UUID absence must not block assign for that path.
+		if (
+			!isPreSigned &&
+			!qs?.doconchainProjectUuid?.trim() &&
+			!isQsignSigningProject(qs)
+		) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Initiate the signing process for this document before assigning signers",
 			})
@@ -565,6 +571,7 @@ export class MeetingSignersService {
 		}
 		const quicksignProject = qs
 		const hadPlotted = Boolean(quicksignProject.plotCompletedAt)
+		const isQsignProject = isQsignSigningProject(quicksignProject)
 
 		const participants = await this.listMeetingSignerParticipants(ctx, meetingId)
 		const participantIds = new Set(participants.filter(p => !p.pendingJoin).map(p => p.userId))
@@ -680,7 +687,7 @@ export class MeetingSignersService {
 			? await this.loadToSignUserIds(apt.id, documentId, apt.clientUserId, userMeta)
 			: new Set<string>()
 
-		if (!isPreSigned) {
+		if (!isPreSigned && !isQsignProject) {
 			const projectUuid = quicksignProject.doconchainProjectUuid?.trim()
 			if (!projectUuid) {
 				throw new ORPCError("BAD_REQUEST", {
@@ -893,6 +900,18 @@ export class MeetingSignersService {
 					updatedAt: now,
 				})
 				.where(eq(quicksignProjects.id, quicksignProject.id))
+		} else if (!isPreSigned && isQsignProject) {
+			// qsign ceremony has no DocOnChain draft to rebuild. Clear plot markers on
+			// re-assign so fields can be placed again; keep pending_signatures from initiate.
+			if (hadPlotted) {
+				await db
+					.update(quicksignProjects)
+					.set({
+						plotCompletedAt: null,
+						updatedAt: now,
+					})
+					.where(eq(quicksignProjects.id, quicksignProject.id))
+			}
 		} else if (!isPreSigned) {
 			await db
 				.update(quicksignProjects)
@@ -3967,6 +3986,7 @@ export class MeetingSignersService {
 		plotCompletedAt: quicksignProjects.plotCompletedAt,
 		status: quicksignProjects.status,
 		signingMode: quicksignProjects.signingMode,
+		signingProvider: quicksignProjects.signingProvider,
 		notarizedPdfEmailedAt: quicksignProjects.notarizedPdfEmailedAt,
 		notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
 		documentPassword: quicksignProjects.documentPassword,
@@ -4761,4 +4781,11 @@ function isSigningProviderName(
 	value: string | null | undefined
 ): value is (typeof SIGNING_PROVIDER_NAMES)[number] {
 	return SIGNING_PROVIDER_NAMES.some(name => name === value)
+}
+
+/** In-app qsign rows are initiated without a DocOnChain project UUID. */
+function isQsignSigningProject(
+	qs: { signingProvider?: string | null } | null | undefined
+): boolean {
+	return qs?.signingProvider === "qsign"
 }
