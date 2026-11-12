@@ -1,6 +1,26 @@
 "use client"
 
-export function JuratUnsignedReminder({ title, children }: { title: string; children: string }) {
+export const CLIENT_JURAT_UNSIGNED_TITLE = "Jurat Documents Must Be Unsigned"
+
+export const CLIENT_JURAT_UNSIGNED_BODY_PARAGRAPHS = [
+	"A jurat requires you to sign the document in the presence of the Notary Public whether In Person (IEN) or Remote (REN) during the notarization session.",
+	"Previously signed documents apply to acknowledgement and affirmation or oath.",
+] as const
+
+export function JuratUnsignedReminder({
+	title,
+	children,
+}: {
+	title: string
+	children?: string | readonly string[]
+}) {
+	const paragraphs =
+		children === undefined
+			? CLIENT_JURAT_UNSIGNED_BODY_PARAGRAPHS
+			: typeof children === "string"
+				? [children]
+				: children
+
 	return (
 		<div
 			role="alert"
@@ -14,13 +34,14 @@ export function JuratUnsignedReminder({ title, children }: { title: string; chil
 			</span>
 			<div className="min-w-0 space-y-1">
 				<p className="text-base leading-snug font-semibold">{title}</p>
-				<p className="text-sm leading-relaxed">{children}</p>
+				<div className="space-y-2">
+					{paragraphs.map(text => (
+						<p key={text} className="text-sm leading-relaxed">
+							{text}
+						</p>
+					))}
+				</div>
 			</div>
 		</div>
 	)
 }
-
-export const CLIENT_JURAT_UNSIGNED_TITLE = "Jurat must be unsigned"
-
-export const CLIENT_JURAT_UNSIGNED_BODY =
-	"A jurat is always signed in front of the notary. Upload this document without a signature — you will sign it during the session. Pre-signed is not available for jurat."

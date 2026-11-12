@@ -146,8 +146,13 @@ export function SendBookingQuoteDialog({
 		saved: profileQ.data?.externalPaymentDetails,
 		altpaynetEnabled,
 	})
-	const availableCompaniesQ = useAvailableBillingCompaniesQuery(open)
+	const quoteEnpId = appointment?.enpId?.trim() || null
+	const availableCompaniesQ = useAvailableBillingCompaniesQuery(
+		open && Boolean(quoteEnpId),
+		quoteEnpId
+	)
 	const availableCompanies = availableCompaniesQ.data?.items ?? []
+	const canInlineGrant = availableCompaniesQ.data?.canInlineGrant === true
 	const isArrangementChannel =
 		paymentChannel.channel === "billing_arrangement" || paymentChannel.channel === "waived"
 	const [fileBusy, setFileBusy] = React.useState<{
@@ -837,7 +842,7 @@ export function SendBookingQuoteDialog({
 									showOutright={showOutrightPayments}
 									showWaiver={!isConsultationQuote && totalPhp === 0}
 									allowBilling={!isConsultationQuote}
-									allowInlineGrant={!profileQ.data?.firmBranding}
+									allowInlineGrant={canInlineGrant}
 									altpaynetEnabled={altpaynetEnabled}
 									allowCash={allowCashQuote}
 									availableCompanies={availableCompanies}

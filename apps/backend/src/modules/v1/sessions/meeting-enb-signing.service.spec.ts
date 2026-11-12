@@ -68,6 +68,7 @@ describe("MeetingEnbSigningService mixed live + pre-signed ENB", () => {
 		expect(method).toMatch(/if \(apt\.enbSigningStatus === "not_started"\) \{/)
 		expect(method).toMatch(/autoOpenAndCompleteLiveDoconchainEnbIfReady/)
 		expect(method).not.toMatch(/Progressive ENB skipped for live DocOnChain doc/)
+		expect(source).toMatch(/progressiveEnbInflight/)
 
 		const helper = source.slice(helperStart, autoRecordStart)
 		expect(helper).toMatch(/includeNotary:\s*true/)
