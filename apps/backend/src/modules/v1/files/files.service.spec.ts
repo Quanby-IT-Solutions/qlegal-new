@@ -7,6 +7,7 @@ import { Readable } from "node:stream"
 import type { Express } from "express"
 
 import { db } from "@/common/database/database.client"
+import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 import { assertSameFirmOrIndependent } from "@/modules/v1/sub-orgs/lib/firm-scope"
 
 import { DOCUMENT_STORAGE_PLATFORM } from "./document-storage-key"
@@ -514,6 +515,63 @@ describe("FilesService", () => {
 				file,
 			})
 			expect(mockAssert).toHaveBeenCalledWith("client", "firm-enp", undefined)
+		})
+	})
+
+	describe("uploadAppointmentAttachmentForNotaryOnBehalf firm pairing", () => {
+		const mockAssert = assertSameFirmOrIndependent as jest.MockedFunction<
+			typeof assertSameFirmOrIndependent
+		>
+		const mockSecretaryCanAct = secretaryCanActForEnp as jest.MockedFunction<
+			typeof secretaryCanActForEnp
+		>
+		const file = { originalname: "doc.pdf" } as Express.Multer.File
+
+		beforeEach(() => {
+			mockAssert.mockReset()
+			mockAssert.mockResolvedValue(undefined)
+			mockSecretaryCanAct.mockResolvedValue(true)
+			const limit = jest.fn().mockResolvedValue([{ userId: "firm-client" }])
+			const where = jest.fn().mockReturnValue({ limit })
+			const innerJoin = jest.fn().mockReturnValue({ where })
+			mockDb.select.mockReturnValue({ from: jest.fn().mockReturnValue({ innerJoin }) })
+			jest
+				.spyOn(service, "uploadAppointmentAttachmentForNotary")
+				.mockResolvedValue({ fileObjectId: "file-object-id" } as never)
+		})
+
+		it("pairs with firm context and skips the inner notary pairing check", async () => {
+			await service.uploadAppointmentAttachmentForNotaryOnBehalf({
+				secretaryUserId: "secretary-1",
+				clientUserId: "firm-client",
+				notaryUserId: "firm-enp",
+				file,
+			})
+			expect(mockAssert).toHaveBeenCalledWith("firm-client", "firm-enp", {
+				clientActiveContext: "firm",
+			})
+			expect(service.uploadAppointmentAttachmentForNotary).toHaveBeenCalledWith({
+				notaryUserId: "firm-enp",
+				userId: "firm-client",
+				file,
+				skipFirmPairing: true,
+			})
+		})
+
+		it("surfaces the firm pairing error without uploading", async () => {
+			const { ORPCError } = await import("@orpc/server")
+			mockAssert.mockRejectedValueOnce(
+				new ORPCError("FORBIDDEN", { message: "limited to the firm's notaries" })
+			)
+			await expect(
+				service.uploadAppointmentAttachmentForNotaryOnBehalf({
+					secretaryUserId: "secretary-1",
+					clientUserId: "outsider",
+					notaryUserId: "firm-enp",
+					file,
+				})
+			).rejects.toBeDefined()
+			expect(service.uploadAppointmentAttachmentForNotary).not.toHaveBeenCalled()
 		})
 	})
 

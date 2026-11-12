@@ -1597,7 +1597,10 @@ export class DocumentReviewRequestsService {
 			throw new ORPCError("NOT_FOUND", { message: "ENP not found or not certified" })
 		}
 
-		await assertSameFirmOrIndependent(clientUserId, enpId)
+		// Firm secretary flow: use firm membership, not the client's live personal/firm toggle.
+		await assertSameFirmOrIndependent(clientUserId, enpId, {
+			clientActiveContext: "firm",
+		})
 
 		const documentTypeIds = input.documentTypeIds ?? []
 		const selectedDocTypes = documentTypeIds.length
