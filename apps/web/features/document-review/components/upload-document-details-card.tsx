@@ -8,7 +8,6 @@ import { Button } from "@/core/components/ui/button"
 import {
 	Card,
 	CardContent,
-	CardDescription,
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
@@ -624,9 +623,6 @@ export function UploadDocumentDetailsCard({
 				<CardTitle className="truncate" title={documentName}>
 					{documentName}
 				</CardTitle>
-				<CardDescription>
-					These answers apply to this document only. Each document has its own signers.
-				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-5">
 				<NotarizationDocumentInfoFields
