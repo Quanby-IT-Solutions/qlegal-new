@@ -46,6 +46,10 @@ import { notificationReadStateContract } from "./notification-read-state/notific
 import { onboardingPartnersContract } from "./onboarding-partners/onboarding-partners.contract.js"
 import { onboardingContract } from "./onboarding/onboarding.contract.js"
 import { partnerOrderContract } from "./partner-orders/partner-orders.contract.js"
+import {
+	partnerLinkConsentContract,
+	partnerLinkingContract,
+} from "./partner/partner-linking.contract.js"
 import { partnerConnectContract, partnerContract } from "./partner/partner.contract.js"
 import { paymentsContract } from "./payments/payments.contract.js"
 import { platformModulesContract } from "./platform-modules/platform-modules.contract.js"
@@ -124,6 +128,8 @@ export type V1Contract = {
 	notificationReadState: typeof notificationReadStateContract
 	integration: typeof integrationContract
 	externalApi: typeof externalApiContract
+	partnerLinking: typeof partnerLinkingContract
+	partnerLinkConsent: typeof partnerLinkConsentContract
 	partner: typeof partnerContract
 	partnerConnect: typeof partnerConnectContract
 	legalTemplates: typeof legalTemplatesContract
@@ -193,6 +199,8 @@ export const v1Contract: V1Contract = oc.prefix("/v1").router(
 		notificationReadState: notificationReadStateContract,
 		integration: integrationContract,
 		externalApi: externalApiContract,
+		partnerLinking: partnerLinkingContract,
+		partnerLinkConsent: partnerLinkConsentContract,
 		partner: partnerContract,
 		partnerConnect: partnerConnectContract,
 		legalTemplates: legalTemplatesContract,
