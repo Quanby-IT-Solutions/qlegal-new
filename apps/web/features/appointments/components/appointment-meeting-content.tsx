@@ -2968,8 +2968,8 @@ export function AppointmentMeetingContent({
 
 			{hasPreSignedMeetingDocuments ? (
 				<Dialog open={enbHandoffOpen} onOpenChange={setEnbHandoffOpen}>
-					<DialogContent className="max-w-sm">
-						<DialogHeader>
+					<DialogContent className="sm:max-w-xl">
+						<DialogHeader className="pr-8">
 							<DialogTitle>Principal acknowledgement signing</DialogTitle>
 							<DialogDescription>
 								Share this with principals for pre-signed documents — no need to open email.
