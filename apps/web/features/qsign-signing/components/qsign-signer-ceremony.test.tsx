@@ -8,6 +8,16 @@ import { QsignSignerCeremony } from "./qsign-signer-ceremony"
 const completeSigning = vi.fn()
 const signSigningField = vi.fn()
 
+vi.mock("@repo/signing-ui", async importOriginal => {
+	const actual = await importOriginal<typeof import("@repo/signing-ui")>()
+	return {
+		...actual,
+		PdfViewerWithOverlay: ({ fileUrl }: { fileUrl: string }) => (
+			<div data-testid="qsign-pdf-viewer">{fileUrl}</div>
+		),
+	}
+})
+
 vi.mock("@/services/orpc/client", () => ({
 	orpcClient: {
 		qsignSigning: {
