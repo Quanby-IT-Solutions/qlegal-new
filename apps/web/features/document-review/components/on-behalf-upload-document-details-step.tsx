@@ -1,7 +1,11 @@
 "use client"
 
 import * as React from "react"
-import { notarialActRequiresUnsigned, type DocumentNotarizationMode } from "@repo/contracts"
+import {
+	notarialActRequiresUnsigned,
+	type DocumentNotarizationMode,
+	type PhNotarialDocumentType,
+} from "@repo/contracts"
 
 import {
 	AlertDialog,
@@ -62,7 +66,7 @@ export type OnBehalfUploadDocumentPayload = {
 	fileObjectId: string
 	displayName?: string
 	documentType?: string
-	phDocumentType?: string
+	phDocumentType?: PhNotarialDocumentType
 	documentTypeOther?: string
 	purposeOfNotarization: string
 	notarizationType: NonNullable<NotarizationDocumentDetails["notarizationType"]>
