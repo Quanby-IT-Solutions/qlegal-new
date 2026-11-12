@@ -74,6 +74,26 @@ function renderEnp(otherSignersPending: boolean) {
 	)
 }
 
+async function applyTypedSignature(user: ReturnType<typeof userEvent.setup>, name = "Elena Reyes") {
+	expect(await screen.findByRole("button", { name: "Sign ENP signature" })).toBeEnabled()
+	await user.click(screen.getByRole("button", { name: "Sign ENP signature" }))
+	expect(await screen.findByRole("button", { name: "Provide signature" })).toBeDisabled()
+	await user.click(screen.getByRole("tab", { name: "Type" }))
+	await user.type(screen.getByLabelText("Type your signature"), name)
+	expect(await screen.findByRole("button", { name: "Apply signature" })).toBeEnabled()
+	await user.click(screen.getByRole("button", { name: "Apply signature" }))
+	await waitFor(() =>
+		expect(signSigningField).toHaveBeenCalledWith(
+			expect.objectContaining({
+				fieldId: "field-enp",
+				signatureType: "typed",
+				signatureValue: name,
+			})
+		)
+	)
+	await waitFor(() => expect(screen.getByText("Signed")).toBeInTheDocument())
+}
+
 describe("QsignSignerCeremony", () => {
 	beforeEach(() => {
 		completeSigning.mockReset()
@@ -94,19 +114,7 @@ describe("QsignSignerCeremony", () => {
 		expect(screen.getByText("Notario.PH by Qlegal", { exact: false })).toBeInTheDocument()
 		expect(screen.getByText("Quanby Solutions, Inc.", { exact: false })).toBeInTheDocument()
 
-		expect(await screen.findByRole("button", { name: "Sign ENP signature" })).toBeEnabled()
-		await user.click(screen.getByRole("tab", { name: "Type" }))
-		await user.type(screen.getByLabelText("Type your signature"), "Elena Reyes")
-		await user.click(screen.getByRole("button", { name: "Sign ENP signature" }))
-		await waitFor(() =>
-			expect(signSigningField).toHaveBeenCalledWith(
-				expect.objectContaining({
-					fieldId: "field-enp",
-					signatureType: "typed",
-					signatureValue: "Elena Reyes",
-				})
-			)
-		)
+		await applyTypedSignature(user)
 		expect(screen.queryByRole("button", { name: "Sign Principal signature" })).toBeNull()
 
 		await user.click(screen.getByRole("checkbox", { name: QSIGN_ASSENT_WORDING }))
@@ -151,6 +159,7 @@ describe("QsignSignerCeremony", () => {
 			.mockResolvedValueOnce({ ok: true })
 		renderEnp(false)
 
+		await applyTypedSignature(user)
 		await screen.findByLabelText("Certificate file (.p12)")
 		const file = new File(["synthetic-p12"], "enp.p12", { type: "application/x-pkcs12" })
 		await user.upload(screen.getByLabelText("Certificate file (.p12)"), file)
