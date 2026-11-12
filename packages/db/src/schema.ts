@@ -2099,7 +2099,21 @@ export const integrationUserLinks = createTable(
 		tokenHash: t.text("token_hash").notNull().unique(),
 		tokenPrefix: t.text("token_prefix").notNull(),
 		/** How the link was created: consent screen or partner-attributed registration. */
-		source: t.text("source").$type<"connect" | "registration">().notNull().default("connect"),
+		source: t
+			.text("source")
+			.$type<"connect" | "registration" | "link_code">()
+			.notNull()
+			.default("connect"),
+		accessMode: t
+			.text("access_mode")
+			.$type<"notarization" | "connection_only">()
+			.notNull()
+			.default("notarization"),
+		externalOrganizationId: t.text("external_organization_id"),
+		externalUserId: t.text("external_user_id"),
+		externalUserName: t.text("external_user_name"),
+		externalUserEmail: t.text("external_user_email"),
+		linkedByExternalActorId: t.text("linked_by_external_actor_id"),
 		/** Last identity status pushed to the partner (`user.identity-updated`). */
 		lastNotifiedIdentityStatus: t.text("last_notified_identity_status"),
 		/** Server-side Better Auth session attached to delegated requests; never exposed to the partner. */
@@ -2110,10 +2124,79 @@ export const integrationUserLinks = createTable(
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
 	t => [
-		uniqueIndex("integration_user_links_key_user_uidx").on(t.apiKeyId, t.userId),
+		uniqueIndex("integration_user_links_legacy_key_user_uidx")
+			.on(t.apiKeyId, t.userId)
+			.where(sql`${t.source} <> 'link_code'`),
+		uniqueIndex("integration_user_links_dms_user_uidx")
+			.on(t.apiKeyId, t.externalOrganizationId, t.externalUserId)
+			.where(sql`${t.source} = 'link_code' and ${t.revokedAt} is null`),
+		uniqueIndex("integration_user_links_dms_nph_uidx")
+			.on(t.apiKeyId, t.externalOrganizationId, t.userId)
+			.where(sql`${t.source} = 'link_code' and ${t.revokedAt} is null`),
 		index("integration_user_links_user_idx").on(t.userId),
 	]
 )
+
+/** Existing-account consent requests. Null target IDs are deliberately indistinguishable to partners. */
+export const integrationLinkRequests = createTable(
+	"integration_link_requests",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		apiKeyId: t
+			.text("api_key_id")
+			.notNull()
+			.references(() => integrationApiKeys.id, { onDelete: "cascade" }),
+		externalOrganizationId: t.text("external_organization_id").notNull(),
+		externalUserId: t.text("external_user_id").notNull(),
+		externalUserName: t.text("external_user_name").notNull(),
+		externalUserEmail: t.text("external_user_email").notNull(),
+		externalActorId: t.text("external_actor_id").notNull(),
+		targetUserId: t.text("target_user_id").references(() => users.id, { onDelete: "set null" }),
+		idempotencyKey: t.text("idempotency_key").notNull(),
+		inputHash: t.text("input_hash").notNull(),
+		status: t
+			.text("status")
+			.$type<"pending" | "approved" | "confirmed" | "rejected" | "locked">()
+			.notNull()
+			.default("pending"),
+		codeHash: t.text("code_hash"),
+		codeExpiresAt: t.timestamp("code_expires_at"),
+		attempts: t.integer("attempts").notNull().default(0),
+		approvedAt: t.timestamp("approved_at"),
+		confirmedAt: t.timestamp("confirmed_at"),
+		connectionId: t
+			.text("connection_id")
+			.references(() => integrationUserLinks.id, { onDelete: "set null" }),
+		confirmationKey: t.text("confirmation_key"),
+		confirmationCodeHash: t.text("confirmation_code_hash"),
+		responseEncrypted: t.text("response_encrypted"),
+		responseExpiresAt: t.timestamp("response_expires_at"),
+		expiresAt: t.timestamp("expires_at").notNull(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("integration_link_requests_idempotency_uidx").on(t.apiKeyId, t.idempotencyKey),
+		index("integration_link_requests_target_idx").on(t.targetUserId),
+		index("integration_link_requests_expiry_idx").on(t.expiresAt),
+	]
+)
+
+/** Sanitized append-only lifecycle evidence; no codes, credentials, or raw request bodies. */
+export const integrationLinkEvents = createTable("integration_link_events", t => ({
+	id: t
+		.text("id")
+		.primaryKey()
+		.default(sql`gen_random_uuid()::text`),
+	apiKeyId: t.text("api_key_id").notNull(),
+	requestId: t.text("request_id"),
+	connectionId: t.text("connection_id"),
+	actorId: t.text("actor_id").notNull(),
+	event: t.text("event").notNull(),
+	createdAt: t.timestamp("created_at").notNull().defaultNow(),
+}))
 
 /** Single-use authorization codes issued by `/connect` and exchanged for a user token. */
 export const integrationAuthorizationCodes = createTable(
@@ -6990,6 +7073,8 @@ export const relations = defineRelations(
 		integrationApiKeys,
 		integrationUserLinks,
 		integrationAuthorizationCodes,
+		integrationLinkRequests,
+		integrationLinkEvents,
 		integrationWebhookDeliveries,
 		partnerDocumentHandoffs,
 		dmsUserProvisioning,
@@ -8409,6 +8494,8 @@ export const schema: Record<string, unknown> = Object.assign(
 		integrationApiKeys,
 		integrationUserLinks,
 		integrationAuthorizationCodes,
+		integrationLinkRequests,
+		integrationLinkEvents,
 		integrationWebhookDeliveries,
 		partnerDocumentHandoffs,
 		dmsUserProvisioning,

@@ -6,6 +6,8 @@ import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, or } f
 import {
 	additionalPartyInvitesFromSigningDetails,
 	applyQuotePartySigningStatuses,
+	isStaleAllUnsignedUnderPreSignedMode,
+	reconcileSigningDetailsForMode,
 	applyReplacementSignerStatuses,
 	CONSULTATION_DEFAULT_DURATION_MINUTES,
 	consultationFeePhpForDuration,
@@ -3238,11 +3240,18 @@ export class DocumentReviewRequestsService {
 				}
 				assertPartySigningStatuses(parsed.data)
 				nextClientSigningDetails = parsed.data
-			} else if (existingDetails && existingDetails.mode !== lineSigningMode) {
-				nextClientSigningDetails = {
-					...existingDetails,
-					mode: lineSigningMode === "pre_signed" ? "pre_signed" : "live",
-				}
+			} else if (
+				existingDetails &&
+				(existingDetails.mode !== lineSigningMode ||
+					(lineSigningMode === "pre_signed" &&
+						isStaleAllUnsignedUnderPreSignedMode(existingDetails)))
+			) {
+				// Mode-only flip (or stale all-Unsigned under pre_signed): align party statuses
+				// so pre_signed parties become DocOnChain Viewers, not Signers.
+				nextClientSigningDetails = reconcileSigningDetailsForMode(
+					existingDetails,
+					lineSigningMode === "pre_signed" ? "pre_signed" : "live"
+				)
 			}
 			await db
 				.update(documentReviewRequestFiles)
@@ -3252,6 +3261,7 @@ export class DocumentReviewRequestsService {
 					feeRemarks,
 					enpDocumentTypeId: enpDocTypeId ?? null,
 					signingMode: lineSigningMode,
+					clientSigningMode: lineSigningMode,
 					expectedSessionSignerCount: lineSignerCount,
 					sessionSignerRoles: lineSignerRoles,
 					sessionSignerSlots: lineSignerSlots,
