@@ -10,10 +10,16 @@ import { Spinner } from "@/core/components/ui/spinner"
 import { cn } from "@/core/lib/utils"
 import {
 	useListMeetingDocumentSignersQuery,
+	useMeetingClientKycIdQuery,
+	useMeetingEnpKycIdQuery,
 	useMeetingSigningUpdatedSync,
 } from "@/features/appointments/api/meeting.hooks"
 import { DocumentPasswordCopy } from "@/features/appointments/components/document-password-copy"
-import { DocumentPreviewWithKycDialog } from "@/features/appointments/components/meeting/document-preview-with-kyc-dialog"
+import {
+	DocumentPreviewWithKycDialog,
+	meetingKycImageContentUrl,
+	type DocumentPreviewKycPanel,
+} from "@/features/appointments/components/meeting/document-preview-with-kyc-dialog"
 import {
 	downloadNotarizedPdfFromApiUrl,
 	fetchNotarizedPdfBlob,
@@ -21,6 +27,7 @@ import {
 	notifyNotarizedPdfOpenFailure,
 } from "@/features/appointments/lib/open-notarized-pdf"
 import { useNotarizedPdfViewCooldown } from "@/features/appointments/lib/use-notarized-pdf-view-cooldown"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { env } from "@/env"
 
 interface QuicksignNotarizedPdfActionsProps {
@@ -93,12 +100,83 @@ export function QuicksignNotarizedPdfActions({
 	})
 	useMeetingSigningUpdatedSync(appointmentId, documentFileId)
 
+	const profileQ = useAuthProfileMeQuery()
+	const viewerRole = profileQ.data?.role ?? null
+
 	const [downloading, setDownloading] = React.useState(false)
 	const [previewOpen, setPreviewOpen] = React.useState(false)
 	const notarizedView = useNotarizedPdfViewCooldown()
 	const signers = meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined
 	const documentPassword = signers?.documentPassword?.trim() || documentPasswordProp?.trim() || null
 	const sealedPdfStored = signers?.notarizedStoredInDb === true
+
+	/** ENP/secretary review the client's ID; everyone else with a known role sees the notary ID. */
+	const showClientKycInPreview =
+		previewOpen && (viewerRole === "enp" || viewerRole === "secretary")
+	const showEnpKycInPreview = previewOpen && viewerRole != null && !showClientKycInPreview
+
+	const enpKycQ = useMeetingEnpKycIdQuery(appointmentId, {
+		enabled: showEnpKycInPreview,
+	})
+	const clientKycQ = useMeetingClientKycIdQuery(appointmentId, {
+		enabled: showClientKycInPreview,
+	})
+
+	const previewKyc: DocumentPreviewKycPanel | null = showClientKycInPreview
+		? {
+				name: clientKycQ.data?.clientName?.trim() || "Client",
+				governmentIdType: clientKycQ.data?.governmentIdType?.trim() || null,
+				front: clientKycQ.data?.front
+					? {
+							url: meetingKycImageContentUrl(apiBase, appointmentId, "client", "front"),
+							contentType: clientKycQ.data.front.contentType,
+						}
+					: null,
+				back: clientKycQ.data?.back
+					? {
+							url: meetingKycImageContentUrl(apiBase, appointmentId, "client", "back"),
+							contentType: clientKycQ.data.back.contentType,
+						}
+					: null,
+				loading: clientKycQ.isLoading,
+				error: clientKycQ.isError,
+				emptyMessage: "No KYC ID image is on file for this client yet.",
+				errorMessage: "Could not load the client’s KYC ID for this meeting.",
+			}
+		: showEnpKycInPreview
+			? {
+					name: enpKycQ.data?.enpName?.trim() || "Notary",
+					governmentIdType: enpKycQ.data?.governmentIdType?.trim() || null,
+					front: enpKycQ.data?.front
+						? {
+								url: meetingKycImageContentUrl(apiBase, appointmentId, "enp", "front"),
+								contentType: enpKycQ.data.front.contentType,
+							}
+						: null,
+					back: enpKycQ.data?.back
+						? {
+								url: meetingKycImageContentUrl(apiBase, appointmentId, "enp", "back"),
+								contentType: enpKycQ.data.back.contentType,
+							}
+						: null,
+					loading: enpKycQ.isLoading,
+					error: enpKycQ.isError,
+					emptyMessage: "No KYC ID image is on file for this notary yet.",
+					errorMessage: "Could not load the notary’s KYC ID for this meeting.",
+				}
+			: null
+
+	const previewDescription = isPreSigned
+		? showClientKycInPreview
+			? "Review the notarized document alongside the client’s government ID."
+			: showEnpKycInPreview
+				? "Review the notarized document alongside the notary’s government ID."
+				: "Review the notarized document."
+		: showClientKycInPreview
+			? "Review the sealed notarized PDF alongside the client’s government ID."
+			: showEnpKycInPreview
+				? "Review the sealed notarized PDF alongside the notary’s government ID."
+				: "Review the sealed notarized PDF with the electronic notarial certificate."
 
 	const actionsBusy = notarizedView.pending || downloading
 
@@ -204,12 +282,8 @@ export function QuicksignNotarizedPdfActions({
 				downloadFilename={notarizedDownloadName}
 				documentPassword={documentPassword}
 				displayName={docName}
-				description={
-					isPreSigned
-						? "Review the notarized document."
-						: "Review the sealed notarized PDF with the electronic notarial certificate."
-				}
-				kyc={null}
+				description={previewDescription}
+				kyc={previewKyc}
 				viewerHash="#view=FitH"
 			/>
 		</div>

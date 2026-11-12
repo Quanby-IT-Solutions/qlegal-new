@@ -626,8 +626,9 @@ function DocumentInstrumentCard({
 	const [deleteDialogOpen, setDeleteDialogOpen] = React.useState(false)
 	const [originalPreviewOpen, setOriginalPreviewOpen] = React.useState(false)
 	const [notarizedPreviewOpen, setNotarizedPreviewOpen] = React.useState(false)
-	const useInAppOriginalPreview = sessionMode === "remote" || sessionMode === "hybrid"
-	/** REN/hybrid: sealed PDF opens in-app (client sees ENP ID; ENP sees client ID). */
+	/** IEN/REN/hybrid: sealed + original PDFs open in-app with the counterpart KYC ID panel. */
+	const useInAppOriginalPreview =
+		sessionMode === "remote" || sessionMode === "hybrid" || sessionMode === "in_person"
 	const useInAppNotarizedPreview = useInAppOriginalPreview
 	const documentPreviewOpen = originalPreviewOpen || notarizedPreviewOpen
 	const showEnpKycInPreview = useInAppOriginalPreview && !isEnp

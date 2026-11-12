@@ -225,7 +225,7 @@ const REN_OPTION = {
 const IEN_OPTION = {
 	value: "in_person",
 	label: "In person (IEN)",
-	helper: "Sign in front of the notary at their office.",
+	helper: "Sign the document in the presence of Notary Public in person."
 } as const
 const SINGLE_MODE_OPTIONS = [REN_OPTION, IEN_OPTION] as const
 const MULTI_MODE_OPTIONS = [

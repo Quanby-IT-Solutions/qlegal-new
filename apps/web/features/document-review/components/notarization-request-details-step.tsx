@@ -186,10 +186,7 @@ export function NotarizationDocumentInfoFields({
 							.join(" ") || undefined
 					}
 				/>
-				<p id={`${idPrefix}purpose-helper`} className="text-muted-foreground text-xs">
-					A short reason is enough. For example, bidding, a bank requirement, inspection of ENB, or
-					verification of a notarized document.
-				</p>
+				
 				{purposeError ? (
 					<p
 						id={`${idPrefix}purpose-error`}
