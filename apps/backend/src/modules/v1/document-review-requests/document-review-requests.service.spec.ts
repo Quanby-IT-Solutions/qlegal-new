@@ -170,6 +170,9 @@ describe("DocumentReviewRequestsService source contract", () => {
 		expect(sendQuote).toContain("applyQuotePartySigningStatuses")
 		expect(sendQuote).toContain("partySigningStatuses")
 		expect(sendQuote).toContain("clientSigningDetails: nextClientSigningDetails")
+		expect(sendQuote).toContain("reconcileSigningDetailsForMode")
+		expect(sendQuote).toContain("isStaleAllUnsignedUnderPreSignedMode")
+		expect(sendQuote).toContain("clientSigningMode: lineSigningMode")
 	})
 
 	it("rejects queued_1to1 on create and send-quote", () => {

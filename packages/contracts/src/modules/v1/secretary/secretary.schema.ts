@@ -205,6 +205,30 @@ export const CreateSecretaryDocumentReviewInputSchema = z
 				message: "Attach at least one document for notarization.",
 			})
 		}
+		if (purpose !== "notarization") return
+		value.documents.forEach((doc, index) => {
+			if (!doc.purposeOfNotarization?.trim()) {
+				ctx.addIssue({
+					code: z.ZodIssueCode.custom,
+					path: ["documents", index, "purposeOfNotarization"],
+					message: "Enter the purpose of notarization for each document.",
+				})
+			}
+			if (!doc.notarizationType) {
+				ctx.addIssue({
+					code: z.ZodIssueCode.custom,
+					path: ["documents", index, "notarizationType"],
+					message: "Choose a notarial act or request for each document.",
+				})
+			}
+			if (!doc.signingDetails) {
+				ctx.addIssue({
+					code: z.ZodIssueCode.custom,
+					path: ["documents", index, "signingDetails"],
+					message: "Fill in who signs each document before creating the request.",
+				})
+			}
+		})
 	})
 
 export const SecretaryDocumentReviewSchema = z.object({

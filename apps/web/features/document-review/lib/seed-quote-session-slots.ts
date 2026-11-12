@@ -14,3 +14,18 @@ export function withSharedQuoteSchedule(
 ): SessionSignerSlot[] {
 	return slots.map(slot => ({ ...slot, scheduledAt }))
 }
+
+/**
+ * Seat count when seeding a quote line.
+ * Prefer roles derived from `clientSigningDetails` so a stale
+ * `expectedSessionSignerCount` (e.g. hardcoded 2 on ENP draft) cannot drop
+ * extra principals/witnesses.
+ */
+export function quoteSeedSignerCount(args: {
+	hasClientSigningDetails: boolean
+	expectedSessionSignerCount: number | null | undefined
+	derivedRolesLength: number
+}): number {
+	if (args.hasClientSigningDetails) return args.derivedRolesLength
+	return args.expectedSessionSignerCount ?? args.derivedRolesLength
+}

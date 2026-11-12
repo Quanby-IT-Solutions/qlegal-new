@@ -4,6 +4,8 @@ import {
 	additionalPartyInvitesFromSigningDetails,
 	applyQuotePartySigningStatuses,
 	applyReplacementSignerStatuses,
+	isStaleAllUnsignedUnderPreSignedMode,
+	reconcileSigningDetailsForMode,
 	CreateDocumentReviewRequestSchema,
 	CreateEnpInitiatedDocumentReviewSchema,
 	documentNotarizationModeLabel,
@@ -1082,6 +1084,45 @@ describe("witness emails", () => {
 		})
 	})
 
+	it("reconciles a mode-only flip to pre_signed without inventing signed facts", () => {
+		const details = DocumentSigningDetailsSchema.parse({
+			mode: "live",
+			partyStructure: "individual",
+			principalCapacity: "individual",
+			parties: [
+				{
+					partyIndex: 0,
+					name: "Jamie Samaniego",
+					signingStatus: "to_sign",
+					signedAt: null,
+					signedLocation: null,
+				},
+			],
+		})
+		const reconciled = reconcileSigningDetailsForMode(details, "pre_signed")
+		expect(reconciled.mode).toBe("pre_signed")
+		expect(reconciled.parties[0]).toMatchObject({ signingStatus: "to_sign" })
+		expect(isStaleAllUnsignedUnderPreSignedMode(reconciled)).toBe(true)
+	})
+
+	it("detects stale all-Unsigned parties under pre_signed mode", () => {
+		expect(
+			isStaleAllUnsignedUnderPreSignedMode({
+				mode: "pre_signed",
+				parties: [{ partyIndex: 0, signingStatus: "to_sign" }],
+			})
+		).toBe(true)
+		expect(
+			isStaleAllUnsignedUnderPreSignedMode({
+				mode: "pre_signed",
+				parties: [
+					{ partyIndex: 0, signingStatus: "pre_signed" },
+					{ partyIndex: 1, signingStatus: "to_sign" },
+				],
+			})
+		).toBe(false)
+	})
+
 	it("reads a legacy enp party as a witness and still invites them", () => {
 		expect(storedSigningPartyRole("enp")).toBe("witness")
 		expect(storedSigningPartyRole("client")).toBe("client")
@@ -1226,7 +1267,8 @@ describe("per-document notarization mode (FEAT-030)", () => {
 	})
 
 	it("still reads older rows without a mode", () => {
-		const { notarizationMode: _mode, ...legacy } = doc2
+		const { notarizationMode, ...legacy } = doc2
+		expect(notarizationMode).toBe("remote")
 		expect(DocumentSigningDetailsSchema.safeParse(legacy).success).toBe(true)
 	})
 

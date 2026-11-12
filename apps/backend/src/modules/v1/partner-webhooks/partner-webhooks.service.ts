@@ -145,6 +145,7 @@ export class PartnerWebhooksService implements PartnerWebhookSink {
 				and(
 					eq(integrationUserLinks.userId, userId),
 					isNull(integrationUserLinks.revokedAt),
+					eq(integrationUserLinks.accessMode, "notarization"),
 					isNull(integrationApiKeys.revokedAt),
 					isNotNull(integrationApiKeys.webhookUrl),
 					arrayContains(integrationApiKeys.scopes, [INTEGRATION_NOTARIZATION_SCOPE]),
