@@ -127,6 +127,7 @@ import {
 	userWorkspacePresence,
 } from "@repo/db/schema"
 
+import { defaultSigningProviderForNewProjects } from "@/common/signing/default-signing-provider"
 import { createDoconchainProjectWithEnbStamp } from "@/services/doconchain/create-doconchain-project-with-enb-stamp"
 import {
 	DoconchainProjectProvisionService,
@@ -3192,6 +3193,7 @@ export class AppointmentsService {
 					id: string
 					doconchainProjectUuid: string | null
 					signingMode: "live" | "pre_signed" | null
+					signingProvider: string | null
 					plotCompletedAt: Date | null
 				}
 			>()
@@ -3202,6 +3204,7 @@ export class AppointmentsService {
 						documentFileObjectId: quicksignProjects.documentFileObjectId,
 						doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
 						signingMode: quicksignProjects.signingMode,
+						signingProvider: quicksignProjects.signingProvider,
 						plotCompletedAt: quicksignProjects.plotCompletedAt,
 					})
 					.from(quicksignProjects)
@@ -3222,6 +3225,7 @@ export class AppointmentsService {
 							id: q.id,
 							doconchainProjectUuid: q.doconchainProjectUuid,
 							signingMode: q.signingMode,
+							signingProvider: q.signingProvider,
 							plotCompletedAt: q.plotCompletedAt,
 						})
 					}
@@ -3324,6 +3328,7 @@ export class AppointmentsService {
 				if (qs) {
 					out.quicksignProjectId = qs.id
 					out.doconchainProjectUuid = qs.doconchainProjectUuid
+					if (qs.signingProvider) out.signingProvider = qs.signingProvider
 				}
 				// Prefer the review-file tag matched by sha256 over quicksign_projects.signingMode.
 				// Positional bootstrap can stamp the wrong mode onto the right PDF; the digest is
@@ -10501,6 +10506,46 @@ export class AppointmentsService {
 			args.notarizationType
 		)
 		const isPreSigned = signingMode === "pre_signed"
+
+		// qsign default: the ceremony runs in-app, so no DocOnChain project (or document
+		// password) is created. Rows a DocOnChain project already backs keep the legacy flow.
+		if (
+			defaultSigningProviderForNewProjects() === "qsign" &&
+			!existingQs?.doconchainProjectUuid?.trim()
+		) {
+			const now = new Date()
+			const qsDescription = meetingQuickSignDescription(args.documentType, args.feePhp)
+			if (existingQs) {
+				await db
+					.update(quicksignProjects)
+					.set({
+						signingProvider: "qsign",
+						appointmentId: args.appointmentId,
+						title: args.documentName,
+						description: qsDescription,
+						signingMode,
+						status: existingQs.status === "draft" ? "pending_signatures" : existingQs.status,
+						updatedAt: now,
+					})
+					.where(eq(quicksignProjects.id, existingQs.id))
+				return fileObjectId
+			}
+			await db.insert(quicksignProjects).values({
+				enpUserId: args.enpUserId,
+				documentFileObjectId: fileObjectId,
+				title: args.documentName,
+				description: qsDescription,
+				status: "pending_signatures",
+				signingMode,
+				signingProvider: "qsign",
+				plotCompletedAt: null,
+				appointmentId: args.appointmentId,
+				expiresAt: new Date(now.getTime() + 14 * 86400000),
+				createdAt: now,
+				updatedAt: now,
+			})
+			return fileObjectId
+		}
 
 		let recreateMissingPassword = false
 		if (existingQs?.doconchainProjectUuid?.trim()) {

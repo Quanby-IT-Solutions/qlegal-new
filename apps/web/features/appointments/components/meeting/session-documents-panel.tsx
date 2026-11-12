@@ -150,6 +150,8 @@ function feeDraftFromFeePhp(feePhp: number | null | undefined): string {
 }
 
 function attachmentNeedsSigningProjectInitiation(att: AppointmentAttachment): boolean {
+	// A qsign project needs no DocOnChain envelope — the ceremony runs in-app.
+	if (att.signingProvider === "qsign" && att.quicksignProjectId?.trim()) return false
 	return !att.doconchainProjectUuid?.trim()
 }
 

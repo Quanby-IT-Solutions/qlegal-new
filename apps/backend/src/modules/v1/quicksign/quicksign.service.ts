@@ -36,6 +36,7 @@ import {
 	users,
 } from "@repo/db/schema"
 
+import { defaultSigningProviderForNewProjects } from "@/common/signing/default-signing-provider"
 import { createDoconchainProjectWithEnbStamp } from "@/services/doconchain/create-doconchain-project-with-enb-stamp"
 import {
 	DoconchainAdapterService,
@@ -1557,6 +1558,7 @@ export class QuicksignService {
 			: []
 
 		const now = new Date()
+		const qsignDefault = defaultSigningProviderForNewProjects() === "qsign"
 		const [inserted] = await db
 			.insert(quicksignProjects)
 			.values({
@@ -1566,6 +1568,7 @@ export class QuicksignService {
 				description: input.description ?? null,
 				status: "draft",
 				signingMode: input.signingMode ?? "live",
+				...(qsignDefault ? { signingProvider: "qsign" as const } : {}),
 				expiresAt: new Date(now.getTime() + 14 * 86400000),
 				createdAt: now,
 				updatedAt: now,
@@ -1586,6 +1589,41 @@ export class QuicksignService {
 			}
 			const signers = await this.loadSigners(inserted.id)
 			return this.shapeProject(inserted, signers)
+		}
+
+		if (qsignDefault) {
+			// qsign ceremony runs in-app — no DocOnChain project. Mirror the DocOnChain
+			// path's doc-type snapshot and signer registration, then mark pre-signed
+			// projects ready for ENP field placement.
+			if (selectedDocTypes.length) {
+				await db.insert(quicksignProjectDocumentTypes).values(
+					selectedDocTypes.map(t => ({
+						projectId: inserted.id,
+						enpDocumentTypeId: t.id,
+						pricePhpSnapshot: Math.floor(t.pricePhp),
+						createdAt: new Date(),
+					}))
+				)
+			}
+			if (input.signer) {
+				await this.registerSignerDbOnly(inserted.id, input.signer, 1, "principal")
+			}
+			let seq = input.signer ? 2 : 1
+			for (const witness of input.witnesses ?? []) {
+				await this.registerSignerDbOnly(inserted.id, witness, seq, "witness")
+				seq += 1
+			}
+			const signingMode = input.signingMode ?? "live"
+			const [updated] = await db
+				.update(quicksignProjects)
+				.set({
+					status: signingMode === "pre_signed" ? "pending_signatures" : "draft",
+					updatedAt: new Date(),
+				})
+				.where(eq(quicksignProjects.id, inserted.id))
+				.returning()
+			const signers = await this.loadSigners(inserted.id)
+			return this.shapeProject(updated ?? inserted, signers)
 		}
 
 		try {
@@ -1719,6 +1757,9 @@ export class QuicksignService {
 		const now = new Date()
 		const description = `Meeting · ${input.notarizationType}`
 
+		// Bootstrap rows stay provider-null drafts: the provider is stamped at the
+		// "Create signing project" (initiation) step, which also sets fees and signer
+		// scaffolding — stamping here would hide that step in the UI before it ran.
 		if (existingQs) {
 			const [updated] = await db
 				.update(quicksignProjects)
@@ -2409,6 +2450,22 @@ export class QuicksignService {
 		await this.assertQsDocumentFile(row.documentFileObjectId, ctx.userId, subOrgIds)
 
 		const existingUuid = row.doconchainProjectUuid?.trim()
+
+		// qsign ceremony: no DocOnChain/DocuSign project to create — stamp the provider
+		// and mark the project ready for in-app field placement.
+		if (defaultSigningProviderForNewProjects() === "qsign" && !existingUuid) {
+			const [updated] = await db
+				.update(quicksignProjects)
+				.set({
+					signingProvider: "qsign",
+					status: row.status === "draft" ? "pending_signatures" : row.status,
+					updatedAt: new Date(),
+				})
+				.where(eq(quicksignProjects.id, row.id))
+				.returning()
+			return this.shapeProject(updated ?? row, signers)
+		}
+
 		const enp = await this.loadEnpRow(ctx.userId)
 		const useDocusign = usesDocusignForLiveSigning(row.signingMode)
 

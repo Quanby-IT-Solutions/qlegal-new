@@ -35,6 +35,7 @@ import {
 	users,
 } from "@repo/db/schema"
 
+import { defaultSigningProviderForNewProjects } from "@/common/signing/default-signing-provider"
 import { createDoconchainProjectWithEnbStamp } from "@/services/doconchain/create-doconchain-project-with-enb-stamp"
 import {
 	DOCONCHAIN_DOCUMENT_DECLINED_MESSAGE,
@@ -749,6 +750,7 @@ export class MeetingSignersService {
 				status: preSignedPartyAlreadySigned ? "signed" : "pending",
 				signedAt: preSignedPartyAlreadySigned ? now : null,
 				scheduledAt: scheduledAt && !Number.isNaN(scheduledAt.getTime()) ? scheduledAt : null,
+				signingProvider: defaultSigningProviderForNewProjects(),
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -3925,7 +3927,8 @@ export class MeetingSignersService {
 			updatedAt: now,
 		})
 
-		await db.insert(meetingSignatureRequests).values(rows)
+		const signingProvider = defaultSigningProviderForNewProjects()
+		await db.insert(meetingSignatureRequests).values(rows.map(row => ({ ...row, signingProvider })))
 	}
 
 	private async assertDocumentOnAppointment(appointmentId: string, documentId: string) {
@@ -4365,6 +4368,7 @@ export class MeetingSignersService {
 					signingOrder: nextOrder,
 					status: "signed",
 					signedAt: now,
+					signingProvider: defaultSigningProviderForNewProjects(),
 					createdAt: now,
 					updatedAt: now,
 				})
