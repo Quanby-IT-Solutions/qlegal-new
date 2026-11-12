@@ -12,6 +12,7 @@ describe("public sitemap", () => {
 		expect(urls).toContain("http://localhost:3001/talk-to-sales")
 		expect(urls).toContain("http://localhost:3001/privacy-policy")
 		expect(urls).toContain("http://localhost:3001/terms-of-use")
+		expect(urls).not.toContain("http://localhost:3001/transactions")
 		expect(urls).not.toContain("http://localhost:3001/login")
 		expect(urls).not.toContain("http://localhost:3001/register?type=enterprise")
 	})

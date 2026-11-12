@@ -83,7 +83,7 @@ export function ClientRescheduleDialog({
 								rel="noopener noreferrer"
 								className={cn(buttonVariants())}
 							>
-								Pay PHP 50
+								Pay 1 Qredit (PHP 50)
 							</a>
 						) : null}
 						<DialogFooter>

@@ -86,7 +86,7 @@ export function VerifyDocumentContent() {
 					return
 				}
 				if (file.size > MAX_PDF_MB * 1024 * 1024) {
-					setError(`PDF must be ${MAX_PDF_MB}MB or smaller.`)
+					setError(`PDF must be ${MAX_PDF_MB} MB or smaller.`)
 					return
 				}
 				const data = await verifyDocumentByUpload({ file })
@@ -112,11 +112,8 @@ export function VerifyDocumentContent() {
 				</p>
 				<p className="text-muted-foreground mx-auto max-w-xl text-sm">
 					Use the <strong>document code</strong> from the sealed PDF or QR. If you do not have the
-					code, you can upload the notarized PDF instead. You can also find the code in your{" "}
-					<a href="/registry" className="underline underline-offset-2">
-						Notarial Book
-					</a>{" "}
-					entry (expand a row).
+					code, you can upload the notarized PDF instead. If you are the ENP, the code is also in
+					your Notarial Book entry.
 				</p>
 				<p className="text-muted-foreground text-sm">
 					<a href="/verify" className="underline underline-offset-2">
@@ -130,7 +127,7 @@ export function VerifyDocumentContent() {
 				<CardHeader>
 					<CardTitle className="text-lg">Document verification</CardTitle>
 					<CardDescription className="text-sm">
-						Upload the notarized PDF (max {MAX_PDF_MB}MB), or switch to document code if you have
+						Upload the notarized PDF (max {MAX_PDF_MB} MB), or switch to document code if you have
 						the code from the sealed PDF or QR.
 					</CardDescription>
 				</CardHeader>
@@ -158,7 +155,7 @@ export function VerifyDocumentContent() {
 										onChange={e => setFile(e.target.files?.[0] ?? null)}
 									/>
 									<p className="text-muted-foreground mt-2 text-xs">
-										PDF only, up to {MAX_PDF_MB}MB.
+										PDF only, up to {MAX_PDF_MB} MB.
 									</p>
 								</div>
 							</div>

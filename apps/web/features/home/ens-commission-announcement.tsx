@@ -144,19 +144,19 @@ export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 						)}
 					>
 						{[
-							...(isNotarioPh ? ["Notarization Guide"] : []),
-							"Video",
-							"Announcement",
-							...(!isNotarioPh ? ["Events"] : []),
-							isNotarioPh ? "Trainings & Webinars" : "Training",
-						].map(label => (
+							...(isNotarioPh
+								? ([["Notarization Guide", "notarization-guide"]] as const)
+								: []),
+							["Video", "video"],
+							["Announcements", "announcement"],
+							...(!isNotarioPh ? ([["Events", "events"]] as const) : []),
+							isNotarioPh
+								? (["Trainings & Webinars", "training"] as const)
+								: (["Training", "training"] as const),
+						].map(([label, value]) => (
 							<TabsTrigger
-								key={label}
-								value={
-									label === "Trainings & Webinars"
-										? "training"
-										: label.toLowerCase().replaceAll(" ", "-")
-								}
+								key={value}
+								value={value}
 								className="data-active:bg-primary min-h-10 rounded-full px-3 py-2 text-xs font-semibold transition-colors duration-300 ease-out data-active:text-white motion-reduce:transition-none sm:px-4 sm:text-sm"
 							>
 								{label}

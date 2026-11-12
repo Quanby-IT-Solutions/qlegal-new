@@ -4,7 +4,6 @@ import { redirect } from "next/navigation"
 
 import { resolveProtectedSession } from "@/services/better-auth/auth-server"
 import { homeHrefForRole } from "@/features/auth/lib/admin-role"
-import { shouldRedirectToOnboarding } from "@/features/auth/lib/should-redirect-to-onboarding"
 import { loadEmailMfaStatus } from "@/features/auth/server/load-email-mfa-status"
 import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 
@@ -19,9 +18,6 @@ export async function redirectAuthenticatedFromGuestAuth(): Promise<void> {
 	const [mfa, profile] = await Promise.all([loadEmailMfaStatus(), loadSessionBootstrap()])
 	if (mfa?.mfaVerified === false) {
 		redirect("/mfa")
-	}
-	if (profile && shouldRedirectToOnboarding(profile)) {
-		redirect("/onboarding")
 	}
 
 	redirect(homeHrefForRole(profile?.role))

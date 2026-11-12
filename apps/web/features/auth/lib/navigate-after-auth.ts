@@ -14,7 +14,6 @@ import {
 	peekPostLoginRedirect,
 	savePostLoginRedirect,
 } from "./post-login-redirect"
-import { shouldRedirectToOnboarding } from "./should-redirect-to-onboarding"
 import { needsPlatformEntryModal } from "./terms-platform-entry-gate"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- NestedClient inference gap vs OpenAPI link
@@ -151,8 +150,6 @@ export async function navigateAfterAuth(
 			nextPath = "/accounting"
 		} else if (me.role === "sales") {
 			nextPath = "/sales"
-		} else if (shouldRedirectToOnboarding(me)) {
-			nextPath = "/onboarding"
 		}
 	}
 

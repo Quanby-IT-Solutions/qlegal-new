@@ -92,7 +92,7 @@ export function ForBusinesses() {
 						id="for-businesses-title"
 						className="mt-3 max-w-xl text-3xl font-bold tracking-tight text-[var(--brand-navy)] sm:text-4xl md:text-[2.65rem] md:leading-[1.08] dark:text-white"
 					>
-						Notarization For A Faster Tomorrow.
+						Notarization for a Faster Tomorrow.
 					</h2>
 					<p className="mt-4 max-w-lg text-base leading-relaxed text-[var(--brand-navy)]/80 sm:text-lg dark:text-white/75">
 						From individual documents to high-volume transactions, {brand.name} gives organizations

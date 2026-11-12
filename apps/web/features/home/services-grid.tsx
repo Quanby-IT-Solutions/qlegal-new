@@ -55,7 +55,7 @@ const servicesJsonLd = {
 	"@context": "https://schema.org",
 	"@type": "ItemList",
 	"name": `${brand.name} electronic notarization document types`,
-	"description": `Common Philippine document types you can notarize online or in person with a Supreme Court–accredited Electronic Notary Public on ${brand.name}.`,
+	"description": `Common Philippine document types you can notarize online or in person with a Supreme Court-accredited Electronic Notary Public on ${brand.name}.`,
 	"numberOfItems": services.length,
 	"itemListElement": services.map((service, index) => ({
 		"@type": "ListItem",

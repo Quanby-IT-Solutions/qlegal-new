@@ -318,7 +318,7 @@ export function ClientTransactionsContent({
 					 * lawyer directory hands off to (`upload=1` with a locked professional).
 					 */}
 					<BookNotarizationPageActions
-						label="Upload document"
+						label="Upload a document"
 						className={uploadButtonClass}
 						showButton={location.tab !== "consultation"}
 					/>
@@ -543,9 +543,10 @@ export function ClientTransactionsContent({
 					<div className="min-w-0 space-y-1">
 						<p className={flatCardTitleClass}>Need to cancel or reschedule?</p>
 						<p className={cn(flatCardBodyClass, "max-w-3xl")}>
-							The platform fee and EDST are non-refundable. Any refund of the notarial act fee is
-							between you and the ENP. The platform does not decide or issue that refund.
-							Rescheduling has no Qredit charge.
+							The platform fee and Electronic Documentary Stamp Tax (EDST) are non-refundable.
+							Any refund of the notarial act fee is between you and the ENP or lawyer. The
+							platform does not decide or issue that refund. After payment, a client
+							reschedule costs 1 Qredit (PHP 50). Your ENP or lawyer is not charged.
 						</p>
 					</div>
 				</div>
@@ -571,7 +572,7 @@ export function ClientTransactionsContent({
 						</div>
 					</div>
 					<BookNotarizationPageActions
-						label="Upload document"
+						label="Upload a document"
 						listenForInvite={false}
 						tourAnchor={false}
 						block
@@ -584,7 +585,7 @@ export function ClientTransactionsContent({
 						<div className="min-w-0">
 							<h2 className={flatCardTitleClass}>Choose a Notary</h2>
 							<p className={cn(flatCardBodyClass, "mt-1")}>
-								Browse accredited notaries and book with the one you pick.
+								Browse Supreme Court commissioned ENPs and book with the one you pick.
 							</p>
 						</div>
 					</div>

@@ -128,3 +128,60 @@ describe("resolveUserWorkspace owned firm fallback", () => {
 		})
 	})
 })
+
+function queueSecretaryFirmMembership(rows: unknown[]) {
+	dbMock.select.mockReturnValueOnce({
+		from: jest.fn().mockReturnValue({
+			innerJoin: jest.fn().mockReturnValue({
+				where: jest.fn().mockReturnValue({
+					orderBy: jest.fn().mockReturnValue({
+						limit: jest.fn().mockResolvedValue(rows),
+					}),
+				}),
+			}),
+		}),
+	})
+}
+
+describe("resolveUserWorkspace secretary firm membership", () => {
+	beforeEach(() => {
+		jest.clearAllMocks()
+		firmSubOrgIdForOwnerMock.mockResolvedValue(null)
+	})
+
+	it("resolves firm context from secretary_sub_org_memberships", async () => {
+		queueSelectResults([{ activeWorkspace: "personal", platformRole: "secretary" }], [], [])
+		queueSecretaryFirmMembership([{ subOrgId: "firm-sec-1", name: "Secretary Firm" }])
+
+		const workspace = await resolveUserWorkspace("secretary-1")
+
+		expect(workspace).toEqual({
+			activeContext: "firm",
+			activeSubOrgId: "firm-sec-1",
+			personalSubOrgId: null,
+			firmSubOrgId: "firm-sec-1",
+			availableContexts: {
+				personal: false,
+				firm: { subOrgId: "firm-sec-1", name: "Secretary Firm" },
+			},
+		})
+	})
+
+	it("leaves secretary without firm membership in personal context", async () => {
+		queueSelectResults([{ activeWorkspace: "personal", platformRole: "secretary" }], [], [])
+		queueSecretaryFirmMembership([])
+
+		const workspace = await resolveUserWorkspace("secretary-2")
+
+		expect(workspace).toEqual({
+			activeContext: "personal",
+			activeSubOrgId: null,
+			personalSubOrgId: null,
+			firmSubOrgId: null,
+			availableContexts: {
+				personal: true,
+				firm: null,
+			},
+		})
+	})
+})

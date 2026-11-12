@@ -203,6 +203,8 @@ interface PrincipalUploadDocumentFormProps {
 	lockNotarizationRen?: boolean
 	/** Prefill consultation length (minutes) from Find a Notary. */
 	initialDurationMinutes?: number | null
+	/** True once a file is selected, so an empty modal can close without a warning. */
+	onHasSelectedFiles?: (hasFiles: boolean) => void
 }
 
 function SectionHeading({
@@ -238,6 +240,7 @@ export function PrincipalUploadDocumentForm({
 	lockedPurpose,
 	lockNotarizationRen = false,
 	initialDurationMinutes = null,
+	onHasSelectedFiles,
 }: PrincipalUploadDocumentFormProps = {}) {
 	const router = useRouter()
 	const kycPathname = usePathname()
@@ -350,6 +353,9 @@ export function PrincipalUploadDocumentForm({
 	const [clientRecordingRequested, setClientRecordingRequested] = React.useState(false)
 	const [uploadedDocs, setUploadedDocs] = React.useState<UploadedDocument[]>([])
 	const [docsUploading, setDocsUploading] = React.useState(false)
+	React.useEffect(() => {
+		onHasSelectedFiles?.(uploadedDocs.length > 0 || docsUploading)
+	}, [docsUploading, onHasSelectedFiles, uploadedDocs.length])
 	const [uploadLimitMb, setUploadLimitMb] = React.useState<DocumentUploadLimitMb>(
 		DOCUMENT_UPLOAD_LIMIT_BASE_MB
 	)
@@ -683,7 +689,7 @@ export function PrincipalUploadDocumentForm({
 	const wizardSteps = isConsultation
 		? [{ key: "request" as const, label: "Request details" }]
 		: [
-				{ key: "request" as const, label: "Upload documents" },
+				{ key: "request" as const, label: "Upload a document" },
 				{ key: "details" as const, label: "Document details" },
 			]
 	const activeWizardIndex = Math.max(
