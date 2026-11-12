@@ -6,6 +6,8 @@ import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, or } f
 import {
 	additionalPartyInvitesFromSigningDetails,
 	applyQuotePartySigningStatuses,
+	isStaleAllUnsignedUnderPreSignedMode,
+	reconcileSigningDetailsForMode,
 	applyReplacementSignerStatuses,
 	CONSULTATION_DEFAULT_DURATION_MINUTES,
 	consultationFeePhpForDuration,
@@ -1597,7 +1599,10 @@ export class DocumentReviewRequestsService {
 			throw new ORPCError("NOT_FOUND", { message: "ENP not found or not certified" })
 		}
 
-		await assertSameFirmOrIndependent(clientUserId, enpId)
+		// Firm secretary flow: use firm membership, not the client's live personal/firm toggle.
+		await assertSameFirmOrIndependent(clientUserId, enpId, {
+			clientActiveContext: "firm",
+		})
 
 		const documentTypeIds = input.documentTypeIds ?? []
 		const selectedDocTypes = documentTypeIds.length
@@ -1673,7 +1678,8 @@ export class DocumentReviewRequestsService {
 				workspaceSubOrgId,
 				title: input.title.trim(),
 				note: input.note?.trim() || null,
-				notarizationType: input.notarizationType ?? null,
+				notarizationType:
+					input.notarizationType ?? uniqueDocuments[0]?.notarizationType ?? null,
 				sessionMode: input.sessionMode,
 				clientAppearanceMode: resolveClientAppearanceModeForSession({
 					sessionMode: input.sessionMode,
@@ -1725,6 +1731,7 @@ export class DocumentReviewRequestsService {
 				clientDocumentType: category.documentType,
 				purposeOfNotarization:
 					doc.purposeOfNotarization?.trim() || input.purposeOfNotarization?.trim() || null,
+				notarizationType: doc.notarizationType ?? input.notarizationType ?? null,
 				signingMode: signing.signingMode,
 				clientSigningMode: signing.clientSigningMode,
 				clientSigningDetails: signing.clientSigningDetails,
@@ -1847,6 +1854,24 @@ export class DocumentReviewRequestsService {
 			uniqueDocuments.map(d => d.fileObjectId)
 		)
 
+		assertNoEnpSigningPartyRoles(input)
+		const resolvedSigning = resolveCreateFileSigning({
+			signingMode: input.signingMode,
+			documentSigningDetails: undefined,
+			expectedSessionSignerCount: undefined,
+			documents: uniqueDocuments,
+		})
+		for (const file of resolvedSigning.files) {
+			assertPartySigningStatuses(file.clientSigningDetails)
+		}
+		const requestSigners = persistedRequestSignerFields(resolvedSigning.files)
+		await this.assertWitnessEmails(
+			resolvedSigning.files,
+			clientUserId,
+			input.sessionMode,
+			"notarization"
+		)
+
 		const now = new Date()
 		const [inserted] = await db
 			.insert(documentReviewRequests)
@@ -1856,13 +1881,17 @@ export class DocumentReviewRequestsService {
 				workspaceSubOrgId: await firmSubOrgIdForEnpUser(enpUserId),
 				title: input.title.trim(),
 				note: input.note?.trim() || null,
-				notarizationType: input.notarizationType ?? input.lineItems[0]?.notarizationType ?? null,
+				notarizationType:
+					input.notarizationType ??
+					uniqueDocuments[0]?.notarizationType ??
+					input.lineItems[0]?.notarizationType ??
+					null,
 				sessionMode: input.sessionMode,
 				clientAppearanceMode: resolveClientAppearanceModeForSession({
 					sessionMode: input.sessionMode,
 					preferred: input.clientAppearanceMode,
 				}),
-				signingMode: normalizeReviewSigningMode(input.sessionMode, input.signingMode),
+				signingMode: resolvedSigning.requestSigningMode,
 				appointmentPurpose: "notarization",
 				clientRecordingRequested: false,
 				enpRecordingRequested: false,
@@ -1870,6 +1899,8 @@ export class DocumentReviewRequestsService {
 				initiatedBy: "enp",
 				proposedSlots: [],
 				uploadLimitMb,
+				expectedSessionSignerCount: requestSigners.expectedSessionSignerCount,
+				sessionSignerRoles: requestSigners.sessionSignerRoles,
 				signerAdmissionMode: DEFAULT_SIGNER_ADMISSION_MODE,
 				createdAt: now,
 				updatedAt: now,
@@ -1880,13 +1911,33 @@ export class DocumentReviewRequestsService {
 		}
 
 		await db.insert(documentReviewRequestFiles).values(
-			uniqueDocuments.map((doc, index) => ({
-				reviewRequestId: inserted.id,
-				fileObjectId: doc.fileObjectId,
-				displayName: doc.displayName?.trim() || null,
-				sortOrder: index,
-				createdAt: now,
-			}))
+			uniqueDocuments.map((doc, index) => {
+				const signing = resolvedSigning.files[index]!
+				const signers = persistedSignerFields(signing)
+				const category = persistedPhDocumentTypeForUploadFile(doc, {
+					phDocumentType: undefined,
+					documentType: undefined,
+					documentTypeOther: undefined,
+				})
+				return {
+					reviewRequestId: inserted.id,
+					fileObjectId: doc.fileObjectId,
+					displayName: doc.displayName?.trim() || null,
+					documentType: category.documentType,
+					phDocumentType: category.phDocumentType,
+					documentTypeOther: category.documentTypeOther,
+					clientDocumentType: category.documentType,
+					purposeOfNotarization: doc.purposeOfNotarization?.trim() || null,
+					notarizationType: doc.notarizationType ?? null,
+					signingMode: signing.signingMode,
+					clientSigningMode: signing.clientSigningMode,
+					clientSigningDetails: signing.clientSigningDetails,
+					expectedSessionSignerCount: signers.expectedSessionSignerCount,
+					sessionSignerRoles: signers.sessionSignerRoles,
+					sortOrder: index,
+					createdAt: now,
+				}
+			})
 		)
 
 		let quoted: DocumentReviewRequest
@@ -3189,11 +3240,18 @@ export class DocumentReviewRequestsService {
 				}
 				assertPartySigningStatuses(parsed.data)
 				nextClientSigningDetails = parsed.data
-			} else if (existingDetails && existingDetails.mode !== lineSigningMode) {
-				nextClientSigningDetails = {
-					...existingDetails,
-					mode: lineSigningMode === "pre_signed" ? "pre_signed" : "live",
-				}
+			} else if (
+				existingDetails &&
+				(existingDetails.mode !== lineSigningMode ||
+					(lineSigningMode === "pre_signed" &&
+						isStaleAllUnsignedUnderPreSignedMode(existingDetails)))
+			) {
+				// Mode-only flip (or stale all-Unsigned under pre_signed): align party statuses
+				// so pre_signed parties become DocOnChain Viewers, not Signers.
+				nextClientSigningDetails = reconcileSigningDetailsForMode(
+					existingDetails,
+					lineSigningMode === "pre_signed" ? "pre_signed" : "live"
+				)
 			}
 			await db
 				.update(documentReviewRequestFiles)
@@ -3203,6 +3261,7 @@ export class DocumentReviewRequestsService {
 					feeRemarks,
 					enpDocumentTypeId: enpDocTypeId ?? null,
 					signingMode: lineSigningMode,
+					clientSigningMode: lineSigningMode,
 					expectedSessionSignerCount: lineSignerCount,
 					sessionSignerRoles: lineSignerRoles,
 					sessionSignerSlots: lineSignerSlots,

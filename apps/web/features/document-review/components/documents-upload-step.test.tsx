@@ -20,8 +20,13 @@ describe("DocumentsUploadStep", () => {
 	it("shows the jurat upload notice when enabled", () => {
 		render(<DocumentsUploadStep uploaded={[]} onChange={() => {}} showJuratUploadNotice />)
 
-		expect(screen.getByRole("alert")).toHaveTextContent(/Jurat documents must be unsigned/i)
-		expect(screen.getByText(/signed in front of the notary/i)).toBeInTheDocument()
+		expect(screen.getByRole("alert")).toHaveTextContent("Jurat Documents Must Be Unsigned")
+		expect(screen.getByRole("alert")).toHaveTextContent(
+			"A jurat requires you to sign the document in the presence of the Notary Public whether In Person (IEN) or Remote (REN) during the notarization session."
+		)
+		expect(screen.getByRole("alert")).toHaveTextContent(
+			"Previously signed documents apply to acknowledgement and affirmation or oath."
+		)
 	})
 
 	it("offers 25MB and 50MB choices with the quote fee copy", () => {

@@ -1183,6 +1183,8 @@ export {
 	SigningPartyRoleSchema,
 	storedSigningPartyRole,
 	applyQuotePartySigningStatuses,
+	isStaleAllUnsignedUnderPreSignedMode,
+	reconcileSigningDetailsForMode,
 	applyReplacementSignerStatuses,
 	REPLACEMENT_CHANGES_SESSION_SIGNERS,
 	REPLACEMENT_SIGNER_STATUS_REQUIRED,
@@ -1582,3 +1584,5 @@ export type {
 	SetEnterpriseStatusInput,
 	TransferEnterpriseMemberInput,
 } from "./modules/v1/enterprises/enterprises.schema.js"
+
+export * from "./modules/v1/partner/partner-linking.schema.js"

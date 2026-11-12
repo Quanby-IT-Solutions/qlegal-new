@@ -6,7 +6,11 @@ import type { SigningMode } from "@repo/contracts"
 
 import { cn } from "@/core/lib/utils"
 
-import { JuratUnsignedReminder } from "./jurat-unsigned-reminder"
+import {
+	CLIENT_JURAT_UNSIGNED_BODY_PARAGRAPHS,
+	CLIENT_JURAT_UNSIGNED_TITLE,
+	JuratUnsignedReminder,
+} from "./jurat-unsigned-reminder"
 
 export const QUOTE_SIGNING_MODE_LABELS: Record<SigningMode, string> = {
 	live: "Unsigned",
@@ -63,9 +67,8 @@ export function QuoteSigningModeField({
 		<div className="space-y-2">
 			<p className="text-sm font-medium">{CLIENT_SIGNING_STATUS_HEADING}</p>
 			{unsignedOnly ? (
-				<JuratUnsignedReminder title="Jurat must be unsigned">
-					Jurat cannot be pre-signed. The principal signs it in front of the notary during the
-					session.
+				<JuratUnsignedReminder title={CLIENT_JURAT_UNSIGNED_TITLE}>
+					{CLIENT_JURAT_UNSIGNED_BODY_PARAGRAPHS}
 				</JuratUnsignedReminder>
 			) : null}
 			<div className={cn("grid gap-2", liveOnly ? "grid-cols-1" : "sm:grid-cols-2")}>

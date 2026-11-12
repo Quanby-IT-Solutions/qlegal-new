@@ -36,7 +36,7 @@ export function MeetingPaymentStatusStrip({
 	return (
 		<div
 			className={cn(
-				"rounded-md border px-3 py-2 text-xs leading-relaxed",
+				"rounded-md border px-3 py-1.5 text-xs leading-snug sm:py-2 sm:leading-relaxed",
 				settledLook
 					? "border-emerald-500/35 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
 					: "border-amber-500/35 bg-amber-500/10 text-amber-950 dark:text-amber-100",

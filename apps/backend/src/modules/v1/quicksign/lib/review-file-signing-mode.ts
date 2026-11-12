@@ -1,6 +1,6 @@
 import { and, eq, inArray } from "drizzle-orm"
 
-import type { SigningMode } from "@repo/contracts"
+import { isStaleAllUnsignedUnderPreSignedMode, type SigningMode } from "@repo/contracts"
 import { documentReviewRequestFiles, documentReviewRequests, fileObjects } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
@@ -83,6 +83,9 @@ export function toSignUserIdsFromSigningDetails(
 	const result = new Set<string>()
 	const parties = (details as { parties?: ReviewSigningParty[] } | null)?.parties
 	if (!Array.isArray(parties)) return result
+	// Stale unsigned→pre_signed flip: mode is pre_signed but every party is still to_sign.
+	// Treat as all Viewers so plot does not enroll them as DocOnChain Signers.
+	if (isStaleAllUnsignedUnderPreSignedMode(details)) return result
 	const userIdByEmail = new Map<string, string>()
 	for (const [userId, email] of args.emailByUserId) {
 		userIdByEmail.set(email.trim().toLowerCase(), userId)

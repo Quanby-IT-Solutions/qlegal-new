@@ -103,6 +103,7 @@ async function resolveLink(apiKeyId: string, userToken: string) {
 			lastUsedAt: integrationUserLinks.lastUsedAt,
 			userDeletedAt: users.deletedAt,
 			activeWorkspace: users.activeWorkspace,
+			accessMode: integrationUserLinks.accessMode,
 		})
 		.from(integrationUserLinks)
 		.innerJoin(users, eq(users.id, integrationUserLinks.userId))
@@ -117,6 +118,13 @@ async function resolveLink(apiKeyId: string, userToken: string) {
 
 	if (!link || link.userDeletedAt) {
 		throw new DelegationError(401, "UNAUTHORIZED", "Invalid or revoked user token")
+	}
+	if (link.accessMode === "connection_only") {
+		throw new DelegationError(
+			403,
+			"FORBIDDEN",
+			"This connection does not grant notarization access"
+		)
 	}
 	return link
 }

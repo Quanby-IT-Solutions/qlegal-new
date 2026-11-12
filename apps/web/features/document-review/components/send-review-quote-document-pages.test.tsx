@@ -48,7 +48,10 @@ vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
 }))
 
 vi.mock("@/features/client-billing/api/client-billing.hooks", () => ({
-	useAvailableBillingCompaniesQuery: () => ({ data: { items: [] }, isLoading: false }),
+	useAvailableBillingCompaniesQuery: () => ({
+		data: { items: [], canInlineGrant: false },
+		isLoading: false,
+	}),
 }))
 
 vi.mock("@/features/profile/api/esnapped-account.hooks", () => ({
