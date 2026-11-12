@@ -525,6 +525,16 @@ export class AdminController {
 		})
 	}
 
+	@Roles("super_admin")
+	@Implement(v1.admin.recordExternalQuotePaymentProof)
+	async recordExternalQuotePaymentProof(@Session() session: UserSession) {
+		return implement(v1.admin.recordExternalQuotePaymentProof).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.recordExternalQuotePaymentProof(input, actorId)
+		})
+	}
+
 	@Roles(...TENANT_ADMIN_ROLES, "accounting")
 	@Implement(v1.admin.listRefundRequests)
 	async listRefundRequests() {

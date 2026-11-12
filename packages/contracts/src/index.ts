@@ -754,6 +754,7 @@ export type {
 	AdminUpdateSalesLeadStatusInput,
 	AdminUser,
 	AdminUserSummary,
+	AdminRecordExternalQuotePaymentProofInput,
 	AdminIntegrationApiKey,
 	AdminCreateIntegrationApiKeyInput,
 	AdminCreateIntegrationApiKeyResult,

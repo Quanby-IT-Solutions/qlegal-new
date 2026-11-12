@@ -1,6 +1,7 @@
 import { oc } from "@orpc/contract"
 import { z } from "zod"
 
+import { BookingQuotePaymentStatusSchema } from "../appointments/appointments.schema.js"
 import {
 	AdminApproveEnpCommissionCertificateSchema,
 	AdminEnpCommissionCertificateSchema,
@@ -100,6 +101,7 @@ import {
 	AdminPartnerOrderIdSchema,
 	AdminPartnerOrderSchema,
 	AdminQreditUsageSummaryResultSchema,
+	AdminRecordExternalQuotePaymentProofSchema,
 	AdminRefundExecutionResultSchema,
 	AdminRefundPaymentSchema,
 	AdminRefundRequestIdSchema,
@@ -586,6 +588,16 @@ export const adminContract = {
 		})
 		.input(AdminMarkPaymentPaidSchema)
 		.output(PaymentIntentSchema),
+
+	recordExternalQuotePaymentProof: oc
+		.route({
+			method: "POST",
+			path: "/admin/payments/external-quote-proof-received",
+			summary: "Record external quote payment proof received outside the platform (superadmin)",
+			tags: ["Admin"],
+		})
+		.input(AdminRecordExternalQuotePaymentProofSchema)
+		.output(BookingQuotePaymentStatusSchema),
 
 	listRefundRequests: oc
 		.route({
