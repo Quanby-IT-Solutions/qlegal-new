@@ -10,7 +10,7 @@ Follow this sequence on a fresh empty local Postgres from `notario-qsign`. `driz
 
 ```bash
 git fetch origin
-git checkout qsign/qua-503 && git pull --ff-only
+git checkout notario-qsign && git pull --ff-only
 pnpm --filter @repo/contracts --filter @repo/qsign-contracts --filter @repo/signing --filter @repo/signing-ui build
 
 # Local only. Drops the working database if it already exists, then creates it empty.
@@ -262,5 +262,7 @@ The dev server listens on port 3001 and proxies `/api` to `BACKEND_PROXY_ORIGIN`
 UPDATE sessions SET mfa_verified_at = NULL WHERE user_id = 'seed-user-enp-lawyer';
 ```
 
-7. The ENP uploads `/tmp/qlegal-enp-cert/enp.p12` and the passphrase only on **Complete signature**. A step-up prompt is labeled **Email code**. The code is the `[dev-otp]` line, not an email. The retry uses the same assent id. On this branch the ENP completion response is `501` with `NOTARIZE_PENDING_FEAT_008` once the certificate chains. A self-signed leaf returns `422` because it does not chain.
+7. The ENP uploads `/tmp/qlegal-enp-cert/enp.p12` and the passphrase only on **Complete signature**. A step-up prompt is labeled **Email code**. The code is the `[dev-otp]` line, not an email. The retry uses the same assent id. Completion seals the package when the certificate chains and the ENP profile has a ledger signature image. A missing ledger image returns `422` with code `NOTARY_SIGNATURE_MISSING` before a PDF is composed. A self-signed leaf returns `422` because it does not chain. The sealed file is the existing download at `/api/v1/quicksign/<project id>/notarized-pdf?download=1`.
+
+Nest reads `apps/backend/.env` when that file exists (`load-backend-env`), including during Jest. Keep signing material and `DATABASE_URL` on the backend command, or in that gitignored file while you are running the app, and remove the file before `pnpm test` or a push. A leftover `SIGNING_TRUST_ANCHORS_PEM` makes `signing-host.spec.ts` fail (`notarialAnchorsConfigured` expected false). `apps/web` `pnpm dev` can spawn Nest via `scripts/ensure-backend-dev.ts` when nothing is already listening on port 3080; that child inherits the web process environment and still loads `apps/backend/.env`. Set `WEB_DEV_AUTOSTART_BACKEND=false` and start the backend yourself when you want the env limited to one command. Do not export `NODE_ENV` for the whole shell.
 8. DocuSign and DocOnChain documents still open the existing signing pop-up.
