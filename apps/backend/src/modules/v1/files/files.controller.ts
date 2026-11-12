@@ -586,7 +586,11 @@ export class FilesController {
 	 */
 	@Get("local-object")
 	@AllowAnonymous()
-	async downloadLocalObject(@Query("token") token: unknown, @Res() res: Response): Promise<void> {
+	async downloadLocalObject(
+		@Query("token") token: unknown,
+		@Req() req: Request,
+		@Res() res: Response
+	): Promise<void> {
 		if (hasS3Credentials(env)) {
 			throw new NotFoundException()
 		}
@@ -598,7 +602,8 @@ export class FilesController {
 			opened = await openLocalDiskObject({
 				rootDir: localFileStorageRoot(env),
 				token,
-				secret: localDiskSigningSecret(env.NODE_ENV, env.LOCAL_DISK_SIGNING_SECRET),
+				secret: localDiskSigningSecret(process.env.NODE_ENV, env.LOCAL_DISK_SIGNING_SECRET),
+				rangeHeader: typeof req.headers.range === "string" ? req.headers.range : undefined,
 			})
 		} catch (error) {
 			if (error instanceof LocalDiskTokenError) {
@@ -609,10 +614,16 @@ export class FilesController {
 			}
 			throw new NotFoundException("Object not found in local disk storage")
 		}
+		res.status(opened.statusCode)
 		res.setHeader("Content-Type", opened.contentType)
 		res.setHeader("Content-Length", String(opened.contentLength))
+		res.setHeader("Accept-Ranges", "bytes")
+		// The page is localhost:3001 and this file is 127.0.0.1:3080. Helmet's
+		// default same-origin CORP would hide the body from that cross-site read.
+		res.setHeader("Cross-Origin-Resource-Policy", "cross-origin")
 		res.setHeader("Cache-Control", "private, no-store")
 		res.setHeader("X-Content-Type-Options", "nosniff")
+		if (opened.contentRange) res.setHeader("Content-Range", opened.contentRange)
 		opened.stream.on("error", () => {
 			if (!res.headersSent) res.status(404)
 			res.destroy()

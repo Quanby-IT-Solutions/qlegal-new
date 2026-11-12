@@ -5,6 +5,7 @@ import type { Readable } from "node:stream"
 
 import {
 	buildLocalDiskSignedGetUrl,
+	byteRangeFromHeader,
 	LOCAL_DISK_SIGNING_DEV_SECRET,
 	LocalDiskPathError,
 	localDiskSigningSecret,
@@ -175,5 +176,15 @@ describe("local disk signed URLs", () => {
 		} finally {
 			await rm(root, { recursive: true, force: true })
 		}
+	})
+})
+
+describe("byteRangeFromHeader", () => {
+	it("reads a single byte range and ignores a missing or multi-range header", () => {
+		expect(byteRangeFromHeader(undefined, 585)).toBeNull()
+		expect(byteRangeFromHeader("bytes=0-99", 585)).toEqual({ start: 0, end: 99 })
+		expect(byteRangeFromHeader("bytes=100-", 585)).toEqual({ start: 100, end: 584 })
+		expect(byteRangeFromHeader("bytes=-20", 585)).toEqual({ start: 565, end: 584 })
+		expect(byteRangeFromHeader("bytes=0-99,200-299", 585)).toBeNull()
 	})
 })
