@@ -1781,9 +1781,9 @@ export class FilesService {
 
 	async readStoredFileBuffer(fileId: string): Promise<Buffer> {
 		const { stream } = await this.openDownloadStreamById(fileId)
-		const chunks: Buffer[] = []
+		const chunks: Uint8Array[] = []
 		for await (const chunk of stream) {
-			chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
+			chunks.push(Buffer.isBuffer(chunk) ? new Uint8Array(chunk) : Buffer.from(String(chunk)))
 		}
 		return Buffer.concat(chunks)
 	}
