@@ -50,7 +50,7 @@ describe("EnsCommissionAnnouncement", () => {
 		render(<EnsCommissionAnnouncement />)
 		expect(screen.getAllByRole("tab").map(tab => tab.textContent)).toEqual([
 			"Video",
-			"Announcement",
+			"Announcements",
 			"Events",
 			"Training",
 		])
@@ -91,7 +91,7 @@ describe("EnsCommissionAnnouncement", () => {
 	it("opens Announcement for an initial Upcoming Events anchor", () => {
 		window.history.replaceState(null, "", "/#upcoming-events")
 		render(<EnsCommissionAnnouncement />)
-		expect(screen.getByRole("tab", { name: "Announcement" })).toHaveAttribute(
+		expect(screen.getByRole("tab", { name: "Announcements" })).toHaveAttribute(
 			"aria-selected",
 			"true"
 		)
@@ -109,13 +109,13 @@ describe("EnsCommissionAnnouncement", () => {
 			window.history.replaceState(null, "", "/#upcoming-events")
 			window.dispatchEvent(new HashChangeEvent("hashchange"))
 		})
-		expect(screen.getByRole("tab", { name: "Announcement" })).toHaveAttribute(
+		expect(screen.getByRole("tab", { name: "Announcements" })).toHaveAttribute(
 			"aria-selected",
 			"true"
 		)
 		await user.click(screen.getByRole("tab", { name: "Video" }))
 		await user.click(screen.getByRole("link", { name: "Upcoming Events" }))
-		expect(screen.getByRole("tab", { name: "Announcement" })).toHaveAttribute(
+		expect(screen.getByRole("tab", { name: "Announcements" })).toHaveAttribute(
 			"aria-selected",
 			"true"
 		)
@@ -123,7 +123,7 @@ describe("EnsCommissionAnnouncement", () => {
 	it("shows commission application details, images, and official resources", async () => {
 		const user = userEvent.setup()
 		render(<EnsCommissionAnnouncement isLoggedIn={false} />)
-		await user.click(screen.getByRole("tab", { name: "Announcement" }))
+		await user.click(screen.getByRole("tab", { name: "Announcements" }))
 
 		expect(
 			screen.getByRole("heading", {
@@ -161,7 +161,7 @@ describe("EnsCommissionAnnouncement", () => {
 	it("changes images with carousel controls", async () => {
 		const user = userEvent.setup()
 		render(<EnsCommissionAnnouncement isLoggedIn />)
-		await user.click(screen.getByRole("tab", { name: "Announcement" }))
+		await user.click(screen.getByRole("tab", { name: "Announcements" }))
 
 		expect(screen.getByRole("button", { name: /previous announcement graphic/i })).toBeEnabled()
 		const next = screen.getByRole("button", { name: /next announcement graphic/i })

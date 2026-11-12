@@ -107,7 +107,9 @@ describe("client transaction cards keep the flat accent shell and the current co
 			screen.getByText("Upload your document and schedule a session with an ENP.")
 		).toBeVisible()
 		expect(
-			screen.getByText("Browse accredited notaries and book with the one you pick.")
+			screen.getByText(
+				"Browse Supreme Court commissioned ENPs and book with the one you pick."
+			)
 		).toBeVisible()
 		expect(document.body.innerHTML).not.toContain("border-l-4")
 		expect(document.body.innerHTML).toContain("flat-surface")

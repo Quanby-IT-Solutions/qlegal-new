@@ -71,7 +71,7 @@ export function GooglePrivacyConsentDialog({
 							</AlertDialogTitle>
 							<AlertDialogDescription className="text-foreground/75 text-sm leading-snug text-pretty dark:text-white/70">
 								{description} The checkbox unlocks after both{" "}
-								<span className="text-primary font-medium">General Terms</span> and{" "}
+								<span className="text-primary font-medium">Terms of Use</span> and{" "}
 								<span className="text-primary font-medium">Privacy Policy</span> are checked.
 							</AlertDialogDescription>
 						</div>

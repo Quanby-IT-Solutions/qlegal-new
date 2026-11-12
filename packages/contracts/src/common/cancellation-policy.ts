@@ -5,14 +5,14 @@ export const ENP_FULL_CANCELLATION_ENTRY_TYPE = "enp_full_cancellation" as const
 
 /** Client-facing. Applies after payment, before or after the session starts. */
 export const CLIENT_CANCELLATION_POLICY =
-	"After payment, whether or not the session has started, the platform fee and EDST are non-refundable. That includes leaving after an outage in the middle of a session. Any reschedule, refund, or no refund of the notarial act fee or consultation fee is between you and the ENP or lawyer. The platform does not decide or issue that refund."
+	"After payment, whether or not the session has started, the platform fee and Electronic Documentary Stamp Tax (EDST) are non-refundable. That includes leaving after an outage in the middle of a session. Any reschedule, refund, or no refund of the notarial act fee or consultation fee is between you and the ENP or lawyer. The platform does not decide or issue that refund."
 
 export const CLIENT_CANCEL_BEFORE_PAYMENT =
 	"You can cancel before payment with no charge."
 
 /** Same rule, for terms, FAQ, and notices that are not speaking to the client as "you". */
 export const CLIENT_CANCELLATION_POLICY_THIRD_PERSON =
-	"Before payment, the client may cancel with no charge. After payment, whether or not the session has started, the platform fee and EDST are non-refundable. That includes the client leaving after an outage in the middle of a session. Any reschedule, refund, or no refund of the notarial act fee or consultation fee is between the client and the ENP or lawyer. The platform does not decide or issue that refund."
+	"Before payment, the client may cancel with no charge. After payment, whether or not the session has started, the platform fee and Electronic Documentary Stamp Tax (EDST) are non-refundable. That includes the client leaving after an outage in the middle of a session. Any reschedule, refund, or no refund of the notarial act fee or consultation fee is between the client and the ENP or lawyer. The platform does not decide or issue that refund."
 
 /** Shown to the ENP before a full cancellation debits the wallet. */
 export const ENP_FULL_CANCELLATION_POLICY =
@@ -22,7 +22,11 @@ export const ENP_RESCHEDULE_POLICY =
 	"Rescheduling debits 1 Qredit (PHP 50) from your Qredit wallet. That Qredit is non-refundable. The client pays nothing."
 
 export const CLIENT_RESCHEDULE_AFTER_PAYMENT_POLICY =
-	"Rescheduling after payment costs PHP 50, paid when you choose the new time. 1 Qredit (PHP 50) is also debited from your ENP or lawyer's Qredit wallet. That Qredit is non-refundable."
+	"After payment, rescheduling costs 1 Qredit (PHP 50), paid when you choose the new time. That Qredit is non-refundable. Your ENP or lawyer is not charged."
+
+/** Checkout prompt. The schedule changes only after this payment succeeds. */
+export const CLIENT_RESCHEDULE_CHECKOUT_MESSAGE =
+	"Pay 1 Qredit (PHP 50) to confirm this reschedule. The new time is saved after that payment. Your ENP or lawyer is not charged."
 
 export const CLIENT_RESCHEDULE_BEFORE_PAYMENT =
 	"Before payment, you can move this schedule with no charge."
@@ -45,7 +49,7 @@ export const ENP_RESCHEDULE_POSTPAID_LIMIT =
 	"This reschedule would pass your postpaid Qredit limit. Buy Qredits or pay your open statement, then try again. The schedule was not changed."
 
 export const CLIENT_RESCHEDULE_ENP_CANNOT_COVER =
-	"This reschedule debits 1 Qredit from your ENP or lawyer. Their Qredit wallet cannot cover it, so the new time was not saved and you were not charged PHP 50."
+	"This reschedule debits 1 Qredit (PHP 50) from your ENP or lawyer. Their Qredit wallet cannot cover it, so the new time was not saved and you were not charged."
 
 /**
  * Only an explicit ENP full cancellation uses the cancellation debit.
