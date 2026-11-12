@@ -757,6 +757,7 @@ export function AppointmentMeetingContent({
 	const [leavePendingEnbOpen, setLeavePendingEnbOpen] = React.useState(false)
 	const [enbPromptDismissed, setEnbPromptDismissed] = React.useState(false)
 	const enbReadyNotifiedRef = React.useRef<string | null>(null)
+	const autoCompleteNotarizationRef = React.useRef(false)
 	const [rescheduleOpen, setRescheduleOpen] = React.useState(false)
 	const [enbHandoffOpen, setEnbHandoffOpen] = React.useState(false)
 	const [signingEnbRequestId, setSigningEnbRequestId] = React.useState<string | null>(null)
@@ -1750,6 +1751,28 @@ export function AppointmentMeetingContent({
 			)
 		}
 	}
+
+	React.useEffect(() => {
+		if (!isEnp || isConsultation) return
+		if (enbSigningStatus !== "not_started") {
+			autoCompleteNotarizationRef.current = false
+			return
+		}
+		if (!canStartEnbSigning) return
+		if (!notarizedPdfEndSessionGate.allDocumentsSigned) return
+		if (completeNotarizationDisabled || startEnbSigning.isPending) return
+		if (autoCompleteNotarizationRef.current) return
+		autoCompleteNotarizationRef.current = true
+		void onCompleteNotarization()
+	}, [
+		canStartEnbSigning,
+		completeNotarizationDisabled,
+		enbSigningStatus,
+		isConsultation,
+		isEnp,
+		notarizedPdfEndSessionGate.allDocumentsSigned,
+		startEnbSigning.isPending,
+	])
 
 	async function onConfirmEnpAttestation() {
 		if (!enpAttestationAcknowledged) return
