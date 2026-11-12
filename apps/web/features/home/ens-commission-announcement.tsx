@@ -148,7 +148,7 @@ export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 								? ([["Notarization Guide", "notarization-guide"]] as const)
 								: []),
 							["Video", "video"],
-							["Announcements", "announcement"],
+							["Announcement", "announcement"],
 							...(!isNotarioPh ? ([["Events", "events"]] as const) : []),
 							isNotarioPh
 								? (["Trainings & Webinars", "training"] as const)
