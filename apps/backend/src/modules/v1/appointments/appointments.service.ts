@@ -23,6 +23,7 @@ import {
 import {
 	areSignerSchedulesShared,
 	canAccessRenSessionRecording,
+	CLIENT_RESCHEDULE_CHECKOUT_MESSAGE,
 	CLIENT_RESCHEDULE_FEE_PHP,
 	clientRescheduleRequiresFee,
 	CONSULTATION_BOOKING_HOLD_MINUTES,
@@ -1682,11 +1683,10 @@ export class AppointmentsService {
 		const now = new Date()
 		const quoteScheduledAt = areSignerSchedulesShared(nextSlots) ? earliestAt : null
 
-		await this.tokens.chargeEnpRescheduleToken({
+		await this.chargeEnpInitiatedReschedule({
 			userId: row.enpUserId,
 			appointmentId,
-			rescheduleKey: `enp:${appointmentId}:${nextSlots.map(slot => `${slot.role}@${slot.scheduledAt}`).join("|")}`,
-			audience: "enp",
+			fingerprint: nextSlots.map(slot => `${slot.role}:${slot.scheduledAt}`).join("|"),
 		})
 
 		await db.transaction(async tx => {
@@ -2004,12 +2004,18 @@ export class AppointmentsService {
 		const parentDurationMinutes =
 			leftoverByAppointmentId.get(appointmentId) ?? row.durationMinutes
 
-		await this.tokens.chargeEnpRescheduleToken({
-			userId: row.enpUserId,
-			appointmentId,
-			rescheduleKey: `enp:${appointmentId}:${nextSlots.map(slot => `${slot.role}@${slot.scheduledAt}`).join("|")}`,
-			audience: "enp",
-		})
+		if (wasLive) {
+			await this.tokens.chargeEnpRenRescheduleToken({
+				userId: row.enpUserId,
+				appointmentId,
+			})
+		} else {
+			await this.chargeEnpInitiatedReschedule({
+				userId: row.enpUserId,
+				appointmentId,
+				fingerprint: nextSlots.map(slot => `${slot.role}:${slot.scheduledAt}`).join("|"),
+			})
+		}
 
 		await db.transaction(async tx => {
 			const parentCanStart =
@@ -2293,16 +2299,14 @@ export class AppointmentsService {
 				message: "Only confirmed or in-session consultations can be rescheduled",
 			})
 		}
-
 		if (row.scheduledAt.getTime() === scheduledAt.getTime()) {
-			return (await this.shapeMany([row]))[0]!
+			return this.getOne(ctx, appointmentId)
 		}
 
-		await this.tokens.chargeEnpRescheduleToken({
+		await this.chargeEnpInitiatedReschedule({
 			userId: row.enpUserId,
 			appointmentId,
-			rescheduleKey: `enp:${appointmentId}:${scheduledAt.toISOString()}`,
-			audience: "enp",
+			fingerprint: scheduledAt.toISOString(),
 		})
 
 		const now = new Date()
@@ -2389,9 +2393,27 @@ export class AppointmentsService {
 	}
 
 	/**
+	 * Debit 1 Qredit (PHP 50) from the ENP or lawyer before any schedule write.
+	 * The key is the target schedule, so a retry after a failed write does not
+	 * charge again and does not leave a half-applied reschedule.
+	 */
+	private async chargeEnpInitiatedReschedule(input: {
+		userId: string
+		appointmentId: string
+		fingerprint: string
+	}): Promise<void> {
+		await this.tokens.chargeEnpRescheduleToken({
+			userId: input.userId,
+			appointmentId: input.appointmentId,
+			rescheduleKey: `enp:${input.appointmentId}:${input.fingerprint}`,
+			audience: "enp",
+		})
+	}
+
+	/**
 	 * Client moves the schedule. Before payment this is free. After a succeeded
-	 * session payment, the new time is saved only once the PHP 50 checkout succeeds,
-	 * and that success debits 1 Qredit from the ENP or lawyer.
+	 * session payment, the new time is saved only once the client pays 1 Qredit
+	 * (PHP 50). The ENP or lawyer is not debited.
 	 */
 	async beginClientReschedule(
 		ctx: QlegalSessionContext | null,
@@ -2441,14 +2463,10 @@ export class AppointmentsService {
 			}
 		}
 
-		await this.tokens.assertEnpRescheduleAffordable({
-			userId: row.enpUserId,
-			appointmentId: input.id,
-			audience: "client",
-		})
 		if (!isMeetingPaymentProviderConfigured()) {
 			throw new ORPCError("SERVICE_UNAVAILABLE", {
-				message: "Online checkout is not configured, so the PHP 50 reschedule fee cannot be collected. The schedule was not changed.",
+				message:
+					"Online checkout is not configured, so the 1 Qredit (PHP 50) reschedule fee cannot be collected. The schedule was not changed.",
 			})
 		}
 
@@ -2476,8 +2494,7 @@ export class AppointmentsService {
 				amountPhp: CLIENT_RESCHEDULE_FEE_PHP,
 				paymentIntentId: openFee.id,
 				checkoutUrl: openMeta.checkoutUrl,
-				message:
-					"Pay PHP 50 to confirm this reschedule. The new time is saved after payment, and 1 Qredit is debited from your ENP or lawyer. That Qredit is non-refundable.",
+				message: CLIENT_RESCHEDULE_CHECKOUT_MESSAGE,
 			}
 		}
 
@@ -2538,8 +2555,7 @@ export class AppointmentsService {
 				amountPhp: CLIENT_RESCHEDULE_FEE_PHP,
 				paymentIntentId: intent.id,
 				checkoutUrl: link.link,
-				message:
-					"Pay PHP 50 to confirm this reschedule. The new time is saved after payment, and 1 Qredit is debited from your ENP or lawyer. That Qredit is non-refundable.",
+				message: CLIENT_RESCHEDULE_CHECKOUT_MESSAGE,
 			}
 		} catch (error) {
 			await db

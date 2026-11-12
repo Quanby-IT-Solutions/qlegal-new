@@ -59,6 +59,7 @@ import { StatusPill } from "@/features/notary-directory/components/client-status
 import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
 import {
 	clientStatusFromAppointment,
+	isSyntheticClientTransactionTitle,
 	type ClientTransactionStatus,
 } from "@/features/notary-directory/lib/client-transaction-rows"
 import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-badge"
@@ -239,6 +240,7 @@ function recentTransactions(
 	const rows: RecentTransaction[] = []
 
 	for (const appointment of appointments) {
+		if (isSyntheticClientTransactionTitle(appointment.title)) continue
 		if (CLOSED_APPOINTMENT.has(appointment.status)) continue
 		rows.push({
 			id: appointment.id,
@@ -252,6 +254,7 @@ function recentTransactions(
 	}
 
 	for (const review of reviews) {
+		if (isSyntheticClientTransactionTitle(review.title)) continue
 		if (review.approvedAppointmentId && appointmentIds.has(review.approvedAppointmentId)) continue
 		if (CLOSED_REVIEW.has(review.status)) continue
 		rows.push({
@@ -688,7 +691,7 @@ export function ClientActivityBento({
 								href={uploadsHref}
 								className="text-primary font-medium underline-offset-2 hover:underline"
 							>
-								Upload document
+								Upload a document
 							</Link>
 						</p>
 					) : (
@@ -822,7 +825,7 @@ export function ClientActivityBento({
 							onClick={() => setUploadOpen(true)}
 							icon={Upload04Icon}
 							tone="navy"
-							title="Upload document"
+							title="Upload a document"
 							description="Send a document for notarization."
 						/>
 						<QuickAction

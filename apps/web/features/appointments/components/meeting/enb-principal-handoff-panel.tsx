@@ -6,6 +6,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Button } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
+
 import { MeetingPaymentQrCanvas } from "./meeting-payment-qr"
 
 interface EnbPrincipalHandoffPanelProps {
@@ -29,12 +30,12 @@ function SigningLinkRow({
 	onCopy: () => void
 }) {
 	return (
-		<div className="flex w-full min-w-0 items-stretch">
+		<div className="flex w-full min-w-0 items-center">
 			<Input
 				readOnly
 				value={signUrl}
 				title={signUrl}
-				className="min-w-0 w-0 flex-1 rounded-r-none border-r-0 truncate text-xs"
+				className="w-0 min-w-0 flex-1 truncate rounded-r-none border-r-0 text-xs"
 				aria-label="Signing link"
 			/>
 			<Button
@@ -64,7 +65,8 @@ export function EnbPrincipalHandoffPanel({
 
 	function handleCopy() {
 		if (!signUrl) return
-		void navigator.clipboard.writeText(signUrl)
+		void navigator.clipboard
+			.writeText(signUrl)
 			.then(() => {
 				setCopied(true)
 				setTimeout(() => setCopied(false), 2000)
@@ -83,12 +85,13 @@ export function EnbPrincipalHandoffPanel({
 
 	if (compact) {
 		return (
-			<div className="bg-muted/40 max-w-full overflow-x-hidden rounded-lg border p-3">
-				<div className="flex min-w-0 max-w-full flex-col gap-3 sm:flex-row">
+			<div className="bg-muted/40 @container max-w-full overflow-x-hidden rounded-lg border p-3">
+				{/* Row only when this panel is wide enough for the 152px QR plus actions. */}
+				<div className="flex max-w-full min-w-0 flex-col gap-3 @min-[22rem]:flex-row @min-[22rem]:items-start">
 					<MeetingPaymentQrCanvas
 						payload={signUrl}
 						width={qrWidth}
-						className="mx-auto shrink-0 self-start p-2 sm:mx-0"
+						className="mx-auto shrink-0 self-start p-2 @min-[22rem]:mx-0"
 						label={qrLabel ?? `QR code for ${principalLabel} to sign`}
 					/>
 					<div className="min-w-0 flex-1 space-y-2">
@@ -99,14 +102,19 @@ export function EnbPrincipalHandoffPanel({
 						</p>
 						<div className="flex min-w-0 flex-col gap-2">
 							{showOpenButton ? (
-								<Button type="button" size="sm" className="w-full min-w-0 gap-2" onClick={handleOpen}>
+								<Button
+									type="button"
+									size="sm"
+									className="w-full min-w-0 gap-2"
+									onClick={handleOpen}
+								>
 									<HugeiconsIcon
 										icon={LinkSquare02Icon}
 										strokeWidth={2}
 										className="size-4 shrink-0"
 										aria-hidden
 									/>
-									<span className="truncate">Open</span>
+									<span>Open</span>
 								</Button>
 							) : null}
 							<SigningLinkRow signUrl={signUrl} copied={copied} onCopy={handleCopy} />
@@ -118,7 +126,7 @@ export function EnbPrincipalHandoffPanel({
 	}
 
 	return (
-		<div className="bg-muted/40 max-w-full overflow-x-hidden rounded-lg border p-3">
+		<div className="bg-muted/40 @container max-w-full overflow-x-hidden rounded-lg border p-3">
 			<div className="space-y-1">
 				<p className="text-sm font-medium">Sign without opening email</p>
 				<p className="text-muted-foreground text-xs leading-relaxed">
@@ -134,27 +142,32 @@ export function EnbPrincipalHandoffPanel({
 				</p>
 			</div>
 
-			{/* Stack QR above actions. Viewport sm:flex-row was used inside a sm:max-w-sm dialog, so the 200px QR squeezed the button and link. */}
+			{/* Viewport sm:flex-row used to fire inside a sm:max-w-sm dialog, squeezing the
+			    200px QR against the open button and signing link. Switch at the panel width. */}
 			<div
 				data-slot="enb-handoff-layout"
-				className="mt-3 flex min-w-0 max-w-full flex-col items-stretch gap-3"
+				className="mt-3 flex max-w-full min-w-0 flex-col items-stretch gap-3 @min-[28rem]:flex-row @min-[28rem]:items-start"
 			>
 				<MeetingPaymentQrCanvas
 					payload={signUrl}
 					width={qrWidth}
-					className="mx-auto shrink-0"
+					className="mx-auto shrink-0 @min-[28rem]:mx-0"
 					label={qrLabel ?? `QR code for ${principalLabel} to sign the notarial book`}
 				/>
-				<div className="flex w-full min-w-0 flex-col gap-2">
+				<div className="flex w-full min-w-0 flex-1 flex-col justify-center gap-2">
 					{showOpenButton ? (
-						<Button type="button" className="w-full min-w-0 justify-center gap-2" onClick={handleOpen}>
+						<Button
+							type="button"
+							className="w-full min-w-0 justify-center gap-2"
+							onClick={handleOpen}
+						>
 							<HugeiconsIcon
 								icon={LinkSquare02Icon}
 								strokeWidth={2}
 								className="size-4 shrink-0"
 								aria-hidden
 							/>
-							<span className="truncate">Open signing page</span>
+							<span>Open signing page</span>
 						</Button>
 					) : null}
 					<SigningLinkRow signUrl={signUrl} copied={copied} onCopy={handleCopy} />

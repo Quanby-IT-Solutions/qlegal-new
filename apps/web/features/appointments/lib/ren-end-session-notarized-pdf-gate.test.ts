@@ -37,7 +37,7 @@ describe("renEndSessionNotarizedPdfGate", () => {
 		).toEqual({ blocked: false, awaitingCount: 0 })
 	})
 
-	it("blocks while a completed live document is still storing the sealed PDF", () => {
+	it("blocks while a completed live document still needs View / sealed PDF storage", () => {
 		const doc = liveDoc({
 			signers: {
 				completed: true,

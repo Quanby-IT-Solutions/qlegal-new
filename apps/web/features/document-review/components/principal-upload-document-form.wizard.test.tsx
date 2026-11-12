@@ -117,7 +117,7 @@ function renderForm(ui: ReactElement) {
 }
 
 function dropzoneBeforeMode(): boolean {
-	const dropzone = screen.getByText(/Drag and drop PDF files here/i)
+	const dropzone = screen.getByText(/Drag and drop PDF, Word, or image files here/i)
 	const mode = screen.getByText(/^(Select )?Mode of (Notarization|Consultation)$/)
 	return Boolean(dropzone.compareDocumentPosition(mode) & Node.DOCUMENT_POSITION_FOLLOWING)
 }
@@ -212,7 +212,7 @@ async function fillDocumentInfo(
 	fireEvent.change(scope.getByLabelText("Purpose of notarization or notarial request"), {
 		target: { value: "Bank requirement" },
 	})
-	await user.click(scope.getByRole("combobox", { name: "Document type" }))
+	await user.click(scope.getByRole("combobox", { name: "Select Document Type" }))
 	await user.click(await screen.findByRole("option", { name: "Others" }))
 	fireEvent.change(scope.getByLabelText("Document type name"), {
 		target: { value: "Deed of Sale" },
@@ -305,8 +305,8 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 
 		expect(screen.getByText("1 of 2")).toBeInTheDocument()
-		expect(screen.getByText("Upload documents")).toBeInTheDocument()
-		expect(screen.getByText(/Drag and drop PDF files here/i)).toBeInTheDocument()
+		expect(screen.getByText("Upload a document")).toBeInTheDocument()
+		expect(screen.getByText(/Drag and drop PDF, Word, or image files here/i)).toBeInTheDocument()
 		expect(screen.queryByText("How many parties sign this document?")).not.toBeInTheDocument()
 		expect(
 			screen.queryByRole("radiogroup", { name: "Who signs this document?" })
@@ -860,7 +860,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 			if (!(form instanceof HTMLFormElement)) throw new Error("Upload form was not rendered")
 			fireEvent.submit(form)
 
-			const documentType = screen.getByRole("combobox", { name: "Document type" })
+			const documentType = screen.getByRole("combobox", { name: "Select Document Type" })
 			expect(documentType).toHaveFocus()
 			expect(documentType).toHaveAttribute("aria-invalid", "true")
 			expect(documentType.getAttribute("aria-describedby")).toContain(

@@ -58,6 +58,7 @@ export function documentNotarizedPdfFetchable(doc: RenNotarizedPdfGateDoc): bool
 	if (!documentExpectsNotarizedPdf(doc)) return false
 	const isPreSigned = documentIsPreSignedForNotarizedPdf(doc)
 	const sealedPdfStored = doc.signers?.notarizedStoredInDb === true
+	// Live: keep End session gated on View (or webhook storage). Do not prefetch/archive early.
 	return isPreSigned || sealedPdfStored
 }
 

@@ -147,6 +147,10 @@ import {
 	quoteAutofillPlansMatch,
 	type QuoteLineAutofillPlan,
 } from "../lib/quote-line-autofill"
+import {
+	quoteSeedSignerCount,
+	withSharedQuoteSchedule,
+} from "../lib/seed-quote-session-slots"
 import { downloadReviewFile } from "../lib/review-file-actions"
 import { resetReviewerConfirmations } from "../lib/reviewer-confirmation-state"
 import {
@@ -414,8 +418,13 @@ export function SendReviewQuoteDialog({
 		saved: profileQ.data?.externalPaymentDetails,
 		altpaynetEnabled,
 	})
-	const availableCompaniesQ = useAvailableBillingCompaniesQuery(open)
+	const quoteEnpId = request?.enpId?.trim() || null
+	const availableCompaniesQ = useAvailableBillingCompaniesQuery(
+		open && Boolean(quoteEnpId),
+		quoteEnpId
+	)
 	const availableCompanies = availableCompaniesQ.data?.items ?? []
+	const canInlineGrant = availableCompaniesQ.data?.canInlineGrant === true
 	const isArrangementChannel =
 		paymentChannel.channel === "billing_arrangement" || paymentChannel.channel === "waived"
 	const [consultationFeePhp, setConsultationFeePhp] = React.useState("")
@@ -573,7 +582,11 @@ export function SendReviewQuoteDialog({
 								signingMode,
 								f.expectedSessionSignerCount ?? 2
 							)
-					const signerCount = f.expectedSessionSignerCount ?? derivedRoles.length
+					const signerCount = quoteSeedSignerCount({
+						hasClientSigningDetails: Boolean(f.clientSigningDetails),
+						expectedSessionSignerCount: f.expectedSessionSignerCount,
+						derivedRolesLength: derivedRoles.length,
+					})
 					const scheduledAt = defaultScheduledAt
 					const savedSlots =
 						f.sessionSignerSlots && f.sessionSignerSlots.length === signerCount
@@ -584,12 +597,7 @@ export function SendReviewQuoteDialog({
 										: defaultSessionSignerRolesForSigningMode(signingMode, signerCount),
 									scheduledAt
 								)
-					const seededSlots = seededAt
-						? savedSlots.map(slot =>
-								slot.role === "principal" ? { ...slot, scheduledAt: seededAt } : slot
-							)
-						: savedSlots
-					const sessionSignerSlots = seededSlots
+					const sessionSignerSlots = withSharedQuoteSchedule(savedSlots, scheduledAt)
 					return {
 						fileObjectId: f.fileObjectId,
 						label: f.displayName ?? f.fileObjectId.slice(0, 8),
@@ -2349,7 +2357,7 @@ export function SendReviewQuoteDialog({
 														qreditPreviewQ.preview?.isEstimate ?? true,
 														consultationDurationMinutes
 													)
-												: `${draftSessionSignerCount} signer${draftSessionSignerCount === 1 ? "" : "s"} for this session. Final once you send the quote.`
+												: null
 										}
 										showVat={enpVatRegistered}
 									/>
@@ -2376,7 +2384,7 @@ export function SendReviewQuoteDialog({
 										showOutright={showOutrightPayments}
 										showWaiver={!isConsultationQuote && totalPhp === 0}
 										allowBilling={!isConsultationQuote}
-										allowInlineGrant={!profileQ.data?.firmBranding}
+										allowInlineGrant={canInlineGrant}
 										altpaynetEnabled={altpaynetEnabled}
 										allowCash={allowCashQuote}
 										availableCompanies={availableCompanies}

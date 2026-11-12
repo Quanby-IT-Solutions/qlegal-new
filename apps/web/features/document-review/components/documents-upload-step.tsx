@@ -27,7 +27,11 @@ import {
 
 import { formatBytes } from "../lib/constants"
 import { isUploadSizeLimitError } from "../lib/upload-limit-error"
-import { CLIENT_JURAT_UNSIGNED_BODY, JuratUnsignedReminder } from "./jurat-unsigned-reminder"
+import {
+	CLIENT_JURAT_UNSIGNED_BODY_PARAGRAPHS,
+	CLIENT_JURAT_UNSIGNED_TITLE,
+	JuratUnsignedReminder,
+} from "./jurat-unsigned-reminder"
 
 export interface UploadedDocument {
 	fileObjectId: string
@@ -344,8 +348,8 @@ export function DocumentsUploadStep({
 	return (
 		<div className="space-y-4">
 			{showJuratUploadNotice ? (
-				<JuratUnsignedReminder title="Jurat documents must be unsigned">
-					{CLIENT_JURAT_UNSIGNED_BODY}
+				<JuratUnsignedReminder title={CLIENT_JURAT_UNSIGNED_TITLE}>
+					{CLIENT_JURAT_UNSIGNED_BODY_PARAGRAPHS}
 				</JuratUnsignedReminder>
 			) : null}
 			{showNotarialRequestUploadNotice ? (
@@ -382,7 +386,7 @@ export function DocumentsUploadStep({
 				}}
 			>
 				<p className="text-sm font-medium">
-					{dropActive ? "Drop files here" : "Drag and drop PDF files here"}
+					{dropActive ? "Drop files here" : "Drag and drop PDF, Word, or image files here"}
 				</p>
 				<p className="text-muted-foreground mt-1 max-w-sm text-xs leading-relaxed">
 					Or choose files from your device. Your notary will classify each document when they review
