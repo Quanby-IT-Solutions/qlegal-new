@@ -11,6 +11,8 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
+import { Input } from "@/core/components/ui/input"
+import { Label } from "@/core/components/ui/label"
 import { Spinner } from "@/core/components/ui/spinner"
 import { cn } from "@/core/lib/utils"
 import {
@@ -28,13 +30,9 @@ import {
 	inspectPdfPageSize,
 	type PdfPageSizeSummary,
 } from "@/features/appointments/lib/pdf-page-size"
-import { brand } from "@/core/brand/brand"
 import { env } from "@/env"
 
 import { PasswordUnlockedPdfPreview } from "./password-unlocked-pdf-preview"
-
-const PASSWORD_PROTECTED_NOTARIZED_PREVIEW_MESSAGE =
-	`This notarized PDF is password-protected, so the in-app preview cannot show its contents. Use Download PDF and open it with the document password from your ${brand.name} messages.`
 
 export type DocumentPreviewKycImage = {
 	url: string
@@ -228,6 +226,69 @@ function resolvePdfViewerSrc(pdfUrl: string, viewerHash?: string | null): string
 	return `${pdfUrl}${hash.startsWith("#") ? hash : `#${hash}`}`
 }
 
+function SealedPdfPasswordGate({
+	knownPassword,
+	onUnlock,
+}: {
+	knownPassword: string | null
+	onUnlock: (password: string) => void
+}) {
+	const [password, setPassword] = React.useState("")
+	const [error, setError] = React.useState<string | null>(null)
+
+	function submit(event: React.FormEvent) {
+		event.preventDefault()
+		const value = password.trim()
+		if (!value) {
+			setError("Enter the document password to open this sealed PDF.")
+			return
+		}
+		setError(null)
+		onUnlock(value)
+	}
+
+	return (
+		<div className="flex h-full min-h-[50vh] items-center justify-center px-6">
+			<form onSubmit={submit} className="w-full max-w-sm space-y-4">
+				<div className="space-y-1.5 text-center">
+					<p className="text-sm font-medium">Password required</p>
+					<p className="text-muted-foreground text-xs leading-relaxed">
+						This notarized PDF is password-protected. Enter the document password to preview it.
+						Download still opens the encrypted file in your browser.
+					</p>
+				</div>
+				<div className="space-y-2">
+					<Label htmlFor="sealed-pdf-preview-password">Document password</Label>
+					<Input
+						id="sealed-pdf-preview-password"
+						type="password"
+						autoComplete="off"
+						value={password}
+						onChange={event => {
+							setPassword(event.target.value)
+							if (error) setError(null)
+						}}
+						placeholder="Enter password"
+					/>
+					{error ? (
+						<p className="text-destructive text-xs" role="alert">
+							{error}
+						</p>
+					) : null}
+					{knownPassword ? (
+						<p className="text-muted-foreground text-xs">
+							Hint: the document password is also shown next to View / Download on this page.
+						</p>
+					) : null}
+				</div>
+				<Button type="submit" className="w-full">
+					Unlock preview
+				</Button>
+			</form>
+		</div>
+	)
+}
+
 export function DocumentPreviewWithKycPanel({
 	fileObjectId = null,
 	pdfSourceUrl = null,
@@ -244,6 +305,9 @@ export function DocumentPreviewWithKycPanel({
 }: DocumentPreviewWithKycPanelProps) {
 	const [pdfUrl, setPdfUrl] = React.useState<string | null>(null)
 	const [encryptedBlob, setEncryptedBlob] = React.useState<Blob | null>(null)
+	/** True when the fetched sealed PDF needs pdf.js unlock (has `/Encrypt`). */
+	const [sealedNeedsPdfJsUnlock, setSealedNeedsPdfJsUnlock] = React.useState(false)
+	const [knownPassword, setKnownPassword] = React.useState<string | null>(null)
 	const [unlockPassword, setUnlockPassword] = React.useState<string | null>(null)
 	const [pdfLoading, setPdfLoading] = React.useState(false)
 	const [pdfError, setPdfError] = React.useState<string | null>(null)
@@ -262,6 +326,8 @@ export function DocumentPreviewWithKycPanel({
 				return null
 			})
 			setEncryptedBlob(null)
+			setSealedNeedsPdfJsUnlock(false)
+			setKnownPassword(null)
 			setUnlockPassword(null)
 			setPdfError(null)
 			setPdfLoading(false)
@@ -274,6 +340,8 @@ export function DocumentPreviewWithKycPanel({
 		setPdfLoading(true)
 		setPdfError(null)
 		setEncryptedBlob(null)
+		setSealedNeedsPdfJsUnlock(false)
+		setKnownPassword(null)
 		setUnlockPassword(null)
 		onPageSizeChange?.(null)
 
@@ -287,29 +355,39 @@ export function DocumentPreviewWithKycPanel({
 
 		void load
 			.then(async blob => {
-				if (await pdfBlobLooksEncrypted(blob)) {
-					if (cancelled) return
-					// Sealed notarized PDFs: unlock in-app with the open-password (header or prop).
-					if (notarizedUrl) {
-						const password =
-							getNotarizedPdfDocumentPassword(notarizedUrl)?.trim() || propPassword
-						if (password) {
-							setEncryptedBlob(blob)
-							setUnlockPassword(password)
-							setPdfUrl(prev => {
-								if (prev?.startsWith("blob:")) URL.revokeObjectURL(prev)
-								return null
-							})
-							return
-						}
-						onPageSizeChange?.(null)
-						setPdfError(PASSWORD_PROTECTED_NOTARIZED_PREVIEW_MESSAGE)
-						return
-					}
+				if (cancelled) return
+				const password =
+					(notarizedUrl
+						? getNotarizedPdfDocumentPassword(notarizedUrl)?.trim() || propPassword
+						: propPassword) || null
+				const encrypted = await pdfBlobLooksEncrypted(blob)
+
+				/**
+				 * Sealed notarized View: require typing the open-password when the PDF is encrypted
+				 * or we already know the document password. Fetch still happens first (blob is kept).
+				 * - Encrypted → gate → pdf.js unlock
+				 * - Password known but no `/Encrypt` → gate for UX, then iframe (do not risk pdf.js)
+				 * - Neither → iframe so View never goes blank
+				 */
+				if (notarizedUrl && (encrypted || password)) {
+					setEncryptedBlob(blob)
+					setSealedNeedsPdfJsUnlock(encrypted)
+					setKnownPassword(password)
+					setUnlockPassword(null)
+					onPageSizeChange?.(null)
+					setPdfUrl(prev => {
+						if (prev?.startsWith("blob:")) URL.revokeObjectURL(prev)
+						return null
+					})
+					return
+				}
+
+				if (encrypted) {
 					onPageSizeChange?.(null)
 					setPdfError(PASSWORD_PROTECTED_PDF_PREVIEW_MESSAGE)
 					return
 				}
+
 				void inspectPdfPageSize(blob).then(size => {
 					if (!cancelled) onPageSizeChange?.(size)
 				})
@@ -320,6 +398,8 @@ export function DocumentPreviewWithKycPanel({
 				}
 				createdBlobUrl = url
 				setEncryptedBlob(null)
+				setSealedNeedsPdfJsUnlock(false)
+				setKnownPassword(null)
 				setUnlockPassword(null)
 				setPdfUrl(prev => {
 					if (prev?.startsWith("blob:")) URL.revokeObjectURL(prev)
@@ -342,6 +422,26 @@ export function DocumentPreviewWithKycPanel({
 			if (createdBlobUrl) URL.revokeObjectURL(createdBlobUrl)
 		}
 	}, [active, canLoadPdf, loadKey, notarizedUrl, onPageSizeChange, fileObjectId, propPassword])
+
+	function handleSealedPasswordUnlock(password: string) {
+		if (sealedNeedsPdfJsUnlock) {
+			setUnlockPassword(password)
+			return
+		}
+		// Password typed for UX, but the stream is not encrypted — show the already-fetched blob.
+		if (!encryptedBlob) return
+		const blob = encryptedBlob
+		const url = URL.createObjectURL(blob)
+		setEncryptedBlob(null)
+		setKnownPassword(null)
+		setSealedNeedsPdfJsUnlock(false)
+		setUnlockPassword(null)
+		setPdfUrl(prev => {
+			if (prev?.startsWith("blob:")) URL.revokeObjectURL(prev)
+			return url
+		})
+		void inspectPdfPageSize(blob).then(size => onPageSizeChange?.(size))
+	}
 
 	const hasKycImages = Boolean(kyc?.front?.url || kyc?.back?.url)
 	const kycName = kyc?.name?.trim() || "Participant"
@@ -387,11 +487,17 @@ export function DocumentPreviewWithKycPanel({
 					<div className="text-muted-foreground flex h-full min-h-[50vh] items-center justify-center px-6 text-center text-sm">
 						{pdfError}
 					</div>
-				) : encryptedBlob && unlockPassword ? (
+				) : encryptedBlob && unlockPassword && sealedNeedsPdfJsUnlock ? (
 					<PasswordUnlockedPdfPreview
 						blob={encryptedBlob}
 						password={unlockPassword}
 						title={title}
+						onRetry={() => setUnlockPassword(null)}
+					/>
+				) : encryptedBlob ? (
+					<SealedPdfPasswordGate
+						knownPassword={knownPassword}
+						onUnlock={handleSealedPasswordUnlock}
 					/>
 				) : pdfUrl ? (
 					<iframe

@@ -550,7 +550,7 @@ describe("AppointmentDetailPageContent", () => {
 		expect(screen.queryByRole("link", { name: "Open lobby" })).not.toBeInTheDocument()
 	})
 
-	it("keeps a single live meeting open when rescheduling, so no Qredit fee notice", () => {
+	it("shows the Qredit fee notice when rescheduling a single live meeting", () => {
 		profileData = {
 			id: "enp_123",
 			identityStatus: "verified",
@@ -571,7 +571,9 @@ describe("AppointmentDetailPageContent", () => {
 		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
 
 		expect(screen.getByTestId("ren-signer-schedule-editor")).toBeVisible()
-		expect(screen.queryByTestId("ren-schedule-live-fee-notice")).not.toBeInTheDocument()
+		expect(screen.getByTestId("ren-schedule-live-fee-notice")).toBeVisible()
+		expect(screen.getByText(/charges 1 Qredit/i)).toBeVisible()
+		expect(screen.getByText(/transfers remaining meeting time/i)).toBeVisible()
 	})
 
 	it("does not show reassignment decisions to the assigned ENP", () => {

@@ -88,7 +88,6 @@ export function ClientCancelAppointmentButton({
 				appointmentTitle={appointment.title}
 				actor="client"
 				inSessionRen={inSessionRen}
-				beforePayment={appointment.status === "pending" || appointment.status === "quote_sent"}
 				isPending={cancel.isPending || previewQuery.isLoading}
 				isFirstFreeCancellation={preview?.isFirstFreeCancellation ?? true}
 				cancellationFeePhp={preview?.cancellationFeePhp ?? 0}

@@ -489,9 +489,10 @@ export class MeetingEnbSigningService {
 	 * When a principal finishes document signing, open or extend ENB signing for that principal
 	 * without requiring them to return for a second session.
 	 *
-	 * Pre-signed only for the pad prompt path. Live DocOnChain / DocuSign document signatures
-	 * are written to the ENB on seal via autoRecord — do not flip ENB to active or emit pad
-	 * prompts when a live document is signed (that opens the in-session ENB modal incorrectly).
+	 * Pre-signed uses the in-app pad prompt path. Live DocOnChain / DocuSign signatures are
+	 * written to the ENB via autoRecord (no pad). Once every live document including the ENP
+	 * seal is done, ENB auto-opens and completes so End session unlocks without a manual
+	 * "Complete notarization" click.
 	 */
 	async syncProgressiveEnbAfterDocumentSigning(
 		appointmentId: string,
@@ -522,12 +523,10 @@ export class MeetingEnbSigningService {
 			)) ||
 			(await this.shouldRecordDoconchainPrincipalSignature(apt, documentFileObjectId, "witness"))
 		if (liveDoconchainForThisDoc) {
-			// Live doc signed: never open ENB from not_started. If ENB is already open (mixed /
-			// ENP started), still try auto-record + complete without pad invites for this doc.
+			// Live DocOnChain: never open the in-app ENB pad. When every document (including the
+			// ENP seal) is signed, auto-open ENB, record DocOnChain signatures, and complete.
 			if (apt.enbSigningStatus === "not_started") {
-				this.log.debug(
-					`Progressive ENB skipped for live DocOnChain doc appointment=${appointmentId} doc=${documentFileObjectId}`
-				)
+				await this.autoOpenAndCompleteLiveDoconchainEnbIfReady(appointmentId)
 				return
 			}
 			try {
@@ -657,6 +656,82 @@ export class MeetingEnbSigningService {
 			this.log.warn(`Progressive ENB invite appointment=${appointmentId}: ${msg.slice(0, 200)}`)
 		}
 
+		const [freshApt] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!freshApt) return
+
+		await this.maybeCompleteSigning(freshApt)
+		const status = await this.buildStatus(freshApt, apt.enpUserId)
+		await this.emitSigningUpdate(appointmentId, status)
+	}
+
+	/**
+	 * Live DocOnChain REN/IEN: after the last document seal, prepare registry acts (with the
+	 * same retries as Complete notarization), auto-record ENB signatures, and emit status so
+	 * End session unlocks without a manual Complete notarization click. No-ops until every
+	 * document including the notary is signed, or when pre-signed pad coverage is still missing.
+	 */
+	private async autoOpenAndCompleteLiveDoconchainEnbIfReady(appointmentId: string): Promise<void> {
+		const [apt] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!apt || !this.enbOperationsAllowed(apt)) return
+		if (apt.enbSigningStatus !== "not_started") return
+		if (!(await this.appointmentUsesIenLiveDoconchainPrincipalSignature(apt))) return
+
+		const docsComplete = await this.isAllDocumentSigningComplete(apt.id, apt.enpUserId, {
+			includeNotary: true,
+		})
+		if (!docsComplete) {
+			this.log.debug(
+				`Live DocOnChain ENB auto-open deferred appointment=${appointmentId}: waiting for all document signatures / ENP seal`
+			)
+			return
+		}
+
+		const now = new Date()
+		const retryDelaysMs = [0, 3_000, 8_000, 15_000]
+		let acts: { id: string }[] = []
+
+		for (const delayMs of retryDelaysMs) {
+			if (delayMs > 0) {
+				await new Promise(resolve => setTimeout(resolve, delayMs))
+			}
+			try {
+				await this.registry.syncActsFromEndedMeeting({
+					appointmentId: apt.id,
+					enpUserId: apt.enpUserId,
+					meetingEndedAt: now,
+					allowDuringActiveSession: true,
+					allowWhenMeetingSignaturesComplete: true,
+					allowPartialMeetingSignatures: true,
+				})
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(
+					`Live DocOnChain ENB auto-open registry sync appointment=${appointmentId}: ${msg.slice(0, 200)}`
+				)
+			}
+			acts = await db
+				.select({ id: registryActs.id })
+				.from(registryActs)
+				.where(eq(registryActs.appointmentId, apt.id))
+			if (acts.length > 0) break
+		}
+
+		if (!acts.length) {
+			this.log.warn(
+				`Live DocOnChain ENB auto-open appointment=${appointmentId}: no registry acts yet — ENP may retry Complete notarization`
+			)
+			return
+		}
+
+		await this.autoRecordDoconchainEnbSignaturesIfDocumentComplete(appointmentId)
 		const [freshApt] = await db
 			.select()
 			.from(appointments)

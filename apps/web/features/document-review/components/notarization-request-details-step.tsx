@@ -30,9 +30,8 @@ import {
 	validateNotarizationAppointment,
 	type NotarizationDocumentDetails,
 } from "../lib/notarization-request-details"
-import { ClientSigningStatusInstructions } from "./client-signing-status-instructions"
 import {
-	CLIENT_JURAT_UNSIGNED_BODY,
+	CLIENT_JURAT_UNSIGNED_BODY_PARAGRAPHS,
 	CLIENT_JURAT_UNSIGNED_TITLE,
 	JuratUnsignedReminder,
 } from "./jurat-unsigned-reminder"
@@ -113,7 +112,11 @@ export function NotarizationDocumentInfoFields({
 	return (
 		<div className="space-y-4">
 			<div className="space-y-1.5">
-				<Label htmlFor={`${idPrefix}document-type`}>Document type</Label>
+				<Label htmlFor={`${idPrefix}document-type`}>Select Document Type</Label>
+				<p className="text-muted-foreground text-xs">
+					Select the document type that closely matches your document. If you cannot find a
+					suitable match, choose &ldquo;Other&rdquo; and enter the document name.
+				</p>
 				<DocumentInstrumentSelect
 					id={`${idPrefix}document-type`}
 					label=""
@@ -130,18 +133,11 @@ export function NotarizationDocumentInfoFields({
 					error={documentTypeError}
 					customTitleError={customDocumentTypeError}
 				/>
-				{value.documentTypeSelection !== NOTARIZATION_DOCUMENT_TYPE_OTHER_VALUE ? (
-					<p className="text-muted-foreground text-xs">
-						Choose the closest match. If your document is not listed, select Other and type its
-						name.
-					</p>
-				) : null}
 				{mustBeUnsigned ? (
 					<JuratUnsignedReminder title={CLIENT_JURAT_UNSIGNED_TITLE}>
-						{CLIENT_JURAT_UNSIGNED_BODY}
+						{CLIENT_JURAT_UNSIGNED_BODY_PARAGRAPHS}
 					</JuratUnsignedReminder>
 				) : null}
-				<ClientSigningStatusInstructions />
 			</div>
 			<NotarialCategoryField
 				idPrefix={`${idPrefix}notarial`}
@@ -186,10 +182,7 @@ export function NotarizationDocumentInfoFields({
 							.join(" ") || undefined
 					}
 				/>
-				<p id={`${idPrefix}purpose-helper`} className="text-muted-foreground text-xs">
-					A short reason is enough. For example, bidding, a bank requirement, inspection of ENB, or
-					verification of a notarized document.
-				</p>
+				
 				{purposeError ? (
 					<p
 						id={`${idPrefix}purpose-error`}

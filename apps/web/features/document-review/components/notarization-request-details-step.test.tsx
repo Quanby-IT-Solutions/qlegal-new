@@ -9,10 +9,6 @@ import {
 	createInitialNotarizationDocumentDetails,
 	type NotarizationDocumentDetails,
 } from "../lib/notarization-request-details"
-import {
-	CLIENT_SIGNING_STATUS_INSTRUCTIONS,
-	CLIENT_SIGNING_STATUS_INSTRUCTIONS_TITLE,
-} from "./client-signing-status-instructions"
 import { NotarizationRequestDetailsStep } from "./notarization-request-details-step"
 
 vi.mock("@/features/legal-templates/components/copy-request-verification-form-dialog", () => ({
@@ -46,7 +42,7 @@ describe("NotarizationRequestDetailsStep document type", () => {
 		const user = userEvent.setup()
 		render(<Harness />)
 
-		await user.click(screen.getByRole("combobox", { name: "Document type" }))
+		await user.click(screen.getByRole("combobox", { name: "Select Document Type" }))
 		const options = await screen.findAllByRole("option")
 
 		expect(options.map(option => option.textContent?.trim())).toEqual(
@@ -55,31 +51,38 @@ describe("NotarizationRequestDetailsStep document type", () => {
 		expect(screen.queryByText(/Loading your notary/i)).not.toBeInTheDocument()
 	})
 
-	it("shows the Client Signing Status instructions with the exact copy", () => {
+	it("shows the document type prompt and no Client Signing Status instructions", () => {
 		render(<Harness />)
 
-		expect(screen.getByText(CLIENT_SIGNING_STATUS_INSTRUCTIONS_TITLE)).toBeInTheDocument()
-		for (const paragraph of CLIENT_SIGNING_STATUS_INSTRUCTIONS) {
-			expect(screen.getByText(paragraph)).toBeInTheDocument()
-		}
-		expect(CLIENT_SIGNING_STATUS_INSTRUCTIONS).toEqual([
-			"The Electronic Notary Public (ENP) will review your signing status and verify whether the selected document type is correct. If a correction is needed, the ENP will update the document type accordingly.",
-			"Once your payment is confirmed, the ENP may upload the corrected document for your review and signature. After signing, the document can proceed to notarization.",
-		])
+		expect(screen.getByText("Select Document Type")).toBeInTheDocument()
+		expect(
+			screen.getByText(/Select the document type that closely matches your document\./)
+		).toBeInTheDocument()
+		expect(screen.queryByText(/Client Signing Status/)).not.toBeInTheDocument()
+		expect(screen.queryByText(/Choose the closest match/)).not.toBeInTheDocument()
 	})
 
-	it("tells the client a Jurat must be unsigned", async () => {
+	it("tells the client jurat documents must be unsigned", async () => {
 		const user = userEvent.setup()
 		render(<Harness />)
 
-		await user.click(screen.getByRole("combobox", { name: "Document type" }))
+		await user.click(screen.getByRole("combobox", { name: "Select Document Type" }))
 		await user.click(await screen.findByRole("option", { name: "Affidavits" }))
 		expect(screen.queryByText(/must be unsigned/i)).not.toBeInTheDocument()
 
 		await user.click(screen.getByRole("combobox", { name: "Notarial act" }))
 		await user.click(await screen.findByRole("option", { name: "Jurat" }))
-		expect(screen.getByText("Jurat must be unsigned")).toBeInTheDocument()
-		expect(screen.getByText(/signed in front of the notary/i)).toBeInTheDocument()
+		expect(screen.getByText("Jurat Documents Must Be Unsigned")).toBeInTheDocument()
+		expect(
+			screen.getByText(
+				"A jurat requires you to sign the document in the presence of the Notary Public whether In Person (IEN) or Remote (REN) during the notarization session."
+			)
+		).toBeInTheDocument()
+		expect(
+			screen.getByText(
+				"Previously signed documents apply to acknowledgement and affirmation or oath."
+			)
+		).toBeInTheDocument()
 	})
 
 	it("shows a required name after Other and a validation error when it is empty", async () => {
@@ -89,7 +92,7 @@ describe("NotarizationRequestDetailsStep document type", () => {
 		fireEvent.change(screen.getByLabelText("Purpose of notarization or notarial request"), {
 			target: { value: "Bank requirement" },
 		})
-		await user.click(screen.getByRole("combobox", { name: "Document type" }))
+		await user.click(screen.getByRole("combobox", { name: "Select Document Type" }))
 		await user.click(await screen.findByRole("option", { name: "Others" }))
 
 		const name = screen.getByLabelText("Document type name")
@@ -106,7 +109,7 @@ describe("NotarizationRequestDetailsStep document type", () => {
 		render(<Harness showErrors />)
 
 		const purpose = screen.getByLabelText("Purpose of notarization or notarial request")
-		const documentType = screen.getByRole("combobox", { name: "Document type" })
+		const documentType = screen.getByRole("combobox", { name: "Select Document Type" })
 		expect(purpose).toBeInvalid()
 		expect(documentType).toHaveAttribute("aria-invalid", "true")
 		const alerts = screen.getAllByRole("alert")

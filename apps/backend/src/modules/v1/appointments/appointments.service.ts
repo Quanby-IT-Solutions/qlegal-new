@@ -1682,13 +1682,6 @@ export class AppointmentsService {
 		const now = new Date()
 		const quoteScheduledAt = areSignerSchedulesShared(nextSlots) ? earliestAt : null
 
-		await this.tokens.chargeEnpRescheduleToken({
-			userId: row.enpUserId,
-			appointmentId,
-			rescheduleKey: `enp:${appointmentId}:${nextSlots.map(slot => `${slot.role}@${slot.scheduledAt}`).join("|")}`,
-			audience: "enp",
-		})
-
 		await db.transaction(async tx => {
 			await tx
 				.update(appointments)
@@ -2004,12 +1997,12 @@ export class AppointmentsService {
 		const parentDurationMinutes =
 			leftoverByAppointmentId.get(appointmentId) ?? row.durationMinutes
 
-		await this.tokens.chargeEnpRescheduleToken({
-			userId: row.enpUserId,
-			appointmentId,
-			rescheduleKey: `enp:${appointmentId}:${nextSlots.map(slot => `${slot.role}@${slot.scheduledAt}`).join("|")}`,
-			audience: "enp",
-		})
+		if (wasLive) {
+			await this.tokens.chargeEnpRenRescheduleToken({
+				userId: row.enpUserId,
+				appointmentId,
+			})
+		}
 
 		await db.transaction(async tx => {
 			const parentCanStart =
@@ -2293,17 +2286,6 @@ export class AppointmentsService {
 				message: "Only confirmed or in-session consultations can be rescheduled",
 			})
 		}
-
-		if (row.scheduledAt.getTime() === scheduledAt.getTime()) {
-			return (await this.shapeMany([row]))[0]!
-		}
-
-		await this.tokens.chargeEnpRescheduleToken({
-			userId: row.enpUserId,
-			appointmentId,
-			rescheduleKey: `enp:${appointmentId}:${scheduledAt.toISOString()}`,
-			audience: "enp",
-		})
 
 		const now = new Date()
 		const wasLive = row.status === "in_session"
