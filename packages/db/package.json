@@ -82,6 +82,7 @@
 	"dependencies": {
 		"better-auth": "catalog:",
 		"drizzle-orm": "catalog:",
+		"pdf-lib": "^1.17.1",
 		"pg": "catalog:"
 	},
 	"devDependencies": {
