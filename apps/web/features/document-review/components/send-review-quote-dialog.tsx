@@ -147,6 +147,7 @@ import {
 	quoteAutofillPlansMatch,
 	type QuoteLineAutofillPlan,
 } from "../lib/quote-line-autofill"
+import { withSharedQuoteSchedule } from "../lib/seed-quote-session-slots"
 import { downloadReviewFile } from "../lib/review-file-actions"
 import { resetReviewerConfirmations } from "../lib/reviewer-confirmation-state"
 import {
@@ -584,12 +585,7 @@ export function SendReviewQuoteDialog({
 										: defaultSessionSignerRolesForSigningMode(signingMode, signerCount),
 									scheduledAt
 								)
-					const seededSlots = seededAt
-						? savedSlots.map(slot =>
-								slot.role === "principal" ? { ...slot, scheduledAt: seededAt } : slot
-							)
-						: savedSlots
-					const sessionSignerSlots = seededSlots
+					const sessionSignerSlots = withSharedQuoteSchedule(savedSlots, scheduledAt)
 					return {
 						fileObjectId: f.fileObjectId,
 						label: f.displayName ?? f.fileObjectId.slice(0, 8),
