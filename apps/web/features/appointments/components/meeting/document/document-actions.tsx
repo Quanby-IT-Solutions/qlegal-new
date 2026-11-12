@@ -27,7 +27,7 @@ import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
 import { QsignPlacementDialog } from "@/features/qsign-signing/components/qsign-field-placement"
-import { QsignSignerCeremony } from "@/features/qsign-signing/components/qsign-signer-ceremony"
+import { QsignCeremonyDialog } from "@/features/qsign-signing/components/qsign-signer-ceremony"
 import {
 	isQsignSigningProvider,
 	placementSignersFromMeeting,
@@ -218,6 +218,10 @@ export const DocumentActions = React.memo(function DocumentActions({
 		const row = rosterSigners.find(s => s.userId === currentUserId)
 		return row?.status === "signed"
 	}, [currentUserId, declined, documentId, isLocallySigned, rosterSigners])
+
+	React.useEffect(() => {
+		if (currentUserSigned) setQsignCeremonyOpen(false)
+	}, [currentUserSigned])
 
 	const internalPreviousSignersHaveSigned = React.useMemo(() => {
 		if (currentUserIndex <= 0) return true
@@ -514,7 +518,13 @@ export const DocumentActions = React.memo(function DocumentActions({
 					) : (
 						<HugeiconsIcon icon={Edit02Icon} className="mr-1.5 size-3.5" strokeWidth={2} />
 					)}
-					{signLoading ? "Signing…" : "Sign Document"}
+					{signLoading
+						? "Signing…"
+						: isQsignPlacement && qsignCeremonyOpen
+							? "Continue signing"
+							: isQsignPlacement && qsignEnpCanOpen && !isUsersTurnToSign
+								? "Prepare signing"
+								: "Sign Document"}
 				</Button>
 			) : null}
 
@@ -539,8 +549,10 @@ export const DocumentActions = React.memo(function DocumentActions({
 				/>
 			) : null}
 
-			{isQsignPlacement && qsignCeremonyOpen && currentUserId ? (
-				<QsignSignerCeremony
+			{isQsignPlacement && currentUserId ? (
+				<QsignCeremonyDialog
+					open={qsignCeremonyOpen}
+					onOpenChange={setQsignCeremonyOpen}
 					scope={{
 						kind: "meeting",
 						appointmentId: meetingId,
@@ -563,9 +575,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 					onPoll={() => {
 						void signersQ.refetch()
 					}}
-					onClose={() => setQsignCeremonyOpen(false)}
 					onCompleted={() => {
-						setQsignCeremonyOpen(false)
 						refreshMeetingSigners()
 					}}
 				/>

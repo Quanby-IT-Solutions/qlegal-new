@@ -32,6 +32,18 @@ vi.mock("next/navigation", () => ({
 }))
 
 vi.mock("@/features/qsign-signing/components/qsign-signer-ceremony", () => ({
+	QsignCeremonyDialog: ({
+		open,
+		signer,
+	}: {
+		open: boolean
+		signer: { name: string }
+	}) =>
+		open ? (
+			<div role="dialog" aria-label={`Sign as ${signer.name}`}>
+				<section aria-label={`${signer.name} signing`}>Notario.PH by Qlegal</section>
+			</div>
+		) : null,
 	QsignSignerCeremony: ({ signer }: { signer: { name: string } }) => (
 		<section aria-label={`${signer.name} signing`}>Notario.PH by Qlegal</section>
 	),
@@ -183,14 +195,14 @@ describe("DocumentActions qsign plotting", () => {
 		expect(screen.queryByText("Waiting for signature fields to be plotted.")).toBeNull()
 	})
 
-	it("opens the meeting ceremony for qsign and leaves legacy signing on the pop-up", async () => {
+	it("opens the meeting ceremony dialog for qsign and leaves legacy signing on the pop-up", async () => {
 		const user = userEvent.setup()
 		signersState.plotCompletedAt = "2026-11-11T12:00:00.000Z"
 		renderActions({ isEnp: true, currentUserId: "user-1" })
 
 		await user.click(screen.getByRole("button", { name: "Sign Document" }))
 
-		expect(screen.getByRole("region", { name: "Signer signing" })).toHaveTextContent(
+		expect(screen.getByRole("dialog", { name: "Sign as Signer" })).toHaveTextContent(
 			"Notario.PH by Qlegal"
 		)
 		expect(onSignClick).not.toHaveBeenCalled()
@@ -200,6 +212,6 @@ describe("DocumentActions qsign plotting", () => {
 		renderActions({ isEnp: false, currentUserId: "user-1" })
 		await user.click(screen.getByRole("button", { name: "Sign Document" }))
 		expect(onSignClick).toHaveBeenCalledWith("enp@example.com", "file-1", "principal")
-		expect(screen.queryByRole("region", { name: "Signer signing" })).toBeNull()
+		expect(screen.queryByRole("dialog", { name: "Sign as Signer" })).toBeNull()
 	})
 })
