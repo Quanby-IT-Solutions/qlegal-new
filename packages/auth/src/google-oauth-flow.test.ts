@@ -1,10 +1,11 @@
+import type * as BetterAuth from "better-auth"
 import { memoryAdapter } from "better-auth/adapters/memory"
 import { afterEach, expect, it, vi } from "vitest"
 
 import { clearAuthLifecycleHandlers, createAuth, setAuthLifecycleHandlers } from "./config.js"
 
 vi.mock("better-auth", async importOriginal => {
-	const actual = await importOriginal<typeof import("better-auth")>()
+	const actual = await importOriginal<typeof BetterAuth>()
 	return {
 		...actual,
 		betterAuth: (options: Parameters<typeof actual.betterAuth>[0]) =>

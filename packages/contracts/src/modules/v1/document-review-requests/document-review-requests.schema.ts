@@ -712,7 +712,7 @@ export function isStaleAllUnsignedUnderPreSignedMode(details: unknown): boolean 
 	return record.parties.every(party => {
 		if (!party || typeof party !== "object" || Array.isArray(party)) return false
 		const status = (party as { signingStatus?: unknown }).signingStatus
-		return status === "to_sign" || status == null
+		return status === "to_sign" || status === null || status === undefined
 	})
 }
 
