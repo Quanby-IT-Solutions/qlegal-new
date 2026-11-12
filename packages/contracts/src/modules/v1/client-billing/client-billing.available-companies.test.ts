@@ -1,3 +1,5 @@
+import { describe, expect, it } from "vitest"
+
 import { ListAvailableBillingCompaniesResultSchema } from "./client-billing.schema.js"
 
 describe("ListAvailableBillingCompaniesResultSchema", () => {
