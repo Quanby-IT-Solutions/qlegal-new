@@ -879,10 +879,9 @@ export function FieldPlacementCanvas({
 			// parent for a fresh one rather than making the user reload the page.
 			if (onDocumentUnavailable) {
 				onDocumentUnavailable()
-				return
+			} else {
+				toast.error("Document file not found. Please check if the file was properly uploaded.")
 			}
-
-			toast.error("Document file not found. Please check if the file was properly uploaded.")
 		} else if (error.message.includes("API version") || error.message.includes("Worker version")) {
 			toast.error("PDF viewer error. Please refresh the page.")
 		} else {

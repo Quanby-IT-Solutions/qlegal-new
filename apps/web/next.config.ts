@@ -177,6 +177,43 @@ const config: NextConfig = {
 
 	// Dev compile/route indicator. Set `false` for demos if it clashes with branding.
 	devIndicators: { position: "bottom-left" },
+
+	/**
+	 * Next's webpack re-wraps pdfjs-dist 5.4.296 and throws
+	 * `Object.defineProperty called on non-object`, so react-pdf's import
+	 * rejects and the plotter stays on "Loading document...". Load that build
+	 * as a static module instead. The app's pdf.js 6.x imports are not redirected.
+	 */
+	webpack: webpackConfig => {
+		const pdfjsBrowser = path.join(monorepoRoot, "apps/web/lib/pdfjs-dist-browser.mjs")
+		type ResolveData = { request?: string; context?: string }
+		type ModuleFactory = {
+			hooks: {
+				beforeResolve: {
+					tap: (name: string, callback: (data: ResolveData | undefined) => void) => void
+				}
+			}
+		}
+		webpackConfig.plugins.push({
+			apply(compiler: {
+				hooks: {
+					normalModuleFactory: {
+						tap: (name: string, callback: (factory: ModuleFactory) => void) => void
+					}
+				}
+			}) {
+				compiler.hooks.normalModuleFactory.tap("Pdfjs5296BrowserBuild", factory => {
+					factory.hooks.beforeResolve.tap("Pdfjs5296BrowserBuild", resolveData => {
+						if (!resolveData || resolveData.request !== "pdfjs-dist") return
+						const context = resolveData.context ?? ""
+						if (!context.includes("react-pdf@10")) return
+						resolveData.request = pdfjsBrowser
+					})
+				})
+			},
+		})
+		return webpackConfig
+	},
 }
 
 /**
