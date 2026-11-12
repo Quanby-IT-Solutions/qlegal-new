@@ -57,6 +57,8 @@ describe("EnsCommissionAnnouncement", () => {
 			render(<EnsCommissionAnnouncement />)
 			expect(screen.queryByRole("tab", { name: "Notarization Guide" })).not.toBeInTheDocument()
 			expect(screen.getByRole("tab", { name: "Video" })).toHaveAttribute("aria-selected", "true")
+			expect(screen.getByRole("tab", { name: "Events" })).toBeInTheDocument()
+			expect(screen.getByRole("tab", { name: "Training" })).toBeInTheDocument()
 			expect(
 				screen.queryByLabelText(`${brand.shortName}: Notarization & Verification`)
 			).not.toBeInTheDocument()
@@ -102,35 +104,22 @@ describe("EnsCommissionAnnouncement", () => {
 		).not.toBeInTheDocument()
 	})
 
-	it("shows an empty state in the Events tab when there are no upcoming events", async () => {
-		const user = userEvent.setup()
+	it("removes Events and labels the combined trainings and webinars tab", () => {
 		render(<EnsCommissionAnnouncement />)
 		expect(screen.getAllByRole("tab").map(tab => tab.textContent)).toEqual([
 			"Notarization Guide",
 			"Video",
 			"Announcement",
-			"Events",
-			"Training",
+			"Trainings & Webinars",
 		])
-		await user.click(screen.getByRole("tab", { name: "Events" }))
-		expect(screen.getByRole("heading", { name: "Join our upcoming events" })).toBeInTheDocument()
-		for (const title of [
-			"Webinars",
-			"Online Training Sessions",
-			"Onsite Training Schedule",
-			"Join us in this event",
-		]) {
-			expect(screen.queryByRole("heading", { name: title })).not.toBeInTheDocument()
-		}
-		expect(screen.getByText("No upcoming events are scheduled right now.")).toBeInTheDocument()
+		expect(screen.queryByRole("tab", { name: "Events" })).not.toBeInTheDocument()
 		expect(
-			screen.queryByRole("img", { name: /announces online notarization/ })
+			screen.queryByText("No upcoming events are scheduled right now.")
 		).not.toBeInTheDocument()
-		expect(document.querySelector("#network")).not.toBeInTheDocument()
 	})
 	afterEach(() => window.history.replaceState(null, "", "/"))
 
-	it("opens Events from the network event poster link, including repeated clicks", async () => {
+	it("opens Trainings & Webinars from a legacy Events link, including repeated clicks", async () => {
 		const user = userEvent.setup()
 		window.history.replaceState(null, "", "/#notarioph-events")
 		render(
@@ -139,11 +128,17 @@ describe("EnsCommissionAnnouncement", () => {
 				<EnsCommissionAnnouncement />
 			</>
 		)
-		expect(screen.getByRole("tab", { name: "Events" })).toHaveAttribute("aria-selected", "true")
-		expect(screen.getByText("No upcoming events are scheduled right now.")).toBeInTheDocument()
+		expect(screen.getByRole("tab", { name: "Trainings & Webinars" })).toHaveAttribute(
+			"aria-selected",
+			"true"
+		)
+		expect(screen.getByRole("heading", { name: "Trainings & Webinars" })).toBeInTheDocument()
 		await user.click(screen.getByRole("tab", { name: "Video" }))
 		await user.click(screen.getByRole("link", { name: "View event posters" }))
-		expect(screen.getByRole("tab", { name: "Events" })).toHaveAttribute("aria-selected", "true")
+		expect(screen.getByRole("tab", { name: "Trainings & Webinars" })).toHaveAttribute(
+			"aria-selected",
+			"true"
+		)
 	})
 
 	it("opens Announcement for an initial Upcoming Events anchor", () => {
@@ -242,9 +237,9 @@ describe("EnsCommissionAnnouncement", () => {
 		expect(video).toHaveAttribute("data-playback-id", "test-notarioph-playback-id")
 		expect(video).toHaveAttribute("preload", "none")
 		expect(video).not.toHaveAttribute("autoplay")
-		await user.click(screen.getByRole("tab", { name: "Training" }))
+		await user.click(screen.getByRole("tab", { name: "Trainings & Webinars" }))
 		expect(video).not.toBeInTheDocument()
-		expect(screen.getByRole("heading", { name: "Training & webinars" })).toBeInTheDocument()
+		expect(screen.getByRole("heading", { name: "Trainings & Webinars" })).toBeInTheDocument()
 		expect(
 			screen.getByRole("img", { name: /platform walkthrough and onboarding/i })
 		).toHaveAttribute("src", "/training/training-1.jpg")

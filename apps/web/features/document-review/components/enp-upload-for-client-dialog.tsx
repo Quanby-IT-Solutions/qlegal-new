@@ -7,8 +7,12 @@ import { toast } from "sonner"
 
 import {
 	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
+	expectedSessionSignerCountForDocumentSigning,
+	sessionSignerRolesFromDocumentSigning,
 	type DocumentReviewRequest,
+	type DocumentSigningDetails,
 	type EnpClient,
+	type SessionSignerRole,
 } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
@@ -48,7 +52,27 @@ import {
 } from "./on-behalf-upload-document-details-step"
 import { SendReviewQuoteDialog, type DraftQuotePayload } from "./send-review-quote-dialog"
 
-function buildDraftRequest(args: {
+const DEFAULT_SESSION_SIGNER_ROLES: SessionSignerRole[] = ["enp", "principal"]
+const DEFAULT_SESSION_SIGNER_COUNT = 2
+
+/** Derive quote/session seats from document parties (same helpers as backend create). */
+export function sessionSeatsFromSigningDetails(signingDetails: DocumentSigningDetails | null): {
+	expectedSessionSignerCount: number
+	sessionSignerRoles: SessionSignerRole[]
+} {
+	if (!signingDetails) {
+		return {
+			expectedSessionSignerCount: DEFAULT_SESSION_SIGNER_COUNT,
+			sessionSignerRoles: DEFAULT_SESSION_SIGNER_ROLES,
+		}
+	}
+	return {
+		expectedSessionSignerCount: expectedSessionSignerCountForDocumentSigning(signingDetails),
+		sessionSignerRoles: sessionSignerRolesFromDocumentSigning(signingDetails),
+	}
+}
+
+export function buildDraftRequest(args: {
 	enpUserId: string
 	enpName: string
 	client: EnpClient
@@ -61,6 +85,49 @@ function buildDraftRequest(args: {
 	const now = new Date().toISOString()
 	const payloadById = new Map(args.documentPayloads.map(doc => [doc.fileObjectId, doc]))
 	const firstNotarizationType = args.documentPayloads[0]?.notarizationType ?? null
+	const files = args.documents.map((doc, index) => {
+		const payload = payloadById.get(doc.fileObjectId)
+		const signingDetails = payload?.signingDetails ?? null
+		const seats = sessionSeatsFromSigningDetails(signingDetails)
+		return {
+			documentKey: null,
+			version: 1,
+			versions: [],
+			signingLocked: false,
+			fileObjectId: doc.fileObjectId,
+			displayName: doc.displayName,
+			documentType: payload?.documentType ?? null,
+			mimeType: doc.mimeType,
+			sizeBytes: doc.sizeBytes,
+			sortOrder: index,
+			notarizationType: payload?.notarizationType ?? null,
+			feePhp: null,
+			feeRemarks: null,
+			edstCount: 0,
+			signingMode: signingDetails?.mode ?? "live",
+			expectedSessionSignerCount: seats.expectedSessionSignerCount,
+			sessionSignerRoles: seats.sessionSignerRoles,
+			sessionSignerSlots: [],
+			enpDocumentTypeId: null,
+			clientDocumentType: payload?.documentType ?? null,
+			purposeOfNotarization: payload?.purposeOfNotarization ?? null,
+			clientSigningMode: signingDetails?.mode ?? null,
+			clientSigningDetails: signingDetails,
+			documentTypeConfirmedAt: null,
+			signingStatusConfirmedAt: null,
+			quicksignProjectId: null,
+			createdAt: now,
+		}
+	})
+	const requestSeats = files[0]
+		? {
+				expectedSessionSignerCount: files[0].expectedSessionSignerCount,
+				sessionSignerRoles: files[0].sessionSignerRoles,
+			}
+		: {
+				expectedSessionSignerCount: DEFAULT_SESSION_SIGNER_COUNT,
+				sessionSignerRoles: DEFAULT_SESSION_SIGNER_ROLES,
+			}
 	return {
 		id: "draft",
 		clientId: args.client.id,
@@ -112,8 +179,8 @@ function buildDraftRequest(args: {
 		activeIenSigning: null,
 		pendingEnbSignAppointmentId: null,
 		notarizationComplete: false,
-		expectedSessionSignerCount: 2,
-		sessionSignerRoles: ["enp", "principal"],
+		expectedSessionSignerCount: requestSeats.expectedSessionSignerCount,
+		sessionSignerRoles: requestSeats.sessionSignerRoles,
 		sessionSignerSlots: [],
 		uploadLimitMb: DOCUMENT_UPLOAD_LIMIT_BASE_MB,
 		offersOpenUntil: null,
@@ -126,39 +193,7 @@ function buildDraftRequest(args: {
 		signerAdmissionMode: "shared_room",
 		initiatedBy: "enp",
 		respondedAt: null,
-		files: args.documents.map((doc, index) => {
-			const payload = payloadById.get(doc.fileObjectId)
-			const signingDetails = payload?.signingDetails ?? null
-			return {
-				documentKey: null,
-				version: 1,
-				versions: [],
-				signingLocked: false,
-				fileObjectId: doc.fileObjectId,
-				displayName: doc.displayName,
-				documentType: payload?.documentType ?? null,
-				mimeType: doc.mimeType,
-				sizeBytes: doc.sizeBytes,
-				sortOrder: index,
-				notarizationType: payload?.notarizationType ?? null,
-				feePhp: null,
-				feeRemarks: null,
-				edstCount: 0,
-				signingMode: signingDetails?.mode ?? "live",
-				expectedSessionSignerCount: 2,
-				sessionSignerRoles: ["enp", "principal"],
-				sessionSignerSlots: [],
-				enpDocumentTypeId: null,
-				clientDocumentType: payload?.documentType ?? null,
-				purposeOfNotarization: payload?.purposeOfNotarization ?? null,
-				clientSigningMode: signingDetails?.mode ?? null,
-				clientSigningDetails: signingDetails,
-				documentTypeConfirmedAt: null,
-				signingStatusConfirmedAt: null,
-				quicksignProjectId: null,
-				createdAt: now,
-			}
-		}),
+		files,
 		createdAt: now,
 		updatedAt: now,
 	} as DocumentReviewRequest
