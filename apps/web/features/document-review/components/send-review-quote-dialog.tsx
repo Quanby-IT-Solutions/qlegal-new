@@ -2349,7 +2349,7 @@ export function SendReviewQuoteDialog({
 														qreditPreviewQ.preview?.isEstimate ?? true,
 														consultationDurationMinutes
 													)
-												: `${draftSessionSignerCount} signer${draftSessionSignerCount === 1 ? "" : "s"} for this session. Final once you send the quote.`
+												: null
 										}
 										showVat={enpVatRegistered}
 									/>

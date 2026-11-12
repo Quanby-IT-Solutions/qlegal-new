@@ -8,7 +8,6 @@ import { Button } from "@/core/components/ui/button"
 import {
 	Card,
 	CardContent,
-	CardDescription,
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
@@ -225,7 +224,7 @@ const REN_OPTION = {
 const IEN_OPTION = {
 	value: "in_person",
 	label: "In person (IEN)",
-	helper: "Sign in front of the notary at their office.",
+	helper: "Sign the document in the presence of Notary Public in person."
 } as const
 const SINGLE_MODE_OPTIONS = [REN_OPTION, IEN_OPTION] as const
 const MULTI_MODE_OPTIONS = [
@@ -624,9 +623,6 @@ export function UploadDocumentDetailsCard({
 				<CardTitle className="truncate" title={documentName}>
 					{documentName}
 				</CardTitle>
-				<CardDescription>
-					These answers apply to this document only. Each document has its own signers.
-				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-5">
 				<NotarizationDocumentInfoFields

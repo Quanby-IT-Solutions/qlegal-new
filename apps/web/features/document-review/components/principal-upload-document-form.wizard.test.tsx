@@ -212,7 +212,7 @@ async function fillDocumentInfo(
 	fireEvent.change(scope.getByLabelText("Purpose of notarization or notarial request"), {
 		target: { value: "Bank requirement" },
 	})
-	await user.click(scope.getByRole("combobox", { name: "Document type" }))
+	await user.click(scope.getByRole("combobox", { name: "Select Document Type" }))
 	await user.click(await screen.findByRole("option", { name: "Others" }))
 	fireEvent.change(scope.getByLabelText("Document type name"), {
 		target: { value: "Deed of Sale" },
@@ -860,7 +860,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 			if (!(form instanceof HTMLFormElement)) throw new Error("Upload form was not rendered")
 			fireEvent.submit(form)
 
-			const documentType = screen.getByRole("combobox", { name: "Document type" })
+			const documentType = screen.getByRole("combobox", { name: "Select Document Type" })
 			expect(documentType).toHaveFocus()
 			expect(documentType).toHaveAttribute("aria-invalid", "true")
 			expect(documentType.getAttribute("aria-describedby")).toContain(

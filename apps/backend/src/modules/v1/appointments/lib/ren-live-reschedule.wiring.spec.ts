@@ -7,14 +7,16 @@ describe("REN live reschedule wiring", () => {
 
 	it("charges 1 Qredit and ends rooms when rescheduling a live REN meeting", () => {
 		expect(appointmentsSource).toContain("analyzeRenLiveReschedule")
-		expect(appointmentsSource).toContain("chargeEnpRescheduleToken")
+		expect(appointmentsSource).toContain("chargeEnpRenRescheduleToken")
 		expect(appointmentsSource).toContain("endRoomForAppointment")
 		expect(appointmentsSource).toContain("renRescheduleLeftoverMinutes")
 		expect(appointmentsSource).not.toContain("keepsSingleMeetingLive")
 		expect(appointmentsSource).toMatch(
 			/if \(row\.status === "in_session"\) roomEndIds\.add\(appointmentId\)/
 		)
-		expect(appointmentsSource).toMatch(/chargeEnpRescheduleToken[\s\S]*wasLive/)
+		expect(appointmentsSource).toMatch(
+			/if \(wasLive\) \{\s*await this\.tokens\.chargeEnpRenRescheduleToken\(/
+		)
 		expect(appointmentsSource).toMatch(
 			/endRoomForAppointment\(id, \{ reason: "rescheduled" \}\)/
 		)

@@ -159,7 +159,7 @@ async function chooseDocumentType(
 	scope: ReturnType<typeof within>,
 	name: string
 ) {
-	await user.click(scope.getByRole("combobox", { name: "Document type" }))
+	await user.click(scope.getByRole("combobox", { name: "Select Document Type" }))
 	await user.click(await screen.findByRole("option", { name }))
 }
 
@@ -269,7 +269,7 @@ describe("Principal upload autofill (QUA-380)", () => {
 		expect(autofillCheckbox()).toBeChecked()
 		await onDocument(user, "two.pdf", two => {
 			expect(purposeInput(two)).toHaveValue("Bank requirement")
-			expect(two.getByRole("combobox", { name: "Document type" })).toHaveTextContent(
+			expect(two.getByRole("combobox", { name: "Select Document Type" })).toHaveTextContent(
 				"Real Estate Deeds"
 			)
 			setPurpose(two, "Dest only")
@@ -312,7 +312,7 @@ describe("Principal upload autofill (QUA-380)", () => {
 
 		await onDocument(user, "two.pdf", two => {
 			expect(purposeInput(two)).toHaveValue("Bank requirement")
-			expect(two.getByRole("combobox", { name: "Document type" })).toHaveTextContent(
+			expect(two.getByRole("combobox", { name: "Select Document Type" })).toHaveTextContent(
 				"Real Estate Deeds"
 			)
 			expect(
@@ -655,7 +655,7 @@ describe("Principal upload autofill (QUA-380)", () => {
 			})
 		)
 		await onDocument(user, "two.pdf", async two => {
-			expect(two.getByRole("combobox", { name: "Document type" })).toHaveTextContent(
+			expect(two.getByRole("combobox", { name: "Select Document Type" })).toHaveTextContent(
 				"Real Estate Deeds"
 			)
 			// Autofill copied document 1's single-party / for-signature answers.

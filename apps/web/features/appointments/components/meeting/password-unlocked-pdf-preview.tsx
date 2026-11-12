@@ -2,6 +2,7 @@
 
 import * as React from "react"
 
+import { Button } from "@/core/components/ui/button"
 import { Spinner } from "@/core/components/ui/spinner"
 import { cn } from "@/core/lib/utils"
 
@@ -15,12 +16,15 @@ export function PasswordUnlockedPdfPreview({
 	title,
 	className,
 	onPageCount,
+	onRetry,
 }: {
 	blob: Blob
 	password: string
 	title: string
 	className?: string
 	onPageCount?: (pageCount: number) => void
+	/** Called when unlock fails so the parent can show the password form again. */
+	onRetry?: () => void
 }) {
 	const containerRef = React.useRef<HTMLDivElement>(null)
 	const [error, setError] = React.useState<string | null>(null)
@@ -28,15 +32,22 @@ export function PasswordUnlockedPdfPreview({
 
 	React.useEffect(() => {
 		let cancelled = false
-		const container = containerRef.current
-		if (!container) return
-
-		container.replaceChildren()
 		setLoading(true)
 		setError(null)
 
 		void (async () => {
 			try {
+				// Wait a frame so the canvas container is mounted (avoids a stuck spinner when the
+				// ref is not ready on the first effect pass).
+				await new Promise<void>(resolve => {
+					requestAnimationFrame(() => resolve())
+				})
+				const container = containerRef.current
+				if (!container) {
+					throw new Error("Could not render the PDF preview.")
+				}
+				container.replaceChildren()
+
 				const pdfjs = await import("pdfjs-dist")
 				pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs"
 				const data = new Uint8Array(await blob.arrayBuffer())
@@ -82,7 +93,7 @@ export function PasswordUnlockedPdfPreview({
 
 		return () => {
 			cancelled = true
-			container.replaceChildren()
+			containerRef.current?.replaceChildren()
 		}
 	}, [blob, onPageCount, password, title])
 
@@ -94,12 +105,21 @@ export function PasswordUnlockedPdfPreview({
 				</div>
 			) : null}
 			{error ? (
-				<div className="text-muted-foreground flex h-full min-h-[50vh] items-center justify-center px-6 text-center text-sm">
-					{error}
+				<div className="text-muted-foreground flex h-full min-h-[50vh] flex-col items-center justify-center gap-3 px-6 text-center text-sm">
+					<p>{error}</p>
+					{onRetry ? (
+						<Button type="button" variant="outline" size="sm" onClick={onRetry}>
+							Try another password
+						</Button>
+					) : null}
 				</div>
-			) : (
-				<div ref={containerRef} className="min-h-full p-3" />
-			)}
+			) : null}
+			{/* Keep the canvas host mounted even while loading so the ref is always available. */}
+			<div
+				ref={containerRef}
+				className={cn("min-h-full p-3", error ? "hidden" : undefined)}
+				aria-hidden={Boolean(error)}
+			/>
 		</div>
 	)
 }
