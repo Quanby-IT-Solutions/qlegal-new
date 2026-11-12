@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest"
 
-import { withSharedQuoteSchedule } from "./seed-quote-session-slots"
+import {
+	quoteSeedSignerCount,
+	withSharedQuoteSchedule,
+} from "./seed-quote-session-slots"
 
 const CLIENT_REQUESTED_AT = "2026-11-11T01:11:00.000Z"
 
@@ -43,5 +46,27 @@ describe("withSharedQuoteSchedule", () => {
 			{ role: "principal", scheduledAt: CLIENT_REQUESTED_AT },
 			{ role: "witness", scheduledAt: CLIENT_REQUESTED_AT },
 		])
+	})
+})
+
+describe("quoteSeedSignerCount", () => {
+	it("prefers party-derived roles when clientSigningDetails is present, even if count is stale", () => {
+		expect(
+			quoteSeedSignerCount({
+				hasClientSigningDetails: true,
+				expectedSessionSignerCount: 2,
+				derivedRolesLength: 3,
+			})
+		).toBe(3)
+	})
+
+	it("falls back to expectedSessionSignerCount when there are no party details", () => {
+		expect(
+			quoteSeedSignerCount({
+				hasClientSigningDetails: false,
+				expectedSessionSignerCount: 4,
+				derivedRolesLength: 2,
+			})
+		).toBe(4)
 	})
 })
