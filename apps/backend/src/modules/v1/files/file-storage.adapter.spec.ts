@@ -143,12 +143,19 @@ describe("createFileStorageAdapter", () => {
 	})
 
 	it("refuses local disk outside development when the signing secret is unset", () => {
-		expect(() =>
-			createFileStorageAdapter({
-				NODE_ENV: "test",
-				LOCAL_FILE_STORAGE_DIR: "/tmp/qlegal-test-storage",
-			} as never)
-		).toThrow(/LOCAL_DISK_SIGNING_SECRET is required when NODE_ENV is test/)
+		const previous = process.env.NODE_ENV
+		process.env.NODE_ENV = "test"
+		try {
+			expect(() =>
+				createFileStorageAdapter({
+					NODE_ENV: "test",
+					LOCAL_FILE_STORAGE_DIR: "/tmp/qlegal-test-storage",
+				} as never)
+			).toThrow(/LOCAL_DISK_SIGNING_SECRET is required when NODE_ENV is test/)
+		} finally {
+			if (previous === undefined) delete process.env.NODE_ENV
+			else process.env.NODE_ENV = previous
+		}
 	})
 
 	it("uses local disk in test when the signing secret is set", () => {
@@ -161,14 +168,39 @@ describe("createFileStorageAdapter", () => {
 		expect(adapter).toBeInstanceOf(DiskFileStorageAdapter)
 	})
 
-	it("falls back to disk when credentials are absent in development", () => {
-		const adapter = createFileStorageAdapter({
-			NODE_ENV: "development",
-			LOCAL_FILE_STORAGE_DIR: "/tmp/qlegal-test-storage",
-		} as never)
-
-		expect(adapter).toBeInstanceOf(DiskFileStorageAdapter)
+	it("falls back to disk when the raw NODE_ENV is development and the secret is unset", () => {
+		const previous = process.env.NODE_ENV
+		process.env.NODE_ENV = "development"
+		try {
+			const adapter = createFileStorageAdapter({
+				NODE_ENV: "test",
+				LOCAL_FILE_STORAGE_DIR: "/tmp/qlegal-test-storage",
+			} as never)
+			expect(adapter).toBeInstanceOf(DiskFileStorageAdapter)
+		} finally {
+			process.env.NODE_ENV = previous
+		}
 	})
+
+	it.each([undefined, "", "   ", "test", "production", "staging"] as const)(
+		"fails closed when raw NODE_ENV is %j even if the parsed env says development",
+		nodeEnv => {
+			const previous = process.env.NODE_ENV
+			if (nodeEnv === undefined) delete process.env.NODE_ENV
+			else process.env.NODE_ENV = nodeEnv
+			try {
+				expect(() =>
+					createFileStorageAdapter({
+						NODE_ENV: "development",
+						LOCAL_FILE_STORAGE_DIR: "/tmp/qlegal-test-storage",
+					} as never)
+				).toThrow(/LOCAL_DISK_SIGNING_SECRET is required when NODE_ENV is/)
+			} finally {
+				if (previous === undefined) delete process.env.NODE_ENV
+				else process.env.NODE_ENV = previous
+			}
+		}
+	)
 
 	it("requires S3 credentials in production", () => {
 		expect(() =>

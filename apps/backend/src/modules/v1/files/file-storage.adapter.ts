@@ -261,7 +261,9 @@ export class DiskFileStorageAdapter implements FileStorageAdapter {
 		signing?: { publicBaseUrl: string; signingSecret: string }
 	) {
 		this.publicBaseUrl = signing?.publicBaseUrl ?? "http://127.0.0.1:3000"
-		this.signingSecret = signing?.signingSecret ?? localDiskSigningSecret("development", undefined)
+		this.signingSecret =
+			signing?.signingSecret ??
+			localDiskSigningSecret(process.env.NODE_ENV, process.env.LOCAL_DISK_SIGNING_SECRET)
 	}
 
 	private objectPath(bucket: QlegalFileBucket, key: string): string {
@@ -395,7 +397,7 @@ export function createFileStorageAdapter(e: Env): FileStorageAdapter {
 	// during local development. Override with `LOCAL_FILE_STORAGE_DIR` if needed.
 	return new DiskFileStorageAdapter(localFileStorageRoot(e), {
 		publicBaseUrl: backendPublicUrl(e),
-		signingSecret: localDiskSigningSecret(e.NODE_ENV, e.LOCAL_DISK_SIGNING_SECRET),
+		signingSecret: localDiskSigningSecret(process.env.NODE_ENV, e.LOCAL_DISK_SIGNING_SECRET),
 	})
 }
 

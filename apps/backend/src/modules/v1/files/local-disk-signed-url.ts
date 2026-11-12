@@ -5,7 +5,11 @@ import type { Readable } from "node:stream"
 
 import type { QlegalFileBucket } from "./file-buckets"
 
-/** Used only when NODE_ENV is exactly `development` and LOCAL_DISK_SIGNING_SECRET is unset. */
+/**
+ * Used only when the raw `process.env.NODE_ENV` is exactly `development` and
+ * LOCAL_DISK_SIGNING_SECRET is unset. The parsed env default of `development`
+ * does not count. Callers must pass `process.env.NODE_ENV`, not `env.NODE_ENV`.
+ */
 export const LOCAL_DISK_SIGNING_DEV_SECRET = "dev-only-local-disk-signing-key"
 
 const LOCAL_OBJECT_PATH = "/api/v1/files/local-object"
@@ -219,20 +223,64 @@ async function readSidecarContentType(objectPath: string): Promise<string | unde
 	return undefined
 }
 
+/** One `bytes=` range, or null when the header is absent or not a single range. */
+export function byteRangeFromHeader(
+	header: string | undefined,
+	size: number
+): { start: number; end: number } | null {
+	if (!header || size <= 0) return null
+	const match = /^bytes=(\d*)-(\d*)$/.exec(header.trim())
+	if (!match) return null
+	const startText = match[1] ?? ""
+	const endText = match[2] ?? ""
+	if (!startText && !endText) return null
+	if (!startText) {
+		const suffix = Number(endText)
+		if (!Number.isInteger(suffix) || suffix <= 0) return null
+		return { start: Math.max(0, size - suffix), end: size - 1 }
+	}
+	const start = Number(startText)
+	const end = endText ? Number(endText) : size - 1
+	if (
+		!Number.isInteger(start) ||
+		!Number.isInteger(end) ||
+		start < 0 ||
+		start > end ||
+		start >= size
+	) {
+		return null
+	}
+	return { start, end: Math.min(end, size - 1) }
+}
+
 export async function openLocalDiskObject(args: {
 	rootDir: string
 	token: string
 	secret: string
 	now?: Date
-}): Promise<{ stream: Readable; contentType: string; contentLength: number }> {
+	rangeHeader?: string
+}): Promise<{
+	stream: Readable
+	contentType: string
+	contentLength: number
+	totalLength: number
+	statusCode: 200 | 206
+	contentRange?: string
+}> {
 	const payload = verifyLocalDiskGetToken(args.token, args.secret, args.now)
 	const objectPath = await resolveLocalDiskObjectPath(args.rootDir, payload.b, payload.k)
 	const stats = await fs.stat(objectPath)
 	const contentType =
 		payload.c ?? (await readSidecarContentType(objectPath)) ?? "application/octet-stream"
+	const range = byteRangeFromHeader(args.rangeHeader, stats.size)
+	const start = range?.start ?? 0
+	const end = range?.end ?? Math.max(0, stats.size - 1)
 	return {
-		stream: createReadStream(objectPath),
+		stream: createReadStream(objectPath, stats.size === 0 ? undefined : { start, end }),
 		contentType,
-		contentLength: stats.size,
+		contentLength: stats.size === 0 ? 0 : end - start + 1,
+		totalLength: stats.size,
+		statusCode: range ? 206 : 200,
+		contentRange: range ? `bytes ${start}-${end}/${stats.size}` : undefined,
 	}
 }

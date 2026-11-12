@@ -15,9 +15,13 @@ describe("qsign pdf.js worker", () => {
 		})
 
 		expect(output).toContain("pdf.js 5.4.296")
+		expect(output).toContain("pdfjs-5.4.296.min.mjs")
 		expect(QSIGN_PDF_WORKER_SRC).toBe("/pdf.worker-5.4.296.min.mjs")
 
 		const copied = path.join(webRoot, "public/pdf.worker-5.4.296.min.mjs")
+		const library = path.join(webRoot, "public/pdfjs-5.4.296.min.mjs")
+		expect(existsSync(library)).toBe(true)
+		expect(readFileSync(library).byteLength).toBeGreaterThan(10_000)
 		const appWorker = path.join(webRoot, "public/pdf.worker.min.mjs")
 		expect(existsSync(copied)).toBe(true)
 		expect(readFileSync(copied).byteLength).toBeGreaterThan(10_000)

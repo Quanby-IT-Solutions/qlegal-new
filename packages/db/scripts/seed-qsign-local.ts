@@ -12,6 +12,7 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { eq, inArray } from "drizzle-orm"
 import { drizzle } from "drizzle-orm/node-postgres"
+import { PDFDocument, StandardFonts } from "pdf-lib"
 import { Pool } from "pg"
 
 import {
@@ -31,6 +32,8 @@ import { assertSeedDatabaseUrl } from "./assert-disposable-database.js"
 const ENP_USER_ID = "seed-user-enp-lawyer"
 const PRINCIPAL_USER_ID = "seed-user-principal-one"
 const SUB_ORG_ID = "seed-sub-org-enp-lawyer"
+/** Principal personal workspace. The meeting must use this, not the ENP firm. */
+const PRINCIPAL_SUB_ORG_ID = "seed-sub-org-principal-one"
 const FILE_ID = "local-qsign-file"
 const COMMISSION_FILE_ID = "local-qsign-commission-file"
 // Session location and presence routes require a UUID appointment id.
@@ -51,28 +54,15 @@ function storageRoot(): string {
 	return path.join(repoRoot, "apps/backend/.local-storage")
 }
 
-function minimalPdf(): Buffer {
-	const stream = "BT /F1 24 Tf 72 720 Td (Local deed) Tj ET"
-	const objects = [
-		"<< /Type /Catalog /Pages 2 0 R >>",
-		"<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
-		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
-		`<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}\nendstream`,
-		"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-	]
-	let body = "%PDF-1.4\n"
-	const offsets = [0]
-	for (let index = 0; index < objects.length; index += 1) {
-		offsets.push(Buffer.byteLength(body))
-		body += `${index + 1} 0 obj\n${objects[index]}\nendobj\n`
+async function textPdf(pages: readonly string[]): Promise<Buffer> {
+	const doc = await PDFDocument.create()
+	const font = await doc.embedFont(StandardFonts.Helvetica)
+	for (const [index, title] of pages.entries()) {
+		const page = doc.addPage([612, 792])
+		page.drawText(title, { x: 72, y: 720, size: 24, font })
+		page.drawText(`Page ${index + 1} of ${pages.length}.`, { x: 72, y: 680, size: 12, font })
 	}
-	const xrefAt = Buffer.byteLength(body)
-	let xref = `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`
-	for (let index = 1; index < offsets.length; index += 1) {
-		xref += `${String(offsets[index]).padStart(10, "0")} 00000 n \n`
-	}
-	body += `${xref}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefAt}\n%%EOF\n`
-	return Buffer.from(body)
+	return Buffer.from(await doc.save())
 }
 
 async function main(): Promise<void> {
@@ -86,7 +76,8 @@ async function main(): Promise<void> {
 		{ role: "enp" as const, scheduledAt: now.toISOString() },
 		{ role: "principal" as const, scheduledAt: now.toISOString() },
 	]
-	const pdf = minimalPdf()
+	const pdf = await textPdf(["Local deed", "Acknowledgements", "Signatures"])
+	const commissionPdf = await textPdf(["Commission certificate"])
 	const root = storageRoot()
 	const objectPath = path.join(root, "qlegal-documents", STORAGE_KEY)
 	const commissionPath = path.join(root, "qlegal-documents", COMMISSION_KEY)
@@ -94,7 +85,7 @@ async function main(): Promise<void> {
 	await mkdir(path.dirname(commissionPath), { recursive: true })
 	await writeFile(objectPath, pdf)
 	await writeFile(`${objectPath}.meta.json`, JSON.stringify({ contentType: "application/pdf" }))
-	await writeFile(commissionPath, pdf)
+	await writeFile(commissionPath, commissionPdf)
 	await writeFile(`${commissionPath}.meta.json`, JSON.stringify({ contentType: "application/pdf" }))
 
 	const pool = new Pool({ connectionString: process.env.DATABASE_URL })
@@ -153,8 +144,8 @@ async function main(): Promise<void> {
 					bucket: "qlegal-documents",
 					s3Key: COMMISSION_KEY,
 					mime: "application/pdf",
-					sizeBytes: pdf.length,
-					sha256: createHash("sha256").update(pdf).digest("hex"),
+					sizeBytes: commissionPdf.length,
+					sha256: createHash("sha256").update(commissionPdf).digest("hex"),
 					purpose: "enp_commission_certificate",
 					virusScanStatus: "skipped",
 					createdAt: now,
@@ -164,8 +155,8 @@ async function main(): Promise<void> {
 					set: {
 						s3Key: COMMISSION_KEY,
 						mime: "application/pdf",
-						sizeBytes: pdf.length,
-						sha256: createHash("sha256").update(pdf).digest("hex"),
+						sizeBytes: commissionPdf.length,
+						sha256: createHash("sha256").update(commissionPdf).digest("hex"),
 						purpose: "enp_commission_certificate",
 						virusScanStatus: "skipped",
 						deletedAt: null,
@@ -181,6 +172,23 @@ async function main(): Promise<void> {
 					commissionCertificateReviewedAt: now,
 					ledgerSignatureImageData: LOCAL_LEDGER_SIGNATURE,
 					ledgerSignatureUpdatedAt: now,
+					rollNo: "ROLL-QL-0001",
+					rollDate: now,
+					npnCommissionNo: "NPN-QL-0001",
+					commissionValidUntil: new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000),
+					ptrNo: "PTR-QL-0001",
+					ptrLocation: "Makati City",
+					ptrDate: now,
+					ibpNo: "IBP-QL-0001",
+					ibpDate: "Dec 18, 2024 (for 2025)",
+					ibpChapter: "Makati Chapter",
+					mcleStatus: "practicing",
+					mcleNo: "MCLE-QL-0001",
+					mclePeriod: "2026-2029",
+					mcleDate: now,
+					ulasCompliance: "N/A",
+					notaryAddress: "Reyes Notarial Office, Makati City",
+					cityProvince: "Makati City, Metro Manila",
 					updatedAt: now,
 				})
 				.where(eq(enpProfiles.userId, ENP_USER_ID))
@@ -231,6 +239,7 @@ async function main(): Promise<void> {
 					title: "Local meeting signing",
 					kind: "standard",
 					sessionMode: "remote",
+					workspaceSubOrgId: PRINCIPAL_SUB_ORG_ID,
 				})
 				.onConflictDoUpdate({
 					target: appointments.id,
@@ -241,6 +250,7 @@ async function main(): Promise<void> {
 						kind: "standard",
 						canStart: true,
 						detailsReviewedAt: now,
+						workspaceSubOrgId: PRINCIPAL_SUB_ORG_ID,
 						updatedAt: now,
 					},
 				})

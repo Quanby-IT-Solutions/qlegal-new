@@ -86,6 +86,7 @@ import {
 	shouldShowIenLiveSigningPanel,
 	type IenSessionHeadlinePhase,
 } from "../lib/ien-document-party-signing-status"
+import { isQuicksignPlotReady } from "../lib/quicksign-plot-ready"
 import { EnpLocationAnchorCard } from "./enp-location-anchor-card"
 import {
 	formatQuoteSignerRoleSummary,
@@ -326,9 +327,7 @@ export function IenReviewDocumentCard({
 	const linksSent = isPreSigned ? appointmentPrepared : inviteLinksSent
 	const presignedUsesDoconchainSeal =
 		isPreSigned && Boolean(project?.plotCompletedAt && project?.doconchainProjectUuid?.trim())
-	const plotReady =
-		Boolean(project?.doconchainProjectUuid?.trim()) &&
-		(project?.status === "draft" || project?.status === "pending_signatures" || plotDone)
+	const plotReady = isQuicksignPlotReady(project)
 	const savedWitnessCount = witnessesFromProject(project).length
 	const savedAdditionalPrincipalCount = signatoryPayloadsFromProject(project, "principal", {
 		skipFirst: true,
