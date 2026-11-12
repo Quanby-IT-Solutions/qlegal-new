@@ -128,6 +128,11 @@ export const ClientBillingAvailableCompanySchema = z.object({
 
 export const ListAvailableBillingCompaniesResultSchema = z.object({
 	items: z.array(ClientBillingAvailableCompanySchema),
+	/**
+	 * Solo ENPs may grant a company inline on the quote form.
+	 * Firm ENPs (and secretaries acting for them) cannot — firm admin owns retainers.
+	 */
+	canInlineGrant: z.boolean(),
 })
 
 export const ClientBillingEligibleClientSchema = z.object({
@@ -198,7 +203,10 @@ export const GetClientBillingEligibilityInputSchema = z.object({
 })
 
 export const ListAvailableBillingCompaniesInputSchema = z.object({
-	/** ENP the quote is from; defaults to the caller. */
+	/**
+	 * ENP the quote is from. ENPs may omit this (defaults to self).
+	 * Secretaries must pass the notary they are quoting for.
+	 */
 	enpUserId: z.string().min(1).optional(),
 })
 

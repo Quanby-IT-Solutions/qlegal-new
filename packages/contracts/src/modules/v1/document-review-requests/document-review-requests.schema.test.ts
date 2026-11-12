@@ -859,6 +859,37 @@ describe("CreateEnpInitiatedDocumentReviewSchema", () => {
 		expect(result.success).toBe(true)
 	})
 
+	it("accepts client Upload a Document metadata on each file", () => {
+		const result = CreateEnpInitiatedDocumentReviewSchema.safeParse({
+			...payload,
+			documents: [
+				{
+					fileObjectId: "file-1",
+					displayName: "Affidavit.pdf",
+					documentType: "Affidavit of Loss",
+					phDocumentType: "affidavit",
+					purposeOfNotarization: "Insurance claim",
+					notarizationType: "jurat",
+					signingDetails: {
+						mode: "live",
+						partyStructure: "individual",
+						principalCapacity: "individual",
+						parties: [
+							{
+								partyIndex: 0,
+								name: "Juan Dela Cruz",
+								signingStatus: "to_sign",
+								signedAt: null,
+								signedLocation: null,
+							},
+						],
+					},
+				},
+			],
+		})
+		expect(result.success).toBe(true)
+	})
+
 	it("requires one line item per uploaded document", () => {
 		const result = CreateEnpInitiatedDocumentReviewSchema.safeParse({
 			...payload,

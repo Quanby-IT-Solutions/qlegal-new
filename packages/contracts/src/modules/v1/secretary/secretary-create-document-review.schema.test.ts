@@ -51,4 +51,38 @@ describe("CreateSecretaryDocumentReviewInputSchema", () => {
 			)
 		}
 	})
+
+	it("accepts client Upload a Document metadata on each file", () => {
+		const parsed = CreateSecretaryDocumentReviewInputSchema.safeParse({
+			clientUserId: "client-1",
+			enpId: "enp-1",
+			title: "SPA",
+			sessionMode: "remote",
+			documents: [
+				{
+					fileObjectId: "file-1",
+					displayName: "SPA.pdf",
+					documentType: "Powers of Attorney (POAs)",
+					phDocumentType: "power_of_attorney",
+					purposeOfNotarization: "Bank requirement",
+					notarizationType: "oath_affirmation",
+					signingDetails: {
+						mode: "live",
+						partyStructure: "individual",
+						principalCapacity: "individual",
+						parties: [
+							{
+								partyIndex: 0,
+								name: "Maria Santos",
+								signingStatus: "to_sign",
+								signedAt: null,
+								signedLocation: null,
+							},
+						],
+					},
+				},
+			],
+		})
+		expect(parsed.success).toBe(true)
+	})
 })

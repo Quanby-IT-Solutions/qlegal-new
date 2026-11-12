@@ -1176,6 +1176,27 @@ export const DocumentReviewRequestSchema = z.object({
 	updatedAt: z.string(),
 })
 
+/**
+ * Per-file metadata collected on Upload a Document (client, ENP-on-behalf, secretary).
+ * DMS correlation fields stay on the client create path only.
+ */
+export const CreateDocumentReviewUploadFileBaseSchema = z.object({
+	fileObjectId: z.string().min(1),
+	displayName: z.string().min(1).max(255).optional(),
+	/** Instrument name for this file. Falls back to the request-level documentType. */
+	documentType: z.string().min(1).max(255).optional(),
+	/** Standard PH notarial category for this file. */
+	phDocumentType: PhNotarialDocumentTypeEnum.optional(),
+	/** Required when this file's category is `other`. */
+	documentTypeOther: z.string().trim().max(PH_DOCUMENT_TYPE_OTHER_MAX_LENGTH).optional(),
+	/** Why the client needs this file notarized. */
+	purposeOfNotarization: z.string().trim().min(1).max(255).optional(),
+	/** Client-selected notarial act or request for this file. */
+	notarizationType: AppointmentNotarizationTypeEnum.optional(),
+	/** Status and parties for this file. Omitted callers keep the request-level answer. */
+	signingDetails: DocumentSigningDetailsInputSchema.optional(),
+})
+
 export const CreateDocumentReviewRequestSchema = z
 	.object({
 		dmsBatchId: z.string().uuid().optional(),
@@ -1223,23 +1244,9 @@ export const CreateDocumentReviewRequestSchema = z
 		/** Files already uploaded as `appointment_attachment` in `qlegal-documents` */
 		documents: z
 			.array(
-				z.object({
-					fileObjectId: z.string().min(1),
+				CreateDocumentReviewUploadFileBaseSchema.extend({
 					dmsReference: DmsDocumentReferenceSchema.optional(),
 					dmsMetadata: DmsDocumentMetadataSchema.optional(),
-					displayName: z.string().min(1).max(255).optional(),
-					/** Instrument name for this file. Falls back to the request-level documentType. */
-					documentType: z.string().min(1).max(255).optional(),
-					/** Standard PH notarial category for this file. */
-					phDocumentType: PhNotarialDocumentTypeEnum.optional(),
-					/** Required when this file's category is `other`. */
-					documentTypeOther: z.string().trim().max(PH_DOCUMENT_TYPE_OTHER_MAX_LENGTH).optional(),
-					/** Why the client needs this file notarized. */
-					purposeOfNotarization: z.string().trim().min(1).max(255).optional(),
-					/** Client-selected notarial act or request for this file. */
-					notarizationType: AppointmentNotarizationTypeEnum.optional(),
-					/** Status and parties for this file. Omitted callers keep the request-level answer. */
-					signingDetails: DocumentSigningDetailsInputSchema.optional(),
 				})
 			)
 			.max(100)
@@ -1562,18 +1569,16 @@ export const CreateEnpInitiatedDocumentReviewSchema = SendDocumentReviewQuoteBas
 		clientAppearanceMode: SignerAppearanceModeEnum.optional(),
 		/** Files uploaded via `/v1/files/for-client` (owned by the client). */
 		documents: z
-			.array(
-				z.object({
-					fileObjectId: z.string().min(1),
-					displayName: z.string().min(1).max(255).optional(),
-				})
-			)
+			.array(CreateDocumentReviewUploadFileBaseSchema)
 			.min(1, "Attach at least one document for notarization.")
 			.max(10),
 		uploadLimitMb: DocumentUploadLimitMbSchema.optional(),
 		lineItems: z.array(BookingQuoteLineItemSchema).min(1).max(10),
 	})
 	.superRefine((val, ctx) => {
+		val.documents.forEach((doc, index) => {
+			refinePhDocumentTypeSelection(doc, ctx, ["documents", index])
+		})
 		refineQuotePaymentChannel(val, ctx)
 		refineExternalPaidFeeForQuote(val, ctx)
 		refineBillingArrangementPlatformFee(val, ctx)

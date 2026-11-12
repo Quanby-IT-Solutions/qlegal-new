@@ -223,6 +223,8 @@ describe("DocumentReviewRequestsService.createByEnpWithQuote", () => {
 				fileObjectId: "file-1",
 				displayName: "Affidavit.pdf",
 				sortOrder: 0,
+				purposeOfNotarization: null,
+				notarizationType: null,
 			}),
 		])
 		expect(internals.assertClientUploadFiles).toHaveBeenCalledWith(
@@ -244,6 +246,60 @@ describe("DocumentReviewRequestsService.createByEnpWithQuote", () => {
 		)
 		// Client/ENP quote emails come from sendQuote → notifyQuoteSent.
 		expect(result).toMatchObject({ id: "rev-new", status: "quote_sent" })
+	})
+
+	it("persists Upload a Document metadata from the ENP on-behalf form", async () => {
+		const { service } = makeService()
+		const signingDetails = {
+			mode: "live" as const,
+			partyStructure: "individual" as const,
+			principalCapacity: "individual" as const,
+			parties: [
+				{
+					partyIndex: 0,
+					name: "Client One",
+					signingStatus: "to_sign" as const,
+					signedAt: null,
+					signedLocation: null,
+				},
+			],
+		}
+
+		await service.createByEnpWithQuote(enpCtx, {
+			...input,
+			documents: [
+				{
+					fileObjectId: "file-1",
+					displayName: "Affidavit.pdf",
+					documentType: "Affidavit of Loss",
+					phDocumentType: "affidavit",
+					purposeOfNotarization: "Insurance claim",
+					notarizationType: "jurat",
+					signingDetails,
+				},
+			],
+		} as never)
+
+		const fileInsert = state.inserts.find(i => i.table === documentReviewRequestFiles)
+		expect(fileInsert?.values).toEqual([
+			expect.objectContaining({
+				fileObjectId: "file-1",
+				documentType: "Affidavit of Loss",
+				phDocumentType: "affidavit",
+				clientDocumentType: "Affidavit of Loss",
+				purposeOfNotarization: "Insurance claim",
+				notarizationType: "jurat",
+				clientSigningMode: "live",
+				clientSigningDetails: expect.objectContaining({
+					mode: "live",
+					partyStructure: "individual",
+				}),
+			}),
+		])
+		const reviewInsert = state.inserts.find(i => i.table === documentReviewRequests)
+		expect(reviewInsert?.values).toMatchObject({
+			notarizationType: "jurat",
+		})
 	})
 
 	it("refuses clients outside the ENP's past or firm clients", async () => {
