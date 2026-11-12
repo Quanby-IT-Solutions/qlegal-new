@@ -11,8 +11,8 @@ import type { BrandId } from "./brand.js"
  */
 export const ENB_FACILITY_NAME = "Quanby Legal operated by Quanby Solutions, Inc."
 
-/** Platform line on a Notario.PH notarial book. Exact lockup, including "Qlegal". */
-export const NOTARIOPH_ENB_FACILITY_NAME = "Notario.PH by Qlegal"
+/** Platform line on a Notario.PH notarial book. Exact lockup, including "QLegal". */
+export const NOTARIOPH_ENB_FACILITY_NAME = "Notario.PH by QLegal"
 
 /** Notarial-book platform/facility line for the door that produced the book. */
 export function enbFacilityNameForBrand(brandId: BrandId): string {

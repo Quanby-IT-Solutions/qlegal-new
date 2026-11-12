@@ -1,5 +1,3 @@
-import { isNotarioPh } from "@/core/brand/brand"
-
 export const REGISTER_ACCOUNT_TYPES = ["basic", "enterprise"] as const
 
 export type RegisterAccountType = (typeof REGISTER_ACCOUNT_TYPES)[number]
@@ -28,9 +26,8 @@ export const REGISTER_ACCOUNT_TYPE_COPY = {
 		features: [
 			{
 				label: "No subscription",
-				detail: isNotarioPh
-					? "Free registration. There are no subscription plans. Platform fees are billed on prepaid or postpaid Qredit plans."
-					: "Free registration. There are no subscription plans. Platform fees are paid per transaction in Qredits.",
+				detail:
+					"Free registration. There are no subscription plans. Platform fees are billed on prepaid or postpaid Qredit plans.",
 			},
 			{
 				label: "Accelerated Onboarding",
@@ -49,10 +46,9 @@ export const REGISTER_ACCOUNT_TYPE_COPY = {
 				detail: "25 MB upload limit per request (50 MB available).",
 			},
 			{
-				label: isNotarioPh ? "Prepaid or postpaid" : "Pay per notarization",
-				detail: isNotarioPh
-					? "Platform fees are paid in Qredits on a prepaid or postpaid plan. 1 Qredit is PHP 50, exclusive of VAT."
-					: "IEN and REN sessions are paid per transaction in Qredits.",
+				label: "Prepaid or postpaid",
+				detail:
+					"Platform fees are paid in Qredits on a prepaid or postpaid plan. 1 Qredit is PHP 50, exclusive of VAT.",
 			},
 			{
 				label: "Scheduling Policy",
@@ -63,9 +59,8 @@ export const REGISTER_ACCOUNT_TYPE_COPY = {
 		/** Kept for short callouts elsewhere (e.g. basic signup subtitle). */
 		audience:
 			"Designed for individual signers and authorized Supreme Court-commissioned ENPs to instantly get started with electronic notarization.",
-		description: isNotarioPh
-			? "Free registration with no subscription. Platform fees are billed on prepaid or postpaid Qredit plans. Fast eKYC onboarding, IEN/REN access, up to 2 free document templates, and 25 MB uploads per request."
-			: "Free registration with no subscription. Platform fees are paid per transaction in Qredits. Fast eKYC onboarding, IEN/REN access, up to 2 free document templates, and 25 MB uploads per request.",
+		description:
+			"Free registration with no subscription. Platform fees are billed on prepaid or postpaid Qredit plans. Fast eKYC onboarding, IEN/REN access, up to 2 free document templates, and 25 MB uploads per request.",
 	},
 	enterprise: {
 		id: "enterprise" as const,

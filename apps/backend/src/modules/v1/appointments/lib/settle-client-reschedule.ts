@@ -91,15 +91,12 @@ export async function applyClientRescheduleSchedule(input: {
 	return { wasLive, changed: true }
 }
 
+/**
+ * Apply a paid client reschedule. The client already paid 1 Qredit (PHP 50).
+ * Do not debit the ENP or lawyer. The schedule write is idempotent, so a
+ * webhook retry cannot double-charge or leave a partial time change.
+ */
 export async function settleClientReschedulePayment(
-	tokens: {
-		chargeEnpRescheduleToken: (input: {
-			userId: string
-			appointmentId: string
-			rescheduleKey: string
-			audience?: "enp" | "client"
-		}) => Promise<unknown>
-	},
 	intent: Pick<IntentRow, "purpose" | "appointmentId" | "metadata">
 ): Promise<boolean> {
 	if (intent.purpose !== "reschedule_fee") return false
@@ -110,12 +107,6 @@ export async function settleClientReschedulePayment(
 	if (Number.isNaN(scheduledAt.getTime())) {
 		throw new ORPCError("BAD_REQUEST", { message: "The reschedule payment has no schedule" })
 	}
-	await tokens.chargeEnpRescheduleToken({
-		userId: meta.enpUserId,
-		appointmentId,
-		rescheduleKey: meta.rescheduleKey,
-		audience: "client",
-	})
 	await applyClientRescheduleSchedule({ appointmentId, scheduledAt })
 	return true
 }

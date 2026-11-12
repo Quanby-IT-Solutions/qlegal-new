@@ -368,7 +368,7 @@ export class MessagesService {
 
 		// The words are free to change: `dedupeKey` is what makes this one-shot, not the text.
 		const content = [
-			`Welcome to ${brand.name}`,
+			`Welcome to ${brand.name}.`,
 			"",
 			"Thank you for signing up. Your account is ready — you can book notarization sessions, manage documents, and more from your dashboard.",
 		].join("\n")

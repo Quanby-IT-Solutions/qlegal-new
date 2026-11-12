@@ -128,10 +128,15 @@ export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 						aria-label={`Explore ${brand.shortName}`}
 						className="bg-background/80 h-12 w-full min-w-[32rem] rounded-full border p-1"
 					>
-						{["Video", "Announcement", "Events", "Training"].map(label => (
+						{[
+							["Video", "video"],
+							["Announcements", "announcement"],
+							["Events", "events"],
+							["Training", "training"],
+						].map(([label, value]) => (
 							<TabsTrigger
-								key={label}
-								value={label.toLowerCase()}
+								key={value}
+								value={value}
 								className="data-active:bg-primary min-h-10 rounded-full px-3 py-2 text-xs font-semibold transition-colors duration-300 ease-out data-active:text-white motion-reduce:transition-none sm:px-4 sm:text-sm"
 							>
 								{label}

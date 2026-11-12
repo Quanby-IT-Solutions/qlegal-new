@@ -13,8 +13,8 @@ describe("ENB_FACILITY_NAME", () => {
 	})
 
 	it("uses the Notario.PH lockup only on that brand's notarial book", () => {
-		expect(NOTARIOPH_ENB_FACILITY_NAME).toBe("Notario.PH by Qlegal")
-		expect(enbFacilityNameForBrand("notarioph")).toBe("Notario.PH by Qlegal")
+		expect(NOTARIOPH_ENB_FACILITY_NAME).toBe("Notario.PH by QLegal")
+		expect(enbFacilityNameForBrand("notarioph")).toBe("Notario.PH by QLegal")
 		expect(enbFacilityNameForBrand("qlegal")).toBe(ENB_FACILITY_NAME)
 	})
 })

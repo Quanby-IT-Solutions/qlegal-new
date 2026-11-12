@@ -12,8 +12,8 @@ import { cn } from "@/core/lib/utils"
 const trustItems = [
 	{
 		icon: CourtHouseIcon,
-		title: `Supreme Court-accredited ${brand.shortName} ENF`,
-		subtitle: "Supreme Court–compliant electronic notarization facility & Electronic Notaries Public",
+		title: `Supreme Court-accredited ${brand.accreditedFacility} ENF`,
+		subtitle: "Supreme Court-compliant electronic notarization facility & Electronic Notaries Public",
 	},
 	{
 		icon: UserGroupIcon,

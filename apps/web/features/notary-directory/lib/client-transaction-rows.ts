@@ -63,6 +63,17 @@ export type ClientTransactionRow = {
 	viewerInviteRole: "principal" | "witness" | null
 }
 
+/**
+ * CTO audit rows such as `cto_ai_agent_sig_c3`. Appointments and uploads have no
+ * synthetic flag, so the client list matches this narrow title pattern only.
+ * Nothing is deleted.
+ */
+const SYNTHETIC_CLIENT_TRANSACTION_TITLE = /^cto_ai_agent_[a-z0-9_]+$/i
+
+export function isSyntheticClientTransactionTitle(title: string | null | undefined): boolean {
+	return SYNTHETIC_CLIENT_TRANSACTION_TITLE.test(title?.trim() ?? "")
+}
+
 /** Join / sign destination for an invited guest principal or witness. */
 export function guestInviteJoinHref(appointment: Appointment): string | null {
 	if (appointment.viewerIsGuestInvitee !== true) return null
@@ -292,10 +303,13 @@ export function buildClientTransactionRows(
 			uploadByAppointmentId.set(linkedId, upload)
 		}
 	}
-	const rows = appointments.map(appointment =>
-		rowFromAppointment(appointment, uploadByAppointmentId.get(appointment.id) ?? null)
-	)
+	const rows = appointments
+		.filter(appointment => !isSyntheticClientTransactionTitle(appointment.title))
+		.map(appointment =>
+			rowFromAppointment(appointment, uploadByAppointmentId.get(appointment.id) ?? null)
+		)
 	for (const upload of uploads) {
+		if (isSyntheticClientTransactionTitle(upload.title)) continue
 		const linked = [
 			upload.approvedAppointmentId,
 			upload.quoteAppointmentId,

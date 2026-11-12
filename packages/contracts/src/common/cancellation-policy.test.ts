@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest"
 
 import {
 	CLIENT_CANCELLATION_POLICY,
+	CLIENT_RESCHEDULE_AFTER_PAYMENT_POLICY,
+	CLIENT_RESCHEDULE_CHECKOUT_MESSAGE,
 	clientRescheduleRequiresFee,
 	ENP_FULL_CANCELLATION_POLICY,
 	ENP_FULL_CANCELLATION_TOKENS,
@@ -24,9 +26,19 @@ describe("cancellation policy", () => {
 		expect(enpRescheduleDebitsQredit({ changed: false })).toBe(false)
 	})
 
+	it("charges only the person who starts a reschedule, as 1 Qredit (PHP 50)", () => {
+		expect(CLIENT_RESCHEDULE_AFTER_PAYMENT_POLICY).toContain("1 Qredit (PHP 50)")
+		expect(CLIENT_RESCHEDULE_AFTER_PAYMENT_POLICY).toContain("not charged")
+		expect(CLIENT_RESCHEDULE_AFTER_PAYMENT_POLICY).not.toContain("debited from your ENP")
+		expect(CLIENT_RESCHEDULE_CHECKOUT_MESSAGE).toContain("1 Qredit (PHP 50)")
+		expect(CLIENT_RESCHEDULE_CHECKOUT_MESSAGE).toContain("not charged")
+	})
+
 	it("keeps the platform fee and the notarial act fee apart", () => {
 		expect(CLIENT_CANCELLATION_POLICY).toContain("non-refundable")
-		expect(CLIENT_CANCELLATION_POLICY).toContain("platform fee and EDST")
+		expect(CLIENT_CANCELLATION_POLICY).toContain(
+			"platform fee and Electronic Documentary Stamp Tax (EDST)"
+		)
 		expect(CLIENT_CANCELLATION_POLICY).toContain("does not decide or issue that refund")
 		expect(ENP_FULL_CANCELLATION_POLICY).toContain("1 Qredit (PHP 50)")
 		expect(ENP_FULL_CANCELLATION_POLICY).toContain("non-refundable")

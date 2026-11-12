@@ -27,6 +27,7 @@ describe("buildLandingJsonLd", () => {
 						"@type": "Organization",
 						"@id": "https://notarioph.example/#organization",
 						"name": `${brand.name}`,
+						"alternateName": expect.not.arrayContaining([brand.operator]),
 					}),
 					expect.objectContaining({
 						"@type": "Service",

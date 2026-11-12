@@ -32,6 +32,7 @@ import { orpcClient } from "@/services/orpc/client"
 import "@/features/home/landing-brand.css"
 
 import { brand } from "@/core/brand/brand"
+import { LegalDocumentSheet } from "@/features/auth/components/legal-document-sheet"
 
 import { HELP_OPTIONS, TalkToSalesSchema } from "./talk-to-sales.schema"
 
@@ -223,7 +224,7 @@ export function TalkToSalesContent() {
 
 			<div className="flex flex-1 flex-col lg:flex-row">
 				<section className="relative flex w-full flex-1 flex-col lg:max-w-[52%] xl:max-w-[48%]">
-					<div className="flex flex-1 flex-col justify-center px-4 py-8 sm:px-8 lg:px-10 xl:px-14">
+					<div className="flex flex-1 flex-col justify-start px-4 py-8 sm:px-8 lg:px-10 lg:pt-12 xl:px-14">
 						<motion.div
 							className="mx-auto w-full max-w-[34rem] lg:mx-0"
 							variants={shouldReduceMotion ? undefined : stagger}
@@ -240,8 +241,8 @@ export function TalkToSalesContent() {
 								variants={shouldReduceMotion ? undefined : fadeUp}
 							>
 								Looking for a tailored solution for your organization? Tell us about your
-								requirements and our team will help you explore {brand.name} demos, enterprise
-								plans, integrations and customized solutions.
+								requirements and our team will help you explore {brand.name} demos, integrations,
+								and a customized rollout. There are prepaid and postpaid Qredit plans.
 							</motion.p>
 
 							{submitted ? (
@@ -334,7 +335,7 @@ export function TalkToSalesContent() {
 													return (
 														<Field data-invalid={isInvalid} className="gap-1.5">
 															<FieldLabel htmlFor={field.name} className="text-xs font-semibold">
-																Company Name*
+																Company name*
 															</FieldLabel>
 															<Input
 																id={field.name}
@@ -485,7 +486,7 @@ export function TalkToSalesContent() {
 															<Field data-invalid={isInvalid} className="gap-1.5">
 																<FieldLabel htmlFor={field.name} className="text-xs font-semibold">
 																	{isRequired
-																		? "Tell us how we can help*"
+																		? "How can we help you today?*"
 																		: "Tell us more (optional)"}
 																</FieldLabel>
 																<Textarea
@@ -551,9 +552,13 @@ export function TalkToSalesContent() {
 																>
 																	Privacy Policy
 																</Link>
-																, Electronic Notarization Data Sharing Guidelines and processing
-																under Republic Act No. 10173 or the &ldquo;Data Privacy Act of
-																2012&rdquo;.
+																,{" "}
+																<LegalDocumentSheet
+																	document="enb-guidelines"
+																	className="text-primary underline underline-offset-2"
+																/>{" "}
+																and processing under Republic Act No. 10173 or the &ldquo;Data
+																Privacy Act of 2012&rdquo;.
 															</label>
 														</span>
 														{isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}

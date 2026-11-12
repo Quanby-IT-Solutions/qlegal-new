@@ -1973,7 +1973,7 @@ export class TokensService {
 					throw new ORPCError("BAD_REQUEST", {
 						message: plan.postpaid
 							? "This reschedule would pass your postpaid Qredit limit. Buy Qredits or pay your open statement, then try again."
-							: "You need at least 1 Qredit to reschedule a live REN meeting. Increase Qredits, then try again.",
+							: "You need at least 1 Qredit (PHP 50) to reschedule a live REN meeting. Increase Qredits, then try again.",
 					})
 				}
 
