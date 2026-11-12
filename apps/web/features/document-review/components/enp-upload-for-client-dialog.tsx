@@ -39,7 +39,13 @@ import {
 	useEnpClientsQuery,
 } from "../api/document-review.hooks"
 import { SESSION_MODE_OPTIONS, type WizardSessionMode } from "../lib/constants"
+import type { UploaderIdentity } from "../lib/upload-document-draft"
 import { DocumentsUploadStep, type UploadedDocument } from "./documents-upload-step"
+import {
+	OnBehalfUploadDocumentDetailsStep,
+	type OnBehalfUploadDocumentDetailsStepHandle,
+	type OnBehalfUploadDocumentPayload,
+} from "./on-behalf-upload-document-details-step"
 import { SendReviewQuoteDialog, type DraftQuotePayload } from "./send-review-quote-dialog"
 
 function buildDraftRequest(args: {
@@ -50,8 +56,11 @@ function buildDraftRequest(args: {
 	note: string
 	sessionMode: WizardSessionMode
 	documents: UploadedDocument[]
+	documentPayloads: OnBehalfUploadDocumentPayload[]
 }): DocumentReviewRequest {
 	const now = new Date().toISOString()
+	const payloadById = new Map(args.documentPayloads.map(doc => [doc.fileObjectId, doc]))
+	const firstNotarizationType = args.documentPayloads[0]?.notarizationType ?? null
 	return {
 		id: "draft",
 		clientId: args.client.id,
@@ -61,7 +70,7 @@ function buildDraftRequest(args: {
 		title: args.title,
 		note: args.note || null,
 		companyRetainerName: null,
-		notarizationType: null,
+		notarizationType: firstNotarizationType,
 		sessionMode: args.sessionMode,
 		signingMode: "live",
 		appointmentPurpose: "notarization",
@@ -117,35 +126,39 @@ function buildDraftRequest(args: {
 		signerAdmissionMode: "shared_room",
 		initiatedBy: "enp",
 		respondedAt: null,
-		files: args.documents.map((doc, index) => ({
-			documentKey: null,
-			version: 1,
-			versions: [],
-			signingLocked: false,
-			fileObjectId: doc.fileObjectId,
-			displayName: doc.displayName,
-			documentType: null,
-			mimeType: doc.mimeType,
-			sizeBytes: doc.sizeBytes,
-			sortOrder: index,
-			notarizationType: null,
-			feePhp: null,
-			feeRemarks: null,
-			edstCount: 0,
-			signingMode: "live",
-			expectedSessionSignerCount: 2,
-			sessionSignerRoles: ["enp", "principal"],
-			sessionSignerSlots: [],
-			enpDocumentTypeId: null,
-			clientDocumentType: null,
-			purposeOfNotarization: null,
-			clientSigningMode: null,
-			clientSigningDetails: null,
-			documentTypeConfirmedAt: null,
-			signingStatusConfirmedAt: null,
-			quicksignProjectId: null,
-			createdAt: now,
-		})),
+		files: args.documents.map((doc, index) => {
+			const payload = payloadById.get(doc.fileObjectId)
+			const signingDetails = payload?.signingDetails ?? null
+			return {
+				documentKey: null,
+				version: 1,
+				versions: [],
+				signingLocked: false,
+				fileObjectId: doc.fileObjectId,
+				displayName: doc.displayName,
+				documentType: payload?.documentType ?? null,
+				mimeType: doc.mimeType,
+				sizeBytes: doc.sizeBytes,
+				sortOrder: index,
+				notarizationType: payload?.notarizationType ?? null,
+				feePhp: null,
+				feeRemarks: null,
+				edstCount: 0,
+				signingMode: signingDetails?.mode ?? "live",
+				expectedSessionSignerCount: 2,
+				sessionSignerRoles: ["enp", "principal"],
+				sessionSignerSlots: [],
+				enpDocumentTypeId: null,
+				clientDocumentType: payload?.documentType ?? null,
+				purposeOfNotarization: payload?.purposeOfNotarization ?? null,
+				clientSigningMode: signingDetails?.mode ?? null,
+				clientSigningDetails: signingDetails,
+				documentTypeConfirmedAt: null,
+				signingStatusConfirmedAt: null,
+				quicksignProjectId: null,
+				createdAt: now,
+			}
+		}),
 		createdAt: now,
 		updatedAt: now,
 	} as DocumentReviewRequest
@@ -153,7 +166,7 @@ function buildDraftRequest(args: {
 
 export function EnpUploadForClientDialog() {
 	const [open, setOpen] = React.useState(false)
-	const [step, setStep] = React.useState<"details" | "quote">("details")
+	const [step, setStep] = React.useState<"details" | "documentDetails" | "quote">("details")
 	const [selectedClient, setSelectedClient] = React.useState<EnpClient | null>(null)
 	const [clientSearch, setClientSearch] = React.useState("")
 	const [debouncedClientSearch, setDebouncedClientSearch] = React.useState("")
@@ -162,6 +175,10 @@ export function EnpUploadForClientDialog() {
 	const [sessionMode, setSessionMode] = React.useState<WizardSessionMode>("remote")
 	const [uploadedDocs, setUploadedDocs] = React.useState<UploadedDocument[]>([])
 	const [docsUploading, setDocsUploading] = React.useState(false)
+	const [documentPayloads, setDocumentPayloads] = React.useState<OnBehalfUploadDocumentPayload[]>(
+		[]
+	)
+	const documentDetailsRef = React.useRef<OnBehalfUploadDocumentDetailsStepHandle>(null)
 
 	React.useEffect(() => {
 		const timer = window.setTimeout(() => setDebouncedClientSearch(clientSearch.trim()), 200)
@@ -174,8 +191,19 @@ export function EnpUploadForClientDialog() {
 
 	const clients = clientsQ.data ?? []
 	const enpUserId = profileQ.data?.id ?? ""
-	const canContinue =
+	const canContinueToDetails =
 		Boolean(enpUserId) && Boolean(selectedClient) && uploadedDocs.length > 0 && !docsUploading
+
+	const clientUploader = React.useMemo<UploaderIdentity | null>(
+		() =>
+			selectedClient
+				? {
+						name: selectedClient.name,
+						email: selectedClient.email,
+					}
+				: null,
+		[selectedClient]
+	)
 
 	const resolvedTitle =
 		title.trim() ||
@@ -194,6 +222,7 @@ export function EnpUploadForClientDialog() {
 						note: note.trim(),
 						sessionMode,
 						documents: uploadedDocs,
+						documentPayloads,
 					})
 				: null,
 		// Rebuild only when entering the quote step so the quote form keeps its edits.
@@ -211,6 +240,7 @@ export function EnpUploadForClientDialog() {
 		setSessionMode("remote")
 		setUploadedDocs([])
 		setDocsUploading(false)
+		setDocumentPayloads([])
 		createMutation.reset()
 	}
 
@@ -219,8 +249,27 @@ export function EnpUploadForClientDialog() {
 		resetForm()
 	}
 
+	function continueToDocumentDetails() {
+		if (!canContinueToDetails) return
+		setStep("documentDetails")
+	}
+
+	function continueToQuote() {
+		const handle = documentDetailsRef.current
+		if (!handle?.validate()) return
+		setDocumentPayloads(handle.buildDocuments())
+		setStep("quote")
+	}
+
 	async function submitWithQuote(quote: DraftQuotePayload) {
 		if (!selectedClient) return
+		const documents =
+			documentPayloads.length > 0
+				? documentPayloads
+				: uploadedDocs.map(doc => ({
+						fileObjectId: doc.fileObjectId,
+						displayName: doc.displayName,
+					}))
 		try {
 			await createMutation.mutateAsync({
 				...quote,
@@ -229,10 +278,7 @@ export function EnpUploadForClientDialog() {
 				title: resolvedTitle,
 				...(note.trim() ? { note: note.trim() } : {}),
 				sessionMode,
-				documents: uploadedDocs.map(doc => ({
-					fileObjectId: doc.fileObjectId,
-					displayName: doc.displayName,
-				})),
+				documents,
 			})
 		} catch (error) {
 			throw new Error(getOrpcMutationErrorMessage(error, "Could not send the document"))
@@ -264,8 +310,8 @@ export function EnpUploadForClientDialog() {
 					<DialogHeader>
 						<DialogTitle>Upload for client</DialogTitle>
 						<DialogDescription>
-							Already have the correct document? Upload it for your client and send the quote in the
-							next step. The client receives it ready to pay, with no back-and-forth.
+							Already have the correct document? Upload it for your client, fill in the same document
+							details the client would, then send the quote. The client receives it ready to pay.
 						</DialogDescription>
 					</DialogHeader>
 
@@ -285,6 +331,7 @@ export function EnpUploadForClientDialog() {
 										onClick={() => {
 											setSelectedClient(null)
 											setUploadedDocs([])
+											setDocumentPayloads([])
 										}}
 									>
 										Change
@@ -320,6 +367,7 @@ export function EnpUploadForClientDialog() {
 															onClick={() => {
 																setSelectedClient(client)
 																setUploadedDocs([])
+																setDocumentPayloads([])
 															}}
 														>
 															<div className="min-w-0 flex-1">
@@ -405,7 +453,50 @@ export function EnpUploadForClientDialog() {
 						<Button type="button" variant="outline" onClick={close}>
 							Cancel
 						</Button>
-						<Button type="button" disabled={!canContinue} onClick={() => setStep("quote")}>
+						<Button type="button" disabled={!canContinueToDetails} onClick={continueToDocumentDetails}>
+							Next: Document details
+						</Button>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
+
+			<Dialog
+				open={open && step === "documentDetails"}
+				onOpenChange={next => {
+					if (!next) close()
+				}}
+				disablePointerDismissal
+			>
+				<DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+					<DialogHeader>
+						<DialogTitle>Document details</DialogTitle>
+						<DialogDescription>
+							Fill in the same document type, notarial act or request, purpose, and signing parties
+							the client would enter when uploading.
+						</DialogDescription>
+					</DialogHeader>
+
+					<div className="space-y-4 py-1">
+						{clientUploader ? (
+							<OnBehalfUploadDocumentDetailsStep
+								ref={documentDetailsRef}
+								documents={uploadedDocs}
+								uploader={clientUploader}
+								lockedMode={sessionMode}
+								enpName={profileQ.data?.name}
+								disabled={createMutation.isPending}
+							/>
+						) : null}
+					</div>
+
+					<DialogFooter>
+						<Button type="button" variant="outline" onClick={close}>
+							Cancel
+						</Button>
+						<Button type="button" variant="outline" onClick={() => setStep("details")}>
+							Back to upload
+						</Button>
+						<Button type="button" onClick={continueToQuote}>
 							Continue to quote
 						</Button>
 					</DialogFooter>
@@ -427,7 +518,7 @@ export function EnpUploadForClientDialog() {
 						? `${selectedClient.name} receives the document with this quote and can pay right away.`
 						: "",
 					submitLabel: "Send document & quote",
-					onBack: () => setStep("details"),
+					onBack: () => setStep("documentDetails"),
 				}}
 			/>
 		</>
