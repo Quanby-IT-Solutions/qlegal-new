@@ -3,13 +3,6 @@
 import type { Appointment, DocumentReviewRequest } from "@repo/contracts"
 
 import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "@/core/components/ui/card"
-import {
 	useDocumentReviewRequestQuery,
 	useDocumentReviewRequestsQuery,
 } from "@/features/document-review/api/document-review.hooks"
@@ -42,30 +35,18 @@ export function AppointmentDocumentsCard({
 	const requestQ = useDocumentReviewRequestQuery(linkedId)
 	const request = versionsOpen ? requestQ.data : undefined
 
-	if (request) {
-		const uploadClosedReason = request.notarizationComplete
-			? "The session has finished"
-			: request.files.some(file => file.signingLocked)
-				? "The document was already sent for signing"
-				: null
-		return (
-			<ReviewDocumentVersionsCard
-				request={request}
-				viewer={viewer}
-				uploadClosedReason={uploadClosedReason}
-			/>
-		)
-	}
+	if (!request) return null
 
-	const documentsLabel = `${appointment.documentsCount} ${
-		appointment.documentsCount === 1 ? "document" : "documents"
-	}`
+	const uploadClosedReason = request.notarizationComplete
+		? "The session has finished"
+		: request.files.some(file => file.signingLocked)
+			? "The document was already sent for signing"
+			: null
 	return (
-		<Card>
-			<CardHeader>
-				<CardTitle>Documents</CardTitle>
-				<CardDescription>{documentsLabel} attached to this appointment.</CardDescription>
-			</CardHeader>
-		</Card>
+		<ReviewDocumentVersionsCard
+			request={request}
+			viewer={viewer}
+			uploadClosedReason={uploadClosedReason}
+		/>
 	)
 }
