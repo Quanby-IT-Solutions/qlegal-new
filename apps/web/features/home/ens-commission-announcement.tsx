@@ -130,7 +130,7 @@ export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 					>
 						{[
 							["Video", "video"],
-							["Announcements", "announcement"],
+							["Announcement", "announcement"],
 							["Events", "events"],
 							["Training", "training"],
 						].map(([label, value]) => (
