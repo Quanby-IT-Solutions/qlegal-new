@@ -226,18 +226,52 @@ export function decideQuickVpnCheck(
 	}
 }
 
+/**
+ * Why the device did not produce a comparable GPS country.
+ * Omitted or `"fix"` means `gpsCountry` is the reading.
+ */
+export type GpsFixAvailability = "fix" | "denied" | "timeout" | "unavailable" | "failed"
+
+const GPS_FIX_FAILURES = new Set<GpsFixAvailability>(["denied", "timeout", "unavailable", "failed"])
+
 export interface GpsFirstVerifyInput {
 	ipApi: IpApiCheckResult | null
 	proxycheck: VpnCheckResult | null
 	gpsCountry: string | null
 	requireCountry: string
+	/**
+	 * Browser geolocation outcome. A failure is a location mismatch even when a
+	 * stale country is also supplied. The service omits this after a successful
+	 * reverse-geocode.
+	 */
+	gpsAvailability?: GpsFixAvailability
+}
+
+function gpsFirstWarnReason(input: {
+	confirmedAnonymiser: boolean
+	ipCountryMismatch: boolean
+	ipApiProxy: boolean
+}): string {
+	if (input.confirmedAnonymiser) return "confirmed_vpn_gps_ph"
+	if (input.ipCountryMismatch) return "ip_country_mismatch_gps_ph"
+	if (input.ipApiProxy) return "ip_api_proxy_gps_ph"
+	return "reputation_flag"
 }
 
 /**
- * gps_first hard-blocks only when a confirmed VPN/TOR exit AND a location
- * mismatch are both true. Either signal alone is a warning. The PH-only GPS
- * requirement is applied by the caller after this returns, so "GPS not in PH"
- * without a confirmed VPN is not a VPN block.
+ * gps_first location mismatch is the device, not the IP.
+ *
+ * A mismatch is GPS outside the required country, or no usable fix (denied,
+ * timed out, unavailable, or failed). An IP country that differs from the GPS
+ * country is not a mismatch.
+ *
+ * A usable fix inside the required country is allowed. Confirmed VPN/TOR,
+ * ip-api `proxy`, and a foreign exit (WARP, iCloud Private Relay, SG, …) are
+ * warnings (`confirmed_vpn_gps_ph`, `ip_country_mismatch_gps_ph`, …).
+ *
+ * A confirmed VPN/TOR exit still hard-blocks when GPS is outside the required
+ * country or the fix never arrived. Without that confirmed type, the caller
+ * keeps the existing PH-only or geolocation error.
  */
 export function decideGpsFirstVerify(input: GpsFirstVerifyInput): VpnPolicyDecision {
 	const proxycheck = input.proxycheck ?? { checked: false, isVpn: false, ipData: null }
@@ -251,43 +285,75 @@ export function decideGpsFirstVerify(input: GpsFirstVerifyInput): VpnPolicyDecis
 	const ipCountry = resolveIpCountryCode(ipApi, proxycheck.ipData)
 	const ipCountryMismatch = Boolean(gpsComparable && ipCountry && ipCountry !== gpsCountry)
 	const requireCountry = input.requireCountry.trim().toUpperCase()
+	const reportedFailure = input.gpsAvailability
+		? GPS_FIX_FAILURES.has(input.gpsAvailability)
+		: false
 	const gpsOutsideRequiredCountry = Boolean(
-		gpsComparable && requireCountry && gpsCountry !== requireCountry
+		!reportedFailure && gpsComparable && requireCountry && gpsCountry !== requireCountry
 	)
-	const locationMismatch = ipCountryMismatch || gpsOutsideRequiredCountry
+	const gpsUnavailable = reportedFailure || !gpsComparable
+	const gpsInsideRequiredCountry = !gpsUnavailable && !gpsOutsideRequiredCountry
+	// IP country is intentionally not part of this. See the comment above.
+	const locationMismatch = gpsOutsideRequiredCountry || gpsUnavailable
 
-	if (confirmedAnonymiser && locationMismatch) {
-		const ipMismatch = ipCountryMismatch
+	if (confirmedAnonymiser && gpsOutsideRequiredCountry) {
 		return {
 			decision: "block",
 			reputationFlagged: true,
 			confirmedAnonymiser: true,
-			locationMismatch: true,
+			locationMismatch,
 			ipCountryMismatch,
-			gpsOutsideRequiredCountry,
-			reason: ipMismatch ? "confirmed_vpn_country_mismatch" : "confirmed_vpn_outside_country",
-			errorCode: ipMismatch ? "VPN_COUNTRY_MISMATCH" : "VPN_CONFIRMED_OUTSIDE_COUNTRY",
+			gpsOutsideRequiredCountry: true,
+			reason: "confirmed_vpn_outside_country",
+			errorCode: "VPN_CONFIRMED_OUTSIDE_COUNTRY",
 		}
 	}
 
-	if (reputationFlagged || ipCountryMismatch) {
-		let reason = "reputation_flag"
-		if (confirmedAnonymiser) reason = "confirmed_vpn_location_matches"
-		else if (ipCountryMismatch) reason = "country_mismatch_without_vpn"
+	if (confirmedAnonymiser && gpsUnavailable) {
+		return {
+			decision: "block",
+			reputationFlagged: true,
+			confirmedAnonymiser: true,
+			locationMismatch,
+			ipCountryMismatch,
+			gpsOutsideRequiredCountry: false,
+			reason: "confirmed_vpn_gps_unavailable",
+			errorCode: "VPN_CONFIRMED_GPS_UNAVAILABLE",
+		}
+	}
+
+	if (gpsInsideRequiredCountry && (reputationFlagged || ipCountryMismatch)) {
 		return {
 			decision: "warn",
 			reputationFlagged: reputationFlagged || ipCountryMismatch,
 			confirmedAnonymiser,
 			locationMismatch,
 			ipCountryMismatch,
-			gpsOutsideRequiredCountry,
-			reason,
+			gpsOutsideRequiredCountry: false,
+			reason: gpsFirstWarnReason({
+				confirmedAnonymiser,
+				ipCountryMismatch,
+				ipApiProxy: Boolean(ipApi?.checked && ipApi.isProxy),
+			}),
 			errorCode: null,
+		}
+	}
+
+	if (!gpsInsideRequiredCountry) {
+		return {
+			...emptyDecision(
+				"allow",
+				gpsOutsideRequiredCountry ? "gps_outside_required_country" : "gps_unavailable"
+			),
+			locationMismatch,
+			ipCountryMismatch,
+			gpsOutsideRequiredCountry,
 		}
 	}
 
 	return {
 		...emptyDecision("allow", "clean"),
-		gpsOutsideRequiredCountry,
+		ipCountryMismatch,
+		gpsOutsideRequiredCountry: false,
 	}
 }

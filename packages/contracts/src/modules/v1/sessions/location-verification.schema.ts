@@ -154,7 +154,11 @@ export const CheckVpnResultSchema = z.object({
 	reputationFlagged: z.boolean().optional(),
 	/** Short non-blocking notice for `decision: "warn"`. */
 	warning: z.string().nullable().optional(),
-	/** Machine reason (`confirmed_vpn`, `reputation_flag`, `providers_unavailable`, …). */
+	/**
+	 * Machine reason (`confirmed_vpn`, `reputation_flag`, `providers_unavailable`, …).
+	 * After GPS, gps_first warnings use `confirmed_vpn_gps_ph` and
+	 * `ip_country_mismatch_gps_ph` on the verify-location audit row.
+	 */
 	reason: z.string().optional(),
 })
 

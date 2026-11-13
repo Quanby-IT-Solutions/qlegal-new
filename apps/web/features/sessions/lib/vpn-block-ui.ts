@@ -1,5 +1,8 @@
 import type { CheckVpnResult, VerifyLocationResult, VpnGateMode } from "@repo/contracts"
 
+export const GPS_HARD_BLOCK_OUTSIDE = "VPN_CONFIRMED_OUTSIDE_COUNTRY"
+export const GPS_HARD_BLOCK_UNAVAILABLE = "VPN_CONFIRMED_GPS_UNAVAILABLE"
+
 export const GPS_FIRST_NETWORK_NOTICE =
 	"We couldn't confirm your location from your network. We'll check with your device location instead."
 
@@ -37,6 +40,32 @@ export function isQuickVpnCheckPassed(result: CheckVpnResult | null): boolean {
 }
 
 /**
+ * gps_first quick check named a proxycheck VPN/TOR exit. That warning is not a
+ * block by itself. It becomes one only when the device then fails to produce a fix.
+ */
+export function shouldHardBlockConfirmedVpnGpsFailure(result: CheckVpnResult | null): boolean {
+	return result?.gateMode === "gps_first" && result.reason === "confirmed_vpn"
+}
+
+/** Client-side hard block when a confirmed VPN has no usable GPS fix. */
+export function confirmedVpnGpsFailureResult(): VerifyLocationResult {
+	return {
+		allowed: false,
+		reason: "vpn_detected",
+		gateMode: "gps_first",
+		vpnDecision: "block",
+		debugInfo: {
+			errorCode: GPS_HARD_BLOCK_UNAVAILABLE,
+			errorMessage: "Confirmed VPN or TOR exit and the device did not provide a location",
+			userMessage:
+				"We couldn't confirm a device location in the Philippines, and this network is listed as a VPN or TOR exit.",
+			suggestedAction: "Allow location access, turn off the VPN or private relay, and try again.",
+			timestamp: new Date().toISOString(),
+		},
+	}
+}
+
+/**
  * The blocking dialog is only for a server hard block.
  * A reputation flag on an allowed result is a warning and must not reopen it.
  */
@@ -54,9 +83,10 @@ export function shouldTreatAsVpnBlock(result: VerifyLocationResult): boolean {
 /**
  * WebRTC ICE vs the server IP.
  *
- * In `gps_first` this never hard-blocks. A different ICE address, an ip-api proxy
- * flag, or an IP country that disagrees with GPS is a warning at most, and the
- * server already decided that. Blocking here would undo that decision.
+ * In `gps_first` this never hard-blocks, including a GPS fix inside the
+ * Philippines on WARP, iCloud Private Relay, a foreign exit, or an ip-api proxy
+ * flag. A different ICE address is a warning at most, and the server already
+ * decided that. Blocking here would undo that decision.
  *
  * In `strict` (or when the server omits the mode) the previous rule stays:
  * block only when the backend also saw VPN/proxy evidence or a country mismatch.
@@ -123,10 +153,24 @@ export function getVpnBlockReasonCopy({ result, ipInfo }: VpnBlockReasonInput): 
 		}
 	}
 
-	if (
-		result?.debugInfo?.errorCode === "VPN_COUNTRY_MISMATCH" ||
-		result?.debugInfo?.errorCode === "VPN_CONFIRMED_OUTSIDE_COUNTRY"
-	) {
+	if (result?.debugInfo?.errorCode === GPS_HARD_BLOCK_OUTSIDE) {
+		const gpsCountry = result.details?.countryCode
+		const where = gpsCountry ? ` The device location is ${gpsCountry}.` : ""
+		return {
+			title: "Your device is outside the Philippines",
+			description: `Notarization needs a device location inside the Philippines.${where} This network is also listed as a VPN or TOR exit, so entry stays blocked until the device is in the Philippines.`,
+		}
+	}
+
+	if (result?.debugInfo?.errorCode === GPS_HARD_BLOCK_UNAVAILABLE) {
+		return {
+			title: "We couldn't confirm your device location",
+			description:
+				"This network is listed as a VPN or TOR exit, and the device didn't share a location (it was denied, timed out, or unavailable). Allow location access, turn off the VPN or private relay, and try again.",
+		}
+	}
+
+	if (result?.debugInfo?.errorCode === "VPN_COUNTRY_MISMATCH") {
 		const gpsCountry = result.details?.countryCode
 		const networkCountry =
 			result.ipApiDetails?.countryCode ??

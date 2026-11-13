@@ -74,6 +74,8 @@ interface SessionLocationAuditPayload {
 	decision?: VpnGateDecision
 	gateMode?: VpnGateMode
 	reputationFlagged?: boolean
+	/** Policy reason (`confirmed_vpn_gps_ph`, `ip_country_mismatch_gps_ph`, …). */
+	vpnReason?: string | null
 	providerSummary?: unknown
 	vpnWarning?: string | null
 }
@@ -348,6 +350,8 @@ export class LocationVerificationService {
 						ipApi: ipApiData,
 						proxycheck: storedVpnCheck,
 					})
+					const outsideCountry = errorCode === "VPN_CONFIRMED_OUTSIDE_COUNTRY"
+					const gpsUnavailable = errorCode === "VPN_CONFIRMED_GPS_UNAVAILABLE"
 					const result: VerifyLocationResult = {
 						allowed: false,
 						reason: "vpn_detected",
@@ -358,14 +362,19 @@ export class LocationVerificationService {
 						vpnDecision: "block",
 						debugInfo: {
 							errorCode,
-							errorMessage:
-								errorCode === "VPN_COUNTRY_MISMATCH"
-									? `Network country does not match GPS country (${countryCode.toUpperCase()})`
-									: "Confirmed VPN or TOR exit while the device is outside the required country",
-							userMessage:
-								"Your network and your device location don't agree. Turn off any VPN or private relay, then try again. If you aren't using one, use the report option.",
-							suggestedAction:
-								"Turn off VPN, iCloud Private Relay, or Cloudflare WARP, then try again. Or report this if you aren't using one.",
+							errorMessage: outsideCountry
+								? "Confirmed VPN or TOR exit while the device is outside the required country"
+								: gpsUnavailable
+									? "Confirmed VPN or TOR exit and the device did not provide a location"
+									: `Network country does not match GPS country (${countryCode.toUpperCase()})`,
+							userMessage: outsideCountry
+								? "Your device location is outside the Philippines. Entry stays blocked while this network is a VPN or TOR exit."
+								: gpsUnavailable
+									? "We couldn't confirm a device location in the Philippines, and this network is a VPN or TOR exit."
+									: "Your network and your device location don't agree. Turn off any VPN or private relay, then try again. If you aren't using one, use the report option.",
+							suggestedAction: outsideCountry
+								? "Try again from inside the Philippines. Turn off any VPN or private relay if you are using one."
+								: "Turn off VPN, iCloud Private Relay, or Cloudflare WARP, allow location access, then try again.",
 							timestamp,
 							requestId,
 						},
@@ -379,6 +388,7 @@ export class LocationVerificationService {
 						accuracyMeters,
 						decision: "block",
 						reputationFlagged: true,
+						vpnReason: pendingVpn.reason,
 					})
 					return result
 				}
@@ -469,6 +479,9 @@ export class LocationVerificationService {
 				requestId,
 				accuracyMeters,
 				countryCode,
+				decision: pendingVpn?.decision,
+				reputationFlagged: pendingVpn?.reputationFlagged,
+				vpnReason: pendingVpn?.reason ?? null,
 			})
 			return result
 		} catch (error) {
@@ -1101,6 +1114,7 @@ export class LocationVerificationService {
 			countryCode?: string
 			decision?: VpnGateDecision
 			reputationFlagged?: boolean
+			vpnReason?: string | null
 		}
 	): Promise<void> {
 		// Every outcome funnels through here, so it is the one place a verdict counter
@@ -1142,6 +1156,7 @@ export class LocationVerificationService {
 					gateMode: result.gateMode ?? readVpnGateMode(),
 					decision,
 					reputationFlagged: extras.reputationFlagged ?? decision === "block",
+					vpnReason: extras.vpnReason ?? null,
 					providerSummary: vpnProviderSummary(extras.ipApiData, extras.ipData),
 					vpnWarning: result.vpnWarning ?? null,
 				},
@@ -1225,6 +1240,7 @@ export class LocationVerificationService {
 					gateMode: result.gateMode ?? readVpnGateMode(),
 					decision,
 					reputationFlagged: result.reputationFlagged ?? false,
+					vpnReason: result.reason ?? null,
 					providerSummary: vpnProviderSummary(extras.ipApi, extras.proxycheck),
 					vpnDetails: extras.proxycheck?.ipData ?? null,
 					ipApiDetails: extras.ipApi,

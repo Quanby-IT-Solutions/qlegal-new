@@ -642,9 +642,12 @@ export const env = createEnv({
 		SESSION_VPN_DETECTION_ENABLED: z.enum(["true", "false"]).default("true"),
 		/**
 		 * How the lobby treats IP reputation.
-		 * `gps_first` (default) never hard-blocks on the pre-GPS check. `verifyLocation`
-		 * hard-blocks only when proxycheck confirms a VPN/TOR exit AND the GPS country
-		 * disagrees with that IP (or GPS is outside the required country).
+		 * `gps_first` (default) never hard-blocks on the pre-GPS check. A usable GPS
+		 * fix inside the required country is allowed even when the IP is a confirmed
+		 * VPN/TOR, an ip-api proxy, or a foreign exit (WARP, iCloud Private Relay);
+		 * those are audit warnings. Hard-block only when proxycheck confirms a
+		 * VPN/TOR exit AND GPS is outside the required country or GPS is unavailable.
+		 * An IP country that differs from the GPS country is not a mismatch.
 		 * `strict` is the previous behaviour, kept so operators can roll back.
 		 */
 		SESSION_VPN_GATE_MODE: z.preprocess(

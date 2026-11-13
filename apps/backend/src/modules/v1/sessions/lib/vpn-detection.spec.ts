@@ -224,7 +224,7 @@ describe("gps_first quick check never hard-blocks", () => {
 })
 
 describe("decideGpsFirstVerify", () => {
-	const warpSg = {
+	const warpSgWireless = {
 		checked: true,
 		isVpn: true,
 		ipData: {
@@ -236,35 +236,69 @@ describe("decideGpsFirstVerify", () => {
 			asn: "AS13335",
 		},
 	}
+	const warpTypedVpnSg = {
+		checked: true,
+		isVpn: true,
+		ipData: {
+			proxy: "yes" as const,
+			type: "VPN",
+			organisation: "Cloudflare WARP",
+			country: "Singapore",
+			isocode: "SG",
+			asn: "AS13335",
+		},
+	}
 
-	it("allows WARP-labelled egress when GPS is in PH", () => {
+	it("allows a WARP-typed VPN with an SG exit when GPS is in PH, and warns", () => {
 		const decision = decideGpsFirstVerify({
 			ipApi: { ...phIpApi, isProxy: true, countryCode: "SG", org: "Cloudflare WARP" },
-			proxycheck: warpSg,
+			proxycheck: warpTypedVpnSg,
 			gpsCountry: "PH",
 			requireCountry: "PH",
 		})
-		expect(isConfirmedAnonymiserService(warpSg)).toBe(false)
+		expect(isConfirmedAnonymiserService(warpTypedVpnSg)).toBe(true)
 		expect(decision.decision).toBe("warn")
-		expect(decision.reason).toBe("country_mismatch_without_vpn")
+		expect(decision.reason).toBe("confirmed_vpn_gps_ph")
+		expect(decision.locationMismatch).toBe(false)
+		expect(decision.ipCountryMismatch).toBe(true)
+		expect(decision.errorCode).toBeNull()
 	})
 
-	it("blocks a VPN type when the IP country disagrees with GPS", () => {
+	it("warns on an iCloud Private Relay foreign exit when GPS is in PH", () => {
 		const decision = decideGpsFirstVerify({
-			ipApi: { ...phIpApi, countryCode: "SG" },
+			ipApi: { ...phIpApi, isProxy: true, countryCode: "SG", org: "iCloud Private Relay" },
 			proxycheck: {
 				checked: true,
 				isVpn: true,
-				ipData: { proxy: "yes", type: "VPN", isocode: "SG", country: "Singapore" },
+				ipData: {
+					proxy: "yes",
+					type: "VPN",
+					organisation: "iCloud Private Relay",
+					country: "Singapore",
+					isocode: "SG",
+				},
 			},
 			gpsCountry: "PH",
 			requireCountry: "PH",
 		})
-		expect(decision.decision).toBe("block")
-		expect(decision.errorCode).toBe("VPN_COUNTRY_MISMATCH")
+		expect(decision.decision).toBe("warn")
+		expect(decision.reason).toBe("confirmed_vpn_gps_ph")
 	})
 
-	it("allows a VPN type when GPS and the exit are both in PH", () => {
+	it("warns when WARP is not typed VPN but the exit country is not PH", () => {
+		const decision = decideGpsFirstVerify({
+			ipApi: { ...phIpApi, isProxy: true, countryCode: "SG", org: "Cloudflare WARP" },
+			proxycheck: warpSgWireless,
+			gpsCountry: "PH",
+			requireCountry: "PH",
+		})
+		expect(isConfirmedAnonymiserService(warpSgWireless)).toBe(false)
+		expect(decision.decision).toBe("warn")
+		expect(decision.reason).toBe("ip_country_mismatch_gps_ph")
+		expect(decision.locationMismatch).toBe(false)
+	})
+
+	it("warns on a confirmed VPN whose exit is also in PH", () => {
 		const decision = decideGpsFirstVerify({
 			ipApi: phIpApi,
 			proxycheck: {
@@ -276,7 +310,7 @@ describe("decideGpsFirstVerify", () => {
 			requireCountry: "PH",
 		})
 		expect(decision.decision).toBe("warn")
-		expect(decision.reason).toBe("confirmed_vpn_location_matches")
+		expect(decision.reason).toBe("confirmed_vpn_gps_ph")
 	})
 
 	it("warns on ip-api proxy alone when GPS matches", () => {
@@ -288,6 +322,7 @@ describe("decideGpsFirstVerify", () => {
 		})
 		expect(decision.decision).toBe("warn")
 		expect(decision.confirmedAnonymiser).toBe(false)
+		expect(decision.reason).toBe("ip_api_proxy_gps_ph")
 	})
 
 	it("warns on a country mismatch that has no confirmed VPN", () => {
@@ -298,7 +333,20 @@ describe("decideGpsFirstVerify", () => {
 			requireCountry: "PH",
 		})
 		expect(decision.decision).toBe("warn")
-		expect(decision.reason).toBe("country_mismatch_without_vpn")
+		expect(decision.reason).toBe("ip_country_mismatch_gps_ph")
+		expect(decision.locationMismatch).toBe(false)
+	})
+
+	it("allows a clean IP when GPS is in PH", () => {
+		const decision = decideGpsFirstVerify({
+			ipApi: phIpApi,
+			proxycheck: { checked: true, isVpn: false, ipData: { proxy: "no", isocode: "PH" } },
+			gpsCountry: "PH",
+			requireCountry: "PH",
+		})
+		expect(decision.decision).toBe("allow")
+		expect(decision.reason).toBe("clean")
+		expect(decision.reputationFlagged).toBe(false)
 	})
 
 	it("blocks a confirmed VPN when GPS is outside the required country", () => {
@@ -313,6 +361,85 @@ describe("decideGpsFirstVerify", () => {
 			requireCountry: "PH",
 		})
 		expect(decision.decision).toBe("block")
+		expect(decision.reason).toBe("confirmed_vpn_outside_country")
 		expect(decision.errorCode).toBe("VPN_CONFIRMED_OUTSIDE_COUNTRY")
+	})
+
+	it("blocks a confirmed VPN outside PH even when the IP country also disagrees", () => {
+		const decision = decideGpsFirstVerify({
+			ipApi: { ...phIpApi, countryCode: "US" },
+			proxycheck: {
+				checked: true,
+				isVpn: true,
+				ipData: { proxy: "yes", type: "VPN", isocode: "US" },
+			},
+			gpsCountry: "SG",
+			requireCountry: "PH",
+		})
+		expect(decision.decision).toBe("block")
+		expect(decision.errorCode).toBe("VPN_CONFIRMED_OUTSIDE_COUNTRY")
+		expect(decision.ipCountryMismatch).toBe(true)
+	})
+
+	it.each(["denied", "timeout", "unavailable", "failed"] as const)(
+		"blocks a confirmed VPN when GPS is %s",
+		gpsAvailability => {
+			const decision = decideGpsFirstVerify({
+				ipApi: { ...phIpApi, countryCode: "SG" },
+				proxycheck: {
+					checked: true,
+					isVpn: true,
+					ipData: { proxy: "yes", type: "VPN", isocode: "SG" },
+				},
+				gpsCountry: null,
+				gpsAvailability,
+				requireCountry: "PH",
+			})
+			expect(decision.decision).toBe("block")
+			expect(decision.reason).toBe("confirmed_vpn_gps_unavailable")
+			expect(decision.errorCode).toBe("VPN_CONFIRMED_GPS_UNAVAILABLE")
+			expect(decision.locationMismatch).toBe(true)
+		}
+	)
+
+	it("blocks a confirmed VPN when a denial is reported with a stale PH country", () => {
+		const decision = decideGpsFirstVerify({
+			ipApi: phIpApi,
+			proxycheck: {
+				checked: true,
+				isVpn: true,
+				ipData: { proxy: "yes", type: "VPN", isocode: "PH" },
+			},
+			gpsCountry: "PH",
+			gpsAvailability: "denied",
+			requireCountry: "PH",
+		})
+		expect(decision.decision).toBe("block")
+		expect(decision.errorCode).toBe("VPN_CONFIRMED_GPS_UNAVAILABLE")
+	})
+
+	it("does not VPN-block a GPS denial that is not a confirmed VPN", () => {
+		const decision = decideGpsFirstVerify({
+			ipApi: { ...phIpApi, isProxy: true, countryCode: "SG" },
+			proxycheck: proxycheckUnavailable,
+			gpsCountry: null,
+			gpsAvailability: "denied",
+			requireCountry: "PH",
+		})
+		expect(decision.decision).toBe("allow")
+		expect(decision.reason).toBe("gps_unavailable")
+		expect(decision.errorCode).toBeNull()
+	})
+
+	it("leaves GPS outside PH to the PH-only check when the IP is not a confirmed VPN", () => {
+		const decision = decideGpsFirstVerify({
+			ipApi: { ...phIpApi, countryCode: "SG" },
+			proxycheck: { checked: true, isVpn: false, ipData: { proxy: "no", isocode: "SG" } },
+			gpsCountry: "SG",
+			requireCountry: "PH",
+		})
+		expect(decision.decision).toBe("allow")
+		expect(decision.reason).toBe("gps_outside_required_country")
+		expect(decision.gpsOutsideRequiredCountry).toBe(true)
 	})
 })
