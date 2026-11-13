@@ -9,13 +9,16 @@ import { signingDocumentFields } from "@repo/db/schema"
 import {
 	CERTIFICATE_RULE_I_LAYOUT_VERSION,
 	certificateLayout,
+	certificatePageHasHeader,
 	clauseKeyForAct,
 	composeResolvedNotarizedPdf,
+	formatVerificationCode,
 	generateVerificationCode,
 	juratSnapshotFromNotarialRenderInput,
 	mergeSignatures,
 	NotarialRenderError,
 	renderNotarialCertificate,
+	stampNotarialDocumentPages,
 	type SignatureToMerge,
 } from "@repo/notarial-pdf"
 import type { NotarialRenderAct, NotarialRenderInput } from "@repo/qsign-contracts/notarial-render"
@@ -118,19 +121,35 @@ async function composeQsignNotarizedPackageBytes(
 		input.renderInput.affiants.length,
 		clauseKeyForAct(input.renderInput.actType)
 	)
+	const code = generateVerificationCode()
+	const referenceFrame = certificatePageHasHeader(layout.version)
 	const resolved = await composeResolvedNotarizedPdf({
 		merged: appended.bytes,
 		snapshot: juratSnapshotFromNotarialRenderInput(input.renderInput),
-		code: generateVerificationCode(),
+		code,
 		verifyBaseUrl: verifyBaseUrl(input.renderInput.verifyUrl),
 		certificatePages: appended.certificatePages,
 		layoutVersion: layout.version,
 		signerCount: input.renderInput.affiants.length,
 		notarialLayout: layoutKeyForAct(input.renderInput.actType),
+		// v10 stamps the reference header and seal card after resolve, so the
+		// signature covers them. v9 keeps the registration frame.
+		pageFrame: referenceFrame ? "qsign-reference" : "registration",
 	})
+	const packageBytes = referenceFrame
+		? await stampReferenceFrame(resolved.bytes, {
+				layoutVersion: layout.version,
+				notary: {
+					name: input.renderInput.enp.fullName,
+					rollNumber: input.renderInput.enp.rollNumber,
+				},
+				verifyUrl: `${verifyBaseUrl(input.renderInput.verifyUrl)}/${formatVerificationCode(code)}`,
+				certificatePages: appended.certificatePages,
+			})
+		: resolved.bytes
 
 	const enpSigned = await signPdfPades({
-		pdf: resolved.bytes,
+		pdf: packageBytes,
 		signingKey: input.signingKey,
 		certificate: input.certificate,
 		reason: NOTARY_REASON,
@@ -330,6 +349,26 @@ function signedFieldFilter(scope: SigningScope) {
 function fieldRotation(rotation: number): 0 | 90 | 180 | 270 {
 	if (rotation === 90 || rotation === 180 || rotation === 270) return rotation
 	return 0
+}
+
+async function stampReferenceFrame(
+	bytes: Uint8Array,
+	input: {
+		layoutVersion: number
+		notary: { name: string; rollNumber: string }
+		verifyUrl: string
+		certificatePages: number
+	}
+): Promise<Uint8Array> {
+	const pdf = await PDFDocument.load(bytes)
+	const skips = await stampNotarialDocumentPages(pdf, {
+		...input,
+		totalPages: pdf.getPageCount(),
+	})
+	for (const skip of skips) {
+		notarySignatureLog.warn(`Page ${skip.pageNumber} ${skip.part} skipped: ${skip.reason}`)
+	}
+	return pdf.save({ useObjectStreams: false })
 }
 
 async function appendCertificate(

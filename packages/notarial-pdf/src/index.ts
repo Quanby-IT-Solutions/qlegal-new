@@ -155,6 +155,16 @@ export {
 	type CertificateTemplateFonts,
 } from "./render-certificate-template.js"
 export {
+	drawReferenceScPortals,
+	REFERENCE_FRAME,
+	REFERENCE_SC_PORTALS,
+	referenceDocumentCard,
+	referenceHeaderLayout,
+	stampNotarialDocumentPages,
+	type DocumentPageStamp,
+	type FrameMarginSkip,
+} from "./document-page-frame.js"
+export {
 	assertRenderableSeal,
 	compositedSealRgb,
 	embedKnown,

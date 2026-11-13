@@ -17,6 +17,7 @@ import {
 import { loadNotarialAssets } from "./assets.js"
 import {
 	CERTIFICATE_DETAIL_LABELS,
+	CERTIFICATE_PAGE_HEADER_VERSION,
 	CERTIFICATE_SIGNER_COLUMNS_V2,
 	CERTIFICATE_V2,
 	CERTIFICATE_V4,
@@ -34,8 +35,9 @@ import {
 	type Rect,
 } from "./certificate-layout.js"
 import { type CertificateNotaryPrefill } from "./certificate-prefill.js"
+import { drawReferenceScPortals, referenceHeaderLayout } from "./document-page-frame.js"
 import { drawPendingField, type PendingFieldFonts, type PendingFieldText } from "./pending-field.js"
-import { embedNotarialLogos, layoutNotarialFrame } from "./render-frame.js"
+import { embedNotarialLogos } from "./render-frame.js"
 import { sanitizeWinAnsi } from "./render-jurat.js"
 import {
 	drawCertificateActValues,
@@ -230,7 +232,7 @@ export type CertificatePrefill = {
 async function drawCertificatePageHeader(pdf: PDFDocument, page: PDFPage): Promise<void> {
 	const { notario, quanby } = await embedNotarialLogos(pdf)
 	const { width, height } = page.getSize()
-	const frame = layoutNotarialFrame(
+	const frame = referenceHeaderLayout(
 		width,
 		height,
 		{ width: notario.width, height: notario.height },
@@ -268,7 +270,7 @@ export async function composeCertificateTemplate(
 			layout.electronicSeal && prefill?.notary?.name
 				? await pdf.embedPng(loadNotarialAssets().supremeCourtSeal)
 				: null
-		drawCertificateV3(pdf, page, fonts, layout, prefill ?? BLANK_PREFILL, courtSeal)
+		await drawCertificateV3(pdf, page, fonts, layout, prefill ?? BLANK_PREFILL, courtSeal)
 		return layout.pageCount
 	}
 
@@ -287,7 +289,7 @@ export async function composeCertificateTemplate(
 		drawNotaryBlock(page, fonts, layout)
 		drawDetails(page, fonts, layout)
 		drawEnbColumn(page, fonts, layout)
-		drawScLink(pdf, page, fonts, layout)
+		await drawScLink(pdf, page, fonts, layout)
 		return layout.pageCount
 	}
 
@@ -296,7 +298,7 @@ export async function composeCertificateTemplate(
 	drawNotaryCardV2(page, fonts, layout)
 	drawDetailsV2(page, fonts, layout)
 	drawEnbColumnV2(page, fonts, layout)
-	drawScLink(pdf, page, fonts, layout)
+	await drawScLink(pdf, page, fonts, layout)
 
 	return layout.pageCount
 }
@@ -499,13 +501,20 @@ function drawEnbColumn(page: PDFPage, fonts: CertificateTemplateFonts, layout: C
 	pending(page, fonts, layout.rects.verifyQr, CERTIFICATE_PENDING_TEXT.verifyQr)
 }
 
-function drawScLink(
+async function drawScLink(
 	pdf: PDFDocument,
 	page: PDFPage,
 	fonts: CertificateTemplateFonts,
 	layout: CertificateLayout,
 	style: CertificateStyle = certificateStyle(layout.version)
 ) {
+	// v10 matches owner-reference.pdf page 2: a 202.3×22 blue box, oblique
+	// label, grey URL with an underline. v5–v9 keep the grey box those
+	// documents were sealed with.
+	if (layout.version === CERTIFICATE_PAGE_HEADER_VERSION) {
+		await drawReferenceScPortals(pdf, page)
+		return
+	}
 	// The reference's box is 202x22 at the page's very bottom edge, in a 50%
 	// grey 1pt rule — not the 268x32 dark box at the content band's floor that
 	// v1-v4 draw. Version-split on the style, like everything else here.
@@ -1141,7 +1150,7 @@ function drawStyledChrome(
 	page.drawText(fitted, { x, y: box.y, size: style.size, font, color: INK })
 }
 
-function drawCertificateV3(
+async function drawCertificateV3(
 	pdf: PDFDocument,
 	page: PDFPage,
 	fonts: CertificateTemplateFonts,
@@ -1171,7 +1180,7 @@ function drawCertificateV3(
 	drawNotaryCardV3(page, fonts, layout, prefill, budget, style)
 	drawDetailsV3(page, fonts, layout, budget, style, prefill.notary?.details ?? null)
 	drawEnbColumnV3(page, fonts, layout, prefill, budget, style)
-	drawScLink(pdf, page, fonts, layout, style)
+	await drawScLink(pdf, page, fonts, layout, style)
 
 	// All four faces, so the overlay's style table can pick Times. Passing
 	// only the two Helvetica faces is how the notary block came to be set in

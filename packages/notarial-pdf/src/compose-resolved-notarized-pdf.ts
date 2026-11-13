@@ -69,6 +69,13 @@ export async function composeResolvedNotarizedPdf(input: {
 	notarialLayout?: string | null
 	/** `documents.certificate_parcel_count`, for a land acknowledgment. */
 	parcelCount?: number | null
+	/**
+	 * `registration` repaints the seal cards baked at upload and adds the
+	 * verification text line. `qsign-reference` leaves content pages untouched
+	 * so the caller can stamp the reference header and footer, which replaces
+	 * that text line.
+	 */
+	pageFrame?: "registration" | "qsign-reference"
 }): Promise<{ bytes: Buffer; pageCount: number }> {
 	if (input.certificatePages <= 0) {
 		throw new NotarialRenderError(
@@ -149,21 +156,29 @@ export async function composeResolvedNotarizedPdf(input: {
 		layoutVersion: input.layoutVersion,
 	}
 
-	if (prefilled) {
-		// Only the seal cards' contents, and they are repainted unconditionally:
-		// registration may have drawn nothing there (an unclaimed jurat), or may
-		// have drawn a name and a commission seal that the notary has since
-		// changed, and in both cases the sealed document must show the frozen
-		// snapshot. The QR is the clearest case — until now it carried the
-		// verification landing page, because no code existed to carry.
-		await redrawNotarialSealCards(pdf, frame, { seal, signature })
-	} else {
-		const notarioLogo = await embedKnown(pdf, assets.notarioPhLogo, "NotarioPH logo")
-		const quanbyLogo = await embedKnown(pdf, assets.quanbyLegalLogo, "Quanby Legal logo")
-		await renderNotarialFrame(pdf, frame, { seal, signature, notarioLogo, quanbyLogo })
+	// The qsign package stamps the reference header and seal card itself, after
+	// this resolve. Repainting here would put the Rule I seal on the uploaded
+	// pages, which the reference does not show.
+	if (input.pageFrame !== "qsign-reference") {
+		if (prefilled) {
+			// Only the seal cards' contents, and they are repainted unconditionally:
+			// registration may have drawn nothing there (an unclaimed jurat), or may
+			// have drawn a name and a commission seal that the notary has since
+			// changed, and in both cases the sealed document must show the frozen
+			// snapshot. The QR is the clearest case — until now it carried the
+			// verification landing page, because no code existed to carry.
+			await redrawNotarialSealCards(pdf, frame, { seal, signature })
+		} else {
+			const notarioLogo = await embedKnown(pdf, assets.notarioPhLogo, "NotarioPH logo")
+			const quanbyLogo = await embedKnown(pdf, assets.quanbyLegalLogo, "Quanby Legal logo")
+			await renderNotarialFrame(pdf, frame, { seal, signature, notarioLogo, quanbyLogo })
+		}
 	}
 
 	const framed = Buffer.from(await pdf.save())
+	if (input.pageFrame === "qsign-reference") {
+		return { bytes: framed, pageCount: pdf.getPageCount() }
+	}
 	return stampVerification(framed, {
 		code: input.code,
 		verifyUrl: input.verifyBaseUrl,

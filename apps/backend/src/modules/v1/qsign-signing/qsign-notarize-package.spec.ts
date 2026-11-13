@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto"
 import { mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { inflateSync } from "node:zlib"
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib"
 
 import {
@@ -157,6 +158,51 @@ describe("qsign notarized package PAdES", () => {
 		expect(broken.signatures.some(signature => signature.signatureIntact)).toBe(false)
 	})
 
+	it("stamps the seal card on document pages only, and the signature covers that stamp", async () => {
+		const pdf = await PDFDocument.create()
+		const font = await pdf.embedFont(StandardFonts.Helvetica)
+		for (const size of [
+			[595, 842],
+			[612, 792],
+			[842, 595],
+		] as const) {
+			const page = pdf.addPage([size[0], size[1]])
+			page.drawText("Uploaded clause", { x: 72, y: size[1] / 2, size: 12, font })
+		}
+		const bytes = await composeQsignNotarizedPackage({
+			originalPdf: await pdf.save(),
+			signatures: [],
+			renderInput: qlegalRowsToNotarialRenderInput(rows()),
+			signingKey,
+			certificate,
+			orgSeal: null,
+		})
+		const loaded = await PDFDocument.load(bytes)
+		expect(loaded.getPageCount()).toBe(4)
+		const text = inflatedText(bytes)
+		expect(text).toContain("Page 1 of 4")
+		expect(text).toContain("Page 2 of 4")
+		expect(text).toContain("Page 3 of 4")
+		expect(text).toContain("Page 4 of 4")
+		expect(text).toContain("Elena Cruz Santos")
+		expect(text).toContain("Roll of Attorneys No. 88421")
+		expect(text).toContain("SC Microsite Page showing the ENP Verification Portals")
+		expect(text).toContain("https://sc.judiciary.gov.ph/accredited-enp-verification-portals")
+
+		const verified = verifyPadesSignatures(bytes, { anchors })
+		expect(verified.signatures[0]).toMatchObject({
+			signatureIntact: true,
+			coversWholeDocument: true,
+			failureReason: null,
+		})
+		const tampered = new Uint8Array(bytes)
+		const streamAt = Buffer.from(bytes).indexOf("stream")
+		expect(streamAt).toBeGreaterThan(0)
+		tampered[streamAt + 24] = tampered[streamAt + 24]! ^ 0xff
+		const broken = verifyPadesSignatures(tampered, { anchors })
+		expect(broken.signatures.some(signature => signature.signatureIntact)).toBe(false)
+	})
+
 	it("prefers ceremony locked-field ink over the ledger image", () => {
 		const renderInput = qlegalRowsToNotarialRenderInput(rows())
 		const ceremonyInk = "data:image/png;base64,ceremony"
@@ -220,6 +266,24 @@ describe("qsign notarized package PAdES", () => {
 		expect(broken.signatures.filter(signature => signature.signatureIntact)).toHaveLength(0)
 	})
 })
+
+function inflatedText(bytes: Uint8Array): string {
+	const raw = Buffer.from(bytes).toString("latin1")
+	let all = ""
+	for (const match of raw.matchAll(/stream\r?\n([\s\S]*?)endstream/g)) {
+		const body = Buffer.from(match[1]!, "latin1")
+		try {
+			all += `${inflateSync(body).toString("latin1")}\n`
+		} catch {
+			all += `${body.toString("latin1")}\n`
+		}
+	}
+	return all.replace(/<([\da-f\s]+)>/gi, (token, hex: string) => {
+		const clean = hex.replace(/\s/g, "")
+		if (clean.length % 2 !== 0) return token
+		return Buffer.from(clean, "hex").toString("latin1")
+	})
+}
 
 function rows(): QlegalNotarialRows {
 	return {

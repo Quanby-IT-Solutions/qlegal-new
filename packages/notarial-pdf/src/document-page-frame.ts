@@ -1,0 +1,511 @@
+import {
+	concatTransformationMatrix,
+	popGraphicsState,
+	pushGraphicsState,
+	rgb,
+	StandardFonts,
+	type PDFDocument,
+	type PDFFont,
+	type PDFImage,
+	type PDFPage,
+} from "pdf-lib"
+import QRCode from "qrcode"
+
+import { loadNotarialAssets } from "./assets.js"
+import { certificatePageHasHeader } from "./certificate-layout.js"
+import { MIN_FRAME_SCALE, notarialFrameScale } from "./frame-geometry.js"
+import {
+	contentPieces,
+	mapVisualRect,
+	pageFrameView,
+	rectsOverlap,
+	type PageFrameView,
+	type UserRect,
+} from "./frame-placement.js"
+import { embedNotarialLogos } from "./render-frame.js"
+import { drawQrCode } from "./stamp-verification.js"
+
+/**
+ * Geometry measured from `owner-reference.pdf` (A4).
+ *
+ * Page 1 is the uploaded document. Page 2 is the certificate. Positions are
+ * PDF user space (origin at the bottom left), taken from the content stream
+ * with pdfplumber, not from the preview crops.
+ *
+ * Header logos, both pages, are 600×150 images drawn 133.228 × 33.307pt.
+ * The official assets are not that canvas: NotarioPH is 569×149 and Quanby
+ * Legal is 600×222. They are drawn at the measured height, aspect preserved,
+ * flush with the measured left and right margins, so neither logo is stretched.
+ *
+ * The footer card is one raster on page 1 (object 37, 859×239, placed at
+ * x 355.877, y 50.504, 214.531 × 59.528). Its border is rgb(38,38,38) and
+ * its text is rgb(64,64,64). The seal, the text column and the QR are the
+ * non-white regions of that raster, as fractions of the card.
+ *
+ * Page labels on both pages are Helvetica 6pt, baseline 36, rgb(0.13,0.13,0.13).
+ * The certificate rule is y=53, x 25.512–569.488, 0.5pt, rgb(0.2,0.2,0.2).
+ * The certificate does not carry the footer card.
+ */
+export const REFERENCE_FRAME = {
+	headerHeight: 33.307087,
+	headerTop: 17.757874,
+	headerLeft: 26.261811,
+	headerRight: 25.986221,
+	labelSize: 6,
+	labelBaseline: 36,
+	cardWidth: 214.5311928,
+	cardHeight: 59.52755905511811,
+	cardRight: 25.511811023622047,
+	cardBottom: 50.503937007874015,
+	cardBorder: 0.5,
+	ruleY: 53,
+	ruleInset: 25.511811023622047,
+	ruleThickness: 0.5,
+	seal: { x: 30 / 859, top: 45 / 239, w: 148 / 859, h: 149 / 239 },
+	qr: { x: 706 / 859, top: 59 / 239, w: 121 / 859, h: 121 / 239 },
+	/** The gap between the seal's ink and the QR, where the four lines sit. */
+	textX: 178 / 859,
+	textW: (706 - 178) / 859,
+	nameSize: 8,
+	lineSize: 6.5,
+	/**
+	 * Name baseline and the gap down to each following line, as fractions of
+	 * the card height. Measured on the card raster: the name's ink (no
+	 * descenders) ends at row 83 of 239, and the three lines start 36px apart.
+	 */
+	nameBaselineFromTop: 83 / 239,
+	lineGap: 36 / 239,
+} as const
+
+/** The blue microsite box on reference page 2. */
+export const REFERENCE_SC_PORTALS = {
+	width: 202.3,
+	height: 22,
+	bottom: 28,
+	right: 25.511811023622047,
+	borderWidth: 1,
+	labelSize: 5.5,
+	/** Baseline, measured up from the box bottom. Reference baseline 40.32. */
+	labelBaseline: 12.32,
+	/** Reference baseline 32.4. */
+	urlBaseline: 4.4,
+	/** Reference underline y=31.4. */
+	underline: 3.4,
+	underlineWidth: 0.3,
+} as const
+
+const LABEL_INK = rgb(0.13, 0.13, 0.13)
+const CARD_INK = rgb(64 / 255, 64 / 255, 64 / 255)
+const CARD_RULE = rgb(38 / 255, 38 / 255, 38 / 255)
+const RULE_INK = rgb(0.2, 0.2, 0.2)
+const PAPER = rgb(1, 1, 1)
+const SC_BORDER = rgb(0.12, 0.39, 0.98)
+const SC_INK = rgb(0.4, 0.4, 0.4)
+
+const LOGO_FLOOR = REFERENCE_FRAME.headerHeight * MIN_FRAME_SCALE * 0.9
+
+export type FrameMarginSkip = {
+	/** 1-based page number. */
+	pageNumber: number
+	part: "header" | "footer" | "page"
+	reason: string
+}
+
+export type DocumentPageStamp = {
+	layoutVersion: number | null
+	notary: { name: string; rollNumber: string } | null
+	/** The verification URL the certificate QR encodes. Empty draws no QR. */
+	verifyUrl: string
+	totalPages: number
+	certificatePages: number
+}
+
+type LogoBox = { x: number; y: number; width: number; height: number }
+
+/**
+ * Header band shared by the v10 certificate and every uploaded page.
+ *
+ * Height and margins are the reference's. Width follows each asset's aspect.
+ */
+export function referenceHeaderLayout(
+	pageWidth: number,
+	pageHeight: number,
+	left: { width: number; height: number },
+	right: { width: number; height: number },
+	heightCap?: number
+): { leftLogo: LogoBox; rightLogo: LogoBox } {
+	const scale = notarialFrameScale(pageWidth, pageHeight)
+	let height = REFERENCE_FRAME.headerHeight * scale
+	if (heightCap !== undefined) height = Math.min(height, heightCap)
+	const top = REFERENCE_FRAME.headerTop * (height / REFERENCE_FRAME.headerHeight)
+	const y = pageHeight - top - height
+	const leftWidth = height * (left.width / left.height)
+	const rightWidth = height * (right.width / right.height)
+	const leftX = REFERENCE_FRAME.headerLeft * (height / REFERENCE_FRAME.headerHeight)
+	const rightX =
+		pageWidth - REFERENCE_FRAME.headerRight * (height / REFERENCE_FRAME.headerHeight) - rightWidth
+	return {
+		leftLogo: { x: leftX, y, width: leftWidth, height },
+		rightLogo: { x: rightX, y, width: rightWidth, height },
+	}
+}
+
+export function referenceDocumentCard(pageWidth: number, pageHeight: number): UserRect | null {
+	const scale = notarialFrameScale(pageWidth, pageHeight)
+	const width = REFERENCE_FRAME.cardWidth * scale
+	const height = REFERENCE_FRAME.cardHeight * scale
+	const x = pageWidth - REFERENCE_FRAME.cardRight * scale - width
+	const y = REFERENCE_FRAME.cardBottom * scale
+	if (x < 0 || y < 0 || x + width > pageWidth + 0.5 || y + height > pageHeight + 0.5) return null
+	return { x, y, width, height }
+}
+
+/**
+ * Logos and the seal card on every uploaded page. Nothing from the card on
+ * the certificate, which already has its header and its microsite box.
+ *
+ * v9 and earlier draw nothing. A page with no free margin keeps its content:
+ * logos shrink down to the existing frame floor, and anything that would
+ * still cover ink is skipped and reported. The card is never shrunk below
+ * the reference size for that page scale.
+ */
+export async function stampNotarialDocumentPages(
+	pdf: PDFDocument,
+	input: DocumentPageStamp
+): Promise<FrameMarginSkip[]> {
+	if (!certificatePageHasHeader(input.layoutVersion ?? 0)) return []
+
+	const assets = loadNotarialAssets()
+	const logos = await embedNotarialLogos(pdf)
+	const court = await pdf.embedPng(assets.supremeCourtSeal)
+	const helvetica = await pdf.embedFont(StandardFonts.Helvetica)
+	const bold = await pdf.embedFont(StandardFonts.HelveticaBold)
+	const pages = pdf.getPages()
+	const firstCertificate = pages.length - input.certificatePages
+	const skips: FrameMarginSkip[] = []
+
+	pages.forEach((page, index) => {
+		const certificate = index >= firstCertificate
+		drawStampedPage(page, index, certificate, skips, {
+			logos,
+			court,
+			helvetica,
+			bold,
+			notary: input.notary,
+			verifyUrl: input.verifyUrl,
+			totalPages: input.totalPages,
+		})
+	})
+	return skips
+}
+
+type StampDraw = {
+	logos: { notario: PDFImage; quanby: PDFImage }
+	court: PDFImage
+	helvetica: PDFFont
+	bold: PDFFont
+	notary: { name: string; rollNumber: string } | null
+	verifyUrl: string
+	totalPages: number
+}
+
+function drawStampedPage(
+	page: PDFPage,
+	index: number,
+	certificate: boolean,
+	skips: FrameMarginSkip[],
+	drawn: StampDraw
+) {
+	const view = pageFrameView(page)
+	const paint = () => {
+		if (certificate) {
+			drawCertificateFooter(page, index, drawn, skips, view)
+			return
+		}
+		drawDocumentPage(page, index, drawn, skips, view)
+	}
+	if (view.identity) {
+		paint()
+		return
+	}
+	const [a, b, c, d, e, f] = view.matrix
+	page.pushOperators(pushGraphicsState(), concatTransformationMatrix(a, b, c, d, e, f))
+	paint()
+	page.pushOperators(popGraphicsState())
+}
+
+function drawDocumentPage(
+	page: PDFPage,
+	index: number,
+	drawn: StampDraw,
+	skips: FrameMarginSkip[],
+	view: ReturnType<typeof pageFrameView>
+) {
+	const width = view.visualWidth
+	const height = view.visualHeight
+	const content = contentPieces(page)
+	const header = headerClearOf(width, height, drawn.logos, content, view)
+	if (!header) {
+		skips.push({
+			pageNumber: index + 1,
+			part: "header",
+			reason: "header would cover document content",
+		})
+	} else {
+		page.drawImage(drawn.logos.notario, header.leftLogo)
+		page.drawImage(drawn.logos.quanby, header.rightLogo)
+	}
+
+	const card = referenceDocumentCard(width, height)
+	if (!card) {
+		skips.push({
+			pageNumber: index + 1,
+			part: "footer",
+			reason: "page cannot hold the notarial frame",
+		})
+	} else if (hitsContent(card, content, view)) {
+		skips.push({
+			pageNumber: index + 1,
+			part: "footer",
+			reason: "footer seal card would cover document content",
+		})
+	} else {
+		drawSealCard(page, card, drawn)
+	}
+
+	drawPageLabel(page, index, drawn, skips, view, content)
+}
+
+function drawCertificateFooter(
+	page: PDFPage,
+	index: number,
+	drawn: StampDraw,
+	skips: FrameMarginSkip[],
+	view: ReturnType<typeof pageFrameView>
+) {
+	const scale = notarialFrameScale(view.visualWidth, view.visualHeight)
+	const inset = REFERENCE_FRAME.ruleInset * scale
+	const y = REFERENCE_FRAME.ruleY * scale
+	if (y < view.visualHeight && inset * 2 < view.visualWidth) {
+		page.drawLine({
+			start: { x: inset, y },
+			end: { x: view.visualWidth - inset, y },
+			thickness: REFERENCE_FRAME.ruleThickness * scale,
+			color: RULE_INK,
+		})
+	}
+	drawPageLabel(page, index, drawn, skips, view, contentPieces(page))
+}
+
+function drawPageLabel(
+	page: PDFPage,
+	index: number,
+	drawn: StampDraw,
+	skips: FrameMarginSkip[],
+	view: ReturnType<typeof pageFrameView>,
+	content: UserRect[]
+) {
+	const scale = notarialFrameScale(view.visualWidth, view.visualHeight)
+	const size = REFERENCE_FRAME.labelSize * scale
+	const label = `Page ${index + 1} of ${drawn.totalPages}`
+	const labelWidth = drawn.helvetica.widthOfTextAtSize(label, size)
+	const x = (view.visualWidth - labelWidth) / 2
+	const y = REFERENCE_FRAME.labelBaseline * scale
+	const rect = { x, y, width: labelWidth, height: size }
+	if (y < 0 || x < 0) {
+		skips.push({
+			pageNumber: index + 1,
+			part: "page",
+			reason: "page cannot hold the notarial frame",
+		})
+		return
+	}
+	if (hitsContent(rect, content, view)) {
+		skips.push({
+			pageNumber: index + 1,
+			part: "page",
+			reason: "page label would cover document content",
+		})
+		return
+	}
+	page.drawText(label, { x, y, size, font: drawn.helvetica, color: LABEL_INK })
+}
+
+function headerClearOf(
+	pageWidth: number,
+	pageHeight: number,
+	logos: { notario: PDFImage; quanby: PDFImage },
+	content: UserRect[],
+	view: ReturnType<typeof pageFrameView>
+): { leftLogo: LogoBox; rightLogo: LogoBox } | null {
+	const left = { width: logos.notario.width, height: logos.notario.height }
+	const right = { width: logos.quanby.width, height: logos.quanby.height }
+	let cap = REFERENCE_FRAME.headerHeight * notarialFrameScale(pageWidth, pageHeight)
+	let layout = referenceHeaderLayout(pageWidth, pageHeight, left, right, cap)
+	const hits = (box: LogoBox) => hitsContent(box, content, view)
+	if (
+		!hits(layout.leftLogo) &&
+		!hits(layout.rightLogo) &&
+		layout.leftLogo.x + layout.leftLogo.width <= layout.rightLogo.x
+	) {
+		return layout
+	}
+	while (cap > LOGO_FLOOR) {
+		cap = Math.max(LOGO_FLOOR, cap * 0.85)
+		layout = referenceHeaderLayout(pageWidth, pageHeight, left, right, cap)
+		const clear = !hits(layout.leftLogo) && !hits(layout.rightLogo)
+		const apart = layout.leftLogo.x + layout.leftLogo.width <= layout.rightLogo.x
+		if (clear && apart) return layout
+		if (cap === LOGO_FLOOR) break
+	}
+	return null
+}
+
+function drawSealCard(page: PDFPage, card: UserRect, drawn: StampDraw) {
+	page.drawRectangle({
+		x: card.x,
+		y: card.y,
+		width: card.width,
+		height: card.height,
+		color: PAPER,
+		borderColor: CARD_RULE,
+		borderWidth: REFERENCE_FRAME.cardBorder * (card.width / REFERENCE_FRAME.cardWidth),
+	})
+	if (!drawn.notary?.name.trim()) return
+
+	const seal = slot(card, REFERENCE_FRAME.seal)
+	fitImage(page, drawn.court, seal)
+	if (drawn.verifyUrl.trim()) {
+		const qr = slot(card, REFERENCE_FRAME.qr)
+		// The measured box is the dark modules. drawQrCode keeps a two-module
+		// quiet zone inside its box, so the box grows by that margin and the
+		// modules stay on the measured rectangle.
+		const span = Math.min(qr.width, qr.height)
+		const modules = QRCode.create(drawn.verifyUrl, { errorCorrectionLevel: "M" }).modules.size
+		const quiet = 2
+		const boxSize = (span * (modules + quiet * 2)) / modules
+		const pad = (boxSize - span) / 2
+		drawQrCode(page, drawn.verifyUrl, { x: qr.x - pad, y: qr.y - pad, size: boxSize })
+	}
+
+	const scale = card.width / REFERENCE_FRAME.cardWidth
+	const textX = card.x + card.width * REFERENCE_FRAME.textX
+	const column = card.width * REFERENCE_FRAME.textW
+	const nameSize = REFERENCE_FRAME.nameSize * scale
+	const lineSize = REFERENCE_FRAME.lineSize * scale
+	const lines = [
+		`Roll of Attorneys No. ${drawn.notary.rollNumber}`,
+		"Electronic Notary Public",
+		"Republic of the Philippines",
+	]
+	const gap = card.height * REFERENCE_FRAME.lineGap
+	const name = fitText(drawn.notary.name, drawn.bold, nameSize, column)
+	let baseline = card.y + card.height * (1 - REFERENCE_FRAME.nameBaselineFromTop)
+	const centred = (text: string, font: PDFFont, size: number) =>
+		textX + Math.max(0, (column - font.widthOfTextAtSize(text, size)) / 2)
+	page.drawText(name, {
+		x: centred(name, drawn.bold, nameSize),
+		y: baseline,
+		size: nameSize,
+		font: drawn.bold,
+		color: CARD_INK,
+	})
+	for (const line of lines) {
+		baseline -= gap
+		const text = fitText(line, drawn.helvetica, lineSize, column)
+		page.drawText(text, {
+			x: centred(text, drawn.helvetica, lineSize),
+			y: baseline,
+			size: lineSize,
+			font: drawn.helvetica,
+			color: CARD_INK,
+		})
+	}
+}
+
+function hitsContent(visual: UserRect, content: UserRect[], view: PageFrameView): boolean {
+	if (content.length === 0) return false
+	const placed = mapVisualRect(visual, view.matrix)
+	return content.some(piece => rectsOverlap(placed, piece))
+}
+
+function slot(card: UserRect, frac: { x: number; top: number; w: number; h: number }): UserRect {
+	const width = card.width * frac.w
+	const height = card.height * frac.h
+	return {
+		x: card.x + card.width * frac.x,
+		y: card.y + card.height - card.height * frac.top - height,
+		width,
+		height,
+	}
+}
+
+function fitImage(page: PDFPage, image: PDFImage, box: UserRect) {
+	const aspect = image.width / image.height
+	const boxAspect = box.width / box.height
+	const width = aspect >= boxAspect ? box.width : box.height * aspect
+	const height = aspect >= boxAspect ? box.width / aspect : box.height
+	page.drawImage(image, {
+		x: box.x + (box.width - width) / 2,
+		y: box.y + (box.height - height) / 2,
+		width,
+		height,
+	})
+}
+
+function fitText(text: string, font: PDFFont, size: number, maxWidth: number): string {
+	if (font.widthOfTextAtSize(text, size) <= maxWidth) return text
+	let end = text.length
+	while (end > 0) {
+		const candidate = `${text.slice(0, end)}...`
+		if (font.widthOfTextAtSize(candidate, size) <= maxWidth) return candidate
+		end -= 1
+	}
+	return "..."
+}
+
+export const SC_PORTALS_URL = "https://sc.judiciary.gov.ph/accredited-enp-verification-portals"
+export const SC_PORTALS_LABEL = "SC Microsite Page showing the ENP Verification Portals"
+
+/** The reference page-2 microsite box. v10 only; earlier certificates keep their own. */
+export async function drawReferenceScPortals(pdf: PDFDocument, page: PDFPage): Promise<void> {
+	const { width: pageWidth } = page.getSize()
+	const box = REFERENCE_SC_PORTALS
+	const x = pageWidth - box.right - box.width
+	const y = box.bottom
+	page.drawRectangle({
+		x,
+		y,
+		width: box.width,
+		height: box.height,
+		color: PAPER,
+		borderColor: SC_BORDER,
+		borderWidth: box.borderWidth,
+	})
+	const oblique = await pdf.embedFont(StandardFonts.HelveticaOblique)
+	const regular = await pdf.embedFont(StandardFonts.Helvetica)
+	const labelWidth = oblique.widthOfTextAtSize(SC_PORTALS_LABEL, box.labelSize)
+	const urlWidth = regular.widthOfTextAtSize(SC_PORTALS_URL, box.labelSize)
+	const labelX = x + (box.width - labelWidth) / 2
+	const urlX = x + (box.width - urlWidth) / 2
+	page.drawText(SC_PORTALS_LABEL, {
+		x: labelX,
+		y: y + box.labelBaseline,
+		size: box.labelSize,
+		font: oblique,
+		color: SC_INK,
+	})
+	page.drawText(SC_PORTALS_URL, {
+		x: urlX,
+		y: y + box.urlBaseline,
+		size: box.labelSize,
+		font: regular,
+		color: SC_INK,
+	})
+	page.drawLine({
+		start: { x: urlX, y: y + box.underline },
+		end: { x: urlX + urlWidth, y: y + box.underline },
+		thickness: box.underlineWidth,
+		color: SC_INK,
+	})
+}

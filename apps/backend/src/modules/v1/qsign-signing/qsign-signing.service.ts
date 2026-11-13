@@ -1,4 +1,4 @@
-import { Inject, Injectable, Optional } from "@nestjs/common"
+import { Inject, Injectable, Logger, Optional } from "@nestjs/common"
 import type { Readable } from "node:stream"
 import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm"
@@ -24,8 +24,10 @@ import {
 } from "@repo/db/schema"
 import {
 	certificateLayout,
+	certificatePageHasHeader,
 	composeCertificateTemplate,
 	NotarialRenderError,
+	stampNotarialDocumentPages,
 	type CertificateLayout,
 } from "@repo/notarial-pdf"
 import { signatureValueProblem } from "@repo/qsign-contracts/signature-value"
@@ -87,6 +89,7 @@ import {
 import { asStepUpError, stepUpRequiredError } from "./qsign-signing.step-up"
 
 const SIGNED_URL_SECONDS = 300
+const backdropLog = new Logger("QsignNotarialBackdrop")
 const DECLINED_CONFLICT_MESSAGE = "This signing was declined in Notario.PH by Qlegal."
 
 type SignerRef = {
@@ -959,16 +962,32 @@ export class QsignSigningService {
 			},
 		}
 		let certificatePages: number
+		let composedNotary = prefill.notary
 		try {
 			certificatePages = await composeCertificateTemplate(pdf, layout, prefill)
 		} catch (error) {
 			// A seal display name that does not fit refuses the Rule I seal.
 			// The backdrop still helps without the notary block.
 			if (!(error instanceof NotarialRenderError)) throw error
+			composedNotary = null
 			certificatePages = await composeCertificateTemplate(pdf, layout, {
 				...prefill,
 				notary: null,
 			})
+		}
+		if (certificatePageHasHeader(layout.version)) {
+			const skips = await stampNotarialDocumentPages(pdf, {
+				layoutVersion: layout.version,
+				notary: composedNotary
+					? { name: composedNotary.name, rollNumber: composedNotary.rollNumber }
+					: null,
+				verifyUrl: prefill.verifyBaseUrl,
+				totalPages: contentPageCount + certificatePages,
+				certificatePages,
+			})
+			for (const skip of skips) {
+				backdropLog.warn(`Page ${skip.pageNumber} ${skip.part} skipped: ${skip.reason}`)
+			}
 		}
 		if (certificatePages > 0 && userId === party.enpUserId) {
 			await this.ensureNotaryCertificateSignatureField({
