@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process"
-import { existsSync } from "node:fs"
+import { existsSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { pathToFileURL } from "node:url"
@@ -80,12 +80,22 @@ function probe(cwd: string, fullName: string): Probe {
 
 describe("Rule I font resolution from dist", () => {
 	beforeAll(() => {
-		execFileSync("pnpm", ["exec", "tsc", "-p", packageRoot], {
+		// A checkout can carry a stale dist that predates the export. Incremental
+		// tsc keeps its build info outside dist and will skip the emit if that
+		// info still says the output is current, so wipe both and compile the
+		// package entry this probe imports.
+		rmSync(path.join(packageRoot, "dist"), { recursive: true, force: true })
+		rmSync(path.join(packageRoot, ".cache", "tsbuildinfo.json"), { force: true })
+		execFileSync("pnpm", ["exec", "tsc", "-p", packageRoot, "--incremental", "false"], {
 			cwd: repoRoot,
 			stdio: "inherit",
 		})
 		if (!existsSync(distIndex)) {
 			throw new Error(`@repo/notarial-pdf dist is missing at ${distIndex} after tsc.`)
+		}
+		const entry = readFileSync(distIndex, "utf8")
+		if (!entry.includes("assertRuleISealText")) {
+			throw new Error("dist/index.js does not export assertRuleISealText after tsc.")
 		}
 	}, 120_000)
 
