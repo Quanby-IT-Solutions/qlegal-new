@@ -6,6 +6,8 @@ import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { toast } from "sonner"
 
+import type { ListMeetingDocumentSignersResult } from "@repo/contracts"
+
 import { Button } from "@/core/components/ui/button"
 import { Spinner } from "@/core/components/ui/spinner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
@@ -30,7 +32,7 @@ export function QsignMeetingPlotPage({ meetingId }: { meetingId: string }) {
 	const flushRef = React.useRef<(() => Promise<void>) | null>(null)
 	const [closing, setClosing] = React.useState(false)
 
-	const signersResult = signersQ.data
+	const signersResult = signersQ.data as ListMeetingDocumentSignersResult | undefined
 	const isQsign = isQsignSigningProvider(signersResult?.signingProvider)
 	const signers = placementSignersFromMeeting(signersResult?.signers)
 
