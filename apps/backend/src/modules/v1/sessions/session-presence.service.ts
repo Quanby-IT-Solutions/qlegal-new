@@ -7,7 +7,6 @@ import {
 	appointmentSupportsIenSigning,
 	type CapturePresenceAnchorInput,
 	type CapturePresenceInput,
-	type PresenceAnchorBlockedReason,
 	type PresenceAnchorCaptureResult,
 	type PresenceAnchorStatusResult,
 	type PresenceBlockedReason,
@@ -136,17 +135,6 @@ async function hasLivenessPass(userId: string, appointmentId: string): Promise<b
 	return !!row
 }
 
-function anchorBlockedReason(anchor: {
-	captured: boolean
-	livenessPassed: boolean
-	locationVerified: boolean
-}): PresenceAnchorBlockedReason | null {
-	if (!anchor.captured) return "anchor_missing"
-	if (!anchor.livenessPassed) return "enp_liveness_missing"
-	if (!anchor.locationVerified) return "enp_location_missing"
-	return null
-}
-
 function assertEnpForAppointment(userId: string, apt: AppointmentParties): void {
 	if (userId !== apt.enpUserId) {
 		throw new ORPCError("FORBIDDEN", {
@@ -221,7 +209,7 @@ export async function evaluatePresenceGate(
 	}
 
 	const counterpart = {
-		present: !!cpRow && (cpRow.locationVerified ?? false) && (cpRow.livenessPassed ?? false),
+		present: !!cpRow && (cpRow.livenessPassed ?? false),
 		fresh: isFresh(cpRow?.capturedAt, ttlMs),
 		capturedAt: cpRow?.capturedAt?.toISOString() ?? null,
 	}
@@ -395,19 +383,11 @@ export class SessionPresenceService {
 			.where(eq(sessionPresenceAnchors.appointmentId, appointmentId))
 			.limit(1)
 
-		const state = {
-			captured: Boolean(anchor),
-			livenessPassed: anchor?.livenessPassed ?? false,
-			locationVerified: anchor?.locationVerified ?? false,
-		}
-
 		return {
-			anchorCaptured: state.captured,
-			anchorFresh: state.captured && state.livenessPassed && state.locationVerified,
+			anchorCaptured: Boolean(anchor),
 			anchorCapturedAt: anchor?.capturedAt?.toISOString() ?? null,
 			radiusMeters: env.SESSION_PROXIMITY_MAX_M,
 			freshnessTtlMinutes: env.SESSION_PRESENCE_TTL_MIN,
-			blockedReason: anchorBlockedReason(state),
 		}
 	}
 

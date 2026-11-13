@@ -31,6 +31,8 @@ describe("location never blocks joining, signing or sending links (server)", () 
 		expect(source).not.toContain("Verify your location before")
 		expect(source).not.toContain('"location_missing"')
 		expect(source).not.toContain("hasFreshEnpPresenceAnchor")
+		expect(source).not.toContain("enp_location_missing")
+		expect(source).not.toContain("anchorFresh")
 		// Both capture endpoints stay.
 		expect(source).toContain("async capturePresence(")
 		expect(source).toContain("async captureEnpAnchor(")
@@ -48,6 +50,7 @@ describe("location never blocks joining, signing or sending links (server)", () 
 			expect(source).not.toContain("location check near the ENP")
 			expect(source).not.toContain("Set the ENP signing location")
 			expect(source).not.toContain("hasFreshEnpPresenceAnchor")
+			expect(source).not.toContain("assertFreshEnpPresenceAnchor")
 		}
 	})
 

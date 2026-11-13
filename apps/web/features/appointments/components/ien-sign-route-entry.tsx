@@ -339,9 +339,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	})
 	const presenceStatus = presenceStatusQ.data as PresenceStatusResult | undefined
 	const presenceGateAlreadyOpen = presenceStatus?.gateOpen === true
-	const enpSelfPresenceCaptured = Boolean(
-		presenceStatus?.self.livenessPassed && presenceStatus?.self.locationVerified
-	)
+	const enpSelfPresenceCaptured = Boolean(presenceStatus?.self.livenessPassed)
 	const enpPresenceSatisfied =
 		presenceGateAlreadyOpen || (role === "enp" && enpSelfPresenceCaptured)
 

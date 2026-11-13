@@ -417,7 +417,6 @@ export {
 export type {
 	CapturePresenceAnchorInput,
 	CapturePresenceInput,
-	PresenceAnchorBlockedReason,
 	PresenceAnchorCaptureResult,
 	PresenceAnchorStatusInput,
 	PresenceAnchorStatusResult,
