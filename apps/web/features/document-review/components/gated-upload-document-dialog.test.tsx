@@ -1,7 +1,7 @@
 import * as React from "react"
 import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import {
 	clearUploadLocationVerification,
@@ -92,6 +92,10 @@ describe("GatedUploadDocumentDialog", () => {
 		state.profileError = false
 	})
 
+	afterEach(() => {
+		vi.useRealTimers()
+	})
+
 	it("does not render the upload form around the gate", async () => {
 		render(<Host lockedPurpose="notarization" />)
 		expect(await screen.findByRole("heading", { name: "Verifying location…" })).toBeInTheDocument()
@@ -149,30 +153,46 @@ describe("GatedUploadDocumentDialog", () => {
 		expect(state.pipelineActive).toHaveLength(0)
 	})
 
-	it("cold load: waits for a late profile, then runs the check instead of dropping it", async () => {
+	it("cold load: shows the labeled verifying state while the profile loads, then runs the check", async () => {
+		vi.useFakeTimers()
 		state.profileId = undefined
 		const { rerender } = render(<Host lockedPurpose="notarization" />)
 		await act(async () => {
-			await new Promise(resolve => setTimeout(resolve, 50))
+			await vi.advanceTimersByTimeAsync(50)
 		})
-		// Open was requested, but nothing runs (or caches under the wrong user) before the profile.
-		expect(screen.queryByRole("heading", { name: "Verifying location…" })).not.toBeInTheDocument()
+		// The labeled state is up at once, but nothing runs (or caches under the wrong user) before
+		// the profile is known, and the form stays closed.
+		expect(screen.getByRole("heading", { name: "Verifying location…" })).toBeInTheDocument()
+		expect(screen.queryByText("Upload form open")).not.toBeInTheDocument()
 		expect(state.pipelineActive.every(active => active === false)).toBe(true)
 
 		state.profileId = "user-1"
 		rerender(<Host lockedPurpose="notarization" />)
-		expect(await screen.findByRole("heading", { name: "Verifying location…" })).toBeInTheDocument()
 		await act(async () => {
-			await new Promise(resolve => setTimeout(resolve, 50))
+			await vi.advanceTimersByTimeAsync(50)
 		})
+		// The late profile id is initialization: the check runs and the modal stays up.
 		expect(screen.getByRole("heading", { name: "Verifying location…" })).toBeInTheDocument()
+		expect(state.pipelineActive).toContain(true)
 
 		state.phase = "verified"
 		rerender(<Host lockedPurpose="notarization" />)
-		await waitFor(() => expect(screen.getByText("Upload form open")).toBeInTheDocument(), {
-			timeout: 3_000,
+		expect(screen.getByRole("heading", { name: "Location verified" })).toBeInTheDocument()
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(900)
 		})
+		expect(screen.getByText("Upload form open")).toBeInTheDocument()
 		expect(hasFreshUploadLocationVerification("user-1")).toBe(true)
+	})
+
+	it("closing the verifying state shown while the profile loads leaves the page as it was", async () => {
+		state.profileId = undefined
+		render(<Host lockedPurpose="notarization" />)
+		expect(await screen.findByRole("heading", { name: "Verifying location…" })).toBeInTheDocument()
+		await userEvent.click(screen.getByRole("button", { name: "Close" }))
+		await waitFor(() => expect(screen.getByTestId("open")).toHaveTextContent("false"))
+		expect(screen.queryByRole("heading", { name: "Verifying location…" })).not.toBeInTheDocument()
+		expect(state.pipelineActive.every(active => active === false)).toBe(true)
 	})
 
 	it("cold load with a fresh cache hit opens the form once the profile arrives, without a modal", async () => {
@@ -200,9 +220,10 @@ describe("GatedUploadDocumentDialog", () => {
 		await waitFor(() => expect(screen.getByTestId("open")).toHaveTextContent("false"))
 		expect(screen.queryByText("Upload form open")).not.toBeInTheDocument()
 		// A late success after closing must not open anything.
+		vi.useFakeTimers()
 		state.phase = "verified"
 		await act(async () => {
-			await new Promise(resolve => setTimeout(resolve, 1_100))
+			await vi.advanceTimersByTimeAsync(1_100)
 		})
 		expect(screen.queryByText("Upload form open")).not.toBeInTheDocument()
 	})

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import {
 	detectUploadLocationBrowser,
 	UPLOAD_LOCATION_GATE_RETRY_LABEL,
+	UPLOAD_LOCATION_LANDING_RESUME_MESSAGE,
 	uploadLocationBrowserSteps,
 	uploadLocationGateCopy,
 } from "./upload-location-gate-copy"
@@ -31,5 +32,14 @@ describe("upload location gate copy", () => {
 		[undefined, "chrome"],
 	])("detects %s as %s", (ua, expected) => {
 		expect(detectUploadLocationBrowser(ua)).toBe(expected)
+	})
+})
+
+describe("upload location gate copy: strings live in one place", () => {
+	it("holds the landing resume toast and no unused retry string", () => {
+		expect(UPLOAD_LOCATION_LANDING_RESUME_MESSAGE).toBe(
+			"Your document is saved. Verify your location by starting an upload, then try again."
+		)
+		expect(uploadLocationGateCopy).not.toHaveProperty("retrying")
 	})
 })

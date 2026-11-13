@@ -66,8 +66,15 @@ export const uploadLocationGateCopy = {
 		title: "Something went wrong",
 		body: "We couldn’t verify your location. Check your connection and try again.",
 	},
-	retrying: "Checking…",
 } as const
+
+/**
+ * Landing-page resume toast. The resume path has no location gate, so with server enforcement on a
+ * saved notarization draft can be rejected for a missing or stale location check. The draft is only
+ * cleared after a successful create, so it is still saved.
+ */
+export const UPLOAD_LOCATION_LANDING_RESUME_MESSAGE =
+	"Your document is saved. Verify your location by starting an upload, then try again."
 
 export const uploadLocationBrowserLabels: Record<UploadLocationBrowser, string> = {
 	chrome: "Chrome",

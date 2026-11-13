@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import {
 	clearUploadLocationVerification,
@@ -94,6 +94,10 @@ function handoffParams(overrides?: Record<string, string>) {
 }
 
 describe("ENP booking upload handoff", () => {
+	afterEach(() => {
+		vi.useRealTimers()
+	})
+
 	beforeEach(() => {
 		vi.clearAllMocks()
 		sessionStorage.clear()
@@ -218,28 +222,28 @@ describe("ENP booking upload handoff", () => {
 			expect(screen.queryByText("Upload form open")).not.toBeInTheDocument()
 		})
 
-		it("cold load: waits for the profile, then runs the check and keeps the modal up", async () => {
+		it("cold load: shows the verifying state while the profile loads, then runs the check and keeps the modal up", async () => {
+			vi.useFakeTimers()
 			clearUploadLocationVerification()
 			nav.profile.id = undefined
 			const { rerender } = render(<BookNotarizationPageActions />)
-			// The deep link opened the request, but nothing starts before the profile is known.
 			await act(async () => {
-				await new Promise(resolve => setTimeout(resolve, 50))
+				await vi.advanceTimersByTimeAsync(50)
 			})
-			expect(screen.queryByRole("heading", { name: "Verifying location…" })).not.toBeInTheDocument()
+			// The deep link opened the request: the labeled state is up, the form is not, and the URL
+			// still carries the whole handoff.
+			expect(screen.getByRole("heading", { name: "Verifying location…" })).toBeInTheDocument()
 			expect(screen.queryByText("Upload form open")).not.toBeInTheDocument()
 			expect(nav.getSearchParams().get("upload")).toBe("1")
 
 			nav.profile.id = "user-1"
 			rerender(<BookNotarizationPageActions />)
-			expect(
-				await screen.findByRole("heading", { name: "Verifying location…" })
-			).toBeInTheDocument()
-			// The late profile id is initialization, not a user switch: the modal stays.
 			await act(async () => {
-				await new Promise(resolve => setTimeout(resolve, 50))
+				await vi.advanceTimersByTimeAsync(50)
 			})
+			// The late profile id is initialization, not a user switch: the modal stays.
 			expect(screen.getByRole("heading", { name: "Verifying location…" })).toBeInTheDocument()
+			expect(screen.queryByText("Upload form open")).not.toBeInTheDocument()
 			expect(nav.getSearchParams().get("upload")).toBe("1")
 		})
 

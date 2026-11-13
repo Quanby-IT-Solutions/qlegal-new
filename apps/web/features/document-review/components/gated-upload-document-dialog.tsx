@@ -8,7 +8,10 @@ import {
 	UploadDocumentDialog,
 	type UploadDocumentDialogProps,
 } from "@/features/document-review/components/upload-document-dialog"
-import { useUploadLocationGate } from "@/features/document-review/hooks/use-upload-location-gate"
+import {
+	useUploadLocationGate,
+	type UploadLocationGateView,
+} from "@/features/document-review/hooks/use-upload-location-gate"
 
 export type GatedUploadDocumentDialogProps = UploadDocumentDialogProps & {
 	/** Runs when the upload dialog actually opens: after the gate passes, or at once when no gate applies. */
@@ -44,6 +47,14 @@ function useDialogOpened(opened: boolean, callback: (() => void) | undefined) {
 	React.useEffect(() => {
 		if (opened) callbackRef.current?.()
 	}, [opened])
+}
+
+const WAITING_FOR_PROFILE_VIEW: UploadLocationGateView = {
+	kind: "verifying",
+	stage: "locating",
+	slow: false,
+	vpnLane: false,
+	reverify: false,
 }
 
 function AuthenticatedGatedUploadDocumentDialog({
@@ -95,10 +106,13 @@ function AuthenticatedGatedUploadDocumentDialog({
 		if (!reverifying) onOpenChange(false)
 	}
 
+	// The profile is still loading, so the check has not started: show the labeled verifying state
+	// right away instead of a blank screen for the request.
+	const waitingForProfile = open && requiresGate && !profileReady
 	const modal = (
 		<LocationVerificationModal
-			open={gate.modalOpen}
-			view={gate.view}
+			open={gate.modalOpen || waitingForProfile}
+			view={waitingForProfile ? WAITING_FOR_PROFILE_VIEW : gate.view}
 			onRetry={gate.retry}
 			onClose={handleGateClose}
 			onEnableLocation={gate.acceptBrowserLocation}

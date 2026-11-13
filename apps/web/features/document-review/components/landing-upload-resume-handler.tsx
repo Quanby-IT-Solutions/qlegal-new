@@ -28,6 +28,7 @@ import {
 } from "../lib/landing-pending-upload-draft"
 import { resolveResumeHybridParticipants } from "../lib/resolve-resume-hybrid-participants"
 import { isUploadLocationVerificationRequiredError } from "../lib/upload-location-error"
+import { UPLOAD_LOCATION_LANDING_RESUME_MESSAGE } from "../lib/upload-location-gate-copy"
 import { ClientUploadPhoneDialog, hasProfileMobile } from "./client-upload-phone-gate"
 
 function mutationErrorMessage(error: unknown): string {
@@ -40,17 +41,9 @@ function mutationErrorMessage(error: unknown): string {
 	return "Could not submit your upload. Try again."
 }
 
-/**
- * The resume path has no location gate (out of scope for this task), so with server enforcement on
- * a notarization draft can be rejected for a missing or stale location check. The draft is only
- * cleared after a successful create, so it is still saved: say so and ask the user to verify.
- */
-export const LANDING_RESUME_LOCATION_MESSAGE =
-	"Your document is saved. Verify your location by starting an upload, then try again."
-
 function resumeErrorMessage(error: unknown): string {
 	return isUploadLocationVerificationRequiredError(error)
-		? LANDING_RESUME_LOCATION_MESSAGE
+		? UPLOAD_LOCATION_LANDING_RESUME_MESSAGE
 		: mutationErrorMessage(error)
 }
 
