@@ -1,6 +1,7 @@
 import { ORPCError } from "@orpc/server"
 
 import {
+	applyExternalProofReceived,
 	applyProofRejection,
 	applyProofSubmission,
 	assertCanConfirmExternalPayment,
@@ -172,6 +173,44 @@ describe("applyProofRejection", () => {
 
 	it("refuses when no proof is under review", () => {
 		expect(() => applyProofRejection(makeIntent(), "reason", NOW)).toThrow(/no submitted proof/)
+	})
+})
+
+describe("applyExternalProofReceived", () => {
+	it("moves a pending quote to processing without inventing a file", () => {
+		const result = applyExternalProofReceived(
+			makeIntent(),
+			{
+				referenceNo: " REF-OUTSIDE ",
+				reasonEvidenceNote: "ENP confirmed receipt by phone",
+				actorUserId: "superadmin-1",
+			},
+			NOW
+		)
+		expect(result.status).toBe("processing")
+		expect(result.metadata).toMatchObject({
+			proofFileObjectId: null,
+			referenceNo: "REF-OUTSIDE",
+			proofReceivedOutsidePlatform: true,
+			proofReceivedOutsidePlatformByUserId: "superadmin-1",
+			proofReceiptNote: "ENP confirmed receipt by phone",
+		})
+		const recoveredIntent = makeIntent({ status: result.status }, result.metadata)
+		expect(() => assertCanConfirmExternalPayment(recoveredIntent)).not.toThrow()
+	})
+
+	it("does not allow settled payments to be recovered", () => {
+		expect(() =>
+			applyExternalProofReceived(
+				makeIntent({ status: "succeeded" }),
+				{
+					referenceNo: "REF",
+					reasonEvidenceNote: "Confirmed",
+					actorUserId: "superadmin-1",
+				},
+				NOW
+			)
+		).toThrow(/no longer awaiting proof/)
 	})
 })
 

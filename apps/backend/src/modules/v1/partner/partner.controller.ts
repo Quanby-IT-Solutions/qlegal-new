@@ -99,6 +99,21 @@ export class PartnerConnectController {
 		private readonly documents: PartnerDocumentsService
 	) {}
 
+	@Implement(v1.partnerConnect.prepareRmsUpload)
+	async prepareRmsUpload(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.partnerConnect.prepareRmsUpload).handler(async ({ input, context }) =>
+			runOrpcHandler(() => {
+				const userId = requireUserId(session, req)
+				const qlegal =
+					(context as { qlegal?: QlegalSessionContext | null }).qlegal ??
+					req.qlegalSessionContext ??
+					null
+				if (!qlegal || qlegal.userId !== userId) throw new ORPCError("UNAUTHORIZED")
+				return this.documents.prepareRmsUpload(qlegal, input.token, input.notaryId)
+			})
+		)
+	}
+
 	@Implement(v1.partnerConnect.authorize)
 	async authorize(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.partnerConnect.authorize).handler(async ({ input }) =>

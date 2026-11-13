@@ -14,7 +14,7 @@ import { createTable } from "./utils/table.js"
 // BETTER AUTH TABLES
 // ============================================================================
 
-export const users = createTable("users", t => ({
+export const users = createTable("users", (t) => ({
 	id: t.text("id").primaryKey(),
 	name: t.text("name").notNull(),
 	email: t.text("email").notNull().unique(),
@@ -101,7 +101,7 @@ export const users = createTable("users", t => ({
 /** Application-owned structured identity name; Better Auth owns the `users` table. */
 export const userIdentityNames = createTable(
 	"user_identity_names",
-	t => ({
+	(t) => ({
 		userId: t
 			.text("user_id")
 			.primaryKey()
@@ -118,10 +118,10 @@ export const userIdentityNames = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [index("user_identity_names_source_idx").on(t.source)]
+	(t) => [index("user_identity_names_source_idx").on(t.source)]
 )
 
-export const sessions = createTable("sessions", t => ({
+export const sessions = createTable("sessions", (t) => ({
 	id: t.text("id").primaryKey(),
 	token: t.text("token").notNull().unique(),
 	userId: t
@@ -144,7 +144,7 @@ export const sessions = createTable("sessions", t => ({
 /** @deprecated Secretary scope is now derived from secretarySubOrgMemberships + enpProfiles.subOrgId. */
 export const secretaryEnpAssignments = createTable(
 	"secretary_enp_assignments",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -168,7 +168,7 @@ export const secretaryEnpAssignments = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("secretary_enp_assignments_secretary_user_id_idx").on(t.secretaryUserId),
 		index("secretary_enp_assignments_enp_user_id_idx").on(t.enpUserId),
 		index("secretary_enp_assignments_active_secretary_lookup_idx")
@@ -182,7 +182,7 @@ export const secretaryEnpAssignments = createTable(
 
 export const accounts = createTable(
 	"accounts",
-	t => ({
+	(t) => ({
 		id: t.text("id"),
 		accountId: t.text("account_id").notNull(),
 		providerId: t.text("provider_id").notNull(),
@@ -200,7 +200,7 @@ export const accounts = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		// Composite primary key on provider and account
 		primaryKey({ columns: [t.providerId, t.accountId] }),
 		index("account_user_id_idx").on(t.userId),
@@ -209,7 +209,7 @@ export const accounts = createTable(
 
 export const verifications = createTable(
 	"verifications",
-	t => ({
+	(t) => ({
 		id: t.text("id"),
 		identifier: t.text("identifier").notNull(),
 		value: t.text("value").notNull(),
@@ -217,7 +217,7 @@ export const verifications = createTable(
 		createdAt: t.timestamp("created_at").defaultNow(),
 		updatedAt: t.timestamp("updated_at").defaultNow(),
 	}),
-	t => [
+	(t) => [
 		// Composite primary key on identifier and value
 		primaryKey({ columns: [t.identifier, t.value] }),
 	]
@@ -225,7 +225,7 @@ export const verifications = createTable(
 
 export const emailVerificationOtps = createTable(
 	"email_verification_otps",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -256,7 +256,7 @@ export const emailVerificationOtps = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("email_verification_otps_user_id_idx").on(t.userId),
 		index("email_verification_otps_email_idx").on(t.email),
 		index("email_verification_otps_expires_at_idx").on(t.expiresAt),
@@ -269,7 +269,7 @@ export const emailVerificationOtps = createTable(
 // TODOs
 // ============================================================================
 
-export const todos = createTable("todos", t => ({
+export const todos = createTable("todos", (t) => ({
 	id: t.serial("id").primaryKey(),
 	title: t.text("title").notNull(),
 	completed: t.boolean("completed").notNull().default(false),
@@ -287,7 +287,7 @@ export const todos = createTable("todos", t => ({
 
 export const tickets = createTable(
 	"tickets",
-	t => ({
+	(t) => ({
 		id: t.serial("id").primaryKey(),
 		name: t.text("name").notNull(),
 		email: t.text("email").notNull(),
@@ -327,7 +327,7 @@ export const tickets = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("tickets_author_created_at_idx").on(t.authorId, t.createdAt),
 		index("tickets_authenticated_created_at_idx")
 			.on(t.createdAt)
@@ -341,7 +341,7 @@ export const tickets = createTable(
 // SALES LEADS (Talk to Sales)
 // ============================================================================
 
-export const salesLeads = createTable("sales_leads", t => ({
+export const salesLeads = createTable("sales_leads", (t) => ({
 	id: t.serial("id").primaryKey(),
 	firstName: t.text("first_name").notNull(),
 	lastName: t.text("last_name").notNull(),
@@ -369,7 +369,7 @@ export const salesLeads = createTable("sales_leads", t => ({
 
 export const salesEvents = createTable(
 	"sales_events",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -394,7 +394,7 @@ export const salesEvents = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("sales_events_status_idx").on(t.status),
 		index("sales_events_created_by_user_id_idx").on(t.createdByUserId),
 		index("sales_events_starts_at_idx").on(t.startsAt),
@@ -404,7 +404,7 @@ export const salesEvents = createTable(
 
 export const salesEventQrCodes = createTable(
 	"sales_event_qr_codes",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -424,7 +424,7 @@ export const salesEventQrCodes = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		uniqueIndex("sales_event_qr_codes_token_hash_uidx").on(t.tokenHash),
 		index("sales_event_qr_codes_event_id_idx").on(t.eventId),
 		index("sales_event_qr_codes_expires_at_idx").on(t.expiresAt),
@@ -436,7 +436,7 @@ export const salesEventQrCodes = createTable(
 
 export const salesEventSignIns = createTable(
 	"sales_event_sign_ins",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -463,7 +463,7 @@ export const salesEventSignIns = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		uniqueIndex("sales_event_sign_ins_event_user_uidx").on(t.eventId, t.userId),
 		index("sales_event_sign_ins_event_id_idx").on(t.eventId),
 		index("sales_event_sign_ins_user_id_idx").on(t.userId),
@@ -477,7 +477,7 @@ export const salesEventSignIns = createTable(
 
 export const enterpriseApplications = createTable(
 	"enterprise_applications",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -533,7 +533,7 @@ export const enterpriseApplications = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("enterprise_applications_sales_lead_id_idx").on(t.salesLeadId),
 		index("enterprise_applications_status_idx").on(t.status),
 		index("enterprise_applications_created_at_idx").on(t.createdAt),
@@ -542,7 +542,7 @@ export const enterpriseApplications = createTable(
 
 export const enterpriseApplicationDocuments = createTable(
 	"enterprise_application_documents",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -573,7 +573,7 @@ export const enterpriseApplicationDocuments = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		expiresAt: t.timestamp("expires_at"),
 	}),
-	t => [
+	(t) => [
 		index("enterprise_application_documents_application_id_idx").on(t.applicationId),
 		index("enterprise_application_documents_prepared_form_id_idx").on(t.preparedFormId),
 		uniqueIndex("enterprise_application_documents_prepared_form_type_uidx")
@@ -594,7 +594,7 @@ export const enterpriseApplicationDocuments = createTable(
  */
 export const salesPreparedEnterpriseForms = createTable(
 	"sales_prepared_enterprise_forms",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -636,7 +636,7 @@ export const salesPreparedEnterpriseForms = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		uniqueIndex("sales_prepared_enterprise_forms_sales_lead_id_uidx")
 			.on(t.salesLeadId)
 			.where(sql`${t.salesLeadId} is not null`),
@@ -657,7 +657,7 @@ export const salesPreparedEnterpriseForms = createTable(
  */
 export const salesPreparedEnterpriseLinks = createTable(
 	"sales_prepared_enterprise_links",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -678,7 +678,7 @@ export const salesPreparedEnterpriseLinks = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		uniqueIndex("sales_prepared_enterprise_links_token_hash_uidx").on(t.tokenHash),
 		index("sales_prepared_enterprise_links_prepared_form_id_idx").on(t.preparedFormId),
 		index("sales_prepared_enterprise_links_expires_at_idx").on(t.expiresAt),
@@ -693,7 +693,7 @@ export const salesPreparedEnterpriseLinks = createTable(
 // PARTNER ORDERS (Order Form)
 // ============================================================================
 
-export const partnerOrders = createTable("partner_orders", t => ({
+export const partnerOrders = createTable("partner_orders", (t) => ({
 	id: t.serial("id").primaryKey(),
 	fullLegalBusinessName: t.text("full_legal_business_name").notNull(),
 	businessType: t
@@ -736,7 +736,7 @@ export const partnerOrders = createTable("partner_orders", t => ({
 
 export const onboardingPartners = createTable(
 	"onboarding_partners",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -750,7 +750,7 @@ export const onboardingPartners = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		uniqueIndex("onboarding_partners_slug_unique").on(t.slug),
 		uniqueIndex("onboarding_partners_join_token_unique").on(t.joinToken),
 		index("onboarding_partners_is_active_sort_idx").on(t.isActive, t.sortOrder),
@@ -761,7 +761,7 @@ export const onboardingPartners = createTable(
 // ENP PARTNER NETWORK APPLICATIONS
 // ============================================================================
 
-export const enpPartnerApplications = createTable("enp_partner_applications", t => ({
+export const enpPartnerApplications = createTable("enp_partner_applications", (t) => ({
 	id: t.serial("id").primaryKey(),
 	fullName: t.text("full_name").notNull(),
 	commissionName: t.text("commission_name").notNull(),
@@ -820,7 +820,7 @@ export const enpPartnerApplications = createTable("enp_partner_applications", t 
 // CHATBOT (site assistant: knowledge base, conversation logs, OCR intake)
 // ============================================================================
 
-export const chatbotKnowledgeItems = createTable("chatbot_knowledge_items", t => ({
+export const chatbotKnowledgeItems = createTable("chatbot_knowledge_items", (t) => ({
 	id: t.serial("id").primaryKey(),
 	section: t
 		.text("section")
@@ -849,7 +849,7 @@ export const chatbotKnowledgeItems = createTable("chatbot_knowledge_items", t =>
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 }))
 
-export const chatbotConversations = createTable("chatbot_conversations", t => ({
+export const chatbotConversations = createTable("chatbot_conversations", (t) => ({
 	id: t.serial("id").primaryKey(),
 	sessionId: t.text("session_id").notNull().unique(),
 	ip: t.text("ip").notNull(),
@@ -859,7 +859,7 @@ export const chatbotConversations = createTable("chatbot_conversations", t => ({
 
 export const chatbotMessages = createTable(
 	"chatbot_messages",
-	t => ({
+	(t) => ({
 		id: t.serial("id").primaryKey(),
 		conversationId: t
 			.integer("conversation_id")
@@ -871,10 +871,10 @@ export const chatbotMessages = createTable(
 		matchedVia: t.text("matched_via").$type<"quick_answer" | "llm" | "out_of_scope">(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
-	t => [index("chatbot_messages_conversation_id_idx").on(t.conversationId)]
+	(t) => [index("chatbot_messages_conversation_id_idx").on(t.conversationId)]
 )
 
-export const chatbotOcrUploads = createTable("chatbot_ocr_uploads", t => ({
+export const chatbotOcrUploads = createTable("chatbot_ocr_uploads", (t) => ({
 	id: t.serial("id").primaryKey(),
 	/**
 	 * Base64-encoded source image. Never written to disk/S3 — this is a low-volume admin tool.
@@ -900,7 +900,7 @@ export const chatbotOcrUploads = createTable("chatbot_ocr_uploads", t => ({
  * Document intake queue (DOCX / Markdown / plain text) — separate from chatbot_ocr_uploads
  * on purpose. No image, no OpenAI vision call: text is extracted directly from the file.
  */
-export const chatbotDocumentUploads = createTable("chatbot_document_uploads", t => ({
+export const chatbotDocumentUploads = createTable("chatbot_document_uploads", (t) => ({
 	id: t.serial("id").primaryKey(),
 	sourceType: t.text("source_type").notNull().$type<"docx" | "markdown" | "text">(),
 	fileName: t.text("file_name"),
@@ -923,7 +923,7 @@ export const chatbotDocumentUploads = createTable("chatbot_document_uploads", t 
 
 export const subOrgs = createTable(
 	"sub_orgs",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -972,7 +972,7 @@ export const subOrgs = createTable(
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 		deletedAt: t.timestamp("deleted_at"),
 	}),
-	t => [
+	(t) => [
 		index("sub_orgs_owner_id_idx").on(t.ownerId),
 		index("sub_orgs_kind_idx").on(t.kind),
 		index("sub_orgs_parent_id_idx").on(t.parentId),
@@ -992,7 +992,7 @@ export const subOrgs = createTable(
  */
 export const userWorkspacePresence = createTable(
 	"user_workspace_presence",
-	t => ({
+	(t) => ({
 		userId: t
 			.text("user_id")
 			.notNull()
@@ -1004,7 +1004,7 @@ export const userWorkspacePresence = createTable(
 		lastSeenAt: t.timestamp("last_seen_at").notNull(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		primaryKey({ columns: [t.userId, t.workspaceSubOrgId] }),
 		index("user_workspace_presence_last_seen_at_idx").on(t.lastSeenAt),
 		index("user_workspace_presence_workspace_sub_org_id_idx").on(t.workspaceSubOrgId),
@@ -1014,7 +1014,7 @@ export const userWorkspacePresence = createTable(
 /** Cached DocOnChain API credentials returned when a DC sub-org is created (admin tooling). */
 export const doconchainSubOrgCredentials = createTable(
 	"doconchain_sub_org_credentials",
-	t => ({
+	(t) => ({
 		subOrganizationUuid: t.text("sub_organization_uuid").primaryKey(),
 		doconchainOrganizationId: t.text("doconchain_organization_id"),
 		name: t.text("name").notNull(),
@@ -1024,7 +1024,7 @@ export const doconchainSubOrgCredentials = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [index("doconchain_sub_org_credentials_name_idx").on(t.name)]
+	(t) => [index("doconchain_sub_org_credentials_name_idx").on(t.name)]
 )
 
 /**
@@ -1034,7 +1034,7 @@ export const doconchainSubOrgCredentials = createTable(
  */
 export const doconchainApiTokens = createTable(
 	"doconchain_api_tokens",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -1046,7 +1046,7 @@ export const doconchainApiTokens = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		uniqueIndex("doconchain_api_tokens_email_client_fp_uidx").on(t.email, t.clientKeyFingerprint),
 		index("doconchain_api_tokens_expires_at_idx").on(t.expiresAt),
 	]
@@ -1058,7 +1058,7 @@ export const doconchainApiTokens = createTable(
  */
 export const doconchainSubOrgInvites = createTable(
 	"doconchain_sub_org_invites",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -1077,7 +1077,7 @@ export const doconchainSubOrgInvites = createTable(
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 		revokedAt: t.timestamp("revoked_at"),
 	}),
-	t => [
+	(t) => [
 		index("doconchain_sub_org_invites_token_idx").on(t.token),
 		index("doconchain_sub_org_invites_uuid_idx").on(t.subOrganizationUuid),
 		index("doconchain_sub_org_invites_qlegal_sub_org_idx").on(t.qlegalSubOrgId),
@@ -1087,7 +1087,7 @@ export const doconchainSubOrgInvites = createTable(
 /** Pending Quanby sub-org assignment after a public DocOnChain invite form submit. */
 export const doconchainSubOrgInviteClaims = createTable(
 	"doconchain_sub_org_invite_claims",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -1105,7 +1105,7 @@ export const doconchainSubOrgInviteClaims = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("doconchain_sub_org_invite_claims_invite_idx").on(t.inviteId),
 		index("doconchain_sub_org_invite_claims_email_idx").on(t.email),
 		index("doconchain_sub_org_invite_claims_user_idx").on(t.userId),
@@ -1116,7 +1116,7 @@ export const doconchainSubOrgInviteClaims = createTable(
 /** Invite / placeholder for a firm admin email until they sign up (or accept the join link). */
 export const subOrgAdminInvites = createTable(
 	"sub_org_admin_invites",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -1136,7 +1136,7 @@ export const subOrgAdminInvites = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		uniqueIndex("sub_org_admin_invites_user_id_unique")
 			.on(t.userId)
 			.where(sql`${t.userId} is not null`),
@@ -1152,7 +1152,7 @@ export const subOrgAdminInvites = createTable(
 /** Reusable in-house ENP join link for an enterprise. Public path: `/join/enterprise/{token}`. */
 export const enterpriseEnpInvites = createTable(
 	"enterprise_enp_invites",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -1169,7 +1169,7 @@ export const enterpriseEnpInvites = createTable(
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 		revokedAt: t.timestamp("revoked_at"),
 	}),
-	t => [
+	(t) => [
 		index("enterprise_enp_invites_sub_org_id_idx").on(t.subOrgId),
 		uniqueIndex("enterprise_enp_invites_active_sub_org_uidx")
 			.on(t.subOrgId)
@@ -1179,7 +1179,7 @@ export const enterpriseEnpInvites = createTable(
 
 export const secretarySubOrgMemberships = createTable(
 	"secretary_sub_org_memberships",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -1204,7 +1204,7 @@ export const secretarySubOrgMemberships = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		uniqueIndex("secretary_sub_org_memberships_secretary_sub_org_unique").on(
 			t.secretaryUserId,
 			t.subOrgId
@@ -1220,7 +1220,7 @@ export const secretarySubOrgMemberships = createTable(
  */
 export const secretaryInvites = createTable(
 	"secretary_invites",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -1244,7 +1244,7 @@ export const secretaryInvites = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("secretary_invites_sub_org_id_idx").on(t.subOrgId),
 		index("secretary_invites_email_idx").on(t.email),
 		uniqueIndex("secretary_invites_pending_email_uidx")
@@ -1255,7 +1255,7 @@ export const secretaryInvites = createTable(
 
 export const firmClientInvites = createTable(
 	"firm_client_invites",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -1275,7 +1275,7 @@ export const firmClientInvites = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("firm_client_invites_sub_org_id_idx").on(t.subOrgId),
 		index("firm_client_invites_email_idx").on(t.email),
 		index("firm_client_invites_invited_by_enp_user_id_idx").on(t.invitedByEnpUserId),
@@ -1285,7 +1285,7 @@ export const firmClientInvites = createTable(
 
 export const enterpriseIntakeWorkflows = createTable(
 	"enterprise_intake_workflows",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -1326,12 +1326,12 @@ export const enterpriseIntakeWorkflows = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [uniqueIndex("enterprise_intake_workflows_sub_org_id_unique").on(t.subOrgId)]
+	(t) => [uniqueIndex("enterprise_intake_workflows_sub_org_id_unique").on(t.subOrgId)]
 )
 
 export const enterpriseIntakeTokens = createTable(
 	"enterprise_intake_tokens",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -1359,7 +1359,7 @@ export const enterpriseIntakeTokens = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		uniqueIndex("enterprise_intake_tokens_token_unique").on(t.token),
 		index("enterprise_intake_tokens_sub_org_id_idx").on(t.subOrgId),
 		index("enterprise_intake_tokens_workflow_id_idx").on(t.workflowId),
@@ -1368,7 +1368,7 @@ export const enterpriseIntakeTokens = createTable(
 
 export const enterpriseIntakeSubmissions = createTable(
 	"enterprise_intake_submissions",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -1406,7 +1406,7 @@ export const enterpriseIntakeSubmissions = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("enterprise_intake_submissions_sub_org_id_idx").on(t.subOrgId),
 		index("enterprise_intake_submissions_client_user_id_idx").on(t.clientUserId),
 		uniqueIndex("enterprise_intake_submissions_client_token_unique").on(t.clientUserId, t.tokenId),
@@ -1415,7 +1415,7 @@ export const enterpriseIntakeSubmissions = createTable(
 
 export const fileObjects = createTable(
 	"file_objects",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -1474,7 +1474,7 @@ export const fileObjects = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		deletedAt: t.timestamp("deleted_at"),
 	}),
-	t => [
+	(t) => [
 		index("file_objects_sub_org_id_idx").on(t.subOrgId),
 		index("file_objects_owner_user_id_idx").on(t.ownerUserId),
 	]
@@ -1486,7 +1486,7 @@ export const fileObjects = createTable(
  */
 export const fileScanJobs = createTable(
 	"file_scan_jobs",
-	t => ({
+	(t) => ({
 		id: t.serial("id").primaryKey(),
 		fileObjectId: t
 			.text("file_object_id")
@@ -1506,13 +1506,13 @@ export const fileScanJobs = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [index("file_scan_jobs_claim_idx").on(t.status, t.availableAt)]
+	(t) => [index("file_scan_jobs_claim_idx").on(t.status, t.availableAt)]
 )
 
 /** Per-user Google Calendar authorization and selected destination calendar. */
 export const googleCalendarConnections = createTable(
 	"google_calendar_connections",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -1543,13 +1543,13 @@ export const googleCalendarConnections = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [index("google_calendar_connections_status_idx").on(t.status)]
+	(t) => [index("google_calendar_connections_status_idx").on(t.status)]
 )
 
 /** One-time, hashed OAuth state records. The raw state is never persisted. */
 export const googleCalendarOAuthStates = createTable(
 	"google_calendar_oauth_states",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -1564,13 +1564,13 @@ export const googleCalendarOAuthStates = createTable(
 		consumedAt: t.timestamp("consumed_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
-	t => [index("google_calendar_oauth_states_expiry_idx").on(t.expiresAt)]
+	(t) => [index("google_calendar_oauth_states_expiry_idx").on(t.expiresAt)]
 )
 
 /** Idempotent link between a QLegal appointment and its Google event. */
 export const googleCalendarEventLinks = createTable(
 	"google_calendar_event_links",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -1593,7 +1593,7 @@ export const googleCalendarEventLinks = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("google_calendar_event_links_connection_idx").on(t.connectionId),
 		index("google_calendar_event_links_event_idx").on(t.calendarId, t.eventId),
 	]
@@ -1602,7 +1602,7 @@ export const googleCalendarEventLinks = createTable(
 /** Durable at-least-once outbound Calendar queue. */
 export const googleCalendarJobs = createTable(
 	"google_calendar_jobs",
-	t => ({
+	(t) => ({
 		id: t.serial("id").primaryKey(),
 		appointmentId: t
 			.text("appointment_id")
@@ -1623,12 +1623,12 @@ export const googleCalendarJobs = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [index("google_calendar_jobs_claim_idx").on(t.status, t.availableAt)]
+	(t) => [index("google_calendar_jobs_claim_idx").on(t.status, t.availableAt)]
 )
 
 export const hypervergeTransactions = createTable(
 	"hyperverge_transactions",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -1660,12 +1660,12 @@ export const hypervergeTransactions = createTable(
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 		deletedAt: t.timestamp("deleted_at"),
 	}),
-	t => [index("hyperverge_transactions_user_id_idx").on(t.userId)]
+	(t) => [index("hyperverge_transactions_user_id_idx").on(t.userId)]
 )
 
 export const clientProfiles = createTable(
 	"client_profiles",
-	t => ({
+	(t) => ({
 		userId: t
 			.text("user_id")
 			.primaryKey()
@@ -1728,7 +1728,7 @@ export const clientProfiles = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("client_profiles_firm_sub_org_id_idx").on(t.firmSubOrgId),
 		index("client_profiles_invited_by_enp_user_id_idx").on(t.invitedByEnpUserId),
 	]
@@ -1736,7 +1736,7 @@ export const clientProfiles = createTable(
 
 export const enpProfiles = createTable(
 	"enp_profiles",
-	t => ({
+	(t) => ({
 		userId: t
 			.text("user_id")
 			.primaryKey()
@@ -2028,7 +2028,7 @@ export const enpProfiles = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("enp_profiles_firm_sub_org_id_idx").on(t.firmSubOrgId),
 		uniqueIndex("enp_profiles_billeroo_company_code_uidx")
 			.on(t.billerooCompanyCode)
@@ -2042,7 +2042,7 @@ export const enpProfiles = createTable(
  */
 export const integrationApiKeys = createTable(
 	"integration_api_keys",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -2082,7 +2082,7 @@ export const integrationApiKeys = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("integration_api_keys_key_prefix_idx").on(t.keyPrefix),
 		index("integration_api_keys_revoked_at_idx").on(t.revokedAt),
 	]
@@ -2091,7 +2091,7 @@ export const integrationApiKeys = createTable(
 /** A QLegal user who authorized a partner (integration API key) to act on their behalf. */
 export const integrationUserLinks = createTable(
 	"integration_user_links",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -2113,6 +2113,7 @@ export const integrationUserLinks = createTable(
 			.$type<"connect" | "registration" | "link_code">()
 			.notNull()
 			.default("connect"),
+		documentUploadAllowed: t.boolean("document_upload_allowed").notNull().default(false),
 		accessMode: t
 			.text("access_mode")
 			.$type<"notarization" | "connection_only">()
@@ -2132,7 +2133,7 @@ export const integrationUserLinks = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		uniqueIndex("integration_user_links_legacy_key_user_uidx")
 			.on(t.apiKeyId, t.userId)
 			.where(sql`${t.source} <> 'link_code'`),
@@ -2149,7 +2150,7 @@ export const integrationUserLinks = createTable(
 /** Existing-account consent requests. Null target IDs are deliberately indistinguishable to partners. */
 export const integrationLinkRequests = createTable(
 	"integration_link_requests",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -2186,7 +2187,7 @@ export const integrationLinkRequests = createTable(
 		expiresAt: t.timestamp("expires_at").notNull(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		uniqueIndex("integration_link_requests_idempotency_uidx").on(t.apiKeyId, t.idempotencyKey),
 		index("integration_link_requests_target_idx").on(t.targetUserId),
 		index("integration_link_requests_expiry_idx").on(t.expiresAt),
@@ -2194,7 +2195,7 @@ export const integrationLinkRequests = createTable(
 )
 
 /** Sanitized append-only lifecycle evidence; no codes, credentials, or raw request bodies. */
-export const integrationLinkEvents = createTable("integration_link_events", t => ({
+export const integrationLinkEvents = createTable("integration_link_events", (t) => ({
 	id: t
 		.text("id")
 		.primaryKey()
@@ -2210,7 +2211,7 @@ export const integrationLinkEvents = createTable("integration_link_events", t =>
 /** Single-use authorization codes issued by `/connect` and exchanged for a user token. */
 export const integrationAuthorizationCodes = createTable(
 	"integration_authorization_codes",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -2229,12 +2230,12 @@ export const integrationAuthorizationCodes = createTable(
 		usedAt: t.timestamp("used_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
-	t => [index("integration_authorization_codes_expires_idx").on(t.expiresAt)]
+	(t) => [index("integration_authorization_codes_expires_idx").on(t.expiresAt)]
 )
 
 export const integrationWebhookDeliveries = createTable(
 	"integration_webhook_deliveries",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -2261,7 +2262,7 @@ export const integrationWebhookDeliveries = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("integration_webhook_deliveries_due_idx").on(t.status, t.nextAttemptAt),
 		index("integration_webhook_deliveries_key_created_idx").on(t.apiKeyId, t.createdAt),
 	]
@@ -2272,9 +2273,32 @@ export const integrationWebhookDeliveries = createTable(
  * the file is copied into their account as a review request, and the notarized PDF is
  * returned to the partner.
  */
+
+export const partnerDocumentStatusEvents = createTable(
+	"partner_document_status_events",
+	(t) => ({
+		id: t.text("id").primaryKey(),
+		handoffId: t
+			.text("handoff_id")
+			.notNull()
+			.references(() => partnerDocumentHandoffs.id, { onDelete: "cascade" }),
+		sequence: t.integer("sequence").notNull(),
+		payload: t.jsonb("payload").$type<Record<string, unknown>>().notNull(),
+		status: t.text("status").notNull().default("pending"),
+		attempts: t.integer("attempts").notNull().default(0),
+		nextAttemptAt: t.timestamp("next_attempt_at").notNull().defaultNow(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		deliveredAt: t.timestamp("delivered_at"),
+	}),
+	(t) => [
+		uniqueIndex("partner_document_status_sequence_uidx").on(t.handoffId, t.sequence),
+		index("partner_document_status_due_idx").on(t.status, t.nextAttemptAt),
+	]
+)
+
 export const partnerDocumentHandoffs = createTable(
 	"partner_document_handoffs",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -2284,6 +2308,9 @@ export const partnerDocumentHandoffs = createTable(
 			.notNull()
 			.references(() => integrationApiKeys.id, { onDelete: "cascade" }),
 		/** Partner's own document id, echoed back on return. */
+		rmsDetails: t.jsonb("rms_details").$type<Record<string, string> | null>(),
+		rmsStatus: t.text("rms_status"),
+		rmsSequence: t.integer("rms_sequence").notNull().default(0),
 		externalDocumentId: t.text("external_document_id").notNull(),
 		title: t.text("title").notNull(),
 		note: t.text("note"),
@@ -2323,7 +2350,14 @@ export const partnerDocumentHandoffs = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
+		uniqueIndex("partner_rms_submission_uidx")
+			.on(
+				t.apiKeyId,
+				sql`(${t.rmsDetails}->>'externalOrganizationId')`,
+				sql`(${t.rmsDetails}->>'dmsSubmissionId')`
+			)
+			.where(sql`${t.rmsDetails} IS NOT NULL`),
 		index("partner_document_handoffs_key_external_idx").on(t.apiKeyId, t.externalDocumentId),
 		index("partner_document_handoffs_file_object_idx").on(t.fileObjectId),
 		index("partner_document_handoffs_return_due_idx").on(t.returnStatus, t.nextReturnAt),
@@ -2334,7 +2368,7 @@ export const partnerDocumentHandoffs = createTable(
  * DMS account created for a QLegal user at email sign-up (`POST /integrations/users` on the DMS).
  * One row per user; never retried from storage because the plaintext password is not kept.
  */
-export const dmsUserProvisioning = createTable("dms_user_provisioning", t => ({
+export const dmsUserProvisioning = createTable("dms_user_provisioning", (t) => ({
 	userId: t
 		.text("user_id")
 		.primaryKey()
@@ -2351,7 +2385,7 @@ export const dmsUserProvisioning = createTable("dms_user_provisioning", t => ({
  * Idempotency log for Notario Billing → NotarioPH invoice webhooks.
  * `event_id` is the billing system's delivery id; duplicates return 2xx without reprocessing.
  */
-export const notarioBillingWebhookEvents = createTable("notario_billing_webhook_events", t => ({
+export const notarioBillingWebhookEvents = createTable("notario_billing_webhook_events", (t) => ({
 	eventId: t.text("event_id").primaryKey(),
 	eventType: t.text("event_type").notNull(),
 	invoiceNumber: t.text("invoice_number"),
@@ -2366,7 +2400,7 @@ export type NotarioBillingInvoiceStatus = "issued" | "paid" | "void" | "overdue"
  */
 export const notarioBillingInvoices = createTable(
 	"notario_billing_invoices",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -2411,7 +2445,7 @@ export const notarioBillingInvoices = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("notario_billing_invoices_enp_user_id_idx").on(t.enpUserId),
 		index("notario_billing_invoices_status_idx").on(t.status, t.dueAt),
 	]
@@ -2419,7 +2453,7 @@ export const notarioBillingInvoices = createTable(
 
 export const auditEvents = createTable(
 	"audit_events",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -2432,7 +2466,7 @@ export const auditEvents = createTable(
 		payload: t.jsonb("payload"),
 		occurredAt: t.timestamp("occurred_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("audit_events_actor_user_id_idx").on(t.actorUserId),
 		index("audit_events_sub_org_id_idx").on(t.subOrgId),
 		index("audit_events_event_type_idx").on(t.eventType),
@@ -2450,7 +2484,7 @@ export const auditEvents = createTable(
 
 export const contractCopilotRuns = createTable(
 	"contract_copilot_runs",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -2471,7 +2505,7 @@ export const contractCopilotRuns = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("contract_copilot_runs_user_id_idx").on(t.userId),
 		index("contract_copilot_runs_sub_org_id_idx").on(t.subOrgId),
 	]
@@ -2485,7 +2519,7 @@ export const contractCopilotRuns = createTable(
 /** Append-only, hash-chained. rowHash = sha256(prevHash || canonicalJson(core)). */
 export const complianceAccessLog = createTable(
 	"compliance_access_log",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -2507,7 +2541,7 @@ export const complianceAccessLog = createTable(
 		rowHash: t.text("row_hash").notNull().unique(),
 		occurredAt: t.timestamp("occurred_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("compliance_access_log_actor_idx").on(t.actorUserId),
 		index("compliance_access_log_action_idx").on(t.action),
 		index("compliance_access_log_occurred_at_idx").on(t.occurredAt),
@@ -2517,7 +2551,7 @@ export const complianceAccessLog = createTable(
 /** One row per export job (S-02). The export action is also appended to the access log. */
 export const complianceExports = createTable(
 	"compliance_exports",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -2543,7 +2577,7 @@ export const complianceExports = createTable(
 		manifest: t.jsonb("manifest"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("compliance_exports_actor_idx").on(t.actorUserId),
 		index("compliance_exports_dataset_idx").on(t.dataset),
 	]
@@ -2551,7 +2585,7 @@ export const complianceExports = createTable(
 
 export const maintenanceWindows = createTable(
 	"maintenance_windows",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -2568,7 +2602,7 @@ export const maintenanceWindows = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("maintenance_windows_starts_at_idx").on(t.startsAt),
 		index("maintenance_windows_cancelled_at_idx").on(t.cancelledAt),
 	]
@@ -2588,7 +2622,7 @@ export const maintenanceWindows = createTable(
  */
 export const uploadSessions = createTable(
 	"upload_sessions",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -2609,7 +2643,7 @@ export const uploadSessions = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("upload_sessions_user_idx").on(t.userId),
 		// Abandoned fragments are found by age. A part-sent document nobody finished is
 		// still the user's data sitting on a disk.
@@ -2633,7 +2667,7 @@ export const uploadSessions = createTable(
  */
 export const consentRecords = createTable(
 	"consent_records",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -2656,7 +2690,7 @@ export const consentRecords = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		uniqueIndex("consent_records_user_purpose_idx").on(t.userId, t.purpose),
 		index("consent_records_user_idx").on(t.userId),
 	]
@@ -2675,7 +2709,7 @@ export const consentRecords = createTable(
  */
 export const dataSubjectRequests = createTable(
 	"data_subject_requests",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -2696,7 +2730,7 @@ export const dataSubjectRequests = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		uniqueIndex("data_subject_requests_reference_idx").on(t.reference),
 		uniqueIndex("data_subject_requests_idempotency_idx").on(t.userId, t.idempotencyKey),
 		index("data_subject_requests_user_idx").on(t.userId),
@@ -2718,7 +2752,7 @@ export const dataSubjectRequests = createTable(
  */
 export const pushDeviceTokens = createTable(
 	"push_device_tokens",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -2737,7 +2771,7 @@ export const pushDeviceTokens = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		uniqueIndex("push_device_tokens_user_device_idx").on(t.userId, t.deviceId),
 		index("push_device_tokens_user_idx").on(t.userId),
 		index("push_device_tokens_retired_idx").on(t.retiredAt),
@@ -2750,7 +2784,7 @@ export const pushDeviceTokens = createTable(
  * and the backend `MaintenanceGuard` returns 503 for non-admin routes.
  * Distinct from `maintenanceWindows` (scheduled banner notices).
  */
-export const maintenanceMode = createTable("maintenance_mode", t => ({
+export const maintenanceMode = createTable("maintenance_mode", (t) => ({
 	id: t.text("id").primaryKey().default("singleton"),
 	enabled: t.boolean("enabled").notNull().default(false),
 	message: t.text("message"),
@@ -2776,7 +2810,7 @@ export const maintenanceMode = createTable("maintenance_mode", t => ({
  * Super-admin day when the current month's ENB may be uploaded to the Supreme Court
  * before that month ends. Single row, id = "singleton". Null keeps the month-end rule.
  */
-export const scpEnbSubmitSchedule = createTable("scp_enb_submit_schedule", t => ({
+export const scpEnbSubmitSchedule = createTable("scp_enb_submit_schedule", (t) => ({
 	id: t.text("id").primaryKey().default("singleton"),
 	/** Manila calendar day `YYYY-MM-DD`. That month's book can be submitted on or after this day. */
 	enabledOn: t.text("enabled_on"),
@@ -2792,7 +2826,7 @@ export const scpEnbSubmitSchedule = createTable("scp_enb_submit_schedule", t => 
  */
 export const enpMonthlyNotarialBookSubmissions = createTable(
 	"enp_monthly_notarial_book_submissions",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -2818,7 +2852,7 @@ export const enpMonthlyNotarialBookSubmissions = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		uniqueIndex("enp_monthly_notarial_book_submissions_enp_book_uidx").on(
 			t.enpUserId,
 			t.bookYearKey
@@ -2832,7 +2866,7 @@ export const enpMonthlyNotarialBookSubmissions = createTable(
  * Runtime platform module kill-switches (super_admin).
  * Distinct from compile-time `*_TEMPORARILY_DISABLED` constants.
  */
-export const platformModuleFlags = createTable("platform_module_flags", t => ({
+export const platformModuleFlags = createTable("platform_module_flags", (t) => ({
 	id: t.text("id").primaryKey().default("singleton"),
 	/** When false, commission apply/queue/hearing mutators are off and accreditation ENP blocks are lifted. */
 	commissionApplicationsEnabled: t
@@ -2902,7 +2936,7 @@ export const platformModuleFlags = createTable("platform_module_flags", t => ({
  */
 export const esnappedAccounts = createTable(
 	"esnapped_accounts",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -2921,7 +2955,7 @@ export const esnappedAccounts = createTable(
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 		deletedAt: t.timestamp("deleted_at"),
 	}),
-	t => [
+	(t) => [
 		uniqueIndex("esnapped_accounts_enp_user_active_uidx")
 			.on(t.enpUserId)
 			.where(sql`${t.deletedAt} is null`),
@@ -2930,7 +2964,7 @@ export const esnappedAccounts = createTable(
 
 export const paymentIntents = createTable(
 	"payment_intents",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -3014,7 +3048,7 @@ export const paymentIntents = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("payment_intents_user_id_idx").on(t.userId),
 		index("payment_intents_status_idx").on(t.status),
 		index("payment_intents_purpose_idx").on(t.purpose),
@@ -3036,7 +3070,7 @@ export const paymentIntents = createTable(
 
 export const paymentRefundRequests = createTable(
 	"payment_refund_requests",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -3078,7 +3112,7 @@ export const paymentRefundRequests = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("payment_refund_requests_intent_idx").on(t.paymentIntentId),
 		index("payment_refund_requests_status_idx").on(t.status),
 		index("payment_refund_requests_appointment_idx").on(t.appointmentId),
@@ -3087,7 +3121,7 @@ export const paymentRefundRequests = createTable(
 
 export const paymentRefundAttempts = createTable(
 	"payment_refund_attempts",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -3110,7 +3144,7 @@ export const paymentRefundAttempts = createTable(
 		trigger: t.text("trigger").notNull().$type<"admin_direct" | "admin_approved_request">(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("payment_refund_attempts_intent_idx").on(t.paymentIntentId),
 		index("payment_refund_attempts_status_idx").on(t.status),
 		index("payment_refund_attempts_request_idx").on(t.refundRequestId),
@@ -3120,7 +3154,7 @@ export const paymentRefundAttempts = createTable(
 /** Per-client QLegal Wallet balance scoped to Personal or Firm workspace. */
 export const clientWallets = createTable(
 	"client_wallets",
-	t => ({
+	(t) => ({
 		userId: t
 			.text("user_id")
 			.notNull()
@@ -3134,7 +3168,7 @@ export const clientWallets = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		primaryKey({ columns: [t.userId, t.workspaceSubOrgId] }),
 		index("client_wallets_workspace_sub_org_id_idx").on(t.workspaceSubOrgId),
 	]
@@ -3156,7 +3190,7 @@ export type ClientWalletLedgerEntryType =
 /** Append-only ledger for QLegal Wallet movements. */
 export const clientWalletLedger = createTable(
 	"client_wallet_ledger",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -3191,7 +3225,7 @@ export const clientWalletLedger = createTable(
 		metadata: t.jsonb("metadata").$type<Record<string, unknown> | null>(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("client_wallet_ledger_user_id_idx").on(t.userId),
 		index("client_wallet_ledger_workspace_sub_org_id_idx").on(t.workspaceSubOrgId),
 		index("client_wallet_ledger_entry_type_idx").on(t.entryType),
@@ -3201,7 +3235,7 @@ export const clientWalletLedger = createTable(
 )
 
 /** Per-ENP earnings balance (e.g. client no-show fees retained from held payments). */
-export const enpWallets = createTable("enp_wallets", t => ({
+export const enpWallets = createTable("enp_wallets", (t) => ({
 	userId: t
 		.text("user_id")
 		.primaryKey()
@@ -3221,7 +3255,7 @@ export type EnpWalletLedgerEntryType =
 /** Append-only ledger for ENP earnings movements. */
 export const enpWalletLedger = createTable(
 	"enp_wallet_ledger",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -3243,7 +3277,7 @@ export const enpWalletLedger = createTable(
 		metadata: t.jsonb("metadata").$type<Record<string, unknown> | null>(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("enp_wallet_ledger_user_id_idx").on(t.userId),
 		index("enp_wallet_ledger_entry_type_idx").on(t.entryType),
 		index("enp_wallet_ledger_payment_intent_idx").on(t.paymentIntentId),
@@ -3260,7 +3294,7 @@ export type ClientCancellationFeeDebtStatus = "pending" | "collected" | "waived"
  */
 export const clientCancellationFeeDebts = createTable(
 	"client_cancellation_fee_debts",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -3286,7 +3320,7 @@ export const clientCancellationFeeDebts = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("client_cancellation_fee_debts_client_status_idx").on(t.clientUserId, t.status),
 		uniqueIndex("client_cancellation_fee_debts_source_uidx").on(t.sourceAppointmentId),
 	]
@@ -3295,7 +3329,7 @@ export const clientCancellationFeeDebts = createTable(
 /** Per-user-per-workspace token balance (client or ENP; ₱50 = 1 token). */
 export const clientTokenWallets = createTable(
 	"client_token_wallets",
-	t => ({
+	(t) => ({
 		userId: t
 			.text("user_id")
 			.notNull()
@@ -3333,7 +3367,7 @@ export const clientTokenWallets = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		primaryKey({ columns: [t.userId, t.workspaceSubOrgId] }),
 		index("client_token_wallets_workspace_sub_org_id_idx").on(t.workspaceSubOrgId),
 	]
@@ -3381,7 +3415,7 @@ export type PostpaidBillingScope = "personal" | "firm"
 /** Monthly bill for postpaid Qredit usage (personal ENP wallet or firm-rolled firm-workspace usage). */
 export const postpaidStatements = createTable(
 	"postpaid_statements",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -3435,7 +3469,7 @@ export const postpaidStatements = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		uniqueIndex("postpaid_statements_wallet_period_uidx").on(
 			t.userId,
 			t.workspaceSubOrgId,
@@ -3456,7 +3490,7 @@ export type PostpaidReloadRequestStatus = "pending" | "approved" | "rejected" | 
 /** ENP request to raise their postpaid credit limit; approval adds the Qredits to the wallet's limit. */
 export const postpaidReloadRequests = createTable(
 	"postpaid_reload_requests",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -3483,7 +3517,7 @@ export const postpaidReloadRequests = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("postpaid_reload_requests_status_idx").on(t.status, t.createdAt),
 		uniqueIndex("postpaid_reload_requests_open_uidx")
 			.on(t.userId, t.workspaceSubOrgId)
@@ -3494,7 +3528,7 @@ export const postpaidReloadRequests = createTable(
 /** Super-admin issued single-use codes that grant Qredits to an ENP's personal wallet. */
 export const qreditVouchers = createTable(
 	"qredit_vouchers",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -3515,7 +3549,7 @@ export const qreditVouchers = createTable(
 		revokedAt: t.timestamp("revoked_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		uniqueIndex("qredit_vouchers_code_uidx").on(t.code),
 		index("qredit_vouchers_batch_id_idx").on(t.batchId),
 		index("qredit_vouchers_created_at_idx").on(t.createdAt),
@@ -3525,7 +3559,7 @@ export const qreditVouchers = createTable(
 /** Append-only ledger for user token movements (client or ENP). */
 export const clientTokenLedger = createTable(
 	"client_token_ledger",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -3566,7 +3600,7 @@ export const clientTokenLedger = createTable(
 		metadata: t.jsonb("metadata").$type<Record<string, unknown> | null>(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("client_token_ledger_user_id_idx").on(t.userId),
 		index("client_token_ledger_postpaid_idx").on(
 			t.userId,
@@ -3603,7 +3637,7 @@ export type PostpaidWaiveRequestStatus = "pending" | "approved" | "rejected" | "
  */
 export const postpaidWaiveRequests = createTable(
 	"postpaid_waive_requests",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -3632,7 +3666,7 @@ export const postpaidWaiveRequests = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("postpaid_waive_requests_status_idx").on(t.status, t.createdAt),
 		index("postpaid_waive_requests_ledger_idx").on(t.ledgerEntryId),
 		uniqueIndex("postpaid_waive_requests_ledger_active_uidx")
@@ -3642,7 +3676,7 @@ export const postpaidWaiveRequests = createTable(
 )
 
 /** Shared token inventory for a firm sub-org (stocked by the sub-org admin, granted to member ENPs). */
-export const subOrgTokenWallets = createTable("sub_org_token_wallets", t => ({
+export const subOrgTokenWallets = createTable("sub_org_token_wallets", (t) => ({
 	subOrgId: t
 		.text("sub_org_id")
 		.primaryKey()
@@ -3670,7 +3704,7 @@ export type SubOrgTokenAllocationRequestStatus =
 /** Sub-org admin request for tokens from the NotarioPH pool; superadmin approves and transfers. */
 export const subOrgTokenAllocationRequests = createTable(
 	"sub_org_token_allocation_requests",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -3701,7 +3735,7 @@ export const subOrgTokenAllocationRequests = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("sub_org_token_allocation_requests_sub_org_id_idx").on(t.subOrgId),
 		index("sub_org_token_allocation_requests_status_idx").on(t.status),
 		uniqueIndex("sub_org_token_allocation_requests_open_uidx")
@@ -3716,7 +3750,7 @@ export type EnpTokenGrantRequestStatus = "pending" | "approved" | "rejected" | "
 /** Firm ENP request for tokens from their sub-org admin (filled from the org inventory). */
 export const enpTokenGrantRequests = createTable(
 	"enp_token_grant_requests",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -3739,7 +3773,7 @@ export const enpTokenGrantRequests = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("enp_token_grant_requests_sub_org_id_idx").on(t.subOrgId),
 		index("enp_token_grant_requests_enp_user_id_idx").on(t.enpUserId),
 		index("enp_token_grant_requests_status_idx").on(t.status),
@@ -3754,7 +3788,7 @@ export type SubOrgTokenLedgerEntryType = "allocation_purchase" | "enp_grant" | "
 /** Append-only ledger for sub-org token inventory movements. */
 export const subOrgTokenLedger = createTable(
 	"sub_org_token_ledger",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -3780,7 +3814,7 @@ export const subOrgTokenLedger = createTable(
 		metadata: t.jsonb("metadata").$type<Record<string, unknown> | null>(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("sub_org_token_ledger_sub_org_id_idx").on(t.subOrgId),
 		index("sub_org_token_ledger_entry_type_idx").on(t.entryType),
 		uniqueIndex("sub_org_token_ledger_payment_intent_uidx").on(t.paymentIntentId),
@@ -3790,7 +3824,7 @@ export const subOrgTokenLedger = createTable(
 /** Singleton warehouse inventory (source of tokens supplied to NotarioPH). */
 export const WAREHOUSE_TOKEN_WALLET_ID = "default"
 
-export const warehouseTokenWallets = createTable("warehouse_token_wallets", t => ({
+export const warehouseTokenWallets = createTable("warehouse_token_wallets", (t) => ({
 	id: t.text("id").primaryKey().default(WAREHOUSE_TOKEN_WALLET_ID),
 	availableTokens: t.integer("available_tokens").notNull().default(0),
 	createdAt: t.timestamp("created_at").notNull().defaultNow(),
@@ -3800,7 +3834,7 @@ export const warehouseTokenWallets = createTable("warehouse_token_wallets", t =>
 /** Singleton NotarioPH (superadmin) token inventory, stocked by the warehouse. */
 export const PLATFORM_TOKEN_WALLET_ID = "notarioph"
 
-export const platformTokenWallets = createTable("platform_token_wallets", t => ({
+export const platformTokenWallets = createTable("platform_token_wallets", (t) => ({
 	id: t.text("id").primaryKey().default(PLATFORM_TOKEN_WALLET_ID),
 	availableTokens: t.integer("available_tokens").notNull().default(0),
 	createdAt: t.timestamp("created_at").notNull().defaultNow(),
@@ -3812,7 +3846,7 @@ export type PlatformTokenSupplyRequestStatus = "pending" | "approved" | "rejecte
 /** Superadmin request for tokens from the warehouse. */
 export const platformTokenSupplyRequests = createTable(
 	"platform_token_supply_requests",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -3831,7 +3865,7 @@ export const platformTokenSupplyRequests = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("platform_token_supply_requests_status_idx").on(t.status),
 		index("platform_token_supply_requests_requested_by_idx").on(t.requestedByUserId),
 	]
@@ -3841,7 +3875,7 @@ export type WarehouseTokenLedgerEntryType = "mint" | "supply" | "supply_reversal
 
 export const warehouseTokenLedger = createTable(
 	"warehouse_token_ledger",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -3856,7 +3890,7 @@ export const warehouseTokenLedger = createTable(
 		metadata: t.jsonb("metadata").$type<Record<string, unknown> | null>(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("warehouse_token_ledger_entry_type_idx").on(t.entryType),
 		index("warehouse_token_ledger_created_at_idx").on(t.createdAt),
 		uniqueIndex("warehouse_token_ledger_supply_request_uidx")
@@ -3869,7 +3903,7 @@ export type PlatformTokenLedgerEntryType = "warehouse_supply" | "sub_org_allocat
 
 export const platformTokenLedger = createTable(
 	"platform_token_ledger",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -3887,7 +3921,7 @@ export const platformTokenLedger = createTable(
 		metadata: t.jsonb("metadata").$type<Record<string, unknown> | null>(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("platform_token_ledger_entry_type_idx").on(t.entryType),
 		index("platform_token_ledger_created_at_idx").on(t.createdAt),
 		uniqueIndex("platform_token_ledger_supply_request_uidx")
@@ -3901,7 +3935,7 @@ export const platformTokenLedger = createTable(
 
 export const examVersions = createTable(
 	"exam_versions",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -3914,12 +3948,12 @@ export const examVersions = createTable(
 		isActive: t.boolean("is_active").notNull().default(true),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
-	t => [index("exam_versions_is_active_idx").on(t.isActive)]
+	(t) => [index("exam_versions_is_active_idx").on(t.isActive)]
 )
 
 export const examQuestions = createTable(
 	"exam_questions",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -3933,7 +3967,7 @@ export const examQuestions = createTable(
 		displayOrder: t.integer("display_order").notNull(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("exam_questions_version_idx").on(t.examVersionId),
 		uniqueIndex("exam_questions_version_stable_uidx").on(t.examVersionId, t.legacyStableId),
 	]
@@ -3941,7 +3975,7 @@ export const examQuestions = createTable(
 
 export const examQuestionRevisions = createTable(
 	"exam_question_revisions",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -3955,12 +3989,12 @@ export const examQuestionRevisions = createTable(
 		correctChoiceIndex: t.integer("correct_choice_index").notNull(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
-	t => [index("exam_question_revisions_question_idx").on(t.questionId)]
+	(t) => [index("exam_question_revisions_question_idx").on(t.questionId)]
 )
 
 export const examAttempts = createTable(
 	"exam_attempts",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -3992,7 +4026,7 @@ export const examAttempts = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("exam_attempts_user_id_idx").on(t.userId),
 		index("exam_attempts_version_idx").on(t.examVersionId),
 		index("exam_attempts_status_idx").on(t.status),
@@ -4005,7 +4039,7 @@ export const examAttempts = createTable(
 
 export const appointments = createTable(
 	"appointments",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -4177,7 +4211,7 @@ export const appointments = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("appointments_client_user_id_idx").on(t.clientUserId),
 		index("appointments_enp_user_id_idx").on(t.enpUserId),
 		index("appointments_workspace_sub_org_id_idx").on(t.workspaceSubOrgId),
@@ -4199,7 +4233,7 @@ export type AppointmentReassignmentProposalStatus =
 
 export const appointmentReassignmentProposals = createTable(
 	"appointment_reassignment_proposals",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -4238,7 +4272,7 @@ export const appointmentReassignmentProposals = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("appointment_reassignment_proposals_appointment_idx").on(t.appointmentId),
 		index("appointment_reassignment_proposals_original_enp_idx").on(t.originalEnpUserId),
 		index("appointment_reassignment_proposals_proposed_enp_idx").on(t.proposedEnpUserId),
@@ -4253,7 +4287,7 @@ export const appointmentReassignmentProposals = createTable(
 /** Per-appointment HyperVerge hosted liveness face auth (`workflow_liveness_faceauth`). */
 export const livenessValidations = createTable(
 	"liveness_validations",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -4275,7 +4309,7 @@ export const livenessValidations = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("liveness_validations_user_id_idx").on(t.userId),
 		index("liveness_validations_appointment_id_idx").on(t.appointmentId),
 		index("liveness_validations_user_appointment_idx").on(t.userId, t.appointmentId),
@@ -4288,7 +4322,7 @@ export const livenessValidations = createTable(
  */
 export const dailyLivenessValidations = createTable(
 	"daily_liveness_validations",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -4308,7 +4342,7 @@ export const dailyLivenessValidations = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("daily_liveness_validations_user_id_idx").on(t.userId),
 		index("daily_liveness_validations_user_date_idx").on(t.userId, t.validForDate),
 	]
@@ -4322,7 +4356,7 @@ export const dailyLivenessValidations = createTable(
  */
 export const sessionPresenceCaptures = createTable(
 	"session_presence_captures",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -4355,7 +4389,7 @@ export const sessionPresenceCaptures = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		uniqueIndex("session_presence_appt_user_uq").on(t.appointmentId, t.userId),
 		index("session_presence_appointment_idx").on(t.appointmentId),
 		index("session_presence_captured_at_idx").on(t.capturedAt),
@@ -4364,7 +4398,7 @@ export const sessionPresenceCaptures = createTable(
 
 export const sessionPresenceAnchors = createTable(
 	"session_presence_anchors",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -4387,7 +4421,7 @@ export const sessionPresenceAnchors = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		uniqueIndex("session_presence_anchor_appointment_uq").on(t.appointmentId),
 		index("session_presence_anchor_enp_idx").on(t.enpUserId),
 		index("session_presence_anchor_captured_at_idx").on(t.capturedAt),
@@ -4400,7 +4434,7 @@ export const sessionPresenceAnchors = createTable(
 
 export const quicksignProjects = createTable(
 	"quicksign_projects",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -4456,7 +4490,7 @@ export const quicksignProjects = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("quicksign_projects_enp_user_id_idx").on(t.enpUserId),
 		index("quicksign_projects_doconchain_uuid_idx").on(t.doconchainProjectUuid),
 		index("quicksign_projects_notarized_file_object_id_idx").on(t.notarizedFileObjectId),
@@ -4467,7 +4501,7 @@ export const quicksignProjects = createTable(
 
 export const quicksignSigners = createTable(
 	"quicksign_signers",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -4485,7 +4519,7 @@ export const quicksignSigners = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("quicksign_signers_project_id_idx").on(t.projectId),
 		index("quicksign_signers_email_idx").on(t.email),
 	]
@@ -4493,7 +4527,7 @@ export const quicksignSigners = createTable(
 
 export const quicksignProjectDocumentTypes = createTable(
 	"quicksign_project_document_types",
-	t => ({
+	(t) => ({
 		projectId: t
 			.text("project_id")
 			.notNull()
@@ -4506,7 +4540,7 @@ export const quicksignProjectDocumentTypes = createTable(
 		pricePhpSnapshot: t.integer("price_php_snapshot").notNull(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		primaryKey({ columns: [t.projectId, t.enpDocumentTypeId] }),
 		index("quicksign_project_document_types_project_id_idx").on(t.projectId),
 	]
@@ -4515,7 +4549,7 @@ export const quicksignProjectDocumentTypes = createTable(
 /** IEN checkbox acknowledgments captured before DocOnChain signing (ENP, principal, witness). */
 export const ienNotarialAttestations = createTable(
 	"ien_notarial_attestations",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -4542,7 +4576,7 @@ export const ienNotarialAttestations = createTable(
 		confirmedAt: t.timestamp("confirmed_at").notNull().defaultNow(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("ien_notarial_attestations_project_id_idx").on(t.quicksignProjectId),
 		index("ien_notarial_attestations_appointment_id_idx").on(t.appointmentId),
 		uniqueIndex("ien_notarial_attestations_project_role_user_uidx").on(
@@ -4555,7 +4589,7 @@ export const ienNotarialAttestations = createTable(
 
 export const enpNotarialAttestationTemplates = createTable(
 	"enp_notarial_attestation_templates",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -4593,7 +4627,7 @@ export const enpNotarialAttestationTemplates = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("enp_notarial_attestation_templates_enp_user_id_idx").on(t.enpUserId),
 		uniqueIndex("enp_notarial_attestation_templates_key_uidx").on(
 			t.enpUserId,
@@ -4610,7 +4644,7 @@ export const enpNotarialAttestationTemplates = createTable(
 /** In-session signing state: one row per (appointment, document file, signer user). Status pending | signed. */
 export const meetingSignatureRequests = createTable(
 	"meeting_signature_requests",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -4642,7 +4676,7 @@ export const meetingSignatureRequests = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("meeting_sig_req_appt_doc_idx").on(t.appointmentId, t.documentFileObjectId),
 		uniqueIndex("meeting_sig_req_meeting_doc_signer_uidx").on(
 			t.appointmentId,
@@ -4658,7 +4692,7 @@ export const meetingSignatureRequests = createTable(
  */
 export const sessionSignerQueue = createTable(
 	"session_signer_queue",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -4687,7 +4721,7 @@ export const sessionSignerQueue = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		// Concurrent `in_notarization` is allowed (schedule-gated join). The former
 		// partial unique index session_signer_queue_one_active_uidx was dropped.
 		uniqueIndex("session_signer_queue_appt_signer_uidx").on(t.appointmentId, t.signerUserId),
@@ -4699,7 +4733,7 @@ export const sessionSignerQueue = createTable(
 /** Mandatory screen-share acknowledgments captured per active signing turn. */
 export const meetingSigningScreenShareAcknowledgments = createTable(
 	"meeting_signing_screen_share_acknowledgments",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -4719,7 +4753,7 @@ export const meetingSigningScreenShareAcknowledgments = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("meeting_screen_share_ack_appointment_idx").on(t.appointmentId),
 		index("meeting_screen_share_ack_signer_idx").on(t.signerUserId),
 		uniqueIndex("meeting_screen_share_ack_target_signer_uidx").on(
@@ -4752,7 +4786,7 @@ export type RegistryActParty = {
 
 export const registryActs = createTable(
 	"registry_acts",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -4848,7 +4882,7 @@ export const registryActs = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("registry_acts_enp_user_id_idx").on(t.enpUserId),
 		index("registry_acts_appointment_id_idx").on(t.appointmentId),
 		index("registry_acts_sc_status_idx").on(t.scStatus),
@@ -4862,7 +4896,7 @@ export const registryActs = createTable(
 /** Principal e-signatures on ENB entries during the live session (Rule §4). */
 export const meetingEnbSignatureRequests = createTable(
 	"meeting_enb_signature_requests",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -4895,7 +4929,7 @@ export const meetingEnbSignatureRequests = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("meeting_enb_sig_req_appointment_idx").on(t.appointmentId),
 		index("meeting_enb_sig_req_registry_act_idx").on(t.registryActId),
 		uniqueIndex("meeting_enb_sig_req_act_signer_uidx").on(t.registryActId, t.signerUserId),
@@ -4905,7 +4939,7 @@ export const meetingEnbSignatureRequests = createTable(
 /** Rule 24-10-14-SC (c): inspect/copy requests to the Electronic Notarial Book. */
 export const enbAccessRequests = createTable(
 	"enb_access_requests",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -4994,7 +5028,7 @@ export const enbAccessRequests = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("enb_access_requests_enp_user_id_idx").on(t.enpUserId),
 		index("enb_access_requests_registry_act_id_idx").on(t.registryActId),
 		index("enb_access_requests_requester_user_id_idx").on(t.requesterUserId),
@@ -5003,7 +5037,7 @@ export const enbAccessRequests = createTable(
 )
 
 /** Rule 24-10-14-SC (e): full protest proceedings for drafts, bills, notes. */
-export const registryProtestProceedings = createTable("registry_protest_proceedings", t => ({
+export const registryProtestProceedings = createTable("registry_protest_proceedings", (t) => ({
 	registryActId: t
 		.text("registry_act_id")
 		.primaryKey()
@@ -5034,7 +5068,7 @@ export const registryProtestProceedings = createTable("registry_protest_proceedi
 
 export const appointmentDocuments = createTable(
 	"appointment_documents",
-	t => ({
+	(t) => ({
 		appointmentId: t
 			.text("appointment_id")
 			.notNull()
@@ -5096,7 +5130,7 @@ export const appointmentDocuments = createTable(
 		accessUntil: t.timestamp("access_until"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		primaryKey({ columns: [t.appointmentId, t.fileObjectId] }),
 		index("appointment_documents_file_object_id_idx").on(t.fileObjectId),
 		index("appointment_documents_enp_document_type_id_idx").on(t.enpDocumentTypeId),
@@ -5113,7 +5147,7 @@ export const appointmentDocuments = createTable(
 
 export const documentReviewRequests = createTable(
 	"document_review_requests",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -5348,7 +5382,7 @@ export const documentReviewRequests = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		uniqueIndex("document_review_requests_dms_batch_uidx").on(t.clientUserId, t.dmsBatchId),
 		index("document_review_requests_client_user_id_idx").on(t.clientUserId),
 		index("document_review_requests_enp_user_id_idx").on(t.enpUserId),
@@ -5367,7 +5401,7 @@ export const documentReviewRequests = createTable(
  */
 export const documentReviewOffers = createTable(
 	"document_review_offers",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -5403,7 +5437,7 @@ export const documentReviewOffers = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("document_review_offers_review_request_id_idx").on(t.reviewRequestId),
 		index("document_review_offers_enp_user_id_idx").on(t.enpUserId),
 		uniqueIndex("document_review_offers_review_enp_active_uidx")
@@ -5426,7 +5460,7 @@ export type ClientBillingRetainerStatus = "active" | "ended"
  */
 export const clientBillingAccounts = createTable(
 	"client_billing_accounts",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -5453,7 +5487,7 @@ export const clientBillingAccounts = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		uniqueIndex("client_billing_accounts_enp_client_uidx")
 			.on(t.enpUserId, t.clientUserId)
 			.where(sql`${t.clientUserId} IS NOT NULL AND ${t.enpUserId} IS NOT NULL`),
@@ -5474,7 +5508,7 @@ export const clientBillingAccounts = createTable(
 
 export const clientBillingStatements = createTable(
 	"client_billing_statements",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -5494,7 +5528,7 @@ export const clientBillingStatements = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		uniqueIndex("client_billing_statements_account_period_uidx").on(t.accountId, t.periodStart),
 		index("client_billing_statements_status_idx").on(t.status),
 	]
@@ -5503,7 +5537,7 @@ export const clientBillingStatements = createTable(
 /** Outside fee from an accepted billing-arrangement quote, waiting for or already on a statement. */
 export const clientBillingCharges = createTable(
 	"client_billing_charges",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -5541,7 +5575,7 @@ export const clientBillingCharges = createTable(
 			.references(() => users.id, { onDelete: "set null" }),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("client_billing_charges_account_idx").on(t.accountId, t.statementId),
 		index("client_billing_charges_used_by_client_idx").on(t.usedByClientUserId),
 		uniqueIndex("client_billing_charges_appointment_uidx")
@@ -5564,7 +5598,7 @@ export const clientBillingCharges = createTable(
 /** Monthly fee the client already pays the ENP. Covered notarial acts stay ₱0 on the platform. */
 export const clientBillingRetainers = createTable(
 	"client_billing_retainers",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -5584,7 +5618,7 @@ export const clientBillingRetainers = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("client_billing_retainers_account_idx").on(t.accountId),
 		uniqueIndex("client_billing_retainers_one_active_uidx")
 			.on(t.accountId)
@@ -5599,7 +5633,7 @@ export const clientBillingRetainers = createTable(
  */
 export const documentReviewEnpApprovals = createTable(
 	"document_review_enp_approvals",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -5619,7 +5653,7 @@ export const documentReviewEnpApprovals = createTable(
 		 */
 		clientDeniedAt: t.timestamp("client_denied_at"),
 	}),
-	t => [
+	(t) => [
 		uniqueIndex("document_review_enp_approvals_review_enp_uidx").on(t.reviewRequestId, t.enpUserId),
 		index("document_review_enp_approvals_enp_user_id_idx").on(t.enpUserId),
 		index("document_review_enp_approvals_review_request_id_idx").on(t.reviewRequestId),
@@ -5643,7 +5677,7 @@ export const phNotarialDocumentTypeEnum = pgEnum("ph_notarial_document_type", [
 
 export const documentReviewRequestFiles = createTable(
 	"document_review_request_files",
-	t => ({
+	(t) => ({
 		reviewRequestId: t
 			.text("review_request_id")
 			.notNull()
@@ -5778,7 +5812,7 @@ export const documentReviewRequestFiles = createTable(
 		removedReason: t.text("removed_reason"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		primaryKey({ columns: [t.reviewRequestId, t.fileObjectId] }),
 		index("document_review_request_files_file_object_id_idx").on(t.fileObjectId),
 		index("document_review_request_files_quicksign_project_id_idx").on(t.quicksignProjectId),
@@ -5788,7 +5822,7 @@ export const documentReviewRequestFiles = createTable(
 /** Every uploaded version of a review document, oldest first by `version`. */
 export const documentReviewFileVersions = createTable(
 	"document_review_file_versions",
-	t => ({
+	(t) => ({
 		reviewRequestId: t
 			.text("review_request_id")
 			.notNull()
@@ -5806,7 +5840,7 @@ export const documentReviewFileVersions = createTable(
 		uploadedByRole: t.text("uploaded_by_role").notNull().$type<"client" | "enp">(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		primaryKey({ columns: [t.reviewRequestId, t.documentKey, t.version] }),
 		index("document_review_file_versions_file_object_id_idx").on(t.fileObjectId),
 	]
@@ -5845,7 +5879,7 @@ export const enpCommissionApplicationRequirementEnum = [
 
 export const enpCommissionApplications = createTable(
 	"enp_commission_applications",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -5887,7 +5921,7 @@ export const enpCommissionApplications = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("enp_commission_applications_applicant_user_id_idx").on(t.applicantUserId),
 		index("enp_commission_applications_sub_org_id_idx").on(t.subOrgId),
 		index("enp_commission_applications_status_idx").on(t.status),
@@ -5904,7 +5938,7 @@ export const enpCommissionApplications = createTable(
 
 export const enpCommissionApplicationDocuments = createTable(
 	"enp_commission_application_documents",
-	t => ({
+	(t) => ({
 		applicationId: t
 			.text("application_id")
 			.notNull()
@@ -5919,7 +5953,7 @@ export const enpCommissionApplicationDocuments = createTable(
 			.references(() => fileObjects.id, { onDelete: "restrict" }),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		primaryKey({ columns: [t.applicationId, t.requirementKey] }),
 		index("enp_commission_application_documents_file_object_id_idx").on(t.fileObjectId),
 	]
@@ -5927,7 +5961,7 @@ export const enpCommissionApplicationDocuments = createTable(
 
 export const commissionHearingRooms = createTable(
 	"commission_hearing_rooms",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -5965,7 +5999,7 @@ export const commissionHearingRooms = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		uniqueIndex("commission_hearing_rooms_application_id_uidx").on(t.applicationId),
 		index("commission_hearing_rooms_ena_user_id_idx").on(t.enaUserId),
 		index("commission_hearing_rooms_applicant_user_id_idx").on(t.applicantUserId),
@@ -5976,7 +6010,7 @@ export const commissionHearingRooms = createTable(
 
 export const commissionHearingOppositions = createTable(
 	"commission_hearing_oppositions",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -6012,7 +6046,7 @@ export const commissionHearingOppositions = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("commission_hearing_oppositions_application_id_idx").on(t.applicationId),
 		index("commission_hearing_oppositions_hearing_room_id_idx").on(t.hearingRoomId),
 		index("commission_hearing_oppositions_status_idx").on(t.status),
@@ -6022,7 +6056,7 @@ export const commissionHearingOppositions = createTable(
 
 export const enpCommissions = createTable(
 	"enp_commissions",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -6055,7 +6089,7 @@ export const enpCommissions = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		uniqueIndex("enp_commissions_application_id_uidx").on(t.applicationId),
 		index("enp_commissions_enp_user_id_idx").on(t.enpUserId),
 		index("enp_commissions_status_idx").on(t.status),
@@ -6064,7 +6098,7 @@ export const enpCommissions = createTable(
 
 export const commissionHearingMessages = createTable(
 	"commission_hearing_messages",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -6080,7 +6114,7 @@ export const commissionHearingMessages = createTable(
 		body: t.text("body").notNull(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("commission_hearing_messages_room_created_at_idx").on(t.hearingRoomId, t.createdAt),
 		index("commission_hearing_messages_sender_user_id_idx").on(t.senderUserId),
 	]
@@ -6088,7 +6122,7 @@ export const commissionHearingMessages = createTable(
 
 export const commissionHearingRoomParticipants = createTable(
 	"commission_hearing_room_participants",
-	t => ({
+	(t) => ({
 		hearingRoomId: t
 			.text("hearing_room_id")
 			.notNull()
@@ -6099,7 +6133,7 @@ export const commissionHearingRoomParticipants = createTable(
 			.references(() => users.id, { onDelete: "cascade" }),
 		joinedAt: t.timestamp("joined_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		primaryKey({ columns: [t.hearingRoomId, t.userId] }),
 		index("commission_hearing_room_participants_user_id_idx").on(t.userId),
 	]
@@ -6111,7 +6145,7 @@ export const commissionHearingRoomParticipants = createTable(
 
 export const enpDocumentTypes = createTable(
 	"enp_document_types",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -6126,7 +6160,7 @@ export const enpDocumentTypes = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("enp_document_types_enp_user_id_idx").on(t.enpUserId),
 		index("enp_document_types_is_active_idx").on(t.isActive),
 	]
@@ -6135,7 +6169,7 @@ export const enpDocumentTypes = createTable(
 /** Meeting addresses an ENP has used on in-person quotes, offered again on later quotes. */
 export const enpSavedAddresses = createTable(
 	"enp_saved_addresses",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -6148,7 +6182,7 @@ export const enpSavedAddresses = createTable(
 		lastUsedAt: t.timestamp("last_used_at").notNull().defaultNow(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
-	t => [uniqueIndex("enp_saved_addresses_enp_address_uidx").on(t.enpUserId, t.address)]
+	(t) => [uniqueIndex("enp_saved_addresses_enp_address_uidx").on(t.enpUserId, t.address)]
 )
 
 /**
@@ -6158,7 +6192,7 @@ export const enpSavedAddresses = createTable(
  * is the user's own mark: everything up to `readAllAt`, plus items opened one by one since.
  * One row per user, so the mark follows them across browsers and devices.
  */
-export const notificationReadStates = createTable("notification_read_states", t => ({
+export const notificationReadStates = createTable("notification_read_states", (t) => ({
 	userId: t
 		.text("user_id")
 		.primaryKey()
@@ -6170,7 +6204,7 @@ export const notificationReadStates = createTable("notification_read_states", t 
 
 export const appointmentDocumentTypes = createTable(
 	"appointment_document_types",
-	t => ({
+	(t) => ({
 		appointmentId: t
 			.text("appointment_id")
 			.notNull()
@@ -6183,7 +6217,7 @@ export const appointmentDocumentTypes = createTable(
 		pricePhpSnapshot: t.integer("price_php_snapshot").notNull(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		primaryKey({ columns: [t.appointmentId, t.enpDocumentTypeId] }),
 		index("appointment_document_types_appointment_id_idx").on(t.appointmentId),
 		index("appointment_document_types_enp_document_type_id_idx").on(t.enpDocumentTypeId),
@@ -6192,7 +6226,7 @@ export const appointmentDocumentTypes = createTable(
 
 export const documentReviewRequestDocumentTypes = createTable(
 	"document_review_request_document_types",
-	t => ({
+	(t) => ({
 		reviewRequestId: t
 			.text("review_request_id")
 			.notNull()
@@ -6205,7 +6239,7 @@ export const documentReviewRequestDocumentTypes = createTable(
 		pricePhpSnapshot: t.integer("price_php_snapshot").notNull(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		primaryKey({ columns: [t.reviewRequestId, t.enpDocumentTypeId] }),
 		index("document_review_request_document_types_review_request_id_idx").on(t.reviewRequestId),
 		index("document_review_request_document_types_enp_document_type_id_idx").on(
@@ -6220,7 +6254,7 @@ export const documentReviewRequestDocumentTypes = createTable(
 
 export const sessionRooms = createTable(
 	"session_rooms",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -6262,7 +6296,7 @@ export const sessionRooms = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		uniqueIndex("session_rooms_appointment_id_uidx").on(t.appointmentId),
 		index("session_rooms_livekit_room_name_idx").on(t.livekitRoomName),
 	]
@@ -6291,7 +6325,7 @@ export type MeetingExtensionEventType =
  */
 export const meetingExtensionRequests = createTable(
 	"meeting_extension_requests",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -6334,7 +6368,7 @@ export const meetingExtensionRequests = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		uniqueIndex("meeting_extension_requests_idempotency_uidx").on(
 			t.appointmentId,
 			t.idempotencyKey
@@ -6369,7 +6403,7 @@ export const meetingExtensionRequests = createTable(
 /** Append-only. These rows are never updated or deleted by the extension flow. */
 export const meetingExtensionEvents = createTable(
 	"meeting_extension_events",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -6393,7 +6427,7 @@ export const meetingExtensionEvents = createTable(
 		reason: t.text("reason"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("meeting_extension_events_request_idx").on(t.requestId, t.createdAt),
 		index("meeting_extension_events_appointment_idx").on(t.appointmentId, t.createdAt),
 		check(
@@ -6406,7 +6440,7 @@ export const meetingExtensionEvents = createTable(
 /** In-session chat (E5). DM channels use a separate flow in E8. */
 export const sessionMessages = createTable(
 	"messages",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -6422,7 +6456,7 @@ export const sessionMessages = createTable(
 		body: t.text("body").notNull(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("messages_session_room_id_created_at_idx").on(t.sessionRoomId, t.createdAt),
 		index("messages_sender_user_id_idx").on(t.senderUserId),
 	]
@@ -6434,7 +6468,7 @@ export const sessionMessages = createTable(
 
 export const dmConversations = createTable(
 	"dm_conversations",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -6460,7 +6494,7 @@ export const dmConversations = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("dm_conversations_low_user_id_idx").on(t.lowUserId),
 		index("dm_conversations_high_user_id_idx").on(t.highUserId),
 	]
@@ -6468,7 +6502,7 @@ export const dmConversations = createTable(
 
 export const dmMessages = createTable(
 	"dm_messages",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -6507,7 +6541,7 @@ export const dmMessages = createTable(
 		dedupeKey: t.text("dedupe_key"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("dm_messages_conversation_id_created_at_idx").on(t.conversationId, t.createdAt),
 		index("dm_messages_ticket_id_created_at_idx").on(t.ticketId, t.createdAt),
 		index("dm_messages_reply_to_message_id_idx").on(t.replyToMessageId),
@@ -6520,7 +6554,7 @@ export const dmMessages = createTable(
 /** Per-user message deletion; the message remains visible to other participants. */
 export const dmMessageUserDeletions = createTable(
 	"dm_message_user_deletions",
-	t => ({
+	(t) => ({
 		messageId: t
 			.text("message_id")
 			.notNull()
@@ -6531,7 +6565,7 @@ export const dmMessageUserDeletions = createTable(
 			.references(() => users.id, { onDelete: "cascade" }),
 		deletedAt: t.timestamp("deleted_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		primaryKey({ columns: [t.messageId, t.userId] }),
 		index("dm_message_user_deletions_user_id_idx").on(t.userId),
 	]
@@ -6539,7 +6573,7 @@ export const dmMessageUserDeletions = createTable(
 
 export const messageFilterTerms = createTable(
 	"message_filter_terms",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -6561,7 +6595,7 @@ export const messageFilterTerms = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		uniqueIndex("message_filter_terms_normalized_uq").on(t.normalized),
 		index("message_filter_terms_active_idx").on(t.isActive),
 	]
@@ -6569,7 +6603,7 @@ export const messageFilterTerms = createTable(
 
 export const sessionRoomGuests = createTable(
 	"session_room_guests",
-	t => ({
+	(t) => ({
 		sessionRoomId: t
 			.text("session_room_id")
 			.notNull()
@@ -6580,7 +6614,7 @@ export const sessionRoomGuests = createTable(
 			.references(() => users.id, { onDelete: "cascade" }),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		primaryKey({ columns: [t.sessionRoomId, t.userId] }),
 		index("session_room_guests_user_id_idx").on(t.userId),
 	]
@@ -6589,7 +6623,7 @@ export const sessionRoomGuests = createTable(
 /** ENP-invited session guests (by email). Lets signer assignment list them before they join LiveKit. */
 export const sessionRoomGuestInvites = createTable(
 	"session_room_guest_invites",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -6611,7 +6645,7 @@ export const sessionRoomGuestInvites = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		uniqueIndex("session_room_guest_invites_room_email_uidx").on(t.sessionRoomId, t.inviteeEmail),
 		index("session_room_guest_invites_user_id_idx").on(t.inviteeUserId),
 	]
@@ -6620,12 +6654,12 @@ export const sessionRoomGuestInvites = createTable(
 /** Processed LiveKit webhook event ids for idempotent ingestion. */
 export const livekitWebhookEvents = createTable(
 	"livekit_webhook_events",
-	t => ({
+	(t) => ({
 		eventId: t.text("event_id").primaryKey(),
 		eventType: t.text("event_type").notNull(),
 		receivedAt: t.timestamp("received_at").notNull().defaultNow(),
 	}),
-	t => [index("livekit_webhook_events_received_at_idx").on(t.receivedAt)]
+	(t) => [index("livekit_webhook_events_received_at_idx").on(t.receivedAt)]
 )
 
 /**
@@ -6634,7 +6668,7 @@ export const livekitWebhookEvents = createTable(
  */
 export const doconchainWebhookEvents = createTable(
 	"doconchain_webhook_events",
-	t => ({
+	(t) => ({
 		eventId: t.text("event_id").primaryKey(),
 		eventType: t.text("event_type").notNull(),
 		deliveryId: t.text("delivery_id"),
@@ -6647,7 +6681,7 @@ export const doconchainWebhookEvents = createTable(
 			.references(() => quicksignProjects.id, { onDelete: "set null" }),
 		receivedAt: t.timestamp("received_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("doconchain_webhook_events_received_at_idx").on(t.receivedAt),
 		index("doconchain_webhook_events_project_uuid_idx").on(t.projectUuid),
 		index("doconchain_webhook_events_quicksign_project_id_idx").on(t.quicksignProjectId),
@@ -6657,7 +6691,7 @@ export const doconchainWebhookEvents = createTable(
 /** Per-participant join→leave billing span for a session room. */
 export const livekitParticipantSessions = createTable(
 	"livekit_participant_sessions",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -6693,7 +6727,7 @@ export const livekitParticipantSessions = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("livekit_participant_sessions_enp_joined_idx").on(t.enpUserId, t.joinedAt),
 		index("livekit_participant_sessions_appointment_idx").on(t.appointmentId),
 		index("livekit_participant_sessions_room_open_idx").on(t.sessionRoomId, t.open),
@@ -6706,7 +6740,7 @@ export const livekitParticipantSessions = createTable(
 /** Finalized per-room LiveKit usage and cost snapshot attributed to the ENP subscriber. */
 export const livekitRoomUsage = createTable(
 	"livekit_room_usage",
-	t => ({
+	(t) => ({
 		sessionRoomId: t
 			.text("session_room_id")
 			.primaryKey()
@@ -6729,7 +6763,7 @@ export const livekitRoomUsage = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("livekit_room_usage_enp_finalized_idx").on(t.enpUserId, t.finalizedAt),
 		index("livekit_room_usage_appointment_idx").on(t.appointmentId),
 	]
@@ -6737,7 +6771,7 @@ export const livekitRoomUsage = createTable(
 
 export const examAttemptAnswers = createTable(
 	"exam_attempt_answers",
-	t => ({
+	(t) => ({
 		attemptId: t
 			.text("attempt_id")
 			.notNull()
@@ -6749,7 +6783,7 @@ export const examAttemptAnswers = createTable(
 		choiceKey: t.text("choice_key").notNull(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		primaryKey({ columns: [t.attemptId, t.questionId] }),
 		index("exam_attempt_answers_attempt_idx").on(t.attemptId),
 	]
@@ -6783,7 +6817,7 @@ export const legalTemplateExportFormatEnum = pgEnum("legal_template_export_forma
  */
 export const legalTemplateDrafts = createTable(
 	"legal_template_drafts",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -6799,7 +6833,7 @@ export const legalTemplateDrafts = createTable(
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		uniqueIndex("legal_template_drafts_user_template_uidx").on(t.userId, t.templateId),
 		index("legal_template_drafts_user_id_idx").on(t.userId),
 	]
@@ -6807,7 +6841,7 @@ export const legalTemplateDrafts = createTable(
 
 export const legalTemplateForms = createTable(
 	"legal_template_forms",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -6821,7 +6855,7 @@ export const legalTemplateForms = createTable(
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 		deletedAt: t.timestamp("deleted_at"),
 	}),
-	t => [
+	(t) => [
 		index("legal_template_forms_enp_user_id_idx").on(t.enpUserId),
 		index("legal_template_forms_built_in_template_id_idx").on(t.builtInTemplateId),
 		uniqueIndex("legal_template_forms_builtin_uidx")
@@ -6838,7 +6872,7 @@ export const legalTemplateForms = createTable(
 
 export const legalTemplateUploads = createTable(
 	"legal_template_uploads",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -6872,7 +6906,7 @@ export const legalTemplateUploads = createTable(
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 		deletedAt: t.timestamp("deleted_at"),
 	}),
-	t => [
+	(t) => [
 		index("legal_template_uploads_form_id_idx").on(t.formId),
 		index("legal_template_uploads_enp_user_id_idx").on(t.enpUserId),
 		uniqueIndex("legal_template_uploads_active_form_uidx")
@@ -6883,7 +6917,7 @@ export const legalTemplateUploads = createTable(
 
 export const legalTemplateFields = createTable(
 	"legal_template_fields",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -6909,7 +6943,7 @@ export const legalTemplateFields = createTable(
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 		deletedAt: t.timestamp("deleted_at"),
 	}),
-	t => [
+	(t) => [
 		uniqueIndex("legal_template_fields_form_key_unique").on(t.formId, t.key),
 		index("legal_template_fields_form_order_idx").on(t.formId, t.sortOrder),
 		index("legal_template_fields_enp_user_idx").on(t.enpUserId),
@@ -6923,7 +6957,7 @@ export const legalTemplateFields = createTable(
  */
 export const legalTemplateSavedDocuments = createTable(
 	"legal_template_saved_documents",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -6940,7 +6974,7 @@ export const legalTemplateSavedDocuments = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [index("legal_template_saved_documents_user_updated_idx").on(t.userId, t.updatedAt)]
+	(t) => [index("legal_template_saved_documents_user_updated_idx").on(t.userId, t.updatedAt)]
 )
 
 /**
@@ -6951,7 +6985,7 @@ export const legalTemplateSavedDocuments = createTable(
  */
 export const personalTemplates = createTable(
 	"personal_templates",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -6971,12 +7005,12 @@ export const personalTemplates = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [index("personal_templates_user_updated_idx").on(t.userId, t.updatedAt)]
+	(t) => [index("personal_templates_user_updated_idx").on(t.userId, t.updatedAt)]
 )
 
 export const legalTemplateFormDrafts = createTable(
 	"legal_template_form_drafts",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -6993,7 +7027,7 @@ export const legalTemplateFormDrafts = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		uniqueIndex("legal_template_form_drafts_user_form_unique").on(t.userId, t.formId),
 		index("legal_template_form_drafts_user_idx").on(t.userId),
 	]
@@ -7001,7 +7035,7 @@ export const legalTemplateFormDrafts = createTable(
 
 export const legalTemplateRenderJobs = createTable(
 	"legal_template_render_jobs",
-	t => ({
+	(t) => ({
 		id: t
 			.text("id")
 			.primaryKey()
@@ -7021,7 +7055,7 @@ export const legalTemplateRenderJobs = createTable(
 		exportFormat: legalTemplateExportFormatEnum("export_format").notNull(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
-	t => [
+	(t) => [
 		index("legal_template_render_jobs_user_created_idx").on(t.userId, t.createdAt),
 		index("legal_template_render_jobs_form_idx").on(t.formId),
 	]
@@ -7086,6 +7120,7 @@ export const relations = defineRelations(
 		integrationLinkEvents,
 		integrationWebhookDeliveries,
 		partnerDocumentHandoffs,
+		partnerDocumentStatusEvents,
 		dmsUserProvisioning,
 		notarioBillingWebhookEvents,
 		notarioBillingInvoices,
@@ -7183,7 +7218,7 @@ export const relations = defineRelations(
 		legalTemplateFormDrafts,
 		legalTemplateRenderJobs,
 	},
-	r => ({
+	(r) => ({
 		users: {
 			sessions: r.many.sessions(),
 			accounts: r.many.accounts(),
@@ -8507,6 +8542,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		integrationLinkEvents,
 		integrationWebhookDeliveries,
 		partnerDocumentHandoffs,
+		partnerDocumentStatusEvents,
 		dmsUserProvisioning,
 		notarioBillingWebhookEvents,
 		notarioBillingInvoices,

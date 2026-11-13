@@ -44,6 +44,7 @@ import type {
 	AdminListUsersInput,
 	AdminListUsersResult,
 	AdminPartnerOrder,
+	AdminRecordExternalQuotePaymentProofInput,
 	AdminRefundExecutionResult,
 	AdminRegistryOversightEntry,
 	AdminResendSubOrgAdminInviteResult,
@@ -1083,6 +1084,25 @@ export function useMarkPaymentPaidMutation() {
 					admin: { markPaymentPaid: (input: { paymentIntentId: string }) => Promise<unknown> }
 				}
 			).admin.markPaymentPaid({ paymentIntentId }),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listPayments.key() })
+		},
+	})
+}
+
+export function useRecordExternalQuotePaymentProofMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminRecordExternalQuotePaymentProofInput) =>
+			(
+				orpcClient as {
+					admin: {
+						recordExternalQuotePaymentProof: (
+							input: AdminRecordExternalQuotePaymentProofInput
+						) => Promise<unknown>
+					}
+				}
+			).admin.recordExternalQuotePaymentProof(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.admin.listPayments.key() })
 		},
