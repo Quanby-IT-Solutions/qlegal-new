@@ -68,7 +68,8 @@ describe("PartnerDocumentsService.submitHandoff upload location bypass (behavior
 			{} as never,
 			{ create } as never,
 			{} as never,
-			locks as never
+			locks as never,
+			{} as never
 		)
 		jest
 			.spyOn(
