@@ -41,6 +41,10 @@ import {
 } from "../lib/ceremony-fields"
 import { isQsignStepUp } from "../lib/is-step-up"
 import { QSIGN_PDF_WORKER_SRC } from "../lib/pdf-worker"
+import {
+	loadQsignNotarialBackdrop,
+	type QsignNotarialBackdrop,
+} from "../lib/signing-ui-data-source"
 import { CeremonySignatureDialog } from "./ceremony-signature-dialog"
 
 type CeremonyClient = {
@@ -140,6 +144,7 @@ export function QsignSignerCeremony({
 	const [fields, setFields] = useState<SigningUiField[]>([])
 	const [peerFields, setPeerFields] = useState<SigningUiField[]>([])
 	const [documentUrl, setDocumentUrl] = useState<string | null>(null)
+	const backdropRef = useRef<QsignNotarialBackdrop | null>(null)
 	const [code, setCode] = useState("")
 	const [stepUp, setStepUp] = useState<{
 		resolve: (value: string | null) => void
@@ -192,13 +197,22 @@ export function QsignSignerCeremony({
 		let cancelled = false
 		void (async () => {
 			try {
-				const [document, rows] = await Promise.all([
+				// Backdrop first: provisions the locked notary certificate field and
+				// includes the fixed certificate page so ceremony matches plotting.
+				const [document, loadedBackdrop] = await Promise.all([
 					dataSource.loadDocument(""),
-					client.qsignSigning.listSigningFields(scopeRef.current),
+					loadQsignNotarialBackdrop(scopeRef.current),
 				])
+				if (cancelled) {
+					loadedBackdrop?.release()
+					return
+				}
+				backdropRef.current?.release()
+				backdropRef.current = loadedBackdrop
+				const rows = await client.qsignSigning.listSigningFields(scopeRef.current)
 				if (cancelled) return
 				const owner = { fieldOwnerId, role: signer.role }
-				setDocumentUrl(document.url)
+				setDocumentUrl(loadedBackdrop?.url ?? document.url)
 				setFields(fieldsForCeremony(rows, owner).map(toCeremonyField))
 				// Earlier signers' ink, drawn read-only. The server already limits
 				// who sees whose rows; the ENP receives everyone's.
@@ -211,6 +225,14 @@ export function QsignSignerCeremony({
 			cancelled = true
 		}
 	}, [client, dataSource, fieldOwnerId, signer.role])
+
+	useEffect(
+		() => () => {
+			backdropRef.current?.release()
+			backdropRef.current = null
+		},
+		[]
+	)
 
 	const stepUpSlot = useCallback(() => {
 		return new Promise<string | null>(resolve => {

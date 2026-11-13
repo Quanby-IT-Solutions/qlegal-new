@@ -247,7 +247,10 @@ function businessAddress(enp: EnpRow): string {
 
 function signatureDataUrl(value: string | null): string | null {
 	const image = text(value)
-	return image.startsWith("data:image/") ? image : null
+	if (!image) return null
+	if (image.startsWith("data:image/")) return image
+	// Profile ledger rows sometimes store bare base64 (no data-URL prefix).
+	return `data:image/png;base64,${image}`
 }
 
 function positiveInt(value: string | number | null | undefined): number | null {

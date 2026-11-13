@@ -51,6 +51,9 @@ export function toCeremonyField(field: SigningField): SigningUiField {
 		recipientId: field.quicksignSignerId ?? field.signerUserId ?? `role:${field.role}`,
 		required: true,
 		options: [],
-		purpose: null,
+		purpose:
+			field.purpose === "notary_certificate_signature"
+				? "notary_certificate_signature"
+				: null,
 	}
 }

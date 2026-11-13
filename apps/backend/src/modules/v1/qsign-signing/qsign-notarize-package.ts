@@ -38,6 +38,7 @@ import {
 	NOTARIO_PRODUCT_NAME,
 } from "@/common/notarial/qlegal-notarial-render-adapter"
 
+import { NOTARY_CERTIFICATE_PURPOSE } from "./qsign-notary-certificate-field"
 import type { SigningTx } from "./qsign-signing.lock"
 
 const NOTARY_REASON = `Notarized in ${NOTARIO_PRODUCT_NAME}`
@@ -202,6 +203,55 @@ export async function loadCeremonySignatures(
 		})
 	}
 	return signatures
+}
+
+/**
+ * Ink the ENP applied on the locked certificate signature field during the
+ * ceremony. Preferred over the profile ledger image when sealing so the
+ * finished certificate shows what was just signed.
+ */
+export async function loadNotaryCertificateSignatureInk(
+	tx: SigningTx,
+	scope: SigningScope
+): Promise<string | null> {
+	const [row] = await tx
+		.select({
+			signatureValue: signingDocumentFields.signatureValue,
+		})
+		.from(signingDocumentFields)
+		.where(
+			and(
+				signedFieldFilter(scope),
+				eq(signingDocumentFields.purpose, NOTARY_CERTIFICATE_PURPOSE),
+				eq(signingDocumentFields.role, "notary"),
+				eq(signingDocumentFields.type, "signature")
+			)
+		)
+		.limit(1)
+	const value = row?.signatureValue?.trim() ?? ""
+	if (
+		value.startsWith("data:image/png") ||
+		value.startsWith("data:image/jpeg") ||
+		value.startsWith("data:image/jpg")
+	) {
+		return value
+	}
+	return null
+}
+
+/** Prefer ceremony locked-field ink; fall back to the ENP profile ledger image. */
+export function withNotaryCertificateInk(
+	renderInput: NotarialRenderInput,
+	ceremonyInk: string | null
+): NotarialRenderInput {
+	if (!ceremonyInk) return renderInput
+	return {
+		...renderInput,
+		enp: {
+			...renderInput.enp,
+			signatureImage: ceremonyInk,
+		},
+	}
 }
 
 export async function loadNotarialRenderInput(
