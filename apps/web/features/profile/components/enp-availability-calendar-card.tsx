@@ -229,8 +229,8 @@ export function EnpAvailabilityCalendarCard({
 					{dirty
 						? "Unsaved changes — press Save schedule."
 						: showNotarization && showConsultation
-							? "Green N = notarization · Blue C = consultation · Dash = not set"
-							: "Green = open · Rose = closed · Dash = not set"}
+							? "N Open / C Open = set hours · Off = closed · Dash = not set"
+							: "Open = set hours · Off = closed · Dash = not set"}
 				</p>
 			</CardContent>
 		</Card>
