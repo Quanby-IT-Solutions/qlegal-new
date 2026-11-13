@@ -153,18 +153,21 @@ export class PartnerDocumentsService {
 			})
 
 			const now = new Date()
-			// A new send for the same DMS document supersedes older links nobody opened.
-			await db
-				.update(partnerDocumentHandoffs)
-				.set({ expiresAt: now, updatedAt: now })
-				.where(
-					and(
-						eq(partnerDocumentHandoffs.apiKeyId, apiKeyId),
-						eq(partnerDocumentHandoffs.externalDocumentId, dmsDocumentId),
-						isNull(partnerDocumentHandoffs.claimedByUserId),
-						gt(partnerDocumentHandoffs.expiresAt, now)
+			// Keep legacy partner-link replacement separate from durable RMS submissions.
+			// Sending from RMS must not expire another upload or an existing partner link.
+			if (!rms) {
+				await db
+					.update(partnerDocumentHandoffs)
+					.set({ expiresAt: now, updatedAt: now })
+					.where(
+						and(
+							eq(partnerDocumentHandoffs.apiKeyId, apiKeyId),
+							eq(partnerDocumentHandoffs.externalDocumentId, dmsDocumentId),
+							isNull(partnerDocumentHandoffs.claimedByUserId),
+							gt(partnerDocumentHandoffs.expiresAt, now)
+						)
 					)
-				)
+			}
 
 			const [row] = await db
 				.insert(partnerDocumentHandoffs)
