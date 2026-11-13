@@ -9,14 +9,11 @@ import {
 	type SigningScope,
 } from "@repo/contracts"
 import {
-	PdfViewerWithOverlay,
 	SignerFlow,
 	type SigningUiDataSource,
 	type SigningUiField,
 } from "@repo/signing-ui"
 
-import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
-import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import {
 	Dialog,
@@ -32,7 +29,6 @@ import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { orpcClient } from "@/services/orpc/client"
 
-import { QSIGN_ASSENT_VERSION_ID, QSIGN_ASSENT_WORDING } from "../lib/assent"
 import {
 	fieldsForCeremony,
 	peerSignedFieldsForCeremony,
@@ -40,11 +36,14 @@ import {
 	type CeremonyRole,
 } from "../lib/ceremony-fields"
 import { isQsignStepUp } from "../lib/is-step-up"
-import { QSIGN_PDF_WORKER_SRC } from "../lib/pdf-worker"
 import {
 	loadQsignNotarialBackdrop,
 	type QsignNotarialBackdrop,
 } from "../lib/signing-ui-data-source"
+import {
+	CeremonyDesktopShell,
+	CeremonyMobileShell,
+} from "./ceremony-signing-shell"
 import { CeremonySignatureDialog } from "./ceremony-signature-dialog"
 
 type CeremonyClient = {
@@ -109,20 +108,6 @@ function ceremonyDialogTitle(role: CeremonyRole): string {
 	if (role === "enp") return "Sign as ENP"
 	if (role === "witness") return "Sign as Witness"
 	return "Sign as Principal"
-}
-
-function toOverlayFields(fields: readonly SigningUiField[], interactive: boolean) {
-	return fields.map(field => ({
-		id: field.id,
-		type: field.type,
-		label: field.label,
-		position: { x: field.x, y: field.y, pageNumber: field.pageNumber },
-		size: { width: field.width, height: field.height },
-		signed: field.signed,
-		signatureValue: field.signatureValue,
-		rotation: field.rotation,
-		interactive: interactive && !field.signed,
-	}))
 }
 
 export function QsignSignerCeremony({
@@ -390,135 +375,55 @@ function CeremonyBody({
 }) {
 	const [activeFieldId, setActiveFieldId] = useState<string | null>(null)
 	const [signing, setSigning] = useState(false)
+	const [completing, setCompleting] = useState(false)
 
-	const assentChecked = api.acceptedVersionId === QSIGN_ASSENT_VERSION_ID
-	const allFieldsSigned = api.fields.length > 0 && api.fields.every(field => field.signed)
-	const canComplete = !api.waitingForSigners && assentChecked && allFieldsSigned
-	const fieldsInteractive = !api.waitingForSigners
 	const activeField = api.fields.find(field => field.id === activeFieldId) ?? null
+	const signerHeading = `${roleHeading(signer.role)}: ${signer.name}`
+
+	function openField(fieldId: string) {
+		const target = api.fields.find(field => field.id === fieldId)
+		if (!target || target.signed || api.waitingForSigners) return
+		setActiveFieldId(fieldId)
+	}
+
+	function runComplete() {
+		setCompleting(true)
+		void api
+			.complete()
+			.catch(error => {
+				toast.error(getOrpcMutationErrorMessage(error, "Could not complete signing."))
+			})
+			.finally(() => {
+				setCompleting(false)
+			})
+	}
 
 	return (
 		<>
-			<div
-				className={cn(
-					"grid min-h-0 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(280px,360px)]",
-					fill && "flex-1"
-				)}
-			>
-				<div className="bg-muted/30 min-h-[240px] overflow-hidden rounded-lg border lg:min-h-0">
-					{documentUrl ? (
-						<PdfViewerWithOverlay
-							fileUrl={documentUrl}
-							workerSrc={QSIGN_PDF_WORKER_SRC}
-							fields={[
-								...toOverlayFields(api.fields, fieldsInteractive),
-								...toOverlayFields(peerFields, false),
-							]}
-							fitMode="width"
-							bare
-							className="h-full min-h-[240px] lg:min-h-0"
-							onFieldClick={fieldId => {
-								if (api.waitingForSigners) return
-								const target = api.fields.find(field => field.id === fieldId)
-								if (!target || target.signed) return
-								setActiveFieldId(fieldId)
-							}}
-						/>
-					) : (
-						<div className="text-muted-foreground flex h-full min-h-[240px] items-center justify-center p-6 text-sm">
-							Loading document…
-						</div>
-					)}
-				</div>
-
-				<div className="flex min-h-0 flex-col gap-3 overflow-y-auto pr-1">
-					<div>
-						<h2 className="text-base font-semibold">
-							{roleHeading(signer.role)}: {signer.name}
-						</h2>
-						{documentUrl ? (
-							<a
-								href={documentUrl}
-								target="_blank"
-								rel="noreferrer"
-								className="text-muted-foreground text-xs underline-offset-2 hover:underline"
-							>
-								Review document
-							</a>
-						) : null}
-						<p className="text-muted-foreground mt-1 text-xs">
-							Click a field on the PDF or Sign below to apply your mark.
-						</p>
-					</div>
-
-					{api.waitingForSigners ? (
-						<Alert>
-							<AlertTitle>Waiting for earlier signers</AlertTitle>
-							<AlertDescription>
-								<p role="status">Waiting for signers</p>
-								You can review the document, but signing stays off until they finish.
-							</AlertDescription>
-						</Alert>
-					) : null}
-
-					<ul className="space-y-2">
-						{api.fields.map(field => (
-							<li
-								key={field.id}
-								className="flex items-center justify-between gap-2 rounded-md border px-2.5 py-2 text-sm"
-							>
-								<span className="min-w-0 truncate font-medium">{field.label}</span>
-								{field.signed ? (
-									<Badge variant="secondary">Signed</Badge>
-								) : (
-									<Button
-										type="button"
-										size="sm"
-										variant="secondary"
-										disabled={api.waitingForSigners || signing}
-										onClick={() => setActiveFieldId(field.id)}
-									>
-										Sign {field.label}
-									</Button>
-								)}
-							</li>
-						))}
-					</ul>
-
-					<div className="space-y-2 rounded-lg border p-3">
-						<label className="flex items-start gap-2 text-sm leading-snug">
-							<input
-								type="checkbox"
-								className="mt-0.5 size-4 shrink-0"
-								checked={assentChecked}
-								onChange={event => {
-									api.acceptAssent(event.target.checked ? QSIGN_ASSENT_VERSION_ID : "")
-								}}
-							/>
-							<span>{QSIGN_ASSENT_WORDING}</span>
-						</label>
-						<p className="text-muted-foreground text-xs">Assent version {QSIGN_ASSENT_VERSION_ID}</p>
-					</div>
-
-					<div className="mt-auto flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-						{onClose ? (
-							<Button type="button" variant="outline" onClick={onClose}>
-								Close signing
-							</Button>
-						) : null}
-						<Button
-							type="button"
-							disabled={!canComplete}
-							onClick={() => {
-								void api.complete().catch(error => {
-									toast.error(getOrpcMutationErrorMessage(error, "Could not complete signing."))
-								})
-							}}
-						>
-							Complete signature
-						</Button>
-					</div>
-				</div>
+			<div className={cn("flex min-h-0 flex-col", fill && "min-h-0 flex-1")}>
+				<CeremonyDesktopShell
+					signerHeading={signerHeading}
+					documentUrl={documentUrl}
+					api={api}
+					peerFields={peerFields}
+					signing={signing}
+					completing={completing}
+					fill={fill}
+					onClose={onClose}
+					onSignField={openField}
+					onComplete={runComplete}
+				/>
+				<CeremonyMobileShell
+					signerHeading={signerHeading}
+					documentUrl={documentUrl}
+					api={api}
+					peerFields={peerFields}
+					signing={signing}
+					completing={completing}
+					onClose={onClose}
+					onSignField={openField}
+					onComplete={runComplete}
+				/>
 			</div>
 
 			<CeremonySignatureDialog

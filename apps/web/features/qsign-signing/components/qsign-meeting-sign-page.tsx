@@ -8,6 +8,7 @@ import { toast } from "sonner"
 
 import type { ListMeetingDocumentSignersResult } from "@repo/contracts"
 
+import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Spinner } from "@/core/components/ui/spinner"
 import { cn } from "@/core/lib/utils"
@@ -23,15 +24,22 @@ import { returnToMeetingSession } from "@/features/qsign-signing/lib/qsign-work-
 
 type CeremonyRole = QsignCeremonySigner["role"]
 
-function parseRole(value: string | null): CeremonyRole {
-	if (value === "enp" || value === "witness" || value === "principal") return value
-	return "principal"
+function roleFromRoster(role: "notary" | "principal" | "witness" | undefined): CeremonyRole | null {
+	if (role === "notary") return "enp"
+	if (role === "witness") return "witness"
+	if (role === "principal") return "principal"
+	return null
+}
+
+function roleTitle(role: CeremonyRole): string {
+	if (role === "enp") return "Sign as ENP"
+	if (role === "witness") return "Sign as Witness"
+	return "Sign as Principal"
 }
 
 export function QsignMeetingSignPage({ meetingId }: { meetingId: string }) {
 	const searchParams = useSearchParams()
 	const documentId = searchParams.get("documentFileId")?.trim() ?? ""
-	const role = parseRole(searchParams.get("role"))
 	const { data: session, isPending: sessionPending } = authClient.useSession()
 	const userId = session?.user?.id
 	const signersQ = useListMeetingDocumentSignersQuery(meetingId, documentId || "__missing__", {
@@ -42,6 +50,7 @@ export function QsignMeetingSignPage({ meetingId }: { meetingId: string }) {
 	const isQsign = isQsignSigningProvider(signersResult?.signingProvider)
 	const roster = signersResult?.signers ?? []
 	const self = userId ? roster.find(row => row.userId === userId) : undefined
+	const role = roleFromRoster(self?.role)
 	const displayName =
 		self?.displayName?.trim() || session?.user?.name?.trim() || session?.user?.email || "Signer"
 
@@ -111,10 +120,32 @@ export function QsignMeetingSignPage({ meetingId }: { meetingId: string }) {
 		)
 	}
 
+	if (signersQ.isError) {
+		return (
+			<div className="mx-auto max-w-lg space-y-3 py-16 text-center">
+				<p className="text-sm">You do not have access to this meeting signing session.</p>
+				<Button type="button" variant="outline" onClick={finish}>
+					Return to session
+				</Button>
+			</div>
+		)
+	}
+
 	if (!isQsign) {
 		return (
 			<div className="mx-auto max-w-lg space-y-3 py-16 text-center">
 				<p className="text-sm">This document is not using in-house signing.</p>
+				<Button type="button" variant="outline" onClick={finish}>
+					Return to session
+				</Button>
+			</div>
+		)
+	}
+
+	if (!self || !role) {
+		return (
+			<div className="mx-auto max-w-lg space-y-3 py-16 text-center">
+				<p className="text-sm">You are not assigned as a signer on this document.</p>
 				<Button type="button" variant="outline" onClick={finish}>
 					Return to session
 				</Button>
@@ -132,22 +163,30 @@ export function QsignMeetingSignPage({ meetingId }: { meetingId: string }) {
 	}
 
 	return (
-		<div className="flex h-[100dvh] min-h-0 flex-col gap-3 p-4">
-			<header className="flex flex-wrap items-start justify-between gap-3">
+		<div className="bg-background flex h-[100dvh] min-h-0 flex-col">
+			<header className="border-border flex shrink-0 items-start justify-between gap-3 border-b px-3 py-2.5 sm:px-4">
 				<div className="min-w-0">
-					<h1 className="text-lg font-semibold">
-						{role === "enp" ? "Sign as ENP" : role === "witness" ? "Sign as Witness" : "Sign as Principal"}
-					</h1>
-					<p className="text-muted-foreground text-sm">
-						Review the document, apply your signature, accept the terms, then complete. The meeting
-						video stays open in the other tab.
+					<div className="flex flex-wrap items-center gap-2">
+						<h1 className="text-base font-semibold sm:text-lg">{roleTitle(role)}</h1>
+						<Badge variant="secondary" className="shrink-0 capitalize">
+							{role === "enp" ? "ENP" : role}
+						</Badge>
+					</div>
+					<p className="text-muted-foreground mt-0.5 text-xs sm:text-sm">
+						Sign every field, accept the terms, then Complete signature. Meeting video stays in the
+						other tab.
 					</p>
 				</div>
-				<Button type="button" variant="outline" onClick={finish}>
+				<Button
+					type="button"
+					variant="outline"
+					className="hidden shrink-0 lg:inline-flex"
+					onClick={finish}
+				>
 					Return to session
 				</Button>
 			</header>
-			<div className="min-h-0 flex-1">
+			<div className="min-h-0 flex-1 px-3 pt-2 sm:px-4 lg:pb-4">
 				<QsignSignerCeremony
 					scope={{
 						kind: "meeting",

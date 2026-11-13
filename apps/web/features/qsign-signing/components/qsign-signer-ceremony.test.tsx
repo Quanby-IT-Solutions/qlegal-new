@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react"
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -87,20 +87,39 @@ vi.mock("@/services/orpc/client", () => ({
 
 const scope = { kind: "quicksign" as const, quicksignProjectId: "project-1" }
 
-function renderEnp(otherSignersPending: boolean) {
+function renderEnp(otherSignersPending: boolean, onClose?: () => void) {
 	return render(
 		<QsignSignerCeremony
 			scope={scope}
 			signer={{ id: "enp-user", name: "Atty. Elena Reyes", role: "enp" }}
 			fieldOwnerId="notary-1"
 			otherSignersPending={otherSignersPending}
+			onClose={onClose}
 		/>
 	)
 }
 
+async function waitForSignNextEnabled() {
+	await waitFor(() => {
+		expect(screen.getByRole("button", { name: "Sign next" })).toBeEnabled()
+	})
+}
+
+async function openFieldsSheet(user: ReturnType<typeof userEvent.setup>) {
+	await user.click(await screen.findByRole("button", { name: "Open fields and options" }))
+	return screen.getByRole("dialog", { name: "Signing tools" })
+}
+
+async function closeFieldsSheet(user: ReturnType<typeof userEvent.setup>) {
+	await user.click(screen.getByRole("button", { name: "Close signing sheet" }))
+	await waitFor(() => {
+		expect(screen.queryByRole("dialog", { name: "Signing tools" })).toBeNull()
+	})
+}
+
 async function applyTypedSignature(user: ReturnType<typeof userEvent.setup>, name = "Elena Reyes") {
-	expect(await screen.findByRole("button", { name: "Sign ENP signature" })).toBeEnabled()
-	await user.click(screen.getByRole("button", { name: "Sign ENP signature" }))
+	await waitForSignNextEnabled()
+	await user.click(screen.getByRole("button", { name: "Sign next" }))
 	expect(await screen.findByRole("button", { name: "Provide signature" })).toBeDisabled()
 	await user.click(screen.getByRole("tab", { name: "Type" }))
 	await user.type(screen.getByLabelText("Type your signature"), name)
@@ -115,7 +134,9 @@ async function applyTypedSignature(user: ReturnType<typeof userEvent.setup>, nam
 			})
 		)
 	)
-	await waitFor(() => expect(screen.getByText("Signed")).toBeInTheDocument())
+	await waitFor(() =>
+		expect(screen.getByRole("button", { name: "Review & complete" })).toBeInTheDocument()
+	)
 }
 
 describe("QsignSignerCeremony", () => {
@@ -140,23 +161,47 @@ describe("QsignSignerCeremony", () => {
 
 	it("shows the notarial certificate backdrop during ceremony", async () => {
 		renderEnp(false)
-		const viewer = await screen.findByTestId("qsign-pdf-viewer")
-		expect(viewer).toHaveTextContent("blob:notarial-backdrop")
+		await waitFor(() => {
+			const viewers = screen.getAllByTestId("qsign-pdf-viewer")
+			expect(viewers.length).toBeGreaterThan(0)
+			expect(viewers[0]).toHaveTextContent("blob:notarial-backdrop")
+		})
+	})
+
+	it("exposes mobile dock controls and Return to session", async () => {
+		const user = userEvent.setup()
+		const onClose = vi.fn()
+		renderEnp(false, onClose)
+		await waitForSignNextEnabled()
+		expect(screen.getByRole("button", { name: "Open fields and options" })).toBeInTheDocument()
+		// Desktop rail + mobile dock both mount (CSS media hides one in browsers; jsdom keeps both).
+		expect(screen.getAllByRole("button", { name: "Return to session" }).length).toBeGreaterThan(0)
+
+		const sheet = await openFieldsSheet(user)
+		expect(within(sheet).getByRole("button", { name: "Complete signature" })).toBeDisabled()
+		expect(
+			within(sheet).getByText("Sign every field above to enable Complete signature.")
+		).toBeInTheDocument()
 	})
 
 	it("sends the accepted assent version id and drops assentPresentationId", async () => {
 		const user = userEvent.setup()
 		renderEnp(false)
-		expect(await screen.findByRole("checkbox", { name: QSIGN_ASSENT_WORDING })).toBeInTheDocument()
-		expect(screen.getByText(`Assent version ${QSIGN_ASSENT_VERSION_ID}`)).toBeInTheDocument()
-		expect(screen.getByText("Notario.PH by Qlegal", { exact: false })).toBeInTheDocument()
-		expect(screen.getByText("Quanby Solutions, Inc.", { exact: false })).toBeInTheDocument()
 
+		const sheet = await openFieldsSheet(user)
+		expect(within(sheet).getByRole("checkbox", { name: QSIGN_ASSENT_WORDING })).toBeInTheDocument()
+		expect(within(sheet).getByText(`Assent version ${QSIGN_ASSENT_VERSION_ID}`)).toBeInTheDocument()
+		expect(within(sheet).getByText("Notario.PH by Qlegal", { exact: false })).toBeInTheDocument()
+		expect(within(sheet).getByText("Quanby Solutions, Inc.", { exact: false })).toBeInTheDocument()
+
+		await closeFieldsSheet(user)
 		await applyTypedSignature(user)
 		expect(screen.queryByRole("button", { name: "Sign Principal signature" })).toBeNull()
 
-		await user.click(screen.getByRole("checkbox", { name: QSIGN_ASSENT_WORDING }))
-		await user.click(screen.getByRole("button", { name: "Complete signature" }))
+		await user.click(screen.getByRole("button", { name: "Review & complete" }))
+		const tools = screen.getByRole("dialog", { name: "Signing tools" })
+		await user.click(within(tools).getByRole("checkbox", { name: QSIGN_ASSENT_WORDING }))
+		await user.click(within(tools).getByRole("button", { name: "Complete signature" }))
 		await waitFor(() => expect(completeSigning).toHaveBeenCalled())
 		const body = completeSigning.mock.calls[0]?.[0] as Record<string, unknown>
 		expect(body.assentVersionId).toBe(QSIGN_ASSENT_VERSION_ID)
@@ -206,22 +251,26 @@ describe("QsignSignerCeremony", () => {
 		])
 		renderEnp(false)
 
-		const viewer = await screen.findByTestId("qsign-pdf-viewer")
-		await waitFor(() =>
-			expect(viewer.getAttribute("data-fields")).toContain("field-principal:r:ink")
-		)
-		expect(viewer.getAttribute("data-fields")).toContain("field-enp:i")
-		// The principal's field never becomes a sign button for the ENP.
+		await waitFor(() => {
+			const viewers = screen.getAllByTestId("qsign-pdf-viewer")
+			expect(viewers.some(v => v.getAttribute("data-fields")?.includes("field-principal:r:ink"))).toBe(
+				true
+			)
+			expect(viewers.some(v => v.getAttribute("data-fields")?.includes("field-enp:i"))).toBe(true)
+		})
 		expect(screen.queryByRole("button", { name: "Sign Principal signature" })).toBeNull()
 	})
 
 	it("keeps ENP fields read-only while other signers are pending", async () => {
 		const user = userEvent.setup()
 		const view = renderEnp(true)
-		expect(await screen.findByRole("status")).toHaveTextContent("Waiting for signers")
-		expect(await screen.findByRole("button", { name: "Sign ENP signature" })).toBeDisabled()
-		await user.click(screen.getByRole("checkbox", { name: QSIGN_ASSENT_WORDING }))
-		expect(screen.getByRole("button", { name: "Complete signature" })).toBeDisabled()
+		expect(await screen.findByRole("button", { name: "Sign next" })).toBeDisabled()
+
+		const sheet = await openFieldsSheet(user)
+		expect(within(sheet).getByRole("status")).toHaveTextContent("Waiting for signers")
+		expect(within(sheet).getByRole("button", { name: "Sign ENP signature" })).toBeDisabled()
+		await user.click(within(sheet).getByRole("checkbox", { name: QSIGN_ASSENT_WORDING }))
+		expect(within(sheet).getByRole("button", { name: "Complete signature" })).toBeDisabled()
 
 		view.rerender(
 			<QsignSignerCeremony
@@ -231,8 +280,10 @@ describe("QsignSignerCeremony", () => {
 				otherSignersPending={false}
 			/>
 		)
-		expect(screen.queryByRole("status")).toBeNull()
-		expect(screen.getByRole("button", { name: "Sign ENP signature" })).toBeEnabled()
+		await waitFor(() => {
+			expect(screen.queryByRole("status")).toBeNull()
+		})
+		expect(within(sheet).getByRole("button", { name: "Sign ENP signature" })).toBeEnabled()
 	})
 
 	it("completes without a certificate upload and retries step-up with the same assent id", async () => {
@@ -247,12 +298,13 @@ describe("QsignSignerCeremony", () => {
 		renderEnp(false)
 
 		await applyTypedSignature(user)
-		// Managed custody: the platform holds the ENP certificate, so the
-		// ceremony renders no upload fields at all.
 		expect(screen.queryByLabelText("Certificate file (.p12)")).toBeNull()
 		expect(screen.queryByLabelText("Certificate passphrase")).toBeNull()
-		await user.click(screen.getByRole("checkbox", { name: QSIGN_ASSENT_WORDING }))
-		await user.click(screen.getByRole("button", { name: "Complete signature" }))
+
+		await user.click(screen.getByRole("button", { name: "Review & complete" }))
+		const tools = screen.getByRole("dialog", { name: "Signing tools" })
+		await user.click(within(tools).getByRole("checkbox", { name: QSIGN_ASSENT_WORDING }))
+		await user.click(within(tools).getByRole("button", { name: "Complete signature" }))
 
 		expect(await screen.findByRole("dialog", { name: "Email code" })).toBeInTheDocument()
 		await user.type(screen.getByRole("textbox", { name: "Email code" }), "123456")

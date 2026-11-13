@@ -1,4 +1,4 @@
-import { Module } from "@nestjs/common"
+import { Module, forwardRef } from "@nestjs/common"
 
 import { NotarizedPdfDeliveryModule } from "@/services/email/notarized-pdf-delivery.module"
 import { SigningModule } from "@/common/signing/signing.module"
@@ -8,12 +8,18 @@ import { EmailMfaService } from "../email-mfa/email-mfa.service"
 import { FilesModule } from "../files/files.module"
 import { QuicksignModule } from "../quicksign/quicksign.module"
 import { QuicksignService } from "../quicksign/quicksign.service"
+import { MeetingEnbSigningService } from "../sessions/meeting-enb-signing.service"
 import {
 	QsignNotarizedPackageBuilder,
 	QsignNotarizeSealService,
 } from "./qsign-notarize-seal.service"
 import { QsignSigningController } from "./qsign-signing.controller"
-import { QSIGN_ENP_HANDOFF, QSIGN_NEXT_TURN, QSIGN_STEP_UP } from "./qsign-signing.ports"
+import {
+	QSIGN_ENB_SYNC,
+	QSIGN_ENP_HANDOFF,
+	QSIGN_NEXT_TURN,
+	QSIGN_STEP_UP,
+} from "./qsign-signing.ports"
 import { QsignSigningService } from "./qsign-signing.service"
 
 @Module({
@@ -23,6 +29,7 @@ import { QsignSigningService } from "./qsign-signing.service"
 		EmailMfaModule,
 		QuicksignModule,
 		NotarizedPdfDeliveryModule,
+		forwardRef(() => require("../sessions/sessions.module").SessionsModule),
 	],
 	controllers: [QsignSigningController],
 	providers: [
@@ -32,6 +39,7 @@ import { QsignSigningService } from "./qsign-signing.service"
 		{ provide: QSIGN_STEP_UP, useExisting: EmailMfaService },
 		{ provide: QSIGN_NEXT_TURN, useExisting: QuicksignService },
 		{ provide: QSIGN_ENP_HANDOFF, useExisting: QsignNotarizeSealService },
+		{ provide: QSIGN_ENB_SYNC, useExisting: MeetingEnbSigningService },
 	],
 	exports: [QsignSigningService],
 })

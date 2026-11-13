@@ -1,0 +1,593 @@
+"use client"
+
+import * as React from "react"
+import {
+	ArrowRight01Icon,
+	Loading03Icon,
+	Pen01Icon,
+	Tick02Icon,
+} from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
+
+import type { FieldOverlay, SigningUiField } from "@repo/signing-ui"
+import { PdfViewerWithOverlay } from "@repo/signing-ui"
+
+import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
+import { Badge } from "@/core/components/ui/badge"
+import { Button } from "@/core/components/ui/button"
+import { Progress } from "@/core/components/ui/progress"
+import { cn } from "@/core/lib/utils"
+
+import { QSIGN_ASSENT_VERSION_ID, QSIGN_ASSENT_WORDING } from "../lib/assent"
+import { QSIGN_PDF_WORKER_SRC } from "../lib/pdf-worker"
+
+export type CeremonyShellApi = {
+	signField: (
+		fieldId: string,
+		signature: {
+			dataUrl: string
+			type: "drawn" | "typed" | "uploaded" | "default"
+			clientTimezone?: string
+		}
+	) => Promise<void>
+	complete: () => Promise<unknown>
+	acceptedVersionId: string | null
+	acceptAssent: (versionId: string) => void
+	waitingForSigners: boolean
+	fields: SigningUiField[]
+}
+
+function toOverlayFields(
+	fields: readonly SigningUiField[],
+	interactive: boolean
+): FieldOverlay[] {
+	return fields.map(field => ({
+		id: field.id,
+		type: field.type,
+		label: field.label,
+		position: { x: field.x, y: field.y, pageNumber: field.pageNumber },
+		size: { width: field.width, height: field.height },
+		signed: field.signed,
+		signatureValue: field.signatureValue,
+		rotation: field.rotation,
+		interactive: interactive && !field.signed,
+	}))
+}
+
+export function CeremonySigningRail({
+	signerHeading,
+	documentUrl,
+	api,
+	signing,
+	completing,
+	compact = false,
+	hideReturn = false,
+	onClose,
+	onSignField,
+	onComplete,
+}: {
+	signerHeading: string
+	documentUrl: string | null
+	api: CeremonyShellApi
+	signing: boolean
+	completing: boolean
+	compact?: boolean
+	hideReturn?: boolean
+	onClose?: () => void
+	onSignField: (fieldId: string) => void
+	onComplete: () => void
+}) {
+	const assentChecked = api.acceptedVersionId === QSIGN_ASSENT_VERSION_ID
+	const allFieldsSigned = api.fields.length > 0 && api.fields.every(field => field.signed)
+	const canComplete = !api.waitingForSigners && assentChecked && allFieldsSigned && !completing
+	const signedCount = api.fields.filter(field => field.signed).length
+	const totalFields = api.fields.length
+	const dense = compact || api.fields.length >= 3
+
+	return (
+		<div className="flex min-h-0 flex-1 flex-col">
+			<div
+				className={cn(
+					"min-h-0 flex-1 overflow-y-auto overscroll-contain",
+					dense ? "space-y-2 pr-0.5" : "space-y-3 pr-1"
+				)}
+			>
+				<div>
+					<div className="flex items-start justify-between gap-2">
+						<h2 className={cn("font-semibold", compact ? "text-sm" : "text-base")}>
+							{signerHeading}
+						</h2>
+						{totalFields > 0 ? (
+							<span className="text-muted-foreground shrink-0 text-xs tabular-nums">
+								{signedCount}/{totalFields}
+							</span>
+						) : null}
+					</div>
+					{documentUrl ? (
+						<a
+							href={documentUrl}
+							target="_blank"
+							rel="noreferrer"
+							className="text-muted-foreground text-xs underline-offset-2 hover:underline"
+						>
+							Open document
+						</a>
+					) : null}
+					<p className="text-muted-foreground mt-1 text-xs">
+						Click a field on the PDF or Sign below to apply your mark.
+					</p>
+				</div>
+
+				{api.waitingForSigners ? (
+					<Alert>
+						<AlertTitle>Waiting for earlier signers</AlertTitle>
+						<AlertDescription>
+							<p role="status">Waiting for signers</p>
+							You can review the document, but signing stays off until they finish.
+						</AlertDescription>
+					</Alert>
+				) : null}
+
+				<section className="space-y-2">
+					<div className="flex items-baseline justify-between gap-2 px-0.5">
+						<h3 className="text-sm font-semibold">Your fields</h3>
+					</div>
+					<ul className="divide-border border-border overflow-hidden rounded-lg border">
+						{api.fields.map(field => (
+							<li
+								key={field.id}
+								className={cn(
+									"hover:bg-accent/50 border-border border-b last:border-b-0",
+									dense ? "px-2 py-1.5" : "px-3 py-2.5"
+								)}
+							>
+								<div className={cn("flex items-center", dense ? "gap-2" : "gap-2.5")}>
+									<span
+										className={cn(
+											"flex shrink-0 items-center justify-center rounded-full",
+											dense ? "size-6" : "size-8",
+											field.signed
+												? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+												: "bg-muted text-muted-foreground"
+										)}
+										aria-hidden
+									>
+										{field.signed ? (
+											<HugeiconsIcon
+												icon={Tick02Icon}
+												className={dense ? "size-3.5" : "size-4"}
+												strokeWidth={2}
+											/>
+										) : (
+											<HugeiconsIcon
+												icon={Pen01Icon}
+												className={dense ? "size-3" : "size-3.5"}
+												strokeWidth={2}
+											/>
+										)}
+									</span>
+									<div className="min-w-0 flex-1">
+										<p
+											className={cn(
+												"truncate leading-tight font-medium",
+												dense ? "text-xs" : "text-sm"
+											)}
+										>
+											{field.label}
+										</p>
+									</div>
+									{field.signed ? (
+										<Badge variant="secondary" className="shrink-0">
+											Signed
+										</Badge>
+									) : (
+										<Button
+											type="button"
+											size="sm"
+											variant="secondary"
+											className={dense ? "h-7 px-2 text-xs" : undefined}
+											disabled={api.waitingForSigners || signing || completing}
+											aria-label={`Sign ${field.label}`}
+											onClick={() => onSignField(field.id)}
+										>
+											Sign
+										</Button>
+									)}
+								</div>
+							</li>
+						))}
+					</ul>
+				</section>
+			</div>
+
+			<div
+				className={cn(
+					"bg-card shrink-0 space-y-3 border-t",
+					compact ? "pt-3" : "pt-4"
+				)}
+			>
+				<label className="flex items-start gap-2 text-sm leading-snug">
+					<input
+						type="checkbox"
+						className="mt-0.5 size-4 shrink-0"
+						checked={assentChecked}
+						disabled={completing}
+						onChange={event => {
+							api.acceptAssent(event.target.checked ? QSIGN_ASSENT_VERSION_ID : "")
+						}}
+					/>
+					<span>{QSIGN_ASSENT_WORDING}</span>
+				</label>
+				<p className="text-muted-foreground text-xs">Assent version {QSIGN_ASSENT_VERSION_ID}</p>
+
+				<Button
+					type="button"
+					className={cn(
+						"w-full gap-2 font-semibold",
+						compact ? "h-11 text-sm" : "h-12 text-base"
+					)}
+					disabled={!canComplete}
+					onClick={onComplete}
+				>
+					{completing ? (
+						<HugeiconsIcon icon={Loading03Icon} className="size-4 animate-spin" strokeWidth={2} />
+					) : null}
+					{completing ? "Signing…" : "Complete signature"}
+				</Button>
+
+				{!allFieldsSigned ? (
+					<p className="text-center text-xs text-amber-700 dark:text-amber-400">
+						Sign every field above to enable Complete signature.
+					</p>
+				) : !assentChecked ? (
+					<p className="text-center text-xs text-amber-700 dark:text-amber-400">
+						Accept the terms to enable Complete signature.
+					</p>
+				) : api.waitingForSigners ? (
+					<p className="text-center text-xs text-amber-700 dark:text-amber-400">
+						Waiting for earlier signers before you can complete.
+					</p>
+				) : null}
+
+				{onClose && !hideReturn ? (
+					<Button
+						type="button"
+						variant="outline"
+						className="w-full"
+						disabled={completing}
+						onClick={onClose}
+					>
+						Return to session
+					</Button>
+				) : null}
+			</div>
+		</div>
+	)
+}
+
+function CeremonyPdfPane({
+	documentUrl,
+	fields,
+	peerFields,
+	fieldsInteractive,
+	className,
+	onFieldClick,
+}: {
+	documentUrl: string | null
+	fields: SigningUiField[]
+	peerFields: SigningUiField[]
+	fieldsInteractive: boolean
+	className?: string
+	onFieldClick: (fieldId: string) => void
+}) {
+	if (!documentUrl) {
+		return (
+			<div
+				className={cn(
+					"text-muted-foreground flex items-center justify-center p-6 text-sm",
+					className
+				)}
+			>
+				Loading document…
+			</div>
+		)
+	}
+	return (
+		<PdfViewerWithOverlay
+			fileUrl={documentUrl}
+			workerSrc={QSIGN_PDF_WORKER_SRC}
+			fields={[
+				...toOverlayFields(fields, fieldsInteractive),
+				...toOverlayFields(peerFields, false),
+			]}
+			fitMode="width"
+			bare
+			className={className}
+			onFieldClick={onFieldClick}
+		/>
+	)
+}
+
+export function CeremonyDesktopShell({
+	signerHeading,
+	documentUrl,
+	api,
+	peerFields,
+	signing,
+	completing,
+	fill,
+	onClose,
+	onSignField,
+	onComplete,
+}: {
+	signerHeading: string
+	documentUrl: string | null
+	api: CeremonyShellApi
+	peerFields: SigningUiField[]
+	signing: boolean
+	completing: boolean
+	fill?: boolean
+	onClose?: () => void
+	onSignField: (fieldId: string) => void
+	onComplete: () => void
+}) {
+	const fieldsInteractive = !api.waitingForSigners
+
+	return (
+		<div
+			className={cn(
+				"hidden min-h-0 grid-cols-1 items-start gap-5 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(280px,340px)]",
+				fill && "min-h-0 flex-1"
+			)}
+		>
+			<div className="bg-muted/20 min-h-[320px] w-full overflow-hidden rounded-2xl border lg:min-h-0 lg:self-stretch">
+				<CeremonyPdfPane
+					documentUrl={documentUrl}
+					fields={api.fields}
+					peerFields={peerFields}
+					fieldsInteractive={fieldsInteractive}
+					className="h-full min-h-[320px] lg:min-h-0"
+					onFieldClick={fieldId => {
+						if (api.waitingForSigners) return
+						const target = api.fields.find(field => field.id === fieldId)
+						if (!target || target.signed) return
+						onSignField(fieldId)
+					}}
+				/>
+			</div>
+			<aside className="border-border bg-card sticky top-4 flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden rounded-2xl border p-4 shadow-sm lg:max-h-[calc(100dvh-3rem)]">
+				<CeremonySigningRail
+					signerHeading={signerHeading}
+					documentUrl={documentUrl}
+					api={api}
+					signing={signing}
+					completing={completing}
+					onClose={onClose}
+					onSignField={onSignField}
+					onComplete={onComplete}
+				/>
+			</aside>
+		</div>
+	)
+}
+
+export function CeremonyMobileShell({
+	signerHeading,
+	documentUrl,
+	api,
+	peerFields,
+	signing,
+	completing,
+	onClose,
+	onSignField,
+	onComplete,
+}: {
+	signerHeading: string
+	documentUrl: string | null
+	api: CeremonyShellApi
+	peerFields: SigningUiField[]
+	signing: boolean
+	completing: boolean
+	onClose?: () => void
+	onSignField: (fieldId: string) => void
+	onComplete: () => void
+}) {
+	const [dockExpanded, setDockExpanded] = React.useState(false)
+	const grabStartYRef = React.useRef<number | null>(null)
+	const grabMovedRef = React.useRef(false)
+	const fieldsInteractive = !api.waitingForSigners
+	const signedCount = api.fields.filter(field => field.signed).length
+	const allSigned = api.fields.length > 0 && api.fields.every(field => field.signed)
+	const nextUnsigned = api.fields.find(field => !field.signed)
+	const progressValue =
+		api.fields.length > 0 ? Math.round((signedCount / api.fields.length) * 100) : 0
+
+	function expandDock() {
+		setDockExpanded(true)
+	}
+	function collapseDock() {
+		setDockExpanded(false)
+	}
+
+	return (
+		<div className="bg-background relative flex min-h-0 flex-1 flex-col overflow-hidden lg:hidden">
+			<div
+				className={cn(
+					"bg-muted/15 relative min-h-0 flex-1 overflow-hidden",
+					"pb-[calc(5.75rem+env(safe-area-inset-bottom))]"
+				)}
+			>
+				<CeremonyPdfPane
+					documentUrl={documentUrl}
+					fields={api.fields}
+					peerFields={peerFields}
+					fieldsInteractive={fieldsInteractive}
+					className="size-full min-h-0"
+					onFieldClick={fieldId => {
+						if (api.waitingForSigners) return
+						const target = api.fields.find(field => field.id === fieldId)
+						if (!target || target.signed) return
+						onSignField(fieldId)
+					}}
+				/>
+			</div>
+
+			{dockExpanded ? (
+				<button
+					type="button"
+					aria-label="Close signing sheet"
+					className="animate-in fade-in absolute inset-0 z-[109] bg-black/25 duration-200"
+					onClick={collapseDock}
+				/>
+			) : null}
+
+			<div
+				role="dialog"
+				aria-modal={dockExpanded}
+				aria-label={dockExpanded ? "Signing tools" : "Signing dock"}
+				className={
+					dockExpanded
+						? "bg-background border-border absolute inset-x-0 bottom-0 z-[110] flex max-h-[min(72dvh,85vh)] flex-col overflow-hidden rounded-t-3xl border-t pb-[env(safe-area-inset-bottom,0px)] shadow-[0_-12px_40px_rgba(0,0,0,0.28)]"
+						: "bg-background border-border absolute inset-x-0 bottom-0 z-[110] flex flex-col overflow-hidden rounded-t-3xl border-t pb-[env(safe-area-inset-bottom,0px)] shadow-[0_-12px_40px_rgba(0,0,0,0.28)]"
+				}
+			>
+				<button
+					type="button"
+					aria-label={dockExpanded ? "Collapse signing sheet" : "Open signing sheet"}
+					aria-expanded={dockExpanded}
+					className="relative flex h-5 w-full shrink-0 touch-none items-center justify-center"
+					onPointerDown={event => {
+						if (event.button !== 0) return
+						grabStartYRef.current = event.clientY
+						grabMovedRef.current = false
+						if (typeof event.currentTarget.setPointerCapture === "function") {
+							event.currentTarget.setPointerCapture(event.pointerId)
+						}
+					}}
+					onPointerMove={event => {
+						const startY = grabStartYRef.current
+						if (startY === null) return
+						const delta = startY - event.clientY
+						if (Math.abs(delta) > 8) grabMovedRef.current = true
+						if (!dockExpanded && delta > 36) {
+							grabStartYRef.current = null
+							expandDock()
+						} else if (dockExpanded && delta < -48) {
+							grabStartYRef.current = null
+							collapseDock()
+						}
+					}}
+					onPointerUp={event => {
+						const wasDrag = grabMovedRef.current
+						grabStartYRef.current = null
+						grabMovedRef.current = false
+						if (typeof event.currentTarget.releasePointerCapture === "function") {
+							try {
+								event.currentTarget.releasePointerCapture(event.pointerId)
+							} catch {
+								// Already released when a snap threshold fired.
+							}
+						}
+						if (!wasDrag) {
+							if (dockExpanded) collapseDock()
+							else expandDock()
+						}
+					}}
+					onPointerCancel={() => {
+						grabStartYRef.current = null
+						grabMovedRef.current = false
+					}}
+				>
+					<span
+						className="bg-muted-foreground/50 absolute top-1/2 left-1/2 h-1.5 w-10 -translate-x-1/2 -translate-y-1/2 rounded-full"
+						aria-hidden
+					/>
+				</button>
+
+				{dockExpanded ? (
+					<div className="flex min-h-0 flex-1 flex-col overflow-hidden px-4 pb-4">
+						<CeremonySigningRail
+							compact
+							signerHeading={signerHeading}
+							documentUrl={documentUrl}
+							api={api}
+							signing={signing}
+							completing={completing}
+							onClose={onClose}
+							onSignField={fieldId => {
+								collapseDock()
+								onSignField(fieldId)
+							}}
+							onComplete={onComplete}
+						/>
+					</div>
+				) : (
+					<div className="shrink-0 px-3 pb-3">
+						<Progress
+							value={progressValue}
+							aria-label="Signing progress"
+							className="mb-2.5 gap-0 [&_[data-slot=progress-track]]:h-1.5"
+						/>
+						<div className="flex items-center gap-2">
+							{allSigned ? (
+								<Button
+									type="button"
+									className="h-12 min-w-0 flex-[1.6] gap-2 rounded-full text-base font-semibold"
+									disabled={completing}
+									onClick={expandDock}
+								>
+									{completing ? (
+										<HugeiconsIcon
+											icon={Loading03Icon}
+											className="size-5 shrink-0 animate-spin"
+											strokeWidth={2}
+										/>
+									) : null}
+									Review & complete
+								</Button>
+							) : (
+								<Button
+									type="button"
+									className="h-12 min-w-0 flex-[1.6] gap-2 rounded-full text-base font-semibold"
+									disabled={!nextUnsigned || api.waitingForSigners || signing}
+									onClick={() => {
+										if (!nextUnsigned) return
+										onSignField(nextUnsigned.id)
+									}}
+								>
+									<HugeiconsIcon icon={Pen01Icon} className="size-5 shrink-0" strokeWidth={2} />
+									<span className="truncate">Sign next</span>
+									<HugeiconsIcon
+										icon={ArrowRight01Icon}
+										className="size-5 shrink-0 opacity-80"
+										strokeWidth={2}
+									/>
+								</Button>
+							)}
+							<Button
+								type="button"
+								variant="outline"
+								className="h-12 min-w-[5.25rem] flex-1 rounded-full px-3"
+								onClick={expandDock}
+								aria-label="Open fields and options"
+							>
+								Fields
+							</Button>
+						</div>
+						{onClose ? (
+							<Button
+								type="button"
+								variant="ghost"
+								className="text-muted-foreground mt-1 h-8 w-full text-xs"
+								disabled={completing}
+								onClick={onClose}
+							>
+								Return to session
+							</Button>
+						) : null}
+					</div>
+				)}
+			</div>
+		</div>
+	)
+}
