@@ -146,6 +146,26 @@ describe("useUploadLocationPipeline", () => {
 		expect(result.current.phase).toBe("vpn")
 	})
 
+	it("maps a server vpn_detected refusal to vpn even when the VPN flag is off", async () => {
+		mockGeo.mockReturnValue({ ...noGeo, position: position(), bestPosition: position() })
+		const { result } = renderHook(() =>
+			useUploadLocationPipeline({ active: true, vpnDetectionEnabled: false })
+		)
+		await waitFor(() => expect(mutate).toHaveBeenCalled())
+		act(() => lastMutateOptions().onSuccess({ allowed: false, reason: "vpn_detected" }))
+		expect(result.current.phase).toBe("vpn")
+	})
+
+	it("does not read vpn_detected as a block when the server allowed the upload", async () => {
+		mockGeo.mockReturnValue({ ...noGeo, position: position(), bestPosition: position() })
+		const { result } = renderHook(() =>
+			useUploadLocationPipeline({ active: true, vpnDetectionEnabled: false })
+		)
+		await waitFor(() => expect(mutate).toHaveBeenCalled())
+		act(() => lastMutateOptions().onSuccess({ allowed: true, reason: "in_philippines" }))
+		expect(result.current.phase).toBe("verified")
+	})
+
 	it.each(["server_error", "google_maps_api_error", "location_unknown", "geolocation_error"])(
 		"maps %s to the generic error phase",
 		async reason => {

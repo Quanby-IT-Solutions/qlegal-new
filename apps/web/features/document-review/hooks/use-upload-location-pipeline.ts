@@ -192,7 +192,13 @@ export function useUploadLocationPipeline({
 					if (run !== runIdRef.current) return
 					setVerifyResult(result)
 					setExpectedIp(result.clientIp ?? null)
-					const outcome = classifyVerifyLocationResult(result, { vpnDetectionEnabled })
+					// The server already refused this upload for a VPN or proxy. Say so, whatever the web
+					// VPN flag is, instead of the generic error. (Upload gate only: the flag still
+					// controls the pre-check, the WebRTC cross-check and the other VPN signals.)
+					const outcome =
+						!result.allowed && result.reason === "vpn_detected"
+							? "vpn"
+							: classifyVerifyLocationResult(result, { vpnDetectionEnabled })
 					if (outcome === "vpn") setPhase("vpn")
 					else if (outcome === "allowed_needs_network_cross_check") setPhase("confirming")
 					else if (outcome === "allowed") setPhase("verified")
