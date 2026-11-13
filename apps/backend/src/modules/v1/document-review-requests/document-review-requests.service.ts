@@ -180,6 +180,7 @@ import {
 	secretaryCanViewForEnp,
 } from "../secretary/lib/secretary-can-act-for-enp"
 import { HybridSignerSetupService } from "../sessions/hybrid-signer-setup.service"
+import { assertUploadLocationVerified } from "../sessions/lib/upload-location-guard"
 import { SessionsService } from "../sessions/sessions.service"
 import { TokensService } from "../tokens/tokens.service"
 import { activeReviewFileSql } from "./lib/active-review-file"
@@ -499,6 +500,12 @@ function rejectRetiredQueuedAdmission(mode: unknown): void {
 const HYBRID_SETUP_PENDING_REASON = "Waiting for the client to confirm the signing setup"
 const HYBRID_SETUP_CLIENT_READ_ONLY_MESSAGE =
 	"Your notary sets the signing setup. Review it and confirm to continue."
+
+/** Server-set options for {@link DocumentReviewRequestsService.create}; never derived from request input. */
+export interface CreateDocumentReviewRequestOptions {
+	/** Skip upload location enforcement. See the `create` parameter docs for the allowed setters. */
+	skipUploadLocationCheck?: boolean
+}
 
 @Injectable()
 export class DocumentReviewRequestsService {
@@ -1161,7 +1168,15 @@ export class DocumentReviewRequestsService {
 
 	async create(
 		ctx: QlegalSessionContext | null,
-		input: CreateDocumentReviewRequest
+		input: CreateDocumentReviewRequest,
+		/**
+		 * Server-set only; deliberately NOT part of the Zod-validated `input`, so a request body
+		 * cannot carry it. The one exemption from upload location enforcement, with exactly two
+		 * setters: the oRPC handler (from `req.partnerDelegation`, which only the partner
+		 * delegation middleware assigns) and the DMS partner handoff submit. Everything else,
+		 * including enterprise intake, is enforced by default.
+		 */
+		options?: CreateDocumentReviewRequestOptions
 	): Promise<DocumentReviewRequest> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		const submissionHash = input.dmsBatchId ? dmsSubmissionHash(input) : null
@@ -1185,6 +1200,13 @@ export class DocumentReviewRequestsService {
 			}
 		}
 		await assertNotarizeModuleEnabled()
+		if (options?.skipUploadLocationCheck !== true) {
+			await assertUploadLocationVerified({
+				userId: ctx.userId,
+				appointmentPurpose: input.appointmentPurpose,
+				caller: "create",
+			})
+		}
 
 		// Bootstrap a client profile if missing (mirrors appointments.create logic)
 		let canSendAsClient = ctx.role === "client"

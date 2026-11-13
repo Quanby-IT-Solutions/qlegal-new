@@ -126,7 +126,13 @@ export class DocumentReviewRequestsController {
 			// meant no request could be created from the phone.
 			if (key && input.dmsBatchId && key !== input.dmsBatchId)
 				throw new ORPCError("BAD_REQUEST", { message: "Idempotency-Key must match dmsBatchId" })
-			return this.service.create(qlegal, input)
+			// Partner-delegated calls (the DMS partner server has no browser, so no GPS) are the only
+			// exemption from upload location enforcement. `req.partnerDelegation` is assigned solely by
+			// the delegation middleware after it validates the API key and linked-user token; it is
+			// never derived from a header, a body field or the user's role.
+			return this.service.create(qlegal, input, {
+				skipUploadLocationCheck: Boolean(req.partnerDelegation),
+			})
 		})
 	}
 

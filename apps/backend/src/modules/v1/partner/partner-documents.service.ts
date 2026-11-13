@@ -271,7 +271,9 @@ export class PartnerDocumentsService {
 			documents: [{ fileObjectId, displayName: row.fileName.slice(0, 255) }],
 			proposedSlots: [],
 		}
-		const review = await this.reviews.create(ctx, input)
+		// The DMS handoff is exempt from upload location enforcement (owner decision). This bypass is
+		// set here, in server code only; it is not reachable from any request header or body field.
+		const review = await this.reviews.create(ctx, input, { skipUploadLocationCheck: true })
 
 		await db
 			.update(partnerDocumentHandoffs)
