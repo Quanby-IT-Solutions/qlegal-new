@@ -408,9 +408,17 @@ export class FilesService {
 		enpUserId: string
 		clientUserId: string
 		clientEmail?: string
+		activeContext?: "personal" | "firm" | null
 		file: Express.Multer.File
 	}): Promise<{ fileObjectId: string }> {
-		if (!(await enpCanUploadForClient(args.enpUserId, args.clientUserId, args.clientEmail))) {
+		if (
+			!(await enpCanUploadForClient(
+				args.enpUserId,
+				args.clientUserId,
+				args.clientEmail,
+				args.activeContext
+			))
+		) {
 			throw new BadRequestException(
 				"You can only upload for clients you have worked with or clients of your firm"
 			)

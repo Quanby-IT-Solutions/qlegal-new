@@ -201,6 +201,7 @@ export class FilesController {
 			enpUserId: q.userId,
 			clientUserId: rawClientId.trim(),
 			clientEmail: typeof rawClientEmail === "string" ? rawClientEmail.trim() : undefined,
+			activeContext: q.activeContext,
 			file,
 		})
 	}
