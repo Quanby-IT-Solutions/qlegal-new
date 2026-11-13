@@ -38,6 +38,7 @@ import { assertNotaryTextFitsV11 } from "./certificate-v11-render.js"
 import { composeResolvedNotarizedPdf } from "./compose-resolved-notarized-pdf.js"
 import { renderNotarialCertificate } from "./render-notarial-certificate.js"
 import {
+	composeAndResolve,
 	composeFrozen,
 	decodedPageContent,
 	NOTARY,
@@ -128,25 +129,7 @@ const DETAIL_BASELINES = Array.from({ length: 9 }, (_, k) => 386.11 + 13.169 * k
 
 async function composedAndResolved(signers: string[] = ["Grace Hopper"]) {
 	await loadFaces()
-	const composed = await composeFrozen(11, "JURAT", signers, true)
-	const resolved = await composeResolvedNotarizedPdf({
-		merged: composed.bytes,
-		snapshot: {
-			...SNAPSHOT,
-			edstAmount: "PHP 0.00",
-			edstReference: "FAKE-REF",
-			edstPaidAt: new Date("2026-01-01T00:00:00Z"),
-			edstDsCode: "FAKE",
-			edstDocType: "Affidavit",
-		},
-		code: "7F3KM9D2BX",
-		verifyBaseUrl: VERIFY,
-		certificatePages: composed.certificatePages,
-		layoutVersion: 11,
-		signerCount: signers.length,
-		notarialLayout: "AFFIDAVIT_JURAT",
-		pageFrame: "qsign-reference",
-	})
+	const { composed, resolved } = await composeAndResolve("JURAT", "AFFIDAVIT_JURAT", signers)
 	return {
 		composed: await measurePdfStyleAllPages(composed.bytes),
 		resolved: await measurePdfStyleAllPages(resolved.bytes),
@@ -414,7 +397,7 @@ describe("v11 page structure", () => {
 })
 
 describe("how v11 is chosen and pinned", () => {
-	it("new jurats compose at v11; every other act stays v10", () => {
+	it("every new act composes at v11", () => {
 		expect(CERTIFICATE_REFERENCE_LAYOUT_VERSION).toBe(11)
 		expect(certificateLayoutVersionForClause("JURAT")).toBe(11)
 		for (const clause of [
@@ -424,10 +407,10 @@ describe("how v11 is chosen and pinned", () => {
 			"SIGNATURE_WITNESSING",
 			"COPY_CERTIFICATION",
 		] as const) {
-			expect(certificateLayoutVersionForClause(clause)).toBe(10)
+			expect(certificateLayoutVersionForClause(clause)).toBe(11)
 		}
 		expect(certificateLayoutVersionForLayout("AFFIDAVIT_JURAT")).toBe(11)
-		expect(certificateLayoutVersionForLayout("DEED_OF_SALE_ACKNOWLEDGMENT")).toBe(10)
+		expect(certificateLayoutVersionForLayout("DEED_OF_SALE_ACKNOWLEDGMENT")).toBe(11)
 	})
 
 	it("a stored version is a pure function of what was stamped: v10 stays v10, null stays v1", () => {
@@ -452,8 +435,8 @@ describe("how v11 is chosen and pinned", () => {
 				notarialLayout: null,
 			}).version
 		).toBe(1)
-		// v11 is jurat-only: it refuses to guess a geometry for another act.
-		expect(() => certificateLayout(11, 1, "ACKNOWLEDGMENT")).toThrow()
+		// v11 lays out every act; an act's stored v10 stays v10.
+		expect(certificateLayout(11, 1, "ACKNOWLEDGMENT").clause).toBe("ACKNOWLEDGMENT")
 	})
 
 	it("renderNotarialCertificate defaults a new jurat to v11 and leaves v10 byte-identical when pinned", async () => {
@@ -468,9 +451,12 @@ describe("how v11 is chosen and pinned", () => {
 		expect(byDefault).toEqual(explicit11)
 		expect(byDefault).not.toEqual(pinned10)
 
-		// An acknowledgment keeps composing at v10, exactly as before.
+		// An acknowledgment now composes at v11 too, and still renders at a pinned v10.
 		const ack = { ...input, actType: "ACKNOWLEDGMENT" as const }
 		expect(await pageFingerprints(await renderNotarialCertificate(ack))).toEqual(
+			await pageFingerprints(await renderNotarialCertificate(ack, { layoutVersion: 11 }))
+		)
+		expect(await pageFingerprints(await renderNotarialCertificate(ack))).not.toEqual(
 			await pageFingerprints(await renderNotarialCertificate(ack, { layoutVersion: 10 }))
 		)
 	})

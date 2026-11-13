@@ -6,6 +6,7 @@ import { PDFDocument } from "pdf-lib"
 
 import {
 	CERTIFICATE_RULE_I_LAYOUT_VERSION,
+	certificateLayout,
 	loadNotarialAssets,
 	renderNotarialFrame,
 	RULE_I_SEAL_HEIGHT_PT,
@@ -213,9 +214,15 @@ async function readSeal(bytes: Uint8Array): Promise<{ text: string; qr: string }
  * verification URL side by side; the QR is the 41.02 pt square at x 249.824,
  * 266.891 + 10.418 pt below the page top (measured from the owner's reference).
  */
-async function readCompactCard(bytes: Uint8Array): Promise<{ text: string; qr: string }> {
+async function readCompactCard(
+	bytes: Uint8Array,
+	clause: Parameters<typeof certificateLayout>[2] = "JURAT",
+	signerCount = 1
+): Promise<{ text: string; qr: string }> {
 	const { lines, rects } = await measurePdfLines(bytes)
-	const box = { x: 249.824, y: 842 - 318.329, width: 41.02, height: 41.02 } as StyleRect
+	// The card's QR square moves down with the act's own closing text and one
+	// signer row each; the layout is the one place that knows by how much.
+	const box = certificateLayout(11, signerCount, clause).rects.notaryQr as StyleRect
 	return {
 		text: lines
 			.map(line => line.text)
@@ -229,42 +236,29 @@ type DrawnLine = { x: number; y: number; text: string }
 
 /** The date slot is painted after the chrome run, so compare baselines. */
 function expectActDate(lines: DrawnLine[], sworn: string, signed: string, jurat: boolean): void {
+	// v11 sets the clause justified word by word, so the date can wrap across
+	// two lines. Read the page in reading order and count the whole date: once
+	// in the jurat's sentence, twice in an act with an opening and a closing
+	// ("this <date>:" and "on this <date>.").
 	const signedLine = lines.find(line => line.text.includes("Digitally signed on"))
 	expect(signedLine?.text).toContain(signed)
-	const dates = lines.filter(line => line.text.includes(sworn))
-	expect(dates.length).toBeGreaterThan(0)
-	for (const date of dates) {
-		// The jurat draws the closing comma on the date. The sworn value itself
-		// does not include it.
-		expect(date.text.trim().replace(/,\s*$/, "")).toBe(sworn)
-		expect(date.y).toBeGreaterThan(signedLine?.y ?? 0)
+	const rows: Array<{ y: number; parts: DrawnLine[] }> = []
+	for (const line of [...lines].sort((a, b) => b.y - a.y || a.x - b.x)) {
+		const row = rows.find(item => Math.abs(item.y - line.y) <= 1.5)
+		if (row) row.parts.push(line)
+		else rows.push({ y: line.y, parts: [line] })
 	}
-	if (jurat) {
-		const lead = lines.find(line => line.text.includes("electronic means this"))
-		expect(lead).toBeTruthy()
-		expect(Math.abs((lead?.y ?? 0) - (dates[0]?.y ?? 0))).toBeLessThanOrEqual(2)
-		expect(dates[0]?.x ?? 0).toBeGreaterThan(lead?.x ?? 0)
-		return
-	}
-	expect(dates).toHaveLength(2)
-	const closing = lines.find(line => line.text.includes("on this "))
-	expect(closing).toBeTruthy()
-	const closingDate = dates.find(date => Math.abs(date.y - (closing?.y ?? 0)) <= 1)
-	expect(closingDate).toBeTruthy()
-	expect(closingDate?.x ?? 0).toBeGreaterThan(closing?.x ?? 0)
-	expect(`${closing?.text ?? ""}${closingDate?.text ?? ""}`.replace(/\s+/g, " ")).toContain(
-		`on this ${sworn}`
-	)
-	const openingDate = dates.find(date => date !== closingDate)
-	expect(openingDate?.y ?? 0).toBeGreaterThan(closing?.y ?? 0)
-	const openingThis = lines.find(
-		line =>
-			line.text.includes("this") &&
-			!line.text.includes("on this") &&
-			line.y >= (openingDate?.y ?? 0) &&
-			line.y - (openingDate?.y ?? 0) <= 16
-	)
-	expect(openingThis?.text).toMatch(/this/)
+	const text = rows
+		.map(row =>
+			row.parts
+				.sort((a, b) => a.x - b.x)
+				.map(part => part.text)
+				.join("")
+		)
+		.join(" ")
+		.replace(/\s+/g, " ")
+	expect(text.split(sworn).length - 1).toBe(jurat ? 1 : 2)
+	if (!jurat) expect(text).toContain(`on this ${sworn}.`)
 }
 
 async function certificateLines(rows: QlegalNotarialRows): Promise<DrawnLine[]> {
@@ -553,7 +547,7 @@ describe("qlegal notarial render adapter", () => {
 			{ notarizedAt: NOTARIZED_AT, verifyOrigin: VERIFY_ORIGIN }
 		)
 		expect(Buffer.from(bytes).subarray(0, 5).toString()).toBe("%PDF-")
-		const certificate = await readSeal(bytes)
+		const certificate = await readCompactCard(bytes, "SIGNATURE_WITNESSING", 1)
 		expect(certificate.text).toContain(SEAL_NAME.toUpperCase())
 		expect(certificate.text).toContain(ROLL)
 		expect(certificate.qr).toContain("https://notario.ph/verify/document")

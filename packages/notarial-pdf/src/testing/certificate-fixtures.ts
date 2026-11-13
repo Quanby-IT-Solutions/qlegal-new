@@ -14,8 +14,11 @@ import {
 	StandardFonts,
 } from "pdf-lib"
 
+import type { CertificateClauseKey, NotarialLayoutKey } from "@repo/qsign-contracts/jurat-layout"
+
 import { certificateLayout } from "../certificate-layout.js"
 import { certificateNotaryPrefill } from "../certificate-prefill.js"
+import { composeResolvedNotarizedPdf } from "../compose-resolved-notarized-pdf.js"
 import { stampNotarialDocumentPages } from "../document-page-frame.js"
 import {
 	composeCertificateTemplate,
@@ -111,7 +114,7 @@ export async function pageFingerprints(bytes: Uint8Array): Promise<string[]> {
 
 export async function composeFrozen(
 	version: number,
-	clause: "JURAT" | "ACKNOWLEDGMENT",
+	clause: CertificateClauseKey,
 	signers: string[],
 	frame: boolean
 ) {
@@ -151,4 +154,78 @@ export const SNAPSHOT: JuratSnapshot = {
 	enb: { docNo: 1, pageNo: 1, month: 1, seriesYear: 2026 },
 	verifyUrl: "",
 	sealImage: PIXEL,
+}
+
+/**
+ * One format per clause the code supports, each with a fake signer count that
+ * exercises the act. The keys are real `NOTARIAL_LAYOUTS` formats.
+ */
+export const ACT_FIXTURES: ReadonlyArray<{
+	clause: CertificateClauseKey
+	key: NotarialLayoutKey
+	title: string
+	/** A phrase only this act's own wording prints. */
+	signature: string
+}> = [
+	{ clause: "JURAT", key: "AFFIDAVIT_JURAT", title: "JURAT", signature: "SUBSCRIBED AND SWORN" },
+	{
+		clause: "ACKNOWLEDGMENT",
+		key: "DEED_OF_SALE_ACKNOWLEDGMENT",
+		title: "ACKNOWLEDGMENT",
+		signature: "acknowledged that the same is their free act and voluntary deed",
+	},
+	{
+		clause: "ACKNOWLEDGMENT_LAND",
+		key: "LAND_CONTRACT_ACKNOWLEDGMENT",
+		title: "ACKNOWLEDGMENT",
+		signature: "of land.",
+	},
+	{
+		clause: "OATH_AFFIRMATION",
+		key: "OATH_AFFIRMATION",
+		title: "AFFIRMATION OR OATH",
+		signature: "declared under oath (or affirmation)",
+	},
+	{
+		clause: "SIGNATURE_WITNESSING",
+		key: "SIGNATURE_WITNESSING",
+		title: "SIGNATURE WITNESSING",
+		signature: "signed the foregoing electronic document in my full view",
+	},
+	{
+		clause: "COPY_CERTIFICATION",
+		key: "COPY_CERTIFICATION",
+		title: "CERTIFICATION OF TRUE COPY",
+		signature: "true, exact, complete and unaltered copy",
+	},
+]
+
+/** Compose a certificate and resolve it with the fake snapshot, as the act does. */
+export async function composeAndResolve(
+	clause: CertificateClauseKey,
+	key: NotarialLayoutKey,
+	signers: string[] = ["Grace Hopper"],
+	version = 11
+) {
+	const composed = await composeFrozen(version, clause, signers, true)
+	const resolved = await composeResolvedNotarizedPdf({
+		merged: composed.bytes,
+		snapshot: {
+			...SNAPSHOT,
+			edstAmount: "PHP 0.00",
+			edstReference: "FAKE-REF",
+			edstPaidAt: new Date("2026-01-01T00:00:00Z"),
+			edstDsCode: "FAKE",
+			edstDocType: "Affidavit",
+		},
+		code: "7F3KM9D2BX",
+		verifyBaseUrl: VERIFY,
+		certificatePages: composed.certificatePages,
+		layoutVersion: version,
+		signerCount: signers.length,
+		notarialLayout: key,
+		pageFrame: "qsign-reference",
+		parcelCount: 2,
+	})
+	return { composed, resolved }
 }

@@ -8,15 +8,19 @@ import {
 	type PDFPage,
 } from "pdf-lib"
 
-import { certificateClause } from "@repo/qsign-contracts/jurat-layout"
+import { certificateClauseSections } from "@repo/qsign-contracts/jurat-layout"
 
 import {
+	belowClosing,
+	belowTable,
 	BORDER,
 	CERTIFICATE_V11,
+	CLAUSE_PARAGRAPH_GAP,
 	rectT,
 	ROW_PITCH,
 	shiftFor,
 	yOf,
+	type V11Shifts,
 } from "./certificate-layout-v11.js"
 import {
 	CERTIFICATE_DETAIL_LABELS,
@@ -77,7 +81,7 @@ export function v11Faces(fonts: CertificateFaces): V11Faces {
 export const V11_CLAUSE_METRICS: ClauseMetrics = {
 	size: V.clause.size,
 	leading: V.clause.leading,
-	paragraphGap: 0,
+	paragraphGap: CLAUSE_PARAGRAPH_GAP,
 	wrapTolerance: V.clause.wrapTolerance,
 	underlineOffset: V.clause.underlineOffset,
 	underlineThickness: V.clause.underlineThickness,
@@ -108,8 +112,14 @@ export type V11Values = Pick<
 
 // --------------------------------------------------------------- helpers ---
 
+/** The layout's own shifts; a layout built without them is the reference's rows only. */
+function shiftsOf(layout: CertificateLayout): V11Shifts {
+	return layout.bounds.shifts ?? { top: 0, rows: shiftFor(layout.signerCapacity), closing: 0 }
+}
+
+/** How far the notary card and everything under it sits below the reference. */
 function shiftOf(layout: CertificateLayout): number {
-	return shiftFor(layout.signerCapacity)
+	return belowClosing(shiftsOf(layout))
 }
 
 function clean(text: string, font: PDFFont): string {
@@ -272,6 +282,8 @@ export function drawCertificateChromeV11(
 	layout: CertificateLayout
 ): void {
 	const shift = shiftOf(layout)
+	const shifts = shiftsOf(layout)
+	const top = shifts.top
 	const rows = layout.signerCapacity
 	const [a, b, c] = layout.bounds.containers ?? []
 	if (!a || !b || !c) throw new Error("v11 layout has no containers")
@@ -288,23 +300,30 @@ export function drawCertificateChromeV11(
 	for (let k = 0; k < 3; k++) {
 		const left = edges[k]! + BORDER
 		const right = k === 2 ? t.x1 - BORDER : edges[k + 1]!
-		fillT(page, left, t.headerFillT0, right, t.headerFillT1, HEADER_FILL)
+		fillT(page, left, t.headerFillT0 + top, right, t.headerFillT1 + top, HEADER_FILL)
 	}
 	// Horizontal rules: the top, the header/body rule, and one under each row.
 	const ruleTops = [
-		t.headerT0,
-		...Array.from({ length: rows + 1 }, (_u, i) => t.headerRuleT + i * ROW_PITCH),
+		t.headerT0 + top,
+		...Array.from({ length: rows + 1 }, (_u, i) => t.headerRuleT + top + i * ROW_PITCH),
 	]
 	for (const top of ruleTops) fillT(page, t.x0, top, t.x1 - 0.004, top + BORDER)
 	// Vertical rules, full height of the table.
-	const tableBottom = t.firstRowBottomT + shift
-	for (const left of edges) fillT(page, left, t.headerT0, left + BORDER, tableBottom)
+	const tableBottom = t.firstRowBottomT + belowTable(shifts)
+	for (const left of edges) fillT(page, left, t.headerT0 + top, left + BORDER, tableBottom)
 
 	const headers = ["NAME OF SIGNERS", "VALID ID AND NUMBER", "DATE AND PLACE OF ISSUANCE"]
 	headers.forEach((label, k) => {
 		const left = edges[k]!
 		const right = k === 2 ? t.x1 : edges[k + 1]! + BORDER
-		drawCentredAt(page, label, faces.timesBold, t.headerSize, (left + right) / 2, t.headerBaselineT)
+		drawCentredAt(
+			page,
+			label,
+			faces.timesBold,
+			t.headerSize,
+			(left + right) / 2,
+			t.headerBaselineT + top
+		)
 	})
 
 	// --- the notary card -------------------------------------------------------
@@ -487,7 +506,18 @@ export function drawCertificateValuesV11(
 	const shift = shiftOf(layout)
 
 	// --- title and clause --------------------------------------------------------
-	const title = values.title?.trim() || "JURAT"
+	// The act's own template: its title and its wording, split around the signer
+	// table. The jurat is the reference (an opening, no closing); every other act
+	// keeps the title and sections its own template defines.
+	const clause = layout.clause ?? "JURAT"
+	const facts = {
+		// No date yet reads as a blank to be filled, not a missing word.
+		date: values.swornDate || "                              ",
+		totalPages: values.clauseFacts?.totalPages ?? 2,
+		parcels: values.clauseFacts?.parcels ?? 1,
+	}
+	const sections = certificateClauseSections(clause, facts)
+	const title = values.title?.trim() || sections.title
 	drawCentredAt(
 		page,
 		clean(title, faces.timesBold),
@@ -503,6 +533,8 @@ export function drawCertificateValuesV11(
 		serifBold: faces.timesBold,
 	}
 	if (values.clauseOverride) {
+		// The host's own wording replaces the act's whole template, as in v8-v10:
+		// it is set into the opening rect and the closing region stays blank.
 		drawClauseParagraphs(
 			page,
 			layout.rects.swornDate,
@@ -511,19 +543,22 @@ export function drawCertificateValuesV11(
 			V11_CLAUSE_METRICS
 		)
 	} else {
-		const facts = {
-			// No date yet reads as a blank to be filled, not a missing word.
-			date: values.swornDate || "                              ",
-			totalPages: values.clauseFacts?.totalPages ?? 2,
-			parcels: values.clauseFacts?.parcels ?? 1,
-		}
 		drawClauseParagraphs(
 			page,
 			layout.rects.swornDate,
-			certificateClause("JURAT", facts).paragraphs,
+			sections.opening,
 			clauseFaces,
 			V11_CLAUSE_METRICS
 		)
+		if (layout.rects.clauseClosing && sections.closing.length > 0) {
+			drawClauseParagraphs(
+				page,
+				layout.rects.clauseClosing,
+				sections.closing,
+				clauseFaces,
+				V11_CLAUSE_METRICS
+			)
+		}
 	}
 
 	// --- signer rows -----------------------------------------------------------
@@ -531,7 +566,7 @@ export function drawCertificateValuesV11(
 	layout.rects.signerRows.forEach((_row, index) => {
 		const resolved = values.signerRows[index]
 		if (!resolved) return
-		const baselineT = V.table.bodyBaselineT + index * ROW_PITCH
+		const baselineT = V.table.bodyBaselineT + shiftsOf(layout).top + index * ROW_PITCH
 		const cells: Array<[string, number, number]> = [
 			[resolved.name, edges[0]!, edges[1]!],
 			[resolved.identity, edges[1]!, edges[2]!],
@@ -656,6 +691,7 @@ export function resolveCertificatePageV11(
 	stripTextInPageRects(page, [
 		certificateTitleRectV11(),
 		rects.swornDate,
+		...(rects.clauseClosing ? [rects.clauseClosing] : []),
 		rects.signedStamp,
 		rects.ipLocation,
 		rects.enb,
@@ -683,6 +719,7 @@ export function resolveCertificatePageV11(
 	erase(rects.notaryIdentity)
 	erase(rects.notaryDetails)
 	erase(rects.swornDate)
+	if (rects.clauseClosing) erase(rects.clauseClosing)
 	erase(rects.signedStamp)
 	erase(rects.ipLocation)
 	erase(rects.verifyQr)

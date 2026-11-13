@@ -40,7 +40,7 @@ type ClauseRun = { text: string; font: PDFFont; underline: boolean }
  * A line may only break after a space, so "2026" and the comma after it stay
  * together even though they come from different segments.
  */
-function wrapClauseParagraph(
+export function wrapClauseParagraph(
 	segments: ClauseSegment[],
 	fonts: { regular: PDFFont; bold: PDFFont },
 	size: number,

@@ -92,10 +92,11 @@ describe("which version a format composes at", () => {
 	})
 
 	it.each(NOTARIAL_LAYOUT_KEYS.filter(key => NOTARIAL_LAYOUTS[key].act !== "JURAT"))(
-		"composes %s at the Rule I seal with its own clause",
+		"composes %s at the v11 reference layout with its own clause",
 		key => {
 			expect(CERTIFICATE_SECTIONED_LAYOUT_VERSION).toBe(8)
-			expect(certificateLayoutVersionForLayout(key)).toBe(CERTIFICATE_RULE_I_LAYOUT_VERSION)
+			expect(CERTIFICATE_RULE_I_LAYOUT_VERSION).toBe(10)
+			expect(certificateLayoutVersionForLayout(key)).toBe(CERTIFICATE_REFERENCE_LAYOUT_VERSION)
 			expect(certificateClauseOf(key)).toBe(NOTARIAL_LAYOUTS[key].clause)
 		}
 	)

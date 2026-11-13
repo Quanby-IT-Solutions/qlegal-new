@@ -298,15 +298,19 @@ export const CERTIFICATE_PAGE_HEADER_VERSION = 10
  *
  * ## How a document gets, and keeps, a layout version
  *
- * A NEW composition takes {@link certificateLayoutVersionForClause}: v11 for
- * a jurat, v10 for the other acts (the reference is a jurat; the rest have no
- * reference to replicate yet). The version is then PINNED by the document: the
+ * A NEW composition takes {@link certificateLayoutVersionForClause}: v11, for
+ * every act. The reference is a jurat, so v11 shares its LAYOUT with the other
+ * acts and each act keeps its own template content in it (title, wording,
+ * rows); a box whose content needs more height grows and moves what is under
+ * it (see the growth rule in `certificate-layout-v11.ts`). The version is then
+ * PINNED by the document: the
  * notary's locked certificate signature field is created on the composed
  * layout's `rects.signature`, and `certificateLayoutVersionForNotaryField`
  * reads the version back from that stored geometry at the act, trying v9, v10
  * and v11 in turn. v10's ink slot (200 x 60) and v11's (90 x 43.36) can never
- * match each other, so a document whose field was created on v10 is sealed on
- * v10 for ever, whatever the current default is. v1–v10 are not edited.
+ * match each other (for every act and signer count), so a document whose
+ * field was created on v10 is sealed on v10 for ever, whatever the current
+ * default is. v1–v10 are not edited.
  */
 export const CERTIFICATE_REFERENCE_LAYOUT_VERSION = 11
 
@@ -321,17 +325,20 @@ export function certificatePageHasHeader(version: number): boolean {
 }
 
 /**
- * The version a NEW composition of `clause` uses.
+ * The version a NEW composition of `clause` uses: v11, for every act.
  *
- * v11 is the owner's reference and the reference is a jurat, so only a jurat
- * gets it. Every other act stays on v10 until it has a reference of its own;
- * {@link certificateLayout} refuses v11 for them rather than draw a jurat page
- * with another act's wording.
+ * v11 is the owner's reference LAYOUT (header, three boxes, compact notary
+ * card, commission/ENB/eDST, footer). Each act keeps its own template content
+ * in it (title, wording, rows); only the layout is shared. `clause` is kept in
+ * the signature so a caller states the act it is composing for, and so a
+ * future act-specific version has a place to branch without touching callers.
+ *
+ * A document composed earlier is not re-laid out by this: its version is read
+ * back from its stored notary field (see
+ * `certificateLayoutVersionForNotaryField` in the backend).
  */
-export function certificateLayoutVersionForClause(clause: CertificateClauseKey = "JURAT"): number {
-	return clause === "JURAT"
-		? CERTIFICATE_REFERENCE_LAYOUT_VERSION
-		: CERTIFICATE_RULE_I_LAYOUT_VERSION
+export function certificateLayoutVersionForClause(_clause: CertificateClauseKey = "JURAT"): number {
+	return CERTIFICATE_REFERENCE_LAYOUT_VERSION
 }
 
 /** The version a NEW composition of `notarialLayout` uses. */
@@ -699,6 +706,13 @@ export type CertificateLayout = {
 		 * so they are bounds and not `rects`.
 		 */
 		containers?: Rect[]
+		/**
+		 * v11 only: how far each group sits below the reference's geometry, in
+		 * pt. `top` moves everything under box A, `rows` everything under the
+		 * signer table, `closing` everything under the clause's closing. The
+		 * renderers read it so they never recompute what the layout decided.
+		 */
+		shifts?: { top: number; rows: number; closing: number }
 	}
 }
 
@@ -727,14 +741,7 @@ export function certificateLayout(
 	 */
 	clause: CertificateClauseKey = "JURAT"
 ): CertificateLayout {
-	if (version === 11) {
-		if (clause !== "JURAT") {
-			throw new Error(
-				`Certificate layout v11 is the jurat reference page; ${clause} composes at v${CERTIFICATE_RULE_I_LAYOUT_VERSION}`
-			)
-		}
-		return layoutV11(signerCount, CERTIFICATE_SIGNER_CAPACITY)
-	}
+	if (version === 11) return layoutV11(signerCount, CERTIFICATE_SIGNER_CAPACITY, clause)
 	if (version === 10) return layoutV10(signerCount, clause)
 	if (version === 9) return layoutV9(signerCount, clause)
 	if (version === 8) return layoutV8(signerCount, clause)

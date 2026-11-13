@@ -268,7 +268,7 @@ describe("qsign notarized package PAdES", () => {
 			})
 		})
 
-		it("composes an acknowledgment at v10 by default, as before", async () => {
+		it("composes an acknowledgment at v11 by default (every act is v11), with a valid signature", async () => {
 			const bytes = await composeQsignNotarizedPackage({
 				originalPdf: original,
 				signatures: [],
@@ -276,6 +276,25 @@ describe("qsign notarized package PAdES", () => {
 				signingKey,
 				certificate,
 				orgSeal: null,
+			})
+			const content = inflatedText(bytes)
+			expect(content).toContain(REFERENCE_LOGO)
+			expect(verifyPadesSignatures(bytes, { anchors }).signatures[0]).toMatchObject({
+				signatureIntact: true,
+				coversWholeDocument: true,
+				failureReason: null,
+			})
+		})
+
+		it("keeps an in-flight acknowledgment pinned to v10 when its field was placed there", async () => {
+			const bytes = await composeQsignNotarizedPackage({
+				originalPdf: original,
+				signatures: [],
+				renderInput: qlegalRowsToNotarialRenderInput(rows()),
+				signingKey,
+				certificate,
+				orgSeal: null,
+				layoutVersion: 10,
 			})
 			expect(inflatedText(bytes)).not.toContain(REFERENCE_LOGO)
 		})

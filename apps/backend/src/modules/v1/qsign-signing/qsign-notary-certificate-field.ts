@@ -52,14 +52,19 @@ const PINNABLE_VERSIONS = [
  *
  * - v9 keeps the slot from before the Rule I card was dropped 12 pt;
  * - v10 is the Rule I page (200x60 slot);
- * - v11 is the owner's reference page (90x43.36 slot, jurat only).
+ * - v11 is the owner's reference layout for every act (90x43.36 slot).
  *
  * The slots differ in size and position for every signer count, so a stored
  * field matches exactly one version. A document whose field sits on v10 stays
  * v10 after v11 ships; its overlay whites out v10's rects on already-hashed
  * bytes, so it must never be re-laid out. A document with no field yet is new
- * and takes the current version for its act: v11 for a jurat, v10 otherwise.
- * A field that matches nothing falls back the same way.
+ * and takes the current version for its act, v11 for every act. A field that
+ * matches nothing falls back the same way.
+ *
+ * Collision analysis (every act x signer count 1..6 x versions 9, 10, 11): the
+ * slots differ in width/height by far more than {@link FIELD_MATCH_PT} (v9 and
+ * v10 are 200x60, v11 is 90x43.36; v9 and v10 differ in y by 12 pt), so a
+ * stored field matches exactly one version. The spec asserts it exhaustively.
  */
 export function certificateLayoutVersionForNotaryField(
 	field: { x: number; y: number; width: number; height: number } | null | undefined,
@@ -70,13 +75,7 @@ export function certificateLayoutVersionForNotaryField(
 	if (!field) return current
 	const count = Math.max(signerCount, 1)
 	for (const version of PINNABLE_VERSIONS) {
-		let geometry: ReturnType<typeof notaryCertificateFieldGeometry>
-		try {
-			geometry = notaryCertificateFieldGeometry(certificateLayout(version, count, clause))
-		} catch {
-			// v11 is jurat only; it has no geometry to match for another act.
-			continue
-		}
+		const geometry = notaryCertificateFieldGeometry(certificateLayout(version, count, clause))
 		if (
 			Math.abs(geometry.x - field.x) <= FIELD_MATCH_PT &&
 			Math.abs(geometry.y - field.y) <= FIELD_MATCH_PT &&

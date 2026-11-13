@@ -1,3 +1,5 @@
+import type { CertificateClauseKey } from "@repo/qsign-contracts/jurat-layout"
+
 import type { CertificateLayout, Rect } from "./certificate-layout.js"
 import { A4_PAGE_HEIGHT } from "./frame-geometry.js"
 
@@ -72,8 +74,54 @@ import { A4_PAGE_HEIGHT } from "./frame-geometry.js"
  *   eDST lines                  Times-Bold 6.75, x 314.44, t 464.68 + 7.8825 k
  *   verification label          Helvetica-Bold 6.75 centred 503.44     t 443.48
  *
- * Rows added for a second and later signer push everything below box B down
- * by {@link ROW_PITCH} each; nothing else moves.
+ * ## Every act, one layout (the growth rule)
+ *
+ * v11 is the layout of EVERY act. The reference is a jurat, so the jurat is the
+ * geometry's base case, and each other act keeps its own template content in
+ * it: its title, its wording and its act-specific rows. Only the layout is
+ * shared. The wording comes from `certificateClauseSections`, split around the
+ * signer table exactly as v8-v10 print it: the OPENING above the table (box A,
+ * under the title) and the CLOSING under the table (inside box B, above the
+ * notary card). The jurat has no closing.
+ *
+ * Boxes grow, and everything below a grown box moves down with it, by three
+ * additive shifts (all `0` for the reference jurat with one signer):
+ *
+ *   top      Box A holds {@link OPENING_LINES_IN_REFERENCE} lines of clause
+ *            at the reference's leading. Each reserved line past that adds one
+ *            leading. Moves box B and the table (and so everything under them).
+ *   rows     {@link ROW_PITCH} per signer past the first. Moves what is under
+ *            the table: the closing, the notary card, box C, ENB, eDST, the QR.
+ *   closing  The closing text's own height, see {@link closingGrowth}. Moves
+ *            the notary card and what is under it.
+ *
+ * The closing is set in the reference's own type (11.25 pt on 16.35 leading,
+ * {@link CLOSING_PARAGRAPH_GAP} between paragraphs), its first baseline
+ * {@link CLOSING_FIRST_BASELINE} under the table's bottom edge and its last
+ * {@link CLOSING_BOTTOM_PAD} above the card's top edge. The lines each act
+ * reserves ({@link CERTIFICATE_V11_CLAUSE_LINES}) are measured at that type in
+ * the card's width with deliberately long facts (seventy-seven pages and
+ * parcels, "23rd day of September, 2026"); `certificate-layout-v11.spec.ts`
+ * re-measures them with the real font. A freak value that wraps past its
+ * reservation shrinks the type (never overflows the rect), as in v8-v10.
+ *
+ * Nothing may reach the footer: the box floor is held at or above
+ * {@link BODY_LIMIT_T} (the footer rule is at t 788/789) for every act at the
+ * full signer capacity. The spec asserts it for every act and signer count.
+ *
+ * Measured result (top-origin pt; box B and box C bottoms, 1 signer, and C at
+ * the full 6-signer capacity; "closing" is the shift under the closing text):
+ *
+ *   act                     opening  closing   closing  B bottom  C bottom 1 / 6
+ *                           lines    lines     shift
+ *   JURAT                   3        -         0        349.05    541.28 / 655.54
+ *   ACKNOWLEDGMENT          3        3 + 2     92.06    441.11    633.34 / 747.60
+ *   ACKNOWLEDGMENT_LAND     3        4 + 2     108.41   457.46    649.69 / 763.95
+ *   OATH_AFFIRMATION        3        3 + 2     92.06    441.11    633.34 / 747.60
+ *   SIGNATURE_WITNESSING    3        2 + 2     75.71    424.76    616.99 / 731.25
+ *   COPY_CERTIFICATION      4        2         35.01    384.06    576.29 / 690.55
+ *
+ * (Box A does not grow for any act today: every opening is at most four lines.)
  */
 
 export const CERTIFICATE_V11_VERSION = 11
@@ -86,6 +134,54 @@ export const ROW_PITCH = 22.852
 
 /** Reference body-row count. More signers extend box B and move what is below. */
 export const REFERENCE_SIGNER_ROWS = 1
+
+/** Lines of clause box A holds at the reference's leading (baselines t 122.93 ... 171.98). */
+export const OPENING_LINES_IN_REFERENCE = 4
+
+/** Gap between two clause paragraphs, added to the leading, in pt. */
+export const CLAUSE_PARAGRAPH_GAP = 8
+
+/** Table bottom edge to the closing's first baseline. */
+export const CLOSING_FIRST_BASELINE = 18
+
+/** The closing's last baseline to the notary card's top edge. */
+export const CLOSING_BOTTOM_PAD = 12
+
+/** The reference's gap from the table's bottom edge to the card's top edge. */
+export const CARD_GAP = 11.34
+
+/**
+ * The lowest the body may reach, top origin. The footer rule is at t 788 (the
+ * reference) / 789 (ours, 842 tall) and the page frame stamps from there.
+ */
+export const BODY_LIMIT_T = 780
+
+/**
+ * Lines each act reserves, per paragraph, at v11's clause type (11.25 pt) in a
+ * 508.74 pt column, for the act's longest realistic facts. The jurat's opening
+ * is the reference's own three lines.
+ */
+export const CERTIFICATE_V11_CLAUSE_LINES = {
+	JURAT: { opening: [3], closing: [] },
+	ACKNOWLEDGMENT: { opening: [3], closing: [3, 2] },
+	ACKNOWLEDGMENT_LAND: { opening: [3], closing: [4, 2] },
+	OATH_AFFIRMATION: { opening: [3], closing: [3, 2] },
+	SIGNATURE_WITNESSING: { opening: [3], closing: [2, 2] },
+	COPY_CERTIFICATION: { opening: [4], closing: [2] },
+} as const satisfies Record<
+	CertificateClauseKey,
+	{ opening: readonly number[]; closing: readonly number[] }
+>
+
+/** Lines reserved per paragraph, for the opening and the closing. */
+export type ClauseLines = { opening: readonly number[]; closing: readonly number[] }
+
+/** Height from the first baseline to the last of a section, in pt. */
+function sectionSpan(paragraphs: readonly number[], leading: number): number {
+	const lines = paragraphs.reduce((sum, count) => sum + count, 0)
+	if (lines === 0) return 0
+	return (lines - 1) * leading + (paragraphs.length - 1) * CLAUSE_PARAGRAPH_GAP
+}
 
 /** Rows the commission box holds, one per label in `CERTIFICATE_DETAIL_LABELS`. */
 export const DETAIL_ROW_COUNT = 9
@@ -121,8 +217,8 @@ export const CERTIFICATE_V11 = {
 		x0: 43.27,
 		x1: 552.008,
 		firstBaselineT: 122.93,
-		/** Four lines fit above the box floor; the act shrinks past that. */
-		bottomT: 171.98,
+		/** Four lines fit above the box floor (last baseline t 171.98, 0.02 pt of slack so a full fourth line never trips the shrink on float noise). */
+		bottomT: 172,
 		/** The reference's second line is 1.38 pt wider than its justified width. */
 		wrapTolerance: 2,
 		underlineOffset: 1.15,
@@ -238,33 +334,98 @@ export function shiftFor(rows: number): number {
 	return (Math.max(1, rows) - REFERENCE_SIGNER_ROWS) * ROW_PITCH
 }
 
-/** Top-origin edges of the boxes and the table for `rows` signers. */
-export function certificateV11Frame(rows: number) {
-	const shift = shiftFor(rows)
+/** The three additive shifts, in pt. See the growth rule in the header. */
+export type V11Shifts = { top: number; rows: number; closing: number }
+
+function linesOf(clause: CertificateClauseKey): ClauseLines {
+	return CERTIFICATE_V11_CLAUSE_LINES[clause]
+}
+
+/** Box A's growth: the reserved opening lines past what the reference box holds. */
+export function openingGrowth(
+	clause: CertificateClauseKey,
+	lines: ClauseLines = linesOf(clause)
+): number {
+	const { opening } = lines
+	const total = opening.reduce((sum, count) => sum + count, 0)
+	const gaps = Math.max(0, opening.length - 1) * CLAUSE_PARAGRAPH_GAP
+	return Math.max(0, total - OPENING_LINES_IN_REFERENCE) * V.clause.leading + gaps
+}
+
+/**
+ * How far the closing text pushes the notary card (and all under it) down.
+ *
+ * The card's top edge sits {@link CLOSING_BOTTOM_PAD} under the last baseline,
+ * which sits `span` under the first, which sits {@link CLOSING_FIRST_BASELINE}
+ * under the table; the reference's own table-to-card gap is already there.
+ */
+export function closingGrowth(
+	clause: CertificateClauseKey,
+	lines: ClauseLines = linesOf(clause)
+): number {
+	const { closing } = lines
+	if (closing.length === 0) return 0
+	return (
+		CLOSING_FIRST_BASELINE + sectionSpan(closing, V.clause.leading) + CLOSING_BOTTOM_PAD - CARD_GAP
+	)
+}
+
+export function shiftsFor(
+	clause: CertificateClauseKey,
+	rows: number,
+	lines: ClauseLines = linesOf(clause)
+): V11Shifts {
 	return {
-		shift,
-		a: V.a,
-		b: { t0: V.b.t0, t1: V.b.t1 + shift },
-		c: { t0: V.c.t0 + shift, t1: V.c.t1 + shift },
-		tableBottomT: V.table.firstRowBottomT + shift,
-		card: { t0: V.card.t0 + shift, t1: V.card.t1 + shift },
+		top: openingGrowth(clause, lines),
+		rows: shiftFor(rows),
+		closing: closingGrowth(clause, lines),
+	}
+}
+
+/** What sits under the table: the closing, the card, box C, ENB, eDST, the QR. */
+export const belowTable = (shifts: V11Shifts): number => shifts.top + shifts.rows
+
+/** What sits under the closing: the card, box C, ENB, eDST, the QR. */
+export const belowClosing = (shifts: V11Shifts): number => belowTable(shifts) + shifts.closing
+
+/** Top-origin edges of the boxes and the table for `rows` signers. */
+export function certificateV11Frame(rows: number, clause: CertificateClauseKey = "JURAT") {
+	const shifts = shiftsFor(clause, rows)
+	const below = belowClosing(shifts)
+	return {
+		shifts,
+		a: { t0: V.a.t0, t1: V.a.t1 + shifts.top },
+		b: { t0: V.b.t0 + shifts.top, t1: V.b.t1 + below },
+		c: { t0: V.c.t0 + below, t1: V.c.t1 + below },
+		tableBottomT: V.table.firstRowBottomT + belowTable(shifts),
+		card: { t0: V.card.t0 + below, t1: V.card.t1 + below },
 	}
 }
 
 /**
- * v11's geometry. Pure in `signerCount` (clamped to the reserved capacity), like v4–v10.
+ * v11's geometry. Pure in (`signerCount`, `clause`), like v4–v10.
  *
- * JURAT only: the reference is a jurat, and the other acts keep v10 until
- * they have a reference of their own. See `certificateLayoutVersionForClause`.
+ * Every act takes this layout; the jurat is the reference and the base case.
+ * See the growth rule in the header for how the other acts grow.
  */
-export function layoutV11(signerCount: number, capacity: number): CertificateLayout {
+export function layoutV11(
+	signerCount: number,
+	capacity: number,
+	clause: CertificateClauseKey = "JURAT",
+	/** The reserved lines. Production passes none; the spec passes a synthetic act. */
+	lines: ClauseLines = linesOf(clause)
+): CertificateLayout {
 	const rows = Math.min(Math.max(1, Math.trunc(signerCount)), capacity)
-	const shift = shiftFor(rows)
+	const shifts = shiftsFor(clause, rows, lines)
+	const top = shifts.top
+	const tableBottom = V.table.firstRowBottomT + belowTable(shifts)
+	// Everything under the closing (the notary card and below).
+	const shift = belowClosing(shifts)
 	const t = (value: number) => value + shift
 
 	// --- the table cells: inside the borders -------------------------------
 	const edges = V.table.columnEdges
-	const bodyTop0 = V.table.headerRuleT
+	const bodyTop0 = V.table.headerRuleT + top
 	const signerRows = Array.from({ length: rows }, (_unused, index) => {
 		const rowTop = bodyTop0 + index * ROW_PITCH
 		const rowBottom = rowTop + ROW_PITCH
@@ -352,17 +513,30 @@ export function layoutV11(signerCount: number, capacity: number): CertificateLay
 		t(V.verify.t0) + V.verify.size
 	)
 
-	// --- the clause body ------------------------------------------------------
+	// --- the clause: the opening in box A, the closing under the table ----------
 	const swornDate = rectT(
 		V.clause.x0,
 		V.clause.firstBaselineT - V.clause.size,
 		V.clause.x1,
-		V.clause.bottomT
+		V.clause.bottomT + top
 	)
+	const closingSpan = sectionSpan(lines.closing, V.clause.leading)
+	const closingFirstT = tableBottom + CLOSING_FIRST_BASELINE
+	const clauseClosing: Rect | null =
+		lines.closing.length === 0
+			? null
+			: rectT(
+					V.clause.x0,
+					closingFirstT - V.clause.size,
+					V.clause.x1,
+					// Last baseline plus the room the erase needs for descenders and the
+					// underline under a filled blank.
+					closingFirstT + closingSpan + 3
+				)
 
 	return {
 		version: CERTIFICATE_V11_VERSION,
-		clause: "JURAT",
+		clause,
 		pageCount: 1,
 		signerCapacity: rows,
 		rects: {
@@ -375,6 +549,7 @@ export function layoutV11(signerCount: number, capacity: number): CertificateLay
 			edst,
 			edstDetails,
 			swornDate,
+			...(clauseClosing ? { clauseClosing } : {}),
 			signedStamp,
 			ipLocation,
 			verifyQr,
@@ -388,13 +563,14 @@ export function layoutV11(signerCount: number, capacity: number): CertificateLay
 			bottom: yOf(t(V.c.t1)),
 			contentWidth: V.boxRight - V.boxLeft,
 			swornTop: yOf(V.a.t0),
-			tableTop: yOf(V.table.headerT0),
+			tableTop: yOf(V.table.headerT0 + top),
 			notaryTop: yOf(cardT0),
 			detailsTop: yOf(t(V.c.t0)),
 			scLinkTop: yOf(792),
+			shifts,
 			containers: [
-				rectT(V.boxLeft, V.a.t0, V.boxRight, V.a.t1),
-				rectT(V.boxLeft, V.b.t0, V.boxRight, t(V.b.t1)),
+				rectT(V.boxLeft, V.a.t0, V.boxRight, V.a.t1 + top),
+				rectT(V.boxLeft, V.b.t0 + top, V.boxRight, t(V.b.t1)),
 				rectT(V.boxLeft, t(V.c.t0), V.c.x1, t(V.c.t1)),
 			],
 		},

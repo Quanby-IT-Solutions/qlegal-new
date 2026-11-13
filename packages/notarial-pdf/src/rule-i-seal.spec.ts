@@ -147,7 +147,7 @@ function runsInside(
 
 describe("Rule I §4(h) electronic seal", () => {
 	it("paints the ENP name, roll, both literals, and a Times 12 pt face on the certificate and the per-page card", async () => {
-		const certificate = await renderNotarialCertificate(hostInput())
+		const certificate = await renderNotarialCertificate(hostInput(), { layoutVersion: 10 })
 		const framed = await PDFDocument.create()
 		framed.addPage([595, 842])
 		await renderNotarialFrame(framed, {
@@ -190,7 +190,7 @@ describe("Rule I §4(h) electronic seal", () => {
 	})
 
 	it("measures 3.0 in × 1.5 in on the per-page card and on the certificate page", async () => {
-		const certificate = await renderNotarialCertificate(hostInput())
+		const certificate = await renderNotarialCertificate(hostInput(), { layoutVersion: 10 })
 		const framed = await PDFDocument.create()
 		framed.addPage([595, 842])
 		await renderNotarialFrame(framed, {
@@ -226,7 +226,7 @@ describe("Rule I §4(h) electronic seal", () => {
 
 	it("encodes the host's name, roll, and verification URL in the QR", async () => {
 		const expected = ruleISealQrText({ fullName: NAME, rollNumber: ROLL, verification: VERIFY })
-		const certificate = await renderNotarialCertificate(hostInput())
+		const certificate = await renderNotarialCertificate(hostInput(), { layoutVersion: 10 })
 		const framed = await PDFDocument.create()
 		framed.addPage([595, 842])
 		await renderNotarialFrame(framed, {

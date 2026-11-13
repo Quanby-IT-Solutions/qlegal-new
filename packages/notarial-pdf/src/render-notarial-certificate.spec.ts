@@ -5,7 +5,7 @@ import { type NotarialRenderInput } from "@repo/qsign-contracts/notarial-render"
 
 import { NotarialRenderError } from "./errors.js"
 import { renderNotarialCertificate } from "./render-notarial-certificate.js"
-import { measurePdfLines, measurePdfStyle, type TextRun } from "./testing/pdf-style.js"
+import { measurePdfLines, measurePdfStyle } from "./testing/pdf-style.js"
 import { extractPdfText } from "./testing/pdf-text.js"
 
 /** 1×1 PNG. Enough for the seal embed; the text under test is not the image. */
@@ -93,7 +93,7 @@ type DrawnLine = { x: number; y: number; text: string }
  * a left-to-right join reads "this ," and then the date. Compare baselines
  * instead: the date shares the sworn line, and the closing "on this" line.
  */
-function readingText(runs: TextRun[]): string {
+function readingText(runs: Array<{ x: number; y: number; text: string }>): string {
 	const clusters: { y: number; parts: { x: number; text: string }[] }[] = []
 	const sorted = [...runs].sort((a, b) => b.y - a.y || a.x - b.x)
 	for (const run of sorted) {
@@ -122,42 +122,16 @@ function sliceBetween(text: string, start: string, end: string): string {
 }
 
 function expectActDate(lines: DrawnLine[], sworn: string, signed: string, act: string): void {
+	// v11 sets the clause justified, word by word, so the date can wrap across
+	// two lines. Read the page in reading order and count the whole date: once
+	// in the jurat's sentence, twice in an act with an opening and a closing
+	// ("this <date>:" and "on this <date>.").
 	const signedLine = lines.find(line => line.text.includes("Digitally signed on"))
 	expect(signedLine?.text).toContain(signed)
-	const dates = lines.filter(line => line.text.includes(sworn))
-	expect(dates.length).toBeGreaterThan(0)
-	for (const date of dates) {
-		// The jurat draws the closing comma on the date. The sworn value itself
-		// does not include it.
-		expect(date.text.trim().replace(/,\s*$/, "")).toBe(sworn)
-		expect(date.y).toBeGreaterThan(signedLine?.y ?? 0)
-	}
-	if (act === "JURAT") {
-		const lead = lines.find(line => line.text.includes("electronic means this"))
-		expect(lead).toBeTruthy()
-		expect(Math.abs((lead?.y ?? 0) - (dates[0]?.y ?? 0))).toBeLessThanOrEqual(2)
-		expect(dates[0]?.x ?? 0).toBeGreaterThan(lead?.x ?? 0)
-		return
-	}
-	expect(dates).toHaveLength(2)
-	const closing = lines.find(line => line.text.includes("on this "))
-	expect(closing).toBeTruthy()
-	const closingDate = dates.find(date => Math.abs(date.y - (closing?.y ?? 0)) <= 1)
-	expect(closingDate).toBeTruthy()
-	expect(closingDate?.x ?? 0).toBeGreaterThan(closing?.x ?? 0)
-	expect(`${closing?.text ?? ""}${closingDate?.text ?? ""}`.replace(/\s+/g, " ")).toContain(
-		`on this ${sworn}`
-	)
-	const openingDate = dates.find(date => date !== closingDate)
-	expect(openingDate?.y ?? 0).toBeGreaterThan(closing?.y ?? 0)
-	const openingThis = lines.find(
-		line =>
-			line.text.includes("this") &&
-			!line.text.includes("on this") &&
-			line.y >= (openingDate?.y ?? 0) &&
-			line.y - (openingDate?.y ?? 0) <= 16
-	)
-	expect(openingThis?.text).toMatch(/this/)
+	const text = readingText(lines)
+	const count = text.split(sworn).length - 1
+	expect(count).toBe(act === "JURAT" ? 1 : 2)
+	if (act !== "JURAT") expect(text).toContain(`on this ${sworn}.`)
 }
 
 describe("renderNotarialCertificate", () => {
