@@ -11,10 +11,10 @@ import { db } from "@/common/database/database.client"
 
 import {
 	defaultWeeklyAvailability,
+	explicitAvailabilityDaysForRange,
 	mergeAvailabilityMaps,
 	normalizeAvailabilityMap,
 	normalizeWeeklyAvailability,
-	resolveAvailabilityDaysForRange,
 	toLocalDateKey,
 } from "./enp-availability"
 import { ENP_OPEN_SLOT_DURATION_MINUTES, resolveEnpOpenSlotsTimeZone } from "./enp-open-slots"
@@ -47,13 +47,8 @@ export async function readEnpAvailabilityRecord(input: {
 		configured,
 		timeZone,
 		slotDurationMinutes: ENP_OPEN_SLOT_DURATION_MINUTES,
-		days: resolveAvailabilityDaysForRange({
-			configured,
-			saved,
-			fromDate: input.fromDate,
-			toDate: input.toDate,
-			weekly,
-		}),
+		// Editor receives explicit date overrides only (not weekly expansion).
+		days: explicitAvailabilityDaysForRange(saved, input.fromDate, input.toDate),
 		weekly: weekly ?? defaultWeeklyAvailability(),
 		weeklyConfigured: weekly !== null,
 		consultationWeekly: consultationWeekly ?? weekly ?? defaultWeeklyAvailability(),
@@ -109,13 +104,7 @@ export async function writeEnpAvailabilityRecord(input: {
 		configured: true,
 		timeZone,
 		slotDurationMinutes: ENP_OPEN_SLOT_DURATION_MINUTES,
-		days: resolveAvailabilityDaysForRange({
-			configured: true,
-			saved: merged,
-			fromDate,
-			toDate,
-			weekly,
-		}),
+		days: explicitAvailabilityDaysForRange(merged, fromDate, toDate),
 		weekly: weekly ?? defaultWeeklyAvailability(),
 		weeklyConfigured: weekly !== null,
 		consultationWeekly: consultationWeekly ?? weekly ?? defaultWeeklyAvailability(),
