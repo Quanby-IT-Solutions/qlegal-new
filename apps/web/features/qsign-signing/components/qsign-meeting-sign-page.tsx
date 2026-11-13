@@ -8,8 +8,9 @@ import { toast } from "sonner"
 
 import type { ListMeetingDocumentSignersResult } from "@repo/contracts"
 
-import { Button } from "@/core/components/ui/button"
+import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Spinner } from "@/core/components/ui/spinner"
+import { cn } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
 import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/meeting.hooks"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
@@ -91,9 +92,12 @@ export function QsignMeetingSignPage({ meetingId }: { meetingId: string }) {
 		return (
 			<div className="mx-auto max-w-lg space-y-3 py-16 text-center">
 				<p className="text-destructive text-sm">Missing document for signing.</p>
-				<Button asChild variant="outline">
-					<Link href={`/appointments/${meetingId}/meeting` as Route}>Back to meeting</Link>
-				</Button>
+				<Link
+					href={`/appointments/${meetingId}/meeting` as Route}
+					className={cn(buttonVariants({ variant: "outline" }))}
+				>
+					Back to meeting
+				</Link>
 			</div>
 		)
 	}
