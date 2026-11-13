@@ -31,6 +31,7 @@ export class ExternalApiController {
 	}
 
 	@Implement(v1.externalApi.listEnterpriseClients)
+	@RequireIntegrationScope(INTEGRATION_BILLING_READ_SCOPE)
 	async listEnterpriseClients() {
 		return implement(v1.externalApi.listEnterpriseClients).handler(async ({ input }) => {
 			return runOrpcHandler(() => this.service.listEnterpriseClients(input))
@@ -38,6 +39,7 @@ export class ExternalApiController {
 	}
 
 	@Implement(v1.externalApi.getEnterpriseClient)
+	@RequireIntegrationScope(INTEGRATION_BILLING_READ_SCOPE)
 	async getEnterpriseClient() {
 		return implement(v1.externalApi.getEnterpriseClient).handler(async ({ input }) => {
 			return runOrpcHandler(() => this.service.getEnterpriseClient(input))
