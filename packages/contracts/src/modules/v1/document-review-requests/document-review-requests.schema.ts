@@ -56,6 +56,7 @@ import {
 import {
 	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
 	DocumentUploadLimitMbSchema,
+	MAX_DOCUMENT_REVIEW_DOCUMENTS,
 } from "./document-upload-limit.js"
 import {
 	isRenSessionDurationMinutes,
@@ -98,6 +99,7 @@ export {
 	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
 	DOCUMENT_UPLOAD_LIMIT_MAX_MB,
 	DocumentUploadLimitMbSchema,
+	MAX_DOCUMENT_REVIEW_DOCUMENTS,
 	bytesForUploadLimitMb,
 	normalizeDocumentUploadLimitMb,
 } from "./document-upload-limit.js"
@@ -1249,7 +1251,7 @@ export const CreateDocumentReviewRequestSchema = z
 					dmsMetadata: DmsDocumentMetadataSchema.optional(),
 				})
 			)
-			.max(100)
+			.max(MAX_DOCUMENT_REVIEW_DOCUMENTS)
 			.default([]),
 		/** Optional ISO timestamps the client suggests (0–3 allowed) */
 		proposedSlots: z.array(z.string()).max(3).optional().default([]),
@@ -1461,7 +1463,10 @@ const SendDocumentReviewQuoteBaseSchema = DocumentReviewRequestIdSchema.extend({
 	 */
 	signerAdmissionMode: NewBookingSignerAdmissionModeSchema.optional(),
 	/** One line per uploaded document. Empty allowed for consultation with no attached files. */
-	lineItems: z.array(ConsultationQuoteLineItemSchema).max(10).default([]),
+	lineItems: z
+		.array(ConsultationQuoteLineItemSchema)
+		.max(MAX_DOCUMENT_REVIEW_DOCUMENTS)
+		.default([]),
 	/** Required when consultation has no documents — stored on the review as quoteFeePhp.
 	 *  Optional when the client already set a consultation fee at upload time (backend fallback). */
 	consultationFeePhp: z.number().int().nonnegative().optional(),
@@ -1571,9 +1576,12 @@ export const CreateEnpInitiatedDocumentReviewSchema = SendDocumentReviewQuoteBas
 		documents: z
 			.array(CreateDocumentReviewUploadFileBaseSchema)
 			.min(1, "Attach at least one document for notarization.")
-			.max(10),
+			.max(MAX_DOCUMENT_REVIEW_DOCUMENTS),
 		uploadLimitMb: DocumentUploadLimitMbSchema.optional(),
-		lineItems: z.array(BookingQuoteLineItemSchema).min(1).max(10),
+		lineItems: z
+			.array(BookingQuoteLineItemSchema)
+			.min(1)
+			.max(MAX_DOCUMENT_REVIEW_DOCUMENTS),
 	})
 	.superRefine((val, ctx) => {
 		val.documents.forEach((doc, index) => {
