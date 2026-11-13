@@ -170,9 +170,22 @@ The web app on port 3001 is allowed by `CORS_ORIGINS`, so pdf.js can fetch the f
 
 ### ENP certificate
 
-The ENP `.p12` and passphrase are collected in the ceremony and passed only to `completeSigning`. They are not environment variables and they are not stored. Generate the file outside the repo and do not commit it:
+Managed custody is the default: the backend issues the ENP's certificate from the Quanby Signing CA on first completion and keeps the private key only as AES-256-GCM ciphertext in `enp_signing_certificates` (`EnpCustodyService`). The ceremony collects nothing. Configure the backend with the CA material from `ca:init` — PEM text, not paths:
 
-A self-signed leaf does not chain. `assertUsableForSigning` requires a validity window and, when the keyUsage extension is present, `digitalSignature` or `nonRepudiation`. It does not check extended key usage. The shipped `quanby-signing-ca` bundle has no certificates, so the trust anchor has to be supplied as `SIGNING_TRUST_ANCHORS_PEM`: the PEM text of one or more `-----BEGIN CERTIFICATE-----` blocks, not a filesystem path.
+```bash
+# One-time: pnpm -F @repo/signing ca:init with SIGNING_CA_KEY_PASSPHRASE and
+# SIGNING_CA_CRL_URL set, keys/certs written outside the repo. Then:
+export SIGNING_CA_ROOT_CERT_PEM="$(cat <ca out dir>/root.pem)"
+export SIGNING_CA_ISSUING_CERT_PEM="$(cat <ca out dir>/issuing.pem)"
+export SIGNING_CA_ISSUING_KEY_PEM="$(cat <ca key dir>/issuing.key.pem)"
+export SIGNING_CA_KEY_PASSPHRASE='<the ca:init passphrase>'
+export SIGNING_ENP_CUSTODY_KEK="$(openssl rand -base64 32)"
+export SIGNING_TRUST_ANCHORS_PEM="$(cat <ca out dir>/root.pem <ca out dir>/issuing.pem)"
+```
+
+All five custody values must be present or completion falls back to requiring `p12Base64`/`passphrase` on the request (BYO certificate; API-only — the ceremony UI no longer collects them). The custody chain must verify against the trust anchors, so the CA certificates above also go into `SIGNING_TRUST_ANCHORS_PEM`. Losing `SIGNING_ENP_CUSTODY_KEK` strands the stored rows; delete them and new certificates are issued on next use.
+
+For the BYO path: a self-signed leaf does not chain. `assertUsableForSigning` requires a validity window and, when the keyUsage extension is present, `digitalSignature` or `nonRepudiation`. It does not check extended key usage. The shipped `quanby-signing-ca` bundle has no certificates, so the trust anchor has to be supplied as `SIGNING_TRUST_ANCHORS_PEM`: the PEM text of one or more `-----BEGIN CERTIFICATE-----` blocks, not a filesystem path.
 
 ```bash
 mkdir -p /tmp/qlegal-enp-cert
@@ -262,7 +275,7 @@ The dev server listens on port 3001 and proxies `/api` to `BACKEND_PROXY_ORIGIN`
 UPDATE sessions SET mfa_verified_at = NULL WHERE user_id = 'seed-user-enp-lawyer';
 ```
 
-7. The ENP uploads `/tmp/qlegal-enp-cert/enp.p12` and the passphrase only on **Complete signature**. A step-up prompt is labeled **Email code**. The code is the `[dev-otp]` line, not an email. The retry uses the same assent id. Completion seals the package when the certificate chains and the ENP profile has a ledger signature image. A missing ledger image returns `422` with code `NOTARY_SIGNATURE_MISSING` before a PDF is composed. A self-signed leaf returns `422` because it does not chain. The sealed file is the existing download at `/api/v1/quicksign/<project id>/notarized-pdf?download=1`.
+7. With managed custody configured (the `SIGNING_CA_*` + `SIGNING_ENP_CUSTODY_KEK` block below) the ENP uploads nothing: **Complete signature** issues a custodied certificate from the Quanby Signing CA on first use and signs with it. Without custody the request must carry a `.p12` and passphrase (the ceremony UI no longer collects them, so configure custody). A step-up prompt is labeled **Email code**. The code is the `[dev-otp]` line, not an email. The retry uses the same assent id. Completion seals the package when the certificate chains and the ENP profile has a ledger signature image. A missing ledger image returns `422` with code `NOTARY_SIGNATURE_MISSING` before a PDF is composed. The sealed file is the existing download at `/api/v1/quicksign/<project id>/notarized-pdf?download=1`.
 
 Nest reads `apps/backend/.env` when that file exists (`load-backend-env`), including during Jest. Keep signing material and `DATABASE_URL` on the backend command, or in that gitignored file while you are running the app, and remove the file before `pnpm test` or a push. A leftover `SIGNING_TRUST_ANCHORS_PEM` makes `signing-host.spec.ts` fail (`notarialAnchorsConfigured` expected false). `apps/web` `pnpm dev` can spawn Nest via `scripts/ensure-backend-dev.ts` when nothing is already listening on port 3080; that child inherits the web process environment and still loads `apps/backend/.env`. Set `WEB_DEV_AUTOSTART_BACKEND=false` and start the backend yourself when you want the env limited to one command. Do not export `NODE_ENV` for the whole shell.
 8. DocuSign and DocOnChain documents still open the existing signing pop-up.

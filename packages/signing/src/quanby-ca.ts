@@ -279,6 +279,107 @@ export function issueSealCertificate(input: IssueSealInput): IssueSealResult {
 	}
 }
 
+export type IssueEnpCustodyInput = {
+	/** PEM certificate of the issuing CA. */
+	issuingCertPem: string
+	/** PEM certificate of the root above it. */
+	rootCertPem: string
+	/** Encrypted issuing-CA key PEM as written by ca:init (AES-256). */
+	encryptedIssuingKeyPem: string
+	keyPassphrase: string
+	name: string
+	rollNumber: string
+	email: string
+	/** Leaf notAfter. Must be after the clock. */
+	validUntil: Date
+	now?: Date
+}
+
+export type IssueEnpCustodyResult = {
+	certificatePem: string
+	/** Issuing CA, then the root. */
+	chainPem: string[]
+	/** PKCS#8 PEM. The caller wraps it and must not retain it. */
+	privateKeyPem: string
+	subject: string
+	serialNumber: string
+}
+
+/**
+ * Issue one ENP leaf for platform custody, entirely in memory.
+ *
+ * Unlike {@link issueEnpCertificate} nothing touches the filesystem: the CA
+ * material arrives as PEM text from the deployment's secret store and the
+ * leaf key is returned as PKCS#8 for the caller to wrap (`wrapPkcs8`) and
+ * keep in encrypted custody. The subject matches `issueEnpCertificate`.
+ */
+export function issueEnpSigningKeyMaterial(input: IssueEnpCustodyInput): IssueEnpCustodyResult {
+	if (!input.keyPassphrase) {
+		throw new Error("The issuing CA key passphrase is required")
+	}
+	if (!(input.validUntil instanceof Date) || Number.isNaN(input.validUntil.getTime())) {
+		throw new Error("The ENP custody certificate requires a valid-until date after the current time")
+	}
+	const now = input.now ?? new Date()
+	if (input.validUntil.getTime() <= now.getTime()) {
+		throw new Error("The ENP custody certificate requires a valid-until date after the current time")
+	}
+
+	const issuing = forge.pki.certificateFromPem(input.issuingCertPem)
+	const root = forge.pki.certificateFromPem(input.rootCertPem)
+	const issuingKey = forge.pki.decryptRsaPrivateKey(
+		input.encryptedIssuingKeyPem,
+		input.keyPassphrase
+	)
+	if (!issuingKey) {
+		throw new Error("The issuing CA key could not be decrypted")
+	}
+
+	const leafKeys = forge.pki.rsa.generateKeyPair(RSA_BITS)
+	const leaf = forge.pki.createCertificate()
+	leaf.publicKey = leafKeys.publicKey
+	leaf.serialNumber = serial()
+	leaf.validity.notBefore = new Date(now.getTime() - 60_000)
+	leaf.validity.notAfter = new Date(input.validUntil.getTime())
+	const subject = [
+		{ name: "commonName", value: input.name },
+		{ name: "serialNumber", value: input.rollNumber },
+		{ name: "emailAddress", value: input.email },
+		{ name: "organizationName", value: QUANBY_CA_ORGANIZATION },
+		{ name: "countryName", value: "PH" },
+	]
+	leaf.setSubject(subject)
+	leaf.setIssuer(issuing.subject.attributes)
+	leaf.setExtensions([
+		{ name: "basicConstraints", cA: false },
+		{
+			name: "keyUsage",
+			digitalSignature: true,
+			nonRepudiation: true,
+			critical: true,
+		},
+		{
+			"name": "extKeyUsage",
+			"emailProtection": true,
+			"1.3.6.1.5.5.7.3.36": true,
+		},
+		{ name: "subjectAltName", altNames: [{ type: 1, value: input.email }] },
+		{ name: "subjectKeyIdentifier" },
+	])
+	leaf.sign(issuingKey, forge.md.sha256.create())
+
+	const privateKeyInfo = forge.pki.wrapRsaPrivateKey(
+		forge.pki.privateKeyToAsn1(leafKeys.privateKey)
+	)
+	return {
+		certificatePem: forge.pki.certificateToPem(leaf),
+		chainPem: [forge.pki.certificateToPem(issuing), forge.pki.certificateToPem(root)],
+		privateKeyPem: forge.pki.privateKeyInfoToPem(privateKeyInfo),
+		subject: subject.map(part => `${part.name}=${part.value}`).join(", "),
+		serialNumber: leaf.serialNumber.toUpperCase(),
+	}
+}
+
 function loadIssuingCa(caDir: string, keyDirInput: string, keyPassphrase: string) {
 	const keyDir = assertOutsideRepository(keyDirInput)
 	const issuing = forge.pki.certificateFromPem(

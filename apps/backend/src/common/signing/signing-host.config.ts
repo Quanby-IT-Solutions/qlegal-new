@@ -12,6 +12,11 @@ export type SigningHostConfig = {
 	sealCertificatePem?: string
 	sealChainPem?: string
 	sealEncryptedPrivateKey?: string
+	caIssuingCertPem?: string
+	caRootCertPem?: string
+	caIssuingKeyPem?: string
+	caKeyPassphrase?: string
+	enpCustodyKek?: string
 }
 
 export function signingHostConfigFromEnv(): SigningHostConfig {
@@ -25,6 +30,11 @@ export function signingHostConfigFromEnv(): SigningHostConfig {
 		sealCertificatePem: env.SIGNING_SEAL_CERTIFICATE_PEM,
 		sealChainPem: env.SIGNING_SEAL_CHAIN_PEM,
 		sealEncryptedPrivateKey: env.SIGNING_SEAL_ENCRYPTED_PRIVATE_KEY,
+		caIssuingCertPem: env.SIGNING_CA_ISSUING_CERT_PEM,
+		caRootCertPem: env.SIGNING_CA_ROOT_CERT_PEM,
+		caIssuingKeyPem: env.SIGNING_CA_ISSUING_KEY_PEM,
+		caKeyPassphrase: env.SIGNING_CA_KEY_PASSPHRASE,
+		enpCustodyKek: env.SIGNING_ENP_CUSTODY_KEK,
 	}
 }
 

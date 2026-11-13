@@ -1,13 +1,6 @@
 "use client"
 
-import {
-	useCallback,
-	useEffect,
-	useMemo,
-	useRef,
-	useState,
-	type ReactNode,
-} from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 
 import {
@@ -18,7 +11,6 @@ import {
 import {
 	PdfViewerWithOverlay,
 	SignerFlow,
-	type CertificateSlotArgs,
 	type SigningUiDataSource,
 	type SigningUiField,
 } from "@repo/signing-ui"
@@ -98,15 +90,6 @@ function clientTimezone(): string | undefined {
 	}
 }
 
-function bytesToBase64(bytes: Uint8Array): string {
-	let binary = ""
-	const chunk = 0x8000
-	for (let index = 0; index < bytes.length; index += chunk) {
-		binary += String.fromCharCode(...bytes.subarray(index, index + chunk))
-	}
-	return btoa(binary)
-}
-
 function roleHeading(role: CeremonyRole): string {
 	if (role === "enp") return "ENP"
 	if (role === "witness") return "Witness"
@@ -133,58 +116,6 @@ function toOverlayFields(fields: readonly SigningUiField[], interactive: boolean
 	}))
 }
 
-function CertificateFields({ onReady }: CertificateSlotArgs) {
-	const bytes = useRef<string | null>(null)
-	const passphrase = useRef("")
-
-	const publish = () => {
-		if (!bytes.current || !passphrase.current) {
-			onReady(null)
-			return
-		}
-		onReady({ p12Base64: bytes.current, passphrase: passphrase.current })
-	}
-
-	return (
-		<fieldset className="space-y-3 rounded-lg border p-3">
-			<legend className="px-1 text-sm font-medium">ENP certificate</legend>
-			<div className="space-y-1.5">
-				<Label htmlFor="qsign-certificate-file">Certificate file (.p12)</Label>
-				<Input
-					id="qsign-certificate-file"
-					type="file"
-					accept=".p12,application/x-pkcs12"
-					onChange={event => {
-						const file = event.target.files?.[0]
-						if (!file) {
-							bytes.current = null
-							publish()
-							return
-						}
-						void file.arrayBuffer().then(buffer => {
-							bytes.current = bytesToBase64(new Uint8Array(buffer))
-							publish()
-						})
-					}}
-				/>
-			</div>
-			<div className="space-y-1.5">
-				<Label htmlFor="qsign-certificate-passphrase">Certificate passphrase</Label>
-				<Input
-					id="qsign-certificate-passphrase"
-					type="password"
-					name="qsign-certificate-passphrase"
-					autoComplete="new-password"
-					onChange={event => {
-						passphrase.current = event.target.value
-						publish()
-					}}
-				/>
-			</div>
-		</fieldset>
-	)
-}
-
 export function QsignSignerCeremony({
 	scope,
 	signer,
@@ -203,7 +134,6 @@ export function QsignSignerCeremony({
 	const client = orpcClient as CeremonyClient
 	const [fields, setFields] = useState<SigningUiField[]>([])
 	const [documentUrl, setDocumentUrl] = useState<string | null>(null)
-	const [certificateReset, setCertificateReset] = useState(0)
 	const [code, setCode] = useState("")
 	const [stepUp, setStepUp] = useState<{
 		resolve: (value: string | null) => void
@@ -279,11 +209,6 @@ export function QsignSignerCeremony({
 		})
 	}, [])
 
-	const certificateSlot = useCallback(
-		(args: CertificateSlotArgs) => <CertificateFields key={certificateReset} {...args} />,
-		[certificateReset]
-	)
-
 	const documentId =
 		scope.kind === "quicksign" ? scope.quicksignProjectId : scope.documentFileObjectId
 
@@ -300,7 +225,6 @@ export function QsignSignerCeremony({
 				otherSignersPending={otherSignersPending}
 				stepUpSlot={stepUpSlot}
 				isStepUp={isQsignStepUp}
-				certificateSlot={signer.role === "enp" ? certificateSlot : undefined}
 				onCompleted={() => onCompleted?.()}
 			>
 				{api => (
@@ -310,7 +234,6 @@ export function QsignSignerCeremony({
 						documentUrl={documentUrl}
 						fill={fill}
 						onClose={onClose}
-						onCertificateSpent={() => setCertificateReset(current => current + 1)}
 					/>
 				)}
 			</SignerFlow>
@@ -409,7 +332,6 @@ function CeremonyBody({
 	documentUrl,
 	fill,
 	onClose,
-	onCertificateSpent,
 }: {
 	api: {
 		signField: (
@@ -425,13 +347,11 @@ function CeremonyBody({
 		acceptAssent: (versionId: string) => void
 		waitingForSigners: boolean
 		fields: SigningUiField[]
-		renderCertificate: (args: CertificateSlotArgs) => ReactNode
 	}
 	signer: QsignCeremonySigner
 	documentUrl: string | null
 	fill?: boolean
 	onClose?: () => void
-	onCertificateSpent: () => void
 }) {
 	const [activeFieldId, setActiveFieldId] = useState<string | null>(null)
 	const [signing, setSigning] = useState(false)
@@ -542,12 +462,6 @@ function CeremonyBody({
 						<p className="text-muted-foreground text-xs">Assent version {QSIGN_ASSENT_VERSION_ID}</p>
 					</div>
 
-					{signer.role === "enp"
-						? api.renderCertificate({
-								onReady: () => undefined,
-							})
-						: null}
-
 					<div className="mt-auto flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
 						{onClose ? (
 							<Button type="button" variant="outline" onClick={onClose}>
@@ -558,12 +472,9 @@ function CeremonyBody({
 							type="button"
 							disabled={!canComplete}
 							onClick={() => {
-								void api
-									.complete()
-									.catch(error => {
-										toast.error(getOrpcMutationErrorMessage(error, "Could not complete signing."))
-									})
-									.finally(onCertificateSpent)
+								void api.complete().catch(error => {
+									toast.error(getOrpcMutationErrorMessage(error, "Could not complete signing."))
+								})
 							}}
 						>
 							Complete signature

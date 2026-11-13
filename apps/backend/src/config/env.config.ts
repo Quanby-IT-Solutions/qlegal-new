@@ -423,6 +423,20 @@ export const env = createEnv({
 		/** AES-256-GCM wrapped PKCS#8, base64, produced by wrapPkcs8. */
 		SIGNING_SEAL_ENCRYPTED_PRIVATE_KEY: optionalEnvText,
 
+		/**
+		 * Quanby Signing CA material for managed ENP custody (qsign). All four
+		 * plus SIGNING_ENP_CUSTODY_KEK must be set for the platform to issue and
+		 * hold ENP signing certificates; otherwise completion falls back to the
+		 * uploaded-.p12 path. PEM text, not paths — from ca:init output.
+		 */
+		SIGNING_CA_ISSUING_CERT_PEM: optionalEnvText,
+		SIGNING_CA_ROOT_CERT_PEM: optionalEnvText,
+		/** Encrypted issuing-CA private key PEM (AES-256, as written by ca:init). */
+		SIGNING_CA_ISSUING_KEY_PEM: optionalEnvText,
+		SIGNING_CA_KEY_PASSPHRASE: optionalEnvText,
+		/** AES-256 key-encryption key, base64 32 bytes, wrapping custodied ENP keys. */
+		SIGNING_ENP_CUSTODY_KEK: optionalEnvText,
+
 		/** DocuSign eSignature JWT Grant — required when DOCUMENT_SIGNING_PROVIDER=docusign. */
 		DOCUSIGN_INTEGRATION_KEY: z.string().optional(),
 		DOCUSIGN_USER_ID: z.string().optional(),

@@ -27,6 +27,7 @@ import type { TrustAnchorStore } from "@repo/signing"
 
 import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
 import { db } from "@/common/database/database.client"
+import { EnpCustodyService } from "@/common/signing/enp-custody.service"
 import { TRUST_ANCHORS } from "@/common/signing/signing.tokens"
 import { env } from "@/config/env.config"
 import {
@@ -98,7 +99,8 @@ export class QsignSigningService {
 		@Optional() @Inject(QSIGN_NEXT_TURN) private readonly nextTurn?: QsignNextTurnNotifier,
 		@Optional() @Inject(TRUST_ANCHORS) private readonly anchors?: TrustAnchorStore,
 		@Optional() @Inject(QSIGN_ENP_HANDOFF) private readonly enpHandoff?: QsignEnpHandoff,
-		@Optional() private readonly notarizedDelivery?: NotarizedPdfDeliveryService
+		@Optional() private readonly notarizedDelivery?: NotarizedPdfDeliveryService,
+		@Optional() private readonly enpCustody?: EnpCustodyService
 	) {}
 
 	async getSigningDocument(userId: string, scope: SigningScope) {
@@ -299,11 +301,18 @@ export class QsignSigningService {
 				message: "Accept the assent statement before completing in Notario.PH by Qlegal.",
 			})
 		}
+		// Managed custody first: the platform issues and holds the ENP's signing
+		// certificate, so completion needs no upload. The .p12 path stays as the
+		// fallback for deployments without custody configured.
+		let custodyHeld: HeldEnpKeystore | undefined
 		if (party.caller.role === "notary" && (!input.p12Base64 || !input.passphrase)) {
-			throw new ORPCError("BAD_REQUEST", {
-				message:
-					"The ENP certificate and passphrase are required to complete in Notario.PH by Qlegal.",
-			})
+			custodyHeld = (await this.enpCustody?.heldKeystoreFor(userId)) ?? undefined
+			if (!custodyHeld) {
+				throw new ORPCError("BAD_REQUEST", {
+					message:
+						"The ENP certificate and passphrase are required to complete in Notario.PH by Qlegal.",
+				})
+			}
 		}
 		const signedAt = new Date()
 		const secrets = secretValues(input.passphrase, input.p12Base64)
@@ -321,6 +330,10 @@ export class QsignSigningService {
 					held = undefined
 					const opened = await openValidEnpKeystore(input.p12Base64, input.passphrase, this.anchors)
 					if (isHeldEnpKeystore(opened)) held = opened
+				} else if (party.caller.role === "notary" && custodyHeld) {
+					// Custodied material is retry-safe: release is a no-op and the
+					// private key only exists as ciphertext until sign().
+					held = custodyHeld
 				}
 				const persistCeremony = async () => {
 					await this.markSignerSigned(tx, party, userId, signedAt)

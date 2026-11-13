@@ -4694,6 +4694,41 @@ export const signingAuditEvents = createTable(
 )
 
 /**
+ * Platform-custodied ENP signing certificate (qsign managed custody).
+ *
+ * The leaf is issued by the Quanby Signing CA and its private key is stored
+ * only as AES-256-GCM ciphertext (`wrapPkcs8`); the KEK lives in the backend
+ * environment and never in this table. One active row per ENP — completion
+ * signs with this material so the ENP never uploads a .p12.
+ */
+export const enpSigningCertificates = createTable(
+	"enp_signing_certificates",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.unique()
+			.references(() => users.id, { onDelete: "cascade" }),
+		certificatePem: t.text("certificate_pem").notNull(),
+		/** Issuing CA then root, concatenated PEM blocks. */
+		chainPem: t.text("chain_pem").notNull(),
+		/** wrapPkcs8 output: version, IV, tag, ciphertext — base64. */
+		encryptedPrivateKey: t.text("encrypted_private_key").notNull(),
+		serialNumber: t.text("serial_number").notNull(),
+		subject: t.text("subject").notNull(),
+		validUntil: t.timestamp("valid_until").notNull(),
+		revokedAt: t.timestamp("revoked_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [index("enp_signing_certificates_valid_until_idx").on(t.validUntil)]
+)
+
+/**
  * Enterprise queued 1:1 admission: unique non-ENP participants waiting to join the LiveKit room.
  * Work remaining is derived from meeting_signature_requests (dynamic docs per signer).
  */
@@ -7200,6 +7235,7 @@ export const relations = defineRelations(
 		meetingSignatureRequests,
 		signingDocumentFields,
 		signingAuditEvents,
+		enpSigningCertificates,
 		sessionSignerQueue,
 		meetingSigningScreenShareAcknowledgments,
 		meetingEnbSignatureRequests,
@@ -8673,6 +8709,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		meetingSignatureRequests,
 		signingDocumentFields,
 		signingAuditEvents,
+		enpSigningCertificates,
 		sessionSignerQueue,
 		meetingSigningScreenShareAcknowledgments,
 		meetingEnbSignatureRequests,

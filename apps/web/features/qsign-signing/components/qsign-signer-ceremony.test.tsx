@@ -147,7 +147,7 @@ describe("QsignSignerCeremony", () => {
 		expect(screen.getByRole("button", { name: "Sign ENP signature" })).toBeEnabled()
 	})
 
-	it("sends the certificate only on complete, then clears it, and retries step-up with the same assent id", async () => {
+	it("completes without a certificate upload and retries step-up with the same assent id", async () => {
 		const user = userEvent.setup()
 		const storage = vi.spyOn(Storage.prototype, "setItem")
 		completeSigning
@@ -156,14 +156,13 @@ describe("QsignSignerCeremony", () => {
 				message: "step-up required",
 			})
 			.mockResolvedValueOnce({ ok: true })
-			.mockResolvedValueOnce({ ok: true })
 		renderEnp(false)
 
 		await applyTypedSignature(user)
-		await screen.findByLabelText("Certificate file (.p12)")
-		const file = new File(["synthetic-p12"], "enp.p12", { type: "application/x-pkcs12" })
-		await user.upload(screen.getByLabelText("Certificate file (.p12)"), file)
-		await user.type(screen.getByLabelText("Certificate passphrase"), "local-phrase")
+		// Managed custody: the platform holds the ENP certificate, so the
+		// ceremony renders no upload fields at all.
+		expect(screen.queryByLabelText("Certificate file (.p12)")).toBeNull()
+		expect(screen.queryByLabelText("Certificate passphrase")).toBeNull()
 		await user.click(screen.getByRole("checkbox", { name: QSIGN_ASSENT_WORDING }))
 		await user.click(screen.getByRole("button", { name: "Complete signature" }))
 
@@ -174,28 +173,18 @@ describe("QsignSignerCeremony", () => {
 		await waitFor(() => expect(completeSigning).toHaveBeenCalledTimes(2))
 		const first = completeSigning.mock.calls[0]?.[0] as Record<string, unknown>
 		const second = completeSigning.mock.calls[1]?.[0] as Record<string, unknown>
-		expect(first.p12Base64).toBe(btoa("synthetic-p12"))
-		expect(first.passphrase).toBe("local-phrase")
 		expect(first.assentVersionId).toBe(QSIGN_ASSENT_VERSION_ID)
+		expect(first).not.toHaveProperty("p12Base64")
+		expect(first).not.toHaveProperty("passphrase")
 		expect(second).toMatchObject({
 			mfaCode: "123456",
-			p12Base64: first.p12Base64,
-			passphrase: "local-phrase",
 			assentVersionId: QSIGN_ASSENT_VERSION_ID,
 		})
+		expect(second).not.toHaveProperty("p12Base64")
+		expect(second).not.toHaveProperty("passphrase")
 		expect(first).not.toHaveProperty("assentPresentationId")
 		expect(second).not.toHaveProperty("assentPresentationId")
 		expect(storage).not.toHaveBeenCalled()
-
-		await waitFor(() => expect(screen.getByLabelText("Certificate passphrase")).toHaveValue(""))
-		expect(screen.getByLabelText("Certificate file (.p12)")).toHaveValue("")
-
-		await user.click(screen.getByRole("button", { name: "Complete signature" }))
-		await waitFor(() => expect(completeSigning).toHaveBeenCalledTimes(3))
-		const third = completeSigning.mock.calls[2]?.[0] as Record<string, unknown>
-		expect(third.assentVersionId).toBe(QSIGN_ASSENT_VERSION_ID)
-		expect(third).not.toHaveProperty("p12Base64")
-		expect(third).not.toHaveProperty("passphrase")
 		storage.mockRestore()
 	})
 })
