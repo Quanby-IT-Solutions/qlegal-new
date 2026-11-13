@@ -1,4 +1,4 @@
-import { brand, isNotarioPh } from "@/core/brand/brand"
+import { brand } from "@/core/brand/brand"
 
 export const faqCategories = [
 	"General Information",
@@ -54,7 +54,7 @@ export const faqs: FaqEntry[] = [
 		blocks: [
 			{
 				type: "p",
-				text: `${brand.name} is a digital trust network connecting consumers, businesses, institutions, and commissioned Electronic Notaries Public through ${brand.shortName}’s secure Electronic Notarization Facility. We combine trusted professionals and secure technology to enable simple, accessible, and verifiable notarization.`,
+				text: `${brand.name} is a digital trust network connecting consumers, businesses, institutions, and commissioned Electronic Notaries Public through ${brand.accreditedFacility}’s Supreme Court-accredited Electronic Notarization Facility. We combine trusted professionals and secure technology to enable simple, accessible, and verifiable notarization.`,
 			},
 		],
 	},
@@ -114,9 +114,7 @@ export const faqs: FaqEntry[] = [
 		blocks: [
 			{
 				type: "p",
-				text: isNotarioPh
-					? `Yes. ${brand.shortName} is available 24×7×365 for private and retail clients, so you can start a notarization request whenever it is convenient. A live session is then scheduled with an available participating ENP.`
-					: `Yes. ${brand.name} is available anytime, anywhere, so you can start your notarization request whenever it’s convenient for you. Your notarization session will then be scheduled with an available participating ENP.`,
+				text: `Yes. ${brand.shortName} is available 24×7×365 for private and retail clients, so you can start a notarization request whenever it is convenient. A live session is then scheduled with an available participating ENP.`,
 			},
 		],
 	},
@@ -139,9 +137,9 @@ export const faqs: FaqEntry[] = [
 			{
 				type: "ol",
 				items: [
-					"Click Book an ENP and select the schedule you would like to have the notarization done",
-					"Create a Free account if you are new to the platform. You can message the ENP directly regarding your document needing notarization.",
-					"Upload a document. Fill out the required information and choose remote or in-person electronic notarization. Make sure you are in the Philippines for notarization.",
+					"Click Book a Notary and select the schedule you would like to have the notarization done.",
+					"Create a free account if you are new to the platform. You can message the ENP directly regarding your document needing notarization.",
+					"Upload a document. Fill out the required information and choose remote or in-person electronic notarization. Make sure you are in the Philippines for notarization, unless the notarization is at a Philippine embassy or consulate.",
 					"Pay and join the notarization session you scheduled. Sign and get your document notarized.",
 				],
 			},
@@ -509,7 +507,7 @@ export const faqs: FaqEntry[] = [
 	// Pricing
 	{
 		category: "Pricing",
-		question: "How much does Electronic Notarization cost?",
+		question: "How much does electronic notarization cost?",
 		blocks: [
 			{
 				type: "p",
@@ -575,7 +573,7 @@ export const faqs: FaqEntry[] = [
 			},
 			{
 				type: "p",
-				text: "When a client cancels, the platform fee and EDST are non-refundable. Any refund of the notarial act fee is between the client and the ENP. The platform does not decide or issue that refund. A client cancellation does not debit a Qredit and does not return the payment as wallet credit.",
+				text: "When a client cancels, the platform fee and Electronic Documentary Stamp Tax (EDST) are non-refundable. Any refund of the notarial act fee is between the client and the ENP. The platform does not decide or issue that refund. A client cancellation does not debit a Qredit and does not return the payment as wallet credit.",
 			},
 			{
 				type: "h",
@@ -584,7 +582,8 @@ export const faqs: FaqEntry[] = [
 			{
 				type: "ul",
 				items: [
-					"Before payment, rescheduling has no charge. After payment, choosing a new time costs PHP 50, and 1 Qredit is debited from the ENP or lawyer. That Qredit is non-refundable.",
+					"Before payment, rescheduling has no charge. After payment, a client reschedule costs 1 Qredit (PHP 50). The ENP or lawyer is not charged.",
+					"An ENP or lawyer who reschedules is debited 1 Qredit (PHP 50). The client pays nothing.",
 					"An ENP who will continue with the client should reschedule instead of cancelling the transaction.",
 				],
 			},
@@ -614,9 +613,7 @@ export const faqs: FaqEntry[] = [
 			},
 			{
 				type: "p",
-				text: isNotarioPh
-					? "Once your application is submitted, our team reviews your requirements and emails the application status and confirmation. ENP partner onboarding can proceed right away once the requirements are complete."
-					: "Once your application is submitted, our team will review your requirements and send you an email with the application status and confirmation. The review and confirmation process typically takes up to three (3) business days, subject to the completeness and verification of your submitted documents.",
+				text: "Once your application is submitted, our team reviews your requirements and emails the application status and confirmation. ENP partner onboarding can proceed right away once the requirements are complete.",
 			},
 		],
 	},
@@ -658,7 +655,7 @@ export const faqs: FaqEntry[] = [
 			},
 			{
 				type: "p",
-				text: "If an ENP initiates or requests rescheduling during an ongoing electronic notarization session, a 1 Qredit rescheduling fee will apply.",
+				text: "If an ENP or lawyer reschedules, 1 Qredit (PHP 50) is debited from their Qredit wallet. The client pays nothing.",
 			},
 		],
 	},
@@ -690,9 +687,7 @@ export const faqs: FaqEntry[] = [
 			},
 			{
 				type: "p",
-				text: isNotarioPh
-					? "There is no subscription. Qredits are billed on a prepaid or postpaid plan. There is no minimum monthly or annual Qredits commitment."
-					: "There is no subscription fee and no minimum monthly or annual Qredits commitment. ENPs purchase Qredits as needed for the notarization sessions they perform.",
+				text: "There is no subscription. Qredits are billed on a prepaid or postpaid plan. There is no minimum monthly or annual Qredits commitment.",
 			},
 			{
 				type: "p",

@@ -21,7 +21,7 @@ import { LandingSmoothScroll } from "@/features/home/ui/landing-smooth-scroll"
 
 const TITLE = `Online Electronic Notarization in the Philippines | ${brand.name}`
 const DESCRIPTION =
-	"Notarize legal documents online anytime, anywhere in the Philippines. Supreme Court–aligned workflows, verified ENPs, secure identity checks, and sealed digital records."
+	"Notarize legal documents online anytime, anywhere in the Philippines. Supreme Court-aligned workflows, verified ENPs, secure identity checks, and sealed digital records."
 
 export const metadata: Metadata = {
 	title: { absolute: TITLE },

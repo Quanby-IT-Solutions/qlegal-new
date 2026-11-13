@@ -97,7 +97,7 @@ export function NetworkSection() {
 						</h2>
 						<p className="text-muted-foreground mt-3 text-base leading-relaxed sm:text-lg">
 							{brand.name} connects the people who need notarization with the ENPs and institutions
-							that deliver it under one secure, Supreme Court–aligned electrical notarial facility{" "}
+							that deliver it under one secure, Supreme Court-aligned electrical notarial facility{" "}
 							<QuanbyLegalAttribution className="mx-1 w-24" />.
 						</p>
 					</MotionEffect>

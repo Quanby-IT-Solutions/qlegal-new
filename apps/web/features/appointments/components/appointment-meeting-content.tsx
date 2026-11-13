@@ -187,6 +187,13 @@ import {
 	DynamicSessionDocumentsPanel,
 	DynamicSessionRecordingsPanel,
 } from "./meeting/meeting-dynamic-panels"
+import {
+	meetingLiveShellClassName,
+	meetingLiveStageCardClassName,
+	meetingSidebarColumnClassName,
+	meetingVideoColumnClassName,
+	meetingVideoSidebarGridClassName,
+} from "./meeting/meeting-live-shell-layout"
 import { MeetingPaymentStatusStrip } from "./meeting/meeting-payment-status-strip"
 import {
 	clientPaysRenExtension,
@@ -2340,7 +2347,7 @@ export function AppointmentMeetingContent({
 		unfinishedChoiceQ.data.canRequest
 
 	return (
-		<div className="mx-[calc(50%-50vw)] flex h-dvh max-h-dvh w-screen max-w-[100vw] min-w-0 flex-col overflow-hidden px-4 pt-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 sm:pt-5 lg:px-8 lg:pt-6">
+		<div className={meetingLiveShellClassName}>
 			<div className="flex min-h-0 flex-1 flex-col gap-2 sm:gap-4">
 				<div className="flex shrink-0 flex-col gap-2 border-b pt-0.5 pb-2 sm:gap-3 sm:pb-4 md:flex-row md:items-center md:justify-between">
 					<div className="flex min-w-0 flex-wrap items-center gap-2.5 md:gap-3">
@@ -2708,7 +2715,7 @@ export function AppointmentMeetingContent({
 					for a smooth session and video recording.
 				</div>
 
-				<div className="ring-border bg-background min-h-0 min-w-0 flex-1 overflow-hidden rounded-xl border shadow-md">
+				<div className={meetingLiveStageCardClassName}>
 					<LiveKitRoomBoundary
 						serverUrl={payload.livekitUrl}
 						token={payload.token}
@@ -2739,10 +2746,10 @@ export function AppointmentMeetingContent({
 								onEnpJoined={() => setEnpHasJoinedRoom(true)}
 							/>
 						) : null}
-						<div className="grid min-h-0 min-w-0 flex-1 grid-rows-[minmax(0,1fr)_minmax(0,1.15fr)] gap-0 overflow-hidden lg:grid-cols-[minmax(0,1fr)_minmax(19rem,22rem)] lg:grid-rows-1 xl:grid-cols-[minmax(0,1fr)_minmax(20rem,23rem)]">
+						<div className={meetingVideoSidebarGridClassName}>
 							<div
 								data-lk-theme="default"
-								className="[&_.lk-control-bar]:bg-background/95 [&_.lk-track-toggle]:border-border [&_.lk-track-toggle]:bg-background relative flex min-h-0 min-w-0 flex-col overflow-hidden bg-black [&_.lk-chat-toggle]:rounded-md [&_.lk-chat-toggle]:text-xs [&_.lk-control-bar]:shrink-0 [&_.lk-control-bar]:gap-1 [&_.lk-control-bar]:border-t [&_.lk-control-bar]:border-white/10 [&_.lk-control-bar]:px-2 [&_.lk-control-bar]:py-2 [&_.lk-focus-layout]:h-full [&_.lk-focus-layout]:max-h-full [&_.lk-focus-layout]:min-h-0 [&_.lk-grid-layout]:h-full [&_.lk-grid-layout]:min-h-0 [&_.lk-grid-layout]:flex-1 [&_.lk-grid-layout_.lk-participant-tile]:h-full [&_.lk-grid-layout_.lk-participant-tile]:min-h-0 [&_.lk-participant-tile_video]:h-full [&_.lk-participant-tile_video]:w-full [&_.lk-participant-tile_video]:object-cover [&_.lk-track-toggle]:rounded-md [&_.lk-video-conference]:h-full [&_.lk-video-conference-inner]:h-full"
+								className={meetingVideoColumnClassName}
 							>
 								<div className="pointer-events-none absolute inset-x-3 top-2 z-[1] flex gap-2 text-[0.625rem] text-white/70">
 									<span title="Camera and screen share in a single grid">Conference view</span>
@@ -2788,7 +2795,7 @@ export function AppointmentMeetingContent({
 									requireScreenShare={requireMeetingScreenShare}
 								/>
 							</div>
-							<div className="bg-background border-border flex h-full min-h-0 min-w-0 flex-col overflow-hidden border-t px-3 py-3 lg:border-t-0 lg:border-l">
+							<div className={meetingSidebarColumnClassName}>
 								<Tabs
 									value={meetingSidebarTab}
 									onValueChange={setMeetingSidebarTab}
@@ -3450,9 +3457,11 @@ export function AppointmentMeetingContent({
 							</div>
 							<div>
 								<strong>Cancel appointment immediately</strong> ends the booking now. The platform
-								fee and EDST are non-refundable. Any refund of the notarial act fee is between you
-								and the ENP. The platform does not decide or issue that refund. You may reschedule
-								with this or another notary. Rescheduling has no Qredit charge.
+								fee and Electronic Documentary Stamp Tax (EDST) are non-refundable. Any refund of
+								the notarial act fee is between you and the ENP or lawyer. The platform does not
+								decide or issue that refund. You may reschedule with this or another notary. After
+								payment, a client reschedule costs 1 Qredit (PHP 50). Your ENP or lawyer is not
+								charged.
 							</div>
 						</div>
 						<AlertDialogFooter className={NO_SHOW_PROMPT_FOOTER_CLASS}>

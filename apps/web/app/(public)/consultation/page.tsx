@@ -8,10 +8,24 @@ import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-b
 import { landingNavItemsForSubpage } from "@/features/home/lib/landing-nav-items"
 import { Navbar } from "@/features/home/navbar"
 
-export const metadata: Metadata = {
-	title: "Book a Lawyer Consultation Online | Philippines",
-	description: `Find lawyers in the Philippines, see their open schedules, and book a remote consultation through ${brand.shortName}.`,
-	alternates: { canonical: "/consultation" },
+export async function generateMetadata({
+	searchParams,
+}: {
+	searchParams: Promise<{ purpose?: string }>
+}): Promise<Metadata> {
+	const purpose = (await searchParams).purpose === "notarization" ? "notarization" : "consultation"
+	if (purpose === "notarization") {
+		return {
+			title: "Book a Notary Online | Philippines",
+			description: `Find an ENP in the Philippines and book online or in-person electronic notarization through ${brand.shortName}.`,
+			alternates: { canonical: "/consultation?purpose=notarization" },
+		}
+	}
+	return {
+		title: "Book a Lawyer Consultation Online | Philippines",
+		description: `Find lawyers in the Philippines, see their open schedules, and book a remote consultation through ${brand.shortName}.`,
+		alternates: { canonical: "/consultation" },
+	}
 }
 
 export default async function ConsultationPage({

@@ -53,6 +53,26 @@ describe("renEndSessionNotarizedPdfGate", () => {
 		expect(renEndSessionNotarizedPdfGate([doc])).toEqual({ blocked: true, awaitingCount: 1 })
 	})
 
+	it("does not treat pre_signed as fetchable before sealed PDF storage", () => {
+		const doc: RenNotarizedPdfGateDoc = {
+			fileObjectId: "presigned-1",
+			signingMode: "pre_signed",
+			attachmentHasDoconchainProject: true,
+			signers: {
+				completed: true,
+				doconchainProjectUuid: "proj-ps",
+				notarizedStoredInDb: false,
+				notarizedPdfReady: true,
+				signingMode: "pre_signed",
+			},
+			prefetchReady: false,
+		}
+		expect(documentExpectsNotarizedPdf(doc)).toBe(true)
+		expect(documentNotarizedPdfFetchable(doc)).toBe(false)
+		expect(documentAwaitingNotarizedPdfView(doc)).toBe(true)
+		expect(renEndSessionNotarizedPdfGate([doc])).toEqual({ blocked: true, awaitingCount: 1 })
+	})
+
 	it("blocks while sealed bytes are stored but not yet viewable", () => {
 		const doc = liveDoc({ prefetchReady: false })
 		expect(documentNotarizedPdfFetchable(doc)).toBe(true)

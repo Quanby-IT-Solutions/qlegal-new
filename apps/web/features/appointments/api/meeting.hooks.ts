@@ -672,10 +672,9 @@ export function useListMeetingDocumentSignersQuery(
 				| undefined
 			if (!data?.doconchainProjectUuid) return false
 			if ((data as { doconchainDeclined?: boolean }).doconchainDeclined) return false
-			const pdfAvailable =
-				data.signingMode === "pre_signed" ? data.notarizedPdfReady : data.notarizedStoredInDb
-			// Database read only, so the loader can become View/Download when the webhook stores the file.
-			if (data.completed && !pdfAvailable) return 4_000
+			// Database read only — keep polling until vault storage is reported (live and
+			// pre_signed). View stays clickable with the 10s Pending cooldown before that.
+			if (data.completed && !data.notarizedStoredInDb) return 4_000
 			return false
 		},
 	})

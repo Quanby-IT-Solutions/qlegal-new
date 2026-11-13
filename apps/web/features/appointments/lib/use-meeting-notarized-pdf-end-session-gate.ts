@@ -54,9 +54,9 @@ export function useMeetingNotarizedPdfEndSessionGate(
 				const data = query.state.data
 				if (!data?.doconchainProjectUuid) return false
 				if (data.doconchainDeclined) return false
-				const pdfAvailable =
-					data.signingMode === "pre_signed" ? data.notarizedPdfReady : data.notarizedStoredInDb
-				if (data.completed && !pdfAvailable) return 4_000
+				// Same as live: keep polling until vault storage is reported so View/prefetch
+				// and End Session can clear. Do not stop early on pre_signed notarizedPdfReady.
+				if (data.completed && !data.notarizedStoredInDb) return 4_000
 				return false
 			},
 		})),

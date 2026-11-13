@@ -26,6 +26,7 @@ import type {
 	SecretaryRequestFile,
 } from "@repo/contracts"
 
+import { ErrorState } from "@/core/components/shared-states"
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
@@ -79,6 +80,7 @@ import { SecretaryReassignEnpDialog } from "@/features/secretary/components/secr
 import { SecretaryUploadForClientDialog } from "@/features/secretary/components/secretary-upload-for-client-dialog"
 import { secretaryReassignmentDisplay } from "@/features/secretary/lib/reassignment-display"
 import { useIsEnterpriseSecretary } from "@/features/secretary/lib/secretary-kind-context"
+import { secretaryListQueryUi } from "@/features/secretary/lib/secretary-list-query-ui"
 import {
 	appointmentStatusLabel,
 	ENTERPRISE_SECRETARY_REQUEST_VIEWS,
@@ -220,6 +222,11 @@ export function SecretaryRequestsContent() {
 		quote_sent: quoteSentQ,
 	} as const
 	const activeUploadsQ = isSecretaryUploadsView(view) ? uploadQueries[view] : needsQuoteQ
+	const activeUploadsUi = secretaryListQueryUi(activeUploadsQ)
+	const cancelledUi = secretaryListQueryUi(cancelledQ)
+	const reassignedUi = secretaryListQueryUi(reassignedQ)
+	const appointmentsUi = secretaryListQueryUi(appointmentsQ)
+	const quicksignUi = secretaryListQueryUi(quicksignQ)
 	const reviews = listItems<SecretaryDocumentReview>(
 		activeUploadsQ.data as { items?: SecretaryDocumentReview[] } | undefined
 	)
@@ -439,28 +446,36 @@ export function SecretaryRequestsContent() {
 			{isSecretaryUploadsView(view) ? (
 				<DocumentReviewsTable
 					rows={filteredReviews}
-					loading={activeUploadsQ.isPending}
+					loading={activeUploadsUi.loading}
+					error={activeUploadsUi.error}
+					onRetry={activeUploadsUi.onRetry}
 					empty={EMPTY_COPY[view]}
 				/>
 			) : null}
 			{view === "cancelled" ? (
 				<CancelledAppointmentsTable
 					rows={filteredCancelledAppointments}
-					loading={cancelledQ.isPending}
+					loading={cancelledUi.loading}
+					error={cancelledUi.error}
+					onRetry={cancelledUi.onRetry}
 					empty={EMPTY_COPY.cancelled}
 				/>
 			) : null}
 			{view === "reassigned" ? (
 				<ReassignmentsTable
 					rows={filteredReassignmentRows}
-					loading={reassignedQ.isPending}
+					loading={reassignedUi.loading}
+					error={reassignedUi.error}
+					onRetry={reassignedUi.onRetry}
 					empty={EMPTY_COPY.reassigned}
 				/>
 			) : null}
 			{view === "appointments" ? (
 				<AppointmentsTable
 					rows={filteredAppointments}
-					loading={appointmentsQ.isPending}
+					loading={appointmentsUi.loading}
+					error={appointmentsUi.error}
+					onRetry={appointmentsUi.onRetry}
 					empty={
 						appointmentsWhen === "upcoming"
 							? "No upcoming appointments."
@@ -471,7 +486,12 @@ export function SecretaryRequestsContent() {
 				/>
 			) : null}
 			{view === "quicksign" ? (
-				<QuicksignTable rows={filteredProjects} loading={quicksignQ.isPending} />
+				<QuicksignTable
+					rows={filteredProjects}
+					loading={quicksignUi.loading}
+					error={quicksignUi.error}
+					onRetry={quicksignUi.onRetry}
+				/>
 			) : null}
 		</div>
 	)
@@ -702,14 +722,20 @@ export function CancelledAppointmentsTable({
 	rows,
 	loading,
 	empty,
+	error,
+	onRetry,
 }: {
 	rows: SecretaryCancelledAppointment[]
 	loading: boolean
 	empty: string
+	error?: boolean
+	onRetry?: () => void
 }) {
 	return (
 		<RequestCardList
 			loading={loading}
+			error={error}
+			onRetry={onRetry}
 			empty={empty}
 			headers={["Appointment", "Cancelled By", "Price", "Reassignment", "Actions"]}
 			rows={rows.map(row => {
@@ -789,14 +815,20 @@ export function ReassignmentsTable({
 	rows,
 	loading,
 	empty,
+	error,
+	onRetry,
 }: {
 	rows: SecretaryReassignment[]
 	loading: boolean
 	empty: string
+	error?: boolean
+	onRetry?: () => void
 }) {
 	return (
 		<RequestCardList
 			loading={loading}
+			error={error}
+			onRetry={onRetry}
 			empty={empty}
 			headers={["Appointment", "Original ENP", "Proposed ENP", "Status", "Replacement"]}
 			rows={rows.map(row => [
@@ -847,15 +879,21 @@ export function AppointmentsTable({
 	rows,
 	loading,
 	empty,
+	error,
+	onRetry,
 }: {
 	rows: SecretaryAppointment[]
 	loading: boolean
 	empty: string
+	error?: boolean
+	onRetry?: () => void
 }) {
 	const enterprise = useIsEnterpriseSecretary()
 	return (
 		<RequestCardList
 			loading={loading}
+			error={error}
+			onRetry={onRetry}
 			empty={empty}
 			headers={["Title", "ENP", "Status", "Scheduled", "Actions"]}
 			rows={rows.map(row => [
@@ -917,15 +955,21 @@ export function DocumentReviewsTable({
 	rows,
 	loading,
 	empty,
+	error,
+	onRetry,
 }: {
 	rows: SecretaryDocumentReview[]
 	loading: boolean
 	empty: string
+	error?: boolean
+	onRetry?: () => void
 }) {
 	const enterprise = useIsEnterpriseSecretary()
 	return (
 		<RequestCardList
 			loading={loading}
+			error={error}
+			onRetry={onRetry}
 			empty={empty}
 			headers={["Title", "ENP", "Status", "Created", "Actions"]}
 			rows={rows.map(row => [
@@ -958,13 +1002,19 @@ export function DocumentReviewsTable({
 export function QuicksignTable({
 	rows,
 	loading,
+	error,
+	onRetry,
 }: {
 	rows: SecretaryQuicksignProject[]
 	loading: boolean
+	error?: boolean
+	onRetry?: () => void
 }) {
 	return (
 		<RequestCardList
 			loading={loading}
+			error={error}
+			onRetry={onRetry}
 			empty="No QuickSign projects found."
 			headers={["Title", "ENP", "Status", "Signing mode", "Actions"]}
 			rows={rows.map(row => [
@@ -1082,11 +1132,15 @@ function RequestCardList({
 	rows,
 	empty,
 	loading,
+	error,
+	onRetry,
 }: {
 	headers: string[]
 	rows: React.ReactNode[][]
 	empty: string
 	loading: boolean
+	error?: boolean
+	onRetry?: () => void
 }) {
 	if (loading) {
 		return (
@@ -1095,6 +1149,16 @@ function RequestCardList({
 					<RequestCardSkeleton key={index} />
 				))}
 			</div>
+		)
+	}
+
+	if (error) {
+		return (
+			<ErrorState
+				message="Could not load requests."
+				onRetry={onRetry}
+				className="rounded-xl border border-dashed py-10"
+			/>
 		)
 	}
 

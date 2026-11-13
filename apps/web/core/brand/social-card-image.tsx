@@ -52,7 +52,7 @@ export function SocialCardImage() {
 						maxWidth: 860,
 					}}
 				>
-					Supreme Court–aligned electronic notarization anywhere in the Philippines.
+					Supreme Court-aligned electronic notarization anywhere in the Philippines.
 				</div>
 			</div>
 			<div

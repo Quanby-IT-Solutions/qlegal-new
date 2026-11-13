@@ -129,12 +129,7 @@ import {
 	type DocumentReviewRequest as ReviewRequest,
 } from "../api/document-review.hooks"
 import { clientRequestedScheduleSentence } from "../lib/client-requested-time"
-import {
-	clampConsultationDurationMinutes,
-	CONSULTATION_DURATION_MAX_MINUTES,
-	formatConsultationDurationLabel,
-	stepConsultationDurationMinutes,
-} from "../lib/consultation-duration"
+import { clampConsultationDurationMinutes } from "../lib/consultation-duration"
 import {
 	isFutureSlot,
 	isSameSlot,
@@ -170,6 +165,7 @@ import {
 	type QuoteLineFieldIssue,
 } from "../lib/send-quote-document-pages"
 import { ConsultationDateTimeFields } from "./consultation-schedule-picker"
+import { ConsultationSessionLengthStepper } from "./consultation-session-length-stepper"
 import { EnpReviewDocumentDialog, type EnpReviewDocumentTarget } from "./enp-review-document-dialog"
 import { HybridSetupPanel, type HybridSetupDraftState } from "./hybrid-setup-panel"
 import { MeetingAddressField } from "./meeting-address-field"
@@ -1430,49 +1426,11 @@ export function SendReviewQuoteDialog({
 												/>
 												<p className="text-muted-foreground text-xs">{consultationFeeHelper}</p>
 											</div>
-											<div className="space-y-2">
-												<Label>Session length</Label>
-												<div className="flex flex-wrap items-center gap-2">
-													<p className="min-w-0 flex-1 text-sm font-medium tabular-nums">
-														{formatConsultationDurationLabel(consultationDurationMinutes)}
-													</p>
-													<Button
-														type="button"
-														variant="outline"
-														size="sm"
-														disabled={
-															sendPending ||
-															consultationDurationMinutes <= CONSULTATION_DEFAULT_DURATION_MINUTES
-														}
-														onClick={() =>
-															setConsultationDurationMinutes(mins =>
-																stepConsultationDurationMinutes(mins, -1)
-															)
-														}
-													>
-														Remove 30 min
-													</Button>
-													<Button
-														type="button"
-														variant="outline"
-														size="sm"
-														disabled={
-															sendPending ||
-															consultationDurationMinutes >= CONSULTATION_DURATION_MAX_MINUTES
-														}
-														onClick={() =>
-															setConsultationDurationMinutes(mins =>
-																stepConsultationDurationMinutes(mins, 1)
-															)
-														}
-													>
-														Add 30 min
-													</Button>
-												</div>
-												<p className="text-muted-foreground text-xs">
-													1 Qredit per 30 minutes. You can extend up to 3 hours.
-												</p>
-											</div>
+											<ConsultationSessionLengthStepper
+												minutes={consultationDurationMinutes}
+												onMinutesChange={setConsultationDurationMinutes}
+												disabled={sendPending}
+											/>
 										</div>
 									) : (
 										<div className="space-y-4">
@@ -2001,56 +1959,6 @@ export function SendReviewQuoteDialog({
 																		{signerError}
 																	</p>
 																) : null}
-																{index === 0 && isVideoMeeting ? (
-																	<div className="max-w-md space-y-2">
-																		<Label>Session length</Label>
-																		<div className="flex flex-wrap items-center gap-2">
-																			<p className="min-w-0 flex-1 text-sm font-medium tabular-nums">
-																				{formatConsultationDurationLabel(
-																					consultationDurationMinutes
-																				)}
-																			</p>
-																			<Button
-																				type="button"
-																				variant="outline"
-																				size="sm"
-																				disabled={
-																					sendPending ||
-																					consultationDurationMinutes <=
-																						CONSULTATION_DEFAULT_DURATION_MINUTES
-																				}
-																				onClick={() =>
-																					setConsultationDurationMinutes(mins =>
-																						stepConsultationDurationMinutes(mins, -1)
-																					)
-																				}
-																			>
-																				Remove 30 min
-																			</Button>
-																			<Button
-																				type="button"
-																				variant="outline"
-																				size="sm"
-																				disabled={
-																					sendPending ||
-																					consultationDurationMinutes >=
-																						CONSULTATION_DURATION_MAX_MINUTES
-																				}
-																				onClick={() =>
-																					setConsultationDurationMinutes(mins =>
-																						stepConsultationDurationMinutes(mins, 1)
-																					)
-																				}
-																			>
-																				Add 30 min
-																			</Button>
-																		</div>
-																		<p className="text-muted-foreground text-xs">
-																			First 30 minutes included. Each extra 30 minutes adds 1
-																			Qredit.
-																		</p>
-																	</div>
-																) : null}
 																<QuoteSigningPartyList
 																	parties={lineParties}
 																	signingMode={line.signingMode}
@@ -2166,49 +2074,11 @@ export function SendReviewQuoteDialog({
 								</section>
 
 								{isConsultationQuote && !consultationOnlyQuote ? (
-									<section className="space-y-2">
-										<Label>Session length</Label>
-										<div className="flex flex-wrap items-center gap-2">
-											<p className="min-w-0 flex-1 text-sm font-medium tabular-nums">
-												{formatConsultationDurationLabel(consultationDurationMinutes)}
-											</p>
-											<Button
-												type="button"
-												variant="outline"
-												size="sm"
-												disabled={
-													sendPending ||
-													consultationDurationMinutes <= CONSULTATION_DEFAULT_DURATION_MINUTES
-												}
-												onClick={() =>
-													setConsultationDurationMinutes(mins =>
-														stepConsultationDurationMinutes(mins, -1)
-													)
-												}
-											>
-												Remove 30 min
-											</Button>
-											<Button
-												type="button"
-												variant="outline"
-												size="sm"
-												disabled={
-													sendPending ||
-													consultationDurationMinutes >= CONSULTATION_DURATION_MAX_MINUTES
-												}
-												onClick={() =>
-													setConsultationDurationMinutes(mins =>
-														stepConsultationDurationMinutes(mins, 1)
-													)
-												}
-											>
-												Add 30 min
-											</Button>
-										</div>
-										<p className="text-muted-foreground text-xs">
-											1 Qredit per 30 minutes. You can extend up to 3 hours.
-										</p>
-									</section>
+									<ConsultationSessionLengthStepper
+										minutes={consultationDurationMinutes}
+										onMinutesChange={setConsultationDurationMinutes}
+										disabled={sendPending}
+									/>
 								) : null}
 
 								{showHybridSetup ? (

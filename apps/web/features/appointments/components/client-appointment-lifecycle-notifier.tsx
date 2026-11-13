@@ -13,6 +13,7 @@ import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { appointmentLobbyPath } from "@/features/appointments/lib/appointment-lobby-routes"
 import {
 	clientAppointmentCancelledToastCopy,
+	clientAppointmentRescheduledToastCopy,
 	clientRenSessionReadyToastCopy,
 } from "@/features/appointments/lib/client-appointment-lifecycle-toast"
 
@@ -40,16 +41,21 @@ async function fetchAppointment(appointmentId: string): Promise<Appointment | nu
 	}
 }
 
-function invalidateAppointment(queryClient: ReturnType<typeof useQueryClient>, appointmentId: string) {
+function invalidateAppointment(
+	queryClient: ReturnType<typeof useQueryClient>,
+	appointmentId: string
+) {
 	void queryClient.invalidateQueries({ queryKey: api.appointment.list.key() })
 	void queryClient.invalidateQueries({
 		queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
 	})
+	void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 }
 
 /**
- * Client-only global listener: toast when an ENP cancels a booking, starts a REN
- * session, or initiates document signing — even if the client is not on the detail page.
+ * Client-only global listener: toast when an ENP cancels a booking, reschedules a
+ * meeting, starts a REN session, or initiates document signing — even if the client
+ * is not on the detail page. Never mounts for ENP roles (see site-nav).
  */
 export function ClientAppointmentLifecycleNotifier() {
 	const router = useRouter()
@@ -98,6 +104,34 @@ export function ClientAppointmentLifecycleNotifier() {
 						description: copy.description,
 						duration: 14_000,
 						action: { label: copy.actionLabel, onClick: openTransactions },
+					})
+				})
+				return
+			}
+
+			if (payload.reason === "rescheduled") {
+				const key = `reschedule:${appointmentId}`
+				if (!markAlerted(key)) return
+				invalidateAppointment(queryClient, appointmentId)
+
+				void fetchAppointment(appointmentId).then(appointment => {
+					const copy = clientAppointmentRescheduledToastCopy(
+						appointment ?? {
+							title: "Appointment",
+							appointmentPurpose: "notarization",
+							scheduledAt: "",
+							sessionSignerSlots: [],
+						}
+					)
+					const href = `/appointments/${encodeURIComponent(appointmentId)}` as Route
+					toast.message(copy.title, {
+						id: `appointment-rescheduled-${appointmentId}`,
+						description: copy.description,
+						duration: 12_000,
+						action: {
+							label: copy.actionLabel,
+							onClick: () => router.push(href),
+						},
 					})
 				})
 				return

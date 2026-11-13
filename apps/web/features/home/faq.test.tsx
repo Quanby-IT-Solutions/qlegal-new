@@ -36,7 +36,7 @@ describe("FAQ", () => {
 		await user.click(screen.getByRole("tab", { name: "Pricing" }))
 		expect(screen.getByRole("tab", { name: "Pricing" })).toHaveAttribute("aria-selected", "true")
 		expect(
-			screen.getByRole("button", { name: "How much does Electronic Notarization cost?" })
+			screen.getByRole("button", { name: "How much does electronic notarization cost?" })
 		).toBeInTheDocument()
 	})
 
@@ -59,17 +59,17 @@ describe("FAQ", () => {
 		expect(document.getElementById("how-it-works-faq-entry")).toBeInTheDocument()
 		expect(
 			screen.getByText(
-				"Click Book an ENP and select the schedule you would like to have the notarization done"
+				"Click Book a Notary and select the schedule you would like to have the notarization done."
 			)
 		).toBeInTheDocument()
 		expect(
 			screen.getByText(
-				"Create a Free account if you are new to the platform. You can message the ENP directly regarding your document needing notarization."
+				"Create a free account if you are new to the platform. You can message the ENP directly regarding your document needing notarization."
 			)
 		).toBeInTheDocument()
 		expect(
 			screen.getByText(
-				"Upload a document. Fill out the required information and choose remote or in-person electronic notarization. Make sure you are in the Philippines for notarization."
+				"Upload a document. Fill out the required information and choose remote or in-person electronic notarization. Make sure you are in the Philippines for notarization, unless the notarization is at a Philippine embassy or consulate."
 			)
 		).toBeInTheDocument()
 		expect(

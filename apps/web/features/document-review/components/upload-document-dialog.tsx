@@ -189,12 +189,20 @@ function UploadDocumentDialogShell({
 	// Locked by a lawyer's profile, or chosen on the Consultations tab — same dialog either way.
 	const isConsultation = lockConsultationRen || lockedPurpose === "consultation"
 	const [confirmClose, setConfirmClose] = React.useState(false)
+	const [hasSelectedFiles, setHasSelectedFiles] = React.useState(false)
 
 	React.useEffect(() => {
-		if (!open) setConfirmClose(false)
+		if (!open) {
+			setConfirmClose(false)
+			setHasSelectedFiles(false)
+		}
 	}, [open])
 
 	function requestClose() {
+		if (!hasSelectedFiles) {
+			onOpenChange(false)
+			return
+		}
 		setConfirmClose(true)
 	}
 
@@ -243,7 +251,7 @@ function UploadDocumentDialogShell({
 											? "Book a Consultation"
 											: lockNotarizationRen
 												? "Upload for Notarization"
-												: "Upload a Document"}
+												: "Upload a document"}
 									</DialogTitle>
 									{dialogDescription ? (
 										<DialogDescription className="text-muted-foreground text-sm leading-relaxed">
@@ -293,6 +301,7 @@ function UploadDocumentDialogShell({
 							/>
 						) : (
 							<PrincipalUploadDocumentForm
+								onHasSelectedFiles={setHasSelectedFiles}
 								lockedEnp={lockedEnp}
 								initialScheduledAtIso={initialScheduledAtIso}
 								lockConsultationRen={lockConsultationRen}
@@ -342,7 +351,7 @@ export function UploadDocumentDialogTrigger() {
 		<>
 			<Button onClick={() => setOpen(true)}>
 				<HugeiconsIcon icon={Upload04Icon} className="size-4" />
-				Upload a Document
+				Upload a document
 			</Button>
 			<UploadDocumentDialog open={open} onOpenChange={setOpen} />
 		</>

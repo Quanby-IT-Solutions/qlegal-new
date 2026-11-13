@@ -53,13 +53,14 @@ export function documentExpectsNotarizedPdf(doc: RenNotarizedPdfGateDoc): boolea
 	return !isPreSigned || hasProject
 }
 
-/** Backend reports bytes are available enough to start fetching. */
+/** Backend reports sealed bytes are stored enough to start fetching. */
 export function documentNotarizedPdfFetchable(doc: RenNotarizedPdfGateDoc): boolean {
 	if (!documentExpectsNotarizedPdf(doc)) return false
-	const isPreSigned = documentIsPreSignedForNotarizedPdf(doc)
 	const sealedPdfStored = doc.signers?.notarizedStoredInDb === true
-	// Live: keep End session gated on View (or webhook storage). Do not prefetch/archive early.
-	return isPreSigned || sealedPdfStored
+	// Live and pre_signed: gate End session / prefetch on vault storage. Do not
+	// auto-prefetch just because signingMode is pre_signed (that locked View on
+	// "Preparing seal…"). Click View still uses the 10s Pending… cooldown.
+	return sealedPdfStored
 }
 
 /**

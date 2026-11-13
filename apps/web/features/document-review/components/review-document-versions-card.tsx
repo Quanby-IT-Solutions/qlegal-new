@@ -58,9 +58,9 @@ export function ReviewDocumentVersionsCard({
 				target={viewTarget}
 				showClientKyc={false}
 			/>
-			<Card>
-				<CardHeader className="flex flex-row items-start justify-between gap-3">
-					<div className="space-y-1.5">
+			<Card className="min-w-0">
+				<CardHeader className="flex min-w-0 flex-col items-stretch gap-3 sm:flex-row sm:items-start sm:justify-between">
+					<div className="min-w-0 space-y-1.5">
 						<CardTitle>Documents</CardTitle>
 						<CardDescription>
 							{viewer === "other"
@@ -93,7 +93,7 @@ export function ReviewDocumentVersionsCard({
 							<AlertDescription>{DOCUMENT_REVIEW_REPLACE_ADVISORY}</AlertDescription>
 						</Alert>
 					) : null}
-					<ul className="grid gap-2">
+					<ul className="grid min-w-0 gap-2">
 						{request.files.flatMap(file => {
 							const documentKey = file.documentKey ?? file.fileObjectId
 							const rows =
@@ -114,7 +114,7 @@ export function ReviewDocumentVersionsCard({
 								<li
 									key={row.fileObjectId}
 									className={cn(
-										"flex min-w-0 items-start gap-3 rounded-lg border p-3 text-sm",
+										"flex min-w-0 flex-col gap-3 rounded-lg border p-3 text-sm sm:flex-row sm:items-start",
 										row.latest
 											? "border-primary bg-primary/10 ring-primary/40 ring-1"
 											: "bg-muted/30 opacity-70"
@@ -125,7 +125,10 @@ export function ReviewDocumentVersionsCard({
 									</div>
 									{/* Name on its own line so it truncates instead of pushing the price and View button out. */}
 									<div className="min-w-0 flex-1 space-y-1">
-										<p className="truncate font-medium" title={row.displayName ?? undefined}>
+										<p
+											className="max-w-full min-w-0 truncate font-medium"
+											title={row.displayName ?? undefined}
+										>
 											{row.displayName ?? "Document"}
 										</p>
 										{row.latest ? (
@@ -137,7 +140,7 @@ export function ReviewDocumentVersionsCard({
 											</div>
 										) : null}
 									</div>
-									<div className="flex shrink-0 flex-col items-end gap-1.5">
+									<div className="flex w-full shrink-0 flex-wrap items-center justify-end gap-1.5 sm:w-auto sm:flex-col sm:items-end">
 										{row.latest && typeof file.feePhp === "number" && file.feePhp > 0 ? (
 											<p className="font-semibold tabular-nums">{formatPhp(file.feePhp)}</p>
 										) : null}

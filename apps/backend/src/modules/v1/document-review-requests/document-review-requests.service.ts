@@ -1786,7 +1786,7 @@ export class DocumentReviewRequestsService {
 				message: "Only certified Electronic Notaries can upload documents for clients",
 			})
 		}
-		return listEnpClients(ctx.userId, input)
+		return listEnpClients(ctx.userId, input, ctx.activeContext)
 	}
 
 	/**
@@ -1816,7 +1816,14 @@ export class DocumentReviewRequestsService {
 		if (clientUserId === enpUserId) {
 			throw new ORPCError("BAD_REQUEST", { message: "You cannot upload a document for yourself" })
 		}
-		if (!(await enpCanUploadForClient(enpUserId, clientUserId, input.clientEmail))) {
+		if (
+			!(await enpCanUploadForClient(
+				enpUserId,
+				clientUserId,
+				input.clientEmail,
+				ctx.activeContext
+			))
+		) {
 			throw new ORPCError("FORBIDDEN", {
 				message: "You can only upload for clients you have worked with or clients of your firm",
 			})
@@ -1872,13 +1879,20 @@ export class DocumentReviewRequestsService {
 			"notarization"
 		)
 
+		// Stamp the ENP's active workspace so personal uploads stay visible in personal
+		// lists (list() hides firm-tagged rows via isVisibleInPersonalWorkspace).
+		const workspaceSubOrgId =
+			ctx.activeContext === "firm"
+				? (ctx.activeSubOrgId ?? (await firmSubOrgIdForEnpUser(enpUserId)))
+				: (ctx.activeSubOrgId ?? null)
+
 		const now = new Date()
 		const [inserted] = await db
 			.insert(documentReviewRequests)
 			.values({
 				clientUserId,
 				enpUserId,
-				workspaceSubOrgId: await firmSubOrgIdForEnpUser(enpUserId),
+				workspaceSubOrgId,
 				title: input.title.trim(),
 				note: input.note?.trim() || null,
 				notarizationType:

@@ -699,7 +699,7 @@ export const adminContract = {
 		.route({
 			method: "POST",
 			path: "/admin/sub-orgs/doconchain/reveal-secret",
-			summary: "Reveal a stored DocOnChain client secret (super admin, audited)",
+			summary: "Super admin credential reveal (audited)",
 			tags: ["Admin"],
 		})
 		.input(AdminDoconchainSubOrgSecretInputSchema)
@@ -1088,7 +1088,7 @@ export const adminContract = {
 		.route({
 			method: "POST",
 			path: "/admin/grant-qredits",
-			summary: "Grant complimentary free Qredits to an ENP bonus balance (super admin, audited)",
+			summary: "Super admin balance adjustment (audited)",
 			tags: ["Admin"],
 		})
 		.input(AdminGrantQreditsToEnpInputSchema)

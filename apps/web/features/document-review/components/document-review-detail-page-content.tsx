@@ -1100,9 +1100,9 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			) : null}
 
 			{previewRows.length > 0 ? (
-				<Card>
-					<CardHeader className="flex flex-row items-start justify-between gap-3">
-						<div className="space-y-1.5">
+				<Card className="min-w-0">
+					<CardHeader className="flex min-w-0 flex-col items-stretch gap-3 sm:flex-row sm:items-start sm:justify-between">
+						<div className="min-w-0 space-y-1.5">
 							<CardTitle>Documents</CardTitle>
 							<CardDescription>
 								{isEnp
@@ -1135,7 +1135,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 								<AlertDescription>{DOCUMENT_REVIEW_REPLACE_ADVISORY}</AlertDescription>
 							</Alert>
 						) : null}
-						<ul className="grid gap-2">
+						<ul className="grid min-w-0 gap-2">
 							{previewRows.map(row => {
 								const selected = selectedPreview?.fileObjectId === row.fileObjectId
 								const showReplace = uploadViewer !== "other" && row.latest && !row.removedReason
@@ -1143,7 +1143,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									<li
 										key={row.fileObjectId}
 										className={cn(
-											"flex items-center gap-2 rounded-lg border px-3 py-2 text-sm",
+											"flex min-w-0 flex-col gap-2 rounded-lg border px-3 py-2 text-sm sm:flex-row sm:items-center",
 											row.removedReason
 												? "bg-muted/40 text-muted-foreground opacity-70"
 												: row.latest
@@ -1156,18 +1156,19 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 											type="button"
 											aria-pressed={selected}
 											onClick={() => setSelectedFileId(row.fileObjectId)}
-											className="flex min-w-0 flex-1 items-center gap-3 text-left"
+											className="flex w-full min-w-0 flex-1 items-center gap-3 text-left"
 										>
 											<div className="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-lg text-xs font-semibold">
 												PDF
 											</div>
 											<div className="min-w-0 flex-1">
-												<div className="flex flex-wrap items-center gap-2">
+												<div className="flex min-w-0 flex-wrap items-center gap-2">
 													<p
 														className={cn(
-															"truncate font-medium",
+															"max-w-full min-w-0 truncate font-medium",
 															row.removedReason && "line-through"
 														)}
+														title={row.displayName ?? undefined}
 													>
 														{row.displayName ?? "Document"}
 													</p>
@@ -1189,18 +1190,20 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 											</div>
 										</button>
 										{showReplace ? (
-											<ReplaceReviewFileVersionButton
-												request={request}
-												documentKey={row.documentKey}
-												displayName={row.displayName}
-												viewer={uploadViewer}
-												disabled={!canUploadVersions}
-												disabledReason={
-													canUploadVersions
-														? (uploadClosedReason ?? undefined)
-														: "Available after the client has paid the quote"
-												}
-											/>
+											<div className="flex w-full shrink-0 justify-end sm:w-auto">
+												<ReplaceReviewFileVersionButton
+													request={request}
+													documentKey={row.documentKey}
+													displayName={row.displayName}
+													viewer={uploadViewer}
+													disabled={!canUploadVersions}
+													disabledReason={
+														canUploadVersions
+															? (uploadClosedReason ?? undefined)
+															: "Available after the client has paid the quote"
+													}
+												/>
+											</div>
 										) : null}
 									</li>
 								)

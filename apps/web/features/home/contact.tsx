@@ -180,7 +180,7 @@ const organizationJsonLd = {
 	"@context": "https://schema.org",
 	"@type": "Organization",
 	"name": "Quanby Solutions, Inc.",
-	"alternateName": brand.operator,
+	"alternateName": brand.shortName,
 	"email": email.title,
 	"sameAs": socialChannels.map(item => item.href),
 	"contactPoint": offices.map(office => ({
