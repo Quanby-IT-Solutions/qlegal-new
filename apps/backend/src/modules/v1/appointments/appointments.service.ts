@@ -1749,15 +1749,14 @@ export class AppointmentsService {
 			msrRows,
 		})
 
-		this.events.emitToUser(row.enpUserId, "appointments:updated", {
+		const payload = {
 			appointmentId,
 			status: row.status,
-		})
+			reason: "rescheduled" as const,
+		}
+		this.events.emitToUser(row.enpUserId, "appointments:updated", payload)
 		if (row.clientUserId && row.clientUserId !== row.enpUserId) {
-			this.events.emitToUser(row.clientUserId, "appointments:updated", {
-				appointmentId,
-				status: row.status,
-			})
+			this.events.emitToUser(row.clientUserId, "appointments:updated", payload)
 		}
 
 		return this.getOne(ctx, appointmentId)
@@ -2224,15 +2223,14 @@ export class AppointmentsService {
 		const emitStatus = parentNextStatus
 		const emitIds = [appointmentId, ...touchedChildIds]
 		for (const id of emitIds) {
-			this.events.emitToUser(row.enpUserId, "appointments:updated", {
+			const payload = {
 				appointmentId: id,
 				status: emitStatus,
-			})
+				...(id === appointmentId ? { reason: "rescheduled" as const } : {}),
+			}
+			this.events.emitToUser(row.enpUserId, "appointments:updated", payload)
 			if (row.clientUserId && row.clientUserId !== row.enpUserId) {
-				this.events.emitToUser(row.clientUserId, "appointments:updated", {
-					appointmentId: id,
-					status: emitStatus,
-				})
+				this.events.emitToUser(row.clientUserId, "appointments:updated", payload)
 			}
 		}
 
@@ -2360,7 +2358,7 @@ export class AppointmentsService {
 			wasLive,
 		})
 
-		const payload = { appointmentId, status: nextStatus }
+		const payload = { appointmentId, status: nextStatus, reason: "rescheduled" as const }
 		this.events.emitToUser(row.enpUserId, "appointments:updated", payload)
 		if (row.clientUserId && row.clientUserId !== row.enpUserId) {
 			this.events.emitToUser(row.clientUserId, "appointments:updated", payload)

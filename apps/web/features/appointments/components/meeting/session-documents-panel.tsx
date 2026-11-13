@@ -325,7 +325,7 @@ function MeetingDocumentsPosTotal({
 			defaultOpen={!stickyFooter}
 			className={cn(
 				"border-foreground/15 bg-card overflow-hidden rounded-lg border",
-				stickyFooter ? "shadow-none" : "shadow-sm"
+				stickyFooter ? "flex min-h-0 flex-1 flex-col shadow-none" : "shadow-sm"
 			)}
 		>
 			<div
@@ -369,7 +369,9 @@ function MeetingDocumentsPosTotal({
 					/>
 				) : null}
 			</div>
-			<CollapsibleContent>
+			<CollapsibleContent
+				className={cn(stickyFooter && "min-h-0 overflow-y-auto overscroll-y-contain")}
+			>
 				<div
 					className={cn(
 						"border-foreground/10 space-y-0 border-t font-mono text-xs",
@@ -377,14 +379,7 @@ function MeetingDocumentsPosTotal({
 					)}
 					aria-label="Session fees total"
 				>
-					<ul
-						className={cn(
-							"space-y-2",
-							stickyFooter &&
-								items.length > 2 &&
-								"max-h-20 overflow-y-auto overscroll-y-contain pr-1"
-						)}
-					>
+					<ul className="space-y-2">
 						{items.map((att, idx) => {
 							const name = meetingDocumentDisplayName(att, idx)
 							const fee =
@@ -1797,7 +1792,7 @@ export function SessionDocumentsPanel({
 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
-			<div className="min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto overscroll-y-contain pb-2 [scrollbar-gutter:stable]">
+			<div className="min-h-[12rem] flex-1 space-y-4 overflow-x-hidden overflow-y-auto overscroll-y-contain pb-2 [scrollbar-gutter:stable] lg:min-h-0">
 				<div className="space-y-2">
 					<h3 className="text-sm font-semibold tracking-tight">Documents</h3>
 					<p className="text-muted-foreground max-w-prose text-xs leading-relaxed">
@@ -1993,7 +1988,7 @@ export function SessionDocumentsPanel({
 			</div>
 
 			{!q.isLoading && items.length > 0 ? (
-				<div className="border-border bg-background/95 supports-[backdrop-filter]:bg-background/85 z-10 shrink-0 border-t pt-2 pb-1 shadow-[0_-6px_16px_-6px_rgba(0,0,0,0.25)] backdrop-blur-sm">
+				<div className="border-border bg-background z-10 flex max-h-[min(45vh,20rem)] shrink-0 flex-col overflow-hidden border-t pt-2 pb-1">
 					<MeetingDocumentsPosTotal
 						appointmentId={appointmentId}
 						appointmentTitle={appointment?.title}

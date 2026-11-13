@@ -12,6 +12,26 @@ export type ClientSessionReadyToastCopy = {
 	actionLabel: "Join Session" | "Proceed to Signing"
 }
 
+export type ClientRescheduledToastCopy = {
+	title: string
+	description: string
+	actionLabel: "Open"
+}
+
+/** Meeting time in Asia/Manila, matching the signer-schedule email/QChat label. */
+export function formatAppointmentScheduleLabel(
+	scheduledAt: Date | string | null | undefined
+): string | null {
+	if (scheduledAt === null || scheduledAt === undefined) return null
+	const date = scheduledAt instanceof Date ? scheduledAt : new Date(scheduledAt)
+	if (Number.isNaN(date.getTime())) return null
+	return date.toLocaleString("en-PH", {
+		timeZone: "Asia/Manila",
+		dateStyle: "medium",
+		timeStyle: "short",
+	})
+}
+
 /** True when the client likely paid for this booking (online / quoted amount). */
 export function appointmentLooksPaidForClient(
 	appointment: Pick<
@@ -21,7 +41,12 @@ export function appointmentLooksPaidForClient(
 ): boolean {
 	if (appointment.refundRequestStatus) return true
 	if (appointment.bookingPaymentMethod === "online") return true
-	if (appointment.releasedPaymentCredit != null) return true
+	if (
+		appointment.releasedPaymentCredit !== null &&
+		appointment.releasedPaymentCredit !== undefined
+	) {
+		return true
+	}
 	return typeof appointment.quoteTotalPhp === "number" && appointment.quoteTotalPhp > 0
 }
 
@@ -123,6 +148,31 @@ export function clientRenSessionReadyToastCopy(
 		title: isConsultation ? "Consultation session started" : "REN session started",
 		description: `${title} is ready. Join now to enter the meeting.`,
 		actionLabel: "Join Session",
+	}
+}
+
+/**
+ * Client-facing toast when an ENP moves the meeting or consultation schedule.
+ * Prefers the principal signer slot time, then the appointment scheduledAt.
+ */
+export function clientAppointmentRescheduledToastCopy(
+	appointment: Pick<
+		Appointment,
+		"title" | "appointmentPurpose" | "scheduledAt" | "sessionSignerSlots"
+	>
+): ClientRescheduledToastCopy {
+	const title = appointment.title?.trim() || "Appointment"
+	const isConsultation = (appointment.appointmentPurpose ?? "notarization") === "consultation"
+	const principalSlot = appointment.sessionSignerSlots?.find(slot => slot.role === "principal")
+	const scheduleLabel = formatAppointmentScheduleLabel(
+		principalSlot?.scheduledAt ?? appointment.scheduledAt
+	)
+	return {
+		title: isConsultation ? "Consultation rescheduled" : "Meeting rescheduled",
+		description: scheduleLabel
+			? `${title} is now scheduled for ${scheduleLabel}.`
+			: `${title} was rescheduled. Open the appointment for the updated time.`,
+		actionLabel: "Open",
 	}
 }
 
