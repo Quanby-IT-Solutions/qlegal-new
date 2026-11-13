@@ -659,9 +659,7 @@ export function AppointmentLobbyContent({
 			<GuestMeetingPrejoinChecks
 				appointmentId={appointmentId}
 				guestInviteToken={guestInviteToken}
-				geoOk={geoOk}
 				errorMessage={meetErr}
-				onGeoVerifiedChange={setGeoOk}
 				onAllStepsReady={setGuestPrejoinReady}
 			/>
 		)

@@ -565,8 +565,6 @@ export class SessionsService {
 			.limit(1)
 		if (!room) throw new ORPCError("NOT_FOUND", { message: "Session room not found" })
 
-		await this.assertRecentAllowedLocation(ctx!.userId, input.appointmentId)
-
 		await db
 			.insert(sessionRoomGuests)
 			.values({ sessionRoomId: room.id, userId: ctx!.userId, createdAt: new Date() })

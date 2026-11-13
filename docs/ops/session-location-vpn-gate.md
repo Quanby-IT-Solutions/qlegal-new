@@ -198,3 +198,17 @@ upload verify through `runVerification`. Web: `classifyVerifyLocationResult` in
   `STUN_SERVERS` activates a new blocking lane — treat it as a gate change.
 - The dispute action is wired on web only. The Flutter app lives on
   `origin/mt/notario-mobile-merged-schema` and needs the same wiring there.
+
+## Lobby location requirement: partial removal
+
+Owner decision: no location check to join a session; the upload gate is the only required location
+check. Removed so far (guest-invite joins and commission hearings, which feed no downstream record):
+
+- Web: the location step in `GuestMeetingPrejoinChecks`; the location gate in the commission hearing lobby.
+- Server: `assertRecentAllowedLocation` in `SessionsService.issueGuestJoinToken`; the
+  `hasRecentAllowedLocationAudit` check in `CommissionHearingsService.assertHearingLobbyChecksOk`.
+
+Still enforced, pending an owner decision because the checks produce data other features read: the REN
+lobby (and the `assertRecentAllowedLocation` in the party join-token mint), the IEN presence gate and
+`SessionPresenceService.capturePresence`, and the QuickSign ENP anchor card and
+`SessionPresenceService.captureEnpAnchor`. The verify, geocode and VPN routes stay.

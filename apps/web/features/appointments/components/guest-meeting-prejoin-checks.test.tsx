@@ -76,24 +76,13 @@ vi.mock("./lobby-hyperverge-liveness-check", () => ({
 	},
 }))
 
-/** Like the real blocker: starts unverified and reports verified only once its check passes. */
+/** Starts not ready and reports ready only once the camera and microphone check passes. */
 vi.mock("@/features/sessions/components/lobby-media-check", () => ({
 	LobbyMediaCheck: ({ onReadyChange }: { onReadyChange: (ready: boolean) => void }) => {
 		React.useEffect(() => onReadyChange(false), [onReadyChange])
 		return (
 			<button type="button" onClick={() => onReadyChange(true)}>
 				Camera and microphone pass
-			</button>
-		)
-	},
-}))
-
-vi.mock("@/features/sessions/components/lobby-location-blocker", () => ({
-	LobbyLocationBlocker: ({ onVerifiedChange }: { onVerifiedChange: (v: boolean) => void }) => {
-		React.useEffect(() => onVerifiedChange(false), [onVerifiedChange])
-		return (
-			<button type="button" onClick={() => onVerifiedChange(true)}>
-				Location passes
 			</button>
 		)
 	},
@@ -110,25 +99,21 @@ describe("GuestMeetingPrejoinChecks", () => {
 
 	it("does not report ready while the server still requires government ID verification", () => {
 		const onAllStepsReady = vi.fn()
-		const onGeoVerifiedChange = vi.fn()
 
 		render(
 			<GuestMeetingPrejoinChecks
 				appointmentId="apt-1"
 				guestInviteToken="token"
-				geoOk
 				errorMessage="Guest lobby check failed: identity_required"
-				onGeoVerifiedChange={onGeoVerifiedChange}
 				onAllStepsReady={onAllStepsReady}
 			/>
 		)
 
 		expect(onAllStepsReady).not.toHaveBeenCalledWith(true)
-		expect(screen.queryByRole("button", { name: "Location passes" })).toBeNull()
 		expect(screen.getByText("Guest lobby check failed: identity_required")).toBeVisible()
 	})
 
-	it("reports ready once this visit's location check passes after the server confirms identity", () => {
+	it("reports ready without any location step once the server confirms identity and the camera check passes", () => {
 		mocks.lobby = {
 			kind: "ok",
 			detail: "Complete identity verification",
@@ -140,14 +125,12 @@ describe("GuestMeetingPrejoinChecks", () => {
 			<GuestMeetingPrejoinChecks
 				appointmentId="apt-1"
 				guestInviteToken="token"
-				geoOk
-				onGeoVerifiedChange={vi.fn()}
 				onAllStepsReady={onAllStepsReady}
 			/>
 		)
-		fireEvent.click(screen.getByRole("button", { name: "Location passes" }))
 		fireEvent.click(screen.getByRole("button", { name: "Camera and microphone pass" }))
 
+		expect(screen.queryByText(/location/i)).toBeNull()
 		expect(onAllStepsReady).toHaveBeenLastCalledWith(true)
 	})
 })

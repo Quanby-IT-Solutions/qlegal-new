@@ -341,7 +341,6 @@ export function AppointmentMeetingContent({
 	const [recordingStartedAt, setRecordingStartedAt] = React.useState<string | null>(null)
 	const [recordingStartFailed, setRecordingStartFailed] = React.useState(false)
 	const [error, setError] = React.useState<string | null>(null)
-	const [guestGeoOk, setGuestGeoOk] = React.useState(false)
 	const [guestPrejoinReady, setGuestPrejoinReady] = React.useState(false)
 	const authRedirectedRef = React.useRef(false)
 	const guestPreparedRef = React.useRef(false)
@@ -1369,7 +1368,6 @@ export function AppointmentMeetingContent({
 		if (isGuestInvite) {
 			guestPreparedRef.current = false
 			setGuestPrejoinReady(false)
-			setGuestGeoOk(false)
 			void prepareGuestJoin().catch(e => {
 				setError(getOrpcMutationErrorMessage(e, "Could not join the meeting."))
 			})
@@ -1428,7 +1426,6 @@ export function AppointmentMeetingContent({
 					// A refused join stays refused: keep the guard so only a manual retry asks again.
 					guestPreparedRef.current = outcome.keepAttemptGuard
 					if (cancelled) return
-					setGuestGeoOk(outcome.geoOk)
 					setGuestPrejoinReady(outcome.prejoinReady)
 					setError(
 						getOrpcMutationErrorMessage(
@@ -2072,9 +2069,7 @@ export function AppointmentMeetingContent({
 			<GuestMeetingPrejoinChecks
 				appointmentId={appointmentId}
 				guestInviteToken={guestInviteToken}
-				geoOk={guestGeoOk}
 				errorMessage={error}
-				onGeoVerifiedChange={setGuestGeoOk}
 				onAllStepsReady={setGuestPrejoinReady}
 			/>
 		)

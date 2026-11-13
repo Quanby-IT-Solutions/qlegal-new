@@ -15,11 +15,10 @@ const forbidden = Object.assign(
  * again, every step passes instantly from cached state (the loop's trigger).
  */
 async function runGuestJoinPage(join: () => Promise<unknown>, renders = 10) {
-	const state = { prejoinReady: true, geoOk: true, guard: false, error: null as string | null }
+	const state = { prejoinReady: true, guard: false, error: null as string | null }
 	for (let i = 0; i < renders; i++) {
 		if (!state.prejoinReady) {
 			state.prejoinReady = true
-			state.geoOk = true
 			continue
 		}
 		if (state.guard) continue
@@ -29,7 +28,6 @@ async function runGuestJoinPage(join: () => Promise<unknown>, renders = 10) {
 		} catch (e) {
 			const outcome = guestJoinFailureOutcome(e)
 			state.guard = outcome.keepAttemptGuard
-			state.geoOk = outcome.geoOk
 			state.prejoinReady = outcome.prejoinReady
 			state.error = (e as Error).message
 		}
@@ -46,13 +44,11 @@ describe("guest join failure", () => {
 		expect(join).toHaveBeenCalledTimes(1)
 		expect(state.error).toContain("identity_required")
 		expect(state.prejoinReady).toBe(true)
-		expect(state.geoOk).toBe(false)
 	})
 
 	it("sends the guest back through the checks after a transient failure", () => {
 		expect(guestJoinFailureOutcome(new Error("Failed to fetch"))).toEqual({
 			prejoinReady: false,
-			geoOk: false,
 			keepAttemptGuard: false,
 		})
 	})
