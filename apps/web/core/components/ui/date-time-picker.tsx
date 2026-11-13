@@ -84,10 +84,12 @@ export function DateTimePicker({
 	const compact = size === "sm"
 
 	return (
-		<div className={cn("flex min-w-0 flex-wrap gap-3", compact && "gap-2", className)}>
-			<div className="flex min-w-0 flex-1 flex-col gap-1.5">
+		<div
+			className={cn("grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2", compact && "gap-2", className)}
+		>
+			<div className="flex min-w-0 flex-col gap-1.5">
 				{dateLabel !== null && showLabels ? (
-					<Label htmlFor={dateTriggerId} className={cn(compact && "text-xs")}>
+					<Label htmlFor={dateTriggerId} className={cn("whitespace-nowrap", compact && "text-xs")}>
 						{dateLabel}
 					</Label>
 				) : null}
@@ -102,7 +104,7 @@ export function DateTimePicker({
 								data-empty={!selected}
 								aria-label={showLabels ? undefined : ariaLabel ? `${ariaLabel} date` : undefined}
 								className={cn(
-									"data-[empty=true]:text-muted-foreground w-full min-w-36 justify-start gap-2 px-2.5 text-left font-normal",
+									"data-[empty=true]:text-muted-foreground w-full min-w-0 justify-start gap-2 px-2.5 text-left font-normal",
 									compact ? "h-8 text-xs" : "h-9"
 								)}
 							/>
@@ -137,9 +139,9 @@ export function DateTimePicker({
 					</PopoverContent>
 				</Popover>
 			</div>
-			<div className="flex shrink-0 flex-col gap-1.5">
+			<div className="flex min-w-0 flex-col gap-1.5">
 				{timeLabel !== null && showLabels ? (
-					<Label htmlFor={timeInputId} className={cn(compact && "text-xs")}>
+					<Label htmlFor={timeInputId} className={cn("whitespace-nowrap", compact && "text-xs")}>
 						{timeLabel}
 					</Label>
 				) : null}
@@ -199,7 +201,7 @@ function TimeField({ id, time, minTime, disabled, ariaLabel, compact, onChange }
 	const label = (part: string) => (ariaLabel ? `${ariaLabel} ${part}` : undefined)
 
 	return (
-		<div className="flex items-center gap-1.5">
+		<div className="flex min-w-0 items-center gap-1.5">
 			<Input
 				id={id}
 				type="text"
@@ -221,7 +223,10 @@ function TimeField({ id, time, minTime, disabled, ariaLabel, compact, onChange }
 					setText(next)
 					emit(next, meridiem)
 				}}
-				className={cn("bg-background tabular-nums", compact ? "h-8 w-16 text-xs" : "h-9 w-20")}
+				className={cn(
+					"bg-background min-w-0 tabular-nums",
+					compact ? "h-8 w-16 text-xs" : "h-9 w-20"
+				)}
 			/>
 			<NativeSelect
 				value={meridiem}
@@ -233,7 +238,7 @@ function TimeField({ id, time, minTime, disabled, ariaLabel, compact, onChange }
 					emit(text, next)
 				}}
 				className={cn(
-					"[&_select]:bg-background [&_select]:pr-7",
+					"[&_select]:bg-background min-w-0 shrink-0 [&_select]:pr-7",
 					compact ? "w-16 [&_select]:h-8 [&_select]:text-xs" : "w-[4.5rem] [&_select]:h-9"
 				)}
 			>

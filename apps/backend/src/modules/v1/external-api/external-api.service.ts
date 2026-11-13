@@ -13,6 +13,7 @@ import {
 	isNull,
 	lt,
 	ne,
+	notExists,
 	or,
 	sql,
 	type SQL,
@@ -22,18 +23,23 @@ import { alias, type PgSelect } from "drizzle-orm/pg-core"
 import {
 	TOKEN_PHP_PER_TOKEN,
 	type GetIntegrationEnpInput,
+	type GetIntegrationEnterpriseClientInput,
 	type GetIntegrationQreditUsageSummaryInput,
 	type IntegrationEnpProfile,
+	type IntegrationEnterpriseClient,
 	type IntegrationQreditService,
 	type IntegrationQreditUsagePayment,
 	type IntegrationQreditUsageSummaryResult,
 	type ListIntegrationEnpsInput,
 	type ListIntegrationEnpsResult,
+	type ListIntegrationEnterpriseClientsInput,
+	type ListIntegrationEnterpriseClientsResult,
 	type ListIntegrationQreditUsageInput,
 	type ListIntegrationQreditUsageResult,
 } from "@repo/contracts"
 import {
 	appointments,
+	clientProfiles,
 	clientTokenLedger,
 	enpProfiles,
 	paymentIntents,
@@ -45,6 +51,7 @@ import {
 
 import { db } from "@/common/database/database.client"
 
+import { mapEnterpriseClient, type EnterpriseClientRow } from "./lib/map-enterprise-client"
 import { mapEnpRow, type EnpJoinRow } from "./lib/map-enp-row"
 import {
 	qreditUsageBillableAt,
@@ -67,6 +74,10 @@ import {
 
 /** Workspace the Qredits were spent in. */
 const usageWorkspace = alias(subOrgs, "usage_workspace")
+/** Firm linked by `enp_profiles.firm_sub_org_id` (separate from the primary `sub_org_id` join). */
+const firmSubOrgTable = alias(subOrgs, "enp_firm_sub_org")
+/** Firm a non-ENP client belongs to (`client_profiles.firm_sub_org_id`). */
+const clientFirm = alias(subOrgs, "enterprise_client_firm")
 /** Client who booked the charged appointment. */
 const usageClient = alias(users, "usage_client")
 
@@ -213,6 +224,68 @@ const enpSelect = {
 	profileUpdatedAt: enpProfiles.updatedAt,
 	subOrgName: subOrgs.name,
 	subOrgKind: subOrgs.kind,
+	subOrgEnterpriseTag: subOrgs.enterpriseTag,
+	subOrgParentId: subOrgs.parentId,
+	subOrgStatus: subOrgs.status,
+	accountTier: users.accountTier,
+	commissionCertificateStatus: enpProfiles.commissionCertificateStatus,
+	lawyerVerificationStatus: enpProfiles.lawyerVerificationStatus,
+	firmSubOrgId: enpProfiles.firmSubOrgId,
+	linkedFirmId: firmSubOrgTable.id,
+	linkedFirmKind: firmSubOrgTable.kind,
+	linkedFirmEnterpriseTag: firmSubOrgTable.enterpriseTag,
+	linkedFirmParentId: firmSubOrgTable.parentId,
+	linkedFirmStatus: firmSubOrgTable.status,
+}
+
+/** Shallowest non-deleted firm this user owns. Same order as `firmSubOrgIdForOwner`. */
+const ownedFirm = db
+	.select({
+		id: subOrgs.id,
+		name: subOrgs.name,
+		kind: subOrgs.kind,
+		enterpriseTag: subOrgs.enterpriseTag,
+		parentId: subOrgs.parentId,
+		status: subOrgs.status,
+	})
+	.from(subOrgs)
+	.where(and(eq(subOrgs.ownerId, users.id), eq(subOrgs.kind, "firm"), isNull(subOrgs.deletedAt)))
+	.orderBy(sql`char_length(coalesce(${subOrgs.path}, '/' || ${subOrgs.id}))`)
+	.limit(1)
+	.as("owned_enterprise_firm")
+
+const enterpriseClientSelect = {
+	userId: users.id,
+	name: users.name,
+	email: users.email,
+	accountTier: users.accountTier,
+	platformRole: users.platformRole,
+	clientFirmId: clientFirm.id,
+	clientFirmName: clientFirm.name,
+	clientFirmKind: clientFirm.kind,
+	clientFirmEnterpriseTag: clientFirm.enterpriseTag,
+	clientFirmParentId: clientFirm.parentId,
+	clientFirmStatus: clientFirm.status,
+	ownedFirmId: ownedFirm.id,
+	ownedFirmName: ownedFirm.name,
+	ownedFirmKind: ownedFirm.kind,
+	ownedFirmEnterpriseTag: ownedFirm.enterpriseTag,
+	ownedFirmParentId: ownedFirm.parentId,
+	ownedFirmStatus: ownedFirm.status,
+}
+
+function withEnterpriseClientJoins<T extends PgSelect>(query: T) {
+	return query
+		.leftJoin(clientProfiles, eq(clientProfiles.userId, users.id))
+		.leftJoin(
+			clientFirm,
+			and(
+				eq(clientFirm.id, clientProfiles.firmSubOrgId),
+				eq(clientFirm.kind, "firm"),
+				isNull(clientFirm.deletedAt)
+			)
+		)
+		.leftJoinLateral(ownedFirm, sql`true`)
 }
 
 @Injectable()
@@ -236,6 +309,7 @@ export class ExternalApiService {
 			.from(enpProfiles)
 			.innerJoin(users, eq(users.id, enpProfiles.userId))
 			.innerJoin(subOrgs, eq(subOrgs.id, enpProfiles.subOrgId))
+			.leftJoin(firmSubOrgTable, eq(firmSubOrgTable.id, enpProfiles.firmSubOrgId))
 			.where(where)
 			.orderBy(desc(enpProfiles.createdAt))
 			.limit(limit)
@@ -255,6 +329,7 @@ export class ExternalApiService {
 			.from(enpProfiles)
 			.innerJoin(users, eq(users.id, enpProfiles.userId))
 			.innerJoin(subOrgs, eq(subOrgs.id, enpProfiles.subOrgId))
+			.leftJoin(firmSubOrgTable, eq(firmSubOrgTable.id, enpProfiles.firmSubOrgId))
 			.where(and(eq(enpProfiles.userId, input.id), isNull(users.deletedAt)))
 			.limit(1)
 
@@ -263,6 +338,73 @@ export class ExternalApiService {
 		}
 
 		return mapEnpRow(row as EnpJoinRow)
+	}
+
+	async listEnterpriseClients(
+		input: ListIntegrationEnterpriseClientsInput
+	): Promise<ListIntegrationEnterpriseClientsResult> {
+		const page = input.page ?? 0
+		const limit = input.limit ?? 20
+		const where = this.enterpriseClientWhere(input)
+
+		const [totalRow] = await withEnterpriseClientJoins(
+			db.select({ total: count() }).from(users).$dynamic()
+		).where(where)
+
+		const rows = await withEnterpriseClientJoins(
+			db.select(enterpriseClientSelect).from(users).$dynamic()
+		)
+			.where(where)
+			.orderBy(desc(users.createdAt), asc(users.id))
+			.limit(limit)
+			.offset(page * limit)
+
+		return {
+			items: rows.map(row => mapEnterpriseClient(row as EnterpriseClientRow)),
+			total: Number(totalRow?.total ?? 0),
+			page,
+			limit,
+		}
+	}
+
+	async getEnterpriseClient(
+		input: GetIntegrationEnterpriseClientInput
+	): Promise<IntegrationEnterpriseClient> {
+		const [row] = await withEnterpriseClientJoins(
+			db.select(enterpriseClientSelect).from(users).$dynamic()
+		)
+			.where(this.enterpriseClientWhere(undefined, eq(users.id, input.id)))
+			.limit(1)
+
+		if (!row) {
+			throw new NotFoundException(`Enterprise client ${input.id} not found`)
+		}
+
+		return mapEnterpriseClient(row as EnterpriseClientRow)
+	}
+
+	private enterpriseClientWhere(input?: ListIntegrationEnterpriseClientsInput, extra?: SQL): SQL {
+		const filters: SQL[] = [
+			isNull(users.deletedAt),
+			notExists(
+				db
+					.select({ userId: enpProfiles.userId })
+					.from(enpProfiles)
+					.where(eq(enpProfiles.userId, users.id))
+			),
+			or(
+				isNotNull(clientFirm.id),
+				and(eq(users.platformRole, "sub_org_admin"), isNotNull(ownedFirm.id)),
+				eq(users.accountTier, "enterprise")
+			)!,
+		]
+		if (extra) filters.push(extra)
+		const search = input?.search?.trim()
+		if (search) {
+			const q = `%${search}%`
+			filters.push(or(ilike(users.email, q), ilike(users.name, q), eq(users.id, search))!)
+		}
+		return and(...filters)!
 	}
 
 	private buildFilters(input: ListIntegrationEnpsInput): SQL[] {

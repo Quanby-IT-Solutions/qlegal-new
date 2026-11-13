@@ -226,6 +226,7 @@ export function EnpUploadForClientDialog() {
 
 	const clients = clientsQ.data ?? []
 	const enpUserId = profileQ.data?.id ?? ""
+	const isFirmEnp = profileQ.data?.activeContext === "firm"
 	const canContinueToDetails =
 		Boolean(enpUserId) && Boolean(selectedClient) && uploadedDocs.length > 0 && !docsUploading
 
@@ -378,7 +379,11 @@ export function EnpUploadForClientDialog() {
 										id="enp-upload-client-search"
 										value={clientSearch}
 										onChange={event => setClientSearch(event.target.value)}
-										placeholder="Search past clients by name, or enter a full email"
+										placeholder={
+											isFirmEnp
+												? "Search firm clients by name or email"
+												: "Search past clients by name, or enter a full email"
+										}
 										autoComplete="off"
 									/>
 									<div className="border-border/70 max-h-48 overflow-y-auto rounded-xl border">
@@ -388,7 +393,9 @@ export function EnpUploadForClientDialog() {
 											<p className="text-muted-foreground px-3 py-4 text-sm">
 												{debouncedClientSearch
 													? "No clients match that search."
-													: "No clients yet. Past clients and firm clients appear here; new clients require their full email address."}
+													: isFirmEnp
+														? "No firm clients yet. Invite clients to your firm to upload for them here."
+														: "No clients yet. Past clients appear here; new clients require their full email address."}
 											</p>
 										) : (
 											<ul className="divide-border/60 divide-y p-1" role="listbox">

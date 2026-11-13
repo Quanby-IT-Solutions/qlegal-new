@@ -756,6 +756,7 @@ export type {
 	AdminUpdateSalesLeadStatusInput,
 	AdminUser,
 	AdminUserSummary,
+	AdminRecordExternalQuotePaymentProofInput,
 	AdminIntegrationApiKey,
 	AdminCreateIntegrationApiKeyInput,
 	AdminCreateIntegrationApiKeyResult,
@@ -781,8 +782,14 @@ export {
 } from "./modules/v1/admin/admin.schema.js"
 export type {
 	GetIntegrationEnpInput,
+	GetIntegrationEnterpriseClientInput,
 	GetIntegrationQreditUsageSummaryInput,
 	IntegrationEnpProfile,
+	IntegrationEnterpriseClient,
+	IntegrationEnterpriseClientRelation,
+	IntegrationEnterpriseOrg,
+	IntegrationEnpReviewStatus,
+	IntegrationFirmSubOrg,
 	IntegrationEnpQreditUsageSummary,
 	IntegrationQreditService,
 	IntegrationQreditUsageEnp,
@@ -791,16 +798,25 @@ export type {
 	IntegrationQreditUsageSummaryResult,
 	ListIntegrationEnpsInput,
 	ListIntegrationEnpsResult,
+	ListIntegrationEnterpriseClientsInput,
+	ListIntegrationEnterpriseClientsResult,
 	ListIntegrationQreditUsageInput,
 	ListIntegrationQreditUsageResult,
 } from "./modules/v1/external-api/external-api.schema.js"
 export {
 	GetIntegrationEnpInputSchema,
+	GetIntegrationEnterpriseClientInputSchema,
 	GetIntegrationQreditUsageSummaryInputSchema,
 	IntegrationEnpCertificateStatusEnum,
 	IntegrationEnpGovernmentIdExpiryKindEnum,
 	IntegrationEnpIdentityStatusEnum,
 	IntegrationEnpProfileSchema,
+	IntegrationEnpReviewStatusEnum,
+	IntegrationEnterpriseClientRelationEnum,
+	IntegrationEnterpriseClientSchema,
+	IntegrationEnterpriseOrgSchema,
+	IntegrationFirmSubOrgSchema,
+	IntegrationPlatformRoleEnum,
 	IntegrationEnpQreditUsageSummarySchema,
 	IntegrationQreditServiceEnum,
 	IntegrationQreditUsageItemSchema,
@@ -809,6 +825,8 @@ export {
 	IntegrationSubOrgKindEnum,
 	ListIntegrationEnpsInputSchema,
 	ListIntegrationEnpsResultSchema,
+	ListIntegrationEnterpriseClientsInputSchema,
+	ListIntegrationEnterpriseClientsResultSchema,
 	ListIntegrationQreditUsageInputSchema,
 	ListIntegrationQreditUsageResultSchema,
 } from "./modules/v1/external-api/external-api.schema.js"
@@ -1259,6 +1277,7 @@ export type { RenSessionDurationMinutes } from "./modules/v1/document-review-req
 export {
 	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
 	DOCUMENT_UPLOAD_LIMIT_MAX_MB,
+	MAX_DOCUMENT_REVIEW_DOCUMENTS,
 	bytesForUploadLimitMb,
 	normalizeDocumentUploadLimitMb,
 } from "./modules/v1/document-review-requests/document-upload-limit.js"
@@ -1587,3 +1606,5 @@ export type {
 } from "./modules/v1/enterprises/enterprises.schema.js"
 
 export * from "./modules/v1/partner/partner-linking.schema.js"
+
+export * from "./notario-phase2.js"

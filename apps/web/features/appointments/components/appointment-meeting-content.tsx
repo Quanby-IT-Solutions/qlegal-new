@@ -64,6 +64,12 @@ import {
 	DropdownMenuTrigger,
 } from "@/core/components/ui/dropdown-menu"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
+import {
+	Tooltip,
+	TooltipContent,
+	TooltipProvider,
+	TooltipTrigger,
+} from "@/core/components/ui/tooltip"
 import { useCanShareScreen } from "@/core/hooks/use-can-share-screen"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
@@ -104,6 +110,8 @@ import {
 import { useIssueGuestJoinTokenMutation } from "@/features/appointments/api/session-guest.hooks"
 import { useDocumentSigning } from "@/features/appointments/api/use-document-signing"
 import { useMeetingPlotting } from "@/features/appointments/api/use-meeting-plotting"
+import { canEnpRescheduleRenAppointment } from "@/features/appointments/lib/can-enp-reschedule-ren"
+import { enpCancelPaidBookingNotice } from "@/features/appointments/lib/client-appointment-lifecycle-toast"
 import { buildEnbSignPageUrl } from "@/features/appointments/lib/enb-sign-page-url"
 import {
 	clientEnbSignedConfirmation,
@@ -116,10 +124,8 @@ import {
 import { guestJoinFailureOutcome } from "@/features/appointments/lib/guest-join-failure"
 import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
 import { enbSignActionLabel } from "@/features/appointments/lib/labels"
-import { canEnpRescheduleRenAppointment } from "@/features/appointments/lib/can-enp-reschedule-ren"
-import { enpCancelPaidBookingNotice } from "@/features/appointments/lib/client-appointment-lifecycle-toast"
-import { canCancelRenInSessionAppointment } from "@/features/appointments/lib/ren-in-session-cancel"
 import { QUEUED_ENP_ADMISSION_BANNER } from "@/features/appointments/lib/queued-admission-copy"
+import { canCancelRenInSessionAppointment } from "@/features/appointments/lib/ren-in-session-cancel"
 import { useRenMeetingTabCoordinator } from "@/features/appointments/lib/ren-meeting-tab-coordinator"
 import {
 	hasRenLobbyAttestationAck,
@@ -169,8 +175,8 @@ import {
 } from "../lib/meeting-extension-copy"
 import { CancelAppointmentDialog } from "./cancel-appointment-dialog"
 import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
-import { RenRescheduleDialog } from "./ren-reschedule-dialog"
 import { ClientJoinPresenceWatcher } from "./meeting/client-join-presence-watcher"
+import { LeavePendingEnbDialog } from "./meeting/dialogs/leave-pending-enb-dialog"
 import { EnbPrincipalHandoffPanel } from "./meeting/enb-principal-handoff-panel"
 import { EnpJoinPresenceWatcher } from "./meeting/enp-join-presence-watcher"
 import {
@@ -181,6 +187,13 @@ import {
 	DynamicSessionDocumentsPanel,
 	DynamicSessionRecordingsPanel,
 } from "./meeting/meeting-dynamic-panels"
+import {
+	meetingLiveShellClassName,
+	meetingLiveStageCardClassName,
+	meetingSidebarColumnClassName,
+	meetingVideoColumnClassName,
+	meetingVideoSidebarGridClassName,
+} from "./meeting/meeting-live-shell-layout"
 import { MeetingPaymentStatusStrip } from "./meeting/meeting-payment-status-strip"
 import {
 	clientPaysRenExtension,
@@ -195,7 +208,6 @@ import {
 	MeetingTimeWarningBanner,
 	useRenExtendOfferOpen,
 } from "./meeting/meeting-ren-countdown"
-import { LeavePendingEnbDialog } from "./meeting/dialogs/leave-pending-enb-dialog"
 import { MeetingVideoStage } from "./meeting/meeting-video-stage"
 import { SessionChatPanel } from "./meeting/session-chat-panel"
 import { SessionParticipantsPanel } from "./meeting/session-participants-panel"
@@ -203,6 +215,7 @@ import {
 	SigningScreenShareGate,
 	type SigningScreenShareGateHandle,
 } from "./meeting/signing-screen-share-gate"
+import { RenRescheduleDialog } from "./ren-reschedule-dialog"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
@@ -640,10 +653,10 @@ export function AppointmentMeetingContent({
 		appointmentId,
 		Boolean(
 			!isGuestParticipant &&
-				(isEnp || isClient) &&
-				canCancelRenInSessionAppointment(apt) &&
-				isClient &&
-				renInSessionCancelOpen
+			(isEnp || isClient) &&
+			canCancelRenInSessionAppointment(apt) &&
+			isClient &&
+			renInSessionCancelOpen
 		)
 	)
 
@@ -819,12 +832,7 @@ export function AppointmentMeetingContent({
 	})
 
 	React.useEffect(() => {
-		if (
-			!isEnp ||
-			!clientNoShowEligible ||
-			keepWaitingAfterNoShow ||
-			!sessionStartedAtMs
-		) {
+		if (!isEnp || !clientNoShowEligible || keepWaitingAfterNoShow || !sessionStartedAtMs) {
 			return undefined
 		}
 
@@ -1231,20 +1239,19 @@ export function AppointmentMeetingContent({
 			isGuestParticipant ? appointmentsHomeHref : (`/appointments/${appointmentId}` as const)
 		) as Route
 		router.replace(detailHref)
-	}, [
-		appointmentId,
-		appointmentsHomeHref,
-		isGuestParticipant,
-		payload?.sessionRoomId,
-		router,
-	])
+	}, [appointmentId, appointmentsHomeHref, isGuestParticipant, payload?.sessionRoomId, router])
 
 	React.useEffect(() => {
 		const off = subscribeQlegalEvent("appointments:updated", p => {
 			if (p.appointmentId !== appointmentId) return
+			void aptQ.refetch()
+			if (p.status !== "ended" && p.status !== "cancelled") {
+				void enbSigningQ.refetch()
+				void attachmentsQ.refetch()
+				void queryClient.invalidateQueries({ queryKey: api.session.key() })
+			}
 			if (p.status === "cancelled") {
 				clearJoinPayload(appointmentId)
-				void aptQ.refetch()
 				return
 			}
 			if (p.status !== "ended") return
@@ -1259,7 +1266,7 @@ export function AppointmentMeetingContent({
 			exitMeetingAfterEnpEnded()
 		})
 		return () => off()
-	}, [appointmentId, aptQ, exitMeetingAfterEnpEnded, isEnp])
+	}, [appointmentId, aptQ, attachmentsQ, enbSigningQ, exitMeetingAfterEnpEnded, isEnp, queryClient])
 
 	React.useEffect(() => {
 		if (!payload?.sessionRoomId) return undefined
@@ -1291,7 +1298,12 @@ export function AppointmentMeetingContent({
 
 	React.useEffect(() => {
 		if (!apt) return
-		if (!shouldExitLiveMeetingAfterSessionEnded({ appointmentStatus: apt.status, isEnp: Boolean(isEnp) })) {
+		if (
+			!shouldExitLiveMeetingAfterSessionEnded({
+				appointmentStatus: apt.status,
+				isEnp: Boolean(isEnp),
+			})
+		) {
 			return
 		}
 		exitMeetingAfterEnpEnded()
@@ -1524,13 +1536,7 @@ export function AppointmentMeetingContent({
 		}
 		// Mutation objects are unstable; key off the token and invite identity only.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [
-		appointmentId,
-		guestInviteToken,
-		isGuestInvite,
-		payload?.token,
-		tabTakeoverRequested,
-	])
+	}, [appointmentId, guestInviteToken, isGuestInvite, payload?.token, tabTakeoverRequested])
 
 	function onLeave() {
 		if (!isGuestParticipant && paymentBlocked && isClient) {
@@ -2308,8 +2314,7 @@ export function AppointmentMeetingContent({
 			: notarizedPdfEndSessionGate.blocked
 				? notarizedPdfEndSessionGate.message
 				: "End the meeting for everyone and register completed acts"
-	const hasSigningActions =
-		showEnbSignAction || showCompleteNotarization || showEnbHandoffAction
+	const hasSigningActions = showEnbSignAction || showCompleteNotarization || showEnbHandoffAction
 	const hasExtensionOrRescheduleActions =
 		showExtendSessionAction ||
 		showEnpFaultExtension ||
@@ -2335,15 +2340,14 @@ export function AppointmentMeetingContent({
 			: leaveBlockedByPendingEnb
 				? "Sign the notarial book before leaving"
 				: "Leave and clear join credentials"
-	const showExtensionPendingStatus =
-		isClient && unfinishedChoiceQ.data?.requestStatus === "pending"
+	const showExtensionPendingStatus = isClient && unfinishedChoiceQ.data?.requestStatus === "pending"
 	const showExtensionRejectedStatus =
 		isClient &&
 		unfinishedChoiceQ.data?.requestStatus === "rejected" &&
 		unfinishedChoiceQ.data.canRequest
 
 	return (
-		<div className="mx-[calc(50%-50vw)] flex h-dvh max-h-dvh w-screen max-w-[100vw] min-w-0 flex-col overflow-hidden px-4 pt-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 sm:pt-5 lg:px-8 lg:pt-6">
+		<div className={meetingLiveShellClassName}>
 			<div className="flex min-h-0 flex-1 flex-col gap-2 sm:gap-4">
 				<div className="flex shrink-0 flex-col gap-2 border-b pt-0.5 pb-2 sm:gap-3 sm:pb-4 md:flex-row md:items-center md:justify-between">
 					<div className="flex min-w-0 flex-wrap items-center gap-2.5 md:gap-3">
@@ -2384,7 +2388,7 @@ export function AppointmentMeetingContent({
 							</span>
 						) : null}
 						{extensionControls.showApprove ? (
-							<span className="text-amber-800 max-w-[12rem] truncate text-xs font-medium sm:max-w-none dark:text-amber-200">
+							<span className="max-w-[12rem] truncate text-xs font-medium text-amber-800 sm:max-w-none dark:text-amber-200">
 								Client requested more time.
 							</span>
 						) : null}
@@ -2444,8 +2448,7 @@ export function AppointmentMeetingContent({
 										QR / signing link
 									</DropdownMenuItem>
 								) : null}
-								{hasSigningActions &&
-								(hasExtensionOrRescheduleActions || hasDestructiveActions) ? (
+								{hasSigningActions && (hasExtensionOrRescheduleActions || hasDestructiveActions) ? (
 									<DropdownMenuSeparator />
 								) : null}
 								{showExtendSessionAction ? (
@@ -2503,14 +2506,23 @@ export function AppointmentMeetingContent({
 									<DropdownMenuSeparator />
 								) : null}
 								{showEndSessionAction ? (
-									<DropdownMenuItem
-										variant="destructive"
-										disabled={endSessionDisabled}
-										title={endSessionTitle}
-										onClick={() => void onEndSessionForEnp()}
-									>
-										End session
-									</DropdownMenuItem>
+									<TooltipProvider delay={200}>
+										<Tooltip>
+											<TooltipTrigger render={<span className="block" />}>
+												<DropdownMenuItem
+													variant="destructive"
+													disabled={endSessionDisabled}
+													title={endSessionTitle}
+													onClick={() => void onEndSessionForEnp()}
+												>
+													End session
+												</DropdownMenuItem>
+											</TooltipTrigger>
+											<TooltipContent side="left" className="max-w-72">
+												{endSessionDisabled ? endSessionTitle : "End the meeting for everyone"}
+											</TooltipContent>
+										</Tooltip>
+									</TooltipProvider>
 								) : null}
 								{showNoShowCancelButton ? (
 									<DropdownMenuItem
@@ -2539,9 +2551,7 @@ export function AppointmentMeetingContent({
 										Cancel session
 									</DropdownMenuItem>
 								) : null}
-								{(hasSigningActions ||
-									hasExtensionOrRescheduleActions ||
-									hasDestructiveActions) ? (
+								{hasSigningActions || hasExtensionOrRescheduleActions || hasDestructiveActions ? (
 									<DropdownMenuSeparator />
 								) : null}
 								<DropdownMenuItem title={leaveMeetingTitle} onClick={onLeave}>
@@ -2705,7 +2715,7 @@ export function AppointmentMeetingContent({
 					for a smooth session and video recording.
 				</div>
 
-				<div className="ring-border bg-background min-h-0 min-w-0 flex-1 overflow-hidden rounded-xl border shadow-md">
+				<div className={meetingLiveStageCardClassName}>
 					<LiveKitRoomBoundary
 						serverUrl={payload.livekitUrl}
 						token={payload.token}
@@ -2736,10 +2746,10 @@ export function AppointmentMeetingContent({
 								onEnpJoined={() => setEnpHasJoinedRoom(true)}
 							/>
 						) : null}
-						<div className="grid min-h-0 min-w-0 flex-1 grid-rows-[minmax(0,1fr)_minmax(0,1.15fr)] gap-0 overflow-hidden lg:grid-cols-[minmax(0,1fr)_minmax(19rem,22rem)] lg:grid-rows-1 xl:grid-cols-[minmax(0,1fr)_minmax(20rem,23rem)]">
+						<div className={meetingVideoSidebarGridClassName}>
 							<div
 								data-lk-theme="default"
-								className="[&_.lk-control-bar]:bg-background/95 [&_.lk-track-toggle]:border-border [&_.lk-track-toggle]:bg-background relative flex min-h-0 min-w-0 flex-col overflow-hidden bg-black [&_.lk-chat-toggle]:rounded-md [&_.lk-chat-toggle]:text-xs [&_.lk-control-bar]:shrink-0 [&_.lk-control-bar]:gap-1 [&_.lk-control-bar]:border-t [&_.lk-control-bar]:border-white/10 [&_.lk-control-bar]:px-2 [&_.lk-control-bar]:py-2 [&_.lk-focus-layout]:h-full [&_.lk-focus-layout]:max-h-full [&_.lk-focus-layout]:min-h-0 [&_.lk-grid-layout]:h-full [&_.lk-grid-layout]:min-h-0 [&_.lk-grid-layout]:flex-1 [&_.lk-grid-layout_.lk-participant-tile]:h-full [&_.lk-grid-layout_.lk-participant-tile]:min-h-0 [&_.lk-participant-tile_video]:h-full [&_.lk-participant-tile_video]:w-full [&_.lk-participant-tile_video]:object-cover [&_.lk-track-toggle]:rounded-md [&_.lk-video-conference]:h-full [&_.lk-video-conference-inner]:h-full"
+								className={meetingVideoColumnClassName}
 							>
 								<div className="pointer-events-none absolute inset-x-3 top-2 z-[1] flex gap-2 text-[0.625rem] text-white/70">
 									<span title="Camera and screen share in a single grid">Conference view</span>
@@ -2785,7 +2795,7 @@ export function AppointmentMeetingContent({
 									requireScreenShare={requireMeetingScreenShare}
 								/>
 							</div>
-							<div className="bg-background border-border flex h-full min-h-0 min-w-0 flex-col overflow-hidden border-t px-3 py-3 lg:border-t-0 lg:border-l">
+							<div className={meetingSidebarColumnClassName}>
 								<Tabs
 									value={meetingSidebarTab}
 									onValueChange={setMeetingSidebarTab}
@@ -3379,19 +3389,15 @@ export function AppointmentMeetingContent({
 					actor={isEnp ? "enp" : "client"}
 					inSessionRen
 					isPending={
-						cancelAppointment.isPending ||
-						(isClient && renInSessionCancelPreviewQ.isLoading)
+						cancelAppointment.isPending || (isClient && renInSessionCancelPreviewQ.isLoading)
 					}
 					creditToTokenPhp={renInSessionCancelPreviewQ.data?.creditToTokenPhp ?? 0}
 					creditToTokenTokens={renInSessionCancelPreviewQ.data?.creditToTokenTokens ?? 0}
 					enpPaidBookingNotice={
-						isEnp &&
-						typeof apt?.quoteTotalPhp === "number" &&
-						apt.quoteTotalPhp > 0
+						isEnp && typeof apt?.quoteTotalPhp === "number" && apt.quoteTotalPhp > 0
 							? enpCancelPaidBookingNotice({
 									amountPhp: apt.quoteTotalPhp,
-									isConsultation:
-										(apt.appointmentPurpose ?? "notarization") === "consultation",
+									isConsultation: (apt.appointmentPurpose ?? "notarization") === "consultation",
 								})
 							: null
 					}
@@ -3698,8 +3704,8 @@ function EnpNoShowEndedPanel({
 							<li className="flex gap-3">
 								<span className="bg-primary mt-2 size-1.5 shrink-0 rounded-full" />
 								<span>
-									The platform fee and EDST are non-refundable. Any refund of the notarial act fee is
-									between the client and the ENP. No client cancellation fee applies.
+									The platform fee and EDST are non-refundable. Any refund of the notarial act fee
+									is between the client and the ENP. No client cancellation fee applies.
 								</span>
 							</li>
 							<li className="flex gap-3">

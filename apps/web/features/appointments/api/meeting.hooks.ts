@@ -672,10 +672,9 @@ export function useListMeetingDocumentSignersQuery(
 				| undefined
 			if (!data?.doconchainProjectUuid) return false
 			if ((data as { doconchainDeclined?: boolean }).doconchainDeclined) return false
-			const pdfAvailable =
-				data.signingMode === "pre_signed" ? data.notarizedPdfReady : data.notarizedStoredInDb
-			// Database read only, so the loader can become View/Download when the webhook stores the file.
-			if (data.completed && !pdfAvailable) return 4_000
+			// Database read only — keep polling until vault storage is reported (live and
+			// pre_signed). View stays clickable with the 10s Pending cooldown before that.
+			if (data.completed && !data.notarizedStoredInDb) return 4_000
 			return false
 		},
 	})
@@ -836,7 +835,7 @@ export function useMeetingEnbSigningStatusQuery(
 						// Sealed-PDF publish window: signing is done but ending stays blocked until the
 						// notarized PDF is stored. Poll so End session enables even if the webhook-driven
 						// ws event is missed.
-						if (data?.status === "completed" && data.canEndSession === false) return 5_000
+						if (data?.canEndSession === false && data.status !== "not_started") return 5_000
 						if (socketConnected) return false
 						if (data?.status === "active" && data.pendingCount > 0) return 5_000
 						return false

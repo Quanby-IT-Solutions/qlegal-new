@@ -138,6 +138,7 @@ import {
 	findCredentialForLiveOrg,
 	findLiveOrgForCreated,
 } from "@/modules/v1/admin/lib/doconchain-sub-org-identity"
+import { AppointmentsService } from "@/modules/v1/appointments/appointments.service"
 import { AuthProfileService } from "@/modules/v1/auth-profile/auth-profile.service"
 import { deriveEnpCommissionRecordStatus } from "@/modules/v1/auth-profile/lib/derive-enp-commission-record-status"
 import { normalizeScCommissionStatus } from "@/modules/v1/auth-profile/lib/enp-commission-validation"
@@ -306,7 +307,8 @@ export class AdminService {
 		private readonly lmsSync: LmsSyncService,
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
 		private readonly doconchainInvites: DoconchainInviteService,
-		private readonly authProfile: AuthProfileService
+		private readonly authProfile: AuthProfileService,
+		private readonly appointments: AppointmentsService
 	) {}
 
 	private async insertAudit(
@@ -2955,6 +2957,34 @@ export class AdminService {
 			{}
 		)
 		return dto
+	}
+
+	async recordExternalQuotePaymentProof(
+		input: {
+			appointmentId: string
+			referenceNo: string
+			reasonEvidenceNote: string
+			proofFileObjectId?: string
+		},
+		actorUserId: string
+	) {
+		const status = await this.appointments.recordExternalQuotePaymentProofReceived({
+			...input,
+			actorUserId,
+		})
+		await this.insertAudit(
+			actorUserId,
+			"admin_external_quote_payment_proof_received",
+			"appointments",
+			input.appointmentId,
+			{
+				referenceNo: input.referenceNo,
+				reasonEvidenceNote: input.reasonEvidenceNote,
+				proofFileObjectId: input.proofFileObjectId ?? null,
+				outcome: "processing_awaiting_enp_confirmation",
+			}
+		)
+		return status
 	}
 
 	async listRefundRequests(status?: "pending_approval" | "all") {

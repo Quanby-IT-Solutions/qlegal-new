@@ -108,7 +108,8 @@ const secretaryPageHeaders = [
 	{
 		path: "/secretary/requests",
 		title: "Document requests",
-		description: "Needs quote, quote sent, appointments, and IEN sessions.",
+		description:
+			"Needs quote, quote sent, appointments, IEN sessions, and completed notarizations.",
 	},
 	{
 		path: "/secretary/enb-access",

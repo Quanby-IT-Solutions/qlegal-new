@@ -26,9 +26,18 @@ import type {
 	SecretaryRequestFile,
 } from "@repo/contracts"
 
+import { ErrorState } from "@/core/components/shared-states"
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+} from "@/core/components/ui/dialog"
+import { ExternalPaymentReviewCard } from "@/features/appointments/components/external-payment-review-card"
 import {
 	Command,
 	CommandEmpty,
@@ -79,6 +88,7 @@ import { SecretaryReassignEnpDialog } from "@/features/secretary/components/secr
 import { SecretaryUploadForClientDialog } from "@/features/secretary/components/secretary-upload-for-client-dialog"
 import { secretaryReassignmentDisplay } from "@/features/secretary/lib/reassignment-display"
 import { useIsEnterpriseSecretary } from "@/features/secretary/lib/secretary-kind-context"
+import { secretaryListQueryUi } from "@/features/secretary/lib/secretary-list-query-ui"
 import {
 	appointmentStatusLabel,
 	ENTERPRISE_SECRETARY_REQUEST_VIEWS,
@@ -86,6 +96,7 @@ import {
 	partitionSecretaryAppointments,
 	SECRETARY_ACTIVE_QUICKSIGN_STATUSES,
 	SECRETARY_BOOKED_APPOINTMENT_STATUSES,
+	SECRETARY_COMPLETED_QUICKSIGN_STATUSES,
 	SECRETARY_REQUEST_VIEWS,
 	secretaryAppointmentsWhenFromParam,
 	secretaryRequestsSearchParams,
@@ -146,6 +157,7 @@ const EMPTY_COPY: Record<SecretaryRequestsView, string> = {
 	reassigned: "No pending or accepted ENP reassignments.",
 	appointments: "No booked appointments in this view.",
 	quicksign: "No IEN sessions found.",
+	completed: "No completed notarizations.",
 }
 
 function formatDateTime(value: string): string {
@@ -215,11 +227,27 @@ export function SecretaryRequestsContent() {
 		{ ...scopedInput, status: secretaryStatusListParam(SECRETARY_ACTIVE_QUICKSIGN_STATUSES) },
 		{ enabled: view === "quicksign" && !enterprise }
 	)
+	const completedEndedQ = useSecretaryAppointmentsQuery({
+		...scopedInput,
+		status: "ended",
+		includeInPersonQuicksign: true,
+	})
+	const completedIenQ = useSecretaryQuicksignProjectsQuery({
+		...scopedInput,
+		status: secretaryStatusListParam(SECRETARY_COMPLETED_QUICKSIGN_STATUSES),
+	})
 	const uploadQueries = {
 		needs_quote: needsQuoteQ,
 		quote_sent: quoteSentQ,
 	} as const
 	const activeUploadsQ = isSecretaryUploadsView(view) ? uploadQueries[view] : needsQuoteQ
+	const activeUploadsUi = secretaryListQueryUi(activeUploadsQ)
+	const cancelledUi = secretaryListQueryUi(cancelledQ)
+	const reassignedUi = secretaryListQueryUi(reassignedQ)
+	const appointmentsUi = secretaryListQueryUi(appointmentsQ)
+	const quicksignUi = secretaryListQueryUi(quicksignQ)
+	const completedEndedUi = secretaryListQueryUi(completedEndedQ)
+	const completedIenUi = secretaryListQueryUi(completedIenQ)
 	const reviews = listItems<SecretaryDocumentReview>(
 		activeUploadsQ.data as { items?: SecretaryDocumentReview[] } | undefined
 	)
@@ -234,6 +262,12 @@ export function SecretaryRequestsContent() {
 	const projects = listItems<SecretaryQuicksignProject>(
 		quicksignQ.data as { items?: SecretaryQuicksignProject[] } | undefined
 	)
+	const completedEndedAppointments = listItems<SecretaryAppointment>(
+		completedEndedQ.data as { items?: SecretaryAppointment[] } | undefined
+	)
+	const completedIenSessions = listItems<SecretaryQuicksignProject>(
+		completedIenQ.data as { items?: SecretaryQuicksignProject[] } | undefined
+	)
 	const filteredReviews = reviews.filter(row => matchesSearch(row, searchQuery))
 	const filteredCancelledAppointments = cancelledAppointments.filter(row =>
 		matchesSearch(row, searchQuery)
@@ -246,12 +280,23 @@ export function SecretaryRequestsContent() {
 	)
 	const filteredAppointments = appointments.filter(row => matchesSearch(row, searchQuery))
 	const filteredProjects = projects.filter(row => matchesSearch(row, searchQuery))
+	const filteredCompletedEnded = completedEndedAppointments.filter(row =>
+		matchesSearch(row, searchQuery)
+	)
+	const filteredCompletedIen = completedIenSessions.filter(row => matchesSearch(row, searchQuery))
+	const endedTotal = pageTotal(completedEndedQ.data as { total?: number } | undefined)
+	const completedIenTotal = pageTotal(completedIenQ.data as { total?: number } | undefined)
+	const completedTotal =
+		typeof endedTotal === "number" || typeof completedIenTotal === "number"
+			? (endedTotal ?? 0) + (completedIenTotal ?? 0)
+			: undefined
 	const viewCounts: Partial<Record<SecretaryRequestsView, number | undefined>> = {
 		needs_quote: pageTotal(needsQuoteQ.data as { total?: number } | undefined),
 		quote_sent: pageTotal(quoteSentQ.data as { total?: number } | undefined),
 		cancelled: pageTotal(cancelledQ.data as { total?: number } | undefined),
 		reassigned: pageTotal(reassignedQ.data as { total?: number } | undefined),
 		appointments: pageTotal(appointmentsQ.data as { total?: number } | undefined),
+		completed: completedTotal,
 	}
 	const awaitingClientCount = cancelledAppointments.filter(
 		row => row.activeReassignmentProposal?.status === "pending"
@@ -439,28 +484,36 @@ export function SecretaryRequestsContent() {
 			{isSecretaryUploadsView(view) ? (
 				<DocumentReviewsTable
 					rows={filteredReviews}
-					loading={activeUploadsQ.isPending}
+					loading={activeUploadsUi.loading}
+					error={activeUploadsUi.error}
+					onRetry={activeUploadsUi.onRetry}
 					empty={EMPTY_COPY[view]}
 				/>
 			) : null}
 			{view === "cancelled" ? (
 				<CancelledAppointmentsTable
 					rows={filteredCancelledAppointments}
-					loading={cancelledQ.isPending}
+					loading={cancelledUi.loading}
+					error={cancelledUi.error}
+					onRetry={cancelledUi.onRetry}
 					empty={EMPTY_COPY.cancelled}
 				/>
 			) : null}
 			{view === "reassigned" ? (
 				<ReassignmentsTable
 					rows={filteredReassignmentRows}
-					loading={reassignedQ.isPending}
+					loading={reassignedUi.loading}
+					error={reassignedUi.error}
+					onRetry={reassignedUi.onRetry}
 					empty={EMPTY_COPY.reassigned}
 				/>
 			) : null}
 			{view === "appointments" ? (
 				<AppointmentsTable
 					rows={filteredAppointments}
-					loading={appointmentsQ.isPending}
+					loading={appointmentsUi.loading}
+					error={appointmentsUi.error}
+					onRetry={appointmentsUi.onRetry}
 					empty={
 						appointmentsWhen === "upcoming"
 							? "No upcoming appointments."
@@ -471,7 +524,46 @@ export function SecretaryRequestsContent() {
 				/>
 			) : null}
 			{view === "quicksign" ? (
-				<QuicksignTable rows={filteredProjects} loading={quicksignQ.isPending} />
+				<QuicksignTable
+					rows={filteredProjects}
+					loading={quicksignUi.loading}
+					error={quicksignUi.error}
+					onRetry={quicksignUi.onRetry}
+				/>
+			) : null}
+			{view === "completed" ? (
+				<div className="space-y-5">
+					<section className="space-y-3">
+						<div>
+							<h3 className="font-semibold">Ended appointments</h3>
+							<p className="text-muted-foreground text-sm">
+								REN and meeting notarizations that have finished.
+							</p>
+						</div>
+						<AppointmentsTable
+							rows={filteredCompletedEnded}
+							loading={completedEndedUi.loading}
+							error={completedEndedUi.error}
+							onRetry={completedEndedUi.onRetry}
+							empty="No ended appointments."
+						/>
+					</section>
+					<section className="space-y-3">
+						<div>
+							<h3 className="font-semibold">Completed IEN sessions</h3>
+							<p className="text-muted-foreground text-sm">
+								In-person electronic notarizations that are fully completed.
+							</p>
+						</div>
+						<QuicksignTable
+							rows={filteredCompletedIen}
+							loading={completedIenUi.loading}
+							error={completedIenUi.error}
+							onRetry={completedIenUi.onRetry}
+							empty="No completed IEN sessions."
+						/>
+					</section>
+				</div>
 			) : null}
 		</div>
 	)
@@ -702,14 +794,20 @@ export function CancelledAppointmentsTable({
 	rows,
 	loading,
 	empty,
+	error,
+	onRetry,
 }: {
 	rows: SecretaryCancelledAppointment[]
 	loading: boolean
 	empty: string
+	error?: boolean
+	onRetry?: () => void
 }) {
 	return (
 		<RequestCardList
 			loading={loading}
+			error={error}
+			onRetry={onRetry}
 			empty={empty}
 			headers={["Appointment", "Cancelled By", "Price", "Reassignment", "Actions"]}
 			rows={rows.map(row => {
@@ -789,14 +887,20 @@ export function ReassignmentsTable({
 	rows,
 	loading,
 	empty,
+	error,
+	onRetry,
 }: {
 	rows: SecretaryReassignment[]
 	loading: boolean
 	empty: string
+	error?: boolean
+	onRetry?: () => void
 }) {
 	return (
 		<RequestCardList
 			loading={loading}
+			error={error}
+			onRetry={onRetry}
 			empty={empty}
 			headers={["Appointment", "Original ENP", "Proposed ENP", "Status", "Replacement"]}
 			rows={rows.map(row => [
@@ -847,15 +951,21 @@ export function AppointmentsTable({
 	rows,
 	loading,
 	empty,
+	error,
+	onRetry,
 }: {
 	rows: SecretaryAppointment[]
 	loading: boolean
 	empty: string
+	error?: boolean
+	onRetry?: () => void
 }) {
 	const enterprise = useIsEnterpriseSecretary()
 	return (
 		<RequestCardList
 			loading={loading}
+			error={error}
+			onRetry={onRetry}
 			empty={empty}
 			headers={["Title", "ENP", "Status", "Scheduled", "Actions"]}
 			rows={rows.map(row => [
@@ -913,19 +1023,54 @@ function SecretarySendQuoteButton({ request }: { request: SecretaryDocumentRevie
 	)
 }
 
+function SecretaryReviewPaymentButton({
+	appointmentId,
+	title,
+}: {
+	appointmentId: string
+	title: string
+}) {
+	const [open, setOpen] = React.useState(false)
+
+	return (
+		<>
+			<Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)}>
+				Review payment
+			</Button>
+			<Dialog open={open} onOpenChange={setOpen}>
+				<DialogContent className="sm:max-w-md">
+					<DialogHeader>
+						<DialogTitle>Review payment</DialogTitle>
+						<DialogDescription>
+							Confirm or reject the client&apos;s proof for {title}.
+						</DialogDescription>
+					</DialogHeader>
+					<ExternalPaymentReviewCard appointmentId={appointmentId} enabled={open} />
+				</DialogContent>
+			</Dialog>
+		</>
+	)
+}
+
 export function DocumentReviewsTable({
 	rows,
 	loading,
 	empty,
+	error,
+	onRetry,
 }: {
 	rows: SecretaryDocumentReview[]
 	loading: boolean
 	empty: string
+	error?: boolean
+	onRetry?: () => void
 }) {
 	const enterprise = useIsEnterpriseSecretary()
 	return (
 		<RequestCardList
 			loading={loading}
+			error={error}
+			onRetry={onRetry}
 			empty={empty}
 			headers={["Title", "ENP", "Status", "Created", "Actions"]}
 			rows={rows.map(row => [
@@ -943,6 +1088,12 @@ export function DocumentReviewsTable({
 						{/* Once a quote is out (from the ENP or this secretary), only payment/cancel
 						    flows remain — mirrors the ENP side, which also only quotes at "pending". */}
 						{row.status === "pending" ? <SecretarySendQuoteButton request={row} /> : null}
+						{row.status === "quote_sent" && row.quoteAppointmentId ? (
+							<SecretaryReviewPaymentButton
+								appointmentId={row.quoteAppointmentId}
+								title={row.title}
+							/>
+						) : null}
 						<SecretaryMessageClientButton
 							clientUserId={row.clientUserId}
 							sourceLabel={row.title}
@@ -958,14 +1109,22 @@ export function DocumentReviewsTable({
 export function QuicksignTable({
 	rows,
 	loading,
+	error,
+	onRetry,
+	empty = "No QuickSign projects found.",
 }: {
 	rows: SecretaryQuicksignProject[]
 	loading: boolean
+	error?: boolean
+	onRetry?: () => void
+	empty?: string
 }) {
 	return (
 		<RequestCardList
 			loading={loading}
-			empty="No QuickSign projects found."
+			error={error}
+			onRetry={onRetry}
+			empty={empty}
 			headers={["Title", "ENP", "Status", "Signing mode", "Actions"]}
 			rows={rows.map(row => [
 				row.title,
@@ -1082,11 +1241,15 @@ function RequestCardList({
 	rows,
 	empty,
 	loading,
+	error,
+	onRetry,
 }: {
 	headers: string[]
 	rows: React.ReactNode[][]
 	empty: string
 	loading: boolean
+	error?: boolean
+	onRetry?: () => void
 }) {
 	if (loading) {
 		return (
@@ -1095,6 +1258,16 @@ function RequestCardList({
 					<RequestCardSkeleton key={index} />
 				))}
 			</div>
+		)
+	}
+
+	if (error) {
+		return (
+			<ErrorState
+				message="Could not load requests."
+				onRetry={onRetry}
+				className="rounded-xl border border-dashed py-10"
+			/>
 		)
 	}
 
