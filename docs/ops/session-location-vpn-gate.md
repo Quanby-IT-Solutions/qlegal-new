@@ -165,6 +165,25 @@ Clients are verified to be in the Philippines before a **notarization** upload. 
   - `POST /api/v1/upload-location/verify` is deliberately outside the partner-delegation allowlist.
   - A successful verify always writes the record, whether or not the flag is on, so the flag can be turned
     on without a gap.
+  - The record write fails closed: if the `upload_location_verify` row cannot be saved, an otherwise
+    allowed verify returns `server_error` (`allowed: false`, `debugInfo.errorCode` `AUDIT_WRITE_FAILED`)
+    instead of telling the client it passed. A verify that was already blocked keeps its own reason.
+    Lobby (`session_location_verify`) verdicts are unchanged.
+  - `POST /api/v1/upload-location/verify` is rate limited per user (sliding window, default 10 per minute;
+    `SESSION_UPLOAD_LOCATION_VERIFY_RATE_LIMIT_MAX` and `..._WINDOW_MS`). Over the limit it returns
+    `TOO_MANY_REQUESTS`, which the modal shows as the generic error with Retry.
+  - Lookups of the latest record use the `audit_events (actor_user_id, event_type, occurred_at)` index.
+  - On web, a server `vpn_detected` refusal always shows the VPN copy in the upload gate, whether or not
+    `NEXT_PUBLIC_SESSION_VPN_DETECTION_ENABLED` is on.
+
+**What the record proves (and does not).** An `upload_location_verify` row with `allowed: true` proves that a
+verify call from that signed-in user succeeded: the coordinates the browser sent geocoded to the Philippines
+and, when the VPN lanes are on, the network checks did not object. It does **not** prove the person was
+physically at those coordinates. The server trusts the client-supplied coordinates, and the
+`browserPublicIp` the client reports can stand in for the server-observed address in the VPN lanes.
+Hardening this (verifying coordinates against network evidence and removing the `browserPublicIp` fallback)
+is **deferred to T-003** (the accuracy work); do not describe the record as proof of presence in
+compliance or support answers until then.
 
 **Rollout order.** (1) Ship with the flag off. (2) Staging: turn the flag on and confirm which callers fail.
 Expected: guest landing resume, the mobile app, and possibly the unreferenced "Send document for review"
