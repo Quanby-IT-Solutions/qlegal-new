@@ -75,9 +75,11 @@ import {
 } from "./qsign-signing.lock"
 import { offPageMessage, placementAccess, signerBindingMessage } from "./qsign-signing.placement"
 import {
+	QSIGN_ENB_SYNC,
 	QSIGN_ENP_HANDOFF,
 	QSIGN_NEXT_TURN,
 	QSIGN_STEP_UP,
+	type QsignEnbSync,
 	type QsignEnpHandoff,
 	type QsignNextTurnNotifier,
 	type QsignStepUp,
@@ -116,7 +118,8 @@ export class QsignSigningService {
 		@Optional() @Inject(QSIGN_ENP_HANDOFF) private readonly enpHandoff?: QsignEnpHandoff,
 		@Optional() private readonly notarizedDelivery?: NotarizedPdfDeliveryService,
 		@Optional() private readonly enpCustody?: EnpCustodyService,
-		@Optional() private readonly kycLogs?: HypervergeKycLogsService
+		@Optional() private readonly kycLogs?: HypervergeKycLogsService,
+		@Optional() @Inject(QSIGN_ENB_SYNC) private readonly enbSync?: QsignEnbSync
 	) {}
 
 	async getSigningDocument(userId: string, scope: SigningScope) {
@@ -408,7 +411,25 @@ export class QsignSigningService {
 				await this.nextTurn?.sendSequentialIenInvitesIfDue(projectId)
 			}
 		}
+		await this.syncMeetingEnbAfterComplete(input.scope)
 		return { signedAt: signedAt.toISOString(), role: party.caller.role, assentVersionId }
+	}
+
+	/**
+	 * Parity with DocOnChain: after meeting Complete, copy qsign ink onto ENB rows when the
+	 * notarial book is open (or try auto-record after ENP seal once all parties finished).
+	 */
+	private async syncMeetingEnbAfterComplete(scope: SigningScope): Promise<void> {
+		if (scope.kind !== "meeting" || !this.enbSync) return
+		try {
+			await this.enbSync.syncProgressiveEnbAfterDocumentSigning(
+				scope.appointmentId,
+				scope.documentFileObjectId
+			)
+			await this.enbSync.autoRecordDoconchainEnbSignaturesIfDocumentComplete(scope.appointmentId)
+		} catch {
+			// Document Complete already committed. ENB can retry via Complete notarization.
+		}
 	}
 
 	/** After the signing transaction commits. Does not run inside the parent-row lock. */
@@ -893,6 +914,8 @@ export class QsignSigningService {
 	 * with the act. A registry act that does not exist yet leaves the ENB blank.
 	 */
 	async getNotarialBackdrop(userId: string, scope: SigningScope) {
+		// Any assigned signer may view the composed backdrop during ceremony.
+		// Only the ENP may provision/update the locked certificate signature field.
 		const party = await this.loadParty(userId, scope)
 		const bytes = await this.readDocumentBytes(party.fileObjectId)
 		let pdf: PDFDocument
@@ -947,7 +970,7 @@ export class QsignSigningService {
 				notary: null,
 			})
 		}
-		if (certificatePages > 0) {
+		if (certificatePages > 0 && userId === party.enpUserId) {
 			await this.ensureNotaryCertificateSignatureField({
 				scope,
 				enpUserId: party.enpUserId,
