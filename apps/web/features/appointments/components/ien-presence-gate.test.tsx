@@ -48,17 +48,32 @@ vi.mock("@/features/appointments/api/session-presence.hooks", () => ({
 	}),
 }))
 
-vi.mock("@/features/sessions/components/lobby-location-blocker", () => ({
-	LobbyLocationBlocker: ({
-		livenessVerified,
-		geolocationTimeoutMs,
+vi.mock("@/features/sessions/components/background-location-capture", () => ({
+	BackgroundLocationCapture: ({
+		enabled,
+		timeoutMs,
+		onLocation,
 	}: {
-		livenessVerified: boolean
-		geolocationTimeoutMs?: number
+		enabled: boolean
+		timeoutMs?: number
+		onLocation?: (location: {
+			latitude: number
+			longitude: number
+			accuracyMeters?: number
+			verified: boolean
+		}) => void
 	}) => (
-		<div data-testid="location-gate" data-geolocation-timeout-ms={geolocationTimeoutMs ?? ""}>
-			{livenessVerified ? "Location unlocked" : "Location locked"}
-		</div>
+		<button
+			type="button"
+			data-testid="background-location"
+			data-enabled={String(enabled)}
+			data-timeout-ms={timeoutMs ?? ""}
+			onClick={() =>
+				onLocation?.({ latitude: 14.5, longitude: 121, accuracyMeters: 25, verified: false })
+			}
+		>
+			background location
+		</button>
 	),
 }))
 
@@ -87,6 +102,18 @@ function presenceStatus(overrides: Partial<PresenceStatusResult> = {}): Presence
 	}
 }
 
+function renderGate(onGateOpen = vi.fn()) {
+	render(
+		<IenPresenceGate
+			appointmentId="apt-1"
+			role="principal"
+			returnPath="/sign"
+			onGateOpen={onGateOpen}
+		/>
+	)
+	return onGateOpen
+}
+
 describe("IenPresenceGate", () => {
 	beforeEach(() => {
 		mocks.presenceStatus = undefined
@@ -95,35 +122,70 @@ describe("IenPresenceGate", () => {
 		mocks.capturePresence.mockReset()
 	})
 
-	it("keeps location locked until today's liveness is complete", () => {
-		render(
-			<IenPresenceGate
-				appointmentId="apt-1"
-				role="principal"
-				returnPath="/sign"
-				onGateOpen={vi.fn()}
-			/>
-		)
+	it("starts the background location only after today's liveness is complete", () => {
+		renderGate()
 		expect(screen.getByText("Today's liveness")).toBeTruthy()
 		expect(screen.getByRole("button", { name: "Start liveness" })).toBeTruthy()
-		expect(screen.getByTestId("location-gate")).toHaveTextContent("Location locked")
+		expect(screen.getByTestId("background-location")).toHaveAttribute("data-enabled", "false")
 	})
 
-	it("unlocks location when daily liveness is already complete", () => {
+	it("enables the background location when daily liveness is already complete", () => {
 		mocks.dailyLivenessVerified = true
-		render(
-			<IenPresenceGate
-				appointmentId="apt-1"
-				role="principal"
-				returnPath="/sign"
-				onGateOpen={vi.fn()}
-			/>
-		)
+		renderGate()
 		expect(screen.queryByRole("button", { name: "Start liveness" })).toBeNull()
-		expect(screen.getByTestId("location-gate")).toHaveTextContent("Location unlocked")
-		expect(screen.getByTestId("location-gate")).toHaveAttribute(
-			"data-geolocation-timeout-ms",
-			"60000"
+		expect(screen.getByTestId("background-location")).toHaveAttribute("data-enabled", "true")
+		expect(screen.getByTestId("background-location")).toHaveAttribute("data-timeout-ms", "60000")
+	})
+
+	it("opens the gate on liveness alone, with no location captured and no location UI", () => {
+		mocks.dailyLivenessVerified = true
+		mocks.presenceStatus = presenceStatus({ gateOpen: true, blockedReason: null })
+		const onGateOpen = renderGate()
+
+		expect(onGateOpen).toHaveBeenCalledTimes(1)
+		expect(mocks.capturePresence).not.toHaveBeenCalled()
+		expect(screen.queryByRole("alert")).toBeNull()
+		expect(screen.queryByText(/retry/i)).toBeNull()
+		expect(screen.queryByText(/location check|your location|verify.*location/i)).toBeNull()
+	})
+
+	it("saves the background location as the presence capture", async () => {
+		mocks.dailyLivenessVerified = true
+		mocks.capturePresence.mockResolvedValue({})
+		renderGate()
+
+		screen.getByTestId("background-location").click()
+
+		await vi.waitFor(() =>
+			expect(mocks.capturePresence).toHaveBeenCalledWith({
+				appointmentId: "apt-1",
+				latitude: 14.5,
+				longitude: 121,
+				accuracyMeters: 25,
+			})
 		)
+	})
+
+	it("shows nothing and does not block when saving the presence capture fails", async () => {
+		mocks.dailyLivenessVerified = true
+		mocks.presenceStatus = presenceStatus({ gateOpen: true, blockedReason: null })
+		mocks.capturePresence.mockRejectedValue(new Error("Verify your location before capturing"))
+		const onGateOpen = renderGate()
+
+		screen.getByTestId("background-location").click()
+		await vi.waitFor(() => expect(mocks.capturePresence).toHaveBeenCalled())
+
+		expect(screen.queryByRole("alert")).toBeNull()
+		expect(screen.queryByText(/retry presence capture/i)).toBeNull()
+		expect(onGateOpen).toHaveBeenCalled()
+	})
+
+	it("does not open for a missing liveness pass, and says nothing about location", () => {
+		mocks.dailyLivenessVerified = false
+		mocks.presenceStatus = presenceStatus({ gateOpen: false, blockedReason: "liveness_missing" })
+		const onGateOpen = renderGate()
+
+		expect(onGateOpen).not.toHaveBeenCalled()
+		expect(screen.queryByText(/too far|within \d+m|ENP signing location/i)).toBeNull()
 	})
 })

@@ -1,16 +1,9 @@
 "use client"
 
 import * as React from "react"
-import {
-	CheckmarkCircle02FreeIcons,
-	Loading01FreeIcons,
-	MapPinFreeIcons,
-} from "@hugeicons/core-free-icons"
+import { CheckmarkCircle02FreeIcons, MapPinFreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import type { PresenceAnchorStatusResult } from "@repo/contracts"
-
-import { Button } from "@/core/components/ui/button"
 import {
 	Card,
 	CardContent,
@@ -18,17 +11,13 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
-import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
-import {
-	useCaptureEnpAnchorMutation,
-	useEnpAnchorStatusQuery,
-} from "@/features/appointments/api/session-presence.hooks"
+import { useCaptureEnpAnchorMutation } from "@/features/appointments/api/session-presence.hooks"
 import { DailyLivenessSessionGate } from "@/features/appointments/components/daily-liveness-session-gate"
 import {
-	LobbyLocationBlocker,
-	type VerifiedLobbyLocation,
-} from "@/features/sessions/components/lobby-location-blocker"
+	BackgroundLocationCapture,
+	type BackgroundCapturedLocation,
+} from "@/features/sessions/components/background-location-capture"
 
 interface EnpLocationAnchorCardProps {
 	appointmentId: string | undefined
@@ -38,6 +27,11 @@ interface EnpLocationAnchorCardProps {
 	className?: string
 }
 
+/**
+ * QuickSign ENP step before sending IEN signing links. The ENP only has to pass today's liveness.
+ * The signing location is saved silently in the background and never gates anything: if location
+ * is denied, slow, or outside the Philippines, the ENP can still continue.
+ */
 export function EnpLocationAnchorCard({
 	appointmentId,
 	returnPath: _returnPath,
@@ -46,41 +40,15 @@ export function EnpLocationAnchorCard({
 	className,
 }: EnpLocationAnchorCardProps) {
 	const [livenessVerified, setLivenessVerified] = React.useState(false)
-	const [locationVerified, setLocationVerified] = React.useState(false)
-	const [verifiedLocation, setVerifiedLocation] = React.useState<VerifiedLobbyLocation | null>(null)
-	const [captureError, setCaptureError] = React.useState<string | null>(null)
-	const [capturing, setCapturing] = React.useState(false)
-	/** Prevents auto-capture from re-firing when mutation/query objects change identity. */
-	const autoCaptureStartedRef = React.useRef(false)
-
-	const anchorStatus = useEnpAnchorStatusQuery(appointmentId, {
-		enabled: enabled && Boolean(appointmentId),
-	})
 	const captureAnchor = useCaptureEnpAnchorMutation()
-	const anchorData = anchorStatus.data as PresenceAnchorStatusResult | undefined
-
-	const ready = Boolean(anchorData?.anchorCaptured && anchorData.anchorFresh)
 
 	React.useEffect(() => {
-		onReady(enabled && ready)
-	}, [enabled, onReady, ready])
+		onReady(enabled && livenessVerified)
+	}, [enabled, livenessVerified, onReady])
 
-	const capture = React.useCallback(
-		(forceRetry = false) => {
-			if (!appointmentId || !enabled) return
-			if (capturing) return
-			if (forceRetry) {
-				autoCaptureStartedRef.current = false
-			}
-			setCaptureError(null)
-			setCapturing(true)
-
-			if (!verifiedLocation) {
-				setCaptureError("Confirm anchor location before recording the signing location.")
-				setCapturing(false)
-				return
-			}
-
+	const saveAnchor = React.useCallback(
+		(location: BackgroundCapturedLocation) => {
+			if (!appointmentId) return
 			void (async () => {
 				try {
 					const captureMutate = captureAnchor.mutateAsync as unknown as (vars: {
@@ -88,39 +56,20 @@ export function EnpLocationAnchorCard({
 						latitude: number
 						longitude: number
 						accuracyMeters?: number
-					}) => Promise<PresenceAnchorStatusResult & { captured?: boolean }>
+					}) => Promise<unknown>
 					await captureMutate({
 						appointmentId,
-						latitude: verifiedLocation.latitude,
-						longitude: verifiedLocation.longitude,
-						accuracyMeters: verifiedLocation.accuracyMeters,
+						latitude: location.latitude,
+						longitude: location.longitude,
+						accuracyMeters: location.accuracyMeters,
 					})
-					await anchorStatus.refetch()
-				} catch (error) {
-					const message = getOrpcMutationErrorMessage(
-						error,
-						"Could not set signing location. Please retry."
-					)
-					setCaptureError(
-						message.includes("Verify your location")
-							? `${message} Complete “Confirm anchor location” above first (location verification must succeed before we can save the anchor).`
-							: message
-					)
-				} finally {
-					setCapturing(false)
+				} catch {
+					// Never surfaced: the anchor is a record, not a requirement.
 				}
 			})()
 		},
-		[anchorStatus, appointmentId, captureAnchor, capturing, enabled, verifiedLocation]
+		[appointmentId, captureAnchor]
 	)
-
-	React.useEffect(() => {
-		if (!enabled || !appointmentId || !locationVerified || !verifiedLocation || ready) return
-		if (autoCaptureStartedRef.current) return
-		autoCaptureStartedRef.current = true
-		capture()
-		// Only auto-capture once when location verification flips true — not on every mutation/query update.
-	}, [appointmentId, capture, enabled, locationVerified, ready, verifiedLocation])
 
 	if (!enabled || !appointmentId) return null
 
@@ -132,65 +81,34 @@ export function EnpLocationAnchorCard({
 						<HugeiconsIcon icon={MapPinFreeIcons} className="size-5" />
 					</div>
 					<div className="min-w-0 space-y-1">
-						<CardTitle className="text-base">Confirm signing location</CardTitle>
+						<CardTitle className="text-base">Confirm your identity to sign</CardTitle>
 						<CardDescription>
-							Your signing location is captures in the system. Turn off any VPN. Make sure your IP
-							location or geo location is accessible during this process to proceed for
-							notarization.
+							Complete today&apos;s liveness check. Your signing location is saved in the background
+							when your browser allows it. It never stops you from continuing.
 						</CardDescription>
 					</div>
 				</div>
 			</CardHeader>
 			<CardContent className="space-y-3">
-				{ready ? (
+				{livenessVerified ? (
 					<div className="flex items-center gap-2 text-sm font-medium text-emerald-700 dark:text-emerald-400">
 						<HugeiconsIcon icon={CheckmarkCircle02FreeIcons} className="size-4" />
-						Signing location set
-					</div>
-				) : (
-					<div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-						<DailyLivenessSessionGate
-							onVerifiedChange={setLivenessVerified}
-							compact
-							title="Today's liveness"
-							description="Once per day (Asia/Manila). Start it here on your first session; later sessions reuse the pass."
-							className="bg-background h-full"
-						/>
-						<LobbyLocationBlocker
-							appointmentId={appointmentId}
-							role="enp"
-							livenessVerified={livenessVerified}
-							onVerifiedChange={setLocationVerified}
-							compact
-							title="Confirm anchor location"
-							compactDescription="After today's liveness, we check VPN/proxy and GPS before saving this ENP anchor."
-							description="After today's liveness is complete, we check for VPN or proxy, then verify GPS before saving this ENP anchor."
-							awaitingLivenessMessage="Complete today's liveness above first. Location access will be requested after that."
-							permissionPromptMessage="Allow location access so we can save this ENP anchor."
-							geolocationTimeoutMs={60_000}
-							onVerifiedLocationChange={setVerifiedLocation}
-							className="bg-background h-full"
-						/>
-					</div>
-				)}
-
-				{capturing ? (
-					<div className="text-muted-foreground flex items-center gap-2 text-sm">
-						<HugeiconsIcon icon={Loading01FreeIcons} className="size-4 animate-spin" />
-						Recording signing location...
+						Identity confirmed
 					</div>
 				) : null}
-
-				{captureError ? (
-					<div className="space-y-2">
-						<p className="text-destructive text-sm" role="alert">
-							{captureError}
-						</p>
-						<Button type="button" variant="outline" size="sm" onClick={() => capture(true)}>
-							Retry signing location
-						</Button>
-					</div>
-				) : null}
+				<DailyLivenessSessionGate
+					onVerifiedChange={setLivenessVerified}
+					compact
+					title="Today's liveness"
+					description="Once per day (Asia/Manila). Start it here on your first session; later sessions reuse the pass."
+					className="bg-background h-full"
+				/>
+				<BackgroundLocationCapture
+					appointmentId={appointmentId}
+					enabled={livenessVerified}
+					onLocation={saveAnchor}
+					timeoutMs={60_000}
+				/>
 			</CardContent>
 		</Card>
 	)

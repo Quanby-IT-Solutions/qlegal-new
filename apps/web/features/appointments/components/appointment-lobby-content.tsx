@@ -74,7 +74,7 @@ import {
 	useJoinSignerWaitingMutation,
 	useSessionSignerQueueQuery,
 } from "@/features/sessions/api/session-signer-queue.hooks"
-import { LobbyLocationBlocker } from "@/features/sessions/components/lobby-location-blocker"
+import { BackgroundLocationCapture } from "@/features/sessions/components/background-location-capture"
 import { LobbyMediaCheck } from "@/features/sessions/components/lobby-media-check"
 import { AppointmentQreditEstimate } from "@/features/tokens/components/enp-session-qredit-estimate"
 
@@ -298,7 +298,6 @@ export function AppointmentLobbyContent({
 	const issueGuestJoin = useIssueGuestJoinTokenMutation()
 	const joinSignerWaiting = useJoinSignerWaitingMutation()
 	const [queueWaiting, setQueueWaiting] = React.useState(false)
-	const [geoOk, setGeoOk] = React.useState(false)
 	const [identityOk, setIdentityOk] = React.useState(false)
 	const [mediaOk, setMediaOk] = React.useState(false)
 	const [guestPrejoinReady, setGuestPrejoinReady] = React.useState(false)
@@ -842,7 +841,6 @@ export function AppointmentLobbyContent({
 				(meetingApt?.status === "in_session" && meetingApt.canRejoin)))
 	const isConsultation = (meetingApt?.appointmentPurpose ?? "notarization") === "consultation"
 	const livenessOk = isConsultation || identityOk
-	const locationOk = isConsultation || geoOk
 	const commissionBlocked = isEnpCommissionBlocked(profile) && !isConsultation
 	const queuedSignerScheduledAt =
 		isGuestInvite && lobbyCheck?.kind === "signer_slot_not_open"
@@ -894,33 +892,31 @@ export function AppointmentLobbyContent({
 		? "Set IEN or REN for every invited signer in Signer setup before starting this session."
 		: !livenessOk
 			? "Complete today's liveness check in this lobby before entering this session."
-			: !locationOk
-				? "Complete the location verification before entering this session."
-				: !mediaOk
-					? "Allow the camera and microphone in this lobby before entering this session."
-					: !attestationOk
-						? "Confirm the notarial acknowledgment before entering this session."
-						: enpTemplateMissing
-							? "Set attestation template before starting this session."
-							: hearingOutsideStartWindow
-								? "This hearing is not open yet. The Start hearing button activates shortly before the scheduled start time."
-								: renOutsideStartWindow
-									? isConsultation
-										? "This consultation's scheduled window has ended. Reschedule to continue."
-										: "This meeting is not open yet. Start activates shortly before the scheduled signing time."
-									: isGuestInvite && !guestPrejoinReady
-										? "Complete the guest pre-join checks before entering this session."
-										: isEnpForAppointment && commissionBlocked && !isCommissionHearing
-											? "Your notarial commission must be active to start this session."
-											: !canEnterMeeting && meetingNotStartedYet
-												? isCommissionHearing
-													? "The ENA has not started this hearing yet."
-													: "This meeting is not open yet. Start activates at the scheduled time."
-												: !canEnterMeeting
-													? "You cannot enter this session from the lobby yet."
-													: edstBlocksStartRen && enterButtonLabel === "Start REN"
-														? EDST_SESSION_START_BLOCKED_TITLE
-														: null
+			: !mediaOk
+				? "Allow the camera and microphone in this lobby before entering this session."
+				: !attestationOk
+					? "Confirm the notarial acknowledgment before entering this session."
+					: enpTemplateMissing
+						? "Set attestation template before starting this session."
+						: hearingOutsideStartWindow
+							? "This hearing is not open yet. The Start hearing button activates shortly before the scheduled start time."
+							: renOutsideStartWindow
+								? isConsultation
+									? "This consultation's scheduled window has ended. Reschedule to continue."
+									: "This meeting is not open yet. Start activates shortly before the scheduled signing time."
+								: isGuestInvite && !guestPrejoinReady
+									? "Complete the guest pre-join checks before entering this session."
+									: isEnpForAppointment && commissionBlocked && !isCommissionHearing
+										? "Your notarial commission must be active to start this session."
+										: !canEnterMeeting && meetingNotStartedYet
+											? isCommissionHearing
+												? "The ENA has not started this hearing yet."
+												: "This meeting is not open yet. Start activates at the scheduled time."
+											: !canEnterMeeting
+												? "You cannot enter this session from the lobby yet."
+												: edstBlocksStartRen && enterButtonLabel === "Start REN"
+													? EDST_SESSION_START_BLOCKED_TITLE
+													: null
 	const enterButtonBlocked = Boolean(enterBlockedReason)
 
 	async function persistLobbyAttestations(): Promise<boolean> {
@@ -980,9 +976,7 @@ export function AppointmentLobbyContent({
 				try {
 					const join = (await issueGuestJoin.mutateAsync({
 						appointmentId,
-						...(guestInviteToken?.trim()
-							? { guestInviteToken: guestInviteToken.trim() }
-							: {}),
+						...(guestInviteToken?.trim() ? { guestInviteToken: guestInviteToken.trim() } : {}),
 					})) as JoinTokenPayload
 					storeJoinPayload(appointmentId, join)
 					router.push(`/appointments/${appointmentId}/meeting` as Route)
@@ -1128,16 +1122,9 @@ export function AppointmentLobbyContent({
 					<DailyLivenessSessionGate className="lg:col-span-6" onVerifiedChange={setIdentityOk} />
 				) : null}
 
+				{/* Location is collected silently and never gates entry. */}
 				{!isGuestInvite && !isConsultation ? (
-					<LobbyLocationBlocker
-						className="lg:col-span-6"
-						appointmentId={appointmentId}
-						role={profile?.role ?? "client"}
-						livenessVerified={livenessOk}
-						requiresPriorLiveness={!isConsultation}
-						skipVpnCheck={isConsultation}
-						onVerifiedChange={setGeoOk}
-					/>
+					<BackgroundLocationCapture appointmentId={appointmentId} enabled={livenessOk} />
 				) : null}
 
 				<LobbyMediaCheck
@@ -1199,9 +1186,6 @@ export function AppointmentLobbyContent({
 							<div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
 								{isConsultation ? null : (
 									<LobbyReadinessStep label="Today's liveness" done={identityOk} />
-								)}
-								{isConsultation ? null : (
-									<LobbyReadinessStep label="Location verified" done={geoOk} />
 								)}
 								<LobbyReadinessStep label="Camera and microphone" done={mediaOk} />
 								{attestationGateActive ? (
