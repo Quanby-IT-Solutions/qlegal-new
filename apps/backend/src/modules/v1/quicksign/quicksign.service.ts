@@ -3657,13 +3657,10 @@ export class QuicksignService {
 
 		if (apt?.kind !== "quicksign" || apt.sessionMode !== "in_person") return false
 
-		let ended = apt.status === "ended"
-		if (apt.status === "in_session") {
-			ended = await this.appointments.completeIenQuicksignAppointmentForNotarialBook(
-				appointmentId,
-				apt.enpUserId
-			)
-		}
+		// Completing document viewing/signing only makes the session ready. The live
+		// room must remain open until the ENP explicitly ends it.
+		const ended = apt.status === "ended"
+		if (apt.status === "in_session") return false
 		if (!ended && apt.enbSigningStatus !== "completed") return false
 
 		if (row.status !== "completed") {

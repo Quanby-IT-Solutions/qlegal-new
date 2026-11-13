@@ -143,7 +143,7 @@ describe("shouldAutoStartRenRoomRecording", () => {
 })
 
 describe("canAccessRenSessionRecording", () => {
-	it("allows only the party that opted in", () => {
+	it("allows both appointment parties when either party opted in", () => {
 		expect(
 			canAccessRenSessionRecording({
 				sessionMode: "remote",
@@ -159,7 +159,7 @@ describe("canAccessRenSessionRecording", () => {
 				clientRecordingRequested: false,
 				enpRecordingRequested: true,
 			})
-		).toBe(false)
+		).toBe(true)
 		expect(
 			canAccessRenSessionRecording({
 				sessionMode: "hybrid",
@@ -175,7 +175,7 @@ describe("canAccessRenSessionRecording", () => {
 				clientRecordingRequested: true,
 				enpRecordingRequested: false,
 			})
-		).toBe(false)
+		).toBe(true)
 	})
 
 	it("keeps legacy access when neither flag is set", () => {

@@ -44,8 +44,8 @@ import {
 	ensurePreSignedMeetingQuicksignRow,
 	isPreSignedMeetingDocument,
 } from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
-import { isPresenceGateOpenForUser } from "@/modules/v1/sessions/session-presence.service"
 import type { MeetingSignersService } from "@/modules/v1/sessions/meeting-signers.service"
+import { isPresenceGateOpenForUser } from "@/modules/v1/sessions/session-presence.service"
 
 // Lazy require breaks the circular value dependency with RegistryService at module load time.
 const getRegistryService = () =>
@@ -133,7 +133,17 @@ export class MeetingEnbSigningService {
 		const apt = await this.loadAppointmentForMeeting(ctx, meetingId)
 		this.assertAuthenticated(ctx)
 		await this.assertCanParticipateInMeeting(ctx, apt)
-		return this.buildStatus(apt, ctx!.userId)
+		// Rescheduling can reopen the meeting without a new document-signing webhook.
+		// Keep the status query in sync so the ENP's End session control can recover
+		// instead of remaining disabled before assertReadyToEndSession is reached.
+		await this.autoRecordDoconchainEnbSignaturesIfDocumentComplete(meetingId)
+		const freshApt = await this.loadAppointmentForMeeting(ctx, meetingId)
+		// The auto-record path may find no pending rows because an earlier attempt
+		// already signed them. Still run the completion evaluator so an appointment
+		// left active by a missed webhook transitions to completed.
+		await this.maybeCompleteSigning(freshApt)
+		const latestApt = await this.loadAppointmentForMeeting(ctx, meetingId)
+		return this.buildStatus(latestApt, ctx!.userId)
 	}
 
 	async assertReadyToEndSession(appointmentId: string): Promise<void> {
@@ -143,8 +153,17 @@ export class MeetingEnbSigningService {
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
 		if (!row) throw new ORPCError("NOT_FOUND", { message: "Appointment not found" })
+		// Rescheduling can close and reopen the LiveKit room without producing a new
+		// document-signing webhook. Re-run the idempotent live ENB backfill before
+		// evaluating the end gate so completed document signatures unlock the session.
+		await this.autoRecordDoconchainEnbSignaturesIfDocumentComplete(appointmentId)
+		const [freshRow] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
 		// Re-open false "completed" when pre-signed pad rows are still pending (mixed meetings).
-		const apt = await this.ensureEnbSigningStillOpen(row)
+		const apt = await this.ensureEnbSigningStillOpen(freshRow ?? row)
 
 		if (
 			!(await this.isAllDocumentSigningComplete(appointmentId, apt.enpUserId, {
@@ -1136,10 +1155,7 @@ export class MeetingEnbSigningService {
 						apt,
 						afterCreate.filter(r => r.status === "pending")
 					)
-					if (
-						padNeeded.length > 0 ||
-						(await this.hasMissingEnbCoverageForSealedDocuments(apt))
-					) {
+					if (padNeeded.length > 0 || (await this.hasMissingEnbCoverageForSealedDocuments(apt))) {
 						this.log.debug(
 							`ENB signing: appointment ${apt.id} kept active — ${padNeeded.length} pre-signed pad row(s) pending or sealed-doc coverage missing`
 						)
@@ -1155,9 +1171,6 @@ export class MeetingEnbSigningService {
 						})
 						.where(eq(appointments.id, apt.id))
 						.returning()
-					if (updated) {
-						await this.finalizeIenQuicksignIfReady(updated)
-					}
 					return
 				}
 				this.log.warn(
@@ -1179,9 +1192,6 @@ export class MeetingEnbSigningService {
 				})
 				.where(eq(appointments.id, apt.id))
 				.returning()
-			if (updated) {
-				await this.finalizeIenQuicksignIfReady(updated)
-			}
 			return
 		}
 
@@ -1200,9 +1210,6 @@ export class MeetingEnbSigningService {
 					})
 					.where(eq(appointments.id, apt.id))
 					.returning()
-				if (updated) {
-					await this.finalizeIenQuicksignIfReady(updated)
-				}
 			}
 			return
 		}
@@ -1220,10 +1227,6 @@ export class MeetingEnbSigningService {
 			})
 			.where(eq(appointments.id, apt.id))
 			.returning()
-
-		if (updated) {
-			await this.finalizeIenQuicksignIfReady(updated)
-		}
 	}
 
 	/**
@@ -1291,14 +1294,6 @@ export class MeetingEnbSigningService {
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
-		if (after) {
-			await this.finalizeIenQuicksignIfReady({
-				...after,
-				enbSigningStatus: "completed",
-				enbSigningCompletedAt: after.enbSigningCompletedAt ?? now,
-			})
-		}
-
 		void this.continueDoconchainEnbSignatureBackfill(appointmentId).catch(e => {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.warn(`IEN ENB signature backfill appointment=${appointmentId}: ${msg.slice(0, 200)}`)
@@ -1370,66 +1365,6 @@ export class MeetingEnbSigningService {
 				.limit(1)
 			if (!apt) return
 			if (await this.isEnbSigningFullyComplete(appointmentId, apt.enpUserId)) return
-		}
-	}
-
-	private async finalizeIenQuicksignIfReady(apt: typeof appointments.$inferSelect): Promise<void> {
-		if (apt.kind !== "quicksign" || apt.sessionMode !== "in_person") return
-		try {
-			const now = new Date()
-			const docs = await db
-				.select({ fileObjectId: appointmentDocuments.fileObjectId })
-				.from(appointmentDocuments)
-				.where(eq(appointmentDocuments.appointmentId, apt.id))
-			for (const doc of docs) {
-				if (!doc.fileObjectId) continue
-				await db
-					.update(quicksignProjects)
-					.set({ appointmentId: apt.id, updatedAt: now })
-					.where(
-						and(
-							eq(quicksignProjects.enpUserId, apt.enpUserId),
-							eq(quicksignProjects.documentFileObjectId, doc.fileObjectId),
-							isNull(quicksignProjects.appointmentId)
-						)
-					)
-			}
-
-			await this.registry.syncActsFromEndedMeeting({
-				appointmentId: apt.id,
-				enpUserId: apt.enpUserId,
-				meetingEndedAt: now,
-				allowDuringActiveSession: true,
-				allowWhenMeetingSignaturesComplete: true,
-			})
-			await this.appointments.completeIenQuicksignAppointmentForNotarialBook(apt.id, apt.enpUserId)
-			const fileIds = docs.map(d => d.fileObjectId).filter(Boolean)
-			const projects =
-				fileIds.length > 0
-					? await db
-							.select({
-								id: quicksignProjects.id,
-								notarizedPdfEmailedAt: quicksignProjects.notarizedPdfEmailedAt,
-							})
-							.from(quicksignProjects)
-							.where(
-								and(
-									eq(quicksignProjects.enpUserId, apt.enpUserId),
-									inArray(quicksignProjects.documentFileObjectId, fileIds)
-								)
-							)
-					: []
-			for (const project of projects) {
-				this.notarizedArchive.scheduleArchiveToS3(project.id, { force: true })
-				if (!project.notarizedPdfEmailedAt) {
-					this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(project.id)
-				}
-			}
-		} catch (e) {
-			const msg = e instanceof Error ? e.message : String(e)
-			this.log.warn(
-				`IEN QuickSign finalize after ENP seal appointment=${apt.id}: ${msg.slice(0, 200)}`
-			)
 		}
 	}
 
@@ -1932,8 +1867,6 @@ export class MeetingEnbSigningService {
 			return false
 		}
 
-		if (await this.hasMissingEnbCoverageForSealedDocuments(apt)) return false
-
 		const enbRows = await db
 			.select({
 				signerUserId: meetingEnbSignatureRequests.signerUserId,
@@ -1944,6 +1877,16 @@ export class MeetingEnbSigningService {
 			.where(eq(meetingEnbSignatureRequests.appointmentId, appointmentId))
 
 		if (!enbRows.length || !enbRows.every(r => r.status === "signed")) return false
+
+		// A rescheduled live DocOnChain meeting can retain its signed ENB row while
+		// the earlier coverage check still points at the pre-reschedule registry state.
+		// The signed document + signed ENB rows are authoritative for this live path;
+		// preserve the stricter per-document coverage requirement for pre-signed/mixed flows.
+		const liveDoconchain = await this.appointmentUsesIenLiveDoconchainPrincipalSignature(apt)
+		const rescheduledLiveDoconchain = liveDoconchain && Boolean(apt.rescheduledAt)
+		if (!rescheduledLiveDoconchain && (await this.hasMissingEnbCoverageForSealedDocuments(apt))) {
+			return false
+		}
 
 		for (const userId of progress.fullyDocumentSignedUserIds) {
 			const enbForUser = enbRows.filter(r => r.signerUserId === userId)
