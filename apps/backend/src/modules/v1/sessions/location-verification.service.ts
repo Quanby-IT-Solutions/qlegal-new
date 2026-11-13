@@ -82,6 +82,14 @@ interface SessionLocationAuditPayload {
 	ipApiDetails?: unknown
 }
 
+/** Drop the country fields (name and ISO code) from a proxycheck record before it leaves the server. */
+function withoutProviderCountry(data: ProxyCheckIpData | null): ProxyCheckIpData | null {
+	if (!data) return data
+	// eslint-disable-next-line @typescript-eslint/no-unused-vars
+	const { country, isocode, ...rest } = data
+	return rest
+}
+
 async function checkIpReputation(ip: string) {
 	const [ipApiData, vpnCheck] = await Promise.all([checkIpApi(ip), checkVpnStatus(ip)])
 	return {
@@ -206,7 +214,8 @@ export class LocationVerificationService {
 							clientIp: effective.browserIp,
 							debugInfo: {
 								errorCode: "VPN_IP_PATH_MISMATCH",
-								errorMessage: `Server saw ${effective.headerIp} but browser egress ${effective.browserIp} is a VPN/proxy`,
+								// Addresses stay in the VPN_IP_PATH_MISMATCH server log, not in the response.
+								errorMessage: "The network path of this request matches a VPN or proxy",
 								userMessage: "Turn off your VPN or proxy before verifying location.",
 								suggestedAction:
 									"Disconnect VPN or proxy services and browser proxy extensions, then tap Try again.",
@@ -267,13 +276,13 @@ export class LocationVerificationService {
 			if (!countryCode) {
 				const status = error?.status ?? "UNKNOWN"
 				const message = error?.message ?? "Unable to determine country from coordinates"
+				// The provider's raw error_message is kept here, in the server log, and never returned.
 				this.log.error(
-					`GEOCODE_LOOKUP_FAILED status=${status} statusCode=${error?.statusCode ?? "n/a"} userId=${userId} ${scope}`
+					`GEOCODE_LOOKUP_FAILED status=${status} statusCode=${error?.statusCode ?? "n/a"} userId=${userId} ${scope} requestId=${requestId} providerMessage=${JSON.stringify(message)}`
 				)
 
 				const result = this.buildGeocodingErrorResult({
 					status,
-					message,
 					formattedAddress,
 					timestamp,
 					requestId,
@@ -309,12 +318,15 @@ export class LocationVerificationService {
 				const result: VerifyLocationResult = {
 					allowed: false,
 					reason: "vpn_detected",
-					vpnDetails: ipData,
-					ipApiDetails: ipApiData,
+					// The detected network country is never returned: the audit row below keeps the
+					// full provider data, the response carries it with the country fields removed.
+					vpnDetails: withoutProviderCountry(ipData),
+					ipApiDetails: ipApiData ? { ...ipApiData, countryCode: null } : ipApiData,
 					clientIp: clientIp ?? undefined,
 					debugInfo: {
 						errorCode: "VPN_COUNTRY_MISMATCH",
-						errorMessage: `Network country (${ipCountryCode}) does not match GPS country (${countryCode.toUpperCase()})`,
+						// The detected countries stay in the VPN_COUNTRY_MISMATCH server log only.
+						errorMessage: "Network location does not match device location",
 						userMessage:
 							"Turn off your VPN or proxy. Your network location and GPS location must match.",
 						suggestedAction:
@@ -374,7 +386,8 @@ export class LocationVerificationService {
 				reason: "server_error",
 				debugInfo: {
 					errorCode: "SERVER_ERROR",
-					errorMessage: error instanceof Error ? error.message : "Unknown server error",
+					// The cause is in the SERVER_ERROR log above, never in the response.
+					errorMessage: "Unexpected server error",
 					userMessage: "An unexpected server error occurred during location verification.",
 					suggestedAction: "Please retry. If the issue persists, contact support.",
 					timestamp,
@@ -774,13 +787,12 @@ export class LocationVerificationService {
 
 	private buildGeocodingErrorResult(args: {
 		status: string
-		message: string
 		formattedAddress: string | null
 		timestamp: string
 		requestId: string
 		clientIp: string | null
 	}): VerifyLocationResult {
-		const { status, message, formattedAddress, timestamp, requestId, clientIp } = args
+		const { status, formattedAddress, timestamp, requestId, clientIp } = args
 		const baseDetails = {
 			isInPhilippines: false,
 			formattedAddress: formattedAddress ?? undefined,
@@ -794,7 +806,7 @@ export class LocationVerificationService {
 				details: baseDetails,
 				debugInfo: {
 					errorCode: "GOOGLE_MAPS_QUOTA_EXCEEDED",
-					errorMessage: message,
+					errorMessage: "Location lookup quota exceeded",
 					userMessage: "Location verification service is temporarily at capacity.",
 					suggestedAction: "Please retry in a few minutes or contact support if this persists.",
 					timestamp,
@@ -812,7 +824,7 @@ export class LocationVerificationService {
 				details: baseDetails,
 				debugInfo: {
 					errorCode: "GOOGLE_MAPS_REQUEST_DENIED",
-					errorMessage: message,
+					errorMessage: "Location lookup request was denied",
 					userMessage: "Location service configuration is currently unavailable.",
 					suggestedAction:
 						"Please contact support and share the request ID shown in technical details.",
@@ -849,7 +861,7 @@ export class LocationVerificationService {
 				details: baseDetails,
 				debugInfo: {
 					errorCode: "LOCATION_SERVICE_NETWORK_ERROR",
-					errorMessage: message,
+					errorMessage: "Location lookup service could not be reached",
 					userMessage: "We could not reach the location verification service.",
 					suggestedAction: "Please check your connection and retry.",
 					timestamp,
@@ -866,7 +878,7 @@ export class LocationVerificationService {
 			details: baseDetails,
 			debugInfo: {
 				errorCode: "GOOGLE_MAPS_API_ERROR",
-				errorMessage: message,
+				errorMessage: "Location lookup failed",
 				userMessage: "Location verification is temporarily unavailable.",
 				suggestedAction: "Please retry shortly.",
 				timestamp,

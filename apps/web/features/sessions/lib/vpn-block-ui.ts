@@ -95,17 +95,11 @@ export function getVpnBlockReasonCopy({ result, ipInfo }: VpnBlockReasonInput): 
 	}
 
 	if (result?.debugInfo?.errorCode === "VPN_COUNTRY_MISMATCH") {
-		const gpsCountry = result.details?.countryCode
-		const networkCountry =
-			result.ipApiDetails?.countryCode ?? result.vpnDetails?.country ?? ipInfo?.country
-		const countryText =
-			networkCountry && gpsCountry
-				? ` The network appears to be in ${networkCountry}, but your GPS is in ${gpsCountry}.`
-				: ""
-
+		// The server no longer names either country, and neither does this copy.
 		return {
 			title: "Your network location does not match your GPS",
-			description: `Your GPS and internet connection are pointing to different countries.${countryText} This usually happens with a VPN, proxy, or routed WiFi network.`,
+			description:
+				"Your GPS and internet connection are pointing to different countries. This usually happens with a VPN, proxy, or routed WiFi network.",
 		}
 	}
 
