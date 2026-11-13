@@ -226,7 +226,7 @@ export function EnpUploadForClientDialog() {
 
 	const clients = clientsQ.data ?? []
 	const enpUserId = profileQ.data?.id ?? ""
-	const isFirmEnp = Boolean(profileQ.data?.availableContexts?.firm)
+	const isFirmEnp = profileQ.data?.activeContext === "firm"
 	const canContinueToDetails =
 		Boolean(enpUserId) && Boolean(selectedClient) && uploadedDocs.length > 0 && !docsUploading
 

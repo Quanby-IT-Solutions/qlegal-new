@@ -1786,7 +1786,7 @@ export class DocumentReviewRequestsService {
 				message: "Only certified Electronic Notaries can upload documents for clients",
 			})
 		}
-		return listEnpClients(ctx.userId, input)
+		return listEnpClients(ctx.userId, input, ctx.activeContext)
 	}
 
 	/**
@@ -1816,7 +1816,14 @@ export class DocumentReviewRequestsService {
 		if (clientUserId === enpUserId) {
 			throw new ORPCError("BAD_REQUEST", { message: "You cannot upload a document for yourself" })
 		}
-		if (!(await enpCanUploadForClient(enpUserId, clientUserId, input.clientEmail))) {
+		if (
+			!(await enpCanUploadForClient(
+				enpUserId,
+				clientUserId,
+				input.clientEmail,
+				ctx.activeContext
+			))
+		) {
 			throw new ORPCError("FORBIDDEN", {
 				message: "You can only upload for clients you have worked with or clients of your firm",
 			})
