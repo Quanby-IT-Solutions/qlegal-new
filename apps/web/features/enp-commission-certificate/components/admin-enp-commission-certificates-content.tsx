@@ -191,7 +191,11 @@ export function AdminEnpCommissionCertificatesContent() {
 	const view = (fileObjectId: string | null) => {
 		if (!fileObjectId) return
 		void openCommissionApplicationFile(fileObjectId).catch((e: unknown) =>
-			toast.error(e instanceof Error ? e.message : "Could not open certificate")
+			toast.error(
+				e instanceof Error
+					? e.message
+					: "Certificate file is missing from storage. Ask the ENP to re-upload it from Profile."
+			)
 		)
 	}
 

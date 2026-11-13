@@ -81,6 +81,7 @@ jest.mock("@/common/database/database.client", () => ({
 	db: {
 		select: jest.fn(),
 		insert: jest.fn(),
+		update: jest.fn(),
 		transaction: jest.fn(),
 	},
 }))
@@ -99,6 +100,7 @@ describe("FilesService", () => {
 	const mockDb = db as unknown as {
 		select: jest.Mock
 		insert: jest.Mock
+		update: jest.Mock
 		transaction: jest.Mock
 	}
 	const mockResolveLabels = resolveDocumentStorageLabels as jest.MockedFunction<
@@ -139,6 +141,11 @@ describe("FilesService", () => {
 				return {
 					returning: jest.fn().mockResolvedValue([{ id: "file-object-id" }]),
 				}
+			}),
+		})
+		mockDb.update.mockReturnValue({
+			set: jest.fn().mockReturnValue({
+				where: jest.fn().mockResolvedValue(undefined),
 			}),
 		})
 	})
@@ -572,6 +579,99 @@ describe("FilesService", () => {
 				})
 			).rejects.toBeDefined()
 			expect(service.uploadAppointmentAttachmentForNotary).not.toHaveBeenCalled()
+		})
+	})
+
+	describe("uploadEnpCommissionCertificate", () => {
+		function mockEnpSelect(row: {
+			subOrgId: string | null
+			courseCompletedAt: Date | null
+			status: "none" | "pending" | "approved" | "rejected"
+		}) {
+			mockDb.select.mockReturnValue({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockReturnValue({
+						limit: jest.fn().mockResolvedValue([row]),
+					}),
+				}),
+			})
+		}
+
+		it("queues a new upload as pending for non-approved statuses", async () => {
+			const tempPath = await createTempFile("commission.pdf", "pdf")
+			try {
+				mockEnpSelect({
+					subOrgId: "enp-sub-org",
+					courseCompletedAt: null,
+					status: "none",
+				})
+				jest.spyOn(service, "uploadMultipart").mockResolvedValue({
+					fileObjectId: "new-cert-id",
+				})
+
+				const result = await service.uploadEnpCommissionCertificate({
+					userId: "enp-user-id",
+					file: {
+						path: tempPath,
+						mimetype: "application/pdf",
+						size: 3,
+						originalname: "commission.pdf",
+					} as Express.Multer.File,
+				})
+
+				expect(result).toEqual({ fileObjectId: "new-cert-id", status: "pending" })
+				expect(mockDb.update).toHaveBeenCalled()
+				const setArg = mockDb.update.mock.results[0]?.value.set.mock.calls[0]?.[0] as Record<
+					string,
+					unknown
+				>
+				expect(setArg).toMatchObject({
+					commissionCertificateFileObjectId: "new-cert-id",
+					commissionCertificateStatus: "pending",
+					commissionCertificateReviewedAt: null,
+					commissionCertificateReviewedByUserId: null,
+					commissionCertificateRejectionReason: null,
+				})
+			} finally {
+				await unlink(tempPath).catch(() => undefined)
+			}
+		})
+
+		it("replaces an approved certificate without changing status", async () => {
+			const tempPath = await createTempFile("commission-replace.pdf", "pdf")
+			try {
+				mockEnpSelect({
+					subOrgId: "enp-sub-org",
+					courseCompletedAt: new Date("2026-10-01"),
+					status: "approved",
+				})
+				jest.spyOn(service, "uploadMultipart").mockResolvedValue({
+					fileObjectId: "replaced-cert-id",
+				})
+
+				const result = await service.uploadEnpCommissionCertificate({
+					userId: "enp-user-id",
+					file: {
+						path: tempPath,
+						mimetype: "application/pdf",
+						size: 3,
+						originalname: "commission-replace.pdf",
+					} as Express.Multer.File,
+				})
+
+				expect(result).toEqual({ fileObjectId: "replaced-cert-id", status: "approved" })
+				const setArg = mockDb.update.mock.results[0]?.value.set.mock.calls[0]?.[0] as Record<
+					string,
+					unknown
+				>
+				expect(setArg).toMatchObject({
+					commissionCertificateFileObjectId: "replaced-cert-id",
+				})
+				expect(setArg).not.toHaveProperty("commissionCertificateStatus")
+				expect(setArg).not.toHaveProperty("commissionCertificateReviewedAt")
+			} finally {
+				await unlink(tempPath).catch(() => undefined)
+			}
 		})
 	})
 
