@@ -3,6 +3,7 @@ import {
 	buildDoconchainDocumentStampJson,
 	buildDoconchainStampJsonFromEnpRow,
 	describeDoconchainStampQuanbyUrl,
+	DOCONCHAIN_IP_LOCATION_FALLBACK,
 	formatDcCommissionValidUntil,
 	formatDcDigitallySignedAt,
 	formatDcEdstPaidAt,
@@ -421,7 +422,7 @@ describe("DocOnChain seal date formatting", () => {
 			signers: unknown[]
 		}
 		expect(stamp.electronic_notary.signed_at).toMatch(/\(UTC\+8:00\)$/)
-		expect(stamp.electronic_notary.ip_location).toBe("")
+		expect(stamp.electronic_notary.ip_location).toBe(DOCONCHAIN_IP_LOCATION_FALLBACK)
 		expect(stamp.signers).toEqual([])
 		expect(stamp.notary_info).toMatchObject({
 			edst_header: "",
@@ -615,5 +616,53 @@ describe("Create Project document_stamp", () => {
 		expect(sent.title).toBe("AFFIRMATION OR OATH")
 		expect(sent.description.main_text).toBe("**BEFORE ME,**")
 		expect(sent.additional_texts).toEqual(["They are known to me."])
+	})
+})
+
+describe("jurat ENP location line (electronic_notary.ip_location)", () => {
+	const enpRow = {
+		prefix: null,
+		firstName: "Jocelyn",
+		lastName: "Isanan Racho",
+		suffix: null,
+		email: "attyjocelyn@gmail.com",
+		rollNo: "123456",
+		rollDate: null,
+		npnCommissionNo: "34864565256",
+		commissionValidUntil: new Date("2027-12-31T12:00:00.000Z"),
+		ptrNo: null,
+		ptrLocation: null,
+		ptrDate: null,
+		ibpNo: null,
+		ibpDate: null,
+		mcleNo: null,
+		mclePeriod: null,
+		mcleDate: null,
+		notaryAddress: null,
+	}
+
+	function ipLocationFor(ipLocation: string | null | undefined) {
+		const json = buildDoconchainDocumentStampJson(enpRow, {
+			sessionMode: "remote",
+			layout: "live",
+			electronicNotary: { signedAt: new Date("2026-08-18T02:24:15.000Z"), ipLocation },
+		})
+		return (JSON.parse(json) as { electronic_notary: { ip_location: string } }).electronic_notary
+			.ip_location
+	}
+
+	it("uses a named placeholder instead of an empty string when every location tier is missing", () => {
+		expect(DOCONCHAIN_IP_LOCATION_FALLBACK).toBe("Location not recorded")
+		expect(ipLocationFor(null)).toBe(DOCONCHAIN_IP_LOCATION_FALLBACK)
+		expect(ipLocationFor(undefined)).toBe(DOCONCHAIN_IP_LOCATION_FALLBACK)
+		expect(ipLocationFor("   ")).toBe(DOCONCHAIN_IP_LOCATION_FALLBACK)
+	})
+
+	it("never lets the placeholder replace a resolved location", () => {
+		expect(ipLocationFor("Mandaue City, Cebu, Philippines")).toBe("Mandaue City, Cebu, Philippines")
+	})
+
+	it("keeps the placeholder whole inside the seal field limit", () => {
+		expect(DOCONCHAIN_IP_LOCATION_FALLBACK.length).toBeLessThanOrEqual(56)
 	})
 })
