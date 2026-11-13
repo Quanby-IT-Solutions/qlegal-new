@@ -809,15 +809,10 @@ export class AppointmentsService {
 
 					// Stuck live sessions only — do not re-finalize every ended IEN on each book load.
 					if (row.status === "in_session") {
-						await this.meetingEnbSigning.finalizeDoconchainIenAfterEnpSeal(row.appointmentId)
-						const { ended, reason } = await this.publishIenQuicksignAppointmentToNotarialBook(
-							row.appointmentId,
-							enpUserId
-						)
-						if (!ended) {
-							this.log.warn(
-								`IEN QuickSign appointment ${row.appointmentId} still in session: ${reason ?? "unknown"}`
-							)
+						// Viewing the completed documents must not end the live room. The ENP
+						// explicitly publishes/ends it from the meeting controls.
+						if (missingActs) {
+							this.populateNotarialRegistryOnMeetingEnd(row.appointmentId, enpUserId, now)
 						}
 					} else if (missingActs) {
 						this.populateNotarialRegistryOnMeetingEnd(row.appointmentId, enpUserId, now)
@@ -873,9 +868,8 @@ export class AppointmentsService {
 					this.populateNotarialRegistryOnMeetingEnd(row.appointmentId, enpUserId, new Date())
 				}
 
-				if (row.status === "in_session" && (enbCompleted || allProjectsCompleted)) {
-					await this.completeIenQuicksignAppointmentForNotarialBook(row.appointmentId, enpUserId)
-				}
+				// Completed documents only make the appointment ready; they do not end an
+				// active room while the client and ENP are still viewing it.
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
 				this.log.warn(
