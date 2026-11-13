@@ -199,27 +199,16 @@ upload verify through `runVerification`. Web: `classifyVerifyLocationResult` in
 - The dispute action is wired on web only. The Flutter app lives on
   `origin/mt/notario-mobile-merged-schema` and needs the same wiring there.
 
-## Location is no longer a blocker anywhere except the client upload
+## Lobby location requirement: partial removal
 
-Owner decision: the only location check that blocks is the notarization upload gate. Everywhere else
-location is collected in the background and recorded, and never stops a join, a signature or an invite.
+Owner decision: no location check to join a session; the upload gate is the only required location
+check. Removed so far (guest-invite joins and commission hearings, which feed no downstream record):
 
-- **Web:** `BackgroundLocationCapture` (`features/sessions/components/`) asks the browser for a fix once
-  per appointment, after liveness, records it through the same `verifyLocation` call (so the same
-  `session_location_verify` audit row is written), and hands the fix to the caller. It renders nothing:
-  no modal, no Retry, no VPN step. Permission denied, a timeout, a server error and an outside-the-PH
-  result all end quietly. Used by the REN lobby, the IEN presence gate (saves the presence capture) and
-  the QuickSign ENP card (saves the anchor). The old `LobbyLocationBlocker` was deleted.
-- **Guest-invite joins and commission hearings** no longer have a location step or check at all.
-- **Server:** the party join-token mint no longer calls `assertRecentAllowedLocation` (removed), and
-  `capturePresence` / `captureEnpAnchor` no longer require a verified location or liveness to save a row;
-  `locationVerified` and `livenessPassed` record what is actually known. The capture endpoints stay.
-- **Presence gate:** `evaluatePresenceGate` opens on liveness alone. Distance, `withinRadius`, a missing
-  or stale counterpart and a missing ENP anchor are still computed and returned (and written to the audit
-  event) but never close the gate, so **in-person proximity to the ENP is information only**.
-  `hasFreshEnpPresenceAnchor` was replaced by `hasEnpLivenessForAppointment`.
-- **Registry SC column 10 and the jurat stamp ENP location** use one resolver,
-  `sessions/lib/resolve-party-location.ts`: the session location captured for the appointment, else the
-  party's most recent allowed `upload_location_verify` audit within `UPLOAD_LOCATION_FALLBACK_MAX_AGE_DAYS`
-  (7) days before the session time and at most 24 hours after it, else (ENP only) the ENP profile
-  `cityProvince`. Presence and anchor rows hold coordinates only, so they are not an address tier.
+- Web: the location step in `GuestMeetingPrejoinChecks`; the location gate in the commission hearing lobby.
+- Server: `assertRecentAllowedLocation` in `SessionsService.issueGuestJoinToken`; the
+  `hasRecentAllowedLocationAudit` check in `CommissionHearingsService.assertHearingLobbyChecksOk`.
+
+Still enforced, pending an owner decision because the checks produce data other features read: the REN
+lobby (and the `assertRecentAllowedLocation` in the party join-token mint), the IEN presence gate and
+`SessionPresenceService.capturePresence`, and the QuickSign ENP anchor card and
+`SessionPresenceService.captureEnpAnchor`. The verify, geocode and VPN routes stay.

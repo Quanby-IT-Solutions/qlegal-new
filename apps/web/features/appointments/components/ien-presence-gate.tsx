@@ -19,9 +19,9 @@ import {
 import { DailyLivenessSessionGate } from "@/features/appointments/components/daily-liveness-session-gate"
 import { IenAttestationPrompt } from "@/features/appointments/components/ien-attestation-prompt"
 import {
-	BackgroundLocationCapture,
-	type BackgroundCapturedLocation,
-} from "@/features/sessions/components/background-location-capture"
+	LobbyLocationBlocker,
+	type VerifiedLobbyLocation,
+} from "@/features/sessions/components/lobby-location-blocker"
 
 interface IenPresenceGateAttestation {
 	role: IenAttestationRole
@@ -60,6 +60,29 @@ interface IenPresenceGateProps {
 	target?: "document" | "notarial_book"
 }
 
+function presenceBlockedCopy(
+	presence: PresenceStatusResult | undefined,
+	role: IenAttestationRole
+): string | null {
+	if (!presence?.blockedReason) return null
+	if (presence.blockedReason === "too_far") {
+		const distance = presence.distanceMeters
+			? `${presence.distanceMeters}m`
+			: `more than ${presence.radiusMeters}m`
+		return `You are ${distance} from the ENP signing location. Move within ${presence.radiusMeters}m and retry.`
+	}
+	if (presence.blockedReason === "counterpart_absent" && role !== "enp") {
+		return "The ENP has not set the signing location yet."
+	}
+	if (presence.blockedReason === "counterpart_stale" && role !== "enp") {
+		return "The ENP signing location has expired. Ask the ENP to capture it again."
+	}
+	if (presence.blockedReason === "self_stale") {
+		return "Your location check expired. Retry presence capture."
+	}
+	return null
+}
+
 export function IenPresenceGate({
 	appointmentId,
 	role,
@@ -77,10 +100,14 @@ export function IenPresenceGate({
 		? "Verification complete — opening the notarial book…"
 		: "Verification complete — opening document to sign…"
 	const [livenessVerified, setLivenessVerified] = React.useState(false)
+	const [lobbyLocationVerified, setLobbyLocationVerified] = React.useState(false)
+	const [verifiedLocation, setVerifiedLocation] = React.useState<VerifiedLobbyLocation | null>(null)
 	const [captureError, setCaptureError] = React.useState<string | null>(null)
+	const [capturingPresence, setCapturingPresence] = React.useState(false)
 	const [preparingOpen, setPreparingOpen] = React.useState(false)
 
 	const capturePresence = useCapturePresenceMutation()
+	const captureAttemptedRef = React.useRef(false)
 	const gateFiredRef = React.useRef(false)
 
 	const acknowledgmentOk = !attestation || attestation.alreadyRecorded || attestation.acknowledged
@@ -113,27 +140,37 @@ export function IenPresenceGate({
 		}
 	}, [onBeforeGateOpen, onGateOpen, preparingOpen])
 
-	/**
-	 * Saves the background location as this user's presence capture. Best effort: a failure is
-	 * ignored because presence capture is a record, not a requirement. The gate opens on liveness.
-	 */
 	const recordPresenceCapture = React.useCallback(
-		(location: BackgroundCapturedLocation) => {
+		(forceRetry = false) => {
+			if (!verifiedLocation) return
+			if (captureAttemptedRef.current && !forceRetry) return
+			captureAttemptedRef.current = true
+			setCaptureError(null)
+			setCapturingPresence(true)
+
 			void (async () => {
 				try {
 					await capturePresence.mutateAsync({
 						appointmentId,
-						latitude: location.latitude,
-						longitude: location.longitude,
-						accuracyMeters: location.accuracyMeters,
+						latitude: verifiedLocation.latitude,
+						longitude: verifiedLocation.longitude,
+						accuracyMeters: verifiedLocation.accuracyMeters,
 					})
 					await presenceStatusQ.refetch()
-				} catch {
-					// Never surfaced: location never blocks signing.
+				} catch (error) {
+					setCaptureError(
+						getOrpcMutationErrorMessage(
+							error,
+							"Could not record your presence. Check location and today's liveness, then retry."
+						)
+					)
+					captureAttemptedRef.current = false
+				} finally {
+					setCapturingPresence(false)
 				}
 			})()
 		},
-		[appointmentId, capturePresence, presenceStatusQ]
+		[appointmentId, capturePresence, presenceStatusQ, verifiedLocation]
 	)
 
 	React.useEffect(() => {
@@ -142,21 +179,40 @@ export function IenPresenceGate({
 		void finishGateOpen()
 	}, [manual, presence?.gateOpen, acknowledgmentOk, finishGateOpen])
 
+	const { refetch: refetchPresenceStatus } = presenceStatusQ
+	const waitingOnEnpLocation =
+		manual &&
+		!presence?.gateOpen &&
+		(presence?.blockedReason === "counterpart_absent" ||
+			presence?.blockedReason === "counterpart_stale")
+	React.useEffect(() => {
+		if (!waitingOnEnpLocation) return
+		const timer = window.setInterval(() => void refetchPresenceStatus(), 5000)
+		return () => window.clearInterval(timer)
+	}, [refetchPresenceStatus, waitingOnEnpLocation])
+
 	const readyToComplete = Boolean(presence?.gateOpen && acknowledgmentOk)
 
+	React.useEffect(() => {
+		if (!lobbyLocationVerified) return
+		if (!verifiedLocation) return
+		recordPresenceCapture()
+	}, [lobbyLocationVerified, recordPresenceCapture, verifiedLocation])
+
 	const showAttestation = Boolean(attestation)
+	const blockedCopy = presenceBlockedCopy(presence, role)
 
 	const roleHint = manual
-		? "Check the attestation and confirm today's liveness, then click Done."
+		? "Check the attestation, confirm today's liveness and your location near the ENP, then click Done."
 		: forNotarialBook
-			? "Confirm today's liveness. Then check the attestation and sign the notarial book."
+			? "Confirm today's liveness and your location near the ENP. Then check the attestation and sign the notarial book."
 			: role === "enp"
 				? showAttestation
-					? "Acknowledge the notarial certification, then confirm today's liveness before signing as notary (ENP)."
-					: "Confirm today's liveness before signing as notary (ENP)."
+					? "Acknowledge the notarial certification, then confirm today's liveness and location before signing as notary (ENP)."
+					: "Confirm today's liveness and location before signing as notary (ENP)."
 				: showAttestation
-					? "Acknowledge the statement, then confirm today's liveness before opening the document."
-					: "Confirm today's liveness before opening the document."
+					? "Acknowledge the statement, then confirm today's liveness and location before opening the document."
+					: "Confirm today's liveness and location before opening the document."
 
 	return (
 		<div className="mx-auto w-full max-w-2xl px-3 py-5 sm:px-4">
@@ -174,7 +230,7 @@ export function IenPresenceGate({
 					<p className="text-muted-foreground text-sm leading-snug">
 						{roleHint}
 						{showAttestation && !acknowledgmentOk
-							? " Check the acknowledgment first — identity unlocks after that."
+							? " Check the acknowledgment first — identity and location unlock after that."
 							: null}
 					</p>
 				</header>
@@ -196,7 +252,7 @@ export function IenPresenceGate({
 
 				<div
 					className={cn(
-						"grid grid-cols-1 gap-3",
+						"grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-stretch",
 						!acknowledgmentOk && "pointer-events-none opacity-50"
 					)}
 				>
@@ -205,19 +261,22 @@ export function IenPresenceGate({
 						compact
 						className="h-full"
 					/>
-					{/* Location is collected silently, after liveness, and never gates signing. */}
-					<BackgroundLocationCapture
+					<LobbyLocationBlocker
 						appointmentId={appointmentId}
-						enabled={acknowledgmentOk && livenessVerified}
-						onLocation={recordPresenceCapture}
-						timeoutMs={60_000}
+						role={role === "enp" ? "enp" : "client"}
+						livenessVerified={acknowledgmentOk && livenessVerified}
+						onVerifiedChange={setLobbyLocationVerified}
+						onVerifiedLocationChange={setVerifiedLocation}
+						geolocationTimeoutMs={60_000}
+						compact
+						className="h-full"
 					/>
 				</div>
 
-				{preparingOpen && !manual ? (
+				{capturingPresence || (preparingOpen && !manual) ? (
 					<div className="text-muted-foreground flex items-center gap-2 text-sm">
 						<Spinner className="size-4" />
-						{openingCopy}
+						{preparingOpen ? openingCopy : "Recording your verified presence…"}
 					</div>
 				) : null}
 
@@ -248,8 +307,23 @@ export function IenPresenceGate({
 				) : null}
 
 				{captureError ? (
-					<p className="text-destructive text-sm" role="alert">
-						{captureError}
+					<div className="space-y-2">
+						<p className="text-destructive text-sm" role="alert">
+							{captureError}
+						</p>
+						<button
+							type="button"
+							className="text-primary text-sm underline"
+							onClick={() => recordPresenceCapture(true)}
+						>
+							Retry presence capture
+						</button>
+					</div>
+				) : null}
+
+				{blockedCopy ? (
+					<p className="text-muted-foreground text-sm" role="status">
+						{blockedCopy}
 					</p>
 				) : null}
 

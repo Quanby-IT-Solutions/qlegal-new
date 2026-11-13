@@ -1004,7 +1004,7 @@ export function IenReviewDocumentCard({
 			return
 		}
 		if (!isPreSigned && appointmentId && !enpAnchorReady) {
-			toast.error("Complete today's liveness before sending signing links.")
+			toast.error("Set the ENP signing location before sending signing links.")
 			return
 		}
 

@@ -1,0 +1,249 @@
+import * as React from "react"
+import { render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+import { useGeolocation } from "@/core/hooks/use-geolocation"
+import { useWebrtcLeakDetection } from "@/core/hooks/use-webrtc-leak-detection"
+import {
+	useLocationVerification,
+	useQuickVpnCheck,
+} from "@/features/sessions/api/location-verification.hooks"
+
+import { LobbyLocationBlocker } from "./lobby-location-blocker"
+
+vi.mock("next/navigation", () => ({
+	useRouter: () => ({ push: vi.fn() }),
+}))
+
+vi.mock("@/core/hooks/use-geolocation", () => ({
+	useGeolocation: vi.fn(),
+}))
+
+vi.mock("@/core/hooks/use-webrtc-leak-detection", () => ({
+	isTrustedServerIpForWebrtc: vi.fn(() => false),
+	useWebrtcLeakDetection: vi.fn(),
+}))
+
+vi.mock("@/features/sessions/api/location-verification.hooks", () => ({
+	useLocationVerification: vi.fn(),
+	useQuickVpnCheck: vi.fn(),
+	// Used by VpnDetectedDialog's report action; needs no query client here.
+	useDisputeVpnBlock: () => ({ mutate: vi.fn(), isPending: false }),
+}))
+
+const mockUseGeolocation = vi.mocked(useGeolocation)
+const mockUseWebrtcLeakDetection = vi.mocked(useWebrtcLeakDetection)
+const mockUseLocationVerification = vi.mocked(useLocationVerification)
+const mockUseQuickVpnCheck = vi.mocked(useQuickVpnCheck)
+
+const verifyLocationMutate = vi.fn()
+const performVpnCheck = vi.fn(async () => ({ checked: true, isVpn: false }))
+const resetVpnCheck = vi.fn()
+
+function mockPosition(accuracy: number): GeolocationPosition {
+	return {
+		coords: {
+			latitude: 14.6,
+			longitude: 121.0,
+			accuracy,
+			altitude: null,
+			altitudeAccuracy: null,
+			heading: null,
+			speed: null,
+			toJSON: () => ({}),
+		},
+		timestamp: Date.now(),
+		toJSON: () => ({}),
+	} as GeolocationPosition
+}
+
+function mockUseQuickVpnCheckPassed() {
+	mockUseQuickVpnCheck.mockReturnValue({
+		vpnCheckResult: { checked: true, isVpn: false },
+		browserPublicIp: "203.0.113.10",
+		isChecking: false,
+		performVpnCheck,
+		resetVpnCheck,
+	})
+}
+
+function renderLobby() {
+	return render(
+		<LobbyLocationBlocker
+			appointmentId="apt-1"
+			role="client"
+			livenessVerified
+			onVerifiedChange={vi.fn()}
+		/>
+	)
+}
+
+describe("LobbyLocationBlocker", () => {
+	beforeEach(() => {
+		vi.clearAllMocks()
+		mockUseLocationVerification.mockReturnValue({
+			verifyLocation: { mutate: verifyLocationMutate },
+		} as unknown as ReturnType<typeof useLocationVerification>)
+		mockUseWebrtcLeakDetection.mockReturnValue({
+			isLeaking: false,
+			leakedIps: [],
+			expectedIp: null,
+			isLoading: false,
+		})
+	})
+
+	it("submits a low-accuracy fix for Philippines verification", async () => {
+		mockUseQuickVpnCheckPassed()
+		const geoState = {
+			position: mockPosition(850),
+			bestPosition: mockPosition(850),
+			error: null,
+			isLoading: false,
+			isTimedOut: false,
+			clearWatch: vi.fn(),
+		}
+		mockUseGeolocation.mockImplementation(() => geoState)
+
+		renderLobby()
+
+		await waitFor(() => {
+			expect(verifyLocationMutate).toHaveBeenCalledWith(
+				expect.objectContaining({ accuracyMeters: 850 }),
+				expect.any(Object)
+			)
+		})
+	})
+
+	it("submits the best observed fix after acquisition timeout", async () => {
+		mockUseQuickVpnCheckPassed()
+		mockUseGeolocation.mockReturnValue({
+			position: mockPosition(650),
+			bestPosition: mockPosition(650),
+			error: null,
+			isLoading: false,
+			isTimedOut: true,
+			clearWatch: vi.fn(),
+		})
+
+		renderLobby()
+
+		await waitFor(() => {
+			expect(verifyLocationMutate).toHaveBeenCalledWith(
+				expect.objectContaining({ accuracyMeters: 650 }),
+				expect.any(Object)
+			)
+		})
+	})
+
+	it("shows the browser location control when permission is denied", async () => {
+		mockUseQuickVpnCheckPassed()
+		mockUseGeolocation.mockReturnValue({
+			position: null,
+			bestPosition: null,
+			error: {
+				code: 1,
+				message: "denied",
+				PERMISSION_DENIED: 1,
+				POSITION_UNAVAILABLE: 2,
+				TIMEOUT: 3,
+			},
+			isLoading: false,
+			isTimedOut: false,
+			clearWatch: vi.fn(),
+		})
+
+		renderLobby()
+
+		expect(await screen.findByRole("button", { name: "Use precise location" })).toBeVisible()
+		expect(screen.getByText("Location is turned off")).toBeVisible()
+		expect(
+			screen.queryByRole("heading", { name: "Location Permission Denied" })
+		).not.toBeInTheDocument()
+	})
+
+	it("increments the geolocation cycle when no GPS fix is available", async () => {
+		mockUseQuickVpnCheckPassed()
+		mockUseGeolocation.mockReturnValue({
+			position: null,
+			bestPosition: null,
+			error: null,
+			isLoading: false,
+			isTimedOut: true,
+			clearWatch: vi.fn(),
+		})
+
+		renderLobby()
+		await userEvent.click(await screen.findByRole("button", { name: /try again/i }))
+
+		await waitFor(() => {
+			expect(mockUseGeolocation).toHaveBeenLastCalledWith(
+				expect.objectContaining({ cycle: 1 }),
+				true
+			)
+		})
+	})
+
+	it("submits the best observed accuracy without waiting for a better fix", async () => {
+		mockUseQuickVpnCheckPassed()
+		mockUseGeolocation.mockReturnValue({
+			position: mockPosition(430),
+			bestPosition: mockPosition(430),
+			error: null,
+			isLoading: false,
+			isTimedOut: false,
+			clearWatch: vi.fn(),
+		})
+
+		renderLobby()
+		await waitFor(() => {
+			expect(verifyLocationMutate).toHaveBeenCalledWith(
+				expect.objectContaining({ accuracyMeters: 430 }),
+				expect.any(Object)
+			)
+		})
+	})
+
+	it("skips quick VPN when skipVpnCheck is set and still verifies GPS", async () => {
+		mockUseQuickVpnCheck.mockReturnValue({
+			vpnCheckResult: null,
+			browserPublicIp: null,
+			isChecking: false,
+			performVpnCheck,
+			resetVpnCheck,
+		})
+		mockUseGeolocation.mockReturnValue({
+			position: mockPosition(50),
+			bestPosition: mockPosition(50),
+			error: null,
+			isLoading: false,
+			isTimedOut: false,
+			clearWatch: vi.fn(),
+		})
+
+		render(
+			<LobbyLocationBlocker
+				appointmentId="apt-consultation"
+				role="client"
+				livenessVerified
+				skipVpnCheck
+				requiresPriorLiveness={false}
+				onVerifiedChange={vi.fn()}
+			/>
+		)
+
+		await waitFor(() => {
+			expect(verifyLocationMutate).toHaveBeenCalledWith(
+				expect.objectContaining({
+					appointmentId: "apt-consultation",
+					accuracyMeters: 50,
+				}),
+				expect.any(Object)
+			)
+		})
+		expect(performVpnCheck).not.toHaveBeenCalled()
+		expect(screen.queryByText(/VPN or proxy detected/i)).not.toBeInTheDocument()
+		expect(screen.getByText(/verify you are in the Philippines/i)).toBeVisible()
+		expect(screen.queryByText(/check for VPN/i)).not.toBeInTheDocument()
+	})
+})
