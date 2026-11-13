@@ -67,13 +67,23 @@ export function VpnDetectedDialog({
 		router.push("/appointments" as Route)
 	}
 
+	const reasonCopy = getVpnBlockReasonCopy({ result: verificationResult, ipInfo })
+	const gpsHardBlock =
+		verificationResult?.debugInfo?.errorCode === "VPN_CONFIRMED_OUTSIDE_COUNTRY" ||
+		verificationResult?.debugInfo?.errorCode === "VPN_CONFIRMED_GPS_UNAVAILABLE"
 	const title = checkInconclusive
 		? "We couldn't finish the network check"
-		: "We couldn't match your network to your location"
+		: gpsHardBlock
+			? reasonCopy.title
+			: "We couldn't match your network to your location"
 	const lead = checkInconclusive
 		? "We couldn't confirm your location from your network. Turn off any VPN or private relay, then try again."
-		: "Your network and your device location don't agree. Turn off any VPN or private relay, then try again. If you aren't using one, tell us and we'll look into it."
-	const reasonCopy = getVpnBlockReasonCopy({ result: verificationResult, ipInfo })
+		: gpsHardBlock
+			? reasonCopy.description
+			: "Your network and your device location don't agree. Turn off any VPN or private relay, then try again. If you aren't using one, tell us and we'll look into it."
+	const why = gpsHardBlock
+		? "Philippine notarization needs a device location inside the Philippines. Entry stays blocked when that location is outside the country, or when we can't get a location and this network is a confirmed VPN or TOR exit."
+		: "Philippine notarization needs a location we can confirm. A VPN, proxy, or private relay can make your network look like a different place than your device. Turn it off, or use the report option if you aren't using one."
 
 	return (
 		<Dialog open={open}>
@@ -100,19 +110,17 @@ export function VpnDetectedDialog({
 							/>
 							<div className="space-y-1">
 								<p className="text-sm font-medium text-red-800 dark:text-red-200">Why we check</p>
-								<p className="text-sm text-red-700 dark:text-red-300">
-									Philippine notarization needs a location we can confirm. A VPN, proxy, or private
-									relay can make your network look like a different place than your device. Turn it
-									off, or use the report option if you aren&apos;t using one.
-								</p>
+								<p className="text-sm text-red-700 dark:text-red-300">{why}</p>
 							</div>
 						</div>
 					</div>
 
-					<div className="border-border bg-muted/40 rounded-lg border p-4">
-						<p className="mb-1 text-sm font-medium">{reasonCopy.title}</p>
-						<p className="text-muted-foreground text-sm">{reasonCopy.description}</p>
-					</div>
+					{gpsHardBlock ? null : (
+						<div className="border-border bg-muted/40 rounded-lg border p-4">
+							<p className="mb-1 text-sm font-medium">{reasonCopy.title}</p>
+							<p className="text-muted-foreground text-sm">{reasonCopy.description}</p>
+						</div>
+					)}
 
 					{ipInfo && (ipInfo.isp ?? ipInfo.org) && (
 						<div className="bg-muted/50 rounded-lg p-3">

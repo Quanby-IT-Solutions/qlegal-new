@@ -29,20 +29,33 @@ code. The web lobby does not have its own copy of this flag: `checkVpn` returns
 `reputationFlagged`. `isVpn` is true only for a hard block, so an older client that
 only reads `isVpn` follows `gps_first` without an app change.
 
-| Mode                  | Pre-GPS `checkVpn`                                                 | `verifyLocation` hard block                                                                                                                                       |
-| --------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `gps_first` (default) | never. A flag is `decision: "warn"` and the lobby continues to GPS | only when proxycheck says `proxy === "yes"` **and** `type` is `VPN` or `TOR`, **and** the IP country ≠ the GPS country **or** GPS is outside the required country |
-| `strict`              | same hard block as before (`isVpnOrProxyActive`)                   | same hard block as before, including ip-api `proxy === true` alone and any IP-country ≠ GPS-country mismatch                                                      |
+| Mode                  | Pre-GPS `checkVpn`                                                 | `verifyLocation` hard block                                                                                                                                                    |
+| --------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `gps_first` (default) | never. A flag is `decision: "warn"` and the lobby continues to GPS | only when proxycheck says `proxy === "yes"` **and** `type` is `VPN` or `TOR`, **and** GPS is outside the Philippines **or** GPS is denied, timed out, or otherwise unavailable |
+| `strict`              | same hard block as before (`isVpnOrProxyActive`)                   | same hard block as before, including ip-api `proxy === true` alone and any IP-country ≠ GPS-country mismatch                                                                   |
 
-In `gps_first`, either signal alone is a warning:
+In `gps_first`, a **location mismatch** is the device, not the IP. It means GPS is outside the Philippines, or GPS fails, is denied, or times out. It does **not** mean the IP country differs from the GPS country.
 
-- Cloudflare WARP / iCloud Private Relay egress (often labelled in SG) with GPS in PH is allowed, as long as proxycheck did not type that address `VPN` or `TOR`. If proxycheck does type WARP as `VPN` and the exit country is not PH, that is a confirmed VPN plus a country mismatch and it still hard-blocks.
-- A commercial VPN with a PH exit and GPS in PH is allowed (warning only).
-- IP country ≠ GPS country without a confirmed VPN/TOR type is a warning only.
-- ip-api `proxy === true` alone is a warning only. In `strict` it still hard-blocks.
-- GPS outside the Philippines with no confirmed VPN still fails the existing PH-only check (`outside_philippines`). That check did not change.
+A usable GPS fix inside the Philippines is allowed, including when:
 
-The browser WebRTC ICE scan versus the server IP does **not** hard-block in `gps_first`, including when the ICE address differs or the IP country disagrees with GPS. Doing so would put the pre-GPS block back on the client. In `strict`, that scan still blocks when the backend also recorded VPN/proxy evidence or a country mismatch.
+- proxycheck types the address `VPN` or `TOR` (a commercial VPN with a PH exit, or WARP / iCloud Private Relay typed as `VPN` with an SG exit)
+- ip-api says `proxy === true`
+- the exit country is not PH (Cloudflare WARP or iCloud Private Relay egress labelled SG)
+
+Those passes are `decision: "warn"` with a machine reason on the audit row and on the `VPN_DETECTED action=warning` log:
+
+- `confirmed_vpn_gps_ph` — proxycheck VPN/TOR type, GPS in PH
+- `ip_country_mismatch_gps_ph` — IP country ≠ GPS country, and the address is not a confirmed VPN/TOR type
+- `ip_api_proxy_gps_ph` — ip-api `proxy` alone, countries agree
+- `reputation_flag` — another reputation flag that is not one of the cases above
+
+GPS outside the Philippines with no confirmed VPN/TOR type still fails the existing PH-only check (`outside_philippines`). That check did not change.
+
+A confirmed VPN/TOR type plus GPS outside the Philippines still hard-blocks (`VPN_CONFIRMED_OUTSIDE_COUNTRY`, reason `confirmed_vpn_outside_country`). The IP country is not what makes that a block.
+
+A confirmed VPN/TOR type plus GPS failure stays a hard block. Before this change, the pre-check only warned (`reason: confirmed_vpn`) and the lobby still asked for GPS. If the browser then denied, timed out, or reported the position unavailable, `verifyLocation` was never called. The lobby showed the existing location-error dialog (`permission_denied`, `timeout`, `unavailable`, or `geolocation_error`) and did not mark the session verified, so the user could not enter, but the block was not `vpn_detected`. It is now an explicit hard block: `VPN_CONFIRMED_GPS_UNAVAILABLE` / `confirmed_vpn_gps_unavailable`. The web lobby shows that dialog and does not continue. The same failure **without** a confirmed VPN/TOR type still uses those existing location-error outcomes. A reverse-geocode failure after coordinates were submitted still returns the existing geocoding error (`location_unknown`, `google_maps_api_error`, or `server_error`) with `allowed: false`. That path is not turned into an allow, and it is not relabelled as a VPN block.
+
+The browser WebRTC ICE scan versus the server IP does **not** hard-block in `gps_first`. A GPS fix inside the Philippines is not blocked here because the ICE address differs, ip-api says proxy, or the exit country is SG. Doing so would put the pre-GPS block back on the client. In `strict`, that scan still blocks when the backend also recorded VPN/proxy evidence or a country mismatch.
 
 ## What blocks, and what deliberately does not
 
@@ -57,7 +70,7 @@ The browser WebRTC ICE scan versus the server IP does **not** hard-block in `gps
 | network ISO country ≠ GPS country                                                 | either provider | yes                                          |
 | neither provider could check                                                      | —               | **no**, fails open                           |
 
-`gps_first` (default) — the quick check never uses the table above as a hard block. At `verifyLocation` the only reputation hard block is the first row **together with** a location mismatch (IP country ≠ GPS country, or GPS outside the required country). Everything else in the table is a warning, except `hosting` alone which is still not even a warning by itself, and "neither provider could check" which still fails open. The PH-only GPS requirement is separate and still blocks.
+`gps_first` (default) — the quick check never uses the table above as a hard block. At `verifyLocation` the only reputation hard block is the first row **together with** a device location mismatch (GPS outside the Philippines, or GPS denied, timed out, or unavailable). An IP country that differs from the GPS country is a warning when the fix is inside the Philippines, whether or not the first row matched. Everything else in the table is a warning when GPS is in PH, except `hosting` alone which is still not even a warning by itself, and "neither provider could check" which still fails open. The PH-only GPS requirement is separate and still blocks when there is no confirmed VPN/TOR type.
 
 The abuse-type rule exists because proxycheck reports the _abuse it observed on the
 address_, not _this subscriber's connection_. Verified live: a plain Globe Telecom
@@ -92,6 +105,7 @@ signal as a blocking input without re-sampling carrier space first.
           payload->>'decision'                  as decision,
           payload->>'clientIp'                  as ip,
           payload->>'reason'                    as reason,
+          payload->>'vpnReason'                 as vpn_reason,
           payload->>'errorCode'                 as error_code,
           payload->'ipApiDetails'->>'isProxy'   as ipapi_proxy,
           payload->'ipApiDetails'->>'isHosting' as ipapi_hosting,
@@ -107,11 +121,19 @@ signal as a blocking input without re-sampling carrier space first.
    limit 20;
    ```
 
+   That query is the hard blocks. A Philippines GPS fix that was allowed with a
+   warning is not in it: `reason` stays `in_philippines` (verify) or `vpn_warning`
+   (check_vpn) so the join gate still works. Filter `payload->>'decision' = 'warn'`
+   and read `vpnReason` (`confirmed_vpn_gps_ph`, `ip_country_mismatch_gps_ph`, …).
+   The same string is on the `VPN_DETECTED action=warning` log line as `reason=`.
+
 2. **Interpret `error_code`:**
    - `null` → a provider positively flagged the address. Check `pc_type` and
      `ipapi_proxy` to see which lane, then step 3.
-   - `VPN_COUNTRY_MISMATCH` → the network country disagreed with GPS. Confirm
-     `pc_isocode` is a 2-letter code; a country _name_ here is a regression.
+   - `VPN_COUNTRY_MISMATCH` → `strict` only. The network country disagreed with GPS. Confirm
+     `pc_isocode` is a 2-letter code; a country _name_ here is a regression. In `gps_first` this code is not produced; a foreign exit with GPS in PH is `decision: warn` and `vpnReason: ip_country_mismatch_gps_ph` or `confirmed_vpn_gps_ph`.
+   - `VPN_CONFIRMED_OUTSIDE_COUNTRY` → `gps_first` confirmed VPN/TOR and the device is outside the Philippines.
+   - `VPN_CONFIRMED_GPS_UNAVAILABLE` → `gps_first` confirmed VPN/TOR and the device denied, timed out, or never produced a fix. The browser denial itself is decided in the web lobby; the earlier `check_vpn` row is the audit trail (`decision: warn`, `vpnReason: confirmed_vpn`) because `verifyLocation` is not called without coordinates.
    - `VPN_IP_PATH_MISMATCH` → the browser-reported egress differed from the
      server-observed one _and_ that address was flagged. Normal on multi-WAN and
      carrier NAT; only the second flag blocks.
@@ -146,7 +168,7 @@ Rules: `docker/prometheus/qlegal-location-alerts.yml`.
 
 ## Switches
 
-- `SESSION_VPN_GATE_MODE=gps_first` — default. Pre-GPS check warns; hard-block only on a confirmed VPN/TOR exit plus a location mismatch. Set `strict` to restore the previous hard block. Compose must forward the variable (`docker-compose.{staging,production}.yml`); putting it only in `apps/backend/.env` does nothing for a containerised deploy. The web app reads the mode from the API response.
+- `SESSION_VPN_GATE_MODE=gps_first` — default. Pre-GPS check warns. A GPS fix inside the Philippines is allowed even for a confirmed VPN/TOR, an ip-api proxy, or a foreign WARP / iCloud Private Relay exit; the audit `decision` is `warn` and `vpnReason` says why. Hard-block only when that confirmed VPN/TOR exit also has GPS outside the Philippines or no usable GPS fix. Set `strict` to restore the previous hard block, including IP-country ≠ GPS-country. Compose must forward the variable (`docker-compose.{staging,production}.yml`); putting it only in `apps/backend/.env` does nothing for a containerised deploy. The web app reads the mode from the API response.
 - `SESSION_TRUSTED_PROXY_HOPS` — default `1`. How many rightmost `X-Forwarded-For` entries our proxies appended. Checked-in nginx uses `$proxy_add_x_forwarded_for`, which appends `$remote_addr`, and `X-Real-IP $remote_addr`.
 - `SESSION_TRUSTED_PROXY_CIDRS` — optional comma-separated list of immediate peers allowed to supply forwarded client IPs. Unset means loopback and RFC1918. A public socket peer cannot override the address with `cf-connecting-ip` or a leftmost `X-Forwarded-For` entry.
 - `SESSION_VPN_DETECTION_ENABLED=false` — kills the whole VPN/proxy lane on web and
@@ -155,12 +177,13 @@ Rules: `docker/prometheus/qlegal-location-alerts.yml`.
 - `PROXYCHECK_API_KEY` — optional second lane, and **low priority**. Measured:
   ip-api's `proxy` flag alone catches 175/178 (98%) of published Mullvad relay IPs,
   and all three misses were non-PH. In `strict`, `VPN_COUNTRY_MISMATCH` still blocks
-  those misses. In `gps_first` a country mismatch without a confirmed VPN/TOR type is
-  only a warning, so those three exits are allowed when the device GPS is in the
-  Philippines. Meanwhile proxycheck flagged 1 of 15 sampled PH carrier addresses as a
-  proxy. It buys the VPN/TOR type that `gps_first` needs before it will hard-block.
-  Enable it for that second opinion, not because the PH GPS check is incomplete
-  without it.
+  those misses. In `gps_first` a country mismatch is only a warning when GPS is in
+  the Philippines, including when proxycheck also types the address `VPN` or `TOR`,
+  so those exits are allowed on a PH fix. Meanwhile proxycheck flagged 1 of 15
+  sampled PH carrier addresses as a proxy. The VPN/TOR type is what `gps_first`
+  still requires before it will hard-block, and only together with GPS outside the
+  Philippines or no usable GPS fix. Enable it for that second opinion, not because
+  the PH GPS check is incomplete without it.
 
   Note proxycheck also refuses account signup from addresses it has listed — which
   is how the Globe false positive above was discovered. If signup is refused with
@@ -205,8 +228,9 @@ Rules: `docker/prometheus/qlegal-location-alerts.yml`.
   `gps_first` warning, so a current Flutter build that blocks only on `isVpn` will
   proceed to GPS. It will not show the warning, and it will not send `appointmentId`,
   so a dispute from the app still cannot find a quick-check row until that client
-  sends the appointment id. A `gps_first` hard block (confirmed VPN/TOR plus a
-  location mismatch) still returns `allowed: false` / `reason: "vpn_detected"`.
+  sends the appointment id. A `gps_first` hard block (confirmed VPN/TOR plus GPS
+  outside the Philippines, or no usable GPS fix) still returns `allowed: false` /
+  `reason: "vpn_detected"`. A PH fix with a foreign VPN exit returns `allowed: true`.
 - ip-api is queried over plain HTTP and is MITM-modifiable in both directions.
 - `vpn_check_unavailable` is a reachable contract reason with "Meeting entry is
   blocked" dialog copy that no code path produces.

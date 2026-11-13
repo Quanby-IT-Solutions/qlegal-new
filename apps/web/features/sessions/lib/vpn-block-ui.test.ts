@@ -149,6 +149,34 @@ describe("shouldBlockOnWebrtcMismatch", () => {
 		expect(shouldBlockOnWebrtcMismatch(result)).toBe(true)
 	})
 
+	it("explains a confirmed VPN whose GPS fix is outside the Philippines", () => {
+		const copy = getVpnBlockReasonCopy({
+			result: {
+				allowed: false,
+				reason: "vpn_detected",
+				gateMode: "gps_first",
+				details: { countryCode: "SG" },
+				debugInfo: { errorCode: "VPN_CONFIRMED_OUTSIDE_COUNTRY" },
+			},
+		})
+		expect(copy.title).toMatch(/outside the Philippines/i)
+		expect(copy.description).toContain("SG")
+		expect(copy.description).not.toMatch(/don't match/i)
+	})
+
+	it("explains a confirmed VPN with no GPS fix", () => {
+		const copy = getVpnBlockReasonCopy({
+			result: {
+				allowed: false,
+				reason: "vpn_detected",
+				gateMode: "gps_first",
+				debugInfo: { errorCode: "VPN_CONFIRMED_GPS_UNAVAILABLE" },
+			},
+		})
+		expect(copy.title).toMatch(/couldn't confirm your device location/i)
+		expect(copy.description).toMatch(/denied, timed out, or unavailable/i)
+	})
+
 	it("does not hard-block an ICE mismatch in gps_first", () => {
 		const result = {
 			allowed: true,
@@ -167,5 +195,25 @@ describe("shouldBlockOnWebrtcMismatch", () => {
 
 		expect(shouldBlockOnWebrtcMismatch(result)).toBe(false)
 		expect(shouldBlockOnWebrtcMismatch(result, "gps_first")).toBe(false)
+	})
+
+	it("does not hard-block a GPS-PH user on a foreign proxy exit in gps_first", () => {
+		const result = {
+			allowed: true,
+			reason: "in_philippines",
+			gateMode: "gps_first",
+			vpnDecision: "warn",
+			details: { isInPhilippines: true, countryCode: "PH" },
+			ipApiDetails: {
+				checked: true,
+				isProxy: true,
+				countryCode: "SG",
+				isp: "Cloudflare",
+				org: "Cloudflare WARP",
+			},
+			vpnDetails: { proxy: "yes", type: "VPN", isocode: "SG", organisation: "Cloudflare WARP" },
+		} satisfies VerifyLocationResult
+
+		expect(shouldBlockOnWebrtcMismatch(result)).toBe(false)
 	})
 })
