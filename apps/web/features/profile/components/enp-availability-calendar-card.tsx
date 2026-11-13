@@ -44,6 +44,11 @@ function daysEqual(a: AvailabilityDays, b: AvailabilityDays): boolean {
 	return true
 }
 
+/** Overlay explicit draft patches onto effective (booking) hours for display. */
+function mergeDisplayDays(effective: AvailabilityDays, explicit: AvailabilityDays): AvailabilityDays {
+	return { ...effective, ...explicit }
+}
+
 export function EnpAvailabilityCalendarCard({
 	className,
 	title = "Schedule & Availability",
@@ -83,24 +88,36 @@ export function EnpAvailabilityCalendarCard({
 	const timeZone = availability?.timeZone ?? DEFAULT_TIME_ZONE
 	const timeZoneLabel = timeZone.replace(/_/g, " ")
 
-	const savedNotarization = React.useMemo<AvailabilityDays>(
+	const savedExplicitNotarization = React.useMemo<AvailabilityDays>(
 		() => availability?.days ?? {},
 		[availability?.days]
 	)
-	const savedConsultation = React.useMemo<AvailabilityDays>(
+	const savedExplicitConsultation = React.useMemo<AvailabilityDays>(
 		() => availability?.consultationDays ?? {},
 		[availability?.consultationDays]
 	)
+	const effectiveNotarization = React.useMemo<AvailabilityDays>(
+		() => availability?.effectiveDays ?? {},
+		[availability?.effectiveDays]
+	)
+	const effectiveConsultation = React.useMemo<AvailabilityDays>(
+		() => availability?.effectiveConsultationDays ?? {},
+		[availability?.effectiveConsultationDays]
+	)
 
+	/** Drafts are explicit-only patches (what we save). */
 	const [draftNotarization, setDraftNotarization] = React.useState<AvailabilityDays | null>(null)
 	const [draftConsultation, setDraftConsultation] = React.useState<AvailabilityDays | null>(null)
 
-	const notarizationDays = draftNotarization ?? savedNotarization
-	const consultationDays = draftConsultation ?? savedConsultation
+	const explicitNotarization = draftNotarization ?? savedExplicitNotarization
+	const explicitConsultation = draftConsultation ?? savedExplicitConsultation
+	const displayNotarization = mergeDisplayDays(effectiveNotarization, explicitNotarization)
+	const displayConsultation = mergeDisplayDays(effectiveConsultation, explicitConsultation)
+
 	const notarizationDirty =
-		draftNotarization !== null && !daysEqual(draftNotarization, savedNotarization)
+		draftNotarization !== null && !daysEqual(draftNotarization, savedExplicitNotarization)
 	const consultationDirty =
-		draftConsultation !== null && !daysEqual(draftConsultation, savedConsultation)
+		draftConsultation !== null && !daysEqual(draftConsultation, savedExplicitConsultation)
 	const dirty = notarizationDirty || consultationDirty
 
 	React.useEffect(() => {
@@ -121,7 +138,8 @@ export function EnpAvailabilityCalendarCard({
 				shortLabel: "N",
 				label: "Notarization",
 				tone: "green",
-				days: notarizationDays,
+				days: displayNotarization,
+				explicitDays: explicitNotarization,
 			})
 		}
 		if (showConsultation) {
@@ -130,16 +148,28 @@ export function EnpAvailabilityCalendarCard({
 				shortLabel: "C",
 				label: "Consultation",
 				tone: "blue",
-				days: consultationDays,
+				days: displayConsultation,
+				explicitDays: explicitConsultation,
 			})
 		}
 		return next
-	}, [showNotarization, showConsultation, notarizationDays, consultationDays])
+	}, [
+		showNotarization,
+		showConsultation,
+		displayNotarization,
+		displayConsultation,
+		explicitNotarization,
+		explicitConsultation,
+	])
 
 	function handleSchedulesChange(next: AvailabilitySchedule[]) {
 		for (const schedule of next) {
-			if (schedule.id === "notarization") setDraftNotarization(schedule.days)
-			if (schedule.id === "consultation") setDraftConsultation(schedule.days)
+			if (schedule.id === "notarization") {
+				setDraftNotarization(schedule.explicitDays ?? {})
+			}
+			if (schedule.id === "consultation") {
+				setDraftConsultation(schedule.explicitDays ?? {})
+			}
 		}
 	}
 
@@ -165,10 +195,10 @@ export function EnpAvailabilityCalendarCard({
 
 	const defaultDescription =
 		showNotarization && showConsultation
-			? "One calendar for both services. Click a day to set Notarization and Consultation hours separately."
+			? "One calendar for both services. Hours match what clients can book. Click a day to override Notarization and Consultation separately."
 			: showConsultation
-				? "Click a day to set consultation open hours."
-				: "Click a day to set notarization open hours."
+				? "Hours match what clients can book. Click a day to override consultation open hours."
+				: "Hours match what clients can book. Click a day to override notarization open hours."
 
 	return (
 		<Card id={tourAnchors.profileScheduleAvailability} className={cn("scroll-mt-24", className)}>
@@ -229,8 +259,8 @@ export function EnpAvailabilityCalendarCard({
 					{dirty
 						? "Unsaved changes — press Save schedule."
 						: showNotarization && showConsultation
-							? "N Open / C Open = set hours · Off = closed · Dash = not set"
-							: "Open = set hours · Off = closed · Dash = not set"}
+							? "Open = your override · Off = closed for clients · Default = weekly/default hours (still bookable)"
+							: "Open = your override · Off = closed for clients · Default = weekly/default hours (still bookable)"}
 				</p>
 			</CardContent>
 		</Card>

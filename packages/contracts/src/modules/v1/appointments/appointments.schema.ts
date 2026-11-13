@@ -1445,6 +1445,20 @@ export const GetMyEnpAvailabilityResultSchema = z.object({
 	 */
 	consultationDays: z.record(EnpAvailabilityDateKeySchema, z.array(EnpAvailabilityTimeSchema)),
 	/**
+	 * Resolved notarization hours clients see for each date in the window
+	 * (explicit → weekly → Mon–Fri defaults).
+	 */
+	effectiveDays: z.record(EnpAvailabilityDateKeySchema, z.array(EnpAvailabilityTimeSchema)),
+	/**
+	 * Resolved consultation hours clients see for each date in the window.
+	 * Uses consultation date overrides when configured; otherwise notarization
+	 * date overrides, then consultation/notarization weekly, then defaults.
+	 */
+	effectiveConsultationDays: z.record(
+		EnpAvailabilityDateKeySchema,
+		z.array(EnpAvailabilityTimeSchema)
+	),
+	/**
 	 * Recurring weekly schedule. When the ENP has not saved one yet this is the
 	 * default template (Mon–Fri 09:00–17:00, weekends closed).
 	 */

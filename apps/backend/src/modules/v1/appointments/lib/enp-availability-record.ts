@@ -15,6 +15,7 @@ import {
 	mergeAvailabilityMaps,
 	normalizeAvailabilityMap,
 	normalizeWeeklyAvailability,
+	resolveAvailabilityDaysForRange,
 	toLocalDateKey,
 } from "./enp-availability"
 import { ENP_OPEN_SLOT_DURATION_MINUTES, resolveEnpOpenSlotsTimeZone } from "./enp-open-slots"
@@ -25,10 +26,18 @@ function buildAvailabilityResult(input: {
 	timeZone: string
 	savedDays: ReturnType<typeof normalizeAvailabilityMap>
 	savedConsultationDays: ReturnType<typeof normalizeAvailabilityMap>
+	consultationOpenConfigured: boolean
 	weekly: ReturnType<typeof normalizeWeeklyAvailability>
 	consultationWeekly: ReturnType<typeof normalizeWeeklyAvailability>
 	configured: boolean
 }): GetMyEnpAvailabilityResult {
+	const weeklyForNotarization = input.weekly
+	const weeklyForConsultation = input.consultationWeekly ?? input.weekly
+	/** Match listEnpOpenSlots: reuse notarization date map until consultation days are saved. */
+	const consultationSavedForEffective = input.consultationOpenConfigured
+		? input.savedConsultationDays
+		: input.savedDays
+
 	return {
 		configured: input.configured,
 		timeZone: input.timeZone,
@@ -39,6 +48,20 @@ function buildAvailabilityResult(input: {
 			input.fromDate,
 			input.toDate
 		),
+		effectiveDays: resolveAvailabilityDaysForRange({
+			configured: true,
+			saved: input.savedDays,
+			fromDate: input.fromDate,
+			toDate: input.toDate,
+			weekly: weeklyForNotarization,
+		}),
+		effectiveConsultationDays: resolveAvailabilityDaysForRange({
+			configured: true,
+			saved: consultationSavedForEffective,
+			fromDate: input.fromDate,
+			toDate: input.toDate,
+			weekly: weeklyForConsultation,
+		}),
 		weekly: input.weekly ?? defaultWeeklyAvailability(),
 		weeklyConfigured: input.weekly !== null,
 		consultationWeekly:
@@ -70,12 +93,14 @@ export async function readEnpAvailabilityRecord(input: {
 	const consultationWeekly = normalizeWeeklyAvailability(enp.consultationWeeklyAvailabilityJson)
 	const saved = normalizeAvailabilityMap(enp.openAvailabilityJson)
 	const savedConsultation = normalizeAvailabilityMap(enp.consultationOpenAvailabilityJson)
+	const consultationOpenConfigured =
+		enp.consultationOpenAvailabilityJson !== null &&
+		enp.consultationOpenAvailabilityJson !== undefined
 	const configured =
 		weekly !== null ||
 		consultationWeekly !== null ||
 		(enp.openAvailabilityJson !== null && enp.openAvailabilityJson !== undefined) ||
-		(enp.consultationOpenAvailabilityJson !== null &&
-			enp.consultationOpenAvailabilityJson !== undefined)
+		consultationOpenConfigured
 
 	return buildAvailabilityResult({
 		fromDate: input.fromDate,
@@ -83,6 +108,7 @@ export async function readEnpAvailabilityRecord(input: {
 		timeZone,
 		savedDays: saved,
 		savedConsultationDays: savedConsultation,
+		consultationOpenConfigured,
 		weekly,
 		consultationWeekly,
 		configured,
@@ -123,6 +149,10 @@ export async function writeEnpAvailabilityRecord(input: {
 	const consultationWeekly = input.patch.consultationWeekly
 		? normalizeWeeklyAvailability(input.patch.consultationWeekly)
 		: normalizeWeeklyAvailability(enp.consultationWeeklyAvailabilityJson)
+	const consultationOpenConfigured =
+		input.patch.consultationDays !== undefined ||
+		(enp.consultationOpenAvailabilityJson !== null &&
+			enp.consultationOpenAvailabilityJson !== undefined)
 	const now = new Date()
 	await db
 		.update(enpProfiles)
@@ -153,6 +183,7 @@ export async function writeEnpAvailabilityRecord(input: {
 		timeZone,
 		savedDays: merged,
 		savedConsultationDays: mergedConsultation,
+		consultationOpenConfigured,
 		weekly,
 		consultationWeekly,
 		configured: true,
