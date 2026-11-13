@@ -143,6 +143,19 @@ describe("MeetingSignersService listMeetingDocumentSigners", () => {
 			/if \(opts\.completed\)[\s\S]*scheduleArchiveToS3\(qs\.id, \{\s*force: true/
 		)
 	})
+
+	it("serves meeting notarized PDF for qsign without a DocOnChain project UUID", () => {
+		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
+		const start = source.indexOf("async streamMeetingDocumentNotarizedPdf(")
+		const end = source.indexOf("async streamMeetingDocumentIntegratedNotarizedBundle(")
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = source.slice(start, end)
+
+		expect(method).toMatch(/isQsignSigningProject/)
+		expect(method).toMatch(/archiveWithoutDoconchain/)
+		expect(method).toMatch(/preSignedArchiveOnly \|\| isQsign/)
+	})
 })
 
 describe("DocOnChain notarized PDF fetching", () => {
