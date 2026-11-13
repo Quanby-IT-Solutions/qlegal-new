@@ -1085,12 +1085,10 @@ export class AppointmentsService {
 		})
 		const saved = normalizeAvailabilityMap(schedule.openAvailabilityJson)
 		const weekly = normalizeWeeklyAvailability(schedule.weeklyAvailabilityJson)
-		const configured =
-			weekly !== null ||
-			(schedule.openAvailabilityJson !== null && schedule.openAvailabilityJson !== undefined)
 		const fromDateKey = toDateKeyInTimeZone(new Date(input.fromMs), resolvedTimeZone)
 		const toDateKey = toDateKeyInTimeZone(new Date(input.toMs - 1), resolvedTimeZone)
 		const isConsultation = (input.purpose ?? "notarization") === "consultation"
+		/** Always pass a map so unset days stay closed (never generator Mon–Fri defaults). */
 		const slots = generateEnpOpenSlots({
 			fromMs: input.fromMs,
 			toMs: input.toMs,
@@ -1102,9 +1100,12 @@ export class AppointmentsService {
 				: input.bookedHolds.filter(hold => hold.inclusiveEnd),
 			candidateHoldMinutes: isConsultation ? CONSULTATION_BOOKING_HOLD_MINUTES : undefined,
 			candidateInclusiveEnd: isConsultation,
-			availableByDate: configured
-				? effectiveAvailabilityForOpenSlots(saved, fromDateKey, toDateKey, weekly)
-				: null,
+			availableByDate: effectiveAvailabilityForOpenSlots(
+				saved,
+				fromDateKey,
+				toDateKey,
+				weekly
+			),
 		})
 
 		return {

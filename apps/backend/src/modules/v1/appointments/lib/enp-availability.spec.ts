@@ -1,22 +1,22 @@
 import {
-	defaultTimesForWeekday,
 	explicitAvailabilityDaysForRange,
+	mergeAvailabilityMaps,
 	resolveAvailabilityDaysForRange,
 	resolveOpenSlotSchedule,
 } from "./enp-availability"
 import { generateEnpOpenSlots } from "./enp-open-slots"
 
-/** Mirror calendar badge: Open / Off when explicit, else Default. */
+/** Mirror quiet calendar: Open / Off when explicit, else blank (not bookable). */
 function badgeState(
 	explicit: Record<string, string[]>,
 	effective: Record<string, string[]>,
 	dateKey: string
-): "open" | "off" | "default" {
+): "open" | "off" | "blank" {
 	if (Object.prototype.hasOwnProperty.call(explicit, dateKey)) {
 		return (explicit[dateKey]?.length ?? 0) > 0 ? "open" : "off"
 	}
 	void effective
-	return "default"
+	return "blank"
 }
 
 const notarizationWeek = {
@@ -102,8 +102,25 @@ describe("resolveOpenSlotSchedule", () => {
 	})
 })
 
+describe("mergeAvailabilityMaps", () => {
+	it("deletes a date key when the patch value is null", () => {
+		expect(
+			mergeAvailabilityMaps(
+				{ "2026-11-25": [], "2026-11-11": ["09:00"] },
+				{ "2026-11-25": null }
+			)
+		).toEqual({ "2026-11-11": ["09:00"] })
+	})
+
+	it("keeps an explicit empty array as Off", () => {
+		expect(mergeAvailabilityMaps({ "2026-11-25": ["09:00"] }, { "2026-11-25": [] })).toEqual({
+			"2026-11-25": [],
+		})
+	})
+})
+
 describe("resolveAvailabilityDaysForRange", () => {
-	it("lets explicit date overrides win over the weekly template", () => {
+	it("keeps explicit open hours", () => {
 		expect(
 			resolveAvailabilityDaysForRange({
 				configured: true,
@@ -115,7 +132,7 @@ describe("resolveAvailabilityDaysForRange", () => {
 		).toEqual({ "2026-10-20": ["10:00", "10:30"] })
 	})
 
-	it("treats an explicit empty day as closed even when weekly has hours", () => {
+	it("treats an explicit empty day as closed", () => {
 		expect(
 			resolveAvailabilityDaysForRange({
 				configured: true,
@@ -127,7 +144,7 @@ describe("resolveAvailabilityDaysForRange", () => {
 		).toEqual({ "2026-10-19": [] })
 	})
 
-	it("falls back to weekly when a date has no override", () => {
+	it("treats unset dates as closed even when weekly has hours", () => {
 		expect(
 			resolveAvailabilityDaysForRange({
 				configured: true,
@@ -136,18 +153,18 @@ describe("resolveAvailabilityDaysForRange", () => {
 				toDate: "2026-10-19",
 				weekly: notarizationWeek,
 			})
-		).toEqual({ "2026-10-19": ["09:00"] })
+		).toEqual({ "2026-10-19": [] })
 	})
 })
 
-describe("editor effective days vs open slots (N/C badges)", () => {
+describe("editor effective days vs open slots (blank = closed)", () => {
 	const fromDate = "2026-11-10"
 	const toDate = "2026-11-16"
-	/** Tuesday closed for notarization; Monday unset → defaults. */
+	/** Tuesday closed for notarization; Monday unset → blank / not bookable. */
 	const savedNotarization = { "2026-11-10": [] as string[] }
 	const savedConsultation = {} as Record<string, string[]>
 
-	it("marks unset weekdays as Default with Mon–Fri hours clients can book", () => {
+	it("marks unset weekdays as blank with no client open slots", () => {
 		const explicit = explicitAvailabilityDaysForRange(savedNotarization, fromDate, toDate)
 		const effective = resolveAvailabilityDaysForRange({
 			configured: true,
@@ -157,8 +174,8 @@ describe("editor effective days vs open slots (N/C badges)", () => {
 			weekly: null,
 		})
 
-		expect(badgeState(explicit, effective, "2026-11-16")).toBe("default")
-		expect(effective["2026-11-16"]).toEqual(defaultTimesForWeekday(1))
+		expect(badgeState(explicit, effective, "2026-11-16")).toBe("blank")
+		expect(effective["2026-11-16"]).toEqual([])
 		expect(explicit["2026-11-16"]).toBeUndefined()
 
 		const slots = generateEnpOpenSlots({
@@ -168,8 +185,7 @@ describe("editor effective days vs open slots (N/C badges)", () => {
 			timeZone: "Asia/Manila",
 			availableByDate: effective,
 		})
-		expect(slots.length).toBeGreaterThan(0)
-		expect(slots.some(iso => iso.startsWith("2026-11-16"))).toBe(true)
+		expect(slots).toEqual([])
 	})
 
 	it("marks N Off so notarization open slots are empty that day", () => {
@@ -195,7 +211,7 @@ describe("editor effective days vs open slots (N/C badges)", () => {
 		expect(slots).toEqual([])
 	})
 
-	it("uses consultation effective map independently when consultation days are saved", () => {
+	it("keeps explicit Open bookable and leaves unset days closed", () => {
 		const consultationSaved = { "2026-11-10": ["18:00", "18:30"] }
 		const schedule = resolveOpenSlotSchedule({
 			purpose: "consultation",
@@ -215,8 +231,17 @@ describe("editor effective days vs open slots (N/C badges)", () => {
 
 		expect(badgeState(explicit, effective, "2026-11-10")).toBe("open")
 		expect(effective["2026-11-10"]).toEqual(["18:00", "18:30"])
-		expect(badgeState(explicit, effective, "2026-11-16")).toBe("default")
-		expect(effective["2026-11-16"]).toEqual(["18:00"])
+		expect(badgeState(explicit, effective, "2026-11-16")).toBe("blank")
+		expect(effective["2026-11-16"]).toEqual([])
+
+		const openSlots = generateEnpOpenSlots({
+			fromMs: Date.parse("2026-11-10T00:00:00+08:00"),
+			toMs: Date.parse("2026-11-10T23:59:59+08:00"),
+			nowMs: Date.parse("2026-11-09T08:00:00+08:00"),
+			timeZone: "Asia/Manila",
+			availableByDate: effective,
+		})
+		expect(openSlots.length).toBeGreaterThan(0)
 	})
 
 	it("reuses notarization date map for consultation when consultation days were never saved", () => {
@@ -241,7 +266,7 @@ describe("editor effective days vs open slots (N/C badges)", () => {
 		)
 
 		expect(effective["2026-11-10"]).toEqual([])
-		expect(badgeState(explicitConsultation, effective, "2026-11-10")).toBe("default")
-		expect(effective["2026-11-16"]).toEqual(defaultTimesForWeekday(1))
+		expect(badgeState(explicitConsultation, effective, "2026-11-10")).toBe("blank")
+		expect(effective["2026-11-16"]).toEqual([])
 	})
 })
