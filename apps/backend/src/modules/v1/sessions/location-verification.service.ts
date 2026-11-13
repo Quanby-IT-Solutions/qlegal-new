@@ -41,10 +41,10 @@ import {
 import { getCountryFromCoordinates } from "./lib/google-maps-geocode"
 import { checkIpApi, type IpApiCheckResult } from "./lib/ip-api-client"
 import {
-	verifyLocationForRole,
 	type LocationVerificationResult,
 	type QlegalRoleForLocation,
 } from "./lib/location-verification"
+import { decidePhilippinesLocation } from "./lib/philippines-location-decision"
 import { checkVpnStatus, type ProxyCheckIpData } from "./lib/proxycheck-client"
 import { UPLOAD_LOCATION_AUDIT_EVENT } from "./lib/upload-location-guard"
 import { isVpnOrProxyActive, resolveIpCountryCode, vpnDetectionIpInfo } from "./lib/vpn-detection"
@@ -337,13 +337,14 @@ export class LocationVerificationService {
 				return result
 			}
 
-			const isInRequiredCountry = countryCode.toUpperCase() === requireCountry
-			const verification: LocationVerificationResult = verifyLocationForRole(
+			const verification: LocationVerificationResult = decidePhilippinesLocation({
 				role,
 				latitude,
 				longitude,
-				isInRequiredCountry
-			)
+				accuracyMeters,
+				countryCode,
+				requiredCountry: requireCountry,
+			})
 
 			if (verification.details) {
 				verification.details.countryCode = countryCode
