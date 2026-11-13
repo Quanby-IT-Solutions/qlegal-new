@@ -336,17 +336,23 @@ export function CeremonyDesktopShell({
 	return (
 		<div
 			className={cn(
-				"hidden min-h-0 grid-cols-1 items-start gap-5 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(280px,340px)]",
-				fill && "min-h-0 flex-1"
+				"hidden min-h-0 w-full lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(280px,340px)] lg:items-stretch lg:gap-5",
+				fill ? "h-full min-h-0 flex-1" : "min-h-[320px]"
 			)}
 		>
-			<div className="bg-muted/20 min-h-[320px] w-full overflow-hidden rounded-2xl border lg:min-h-0 lg:self-stretch">
+			{/* Bounded height + overflow-hidden so bare PdfViewer’s overflow-auto can scroll. */}
+			<div
+				className={cn(
+					"bg-muted/20 relative flex min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border",
+					fill ? "h-full" : "min-h-[320px]"
+				)}
+			>
 				<CeremonyPdfPane
 					documentUrl={documentUrl}
 					fields={api.fields}
 					peerFields={peerFields}
 					fieldsInteractive={fieldsInteractive}
-					className="h-full min-h-[320px] lg:min-h-0"
+					className="h-full min-h-0 flex-1"
 					onFieldClick={fieldId => {
 						if (api.waitingForSigners) return
 						const target = api.fields.find(field => field.id === fieldId)
@@ -355,7 +361,14 @@ export function CeremonyDesktopShell({
 					}}
 				/>
 			</div>
-			<aside className="border-border bg-card sticky top-4 flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden rounded-2xl border p-4 shadow-sm lg:max-h-[calc(100dvh-3rem)]">
+			<aside
+				className={cn(
+					"border-border bg-card flex min-h-0 flex-col overflow-hidden rounded-2xl border p-4 shadow-sm",
+					fill
+						? "h-full"
+						: "sticky top-4 max-h-[calc(100dvh-2rem)] lg:max-h-[calc(100dvh-3rem)]"
+				)}
+			>
 				<CeremonySigningRail
 					signerHeading={signerHeading}
 					documentUrl={documentUrl}
@@ -371,6 +384,13 @@ export function CeremonyDesktopShell({
 	)
 }
 
+/**
+ * Phone signing shell — qsign MobileSigningView parity:
+ * slim header + full-bleed PDF + peek/expand bottom dock.
+ *
+ * `fill` (meeting work-tab): fixed viewport shell + fixed dock (like qsign).
+ * Dialog embed: relative shell + absolute dock so chrome stays inside the dialog.
+ */
 export function CeremonyMobileShell({
 	signerHeading,
 	documentUrl,
@@ -378,6 +398,7 @@ export function CeremonyMobileShell({
 	peerFields,
 	signing,
 	completing,
+	fill = false,
 	onClose,
 	onSignField,
 	onComplete,
@@ -388,6 +409,7 @@ export function CeremonyMobileShell({
 	peerFields: SigningUiField[]
 	signing: boolean
 	completing: boolean
+	fill?: boolean
 	onClose?: () => void
 	onSignField: (fieldId: string) => void
 	onComplete: () => void
@@ -409,10 +431,45 @@ export function CeremonyMobileShell({
 		setDockExpanded(false)
 	}
 
+	// Fixed for full-page fill (viewport); absolute inside dialogs.
+	const layer = fill ? "fixed" : "absolute"
+
 	return (
-		<div className="bg-background relative flex min-h-0 flex-1 flex-col overflow-hidden lg:hidden">
+		<div
+			className={cn(
+				"bg-background flex flex-col overflow-hidden lg:hidden",
+				fill
+					? "fixed inset-0 z-[100] h-dvh"
+					: "relative min-h-0 flex-1"
+			)}
+		>
+			<header className="bg-card/95 supports-[backdrop-filter]:bg-card/80 shrink-0 border-b backdrop-blur-md">
+				<div className="flex items-center gap-2 px-3 py-2">
+					<div className="min-w-0 flex-1">
+						<p className="truncate text-sm leading-tight font-semibold">{signerHeading}</p>
+						<p className="text-muted-foreground mt-0.5 text-[11px] leading-none tabular-nums">
+							{signedCount}/{api.fields.length} signed
+						</p>
+					</div>
+					{onClose ? (
+						<Button
+							type="button"
+							variant="ghost"
+							size="sm"
+							className="text-muted-foreground h-8 shrink-0 px-2 text-xs"
+							disabled={completing}
+							onClick={onClose}
+						>
+							Return
+						</Button>
+					) : null}
+				</div>
+			</header>
+
 			<div
 				className={cn(
+					// Muted well owns the clip. Sheet is overlay — do NOT shrink this
+					// box when expanded (old 72dvh pb reflowed the PDF into a short strip).
 					"bg-muted/15 relative min-h-0 flex-1 overflow-hidden",
 					"pb-[calc(5.75rem+env(safe-area-inset-bottom))]"
 				)}
@@ -436,7 +493,10 @@ export function CeremonyMobileShell({
 				<button
 					type="button"
 					aria-label="Close signing sheet"
-					className="animate-in fade-in absolute inset-0 z-[109] bg-black/25 duration-200"
+					className={cn(
+						"animate-in fade-in inset-0 z-[109] bg-black/25 duration-200",
+						layer
+					)}
 					onClick={collapseDock}
 				/>
 			) : null}
@@ -445,11 +505,14 @@ export function CeremonyMobileShell({
 				role="dialog"
 				aria-modal={dockExpanded}
 				aria-label={dockExpanded ? "Signing tools" : "Signing dock"}
-				className={
-					dockExpanded
-						? "bg-background border-border absolute inset-x-0 bottom-0 z-[110] flex max-h-[min(72dvh,85vh)] flex-col overflow-hidden rounded-t-3xl border-t pb-[env(safe-area-inset-bottom,0px)] shadow-[0_-12px_40px_rgba(0,0,0,0.28)]"
-						: "bg-background border-border absolute inset-x-0 bottom-0 z-[110] flex flex-col overflow-hidden rounded-t-3xl border-t pb-[env(safe-area-inset-bottom,0px)] shadow-[0_-12px_40px_rgba(0,0,0,0.28)]"
-				}
+				className={cn(
+					"bg-background border-border inset-x-0 z-[110] flex flex-col overflow-hidden rounded-t-3xl border-t shadow-[0_-12px_40px_rgba(0,0,0,0.28)]",
+					layer,
+					fill
+						? "bottom-[env(safe-area-inset-bottom,0px)]"
+						: "bottom-0 pb-[env(safe-area-inset-bottom,0px)]",
+					dockExpanded && "max-h-[min(72dvh,85vh)]"
+				)}
 			>
 				<button
 					type="button"
@@ -528,6 +591,7 @@ export function CeremonyMobileShell({
 							aria-label="Signing progress"
 							className="mb-2.5 gap-0 [&_[data-slot=progress-track]]:h-1.5"
 						/>
+						{/* Primary Sign CTA owns the dock — taller than Fields, prepare-style pill. */}
 						<div className="flex items-center gap-2">
 							{allSigned ? (
 								<Button
@@ -574,17 +638,6 @@ export function CeremonyMobileShell({
 								Fields
 							</Button>
 						</div>
-						{onClose ? (
-							<Button
-								type="button"
-								variant="ghost"
-								className="text-muted-foreground mt-1 h-8 w-full text-xs"
-								disabled={completing}
-								onClick={onClose}
-							>
-								Return to session
-							</Button>
-						) : null}
 					</div>
 				)}
 			</div>

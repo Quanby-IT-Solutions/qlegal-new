@@ -164,7 +164,8 @@ export function QsignMeetingSignPage({ meetingId }: { meetingId: string }) {
 
 	return (
 		<div className="bg-background flex h-[100dvh] min-h-0 flex-col">
-			<header className="border-border flex shrink-0 items-start justify-between gap-3 border-b px-3 py-2.5 sm:px-4">
+			{/* Desktop chrome only — mobile shell owns slim header + bottom dock (qsign parity). */}
+			<header className="border-border hidden shrink-0 items-start justify-between gap-3 border-b px-3 py-2.5 sm:px-4 lg:flex">
 				<div className="min-w-0">
 					<div className="flex flex-wrap items-center gap-2">
 						<h1 className="text-base font-semibold sm:text-lg">{roleTitle(role)}</h1>
@@ -177,16 +178,11 @@ export function QsignMeetingSignPage({ meetingId }: { meetingId: string }) {
 						other tab.
 					</p>
 				</div>
-				<Button
-					type="button"
-					variant="outline"
-					className="hidden shrink-0 lg:inline-flex"
-					onClick={finish}
-				>
+				<Button type="button" variant="outline" className="shrink-0" onClick={finish}>
 					Return to session
 				</Button>
 			</header>
-			<div className="min-h-0 flex-1 px-3 pt-2 sm:px-4 lg:pb-4">
+			<div className="flex min-h-0 flex-1 flex-col max-lg:p-0 px-3 pt-2 sm:px-4 lg:pb-4">
 				<QsignSignerCeremony
 					scope={{
 						kind: "meeting",

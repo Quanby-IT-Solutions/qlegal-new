@@ -232,7 +232,7 @@ export function QsignSignerCeremony({
 	return (
 		<section
 			aria-label={`${signer.name} signing`}
-			className={cn(fill && "flex min-h-0 flex-1 flex-col", className)}
+			className={cn(fill && "flex h-full min-h-0 flex-1 flex-col", className)}
 		>
 			<SignerFlow
 				documentId={documentId}
@@ -400,7 +400,7 @@ function CeremonyBody({
 
 	return (
 		<>
-			<div className={cn("flex min-h-0 flex-col", fill && "min-h-0 flex-1")}>
+			<div className={cn("flex min-h-0 flex-col", fill && "h-full min-h-0 flex-1")}>
 				<CeremonyDesktopShell
 					signerHeading={signerHeading}
 					documentUrl={documentUrl}
@@ -420,6 +420,7 @@ function CeremonyBody({
 					peerFields={peerFields}
 					signing={signing}
 					completing={completing}
+					fill={fill}
 					onClose={onClose}
 					onSignField={openField}
 					onComplete={runComplete}
