@@ -1,71 +1,62 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { cleanup, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { DocumentActions } from "./document-actions"
 
-const { onPlotClick, onSignClick, signersState } = vi.hoisted(() => {
-	const listeners = new Set<() => void>()
-	return {
-		onPlotClick: vi.fn(),
-		onSignClick: vi.fn(),
-		signersState: {
-			signingProvider: "qsign" as "qsign" | "doconchain" | "docusign" | null,
-			plotCompletedAt: null as string | null,
-			subscribe(listener: () => void) {
-				listeners.add(listener)
-				return () => {
-					listeners.delete(listener)
-				}
+const { onPlotClick, onSignClick, signersState, openQsignWorkTab, workTabMessages } = vi.hoisted(
+	() => {
+		const listeners = new Set<() => void>()
+		const workTabMessages = new Set<(message: unknown) => void>()
+		return {
+			onPlotClick: vi.fn(),
+			onSignClick: vi.fn(),
+			openQsignWorkTab: vi.fn(() => ({ focus: vi.fn() })),
+			workTabMessages,
+			signersState: {
+				signingProvider: "qsign" as "qsign" | "doconchain" | "docusign" | null,
+				plotCompletedAt: null as string | null,
+				subscribe(listener: () => void) {
+					listeners.add(listener)
+					return () => {
+						listeners.delete(listener)
+					}
+				},
+				completePlot() {
+					signersState.plotCompletedAt = "2026-11-11T12:00:00.000Z"
+					for (const listener of listeners) listener()
+				},
 			},
-			completePlot() {
-				signersState.plotCompletedAt = "2026-11-11T12:00:00.000Z"
-				for (const listener of listeners) listener()
-			},
-		},
+		}
 	}
-})
+)
 
 vi.mock("next/navigation", () => ({
 	useRouter: () => ({ push: vi.fn() }),
 }))
 
-vi.mock("@/features/qsign-signing/components/qsign-signer-ceremony", () => ({
-	QsignCeremonyDialog: ({
-		open,
-		signer,
-	}: {
-		open: boolean
-		signer: { name: string }
-	}) =>
-		open ? (
-			<div role="dialog" aria-label={`Sign as ${signer.name}`}>
-				<section aria-label={`${signer.name} signing`}>Notario.PH by Qlegal</section>
-			</div>
-		) : null,
-	QsignSignerCeremony: ({ signer }: { signer: { name: string } }) => (
-		<section aria-label={`${signer.name} signing`}>Notario.PH by Qlegal</section>
-	),
-}))
-
-vi.mock("@/features/qsign-signing/components/qsign-field-placement", () => ({
-	QsignPlacementDialog: ({ open, onSaved }: { open: boolean; onSaved?: () => void }) =>
-		open ? (
-			<div role="dialog">
-				qsign placement dialog
-				<button
-					type="button"
-					onClick={() => {
-						signersState.completePlot()
-						onSaved?.()
-					}}
-				>
-					Save fields
-				</button>
-			</div>
-		) : null,
-}))
+vi.mock("@/features/qsign-signing/lib/qsign-work-tab", async importOriginal => {
+	const actual = await importOriginal<typeof import("@/features/qsign-signing/lib/qsign-work-tab")>()
+	return {
+		...actual,
+		openQsignWorkTab: (...args: unknown[]) => openQsignWorkTab(...args),
+		subscribeQsignWorkDone: (
+			_meetingId: string,
+			onMessage: (message: {
+				meetingId: string
+				documentId: string
+				kind: "plot" | "sign"
+				at: string
+			}) => void
+		) => {
+			workTabMessages.add(onMessage as (message: unknown) => void)
+			return () => {
+				workTabMessages.delete(onMessage as (message: unknown) => void)
+			}
+		},
+	}
+})
 
 vi.mock("../../../api/meeting.hooks", async () => {
 	const React = await import("react")
@@ -148,18 +139,28 @@ describe("DocumentActions qsign plotting", () => {
 	beforeEach(() => {
 		onPlotClick.mockReset()
 		onSignClick.mockReset()
+		openQsignWorkTab.mockClear()
+		openQsignWorkTab.mockImplementation(() => ({ focus: vi.fn() }))
 		signersState.signingProvider = "qsign"
 		signersState.plotCompletedAt = null
 	})
 
-	it("opens the embedded editor for a qsign meeting document", async () => {
+	afterEach(() => {
+		cleanup()
+	})
+
+	it("opens a new tab for a qsign meeting document plot", async () => {
 		const user = userEvent.setup()
 		renderActions()
 
 		await user.click(screen.getByRole("button", { name: /plot signature fields/i }))
 
-		expect(screen.getByRole("dialog", { name: "" })).toHaveTextContent("qsign placement dialog")
+		expect(openQsignWorkTab).toHaveBeenCalledWith(
+			expect.stringContaining("/appointments/apt-1/qsign-plot?"),
+			"qsign-plot-apt-1-file-1"
+		)
 		expect(onPlotClick).not.toHaveBeenCalled()
+		expect(screen.queryByRole("dialog")).toBeNull()
 	})
 
 	it("keeps the pop-up plotter for a legacy meeting document", async () => {
@@ -170,10 +171,10 @@ describe("DocumentActions qsign plotting", () => {
 		await user.click(screen.getByRole("button", { name: /plot signature fields/i }))
 
 		expect(onPlotClick).toHaveBeenCalledWith("file-1")
-		expect(screen.queryByRole("dialog")).toBeNull()
+		expect(openQsignWorkTab).not.toHaveBeenCalled()
 	})
 
-	it("shows Sign Document after a meeting save refreshes plot completion", async () => {
+	it("shows Sign Document after a plot tab reports completion", async () => {
 		const user = userEvent.setup()
 		renderActions({ isEnp: true, currentUserId: "user-1" })
 
@@ -181,37 +182,45 @@ describe("DocumentActions qsign plotting", () => {
 		expect(screen.queryByRole("button", { name: "Sign Document" })).toBeNull()
 
 		await user.click(screen.getByRole("button", { name: /plot signature fields/i }))
-		await user.click(screen.getByRole("button", { name: "Save fields" }))
+		signersState.completePlot()
+		for (const listener of workTabMessages) {
+			listener({
+				meetingId: "apt-1",
+				documentId: "file-1",
+				kind: "plot",
+				at: "2026-11-11T12:00:00.000Z",
+			})
+		}
 
 		expect(await screen.findByRole("button", { name: "Sign Document" })).toBeInTheDocument()
 		expect(screen.queryByText("Plot signature fields before signers can sign.")).toBeNull()
-		expect(screen.queryByText("Waiting for signature fields to be plotted.")).toBeNull()
 
 		cleanup()
 		renderActions({ isEnp: false, currentUserId: "user-1" })
 
 		expect(screen.getByRole("button", { name: "Sign Document" })).toBeInTheDocument()
 		expect(screen.queryByText("Plot signature fields before signers can sign.")).toBeNull()
-		expect(screen.queryByText("Waiting for signature fields to be plotted.")).toBeNull()
 	})
 
-	it("opens the meeting ceremony dialog for qsign and leaves legacy signing on the pop-up", async () => {
+	it("opens a new tab for qsign signing and leaves legacy signing on the pop-up", async () => {
 		const user = userEvent.setup()
 		signersState.plotCompletedAt = "2026-11-11T12:00:00.000Z"
 		renderActions({ isEnp: true, currentUserId: "user-1" })
 
 		await user.click(screen.getByRole("button", { name: "Sign Document" }))
 
-		expect(screen.getByRole("dialog", { name: "Sign as Signer" })).toHaveTextContent(
-			"Notario.PH by Qlegal"
+		expect(openQsignWorkTab).toHaveBeenCalledWith(
+			expect.stringContaining("/appointments/apt-1/qsign-sign?"),
+			"qsign-sign-apt-1-file-1"
 		)
 		expect(onSignClick).not.toHaveBeenCalled()
 
 		cleanup()
 		signersState.signingProvider = "docusign"
+		openQsignWorkTab.mockClear()
 		renderActions({ isEnp: false, currentUserId: "user-1" })
 		await user.click(screen.getByRole("button", { name: "Sign Document" }))
 		expect(onSignClick).toHaveBeenCalledWith("enp@example.com", "file-1", "principal")
-		expect(screen.queryByRole("dialog", { name: "Sign as Signer" })).toBeNull()
+		expect(openQsignWorkTab).not.toHaveBeenCalled()
 	})
 })

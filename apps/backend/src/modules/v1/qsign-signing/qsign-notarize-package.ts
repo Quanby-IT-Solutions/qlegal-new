@@ -172,6 +172,7 @@ export async function loadCeremonySignatures(
 			id: signingDocumentFields.id,
 			role: signingDocumentFields.role,
 			type: signingDocumentFields.type,
+			purpose: signingDocumentFields.purpose,
 			page: signingDocumentFields.page,
 			x: signingDocumentFields.x,
 			y: signingDocumentFields.y,
@@ -186,8 +187,9 @@ export async function loadCeremonySignatures(
 
 	const signatures: SignatureToMerge[] = []
 	for (const field of rows) {
-		// The notary's ink is placed by the certificate resolver, not the merge.
-		if (field.role === "notary") continue
+		// Locked certificate slot ink is painted by the certificate resolver.
+		// Hand-placed notary marks on content pages still merge like other ink.
+		if (field.purpose === NOTARY_CERTIFICATE_PURPOSE) continue
 		if (field.type !== "signature" && field.type !== "initials") continue
 		if (!field.signatureValue || !field.signatureType) continue
 		signatures.push({

@@ -1,0 +1,106 @@
+/**
+ * Meeting plot/sign opens in a separate browser tab so LiveKit stays up.
+ * Done closes this tab and focuses the opener; BroadcastChannel refreshes
+ * the meeting roster when the opener is still around.
+ */
+
+export const QSIGN_WORK_TAB_CHANNEL = "qlegal:qsign-work-tab"
+
+export type QsignWorkTabKind = "plot" | "sign"
+
+export type QsignWorkTabMessage = {
+	meetingId: string
+	documentId: string
+	kind: QsignWorkTabKind
+	at: string
+}
+
+export const QSIGN_WORK_POPUP_BLOCKED =
+	"Could not open a new tab. Allow pop-ups for this site, then try again."
+
+export function qsignPlotHref(input: {
+	meetingId: string
+	documentId: string
+	documentName?: string
+}): string {
+	const params = new URLSearchParams({
+		documentFileId: input.documentId,
+	})
+	const name = input.documentName?.trim()
+	if (name) params.set("documentName", name)
+	return `/appointments/${input.meetingId}/qsign-plot?${params.toString()}`
+}
+
+export function qsignSignHref(input: {
+	meetingId: string
+	documentId: string
+	role: "enp" | "principal" | "witness"
+}): string {
+	const params = new URLSearchParams({
+		documentFileId: input.documentId,
+		role: input.role,
+	})
+	return `/appointments/${input.meetingId}/qsign-sign?${params.toString()}`
+}
+
+/** Must keep `opener` — do not pass noopener/noreferrer. */
+export function openQsignWorkTab(href: string, name: string): Window | null {
+	if (typeof window === "undefined") return null
+	return window.open(href, name)
+}
+
+export function notifyQsignWorkDone(message: Omit<QsignWorkTabMessage, "at">): void {
+	if (typeof window === "undefined" || typeof BroadcastChannel === "undefined") return
+	const channel = new BroadcastChannel(QSIGN_WORK_TAB_CHANNEL)
+	const payload: QsignWorkTabMessage = {
+		...message,
+		at: new Date().toISOString(),
+	}
+	channel.postMessage(payload)
+	channel.close()
+}
+
+/**
+ * Prefer close+focus opener (meeting stays). Fallback navigate to meeting
+ * when the browser refuses window.close() (tab not script-opened).
+ */
+export function returnToMeetingSession(input: {
+	meetingId: string
+	documentId: string
+	kind: QsignWorkTabKind
+}): void {
+	notifyQsignWorkDone(input)
+	try {
+		if (window.opener && !window.opener.closed) {
+			window.opener.focus()
+		}
+	} catch {
+		// Cross-origin or gone opener — ignore.
+	}
+	window.close()
+	window.setTimeout(() => {
+		if (!window.closed) {
+			window.location.assign(`/appointments/${input.meetingId}/meeting`)
+		}
+	}, 250)
+}
+
+export function subscribeQsignWorkDone(
+	meetingId: string,
+	onMessage: (message: QsignWorkTabMessage) => void
+): () => void {
+	if (typeof window === "undefined" || typeof BroadcastChannel === "undefined") {
+		return () => undefined
+	}
+	const channel = new BroadcastChannel(QSIGN_WORK_TAB_CHANNEL)
+	const handler = (event: MessageEvent<QsignWorkTabMessage>) => {
+		const data = event.data
+		if (!data || data.meetingId !== meetingId) return
+		onMessage(data)
+	}
+	channel.addEventListener("message", handler)
+	return () => {
+		channel.removeEventListener("message", handler)
+		channel.close()
+	}
+}
