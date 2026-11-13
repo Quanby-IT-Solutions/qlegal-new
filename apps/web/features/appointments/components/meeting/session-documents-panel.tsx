@@ -1469,9 +1469,7 @@ export function SessionDocumentsPanel({
 		() =>
 			isConsultationViewOnly
 				? []
-				: items.filter(
-						att => attachmentNeedsSigningProjectInitiation(att) && att.signingMode !== "pre_signed"
-					),
+				: items.filter(att => attachmentNeedsSigningProjectInitiation(att)),
 		[items, isConsultationViewOnly]
 	)
 	const showInitiateAllButton = !isConsultationViewOnly && isEnp && pendingInitiationDocs.length > 0
@@ -1780,8 +1778,8 @@ export function SessionDocumentsPanel({
 					{showInitiateAllButton ? (
 						<div className="rounded-md border border-dashed px-3 py-2.5">
 							<p className="text-muted-foreground mb-2 text-xs leading-relaxed">
-								Create all signing projects before plotting or signing to avoid DocOnChain display
-								issues.
+								Create all signing projects (live and pre-signed) before plotting or signing to avoid
+								DocOnChain display issues.
 							</p>
 							<Button
 								type="button"
