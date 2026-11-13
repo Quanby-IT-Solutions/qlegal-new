@@ -311,19 +311,19 @@ export function MessagesChatArea() {
 		(pathname.startsWith("/sales/messages") || pathname.startsWith("/admin/messages"))
 
 	return (
-		<div className="bg-background flex min-h-0 flex-1 flex-col overflow-hidden">
-			<div className="bg-background/95 supports-[backdrop-filter]:bg-background/80 flex shrink-0 items-center gap-3 border-b px-4 py-3 backdrop-blur">
+		<div className="bg-background flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+			<div className="bg-background/95 supports-[backdrop-filter]:bg-background/80 flex min-w-0 shrink-0 items-center gap-3 border-b px-4 py-3 backdrop-blur">
 				<Button
 					type="button"
 					variant="ghost"
 					size="icon"
-					className="size-8 md:hidden"
+					className="size-8 shrink-0 md:hidden"
 					onClick={clearSelectedConversation}
 					aria-label="Back to conversations"
 				>
 					<HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" />
 				</Button>
-				<Avatar size="sm">
+				<Avatar size="sm" className="shrink-0">
 					<AvatarImage src={peerImage ?? undefined} />
 					<AvatarFallback
 						className={cn(isQuanbyLegalChat && "bg-[#0346b4] font-semibold text-white")}
@@ -332,17 +332,17 @@ export function MessagesChatArea() {
 					</AvatarFallback>
 				</Avatar>
 				<div className="min-w-0 flex-1">
-					<div className="flex items-center gap-1">
-						<p className="truncate text-sm font-medium">{peerName}</p>
+					<div className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5">
+						<p className="min-w-0 truncate text-sm font-medium">{peerName}</p>
 						{isQuanbyLegalChat ? (
-							<Badge variant="secondary" className="px-1.5 py-0 text-[0.625rem]">
+							<Badge variant="secondary" className="max-w-full shrink-0 px-1.5 py-0 text-[0.625rem]">
 								System
 							</Badge>
 						) : (
 							<SupportPeerTag tag={peerSupportTag} />
 						)}
 						{!isQuanbyLegalChat && !peerSupportTag && peerVerified ? (
-							<Badge variant="secondary" className="px-1.5 py-0 text-[0.625rem]">
+							<Badge variant="secondary" className="shrink-0 px-1.5 py-0 text-[0.625rem]">
 								Verified
 							</Badge>
 						) : null}
@@ -491,7 +491,7 @@ export function MessagesChatArea() {
 				</div>
 			) : (
 				<form
-					className="bg-background shrink-0 p-3"
+					className="bg-background min-w-0 shrink-0 p-3"
 					onSubmit={event => {
 						event.preventDefault()
 						handleSubmit()
@@ -537,7 +537,7 @@ export function MessagesChatArea() {
 					) : null}
 					<div
 						className={cn(
-							"border-input bg-muted/30 focus-within:border-ring focus-within:ring-ring/30 focus-within:ring-3 flex items-end gap-2 rounded-2xl border p-2 transition-colors",
+							"border-input bg-muted/30 focus-within:border-ring focus-within:ring-ring/30 focus-within:ring-3 flex min-w-0 items-end gap-2 rounded-2xl border p-2 transition-colors",
 							draftHasBlock && "border-destructive ring-destructive/20 ring-3"
 						)}
 					>
@@ -571,7 +571,7 @@ export function MessagesChatArea() {
 									handleSubmit()
 								}
 							}}
-							className="max-h-32 min-h-9 flex-1 resize-none border-0 bg-transparent px-2 py-2 text-sm shadow-none focus-visible:ring-0"
+							className="max-h-32 min-h-9 min-w-0 w-0 flex-1 resize-none border-0 bg-transparent px-2 py-2 text-sm shadow-none focus-visible:ring-0"
 							aria-invalid={draftHasBlock}
 						/>
 						<Button
