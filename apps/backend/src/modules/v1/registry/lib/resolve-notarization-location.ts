@@ -9,28 +9,13 @@ import {
 	loadUploadLocationRows,
 	resolvePartyLocation,
 	uploadLocationLookbackStart,
-	type PartyLocationSource,
 } from "@/modules/v1/sessions/lib/resolve-party-location"
 
-/**
- * The column 10 label when the only location known is the ENP's profile address (no captured
- * session or upload location for either party). Placeholder wording kept as it was: the owner is
- * deciding the final text, and this is the only place it lives.
- */
-export function formatEnpProfileOnlyLocation(enpProfileAddress: string): string {
-	return `Within the Philippines (${enpProfileAddress})`
-}
-
-/** Column 10 text for the resolved client and ENP addresses (null when neither is known). */
-export function formatPhilippinesLocation(
+function formatPhilippinesLocation(
 	clientAddress: string | null,
-	enpAddress: string | null,
-	enpSource?: PartyLocationSource | null
+	enpAddress: string | null
 ): string | null {
 	if (!clientAddress && !enpAddress) return null
-	if (!clientAddress && enpAddress && enpSource === "profile") {
-		return formatEnpProfileOnlyLocation(enpAddress)
-	}
 	if (clientAddress && enpAddress) {
 		if (clientAddress === enpAddress) return `Within the Philippines (${clientAddress})`
 		return `Within the Philippines — Principal: ${clientAddress}; ENP: ${enpAddress}`
@@ -74,19 +59,16 @@ export async function resolveNotarizationLocationsForAppointments(
 	for (const appt of apptRows) {
 		const resolveFor = (userId: string | null, withProfile: boolean) =>
 			userId
-				? resolvePartyLocation({
+				? (resolvePartyLocation({
 						sessionAddress: sessionAddresses.get(`${appt.id}:${userId}`),
 						uploadRows: uploadRows.get(userId) ?? [],
 						reference: appt.scheduledAt,
 						profileAddress: withProfile ? (profileAddresses.get(userId) ?? null) : null,
-					})
+					})?.address ?? null)
 				: null
-		const client = resolveFor(appt.clientUserId, false)
-		const enp = resolveFor(appt.enpUserId, true)
 		const formatted = formatPhilippinesLocation(
-			client?.address ?? null,
-			enp?.address ?? null,
-			enp?.source
+			resolveFor(appt.clientUserId, false),
+			resolveFor(appt.enpUserId, true)
 		)
 		if (formatted) result.set(appt.id, formatted)
 	}

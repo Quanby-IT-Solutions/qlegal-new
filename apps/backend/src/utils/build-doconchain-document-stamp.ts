@@ -728,17 +728,10 @@ function buildEdstNotaryFields(edst: DoconchainEdstStampFields | null | undefine
 	}
 }
 
-/**
- * What the certificate's "ENP location" line says when no location could be resolved (no session
- * location, no recent upload location, and no ENP profile address). Placeholder wording: the owner
- * will supply the final text, and this is the only place it lives.
- */
-export const DOCONCHAIN_IP_LOCATION_FALLBACK = "Location not recorded"
-
 function buildElectronicNotaryBlock(fields: DoconchainElectronicNotaryFields) {
 	return {
 		signed_at: formatDcDigitallySignedAt(fields.signedAt),
-		ip_location: truncateSealField(str(fields.ipLocation) || DOCONCHAIN_IP_LOCATION_FALLBACK, 56),
+		ip_location: truncateSealField(str(fields.ipLocation), 56),
 		date_signed: formatDcJuratDateSigned(fields.signedAt),
 	}
 }
