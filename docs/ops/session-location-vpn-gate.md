@@ -144,6 +144,44 @@ Rules: `docker/prometheus/qlegal-location-alerts.yml`.
   the usage export, which is the only outside signal that the credential is real.
 - `SESSION_DEV_RELAX_LOCATION=true` — development only, double-gated on `NODE_ENV`.
 
+## Upload location gate (notarization uploads)
+
+Clients are verified to be in the Philippines before a **notarization** upload. Two halves:
+
+- **Web gate (live, no flag).** A modal runs the same pipeline as the lobby (quick VPN check when
+  `NEXT_PUBLIC_SESSION_VPN_DETECTION_ENABLED` is on, browser GPS with a 25 s timeout, server verify, WebRTC
+  cross-check) before the client upload dialog opens and before "Submit intake" on the enterprise intake
+  page. A success is cached in browser memory for 10 minutes (per user, successes only). Consultations,
+  guest uploads, the ENP/secretary "Upload for client" dialogs, the in-session upload modal and the DMS
+  handoff page are not gated.
+- **Server enforcement (flag, default OFF).** `SESSION_UPLOAD_LOCATION_ENFORCEMENT_ENABLED=true` makes
+  `DocumentReviewRequestsService.create` (and `EnterpriseIntakeService.submit` as a pre-flight) require an
+  allowed `upload_location_verify` audit record for the signed-in user within
+  `SESSION_UPLOAD_LOCATION_TOKEN_TTL_MIN` (default 30). Rejection is `FORBIDDEN` with code
+  `UPLOAD_LOCATION_VERIFICATION_REQUIRED`. Only notarization is checked.
+  - Exempt, set only by server code: DMS partner-delegated calls (`req.partnerDelegation`, set by the
+    delegation middleware after the API key and linked-user token validate) and the DMS handoff submit
+    (`PartnerDocumentsService.submitHandoff`). No header or body field can set the bypass.
+  - `POST /api/v1/upload-location/verify` is deliberately outside the partner-delegation allowlist.
+  - A successful verify always writes the record, whether or not the flag is on, so the flag can be turned
+    on without a gap.
+
+**Rollout order.** (1) Ship with the flag off. (2) Staging: turn the flag on and confirm which callers fail.
+Expected: guest landing resume, the mobile app, and possibly the unreferenced "Send document for review"
+form. Not expected: the dialog or intake page with a record, the DMS handoff, ENP/secretary uploads,
+delegated DMS calls. (3) **Production: keep the flag off** until the guest resume path and the mobile app
+run the gate or are otherwise handled.
+
+**Metrics.** `qlegal_upload_location_events_total{event,reason}`: `verify_allowed`, `verify_blocked` (reason
+is the verdict reason) and `enforcement_rejected` (reason is the caller: `create` or `enterprise_intake`).
+Rule `QlegalUploadLocationEnforcementRejections` is in `docker/prometheus/qlegal-location-alerts.yml`.
+The lobby counters are untouched.
+
+**Where the inside/outside decision lives.** Server: `decidePhilippinesLocation` in
+`apps/backend/src/modules/v1/sessions/lib/philippines-location-decision.ts`, used by both the lobby and the
+upload verify through `runVerification`. Web: `classifyVerifyLocationResult` in
+`apps/web/features/sessions/lib/location-verdict.ts`, used by both the lobby blocker and the upload gate.
+
 ## Known gaps
 
 - `lib/get-client-ip.ts` reads `cf-connecting-ip` first and `x-forwarded-for`
