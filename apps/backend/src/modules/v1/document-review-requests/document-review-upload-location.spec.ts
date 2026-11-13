@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 
@@ -215,7 +216,6 @@ describe("upload location bypass wiring (source contract)", () => {
 	})
 
 	it("is set in no other non-spec source file", () => {
-		const { execFileSync } = require("node:child_process")
 		const out = execFileSync(
 			"grep",
 			[
