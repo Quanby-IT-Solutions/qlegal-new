@@ -2427,6 +2427,12 @@ export const auditEvents = createTable(
 		index("audit_events_actor_user_id_idx").on(t.actorUserId),
 		index("audit_events_sub_org_id_idx").on(t.subOrgId),
 		index("audit_events_event_type_idx").on(t.eventType),
+		// "Latest event of a type for a user inside a TTL" (lobby and upload location lookups).
+		index("audit_events_actor_user_id_event_type_occurred_at_idx").on(
+			t.actorUserId,
+			t.eventType,
+			t.occurredAt
+		),
 		index("audit_events_target_table_target_id_occurred_at_idx").on(
 			t.targetTable,
 			t.targetId,
