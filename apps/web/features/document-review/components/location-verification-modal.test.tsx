@@ -78,6 +78,35 @@ describe("LocationVerificationModal", () => {
 		expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument()
 	})
 
+	it("plays a single green ring on success that stays within the 900 ms hold", () => {
+		renderModal({ kind: "success" })
+		const ring = screen.getByTestId("location-success-ring")
+		expect(ring).toHaveAttribute("aria-hidden", "true")
+		const classes = ring.className
+		// One iteration, 200 ms in, 600 ms long: it ends at 800 ms, inside the 900 ms hold.
+		expect(classes).toContain("animate-ping")
+		expect(classes).toContain("[animation-iteration-count:1]")
+		expect(classes).toContain("[animation-delay:200ms]")
+		expect(classes).toContain("[animation-duration:600ms]")
+		expect(classes).toContain("[animation-fill-mode:forwards]")
+		expect(classes).toContain("border-green-600/50")
+	})
+
+	it("keeps the success ring static, never hidden or moving, under reduced motion", () => {
+		renderModal({ kind: "success" })
+		const classes = screen.getByTestId("location-success-ring").className
+		expect(classes).toContain("motion-reduce:animate-none")
+		expect(classes).not.toContain("motion-reduce:hidden")
+	})
+
+	it.each(VIEWS.filter(([, view]) => view.kind !== "success"))(
+		"%s: no success ring",
+		(_name, view) => {
+			renderModal(view)
+			expect(screen.queryByTestId("location-success-ring")).not.toBeInTheDocument()
+		}
+	)
+
 	it("explains an outside-Philippines result with Retry as the only action", () => {
 		const props = renderModal({ kind: "outside_ph" })
 		expect(

@@ -263,6 +263,15 @@ export function LocationVerificationModal({
 									/>
 								</>
 							) : null}
+							{view.kind === "success" ? (
+								// One-shot: expands and fades once between 200 and 800 ms of the 900 ms hold, then
+								// stays faded (fill-mode forwards). Reduced motion shows the same ring, static.
+								<span
+									aria-hidden
+									data-testid="location-success-ring"
+									className="absolute inset-4 animate-ping rounded-full border-2 border-green-600/50 [animation-delay:200ms] [animation-duration:600ms] [animation-fill-mode:forwards] [animation-iteration-count:1] motion-reduce:animate-none"
+								/>
+							) : null}
 							<div
 								className={cn(
 									"relative flex size-16 items-center justify-center rounded-full",
