@@ -195,10 +195,10 @@ export function EnpAvailabilityCalendarCard({
 
 	const defaultDescription =
 		showNotarization && showConsultation
-			? "One calendar for both services. Hours match what clients can book. Click a day to override Notarization and Consultation separately."
+			? "One calendar for both services. Blank days still use weekly/default hours for clients — click a day to set an override."
 			: showConsultation
-				? "Hours match what clients can book. Click a day to override consultation open hours."
-				: "Hours match what clients can book. Click a day to override notarization open hours."
+				? "Blank days still use weekly/default hours for clients — click a day to set an override."
+				: "Blank days still use weekly/default hours for clients — click a day to set an override."
 
 	return (
 		<Card id={tourAnchors.profileScheduleAvailability} className={cn("scroll-mt-24", className)}>
@@ -258,9 +258,7 @@ export function EnpAvailabilityCalendarCard({
 				<p className="text-muted-foreground text-center text-[0.7rem]">
 					{dirty
 						? "Unsaved changes — press Save schedule."
-						: showNotarization && showConsultation
-							? "Open = your override · Off = closed for clients · Default = weekly/default hours (still bookable)"
-							: "Open = your override · Off = closed for clients · Default = weekly/default hours (still bookable)"}
+						: "Open = your override · Off = closed for clients · Blank = weekly/default hours (still bookable)"}
 				</p>
 			</CardContent>
 		</Card>
