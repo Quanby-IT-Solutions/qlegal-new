@@ -152,8 +152,8 @@ Clients are verified to be in the Philippines before a **notarization** upload. 
   `NEXT_PUBLIC_SESSION_VPN_DETECTION_ENABLED` is on, browser GPS with a 25 s timeout, server verify, WebRTC
   cross-check) before the client upload dialog opens and before "Submit intake" on the enterprise intake
   page. A success is cached in browser memory for 10 minutes (per user, successes only). Consultations,
-  guest uploads, the ENP/secretary "Upload for client" dialogs, the in-session upload modal and the DMS
-  handoff page are not gated.
+  guest uploads, the ENP/secretary "Upload for client" dialogs, the in-session upload modal, the DMS
+  handoff page and the RMS handoff upload are not gated.
 - **Server enforcement (flag, default OFF).** `SESSION_UPLOAD_LOCATION_ENFORCEMENT_ENABLED=true` makes
   `DocumentReviewRequestsService.create` (and `EnterpriseIntakeService.submit` as a pre-flight) require an
   allowed `upload_location_verify` audit record for the signed-in user within
@@ -161,7 +161,13 @@ Clients are verified to be in the Philippines before a **notarization** upload. 
   `UPLOAD_LOCATION_VERIFICATION_REQUIRED`. Only notarization is checked.
   - Exempt, set only by server code: DMS partner-delegated calls (`req.partnerDelegation`, set by the
     delegation middleware after the API key and linked-user token validate) and the DMS handoff submit
-    (`PartnerDocumentsService.submitHandoff`). No header or body field can set the bypass.
+    (`PartnerDocumentsService.submitHandoff`), and the RMS handoff upload. The RMS bypass is set by the
+    `create` handler only when the input carries an `rmsHandoffToken` that the server validates itself
+    (`resolveRmsHandoffUploadBypass`, sharing `prepareRmsUpload`'s checks): a real, unexpired token claimed
+    by the authenticated user, with an active RMS upload permission, whose imported file is one of the
+    input's documents, and that has not been used yet. It is single use: once `create` links the file to a
+    review request the token no longer bypasses. Any validation failure is not an error: the upload is
+    gated as normal. No header or body field can set the bypass.
   - `POST /api/v1/upload-location/verify` is deliberately outside the partner-delegation allowlist.
   - A successful verify always writes the record, whether or not the flag is on, so the flag can be turned
     on without a gap.
@@ -195,7 +201,7 @@ compliance or support answers until then.
 
 **Rollout order.** (1) Ship with the flag off. (2) Staging: turn the flag on and confirm which callers fail.
 Expected: guest landing resume, the mobile app, and possibly the unreferenced "Send document for review"
-form. Not expected: the dialog or intake page with a record, the DMS handoff, ENP/secretary uploads,
+form. Not expected: the dialog or intake page with a record, the DMS and RMS handoffs, ENP/secretary uploads,
 delegated DMS calls. (3) **Production: keep the flag off** until the guest resume path and the mobile app
 run the gate or are otherwise handled.
 

@@ -966,6 +966,8 @@ export function PrincipalUploadDocumentForm({
 				documentTypeIds: [],
 				enpId: targetEnpId ?? undefined,
 				enpClientInviteToken: lockedEnp?.inviteToken,
+				// RMS handoff: the server checks this token itself and then skips the location gate.
+				...(rmsHandoffToken ? { rmsHandoffToken } : {}),
 				...(lockedEnp?.source === "directory" || (!lockedEnp && Boolean(notary?.id))
 					? { enpSelectedByClient: true }
 					: {}),

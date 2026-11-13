@@ -59,6 +59,12 @@ import {
 import { FilesService } from "@/modules/v1/files/files.service"
 import { nextBackoffMs } from "@/modules/v1/partner-webhooks/partner-webhooks.service"
 
+import {
+	assertRmsHandoffUsable,
+	findAttachedReviewRequestId,
+	findUserVisibleHandoff,
+	notFoundHandoff,
+} from "./lib/rms-handoff"
 import { RmsDocumentStatusService, rmsWebUrl } from "./rms-document-status.service"
 
 const HANDOFF_TOKEN_PREFIX = "qlh_"
@@ -350,36 +356,9 @@ export class PartnerDocumentsService {
 		if (initial.claimedByUserId !== ctx.userId) throw new NotFoundException("Document not found")
 		const result = await this.locks.withLock("partner-handoff:" + initial.id, 120_000, async () => {
 			const row = await this.requireUserVisibleHandoff(ctx.userId, token)
-			if (row.expiresAt.getTime() <= Date.now())
-				throw new GoneException("Transfer expired. Send the record again from RMS.")
-			const [active] = await db
-				.select({ id: integrationUserLinks.id })
-				.from(integrationUserLinks)
-				.innerJoin(integrationApiKeys, eq(integrationApiKeys.id, integrationUserLinks.apiKeyId))
-				.where(
-					and(
-						eq(integrationUserLinks.apiKeyId, row.apiKeyId),
-						eq(integrationUserLinks.userId, ctx.userId),
-						eq(integrationUserLinks.documentUploadAllowed, true),
-						isNull(integrationUserLinks.revokedAt),
-						isNull(integrationApiKeys.revokedAt),
-						or(isNull(integrationApiKeys.expiresAt), gt(integrationApiKeys.expiresAt, new Date()))
-					)
-				)
-				.limit(1)
-			if (!active)
-				throw new ForbiddenException(
-					"RMS upload permission is not active. Manage the existing connection in Qlegal."
-				)
-			const [attached] = row.fileObjectId
-				? await db
-						.select({ reviewRequestId: documentReviewRequestFiles.reviewRequestId })
-						.from(documentReviewRequestFiles)
-						.where(eq(documentReviewRequestFiles.fileObjectId, row.fileObjectId))
-						.limit(1)
-				: []
-			if (attached || row.reviewRequestId)
-				return { document: null, reviewRequestId: attached?.reviewRequestId ?? row.reviewRequestId }
+			await assertRmsHandoffUsable(ctx.userId, row)
+			const attachedReviewRequestId = await findAttachedReviewRequestId(row)
+			if (attachedReviewRequestId) return { document: null, reviewRequestId: attachedReviewRequestId }
 			let fileObjectId = row.fileObjectId
 			// Reuse the imported file only in the same notary's storage.
 			if (fileObjectId && notaryId) {
@@ -792,18 +771,8 @@ export class PartnerDocumentsService {
 	}
 
 	private async requireUserVisibleHandoff(userId: string, token: string): Promise<HandoffRow> {
-		const [row] = await db
-			.select()
-			.from(partnerDocumentHandoffs)
-			.where(eq(partnerDocumentHandoffs.tokenHash, hashPartnerSecret(token)))
-			.limit(1)
-		if (
-			!row ||
-			(row.stagedS3Key.includes("/rms/") && !row.claimedByUserId) ||
-			(row.claimedByUserId && row.claimedByUserId !== userId)
-		) {
-			throw new NotFoundException("Document not found")
-		}
+		const row = await findUserVisibleHandoff(userId, token)
+		if (!row) throw notFoundHandoff()
 		return row
 	}
 

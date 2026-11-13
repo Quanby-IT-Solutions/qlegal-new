@@ -192,10 +192,20 @@ describe("upload location bypass wiring (source contract)", () => {
 	const modules = join(__dirname, "..")
 	const read = (path: string) => readFileSync(join(modules, path), "utf8")
 
-	it("the oRPC handler derives the bypass only from req.partnerDelegation (AC-58, AC-59)", () => {
+	it("the oRPC handler derives the bypass only from req.partnerDelegation or the server-validated RMS token (AC-58, AC-59)", () => {
 		const source = read("document-review-requests/document-review-requests.controller.ts")
-		const matches = source.match(/skipUploadLocationCheck:[^\n}]*/g) ?? []
-		expect(matches).toEqual(["skipUploadLocationCheck: Boolean(req.partnerDelegation),"])
+		const matches = source.match(/skipUploadLocationCheck\b[^\n]*/g) ?? []
+		expect(matches).toEqual([
+			"skipUploadLocationCheck =",
+			"skipUploadLocationCheck })",
+		])
+		const assignment = source.slice(
+			source.indexOf("const skipUploadLocationCheck ="),
+			source.indexOf("return this.service.create(qlegal, input, { skipUploadLocationCheck })")
+		)
+		expect(assignment.replace(/\s+/g, " ")).toBe(
+			"const skipUploadLocationCheck = Boolean(req.partnerDelegation) || (await resolveRmsHandoffUploadBypass({ userId: qlegal.userId, token: input.rmsHandoffToken, fileObjectIds: input.documents.map(doc => doc.fileObjectId), })) "
+		)
 		const handler = source.slice(source.indexOf("v1.documentReviewRequest.create)"))
 		const body = handler.slice(
 			0,

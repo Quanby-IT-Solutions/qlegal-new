@@ -7,6 +7,7 @@ import type { Request, Response } from "express"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { v1 } from "@/config/api-versions.config"
 
+import { resolveRmsHandoffUploadBypass } from "@/modules/v1/partner/lib/rms-handoff"
 import { DocumentReviewRequestsService } from "./document-review-requests.service"
 
 function readQlegal(context: unknown): QlegalSessionContext | null {
@@ -130,9 +131,19 @@ export class DocumentReviewRequestsController {
 			// exemption from upload location enforcement. `req.partnerDelegation` is assigned solely by
 			// the delegation middleware after it validates the API key and linked-user token; it is
 			// never derived from a header, a body field or the user's role.
-			return this.service.create(qlegal, input, {
-				skipUploadLocationCheck: Boolean(req.partnerDelegation),
-			})
+			//
+			// The RMS handoff is also ungated (decided). It is the one other server-set bypass: it is
+			// true only when the input carries an `rmsHandoffToken` that the server itself validates
+			// (a real, unexpired, unused token claimed by THIS authenticated user, whose staged file
+			// is one of the input's documents). Any failure resolves to false: gated as normal.
+			const skipUploadLocationCheck =
+				Boolean(req.partnerDelegation) ||
+				(await resolveRmsHandoffUploadBypass({
+					userId: qlegal.userId,
+					token: input.rmsHandoffToken,
+					fileObjectIds: input.documents.map(doc => doc.fileObjectId),
+				}))
+			return this.service.create(qlegal, input, { skipUploadLocationCheck })
 		})
 	}
 
