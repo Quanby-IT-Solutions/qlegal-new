@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest"
 import {
 	appointmentLooksPaidForClient,
 	clientAppointmentCancelledToastCopy,
+	clientAppointmentRescheduledToastCopy,
 	clientRenSessionReadyToastCopy,
 	enpCancelPaidBookingNotice,
+	formatAppointmentScheduleLabel,
 } from "./client-appointment-lifecycle-toast"
 
 describe("client-appointment-lifecycle-toast", () => {
@@ -96,6 +98,42 @@ describe("client-appointment-lifecycle-toast", () => {
 				"signing"
 			).actionLabel
 		).toBe("Proceed to Signing")
+	})
+
+	it("formats the new meeting time in Asia/Manila", () => {
+		const label = formatAppointmentScheduleLabel("2026-11-12T02:00:00.000Z")
+		expect(label).toMatch(/10:00\s*AM/i)
+		expect(label).toMatch(/12/)
+		expect(label).toMatch(/2026/)
+		expect(formatAppointmentScheduleLabel(null)).toBeNull()
+	})
+
+	it("builds a Meeting rescheduled toast with document title and new time", () => {
+		const copy = clientAppointmentRescheduledToastCopy({
+			title: "A-DEED OF ABSOLUTE SALE",
+			appointmentPurpose: "notarization",
+			scheduledAt: "2026-11-12T01:00:00.000Z",
+			sessionSignerSlots: [
+				{ role: "enp", scheduledAt: "2026-11-12T01:00:00.000Z" },
+				{ role: "principal", scheduledAt: "2026-11-12T02:00:00.000Z" },
+			],
+		})
+		expect(copy.title).toBe("Meeting rescheduled")
+		expect(copy.actionLabel).toBe("Open")
+		expect(copy.description).toMatch(/A-DEED OF ABSOLUTE SALE/)
+		expect(copy.description).toMatch(/is now scheduled for/)
+		expect(copy.description).toMatch(/10:00\s*AM/i)
+	})
+
+	it("uses Consultation rescheduled copy and falls back when no time is available", () => {
+		const copy = clientAppointmentRescheduledToastCopy({
+			title: "Legal consult",
+			appointmentPurpose: "consultation",
+			scheduledAt: "",
+			sessionSignerSlots: [],
+		})
+		expect(copy.title).toBe("Consultation rescheduled")
+		expect(copy.description).toMatch(/Legal consult was rescheduled/)
 	})
 
 	it("builds an ENP cancel note for paid consultations", () => {

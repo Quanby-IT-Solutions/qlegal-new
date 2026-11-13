@@ -72,7 +72,7 @@ export function SessionChatPanel({
 	}
 
 	return (
-		<Card className="flex h-full min-h-0 w-full flex-1 flex-col">
+		<Card className="flex h-full min-h-[20rem] w-full flex-1 flex-col lg:min-h-0">
 			<CardHeader className="shrink-0 pb-2">
 				<CardTitle className="text-sm font-semibold">Meeting log</CardTitle>
 				<CardDescription className="text-xs">
@@ -84,7 +84,7 @@ export function SessionChatPanel({
 				<div className="border-input bg-muted/30 flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border">
 					<div
 						ref={messagesRef}
-						className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-y-contain p-2"
+						className="min-h-[12rem] flex-1 space-y-3 overflow-y-auto overscroll-y-contain p-2 lg:min-h-0"
 					>
 						{isLoading && <p className="text-muted-foreground text-xs">Loading chat…</p>}
 						{!isLoading && messages.length === 0 && (
