@@ -660,6 +660,11 @@ export const ListMeetingDocumentSignersResultSchema = z.object({
 	documentPassword: z.string().nullable(),
 	/** True when DocOnChain reports the envelope was declined/voided by a recipient. */
 	doconchainDeclined: z.boolean().optional(),
+	/**
+	 * On a mixed `pre_signed` file: how many parties are still tagged Unsigned (`to_sign`)
+	 * and must sign on DocOnChain before the ENP. 0 for pure live or pure pre-signed.
+	 */
+	liveToSignCount: z.number().int().nonnegative().default(0),
 })
 
 export type NotarialSession = z.infer<typeof NotarialSessionSchema>
