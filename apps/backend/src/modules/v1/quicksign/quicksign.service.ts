@@ -424,7 +424,7 @@ export class QuicksignService {
 		const needWitnessInvite = !project.witnessSigningInvitesSentAt
 		if (!needPrincipalInvite && !needWitnessInvite) return true
 
-		await this.assertEnpLivenessForAppointment(args.appointmentId)
+		await this.assertFreshEnpPresenceAnchor(args.appointmentId)
 
 		const enpName = formatEnpName(args.enpRow)
 		const notarizationTypeLabel = this.formatNotarizationLabel(args.notarizationType)
@@ -869,7 +869,7 @@ export class QuicksignService {
 		if (!witnessInviteTargets.length) return
 
 		if (!args.skipPresenceAssert) {
-			await this.assertEnpLivenessForAppointment(args.appointmentId)
+			await this.assertFreshEnpPresenceAnchor(args.appointmentId)
 		}
 
 		const claimedAt = await this.claimInviteSentFlag(args.projectId, "witnessSigningInvitesSentAt")
@@ -5632,7 +5632,7 @@ export class QuicksignService {
 	}
 
 	/** Only the ENP's liveness gates sending IEN links; the signing location is recorded, not required. */
-	private async assertEnpLivenessForAppointment(appointmentId: string): Promise<void> {
+	private async assertFreshEnpPresenceAnchor(appointmentId: string): Promise<void> {
 		if (await hasEnpLivenessForAppointment(appointmentId)) return
 		throwQuicksign(
 			"INVALID_STATE",

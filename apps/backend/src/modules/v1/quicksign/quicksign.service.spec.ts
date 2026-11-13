@@ -901,7 +901,7 @@ describe("QuicksignService", () => {
 				signingMode: "live",
 				principalSigningInviteSentAt: null,
 			})
-			jest.spyOn(service as any, "assertEnpLivenessForAppointment").mockResolvedValue(undefined)
+			jest.spyOn(service as any, "assertFreshEnpPresenceAnchor").mockResolvedValue(undefined)
 			jest.spyOn(service as any, "resolveAppointmentDocumentOrdinal").mockResolvedValue(null)
 			jest.spyOn(service as any, "resolveReviewQueueSharedAppointmentId").mockResolvedValue(null)
 			jest.spyOn(service as any, "sendIenSigningLinkDm").mockResolvedValue(undefined)

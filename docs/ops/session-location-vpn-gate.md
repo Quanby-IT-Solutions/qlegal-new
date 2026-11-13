@@ -217,18 +217,7 @@ location is collected in the background and recorded, and never stops a join, a 
 - **Presence gate:** `evaluatePresenceGate` opens on liveness alone. Distance, `withinRadius`, a missing
   or stale counterpart and a missing ENP anchor are still computed and returned (and written to the audit
   event) but never close the gate, so **in-person proximity to the ENP is information only**.
-  `hasFreshEnpPresenceAnchor` was replaced by `hasEnpLivenessForAppointment`, and QuickSign's
-  `assertFreshEnpPresenceAnchor` is now `assertEnpLivenessForAppointment`. `getEnpAnchorStatus` only
-  reports what was recorded (`anchorCaptured`, `anchorCapturedAt`, radius, TTL): the `blockedReason`
-  (including `enp_location_missing`) and `anchorFresh` fields are gone, and the presence
-  `blockedReason` enum is just `liveness_missing`. `counterpart.present` means "captured presence with a
-  liveness pass"; location is not part of it.
-- **Jurat ENP location line:** when every location tier is missing it prints
-  `DOCONCHAIN_IP_LOCATION_FALLBACK` (exactly "Philippines", in `utils/build-doconchain-document-stamp.ts`)
-  instead of an empty string. Column 10's ENP-profile-only text comes from `formatEnpProfileOnlyLocation`
-  (`registry/lib/resolve-notarization-location.ts`) and reads exactly
-  "Within the Philippines (ENP: Makati)"; a trailing ", Philippines" on the profile address is dropped so
-  the country is not said twice.
+  `hasFreshEnpPresenceAnchor` was replaced by `hasEnpLivenessForAppointment`.
 - **Registry SC column 10 and the jurat stamp ENP location** use one resolver,
   `sessions/lib/resolve-party-location.ts`: the session location captured for the appointment, else the
   party's most recent allowed `upload_location_verify` audit within `UPLOAD_LOCATION_FALLBACK_MAX_AGE_DAYS`

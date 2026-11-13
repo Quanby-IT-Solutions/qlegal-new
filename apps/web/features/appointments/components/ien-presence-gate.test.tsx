@@ -97,7 +97,7 @@ function presenceStatus(overrides: Partial<PresenceStatusResult> = {}): Presence
 		distanceMeters: null,
 		radiusMeters: 50,
 		freshnessTtlMinutes: 15,
-		blockedReason: null,
+		blockedReason: "self_not_captured",
 		...overrides,
 	}
 }
