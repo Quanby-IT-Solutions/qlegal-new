@@ -203,6 +203,84 @@ describe("qsign notarized package PAdES", () => {
 		expect(broken.signatures.some(signature => signature.signatureIntact)).toBe(false)
 	})
 
+	describe("layout version of the certificate page (QUA-561)", () => {
+		// v11 draws the owner's reference header logos (133.228 x 33.307 pt); v10
+		// and every older version draw the original pair at other widths.
+		const REFERENCE_LOGO = "133.228348 0 0 33.307087"
+
+		async function composeJurat(layoutVersion?: number) {
+			const input = qlegalRowsToNotarialRenderInput(juratRows())
+			const bytes = await composeQsignNotarizedPackage({
+				originalPdf: original,
+				signatures: [],
+				renderInput: input,
+				signingKey,
+				certificate,
+				orgSeal: null,
+				...(layoutVersion === undefined ? {} : { layoutVersion }),
+			})
+			return { bytes, content: inflatedText(bytes) }
+		}
+
+		it("composes a NEW jurat at v11, and the ENP signature is valid until one byte changes", async () => {
+			const { bytes, content } = await composeJurat()
+			expect(content).toContain(REFERENCE_LOGO)
+			expect(content).toContain("Page 2 of 2")
+			expect(content).toContain("SC Microsite Page showing the ENP Verification Portals")
+
+			const verified = verifyPadesSignatures(bytes, { anchors })
+			expect(verified.signatures).toHaveLength(1)
+			expect(verified.signatures[0]).toMatchObject({
+				signatureIntact: true,
+				chainTrusted: true,
+				failureReason: null,
+				coversWholeDocument: true,
+			})
+			expect(verified.signatures[0]?.certificate?.subjectCommonName).toBe(ENP_NAME)
+
+			const tampered = new Uint8Array(bytes)
+			tampered[200] = tampered[200]! ^ 0xff
+			expect(
+				verifyPadesSignatures(tampered, { anchors }).signatures.some(
+					signature => signature.signatureIntact
+				)
+			).toBe(false)
+			// A byte inside the certificate page's own content also breaks it.
+			const inPage = new Uint8Array(bytes)
+			const at = Buffer.from(bytes).indexOf("stream", Math.floor(bytes.length / 3))
+			inPage[at + 24] = inPage[at + 24]! ^ 0xff
+			expect(
+				verifyPadesSignatures(inPage, { anchors }).signatures.some(
+					signature => signature.signatureIntact
+				)
+			).toBe(false)
+		})
+
+		it("keeps an in-flight document pinned to v10 when its field was placed there", async () => {
+			const { bytes, content } = await composeJurat(10)
+			expect(content).not.toContain(REFERENCE_LOGO)
+			expect(content).toContain("Page 2 of 2")
+			const verified = verifyPadesSignatures(bytes, { anchors })
+			expect(verified.signatures[0]).toMatchObject({
+				signatureIntact: true,
+				coversWholeDocument: true,
+				failureReason: null,
+			})
+		})
+
+		it("composes an acknowledgment at v10 by default, as before", async () => {
+			const bytes = await composeQsignNotarizedPackage({
+				originalPdf: original,
+				signatures: [],
+				renderInput: qlegalRowsToNotarialRenderInput(rows()),
+				signingKey,
+				certificate,
+				orgSeal: null,
+			})
+			expect(inflatedText(bytes)).not.toContain(REFERENCE_LOGO)
+		})
+	})
+
 	it("prefers ceremony locked-field ink over the ledger image", () => {
 		const renderInput = qlegalRowsToNotarialRenderInput(rows())
 		const ceremonyInk = "data:image/png;base64,ceremony"
@@ -283,6 +361,17 @@ function inflatedText(bytes: Uint8Array): string {
 		if (clean.length % 2 !== 0) return token
 		return Buffer.from(clean, "hex").toString("latin1")
 	})
+}
+
+/** The same fixture notary and signer, as a jurat. */
+function juratRows(): QlegalNotarialRows {
+	const base = rows()
+	return {
+		...base,
+		act: { ...base.act, actType: "jurat" },
+		receipt: { ...base.receipt, notarizationType: "jurat" },
+		notarizationType: "jurat",
+	} as QlegalNotarialRows
 }
 
 function rows(): QlegalNotarialRows {

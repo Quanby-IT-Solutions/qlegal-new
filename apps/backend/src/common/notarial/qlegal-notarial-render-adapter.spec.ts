@@ -207,6 +207,24 @@ async function readSeal(bytes: Uint8Array): Promise<{ text: string; qr: string }
 	}
 }
 
+/**
+ * v11 (a new jurat) has no 216 x 108 Rule I box. Its compact notary card puts
+ * the Supreme Court seal, the name, the roll line and a QR of the plain
+ * verification URL side by side; the QR is the 41.02 pt square at x 249.824,
+ * 266.891 + 10.418 pt below the page top (measured from the owner's reference).
+ */
+async function readCompactCard(bytes: Uint8Array): Promise<{ text: string; qr: string }> {
+	const { lines, rects } = await measurePdfLines(bytes)
+	const box = { x: 249.824, y: 842 - 318.329, width: 41.02, height: 41.02 } as StyleRect
+	return {
+		text: lines
+			.map(line => line.text)
+			.join(" ")
+			.replace(/\s+/g, " "),
+		qr: decodeSealQr(rects, box),
+	}
+}
+
 type DrawnLine = { x: number; y: number; text: string }
 
 /** The date slot is painted after the chrome run, so compare baselines. */
@@ -489,7 +507,7 @@ describe("qlegal notarial render adapter", () => {
 		expect(input.actType).toBe("SIGNATURE_WITNESSING")
 	})
 
-	it("renders the certificate and the Rule I seal for a QuickSign project and reads the name, roll, and QR", async () => {
+	it("renders the v11 certificate for a QuickSign jurat and reads the name, roll, and QR from the compact card", async () => {
 		installDb(quicksignTables())
 		const create = jest.spyOn(notarialPdfDocument(), "create")
 		const bytes = await prepareQlegalNotarialCertificate(
@@ -517,12 +535,12 @@ describe("qlegal notarial render adapter", () => {
 			verification: verifyUrl,
 		})
 
-		const certificate = await readSeal(bytes)
+		const certificate = await readCompactCard(bytes)
 		const card = await readSeal(frameBytes)
 		expect(certificate.text).toContain(SEAL_NAME.toUpperCase())
 		expect(certificate.text).toContain(ROLL)
-		expect(certificate.qr).toBe(expectedQr)
-		expect(certificate.qr).toContain(verifyUrl)
+		// v11's QR is the verification URL itself, from the same act as the page QR.
+		expect(certificate.qr).toBe(verifyUrl)
 		expect(card.text).toContain(SEAL_NAME)
 		expect(card.text).toContain(ROLL)
 		expect(card.qr).toBe(expectedQr)

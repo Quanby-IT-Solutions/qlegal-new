@@ -1,7 +1,9 @@
 import {
 	A4_PAGE_HEIGHT,
+	CERTIFICATE_REFERENCE_LAYOUT_VERSION,
 	CERTIFICATE_RULE_I_LAYOUT_VERSION,
 	certificateLayout,
+	certificateLayoutVersionForClause,
 	type CertificateLayout,
 } from "@repo/notarial-pdf"
 
@@ -34,23 +36,47 @@ export function notaryCertificateFieldGeometry(layout: CertificateLayout): {
 
 const FIELD_MATCH_PT = 0.6
 
+/** Versions a stored notary field can pin, oldest first. */
+const PINNABLE_VERSIONS = [
+	9,
+	CERTIFICATE_RULE_I_LAYOUT_VERSION,
+	CERTIFICATE_REFERENCE_LAYOUT_VERSION,
+]
+
 /**
  * Layout version whose signature slot is the stored notary field.
  *
- * v9 keeps the slot from before the Rule I card was dropped 12 pt. A field
- * created on that page still has v9's top-left y. New placements, and a field
- * that matches neither, use the current version.
+ * This is what pins a document to its layout. The locked notary field is
+ * created once, on the slot of the layout the document was composed with, and
+ * it is the only record the quicksign path keeps of that choice before the act:
+ *
+ * - v9 keeps the slot from before the Rule I card was dropped 12 pt;
+ * - v10 is the Rule I page (200x60 slot);
+ * - v11 is the owner's reference page (90x43.36 slot, jurat only).
+ *
+ * The slots differ in size and position for every signer count, so a stored
+ * field matches exactly one version. A document whose field sits on v10 stays
+ * v10 after v11 ships; its overlay whites out v10's rects on already-hashed
+ * bytes, so it must never be re-laid out. A document with no field yet is new
+ * and takes the current version for its act: v11 for a jurat, v10 otherwise.
+ * A field that matches nothing falls back the same way.
  */
 export function certificateLayoutVersionForNotaryField(
 	field: { x: number; y: number; width: number; height: number } | null | undefined,
 	signerCount: number,
 	clause: Parameters<typeof certificateLayout>[2]
 ): number {
-	const current = CERTIFICATE_RULE_I_LAYOUT_VERSION
+	const current = certificateLayoutVersionForClause(clause)
 	if (!field) return current
 	const count = Math.max(signerCount, 1)
-	for (const version of [9, current]) {
-		const geometry = notaryCertificateFieldGeometry(certificateLayout(version, count, clause))
+	for (const version of PINNABLE_VERSIONS) {
+		let geometry: ReturnType<typeof notaryCertificateFieldGeometry>
+		try {
+			geometry = notaryCertificateFieldGeometry(certificateLayout(version, count, clause))
+		} catch {
+			// v11 is jurat only; it has no geometry to match for another act.
+			continue
+		}
 		if (
 			Math.abs(geometry.x - field.x) <= FIELD_MATCH_PT &&
 			Math.abs(geometry.y - field.y) <= FIELD_MATCH_PT &&

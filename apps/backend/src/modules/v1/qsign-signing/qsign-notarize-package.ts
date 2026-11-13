@@ -7,8 +7,8 @@ import { PDFDocument } from "pdf-lib"
 import type { SigningScope } from "@repo/contracts"
 import { signingDocumentFields } from "@repo/db/schema"
 import {
-	CERTIFICATE_RULE_I_LAYOUT_VERSION,
 	certificateLayout,
+	certificateLayoutVersionForClause,
 	certificatePageHasHeader,
 	clauseKeyForAct,
 	composeResolvedNotarizedPdf,
@@ -85,8 +85,9 @@ export type NotarizedPackageInput = {
 	orgSeal: CertificateSource | null
 	/**
 	 * Layout of the certificate page being appended. Defaults to the current
-	 * Rule I version. An in-flight notary field placed on v9 passes 9 so the
-	 * ink uses that slot.
+	 * version for the act (v11 for a jurat, v10 for the other acts). An
+	 * in-flight notary field placed on v9 or v10 passes that number so the ink
+	 * uses the slot the field already sits on.
 	 */
 	layoutVersion?: number
 }
@@ -113,7 +114,9 @@ async function composeQsignNotarizedPackageBytes(
 	input: NotarizedPackageInput
 ): Promise<Uint8Array> {
 	const merged = await mergeSignatures(input.originalPdf, input.signatures)
-	const layoutVersion = input.layoutVersion ?? CERTIFICATE_RULE_I_LAYOUT_VERSION
+	const layoutVersion =
+		input.layoutVersion ??
+		certificateLayoutVersionForClause(clauseKeyForAct(input.renderInput.actType))
 	const certificateBytes = await renderNotarialCertificate(input.renderInput, { layoutVersion })
 	const appended = await appendCertificate(merged.bytes, certificateBytes)
 	const layout = certificateLayout(
@@ -132,8 +135,8 @@ async function composeQsignNotarizedPackageBytes(
 		layoutVersion: layout.version,
 		signerCount: input.renderInput.affiants.length,
 		notarialLayout: layoutKeyForAct(input.renderInput.actType),
-		// v10 stamps the reference header and seal card after resolve, so the
-		// signature covers them. v9 keeps the registration frame.
+		// v10 and v11 stamp the reference header and seal card after resolve, so
+		// the signature covers them. v9 keeps the registration frame.
 		pageFrame: referenceFrame ? "qsign-reference" : "registration",
 	})
 	const packageBytes = referenceFrame
