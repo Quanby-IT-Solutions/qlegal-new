@@ -585,7 +585,10 @@ function DocumentInstrumentCard({
 	const notarizedPdfExpected =
 		signingComplete && (!isPreSigned || hasDoconchainProject) && !notarizedPdfLocked
 	const sealedPdfStored = signersResult?.notarizedStoredInDb === true
-	const notarizedPdfFetchable = notarizedPdfExpected && (isPreSigned || sealedPdfStored)
+	// Same as live: only auto-prefetch once vault storage reports ready. Until then keep
+	// View clickable so the user gets the 10s Pending… cooldown on not-ready (not
+	// "Preparing seal…" locked from early pre_signed prefetch).
+	const notarizedPdfFetchable = notarizedPdfExpected && sealedPdfStored
 	const notarizedPdfBase = `${apiBaseWithoutSlash}/v1/sessions/meetings/${meetingId}/documents/${attachment.fileObjectId}/notarized-pdf`
 	const notarizedViewHref = notarizedPdfBase
 	const notarizedDownloadHref = `${notarizedPdfBase}?download=1`
@@ -606,7 +609,7 @@ function DocumentInstrumentCard({
 	const { isReady: notarizedPdfViewable, error: notarizedPdfPrefetchError } =
 		useNotarizedPdfPrefetch(notarizedPdfBase, notarizedPdfFetchable, signersQ.dataUpdatedAt)
 	const viewPreparing =
-		(isPreSigned || sealedPdfStored) &&
+		sealedPdfStored &&
 		notarizedPdfExpected &&
 		!notarizedPdfViewable &&
 		!notarizedPdfPrefetchError
@@ -1024,105 +1027,9 @@ function DocumentInstrumentCard({
 								<p className="text-destructive text-xs">{notarizedPdfPrefetchError}</p>
 							) : null}
 							<div className="flex flex-wrap items-center gap-2">
-								{presignedEnpDoconchain && hasDoconchainProject && signingComplete ? (
-									notarizedPdfLocked ? (
-										<p className="text-muted-foreground text-xs leading-relaxed">
-											{isClientViewer
-												? extensionFeeDue
-													? `Pay ${extensionFeeLabel} for extra meeting time in the Payment tab (upload proof) to unlock notarized documents.`
-													: "Complete session fee payment in the Payment tab to view or download notarized documents."
-												: extensionFeeDue
-													? `Notarized PDF unlocks after the client pays the ${extensionFeeLabel} extension fee.`
-													: "Notarized PDF is available after the client completes session fee payment."}
-										</p>
-									) : (
-										<>
-											<Button
-												type="button"
-												size="sm"
-												className="h-8 text-xs"
-												title="Sealed notarized PDF with electronic notarial certificate"
-												disabled={notarizedActionsBusy}
-												onClick={() => void handleViewNotarizedPdf()}
-											>
-												{notarizedView.pending ? (
-													<>
-														<Spinner className="mr-1.5 size-3.5" />
-														{notarizedView.onCooldown ? "Pending…" : "Opening…"}
-													</>
-												) : viewPreparing ? (
-													<>
-														<Spinner className="mr-1.5 size-3.5" />
-														Preparing seal…
-													</>
-												) : (
-													"View"
-												)}
-											</Button>
-											<Button
-												type="button"
-												variant="outline"
-												size="sm"
-												className="h-8 text-xs"
-												title="Download sealed notarized PDF with electronic notarial certificate"
-												disabled={notarizedActionsBusy}
-												onClick={() => void handleDownloadNotarizedPdf()}
-											>
-												{notarizedPdfDownloading ? (
-													<>
-														<Spinner className="mr-1.5 size-3.5" />
-														Downloading…
-													</>
-												) : viewPreparing ? (
-													"Preparing seal…"
-												) : (
-													"Download"
-												)}
-											</Button>
-										</>
-									)
-								) : isPreSigned ? (
-									<>
-										{useInAppOriginalPreview ? (
-											<Button
-												type="button"
-												variant="outline"
-												size="sm"
-												className="h-8 text-xs"
-												title="Pre-signed document"
-												onClick={() => setOriginalPreviewOpen(true)}
-											>
-												View
-											</Button>
-										) : (
-											<a
-												href={originalHref}
-												target="_blank"
-												rel="noopener noreferrer"
-												title="Pre-signed document (requires sign-in)"
-												className={cn(
-													buttonVariants({ variant: "outline", size: "sm" }),
-													"inline-flex h-8 text-xs"
-												)}
-											>
-												View
-											</a>
-										)}
-										<a
-											href={originalHref}
-											download={downloadName}
-											title="Pre-signed document (requires sign-in)"
-											className={cn(
-												buttonVariants({ variant: "outline", size: "sm" }),
-												"inline-flex h-8 text-xs"
-											)}
-										>
-											Download
-										</a>
-									</>
-								) : signersStatusLoading ? (
+								{signersStatusLoading ? (
 									<p className="text-muted-foreground text-xs">Loading…</p>
-								) : signingComplete ? (
+								) : signingComplete && (!isPreSigned || hasDoconchainProject) ? (
 									notarizedPdfLocked ? (
 										<p className="text-muted-foreground text-xs leading-relaxed">
 											{isClientViewer
@@ -1187,7 +1094,7 @@ function DocumentInstrumentCard({
 												variant="outline"
 												size="sm"
 												className="h-8 text-xs"
-												title="Original upload"
+												title={isPreSigned ? "Pre-signed document" : "Original upload"}
 												onClick={() => setOriginalPreviewOpen(true)}
 											>
 												View
@@ -1197,7 +1104,11 @@ function DocumentInstrumentCard({
 												href={originalHref}
 												target="_blank"
 												rel="noopener noreferrer"
-												title="Original upload (requires sign-in)"
+												title={
+													isPreSigned
+														? "Pre-signed document (requires sign-in)"
+														: "Original upload (requires sign-in)"
+												}
 												className={cn(
 													buttonVariants({ variant: "outline", size: "sm" }),
 													"inline-flex h-8 text-xs"
@@ -1209,7 +1120,11 @@ function DocumentInstrumentCard({
 										<a
 											href={originalHref}
 											download={downloadName}
-											title="Original upload (requires sign-in)"
+											title={
+												isPreSigned
+													? "Pre-signed document (requires sign-in)"
+													: "Original upload (requires sign-in)"
+											}
 											className={cn(
 												buttonVariants({ variant: "outline", size: "sm" }),
 												"inline-flex h-8 text-xs"
