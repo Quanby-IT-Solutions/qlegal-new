@@ -96,6 +96,7 @@ import {
 	partitionSecretaryAppointments,
 	SECRETARY_ACTIVE_QUICKSIGN_STATUSES,
 	SECRETARY_BOOKED_APPOINTMENT_STATUSES,
+	SECRETARY_COMPLETED_QUICKSIGN_STATUSES,
 	SECRETARY_REQUEST_VIEWS,
 	secretaryAppointmentsWhenFromParam,
 	secretaryRequestsSearchParams,
@@ -156,6 +157,7 @@ const EMPTY_COPY: Record<SecretaryRequestsView, string> = {
 	reassigned: "No pending or accepted ENP reassignments.",
 	appointments: "No booked appointments in this view.",
 	quicksign: "No IEN sessions found.",
+	completed: "No completed notarizations.",
 }
 
 function formatDateTime(value: string): string {
@@ -225,6 +227,15 @@ export function SecretaryRequestsContent() {
 		{ ...scopedInput, status: secretaryStatusListParam(SECRETARY_ACTIVE_QUICKSIGN_STATUSES) },
 		{ enabled: view === "quicksign" && !enterprise }
 	)
+	const completedEndedQ = useSecretaryAppointmentsQuery({
+		...scopedInput,
+		status: "ended",
+		includeInPersonQuicksign: true,
+	})
+	const completedIenQ = useSecretaryQuicksignProjectsQuery({
+		...scopedInput,
+		status: secretaryStatusListParam(SECRETARY_COMPLETED_QUICKSIGN_STATUSES),
+	})
 	const uploadQueries = {
 		needs_quote: needsQuoteQ,
 		quote_sent: quoteSentQ,
@@ -235,6 +246,8 @@ export function SecretaryRequestsContent() {
 	const reassignedUi = secretaryListQueryUi(reassignedQ)
 	const appointmentsUi = secretaryListQueryUi(appointmentsQ)
 	const quicksignUi = secretaryListQueryUi(quicksignQ)
+	const completedEndedUi = secretaryListQueryUi(completedEndedQ)
+	const completedIenUi = secretaryListQueryUi(completedIenQ)
 	const reviews = listItems<SecretaryDocumentReview>(
 		activeUploadsQ.data as { items?: SecretaryDocumentReview[] } | undefined
 	)
@@ -249,6 +262,12 @@ export function SecretaryRequestsContent() {
 	const projects = listItems<SecretaryQuicksignProject>(
 		quicksignQ.data as { items?: SecretaryQuicksignProject[] } | undefined
 	)
+	const completedEndedAppointments = listItems<SecretaryAppointment>(
+		completedEndedQ.data as { items?: SecretaryAppointment[] } | undefined
+	)
+	const completedIenSessions = listItems<SecretaryQuicksignProject>(
+		completedIenQ.data as { items?: SecretaryQuicksignProject[] } | undefined
+	)
 	const filteredReviews = reviews.filter(row => matchesSearch(row, searchQuery))
 	const filteredCancelledAppointments = cancelledAppointments.filter(row =>
 		matchesSearch(row, searchQuery)
@@ -261,12 +280,23 @@ export function SecretaryRequestsContent() {
 	)
 	const filteredAppointments = appointments.filter(row => matchesSearch(row, searchQuery))
 	const filteredProjects = projects.filter(row => matchesSearch(row, searchQuery))
+	const filteredCompletedEnded = completedEndedAppointments.filter(row =>
+		matchesSearch(row, searchQuery)
+	)
+	const filteredCompletedIen = completedIenSessions.filter(row => matchesSearch(row, searchQuery))
+	const endedTotal = pageTotal(completedEndedQ.data as { total?: number } | undefined)
+	const completedIenTotal = pageTotal(completedIenQ.data as { total?: number } | undefined)
+	const completedTotal =
+		typeof endedTotal === "number" || typeof completedIenTotal === "number"
+			? (endedTotal ?? 0) + (completedIenTotal ?? 0)
+			: undefined
 	const viewCounts: Partial<Record<SecretaryRequestsView, number | undefined>> = {
 		needs_quote: pageTotal(needsQuoteQ.data as { total?: number } | undefined),
 		quote_sent: pageTotal(quoteSentQ.data as { total?: number } | undefined),
 		cancelled: pageTotal(cancelledQ.data as { total?: number } | undefined),
 		reassigned: pageTotal(reassignedQ.data as { total?: number } | undefined),
 		appointments: pageTotal(appointmentsQ.data as { total?: number } | undefined),
+		completed: completedTotal,
 	}
 	const awaitingClientCount = cancelledAppointments.filter(
 		row => row.activeReassignmentProposal?.status === "pending"
@@ -500,6 +530,40 @@ export function SecretaryRequestsContent() {
 					error={quicksignUi.error}
 					onRetry={quicksignUi.onRetry}
 				/>
+			) : null}
+			{view === "completed" ? (
+				<div className="space-y-5">
+					<section className="space-y-3">
+						<div>
+							<h3 className="font-semibold">Ended appointments</h3>
+							<p className="text-muted-foreground text-sm">
+								REN and meeting notarizations that have finished.
+							</p>
+						</div>
+						<AppointmentsTable
+							rows={filteredCompletedEnded}
+							loading={completedEndedUi.loading}
+							error={completedEndedUi.error}
+							onRetry={completedEndedUi.onRetry}
+							empty="No ended appointments."
+						/>
+					</section>
+					<section className="space-y-3">
+						<div>
+							<h3 className="font-semibold">Completed IEN sessions</h3>
+							<p className="text-muted-foreground text-sm">
+								In-person electronic notarizations that are fully completed.
+							</p>
+						</div>
+						<QuicksignTable
+							rows={filteredCompletedIen}
+							loading={completedIenUi.loading}
+							error={completedIenUi.error}
+							onRetry={completedIenUi.onRetry}
+							empty="No completed IEN sessions."
+						/>
+					</section>
+				</div>
 			) : null}
 		</div>
 	)
@@ -1047,18 +1111,20 @@ export function QuicksignTable({
 	loading,
 	error,
 	onRetry,
+	empty = "No QuickSign projects found.",
 }: {
 	rows: SecretaryQuicksignProject[]
 	loading: boolean
 	error?: boolean
 	onRetry?: () => void
+	empty?: string
 }) {
 	return (
 		<RequestCardList
 			loading={loading}
 			error={error}
 			onRetry={onRetry}
-			empty="No QuickSign projects found."
+			empty={empty}
 			headers={["Title", "ENP", "Status", "Signing mode", "Actions"]}
 			rows={rows.map(row => [
 				row.title,
