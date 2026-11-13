@@ -23,7 +23,6 @@ import {
 	users,
 } from "@repo/db/schema"
 import {
-	CERTIFICATE_RULE_I_LAYOUT_VERSION,
 	certificateLayout,
 	composeCertificateTemplate,
 	NotarialRenderError,
@@ -52,6 +51,7 @@ import {
 } from "../quicksign/lib/ien-live-signing-gates"
 import {
 	certificateFirstPageNumber,
+	certificateLayoutVersionForNotaryField,
 	NOTARY_CERTIFICATE_FIELD_LABEL,
 	NOTARY_CERTIFICATE_PURPOSE,
 	notaryCertificateFieldGeometry,
@@ -918,11 +918,16 @@ export class QsignSigningService {
 			notarizedAt: new Date(),
 			kycLogs: this.kycLogs,
 		})
-		const layout = certificateLayout(
-			CERTIFICATE_RULE_I_LAYOUT_VERSION,
-			Math.max(placement.signerCount, 1),
+		const signerCount = Math.max(placement.signerCount, 1)
+		// A field created on the pre-drop Rule I page keeps that slot. The
+		// backdrop is composed onto the same geometry, or the editor box and
+		// the ink line disagree.
+		const layoutVersion = certificateLayoutVersionForNotaryField(
+			await this.notaryCertificateFieldBox(scope),
+			signerCount,
 			placement.clause
 		)
+		const layout = certificateLayout(layoutVersion, signerCount, placement.clause)
 		const prefill = {
 			...placement.prefill,
 			clauseFacts: {
@@ -958,6 +963,26 @@ export class QsignSigningService {
 			pageCount: contentPageCount + certificatePages,
 			contentPageCount,
 		}
+	}
+
+	/** The locked notary field, if placement already stored one. */
+	private async notaryCertificateFieldBox(scope: SigningScope): Promise<{
+		x: number
+		y: number
+		width: number
+		height: number
+	} | null> {
+		const [row] = await db
+			.select({
+				x: signingDocumentFields.x,
+				y: signingDocumentFields.y,
+				width: signingDocumentFields.width,
+				height: signingDocumentFields.height,
+			})
+			.from(signingDocumentFields)
+			.where(and(scopeFilter(scope), eq(signingDocumentFields.purpose, NOTARY_CERTIFICATE_PURPOSE)))
+			.limit(1)
+		return row ?? null
 	}
 
 	/**

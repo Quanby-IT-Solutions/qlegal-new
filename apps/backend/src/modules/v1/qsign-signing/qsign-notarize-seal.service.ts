@@ -3,6 +3,7 @@ import { ORPCError } from "@orpc/server"
 import { and, asc, eq, inArray, isNull, like } from "drizzle-orm"
 
 import { enpProfiles, quicksignProjects, registryActs, signingAuditEvents } from "@repo/db/schema"
+import { clauseKeyForAct } from "@repo/notarial-pdf"
 import type { CertificateSource, TrustAnchorStore } from "@repo/signing"
 
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
@@ -17,10 +18,12 @@ import {
 	composeQsignNotarizedPackage,
 	loadCeremonySignatures,
 	loadNotarialRenderInput,
+	loadNotaryCertificateFieldGeometry,
 	loadNotaryCertificateSignatureInk,
 	sha256Hex,
 	withNotaryCertificateInk,
 } from "./qsign-notarize-package"
+import { certificateLayoutVersionForNotaryField } from "./qsign-notary-certificate-field"
 import { handoffEnpNotarization, type HeldEnpKeystore } from "./qsign-signing.enp"
 import { readCeremonyLink, type SigningTx } from "./qsign-signing.lock"
 import type { EnpHandoffContext, QsignEnpHandoff } from "./qsign-signing.ports"
@@ -90,13 +93,19 @@ export class QsignNotarizedPackageBuilder implements PackageBuilder {
 		if (!original?.length || original.subarray(0, 4).toString("ascii") !== "%PDF") {
 			throw new ORPCError("BAD_REQUEST", { message: "The original PDF is not available." })
 		}
-		const [signatures, renderInput, ceremonyNotaryInk] = await Promise.all([
+		const [signatures, renderInput, ceremonyNotaryInk, field] = await Promise.all([
 			loadCeremonySignatures(input.tx, input.ctx.scope),
 			loadNotarialRenderInput(input.ctx.scope, input.project.id, input.ctx.signedAt, this.kycLogs),
 			loadNotaryCertificateSignatureInk(input.tx, input.ctx.scope),
+			loadNotaryCertificateFieldGeometry(input.tx, input.ctx.scope),
 		])
 		const sealedInput = withNotaryCertificateInk(renderInput, ceremonyNotaryInk)
 		assertEnpLedgerSignature(sealedInput.enp.signatureImage)
+		const layoutVersion = certificateLayoutVersionForNotaryField(
+			field,
+			sealedInput.affiants.length,
+			clauseKeyForAct(sealedInput.actType)
+		)
 		return composeQsignNotarizedPackage({
 			originalPdf: original,
 			signatures,
@@ -104,6 +113,7 @@ export class QsignNotarizedPackageBuilder implements PackageBuilder {
 			signingKey: input.material.signingKey,
 			certificate: input.material.certificate,
 			orgSeal: input.orgSeal,
+			layoutVersion,
 		})
 	}
 }

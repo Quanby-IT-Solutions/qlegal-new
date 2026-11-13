@@ -1386,12 +1386,14 @@ function drawNotaryCardV3(
 ) {
 	const { left, contentWidth, notaryTop } = layout.bounds
 	const { notaryCardHeight } = budget
-	// v9's Rule I card is 216 × 108. The inherited budget card is 96 pt, so
-	// the border grows to the seal's floor. v3–v8 have no electronic seal and
-	// keep the budget height.
-	const cardHeight = layout.electronicSeal
-		? Math.max(notaryCardHeight, notaryTop - layout.electronicSeal.y)
-		: notaryCardHeight
+	// v10's Rule I card is 216 × 108. The inherited budget card is 96 pt, so
+	// the border grows to the seal's floor. v9 keeps the 96 pt card it was
+	// composed with: the seal hangs 12 pt into the padding under it. v3–v8
+	// have no electronic seal and keep the budget height.
+	const cardHeight =
+		layout.version >= 10 && layout.electronicSeal
+			? Math.max(notaryCardHeight, notaryTop - layout.electronicSeal.y)
+			: notaryCardHeight
 	const bottom = notaryTop - cardHeight
 	const middle = left + contentWidth / 2
 

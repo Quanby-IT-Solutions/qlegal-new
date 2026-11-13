@@ -255,21 +255,23 @@ export const CERTIFICATE_CLAUSE_LAYOUT_VERSION = 7
  * above the table, so an acknowledgment's "They are known to me…" and its
  * "IN WITNESS" attestation came before the persons were named.
  *
- * Documents composed at v8 keep this geometry. New compositions use
- * {@link CERTIFICATE_RULE_I_LAYOUT_VERSION}, which builds a non-jurat page
- * from this layout and adds the Rule I seal without moving these rects.
- * Documents already composed at v7 keep their stamped version and resolve
- * against v7 geometry.
+ * Documents composed at v8 keep this geometry. v9 adds the Rule I seal on
+ * top of these rects and does not move them. v10, what a new composition
+ * uses, drops the blocks the taller seal would otherwise cover. Documents
+ * already composed at v7 keep their stamped version and resolve against v7
+ * geometry.
  */
 export const CERTIFICATE_SECTIONED_LAYOUT_VERSION = 8
 
 /**
  * Rule I §4(h) electronic seal.
  *
- * New compositions use this. Documents already stamped at v1–v8 keep that
- * version and re-render against it, so their bytes do not change.
+ * New compositions use this. Documents already stamped at an earlier
+ * version re-render against that version, so their bytes do not change.
+ * v9 is the first Rule I page and keeps the geometry it was composed with.
+ * v10 is that page with the 12 pt drop the taller seal needs.
  */
-export const CERTIFICATE_RULE_I_LAYOUT_VERSION = 9
+export const CERTIFICATE_RULE_I_LAYOUT_VERSION = 10
 
 /** The version a NEW composition of `notarialLayout` uses. */
 export function certificateLayoutVersionForLayout(
@@ -286,7 +288,7 @@ export function certificateClauseOf(
 }
 
 /** Every version {@link certificateLayout} can build. */
-export const CERTIFICATE_LAYOUT_VERSIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const
+export const CERTIFICATE_LAYOUT_VERSIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const
 
 /**
  * Whether this version composes a PREFILLED page rather than a pending one.
@@ -300,7 +302,7 @@ export const CERTIFICATE_LAYOUT_VERSIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const
  * has to state which kind it is instead of inheriting an answer from its
  * number.
  */
-const PREFILLED_VERSIONS = new Set<number>([3, 4, 5, 6, 7, 8, 9])
+const PREFILLED_VERSIONS = new Set<number>([3, 4, 5, 6, 7, 8, 9, 10])
 
 export function certificateIsPrefilled(version: number): boolean {
 	return PREFILLED_VERSIONS.has(version)
@@ -319,7 +321,7 @@ export function certificateIsPrefilled(version: number): boolean {
  * future version has to state which kind it is rather than inherit an answer
  * from being larger than some number.
  */
-const SIGNER_COUNT_VERSIONS = new Set<number>([4, 5, 6, 7, 8, 9])
+const SIGNER_COUNT_VERSIONS = new Set<number>([4, 5, 6, 7, 8, 9, 10])
 
 export function certificateUsesSignerCount(version: number): boolean {
 	return SIGNER_COUNT_VERSIONS.has(version)
@@ -659,11 +661,12 @@ export function certificateLayout(
 	 */
 	signerCount: number = CERTIFICATE_SIGNER_CAPACITY,
 	/**
-	 * The certificate wording. Read by v7, v8, and v9 (non-jurat); v1-v6 print
-	 * the jurat sentence and ignore this.
+	 * The certificate wording. Read by v7, v8, v9, and v10 (non-jurat); v1-v6
+	 * print the jurat sentence and ignore this.
 	 */
 	clause: CertificateClauseKey = "JURAT"
 ): CertificateLayout {
+	if (version === 10) return layoutV10(signerCount, clause)
 	if (version === 9) return layoutV9(signerCount, clause)
 	if (version === 8) return layoutV8(signerCount, clause)
 	if (version === 7) return layoutV5(7, signerCount, clause)
@@ -2093,25 +2096,44 @@ function layoutV8(signerCount: number, clause: CertificateClauseKey): Certificat
 /**
  * v9. v6's jurat page, or v8's sectioned page, plus the Rule I seal.
  *
- * v6 and v8 are not edited: a document stamped at those versions still
- * resolves against the geometry it was composed with. v9 only, the 216 × 108
- * seal is 12 pt taller than the 96 pt card those layouts size. That overflow
- * used to hang through the card floor into the padding under it. The card
- * floor, the signature and the two status lines, and everything below the
- * card (commission table, ENB, eDST, verification QR, and the container)
- * drop by those 12 pt so the seal sits on the card floor. It stays clear of
- * the signature on the right and of the commission table below.
+ * The seal is its own rectangle, not a change to the v6 or v8 rects. Those
+ * functions are not edited: a document stamped at v6 or v8 still resolves
+ * against the geometry it was composed with.
+ *
+ * The box hangs 12 pt below the 96 pt notary card, into the card's padding
+ * and the gap under it. It stays clear of the signature on the right and of
+ * the commission table below. Documents composed at v9 keep this geometry,
+ * including a notary signature field placed on `rects.signature`. v10 is the
+ * one that drops those rects.
  */
 function layoutV9(signerCount: number, clause: CertificateClauseKey): CertificateLayout {
 	const base = clause === "JURAT" ? layoutV5(6, signerCount) : layoutV8(signerCount, clause)
-	const overflow = RULE_I_SEAL_HEIGHT_PT - CERTIFICATE_V4.notaryCardHeight
-	const lower = (rect: Rect): Rect => ({ ...rect, y: rect.y - overflow })
 	const electronicSeal: Rect = {
 		x: base.rects.notarySeal.x,
 		y: base.bounds.notaryTop - RULE_I_SEAL_HEIGHT_PT,
 		width: RULE_I_SEAL_WIDTH_PT,
 		height: RULE_I_SEAL_HEIGHT_PT,
 	}
+	return { ...base, version: 9, electronicSeal }
+}
+
+/**
+ * v10. The v9 Rule I page, with the 12 pt the seal hangs pulled out of the
+ * card.
+ *
+ * v9's 216 × 108 seal is 12 pt taller than the 96 pt card v6 and v8 size.
+ * On v9 that overflow hangs through the card floor. Here the card floor, the
+ * signature and the two status lines, and everything below the card
+ * (commission table, ENB, eDST, verification QR, and the container) drop by
+ * those 12 pt so the seal sits on the card floor. v6, v8, and v9 are not
+ * edited: a document stamped at one of them still resolves against the
+ * geometry it was composed with, and a signature field stored for v9 still
+ * covers v9's slot.
+ */
+function layoutV10(signerCount: number, clause: CertificateClauseKey): CertificateLayout {
+	const base = layoutV9(signerCount, clause)
+	const overflow = RULE_I_SEAL_HEIGHT_PT - CERTIFICATE_V4.notaryCardHeight
+	const lower = (rect: Rect): Rect => ({ ...rect, y: rect.y - overflow })
 	const containers = base.bounds.containers?.map((container, index, all) =>
 		index === all.length - 1
 			? { ...container, y: container.y - overflow, height: container.height + overflow }
@@ -2119,8 +2141,7 @@ function layoutV9(signerCount: number, clause: CertificateClauseKey): Certificat
 	)
 	return {
 		...base,
-		version: 9,
-		electronicSeal,
+		version: 10,
 		rects: {
 			...base.rects,
 			signature: lower(base.rects.signature),

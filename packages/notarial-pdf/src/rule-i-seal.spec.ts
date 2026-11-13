@@ -6,6 +6,7 @@ import { type NotarialRenderInput } from "@repo/qsign-contracts/notarial-render"
 import {
 	CERTIFICATE_LAYOUT_VERSIONS,
 	CERTIFICATE_RULE_I_LAYOUT_VERSION,
+	CERTIFICATE_V4,
 	certificateLayout,
 	type Rect,
 } from "./certificate-layout.js"
@@ -469,30 +470,70 @@ describe("Rule I §4(h) electronic seal", () => {
 		] as const
 		const overlaps = (a: { x: number; y: number; width: number; height: number }, b: typeof a) =>
 			a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
-		for (const count of [1, 2, 3, 4, 5, 6]) {
-			for (const clause of clauses) {
-				const layout = certificateLayout(9, count, clause)
-				const seal = layout.electronicSeal!
-				const rows = layout.rects.notaryDetailRows
-				const tableBottom = Math.min(...rows.map(row => row.y))
-				const commission = {
-					x: layout.bounds.left,
-					y: tableBottom,
-					width: layout.bounds.contentWidth * 0.54,
-					height: layout.bounds.detailsTop - tableBottom,
+		for (const version of [9, CERTIFICATE_RULE_I_LAYOUT_VERSION]) {
+			for (const count of [1, 2, 3, 4, 5, 6]) {
+				for (const clause of clauses) {
+					const layout = certificateLayout(version, count, clause)
+					const seal = layout.electronicSeal!
+					const rows = layout.rects.notaryDetailRows
+					const tableBottom = Math.min(...rows.map(row => row.y))
+					const commission = {
+						x: layout.bounds.left,
+						y: tableBottom,
+						width: layout.bounds.contentWidth * 0.54,
+						height: layout.bounds.detailsTop - tableBottom,
+					}
+					expect(overlaps(seal, layout.rects.signature)).toBe(false)
+					expect(overlaps(seal, commission)).toBe(false)
+					expect(layout.bounds.notaryTop - seal.y).toBe(RULE_I_SEAL_HEIGHT_PT)
+					expect(seal.y).toBeGreaterThanOrEqual(layout.bounds.detailsTop)
+					expect(seal.x + seal.width).toBeLessThanOrEqual(layout.rects.signature.x)
 				}
-				expect(overlaps(seal, layout.rects.signature)).toBe(false)
-				expect(overlaps(seal, commission)).toBe(false)
-				expect(layout.bounds.notaryTop - seal.y).toBe(RULE_I_SEAL_HEIGHT_PT)
-				expect(seal.y).toBeGreaterThanOrEqual(layout.bounds.detailsTop)
-				expect(seal.x + seal.width).toBeLessThanOrEqual(layout.rects.signature.x)
 			}
 		}
 	})
 
+	it("keeps a v9 signature slot on the geometry that slot was stored with", () => {
+		const overflow = RULE_I_SEAL_HEIGHT_PT - CERTIFICATE_V4.notaryCardHeight
+		for (const count of [1, 3, 6]) {
+			for (const clause of ["JURAT", "ACKNOWLEDGMENT"] as const) {
+				const prior = certificateLayout(clause === "JURAT" ? 6 : 8, count, clause)
+				const v9 = certificateLayout(9, count, clause)
+				const v10 = certificateLayout(10, count, clause)
+				expect(v9.rects.signature).toEqual(prior.rects.signature)
+				expect(v9.rects.signedStamp).toEqual(prior.rects.signedStamp)
+				expect(v9.rects.ipLocation).toEqual(prior.rects.ipLocation)
+				expect(v10.rects.signature.y).toBe(v9.rects.signature.y - overflow)
+				expect(v10.rects.signedStamp.y).toBe(v9.rects.signedStamp.y - overflow)
+				expect(v10.rects.ipLocation.y).toBe(v9.rects.ipLocation.y - overflow)
+				expect(v10.rects.signature.x).toBe(v9.rects.signature.x)
+				expect(v10.rects.signature.width).toBe(v9.rects.signature.width)
+				expect(v10.rects.signature.height).toBe(v9.rects.signature.height)
+			}
+		}
+	})
+
+	it("draws an old v9 certificate's stamp on the unshifted line", async () => {
+		const input = hostInput()
+		const overflow = RULE_I_SEAL_HEIGHT_PT - CERTIFICATE_V4.notaryCardHeight
+		const [oldBytes, nextBytes] = await Promise.all([
+			renderNotarialCertificate(input, { layoutVersion: 9 }),
+			renderNotarialCertificate(input, { layoutVersion: 10 }),
+		])
+		const oldLine = (await measurePdfLines(oldBytes)).lines.find(line =>
+			line.text.includes("Digitally signed on")
+		)
+		const nextLine = (await measurePdfLines(nextBytes)).lines.find(line =>
+			line.text.includes("Digitally signed on")
+		)
+		expect(oldLine).toBeDefined()
+		expect(nextLine).toBeDefined()
+		expect(oldLine!.y - nextLine!.y).toBeCloseTo(overflow, 0)
+	})
+
 	it("leaves v1–v8 without a Rule I seal so those layouts stay the ones already sealed", () => {
 		for (const version of CERTIFICATE_LAYOUT_VERSIONS) {
-			if (version === CERTIFICATE_RULE_I_LAYOUT_VERSION) continue
+			if (version >= 9) continue
 			expect(certificateLayout(version).electronicSeal).toBeUndefined()
 		}
 		for (const count of [1, 2, 3, 4, 5, 6]) {
