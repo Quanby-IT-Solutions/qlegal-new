@@ -2,7 +2,10 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 
 describe("send review quote available companies", () => {
-	const source = readFileSync(join(__dirname, "send-review-quote-dialog.tsx"), "utf8")
+	const source = readFileSync(join(__dirname, "send-review-quote-dialog.tsx"), "utf8").replace(
+		/\r\n/g,
+		"\n"
+	)
 
 	it("loads companies for request.enpId and uses canInlineGrant from the API", () => {
 		expect(source).toContain("request?.enpId")

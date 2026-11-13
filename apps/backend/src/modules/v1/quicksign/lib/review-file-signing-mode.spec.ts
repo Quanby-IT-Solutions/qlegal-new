@@ -1,5 +1,6 @@
 import {
 	preSignedInvitedPartyEmailsFromSigningDetails,
+	toSignInvitedPartyEmailsFromSigningDetails,
 	toSignUserIdsFromSigningDetails,
 } from "./review-file-signing-mode"
 
@@ -76,5 +77,44 @@ describe("preSignedInvitedPartyEmailsFromSigningDetails", () => {
 
 	it("returns an empty list when details are missing", () => {
 		expect(preSignedInvitedPartyEmailsFromSigningDetails(null)).toEqual([])
+	})
+})
+
+describe("toSignInvitedPartyEmailsFromSigningDetails", () => {
+	it("returns only Unsigned invited parties (skips client and Pre-signed)", () => {
+		const details = {
+			mode: "pre_signed",
+			parties: [
+				{ partyIndex: 0, name: "Client", signingStatus: "to_sign" },
+				{
+					partyIndex: 1,
+					name: "Janine",
+					email: "Janine@Example.com",
+					role: "witness",
+					signingStatus: "to_sign",
+				},
+				{
+					partyIndex: 2,
+					name: "Josie",
+					email: "josie@example.com",
+					role: "principal",
+					signingStatus: "pre_signed",
+				},
+			],
+		}
+		expect(toSignInvitedPartyEmailsFromSigningDetails(details)).toEqual([
+			{ email: "janine@example.com", role: "witness" },
+		])
+	})
+
+	it("returns empty when every party is stale all-Unsigned under pre_signed mode", () => {
+		const details = {
+			mode: "pre_signed",
+			parties: [
+				{ partyIndex: 0, name: "Client", signingStatus: "to_sign" },
+				{ partyIndex: 1, email: "a@example.com", signingStatus: "to_sign" },
+			],
+		}
+		expect(toSignInvitedPartyEmailsFromSigningDetails(details)).toEqual([])
 	})
 })

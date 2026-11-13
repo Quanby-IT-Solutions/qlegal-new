@@ -22,12 +22,12 @@ export const env = createEnv({
 
 		/** Sentry DSN for error reporting + tracing. Unset (or blank, via Compose) disables the SDK entirely. */
 		SENTRY_DSN: z.preprocess(
-			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			(value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
 			z.string().url().optional()
 		),
 		/** Sentry environment tag. Falls back to NODE_ENV when unset. */
 		SENTRY_ENVIRONMENT: z.preprocess(
-			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			(value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
 			z.enum(["development", "staging", "production"]).optional()
 		),
 		/** Fraction of requests traced to Sentry Performance (0 disables tracing; errors still report). */
@@ -39,7 +39,7 @@ export const env = createEnv({
 		 * Origin used for the reusable ENP client invite link (`/join/enp/{token}`).
 		 * When unset, empty, or `null`, copied links use `PUBLIC_APP_URL` instead.
 		 */
-		NOTARIOPH_APP_URL: z.preprocess(value => {
+		NOTARIOPH_APP_URL: z.preprocess((value) => {
 			if (typeof value !== "string") return undefined
 			const trimmed = value.trim()
 			if (!trimmed || trimmed.toLowerCase() === "null") return undefined
@@ -71,7 +71,7 @@ export const env = createEnv({
 		 * Empty string is treated as unset (Compose often injects `REDIS_URL=`).
 		 */
 		REDIS_URL: z.preprocess(
-			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			(value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
 			z.string().url().optional()
 		),
 
@@ -85,23 +85,23 @@ export const env = createEnv({
 		 * Empty string is treated as unset.
 		 */
 		DEV_ADMIN_PASSWORD: z.preprocess(
-			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			(value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
 			z.string().min(8).optional()
 		),
 		DEV_SUPER_ADMIN_PASSWORD: z.preprocess(
-			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			(value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
 			z.string().min(8).optional()
 		),
 		DEV_WAREHOUSE_PASSWORD: z.preprocess(
-			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			(value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
 			z.string().min(8).optional()
 		),
 		DEV_ACCOUNTING_PASSWORD: z.preprocess(
-			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			(value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
 			z.string().min(8).optional()
 		),
 		DEV_SALES_PASSWORD: z.preprocess(
-			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			(value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
 			z.string().min(8).optional()
 		),
 
@@ -110,7 +110,7 @@ export const env = createEnv({
 		GOOGLE_CLIENT_SECRET: z.string().optional(),
 		/** Optional override; defaults to the public app origin plus the Calendar callback path. */
 		GOOGLE_CALENDAR_REDIRECT_URI: z.preprocess(
-			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			(value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
 			z.string().url().optional()
 		),
 
@@ -177,17 +177,17 @@ export const env = createEnv({
 		 * (`POST /api/v1/webhooks/notario-billing`, header `x-notario-billing-signature`).
 		 */
 		NOTARIO_BILLING_WEBHOOK_SECRET: z.preprocess(
-			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			(value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
 			z.string().optional()
 		),
 		/** Billing API base for payment reports, e.g. https://billing.notario.ph/api/v1 */
 		NOTARIO_BILLING_API_BASE_URL: z.preprocess(
-			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			(value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
 			z.string().url().optional()
 		),
 		/** API key / bearer for `POST {NOTARIO_BILLING_API_BASE_URL}/payments`. */
 		NOTARIO_BILLING_API_KEY: z.preprocess(
-			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			(value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
 			z.string().optional()
 		),
 
@@ -412,7 +412,7 @@ export const env = createEnv({
 		DOCONCHAIN_ORG_INVITE_CODE: z.string().optional(),
 		/** DocOnChain parent organization UUID (used when matching GET /organizations). */
 		DOCONCHAIN_ORGANIZATION_UUID: z.preprocess(
-			val => (typeof val === "string" && val.trim() === "" ? undefined : val),
+			(val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
 			z.string().min(6).optional()
 		),
 		/** Role to assign when auto-joining users into the Doconchain organization. */
@@ -426,7 +426,7 @@ export const env = createEnv({
 		DOCONCHAIN_WEBHOOK_SECRET: z.string().optional(),
 		/** How `X-Doconchain-Signature` is computed: `body` | `timestamp_dot_body` | `auto` (try both). */
 		DOCONCHAIN_WEBHOOK_SIGNING_MODE: z.preprocess(
-			val => (typeof val === "string" && val.trim() === "" ? undefined : val),
+			(val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
 			z.enum(["body", "timestamp_dot_body", "auto"]).optional()
 		),
 		/** Override signature header name (default `x-doconchain-signature`). */
@@ -458,7 +458,7 @@ export const env = createEnv({
 		 * Not the same as DOCONCHAIN_ORGANIZATION_UUID.
 		 */
 		DOCONCHAIN_VERIFY_USER_UUID: z.preprocess(
-			val => (typeof val === "string" && val.trim() === "" ? undefined : val),
+			(val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
 			z.string().min(6).optional()
 		),
 
@@ -494,7 +494,7 @@ export const env = createEnv({
 
 		/** AI Contract Copilot: direct server-side OpenAI access. Unset uses local fixtures. */
 		CONTRACT_COPILOT_OPENAI_API_KEY: z.preprocess(
-			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			(value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
 			z.string().optional()
 		),
 		CONTRACT_COPILOT_OPENAI_MODEL: z.string().min(1).default("gpt-4o-mini"),
@@ -514,7 +514,7 @@ export const env = createEnv({
 
 		/** Public site chatbot (landing page): direct server-side OpenAI access. Unset disables the bot. */
 		CHATBOT_OPENAI_API_KEY: z.preprocess(
-			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			(value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
 			z.string().optional()
 		),
 		CHATBOT_OPENAI_MODEL: z.string().min(1).default("gpt-4o-mini"),
@@ -554,18 +554,18 @@ export const env = createEnv({
 		COMPLIANCE_EXPORT_SIGNING_KEY: z
 			.string()
 			.optional()
-			.refine(value => process.env.NODE_ENV !== "production" || Boolean(value?.trim()), {
+			.refine((value) => process.env.NODE_ENV !== "production" || Boolean(value?.trim()), {
 				message: "COMPLIANCE_EXPORT_SIGNING_KEY is required in production",
 			}),
 
 		/** App-level envelope encryption key for stored integration secrets; base64/hex/raw 32 bytes. */
 		DATA_ENCRYPTION_KEY: z
 			.preprocess(
-				value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+				(value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
 				z.string().optional()
 			)
 			.refine(
-				value =>
+				(value) =>
 					process.env.NODE_ENV !== "production" ||
 					(Boolean(value?.trim()) && isValidEnvelopeEncryptionKey(value)),
 				{
@@ -573,7 +573,7 @@ export const env = createEnv({
 						"DATA_ENCRYPTION_KEY must be configured in production as base64/hex/raw 32 bytes",
 				}
 			)
-			.refine(value => !value || isValidEnvelopeEncryptionKey(value), {
+			.refine((value) => !value || isValidEnvelopeEncryptionKey(value), {
 				message: "DATA_ENCRYPTION_KEY must decode to exactly 32 bytes",
 			}),
 
@@ -731,12 +731,28 @@ export const env = createEnv({
 		 * DMS account provisioning at QLegal email sign-up (`POST {base}/integrations/users`).
 		 * Both unset disables provisioning. Key is the raw `rmis_live_…` secret (scope `users:manage`).
 		 */
+		DMS_NOTARIO_WEB_URL: z.preprocess(
+			(value) => (value === "" ? undefined : value),
+			z.string().url().optional()
+		),
+		DMS_NOTARIO_STATUS_URL: z.preprocess(
+			(value) => (value === "" ? undefined : value),
+			z.string().url().optional()
+		),
+		DMS_NOTARIO_STATUS_SECRET: z.preprocess(
+			(value) => (value === "" ? undefined : value),
+			z.string().min(32).optional()
+		),
+		DMS_NOTARIO_STATUS_API_KEY: z.preprocess(
+			(value) => (value === "" ? undefined : value),
+			z.string().optional()
+		),
 		DMS_API_BASE_URL: z.preprocess(
-			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			(value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
 			z.string().url().optional()
 		),
 		DMS_API_KEY: z.preprocess(
-			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			(value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
 			z.string().optional()
 		),
 

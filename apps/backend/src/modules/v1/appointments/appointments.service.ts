@@ -981,6 +981,7 @@ export class AppointmentsService {
 				db
 					.select({
 						openAvailabilityJson: enpProfiles.openAvailabilityJson,
+						consultationOpenAvailabilityJson: enpProfiles.consultationOpenAvailabilityJson,
 						weeklyAvailabilityJson: enpProfiles.weeklyAvailabilityJson,
 						consultationWeeklyAvailabilityJson: enpProfiles.consultationWeeklyAvailabilityJson,
 					})
@@ -1001,6 +1002,7 @@ export class AppointmentsService {
 				bookedHolds: booked.holds,
 				purpose: input.purpose,
 				openAvailabilityJson: enpRow?.openAvailabilityJson,
+				consultationOpenAvailabilityJson: enpRow?.consultationOpenAvailabilityJson,
 				weeklyAvailabilityJson: enpRow?.weeklyAvailabilityJson,
 				consultationWeeklyAvailabilityJson: enpRow?.consultationWeeklyAvailabilityJson,
 			})
@@ -1014,6 +1016,7 @@ export class AppointmentsService {
 				db
 					.select({
 						openAvailabilityJson: enpProfiles.openAvailabilityJson,
+						consultationOpenAvailabilityJson: enpProfiles.consultationOpenAvailabilityJson,
 						weeklyAvailabilityJson: enpProfiles.weeklyAvailabilityJson,
 						consultationWeeklyAvailabilityJson: enpProfiles.consultationWeeklyAvailabilityJson,
 					})
@@ -1033,6 +1036,7 @@ export class AppointmentsService {
 				bookedHolds: booked.holds,
 				purpose: input.purpose,
 				openAvailabilityJson: enpRow?.openAvailabilityJson,
+				consultationOpenAvailabilityJson: enpRow?.consultationOpenAvailabilityJson,
 				weeklyAvailabilityJson: enpRow?.weeklyAvailabilityJson,
 				consultationWeeklyAvailabilityJson: enpRow?.consultationWeeklyAvailabilityJson,
 			})
@@ -1067,6 +1071,7 @@ export class AppointmentsService {
 		bookedHolds: BookedHold[]
 		purpose?: "notarization" | "consultation"
 		openAvailabilityJson: unknown
+		consultationOpenAvailabilityJson?: unknown
 		weeklyAvailabilityJson: unknown
 		consultationWeeklyAvailabilityJson: unknown
 	}): ListEnpOpenSlotsResult {
@@ -1074,17 +1079,16 @@ export class AppointmentsService {
 		const schedule = resolveOpenSlotSchedule({
 			purpose: input.purpose ?? "notarization",
 			openAvailabilityJson: input.openAvailabilityJson,
+			consultationOpenAvailabilityJson: input.consultationOpenAvailabilityJson,
 			weeklyAvailabilityJson: input.weeklyAvailabilityJson,
 			consultationWeeklyAvailabilityJson: input.consultationWeeklyAvailabilityJson,
 		})
 		const saved = normalizeAvailabilityMap(schedule.openAvailabilityJson)
 		const weekly = normalizeWeeklyAvailability(schedule.weeklyAvailabilityJson)
-		const configured =
-			weekly !== null ||
-			(schedule.openAvailabilityJson !== null && schedule.openAvailabilityJson !== undefined)
 		const fromDateKey = toDateKeyInTimeZone(new Date(input.fromMs), resolvedTimeZone)
 		const toDateKey = toDateKeyInTimeZone(new Date(input.toMs - 1), resolvedTimeZone)
 		const isConsultation = (input.purpose ?? "notarization") === "consultation"
+		/** Always pass a map so unset days stay closed (never generator Mon–Fri defaults). */
 		const slots = generateEnpOpenSlots({
 			fromMs: input.fromMs,
 			toMs: input.toMs,
@@ -1096,9 +1100,12 @@ export class AppointmentsService {
 				: input.bookedHolds.filter(hold => hold.inclusiveEnd),
 			candidateHoldMinutes: isConsultation ? CONSULTATION_BOOKING_HOLD_MINUTES : undefined,
 			candidateInclusiveEnd: isConsultation,
-			availableByDate: configured
-				? effectiveAvailabilityForOpenSlots(saved, fromDateKey, toDateKey, weekly)
-				: null,
+			availableByDate: effectiveAvailabilityForOpenSlots(
+				saved,
+				fromDateKey,
+				toDateKey,
+				weekly
+			),
 		})
 
 		return {

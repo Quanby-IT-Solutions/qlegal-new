@@ -6,8 +6,6 @@ import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, or } f
 import {
 	additionalPartyInvitesFromSigningDetails,
 	applyQuotePartySigningStatuses,
-	isStaleAllUnsignedUnderPreSignedMode,
-	reconcileSigningDetailsForMode,
 	applyReplacementSignerStatuses,
 	CONSULTATION_DEFAULT_DURATION_MINUTES,
 	consultationFeePhpForDuration,
@@ -26,17 +24,19 @@ import {
 	isEnpAvailableDocumentsRole,
 	isLegacyPendingClientAcceptance,
 	isRenSessionDurationMinutes,
+	isStaleAllUnsignedUnderPreSignedMode,
 	normalizeDocumentUploadLimitMb,
 	normalizeEdstCount,
 	normalizeFeeRemarks,
 	normalizeLegalSpecializations,
-	notarialActRequiresUnsigned,
 	notarialActRequiresEdst,
+	notarialActRequiresUnsigned,
 	persistedEdstQuote,
 	persistedNotarialQuoteFeeRemarks,
 	pickSessionSignerRolesForEstimate,
 	QUEUED_SIGNER_ADMISSION_RETIRED_MESSAGE,
 	QUOTE_PAYMENT_WINDOW_MINUTES,
+	reconcileSigningDetailsForMode,
 	REN_DEFAULT_DURATION_MINUTES,
 	REPLACEMENT_CHANGES_SESSION_SIGNERS,
 	resolveClientAppearanceModeForSession,
@@ -102,6 +102,7 @@ import {
 	enpProfiles,
 	fileObjects,
 	hypervergeTransactions,
+	partnerDocumentHandoffs,
 	paymentIntents,
 	quicksignProjects,
 	registryActs,
@@ -391,7 +392,7 @@ function normalizeReviewSigningMode(
 function deriveReviewSigningModeFromQuoteLineItems(
 	lineItems: { signingMode?: "live" | "pre_signed" }[]
 ): "live" | "pre_signed" {
-	return lineItems.some(item => item.signingMode === "pre_signed") ? "pre_signed" : "live"
+	return lineItems.some((item) => item.signingMode === "pre_signed") ? "pre_signed" : "live"
 }
 
 function requireAssignedEnpUserId(row: DocumentReviewRequestRow): string {
@@ -475,7 +476,7 @@ function formatNotarizationLabel(
 		| "inspection_request"
 		| "reproduction_request"
 ): string {
-	return type.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase())
+	return type.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())
 }
 
 function fileNameFromS3Key(key: string): string {
@@ -571,16 +572,16 @@ export class DocumentReviewRequestsService {
 		rows: (typeof documentReviewRequests.$inferSelect)[]
 	): Promise<(typeof documentReviewRequests.$inferSelect)[]> {
 		const candidates = rows.filter(
-			row => row.status === "approved" && row.approvedPath === "meeting"
+			(row) => row.status === "approved" && row.approvedPath === "meeting"
 		)
 		if (!candidates.length) return rows
 
 		const healed = await healCancelledMeetingReviews({
-			reviewIds: candidates.map(row => row.id),
+			reviewIds: candidates.map((row) => row.id),
 		})
 		if (!healed.length) return rows
 
-		const healedIds = new Set(healed.map(row => row.id))
+		const healedIds = new Set(healed.map((row) => row.id))
 		for (const review of healed) {
 			const payload = { reviewRequestId: review.id, status: "cancelled" as const }
 			this.events.emitToUser(review.clientUserId, "document-review:updated", payload)
@@ -596,15 +597,15 @@ export class DocumentReviewRequestsService {
 			.select()
 			.from(documentReviewRequests)
 			.where(inArray(documentReviewRequests.id, [...healedIds]))
-		const byId = new Map(refreshed.map(row => [row.id, row]))
-		return rows.map(row => byId.get(row.id) ?? row)
+		const byId = new Map(refreshed.map((row) => [row.id, row]))
+		return rows.map((row) => byId.get(row.id) ?? row)
 	}
 
 	private enqueueCalendarSync(
 		appointmentId: string,
 		operation: "upsert" | "delete" = "upsert"
 	): void {
-		void this.googleCalendar.enqueueEnpAppointmentSync(appointmentId, operation).catch(error => {
+		void this.googleCalendar.enqueueEnpAppointmentSync(appointmentId, operation).catch((error) => {
 			this.log.warn(
 				`Google Calendar enqueue failed for appointment ${appointmentId}: ${
 					error instanceof Error ? error.message : String(error)
@@ -635,7 +636,7 @@ export class DocumentReviewRequestsService {
 			const fileLinks = await this.loadOrderedReviewFiles(row.id)
 			const primaryNotarizationType =
 				row.notarizationType ??
-				fileLinks.find(f => f.notarizationType)?.notarizationType ??
+				fileLinks.find((f) => f.notarizationType)?.notarizationType ??
 				"acknowledgment"
 			const enpCtx = await this.buildEnpSessionContext(enpUserId)
 			const targets = row.activeQuicksignProjectId ? [] : [args.parentAppointmentId]
@@ -661,7 +662,7 @@ export class DocumentReviewRequestsService {
 			}
 			await this.quicksign
 				.sendHybridClientIenSigningLink(args.parentAppointmentId)
-				.catch(error =>
+				.catch((error) =>
 					this.log.warn(
 						`Hybrid client IEN link failed appointment=${args.parentAppointmentId}: ${
 							error instanceof Error ? error.message : String(error)
@@ -716,7 +717,7 @@ export class DocumentReviewRequestsService {
 		const fileLinks = await this.loadOrderedReviewFiles(review.id)
 		const primaryNotarizationType =
 			review.notarizationType ??
-			fileLinks.find(f => f.notarizationType)?.notarizationType ??
+			fileLinks.find((f) => f.notarizationType)?.notarizationType ??
 			"acknowledgment"
 
 		const scheduledAt =
@@ -838,7 +839,7 @@ export class DocumentReviewRequestsService {
 				.select({ inviteeEmail: sessionRoomGuestInvites.inviteeEmail })
 				.from(sessionRoomGuestInvites)
 				.where(eq(sessionRoomGuestInvites.sessionRoomId, room.id))
-			const existingEmails = new Set(existing.map(row => row.inviteeEmail.trim().toLowerCase()))
+			const existingEmails = new Set(existing.map((row) => row.inviteeEmail.trim().toLowerCase()))
 
 			for (const invite of invites) {
 				if (existingEmails.has(invite.email)) continue
@@ -933,7 +934,7 @@ export class DocumentReviewRequestsService {
 		if (ctx.activeContext !== "firm") {
 			const stampedWorkspaceIds = [
 				...new Set(
-					rows.map(r => r.workspaceSubOrgId).filter((id): id is string => Boolean(id?.trim()))
+					rows.map((r) => r.workspaceSubOrgId).filter((id): id is string => Boolean(id?.trim()))
 				),
 			]
 			const firmWorkspaceIds = new Set<string>()
@@ -950,12 +951,12 @@ export class DocumentReviewRequestsService {
 					)
 				for (const org of firmOrgs) firmWorkspaceIds.add(org.id)
 			}
-			candidateRows = rows.filter(r =>
+			candidateRows = rows.filter((r) =>
 				isVisibleInPersonalWorkspace(r.workspaceSubOrgId, firmWorkspaceIds)
 			)
 		} else if (inFirmContext) {
 			// Same policy as appointments: firm lists only show jobs stamped with this firm.
-			candidateRows = rows.filter(r => r.workspaceSubOrgId === ctx.activeSubOrgId)
+			candidateRows = rows.filter((r) => r.workspaceSubOrgId === ctx.activeSubOrgId)
 		}
 
 		const visibleRows = await this.promoteLegacyPendingClientAcceptances(candidateRows)
@@ -964,7 +965,7 @@ export class DocumentReviewRequestsService {
 		if (!canBrowseOpenPool) return shaped
 
 		const viewerApprovals = await this.loadAlreadyApprovedReviewIds(ctx.userId)
-		return shaped.filter(request => {
+		return shaped.filter((request) => {
 			if (request.clientId === ctx.userId || request.enpId === ctx.userId) return true
 			if (request.status !== "open") return true
 			// Hide a permanent bar and a client denial still inside the 30-minute cooldown.
@@ -1039,7 +1040,7 @@ export class DocumentReviewRequestsService {
 			.limit(1)
 		if (!row) throw new ORPCError("NOT_FOUND", { message: `Review request ${id} not found` })
 
-		await assertEnpCanViewClientKycForReview(ctx, row, userId => this.userIsCertifiedEnp(userId))
+		await assertEnpCanViewClientKycForReview(ctx, row, (userId) => this.userIsCertifiedEnp(userId))
 
 		const clientName = await this.loadDisplayName(row.clientUserId)
 		const [profile] = await db
@@ -1133,7 +1134,8 @@ export class DocumentReviewRequestsService {
 	async downloadDmsResult(ctx: QlegalSessionContext | null, id: string, fileId: string) {
 		const review = await this.getOne(ctx, id)
 		const matches = review.files.filter(
-			file => file.notarizedResult?.status === "completed" && file.notarizedResult.fileId === fileId
+			(file) =>
+				file.notarizedResult?.status === "completed" && file.notarizedResult.fileId === fileId
 		)
 		if (matches.length !== 1)
 			throw new ORPCError("NOT_FOUND", { message: "Finalized result not found for this review" })
@@ -1348,7 +1350,7 @@ export class DocumentReviewRequestsService {
 		const uploadLimitMb = normalizeDocumentUploadLimitMb(input.uploadLimitMb)
 		await this.assertClientUploadFiles(
 			ctx.userId,
-			input.documents.map(d => d.fileObjectId),
+			input.documents.map((d) => d.fileObjectId),
 			{
 				skipTotalSizeLimit: appointmentPurpose === "consultation",
 				maxBytes: requestMaxBytesForLimitMb(uploadLimitMb),
@@ -1360,7 +1362,7 @@ export class DocumentReviewRequestsService {
 
 		// Keep every client upload as a separate review file (even byte-identical PDFs).
 		const seenFileIds = new Set<string>()
-		const uniqueDocuments = input.documents.filter(doc => {
+		const uniqueDocuments = input.documents.filter((doc) => {
 			if (seenFileIds.has(doc.fileObjectId)) return false
 			seenFileIds.add(doc.fileObjectId)
 			return true
@@ -1396,7 +1398,7 @@ export class DocumentReviewRequestsService {
 				.select({ email: users.email })
 				.from(users)
 				.where(inArray(users.id, [ctx.userId, ...(targetEnpId ? [targetEnpId] : [])]))
-			const reservedEmails = partyRows.map(r => r.email).filter((e): e is string => Boolean(e))
+			const reservedEmails = partyRows.map((r) => r.email).filter((e): e is string => Boolean(e))
 			// Only validation errors map to BAD_REQUEST; lookup failures above surface as-is.
 			try {
 				participantsForInsert = normalizeCreateParticipants({
@@ -1416,7 +1418,7 @@ export class DocumentReviewRequestsService {
 		}
 
 		const now = new Date()
-		const creation = await db.transaction(async tx => {
+		const creation = await db.transaction(async (tx) => {
 			const [inserted] = await tx
 				.insert(documentReviewRequests)
 				.values({
@@ -1520,11 +1522,24 @@ export class DocumentReviewRequestsService {
 			})
 			if (fileRows.length > 0) {
 				await tx.insert(documentReviewRequestFiles).values(fileRows)
+				await tx
+					.update(partnerDocumentHandoffs)
+					.set({ reviewRequestId: inserted.id, updatedAt: now })
+					.where(
+						and(
+							eq(partnerDocumentHandoffs.claimedByUserId, ctx.userId),
+							inArray(
+								partnerDocumentHandoffs.fileObjectId,
+								fileRows.map((file) => file.fileObjectId)
+							),
+							isNull(partnerDocumentHandoffs.reviewRequestId)
+						)
+					)
 			}
 
 			if (selectedDocTypes.length) {
 				await tx.insert(documentReviewRequestDocumentTypes).values(
-					selectedDocTypes.map(t => ({
+					selectedDocTypes.map((t) => ({
 						reviewRequestId: inserted.id,
 						enpDocumentTypeId: t.id,
 						pricePhpSnapshot: Math.floor(t.pricePhp),
@@ -1555,7 +1570,7 @@ export class DocumentReviewRequestsService {
 			})
 		} else {
 			// Do not block the create response on fan-out to every certified ENP.
-			void this.notifyCertifiedEnpsOfOpenUpload(inserted.id, ctx.userId).catch(err => {
+			void this.notifyCertifiedEnpsOfOpenUpload(inserted.id, ctx.userId).catch((err) => {
 				this.log.warn(
 					`notifyCertifiedEnpsOfOpenUpload failed for review=${inserted.id}: ${
 						err instanceof Error ? err.message : String(err)
@@ -1574,7 +1589,7 @@ export class DocumentReviewRequestsService {
 						enpId: targetEnpId,
 						directEnpUserId: shaped.directEnpUserId ?? targetEnpId,
 					}
-			void this.notifyUploadNeedsQuote(notifyPayload, { viaQrInvite }).catch(err => {
+			void this.notifyUploadNeedsQuote(notifyPayload, { viaQrInvite }).catch((err) => {
 				this.log.warn(
 					`upload-needs-quote email failed for review=${shaped.id} viaQr=${viaQrInvite}: ${
 						err instanceof Error ? err.message : String(err)
@@ -1661,7 +1676,7 @@ export class DocumentReviewRequestsService {
 
 		await this.assertClientUploadFiles(
 			clientUserId,
-			input.documents.map(d => d.fileObjectId),
+			input.documents.map((d) => d.fileObjectId),
 			{ skipTotalSizeLimit: appointmentPurpose === "consultation" }
 		)
 
@@ -1669,7 +1684,7 @@ export class DocumentReviewRequestsService {
 		const signerAdmissionMode = DEFAULT_SIGNER_ADMISSION_MODE
 
 		const seenFileIds = new Set<string>()
-		const uniqueDocuments = input.documents.filter(doc => {
+		const uniqueDocuments = input.documents.filter((doc) => {
 			if (seenFileIds.has(doc.fileObjectId)) return false
 			seenFileIds.add(doc.fileObjectId)
 			return true
@@ -1709,8 +1724,7 @@ export class DocumentReviewRequestsService {
 				workspaceSubOrgId,
 				title: input.title.trim(),
 				note: input.note?.trim() || null,
-				notarizationType:
-					input.notarizationType ?? uniqueDocuments[0]?.notarizationType ?? null,
+				notarizationType: input.notarizationType ?? uniqueDocuments[0]?.notarizationType ?? null,
 				sessionMode: input.sessionMode,
 				clientAppearanceMode: resolveClientAppearanceModeForSession({
 					sessionMode: input.sessionMode,
@@ -1778,7 +1792,7 @@ export class DocumentReviewRequestsService {
 
 		if (selectedDocTypes.length) {
 			await db.insert(documentReviewRequestDocumentTypes).values(
-				selectedDocTypes.map(t => ({
+				selectedDocTypes.map((t) => ({
 					reviewRequestId: inserted.id,
 					enpDocumentTypeId: t.id,
 					pricePhpSnapshot: Math.floor(t.pricePhp),
@@ -1797,7 +1811,7 @@ export class DocumentReviewRequestsService {
 		})
 
 		const shaped = (await this.shapeMany([inserted]))[0]!
-		void this.notifyUploadNeedsQuote(shaped).catch(err => {
+		void this.notifyUploadNeedsQuote(shaped).catch((err) => {
 			this.log.warn(
 				`upload-needs-quote email failed for review=${shaped.id}: ${
 					err instanceof Error ? err.message : String(err)
@@ -1876,7 +1890,7 @@ export class DocumentReviewRequestsService {
 		// rejects personal-workspace clients the ENP is otherwise allowed to upload for.
 
 		const seenFileIds = new Set<string>()
-		const uniqueDocuments = input.documents.filter(doc => {
+		const uniqueDocuments = input.documents.filter((doc) => {
 			if (seenFileIds.has(doc.fileObjectId)) return false
 			seenFileIds.add(doc.fileObjectId)
 			return true
@@ -1884,12 +1898,12 @@ export class DocumentReviewRequestsService {
 		const uploadLimitMb = normalizeDocumentUploadLimitMb(input.uploadLimitMb)
 		await this.assertClientUploadFiles(
 			clientUserId,
-			uniqueDocuments.map(d => d.fileObjectId),
+			uniqueDocuments.map((d) => d.fileObjectId),
 			{ maxBytes: requestMaxBytesForLimitMb(uploadLimitMb) }
 		)
 		await this.assertFreshEnpUploadsForClient(
 			enpUserId,
-			uniqueDocuments.map(d => d.fileObjectId)
+			uniqueDocuments.map((d) => d.fileObjectId)
 		)
 
 		assertNoEnpSigningPartyRoles(input)
@@ -2175,8 +2189,7 @@ export class DocumentReviewRequestsService {
 		const roleLabel = this.reviewRoleLabel(review)
 		const reviewUrl = `${publicAppUrl()}/upload-document/${review.id}`
 		const enpUserId = review.enpId ?? review.directEnpUserId ?? null
-		const enpName =
-			review.enpName ?? (enpUserId ? await this.loadDisplayName(enpUserId) : null)
+		const enpName = review.enpName ?? (enpUserId ? await this.loadDisplayName(enpUserId) : null)
 
 		await this.notifyClientUploadNeedsQuote(review)
 
@@ -2245,7 +2258,7 @@ export class DocumentReviewRequestsService {
 		rows: DocumentReviewRequestRow[]
 	): Promise<DocumentReviewRequestRow[]> {
 		const legacyIds = rows
-			.filter(row =>
+			.filter((row) =>
 				isLegacyPendingClientAcceptance({
 					status: row.status,
 					initiatedBy: row.initiatedBy,
@@ -2253,7 +2266,7 @@ export class DocumentReviewRequestsService {
 					clientAcceptedEnpAt: row.clientAcceptedEnpAt,
 				})
 			)
-			.map(row => row.id)
+			.map((row) => row.id)
 		if (legacyIds.length === 0) return rows
 
 		const now = new Date()
@@ -2272,22 +2285,22 @@ export class DocumentReviewRequestsService {
 			.returning()
 
 		if (promoted.length > 0) {
-			void this.notifyPromotedEnpApprovals(promoted).catch(err => {
+			void this.notifyPromotedEnpApprovals(promoted).catch((err) => {
 				this.log.warn(
 					`legacy ENP approval finalize failed: ${err instanceof Error ? err.message : String(err)}`
 				)
 			})
 		}
 
-		const promotedById = new Map(promoted.map(row => [row.id, row]))
-		return rows.map(row => promotedById.get(row.id) ?? row)
+		const promotedById = new Map(promoted.map((row) => [row.id, row]))
+		return rows.map((row) => promotedById.get(row.id) ?? row)
 	}
 
 	private async notifyPromotedEnpApprovals(rows: DocumentReviewRequestRow[]): Promise<void> {
 		const shaped = await this.shapeMany(rows)
 		await Promise.all(
-			shaped.map(async review => {
-				const row = rows.find(item => item.id === review.id)
+			shaped.map(async (review) => {
+				const row = rows.find((item) => item.id === review.id)
 				if (!row) return
 				const payload = {
 					reviewRequestId: row.id,
@@ -2436,7 +2449,7 @@ export class DocumentReviewRequestsService {
 			updated.id,
 			updated.clientUserId,
 			ctx.userId
-		).catch(error => {
+		).catch((error) => {
 			this.log.warn(
 				`Could not notify competing ENPs for review=${updated.id}: ${
 					error instanceof Error ? error.message : String(error)
@@ -2446,7 +2459,7 @@ export class DocumentReviewRequestsService {
 
 		const shaped = (await this.shapeMany([updated], { viewerUserId: ctx.userId }))[0]!
 		if ((updated.initiatedBy ?? "client") === "client") {
-			void this.notifyClientOfAssignedEnp(shaped).catch(err => {
+			void this.notifyClientOfAssignedEnp(shaped).catch((err) => {
 				this.log.warn(
 					`ENP approval email failed for review=${shaped.id}: ${
 						err instanceof Error ? err.message : String(err)
@@ -2454,14 +2467,14 @@ export class DocumentReviewRequestsService {
 				)
 			})
 			// Notices that used to fire when the client accepted, once, on this approval.
-			void this.notifyEnpOfClientDecision(shaped, "accepted").catch(err => {
+			void this.notifyEnpOfClientDecision(shaped, "accepted").catch((err) => {
 				this.log.warn(
 					`ENP approval quote email failed for review=${shaped.id}: ${
 						err instanceof Error ? err.message : String(err)
 					}`
 				)
 			})
-			void this.notifyClientUploadNeedsQuote(shaped).catch(err => {
+			void this.notifyClientUploadNeedsQuote(shaped).catch((err) => {
 				this.log.warn(
 					`upload-needs-quote client email failed for review=${shaped.id}: ${
 						err instanceof Error ? err.message : String(err)
@@ -2541,7 +2554,7 @@ export class DocumentReviewRequestsService {
 		const fileLinks = await this.loadOrderedReviewFiles(row.id)
 		if ((row.appointmentPurpose ?? "notarization") !== "consultation") {
 			const missingEdst = input.lineItems.find(
-				line => notarialActRequiresEdst(line.notarizationType) && (line.edstCount ?? 0) < 1
+				(line) => notarialActRequiresEdst(line.notarizationType) && (line.edstCount ?? 0) < 1
 			)
 			if (missingEdst) {
 				throw new ORPCError("BAD_REQUEST", { message: EDST_REQUIRED_FOR_ACT_MESSAGE })
@@ -2583,9 +2596,9 @@ export class DocumentReviewRequestsService {
 				})
 			}
 		} else {
-			const linkedIds = new Set(fileLinks.map(f => f.fileObjectId))
-			const lineIds = new Set(input.lineItems.map(li => li.fileObjectId))
-			if (linkedIds.size !== lineIds.size || [...linkedIds].some(id => !lineIds.has(id))) {
+			const linkedIds = new Set(fileLinks.map((f) => f.fileObjectId))
+			const lineIds = new Set(input.lineItems.map((li) => li.fileObjectId))
+			if (linkedIds.size !== lineIds.size || [...linkedIds].some((id) => !lineIds.has(id))) {
 				throw new ORPCError("BAD_REQUEST", {
 					message: "Quote must include exactly one line item per uploaded document",
 				})
@@ -2614,7 +2627,7 @@ export class DocumentReviewRequestsService {
 		const marketplaceSeats = isConsultation
 			? null
 			: resolveQuotedSessionSignerSeats({
-					lines: input.lineItems.map(item => ({
+					lines: input.lineItems.map((item) => ({
 						expectedSessionSignerCount: item.expectedSessionSignerCount,
 						sessionSignerRoles: item.sessionSignerRoles,
 						signingMode: item.signingMode === "pre_signed" ? "pre_signed" : "live",
@@ -2622,12 +2635,12 @@ export class DocumentReviewRequestsService {
 					})),
 					participants: row.hybridParticipants,
 					fallbackScheduledAt:
-						input.lineItems.find(item => item.sessionSignerSlots?.[0]?.scheduledAt)
+						input.lineItems.find((item) => item.sessionSignerSlots?.[0]?.scheduledAt)
 							?.sessionSignerSlots?.[0]?.scheduledAt ?? new Date().toISOString(),
 					includeHybridParticipants:
 						row.sessionMode === "hybrid" &&
 						(row.hybridParticipants?.length ?? 0) > 0 &&
-						input.lineItems.some(item => item.signingMode !== "pre_signed"),
+						input.lineItems.some((item) => item.signingMode !== "pre_signed"),
 				})
 		const quoteSignerCount = isConsultation ? 2 : marketplaceSeats!.roles.length
 		const quoteSignerRoles = isConsultation ? defaultSessionSignerRoles(2) : marketplaceSeats!.roles
@@ -2889,7 +2902,7 @@ export class DocumentReviewRequestsService {
 			.limit(1)
 		const enpEmail = enp?.email?.trim().toLowerCase()
 		if (!enpEmail) return
-		if (participants.some(p => p.email.trim().toLowerCase() === enpEmail)) {
+		if (participants.some((p) => p.email.trim().toLowerCase() === enpEmail)) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: `${enpEmail} is listed as a participant on this request. The notary cannot also be a signer; remove that participant before sending the quote.`,
 			})
@@ -3009,9 +3022,9 @@ export class DocumentReviewRequestsService {
 				})
 			}
 		} else {
-			const linkedIds = new Set(fileLinks.map(f => f.fileObjectId))
-			const lineIds = new Set(input.lineItems.map(li => li.fileObjectId))
-			if (linkedIds.size !== lineIds.size || [...linkedIds].some(id => !lineIds.has(id))) {
+			const linkedIds = new Set(fileLinks.map((f) => f.fileObjectId))
+			const lineIds = new Set(input.lineItems.map((li) => li.fileObjectId))
+			if (linkedIds.size !== lineIds.size || [...linkedIds].some((id) => !lineIds.has(id))) {
 				throw new ORPCError("BAD_REQUEST", {
 					message: "Quote must include exactly one line item per uploaded document",
 				})
@@ -3058,7 +3071,7 @@ export class DocumentReviewRequestsService {
 					}),
 				}
 			: resolveQuotedSessionSignerSeats({
-					lines: input.lineItems.map(item => {
+					lines: input.lineItems.map((item) => {
 						const slots = resolvedLineSlots.get(item.fileObjectId) ?? []
 						return {
 							signingMode: resolvedLineModes.get(item.fileObjectId) ?? "live",
@@ -3072,7 +3085,7 @@ export class DocumentReviewRequestsService {
 					includeHybridParticipants:
 						row.sessionMode === "hybrid" &&
 						(row.hybridParticipants?.length ?? 0) > 0 &&
-						[...resolvedLineModes.values()].some(mode => mode !== "pre_signed"),
+						[...resolvedLineModes.values()].some((mode) => mode !== "pre_signed"),
 				})
 		const quoteSignerSlots = sessionSeats.slots
 		const quoteSignerCount = sessionSeats.roles.length
@@ -3087,7 +3100,7 @@ export class DocumentReviewRequestsService {
 		}
 		await this.googleCalendar.assertSlotsAvailable(
 			requireAssignedEnpUserId(row),
-			quoteSignerSlots.filter(slot => slot.role === "enp").map(slot => slot.scheduledAt),
+			quoteSignerSlots.filter((slot) => slot.role === "enp").map((slot) => slot.scheduledAt),
 			resolvedDurationMinutes
 		)
 		await this.tokens.assertSufficientSessionQredits({
@@ -3183,11 +3196,11 @@ export class DocumentReviewRequestsService {
 			.select({ enpDocumentTypeId: documentReviewRequestDocumentTypes.enpDocumentTypeId })
 			.from(documentReviewRequestDocumentTypes)
 			.where(eq(documentReviewRequestDocumentTypes.reviewRequestId, row.id))
-		const bookedTypeIds = new Set(bookedTypes.map(t => t.enpDocumentTypeId))
+		const bookedTypeIds = new Set(bookedTypes.map((t) => t.enpDocumentTypeId))
 		const quoteEnpTypeIds = [
 			...new Set(
 				input.lineItems
-					.map(li => li.enpDocumentTypeId?.trim())
+					.map((li) => li.enpDocumentTypeId?.trim())
 					.filter((id): id is string => Boolean(id))
 			),
 		]
@@ -3197,9 +3210,9 @@ export class DocumentReviewRequestsService {
 					documentTypeIds: quoteEnpTypeIds,
 				})
 			: []
-		const enpCatalogTypeIds = new Set(catalogRows.map(t => t.id))
+		const enpCatalogTypeIds = new Set(catalogRows.map((t) => t.id))
 
-		const catalogById = new Map(catalogRows.map(row => [row.id, row.name]))
+		const catalogById = new Map(catalogRows.map((row) => [row.id, row.name]))
 		const now = new Date()
 		for (const item of input.lineItems) {
 			const enpDocTypeId = item.enpDocumentTypeId?.trim()
@@ -3339,7 +3352,7 @@ export class DocumentReviewRequestsService {
 				.delete(documentReviewRequestDocumentTypes)
 				.where(eq(documentReviewRequestDocumentTypes.reviewRequestId, row.id))
 			await db.insert(documentReviewRequestDocumentTypes).values(
-				catalogRows.map(t => ({
+				catalogRows.map((t) => ({
 					reviewRequestId: row.id,
 					enpDocumentTypeId: t.id,
 					pricePhpSnapshot: Math.floor(t.pricePhp),
@@ -3440,7 +3453,7 @@ export class DocumentReviewRequestsService {
 			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Quote update failed" })
 		}
 		const shaped = (await this.shapeMany([refreshed]))[0]!
-		void this.notifyQuoteSent(shaped).catch(err => {
+		void this.notifyQuoteSent(shaped).catch((err) => {
 			this.log.warn(
 				`quote-sent email failed for review=${shaped.id}: ${
 					err instanceof Error ? err.message : String(err)
@@ -3688,13 +3701,13 @@ export class DocumentReviewRequestsService {
 				sessionMode: "hybrid",
 				preferred: input.clientAppearanceMode ?? row.clientAppearanceMode,
 			}) ?? "in_person"
-		const participants = input.participants.map(p => ({
+		const participants = input.participants.map((p) => ({
 			...p,
 			email: p.email.trim().toLowerCase(),
 		}))
 		const validationError = validateHybridParticipants(
 			participants,
-			partyRows.map(r => r.email)
+			partyRows.map((r) => r.email)
 		)
 		if (validationError) throw new ORPCError("BAD_REQUEST", { message: validationError })
 
@@ -3766,13 +3779,13 @@ export class DocumentReviewRequestsService {
 			})
 			.from(documentReviewRequestFiles)
 			.where(and(eq(documentReviewRequestFiles.reviewRequestId, row.id), activeReviewFileSql()))
-		const anyLive = files.some(file => file.signingMode !== "pre_signed")
+		const anyLive = files.some((file) => file.signingMode !== "pre_signed")
 		if (files.length > 0 && !anyLive) return
 		const fallback = (row.quoteScheduledAt ?? new Date()).toISOString()
 		const seats = resolveQuotedSessionSignerSeats({
 			lines:
 				files.length > 0
-					? files.map(file => ({
+					? files.map((file) => ({
 							signingMode: file.signingMode === "pre_signed" ? "pre_signed" : "live",
 							sessionSignerSlots: file.slots ?? [],
 							sessionSignerRoles: file.roles ?? undefined,
@@ -3826,12 +3839,12 @@ export class DocumentReviewRequestsService {
 			})
 			.from(documentReviewRequestFiles)
 			.where(and(eq(documentReviewRequestFiles.reviewRequestId, reviewId), activeReviewFileSql()))
-		const anyLive = files.some(file => file.signingMode !== "pre_signed")
+		const anyLive = files.some((file) => file.signingMode !== "pre_signed")
 		if (files.length > 0 && !anyLive) return
 		const seats = resolveQuotedSessionSignerSeats({
 			lines:
 				files.length > 0
-					? files.map(file => ({
+					? files.map((file) => ({
 							signingMode: file.signingMode === "pre_signed" ? "pre_signed" : "live",
 							sessionSignerSlots: file.slots ?? [],
 							sessionSignerRoles: file.roles ?? undefined,
@@ -3920,7 +3933,7 @@ export class DocumentReviewRequestsService {
 				const fileLinks = await this.loadOrderedReviewFiles(current.id)
 				const primaryNotarizationType =
 					current.notarizationType ??
-					fileLinks.find(f => f.notarizationType)?.notarizationType ??
+					fileLinks.find((f) => f.notarizationType)?.notarizationType ??
 					"acknowledgment"
 				const enpUserId = requireAssignedEnpUserId(current)
 				await this.ensureConsultationDocumentsLinkedToAppointment(
@@ -3984,7 +3997,7 @@ export class DocumentReviewRequestsService {
 		const enpSubOrgId = await firmSubOrgIdForEnpUser(enpUserId)
 		const primaryNotarizationType =
 			row.notarizationType ??
-			fileLinks.find(f => f.notarizationType)?.notarizationType ??
+			fileLinks.find((f) => f.notarizationType)?.notarizationType ??
 			"acknowledgment"
 
 		const scheduledAt = resolveAcceptedQuoteSlot(row, input.selectedSlot)
@@ -4645,7 +4658,7 @@ export class DocumentReviewRequestsService {
 		const subOrgId = await this.resolveEnpSubOrgId(enpUserId)
 
 		const meetingFileLinks = await Promise.all(
-			fileLinks.map(async f => {
+			fileLinks.map(async (f) => {
 				const reviewSourceFileId = f.fileObjectId
 				const s3Key = (
 					await db
@@ -4737,7 +4750,7 @@ export class DocumentReviewRequestsService {
 		}
 		if (meetingFileLinks.length) {
 			await db.insert(appointmentDocuments).values(
-				meetingFileLinks.map(f => ({
+				meetingFileLinks.map((f) => ({
 					appointmentId: createdAppt.id,
 					fileObjectId: f.fileObjectId,
 					displayName: f.displayName,
@@ -4774,7 +4787,7 @@ export class DocumentReviewRequestsService {
 
 		if (reviewDocTypes.length) {
 			await db.insert(appointmentDocumentTypes).values(
-				reviewDocTypes.map(t => ({
+				reviewDocTypes.map((t) => ({
 					appointmentId: createdAppt.id,
 					enpDocumentTypeId: t.enpDocumentTypeId,
 					pricePhpSnapshot: t.pricePhpSnapshot,
@@ -4793,7 +4806,7 @@ export class DocumentReviewRequestsService {
 		)
 		if (activeQuicksignProjectId) {
 			await pruneOrphanAppointmentDocumentLinks(createdAppt.id, {
-				keepFileObjectIds: meetingFileLinks.map(file => file.fileObjectId),
+				keepFileObjectIds: meetingFileLinks.map((file) => file.fileObjectId),
 			})
 		}
 
@@ -4898,6 +4911,10 @@ export class DocumentReviewRequestsService {
 				expectedSessionSignerCount: createdAppt.expectedSessionSignerCount ?? 2,
 				sessionSignerRoles: createdAppt.sessionSignerRoles ?? ["enp", "principal"],
 				sessionSignerSlots: createdAppt.sessionSignerSlots ?? [],
+				sessionSignerSlotSigned: [],
+				viewerIsGuestInvitee: false,
+				viewerInviteRole: null,
+				viewerAppearanceMode: null,
 				signerAdmissionMode: createdAppt.signerAdmissionMode ?? DEFAULT_SIGNER_ADMISSION_MODE,
 				parentAppointmentId: createdAppt.parentAppointmentId ?? null,
 				childAppointmentIds: [],
@@ -4933,7 +4950,7 @@ export class DocumentReviewRequestsService {
 		const firstFile = fileLinks[0]!
 		await this.ienAttestation.assertSelectedTemplatesReady(
 			requireAssignedEnpUserId(row),
-			(["enp", "principal", "witness"] as const).map(role => ({
+			(["enp", "principal", "witness"] as const).map((role) => ({
 				notarizationType,
 				sessionMode: row.sessionMode,
 				signingMode: resolveQuicksignSigningModeFromReview(
@@ -5145,11 +5162,11 @@ export class DocumentReviewRequestsService {
 		}
 
 		const files = await this.loadOrderedReviewFiles(row.id)
-		const target = files.find(f => f.fileObjectId === previousFileObjectId)
+		const target = files.find((f) => f.fileObjectId === previousFileObjectId)
 		if (!target) {
 			throw new ORPCError("NOT_FOUND", { message: "That document is not part of this upload" })
 		}
-		if (files.some(f => f.fileObjectId === nextFileObjectId)) {
+		if (files.some((f) => f.fileObjectId === nextFileObjectId)) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "That file is already attached to this upload",
 			})
@@ -5157,7 +5174,7 @@ export class DocumentReviewRequestsService {
 
 		await this.assertClientUploadFiles(
 			ctx.userId,
-			[...files.filter(f => f !== target).map(f => f.fileObjectId), nextFileObjectId],
+			[...files.filter((f) => f !== target).map((f) => f.fileObjectId), nextFileObjectId],
 			{
 				skipTotalSizeLimit: (row.appointmentPurpose ?? "notarization") === "consultation",
 				maxBytes: requestMaxBytesForLimitMb(normalizeDocumentUploadLimitMb(row.uploadLimitMb)),
@@ -5176,7 +5193,7 @@ export class DocumentReviewRequestsService {
 		const fileSeats = nextSigning ? persistedSignerFields(nextSigning) : null
 		const requestSeats = nextSigning
 			? persistedRequestSignerFields(
-					files.map(f =>
+					files.map((f) =>
 						f === target
 							? nextSigning
 							: {
@@ -5188,7 +5205,7 @@ export class DocumentReviewRequestsService {
 				)
 			: null
 		const requestSigningMode = nextSigning
-			? files.some(f => (f === target ? nextSigning.signingMode : f.signingMode) === "pre_signed")
+			? files.some((f) => (f === target ? nextSigning.signingMode : f.signingMode) === "pre_signed")
 				? ("pre_signed" as const)
 				: ("live" as const)
 			: null
@@ -5254,7 +5271,7 @@ export class DocumentReviewRequestsService {
 			.where(eq(documentReviewRequests.id, row.id))
 			.returning()
 
-		const notifyEnpIds = new Set(withdrawnOffers.map(o => o.enpUserId))
+		const notifyEnpIds = new Set(withdrawnOffers.map((o) => o.enpUserId))
 		if (row.enpUserId) notifyEnpIds.add(row.enpUserId)
 		for (const enpUserId of notifyEnpIds) {
 			this.events.emitToUser(enpUserId, "document-review:updated", {
@@ -5301,7 +5318,7 @@ export class DocumentReviewRequestsService {
 
 		const fileObjectId = input.fileObjectId.trim()
 		const files = await this.loadOrderedReviewFiles(row.id)
-		const target = files.find(file => file.fileObjectId === fileObjectId)
+		const target = files.find((file) => file.fileObjectId === fileObjectId)
 		if (!target) {
 			throw new ORPCError("NOT_FOUND", { message: "That document is not part of this upload" })
 		}
@@ -5396,7 +5413,7 @@ export class DocumentReviewRequestsService {
 		const now = new Date()
 		const scheduledAt = new Date().toISOString()
 		const staged = await Promise.all(
-			remaining.map(async file => {
+			remaining.map(async (file) => {
 				const displayName = file.displayName?.trim() || "document.pdf"
 				const copied = await this.files.copyReviewAttachmentToMeetingDocument({
 					sourceFileId: file.fileObjectId,
@@ -5409,7 +5426,7 @@ export class DocumentReviewRequestsService {
 		)
 
 		await db.insert(appointmentDocuments).values(
-			staged.map(file => ({
+			staged.map((file) => ({
 				appointmentId,
 				fileObjectId: file.fileObjectId,
 				displayName: file.displayName,
@@ -5453,7 +5470,7 @@ export class DocumentReviewRequestsService {
 
 		const nextFileObjectId = input.fileObjectId.trim()
 		const refreshedCopies = await this.prepareSigningCopiesForNewVersion(input, nextFileObjectId)
-		const result = await db.transaction(async tx => {
+		const result = await db.transaction(async (tx) => {
 			const [row] = await tx
 				.select()
 				.from(documentReviewRequests)
@@ -5483,13 +5500,13 @@ export class DocumentReviewRequestsService {
 				.where(and(eq(documentReviewRequestFiles.reviewRequestId, row.id), activeReviewFileSql()))
 			const requestedKey = input.documentKey.trim()
 			const target = fileRows.find(
-				f => (f.documentKey ?? f.fileObjectId) === requestedKey || f.fileObjectId === requestedKey
+				(f) => (f.documentKey ?? f.fileObjectId) === requestedKey || f.fileObjectId === requestedKey
 			)
 			if (!target) {
 				throw new ORPCError("NOT_FOUND", { message: "That document is not part of this upload" })
 			}
 			const documentKey = target.documentKey ?? target.fileObjectId
-			if (fileRows.some(f => f.fileObjectId === nextFileObjectId)) {
+			if (fileRows.some((f) => f.fileObjectId === nextFileObjectId)) {
 				throw new ORPCError("BAD_REQUEST", {
 					message: "That file is already attached to this upload",
 				})
@@ -5517,7 +5534,7 @@ export class DocumentReviewRequestsService {
 						.from(appointments)
 						.where(inArray(appointments.id, linkedAppointmentIds))
 				: []
-			if (linkedStatuses.some(a => a.status === "ended" || a.status === "cancelled")) {
+			if (linkedStatuses.some((a) => a.status === "ended" || a.status === "cancelled")) {
 				throw new ORPCError("BAD_REQUEST", {
 					message:
 						"The session has finished or been cancelled, so the document can no longer be changed",
@@ -5530,7 +5547,7 @@ export class DocumentReviewRequestsService {
 				appointmentIds: linkedAppointmentIds,
 				quicksignProjectIds: [target.quicksignProjectId, row.activeQuicksignProjectId],
 			})
-			if (signingCopies.projects.some(project => project.atProvider)) {
+			if (signingCopies.projects.some((project) => project.atProvider)) {
 				throw new ORPCError("BAD_REQUEST", {
 					message: "Signing has already started for this document, so it can no longer be changed",
 				})
@@ -5538,7 +5555,7 @@ export class DocumentReviewRequestsService {
 
 			const signing = this.resolvePaidVersionSigning(target, input.signerStatuses)
 
-			const otherIds = fileRows.filter(f => f !== target).map(f => f.fileObjectId)
+			const otherIds = fileRows.filter((f) => f !== target).map((f) => f.fileObjectId)
 			await this.assertClientUploadFiles(row.clientUserId, [...otherIds, nextFileObjectId], {
 				skipTotalSizeLimit: (row.appointmentPurpose ?? "notarization") === "consultation",
 				maxBytes: requestMaxBytesForLimitMb(normalizeDocumentUploadLimitMb(row.uploadLimitMb)),
@@ -5787,7 +5804,7 @@ export class DocumentReviewRequestsService {
 					.from(fileObjects)
 					.where(and(eq(fileObjects.sha256, source.sha256), isNull(fileObjects.deletedAt)))
 			: []
-		const purposeByFileId = new Map<string, string>(sameBytes.map(f => [f.id, f.purpose]))
+		const purposeByFileId = new Map<string, string>(sameBytes.map((f) => [f.id, f.purpose]))
 		const fileIds = [...new Set([args.reviewFileObjectId, ...purposeByFileId.keys()])]
 
 		const appointmentDocs = args.appointmentIds.length
@@ -5825,7 +5842,7 @@ export class DocumentReviewRequestsService {
 
 		return {
 			appointmentDocuments: appointmentDocs,
-			projects: projectRows.map(project => ({
+			projects: projectRows.map((project) => ({
 				id: project.id,
 				documentFileObjectId: project.documentFileObjectId,
 				atProvider: Boolean(project.doconchainProjectUuid),
@@ -5859,7 +5876,7 @@ export class DocumentReviewRequestsService {
 			.where(and(eq(documentReviewRequestFiles.reviewRequestId, row.id), activeReviewFileSql()))
 		const requestedKey = input.documentKey.trim()
 		const target = fileRows.find(
-			f => (f.documentKey ?? f.fileObjectId) === requestedKey || f.fileObjectId === requestedKey
+			(f) => (f.documentKey ?? f.fileObjectId) === requestedKey || f.fileObjectId === requestedKey
 		)
 		if (!target) return null
 		// QUA-266: validate the signer answers before any signing copy is written.
@@ -5872,11 +5889,11 @@ export class DocumentReviewRequestsService {
 		})
 		const usedPurposes = new Set(
 			[
-				...copies.appointmentDocuments.map(d => d.fileObjectId),
-				...copies.projects.map(p => p.documentFileObjectId),
+				...copies.appointmentDocuments.map((d) => d.fileObjectId),
+				...copies.projects.map((p) => p.documentFileObjectId),
 			]
-				.filter(id => id !== target.fileObjectId)
-				.map(id => copies.purposeByFileId.get(id))
+				.filter((id) => id !== target.fileObjectId)
+				.map((id) => copies.purposeByFileId.get(id))
 		)
 		if (usedPurposes.size === 0) return null
 
@@ -5891,7 +5908,7 @@ export class DocumentReviewRequestsService {
 		)
 
 		const result: { meetingFileObjectId?: string; qsOriginalFileObjectId?: string } = {}
-		if ([...usedPurposes].some(purpose => purpose !== "qs_original")) {
+		if ([...usedPurposes].some((purpose) => purpose !== "qs_original")) {
 			result.meetingFileObjectId = (
 				await this.files.copyReviewAttachmentToMeetingDocument({
 					sourceFileId: nextFileObjectId,
@@ -6152,11 +6169,11 @@ export class DocumentReviewRequestsService {
 	): number {
 		if (activeQuicksignProjectId?.trim()) {
 			const idx = orderedLinks.findIndex(
-				link => link.quicksignProjectId === activeQuicksignProjectId
+				(link) => link.quicksignProjectId === activeQuicksignProjectId
 			)
 			if (idx >= 0) return idx + 1
 		}
-		const firstWithoutProject = orderedLinks.findIndex(link => !link.quicksignProjectId)
+		const firstWithoutProject = orderedLinks.findIndex((link) => !link.quicksignProjectId)
 		if (firstWithoutProject >= 0) return firstWithoutProject + 1
 		return Math.max(1, orderedLinks.length)
 	}
@@ -6299,8 +6316,8 @@ export class DocumentReviewRequestsService {
 		// wrong PDF. Match copies by sha256 (then displayName) instead.
 		const shaIds = [
 			...new Set([
-				...reviewFiles.map(file => file.fileObjectId),
-				...apptDocs.map(doc => doc.fileObjectId),
+				...reviewFiles.map((file) => file.fileObjectId),
+				...apptDocs.map((doc) => doc.fileObjectId),
 			]),
 		]
 		const shaRows =
@@ -6310,7 +6327,7 @@ export class DocumentReviewRequestsService {
 						.from(fileObjects)
 						.where(inArray(fileObjects.id, shaIds))
 				: []
-		const shaByFileId = new Map(shaRows.map(file => [file.id, file.sha256]))
+		const shaByFileId = new Map(shaRows.map((file) => [file.id, file.sha256]))
 		const paired = pairReviewFilesWithAppointmentDocuments({
 			reviewFiles,
 			appointmentDocs: apptDocs,
@@ -6458,7 +6475,7 @@ export class DocumentReviewRequestsService {
 	): Promise<string | null> {
 		const ordered = [...fileLinks].sort((a, b) => a.sortOrder - b.sortOrder)
 		const projectIds = ordered
-			.map(link => link.quicksignProjectId?.trim())
+			.map((link) => link.quicksignProjectId?.trim())
 			.filter((id): id is string => Boolean(id))
 		if (!projectIds.length) return activeQuicksignProjectId ?? null
 
@@ -6467,7 +6484,7 @@ export class DocumentReviewRequestsService {
 			.from(quicksignProjects)
 			.where(inArray(quicksignProjects.id, projectIds))
 
-		const statusById = new Map(rows.map(row => [row.id, row.status]))
+		const statusById = new Map(rows.map((row) => [row.id, row.status]))
 		let firstIncompleteProjectId: string | null = null
 		for (const link of ordered) {
 			const projectId = link.quicksignProjectId?.trim()
@@ -6560,10 +6577,10 @@ export class DocumentReviewRequestsService {
 		if (rows.length === 0) return 0
 
 		const preApprovalCount = rows.filter(
-			row => row.status === "pending" || row.status === "quote_sent"
+			(row) => row.status === "pending" || row.status === "quote_sent"
 		).length
 
-		const approvedRows = rows.filter(row => row.status === "approved")
+		const approvedRows = rows.filter((row) => row.status === "approved")
 		if (approvedRows.length === 0) return preApprovalCount
 
 		const fileRows = await db
@@ -6577,7 +6594,7 @@ export class DocumentReviewRequestsService {
 				and(
 					inArray(
 						documentReviewRequestFiles.reviewRequestId,
-						approvedRows.map(row => row.id)
+						approvedRows.map((row) => row.id)
 					),
 					activeReviewFileSql()
 				)
@@ -6599,7 +6616,7 @@ export class DocumentReviewRequestsService {
 			rawFilesByRequest
 		)
 		const activeApprovedCount = approvedRows.filter(
-			row => !(completeById.get(row.id) ?? false)
+			(row) => !(completeById.get(row.id) ?? false)
 		).length
 		return preApprovalCount + activeApprovedCount
 	}
@@ -7020,7 +7037,7 @@ export class DocumentReviewRequestsService {
 	): Promise<DocumentReviewRequestRow[]> {
 		const now = Date.now()
 		const toExtend = rows.filter(
-			row =>
+			(row) =>
 				row.status === "open" &&
 				!row.enpUserId &&
 				row.offersOpenUntil !== null &&
@@ -7054,7 +7071,7 @@ export class DocumentReviewRequestsService {
 		}
 
 		if (extendedById.size === 0) return rows
-		return rows.map(row => extendedById.get(row.id) ?? row)
+		return rows.map((row) => extendedById.get(row.id) ?? row)
 	}
 
 	private async notifyCertifiedEnpsOfOpenUpload(
@@ -7127,12 +7144,12 @@ export class DocumentReviewRequestsService {
 			.from(secretarySubOrgMemberships)
 			.innerJoin(enpProfiles, enpInSecretaryOrg())
 			.where(eq(enpProfiles.userId, enpUserId))
-			.then(rows => {
-				for (const secretaryUserId of new Set(rows.map(row => row.secretaryUserId))) {
+			.then((rows) => {
+				for (const secretaryUserId of new Set(rows.map((row) => row.secretaryUserId))) {
 					this.events.emitToUser(secretaryUserId, event, payload)
 				}
 			})
-			.catch(error => {
+			.catch((error) => {
 				const message = error instanceof Error ? error.message : String(error)
 				this.log.warn(`Could not notify secretary users for ENP ${enpUserId}: ${message}`)
 			})
@@ -7449,7 +7466,7 @@ export class DocumentReviewRequestsService {
 		const subOrgId = await this.resolveEnpSubOrgId(enpUserId)
 		const primaryNotarizationType =
 			row.notarizationType ??
-			fileLinks.find(f => f.notarizationType)?.notarizationType ??
+			fileLinks.find((f) => f.notarizationType)?.notarizationType ??
 			"acknowledgment"
 		const scheduledAt = lockedScheduledAt ?? resolveQuoteAppointmentPlaceholderSlot(row)
 		const now = new Date()
@@ -7504,7 +7521,7 @@ export class DocumentReviewRequestsService {
 		const meetingFileLinks = isInPersonQuote
 			? []
 			: await Promise.all(
-					fileLinks.map(async f => {
+					fileLinks.map(async (f) => {
 						const s3Key = (
 							await db
 								.select({ s3Key: fileObjects.s3Key })
@@ -7580,7 +7597,7 @@ export class DocumentReviewRequestsService {
 
 		if (meetingFileLinks.length) {
 			await db.insert(appointmentDocuments).values(
-				meetingFileLinks.map(f => ({
+				meetingFileLinks.map((f) => ({
 					appointmentId: createdAppt.id,
 					fileObjectId: f.fileObjectId,
 					displayName: f.displayName,
@@ -7632,7 +7649,7 @@ export class DocumentReviewRequestsService {
 
 		if (reviewDocTypes.length) {
 			await db.insert(appointmentDocumentTypes).values(
-				reviewDocTypes.map(t => ({
+				reviewDocTypes.map((t) => ({
 					appointmentId: createdAppt.id,
 					enpDocumentTypeId: t.enpDocumentTypeId,
 					pricePhpSnapshot: t.pricePhpSnapshot,
@@ -7774,10 +7791,10 @@ export class DocumentReviewRequestsService {
 				and(eq(appointmentDocuments.appointmentId, appointmentId), isNull(fileObjects.deletedAt))
 			)
 
-		const existingIds = new Set(existing.map(e => e.fileObjectId))
+		const existingIds = new Set(existing.map((e) => e.fileObjectId))
 		const existingSha = new Set(
 			existing
-				.map(e => e.sha256)
+				.map((e) => e.sha256)
 				.filter((sha): sha is string => typeof sha === "string" && sha.length > 0)
 		)
 
@@ -7788,7 +7805,7 @@ export class DocumentReviewRequestsService {
 		const subOrgId = await this.resolveEnpSubOrgId(enpUserId)
 		const primaryNotarizationType =
 			row.notarizationType ??
-			fileLinks.find(f => f.notarizationType)?.notarizationType ??
+			fileLinks.find((f) => f.notarizationType)?.notarizationType ??
 			"acknowledgment"
 
 		for (const f of fileLinks) {
@@ -7941,9 +7958,13 @@ export class DocumentReviewRequestsService {
 				expectedSessionSignerCount: apt.expectedSessionSignerCount ?? 2,
 				sessionSignerRoles: apt.sessionSignerRoles ?? ["enp", "principal"],
 				sessionSignerSlots: apt.sessionSignerSlots ?? [],
+				sessionSignerSlotSigned: [],
+				viewerIsGuestInvitee: false,
+				viewerInviteRole: null,
+				viewerAppearanceMode: null,
 				signerAdmissionMode: apt.signerAdmissionMode ?? DEFAULT_SIGNER_ADMISSION_MODE,
 				parentAppointmentId: apt.parentAppointmentId ?? null,
-				childAppointmentIds: childRows.map(child => child.id),
+				childAppointmentIds: childRows.map((child) => child.id),
 				createdAt: apt.createdAt,
 				updatedAt: apt.updatedAt,
 			},
@@ -7960,7 +7981,7 @@ export class DocumentReviewRequestsService {
 			result.set(row.id, false)
 		}
 
-		const approvedRows = rows.filter(r => r.status === "approved")
+		const approvedRows = rows.filter((r) => r.status === "approved")
 		if (!approvedRows.length) return result
 
 		const allProjectIds = new Set<string>()
@@ -7990,7 +8011,7 @@ export class DocumentReviewRequestsService {
 						.where(inArray(quicksignProjects.id, [...allProjectIds]))
 				: []
 
-		const projectById = new Map(projectRows.map(project => [project.id, project]))
+		const projectById = new Map(projectRows.map((project) => [project.id, project]))
 		const appointmentIds = new Set(directAppointmentIds)
 		for (const project of projectRows) {
 			const appointmentId = project.appointmentId?.trim()
@@ -8012,7 +8033,7 @@ export class DocumentReviewRequestsService {
 						.where(inArray(appointments.id, [...appointmentIds]))
 				: []
 
-		const aptById = new Map(aptRows.map(apt => [apt.id, apt]))
+		const aptById = new Map(aptRows.map((apt) => [apt.id, apt]))
 
 		const parentIdsForChildren = [...directAppointmentIds]
 		const childRows =
@@ -8044,17 +8065,17 @@ export class DocumentReviewRequestsService {
 			if (!files.length && row.approvedPath !== "meeting") continue
 
 			const projectIds = files
-				.map(file => file.quicksignProjectId?.trim())
+				.map((file) => file.quicksignProjectId?.trim())
 				.filter((id): id is string => Boolean(id))
 
 			if (row.approvedPath === "quicksign") {
 				if (projectIds.length !== files.length) continue
-				if (!projectIds.every(id => projectById.get(id)?.status === "completed")) continue
+				if (!projectIds.every((id) => projectById.get(id)?.status === "completed")) continue
 
 				const linkedAptIds = [
 					...new Set(
 						projectIds
-							.map(id => projectById.get(id)?.appointmentId?.trim())
+							.map((id) => projectById.get(id)?.appointmentId?.trim())
 							.filter((id): id is string => Boolean(id))
 					),
 				]
@@ -8065,13 +8086,15 @@ export class DocumentReviewRequestsService {
 				}
 
 				/** Live IEN: ENP seal (project completed) finishes notarization — do not wait on ENB. */
-				const requiresEnb = projectIds.some(id => projectById.get(id)?.signingMode === "pre_signed")
+				const requiresEnb = projectIds.some(
+					(id) => projectById.get(id)?.signingMode === "pre_signed"
+				)
 				if (!requiresEnb) {
 					result.set(row.id, true)
 					continue
 				}
 
-				const allAppointmentsComplete = linkedAptIds.every(aptId => {
+				const allAppointmentsComplete = linkedAptIds.every((aptId) => {
 					const apt = aptById.get(aptId)
 					if (!apt) return false
 					if (apt.kind === "quicksign" && apt.sessionMode === "in_person") {
@@ -8093,7 +8116,7 @@ export class DocumentReviewRequestsService {
 				const children = childrenByParent.get(aptId) ?? []
 				/** Ignore cancelled/declined shells left over from topology changes. */
 				const activeChildren = children.filter(
-					child => child.status !== "cancelled" && child.status !== "declined"
+					(child) => child.status !== "cancelled" && child.status !== "declined"
 				)
 				/**
 				 * Complete when the approved parent session ended (including shared-schedule
@@ -8101,12 +8124,12 @@ export class DocumentReviewRequestsService {
 				 */
 				const completeViaParent = apt.status === "ended"
 				const completeViaChildren =
-					activeChildren.length > 0 && activeChildren.every(child => child.status === "ended")
+					activeChildren.length > 0 && activeChildren.every((child) => child.status === "ended")
 				if (!completeViaParent && !completeViaChildren) continue
 
 				if (
 					projectIds.length > 0 &&
-					!projectIds.every(id => projectById.get(id)?.status === "completed")
+					!projectIds.every((id) => projectById.get(id)?.status === "completed")
 				) {
 					continue
 				}
@@ -8127,7 +8150,7 @@ export class DocumentReviewRequestsService {
 		const viewerApprovals = viewerUserId
 			? await this.loadAlreadyApprovedReviewIds(
 					viewerUserId,
-					rows.map(r => r.id)
+					rows.map((r) => r.id)
 				)
 			: {
 					blockedIds: new Set<string>(),
@@ -8141,17 +8164,17 @@ export class DocumentReviewRequestsService {
 
 		const userIds = [
 			...new Set(
-				rows.flatMap(r => [r.clientUserId, r.enpUserId].filter((id): id is string => Boolean(id)))
+				rows.flatMap((r) => [r.clientUserId, r.enpUserId].filter((id): id is string => Boolean(id)))
 			),
 		]
 		const names = await this.loadDisplayNames(userIds)
-		const clientEmails = await this.loadClientEmails(rows.map(r => r.clientUserId))
+		const clientEmails = await this.loadClientEmails(rows.map((r) => r.clientUserId))
 		const firmEnpIds = new Set<string>()
 		const uniqueEnpIds = [
-			...new Set(rows.map(row => row.enpUserId).filter((id): id is string => Boolean(id))),
+			...new Set(rows.map((row) => row.enpUserId).filter((id): id is string => Boolean(id))),
 		]
 		await Promise.all(
-			uniqueEnpIds.map(async enpId => {
+			uniqueEnpIds.map(async (enpId) => {
 				if (await firmSubOrgIdForEnpUser(enpId)) firmEnpIds.add(enpId)
 			})
 		)
@@ -8170,7 +8193,7 @@ export class DocumentReviewRequestsService {
 			}
 		}
 
-		const requestIds = rows.map(r => r.id)
+		const requestIds = rows.map((r) => r.id)
 		const fileRows = requestIds.length
 			? await db
 					.select({
@@ -8244,7 +8267,9 @@ export class DocumentReviewRequestsService {
 		}
 
 		const projectIdsForResults = [
-			...new Set(fileRows.map(f => f.quicksignProjectId).filter((id): id is string => Boolean(id))),
+			...new Set(
+				fileRows.map((f) => f.quicksignProjectId).filter((id): id is string => Boolean(id))
+			),
 		]
 		const resultRows = projectIdsForResults.length
 			? await db
@@ -8272,7 +8297,7 @@ export class DocumentReviewRequestsService {
 					.innerJoin(appointments, eq(appointments.id, quicksignProjects.appointmentId))
 					.where(inArray(quicksignProjects.id, projectIdsForResults))
 			: []
-		const resultsByProject = new Map(resultRows.map(row => [row.projectId, row]))
+		const resultsByProject = new Map(resultRows.map((row) => [row.projectId, row]))
 		// Which documents the signing provider already holds. Costs a few queries per document, so it
 		// is only worked out for a single request (the detail page), where the Upload button lives.
 		const signingLockedFileIds = new Set<string>()
@@ -8285,7 +8310,7 @@ export class DocumentReviewRequestsService {
 					appointmentIds,
 					quicksignProjectIds: [f.quicksignProjectId, only.activeQuicksignProjectId],
 				})
-				if (copies.projects.some(project => project.atProvider)) {
+				if (copies.projects.some((project) => project.atProvider)) {
 					signingLockedFileIds.add(f.fileObjectId)
 				}
 			}
@@ -8386,7 +8411,9 @@ export class DocumentReviewRequestsService {
 
 		const approvedParentIds = [
 			...new Set(
-				rows.map(row => row.approvedAppointmentId?.trim()).filter((id): id is string => Boolean(id))
+				rows
+					.map((row) => row.approvedAppointmentId?.trim())
+					.filter((id): id is string => Boolean(id))
 			),
 		]
 		const childAppointmentRows =
@@ -8410,7 +8437,7 @@ export class DocumentReviewRequestsService {
 			childIdsByParent.set(parentId, bucket)
 		}
 
-		const reviewIds = rows.map(r => r.id)
+		const reviewIds = rows.map((r) => r.id)
 		let offerRows: (typeof documentReviewOffers.$inferSelect)[] = []
 		if (reviewIds.length > 0) {
 			try {
@@ -8434,7 +8461,7 @@ export class DocumentReviewRequestsService {
 				offerRows = []
 			}
 		}
-		const offerEnpIds = [...new Set(offerRows.map(o => o.enpUserId))]
+		const offerEnpIds = [...new Set(offerRows.map((o) => o.enpUserId))]
 		for (const enpId of offerEnpIds) {
 			if (!names.has(enpId)) {
 				names.set(enpId, await this.loadDisplayName(enpId))

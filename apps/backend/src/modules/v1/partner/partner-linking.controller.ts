@@ -65,6 +65,27 @@ export class PartnerLinkingController {
 @Controller()
 export class PartnerLinkConsentController {
 	constructor(private readonly service: PartnerLinkingService) {}
+	@Implement(v1.partnerLinkConsent.getConnection)
+	getConnection(
+		@Req() req: Request,
+		@Res({ passthrough: true }) res: Response,
+		@Session() session: UserSession
+	) {
+		return implement(v1.partnerLinkConsent.getConnection).handler(({ input }) =>
+			this.service.ownerConnection(owner(req, res, session), input.id)
+		)
+	}
+	@Implement(v1.partnerLinkConsent.documentConsent)
+	documentConsent(
+		@Req() req: Request,
+		@Res({ passthrough: true }) res: Response,
+		@Session() session: UserSession
+	) {
+		return implement(v1.partnerLinkConsent.documentConsent).handler(({ input }) =>
+			this.service.documentConsent(owner(req, res, session), input.id, input.enabled)
+		)
+	}
+
 	@Implement(v1.partnerLinkConsent.get)
 	get(
 		@Req() req: Request,

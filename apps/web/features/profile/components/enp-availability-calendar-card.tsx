@@ -6,6 +6,7 @@ import {
 	monthDateKeys,
 	startOfMonth,
 	type AvailabilityDays,
+	type AvailabilitySchedule,
 } from "@cla404/full-calendar-availability"
 import "@cla404/full-calendar-availability/styles.css"
 import { Calendar03Icon } from "@hugeicons/core-free-icons"
@@ -26,6 +27,10 @@ import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 
 const DEFAULT_TIME_ZONE = "Asia/Manila"
 
+type AvailabilityPurpose = "notarization" | "consultation"
+
+type AvailabilityDaysPatch = Record<string, string[] | null>
+
 function daysEqual(a: AvailabilityDays, b: AvailabilityDays): boolean {
 	const keys = new Set([...Object.keys(a), ...Object.keys(b)])
 	for (const key of keys) {
@@ -41,27 +46,72 @@ function daysEqual(a: AvailabilityDays, b: AvailabilityDays): boolean {
 	return true
 }
 
+function timesEqual(left: string[] | undefined, right: string[] | undefined): boolean {
+	const a = left ?? null
+	const b = right ?? null
+	if (a === null && b === null) return true
+	if (a === null || b === null) return false
+	if (a.length !== b.length) return false
+	for (let i = 0; i < a.length; i++) {
+		if (a[i] !== b[i]) return false
+	}
+	return true
+}
+
+/**
+ * Build an update patch: null clears a saved override; arrays set Open/Off.
+ * Unchanged keys are omitted.
+ */
+function buildAvailabilityPatch(
+	saved: AvailabilityDays,
+	draft: AvailabilityDays
+): AvailabilityDaysPatch | null {
+	const patch: AvailabilityDaysPatch = {}
+	const keys = new Set([...Object.keys(saved), ...Object.keys(draft)])
+	for (const key of keys) {
+		const inDraft = Object.prototype.hasOwnProperty.call(draft, key)
+		const inSaved = Object.prototype.hasOwnProperty.call(saved, key)
+		if (!inDraft && inSaved) {
+			patch[key] = null
+			continue
+		}
+		if (inDraft && !timesEqual(draft[key], saved[key])) {
+			patch[key] = draft[key] ?? []
+		}
+	}
+	return Object.keys(patch).length > 0 ? patch : null
+}
+
+/** Overlay explicit draft patches onto effective (booking) hours for display. */
+function mergeDisplayDays(effective: AvailabilityDays, explicit: AvailabilityDays): AvailabilityDays {
+	return { ...effective, ...explicit }
+}
+
 export function EnpAvailabilityCalendarCard({
 	className,
 	title = "Schedule & Availability",
 	description,
+	purposes = ["notarization", "consultation"],
 	source,
 }: {
 	className?: string
 	title?: string
 	description?: string
+	/** Lawyers only set consultation hours. ENPs/secretary get both on one calendar. */
+	purposes?: AvailabilityPurpose[]
 	/** When set, edit another person's schedule instead of the signed-in ENP. */
 	source?: {
 		data: GetMyEnpAvailabilityResult | undefined
 		isPending: boolean
 		isSaving: boolean
 		save: (input: UpdateMyEnpAvailability) => Promise<unknown>
-		/** Keep query in sync when the visible month changes (secretary). */
 		onMonthRangeChange?: (range: { fromDate: string; toDate: string }) => void
 	}
 }) {
 	const [month, setMonth] = React.useState(() => startOfMonth(new Date()))
 	const range = React.useMemo(() => monthDateKeys(month), [month])
+	const showNotarization = purposes.includes("notarization")
+	const showConsultation = purposes.includes("consultation")
 
 	const selfQuery = useMyEnpAvailabilityQuery({
 		fromDate: range.fromDate,
@@ -76,16 +126,41 @@ export function EnpAvailabilityCalendarCard({
 	const timeZone = availability?.timeZone ?? DEFAULT_TIME_ZONE
 	const timeZoneLabel = timeZone.replace(/_/g, " ")
 
-	const savedDays = React.useMemo<AvailabilityDays>(
+	const savedExplicitNotarization = React.useMemo<AvailabilityDays>(
 		() => availability?.days ?? {},
 		[availability?.days]
 	)
-	const [draft, setDraft] = React.useState<AvailabilityDays | null>(null)
-	const value = draft ?? savedDays
-	const dirty = draft !== null && !daysEqual(draft, savedDays)
+	const savedExplicitConsultation = React.useMemo<AvailabilityDays>(
+		() => availability?.consultationDays ?? {},
+		[availability?.consultationDays]
+	)
+	const effectiveNotarization = React.useMemo<AvailabilityDays>(
+		() => availability?.effectiveDays ?? {},
+		[availability?.effectiveDays]
+	)
+	const effectiveConsultation = React.useMemo<AvailabilityDays>(
+		() => availability?.effectiveConsultationDays ?? {},
+		[availability?.effectiveConsultationDays]
+	)
+
+	/** Drafts are explicit-only maps (what we display as overrides). */
+	const [draftNotarization, setDraftNotarization] = React.useState<AvailabilityDays | null>(null)
+	const [draftConsultation, setDraftConsultation] = React.useState<AvailabilityDays | null>(null)
+
+	const explicitNotarization = draftNotarization ?? savedExplicitNotarization
+	const explicitConsultation = draftConsultation ?? savedExplicitConsultation
+	const displayNotarization = mergeDisplayDays(effectiveNotarization, explicitNotarization)
+	const displayConsultation = mergeDisplayDays(effectiveConsultation, explicitConsultation)
+
+	const notarizationDirty =
+		draftNotarization !== null && !daysEqual(draftNotarization, savedExplicitNotarization)
+	const consultationDirty =
+		draftConsultation !== null && !daysEqual(draftConsultation, savedExplicitConsultation)
+	const dirty = notarizationDirty || consultationDirty
 
 	React.useEffect(() => {
-		setDraft(null)
+		setDraftNotarization(null)
+		setDraftConsultation(null)
 	}, [range.fromDate, range.toDate])
 
 	const onMonthRangeChange = source?.onMonthRangeChange
@@ -93,21 +168,81 @@ export function EnpAvailabilityCalendarCard({
 		onMonthRangeChange?.(range)
 	}, [range.fromDate, range.toDate, onMonthRangeChange])
 
+	const schedules = React.useMemo(() => {
+		const next: AvailabilitySchedule[] = []
+		if (showNotarization) {
+			next.push({
+				id: "notarization",
+				shortLabel: "N",
+				label: "Notarization",
+				tone: "green",
+				days: displayNotarization,
+				explicitDays: explicitNotarization,
+			})
+		}
+		if (showConsultation) {
+			next.push({
+				id: "consultation",
+				shortLabel: "C",
+				label: "Consultation",
+				tone: "blue",
+				days: displayConsultation,
+				explicitDays: explicitConsultation,
+			})
+		}
+		return next
+	}, [
+		showNotarization,
+		showConsultation,
+		displayNotarization,
+		displayConsultation,
+		explicitNotarization,
+		explicitConsultation,
+	])
+
+	function handleSchedulesChange(next: AvailabilitySchedule[]) {
+		for (const schedule of next) {
+			if (schedule.id === "notarization") {
+				setDraftNotarization(schedule.explicitDays ?? {})
+			}
+			if (schedule.id === "consultation") {
+				setDraftConsultation(schedule.explicitDays ?? {})
+			}
+		}
+	}
+
 	function handleMonthChange(next: Date) {
 		setMonth(startOfMonth(next))
 	}
 
 	async function handleSave() {
-		if (!draft) return
+		const payload: UpdateMyEnpAvailability = {}
+		if (notarizationDirty && draftNotarization) {
+			const patch = buildAvailabilityPatch(savedExplicitNotarization, draftNotarization)
+			if (patch) payload.days = patch
+		}
+		if (consultationDirty && draftConsultation) {
+			const patch = buildAvailabilityPatch(savedExplicitConsultation, draftConsultation)
+			if (patch) payload.consultationDays = patch
+		}
+		if (!payload.days && !payload.consultationDays) return
 		try {
-			if (source) await source.save({ days: draft })
-			else await selfSave.mutateAsync({ days: draft })
+			if (source) await source.save(payload)
+			else await selfSave.mutateAsync(payload)
 			toast.success("Availability saved — clients see these hours when booking")
-			setDraft(null)
+			setDraftNotarization(null)
+			setDraftConsultation(null)
 		} catch (error) {
 			toast.error(error instanceof Error ? error.message : "Could not save schedule")
 		}
 	}
+
+	const defaultDescription =
+		showNotarization && showConsultation
+			? "One calendar for both services. Blank days are not bookable — click a day to open hours, or Clear to remove Off/Open."
+			: showConsultation
+				? "Blank days are not bookable — click a day to set hours, or Clear to remove Off/Open."
+				: "Blank days are not bookable — click a day to set hours, or Clear to remove Off/Open."
 
 	return (
 		<Card id={tourAnchors.profileScheduleAvailability} className={cn("scroll-mt-24", className)}>
@@ -129,7 +264,10 @@ export function EnpAvailabilityCalendarCard({
 								size="xs"
 								type="button"
 								disabled={isSaving}
-								onClick={() => setDraft(null)}
+								onClick={() => {
+									setDraftNotarization(null)
+									setDraftConsultation(null)
+								}}
 							>
 								Discard
 							</Button>
@@ -142,9 +280,7 @@ export function EnpAvailabilityCalendarCard({
 			</CardHeader>
 			<CardContent className="space-y-3">
 				<p className="text-muted-foreground text-xs">
-					{description ??
-						"Click a day to set open hours. Saved days override your weekly defaults for that date."}{" "}
-					30-minute slots · {timeZoneLabel}
+					{description ?? defaultDescription} 30-minute slots · {timeZoneLabel}
 				</p>
 
 				{isPending && !availability ? (
@@ -154,8 +290,8 @@ export function EnpAvailabilityCalendarCard({
 					</div>
 				) : (
 					<AvailabilityMonthCalendar
-						value={value}
-						onChange={setDraft}
+						schedules={schedules}
+						onSchedulesChange={handleSchedulesChange}
 						month={month}
 						onMonthChange={handleMonthChange}
 						timeZone={timeZone}
@@ -166,7 +302,7 @@ export function EnpAvailabilityCalendarCard({
 				<p className="text-muted-foreground text-center text-[0.7rem]">
 					{dirty
 						? "Unsaved changes — press Save schedule."
-						: "Green = open day · Rose = closed · Dash = not set (weekly/default applies)"}
+						: "Open = bookable · Off = closed override · Blank = no override (use Clear)"}
 				</p>
 			</CardContent>
 		</Card>

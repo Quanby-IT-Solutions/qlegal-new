@@ -1296,7 +1296,11 @@ export class DoconchainAdapterService {
 		email: string
 		firstName: string
 		lastName: string
-		/** DocOnChain signing group (1 = same group). Turn order is enforced by QLegal, not this field. */
+		/**
+		 * DocOnChain signing sequence / turn group.
+		 * Live principals/witnesses use 1..N; the ENP notary must be last (N+1).
+		 * Viewers may reuse a low sequence — they do not take a turn.
+		 */
 		sequence: number
 		/** ME = project owner/notary; GUEST = external signer (DocOnChain enum). */
 		signerType?: "ME" | "GUEST"
@@ -1419,6 +1423,81 @@ export class DoconchainAdapterService {
 			signerRole,
 			allowMock: args.allowMock,
 		})
+	}
+
+	/**
+	 * Update an existing participant's DocOnChain sequence (turn order) without changing role.
+	 * Used so the ENP (project owner / ME) signs after live principals/witnesses.
+	 */
+	async setProjectSignerSequence(args: {
+		token: string
+		projectUuid: string
+		email: string
+		firstName: string
+		lastName: string
+		sequence: number
+		signerRole?: "Signer" | "Viewer"
+		signerType?: "ME" | "GUEST"
+		signerId?: string | null
+		allowMock?: boolean
+	}): Promise<void> {
+		const allowMock = args.allowMock ?? true
+		const projectUuid = args.projectUuid.trim()
+		const baseUrl = env.DOCONCHAIN_API_URL
+		if (!baseUrl || !this.isConfigured() || args.token.startsWith("mock_dc_token_")) {
+			if (!allowMock) {
+				throw new Error(
+					"DOCONCHAIN set signer sequence requires a valid configured token and base URL."
+				)
+			}
+			return
+		}
+		if (shouldSkipDoconchainProjectHttp(projectUuid)) {
+			throw new Error(
+				`DocOnChain set-sequence refused: id is not a create-project slug (…${projectUuid.slice(-12)} len=${projectUuid.length})`
+			)
+		}
+
+		const emailNorm = args.email.trim().toLowerCase()
+		let signerId = args.signerId?.trim() || null
+		if (!signerId) {
+			const details = await this.getProjectDetails({
+				token: args.token,
+				projectUuid,
+				bypassCache: true,
+			})
+			const existing = details?.signers.find(s => s.email.trim().toLowerCase() === emailNorm)
+			if (!existing) return
+			if (existing.sequence === args.sequence) return
+			signerId = existing.id
+		}
+
+		const root = baseUrl.replace(/\/$/, "")
+		const encodedUuid = encodeURIComponent(projectUuid)
+		const signerUrl = signerId
+			? `${root}/api/v2/projects/${encodedUuid}/signers/${encodeURIComponent(signerId)}?user_type=ENTERPRISE_API`
+			: `${root}/api/v2/projects/${encodedUuid}/signers?user_type=ENTERPRISE_API&email=${encodeURIComponent(args.email.trim())}`
+		const headers = {
+			"Content-Type": "application/json",
+			"Authorization": `Bearer ${args.token}`,
+		} as const
+		const body = JSON.stringify({
+			email: args.email.trim(),
+			first_name: args.firstName.trim(),
+			last_name: args.lastName.trim(),
+			type: args.signerType ?? "GUEST",
+			signer_role: args.signerRole ?? "Signer",
+			sequence: args.sequence,
+		})
+		const put = await fetchDoconchainNoProjectDownload(signerUrl, {
+			method: "PUT",
+			headers,
+			body,
+		})
+		const putRaw = await put.text()
+		this.projectDetailsCache.delete(projectUuid)
+		if (put.ok || put.status === 409) return
+		throw new Error(`DC set signer sequence ${put.status}: ${putRaw.slice(0, 420)}`)
 	}
 
 	/**

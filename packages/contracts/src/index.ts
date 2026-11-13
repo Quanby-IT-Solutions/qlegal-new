@@ -1282,6 +1282,7 @@ export type { RenSessionDurationMinutes } from "./modules/v1/document-review-req
 export {
 	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
 	DOCUMENT_UPLOAD_LIMIT_MAX_MB,
+	MAX_DOCUMENT_REVIEW_DOCUMENTS,
 	bytesForUploadLimitMb,
 	normalizeDocumentUploadLimitMb,
 } from "./modules/v1/document-review-requests/document-upload-limit.js"
@@ -1610,3 +1611,5 @@ export type {
 } from "./modules/v1/enterprises/enterprises.schema.js"
 
 export * from "./modules/v1/partner/partner-linking.schema.js"
+
+export * from "./notario-phase2.js"

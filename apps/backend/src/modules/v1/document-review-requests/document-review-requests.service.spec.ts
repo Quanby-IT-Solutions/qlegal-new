@@ -240,7 +240,9 @@ describe("DocumentReviewRequestsService source contract", () => {
 
 		expect(uploadVersion).toContain("prepareSigningCopiesForNewVersion(input, nextFileObjectId)")
 		expect(uploadVersion).toContain("findSigningCopiesOfReviewFile(tx,")
-		expect(uploadVersion).toContain("signingCopies.projects.some(project => project.atProvider)")
+		expect(uploadVersion).toMatch(
+			/signingCopies\.projects\.some\(\s*\(?project\)?\s*=>\s*project\.atProvider\s*\)/
+		)
 		expect(uploadVersion).toContain("replacementFor(doc.fileObjectId)")
 		expect(uploadVersion).toContain("replacementFor(project.documentFileObjectId)")
 		// Retarget reserved ENB shells so a version upload does not orphan the Doc No.

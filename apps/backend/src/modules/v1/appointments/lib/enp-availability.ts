@@ -85,6 +85,24 @@ export function normalizeAvailabilityMap(raw: unknown): EnpOpenAvailabilityMap {
 	const out: EnpOpenAvailabilityMap = {}
 	for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
 		if (!DATE_RE.test(key)) continue
+		if (value === null) continue
+		out[key] = normalizeAvailabilityTimes(value)
+	}
+	return out
+}
+
+/** Patch map: `null` clears a date override (blank). Arrays set Open/Off. */
+export type EnpOpenAvailabilityPatch = Record<string, string[] | null>
+
+export function normalizeAvailabilityPatch(raw: unknown): EnpOpenAvailabilityPatch {
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {}
+	const out: EnpOpenAvailabilityPatch = {}
+	for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+		if (!DATE_RE.test(key)) continue
+		if (value === null) {
+			out[key] = null
+			continue
+		}
 		out[key] = normalizeAvailabilityTimes(value)
 	}
 	return out
@@ -120,8 +138,9 @@ export function normalizeWeeklyAvailability(raw: unknown): EnpWeeklyAvailability
 
 /**
  * Build the days map for a UI / open-slot window.
- * Explicit date entries (including empty = closed) win. Otherwise a saved weekly
- * template applies; otherwise Mon–Fri 09:00–17:00 defaults.
+ * Explicit date entries (including empty = closed) win.
+ * Missing keys are closed — weekly / Mon–Fri defaults do not fill unset dates.
+ * (`weekly` is retained for callers but ignored for booking alignment with blank cells.)
  */
 export function resolveAvailabilityDaysForRange(input: {
 	configured: boolean
@@ -131,19 +150,14 @@ export function resolveAvailabilityDaysForRange(input: {
 	weekly?: EnpWeeklyAvailability | null
 }): EnpOpenAvailabilityMap {
 	void input.configured
+	void input.weekly
 	const days: EnpOpenAvailabilityMap = {}
 	for (const dateKey of eachLocalDateKey(input.fromDate, input.toDate)) {
 		if (Object.prototype.hasOwnProperty.call(input.saved, dateKey)) {
 			days[dateKey] = [...input.saved[dateKey]!]
 			continue
 		}
-		if (input.weekly) {
-			const date = parseLocalDateKey(dateKey)
-			days[dateKey] = date ? [...input.weekly[String(date.getDay()) as EnpWeekdayKey]] : []
-			continue
-		}
-		const date = parseLocalDateKey(dateKey)
-		days[dateKey] = date ? defaultTimesForWeekday(date.getDay()) : []
+		days[dateKey] = []
 	}
 	return days
 }
@@ -163,8 +177,8 @@ export function explicitAvailabilityDaysForRange(
 }
 
 /**
- * Availability map for open-slot generation when the ENP has configured a schedule.
- * Explicit days (including empty) override; other dates keep weekday defaults.
+ * Availability map for open-slot generation.
+ * Only explicit saved dates are open; unset dates in the window are closed.
  */
 export function effectiveAvailabilityForOpenSlots(
 	saved: EnpOpenAvailabilityMap,
@@ -184,20 +198,29 @@ export function effectiveAvailabilityForOpenSlots(
 export type AvailabilityPurpose = "notarization" | "consultation"
 
 /**
- * Both purposes honor per-date overrides in `openAvailabilityJson`.
- * Consultation uses the consultation weekly template when saved; otherwise the
- * notarization week. Explicit dates always win over the weekly fallback.
+ * Purpose-specific date overrides + weekly fallback.
+ * Consultation prefers `consultationOpenAvailabilityJson` when that column has
+ * been saved; otherwise it reuses notarization date overrides so existing
+ * booking UIs keep working until ENPs set consultation days separately.
+ * Weekly: consultation weekly if saved, else notarization weekly.
  */
 export function resolveOpenSlotSchedule(input: {
 	purpose: AvailabilityPurpose
 	openAvailabilityJson: unknown
 	weeklyAvailabilityJson: unknown
 	consultationWeeklyAvailabilityJson: unknown
+	consultationOpenAvailabilityJson?: unknown
 }): { openAvailabilityJson: unknown; weeklyAvailabilityJson: unknown } {
-	if (input.purpose === "consultation" && input.consultationWeeklyAvailabilityJson != null) {
+	if (input.purpose === "consultation") {
+		const consultationDaysConfigured =
+			input.consultationOpenAvailabilityJson !== null &&
+			input.consultationOpenAvailabilityJson !== undefined
 		return {
-			openAvailabilityJson: input.openAvailabilityJson,
-			weeklyAvailabilityJson: input.consultationWeeklyAvailabilityJson,
+			openAvailabilityJson: consultationDaysConfigured
+				? input.consultationOpenAvailabilityJson
+				: input.openAvailabilityJson,
+			weeklyAvailabilityJson:
+				input.consultationWeeklyAvailabilityJson ?? input.weeklyAvailabilityJson,
 		}
 	}
 	return {
@@ -208,11 +231,15 @@ export function resolveOpenSlotSchedule(input: {
 
 export function mergeAvailabilityMaps(
 	current: EnpOpenAvailabilityMap,
-	patch: EnpOpenAvailabilityMap
+	patch: EnpOpenAvailabilityPatch | EnpOpenAvailabilityMap
 ): EnpOpenAvailabilityMap {
 	const next = { ...current }
 	for (const [dateKey, times] of Object.entries(patch)) {
 		if (!DATE_RE.test(dateKey)) continue
+		if (times === null) {
+			delete next[dateKey]
+			continue
+		}
 		next[dateKey] = normalizeAvailabilityTimes(times)
 	}
 	return next

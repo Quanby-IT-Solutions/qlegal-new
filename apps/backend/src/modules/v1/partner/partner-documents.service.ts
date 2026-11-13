@@ -1,20 +1,24 @@
 import {
 	BadRequestException,
+	ConflictException,
+	ForbiddenException,
 	GoneException,
 	Inject,
 	Injectable,
 	Logger,
 	NotFoundException,
 	PayloadTooLargeException,
+	UnauthorizedException,
 } from "@nestjs/common"
-import { randomBytes, randomUUID } from "node:crypto"
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto"
 import { createWriteStream } from "node:fs"
-import { unlink } from "node:fs/promises"
+import { readFile, unlink } from "node:fs/promises"
 import * as os from "node:os"
 import { extname, join } from "node:path"
 import { pipeline } from "node:stream/promises"
-import { and, desc, eq, gt, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm"
+import { and, desc, eq, gt, inArray, isNotNull, isNull, lte, notLike, or, sql } from "drizzle-orm"
 import type { Express, Response } from "express"
+import { z } from "zod"
 
 import type {
 	CreateDocumentReviewRequest,
@@ -26,9 +30,13 @@ import type {
 import {
 	documentReviewRequestFiles,
 	documentReviewRequests,
+	enpProfiles,
+	fileObjects,
 	integrationApiKeys,
+	integrationUserLinks,
 	partnerDocumentHandoffs,
 	quicksignProjects,
+	users,
 } from "@repo/db/schema"
 
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
@@ -50,6 +58,8 @@ import {
 } from "@/modules/v1/files/file-storage.adapter"
 import { FilesService } from "@/modules/v1/files/files.service"
 import { nextBackoffMs } from "@/modules/v1/partner-webhooks/partner-webhooks.service"
+
+import { RmsDocumentStatusService, rmsWebUrl } from "./rms-document-status.service"
 
 const HANDOFF_TOKEN_PREFIX = "qlh_"
 const HANDOFF_TTL_MS = 7 * 24 * 60 * 60 * 1000
@@ -105,7 +115,8 @@ export class PartnerDocumentsService {
 		@Inject(FILE_STORAGE_ADAPTER) private readonly storage: FileStorageAdapter,
 		private readonly reviews: DocumentReviewRequestsService,
 		private readonly notarizedPdfs: NotarizedPdfArchiveService,
-		private readonly locks: DistributedLockService
+		private readonly locks: DistributedLockService,
+		private readonly rmsStatus: RmsDocumentStatusService
 	) {}
 
 	// ── Partner (API key) ────────────────────────────────────────────────────
@@ -113,7 +124,8 @@ export class PartnerDocumentsService {
 	async create(
 		apiKeyId: string,
 		file: Express.Multer.File | undefined,
-		fields: CreatePartnerDocumentFields
+		fields: CreatePartnerDocumentFields,
+		rms?: { id: string; token: string; userId: string; details: Record<string, string> }
 	): Promise<PartnerDocument> {
 		if (!file) throw new BadRequestException("Multipart field `file` is required")
 		try {
@@ -128,10 +140,10 @@ export class PartnerDocumentsService {
 				throw new PayloadTooLargeException("File exceeds the 15MB limit")
 			}
 
-			const id = randomUUID()
-			const token = `${HANDOFF_TOKEN_PREFIX}${randomBytes(32).toString("base64url")}`
+			const id = rms?.id ?? randomUUID()
+			const token = rms?.token ?? `${HANDOFF_TOKEN_PREFIX}${randomBytes(32).toString("base64url")}`
 			const fileName = safeOriginalFileName(file.originalname || "document.pdf")
-			const stagedS3Key = `${STAGING_PREFIX}/${apiKeyId}/${id}/${fileName}`
+			const stagedS3Key = `${STAGING_PREFIX}/${apiKeyId}/${rms ? "rms/" : ""}${id}/${fileName}`
 			await this.storage.putObjectFromFile({
 				bucket: STAGING_BUCKET,
 				key: stagedS3Key,
@@ -141,24 +153,31 @@ export class PartnerDocumentsService {
 			})
 
 			const now = new Date()
-			// A new send for the same DMS document supersedes older links nobody opened.
-			await db
-				.update(partnerDocumentHandoffs)
-				.set({ expiresAt: now, updatedAt: now })
-				.where(
-					and(
-						eq(partnerDocumentHandoffs.apiKeyId, apiKeyId),
-						eq(partnerDocumentHandoffs.externalDocumentId, dmsDocumentId),
-						isNull(partnerDocumentHandoffs.claimedByUserId),
-						gt(partnerDocumentHandoffs.expiresAt, now)
+			// Keep legacy partner-link replacement separate from durable RMS submissions.
+			// Sending from RMS must not expire another upload or an existing partner link.
+			if (!rms) {
+				await db
+					.update(partnerDocumentHandoffs)
+					.set({ expiresAt: now, updatedAt: now })
+					.where(
+						and(
+							eq(partnerDocumentHandoffs.apiKeyId, apiKeyId),
+							eq(partnerDocumentHandoffs.externalDocumentId, dmsDocumentId),
+							isNull(partnerDocumentHandoffs.claimedByUserId),
+							gt(partnerDocumentHandoffs.expiresAt, now)
+						)
 					)
-				)
+			}
 
 			const [row] = await db
 				.insert(partnerDocumentHandoffs)
 				.values({
 					id,
 					apiKeyId,
+					rmsDetails: rms?.details,
+					createdAt: rms ? now : undefined,
+					claimedByUserId: rms?.userId,
+					claimedAt: rms ? now : undefined,
 					externalDocumentId: dmsDocumentId,
 					title,
 					note,
@@ -172,10 +191,219 @@ export class PartnerDocumentsService {
 				})
 				.returning()
 			if (!row) throw new Error("Failed to create partner document")
-			return this.toPartnerDocument(row, null, handoffUrlFor(token))
+			return this.toPartnerDocument(row, null, rms ? this.rmsUrl(token) : handoffUrlFor(token))
 		} finally {
 			await unlink(file.path).catch(() => undefined)
 		}
+	}
+
+	private rmsUrl(token: string) {
+		return `${rmsWebUrl()}/rms-handoff/${encodeURIComponent(token)}`
+	}
+
+	/** Connection-only tokens authorize staging for that client, without delegating a browser session. */
+	async createRms(
+		apiKeyId: string,
+		userToken: string | undefined,
+		file: Express.Multer.File | undefined,
+		fields: CreatePartnerDocumentFields & Record<string, unknown>
+	) {
+		if (!file) throw new BadRequestException("PDF file is required")
+		try {
+			if (!userToken) throw new UnauthorizedException("Linked user token required")
+			const parsed = z
+				.object({
+					dmsSubmissionId: z.string().uuid(),
+					dmsDocumentId: z.string().min(1).max(200),
+					dmsVersionId: z.string().min(1).max(200),
+					externalOrganizationId: z.string().min(1).max(200),
+					externalUserId: z.string().min(1).max(200),
+					connectionId: z.string().min(1).max(200),
+					checksumSha256: z.string().regex(/^[a-f0-9]{64}$/),
+					title: z.string().trim().min(1).max(255),
+					note: z.string().trim().max(2000).default(""),
+				})
+				.safeParse(fields)
+			if (!parsed.success) throw new BadRequestException("Invalid RMS submission identity")
+			const input = parsed.data
+			const [link] = await db
+				.select({
+					id: integrationUserLinks.id,
+					userId: integrationUserLinks.userId,
+					source: integrationUserLinks.source,
+					externalOrganizationId: integrationUserLinks.externalOrganizationId,
+					externalUserId: integrationUserLinks.externalUserId,
+					allowed: integrationUserLinks.documentUploadAllowed,
+				})
+				.from(integrationUserLinks)
+				.innerJoin(users, eq(users.id, integrationUserLinks.userId))
+				.where(
+					and(
+						eq(integrationUserLinks.apiKeyId, apiKeyId),
+						eq(integrationUserLinks.tokenHash, hashPartnerSecret(userToken)),
+						isNull(integrationUserLinks.revokedAt),
+						isNull(users.deletedAt)
+					)
+				)
+				.limit(1)
+			if (!link) throw new UnauthorizedException("Qlegal connection is no longer active")
+			if (!link.allowed || link.source !== "link_code")
+				throw new ForbiddenException("Explicit document-upload consent is required")
+			if (
+				link.id !== input.connectionId ||
+				link.externalOrganizationId !== input.externalOrganizationId ||
+				link.externalUserId !== input.externalUserId
+			)
+				throw new ForbiddenException("RMS connection identity does not match")
+			if (file.size > 15 * 1024 * 1024) throw new PayloadTooLargeException("PDF exceeds 15 MB")
+			const bytes = await readFile(file.path)
+			if (
+				file.mimetype !== "application/pdf" ||
+				!bytes.subarray(0, 1024).includes(Buffer.from("%PDF-")) ||
+				createHash("sha256").update(bytes).digest("hex") !== input.checksumSha256
+			)
+				throw new BadRequestException("PDF integrity check failed")
+			const fingerprint = JSON.stringify([
+				apiKeyId,
+				link.userId,
+				input.dmsDocumentId,
+				input.dmsVersionId,
+				input.checksumSha256,
+				input.externalOrganizationId,
+				input.externalUserId,
+				input.connectionId,
+				input.title,
+				input.note,
+				file.originalname,
+				file.size,
+				file.mimetype,
+			])
+			const find = () =>
+				db
+					.select()
+					.from(partnerDocumentHandoffs)
+					.where(
+						and(
+							eq(partnerDocumentHandoffs.apiKeyId, apiKeyId),
+							sql`${partnerDocumentHandoffs.rmsDetails}->>'externalOrganizationId'=${input.externalOrganizationId}`,
+							sql`${partnerDocumentHandoffs.rmsDetails}->>'dmsSubmissionId'=${input.dmsSubmissionId}`
+						)
+					)
+					.limit(1)
+			const check = async (existing: HandoffRow) => {
+				if (
+					existing.rmsDetails?.fingerprint !== fingerprint ||
+					existing.claimedByUserId !== link.userId
+				)
+					throw new ConflictException("Submission ID was already used for different input")
+				return this.rmsStatus.receipt(apiKeyId, input.dmsSubmissionId, input.externalOrganizationId)
+			}
+			const result = await this.locks.withLock(
+				"rms-transfer:" +
+					apiKeyId +
+					":" +
+					input.externalOrganizationId +
+					":" +
+					input.dmsSubmissionId,
+				120_000,
+				async () => {
+					const [existing] = await find()
+					if (existing) return check(existing)
+					const id = randomUUID(),
+						token =
+							"qlh_" +
+							createHmac("sha256", env.BETTER_AUTH_SECRET)
+								.update(id + fingerprint)
+								.digest("base64url")
+					try {
+						await this.create(apiKeyId, file, fields, {
+							id,
+							token,
+							userId: link.userId,
+							details: { ...input, nphUserId: link.userId, fingerprint },
+						})
+					} catch (error) {
+						const code =
+							(error as { code?: string; cause?: { code?: string } }).code ??
+							(error as { cause?: { code?: string } }).cause?.code
+						if (code !== "23505") throw error
+						const [accepted] = await find()
+						if (!accepted) throw error
+						return check(accepted)
+					}
+					return this.rmsStatus.receipt(
+						apiKeyId,
+						input.dmsSubmissionId,
+						input.externalOrganizationId
+					)
+				}
+			)
+			if (!result) throw new ConflictException("Submission is processing. Retry shortly.")
+			return result
+		} finally {
+			await unlink(file.path).catch(() => undefined)
+		}
+	}
+
+	async prepareRmsUpload(ctx: QlegalSessionContext, token: string, notaryId?: string) {
+		const initial = await this.requireUserVisibleHandoff(ctx.userId, token)
+		if (initial.claimedByUserId !== ctx.userId) throw new NotFoundException("Document not found")
+		const result = await this.locks.withLock("partner-handoff:" + initial.id, 120_000, async () => {
+			const row = await this.requireUserVisibleHandoff(ctx.userId, token)
+			if (row.expiresAt.getTime() <= Date.now())
+				throw new GoneException("Transfer expired. Send the record again from RMS.")
+			const [active] = await db
+				.select({ id: integrationUserLinks.id })
+				.from(integrationUserLinks)
+				.innerJoin(integrationApiKeys, eq(integrationApiKeys.id, integrationUserLinks.apiKeyId))
+				.where(
+					and(
+						eq(integrationUserLinks.apiKeyId, row.apiKeyId),
+						eq(integrationUserLinks.userId, ctx.userId),
+						eq(integrationUserLinks.documentUploadAllowed, true),
+						isNull(integrationUserLinks.revokedAt),
+						isNull(integrationApiKeys.revokedAt),
+						or(isNull(integrationApiKeys.expiresAt), gt(integrationApiKeys.expiresAt, new Date()))
+					)
+				)
+				.limit(1)
+			if (!active)
+				throw new ForbiddenException(
+					"RMS upload permission is not active. Manage the existing connection in Qlegal."
+				)
+			const [attached] = row.fileObjectId
+				? await db
+						.select({ reviewRequestId: documentReviewRequestFiles.reviewRequestId })
+						.from(documentReviewRequestFiles)
+						.where(eq(documentReviewRequestFiles.fileObjectId, row.fileObjectId))
+						.limit(1)
+				: []
+			if (attached || row.reviewRequestId)
+				return { document: null, reviewRequestId: attached?.reviewRequestId ?? row.reviewRequestId }
+			let fileObjectId = row.fileObjectId
+			// Reuse the imported file only in the same notary's storage.
+			if (fileObjectId && notaryId) {
+				const [matching] = await db
+					.select({ id: fileObjects.id })
+					.from(fileObjects)
+					.innerJoin(enpProfiles, eq(enpProfiles.subOrgId, fileObjects.subOrgId))
+					.where(and(eq(fileObjects.id, fileObjectId), eq(enpProfiles.userId, notaryId)))
+					.limit(1)
+				if (!matching) fileObjectId = null
+			}
+			if (!fileObjectId) fileObjectId = await this.copyStagedFileToUser(ctx, row, notaryId)
+			return {
+				document: {
+					fileObjectId,
+					displayName: row.fileName,
+					sizeBytes: row.sizeBytes,
+					mimeType: row.mime,
+				},
+				reviewRequestId: null,
+			}
+		})
+		if (!result) throw new ConflictException("Document is being attached. Try again shortly.")
+		return result
 	}
 
 	async get(apiKeyId: string, id: string): Promise<PartnerDocument> {
@@ -222,6 +450,10 @@ export class PartnerDocumentsService {
 		sessionMode: PartnerDocumentSessionMode | undefined
 	): Promise<PartnerHandoffSubmitResult> {
 		const initial = await this.requireUserVisibleHandoff(ctx.userId, token)
+		if (initial.stagedS3Key.includes("/rms/"))
+			throw new BadRequestException(
+				"Continue this RMS upload from Transactions to complete the document details"
+			)
 		if (initial.reviewRequestId) return { reviewRequestId: initial.reviewRequestId }
 
 		const result = await this.locks.withLock(`partner-handoff:${initial.id}`, 120_000, () =>
@@ -282,21 +514,38 @@ export class PartnerDocumentsService {
 		return { reviewRequestId: review.id }
 	}
 
-	private async copyStagedFileToUser(ctx: QlegalSessionContext, row: HandoffRow): Promise<string> {
+	private async copyStagedFileToUser(
+		ctx: QlegalSessionContext,
+		row: HandoffRow,
+		notaryId?: string
+	): Promise<string> {
 		const tmpPath = join(os.tmpdir(), `partner-handoff-${randomUUID()}${extname(row.fileName)}`)
 		const { stream } = await this.storage.openReadStream(STAGING_BUCKET, row.stagedS3Key)
 		await pipeline(stream, createWriteStream(tmpPath))
 		// uploadOpenDocumentForClient removes the temp file when done.
-		const { fileObjectId } = await this.files.uploadOpenDocumentForClient({
-			userId: ctx.userId,
-			activeContext: ctx.activeContext,
-			file: {
-				path: tmpPath,
-				mimetype: row.mime,
-				size: row.sizeBytes,
-				originalname: row.fileName,
-			} as Express.Multer.File,
-		})
+		const uploadFile = {
+			path: tmpPath,
+			mimetype: row.mime,
+			size: row.sizeBytes,
+			originalname: row.fileName,
+		} as Express.Multer.File
+		const { fileObjectId } = notaryId
+			? await this.files.uploadAppointmentAttachmentForNotary({
+					notaryUserId: notaryId,
+					userId: ctx.userId,
+					clientActiveContext: ctx.activeContext,
+					file: uploadFile,
+				})
+			: await this.files.uploadOpenDocumentForClient({
+					userId: ctx.userId,
+					activeContext: ctx.activeContext,
+					file: {
+						path: tmpPath,
+						mimetype: row.mime,
+						size: row.sizeBytes,
+						originalname: row.fileName,
+					} as Express.Multer.File,
+				})
 		await db
 			.update(partnerDocumentHandoffs)
 			.set({ fileObjectId, updatedAt: new Date() })
@@ -376,7 +625,10 @@ export class PartnerDocumentsService {
 			.from(documentReviewRequestFiles)
 			.where(
 				and(
-					eq(documentReviewRequestFiles.fileObjectId, fileObjectId),
+					or(
+						eq(documentReviewRequestFiles.fileObjectId, fileObjectId),
+						eq(documentReviewRequestFiles.documentKey, fileObjectId)
+					),
 					isNotNull(documentReviewRequestFiles.quicksignProjectId)
 				)
 			)
@@ -429,6 +681,8 @@ export class PartnerDocumentsService {
 			.innerJoin(integrationApiKeys, eq(integrationApiKeys.id, partnerDocumentHandoffs.apiKeyId))
 			.where(
 				and(
+					isNull(partnerDocumentHandoffs.rmsDetails),
+					notLike(partnerDocumentHandoffs.stagedS3Key, "%/rms/%"),
 					inArray(partnerDocumentHandoffs.returnStatus, ["pending", "not_configured"]),
 					isNotNull(partnerDocumentHandoffs.notarizedFileObjectId),
 					isNotNull(integrationApiKeys.documentReturnUrl),
@@ -543,7 +797,11 @@ export class PartnerDocumentsService {
 			.from(partnerDocumentHandoffs)
 			.where(eq(partnerDocumentHandoffs.tokenHash, hashPartnerSecret(token)))
 			.limit(1)
-		if (!row || (row.claimedByUserId && row.claimedByUserId !== userId)) {
+		if (
+			!row ||
+			(row.stagedS3Key.includes("/rms/") && !row.claimedByUserId) ||
+			(row.claimedByUserId && row.claimedByUserId !== userId)
+		) {
 			throw new NotFoundException("Document not found")
 		}
 		return row
