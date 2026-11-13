@@ -81,11 +81,22 @@ describe("registry column 10 (location of parties)", () => {
 		await expect(resolve()).resolves.toBe("Within the Philippines (Makati)")
 	})
 
-	it("uses the ENP-profile-only label through one named formatter when nothing else is known", async () => {
-		mockLoaders.profiles.set("enp-1", "Makati, Metro Manila, Philippines")
-		const expected = formatEnpProfileOnlyLocation("Makati, Metro Manila, Philippines")
-		expect(expected).toBe("Within the Philippines (Makati, Metro Manila, Philippines)")
-		await expect(resolve()).resolves.toBe(expected)
+	it("renders exactly 'Within the Philippines (ENP: <city>)' when only the ENP profile is known", async () => {
+		mockLoaders.profiles.set("enp-1", "Makati, Philippines")
+		await expect(resolve()).resolves.toBe("Within the Philippines (ENP: Makati)")
+	})
+
+	it("does not say the country twice, whatever the casing or spacing of the profile address", () => {
+		expect(formatEnpProfileOnlyLocation("Makati, Philippines")).toBe(
+			"Within the Philippines (ENP: Makati)"
+		)
+		expect(formatEnpProfileOnlyLocation("Makati, Metro Manila, philippines ")).toBe(
+			"Within the Philippines (ENP: Makati, Metro Manila)"
+		)
+		expect(formatEnpProfileOnlyLocation("Makati")).toBe("Within the Philippines (ENP: Makati)")
+		expect(formatEnpProfileOnlyLocation("Philippines")).toBe(
+			"Within the Philippines (ENP: Philippines)"
+		)
 	})
 
 	it("renders nothing when every tier is missing for both parties", async () => {

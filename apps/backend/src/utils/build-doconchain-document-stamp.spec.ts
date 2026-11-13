@@ -652,7 +652,7 @@ describe("jurat ENP location line (electronic_notary.ip_location)", () => {
 	}
 
 	it("uses a named placeholder instead of an empty string when every location tier is missing", () => {
-		expect(DOCONCHAIN_IP_LOCATION_FALLBACK).toBe("Location not recorded")
+		expect(DOCONCHAIN_IP_LOCATION_FALLBACK).toBe("Philippines")
 		expect(ipLocationFor(null)).toBe(DOCONCHAIN_IP_LOCATION_FALLBACK)
 		expect(ipLocationFor(undefined)).toBe(DOCONCHAIN_IP_LOCATION_FALLBACK)
 		expect(ipLocationFor("   ")).toBe(DOCONCHAIN_IP_LOCATION_FALLBACK)
