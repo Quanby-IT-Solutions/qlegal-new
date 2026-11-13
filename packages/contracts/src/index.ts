@@ -756,6 +756,7 @@ export type {
 	AdminUpdateSalesLeadStatusInput,
 	AdminUser,
 	AdminUserSummary,
+	AdminRecordExternalQuotePaymentProofInput,
 	AdminIntegrationApiKey,
 	AdminCreateIntegrationApiKeyInput,
 	AdminCreateIntegrationApiKeyResult,
@@ -1604,3 +1605,5 @@ export type {
 } from "./modules/v1/enterprises/enterprises.schema.js"
 
 export * from "./modules/v1/partner/partner-linking.schema.js"
+
+export * from "./notario-phase2.js"

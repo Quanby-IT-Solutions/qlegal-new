@@ -1269,7 +1269,8 @@ export function ProfilePageContent({
 				scheduleCard={
 					<EnpAvailabilityCalendarCard
 						title="Consultation schedule"
-						description="Click a day to set open hours. Clients see these dates when booking a consultation."
+						description="Click a day to set consultation open hours. Clients see these when booking a consultation."
+						purposes={["consultation"]}
 					/>
 				}
 				personalInformationCard={personalInformationCard}
@@ -1303,7 +1304,8 @@ export function ProfilePageContent({
 				scheduleCard={
 					<EnpAvailabilityCalendarCard
 						title="Schedule & availability"
-						description="Click a day to set open hours. Clients see these dates when booking."
+						description="One calendar for both services. Click a day to set Notarization and Consultation hours separately."
+						purposes={["notarization", "consultation"]}
 					/>
 				}
 				personalInformationCard={personalInformationCard}

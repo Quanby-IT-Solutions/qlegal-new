@@ -302,6 +302,10 @@ describe("SessionsService video-room eligibility", () => {
 		expect(method).toContain("meetingEndsAt: null")
 		expect(method).toContain("timeBlocksCharged: 0")
 		expect(method).toContain("extensionRequestedAt: null")
+		expect(method).toContain("recordingEgressId: null")
+		expect(method).toContain("recordingStartedAt: null")
+		expect(method).toContain("recordingFileObjectId: null")
+		expect(method).toContain("recordingStoppedAt: null")
 	})
 })
 

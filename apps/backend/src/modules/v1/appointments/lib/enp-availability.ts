@@ -184,20 +184,29 @@ export function effectiveAvailabilityForOpenSlots(
 export type AvailabilityPurpose = "notarization" | "consultation"
 
 /**
- * Both purposes honor per-date overrides in `openAvailabilityJson`.
- * Consultation uses the consultation weekly template when saved; otherwise the
- * notarization week. Explicit dates always win over the weekly fallback.
+ * Purpose-specific date overrides + weekly fallback.
+ * Consultation prefers `consultationOpenAvailabilityJson` when that column has
+ * been saved; otherwise it reuses notarization date overrides so existing
+ * booking UIs keep working until ENPs set consultation days separately.
+ * Weekly: consultation weekly if saved, else notarization weekly.
  */
 export function resolveOpenSlotSchedule(input: {
 	purpose: AvailabilityPurpose
 	openAvailabilityJson: unknown
 	weeklyAvailabilityJson: unknown
 	consultationWeeklyAvailabilityJson: unknown
+	consultationOpenAvailabilityJson?: unknown
 }): { openAvailabilityJson: unknown; weeklyAvailabilityJson: unknown } {
-	if (input.purpose === "consultation" && input.consultationWeeklyAvailabilityJson != null) {
+	if (input.purpose === "consultation") {
+		const consultationDaysConfigured =
+			input.consultationOpenAvailabilityJson !== null &&
+			input.consultationOpenAvailabilityJson !== undefined
 		return {
-			openAvailabilityJson: input.openAvailabilityJson,
-			weeklyAvailabilityJson: input.consultationWeeklyAvailabilityJson,
+			openAvailabilityJson: consultationDaysConfigured
+				? input.consultationOpenAvailabilityJson
+				: input.openAvailabilityJson,
+			weeklyAvailabilityJson:
+				input.consultationWeeklyAvailabilityJson ?? input.weeklyAvailabilityJson,
 		}
 	}
 	return {

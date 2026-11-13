@@ -32,7 +32,7 @@ export function DmsConnectionsCard() {
 				<CardTitle>DMS account connections</CardTitle>
 				<CardDescription>
 					Accounts linked with your approval. These connections allow identity and connection-status
-					access only.
+					access. Document uploads require your separate approval.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-3">
@@ -41,7 +41,7 @@ export function DmsConnectionsCard() {
 				{connections.data?.items.length === 0 ? (
 					<p className="text-muted-foreground text-sm">No DMS accounts are connected.</p>
 				) : null}
-				{connections.data?.items.map(item => (
+				{connections.data?.items.map((item) => (
 					<div
 						key={item.id}
 						className="flex flex-col justify-between gap-3 rounded-md border p-3 sm:flex-row sm:items-center"
@@ -59,6 +59,15 @@ export function DmsConnectionsCard() {
 								{item.status === "connected" ? "Connected" : "Unavailable"}
 							</p>
 						</div>
+						<Button
+							variant="outline"
+							nativeButton={false}
+							render={<a href={"/connect/dms-documents/" + encodeURIComponent(item.id)} />}
+						>
+							{item.capabilities.includes("documents:stage")
+								? "Manage upload permission"
+								: "Allow document uploads"}
+						</Button>
 						<Button
 							variant="outline"
 							disabled={revoke.isPending}

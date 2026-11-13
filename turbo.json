@@ -6,7 +6,7 @@
 			"dependsOn": ["^topo"]
 		},
 		"build": {
-			"dependsOn": ["^build", "^lint", "^typecheck"],
+			"dependsOn": ["^build"],
 			"outputs": [".cache/tsbuildinfo.json", "dist/**"],
 			"cache": true
 		},

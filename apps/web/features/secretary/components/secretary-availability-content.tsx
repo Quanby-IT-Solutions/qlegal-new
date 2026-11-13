@@ -66,7 +66,8 @@ export function SecretaryAvailabilityContent() {
 				<EnpAvailabilityCalendarCard
 					key={selected.id}
 					title={`${selected.name}'s availability`}
-					description="Click a day to set open hours. Clients see these dates when booking notarization or consultation."
+					description="One calendar for both services. Click a day to set Notarization and Consultation hours separately."
+					purposes={["notarization", "consultation"]}
 					source={{
 						data: availabilityQ.data,
 						isPending: availabilityQ.isPending,

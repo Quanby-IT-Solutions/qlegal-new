@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common"
 
 import { emailAdapterProvider } from "@/services/email/email-adapter.provider"
 
+import { AppointmentsModule } from "../appointments/appointments.module"
 import { AuthProfileModule } from "../auth-profile/auth-profile.module"
 import { ChatbotModule } from "../chatbot/chatbot.module"
 import { DoconchainInviteModule } from "../doconchain-invite/doconchain-invite.module"
@@ -21,6 +22,7 @@ import { AdminService } from "./admin.service"
 		DoconchainInviteModule,
 		FirmClientInviteModule,
 		AuthProfileModule,
+		AppointmentsModule,
 		ExternalApiModule,
 		OnboardingModule,
 	],
