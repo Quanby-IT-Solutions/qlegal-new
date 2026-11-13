@@ -4387,24 +4387,6 @@ export class AppointmentsService {
 			})
 		}
 
-		const existingRecording = await db
-			.select({ fileObjectId: appointmentDocuments.fileObjectId })
-			.from(appointmentDocuments)
-			.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
-			.where(
-				and(
-					eq(appointmentDocuments.appointmentId, appointmentId),
-					eq(fileObjects.purpose, "session_recording"),
-					isNull(fileObjects.deletedAt)
-				)
-			)
-			.limit(1)
-		if (existingRecording.length > 0 && existingRecording[0]!.fileObjectId !== input.fileObjectId) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "This appointment already has a session recording",
-			})
-		}
-
 		const [file] = await db
 			.select({ id: fileObjects.id })
 			.from(fileObjects)
