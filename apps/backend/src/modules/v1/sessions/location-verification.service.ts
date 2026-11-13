@@ -12,6 +12,7 @@ import type {
 	LocationReason,
 	VerifyLocationInput,
 	VerifyLocationResult,
+	VerifyUploadLocationInput,
 } from "@repo/contracts"
 import {
 	appointments,
@@ -25,11 +26,18 @@ import {
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
-import { recordLocationVerdict } from "@/common/metrics/observe-location-verdict"
+import {
+	recordLocationVerdict,
+	recordUploadLocationEvent,
+} from "@/common/metrics/observe-location-verdict"
 import type { QlegalRole, QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env } from "@/config/env.config"
 
-import { resolveEffectiveClientIp } from "./lib/get-client-ip"
+import {
+	resolveEffectiveClientIp,
+	resolveHardenedEffectiveClientIp,
+	type EffectiveClientIpResult,
+} from "./lib/get-client-ip"
 import { getCountryFromCoordinates } from "./lib/google-maps-geocode"
 import { checkIpApi, type IpApiCheckResult } from "./lib/ip-api-client"
 import {
@@ -38,10 +46,27 @@ import {
 	type QlegalRoleForLocation,
 } from "./lib/location-verification"
 import { checkVpnStatus, type ProxyCheckIpData } from "./lib/proxycheck-client"
+import { UPLOAD_LOCATION_AUDIT_EVENT } from "./lib/upload-location-guard"
 import { isVpnOrProxyActive, resolveIpCountryCode, vpnDetectionIpInfo } from "./lib/vpn-detection"
 
 const SESSION_LOCATION_AUDIT_EVENT = "session_location_verify"
 const SESSION_LOCATION_DISPUTE_AUDIT_EVENT = "session_location_vpn_disputed"
+/** What a verification attempt is recorded against: a lobby appointment, or a client upload. */
+type VerificationTarget = { kind: "appointment"; appointmentId: string } | { kind: "upload" }
+
+interface VerificationRunParams {
+	ctx: QlegalSessionContext
+	req: Request
+	latitude: number
+	longitude: number
+	accuracyMeters?: number
+	browserPublicIp?: string
+	vpnDetectionEnabled: boolean
+	target: VerificationTarget
+	/** Log fragment identifying the target, e.g. `appointmentId=…`. */
+	scope: string
+	resolveClientIp: (req: Request, browserPublicIp?: string | null) => EffectiveClientIpResult
+}
 
 interface SessionLocationAuditPayload {
 	appointmentId?: string
@@ -95,16 +120,61 @@ export class LocationVerificationService {
 		}
 
 		const access = await this.assertAppointmentAccess(ctx.userId, input.appointmentId, ctx)
+		const isConsultation = access.appointmentPurpose === "consultation"
 
-		const { latitude, longitude, accuracyMeters, appointmentId } = input
+		return this.runVerification({
+			ctx,
+			req,
+			latitude: input.latitude,
+			longitude: input.longitude,
+			accuracyMeters: input.accuracyMeters,
+			browserPublicIp: input.browserPublicIp,
+			vpnDetectionEnabled: !isConsultation && env.SESSION_VPN_DETECTION_ENABLED === "true",
+			target: { kind: "appointment", appointmentId: input.appointmentId },
+			scope: `appointmentId=${input.appointmentId}`,
+			resolveClientIp: resolveEffectiveClientIp,
+		})
+	}
+
+	/**
+	 * Upload-scoped verification (client document upload, notarization only). Same geocode,
+	 * PH-country decision and VPN lanes as {@link verifyLocation}, but with no appointment: the
+	 * caller only needs to be authenticated. Every attempt is recorded as an `upload_location_verify`
+	 * audit row (allowed or not), whether or not server enforcement is enabled, so turning the flag
+	 * on later needs no re-verification. Uses the hardened client-IP helper.
+	 */
+	async verifyUploadLocation(
+		ctx: QlegalSessionContext | null,
+		req: Request,
+		input: VerifyUploadLocationInput
+	): Promise<VerifyLocationResult> {
+		if (!ctx?.userId) {
+			throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		}
+
+		return this.runVerification({
+			ctx,
+			req,
+			latitude: input.latitude,
+			longitude: input.longitude,
+			accuracyMeters: input.accuracyMeters,
+			browserPublicIp: input.browserPublicIp,
+			vpnDetectionEnabled: env.SESSION_VPN_DETECTION_ENABLED === "true",
+			target: { kind: "upload" },
+			scope: "scope=upload",
+			resolveClientIp: resolveHardenedEffectiveClientIp,
+		})
+	}
+
+	private async runVerification(params: VerificationRunParams): Promise<VerifyLocationResult> {
+		const { ctx, req, latitude, longitude, accuracyMeters, browserPublicIp, target, scope } = params
 		const userId = ctx.userId
 		const role = mapRoleForLocation(ctx.role)
 		const timestamp = new Date().toISOString()
 		const requestId = randomUUID()
 		const maxAccuracy = env.SESSION_GPS_MAX_ACCURACY_M
 		const requireCountry = env.SESSION_REQUIRE_COUNTRY.toUpperCase()
-		const isConsultation = access.appointmentPurpose === "consultation"
-		const vpnDetectionEnabled = !isConsultation && env.SESSION_VPN_DETECTION_ENABLED === "true"
+		const vpnDetectionEnabled = params.vpnDetectionEnabled
 
 		let ipData: ProxyCheckIpData | null = null
 		let ipApiData: IpApiCheckResult | null = null
@@ -112,19 +182,17 @@ export class LocationVerificationService {
 
 		try {
 			if (accuracyMeters !== undefined && accuracyMeters > maxAccuracy) {
-				this.log.warn(
-					`GPS_ACCURACY_ADVISORY userId=${userId} appointmentId=${appointmentId} accuracy=${accuracyMeters}m`
-				)
+				this.log.warn(`GPS_ACCURACY_ADVISORY userId=${userId} ${scope} accuracy=${accuracyMeters}m`)
 			}
 
 			let browserIpCountryCode: string | null = null
 			if (vpnDetectionEnabled) {
-				const effective = resolveEffectiveClientIp(req, input.browserPublicIp)
+				const effective = params.resolveClientIp(req, browserPublicIp)
 				clientIp = effective.ip
 
 				if (effective.ipPathMismatch && effective.browserIp) {
 					this.log.warn(
-						`VPN_IP_PATH_MISMATCH userId=${userId} appointmentId=${appointmentId} headerIp=${effective.headerIp} browserIp=${effective.browserIp}`
+						`VPN_IP_PATH_MISMATCH userId=${userId} ${scope} headerIp=${effective.headerIp} browserIp=${effective.browserIp}`
 					)
 					const browserCheck = await checkIpReputation(effective.browserIp)
 					browserIpCountryCode = browserCheck.countryCode
@@ -147,7 +215,7 @@ export class LocationVerificationService {
 							},
 						}
 						await this.emitAudit(ctx, result, {
-							appointmentId,
+							target,
 							clientIp: effective.browserIp,
 							ipApiData: browserCheck.ipApiData,
 							ipData: browserCheck.ipData,
@@ -159,9 +227,7 @@ export class LocationVerificationService {
 				}
 
 				if (!clientIp) {
-					this.log.warn(
-						`CLIENT_IP_UNKNOWN userId=${userId} appointmentId=${appointmentId} timestamp=${timestamp}`
-					)
+					this.log.warn(`CLIENT_IP_UNKNOWN userId=${userId} ${scope} timestamp=${timestamp}`)
 				}
 
 				if (clientIp) {
@@ -171,7 +237,7 @@ export class LocationVerificationService {
 
 					if (isVpnOrProxyActive(ipApiData, vpnCheck)) {
 						this.log.log(
-							`VPN_DETECTED userId=${userId} appointmentId=${appointmentId} clientIp=${clientIp} proxycheck=${vpnCheck.isVpn} ipApiProxy=${ipApiData.isProxy}`
+							`VPN_DETECTED userId=${userId} ${scope} clientIp=${clientIp} proxycheck=${vpnCheck.isVpn} ipApiProxy=${ipApiData.isProxy}`
 						)
 						const result: VerifyLocationResult = {
 							allowed: false,
@@ -181,7 +247,7 @@ export class LocationVerificationService {
 							clientIp: clientIp ?? undefined,
 						}
 						await this.emitAudit(ctx, result, {
-							appointmentId,
+							target,
 							clientIp,
 							ipApiData,
 							ipData,
@@ -192,7 +258,7 @@ export class LocationVerificationService {
 					}
 
 					if (!ipApiData.checked && !vpnCheck.checked) {
-						this.log.warn(`VPN_CHECK_UNAVAILABLE userId=${userId} appointmentId=${appointmentId}`)
+						this.log.warn(`VPN_CHECK_UNAVAILABLE userId=${userId} ${scope}`)
 					}
 				}
 			}
@@ -204,7 +270,7 @@ export class LocationVerificationService {
 				const status = error?.status ?? "UNKNOWN"
 				const message = error?.message ?? "Unable to determine country from coordinates"
 				this.log.error(
-					`GEOCODE_LOOKUP_FAILED status=${status} statusCode=${error?.statusCode ?? "n/a"} userId=${userId} appointmentId=${appointmentId}`
+					`GEOCODE_LOOKUP_FAILED status=${status} statusCode=${error?.statusCode ?? "n/a"} userId=${userId} ${scope}`
 				)
 
 				const result = this.buildGeocodingErrorResult({
@@ -216,7 +282,7 @@ export class LocationVerificationService {
 					clientIp,
 				})
 				await this.emitAudit(ctx, result, {
-					appointmentId,
+					target,
 					clientIp,
 					ipApiData,
 					ipData,
@@ -241,7 +307,7 @@ export class LocationVerificationService {
 
 			if (ipCountryCode) {
 				this.log.warn(
-					`VPN_COUNTRY_MISMATCH userId=${userId} appointmentId=${appointmentId} ipCountry=${ipCountryCode} geoCountry=${countryCode} clientIp=${clientIp ?? "unknown"}`
+					`VPN_COUNTRY_MISMATCH userId=${userId} ${scope} ipCountry=${ipCountryCode} geoCountry=${countryCode} clientIp=${clientIp ?? "unknown"}`
 				)
 				const result: VerifyLocationResult = {
 					allowed: false,
@@ -261,7 +327,7 @@ export class LocationVerificationService {
 					},
 				}
 				await this.emitAudit(ctx, result, {
-					appointmentId,
+					target,
 					clientIp,
 					ipApiData,
 					ipData,
@@ -296,7 +362,7 @@ export class LocationVerificationService {
 				clientIp: clientIp ?? undefined,
 			}
 			await this.emitAudit(ctx, result, {
-				appointmentId,
+				target,
 				clientIp,
 				ipApiData,
 				ipData,
@@ -306,10 +372,7 @@ export class LocationVerificationService {
 			})
 			return result
 		} catch (error) {
-			this.log.error(
-				`SERVER_ERROR userId=${userId} appointmentId=${appointmentId} requestId=${requestId}`,
-				error
-			)
+			this.log.error(`SERVER_ERROR userId=${userId} ${scope} requestId=${requestId}`, error)
 			const result: VerifyLocationResult = {
 				allowed: false,
 				reason: "server_error",
@@ -323,7 +386,7 @@ export class LocationVerificationService {
 				},
 			}
 			await this.emitAudit(ctx, result, {
-				appointmentId,
+				target,
 				clientIp,
 				ipApiData,
 				ipData,
@@ -823,7 +886,7 @@ export class LocationVerificationService {
 		ctx: QlegalSessionContext,
 		result: VerifyLocationResult,
 		extras: {
-			appointmentId: string
+			target: VerificationTarget
 			clientIp: string | null
 			ipApiData: IpApiCheckResult | null
 			ipData: ProxyCheckIpData | null
@@ -832,13 +895,22 @@ export class LocationVerificationService {
 			countryCode?: string
 		}
 	): Promise<void> {
+		const { target } = extras
 		// Every outcome funnels through here, so it is the one place a verdict counter
 		// cannot drift out of sync with what was actually returned to the caller.
-		recordLocationVerdict({
-			reason: result.reason,
-			allowed: result.allowed,
-			errorCode: result.debugInfo?.errorCode ?? null,
-		})
+		// Upload outcomes use their own counter so lobby VPN-rate alerts are not diluted.
+		if (target.kind === "upload") {
+			recordUploadLocationEvent({
+				event: result.allowed ? "verify_allowed" : "verify_blocked",
+				reason: result.reason,
+			})
+		} else {
+			recordLocationVerdict({
+				reason: result.reason,
+				allowed: result.allowed,
+				errorCode: result.debugInfo?.errorCode ?? null,
+			})
+		}
 
 		try {
 			const subOrgId = ctx.subOrgIds[0] ?? null
@@ -846,11 +918,12 @@ export class LocationVerificationService {
 				id: randomUUID(),
 				actorUserId: ctx.userId,
 				subOrgId,
-				eventType: SESSION_LOCATION_AUDIT_EVENT,
-				targetTable: "appointments",
-				targetId: extras.appointmentId,
+				eventType:
+					target.kind === "upload" ? UPLOAD_LOCATION_AUDIT_EVENT : SESSION_LOCATION_AUDIT_EVENT,
+				targetTable: target.kind === "upload" ? "users" : "appointments",
+				targetId: target.kind === "upload" ? ctx.userId : target.appointmentId,
 				payload: {
-					appointmentId: extras.appointmentId,
+					...(target.kind === "appointment" ? { appointmentId: target.appointmentId } : {}),
 					allowed: result.allowed,
 					reason: result.reason,
 					countryCode: extras.countryCode ?? result.details?.countryCode ?? null,
@@ -867,7 +940,10 @@ export class LocationVerificationService {
 				occurredAt: new Date(),
 			})
 		} catch (error) {
-			this.log.error("Failed to emit session_location_verify audit event", error)
+			this.log.error(
+				`Failed to emit ${target.kind === "upload" ? UPLOAD_LOCATION_AUDIT_EVENT : SESSION_LOCATION_AUDIT_EVENT} audit event`,
+				error
+			)
 		}
 	}
 }

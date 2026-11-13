@@ -1,5 +1,7 @@
 import type { Request } from "express"
 
+import { getClientIp } from "@/common/http/client-ip"
+
 import { normalizeIpv4, resolvePublicClientIpv4 } from "./client-ipv4"
 
 export interface EffectiveClientIpResult {
@@ -67,7 +69,28 @@ export function resolveEffectiveClientIp(
 	req: Request,
 	browserPublicIp?: string | null
 ): EffectiveClientIpResult {
-	const rawHeader = getLocationClientIp(req)
+	return combineClientIps(getLocationClientIp(req), browserPublicIp)
+}
+
+/**
+ * Same as {@link resolveEffectiveClientIp} but the header-side address comes from the hardened
+ * `getClientIp` (one trusted proxy hop, right-most `X-Forwarded-For` entry) instead of
+ * `getLocationClientIp`, which trusts `cf-connecting-ip`, `x-real-ip` and the left-most
+ * `X-Forwarded-For` hop — all client-spoofable (see docs/ops/session-location-vpn-gate.md,
+ * "known gap"). Used by the upload gate, which is server-enforced.
+ */
+export function resolveHardenedEffectiveClientIp(
+	req: Request,
+	browserPublicIp?: string | null
+): EffectiveClientIpResult {
+	const hop = getClientIp(req)
+	return combineClientIps(hop === "unknown" ? null : hop, browserPublicIp)
+}
+
+function combineClientIps(
+	rawHeader: string | null,
+	browserPublicIp?: string | null
+): EffectiveClientIpResult {
 	const headerIp = rawHeader ? normalizeIpv4(rawHeader) : null
 	const headerPublic = headerIp && resolvePublicClientIpv4([headerIp]) ? headerIp : null
 

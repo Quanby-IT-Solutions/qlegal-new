@@ -20,6 +20,7 @@ jest.mock("@/config/env.config", () => ({
 		SESSION_REQUIRE_COUNTRY: "PH",
 		SESSION_VPN_DETECTION_ENABLED: "true",
 		SESSION_LOCATION_TOKEN_TTL_MIN: 5,
+		SESSION_UPLOAD_LOCATION_TOKEN_TTL_MIN: 30,
 		NODE_ENV: "test",
 	},
 }))
@@ -285,5 +286,148 @@ describe("LocationVerificationService.verifyLocation", () => {
 
 		const ipApiDetails = auditPayload().ipApiDetails as IpApiCheckResult
 		expect(ipApiDetails.isHosting).toBe(true)
+	})
+})
+
+describe("LocationVerificationService.verifyUploadLocation", () => {
+	let service: LocationVerificationService
+	let auditValues: jest.Mock
+	const clientCtx = {
+		userId: "client-user-1",
+		role: "client",
+		subOrgIds: [],
+	} as unknown as QlegalSessionContext
+
+	beforeEach(() => {
+		jest.clearAllMocks()
+		service = new LocationVerificationService()
+		auditValues = jest.fn().mockResolvedValue(undefined)
+		;(db.insert as jest.Mock).mockReturnValue({ values: auditValues })
+		;(getCountryFromCoordinates as jest.Mock).mockResolvedValue({
+			countryCode: "PH",
+			formattedAddress: "Manila, Metro Manila, Philippines",
+			parsedAddress: null,
+		})
+		;(checkIpApi as jest.Mock).mockResolvedValue(ipApi())
+		;(checkVpnStatus as jest.Mock).mockResolvedValue(proxycheck())
+	})
+
+	function audit() {
+		return auditValues.mock.calls[0]![0] as {
+			eventType: string
+			targetTable: string
+			targetId: string
+			actorUserId: string
+			payload: Record<string, unknown>
+		}
+	}
+
+	it("needs no appointment: no appointment lookup, and an allowed result writes an upload record (AC-47)", async () => {
+		const result = await service.verifyUploadLocation(clientCtx, request(), MANILA)
+
+		expect(result.allowed).toBe(true)
+		expect(result.reason).toBe("in_philippines")
+		expect(db.select).not.toHaveBeenCalled()
+		expect(audit()).toMatchObject({
+			eventType: "upload_location_verify",
+			targetTable: "users",
+			targetId: "client-user-1",
+			actorUserId: "client-user-1",
+			payload: { allowed: true, reason: "in_philippines" },
+		})
+		expect(audit().payload).not.toHaveProperty("appointmentId")
+	})
+
+	it("records blocked attempts too, never as an allowed row", async () => {
+		;(getCountryFromCoordinates as jest.Mock).mockResolvedValue({
+			countryCode: "SG",
+			formattedAddress: "Singapore",
+			parsedAddress: null,
+		})
+		;(checkIpApi as jest.Mock).mockResolvedValue(ipApi({ countryCode: "SG" }))
+
+		const result = await service.verifyUploadLocation(clientCtx, request(), {
+			latitude: 1.3521,
+			longitude: 103.8198,
+		})
+
+		expect(result.allowed).toBe(false)
+		expect(result.reason).toBe("outside_philippines")
+		expect(audit().eventType).toBe("upload_location_verify")
+		expect(audit().payload.allowed).toBe(false)
+	})
+
+	it("blocks a VPN exit with the same lanes as the lobby", async () => {
+		;(checkVpnStatus as jest.Mock).mockResolvedValue(
+			proxycheck({ checked: true, isVpn: true, ipData: { proxy: "yes", type: "VPN" } })
+		)
+
+		const result = await service.verifyUploadLocation(clientCtx, request(), MANILA)
+
+		expect(result.allowed).toBe(false)
+		expect(result.reason).toBe("vpn_detected")
+		expect(audit().payload.allowed).toBe(false)
+	})
+
+	it("resolves the client IP with the hardened helper: spoofable headers are ignored", async () => {
+		const spoofed = {
+			headers: {
+				"cf-connecting-ip": "8.8.8.8",
+				"x-real-ip": "8.8.4.4",
+				"x-forwarded-for": `1.1.1.1, ${CARRIER_IP}`,
+			},
+			socket: { remoteAddress: "10.0.0.1" },
+			ip: "10.0.0.1",
+		} as unknown as Request
+
+		await service.verifyUploadLocation(clientCtx, spoofed, MANILA)
+
+		expect(checkIpApi).toHaveBeenCalledWith(CARRIER_IP)
+	})
+
+	it("requires an authenticated caller", async () => {
+		await expect(service.verifyUploadLocation(null, request(), MANILA)).rejects.toMatchObject({
+			code: "UNAUTHORIZED",
+		})
+		expect(auditValues).not.toHaveBeenCalled()
+	})
+})
+
+describe("LocationVerificationService.verifyLocation audit shape (lobby unchanged)", () => {
+	it("still writes an appointment-bound session_location_verify row", async () => {
+		jest.clearAllMocks()
+		const service = new LocationVerificationService()
+		;(db.select as jest.Mock).mockReturnValue({
+			from: () => ({
+				where: () => ({
+					limit: async () => [
+						{
+							enpUserId: USER_ID,
+							clientUserId: "c",
+							kind: "ren",
+							appointmentPurpose: "notarization",
+						},
+					],
+				}),
+			}),
+		})
+		const values = jest.fn().mockResolvedValue(undefined)
+		;(db.insert as jest.Mock).mockReturnValue({ values })
+		;(getCountryFromCoordinates as jest.Mock).mockResolvedValue({
+			countryCode: "PH",
+			formattedAddress: "Manila",
+			parsedAddress: null,
+		})
+		;(checkIpApi as jest.Mock).mockResolvedValue(ipApi())
+		;(checkVpnStatus as jest.Mock).mockResolvedValue(proxycheck())
+
+		await service.verifyLocation(ctx, request(), { ...MANILA, appointmentId: APPOINTMENT_ID })
+
+		expect(values.mock.calls[0]![0]).toMatchObject({
+			eventType: "session_location_verify",
+			targetTable: "appointments",
+			targetId: APPOINTMENT_ID,
+			payload: { appointmentId: APPOINTMENT_ID, allowed: true },
+		})
 	})
 })

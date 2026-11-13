@@ -60,6 +60,23 @@ export class LocationVerificationController {
 		)
 	}
 
+	@Implement(v1.session.locationVerification.verifyUploadLocation)
+	async verifyUploadLocation(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.session.locationVerification.verifyUploadLocation).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				// Partner delegation must never mint upload location records (it would let a partner
+				// assert arbitrary coordinates). The route is also outside DELEGATED_ROUTES; this is
+				// defence in depth.
+				if (req.partnerDelegation) {
+					throw new ORPCError("FORBIDDEN", { message: "Not available to partner integrations" })
+				}
+				const qlegal = resolveQlegalContext(context, session, req)
+				return this.service.verifyUploadLocation(qlegal, req, input)
+			}
+		)
+	}
+
 	@Implement(v1.session.locationVerification.checkVpn)
 	async checkVpn(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.session.locationVerification.checkVpn).handler(async ({ input }) => {
