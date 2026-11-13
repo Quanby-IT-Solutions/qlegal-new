@@ -1595,9 +1595,12 @@ export class MeetingSignersService {
 
 		await ensureReviewFileQuicksignLink(qs.id)
 
+		const isQsign = isQsignSigningProject(qs)
 		const isPreSigned = await this.notarizedArchive.isPreSignedQuicksignProject(qs.id)
 		const preSignedArchiveOnly = isPreSigned && !presignedHasDoconchainProject(qs)
-		if (!preSignedArchiveOnly && !qs.doconchainProjectUuid?.trim()) {
+		// qsign and archive-only pre-signed projects have no DocOnChain UUID — serve local sealed bytes.
+		const archiveWithoutDoconchain = preSignedArchiveOnly || isQsign
+		if (!archiveWithoutDoconchain && !qs.doconchainProjectUuid?.trim()) {
 			throw new ORPCError("BAD_REQUEST", { message: "DocOnChain project is required" })
 		}
 
@@ -1622,11 +1625,13 @@ export class MeetingSignersService {
 			throw new ORPCError("BAD_REQUEST", { message: "No signers assigned for this document" })
 		}
 
-		if (preSignedArchiveOnly) {
+		if (archiveWithoutDoconchain) {
 			const allSignedLocally = rowsBeforeSync.every(r => r.status === "signed")
 			if (!allSignedLocally) {
 				throw new ORPCError("BAD_REQUEST", {
-					message: "Notarized PDF is available after the session is created for this document",
+					message: isQsign
+						? "Notarized PDF is available after all assigned signers have signed"
+						: "Notarized PDF is available after the session is created for this document",
 				})
 			}
 
@@ -1759,9 +1764,11 @@ export class MeetingSignersService {
 
 		await ensureReviewFileQuicksignLink(qs.id)
 
+		const isQsign = isQsignSigningProject(qs)
 		const isPreSigned = await this.notarizedArchive.isPreSignedQuicksignProject(qs.id)
 		const preSignedArchiveOnly = isPreSigned && !presignedHasDoconchainProject(qs)
-		if (!preSignedArchiveOnly && !qs.doconchainProjectUuid?.trim()) {
+		const archiveWithoutDoconchain = preSignedArchiveOnly || isQsign
+		if (!archiveWithoutDoconchain && !qs.doconchainProjectUuid?.trim()) {
 			throw new ORPCError("BAD_REQUEST", { message: "DocOnChain project is required" })
 		}
 
@@ -1786,11 +1793,13 @@ export class MeetingSignersService {
 			throw new ORPCError("BAD_REQUEST", { message: "No signers assigned for this document" })
 		}
 
-		if (preSignedArchiveOnly) {
+		if (archiveWithoutDoconchain) {
 			const allSignedLocally = rowsBeforeSync.every(r => r.status === "signed")
 			if (!allSignedLocally) {
 				throw new ORPCError("BAD_REQUEST", {
-					message: "Integrated bundle is available after the session is created for this document",
+					message: isQsign
+						? "Integrated bundle is available after all assigned signers have signed"
+						: "Integrated bundle is available after the session is created for this document",
 				})
 			}
 

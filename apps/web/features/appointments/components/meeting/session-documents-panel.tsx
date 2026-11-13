@@ -594,9 +594,14 @@ function DocumentInstrumentCard({
 				signersResult.signedCount === signersResult.totalCount))
 	const documentPassword = signersResult?.documentPassword?.trim() || null
 	const notarizedPdfExpected =
-		signingComplete && (!isPreSigned || hasDoconchainProject) && !notarizedPdfLocked
+		signingComplete &&
+		(!isPreSigned || hasDoconchainProject || isQsignDocument) &&
+		!notarizedPdfLocked
 	const sealedPdfStored = signersResult?.notarizedStoredInDb === true
-	const notarizedPdfFetchable = notarizedPdfExpected && (isPreSigned || sealedPdfStored)
+	// qsign: sealed bytes live on the project row — fetch once stored (or status completed).
+	const notarizedPdfFetchable =
+		notarizedPdfExpected &&
+		(isPreSigned || sealedPdfStored || (isQsignDocument && signersResult?.notarizedPdfReady === true))
 	const notarizedPdfBase = `${apiBaseWithoutSlash}/v1/sessions/meetings/${meetingId}/documents/${attachment.fileObjectId}/notarized-pdf`
 	const notarizedViewHref = notarizedPdfBase
 	const notarizedDownloadHref = `${notarizedPdfBase}?download=1`
@@ -609,10 +614,10 @@ function DocumentInstrumentCard({
 	const showNotarizedPassword = signingComplete && !notarizedPdfLocked && Boolean(documentPassword)
 
 	React.useEffect(() => {
-		if (signingComplete && (!isPreSigned || hasDoconchainProject)) {
+		if (signingComplete && (!isPreSigned || hasDoconchainProject || isQsignDocument)) {
 			invalidateNotarizedPdfClientCache(notarizedPdfBase)
 		}
-	}, [signingComplete, isPreSigned, hasDoconchainProject, notarizedPdfBase])
+	}, [signingComplete, isPreSigned, hasDoconchainProject, isQsignDocument, notarizedPdfBase])
 
 	const { isReady: notarizedPdfViewable, error: notarizedPdfPrefetchError } =
 		useNotarizedPdfPrefetch(notarizedPdfBase, notarizedPdfFetchable, signersQ.dataUpdatedAt)
