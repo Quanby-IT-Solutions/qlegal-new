@@ -131,6 +131,32 @@ export function preSignedInvitedPartyEmailsFromSigningDetails(details: unknown):
 	return out
 }
 
+/**
+ * Mixed pre_signed file: parties still tagged Unsigned (`to_sign`), excluding the booking
+ * client (party 0 — resolved via clientUserId). These must sign on DocOnChain in order.
+ */
+export function toSignInvitedPartyEmailsFromSigningDetails(details: unknown): Array<{
+	email: string
+	role: "principal" | "witness"
+}> {
+	if (isStaleAllUnsignedUnderPreSignedMode(details)) return []
+	const parties = (details as { parties?: ReviewSigningPartyWithRole[] } | null)?.parties
+	if (!Array.isArray(parties)) return []
+	const out: Array<{ email: string; role: "principal" | "witness" }> = []
+	const seen = new Set<string>()
+	parties.forEach((party, index) => {
+		const partyIndex = typeof party?.partyIndex === "number" ? party.partyIndex : index
+		if (partyIndex === 0) return
+		if (party?.signingStatus !== "to_sign") return
+		const email = party?.email?.trim().toLowerCase()
+		if (!email || seen.has(email)) return
+		seen.add(email)
+		const role = party?.role === "witness" ? "witness" : "principal"
+		out.push({ email, role })
+	})
+	return out
+}
+
 /** The active review file's signing details for one meeting file (matched by id, then sha256). */
 export async function reviewFileSigningDetailsForAppointmentFile(
 	appointmentId: string,

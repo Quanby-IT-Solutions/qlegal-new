@@ -224,6 +224,12 @@ export const DocumentActions = React.memo(function DocumentActions({
 				isUsersTurnToSign &&
 				!allSignersDone)
 
+	const liveToSignCount = signersResult?.liveToSignCount ?? 0
+	const pendingLiveSigners = rosterSigners.filter(
+		s => s.role !== "notary" && s.status !== "signed"
+	)
+	const mixedNeedsLiveSigners = presignedEnpDoconchain && liveToSignCount > 0
+
 	const showPlotFields =
 		!declined &&
 		canManageSigning &&
@@ -231,7 +237,9 @@ export const DocumentActions = React.memo(function DocumentActions({
 		(presignedEnpDoconchain || signerUserIds.length > 0) &&
 		!plotCompleted &&
 		!allSignersDone &&
-		Boolean(onPlotClick)
+		Boolean(onPlotClick) &&
+		// Mixed: wait until Unsigned parties are on the roster as pending Signers.
+		(!mixedNeedsLiveSigners || pendingLiveSigners.length > 0)
 
 	const showRestartSigning = declined && canManageSigning && hasDoconchainProject
 
@@ -276,8 +284,10 @@ export const DocumentActions = React.memo(function DocumentActions({
 	const showAddSigners =
 		canManageSigning &&
 		hasDoconchainProject &&
-		!presignedEnpDoconchain &&
-		signerUserIds.length === 0
+		!plotCompleted &&
+		((!presignedEnpDoconchain && signerUserIds.length === 0) ||
+			// Mixed pre_signed: Unsigned parties must be added as live Signers (in order).
+			(mixedNeedsLiveSigners && pendingLiveSigners.length === 0))
 
 	const showAssignedList = signerUserIds.length > 0 && rosterSigners.length > 0
 
@@ -291,12 +301,21 @@ export const DocumentActions = React.memo(function DocumentActions({
 		if (allSignersDone || signersStatusLoading) return null
 		if (presignedEnpDoconchain && !canManageSigning && !allSignersDone) {
 			if (!plotCompleted) {
-				return "Waiting for signature fields to be plotted."
+				return mixedNeedsLiveSigners
+					? "Waiting for live signers and signature fields to be plotted."
+					: "Waiting for signature fields to be plotted."
 			}
-			return "Waiting for the ENP to sign the notarial seal in Blockchain."
+			return mixedNeedsLiveSigners
+				? "Waiting for live signers, then the ENP, to finish in Blockchain."
+				: "Waiting for the ENP to sign the notarial seal in Blockchain."
 		}
 		if (presignedEnpDoconchain && canManageSigning && !plotCompleted) {
-			return "Plot notary signature fields on this pre-signed document."
+			if (mixedNeedsLiveSigners && pendingLiveSigners.length === 0) {
+				return "Add the Unsigned principals/witnesses as signers first (Pre-signed parties stay viewers)."
+			}
+			return mixedNeedsLiveSigners
+				? "Plot signature fields for live signers and the notary. Pre-signed parties are viewers only."
+				: "Plot notary signature fields on this pre-signed document."
 		}
 		if (presignedEnpDoconchain && isEnp && allRosterSigned && !signingComplete) {
 			return "All signatures recorded — preparing the notarized document."
@@ -338,6 +357,8 @@ export const DocumentActions = React.memo(function DocumentActions({
 		isUsersTurnToSign,
 		plotCompleted,
 		presignedEnpDoconchain,
+		mixedNeedsLiveSigners,
+		pendingLiveSigners.length,
 		signingComplete,
 		signerUserIds.length,
 		signersStatusLoading,
