@@ -987,6 +987,7 @@ export class AppointmentsService {
 				db
 					.select({
 						openAvailabilityJson: enpProfiles.openAvailabilityJson,
+						consultationOpenAvailabilityJson: enpProfiles.consultationOpenAvailabilityJson,
 						weeklyAvailabilityJson: enpProfiles.weeklyAvailabilityJson,
 						consultationWeeklyAvailabilityJson: enpProfiles.consultationWeeklyAvailabilityJson,
 					})
@@ -1007,6 +1008,7 @@ export class AppointmentsService {
 				bookedHolds: booked.holds,
 				purpose: input.purpose,
 				openAvailabilityJson: enpRow?.openAvailabilityJson,
+				consultationOpenAvailabilityJson: enpRow?.consultationOpenAvailabilityJson,
 				weeklyAvailabilityJson: enpRow?.weeklyAvailabilityJson,
 				consultationWeeklyAvailabilityJson: enpRow?.consultationWeeklyAvailabilityJson,
 			})
@@ -1020,6 +1022,7 @@ export class AppointmentsService {
 				db
 					.select({
 						openAvailabilityJson: enpProfiles.openAvailabilityJson,
+						consultationOpenAvailabilityJson: enpProfiles.consultationOpenAvailabilityJson,
 						weeklyAvailabilityJson: enpProfiles.weeklyAvailabilityJson,
 						consultationWeeklyAvailabilityJson: enpProfiles.consultationWeeklyAvailabilityJson,
 					})
@@ -1039,6 +1042,7 @@ export class AppointmentsService {
 				bookedHolds: booked.holds,
 				purpose: input.purpose,
 				openAvailabilityJson: enpRow?.openAvailabilityJson,
+				consultationOpenAvailabilityJson: enpRow?.consultationOpenAvailabilityJson,
 				weeklyAvailabilityJson: enpRow?.weeklyAvailabilityJson,
 				consultationWeeklyAvailabilityJson: enpRow?.consultationWeeklyAvailabilityJson,
 			})
@@ -1073,6 +1077,7 @@ export class AppointmentsService {
 		bookedHolds: BookedHold[]
 		purpose?: "notarization" | "consultation"
 		openAvailabilityJson: unknown
+		consultationOpenAvailabilityJson?: unknown
 		weeklyAvailabilityJson: unknown
 		consultationWeeklyAvailabilityJson: unknown
 	}): ListEnpOpenSlotsResult {
@@ -1080,6 +1085,7 @@ export class AppointmentsService {
 		const schedule = resolveOpenSlotSchedule({
 			purpose: input.purpose ?? "notarization",
 			openAvailabilityJson: input.openAvailabilityJson,
+			consultationOpenAvailabilityJson: input.consultationOpenAvailabilityJson,
 			weeklyAvailabilityJson: input.weeklyAvailabilityJson,
 			consultationWeeklyAvailabilityJson: input.consultationWeeklyAvailabilityJson,
 		})

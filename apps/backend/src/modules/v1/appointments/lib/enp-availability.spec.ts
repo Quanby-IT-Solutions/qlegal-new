@@ -21,47 +21,66 @@ const consultationWeek = {
 	"5": [],
 	"6": [],
 }
-const dayOverrides = { "2026-10-20": ["10:00"] }
+const notarizationDays = { "2026-10-20": ["10:00"] }
+const consultationDays = { "2026-10-20": ["19:00", "19:30"] }
 
 describe("resolveOpenSlotSchedule", () => {
-	it("keeps notarization hours and day overrides for notarization bookings", () => {
+	it("uses notarization days and week for notarization bookings", () => {
 		expect(
 			resolveOpenSlotSchedule({
 				purpose: "notarization",
-				openAvailabilityJson: dayOverrides,
+				openAvailabilityJson: notarizationDays,
+				consultationOpenAvailabilityJson: consultationDays,
 				weeklyAvailabilityJson: notarizationWeek,
 				consultationWeeklyAvailabilityJson: consultationWeek,
 			})
 		).toEqual({
-			openAvailabilityJson: dayOverrides,
+			openAvailabilityJson: notarizationDays,
 			weeklyAvailabilityJson: notarizationWeek,
 		})
 	})
 
-	it("keeps day overrides when using the consultation week", () => {
+	it("uses consultation days and consultation week for consultation bookings", () => {
 		expect(
 			resolveOpenSlotSchedule({
 				purpose: "consultation",
-				openAvailabilityJson: dayOverrides,
+				openAvailabilityJson: notarizationDays,
+				consultationOpenAvailabilityJson: consultationDays,
 				weeklyAvailabilityJson: notarizationWeek,
 				consultationWeeklyAvailabilityJson: consultationWeek,
 			})
 		).toEqual({
-			openAvailabilityJson: dayOverrides,
+			openAvailabilityJson: consultationDays,
 			weeklyAvailabilityJson: consultationWeek,
 		})
 	})
 
-	it("falls back to the notarization schedule until a consultation week is saved", () => {
+	it("reuses notarization date overrides when consultation days were never saved", () => {
 		expect(
 			resolveOpenSlotSchedule({
 				purpose: "consultation",
-				openAvailabilityJson: dayOverrides,
+				openAvailabilityJson: notarizationDays,
+				consultationOpenAvailabilityJson: null,
 				weeklyAvailabilityJson: notarizationWeek,
 				consultationWeeklyAvailabilityJson: null,
 			})
 		).toEqual({
-			openAvailabilityJson: dayOverrides,
+			openAvailabilityJson: notarizationDays,
+			weeklyAvailabilityJson: notarizationWeek,
+		})
+	})
+
+	it("falls back to notarization weekly when consultation weekly is unset", () => {
+		expect(
+			resolveOpenSlotSchedule({
+				purpose: "consultation",
+				openAvailabilityJson: notarizationDays,
+				consultationOpenAvailabilityJson: consultationDays,
+				weeklyAvailabilityJson: notarizationWeek,
+				consultationWeeklyAvailabilityJson: null,
+			})
+		).toEqual({
+			openAvailabilityJson: consultationDays,
 			weeklyAvailabilityJson: notarizationWeek,
 		})
 	})
@@ -81,7 +100,6 @@ describe("resolveAvailabilityDaysForRange", () => {
 	})
 
 	it("treats an explicit empty day as closed even when weekly has hours", () => {
-		// 2026-10-19 is a Monday (weekday 1)
 		expect(
 			resolveAvailabilityDaysForRange({
 				configured: true,

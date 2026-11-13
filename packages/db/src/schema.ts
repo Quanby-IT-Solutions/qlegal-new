@@ -2016,6 +2016,15 @@ export const enpProfiles = createTable(
 		consultationWeeklyAvailabilityJson: t
 			.jsonb("consultation_weekly_availability_json")
 			.$type<Record<string, string[]> | null>(),
+		/**
+		 * Consultation bookable open times by local date (`YYYY-MM-DD` → `HH:mm`, 30-min steps).
+		 * Null = never configured for consultations at the date level.
+		 * Empty array for a date = that day closed for consultations.
+		 * Explicit dates win over `consultationWeeklyAvailabilityJson` / notarization weekly fallback.
+		 */
+		consultationOpenAvailabilityJson: t
+			.jsonb("consultation_open_availability_json")
+			.$type<Record<string, string[]> | null>(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),

@@ -19,6 +19,34 @@ import {
 } from "./enp-availability"
 import { ENP_OPEN_SLOT_DURATION_MINUTES, resolveEnpOpenSlotsTimeZone } from "./enp-open-slots"
 
+function buildAvailabilityResult(input: {
+	fromDate: string
+	toDate: string
+	timeZone: string
+	savedDays: ReturnType<typeof normalizeAvailabilityMap>
+	savedConsultationDays: ReturnType<typeof normalizeAvailabilityMap>
+	weekly: ReturnType<typeof normalizeWeeklyAvailability>
+	consultationWeekly: ReturnType<typeof normalizeWeeklyAvailability>
+	configured: boolean
+}): GetMyEnpAvailabilityResult {
+	return {
+		configured: input.configured,
+		timeZone: input.timeZone,
+		slotDurationMinutes: ENP_OPEN_SLOT_DURATION_MINUTES,
+		days: explicitAvailabilityDaysForRange(input.savedDays, input.fromDate, input.toDate),
+		consultationDays: explicitAvailabilityDaysForRange(
+			input.savedConsultationDays,
+			input.fromDate,
+			input.toDate
+		),
+		weekly: input.weekly ?? defaultWeeklyAvailability(),
+		weeklyConfigured: input.weekly !== null,
+		consultationWeekly:
+			input.consultationWeekly ?? input.weekly ?? defaultWeeklyAvailability(),
+		consultationWeeklyConfigured: input.consultationWeekly !== null,
+	}
+}
+
 export async function readEnpAvailabilityRecord(input: {
 	enpUserId: string
 	fromDate: string
@@ -28,6 +56,7 @@ export async function readEnpAvailabilityRecord(input: {
 	const [enp] = await db
 		.select({
 			openAvailabilityJson: enpProfiles.openAvailabilityJson,
+			consultationOpenAvailabilityJson: enpProfiles.consultationOpenAvailabilityJson,
 			weeklyAvailabilityJson: enpProfiles.weeklyAvailabilityJson,
 			consultationWeeklyAvailabilityJson: enpProfiles.consultationWeeklyAvailabilityJson,
 		})
@@ -39,21 +68,25 @@ export async function readEnpAvailabilityRecord(input: {
 	const timeZone = resolveEnpOpenSlotsTimeZone(input.timeZone)
 	const weekly = normalizeWeeklyAvailability(enp.weeklyAvailabilityJson)
 	const consultationWeekly = normalizeWeeklyAvailability(enp.consultationWeeklyAvailabilityJson)
-	const configured =
-		weekly !== null || (enp.openAvailabilityJson !== null && enp.openAvailabilityJson !== undefined)
 	const saved = normalizeAvailabilityMap(enp.openAvailabilityJson)
+	const savedConsultation = normalizeAvailabilityMap(enp.consultationOpenAvailabilityJson)
+	const configured =
+		weekly !== null ||
+		consultationWeekly !== null ||
+		(enp.openAvailabilityJson !== null && enp.openAvailabilityJson !== undefined) ||
+		(enp.consultationOpenAvailabilityJson !== null &&
+			enp.consultationOpenAvailabilityJson !== undefined)
 
-	return {
-		configured,
+	return buildAvailabilityResult({
+		fromDate: input.fromDate,
+		toDate: input.toDate,
 		timeZone,
-		slotDurationMinutes: ENP_OPEN_SLOT_DURATION_MINUTES,
-		// Editor receives explicit date overrides only (not weekly expansion).
-		days: explicitAvailabilityDaysForRange(saved, input.fromDate, input.toDate),
-		weekly: weekly ?? defaultWeeklyAvailability(),
-		weeklyConfigured: weekly !== null,
-		consultationWeekly: consultationWeekly ?? weekly ?? defaultWeeklyAvailability(),
-		consultationWeeklyConfigured: consultationWeekly !== null,
-	}
+		savedDays: saved,
+		savedConsultationDays: savedConsultation,
+		weekly,
+		consultationWeekly,
+		configured,
+	})
 }
 
 export async function writeEnpAvailabilityRecord(input: {
@@ -64,6 +97,7 @@ export async function writeEnpAvailabilityRecord(input: {
 	const [enp] = await db
 		.select({
 			openAvailabilityJson: enpProfiles.openAvailabilityJson,
+			consultationOpenAvailabilityJson: enpProfiles.consultationOpenAvailabilityJson,
 			weeklyAvailabilityJson: enpProfiles.weeklyAvailabilityJson,
 			consultationWeeklyAvailabilityJson: enpProfiles.consultationWeeklyAvailabilityJson,
 		})
@@ -73,9 +107,16 @@ export async function writeEnpAvailabilityRecord(input: {
 	if (!enp) return null
 
 	const current = normalizeAvailabilityMap(enp.openAvailabilityJson)
+	const currentConsultation = normalizeAvailabilityMap(enp.consultationOpenAvailabilityJson)
 	const merged = input.patch.days
 		? mergeAvailabilityMaps(current, normalizeAvailabilityMap(input.patch.days))
 		: current
+	const mergedConsultation = input.patch.consultationDays
+		? mergeAvailabilityMaps(
+				currentConsultation,
+				normalizeAvailabilityMap(input.patch.consultationDays)
+			)
+		: currentConsultation
 	const weekly = input.patch.weekly
 		? normalizeWeeklyAvailability(input.patch.weekly)
 		: normalizeWeeklyAvailability(enp.weeklyAvailabilityJson)
@@ -86,7 +127,10 @@ export async function writeEnpAvailabilityRecord(input: {
 	await db
 		.update(enpProfiles)
 		.set({
-			openAvailabilityJson: merged,
+			...(input.patch.days ? { openAvailabilityJson: merged } : {}),
+			...(input.patch.consultationDays
+				? { consultationOpenAvailabilityJson: mergedConsultation }
+				: {}),
 			...(input.patch.weekly ? { weeklyAvailabilityJson: weekly } : {}),
 			...(input.patch.consultationWeekly
 				? { consultationWeeklyAvailabilityJson: consultationWeekly }
@@ -95,21 +139,24 @@ export async function writeEnpAvailabilityRecord(input: {
 		})
 		.where(eq(enpProfiles.userId, input.enpUserId))
 
-	const dateKeys = Object.keys(input.patch.days ?? {}).toSorted()
+	const dateKeys = [
+		...Object.keys(input.patch.days ?? {}),
+		...Object.keys(input.patch.consultationDays ?? {}),
+	].toSorted()
 	const fromDate = dateKeys[0] ?? toLocalDateKey(new Date())
 	const toDate = dateKeys[dateKeys.length - 1] ?? fromDate
 	const timeZone = resolveEnpOpenSlotsTimeZone(input.timeZone)
 
-	return {
-		configured: true,
+	return buildAvailabilityResult({
+		fromDate,
+		toDate,
 		timeZone,
-		slotDurationMinutes: ENP_OPEN_SLOT_DURATION_MINUTES,
-		days: explicitAvailabilityDaysForRange(merged, fromDate, toDate),
-		weekly: weekly ?? defaultWeeklyAvailability(),
-		weeklyConfigured: weekly !== null,
-		consultationWeekly: consultationWeekly ?? weekly ?? defaultWeeklyAvailability(),
-		consultationWeeklyConfigured: consultationWeekly !== null,
-	}
+		savedDays: merged,
+		savedConsultationDays: mergedConsultation,
+		weekly,
+		consultationWeekly,
+		configured: true,
+	})
 }
 
 export function availabilityDateRangeError(input: GetMyEnpAvailabilityInput): string | null {
