@@ -6,7 +6,7 @@ Machine-to-machine HTTP API for partners and external systems to **list** and **
 |------|--------|
 | Base path | `{host}/api/v1` |
 | Auth | API key (`qleg_live_…`) |
-| Scope | `enps:read` |
+| Scope | `enps:read` for ENP routes; `billing:read` for enterprise-client routes |
 | Rate limit | 120 requests / 60 seconds per key |
 | Content type | `application/json` |
 
@@ -239,7 +239,7 @@ curl -sS \
 
 ### 5.3 List enterprise clients
 
-Users with **no** `enp_profiles` row. Same API key and `enps:read` scope. Soft-deleted users are omitted.
+Users with **no** `enp_profiles` row. Requires the `billing:read` scope. Soft-deleted users are omitted.
 
 A user is included when any of these is true:
 
@@ -293,6 +293,8 @@ GET /api/v1/external/enterprise-clients
 ```http
 GET /api/v1/external/enterprise-clients/{id}
 ```
+
+Requires the `billing:read` scope.
 
 | Status | When |
 |--------|------|
@@ -479,7 +481,7 @@ Display whatever subset you need; the API always returns the full profile object
 
 | HTTP | Meaning |
 |------|---------|
-| `401` | Missing / invalid / revoked / expired API key, or missing `enps:read` scope |
+| `401` | Missing / invalid / revoked / expired API key, or missing required scope (`enps:read` on ENP routes, `billing:read` on enterprise-client routes) |
 | `404` | ENP or enterprise client not found (get-by-id) |
 | `429` | Rate limit exceeded (120 / min per key) |
 | `503` | Rate limiter unavailable (fail-closed when Redis is required) |
@@ -495,7 +497,7 @@ Treat 429 with backoff/retry. Do not share one key across many clients if you ex
 3. Call `GET /external/enps` with `Authorization: Bearer …`.
 4. Cache list results if appropriate; respect rate limits.
 5. Use `id` from list results for `GET /external/enps/{id}`.
-6. Call `GET /external/enterprise-clients` for enterprise clients who have no ENP profile.
+6. Call `GET /external/enterprise-clients` with a key that includes the `billing:read` scope for enterprise clients who have no ENP profile.
 
 ---
 
