@@ -103,6 +103,10 @@ import type { QuicksignService } from "@/modules/v1/quicksign/quicksign.service"
 import { RegistryService } from "@/modules/v1/registry/registry.service"
 import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 import { canPrepareMeetingSigning } from "@/modules/v1/sessions/lib/can-prepare-meeting-signing"
+import {
+	buildDoconchainSignerSequences,
+	enpDoconchainSequence,
+} from "@/modules/v1/sessions/lib/doconchain-signing-sequence"
 import { pinHybridUploaderFirst } from "@/modules/v1/sessions/lib/hybrid-uploader-first"
 import {
 	getMeetingClientKycIdForEnp,
@@ -837,6 +841,10 @@ export class MeetingSignersService {
 				...invitedViewers.filter(s => !toSignUserIds.has(s.userId)),
 			]
 			const unsignedSigners = guestSigners.filter(s => toSignUserIds.has(s.userId))
+			const sequences = buildDoconchainSignerSequences({
+				liveSignerUserIdsInOrder: unsignedSigners.map(s => s.userId),
+				enpUserId: apt.enpUserId,
+			})
 			const viewerMeta =
 				invitedViewers.length > 0
 					? await this.loadSignerUserMeta([
@@ -861,8 +869,14 @@ export class MeetingSignersService {
 						signers: unsignedSigners,
 						userMeta,
 						signerRole: "Signer",
+						sequenceByUserId: sequences,
 					})
 				}
+				await this.ensureEnpDoconchainSequenceLast({
+					enpUserId: apt.enpUserId,
+					projectUuid,
+					sequence: enpDoconchainSequence(sequences, apt.enpUserId),
+				})
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
 				throw new ORPCError("BAD_REQUEST", {
@@ -1038,16 +1052,25 @@ export class MeetingSignersService {
 			this.loadDisplayNames(userIds),
 		])
 
+		// Live principals/witnesses always take the turn before the ENP, even if a pre-signed
+		// Viewer row was inserted with a lower signingOrder or the ENP was ordered too early.
+		const pendingNonNotaryOrders = new Set(
+			rows
+				.filter(r => r.status !== "signed" && r.signerRole !== "notary")
+				.map(r => r.signingOrder)
+		)
 		let currentAssigned = false
 		const signers = rows.map(r => {
 			const signed = r.status === "signed"
 			let status: "signed" | "current" | "waiting" = "waiting"
 			if (signed) status = "signed"
 			else if (!currentAssigned) {
+				const isNotary = r.signerRole === "notary"
 				const priorUnsigned = rows.some(
 					p => p.signingOrder < r.signingOrder && p.status !== "signed"
 				)
-				if (!priorUnsigned) {
+				const livePartiesStillPending = isNotary && pendingNonNotaryOrders.size > 0
+				if (!priorUnsigned && !livePartiesStillPending) {
 					status = "current"
 					currentAssigned = true
 				}
@@ -1241,7 +1264,13 @@ export class MeetingSignersService {
 				const dcSigner = details.signers.find(s => s.email.trim().toLowerCase() === emailNorm)
 				if (row.status === "signed") continue
 
-				if (isPreSignedEnpDc && row.signerRole === "principal") {
+				// Pre-signed Viewers stay local-signed. Live `to_sign` principals/witnesses still
+				// sync from DocOnChain so they can finish before the ENP.
+				if (
+					isPreSignedEnpDc &&
+					(row.signerRole === "principal" || row.signerRole === "witness") &&
+					dcSigner?.isViewer === true
+				) {
 					continue
 				}
 
@@ -3520,6 +3549,14 @@ export class MeetingSignersService {
 				message: "Wait for earlier signers to finish before opening your signing link",
 			})
 		}
+		if (
+			mine.signerRole === "notary" &&
+			rows.some(r => r.signerRole !== "notary" && r.status !== "signed")
+		) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Wait for principals and witnesses to finish before the notary signs",
+			})
+		}
 
 		/**
 		 * Prefer live appointment sessionSignerSlots over the MSR copy. REN reschedule updates
@@ -3670,17 +3707,35 @@ export class MeetingSignersService {
 		if (onProject) return
 
 		const isEnpSigner = args.signerUserId === args.enpUserId
+		const sequences = buildDoconchainSignerSequences({
+			liveSignerUserIdsInOrder: args.signers
+				.filter(s => s.userId !== args.enpUserId)
+				.map(s => s.userId),
+			enpUserId: args.enpUserId,
+		})
+		const sequence = isEnpSigner
+			? enpDoconchainSequence(sequences, args.enpUserId)
+			: (sequences.get(args.signerUserId) ?? 1)
 		await this.dc.addSigner({
 			token,
 			projectUuid: args.projectUuid,
 			email: signerMeta.email,
 			firstName: signerMeta.firstName,
 			lastName: signerMeta.lastName,
-			sequence: 1,
+			sequence,
 			signerType: isEnpSigner ? "ME" : "GUEST",
 		})
+		if (!isEnpSigner) {
+			await this.ensureEnpDoconchainSequenceLast({
+				enpUserId: args.enpUserId,
+				projectUuid: args.projectUuid,
+				sequence: enpDoconchainSequence(sequences, args.enpUserId),
+				token,
+				enp,
+			})
+		}
 		this.log.debug(
-			`DC addSigner before sign link project=${args.projectUuid.slice(0, 8)}… email=${signerMeta.email} type=${isEnpSigner ? "ME" : "GUEST"}`
+			`DC addSigner before sign link project=${args.projectUuid.slice(0, 8)}… sequence=${sequence} email=${signerMeta.email} type=${isEnpSigner ? "ME" : "GUEST"}`
 		)
 	}
 
@@ -3919,15 +3974,26 @@ export class MeetingSignersService {
 			return fallbackSchedule
 		}
 
+		// QUA-297 / mixed pre-signed: booking client may still be `to_sign` and must stay
+		// pending so they sign before the ENP. Only mark them signed when they are pre-signed.
+		let clientNeedsLiveSign = false
 		if (isPreSignedEnpDoconchain && clientUserId) {
+			const clientMeta = await this.loadSignerUserMeta([clientUserId])
+			const toSign = await this.loadToSignUserIds(
+				appointmentId,
+				documentId,
+				clientUserId,
+				clientMeta
+			)
+			clientNeedsLiveSign = toSign.has(clientUserId)
 			rows.push({
 				appointmentId,
 				documentFileObjectId: documentId,
 				signerUserId: clientUserId,
 				signerRole: "principal",
 				signingOrder: 1,
-				status: "signed",
-				signedAt: now,
+				status: clientNeedsLiveSign ? "pending" : "signed",
+				signedAt: clientNeedsLiveSign ? null : now,
 				scheduledAt: scheduleForRole("principal"),
 				createdAt: now,
 				updatedAt: now,
@@ -4517,6 +4583,10 @@ export class MeetingSignersService {
 			const toSign = args.toSignUserIds ?? new Set<string>()
 			const viewers = guestSigners.filter(s => !toSign.has(s.userId))
 			const unsignedSigners = guestSigners.filter(s => toSign.has(s.userId))
+			const sequences = buildDoconchainSignerSequences({
+				liveSignerUserIdsInOrder: unsignedSigners.map(s => s.userId),
+				enpUserId: args.enpUserId,
+			})
 			if (viewers.length) {
 				await this.syncDoconchainProjectSigners({
 					...args,
@@ -4529,8 +4599,14 @@ export class MeetingSignersService {
 					...args,
 					signers: unsignedSigners,
 					signerRole: "Signer",
+					sequenceByUserId: sequences,
 				})
 			}
+			await this.ensureEnpDoconchainSequenceLast({
+				enpUserId: args.enpUserId,
+				projectUuid: args.projectUuid,
+				sequence: enpDoconchainSequence(sequences, args.enpUserId),
+			})
 			return
 		}
 		if (!guestSigners.length) {
@@ -4558,6 +4634,9 @@ export class MeetingSignersService {
 	/**
 	 * Registers missing guest signers on the DocOnChain project. The ENP is already a signer when
 	 * `creatorAsViewer` is false at create time — do not call addSigner ME (returns 401). Idempotent.
+	 *
+	 * Live Signers get sequences from {@link buildDoconchainSignerSequences} (ENP last). Viewers
+	 * keep sequence 1 — they appear on the Users List but do not take a turn.
 	 */
 	private async syncDoconchainProjectSigners(args: {
 		enpUserId: string
@@ -4566,6 +4645,8 @@ export class MeetingSignersService {
 		userMeta: Map<string, { firstName: string; lastName: string; email: string }>
 		/** Pre-signed parties join as `Viewer` so they appear on the audit trail and certificate. */
 		signerRole?: "Signer" | "Viewer"
+		/** Live Signer turn order (principals/witnesses first, ENP last). Ignored for Viewers. */
+		sequenceByUserId?: Map<string, number>
 	}) {
 		const enp = await this.loadEnpRow(args.enpUserId)
 		if (!enp?.email) {
@@ -4579,33 +4660,42 @@ export class MeetingSignersService {
 		const details = await this.dc.getProjectDetails({
 			token,
 			projectUuid: args.projectUuid,
-			bypassCache: args.signerRole !== undefined,
+			bypassCache: args.signerRole !== undefined || args.sequenceByUserId !== undefined,
 		})
 		const existingByEmail = new Map(
 			(details?.signers ?? []).map(s => [s.email.trim().toLowerCase(), s])
 		)
 
 		const guestSigners = args.signers.filter(s => s.userId !== args.enpUserId)
-		const signingGroup = 1
+		const isViewer = args.signerRole === "Viewer"
+		const sequences =
+			args.sequenceByUserId ??
+			(isViewer
+				? null
+				: buildDoconchainSignerSequences({
+						liveSignerUserIdsInOrder: guestSigners.map(s => s.userId),
+						enpUserId: args.enpUserId,
+					}))
 
 		for (let i = 0; i < guestSigners.length; i++) {
 			const signer = guestSigners[i]!
 			const meta = args.userMeta.get(signer.userId)
 			if (!meta) {
-				if (args.signerRole === "Viewer") continue
+				if (isViewer) continue
 				throw new Error(`Missing signer metadata for user ${signer.userId}`)
 			}
 
+			const sequence = isViewer ? 1 : (sequences?.get(signer.userId) ?? i + 1)
 			const emailNorm = meta.email.trim().toLowerCase()
 			const existing = existingByEmail.get(emailNorm) ?? null
-			if (args.signerRole === "Viewer") {
+			if (isViewer) {
 				await this.dc.ensureGuestParticipantRole({
 					token,
 					projectUuid: args.projectUuid,
 					email: meta.email,
 					firstName: meta.firstName,
 					lastName: meta.lastName,
-					sequence: signingGroup,
+					sequence,
 					signerType: "GUEST",
 					signerRole: "Viewer",
 					existing,
@@ -4618,28 +4708,84 @@ export class MeetingSignersService {
 					email: meta.email,
 					firstName: meta.firstName,
 					lastName: meta.lastName,
-					sequence: signingGroup,
+					sequence,
 					signerType: "GUEST",
 					signerRole: "Signer",
 					existing,
 				})
+			} else if (existing) {
+				if (existing.sequence !== sequence) {
+					await this.dc.setProjectSignerSequence({
+						token,
+						projectUuid: args.projectUuid,
+						email: meta.email,
+						firstName: meta.firstName,
+						lastName: meta.lastName,
+						sequence,
+						signerRole: "Signer",
+						signerType: "GUEST",
+						signerId: existing.id,
+					})
+				}
 			} else {
-				if (existing) continue
 				await this.dc.addSigner({
 					token,
 					projectUuid: args.projectUuid,
 					email: meta.email,
 					firstName: meta.firstName,
 					lastName: meta.lastName,
-					sequence: signingGroup,
+					sequence,
 					signerType: "GUEST",
 				})
 			}
 
 			this.log.debug(
-				`DC addSigner project=${args.projectUuid.slice(0, 8)}… group=${signingGroup} order=${i + 1} email=${meta.email} type=GUEST role=${args.signerRole ?? "Signer"}`
+				`DC addSigner project=${args.projectUuid.slice(0, 8)}… sequence=${sequence} order=${i + 1} email=${meta.email} type=GUEST role=${args.signerRole ?? "Signer"}`
 			)
 		}
+
+		if (!isViewer && sequences) {
+			await this.ensureEnpDoconchainSequenceLast({
+				enpUserId: args.enpUserId,
+				projectUuid: args.projectUuid,
+				sequence: enpDoconchainSequence(sequences, args.enpUserId),
+				token,
+				enp,
+			})
+		}
+	}
+
+	/** Push the ENP (project owner) to the last DocOnChain signing sequence. */
+	private async ensureEnpDoconchainSequenceLast(args: {
+		enpUserId: string
+		projectUuid: string
+		sequence: number
+		token?: string
+		enp?: { email: string; firstName: string; lastName: string } | null
+	}): Promise<void> {
+		const enp = args.enp ?? (await this.loadEnpRow(args.enpUserId))
+		if (!enp?.email) {
+			throw new Error("ENP profile email is required for DocOnChain signer registration")
+		}
+		const token =
+			args.token ??
+			(await this.dc.getAccessToken(enp.email, {
+				allowOrgFallback: true,
+				preferGenerated: true,
+			}))
+		await this.dc.setProjectSignerSequence({
+			token,
+			projectUuid: args.projectUuid,
+			email: enp.email,
+			firstName: enp.firstName,
+			lastName: enp.lastName,
+			sequence: args.sequence,
+			signerRole: "Signer",
+			signerType: "ME",
+		})
+		this.log.debug(
+			`DC ENP sequence last project=${args.projectUuid.slice(0, 8)}… sequence=${args.sequence} email=${enp.email}`
+		)
 	}
 
 	/** Fresh draft project (no signers) for re-plot after signer changes post-plot. */

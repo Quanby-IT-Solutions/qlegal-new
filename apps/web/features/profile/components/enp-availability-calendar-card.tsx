@@ -29,6 +29,8 @@ const DEFAULT_TIME_ZONE = "Asia/Manila"
 
 type AvailabilityPurpose = "notarization" | "consultation"
 
+type AvailabilityDaysPatch = Record<string, string[] | null>
+
 function daysEqual(a: AvailabilityDays, b: AvailabilityDays): boolean {
 	const keys = new Set([...Object.keys(a), ...Object.keys(b)])
 	for (const key of keys) {
@@ -42,6 +44,42 @@ function daysEqual(a: AvailabilityDays, b: AvailabilityDays): boolean {
 		}
 	}
 	return true
+}
+
+function timesEqual(left: string[] | undefined, right: string[] | undefined): boolean {
+	const a = left ?? null
+	const b = right ?? null
+	if (a === null && b === null) return true
+	if (a === null || b === null) return false
+	if (a.length !== b.length) return false
+	for (let i = 0; i < a.length; i++) {
+		if (a[i] !== b[i]) return false
+	}
+	return true
+}
+
+/**
+ * Build an update patch: null clears a saved override; arrays set Open/Off.
+ * Unchanged keys are omitted.
+ */
+function buildAvailabilityPatch(
+	saved: AvailabilityDays,
+	draft: AvailabilityDays
+): AvailabilityDaysPatch | null {
+	const patch: AvailabilityDaysPatch = {}
+	const keys = new Set([...Object.keys(saved), ...Object.keys(draft)])
+	for (const key of keys) {
+		const inDraft = Object.prototype.hasOwnProperty.call(draft, key)
+		const inSaved = Object.prototype.hasOwnProperty.call(saved, key)
+		if (!inDraft && inSaved) {
+			patch[key] = null
+			continue
+		}
+		if (inDraft && !timesEqual(draft[key], saved[key])) {
+			patch[key] = draft[key] ?? []
+		}
+	}
+	return Object.keys(patch).length > 0 ? patch : null
 }
 
 /** Overlay explicit draft patches onto effective (booking) hours for display. */
@@ -105,7 +143,7 @@ export function EnpAvailabilityCalendarCard({
 		[availability?.effectiveConsultationDays]
 	)
 
-	/** Drafts are explicit-only patches (what we save). */
+	/** Drafts are explicit-only maps (what we display as overrides). */
 	const [draftNotarization, setDraftNotarization] = React.useState<AvailabilityDays | null>(null)
 	const [draftConsultation, setDraftConsultation] = React.useState<AvailabilityDays | null>(null)
 
@@ -179,8 +217,14 @@ export function EnpAvailabilityCalendarCard({
 
 	async function handleSave() {
 		const payload: UpdateMyEnpAvailability = {}
-		if (notarizationDirty && draftNotarization) payload.days = draftNotarization
-		if (consultationDirty && draftConsultation) payload.consultationDays = draftConsultation
+		if (notarizationDirty && draftNotarization) {
+			const patch = buildAvailabilityPatch(savedExplicitNotarization, draftNotarization)
+			if (patch) payload.days = patch
+		}
+		if (consultationDirty && draftConsultation) {
+			const patch = buildAvailabilityPatch(savedExplicitConsultation, draftConsultation)
+			if (patch) payload.consultationDays = patch
+		}
 		if (!payload.days && !payload.consultationDays) return
 		try {
 			if (source) await source.save(payload)
@@ -195,10 +239,10 @@ export function EnpAvailabilityCalendarCard({
 
 	const defaultDescription =
 		showNotarization && showConsultation
-			? "One calendar for both services. Blank days still use weekly/default hours for clients — click a day to set an override."
+			? "One calendar for both services. Blank days are not bookable — click a day to open hours, or Clear to remove Off/Open."
 			: showConsultation
-				? "Blank days still use weekly/default hours for clients — click a day to set an override."
-				: "Blank days still use weekly/default hours for clients — click a day to set an override."
+				? "Blank days are not bookable — click a day to set hours, or Clear to remove Off/Open."
+				: "Blank days are not bookable — click a day to set hours, or Clear to remove Off/Open."
 
 	return (
 		<Card id={tourAnchors.profileScheduleAvailability} className={cn("scroll-mt-24", className)}>
@@ -258,7 +302,7 @@ export function EnpAvailabilityCalendarCard({
 				<p className="text-muted-foreground text-center text-[0.7rem]">
 					{dirty
 						? "Unsaved changes — press Save schedule."
-						: "Open = your override · Off = closed for clients · Blank = weekly/default hours (still bookable)"}
+						: "Open = bookable · Off = closed override · Blank = no override (use Clear)"}
 				</p>
 			</CardContent>
 		</Card>
