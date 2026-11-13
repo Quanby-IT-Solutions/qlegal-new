@@ -70,7 +70,7 @@ describe("certificateLayout", () => {
 		// to the current layout for a version this build has never heard of
 		// would white out the wrong places on a file that is already hashed and
 		// CAdES-sealed.
-		expect(() => certificateLayout(10)).toThrow(/Unknown certificate layout version/)
+		expect(() => certificateLayout(11)).toThrow(/Unknown certificate layout version/)
 		expect(() => certificateLayout(0)).toThrow(/Unknown certificate layout version/)
 	})
 

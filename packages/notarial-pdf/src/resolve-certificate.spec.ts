@@ -14,14 +14,18 @@ import { PDFDocument, StandardFonts } from "pdf-lib"
 
 import {
 	CERTIFICATE_LAYOUT_VERSIONS,
+	CERTIFICATE_V2,
 	certificateLayout,
 	certificateRects,
+	certificateStyle,
 	type CertificateLayout,
 	type Rect,
 } from "./certificate-layout.js"
 import {
+	certificateWhiteOutPieces,
 	fitInkInSlot,
 	resolveCertificatePage,
+	supremeCourtSealDrawRect,
 	type ResolvedCertificateValues,
 } from "./resolve-certificate.js"
 
@@ -126,6 +130,25 @@ function filledRects(bytes: Buffer): Rect[] {
 const key = (rect: Rect) =>
 	`${rect.x.toFixed(2)},${rect.y.toFixed(2)},${rect.width.toFixed(2)},${rect.height.toFixed(2)}`
 
+function intersects(a: Rect, b: Rect): boolean {
+	return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
+}
+
+/** A white-out may cover the QR only when it is that QR's own replacement. */
+function overlapsQrOnlyAsItsOwnWhiteOut(piece: Rect, layout: CertificateLayout): boolean {
+	const symbols = [layout.rects.verifyQr, layout.rects.notaryQr]
+	for (const qr of symbols) {
+		if (!intersects(piece, qr)) continue
+		const inside =
+			piece.x >= qr.x - 0.01 &&
+			piece.y >= qr.y - 0.01 &&
+			piece.x + piece.width <= qr.x + qr.width + 0.01 &&
+			piece.y + piece.height <= qr.y + qr.height + 0.01
+		if (!inside) return false
+	}
+	return true
+}
+
 describe("fitInkInSlot", () => {
 	const slot = { x: 300, y: 400, width: 200, height: 60 }
 
@@ -176,18 +199,63 @@ describe("resolveCertificatePage", () => {
 			// Every resolvable box, once each.
 			expect(painted.map(key).sort()).toEqual(certificateRects(layout).map(key).sort())
 
-			// And what reached the page is the same set — no extra erasure, no
-			// padding, no rect the layout does not own.
-			// v9 also paints the Rule I seal (its box and QR) on top of those
-			// white-outs. The white-outs are still exactly the layout's rects.
+			// And what reached the page is that set — no extra erasure, no padding,
+			// no rect the layout does not own. On a Rule I page a slot that
+			// overlaps the Supreme Court seal is painted as the pieces around
+			// the seal, so the mark composition already drew is not punched.
 			const filled = filledRects(bytes).map(key).sort()
 			if (layout.electronicSeal) {
-				for (const rect of certificateRects(layout)) expect(filled).toContain(key(rect))
+				const seal = supremeCourtSealDrawRect(layout)
+				expect(seal).not.toBeNull()
+				for (const rect of filledRects(bytes)) {
+					expect(intersects(rect, seal!)).toBe(false)
+				}
+				// A slot that overlaps the seal is painted as the pieces around
+				// it. Every other slot is still the layout rect, exactly.
+				for (const piece of certificateWhiteOutPieces(layout)) {
+					expect(filled).toContain(key(piece))
+					expect(intersects(piece, seal!)).toBe(false)
+					expect(overlapsQrOnlyAsItsOwnWhiteOut(piece, layout)).toBe(true)
+				}
 			} else {
 				expect(filled).toEqual(certificateRects(layout).map(key).sort())
 			}
 		}
 	)
+
+	it("keeps v9 and v10 white-outs off the signer rules", () => {
+		for (const version of [9, 10]) {
+			for (const clause of ["JURAT", "ACKNOWLEDGMENT"] as const) {
+				const layout = certificateLayout(version, 2, clause)
+				const half = certificateStyle(version).ruleWidth / 2
+				const inset = CERTIFICATE_V2.cellInset
+				expect(inset).toBeGreaterThan(half)
+				const pieces = certificateWhiteOutPieces(layout)
+				for (const row of layout.rects.signerRows) {
+					for (const cell of [row.name, row.identity, row.issuance]) {
+						const border = {
+							x: cell.x - inset,
+							y: cell.y - inset,
+							width: cell.width + inset * 2,
+							height: cell.height + inset * 2,
+						}
+						const painted = pieces.filter(piece => intersects(piece, cell))
+						expect(painted.length).toBeGreaterThan(0)
+						for (const piece of painted) {
+							expect(piece.x).toBeGreaterThanOrEqual(border.x + half - 0.01)
+							expect(piece.y).toBeGreaterThanOrEqual(border.y + half - 0.01)
+							expect(piece.x + piece.width).toBeLessThanOrEqual(
+								border.x + border.width - half + 0.01
+							)
+							expect(piece.y + piece.height).toBeLessThanOrEqual(
+								border.y + border.height - half + 0.01
+							)
+						}
+					}
+				}
+			}
+		}
+	})
 
 	it("resolves each version against ITS OWN boxes, never the current one", async () => {
 		// The version-dispatch claim, stated as the difference it protects. The

@@ -14,6 +14,7 @@ import {
 	type CertificateClauseKey,
 } from "@repo/qsign-contracts/jurat-layout"
 
+import { loadNotarialAssets } from "./assets.js"
 import {
 	CERTIFICATE_DETAIL_LABELS,
 	CERTIFICATE_SIGNER_COLUMNS_V2,
@@ -25,6 +26,7 @@ import {
 	CERTIFICATE_V8,
 	certificateIsPrefilled,
 	certificateLayout,
+	certificatePageHasHeader,
 	certificateStyle,
 	type BlockStyle,
 	type CertificateLayout,
@@ -33,6 +35,7 @@ import {
 } from "./certificate-layout.js"
 import { type CertificateNotaryPrefill } from "./certificate-prefill.js"
 import { drawPendingField, type PendingFieldFonts, type PendingFieldText } from "./pending-field.js"
+import { embedNotarialLogos, layoutNotarialFrame } from "./render-frame.js"
 import { sanitizeWinAnsi } from "./render-jurat.js"
 import {
 	drawCertificateActValues,
@@ -215,6 +218,28 @@ export type CertificatePrefill = {
 	signerDetails?: Array<{ name: string; identity: string; issuance: string }>
 }
 
+/**
+ * NotarioPH at the top left, Quanby Legal at the top right.
+ *
+ * The same assets and the same band the per-page frame uses. The certificate
+ * box starts below that band, so the logos do not move any other rectangle.
+ * Official files only: `assets/notarial/notarioph-by-qlegal-logo.png` and
+ * `assets/notarial/quanby-legal-logo.png`. Firm branding is a single UI logo
+ * and is not this pair.
+ */
+async function drawCertificatePageHeader(pdf: PDFDocument, page: PDFPage): Promise<void> {
+	const { notario, quanby } = await embedNotarialLogos(pdf)
+	const { width, height } = page.getSize()
+	const frame = layoutNotarialFrame(
+		width,
+		height,
+		{ width: notario.width, height: notario.height },
+		{ width: quanby.width, height: quanby.height }
+	)
+	page.drawImage(notario, frame.leftLogo)
+	page.drawImage(quanby, frame.rightLogo)
+}
+
 export async function composeCertificateTemplate(
 	pdf: PDFDocument,
 	layout: CertificateLayout = certificateLayout(),
@@ -228,13 +253,22 @@ export async function composeCertificateTemplate(
 	}
 	const fonts = await loadFonts(pdf)
 	const page = pdf.addPage([595, 842])
+	// v10 paints the header into the band above the box. v9 and earlier do
+	// not, so a document composed at v9 keeps the bytes it was composed with.
+	if (certificatePageHasHeader(layout.version)) {
+		await drawCertificatePageHeader(pdf, page)
+	}
 
 	// v3: real values, blank lines, no pending chrome. Dispatched on the
 	// layout's own version like the two below, and on the predicate rather than
 	// on the number so a geometry-only v4 cannot inherit this branch by
 	// accident.
 	if (certificateIsPrefilled(layout.version)) {
-		drawCertificateV3(pdf, page, fonts, layout, prefill ?? BLANK_PREFILL)
+		const courtSeal =
+			layout.electronicSeal && prefill?.notary?.name
+				? await pdf.embedPng(loadNotarialAssets().supremeCourtSeal)
+				: null
+		drawCertificateV3(pdf, page, fonts, layout, prefill ?? BLANK_PREFILL, courtSeal)
 		return layout.pageCount
 	}
 
@@ -1028,15 +1062,32 @@ type PrefilledBudget =
 	| typeof CERTIFICATE_V7
 	| typeof CERTIFICATE_V8
 
-function prefilledBudget(version: number, clause?: CertificateClauseKey): PrefilledBudget {
-	// v9 reuses v6's chrome for a jurat and v8's for every other act. The
-	// rects come from those same layouts, so the chrome has to as well.
-	if (version === 9) return clause && clause !== "JURAT" ? CERTIFICATE_V8 : CERTIFICATE_V6
+/**
+ * The grid a prefilled page's chrome is drawn on.
+ *
+ * The white-outs at the act use the layout rects. The borders drawn here have
+ * to use the same row height, or a cell erase slices the rules and leaves the
+ * ticks that only show up on the sealed page. v10's rects are v9's (v6 for a
+ * jurat, v8 otherwise); drawing them with v2's 20pt rows was that mismatch.
+ */
+export function certificateChromeBudget(
+	version: number,
+	clause?: CertificateClauseKey
+): PrefilledBudget {
+	// v9 and v10 reuse v6's chrome for a jurat and v8's for every other act.
+	// The rects come from those same layouts, so the chrome has to as well.
+	if (version === 9 || version === 10) {
+		return clause && clause !== "JURAT" ? CERTIFICATE_V8 : CERTIFICATE_V6
+	}
 	if (version === 8) return CERTIFICATE_V8
 	if (version === 7) return CERTIFICATE_V7
 	if (version === 6) return CERTIFICATE_V6
 	if (version === 5) return CERTIFICATE_V5
 	return version === 4 ? CERTIFICATE_V4 : CERTIFICATE_V2
+}
+
+function prefilledBudget(version: number, clause?: CertificateClauseKey): PrefilledBudget {
+	return certificateChromeBudget(version, clause)
 }
 
 /** The face a styled block is set in. */
@@ -1095,7 +1146,8 @@ function drawCertificateV3(
 	page: PDFPage,
 	fonts: CertificateTemplateFonts,
 	layout: CertificateLayout,
-	prefill: CertificatePrefill
+	prefill: CertificatePrefill,
+	courtSeal: PDFImage | null = null
 ) {
 	const budget = prefilledBudget(layout.version, layout.clause)
 	const style = certificateStyle(layout.version)
@@ -1181,7 +1233,7 @@ function drawCertificateV3(
 		},
 		values,
 		prefill.seal,
-		{ paintLabels: true }
+		{ paintLabels: true, courtSeal }
 	)
 }
 
@@ -1270,16 +1322,16 @@ function drawSwornBlockV3(
 	// than as a sentence with a hole.
 	if (!prefill.swornDate) blankRule(page, date)
 
+	// The comma belongs on the date, which is centred in the slot and redrawn
+	// at the act. Leaving it on the tail pins it to the slot's right edge, so
+	// a shorter date reads "2026      ,". A blank slot keeps the comma here,
+	// where the missing date will be.
+	const tail = prefill.swornDate ? V2_SWORN_TAIL.replace(/^,\s*/, "") : V2_SWORN_TAIL
 	const tailStart = date.x + date.width + 3
-	const lines = wrapJustified(
-		fonts.clean(V2_SWORN_TAIL),
-		faceFor(fonts, style.swornBody),
-		swornSize,
-		[
-			left + contentWidth - pad - tailStart,
-			...Array.from({ length: 6 }, () => contentWidth - pad * 2),
-		]
-	)
+	const lines = wrapJustified(fonts.clean(tail), faceFor(fonts, style.swornBody), swornSize, [
+		left + contentWidth - pad - tailStart,
+		...Array.from({ length: 6 }, () => contentWidth - pad * 2),
+	])
 
 	lines.forEach((line, index) => {
 		const x = index === 0 ? tailStart : left + pad
@@ -1380,10 +1432,18 @@ function drawNotaryCardV3(
 ) {
 	const { left, contentWidth, notaryTop } = layout.bounds
 	const { notaryCardHeight } = budget
-	const bottom = notaryTop - notaryCardHeight
+	// v10's Rule I card is 216 × 108. The inherited budget card is 96 pt, so
+	// the border grows to the seal's floor. v9 keeps the 96 pt card it was
+	// composed with: the seal hangs 12 pt into the padding under it. v3–v8
+	// have no electronic seal and keep the budget height.
+	const cardHeight =
+		layout.version >= 10 && layout.electronicSeal
+			? Math.max(notaryCardHeight, notaryTop - layout.electronicSeal.y)
+			: notaryCardHeight
+	const bottom = notaryTop - cardHeight
 	const middle = left + contentWidth / 2
 
-	box(page, { x: left, y: bottom, width: contentWidth, height: notaryCardHeight }, style.ruleWidth)
+	box(page, { x: left, y: bottom, width: contentWidth, height: cardHeight }, style.ruleWidth)
 	page.drawLine({
 		start: { x: middle, y: bottom },
 		end: { x: middle, y: notaryTop },

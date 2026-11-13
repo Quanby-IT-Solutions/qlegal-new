@@ -27,7 +27,7 @@
 		"assets"
 	],
 	"scripts": {
-		"build": "tsc",
+		"build": "tsc --incremental false",
 		"dev": "tsc --watch",
 		"format": "prettier --check \"src/**/*.ts\"",
 		"format:fix": "prettier --write \"src/**/*.ts\"",

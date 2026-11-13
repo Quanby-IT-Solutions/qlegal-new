@@ -3,7 +3,6 @@ import type { Readable } from "node:stream"
 import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm"
 import { PDFDocument } from "pdf-lib"
-import type { CertificateLayout } from "@repo/notarial-pdf"
 
 import {
 	NotarySignsLastErrorDataSchema,
@@ -24,20 +23,18 @@ import {
 	users,
 } from "@repo/db/schema"
 import {
-	CERTIFICATE_RULE_I_LAYOUT_VERSION,
 	certificateLayout,
 	composeCertificateTemplate,
 	NotarialRenderError,
+	type CertificateLayout,
 } from "@repo/notarial-pdf"
 import { signatureValueProblem } from "@repo/qsign-contracts/signature-value"
 import type { TrustAnchorStore } from "@repo/signing"
 
 import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
+import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import { db } from "@/common/database/database.client"
-import {
-	qlegalNotaryCertificatePrefill,
-	qlegalVerifyOrigin,
-} from "@/common/notarial/qlegal-notarial-render-adapter"
+import { certificatePrefillForPlacement } from "@/common/notarial/qlegal-notarial-render-adapter"
 import { EnpCustodyService } from "@/common/signing/enp-custody.service"
 import { TRUST_ANCHORS } from "@/common/signing/signing.tokens"
 import { env } from "@/config/env.config"
@@ -52,6 +49,13 @@ import {
 	ienLivePartySignersFromQuicksign,
 	listPendingIenLivePartySigners,
 } from "../quicksign/lib/ien-live-signing-gates"
+import {
+	certificateFirstPageNumber,
+	certificateLayoutVersionForNotaryField,
+	NOTARY_CERTIFICATE_FIELD_LABEL,
+	NOTARY_CERTIFICATE_PURPOSE,
+	notaryCertificateFieldGeometry,
+} from "./qsign-notary-certificate-field"
 import {
 	isHeldEnpKeystore,
 	openValidEnpKeystore,
@@ -69,12 +73,6 @@ import {
 	type SigningLockOptions,
 	type SigningTx,
 } from "./qsign-signing.lock"
-import {
-	certificateFirstPageNumber,
-	NOTARY_CERTIFICATE_FIELD_LABEL,
-	NOTARY_CERTIFICATE_PURPOSE,
-	notaryCertificateFieldGeometry,
-} from "./qsign-notary-certificate-field"
 import { offPageMessage, placementAccess, signerBindingMessage } from "./qsign-signing.placement"
 import {
 	QSIGN_ENB_SYNC,
@@ -120,6 +118,7 @@ export class QsignSigningService {
 		@Optional() @Inject(QSIGN_ENP_HANDOFF) private readonly enpHandoff?: QsignEnpHandoff,
 		@Optional() private readonly notarizedDelivery?: NotarizedPdfDeliveryService,
 		@Optional() private readonly enpCustody?: EnpCustodyService,
+		@Optional() private readonly kycLogs?: HypervergeKycLogsService,
 		@Optional() @Inject(QSIGN_ENB_SYNC) private readonly enbSync?: QsignEnbSync
 	) {}
 
@@ -257,9 +256,7 @@ export class QsignSigningService {
 		const locked = await db
 			.select()
 			.from(signingDocumentFields)
-			.where(
-				and(scopeFilter(scope), eq(signingDocumentFields.purpose, NOTARY_CERTIFICATE_PURPOSE))
-			)
+			.where(and(scopeFilter(scope), eq(signingDocumentFields.purpose, NOTARY_CERTIFICATE_PURPOSE)))
 		return {
 			fields: [
 				...locked.map(toSigningField),
@@ -913,8 +910,8 @@ export class QsignSigningService {
 	 * Placement backdrop: the original pages with the notarial certificate
 	 * page composed onto the end, the way sealing will append it. Source pages
 	 * are not scaled or moved, so the editor needs no coordinate conversion.
-	 * Act values the register has not assigned yet print as blanks; the sealed
-	 * certificate's clause may differ once the act fixes the notarial type.
+	 * The date, stamp and IP are a preview from now; the seal overwrites them
+	 * with the act. A registry act that does not exist yet leaves the ENB blank.
 	 */
 	async getNotarialBackdrop(userId: string, scope: SigningScope) {
 		// Any assigned signer may view the composed backdrop during ceremony.
@@ -932,28 +929,34 @@ export class QsignSigningService {
 			throw new ORPCError("BAD_REQUEST", { message: "The document has no pages." })
 		}
 
-		const [affiants, mode] = await Promise.all([
-			this.placementAffiantNames(scope),
-			this.notarizationModeFor(scope),
-		])
-		const notary = await qlegalNotaryCertificatePrefill(party.enpUserId, mode)
-		const layout = certificateLayout(
-			CERTIFICATE_RULE_I_LAYOUT_VERSION,
-			Math.max(affiants.length, 1),
-			"JURAT"
+		const ref =
+			scope.kind === "quicksign"
+				? { kind: "quicksign" as const, projectId: scope.quicksignProjectId }
+				: {
+						kind: "meeting" as const,
+						appointmentId: scope.appointmentId,
+						documentFileObjectId: scope.documentFileObjectId,
+					}
+		const placement = await certificatePrefillForPlacement(ref, {
+			notarizedAt: new Date(),
+			kycLogs: this.kycLogs,
+		})
+		const signerCount = Math.max(placement.signerCount, 1)
+		// A field created on the pre-drop Rule I page keeps that slot. The
+		// backdrop is composed onto the same geometry, or the editor box and
+		// the ink line disagree.
+		const layoutVersion = certificateLayoutVersionForNotaryField(
+			await this.notaryCertificateFieldBox(scope),
+			signerCount,
+			placement.clause
 		)
+		const layout = certificateLayout(layoutVersion, signerCount, placement.clause)
 		const prefill = {
-			notary,
-			seal: null,
-			verifyBaseUrl: `${qlegalVerifyOrigin()}/verify/document`,
-			signers: affiants,
-			edstLabel: "",
-			edstReference: null,
-			edstDetails: [],
-			enbEntry: "",
-			swornDate: "",
-			signedStamp: "",
-			ipLocation: "",
+			...placement.prefill,
+			clauseFacts: {
+				totalPages: contentPageCount + layout.pageCount,
+				parcels: 1,
+			},
 		}
 		let certificatePages: number
 		try {
@@ -985,6 +988,26 @@ export class QsignSigningService {
 		}
 	}
 
+	/** The locked notary field, if placement already stored one. */
+	private async notaryCertificateFieldBox(scope: SigningScope): Promise<{
+		x: number
+		y: number
+		width: number
+		height: number
+	} | null> {
+		const [row] = await db
+			.select({
+				x: signingDocumentFields.x,
+				y: signingDocumentFields.y,
+				width: signingDocumentFields.width,
+				height: signingDocumentFields.height,
+			})
+			.from(signingDocumentFields)
+			.where(and(scopeFilter(scope), eq(signingDocumentFields.purpose, NOTARY_CERTIFICATE_PURPOSE)))
+			.limit(1)
+		return row ?? null
+	}
+
 	/**
 	 * Idempotent: create the locked notary ink field on the certificate page.
 	 * Geometry comes from the certificate layout's signature rect (top-left).
@@ -1000,19 +1023,13 @@ export class QsignSigningService {
 			.select({ id: signingDocumentFields.id })
 			.from(signingDocumentFields)
 			.where(
-				and(
-					scopeFilter(input.scope),
-					eq(signingDocumentFields.purpose, NOTARY_CERTIFICATE_PURPOSE)
-				)
+				and(scopeFilter(input.scope), eq(signingDocumentFields.purpose, NOTARY_CERTIFICATE_PURPOSE))
 			)
 			.limit(1)
 		if (existing) return
 
 		const geometry = notaryCertificateFieldGeometry(input.layout)
-		const page = certificateFirstPageNumber(
-			input.contentPageCount,
-			input.certificatePageCount
-		)
+		const page = certificateFirstPageNumber(input.contentPageCount, input.certificatePageCount)
 		const now = new Date()
 		const values =
 			input.scope.kind === "quicksign"
@@ -1071,49 +1088,6 @@ export class QsignSigningService {
 			quicksignSignerId: notary.id,
 			signerUserId: null,
 		}
-	}
-
-	/** Non-notary signer names in printed order, for the identity table. */
-	private async placementAffiantNames(scope: SigningScope): Promise<string[]> {
-		if (scope.kind === "quicksign") {
-			const rows = await db
-				.select({
-					firstName: quicksignSigners.firstName,
-					lastName: quicksignSigners.lastName,
-					role: quicksignSigners.role,
-				})
-				.from(quicksignSigners)
-				.where(eq(quicksignSigners.projectId, scope.quicksignProjectId))
-			return rows
-				.filter(row => row.role !== "notary")
-				.map(row => `${row.firstName ?? ""} ${row.lastName ?? ""}`.trim())
-				.filter(Boolean)
-		}
-		const rows = await db
-			.select({ name: users.name, role: meetingSignatureRequests.signerRole })
-			.from(meetingSignatureRequests)
-			.leftJoin(users, eq(users.id, meetingSignatureRequests.signerUserId))
-			.where(
-				and(
-					eq(meetingSignatureRequests.appointmentId, scope.appointmentId),
-					eq(meetingSignatureRequests.documentFileObjectId, scope.documentFileObjectId)
-				)
-			)
-			.orderBy(asc(meetingSignatureRequests.signingOrder))
-		return rows
-			.filter(row => row.role !== "notary")
-			.map(row => row.name?.trim() ?? "")
-			.filter(Boolean)
-	}
-
-	private async notarizationModeFor(scope: SigningScope): Promise<"REN" | "IEN"> {
-		if (scope.kind === "quicksign") return "IEN"
-		const [appointment] = await db
-			.select({ sessionMode: appointments.sessionMode })
-			.from(appointments)
-			.where(eq(appointments.id, scope.appointmentId))
-			.limit(1)
-		return appointment?.sessionMode === "remote" ? "REN" : "IEN"
 	}
 }
 

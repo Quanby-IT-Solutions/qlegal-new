@@ -81,10 +81,20 @@ NODE_ENV=development pnpm --filter @repo/backend dev
 In another shell, with the same `DATABASE_URL` only if you need it there:
 
 ```bash
+# QUA-549. Copies gitignored pdf.js 5.4.296 into apps/web/public.
+# `pnpm --filter web dev` also runs this from predev. Starting `next dev`
+# without it leaves the plot page on "Loading document…".
+pnpm --filter web sync:signing-pdf-worker
 NODE_OPTIONS=--max-old-space-size=6144 pnpm --filter web dev
 ```
 
 `NODE_OPTIONS` is optional for `pnpm --filter web dev`. On a small machine Next's dev compile can run out of memory without it.
+
+### Plot page stays on "Loading document…" (QUA-549)
+
+The plotter uses pdf.js 5.4.296 from `@repo/signing-ui`, not the app's pdf.js 6.x. Webpack cannot wrap that build (`Object.defineProperty called on non-object`), so `apps/web/lib/pdfjs-dist-browser.mjs` loads `/pdfjs-5.4.296.min.mjs` with `webpackIgnore`, and the worker is `/pdf.worker-5.4.296.min.mjs`. Both files are gitignored. `apps/web/scripts/sync-signing-ui-pdf-worker.mjs` copies them from signing-ui's `pdfjs-dist@5.4.296` into `apps/web/public/`.
+
+`pnpm --filter web dev` and `pnpm --filter web build` run that script from `predev` and `prebuild`. A checkout that starts `next dev` directly, or a `public/` directory that never ran the script, has no module for the browser to import, and the plot page stays on "Loading document…". The alias in `apps/web/next.config.ts` (`Pdfjs5296BrowserBuild`) is already on `notario-qsign` (commit `3dc28c1`, still present at `20aef89`). Run `pnpm --filter web sync:signing-pdf-worker` and restart the dev server. The script exits 1 if signing-ui's pdf.js is not exactly 5.4.296. Use the webpack dev script (`pnpm --filter web dev`), not `dev:turbopack`: the alias is a webpack plugin.
 
 `apps/web`'s `build` script runs `node --max-old-space-size=6144 ./node_modules/next/dist/bin/next build --webpack`. That flag is on the Next process itself, so it overrides `NODE_OPTIONS` for the build. Raising `NODE_OPTIONS` does not raise the web build heap. Leave the script at 6144.
 
@@ -277,5 +287,4 @@ UPDATE sessions SET mfa_verified_at = NULL WHERE user_id = 'seed-user-enp-lawyer
 
 7. With managed custody configured (the `SIGNING_CA_*` + `SIGNING_ENP_CUSTODY_KEK` block below) the ENP uploads nothing: **Complete signature** issues a custodied certificate from the Quanby Signing CA on first use and signs with it. Without custody the request must carry a `.p12` and passphrase (the ceremony UI no longer collects them, so configure custody). A step-up prompt is labeled **Email code**. The code is the `[dev-otp]` line, not an email. The retry uses the same assent id. Completion seals the package when the certificate chains and the ENP profile has a ledger signature image. A missing ledger image returns `422` with code `NOTARY_SIGNATURE_MISSING` before a PDF is composed. The sealed file is the existing download at `/api/v1/quicksign/<project id>/notarized-pdf?download=1`.
 
-Nest reads `apps/backend/.env` when that file exists (`load-backend-env`), including during Jest. Keep signing material and `DATABASE_URL` on the backend command, or in that gitignored file while you are running the app, and remove the file before `pnpm test` or a push. A leftover `SIGNING_TRUST_ANCHORS_PEM` makes `signing-host.spec.ts` fail (`notarialAnchorsConfigured` expected false). `apps/web` `pnpm dev` can spawn Nest via `scripts/ensure-backend-dev.ts` when nothing is already listening on port 3080; that child inherits the web process environment and still loads `apps/backend/.env`. Set `WEB_DEV_AUTOSTART_BACKEND=false` and start the backend yourself when you want the env limited to one command. Do not export `NODE_ENV` for the whole shell.
-8. DocuSign and DocOnChain documents still open the existing signing pop-up.
+Nest reads `apps/backend/.env` when that file exists (`load-backend-env`), including during Jest. Keep signing material and `DATABASE_URL` on the backend command, or in that gitignored file while you are running the app, and remove the file before `pnpm test` or a push. A leftover `SIGNING_TRUST_ANCHORS_PEM` makes `signing-host.spec.ts` fail (`notarialAnchorsConfigured` expected false). `apps/web` `pnpm dev` can spawn Nest via `scripts/ensure-backend-dev.ts` when nothing is already listening on port 3080; that child inherits the web process environment and still loads `apps/backend/.env`. Set `WEB_DEV_AUTOSTART_BACKEND=false` and start the backend yourself when you want the env limited to one command. Do not export `NODE_ENV` for the whole shell. 8. DocuSign and DocOnChain documents still open the existing signing pop-up.

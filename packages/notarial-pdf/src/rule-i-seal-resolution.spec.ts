@@ -1,5 +1,14 @@
 import { execFileSync, spawnSync } from "node:child_process"
-import { existsSync } from "node:fs"
+import {
+	existsSync,
+	lstatSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	symlinkSync,
+	unlinkSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { pathToFileURL } from "node:url"
@@ -7,13 +16,17 @@ import { pathToFileURL } from "node:url"
 import { planRuleISeal, ruleISealFont } from "./rule-i-seal.js"
 
 /**
- * The built ESM bundle has no `__dirname`. These processes import `dist`
- * by absolute path with a working directory that does not contain pdf-lib.
+ * The built ESM bundle has no `__dirname`. These processes import a private
+ * tsc outDir by absolute path, with a working directory that does not contain
+ * pdf-lib. The compile never writes the shared package dist or its
+ * tsbuildinfo: a parallel consumer keeps resolving `@repo/notarial-pdf` there.
  */
 const packageRoot = path.resolve(__dirname, "..")
 const repoRoot = path.resolve(packageRoot, "../..")
-const distIndex = path.join(packageRoot, "dist", "index.js")
 const backendDir = path.join(repoRoot, "apps", "backend")
+
+let scratch: string | undefined
+let probeIndex: string | undefined
 
 type Probe = {
 	ok: boolean
@@ -25,12 +38,12 @@ type Probe = {
 }
 
 function probe(cwd: string, fullName: string): Probe {
-	if (!existsSync(distIndex)) {
+	if (!probeIndex || !existsSync(probeIndex)) {
 		throw new Error(
-			`@repo/notarial-pdf dist is missing at ${distIndex}. The build did not emit it.`
+			`compiled package entry is missing at ${probeIndex ?? "(unset)"}. tsc did not emit it.`
 		)
 	}
-	const href = pathToFileURL(distIndex).href
+	const href = pathToFileURL(probeIndex).href
 	const script = `
 		import { assertRuleISealText, planRuleISeal, ruleISealFont, loadNotarialAssets } from ${JSON.stringify(href)};
 		const fullName = process.env.SEAL_NAME ?? "";
@@ -80,14 +93,54 @@ function probe(cwd: string, fullName: string): Probe {
 
 describe("Rule I font resolution from dist", () => {
 	beforeAll(() => {
-		execFileSync("pnpm", ["exec", "tsc", "-p", packageRoot], {
-			cwd: repoRoot,
-			stdio: "inherit",
-		})
-		if (!existsSync(distIndex)) {
-			throw new Error(`@repo/notarial-pdf dist is missing at ${distIndex} after tsc.`)
+		// Compile the package entry this probe imports into a private outDir.
+		// Incremental info stays in that directory too, so a stale shared
+		// tsbuildinfo cannot skip the emit and this file cannot clobber dist.
+		scratch = mkdtempSync(path.join(tmpdir(), "rule-i-seal-"))
+		const outDir = path.join(scratch, "out")
+		mkdirSync(outDir)
+		execFileSync(
+			"pnpm",
+			[
+				"exec",
+				"tsc",
+				"-p",
+				packageRoot,
+				"--outDir",
+				outDir,
+				"--incremental",
+				"false",
+				"--tsBuildInfoFile",
+				path.join(scratch, "tsbuildinfo.json"),
+			],
+			{
+				cwd: repoRoot,
+				stdio: "inherit",
+			}
+		)
+		symlinkSync(path.join(packageRoot, "node_modules"), path.join(scratch, "node_modules"), "dir")
+		probeIndex = path.join(outDir, "index.js")
+		if (!existsSync(probeIndex)) {
+			throw new Error(`compiled package entry is missing at ${probeIndex} after tsc.`)
+		}
+		const entry = readFileSync(probeIndex, "utf8")
+		if (!entry.includes("assertRuleISealText")) {
+			throw new Error("compiled index.js does not export assertRuleISealText after tsc.")
 		}
 	}, 120_000)
+
+	afterAll(() => {
+		if (!scratch) return
+		const link = path.join(scratch, "node_modules")
+		try {
+			if (lstatSync(link).isSymbolicLink()) unlinkSync(link)
+		} catch {
+			// The symlink is only there after tsc succeeds.
+		}
+		rmSync(scratch, { recursive: true, force: true })
+		scratch = undefined
+		probeIndex = undefined
+	})
 
 	it("refuses a 126-character name and accepts a 30-character name from any cwd", () => {
 		const longName = "M".repeat(126)

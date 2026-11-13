@@ -10,7 +10,9 @@ import {
 
 import {
 	CERTIFICATE_DETAIL_LABELS,
+	CERTIFICATE_V2,
 	CERTIFICATE_V7,
+	certificateIsPrefilled,
 	certificateLayout,
 	certificateStyle,
 	type BlockStyle,
@@ -24,6 +26,7 @@ import {
 	rollNumberFromSealLines,
 } from "./rule-i-seal.js"
 import { drawQrCode } from "./stamp-verification.js"
+import { stripTextInPageRects } from "./strip-text-in-rects.js"
 
 /** Paper. The certificate is composed on white, so this erases cleanly. */
 const PAPER = rgb(1, 1, 1)
@@ -113,6 +116,11 @@ export type ResolvedCertificateValues = {
 	 * going to sign.
 	 */
 	signerRows: Array<{ name: string; identity: string; issuance: string } | null>
+	/**
+	 * Act title above the clause. Omitted redraws the layout's own title
+	 * (JURAT, ACKNOWLEDGMENT, …) after the preview operators are stripped.
+	 */
+	title?: string
 }
 
 /**
@@ -125,6 +133,8 @@ export type ResolvedCertificateValues = {
 export type ResolvedCertificateImages = {
 	signature?: PDFImage | null
 	seal?: PDFImage | null
+	/** Supreme Court of the Philippines seal. Drawn on the v9 notary card. */
+	supremeCourtSeal?: PDFImage | null
 }
 
 /**
@@ -387,6 +397,29 @@ function underlineStyled(
 	})
 }
 
+/** The comma that closes the date, immediately after the glyphs. */
+function drawSwornDateComma(
+	page: PDFPage,
+	rect: Rect,
+	raw: string,
+	fonts: CertificateFaces,
+	style: BlockStyle
+): void {
+	if (!raw) return
+	const font = faceFor(fonts, style)
+	const text = encodable(raw, font)
+	if (!text) return
+	const width = font.widthOfTextAtSize(text, style.size)
+	const textRight = rect.x + Math.max(0, (rect.width + width) / 2)
+	page.drawText(", ", {
+		x: textRight + 1.2,
+		y: rect.y + (rect.height - style.size) / 2 + style.size * 0.1,
+		size: style.size,
+		font,
+		color: VALUE_INK,
+	})
+}
+
 type ClauseRun = { text: string; font: PDFFont; underline: boolean }
 
 /**
@@ -597,11 +630,184 @@ function drawEdstDetails(
 	})
 }
 
+function rectsIntersect(a: Rect, b: Rect): boolean {
+	return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
+}
+
+/** `rect` with `cut` removed, as the largest remaining rectangles. */
+function subtractRect(rect: Rect, cut: Rect): Rect[] {
+	if (!rectsIntersect(rect, cut)) return [rect]
+	const pieces: Rect[] = []
+	const top = rect.y + rect.height
+	const right = rect.x + rect.width
+	const cutTop = cut.y + cut.height
+	const cutRight = cut.x + cut.width
+	if (top > cutTop) {
+		pieces.push({ x: rect.x, y: cutTop, width: rect.width, height: top - cutTop })
+	}
+	if (rect.y < cut.y) {
+		pieces.push({ x: rect.x, y: rect.y, width: rect.width, height: cut.y - rect.y })
+	}
+	const midY = Math.max(rect.y, cut.y)
+	const midH = Math.min(top, cutTop) - midY
+	if (midH > 0) {
+		if (rect.x < cut.x) {
+			pieces.push({ x: rect.x, y: midY, width: cut.x - rect.x, height: midH })
+		}
+		if (right > cutRight) {
+			pieces.push({ x: cutRight, y: midY, width: right - cutRight, height: midH })
+		}
+	}
+	return pieces.filter(piece => piece.width > 0.2 && piece.height > 0.2)
+}
+
+function clearOf(rect: Rect, obstacles: readonly Rect[]): Rect[] {
+	let pieces = [rect]
+	for (const obstacle of obstacles) {
+		pieces = pieces.flatMap(piece => subtractRect(piece, obstacle))
+	}
+	return pieces
+}
+
+/**
+ * Where the Supreme Court seal is painted, between the Rule I box and the
+ * signature. Square assets fill the slot; a non-square asset is letterboxed
+ * inside it. Null when the layout has no Rule I card or the gap is too small
+ * to hold a mark.
+ */
+export function supremeCourtSealDrawRect(
+	layout: CertificateLayout,
+	image: { width: number; height: number } = { width: 1, height: 1 }
+): Rect | null {
+	const seal = layout.electronicSeal
+	if (!seal || image.height <= 0) return null
+	const signature = layout.rects.signature
+	const gap = signature.x - (seal.x + seal.width)
+	if (gap < 18) return null
+	const size = Math.min(40, gap - 8)
+	const slotX = seal.x + seal.width + (gap - size) / 2
+	const slotY = seal.y + (seal.height - size) / 2
+	const aspect = image.width / image.height
+	const width = aspect >= 1 ? size : size * aspect
+	const height = aspect >= 1 ? size / aspect : size
+	return {
+		x: slotX + (size - width) / 2,
+		y: slotY + (size - height) / 2,
+		width,
+		height,
+	}
+}
+
+/**
+ * White rectangles the act paints for `layout`, with the Supreme Court seal
+ * and the verification QR cut out.
+ *
+ * The notary-QR slot on a Rule I page overlaps the seal. Erasing that slot
+ * whole punches the seal that composition already drew, and a later signature
+ * erase must not cover the QR the act just painted. Single-line commission
+ * rows match the layout slots; a wrapped address grows its own rect and is
+ * clipped the same way at paint time.
+ */
+export function certificateWhiteOutPieces(layout: CertificateLayout): Rect[] {
+	const requested: Rect[] = [
+		layout.rects.enb,
+		layout.rects.edst,
+		...(layout.rects.edstDetails ? [layout.rects.edstDetails] : []),
+		...layout.rects.signerRows.flatMap(row => [row.name, row.identity, row.issuance]),
+		layout.rects.notarySeal,
+		layout.rects.notaryIdentity,
+		...(layout.rects.notaryDetailRows.length > 0
+			? layout.rects.notaryDetailRows
+			: [layout.rects.notaryDetails]),
+		layout.rects.swornDate,
+		...(layout.rects.clauseClosing ? [layout.rects.clauseClosing] : []),
+		layout.rects.signedStamp,
+		layout.rects.ipLocation,
+		layout.rects.verifyQr,
+		layout.rects.notaryQr,
+		layout.rects.signature,
+	]
+	return requested.flatMap(rect => clearOf(rect, whiteOutObstacles(layout, rect)))
+}
+
+function whiteOutObstacles(layout: CertificateLayout, rect: Rect): Rect[] {
+	const obstacles: Rect[] = []
+	const seal = supremeCourtSealDrawRect(layout)
+	if (seal) obstacles.push(seal)
+	// The QR image is painted on top of its own white-out. The signature erase
+	// is the one that follows that image, so it has to stay off the symbol.
+	if (rect === layout.rects.signature) {
+		obstacles.push(layout.rects.verifyQr)
+		if (!layout.electronicSeal) obstacles.push(layout.rects.notaryQr)
+	}
+	return obstacles
+}
+
+/**
+ * The act-title band. The origin of the centred title sits on this baseline.
+ * The band stays below the container rule and above the clause sentence, so
+ * stripping it does not take the sentence or the border with it.
+ */
+export function certificateTitleRect(layout: CertificateLayout): Rect {
+	const style = certificateStyle(layout.version).juratTitle
+	const baseline = layout.bounds.swornTop - CERTIFICATE_V2.swornTitleDrop
+	return {
+		x: layout.bounds.left,
+		y: baseline - 3,
+		width: layout.bounds.contentWidth,
+		height: style.size + 6,
+	}
+}
+
+function actTitle(layout: CertificateLayout, title: string | undefined): string {
+	const override = title?.trim()
+	if (override) return override
+	if (!layout.clause) return "JURAT"
+	const facts = { date: "", totalPages: 2, parcels: 1 }
+	return (layout.rects.clauseClosing ? certificateClauseSections : certificateClause)(
+		layout.clause,
+		facts
+	).title
+}
+
+function drawActTitle(
+	page: PDFPage,
+	layout: CertificateLayout,
+	title: string,
+	fonts: CertificateFaces
+): void {
+	const style = certificateStyle(layout.version).juratTitle
+	const font = faceFor(fonts, style)
+	const text = encodable(title, font)
+	if (!text) return
+	const width = font.widthOfTextAtSize(text, style.size)
+	const boxWidth = layout.bounds.contentWidth
+	page.drawText(text, {
+		x: layout.bounds.left + Math.max(0, (boxWidth - width) / 2),
+		y: layout.bounds.swornTop - CERTIFICATE_V2.swornTitleDrop,
+		size: style.size,
+		font,
+		color: VALUE_INK,
+	})
+}
+
+/**
+ * Supreme Court seal in the v9 notary card, between the Rule I box and the
+ * signature. The gap is whatever the layout left; the mark shrinks to stay
+ * inside it so it cannot cross the signature slot or the commission table.
+ */
+function paintSupremeCourtSeal(page: PDFPage, layout: CertificateLayout, image: PDFImage): void {
+	const slot = supremeCourtSealDrawRect(layout, image)
+	if (!slot) return
+	page.drawImage(image, slot)
+}
+
 function paintRuleISeal(
 	page: PDFPage,
 	layout: CertificateLayout,
 	values: NotaryBlockValues & { verifyUrl?: string | null },
-	fonts: CertificateFaces
+	fonts: CertificateFaces,
+	courtSeal: PDFImage | null = null
 ): void {
 	if (!layout.electronicSeal) return
 	const font = fonts.serifRegular
@@ -616,6 +822,7 @@ function paintRuleISeal(
 		rollNumber: rollNumberFromSealLines(values.notaryRollLines),
 		verification: values.sealVerification ?? values.verifyUrl ?? "",
 	})
+	if (courtSeal) paintSupremeCourtSeal(page, layout, courtSeal)
 }
 
 /** The notary's own values, without the act's. All v3 knows at registration. */
@@ -734,6 +941,7 @@ export function drawCertificateActValues(
 	} else {
 		drawStyledCentred(page, values.swornDate, layout.rects.swornDate, fonts, style.swornDate)
 		underlineStyled(page, layout.rects.swornDate, values.swornDate, fonts, style.swornDate)
+		drawSwornDateComma(page, layout.rects.swornDate, values.swornDate, fonts, style.swornDate)
 	}
 
 	drawStyled(page, values.signedStamp, layout.rects.signedStamp, fonts, style.metaLine, 2)
@@ -776,12 +984,19 @@ export function drawNotaryBlockValues(
 	 * returns and would punch a hole in a seal drawn now. Registration has no
 	 * later erase, so it omits the flag.
 	 */
-	options: { paintLabels?: boolean; deferElectronicSeal?: boolean } = {}
+	options: {
+		paintLabels?: boolean
+		deferElectronicSeal?: boolean
+		/** Supreme Court seal, already embedded. Drawn with the v9 Rule I card. */
+		courtSeal?: PDFImage | null
+	} = {}
 ): void {
 	const paintLabels = options.paintLabels === true
 	const style = certificateStyle(layout.version)
 	if (layout.electronicSeal) {
-		if (!options.deferElectronicSeal) paintRuleISeal(page, layout, values, fonts)
+		if (!options.deferElectronicSeal) {
+			paintRuleISeal(page, layout, values, fonts, options.courtSeal ?? null)
+		}
 	} else if (seal) {
 		const slot = layout.rects.notarySeal
 		// Fit inside the square slot without distorting the commission seal.
@@ -923,9 +1138,35 @@ export function resolveCertificatePage(
 			rollNumber: rollNumberFromSealLines(values.notaryRollLines),
 		})
 	}
+	// Every value the act replaces is previewed at placement. A white rectangle
+	// leaves those operators in the stream, so a sealed page would still carry
+	// the preview date, register number, identity, or eDST under the real one.
+	// Blank the operands first. Runs outside the rects — the jurat's
+	// surrounding sentence, and the ENB heading above the entry slot — stay.
+	// The jurat date strip is a hair wider than the slot so the comma drawn
+	// on the glyphs is removed with the date, and still stops short of the tail.
+	const swornDateStrip = layout.clause
+		? layout.rects.swornDate
+		: { ...layout.rects.swornDate, width: layout.rects.swornDate.width + 2 }
+	const replacesTitle = certificateIsPrefilled(layout.version)
+	stripTextInPageRects(page, [
+		...(replacesTitle ? [certificateTitleRect(layout)] : []),
+		swornDateStrip,
+		...(layout.rects.clauseClosing ? [layout.rects.clauseClosing] : []),
+		layout.rects.signedStamp,
+		layout.rects.ipLocation,
+		layout.rects.enb,
+		layout.rects.edst,
+		...(layout.rects.edstDetails ? [layout.rects.edstDetails] : []),
+		...layout.rects.signerRows.flatMap(row => [row.name, row.identity, row.issuance]),
+	])
 	const painted: Rect[] = []
 	const erase = (rect: Rect) => {
-		whiteOut(page, rect)
+		// The logical rect is what the layout owns. The paint stops at the
+		// Supreme Court seal and, for the signature, at the QR just drawn.
+		for (const piece of clearOf(rect, whiteOutObstacles(layout, rect))) {
+			whiteOut(page, piece)
+		}
 		painted.push(rect)
 	}
 
@@ -978,6 +1219,7 @@ export function resolveCertificatePage(
 
 	drawNotaryBlockValues(page, layout, values, fonts, images?.seal ?? null, {
 		deferElectronicSeal: true,
+		courtSeal: images?.supremeCourtSeal ?? null,
 	})
 
 	erase(layout.rects.swornDate)
@@ -988,7 +1230,10 @@ export function resolveCertificatePage(
 	erase(layout.rects.ipLocation)
 
 	// Every value the act decides, drawn by the one function composition also
-	// draws them with — see {@link drawCertificateActValues}.
+	// draws them with — see {@link drawCertificateActValues}. The title is
+	// chrome at composition and an act value here, so a seal can replace
+	// JURAT with the act that was actually taken.
+	if (replacesTitle) drawActTitle(page, layout, actTitle(layout, values.title), fonts)
 	drawCertificateActValues(page, layout, values, fonts)
 
 	// --- the deep-link QR symbols -----------------------------------------
@@ -1012,7 +1257,9 @@ export function resolveCertificatePage(
 			})
 		}
 	}
-	if (layout.electronicSeal) paintRuleISeal(page, layout, values, fonts)
+	if (layout.electronicSeal) {
+		paintRuleISeal(page, layout, values, fonts, images?.supremeCourtSeal ?? null)
+	}
 
 	// --- the notary's ink -------------------------------------------------
 	// Last, because it is the one that makes the certificate an executed

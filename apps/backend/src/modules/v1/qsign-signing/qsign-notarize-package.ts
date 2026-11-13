@@ -30,13 +30,13 @@ import {
 	type SigningKey,
 } from "@repo/signing"
 
-import { certificateErrorToHttp } from "@/common/signing/enp-keystore"
-
+import type { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import {
 	notarialRenderInputFor,
 	NOTARIO_COMPANY_NAME,
 	NOTARIO_PRODUCT_NAME,
 } from "@/common/notarial/qlegal-notarial-render-adapter"
+import { certificateErrorToHttp } from "@/common/signing/enp-keystore"
 
 import { NOTARY_CERTIFICATE_PURPOSE } from "./qsign-notary-certificate-field"
 import type { SigningTx } from "./qsign-signing.lock"
@@ -46,8 +46,7 @@ const SEAL_REASON = `Platform seal by ${NOTARIO_COMPANY_NAME}`
 
 /** Shown by the ceremony toast. The ENP ledger image was never saved. */
 export const NOTARY_SIGNATURE_MISSING = "NOTARY_SIGNATURE_MISSING"
-export const NOTARY_SIGNATURE_MISSING_MESSAGE =
-	`Add your notary signature in your ENP profile before completing in ${NOTARIO_PRODUCT_NAME}.`
+export const NOTARY_SIGNATURE_MISSING_MESSAGE = `Add your notary signature in your ENP profile before completing in ${NOTARIO_PRODUCT_NAME}.`
 
 const notarySignatureLog = new Logger("QsignNotarizeSeal")
 
@@ -81,6 +80,12 @@ export type NotarizedPackageInput = {
 	certificate: CertificateSummary
 	/** Present only when ORG_SEAL_SOURCE is configured. Never a persisted key. */
 	orgSeal: CertificateSource | null
+	/**
+	 * Layout of the certificate page being appended. Defaults to the current
+	 * Rule I version. An in-flight notary field placed on v9 passes 9 so the
+	 * ink uses that slot.
+	 */
+	layoutVersion?: number
 }
 
 /**
@@ -105,10 +110,11 @@ async function composeQsignNotarizedPackageBytes(
 	input: NotarizedPackageInput
 ): Promise<Uint8Array> {
 	const merged = await mergeSignatures(input.originalPdf, input.signatures)
-	const certificateBytes = await renderNotarialCertificate(input.renderInput)
+	const layoutVersion = input.layoutVersion ?? CERTIFICATE_RULE_I_LAYOUT_VERSION
+	const certificateBytes = await renderNotarialCertificate(input.renderInput, { layoutVersion })
 	const appended = await appendCertificate(merged.bytes, certificateBytes)
 	const layout = certificateLayout(
-		CERTIFICATE_RULE_I_LAYOUT_VERSION,
+		layoutVersion,
 		input.renderInput.affiants.length,
 		clauseKeyForAct(input.renderInput.actType)
 	)
@@ -241,6 +247,36 @@ export async function loadNotaryCertificateSignatureInk(
 	return null
 }
 
+/**
+ * The locked certificate slot, signed or not.
+ *
+ * Placement stores it before anyone signs. The seal uses its rectangle to
+ * pick v9 or the current layout, so the query cannot require ink.
+ */
+export async function loadNotaryCertificateFieldGeometry(
+	tx: SigningTx,
+	scope: SigningScope
+): Promise<{ x: number; y: number; width: number; height: number } | null> {
+	const scopeMatch =
+		scope.kind === "quicksign"
+			? eq(signingDocumentFields.quicksignProjectId, scope.quicksignProjectId)
+			: and(
+					eq(signingDocumentFields.appointmentId, scope.appointmentId),
+					eq(signingDocumentFields.documentFileObjectId, scope.documentFileObjectId)
+				)
+	const [row] = await tx
+		.select({
+			x: signingDocumentFields.x,
+			y: signingDocumentFields.y,
+			width: signingDocumentFields.width,
+			height: signingDocumentFields.height,
+		})
+		.from(signingDocumentFields)
+		.where(and(scopeMatch, eq(signingDocumentFields.purpose, NOTARY_CERTIFICATE_PURPOSE)))
+		.limit(1)
+	return row ?? null
+}
+
 /** Prefer ceremony locked-field ink; fall back to the ENP profile ledger image. */
 export function withNotaryCertificateInk(
 	renderInput: NotarialRenderInput,
@@ -259,7 +295,8 @@ export function withNotaryCertificateInk(
 export async function loadNotarialRenderInput(
 	scope: SigningScope,
 	projectId: string,
-	notarizedAt: Date
+	notarizedAt: Date,
+	kycLogs?: HypervergeKycLogsService
 ): Promise<NotarialRenderInput> {
 	try {
 		const ref =
@@ -270,7 +307,7 @@ export async function loadNotarialRenderInput(
 						appointmentId: scope.appointmentId,
 						documentFileObjectId: scope.documentFileObjectId,
 					} as const)
-		return await notarialRenderInputFor(ref, { notarizedAt })
+		return await notarialRenderInputFor(ref, { notarizedAt, kycLogs })
 	} catch (error) {
 		throw renderFailure(error)
 	}

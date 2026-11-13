@@ -1,4 +1,4 @@
-import { HttpException, HttpStatus, NotFoundException } from "@nestjs/common"
+import { HttpException, HttpStatus, Logger, NotFoundException } from "@nestjs/common"
 import { and, asc, desc, eq, inArray, isNull, or } from "drizzle-orm"
 
 import { normalizeEdstAtcCode, resolveNotarialBookFooterFields } from "@repo/contracts"
@@ -19,10 +19,17 @@ import {
 } from "@repo/db/schema"
 import {
 	certificateNotaryPrefill,
+	clauseKeyForAct,
+	EDST_STATUS_LABELS,
+	edstDetailLines,
+	formatCalendarDate,
+	formatManilaSignedStamp,
+	formatManilaSwornDate,
 	manilaDate,
 	NotarialRenderError,
 	renderNotarialCertificate,
 	type CertificateNotaryPrefill,
+	type CertificatePrefill,
 } from "@repo/notarial-pdf"
 import type {
 	Affiant,
@@ -38,17 +45,21 @@ import {
 	governmentIdIssuingAuthority,
 	readHypervergeTransactionDocumentType,
 } from "@/services/hyperverge/government-id-type-label"
+import type { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import {
 	extractIdIssueDateFromOcr,
 	extractIdNumberFromOcr,
 	extractIdPlaceOfIssueFromOcr,
+	extractIdTypeFromLogs,
 	extractIdTypeFromOcr,
+	pickOcrFieldsFromLogs,
 } from "@/services/hyperverge/hyperverge-kyc-ocr"
 import {
 	isLivenessWorkflowKind,
 	workflowKindFromTxnRaw,
 } from "@/services/hyperverge/hyperverge-workflow"
 import { db } from "@/common/database/database.client"
+import { isHypervergeTxnPermanentlySkipped } from "@/modules/v1/onboarding/lib/hyperverge-txn-not-found"
 
 /**
  * The only place qlegal rows become {@link NotarialRenderInput}.
@@ -73,6 +84,8 @@ const SCHEMA_SEAL_PLACEHOLDER = Uint8Array.from(
 	)
 )
 
+const placementLog = new Logger("QlegalCertificatePrefill")
+const KYC_LOGS_TIMEOUT_MS = 8_000
 const SEAL_NAME_TOO_LONG = "SEAL_NAME_TOO_LONG"
 const NOTARIAL_RENDER_ERROR = "NOTARIAL_RENDER_ERROR"
 const SESSION_LOCATION_AUDIT_EVENT = "session_location_verify"
@@ -91,6 +104,11 @@ export type QlegalNotarialPrepareOptions = {
 	verifyOrigin?: string
 	/** Certificate renderer. The default is {@link renderNotarialCertificate}. */
 	renderCertificate?: CertificateRenderer
+	/**
+	 * Live HyperVerge fallback when a verified signer's OCR was never persisted.
+	 * Plot and seal both pass the same service. Absent, only stored `ocr_json` is read.
+	 */
+	kycLogs?: HypervergeKycLogsService
 }
 
 type SessionMode = "remote" | "in_person" | "hybrid"
@@ -167,6 +185,7 @@ type IdentityProfile = ProfileName & {
 type KycTxn = {
 	id: string
 	userId: string
+	hvTransactionId: string | null
 	ocrJson: unknown
 	rawResponseJson: unknown
 	updatedAt: Date
@@ -381,22 +400,81 @@ function flattenKycOcr(ocrJson: unknown): Record<string, unknown> | null {
 	return Object.keys(out).length > 0 ? out : null
 }
 
-function competentEvidence(
+/**
+ * Persisted `ocr_json` first. When it is missing, has no ID number, or has no
+ * ID type, read the same transaction from the HyperVerge logs API — the same
+ * fallback DocOnChain's `resolveIdEvidence` uses for a verified signer whose
+ * OCR was never synced. A logs failure leaves the stored fields and does not
+ * throw: placement and sealing both still print.
+ */
+async function resolveIdEvidence(
+	txn: KycTxn | undefined,
+	kycLogs: HypervergeKycLogsService | undefined
+): Promise<{
+	ocr: Record<string, unknown> | null
+	idType: string | null
+	issueYmd: string | null
+}> {
+	const stored = flattenKycOcr(txn?.ocrJson)
+	let ocr = stored
+	let idType = formatGovernmentIdTypeLabel(
+		readHypervergeTransactionDocumentType(txn?.rawResponseJson)
+	)
+	const hvTransactionId = text(txn?.hvTransactionId)
+	const needsLogs = !stored || !extractIdNumberFromOcr(stored) || !idType
+	if (
+		needsLogs &&
+		kycLogs &&
+		hvTransactionId &&
+		!isHypervergeTxnPermanentlySkipped(txn?.rawResponseJson)
+	) {
+		let timer: ReturnType<typeof setTimeout> | undefined
+		try {
+			const logs = await Promise.race([
+				kycLogs.getKycLogs(hvTransactionId),
+				new Promise<never>((_resolve, reject) => {
+					timer = setTimeout(
+						() => reject(new Error("HyperVerge logs timeout")),
+						KYC_LOGS_TIMEOUT_MS
+					)
+				}),
+			])
+			const fromLogs = pickOcrFieldsFromLogs(logs)
+			if (fromLogs) ocr = { ...fromLogs, ...(stored ?? {}) }
+			idType ??= formatGovernmentIdTypeLabel(extractIdTypeFromLogs(logs))
+		} catch (error) {
+			placementLog.warn(
+				`HyperVerge logs lookup failed for signer txn=${hvTransactionId}: ${
+					error instanceof Error ? error.message : String(error)
+				}`
+			)
+		} finally {
+			if (timer) clearTimeout(timer)
+		}
+	}
+	if (!idType && ocr) idType = formatGovernmentIdTypeLabel(extractIdTypeFromOcr(ocr))
+	return {
+		ocr,
+		idType,
+		issueYmd: ocr ? extractIdIssueDateFromOcr(ocr) : null,
+	}
+}
+
+async function competentEvidence(
 	profile: IdentityProfile | undefined,
-	txn: KycTxn | undefined
-): Affiant["competentEvidence"] {
-	const ocr = flattenKycOcr(txn?.ocrJson)
-	const idType =
-		formatGovernmentIdTypeLabel(profile?.governmentIdType) ||
-		formatGovernmentIdTypeLabel(readHypervergeTransactionDocumentType(txn?.rawResponseJson)) ||
-		(ocr ? formatGovernmentIdTypeLabel(extractIdTypeFromOcr(ocr)) : null) ||
-		""
+	txn: KycTxn | undefined,
+	kycLogs: HypervergeKycLogsService | undefined
+): Promise<Affiant["competentEvidence"]> {
+	const evidence = await resolveIdEvidence(txn, kycLogs)
+	const idType = formatGovernmentIdTypeLabel(profile?.governmentIdType) || evidence.idType || ""
 	const issuedPlace =
-		(ocr ? extractIdPlaceOfIssueFromOcr(ocr) : null) || governmentIdIssuingAuthority(idType) || ""
+		(evidence.ocr ? extractIdPlaceOfIssueFromOcr(evidence.ocr) : null) ||
+		governmentIdIssuingAuthority(idType) ||
+		""
 	return {
 		idType,
-		idNumber: ocr ? extractIdNumberFromOcr(ocr) || "" : "",
-		issuedOn: ocr ? extractIdIssueDateFromOcr(ocr) || "" : "",
+		idNumber: evidence.ocr ? extractIdNumberFromOcr(evidence.ocr) || "" : "",
+		issuedOn: evidence.issueYmd || "",
 		issuedPlace,
 	}
 }
@@ -412,13 +490,14 @@ function pickTxn(profile: IdentityProfile | undefined, txns: KycTxn[]): KycTxn |
 	return idTxns.find(txn => txn.ocrJson) ?? idTxns[0]
 }
 
-function affiantsFromSigners(
+async function affiantsFromSigners(
 	signers: SignerRow[],
 	accounts: AccountRow[],
 	clients: IdentityProfile[],
 	enps: IdentityProfile[],
-	txns: KycTxn[]
-): Affiant[] {
+	txns: KycTxn[],
+	kycLogs: HypervergeKycLogsService | undefined
+): Promise<Affiant[]> {
 	const accountByEmail = new Map(accounts.map(row => [row.email.toLowerCase(), row]))
 	const clientByUser = new Map(clients.map(row => [row.userId, row]))
 	const enpByUser = new Map(enps.map(row => [row.userId, row]))
@@ -432,9 +511,9 @@ function affiantsFromSigners(
 		txnsByUser.set(txn.userId, list)
 	}
 
-	return [...signers]
-		.sort((left, right) => left.sequence - right.sequence)
-		.map(signer => {
+	const orderedSigners = [...signers].sort((left, right) => left.sequence - right.sequence)
+	const affiants = await Promise.all(
+		orderedSigners.map(async signer => {
 			const account =
 				(signer.userId ? accounts.find(row => row.id === signer.userId) : undefined) ??
 				accountByEmail.get(signer.email.toLowerCase())
@@ -447,13 +526,15 @@ function affiantsFromSigners(
 				: text(signer.name) || text(account?.name) || text(signer.email)
 			return {
 				fullName,
-				competentEvidence: competentEvidence(
+				competentEvidence: await competentEvidence(
 					profile,
-					userId ? pickTxn(profile, txnsByUser.get(userId) ?? []) : undefined
+					userId ? pickTxn(profile, txnsByUser.get(userId) ?? []) : undefined,
+					kycLogs
 				),
 			}
 		})
-		.filter(affiant => affiant.fullName.trim().length > 0)
+	)
+	return affiants.filter(affiant => affiant.fullName.trim().length > 0)
 }
 
 function locationFromAudit(payload: unknown): string | null {
@@ -612,6 +693,7 @@ async function loadIdentity(
 			.select({
 				id: hypervergeTransactions.id,
 				userId: hypervergeTransactions.userId,
+				hvTransactionId: hypervergeTransactions.hvTransactionId,
 				ocrJson: hypervergeTransactions.ocrJson,
 				rawResponseJson: hypervergeTransactions.rawResponseJson,
 				updatedAt: hypervergeTransactions.updatedAt,
@@ -703,6 +785,11 @@ function requireAct(act: RegistryActRow | null): RegistryActRow {
 	return act
 }
 
+type LooseNotarialRows = Omit<QlegalNotarialRows, "act" | "enp"> & {
+	enp: EnpRow | null
+	act: RegistryActRow | null
+}
+
 async function rowsFromParties(args: {
 	kind: QlegalNotarialDocumentRef["kind"]
 	enpUserId: string
@@ -713,17 +800,14 @@ async function rowsFromParties(args: {
 	fallbackNotarizationType: string | null
 	notarizedAt: Date
 	verifyOrigin: string
-}): Promise<QlegalNotarialRows> {
+	kycLogs?: HypervergeKycLogsService
+}): Promise<LooseNotarialRows | null> {
 	const [enpRow] = await db
 		.select(enpColumns)
 		.from(enpProfiles)
 		.where(eq(enpProfiles.userId, args.enpUserId))
 		.limit(1)
-	if (!enpRow) {
-		throw new NotarialRenderError(
-			"An ENP profile is required before the notarial certificate can be prepared."
-		)
-	}
+	if (!enpRow) return null
 
 	const accounts = await loadAccounts(
 		args.enpUserId,
@@ -746,16 +830,14 @@ async function rowsFromParties(args: {
 		loadRegistryAct(args.enpUserId, args.appointmentId, args.receipt?.edstEntryNumber ?? null),
 		loadIpLocation(args.enpUserId, args.appointmentId, enpRow.cityProvince),
 	])
-	const affiants = affiantsFromSigners(
+	const affiants = await affiantsFromSigners(
 		args.signers,
 		accounts,
 		identity.clients,
 		identity.enps,
-		identity.txns
+		identity.txns,
+		args.kycLogs
 	)
-	if (affiants.length === 0) {
-		throw new NotarialRenderError("At least one affiant is required on the notarial certificate.")
-	}
 	return {
 		kind: args.kind,
 		enp: {
@@ -765,7 +847,7 @@ async function rowsFromParties(args: {
 			mcleDate: asDate(enpRow.mcleDate),
 		},
 		email: enpAccount?.email ?? "",
-		act: requireAct(act),
+		act,
 		receipt: args.receipt ? { ...args.receipt, paidAt: asDate(args.receipt.paidAt) } : null,
 		affiants,
 		notarizationType: args.receipt?.notarizationType || args.fallbackNotarizationType,
@@ -776,11 +858,25 @@ async function rowsFromParties(args: {
 	}
 }
 
+/** Seal path. A missing profile, affiant, or registry act still refuses. */
+function sealRows(rows: LooseNotarialRows | null): QlegalNotarialRows {
+	if (!rows?.enp) {
+		throw new NotarialRenderError(
+			"An ENP profile is required before the notarial certificate can be prepared."
+		)
+	}
+	if (rows.affiants.length === 0) {
+		throw new NotarialRenderError("At least one affiant is required on the notarial certificate.")
+	}
+	return { ...rows, enp: rows.enp, act: requireAct(rows.act) }
+}
+
 async function loadQuicksign(
 	projectId: string,
 	notarizedAt: Date,
-	verifyOrigin: string
-): Promise<QlegalNotarialRows> {
+	verifyOrigin: string,
+	kycLogs?: HypervergeKycLogsService
+): Promise<LooseNotarialRows | null> {
 	const [project] = await db
 		.select({
 			id: quicksignProjects.id,
@@ -887,6 +983,7 @@ async function loadQuicksign(
 		fallbackNotarizationType: appointment?.notarizationType ?? review?.notarizationType ?? null,
 		notarizedAt,
 		verifyOrigin,
+		kycLogs,
 	})
 }
 
@@ -894,8 +991,9 @@ async function loadMeeting(
 	appointmentId: string,
 	documentFileObjectId: string,
 	notarizedAt: Date,
-	verifyOrigin: string
-): Promise<QlegalNotarialRows> {
+	verifyOrigin: string,
+	kycLogs?: HypervergeKycLogsService
+): Promise<LooseNotarialRows | null> {
 	const [appointment] = await db
 		.select({
 			id: appointments.id,
@@ -967,20 +1065,36 @@ async function loadMeeting(
 		fallbackNotarizationType: appointment.notarizationType,
 		notarizedAt,
 		verifyOrigin,
+		kycLogs,
 	})
+}
+
+async function loadLooseNotarialRows(
+	ref: QlegalNotarialDocumentRef,
+	options?: QlegalNotarialPrepareOptions
+): Promise<LooseNotarialRows | null> {
+	const notarizedAt = options?.notarizedAt ?? new Date()
+	if (!(notarizedAt instanceof Date) || Number.isNaN(notarizedAt.getTime())) {
+		throw new NotarialRenderError("notarizedAt must be a JavaScript Date.")
+	}
+	const origin = verifyOriginOf(options?.verifyOrigin)
+	if (ref.kind === "quicksign") {
+		return loadQuicksign(ref.projectId, notarizedAt, origin, options?.kycLogs)
+	}
+	return loadMeeting(
+		ref.appointmentId,
+		ref.documentFileObjectId,
+		notarizedAt,
+		origin,
+		options?.kycLogs
+	)
 }
 
 export async function loadQlegalNotarialRows(
 	ref: QlegalNotarialDocumentRef,
 	options?: QlegalNotarialPrepareOptions
 ): Promise<QlegalNotarialRows> {
-	const notarizedAt = options?.notarizedAt ?? new Date()
-	if (!(notarizedAt instanceof Date) || Number.isNaN(notarizedAt.getTime())) {
-		throw new NotarialRenderError("notarizedAt must be a JavaScript Date.")
-	}
-	const origin = verifyOriginOf(options?.verifyOrigin)
-	if (ref.kind === "quicksign") return loadQuicksign(ref.projectId, notarizedAt, origin)
-	return loadMeeting(ref.appointmentId, ref.documentFileObjectId, notarizedAt, origin)
+	return sealRows(await loadLooseNotarialRows(ref, options))
 }
 
 export async function notarialRenderInputFor(
@@ -1084,6 +1198,96 @@ export async function qlegalNotaryCertificatePrefill(
 			sealImagePath: null,
 		},
 	})
+}
+
+export type CertificatePlacementPrefill = {
+	prefill: CertificatePrefill
+	actType: NotarialRenderAct
+	clause: ReturnType<typeof clauseKeyForAct>
+	signerCount: number
+}
+
+function signerDetail(affiant: Affiant): { name: string; identity: string; issuance: string } {
+	const evidence = affiant.competentEvidence
+	const idType = evidence.idType.trim()
+	const idNumber = evidence.idNumber.trim()
+	const issuedOn = evidence.issuedOn.trim()
+	const issuedPlace = evidence.issuedPlace.trim()
+	return {
+		name: affiant.fullName,
+		identity: idNumber ? `${idType} No. ${idNumber}` : idType,
+		issuance: [issuedOn ? formatCalendarDate(issuedOn) : "", issuedPlace]
+			.filter(Boolean)
+			.join(" | "),
+	}
+}
+
+function actTypeForPlacement(notarizationType: string | null | undefined): NotarialRenderAct {
+	try {
+		return mapQlegalActType(notarizationType)
+	} catch (error) {
+		if (error instanceof NotarialRenderError) return "JURAT"
+		throw error
+	}
+}
+
+function enbEntryForPlacement(act: RegistryActRow | null): string {
+	if (!act) return ""
+	try {
+		return enbFromRegistryAct(act).display ?? ""
+	} catch (error) {
+		if (error instanceof NotarialRenderError) return ""
+		throw error
+	}
+}
+
+/**
+ * Certificate values for the placement backdrop.
+ *
+ * Same affiants, eDST, ENB, date, stamp and IP location the seal prints.
+ * A registry act that is not on the book yet leaves the ENB blank instead of
+ * throwing — `requireAct` is the seal's refusal, and placement happens before
+ * the act exists. The seal redraws the date, stamp and IP from the act.
+ */
+export async function certificatePrefillForPlacement(
+	ref: QlegalNotarialDocumentRef,
+	options?: QlegalNotarialPrepareOptions
+): Promise<CertificatePlacementPrefill> {
+	const now = options?.notarizedAt ?? new Date()
+	const loose = await loadLooseNotarialRows(ref, { ...options, notarizedAt: now })
+	const affiants = loose?.affiants ?? []
+	const actType = actTypeForPlacement(loose?.notarizationType)
+	const mode = mapQlegalNotarizationMode(loose?.sessionMode)
+	const notary = loose?.enp ? await qlegalNotaryCertificatePrefill(loose.enp.userId, mode) : null
+	const edst = edstFromReceipt(loose?.receipt ?? null, loose?.act?.title ?? "")
+	const details = edstDetailLines({
+		status: edst.status,
+		amount: edst.amount,
+		reference: edst.reference,
+		paidAt: edst.paidAt,
+		dsCode: edst.dsCode,
+		docType: edst.docType,
+	})
+	const location = text(loose?.ipLocation)
+	return {
+		actType,
+		clause: clauseKeyForAct(actType),
+		signerCount: affiants.length,
+		prefill: {
+			notary,
+			seal: null,
+			verifyBaseUrl: `${verifyOriginOf(loose?.verifyOrigin)}/verify/document`,
+			signers: affiants.map(affiant => affiant.fullName),
+			signerDetails: affiants.map(signerDetail),
+			edstLabel: EDST_STATUS_LABELS[edst.status],
+			edstReference: edst.reference ?? null,
+			edstDetails: details,
+			enbEntry: enbEntryForPlacement(loose?.act ?? null),
+			swornDate: formatManilaSwornDate(now),
+			signedStamp: `Digitally signed on ${formatManilaSignedStamp(now)}`,
+			ipLocation: location ? `IP Geolocation: ${location}` : "IP Geolocation: Not available",
+		},
+	}
 }
 
 /** Load a QuickSign project or meeting document and prepare its certificate. */

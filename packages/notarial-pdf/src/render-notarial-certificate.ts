@@ -132,14 +132,23 @@ export function juratSnapshotFromNotarialRenderInput(input: NotarialRenderInput)
  * Clause text the host omits is Qsign's current template for that act. Clause
  * text the host supplies replaces that template.
  */
-export async function renderNotarialCertificate(raw: unknown): Promise<Uint8Array> {
+export async function renderNotarialCertificate(
+	raw: unknown,
+	options?: { layoutVersion?: number }
+): Promise<Uint8Array> {
 	const input = parseNotarialRenderInput(raw)
 	const override = clauseOverrideFor(input)
 	const clause = clauseKeyForAct(input.actType)
 	// New host renders use the Rule I seal. Omitted clause text still follows
 	// the current template: a jurat keeps v6's sentence, every other act keeps
-	// v8's sections. The version number is what makes v1–v8 re-renderable.
-	const layout = certificateLayout(CERTIFICATE_RULE_I_LAYOUT_VERSION, input.affiants.length, clause)
+	// v8's sections. The version number is what makes v1–v9 re-renderable.
+	// A document whose notary field was placed on v9 passes that version so
+	// the seal lands in the slot the field already occupies.
+	const layout = certificateLayout(
+		options?.layoutVersion ?? CERTIFICATE_RULE_I_LAYOUT_VERSION,
+		input.affiants.length,
+		clause
+	)
 	// Before any PDF exists. A name that does not fit must not leave a partial file.
 	assertRuleISealText({ fullName: input.enp.fullName, rollNumber: input.enp.rollNumber })
 
