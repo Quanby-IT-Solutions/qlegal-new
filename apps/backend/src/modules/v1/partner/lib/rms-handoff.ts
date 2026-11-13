@@ -90,7 +90,7 @@ export async function findAttachedReviewRequestId(row: RmsHandoffRow): Promise<s
 export async function resolveRmsHandoffUploadBypass(params: {
 	userId: string
 	token: string | undefined
-	/** `fileObjectId`s in the create input. The handoff's own file must be one of them. */
+	/** `fileObjectId`s in the create input. They must be exactly the handoff's own file. */
 	fileObjectIds: readonly string[]
 }): Promise<boolean> {
 	const { userId, token, fileObjectIds } = params
@@ -99,7 +99,11 @@ export async function resolveRmsHandoffUploadBypass(params: {
 		const row = await findUserVisibleHandoff(userId, token)
 		if (!row) return false
 		if (!row.stagedS3Key.includes("/rms/") || row.claimedByUserId !== userId) return false
-		if (!row.fileObjectId || !fileObjectIds.includes(row.fileObjectId)) return false
+		// The input must be exactly the handoff's one file. Repeats of that same id add no file, so
+		// they count once; any other id means an extra file and the upload stays gated.
+		const distinctIds = new Set(fileObjectIds)
+		if (!row.fileObjectId || distinctIds.size !== 1 || !distinctIds.has(row.fileObjectId))
+			return false
 		if (await findAttachedReviewRequestId(row)) return false
 		await assertRmsHandoffUsable(userId, row)
 		return true

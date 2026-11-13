@@ -164,10 +164,16 @@ Clients are verified to be in the Philippines before a **notarization** upload. 
     (`PartnerDocumentsService.submitHandoff`), and the RMS handoff upload. The RMS bypass is set by the
     `create` handler only when the input carries an `rmsHandoffToken` that the server validates itself
     (`resolveRmsHandoffUploadBypass`, sharing `prepareRmsUpload`'s checks): a real, unexpired token claimed
-    by the authenticated user, with an active RMS upload permission, whose imported file is one of the
-    input's documents, and that has not been used yet. It is single use: once `create` links the file to a
+    by the authenticated user, with an active RMS upload permission, whose imported file is exactly the input's
+    documents (one file; repeats of that same id count once; any extra file keeps the upload gated), and that
+    has not been used yet. It is single use: once `create` links the file to a
     review request the token no longer bypasses. Any validation failure is not an error: the upload is
     gated as normal. No header or body field can set the bypass.
+    **Concurrency (known, by design):** the token is checked before `create` writes the binding, with no
+    lock in between. Two simultaneous creates with the same token could both pass validation and both skip
+    the check. This is bounded to the one authenticated owner of one real, unused token (each create
+    still needs that user's session and only the handoff's single file), and there is deliberately no
+    lock.
   - `POST /api/v1/upload-location/verify` is deliberately outside the partner-delegation allowlist.
   - A successful verify always writes the record, whether or not the flag is on, so the flag can be turned
     on without a gap.

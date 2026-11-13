@@ -48,9 +48,25 @@ describe("resolveRmsHandoffUploadBypass", () => {
 		await expect(validate()).resolves.toBe(true)
 	})
 
-	it("accepts when the handoff file is one of several input files", async () => {
+	it("accepts when the input is only the handoff file", async () => {
 		queueSelects([rmsRow()], [], ACTIVE_LINK)
-		await expect(validate({ fileObjectIds: ["other", "file-1"] })).resolves.toBe(true)
+		await expect(validate({ fileObjectIds: ["file-1"] })).resolves.toBe(true)
+	})
+
+	it("accepts repeats of the handoff file id: they add no file, so they count once", async () => {
+		queueSelects([rmsRow()], [], ACTIVE_LINK)
+		await expect(validate({ fileObjectIds: ["file-1", "file-1"] })).resolves.toBe(true)
+	})
+
+	it("stays gated when the handoff file comes with any extra file", async () => {
+		for (const fileObjectIds of [
+			["file-1", "extra"],
+			["extra", "file-1"],
+			["file-1", "file-1", "extra"],
+		]) {
+			queueSelects([rmsRow()], [], ACTIVE_LINK)
+			await expect(validate({ fileObjectIds })).resolves.toBe(false)
+		}
 	})
 
 	it.each([undefined, ""])("is false without a token (%p) and reads nothing", async token => {

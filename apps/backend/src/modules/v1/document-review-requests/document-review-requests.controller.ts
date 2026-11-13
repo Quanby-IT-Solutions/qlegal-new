@@ -135,7 +135,7 @@ export class DocumentReviewRequestsController {
 			// The RMS handoff is also ungated (decided). It is the one other server-set bypass: it is
 			// true only when the input carries an `rmsHandoffToken` that the server itself validates
 			// (a real, unexpired, unused token claimed by THIS authenticated user, whose staged file
-			// is one of the input's documents). Any failure resolves to false: gated as normal.
+			// is the input's only document). Any failure resolves to false: gated as normal.
 			const skipUploadLocationCheck =
 				Boolean(req.partnerDelegation) ||
 				(await resolveRmsHandoffUploadBypass({
