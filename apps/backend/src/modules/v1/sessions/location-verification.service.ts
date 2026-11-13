@@ -1003,19 +1003,6 @@ export async function getRecentAllowedLocationAudit(
 }
 
 /**
- * Resolve whether a recent allowed `session_location_verify` audit row exists
- * for this user + appointment within the configured TTL. Used by
- * `sessions.service.ts` to gate join-token mints (mirrors the UI gate so the
- * client cannot skip the check by calling the mint directly).
- */
-export async function hasRecentAllowedLocationAudit(
-	userId: string,
-	appointmentId: string
-): Promise<boolean> {
-	return (await getRecentAllowedLocationAudit(userId, appointmentId)) !== null
-}
-
-/**
  * Most recent `vpn_detected` location audit row for this user + appointment.
  *
  * Unbounded by the token TTL on purpose: a disputing user has just been blocked,

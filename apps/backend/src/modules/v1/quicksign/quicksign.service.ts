@@ -79,7 +79,7 @@ import {
 	usesDocusignForLiveSigning,
 } from "@/config/env.config"
 import { findSignerSlotScheduledAt } from "@/modules/v1/sessions/lib/signer-schedule-window"
-import { hasFreshEnpPresenceAnchor } from "@/modules/v1/sessions/session-presence.service"
+import { hasEnpLivenessForAppointment } from "@/modules/v1/sessions/session-presence.service"
 import type { AppointmentSessionMode } from "@/utils/build-doconchain-document-stamp"
 import { notarialActReplacesFilenameJurat } from "@/utils/doconchain-notarial-template"
 
@@ -5631,11 +5631,12 @@ export class QuicksignService {
 		}
 	}
 
+	/** Only the ENP's liveness gates sending IEN links; the signing location is recorded, not required. */
 	private async assertFreshEnpPresenceAnchor(appointmentId: string): Promise<void> {
-		if (await hasFreshEnpPresenceAnchor(appointmentId)) return
+		if (await hasEnpLivenessForAppointment(appointmentId)) return
 		throwQuicksign(
 			"INVALID_STATE",
-			"Set the ENP signing location before sending IEN signing links."
+			"Complete today's liveness check before sending IEN signing links."
 		)
 	}
 }

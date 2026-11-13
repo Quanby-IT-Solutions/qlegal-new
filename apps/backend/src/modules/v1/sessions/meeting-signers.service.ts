@@ -125,7 +125,6 @@ import {
 } from "@/modules/v1/sessions/lib/signer-schedule-window"
 import {
 	hasCapturedInPersonPresence,
-	hasFreshEnpPresenceAnchor,
 	isPresenceGateOpenForUser,
 } from "@/modules/v1/sessions/session-presence.service"
 import { SessionSignerQueueService } from "@/modules/v1/sessions/session-signer-queue.service"
@@ -2180,21 +2179,11 @@ export class MeetingSignersService {
 		userId: string
 	): Promise<void> {
 		if (apt.kind !== "quicksign" || apt.sessionMode !== "in_person") return
-		const gateOpen = await isPresenceGateOpenForUser(userId, apt.id)
-		if (gateOpen) return
-		const freshAnchor = await hasFreshEnpPresenceAnchor(apt.id)
-		if (userId === apt.enpUserId) {
-			const priorPresence = await hasCapturedInPersonPresence(userId, apt.id)
-			if (priorPresence || freshAnchor) return
-		}
-		if (!freshAnchor) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Set the ENP signing location before opening IEN signing.",
-			})
-		}
+		// Location and proximity are recorded but never block: only liveness gates IEN signing.
+		if (await isPresenceGateOpenForUser(userId, apt.id)) return
+		if (userId === apt.enpUserId && (await hasCapturedInPersonPresence(userId, apt.id))) return
 		throw new ORPCError("BAD_REQUEST", {
-			message:
-				"Complete your in-person presence check near the ENP before opening the document to sign.",
+			message: "Complete today's liveness check before opening the document to sign.",
 		})
 	}
 
