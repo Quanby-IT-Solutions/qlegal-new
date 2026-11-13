@@ -23,9 +23,10 @@ import {
 	users,
 } from "@repo/db/schema"
 import {
+	CERTIFICATE_REFERENCE_LAYOUT_VERSION,
 	certificateLayout,
-	certificatePageHasHeader,
 	composeCertificateTemplate,
+	enpCommissionVerifyUrl,
 	NotarialRenderError,
 	stampNotarialDocumentPages,
 	type CertificateLayout,
@@ -57,6 +58,7 @@ import {
 	NOTARY_CERTIFICATE_FIELD_LABEL,
 	NOTARY_CERTIFICATE_PURPOSE,
 	notaryCertificateFieldGeometry,
+	readNotaryCertificateField,
 } from "./qsign-notary-certificate-field"
 import {
 	isHeldEnpKeystore,
@@ -975,13 +977,22 @@ export class QsignSigningService {
 				notary: null,
 			})
 		}
-		if (certificatePageHasHeader(layout.version)) {
+		// v11 only. A v10 backdrop is exactly the 4759584 one (QUA-562).
+		if (layout.version === CERTIFICATE_REFERENCE_LAYOUT_VERSION) {
 			const skips = await stampNotarialDocumentPages(pdf, {
 				layoutVersion: layout.version,
 				notary: composedNotary
 					? { name: composedNotary.name, rollNumber: composedNotary.rollNumber }
 					: null,
-				verifyUrl: prefill.verifyBaseUrl,
+				// The card QR encodes the notary's commission status page, as the
+				// reference card does (QUA-564), from the profile on file.
+				commissionUrl: composedNotary
+					? enpCommissionVerifyUrl(
+							prefill.verifyBaseUrl,
+							composedNotary.commissionNumber ?? "",
+							composedNotary.rollNumber
+						)
+					: "",
 				totalPages: contentPageCount + certificatePages,
 				certificatePages,
 			})
@@ -1014,17 +1025,7 @@ export class QsignSigningService {
 		width: number
 		height: number
 	} | null> {
-		const [row] = await db
-			.select({
-				x: signingDocumentFields.x,
-				y: signingDocumentFields.y,
-				width: signingDocumentFields.width,
-				height: signingDocumentFields.height,
-			})
-			.from(signingDocumentFields)
-			.where(and(scopeFilter(scope), eq(signingDocumentFields.purpose, NOTARY_CERTIFICATE_PURPOSE)))
-			.limit(1)
-		return row ?? null
+		return readNotaryCertificateField(db, scopeFilter(scope))
 	}
 
 	/**

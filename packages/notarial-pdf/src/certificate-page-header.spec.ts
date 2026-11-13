@@ -30,7 +30,6 @@ import {
 	type Rect,
 } from "./certificate-layout.js"
 import { certificateNotaryPrefill } from "./certificate-prefill.js"
-import { referenceHeaderLayout } from "./document-page-frame.js"
 import { A4_PAGE_HEIGHT, A4_PAGE_WIDTH } from "./frame-geometry.js"
 import {
 	composeCertificateTemplate,
@@ -136,7 +135,7 @@ function pngSize(bytes: Uint8Array): { width: number; height: number } {
 
 function headerRects() {
 	const assets = loadNotarialAssets()
-	const frame = referenceHeaderLayout(
+	const frame = layoutNotarialFrame(
 		A4_PAGE_WIDTH,
 		A4_PAGE_HEIGHT,
 		pngSize(assets.notarioPhLogo),
@@ -263,16 +262,14 @@ describe("certificate page header geometry", () => {
 	it("keeps the v10 logos inside the page and clear of the certificate box", () => {
 		const header = headerRects()
 		// The frame's A4 band. NotarioPH left, Quanby Legal right.
-		// owner-reference.pdf page 2: logo height 33.307, left x 26.262,
-		// top margin 17.758. Width follows each asset's aspect.
-		expect(header.left.x).toBeCloseTo(26.26, 1)
-		expect(header.left.y).toBeCloseTo(790.94, 1)
-		expect(header.left.width).toBeCloseTo(127.15, 1)
-		expect(header.left.height).toBeCloseTo(33.31, 1)
-		expect(header.right.x).toBeCloseTo(478.99, 1)
-		expect(header.right.y).toBeCloseTo(790.94, 1)
-		expect(header.right.width).toBeCloseTo(90.02, 1)
-		expect(header.right.height).toBeCloseTo(33.31, 1)
+		expect(header.left.x).toBeCloseTo(28, 1)
+		expect(header.left.y).toBeCloseTo(782, 1)
+		expect(header.left.width).toBeCloseTo(137.48, 1)
+		expect(header.left.height).toBeCloseTo(36, 1)
+		expect(header.right.x).toBeCloseTo(469.7, 1)
+		expect(header.right.y).toBeCloseTo(782, 1)
+		expect(header.right.width).toBeCloseTo(97.3, 1)
+		expect(header.right.height).toBeCloseTo(36, 1)
 		expect(header.left.x).toBeGreaterThanOrEqual(0)
 		expect(header.right.x + header.right.width).toBeLessThanOrEqual(A4_PAGE_WIDTH)
 		expect(header.left.y).toBeGreaterThanOrEqual(0)
@@ -403,17 +400,7 @@ describe("certificate page header images", () => {
 		const saved = await pdf.save()
 		const loaded = await PDFDocument.load(saved)
 		expect(await logoCopies(saved)).toEqual({ notario: 1, quanby: 1 })
-		// The certificate keeps the reference band. The registration frame
-		// still paints its own band on the content page, from the same XObjects.
 		expectHeader(imageDraws(loaded, 1))
-		const legacy = layoutNotarialFrame(
-			A4_PAGE_WIDTH,
-			A4_PAGE_HEIGHT,
-			pngSize(loadNotarialAssets().notarioPhLogo),
-			pngSize(loadNotarialAssets().quanbyLegalLogo)
-		)
-		const content = imageDraws(loaded, 0)
-		expect(content.filter(draw => near(draw, legacy.leftLogo))).toHaveLength(1)
-		expect(content.filter(draw => near(draw, legacy.rightLogo))).toHaveLength(1)
+		expectHeader(imageDraws(loaded, 0))
 	})
 })

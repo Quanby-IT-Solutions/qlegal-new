@@ -85,6 +85,7 @@ export const V11_CLAUSE_METRICS: ClauseMetrics = {
 	wrapTolerance: V.clause.wrapTolerance,
 	underlineOffset: V.clause.underlineOffset,
 	underlineThickness: V.clause.underlineThickness,
+	mergeUnderline: true,
 }
 
 /** Everything v11 prints that is not static chrome. Empty strings draw nothing. */

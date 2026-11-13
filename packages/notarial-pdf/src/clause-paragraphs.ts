@@ -28,6 +28,12 @@ export type ClauseMetrics = {
 	wrapTolerance: number
 	underlineOffset: number
 	underlineThickness: number
+	/**
+	 * Draw one continuous rule under a blank that runs across several words,
+	 * instead of one segment per word. owner-reference.pdf draws the date as a
+	 * single 134.74pt line; v11 sets this, earlier layouts do not.
+	 */
+	mergeUnderline?: boolean
 }
 
 const encodable = sanitizeWinAnsi
@@ -136,6 +142,20 @@ export function drawClauseParagraphs(
 			const extra = last || words.length < 2 ? 0 : (rect.width - natural) / (words.length - 1)
 
 			let x = rect.x
+			// An open rule, extended while the next underlined piece starts where
+			// it ends and drawn when it does not (merging layouts only).
+			let open: { start: number; end: number } | null = null
+			const ruleY = baseline - set.underlineOffset
+			const flush = () => {
+				if (!open) return
+				page.drawLine({
+					start: { x: open.start, y: ruleY },
+					end: { x: open.end, y: ruleY },
+					thickness: set.underlineThickness,
+					color: VALUE_INK,
+				})
+				open = null
+			}
 			words.forEach((word, wordIndex) => {
 				word.forEach((run, runIndex) => {
 					const isLineEnd = wordIndex === words.length - 1 && runIndex === word.length - 1
@@ -149,17 +169,26 @@ export function drawClauseParagraphs(
 						const ruled = nextRun?.underline
 							? width + (runIndex === word.length - 1 ? extra : 0)
 							: run.font.widthOfTextAtSize(text.trimEnd(), size)
-						page.drawLine({
-							start: { x, y: baseline - set.underlineOffset },
-							end: { x: x + ruled, y: baseline - set.underlineOffset },
-							thickness: set.underlineThickness,
-							color: VALUE_INK,
-						})
-					}
+						if (set.mergeUnderline) {
+							if (open && Math.abs(open.end - x) < 1e-6) open.end = x + ruled
+							else {
+								flush()
+								open = { start: x, end: x + ruled }
+							}
+						} else {
+							page.drawLine({
+								start: { x, y: ruleY },
+								end: { x: x + ruled, y: ruleY },
+								thickness: set.underlineThickness,
+								color: VALUE_INK,
+							})
+						}
+					} else if (open) flush()
 					x += width
 				})
 				x += extra
 			})
+			flush()
 			baseline -= leading
 		})
 		baseline -= set.paragraphGap

@@ -303,20 +303,25 @@ describe("v11 page structure", () => {
 
 	it("draws the reference's header logos on the certificate and on every document page", async () => {
 		const out = await composedAndResolved()
-		for (const bytes of [out.composedBytes]) {
-			const pdf = await PDFDocument.load(bytes)
-			for (const index of [0, 1]) {
-				const draws = imageDraws(decodedPageContent(pdf, index))
-				// 600 x 150 canvases at 133.22 x 33.3, from x 26.26 and ending at 569.01.
-				const left = draws.find(d => Math.abs(d.x - 26.26) < 0.1)
-				const right = draws.find(d => Math.abs(d.x + d.width - 569.01) < 0.1 && d.width > 100)
-				expect(left, `page ${index + 1} left logo`).toBeDefined()
-				expect(right, `page ${index + 1} right logo`).toBeDefined()
-				for (const logo of [left!, right!]) {
-					expect(Math.abs(logo.width - 133.22)).toBeLessThan(0.1)
-					expect(Math.abs(logo.height - 33.3)).toBeLessThan(0.1)
-					expect(Math.abs(PAGE_H - (logo.y + logo.height) - 17.76)).toBeLessThan(0.1)
-				}
+		const pdf = await PDFDocument.load(out.composedBytes)
+		// 600 x 150 canvases at 133.22 x 33.3. Reference page 2 (the certificate)
+		// starts at x 26.26, ends at 569.01 and sits at top 17.76. Reference
+		// page 1 (the document) starts at x 25.51, ends 25.51 from the right
+		// and sits at top 25.87 (QUA-564).
+		const bands = [
+			{ index: 0, name: "document", left: 25.51, rightEdge: 595 - 25.51, top: 25.87 },
+			{ index: 1, name: "certificate", left: 26.26, rightEdge: 569.01, top: 17.76 },
+		]
+		for (const band of bands) {
+			const draws = imageDraws(decodedPageContent(pdf, band.index))
+			const left = draws.find(d => Math.abs(d.x - band.left) < 0.1)
+			const right = draws.find(d => Math.abs(d.x + d.width - band.rightEdge) < 0.1 && d.width > 100)
+			expect(left, `${band.name} page left logo`).toBeDefined()
+			expect(right, `${band.name} page right logo`).toBeDefined()
+			for (const logo of [left!, right!]) {
+				expect(Math.abs(logo.width - 133.22)).toBeLessThan(0.1)
+				expect(Math.abs(logo.height - 33.3)).toBeLessThan(0.1)
+				expect(Math.abs(PAGE_H - (logo.y + logo.height) - band.top)).toBeLessThan(0.1)
 			}
 		}
 	})

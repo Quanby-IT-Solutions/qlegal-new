@@ -64,9 +64,10 @@ export {
 	formatCertificateEnb,
 	notaryDetailValues,
 	resolvedCertificateValues,
+	signerIdentityText,
 } from "./certificate-values.js"
 export { composeResolvedNotarizedPdf } from "./compose-resolved-notarized-pdf.js"
-export { NotarialRenderError } from "./errors.js"
+export { CertificateLayoutOverflowError, NotarialRenderError } from "./errors.js"
 export {
 	clauseKeyForAct,
 	clauseOverrideFor,
@@ -159,6 +160,7 @@ export {
 } from "./render-certificate-template.js"
 export {
 	drawReferenceScPortals,
+	enpCommissionVerifyUrl,
 	REFERENCE_FRAME,
 	REFERENCE_SC_PORTALS,
 	referenceDocumentCard,
@@ -166,6 +168,7 @@ export {
 	stampNotarialDocumentPages,
 	type DocumentPageStamp,
 	type FrameMarginSkip,
+	type ReferenceHeaderBand,
 } from "./document-page-frame.js"
 export {
 	assertRenderableSeal,

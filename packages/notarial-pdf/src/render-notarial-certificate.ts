@@ -14,7 +14,7 @@ import {
 } from "./certificate-layout.js"
 import { certificateNotaryPrefill } from "./certificate-prefill.js"
 import { assertNotaryTextFitsV11 } from "./certificate-v11-render.js"
-import { edstDetailLines } from "./certificate-values.js"
+import { edstDetailLines, signerIdentityText } from "./certificate-values.js"
 import { NotarialRenderError } from "./errors.js"
 import {
 	formatCalendarDate,
@@ -209,7 +209,7 @@ export async function renderNotarialCertificate(
 			const issuedPlace = evidence.issuedPlace.trim()
 			return {
 				name: affiant.fullName,
-				identity: idNumber ? `${idType} No. ${idNumber}` : idType,
+				identity: signerIdentityText(idType, idNumber, layout.version),
 				issuance: [issuedOn ? formatCalendarDate(issuedOn) : "", issuedPlace]
 					.filter(Boolean)
 					.join(" | "),

@@ -16,22 +16,26 @@ import {
  * golden hashes pin the DRAWN output (every page's decoded content stream,
  * plus its size) of v6, v8, v9 and v10 so that adding v11 cannot change a
  * single operator of a pinned document. They were recorded from the commit
- * BEFORE v11 was introduced (746458f). If one fails, a pinned layout moved.
+ * BEFORE v11 was introduced. The v9 rows come from 746458f; the v10 rows come
+ * from 4759584 (QUA-562: 746458f moved v10's logos and SC box, and v10 is
+ * frozen at what 4759584 drew, so they were re-recorded from that commit with
+ * no document-page stamp and the registration frame). If one fails, a pinned
+ * layout moved.
  *
  * Fixture people are fake. No secrets, no storage.
  */
 
-/** Recorded at 746458f, before v11 existed. */
+/** v6/v8/v9 recorded at 746458f; v10 recorded at 4759584. */
 const FROZEN_GOLDEN: Record<string, string[]> = {
 	"v6 jurat 1": ["595x842:b8bc2e0330a9f177", "595x842:6e4b64e1b9f2e489"],
 	"v8 ack 2": ["595x842:b8bc2e0330a9f177", "595x842:3ae763e2df976ac5"],
 	"v9 jurat 1": ["595x842:b8bc2e0330a9f177", "595x842:7b3cc17c9a9c22eb"],
 	"v9 ack 1": ["595x842:b8bc2e0330a9f177", "595x842:e06bd429b33973ba"],
-	"v10 jurat 1": ["595x842:088b43dae186f15c", "595x842:a287ce917dfc446d"],
-	"v10 jurat 3": ["595x842:7277a02d0ae27832", "595x842:d1486c345538f2bd"],
-	"v10 ack 2": ["595x842:71ff17085b887b6f", "595x842:0846713fb0b49ab2"],
+	"v10 jurat 1": ["595x842:b8bc2e0330a9f177", "595x842:70a771d950675050"],
+	"v10 jurat 3": ["595x842:b8bc2e0330a9f177", "595x842:e17e121deeb2d33a"],
+	"v10 ack 2": ["595x842:b8bc2e0330a9f177", "595x842:60a6661f1156a96a"],
 	"resolved v9 jurat 1": ["595x842:b8bc2e0330a9f177", "595x842:1e741c68fd2d1eec"],
-	"resolved v10 jurat 1": ["595x842:b8bc2e0330a9f177", "595x842:a2958388608236fd"],
+	"resolved v10 jurat 1": ["595x842:d9f3da320abfe086", "595x842:3df834a75106b86d"],
 }
 
 type FrozenCase = [string, number, "JURAT" | "ACKNOWLEDGMENT", string[], boolean]
@@ -41,9 +45,9 @@ const COMPOSED: FrozenCase[] = [
 	["v8 ack 2", 8, "ACKNOWLEDGMENT", ["Grace Hopper", "Alan Turing"], false],
 	["v9 jurat 1", 9, "JURAT", ["Grace Hopper"], false],
 	["v9 ack 1", 9, "ACKNOWLEDGMENT", ["Grace Hopper"], false],
-	["v10 jurat 1", 10, "JURAT", ["Grace Hopper"], true],
-	["v10 jurat 3", 10, "JURAT", ["Grace Hopper", "Alan Turing", "Edsger Dijkstra"], true],
-	["v10 ack 2", 10, "ACKNOWLEDGMENT", ["Grace Hopper", "Alan Turing"], true],
+	["v10 jurat 1", 10, "JURAT", ["Grace Hopper"], false],
+	["v10 jurat 3", 10, "JURAT", ["Grace Hopper", "Alan Turing", "Edsger Dijkstra"], false],
+	["v10 ack 2", 10, "ACKNOWLEDGMENT", ["Grace Hopper", "Alan Turing"], false],
 ]
 
 describe("frozen certificate layouts (v6, v8, v9, v10 render byte-for-byte as before v11)", () => {
@@ -71,7 +75,8 @@ describe("frozen certificate layouts (v6, v8, v9, v10 render byte-for-byte as be
 			layoutVersion: layout.version,
 			signerCount: 1,
 			notarialLayout: "AFFIDAVIT_JURAT",
-			pageFrame: "qsign-reference",
+			// v10 resolves with the registration frame, as it did at 4759584.
+			...(version === 10 ? {} : { pageFrame: "qsign-reference" as const }),
 		})
 		expect(await pageFingerprints(resolved.bytes)).toEqual(
 			FROZEN_GOLDEN[`resolved v${version} jurat 1`]

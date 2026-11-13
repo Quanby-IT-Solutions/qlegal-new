@@ -43,6 +43,7 @@ import {
 } from "./certificate-layout.js"
 import { V11_CLAUSE_METRICS } from "./certificate-v11-render.js"
 import { wrapClauseParagraph } from "./clause-paragraphs.js"
+import { CertificateLayoutOverflowError } from "./errors.js"
 import { composeCertificateTemplate } from "./render-certificate-template.js"
 import { renderNotarialCertificate } from "./render-notarial-certificate.js"
 import { ACT_FIXTURES, composeAndResolve, prefill } from "./testing/certificate-fixtures.js"
@@ -317,6 +318,52 @@ describe("v11 growth rule", () => {
 		const [, b1] = longer.bounds.containers!
 		expect(b1!.height - b0!.height).toBeCloseTo(extra, 6)
 		expect(longer.rects.signature.y).toBeCloseTo(base.rects.signature.y - extra, 6)
+	})
+
+	describe("body ceiling guard", () => {
+		it("throws the named overflow error when a closing reservation pushes an edge past 780 pt", () => {
+			// ACKNOWLEDGMENT at full capacity ends at 747.6; ten more closing lines
+			// cannot fit above the footer.
+			let caught: unknown
+			try {
+				layoutV11(6, 6, "ACKNOWLEDGMENT", { opening: [3], closing: [3, 2, 10] })
+			} catch (thrown) {
+				caught = thrown
+			}
+			expect(caught).toBeInstanceOf(CertificateLayoutOverflowError)
+			const error = caught as CertificateLayoutOverflowError
+			expect(error.name).toBe("CertificateLayoutOverflowError")
+			expect(error.code).toBe("LAYOUT_OVERFLOW")
+			expect(error.limitT).toBe(BODY_LIMIT_T)
+			expect(error.edgeT).toBeGreaterThan(BODY_LIMIT_T)
+			expect(error.message).toContain("past the 780 pt body ceiling")
+			expect(error.message).toContain(error.edge)
+		})
+
+		it("throws when growth from signer rows alone would cross it", () => {
+			// Row capacity is the layout's own cap. Nine rows at the land act's
+			// closing is past the ceiling; the same act at six rows is not.
+			expect(() => layoutV11(6, 6, "ACKNOWLEDGMENT_LAND")).not.toThrow()
+			expect(() => layoutV11(9, 9, "ACKNOWLEDGMENT_LAND")).toThrow(CertificateLayoutOverflowError)
+		})
+
+		it("throws when a long opening pushes everything down", () => {
+			expect(() => layoutV11(6, 6, "COPY_CERTIFICATION", { opening: [12], closing: [2] })).toThrow(
+				CertificateLayoutOverflowError
+			)
+		})
+
+		it("does not throw for any act at the full six-signer capacity", () => {
+			for (const clause of CERTIFICATE_CLAUSE_KEYS) {
+				expect(() => layoutV11(6, 6, clause), clause).not.toThrow()
+			}
+		})
+
+		it("the production entry point caps signers at the capacity the guard was sized for", () => {
+			for (const clause of CERTIFICATE_CLAUSE_KEYS) {
+				expect(() => certificateLayout(11, 99, clause), clause).not.toThrow()
+			}
+		})
 	})
 
 	it("a long opening grows box A and moves everything under it, consistently", () => {

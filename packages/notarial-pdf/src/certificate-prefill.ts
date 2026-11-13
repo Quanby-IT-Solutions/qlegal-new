@@ -40,6 +40,8 @@ export type CertificateNotaryPrefill = {
 	/** Display name, as it goes on the page. Upper-cased by the renderer. */
 	name: string
 	rollNumber: string
+	/** The commission number as profiled, for the seal card's commission QR. */
+	commissionNumber?: string
 	/**
 	 * The nine commission values, in `CERTIFICATE_DETAIL_LABELS` order.
 	 *
@@ -68,6 +70,7 @@ export function certificateNotaryPrefill(input: {
 	return {
 		name: input.name,
 		rollNumber: profile.rollNumber,
+		commissionNumber: profile.commissionNumber,
 		details: notaryDetailValues(
 			{ ...profile, name: input.name, signatureDataUrl: null },
 			profile.defaultMode

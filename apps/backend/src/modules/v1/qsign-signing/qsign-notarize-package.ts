@@ -1,18 +1,18 @@
 import { HttpException, Logger, NotFoundException } from "@nestjs/common"
 import { createHash } from "node:crypto"
 import { ORPCError } from "@orpc/server"
-import { and, eq, isNotNull, or } from "drizzle-orm"
+import { and, asc, eq, isNotNull, or } from "drizzle-orm"
 import { PDFDocument } from "pdf-lib"
 
 import type { SigningScope } from "@repo/contracts"
 import { signingDocumentFields } from "@repo/db/schema"
 import {
+	CERTIFICATE_REFERENCE_LAYOUT_VERSION,
 	certificateLayout,
 	certificateLayoutVersionForClause,
-	certificatePageHasHeader,
 	clauseKeyForAct,
 	composeResolvedNotarizedPdf,
-	formatVerificationCode,
+	enpCommissionVerifyUrl,
 	generateVerificationCode,
 	juratSnapshotFromNotarialRenderInput,
 	mergeSignatures,
@@ -41,7 +41,10 @@ import {
 } from "@/common/notarial/qlegal-notarial-render-adapter"
 import { certificateErrorToHttp } from "@/common/signing/enp-keystore"
 
-import { NOTARY_CERTIFICATE_PURPOSE } from "./qsign-notary-certificate-field"
+import {
+	NOTARY_CERTIFICATE_PURPOSE,
+	readNotaryCertificateField,
+} from "./qsign-notary-certificate-field"
 import type { SigningTx } from "./qsign-signing.lock"
 
 const NOTARY_REASON = `Notarized in ${NOTARIO_PRODUCT_NAME}`
@@ -125,7 +128,10 @@ async function composeQsignNotarizedPackageBytes(
 		clauseKeyForAct(input.renderInput.actType)
 	)
 	const code = generateVerificationCode()
-	const referenceFrame = certificatePageHasHeader(layout.version)
+	// Only v11 stamps the reference header and seal card on uploaded pages. A
+	// v10 (or older) package renders exactly as it did at 4759584: the
+	// registration frame and no stamped pages (QUA-562).
+	const referenceFrame = layout.version === CERTIFICATE_REFERENCE_LAYOUT_VERSION
 	const resolved = await composeResolvedNotarizedPdf({
 		merged: appended.bytes,
 		snapshot: juratSnapshotFromNotarialRenderInput(input.renderInput),
@@ -135,8 +141,8 @@ async function composeQsignNotarizedPackageBytes(
 		layoutVersion: layout.version,
 		signerCount: input.renderInput.affiants.length,
 		notarialLayout: layoutKeyForAct(input.renderInput.actType),
-		// v10 and v11 stamp the reference header and seal card after resolve, so
-		// the signature covers them. v9 keeps the registration frame.
+		// v11 stamps the reference header and seal card after resolve, so the
+		// signature covers them. v10 and older keep the registration frame.
 		pageFrame: referenceFrame ? "qsign-reference" : "registration",
 	})
 	const packageBytes = referenceFrame
@@ -146,7 +152,13 @@ async function composeQsignNotarizedPackageBytes(
 					name: input.renderInput.enp.fullName,
 					rollNumber: input.renderInput.enp.rollNumber,
 				},
-				verifyUrl: `${verifyBaseUrl(input.renderInput.verifyUrl)}/${formatVerificationCode(code)}`,
+				// The card QR encodes the notary's commission status page, as the
+				// reference card does (QUA-564).
+				commissionUrl: enpCommissionVerifyUrl(
+					input.renderInput.verifyUrl,
+					input.renderInput.enp.commissionNumber,
+					input.renderInput.enp.rollNumber
+				),
 				certificatePages: appended.certificatePages,
 			})
 		: resolved.bytes
@@ -257,6 +269,7 @@ export async function loadNotaryCertificateSignatureInk(
 				eq(signingDocumentFields.type, "signature")
 			)
 		)
+		.orderBy(asc(signingDocumentFields.createdAt), asc(signingDocumentFields.id))
 		.limit(1)
 	const value = row?.signatureValue?.trim() ?? ""
 	if (
@@ -286,17 +299,7 @@ export async function loadNotaryCertificateFieldGeometry(
 					eq(signingDocumentFields.appointmentId, scope.appointmentId),
 					eq(signingDocumentFields.documentFileObjectId, scope.documentFileObjectId)
 				)
-	const [row] = await tx
-		.select({
-			x: signingDocumentFields.x,
-			y: signingDocumentFields.y,
-			width: signingDocumentFields.width,
-			height: signingDocumentFields.height,
-		})
-		.from(signingDocumentFields)
-		.where(and(scopeMatch, eq(signingDocumentFields.purpose, NOTARY_CERTIFICATE_PURPOSE)))
-		.limit(1)
-	return row ?? null
+	return readNotaryCertificateField(tx, scopeMatch!)
 }
 
 /** Prefer ceremony locked-field ink; fall back to the ENP profile ledger image. */
@@ -359,7 +362,7 @@ async function stampReferenceFrame(
 	input: {
 		layoutVersion: number
 		notary: { name: string; rollNumber: string }
-		verifyUrl: string
+		commissionUrl: string
 		certificatePages: number
 	}
 ): Promise<Uint8Array> {

@@ -17,7 +17,6 @@ import {
 import { loadNotarialAssets } from "./assets.js"
 import {
 	CERTIFICATE_DETAIL_LABELS,
-	CERTIFICATE_PAGE_HEADER_VERSION,
 	CERTIFICATE_REFERENCE_LAYOUT_VERSION,
 	CERTIFICATE_SIGNER_COLUMNS_V2,
 	CERTIFICATE_V2,
@@ -44,7 +43,7 @@ import {
 } from "./certificate-v11-render.js"
 import { drawReferenceScPortals, referenceHeaderLayout } from "./document-page-frame.js"
 import { drawPendingField, type PendingFieldFonts, type PendingFieldText } from "./pending-field.js"
-import { embedNotarialLogos } from "./render-frame.js"
+import { embedNotarialLogos, layoutNotarialFrame } from "./render-frame.js"
 import { sanitizeWinAnsi } from "./render-jurat.js"
 import {
 	drawCertificateActValues,
@@ -241,17 +240,18 @@ async function drawCertificatePageHeader(
 	page: PDFPage,
 	version: number
 ): Promise<void> {
-	const { notario, quanby } = await embedNotarialLogos(
-		pdf,
-		version === CERTIFICATE_REFERENCE_LAYOUT_VERSION ? "reference" : "legacy"
-	)
+	const reference = version === CERTIFICATE_REFERENCE_LAYOUT_VERSION
+	const { notario, quanby } = await embedNotarialLogos(pdf, reference ? "reference" : "legacy")
 	const { width, height } = page.getSize()
-	const frame = referenceHeaderLayout(
-		width,
-		height,
+	const sizes = [
 		{ width: notario.width, height: notario.height },
-		{ width: quanby.width, height: quanby.height }
-	)
+		{ width: quanby.width, height: quanby.height },
+	] as const
+	// v10 is frozen: its logos sit exactly where 4759584 drew them (the
+	// legacy band). Only v11 uses the owner-reference band.
+	const frame = reference
+		? referenceHeaderLayout(width, height, sizes[0], sizes[1])
+		: layoutNotarialFrame(width, height, sizes[0], sizes[1])
 	page.drawImage(notario, frame.leftLogo)
 	page.drawImage(quanby, frame.rightLogo)
 }
@@ -595,13 +595,9 @@ async function drawScLink(
 	layout: CertificateLayout,
 	style: CertificateStyle = certificateStyle(layout.version)
 ) {
-	// v10 matches owner-reference.pdf page 2: a 202.3×22 blue box, oblique
-	// label, grey URL with an underline. v5–v9 keep the grey box those
-	// documents were sealed with.
-	if (layout.version === CERTIFICATE_PAGE_HEADER_VERSION) {
-		await drawReferenceScPortals(pdf, page)
-		return
-	}
+	// v10 is frozen at its 4759584 chrome, so it keeps this style-based grey
+	// box like v5–v9. The owner-reference blue microsite box belongs to v11
+	// alone (`composeCertificateV11` calls `drawReferenceScPortals`).
 	// The reference's box is 202x22 at the page's very bottom edge, in a 50%
 	// grey 1pt rule — not the 268x32 dark box at the content band's floor that
 	// v1-v4 draw. Version-split on the style, like everything else here.

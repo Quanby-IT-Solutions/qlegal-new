@@ -1,6 +1,7 @@
 import type { CertificateClauseKey } from "@repo/qsign-contracts/jurat-layout"
 
 import type { CertificateLayout, Rect } from "./certificate-layout.js"
+import { CertificateLayoutOverflowError } from "./errors.js"
 import { A4_PAGE_HEIGHT } from "./frame-geometry.js"
 
 /**
@@ -533,6 +534,29 @@ export function layoutV11(
 					// underline under a filled blank.
 					closingFirstT + closingSpan + 3
 				)
+
+	// The guard: no box edge may pass the body ceiling, whatever caused the
+	// growth (signer rows, the opening, the closing). A layout that would
+	// reach the footer is refused here, by name, not drawn over it.
+	const closingBottomT = lines.closing.length === 0 ? 0 : closingFirstT + closingSpan + 3
+	const bodyEdges: Array<[string, number]> = [
+		["box B (the signer table)", t(V.b.t1)],
+		["box C (the commission details)", t(V.c.t1)],
+		["the notary card", t(V.card.t1)],
+		["the eDST box", t(V.edst.t1)],
+		["the verification QR", t(V.verify.t0) + V.verify.size],
+		["the closing text", closingBottomT],
+	]
+	for (const [edge, edgeT] of bodyEdges) {
+		if (edgeT > BODY_LIMIT_T + 1e-6) {
+			throw new CertificateLayoutOverflowError({
+				edge,
+				edgeT,
+				limitT: BODY_LIMIT_T,
+				detail: `${clause}, ${rows} signer row(s), shifts top ${shifts.top.toFixed(2)} / rows ${shifts.rows.toFixed(2)} / closing ${shifts.closing.toFixed(2)}`,
+			})
+		}
+	}
 
 	return {
 		version: CERTIFICATE_V11_VERSION,

@@ -1,11 +1,20 @@
 import { Logger } from "@nestjs/common"
-import { randomBytes } from "node:crypto"
+import { createHash, randomBytes } from "node:crypto"
 import { mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { inflateSync } from "node:zlib"
-import { PDFDocument, rgb, StandardFonts } from "pdf-lib"
+import {
+	decodePDFRawStream,
+	PDFArray,
+	PDFDocument,
+	PDFRawStream,
+	rgb,
+	StandardFonts,
+} from "pdf-lib"
 
+import type * as notarialPdf from "@repo/notarial-pdf"
+import { stampNotarialDocumentPages } from "@repo/notarial-pdf"
 import {
 	EncryptedSealSource,
 	initQuanbyCa,
@@ -41,6 +50,19 @@ jest.mock("@/common/database/database.client", () => ({
 	db: {},
 	dbPool: { end: async () => undefined },
 }))
+
+// Wraps the real stamp so a test can read what the package asked it to draw.
+jest.mock("@repo/notarial-pdf", () => {
+	const actual = jest.requireActual<typeof notarialPdf>("@repo/notarial-pdf")
+	return {
+		...actual,
+		stampNotarialDocumentPages: jest.fn(actual.stampNotarialDocumentPages),
+		// A fixed code keeps the verification text line, and so the page bytes,
+		// the same on every run (the v10 identity test below hashes them).
+		generateVerificationCode: () => "7F3KM9D2BX",
+	}
+})
+const stampSpy = stampNotarialDocumentPages as unknown as jest.Mock
 
 const CA_PASSPHRASE = "throwaway-ca-passphrase"
 const P12_PASSPHRASE = "throwaway-enp-passphrase"
@@ -256,10 +278,63 @@ describe("qsign notarized package PAdES", () => {
 			).toBe(false)
 		})
 
+		it("encodes the ENP commission page, from platform data, in the document-page card QR (QUA-564)", async () => {
+			stampSpy.mockClear()
+			const input = qlegalRowsToNotarialRenderInput(juratRows())
+			await composeQsignNotarizedPackage({
+				originalPdf: original,
+				signatures: [],
+				renderInput: input,
+				signingKey,
+				certificate,
+				orgSeal: null,
+			})
+			expect(stampSpy).toHaveBeenCalledTimes(1)
+			const stamp = stampSpy.mock.calls[0]![1] as { commissionUrl: string; layoutVersion: number }
+			expect(stamp.layoutVersion).toBe(11)
+			const origin = new URL(input.verifyUrl).origin
+			expect(stamp.commissionUrl).toBe(
+				`${origin}/verify/enp-commission?commission=${encodeURIComponent(input.enp.commissionNumber)}&roll=${encodeURIComponent(input.enp.rollNumber)}`
+			)
+			expect(input.enp.commissionNumber).not.toBe("")
+		})
+
+		// QUA-562: sha256 of every page's decoded content stream (and page size) of
+		// a sealed jurat package. Recorded by running the same compose in a
+		// worktree of 4759584, before v10 was touched; zero difference is the bar.
+		// Re-record from such a worktree with V10_RECORD=/tmp/out.json.
+		const V10_PACKAGE_GOLDEN: Record<number, string[]> = {
+			10: ["595.28x841.89:ee1c8c3b5c242290", "595x842:719ddf3a189505b6"],
+			9: ["595.28x841.89:f292321382c0276b", "595x842:83c2692dc212ccfb"],
+		}
+
+		it.each([10, 9])(
+			"a v%i package renders page for page exactly as it did at 4759584 (QUA-562)",
+			async version => {
+				const { bytes } = await composeJurat(version)
+				const got = await pageFingerprints(bytes)
+				if (process.env.V10_RECORD) {
+					const { writeFileSync } = await import("node:fs")
+					writeFileSync(`${process.env.V10_RECORD}.${version}.json`, JSON.stringify(got))
+					return
+				}
+				expect(got).toEqual(V10_PACKAGE_GOLDEN[version])
+			}
+		)
+
+		it("stamps no document pages for a v10 package (QUA-562)", async () => {
+			stampSpy.mockClear()
+			await composeJurat(10)
+			expect(stampSpy).not.toHaveBeenCalled()
+		})
+
 		it("keeps an in-flight document pinned to v10 when its field was placed there", async () => {
 			const { bytes, content } = await composeJurat(10)
 			expect(content).not.toContain(REFERENCE_LOGO)
-			expect(content).toContain("Page 2 of 2")
+			// QUA-562: a v10 package is not stamped with the v11 document-page
+			// frame ("Page N of M" labels, the card), it keeps the 4759584 frame.
+			expect(content).not.toContain("Page 1 of 2")
+			expect(content).not.toContain("Page 2 of 2")
 			const verified = verifyPadesSignatures(bytes, { anchors })
 			expect(verified.signatures[0]).toMatchObject({
 				signatureIntact: true,
@@ -462,4 +537,21 @@ function rows(): QlegalNotarialRows {
 		notarizedAt: new Date("2026-10-15T02:00:00.000Z"),
 		verifyOrigin: "https://notario.ph",
 	}
+}
+
+/** Each page's decoded content stream and size, hashed. Metadata-free. */
+async function pageFingerprints(bytes: Uint8Array): Promise<string[]> {
+	const pdf = await PDFDocument.load(bytes, { updateMetadata: false })
+	return pdf.getPages().map(page => {
+		const contents = page.node.Contents()
+		const refs = contents instanceof PDFArray ? contents.asArray() : contents ? [contents] : []
+		const hash = createHash("sha256")
+		for (const ref of refs) {
+			const stream = pdf.context.lookup(ref)
+			if (stream instanceof PDFRawStream)
+				hash.update(Buffer.from(decodePDFRawStream(stream).decode()))
+		}
+		const { width, height } = page.getSize()
+		return `${width}x${height}:${hash.digest("hex").slice(0, 16)}`
+	})
 }

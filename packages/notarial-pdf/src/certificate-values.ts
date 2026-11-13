@@ -1,5 +1,6 @@
 import {
 	CERTIFICATE_DETAIL_LABELS,
+	CERTIFICATE_REFERENCE_LAYOUT_VERSION,
 	certificateLayout,
 	type CertificateLayout,
 } from "./certificate-layout.js"
@@ -57,6 +58,27 @@ export function notaryDetailValues(notary: RenderedNotary, mode: NotarizationMod
 		notary.ulasCompliance?.trim() ? notary.ulasCompliance : "N/A",
 		NOTARIZATION_MODE_LABELS[mode],
 	]
+}
+
+/**
+ * The "valid ID and number" cell for one signer.
+ *
+ * v11 prints the owner reference's label, `ID Number:` with the colon
+ * (QUA-564). The ID type stays in front of it, since the clause swears the
+ * affiant showed that ID. Every earlier layout keeps its own spelling,
+ * `<type> No. <number>`, because those pages are frozen.
+ */
+export function signerIdentityText(
+	idType: string,
+	idNumber: string,
+	layoutVersion: number
+): string {
+	const type = idType.trim()
+	const number = idNumber.trim()
+	if (layoutVersion === CERTIFICATE_REFERENCE_LAYOUT_VERSION) {
+		return `${type ? `${type} ` : ""}ID Number:${number ? ` ${number}` : ""}`
+	}
+	return number ? `${type} No. ${number}` : type
 }
 
 /** `1 - 1 - 11 - 2026`. The same spelling the legacy renderer prints. */
@@ -183,7 +205,7 @@ export function resolvedCertificateValues(
 			const issuedPlace = signer.idIssuedPlace.trim()
 			return {
 				name: signer.name,
-				identity: idNumber ? `${idType} No. ${idNumber}` : idType,
+				identity: signerIdentityText(idType, idNumber, layout.version),
 				issuance: [issuedOn ? formatCalendarDate(issuedOn) : "", issuedPlace]
 					.filter(Boolean)
 					.join(" | "),

@@ -19,7 +19,7 @@ import type { CertificateClauseKey, NotarialLayoutKey } from "@repo/qsign-contra
 import { certificateLayout } from "../certificate-layout.js"
 import { certificateNotaryPrefill } from "../certificate-prefill.js"
 import { composeResolvedNotarizedPdf } from "../compose-resolved-notarized-pdf.js"
-import { stampNotarialDocumentPages } from "../document-page-frame.js"
+import { enpCommissionVerifyUrl, stampNotarialDocumentPages } from "../document-page-frame.js"
 import {
 	composeCertificateTemplate,
 	type CertificatePrefill,
@@ -127,7 +127,7 @@ export async function composeFrozen(
 		await stampNotarialDocumentPages(pdf, {
 			layoutVersion: version,
 			notary: NOTARY,
-			verifyUrl: VERIFY,
+			commissionUrl: enpCommissionVerifyUrl(VERIFY, PROFILE.commissionNumber, NOTARY.rollNumber),
 			totalPages: pdf.getPageCount(),
 			certificatePages,
 		})

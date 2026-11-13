@@ -12,10 +12,7 @@ import {
 import QRCode from "qrcode"
 
 import { loadNotarialAssets } from "./assets.js"
-import {
-	CERTIFICATE_REFERENCE_LAYOUT_VERSION,
-	certificatePageHasHeader,
-} from "./certificate-layout.js"
+import { CERTIFICATE_REFERENCE_LAYOUT_VERSION } from "./certificate-layout.js"
 import { MIN_FRAME_SCALE, notarialFrameScale } from "./frame-geometry.js"
 import {
 	contentPieces,
@@ -36,6 +33,11 @@ import { drawQrCode } from "./stamp-verification.js"
  * with pdfplumber, not from the preview crops.
  *
  * Header logos, both pages, are 600×150 images drawn 133.228 × 33.307pt.
+ * Page 1 (595.92×842.88, the uploaded document) draws them at top 25.866,
+ * left 25.512, and the right logo ends 25.512 from the right edge. Page 2 (the
+ * certificate, 595×841) draws them at top 17.758, left 26.262, right 25.986.
+ * The two bands are different, so `documentHeader*` and `header*` are kept
+ * apart and `referenceHeaderLayout` takes the band as an argument.
  * The official assets are not that canvas: NotarioPH is 569×149 and Quanby
  * Legal is 600×222. They are drawn at the measured height, aspect preserved,
  * flush with the measured left and right margins, so neither logo is stretched.
@@ -54,6 +56,11 @@ export const REFERENCE_FRAME = {
 	headerTop: 17.757874,
 	headerLeft: 26.261811,
 	headerRight: 25.986221,
+	/** Page 1 of owner-reference.pdf, re-measured: image top 25.8661pt. */
+	documentHeaderTop: 25.866142,
+	/** Page 1: left 25.5118, and 595.92 − 570.4082 = 25.5118 on the right. */
+	documentHeaderLeft: 25.511811,
+	documentHeaderRight: 25.511811,
 	labelSize: 6,
 	labelBaseline: 36,
 	cardWidth: 214.5311928,
@@ -117,16 +124,24 @@ export type FrameMarginSkip = {
 export type DocumentPageStamp = {
 	layoutVersion: number | null
 	notary: { name: string; rollNumber: string } | null
-	/** The verification URL the certificate QR encodes. Empty draws no QR. */
-	verifyUrl: string
+	/**
+	 * What the seal card's QR encodes: the ENP commission status page, built
+	 * by {@link enpCommissionVerifyUrl}. Empty draws no QR rather than a QR
+	 * that points somewhere else.
+	 */
+	commissionUrl: string
 	totalPages: number
 	certificatePages: number
 }
 
 type LogoBox = { x: number; y: number; width: number; height: number }
 
+/** Which of the reference's two header bands: page 2 or page 1. */
+export type ReferenceHeaderBand = "certificate" | "document"
+
 /**
- * Header band shared by the v10 certificate and every uploaded page.
+ * The v11 header band. The certificate (reference page 2) and every uploaded
+ * page (reference page 1) use the same logo size but different margins.
  *
  * Height and margins are the reference's. Width follows each asset's aspect.
  */
@@ -135,22 +150,62 @@ export function referenceHeaderLayout(
 	pageHeight: number,
 	left: { width: number; height: number },
 	right: { width: number; height: number },
-	heightCap?: number
+	heightCap?: number,
+	band: ReferenceHeaderBand = "certificate"
 ): { leftLogo: LogoBox; rightLogo: LogoBox } {
+	const margins =
+		band === "document"
+			? {
+					top: REFERENCE_FRAME.documentHeaderTop,
+					left: REFERENCE_FRAME.documentHeaderLeft,
+					right: REFERENCE_FRAME.documentHeaderRight,
+				}
+			: {
+					top: REFERENCE_FRAME.headerTop,
+					left: REFERENCE_FRAME.headerLeft,
+					right: REFERENCE_FRAME.headerRight,
+				}
 	const scale = notarialFrameScale(pageWidth, pageHeight)
 	let height = REFERENCE_FRAME.headerHeight * scale
 	if (heightCap !== undefined) height = Math.min(height, heightCap)
-	const top = REFERENCE_FRAME.headerTop * (height / REFERENCE_FRAME.headerHeight)
+	const top = margins.top * (height / REFERENCE_FRAME.headerHeight)
 	const y = pageHeight - top - height
 	const leftWidth = height * (left.width / left.height)
 	const rightWidth = height * (right.width / right.height)
-	const leftX = REFERENCE_FRAME.headerLeft * (height / REFERENCE_FRAME.headerHeight)
-	const rightX =
-		pageWidth - REFERENCE_FRAME.headerRight * (height / REFERENCE_FRAME.headerHeight) - rightWidth
+	const leftX = margins.left * (height / REFERENCE_FRAME.headerHeight)
+	const rightX = pageWidth - margins.right * (height / REFERENCE_FRAME.headerHeight) - rightWidth
 	return {
 		leftLogo: { x: leftX, y, width: leftWidth, height },
 		rightLogo: { x: rightX, y, width: rightWidth, height },
 	}
+}
+
+/**
+ * The ENP commission status URL the seal card's QR encodes. The reference
+ * card carries `https://notario.ph/verify/enp-commission?commission=0771-25&roll=29395`.
+ *
+ * `appUrl` is any URL on the deployment's public app (the act's verify URL
+ * works); only its origin is used, so it follows `NOTARIOPH_APP_URL`. Both
+ * numbers come from the notary's profile and are URL-encoded. Returns "" when
+ * the origin or either number is missing, so the card draws no QR instead of
+ * a QR that cannot be looked up.
+ */
+export function enpCommissionVerifyUrl(
+	appUrl: string,
+	commissionNumber: string,
+	rollNumber: string
+): string {
+	const commission = commissionNumber.trim()
+	const roll = rollNumber.trim()
+	if (!commission || !roll) return ""
+	let origin: string
+	try {
+		origin = new URL(appUrl.trim()).origin
+	} catch {
+		return ""
+	}
+	if (origin === "null") return ""
+	return `${origin}/verify/enp-commission?commission=${encodeURIComponent(commission)}&roll=${encodeURIComponent(roll)}`
 }
 
 export function referenceDocumentCard(pageWidth: number, pageHeight: number): UserRect | null {
@@ -167,7 +222,7 @@ export function referenceDocumentCard(pageWidth: number, pageHeight: number): Us
  * Logos and the seal card on every uploaded page. Nothing from the card on
  * the certificate, which already has its header and its microsite box.
  *
- * v9 and earlier draw nothing. A page with no free margin keeps its content:
+ * Only v11 draws anything: v10 and earlier draw nothing. A page with no free margin keeps its content:
  * logos shrink down to the existing frame floor, and anything that would
  * still cover ink is skipped and reported. The card is never shrunk below
  * the reference size for that page scale.
@@ -176,13 +231,12 @@ export async function stampNotarialDocumentPages(
 	pdf: PDFDocument,
 	input: DocumentPageStamp
 ): Promise<FrameMarginSkip[]> {
-	if (!certificatePageHasHeader(input.layoutVersion ?? 0)) return []
+	// v11 only. v10 is frozen at the pages it was composed with (4759584), so
+	// a v10 package leaves every uploaded page exactly as the owner sent it.
+	if (input.layoutVersion !== CERTIFICATE_REFERENCE_LAYOUT_VERSION) return []
 
 	const assets = loadNotarialAssets()
-	const logos = await embedNotarialLogos(
-		pdf,
-		input.layoutVersion === CERTIFICATE_REFERENCE_LAYOUT_VERSION ? "reference" : "legacy"
-	)
+	const logos = await embedNotarialLogos(pdf, "reference")
 	const court = await pdf.embedPng(assets.supremeCourtSeal)
 	const helvetica = await pdf.embedFont(StandardFonts.Helvetica)
 	const bold = await pdf.embedFont(StandardFonts.HelveticaBold)
@@ -198,7 +252,7 @@ export async function stampNotarialDocumentPages(
 			helvetica,
 			bold,
 			notary: input.notary,
-			verifyUrl: input.verifyUrl,
+			commissionUrl: input.commissionUrl,
 			totalPages: input.totalPages,
 		})
 	})
@@ -211,7 +265,7 @@ type StampDraw = {
 	helvetica: PDFFont
 	bold: PDFFont
 	notary: { name: string; rollNumber: string } | null
-	verifyUrl: string
+	commissionUrl: string
 	totalPages: number
 }
 
@@ -347,7 +401,7 @@ function headerClearOf(
 	const left = { width: logos.notario.width, height: logos.notario.height }
 	const right = { width: logos.quanby.width, height: logos.quanby.height }
 	let cap = REFERENCE_FRAME.headerHeight * notarialFrameScale(pageWidth, pageHeight)
-	let layout = referenceHeaderLayout(pageWidth, pageHeight, left, right, cap)
+	let layout = referenceHeaderLayout(pageWidth, pageHeight, left, right, cap, "document")
 	const hits = (box: LogoBox) => hitsContent(box, content, view)
 	if (
 		!hits(layout.leftLogo) &&
@@ -358,7 +412,7 @@ function headerClearOf(
 	}
 	while (cap > LOGO_FLOOR) {
 		cap = Math.max(LOGO_FLOOR, cap * 0.85)
-		layout = referenceHeaderLayout(pageWidth, pageHeight, left, right, cap)
+		layout = referenceHeaderLayout(pageWidth, pageHeight, left, right, cap, "document")
 		const clear = !hits(layout.leftLogo) && !hits(layout.rightLogo)
 		const apart = layout.leftLogo.x + layout.leftLogo.width <= layout.rightLogo.x
 		if (clear && apart) return layout
@@ -381,17 +435,17 @@ function drawSealCard(page: PDFPage, card: UserRect, drawn: StampDraw) {
 
 	const seal = slot(card, REFERENCE_FRAME.seal)
 	fitImage(page, drawn.court, seal)
-	if (drawn.verifyUrl.trim()) {
+	if (drawn.commissionUrl.trim()) {
 		const qr = slot(card, REFERENCE_FRAME.qr)
 		// The measured box is the dark modules. drawQrCode keeps a two-module
 		// quiet zone inside its box, so the box grows by that margin and the
 		// modules stay on the measured rectangle.
 		const span = Math.min(qr.width, qr.height)
-		const modules = QRCode.create(drawn.verifyUrl, { errorCorrectionLevel: "M" }).modules.size
+		const modules = QRCode.create(drawn.commissionUrl, { errorCorrectionLevel: "M" }).modules.size
 		const quiet = 2
 		const boxSize = (span * (modules + quiet * 2)) / modules
 		const pad = (boxSize - span) / 2
-		drawQrCode(page, drawn.verifyUrl, { x: qr.x - pad, y: qr.y - pad, size: boxSize })
+		drawQrCode(page, drawn.commissionUrl, { x: qr.x - pad, y: qr.y - pad, size: boxSize })
 	}
 
 	const scale = card.width / REFERENCE_FRAME.cardWidth
