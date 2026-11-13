@@ -40,6 +40,12 @@ vi.mock("@/services/orpc/client", () => ({
 	orpcClient: {
 		qsignSigning: {
 			getSigningDocument: vi.fn(async () => ({ url: "https://files.example/deed.pdf" })),
+			getNotarialBackdrop: vi.fn(async () => ({
+				scope: { kind: "quicksign", quicksignProjectId: "project-1" },
+				pdfBase64: Buffer.from("%PDF-1.4").toString("base64"),
+				pageCount: 2,
+				contentPageCount: 1,
+			})),
 			listSigningFields: vi.fn(async () => [
 				{
 					id: "field-enp",
@@ -118,10 +124,24 @@ describe("QsignSignerCeremony", () => {
 		signSigningField.mockReset()
 		completeSigning.mockResolvedValue({ ok: true })
 		signSigningField.mockResolvedValue({ ok: true })
+		vi.stubGlobal(
+			"URL",
+			Object.assign(URL, {
+				createObjectURL: vi.fn(() => "blob:notarial-backdrop"),
+				revokeObjectURL: vi.fn(),
+			})
+		)
 	})
 
 	afterEach(() => {
 		cleanup()
+		vi.unstubAllGlobals()
+	})
+
+	it("shows the notarial certificate backdrop during ceremony", async () => {
+		renderEnp(false)
+		const viewer = await screen.findByTestId("qsign-pdf-viewer")
+		expect(viewer).toHaveTextContent("blob:notarial-backdrop")
 	})
 
 	it("sends the accepted assent version id and drops assentPresentationId", async () => {

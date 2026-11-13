@@ -95,14 +95,14 @@ export function QsignFieldPlacement({
 		let cancelled = false
 		setLoading(true)
 		setError(null)
-		// The backdrop (original pages + composed certificate page) resolves to
-		// null on any failure, so it can never block placement.
-		void Promise.all([
-			dataSource.loadDocument(documentId),
-			dataSource.listFields(documentId),
-			loadQsignNotarialBackdrop(scope),
-		])
-			.then(([document, listed, loadedBackdrop]) => {
+		// Backdrop first: it provisions the locked notary certificate signature
+		// field. Then list fields so that slot is already in the response.
+		void (async () => {
+			try {
+				const [document, loadedBackdrop] = await Promise.all([
+					dataSource.loadDocument(documentId),
+					loadQsignNotarialBackdrop(scope),
+				])
 				if (cancelled) {
 					loadedBackdrop?.release()
 					return
@@ -111,16 +111,17 @@ export function QsignFieldPlacement({
 				backdropRef.current = loadedBackdrop
 				setBackdrop(loadedBackdrop)
 				setUrl(document.url)
+				const listed = await dataSource.listFields(documentId)
+				if (cancelled) return
 				setFields(listed)
 				setFrozen(listed.some(field => field.signed))
-			})
-			.catch((loadError: unknown) => {
+			} catch (loadError: unknown) {
 				if (cancelled) return
 				setError(getOrpcMutationErrorMessage(loadError, "Could not open this document."))
-			})
-			.finally(() => {
+			} finally {
 				if (!cancelled) setLoading(false)
-			})
+			}
+		})()
 		return () => {
 			cancelled = true
 		}
@@ -283,6 +284,9 @@ function toExistingFields(fields: readonly SigningUiField[]): DocumentField[] {
 		rotation: field.rotation,
 		recipientId: field.recipientId ?? "",
 		placeholder: field.placeholder,
-		purpose: null,
+		purpose:
+			field.purpose === "notary_certificate_signature"
+				? "notary_certificate_signature"
+				: null,
 	}))
 }

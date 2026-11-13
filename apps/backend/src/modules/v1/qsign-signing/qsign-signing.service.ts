@@ -1,8 +1,9 @@
 import { Inject, Injectable, Optional } from "@nestjs/common"
 import type { Readable } from "node:stream"
 import { ORPCError } from "@orpc/server"
-import { and, asc, desc, eq, inArray, isNotNull, or, sql, type SQL } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm"
 import { PDFDocument } from "pdf-lib"
+import type { CertificateLayout } from "@repo/notarial-pdf"
 
 import {
 	NotarySignsLastErrorDataSchema,
@@ -68,6 +69,12 @@ import {
 	type SigningLockOptions,
 	type SigningTx,
 } from "./qsign-signing.lock"
+import {
+	certificateFirstPageNumber,
+	NOTARY_CERTIFICATE_FIELD_LABEL,
+	NOTARY_CERTIFICATE_PURPOSE,
+	notaryCertificateFieldGeometry,
+} from "./qsign-notary-certificate-field"
 import { offPageMessage, placementAccess, signerBindingMessage } from "./qsign-signing.placement"
 import {
 	QSIGN_ENP_HANDOFF,
@@ -157,6 +164,7 @@ export class QsignSigningService {
 		const stored = fields.map(field => ({
 			id: crypto.randomUUID(),
 			...fieldValues(scope, field),
+			purpose: null as const,
 			signedAt: null,
 			signatureValue: null,
 			signatureType: null,
@@ -192,7 +200,10 @@ export class QsignSigningService {
 				})
 			}
 			await waitSigningReplaceGap()
-			await tx.delete(signingDocumentFields).where(scopeFilter(scope))
+			// Spare the locked notary certificate slot — replace only hand-placed fields.
+			await tx
+				.delete(signingDocumentFields)
+				.where(and(scopeFilter(scope), isNull(signingDocumentFields.purpose)))
 			if (stored.length > 0) {
 				await tx.insert(signingDocumentFields).values(stored)
 			}
@@ -240,8 +251,17 @@ export class QsignSigningService {
 			// nothing else to stamp and Sign Document stays gated.
 		})
 
+		const locked = await db
+			.select()
+			.from(signingDocumentFields)
+			.where(
+				and(scopeFilter(scope), eq(signingDocumentFields.purpose, NOTARY_CERTIFICATE_PURPOSE))
+			)
 		return {
-			fields: stored.map(field => toSigningField({ ...field, signedAt: null })),
+			fields: [
+				...locked.map(toSigningField),
+				...stored.map(field => toSigningField({ ...field, signedAt: null, purpose: null })),
+			],
 			plotCompletedAt,
 		}
 	}
@@ -924,12 +944,109 @@ export class QsignSigningService {
 				notary: null,
 			})
 		}
+		if (certificatePages > 0) {
+			await this.ensureNotaryCertificateSignatureField({
+				scope,
+				enpUserId: party.enpUserId,
+				contentPageCount,
+				certificatePageCount: certificatePages,
+				layout,
+			})
+		}
 		const composed = await pdf.save()
 		return {
 			scope,
 			pdfBase64: Buffer.from(composed).toString("base64"),
 			pageCount: contentPageCount + certificatePages,
 			contentPageCount,
+		}
+	}
+
+	/**
+	 * Idempotent: create the locked notary ink field on the certificate page.
+	 * Geometry comes from the certificate layout's signature rect (top-left).
+	 */
+	private async ensureNotaryCertificateSignatureField(input: {
+		scope: SigningScope
+		enpUserId: string
+		contentPageCount: number
+		certificatePageCount: number
+		layout: CertificateLayout
+	}): Promise<void> {
+		const [existing] = await db
+			.select({ id: signingDocumentFields.id })
+			.from(signingDocumentFields)
+			.where(
+				and(
+					scopeFilter(input.scope),
+					eq(signingDocumentFields.purpose, NOTARY_CERTIFICATE_PURPOSE)
+				)
+			)
+			.limit(1)
+		if (existing) return
+
+		const geometry = notaryCertificateFieldGeometry(input.layout)
+		const page = certificateFirstPageNumber(
+			input.contentPageCount,
+			input.certificatePageCount
+		)
+		const now = new Date()
+		const values =
+			input.scope.kind === "quicksign"
+				? await this.notaryCertificateFieldQuicksignValues(input.scope.quicksignProjectId)
+				: {
+						quicksignProjectId: null as string | null,
+						appointmentId: input.scope.appointmentId,
+						documentFileObjectId: input.scope.documentFileObjectId,
+						quicksignSignerId: null as string | null,
+						signerUserId: input.enpUserId,
+					}
+		if (!values) return
+
+		try {
+			await db.insert(signingDocumentFields).values({
+				id: crypto.randomUUID(),
+				...values,
+				role: "notary",
+				type: "signature",
+				page,
+				x: geometry.x,
+				y: geometry.y,
+				width: geometry.width,
+				height: geometry.height,
+				rotation: 0,
+				label: NOTARY_CERTIFICATE_FIELD_LABEL,
+				purpose: NOTARY_CERTIFICATE_PURPOSE,
+				signedAt: null,
+				signatureValue: null,
+				signatureType: null,
+				createdAt: now,
+				updatedAt: now,
+			})
+		} catch {
+			// Concurrent backdrop opens can race the unique purpose index — treat as provisioned.
+		}
+	}
+
+	private async notaryCertificateFieldQuicksignValues(projectId: string): Promise<{
+		quicksignProjectId: string
+		appointmentId: null
+		documentFileObjectId: null
+		quicksignSignerId: string
+		signerUserId: null
+	} | null> {
+		const [notary] = await db
+			.select({ id: quicksignSigners.id })
+			.from(quicksignSigners)
+			.where(and(eq(quicksignSigners.projectId, projectId), eq(quicksignSigners.role, "notary")))
+			.limit(1)
+		if (!notary) return null
+		return {
+			quicksignProjectId: projectId,
+			appointmentId: null,
+			documentFileObjectId: null,
+			quicksignSignerId: notary.id,
+			signerUserId: null,
 		}
 	}
 
@@ -1080,6 +1197,7 @@ function toSigningField(row: {
 	rotation: number
 	signedAt: Date | null
 	signatureValue?: string | null
+	purpose?: "notary_certificate_signature" | null
 }): SigningField {
 	const rotation =
 		row.rotation === 90 || row.rotation === 180 || row.rotation === 270 ? row.rotation : 0
@@ -1100,6 +1218,7 @@ function toSigningField(row: {
 		signed,
 		// Ink is visible only once the field is signed; drafts never leave the row.
 		signatureValue: signed ? (row.signatureValue ?? null) : null,
+		purpose: row.purpose === NOTARY_CERTIFICATE_PURPOSE ? NOTARY_CERTIFICATE_PURPOSE : null,
 	}
 }
 

@@ -16,7 +16,9 @@ import {
 	composeQsignNotarizedPackage,
 	loadCeremonySignatures,
 	loadNotarialRenderInput,
+	loadNotaryCertificateSignatureInk,
 	sha256Hex,
+	withNotaryCertificateInk,
 } from "./qsign-notarize-package"
 import { handoffEnpNotarization, type HeldEnpKeystore } from "./qsign-signing.enp"
 import { readCeremonyLink, type SigningTx } from "./qsign-signing.lock"
@@ -84,15 +86,17 @@ export class QsignNotarizedPackageBuilder implements PackageBuilder {
 		if (!original?.length || original.subarray(0, 4).toString("ascii") !== "%PDF") {
 			throw new ORPCError("BAD_REQUEST", { message: "The original PDF is not available." })
 		}
-		const [signatures, renderInput] = await Promise.all([
+		const [signatures, renderInput, ceremonyNotaryInk] = await Promise.all([
 			loadCeremonySignatures(input.tx, input.ctx.scope),
 			loadNotarialRenderInput(input.ctx.scope, input.project.id, input.ctx.signedAt),
+			loadNotaryCertificateSignatureInk(input.tx, input.ctx.scope),
 		])
-		assertEnpLedgerSignature(renderInput.enp.signatureImage)
+		const sealedInput = withNotaryCertificateInk(renderInput, ceremonyNotaryInk)
+		assertEnpLedgerSignature(sealedInput.enp.signatureImage)
 		return composeQsignNotarizedPackage({
 			originalPdf: original,
 			signatures,
-			renderInput,
+			renderInput: sealedInput,
 			signingKey: input.material.signingKey,
 			certificate: input.material.certificate,
 			orgSeal: input.orgSeal,

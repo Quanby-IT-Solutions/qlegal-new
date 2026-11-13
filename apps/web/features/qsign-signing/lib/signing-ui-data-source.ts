@@ -131,7 +131,9 @@ export function createQsignSigningUiDataSource({
 			try {
 				const result = await client.replaceSigningFields({
 					scope,
-					fields: fields.map(field => toSigningFieldInput(scope, field, signers)),
+					fields: fields
+						.filter(field => !field.purpose)
+						.map(field => toSigningFieldInput(scope, field, signers)),
 				})
 				onReplaced?.(result)
 			} catch (error) {
@@ -214,7 +216,7 @@ function toSigningUiField(field: SigningField): SigningUiField {
 		recipientId: field.quicksignSignerId ?? field.signerUserId ?? `role:${field.role}`,
 		required: true,
 		options: [],
-		purpose: null,
+		purpose: field.purpose ?? null,
 	}
 }
 

@@ -7,6 +7,8 @@ const FIELD_ROTATIONS = [0, 90, 180, 270] as const satisfies readonly FieldRotat
 
 export const SigningFieldRoleSchema = z.enum(["principal", "witness", "notary"])
 export const SigningFieldTypeSchema = z.enum(["signature", "initials", "date", "text"])
+/** Server-owned field roles. Placement cannot move, resize, or delete these. */
+export const SigningFieldPurposeSchema = z.enum(["notary_certificate_signature"])
 
 export const QuicksignSigningScopeSchema = z.object({
 	kind: z.literal("quicksign"),
@@ -70,6 +72,11 @@ export const SigningFieldSchema = z.object({
 	signed: z.boolean(),
 	/** Ink of a signed field, for the ceremony overlay. Null until signed. */
 	signatureValue: z.string().nullable().optional(),
+	/**
+	 * Null for hand-placed fields. `notary_certificate_signature` is the locked
+	 * ink slot on the composed certificate page.
+	 */
+	purpose: SigningFieldPurposeSchema.nullable().optional(),
 })
 
 export const SigningDocumentSchema = z.object({

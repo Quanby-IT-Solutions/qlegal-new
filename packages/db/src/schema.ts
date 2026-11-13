@@ -4608,6 +4608,11 @@ export const signingDocumentFields = createTable(
 		height: t.doublePrecision("height").notNull(),
 		rotation: t.integer("rotation").notNull().default(0),
 		label: t.text("label"),
+		/**
+		 * Server-owned slot role. `notary_certificate_signature` is the locked ink
+		 * rectangle on the composed certificate page — placement cannot move it.
+		 */
+		purpose: t.text("purpose").$type<"notary_certificate_signature" | null>(),
 		signatureValue: t.text("signature_value"),
 		signatureType: t.text("signature_type"),
 		signedAt: t.timestamp("signed_at"),
@@ -4628,6 +4633,10 @@ export const signingDocumentFields = createTable(
 			sql`${t.type} IN ('signature', 'initials', 'date', 'text')`
 		),
 		check(
+			"signing_document_fields_purpose_chk",
+			sql`${t.purpose} IS NULL OR ${t.purpose} IN ('notary_certificate_signature')`
+		),
+		check(
 			"signing_document_fields_scope_chk",
 			sql`(
 				(${t.quicksignProjectId} IS NOT NULL AND ${t.appointmentId} IS NULL AND ${t.documentFileObjectId} IS NULL)
@@ -4638,6 +4647,14 @@ export const signingDocumentFields = createTable(
 			"signing_document_fields_signer_chk",
 			sql`(${t.quicksignSignerId} IS NOT NULL) <> (${t.signerUserId} IS NOT NULL)`
 		),
+		uniqueIndex("signing_document_fields_qs_purpose_uidx")
+			.on(t.quicksignProjectId, t.purpose)
+			.where(sql`${t.purpose} IS NOT NULL AND ${t.quicksignProjectId} IS NOT NULL`),
+		uniqueIndex("signing_document_fields_meeting_purpose_uidx")
+			.on(t.appointmentId, t.documentFileObjectId, t.purpose)
+			.where(
+				sql`${t.purpose} IS NOT NULL AND ${t.appointmentId} IS NOT NULL AND ${t.documentFileObjectId} IS NOT NULL`
+			),
 	]
 )
 

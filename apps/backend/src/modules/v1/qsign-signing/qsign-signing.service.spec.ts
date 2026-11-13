@@ -1,5 +1,7 @@
 import "@/test-support/signing-spec-env"
 
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 import { Readable } from "node:stream"
 import { getTableName } from "drizzle-orm"
 import { PDFDocument } from "pdf-lib"
@@ -150,6 +152,17 @@ function ownerProject() {
 
 describe("qsign signing placement", () => {
 	let pdfBytes: Uint8Array
+
+	it("provisions a locked notary certificate signature field with the backdrop", () => {
+		const source = readFileSync(join(__dirname, "qsign-signing.service.ts"), "utf8")
+		const start = source.indexOf("async getNotarialBackdrop(")
+		const end = source.indexOf("private async placementAffiantNames(")
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = source.slice(start, end)
+		expect(method).toMatch(/ensureNotaryCertificateSignatureField/)
+		expect(method).toMatch(/certificatePages > 0/)
+	})
 
 	beforeAll(async () => {
 		const pdf = await PDFDocument.create()

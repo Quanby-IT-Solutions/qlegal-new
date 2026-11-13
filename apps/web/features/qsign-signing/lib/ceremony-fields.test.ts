@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import type { SigningField } from "@repo/contracts"
 
-import { fieldsForCeremony } from "./ceremony-fields"
+import { fieldsForCeremony, toCeremonyField } from "./ceremony-fields"
 
 function field(overrides: Partial<SigningField> & Pick<SigningField, "id" | "role">): SigningField {
 	return {
@@ -35,5 +35,18 @@ describe("fieldsForCeremony", () => {
 		expect(
 			fieldsForCeremony(fields, { fieldOwnerId: "user-1", role: "principal" }).map(item => item.id)
 		).toEqual(["principal"])
+	})
+
+	it("keeps the locked certificate purpose on ceremony fields", () => {
+		const ui = toCeremonyField(
+			field({
+				id: "cert",
+				role: "notary",
+				signerUserId: "enp-1",
+				purpose: "notary_certificate_signature",
+				label: "Notary signature — certificate",
+			})
+		)
+		expect(ui.purpose).toBe("notary_certificate_signature")
 	})
 })

@@ -28,6 +28,7 @@ import {
 	composeQsignNotarizedPackage,
 	NOTARY_SIGNATURE_MISSING,
 	NOTARY_SIGNATURE_MISSING_MESSAGE,
+	withNotaryCertificateInk,
 } from "./qsign-notarize-package"
 
 /**
@@ -154,6 +155,16 @@ describe("qsign notarized package PAdES", () => {
 		tampered[200] = tampered[200]! ^ 0xff
 		const broken = verifyPadesSignatures(tampered, { anchors })
 		expect(broken.signatures.some(signature => signature.signatureIntact)).toBe(false)
+	})
+
+	it("prefers ceremony locked-field ink over the ledger image", () => {
+		const renderInput = qlegalRowsToNotarialRenderInput(rows())
+		const ceremonyInk = "data:image/png;base64,ceremony"
+		const next = withNotaryCertificateInk(renderInput, ceremonyInk)
+		expect(next.enp.signatureImage).toBe(ceremonyInk)
+		expect(withNotaryCertificateInk(renderInput, null).enp.signatureImage).toBe(
+			renderInput.enp.signatureImage
+		)
 	})
 
 	it("refuses a missing ENP ledger signature before composing the PDF", async () => {
