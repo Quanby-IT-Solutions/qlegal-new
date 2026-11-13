@@ -216,7 +216,9 @@ function expectActDate(lines: DrawnLine[], sworn: string, signed: string, jurat:
 	const dates = lines.filter(line => line.text.includes(sworn))
 	expect(dates.length).toBeGreaterThan(0)
 	for (const date of dates) {
-		expect(date.text.trim()).toBe(sworn)
+		// The jurat draws the closing comma on the date. The sworn value itself
+		// does not include it.
+		expect(date.text.trim().replace(/,\s*$/, "")).toBe(sworn)
 		expect(date.y).toBeGreaterThan(signedLine?.y ?? 0)
 	}
 	if (jurat) {
