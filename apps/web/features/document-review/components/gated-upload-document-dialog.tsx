@@ -53,6 +53,8 @@ function AuthenticatedGatedUploadDocumentDialog({
 	const { open, onOpenChange, lockConsultationRen = false, lockedPurpose } = props
 	const profileQ = useAuthProfileMeQuery()
 	const userId = profileQ.data?.id
+	// A failed profile read must not leave the user stuck; verification still works without a cache key.
+	const profileReady = Boolean(userId) || profileQ.isError
 	const requiresGate = !(lockConsultationRen || lockedPurpose === "consultation")
 	const gate = useUploadLocationGate({ userId })
 	const [reverifying, setReverifying] = React.useState(false)
@@ -66,10 +68,12 @@ function AuthenticatedGatedUploadDocumentDialog({
 			setReverifying(false)
 			return
 		}
-		if (requiresGate) start()
+		// Wait for the profile so the verification is cached under the right user and a cache
+		// hit is seen. A cold load or an `upload=1` deep link opens before the profile arrives.
+		if (requiresGate && profileReady) start()
 		// `start` changes when the user id loads. A late id must not restart a running gate.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [open, requiresGate])
+	}, [open, requiresGate, profileReady])
 
 	// A passed re-check ends the stale-verification state.
 	React.useEffect(() => {

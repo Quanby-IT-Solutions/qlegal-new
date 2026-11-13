@@ -18,10 +18,15 @@ const state = vi.hoisted(() => ({
 	phase: "locating" as string,
 	pipelineActive: [] as boolean[],
 	dialogProps: [] as Array<Record<string, unknown>>,
+	profileId: "user-1" as string | undefined,
+	profileError: false,
 }))
 
 vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
-	useAuthProfileMeQuery: () => ({ data: { id: "user-1" } }),
+	useAuthProfileMeQuery: () => ({
+		data: state.profileId ? { id: state.profileId } : undefined,
+		isError: state.profileError,
+	}),
 }))
 
 vi.mock("@/features/document-review/hooks/use-upload-location-pipeline", () => ({
@@ -83,6 +88,8 @@ describe("GatedUploadDocumentDialog", () => {
 		state.phase = "locating"
 		state.pipelineActive = []
 		state.dialogProps = []
+		state.profileId = "user-1"
+		state.profileError = false
 	})
 
 	it("does not render the upload form around the gate", async () => {
@@ -140,6 +147,50 @@ describe("GatedUploadDocumentDialog", () => {
 		render(<Host guestMode lockedPurpose="notarization" />)
 		expect(await screen.findByText("Upload form open")).toBeInTheDocument()
 		expect(state.pipelineActive).toHaveLength(0)
+	})
+
+	it("cold load: waits for a late profile, then runs the check instead of dropping it", async () => {
+		state.profileId = undefined
+		const { rerender } = render(<Host lockedPurpose="notarization" />)
+		await act(async () => {
+			await new Promise(resolve => setTimeout(resolve, 50))
+		})
+		// Open was requested, but nothing runs (or caches under the wrong user) before the profile.
+		expect(screen.queryByRole("heading", { name: "Verifying location…" })).not.toBeInTheDocument()
+		expect(state.pipelineActive.every(active => active === false)).toBe(true)
+
+		state.profileId = "user-1"
+		rerender(<Host lockedPurpose="notarization" />)
+		expect(await screen.findByRole("heading", { name: "Verifying location…" })).toBeInTheDocument()
+		await act(async () => {
+			await new Promise(resolve => setTimeout(resolve, 50))
+		})
+		expect(screen.getByRole("heading", { name: "Verifying location…" })).toBeInTheDocument()
+
+		state.phase = "verified"
+		rerender(<Host lockedPurpose="notarization" />)
+		await waitFor(() => expect(screen.getByText("Upload form open")).toBeInTheDocument(), {
+			timeout: 3_000,
+		})
+		expect(hasFreshUploadLocationVerification("user-1")).toBe(true)
+	})
+
+	it("cold load with a fresh cache hit opens the form once the profile arrives, without a modal", async () => {
+		markUploadLocationVerified("user-1")
+		state.profileId = undefined
+		const { rerender } = render(<Host lockedPurpose="notarization" />)
+		expect(screen.queryByText("Upload form open")).not.toBeInTheDocument()
+		state.profileId = "user-1"
+		rerender(<Host lockedPurpose="notarization" />)
+		expect(await screen.findByText("Upload form open")).toBeInTheDocument()
+		expect(screen.queryByRole("heading", { name: "Verifying location…" })).not.toBeInTheDocument()
+	})
+
+	it("a failed profile read does not leave the gate waiting forever", async () => {
+		state.profileId = undefined
+		state.profileError = true
+		render(<Host lockedPurpose="notarization" />)
+		expect(await screen.findByRole("heading", { name: "Verifying location…" })).toBeInTheDocument()
 	})
 
 	it("closing the gate with X leaves the page as it was and never opens the form", async () => {

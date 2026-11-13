@@ -184,6 +184,39 @@ describe("useUploadLocationGate", () => {
 		expect(hasFreshUploadLocationVerification("u1")).toBe(false)
 	})
 
+	it("a late profile (no id, then an id) is initialization: a running check and the cache survive", () => {
+		markUploadLocationVerified("u1")
+		const { result, rerender } = renderHook(
+			({ userId }: { userId: string | undefined }) => useUploadLocationGate({ userId }),
+			{ initialProps: { userId: undefined as string | undefined } }
+		)
+		act(() => void result.current.start())
+		expect(result.current.modalOpen).toBe(true)
+
+		rerender({ userId: "u1" })
+		expect(result.current.modalOpen).toBe(true)
+		expect(hasFreshUploadLocationVerification("u1")).toBe(true)
+
+		setPhase("verified")
+		rerender({ userId: "u1" })
+		expect(result.current.view.kind).toBe("success")
+		act(() => void vi.advanceTimersByTime(UPLOAD_LOCATION_SUCCESS_HOLD_MS))
+		expect(result.current.verified).toBe(true)
+	})
+
+	it("an id that changes to a different id still resets the gate", () => {
+		markUploadLocationVerified("u1")
+		const { result, rerender } = renderHook(
+			({ userId }: { userId: string | undefined }) => useUploadLocationGate({ userId }),
+			{ initialProps: { userId: "u1" as string | undefined } }
+		)
+		act(() => void result.current.start())
+		expect(result.current.verified).toBe(true)
+		rerender({ userId: undefined })
+		expect(result.current.verified).toBe(false)
+		expect(hasFreshUploadLocationVerification("u1")).toBe(false)
+	})
+
 	it("start is idempotent while the modal is open", () => {
 		const { result } = renderHook(() => useUploadLocationGate({ userId: "u1" }))
 		act(() => void result.current.start())

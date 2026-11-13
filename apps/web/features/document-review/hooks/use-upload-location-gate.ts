@@ -119,11 +119,15 @@ export function useUploadLocationGate({
 		active: status === "running" || status === "success",
 	})
 
-	// A different signed-in user never inherits the previous user's gate state.
+	// A different signed-in user never inherits the previous user's gate state. The profile
+	// loading late (no id yet, then an id) is initialization, not a user switch: it must not
+	// wipe a run that is already in flight or the cache.
 	const lastUserRef = React.useRef(userId)
 	React.useEffect(() => {
 		if (lastUserRef.current === userId) return
+		const previous = lastUserRef.current
 		lastUserRef.current = userId
+		if (!previous) return
 		clearUploadLocationVerification()
 		setStatus("idle")
 		setReverify(false)
