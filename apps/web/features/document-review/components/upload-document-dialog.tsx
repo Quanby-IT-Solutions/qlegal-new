@@ -28,7 +28,7 @@ import { registerUploadDocumentTourHandlers } from "@/features/guided-tours/lib/
 import { GuestUploadDocumentForm } from "./guest-upload-document-form"
 import { PrincipalUploadDocumentForm } from "./principal-upload-document-form"
 
-interface UploadDocumentDialogProps {
+export interface UploadDocumentDialogProps {
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	/** Landing-page guests can prepare an upload before creating an account. */
@@ -50,6 +50,13 @@ interface UploadDocumentDialogProps {
 	lockNotarizationRen?: boolean
 	/** Prefill consultation length from Find a Notary (minutes). */
 	initialDurationMinutes?: number | null
+	/**
+	 * The server rejected the submit because the upload location check is missing or stale. The
+	 * form keeps all its state; the host re-opens the location gate and the user submits again.
+	 */
+	onLocationVerificationRequired?: () => void
+	/** Rendered inside the dialog so a nested modal (the location gate) stacks above it properly. */
+	nestedDialogs?: React.ReactNode
 }
 
 const MARKETPLACE_TRUST_POINTS = [
@@ -87,6 +94,8 @@ export function UploadDocumentDialog({
 	lockedPurpose,
 	lockNotarizationRen = false,
 	initialDurationMinutes = null,
+	onLocationVerificationRequired,
+	nestedDialogs,
 }: UploadDocumentDialogProps) {
 	if (guestMode) {
 		return (
@@ -115,6 +124,8 @@ export function UploadDocumentDialog({
 			lockedPurpose={lockedPurpose}
 			lockNotarizationRen={lockNotarizationRen}
 			initialDurationMinutes={initialDurationMinutes}
+			onLocationVerificationRequired={onLocationVerificationRequired}
+			nestedDialogs={nestedDialogs}
 		/>
 	)
 }
@@ -128,6 +139,8 @@ function AuthenticatedUploadDocumentDialog({
 	lockedPurpose,
 	lockNotarizationRen,
 	initialDurationMinutes,
+	onLocationVerificationRequired,
+	nestedDialogs,
 }: Pick<
 	UploadDocumentDialogProps,
 	| "open"
@@ -138,6 +151,8 @@ function AuthenticatedUploadDocumentDialog({
 	| "lockedPurpose"
 	| "lockNotarizationRen"
 	| "initialDurationMinutes"
+	| "onLocationVerificationRequired"
+	| "nestedDialogs"
 >) {
 	const profileQ = useAuthProfileMeQuery()
 	const isFirmClient = Boolean(profileQ.data?.firmBranding)
@@ -161,6 +176,8 @@ function AuthenticatedUploadDocumentDialog({
 			lockedPurpose={lockedPurpose}
 			lockNotarizationRen={lockNotarizationRen}
 			initialDurationMinutes={initialDurationMinutes}
+			onLocationVerificationRequired={onLocationVerificationRequired}
+			nestedDialogs={nestedDialogs}
 			trustPoints={trustPoints}
 		/>
 	)
@@ -177,6 +194,8 @@ function UploadDocumentDialogShell({
 	lockedPurpose,
 	lockNotarizationRen = false,
 	initialDurationMinutes = null,
+	onLocationVerificationRequired,
+	nestedDialogs,
 	trustPoints,
 }: UploadDocumentDialogProps & {
 	isFirmClient: boolean
@@ -310,9 +329,11 @@ function UploadDocumentDialogShell({
 								initialDurationMinutes={initialDurationMinutes}
 								onCancel={requestClose}
 								onSubmitted={() => onOpenChange(false)}
+								onUploadLocationVerificationRequired={onLocationVerificationRequired}
 							/>
 						)}
 					</div>
+					{nestedDialogs}
 				</DialogContent>
 			</Dialog>
 			<AlertDialog open={confirmClose} onOpenChange={setConfirmClose}>
@@ -337,6 +358,10 @@ function UploadDocumentDialogShell({
 	)
 }
 
+/**
+ * Standalone trigger. Currently unreferenced. It opens the ungated dialog, so a client entry must
+ * use `GatedUploadDocumentDialog` instead (notarization uploads need the location check).
+ */
 export function UploadDocumentDialogTrigger() {
 	const [open, setOpen] = React.useState(false)
 

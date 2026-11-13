@@ -27,6 +27,7 @@ import {
 	readLandingPendingUploadDraftMeta,
 } from "../lib/landing-pending-upload-draft"
 import { resolveResumeHybridParticipants } from "../lib/resolve-resume-hybrid-participants"
+import { isUploadLocationVerificationRequiredError } from "../lib/upload-location-error"
 import { ClientUploadPhoneDialog, hasProfileMobile } from "./client-upload-phone-gate"
 
 function mutationErrorMessage(error: unknown): string {
@@ -37,6 +38,20 @@ function mutationErrorMessage(error: unknown): string {
 	if (typeof shape.data?.message === "string" && shape.data.message.trim())
 		return shape.data.message
 	return "Could not submit your upload. Try again."
+}
+
+/**
+ * The resume path has no location gate (out of scope for this task), so with server enforcement on
+ * a notarization draft can be rejected for a missing or stale location check. The draft is only
+ * cleared after a successful create, so it is still saved: say so and ask the user to verify.
+ */
+export const LANDING_RESUME_LOCATION_MESSAGE =
+	"Your document is saved. Verify your location by starting an upload, then try again."
+
+function resumeErrorMessage(error: unknown): string {
+	return isUploadLocationVerificationRequiredError(error)
+		? LANDING_RESUME_LOCATION_MESSAGE
+		: mutationErrorMessage(error)
 }
 
 export function LandingUploadResumeHandler() {
@@ -210,7 +225,7 @@ export function LandingUploadResumeHandler() {
 
 		void submitPendingDraft().catch(error => {
 			resumeAttemptedRef.current = false
-			toast.error(mutationErrorMessage(error))
+			toast.error(resumeErrorMessage(error))
 		})
 	}, [
 		clearResumeQuery,
@@ -228,7 +243,7 @@ export function LandingUploadResumeHandler() {
 			return
 		}
 		void submitPendingDraft().catch(error => {
-			toast.error(mutationErrorMessage(error))
+			toast.error(resumeErrorMessage(error))
 		})
 	}
 
@@ -248,7 +263,7 @@ export function LandingUploadResumeHandler() {
 					phoneReadyRef.current = true
 					setPhoneDialogOpen(false)
 					void submitPendingDraft().catch(error => {
-						toast.error(mutationErrorMessage(error))
+						toast.error(resumeErrorMessage(error))
 					})
 				}}
 			/>
