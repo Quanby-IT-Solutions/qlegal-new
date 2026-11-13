@@ -14,13 +14,11 @@ import {
 
 /**
  * The column 10 label when the only location known is the ENP's profile address (no captured
- * session or upload location for either party): `Within the Philippines (ENP: Makati)`. A trailing
- * ", Philippines" on the profile address is dropped so the country is not said twice. Owner-approved
- * wording; this is the only place it lives.
+ * session or upload location for either party). Placeholder wording kept as it was: the owner is
+ * deciding the final text, and this is the only place it lives.
  */
 export function formatEnpProfileOnlyLocation(enpProfileAddress: string): string {
-	const city = enpProfileAddress.replace(/[\s,]*\bPhilippines\s*$/i, "").trim()
-	return `Within the Philippines (ENP: ${city || enpProfileAddress.trim()})`
+	return `Within the Philippines (${enpProfileAddress})`
 }
 
 /** Column 10 text for the resolved client and ENP addresses (null when neither is known). */
