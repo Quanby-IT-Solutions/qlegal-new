@@ -83,6 +83,19 @@ export const ReplaceSigningFieldsResultSchema = z.object({
 })
 
 /**
+ * Placement backdrop: the original pages with the notarial certificate page
+ * appended, exactly as sealing will append it. Source pages are copied without
+ * scaling or translation, so field coordinates need no conversion. Only the
+ * first `contentPageCount` pages may carry fields.
+ */
+export const NotarialBackdropSchema = z.object({
+	scope: SigningScopeSchema,
+	pdfBase64: z.string().min(1),
+	pageCount: z.number().int().positive(),
+	contentPageCount: z.number().int().positive(),
+})
+
+/**
  * QUA-492. SignerFlow submits `assentVersionId` (the id the assent slot
  * accepted). Upstream qsign names that same value `assentPresentationId` on
  * `CompleteDocumentSignatureRequestSchema`. Zod would strip `assentVersionId`
@@ -147,3 +160,4 @@ export type CompleteQsignSignatureRequest = z.infer<typeof CompleteQsignSignatur
 export type CompleteSigningInput = z.infer<typeof CompleteSigningSchema>
 export type SignSigningFieldInput = z.infer<typeof SignSigningFieldSchema>
 export type DeclineSigningInput = z.infer<typeof DeclineSigningSchema>
+export type NotarialBackdrop = z.infer<typeof NotarialBackdropSchema>

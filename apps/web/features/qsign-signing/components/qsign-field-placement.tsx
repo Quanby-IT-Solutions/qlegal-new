@@ -28,8 +28,10 @@ import { cn } from "@/core/lib/utils"
 import { QSIGN_PDF_WORKER_SRC } from "../lib/pdf-worker"
 import {
 	createQsignSigningUiDataSource,
+	loadQsignNotarialBackdrop,
 	PLACEMENT_FROZEN_MESSAGE,
 	type PlacementSigner,
+	type QsignNotarialBackdrop,
 	type ReplaceSigningFieldsResult,
 } from "../lib/signing-ui-data-source"
 
@@ -61,6 +63,8 @@ export function QsignFieldPlacement({
 	const documentId =
 		scope.kind === "quicksign" ? scope.quicksignProjectId : scope.documentFileObjectId
 	const [url, setUrl] = React.useState<string | null>(null)
+	const [backdrop, setBackdrop] = React.useState<QsignNotarialBackdrop | null>(null)
+	const backdropRef = React.useRef<QsignNotarialBackdrop | null>(null)
 	const [fields, setFields] = React.useState<SigningUiField[]>([])
 	const [frozen, setFrozen] = React.useState(false)
 	const [error, setError] = React.useState<string | null>(null)
@@ -91,9 +95,21 @@ export function QsignFieldPlacement({
 		let cancelled = false
 		setLoading(true)
 		setError(null)
-		void Promise.all([dataSource.loadDocument(documentId), dataSource.listFields(documentId)])
-			.then(([document, listed]) => {
-				if (cancelled) return
+		// The backdrop (original pages + composed certificate page) resolves to
+		// null on any failure, so it can never block placement.
+		void Promise.all([
+			dataSource.loadDocument(documentId),
+			dataSource.listFields(documentId),
+			loadQsignNotarialBackdrop(scope),
+		])
+			.then(([document, listed, loadedBackdrop]) => {
+				if (cancelled) {
+					loadedBackdrop?.release()
+					return
+				}
+				backdropRef.current?.release()
+				backdropRef.current = loadedBackdrop
+				setBackdrop(loadedBackdrop)
 				setUrl(document.url)
 				setFields(listed)
 				setFrozen(listed.some(field => field.signed))
@@ -108,7 +124,16 @@ export function QsignFieldPlacement({
 		return () => {
 			cancelled = true
 		}
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- scope is read through scopeKey via dataSource
 	}, [dataSource, documentId])
+
+	React.useEffect(
+		() => () => {
+			backdropRef.current?.release()
+			backdropRef.current = null
+		},
+		[]
+	)
 
 	const recipients = React.useMemo(() => toRecipients(signers), [signers])
 	const existingFields = React.useMemo(() => toExistingFields(fields), [fields])
@@ -149,15 +174,21 @@ export function QsignFieldPlacement({
 				>
 					<FieldPlacementEditor
 						documentId={documentId}
-						documentUrl={url}
+						documentUrl={backdrop?.url ?? url}
 						documentName={documentName}
 						workerSrc={QSIGN_PDF_WORKER_SRC}
 						recipients={recipients}
 						existingFields={existingFields}
 						signersFixed
+						fieldablePageCount={backdrop?.contentPageCount}
 						dataSource={dataSource}
 						onRegisterFlush={onRegisterFlush}
 						onDocumentUnavailable={() => {
+							// A dead blob URL or an expired signed URL: drop the backdrop
+							// and fall back to a fresh plain document URL.
+							backdropRef.current?.release()
+							backdropRef.current = null
+							setBackdrop(null)
 							void dataSource.loadDocument(documentId).then(document => setUrl(document.url))
 						}}
 					/>

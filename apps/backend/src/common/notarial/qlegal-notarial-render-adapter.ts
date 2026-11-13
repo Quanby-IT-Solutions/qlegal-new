@@ -17,7 +17,13 @@ import {
 	registryActs,
 	users,
 } from "@repo/db/schema"
-import { manilaDate, NotarialRenderError, renderNotarialCertificate } from "@repo/notarial-pdf"
+import {
+	certificateNotaryPrefill,
+	manilaDate,
+	NotarialRenderError,
+	renderNotarialCertificate,
+	type CertificateNotaryPrefill,
+} from "@repo/notarial-pdf"
 import type {
 	Affiant,
 	EdstBlock,
@@ -262,6 +268,11 @@ function shortenGeocodedAddress(address: string): string {
 function verifyOriginOf(explicit?: string): string {
 	const chosen = text(explicit) || text(process.env.NOTARIOPH_APP_URL) || DEFAULT_VERIFY_ORIGIN
 	return chosen.replace(/\/$/, "")
+}
+
+/** Verify-page origin for this deployment, without a trailing slash. */
+export function qlegalVerifyOrigin(): string {
+	return verifyOriginOf()
 }
 
 /** Notario.PH by Qlegal document verify page for one register entry. */
@@ -1022,6 +1033,54 @@ export async function renderQlegalNotarialCertificate(
 		if (error instanceof NotarialRenderError) throw renderRejected(error)
 		throw error
 	}
+}
+
+/**
+ * Notary block for the placement-time certificate preview.
+ *
+ * Prints the same commission block the sealed certificate will carry, from the
+ * ENP profile as it is now. Null when there is no profile or no printable name
+ * yet — the preview then leaves the notary areas blank, which is honest.
+ */
+export async function qlegalNotaryCertificatePrefill(
+	enpUserId: string,
+	mode: NotarialRenderMode = "IEN"
+): Promise<CertificateNotaryPrefill | null> {
+	const [enp] = await db
+		.select(enpColumns)
+		.from(enpProfiles)
+		.where(eq(enpProfiles.userId, enpUserId))
+		.limit(1)
+	if (!enp) return null
+	const [account] = await db
+		.select({ email: users.email, name: users.name })
+		.from(users)
+		.where(eq(users.id, enpUserId))
+		.limit(1)
+	const name = sealDisplayName(enp) || text(account?.name)
+	if (!name) return null
+	return certificateNotaryPrefill({
+		name,
+		profile: {
+			rollNumber: text(enp.rollNo),
+			commissionNumber: text(enp.npnCommissionNo),
+			commissionValidUntil: calendarDate(enp.commissionValidUntil),
+			ptrNumber: text(enp.ptrNo),
+			ptrDate: calendarDate(enp.ptrDate),
+			ptrPlace: text(enp.ptrLocation),
+			ibpNumber: text(enp.ibpNo),
+			ibpDate: text(enp.ibpDate),
+			ibpChapter: text(enp.ibpChapter),
+			enpEmail: text(account?.email),
+			businessAddress: businessAddress(enp),
+			mcleComplianceNumber:
+				text(enp.mcleNo) || (enp.mcleStatus === "newly_admitted" ? "Newly Admitted" : ""),
+			mcleComplianceDate: calendarDate(enp.mcleDate),
+			ulasCompliance: text(enp.ulasCompliance) || null,
+			defaultMode: mode,
+			sealImagePath: null,
+		},
+	})
 }
 
 /** Load a QuickSign project or meeting document and prepare its certificate. */

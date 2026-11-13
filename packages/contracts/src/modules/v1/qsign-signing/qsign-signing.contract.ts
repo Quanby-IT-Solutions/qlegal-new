@@ -6,6 +6,7 @@ import {
 	CompleteSigningSchema,
 	DeclineSigningResultSchema,
 	DeclineSigningSchema,
+	NotarialBackdropSchema,
 	ReplaceSigningFieldsResultSchema,
 	ReplaceSigningFieldsSchema,
 	SigningDocumentSchema,
@@ -24,6 +25,16 @@ export const qsignSigningContract = {
 		})
 		.input(SigningScopeSchema)
 		.output(SigningDocumentSchema),
+
+	getNotarialBackdrop: oc
+		.route({
+			method: "POST",
+			path: "/qsign-signing/notarial-backdrop",
+			summary: "Placement backdrop: original pages plus the composed notarial certificate page",
+			tags: ["Qsign signing"],
+		})
+		.input(SigningScopeSchema)
+		.output(NotarialBackdropSchema),
 
 	listSigningFields: oc
 		.route({

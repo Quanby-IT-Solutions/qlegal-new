@@ -6,11 +6,13 @@ import { QSIGN_PDF_WORKER_SRC } from "../lib/pdf-worker"
 import { PLACEMENT_FROZEN_MESSAGE } from "../lib/signing-ui-data-source"
 import { QsignFieldPlacement, QsignPlacementDialog } from "./qsign-field-placement"
 
-const { getSigningDocument, listSigningFields, replaceSigningFields } = vi.hoisted(() => ({
-	getSigningDocument: vi.fn(),
-	listSigningFields: vi.fn(),
-	replaceSigningFields: vi.fn(),
-}))
+const { getSigningDocument, listSigningFields, replaceSigningFields, getNotarialBackdrop } =
+	vi.hoisted(() => ({
+		getSigningDocument: vi.fn(),
+		listSigningFields: vi.fn(),
+		replaceSigningFields: vi.fn(),
+		getNotarialBackdrop: vi.fn(),
+	}))
 
 vi.mock("@/services/orpc/client", () => ({
 	orpcClient: {
@@ -18,6 +20,7 @@ vi.mock("@/services/orpc/client", () => ({
 			getSigningDocument,
 			listSigningFields,
 			replaceSigningFields,
+			getNotarialBackdrop,
 		},
 	},
 }))
@@ -33,6 +36,7 @@ vi.mock("@repo/signing-ui", () => ({
 		documentUrl,
 		workerSrc,
 		recipients,
+		fieldablePageCount,
 	}: {
 		dataSource: {
 			saveFields: (id: string, fields: unknown[]) => Promise<void>
@@ -41,8 +45,14 @@ vi.mock("@repo/signing-ui", () => ({
 		documentUrl: string
 		workerSrc?: string
 		recipients: { id: string; name: string }[]
+		fieldablePageCount?: number
 	}) => (
-		<div data-testid="field-placement-editor" data-worker={workerSrc} data-url={documentUrl}>
+		<div
+			data-testid="field-placement-editor"
+			data-worker={workerSrc}
+			data-url={documentUrl}
+			data-fieldable={fieldablePageCount ?? ""}
+		>
 			<span>{recipients.map(recipient => recipient.name).join(", ")}</span>
 			<button
 				type="button"
@@ -97,9 +107,11 @@ describe("QsignFieldPlacement", () => {
 		getSigningDocument.mockReset()
 		listSigningFields.mockReset()
 		replaceSigningFields.mockReset()
+		getNotarialBackdrop.mockReset()
 		getSigningDocument.mockResolvedValue({ url: "https://files.example/affidavit.pdf" })
 		listSigningFields.mockResolvedValue([])
 		replaceSigningFields.mockResolvedValue({ fields: [], plotCompletedAt: null })
+		getNotarialBackdrop.mockRejectedValue(new Error("no backdrop"))
 	})
 
 	it("mounts the editor on the signing-ui pdf.js worker and a toaster", async () => {
@@ -108,8 +120,32 @@ describe("QsignFieldPlacement", () => {
 		const editor = await screen.findByTestId("field-placement-editor")
 		expect(editor).toHaveAttribute("data-worker", QSIGN_PDF_WORKER_SRC)
 		expect(editor).toHaveAttribute("data-url", "https://files.example/affidavit.pdf")
+		expect(editor).toHaveAttribute("data-fieldable", "")
 		expect(screen.getByTestId("placement-toaster")).toBeInTheDocument()
 		expect(screen.getByText("Elena Cruz")).toBeInTheDocument()
+	})
+
+	it("renders the notarial backdrop and limits fieldable pages to the content", async () => {
+		const createObjectURL = vi.fn(() => "blob:notarial-backdrop")
+		const revokeObjectURL = vi.fn()
+		vi.stubGlobal("URL", Object.assign(URL, { createObjectURL, revokeObjectURL }))
+		getNotarialBackdrop.mockResolvedValue({
+			scope: quicksignScope,
+			pdfBase64: btoa("composed-pdf"),
+			pageCount: 3,
+			contentPageCount: 2,
+		})
+
+		const view = renderPlacement()
+
+		const editor = await screen.findByTestId("field-placement-editor")
+		expect(editor).toHaveAttribute("data-url", "blob:notarial-backdrop")
+		expect(editor).toHaveAttribute("data-fieldable", "2")
+		expect(getNotarialBackdrop).toHaveBeenCalledWith(quicksignScope)
+
+		view.unmount()
+		expect(revokeObjectURL).toHaveBeenCalledWith("blob:notarial-backdrop")
+		vi.unstubAllGlobals()
 	})
 
 	it("saves through replaceSigningFields", async () => {
@@ -207,12 +243,14 @@ describe("QsignPlacementDialog", () => {
 		getSigningDocument.mockReset()
 		listSigningFields.mockReset()
 		replaceSigningFields.mockReset()
+		getNotarialBackdrop.mockReset()
 		getSigningDocument.mockResolvedValue({ url: "https://files.example/meeting.pdf" })
 		listSigningFields.mockResolvedValue([])
 		replaceSigningFields.mockResolvedValue({
 			fields: [],
 			plotCompletedAt: null,
 		})
+		getNotarialBackdrop.mockRejectedValue(new Error("no backdrop"))
 	})
 
 	it("stays open after an autosave and closes on Done", async () => {

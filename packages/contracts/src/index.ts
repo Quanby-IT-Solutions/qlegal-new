@@ -429,6 +429,7 @@ export type {
 	CompleteQsignSignatureRequest,
 	CompleteSigningInput,
 	DeclineSigningInput,
+	NotarialBackdrop,
 	SigningField,
 	SigningFieldInput,
 	SigningScope,

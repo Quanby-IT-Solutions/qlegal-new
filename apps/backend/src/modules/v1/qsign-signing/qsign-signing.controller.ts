@@ -47,6 +47,16 @@ export class QsignSigningController {
 		})
 	}
 
+	@Implement(v1.qsignSigning.getNotarialBackdrop)
+	getNotarialBackdrop(@Session() session: UserSession, @Req() req: Request) {
+		return implement(v1.qsignSigning.getNotarialBackdrop).handler(async ({ input, context }) => {
+			return this.qsignSigningService.getNotarialBackdrop(
+				resolveUserId(context, session, req),
+				input
+			)
+		})
+	}
+
 	@Implement(v1.qsignSigning.listSigningFields)
 	listSigningFields(@Session() session: UserSession, @Req() req: Request) {
 		return implement(v1.qsignSigning.listSigningFields).handler(async ({ input, context }) => {

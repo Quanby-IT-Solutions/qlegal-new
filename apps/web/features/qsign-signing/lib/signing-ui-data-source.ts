@@ -1,4 +1,9 @@
-import type { SigningField, SigningFieldInput, SigningScope } from "@repo/contracts"
+import type {
+	NotarialBackdrop,
+	SigningField,
+	SigningFieldInput,
+	SigningScope,
+} from "@repo/contracts"
 import type { SigningUiDataSource, SigningUiField } from "@repo/signing-ui"
 
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
@@ -141,6 +146,45 @@ export function createQsignSigningUiDataSource({
 		async submit() {
 			unsupported("Signing is a later step. This screen only places fields.")
 		},
+	}
+}
+
+export type QsignNotarialBackdrop = {
+	/** Blob URL of the composed preview. Caller releases it. */
+	url: string
+	/** Only pages up to here may carry fields; the rest is the certificate. */
+	contentPageCount: number
+	release: () => void
+}
+
+/**
+ * Placement backdrop: the original pages plus the composed notarial
+ * certificate page. Null on any failure — the editor then falls back to the
+ * plain document URL with no page limit, never blocking placement.
+ */
+export async function loadQsignNotarialBackdrop(
+	scope: SigningScope
+): Promise<QsignNotarialBackdrop | null> {
+	try {
+		const client = orpcClient as {
+			qsignSigning: {
+				getNotarialBackdrop: (scope: SigningScope) => Promise<NotarialBackdrop>
+			}
+		}
+		const backdrop = await client.qsignSigning.getNotarialBackdrop(scope)
+		const binary = atob(backdrop.pdfBase64)
+		const bytes = new Uint8Array(binary.length)
+		for (let index = 0; index < binary.length; index += 1) {
+			bytes[index] = binary.charCodeAt(index)
+		}
+		const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }))
+		return {
+			url,
+			contentPageCount: backdrop.contentPageCount,
+			release: () => URL.revokeObjectURL(url),
+		}
+	} catch {
+		return null
 	}
 }
 

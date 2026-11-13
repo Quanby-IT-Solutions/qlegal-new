@@ -22,11 +22,21 @@ import {
 	signingDocumentFields,
 	users,
 } from "@repo/db/schema"
+import {
+	CERTIFICATE_RULE_I_LAYOUT_VERSION,
+	certificateLayout,
+	composeCertificateTemplate,
+	NotarialRenderError,
+} from "@repo/notarial-pdf"
 import { signatureValueProblem } from "@repo/qsign-contracts/signature-value"
 import type { TrustAnchorStore } from "@repo/signing"
 
 import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
 import { db } from "@/common/database/database.client"
+import {
+	qlegalNotaryCertificatePrefill,
+	qlegalVerifyOrigin,
+} from "@/common/notarial/qlegal-notarial-render-adapter"
 import { EnpCustodyService } from "@/common/signing/enp-custody.service"
 import { TRUST_ANCHORS } from "@/common/signing/signing.tokens"
 import { env } from "@/config/env.config"
@@ -833,14 +843,18 @@ export class QsignSigningService {
 			)
 	}
 
-	private async readPageSizes(fileObjectId: string) {
+	private async readDocumentBytes(fileObjectId: string): Promise<Uint8Array> {
 		let opened: { stream: Readable }
 		try {
 			opened = await this.filesService.openDownloadStreamById(fileObjectId)
 		} catch {
 			throw new ORPCError("NOT_FOUND", { message: "The original PDF is not available." })
 		}
-		const bytes = await readStream(opened.stream)
+		return readStream(opened.stream)
+	}
+
+	private async readPageSizes(fileObjectId: string) {
+		const bytes = await this.readDocumentBytes(fileObjectId)
 		try {
 			const pdf = await PDFDocument.load(bytes, { ignoreEncryption: true })
 			const pages = pdf.getPages().map(page => page.getSize())
@@ -852,6 +866,114 @@ export class QsignSigningService {
 			if (error instanceof ORPCError) throw error
 			throw new ORPCError("BAD_REQUEST", { message: "The document could not be read as a PDF." })
 		}
+	}
+
+	/**
+	 * Placement backdrop: the original pages with the notarial certificate
+	 * page composed onto the end, the way sealing will append it. Source pages
+	 * are not scaled or moved, so the editor needs no coordinate conversion.
+	 * Act values the register has not assigned yet print as blanks; the sealed
+	 * certificate's clause may differ once the act fixes the notarial type.
+	 */
+	async getNotarialBackdrop(userId: string, scope: SigningScope) {
+		const party = await this.loadParty(userId, scope)
+		const bytes = await this.readDocumentBytes(party.fileObjectId)
+		let pdf: PDFDocument
+		try {
+			pdf = await PDFDocument.load(bytes, { ignoreEncryption: true })
+		} catch {
+			throw new ORPCError("BAD_REQUEST", { message: "The document could not be read as a PDF." })
+		}
+		const contentPageCount = pdf.getPageCount()
+		if (contentPageCount === 0) {
+			throw new ORPCError("BAD_REQUEST", { message: "The document has no pages." })
+		}
+
+		const [affiants, mode] = await Promise.all([
+			this.placementAffiantNames(scope),
+			this.notarizationModeFor(scope),
+		])
+		const notary = await qlegalNotaryCertificatePrefill(party.enpUserId, mode)
+		const layout = certificateLayout(
+			CERTIFICATE_RULE_I_LAYOUT_VERSION,
+			Math.max(affiants.length, 1),
+			"JURAT"
+		)
+		const prefill = {
+			notary,
+			seal: null,
+			verifyBaseUrl: `${qlegalVerifyOrigin()}/verify/document`,
+			signers: affiants,
+			edstLabel: "",
+			edstReference: null,
+			edstDetails: [],
+			enbEntry: "",
+			swornDate: "",
+			signedStamp: "",
+			ipLocation: "",
+		}
+		let certificatePages: number
+		try {
+			certificatePages = await composeCertificateTemplate(pdf, layout, prefill)
+		} catch (error) {
+			// A seal display name that does not fit refuses the Rule I seal.
+			// The backdrop still helps without the notary block.
+			if (!(error instanceof NotarialRenderError)) throw error
+			certificatePages = await composeCertificateTemplate(pdf, layout, {
+				...prefill,
+				notary: null,
+			})
+		}
+		const composed = await pdf.save()
+		return {
+			scope,
+			pdfBase64: Buffer.from(composed).toString("base64"),
+			pageCount: contentPageCount + certificatePages,
+			contentPageCount,
+		}
+	}
+
+	/** Non-notary signer names in printed order, for the identity table. */
+	private async placementAffiantNames(scope: SigningScope): Promise<string[]> {
+		if (scope.kind === "quicksign") {
+			const rows = await db
+				.select({
+					firstName: quicksignSigners.firstName,
+					lastName: quicksignSigners.lastName,
+					role: quicksignSigners.role,
+				})
+				.from(quicksignSigners)
+				.where(eq(quicksignSigners.projectId, scope.quicksignProjectId))
+			return rows
+				.filter(row => row.role !== "notary")
+				.map(row => `${row.firstName ?? ""} ${row.lastName ?? ""}`.trim())
+				.filter(Boolean)
+		}
+		const rows = await db
+			.select({ name: users.name, role: meetingSignatureRequests.signerRole })
+			.from(meetingSignatureRequests)
+			.leftJoin(users, eq(users.id, meetingSignatureRequests.signerUserId))
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, scope.appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, scope.documentFileObjectId)
+				)
+			)
+			.orderBy(asc(meetingSignatureRequests.signingOrder))
+		return rows
+			.filter(row => row.role !== "notary")
+			.map(row => row.name?.trim() ?? "")
+			.filter(Boolean)
+	}
+
+	private async notarizationModeFor(scope: SigningScope): Promise<"REN" | "IEN"> {
+		if (scope.kind === "quicksign") return "IEN"
+		const [appointment] = await db
+			.select({ sessionMode: appointments.sessionMode })
+			.from(appointments)
+			.where(eq(appointments.id, scope.appointmentId))
+			.limit(1)
+		return appointment?.sessionMode === "remote" ? "REN" : "IEN"
 	}
 }
 
