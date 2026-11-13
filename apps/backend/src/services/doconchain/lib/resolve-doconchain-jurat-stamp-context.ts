@@ -5,7 +5,6 @@ import { EDST_HEADER, normalizeEdstAtcCode, normalizeEdstCount } from "@repo/con
 import {
 	appointmentDocuments,
 	appointments,
-	auditEvents,
 	clientProfiles,
 	documentReviewRequestFiles,
 	enpDocumentTypes,
@@ -39,6 +38,13 @@ import {
 } from "@/services/hyperverge/hyperverge-workflow"
 import { db } from "@/common/database/database.client"
 import { isHypervergeTxnPermanentlySkipped } from "@/modules/v1/onboarding/lib/hyperverge-txn-not-found"
+import {
+	loadEnpProfileAddresses,
+	loadSessionLocationAddresses,
+	loadUploadLocationRows,
+	resolvePartyLocation,
+	uploadLocationLookbackStart,
+} from "@/modules/v1/sessions/lib/resolve-party-location"
 import type {
 	DoconchainEdstStampFields,
 	DoconchainElectronicNotaryFields,
@@ -47,7 +53,6 @@ import type {
 
 import { pickBestEdstReceipt } from "./edst-receipt-pick"
 
-const SESSION_LOCATION_AUDIT_EVENT = "session_location_verify"
 
 const log = new Logger("DoconchainJuratStamp")
 
@@ -539,40 +544,39 @@ function titleCaseIfLower(name: string): string {
 	return name.replace(/\b\p{L}/gu, ch => ch.toUpperCase())
 }
 
+/**
+ * Where the ENP notarized. Same order as the registry's location of parties, from the shared
+ * resolver: the session location captured for this appointment, else the ENP's recent upload
+ * location (within the shared recency window), else the ENP profile address.
+ */
 async function loadEnpSessionLocation(
 	enpUserId: string,
-	appointmentId: string | null
+	appointmentId: string | null,
+	reference: Date
 ): Promise<string | null> {
-	if (appointmentId) {
-		const rows = await db
-			.select({ payload: auditEvents.payload })
-			.from(auditEvents)
-			.where(
-				and(
-					eq(auditEvents.eventType, SESSION_LOCATION_AUDIT_EVENT),
-					eq(auditEvents.actorUserId, enpUserId),
-					eq(auditEvents.targetId, appointmentId)
-				)
-			)
-			.orderBy(desc(auditEvents.occurredAt))
-			.limit(10)
-		for (const row of rows) {
-			const payload = row.payload as {
-				allowed?: boolean
-				details?: { formattedAddress?: string }
-			} | null
-			const address = payload?.allowed ? trimmed(payload.details?.formattedAddress) : ""
-			if (address) return shortenGeocodedAddress(address)
-		}
-	}
+	const sessionAddresses = appointmentId
+		? await loadSessionLocationAddresses([appointmentId])
+		: new Map<string, string>()
+	const sessionAddress = appointmentId
+		? (sessionAddresses.get(`${appointmentId}:${enpUserId}`) ?? null)
+		: null
 
-	const [profile] = await db
-		.select({ cityProvince: enpProfiles.cityProvince })
-		.from(enpProfiles)
-		.where(eq(enpProfiles.userId, enpUserId))
-		.limit(1)
-	const cityProvince = trimmed(profile?.cityProvince)
-	return cityProvince ? `${cityProvince}, Philippines` : null
+	// The cheaper tiers short-circuit before the upload and profile lookups.
+	const sessionOnly = resolvePartyLocation({ sessionAddress, uploadRows: [], reference })
+	if (sessionOnly) return shortenGeocodedAddress(sessionOnly.address)
+
+	const [uploadRows, profileAddresses] = await Promise.all([
+		loadUploadLocationRows([enpUserId], uploadLocationLookbackStart([reference])),
+		loadEnpProfileAddresses([enpUserId]),
+	])
+	const resolved = resolvePartyLocation({
+		sessionAddress: null,
+		uploadRows: uploadRows.get(enpUserId) ?? [],
+		reference,
+		profileAddress: profileAddresses.get(enpUserId) ?? null,
+	})
+	if (!resolved) return null
+	return resolved.source === "profile" ? resolved.address : shortenGeocodedAddress(resolved.address)
 }
 
 async function loadSessionPaidAt(appointmentId: string | null): Promise<Date | null> {
@@ -619,7 +623,7 @@ export async function resolveDoconchainJuratStampContext(args: {
 			quicksignProjectId: doc.quicksignProjectId,
 			pendingAffiants: args.pendingAffiants ?? [],
 		}),
-		loadEnpSessionLocation(args.enpUserId, doc.appointmentId),
+		loadEnpSessionLocation(args.enpUserId, doc.appointmentId, args.signedAt ?? new Date()),
 		doc.edstCount > 0 && !doc.edstReceipt?.paidAt
 			? loadSessionPaidAt(doc.appointmentId)
 			: Promise.resolve(null),
