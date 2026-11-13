@@ -227,7 +227,7 @@ location is collected in the background and recorded, and never stops a join, a 
   `DOCONCHAIN_IP_LOCATION_FALLBACK` (exactly "Philippines", in `utils/build-doconchain-document-stamp.ts`)
   instead of an empty string. Column 10's ENP-profile-only text comes from `formatEnpProfileOnlyLocation`
   (`registry/lib/resolve-notarization-location.ts`) and reads exactly
-  "Within the Philippines (ENP: Makati)"; every trailing ", Philippines" on the profile address is dropped (and the profile address never appends it twice) so
+  "Within the Philippines (ENP: Makati)"; a trailing ", Philippines" on the profile address is dropped so
   the country is not said twice.
 - **Registry SC column 10 and the jurat stamp ENP location** use one resolver,
   `sessions/lib/resolve-party-location.ts`: the session location captured for the appointment, else the
