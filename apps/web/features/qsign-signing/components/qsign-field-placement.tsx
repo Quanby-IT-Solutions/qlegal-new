@@ -47,6 +47,10 @@ type QsignFieldPlacementProps = {
 	fill?: boolean
 	/** Writes a drag that is still inside the placement debounce. */
 	onRegisterFlush?: (flush: () => Promise<void>) => void
+	/** Finish action for the mobile dock / desktop floating bar (flush then leave). */
+	onDone?: () => void
+	doneLabel?: string
+	isSaving?: boolean
 }
 
 export function QsignFieldPlacement({
@@ -59,6 +63,9 @@ export function QsignFieldPlacement({
 	className,
 	fill = false,
 	onRegisterFlush,
+	onDone,
+	doneLabel = "Done",
+	isSaving = false,
 }: QsignFieldPlacementProps) {
 	const documentId =
 		scope.kind === "quicksign" ? scope.quicksignProjectId : scope.documentFileObjectId
@@ -184,6 +191,9 @@ export function QsignFieldPlacement({
 						fieldablePageCount={backdrop?.contentPageCount}
 						dataSource={dataSource}
 						onRegisterFlush={onRegisterFlush}
+						onDone={onDone}
+						doneLabel={doneLabel}
+						isSaving={isSaving}
 						onDocumentUnavailable={() => {
 							// A dead blob URL or an expired signed URL: drop the backdrop
 							// and fall back to a fresh plain document URL.

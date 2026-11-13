@@ -10,10 +10,10 @@ import {
 	Dialog,
 	DialogContent,
 	DialogDescription,
-	DialogFooter,
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
+import { cn } from "@/core/lib/utils"
 
 export type CeremonySignaturePayload = {
 	type: "drawn" | "typed" | "uploaded" | "default"
@@ -48,7 +48,10 @@ function readPad(pad: SignaturePadRef | null): CeremonySignaturePayload | null {
 
 /**
  * Platform-like apply step: open pad → Apply signature.
- * Keeps the meeting ceremony Dialog free of an always-on pad that silent-fails.
+ *
+ * Mobile ceremony shell is `z-[100]` / dock `z-[110]`. Default dialog layers
+ * are `z-50` and would open behind the shell — pad looks “missing”.
+ * Phone uses an edge-to-edge sheet; desktop stays a compact centered card.
  */
 export function CeremonySignatureDialog({
 	open,
@@ -83,34 +86,63 @@ export function CeremonySignatureDialog({
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent className="sm:max-w-lg">
-				<DialogHeader>
-					<DialogTitle>{field ? `Sign ${field.label}` : "Sign field"}</DialogTitle>
-					<DialogDescription>
+			{/* `dvh`, not `vh`: mobile Safari `vh` is the large viewport (URL bar
+			    hidden), so a tall dialog clips under the chrome. */}
+			<DialogContent
+				overlayClassName="z-[120]"
+				className={cn(
+					// Override DialogContent's default `sm:max-w-sm`.
+					"z-[120] flex w-[min(100vw-1.5rem,36rem)] max-w-xl flex-col gap-0 overflow-hidden p-0 sm:max-w-xl",
+					// Phone: edge-to-edge sheet. Desktop: compact centered card.
+					"max-sm:inset-0 max-sm:h-dvh max-sm:max-h-none max-sm:w-screen max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none max-sm:border-0",
+					"sm:max-h-[min(88dvh,40rem)]"
+				)}
+			>
+				<DialogHeader className="shrink-0 gap-1 border-b px-4 py-3 pr-12 sm:px-5 sm:py-4">
+					<DialogTitle className="truncate text-base font-semibold sm:text-lg">
+						{field ? `Sign ${field.label}` : "Sign field"}
+					</DialogTitle>
+					<DialogDescription className="text-muted-foreground text-xs sm:text-sm">
 						Create your mark, then apply it to this field. Complete stays off until every field is
 						signed.
 					</DialogDescription>
 				</DialogHeader>
-				{open ? (
-					<div className="space-y-3">
+
+				{/* Single scroll region so the pad is reachable on short phones. */}
+				<div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5 sm:py-5">
+					{open ? (
 						<SignaturePad
 							key={padKey}
 							ref={padRef}
+							className="w-full"
 							onSignatureChange={hasSignature => {
 								const type = padRef.current?.getSignatureType()
 								setReady(hasSignature && type !== null)
 							}}
 						/>
-					</div>
-				) : null}
-				<DialogFooter>
-					<Button type="button" variant="outline" disabled={signing} onClick={() => onOpenChange(false)}>
+					) : null}
+				</div>
+
+				{/* Sticky actions — never buried under pad scroll. */}
+				<div className="bg-background flex shrink-0 items-center gap-2 border-t px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:gap-3 sm:px-5 sm:pt-4 sm:pb-4">
+					<Button
+						type="button"
+						variant="outline"
+						className="h-11 shrink-0 sm:h-10"
+						disabled={signing}
+						onClick={() => onOpenChange(false)}
+					>
 						Cancel
 					</Button>
-					<Button type="button" disabled={signing || !ready} onClick={() => void handleApply()}>
+					<Button
+						type="button"
+						className="h-11 min-w-0 flex-1 sm:h-10 sm:flex-none sm:px-6"
+						disabled={signing || !ready}
+						onClick={() => void handleApply()}
+					>
 						{signing ? "Applying…" : ready ? "Apply signature" : "Provide signature"}
 					</Button>
-				</DialogFooter>
+				</div>
 			</DialogContent>
 		</Dialog>
 	)

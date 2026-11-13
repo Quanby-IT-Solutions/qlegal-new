@@ -2841,6 +2841,23 @@ export function FieldPlacementCanvas({
 								{placementHint}
 							</p>
 						) : null}
+						{onDone ? (
+							<Button
+								type="button"
+								className="h-9 w-full gap-1.5 rounded-full px-4 sm:w-auto sm:shrink-0"
+								disabled={isSavingProp}
+								onClick={() => {
+									void flushPendingAutoSave().then(() => onDone())
+								}}
+							>
+								{isSavingProp ? (
+									<Loader2 className="size-4 shrink-0 animate-spin" />
+								) : (
+									<CheckIcon className="size-4 shrink-0" />
+								)}
+								<span className="truncate">{doneLabel}</span>
+							</Button>
+						) : null}
 					</div>
 				</div>
 			</div>

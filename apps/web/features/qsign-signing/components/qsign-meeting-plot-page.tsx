@@ -147,25 +147,27 @@ export function QsignMeetingPlotPage({ meetingId }: { meetingId: string }) {
 
 	return (
 		<div className="bg-background flex h-[100dvh] min-h-0 flex-col">
-			<header className="border-border flex shrink-0 flex-wrap items-start justify-between gap-3 border-b px-3 py-2.5 sm:px-4">
-				<div className="min-w-0">
+			{/* Desktop/tablet chrome — phone shell (FieldPlacementEditor) owns header + dock. */}
+			<header className="border-border hidden shrink-0 flex-wrap items-start justify-between gap-3 border-b px-3 py-2.5 sm:px-4 md:flex">
+				<div className="min-w-0 flex-1">
 					<h1 className="text-base font-semibold sm:text-lg">Place signature fields</h1>
 					<p className="text-muted-foreground mt-0.5 text-xs sm:text-sm">
-						Fields save as you work. Return to session when done — meeting video stays open.
+						Fields save as you work. Complete plotting when every signer has a field — meeting
+						video stays open.
 					</p>
 					<p className="text-muted-foreground mt-1 truncate text-xs">{documentName}</p>
 				</div>
 				<Button
 					type="button"
 					variant="default"
-					className="hidden h-10 shrink-0 px-4 font-semibold lg:inline-flex"
+					className="h-10 w-full shrink-0 px-4 font-semibold sm:w-auto"
 					disabled={closing}
 					onClick={() => void finish()}
 				>
-					{closing ? "Saving…" : "Return to session"}
+					{closing ? "Saving…" : "Complete plotting"}
 				</Button>
 			</header>
-			<div className="min-h-0 flex-1 px-3 pt-2 pb-[calc(4.75rem+env(safe-area-inset-bottom))] sm:px-4 lg:pb-4">
+			<div className="flex min-h-0 flex-1 flex-col max-md:p-0 px-3 pt-2 sm:px-4 md:pb-4">
 				<QsignFieldPlacement
 					scope={{
 						kind: "meeting",
@@ -175,20 +177,15 @@ export function QsignMeetingPlotPage({ meetingId }: { meetingId: string }) {
 					signers={signers}
 					documentName={documentName}
 					fill
+					doneLabel="Complete plotting"
+					isSaving={closing}
+					onDone={() => {
+						void finish()
+					}}
 					onRegisterFlush={flush => {
 						flushRef.current = flush
 					}}
 				/>
-			</div>
-			<div className="border-border bg-background fixed inset-x-0 bottom-0 z-40 border-t px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
-				<Button
-					type="button"
-					className="h-11 w-full font-semibold"
-					disabled={closing}
-					onClick={() => void finish()}
-				>
-					{closing ? "Saving…" : "Return to session"}
-				</Button>
 			</div>
 		</div>
 	)
