@@ -137,6 +137,22 @@ describe("EdstDetailsCard", () => {
 		expect(screen.getByRole("dialog")).toHaveTextContent("Affidavit of Loss")
 	})
 
+	it("stacks BIR payment date and payment time so the fields do not overlap on mobile", () => {
+		render(<EdstDetailsCard source="documentReviewRequest" id="review-1" />)
+
+		const dateLabel = screen.getByText("BIR payment date")
+		const timeLabel = screen.getByText("Payment time (PHT)")
+		expect(dateLabel).toBeVisible()
+		expect(timeLabel).toBeVisible()
+		expect(dateLabel).toHaveClass("whitespace-nowrap")
+
+		const picker = dateLabel.parentElement?.parentElement
+		expect(picker).toHaveClass("grid-cols-1", "sm:grid-cols-2", "gap-3")
+		const dateButton = screen.getByRole("button", { name: "BIR payment date" })
+		expect(dateButton).toHaveClass("w-full", "min-w-0")
+		expect(screen.getByLabelText("Payment time (PHT)")).toHaveValue("09:10")
+	})
+
 	it("groups all receipt forms above a shared tabbed document preview", async () => {
 		const user = userEvent.setup()
 		queryState.data = {

@@ -36,6 +36,8 @@ export type QlegalServerToClientEvents = {
 	"appointments:updated": (payload: {
 		appointmentId: string
 		status: string
+		/** Present when an ENP moved the meeting or consultation schedule. */
+		reason?: "rescheduled" | string
 		/** SE-5: unique per emit; dedupe key for at-most-once application. */
 		eventId?: string
 		/** SE-5: per-resource version; older values are stale. */
