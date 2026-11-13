@@ -41,6 +41,8 @@ build
 # misc
 .DS_Store
 *.pem
+# Local ops exports (may include PII / restore inventories)
+/tmp/
 
 # debug
 npm-debug.log*
