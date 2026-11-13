@@ -104,6 +104,7 @@ import {
 	hypervergeTransactions,
 	paymentIntents,
 	quicksignProjects,
+	registryActs,
 	secretarySubOrgMemberships,
 	sessionRoomGuestInvites,
 	subOrgs,
@@ -165,7 +166,15 @@ import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-
 import { QuicksignService } from "../quicksign/quicksign.service"
 import { QuoteEinvoiceService } from "../quote-einvoice/quote-einvoice.service"
 import { QuoteExternalPaymentService } from "../quote-external-payment/quote-external-payment.service"
-import { tryReserveEnbEntriesForPaidQuote } from "../registry/lib/reserve-enb-on-quote-paid"
+import { MID_SESSION_INCOMPLETE_REASON } from "../registry/lib/registry-act-populate-guard"
+import {
+	AWAITING_NOTARIZATION_REASON,
+	tryReserveEnbEntriesForPaidQuote,
+} from "../registry/lib/reserve-enb-on-quote-paid"
+import {
+	parseDocumentFileObjectId,
+	rewriteRegistryActFileMarker,
+} from "../registry/select-registry-act-for-meeting-document"
 import {
 	secretaryCanActForEnp,
 	secretaryCanViewForEnp,
@@ -5601,6 +5610,51 @@ export class DocumentReviewRequestsService {
 						updatedAt: now,
 					})
 					.where(eq(quicksignProjects.id, project.id))
+			}
+
+			// Keep reserved ENB shells pointed at the newest file id so session-end populate
+			// updates the same Doc No instead of inserting a duplicate entry.
+			const fileIdReplacements = new Map<string, string>()
+			fileIdReplacements.set(target.fileObjectId, nextFileObjectId)
+			for (const doc of signingCopies.appointmentDocuments) {
+				const nextId = replacementFor(doc.fileObjectId)
+				if (nextId !== doc.fileObjectId) fileIdReplacements.set(doc.fileObjectId, nextId)
+			}
+			for (const project of signingCopies.projects) {
+				const nextId = replacementFor(project.documentFileObjectId)
+				if (nextId !== project.documentFileObjectId) {
+					fileIdReplacements.set(project.documentFileObjectId, nextId)
+				}
+			}
+			if (linkedAppointmentIds.length > 0 && fileIdReplacements.size > 0) {
+				const reservedActs = await tx
+					.select()
+					.from(registryActs)
+					.where(inArray(registryActs.appointmentId, linkedAppointmentIds))
+				for (const act of reservedActs) {
+					if (act.completionStatus === "void") continue
+					const markedFile = parseDocumentFileObjectId(act.description)
+					if (!markedFile) continue
+					const toFileId = fileIdReplacements.get(markedFile)
+					if (!toFileId || toFileId === markedFile) continue
+					const reason = act.incompleteReason?.trim() ?? ""
+					const retitleIncompleteShell =
+						act.completionStatus === "incomplete" &&
+						(reason === AWAITING_NOTARIZATION_REASON ||
+							reason === MID_SESSION_INCOMPLETE_REASON)
+					await tx
+						.update(registryActs)
+						.set({
+							description: rewriteRegistryActFileMarker(
+								act.description,
+								markedFile,
+								toFileId
+							),
+							...(retitleIncompleteShell ? { title: displayName } : {}),
+							updatedAt: now,
+						})
+						.where(eq(registryActs.id, act.id))
+				}
 			}
 
 			const [updated] = await tx

@@ -6068,12 +6068,22 @@ export class RegistryService {
 		appointmentId: string,
 		documentFileId: string
 	): Promise<typeof registryActs.$inferSelect | null> {
-		const actRows = await db
-			.select()
-			.from(registryActs)
-			.where(eq(registryActs.appointmentId, appointmentId))
+		const [actRows, docs] = await Promise.all([
+			db.select().from(registryActs).where(eq(registryActs.appointmentId, appointmentId)),
+			db
+				.select({
+					fileObjectId: appointmentDocuments.fileObjectId,
+					edstEntryNumber: appointmentDocuments.edstEntryNumber,
+				})
+				.from(appointmentDocuments)
+				.where(eq(appointmentDocuments.appointmentId, appointmentId)),
+		])
 
-		return selectRegistryActRowForMeetingDocument(actRows, documentFileId)
+		const targetDoc = docs.find(d => d.fileObjectId === documentFileId)
+		return selectRegistryActRowForMeetingDocument(actRows, documentFileId, {
+			edstEntryNumber: targetDoc?.edstEntryNumber,
+			liveFileObjectIds: docs.map(d => d.fileObjectId),
+		})
 	}
 
 	/** Map `{appointmentId}:{documentFileId}` → compliance entry label for CTC prefill. */
@@ -6086,10 +6096,17 @@ export class RegistryService {
 		const appointmentIds = [...new Set(pairs.map(p => p.appointmentId).filter(Boolean))]
 		if (appointmentIds.length === 0) return out
 
-		const actRows = await db
-			.select()
-			.from(registryActs)
-			.where(inArray(registryActs.appointmentId, appointmentIds))
+		const [actRows, docRows] = await Promise.all([
+			db.select().from(registryActs).where(inArray(registryActs.appointmentId, appointmentIds)),
+			db
+				.select({
+					appointmentId: appointmentDocuments.appointmentId,
+					fileObjectId: appointmentDocuments.fileObjectId,
+					edstEntryNumber: appointmentDocuments.edstEntryNumber,
+				})
+				.from(appointmentDocuments)
+				.where(inArray(appointmentDocuments.appointmentId, appointmentIds)),
+		])
 
 		const actsByAppointment = new Map<string, (typeof registryActs.$inferSelect)[]>()
 		for (const row of actRows) {
@@ -6099,6 +6116,19 @@ export class RegistryService {
 			actsByAppointment.set(row.appointmentId, list)
 		}
 
+		const docsByAppointment = new Map<
+			string,
+			{ fileObjectId: string; edstEntryNumber: string | null }[]
+		>()
+		for (const doc of docRows) {
+			const list = docsByAppointment.get(doc.appointmentId) ?? []
+			list.push({
+				fileObjectId: doc.fileObjectId,
+				edstEntryNumber: doc.edstEntryNumber,
+			})
+			docsByAppointment.set(doc.appointmentId, list)
+		}
+
 		for (const pair of pairs) {
 			const key = `${pair.appointmentId}:${pair.documentFileId}`
 			if (out.has(key)) continue
@@ -6106,7 +6136,13 @@ export class RegistryService {
 			const actRowsForApt = actsByAppointment.get(pair.appointmentId) ?? []
 			if (actRowsForApt.length === 0) continue
 
-			const act = selectRegistryActRowForMeetingDocument(actRowsForApt, pair.documentFileId) ?? null
+			const docs = docsByAppointment.get(pair.appointmentId) ?? []
+			const targetDoc = docs.find(d => d.fileObjectId === pair.documentFileId)
+			const act =
+				selectRegistryActRowForMeetingDocument(actRowsForApt, pair.documentFileId, {
+					edstEntryNumber: targetDoc?.edstEntryNumber,
+					liveFileObjectIds: docs.map(d => d.fileObjectId),
+				}) ?? null
 			if (!act) continue
 
 			const label = formatEnbEntryRequested({
@@ -6161,10 +6197,17 @@ export class RegistryService {
 		const appointmentIds = [...new Set(pairs.map(p => p.appointmentId).filter(Boolean))]
 		if (appointmentIds.length === 0) return out
 
-		const actRows = await db
-			.select()
-			.from(registryActs)
-			.where(inArray(registryActs.appointmentId, appointmentIds))
+		const [actRows, docRows] = await Promise.all([
+			db.select().from(registryActs).where(inArray(registryActs.appointmentId, appointmentIds)),
+			db
+				.select({
+					appointmentId: appointmentDocuments.appointmentId,
+					fileObjectId: appointmentDocuments.fileObjectId,
+					edstEntryNumber: appointmentDocuments.edstEntryNumber,
+				})
+				.from(appointmentDocuments)
+				.where(inArray(appointmentDocuments.appointmentId, appointmentIds)),
+		])
 
 		const actsByAppointment = new Map<string, (typeof registryActs.$inferSelect)[]>()
 		for (const row of actRows) {
@@ -6174,6 +6217,19 @@ export class RegistryService {
 			actsByAppointment.set(row.appointmentId, list)
 		}
 
+		const docsByAppointment = new Map<
+			string,
+			{ fileObjectId: string; edstEntryNumber: string | null }[]
+		>()
+		for (const doc of docRows) {
+			const list = docsByAppointment.get(doc.appointmentId) ?? []
+			list.push({
+				fileObjectId: doc.fileObjectId,
+				edstEntryNumber: doc.edstEntryNumber,
+			})
+			docsByAppointment.set(doc.appointmentId, list)
+		}
+
 		for (const pair of pairs) {
 			const key = `${pair.appointmentId}:${pair.documentFileId}`
 			if (out.has(key)) continue
@@ -6181,7 +6237,13 @@ export class RegistryService {
 			const actRowsForApt = actsByAppointment.get(pair.appointmentId) ?? []
 			if (actRowsForApt.length === 0) continue
 
-			const act = selectRegistryActRowForMeetingDocument(actRowsForApt, pair.documentFileId) ?? null
+			const docs = docsByAppointment.get(pair.appointmentId) ?? []
+			const targetDoc = docs.find(d => d.fileObjectId === pair.documentFileId)
+			const act =
+				selectRegistryActRowForMeetingDocument(actRowsForApt, pair.documentFileId, {
+					edstEntryNumber: targetDoc?.edstEntryNumber,
+					liveFileObjectIds: docs.map(d => d.fileObjectId),
+				}) ?? null
 			if (!act) continue
 
 			const requestReason = act.voidRequestReason?.trim() || ""

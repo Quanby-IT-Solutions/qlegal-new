@@ -60,10 +60,10 @@ function MessagesDirectorySheet() {
 
 function MessagesPageHeader({ showDirectory = false }: { showDirectory?: boolean }) {
 	return (
-		<div className="flex items-center justify-between gap-4 border-b px-4 py-4 sm:px-6">
-			<div className="min-w-0">
+		<div className="flex min-w-0 items-center justify-between gap-3 border-b px-4 py-4 sm:gap-4 sm:px-6">
+			<div className="min-w-0 flex-1">
 				<h1 className="text-primary text-2xl font-semibold tracking-tight">QChat</h1>
-				<p className="text-muted-foreground text-sm">
+				<p className="text-muted-foreground truncate text-sm sm:whitespace-normal">
 					Message your ENP, lawyers, and support team.
 				</p>
 			</div>
@@ -87,9 +87,9 @@ function MessagesContent() {
 
 	if (!hydrated || loadingConversations) {
 		return (
-			<div className="bg-background flex min-h-0 flex-1 flex-col overflow-hidden">
+			<div className="bg-background flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden">
 				<MessagesPageHeader />
-				<div className="flex min-h-0 flex-1">
+				<div className="flex min-h-0 min-w-0 flex-1">
 					<div className="bg-muted/20 hidden w-72 flex-col border-r p-4 md:flex xl:w-80">
 						<div className="bg-muted mb-4 h-9 w-2/3 animate-pulse rounded-md" />
 						<div className="bg-muted mb-4 h-9 w-full animate-pulse rounded-full" />
@@ -97,7 +97,7 @@ function MessagesContent() {
 						<div className="bg-muted mb-2 h-16 w-full animate-pulse rounded-xl" />
 						<div className="bg-muted h-16 w-full animate-pulse rounded-xl" />
 					</div>
-					<div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+					<div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
 						<div className="flex items-center gap-3 border-b px-4 py-3">
 							<div className="bg-muted size-9 animate-pulse rounded-full" />
 							<div className="min-w-0 flex-1">
@@ -115,9 +115,9 @@ function MessagesContent() {
 	}
 
 	return (
-		<div className="bg-background flex min-h-0 flex-1 flex-col overflow-hidden">
+		<div className="bg-background flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden">
 			<MessagesPageHeader showDirectory={isClientQChat} />
-			<div className="flex min-h-0 w-full flex-1 overflow-hidden">
+			<div className="flex min-h-0 min-w-0 w-full flex-1 overflow-hidden">
 				<div
 					className={cn(
 						"bg-muted/20 flex min-h-0 w-full flex-col border-r md:w-72 xl:w-80",
