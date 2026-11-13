@@ -74,7 +74,7 @@ describe("PartnerDocumentsService.submitHandoff upload location bypass (behavior
 				service as never as { requireUserVisibleHandoff: () => unknown },
 				"requireUserVisibleHandoff"
 			)
-			.mockResolvedValue(row)
+			.mockResolvedValue(row as never)
 
 		const result = await service.submitHandoff(ctx, "qlh_token", "in_person")
 
