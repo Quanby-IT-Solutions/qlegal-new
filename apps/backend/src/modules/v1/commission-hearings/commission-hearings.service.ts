@@ -39,6 +39,7 @@ import {
 import { assertCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
 import { isDevSessionLivenessBypass } from "@/modules/v1/sessions/lib/is-dev-session-liveness-bypass"
 import { manilaCalendarDate } from "@/modules/v1/sessions/lib/manila-calendar-date"
+import { hasRecentAllowedLocationAudit } from "@/modules/v1/sessions/location-verification.service"
 
 import { assertCommissionHearingAdminRole } from "./lib/assert-commission-hearing-admin"
 import { assertHearingPaymentSettled } from "./lib/commission-hearing-payment-gate"
@@ -1375,6 +1376,11 @@ export class CommissionHearingsService {
 					})
 				}
 			}
+		}
+		if (!(await hasRecentAllowedLocationAudit(userId, verificationAppointmentId))) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Complete the location verification in the lobby before joining the hearing.",
+			})
 		}
 	}
 

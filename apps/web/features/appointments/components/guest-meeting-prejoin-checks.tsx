@@ -30,6 +30,7 @@ import {
 } from "@/features/appointments/lib/ren-session-attestation"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
+import { LobbyLocationBlocker } from "@/features/sessions/components/lobby-location-blocker"
 import { LobbyMediaCheck } from "@/features/sessions/components/lobby-media-check"
 
 import { LobbyGuestKycCheck } from "./lobby-guest-kyc-check"
@@ -39,7 +40,9 @@ interface GuestMeetingPrejoinChecksProps {
 	appointmentId: string
 	/** Email invite token when present; omitted for Transactions invitees. */
 	guestInviteToken?: string | null
+	geoOk: boolean
 	errorMessage?: string | null
+	onGeoVerifiedChange: (verified: boolean) => void
 	onAllStepsReady: (ready: boolean) => void
 }
 
@@ -50,7 +53,9 @@ function lobbyOk(result: LobbyCheckResult | undefined) {
 export function GuestMeetingPrejoinChecks({
 	appointmentId,
 	guestInviteToken = null,
+	geoOk,
 	errorMessage,
+	onGeoVerifiedChange,
 	onAllStepsReady,
 }: GuestMeetingPrejoinChecksProps) {
 	const trimmedGuestToken = guestInviteToken?.trim() || undefined
@@ -68,8 +73,21 @@ export function GuestMeetingPrejoinChecks({
 	/** Only true after LobbyHypervergeLivenessCheck reports verified for this visit. */
 	const [livenessOk, setLivenessOk] = React.useState(false)
 	const [mediaOk, setMediaOk] = React.useState(false)
+	/**
+	 * Only true after this visit's LobbyLocationBlocker reports verified. The parent's `geoOk` can
+	 * still be true from an earlier attempt, so it must not open the meeting on its own.
+	 */
+	const [locationVerified, setLocationVerified] = React.useState(false)
 	const [attestPersistErr, setAttestPersistErr] = React.useState<string | null>(null)
 	const persistedAttestRef = React.useRef(false)
+
+	const onLocationVerifiedChange = React.useCallback(
+		(verified: boolean) => {
+			setLocationVerified(verified)
+			onGeoVerifiedChange(verified)
+		},
+		[onGeoVerifiedChange]
+	)
 
 	const partyRole =
 		ok?.participantRole === "enp" || ok?.participantRole === "client" ? ok.participantRole : null
@@ -80,8 +98,8 @@ export function GuestMeetingPrejoinChecks({
 	const attestationRole = intendedRole === "principal" ? "principal" : "witness"
 	const witnessInvite = intendedRole !== "principal"
 	/**
-	 * A cached profile flag or a finished selfie is not enough. Liveness and acknowledgment
-	 * stay locked until this lobby check is ok and the server reports guestKycComplete.
+	 * A cached profile flag or a finished selfie is not enough. Liveness, acknowledgment, and
+	 * location stay locked until this lobby check is ok and the server reports guestKycComplete.
 	 */
 	const kycComplete = ok?.guestKycComplete === true
 
@@ -161,12 +179,22 @@ export function GuestMeetingPrejoinChecks({
 			onAllStepsReady(false)
 			return
 		}
-		onAllStepsReady(kycComplete && livenessOk && attestationOk && mediaOk && !attestPersistErr)
+		onAllStepsReady(
+			kycComplete &&
+				livenessOk &&
+				locationVerified &&
+				geoOk &&
+				attestationOk &&
+				mediaOk &&
+				!attestPersistErr
+		)
 	}, [
 		attestPersistErr,
 		attestationOk,
+		geoOk,
 		kycComplete,
 		livenessOk,
+		locationVerified,
 		mediaOk,
 		onAllStepsReady,
 		partyRole,
@@ -230,7 +258,7 @@ export function GuestMeetingPrejoinChecks({
 			<h1 className="text-lg font-semibold tracking-tight">Join live session</h1>
 			<p className="text-muted-foreground text-sm">
 				{witnessInvite
-					? "Allow your camera and microphone, then complete identity verification, acknowledgment, and liveness. You will enter the meeting automatically."
+					? "Allow your camera and microphone, then complete identity verification, acknowledgment, liveness, and location. You will enter the meeting automatically."
 					: "Allow your camera and microphone, then complete the checks below. You will enter the meeting automatically."}
 			</p>
 
@@ -276,6 +304,15 @@ export function GuestMeetingPrejoinChecks({
 					acknowledged={attestationAcknowledged}
 					onAcknowledgedChange={onAttestationChange}
 					compact
+				/>
+			) : null}
+
+			{kycComplete && livenessOk && attestationOk ? (
+				<LobbyLocationBlocker
+					appointmentId={appointmentId}
+					role="guest_signer"
+					livenessVerified
+					onVerifiedChange={onLocationVerifiedChange}
 				/>
 			) : null}
 

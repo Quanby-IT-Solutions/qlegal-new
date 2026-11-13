@@ -1,13 +1,15 @@
 /**
  * What the guest meeting page does after `issueGuestJoinToken` fails.
  *
- * A FORBIDDEN answer (lobby gate such as `identity_required`) will not
+ * A FORBIDDEN answer (lobby gate such as `identity_required`, or location not on file) will not
  * change by asking again, so the page stays on the error with a manual retry. Auto-joining again
  * would loop: the prejoin steps pass instantly from cached state and the server refuses again.
  */
 export interface GuestJoinFailureOutcome {
 	/** `true` keeps the prejoin checks closed so the error screen (with Retry) stays up. */
 	prejoinReady: boolean
+	/** Location must be verified again by a fresh location check before the next join. */
+	geoOk: false
 	/** `true` keeps the one-attempt guard set so no effect auto-joins until a manual retry. */
 	keepAttemptGuard: boolean
 }
@@ -26,7 +28,7 @@ export function isGuestJoinRejected(error: unknown): boolean {
 
 export function guestJoinFailureOutcome(error: unknown): GuestJoinFailureOutcome {
 	if (isGuestJoinRejected(error)) {
-		return { prejoinReady: true, keepAttemptGuard: true }
+		return { prejoinReady: true, geoOk: false, keepAttemptGuard: true }
 	}
-	return { prejoinReady: false, keepAttemptGuard: false }
+	return { prejoinReady: false, geoOk: false, keepAttemptGuard: false }
 }
