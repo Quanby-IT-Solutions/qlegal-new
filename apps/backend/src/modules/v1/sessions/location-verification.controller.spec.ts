@@ -78,6 +78,8 @@ describe("LocationVerificationController.verifyUploadLocation rate limit", () =>
 			windowMs: 60_000,
 			message: expect.any(String),
 		})
+		// Deliberately fail-open: with failClosed, a Redis outage would 503 every upload verify.
+		expect(check.mock.calls[0]![1]).not.toHaveProperty("failClosed")
 		expect(verifyUploadLocation).toHaveBeenCalledTimes(1)
 		expect(check.mock.invocationCallOrder[0]).toBeLessThan(
 			verifyUploadLocation.mock.invocationCallOrder[0]!

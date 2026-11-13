@@ -172,6 +172,14 @@ Clients are verified to be in the Philippines before a **notarization** upload. 
   - `POST /api/v1/upload-location/verify` is rate limited per user (sliding window, default 10 per minute;
     `SESSION_UPLOAD_LOCATION_VERIFY_RATE_LIMIT_MAX` and `..._WINDOW_MS`). Over the limit it returns
     `TOO_MANY_REQUESTS`, which the modal shows as the generic error with Retry.
+  - **The limiter is deliberately fail-open.** The call does not set `failClosed`. With Redis configured
+    but down, `failClosed: true` would answer `SERVICE_UNAVAILABLE` to every verify (so no one could
+    upload) for as long as Redis is out; without it the limiter falls back to a per-process in-memory
+    window (limits then apply per backend replica, so they loosen by the replica count). With no
+    `REDIS_URL` the in-memory window is always used, and `failClosed` would make no difference there.
+    Accepted because the limit protects provider cost, not an auth boundary. The in-memory fallback
+    now sweeps idle keys (at most once a minute, only keys past their own window), so it no longer
+    grows with every user seen.
   - Lookups of the latest record use the `audit_events (actor_user_id, event_type, occurred_at)` index.
   - On web, a server `vpn_detected` refusal always shows the VPN copy in the upload gate, whether or not
     `NEXT_PUBLIC_SESSION_VPN_DETECTION_ENABLED` is on.
