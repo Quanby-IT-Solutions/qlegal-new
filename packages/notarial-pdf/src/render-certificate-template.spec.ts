@@ -786,3 +786,69 @@ describe("the prefilled certificate", () => {
 		expect(text).not.toMatch(/Quezon City 1103 \(sam\.\.\./)
 	})
 })
+
+describe("sealed certificate page text", () => {
+	const previewDate = "13th day of November, 2026"
+	const previewStamp = "Digitally signed on 13 November 2026 / 10:30:00 (UTC+8:00)"
+	const previewIp = "IP Geolocation: Preview City, Nowhere"
+	const actDate = "15th day of October, 2026"
+	const actStamp = "Digitally signed on 15 October 2026 / 10:00:00 (UTC+8:00)"
+	const actIp = "IP Geolocation: Cebu City, Cebu, Philippines"
+	const versions = [...new Set([9, CERTIFICATE_RULE_I_LAYOUT_VERSION])]
+
+	it.each(
+		versions.flatMap(version =>
+			(["JURAT", "ACKNOWLEDGMENT"] as const).map(clause => [version, clause] as const)
+		)
+	)(
+		"v%i %s drops the preview date, stamp, and IP and keeps the act values",
+		async (version, clause) => {
+			const layout = certificateLayout(version, 2, clause)
+			const composed = await PDFDocument.create()
+			composed.addPage(A4)
+			await composeCertificateTemplate(
+				composed,
+				layout,
+				prefillFor({
+					swornDate: previewDate,
+					signedStamp: previewStamp,
+					ipLocation: previewIp,
+					clauseFacts: { totalPages: 2, parcels: 1 },
+				})
+			)
+			// The seal loads the stored file. Resolving the same in-memory page
+			// would not be the bytes that get signed.
+			const pdf = await PDFDocument.load(await composed.save())
+			resolveCertificatePage(
+				pdf.getPage(1),
+				{
+					...resolvedValues(),
+					notaryName: "Simon Simone",
+					notaryRollLines: ["Roll of Attorneys No. 29395", "Electronic Notary Public"],
+					swornDate: actDate,
+					signedStamp: actStamp,
+					ipLocation: actIp,
+					clauseFacts: { totalPages: 2, parcels: 1 },
+				},
+				{
+					regular: await pdf.embedFont(StandardFonts.Helvetica),
+					bold: await pdf.embedFont(StandardFonts.HelveticaBold),
+					serifRegular: await pdf.embedFont(StandardFonts.TimesRoman),
+					serifBold: await pdf.embedFont(StandardFonts.TimesRomanBold),
+				},
+				null,
+				layout
+			)
+			const text = extractPdfText(Buffer.from(await pdf.save())).replace(/\s+/g, " ")
+
+			expect(text).not.toContain(previewDate)
+			expect(text).not.toContain("13th day of")
+			expect(text).not.toContain("13 November 2026")
+			expect(text).not.toContain("10:30:00")
+			expect(text).not.toContain("Preview City")
+			expect(text).toContain(actDate)
+			expect(text).toContain(actStamp)
+			expect(text).toContain(actIp)
+		}
+	)
+})

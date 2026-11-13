@@ -24,6 +24,7 @@ import {
 	rollNumberFromSealLines,
 } from "./rule-i-seal.js"
 import { drawQrCode } from "./stamp-verification.js"
+import { stripTextInPageRects } from "./strip-text-in-rects.js"
 
 /** Paper. The certificate is composed on white, so this erases cleanly. */
 const PAPER = rgb(1, 1, 1)
@@ -959,6 +960,19 @@ export function resolveCertificatePage(
 			rollNumber: rollNumberFromSealLines(values.notaryRollLines),
 		})
 	}
+	// The date, the "Digitally signed on" line, and the IP line are previewed
+	// at placement and replaced by the act. A white rectangle leaves the
+	// preview operators in the stream, and a sealed notarial page cannot carry
+	// a hidden wrong date. Remove those operands before the act draws its own.
+	// The clause bodies are included because that is where a sectioned act
+	// prints the date. Runs outside the rects — the jurat's surrounding
+	// sentence — stay.
+	stripTextInPageRects(page, [
+		layout.rects.swornDate,
+		...(layout.rects.clauseClosing ? [layout.rects.clauseClosing] : []),
+		layout.rects.signedStamp,
+		layout.rects.ipLocation,
+	])
 	const painted: Rect[] = []
 	const erase = (rect: Rect) => {
 		whiteOut(page, rect)
