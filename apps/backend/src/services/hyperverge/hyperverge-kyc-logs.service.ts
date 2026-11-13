@@ -38,13 +38,23 @@ const TRANSACTION_NOT_FOUND_RE = /transaction\s*id not found/i
 
 type IdvJsonResult = { ok: boolean; status: number; text: string }
 
+/** Stable code for a Logs API HTTP failure. Never paired with response body text. */
+export const HV_LOGS_HTTP = "HV_LOGS_HTTP"
+export const HV_LOGS_RATE_LIMIT = "HV_LOGS_RATE_LIMIT"
+export const HV_LOGS_NOT_FOUND = "HV_LOGS_NOT_FOUND"
+
+function logsFailureMessage(status: number, code: string, transactionId?: string): string {
+	const txn = transactionId ? ` transactionId=${transactionId}` : ""
+	return `HyperVerge logs failed status=${status} code=${code}${txn}`
+}
+
 /** Both Link KYC and `/v1/output` reported that HyperVerge has no record for this ID. */
 export class HypervergeTransactionNotFoundError extends Error {
 	readonly transactionId: string
 	readonly status: number
 
-	constructor(transactionId: string, status: number, body: string) {
-		super(`HyperVerge Logs API error: ${status} - ${body.slice(0, 400)}`)
+	constructor(transactionId: string, status: number, _body?: string) {
+		super(logsFailureMessage(status, HV_LOGS_NOT_FOUND, transactionId))
 		this.name = "HypervergeTransactionNotFoundError"
 		this.transactionId = transactionId
 		this.status = status
@@ -55,8 +65,8 @@ export class HypervergeTransactionNotFoundError extends Error {
 export class HypervergeRateLimitError extends Error {
 	readonly status = 429
 
-	constructor(body: string) {
-		super(`HyperVerge Logs API error: 429 - ${body.slice(0, 400)}`)
+	constructor(_body?: string, transactionId?: string) {
+		super(logsFailureMessage(429, HV_LOGS_RATE_LIMIT, transactionId))
 		this.name = "HypervergeRateLimitError"
 	}
 }
@@ -107,15 +117,39 @@ async function postIdvJson(params: {
 	return { ok: response.ok, status: response.status, text }
 }
 
-function parseLogsResponse(res: IdvJsonResult): HyperVergeLogsApiResponse | null {
+function warnLogsFailure(
+	logger: Logger,
+	status: number,
+	code: string,
+	transactionId: string
+): void {
+	logger.warn(logsFailureMessage(status, code, transactionId))
+}
+
+function logsHttpError(status: number, transactionId: string): Error {
+	return new Error(logsFailureMessage(status, HV_LOGS_HTTP, transactionId))
+}
+
+function parseLogsResponse(
+	res: IdvJsonResult,
+	transactionId: string,
+	logger: Logger
+): HyperVergeLogsApiResponse | null {
 	if (isHypervergeRateLimitStatus(res.status)) {
-		throw new HypervergeRateLimitError(res.text)
+		warnLogsFailure(logger, res.status, HV_LOGS_RATE_LIMIT, transactionId)
+		throw new HypervergeRateLimitError(undefined, transactionId)
 	}
 	if (isHypervergeTransactionNotFound(res.status, res.text)) return null
 	if (!res.ok) {
-		throw new Error(`HyperVerge Logs API error: ${res.status} - ${res.text.slice(0, 400)}`)
+		warnLogsFailure(logger, res.status, HV_LOGS_HTTP, transactionId)
+		throw logsHttpError(res.status, transactionId)
 	}
-	return JSON.parse(res.text) as HyperVergeLogsApiResponse
+	try {
+		return JSON.parse(res.text) as HyperVergeLogsApiResponse
+	} catch {
+		warnLogsFailure(logger, res.status, HV_LOGS_HTTP, transactionId)
+		throw logsHttpError(res.status, transactionId)
+	}
 }
 
 /** Link KYC can 200 with an empty `result`; Web SDK OCR then lives on `/v1/output`. */
@@ -298,7 +332,7 @@ export class HypervergeKycLogsService {
 		if (state.linkKycModulesAbsent) return this.fetchKycLogs(transactionId, opts, state)
 
 		const res = await this.postLogsEndpoint("link_kyc", transactionId, hypervergeAuth())
-		const logs = parseLogsResponse(res)
+		const logs = parseLogsResponse(res, transactionId, this.logger)
 		if (logsHaveModuleResults(logs)) {
 			await this.saveSnapshot(transactionId, "modules", logs!, "link_kyc")
 			if (opts.storeAsDefault && logsHaveDetailedKycPayload(logs)) {
@@ -348,7 +382,7 @@ export class HypervergeKycLogsService {
 		for (const source of order) {
 			const res = await this.postLogsEndpoint(source, transactionId, auth)
 			last = res
-			const logs = parseLogsResponse(res)
+			const logs = parseLogsResponse(res, transactionId, this.logger)
 			if (logsHaveDetailedKycPayload(logs)) {
 				await this.rememberSource(transactionId, state.source, source)
 				await this.saveSnapshot(transactionId, "default", logs!, source)
@@ -386,9 +420,9 @@ export class HypervergeKycLogsService {
 			)
 		}
 
-		throw new Error(
-			`HyperVerge Logs API error: ${last?.status ?? 0} - ${(last?.text ?? "").slice(0, 400)}`
-		)
+		const status = last?.status ?? 0
+		warnLogsFailure(this.logger, status, HV_LOGS_HTTP, transactionId)
+		throw logsHttpError(status, transactionId)
 	}
 
 	private async postLogsEndpoint(
@@ -400,7 +434,7 @@ export class HypervergeKycLogsService {
 			await acquireHypervergeResultsBudget()
 		} catch (error) {
 			if (error instanceof HypervergeResultsRateLimitedError) {
-				throw new HypervergeRateLimitError(error.message)
+				throw new HypervergeRateLimitError(undefined, transactionId)
 			}
 			throw error
 		}
