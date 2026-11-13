@@ -46,6 +46,7 @@ const row = {
 	title: "Deed of Sale",
 	note: null,
 	fileName: "deed.pdf",
+	stagedS3Key: "partner-handoffs/key-1/handoff-1/deed.pdf",
 	sessionMode: "remote",
 	claimedByUserId: null,
 	claimedAt: null,
