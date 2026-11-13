@@ -22,6 +22,14 @@ vi.mock("@/features/secretary/components/secretary-message-client-button", () =>
 	SecretaryMessageClientButton: () => null,
 }))
 
+vi.mock("@/features/appointments/components/external-payment-review-card", () => ({
+	ExternalPaymentReviewCard: () => <div>External payment review</div>,
+}))
+
+vi.mock("@/features/secretary/lib/secretary-kind-context", () => ({
+	useIsEnterpriseSecretary: () => false,
+}))
+
 const quoteSentRow: SecretaryDocumentReview = {
 	id: "rev-1",
 	enpUserId: "enp-1",
@@ -32,6 +40,7 @@ const quoteSentRow: SecretaryDocumentReview = {
 	notarizationType: "acknowledgment",
 	sessionMode: "remote",
 	signingMode: "live",
+	quoteAppointmentId: "apt_quote",
 	files: [{ fileObjectId: "file-1", displayName: "doc.pdf" }],
 	createdAt: "2026-11-12T00:57:24.000Z",
 	updatedAt: "2026-11-12T00:57:24.000Z",
@@ -83,5 +92,33 @@ describe("DocumentReviewsTable", () => {
 		expect(screen.getByText("for notary")).toBeTruthy()
 		expect(screen.getByText("Alamil org enp")).toBeTruthy()
 		expect(screen.queryByText("No quotes waiting on the client.")).toBeNull()
+	})
+
+	it("lets a firm secretary open Review payment for a quote-sent row", () => {
+		render(
+			<DocumentReviewsTable
+				rows={[quoteSentRow]}
+				loading={false}
+				error={false}
+				empty="No quotes waiting on the client."
+			/>
+		)
+
+		fireEvent.click(screen.getByRole("button", { name: "Review payment" }))
+		expect(screen.getByText("External payment review")).toBeTruthy()
+		expect(screen.getByText(/Confirm or reject the client's proof for for notary/)).toBeTruthy()
+	})
+
+	it("hides Review payment when the quote has no appointment shell", () => {
+		render(
+			<DocumentReviewsTable
+				rows={[{ ...quoteSentRow, quoteAppointmentId: null }]}
+				loading={false}
+				error={false}
+				empty="No quotes waiting on the client."
+			/>
+		)
+
+		expect(screen.queryByRole("button", { name: "Review payment" })).toBeNull()
 	})
 })

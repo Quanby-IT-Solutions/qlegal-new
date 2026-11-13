@@ -648,6 +648,21 @@ describe("DocumentReviewDetailPageContent", () => {
 		expect(screen.queryByRole("checkbox")).not.toBeInTheDocument()
 	})
 
+	it("shows a secretary the Direct payment review card on a sent quote", () => {
+		profileData = { id: "sec_1", role: "secretary" }
+		requestData = {
+			...requestFixture,
+			status: "quote_sent",
+			quoteAppointmentId: "apt_quote",
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByText("External payment review")).toBeVisible()
+		expect(screen.queryByText("Waiting for the ENP's approval")).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Review quote" })).not.toBeInTheDocument()
+	})
+
 	it("lets the assigned ENP edit the hybrid signing setup on a sent quote", () => {
 		profileData = { id: "enp_123", role: "enp" }
 		requestData = {
@@ -666,6 +681,7 @@ describe("DocumentReviewDetailPageContent", () => {
 	})
 
 	it("renders a focused upload page with the current quote action", () => {
+		profileData = { id: "client_123", role: "user" }
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
 		expect(screen.getByRole("heading", { name: "Affidavit" })).toBeVisible()
