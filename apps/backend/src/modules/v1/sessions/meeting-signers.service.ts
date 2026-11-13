@@ -97,6 +97,7 @@ import {
 import {
 	preSignedInvitedPartyEmailsFromSigningDetails,
 	reviewFileSigningDetailsForAppointmentFile,
+	toSignInvitedPartyEmailsFromSigningDetails,
 	toSignUserIdsFromSigningDetails,
 } from "@/modules/v1/quicksign/lib/review-file-signing-mode"
 import type { QuicksignService } from "@/modules/v1/quicksign/quicksign.service"
@@ -1038,10 +1039,22 @@ export class MeetingSignersService {
 			countQsSigners(qs?.id),
 			this.loadEnpRow(apt.enpUserId),
 		])
-		const rows = initialRows
+		let rows = initialRows
 		const qsSignerCount = initialQsSignerCount
 		const resolvedSigningMode = qs?.signingMode ?? (isPreSigned ? "pre_signed" : "live")
 		const declineKey = `${apt.id}:${documentId}`
+
+		let liveToSignCount = 0
+		if (isPreSigned && presignedHasDoconchainProject(qs ?? {})) {
+			const reconciled = await this.reconcileMixedPreSignedMeetingSigners({
+				appointmentId: apt.id,
+				documentId,
+				enpUserId: apt.enpUserId,
+				clientUserId: apt.clientUserId,
+			})
+			liveToSignCount = reconciled.toSignUserIds.size
+			rows = await loadSignatureRows()
+		}
 
 		// Signer status is written by the DocOnChain webhook (Start, Finish, project.signed,
 		// project.completed). This list is a database read. awaitDoconchainSync is ignored so an
@@ -1169,6 +1182,7 @@ export class MeetingSignersService {
 			notarizedPdfReady,
 			documentPassword: qs?.documentPassword?.trim() || null,
 			doconchainDeclined,
+			liveToSignCount,
 		}
 	}
 
@@ -2304,15 +2318,24 @@ export class MeetingSignersService {
 			userId: s.userId,
 			role: s.role as MeetingSignerRole,
 		}))
+		let plotToSignUserIds: Set<string> | undefined
 		if (isPreSignedEnpDoconchain) {
-			const invitedViewers = await this.ensurePresignedInvitedPartiesAsMeetingSigners({
+			const reconciled = await this.reconcileMixedPreSignedMeetingSigners({
 				appointmentId: apt.id,
 				documentId,
 				enpUserId: apt.enpUserId,
+				clientUserId: apt.clientUserId,
 			})
-			if (invitedViewers.length) {
-				signersForPlot = [...signersForPlot, ...invitedViewers]
-			}
+			plotToSignUserIds = reconciled.toSignUserIds
+			const refreshed = await this.listMeetingDocumentSignerAssignments(
+				ctx,
+				meetingId,
+				documentId
+			)
+			signersForPlot = refreshed.signers.map(s => ({
+				userId: s.userId,
+				role: s.role as MeetingSignerRole,
+			}))
 		}
 		const userMeta = await this.loadSignerUserMeta(signersForPlot.map(s => s.userId))
 
@@ -2358,7 +2381,8 @@ export class MeetingSignersService {
 				userMeta,
 				preSignedEnpOnly: isPreSignedEnpDoconchain,
 				toSignUserIds: isPreSignedEnpDoconchain
-					? await this.loadToSignUserIds(apt.id, documentId, apt.clientUserId, userMeta)
+					? (plotToSignUserIds ??
+						(await this.loadToSignUserIds(apt.id, documentId, apt.clientUserId, userMeta)))
 					: undefined,
 			})
 		}
@@ -2624,15 +2648,24 @@ export class MeetingSignersService {
 			userId: s.userId,
 			role: s.role as MeetingSignerRole,
 		}))
+		let confirmToSignUserIds: Set<string> | undefined
 		if (isPreSignedEnpDoconchain) {
-			const invitedViewers = await this.ensurePresignedInvitedPartiesAsMeetingSigners({
+			const reconciled = await this.reconcileMixedPreSignedMeetingSigners({
 				appointmentId: apt.id,
 				documentId,
 				enpUserId: apt.enpUserId,
+				clientUserId: apt.clientUserId,
 			})
-			if (invitedViewers.length) {
-				signersForDc = [...signersForDc, ...invitedViewers]
-			}
+			confirmToSignUserIds = reconciled.toSignUserIds
+			const refreshed = await this.listMeetingDocumentSignerAssignments(
+				ctx,
+				meetingId,
+				documentId
+			)
+			signersForDc = refreshed.signers.map(s => ({
+				userId: s.userId,
+				role: s.role as MeetingSignerRole,
+			}))
 		}
 		const userMeta = await this.loadSignerUserMeta(signersForDc.map(s => s.userId))
 		const projectUuid = this.requireMeetingDoconchainProjectUuid(qs)
@@ -2722,7 +2755,8 @@ export class MeetingSignersService {
 				userMeta,
 				preSignedEnpOnly: isPreSignedEnpDoconchain,
 				toSignUserIds: isPreSignedEnpDoconchain
-					? await this.loadToSignUserIds(apt.id, documentId, apt.clientUserId, userMeta)
+					? (confirmToSignUserIds ??
+						(await this.loadToSignUserIds(apt.id, documentId, apt.clientUserId, userMeta)))
 					: undefined,
 			})
 		} catch (e) {
@@ -4423,6 +4457,204 @@ export class MeetingSignersService {
 	}
 
 	/**
+	 * Mixed pre_signed REN file:
+	 * - Tagged Pre-signed → MSR `signed` (DocOnChain Viewer); lobby ENB + attestation only
+	 * - Tagged Unsigned (`to_sign`) → MSR `pending` (DocOnChain Signer), ordered before the ENP
+	 * Self-heals rows that were wrongly marked signed while still needing a DocOnChain signature.
+	 */
+	private async reconcileMixedPreSignedMeetingSigners(args: {
+		appointmentId: string
+		documentId: string
+		enpUserId: string
+		clientUserId: string | null
+	}): Promise<{ toSignUserIds: Set<string>; liveSignerIdsInOrder: string[] }> {
+		const details = await reviewFileSigningDetailsForAppointmentFile(
+			args.appointmentId,
+			args.documentId
+		)
+		const existing = await db
+			.select({
+				id: meetingSignatureRequests.id,
+				signerUserId: meetingSignatureRequests.signerUserId,
+				signerRole: meetingSignatureRequests.signerRole,
+				signingOrder: meetingSignatureRequests.signingOrder,
+				status: meetingSignatureRequests.status,
+			})
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, args.appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, args.documentId)
+				)
+			)
+			.orderBy(asc(meetingSignatureRequests.signingOrder))
+
+		const seedUserIds = [
+			...new Set(
+				[
+					args.enpUserId,
+					args.clientUserId,
+					...existing.map(r => r.signerUserId),
+				].filter((id): id is string => Boolean(id))
+			),
+		]
+		let userMeta = await this.loadSignerUserMeta(seedUserIds)
+
+		const toSignEmails = toSignInvitedPartyEmailsFromSigningDetails(details)
+		const emailRoles = new Map(toSignEmails.map(p => [p.email, p.role] as const))
+		if (toSignEmails.length) {
+			const emailMatchers = toSignEmails.map(
+				p => sql`lower(${users.email}) = ${p.email}`
+			)
+			const userRows = await db
+				.select({ id: users.id, email: users.email })
+				.from(users)
+				.where(or(...emailMatchers))
+			const extraIds = userRows.map(r => r.id).filter(id => !userMeta.has(id))
+			if (extraIds.length) {
+				const extraMeta = await this.loadSignerUserMeta(extraIds)
+				for (const [id, meta] of extraMeta) userMeta.set(id, meta)
+			}
+			for (const row of userRows) {
+				if (!userMeta.has(row.id)) {
+					userMeta.set(row.id, {
+						firstName: "",
+						lastName: "",
+						email: row.email,
+					})
+				}
+			}
+		}
+
+		const emailByUserId = new Map<string, string>()
+		for (const [userId, meta] of userMeta) emailByUserId.set(userId, meta.email)
+		const toSignUserIds = toSignUserIdsFromSigningDetails(details, {
+			clientUserId: args.clientUserId,
+			emailByUserId,
+		})
+		for (const [userId, meta] of userMeta) {
+			const email = meta.email.trim().toLowerCase()
+			if (emailRoles.has(email)) toSignUserIds.add(userId)
+		}
+		toSignUserIds.delete(args.enpUserId)
+
+		await this.ensurePresignedInvitedPartiesAsMeetingSigners({
+			appointmentId: args.appointmentId,
+			documentId: args.documentId,
+			enpUserId: args.enpUserId,
+		})
+
+		const now = new Date()
+		const roleForToSign = (userId: string): MeetingSignerRole => {
+			const meta = userMeta.get(userId)
+			const email = meta?.email.trim().toLowerCase() ?? ""
+			const fromDetails = email ? emailRoles.get(email) : undefined
+			if (fromDetails === "witness") return "witness"
+			const existingRow = existing.find(r => r.signerUserId === userId)
+			if (existingRow?.signerRole === "witness") return "witness"
+			return "principal"
+		}
+
+		for (const userId of toSignUserIds) {
+			const role = roleForToSign(userId)
+			const [updated] = await db
+				.update(meetingSignatureRequests)
+				.set({
+					status: "pending",
+					signedAt: null,
+					signerRole: role,
+					updatedAt: now,
+				})
+				.where(
+					and(
+						eq(meetingSignatureRequests.appointmentId, args.appointmentId),
+						eq(meetingSignatureRequests.documentFileObjectId, args.documentId),
+						eq(meetingSignatureRequests.signerUserId, userId)
+					)
+				)
+				.returning({ id: meetingSignatureRequests.id })
+			if (updated) continue
+			await db.insert(meetingSignatureRequests).values({
+				appointmentId: args.appointmentId,
+				documentFileObjectId: args.documentId,
+				signerUserId: userId,
+				signerRole: role,
+				signingOrder: 1,
+				status: "pending",
+				signedAt: null,
+				createdAt: now,
+				updatedAt: now,
+			})
+		}
+
+		const [enpRow] = await db
+			.select({ id: meetingSignatureRequests.id })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, args.appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, args.documentId),
+					eq(meetingSignatureRequests.signerUserId, args.enpUserId)
+				)
+			)
+			.limit(1)
+		if (!enpRow) {
+			await db.insert(meetingSignatureRequests).values({
+				appointmentId: args.appointmentId,
+				documentFileObjectId: args.documentId,
+				signerUserId: args.enpUserId,
+				signerRole: "notary",
+				signingOrder: toSignUserIds.size + 1,
+				status: "pending",
+				signedAt: null,
+				createdAt: now,
+				updatedAt: now,
+			})
+		}
+
+		const rows = await db
+			.select({
+				id: meetingSignatureRequests.id,
+				signerUserId: meetingSignatureRequests.signerUserId,
+				signerRole: meetingSignatureRequests.signerRole,
+				status: meetingSignatureRequests.status,
+				signingOrder: meetingSignatureRequests.signingOrder,
+			})
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, args.appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, args.documentId)
+				)
+			)
+			.orderBy(asc(meetingSignatureRequests.signingOrder))
+
+		const live = rows
+			.filter(r => toSignUserIds.has(r.signerUserId) && r.signerRole !== "notary")
+			.sort((a, b) => a.signingOrder - b.signingOrder)
+		const enp = rows.filter(r => r.signerUserId === args.enpUserId)
+		const viewers = rows.filter(
+			r => r.signerUserId !== args.enpUserId && !toSignUserIds.has(r.signerUserId)
+		)
+		const ordered = [...live, ...enp, ...viewers]
+		let order = 1
+		for (const row of ordered) {
+			if (row.signingOrder !== order) {
+				await db
+					.update(meetingSignatureRequests)
+					.set({ signingOrder: order, updatedAt: now })
+					.where(eq(meetingSignatureRequests.id, row.id))
+			}
+			order += 1
+		}
+
+		return {
+			toSignUserIds,
+			liveSignerIdsInOrder: live.map(r => r.signerUserId),
+		}
+	}
+
+	/**
 	 * Persist invited pre-signed parties onto MSR as already-signed so they appear as DocOnChain
 	 * Viewers and receive ENB pad / attestation rows (same path as assigned principals/witnesses).
 	 */
@@ -4502,6 +4734,10 @@ export class MeetingSignersService {
 			args.appointmentId,
 			args.documentId
 		)
+		// Never enroll Unsigned (`to_sign`) parties as viewers — they must sign live.
+		const toSignEmails = new Set(
+			toSignInvitedPartyEmailsFromSigningDetails(details).map(p => p.email)
+		)
 		for (const party of preSignedInvitedPartyEmailsFromSigningDetails(details)) {
 			emailRoles.set(party.email, party.role)
 		}
@@ -4523,16 +4759,17 @@ export class MeetingSignersService {
 			for (const invite of invites) {
 				const role: MeetingSignerRole =
 					invite.intendedRole === "witness" ? "witness" : "principal"
+				const email = invite.inviteeEmail.trim().toLowerCase()
+				if (email && toSignEmails.has(email)) continue
 				if (invite.inviteeUserId && !skip.has(invite.inviteeUserId)) {
 					byUserId.set(invite.inviteeUserId, role)
 					continue
 				}
-				const email = invite.inviteeEmail.trim().toLowerCase()
 				if (email && !emailRoles.has(email)) emailRoles.set(email, role)
 			}
 		}
 
-		const emails = [...emailRoles.keys()]
+		const emails = [...emailRoles.keys()].filter(email => !toSignEmails.has(email))
 		if (emails.length) {
 			const emailMatchers = emails.map(email => sql`lower(${users.email}) = ${email}`)
 			const userRows = await db
@@ -4542,6 +4779,7 @@ export class MeetingSignersService {
 			for (const row of userRows) {
 				if (skip.has(row.id) || byUserId.has(row.id)) continue
 				const email = row.email.trim().toLowerCase()
+				if (toSignEmails.has(email)) continue
 				byUserId.set(row.id, emailRoles.get(email) ?? "principal")
 			}
 		}
