@@ -99,8 +99,17 @@ export const VerifyLocationInputSchema = z.object({
 	browserPublicIp: z.string().optional(),
 })
 
+export const VpnGateModeSchema = z.enum(["gps_first", "strict"])
+
+export const VpnGateDecisionSchema = z.enum(["allow", "warn", "block", "inconclusive"])
+
 export const CheckVpnInputSchema = z.object({
 	browserPublicIp: z.string().optional(),
+	/**
+	 * Lobby appointment this pre-check belongs to. Stored on the audit row so a
+	 * dispute can find the check. Omitted by older clients; the check still runs.
+	 */
+	appointmentId: z.string().uuid().optional(),
 })
 
 export const VerifyLocationResultSchema = z.object({
@@ -112,10 +121,23 @@ export const VerifyLocationResultSchema = z.object({
 	ipApiDetails: IpApiDetailsSchema.nullable().optional(),
 	parsedAddress: ParsedAddressSchema.nullable().optional(),
 	clientIp: z.string().optional(),
+	/** Active gate. Older clients ignore this and keep using `allowed` / `reason`. */
+	gateMode: VpnGateModeSchema.optional(),
+	/**
+	 * Reputation outcome separate from the PH country `reason`.
+	 * `warn` still allows entry when `allowed` is true.
+	 */
+	vpnDecision: VpnGateDecisionSchema.optional(),
+	/** Non-blocking notice when `vpnDecision` is `warn`. */
+	vpnWarning: z.string().nullable().optional(),
 })
 
 export const CheckVpnResultSchema = z.object({
 	checked: z.boolean(),
+	/**
+	 * Hard block. `gps_first` leaves this false and reports the flag via
+	 * `reputationFlagged` / `decision: "warn"` so the lobby can continue to GPS.
+	 */
 	isVpn: z.boolean(),
 	message: z.string().optional(),
 	ipInfo: z
@@ -126,6 +148,14 @@ export const CheckVpnResultSchema = z.object({
 		})
 		.nullable()
 		.optional(),
+	gateMode: VpnGateModeSchema.optional(),
+	decision: VpnGateDecisionSchema.optional(),
+	/** True when a provider flag was present, including flags that only warn. */
+	reputationFlagged: z.boolean().optional(),
+	/** Short non-blocking notice for `decision: "warn"`. */
+	warning: z.string().nullable().optional(),
+	/** Machine reason (`confirmed_vpn`, `reputation_flag`, `providers_unavailable`, …). */
+	reason: z.string().optional(),
 })
 
 /**
@@ -169,6 +199,8 @@ export type VerifyLocationInput = z.infer<typeof VerifyLocationInputSchema>
 export type CheckVpnInput = z.infer<typeof CheckVpnInputSchema>
 export type VerifyLocationResult = z.infer<typeof VerifyLocationResultSchema>
 export type CheckVpnResult = z.infer<typeof CheckVpnResultSchema>
+export type VpnGateMode = z.infer<typeof VpnGateModeSchema>
+export type VpnGateDecision = z.infer<typeof VpnGateDecisionSchema>
 export type DisputeVpnBlockInput = z.infer<typeof DisputeVpnBlockInputSchema>
 export type DisputeVpnBlockResult = z.infer<typeof DisputeVpnBlockResultSchema>
 export type LobbyLocationStatusInput = z.infer<typeof LobbyLocationStatusInputSchema>

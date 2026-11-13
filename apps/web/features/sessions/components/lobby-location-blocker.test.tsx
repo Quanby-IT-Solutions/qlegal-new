@@ -246,4 +246,73 @@ describe("LobbyLocationBlocker", () => {
 		expect(screen.getByText(/verify you are in the Philippines/i)).toBeVisible()
 		expect(screen.queryByText(/check for VPN/i)).not.toBeInTheDocument()
 	})
+
+	it("continues to GPS when the quick check only warns", async () => {
+		mockUseQuickVpnCheck.mockReturnValue({
+			vpnCheckResult: {
+				checked: true,
+				isVpn: false,
+				decision: "warn",
+				gateMode: "gps_first",
+				reputationFlagged: true,
+				warning:
+					"We couldn't confirm your location from your network. We'll check with your device location instead.",
+			},
+			browserPublicIp: "203.0.113.10",
+			isChecking: false,
+			performVpnCheck,
+			resetVpnCheck,
+		})
+		mockUseGeolocation.mockReturnValue({
+			position: mockPosition(40),
+			bestPosition: mockPosition(40),
+			error: null,
+			isLoading: false,
+			isTimedOut: false,
+			clearWatch: vi.fn(),
+		})
+
+		renderLobby()
+
+		expect(await screen.findByText(/we'll check with your device location instead/i)).toBeVisible()
+		await waitFor(() => {
+			expect(verifyLocationMutate).toHaveBeenCalled()
+		})
+		expect(mockUseGeolocation).toHaveBeenCalledWith(expect.any(Object), true)
+		expect(
+			screen.queryByRole("heading", { name: /couldn't match your network/i })
+		).not.toBeInTheDocument()
+	})
+
+	it("keeps a strict hard block from starting GPS", async () => {
+		mockUseQuickVpnCheck.mockReturnValue({
+			vpnCheckResult: {
+				checked: true,
+				isVpn: true,
+				decision: "block",
+				gateMode: "strict",
+				ipInfo: { org: "Example VPN", country: "SG" },
+			},
+			browserPublicIp: "203.0.113.10",
+			isChecking: false,
+			performVpnCheck,
+			resetVpnCheck,
+		})
+		mockUseGeolocation.mockReturnValue({
+			position: null,
+			bestPosition: null,
+			error: null,
+			isLoading: false,
+			isTimedOut: false,
+			clearWatch: vi.fn(),
+		})
+
+		renderLobby()
+
+		expect(
+			await screen.findByRole("heading", { name: /couldn't match your network/i })
+		).toBeVisible()
+		expect(mockUseGeolocation).toHaveBeenCalledWith(expect.any(Object), false)
+		expect(verifyLocationMutate).not.toHaveBeenCalled()
+	})
 })
