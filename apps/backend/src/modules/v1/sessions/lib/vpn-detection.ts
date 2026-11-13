@@ -96,3 +96,198 @@ export function vpnDetectionIpInfo(
 		country: proxycheck.ipData?.country ?? ipApi.countryCode ?? undefined,
 	}
 }
+
+export type VpnGateMode = "gps_first" | "strict"
+
+export type VpnGateDecision = "allow" | "warn" | "block" | "inconclusive"
+
+/**
+ * Shown when gps_first lets the lobby continue to the device location.
+ * The hard-block dialog uses different copy.
+ */
+export const GPS_FIRST_NETWORK_WARNING =
+	"We couldn't confirm your location from your network. We'll check with your device location instead."
+
+/**
+ * proxycheck said this address is a VPN or TOR exit (`proxy === "yes"` and type).
+ * ip-api `proxy: true` is not enough — that flag is only a warning in gps_first.
+ */
+export function isConfirmedAnonymiserService(proxycheck: VpnCheckResult): boolean {
+	if (!proxycheck.checked || proxycheck.ipData?.proxy !== "yes") return false
+	return isTrustworthyProxycheckListing(proxycheck.ipData)
+}
+
+export interface VpnProviderSummary {
+	proxycheck: {
+		proxy: string | null
+		type: string | null
+		organisation: string | null
+		country: string | null
+		isocode: string | null
+		asn: string | null
+	}
+	ipApi: {
+		proxy: boolean | null
+		hosting: boolean | null
+		org: string | null
+		countryCode: string | null
+	}
+}
+
+function asProxyCheckIpData(
+	proxycheck: VpnCheckResult | ProxyCheckIpData | null
+): ProxyCheckIpData | null {
+	if (!proxycheck) return null
+	const record = proxycheck as VpnCheckResult & ProxyCheckIpData
+	if (typeof record.isVpn === "boolean") return record.ipData ?? null
+	return record
+}
+
+export function vpnProviderSummary(
+	ipApi: IpApiCheckResult | null,
+	proxycheck: VpnCheckResult | ProxyCheckIpData | null
+): VpnProviderSummary {
+	const ipData = asProxyCheckIpData(proxycheck)
+	return {
+		proxycheck: {
+			proxy: ipData?.proxy ?? null,
+			type: ipData?.type ?? null,
+			organisation: ipData?.organisation ?? null,
+			country: ipData?.country ?? null,
+			isocode: ipData?.isocode ?? null,
+			asn: ipData?.asn ?? null,
+		},
+		ipApi: {
+			proxy: ipApi ? ipApi.isProxy : null,
+			hosting: ipApi ? ipApi.isHosting : null,
+			org: ipApi?.org ?? null,
+			countryCode: ipApi?.countryCode ?? null,
+		},
+	}
+}
+
+export interface VpnPolicyDecision {
+	decision: VpnGateDecision
+	reputationFlagged: boolean
+	confirmedAnonymiser: boolean
+	locationMismatch: boolean
+	ipCountryMismatch: boolean
+	gpsOutsideRequiredCountry: boolean
+	reason: string
+	errorCode: string | null
+}
+
+function emptyDecision(decision: VpnGateDecision, reason: string): VpnPolicyDecision {
+	return {
+		decision,
+		reputationFlagged: false,
+		confirmedAnonymiser: false,
+		locationMismatch: false,
+		ipCountryMismatch: false,
+		gpsOutsideRequiredCountry: false,
+		reason,
+		errorCode: decision === "block" ? "VPN_DETECTED" : null,
+	}
+}
+
+/**
+ * Pre-GPS check. `gps_first` never returns `block` — a flag is a warning so the
+ * lobby can ask for device location. `strict` blocks on `isVpnOrProxyActive`.
+ */
+export function decideQuickVpnCheck(
+	ipApi: IpApiCheckResult,
+	proxycheck: VpnCheckResult,
+	mode: VpnGateMode
+): VpnPolicyDecision {
+	if (!ipApi.checked && !proxycheck.checked) {
+		return emptyDecision("inconclusive", "providers_unavailable")
+	}
+
+	const confirmedAnonymiser = isConfirmedAnonymiserService(proxycheck)
+	const reputationFlagged = isVpnOrProxyActive(ipApi, proxycheck) || confirmedAnonymiser
+	if (!reputationFlagged) {
+		return emptyDecision("allow", "clean")
+	}
+
+	const reason = confirmedAnonymiser ? "confirmed_vpn" : "reputation_flag"
+	if (mode === "strict") {
+		return {
+			...emptyDecision("block", reason),
+			reputationFlagged: true,
+			confirmedAnonymiser,
+			errorCode: "VPN_DETECTED",
+		}
+	}
+
+	return {
+		...emptyDecision("warn", reason),
+		reputationFlagged: true,
+		confirmedAnonymiser,
+	}
+}
+
+export interface GpsFirstVerifyInput {
+	ipApi: IpApiCheckResult | null
+	proxycheck: VpnCheckResult | null
+	gpsCountry: string | null
+	requireCountry: string
+}
+
+/**
+ * gps_first hard-blocks only when a confirmed VPN/TOR exit AND a location
+ * mismatch are both true. Either signal alone is a warning. The PH-only GPS
+ * requirement is applied by the caller after this returns, so "GPS not in PH"
+ * without a confirmed VPN is not a VPN block.
+ */
+export function decideGpsFirstVerify(input: GpsFirstVerifyInput): VpnPolicyDecision {
+	const proxycheck = input.proxycheck ?? { checked: false, isVpn: false, ipData: null }
+	const ipApi = input.ipApi
+	const confirmedAnonymiser = isConfirmedAnonymiserService(proxycheck)
+	const reputationFlagged =
+		confirmedAnonymiser || (ipApi ? isVpnOrProxyActive(ipApi, proxycheck) : false)
+
+	const gpsCountry = input.gpsCountry?.trim().toUpperCase() ?? ""
+	const gpsComparable = /^[A-Z]{2}$/.test(gpsCountry)
+	const ipCountry = resolveIpCountryCode(ipApi, proxycheck.ipData)
+	const ipCountryMismatch = Boolean(gpsComparable && ipCountry && ipCountry !== gpsCountry)
+	const requireCountry = input.requireCountry.trim().toUpperCase()
+	const gpsOutsideRequiredCountry = Boolean(
+		gpsComparable && requireCountry && gpsCountry !== requireCountry
+	)
+	const locationMismatch = ipCountryMismatch || gpsOutsideRequiredCountry
+
+	if (confirmedAnonymiser && locationMismatch) {
+		const ipMismatch = ipCountryMismatch
+		return {
+			decision: "block",
+			reputationFlagged: true,
+			confirmedAnonymiser: true,
+			locationMismatch: true,
+			ipCountryMismatch,
+			gpsOutsideRequiredCountry,
+			reason: ipMismatch ? "confirmed_vpn_country_mismatch" : "confirmed_vpn_outside_country",
+			errorCode: ipMismatch ? "VPN_COUNTRY_MISMATCH" : "VPN_CONFIRMED_OUTSIDE_COUNTRY",
+		}
+	}
+
+	if (reputationFlagged || ipCountryMismatch) {
+		let reason = "reputation_flag"
+		if (confirmedAnonymiser) reason = "confirmed_vpn_location_matches"
+		else if (ipCountryMismatch) reason = "country_mismatch_without_vpn"
+		return {
+			decision: "warn",
+			reputationFlagged: reputationFlagged || ipCountryMismatch,
+			confirmedAnonymiser,
+			locationMismatch,
+			ipCountryMismatch,
+			gpsOutsideRequiredCountry,
+			reason,
+			errorCode: null,
+		}
+	}
+
+	return {
+		...emptyDecision("allow", "clean"),
+		gpsOutsideRequiredCountry,
+	}
+}

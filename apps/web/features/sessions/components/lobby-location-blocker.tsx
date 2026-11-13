@@ -42,6 +42,7 @@ import {
 	locationStatusFromGeoErrorCode,
 } from "@/features/sessions/lib/progressive-geolocation"
 import {
+	GPS_FIRST_NETWORK_NOTICE,
 	isQuickVpnCheckPassed,
 	shouldBlockOnWebrtcMismatch,
 	shouldTreatAsVpnBlock,
@@ -164,7 +165,7 @@ export function LobbyLocationBlocker({
 		isChecking: isVpnChecking,
 		performVpnCheck,
 		resetVpnCheck,
-	} = useQuickVpnCheck()
+	} = useQuickVpnCheck(appointmentId)
 
 	const [locationStatus, setLocationStatus] = React.useState<LocationStatus>("awaiting_liveness")
 	const [verificationResult, setVerificationResult] = React.useState<VerifyLocationResult | null>(
@@ -283,7 +284,7 @@ export function LobbyLocationBlocker({
 			console.log("[Location Verification Debug] Quick VPN result", vpnCheckResult)
 		}
 
-		if (vpnCheckResult.checked && vpnCheckResult.isVpn) {
+		if (!isQuickVpnCheckPassed(vpnCheckResult)) {
 			setLocationStatus("vpn_detected")
 			setVpnInfo(vpnInfoFromCheckResult(vpnCheckResult))
 			setHasAttemptedVerification(true)
@@ -441,7 +442,7 @@ export function LobbyLocationBlocker({
 		vpnDetectionEnabled,
 	])
 
-	// Step 4: WebRTC vs server IP — warn on mismatch unless backend also found VPN evidence.
+	// Step 4: WebRTC vs server IP. gps_first never hard-blocks here; strict still can.
 	React.useEffect(() => {
 		if (!pipelineActive || !isClientValidationPending || webrtcLeak.isLoading) return
 
@@ -454,7 +455,10 @@ export function LobbyLocationBlocker({
 		const serverIpTrusted = isTrustedServerIpForWebrtc(expectedIp)
 
 		if (serverIpTrusted && webrtcLeak.isLeaking) {
-			const shouldBlock = shouldBlockOnWebrtcMismatch(verificationResult)
+			const shouldBlock = shouldBlockOnWebrtcMismatch(
+				verificationResult,
+				vpnCheckResult?.gateMode ?? verificationResult?.gateMode
+			)
 			if (isDebug) {
 				// eslint-disable-next-line no-console
 				console.warn("[Location Verification Debug] WebRTC IP mismatch", {
@@ -493,6 +497,7 @@ export function LobbyLocationBlocker({
 		webrtcLeak.leakedIps,
 		isDebug,
 		vpnDetectionEnabled,
+		vpnCheckResult?.gateMode,
 	])
 
 	const retryVpnCheck = React.useCallback(async () => {
@@ -515,7 +520,7 @@ export function LobbyLocationBlocker({
 		const result = await performVpnCheck()
 		setIsRetryingVpn(false)
 
-		if (result.checked && result.isVpn) {
+		if (!isQuickVpnCheckPassed(result)) {
 			setLocationStatus("vpn_detected")
 			setVpnInfo(vpnInfoFromCheckResult(result))
 			setHasAttemptedVerification(true)
@@ -587,7 +592,7 @@ export function LobbyLocationBlocker({
 		} else if (locationStatus === "verified") {
 			statusLabel = "Location Verified"
 		} else if (locationStatus === "vpn_detected") {
-			statusLabel = "VPN or proxy detected — turn it off to continue"
+			statusLabel = "We couldn't match your network to your location"
 		} else if (locationStatus === "permission_denied") {
 			statusLabel = locationRecoveryFailed ? "Location permission denied" : "Location is turned off"
 		}
@@ -616,7 +621,7 @@ export function LobbyLocationBlocker({
 	return (
 		<>
 			<div className={cn("flex h-full min-h-0 flex-col", className)}>
-				<Card className="flex h-full flex-col overflow-visible shadow-xs">
+				<Card className="shadow-xs flex h-full flex-col overflow-visible">
 					<CardHeader className={compact ? "gap-1 px-3 py-3 pb-2" : undefined}>
 						<CardTitle className={compact ? "text-sm" : "text-base"}>{title}</CardTitle>
 						<CardDescription className={compact ? "text-xs leading-snug" : undefined}>
@@ -627,19 +632,19 @@ export function LobbyLocationBlocker({
 											? "After liveness, we verify GPS in the Philippines."
 											: "We verify GPS in the Philippines."
 										: requiresPriorLiveness
-											? "After liveness, we check for VPN/proxy, then verify GPS in the Philippines."
-											: "We check for VPN/proxy, then verify GPS in the Philippines."))
+											? "After liveness, we check the network, then verify GPS in the Philippines."
+											: "We check the network, then verify GPS in the Philippines."))
 								: (description ??
 									(skipVpnCheck
 										? requiresPriorLiveness
 											? "After identity liveness is complete, we request GPS and verify you are in the Philippines."
 											: "We request GPS and verify you are in the Philippines."
 										: requiresPriorLiveness
-											? "After identity liveness is complete, we check for VPN or proxy first. Only when your network is clear do we request GPS and verify you are in the Philippines."
-											: "We check for VPN or proxy first. Only when your network is clear do we request GPS and verify you are in the Philippines."))}
+											? "After identity liveness is complete, we look at your network and then confirm your device is in the Philippines."
+											: "We look at your network and then confirm your device is in the Philippines."))}
 						</CardDescription>
 					</CardHeader>
-					<CardContent className={cn(compact ? "mt-auto px-3 pt-0 pb-3" : undefined)}>
+					<CardContent className={cn(compact ? "mt-auto px-3 pb-3 pt-0" : undefined)}>
 						<div className="flex items-start gap-3">
 							<HugeiconsIcon
 								icon={statusIcon}
@@ -662,8 +667,12 @@ export function LobbyLocationBlocker({
 									<p className="text-muted-foreground text-xs">{awaitingLivenessMessage}</p>
 								) : locationStatus === "vpn_detected" ? (
 									<p className="text-muted-foreground text-xs">
-										Disconnect your VPN or proxy, then tap &quot;Try again&quot; in the dialog to
-										continue.
+										Turn off any VPN or private relay, then tap &quot;Try again&quot;. If you
+										aren&apos;t using one, use the report option.
+									</p>
+								) : vpnCheckResult?.decision === "warn" && locationStatus !== "verified" ? (
+									<p className="text-muted-foreground text-xs">
+										{vpnCheckResult.warning ?? GPS_FIRST_NETWORK_NOTICE}
 									</p>
 								) : locationStatus === "permission_denied" &&
 								  !locationRecoveryFailed ? null : locationStatus !== "verified" ? (

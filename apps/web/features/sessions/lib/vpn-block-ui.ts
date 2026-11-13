@@ -1,4 +1,7 @@
-import type { CheckVpnResult, VerifyLocationResult } from "@repo/contracts"
+import type { CheckVpnResult, VerifyLocationResult, VpnGateMode } from "@repo/contracts"
+
+export const GPS_FIRST_NETWORK_NOTICE =
+	"We couldn't confirm your location from your network. We'll check with your device location instead."
 
 interface VpnBlockReasonInput {
 	result?: VerifyLocationResult | null
@@ -15,21 +18,32 @@ interface VpnBlockReasonCopy {
 }
 
 /**
- * Geolocation may start when VPN is not positively detected.
- * Inconclusive checks (checked: false) proceed — blocking only on confirmed VPN.
+ * Geolocation may start unless the server asked for a hard block.
+ * `gps_first` warnings (`decision: "warn"`) continue to the device location.
+ * Inconclusive checks proceed.
  */
 export function isQuickVpnCheckPassed(result: CheckVpnResult | null): boolean {
 	if (result === null) return false
+	if (result.decision === "block") return false
+	if (
+		result.decision === "warn" ||
+		result.decision === "allow" ||
+		result.decision === "inconclusive"
+	) {
+		return true
+	}
 	if (result.checked && result.isVpn) return false
 	return true
 }
 
-/** Show the turn-off-VPN dialog only on confirmed detection. */
+/**
+ * The blocking dialog is only for a server hard block.
+ * A reputation flag on an allowed result is a warning and must not reopen it.
+ */
 export function shouldTreatAsVpnBlock(result: VerifyLocationResult): boolean {
-	if (result.reason === "vpn_detected") return true
-	if (result.vpnDetails) return true
-	if (result.ipApiDetails?.isProxy === true) return true
-	return false
+	if (result.vpnDecision === "warn" || result.vpnDecision === "allow") return false
+	if (result.allowed) return false
+	return result.reason === "vpn_detected"
 }
 
 /**
@@ -37,7 +51,22 @@ export function shouldTreatAsVpnBlock(result: VerifyLocationResult): boolean {
  * browser privacy). Treat that as a warning unless the backend also saw VPN/proxy evidence
  * or an IP-vs-GPS country mismatch.
  */
-export function shouldBlockOnWebrtcMismatch(result: VerifyLocationResult | null): boolean {
+/**
+ * WebRTC ICE vs the server IP.
+ *
+ * In `gps_first` this never hard-blocks. A different ICE address, an ip-api proxy
+ * flag, or an IP country that disagrees with GPS is a warning at most, and the
+ * server already decided that. Blocking here would undo that decision.
+ *
+ * In `strict` (or when the server omits the mode) the previous rule stays:
+ * block only when the backend also saw VPN/proxy evidence or a country mismatch.
+ */
+export function shouldBlockOnWebrtcMismatch(
+	result: VerifyLocationResult | null,
+	gateMode?: VpnGateMode
+): boolean {
+	const mode = gateMode ?? result?.gateMode
+	if (mode === "gps_first") return false
 	if (!result) return false
 	if (shouldTreatAsVpnBlock(result)) return true
 	if (result.debugInfo?.errorCode === "VPN_IP_PATH_MISMATCH") return true
@@ -80,70 +109,73 @@ export function vpnInfoFromCheckResult(
 export function getVpnBlockReasonCopy({ result, ipInfo }: VpnBlockReasonInput): VpnBlockReasonCopy {
 	if (ipInfo?.org === "WebRTC mismatch") {
 		return {
-			title: "Your browser and network IP do not match",
+			title: "Your browser reported a different network address",
 			description:
-				"Your browser reported a different public IP from the one the meeting server verified. This can happen when a VPN, proxy, browser privacy setting, or network security tool is routing only part of your traffic.",
+				"Your browser and the meeting server don't see the same public address. A VPN, private relay, or browser privacy setting can cause that. Turn off the relay, or report this if you aren't using one.",
 		}
 	}
 
 	if (result?.debugInfo?.errorCode === "VPN_IP_PATH_MISMATCH") {
 		return {
-			title: "Your network is using different public IP paths",
+			title: "Your browser and the meeting server saw different networks",
 			description:
-				"The IP seen by your browser does not match the IP seen by the meeting server. This often points to a VPN, proxy, secure gateway, or router-level privacy service on the WiFi network.",
+				"The network your browser is using does not match the one the meeting server sees. This can happen with a VPN, private relay, or a privacy feature on the WiFi network. Turn it off, then try again.",
 		}
 	}
 
-	if (result?.debugInfo?.errorCode === "VPN_COUNTRY_MISMATCH") {
+	if (
+		result?.debugInfo?.errorCode === "VPN_COUNTRY_MISMATCH" ||
+		result?.debugInfo?.errorCode === "VPN_CONFIRMED_OUTSIDE_COUNTRY"
+	) {
 		const gpsCountry = result.details?.countryCode
 		const networkCountry =
-			result.ipApiDetails?.countryCode ?? result.vpnDetails?.country ?? ipInfo?.country
+			result.ipApiDetails?.countryCode ??
+			result.vpnDetails?.isocode ??
+			result.vpnDetails?.country ??
+			ipInfo?.country
 		const countryText =
 			networkCountry && gpsCountry
-				? ` The network appears to be in ${networkCountry}, but your GPS is in ${gpsCountry}.`
+				? ` The network appears to be in ${networkCountry}, and your device location is ${gpsCountry}.`
 				: ""
 
 		return {
-			title: "Your network location does not match your GPS",
-			description: `Your GPS and internet connection are pointing to different countries.${countryText} This usually happens with a VPN, proxy, or routed WiFi network.`,
+			title: "Your network and your device are in different places",
+			description: `Your device location and your network don't match.${countryText} Turn off any VPN or private relay so they can match, or report this if that doesn't apply.`,
 		}
 	}
 
-	if (result?.vpnDetails?.proxy === "yes") {
+	if (result?.vpnDetails?.proxy === "yes" && isConfirmedVpnType(result.vpnDetails.type)) {
 		return {
-			title: "This network is listed as a VPN or proxy",
+			title: "This network is listed as a VPN or private relay",
 			description:
-				"Our network check identified your current public IP as a VPN/proxy connection. Disconnect the VPN or switch to a different network, then try again.",
+				"This public address is listed as a VPN or TOR exit, and it doesn't match your device location. Turn off the VPN or private relay, then try again. If you aren't using one, use the report option.",
 		}
 	}
 
-	if (result?.ipApiDetails?.isProxy === true) {
+	if (result?.vpnDetails?.proxy === "yes" || result?.ipApiDetails?.isProxy === true) {
 		return {
-			title: "This network IP is flagged as a proxy",
+			title: "We couldn't confirm your location from your network",
 			description:
-				"Your current WiFi or internet provider IP is being reported as a proxy/VPN-type connection. This can happen on shared WiFi, office networks, or networks with privacy/security routing.",
-		}
-	}
-
-	if (result?.ipApiDetails?.checked === true || result?.vpnDetails) {
-		return {
-			title: "This network looks like a masked connection",
-			description:
-				"Our location check could not trust this network because it has VPN/proxy-like signals. Try turning off any VPN/proxy tools or use another network.",
+				"Something about this network made the location check uncertain. We'll use your device location when we can. If you were asked to stop here, turn off any VPN or private relay, or report this if you aren't using one.",
 		}
 	}
 
 	if (ipInfo?.isp || ipInfo?.org) {
 		return {
-			title: "This network was flagged during the VPN check",
+			title: "We couldn't confirm your location from your network",
 			description:
-				"The quick network check flagged this connection before GPS verification. This can be caused by VPN software, browser proxy extensions, or WiFi that routes traffic through a proxy.",
+				"This connection needs another look before we can continue. Turn off any VPN or private relay (including iCloud Private Relay or Cloudflare WARP), then try again. If you aren't using one, report this.",
 		}
 	}
 
 	return {
-		title: "We could not verify this network",
+		title: "We couldn't confirm your location from your network",
 		description:
-			"The connection looks like it may be masking your real location. Turn off VPN or proxy tools, then try again.",
+			"Turn off any VPN or private relay, then try again. If you aren't using one, use the report option and support will follow up.",
 	}
+}
+
+function isConfirmedVpnType(type: string | undefined): boolean {
+	const normalized = type?.trim().toLowerCase()
+	return normalized === "vpn" || normalized === "tor"
 }

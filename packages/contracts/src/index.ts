@@ -408,6 +408,8 @@ export type {
 	LocationVerificationDetails,
 	VerifyLocationInput,
 	VerifyLocationResult,
+	VpnGateDecision,
+	VpnGateMode,
 } from "./modules/v1/sessions/location-verification.schema.js"
 export type {
 	CapturePresenceAnchorInput,
