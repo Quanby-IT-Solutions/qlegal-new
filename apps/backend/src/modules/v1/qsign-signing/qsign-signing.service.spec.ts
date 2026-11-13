@@ -162,6 +162,9 @@ describe("qsign signing placement", () => {
 		const method = source.slice(start, end)
 		expect(method).toMatch(/ensureNotaryCertificateSignatureField/)
 		expect(method).toMatch(/certificatePages > 0/)
+		// Ceremony viewers use loadParty; only the ENP provisions the cert field.
+		expect(method).toMatch(/await this\.loadParty\(/)
+		expect(method).toMatch(/userId === party\.enpUserId/)
 	})
 
 	beforeAll(async () => {
@@ -1158,5 +1161,15 @@ describe("qsign signing placement", () => {
 		expect(JSON.stringify({ inserts: state.inserts, updates: state.updates })).not.toContain(
 			p12Base64
 		)
+	})
+})
+
+describe("qsign completeSigning ENB sync", () => {
+	it("hooks meeting Complete into ENB progressive sync + auto-record", () => {
+		const source = readFileSync(join(__dirname, "qsign-signing.service.ts"), "utf8")
+		expect(source).toMatch(/syncMeetingEnbAfterComplete/)
+		expect(source).toMatch(/QSIGN_ENB_SYNC/)
+		expect(source).toMatch(/syncProgressiveEnbAfterDocumentSigning/)
+		expect(source).toMatch(/autoRecordDoconchainEnbSignaturesIfDocumentComplete/)
 	})
 })

@@ -27,6 +27,7 @@ export function QsignMeetingPlotPage({ meetingId }: { meetingId: string }) {
 	const documentId = searchParams.get("documentFileId")?.trim() ?? ""
 	const documentName = searchParams.get("documentName")?.trim() || "Document"
 	const { data: session, isPending: sessionPending } = authClient.useSession()
+	const userId = session?.user?.id
 	const signersQ = useListMeetingDocumentSignersQuery(meetingId, documentId || "__missing__", {
 		pollWhileSigning: false,
 	})
@@ -36,6 +37,10 @@ export function QsignMeetingPlotPage({ meetingId }: { meetingId: string }) {
 	const signersResult = signersQ.data as ListMeetingDocumentSignersResult | undefined
 	const isQsign = isQsignSigningProvider(signersResult?.signingProvider)
 	const signers = placementSignersFromMeeting(signersResult?.signers)
+	const self = userId
+		? (signersResult?.signers ?? []).find(row => row.userId === userId)
+		: undefined
+	const canPlot = self?.role === "notary"
 
 	React.useEffect(() => {
 		if (sessionPending) return
@@ -62,7 +67,7 @@ export function QsignMeetingPlotPage({ meetingId }: { meetingId: string }) {
 		})
 	}
 
-	if (sessionPending || !session?.user) {
+	if (sessionPending || !session?.user || !userId) {
 		return (
 			<div className="text-muted-foreground flex items-center justify-center gap-2 py-16 text-sm">
 				<Spinner />
@@ -94,10 +99,34 @@ export function QsignMeetingPlotPage({ meetingId }: { meetingId: string }) {
 		)
 	}
 
+	if (signersQ.isError) {
+		return (
+			<div className="mx-auto max-w-lg space-y-3 py-16 text-center">
+				<p className="text-sm">
+					You do not have access to plot fields for this meeting document.
+				</p>
+				<Button type="button" variant="outline" onClick={() => void finish()}>
+					Return to session
+				</Button>
+			</div>
+		)
+	}
+
 	if (!isQsign) {
 		return (
 			<div className="mx-auto max-w-lg space-y-3 py-16 text-center">
 				<p className="text-sm">This document is not using in-house plotting.</p>
+				<Button type="button" variant="outline" onClick={() => void finish()}>
+					Return to session
+				</Button>
+			</div>
+		)
+	}
+
+	if (!canPlot) {
+		return (
+			<div className="mx-auto max-w-lg space-y-3 py-16 text-center">
+				<p className="text-sm">Only the assigned ENP can place signature fields.</p>
 				<Button type="button" variant="outline" onClick={() => void finish()}>
 					Return to session
 				</Button>
@@ -117,21 +146,26 @@ export function QsignMeetingPlotPage({ meetingId }: { meetingId: string }) {
 	}
 
 	return (
-		<div className="flex h-[100dvh] min-h-0 flex-col gap-3 p-4">
-			<header className="flex flex-wrap items-start justify-between gap-3">
+		<div className="bg-background flex h-[100dvh] min-h-0 flex-col">
+			<header className="border-border flex shrink-0 flex-wrap items-start justify-between gap-3 border-b px-3 py-2.5 sm:px-4">
 				<div className="min-w-0">
-					<h1 className="text-lg font-semibold">Place signature fields</h1>
-					<p className="text-muted-foreground text-sm">
-						Place fields for each signer. They save as you work. Return to session when finished —
-						the meeting video stays open in the other tab.
+					<h1 className="text-base font-semibold sm:text-lg">Place signature fields</h1>
+					<p className="text-muted-foreground mt-0.5 text-xs sm:text-sm">
+						Fields save as you work. Return to session when done — meeting video stays open.
 					</p>
 					<p className="text-muted-foreground mt-1 truncate text-xs">{documentName}</p>
 				</div>
-				<Button type="button" variant="default" disabled={closing} onClick={() => void finish()}>
+				<Button
+					type="button"
+					variant="default"
+					className="hidden h-10 shrink-0 px-4 font-semibold lg:inline-flex"
+					disabled={closing}
+					onClick={() => void finish()}
+				>
 					{closing ? "Saving…" : "Return to session"}
 				</Button>
 			</header>
-			<div className="min-h-0 flex-1">
+			<div className="min-h-0 flex-1 px-3 pt-2 pb-[calc(4.75rem+env(safe-area-inset-bottom))] sm:px-4 lg:pb-4">
 				<QsignFieldPlacement
 					scope={{
 						kind: "meeting",
@@ -145,6 +179,16 @@ export function QsignMeetingPlotPage({ meetingId }: { meetingId: string }) {
 						flushRef.current = flush
 					}}
 				/>
+			</div>
+			<div className="border-border bg-background fixed inset-x-0 bottom-0 z-40 border-t px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
+				<Button
+					type="button"
+					className="h-11 w-full font-semibold"
+					disabled={closing}
+					onClick={() => void finish()}
+				>
+					{closing ? "Saving…" : "Return to session"}
+				</Button>
 			</div>
 		</div>
 	)

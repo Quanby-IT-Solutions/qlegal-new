@@ -22,6 +22,7 @@ import {
 	quicksignProjects,
 	registryActs,
 	sessionRooms,
+	signingDocumentFields,
 	users,
 } from "@repo/db/schema"
 
@@ -75,6 +76,14 @@ function parseFileObjectIdFromDescription(description: string | null | undefined
 			return segment.slice(MEETING_FILE_DEDUPE_PREFIX.length).trim() || null
 		}
 	}
+	return null
+}
+
+/** ENB book PDF only embeds png/jpeg — typed names are not rasterized here. */
+function qsignRasterSignatureDataUrl(value: string): string | null {
+	const trimmed = value.trim()
+	if (!trimmed) return null
+	if (/^data:image\/(png|jpe?g);base64,/i.test(trimmed)) return trimmed
 	return null
 }
 
@@ -810,7 +819,7 @@ export class MeetingEnbSigningService {
 
 		if (recorded > 0) {
 			this.log.log(
-				`ENB auto-recorded ${recorded} DocOnChain signature(s) onto notarial book appointment=${appointmentId}`
+				`ENB auto-recorded ${recorded} e-sign signature(s) onto notarial book appointment=${appointmentId}`
 			)
 		}
 
@@ -2033,6 +2042,7 @@ export class MeetingEnbSigningService {
 				status: quicksignProjects.status,
 				signingMode: quicksignProjects.signingMode,
 				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+				signingProvider: quicksignProjects.signingProvider,
 			})
 			.from(quicksignProjects)
 			.where(
@@ -2051,6 +2061,7 @@ export class MeetingEnbSigningService {
 				documentFileObjectId: quicksignProjects.documentFileObjectId,
 				signingMode: quicksignProjects.signingMode,
 				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+				signingProvider: quicksignProjects.signingProvider,
 			})
 			.from(quicksignProjects)
 			.where(eq(quicksignProjects.appointmentId, appointmentId))
@@ -2062,6 +2073,7 @@ export class MeetingEnbSigningService {
 				status: byAppointment.status,
 				signingMode: byAppointment.signingMode,
 				doconchainProjectUuid: byAppointment.doconchainProjectUuid,
+				signingProvider: byAppointment.signingProvider,
 			}
 		}
 
@@ -2071,6 +2083,7 @@ export class MeetingEnbSigningService {
 				status: quicksignProjects.status,
 				signingMode: quicksignProjects.signingMode,
 				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+				signingProvider: quicksignProjects.signingProvider,
 			})
 			.from(quicksignProjects)
 			.where(
@@ -2084,8 +2097,38 @@ export class MeetingEnbSigningService {
 		return row
 	}
 
+	/** Live in-app qsign (no DocOnChain UUID) — same ENB auto-record treatment as live e-sign. */
+	private async documentUsesQsignLiveSigning(
+		appointmentId: string,
+		documentFileId: string
+	): Promise<boolean> {
+		const [qs] = await db
+			.select({ signingProvider: quicksignProjects.signingProvider })
+			.from(quicksignProjects)
+			.where(
+				and(
+					eq(quicksignProjects.appointmentId, appointmentId),
+					eq(quicksignProjects.documentFileObjectId, documentFileId)
+				)
+			)
+			.limit(1)
+		if (qs?.signingProvider === "qsign") return true
+
+		const [req] = await db
+			.select({ signingProvider: meetingSignatureRequests.signingProvider })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, documentFileId)
+				)
+			)
+			.limit(1)
+		return req?.signingProvider === "qsign"
+	}
+
 	/**
-	 * IEN/REN live meetings: ENB records the signature already applied on DocOnChain.
+	 * IEN/REN live meetings: ENB records the signature already applied on DocOnChain / qsign.
 	 * Pre-signed IEN/REN are excluded — parties never sign on DocOnChain, so they use the in-app pad.
 	 * Commission hearings are excluded.
 	 */
@@ -2108,6 +2151,8 @@ export class MeetingEnbSigningService {
 		if (await isPreSignedMeetingDocument(apt.id, documentFileId)) return false
 		const qs = await this.loadMeetingDoconchainProject(apt.enpUserId, documentFileId, apt.id)
 		if (qs?.signingMode === "pre_signed") return false
+		if (qs?.signingProvider === "qsign") return true
+		if (await this.documentUsesQsignLiveSigning(apt.id, documentFileId)) return true
 		return Boolean(qs?.doconchainProjectUuid?.trim())
 	}
 
@@ -2145,6 +2190,13 @@ export class MeetingEnbSigningService {
 			args.documentFileId,
 			args.apt.id
 		)
+		if (
+			qs?.signingProvider === "qsign" ||
+			(await this.documentUsesQsignLiveSigning(args.apt.id, args.documentFileId))
+		) {
+			return this.resolveQsignPrincipalSignatureDataUrl(args)
+		}
+
 		const projectUuid = qs?.doconchainProjectUuid?.trim()
 		if (!projectUuid) {
 			throw new ORPCError("BAD_REQUEST", {
@@ -2184,6 +2236,51 @@ export class MeetingEnbSigningService {
 		}
 
 		return this.resolveDoconchainPrincipalSignatureDataUrl(args)
+	}
+
+	/** Pull raster ink already stored on qsign ceremony signature fields for this party. */
+	private async resolveQsignPrincipalSignatureDataUrl(args: {
+		apt: typeof appointments.$inferSelect
+		documentFileId: string
+		signerUserId: string
+	}): Promise<string> {
+		const rows = await db
+			.select({
+				signatureValue: signingDocumentFields.signatureValue,
+				type: signingDocumentFields.type,
+				purpose: signingDocumentFields.purpose,
+				signedAt: signingDocumentFields.signedAt,
+			})
+			.from(signingDocumentFields)
+			.where(
+				and(
+					eq(signingDocumentFields.appointmentId, args.apt.id),
+					eq(signingDocumentFields.documentFileObjectId, args.documentFileId),
+					eq(signingDocumentFields.signerUserId, args.signerUserId),
+					eq(signingDocumentFields.type, "signature"),
+					isNull(signingDocumentFields.purpose)
+				)
+			)
+			.orderBy(desc(signingDocumentFields.signedAt), desc(signingDocumentFields.updatedAt))
+
+		for (const row of rows) {
+			const dataUrl = qsignRasterSignatureDataUrl(row.signatureValue ?? "")
+			if (!dataUrl || dataUrl.length < 32) continue
+			if (dataUrl.length > 600_000) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Qsign signature image is too large to store in the notarial book",
+				})
+			}
+			this.log.log(
+				`ENB: recorded qsign signature for ${args.signerUserId} appointment=${args.apt.id}`
+			)
+			return dataUrl
+		}
+
+		throw new ORPCError("BAD_REQUEST", {
+			message:
+				"Qsign has no drawn/uploaded signature image for this party yet. They can finish the notarial book with the in-app pad, or re-sign the document with a drawn mark.",
+		})
 	}
 
 	private async resolveDoconchainPrincipalSignatureDataUrl(args: {
@@ -2393,9 +2490,10 @@ export class MeetingEnbSigningService {
 	 * Pending ENB rows that still need the in-app pad (pre-signed docs). Live DocOnChain
 	 * rows are auto-recorded on seal and must not get pad invites — but a mixed meeting can
 	 * have both, so we never skip invites for the whole appointment.
+	 * Qsign rows without a png/jpeg ceremony image still need the pad (typed-only ink).
 	 */
 	private async filterPendingThatNeedEnbPad<
-		T extends { signerRole: string; registryActId: string },
+		T extends { signerRole: string; registryActId: string; signerUserId: string },
 	>(apt: typeof appointments.$inferSelect, pending: T[]): Promise<T[]> {
 		const out: T[] = []
 		for (const row of pending) {
@@ -2408,12 +2506,26 @@ export class MeetingEnbSigningService {
 				.where(eq(registryActs.id, row.registryActId))
 				.limit(1)
 			const fileId = parseFileObjectIdFromDescription(act?.description)
-			const useDoconchain = await this.shouldRecordDoconchainPrincipalSignature(
+			const useAutoRecord = await this.shouldRecordDoconchainPrincipalSignature(
 				apt,
 				fileId,
 				signerRole
 			)
-			if (!useDoconchain) out.push(row)
+			if (!useAutoRecord) {
+				out.push(row)
+				continue
+			}
+			if (fileId && (await this.documentUsesQsignLiveSigning(apt.id, fileId))) {
+				try {
+					await this.resolveQsignPrincipalSignatureDataUrl({
+						apt,
+						documentFileId: fileId,
+						signerUserId: row.signerUserId,
+					})
+				} catch {
+					out.push(row)
+				}
+			}
 		}
 		return out
 	}

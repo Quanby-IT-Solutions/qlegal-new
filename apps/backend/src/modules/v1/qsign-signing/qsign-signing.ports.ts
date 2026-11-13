@@ -48,3 +48,14 @@ export type QsignStepUp = {
 export type QsignNextTurnNotifier = {
 	sendSequentialIenInvitesIfDue(projectId: string): Promise<void>
 }
+
+/** Meeting ENB auto-record after qsign Complete (parity with DocOnChain seal path). */
+export const QSIGN_ENB_SYNC = Symbol("QSIGN_ENB_SYNC")
+
+export type QsignEnbSync = {
+	syncProgressiveEnbAfterDocumentSigning(
+		appointmentId: string,
+		documentFileObjectId: string
+	): Promise<void>
+	autoRecordDoconchainEnbSignaturesIfDocumentComplete(appointmentId: string): Promise<void>
+}
