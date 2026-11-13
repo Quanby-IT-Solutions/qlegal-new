@@ -119,9 +119,9 @@ export function normalizeWeeklyAvailability(raw: unknown): EnpWeeklyAvailability
 }
 
 /**
- * Build the days map for a UI window.
- * A saved weekly schedule drives every date. Otherwise saved days win
- * (including empty = unavailable) and unsaved dates use default Mon–Fri 09:00–17:00.
+ * Build the days map for a UI / open-slot window.
+ * Explicit date entries (including empty = closed) win. Otherwise a saved weekly
+ * template applies; otherwise Mon–Fri 09:00–17:00 defaults.
  */
 export function resolveAvailabilityDaysForRange(input: {
 	configured: boolean
@@ -133,17 +133,31 @@ export function resolveAvailabilityDaysForRange(input: {
 	void input.configured
 	const days: EnpOpenAvailabilityMap = {}
 	for (const dateKey of eachLocalDateKey(input.fromDate, input.toDate)) {
+		if (Object.prototype.hasOwnProperty.call(input.saved, dateKey)) {
+			days[dateKey] = [...input.saved[dateKey]!]
+			continue
+		}
 		if (input.weekly) {
 			const date = parseLocalDateKey(dateKey)
 			days[dateKey] = date ? [...input.weekly[String(date.getDay()) as EnpWeekdayKey]] : []
 			continue
 		}
-		if (Object.prototype.hasOwnProperty.call(input.saved, dateKey)) {
-			days[dateKey] = [...input.saved[dateKey]!]
-			continue
-		}
 		const date = parseLocalDateKey(dateKey)
 		days[dateKey] = date ? defaultTimesForWeekday(date.getDay()) : []
+	}
+	return days
+}
+
+/** Explicit saved date keys in a window (not expanded from weekly/defaults). */
+export function explicitAvailabilityDaysForRange(
+	saved: EnpOpenAvailabilityMap,
+	fromDate: string,
+	toDate: string
+): EnpOpenAvailabilityMap {
+	const days: EnpOpenAvailabilityMap = {}
+	for (const dateKey of eachLocalDateKey(fromDate, toDate)) {
+		if (!Object.prototype.hasOwnProperty.call(saved, dateKey)) continue
+		days[dateKey] = [...saved[dateKey]!]
 	}
 	return days
 }
@@ -170,9 +184,9 @@ export function effectiveAvailabilityForOpenSlots(
 export type AvailabilityPurpose = "notarization" | "consultation"
 
 /**
- * Notarization bookings read the notarization week (and any older per-date overrides).
- * A saved consultation week replaces that for consultation bookings. Until it is saved,
- * consultations keep using the notarization schedule.
+ * Both purposes honor per-date overrides in `openAvailabilityJson`.
+ * Consultation uses the consultation weekly template when saved; otherwise the
+ * notarization week. Explicit dates always win over the weekly fallback.
  */
 export function resolveOpenSlotSchedule(input: {
 	purpose: AvailabilityPurpose
@@ -182,7 +196,7 @@ export function resolveOpenSlotSchedule(input: {
 }): { openAvailabilityJson: unknown; weeklyAvailabilityJson: unknown } {
 	if (input.purpose === "consultation" && input.consultationWeeklyAvailabilityJson != null) {
 		return {
-			openAvailabilityJson: null,
+			openAvailabilityJson: input.openAvailabilityJson,
 			weeklyAvailabilityJson: input.consultationWeeklyAvailabilityJson,
 		}
 	}
