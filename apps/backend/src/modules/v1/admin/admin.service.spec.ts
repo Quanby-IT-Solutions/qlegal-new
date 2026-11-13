@@ -112,6 +112,7 @@ function createService(
 			isEnpEmailOnFirm: jest.fn().mockResolvedValue(false),
 			...invites,
 		} as never,
+		{} as never,
 		{} as never
 	)
 }

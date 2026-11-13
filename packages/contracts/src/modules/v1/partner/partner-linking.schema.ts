@@ -13,7 +13,7 @@ export const PartnerLinkCreateSchema = z.object({
 		.trim()
 		.email()
 		.max(254)
-		.transform(value => value.toLowerCase()),
+		.transform((value) => value.toLowerCase()),
 	idempotencyKey: z.string().uuid(),
 })
 export const PartnerLinkRequestSchema = z.object({
@@ -30,7 +30,7 @@ export const PartnerLinkConsentSchema = PartnerLinkRequestSchema.extend({
 	externalUserName: z.string(),
 	externalUserEmail: z.string(),
 	nphUser: z.object({ id: z.string(), name: z.string(), email: z.string().email() }),
-	capabilities: z.array(z.literal("connection:read")),
+	capabilities: z.array(z.enum(["connection:read", "documents:stage"])),
 })
 export const PartnerLinkApprovalSchema = z.object({
 	code: z.string().length(10),
@@ -42,7 +42,7 @@ export const PartnerLinkConfirmSchema = PartnerLinkIdSchema.extend({
 		.trim()
 		.min(1)
 		.max(64)
-		.transform(value => value.toUpperCase()),
+		.transform((value) => value.toUpperCase()),
 	idempotencyKey: z.string().uuid(),
 })
 export const PartnerConnectionSchema = z.object({
@@ -56,7 +56,7 @@ export const PartnerConnectionSchema = z.object({
 	status: z.enum(["connected", "revoked", "unavailable"]),
 	linkedAt: z.string().datetime(),
 	revokedAt: z.string().datetime().nullable(),
-	capabilities: z.array(z.literal("connection:read")),
+	capabilities: z.array(z.enum(["connection:read", "documents:stage"])),
 })
 export const PartnerLinkConfirmedSchema = z.object({
 	connection: PartnerConnectionSchema,

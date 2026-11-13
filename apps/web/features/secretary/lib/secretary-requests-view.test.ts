@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest"
 
 import {
 	appointmentStatusLabel,
+	ENTERPRISE_SECRETARY_REQUEST_VIEWS,
 	partitionSecretaryAppointments,
 	SECRETARY_ACTIVE_QUICKSIGN_STATUSES,
 	SECRETARY_BOOKED_APPOINTMENT_STATUSES,
+	SECRETARY_COMPLETED_QUICKSIGN_STATUSES,
 	SECRETARY_HISTORY_QUICKSIGN_STATUSES,
 	SECRETARY_REQUEST_VIEWS,
 	secretaryAppointmentsWhenFromParam,
@@ -18,16 +20,22 @@ function params(query: string) {
 }
 
 describe("secretary requests view", () => {
-	it("labels quicksign work as IEN session in the requests tabs", () => {
+	it("labels quicksign work as IEN session and exposes a Completed tab", () => {
 		expect(SECRETARY_REQUEST_VIEWS.find(view => view.id === "quicksign")?.label).toBe("IEN session")
+		expect(SECRETARY_REQUEST_VIEWS.find(view => view.id === "completed")?.label).toBe("Completed")
 		expect(SECRETARY_REQUEST_VIEWS.some(view => view.label === "Closed")).toBe(false)
+		expect(ENTERPRISE_SECRETARY_REQUEST_VIEWS.has("completed")).toBe(true)
 	})
 
-	it("parses and serializes the reassigned view", () => {
+	it("parses and serializes the reassigned and completed views", () => {
 		expect(secretaryRequestsViewFromSearch(params("view=reassigned"))).toBe("reassigned")
 		expect(
 			secretaryRequestsSearchParams({ view: "reassigned", appointmentsWhen: "upcoming" }).toString()
 		).toBe("view=reassigned")
+		expect(secretaryRequestsViewFromSearch(params("view=completed"))).toBe("completed")
+		expect(
+			secretaryRequestsSearchParams({ view: "completed", appointmentsWhen: "upcoming" }).toString()
+		).toBe("view=completed")
 	})
 
 	it("defaults to needs quote and keeps quote sent out of appointments", () => {
@@ -72,6 +80,7 @@ describe("secretary requests view", () => {
 			"partially_signed",
 		])
 		expect(SECRETARY_HISTORY_QUICKSIGN_STATUSES).toEqual(["completed", "expired", "cancelled"])
+		expect(SECRETARY_COMPLETED_QUICKSIGN_STATUSES).toEqual(["completed"])
 	})
 
 	it("hides non-booked rows from booked appointment buckets", () => {

@@ -35,6 +35,7 @@ export class PaymentsService {
 		const meta = (row.metadata ?? {}) as { paymentMethod?: string }
 		return {
 			id: row.id,
+			appointmentId: row.appointmentId,
 			userId: row.userId,
 			userName: payer?.name ?? null,
 			userEmail: payer?.email ?? null,

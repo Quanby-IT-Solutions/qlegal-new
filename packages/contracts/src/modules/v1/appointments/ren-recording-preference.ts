@@ -41,8 +41,9 @@ export function shouldAutoStartRenRoomRecording(input: {
 
 /**
  * Whether this viewer may list/download the session recording after the meeting.
- * Access follows who opted in. When neither flag is set (legacy appointments),
- * ENP and client retain access; guests never do.
+ * A server recording belongs to the appointment, so either party's opt-in makes
+ * the completed recording available to both appointment parties. When neither
+ * flag is set (legacy appointments), ENP and client retain access; guests never do.
  */
 export function canAccessRenSessionRecording(input: {
 	sessionMode: RenRecordingSessionMode
@@ -66,7 +67,8 @@ export function canAccessRenSessionRecording(input: {
 		return input.viewerRole === "enp" || input.viewerRole === "client"
 	}
 
-	if (input.viewerRole === "enp") return enpOpted
-	if (input.viewerRole === "client") return clientOpted
+	if (input.viewerRole === "enp" || input.viewerRole === "client") {
+		return clientOpted || enpOpted
+	}
 	return false
 }

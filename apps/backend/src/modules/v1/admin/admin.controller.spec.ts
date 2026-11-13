@@ -60,4 +60,11 @@ describe("AdminController tenant role contract", () => {
 		expect(grantBlock).toContain('@Roles("admin", "super_admin")')
 		expect(grantBlock).not.toContain("sub_org_admin")
 	})
+
+	it("limits external quote proof recovery to super_admin", () => {
+		const implementIndex = source.indexOf("@Implement(v1.admin.recordExternalQuotePaymentProof)")
+		const block = source.slice(source.lastIndexOf("@Roles", implementIndex), implementIndex)
+		expect(block).toContain('@Roles("super_admin")')
+		expect(block).not.toContain('@Roles("admin"')
+	})
 })

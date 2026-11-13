@@ -38,12 +38,14 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/core/components/ui/table"
+import { Textarea } from "@/core/components/ui/textarea"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import {
 	useAdminPaymentsQuery,
 	useAdminRefundRequestsQuery,
 	useApproveRefundRequestMutation,
 	useMarkPaymentPaidMutation,
+	useRecordExternalQuotePaymentProofMutation,
 	useRefundPaymentMutation,
 	useRejectRefundRequestMutation,
 } from "@/features/admin/api/admin.hooks"
@@ -52,6 +54,7 @@ import {
 	downloadAdminPaymentsPdf,
 } from "@/features/admin/lib/export-admin-payments"
 import { showRefundOutcomeToast } from "@/features/admin/lib/refund-outcome-toast"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 const STATUS_BADGE: Record<string, "default" | "secondary" | "destructive"> = {
 	succeeded: "default",
@@ -94,11 +97,17 @@ export function AdminPaymentsContent() {
 	const rejectRefund = useRejectRefundRequestMutation()
 	const refundPayment = useRefundPaymentMutation()
 	const markPaid = useMarkPaymentPaidMutation()
+	const recordExternalProof = useRecordExternalQuotePaymentProofMutation()
+	const profileQ = useAuthProfileMeQuery()
+	const isSuperAdmin = profileQ.data?.role === "super_admin"
 
 	const payments = (paymentsQ.data ?? []) as PaymentIntent[]
 	const refundRequests = (refundRequestsQ.data ?? []) as PaymentRefundRequest[]
 
 	const [markPaidTarget, setMarkPaidTarget] = React.useState<PaymentIntent | null>(null)
+	const [externalProofTarget, setExternalProofTarget] = React.useState<PaymentIntent | null>(null)
+	const [externalProofReference, setExternalProofReference] = React.useState("")
+	const [externalProofNote, setExternalProofNote] = React.useState("")
 	const [refundTarget, setRefundTarget] = React.useState<PaymentIntent | null>(null)
 	const [refundReason, setRefundReason] = React.useState("")
 	const [rejectTarget, setRejectTarget] = React.useState<PaymentRefundRequest | null>(null)
@@ -398,6 +407,24 @@ export function AdminPaymentsContent() {
 																Mark Paid
 															</Button>
 														)}
+														{isSuperAdmin &&
+														p.status === "pending" &&
+														p.provider === "external" &&
+														p.purpose === "meeting_session" ? (
+															<Button
+																variant="outline"
+																size="sm"
+																disabled={!p.appointmentId}
+																onClick={() => {
+																	if (!p.appointmentId) return
+																	setExternalProofTarget(p)
+																	setExternalProofReference("")
+																	setExternalProofNote("")
+																}}
+															>
+																Record proof received
+															</Button>
+														) : null}
 														{p.status === "succeeded" &&
 															p.provider === "tlpe" &&
 															!p.paidViaAdminOverride &&
@@ -474,6 +501,82 @@ export function AdminPaymentsContent() {
 					</AlertDialogFooter>
 				</AlertDialogContent>
 			</AlertDialog>
+
+			<Dialog
+				open={!!externalProofTarget}
+				onOpenChange={open => {
+					if (!open) {
+						setExternalProofTarget(null)
+						setExternalProofReference("")
+						setExternalProofNote("")
+					}
+				}}
+			>
+				<DialogContent className="sm:max-w-lg">
+					<DialogHeader>
+						<DialogTitle>Record proof received outside the platform</DialogTitle>
+						<p className="text-muted-foreground text-sm">
+							This keeps the payment awaiting ENP confirmation. It does not mark the payment as
+							paid.
+						</p>
+					</DialogHeader>
+					<div className="space-y-4">
+						<div className="space-y-2">
+							<Label htmlFor="external-proof-reference">Payment reference</Label>
+							<Input
+								id="external-proof-reference"
+								value={externalProofReference}
+								onChange={event => setExternalProofReference(event.target.value)}
+								placeholder="Reference number"
+								maxLength={200}
+							/>
+						</div>
+						<div className="space-y-2">
+							<Label htmlFor="external-proof-note">Evidence note</Label>
+							<Textarea
+								id="external-proof-note"
+								value={externalProofNote}
+								onChange={event => setExternalProofNote(event.target.value)}
+								placeholder="How was the payment proof received or verified?"
+								maxLength={1000}
+								rows={4}
+							/>
+						</div>
+					</div>
+					<DialogFooter>
+						<Button variant="outline" onClick={() => setExternalProofTarget(null)}>
+							Cancel
+						</Button>
+						<Button
+							disabled={
+								recordExternalProof.isPending ||
+								externalProofReference.trim().length === 0 ||
+								externalProofNote.trim().length < 3
+							}
+							onClick={() => {
+								if (!externalProofTarget) return
+								recordExternalProof.mutate(
+									{
+										appointmentId: externalProofTarget.appointmentId!,
+										referenceNo: externalProofReference.trim(),
+										reasonEvidenceNote: externalProofNote.trim(),
+									},
+									{
+										onSuccess: () => {
+											toast.success("Proof recorded; the ENP can now confirm the payment")
+											setExternalProofTarget(null)
+										},
+										onError: error =>
+											toast.error(getOrpcMutationErrorMessage(error, "Could not record the proof")),
+									}
+								)
+							}}
+						>
+							{recordExternalProof.isPending ? "Recording…" : "Record proof received"}
+						</Button>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
 
 			<Dialog open={!!refundTarget} onOpenChange={open => !open && setRefundTarget(null)}>
 				<DialogContent>

@@ -5,14 +5,15 @@ import type { Route } from "next"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { File01Icon, NoteIcon, UserMultiple02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import type { ContractRouterClient } from "@orpc/contract"
 import { useNextStep } from "nextstepjs"
 import { toast } from "sonner"
 
 import {
 	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
 	isConsultationDurationMinutes,
-	notarialActRequiresUnsigned,
 	isRenSessionDurationMinutes,
+	notarialActRequiresUnsigned,
 	syncParticipantsToClientMode,
 	type ConsultationDurationMinutes,
 	type DocumentUploadLimitMb,
@@ -20,6 +21,7 @@ import {
 	type NotaryDirectoryEntry,
 	type RenSessionDurationMinutes,
 	type UserProfile,
+	type v1Contract,
 } from "@repo/contracts"
 
 import { brand } from "@/core/brand/brand"
@@ -41,6 +43,7 @@ import { Textarea } from "@/core/components/ui/textarea"
 import { manilaDateTimeLocalToIso } from "@/core/lib/manila-date-bounds"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
+import { orpcClient } from "@/services/orpc/client"
 import { useNotaryDirectoryQuery } from "@/features/appointments/api/appointments.hooks"
 import { EnpSessionPolicyNotice } from "@/features/appointments/components/quote-client-notice"
 import { RenRecordingPreferenceCheckbox } from "@/features/appointments/components/ren-recording-preference-checkbox"
@@ -136,12 +139,16 @@ import {
 import { UploadDocumentDetailsCard } from "./upload-document-details-card"
 import { UploadModeSection } from "./upload-mode-section"
 
+const rmsHandoffClient = orpcClient as unknown as ContractRouterClient<
+	Pick<typeof v1Contract, "partnerConnect">
+>
+
 function pruneNotarizationDetails(
 	current: Record<string, NotarizationDocumentDetails>,
 	ids: readonly string[]
 ): Record<string, NotarizationDocumentDetails> {
 	const idSet = new Set(ids)
-	const stale = Object.keys(current).filter(id => !idSet.has(id))
+	const stale = Object.keys(current).filter((id) => !idSet.has(id))
 	if (stale.length === 0) return current
 	const next = { ...current }
 	for (const id of stale) delete next[id]
@@ -182,6 +189,7 @@ function mutationErrorMessage(error: unknown): string {
 }
 
 interface PrincipalUploadDocumentFormProps {
+	rmsHandoffToken?: string
 	onCancel?: () => void
 	onSubmitted?: () => void
 	/** When set (e.g. from an independent ENP invite QR), uploads go only to this notary. */
@@ -234,6 +242,7 @@ function SectionHeading({
 export function PrincipalUploadDocumentForm({
 	onCancel,
 	onSubmitted,
+	rmsHandoffToken,
 	lockedEnp = null,
 	initialScheduledAtIso = null,
 	lockConsultationRen = false,
@@ -311,7 +320,7 @@ export function PrincipalUploadDocumentForm({
 	/** Keep selected notary presence in sync with directory polls. */
 	const directoryQ = useNotaryDirectoryQuery({})
 	const lockedDirectoryEnp = lockedEnp?.id
-		? directoryQ.data?.find(entry => entry.id === lockedEnp.id)
+		? directoryQ.data?.find((entry) => entry.id === lockedEnp.id)
 		: undefined
 	const enpDisplayName = notary
 		? `${notary.firstName} ${notary.lastName}`.trim()
@@ -323,7 +332,7 @@ export function PrincipalUploadDocumentForm({
 		null
 	React.useEffect(() => {
 		if (!notary?.id || !directoryQ.data) return
-		const fresh = directoryQ.data.find(n => n.id === notary.id)
+		const fresh = directoryQ.data.find((n) => n.id === notary.id)
 		if (!fresh) return
 		if (fresh.isOnline === notary.isOnline) return
 		setNotary(fresh)
@@ -351,8 +360,79 @@ export function PrincipalUploadDocumentForm({
 	const [note, setNote] = React.useState("")
 	const [companyRetainerName, setCompanyRetainerName] = React.useState("")
 	const [clientRecordingRequested, setClientRecordingRequested] = React.useState(false)
+
+	const [rmsDocument, setRmsDocument] = React.useState<{
+		fileName: string
+		sizeBytes: number
+	} | null>(null)
+	const [rmsError, setRmsError] = React.useState("")
+	const [rmsImporting, setRmsImporting] = React.useState(false)
+	const [rmsRetry, setRmsRetry] = React.useState(0)
+	const importedRmsId = React.useRef<string | null>(null)
+	React.useEffect(() => {
+		if (!rmsHandoffToken) return
+		let active = true
+		void rmsHandoffClient.partnerConnect
+			.getHandoff({ token: rmsHandoffToken })
+			.then((data) => {
+				if (active) {
+					setRmsDocument(data)
+					if (data.note) setNote((current) => (current.trim() ? current : data.note!))
+				}
+			})
+			.catch(() => {
+				if (active)
+					setRmsError(
+						"This RMS document is unavailable. Sign in to the linked Qlegal account or send it again from RMS."
+					)
+			})
+		return () => {
+			active = false
+		}
+	}, [rmsHandoffToken])
+	React.useEffect(() => {
+		if (!rmsHandoffToken || !kycVerified || (requiresNotaryPick && !targetEnpId)) return
+		let active = true
+		const previousId = importedRmsId.current
+		if (previousId)
+			setUploadedDocs((previous) => previous.filter((doc) => doc.fileObjectId !== previousId))
+		setRmsImporting(true)
+		setRmsError("")
+		void rmsHandoffClient.partnerConnect
+			.prepareRmsUpload({ token: rmsHandoffToken, notaryId: targetEnpId ?? undefined })
+			.then((result) => {
+				if (!active) return
+				if (result.reviewRequestId) {
+					router.replace(`/upload-document/${result.reviewRequestId}` as Route)
+					return
+				}
+				if (result.document) {
+					const document = result.document
+					const previousFileId = importedRmsId.current
+					setUploadedDocs((previous) => [
+						...previous.filter(
+							(doc) =>
+								doc.fileObjectId !== previousFileId && doc.fileObjectId !== document.fileObjectId
+						),
+						document,
+					])
+					importedRmsId.current = document.fileObjectId
+				}
+			})
+			.catch((error) => {
+				if (active)
+					setRmsError(error instanceof Error ? error.message : "Could not attach the RMS PDF")
+			})
+			.finally(() => {
+				if (active) setRmsImporting(false)
+			})
+		return () => {
+			active = false
+		}
+	}, [rmsHandoffToken, kycVerified, requiresNotaryPick, targetEnpId, rmsRetry, router])
 	const [uploadedDocs, setUploadedDocs] = React.useState<UploadedDocument[]>([])
-	const [docsUploading, setDocsUploading] = React.useState(false)
+	const [manualDocsUploading, setDocsUploading] = React.useState(false)
+	const docsUploading = manualDocsUploading || rmsImporting
 	React.useEffect(() => {
 		onHasSelectedFiles?.(uploadedDocs.length > 0 || docsUploading)
 	}, [docsUploading, onHasSelectedFiles, uploadedDocs.length])
@@ -423,15 +503,15 @@ export function PrincipalUploadDocumentForm({
 	React.useEffect(() => {
 		if (sessionMode === "hybrid") return
 		setClientAppearanceMode("in_person")
-		setHybridParticipants(prev => syncParticipantsToClientMode(prev, "in_person"))
+		setHybridParticipants((prev) => syncParticipantsToClientMode(prev, "in_person"))
 	}, [sessionMode])
 
 	// Keep the open document page when files are added/removed; never leave the index dangling.
 	React.useEffect(() => {
-		setDocumentPageIndex(current => {
+		setDocumentPageIndex((current) => {
 			const currentId = uploadedDocs[current]?.fileObjectId ?? null
 			return pageIndexForDocumentId(
-				uploadedDocs.map(doc => doc.fileObjectId),
+				uploadedDocs.map((doc) => doc.fileObjectId),
 				currentId,
 				current
 			)
@@ -452,7 +532,7 @@ export function PrincipalUploadDocumentForm({
 
 	function changeClientAppearanceMode(next: WizardClientAppearanceMode) {
 		setClientAppearanceMode(next)
-		setHybridParticipants(prev => syncParticipantsToClientMode(prev, next))
+		setHybridParticipants((prev) => syncParticipantsToClientMode(prev, next))
 	}
 
 	/** Hybrid participants ready to send, or null after a toast when one is invalid. */
@@ -484,7 +564,7 @@ export function PrincipalUploadDocumentForm({
 
 	// One draft per uploaded document; the uploader row follows the account.
 	React.useEffect(() => {
-		setDraftByFile(current => {
+		setDraftByFile((current) => {
 			let changed = false
 			const next: Record<string, UploadDocumentDraft> = {}
 			for (const doc of uploadedDocs) {
@@ -495,7 +575,7 @@ export function PrincipalUploadDocumentForm({
 				if (synced !== existing) changed = true
 				next[doc.fileObjectId] = synced
 			}
-			if (Object.keys(current).some(id => !(id in next))) changed = true
+			if (Object.keys(current).some((id) => !(id in next))) changed = true
 			return changed ? next : current
 		})
 	}, [lockedDocumentMode, uploadedDocs, uploader])
@@ -504,7 +584,7 @@ export function PrincipalUploadDocumentForm({
 		return draftByFile[fileObjectId] ?? createUploadDocumentDraft(uploader, lockedDocumentMode)
 	}
 
-	const documentDrafts = uploadedDocs.map(doc => draftFor(doc.fileObjectId))
+	const documentDrafts = uploadedDocs.map((doc) => draftFor(doc.fileObjectId))
 	/** Notarization: the request mode follows the documents (all the same, else Hybrid). */
 	const requestSessionMode: WizardSessionMode | null =
 		appointmentPurpose === "consultation"
@@ -537,7 +617,7 @@ export function PrincipalUploadDocumentForm({
 	// When autofill stays on, also fill still-blank destinations from the first file
 	// (covers check-then-fill on paginated document pages).
 	React.useEffect(() => {
-		const currentIds = uploadedDocs.map(doc => doc.fileObjectId)
+		const currentIds = uploadedDocs.map((doc) => doc.fileObjectId)
 		const noted = noteNewlyAddedUploadIds(seenUploadIdsRef.current, currentIds)
 		seenUploadIdsRef.current = noted.seen
 		const sourceId = currentIds[0]
@@ -548,7 +628,7 @@ export function PrincipalUploadDocumentForm({
 		for (const id of [...autofillPinnedDraftIdsRef.current]) {
 			if (!currentIdSet.has(id)) autofillPinnedDraftIdsRef.current.delete(id)
 		}
-		setNotarizationByFile(current => {
+		setNotarizationByFile((current) => {
 			const pruned = pruneNotarizationDetails(current, currentIds)
 			let next = pruned
 			if (autofillAllDocuments && sourceId && currentIds.length >= 2 && noted.addedIds.length > 0) {
@@ -574,19 +654,14 @@ export function PrincipalUploadDocumentForm({
 			autofillMirroredSourceRef.current = propagated.lastMirroredSource
 			return propagated.detailsByFile
 		})
-		setDraftByFile(current => {
+		setDraftByFile((current) => {
 			const pruned: Record<string, UploadDocumentDraft> = {}
 			for (const id of currentIds) {
 				if (current[id]) pruned[id] = current[id]!
 			}
 			let next = pruned
 			if (autofillAllDocuments && sourceId && currentIds.length >= 2 && noted.addedIds.length > 0) {
-				const source = resolveUploadDocumentDraft(
-					pruned,
-					sourceId,
-					uploader,
-					lockedDocumentMode
-				)
+				const source = resolveUploadDocumentDraft(pruned, sourceId, uploader, lockedDocumentMode)
 				next = seedNewlyAddedUploadDrafts({
 					autofillEnabled: true,
 					sourceId,
@@ -694,14 +769,13 @@ export function PrincipalUploadDocumentForm({
 			]
 	const activeWizardIndex = Math.max(
 		0,
-		wizardSteps.findIndex(step => step.key === wizardStep)
+		wizardSteps.findIndex((step) => step.key === wizardStep)
 	)
 	const paginateDocuments = shouldPaginateQuoteDocuments(uploadedDocs.length)
 	const safeDocumentPage = clampQuoteDocumentPage(documentPageIndex, uploadedDocs.length)
 	/** Keep every card mounted while paginating so per-card local state (Copy Request) survives. */
 	const renderedUploadDocs = uploadedDocs.map((doc, index) => ({ doc, index }))
-	const onLastUploadDocument =
-		!paginateDocuments || safeDocumentPage >= uploadedDocs.length - 1
+	const onLastUploadDocument = !paginateDocuments || safeDocumentPage >= uploadedDocs.length - 1
 
 	const draftErrorsByFile: Record<string, ReturnType<typeof validateUploadDocumentDraft>> = {}
 	for (const doc of uploadedDocs) {
@@ -720,12 +794,12 @@ export function PrincipalUploadDocumentForm({
 				notarizationDetailsFor(doc.fileObjectId)
 			)
 			if (!notarization.valid) {
-				errors.push(...notarization.errors.map(error => `${label}: ${error}`))
+				errors.push(...notarization.errors.map((error) => `${label}: ${error}`))
 			}
 			const draft = draftFor(doc.fileObjectId)
 			errors.push(
 				...describeUploadDocumentDraftErrors(draft, draftErrorsByFile[doc.fileObjectId] ?? {}).map(
-					error => `${label}: ${error}`
+					(error) => `${label}: ${error}`
 				)
 			)
 		})
@@ -758,11 +832,7 @@ export function PrincipalUploadDocumentForm({
 		setAutofillAllDocuments(true)
 		setAutofillPreview(null)
 		const detailsLive = isUntouchedNotarizationDetails(details.source)
-		const draftsLive = isUntouchedUploadDocumentDraft(
-			drafts.source,
-			uploader,
-			lockedDocumentMode
-		)
+		const draftsLive = isUntouchedUploadDocumentDraft(drafts.source, uploader, lockedDocumentMode)
 		autofillPinnedDetailsIdsRef.current = detailsLive
 			? new Set()
 			: destinationIdsFromPlan(details.orderedIds, details.sourceId)
@@ -843,7 +913,7 @@ export function PrincipalUploadDocumentForm({
 				const invalidDocument = firstInvalidDocumentIndex()
 				if (invalidDocument !== null) setDocumentPageIndex(invalidDocument)
 				setDetailsAttempted(true)
-				setDetailsErrorAttempt(attempt => attempt + 1)
+				setDetailsErrorAttempt((attempt) => attempt + 1)
 				return
 			}
 		}
@@ -892,7 +962,7 @@ export function PrincipalUploadDocumentForm({
 				...(lockedEnp?.source === "directory" || (!lockedEnp && Boolean(notary?.id))
 					? { enpSelectedByClient: true }
 					: {}),
-				documents: uploadedDocs.map(doc => {
+				documents: uploadedDocs.map((doc) => {
 					const details = notarizationDetailsFor(doc.fileObjectId)
 					if (isConsultation) {
 						return { fileObjectId: doc.fileObjectId, displayName: doc.displayName }
@@ -1049,6 +1119,32 @@ export function PrincipalUploadDocumentForm({
 										: "Upload your PDF first. For notarial requests such as Certified True Copy, use the already notarized document, then fill out the form details on the next step."
 								}
 							/>
+							{rmsHandoffToken && (
+								<div className="rounded-lg border p-3 text-sm">
+									<p className="font-medium">{rmsDocument?.fileName ?? "Document from RMS"}</p>
+									<p className="text-muted-foreground">
+										{requiresNotaryPick && !targetEnpId
+											? "PDF received from RMS. Choose your firm's notary below to attach it."
+											: docsUploading
+												? "Attaching your RMS PDF…"
+												: "Your RMS document is included in this upload."}
+									</p>
+									{rmsError && (
+										<>
+											<p role="alert" className="text-destructive">
+												{rmsError}
+											</p>
+											<Button
+												type="button"
+												variant="outline"
+												onClick={() => setRmsRetry((value) => value + 1)}
+											>
+												Retry attaching PDF
+											</Button>
+										</>
+									)}
+								</div>
+							)}
 							<ClientUploadPhoneGate phone={profile?.phone} onSaved={() => setPhoneReady(true)}>
 								{requiresNotaryPick && !notary ? (
 									<p className="text-muted-foreground rounded-lg border border-dashed p-4 text-sm">
@@ -1103,7 +1199,7 @@ export function PrincipalUploadDocumentForm({
 								<Input
 									id="upload-company-retainer"
 									value={companyRetainerName}
-									onChange={e => setCompanyRetainerName(e.target.value)}
+									onChange={(e) => setCompanyRetainerName(e.target.value)}
 									placeholder="Company name"
 									maxLength={200}
 									disabled={createMutation.isPending}
@@ -1123,7 +1219,7 @@ export function PrincipalUploadDocumentForm({
 									lockedToConsultationRen={lockConsultationRen}
 									lockedPurpose={lockedPurpose}
 									lockedToNotarizationRen={lockNotarizationRen}
-									onAppointmentPurposeChange={purpose => {
+									onAppointmentPurposeChange={(purpose) => {
 										if (lockConsultationRen || lockNotarizationRen || lockedPurpose) return
 										if (
 											appointmentPurpose === "consultation" &&
@@ -1137,7 +1233,7 @@ export function PrincipalUploadDocumentForm({
 										setSessionMode(purpose === "consultation" ? "remote" : null)
 										setWizardStep("request")
 									}}
-									onSessionModeChange={mode => {
+									onSessionModeChange={(mode) => {
 										if (lockConsultationRen || lockNotarizationRen) return
 										if (appointmentPurpose === "consultation" && mode !== "remote") return
 										setSessionMode(mode)
@@ -1177,7 +1273,7 @@ export function PrincipalUploadDocumentForm({
 									<>
 										<ConsultationDurationPicker
 											value={consultationDurationMinutes}
-											onChange={mins => {
+											onChange={(mins) => {
 												setScheduleError(null)
 												setConsultationDurationMinutes(mins)
 											}}
@@ -1187,7 +1283,7 @@ export function PrincipalUploadDocumentForm({
 										{!requiresNotaryPick || notary ? (
 											<ConsultationSchedulePicker
 												value={scheduledSlotIso}
-												onChange={iso => {
+												onChange={(iso) => {
 													setScheduleError(null)
 													setScheduledSlotIso(iso)
 												}}
@@ -1214,7 +1310,7 @@ export function PrincipalUploadDocumentForm({
 													id="upload-note"
 													placeholder="What would you like to discuss with the lawyer…"
 													value={note}
-													onChange={e => setNote(e.target.value)}
+													onChange={(e) => setNote(e.target.value)}
 													rows={3}
 													className="min-h-20 resize-y"
 												/>
@@ -1247,7 +1343,7 @@ export function PrincipalUploadDocumentForm({
 							lockedToConsultationRen={lockConsultationRen}
 							lockedPurpose={lockedPurpose}
 							lockedToNotarizationRen={lockNotarizationRen}
-							onAppointmentPurposeChange={purpose => {
+							onAppointmentPurposeChange={(purpose) => {
 								if (lockConsultationRen || lockNotarizationRen || lockedPurpose) return
 								if (purpose === appointmentPurpose) return
 								setAppointmentPurpose(purpose)
@@ -1271,7 +1367,7 @@ export function PrincipalUploadDocumentForm({
 						) : null}
 						{stepTwoDetailErrors.length > 0 ? (
 							<ul className="text-destructive list-disc space-y-1 pl-5 text-sm" role="alert">
-								{stepTwoDetailErrors.map(error => (
+								{stepTwoDetailErrors.map((error) => (
 									<li key={error}>{error}</li>
 								))}
 							</ul>
@@ -1284,7 +1380,7 @@ export function PrincipalUploadDocumentForm({
 									<Checkbox
 										checked={autofillAllDocuments}
 										disabled={createMutation.isPending}
-										onCheckedChange={value => requestAutofill(value === true)}
+										onCheckedChange={(value) => requestAutofill(value === true)}
 										aria-labelledby="autofill-all-documents-label"
 										aria-describedby="autofill-all-documents-help"
 										className="mt-0.5"
@@ -1292,7 +1388,7 @@ export function PrincipalUploadDocumentForm({
 									<div className="min-w-0 space-y-1">
 										<span
 											id="autofill-all-documents-label"
-											className="text-sm leading-none font-medium"
+											className="text-sm font-medium leading-none"
 										>
 											Autofill all documents
 										</span>
@@ -1362,8 +1458,8 @@ export function PrincipalUploadDocumentForm({
 											index={index}
 											documentName={doc.displayName?.trim() || `Document ${index + 1}`}
 											info={notarizationDetailsFor(doc.fileObjectId)}
-											onInfoChange={value =>
-												setNotarizationByFile(current => {
+											onInfoChange={(value) =>
+												setNotarizationByFile((current) => {
 													const withUpdate = {
 														...current,
 														[doc.fileObjectId]: value,
@@ -1371,11 +1467,7 @@ export function PrincipalUploadDocumentForm({
 													const sourceId = uploadedDocs[0]?.fileObjectId
 													// Only push from the first document. Editing a later page must
 													// not pull source values back into a field the user just cleared.
-													if (
-														!autofillAllDocuments ||
-														!sourceId ||
-														doc.fileObjectId !== sourceId
-													) {
+													if (!autofillAllDocuments || !sourceId || doc.fileObjectId !== sourceId) {
 														return withUpdate
 													}
 													const propagated = propagateAutofillDetailsWhileEnabled({
@@ -1390,18 +1482,14 @@ export function PrincipalUploadDocumentForm({
 												})
 											}
 											draft={draftFor(doc.fileObjectId)}
-											onDraftChange={next =>
-												setDraftByFile(current => {
+											onDraftChange={(next) =>
+												setDraftByFile((current) => {
 													const withUpdate = {
 														...current,
 														[doc.fileObjectId]: next,
 													}
 													const sourceId = uploadedDocs[0]?.fileObjectId
-													if (
-														!autofillAllDocuments ||
-														!sourceId ||
-														doc.fileObjectId !== sourceId
-													) {
+													if (!autofillAllDocuments || !sourceId || doc.fileObjectId !== sourceId) {
 														return withUpdate
 													}
 													const propagated = propagateUploadDraftAutofillWhileEnabled({
@@ -1431,8 +1519,8 @@ export function PrincipalUploadDocumentForm({
 						</section>
 						<NotarizationAppointmentCard
 							scheduledNotarizationAt={notarizationRequest.scheduledNotarizationAt}
-							onScheduleChange={scheduledNotarizationAt =>
-								setNotarizationRequest(current => ({ ...current, scheduledNotarizationAt }))
+							onScheduleChange={(scheduledNotarizationAt) =>
+								setNotarizationRequest((current) => ({ ...current, scheduledNotarizationAt }))
 							}
 							disabled={createMutation.isPending}
 							showErrors={detailsAttempted}
@@ -1490,7 +1578,7 @@ export function PrincipalUploadDocumentForm({
 								? "submit"
 								: "button"
 					}
-					onClick={event => {
+					onClick={(event) => {
 						if (wizardStep === "request" && !isConsultation) {
 							event.preventDefault()
 							advanceFromRequestStep()
@@ -1541,7 +1629,7 @@ export function PrincipalUploadDocumentForm({
 			</div>
 			<AlertDialog
 				open={autofillPreview !== null}
-				onOpenChange={open => {
+				onOpenChange={(open) => {
 					if (!open) setAutofillPreview(null)
 				}}
 			>
@@ -1557,11 +1645,11 @@ export function PrincipalUploadDocumentForm({
 						{groupAutofillOverwrites([
 							...(autofillPreview?.details.overwrites ?? []),
 							...(autofillPreview?.drafts.overwrites ?? []),
-						]).map(group => (
+						]).map((group) => (
 							<li key={group.fileObjectId}>
 								<p className="font-medium">{group.documentName}</p>
 								<ul className="text-muted-foreground mt-1 list-disc space-y-1 pl-5">
-									{group.rows.map(row => (
+									{group.rows.map((row) => (
 										<li key={`${row.field}-${row.label}`}>
 											{row.label}: {row.fromLabel} → {row.toLabel}
 										</li>

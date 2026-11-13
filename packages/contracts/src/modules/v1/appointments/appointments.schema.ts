@@ -1437,12 +1437,29 @@ export const GetMyEnpAvailabilityResultSchema = z.object({
 	timeZone: z.string(),
 	slotDurationMinutes: z.number().int().positive(),
 	/**
-	 * Available times for each date in the requested window.
-	 * Explicitly saved days override defaults (empty array = unavailable).
-	 * Any 30-minute start from 00:00 to 23:30 is valid; unsaved dates fall back
-	 * to the Mon–Fri 09:00–17:00 starter template.
+	 * Explicit notarization date overrides in the requested window.
+	 * Empty array = day closed for notarization. Missing key = not set (weekly/default).
 	 */
 	days: z.record(EnpAvailabilityDateKeySchema, z.array(EnpAvailabilityTimeSchema)),
+	/**
+	 * Explicit consultation date overrides in the requested window.
+	 * Empty array = day closed for consultation. Missing key = not set (weekly/default).
+	 */
+	consultationDays: z.record(EnpAvailabilityDateKeySchema, z.array(EnpAvailabilityTimeSchema)),
+	/**
+	 * Resolved notarization hours clients see for each date in the window
+	 * (explicit → weekly → Mon–Fri defaults).
+	 */
+	effectiveDays: z.record(EnpAvailabilityDateKeySchema, z.array(EnpAvailabilityTimeSchema)),
+	/**
+	 * Resolved consultation hours clients see for each date in the window.
+	 * Uses consultation date overrides when configured; otherwise notarization
+	 * date overrides, then consultation/notarization weekly, then defaults.
+	 */
+	effectiveConsultationDays: z.record(
+		EnpAvailabilityDateKeySchema,
+		z.array(EnpAvailabilityTimeSchema)
+	),
 	/**
 	 * Recurring weekly schedule. When the ENP has not saved one yet this is the
 	 * default template (Mon–Fri 09:00–17:00, weekends closed).
@@ -1461,8 +1478,10 @@ export const GetMyEnpAvailabilityResultSchema = z.object({
 
 export const UpdateMyEnpAvailabilitySchema = z
 	.object({
-		/** Merge these date → available-times maps into the saved schedule. */
+		/** Merge these date → available-times maps into the notarization schedule. */
 		days: EnpAvailabilityDaysSchema.optional(),
+		/** Merge these date → available-times maps into the consultation schedule. */
+		consultationDays: EnpAvailabilityDaysSchema.optional(),
 		/** Replace the recurring notarization week (applies to every week). */
 		weekly: EnpWeeklyAvailabilitySchema.optional(),
 		/** Replace the recurring consultation week (applies to every week). */
@@ -1471,10 +1490,11 @@ export const UpdateMyEnpAvailabilitySchema = z
 	.refine(
 		input =>
 			input.days !== undefined ||
+			input.consultationDays !== undefined ||
 			input.weekly !== undefined ||
 			input.consultationWeekly !== undefined,
 		{
-			message: "Provide days, weekly, or consultationWeekly",
+			message: "Provide days, consultationDays, weekly, or consultationWeekly",
 		}
 	)
 

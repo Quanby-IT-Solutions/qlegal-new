@@ -1,4 +1,5 @@
 import { oc } from "@orpc/contract"
+import { z } from "zod"
 
 import {
 	PartnerConnectApproveInputSchema,
@@ -37,7 +38,7 @@ export const partnerContract = {
 			path: "/partner/oauth/token",
 			summary: "Exchange a /connect authorization code for a per-user token",
 			tags: ["Partner API"],
-			spec: spec => ({ ...spec, security: apiKeySecurity }),
+			spec: (spec) => ({ ...spec, security: apiKeySecurity }),
 		})
 		.input(PartnerExchangeCodeInputSchema)
 		.output(PartnerExchangeCodeResultSchema),
@@ -48,7 +49,7 @@ export const partnerContract = {
 			path: "/partner/users",
 			summary: "List QLegal users linked to this partner, with KYC status",
 			tags: ["Partner API"],
-			spec: spec => ({ ...spec, security: apiKeySecurity }),
+			spec: (spec) => ({ ...spec, security: apiKeySecurity }),
 		})
 		.input(PartnerListUsersInputSchema)
 		.output(PartnerListUsersResultSchema),
@@ -59,7 +60,7 @@ export const partnerContract = {
 			path: "/partner/users/{userId}",
 			summary: "Get a linked user's role and KYC / liveness status",
 			tags: ["Partner API"],
-			spec: spec => ({ ...spec, security: apiKeySecurity }),
+			spec: (spec) => ({ ...spec, security: apiKeySecurity }),
 		})
 		.input(PartnerUserIdInputSchema)
 		.output(PartnerLinkedUserSchema),
@@ -70,7 +71,7 @@ export const partnerContract = {
 			path: "/partner/users/{userId}/unlink",
 			summary: "Revoke this partner's access for a linked user",
 			tags: ["Partner API"],
-			spec: spec => ({ ...spec, security: apiKeySecurity }),
+			spec: (spec) => ({ ...spec, security: apiKeySecurity }),
 		})
 		.input(PartnerUserIdInputSchema)
 		.output(PartnerOkSchema),
@@ -81,7 +82,7 @@ export const partnerContract = {
 			path: "/partner/webhooks/deliveries",
 			summary: "Recent webhook deliveries for this partner",
 			tags: ["Partner API"],
-			spec: spec => ({ ...spec, security: apiKeySecurity }),
+			spec: (spec) => ({ ...spec, security: apiKeySecurity }),
 		})
 		.input(PartnerListWebhookDeliveriesInputSchema)
 		.output(PartnerListWebhookDeliveriesResultSchema),
@@ -92,7 +93,7 @@ export const partnerContract = {
 			path: "/partner/webhooks/test",
 			summary: "Send a signed partner.ping event to the configured webhook URL",
 			tags: ["Partner API"],
-			spec: spec => ({ ...spec, security: apiKeySecurity }),
+			spec: (spec) => ({ ...spec, security: apiKeySecurity }),
 		})
 		.output(PartnerTestWebhookResultSchema),
 
@@ -103,7 +104,7 @@ export const partnerContract = {
 			path: "/partner/documents/{id}",
 			summary: "Status of a document sent for notarization",
 			tags: ["Partner API"],
-			spec: spec => ({ ...spec, security: apiKeySecurity }),
+			spec: (spec) => ({ ...spec, security: apiKeySecurity }),
 		})
 		.input(PartnerDocumentIdInputSchema)
 		.output(PartnerDocumentSchema),
@@ -111,6 +112,27 @@ export const partnerContract = {
 
 /** Routes used by the QLegal web app `/connect` page and account settings (user session). */
 export const partnerConnectContract = {
+	prepareRmsUpload: oc
+		.route({
+			method: "POST",
+			path: "/partner-connect/rms-upload",
+			summary: "Attach an RMS PDF to the linked client's upload form",
+			tags: ["Partner Connect"],
+		})
+		.input(PartnerHandoffTokenInputSchema.extend({ notaryId: z.string().min(1).optional() }))
+		.output(
+			z.object({
+				document: z
+					.object({
+						fileObjectId: z.string(),
+						displayName: z.string(),
+						sizeBytes: z.number(),
+						mimeType: z.string(),
+					})
+					.nullable(),
+				reviewRequestId: z.string().nullable(),
+			})
+		),
 	authorize: oc
 		.route({
 			method: "GET",

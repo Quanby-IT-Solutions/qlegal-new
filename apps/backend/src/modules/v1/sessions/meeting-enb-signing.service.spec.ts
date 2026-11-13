@@ -52,9 +52,7 @@ describe("MeetingEnbSigningService mixed live + pre-signed ENB", () => {
 	it("auto-opens and completes ENB for live DocOnChain once every document is sealed", () => {
 		const source = readFileSync(join(__dirname, "meeting-enb-signing.service.ts"), "utf8")
 		const start = source.indexOf("async syncProgressiveEnbAfterDocumentSigning(")
-		const helperStart = source.indexOf(
-			"private async autoOpenAndCompleteLiveDoconchainEnbIfReady("
-		)
+		const helperStart = source.indexOf("private async autoOpenAndCompleteLiveDoconchainEnbIfReady(")
 		const autoRecordStart = source.indexOf(
 			"async autoRecordDoconchainEnbSignaturesIfDocumentComplete("
 		)
@@ -121,7 +119,9 @@ describe("MeetingEnbSigningService mixed live + pre-signed ENB", () => {
 
 		expect(method).toMatch(/ensureEnbSigningStillOpen\(apt\)/)
 		expect(method).toMatch(/notifyEnbSignersForCurrentTurn\(freshApt \?\? apt\)/)
-		expect(method).not.toMatch(/if \(!usesDoconchainEnb\) \{\s*try \{\s*await this\.notifyEnbSignersForCurrentTurn/)
+		expect(method).not.toMatch(
+			/if \(!usesDoconchainEnb\) \{\s*try \{\s*await this\.notifyEnbSignersForCurrentTurn/
+		)
 	})
 
 	it("reopens false completed ENB before end-session assert", () => {
@@ -132,7 +132,28 @@ describe("MeetingEnbSigningService mixed live + pre-signed ENB", () => {
 		expect(end).toBeGreaterThan(start)
 		const method = source.slice(start, end)
 
-		expect(method).toMatch(/ensureEnbSigningStillOpen\(row\)/)
+		expect(method).toMatch(/ensureEnbSigningStillOpen\(freshRow \?\? row\)/)
+		expect(method).toMatch(/autoRecordDoconchainEnbSignaturesIfDocumentComplete\(appointmentId\)/)
+		expect(method).toMatch(/const \[freshRow\]/)
+	})
+
+	it("refreshes live ENB status after rescheduling backfill", () => {
+		const source = readFileSync(join(__dirname, "meeting-enb-signing.service.ts"), "utf8")
+		const start = source.indexOf("async getStatus(")
+		const end = source.indexOf("async assertReadyToEndSession(")
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = source.slice(start, end)
+
+		expect(method).toMatch(/autoRecordDoconchainEnbSignaturesIfDocumentComplete\(meetingId\)/)
+		expect(method).toMatch(
+			/const freshApt = await this\.loadAppointmentForMeeting\(ctx, meetingId\)/
+		)
+		expect(method).toMatch(/await this\.maybeCompleteSigning\(freshApt\)/)
+		expect(method).toMatch(
+			/const latestApt = await this\.loadAppointmentForMeeting\(ctx, meetingId\)/
+		)
+		expect(method).toMatch(/buildStatus\(latestApt, ctx!\.userId\)/)
 	})
 
 	it("ensures invited pre-signed parties are on MSR before creating ENB pad rows", () => {
