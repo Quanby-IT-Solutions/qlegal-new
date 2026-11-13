@@ -791,9 +791,11 @@ describe("sealed certificate page text", () => {
 	const previewDate = "13th day of November, 2026"
 	const previewStamp = "Digitally signed on 13 November 2026 / 10:30:00 (UTC+8:00)"
 	const previewIp = "IP Geolocation: Preview City, Nowhere"
+	const previewEnb = "42 - 42 - 11 - 2026"
 	const actDate = "15th day of October, 2026"
 	const actStamp = "Digitally signed on 15 October 2026 / 10:00:00 (UTC+8:00)"
 	const actIp = "IP Geolocation: Cebu City, Cebu, Philippines"
+	const actEnb = "7 - 7 - 11 - 2026"
 	const versions = [...new Set([9, CERTIFICATE_RULE_I_LAYOUT_VERSION])]
 
 	it.each(
@@ -801,7 +803,7 @@ describe("sealed certificate page text", () => {
 			(["JURAT", "ACKNOWLEDGMENT"] as const).map(clause => [version, clause] as const)
 		)
 	)(
-		"v%i %s drops the preview date, stamp, and IP and keeps the act values",
+		"v%i %s drops the preview date, stamp, IP, and ENB and keeps the act values",
 		async (version, clause) => {
 			const layout = certificateLayout(version, 2, clause)
 			const composed = await PDFDocument.create()
@@ -813,6 +815,7 @@ describe("sealed certificate page text", () => {
 					swornDate: previewDate,
 					signedStamp: previewStamp,
 					ipLocation: previewIp,
+					enbEntry: previewEnb,
 					clauseFacts: { totalPages: 2, parcels: 1 },
 				})
 			)
@@ -828,6 +831,7 @@ describe("sealed certificate page text", () => {
 					swornDate: actDate,
 					signedStamp: actStamp,
 					ipLocation: actIp,
+					enbEntry: actEnb,
 					clauseFacts: { totalPages: 2, parcels: 1 },
 				},
 				{
@@ -846,9 +850,12 @@ describe("sealed certificate page text", () => {
 			expect(text).not.toContain("13 November 2026")
 			expect(text).not.toContain("10:30:00")
 			expect(text).not.toContain("Preview City")
+			expect(text).not.toContain(previewEnb)
 			expect(text).toContain(actDate)
 			expect(text).toContain(actStamp)
 			expect(text).toContain(actIp)
+			expect(text).toContain(actEnb)
+			expect(text).toContain("ENB Document Entry No.")
 		}
 	)
 })

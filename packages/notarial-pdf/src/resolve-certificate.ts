@@ -960,18 +960,20 @@ export function resolveCertificatePage(
 			rollNumber: rollNumberFromSealLines(values.notaryRollLines),
 		})
 	}
-	// The date, the "Digitally signed on" line, and the IP line are previewed
-	// at placement and replaced by the act. A white rectangle leaves the
-	// preview operators in the stream, and a sealed notarial page cannot carry
-	// a hidden wrong date. Remove those operands before the act draws its own.
-	// The clause bodies are included because that is where a sectioned act
-	// prints the date. Runs outside the rects — the jurat's surrounding
-	// sentence — stay.
+	// The date, the "Digitally signed on" line, the IP line, and the ENB entry
+	// are previewed at placement and replaced by the act. A white rectangle
+	// leaves the preview operators in the stream, and a sealed notarial page
+	// cannot carry a hidden wrong date or register number. Remove those
+	// operands before the act draws its own. The clause bodies are included
+	// because that is where a sectioned act prints the date. Runs outside the
+	// rects — the jurat's surrounding sentence, and the ENB heading above the
+	// entry slot — stay.
 	stripTextInPageRects(page, [
 		layout.rects.swornDate,
 		...(layout.rects.clauseClosing ? [layout.rects.clauseClosing] : []),
 		layout.rects.signedStamp,
 		layout.rects.ipLocation,
+		layout.rects.enb,
 	])
 	const painted: Rect[] = []
 	const erase = (rect: Rect) => {
