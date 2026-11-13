@@ -26,12 +26,16 @@ import { Button } from "@/core/components/ui/button"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
-import { QsignPlacementDialog } from "@/features/qsign-signing/components/qsign-field-placement"
-import { QsignCeremonyDialog } from "@/features/qsign-signing/components/qsign-signer-ceremony"
 import {
 	isQsignSigningProvider,
-	placementSignersFromMeeting,
 } from "@/features/qsign-signing/lib/signing-ui-data-source"
+import {
+	openQsignWorkTab,
+	qsignPlotHref,
+	qsignSignHref,
+	QSIGN_WORK_POPUP_BLOCKED,
+	subscribeQsignWorkDone,
+} from "@/features/qsign-signing/lib/qsign-work-tab"
 
 import {
 	useListMeetingDocumentSignerAssignmentsQuery,
@@ -144,8 +148,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 	const router = useRouter()
 	const queryClient = useQueryClient()
 	const [isSignerModalOpen, setIsSignerModalOpen] = React.useState(false)
-	const [qsignPlacementOpen, setQsignPlacementOpen] = React.useState(false)
-	const [qsignCeremonyOpen, setQsignCeremonyOpen] = React.useState(false)
+	const [qsignWorkTabOpen, setQsignWorkTabOpen] = React.useState(false)
 	const refreshMeetingSigners = React.useCallback(() => {
 		void queryClient.invalidateQueries({
 			queryKey: api.session.listMeetingDocumentSigners.key({
@@ -153,6 +156,61 @@ export const DocumentActions = React.memo(function DocumentActions({
 			}),
 		})
 	}, [documentId, meetingId, queryClient])
+
+	React.useEffect(() => {
+		return subscribeQsignWorkDone(meetingId, message => {
+			if (message.documentId !== documentId) return
+			setQsignWorkTabOpen(false)
+			refreshMeetingSigners()
+		})
+	}, [documentId, meetingId, refreshMeetingSigners])
+
+	React.useEffect(() => {
+		if (!qsignWorkTabOpen) return
+		const onFocus = () => refreshMeetingSigners()
+		const onVisibility = () => {
+			if (document.visibilityState === "visible") refreshMeetingSigners()
+		}
+		window.addEventListener("focus", onFocus)
+		document.addEventListener("visibilitychange", onVisibility)
+		return () => {
+			window.removeEventListener("focus", onFocus)
+			document.removeEventListener("visibilitychange", onVisibility)
+		}
+	}, [qsignWorkTabOpen, refreshMeetingSigners])
+
+	const openQsignPlotTab = React.useCallback(() => {
+		const href = qsignPlotHref({
+			meetingId,
+			documentId,
+			documentName,
+		})
+		const tab = openQsignWorkTab(href, `qsign-plot-${meetingId}-${documentId}`)
+		if (!tab) {
+			toast.error(QSIGN_WORK_POPUP_BLOCKED)
+			return
+		}
+		setQsignWorkTabOpen(true)
+		tab.focus()
+	}, [documentId, documentName, meetingId])
+
+	const openQsignSignTab = React.useCallback(
+		(role: "enp" | "principal" | "witness") => {
+			const href = qsignSignHref({
+				meetingId,
+				documentId,
+				role,
+			})
+			const tab = openQsignWorkTab(href, `qsign-sign-${meetingId}-${documentId}`)
+			if (!tab) {
+				toast.error(QSIGN_WORK_POPUP_BLOCKED)
+				return
+			}
+			setQsignWorkTabOpen(true)
+			tab.focus()
+		},
+		[documentId, meetingId]
+	)
 
 	const assignmentsQ = useListMeetingDocumentSignerAssignmentsQuery(meetingId, documentId)
 	const signersQ = useListMeetingDocumentSignersQuery(meetingId, documentId, {
@@ -219,10 +277,6 @@ export const DocumentActions = React.memo(function DocumentActions({
 		return row?.status === "signed"
 	}, [currentUserId, declined, documentId, isLocallySigned, rosterSigners])
 
-	React.useEffect(() => {
-		if (currentUserSigned) setQsignCeremonyOpen(false)
-	}, [currentUserSigned])
-
 	const internalPreviousSignersHaveSigned = React.useMemo(() => {
 		if (currentUserIndex <= 0) return true
 		const priorIds = signerUserIds.slice(0, currentUserIndex)
@@ -243,9 +297,6 @@ export const DocumentActions = React.memo(function DocumentActions({
 
 	const qsignEnpCanOpen =
 		isQsignPlacement && isEnp && isCurrentUserSigner && !currentUserSigned && !allSignersDone
-	const otherSignersPending = rosterSigners.some(
-		signer => signer.role !== "notary" && signer.status !== "signed"
-	)
 	const showSignDocument =
 		!declined &&
 		(presignedEnpDoconchain
@@ -458,7 +509,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 					disabled={plotLoading || isPlottingPending}
 					onClick={() => {
 						if (isQsignPlacement) {
-							setQsignPlacementOpen(true)
+							openQsignPlotTab()
 							return
 						}
 						onPlotClick?.(documentId)
@@ -493,7 +544,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 								? "witness"
 								: "principal"
 						if (isQsignPlacement) {
-							setQsignCeremonyOpen(true)
+							openQsignSignTab(role === "enp" ? "enp" : role)
 							return
 						}
 						const ownAppearance = currentUserId ? signerAppearances[currentUserId] : undefined
@@ -520,7 +571,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 					)}
 					{signLoading
 						? "Signing…"
-						: isQsignPlacement && qsignCeremonyOpen
+						: isQsignPlacement && qsignWorkTabOpen
 							? "Continue signing"
 							: isQsignPlacement && qsignEnpCanOpen && !isUsersTurnToSign
 								? "Prepare signing"
@@ -549,55 +600,6 @@ export const DocumentActions = React.memo(function DocumentActions({
 				/>
 			) : null}
 
-			{isQsignPlacement && currentUserId ? (
-				<QsignCeremonyDialog
-					open={qsignCeremonyOpen}
-					onOpenChange={setQsignCeremonyOpen}
-					scope={{
-						kind: "meeting",
-						appointmentId: meetingId,
-						documentFileObjectId: documentId,
-					}}
-					signer={{
-						id: currentUserId,
-						name:
-							participants
-								.find(participant => participant.userId === currentUserId)
-								?.displayName?.trim() || "Signer",
-						role: isEnp
-							? "enp"
-							: signerRoles[currentUserId] === "witness"
-								? "witness"
-								: "principal",
-					}}
-					fieldOwnerId={currentUserId}
-					otherSignersPending={isEnp && otherSignersPending}
-					onPoll={() => {
-						void signersQ.refetch()
-					}}
-					onCompleted={() => {
-						refreshMeetingSigners()
-					}}
-				/>
-			) : null}
-
-			{isQsignPlacement ? (
-				<QsignPlacementDialog
-					open={qsignPlacementOpen}
-					onOpenChange={open => {
-						setQsignPlacementOpen(open)
-						if (!open) refreshMeetingSigners()
-					}}
-					scope={{
-						kind: "meeting",
-						appointmentId: meetingId,
-						documentFileObjectId: documentId,
-					}}
-					signers={placementSignersFromMeeting(signersResult?.signers)}
-					documentName={documentName?.trim() || "Document"}
-					onSaved={refreshMeetingSigners}
-				/>
-			) : null}
 		</div>
 	)
 })
