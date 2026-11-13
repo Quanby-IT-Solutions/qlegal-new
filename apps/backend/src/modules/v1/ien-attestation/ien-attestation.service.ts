@@ -50,6 +50,7 @@ import {
 import type { MeetingSignersService } from "@/modules/v1/sessions/meeting-signers.service"
 import {
 	hasCapturedInPersonPresence,
+	hasFreshEnpPresenceAnchor,
 	isPresenceGateOpenForUser,
 } from "@/modules/v1/sessions/session-presence.service"
 
@@ -442,7 +443,7 @@ export class IenAttestationService {
 		) {
 			throw new ORPCError("BAD_REQUEST", {
 				message:
-					"Complete today's liveness check before confirming your attestation.",
+					"Complete today's liveness and your location check near the ENP before confirming your attestation.",
 			})
 		}
 
@@ -707,9 +708,11 @@ export class IenAttestationService {
 			}
 			const gateOpen = await isPresenceGateOpenForUser(ctx.userId, appointmentId)
 			const priorPresence = await hasCapturedInPersonPresence(ctx.userId, appointmentId)
-			if (!gateOpen && !priorPresence) {
+			const freshAnchor = await hasFreshEnpPresenceAnchor(appointmentId)
+			if (!gateOpen && !priorPresence && !freshAnchor) {
 				throw new ORPCError("BAD_REQUEST", {
-					message: "Complete today's liveness check before opening the document to sign.",
+					message:
+						"Complete your in-person presence check near the ENP before opening the document to sign.",
 				})
 			}
 		} else {
@@ -721,7 +724,8 @@ export class IenAttestationService {
 			const gateOpen = await isPresenceGateOpenForUser(ctx.userId, appointmentId)
 			if (!gateOpen) {
 				throw new ORPCError("BAD_REQUEST", {
-					message: "Complete today's liveness check before opening the document to sign.",
+					message:
+						"Complete your in-person presence check near the ENP before opening the document to sign.",
 				})
 			}
 		}

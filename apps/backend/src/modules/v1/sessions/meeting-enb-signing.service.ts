@@ -421,7 +421,7 @@ export class MeetingEnbSigningService {
 		) {
 			throw new ORPCError("BAD_REQUEST", {
 				message:
-					"Complete today's liveness check before signing the notarial book.",
+					"Complete today's liveness and your location check near the ENP before signing the notarial book.",
 			})
 		}
 

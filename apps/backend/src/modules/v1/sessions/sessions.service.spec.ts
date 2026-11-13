@@ -1155,6 +1155,21 @@ describe("SessionsService startServerRecording", () => {
 	})
 })
 
+describe("SessionsService consultation location gate", () => {
+	it("skips recent location audit for consultation appointments", () => {
+		const source = readFileSync(join(__dirname, "sessions.service.ts"), "utf8")
+		const start = source.indexOf("private async assertRecentAllowedLocation(")
+		const end = source.indexOf("async enableGuestSigner(", start + 1)
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = source.slice(start, end)
+		expect(method).toContain('appointmentPurpose ?? "notarization") === "consultation"')
+		expect(method).toMatch(
+			/appointmentPurpose[\s\S]*=== "consultation"[\s\S]*return[\s\S]*hasRecentAllowedLocationAudit/
+		)
+	})
+})
+
 describe("AppointmentsService consultation end-session source guard", () => {
 	it("skips ENB readiness assert for consultation appointments", () => {
 		const source = readFileSync(join(__dirname, "../appointments/appointments.service.ts"), "utf8")

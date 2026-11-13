@@ -136,6 +136,14 @@ async function hasLivenessPass(userId: string, appointmentId: string): Promise<b
 	return !!row
 }
 
+function selfBlockedReason(self: SelfState): PresenceBlockedReason {
+	if (!self.captured) return "self_not_captured"
+	if (!self.livenessPassed) return "liveness_missing"
+	if (!self.locationVerified) return "location_missing"
+	if (!self.fresh) return "self_stale"
+	return "self_not_captured"
+}
+
 function anchorBlockedReason(anchor: {
 	captured: boolean
 	livenessPassed: boolean
@@ -209,14 +217,11 @@ export async function evaluatePresenceGate(
 			)[0]
 		: undefined
 
-	// Liveness is read live too, because a user whose location capture failed has no row at all.
-	const livenessPassed =
-		(myRow?.livenessPassed ?? false) || (await hasLivenessPass(userId, appointmentId))
 	const self: SelfState = {
 		captured: !!myRow,
 		fresh: isFresh(myRow?.capturedAt, ttlMs),
 		locationVerified: myRow?.locationVerified ?? false,
-		livenessPassed,
+		livenessPassed: myRow?.livenessPassed ?? false,
 		capturedAt: myRow?.capturedAt?.toISOString() ?? null,
 	}
 
@@ -237,14 +242,20 @@ export async function evaluatePresenceGate(
 		withinRadius = devRelaxProximity ? true : distanceMeters <= radiusMeters
 	}
 
-	// Proximity is information only: it is computed and recorded, but it never closes the gate.
-	// For sequential IEN signers the distance is measured against the ENP anchor.
+	const selfReady =
+		self.locationVerified && self.livenessPassed && (self.fresh || sequentialIenQuicksign)
+
+	let gateOpen: boolean
+	let blockedReason: PresenceBlockedReason | null = null
+
 	if (sequentialIenQuicksign && role !== "enp") {
 		const [anchor] = await db
 			.select()
 			.from(sessionPresenceAnchors)
 			.where(eq(sessionPresenceAnchors.appointmentId, appointmentId))
 			.limit(1)
+
+		const anchorReady = Boolean(anchor?.locationVerified && anchor.livenessPassed)
 		if (myRow && anchor) {
 			distanceMeters = Math.round(
 				calculateDistanceKm(myRow.latitude, myRow.longitude, anchor.latitude, anchor.longitude) *
@@ -252,12 +263,30 @@ export async function evaluatePresenceGate(
 			)
 			withinRadius = devRelaxProximity ? true : distanceMeters <= radiusMeters
 		}
-	}
 
-	// The gate opens on liveness alone: a captured location (or its absence, distance, or a
-	// missing counterpart) never blocks signing.
-	const gateOpen = self.livenessPassed
-	const blockedReason: PresenceBlockedReason | null = gateOpen ? null : "liveness_missing"
+		const signerReady = self.locationVerified && self.livenessPassed && self.fresh
+		gateOpen = signerReady && anchorReady && withinRadius === true
+
+		if (!gateOpen) {
+			if (!signerReady) blockedReason = selfBlockedReason(self)
+			else if (!anchor) blockedReason = "counterpart_absent"
+			else if (withinRadius === false) blockedReason = "too_far"
+			else blockedReason = "counterpart_absent"
+		}
+	} else if (!counterpartRequired) {
+		gateOpen = selfReady
+		if (!gateOpen) blockedReason = selfBlockedReason(self)
+	} else {
+		const counterpartReady = counterpart.present && counterpart.fresh
+		gateOpen = selfReady && counterpartReady && withinRadius === true
+		if (!gateOpen) {
+			if (!selfReady) blockedReason = selfBlockedReason(self)
+			else if (!counterpart.present) blockedReason = "counterpart_absent"
+			else if (!counterpart.fresh) blockedReason = "counterpart_stale"
+			else if (withinRadius === false) blockedReason = "too_far"
+			else blockedReason = "counterpart_absent"
+		}
+	}
 
 	return {
 		gateOpen,
@@ -285,7 +314,7 @@ export async function isPresenceGateOpenForUser(
 	return state.gateOpen
 }
 
-/** True when this user has captured presence with a liveness pass at least once for the appointment. */
+/** True when this user has completed liveness + location at least once for the appointment. */
 export async function hasCapturedInPersonPresence(
 	userId: string,
 	appointmentId: string
@@ -293,6 +322,7 @@ export async function hasCapturedInPersonPresence(
 	const [row] = await db
 		.select({
 			livenessPassed: sessionPresenceCaptures.livenessPassed,
+			locationVerified: sessionPresenceCaptures.locationVerified,
 		})
 		.from(sessionPresenceCaptures)
 		.where(
@@ -302,17 +332,20 @@ export async function hasCapturedInPersonPresence(
 			)
 		)
 		.limit(1)
-	return Boolean(row?.livenessPassed)
+	return Boolean(row?.livenessPassed && row?.locationVerified)
 }
 
-/**
- * Whether the appointment's ENP has passed liveness. Replaces the old "fresh location anchor"
- * requirement: the anchor is still captured in the background, but only liveness gates signing.
- */
-export async function hasEnpLivenessForAppointment(appointmentId: string): Promise<boolean> {
-	const apt = await loadAppointmentParties(appointmentId)
-	if (!apt.enpUserId) return false
-	return hasLivenessPass(apt.enpUserId, appointmentId)
+export async function hasFreshEnpPresenceAnchor(appointmentId: string): Promise<boolean> {
+	const [anchor] = await db
+		.select({
+			livenessPassed: sessionPresenceAnchors.livenessPassed,
+			locationVerified: sessionPresenceAnchors.locationVerified,
+		})
+		.from(sessionPresenceAnchors)
+		.where(eq(sessionPresenceAnchors.appointmentId, appointmentId))
+		.limit(1)
+
+	return Boolean(anchor?.locationVerified && anchor.livenessPassed)
 }
 
 @Injectable()
@@ -337,11 +370,17 @@ export class SessionPresenceService {
 			)
 		}
 
-		// Neither liveness nor a verified location is required to save the anchor: it is recorded
-		// as captured, with both flags reflecting what is actually known, and never blocks the ENP.
-		const livenessPassed = await hasLivenessPass(ctx.userId, input.appointmentId)
-		const locationVerified =
-			(await getRecentAllowedLocationAudit(ctx.userId, input.appointmentId)) !== null
+		if (!(await hasLivenessPass(ctx.userId, input.appointmentId))) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Complete today's liveness check before capturing the ENP location anchor.",
+			})
+		}
+
+		if ((await getRecentAllowedLocationAudit(ctx.userId, input.appointmentId)) === null) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Verify your location before capturing the ENP location anchor.",
+			})
+		}
 
 		const now = new Date()
 		await db
@@ -353,8 +392,8 @@ export class SessionPresenceService {
 				latitude: input.latitude,
 				longitude: input.longitude,
 				accuracyMeters: input.accuracyMeters ?? null,
-				locationVerified,
-				livenessPassed,
+				locationVerified: true,
+				livenessPassed: true,
 				status: "active",
 				capturedAt: now,
 				updatedAt: now,
@@ -366,15 +405,15 @@ export class SessionPresenceService {
 					latitude: input.latitude,
 					longitude: input.longitude,
 					accuracyMeters: input.accuracyMeters ?? null,
-					locationVerified,
-					livenessPassed,
+					locationVerified: true,
+					livenessPassed: true,
 					status: "active",
 					capturedAt: now,
 					updatedAt: now,
 				},
 			})
 
-		await this.emitAnchorAudit(ctx, input, { locationVerified, livenessPassed })
+		await this.emitAnchorAudit(ctx, input)
 		const status = await this.getEnpAnchorStatus(ctx, input.appointmentId)
 		return { ...status, captured: true }
 	}
@@ -430,11 +469,20 @@ export class SessionPresenceService {
 			)
 		}
 
-		// Capturing is best-effort data collection: neither liveness nor a verified location is
-		// required to save it, and the flags below record what is actually known.
 		const livenessOk = await hasLivenessPass(ctx.userId, input.appointmentId)
+		if (!livenessOk) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Complete today's liveness check before capturing your presence.",
+			})
+		}
+
 		const locationOk =
 			(await getRecentAllowedLocationAudit(ctx.userId, input.appointmentId)) !== null
+		if (!locationOk) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Verify your location before capturing your presence.",
+			})
+		}
 
 		const now = new Date()
 		const values = {
@@ -442,8 +490,8 @@ export class SessionPresenceService {
 			latitude: input.latitude,
 			longitude: input.longitude,
 			accuracyMeters: input.accuracyMeters ?? null,
-			locationVerified: locationOk,
-			livenessPassed: livenessOk,
+			locationVerified: true,
+			livenessPassed: true,
 			status: "pending" as const,
 			capturedAt: now,
 			updatedAt: now,
@@ -537,8 +585,7 @@ export class SessionPresenceService {
 
 	private async emitAnchorAudit(
 		ctx: QlegalSessionContext,
-		input: CapturePresenceAnchorInput,
-		flags: { locationVerified: boolean; livenessPassed: boolean }
+		input: CapturePresenceAnchorInput
 	): Promise<void> {
 		try {
 			await db.insert(auditEvents).values({
@@ -551,8 +598,8 @@ export class SessionPresenceService {
 				payload: {
 					appointmentId: input.appointmentId,
 					accuracyMeters: input.accuracyMeters ?? null,
-					locationVerified: flags.locationVerified,
-					livenessPassed: flags.livenessPassed,
+					locationVerified: true,
+					livenessPassed: true,
 					radiusMeters: env.SESSION_PROXIMITY_MAX_M,
 					status: "active",
 				},

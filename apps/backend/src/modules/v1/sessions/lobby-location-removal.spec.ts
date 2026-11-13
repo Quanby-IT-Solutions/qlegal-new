@@ -2,20 +2,31 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 
 /**
- * Source pins for the removal of location as a blocker. Location is still collected in the
- * background (the verify, presence and anchor endpoints stay), but no join, signing or invite
- * path may refuse a user because of it. Only the client upload check blocks.
+ * Source pins for the lobby location removal: guest-invite joins and commission hearing joins no
+ * longer require a recent allowed lobby location audit. Party joins (REN lobby), presence capture
+ * and the ENP anchor still do, pending the owner's answer on the data they feed (see the ops doc).
  */
 function read(rel: string) {
 	return readFileSync(join(__dirname, rel), "utf8")
 }
 
-describe("location never blocks joining, signing or sending links (server)", () => {
-	it("has no recent-location requirement left in the session join-token mints", () => {
-		const source = read("sessions.service.ts")
-		expect(source).not.toContain("assertRecentAllowedLocation")
-		expect(source).not.toContain("hasRecentAllowedLocationAudit")
-		expect(source).not.toContain("Location not verified")
+function methodBody(source: string, startMarker: string, endMarker: string) {
+	const start = source.indexOf(startMarker)
+	const end = source.indexOf(endMarker, start + 1)
+	expect(start).toBeGreaterThan(-1)
+	expect(end).toBeGreaterThan(start)
+	return source.slice(start, end)
+}
+
+describe("lobby location removal (server)", () => {
+	it("does not ask for a lobby location audit when a guest invitee joins", () => {
+		const body = methodBody(
+			read("sessions.service.ts"),
+			"async issueGuestJoinToken(",
+			"private async assertRecentAllowedLocation("
+		)
+		expect(body).not.toContain("assertRecentAllowedLocation")
+		expect(body).not.toContain("hasRecentAllowedLocationAudit")
 	})
 
 	it("does not ask for a lobby location audit when joining a commission hearing", () => {
@@ -24,41 +35,5 @@ describe("location never blocks joining, signing or sending links (server)", () 
 		expect(source).not.toContain("location-verification.service")
 		// Liveness is still enforced.
 		expect(source).toContain("Complete today's liveness check before joining the hearing.")
-	})
-
-	it("keeps the audit-lookup helper used only to record the verified flag, never to refuse", () => {
-		const source = read("session-presence.service.ts")
-		expect(source).not.toContain("Verify your location before")
-		expect(source).not.toContain('"location_missing"')
-		expect(source).not.toContain("hasFreshEnpPresenceAnchor")
-		// Both capture endpoints stay.
-		expect(source).toContain("async capturePresence(")
-		expect(source).toContain("async captureEnpAnchor(")
-	})
-
-	it("has no location or anchor wording in the signing and invite errors", () => {
-		for (const rel of [
-			"meeting-signers.service.ts",
-			"meeting-enb-signing.service.ts",
-			"../ien-attestation/ien-attestation.service.ts",
-			"../quicksign/quicksign.service.ts",
-		]) {
-			const source = read(rel)
-			expect(source).not.toContain("presence check near the ENP")
-			expect(source).not.toContain("location check near the ENP")
-			expect(source).not.toContain("Set the ENP signing location")
-			expect(source).not.toContain("hasFreshEnpPresenceAnchor")
-		}
-	})
-
-	it("resolves registry and jurat locations only through the shared resolver", () => {
-		for (const rel of [
-			"../registry/lib/resolve-notarization-location.ts",
-			"../../../services/doconchain/lib/resolve-doconchain-jurat-stamp-context.ts",
-		]) {
-			const source = read(rel)
-			expect(source).toContain("resolve-party-location")
-			expect(source).not.toContain('"session_location_verify"')
-		}
 	})
 })

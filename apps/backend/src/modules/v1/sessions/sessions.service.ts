@@ -78,6 +78,7 @@ import {
 	loadReviewManagedParticipants,
 	REVIEW_MANAGED_PARTICIPANTS_LOCKED_MESSAGE,
 } from "./lib/is-review-managed-appointment"
+import { hasRecentAllowedLocationAudit } from "./location-verification.service"
 import { SessionSignerQueueService } from "./session-signer-queue.service"
 
 function sha256Hex(value: string): string {
@@ -522,6 +523,7 @@ export class SessionsService {
 					message: "Use the guest join-token endpoint for guest signers",
 				})
 			}
+			await this.assertRecentAllowedLocation(ctx!.userId, appointmentId)
 			return await this.mintJoinPayload(ctx!.userId, lobby)
 		} catch (error) {
 			if (error instanceof ORPCError) throw error
@@ -968,6 +970,28 @@ export class SessionsService {
 		}
 
 		return { fileObjectId: recordingFileObjectId, finalized }
+	}
+
+	/**
+	 * Refuse the LiveKit token unless the lobby location pipeline produced a
+	 * recent allowed audit row for this user/appointment, so a client cannot
+	 * skip the in-browser check by calling the mint directly. Consultation
+	 * sessions skip the location gate entirely. Honors
+	 * `SESSION_DEV_RELAX_LOCATION=true` in development.
+	 */
+	private async assertRecentAllowedLocation(userId: string, appointmentId: string): Promise<void> {
+		const [apt] = await db
+			.select({ appointmentPurpose: appointments.appointmentPurpose })
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if ((apt?.appointmentPurpose ?? "notarization") === "consultation") return
+
+		const ok = await hasRecentAllowedLocationAudit(userId, appointmentId)
+		if (ok) return
+		throw new ORPCError("FORBIDDEN", {
+			message: "Location not verified. Complete the lobby location check, then try again.",
+		})
 	}
 
 	async enableGuestSigner(
