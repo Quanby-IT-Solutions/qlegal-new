@@ -26,7 +26,18 @@ jest.mock("@/modules/v1/sessions/lib/resolve-party-location", () => ({
 	...jest.requireActual("@/modules/v1/sessions/lib/resolve-party-location"),
 	loadSessionLocationAddresses: async () => mockLoaders.sessions,
 	loadUploadLocationRows: async () => mockLoaders.uploads,
-	loadEnpProfileAddresses: async () => mockLoaders.profiles,
+	// `profiles` holds raw enp_profiles.city_province values; the address goes through the real builder.
+	loadEnpProfileAddresses: async () => {
+		const { profileAddressFromCityProvince } = jest.requireActual(
+			"@/modules/v1/sessions/lib/resolve-party-location"
+		)
+		const out = new Map<string, string>()
+		for (const [userId, city] of mockLoaders.profiles) {
+			const address = profileAddressFromCityProvince(city)
+			if (address) out.set(userId, address)
+		}
+		return out
+	},
 }))
 jest.mock("@/modules/v1/sessions/lib/upload-location-guard", () => ({
 	UPLOAD_LOCATION_AUDIT_EVENT: "upload_location_verify",
@@ -81,13 +92,25 @@ describe("registry column 10 (location of parties)", () => {
 		await expect(resolve()).resolves.toBe("Within the Philippines (Makati)")
 	})
 
-	it("renders exactly 'Within the Philippines (ENP: <city>)' when only the ENP profile is known", async () => {
-		mockLoaders.profiles.set("enp-1", "Makati, Philippines")
-		await expect(resolve()).resolves.toBe("Within the Philippines (ENP: Makati)")
-	})
+	it.each([
+		["Makati", "Within the Philippines (ENP: Makati)"],
+		["Makati, Philippines", "Within the Philippines (ENP: Makati)"],
+		["Makati, Philippines, Philippines", "Within the Philippines (ENP: Makati)"],
+		["Makati, Metro Manila, Philippines", "Within the Philippines (ENP: Makati, Metro Manila)"],
+		["makati, philippines", "Within the Philippines (ENP: makati)"],
+	])(
+		"profile city_province %j renders exactly %j (real builder, then column 10 formatter)",
+		async (cityProvince, expected) => {
+			mockLoaders.profiles.set("enp-1", cityProvince)
+			await expect(resolve()).resolves.toBe(expected)
+		}
+	)
 
 	it("does not say the country twice, whatever the casing or spacing of the profile address", () => {
 		expect(formatEnpProfileOnlyLocation("Makati, Philippines")).toBe(
+			"Within the Philippines (ENP: Makati)"
+		)
+		expect(formatEnpProfileOnlyLocation("Makati, Philippines, Philippines")).toBe(
 			"Within the Philippines (ENP: Makati)"
 		)
 		expect(formatEnpProfileOnlyLocation("Makati, Metro Manila, philippines ")).toBe(

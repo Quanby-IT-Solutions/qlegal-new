@@ -83,9 +83,37 @@ export function pickRecentUploadAddress(
 	return null
 }
 
+const TRAILING_PUNCTUATION = /[\s.,;:!]+$/
+const ENDS_WITH_PHILIPPINES = /\bphilippines$/i
+const TRAILING_COUNTRY = /[\s,]+philippines$/i
+
+/** True when the value already names the country last (case-insensitive, ignoring trailing punctuation). */
+export function endsWithPhilippines(value: string): boolean {
+	return ENDS_WITH_PHILIPPINES.test(value.replace(TRAILING_PUNCTUATION, ""))
+}
+
+/**
+ * Drops EVERY trailing ", Philippines" (any casing, any trailing punctuation or whitespace) and keeps
+ * the rest as written. A value that is only "Philippines" is returned as is.
+ */
+export function stripTrailingPhilippines(value: string): string {
+	let current = value.trim().replace(TRAILING_PUNCTUATION, "")
+	for (;;) {
+		const next = current.replace(TRAILING_COUNTRY, "").replace(TRAILING_PUNCTUATION, "")
+		if (!next || next === current) break
+		current = next
+	}
+	return current || value.trim()
+}
+
+/**
+ * The ENP profile address: the profile's city/province with ", Philippines" appended, unless the value
+ * already ends with the country (so it never doubles).
+ */
 export function profileAddressFromCityProvince(cityProvince: string | null | undefined) {
 	const trimmed = cityProvince?.trim()
-	return trimmed ? `${trimmed}, Philippines` : null
+	if (!trimmed) return null
+	return endsWithPhilippines(trimmed) ? trimmed : `${trimmed}, Philippines`
 }
 
 /** Pure tier selection, so the order and the recency window are unit-testable without a DB. */

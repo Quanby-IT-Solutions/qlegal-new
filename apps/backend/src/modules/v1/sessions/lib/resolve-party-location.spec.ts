@@ -1,13 +1,19 @@
 import {
 	addressFromLocationAudit,
+	endsWithPhilippines,
+	loadEnpProfileAddresses,
 	pickRecentUploadAddress,
 	profileAddressFromCityProvince,
 	resolvePartyLocation,
+	stripTrailingPhilippines,
 	UPLOAD_LOCATION_FALLBACK_GRACE_AFTER_HOURS,
 	UPLOAD_LOCATION_FALLBACK_MAX_AGE_DAYS,
 } from "./resolve-party-location"
 
-jest.mock("@/common/database/database.client", () => ({ db: {} }))
+const mockProfileRows: { userId: string; cityProvince: string | null }[] = []
+jest.mock("@/common/database/database.client", () => ({
+	db: { select: () => ({ from: () => ({ where: () => Promise.resolve(mockProfileRows) }) }) },
+}))
 jest.mock("./upload-location-guard", () => ({
 	UPLOAD_LOCATION_AUDIT_EVENT: "upload_location_verify",
 }))
@@ -141,5 +147,60 @@ describe("address helpers", () => {
 		)
 		expect(profileAddressFromCityProvince("  ")).toBeNull()
 		expect(profileAddressFromCityProvince(null)).toBeNull()
+	})
+
+	it.each([
+		["Makati", "Makati, Philippines"],
+		["Makati, Philippines", "Makati, Philippines"],
+		["  Makati, Philippines  ", "Makati, Philippines"],
+		["makati, philippines", "makati, philippines"],
+		["Makati, PHILIPPINES.", "Makati, PHILIPPINES."],
+		["Makati, Metro Manila, Philippines,", "Makati, Metro Manila, Philippines,"],
+		["Makati Philippines", "Makati Philippines"],
+		["Philippines", "Philippines"],
+	])("never doubles the country: %j -> %j", (input, expected) => {
+		expect(profileAddressFromCityProvince(input)).toBe(expected)
+	})
+
+	it("detects the country last, ignoring case, whitespace and trailing punctuation", () => {
+		expect(endsWithPhilippines("Makati, Philippines")).toBe(true)
+		expect(endsWithPhilippines("makati, PHILIPPINES . ")).toBe(true)
+		expect(endsWithPhilippines("Philippines Avenue, Makati")).toBe(false)
+		expect(endsWithPhilippines("Makati")).toBe(false)
+	})
+
+	it.each([
+		["Makati", "Makati"],
+		["Makati, Philippines", "Makati"],
+		["Makati, Philippines, Philippines", "Makati"],
+		["Makati, Philippines , philippines.", "Makati"],
+		["Makati, Metro Manila, Philippines", "Makati, Metro Manila"],
+		["makati, philippines", "makati"],
+		["Philippines", "Philippines"],
+		["Philippines, Philippines", "Philippines"],
+		["Philippines Avenue, Makati", "Philippines Avenue, Makati"],
+	])("strips every trailing country: %j -> %j", (input, expected) => {
+		expect(stripTrailingPhilippines(input)).toBe(expected)
+	})
+})
+
+describe("loadEnpProfileAddresses (real loader path)", () => {
+	it("builds one address per user without ever doubling the country", async () => {
+		mockProfileRows.length = 0
+		mockProfileRows.push(
+			{ userId: "u1", cityProvince: "Makati" },
+			{ userId: "u2", cityProvince: "Makati, Philippines" },
+			{ userId: "u3", cityProvince: "Makati, Metro Manila, Philippines" },
+			{ userId: "u4", cityProvince: "makati, philippines" },
+			{ userId: "u5", cityProvince: "   " },
+			{ userId: "u6", cityProvince: null }
+		)
+		const loaded = await loadEnpProfileAddresses(["u1", "u2", "u3", "u4", "u5", "u6"])
+		expect([...loaded.entries()]).toEqual([
+			["u1", "Makati, Philippines"],
+			["u2", "Makati, Philippines"],
+			["u3", "Makati, Metro Manila, Philippines"],
+			["u4", "makati, philippines"],
+		])
 	})
 })
