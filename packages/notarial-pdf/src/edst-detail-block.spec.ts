@@ -360,10 +360,8 @@ describe("the act re-stamps the eDST box", () => {
 		const lines = await sealed()
 		const runs = detailRuns(lines)
 
-		// The overpainted composition text survives EXTRACTION — pdf-lib cannot
-		// remove operators from a stream already written, and that limit is
-		// documented. So the assertion is that the act's lines are the ones a
-		// reader sees: drawn, in order, in the detail rect, after the white-out.
+		// The act strips the declaration's operators, then draws its own. What
+		// remains in the detail rect is the act's five lines, in order.
 		const painted = runs.filter(run => run.y > 0)
 		const actLines = ["PHP 60.00", "9900112233445566", "06.Nov.2026 10.10", "DS118", "Deed of Sale"]
 		for (const [index, expected] of actLines.entries()) {
@@ -401,20 +399,10 @@ describe("the act re-stamps the eDST box", () => {
 	})
 
 	it("blanks the whole block when the act corrects PAID to NOT PAID", async () => {
-		// ## Counted, not grepped, and the reason is a documented limit
-		//
-		// The erase is VISUAL. PDF content is additive and pdf-lib cannot remove
-		// operators from a stream that is already written, so the composition's
-		// five lines stay in the stream behind an opaque white rectangle — a
-		// reader sees nothing, a text extractor still finds them. That is
-		// recorded in `docs/notarial-certificate.md` and is not what this case
-		// can test.
-		//
-		// What it CAN test is how many runs the act leaves in the box, which is
-		// the half the act controls: five (composition's, overpainted) when the
-		// correction asserts no payment, and ten (composition's plus the act's)
-		// when it confirms one. A regression that drew the declaration's amount
-		// onto a NOT PAID certificate would show up as six.
+		// The act strips the preview operators before it draws. A NOT PAID
+		// correction leaves the detail box empty — the composition's five lines
+		// are gone, not hidden under a white rectangle. Confirming payment
+		// leaves only the act's five lines.
 		const denied = detailRuns(
 			await sealed(
 				actValues({
@@ -424,11 +412,16 @@ describe("the act re-stamps the eDST box", () => {
 				})
 			)
 		)
-		expect(denied).toHaveLength(EXPECTED_LINES.length)
-		expect(denied.map(run => run.text)).toEqual(EXPECTED_LINES)
+		expect(denied).toHaveLength(0)
 
 		const confirmed = detailRuns(await sealed())
-		expect(confirmed).toHaveLength(EXPECTED_LINES.length * 2)
+		expect(confirmed.map(run => run.text)).toEqual([
+			"PHP 60.00",
+			"9900112233445566",
+			"06.Nov.2026 10.10",
+			"DS118",
+			"Deed of Sale",
+		])
 
 		// And the act's own header is what a reader is left with.
 		const lines = await sealed(

@@ -1062,15 +1062,32 @@ type PrefilledBudget =
 	| typeof CERTIFICATE_V7
 	| typeof CERTIFICATE_V8
 
-function prefilledBudget(version: number, clause?: CertificateClauseKey): PrefilledBudget {
-	// v9 reuses v6's chrome for a jurat and v8's for every other act. The
-	// rects come from those same layouts, so the chrome has to as well.
-	if (version === 9) return clause && clause !== "JURAT" ? CERTIFICATE_V8 : CERTIFICATE_V6
+/**
+ * The grid a prefilled page's chrome is drawn on.
+ *
+ * The white-outs at the act use the layout rects. The borders drawn here have
+ * to use the same row height, or a cell erase slices the rules and leaves the
+ * ticks that only show up on the sealed page. v10's rects are v9's (v6 for a
+ * jurat, v8 otherwise); drawing them with v2's 20pt rows was that mismatch.
+ */
+export function certificateChromeBudget(
+	version: number,
+	clause?: CertificateClauseKey
+): PrefilledBudget {
+	// v9 and v10 reuse v6's chrome for a jurat and v8's for every other act.
+	// The rects come from those same layouts, so the chrome has to as well.
+	if (version === 9 || version === 10) {
+		return clause && clause !== "JURAT" ? CERTIFICATE_V8 : CERTIFICATE_V6
+	}
 	if (version === 8) return CERTIFICATE_V8
 	if (version === 7) return CERTIFICATE_V7
 	if (version === 6) return CERTIFICATE_V6
 	if (version === 5) return CERTIFICATE_V5
 	return version === 4 ? CERTIFICATE_V4 : CERTIFICATE_V2
+}
+
+function prefilledBudget(version: number, clause?: CertificateClauseKey): PrefilledBudget {
+	return certificateChromeBudget(version, clause)
 }
 
 /** The face a styled block is set in. */
@@ -1305,16 +1322,16 @@ function drawSwornBlockV3(
 	// than as a sentence with a hole.
 	if (!prefill.swornDate) blankRule(page, date)
 
+	// The comma belongs on the date, which is centred in the slot and redrawn
+	// at the act. Leaving it on the tail pins it to the slot's right edge, so
+	// a shorter date reads "2026      ,". A blank slot keeps the comma here,
+	// where the missing date will be.
+	const tail = prefill.swornDate ? V2_SWORN_TAIL.replace(/^,\s*/, "") : V2_SWORN_TAIL
 	const tailStart = date.x + date.width + 3
-	const lines = wrapJustified(
-		fonts.clean(V2_SWORN_TAIL),
-		faceFor(fonts, style.swornBody),
-		swornSize,
-		[
-			left + contentWidth - pad - tailStart,
-			...Array.from({ length: 6 }, () => contentWidth - pad * 2),
-		]
-	)
+	const lines = wrapJustified(fonts.clean(tail), faceFor(fonts, style.swornBody), swornSize, [
+		left + contentWidth - pad - tailStart,
+		...Array.from({ length: 6 }, () => contentWidth - pad * 2),
+	])
 
 	lines.forEach((line, index) => {
 		const x = index === 0 ? tailStart : left + pad

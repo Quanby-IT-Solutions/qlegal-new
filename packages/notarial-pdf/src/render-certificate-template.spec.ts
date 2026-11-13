@@ -26,6 +26,7 @@ import {
 import { certificateNotaryPrefill } from "./certificate-prefill.js"
 import { formatManilaSignedStamp, formatManilaSwornDate } from "./format-dates.js"
 import {
+	certificateChromeBudget,
 	composeCertificateTemplate,
 	type CertificatePrefill,
 } from "./render-certificate-template.js"
@@ -787,6 +788,19 @@ describe("the prefilled certificate", () => {
 	})
 })
 
+describe("prefilled chrome grid", () => {
+	it("draws v10 borders on the same row grid the act erases", () => {
+		for (const clause of ["JURAT", "ACKNOWLEDGMENT"] as const) {
+			const layout = certificateLayout(10, 2, clause)
+			const budget = certificateChromeBudget(10, clause)
+			const cell = layout.rects.signerRows[0]?.name
+			expect(cell).toBeDefined()
+			expect(cell!.height + budget.cellInset * 2).toBeCloseTo(budget.signerRowHeight)
+			expect(budget.signerRowHeight).toBeGreaterThan(20)
+		}
+	})
+})
+
 describe("sealed certificate page text", () => {
 	const previewDate = "13th day of November, 2026"
 	const previewStamp = "Digitally signed on 13 November 2026 / 10:30:00 (UTC+8:00)"
@@ -803,9 +817,11 @@ describe("sealed certificate page text", () => {
 			(["JURAT", "ACKNOWLEDGMENT"] as const).map(clause => [version, clause] as const)
 		)
 	)(
-		"v%i %s drops the preview date, stamp, IP, and ENB and keeps the act values",
+		"v%i %s keeps only the act title, date, identity, ENB, eDST, stamp, and IP",
 		async (version, clause) => {
 			const layout = certificateLayout(version, 2, clause)
+			const previewTitle = clause === "JURAT" ? "JURAT" : "ACKNOWLEDGMENT"
+			const actTitle = "WITNESS ATTESTATION"
 			const composed = await PDFDocument.create()
 			composed.addPage(A4)
 			await composeCertificateTemplate(
@@ -816,6 +832,20 @@ describe("sealed certificate page text", () => {
 					signedStamp: previewStamp,
 					ipLocation: previewIp,
 					enbEntry: previewEnb,
+					edstLabel: "eDST PREVIEW",
+					edstDetails: ["PREVIEW PHP 1.00", "PREVIEW-BIR-REF"],
+					signerDetails: [
+						{
+							name: "Preview Signer",
+							identity: "Preview Passport No. PREVIEW-1",
+							issuance: "1 January 2000 | Preview Place",
+						},
+						{
+							name: "Preview Witness",
+							identity: "Preview License No. PREVIEW-2",
+							issuance: "2 February 2001 | Preview Town",
+						},
+					],
 					clauseFacts: { totalPages: 2, parcels: 1 },
 				})
 			)
@@ -826,13 +856,32 @@ describe("sealed certificate page text", () => {
 				pdf.getPage(1),
 				{
 					...resolvedValues(),
+					title: actTitle,
 					notaryName: "Simon Simone",
 					notaryRollLines: ["Roll of Attorneys No. 29395", "Electronic Notary Public"],
 					swornDate: actDate,
 					signedStamp: actStamp,
 					ipLocation: actIp,
 					enbEntry: actEnb,
-					clauseFacts: { totalPages: 2, parcels: 1 },
+					edstLabel: "eDST PAID",
+					edstDetails: ["PHP 30.00", "BIR-ACT-100"],
+					signerRows: [
+						{
+							name: "Act Signer",
+							identity: "Act Driver License No. ACT-9",
+							issuance: "4 March 2024 | Cebu City",
+						},
+						{
+							name: "Act Witness",
+							identity: "Act Passport No. ACT-8",
+							issuance: "5 April 2023 | Manila",
+						},
+						null,
+						null,
+						null,
+						null,
+					],
+					clauseFacts: { totalPages: 9, parcels: 4 },
 				},
 				{
 					regular: await pdf.embedFont(StandardFonts.Helvetica),
@@ -843,19 +892,51 @@ describe("sealed certificate page text", () => {
 				null,
 				layout
 			)
-			const text = extractPdfText(Buffer.from(await pdf.save())).replace(/\s+/g, " ")
+			const raw = extractPdfText(Buffer.from(await pdf.save()))
+			const text = raw.replace(/\s+/g, " ")
 
+			expect(text).toContain(actTitle)
+			expect(text).not.toContain(previewTitle)
 			expect(text).not.toContain(previewDate)
 			expect(text).not.toContain("13th day of")
 			expect(text).not.toContain("13 November 2026")
 			expect(text).not.toContain("10:30:00")
 			expect(text).not.toContain("Preview City")
+			expect(text).not.toContain("Preview Place")
+			expect(text).not.toContain("Preview Town")
+			expect(text).not.toContain("Preview Signer")
+			expect(text).not.toContain("Preview Witness")
+			expect(text).not.toContain("PREVIEW-1")
+			expect(text).not.toContain("PREVIEW-2")
+			expect(text).not.toContain("eDST PREVIEW")
+			expect(text).not.toContain("PREVIEW PHP 1.00")
+			expect(text).not.toContain("PREVIEW-BIR-REF")
 			expect(text).not.toContain(previewEnb)
+			expect(text).not.toContain("two (2)")
 			expect(text).toContain(actDate)
 			expect(text).toContain(actStamp)
 			expect(text).toContain(actIp)
 			expect(text).toContain(actEnb)
+			expect(text).toContain("eDST PAID")
+			expect(text).toContain("PHP 30.00")
+			expect(text).toContain("BIR-ACT-100")
+			expect(text).toContain("Act Signer")
+			expect(text).toContain("Act Driver License No. ACT-9")
+			expect(text).toContain("4 March 2024 | Cebu City")
+			expect(text).toContain("Act Witness")
+			expect(text).toContain("Act Passport No. ACT-8")
+			expect(text).toContain("5 April 2023 | Manila")
 			expect(text).toContain("ENB Document Entry No.")
+			if (clause === "JURAT") {
+				// The comma is its own operator, drawn immediately after the date,
+				// and the tail no longer carries one at the slot's far edge.
+				expect(raw).toContain(`${actDate}\n, `)
+				expect(raw).not.toContain(", in accordance")
+				expect(raw).toContain("accordance with the Rules")
+			} else {
+				expect(text).toContain("nine (9)")
+				expect(text).not.toContain("two (2)")
+			}
 		}
 	)
 })
