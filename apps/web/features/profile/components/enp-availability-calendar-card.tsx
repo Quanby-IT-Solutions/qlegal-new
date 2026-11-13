@@ -239,10 +239,10 @@ export function EnpAvailabilityCalendarCard({
 
 	const defaultDescription =
 		showNotarization && showConsultation
-			? "One calendar for both services. Blank days are not bookable — click a day to open hours, or Clear override to remove Off/Open."
+			? "One calendar for both services. Blank days are not bookable — click a day to open hours, or Clear to remove Off/Open."
 			: showConsultation
-				? "Blank days are not bookable — click a day to set hours, or Clear override to remove Off/Open."
-				: "Blank days are not bookable — click a day to set hours, or Clear override to remove Off/Open."
+				? "Blank days are not bookable — click a day to set hours, or Clear to remove Off/Open."
+				: "Blank days are not bookable — click a day to set hours, or Clear to remove Off/Open."
 
 	return (
 		<Card id={tourAnchors.profileScheduleAvailability} className={cn("scroll-mt-24", className)}>
@@ -302,7 +302,7 @@ export function EnpAvailabilityCalendarCard({
 				<p className="text-muted-foreground text-center text-[0.7rem]">
 					{dirty
 						? "Unsaved changes — press Save schedule."
-						: "Open = bookable · Off = closed override · Blank = no override (use Clear override)"}
+						: "Open = bookable · Off = closed override · Blank = no override (use Clear)"}
 				</p>
 			</CardContent>
 		</Card>
