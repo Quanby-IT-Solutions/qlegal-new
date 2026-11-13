@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger, Optional } from "@nestjs/common"
+import { Inject, Injectable, Logger, Optional, type OnModuleInit } from "@nestjs/common"
 import { eq } from "drizzle-orm"
 
 import { enpProfiles, enpSigningCertificates, users } from "@repo/db/schema"
@@ -52,10 +52,37 @@ type CustodyConfig = {
  * uploaded-.p12 path.
  */
 @Injectable()
-export class EnpCustodyService {
+export class EnpCustodyService implements OnModuleInit {
 	private readonly logger = new Logger(EnpCustodyService.name)
 
 	constructor(@Optional() @Inject(TRUST_ANCHORS) private readonly anchors?: TrustAnchorStore) {}
+
+	/** One boot line so a deploy can verify custody without a live ceremony. */
+	onModuleInit(): void {
+		try {
+			const configured = this.isConfigured()
+			if (configured) {
+				this.logger.log("ENP certificate custody is configured. Completion needs no upload.")
+				return
+			}
+			const { caIssuingCertPem, caRootCertPem, caIssuingKeyPem, caKeyPassphrase, enpCustodyKek } =
+				this.hostConfig()
+			const missing = [
+				!caRootCertPem?.trim() && "SIGNING_CA_ROOT_CERT_PEM",
+				!caIssuingCertPem?.trim() && "SIGNING_CA_ISSUING_CERT_PEM",
+				!caIssuingKeyPem?.trim() && "SIGNING_CA_ISSUING_KEY_PEM",
+				!caKeyPassphrase?.trim() && "SIGNING_CA_KEY_PASSPHRASE",
+				!enpCustodyKek?.trim() && "SIGNING_ENP_CUSTODY_KEK",
+			].filter(Boolean)
+			this.logger.warn(
+				`ENP certificate custody is NOT configured (missing ${missing.join(", ") || "nothing — check the KEK"}). ENP completion will require a .p12 on the request.`
+			)
+		} catch (error) {
+			this.logger.warn(
+				`ENP certificate custody is misconfigured: ${error instanceof Error ? error.message : "unknown error"}`
+			)
+		}
+	}
 
 	/** Overridable for tests; production reads the environment. */
 	protected hostConfig(): SigningHostConfig {

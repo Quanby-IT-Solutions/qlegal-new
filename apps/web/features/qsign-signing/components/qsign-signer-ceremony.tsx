@@ -33,7 +33,12 @@ import { cn } from "@/core/lib/utils"
 import { orpcClient } from "@/services/orpc/client"
 
 import { QSIGN_ASSENT_VERSION_ID, QSIGN_ASSENT_WORDING } from "../lib/assent"
-import { fieldsForCeremony, toCeremonyField, type CeremonyRole } from "../lib/ceremony-fields"
+import {
+	fieldsForCeremony,
+	peerSignedFieldsForCeremony,
+	toCeremonyField,
+	type CeremonyRole,
+} from "../lib/ceremony-fields"
 import { isQsignStepUp } from "../lib/is-step-up"
 import { QSIGN_PDF_WORKER_SRC } from "../lib/pdf-worker"
 import { CeremonySignatureDialog } from "./ceremony-signature-dialog"
@@ -133,6 +138,7 @@ export function QsignSignerCeremony({
 	}, [scope])
 	const client = orpcClient as CeremonyClient
 	const [fields, setFields] = useState<SigningUiField[]>([])
+	const [peerFields, setPeerFields] = useState<SigningUiField[]>([])
 	const [documentUrl, setDocumentUrl] = useState<string | null>(null)
 	const [code, setCode] = useState("")
 	const [stepUp, setStepUp] = useState<{
@@ -186,13 +192,17 @@ export function QsignSignerCeremony({
 		let cancelled = false
 		void (async () => {
 			try {
-				const [document, listed] = await Promise.all([
+				const [document, rows] = await Promise.all([
 					dataSource.loadDocument(""),
-					dataSource.listFields(""),
+					client.qsignSigning.listSigningFields(scopeRef.current),
 				])
 				if (cancelled) return
+				const owner = { fieldOwnerId, role: signer.role }
 				setDocumentUrl(document.url)
-				setFields(listed)
+				setFields(fieldsForCeremony(rows, owner).map(toCeremonyField))
+				// Earlier signers' ink, drawn read-only. The server already limits
+				// who sees whose rows; the ENP receives everyone's.
+				setPeerFields(peerSignedFieldsForCeremony(rows, owner).map(toCeremonyField))
 			} catch (error) {
 				if (!cancelled) toast.error(getOrpcMutationErrorMessage(error, "Could not open signing."))
 			}
@@ -200,7 +210,7 @@ export function QsignSignerCeremony({
 		return () => {
 			cancelled = true
 		}
-	}, [dataSource])
+	}, [client, dataSource, fieldOwnerId, signer.role])
 
 	const stepUpSlot = useCallback(() => {
 		return new Promise<string | null>(resolve => {
@@ -232,6 +242,7 @@ export function QsignSignerCeremony({
 						api={api}
 						signer={signer}
 						documentUrl={documentUrl}
+						peerFields={peerFields}
 						fill={fill}
 						onClose={onClose}
 					/>
@@ -330,6 +341,7 @@ function CeremonyBody({
 	api,
 	signer,
 	documentUrl,
+	peerFields,
 	fill,
 	onClose,
 }: {
@@ -350,6 +362,7 @@ function CeremonyBody({
 	}
 	signer: QsignCeremonySigner
 	documentUrl: string | null
+	peerFields: SigningUiField[]
 	fill?: boolean
 	onClose?: () => void
 }) {
@@ -375,7 +388,10 @@ function CeremonyBody({
 						<PdfViewerWithOverlay
 							fileUrl={documentUrl}
 							workerSrc={QSIGN_PDF_WORKER_SRC}
-							fields={toOverlayFields(api.fields, fieldsInteractive)}
+							fields={[
+								...toOverlayFields(api.fields, fieldsInteractive),
+								...toOverlayFields(peerFields, false),
+							]}
 							fitMode="width"
 							bare
 							className="h-full min-h-[240px] lg:min-h-0"

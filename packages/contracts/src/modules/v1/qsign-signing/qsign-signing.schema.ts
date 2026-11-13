@@ -68,6 +68,8 @@ export const SigningFieldSchema = z.object({
 	height: z.number().positive(),
 	rotation: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]),
 	signed: z.boolean(),
+	/** Ink of a signed field, for the ceremony overlay. Null until signed. */
+	signatureValue: z.string().nullable().optional(),
 })
 
 export const SigningDocumentSchema = z.object({

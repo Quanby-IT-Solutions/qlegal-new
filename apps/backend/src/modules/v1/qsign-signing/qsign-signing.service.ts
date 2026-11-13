@@ -1079,9 +1079,11 @@ function toSigningField(row: {
 	height: number
 	rotation: number
 	signedAt: Date | null
+	signatureValue?: string | null
 }): SigningField {
 	const rotation =
 		row.rotation === 90 || row.rotation === 180 || row.rotation === 270 ? row.rotation : 0
+	const signed = row.signedAt !== null
 	return {
 		id: row.id,
 		role: row.role,
@@ -1095,7 +1097,9 @@ function toSigningField(row: {
 		width: row.width,
 		height: row.height,
 		rotation,
-		signed: row.signedAt !== null,
+		signed,
+		// Ink is visible only once the field is signed; drafts never leave the row.
+		signatureValue: signed ? (row.signatureValue ?? null) : null,
 	}
 }
 

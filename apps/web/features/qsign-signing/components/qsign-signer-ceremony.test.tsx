@@ -2,6 +2,8 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { orpcClient } from "@/services/orpc/client"
+
 import { QSIGN_ASSENT_VERSION_ID, QSIGN_ASSENT_WORDING } from "../lib/assent"
 import { QsignSignerCeremony } from "./qsign-signer-ceremony"
 
@@ -12,8 +14,24 @@ vi.mock("@repo/signing-ui", async importOriginal => {
 	const actual = await importOriginal<typeof import("@repo/signing-ui")>()
 	return {
 		...actual,
-		PdfViewerWithOverlay: ({ fileUrl }: { fileUrl: string }) => (
-			<div data-testid="qsign-pdf-viewer">{fileUrl}</div>
+		PdfViewerWithOverlay: ({
+			fileUrl,
+			fields,
+		}: {
+			fileUrl: string
+			fields: { id: string; interactive?: boolean; signatureValue?: string }[]
+		}) => (
+			<div
+				data-testid="qsign-pdf-viewer"
+				data-fields={fields
+					.map(
+						field =>
+							`${field.id}:${field.interactive ? "i" : "r"}${field.signatureValue ? ":ink" : ""}`
+					)
+					.join(",")}
+			>
+				{fileUrl}
+			</div>
 		),
 	}
 })
@@ -125,6 +143,56 @@ describe("QsignSignerCeremony", () => {
 		expect(body).not.toHaveProperty("assentPresentationId")
 		expect(body).not.toHaveProperty("p12Base64")
 		expect(body).not.toHaveProperty("passphrase")
+	})
+
+	it("shows earlier signers' ink read-only in the ENP view", async () => {
+		const signing = (
+			orpcClient as unknown as {
+				qsignSigning: { listSigningFields: ReturnType<typeof vi.fn> }
+			}
+		).qsignSigning
+		signing.listSigningFields.mockResolvedValueOnce([
+			{
+				id: "field-enp",
+				role: "notary",
+				type: "signature",
+				quicksignSignerId: "notary-1",
+				signerUserId: null,
+				label: "ENP signature",
+				page: 1,
+				x: 10,
+				y: 10,
+				width: 40,
+				height: 16,
+				rotation: 0,
+				signed: false,
+			},
+			{
+				id: "field-principal",
+				role: "principal",
+				type: "signature",
+				quicksignSignerId: "signer-1",
+				signerUserId: null,
+				label: "Principal signature",
+				page: 1,
+				x: 10,
+				y: 40,
+				width: 40,
+				height: 16,
+				rotation: 0,
+				signed: true,
+				signatureValue: "data:image/png;base64,QQ==",
+			},
+		])
+		renderEnp(false)
+
+		const viewer = await screen.findByTestId("qsign-pdf-viewer")
+		await waitFor(() =>
+			expect(viewer.getAttribute("data-fields")).toContain("field-principal:r:ink")
+		)
+		expect(viewer.getAttribute("data-fields")).toContain("field-enp:i")
+		// The principal's field never becomes a sign button for the ENP.
+		expect(screen.queryByRole("button", { name: "Sign Principal signature" })).toBeNull()
 	})
 
 	it("keeps ENP fields read-only while other signers are pending", async () => {

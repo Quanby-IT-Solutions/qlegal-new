@@ -22,6 +22,19 @@ export function fieldsForCeremony(
 	})
 }
 
+/**
+ * Other signers' already-signed fields, for the read-only overlay. The server
+ * only sends other signers' rows to the ENP, so earlier turns see their own
+ * fields and the ENP sees everyone's ink.
+ */
+export function peerSignedFieldsForCeremony(
+	fields: readonly SigningField[],
+	owner: { fieldOwnerId: string; role: CeremonyRole }
+): SigningField[] {
+	const own = new Set(fieldsForCeremony(fields, owner).map(field => field.id))
+	return fields.filter(field => !own.has(field.id) && field.signed)
+}
+
 export function toCeremonyField(field: SigningField): SigningUiField {
 	return {
 		id: field.id,
@@ -33,6 +46,7 @@ export function toCeremonyField(field: SigningField): SigningUiField {
 		width: field.width,
 		height: field.height,
 		signed: field.signed,
+		signatureValue: field.signatureValue ?? undefined,
 		rotation: field.rotation,
 		recipientId: field.quicksignSignerId ?? field.signerUserId ?? `role:${field.role}`,
 		required: true,
