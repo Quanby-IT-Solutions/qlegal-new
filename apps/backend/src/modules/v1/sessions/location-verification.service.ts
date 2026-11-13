@@ -214,7 +214,7 @@ export class LocationVerificationService {
 								requestId,
 							},
 						}
-						await this.emitAudit(ctx, result, {
+						return this.emitAudit(ctx, result, {
 							target,
 							clientIp: effective.browserIp,
 							ipApiData: browserCheck.ipApiData,
@@ -222,7 +222,6 @@ export class LocationVerificationService {
 							requestId,
 							accuracyMeters,
 						})
-						return result
 					}
 				}
 
@@ -246,7 +245,7 @@ export class LocationVerificationService {
 							ipApiDetails: ipApiData,
 							clientIp: clientIp ?? undefined,
 						}
-						await this.emitAudit(ctx, result, {
+						return this.emitAudit(ctx, result, {
 							target,
 							clientIp,
 							ipApiData,
@@ -254,7 +253,6 @@ export class LocationVerificationService {
 							requestId,
 							accuracyMeters,
 						})
-						return result
 					}
 
 					if (!ipApiData.checked && !vpnCheck.checked) {
@@ -281,7 +279,7 @@ export class LocationVerificationService {
 					requestId,
 					clientIp,
 				})
-				await this.emitAudit(ctx, result, {
+				return this.emitAudit(ctx, result, {
 					target,
 					clientIp,
 					ipApiData,
@@ -289,7 +287,6 @@ export class LocationVerificationService {
 					requestId,
 					accuracyMeters,
 				})
-				return result
 			}
 
 			const gpsCountryCode = countryCode.toUpperCase()
@@ -326,7 +323,7 @@ export class LocationVerificationService {
 						requestId,
 					},
 				}
-				await this.emitAudit(ctx, result, {
+				return this.emitAudit(ctx, result, {
 					target,
 					clientIp,
 					ipApiData,
@@ -334,7 +331,6 @@ export class LocationVerificationService {
 					requestId,
 					accuracyMeters,
 				})
-				return result
 			}
 
 			const verification: LocationVerificationResult = decidePhilippinesLocation({
@@ -362,7 +358,7 @@ export class LocationVerificationService {
 				parsedAddress: parsedAddress ?? null,
 				clientIp: clientIp ?? undefined,
 			}
-			await this.emitAudit(ctx, result, {
+			return this.emitAudit(ctx, result, {
 				target,
 				clientIp,
 				ipApiData,
@@ -371,7 +367,6 @@ export class LocationVerificationService {
 				accuracyMeters,
 				countryCode,
 			})
-			return result
 		} catch (error) {
 			this.log.error(`SERVER_ERROR userId=${userId} ${scope} requestId=${requestId}`, error)
 			const result: VerifyLocationResult = {
@@ -386,7 +381,7 @@ export class LocationVerificationService {
 					requestId,
 				},
 			}
-			await this.emitAudit(ctx, result, {
+			return this.emitAudit(ctx, result, {
 				target,
 				clientIp,
 				ipApiData,
@@ -394,7 +389,6 @@ export class LocationVerificationService {
 				requestId,
 				accuracyMeters,
 			})
-			return result
 		}
 	}
 
@@ -883,6 +877,16 @@ export class LocationVerificationService {
 		}
 	}
 
+	/**
+	 * Persist the verdict as an audit row and return the verdict to hand back to the caller.
+	 *
+	 * Upload verdicts fail closed: the audit row IS the record server enforcement later looks up,
+	 * so an `allowed` verdict whose row could not be written must not reach the client as
+	 * verified (it would pass the web gate and then be rejected by the server). That case becomes
+	 * `server_error` with `allowed: false`. A verdict that was already a block is returned as is,
+	 * because its reason is more useful to the user than a generic error. Lobby verdicts keep the
+	 * old behavior: a failed write is logged and the verdict is returned unchanged.
+	 */
 	private async emitAudit(
 		ctx: QlegalSessionContext,
 		result: VerifyLocationResult,
@@ -895,23 +899,9 @@ export class LocationVerificationService {
 			accuracyMeters: number | undefined
 			countryCode?: string
 		}
-	): Promise<void> {
+	): Promise<VerifyLocationResult> {
 		const { target } = extras
-		// Every outcome funnels through here, so it is the one place a verdict counter
-		// cannot drift out of sync with what was actually returned to the caller.
-		// Upload outcomes use their own counter so lobby VPN-rate alerts are not diluted.
-		if (target.kind === "upload") {
-			recordUploadLocationEvent({
-				event: result.allowed ? "verify_allowed" : "verify_blocked",
-				reason: result.reason,
-			})
-		} else {
-			recordLocationVerdict({
-				reason: result.reason,
-				allowed: result.allowed,
-				errorCode: result.debugInfo?.errorCode ?? null,
-			})
-		}
+		let final = result
 
 		try {
 			const subOrgId = ctx.subOrgIds[0] ?? null
@@ -945,7 +935,38 @@ export class LocationVerificationService {
 				`Failed to emit ${target.kind === "upload" ? UPLOAD_LOCATION_AUDIT_EVENT : SESSION_LOCATION_AUDIT_EVENT} audit event`,
 				error
 			)
+			if (target.kind === "upload" && result.allowed) {
+				final = {
+					allowed: false,
+					reason: "server_error",
+					debugInfo: {
+						errorCode: "AUDIT_WRITE_FAILED",
+						errorMessage: "The upload location record could not be saved",
+						userMessage: "We couldn’t save your location check. Please try again.",
+						suggestedAction: "Please retry. If the issue persists, contact support.",
+						timestamp: new Date().toISOString(),
+						requestId: extras.requestId,
+					},
+				}
+			}
 		}
+
+		// Every outcome funnels through here, so it is the one place a verdict counter
+		// cannot drift out of sync with what was actually returned to the caller.
+		// Upload outcomes use their own counter so lobby VPN-rate alerts are not diluted.
+		if (target.kind === "upload") {
+			recordUploadLocationEvent({
+				event: final.allowed ? "verify_allowed" : "verify_blocked",
+				reason: final.reason,
+			})
+		} else {
+			recordLocationVerdict({
+				reason: final.reason,
+				allowed: final.allowed,
+				errorCode: final.debugInfo?.errorCode ?? null,
+			})
+		}
+		return final
 	}
 }
 

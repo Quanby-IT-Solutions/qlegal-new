@@ -385,6 +385,40 @@ describe("LocationVerificationService.verifyUploadLocation", () => {
 		expect(checkIpApi).toHaveBeenCalledWith(CARRIER_IP)
 	})
 
+	it("fails closed when the audit write fails: an allowed verdict becomes server_error, not allowed", async () => {
+		auditValues.mockRejectedValue(new Error("db down"))
+
+		const result = await service.verifyUploadLocation(clientCtx, request(), MANILA)
+
+		expect(auditValues).toHaveBeenCalledTimes(1)
+		expect(result.allowed).toBe(false)
+		expect(result.reason).toBe("server_error")
+		expect(result.debugInfo?.errorCode).toBe("AUDIT_WRITE_FAILED")
+	})
+
+	it("keeps the real reason of a block when its audit write also fails", async () => {
+		auditValues.mockRejectedValue(new Error("db down"))
+		;(getCountryFromCoordinates as jest.Mock).mockResolvedValue({
+			countryCode: "SG",
+			formattedAddress: "Singapore",
+			parsedAddress: null,
+		})
+		;(checkIpApi as jest.Mock).mockResolvedValue(ipApi({ countryCode: "SG" }))
+
+		const result = await service.verifyUploadLocation(clientCtx, request(), {
+			latitude: 1.3521,
+			longitude: 103.8198,
+		})
+
+		expect(result.allowed).toBe(false)
+		expect(result.reason).toBe("outside_philippines")
+	})
+
+	it("returns the allowed verdict unchanged when the audit write succeeds", async () => {
+		const result = await service.verifyUploadLocation(clientCtx, request(), MANILA)
+		expect(result).toMatchObject({ allowed: true, reason: "in_philippines" })
+	})
+
 	it("requires an authenticated caller", async () => {
 		await expect(service.verifyUploadLocation(null, request(), MANILA)).rejects.toMatchObject({
 			code: "UNAUTHORIZED",
@@ -429,5 +463,41 @@ describe("LocationVerificationService.verifyLocation audit shape (lobby unchange
 			targetId: APPOINTMENT_ID,
 			payload: { appointmentId: APPOINTMENT_ID, allowed: true },
 		})
+	})
+
+	it("does not change the lobby verdict when its audit write fails (only uploads fail closed)", async () => {
+		jest.clearAllMocks()
+		const service = new LocationVerificationService()
+		;(db.select as jest.Mock).mockReturnValue({
+			from: () => ({
+				where: () => ({
+					limit: async () => [
+						{
+							enpUserId: USER_ID,
+							clientUserId: "c",
+							kind: "ren",
+							appointmentPurpose: "notarization",
+						},
+					],
+				}),
+			}),
+		})
+		;(db.insert as jest.Mock).mockReturnValue({
+			values: jest.fn().mockRejectedValue(new Error("db down")),
+		})
+		;(getCountryFromCoordinates as jest.Mock).mockResolvedValue({
+			countryCode: "PH",
+			formattedAddress: "Manila",
+			parsedAddress: null,
+		})
+		;(checkIpApi as jest.Mock).mockResolvedValue(ipApi())
+		;(checkVpnStatus as jest.Mock).mockResolvedValue(proxycheck())
+
+		const result = await service.verifyLocation(ctx, request(), {
+			...MANILA,
+			appointmentId: APPOINTMENT_ID,
+		})
+
+		expect(result).toMatchObject({ allowed: true, reason: "in_philippines" })
 	})
 })
