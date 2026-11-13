@@ -1,5 +1,9 @@
 import { env } from "@/env"
 
+import { commissionFileLoadErrorMessage } from "./commission-file-load-error"
+
+export { commissionFileLoadErrorMessage } from "./commission-file-load-error"
+
 const apiBase = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 
 async function fetchCommissionFileBlob(fileObjectId: string): Promise<Blob> {
@@ -18,7 +22,7 @@ async function fetchCommissionFileBlob(fileObjectId: string): Promise<Blob> {
 		} catch {
 			/* not JSON */
 		}
-		throw new Error(message)
+		throw new Error(commissionFileLoadErrorMessage(message, res.status))
 	}
 	return res.blob()
 }

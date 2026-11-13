@@ -408,9 +408,17 @@ export class FilesService {
 		enpUserId: string
 		clientUserId: string
 		clientEmail?: string
+		activeContext?: "personal" | "firm" | null
 		file: Express.Multer.File
 	}): Promise<{ fileObjectId: string }> {
-		if (!(await enpCanUploadForClient(args.enpUserId, args.clientUserId, args.clientEmail))) {
+		if (
+			!(await enpCanUploadForClient(
+				args.enpUserId,
+				args.clientUserId,
+				args.clientEmail,
+				args.activeContext
+			))
+		) {
 			throw new BadRequestException(
 				"You can only upload for clients you have worked with or clients of your firm"
 			)
@@ -509,11 +517,16 @@ export class FilesService {
 		})
 	}
 
-	/** Onboarding applicant uploads their commission status certificate for admin review. */
+	/**
+	 * Applicant / ENP uploads a Supreme Court commission status certificate.
+	 * - none / rejected / pending → queues Superadmin review (`pending`)
+	 * - approved → replaces the on-file bytes and keeps `approved` (no demotion; used when
+	 *   storage objects are missing or the ENP needs to refresh the file)
+	 */
 	async uploadEnpCommissionCertificate(args: {
 		userId: string
 		file: Express.Multer.File
-	}): Promise<{ fileObjectId: string; status: "pending" }> {
+	}): Promise<{ fileObjectId: string; status: "pending" | "approved" }> {
 		const [enp] = await db
 			.select({
 				subOrgId: enpProfiles.subOrgId,
@@ -527,9 +540,6 @@ export class FilesService {
 		if (!enp?.subOrgId) {
 			throw new BadRequestException("Start the ENP application before uploading a certificate")
 		}
-		if (enp.status === "approved") {
-			throw new BadRequestException("Your commission certificate is already approved")
-		}
 
 		const { fileObjectId } = await this.uploadMultipart({
 			subOrgId: enp.subOrgId,
@@ -539,21 +549,33 @@ export class FilesService {
 			rawPurpose: "enp_commission_certificate",
 		})
 
+		const now = new Date()
+		const keepApproved = enp.status === "approved"
+
 		await db
 			.update(enpProfiles)
-			.set({
-				commissionCertificateFileObjectId: fileObjectId,
-				commissionCertificateStatus: "pending",
-				commissionCertificateSubmittedAt: new Date(),
-				commissionCertificateReviewedAt: null,
-				commissionCertificateReviewedByUserId: null,
-				commissionCertificateRejectionReason: null,
-				commissionCertificateNoticeDismissedAt: new Date(),
-				updatedAt: new Date(),
-			})
+			.set(
+				keepApproved
+					? {
+							commissionCertificateFileObjectId: fileObjectId,
+							commissionCertificateSubmittedAt: now,
+							commissionCertificateNoticeDismissedAt: now,
+							updatedAt: now,
+						}
+					: {
+							commissionCertificateFileObjectId: fileObjectId,
+							commissionCertificateStatus: "pending",
+							commissionCertificateSubmittedAt: now,
+							commissionCertificateReviewedAt: null,
+							commissionCertificateReviewedByUserId: null,
+							commissionCertificateRejectionReason: null,
+							commissionCertificateNoticeDismissedAt: now,
+							updatedAt: now,
+						}
+			)
 			.where(eq(enpProfiles.userId, args.userId))
 
-		return { fileObjectId, status: "pending" }
+		return { fileObjectId, status: keepApproved ? "approved" : "pending" }
 	}
 
 	async uploadLawyerVerificationDocument(args: {

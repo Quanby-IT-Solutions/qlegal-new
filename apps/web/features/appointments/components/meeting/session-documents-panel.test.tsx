@@ -248,4 +248,36 @@ describe("SessionDocumentsPanel document cards", () => {
 		expect(screen.queryByText(/Notarization fee \(PHP\)/i)).not.toBeInTheDocument()
 		expect(screen.queryByLabelText(/Notarization fee/i)).not.toBeInTheDocument()
 	})
+
+	it("keeps the documents list usable and lets session charges scroll when expanded", () => {
+		render(
+			<SessionDocumentsPanel
+				appointmentId="apt-1"
+				isEnp
+				isClient={false}
+				paymentStatus={paymentStatus}
+				documentSigning={documentSigning}
+				documentPlotting={documentPlotting}
+			/>
+		)
+
+		const lockedNotice = screen.getByText(/uploads are locked/i)
+		expect(lockedNotice).toBeVisible()
+		const list = lockedNotice.closest(".overflow-y-auto")
+		expect(list).toHaveClass("min-h-[12rem]", "overflow-y-auto")
+
+		const charges = screen.getByLabelText("Toggle session charges")
+		expect(charges).toBeVisible()
+		const chargesShell = charges.closest(".max-h-\\[min\\(45vh\\,20rem\\)\\]")
+		expect(chargesShell).toHaveClass("max-h-[min(45vh,20rem)]", "shrink-0", "overflow-hidden")
+		expect(chargesShell?.className ?? "").not.toMatch(/shadow-\[/)
+
+		fireEvent.click(charges)
+		const fees = screen.getByLabelText("Session fees total")
+		expect(fees).toBeVisible()
+		expect(screen.getByText("All priced")).toBeVisible()
+		expect(fees.parentElement).toHaveClass("overflow-y-auto")
+		expect(fees.parentElement?.className ?? "").not.toMatch(/max-h-20/)
+		expect(fees.querySelector("ul")?.className ?? "").not.toMatch(/max-h-20/)
+	})
 })

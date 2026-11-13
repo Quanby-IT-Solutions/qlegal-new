@@ -1,12 +1,12 @@
 # QLegal External ENP API — Usage Guide
 
-Machine-to-machine HTTP API for partners and external systems to **list** and **fetch** Electronic Notary Public (ENP) profiles.
+Machine-to-machine HTTP API for partners and external systems to **list** and **fetch** Electronic Notary Public (ENP) profiles, and to list enterprise clients who have no ENP profile.
 
 | Item | Value |
 |------|--------|
 | Base path | `{host}/api/v1` |
 | Auth | API key (`qleg_live_…`) |
-| Scope | `enps:read` |
+| Scope | `enps:read` for ENP routes; `billing:read` for enterprise-client routes |
 | Rate limit | 120 requests / 60 seconds per key |
 | Content type | `application/json` |
 
@@ -186,7 +186,18 @@ curl -sS \
       "certificateStatus": "certified",
       "cityProvince": "Manila",
       "subOrgName": "Independent",
-      "subOrgKind": "personal"
+      "subOrgKind": "personal",
+      "accountRoleBadge": "enp",
+      "commissionCertificateStatus": "approved",
+      "lawyerVerificationStatus": "approved",
+      "accountTier": "enterprise",
+      "firmSubOrg": {
+        "id": "firm_acme",
+        "kind": "firm",
+        "enterpriseTag": "company",
+        "parentId": "ent_root",
+        "status": "active"
+      }
     }
   ],
   "total": 1,
@@ -223,6 +234,71 @@ curl -sS \
 | Status | When |
 |--------|------|
 | `404` | Unknown id, or user is soft-deleted (and not requested via list with `includeDeleted`) |
+
+---
+
+### 5.3 List enterprise clients
+
+Users with **no** `enp_profiles` row. Requires the `billing:read` scope. Soft-deleted users are omitted.
+
+A user is included when any of these is true:
+
+- `client_profiles.firm_sub_org_id` points at a firm org (`relation` `client`)
+- `users.platform_role` is `sub_org_admin` and they own a firm org (`relation` `sub_org_admin`)
+- `users.account_tier` is `enterprise` (`relation` `tier_only` when neither link above applies)
+
+When more than one applies, firm-client membership wins, then firm admin. `enterpriseOrg` is the org for that relation, or `null` for `tier_only`. `accountRoleBadge` is `client`.
+
+```http
+GET /api/v1/external/enterprise-clients
+```
+
+| Param | Type | Default | Description |
+|-------|------|---------|-------------|
+| `page` | integer ≥ 0 | `0` | 0-based page index |
+| `limit` | integer 1–100 | `20` | Page size |
+| `search` | string | — | Matches name, email, or exact user id |
+
+**Example response**
+
+```json
+{
+  "items": [
+    {
+      "id": "user_client_1",
+      "name": "Maria Santos",
+      "email": "maria.santos@example.com",
+      "accountRoleBadge": "client",
+      "accountTier": "enterprise",
+      "platformRole": "none",
+      "relation": "client",
+      "enterpriseOrg": {
+        "id": "firm_acme",
+        "name": "Acme Law",
+        "kind": "firm",
+        "enterpriseTag": "company",
+        "parentId": "ent_root",
+        "status": "active"
+      }
+    }
+  ],
+  "total": 1,
+  "page": 0,
+  "limit": 20
+}
+```
+
+### 5.4 Get one enterprise client
+
+```http
+GET /api/v1/external/enterprise-clients/{id}
+```
+
+Requires the `billing:read` scope.
+
+| Status | When |
+|--------|------|
+| `404` | Unknown id, soft-deleted, has an ENP profile, or not an enterprise client |
 
 ---
 
@@ -346,6 +422,49 @@ Each ENP object (`IntegrationEnpProfile`) includes:
 | `tokenPurchaseSupplementAcknowledgedAt` | ISO-8601 \| null |
 | `profileCreatedAt`, `profileUpdatedAt` | ISO-8601 |
 
+### Billing classification
+
+Additive fields. Existing fields above are unchanged.
+
+| Field | Type | Notes |
+|-------|------|--------|
+| `accountRoleBadge` | `client` \| `lawyer` \| `enp` | Same rule as the in-app account badge. `client` here is an ENP-profile row that has not been approved as a lawyer and has not finished the course. `lawyer` is an approved lawyer verification, or a course graduate who is not yet an ENP. `enp` requires a completed course, an approved commission certificate, roll number, NPN, and a commission that is not blocked or expired. |
+| `commissionCertificateStatus` | `none` \| `pending` \| `approved` \| `rejected` | Superadmin review of the commission certificate |
+| `lawyerVerificationStatus` | `none` \| `pending` \| `approved` \| `rejected` | Superadmin review of lawyer credentials |
+| `accountTier` | `normal` \| `enterprise` | Admin-assigned account tier |
+| `firmSubOrg` | object \| null | Firm membership. `null` when the account is not in a firm |
+
+`firmSubOrg`, when present:
+
+| Field | Type | Notes |
+|-------|------|--------|
+| `id` | string | Firm sub-organization id |
+| `kind` | `personal` \| `firm` | `firm` for a current firm link. Legacy rows whose practice org is itself a firm also return `firm` |
+| `enterpriseTag` | `department` \| `client` \| `partner` \| `company` \| null | Null on firms created before tagging |
+| `parentId` | string \| null | Parent enterprise. Null on a root enterprise |
+| `status` | `active` \| `suspended` \| `archived` | |
+
+Resolution: use the firm linked on the profile. If that link is empty, use the practice org only when that org's kind is `firm` (legacy rows that still sit on the firm directly).
+
+Accounts with an ENP profile stay on the ENP routes above, including enterprise-tier ENPs. Everyone else that billing should classify is on `GET /external/enterprise-clients`.
+
+### Enterprise client object
+
+Returned by `GET /external/enterprise-clients` and `GET /external/enterprise-clients/{id}`.
+
+| Field | Type | Notes |
+|-------|------|--------|
+| `id` | string | User id |
+| `name` | string | Account name |
+| `email` | string | |
+| `accountRoleBadge` | `client` | No ENP profile, so the shared badge rule returns `client` |
+| `accountTier` | `normal` \| `enterprise` | `normal` is possible for a firm client or firm admin |
+| `platformRole` | `none` \| `admin` \| `super_admin` \| `sub_org_admin` \| `secretary` \| `warehouse` \| `accounting` \| `sales` | `users.platform_role` |
+| `relation` | `client` \| `sub_org_admin` \| `tier_only` | See [§5.3](#53-list-enterprise-clients) |
+| `enterpriseOrg` | object \| null | `null` for `tier_only` |
+
+`enterpriseOrg`, when present: `id`, `name`, `kind` (`personal` \| `firm`), `enterpriseTag` (`department` \| `client` \| `partner` \| `company` \| null), `parentId` (string \| null), `status` (`active` \| `suspended` \| `archived`).
+
 ### Not included (security)
 
 These are never returned:
@@ -362,8 +481,8 @@ Display whatever subset you need; the API always returns the full profile object
 
 | HTTP | Meaning |
 |------|---------|
-| `401` | Missing / invalid / revoked / expired API key, or missing `enps:read` scope |
-| `404` | ENP not found (get-by-id) |
+| `401` | Missing / invalid / revoked / expired API key, or missing required scope (`enps:read` on ENP routes, `billing:read` on enterprise-client routes) |
+| `404` | ENP or enterprise client not found (get-by-id) |
 | `429` | Rate limit exceeded (120 / min per key) |
 | `503` | Rate limiter unavailable (fail-closed when Redis is required) |
 
@@ -378,6 +497,7 @@ Treat 429 with backoff/retry. Do not share one key across many clients if you ex
 3. Call `GET /external/enps` with `Authorization: Bearer …`.
 4. Cache list results if appropriate; respect rate limits.
 5. Use `id` from list results for `GET /external/enps/{id}`.
+6. Call `GET /external/enterprise-clients` with a key that includes the `billing:read` scope for enterprise clients who have no ENP profile.
 
 ---
 

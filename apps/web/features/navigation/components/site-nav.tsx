@@ -76,6 +76,7 @@ import {
 } from "@/features/profile/lib/account-role-badge"
 import { profilePathForSiteRole } from "@/features/profile/lib/profile-routes"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
+import { SecretarySidebarShell } from "@/features/secretary/components/secretary-sidebar-shell"
 import { WhatsNewMenu } from "@/features/whats-new/components/whats-new-menu"
 
 const GuidedTourLaunchers = dynamic(
@@ -495,6 +496,14 @@ export function SiteNav({
 		)
 	}
 
+	if (activeRole === "secretary" && navigationLayout === "sidebar" && user) {
+		return (
+			<SecretarySidebarShell user={user} profile={profile}>
+				{children}
+			</SecretarySidebarShell>
+		)
+	}
+
 	const baseNavItems = getNavItemsByRole(activeRole)
 	const visibleNavItems = baseNavItems
 	const { primary: primaryNavItems, overflow: overflowNavItems } =
@@ -754,9 +763,9 @@ export function SiteNav({
 								>
 									Lawyer
 								</Badge>
-							) : (
+							) : isClientRole ? (
 								<ApplyAsEnpButton profile={profile} />
-							)
+							) : null
 						) : null}
 
 						{/* User Avatar & Account Dialog */}

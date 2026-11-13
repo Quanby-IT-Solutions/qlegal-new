@@ -261,13 +261,13 @@ export function SignupLegalConsent({
 						checked={consented}
 						disabled={disabled}
 						onCheckedChange={checked => onConsentChange(checked === true)}
-						aria-label="Agree to General Terms and Privacy Policy"
+						aria-label="Agree to Terms of Use and Privacy Policy"
 						className="mt-0.5 shrink-0 after:content-none"
 					/>
 					<p className="text-muted-foreground min-w-0 text-xs leading-snug dark:text-white/70">
 						By clicking &ldquo;{actionLabel}&rdquo; or &ldquo;Continue with Google&rdquo; you agree
 						to the{" "}
-						<PolicyLink title="General Terms" document={TERMS_OF_USE} icon={BookOpen01Icon} /> and{" "}
+						<PolicyLink title="Terms of Use" document={TERMS_OF_USE} icon={BookOpen01Icon} /> and{" "}
 						<PolicyLink
 							title="Privacy Policy"
 							document={PRIVACY_POLICY}
@@ -286,7 +286,7 @@ export function SignupLegalConsent({
 				<TabsList className="h-8 w-full">
 					<TabsTrigger value="terms" className="gap-1 text-xs">
 						<HugeiconsIcon icon={BookOpen01Icon} className="size-3.5" strokeWidth={1.75} />
-						General Terms
+						Terms of Use
 						{acceptedTerms ? (
 							<HugeiconsIcon
 								icon={CheckmarkCircle02Icon}
@@ -310,7 +310,7 @@ export function SignupLegalConsent({
 				<TabsContent value="terms">
 					<DocumentTabPanel
 						checkboxId={termsId}
-						title="General Terms"
+						title="Terms of Use"
 						document={TERMS_OF_USE}
 						checked={acceptedTerms}
 						onCheckedChange={handleTermsChange}
@@ -349,7 +349,7 @@ export function SignupLegalConsent({
 					checked={consented}
 					disabled={!bothAccepted || disabled}
 					onCheckedChange={checked => onConsentChange(checked === true)}
-					aria-label="Agree to General Terms and Privacy Policy"
+					aria-label="Agree to Terms of Use and Privacy Policy"
 					className={cn(
 						"mt-0.5 shrink-0 after:content-none",
 						"border-foreground/45 bg-background dark:border-violet-200 dark:bg-[#2a1a40]",
@@ -361,7 +361,7 @@ export function SignupLegalConsent({
 					<span className="text-foreground/85 dark:text-white/85">
 						By clicking &ldquo;{actionLabel}&rdquo; or &ldquo;Continue with Google&rdquo; you agree
 						to the{" "}
-						<span className="text-primary font-medium dark:text-violet-200">General Terms</span> and{" "}
+						<span className="text-primary font-medium dark:text-violet-200">Terms of Use</span> and{" "}
 						<span className="text-primary font-medium dark:text-violet-200">Privacy Policy</span>.
 					</span>{" "}
 					<span className="text-muted-foreground dark:text-white/55">

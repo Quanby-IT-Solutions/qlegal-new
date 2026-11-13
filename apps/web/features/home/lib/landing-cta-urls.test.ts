@@ -17,8 +17,10 @@ import {
 describe("landing-cta-urls", () => {
 	it("builds find-ENP URLs from NEXT_PUBLIC_APP_URL", () => {
 		const base = env.NEXT_PUBLIC_APP_URL.replace(/\/$/, "")
-		expect(findEnpUrl()).toBe(`${base}/transactions`)
-		expect(findEnpUrl("document=affidavit")).toBe(`${base}/transactions?document=affidavit`)
+		expect(findEnpUrl()).toBe(`${base}/consultation?purpose=notarization`)
+		expect(findEnpUrl("document=affidavit")).toBe(
+			`${base}/consultation?purpose=notarization&document=affidavit`
+		)
 		expect(resolveAppUrl("/login")).toBe(`${base}/login`)
 	})
 

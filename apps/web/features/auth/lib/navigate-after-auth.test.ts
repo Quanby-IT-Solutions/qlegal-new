@@ -104,4 +104,17 @@ describe("navigateAfterAuth", () => {
 
 		expect(router.replace).toHaveBeenCalledWith("/dashboard")
 	})
+
+	it("keeps a client with unfinished ENP setup on the dashboard", async () => {
+		mocks.authProfileMe.mockResolvedValue({
+			role: "client",
+			hasEnpProfile: true,
+			onboardingStep: "professional_profile",
+		})
+		const router = makeRouter()
+
+		await navigateAfterAuth(router, null)
+
+		expect(router.replace).toHaveBeenCalledWith("/dashboard")
+	})
 })

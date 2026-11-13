@@ -249,6 +249,7 @@ export const SecretaryDocumentReviewSchema = z.object({
 	notarizationType: z.string().nullable(),
 	sessionMode: z.enum(["remote", "in_person", "hybrid"]),
 	signingMode: z.enum(["live", "pre_signed"]),
+	quoteAppointmentId: z.string().nullable().default(null),
 	files: z.array(SecretaryRequestFileSchema).default([]),
 	createdAt: z.string(),
 	updatedAt: z.string(),

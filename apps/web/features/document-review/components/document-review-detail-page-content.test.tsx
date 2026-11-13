@@ -215,7 +215,11 @@ vi.mock("./upload-review-file-version-button", () => ({
 vi.mock("./replace-review-file-version-button", () => ({
 	DOCUMENT_REVIEW_REPLACE_ADVISORY:
 		"Please review the uploaded document to ensure it is correct. If changes are needed, click Replace to upload a new version.",
-	ReplaceReviewFileVersionButton: () => null,
+	ReplaceReviewFileVersionButton: ({ displayName }: { displayName?: string | null }) => (
+		<button type="button" aria-label={`Replace ${displayName ?? "document"}`}>
+			Replace
+		</button>
+	),
 }))
 vi.mock("@/features/messages/components/dm-peer-chat-sheet", () => ({
 	DmPeerChatSheet: () => null,
@@ -644,6 +648,21 @@ describe("DocumentReviewDetailPageContent", () => {
 		expect(screen.queryByRole("checkbox")).not.toBeInTheDocument()
 	})
 
+	it("shows a secretary the Direct payment review card on a sent quote", () => {
+		profileData = { id: "sec_1", role: "secretary" }
+		requestData = {
+			...requestFixture,
+			status: "quote_sent",
+			quoteAppointmentId: "apt_quote",
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByText("External payment review")).toBeVisible()
+		expect(screen.queryByText("Waiting for the ENP's approval")).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Review quote" })).not.toBeInTheDocument()
+	})
+
 	it("lets the assigned ENP edit the hybrid signing setup on a sent quote", () => {
 		profileData = { id: "enp_123", role: "enp" }
 		requestData = {
@@ -662,12 +681,54 @@ describe("DocumentReviewDetailPageContent", () => {
 	})
 
 	it("renders a focused upload page with the current quote action", () => {
+		profileData = { id: "client_123", role: "user" }
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
 		expect(screen.getByRole("heading", { name: "Affidavit" })).toBeVisible()
 		expect(screen.getAllByText("Atty. Reyes").length).toBeGreaterThan(0)
 		expect(screen.getByText("affidavit.pdf")).toBeVisible()
 		expect(screen.getByRole("button", { name: "Review quote" })).toBeVisible()
+	})
+
+	it("keeps Replace on the latest document version only, with an accessible name", () => {
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			files: [
+				{
+					...requestFixture.files[0],
+					fileObjectId: "file_new",
+					documentKey: "doc_1",
+					displayName: "A-DEED OF ABSOLUTE SALE.pdf",
+					versions: [
+						{
+							fileObjectId: "file_old",
+							displayName: "A-DEED OF SALE OF MOTOR VEHICLE_v1.pdf",
+						},
+						{
+							fileObjectId: "file_new",
+							displayName: "A-DEED OF ABSOLUTE SALE.pdf",
+						},
+					],
+				},
+			],
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByText("A-DEED OF ABSOLUTE SALE.pdf")).toBeVisible()
+		expect(screen.getByText("A-DEED OF SALE OF MOTOR VEHICLE_v1.pdf")).toBeVisible()
+		const replaceLatest = screen.getByRole("button", {
+			name: "Replace A-DEED OF ABSOLUTE SALE.pdf",
+		})
+		expect(replaceLatest).toBeVisible()
+		expect(
+			screen.queryByRole("button", { name: "Replace A-DEED OF SALE OF MOTOR VEHICLE_v1.pdf" })
+		).not.toBeInTheDocument()
+		const row = replaceLatest.closest("li")
+		expect(row).not.toBeNull()
+		expect(row?.className).toMatch(/min-w-0/)
+		expect(row?.className).toMatch(/flex-col/)
 	})
 
 	it("shows shared progress and timeline history for quote payment and session start", () => {
@@ -1489,7 +1550,7 @@ describe("DocumentReviewDetailPageContent", () => {
 		await waitFor(() => {
 			expect(screen.getByTitle("Document preview: affidavit.pdf")).toBeInTheDocument()
 		})
-		fireEvent.click(screen.getByRole("button", { name: /deed\.pdf/ }))
+		fireEvent.click(screen.getByRole("button", { name: /PDF\s+deed\.pdf/ }))
 		await waitFor(() => {
 			expect(screen.getByTitle("Document preview: deed.pdf")).toBeInTheDocument()
 		})

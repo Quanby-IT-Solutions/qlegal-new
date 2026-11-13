@@ -1,5 +1,5 @@
 import { render } from "@testing-library/react"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { SecretaryRealtimeNotifier } from "./secretary-realtime-notifier"
 
@@ -24,16 +24,27 @@ vi.mock("@/services/ws/ws-client", () => ({
 }))
 
 describe("SecretaryRealtimeNotifier", () => {
+	beforeEach(() => {
+		vi.useFakeTimers()
+	})
+
 	afterEach(() => {
+		vi.useRealTimers()
 		mocks.handlers.clear()
 		mocks.invalidateQueries.mockReset()
 	})
 
-	it("refreshes secretary queues when a new appointment arrives", () => {
+	it("debounces secretary queue refreshes when a new appointment arrives", () => {
 		render(<SecretaryRealtimeNotifier />)
 
 		mocks.handlers.get("appointments:pending")?.()
+		mocks.handlers.get("appointments:pending")?.()
 
+		expect(mocks.invalidateQueries).not.toHaveBeenCalled()
+
+		vi.advanceTimersByTime(400)
+
+		expect(mocks.invalidateQueries).toHaveBeenCalledTimes(1)
 		expect(mocks.invalidateQueries).toHaveBeenCalledWith({
 			queryKey: ["orpc", "secretary"],
 		})

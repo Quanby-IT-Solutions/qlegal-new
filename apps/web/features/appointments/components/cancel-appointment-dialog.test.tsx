@@ -133,4 +133,43 @@ describe("CancelAppointmentDialog", () => {
 		expect(screen.getByRole("note")).toHaveTextContent(/not refunded when you cancel/i)
 		expect(screen.getByRole("note")).toHaveTextContent(/₱100/)
 	})
+
+	it("wraps a long appointment title and stacks footer actions on narrow screens", () => {
+		const longTitle = "863861552_1050098631369498_9104674153593429075_n.jpg"
+		render(
+			<CancelAppointmentDialog
+				open
+				onOpenChange={() => {}}
+				actor="enp"
+				inSessionRen
+				appointmentTitle={longTitle}
+				enpPaidBookingNotice="This appointment was paid. The platform fee and EDST are non-refundable."
+				onReschedule={() => {}}
+				onConfirm={() => {}}
+			/>
+		)
+
+		expect(screen.getByRole("heading", { name: "Cancel ongoing session" })).toBeVisible()
+		const title = screen.getByText(longTitle)
+		expect(title.tagName).toBe("STRONG")
+		expect(title).toHaveClass("min-w-0", "break-all")
+		expect(title).toHaveClass("[overflow-wrap:anywhere]")
+
+		const content = document.querySelector('[data-slot="alert-dialog-content"]')
+		expect(content).toHaveClass(
+			"min-w-0",
+			"max-w-[calc(100%-2rem)]",
+			"max-h-[calc(100dvh-2rem)]",
+			"overflow-hidden"
+		)
+
+		const footer = document.querySelector('[data-slot="alert-dialog-footer"]')
+		expect(footer).toHaveClass("flex-col-reverse", "gap-2", "sm:flex-row", "sm:justify-end")
+		expect(screen.getByRole("button", { name: "Go Back" })).toHaveClass("w-full", "sm:w-auto")
+		expect(screen.getByRole("button", { name: "Reschedule" })).toHaveClass("w-full", "sm:w-auto")
+		expect(screen.getByRole("button", { name: "Confirm Cancellation" })).toHaveClass(
+			"w-full",
+			"sm:w-auto"
+		)
+	})
 })

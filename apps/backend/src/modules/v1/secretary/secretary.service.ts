@@ -284,6 +284,7 @@ export class SecretaryService {
 			notarizationType: created.notarizationType,
 			sessionMode: created.sessionMode,
 			signingMode: created.signingMode,
+			quoteAppointmentId: created.quoteAppointmentId ?? null,
 			files: filesByReview.get(created.id) ?? [],
 			createdAt: created.createdAt,
 			updatedAt: created.updatedAt,
@@ -885,6 +886,7 @@ export class SecretaryService {
 					notarizationType: documentReviewRequests.notarizationType,
 					sessionMode: documentReviewRequests.sessionMode,
 					signingMode: documentReviewRequests.signingMode,
+					quoteAppointmentId: documentReviewRequests.quoteAppointmentId,
 					createdAt: documentReviewRequests.createdAt,
 					updatedAt: documentReviewRequests.updatedAt,
 				})
@@ -899,6 +901,7 @@ export class SecretaryService {
 		return {
 			items: rows.map(row => ({
 				...row,
+				quoteAppointmentId: row.quoteAppointmentId ?? null,
 				enpName: row.enpUserId ? (names.get(row.enpUserId) ?? "ENP") : "ENP",
 				createdAt: requiredIso(row.createdAt),
 				updatedAt: requiredIso(row.updatedAt),
