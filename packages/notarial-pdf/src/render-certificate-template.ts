@@ -14,6 +14,7 @@ import {
 	type CertificateClauseKey,
 } from "@repo/qsign-contracts/jurat-layout"
 
+import { loadNotarialAssets } from "./assets.js"
 import {
 	CERTIFICATE_DETAIL_LABELS,
 	CERTIFICATE_SIGNER_COLUMNS_V2,
@@ -234,7 +235,11 @@ export async function composeCertificateTemplate(
 	// on the number so a geometry-only v4 cannot inherit this branch by
 	// accident.
 	if (certificateIsPrefilled(layout.version)) {
-		drawCertificateV3(pdf, page, fonts, layout, prefill ?? BLANK_PREFILL)
+		const courtSeal =
+			layout.electronicSeal && prefill?.notary?.name
+				? await pdf.embedPng(loadNotarialAssets().supremeCourtSeal)
+				: null
+		drawCertificateV3(pdf, page, fonts, layout, prefill ?? BLANK_PREFILL, courtSeal)
 		return layout.pageCount
 	}
 
@@ -1095,7 +1100,8 @@ function drawCertificateV3(
 	page: PDFPage,
 	fonts: CertificateTemplateFonts,
 	layout: CertificateLayout,
-	prefill: CertificatePrefill
+	prefill: CertificatePrefill,
+	courtSeal: PDFImage | null = null
 ) {
 	const budget = prefilledBudget(layout.version, layout.clause)
 	const style = certificateStyle(layout.version)
@@ -1181,7 +1187,7 @@ function drawCertificateV3(
 		},
 		values,
 		prefill.seal,
-		{ paintLabels: true }
+		{ paintLabels: true, courtSeal }
 	)
 }
 
@@ -1380,10 +1386,16 @@ function drawNotaryCardV3(
 ) {
 	const { left, contentWidth, notaryTop } = layout.bounds
 	const { notaryCardHeight } = budget
-	const bottom = notaryTop - notaryCardHeight
+	// v9's Rule I card is 216 × 108. The inherited budget card is 96 pt, so
+	// the border grows to the seal's floor. v3–v8 have no electronic seal and
+	// keep the budget height.
+	const cardHeight = layout.electronicSeal
+		? Math.max(notaryCardHeight, notaryTop - layout.electronicSeal.y)
+		: notaryCardHeight
+	const bottom = notaryTop - cardHeight
 	const middle = left + contentWidth / 2
 
-	box(page, { x: left, y: bottom, width: contentWidth, height: notaryCardHeight }, style.ruleWidth)
+	box(page, { x: left, y: bottom, width: contentWidth, height: cardHeight }, style.ruleWidth)
 	page.drawLine({
 		start: { x: middle, y: bottom },
 		end: { x: middle, y: notaryTop },

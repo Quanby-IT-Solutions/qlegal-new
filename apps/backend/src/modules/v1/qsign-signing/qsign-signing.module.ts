@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common"
 
 import { NotarizedPdfDeliveryModule } from "@/services/email/notarized-pdf-delivery.module"
+import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import { SigningModule } from "@/common/signing/signing.module"
 
 import { EmailMfaModule } from "../email-mfa/email-mfa.module"
@@ -28,6 +29,7 @@ import { QsignSigningService } from "./qsign-signing.service"
 	providers: [
 		QsignSigningService,
 		QsignNotarizedPackageBuilder,
+		HypervergeKycLogsService,
 		QsignNotarizeSealService,
 		{ provide: QSIGN_STEP_UP, useExisting: EmailMfaService },
 		{ provide: QSIGN_NEXT_TURN, useExisting: QuicksignService },

@@ -12,10 +12,12 @@
 import { inflateSync } from "node:zlib"
 import { PDFDocument, StandardFonts } from "pdf-lib"
 
+import { loadNotarialAssets } from "./assets.js"
 import {
 	CERTIFICATE_DETAIL_LABELS,
 	CERTIFICATE_LAYOUT_VERSION,
 	CERTIFICATE_LAYOUT_VERSIONS,
+	CERTIFICATE_RULE_I_LAYOUT_VERSION,
 	certificateIsPrefilled,
 	certificateLayout,
 	certificateRects,
@@ -522,6 +524,51 @@ describe("the prefilled certificate", () => {
 		// The affiants, by name, from the upload request.
 		expect(text).toContain("Chano Montesor")
 		expect(text).toContain("Maria Clara")
+	})
+
+	it("draws signer identity, eDST PAID and the Supreme Court seal on the Rule I page", async () => {
+		const layout = certificateLayout(CERTIFICATE_RULE_I_LAYOUT_VERSION, 2)
+		const pdf = await PDFDocument.create()
+		pdf.addPage(A4)
+		await composeCertificateTemplate(
+			pdf,
+			layout,
+			prefillFor({
+				signerDetails: [
+					{
+						name: "Chano Montesor",
+						identity: "Passport No. P998",
+						issuance: "15 January 2020 | Manila",
+					},
+					{
+						name: "Maria Clara",
+						identity: "LTO Driver's License No. DL-100",
+						issuance: "2 May 2021 | Cebu City",
+					},
+				],
+				edstDetails: ["PHP 250.00", "BIR-REF-7781"],
+			})
+		)
+		const bytes = Buffer.from(await pdf.save())
+		const text = extractPdfText(bytes)
+		expect(text).toContain("Passport No. P998")
+		expect(text).toContain("15 January 2020 | Manila")
+		expect(text).toContain("LTO Driver's License No. DL-100")
+		expect(text).toContain("2 May 2021 | Cebu City")
+		expect(text).toContain("eDST PAID")
+		expect(text).toContain("PHP 250.00")
+		expect(text).toContain("BIR-REF-7781")
+
+		const seal = loadNotarialAssets().supremeCourtSeal
+		const width = Buffer.from(seal).readUInt32BE(16)
+		const height = Buffer.from(seal).readUInt32BE(20)
+		const raw = bytes.toString("latin1")
+		expect(raw).toContain(`/Width ${width}`)
+		expect(raw).toContain(`/Height ${height}`)
+		expect(contentOf(bytes)).toMatch(/\bDo\b/)
+
+		const older = await composeOntoOnePage(6, prefillFor())
+		expect(older.bytes.toString("latin1")).not.toContain(`/Width ${width}`)
 	})
 
 	it("prints each status line once, label included", async () => {

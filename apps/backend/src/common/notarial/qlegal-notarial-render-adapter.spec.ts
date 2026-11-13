@@ -17,8 +17,10 @@ import { measurePdfLines, measurePdfStyle, type StyleRect } from "@repo/notarial
 import { db } from "@/common/database/database.client"
 
 import {
+	certificatePrefillForPlacement,
 	mapQlegalActType,
 	mapQlegalNotarizationMode,
+	notarialRenderInputFor,
 	NOTARIO_COMPANY_NAME,
 	NOTARIO_PRODUCT_NAME,
 	prepareQlegalNotarialCertificate,
@@ -675,6 +677,113 @@ describe("qlegal notarial render adapter", () => {
 			expect(signature).not.toContain("penalty of law")
 		}
 	}, 60_000)
+
+	it("prefills placement from the appointment, the register, eDST and signer identity", async () => {
+		const tables = quicksignTables()
+		const document = tables.appointment_documents?.[0]
+		if (document) document.notarizationType = "acknowledgment"
+		installDb(tables)
+		const now = new Date("2026-11-13T02:30:00.000Z")
+		const placement = await certificatePrefillForPlacement(
+			{ kind: "quicksign", projectId: "project-1" },
+			{ notarizedAt: now, verifyOrigin: VERIFY_ORIGIN }
+		)
+		expect(placement.actType).toBe("ACKNOWLEDGMENT")
+		expect(placement.clause).toBe("ACKNOWLEDGMENT")
+		expect(placement.signerCount).toBe(1)
+		expect(placement.prefill.enbEntry).toBe("15 - 3 - 10 - 2026")
+		expect(placement.prefill.edstLabel).toBe("eDST PAID")
+		expect(placement.prefill.edstDetails.join(" ")).toContain("PHP 250.00")
+		expect(placement.prefill.edstDetails.join(" ")).toContain("BIR-REF-7781")
+		expect(placement.prefill.swornDate).toBe("13th day of November, 2026")
+		expect(placement.prefill.signedStamp).toBe(
+			"Digitally signed on 13 November 2026 / 10:30:00 (UTC+8:00)"
+		)
+		expect(placement.prefill.ipLocation).toBe("IP Geolocation: Cebu City, Cebu, Philippines")
+		expect(placement.prefill.signerDetails?.[0]).toEqual({
+			name: "Ada Lovelace",
+			identity: "LTO Driver's License No. DL-100",
+			issuance: "15 January 2020 | Cebu City",
+		})
+		expect(placement.prefill.notary?.name).toBe(SEAL_NAME)
+	})
+
+	it("leaves ENB blank and does not throw when the register, receipt and OCR are missing", async () => {
+		const tables = quicksignTables()
+		delete tables.registry_acts
+		tables.appointment_documents = []
+		tables.hyperverge_transactions = []
+		tables.audit_events = []
+		const profile = tables.client_profiles?.[0]
+		if (profile) profile.governmentIdType = null
+		const enp = tables.enp_profiles?.[0]
+		if (enp) enp.cityProvince = null
+		installDb(tables)
+		const placement = await certificatePrefillForPlacement(
+			{ kind: "quicksign", projectId: "project-1" },
+			{ notarizedAt: NOTARIZED_AT, verifyOrigin: VERIFY_ORIGIN }
+		)
+		expect(placement.prefill.enbEntry).toBe("")
+		expect(placement.prefill.edstLabel).toBe("eDST EXEMPT")
+		expect(placement.prefill.edstDetails).toEqual([])
+		expect(placement.prefill.signerDetails?.[0]?.identity).toBe("")
+		expect(placement.prefill.signerDetails?.[0]?.issuance).toBe("")
+		expect(placement.prefill.ipLocation).toBe("IP Geolocation: Not available")
+		expect(placement.prefill.swornDate).toContain("2026")
+	})
+
+	it("reads signer ID evidence from HyperVerge logs for placement and for the seal", async () => {
+		const tables = quicksignTables()
+		const txn = tables.hyperverge_transactions?.[0]
+		if (txn) {
+			txn.hvTransactionId = "hv-ada"
+			txn.ocrJson = { mergedFields: { fullName: "Ada Lovelace" } }
+			txn.rawResponseJson = { workflowKind: "onboarding" }
+		}
+		const profile = tables.client_profiles?.[0]
+		if (profile) profile.governmentIdType = null
+		installDb(tables)
+		const kycLogs = {
+			getKycLogs: jest.fn(async () => ({
+				status: "success",
+				result: {
+					results: [
+						{
+							module: "id_validation",
+							fieldsExtracted: {
+								idType: "passport",
+								idNumber: "P9988",
+								dateOfIssue: "2021-05-02",
+								placeOfIssue: "Manila",
+							},
+						},
+					],
+				},
+			})),
+		}
+		const placement = await certificatePrefillForPlacement(
+			{ kind: "quicksign", projectId: "project-1" },
+			{ notarizedAt: NOTARIZED_AT, verifyOrigin: VERIFY_ORIGIN, kycLogs: kycLogs as never }
+		)
+		expect(kycLogs.getKycLogs).toHaveBeenCalledWith("hv-ada")
+		expect(placement.prefill.signerDetails?.[0]).toEqual({
+			name: "Ada Lovelace",
+			identity: "Philippine Passport No. P9988",
+			issuance: "2 May 2021 | Manila",
+		})
+		kycLogs.getKycLogs.mockClear()
+		const sealed = await notarialRenderInputFor(
+			{ kind: "quicksign", projectId: "project-1" },
+			{ notarizedAt: NOTARIZED_AT, verifyOrigin: VERIFY_ORIGIN, kycLogs: kycLogs as never }
+		)
+		expect(kycLogs.getKycLogs).toHaveBeenCalledWith("hv-ada")
+		expect(sealed.affiants[0]?.competentEvidence).toMatchObject({
+			idType: "Philippine Passport",
+			idNumber: "P9988",
+			issuedOn: "2021-05-02",
+			issuedPlace: "Manila",
+		})
+	})
 
 	it("returns 404 when the QuickSign project does not exist", async () => {
 		installDb({})

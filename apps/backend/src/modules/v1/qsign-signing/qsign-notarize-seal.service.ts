@@ -5,6 +5,7 @@ import { and, asc, eq, inArray, isNull, like } from "drizzle-orm"
 import { enpProfiles, quicksignProjects, registryActs, signingAuditEvents } from "@repo/db/schema"
 import type { CertificateSource, TrustAnchorStore } from "@repo/signing"
 
+import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import { NOTARIO_PRODUCT_NAME } from "@/common/notarial/qlegal-notarial-render-adapter"
 import { notarialAnchorsConfigured } from "@/common/signing/signing-host.config"
 import { ORG_SEAL_SOURCE, TRUST_ANCHORS } from "@/common/signing/signing.tokens"
@@ -73,7 +74,10 @@ export function setNotarizeUploadGapForTest(gap: (() => Promise<void>) | null) {
 
 @Injectable()
 export class QsignNotarizedPackageBuilder implements PackageBuilder {
-	constructor(private readonly files: FilesService) {}
+	constructor(
+		private readonly files: FilesService,
+		@Optional() private readonly kycLogs?: HypervergeKycLogsService
+	) {}
 
 	async compose(input: {
 		tx: SigningTx
@@ -88,7 +92,7 @@ export class QsignNotarizedPackageBuilder implements PackageBuilder {
 		}
 		const [signatures, renderInput, ceremonyNotaryInk] = await Promise.all([
 			loadCeremonySignatures(input.tx, input.ctx.scope),
-			loadNotarialRenderInput(input.ctx.scope, input.project.id, input.ctx.signedAt),
+			loadNotarialRenderInput(input.ctx.scope, input.project.id, input.ctx.signedAt, this.kycLogs),
 			loadNotaryCertificateSignatureInk(input.tx, input.ctx.scope),
 		])
 		const sealedInput = withNotaryCertificateInk(renderInput, ceremonyNotaryInk)

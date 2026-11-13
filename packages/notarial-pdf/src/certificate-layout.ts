@@ -2093,21 +2093,50 @@ function layoutV8(signerCount: number, clause: CertificateClauseKey): Certificat
 /**
  * v9. v6's jurat page, or v8's sectioned page, plus the Rule I seal.
  *
- * The seal is its own rectangle, not a change to the v6 or v8 rects. Those
- * functions are not edited: a document stamped at v6 or v8 still resolves
- * against the geometry it was composed with.
- *
- * The box hangs 12 pt below the 96 pt notary card, into the card's padding
- * and the gap under it. It stays clear of the signature on the right and of
- * the commission table below.
+ * v6 and v8 are not edited: a document stamped at those versions still
+ * resolves against the geometry it was composed with. v9 only, the 216 × 108
+ * seal is 12 pt taller than the 96 pt card those layouts size. That overflow
+ * used to hang through the card floor into the padding under it. The card
+ * floor, the signature and the two status lines, and everything below the
+ * card (commission table, ENB, eDST, verification QR, and the container)
+ * drop by those 12 pt so the seal sits on the card floor. It stays clear of
+ * the signature on the right and of the commission table below.
  */
 function layoutV9(signerCount: number, clause: CertificateClauseKey): CertificateLayout {
 	const base = clause === "JURAT" ? layoutV5(6, signerCount) : layoutV8(signerCount, clause)
+	const overflow = RULE_I_SEAL_HEIGHT_PT - CERTIFICATE_V4.notaryCardHeight
+	const lower = (rect: Rect): Rect => ({ ...rect, y: rect.y - overflow })
 	const electronicSeal: Rect = {
 		x: base.rects.notarySeal.x,
 		y: base.bounds.notaryTop - RULE_I_SEAL_HEIGHT_PT,
 		width: RULE_I_SEAL_WIDTH_PT,
 		height: RULE_I_SEAL_HEIGHT_PT,
 	}
-	return { ...base, version: 9, electronicSeal }
+	const containers = base.bounds.containers?.map((container, index, all) =>
+		index === all.length - 1
+			? { ...container, y: container.y - overflow, height: container.height + overflow }
+			: container
+	)
+	return {
+		...base,
+		version: 9,
+		electronicSeal,
+		rects: {
+			...base.rects,
+			signature: lower(base.rects.signature),
+			signedStamp: lower(base.rects.signedStamp),
+			ipLocation: lower(base.rects.ipLocation),
+			notaryDetails: lower(base.rects.notaryDetails),
+			notaryDetailRows: base.rects.notaryDetailRows.map(lower),
+			enb: lower(base.rects.enb),
+			edst: lower(base.rects.edst),
+			...(base.rects.edstDetails ? { edstDetails: lower(base.rects.edstDetails) } : {}),
+			verifyQr: lower(base.rects.verifyQr),
+		},
+		bounds: {
+			...base.bounds,
+			detailsTop: base.bounds.detailsTop - overflow,
+			...(containers ? { containers } : {}),
+		},
+	}
 }

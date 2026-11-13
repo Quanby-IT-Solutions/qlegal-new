@@ -458,6 +458,38 @@ describe("Rule I §4(h) electronic seal", () => {
 		within(box.height, RULE_I_SEAL_HEIGHT_PT)
 	})
 
+	it("keeps the Rule I card off the commission table and the signature slot", () => {
+		const clauses = [
+			"JURAT",
+			"ACKNOWLEDGMENT",
+			"ACKNOWLEDGMENT_LAND",
+			"OATH_AFFIRMATION",
+			"SIGNATURE_WITNESSING",
+			"COPY_CERTIFICATION",
+		] as const
+		const overlaps = (a: { x: number; y: number; width: number; height: number }, b: typeof a) =>
+			a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+		for (const count of [1, 2, 3, 4, 5, 6]) {
+			for (const clause of clauses) {
+				const layout = certificateLayout(9, count, clause)
+				const seal = layout.electronicSeal!
+				const rows = layout.rects.notaryDetailRows
+				const tableBottom = Math.min(...rows.map(row => row.y))
+				const commission = {
+					x: layout.bounds.left,
+					y: tableBottom,
+					width: layout.bounds.contentWidth * 0.54,
+					height: layout.bounds.detailsTop - tableBottom,
+				}
+				expect(overlaps(seal, layout.rects.signature)).toBe(false)
+				expect(overlaps(seal, commission)).toBe(false)
+				expect(layout.bounds.notaryTop - seal.y).toBe(RULE_I_SEAL_HEIGHT_PT)
+				expect(seal.y).toBeGreaterThanOrEqual(layout.bounds.detailsTop)
+				expect(seal.x + seal.width).toBeLessThanOrEqual(layout.rects.signature.x)
+			}
+		}
+	})
+
 	it("leaves v1–v8 without a Rule I seal so those layouts stay the ones already sealed", () => {
 		for (const version of CERTIFICATE_LAYOUT_VERSIONS) {
 			if (version === CERTIFICATE_RULE_I_LAYOUT_VERSION) continue

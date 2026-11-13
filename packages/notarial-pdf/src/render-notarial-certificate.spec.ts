@@ -264,10 +264,10 @@ describe("renderNotarialCertificate", () => {
 			SIGNATURE_WITNESSING: `SIGNATURE WITNESSING ${opening} ${witnessed} ${inWitness}`,
 		} as const
 		const pageHash = {
-			"JURAT IEN": "1965542e7da86deb8f8a81c94779bf145c2749794c9cc09d46def13d16712fb3",
-			"JURAT REN": "dc09487ccb8edc0dfd5340ae4ff294ba7a66db951a35bc9eed0138a6a519cfec",
-			"ACKNOWLEDGMENT IEN": "d5946a02d70ec1dbd238a15ff1d0f081b4a01761a89ad00cd0b3a6197af19f94",
-			"ACKNOWLEDGMENT REN": "2148be6dc747baacd9938146b716ec17a8b741e6ef7146774e5fc169d7ada477",
+			"JURAT IEN": "1e8a6ba7ab080a97e9a339578e07b3def3382606b849f6f68e93143c737b79be",
+			"JURAT REN": "416622f95d5ec5c550c4a5d07dec0d72a4efc53bbbb0be0c138f2fd6ce794e5c",
+			"ACKNOWLEDGMENT IEN": "eb83a8d7de298d24af4dc7c4a9d0f305b25afa41783d3688be0083ae8c43097f",
+			"ACKNOWLEDGMENT REN": "8954ddd28fa2fc4075de8028c63df19e2accd822c8f2b2ae28cf94f8b4cb2057",
 		} as const
 
 		for (const actType of ["JURAT", "ACKNOWLEDGMENT", "OATH", "SIGNATURE_WITNESSING"] as const) {

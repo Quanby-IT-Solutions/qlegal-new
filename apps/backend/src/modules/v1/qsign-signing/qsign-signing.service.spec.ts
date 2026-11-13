@@ -156,7 +156,7 @@ describe("qsign signing placement", () => {
 	it("provisions a locked notary certificate signature field with the backdrop", () => {
 		const source = readFileSync(join(__dirname, "qsign-signing.service.ts"), "utf8")
 		const start = source.indexOf("async getNotarialBackdrop(")
-		const end = source.indexOf("private async placementAffiantNames(")
+		const end = source.indexOf("private async ensureNotaryCertificateSignatureField(")
 		expect(start).toBeGreaterThan(-1)
 		expect(end).toBeGreaterThan(start)
 		const method = source.slice(start, end)

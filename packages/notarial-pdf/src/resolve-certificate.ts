@@ -125,6 +125,8 @@ export type ResolvedCertificateValues = {
 export type ResolvedCertificateImages = {
 	signature?: PDFImage | null
 	seal?: PDFImage | null
+	/** Supreme Court of the Philippines seal. Drawn on the v9 notary card. */
+	supremeCourtSeal?: PDFImage | null
 }
 
 /**
@@ -597,11 +599,37 @@ function drawEdstDetails(
 	})
 }
 
+/**
+ * Supreme Court seal in the v9 notary card, between the Rule I box and the
+ * signature. The gap is whatever the layout left; the mark shrinks to stay
+ * inside it so it cannot cross the signature slot or the commission table.
+ */
+function paintSupremeCourtSeal(page: PDFPage, layout: CertificateLayout, image: PDFImage): void {
+	const seal = layout.electronicSeal
+	if (!seal) return
+	const signature = layout.rects.signature
+	const gap = signature.x - (seal.x + seal.width)
+	if (gap < 18) return
+	const size = Math.min(40, gap - 8)
+	const slotX = seal.x + seal.width + (gap - size) / 2
+	const slotY = seal.y + (seal.height - size) / 2
+	const aspect = image.width / image.height
+	const width = aspect >= 1 ? size : size * aspect
+	const height = aspect >= 1 ? size / aspect : size
+	page.drawImage(image, {
+		x: slotX + (size - width) / 2,
+		y: slotY + (size - height) / 2,
+		width,
+		height,
+	})
+}
+
 function paintRuleISeal(
 	page: PDFPage,
 	layout: CertificateLayout,
 	values: NotaryBlockValues & { verifyUrl?: string | null },
-	fonts: CertificateFaces
+	fonts: CertificateFaces,
+	courtSeal: PDFImage | null = null
 ): void {
 	if (!layout.electronicSeal) return
 	const font = fonts.serifRegular
@@ -616,6 +644,7 @@ function paintRuleISeal(
 		rollNumber: rollNumberFromSealLines(values.notaryRollLines),
 		verification: values.sealVerification ?? values.verifyUrl ?? "",
 	})
+	if (courtSeal) paintSupremeCourtSeal(page, layout, courtSeal)
 }
 
 /** The notary's own values, without the act's. All v3 knows at registration. */
@@ -776,12 +805,19 @@ export function drawNotaryBlockValues(
 	 * returns and would punch a hole in a seal drawn now. Registration has no
 	 * later erase, so it omits the flag.
 	 */
-	options: { paintLabels?: boolean; deferElectronicSeal?: boolean } = {}
+	options: {
+		paintLabels?: boolean
+		deferElectronicSeal?: boolean
+		/** Supreme Court seal, already embedded. Drawn with the v9 Rule I card. */
+		courtSeal?: PDFImage | null
+	} = {}
 ): void {
 	const paintLabels = options.paintLabels === true
 	const style = certificateStyle(layout.version)
 	if (layout.electronicSeal) {
-		if (!options.deferElectronicSeal) paintRuleISeal(page, layout, values, fonts)
+		if (!options.deferElectronicSeal) {
+			paintRuleISeal(page, layout, values, fonts, options.courtSeal ?? null)
+		}
 	} else if (seal) {
 		const slot = layout.rects.notarySeal
 		// Fit inside the square slot without distorting the commission seal.
@@ -978,6 +1014,7 @@ export function resolveCertificatePage(
 
 	drawNotaryBlockValues(page, layout, values, fonts, images?.seal ?? null, {
 		deferElectronicSeal: true,
+		courtSeal: images?.supremeCourtSeal ?? null,
 	})
 
 	erase(layout.rects.swornDate)
@@ -1012,7 +1049,9 @@ export function resolveCertificatePage(
 			})
 		}
 	}
-	if (layout.electronicSeal) paintRuleISeal(page, layout, values, fonts)
+	if (layout.electronicSeal) {
+		paintRuleISeal(page, layout, values, fonts, images?.supremeCourtSeal ?? null)
+	}
 
 	// --- the notary's ink -------------------------------------------------
 	// Last, because it is the one that makes the certificate an executed
