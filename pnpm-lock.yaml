@@ -414,8 +414,8 @@ importers:
         specifier: ^1.0.0
         version: 1.0.0(@types/react@19.2.7)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
       '@cla404/full-calendar-availability':
-        specifier: github:cla404/full-calendar-availability#a0b799ac966e198df8b36a55e950cdb50b058e2d
-        version: https://codeload.github.com/cla404/full-calendar-availability/tar.gz/a0b799ac966e198df8b36a55e950cdb50b058e2d(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
+        specifier: github:cla404/full-calendar-availability#96707561abd4f8c5ce6f5e42f46641b68a8829e4
+        version: https://codeload.github.com/cla404/full-calendar-availability/tar.gz/96707561abd4f8c5ce6f5e42f46641b68a8829e4(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
       '@hugeicons/core-free-icons':
         specifier: ^3.1.1
         version: 3.1.1
@@ -1511,9 +1511,9 @@ packages:
   '@bufbuild/protobuf@1.10.1':
     resolution: {integrity: sha512-wJ8ReQbHxsAfXhrf9ixl0aYbZorRuOWpBNzm8pL8ftmSxQx/wnJD5Eg861NwJU/czy2VXFIebCeZnZrI9rktIQ==}
 
-  '@cla404/full-calendar-availability@https://codeload.github.com/cla404/full-calendar-availability/tar.gz/a0b799ac966e198df8b36a55e950cdb50b058e2d':
-    resolution: {tarball: https://codeload.github.com/cla404/full-calendar-availability/tar.gz/a0b799ac966e198df8b36a55e950cdb50b058e2d}
-    version: 0.3.2
+  '@cla404/full-calendar-availability@https://codeload.github.com/cla404/full-calendar-availability/tar.gz/96707561abd4f8c5ce6f5e42f46641b68a8829e4':
+    resolution: {tarball: https://codeload.github.com/cla404/full-calendar-availability/tar.gz/96707561abd4f8c5ce6f5e42f46641b68a8829e4}
+    version: 0.3.3
     peerDependencies:
       react: '>=18'
       react-dom: '>=18'
@@ -11550,7 +11550,7 @@ snapshots:
 
   '@bufbuild/protobuf@1.10.1': {}
 
-  '@cla404/full-calendar-availability@https://codeload.github.com/cla404/full-calendar-availability/tar.gz/a0b799ac966e198df8b36a55e950cdb50b058e2d(react-dom@19.2.3(react@19.2.3))(react@19.2.3)':
+  '@cla404/full-calendar-availability@https://codeload.github.com/cla404/full-calendar-availability/tar.gz/96707561abd4f8c5ce6f5e42f46641b68a8829e4(react-dom@19.2.3(react@19.2.3))(react@19.2.3)':
     dependencies:
       react: 19.2.3
       react-dom: 19.2.3(react@19.2.3)

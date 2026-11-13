@@ -14,6 +14,7 @@ import {
 	explicitAvailabilityDaysForRange,
 	mergeAvailabilityMaps,
 	normalizeAvailabilityMap,
+	normalizeAvailabilityPatch,
 	normalizeWeeklyAvailability,
 	resolveAvailabilityDaysForRange,
 	toLocalDateKey,
@@ -135,12 +136,12 @@ export async function writeEnpAvailabilityRecord(input: {
 	const current = normalizeAvailabilityMap(enp.openAvailabilityJson)
 	const currentConsultation = normalizeAvailabilityMap(enp.consultationOpenAvailabilityJson)
 	const merged = input.patch.days
-		? mergeAvailabilityMaps(current, normalizeAvailabilityMap(input.patch.days))
+		? mergeAvailabilityMaps(current, normalizeAvailabilityPatch(input.patch.days))
 		: current
 	const mergedConsultation = input.patch.consultationDays
 		? mergeAvailabilityMaps(
 				currentConsultation,
-				normalizeAvailabilityMap(input.patch.consultationDays)
+				normalizeAvailabilityPatch(input.patch.consultationDays)
 			)
 		: currentConsultation
 	const weekly = input.patch.weekly

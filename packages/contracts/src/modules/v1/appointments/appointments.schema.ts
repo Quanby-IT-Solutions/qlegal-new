@@ -1413,6 +1413,19 @@ export const EnpAvailabilityDaysSchema = z
 		message: "Update at most 60 days at a time",
 	})
 
+/**
+ * Patch map for updating availability.
+ * `null` removes that date override (blank again). `[]` = Off. Non-empty = Open.
+ */
+export const EnpAvailabilityDaysPatchSchema = z
+	.record(
+		EnpAvailabilityDateKeySchema,
+		z.array(EnpAvailabilityTimeSchema).max(48).nullable()
+	)
+	.refine(days => Object.keys(days).length <= 60, {
+		message: "Update at most 60 days at a time",
+	})
+
 /** Weekday key: `"0"` Sunday … `"6"` Saturday. */
 export const EnpAvailabilityWeekdaySchema = z.enum(["0", "1", "2", "3", "4", "5", "6"])
 
@@ -1430,40 +1443,40 @@ export const GetMyEnpAvailabilityInputSchema = z.object({
 })
 
 export const GetMyEnpAvailabilityResultSchema = z.object({
-	/** True when the ENP has never saved a schedule (clients still see default hours). */
+	/** True when the ENP has saved any schedule (date map and/or weekly template). */
 	configured: z.boolean(),
 	timeZone: z.string(),
 	slotDurationMinutes: z.number().int().positive(),
 	/**
 	 * Explicit notarization date overrides in the requested window.
-	 * Empty array = day closed for notarization. Missing key = not set (weekly/default).
+	 * Empty array = day closed. Missing key = blank (not bookable for clients).
 	 */
 	days: z.record(EnpAvailabilityDateKeySchema, z.array(EnpAvailabilityTimeSchema)),
 	/**
 	 * Explicit consultation date overrides in the requested window.
-	 * Empty array = day closed for consultation. Missing key = not set (weekly/default).
+	 * Empty array = day closed. Missing key = blank (not bookable for clients).
 	 */
 	consultationDays: z.record(EnpAvailabilityDateKeySchema, z.array(EnpAvailabilityTimeSchema)),
 	/**
-	 * Resolved notarization hours clients see for each date in the window
-	 * (explicit → weekly → Mon–Fri defaults).
+	 * Resolved notarization hours clients see for each date in the window.
+	 * Only explicit saved dates are open; unset dates are empty (closed).
 	 */
 	effectiveDays: z.record(EnpAvailabilityDateKeySchema, z.array(EnpAvailabilityTimeSchema)),
 	/**
 	 * Resolved consultation hours clients see for each date in the window.
-	 * Uses consultation date overrides when configured; otherwise notarization
-	 * date overrides, then consultation/notarization weekly, then defaults.
+	 * Uses consultation date overrides when that map was saved; otherwise
+	 * notarization date overrides. Unset dates are empty (closed).
 	 */
 	effectiveConsultationDays: z.record(
 		EnpAvailabilityDateKeySchema,
 		z.array(EnpAvailabilityTimeSchema)
 	),
 	/**
-	 * Recurring weekly schedule. When the ENP has not saved one yet this is the
-	 * default template (Mon–Fri 09:00–17:00, weekends closed).
+	 * Recurring weekly template for the editor (does not auto-fill unset dates for booking).
+	 * When unset, this is the Mon–Fri 09:00–17:00 starter template.
 	 */
 	weekly: EnpWeeklyAvailabilitySchema,
-	/** True once the ENP saved a weekly schedule (it then drives every date). */
+	/** True once the ENP saved a weekly schedule template. */
 	weeklyConfigured: z.boolean(),
 	/**
 	 * Consultation week. When `consultationWeeklyConfigured` is false this mirrors the
@@ -1476,13 +1489,19 @@ export const GetMyEnpAvailabilityResultSchema = z.object({
 
 export const UpdateMyEnpAvailabilitySchema = z
 	.object({
-		/** Merge these date → available-times maps into the notarization schedule. */
-		days: EnpAvailabilityDaysSchema.optional(),
-		/** Merge these date → available-times maps into the consultation schedule. */
-		consultationDays: EnpAvailabilityDaysSchema.optional(),
-		/** Replace the recurring notarization week (applies to every week). */
+		/**
+		 * Merge into the notarization schedule.
+		 * Use `null` for a date to clear the override (blank cell again).
+		 */
+		days: EnpAvailabilityDaysPatchSchema.optional(),
+		/**
+		 * Merge into the consultation schedule.
+		 * Use `null` for a date to clear the override (blank cell again).
+		 */
+		consultationDays: EnpAvailabilityDaysPatchSchema.optional(),
+		/** Replace the recurring notarization week template. */
 		weekly: EnpWeeklyAvailabilitySchema.optional(),
-		/** Replace the recurring consultation week (applies to every week). */
+		/** Replace the recurring consultation week template. */
 		consultationWeekly: EnpWeeklyAvailabilitySchema.optional(),
 	})
 	.refine(
