@@ -1,15 +1,24 @@
-import { inArray } from "drizzle-orm"
+import { and, desc, eq, inArray } from "drizzle-orm"
 
-import { appointments } from "@repo/db/schema"
+import { appointments, auditEvents } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
-import {
-	loadEnpProfileAddresses,
-	loadSessionLocationAddresses,
-	loadUploadLocationRows,
-	resolvePartyLocation,
-	uploadLocationLookbackStart,
-} from "@/modules/v1/sessions/lib/resolve-party-location"
+
+const SESSION_LOCATION_AUDIT_EVENT = "session_location_verify"
+
+interface LocationAuditPayload {
+	appointmentId?: string
+	allowed?: boolean
+	details?: {
+		formattedAddress?: string
+		countryCode?: string
+	}
+}
+
+function extractFormattedAddress(payload: LocationAuditPayload | null): string | null {
+	const address = payload?.details?.formattedAddress?.trim()
+	return address || null
+}
 
 function formatPhilippinesLocation(
 	clientAddress: string | null,
@@ -24,9 +33,7 @@ function formatPhilippinesLocation(
 }
 
 /**
- * Resolves SC col. 10 (location of parties) per appointment, for the client and the ENP, in the
- * shared order from `resolve-party-location`: the session location captured for the appointment,
- * else the party's recent upload location, else (ENP only) the ENP profile address.
+ * Resolves SC col. 10 (location of parties) from lobby `session_location_verify` audit rows.
  */
 export async function resolveNotarizationLocationsForAppointments(
 	appointmentIds: string[]
@@ -39,37 +46,47 @@ export async function resolveNotarizationLocationsForAppointments(
 			id: appointments.id,
 			clientUserId: appointments.clientUserId,
 			enpUserId: appointments.enpUserId,
-			scheduledAt: appointments.scheduledAt,
 		})
 		.from(appointments)
 		.where(inArray(appointments.id, uniqueIds))
 
 	if (!apptRows.length) return new Map()
 
-	const userIds = [
-		...new Set(apptRows.flatMap(a => [a.clientUserId, a.enpUserId]).filter(Boolean)),
-	] as string[]
-	const [sessionAddresses, uploadRows, profileAddresses] = await Promise.all([
-		loadSessionLocationAddresses(apptRows.map(a => a.id)),
-		loadUploadLocationRows(userIds, uploadLocationLookbackStart(apptRows.map(a => a.scheduledAt))),
-		loadEnpProfileAddresses(userIds),
-	])
+	const auditRows = await db
+		.select({
+			targetId: auditEvents.targetId,
+			actorUserId: auditEvents.actorUserId,
+			payload: auditEvents.payload,
+			occurredAt: auditEvents.occurredAt,
+		})
+		.from(auditEvents)
+		.where(
+			and(
+				eq(auditEvents.eventType, SESSION_LOCATION_AUDIT_EVENT),
+				inArray(auditEvents.targetId, uniqueIds)
+			)
+		)
+		.orderBy(desc(auditEvents.occurredAt))
+
+	const latestByAppointmentActor = new Map<string, string>()
+	for (const row of auditRows) {
+		if (!row.targetId || !row.actorUserId) continue
+		const payload = row.payload as LocationAuditPayload | null
+		if (payload?.allowed !== true) continue
+		if (payload.appointmentId && payload.appointmentId !== row.targetId) continue
+		const address = extractFormattedAddress(payload)
+		if (!address) continue
+		const key = `${row.targetId}:${row.actorUserId}`
+		if (!latestByAppointmentActor.has(key)) {
+			latestByAppointmentActor.set(key, address)
+		}
+	}
 
 	const result = new Map<string, string>()
 	for (const appt of apptRows) {
-		const resolveFor = (userId: string | null, withProfile: boolean) =>
-			userId
-				? (resolvePartyLocation({
-						sessionAddress: sessionAddresses.get(`${appt.id}:${userId}`),
-						uploadRows: uploadRows.get(userId) ?? [],
-						reference: appt.scheduledAt,
-						profileAddress: withProfile ? (profileAddresses.get(userId) ?? null) : null,
-					})?.address ?? null)
-				: null
-		const formatted = formatPhilippinesLocation(
-			resolveFor(appt.clientUserId, false),
-			resolveFor(appt.enpUserId, true)
-		)
+		const clientAddress = latestByAppointmentActor.get(`${appt.id}:${appt.clientUserId}`) ?? null
+		const enpAddress = latestByAppointmentActor.get(`${appt.id}:${appt.enpUserId}`) ?? null
+		const formatted = formatPhilippinesLocation(clientAddress, enpAddress)
 		if (formatted) result.set(appt.id, formatted)
 	}
 
