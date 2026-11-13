@@ -19,6 +19,7 @@ export {
 export {
 	certificateClauseOf,
 	certificateIsPrefilled,
+	certificatePageHasHeader,
 	certificateLayout,
 	certificateLayoutFor,
 	certificateLayoutVersionForLayout,
@@ -34,6 +35,7 @@ export {
 	CERTIFICATE_DETAIL_LABELS,
 	CERTIFICATE_LAYOUT_VERSION,
 	CERTIFICATE_LAYOUT_VERSIONS,
+	CERTIFICATE_PAGE_HEADER_VERSION,
 	CERTIFICATE_RULE_I_LAYOUT_VERSION,
 	CERTIFICATE_SECTIONED_LAYOUT_VERSION,
 	CERTIFICATE_SIGNER_CAPACITY,

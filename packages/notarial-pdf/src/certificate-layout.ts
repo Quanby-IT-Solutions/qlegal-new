@@ -273,6 +273,22 @@ export const CERTIFICATE_SECTIONED_LAYOUT_VERSION = 8
  */
 export const CERTIFICATE_RULE_I_LAYOUT_VERSION = 10
 
+/**
+ * The certificate page draws the DocOnChain header itself from this version.
+ *
+ * NotarioPH sits at the top left and Quanby Legal at the top right, in the
+ * band the layout already leaves above the certificate box. v9 and earlier
+ * leave that band empty, so an in-flight document keeps the bytes it was
+ * composed with. The per-page frame paints the same two logos on documents
+ * it frames; a v10 certificate already owns them, and the frame must not
+ * paint that pair a second time.
+ */
+export const CERTIFICATE_PAGE_HEADER_VERSION = 10
+
+export function certificatePageHasHeader(version: number): boolean {
+	return version === CERTIFICATE_PAGE_HEADER_VERSION
+}
+
 /** The version a NEW composition of `notarialLayout` uses. */
 export function certificateLayoutVersionForLayout(
 	_notarialLayout: string | null | undefined

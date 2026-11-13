@@ -11,7 +11,10 @@ import {
 import { SEAL_MAX_SIDE_PX } from "@repo/qsign-contracts/seal-limits"
 
 import { loadNotarialAssets } from "./assets.js"
-import { CERTIFICATE_RULE_I_LAYOUT_VERSION } from "./certificate-layout.js"
+import {
+	CERTIFICATE_PAGE_HEADER_VERSION,
+	CERTIFICATE_RULE_I_LAYOUT_VERSION,
+} from "./certificate-layout.js"
 import { NotarialRenderError } from "./errors.js"
 import {
 	A4_PAGE_HEIGHT,
@@ -211,13 +214,16 @@ async function drawNotarialFrame(
 
 	// Embedded only for the layers that draw them. A pass that repaints the
 	// cards must not add logo XObjects it never shows: the sealed copy would
-	// carry two of each, and the only symptom is file size.
-	const notario = layers.chrome
-		? (embedded?.notarioLogo ?? (await embedKnown(pdf, assets.notarioPhLogo, "NotarioPH logo")))
-		: null
-	const quanby = layers.chrome
-		? (embedded?.quanbyLogo ?? (await embedKnown(pdf, assets.quanbyLegalLogo, "Quanby Legal logo")))
-		: null
+	// carry two of each, and the only symptom is file size. A caller that
+	// already embedded the pair, including the v10 certificate header, passes
+	// those objects or gets them back from `embedNotarialLogos`.
+	const supplied =
+		embedded?.notarioLogo && embedded.quanbyLogo
+			? { notario: embedded.notarioLogo, quanby: embedded.quanbyLogo }
+			: null
+	const logos = layers.chrome ? (supplied ?? (await embedNotarialLogos(pdf))) : null
+	const notario = logos?.notario ?? null
+	const quanby = logos?.quanby ?? null
 	const seal =
 		layers.cardBody && input.sealImage
 			? (embedded?.seal ?? (await embedKnown(pdf, input.sealImage, "Seal image")))
@@ -259,6 +265,11 @@ async function drawNotarialFrame(
 			totalPages: input.totalPages,
 			verifyUrl: input.verifyUrl,
 			drawCard: index < firstCertificatePage,
+			// v10 composed the header onto the certificate page. The frame still
+			// labels that page and still paints the logos on every other page.
+			certificateOwnsHeader:
+				index >= firstCertificatePage &&
+				(input.layoutVersion ?? 0) === CERTIFICATE_PAGE_HEADER_VERSION,
 			layers,
 			compliantSeal,
 		})
@@ -301,6 +312,8 @@ type Drawn = {
 	totalPages: number
 	verifyUrl: string
 	drawCard: boolean
+	/** The certificate page already painted the two header logos. */
+	certificateOwnsHeader: boolean
 	layers: FrameLayers
 	compliantSeal: boolean
 }
@@ -403,8 +416,10 @@ function drawPage(page: PDFPage, index: number, drawn: Drawn) {
 	const { scale } = layout
 
 	if (drawn.layers.chrome && drawn.notario && drawn.quanby) {
-		page.drawImage(drawn.notario, layout.leftLogo)
-		page.drawImage(drawn.quanby, layout.rightLogo)
+		if (!drawn.certificateOwnsHeader) {
+			page.drawImage(drawn.notario, layout.leftLogo)
+			page.drawImage(drawn.quanby, layout.rightLogo)
+		}
 
 		const label = `Page ${index + 1} of ${drawn.totalPages}`
 		const labelSize = PAGE_LABEL_SIZE * scale
@@ -541,6 +556,29 @@ function drawPage(page: PDFPage, index: number, drawn: Drawn) {
 			color: INK,
 		})
 	}
+}
+
+const notarialLogoCache = new WeakMap<PDFDocument, { notario: PDFImage; quanby: PDFImage }>()
+
+/**
+ * The two header logos, embedded once per document.
+ *
+ * pdf-lib does not dedupe image XObjects. The certificate page and the frame
+ * both draw this pair, so the second caller has to receive the objects the
+ * first caller created.
+ */
+export async function embedNotarialLogos(
+	pdf: PDFDocument
+): Promise<{ notario: PDFImage; quanby: PDFImage }> {
+	const cached = notarialLogoCache.get(pdf)
+	if (cached) return cached
+	const assets = loadNotarialAssets()
+	const logos = {
+		notario: await embedKnown(pdf, assets.notarioPhLogo, "NotarioPH logo"),
+		quanby: await embedKnown(pdf, assets.quanbyLegalLogo, "Quanby Legal logo"),
+	}
+	notarialLogoCache.set(pdf, logos)
+	return logos
 }
 
 function pngSize(bytes: Uint8Array): { width: number; height: number } {

@@ -26,6 +26,7 @@ import {
 	CERTIFICATE_V8,
 	certificateIsPrefilled,
 	certificateLayout,
+	certificatePageHasHeader,
 	certificateStyle,
 	type BlockStyle,
 	type CertificateLayout,
@@ -34,6 +35,7 @@ import {
 } from "./certificate-layout.js"
 import { type CertificateNotaryPrefill } from "./certificate-prefill.js"
 import { drawPendingField, type PendingFieldFonts, type PendingFieldText } from "./pending-field.js"
+import { embedNotarialLogos, layoutNotarialFrame } from "./render-frame.js"
 import { sanitizeWinAnsi } from "./render-jurat.js"
 import {
 	drawCertificateActValues,
@@ -216,6 +218,28 @@ export type CertificatePrefill = {
 	signerDetails?: Array<{ name: string; identity: string; issuance: string }>
 }
 
+/**
+ * NotarioPH at the top left, Quanby Legal at the top right.
+ *
+ * The same assets and the same band the per-page frame uses. The certificate
+ * box starts below that band, so the logos do not move any other rectangle.
+ * Official files only: `assets/notarial/notarioph-by-qlegal-logo.png` and
+ * `assets/notarial/quanby-legal-logo.png`. Firm branding is a single UI logo
+ * and is not this pair.
+ */
+async function drawCertificatePageHeader(pdf: PDFDocument, page: PDFPage): Promise<void> {
+	const { notario, quanby } = await embedNotarialLogos(pdf)
+	const { width, height } = page.getSize()
+	const frame = layoutNotarialFrame(
+		width,
+		height,
+		{ width: notario.width, height: notario.height },
+		{ width: quanby.width, height: quanby.height }
+	)
+	page.drawImage(notario, frame.leftLogo)
+	page.drawImage(quanby, frame.rightLogo)
+}
+
 export async function composeCertificateTemplate(
 	pdf: PDFDocument,
 	layout: CertificateLayout = certificateLayout(),
@@ -229,6 +253,11 @@ export async function composeCertificateTemplate(
 	}
 	const fonts = await loadFonts(pdf)
 	const page = pdf.addPage([595, 842])
+	// v10 paints the header into the band above the box. v9 and earlier do
+	// not, so a document composed at v9 keeps the bytes it was composed with.
+	if (certificatePageHasHeader(layout.version)) {
+		await drawCertificatePageHeader(pdf, page)
+	}
 
 	// v3: real values, blank lines, no pending chrome. Dispatched on the
 	// layout's own version like the two below, and on the predicate rather than
