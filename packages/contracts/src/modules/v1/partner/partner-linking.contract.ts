@@ -27,7 +27,7 @@ const partner = oc.errors({
 })
 const api = partner.route({
 	tags: ["Partner account linking"],
-	spec: spec => ({ ...spec, security: [{ apiKeyAuth: [] }] }),
+	spec: (spec) => ({ ...spec, security: [{ apiKeyAuth: [] }] }),
 })
 const owner = partner.route({ tags: ["Partner account consent"] })
 const ok = z.object({ ok: z.literal(true) })
@@ -75,6 +75,22 @@ export const partnerLinkingContract = {
 		.output(ok),
 }
 export const partnerLinkConsentContract = {
+	getConnection: owner
+		.route({
+			method: "GET",
+			path: "/partner-connect/connections/{id}",
+			summary: "Review a connected DMS account",
+		})
+		.input(PartnerLinkIdSchema)
+		.output(PartnerConnectionSchema),
+	documentConsent: owner
+		.route({
+			method: "POST",
+			path: "/partner-connect/connections/{id}/documents",
+			summary: "Explicitly grant or revoke RMS PDF staging on an existing connection",
+		})
+		.input(PartnerLinkIdSchema.extend({ enabled: z.boolean() }))
+		.output(PartnerConnectionSchema),
 	get: owner
 		.route({
 			method: "GET",

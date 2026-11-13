@@ -29,6 +29,7 @@ import { GuestUploadDocumentForm } from "./guest-upload-document-form"
 import { PrincipalUploadDocumentForm } from "./principal-upload-document-form"
 
 interface UploadDocumentDialogProps {
+	rmsHandoffToken?: string
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	/** Landing-page guests can prepare an upload before creating an account. */
@@ -86,6 +87,7 @@ export function UploadDocumentDialog({
 	lockConsultationRen = false,
 	lockedPurpose,
 	lockNotarizationRen = false,
+	rmsHandoffToken,
 	initialDurationMinutes = null,
 }: UploadDocumentDialogProps) {
 	if (guestMode) {
@@ -115,6 +117,7 @@ export function UploadDocumentDialog({
 			lockedPurpose={lockedPurpose}
 			lockNotarizationRen={lockNotarizationRen}
 			initialDurationMinutes={initialDurationMinutes}
+			rmsHandoffToken={rmsHandoffToken}
 		/>
 	)
 }
@@ -128,6 +131,7 @@ function AuthenticatedUploadDocumentDialog({
 	lockedPurpose,
 	lockNotarizationRen,
 	initialDurationMinutes,
+	rmsHandoffToken,
 }: Pick<
 	UploadDocumentDialogProps,
 	| "open"
@@ -137,6 +141,7 @@ function AuthenticatedUploadDocumentDialog({
 	| "lockConsultationRen"
 	| "lockedPurpose"
 	| "lockNotarizationRen"
+	| "rmsHandoffToken"
 	| "initialDurationMinutes"
 >) {
 	const profileQ = useAuthProfileMeQuery()
@@ -161,6 +166,7 @@ function AuthenticatedUploadDocumentDialog({
 			lockedPurpose={lockedPurpose}
 			lockNotarizationRen={lockNotarizationRen}
 			initialDurationMinutes={initialDurationMinutes}
+			rmsHandoffToken={rmsHandoffToken}
 			trustPoints={trustPoints}
 		/>
 	)
@@ -176,6 +182,7 @@ function UploadDocumentDialogShell({
 	lockConsultationRen = false,
 	lockedPurpose,
 	lockNotarizationRen = false,
+	rmsHandoffToken,
 	initialDurationMinutes = null,
 	trustPoints,
 }: UploadDocumentDialogProps & {
@@ -227,7 +234,7 @@ function UploadDocumentDialogShell({
 		<>
 			<Dialog
 				open={open}
-				onOpenChange={nextOpen => (nextOpen ? onOpenChange(true) : requestClose())}
+				onOpenChange={(nextOpen) => (nextOpen ? onOpenChange(true) : requestClose())}
 				disablePointerDismissal
 			>
 				<DialogContent className="flex max-h-[min(92vh,44rem)] w-full max-w-[calc(100%-1.5rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
@@ -275,7 +282,7 @@ function UploadDocumentDialogShell({
 							</div>
 							{guestMode ? null : (
 								<ul className="flex flex-wrap gap-2">
-									{trustPoints.map(point => (
+									{trustPoints.map((point) => (
 										<li
 											key={point.label}
 											className="border-border/80 bg-background/80 text-muted-foreground inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[0.6875rem] font-medium backdrop-blur-sm"
@@ -308,6 +315,7 @@ function UploadDocumentDialogShell({
 								lockedPurpose={lockedPurpose}
 								lockNotarizationRen={lockNotarizationRen}
 								initialDurationMinutes={initialDurationMinutes}
+								rmsHandoffToken={rmsHandoffToken}
 								onCancel={requestClose}
 								onSubmitted={() => onOpenChange(false)}
 							/>
