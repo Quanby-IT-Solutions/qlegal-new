@@ -109,6 +109,7 @@ CREATE TABLE signing_document_fields (
 	height double precision NOT NULL,
 	rotation integer NOT NULL DEFAULT 0,
 	label text,
+	purpose text,
 	signature_value text,
 	signature_type text,
 	signed_at timestamp,
@@ -122,6 +123,16 @@ CREATE TABLE signing_document_fields (
 		(quicksign_signer_id IS NOT NULL) <> (signer_user_id IS NOT NULL)
 	)
 );
+
+ALTER TABLE signing_document_fields
+	ADD CONSTRAINT signing_document_fields_purpose_chk
+	CHECK (purpose IS NULL OR purpose IN ('notary_certificate_signature'));
+CREATE UNIQUE INDEX signing_document_fields_qs_purpose_uidx
+	ON signing_document_fields (quicksign_project_id, purpose)
+	WHERE purpose IS NOT NULL AND quicksign_project_id IS NOT NULL;
+CREATE UNIQUE INDEX signing_document_fields_meeting_purpose_uidx
+	ON signing_document_fields (appointment_id, document_file_object_id, purpose)
+	WHERE purpose IS NOT NULL AND appointment_id IS NOT NULL AND document_file_object_id IS NOT NULL;
 
 CREATE TABLE signing_audit_events (
 	id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
