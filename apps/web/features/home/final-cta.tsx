@@ -58,7 +58,7 @@ export function FinalCTA({
 									"h-12 px-7 text-base"
 								)}
 							>
-								Talk to sales
+								Talk to Sales
 							</a>
 						) : null}
 					</div>

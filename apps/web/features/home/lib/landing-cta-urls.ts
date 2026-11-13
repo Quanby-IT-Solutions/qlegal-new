@@ -7,9 +7,14 @@ export function resolveAppUrl(path = ""): string {
 	return `${base}${path.startsWith("/") ? path : `/${path}`}`
 }
 
-/** Find-an-ENP / book flow — always points at the app env URL, not a relative site path. */
+/**
+ * Public structured-data and landing links. `/transactions` is signed-in and
+ * disallowed in robots.txt, so the public ItemList points at the notary directory.
+ */
 export function findEnpUrl(query?: string): string {
-	const path = query ? `/transactions?${query}` : "/transactions"
+	const path = query
+		? `/consultation?purpose=notarization&${query}`
+		: "/consultation?purpose=notarization"
 	return resolveAppUrl(path)
 }
 

@@ -37,6 +37,24 @@ function sectionId(title: string) {
 		.replace(/(^-|-$)/g, "")
 }
 
+function PolicyText({ text }: { text: string }) {
+	const parts = text.split("Privacy Policy")
+	if (parts.length === 1) return text
+	return parts.map((part, index) => (
+		<span key={`${index}-${part.slice(0, 12)}`}>
+			{part}
+			{index < parts.length - 1 ? (
+				<Link
+					href={"/privacy-policy" as Route}
+					className="text-primary underline underline-offset-2"
+				>
+					Privacy Policy
+				</Link>
+			) : null}
+		</span>
+	))
+}
+
 function PolicyBullets({ items }: { items: string[] }) {
 	return (
 		<ul className="text-muted-foreground list-disc space-y-1 pl-5 text-sm leading-snug">
@@ -55,7 +73,7 @@ function SectionBody({ section }: { section: LegalPolicySection }) {
 					key={paragraph.slice(0, 64)}
 					className="text-muted-foreground text-justify text-sm leading-snug"
 				>
-					{paragraph}
+					<PolicyText text={paragraph} />
 				</p>
 			))}
 			{section.bullets ? <PolicyBullets items={section.bullets} /> : null}
@@ -69,7 +87,7 @@ function SectionBody({ section }: { section: LegalPolicySection }) {
 							key={paragraph.slice(0, 64)}
 							className="text-muted-foreground text-justify text-sm leading-snug"
 						>
-							{paragraph}
+							<PolicyText text={paragraph} />
 						</p>
 					))}
 					{subsection.bullets ? <PolicyBullets items={subsection.bullets} /> : null}

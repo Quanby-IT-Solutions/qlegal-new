@@ -4,6 +4,7 @@ import type { Appointment, DocumentReviewRequest } from "@repo/contracts"
 
 import {
 	buildClientTransactionRows,
+	isSyntheticClientTransactionTitle,
 	clientStatusFromAppointment,
 	clientTransactionsLocation,
 	clientTransactionsSearch,
@@ -54,6 +55,24 @@ function upload(
 }
 
 describe("buildClientTransactionRows", () => {
+	it("hides narrow cto audit titles without matching ordinary documents", () => {
+		expect(isSyntheticClientTransactionTitle("cto_ai_agent_sig_c3")).toBe(true)
+		expect(isSyntheticClientTransactionTitle("Affidavit of Loss")).toBe(false)
+		expect(isSyntheticClientTransactionTitle("cto agent")).toBe(false)
+		const rows = buildClientTransactionRows(
+			[
+				appointment({
+					id: "apt-test",
+					status: "confirmed",
+					sessionMode: "remote",
+					title: "cto_ai_agent_sig_c3",
+				}),
+			],
+			[upload({ id: "up-real", title: "Deed of Sale" })]
+		)
+		expect(rows.map(row => row.title)).toEqual(["Deed of Sale"])
+	})
+
 	it("labels an ended REN without finished notarization as session ended", () => {
 		const [row] = buildClientTransactionRows(
 			[appointment({ id: "apt-1026001", status: "ended", sessionMode: "remote" })],

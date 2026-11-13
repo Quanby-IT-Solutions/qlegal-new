@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto"
-import { and, eq, isNull } from "drizzle-orm"
+import { and, asc, eq, isNull } from "drizzle-orm"
 
 import {
 	clientProfiles,
 	enpProfiles,
+	secretarySubOrgMemberships,
 	sessions,
 	subOrgs,
 	users,
@@ -40,6 +41,30 @@ async function loadFirmName(firmSubOrgId: string): Promise<string | null> {
 		.limit(1)
 	if (!row || row.kind !== "firm" || row.deletedAt) return null
 	return row.name
+}
+
+/** Earliest active firm membership for a secretary (secretaries are firm-scoped via memberships). */
+async function firmFromSecretaryMembership(
+	secretaryUserId: string
+): Promise<WorkspaceFirmInfo | null> {
+	const [row] = await db
+		.select({
+			subOrgId: secretarySubOrgMemberships.subOrgId,
+			name: subOrgs.name,
+		})
+		.from(secretarySubOrgMemberships)
+		.innerJoin(subOrgs, eq(subOrgs.id, secretarySubOrgMemberships.subOrgId))
+		.where(
+			and(
+				eq(secretarySubOrgMemberships.secretaryUserId, secretaryUserId),
+				eq(subOrgs.kind, "firm"),
+				isNull(subOrgs.deletedAt)
+			)
+		)
+		.orderBy(asc(secretarySubOrgMemberships.createdAt))
+		.limit(1)
+	if (!row) return null
+	return { subOrgId: row.subOrgId, name: row.name }
 }
 
 /**
@@ -194,6 +219,11 @@ export async function resolveUserWorkspace(
 			const name = await loadFirmName(ownedFirmId)
 			if (name) firm = { subOrgId: ownedFirmId, name }
 		}
+	}
+
+	// Secretaries belong to firms via secretary_sub_org_memberships, not client/ENP profiles.
+	if (!firm && user?.platformRole === "secretary") {
+		firm = await firmFromSecretaryMembership(userId)
 	}
 
 	const preferred =

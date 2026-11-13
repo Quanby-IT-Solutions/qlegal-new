@@ -15,7 +15,6 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
-	DialogTrigger,
 } from "@/core/components/ui/dialog"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
@@ -37,6 +36,7 @@ import {
 import {
 	OnBehalfUploadDocumentDetailsStep,
 	type OnBehalfUploadDocumentDetailsStepHandle,
+	type OnBehalfUploadDocumentPayload,
 } from "@/features/document-review/components/on-behalf-upload-document-details-step"
 import { SharedSessionAdmissionNotice } from "@/features/document-review/components/shared-session-admission-notice"
 import {
@@ -53,6 +53,20 @@ import {
 
 function sessionModeUsesVideo(mode: WizardSessionMode): boolean {
 	return mode === "remote" || mode === "hybrid"
+}
+
+/** Document details payloads must include the same fields the client upload form collects. */
+export function hasCompleteOnBehalfDocumentPayloads(
+	documents: readonly OnBehalfUploadDocumentPayload[]
+): boolean {
+	if (documents.length < 1) return false
+	return documents.every(
+		doc =>
+			Boolean(doc.fileObjectId?.trim()) &&
+			Boolean(doc.purposeOfNotarization?.trim()) &&
+			Boolean(doc.notarizationType) &&
+			Boolean(doc.signingDetails)
+	)
 }
 
 export function SecretaryUploadForClientDialog() {
@@ -119,11 +133,12 @@ export function SecretaryUploadForClientDialog() {
 		setSessionMode("remote")
 		setUploadedDocs([])
 		setDocsUploading(false)
+		createMutation.reset()
 	}
 
-	function handleOpenChange(next: boolean) {
-		setOpen(next)
-		if (!next) resetForm()
+	function close() {
+		setOpen(false)
+		resetForm()
 	}
 
 	function handleSelectClient(client: SecretaryFirmClient) {
@@ -138,9 +153,14 @@ export function SecretaryUploadForClientDialog() {
 	}
 
 	function handleSubmit() {
+		if (step !== "documentDetails") return
 		const handle = documentDetailsRef.current
 		if (!handle?.validate()) return
 		const documentPayloads = handle.buildDocuments()
+		if (!hasCompleteOnBehalfDocumentPayloads(documentPayloads)) {
+			toast.error("Fill in document details before creating the request.")
+			return
+		}
 		const resolvedTitle =
 			title.trim() ||
 			(uploadedDocs.length === 1
@@ -164,7 +184,7 @@ export function SecretaryUploadForClientDialog() {
 			{
 				onSuccess: () => {
 					toast.success("Upload created. It appears under Needs quote until the ENP sends a quote.")
-					handleOpenChange(false)
+					close()
 				},
 				onError: error => {
 					toast.error(getOrpcMutationErrorMessage(error, "Could not create the document review"))
@@ -174,16 +194,25 @@ export function SecretaryUploadForClientDialog() {
 	}
 
 	return (
-		<Dialog open={open} onOpenChange={handleOpenChange} disablePointerDismissal>
-			<DialogTrigger
-				render={
-					<Button type="button" variant="default" size="lg" className="h-10 shrink-0 rounded-xl" />
-				}
+		<>
+			<Button
+				type="button"
+				variant="default"
+				size="lg"
+				className="h-10 shrink-0 rounded-xl"
+				onClick={() => setOpen(true)}
 			>
 				<HugeiconsIcon icon={File01Icon} className="mr-1.5 size-4" />
 				Upload for client
-			</DialogTrigger>
-			{step === "details" ? (
+			</Button>
+
+			<Dialog
+				open={open && step === "details"}
+				onOpenChange={next => {
+					if (!next) close()
+				}}
+				disablePointerDismissal
+			>
 				<DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
 					<DialogHeader>
 						<DialogTitle>Upload for client</DialogTitle>
@@ -362,7 +391,7 @@ export function SecretaryUploadForClientDialog() {
 					</div>
 
 					<DialogFooter>
-						<Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>
+						<Button type="button" variant="outline" onClick={close}>
 							Cancel
 						</Button>
 						<Button type="button" disabled={!canContinueToDetails} onClick={continueToDocumentDetails}>
@@ -370,7 +399,15 @@ export function SecretaryUploadForClientDialog() {
 						</Button>
 					</DialogFooter>
 				</DialogContent>
-			) : (
+			</Dialog>
+
+			<Dialog
+				open={open && step === "documentDetails"}
+				onOpenChange={next => {
+					if (!next) close()
+				}}
+				disablePointerDismissal
+			>
 				<DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
 					<DialogHeader>
 						<DialogTitle>Document details</DialogTitle>
@@ -394,22 +431,18 @@ export function SecretaryUploadForClientDialog() {
 					</div>
 
 					<DialogFooter>
-						<Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>
+						<Button type="button" variant="outline" onClick={close}>
 							Cancel
 						</Button>
 						<Button type="button" variant="outline" onClick={() => setStep("details")}>
 							Back to upload
 						</Button>
-						<Button
-							type="button"
-							disabled={createMutation.isPending}
-							onClick={handleSubmit}
-						>
+						<Button type="button" disabled={createMutation.isPending} onClick={handleSubmit}>
 							{createMutation.isPending ? "Creating…" : "Create request"}
 						</Button>
 					</DialogFooter>
 				</DialogContent>
-			)}
-		</Dialog>
+			</Dialog>
+		</>
 	)
 }

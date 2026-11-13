@@ -386,7 +386,7 @@ export function DocumentsUploadStep({
 				}}
 			>
 				<p className="text-sm font-medium">
-					{dropActive ? "Drop files here" : "Drag and drop PDF files here"}
+					{dropActive ? "Drop files here" : "Drag and drop PDF, Word, or image files here"}
 				</p>
 				<p className="text-muted-foreground mt-1 max-w-sm text-xs leading-relaxed">
 					Or choose files from your device. Your notary will classify each document when they review

@@ -10,12 +10,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
 	return [
 		{ url: `${base}/`, lastModified, changeFrequency: "weekly", priority: 1 },
 		{
-			url: `${base}/transactions`,
-			lastModified,
-			changeFrequency: "weekly",
-			priority: 0.9,
-		},
-		{
 			url: `${base}/online-notarization-philippines`,
 			lastModified,
 			changeFrequency: "monthly",

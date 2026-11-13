@@ -142,7 +142,10 @@ import {
 	quoteAutofillPlansMatch,
 	type QuoteLineAutofillPlan,
 } from "../lib/quote-line-autofill"
-import { withSharedQuoteSchedule } from "../lib/seed-quote-session-slots"
+import {
+	quoteSeedSignerCount,
+	withSharedQuoteSchedule,
+} from "../lib/seed-quote-session-slots"
 import { downloadReviewFile } from "../lib/review-file-actions"
 import { resetReviewerConfirmations } from "../lib/reviewer-confirmation-state"
 import {
@@ -575,7 +578,11 @@ export function SendReviewQuoteDialog({
 								signingMode,
 								f.expectedSessionSignerCount ?? 2
 							)
-					const signerCount = f.expectedSessionSignerCount ?? derivedRoles.length
+					const signerCount = quoteSeedSignerCount({
+						hasClientSigningDetails: Boolean(f.clientSigningDetails),
+						expectedSessionSignerCount: f.expectedSessionSignerCount,
+						derivedRolesLength: derivedRoles.length,
+					})
 					const scheduledAt = defaultScheduledAt
 					const savedSlots =
 						f.sessionSignerSlots && f.sessionSignerSlots.length === signerCount

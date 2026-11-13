@@ -1,10 +1,12 @@
+import { facilityEntitySentence } from "@repo/contracts"
+
 import { brand } from "@/core/brand/brand"
 import type { LegalPolicyDocument } from "@/features/legal/lib/terms-of-use-content"
 
 /** Legal operator named in the Terms. Not the product lockup, and not Innovatech. */
 const OPERATING_COMPANY = "Quanby Solutions, Inc."
 
-const PLATFORM_INTRO = `${brand.shortName} is a professional networking platform operated under a licensing agreement with ${brand.accreditedFacility}, a Supreme Court-accredited facility (ENF) and operated by ${OPERATING_COMPANY}.`
+const PLATFORM_INTRO = facilityEntitySentence(brand)
 
 export const PRIVACY_POLICY: LegalPolicyDocument = {
 	title: "Privacy Policy",
@@ -12,8 +14,8 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 	intro: [
 		PLATFORM_INTRO,
 		`At ${brand.shortName}, protecting your privacy and safeguarding your personal information are fundamental to the trust you place in us. We are committed to processing your personal data responsibly, securely, and transparently in accordance with Republic Act No. 10173 (Data Privacy Act of 2012); The Implementing Rules and Regulations of the Data Privacy Act; National Privacy Commission (NPC) Circulars; The Rules on Electronic Notarization issued by the Supreme Court of the Philippines; Republic Act No. 8792 (Electronic Commerce Act); and other applicable Philippine laws and regulations.`,
-		`This Data Processing Addendum ("DPA") forms an integral part of the ${brand.shortName} General Terms of Use, Privacy Notice, Service Agreement, Subscription Agreement, or any other agreement governing the use of the ${brand.shortName} Network Platform (collectively, the "Agreement").`,
-		`This DPA governs the processing of Personal Information by ${OPERATING_COMPANY} ("${brand.shortName}," "we," "our," or "Provider"), whenever ${brand.shortName} processes Personal Information on behalf of a customer, subscriber, law firm, Electronic Notary Public, organization, or other entity ("Business" or "Controller").`,
+		`This Data Processing Addendum ("DPA") forms an integral part of the ${brand.shortName} General Terms of Use, Privacy Policy, Service Agreement, or any other agreement governing the use of the ${brand.shortName} Network Platform (collectively, the "Agreement").`,
+		`This DPA governs the processing of Personal Information by ${OPERATING_COMPANY} ("${brand.shortName}," "we," "our," or "Provider"), whenever ${brand.shortName} processes Personal Information on behalf of a customer, account holder, law firm, Electronic Notary Public, organization, or other entity ("Business" or "Controller").`,
 	],
 	sections: [
 		{
@@ -80,7 +82,7 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 				{
 					title: "2.5 Business",
 					paragraphs: [
-						"The organization, law firm, Electronic Notary Public, government agency, corporation, or subscriber determining the purposes and means of Processing Personal Information.",
+						"The organization, law firm, Electronic Notary Public, government agency, corporation, or account holder determining the purposes and means of Processing Personal Information.",
 					],
 				},
 				{
@@ -157,7 +159,7 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 			],
 		},
 		{
-			title: `5. ${brand.shortName} responsibilities`,
+			title: `5. ${brand.shortName.toUpperCase()} RESPONSIBILITIES`,
 			paragraphs: [`${brand.shortName} shall:`],
 			subsections: [
 				{

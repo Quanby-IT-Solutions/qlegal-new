@@ -1267,7 +1267,8 @@ describe("per-document notarization mode (FEAT-030)", () => {
 	})
 
 	it("still reads older rows without a mode", () => {
-		const { notarizationMode: _mode, ...legacy } = doc2
+		const { notarizationMode, ...legacy } = doc2
+		expect(notarizationMode).toBe("remote")
 		expect(DocumentSigningDetailsSchema.safeParse(legacy).success).toBe(true)
 	})
 

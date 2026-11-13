@@ -26,7 +26,7 @@ export const TalkToSalesSchema = z
 		if (data.helpTopic === "other" && !data.helpDetails.trim()) {
 			ctx.addIssue({
 				code: "custom",
-				message: "Please tell us how we can help",
+				message: "Please tell us how we can help you today",
 				path: ["helpDetails"],
 			})
 		}

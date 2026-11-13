@@ -43,7 +43,7 @@ const landingContent = {
 		title: "Online Notarization in the Philippines",
 		subtitle: `Start a secure electronic notarization workflow with identity verification, document signing, and sealed records through ${brand.name}.`,
 		primary: "Start notarization",
-		secondary: "Talk to sales",
+		secondary: "Talk to Sales",
 		secondaryHref: "/talk-to-sales" as Route,
 		secondaryAction: "business_sales_click" as const,
 		proof: [
@@ -59,8 +59,7 @@ const landingContent = {
 			["Receive secured records", "Keep notarized documents and records in one platform."],
 		],
 		useCasesHeading: `Documents and workflows ${brand.name} can support`,
-		useCasesIntro:
-			"For people who already know they need a document notarized and want to confirm that the online process fits.",
+		useCasesIntro: "Ready to notarize? Check that your document and situation fit the online process.",
 		useCases: [
 			"Affidavits and declarations",
 			"Business authorizations",
@@ -100,7 +99,7 @@ const landingContent = {
 		title: "Electronic Notarization for Philippine Businesses",
 		subtitle:
 			"Give legal, finance, HR, real estate, and operations teams a secure way to manage notarization workflows, identity checks, signing, records, and compliance.",
-		primary: "Talk to sales",
+		primary: "Talk to Sales",
 		secondary: "View client notarization",
 		secondaryHref: "/online-notarization-philippines" as Route,
 		proof: [
@@ -134,8 +133,8 @@ const landingContent = {
 		],
 		faqs: [
 			[
-				"Who is this business page for?",
-				"It is for organizations that need repeat electronic notarization workflows, operational controls, and a sales conversation before rollout.",
+				"Who is this for?",
+				"Organizations that notarize documents regularly and want team workflows, controls, and integrations. Our team will scope your rollout with you.",
 			],
 			[
 				`Can ${brand.name} support integrations?`,

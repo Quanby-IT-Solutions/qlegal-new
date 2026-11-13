@@ -206,7 +206,7 @@ export const policyFaqs: FaqEntry[] = [
 			},
 			{
 				type: "p",
-				text: "When a client cancels, the platform fee and EDST are non-refundable. Any refund of the notarial act fee is between the client and the ENP. The platform does not decide or issue that refund. A client cancellation does not debit a Qredit.",
+				text: "When a client cancels, the platform fee and Electronic Documentary Stamp Tax (EDST) are non-refundable. Any refund of the notarial act fee is between the client and the ENP. The platform does not decide or issue that refund. A client cancellation does not debit a Qredit.",
 			},
 			{
 				type: "h",
@@ -218,7 +218,7 @@ export const policyFaqs: FaqEntry[] = [
 			},
 			{
 				type: "p",
-				text: "Before payment, the client may reschedule with no charge. After payment, a client reschedule costs PHP 50 when the new time is chosen, and 1 Qredit (PHP 50) is debited from the ENP or lawyer's Qredit wallet. That Qredit is non-refundable. An ENP or lawyer reschedule debits 1 Qredit from their wallet and the client pays nothing.",
+				text: "Before payment, the client may reschedule with no charge. After payment, a client reschedule costs 1 Qredit (PHP 50). The ENP or lawyer is not charged. An ENP or lawyer reschedule debits 1 Qredit (PHP 50) from their wallet and the client pays nothing.",
 			},
 			{
 				type: "h",
