@@ -31,6 +31,14 @@ import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
 import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+} from "@/core/components/ui/dialog"
+import { ExternalPaymentReviewCard } from "@/features/appointments/components/external-payment-review-card"
+import {
 	Command,
 	CommandEmpty,
 	CommandGroup,
@@ -951,6 +959,35 @@ function SecretarySendQuoteButton({ request }: { request: SecretaryDocumentRevie
 	)
 }
 
+function SecretaryReviewPaymentButton({
+	appointmentId,
+	title,
+}: {
+	appointmentId: string
+	title: string
+}) {
+	const [open, setOpen] = React.useState(false)
+
+	return (
+		<>
+			<Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)}>
+				Review payment
+			</Button>
+			<Dialog open={open} onOpenChange={setOpen}>
+				<DialogContent className="sm:max-w-md">
+					<DialogHeader>
+						<DialogTitle>Review payment</DialogTitle>
+						<DialogDescription>
+							Confirm or reject the client&apos;s proof for {title}.
+						</DialogDescription>
+					</DialogHeader>
+					<ExternalPaymentReviewCard appointmentId={appointmentId} enabled={open} />
+				</DialogContent>
+			</Dialog>
+		</>
+	)
+}
+
 export function DocumentReviewsTable({
 	rows,
 	loading,
@@ -987,6 +1024,12 @@ export function DocumentReviewsTable({
 						{/* Once a quote is out (from the ENP or this secretary), only payment/cancel
 						    flows remain — mirrors the ENP side, which also only quotes at "pending". */}
 						{row.status === "pending" ? <SecretarySendQuoteButton request={row} /> : null}
+						{row.status === "quote_sent" && row.quoteAppointmentId ? (
+							<SecretaryReviewPaymentButton
+								appointmentId={row.quoteAppointmentId}
+								title={row.title}
+							/>
+						) : null}
 						<SecretaryMessageClientButton
 							clientUserId={row.clientUserId}
 							sourceLabel={row.title}

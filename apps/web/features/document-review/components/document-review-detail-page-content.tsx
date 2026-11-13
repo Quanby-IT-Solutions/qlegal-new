@@ -526,6 +526,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	)
 	const showClientClaimShare = !isEnp && request.status === "open"
 	const isSecretary = profile?.role === "secretary"
+	const canReviewExternalPayment = isEnp || isSecretary
 	const hybridPanelViewer = isEnp || isSecretary ? "enp" : "client"
 	const showHybridSetupPanel =
 		request.sessionMode === "hybrid" &&
@@ -872,12 +873,12 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							<DmPeerUnreadBadge peerUserId={chatPeerId} />
 						</Button>
 					) : null}
-					{!isEnp && request.status === "quote_sent" && externalPaymentPending ? (
+					{isRequestClient && request.status === "quote_sent" && externalPaymentPending ? (
 						<span className="text-muted-foreground text-sm font-medium">
 							Waiting for the ENP&apos;s approval
 						</span>
 					) : null}
-					{!isEnp && request.status === "quote_sent" && !externalPaymentPending ? (
+					{isRequestClient && request.status === "quote_sent" && !externalPaymentPending ? (
 						<Button type="button" onClick={() => setReviewQuoteOpen(true)}>
 							Review quote
 						</Button>
@@ -1384,7 +1385,9 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						billingArrangementFeePhp={request.quoteExternalPaidFeePhp}
 					/>
 				) : null}
-				{isEnp && request.status === "quote_sent" && request.quoteAppointmentId ? (
+				{canReviewExternalPayment &&
+				request.status === "quote_sent" &&
+				request.quoteAppointmentId ? (
 					<>
 						<MarketplaceOfferCountdown
 							offersOpenUntil={request.offersOpenUntil}
@@ -1394,7 +1397,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						<ExternalPaymentReviewCard appointmentId={request.quoteAppointmentId} />
 					</>
 				) : null}
-				{!isEnp && request.status === "quote_sent" && externalPaymentPending ? (
+				{isRequestClient && request.status === "quote_sent" && externalPaymentPending ? (
 					<DetailReviewCallout className="border-primary/30 bg-primary/5">
 						<p className="font-medium">Waiting for the ENP&apos;s approval</p>
 						<p className="text-muted-foreground mt-0.5">
@@ -1403,7 +1406,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						</p>
 					</DetailReviewCallout>
 				) : null}
-				{!isEnp && request.status === "quote_sent" && externalPaymentRejected ? (
+				{isRequestClient && request.status === "quote_sent" && externalPaymentRejected ? (
 					<DetailReviewCallout className="border-destructive/30 bg-destructive/5">
 						<p className="font-medium">Payment rejected by the ENP</p>
 						<p className="text-muted-foreground mt-0.5">
