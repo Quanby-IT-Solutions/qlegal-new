@@ -70,7 +70,7 @@ describe("certificateLayout", () => {
 		// to the current layout for a version this build has never heard of
 		// would white out the wrong places on a file that is already hashed and
 		// CAdES-sealed.
-		expect(() => certificateLayout(11)).toThrow(/Unknown certificate layout version/)
+		expect(() => certificateLayout(12)).toThrow(/Unknown certificate layout version/)
 		expect(() => certificateLayout(0)).toThrow(/Unknown certificate layout version/)
 	})
 
@@ -239,7 +239,8 @@ describe("certificateLayout", () => {
 		// as well, and twelve on a v8 clause with a closing — then either the
 		// commission COLUMN (v1) or its nine per-label slots (v2), then three
 		// cells per reserved signer row.
-		const commission = layout.rects.notaryDetailRows.length || 1
+		// v11 erases the whole inside of its commission box as one region.
+		const commission = version === 11 ? 1 : layout.rects.notaryDetailRows.length || 1
 		const named = 10 + (layout.rects.edstDetails ? 1 : 0) + (layout.rects.clauseClosing ? 1 : 0)
 		expect(rects).toHaveLength(named + commission + CERTIFICATE_SIGNER_CAPACITY * 3)
 		expect(new Set(rects.map(key)).size).toBe(rects.length)

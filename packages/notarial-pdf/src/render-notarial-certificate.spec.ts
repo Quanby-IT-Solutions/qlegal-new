@@ -183,17 +183,18 @@ describe("renderNotarialCertificate", () => {
 	})
 
 	it("uses Qsign's current jurat template when the host omits clause text", async () => {
-		const text = extractPdfText(
-			Buffer.from(
-				await renderNotarialCertificate(
-					hostInput({
-						actType: "JURAT",
-						clauseText: undefined,
-						affiants: [hostInput().affiants[0]!],
-					})
-				)
+		// A new jurat composes at v11, which sets the clause word by word so it can
+		// justify it; read it back in reading order rather than as drawn strings.
+		const { runs } = await measurePdfStyle(
+			await renderNotarialCertificate(
+				hostInput({
+					actType: "JURAT",
+					clauseText: undefined,
+					affiants: [hostInput().affiants[0]!],
+				})
 			)
 		)
+		const text = readingText(runs)
 
 		expect(text).toContain("SUBSCRIBED AND SWORN")
 		expect(text).toContain("JURAT")
@@ -283,7 +284,9 @@ describe("renderNotarialCertificate", () => {
 						affiants: [hostInput().affiants[0]!],
 						verifyUrl: "https://notario.ph/verify/document?actNumber=1",
 						qrPayload: "https://notario.ph/verify/document?actNumber=1",
-					})
+					}),
+					// The hashes below are v10's page. v10 is frozen; v11 has its own spec.
+					{ layoutVersion: 10 }
 				)
 				const { runs } = await measurePdfStyle(bytes)
 				const text = readingText(runs)

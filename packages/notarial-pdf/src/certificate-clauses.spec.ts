@@ -25,6 +25,7 @@ import {
 import {
 	CERTIFICATE_CLAUSE_LAYOUT_VERSION,
 	CERTIFICATE_LAYOUT_VERSION,
+	CERTIFICATE_REFERENCE_LAYOUT_VERSION,
 	CERTIFICATE_RULE_I_LAYOUT_VERSION,
 	CERTIFICATE_SECTIONED_LAYOUT_VERSION,
 	CERTIFICATE_SIGNER_CAPACITY,
@@ -74,12 +75,12 @@ function recordText(page: PDFPage) {
 }
 
 describe("which version a format composes at", () => {
-	it("composes a new jurat at the Rule I seal, and still resolves a sealed v6 jurat as v6", () => {
+	it("composes a new jurat at the v11 reference page, and still resolves a sealed v6 jurat as v6", () => {
 		expect(certificateLayoutVersionForLayout("AFFIDAVIT_OF_LOSS_JURAT")).toBe(
-			CERTIFICATE_RULE_I_LAYOUT_VERSION
+			CERTIFICATE_REFERENCE_LAYOUT_VERSION
 		)
 		expect(certificateLayoutVersionForLayout("AFFIDAVIT_JURAT")).toBe(
-			CERTIFICATE_RULE_I_LAYOUT_VERSION
+			CERTIFICATE_REFERENCE_LAYOUT_VERSION
 		)
 		expect(
 			certificateLayoutFor({

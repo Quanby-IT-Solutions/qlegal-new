@@ -12,7 +12,10 @@ import {
 import QRCode from "qrcode"
 
 import { loadNotarialAssets } from "./assets.js"
-import { certificatePageHasHeader } from "./certificate-layout.js"
+import {
+	CERTIFICATE_REFERENCE_LAYOUT_VERSION,
+	certificatePageHasHeader,
+} from "./certificate-layout.js"
 import { MIN_FRAME_SCALE, notarialFrameScale } from "./frame-geometry.js"
 import {
 	contentPieces,
@@ -176,7 +179,10 @@ export async function stampNotarialDocumentPages(
 	if (!certificatePageHasHeader(input.layoutVersion ?? 0)) return []
 
 	const assets = loadNotarialAssets()
-	const logos = await embedNotarialLogos(pdf)
+	const logos = await embedNotarialLogos(
+		pdf,
+		input.layoutVersion === CERTIFICATE_REFERENCE_LAYOUT_VERSION ? "reference" : "legacy"
+	)
 	const court = await pdf.embedPng(assets.supremeCourtSeal)
 	const helvetica = await pdf.embedFont(StandardFonts.Helvetica)
 	const bold = await pdf.embedFont(StandardFonts.HelveticaBold)

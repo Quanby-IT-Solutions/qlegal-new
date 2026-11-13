@@ -18,6 +18,7 @@ import { loadNotarialAssets } from "./assets.js"
 import {
 	CERTIFICATE_DETAIL_LABELS,
 	CERTIFICATE_PAGE_HEADER_VERSION,
+	CERTIFICATE_REFERENCE_LAYOUT_VERSION,
 	CERTIFICATE_SIGNER_COLUMNS_V2,
 	CERTIFICATE_V2,
 	CERTIFICATE_V4,
@@ -35,6 +36,12 @@ import {
 	type Rect,
 } from "./certificate-layout.js"
 import { type CertificateNotaryPrefill } from "./certificate-prefill.js"
+import {
+	assertNotaryTextFitsV11,
+	drawCertificateChromeV11,
+	drawCertificateQrsV11,
+	drawCertificateValuesV11,
+} from "./certificate-v11-render.js"
 import { drawReferenceScPortals, referenceHeaderLayout } from "./document-page-frame.js"
 import { drawPendingField, type PendingFieldFonts, type PendingFieldText } from "./pending-field.js"
 import { embedNotarialLogos } from "./render-frame.js"
@@ -229,8 +236,15 @@ export type CertificatePrefill = {
  * `assets/notarial/quanby-legal-logo.png`. Firm branding is a single UI logo
  * and is not this pair.
  */
-async function drawCertificatePageHeader(pdf: PDFDocument, page: PDFPage): Promise<void> {
-	const { notario, quanby } = await embedNotarialLogos(pdf)
+async function drawCertificatePageHeader(
+	pdf: PDFDocument,
+	page: PDFPage,
+	version: number
+): Promise<void> {
+	const { notario, quanby } = await embedNotarialLogos(
+		pdf,
+		version === CERTIFICATE_REFERENCE_LAYOUT_VERSION ? "reference" : "legacy"
+	)
 	const { width, height } = page.getSize()
 	const frame = referenceHeaderLayout(
 		width,
@@ -253,12 +267,24 @@ export async function composeCertificateTemplate(
 			rollNumber: prefill.notary.rollNumber,
 		})
 	}
+	if (layout.version === CERTIFICATE_REFERENCE_LAYOUT_VERSION && prefill?.notary?.name) {
+		assertNotaryTextFitsV11(
+			{ fullName: prefill.notary.name, rollNumber: prefill.notary.rollNumber },
+			layout
+		)
+	}
 	const fonts = await loadFonts(pdf)
 	const page = pdf.addPage([595, 842])
 	// v10 paints the header into the band above the box. v9 and earlier do
 	// not, so a document composed at v9 keeps the bytes it was composed with.
 	if (certificatePageHasHeader(layout.version)) {
-		await drawCertificatePageHeader(pdf, page)
+		await drawCertificatePageHeader(pdf, page, layout.version)
+	}
+
+	// v11 is the owner's reference page, drawn from its own measurements.
+	if (layout.version === CERTIFICATE_REFERENCE_LAYOUT_VERSION) {
+		await composeCertificateV11(pdf, page, fonts, layout, prefill ?? BLANK_PREFILL)
+		return layout.pageCount
 	}
 
 	// v3: real values, blank lines, no pending chrome. Dispatched on the
@@ -301,6 +327,67 @@ export async function composeCertificateTemplate(
 	await drawScLink(pdf, page, fonts, layout)
 
 	return layout.pageCount
+}
+
+/**
+ * v11: chrome, then every value registration knows, then the two QR symbols
+ * (both encode the verification landing page until the act issues a code).
+ *
+ * The values go through the same function the act uses, so the page a signer
+ * is invited to and the sealed one differ only in what the act decides.
+ */
+async function composeCertificateV11(
+	pdf: PDFDocument,
+	page: PDFPage,
+	fonts: CertificateTemplateFonts,
+	layout: CertificateLayout,
+	prefill: CertificatePrefill
+) {
+	const faces = {
+		times: fonts.times,
+		timesBold: fonts.timesBold,
+		helvetica: fonts.helvetica,
+		helveticaBold: fonts.helveticaBold,
+	}
+	const courtSeal = await pdf.embedPng(loadNotarialAssets().supremeCourtSeal)
+	drawCertificateChromeV11(page, faces, layout)
+	await drawReferenceScPortals(pdf, page)
+	drawCertificateValuesV11(
+		page,
+		faces,
+		layout,
+		{
+			enbEntry: prefill.enbEntry,
+			edstLabel: prefill.edstLabel,
+			edstDetails: prefill.edstDetails,
+			swornDate: prefill.swornDate,
+			...(prefill.clauseFacts ? { clauseFacts: prefill.clauseFacts } : {}),
+			...(prefill.clauseOverride ? { clauseOverride: prefill.clauseOverride } : {}),
+			signedStamp: prefill.signedStamp,
+			ipLocation: prefill.ipLocation,
+			signerRows: Array.from({ length: layout.signerCapacity }, (_unused, index) => {
+				const detailed = prefill.signerDetails?.[index]
+				if (detailed) return detailed
+				const name = prefill.notary ? prefill.signers[index] : undefined
+				return name ? { name, identity: "", issuance: "" } : null
+			}),
+			notary: prefill.notary
+				? {
+						name: prefill.notary.name,
+						rollLines: [
+							`Roll of Attorneys No. ${prefill.notary.rollNumber}`,
+							...V3_NOTARY_STATIC_LINES,
+						],
+						details: CERTIFICATE_DETAIL_LABELS.map((label, index) => ({
+							label,
+							value: prefill.notary?.details[index] ?? "",
+						})),
+					}
+				: null,
+		},
+		courtSeal
+	)
+	drawCertificateQrsV11(page, layout, prefill.verifyBaseUrl)
 }
 
 function pending(

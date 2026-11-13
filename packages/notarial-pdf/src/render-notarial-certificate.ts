@@ -7,8 +7,13 @@ import {
 	type NotarialRenderInput,
 } from "@repo/qsign-contracts/notarial-render"
 
-import { CERTIFICATE_RULE_I_LAYOUT_VERSION, certificateLayout } from "./certificate-layout.js"
+import {
+	CERTIFICATE_REFERENCE_LAYOUT_VERSION,
+	certificateLayout,
+	certificateLayoutVersionForClause,
+} from "./certificate-layout.js"
 import { certificateNotaryPrefill } from "./certificate-prefill.js"
+import { assertNotaryTextFitsV11 } from "./certificate-v11-render.js"
 import { edstDetailLines } from "./certificate-values.js"
 import { NotarialRenderError } from "./errors.js"
 import {
@@ -145,12 +150,21 @@ export async function renderNotarialCertificate(
 	// A document whose notary field was placed on v9 passes that version so
 	// the seal lands in the slot the field already occupies.
 	const layout = certificateLayout(
-		options?.layoutVersion ?? CERTIFICATE_RULE_I_LAYOUT_VERSION,
+		options?.layoutVersion ?? certificateLayoutVersionForClause(clause),
 		input.affiants.length,
 		clause
 	)
-	// Before any PDF exists. A name that does not fit must not leave a partial file.
-	assertRuleISealText({ fullName: input.enp.fullName, rollNumber: input.enp.rollNumber })
+	// Before any PDF exists. A name that does not fit must not leave a partial
+	// file. v11 has no Rule I box; its compact card has its own fit check with
+	// the same refusal (certificate-v11-render.ts).
+	if (layout.version === CERTIFICATE_REFERENCE_LAYOUT_VERSION) {
+		assertNotaryTextFitsV11(
+			{ fullName: input.enp.fullName, rollNumber: input.enp.rollNumber },
+			layout
+		)
+	} else {
+		assertRuleISealText({ fullName: input.enp.fullName, rollNumber: input.enp.rollNumber })
+	}
 
 	const pdf = await PDFDocument.create()
 	const seal = await embedSeal(pdf, input.sealImage)

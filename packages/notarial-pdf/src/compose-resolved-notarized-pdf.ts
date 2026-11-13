@@ -1,7 +1,11 @@
 import { PDFDocument, StandardFonts } from "pdf-lib"
 
 import { loadNotarialAssets } from "./assets.js"
-import { certificateIsPrefilled, certificateLayoutFor } from "./certificate-layout.js"
+import {
+	CERTIFICATE_REFERENCE_LAYOUT_VERSION,
+	certificateIsPrefilled,
+	certificateLayoutFor,
+} from "./certificate-layout.js"
 import { resolvedCertificateValues } from "./certificate-values.js"
 import { NotarialRenderError } from "./errors.js"
 import { embedKnown, redrawNotarialSealCards, renderNotarialFrame } from "./render-frame.js"
@@ -116,9 +120,10 @@ export async function composeResolvedNotarizedPdf(input: {
 	const prefilled = certificateIsPrefilled(layout.version)
 
 	const seal = await embedSeal(pdf, input.snapshot.sealImage)
-	const supremeCourtSeal = layout.electronicSeal
-		? await pdf.embedPng(assets.supremeCourtSeal)
-		: null
+	const supremeCourtSeal =
+		layout.electronicSeal || layout.version === CERTIFICATE_REFERENCE_LAYOUT_VERSION
+			? await pdf.embedPng(assets.supremeCourtSeal)
+			: null
 	// The notary's ink. Already validated at signing and re-checked before the
 	// ENB number was taken, so a failure here is a genuine Phase B render
 	// failure and keeps the pending record, as every Phase B failure does.

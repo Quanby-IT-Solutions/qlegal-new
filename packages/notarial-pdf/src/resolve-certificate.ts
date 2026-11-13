@@ -5,13 +5,12 @@ import {
 	certificateClauseSections,
 	type CertificateClauseKey,
 	type ClauseFacts,
-	type ClauseSegment,
 } from "@repo/qsign-contracts/jurat-layout"
 
 import {
 	CERTIFICATE_DETAIL_LABELS,
+	CERTIFICATE_REFERENCE_LAYOUT_VERSION,
 	CERTIFICATE_V2,
-	CERTIFICATE_V7,
 	certificateIsPrefilled,
 	certificateLayout,
 	certificateStyle,
@@ -19,6 +18,8 @@ import {
 	type CertificateLayout,
 	type Rect,
 } from "./certificate-layout.js"
+import { resolveCertificatePageV11 } from "./certificate-v11-render.js"
+import { drawClauseParagraphs } from "./clause-paragraphs.js"
 import { sanitizeWinAnsi, wrapText } from "./render-jurat.js"
 import {
 	assertRuleISealText,
@@ -29,6 +30,8 @@ import { drawQrCode } from "./stamp-verification.js"
 import { stripTextInPageRects } from "./strip-text-in-rects.js"
 
 /** Paper. The certificate is composed on white, so this erases cleanly. */
+export { drawClauseParagraphs }
+
 const PAPER = rgb(1, 1, 1)
 
 const VALUE_INK = rgb(0.08, 0.09, 0.11)
@@ -420,57 +423,6 @@ function drawSwornDateComma(
 	})
 }
 
-type ClauseRun = { text: string; font: PDFFont; underline: boolean }
-
-/**
- * Break a clause paragraph into lines that fit `room` at `size`.
- *
- * A line may only break after a space, so "2026" and the comma after it stay
- * together even though they come from different segments.
- */
-function wrapClauseParagraph(
-	segments: ClauseSegment[],
-	fonts: { regular: PDFFont; bold: PDFFont },
-	size: number,
-	room: number
-): ClauseRun[][][] {
-	const words: ClauseRun[][] = []
-	let word: ClauseRun[] = []
-	for (const segment of segments) {
-		const font = segment.bold ? fonts.bold : fonts.regular
-		const text = encodable(segment.text, font)
-		for (const piece of text.split(/(?<= )/)) {
-			if (!piece) continue
-			word.push({ text: piece, font, underline: Boolean(segment.underline) })
-			if (piece.endsWith(" ")) {
-				words.push(word)
-				word = []
-			}
-		}
-	}
-	if (word.length > 0) words.push(word)
-
-	const widthOf = (runs: ClauseRun[], trimEnd: boolean) =>
-		runs.reduce((sum, run, index) => {
-			const text = trimEnd && index === runs.length - 1 ? run.text.trimEnd() : run.text
-			return sum + run.font.widthOfTextAtSize(text, size)
-		}, 0)
-
-	const lines: ClauseRun[][][] = []
-	let line: ClauseRun[][] = []
-	for (const candidate of words) {
-		const next = [...line, candidate]
-		if (line.length > 0 && widthOf(next.flat(), true) > room) {
-			lines.push(line)
-			line = [candidate]
-		} else {
-			line = next
-		}
-	}
-	if (line.length > 0) lines.push(line)
-	return lines
-}
-
 /**
  * The whole clause body of a v7 certificate: wording, filled blanks, rules.
  *
@@ -514,79 +466,6 @@ export function drawClauseSections(
 	if (layout.rects.clauseClosing && closing.length > 0) {
 		drawClauseParagraphs(page, layout.rects.clauseClosing, closing, fonts)
 	}
-}
-
-/**
- * Clause paragraphs set justified into `rect`, shrinking rather than
- * overflowing. The engine behind {@link drawClauseBody} and
- * {@link drawClauseSections}; v8's budget spreads v7's, so both set the same
- * type on the same leading.
- */
-export function drawClauseParagraphs(
-	page: PDFPage,
-	rect: Rect,
-	paragraphs: ClauseSegment[][],
-	fonts: CertificateFaces
-): void {
-	const faces = {
-		regular: fonts.serifRegular ?? fonts.regular,
-		bold: fonts.serifBold ?? fonts.bold,
-	}
-	const budget = CERTIFICATE_V7
-
-	let size: number = budget.clauseSize
-	let leading: number = budget.clauseLeading
-	let laidOut = paragraphs.map(p => wrapClauseParagraph(p, faces, size, rect.width))
-	const heightOf = (lines: number) =>
-		size + (lines - 1) * leading + (paragraphs.length - 1) * budget.clauseParagraphGap
-	while (heightOf(laidOut.flat().length) > rect.height && size > 6) {
-		size -= 0.5
-		leading = size * (budget.clauseLeading / budget.clauseSize)
-		laidOut = paragraphs.map(p => wrapClauseParagraph(p, faces, size, rect.width))
-	}
-
-	let baseline = rect.y + rect.height - size
-	laidOut.forEach(lines => {
-		lines.forEach((words, index) => {
-			const last = index === lines.length - 1
-			const runs = words.flat()
-			const natural = runs.reduce(
-				(sum, run, i) =>
-					sum +
-					run.font.widthOfTextAtSize(i === runs.length - 1 ? run.text.trimEnd() : run.text, size),
-				0
-			)
-			const extra = last || words.length < 2 ? 0 : (rect.width - natural) / (words.length - 1)
-
-			let x = rect.x
-			words.forEach((word, wordIndex) => {
-				word.forEach((run, runIndex) => {
-					const isLineEnd = wordIndex === words.length - 1 && runIndex === word.length - 1
-					const text = isLineEnd ? run.text.trimEnd() : run.text
-					if (text) page.drawText(text, { x, y: baseline, size, font: run.font, color: VALUE_INK })
-					const width = run.font.widthOfTextAtSize(text, size)
-					if (run.underline) {
-						// The rule runs under the visible glyphs, and across the
-						// space only when the blank continues after it.
-						const nextRun = word[runIndex + 1] ?? words[wordIndex + 1]?.[0]
-						const ruled = nextRun?.underline
-							? width + (runIndex === word.length - 1 ? extra : 0)
-							: run.font.widthOfTextAtSize(text.trimEnd(), size)
-						page.drawLine({
-							start: { x, y: baseline - 1.6 },
-							end: { x: x + ruled, y: baseline - 1.6 },
-							thickness: 0.6,
-							color: VALUE_INK,
-						})
-					}
-					x += width
-				})
-				x += extra
-			})
-			baseline -= leading
-		})
-		baseline -= budget.clauseParagraphGap
-	})
 }
 
 /** Pad between the eDST rule and the first detail line's top. */
@@ -716,7 +595,8 @@ export function certificateWhiteOutPieces(layout: CertificateLayout): Rect[] {
 		...layout.rects.signerRows.flatMap(row => [row.name, row.identity, row.issuance]),
 		layout.rects.notarySeal,
 		layout.rects.notaryIdentity,
-		...(layout.rects.notaryDetailRows.length > 0
+		...(layout.rects.notaryDetailRows.length > 0 &&
+		layout.version !== CERTIFICATE_REFERENCE_LAYOUT_VERSION
 			? layout.rects.notaryDetailRows
 			: [layout.rects.notaryDetails]),
 		layout.rects.swornDate,
@@ -1132,6 +1012,11 @@ export function resolveCertificatePage(
 	images: ResolvedCertificateImages | null,
 	layout: CertificateLayout = certificateLayout()
 ): Rect[] {
+	// v11 is drawn by its own module, from absolute baselines. v10 and older
+	// take the path below, untouched.
+	if (layout.version === CERTIFICATE_REFERENCE_LAYOUT_VERSION) {
+		return resolveCertificatePageV11(page, values, fonts, images, layout)
+	}
 	if (layout.electronicSeal && values.notaryName.trim()) {
 		assertRuleISealText({
 			fullName: values.notaryName,

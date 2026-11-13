@@ -5,6 +5,7 @@ import {
 	type CertificateClauseKey,
 } from "@repo/qsign-contracts/jurat-layout"
 
+import { layoutV11 } from "./certificate-layout-v11.js"
 import {
 	A4_PAGE_HEIGHT,
 	A4_PAGE_WIDTH,
@@ -285,15 +286,59 @@ export const CERTIFICATE_RULE_I_LAYOUT_VERSION = 10
  */
 export const CERTIFICATE_PAGE_HEADER_VERSION = 10
 
+/**
+ * v11: the certificate page replicated from the owner's reference.
+ *
+ * `owner-reference.pdf` page 2, measured (see `certificate-layout-v11.ts`):
+ * three separate outlined boxes (the clause, the signers with the notary
+ * card, the commission details), a compact notary card (Supreme Court seal,
+ * centred name block, QR, ink and the two status lines), and the ENB, eDST and
+ * verification column beside the commission box. It keeps v10's header and
+ * footer and has no Rule I 216 x 108 seal box.
+ *
+ * ## How a document gets, and keeps, a layout version
+ *
+ * A NEW composition takes {@link certificateLayoutVersionForClause}: v11 for
+ * a jurat, v10 for the other acts (the reference is a jurat; the rest have no
+ * reference to replicate yet). The version is then PINNED by the document: the
+ * notary's locked certificate signature field is created on the composed
+ * layout's `rects.signature`, and `certificateLayoutVersionForNotaryField`
+ * reads the version back from that stored geometry at the act, trying v9, v10
+ * and v11 in turn. v10's ink slot (200 x 60) and v11's (90 x 43.36) can never
+ * match each other, so a document whose field was created on v10 is sealed on
+ * v10 for ever, whatever the current default is. v1–v10 are not edited.
+ */
+export const CERTIFICATE_REFERENCE_LAYOUT_VERSION = 11
+
+/** Versions that draw the logo header themselves, and take the page frame. */
+const HEADER_VERSIONS = new Set<number>([
+	CERTIFICATE_PAGE_HEADER_VERSION,
+	CERTIFICATE_REFERENCE_LAYOUT_VERSION,
+])
+
 export function certificatePageHasHeader(version: number): boolean {
-	return version === CERTIFICATE_PAGE_HEADER_VERSION
+	return HEADER_VERSIONS.has(version)
+}
+
+/**
+ * The version a NEW composition of `clause` uses.
+ *
+ * v11 is the owner's reference and the reference is a jurat, so only a jurat
+ * gets it. Every other act stays on v10 until it has a reference of its own;
+ * {@link certificateLayout} refuses v11 for them rather than draw a jurat page
+ * with another act's wording.
+ */
+export function certificateLayoutVersionForClause(clause: CertificateClauseKey = "JURAT"): number {
+	return clause === "JURAT"
+		? CERTIFICATE_REFERENCE_LAYOUT_VERSION
+		: CERTIFICATE_RULE_I_LAYOUT_VERSION
 }
 
 /** The version a NEW composition of `notarialLayout` uses. */
 export function certificateLayoutVersionForLayout(
-	_notarialLayout: string | null | undefined
+	notarialLayout: string | null | undefined
 ): number {
-	return CERTIFICATE_RULE_I_LAYOUT_VERSION
+	return certificateLayoutVersionForClause(certificateClauseOf(notarialLayout))
 }
 
 /** The clause a layout key prints. Unknown or null reads as the jurat. */
@@ -304,7 +349,7 @@ export function certificateClauseOf(
 }
 
 /** Every version {@link certificateLayout} can build. */
-export const CERTIFICATE_LAYOUT_VERSIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const
+export const CERTIFICATE_LAYOUT_VERSIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] as const
 
 /**
  * Whether this version composes a PREFILLED page rather than a pending one.
@@ -318,7 +363,7 @@ export const CERTIFICATE_LAYOUT_VERSIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as co
  * has to state which kind it is instead of inheriting an answer from its
  * number.
  */
-const PREFILLED_VERSIONS = new Set<number>([3, 4, 5, 6, 7, 8, 9, 10])
+const PREFILLED_VERSIONS = new Set<number>([3, 4, 5, 6, 7, 8, 9, 10, 11])
 
 export function certificateIsPrefilled(version: number): boolean {
 	return PREFILLED_VERSIONS.has(version)
@@ -337,7 +382,7 @@ export function certificateIsPrefilled(version: number): boolean {
  * future version has to state which kind it is rather than inherit an answer
  * from being larger than some number.
  */
-const SIGNER_COUNT_VERSIONS = new Set<number>([4, 5, 6, 7, 8, 9, 10])
+const SIGNER_COUNT_VERSIONS = new Set<number>([4, 5, 6, 7, 8, 9, 10, 11])
 
 export function certificateUsesSignerCount(version: number): boolean {
 	return SIGNER_COUNT_VERSIONS.has(version)
@@ -682,6 +727,14 @@ export function certificateLayout(
 	 */
 	clause: CertificateClauseKey = "JURAT"
 ): CertificateLayout {
+	if (version === 11) {
+		if (clause !== "JURAT") {
+			throw new Error(
+				`Certificate layout v11 is the jurat reference page; ${clause} composes at v${CERTIFICATE_RULE_I_LAYOUT_VERSION}`
+			)
+		}
+		return layoutV11(signerCount, CERTIFICATE_SIGNER_CAPACITY)
+	}
 	if (version === 10) return layoutV10(signerCount, clause)
 	if (version === 9) return layoutV9(signerCount, clause)
 	if (version === 8) return layoutV8(signerCount, clause)
@@ -857,9 +910,13 @@ function layoutV1(): CertificateLayout {
  */
 export function certificateRects(layout: CertificateLayout): Rect[] {
 	const { signerRows, notaryDetails, notaryDetailRows, ...named } = layout.rects
+	// v11 erases the whole inside of the commission box as one region and keeps
+	// its rows only as the single-line slots values are drawn into.
+	const wholeColumn =
+		notaryDetailRows.length === 0 || layout.version === CERTIFICATE_REFERENCE_LAYOUT_VERSION
 	return [
 		...Object.values(named),
-		...(notaryDetailRows.length > 0 ? notaryDetailRows : [notaryDetails]),
+		...(wholeColumn ? [notaryDetails] : notaryDetailRows),
 		...signerRows.flatMap(row => [row.name, row.identity, row.issuance]),
 	]
 }

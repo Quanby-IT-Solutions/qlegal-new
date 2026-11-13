@@ -19,6 +19,10 @@ const files = [
 	["NOTARIO_PH_LOGO", "notarioph-by-qlegal-logo.png"],
 	["QUANBY_LEGAL_LOGO", "quanby-legal-logo.png"],
 	["SUPREME_COURT_SEAL", "supreme-court-seal.png"],
+	// QUA-561. The two header logos exactly as the owner's reference page draws
+	// them (600 x 150 canvases), used by layout v11 only.
+	["NOTARIO_PH_HEADER_REFERENCE_LOGO", "notarioph-header-logo-reference.png"],
+	["QUANBY_LEGAL_HEADER_REFERENCE_LOGO", "quanby-legal-header-logo-reference.png"],
 ]
 
 const chunks = [

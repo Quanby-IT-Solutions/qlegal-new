@@ -12,8 +12,8 @@ import { SEAL_MAX_SIDE_PX } from "@repo/qsign-contracts/seal-limits"
 
 import { loadNotarialAssets } from "./assets.js"
 import {
-	CERTIFICATE_PAGE_HEADER_VERSION,
 	CERTIFICATE_RULE_I_LAYOUT_VERSION,
+	certificatePageHasHeader,
 } from "./certificate-layout.js"
 import { NotarialRenderError } from "./errors.js"
 import {
@@ -268,8 +268,7 @@ async function drawNotarialFrame(
 			// v10 composed the header onto the certificate page. The frame still
 			// labels that page and still paints the logos on every other page.
 			certificateOwnsHeader:
-				index >= firstCertificatePage &&
-				(input.layoutVersion ?? 0) === CERTIFICATE_PAGE_HEADER_VERSION,
+				index >= firstCertificatePage && certificatePageHasHeader(input.layoutVersion ?? 0),
 			layers,
 			compliantSeal,
 		})
@@ -558,26 +557,50 @@ function drawPage(page: PDFPage, index: number, drawn: Drawn) {
 	}
 }
 
-const notarialLogoCache = new WeakMap<PDFDocument, { notario: PDFImage; quanby: PDFImage }>()
+/** Which logo pair a frame draws. `reference` is the owner's page, layout v11. */
+export type NotarialLogoSet = "legacy" | "reference"
+
+const notarialLogoCache = new WeakMap<
+	PDFDocument,
+	Partial<Record<NotarialLogoSet, { notario: PDFImage; quanby: PDFImage }>>
+>()
 
 /**
- * The two header logos, embedded once per document.
+ * The two header logos, embedded once per document and per set.
  *
  * pdf-lib does not dedupe image XObjects. The certificate page and the frame
  * both draw this pair, so the second caller has to receive the objects the
- * first caller created.
+ * first caller created. The default set is the one every version before v11
+ * has always drawn; v11 asks for `reference`.
  */
 export async function embedNotarialLogos(
-	pdf: PDFDocument
+	pdf: PDFDocument,
+	set: NotarialLogoSet = "legacy"
 ): Promise<{ notario: PDFImage; quanby: PDFImage }> {
-	const cached = notarialLogoCache.get(pdf)
+	const perDocument = notarialLogoCache.get(pdf) ?? {}
+	const cached = perDocument[set]
 	if (cached) return cached
 	const assets = loadNotarialAssets()
-	const logos = {
-		notario: await embedKnown(pdf, assets.notarioPhLogo, "NotarioPH logo"),
-		quanby: await embedKnown(pdf, assets.quanbyLegalLogo, "Quanby Legal logo"),
-	}
-	notarialLogoCache.set(pdf, logos)
+	const logos =
+		set === "reference"
+			? {
+					notario: await embedKnown(
+						pdf,
+						assets.notarioPhReferenceHeaderLogo,
+						"NotarioPH reference header logo"
+					),
+					quanby: await embedKnown(
+						pdf,
+						assets.quanbyLegalReferenceHeaderLogo,
+						"Quanby Legal reference header logo"
+					),
+				}
+			: {
+					notario: await embedKnown(pdf, assets.notarioPhLogo, "NotarioPH logo"),
+					quanby: await embedKnown(pdf, assets.quanbyLegalLogo, "Quanby Legal logo"),
+				}
+	perDocument[set] = logos
+	notarialLogoCache.set(pdf, perDocument)
 	return logos
 }
 

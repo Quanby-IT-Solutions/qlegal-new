@@ -3,7 +3,9 @@ import path from "node:path"
 
 import { NotarialRenderError } from "./errors.js"
 import {
+	NOTARIO_PH_HEADER_REFERENCE_LOGO_PNG_BASE64,
 	NOTARIO_PH_LOGO_PNG_BASE64,
+	QUANBY_LEGAL_HEADER_REFERENCE_LOGO_PNG_BASE64,
 	QUANBY_LEGAL_LOGO_PNG_BASE64,
 	SUPREME_COURT_SEAL_PNG_BASE64,
 } from "./notarial-asset-bytes.js"
@@ -11,6 +13,13 @@ import {
 export type NotarialAssets = {
 	notarioPhLogo: Uint8Array
 	quanbyLegalLogo: Uint8Array
+	/**
+	 * The same two logos as the owner's reference page draws them: 600 x 150
+	 * canvases, the Quanby Legal one with its "By: Quanby Solutions, Inc." line.
+	 * Layout v11 only; every older version keeps the pair above.
+	 */
+	notarioPhReferenceHeaderLogo: Uint8Array
+	quanbyLegalReferenceHeaderLogo: Uint8Array
 	/**
 	 * The Supreme Court of the Philippines seal, printed on every notarial
 	 * certificate. FIXED by design: the mark of the institution is not a
@@ -57,6 +66,8 @@ export function loadNotarialAssets(): NotarialAssets {
 	cached = {
 		notarioPhLogo: pngBytes(NOTARIO_PH_LOGO_PNG_BASE64),
 		quanbyLegalLogo: pngBytes(QUANBY_LEGAL_LOGO_PNG_BASE64),
+		notarioPhReferenceHeaderLogo: pngBytes(NOTARIO_PH_HEADER_REFERENCE_LOGO_PNG_BASE64),
+		quanbyLegalReferenceHeaderLogo: pngBytes(QUANBY_LEGAL_HEADER_REFERENCE_LOGO_PNG_BASE64),
 		supremeCourtSeal: pngBytes(SUPREME_COURT_SEAL_PNG_BASE64),
 	}
 	return cached

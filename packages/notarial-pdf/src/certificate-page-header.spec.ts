@@ -365,7 +365,9 @@ describe("certificate page header images", () => {
 	})
 
 	it("embeds both logos on the sealed v10 certificate and none on v9", async () => {
-		const sealed = await renderNotarialCertificate(hostInput())
+		// v10 is pinned: the default for a new jurat is v11, which draws the
+		// reference logos and has its own spec.
+		const sealed = await renderNotarialCertificate(hostInput(), { layoutVersion: 10 })
 		const legacy = await renderNotarialCertificate(hostInput(), { layoutVersion: 9 })
 		expect(await logoCopies(sealed)).toEqual({ notario: 1, quanby: 1 })
 		expect(await logoCopies(legacy)).toEqual({ notario: 0, quanby: 0 })

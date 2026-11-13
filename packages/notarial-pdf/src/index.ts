@@ -22,6 +22,7 @@ export {
 	certificatePageHasHeader,
 	certificateLayout,
 	certificateLayoutFor,
+	certificateLayoutVersionForClause,
 	certificateLayoutVersionForLayout,
 	certificateLayoutVersionOf,
 	certificateRects,
@@ -36,6 +37,7 @@ export {
 	CERTIFICATE_LAYOUT_VERSION,
 	CERTIFICATE_LAYOUT_VERSIONS,
 	CERTIFICATE_PAGE_HEADER_VERSION,
+	CERTIFICATE_REFERENCE_LAYOUT_VERSION,
 	CERTIFICATE_RULE_I_LAYOUT_VERSION,
 	CERTIFICATE_SECTIONED_LAYOUT_VERSION,
 	CERTIFICATE_SIGNER_CAPACITY,
@@ -54,6 +56,7 @@ export {
 	type Rect,
 	type StoredCertificateGeometry,
 } from "./certificate-layout.js"
+export { CERTIFICATE_V11 } from "./certificate-layout-v11.js"
 export { certificateNotaryPrefill, type CertificateNotaryPrefill } from "./certificate-prefill.js"
 export {
 	certificateDetailValues,
