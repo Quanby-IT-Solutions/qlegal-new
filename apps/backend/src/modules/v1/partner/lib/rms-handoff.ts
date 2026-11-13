@@ -1,5 +1,6 @@
 import { ForbiddenException, GoneException, Logger, NotFoundException } from "@nestjs/common"
-import { and, eq, gt, isNull, or } from "drizzle-orm"
+import { ORPCError } from "@orpc/server"
+import { and, eq, gt, inArray, isNull, or } from "drizzle-orm"
 
 import {
 	documentReviewRequestFiles,
@@ -78,42 +79,91 @@ export async function findAttachedReviewRequestId(row: RmsHandoffRow): Promise<s
 	return attached?.reviewRequestId ?? row.reviewRequestId ?? null
 }
 
+/** The handoff a validated RMS token resolved to. Server-made; the `create` claim needs the id. */
+export interface RmsHandoffBypass {
+	handoffId: string
+}
+
 /**
- * Whether `create` may skip the upload location gate for this RMS handoff token. Never throws:
- * any failure (unknown, expired, other user's, revoked, already used, wrong file) is just `false`,
- * and the request is gated as normal.
+ * Whether `create` may skip the upload location gate for this RMS handoff token, and which
+ * handoff it is. Never throws: any failure (unknown, expired, other user's, revoked, already used,
+ * wrong or extra file) is just `null`, and the request is gated as normal.
  *
  * The caller passes the authenticated user id from the server session, never from input. The
  * token is single use: once a review request is created from the handoff's file, the handoff row
- * (and the file attachment) point at it and this returns `false` from then on.
+ * (and the file attachment) point at it and this returns `null` from then on. This read is not
+ * atomic by itself: `create` must claim the handoff with {@link claimRmsHandoffForReview} inside its
+ * transaction, which is what actually stops two concurrent creates.
  */
 export async function resolveRmsHandoffUploadBypass(params: {
 	userId: string
 	token: string | undefined
 	/** `fileObjectId`s in the create input. They must be exactly the handoff's own file. */
 	fileObjectIds: readonly string[]
-}): Promise<boolean> {
+}): Promise<RmsHandoffBypass | null> {
 	const { userId, token, fileObjectIds } = params
-	if (!token) return false
+	if (!token) return null
 	try {
 		const row = await findUserVisibleHandoff(userId, token)
-		if (!row) return false
-		if (!row.stagedS3Key.includes("/rms/") || row.claimedByUserId !== userId) return false
+		if (!row) return null
+		if (!row.stagedS3Key.includes("/rms/") || row.claimedByUserId !== userId) return null
 		// The input must be exactly the handoff's one file. Repeats of that same id add no file, so
 		// they count once; any other id means an extra file and the upload stays gated.
 		const distinctIds = new Set(fileObjectIds)
 		if (!row.fileObjectId || distinctIds.size !== 1 || !distinctIds.has(row.fileObjectId))
-			return false
-		if (await findAttachedReviewRequestId(row)) return false
+			return null
+		if (await findAttachedReviewRequestId(row)) return null
 		await assertRmsHandoffUsable(userId, row)
-		return true
+		return { handoffId: row.id }
 	} catch (error) {
 		if (!(error instanceof GoneException || error instanceof ForbiddenException)) {
 			log.warn(
 				`RMS handoff bypass check failed; the upload stays gated: ${error instanceof Error ? error.message : String(error)}`
 			)
 		}
-		return false
+		return null
+	}
+}
+
+export const RMS_HANDOFF_ALREADY_USED_CODE = "RMS_HANDOFF_ALREADY_USED"
+
+type DbTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0]
+
+/**
+ * Atomically bind the handoff to the review being created, inside the create transaction:
+ * `UPDATE ... SET review_request_id = <new> WHERE id = <h> AND review_request_id IS NULL`, and it
+ * must change exactly one row. Postgres row-locks the handoff on the UPDATE, so of two concurrent
+ * creates the second waits for the first to commit, re-checks `review_request_id IS NULL`, matches
+ * nothing and gets here with zero rows. Throwing aborts the whole transaction, so the loser leaves
+ * no review, no file rows and no binding behind.
+ */
+export async function claimRmsHandoffForReview(
+	tx: Pick<DbTransaction, "update">,
+	params: {
+		handoffId: string
+		userId: string
+		reviewRequestId: string
+		fileObjectIds: readonly string[]
+		now: Date
+	}
+): Promise<void> {
+	const claimed = await tx
+		.update(partnerDocumentHandoffs)
+		.set({ reviewRequestId: params.reviewRequestId, updatedAt: params.now })
+		.where(
+			and(
+				eq(partnerDocumentHandoffs.id, params.handoffId),
+				eq(partnerDocumentHandoffs.claimedByUserId, params.userId),
+				inArray(partnerDocumentHandoffs.fileObjectId, [...params.fileObjectIds]),
+				isNull(partnerDocumentHandoffs.reviewRequestId)
+			)
+		)
+		.returning({ id: partnerDocumentHandoffs.id })
+	if (claimed.length !== 1) {
+		throw new ORPCError("CONFLICT", {
+			message: "This RMS document was already submitted.",
+			data: { code: RMS_HANDOFF_ALREADY_USED_CODE },
+		})
 	}
 }
 

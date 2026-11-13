@@ -169,11 +169,16 @@ Clients are verified to be in the Philippines before a **notarization** upload. 
     has not been used yet. It is single use: once `create` links the file to a
     review request the token no longer bypasses. Any validation failure is not an error: the upload is
     gated as normal. No header or body field can set the bypass.
-    **Concurrency (known, by design):** the token is checked before `create` writes the binding, with no
-    lock in between. Two simultaneous creates with the same token could both pass validation and both skip
-    the check. This is bounded to the one authenticated owner of one real, unused token (each create
-    still needs that user's session and only the handoff's single file), and there is deliberately no
-    lock.
+    **Concurrency (atomic claim):** the token is validated before the transaction, but `create` then claims
+    the handoff inside its own transaction: `UPDATE partner_document_handoffs SET review_request_id = <new>
+    WHERE id = <handoff> AND claimed_by_user_id = <user> AND file_object_id IN (<file>) AND review_request_id
+    IS NULL RETURNING id` (`claimRmsHandoffForReview`), and it must change exactly one row. The handler
+    passes the validated handoff id to `create` through the server-only `rmsHandoffId` option, never from
+    client input. Postgres row-locks the handoff on that UPDATE, so of two simultaneous creates with one
+    token the second waits for the first to commit, matches no row and fails with `CONFLICT`, code
+    `RMS_HANDOFF_ALREADY_USED`. The error aborts that transaction, so the loser leaves no review, file rows
+    or binding. No separate lock is used. The claim runs for a consultation too (the token is consumed),
+    although the location guard never checks consultations.
   - `POST /api/v1/upload-location/verify` is deliberately outside the partner-delegation allowlist.
   - A successful verify always writes the record, whether or not the flag is on, so the flag can be turned
     on without a gap.

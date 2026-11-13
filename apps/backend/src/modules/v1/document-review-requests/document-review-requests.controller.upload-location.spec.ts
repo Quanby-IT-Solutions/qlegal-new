@@ -42,7 +42,7 @@ const qlegal = { userId: "user-1", role: "client", subOrgIds: [] }
 const input = { title: "Deed of Sale", documents: [{ fileObjectId: "file-1" }] }
 
 beforeEach(() => {
-	resolveRmsHandoffUploadBypass.mockReset().mockResolvedValue(false)
+	resolveRmsHandoffUploadBypass.mockReset().mockResolvedValue(null)
 })
 
 function setup() {
@@ -112,9 +112,27 @@ describe("DocumentReviewRequestsController.create RMS handoff bypass", () => {
 	}
 
 	it("passes skipUploadLocationCheck:true when the server validated the RMS token", async () => {
-		resolveRmsHandoffUploadBypass.mockResolvedValue(true)
+		resolveRmsHandoffUploadBypass.mockResolvedValue({ handoffId: "handoff-1" })
 		const create = await callWith({ rmsHandoffToken: "qlh_valid-token" })
-		expect(create).toHaveBeenCalledWith(qlegal, expect.anything(), { skipUploadLocationCheck: true })
+		// The validated handoff id travels in the server-only options, for the atomic claim.
+		expect(create).toHaveBeenCalledWith(qlegal, expect.anything(), {
+			skipUploadLocationCheck: true,
+			rmsHandoffId: "handoff-1",
+		})
+	})
+
+	it("a valid RMS token with appointmentPurpose consultation still carries the bypass and the claim", async () => {
+		// The controller does not look at the purpose: the guard ignores consultations anyway, and the
+		// create transaction still claims (consumes) the handoff so the token stays single use.
+		resolveRmsHandoffUploadBypass.mockResolvedValue({ handoffId: "handoff-1" })
+		const create = await callWith({
+			rmsHandoffToken: "qlh_valid-token",
+			appointmentPurpose: "consultation",
+		})
+		expect(create).toHaveBeenCalledWith(qlegal, expect.anything(), {
+			skipUploadLocationCheck: true,
+			rmsHandoffId: "handoff-1",
+		})
 	})
 
 	it("validates with the authenticated user id, the input token and the input file ids", async () => {
@@ -129,9 +147,12 @@ describe("DocumentReviewRequestsController.create RMS handoff bypass", () => {
 	it.each(["missing", "forged", "expired", "other-user", "wrong-key"])(
 		"stays gated when validation says no (%s token)",
 		async () => {
-			resolveRmsHandoffUploadBypass.mockResolvedValue(false)
+			resolveRmsHandoffUploadBypass.mockResolvedValue(null)
 			const create = await callWith({ rmsHandoffToken: "qlh_whatever" })
-			expect(create.mock.calls[0]![2]).toEqual({ skipUploadLocationCheck: false })
+			expect(create.mock.calls[0]![2]).toStrictEqual({
+				skipUploadLocationCheck: false,
+				rmsHandoffId: undefined,
+			})
 		}
 	)
 

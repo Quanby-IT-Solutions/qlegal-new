@@ -164,6 +164,20 @@ describe("DocumentReviewRequestsService.create upload location enforcement", () 
 			expect(state.selects).toBe(0)
 		})
 
+		it("a valid RMS bypass with a consultation purpose is simply past the guard (no check applies)", async () => {
+			const options = { skipUploadLocationCheck: true, rmsHandoffId: "handoff-1" }
+			const error = await failure(
+				service().create(ctx, input({ appointmentPurpose: "consultation" }), options)
+			)
+			expect(error).toBeInstanceOf(PastGuard)
+			expect(state.selects).toBe(0)
+		})
+
+		it("an rmsHandoffId alone never skips the guard", async () => {
+			const error = await failure(service().create(ctx, input(), { rmsHandoffId: "handoff-1" }))
+			expect(error).toMatchObject({ data: { code: "UPLOAD_LOCATION_VERIFICATION_REQUIRED" } })
+		})
+
 		it.each([
 			[undefined],
 			[{}],
@@ -196,16 +210,16 @@ describe("upload location bypass wiring (source contract)", () => {
 		const source = read("document-review-requests/document-review-requests.controller.ts")
 		const matches = source.match(/skipUploadLocationCheck\b[^\n]*/g) ?? []
 		expect(matches).toEqual([
-			"skipUploadLocationCheck =",
-			"skipUploadLocationCheck })",
+			"skipUploadLocationCheck: Boolean(req.partnerDelegation) || rmsBypass !== null,",
 		])
 		const assignment = source.slice(
-			source.indexOf("const skipUploadLocationCheck ="),
-			source.indexOf("return this.service.create(qlegal, input, { skipUploadLocationCheck })")
+			source.indexOf("const rmsBypass ="),
+			source.indexOf("return this.service.create(qlegal, input, {")
 		)
-		expect(assignment.replace(/\s+/g, " ")).toBe(
-			"const skipUploadLocationCheck = Boolean(req.partnerDelegation) || (await resolveRmsHandoffUploadBypass({ userId: qlegal.userId, token: input.rmsHandoffToken, fileObjectIds: input.documents.map(doc => doc.fileObjectId), })) "
+		expect(assignment.replace(/\s+/g, " ")).toContain(
+			"const rmsBypass = req.partnerDelegation ? null : await resolveRmsHandoffUploadBypass({ userId: qlegal.userId, token: input.rmsHandoffToken, fileObjectIds: input.documents.map(doc => doc.fileObjectId), })"
 		)
+		expect(source).toContain("rmsHandoffId: rmsBypass?.handoffId,")
 		const handler = source.slice(source.indexOf("v1.documentReviewRequest.create)"))
 		const body = handler.slice(
 			0,

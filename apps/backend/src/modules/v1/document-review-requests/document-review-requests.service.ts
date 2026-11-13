@@ -121,6 +121,7 @@ import {
 	DETAILS_REVIEW_REQUIRED_MESSAGE,
 	sessionStartBlockedByUnreviewedDetails,
 } from "@/modules/v1/appointments/lib/session-details-review-gate"
+import { claimRmsHandoffForReview } from "@/modules/v1/partner/lib/rms-handoff"
 import { enpInSecretaryOrg } from "@/modules/v1/secretary/lib/enp-in-secretary-org"
 import {
 	assertSameFirmOrIndependent,
@@ -506,6 +507,13 @@ const HYBRID_SETUP_CLIENT_READ_ONLY_MESSAGE =
 export interface CreateDocumentReviewRequestOptions {
 	/** Skip upload location enforcement. See the `create` parameter docs for the allowed setters. */
 	skipUploadLocationCheck?: boolean
+	/**
+	 * Set only by the oRPC handler, with the id of the RMS handoff it validated (the token was
+	 * checked server-side, never trusted from the client). `create` then claims that handoff
+	 * atomically inside its transaction and fails with CONFLICT `RMS_HANDOFF_ALREADY_USED`, rolling
+	 * everything back, if another create got there first.
+	 */
+	rmsHandoffId?: string
 }
 
 @Injectable()
@@ -1522,6 +1530,19 @@ export class DocumentReviewRequestsService {
 			})
 			if (fileRows.length > 0) {
 				await tx.insert(documentReviewRequestFiles).values(fileRows)
+			}
+			// RMS bypass: bind the validated handoff before anything else can use it. Exactly one
+			// create wins; the loser throws here and the whole transaction rolls back.
+			if (options?.rmsHandoffId) {
+				await claimRmsHandoffForReview(tx, {
+					handoffId: options.rmsHandoffId,
+					userId: ctx.userId,
+					reviewRequestId: inserted.id,
+					fileObjectIds: fileRows.map((file) => file.fileObjectId),
+					now,
+				})
+			}
+			if (fileRows.length > 0) {
 				await tx
 					.update(partnerDocumentHandoffs)
 					.set({ reviewRequestId: inserted.id, updatedAt: now })
