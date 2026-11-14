@@ -89,7 +89,10 @@ const KYC_LOGS_TIMEOUT_MS = 8_000
 const SEAL_NAME_TOO_LONG = "SEAL_NAME_TOO_LONG"
 const NOTARIAL_RENDER_ERROR = "NOTARIAL_RENDER_ERROR"
 const SESSION_LOCATION_AUDIT_EVENT = "session_location_verify"
-const DEFAULT_VERIFY_ORIGIN = "https://notario.ph"
+/** Production-only last resort; staging and local must never print the production verify host. */
+const PRODUCTION_VERIFY_ORIGIN = "https://notario.ph"
+/** Local web app (Next on :3001), the same default `publicAppUrl()` uses. */
+const LOCAL_VERIFY_ORIGIN = "http://localhost:3001"
 
 export type QlegalNotarialDocumentRef =
 	| { kind: "quicksign"; projectId: string }
@@ -299,8 +302,28 @@ function shortenGeocodedAddress(address: string): string {
 	return parts.slice(-3).join(", ")
 }
 
+/** An origin env value, ignoring blanks and the literal `null` some deploys write. */
+function originEnv(value: string | undefined): string {
+	const trimmed = text(value)
+	return trimmed.toLowerCase() === "null" ? "" : trimmed
+}
+
+/**
+ * Origin the certificate QR, its PDF link and the footer point at
+ * (`{origin}/verify/document/{code}`), without a trailing slash.
+ *
+ * NOTARIOPH_APP_URL first (the brand host production already prints), then this
+ * deployment's real public web origin (PUBLIC_APP_URL, then BETTER_AUTH_URL). Only
+ * production may fall back to the hardcoded production host: before, an unset
+ * NOTARIOPH_APP_URL on staging silently printed production links.
+ */
 function verifyOriginOf(explicit?: string): string {
-	const chosen = text(explicit) || text(process.env.NOTARIOPH_APP_URL) || DEFAULT_VERIFY_ORIGIN
+	const chosen =
+		text(explicit) ||
+		originEnv(process.env.NOTARIOPH_APP_URL) ||
+		originEnv(process.env.PUBLIC_APP_URL) ||
+		originEnv(process.env.BETTER_AUTH_URL) ||
+		(process.env.NODE_ENV === "production" ? PRODUCTION_VERIFY_ORIGIN : LOCAL_VERIFY_ORIGIN)
 	return chosen.replace(/\/$/, "")
 }
 
