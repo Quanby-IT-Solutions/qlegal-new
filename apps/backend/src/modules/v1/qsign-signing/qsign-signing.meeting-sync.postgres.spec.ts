@@ -70,6 +70,7 @@ DROP TABLE IF EXISTS signing_document_fields CASCADE;
 DROP TABLE IF EXISTS meeting_signature_requests CASCADE;
 DROP TABLE IF EXISTS quicksign_signers CASCADE;
 DROP TABLE IF EXISTS quicksign_projects CASCADE;
+DROP TABLE IF EXISTS appointment_documents CASCADE;
 DROP TABLE IF EXISTS appointments CASCADE;
 DROP TABLE IF EXISTS file_objects CASCADE;
 DROP TABLE IF EXISTS client_profiles CASCADE;
@@ -92,6 +93,15 @@ CREATE TABLE appointments (
 	status text,
 	decline_reason text,
 	updated_at timestamp
+);
+CREATE TABLE appointment_documents (
+	appointment_id text NOT NULL REFERENCES appointments (id) ON DELETE CASCADE,
+	file_object_id text NOT NULL REFERENCES file_objects (id) ON DELETE RESTRICT,
+	qsign_fields_secretary_edited_at timestamp,
+	qsign_fields_secretary_edited_by text,
+	qsign_fields_confirmed_at timestamp,
+	qsign_fields_confirmed_by text,
+	PRIMARY KEY (appointment_id, file_object_id)
 );
 CREATE TABLE quicksign_projects (
 	id text PRIMARY KEY,
