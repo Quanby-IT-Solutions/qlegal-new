@@ -32,13 +32,14 @@ import {
 	type CertificateLayout,
 } from "@repo/notarial-pdf"
 import { signatureValueProblem } from "@repo/qsign-contracts/signature-value"
-import type { TrustAnchorStore } from "@repo/signing"
+import { PdfSanitizeError, type TrustAnchorStore } from "@repo/signing"
 
 import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import { db } from "@/common/database/database.client"
 import { certificatePrefillForPlacement } from "@/common/notarial/qlegal-notarial-render-adapter"
 import { EnpCustodyService } from "@/common/signing/enp-custody.service"
+import { pdfSanitizeToOrpc, sanitizePdfBytes } from "@/common/signing/sanitize-pdf"
 import { TRUST_ANCHORS } from "@/common/signing/signing.tokens"
 import { env } from "@/config/env.config"
 import {
@@ -922,7 +923,15 @@ export class QsignSigningService {
 		// Any assigned signer may view the composed backdrop during ceremony.
 		// Only the ENP may provision/update the locked certificate signature field.
 		const party = await this.loadParty(userId, scope)
-		const bytes = await this.readDocumentBytes(party.fileObjectId)
+		const stored = await this.readDocumentBytes(party.fileObjectId)
+		let bytes: Uint8Array
+		try {
+			// The same repair the upload and Complete run, so the backdrop is the document that is sealed.
+			bytes = await sanitizePdfBytes(stored, "backdrop")
+		} catch (error) {
+			if (error instanceof PdfSanitizeError) throw pdfSanitizeToOrpc(error)
+			throw error
+		}
 		let pdf: PDFDocument
 		try {
 			pdf = await PDFDocument.load(bytes, { ignoreEncryption: true })

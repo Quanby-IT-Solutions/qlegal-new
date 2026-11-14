@@ -1,8 +1,8 @@
-import * as placeholderModule from "@signpdf/placeholder-plain"
 import * as signpdfModule from "@signpdf/signpdf"
-import { PDFDocument } from "pdf-lib"
 
 import { SessionKeystoreSource } from "./keystore-custody.js"
+import { PdfSanitizeError, sanitizePdfForSigning } from "./pdf-sanitize.js"
+import { resolvePlaceholder } from "./plain-placeholder.js"
 import { SigningKeySigner } from "./signing-key-signer.js"
 import { keystoreSigningKey } from "./signing-key.js"
 import { CertificateError, type CertificateSummary, type SigningKey } from "./types.js"
@@ -34,63 +34,6 @@ function resolveSigner(): PdfSigner {
 		}
 	}
 	throw new Error("@signpdf/signpdf did not expose a signer")
-}
-
-type PlaceholderOptions = {
-	pdfBuffer: Buffer
-	reason?: string
-	contactInfo?: string
-	name?: string
-	location?: string
-	/** Written into the signature dictionary as `/M`. */
-	signingTime?: Date
-	signatureLength?: number
-	subFilter?: string
-}
-
-/**
- * The plain placeholder, which appends a TRUE incremental update.
- *
- * This matters more than it looks. The pdf-lib variant works through pdf-lib's
- * object model and therefore re-serializes the whole file, which would
- * invalidate any signature already on it — fatal for a multi-signer document,
- * where signer two must not break signer one. `plainAddPlaceholder` instead
- * appends to the existing bytes and leaves every earlier revision intact.
- *
- * Its one requirement is a classic cross-reference table, which is why
- * {@link normalizeForSigning} re-saves the document without object streams
- * before the placeholder is added.
- */
-function resolvePlaceholder(): (options: PlaceholderOptions) => Buffer {
-	type Holder = { plainAddPlaceholder?: (options: PlaceholderOptions) => Buffer }
-	const candidates = [
-		placeholderModule as unknown as Holder,
-		(placeholderModule as unknown as { default?: Holder }).default,
-	]
-	for (const candidate of candidates) {
-		if (candidate && typeof candidate.plainAddPlaceholder === "function") {
-			return candidate.plainAddPlaceholder
-		}
-	}
-	throw new Error("@signpdf/placeholder-plain did not expose plainAddPlaceholder")
-}
-
-/**
- * Re-save a PDF with a classic cross-reference table, once, before signing.
- *
- * pdf-lib emits cross-reference STREAMS by default, which the incremental
- * placeholder cannot extend. Normalising here — before the first signature
- * exists — is safe; doing it later would re-serialize a signed file and break
- * the signature it already carries. A document that is already signed is
- * therefore passed through untouched.
- */
-async function normalizeForSigning(pdf: Uint8Array): Promise<Uint8Array> {
-	if (Buffer.from(pdf).includes(Buffer.from("/ByteRange"))) {
-		// Already signed: must not be re-serialized.
-		return pdf
-	}
-	const document = await PDFDocument.load(pdf)
-	return document.save({ useObjectStreams: false })
 }
 
 /**
@@ -126,7 +69,7 @@ export type PadesSignatureResult = {
 	 *
 	 * Equals the caller's input unless this was the first signature, in which
 	 * case the document was re-saved with a classic cross-reference table so the
-	 * incremental placeholder could extend it — see {@link normalizeForSigning}.
+	 * incremental placeholder could extend it — see {@link sanitizePdfForSigning}.
 	 */
 	normalizedInput: Uint8Array
 }
@@ -185,7 +128,7 @@ export async function signPdfPades(options: PadesSignatureOptions): Promise<Pade
 	let placeheld: Buffer
 	let normalized: Uint8Array
 	try {
-		normalized = await normalizeForSigning(options.pdf)
+		normalized = (await sanitizePdfForSigning(options.pdf)).bytes
 		placeheld = resolvePlaceholder()({
 			pdfBuffer: Buffer.from(normalized),
 			reason: options.reason ?? "Document signed in Qsign",
@@ -200,13 +143,10 @@ export async function signPdfPades(options: PadesSignatureOptions): Promise<Pade
 		})
 	} catch (error) {
 		// A PDF this cannot take a placeholder for is a PDF we must not claim to
-		// have signed. Surfaced as a signing failure, never swallowed.
-		throw new CertificateError(
-			"MALFORMED",
-			`This document could not be prepared for signing: ${
-				error instanceof Error ? error.message : "unknown error"
-			}`
-		)
+		// have signed. Surfaced as a signing failure, never swallowed. The message
+		// is for the user; the parser's own wording stays on `cause`.
+		if (error instanceof PdfSanitizeError) throw error
+		throw new PdfSanitizeError("PDF_UNUSUAL_STRUCTURE", { cause: error })
 	}
 
 	const signer = new SigningKeySigner(signingKey)
