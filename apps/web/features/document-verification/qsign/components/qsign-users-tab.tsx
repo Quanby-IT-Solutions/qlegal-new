@@ -3,6 +3,7 @@
 import * as React from "react"
 import { CheckmarkCircle02Icon, Clock01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+
 import type { DocumentAccessUser } from "@repo/contracts"
 
 import { Alert, AlertDescription } from "@/core/components/ui/alert"

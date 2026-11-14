@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+
 import type { DocumentAccessHistoryEntry } from "@repo/contracts"
 
 import { Alert, AlertDescription } from "@/core/components/ui/alert"
@@ -122,13 +123,16 @@ function HistoryRow({ entry }: { entry: DocumentAccessHistoryEntry }) {
 	const channel = formatChannelLabel(entry.channel)
 	const failed = entry.action === "password_failed"
 	const actorName =
-		entry.actor.name ?? (entry.actor.kind === "guest" ? "Guest" : entry.actor.kind === "system" ? "System" : "—")
+		entry.actor.name ??
+		(entry.actor.kind === "guest" ? "Guest" : entry.actor.kind === "system" ? "System" : "—")
 
 	return (
 		<TableRow title={entry.userAgent ?? undefined}>
 			<TableCell className="align-top">
 				<div className="flex flex-col gap-1">
-					<span className={failed ? "text-destructive font-medium" : "font-medium"}>{entry.label}</span>
+					<span className={failed ? "text-destructive font-medium" : "font-medium"}>
+						{entry.label}
+					</span>
 					<div className="flex flex-wrap gap-1">
 						<Badge variant="outline">{entry.kind === "signing" ? "Signing" : "Access"}</Badge>
 						{channel ? <Badge variant="secondary">{channel}</Badge> : null}
@@ -146,7 +150,9 @@ function HistoryRow({ entry }: { entry: DocumentAccessHistoryEntry }) {
 			</TableCell>
 			<TableCell className="align-top font-mono text-xs">{entry.ipAddress ?? "—"}</TableCell>
 			<TableCell className="align-top">{entry.location ?? "—"}</TableCell>
-			<TableCell className="align-top whitespace-nowrap">{formatManilaDateTime(entry.at)}</TableCell>
+			<TableCell className="align-top whitespace-nowrap">
+				{formatManilaDateTime(entry.at)}
+			</TableCell>
 		</TableRow>
 	)
 }

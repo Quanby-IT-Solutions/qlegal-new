@@ -14,16 +14,20 @@ import {
 	UserMultiple02Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
-import type {
-	DocumentAccessIntegrity,
-	DocumentAccessSummary,
-} from "@repo/contracts"
 import { toast } from "sonner"
+
+import type { DocumentAccessIntegrity, DocumentAccessSummary } from "@repo/contracts"
 
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { Spinner } from "@/core/components/ui/spinner"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
@@ -196,7 +200,9 @@ export function QsignDocumentVerification({
 								Verifying
 							</Badge>
 						) : null}
-						<span className="text-muted-foreground font-mono text-xs">{summary.verificationCode}</span>
+						<span className="text-muted-foreground font-mono text-xs">
+							{summary.verificationCode}
+						</span>
 					</div>
 					<CardTitle className="text-xl leading-tight sm:text-2xl">{summary.title}</CardTitle>
 					<CardDescription>

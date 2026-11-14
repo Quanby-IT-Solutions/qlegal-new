@@ -63,7 +63,10 @@ interface StoredToken {
 }
 
 function tokenKey(code: string): string {
-	return `${TOKEN_KEY_PREFIX}${code.trim().toUpperCase().replace(/[^A-Z0-9]/g, "")}`
+	return `${TOKEN_KEY_PREFIX}${code
+		.trim()
+		.toUpperCase()
+		.replace(/[^A-Z0-9]/g, "")}`
 }
 
 export function readStoredAccessToken(code: string): string | null {
@@ -144,7 +147,11 @@ async function getJson<T>(url: string, token: string | null, fallback: string): 
 }
 
 export function lookupDocumentAccess(code: string): Promise<DocumentAccessLookupResult> {
-	return getJson(documentAccessUrl(code), null, "We could not find a sealed document for this code.")
+	return getJson(
+		documentAccessUrl(code),
+		null,
+		"We could not find a sealed document for this code."
+	)
 }
 
 export async function unlockDocumentAccess(
@@ -156,7 +163,7 @@ export async function unlockDocumentAccess(
 		method: "POST",
 		credentials: "include",
 		cache: "no-store",
-		headers: { Accept: "application/json", "Content-Type": "application/json" },
+		headers: { "Accept": "application/json", "Content-Type": "application/json" },
 		body: JSON.stringify({ password }),
 	})
 	if (!response.ok) {
@@ -187,7 +194,10 @@ export function fetchDocumentSummary(
 	)
 }
 
-export function fetchDocumentIntegrity(code: string, token: string): Promise<DocumentAccessIntegrity> {
+export function fetchDocumentIntegrity(
+	code: string,
+	token: string
+): Promise<DocumentAccessIntegrity> {
 	return getJson(documentAccessUrl(code, "integrity"), token, "The integrity check did not finish.")
 }
 
