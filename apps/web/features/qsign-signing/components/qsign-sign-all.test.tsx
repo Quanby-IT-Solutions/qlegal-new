@@ -64,7 +64,7 @@ function field(id: string, label: string, signed = false, role = "notary", owner
 	}
 }
 
-function renderEnp(otherSignersPending = false, notYourTurn = false) {
+function renderEnp(otherSignersPending = false, notYourTurn = false, waitingForText?: string) {
 	return render(
 		<QsignSignerCeremony
 			scope={scope}
@@ -72,6 +72,7 @@ function renderEnp(otherSignersPending = false, notYourTurn = false) {
 			fieldOwnerId="notary-1"
 			otherSignersPending={otherSignersPending}
 			notYourTurn={notYourTurn}
+			waitingForText={waitingForText}
 		/>
 	)
 }
@@ -191,10 +192,34 @@ describe("Sign all my fields (QUA-620)", () => {
 		expect(screen.queryByRole("button", { name: /Sign all my fields/ })).toBeNull()
 	})
 
-	it("hides the batch action when the roster says it is not their turn", async () => {
-		renderEnp(false, true)
-		await screen.findAllByRole("button", { name: "Sign Notary signature" })
+	it("hides the batch action, every per-field Sign button and Sign next when it is not their turn", async () => {
+		renderEnp(false, true, "Waiting for Maria Santos to sign.")
+		const banners = await screen.findAllByText("Waiting for Maria Santos to sign.")
+		expect(banners.length).toBeGreaterThan(0)
 		expect(screen.queryByRole("button", { name: /Sign all my fields/ })).toBeNull()
+		expect(screen.queryByRole("button", { name: "Sign Notary signature" })).toBeNull()
+		expect(screen.queryByRole("button", { name: "Sign Signature 3" })).toBeNull()
+		expect(screen.queryByRole("button", { name: "Sign next" })).toBeNull()
+		// The fields stay visible, read-only, so the signer can still review the document.
+		await waitFor(() => expect(viewerFields()).toBe("f-1:plain,f-2:plain"))
+		expect(signSigningField).not.toHaveBeenCalled()
+	})
+
+	it("falls back to a generic banner when the roster names nobody", async () => {
+		renderEnp(false, true)
+		expect((await screen.findAllByText("It is not your turn to sign yet.")).length).toBeGreaterThan(
+			0
+		)
+		expect(screen.queryByRole("button", { name: "Sign Notary signature" })).toBeNull()
+	})
+
+	it("shows per-field Sign buttons and no banner once it is their turn", async () => {
+		renderEnp(false, false, "Waiting for Maria Santos to sign.")
+		expect(
+			(await screen.findAllByRole("button", { name: "Sign Notary signature" })).length
+		).toBeGreaterThan(0)
+		expect(screen.queryByText("Waiting for Maria Santos to sign.")).toBeNull()
+		expect(screen.queryByText("Not your turn yet")).toBeNull()
 	})
 
 	it("works for a principal and keeps signing field by field", async () => {

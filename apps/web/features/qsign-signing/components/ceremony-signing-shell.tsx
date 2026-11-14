@@ -1,16 +1,10 @@
 "use client"
 
 import * as React from "react"
-import {
-	ArrowRight01Icon,
-	Loading03Icon,
-	Pen01Icon,
-	Tick02Icon,
-} from "@hugeicons/core-free-icons"
+import { ArrowRight01Icon, Loading03Icon, Pen01Icon, Tick02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import type { FieldOverlay, SigningUiField } from "@repo/signing-ui"
-import { PdfViewerWithOverlay } from "@repo/signing-ui"
+import { PdfViewerWithOverlay, type FieldOverlay, type SigningUiField } from "@repo/signing-ui"
 
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { Badge } from "@/core/components/ui/badge"
@@ -34,6 +28,11 @@ export type CeremonyShellApi = {
 	acceptedVersionId: string | null
 	acceptAssent: (versionId: string) => void
 	waitingForSigners: boolean
+	/**
+	 * Set when it is not this signer's turn (QUA-627). The shell hides every Sign button and shows
+	 * this copy, for example "Waiting for Maria Santos to sign.", instead of disabled controls.
+	 */
+	turnNotice?: string
 	fields: SigningUiField[]
 	/** QUA-620: one mark for every unsigned field of this signer. */
 	signAll?: CeremonySignAll
@@ -137,7 +136,15 @@ export function CeremonySigningRail({
 					</p>
 				</div>
 
-				{api.waitingForSigners ? (
+				{api.turnNotice ? (
+					<Alert>
+						<AlertTitle>Not your turn yet</AlertTitle>
+						<AlertDescription>
+							<p role="status">{api.turnNotice}</p>
+							You can review the document, but signing stays off until it is your turn.
+						</AlertDescription>
+					</Alert>
+				) : api.waitingForSigners ? (
 					<Alert>
 						<AlertTitle>Waiting for earlier signers</AlertTitle>
 						<AlertDescription>
@@ -252,7 +259,7 @@ export function CeremonySigningRail({
 										<Badge variant="secondary" className="shrink-0">
 											Signed
 										</Badge>
-									) : (
+									) : api.turnNotice ? null : (
 										<Button
 											type="button"
 											size="sm"
@@ -272,12 +279,7 @@ export function CeremonySigningRail({
 				</section>
 			</div>
 
-			<div
-				className={cn(
-					"bg-card shrink-0 space-y-3 border-t",
-					compact ? "pt-3" : "pt-4"
-				)}
-			>
+			<div className={cn("bg-card shrink-0 space-y-3 border-t", compact ? "pt-3" : "pt-4")}>
 				<label className="flex items-start gap-2 text-sm leading-snug">
 					<input
 						type="checkbox"
@@ -294,10 +296,7 @@ export function CeremonySigningRail({
 
 				<Button
 					type="button"
-					className={cn(
-						"w-full gap-2 font-semibold",
-						compact ? "h-11 text-sm" : "h-12 text-base"
-					)}
+					className={cn("w-full gap-2 font-semibold", compact ? "h-11 text-sm" : "h-12 text-base")}
 					disabled={!canComplete}
 					onClick={onComplete}
 				>
@@ -439,9 +438,7 @@ export function CeremonyDesktopShell({
 			<aside
 				className={cn(
 					"border-border bg-card flex min-h-0 flex-col overflow-hidden rounded-2xl border p-4 shadow-sm",
-					fill
-						? "h-full"
-						: "sticky top-4 max-h-[calc(100dvh-2rem)] lg:max-h-[calc(100dvh-3rem)]"
+					fill ? "h-full" : "sticky top-4 max-h-[calc(100dvh-2rem)] lg:max-h-[calc(100dvh-3rem)]"
 				)}
 			>
 				<CeremonySigningRail
@@ -513,9 +510,7 @@ export function CeremonyMobileShell({
 		<div
 			className={cn(
 				"bg-background flex flex-col overflow-hidden lg:hidden",
-				fill
-					? "fixed inset-0 z-[100] h-dvh"
-					: "relative min-h-0 flex-1"
+				fill ? "fixed inset-0 z-[100] h-dvh" : "relative min-h-0 flex-1"
 			)}
 		>
 			<header className="bg-card/95 supports-[backdrop-filter]:bg-card/80 shrink-0 border-b backdrop-blur-md">
@@ -569,10 +564,7 @@ export function CeremonyMobileShell({
 				<button
 					type="button"
 					aria-label="Close signing sheet"
-					className={cn(
-						"animate-in fade-in inset-0 z-[109] bg-black/25 duration-200",
-						layer
-					)}
+					className={cn("animate-in fade-in inset-0 z-[109] bg-black/25 duration-200", layer)}
 					onClick={collapseDock}
 				/>
 			) : null}
@@ -685,6 +677,13 @@ export function CeremonyMobileShell({
 									) : null}
 									Review & complete
 								</Button>
+							) : api.turnNotice ? (
+								<p
+									role="status"
+									className="text-muted-foreground min-w-0 flex-[1.6] text-center text-sm font-medium"
+								>
+									{api.turnNotice}
+								</p>
 							) : (
 								<Button
 									type="button"

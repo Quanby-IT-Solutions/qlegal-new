@@ -8,11 +8,7 @@ import {
 	type SigningField,
 	type SigningScope,
 } from "@repo/contracts"
-import {
-	SignerFlow,
-	type SigningUiDataSource,
-	type SigningUiField,
-} from "@repo/signing-ui"
+import { SignerFlow, type SigningUiDataSource, type SigningUiField } from "@repo/signing-ui"
 
 import { Button } from "@/core/components/ui/button"
 import {
@@ -40,11 +36,8 @@ import {
 	loadQsignNotarialBackdrop,
 	type QsignNotarialBackdrop,
 } from "../lib/signing-ui-data-source"
-import {
-	CeremonyDesktopShell,
-	CeremonyMobileShell,
-} from "./ceremony-signing-shell"
 import { CeremonySignatureDialog } from "./ceremony-signature-dialog"
+import { CeremonyDesktopShell, CeremonyMobileShell } from "./ceremony-signing-shell"
 
 type CeremonyClient = {
 	qsignSigning: {
@@ -88,8 +81,13 @@ type CeremonyProps = {
 	signer: QsignCeremonySigner
 	fieldOwnerId: string
 	otherSignersPending?: boolean
-	/** The roster says it is not this signer's turn. Hides "Sign all my fields". */
+	/**
+	 * The roster says it is not this signer's turn. Hides "Sign all my fields" and every per-field
+	 * Sign button, and shows the waiting banner.
+	 */
 	notYourTurn?: boolean
+	/** Banner copy from the signing-turn helper: "Waiting for Maria Santos to sign." */
+	waitingForText?: string | null
 	onPoll?: () => void
 	onCompleted?: () => void
 	onClose?: () => void
@@ -126,6 +124,7 @@ export function QsignSignerCeremony({
 	fieldOwnerId,
 	otherSignersPending = false,
 	notYourTurn = false,
+	waitingForText = null,
 	onPoll,
 	onCompleted,
 	onClose,
@@ -240,7 +239,11 @@ export function QsignSignerCeremony({
 	// QUA-620: one mark, one assent and (when asked) one email code for the batch.
 	const signAllFields = useCallback(
 		async (
-			payload: { dataUrl: string; type: "drawn" | "typed" | "uploaded" | "default"; clientTimezone?: string },
+			payload: {
+				dataUrl: string
+				type: "drawn" | "typed" | "uploaded" | "default"
+				clientTimezone?: string
+			},
 			assentVersionId: string
 		) => {
 			const send = (mfaCode?: string) =>
@@ -293,6 +296,7 @@ export function QsignSignerCeremony({
 						fill={fill}
 						onClose={onClose}
 						onSignAll={notYourTurn ? undefined : signAllFields}
+						turnNotice={notYourTurn ? (waitingForText ?? NOT_YOUR_TURN_FALLBACK) : undefined}
 					/>
 				)}
 			</SignerFlow>
@@ -385,6 +389,8 @@ export function QsignCeremonyDialog({
 	)
 }
 
+const NOT_YOUR_TURN_FALLBACK = "It is not your turn to sign yet."
+
 function CeremonyBody({
 	api,
 	signer,
@@ -393,6 +399,7 @@ function CeremonyBody({
 	fill,
 	onClose,
 	onSignAll,
+	turnNotice,
 }: {
 	api: {
 		signField: (
@@ -422,6 +429,8 @@ function CeremonyBody({
 		},
 		assentVersionId: string
 	) => Promise<void>
+	/** Not this signer's turn: no Sign buttons, this copy instead. */
+	turnNotice?: string
 }) {
 	const [signAllMode, setSignAllMode] = useState<"idle" | "reviewing" | "marking">("idle")
 	const [activeFieldId, setActiveFieldId] = useState<string | null>(null)
@@ -434,6 +443,8 @@ function CeremonyBody({
 	const signAllActive = signAllMode !== "idle" && unsignedCount >= 2
 	const shellApi = {
 		...api,
+		waitingForSigners: api.waitingForSigners || Boolean(turnNotice),
+		turnNotice,
 		signAll: onSignAll
 			? {
 					count: unsignedCount,
@@ -448,7 +459,7 @@ function CeremonyBody({
 
 	function openField(fieldId: string) {
 		const target = api.fields.find(field => field.id === fieldId)
-		if (!target || target.signed || api.waitingForSigners) return
+		if (!target || target.signed || shellApi.waitingForSigners) return
 		setActiveFieldId(fieldId)
 	}
 
@@ -496,7 +507,9 @@ function CeremonyBody({
 			<CeremonySignatureDialog
 				open={Boolean(activeField) || (signAllActive && signAllMode === "marking")}
 				field={activeField}
-				batchCount={signAllActive && signAllMode === "marking" && !activeField ? unsignedCount : undefined}
+				batchCount={
+					signAllActive && signAllMode === "marking" && !activeField ? unsignedCount : undefined
+				}
 				signing={signing}
 				onOpenChange={open => {
 					if (open) return
