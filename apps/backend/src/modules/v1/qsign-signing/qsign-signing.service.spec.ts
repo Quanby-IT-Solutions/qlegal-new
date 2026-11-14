@@ -4,9 +4,19 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { Readable } from "node:stream"
 import { getTableName } from "drizzle-orm"
-import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from "pdf-lib"
+import {
+	PDFDict,
+	PDFDocument,
+	PDFName,
+	PDFRawStream,
+	rgb,
+	StandardFonts,
+	type PDFFont,
+	type PDFPage,
+} from "pdf-lib"
 
 import { CompleteQsignSignatureRequestSchema, SigningFieldInputSchema } from "@repo/contracts"
+import { certificateNotaryPrefill, type RenderedNotaryProfile } from "@repo/notarial-pdf"
 
 import { db } from "@/common/database/database.client"
 import type * as renderAdapter from "@/common/notarial/qlegal-notarial-render-adapter"
@@ -18,6 +28,9 @@ import { setSigningGapsForTest } from "./qsign-signing.lock"
 import { offPageMessage, placementAccess } from "./qsign-signing.placement"
 import { QsignSigningService } from "./qsign-signing.service"
 import { isStepUp } from "./qsign-signing.step-up"
+
+// Set by a test that needs the notary block (and so the court seal) on the composed pages.
+let mockPlacementNotary: unknown = null
 
 jest.mock("@/common/notarial/qlegal-notarial-render-adapter", () => {
 	const actual = jest.requireActual<typeof renderAdapter>(
@@ -31,7 +44,7 @@ jest.mock("@/common/notarial/qlegal-notarial-render-adapter", () => {
 			clause: "JURAT",
 			signerCount: 1,
 			prefill: {
-				notary: null,
+				notary: mockPlacementNotary,
 				seal: null,
 				verifyBaseUrl: "https://verify.example.test/verify/document",
 				signers: ["Grace Hopper"],
@@ -1810,13 +1823,91 @@ describe("the placement backdrop and preview stamp the frame over any content, a
 		const page = pdf.addPage(size)
 		page.drawText("Clause 1", { x: 72, y: 700, size: 12, font })
 		draw(page, font)
-		const bytes = await pdf.save()
+		return backdropForBytes(await pdf.save(), role)
+	}
+
+	async function backdropForBytes(bytes: Uint8Array, role: "enp" | "signer") {
 		files.openDownloadStreamById.mockResolvedValue({ stream: Readable.from([Buffer.from(bytes)]) })
 		ownerProject()
 		state.user = { email: role === "enp" ? "enp@example.com" : "ada@example.com" }
 		const signing = new QsignSigningService(files as never)
 		return signing.getNotarialBackdrop(role === "enp" ? "enp-1" : "principal-1", quicksignScope)
 	}
+
+	/** Image XObjects (logos, seal) in a page's own resources. */
+	function pageImages(pdf: PDFDocument, index: number): number {
+		const xobjects = pdf.getPage(index).node.Resources()?.lookup(PDFName.of("XObject"), PDFDict)
+		if (!xobjects) return 0
+		return xobjects.keys().filter(key => {
+			const object = pdf.context.lookup(xobjects.get(key))
+			const subtype = object instanceof PDFRawStream ? object.dict.get(PDFName.of("Subtype")) : null
+			return subtype === PDFName.of("Image")
+		}).length
+	}
+
+	const NOTARY_PROFILE = {
+		rollNumber: "10001",
+		commissionNumber: "FAKE-01",
+		commissionValidUntil: "2028-01-01",
+		ptrNumber: "PTR-FAKE",
+		ptrDate: "2026-01-01",
+		ptrPlace: "Test City",
+		ibpNumber: "IBP-FAKE",
+		ibpDate: "2026-01-01",
+		ibpChapter: "Test",
+		enpEmail: "ada@example.test",
+		businessAddress: "1 Fixture Street",
+		mcleComplianceNumber: "MCLE-FAKE",
+		mcleComplianceDate: "2026-01-01",
+		ulasCompliance: null,
+		defaultMode: "REN",
+		sealImagePath: null,
+	} satisfies RenderedNotaryProfile
+
+	describe("an unusual but valid upload (QUA-653)", () => {
+		afterEach(() => {
+			mockPlacementNotary = null
+		})
+
+		const unusual = () =>
+			new Uint8Array(
+				readFileSync(
+					join(
+						__dirname,
+						"../../../../../../packages/signing/src/__fixtures__/pdf-structure/incremental-root-generation-1-with-trans.pdf"
+					)
+				)
+			)
+
+		it("still gets the logos, the seal and the certificate page", async () => {
+			mockPlacementNotary = certificateNotaryPrefill({
+				name: "Ada Lovelace",
+				profile: NOTARY_PROFILE,
+			})
+			const backdrop = await backdropForBytes(unusual(), "enp")
+			expect(backdrop.contentPageCount).toBe(2)
+			expect(backdrop.frameSkips).toEqual([])
+			const composed = await PDFDocument.load(Buffer.from(backdrop.pdfBase64, "base64"))
+			expect(composed.getPageCount()).toBe(backdrop.pageCount)
+			// The original pages plus the appended notarial certificate page(s).
+			const certificatePages = backdrop.pageCount - backdrop.contentPageCount
+			expect(certificatePages).toBeGreaterThanOrEqual(1)
+			// Both header logos and the Supreme Court seal are on every original page.
+			for (let index = 0; index < backdrop.contentPageCount; index += 1) {
+				expect(pageImages(composed, index)).toBe(3)
+			}
+		})
+
+		it("gets both logos on every original page even without a notary block", async () => {
+			const backdrop = await backdropForBytes(unusual(), "signer")
+			expect(backdrop.contentPageCount).toBe(2)
+			expect(backdrop.pageCount).toBeGreaterThan(2)
+			const composed = await PDFDocument.load(Buffer.from(backdrop.pdfBase64, "base64"))
+			for (let index = 0; index < 2; index += 1) {
+				expect(pageImages(composed, index)).toBe(2)
+			}
+		})
+	})
 
 	it("a footer rule through the card band no longer skips anything: the card goes on over it", async () => {
 		const backdrop = await backdropFor((page, font) => {
