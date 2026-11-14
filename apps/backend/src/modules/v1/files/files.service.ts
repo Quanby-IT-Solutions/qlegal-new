@@ -8,7 +8,7 @@ import {
 } from "@nestjs/common"
 import { createHash, randomUUID } from "node:crypto"
 import { createReadStream, createWriteStream } from "node:fs"
-import { stat, unlink, writeFile } from "node:fs/promises"
+import { readFile, stat, unlink, writeFile } from "node:fs/promises"
 import * as os from "node:os"
 import { basename, join } from "node:path"
 import { finished, pipeline } from "node:stream/promises"
@@ -36,10 +36,12 @@ import {
 	subOrgs,
 	users,
 } from "@repo/db/schema"
+import { PdfSanitizeError } from "@repo/signing"
 
 import { db } from "@/common/database/database.client"
 import { rethrowOrpcAsHttpException } from "@/common/orpc/http-exception-to-orpc"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { pdfSanitizeToHttp, sanitizePdfBytes } from "@/common/signing/sanitize-pdf"
 import { resolveRecordingAccessUntil } from "@/modules/v1/appointments/lib/recording-access-extension-state"
 import {
 	appointmentAcceptsQuotePaymentProof,
@@ -192,11 +194,28 @@ export class FilesService {
 		let compressionReport: AiCompressionReport | undefined
 		let compressedTempPath: string | undefined
 
+		if (purpose === "qs_original" && args.file.mimetype === "application/pdf") {
+			// Repair or refuse before anything is stored, so the preview, the placement backdrop and
+			// Complete all read the same bytes. An encrypted or corrupt file is a 400, not a 500
+			// later at Complete. Local temp file only.
+			try {
+				const sanitized = await sanitizePdfBytes(await readFile(args.file.path), "upload")
+				await writeFile(args.file.path, sanitized)
+				uploadSize = sanitized.length
+				assertFileSizeForBucket(bucket, uploadSize)
+				assertFileSizeForPurpose(purpose, uploadSize)
+			} catch (error) {
+				await unlink(args.file.path).catch(() => undefined)
+				if (error instanceof PdfSanitizeError) throw pdfSanitizeToHttp(error)
+				throw error
+			}
+		}
+
 		const compression = await this.compressionAgent.optimizeUpload({
 			filePath: args.file.path,
 			mime: args.file.mimetype,
 			originalName: args.file.originalname,
-			originalSizeBytes: args.file.size,
+			originalSizeBytes: uploadSize,
 			purpose,
 		})
 

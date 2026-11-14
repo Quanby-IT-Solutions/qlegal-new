@@ -2,6 +2,7 @@ import { BadRequestException, UnprocessableEntityException } from "@nestjs/commo
 
 import {
 	CertificateError,
+	PdfSanitizeError,
 	releaseKeystore,
 	SessionKeystoreSource,
 	type CertificateRejectionCode,
@@ -53,7 +54,10 @@ export async function withEnpKeystore<T>(
 export function certificateErrorToHttp(
 	error: CertificateError
 ): BadRequestException | UnprocessableEntityException {
-	const body = { code: error.code, message: error.message }
+	const body = {
+		code: error instanceof PdfSanitizeError ? error.pdfCode : error.code,
+		message: error.message,
+	}
 	if (CLIENT_INPUT_CODES.has(error.code)) return new BadRequestException(body)
 	return new UnprocessableEntityException(body)
 }

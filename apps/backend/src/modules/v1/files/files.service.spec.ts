@@ -1,10 +1,14 @@
 import { BadRequestException } from "@nestjs/common"
 import { randomUUID } from "node:crypto"
-import { stat, unlink, writeFile } from "node:fs/promises"
+import { readFileSync } from "node:fs"
+import { readFile, stat, unlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Readable } from "node:stream"
 import type { Express } from "express"
+import { PDFDocument, PDFName } from "pdf-lib"
+
+import { sanitizePdfForSigning } from "@repo/signing"
 
 import { db } from "@/common/database/database.client"
 import { assertSameFirmOrIndependent } from "@/modules/v1/sub-orgs/lib/firm-scope"
@@ -283,6 +287,95 @@ describe("FilesService", () => {
 		}
 	})
 
+	describe("QuickSign originals are sanitized at upload (QUA-629)", () => {
+		const FIXTURES = join(
+			__dirname,
+			"../../../../../../packages/signing/src/__fixtures__/pdf-structure"
+		)
+		const fixtureBytes = (name: string) => readFileSync(join(FIXTURES, `${name}.pdf`))
+
+		async function upload(bytes: Buffer, purpose = "qs_original") {
+			const tempPath = join(tmpdir(), `${randomUUID()}-original.pdf`)
+			await writeFile(tempPath, bytes)
+			let stored: Buffer | undefined
+			storage.putObjectFromFile.mockImplementation(async ({ filePath }) => {
+				stored = await readFile(filePath)
+			})
+			const outcome = await service
+				.uploadMultipart({
+					subOrgId: "enp-sub-org",
+					userId: "enp-user-id",
+					file: {
+						path: tempPath,
+						mimetype: "application/pdf",
+						size: bytes.length,
+						originalname: "original.pdf",
+					} as Express.Multer.File,
+					rawBucket: "qlegal-documents",
+					rawPurpose: purpose,
+				})
+				.then(
+					result => ({ result, error: null as unknown }),
+					(error: unknown) => ({ result: null, error })
+				)
+			const tempLeft = await stat(tempPath).then(
+				() => true,
+				() => false
+			)
+			return { ...outcome, stored, tempLeft }
+		}
+
+		it("stores the repaired bytes, and the row records their size", async () => {
+			const raw = fixtureBytes("pages-xref-points-at-info-byterange-text")
+			const { result, stored, error } = await upload(raw)
+			expect(error).toBeNull()
+			expect(result).toEqual({ fileObjectId: "file-object-id" })
+			expect(stored).toBeDefined()
+			expect(stored!.equals(raw)).toBe(false)
+			// What was stored is what the preview, the backdrop and Complete read.
+			const again = await sanitizePdfForSigning(new Uint8Array(raw))
+			expect(Buffer.from(again.bytes).equals(stored!)).toBe(true)
+			expect(insertedValues).toMatchObject({ purpose: "qs_original", sizeBytes: stored!.length })
+		})
+
+		it("refuses an encrypted PDF with a 400, PDF_ENCRYPTED and a user message, and stores nothing", async () => {
+			const doc = await PDFDocument.create()
+			doc.addPage([200, 200])
+			doc.context.trailerInfo.Encrypt = doc.context.register(
+				doc.context.obj({ Filter: PDFName.of("Standard"), V: 1, R: 2, P: -4 })
+			)
+			const { error, tempLeft } = await upload(
+				Buffer.from(await doc.save({ useObjectStreams: false }))
+			)
+			expect(error).toBeInstanceOf(BadRequestException)
+			expect((error as BadRequestException).getStatus()).toBe(400)
+			expect((error as BadRequestException).getResponse()).toEqual({
+				code: "PDF_ENCRYPTED",
+				message: expect.stringMatching(/password-protected or encrypted/i),
+			})
+			expect(storage.putObjectFromFile).not.toHaveBeenCalled()
+			expect(mockDb.transaction).not.toHaveBeenCalled()
+			expect(tempLeft).toBe(false)
+		})
+
+		it("refuses a corrupt PDF with a 400, PDF_UNREADABLE, and none of the parser's wording", async () => {
+			const { error } = await upload(fixtureBytes("garbage-trailer-after-eof"))
+			expect(error).toBeInstanceOf(BadRequestException)
+			const body = (error as BadRequestException).getResponse() as { code: string; message: string }
+			expect(body.code).toBe("PDF_UNREADABLE")
+			expect(body.message).toMatch(/could not be read as a PDF/i)
+			expect(body.message).not.toMatch(/Failed to|offset|Expected next byte/i)
+			expect(storage.putObjectFromFile).not.toHaveBeenCalled()
+		})
+
+		it("leaves other purposes untouched", async () => {
+			const raw = fixtureBytes("pages-xref-points-at-info")
+			const { stored, error } = await upload(raw, "appointment_attachment")
+			expect(error).toBeNull()
+			expect(stored!.equals(raw)).toBe(true)
+		})
+	})
+
 	it("accepts recording_extension_proof through multipart upload", async () => {
 		const tempPath = await createTempFile("extension-receipt.pdf", "pdf")
 		try {
@@ -481,10 +574,14 @@ describe("FilesService", () => {
 
 		it("falls back to download and re-upload when the storage copy fails", async () => {
 			storage.copyObject.mockRejectedValueOnce(new Error("copy not supported"))
+			// A real PDF: QuickSign originals are sanitized (QUA-629), and a stub would be refused.
+			const real = await PDFDocument.create()
+			real.addPage([200, 200])
+			const realBytes = Buffer.from(await real.save())
 			storage.openReadStream.mockResolvedValueOnce({
-				stream: Readable.from([Buffer.from("pdf-bytes")]),
+				stream: Readable.from([realBytes]),
 				contentType: "application/pdf",
-				contentLength: 9,
+				contentLength: realBytes.length,
 			})
 
 			const result = await service.copyReviewAttachmentToQsOriginal({
@@ -496,7 +593,10 @@ describe("FilesService", () => {
 
 			expect(result).toEqual({ fileObjectId: "file-object-id" })
 			expect(storage.putObjectFromFile).toHaveBeenCalledTimes(1)
-			expect(insertedValues).toMatchObject({ purpose: "qs_original", sizeBytes: 9 })
+			expect(insertedValues).toMatchObject({
+				purpose: "qs_original",
+				sizeBytes: expect.any(Number),
+			})
 		})
 	})
 

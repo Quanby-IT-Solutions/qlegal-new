@@ -60,6 +60,17 @@ export {
 	type IssueEnpResult,
 } from "./quanby-ca.js"
 export {
+	describePdfSanitizeFailure,
+	hasPdfSignature,
+	PDF_ENCRYPTED_MESSAGE,
+	PDF_UNREADABLE_MESSAGE,
+	PDF_UNUSUAL_STRUCTURE_MESSAGE,
+	PdfSanitizeError,
+	sanitizePdfForSigning,
+	type PdfSanitizeCode,
+	type SanitizedPdf,
+} from "./pdf-sanitize.js"
+export {
 	signPdfPades,
 	type PadesSignatureOptions,
 	type PadesSignatureResult,
