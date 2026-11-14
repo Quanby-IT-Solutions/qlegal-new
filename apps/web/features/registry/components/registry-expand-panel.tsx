@@ -219,7 +219,18 @@ export function RegistryExpandPanel({
 		}
 	}
 
+	// QuickSign seals carry our own verification code; DocOnChain acts keep the refresh path.
+	const qsignCode = act.qsignVerificationCode?.trim() || null
+	const qsignVerifyHref = qsignCode
+		? `/verify/document/${encodeURIComponent(qsignCode)}?via=enb`
+		: null
+	const shownCode = qsignCode ?? documentCode
+
 	const loadVerificationCode = async () => {
+		if (qsignCode) {
+			copyToClipboard(qsignCode, "Verification code")
+			return
+		}
 		if (documentCode?.trim()) {
 			copyToClipboard(documentCode.trim(), "Verification code")
 			return
@@ -239,6 +250,10 @@ export function RegistryExpandPanel({
 	}
 
 	const handleViewPdf = async () => {
+		if (qsignVerifyHref) {
+			window.open(qsignVerifyHref, "_blank", "noopener,noreferrer")
+			return
+		}
 		if (canProxyNotarizedPdf) {
 			setOpeningPdf(true)
 			try {
@@ -632,9 +647,9 @@ export function RegistryExpandPanel({
 			{/* Notarized document */}
 			<div className="bg-background min-w-0 space-y-3 rounded-lg border p-4">
 				<p className="text-sm font-medium">Notarized document</p>
-				{documentCode ? (
+				{shownCode ? (
 					<p className="text-muted-foreground wrap-break-word font-mono text-xs">
-						Verification: {documentCode}
+						Verification: {shownCode}
 					</p>
 				) : null}
 				<div className="flex min-w-0 flex-wrap gap-2">
@@ -649,7 +664,7 @@ export function RegistryExpandPanel({
 						{refreshNotarizedDocument.isPending ? (
 							<HugeiconsIcon icon={Loading03Icon} className="mr-2 size-4 animate-spin" />
 						) : null}
-						{documentCode ? "Copy verification code" : "Load verification code"}
+						{shownCode ? "Copy verification code" : "Load verification code"}
 					</Button>
 					{canOpenPdf ? (
 						act.storageStatus === "expired" ? (
@@ -678,14 +693,17 @@ export function RegistryExpandPanel({
 							</>
 						)
 					) : null}
-					{documentCode ? (
+					{shownCode ? (
 						<Button
 							size="sm"
 							variant="outline"
 							nativeButton={false}
 							render={
 								<a
-									href={`/verify/document?code=${encodeURIComponent(documentCode)}`}
+									href={
+										qsignVerifyHref ??
+										`/verify/document?code=${encodeURIComponent(shownCode)}`
+									}
 									target="_blank"
 									rel="noopener noreferrer"
 								/>
