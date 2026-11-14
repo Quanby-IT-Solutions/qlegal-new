@@ -1622,3 +1622,4 @@ export type {
 export * from "./modules/v1/partner/partner-linking.schema.js"
 
 export * from "./notario-phase2.js"
+export * from "./notario-phase3.js"

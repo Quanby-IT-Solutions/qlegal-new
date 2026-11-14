@@ -2296,6 +2296,64 @@ export const partnerDocumentStatusEvents = createTable(
 	]
 )
 
+/** Durable Phase 3 outbox. Metadata and snapshot are frozen before the first HTTP attempt. */
+export const partnerDocumentReturns = createTable(
+	"partner_document_returns",
+	t => ({
+		id: t.text("id").primaryKey(),
+		handoffId: t
+			.text("handoff_id")
+			.notNull()
+			.references(() => partnerDocumentHandoffs.id, { onDelete: "restrict" }),
+		sourceFileObjectId: t
+			.text("source_file_object_id")
+			.notNull()
+			.references(() => fileObjects.id, { onDelete: "restrict" }),
+		artifactVersion: t.text("artifact_version").notNull(),
+		snapshotKey: t.text("snapshot_key").notNull(),
+		snapshotReadyAt: t.timestamp("snapshot_ready_at"),
+		metadata: t.jsonb("metadata").$type<Record<string, unknown>>().notNull(),
+		status: t
+			.text("status")
+			.$type<"preparing" | "pending" | "delivering" | "imported" | "held" | "failed">()
+			.notNull()
+			.default("preparing"),
+		attempts: t.integer("attempts").notNull().default(0),
+		nextAttemptAt: t.timestamp("next_attempt_at").defaultNow(),
+		leaseToken: t.text("lease_token"),
+		leaseExpiresAt: t.timestamp("lease_expires_at"),
+		lastStatusCode: t.integer("last_status_code"),
+		lastError: t.text("last_error"),
+		receipt: t.jsonb("receipt").$type<Record<string, unknown>>(),
+		deliveredAt: t.timestamp("delivered_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("partner_document_returns_artifact_uidx").on(t.handoffId, t.artifactVersion),
+		uniqueIndex("partner_document_returns_file_uidx").on(t.handoffId, t.sourceFileObjectId),
+		index("partner_document_returns_due_idx").on(t.status, t.nextAttemptAt),
+	]
+)
+
+export const partnerDocumentReturnAttempts = createTable(
+	"partner_document_return_attempts",
+	t => ({
+		id: t.text("id").primaryKey(),
+		deliveryId: t
+			.text("delivery_id")
+			.notNull()
+			.references(() => partnerDocumentReturns.id, { onDelete: "restrict" }),
+		attempt: t.integer("attempt").notNull(),
+		outcome: t.text("outcome").notNull(),
+		statusCode: t.integer("status_code"),
+		error: t.text("error"),
+		startedAt: t.timestamp("started_at").notNull().defaultNow(),
+		finishedAt: t.timestamp("finished_at"),
+	}),
+	t => [index("partner_document_return_attempts_delivery_idx").on(t.deliveryId, t.startedAt)]
+)
+
 export const partnerDocumentHandoffs = createTable(
 	"partner_document_handoffs",
 	t => ({
@@ -7160,6 +7218,8 @@ export const relations = defineRelations(
 		integrationWebhookDeliveries,
 		partnerDocumentHandoffs,
 		partnerDocumentStatusEvents,
+		partnerDocumentReturns,
+		partnerDocumentReturnAttempts,
 		dmsUserProvisioning,
 		notarioBillingWebhookEvents,
 		notarioBillingInvoices,
@@ -8582,6 +8642,8 @@ export const schema: Record<string, unknown> = Object.assign(
 		integrationWebhookDeliveries,
 		partnerDocumentHandoffs,
 		partnerDocumentStatusEvents,
+		partnerDocumentReturns,
+		partnerDocumentReturnAttempts,
 		dmsUserProvisioning,
 		notarioBillingWebhookEvents,
 		notarioBillingInvoices,
