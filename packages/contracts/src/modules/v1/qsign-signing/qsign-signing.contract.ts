@@ -9,6 +9,8 @@ import {
 	NotarialBackdropSchema,
 	ReplaceSigningFieldsResultSchema,
 	ReplaceSigningFieldsSchema,
+	SignAllSigningFieldsResultSchema,
+	SignAllSigningFieldsSchema,
 	SigningDocumentSchema,
 	SigningFieldSchema,
 	SigningScopeSchema,
@@ -65,6 +67,16 @@ export const qsignSigningContract = {
 		})
 		.input(SignSigningFieldSchema)
 		.output(SigningFieldSchema),
+
+	signAllSigningFields: oc
+		.route({
+			method: "POST",
+			path: "/qsign-signing/fields/sign-all",
+			summary: "Sign every unsigned field the caller owns with one mark, atomically",
+			tags: ["Qsign signing"],
+		})
+		.input(SignAllSigningFieldsSchema)
+		.output(SignAllSigningFieldsResultSchema),
 
 	completeSigning: oc
 		.route({

@@ -46,6 +46,7 @@ import {
 import { AssignedSignerList } from "./assigned-signer-list"
 import type { SignerAppearance, SignerParticipant, SignerRole } from "./meeting-signer-types"
 import { SignerManagementModal } from "./signer-management-modal"
+import { waitingForSignersText } from "./signing-turn"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const api = orpc as any
@@ -277,14 +278,17 @@ export const DocumentActions = React.memo(function DocumentActions({
 		return row?.status === "signed"
 	}, [currentUserId, declined, documentId, isLocallySigned, rosterSigners])
 
+	// Same turn rule as the server: only signers with a lower signing order block you, so signers
+	// who share an order take their turn together.
 	const internalPreviousSignersHaveSigned = React.useMemo(() => {
-		if (currentUserIndex <= 0) return true
-		const priorIds = signerUserIds.slice(0, currentUserIndex)
-		return priorIds.every(id => {
-			const row = rosterSigners.find(s => s.userId === id)
-			return row?.status === "signed"
-		})
-	}, [currentUserIndex, rosterSigners, signerUserIds])
+		if (currentUserIndex < 0) return true
+		const orderByUserId = new Map((assignments?.signers ?? []).map(s => [s.userId, s.signingOrder]))
+		const myOrder = orderByUserId.get(currentUserId ?? "")
+		if (myOrder === undefined) return true
+		return signerUserIds
+			.filter(id => (orderByUserId.get(id) ?? Number.POSITIVE_INFINITY) < myOrder)
+			.every(id => rosterSigners.find(s => s.userId === id)?.status === "signed")
+	}, [assignments, currentUserId, currentUserIndex, rosterSigners, signerUserIds])
 
 	const isUsersTurnToSign =
 		isCurrentUserSigner &&
@@ -295,8 +299,14 @@ export const DocumentActions = React.memo(function DocumentActions({
 	const userNotInSignerList = Boolean(currentUserId) && !isCurrentUserSigner
 	const hasNoSignersSelected = signerUserIds.length === 0
 
-	const qsignEnpCanOpen =
-		isQsignPlacement && isEnp && isCurrentUserSigner && !currentUserSigned && !allSignersDone
+	/** "Waiting for Maria Santos to sign." Names the current signers other than the viewer. */
+	const waitingOnText = React.useMemo(
+		() => waitingForSignersText(rosterSigners, currentUserId),
+		[currentUserId, rosterSigners]
+	)
+
+	// Sign and start actions belong to the current signer only, the notary included. Everyone else
+	// sees status text and no button at all. This card is the only entry to the QSIGN sign tab.
 	const showSignDocument =
 		!declined &&
 		(presignedEnpDoconchain
@@ -305,7 +315,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 				hasDoconchainProject &&
 				signerUserIds.length > 0 &&
 				plotCompleted &&
-				(isUsersTurnToSign || qsignEnpCanOpen) &&
+				isUsersTurnToSign &&
 				!allSignersDone)
 
 	const showPlotFields =
@@ -398,28 +408,28 @@ export const DocumentActions = React.memo(function DocumentActions({
 		}
 		if (isUsersTurnToSign) return "Your turn to sign."
 		if (currentUserSigned && !(presignedEnpDoconchain && !isEnp)) {
-			return "You signed — waiting on others."
+			return waitingOnText ? `You signed. ${waitingOnText}` : "You signed — waiting on others."
 		}
-		if (currentUserIndex > 0 && !internalPreviousSignersHaveSigned) {
-			return "Wait for earlier signers to finish."
+		if (isCurrentUserSigner && !internalPreviousSignersHaveSigned) {
+			return waitingOnText ?? "Wait for earlier signers to finish."
 		}
 		if (hasNoSignersSelected && hasDoconchainProject && canManageSigning) {
 			return "Add signers to begin signing."
 		}
 		if (signerUserIds.length > 0) {
-			return "Waiting for signers in order."
+			return waitingOnText ?? "Waiting for signers in order."
 		}
 		return null
 	}, [
 		allSignersDone,
 		allRosterSigned,
 		canManageSigning,
-		currentUserIndex,
 		currentUserSigned,
 		declined,
 		hasDoconchainProject,
 		hasNoSignersSelected,
 		internalPreviousSignersHaveSigned,
+		isCurrentUserSigner,
 		isEnp,
 		isUsersTurnToSign,
 		plotCompleted,
@@ -428,6 +438,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 		signerUserIds.length,
 		signersStatusLoading,
 		userNotInSignerList,
+		waitingOnText,
 	])
 
 	const statusTone = React.useMemo(() => {
@@ -573,9 +584,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 						? "Signing…"
 						: isQsignPlacement && qsignWorkTabOpen
 							? "Continue signing"
-							: isQsignPlacement && qsignEnpCanOpen && !isUsersTurnToSign
-								? "Prepare signing"
-								: "Sign Document"}
+							: "Sign Document"}
 				</Button>
 			) : null}
 

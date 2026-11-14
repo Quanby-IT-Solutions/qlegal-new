@@ -140,6 +140,7 @@ CREATE TABLE meeting_signature_requests (
 	document_file_object_id text NOT NULL REFERENCES file_objects (id) ON DELETE CASCADE,
 	signer_user_id text NOT NULL REFERENCES users (id) ON DELETE CASCADE,
 	signer_role text NOT NULL,
+	signing_order integer NOT NULL DEFAULT 1,
 	signing_provider text,
 	status text,
 	scheduled_at timestamp,
@@ -776,6 +777,8 @@ suite("decline is terminal and ENP handoff rolls back on Postgres", () => {
 			signedAt: expect.any(String),
 			role: "notary",
 			assentVersionId: "policy-v3",
+			// Nothing was left off: the handoff here reports no frame skips (QUA-630).
+			frameSkips: [],
 		})
 		const notary = await client.query<{ signed_at: Date | null }>(
 			`SELECT signed_at FROM quicksign_signers WHERE id = 'notary-1'`

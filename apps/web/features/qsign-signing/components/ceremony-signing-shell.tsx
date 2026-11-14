@@ -1,16 +1,10 @@
 "use client"
 
 import * as React from "react"
-import {
-	ArrowRight01Icon,
-	Loading03Icon,
-	Pen01Icon,
-	Tick02Icon,
-} from "@hugeicons/core-free-icons"
+import { ArrowRight01Icon, Loading03Icon, Pen01Icon, Tick02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import type { FieldOverlay, SigningUiField } from "@repo/signing-ui"
-import { PdfViewerWithOverlay } from "@repo/signing-ui"
+import { PdfViewerWithOverlay, type FieldOverlay, type SigningUiField } from "@repo/signing-ui"
 
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { Badge } from "@/core/components/ui/badge"
@@ -34,12 +28,35 @@ export type CeremonyShellApi = {
 	acceptedVersionId: string | null
 	acceptAssent: (versionId: string) => void
 	waitingForSigners: boolean
+	/**
+	 * Set when it is not this signer's turn (QUA-627). The shell hides every Sign button and shows
+	 * this copy, for example "Waiting for Maria Santos to sign.", instead of disabled controls.
+	 */
+	turnNotice?: string
 	fields: SigningUiField[]
+	/** QUA-620: one mark for every unsigned field of this signer. */
+	signAll?: CeremonySignAll
+}
+
+export type CeremonySignAll = {
+	/** Unsigned fields the batch would sign. */
+	count: number
+	/** True after "Sign all my fields" until the signer confirms or cancels. */
+	reviewing: boolean
+	start: () => void
+	cancel: () => void
+	/** Opens the mark dialog. The batch is sent when the mark is applied. */
+	confirm: () => void
+}
+
+export function fieldCountLabel(count: number): string {
+	return `${count} ${count === 1 ? "field" : "fields"}`
 }
 
 function toOverlayFields(
 	fields: readonly SigningUiField[],
-	interactive: boolean
+	interactive: boolean,
+	highlightUnsigned = false
 ): FieldOverlay[] {
 	return fields.map(field => ({
 		id: field.id,
@@ -51,6 +68,7 @@ function toOverlayFields(
 		signatureValue: field.signatureValue,
 		rotation: field.rotation,
 		interactive: interactive && !field.signed,
+		highlighted: highlightUnsigned && !field.signed,
 	}))
 }
 
@@ -118,7 +136,15 @@ export function CeremonySigningRail({
 					</p>
 				</div>
 
-				{api.waitingForSigners ? (
+				{api.turnNotice ? (
+					<Alert>
+						<AlertTitle>Not your turn yet</AlertTitle>
+						<AlertDescription>
+							<p role="status">{api.turnNotice}</p>
+							You can review the document, but signing stays off until it is your turn.
+						</AlertDescription>
+					</Alert>
+				) : api.waitingForSigners ? (
 					<Alert>
 						<AlertTitle>Waiting for earlier signers</AlertTitle>
 						<AlertDescription>
@@ -126,6 +152,59 @@ export function CeremonySigningRail({
 							You can review the document, but signing stays off until they finish.
 						</AlertDescription>
 					</Alert>
+				) : null}
+
+				{api.signAll && api.signAll.count >= 2 && !api.waitingForSigners ? (
+					<section
+						aria-label="Sign all my fields"
+						className="border-primary/40 bg-primary/5 space-y-2 rounded-lg border p-3"
+					>
+						{api.signAll.reviewing ? (
+							<>
+								<p role="status" className="text-sm font-medium">
+									{fieldCountLabel(api.signAll.count)} highlighted on the document
+								</p>
+								<p className="text-muted-foreground text-xs">
+									One mark and one confirmation sign all {fieldCountLabel(api.signAll.count)}.
+									Accept the terms below first.
+								</p>
+								<div className="flex gap-2">
+									<Button
+										type="button"
+										className="flex-1"
+										disabled={!assentChecked || signing || completing}
+										onClick={api.signAll.confirm}
+									>
+										Confirm and sign {fieldCountLabel(api.signAll.count)}
+									</Button>
+									<Button
+										type="button"
+										variant="outline"
+										disabled={signing}
+										onClick={api.signAll.cancel}
+									>
+										Cancel
+									</Button>
+								</div>
+								{!assentChecked ? (
+									<p className="text-xs text-amber-700 dark:text-amber-400">
+										Accept the terms to confirm.
+									</p>
+								) : null}
+							</>
+						) : (
+							<Button
+								type="button"
+								variant="secondary"
+								className="w-full justify-between"
+								disabled={signing || completing}
+								onClick={api.signAll.start}
+							>
+								<span>Sign all my fields</span>
+								<span className="text-xs tabular-nums">{fieldCountLabel(api.signAll.count)}</span>
+							</Button>
+						)}
+					</section>
 				) : null}
 
 				<section className="space-y-2">
@@ -180,7 +259,7 @@ export function CeremonySigningRail({
 										<Badge variant="secondary" className="shrink-0">
 											Signed
 										</Badge>
-									) : (
+									) : api.turnNotice ? null : (
 										<Button
 											type="button"
 											size="sm"
@@ -200,12 +279,7 @@ export function CeremonySigningRail({
 				</section>
 			</div>
 
-			<div
-				className={cn(
-					"bg-card shrink-0 space-y-3 border-t",
-					compact ? "pt-3" : "pt-4"
-				)}
-			>
+			<div className={cn("bg-card shrink-0 space-y-3 border-t", compact ? "pt-3" : "pt-4")}>
 				<label className="flex items-start gap-2 text-sm leading-snug">
 					<input
 						type="checkbox"
@@ -222,10 +296,7 @@ export function CeremonySigningRail({
 
 				<Button
 					type="button"
-					className={cn(
-						"w-full gap-2 font-semibold",
-						compact ? "h-11 text-sm" : "h-12 text-base"
-					)}
+					className={cn("w-full gap-2 font-semibold", compact ? "h-11 text-sm" : "h-12 text-base")}
 					disabled={!canComplete}
 					onClick={onComplete}
 				>
@@ -270,6 +341,7 @@ function CeremonyPdfPane({
 	fields,
 	peerFields,
 	fieldsInteractive,
+	highlightUnsigned = false,
 	className,
 	onFieldClick,
 }: {
@@ -277,6 +349,7 @@ function CeremonyPdfPane({
 	fields: SigningUiField[]
 	peerFields: SigningUiField[]
 	fieldsInteractive: boolean
+	highlightUnsigned?: boolean
 	className?: string
 	onFieldClick: (fieldId: string) => void
 }) {
@@ -297,7 +370,7 @@ function CeremonyPdfPane({
 			fileUrl={documentUrl}
 			workerSrc={QSIGN_PDF_WORKER_SRC}
 			fields={[
-				...toOverlayFields(fields, fieldsInteractive),
+				...toOverlayFields(fields, fieldsInteractive, highlightUnsigned),
 				...toOverlayFields(peerFields, false),
 			]}
 			fitMode="width"
@@ -352,6 +425,7 @@ export function CeremonyDesktopShell({
 					fields={api.fields}
 					peerFields={peerFields}
 					fieldsInteractive={fieldsInteractive}
+					highlightUnsigned={Boolean(api.signAll?.reviewing)}
 					className="h-full min-h-0 flex-1"
 					onFieldClick={fieldId => {
 						if (api.waitingForSigners) return
@@ -364,9 +438,7 @@ export function CeremonyDesktopShell({
 			<aside
 				className={cn(
 					"border-border bg-card flex min-h-0 flex-col overflow-hidden rounded-2xl border p-4 shadow-sm",
-					fill
-						? "h-full"
-						: "sticky top-4 max-h-[calc(100dvh-2rem)] lg:max-h-[calc(100dvh-3rem)]"
+					fill ? "h-full" : "sticky top-4 max-h-[calc(100dvh-2rem)] lg:max-h-[calc(100dvh-3rem)]"
 				)}
 			>
 				<CeremonySigningRail
@@ -438,9 +510,7 @@ export function CeremonyMobileShell({
 		<div
 			className={cn(
 				"bg-background flex flex-col overflow-hidden lg:hidden",
-				fill
-					? "fixed inset-0 z-[100] h-dvh"
-					: "relative min-h-0 flex-1"
+				fill ? "fixed inset-0 z-[100] h-dvh" : "relative min-h-0 flex-1"
 			)}
 		>
 			<header className="bg-card/95 supports-[backdrop-filter]:bg-card/80 shrink-0 border-b backdrop-blur-md">
@@ -479,6 +549,7 @@ export function CeremonyMobileShell({
 					fields={api.fields}
 					peerFields={peerFields}
 					fieldsInteractive={fieldsInteractive}
+					highlightUnsigned={Boolean(api.signAll?.reviewing)}
 					className="size-full min-h-0"
 					onFieldClick={fieldId => {
 						if (api.waitingForSigners) return
@@ -493,10 +564,7 @@ export function CeremonyMobileShell({
 				<button
 					type="button"
 					aria-label="Close signing sheet"
-					className={cn(
-						"animate-in fade-in inset-0 z-[109] bg-black/25 duration-200",
-						layer
-					)}
+					className={cn("animate-in fade-in inset-0 z-[109] bg-black/25 duration-200", layer)}
 					onClick={collapseDock}
 				/>
 			) : null}
@@ -609,6 +677,13 @@ export function CeremonyMobileShell({
 									) : null}
 									Review & complete
 								</Button>
+							) : api.turnNotice ? (
+								<p
+									role="status"
+									className="text-muted-foreground min-w-0 flex-[1.6] text-center text-sm font-medium"
+								>
+									{api.turnNotice}
+								</p>
 							) : (
 								<Button
 									type="button"

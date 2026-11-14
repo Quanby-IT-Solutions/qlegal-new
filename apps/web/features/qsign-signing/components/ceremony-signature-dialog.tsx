@@ -24,6 +24,8 @@ export type CeremonySignaturePayload = {
 type CeremonySignatureDialogProps = {
 	open: boolean
 	field: SigningUiField | null
+	/** QUA-620: set when one mark signs every remaining field of the signer. */
+	batchCount?: number
 	signing?: boolean
 	onOpenChange: (open: boolean) => void
 	onApply: (payload: CeremonySignaturePayload) => Promise<void>
@@ -56,6 +58,7 @@ function readPad(pad: SignaturePadRef | null): CeremonySignaturePayload | null {
 export function CeremonySignatureDialog({
 	open,
 	field,
+	batchCount,
 	signing = false,
 	onOpenChange,
 	onApply,
@@ -100,11 +103,12 @@ export function CeremonySignatureDialog({
 			>
 				<DialogHeader className="shrink-0 gap-1 border-b px-4 py-3 pr-12 sm:px-5 sm:py-4">
 					<DialogTitle className="truncate text-base font-semibold sm:text-lg">
-						{field ? `Sign ${field.label}` : "Sign field"}
+						{batchCount ? "Sign all my fields" : field ? `Sign ${field.label}` : "Sign field"}
 					</DialogTitle>
 					<DialogDescription className="text-muted-foreground text-xs sm:text-sm">
-						Create your mark, then apply it to this field. Complete stays off until every field is
-						signed.
+						{batchCount
+							? `Create your mark once. It is applied to all ${batchCount} of your fields on this document.`
+							: "Create your mark, then apply it to this field. Complete stays off until every field is signed."}
 					</DialogDescription>
 				</DialogHeader>
 
@@ -124,7 +128,7 @@ export function CeremonySignatureDialog({
 				</div>
 
 				{/* Sticky actions — never buried under pad scroll. */}
-				<div className="bg-background flex shrink-0 items-center gap-2 border-t px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:gap-3 sm:px-5 sm:pt-4 sm:pb-4">
+				<div className="bg-background flex shrink-0 items-center gap-2 border-t px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:gap-3 sm:px-5 sm:pb-4 sm:pt-4">
 					<Button
 						type="button"
 						variant="outline"
@@ -140,7 +144,13 @@ export function CeremonySignatureDialog({
 						disabled={signing || !ready}
 						onClick={() => void handleApply()}
 					>
-						{signing ? "Applying…" : ready ? "Apply signature" : "Provide signature"}
+						{signing
+							? "Applying…"
+							: ready
+								? batchCount
+									? `Sign ${batchCount} fields`
+									: "Apply signature"
+								: "Provide signature"}
 					</Button>
 				</div>
 			</DialogContent>

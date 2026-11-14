@@ -1507,8 +1507,12 @@ export class FilesService {
 		return this.storage.openReadStream(row.bucket, row.s3Key)
 	}
 
-	async openDownloadStreamById(fileId: string) {
-		const [row] = await db
+	/**
+	 * `executor` reads the `file_objects` row on the caller's transaction instead of a second pool
+	 * connection (QUA-633). The storage read itself never touches the database.
+	 */
+	async openDownloadStreamById(fileId: string, executor: Pick<typeof db, "select"> = db) {
+		const [row] = await executor
 			.select()
 			.from(fileObjects)
 			.where(and(eq(fileObjects.id, fileId), isNull(fileObjects.deletedAt)))
@@ -1696,7 +1700,8 @@ export class FilesService {
 		ownerUserId: string
 		buffer: Buffer
 		originalName: string
-		tx?: Pick<typeof db, "insert">
+		/** The caller's open transaction: the labels are read on it and the rows are written on it. */
+		tx?: Pick<typeof db, "insert"> & { select?: typeof db.select }
 	}): Promise<{ fileObjectId: string }> {
 		const tmpPath = join(os.tmpdir(), `notarized-${randomUUID()}.pdf`)
 		const originalName = safeOriginalFileName(
@@ -1714,6 +1719,7 @@ export class FilesService {
 			const labels = await resolveDocumentStorageLabels({
 				subOrgId: args.subOrgId,
 				preferredUserId: args.ownerUserId,
+				executor: args.tx?.select ? (args.tx as Pick<typeof db, "select">) : undefined,
 			})
 			const s3Key = buildDocumentStorageKey({
 				orgName: labels.orgName,
@@ -1798,8 +1804,11 @@ export class FilesService {
 		})
 	}
 
-	async readStoredFileBuffer(fileId: string): Promise<Buffer> {
-		const { stream } = await this.openDownloadStreamById(fileId)
+	async readStoredFileBuffer(
+		fileId: string,
+		executor?: Pick<typeof db, "select">
+	): Promise<Buffer> {
+		const { stream } = await this.openDownloadStreamById(fileId, executor)
 		const chunks: Uint8Array[] = []
 		for await (const chunk of stream) {
 			chunks.push(Buffer.isBuffer(chunk) ? new Uint8Array(chunk) : Buffer.from(String(chunk)))

@@ -2,12 +2,16 @@ import { Inject, Injectable, Logger, Optional } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, asc, eq, inArray, isNull, like } from "drizzle-orm"
 
+import type { SigningScope } from "@repo/contracts"
 import { enpProfiles, quicksignProjects, registryActs, signingAuditEvents } from "@repo/db/schema"
 import { clauseKeyForAct, type FrameSkipReport } from "@repo/notarial-pdf"
 import type { CertificateSource, TrustAnchorStore } from "@repo/signing"
 
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
-import { NOTARIO_PRODUCT_NAME } from "@/common/notarial/qlegal-notarial-render-adapter"
+import {
+	NOTARIO_PRODUCT_NAME,
+	prefetchKycLogsForRender,
+} from "@/common/notarial/qlegal-notarial-render-adapter"
 import { notarialAnchorsConfigured } from "@/common/signing/signing-host.config"
 import { ORG_SEAL_SOURCE, TRUST_ANCHORS } from "@/common/signing/signing.tokens"
 import { FilesService } from "@/modules/v1/files/files.service"
@@ -28,7 +32,12 @@ import {
 import { certificateLayoutVersionForNotaryField } from "./qsign-notary-certificate-field"
 import { handoffEnpNotarization, type HeldEnpKeystore } from "./qsign-signing.enp"
 import { readCeremonyLink, type SigningTx } from "./qsign-signing.lock"
-import type { EnpHandoffContext, EnpHandoffResult, QsignEnpHandoff } from "./qsign-signing.ports"
+import type {
+	EnpHandoffContext,
+	EnpHandoffPrepared,
+	EnpHandoffResult,
+	QsignEnpHandoff,
+} from "./qsign-signing.ports"
 
 /** Same refusal Qsign uses when the trust store has no anchors. */
 const ANCHORS_UNSET_MESSAGE =
@@ -49,6 +58,7 @@ type ProjectSealRow = {
 }
 
 type PackageBuilder = {
+	prepare?(scope: SigningScope): Promise<EnpHandoffPrepared | undefined>
 	compose(input: {
 		tx: SigningTx
 		ctx: EnpHandoffContext
@@ -84,6 +94,47 @@ export class QsignNotarizedPackageBuilder implements PackageBuilder {
 		@Optional() private readonly kycLogs?: HypervergeKycLogsService
 	) {}
 
+	/** The `file_objects` row is read on the seal's transaction. Storage reads need no connection. */
+	protected readOriginal(tx: SigningTx, fileObjectId: string): Promise<Buffer> {
+		return this.files.readStoredFileBuffer(fileObjectId, tx)
+	}
+
+	/**
+	 * The render input, read on the seal's transaction. HyperVerge logs come from `ctx.prepared`
+	 * (fetched before the transaction opened); the live service only runs when nothing was
+	 * prepared, which is the one path that still takes a pool connection.
+	 */
+	protected loadRenderInput(input: {
+		tx: SigningTx
+		ctx: EnpHandoffContext
+		project: ProjectSealRow
+	}) {
+		return loadNotarialRenderInput(
+			input.ctx.scope,
+			input.project.id,
+			input.ctx.signedAt,
+			input.ctx.prepared?.kycLogs ?? this.kycLogs,
+			input.tx
+		)
+	}
+
+	/**
+	 * Before the transaction opens: fetch the HyperVerge logs the render would look up, so the
+	 * transaction answers them from memory instead of taking a second pool connection.
+	 */
+	async prepare(scope: SigningScope): Promise<EnpHandoffPrepared | undefined> {
+		if (!this.kycLogs) return undefined
+		const ref =
+			scope.kind === "quicksign"
+				? ({ kind: "quicksign", projectId: scope.quicksignProjectId } as const)
+				: ({
+						kind: "meeting",
+						appointmentId: scope.appointmentId,
+						documentFileObjectId: scope.documentFileObjectId,
+					} as const)
+		return { kycLogs: await prefetchKycLogsForRender(ref, this.kycLogs) }
+	}
+
 	async compose(input: {
 		tx: SigningTx
 		ctx: EnpHandoffContext
@@ -91,13 +142,13 @@ export class QsignNotarizedPackageBuilder implements PackageBuilder {
 		material: HeldEnpKeystore
 		orgSeal: CertificateSource | null
 	}): Promise<ComposedQsignPackage> {
-		const original = await this.files.readStoredFileBuffer(input.project.documentFileObjectId)
+		const original = await this.readOriginal(input.tx, input.project.documentFileObjectId)
 		if (!original?.length || original.subarray(0, 4).toString("ascii") !== "%PDF") {
 			throw new ORPCError("BAD_REQUEST", { message: "The original PDF is not available." })
 		}
 		const [signatures, renderInput, ceremonyNotaryInk, field] = await Promise.all([
 			loadCeremonySignatures(input.tx, input.ctx.scope),
-			loadNotarialRenderInput(input.ctx.scope, input.project.id, input.ctx.signedAt, this.kycLogs),
+			this.loadRenderInput(input),
 			loadNotaryCertificateSignatureInk(input.tx, input.ctx.scope),
 			loadNotaryCertificateFieldGeometry(input.tx, input.ctx.scope),
 		])
@@ -138,6 +189,10 @@ export class QsignNotarizeSealService implements QsignEnpHandoff {
 		@Optional() private readonly packages?: QsignNotarizedPackageBuilder
 	) {}
 
+	async prepare(scope: SigningScope): Promise<EnpHandoffPrepared | undefined> {
+		return this.packages?.prepare(scope)
+	}
+
 	async complete(
 		ctx: EnpHandoffContext,
 		persistCeremony: () => Promise<void>,
@@ -164,7 +219,7 @@ export class QsignNotarizeSealService implements QsignEnpHandoff {
 		if (notarizeGap) await notarizeGap()
 
 		const primary = primaryProject(ctx, projects)
-		await this.reserveRegistryActs(projects)
+		await this.reserveRegistryActs(projects, ctx.tx)
 		const { bytes, frameSkips } = await this.builder().compose({
 			tx: ctx.tx,
 			ctx,
@@ -191,9 +246,11 @@ export class QsignNotarizeSealService implements QsignEnpHandoff {
 	 * A paid quote reserves the notarial book entry. Qsign finalize and the
 	 * local demo call that same function. Completion calls it again so an
 	 * appointment that reached signing without that step still has an act.
-	 * The reservation commits on its own transaction and is idempotent.
+	 * The reservation runs on the signing transaction (`tx`), never a second connection: that
+	 * transaction holds FOR UPDATE on the appointment, and the registry_acts insert needs a key
+	 * share on it. It is idempotent.
 	 */
-	private async reserveRegistryActs(projects: ProjectSealRow[]): Promise<void> {
+	private async reserveRegistryActs(projects: ProjectSealRow[], tx: SigningTx): Promise<void> {
 		const appointmentIds = [
 			...new Set(
 				projects
@@ -203,7 +260,7 @@ export class QsignNotarizeSealService implements QsignEnpHandoff {
 		].sort()
 		for (const appointmentId of appointmentIds) {
 			try {
-				await reserveEnbEntriesForPaidQuote(appointmentId)
+				await reserveEnbEntriesForPaidQuote(appointmentId, tx)
 			} catch (error) {
 				const detail = error instanceof Error ? error.message : "unknown error"
 				throw new ORPCError("UNPROCESSABLE_CONTENT", {

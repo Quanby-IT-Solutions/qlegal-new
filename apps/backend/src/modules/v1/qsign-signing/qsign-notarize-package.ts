@@ -36,11 +36,11 @@ import {
 	type SigningKey,
 } from "@repo/signing"
 
-import type { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import {
 	notarialRenderInputFor,
 	NOTARIO_COMPANY_NAME,
 	NOTARIO_PRODUCT_NAME,
+	type KycLogsSource,
 } from "@/common/notarial/qlegal-notarial-render-adapter"
 import { certificateErrorToHttp } from "@/common/signing/enp-keystore"
 import { pdfSanitizeToOrpc, sanitizePdfBytes } from "@/common/signing/sanitize-pdf"
@@ -339,7 +339,9 @@ export async function loadNotarialRenderInput(
 	scope: SigningScope,
 	projectId: string,
 	notarizedAt: Date,
-	kycLogs?: HypervergeKycLogsService
+	kycLogs?: KycLogsSource,
+	/** The seal's signing transaction, so the lookup sees the act reserved inside it. */
+	tx?: SigningTx
 ): Promise<NotarialRenderInput> {
 	try {
 		const ref =
@@ -350,7 +352,7 @@ export async function loadNotarialRenderInput(
 						appointmentId: scope.appointmentId,
 						documentFileObjectId: scope.documentFileObjectId,
 					} as const)
-		return await notarialRenderInputFor(ref, { notarizedAt, kycLogs })
+		return await notarialRenderInputFor(ref, { notarizedAt, kycLogs, executor: tx })
 	} catch (error) {
 		throw renderFailure(error)
 	}

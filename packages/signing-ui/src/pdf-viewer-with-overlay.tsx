@@ -48,6 +48,11 @@ export interface FieldOverlay {
 	 * status, not an identity.
 	 */
 	color?: string
+	/**
+	 * Draws the box in the owner colour with a heavier outline, so a signer can
+	 * see every field a batch action is about to touch (QUA-620).
+	 */
+	highlighted?: boolean
 }
 
 export interface PdfViewerWithOverlayProps {
@@ -334,6 +339,18 @@ export function PdfViewerWithOverlay({
 				color: hue,
 				animation: "pdf-overlay-pulse 2s infinite",
 				boxShadow: `0 4px 8px ${hue}4d, 0 0 0 2px ${hue}33`,
+			}
+		}
+
+		if (field.highlighted && !field.signed) {
+			const hue = field.color ?? "#2563eb"
+			return {
+				...baseStyle,
+				border: "3px solid",
+				borderColor: hue,
+				backgroundColor: `${hue}33`,
+				color: hue,
+				boxShadow: `0 0 0 3px ${hue}55`,
 			}
 		}
 

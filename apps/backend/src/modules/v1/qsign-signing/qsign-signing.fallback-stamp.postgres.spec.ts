@@ -120,6 +120,7 @@ CREATE TABLE meeting_signature_requests (
 	document_file_object_id text NOT NULL REFERENCES file_objects (id) ON DELETE CASCADE,
 	signer_user_id text NOT NULL REFERENCES users (id) ON DELETE CASCADE,
 	signer_role text NOT NULL,
+	signing_order integer NOT NULL DEFAULT 1,
 	signing_provider text,
 	status text,
 	scheduled_at timestamp,
