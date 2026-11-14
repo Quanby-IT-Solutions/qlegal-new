@@ -13,7 +13,26 @@ import { resolvePlaceholder } from "./plain-placeholder.js"
 import { CertificateError } from "./types.js"
 
 /** Stable codes a client can switch on. The messages below are safe to show a user. */
-export type PdfSanitizeCode = "PDF_ENCRYPTED" | "PDF_UNREADABLE" | "PDF_UNUSUAL_STRUCTURE"
+export type PdfSanitizeCode =
+	| "PDF_ENCRYPTED"
+	| "PDF_UNREADABLE"
+	| "PDF_UNUSUAL_STRUCTURE"
+	| "PDF_TOO_LARGE"
+	| "PDF_TOO_MANY_PAGES"
+	| "PDF_TOO_SLOW"
+
+/** Caps on the file a signing step will prepare. A file over a cap is refused with a friendly code. */
+export type PdfLimits = {
+	/** Largest file, in bytes, that is prepared for signing. */
+	maxBytes?: number
+	/** Most pages a file may have. Checked before any rewrite, and again before the rebuild. */
+	maxPages?: number
+	/**
+	 * Longest the whole repair may run, in ms, rebuild included. The clock is checked between the
+	 * parse, the re-save and each stage of the rebuild; running past it is `PDF_TOO_SLOW`.
+	 */
+	maxMs?: number
+}
 
 export const PDF_UNUSUAL_STRUCTURE_MESSAGE =
 	"This file has an unusual structure. Export it as a new PDF and re-upload it."
@@ -22,10 +41,29 @@ export const PDF_UNREADABLE_MESSAGE =
 export const PDF_ENCRYPTED_MESSAGE =
 	"This PDF is password-protected or encrypted. Remove the protection, export it as a new PDF and re-upload it."
 
+export const PDF_TOO_SLOW_MESSAGE =
+	"This file took too long to prepare for signing. Export it as a new, smaller PDF and re-upload it."
+
+/** The size in whole megabytes, rounded up so the message never understates the cap. */
+function megabytes(bytes: number): number {
+	return Math.max(1, Math.ceil(bytes / (1024 * 1024)))
+}
+
+export function pdfTooLargeMessage(maxBytes: number): string {
+	return `This file is larger than the ${megabytes(maxBytes)} MB limit for signing. Compress it, or split it into smaller files, and re-upload.`
+}
+
+export function pdfTooManyPagesMessage(maxPages: number): string {
+	return `This file has more than ${maxPages} pages, which is the limit for signing. Split it into smaller files and re-upload.`
+}
+
 const MESSAGES: Record<PdfSanitizeCode, string> = {
 	PDF_ENCRYPTED: PDF_ENCRYPTED_MESSAGE,
 	PDF_UNREADABLE: PDF_UNREADABLE_MESSAGE,
 	PDF_UNUSUAL_STRUCTURE: PDF_UNUSUAL_STRUCTURE_MESSAGE,
+	PDF_TOO_LARGE: pdfTooLargeMessage(50 * 1024 * 1024),
+	PDF_TOO_MANY_PAGES: pdfTooManyPagesMessage(500),
+	PDF_TOO_SLOW: PDF_TOO_SLOW_MESSAGE,
 }
 
 /**
@@ -38,9 +76,9 @@ const MESSAGES: Record<PdfSanitizeCode, string> = {
 export class PdfSanitizeError extends CertificateError {
 	constructor(
 		public readonly pdfCode: PdfSanitizeCode,
-		options?: { cause?: unknown }
+		options?: { cause?: unknown; message?: string }
 	) {
-		super("MALFORMED", MESSAGES[pdfCode])
+		super("MALFORMED", options?.message ?? MESSAGES[pdfCode])
 		this.name = "PdfSanitizeError"
 		if (options?.cause !== undefined) this.cause = options.cause
 	}
@@ -90,11 +128,23 @@ function hasPdfHeader(pdf: Uint8Array): boolean {
  * Deterministic: sanitizing the output again returns the same bytes, so the upload, the preview
  * backdrop and Complete all see one document.
  */
-export async function sanitizePdfForSigning(pdf: Uint8Array): Promise<SanitizedPdf> {
+export async function sanitizePdfForSigning(
+	pdf: Uint8Array,
+	limits: PdfLimits = {}
+): Promise<SanitizedPdf> {
 	if (!hasPdfHeader(pdf)) throw new PdfSanitizeError("PDF_UNREADABLE")
+	// Size first: it is known before any parsing, so a huge file never costs a parse.
+	if (limits.maxBytes !== undefined && pdf.length > limits.maxBytes) {
+		throw new PdfSanitizeError("PDF_TOO_LARGE", { message: pdfTooLargeMessage(limits.maxBytes) })
+	}
 	if (hasPdfSignature(pdf)) return { bytes: pdf, changed: false }
 
+	const clock = startClock(limits.maxMs)
 	const document = await loadChecked(pdf)
+	// Before any rewrite: a file over the page cap is refused without paying for the re-save or the
+	// rebuild.
+	assertPageCap(document.getPageCount(), limits.maxPages)
+	clock.check()
 
 	let bytes: Uint8Array | null = null
 	// Two objects with one number (generation 0 and 1) cannot be written to a classic cross-reference
@@ -106,13 +156,37 @@ export async function sanitizePdfForSigning(pdf: Uint8Array): Promise<SanitizedP
 			bytes = null
 		}
 	}
-	if (bytes) return { bytes, changed: true }
+	if (bytes) {
+		clock.check()
+		return { bytes, changed: true }
+	}
 
 	try {
-		return { bytes: await finalizeForSigning(await rebuildDocument(pdf)), changed: true }
+		clock.check()
+		const rebuilt = await rebuildDocument(pdf, limits, clock)
+		const finalized = await finalizeForSigning(rebuilt)
+		clock.check()
+		return { bytes: finalized, changed: true }
 	} catch (cause) {
 		if (cause instanceof PdfSanitizeError) throw cause
 		throw new PdfSanitizeError("PDF_UNUSUAL_STRUCTURE", { cause })
+	}
+}
+
+function assertPageCap(pageCount: number, maxPages: number | undefined): void {
+	if (maxPages !== undefined && pageCount > maxPages) {
+		throw new PdfSanitizeError("PDF_TOO_MANY_PAGES", { message: pdfTooManyPagesMessage(maxPages) })
+	}
+}
+
+/** A deadline the repair checks between its stages, so the rebuild stops at the cap too. */
+function startClock(maxMs: number | undefined): { check(): void } {
+	const deadline = maxMs === undefined ? undefined : Date.now() + maxMs
+	return {
+		check() {
+			if (deadline !== undefined && Date.now() > deadline)
+				throw new PdfSanitizeError("PDF_TOO_SLOW")
+		},
 	}
 }
 
@@ -192,10 +266,18 @@ const INFO_TEXT_KEYS = [
  * the outline, named destinations, form definitions and any damaged leftovers do not. The
  * document information (title, author, dates) is carried over as it was.
  */
-async function rebuildDocument(pdf: Uint8Array): Promise<PDFDocument> {
+async function rebuildDocument(
+	pdf: Uint8Array,
+	limits: PdfLimits,
+	clock: { check(): void }
+): Promise<PDFDocument> {
 	const source = await loadChecked(pdf)
+	// The cap holds on this path too: the page count is checked before any page is copied.
+	assertPageCap(source.getPageCount(), limits.maxPages)
+	clock.check()
 	const target = await PDFDocument.create({ updateMetadata: false })
 	const pages = await target.copyPages(source, source.getPageIndices())
+	clock.check()
 	for (const page of pages) target.addPage(page)
 
 	const sourceInfo = source.context.lookupMaybe(source.context.trailerInfo.Info, PDFDict)

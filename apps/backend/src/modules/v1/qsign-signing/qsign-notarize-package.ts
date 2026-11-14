@@ -97,6 +97,11 @@ export type NotarizedPackageInput = {
 	 * uses the slot the field already sits on.
 	 */
 	layoutVersion?: number
+	/**
+	 * `originalPdf` already went through the repair step (the seal does it before the transaction
+	 * opens). Repairing is deterministic, so skipping it here changes nothing but the time spent.
+	 */
+	preSanitized?: boolean
 }
 
 /**
@@ -139,7 +144,9 @@ async function composeQsignNotarizedPackageBytes(
 ): Promise<ComposedQsignPackage> {
 	// One shared repair for every file: the preview backdrop and the upload run the same step, so
 	// the bytes merged, stamped and signed here are the bytes the signer placed fields on.
-	const original = await sanitizePdfBytes(input.originalPdf, "complete")
+	const original = input.preSanitized
+		? input.originalPdf
+		: await sanitizePdfBytes(input.originalPdf, "complete")
 	const merged = await mergeSignatures(original, input.signatures)
 	const layoutVersion =
 		input.layoutVersion ??
