@@ -1,12 +1,17 @@
+import { Logger } from "@nestjs/common"
 import type { Request } from "express"
 
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { env } from "@/config/env.config"
 
 import { getCountryFromCoordinates } from "./lib/google-maps-geocode"
 import { checkIpApi, type IpApiCheckResult } from "./lib/ip-api-client"
 import { checkVpnStatus, type VpnCheckResult } from "./lib/proxycheck-client"
-import { LocationVerificationService } from "./location-verification.service"
+import {
+	getRecentAllowedLocationAudit,
+	LocationVerificationService,
+} from "./location-verification.service"
 
 jest.mock("@/common/database/database.client", () => ({
 	db: { select: jest.fn(), insert: jest.fn() },
@@ -70,6 +75,7 @@ describe("LocationVerificationService.verifyLocation", () => {
 
 	beforeEach(() => {
 		jest.clearAllMocks()
+		;(env as { SESSION_VPN_GATE_MODE: string }).SESSION_VPN_GATE_MODE = "gps_first"
 		service = new LocationVerificationService()
 
 		// assertAppointmentAccess: the caller is the appointment's ENP.
@@ -155,10 +161,14 @@ describe("LocationVerificationService.verifyLocation", () => {
 		expect(result.allowed).toBe(true)
 	})
 
-	it("still blocks a confirmed VPN exit", async () => {
+	it("allows a confirmed VPN exit when GPS and the network are both in PH", async () => {
 		;(checkIpApi as jest.Mock).mockResolvedValue(ipApi())
 		;(checkVpnStatus as jest.Mock).mockResolvedValue(
-			proxycheck({ checked: true, isVpn: true, ipData: { proxy: "yes", type: "VPN" } })
+			proxycheck({
+				checked: true,
+				isVpn: true,
+				ipData: { proxy: "yes", type: "VPN", isocode: "PH" },
+			})
 		)
 
 		const result = await service.verifyLocation(ctx, request(), {
@@ -166,8 +176,12 @@ describe("LocationVerificationService.verifyLocation", () => {
 			appointmentId: APPOINTMENT_ID,
 		})
 
-		expect(result.allowed).toBe(false)
-		expect(result.reason).toBe("vpn_detected")
+		expect(result.allowed).toBe(true)
+		expect(result.reason).toBe("in_philippines")
+		expect(result.vpnDecision).toBe("warn")
+		expect(auditPayload().decision).toBe("warn")
+		expect(auditPayload().vpnReason).toBe("confirmed_vpn_gps_ph")
+		expect(auditPayload().gateMode).toBe("gps_first")
 	})
 
 	it("skips VPN lanes for consultation and allows PH GPS", async () => {
@@ -201,20 +215,43 @@ describe("LocationVerificationService.verifyLocation", () => {
 		expect(checkVpnStatus).not.toHaveBeenCalled()
 	})
 
-	it("still blocks when ip-api flags the address as a proxy", async () => {
-		;(checkIpApi as jest.Mock).mockResolvedValue(ipApi({ isProxy: true }))
-		;(checkVpnStatus as jest.Mock).mockResolvedValue(proxycheck())
+	it("allows an ip-api proxy flag when GPS is in PH and records a warning", async () => {
+		;(checkIpApi as jest.Mock).mockResolvedValue(
+			ipApi({ isProxy: true, org: "Cloudflare WARP", countryCode: "SG" })
+		)
+		;(checkVpnStatus as jest.Mock).mockResolvedValue(
+			proxycheck({
+				checked: true,
+				isVpn: true,
+				ipData: {
+					proxy: "yes",
+					type: "Wireless",
+					organisation: "Cloudflare WARP",
+					country: "Singapore",
+					isocode: "SG",
+					asn: "AS13335",
+				},
+			})
+		)
 
 		const result = await service.verifyLocation(ctx, request(), {
 			...MANILA,
 			appointmentId: APPOINTMENT_ID,
 		})
 
-		expect(result.allowed).toBe(false)
-		expect(result.reason).toBe("vpn_detected")
+		expect(result.allowed).toBe(true)
+		expect(result.vpnDecision).toBe("warn")
+		expect(result.vpnWarning).toMatch(/device location/i)
+		const payload = auditPayload()
+		expect(payload.decision).toBe("warn")
+		expect(payload.vpnReason).toBe("ip_country_mismatch_gps_ph")
+		expect(payload.providerSummary).toMatchObject({
+			proxycheck: { organisation: "Cloudflare WARP", type: "Wireless", country: "Singapore" },
+			ipApi: { proxy: true, countryCode: "SG" },
+		})
 	})
 
-	it("blocks a genuine IP-vs-GPS country mismatch and records the error code", async () => {
+	it("warns on an IP-vs-GPS country mismatch that is not a confirmed VPN", async () => {
 		;(checkIpApi as jest.Mock).mockResolvedValue(ipApi({ countryCode: "US" }))
 		;(checkVpnStatus as jest.Mock).mockResolvedValue(proxycheck())
 
@@ -223,11 +260,77 @@ describe("LocationVerificationService.verifyLocation", () => {
 			appointmentId: APPOINTMENT_ID,
 		})
 
+		expect(result.allowed).toBe(true)
+		expect(result.reason).toBe("in_philippines")
+		expect(result.vpnDecision).toBe("warn")
+		expect(auditPayload().decision).toBe("warn")
+		expect(auditPayload().vpnReason).toBe("ip_country_mismatch_gps_ph")
+		expect(auditPayload().errorCode).toBeNull()
+	})
+
+	it("allows a WARP-typed VPN with an SG exit when GPS is in PH and logs a warning", async () => {
+		const warn = jest.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined)
+		;(checkIpApi as jest.Mock).mockResolvedValue(
+			ipApi({ isProxy: true, countryCode: "SG", org: "Cloudflare WARP" })
+		)
+		;(checkVpnStatus as jest.Mock).mockResolvedValue(
+			proxycheck({
+				checked: true,
+				isVpn: true,
+				ipData: {
+					proxy: "yes",
+					type: "VPN",
+					organisation: "Cloudflare WARP",
+					isocode: "SG",
+					country: "Singapore",
+				},
+			})
+		)
+
+		const result = await service.verifyLocation(ctx, request(), {
+			...MANILA,
+			appointmentId: APPOINTMENT_ID,
+		})
+
+		expect(result.allowed).toBe(true)
+		expect(result.reason).toBe("in_philippines")
+		expect(result.vpnDecision).toBe("warn")
+		expect(auditPayload().decision).toBe("warn")
+		expect(auditPayload().vpnReason).toBe("confirmed_vpn_gps_ph")
+		expect(auditPayload().stage).toBe("verify_location")
+		const lines = warn.mock.calls.map(call => String(call[0]))
+		expect(lines.some(line => line.includes("VPN_DETECTED action=warning"))).toBe(true)
+		expect(lines.some(line => line.includes("reason=confirmed_vpn_gps_ph"))).toBe(true)
+		warn.mockRestore()
+	})
+
+	it("blocks a confirmed VPN when GPS is outside the Philippines", async () => {
+		;(checkIpApi as jest.Mock).mockResolvedValue(ipApi({ countryCode: "SG" }))
+		;(checkVpnStatus as jest.Mock).mockResolvedValue(
+			proxycheck({
+				checked: true,
+				isVpn: true,
+				ipData: { proxy: "yes", type: "VPN", isocode: "SG", country: "Singapore" },
+			})
+		)
+		;(getCountryFromCoordinates as jest.Mock).mockResolvedValue({
+			countryCode: "SG",
+			formattedAddress: "Singapore",
+			parsedAddress: null,
+		})
+
+		const result = await service.verifyLocation(ctx, request(), {
+			latitude: 1.3521,
+			longitude: 103.8198,
+			accuracyMeters: 20,
+			appointmentId: APPOINTMENT_ID,
+		})
+
 		expect(result.allowed).toBe(false)
-		expect(result.debugInfo?.errorCode).toBe("VPN_COUNTRY_MISMATCH")
-		// VPN_DETECTED and VPN_COUNTRY_MISMATCH both persist reason "vpn_detected";
-		// the error code is what makes them distinguishable in the audit trail.
-		expect(auditPayload().errorCode).toBe("VPN_COUNTRY_MISMATCH")
+		expect(result.reason).toBe("vpn_detected")
+		expect(result.debugInfo?.errorCode).toBe("VPN_CONFIRMED_OUTSIDE_COUNTRY")
+		expect(auditPayload().decision).toBe("block")
+		expect(auditPayload().vpnReason).toBe("confirmed_vpn_outside_country")
 	})
 
 	it("proceeds when neither reputation provider could check the address", async () => {
@@ -286,6 +389,150 @@ describe("LocationVerificationService.verifyLocation", () => {
 
 		const ipApiDetails = auditPayload().ipApiDetails as IpApiCheckResult
 		expect(ipApiDetails.isHosting).toBe(true)
+	})
+
+	it("writes an audit row for a clean, a flagged, and an inconclusive quick check", async () => {
+		;(checkIpApi as jest.Mock).mockResolvedValue(ipApi())
+		;(checkVpnStatus as jest.Mock).mockResolvedValue(
+			proxycheck({ checked: true, ipData: { proxy: "no", isocode: "PH" } })
+		)
+		const clean = await service.checkVpn(ctx, request(), { appointmentId: APPOINTMENT_ID })
+		expect(clean.isVpn).toBe(false)
+		expect(clean.decision).toBe("allow")
+		expect(auditPayload().stage).toBe("check_vpn")
+		expect(auditPayload().decision).toBe("allow")
+		expect(auditPayload().allowed).toBe(false)
+
+		auditValues.mockClear()
+		;(checkIpApi as jest.Mock).mockResolvedValue(
+			ipApi({ isProxy: true, org: "Cloudflare WARP", countryCode: "SG" })
+		)
+		const flagged = await service.checkVpn(ctx, request(), { appointmentId: APPOINTMENT_ID })
+		expect(flagged.isVpn).toBe(false)
+		expect(flagged.decision).toBe("warn")
+		expect(flagged.reputationFlagged).toBe(true)
+		expect(auditPayload().reason).toBe("vpn_warning")
+		expect(auditPayload().vpnReason).toBe("reputation_flag")
+		expect(auditPayload().clientIp).toBe(CARRIER_IP)
+
+		auditValues.mockClear()
+		;(checkIpApi as jest.Mock).mockResolvedValue(ipApi({ checked: false, countryCode: null }))
+		;(checkVpnStatus as jest.Mock).mockResolvedValue(proxycheck())
+		const inconclusive = await service.checkVpn(ctx, request(), {
+			appointmentId: APPOINTMENT_ID,
+		})
+		expect(inconclusive.decision).toBe("inconclusive")
+		expect(inconclusive.isVpn).toBe(false)
+		expect(auditPayload().reason).toBe("vpn_check_inconclusive")
+	})
+
+	it("does not treat a quick VPN check as a passed location gate", async () => {
+		;(db.select as jest.Mock).mockReturnValue({
+			from: () => ({
+				where: () => ({
+					orderBy: () => ({
+						limit: async () => [
+							{
+								payload: {
+									appointmentId: APPOINTMENT_ID,
+									allowed: true,
+									stage: "check_vpn",
+									reason: "vpn_check_clean",
+									decision: "allow",
+								},
+								targetId: APPOINTMENT_ID,
+								occurredAt: new Date(),
+							},
+						],
+					}),
+				}),
+			}),
+		})
+
+		await expect(getRecentAllowedLocationAudit(USER_ID, APPOINTMENT_ID)).resolves.toBeNull()
+	})
+})
+
+describe("LocationVerificationService.verifyLocation strict mode", () => {
+	let service: LocationVerificationService
+
+	beforeEach(() => {
+		jest.clearAllMocks()
+		;(env as { SESSION_VPN_GATE_MODE: string }).SESSION_VPN_GATE_MODE = "strict"
+		service = new LocationVerificationService()
+		;(db.select as jest.Mock).mockReturnValue({
+			from: () => ({
+				where: () => ({
+					limit: async () => [
+						{
+							enpUserId: USER_ID,
+							clientUserId: "client-1",
+							kind: "ren",
+							appointmentPurpose: "notarization",
+						},
+					],
+				}),
+			}),
+		})
+		;(db.insert as jest.Mock).mockReturnValue({ values: jest.fn().mockResolvedValue(undefined) })
+		;(getCountryFromCoordinates as jest.Mock).mockResolvedValue({
+			countryCode: "PH",
+			formattedAddress: "Manila",
+			parsedAddress: null,
+		})
+	})
+
+	it("still blocks a confirmed VPN exit before GPS country is considered", async () => {
+		;(checkIpApi as jest.Mock).mockResolvedValue(ipApi())
+		;(checkVpnStatus as jest.Mock).mockResolvedValue(
+			proxycheck({ checked: true, isVpn: true, ipData: { proxy: "yes", type: "VPN" } })
+		)
+
+		const result = await service.verifyLocation(ctx, request(), {
+			...MANILA,
+			appointmentId: APPOINTMENT_ID,
+		})
+
+		expect(result.allowed).toBe(false)
+		expect(result.reason).toBe("vpn_detected")
+		expect(getCountryFromCoordinates).not.toHaveBeenCalled()
+	})
+
+	it("still blocks when ip-api flags the address as a proxy", async () => {
+		;(checkIpApi as jest.Mock).mockResolvedValue(ipApi({ isProxy: true }))
+		;(checkVpnStatus as jest.Mock).mockResolvedValue(proxycheck())
+
+		const result = await service.verifyLocation(ctx, request(), {
+			...MANILA,
+			appointmentId: APPOINTMENT_ID,
+		})
+
+		expect(result.allowed).toBe(false)
+		expect(result.reason).toBe("vpn_detected")
+	})
+
+	it("still blocks a genuine IP-vs-GPS country mismatch", async () => {
+		;(checkIpApi as jest.Mock).mockResolvedValue(ipApi({ countryCode: "US" }))
+		;(checkVpnStatus as jest.Mock).mockResolvedValue(proxycheck())
+
+		const result = await service.verifyLocation(ctx, request(), {
+			...MANILA,
+			appointmentId: APPOINTMENT_ID,
+		})
+
+		expect(result.allowed).toBe(false)
+		expect(result.debugInfo?.errorCode).toBe("VPN_COUNTRY_MISMATCH")
+	})
+
+	it("hard-blocks the quick check", async () => {
+		;(checkIpApi as jest.Mock).mockResolvedValue(ipApi({ isProxy: true }))
+		;(checkVpnStatus as jest.Mock).mockResolvedValue(proxycheck())
+
+		const result = await service.checkVpn(ctx, request(), { appointmentId: APPOINTMENT_ID })
+
+		expect(result.isVpn).toBe(true)
+		expect(result.decision).toBe("block")
+		expect(result.gateMode).toBe("strict")
 	})
 })
 

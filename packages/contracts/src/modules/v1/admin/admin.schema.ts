@@ -56,7 +56,7 @@ export const AdminUserSchema = z.object({
 	complianceAuditAccess: z.boolean(),
 	/** Stored email OTP MFA preference (`users.email_mfa_enabled`). */
 	emailMfaEnabled: z.boolean().optional(),
-	/** Super-admin flag: eKYC and liveness are treated as passed (`users.kyc_bypass`). */
+	/** Super-admin flag: eKYC is treated as passed (`users.kyc_bypass`). Does not skip liveness. */
 	kycBypass: z.boolean().optional(),
 	/** Admin label only. Does not control who can offer or take consultations. */
 	accountTier: AccountTierEnum,

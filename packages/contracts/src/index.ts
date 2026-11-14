@@ -409,6 +409,8 @@ export type {
 	VerifyLocationInput,
 	VerifyLocationResult,
 	VerifyUploadLocationInput,
+	VpnGateDecision,
+	VpnGateMode,
 } from "./modules/v1/sessions/location-verification.schema.js"
 export {
 	UPLOAD_LOCATION_VERIFICATION_REQUIRED_CODE,

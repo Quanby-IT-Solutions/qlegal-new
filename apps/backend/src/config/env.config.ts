@@ -640,6 +640,38 @@ export const env = createEnv({
 		PROXYCHECK_API_KEY: z.string().optional(),
 		/** Set `"false"` to temporarily bypass VPN/proxy/IP reputation checks in the lobby. */
 		SESSION_VPN_DETECTION_ENABLED: z.enum(["true", "false"]).default("true"),
+		/**
+		 * How the lobby treats IP reputation.
+		 * `gps_first` (default) never hard-blocks on the pre-GPS check. A usable GPS
+		 * fix inside the required country is allowed even when the IP is a confirmed
+		 * VPN/TOR, an ip-api proxy, or a foreign exit (WARP, iCloud Private Relay);
+		 * those are audit warnings. Hard-block only when proxycheck confirms a
+		 * VPN/TOR exit AND GPS is outside the required country or GPS is unavailable.
+		 * An IP country that differs from the GPS country is not a mismatch.
+		 * `strict` is the previous behaviour, kept so operators can roll back.
+		 */
+		SESSION_VPN_GATE_MODE: z.preprocess(
+			(value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.enum(["gps_first", "strict"]).default("gps_first")
+		),
+		/**
+		 * How many rightmost X-Forwarded-For entries our own proxies appended.
+		 * Checked-in nginx uses `$proxy_add_x_forwarded_for`, which appends `$remote_addr`,
+		 * so `1` means the rightmost hop is the client the edge actually saw.
+		 */
+		SESSION_TRUSTED_PROXY_HOPS: z.preprocess(
+			(value) => (value === "" || value === undefined || value === null ? undefined : value),
+			z.coerce.number().int().min(1).max(8).default(1)
+		),
+		/**
+		 * Comma-separated CIDRs whose immediate TCP peer may supply forwarded client IPs.
+		 * Unset uses loopback and RFC1918, which covers local Next.js and the Docker edge.
+		 * A public peer never gets to override the socket address via headers.
+		 */
+		SESSION_TRUSTED_PROXY_CIDRS: z.preprocess(
+			(value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().optional()
+		),
 		/** When `true`, location dialogs surface technical detail bodies (`requestId`, status codes, etc). */
 		LOCATION_VERIFICATION_DEBUG: z.enum(["true", "false"]).optional(),
 		/**
