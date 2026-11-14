@@ -37,6 +37,7 @@ import { rethrowOrpcAsHttpException } from "@/common/orpc/http-exception-to-orpc
 import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-window-rate-limit.service"
 import { FilesService } from "@/modules/v1/files/files.service"
 
+import { signingEventActorRole, signingEventLabel } from "./lib/signing-event-labels"
 import { renderCertificateOfCompletion } from "./lib/certificate-of-completion"
 import { qsignDocumentPasswordMatches } from "./lib/document-access-password"
 import { mintDocumentAccessToken, readDocumentAccessToken } from "./lib/document-access-token"
@@ -61,18 +62,6 @@ const READS_PER_IP = { limit: 120, windowMs: 60_000 }
 const NOT_FOUND = "No notarized document matches this verification code."
 const PASSWORD_REQUIRED = "Enter the document password to open this document."
 const WRONG_PASSWORD = "That password is not correct for this document."
-
-const SIGNING_LABELS: Record<string, string> = {
-	field_placed: "Signature field placed",
-	field_signed: "Signed",
-	field_cleared: "Signature cleared for redo",
-	fields_batch_signed: "Signed multiple fields",
-	assent_accepted: "Accepted electronic signing consent",
-	declined: "Declined to sign",
-	completed: "Completed signing",
-	notarized: "Notarized by the ENP",
-	sealed: "Sealed",
-}
 
 const ACCESS_LABELS: Record<string, string> = {
 	password_failed: "Wrong password entered",
@@ -441,6 +430,7 @@ export class QsignDocumentAccessService {
 					id: signingAuditEvents.id,
 					event: signingAuditEvents.event,
 					actorUserId: signingAuditEvents.actorUserId,
+					metadata: signingAuditEvents.metadata,
 					name: users.name,
 					email: users.email,
 					createdAt: signingAuditEvents.createdAt,
@@ -463,12 +453,15 @@ export class QsignDocumentAccessService {
 				id: `signing:${row.id}`,
 				kind: "signing" as const,
 				action: row.event,
-				label: SIGNING_LABELS[row.event] ?? row.event,
+				label: signingEventLabel(row.event, row.metadata as Record<string, unknown> | null),
 				actor: {
 					kind: row.actorUserId ? ("user" as const) : ("system" as const),
 					name: row.name?.trim() || null,
 					email: row.email?.trim() || null,
-					role: roleOf({ userId: row.actorUserId, email: row.email, role: "" }),
+					role: signingEventActorRole(
+						roleOf({ userId: row.actorUserId, email: row.email, role: "" }),
+						row.metadata as Record<string, unknown> | null
+					),
 				},
 				channel: null,
 				ipAddress: null,
