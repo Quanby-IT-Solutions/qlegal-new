@@ -29,7 +29,7 @@ import { orpcClient } from "@/services/orpc/client"
 import {
 	fieldsForCeremony,
 	peerSignedFieldsForCeremony,
-	toCeremonyField,
+	toCeremonyFields,
 	type CeremonyRole,
 } from "../lib/ceremony-fields"
 import { isQsignStepUp } from "../lib/is-step-up"
@@ -164,7 +164,10 @@ export function QsignSignerCeremony({
 			},
 			listFields: async () => {
 				const rows = await signing.listSigningFields(scopeRef.current)
-				return fieldsForCeremony(rows, { fieldOwnerId, role: signer.role }).map(toCeremonyField)
+				return toCeremonyFields(
+					fieldsForCeremony(rows, { fieldOwnerId, role: signer.role }),
+					signer.name
+				)
 			},
 			saveField: async () => {
 				throw new Error("This screen signs fields. It does not place them.")
@@ -200,7 +203,7 @@ export function QsignSignerCeremony({
 				return result
 			},
 		}
-	}, [client, fieldOwnerId, signer.role])
+	}, [client, fieldOwnerId, signer.name, signer.role])
 
 	useEffect(() => {
 		let cancelled = false
@@ -223,10 +226,10 @@ export function QsignSignerCeremony({
 				const owner = { fieldOwnerId, role: signer.role }
 				setDocumentUrl(loadedBackdrop?.url ?? document.url)
 				setFrameSkips(loadedBackdrop?.frameSkips ?? [])
-				setFields(fieldsForCeremony(rows, owner).map(toCeremonyField))
+				setFields(toCeremonyFields(fieldsForCeremony(rows, owner), signer.name))
 				// Earlier signers' ink, drawn read-only. The server already limits
 				// who sees whose rows; the ENP receives everyone's.
-				setPeerFields(peerSignedFieldsForCeremony(rows, owner).map(toCeremonyField))
+				setPeerFields(toCeremonyFields(peerSignedFieldsForCeremony(rows, owner)))
 			} catch (error) {
 				if (!cancelled) toast.error(getOrpcMutationErrorMessage(error, "Could not open signing."))
 			}
@@ -234,7 +237,7 @@ export function QsignSignerCeremony({
 		return () => {
 			cancelled = true
 		}
-	}, [client, dataSource, fieldOwnerId, signer.role])
+	}, [client, dataSource, fieldOwnerId, signer.name, signer.role])
 
 	useEffect(
 		() => () => {
@@ -279,9 +282,11 @@ export function QsignSignerCeremony({
 				await send(mfaCode)
 			}
 			const rows = await client.qsignSigning.listSigningFields(scopeRef.current)
-			setFields(fieldsForCeremony(rows, { fieldOwnerId, role: signer.role }).map(toCeremonyField))
+			setFields(
+				toCeremonyFields(fieldsForCeremony(rows, { fieldOwnerId, role: signer.role }), signer.name)
+			)
 		},
-		[client, fieldOwnerId, signer.role, stepUpSlot]
+		[client, fieldOwnerId, signer.name, signer.role, stepUpSlot]
 	)
 
 	const documentId =

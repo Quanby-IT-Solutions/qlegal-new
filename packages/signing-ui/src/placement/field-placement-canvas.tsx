@@ -46,8 +46,8 @@ import {
 	createLocalFieldId,
 	isPlaceholderEmail,
 	isServerOwnedField,
-	NOTARY_CERTIFICATE_FIELD_LABEL,
 	recipientColorAt,
+	signerFieldLabel,
 	type DocumentField,
 	type FieldType,
 	type Recipient,
@@ -293,7 +293,24 @@ const FIELD_TYPES = [
 ] as const
 
 /**
- * Who a field belongs to, as one line for a hover tooltip.
+ * What a placed field is called in the panel, tooltips and button names:
+ * "Jane Doe — Signature", or "Notary Jane Doe — Certificate" for the locked
+ * slot. Falls back to the stored label when the recipient has no name.
+ */
+function placedFieldLabel(
+	field: Pick<DocumentField, "type" | "label" | "purpose">,
+	recipient: { name?: string | null } | undefined
+): string {
+	return signerFieldLabel({
+		type: field.type,
+		signerName: recipient?.name,
+		purpose: field.purpose,
+		fallbackLabel: field.label,
+	})
+}
+
+/**
+ * The label plus the recipient's address, as one line for a hover tooltip.
  *
  * The address and not only the name, because the name alone does not identify
  * anyone on the documents this editor is actually used for: two affiants
@@ -303,22 +320,17 @@ const FIELD_TYPES = [
  * the thing that settles which Juan a slot is for.
  *
  * A role slot from an applied layout carries a synthesised `@placeholder`
- * address that can never receive anything, so it reports what the sidebar row
- * reports — printing the synthetic mailbox in a tooltip would read as a real
- * one somebody could chase.
+ * address that can never receive anything, so it is left out — printing the
+ * synthetic mailbox in a tooltip would read as a real one somebody could chase.
  */
-function describeAssignee(
+function placedFieldTooltip(
+	field: Pick<DocumentField, "type" | "label" | "purpose">,
 	recipient: { name?: string | null; email?: string | null } | undefined
-): string | null {
-	if (!recipient) {
-		return null
-	}
-	const name = recipient.name?.trim()
+): string {
+	const label = placedFieldLabel(field, recipient)
+	if (!recipient) return `${label} for an unknown recipient`
 	const email = recipient.email?.trim()
-	if (!email || isPlaceholderEmail(email)) {
-		return name || "Unassigned"
-	}
-	return name ? `${name} · ${email}` : email
+	return email && !isPlaceholderEmail(email) ? `${label} · ${email}` : label
 }
 
 export function FieldPlacementCanvas({
@@ -1955,7 +1967,7 @@ export function FieldPlacementCanvas({
 											/>
 											<div className="min-w-0 flex-1">
 												<p className="truncate text-sm font-medium">
-													{isLocked ? NOTARY_CERTIFICATE_FIELD_LABEL : field.label}
+													{placedFieldLabel(field, recipient)}
 												</p>
 												<p className="text-muted-foreground text-xs">
 													{field.type} · Page {field.position.pageNumber}
@@ -1972,7 +1984,7 @@ export function FieldPlacementCanvas({
 													variant="ghost"
 													size="sm"
 													onClick={() => handleFieldDelete(field.id)}
-													aria-label={`Delete ${field.label}`}
+													aria-label={`Delete ${placedFieldLabel(field, recipient)}`}
 													className="size-10 flex-shrink-0 p-0 text-red-500 hover:text-red-700 md:size-7"
 												>
 													×
@@ -2125,9 +2137,7 @@ export function FieldPlacementCanvas({
 								 * its own open state and a focusable trigger — a control, on
 								 * the one element that must offer none.
 								 */
-								const lockedTooltip = describeAssignee(recipient)
-									? `${describeAssignee(recipient)}: ${NOTARY_CERTIFICATE_FIELD_LABEL}`
-									: NOTARY_CERTIFICATE_FIELD_LABEL
+								const lockedTooltip = placedFieldTooltip(field, recipient)
 
 								return (
 									<div
@@ -2257,9 +2267,9 @@ export function FieldPlacementCanvas({
 											handleFieldDragStart(field, e)
 										}}
 										// The address as well as the name, for the reason given
-										// on `describeAssignee`. Free here: the recipient is
+										// on `placedFieldTooltip`. Free here: the recipient is
 										// already resolved above for the field's colour.
-										title={`${field.label} for ${describeAssignee(recipient) ?? "an unknown recipient"}`}
+										title={placedFieldTooltip(field, recipient)}
 									>
 										{/* The label turns with the field (AD4); the box does not. */}
 										<span
@@ -2305,7 +2315,7 @@ export function FieldPlacementCanvas({
 															handleFieldRotate(field.id)
 														}}
 														title={`Rotate field 90° (now ${field.rotation ?? 0}°)`}
-														aria-label={`Rotate ${field.label || field.type} 90 degrees clockwise`}
+														aria-label={`Rotate ${placedFieldLabel(field, recipient)} 90 degrees clockwise`}
 													>
 														↻
 													</button>
@@ -2329,7 +2339,7 @@ export function FieldPlacementCanvas({
 															handleFieldDelete(field.id)
 														}}
 														title="Delete field"
-														aria-label={`Delete ${field.label}`}
+														aria-label={`Delete ${placedFieldLabel(field, recipient)}`}
 													>
 														×
 													</button>

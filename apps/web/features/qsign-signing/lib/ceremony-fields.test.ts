@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import type { SigningField } from "@repo/contracts"
 
-import { fieldsForCeremony, toCeremonyField } from "./ceremony-fields"
+import { fieldsForCeremony, toCeremonyField, toCeremonyFields } from "./ceremony-fields"
 
 function field(overrides: Partial<SigningField> & Pick<SigningField, "id" | "role">): SigningField {
 	return {
@@ -48,5 +48,70 @@ describe("fieldsForCeremony", () => {
 			})
 		)
 		expect(ui.purpose).toBe("notary_certificate_signature")
+	})
+})
+
+describe("ceremony field labels", () => {
+	it("shows the signer's name and the field type", () => {
+		const ui = toCeremonyField(
+			field({ id: "p-1", role: "principal", signerUserId: "user-1", label: "Signature 1" }),
+			"Jane Doe"
+		)
+		expect(ui.label).toBe("Jane Doe — Signature")
+		expect(
+			toCeremonyField(
+				field({ id: "p-2", role: "principal", type: "initials", label: "Initial 2" }),
+				"Jane Doe"
+			).label
+		).toBe("Jane Doe — Initials")
+	})
+
+	it("names the notary on the locked certificate slot", () => {
+		const ui = toCeremonyField(
+			field({
+				id: "cert",
+				role: "notary",
+				signerUserId: "enp-1",
+				purpose: "notary_certificate_signature",
+				label: "Notary signature — certificate",
+			}),
+			"Jane Doe"
+		)
+		expect(ui.label).toBe("Notary Jane Doe — Certificate")
+	})
+
+	it("keeps the stored label when no name is known", () => {
+		expect(
+			toCeremonyField(field({ id: "p-1", role: "principal", label: "Signature 1" })).label
+		).toBe("Signature 1")
+		expect(toCeremonyField(field({ id: "p-1", role: "principal", label: null }), "  ").label).toBe(
+			"Signature"
+		)
+		expect(
+			toCeremonyField(
+				field({
+					id: "cert",
+					role: "notary",
+					purpose: "notary_certificate_signature",
+					label: null,
+				})
+			).label
+		).toBe("Notary signature — certificate")
+	})
+
+	it("numbers repeated labels so each field stays distinguishable", () => {
+		const ui = toCeremonyFields(
+			[
+				field({ id: "a", role: "principal" }),
+				field({ id: "b", role: "principal", type: "date" }),
+				field({ id: "c", role: "principal" }),
+			],
+			"Jane Doe"
+		)
+		expect(ui.map(item => item.label)).toEqual([
+			"Jane Doe — Signature 1",
+			"Jane Doe — Date",
+			"Jane Doe — Signature 2",
+		])
 	})
 })

@@ -281,7 +281,9 @@ describe("QsignSignerCeremony", () => {
 
 		const sheet = await openFieldsSheet(user)
 		expect(within(sheet).getByRole("status")).toHaveTextContent("Waiting for signers")
-		expect(within(sheet).getByRole("button", { name: "Sign ENP signature" })).toBeDisabled()
+		expect(
+			within(sheet).getByRole("button", { name: "Sign Atty. Elena Reyes — Signature" })
+		).toBeDisabled()
 		await user.click(within(sheet).getByRole("checkbox", { name: QSIGN_ASSENT_WORDING }))
 		expect(within(sheet).getByRole("button", { name: "Complete signature" })).toBeDisabled()
 
@@ -296,7 +298,9 @@ describe("QsignSignerCeremony", () => {
 		await waitFor(() => {
 			expect(screen.queryByRole("status")).toBeNull()
 		})
-		expect(within(sheet).getByRole("button", { name: "Sign ENP signature" })).toBeEnabled()
+		expect(
+			within(sheet).getByRole("button", { name: "Sign Atty. Elena Reyes — Signature" })
+		).toBeEnabled()
 	})
 
 	it("completes without a certificate upload and retries step-up with the same assent id", async () => {
