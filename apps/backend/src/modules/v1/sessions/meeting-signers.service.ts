@@ -506,12 +506,6 @@ export class MeetingSignersService {
 			quicksignSignerRows?: QuicksignSignerPersistRow[]
 			/** Restart-after-decline: keep already-assigned people even if they left the video room. */
 			allowAssignedWithoutLiveJoin?: boolean
-			/**
-			 * IEN prepare checklist: after the ENP confirms the roster, do not auto-enroll
-			 * the booking client when the submitted assignments are ENP-only. REN Add Signers
-			 * does not set this, so existing meeting behavior is unchanged.
-			 */
-			skipPreSignedBookingClientFallback?: boolean
 		}
 	): Promise<ListMeetingDocumentSignerAssignmentsResult> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
@@ -683,11 +677,9 @@ export class MeetingSignersService {
 		// Pre-signed DocOnChain projects only list the ENP, but the appointment client is still the
 		// principal who attests before sealing and signs the ENB pad afterwards.
 		const preSignedClientPrincipalId =
-			options?.skipPreSignedBookingClientFallback
-				? null
-				: preSignedEnpOnly && apt.clientUserId && apt.clientUserId !== apt.enpUserId
-					? apt.clientUserId
-					: null
+			preSignedEnpOnly && apt.clientUserId && apt.clientUserId !== apt.enpUserId
+				? apt.clientUserId
+				: null
 
 		// ENP/notary always signs last — ignore client-provided notarial order.
 		const orderedSigners = preSignedEnpOnly
