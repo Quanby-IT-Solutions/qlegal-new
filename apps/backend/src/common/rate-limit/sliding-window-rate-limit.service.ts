@@ -16,6 +16,9 @@ export type SlidingWindowRateLimitParams = {
 	failClosed?: boolean
 }
 
+/** How often the in-memory fallback sweeps idle keys. */
+const MEMORY_SWEEP_INTERVAL_MS = 60_000
+
 const SLIDING_WINDOW_LUA = `
 local key = KEYS[1]
 local now = tonumber(ARGV[1])
@@ -39,7 +42,9 @@ return 1
 @Injectable()
 export class SlidingWindowRateLimitService {
 	private readonly logger = new Logger(SlidingWindowRateLimitService.name)
-	private readonly hits = new Map<string, number[]>()
+	/** Per-key hit times plus the window they were counted in, so idle keys can be swept. */
+	private readonly hits = new Map<string, { times: number[]; windowMs: number }>()
+	private lastMemorySweepAt = 0
 	private redisUnavailableLogged = false
 
 	constructor(private readonly redis: RedisService) {}
@@ -78,12 +83,28 @@ export class SlidingWindowRateLimitService {
 	private checkMemory(key: string, params: SlidingWindowRateLimitParams): void {
 		const { limit, windowMs, message } = params
 		const now = Date.now()
-		const arr = (this.hits.get(key) ?? []).filter(t => now - t < windowMs)
+		this.sweepIdleMemoryKeys(now)
+		const arr = (this.hits.get(key)?.times ?? []).filter(t => now - t < windowMs)
 		if (arr.length >= limit) {
 			throw new ORPCError("TOO_MANY_REQUESTS", { message })
 		}
 		arr.push(now)
-		this.hits.set(key, arr)
+		this.hits.set(key, { times: arr, windowMs })
+	}
+
+	/**
+	 * Drop keys whose newest hit is older than their own window. Without this the fallback map
+	 * keeps one entry per key ever seen (every user id, IP, token), which only ever grows. Runs
+	 * at most once per {@link MEMORY_SWEEP_INTERVAL_MS}, so the cost is amortized over many calls,
+	 * and it only removes entries that could no longer count toward any limit.
+	 */
+	private sweepIdleMemoryKeys(now: number): void {
+		if (now - this.lastMemorySweepAt < MEMORY_SWEEP_INTERVAL_MS) return
+		this.lastMemorySweepAt = now
+		for (const [key, entry] of this.hits) {
+			const newest = entry.times.at(-1)
+			if (newest === undefined || now - newest >= entry.windowMs) this.hits.delete(key)
+		}
 	}
 
 	private async checkRedis(

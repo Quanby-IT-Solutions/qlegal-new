@@ -70,6 +70,7 @@ import type {
 } from "../lib/constants"
 import { formatConsultationSchedule, isFutureSlot } from "../lib/consultation-schedule"
 import { resolveCreatedDocumentReviewRedirectHref } from "../lib/document-review-detail-route"
+import { isUploadLocationVerificationRequiredError } from "../lib/upload-location-error"
 import { canSubmitDocumentUploadWithOfflineSchedule } from "../lib/firm-offline-schedule-gate"
 import {
 	canSubmitDocumentUpload,
@@ -213,6 +214,11 @@ interface PrincipalUploadDocumentFormProps {
 	initialDurationMinutes?: number | null
 	/** True once a file is selected, so an empty modal can close without a warning. */
 	onHasSelectedFiles?: (hasFiles: boolean) => void
+	/**
+	 * The server rejected the submit with UPLOAD_LOCATION_VERIFICATION_REQUIRED. The host
+	 * re-opens the location gate. Form state is kept and nothing is resubmitted automatically.
+	 */
+	onUploadLocationVerificationRequired?: () => void
 }
 
 function SectionHeading({
@@ -250,6 +256,7 @@ export function PrincipalUploadDocumentForm({
 	lockNotarizationRen = false,
 	initialDurationMinutes = null,
 	onHasSelectedFiles,
+	onUploadLocationVerificationRequired,
 }: PrincipalUploadDocumentFormProps = {}) {
 	const router = useRouter()
 	const kycPathname = usePathname()
@@ -959,6 +966,8 @@ export function PrincipalUploadDocumentForm({
 				documentTypeIds: [],
 				enpId: targetEnpId ?? undefined,
 				enpClientInviteToken: lockedEnp?.inviteToken,
+				// RMS handoff: the server checks this token itself and then skips the location gate.
+				...(rmsHandoffToken ? { rmsHandoffToken } : {}),
 				...(lockedEnp?.source === "directory" || (!lockedEnp && Boolean(notary?.id))
 					? { enpSelectedByClient: true }
 					: {}),
@@ -1020,6 +1029,11 @@ export function PrincipalUploadDocumentForm({
 			)
 			void router.push(resolveCreatedDocumentReviewRedirectHref(created))
 		} catch (error) {
+			if (isUploadLocationVerificationRequiredError(error) && onUploadLocationVerificationRequired) {
+				// Keep the form as it is and ask for a fresh location check. No generic error toast.
+				onUploadLocationVerificationRequired()
+				return
+			}
 			toast.error(mutationErrorMessage(error))
 		}
 	}

@@ -20,7 +20,7 @@ describe("getVpnBlockReasonCopy", () => {
 		expect(getVpnBlockReasonCopy({ result }).description).toMatch(/WiFi network/i)
 	})
 
-	it("includes network and GPS countries for country mismatches", () => {
+	it("explains a country mismatch without naming either country", () => {
 		const result = {
 			allowed: false,
 			reason: "vpn_detected",
@@ -38,8 +38,9 @@ describe("getVpnBlockReasonCopy", () => {
 		const copy = getVpnBlockReasonCopy({ result })
 
 		expect(copy.title).toMatch(/different places/i)
-		expect(copy.description).toContain("US")
-		expect(copy.description).toContain("PH")
+		// Neither country is named, even when the data happens to carry one.
+		expect(copy.description).not.toContain("US")
+		expect(copy.description).not.toContain("PH")
 		expect(copy.description).toMatch(/private relay/i)
 	})
 

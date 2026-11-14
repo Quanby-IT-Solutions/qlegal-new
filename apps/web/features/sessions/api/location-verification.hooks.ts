@@ -10,6 +10,7 @@ import type {
 	DisputeVpnBlockResult,
 	VerifyLocationInput,
 	VerifyLocationResult,
+	VerifyUploadLocationInput,
 } from "@repo/contracts"
 
 import { orpcClient } from "@/services/orpc/client"
@@ -20,6 +21,7 @@ interface LocationVerificationClient {
 	session: {
 		locationVerification: {
 			verifyLocation: (p: VerifyLocationInput) => Promise<VerifyLocationResult>
+			verifyUploadLocation: (p: VerifyUploadLocationInput) => Promise<VerifyLocationResult>
 			checkVpn: (p: CheckVpnInput) => Promise<CheckVpnResult>
 			disputeVpnBlock: (p: DisputeVpnBlockInput) => Promise<DisputeVpnBlockResult>
 		}
@@ -40,6 +42,19 @@ export function useLocationVerification() {
 	return {
 		verifyLocation,
 	}
+}
+
+/**
+ * Verifies the signed-in user's location before a notarization upload. There is no appointment,
+ * and a successful result also writes the server-side upload location record.
+ */
+export function useUploadLocationVerification() {
+	return useMutation({
+		mutationFn: async (input: VerifyUploadLocationInput) =>
+			(
+				orpcClient as unknown as LocationVerificationClient
+			).session.locationVerification.verifyUploadLocation(input),
+	})
 }
 
 /**

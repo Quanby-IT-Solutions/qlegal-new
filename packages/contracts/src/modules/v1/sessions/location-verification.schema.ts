@@ -99,6 +99,14 @@ export const VerifyLocationInputSchema = z.object({
 	browserPublicIp: z.string().optional(),
 })
 
+/**
+ * Upload-scoped location verification (client document upload, notarization only).
+ * Same inputs as the lobby verify minus `appointmentId` — an upload has no appointment yet.
+ */
+export const VerifyUploadLocationInputSchema = VerifyLocationInputSchema.omit({
+	appointmentId: true,
+})
+
 export const VpnGateModeSchema = z.enum(["gps_first", "strict"])
 
 export const VpnGateDecisionSchema = z.enum(["allow", "warn", "block", "inconclusive"])
@@ -200,6 +208,7 @@ export type LocationReason = z.infer<typeof LocationReasonEnum>
 export type LocationVerificationDetails = z.infer<typeof LocationVerificationDetailsSchema>
 export type LocationDebugInfo = z.infer<typeof LocationDebugInfoSchema>
 export type VerifyLocationInput = z.infer<typeof VerifyLocationInputSchema>
+export type VerifyUploadLocationInput = z.infer<typeof VerifyUploadLocationInputSchema>
 export type CheckVpnInput = z.infer<typeof CheckVpnInputSchema>
 export type VerifyLocationResult = z.infer<typeof VerifyLocationResultSchema>
 export type CheckVpnResult = z.infer<typeof CheckVpnResultSchema>
@@ -209,3 +218,14 @@ export type DisputeVpnBlockInput = z.infer<typeof DisputeVpnBlockInputSchema>
 export type DisputeVpnBlockResult = z.infer<typeof DisputeVpnBlockResultSchema>
 export type LobbyLocationStatusInput = z.infer<typeof LobbyLocationStatusInputSchema>
 export type LobbyLocationStatusResult = z.infer<typeof LobbyLocationStatusResultSchema>
+
+/**
+ * Stable machine-readable code carried in `error.data.code` when
+ * `documentReviewRequest.create` rejects a notarization request because the caller has no
+ * recent allowed upload location verification (server enforcement, flag-controlled).
+ */
+export const UPLOAD_LOCATION_VERIFICATION_REQUIRED_CODE = "UPLOAD_LOCATION_VERIFICATION_REQUIRED"
+
+/** User-facing message for that rejection. Safe to show as is; leaks no location detail. */
+export const UPLOAD_LOCATION_VERIFICATION_REQUIRED_MESSAGE =
+	"Please verify your location again to submit this request."

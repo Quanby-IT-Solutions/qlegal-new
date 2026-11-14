@@ -41,13 +41,13 @@ import {
 	buildLobbyGeolocationOptions,
 	locationStatusFromGeoErrorCode,
 } from "@/features/sessions/lib/progressive-geolocation"
+import { classifyVerifyLocationResult } from "@/features/sessions/lib/location-verdict"
 import {
 	confirmedVpnGpsFailureResult,
 	GPS_FIRST_NETWORK_NOTICE,
 	isQuickVpnCheckPassed,
 	shouldBlockOnWebrtcMismatch,
 	shouldHardBlockConfirmedVpnGpsFailure,
-	shouldTreatAsVpnBlock,
 	vpnInfoFromCheckResult,
 } from "@/features/sessions/lib/vpn-block-ui"
 import { env } from "@/env"
@@ -420,18 +420,19 @@ export function LobbyLocationBlocker({
 				onSuccess: result => {
 					setExpectedIp(result.clientIp ?? null)
 
-					if (vpnDetectionEnabled && shouldTreatAsVpnBlock(result)) {
+					const outcome = classifyVerifyLocationResult(result, { vpnDetectionEnabled })
+					if (outcome === "vpn") {
 						setLocationStatus("vpn_detected")
 						const info = vpnInfoFromCheckResult(result) ?? vpnInfoFromVerifyResult(result)
 						if (info) setVpnInfo(info)
-					} else if (result.allowed) {
-						if (vpnDetectionEnabled && result.clientIp) {
-							setIsClientValidationPending(true)
-							setLocationStatus("checking_location")
-						} else {
-							setLocationStatus("verified")
-						}
+					} else if (outcome === "allowed_needs_network_cross_check") {
+						setIsClientValidationPending(true)
+						setLocationStatus("checking_location")
+					} else if (outcome === "allowed") {
+						setLocationStatus("verified")
 					} else {
+						// outside_philippines and every other refusal use the lobby's error dialog,
+						// which picks its copy from the result's reason.
 						setLocationStatus("error")
 					}
 					setVerificationResult(result)

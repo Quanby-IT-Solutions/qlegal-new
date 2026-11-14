@@ -171,20 +171,11 @@ export function getVpnBlockReasonCopy({ result, ipInfo }: VpnBlockReasonInput): 
 	}
 
 	if (result?.debugInfo?.errorCode === "VPN_COUNTRY_MISMATCH") {
-		const gpsCountry = result.details?.countryCode
-		const networkCountry =
-			result.ipApiDetails?.countryCode ??
-			result.vpnDetails?.isocode ??
-			result.vpnDetails?.country ??
-			ipInfo?.country
-		const countryText =
-			networkCountry && gpsCountry
-				? ` The network appears to be in ${networkCountry}, and your device location is ${gpsCountry}.`
-				: ""
-
+		// The server does not name either country (they stay in server logs), and neither does this copy.
 		return {
 			title: "Your network and your device are in different places",
-			description: `Your device location and your network don't match.${countryText} Turn off any VPN or private relay so they can match, or report this if that doesn't apply.`,
+			description:
+				"Your device location and your network don't match. Turn off any VPN or private relay so they can match, or report this if that doesn't apply.",
 		}
 	}
 
