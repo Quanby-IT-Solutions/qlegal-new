@@ -1,5 +1,7 @@
 import type { Request } from "express"
 
+import { getClientIp } from "@/common/http/client-ip"
+
 import { normalizeIpv4, resolvePublicClientIpv4 } from "./client-ipv4"
 
 export interface EffectiveClientIpResult {
@@ -176,7 +178,28 @@ export function resolveEffectiveClientIp(
 	browserPublicIp?: string | null,
 	config?: TrustedProxyConfig
 ): EffectiveClientIpResult {
-	const rawHeader = getLocationClientIp(req, config)
+	return combineClientIps(getLocationClientIp(req, config), browserPublicIp)
+}
+
+/**
+ * Same as {@link resolveEffectiveClientIp} but the header-side address comes from `getClientIp`
+ * (one trusted proxy hop, right-most `X-Forwarded-For` entry), which takes no configuration and
+ * ignores `cf-connecting-ip` and `x-real-ip` outright. Used by the upload gate, which is
+ * server-enforced. Since dev hardened `getLocationClientIp` (trusted proxy CIDRs and hop count)
+ * the two agree on a simple one-hop deployment; this one stays the stricter, config-free variant.
+ */
+export function resolveHardenedEffectiveClientIp(
+	req: Request,
+	browserPublicIp?: string | null
+): EffectiveClientIpResult {
+	const hop = getClientIp(req)
+	return combineClientIps(hop === "unknown" ? null : hop, browserPublicIp)
+}
+
+function combineClientIps(
+	rawHeader: string | null,
+	browserPublicIp?: string | null
+): EffectiveClientIpResult {
 	const headerIp = rawHeader ? normalizeIpv4(rawHeader) : null
 	const headerPublic = headerIp && resolvePublicClientIpv4([headerIp]) ? headerIp : null
 

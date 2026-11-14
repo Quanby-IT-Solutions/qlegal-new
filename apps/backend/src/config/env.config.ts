@@ -681,6 +681,36 @@ export const env = createEnv({
 		SESSION_DEV_RELAX_LOCATION: z.enum(["true", "false"]).optional(),
 		/** Max age (minutes) of a successful `session_location_verify` audit row to satisfy the token gate. */
 		SESSION_LOCATION_TOKEN_TTL_MIN: z.coerce.number().int().min(1).max(120).default(5),
+		/**
+		 * Server enforcement of the client upload location gate. Only the exact string `"true"` turns it
+		 * on; unset (the default) is off and `documentReviewRequest.create` behaves as before. When on, a
+		 * notarization `create` needs a recent allowed `upload_location_verify` audit row for the caller.
+		 * DMS partner-delegated calls are exempt. Keep off in production until the rollout in
+		 * docs/ops/session-location-vpn-gate.md is complete.
+		 */
+		SESSION_UPLOAD_LOCATION_ENFORCEMENT_ENABLED: z.enum(["true", "false"]).optional(),
+		/**
+		 * Max age (minutes) of an allowed upload location record for it to satisfy `create`. Must stay
+		 * above the web client's 10-minute success cache plus realistic form-fill time.
+		 */
+		SESSION_UPLOAD_LOCATION_TOKEN_TTL_MIN: z.coerce.number().int().min(1).max(240).default(30),
+		/**
+		 * Per-user rate limit on `/upload-location/verify` (each call can hit the geocoder and the
+		 * VPN reputation providers). Sliding window; defaults to 10 attempts per minute, which is
+		 * well above a real user's retries.
+		 */
+		SESSION_UPLOAD_LOCATION_VERIFY_RATE_LIMIT_MAX: z.coerce
+			.number()
+			.int()
+			.min(1)
+			.max(10_000)
+			.default(10),
+		SESSION_UPLOAD_LOCATION_VERIFY_RATE_LIMIT_WINDOW_MS: z.coerce
+			.number()
+			.int()
+			.min(1_000)
+			.max(24 * 60 * 60_000)
+			.default(60_000),
 		/** ISO-2 country code the lobby requires (defaults to PH). */
 		SESSION_REQUIRE_COUNTRY: z.string().length(2).default("PH"),
 		/** Legacy embassy radius (km); unused while lobby verification is PH-only. */

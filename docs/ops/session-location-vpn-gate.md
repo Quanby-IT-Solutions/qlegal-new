@@ -205,6 +205,88 @@ Rules: `docker/prometheus/qlegal-location-alerts.yml`.
 
 - `SESSION_DEV_RELAX_LOCATION=true` — development only, double-gated on `NODE_ENV`.
 
+## Upload location gate (notarization uploads)
+
+Clients are verified to be in the Philippines before a **notarization** upload. Two halves:
+
+- **Web gate (live, no flag).** A modal runs the same pipeline as the lobby (quick VPN check when
+  `NEXT_PUBLIC_SESSION_VPN_DETECTION_ENABLED` is on, browser GPS with a 25 s timeout, server verify, WebRTC
+  cross-check) before the client upload dialog opens and before "Submit intake" on the enterprise intake
+  page. A success is cached in browser memory for 10 minutes (per user, successes only). Consultations,
+  guest uploads, the ENP/secretary "Upload for client" dialogs, the in-session upload modal, the DMS
+  handoff page and the RMS handoff upload are not gated.
+- **Server enforcement (flag, default OFF).** `SESSION_UPLOAD_LOCATION_ENFORCEMENT_ENABLED=true` makes
+  `DocumentReviewRequestsService.create` (and `EnterpriseIntakeService.submit` as a pre-flight) require an
+  allowed `upload_location_verify` audit record for the signed-in user within
+  `SESSION_UPLOAD_LOCATION_TOKEN_TTL_MIN` (default 30). Rejection is `FORBIDDEN` with code
+  `UPLOAD_LOCATION_VERIFICATION_REQUIRED`. Only notarization is checked.
+  - Exempt, set only by server code: DMS partner-delegated calls (`req.partnerDelegation`, set by the
+    delegation middleware after the API key and linked-user token validate) and the DMS handoff submit
+    (`PartnerDocumentsService.submitHandoff`), and the RMS handoff upload. The RMS bypass is set by the
+    `create` handler only when the input carries an `rmsHandoffToken` that the server validates itself
+    (`resolveRmsHandoffUploadBypass`, sharing `prepareRmsUpload`'s checks): a real, unexpired token claimed
+    by the authenticated user, with an active RMS upload permission, whose imported file is exactly the input's
+    documents (one file; repeats of that same id count once; any extra file keeps the upload gated), and that
+    has not been used yet. It is single use: once `create` links the file to a
+    review request the token no longer bypasses. Any validation failure is not an error: the upload is
+    gated as normal. No header or body field can set the bypass.
+    **Concurrency (atomic claim):** the token is validated before the transaction, but `create` then claims
+    the handoff inside its own transaction: `UPDATE partner_document_handoffs SET review_request_id = <new>
+    WHERE id = <handoff> AND claimed_by_user_id = <user> AND file_object_id IN (<file>) AND review_request_id
+    IS NULL RETURNING id` (`claimRmsHandoffForReview`), and it must change exactly one row. The handler
+    passes the validated handoff id to `create` through the server-only `rmsHandoffId` option, never from
+    client input. Postgres row-locks the handoff on that UPDATE, so of two simultaneous creates with one
+    token the second waits for the first to commit, matches no row and fails with `CONFLICT`, code
+    `RMS_HANDOFF_ALREADY_USED`. The error aborts that transaction, so the loser leaves no review, file rows
+    or binding. No separate lock is used. The claim runs for a consultation too (the token is consumed),
+    although the location guard never checks consultations.
+  - `POST /api/v1/upload-location/verify` is deliberately outside the partner-delegation allowlist.
+  - A successful verify always writes the record, whether or not the flag is on, so the flag can be turned
+    on without a gap.
+  - The record write fails closed: if the `upload_location_verify` row cannot be saved, an otherwise
+    allowed verify returns `server_error` (`allowed: false`, `debugInfo.errorCode` `AUDIT_WRITE_FAILED`)
+    instead of telling the client it passed. A verify that was already blocked keeps its own reason.
+    Lobby (`session_location_verify`) verdicts are unchanged.
+  - `POST /api/v1/upload-location/verify` is rate limited per user (sliding window, default 10 per minute;
+    `SESSION_UPLOAD_LOCATION_VERIFY_RATE_LIMIT_MAX` and `..._WINDOW_MS`). Over the limit it returns
+    `TOO_MANY_REQUESTS`, which the modal shows as the generic error with Retry.
+  - **The limiter is deliberately fail-open.** The call does not set `failClosed`. With Redis configured
+    but down, `failClosed: true` would answer `SERVICE_UNAVAILABLE` to every verify (so no one could
+    upload) for as long as Redis is out; without it the limiter falls back to a per-process in-memory
+    window (limits then apply per backend replica, so they loosen by the replica count). With no
+    `REDIS_URL` the in-memory window is always used, and `failClosed` would make no difference there.
+    Accepted because the limit protects provider cost, not an auth boundary. The in-memory fallback
+    now sweeps idle keys (at most once a minute, only keys past their own window), so it no longer
+    grows with every user seen.
+  - Lookups of the latest record use the `audit_events (actor_user_id, event_type, occurred_at)` index.
+  - On web, a server `vpn_detected` refusal always shows the VPN copy in the upload gate, whether or not
+    `NEXT_PUBLIC_SESSION_VPN_DETECTION_ENABLED` is on.
+
+**What the record proves (and does not).** An `upload_location_verify` row with `allowed: true` proves that a
+verify call from that signed-in user succeeded: the coordinates the browser sent geocoded to the Philippines
+and, when the VPN lanes are on, the network checks did not object. It does **not** prove the person was
+physically at those coordinates. The server trusts the client-supplied coordinates, and the
+`browserPublicIp` the client reports can stand in for the server-observed address in the VPN lanes.
+Hardening this (verifying coordinates against network evidence and removing the `browserPublicIp` fallback)
+is **deferred to T-003** (the accuracy work); do not describe the record as proof of presence in
+compliance or support answers until then.
+
+**Rollout order.** (1) Ship with the flag off. (2) Staging: turn the flag on and confirm which callers fail.
+Expected: guest landing resume, the mobile app, and possibly the unreferenced "Send document for review"
+form. Not expected: the dialog or intake page with a record, the DMS and RMS handoffs, ENP/secretary uploads,
+delegated DMS calls. (3) **Production: keep the flag off** until the guest resume path and the mobile app
+run the gate or are otherwise handled.
+
+**Metrics.** `qlegal_upload_location_events_total{event,reason}`: `verify_allowed`, `verify_blocked` (reason
+is the verdict reason) and `enforcement_rejected` (reason is the caller: `create` or `enterprise_intake`).
+Rule `QlegalUploadLocationEnforcementRejections` is in `docker/prometheus/qlegal-location-alerts.yml`.
+The lobby counters are untouched.
+
+**Where the inside/outside decision lives.** Server: `decidePhilippinesLocation` in
+`apps/backend/src/modules/v1/sessions/lib/philippines-location-decision.ts`, used by both the lobby and the
+upload verify through `runVerification`. Web: `classifyVerifyLocationResult` in
+`apps/web/features/sessions/lib/location-verdict.ts`, used by both the lobby blocker and the upload gate.
+
 ## Known gaps
 
 - Client IP for this gate now follows the trusted proxy chain in `lib/get-client-ip.ts`:

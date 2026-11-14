@@ -7,6 +7,7 @@ import type { Request, Response } from "express"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { v1 } from "@/config/api-versions.config"
 
+import { resolveRmsHandoffUploadBypass } from "@/modules/v1/partner/lib/rms-handoff"
 import { DocumentReviewRequestsService } from "./document-review-requests.service"
 
 function readQlegal(context: unknown): QlegalSessionContext | null {
@@ -126,7 +127,28 @@ export class DocumentReviewRequestsController {
 			// meant no request could be created from the phone.
 			if (key && input.dmsBatchId && key !== input.dmsBatchId)
 				throw new ORPCError("BAD_REQUEST", { message: "Idempotency-Key must match dmsBatchId" })
-			return this.service.create(qlegal, input)
+			// Partner-delegated calls (the DMS partner server has no browser, so no GPS) are the only
+			// exemption from upload location enforcement. `req.partnerDelegation` is assigned solely by
+			// the delegation middleware after it validates the API key and linked-user token; it is
+			// never derived from a header, a body field or the user's role.
+			//
+			// The RMS handoff is also ungated (decided). It is the one other server-set bypass: it is
+			// true only when the input carries an `rmsHandoffToken` that the server itself validates
+			// (a real, unexpired, unused token claimed by THIS authenticated user, whose staged file
+			// is the input's only document). Any failure resolves to null: gated as normal.
+			const rmsBypass = req.partnerDelegation
+				? null
+				: await resolveRmsHandoffUploadBypass({
+						userId: qlegal.userId,
+						token: input.rmsHandoffToken,
+						fileObjectIds: input.documents.map(doc => doc.fileObjectId),
+					})
+			// `rmsHandoffId` tells `create` which handoff to claim atomically in its transaction, so two
+			// concurrent creates with one token cannot both succeed.
+			return this.service.create(qlegal, input, {
+				skipUploadLocationCheck: Boolean(req.partnerDelegation) || rmsBypass !== null,
+				rmsHandoffId: rmsBypass?.handoffId,
+			})
 		})
 	}
 

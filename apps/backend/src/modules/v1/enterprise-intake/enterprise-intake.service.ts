@@ -52,6 +52,7 @@ import { safeOriginalFileName } from "@/modules/v1/files/document-storage-key"
 import { FilesService } from "@/modules/v1/files/files.service"
 import { isDocxFile } from "@/modules/v1/legal-templates/docx-template-utils"
 import { LegalTemplatesService } from "@/modules/v1/legal-templates/legal-templates.service"
+import { assertUploadLocationVerified } from "@/modules/v1/sessions/lib/upload-location-guard"
 import { loadFirmBranding } from "@/modules/v1/sub-orgs/lib/firm-scope"
 
 import { newEnterpriseIntakeToken } from "./lib/intake-token"
@@ -820,6 +821,17 @@ export class EnterpriseIntakeService {
 				nextUrl: "/book-appointments?tab=uploads",
 			}
 		}
+
+		// Pre-flight upload location enforcement (flag-controlled, notarization only) before any
+		// write, token-use increment, template render or file upload, so a rejection leaves no
+		// `failed` submission row and no wasted work. The reuse early return above is exempt:
+		// it creates nothing. No bypass is passed, so intake is checked as the end-client
+		// (`ctx.userId`); `create` runs the same guard again.
+		await assertUploadLocationVerified({
+			userId: ctx.userId,
+			appointmentPurpose: "notarization",
+			caller: "enterprise_intake",
+		})
 
 		const assignedEnpUserId = await resolveDesignatedEnp({
 			subOrgId: tokenRow.subOrgId,
