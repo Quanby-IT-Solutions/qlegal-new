@@ -1107,7 +1107,7 @@ describe("QuicksignService", () => {
 	})
 
 	describe("syncQuicksignPlotSigners (pre-signed Viewer)", () => {
-		it("replaces stamp-enrolled Signers with Viewers via ensureGuestParticipantRole", async () => {
+		it("registers unsigned mixed to_sign parties as Signers, not Viewers", async () => {
 			const { service, dc } = createService()
 			dc.getProjectDetails.mockResolvedValue({
 				signers: [
@@ -1169,13 +1169,165 @@ describe("QuicksignService", () => {
 				expect.objectContaining({
 					projectUuid: "dc-presigned-plot",
 					email: "invited@example.com",
-					signerRole: "Viewer",
+					signerRole: "Signer",
 					existing: expect.objectContaining({
 						email: "invited@example.com",
 						isViewer: false,
 					}),
 				})
 			)
+			expect(dc.addSigner).not.toHaveBeenCalled()
+		})
+
+		it("registers selected presigned parties as Viewers and to_sign parties as Signers", async () => {
+			const { service, dc } = createService()
+			dc.getProjectDetails.mockResolvedValue({ signers: [] })
+			const now = new Date("2026-11-01T00:00:00.000Z")
+			const base = {
+				projectId: "qs-1",
+				sequenceOrder: 1,
+				createdAt: now,
+				updatedAt: now,
+			}
+
+			await (
+				service as unknown as {
+					syncQuicksignPlotSigners: (
+						enpUserId: string,
+						projectUuid: string,
+						signers: Array<{
+							id: string
+							projectId: string
+							email: string
+							firstName: string
+							lastName: string
+							role: "principal" | "witness"
+							sequenceOrder: number
+							signedAt: Date | null
+							createdAt: Date
+							updatedAt: Date
+						}>,
+						opts?: { preSignedEnpOnly?: boolean }
+					) => Promise<void>
+				}
+			).syncQuicksignPlotSigners(
+				"enp-1",
+				"dc-mixed-plot",
+				[
+					{
+						...base,
+						id: "signer-chano",
+						email: "chano@example.com",
+						firstName: "chano",
+						lastName: "montesor",
+						role: "principal",
+						signedAt: null,
+					},
+					{
+						...base,
+						id: "signer-luke",
+						email: "luketest01@yopmail.com",
+						firstName: "rfqwedasd",
+						lastName: "ntjyukhjk",
+						role: "principal",
+						sequenceOrder: 2,
+						signedAt: null,
+					},
+					{
+						...base,
+						id: "signer-ana",
+						email: "clienttestaccount@yopmail.com",
+						firstName: "zcxzcxzcx",
+						lastName: ".",
+						role: "principal",
+						sequenceOrder: 3,
+						signedAt: now,
+					},
+				],
+				{ preSignedEnpOnly: true }
+			)
+
+			const roles = dc.ensureGuestParticipantRole.mock.calls.map(call => {
+				const args = call[0] as { email: string; signerRole: string } | undefined
+				if (!args) throw new Error("ensureGuestParticipantRole was called without args")
+				return [args.email, args.signerRole]
+			})
+			expect(roles).toEqual([
+				["clienttestaccount@yopmail.com", "Viewer"],
+				["chano@example.com", "Signer"],
+				["luketest01@yopmail.com", "Signer"],
+			])
+			expect(roles.map((entry: string[]) => entry[0])).not.toContain("excluded@example.com")
+		})
+
+		it("registers an invited to_sign Client as a Signer when the uploader principal is excluded and a presigned party is a Viewer", async () => {
+			const { service, dc } = createService()
+			dc.getProjectDetails.mockResolvedValue({ signers: [] })
+			const now = new Date("2026-11-01T00:00:00.000Z")
+			const base = {
+				projectId: "qs-1",
+				sequenceOrder: 1,
+				createdAt: now,
+				updatedAt: now,
+			}
+
+			await (
+				service as unknown as {
+					syncQuicksignPlotSigners: (
+						enpUserId: string,
+						projectUuid: string,
+						signers: Array<{
+							id: string
+							projectId: string
+							email: string
+							firstName: string
+							lastName: string
+							role: "principal" | "witness"
+							sequenceOrder: number
+							signedAt: Date | null
+							createdAt: Date
+							updatedAt: Date
+						}>,
+						opts?: { preSignedEnpOnly?: boolean }
+					) => Promise<void>
+				}
+			).syncQuicksignPlotSigners(
+				"enp-1",
+				"dc-doc179",
+				[
+					{
+						...base,
+						id: "signer-luke",
+						email: "luketest01@yopmail.com",
+						firstName: "rfqwedasd",
+						lastName: "ntjyukhjk",
+						role: "principal",
+						signedAt: null,
+					},
+					{
+						...base,
+						id: "signer-zcx",
+						email: "clienttestaccount@yopmail.com",
+						firstName: "zcxzcxzcx",
+						lastName: ".",
+						role: "principal",
+						sequenceOrder: 2,
+						signedAt: now,
+					},
+				],
+				{ preSignedEnpOnly: true }
+			)
+
+			const roles = dc.ensureGuestParticipantRole.mock.calls.map(call => {
+				const args = call[0] as { email: string; signerRole: string } | undefined
+				if (!args) throw new Error("ensureGuestParticipantRole was called without args")
+				return [args.email, args.signerRole]
+			})
+			expect(roles).toEqual([
+				["clienttestaccount@yopmail.com", "Viewer"],
+				["luketest01@yopmail.com", "Signer"],
+			])
+			expect(roles.map(entry => entry[0])).not.toContain("chano@example.com")
 			expect(dc.addSigner).not.toHaveBeenCalled()
 		})
 	})
