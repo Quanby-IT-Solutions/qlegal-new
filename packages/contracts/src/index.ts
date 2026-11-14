@@ -490,6 +490,12 @@ export {
 	type PartyGovernmentId,
 } from "./modules/v1/registry/party-identity-evidence.js"
 export {
+	notarialBookLocationLabel,
+	notarialBookLocationLines,
+	resolveNotarialBookPlace,
+	type NotarialBookLocationInput,
+} from "./modules/v1/registry/notarial-book-location.js"
+export {
 	NOTARIAL_BOOK_FOR_SIGNATURE,
 	NOTARIAL_BOOK_PRE_SIGNED,
 	NOTARIAL_BOOK_SIGNING_DATE_MISSING,

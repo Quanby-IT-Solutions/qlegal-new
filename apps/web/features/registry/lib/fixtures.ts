@@ -2,7 +2,7 @@ import {
 	enpRemarksForNotarialBook,
 	formatPartyGovernmentIdEvidence,
 	NOTARIAL_BOOK_ADDRESS_MISSING,
-	NOTARIAL_BOOK_PARTIES_IN_PHILIPPINES,
+	notarialBookLocationLines,
 	parseDocumentNoFromActNumber,
 	resolvePartyGovernmentId,
 	type EnbAccessRequest,
@@ -321,23 +321,13 @@ export function generateCsvContent(acts: RegistryAct[]): string {
 					`${r.requestType}${r.certifiedTrueCopy ? " (CTC)" : ""}: ${r.requesterName} — ${r.outcome}`
 			)
 			.join(" | ")
-		const listed = a.location?.trim() ?? ""
-		const place =
-			a.notarizationLocation?.trim() ||
-			(listed &&
-			listed !== "—" &&
-			listed !== "-" &&
-			!listed.startsWith("Book ") &&
-			listed !== NOTARIAL_BOOK_PARTIES_IN_PHILIPPINES &&
-			listed !== a.appointmentLocation?.trim()
-				? listed
-				: "") ||
-			""
-		const philippinesStatement = /embassy|consular|honorary consul|extraterritorial/i.test(place)
-			? `Party is abroad (${place})`
-			: place
-				? `All parties are within the Philippines; ${place}`
-				: "All parties are within the Philippines"
+		// The same resolver as the registry detail, the book PDF and the print view (QUA-622).
+		const philippinesStatement = notarialBookLocationLines({
+			notarizationLocation: a.notarizationLocation,
+			appointmentLocation: a.appointmentLocation,
+			listedLocation: a.location,
+			partySigningLocations: a.partySigningLocations,
+		}).join("; ")
 		return [
 			displayEntryNumber(a),
 			scNotarialActLabel(a.actType),

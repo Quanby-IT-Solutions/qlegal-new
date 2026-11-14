@@ -42,6 +42,7 @@ import {
 	REGISTRY_SC_ENVIRONMENT_LABELS,
 	type RegistryAct,
 } from "../lib/fixtures"
+import { formatRegistryDateTime, formatRegistryShortDate } from "../lib/format-registry-date-time"
 import { formatRegistryScreenFee } from "../lib/format-registry-fees-charged"
 import { partyIdLines } from "../lib/party-id-lines"
 import { scNotarialActLabel, scNotarizationMode } from "../lib/sc-notarial-act-labels"
@@ -51,28 +52,6 @@ import {
 	RegistryStorageStatusBadge,
 	RegistryUpgradeStorageButton,
 } from "./registry-storage-controls"
-
-function formatRegistryDateTime(iso: string): string {
-	const date = new Date(iso)
-	if (Number.isNaN(date.getTime())) return iso
-	return date.toLocaleString(undefined, {
-		month: "short",
-		day: "2-digit",
-		year: "numeric",
-		hour: "2-digit",
-		minute: "2-digit",
-	})
-}
-
-function formatShortDate(iso: string): string {
-	const date = new Date(iso)
-	if (Number.isNaN(date.getTime())) return iso
-	return date.toLocaleDateString(undefined, {
-		month: "short",
-		day: "2-digit",
-		year: "numeric",
-	})
-}
 
 function copyToClipboard(value: string, label: string) {
 	void navigator.clipboard.writeText(value)
@@ -534,7 +513,8 @@ export function RegistryExpandPanel({
 								<div className="space-y-0.5">
 									<p className="wrap-break-word text-sm font-medium">{att.signerName}</p>
 									<p className="text-muted-foreground text-xs">
-										{IEN_ATTESTATION_ROLE_LABELS[att.role]} · {formatShortDate(att.confirmedAt)}
+										{IEN_ATTESTATION_ROLE_LABELS[att.role]} ·{" "}
+										{formatRegistryShortDate(att.confirmedAt)}
 									</p>
 								</div>
 								<div className="bg-background max-h-32 overflow-y-auto overflow-x-hidden rounded-md border px-3 py-2">
@@ -576,7 +556,7 @@ export function RegistryExpandPanel({
 								<div className="min-w-0 flex-1 space-y-0.5">
 									<p className="wrap-break-word text-sm font-medium">{sig.signerName}</p>
 									<p className="text-muted-foreground text-xs capitalize">
-										{sig.signerRole ?? "signer"} · {formatShortDate(sig.signedAt)}
+										{sig.signerRole ?? "signer"} · {formatRegistryShortDate(sig.signedAt)}
 									</p>
 								</div>
 							</li>
@@ -618,7 +598,7 @@ export function RegistryExpandPanel({
 										{request.lawfulPurpose}
 									</p>
 									<p className="text-muted-foreground text-xs">
-										Requested {formatShortDate(request.requestedAt)}
+										Requested {formatRegistryShortDate(request.requestedAt)}
 									</p>
 								</div>
 								{request.outcome === "pending" && onReviewAccessRequest ? (

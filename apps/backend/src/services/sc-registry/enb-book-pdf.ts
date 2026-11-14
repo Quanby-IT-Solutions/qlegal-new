@@ -9,6 +9,7 @@ import {
 	isNotarialWitnessRole,
 	NOTARIAL_BOOK_ADDRESS_MISSING,
 	notarialBookDocumentStatusLines,
+	notarialBookLocationLines,
 	resolvePartyGovernmentId,
 	type RegistryAct,
 } from "@repo/contracts"
@@ -290,27 +291,13 @@ export function documentDescription(
 	return title ? `${title}\n${status}` : status
 }
 
-function partySigningPlace(act: RegistryAct): string {
-	const places: string[] = []
-	const seen = new Set<string>()
-	for (const raw of act.partySigningLocations ?? []) {
-		const place = raw.trim()
-		if (!place || seen.has(place)) continue
-		seen.add(place)
-		places.push(place)
-	}
-	return places.join("; ")
-}
-
-/** Same location rules as the HTML register so the cell is never blank in one export only. */
-function partiesLocation(act: RegistryAct): string {
-	const location = act.notarizationLocation?.trim() || partySigningPlace(act) || ""
-	if (/embassy|consular|honorary consul|extraterritorial/i.test(location)) {
-		return `Party is abroad (${location})`
-	}
-	return location
-		? `All parties are within the Philippines; ${location}`
-		: "All parties are within the Philippines"
+/** The same resolver as the registry detail, the print view and the CSV (QUA-622). */
+export function partiesLocation(act: RegistryAct): string {
+	return notarialBookLocationLines({
+		notarizationLocation: act.notarizationLocation,
+		appointmentLocation: act.appointmentLocation,
+		partySigningLocations: act.partySigningLocations,
+	}).join("; ")
 }
 
 /** Mid-session placeholder. A cancelled session keeps the reason recorded on the appointment. */

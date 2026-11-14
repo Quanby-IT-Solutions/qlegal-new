@@ -608,20 +608,46 @@ describe("QUA-621/622 print header, time zone and place", () => {
 		expect(html).not.toContain("21 Oct 2026")
 	})
 
-	it("does not print the detail view's fallback place as a recorded place", () => {
-		const html = buildNotarialRegisterHtml(
-			[
-				{
-					...registerAct(null),
-					notarizationLocation: null,
-					location: "Makati City",
-					appointmentLocation: "Makati City",
-				},
-			],
-			{ ...opts, profile }
-		)
+	it("prints the appointment location when there is no lobby geolocation (QUA-622)", () => {
+		const act = {
+			...registerAct(null),
+			notarizationLocation: null,
+			location: "Makati City",
+			appointmentLocation: "Makati City",
+		}
+		const html = buildNotarialRegisterHtml([act], { ...opts, profile })
 		expect(html).toContain("All parties are within the Philippines")
+		expect(html).toContain("Makati City")
+		const csv = generateCsvContent([act])
+		expect(csv).toContain("All parties are within the Philippines; Makati City")
+	})
+
+	it("prints the lobby geolocation ahead of the appointment location", () => {
+		const act = {
+			...registerAct(null),
+			notarizationLocation: "Cebu City, Cebu",
+			location: "Cebu City, Cebu",
+			appointmentLocation: "Makati City",
+		}
+		const html = buildNotarialRegisterHtml([act], { ...opts, profile })
+		expect(html).toContain("Cebu City, Cebu")
 		expect(html).not.toContain("Makati City")
+		expect(generateCsvContent([act])).not.toContain("Makati City")
+	})
+
+	it("falls back to the Philippines statement alone when no place was recorded", () => {
+		const act = {
+			...registerAct(null),
+			notarizationLocation: null,
+			location: "—",
+			appointmentLocation: null,
+			partySigningLocations: [],
+		}
+		const html = buildNotarialRegisterHtml([act], { ...opts, profile })
+		expect(html).toContain("All parties are within the Philippines")
+		expect(html).not.toContain("All parties are within the Philippines; ")
+		expect(generateCsvContent([act])).toContain("All parties are within the Philippines")
+		expect(generateCsvContent([act])).not.toContain("All parties are within the Philippines;")
 	})
 
 	it("does not print the Philippines statement twice", () => {

@@ -4,8 +4,8 @@ import {
 	formatPartyGovernmentIdEvidence,
 	manilaBookYearKey,
 	NOTARIAL_BOOK_ADDRESS_MISSING,
-	NOTARIAL_BOOK_PARTIES_IN_PHILIPPINES,
 	notarialBookDocumentStatusLines,
+	notarialBookLocationLines,
 	resolvePartyGovernmentId,
 	type EnbAccessRequest,
 	type UserProfile,
@@ -274,38 +274,16 @@ function resolveFeeColumn(act: RegistryAct): string {
 	return formatRegistryBookFee(act)
 }
 
-function partySigningPlace(act: RegistryAct): string {
-	const places: string[] = []
-	const seen = new Set<string>()
-	for (const raw of act.partySigningLocations ?? []) {
-		const place = raw.trim()
-		if (!place || seen.has(place)) continue
-		seen.add(place)
-		places.push(place)
-	}
-	return places.join("; ")
-}
-
-/** Book/page text and the empty dash are not a place of signing. */
-function listedLocation(act: RegistryAct): string {
-	const listed = act.location?.trim() ?? ""
-	if (!listed || listed === "—") return ""
-	if (listed.startsWith("Book ")) return ""
-	// The detail view's fallbacks are not a recorded place of signing: the statement is printed
-	// separately, and the appointment's own address is not the lobby-verified location.
-	if (listed === NOTARIAL_BOOK_PARTIES_IN_PHILIPPINES) return ""
-	if (listed === act.appointmentLocation?.trim() && !act.notarizationLocation?.trim()) return ""
-	return listed
-}
-
+/** The same resolver as the registry detail and the book PDF, so all four show one place. */
 function locationCell(act: RegistryAct): string {
-	const geolocation =
-		act.notarizationLocation?.trim() || listedLocation(act) || partySigningPlace(act) || ""
-	const abroad = /embassy|consular|honorary consul|extraterritorial/i.test(geolocation)
-	const items = abroad
-		? [`Party is abroad (${geolocation})`]
-		: ["All parties are within the Philippines", ...(geolocation ? [geolocation] : [])]
-	return bulletList(items)
+	return bulletList(
+		notarialBookLocationLines({
+			notarizationLocation: act.notarizationLocation,
+			appointmentLocation: act.appointmentLocation,
+			listedLocation: act.location,
+			partySigningLocations: act.partySigningLocations,
+		})
+	)
 }
 
 function remarksCell(act: RegistryAct): string {

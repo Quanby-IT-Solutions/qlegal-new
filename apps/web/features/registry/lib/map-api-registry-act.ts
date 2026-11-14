@@ -1,7 +1,4 @@
-import {
-	NOTARIAL_BOOK_PARTIES_IN_PHILIPPINES,
-	type RegistryAct as RegistryActApi,
-} from "@repo/contracts"
+import { notarialBookLocationLabel, type RegistryAct as RegistryActApi } from "@repo/contracts"
 
 import type { RegistryAct, RegistryPrincipal, SCSyncStatus } from "./fixtures"
 
@@ -58,15 +55,16 @@ function splitParties(api: RegistryActApi): {
 }
 
 /**
- * Where the parties were. The lobby geolocation wins, then the place on the appointment. With
- * neither, the notarial book's own statement. Never the book and page number (QUA-622).
+ * Where the parties were, from the one resolver the book PDF, print view and CSV also use: the lobby
+ * geolocation, then the place on the appointment, then the places the client gave for each signer,
+ * then the notarial book's own statement. Never the book and page number (QUA-622).
  */
 function formatLocation(api: RegistryActApi): string {
-	const geolocation = api.notarizationLocation?.trim()
-	if (geolocation) return geolocation
-	const appointmentPlace = api.appointmentLocation?.trim()
-	if (appointmentPlace) return appointmentPlace
-	return NOTARIAL_BOOK_PARTIES_IN_PHILIPPINES
+	return notarialBookLocationLabel({
+		notarizationLocation: api.notarizationLocation,
+		appointmentLocation: api.appointmentLocation,
+		partySigningLocations: api.partySigningLocations,
+	})
 }
 
 function parseScExternalRefs(ref: string | null | undefined): { nrid: string; nrn: string } {
