@@ -47,8 +47,75 @@ export const FIELD_TYPE_VALUES: readonly FieldType[] = [
  */
 export type FieldPurpose = "notary_certificate_signature"
 
-/** What the editor calls the notary's locked slot on a composed certificate. */
+/**
+ * What the editor calls the notary's locked slot on a composed certificate
+ * when nobody's name is known yet. With a name it reads
+ * "Notary Jane Doe — Certificate"; see {@link signerFieldLabel}.
+ */
 export const NOTARY_CERTIFICATE_FIELD_LABEL = "Notary signature — certificate"
+
+/** The word a label uses for each field type: "Jane Doe — Signature". */
+const FIELD_TYPE_LABEL_WORDS: Record<FieldType, string> = {
+	SIGNATURE: "Signature",
+	INITIAL: "Initials",
+	NAME: "Name",
+	DATE: "Date",
+	TEXT: "Text",
+	EMAIL: "Email",
+	CHECKBOX: "Checkbox",
+	RADIO: "Radio",
+}
+
+/** "Signature", "Initials", … for a field type; the raw value for an unknown one. */
+export function fieldTypeLabel(type: string): string {
+	return FIELD_TYPE_LABEL_WORDS[type as FieldType] ?? type
+}
+
+/**
+ * The label a person sees on a field: whose it is and what it is for.
+ *
+ * - A hand-placed field reads "Jane Doe — Signature".
+ * - The notary's locked certificate slot reads "Notary Jane Doe — Certificate".
+ *
+ * Worked out when shown rather than stored, so a field reassigned to somebody
+ * else, or a signer whose name is filled in later, never shows a stale name.
+ * Without a usable name it falls back to the stored label, then to the type
+ * word ("Signature") — or, for the certificate slot, to
+ * {@link NOTARY_CERTIFICATE_FIELD_LABEL}.
+ */
+export function signerFieldLabel(input: {
+	type: string
+	signerName?: string | null
+	purpose?: string | null
+	/** The stored label, used only when there is no name to show. */
+	fallbackLabel?: string | null
+}): string {
+	const name = input.signerName?.trim()
+	if (input.purpose === "notary_certificate_signature") {
+		return name ? `Notary ${name} — Certificate` : NOTARY_CERTIFICATE_FIELD_LABEL
+	}
+	const typeWord = fieldTypeLabel(input.type)
+	if (name) return `${name} — ${typeWord}`
+	return input.fallbackLabel?.trim() || typeWord
+}
+
+/**
+ * Number labels that would otherwise repeat, in order: two signature fields
+ * for Jane read "Jane Doe — Signature 1" and "Jane Doe — Signature 2", so each
+ * row and each "Sign …" button stays distinguishable. Unique labels are left
+ * exactly as they are.
+ */
+export function numberRepeatedLabels(labels: readonly string[]): string[] {
+	const totals = new Map<string, number>()
+	for (const label of labels) totals.set(label, (totals.get(label) ?? 0) + 1)
+	const seen = new Map<string, number>()
+	return labels.map(label => {
+		if ((totals.get(label) ?? 0) < 2) return label
+		const index = (seen.get(label) ?? 0) + 1
+		seen.set(label, index)
+		return `${label} ${index}`
+	})
+}
 
 export interface DocumentField {
 	id: string
