@@ -174,6 +174,27 @@ export const SignAllSigningFieldsResultSchema = z.object({
 	fields: z.array(SigningFieldSchema),
 })
 
+/**
+ * Sign one field. When it is the caller's first signature (or first initials),
+ * the same mark also fills each of their other unsigned fields of that type.
+ * The ENP's first signature also fills their notary certificate field.
+ */
+export const AutoFillSigningFieldsSchema = SignSigningFieldSchema
+
+export const AutoFillSigningFieldsResultSchema = z.object({
+	/** Shared by every field this one mark landed on. Null when only `fieldId` was signed. */
+	batchId: z.string().min(1).nullable(),
+	/** `fieldId` first, then each field the mark filled. */
+	signedFieldIds: z.array(z.string()).min(1),
+	fields: z.array(SigningFieldSchema),
+})
+
+/** Clear the caller's mark from one of their fields so they can sign it again. */
+export const ClearSigningFieldSchema = z.object({
+	scope: SigningScopeSchema,
+	fieldId: z.string().trim().min(1),
+})
+
 export const DeclineSigningSchema = z.object({
 	scope: SigningScopeSchema,
 	reason: z.string().trim().min(1).max(2_000),
@@ -218,6 +239,9 @@ export type CompleteSigningInput = z.infer<typeof CompleteSigningSchema>
 export type SignAllSigningFieldsInput = z.infer<typeof SignAllSigningFieldsSchema>
 export type SignAllSigningFieldsResult = z.infer<typeof SignAllSigningFieldsResultSchema>
 export type SignSigningFieldInput = z.infer<typeof SignSigningFieldSchema>
+export type AutoFillSigningFieldsInput = z.infer<typeof AutoFillSigningFieldsSchema>
+export type AutoFillSigningFieldsResult = z.infer<typeof AutoFillSigningFieldsResultSchema>
+export type ClearSigningFieldInput = z.infer<typeof ClearSigningFieldSchema>
 export type DeclineSigningInput = z.infer<typeof DeclineSigningSchema>
 export type FrameSkip = z.infer<typeof FrameSkipSchema>
 export type NotarialBackdrop = z.infer<typeof NotarialBackdropSchema>

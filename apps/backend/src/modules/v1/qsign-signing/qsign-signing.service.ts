@@ -7,6 +7,9 @@ import { PDFDocument } from "pdf-lib"
 import {
 	NotarySignsLastErrorDataSchema,
 	NotYourTurnErrorDataSchema,
+	type AutoFillSigningFieldsInput,
+	type AutoFillSigningFieldsResult,
+	type ClearSigningFieldInput,
 	type CompleteSigningInput,
 	type DeclineSigningInput,
 	type SignAllSigningFieldsInput,
@@ -68,6 +71,7 @@ import {
 	notaryCertificateFieldLabel,
 	readNotaryCertificateField,
 } from "./qsign-notary-certificate-field"
+import { autoFillFieldIds } from "./qsign-signing.auto-fill"
 import {
 	isHeldEnpKeystore,
 	openValidEnpKeystore,
@@ -381,25 +385,14 @@ export class QsignSigningService {
 			skippedRows = mine.filter(row => row.signedAt || row.signatureValue)
 			if (pending.length === 0) return
 			await waitSigningWriteGap()
-			const audits: Array<ReturnType<typeof auditRow>> = []
-			for (const field of pending) {
-				await tx
-					.update(signingDocumentFields)
-					.set({
-						signatureValue: input.signatureValue,
-						signatureType: input.signatureType,
-						signedAt,
-						updatedAt: signedAt,
-					})
-					.where(eq(signingDocumentFields.id, field.id))
-				audits.push(
-					auditRow(input.scope, userId, "field_signed", signedAt, {
-						clientTimezone: input.clientTimezone ?? null,
-						metadata: { fieldId: field.id, role: field.role, type: field.type, batchId },
-					})
-				)
-				signedRows.push({ ...field, signedAt })
-			}
+			const audits = await writeFieldMarks(tx, input.scope, userId, pending, {
+				signatureType: input.signatureType,
+				signatureValue: input.signatureValue,
+				clientTimezone: input.clientTimezone ?? null,
+				signedAt,
+				batchId,
+			})
+			signedRows = pending.map(field => ({ ...field, signedAt }))
 			audits.push(
 				auditRow(input.scope, userId, "fields_batch_signed", signedAt, {
 					assentVersionId,
@@ -421,6 +414,130 @@ export class QsignSigningService {
 			alreadySignedFieldIds: skippedRows.map(row => row.id),
 			fields: [...signedRows, ...skippedRows].map(toSigningField),
 		}
+	}
+
+	/**
+	 * Sign one field the caller owns. When it is the caller's first signature
+	 * (or first initials) on the document, the same mark also fills each of
+	 * their other unsigned fields of that type, in the same transaction; see
+	 * {@link autoFillFieldIds}. Other signers' fields are never touched, and the
+	 * locked certificate slot is filled only for the ENP who owns it. Same
+	 * checks as {@link signSigningField}: assent and the email code stay on
+	 * Complete, which still sees every field.
+	 */
+	async autoFillSigningFields(
+		userId: string,
+		input: AutoFillSigningFieldsInput,
+		options?: SigningLockOptions
+	): Promise<AutoFillSigningFieldsResult> {
+		const problem = signatureValueProblem(input.signatureType, input.signatureValue)
+		if (problem) throw new ORPCError("BAD_REQUEST", { message: problem })
+		const party = await this.loadParty(userId, input.scope)
+		const signedAt = new Date()
+		const batchId = crypto.randomUUID()
+		let signedRows: Array<Parameters<typeof toSigningField>[0]> = []
+		await runSigningTransaction(input.scope, options, async tx => {
+			signedRows = []
+			await this.assertCeremonyOpen(tx, input.scope)
+			await this.assertScheduleOpen(tx, input.scope, userId)
+			const rows = await tx.select().from(signingDocumentFields).where(scopeFilter(input.scope))
+			const target = rows.find(row => row.id === input.fieldId)
+			if (!target) throw new ORPCError("NOT_FOUND", { message: "Signing field not found." })
+			if (!signerOwnsField(input.scope, party.caller, userId, target)) {
+				throw new ORPCError("FORBIDDEN", {
+					message: "You can only sign your own fields in Notario.PH by Qlegal.",
+				})
+			}
+			if (party.caller.role === "notary") await this.assertNotaryLast(tx, party)
+			await this.assertSignerTurn(tx, party, userId)
+			if (target.signedAt || target.signatureValue) {
+				throw new ORPCError("CONFLICT", { message: "This field is already signed." })
+			}
+			const own = rows.filter(row => signerOwnsField(input.scope, party.caller, userId, row))
+			const ids = autoFillFieldIds({
+				target,
+				own,
+				callerIsNotary: party.caller.role === "notary",
+			})
+			const byId = new Map(own.map(row => [row.id, row]))
+			const marked = ids.flatMap(id => {
+				const row = byId.get(id)
+				return row ? [row] : []
+			})
+			await waitSigningWriteGap()
+			const audits = await writeFieldMarks(tx, input.scope, userId, marked, {
+				signatureType: input.signatureType,
+				signatureValue: input.signatureValue,
+				clientTimezone: input.clientTimezone ?? null,
+				signedAt,
+				batchId: marked.length > 1 ? batchId : null,
+				autoFilledFrom: marked.length > 1 ? target.id : null,
+			})
+			await tx.insert(signingAuditEvents).values(audits)
+			signedRows = marked.map(field => ({
+				...field,
+				signedAt,
+				signatureValue: input.signatureValue,
+				signatureType: input.signatureType,
+			}))
+		})
+		if (signedRows.length === 0) {
+			throw new ORPCError("NOT_FOUND", { message: "Signing field not found." })
+		}
+		return {
+			batchId: signedRows.length > 1 ? batchId : null,
+			signedFieldIds: signedRows.map(row => row.id),
+			fields: signedRows.map(toSigningField),
+		}
+	}
+
+	/**
+	 * Per-field redo: clear the caller's mark from one of their own fields so it
+	 * can be signed again. Only that field changes. Refused once the caller has
+	 * completed, on a closed ceremony, or outside their turn. A field that has no
+	 * mark is returned as it is.
+	 */
+	async clearSigningField(
+		userId: string,
+		input: ClearSigningFieldInput,
+		options?: SigningLockOptions
+	): Promise<SigningField> {
+		const party = await this.loadParty(userId, input.scope)
+		const clearedAt = new Date()
+		let stored: Parameters<typeof toSigningField>[0] | undefined
+		await runSigningTransaction(input.scope, options, async tx => {
+			await this.assertCeremonyOpen(tx, input.scope)
+			await this.assertScheduleOpen(tx, input.scope, userId)
+			const [field] = await tx
+				.select()
+				.from(signingDocumentFields)
+				.where(and(scopeFilter(input.scope), eq(signingDocumentFields.id, input.fieldId)))
+				.limit(1)
+			if (!field) throw new ORPCError("NOT_FOUND", { message: "Signing field not found." })
+			if (!signerOwnsField(input.scope, party.caller, userId, field)) {
+				throw new ORPCError("FORBIDDEN", {
+					message: "You can only change your own fields in Notario.PH by Qlegal.",
+				})
+			}
+			await this.assertSignerTurn(tx, party, userId)
+			await this.assertCallerNotCompleted(tx, party, userId)
+			if (!field.signedAt && !field.signatureValue) {
+				stored = field
+				return
+			}
+			await tx
+				.update(signingDocumentFields)
+				.set({ signatureValue: null, signatureType: null, signedAt: null, updatedAt: clearedAt })
+				.where(eq(signingDocumentFields.id, field.id))
+			await tx.insert(signingAuditEvents).values(
+				auditRow(input.scope, userId, "field_cleared", clearedAt, {
+					metadata: { fieldId: field.id, role: field.role, type: field.type },
+				})
+			)
+			stored = { ...field, signedAt: null, signatureValue: null, signatureType: null }
+		})
+		if (!stored) throw new ORPCError("NOT_FOUND", { message: "Signing field not found." })
+		return toSigningField(stored)
 	}
 
 	async completeSigning(
@@ -1020,6 +1137,40 @@ export class QsignSigningService {
 		}
 	}
 
+	/** A signer who already completed cannot change their marks any more. */
+	private async assertCallerNotCompleted(tx: SigningTx, party: PartyDocument, userId: string) {
+		const completed =
+			party.scope.kind === "quicksign"
+				? (
+						await tx
+							.select({ signedAt: quicksignSigners.signedAt })
+							.from(quicksignSigners)
+							.where(eq(quicksignSigners.id, party.caller.id))
+							.limit(1)
+					).some(row => row.signedAt != null)
+				: (
+						await tx
+							.select({ status: meetingSignatureRequests.status })
+							.from(meetingSignatureRequests)
+							.where(
+								and(
+									eq(meetingSignatureRequests.appointmentId, party.scope.appointmentId),
+									eq(
+										meetingSignatureRequests.documentFileObjectId,
+										party.scope.documentFileObjectId
+									),
+									eq(meetingSignatureRequests.signerUserId, userId)
+								)
+							)
+							.limit(1)
+					).some(row => row.status === "signed")
+		if (completed) {
+			throw new ORPCError("CONFLICT", {
+				message: "You have already completed signing, so your fields can no longer change.",
+			})
+		}
+	}
+
 	private async markSignerSigned(
 		tx: SigningTx,
 		party: PartyDocument,
@@ -1480,6 +1631,7 @@ function signerOwnsField(
 
 type CeremonyEvent =
 	| "field_signed"
+	| "field_cleared"
 	| "fields_batch_signed"
 	| "assent_accepted"
 	| "declined"
@@ -1507,6 +1659,53 @@ function auditRow(
 		metadata: extra.metadata ?? {},
 		createdAt,
 	}
+}
+
+/**
+ * Write one mark onto each field and return a `field_signed` audit row per
+ * field for the caller to insert. Shared by sign-all (QUA-620) and auto-fill.
+ */
+async function writeFieldMarks(
+	tx: SigningTx,
+	scope: SigningScope,
+	userId: string,
+	fields: ReadonlyArray<{ id: string; role: string; type: string }>,
+	mark: {
+		signatureType: SignSigningFieldInput["signatureType"]
+		signatureValue: string
+		clientTimezone: string | null
+		signedAt: Date
+		batchId: string | null
+		autoFilledFrom?: string | null
+	}
+): Promise<Array<ReturnType<typeof auditRow>>> {
+	const audits: Array<ReturnType<typeof auditRow>> = []
+	for (const field of fields) {
+		await tx
+			.update(signingDocumentFields)
+			.set({
+				signatureValue: mark.signatureValue,
+				signatureType: mark.signatureType,
+				signedAt: mark.signedAt,
+				updatedAt: mark.signedAt,
+			})
+			.where(eq(signingDocumentFields.id, field.id))
+		audits.push(
+			auditRow(scope, userId, "field_signed", mark.signedAt, {
+				clientTimezone: mark.clientTimezone,
+				metadata: {
+					fieldId: field.id,
+					role: field.role,
+					type: field.type,
+					...(mark.batchId ? { batchId: mark.batchId } : {}),
+					...(mark.autoFilledFrom && mark.autoFilledFrom !== field.id
+						? { autoFilledFrom: mark.autoFilledFrom }
+						: {}),
+				},
+			})
+		)
+	}
+	return audits
 }
 
 function secretValues(...values: Array<string | undefined>): string[] {
