@@ -366,6 +366,7 @@ export class QsignSigningService {
 			await this.assertCeremonyOpen(tx, input.scope)
 			await this.assertScheduleOpen(tx, input.scope, userId)
 			if (party.caller.role === "notary") await this.assertNotaryLast(tx, party)
+			await this.assertSignerTurn(tx, party, userId)
 			const rows = await tx.select().from(signingDocumentFields).where(scopeFilter(input.scope))
 			const mine = rows.filter(row => signerOwnsField(input.scope, party.caller, userId, row))
 			if (mine.length === 0) {

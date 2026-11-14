@@ -64,13 +64,14 @@ function field(id: string, label: string, signed = false, role = "notary", owner
 	}
 }
 
-function renderEnp(otherSignersPending = false) {
+function renderEnp(otherSignersPending = false, notYourTurn = false) {
 	return render(
 		<QsignSignerCeremony
 			scope={scope}
 			signer={{ id: "enp-user", name: "Atty. Elena Reyes", role: "enp" }}
 			fieldOwnerId="notary-1"
 			otherSignersPending={otherSignersPending}
+			notYourTurn={notYourTurn}
 		/>
 	)
 }
@@ -187,6 +188,12 @@ describe("Sign all my fields (QUA-620)", () => {
 		rows = [field("f-1", "Notary signature"), field("f-2", "Signature 3")]
 		renderEnp(true)
 		await screen.findAllByText(/Waiting for earlier signers/)
+		expect(screen.queryByRole("button", { name: /Sign all my fields/ })).toBeNull()
+	})
+
+	it("hides the batch action when the roster says it is not their turn", async () => {
+		renderEnp(false, true)
+		await screen.findAllByRole("button", { name: "Sign Notary signature" })
 		expect(screen.queryByRole("button", { name: /Sign all my fields/ })).toBeNull()
 	})
 

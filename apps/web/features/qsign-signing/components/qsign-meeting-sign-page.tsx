@@ -196,6 +196,7 @@ export function QsignMeetingSignPage({ meetingId }: { meetingId: string }) {
 					}}
 					fieldOwnerId={userId}
 					otherSignersPending={otherSignersPending}
+					notYourTurn={self?.status === "waiting"}
 					fill
 					onPoll={() => {
 						void signersQ.refetch()

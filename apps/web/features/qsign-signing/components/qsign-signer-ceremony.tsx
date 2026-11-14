@@ -88,6 +88,8 @@ type CeremonyProps = {
 	signer: QsignCeremonySigner
 	fieldOwnerId: string
 	otherSignersPending?: boolean
+	/** The roster says it is not this signer's turn. Hides "Sign all my fields". */
+	notYourTurn?: boolean
 	onPoll?: () => void
 	onCompleted?: () => void
 	onClose?: () => void
@@ -123,6 +125,7 @@ export function QsignSignerCeremony({
 	signer,
 	fieldOwnerId,
 	otherSignersPending = false,
+	notYourTurn = false,
 	onPoll,
 	onCompleted,
 	onClose,
@@ -289,7 +292,7 @@ export function QsignSignerCeremony({
 						peerFields={peerFields}
 						fill={fill}
 						onClose={onClose}
-						onSignAll={signAllFields}
+						onSignAll={notYourTurn ? undefined : signAllFields}
 					/>
 				)}
 			</SignerFlow>

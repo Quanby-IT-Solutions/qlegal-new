@@ -61,11 +61,23 @@ DROP TABLE IF EXISTS quicksign_signers CASCADE;
 DROP TABLE IF EXISTS quicksign_projects CASCADE;
 DROP TABLE IF EXISTS appointments CASCADE;
 DROP TABLE IF EXISTS file_objects CASCADE;
+DROP TABLE IF EXISTS client_profiles CASCADE;
+DROP TABLE IF EXISTS enp_profiles CASCADE;
 DROP TABLE IF EXISTS users CASCADE;
 
 CREATE TABLE users (
 	id text PRIMARY KEY,
-	email text NOT NULL
+	email text NOT NULL,
+	name text
+);
+
+CREATE TABLE client_profiles (user_id text PRIMARY KEY, first_name text NOT NULL, last_name text NOT NULL);
+CREATE TABLE enp_profiles (
+	user_id text PRIMARY KEY,
+	prefix text,
+	first_name text,
+	last_name text,
+	suffix text
 );
 
 CREATE TABLE file_objects (
@@ -105,6 +117,7 @@ CREATE TABLE meeting_signature_requests (
 	document_file_object_id text NOT NULL REFERENCES file_objects (id) ON DELETE CASCADE,
 	signer_user_id text NOT NULL REFERENCES users (id) ON DELETE CASCADE,
 	signer_role text NOT NULL,
+	signing_order integer NOT NULL DEFAULT 1,
 	signing_provider text,
 	status text,
 	scheduled_at timestamp,
@@ -411,6 +424,49 @@ suite("sign all my fields on Postgres (QUA-620)", () => {
 		expect(result.signedFieldIds).toHaveLength(2)
 		expect(verifyOtp).toHaveBeenCalledTimes(1)
 		expect(await signedIds()).toEqual(["p-1", "p-2"])
+	})
+
+	it("meeting scope: a signer whose turn has not come gets NOT_YOUR_TURN, nothing written, then succeeds on their turn", async () => {
+		const meeting: SigningScope = {
+			kind: "meeting",
+			appointmentId: "appt-1",
+			documentFileObjectId: "file-1",
+		}
+		await client.query(
+			`INSERT INTO users (id, email, name) VALUES ('witness-1', 'wit@example.com', 'Wanda Witness')`
+		)
+		await client.query(`UPDATE users SET name = 'Maria Santos' WHERE id = 'principal-1'`)
+		await client.query(
+			`INSERT INTO meeting_signature_requests
+				(id, appointment_id, document_file_object_id, signer_user_id, signer_role, signing_order, signing_provider, status)
+			 VALUES ('req-w', 'appt-1', 'file-1', 'witness-1', 'witness', 2, 'qsign', 'pending')`
+		)
+		await client.query(
+			`INSERT INTO signing_document_fields (
+				id, appointment_id, document_file_object_id, signer_user_id, role, type, page, x, y, width, height, rotation, label
+			) VALUES
+				('w-1', 'appt-1', 'file-1', 'witness-1', 'witness', 'signature', 1, 72, 140, 160, 40, 0, 'W1'),
+				('w-2', 'appt-1', 'file-1', 'witness-1', 'witness', 'signature', 1, 72, 200, 160, 40, 0, 'W2')`
+		)
+		const meetingInput = { ...input, scope: meeting }
+		await expect(
+			service().signAllSigningFields("witness-1", "session-w", meetingInput)
+		).rejects.toMatchObject({
+			code: "CONFLICT",
+			data: { code: "NOT_YOUR_TURN", waitingFor: expect.arrayContaining([expect.any(String)]) },
+		})
+		expect(await signedIds()).toEqual([])
+		expect(await audits()).toEqual([])
+		await client.query("UPDATE meeting_signature_requests SET status = 'signed' WHERE id = 'req-1'")
+		const turn = await service().signAllSigningFields("witness-1", "session-w", meetingInput)
+		expect(turn.signedFieldIds.sort()).toEqual(["w-1", "w-2"])
+		expect(await signedIds()).toEqual(["w-1", "w-2"])
+		await client.query("DELETE FROM meeting_signature_requests WHERE id = 'req-w'")
+		await client.query(
+			"UPDATE meeting_signature_requests SET status = 'pending' WHERE id = 'req-1'"
+		)
+		await client.query("DELETE FROM signing_document_fields WHERE signer_user_id = 'witness-1'")
+		await client.query("DELETE FROM users WHERE id = 'witness-1'")
 	})
 
 	it("keeps per-field signing working", async () => {
