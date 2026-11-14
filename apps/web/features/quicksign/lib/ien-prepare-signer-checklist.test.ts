@@ -51,8 +51,6 @@ const mixedParties = [
 	},
 ]
 
-const sessionEnp = { firstName: "Christian", lastName: "ENP", email: "enp@example.com" }
-
 describe("ien-prepare-signer-checklist helpers", () => {
 	it("shows the checklist only for pre_signed documents with upload parties", () => {
 		expect(shouldShowIenPrepareChecklist({ signingMode: "pre_signed", uploadPartyCount: 4 })).toBe(
@@ -97,18 +95,13 @@ describe("ien-prepare-signer-checklist helpers", () => {
 		expect(IEN_PREPARE_SAVE_SIGNERS_HINT).toBe("Save signers first")
 	})
 
-	it("defaults to_sign and presigned parties selected, and saves presigned as viewers only", () => {
+	it("defaults to_sign parties selected and keeps presigned parties as viewers", () => {
 		const selected = defaultSelectedIenPrepareEmails(mixedParties, "pre_signed")
-		expect(selected).toEqual([
-			"chano@example.com",
-			"ben@example.com",
-			"ana@example.com",
-			"liza@example.com",
-		])
+		expect(selected).toEqual(["chano@example.com", "ben@example.com"])
 		const rows = buildIenPrepareChecklistRows({
 			parties: mixedParties,
 			signingMode: "pre_signed",
-			sessionEnp,
+			sessionEnp: { firstName: "Christian", lastName: "ENP", email: "enp@example.com" },
 			selectedEmails: selected,
 		})
 		expect(rows[0]?.kind).toBe("enp")
@@ -117,35 +110,12 @@ describe("ien-prepare-signer-checklist helpers", () => {
 		const ana = rows.find(row => row.email === "ana@example.com")
 		expect(ana?.kind).toBe("presigned")
 		expect(ana?.badge?.label).toBe("Presigned")
-		expect(ana?.roleLabel).toBe("Viewer · Presigned")
-		expect(ana?.selectable).toBe(true)
-		expect(ana?.checked).toBe(true)
+		expect(ana?.selectable).toBe(false)
 		const payload = quoteSignersFromChecklistSelection(rows)
 		expect(payload.additionalPrincipals.map(s => s.email)).toEqual([
 			"chano@example.com",
 			"ben@example.com",
 		])
-		expect(payload.presignedViewers.map(s => s.email)).toEqual([
-			"ana@example.com",
-			"liza@example.com",
-		])
-		expect(ienPrepareSignerCap({ storedCap: 1, parties: mixedParties, signingMode: "pre_signed" })).toBe(
-			3
-		)
-	})
-
-	it("omits unchecked presigned parties from the saved viewer payload and does not count them in the cap", () => {
-		const rows = buildIenPrepareChecklistRows({
-			parties: mixedParties,
-			signingMode: "pre_signed",
-			sessionEnp,
-			selectedEmails: ["chano@example.com", "ben@example.com", "liza@example.com"],
-		})
-		const ana = rows.find(row => row.email === "ana@example.com")
-		expect(ana?.checked).toBe(false)
-		const payload = quoteSignersFromChecklistSelection(rows)
-		expect(payload.presignedViewers.map(s => s.email)).toEqual(["liza@example.com"])
-		expect(payload.additionalPrincipals).toHaveLength(2)
 		expect(ienPrepareSignerCap({ storedCap: 1, parties: mixedParties, signingMode: "pre_signed" })).toBe(
 			3
 		)

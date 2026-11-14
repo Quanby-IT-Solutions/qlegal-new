@@ -97,7 +97,6 @@ export type PlannedPreSignedChecklistSigners = {
 	primaryPrincipal: ChecklistSignerInput | null
 	additionalPrincipals: ChecklistSignerInput[]
 	witnesses: ChecklistSignerInput[]
-	viewers: ChecklistSignerInput[]
 }
 
 export type PlanPreSignedChecklistResult =
@@ -112,96 +111,12 @@ function signerInputFromParty(
 	return { firstName: names.firstName, lastName: names.lastName, email }
 }
 
-function isPrincipalUploadParty(party: ChecklistUploadParty): boolean {
-	return party.partyIndex === 0 || storedSigningPartyRole(party.role) === "client"
-}
-
-/**
- * Selected presigned parties to persist as already-signed QuickSign rows (DocOnChain
- * / meeting viewers). `undefined` / omitted = include every presigned upload party
- * (older clients). An explicit array, including `[]`, is the exact selection.
- */
-export function resolvePresignedChecklistViewers(args: {
-	uploadParties: ChecklistUploadParty[]
-	signingMode?: ChecklistSigningMode
-	party0Email?: string | null
-	enpEmail?: string | null
-	presignedViewers?: ChecklistSignerInput[]
-	excludeEmails?: Iterable<string>
-}): PlanPreSignedChecklistResult {
-	const signingMode = args.signingMode ?? "pre_signed"
-	const enpEmail = normalizeSignerEmail(args.enpEmail)
-	const excluded = new Set(
-		[...((args.excludeEmails ?? []) as string[])].map(normalizeSignerEmail).filter(Boolean)
-	)
-	const partiesByEmail = new Map<string, ChecklistUploadParty>()
-	const defaultViewers: ChecklistSignerInput[] = []
-	for (const party of args.uploadParties) {
-		const email = resolveUploadPartyEmail(party, args.party0Email)
-		if (!email || partiesByEmail.has(email)) continue
-		partiesByEmail.set(email, party)
-		if (!isUploadPartyToSign(party, signingMode) && email !== enpEmail) {
-			defaultViewers.push(signerInputFromParty(party, email))
-		}
-	}
-
-	if (args.presignedViewers === undefined) {
-		return {
-			ok: true,
-			plan: {
-				primaryPrincipal: null,
-				additionalPrincipals: [],
-				witnesses: [],
-				viewers: defaultViewers.filter(viewer => !excluded.has(normalizeSignerEmail(viewer.email))),
-			},
-		}
-	}
-
-	const selected = [
-		...new Set(args.presignedViewers.map(viewer => normalizeSignerEmail(viewer.email)).filter(Boolean)),
-	]
-	const viewers: ChecklistSignerInput[] = []
-	for (const email of selected) {
-		if (enpEmail && email === enpEmail) {
-			return { ok: false, error: "The notary is already included and cannot be added as a party signer." }
-		}
-		const party = partiesByEmail.get(email)
-		if (!party) {
-			return { ok: false, error: "Each selected viewer must be one of the uploaded parties." }
-		}
-		if (isUploadPartyToSign(party, signingMode)) {
-			return {
-				ok: false,
-				error: "Parties who still need to sign cannot be saved as presigned viewers.",
-			}
-		}
-		if (excluded.has(email)) continue
-		viewers.push(signerInputFromParty(party, email))
-	}
-	viewers.sort((a, b) => {
-		const aIndex = partiesByEmail.get(normalizeSignerEmail(a.email))?.partyIndex ?? 0
-		const bIndex = partiesByEmail.get(normalizeSignerEmail(b.email))?.partyIndex ?? 0
-		return aIndex - bIndex
-	})
-	return {
-		ok: true,
-		plan: {
-			primaryPrincipal: null,
-			additionalPrincipals: [],
-				witnesses: [],
-			viewers,
-		},
-	}
-}
-
 /**
  * Build the QuickSign signer rows to persist for an IEN prepare-screen checklist
- * save. Selected `to_sign` parties become principals/witnesses. Selected presigned
- * parties become already-signed viewer rows. Omitted `presignedViewers` includes
- * every presigned upload party; `[]` includes none.
+ * save. Selected `to_sign` parties become principals/witnesses. Presigned and
+ * unselected parties are omitted (viewers / not enrolled).
  *
- * Does not require an existing primary QuickSign principal. Viewers do not count
- * toward the signer cap.
+ * Does not require an existing primary QuickSign principal.
  */
 export function planPreSignedChecklistSigners(args: {
 	selectedEmails: string[]
@@ -210,7 +125,6 @@ export function planPreSignedChecklistSigners(args: {
 	party0Email?: string | null
 	enpEmail?: string | null
 	storedCap?: number
-	presignedViewers?: ChecklistSignerInput[]
 }): PlanPreSignedChecklistResult {
 	const signingMode = args.signingMode ?? "pre_signed"
 	const enpEmail = normalizeSignerEmail(args.enpEmail)
@@ -265,19 +179,10 @@ export function planPreSignedChecklistSigners(args: {
 	const ordered = [...selectedParties].sort((a, b) => a.party.partyIndex - b.party.partyIndex)
 	for (const { party, email } of ordered) {
 		const input = signerInputFromParty(party, email)
-		if (isPrincipalUploadParty(party)) principals.push(input)
+		const isPrincipal = party.partyIndex === 0 || storedSigningPartyRole(party.role) === "client"
+		if (isPrincipal) principals.push(input)
 		else witnesses.push(input)
 	}
-
-	const viewersResult = resolvePresignedChecklistViewers({
-		uploadParties: args.uploadParties,
-		signingMode,
-		party0Email: args.party0Email,
-		enpEmail: args.enpEmail,
-		presignedViewers: args.presignedViewers,
-		excludeEmails: selected,
-	})
-	if (!viewersResult.ok) return viewersResult
 
 	return {
 		ok: true,
@@ -285,7 +190,6 @@ export function planPreSignedChecklistSigners(args: {
 			primaryPrincipal: principals[0] ?? null,
 			additionalPrincipals: principals.slice(1),
 			witnesses,
-			viewers: viewersResult.plan.viewers,
 		},
 	}
 }
@@ -296,22 +200,10 @@ export type ChecklistMeetingAssignment = {
 	participationRole: "signer" | "viewer"
 }
 
-function meetingRoleForViewer(
-	uploadParties: ChecklistUploadParty[],
-	party0Email: string | null | undefined,
-	email: string
-): "principal" | "witness" {
-	const party = uploadParties.find(
-		row => resolveUploadPartyEmail(row, party0Email) === normalizeSignerEmail(email)
-	)
-	if (party && !isPrincipalUploadParty(party)) return "witness"
-	return "principal"
-}
-
 /**
  * Meeting enrollment after finalize / setQuoteSigners: selected to_sign parties
- * and the ENP are signers. Selected presigned parties are enrolled as already-signed
- * viewers. Unselected to_sign and unselected presigned parties are not enrolled.
+ * and the ENP are signers. Presigned upload parties and unselected to_sign
+ * parties are not enrolled (presigned remain viewers).
  */
 export function meetingAssignmentsFromChecklistPlan(args: {
 	plan: PlannedPreSignedChecklistSigners
@@ -320,6 +212,7 @@ export function meetingAssignmentsFromChecklistPlan(args: {
 	signingMode?: ChecklistSigningMode
 	party0Email?: string | null
 }): ChecklistMeetingAssignment[] {
+	const signingMode = args.signingMode ?? "pre_signed"
 	const assigned = new Map<string, ChecklistMeetingAssignment>()
 	const add = (row: ChecklistMeetingAssignment) => {
 		const email = normalizeSignerEmail(row.email)
@@ -340,41 +233,23 @@ export function meetingAssignmentsFromChecklistPlan(args: {
 	for (const witness of args.plan.witnesses) {
 		add({ email: witness.email, role: "witness", participationRole: "signer" })
 	}
-	for (const viewer of args.plan.viewers ?? []) {
-		add({
-			email: viewer.email,
-			role: meetingRoleForViewer(args.uploadParties, args.party0Email, viewer.email),
-			participationRole: "viewer",
-		})
-	}
 	add({
 		email: args.enpEmail,
 		role: "notary",
 		participationRole: "signer",
 	})
 
+	for (const party of args.uploadParties) {
+		const email = resolveUploadPartyEmail(party, args.party0Email)
+		if (!email || assigned.has(email)) continue
+		if (!isUploadPartyToSign(party, signingMode)) {
+			// Presigned viewers are intentionally omitted from meeting signer rows.
+			continue
+		}
+		// Unselected to_sign: also omitted.
+	}
+
 	return [...assigned.values()]
-}
-
-/** Already-signed QuickSign principal/witness rows are checklist viewers, not live signers. */
-export function checklistSignerParticipationRole(args: {
-	role: string
-	signedAt?: Date | string | null
-}): "signer" | "viewer" {
-	if (args.role === "notary") return "signer"
-	return args.signedAt ? "viewer" : "signer"
-}
-
-/** Guest (non-ENP) QuickSign rows synced to DocOnChain after a pre_signed plot. */
-export function plotSyncGuestSignersFromQuicksignRows<T extends { email: string }>(
-	signers: T[],
-	enpEmail: string
-): T[] {
-	const enp = normalizeSignerEmail(enpEmail)
-	return signers.filter(signer => {
-		const email = normalizeSignerEmail(signer.email)
-		return Boolean(email) && email !== enp
-	})
 }
 
 export function uploadPartiesFromUnknown(details: unknown): ChecklistUploadParty[] {

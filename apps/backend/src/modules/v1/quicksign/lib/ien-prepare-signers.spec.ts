@@ -1,10 +1,7 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 
-import {
-	normalizeSessionSignerRoles,
-	normalizeSessionSignerRolesForSigningMode,
-} from "@repo/contracts"
+import { normalizeSessionSignerRoles, normalizeSessionSignerRolesForSigningMode } from "@repo/contracts"
 
 import {
 	CONFIRM_SIGNERS_BEFORE_PLOT_MESSAGE,
@@ -12,8 +9,6 @@ import {
 	isUploadPartyToSign,
 	meetingAssignmentsFromChecklistPlan,
 	planPreSignedChecklistSigners,
-	plotSyncGuestSignersFromQuicksignRows,
-	checklistSignerParticipationRole,
 	shouldGateQuicksignGeneratePlotLink,
 	shouldShowIenPrepareChecklist,
 	splitSignerName,
@@ -58,11 +53,6 @@ const mixedParties = [
 		signedAt: "2026-10-31",
 		signedLocation: "Cebu",
 	},
-]
-
-const allPresignedViewers = [
-	{ firstName: "Ana", lastName: "Viewer", email: "ana@example.com" },
-	{ firstName: "Liza", lastName: "Witness", email: "liza@example.com" },
 ]
 
 describe("ien-prepare-signers", () => {
@@ -127,98 +117,26 @@ describe("ien-prepare-signers", () => {
 			{ firstName: "Invited", lastName: "Live", email: "ben@example.com" },
 		])
 		expect(result.plan.witnesses).toEqual([])
-		expect(result.plan.viewers).toEqual(allPresignedViewers)
 		expect(1 + 2).toBeLessThanOrEqual(effectivePreSignedSignerCap({ storedCap: 1, toSignCount: 2 }))
 	})
 
-	it("includes every presigned party as a viewer when presignedViewers is omitted", () => {
-		const result = planPreSignedChecklistSigners({
-			selectedEmails: ["ben@example.com"],
-			uploadParties: mixedParties,
-		})
-		expect(result.ok).toBe(true)
-		if (!result.ok) return
-		expect(result.plan.viewers).toEqual(allPresignedViewers)
-		const assignments = meetingAssignmentsFromChecklistPlan({
-			plan: result.plan,
-			enpEmail: "enp@example.com",
-			uploadParties: mixedParties,
-		})
-		expect(assignments).toEqual([
-			{ email: "ben@example.com", role: "principal", participationRole: "signer" },
-			{ email: "ana@example.com", role: "principal", participationRole: "viewer" },
-			{ email: "liza@example.com", role: "witness", participationRole: "viewer" },
-			{ email: "enp@example.com", role: "notary", participationRole: "signer" },
-		])
-	})
-
-	it("excludes all presigned parties when presignedViewers is an empty array", () => {
-		const result = planPreSignedChecklistSigners({
-			selectedEmails: ["ben@example.com"],
-			uploadParties: mixedParties,
-			presignedViewers: [],
-		})
-		expect(result.ok).toBe(true)
-		if (!result.ok) return
-		expect(result.plan.viewers).toEqual([])
-		const assignments = meetingAssignmentsFromChecklistPlan({
-			plan: result.plan,
-			enpEmail: "enp@example.com",
-			uploadParties: mixedParties,
-		})
-		const emails = assignments.map(row => row.email)
-		expect(emails).toEqual(["ben@example.com", "enp@example.com"])
-		expect(emails).not.toContain("ana@example.com")
-		expect(emails).not.toContain("liza@example.com")
-	})
-
-	it("includes only the explicitly selected presigned viewers and does not count them toward the cap", () => {
-		const result = planPreSignedChecklistSigners({
-			selectedEmails: ["chano@example.com", "ben@example.com"],
-			uploadParties: mixedParties,
-			storedCap: 1,
-			presignedViewers: [{ firstName: "Liza", lastName: "Witness", email: "liza@example.com" }],
-		})
-		expect(result.ok).toBe(true)
-		if (!result.ok) return
-		expect(result.plan.viewers).toEqual([
-			{ firstName: "Liza", lastName: "Witness", email: "liza@example.com" },
-		])
-		const assignments = meetingAssignmentsFromChecklistPlan({
-			plan: result.plan,
-			enpEmail: "enp@example.com",
-			uploadParties: mixedParties,
-		})
-		const liza = assignments.find(row => row.email === "liza@example.com")
-		expect(liza).toEqual({ email: "liza@example.com", role: "witness", participationRole: "viewer" })
-		expect(assignments.map(row => row.email)).not.toContain("ana@example.com")
-	})
-
 	it("allows a confirm-only save when no to_sign parties are selected", () => {
-		const allPresigned = mixedParties.map(party =>
-			party.signingStatus === "to_sign"
-				? { ...party, signingStatus: "pre_signed" as const, signedAt: "2026-11-01", signedLocation: "Manila" }
-				: party
-		)
 		const result = planPreSignedChecklistSigners({
 			selectedEmails: [],
-			uploadParties: allPresigned,
+			uploadParties: mixedParties.map(party =>
+				party.signingStatus === "to_sign"
+					? { ...party, signingStatus: "pre_signed" as const, signedAt: "2026-11-01", signedLocation: "Manila" }
+					: party
+			),
 			storedCap: 1,
 		})
-		expect(result.ok).toBe(true)
-		if (!result.ok) return
-		expect(result.plan.primaryPrincipal).toBeNull()
-		expect(result.plan.additionalPrincipals).toEqual([])
-		expect(result.plan.witnesses).toEqual([])
-		expect(result.plan.viewers.map(viewer => viewer.email)).toEqual([
-			"chano@example.com",
-			"ben@example.com",
-			"ana@example.com",
-			"liza@example.com",
-		])
+		expect(result).toEqual({
+			ok: true,
+			plan: { primaryPrincipal: null, additionalPrincipals: [], witnesses: [] },
+		})
 	})
 
-	it("rejects presigned or unknown emails as session signers and does not enroll unselected to_sign parties", () => {
+	it("rejects presigned or unknown emails and does not enroll unselected to_sign parties", () => {
 		expect(
 			planPreSignedChecklistSigners({
 				selectedEmails: ["ana@example.com"],
@@ -229,7 +147,6 @@ describe("ien-prepare-signers", () => {
 		const selected = planPreSignedChecklistSigners({
 			selectedEmails: ["ben@example.com"],
 			uploadParties: mixedParties,
-			presignedViewers: [],
 		})
 		expect(selected.ok).toBe(true)
 		if (!selected.ok) return
@@ -244,21 +161,6 @@ describe("ien-prepare-signers", () => {
 		expect(emails).not.toContain("ana@example.com")
 		expect(emails).not.toContain("liza@example.com")
 		expect(assignments.every(row => row.participationRole === "signer")).toBe(true)
-	})
-
-	it("does not re-add an excluded presigned party during plot viewer sync", () => {
-		const guests = plotSyncGuestSignersFromQuicksignRows(
-			[
-				{ email: "enp@example.com", role: "notary" },
-				{ email: "ben@example.com", role: "principal" },
-				{ email: "liza@example.com", role: "witness", signedAt: new Date("2026-10-31") },
-			],
-			"enp@example.com"
-		)
-		expect(guests.map(row => row.email)).toEqual(["ben@example.com", "liza@example.com"])
-		expect(guests.map(row => row.email)).not.toContain("ana@example.com")
-		expect(checklistSignerParticipationRole({ role: "witness", signedAt: new Date() })).toBe("viewer")
-		expect(checklistSignerParticipationRole({ role: "principal", signedAt: null })).toBe("signer")
 	})
 
 	it("uses the same confirm-then-plot message as meeting plot", () => {
@@ -284,11 +186,6 @@ describe("ien prepare signer wiring in quicksign.service.ts", () => {
 		expect(source).toContain("shouldGateQuicksignGeneratePlotLink")
 		expect(source).toContain("CONFIRM_SIGNERS_BEFORE_PLOT_MESSAGE")
 		expect(source).toContain("normalizeSessionSignerRolesForSigningMode")
-		expect(source).toContain("presignedViewers")
-		expect(source).toContain("planned.plan.viewers")
-		expect(source).toContain("plotSyncGuestSignersFromQuicksignRows")
-		expect(source).toContain("checklistSignerParticipationRole")
-		expect(source).toContain("skipPreSignedBookingClientFallback")
 	})
 
 	it("does not gate live IEN generatePlotLink on signersConfirmedAt", () => {

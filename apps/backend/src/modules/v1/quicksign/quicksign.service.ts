@@ -10,7 +10,6 @@ import {
 	requiresNotarialAttestation,
 	sessionParticipantRolesFromSignerRoles,
 	sessionUsesVideoMeeting,
-	storedSigningPartyRole,
 	type CreateQuicksignProject,
 	type QuicksignErrorCode,
 	type QuicksignProject,
@@ -112,10 +111,7 @@ import {
 import { reopenEndedIenQuicksignAppointmentForRemainingDocs } from "./lib/ien-review-queue-unfinished-docs"
 import {
 	CONFIRM_SIGNERS_BEFORE_PLOT_MESSAGE,
-	checklistSignerParticipationRole,
 	planPreSignedChecklistSigners,
-	plotSyncGuestSignersFromQuicksignRows,
-	resolveUploadPartyEmail,
 	shouldGateQuicksignGeneratePlotLink,
 	uploadPartiesFromUnknown,
 	type ChecklistUploadParty,
@@ -1997,7 +1993,6 @@ export class QuicksignService {
 			witnesses: { firstName: string; lastName: string; email: string }[]
 			additionalPrincipals?: { firstName: string; lastName: string; email: string }[]
 			additionalEnps?: { firstName: string; lastName: string; email: string }[]
-			presignedViewers?: { firstName: string; lastName: string; email: string }[]
 		}
 	) {
 		const additionalPrincipals = input.additionalPrincipals ?? []
@@ -2006,7 +2001,6 @@ export class QuicksignService {
 			additionalPrincipals,
 			additionalEnps,
 			witnesses: input.witnesses,
-			presignedViewers: input.presignedViewers,
 		})
 	}
 
@@ -2030,7 +2024,6 @@ export class QuicksignService {
 			additionalPrincipals: { firstName: string; lastName: string; email: string }[]
 			additionalEnps: { firstName: string; lastName: string; email: string }[]
 			witnesses: { firstName: string; lastName: string; email: string }[]
-			presignedViewers?: { firstName: string; lastName: string; email: string }[]
 		}
 	) {
 		ctx = await this.assertEnp(ctx)
@@ -2282,7 +2275,6 @@ export class QuicksignService {
 			additionalPrincipals: { firstName: string; lastName: string; email: string }[]
 			additionalEnps: { firstName: string; lastName: string; email: string }[]
 			witnesses: { firstName: string; lastName: string; email: string }[]
-			presignedViewers?: { firstName: string; lastName: string; email: string }[]
 		},
 		reviewSigning: {
 			signingMode: "live" | "pre_signed"
@@ -2305,7 +2297,6 @@ export class QuicksignService {
 			signingMode: reviewSigning.signingMode,
 			party0Email: reviewSigning.party0Email,
 			enpEmail: enpEmailNorm,
-			presignedViewers: input.presignedViewers,
 		})
 		if (!planned.ok) {
 			throwQuicksign("INVALID_STATE", planned.error)
@@ -2332,21 +2323,6 @@ export class QuicksignService {
 		for (const witness of planned.plan.witnesses) {
 			seq += 1
 			await this.registerSigner(row, witness, ctx.userId, seq, "witness")
-		}
-		const viewerSignedAt = new Date()
-		for (const viewer of planned.plan.viewers) {
-			seq += 1
-			const email = viewer.email.trim().toLowerCase()
-			const party = reviewSigning.parties.find(
-				rowParty => resolveUploadPartyEmail(rowParty, reviewSigning.party0Email) === email
-			)
-			const role: "principal" | "witness" =
-				party && party.partyIndex !== 0 && storedSigningPartyRole(party.role) !== "client"
-					? "witness"
-					: "principal"
-			await this.registerSigner(row, viewer, ctx.userId, seq, role, {
-				signedAt: viewerSignedAt,
-			})
 		}
 
 		const now = new Date()
@@ -2379,8 +2355,7 @@ export class QuicksignService {
 					clientUserId,
 					true,
 					true,
-					enpRow?.email ?? "",
-					{ skipPreSignedBookingClientFallback: true }
+					enpRow?.email ?? ""
 				)
 			} catch (error) {
 				this.log.warn(
@@ -2443,8 +2418,7 @@ export class QuicksignService {
 		projectId: string,
 		input: { firstName: string; lastName: string; email: string },
 		sequenceOrder: number,
-		role: QuicksignSignerRole,
-		opts?: { signedAt?: Date | null }
+		role: QuicksignSignerRole
 	): Promise<SignerRow> {
 		const now = new Date()
 		const [sig] = await db
@@ -2456,7 +2430,6 @@ export class QuicksignService {
 				email: input.email,
 				role,
 				sequenceOrder,
-				signedAt: opts?.signedAt ?? null,
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -2472,15 +2445,14 @@ export class QuicksignService {
 		input: { firstName: string; lastName: string; email: string },
 		enpUserId: string,
 		sequenceOrder: number,
-		role: QuicksignSignerRole = "principal",
-		opts?: { signedAt?: Date | null }
+		role: QuicksignSignerRole = "principal"
 	): Promise<SignerRow> {
 		if (!row.doconchainProjectUuid && !this.shouldDeferDoconchainSignerSync(row)) {
 			throwQuicksign("INVALID_STATE", "Create the DOCONCHAIN project before adding signers")
 		}
 
 		if (this.shouldDeferDoconchainSignerSync(row)) {
-			return this.registerSignerDbOnly(row.id, input, sequenceOrder, role, opts)
+			return this.registerSignerDbOnly(row.id, input, sequenceOrder, role)
 		}
 
 		const projectUuid = row.doconchainProjectUuid?.trim()
@@ -2544,7 +2516,6 @@ export class QuicksignService {
 				email: input.email,
 				role,
 				sequenceOrder,
-				signedAt: opts?.signedAt ?? null,
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -3034,9 +3005,8 @@ export class QuicksignService {
 		}
 
 		const enpEmail = enp.email.trim().toLowerCase()
-		const guestSigners = plotSyncGuestSignersFromQuicksignRows(
-			this.sortSignersForDoconchain(signers, enpEmail),
-			enpEmail
+		const guestSigners = this.sortSignersForDoconchain(signers, enpEmail).filter(
+			s => s.email.trim().toLowerCase() !== enpEmail
 		)
 
 		if (opts?.preSignedEnpOnly) {
@@ -4694,15 +4664,9 @@ export class QuicksignService {
 		clientUserId: string,
 		enpUserId: string,
 		enpEmail: string
-	): Promise<
-		{ userId: string; role: "notary" | "principal" | "witness"; participationRole: "signer" | "viewer" }[]
-	> {
+	): Promise<{ userId: string; role: "notary" | "principal" | "witness" }[]> {
 		const enpEmailNorm = enpEmail.trim().toLowerCase()
-		const assignments: {
-			userId: string
-			role: "notary" | "principal" | "witness"
-			participationRole: "signer" | "viewer"
-		}[] = []
+		const assignments: { userId: string; role: "notary" | "principal" | "witness" }[] = []
 		const principals = this.getPrincipalSigners(signers)
 		const [client] = clientUserId
 			? await db
@@ -4719,23 +4683,13 @@ export class QuicksignService {
 				clientEmail && email === clientEmail
 					? clientUserId
 					: await this.resolveOptionalPlatformUserIdForWitnessEmail(principal.email)
-			if (userId) {
-				assignments.push({
-					userId,
-					role: "principal",
-					participationRole: checklistSignerParticipationRole(principal),
-				})
-			}
+			if (userId) assignments.push({ userId, role: "principal" })
 		}
 
 		for (const witness of this.getWitnessSigners(signers)) {
 			const witnessUserId = await this.resolveOptionalPlatformUserIdForWitnessEmail(witness.email)
 			if (witnessUserId) {
-				assignments.push({
-					userId: witnessUserId,
-					role: "witness",
-					participationRole: checklistSignerParticipationRole(witness),
-				})
+				assignments.push({ userId: witnessUserId, role: "witness" })
 			}
 		}
 
@@ -4743,10 +4697,10 @@ export class QuicksignService {
 			s => s.role === "notary" && s.email.trim().toLowerCase() !== enpEmailNorm
 		)) {
 			const userId = await this.resolveOptionalPlatformUserIdForWitnessEmail(notary.email)
-			if (userId) assignments.push({ userId, role: "notary", participationRole: "signer" })
+			if (userId) assignments.push({ userId, role: "notary" })
 		}
 
-		assignments.push({ userId: enpUserId, role: "notary", participationRole: "signer" })
+		assignments.push({ userId: enpUserId, role: "notary" })
 		return assignments
 	}
 
@@ -4801,8 +4755,7 @@ export class QuicksignService {
 		clientUserId: string,
 		preservePlottedProject: boolean,
 		_isPreSigned = false,
-		enpEmail = "",
-		options?: { skipPreSignedBookingClientFallback?: boolean }
+		enpEmail = ""
 	): Promise<void> {
 		// Pre-signed still includes witnesses for ENB pad attestation; only DocOnChain skips party signers.
 		const assignments = await this.buildMeetingSignerAssignments(
@@ -4811,9 +4764,7 @@ export class QuicksignService {
 			ctx.userId,
 			enpEmail
 		)
-		const witnessUserIds = assignments
-			.filter(a => a.role === "witness" && a.participationRole !== "viewer")
-			.map(a => a.userId)
+		const witnessUserIds = assignments.filter(a => a.role === "witness").map(a => a.userId)
 		await this.ensureWitnessSessionParticipants(appointmentId, witnessUserIds)
 		await this.meetingSigners.setMeetingDocumentSigners(
 			ctx,
@@ -4830,7 +4781,6 @@ export class QuicksignService {
 					sequenceOrder: s.sequenceOrder,
 					signedAt: s.signedAt,
 				})),
-				skipPreSignedBookingClientFallback: options?.skipPreSignedBookingClientFallback,
 			}
 		)
 	}
@@ -5223,8 +5173,7 @@ export class QuicksignService {
 			clientUserId,
 			Boolean(row.plotCompletedAt),
 			isPreSigned,
-			enpEmail,
-			{ skipPreSignedBookingClientFallback: Boolean(row.signersConfirmedAt) }
+			enpEmail
 		)
 
 		if (isPreSigned && !presignedRequiresEnpDoconchainSigning(row)) {
@@ -5730,8 +5679,7 @@ export class QuicksignService {
 				clientUserId,
 				Boolean(row.plotCompletedAt),
 				isPreSigned,
-				enpEmailForFinalize,
-				{ skipPreSignedBookingClientFallback: Boolean(row.signersConfirmedAt) }
+				enpEmailForFinalize
 			)
 
 			if (isPreSigned && !presignedRequiresEnpDoconchainSigning(row)) {

@@ -52,10 +52,8 @@ export function IenPrepareSignerChecklist({
 		const email = row.email.trim().toLowerCase()
 		if (checked) {
 			if (selectedEmails.some(value => value.trim().toLowerCase() === email)) return
-			if (row.kind === "to_sign") {
-				const selectedToSignCount = rows.filter(item => item.kind === "to_sign" && item.checked).length
-				if (1 + selectedToSignCount + 1 > cap) return
-			}
+			const nextCount = selectedEmails.length + 1
+			if (1 + nextCount > cap) return
 			onSelectedEmailsChange([...selectedEmails, email])
 			return
 		}
@@ -76,21 +74,23 @@ export function IenPrepareSignerChecklist({
 						key={row.key}
 						className={cn(
 							"flex flex-col gap-2 rounded-md border p-2.5 sm:flex-row sm:items-start sm:gap-3",
-							row.checked && row.kind !== "enp" ? "bg-muted/40" : ""
+							row.checked && row.kind !== "presigned" ? "bg-muted/40" : ""
 						)}
 					>
-						<Checkbox
-							checked={row.checked}
-							disabled={disabled || row.disabled}
-							onCheckedChange={value => toggleRow(row, value === true)}
-							aria-label={
-								row.kind === "enp"
-									? "ENP (you) will sign"
-									: row.kind === "presigned"
-										? `Include ${row.label} as a viewer`
+						{row.kind === "presigned" ? (
+							<div className="hidden size-4 shrink-0 sm:block" aria-hidden />
+						) : (
+							<Checkbox
+								checked={row.checked}
+								disabled={disabled || row.disabled}
+								onCheckedChange={value => toggleRow(row, value === true)}
+								aria-label={
+									row.kind === "enp"
+										? "ENP (you) will sign"
 										: `Select ${row.label} as a signer`
-							}
-						/>
+								}
+							/>
+						)}
 						<div className="min-w-0 flex-1 space-y-1">
 							<p className="text-sm leading-snug font-medium [overflow-wrap:anywhere] wrap-break-word">
 								{row.kind === "enp" ? "ENP (you) " : null}
@@ -100,7 +100,7 @@ export function IenPrepareSignerChecklist({
 								<p className="text-muted-foreground text-[0.6875rem] leading-snug [overflow-wrap:anywhere] wrap-break-word">
 									{row.email}
 								</p>
-							) : row.kind === "to_sign" || row.kind === "presigned" ? (
+							) : row.kind === "to_sign" ? (
 								<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 									Email required before this party can be selected.
 								</p>
