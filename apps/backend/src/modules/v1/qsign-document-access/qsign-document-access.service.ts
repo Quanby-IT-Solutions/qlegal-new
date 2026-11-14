@@ -1,0 +1,588 @@
+import { createHash } from "node:crypto"
+import {
+	ForbiddenException,
+	HttpException,
+	Injectable,
+	Logger,
+	NotFoundException,
+	UnauthorizedException,
+} from "@nestjs/common"
+import { and, desc, eq, inArray, like, or, sql } from "drizzle-orm"
+import type { Request, Response } from "express"
+
+import type {
+	DocumentAccessHistory,
+	DocumentAccessHistoryEntry,
+	DocumentAccessIntegrity,
+	DocumentAccessLookupResult,
+	DocumentAccessSummary,
+	DocumentAccessUnlockResult,
+	DocumentAccessUser,
+	DocumentAccessUsers,
+} from "@repo/contracts"
+import {
+	enpProfiles,
+	qsignDocumentAccessEvents,
+	quicksignProjects,
+	quicksignSigners,
+	registryActs,
+	signingAuditEvents,
+	users,
+} from "@repo/db/schema"
+import { formatVerificationCode } from "@repo/notarial-pdf"
+
+import { db } from "@/common/database/database.client"
+import { getClientIp } from "@/common/http/client-ip"
+import { rethrowOrpcAsHttpException } from "@/common/orpc/http-exception-to-orpc"
+import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-window-rate-limit.service"
+import { FilesService } from "@/modules/v1/files/files.service"
+
+import { renderCertificateOfCompletion } from "./lib/certificate-of-completion"
+import { qsignDocumentPasswordMatches } from "./lib/document-access-password"
+import { mintDocumentAccessToken, readDocumentAccessToken } from "./lib/document-access-token"
+import {
+	findQsignDocumentAccessByCode,
+	projectIdsForQsignDocumentAccess,
+	qsignDocumentVerifyUrl,
+	type QsignDocumentAccessRow,
+} from "./lib/qsign-document-access.lookup"
+import {
+	recordQsignDocumentAccess,
+	type QsignDocumentAccessChannel,
+} from "./lib/record-qsign-document-access"
+
+/** Wrong-password budget per client IP, across documents. */
+const UNLOCK_PER_IP = { limit: 10, windowMs: 15 * 60_000 }
+/** Wrong-password budget per document, across IPs (slows a distributed guess). */
+const UNLOCK_PER_CODE = { limit: 30, windowMs: 60 * 60_000 }
+/** Reads per IP; the page makes ~5 calls per load, so this leaves room for reloads. */
+const READS_PER_IP = { limit: 120, windowMs: 60_000 }
+
+const NOT_FOUND = "No notarized document matches this verification code."
+const PASSWORD_REQUIRED = "Enter the document password to open this document."
+const WRONG_PASSWORD = "That password is not correct for this document."
+
+const SIGNING_LABELS: Record<string, string> = {
+	field_placed: "Signature field placed",
+	field_signed: "Signed",
+	field_cleared: "Signature cleared for redo",
+	fields_batch_signed: "Signed multiple fields",
+	assent_accepted: "Accepted electronic signing consent",
+	declined: "Declined to sign",
+	completed: "Completed signing",
+	notarized: "Notarized by the ENP",
+	sealed: "Sealed",
+}
+
+const ACCESS_LABELS: Record<string, string> = {
+	password_failed: "Wrong password entered",
+	password_verified: "Password verified",
+	opened: "Opened the document",
+	viewed: "Viewed the verification page",
+	downloaded: "Downloaded the document",
+	certificate_downloaded: "Downloaded the certificate of completion",
+}
+
+export type DocumentAccessGrant = {
+	access: QsignDocumentAccessRow
+	/** Set when the read rode on a password token. */
+	sessionId: string | null
+	expiresAt: Date | null
+	userId: string | null
+}
+
+type Party = { userId: string | null; email: string | null; role: string }
+
+function personName(parts: Array<string | null | undefined>): string {
+	return parts
+		.map(part => part?.trim())
+		.filter(Boolean)
+		.join(" ")
+}
+
+function placeOf(row: { city: string | null; region: string | null; country: string | null }) {
+	return [row.city, row.region, row.country].filter(Boolean).join(", ") || null
+}
+
+function bearerToken(req: Request): string | null {
+	const header = req.headers.authorization
+	if (typeof header !== "string") return null
+	const match = /^Bearer\s+(.+)$/i.exec(header.trim())
+	return match?.[1]?.trim() || null
+}
+
+/**
+ * The in-house document access gate behind `/verify/document/{code}`.
+ *
+ * A code alone reveals nothing but that the document exists. The per-document password
+ * (or a session belonging to the ENP or a signer) yields a 30-minute bearer token; every
+ * read checks it, and every unlock attempt, view, open and download is logged.
+ */
+@Injectable()
+export class QsignDocumentAccessService {
+	private readonly log = new Logger(QsignDocumentAccessService.name)
+
+	constructor(
+		private readonly files: FilesService,
+		private readonly rateLimit: SlidingWindowRateLimitService
+	) {}
+
+	private async limit(key: string, params: { limit: number; windowMs: number }, message: string) {
+		try {
+			await this.rateLimit.check(key, { ...params, message, failClosed: true })
+		} catch (error) {
+			rethrowOrpcAsHttpException(error)
+		}
+	}
+
+	private async requireAccess(code: string): Promise<QsignDocumentAccessRow> {
+		const access = await findQsignDocumentAccessByCode(code)
+		if (!access) throw new NotFoundException(NOT_FOUND)
+		return access
+	}
+
+	async lookup(code: string, req: Request): Promise<DocumentAccessLookupResult> {
+		await this.limit(
+			`document-access-read:${getClientIp(req)}`,
+			READS_PER_IP,
+			"Too many requests from this address. Try again in a minute."
+		)
+		const access = await this.requireAccess(code)
+		return {
+			verificationCode: formatVerificationCode(access.verificationCode),
+			exists: true,
+			passwordRequired: true,
+		}
+	}
+
+	async unlock(
+		code: string,
+		password: string,
+		req: Request,
+		channel: QsignDocumentAccessChannel
+	): Promise<DocumentAccessUnlockResult> {
+		const ip = getClientIp(req)
+		await this.limit(
+			`document-access-unlock-ip:${ip}`,
+			UNLOCK_PER_IP,
+			"Too many password attempts from this address. Try again in 15 minutes."
+		)
+		const access = await this.requireAccess(code)
+		await this.limit(
+			`document-access-unlock-code:${access.id}`,
+			UNLOCK_PER_CODE,
+			"Too many password attempts for this document. Try again later."
+		)
+		const matches = await qsignDocumentPasswordMatches(access.passwordHash, password)
+		if (!matches) {
+			await recordQsignDocumentAccess({ access, event: "password_failed", channel, req })
+			throw new UnauthorizedException(WRONG_PASSWORD)
+		}
+		const userId = req.qlegalSessionContext?.userId ?? null
+		const { token, claims } = mintDocumentAccessToken({ accessId: access.id, userId })
+		await recordQsignDocumentAccess({
+			access,
+			event: "password_verified",
+			channel,
+			req,
+			accessSessionId: claims.sessionId,
+		})
+		return {
+			token,
+			expiresAt: claims.expiresAt.toISOString(),
+			verificationCode: formatVerificationCode(access.verificationCode),
+		}
+	}
+
+	/**
+	 * Admits a read on a valid token for THIS document, or a session that belongs to the
+	 * document's ENP or one of its signers. Anything else must enter the password.
+	 */
+	async authorize(code: string, req: Request): Promise<DocumentAccessGrant> {
+		await this.limit(
+			`document-access-read:${getClientIp(req)}`,
+			READS_PER_IP,
+			"Too many requests from this address. Try again in a minute."
+		)
+		const access = await this.requireAccess(code)
+		const claims = readDocumentAccessToken(bearerToken(req))
+		const sessionUserId = req.qlegalSessionContext?.userId ?? null
+		if (claims) {
+			if (claims.accessId !== access.id) {
+				throw new ForbiddenException("This access token is for a different document.")
+			}
+			return {
+				access,
+				sessionId: claims.sessionId,
+				expiresAt: claims.expiresAt,
+				userId: sessionUserId ?? claims.userId,
+			}
+		}
+		if (sessionUserId && (await this.isParty(access, sessionUserId))) {
+			return { access, sessionId: null, expiresAt: null, userId: sessionUserId }
+		}
+		throw new HttpException(
+			{
+				message: PASSWORD_REQUIRED,
+				error: { code: "DOCUMENT_PASSWORD_REQUIRED", message: PASSWORD_REQUIRED },
+			},
+			401
+		)
+	}
+
+	private async isParty(access: QsignDocumentAccessRow, userId: string): Promise<boolean> {
+		if (userId === access.enpUserId) return true
+		const [user] = await db
+			.select({ email: users.email })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
+		const email = user?.email?.trim().toLowerCase()
+		if (!email) return false
+		const projectIds = await projectIdsForQsignDocumentAccess(access)
+		const [signer] = await db
+			.select({ id: quicksignSigners.id })
+			.from(quicksignSigners)
+			.where(
+				and(
+					inArray(quicksignSigners.projectId, projectIds),
+					sql`lower(${quicksignSigners.email}) = ${email}`
+				)
+			)
+			.limit(1)
+		return Boolean(signer)
+	}
+
+	private record(
+		grant: DocumentAccessGrant,
+		event: "viewed" | "opened" | "downloaded" | "certificate_downloaded",
+		channel: QsignDocumentAccessChannel,
+		req: Request
+	) {
+		return recordQsignDocumentAccess({
+			access: grant.access,
+			event,
+			channel,
+			req,
+			userId: grant.userId,
+			accessSessionId: grant.sessionId,
+		})
+	}
+
+	private async primaryProject(access: QsignDocumentAccessRow) {
+		const [project] = await db
+			.select({
+				id: quicksignProjects.id,
+				title: quicksignProjects.title,
+				documentFileObjectId: quicksignProjects.documentFileObjectId,
+			})
+			.from(quicksignProjects)
+			.where(eq(quicksignProjects.id, access.primaryQuicksignProjectId))
+			.limit(1)
+		if (!project) throw new NotFoundException(NOT_FOUND)
+		return project
+	}
+
+	private async notary(access: QsignDocumentAccessRow) {
+		const [row] = await db
+			.select({
+				prefix: enpProfiles.prefix,
+				firstName: enpProfiles.firstName,
+				middleName: enpProfiles.middleName,
+				lastName: enpProfiles.lastName,
+				suffix: enpProfiles.suffix,
+				rollNo: enpProfiles.rollNo,
+				commissionNo: enpProfiles.npnCommissionNo,
+				userName: users.name,
+				email: users.email,
+			})
+			.from(users)
+			.leftJoin(enpProfiles, eq(enpProfiles.userId, users.id))
+			.where(eq(users.id, access.enpUserId))
+			.limit(1)
+		const profileName = personName([
+			row?.prefix,
+			row?.firstName,
+			row?.middleName,
+			row?.lastName,
+			row?.suffix,
+		])
+		return {
+			name: profileName || row?.userName?.trim() || "Electronic Notary Public",
+			email: row?.email?.trim() || null,
+			rollNumber: row?.rollNo?.trim() || null,
+			commissionNumber: row?.commissionNo?.trim() || null,
+		}
+	}
+
+	private async enbEntryNumber(
+		access: QsignDocumentAccessRow,
+		documentFileObjectId: string
+	): Promise<string | null> {
+		const [act] = await db
+			.select({ entryNumber: registryActs.entryNumber })
+			.from(registryActs)
+			.where(
+				and(
+					eq(registryActs.enpUserId, access.enpUserId),
+					like(registryActs.description, `%qlegal-file:${documentFileObjectId}%`)
+				)
+			)
+			.limit(1)
+		return act?.entryNumber?.trim() || null
+	}
+
+	async summary(
+		grant: DocumentAccessGrant,
+		req: Request,
+		channel: QsignDocumentAccessChannel
+	): Promise<DocumentAccessSummary> {
+		const { access } = grant
+		const project = await this.primaryProject(access)
+		const [notary, entry, people] = await Promise.all([
+			this.notary(access),
+			this.enbEntryNumber(access, project.documentFileObjectId),
+			this.listUsers(access),
+		])
+		await this.record(grant, "viewed", channel, req)
+		return {
+			verificationCode: formatVerificationCode(access.verificationCode),
+			title: project.title,
+			status: "sealed",
+			sealedAt: access.sealedAt.toISOString(),
+			sha256: access.sha256,
+			notary: {
+				name: notary.name,
+				rollNumber: notary.rollNumber,
+				commissionNumber: notary.commissionNumber,
+			},
+			enbEntryNumber: entry,
+			verifyUrl: qsignDocumentVerifyUrl(access.verificationCode),
+			signerCount: people.filter(person => person.role !== "enp").length,
+			accessExpiresAt: grant.expiresAt?.toISOString() ?? null,
+		}
+	}
+
+	private async readPackage(access: QsignDocumentAccessRow): Promise<Buffer> {
+		const bytes = await this.files.readStoredFileBuffer(access.notarizedFileObjectId)
+		if (!bytes?.length) throw new NotFoundException("The sealed document file is not available.")
+		return bytes
+	}
+
+	/** Re-hashes the stored file and compares it with the fingerprint published at seal. */
+	async integrity(grant: DocumentAccessGrant): Promise<DocumentAccessIntegrity> {
+		const bytes = await this.readPackage(grant.access)
+		const sha256 = createHash("sha256").update(bytes).digest("hex")
+		return {
+			sha256,
+			storedSha256: grant.access.sha256,
+			matches: sha256.toLowerCase() === grant.access.sha256.toLowerCase(),
+			checkedAt: new Date().toISOString(),
+			byteLength: bytes.length,
+		}
+	}
+
+	/** Streams the sealed bytes exactly as stored: no re-save, so signatures stay valid. */
+	async streamPdf(
+		grant: DocumentAccessGrant,
+		req: Request,
+		res: Response,
+		opts: { download: boolean; channel: QsignDocumentAccessChannel }
+	): Promise<void> {
+		const bytes = await this.readPackage(grant.access)
+		const filename = `${formatVerificationCode(grant.access.verificationCode)}.pdf`
+		res.setHeader("Content-Type", "application/pdf")
+		res.setHeader("Content-Length", String(bytes.length))
+		res.setHeader(
+			"Content-Disposition",
+			`${opts.download ? "attachment" : "inline"}; filename="${filename}"`
+		)
+		res.setHeader("Cache-Control", "private, no-store")
+		res.setHeader("X-Content-Type-Options", "nosniff")
+		res.end(bytes)
+		await this.record(grant, opts.download ? "downloaded" : "opened", opts.channel, req)
+	}
+
+	private async parties(access: QsignDocumentAccessRow, projectIds: string[]) {
+		const signers = await db
+			.select({ email: quicksignSigners.email, role: quicksignSigners.role })
+			.from(quicksignSigners)
+			.where(inArray(quicksignSigners.projectId, projectIds))
+		const roleByEmail = new Map<string, string>()
+		for (const signer of signers) {
+			const email = signer.email?.trim().toLowerCase()
+			if (email && !roleByEmail.has(email)) {
+				roleByEmail.set(email, signer.role === "notary" ? "enp" : signer.role)
+			}
+		}
+		return (party: Party): string | null => {
+			if (party.userId && party.userId === access.enpUserId) return "enp"
+			const email = party.email?.trim().toLowerCase()
+			return (email && roleByEmail.get(email)) || null
+		}
+	}
+
+	async history(grant: DocumentAccessGrant): Promise<DocumentAccessHistory> {
+		const { access } = grant
+		const projectIds = await projectIdsForQsignDocumentAccess(access)
+		const scopeFilter =
+			access.appointmentId && access.documentFileObjectId
+				? or(
+						inArray(signingAuditEvents.quicksignProjectId, projectIds),
+						and(
+							eq(signingAuditEvents.appointmentId, access.appointmentId),
+							eq(signingAuditEvents.documentFileObjectId, access.documentFileObjectId)
+						)
+					)
+				: inArray(signingAuditEvents.quicksignProjectId, projectIds)
+		const [signing, accessRows, roleOf] = await Promise.all([
+			db
+				.select({
+					id: signingAuditEvents.id,
+					event: signingAuditEvents.event,
+					actorUserId: signingAuditEvents.actorUserId,
+					name: users.name,
+					email: users.email,
+					createdAt: signingAuditEvents.createdAt,
+				})
+				.from(signingAuditEvents)
+				.leftJoin(users, eq(users.id, signingAuditEvents.actorUserId))
+				.where(scopeFilter)
+				.orderBy(desc(signingAuditEvents.createdAt))
+				.limit(500),
+			db
+				.select()
+				.from(qsignDocumentAccessEvents)
+				.where(eq(qsignDocumentAccessEvents.accessId, access.id))
+				.orderBy(desc(qsignDocumentAccessEvents.createdAt))
+				.limit(1000),
+			this.parties(access, projectIds),
+		])
+		const entries: DocumentAccessHistoryEntry[] = [
+			...signing.map(row => ({
+				id: `signing:${row.id}`,
+				kind: "signing" as const,
+				action: row.event,
+				label: SIGNING_LABELS[row.event] ?? row.event,
+				actor: {
+					kind: row.actorUserId ? ("user" as const) : ("system" as const),
+					name: row.name?.trim() || null,
+					email: row.email?.trim() || null,
+					role: roleOf({ userId: row.actorUserId, email: row.email, role: "" }),
+				},
+				channel: null,
+				ipAddress: null,
+				userAgent: null,
+				location: null,
+				at: row.createdAt.toISOString(),
+			})),
+			...accessRows.map(row => ({
+				id: `access:${row.id}`,
+				kind: "access" as const,
+				action: row.event,
+				label: ACCESS_LABELS[row.event] ?? row.event,
+				actor: {
+					kind: row.actorKind,
+					name: row.actorName,
+					email: row.actorEmail,
+					role: row.actorRole,
+				},
+				channel: row.channel,
+				ipAddress: row.ipAddress,
+				userAgent: row.userAgent,
+				location: placeOf(row),
+				at: row.createdAt.toISOString(),
+			})),
+		]
+		entries.sort((a, b) => b.at.localeCompare(a.at))
+		return { entries }
+	}
+
+	private async listUsers(access: QsignDocumentAccessRow): Promise<DocumentAccessUser[]> {
+		const projectIds = await projectIdsForQsignDocumentAccess(access)
+		const [signers, notary] = await Promise.all([
+			db
+				.select({
+					firstName: quicksignSigners.firstName,
+					lastName: quicksignSigners.lastName,
+					email: quicksignSigners.email,
+					role: quicksignSigners.role,
+					signedAt: quicksignSigners.signedAt,
+					sequenceOrder: quicksignSigners.sequenceOrder,
+				})
+				.from(quicksignSigners)
+				.where(inArray(quicksignSigners.projectId, projectIds))
+				.orderBy(quicksignSigners.sequenceOrder),
+			this.notary(access),
+		])
+		const seen = new Set<string>()
+		const people: DocumentAccessUser[] = []
+		for (const signer of signers) {
+			if (signer.role === "notary") continue
+			const key = `${signer.role}:${signer.email.trim().toLowerCase()}`
+			if (seen.has(key)) continue
+			seen.add(key)
+			people.push({
+				name: personName([signer.firstName, signer.lastName]) || signer.email,
+				email: signer.email.trim() || null,
+				role: signer.role,
+				signed: signer.signedAt instanceof Date,
+				signedAt: signer.signedAt?.toISOString() ?? null,
+			})
+		}
+		// The ENP signs last; the seal is that signature, so it is the ENP's signed time.
+		people.push({
+			name: notary.name,
+			email: notary.email,
+			role: "enp",
+			signed: true,
+			signedAt: access.sealedAt.toISOString(),
+			rollNumber: notary.rollNumber,
+			commissionNumber: notary.commissionNumber,
+		})
+		return people
+	}
+
+	async users(grant: DocumentAccessGrant): Promise<DocumentAccessUsers> {
+		return { users: await this.listUsers(grant.access) }
+	}
+
+	/** A generated Certificate of Completion: document, signers, activity and fingerprint. */
+	async streamCertificate(
+		grant: DocumentAccessGrant,
+		req: Request,
+		res: Response,
+		channel: QsignDocumentAccessChannel
+	): Promise<void> {
+		const { access } = grant
+		const project = await this.primaryProject(access)
+		const [notary, entry, people] = await Promise.all([
+			this.notary(access),
+			this.enbEntryNumber(access, project.documentFileObjectId),
+			this.listUsers(access),
+		])
+		// Logged before the history is read, so the certificate lists its own download.
+		await this.record(grant, "certificate_downloaded", channel, req)
+		const { entries } = await this.history(grant)
+		const bytes = await renderCertificateOfCompletion({
+			title: project.title,
+			verificationCode: formatVerificationCode(access.verificationCode),
+			verifyUrl: qsignDocumentVerifyUrl(access.verificationCode),
+			sha256: access.sha256,
+			sealedAt: access.sealedAt,
+			enbEntryNumber: entry,
+			notary,
+			users: people,
+			history: entries,
+			generatedAt: new Date(),
+		})
+		const filename = `certificate-of-completion-${formatVerificationCode(access.verificationCode)}.pdf`
+		res.setHeader("Content-Type", "application/pdf")
+		res.setHeader("Content-Length", String(bytes.length))
+		res.setHeader("Content-Disposition", `attachment; filename="${filename}"`)
+		res.setHeader("Cache-Control", "private, no-store")
+		res.setHeader("X-Content-Type-Options", "nosniff")
+		res.end(Buffer.from(bytes))
+		this.log.log(`Certificate of completion generated for qsign access ${access.id}`)
+	}
+}

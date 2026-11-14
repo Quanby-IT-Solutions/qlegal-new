@@ -57,6 +57,7 @@ import { QuicksignModule } from "./quicksign/quicksign.module"
 import { QuoteEinvoiceSyncModule } from "./quote-einvoice/quote-einvoice-sync.module"
 import { RegistryModule } from "./registry/registry.module"
 import { SalesEventsModule } from "./sales-events/sales-events.module"
+import { QsignDocumentAccessModule } from "./qsign-document-access/qsign-document-access.module"
 import { SalesLeadsModule } from "./sales-leads/sales-leads.module"
 import { SecretaryModule } from "./secretary/secretary.module"
 import { SessionsModule } from "./sessions/sessions.module"
@@ -125,6 +126,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		ContentFilterAdminModule,
 		ComplianceAuditModule,
 		VerifyModule,
+		QsignDocumentAccessModule,
 		EventsModule,
 		FilesModule,
 		DocumentReviewRequestsModule,
