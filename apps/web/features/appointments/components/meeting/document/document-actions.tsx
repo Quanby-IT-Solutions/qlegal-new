@@ -180,10 +180,20 @@ export const DocumentActions = React.memo(function DocumentActions({
 			(presignedEnpDoconchain && allRosterSigned))
 	const plotCompleted = Boolean(signersResult?.plotCompletedAt)
 
+	/** Prefer roster sequence (reconciled + Current badge) over assignments cache for turn order. */
+	const turnOrderUserIds = React.useMemo(() => {
+		if (rosterSigners.length > 0) {
+			return [...rosterSigners]
+				.sort((a, b) => a.sequence - b.sequence)
+				.map(s => s.userId)
+		}
+		return signerUserIds
+	}, [rosterSigners, signerUserIds])
+
 	const currentUserIndex = React.useMemo(() => {
 		if (!currentUserId) return -1
-		return signerUserIds.indexOf(currentUserId)
-	}, [currentUserId, signerUserIds])
+		return turnOrderUserIds.indexOf(currentUserId)
+	}, [currentUserId, turnOrderUserIds])
 
 	const isCurrentUserSigner = currentUserIndex >= 0
 
@@ -197,12 +207,12 @@ export const DocumentActions = React.memo(function DocumentActions({
 
 	const internalPreviousSignersHaveSigned = React.useMemo(() => {
 		if (currentUserIndex <= 0) return true
-		const priorIds = signerUserIds.slice(0, currentUserIndex)
+		const priorIds = turnOrderUserIds.slice(0, currentUserIndex)
 		return priorIds.every(id => {
 			const row = rosterSigners.find(s => s.userId === id)
 			return row?.status === "signed"
 		})
-	}, [currentUserIndex, rosterSigners, signerUserIds])
+	}, [currentUserIndex, rosterSigners, turnOrderUserIds])
 
 	const isUsersTurnToSign =
 		isCurrentUserSigner &&
@@ -213,16 +223,15 @@ export const DocumentActions = React.memo(function DocumentActions({
 	const userNotInSignerList = Boolean(currentUserId) && !isCurrentUserSigner
 	const hasNoSignersSelected = signerUserIds.length === 0
 
+	// Mixed pre_signed: live to_sign parties (and ENP last) must get Sign Document on their turn.
+	// Pure pre_signed still works — only the ENP is pending, so only the ENP's turn unlocks Sign.
 	const showSignDocument =
 		!declined &&
-		(presignedEnpDoconchain
-			? isEnp && hasDoconchainProject && plotCompleted && isUsersTurnToSign && !allSignersDone
-			: !isPreSigned &&
-				hasDoconchainProject &&
-				signerUserIds.length > 0 &&
-				plotCompleted &&
-				isUsersTurnToSign &&
-				!allSignersDone)
+		hasDoconchainProject &&
+		plotCompleted &&
+		isUsersTurnToSign &&
+		!allSignersDone &&
+		(presignedEnpDoconchain || (!isPreSigned && signerUserIds.length > 0))
 
 	const liveToSignCount = signersResult?.liveToSignCount ?? 0
 	const pendingLiveSigners = rosterSigners.filter(
@@ -305,6 +314,11 @@ export const DocumentActions = React.memo(function DocumentActions({
 					? "Waiting for live signers and signature fields to be plotted."
 					: "Waiting for signature fields to be plotted."
 			}
+			// Live Unsigned party on a mixed file — do not bury their turn behind ENP-only copy.
+			if (isUsersTurnToSign) return "Your turn to sign."
+			if (isCurrentUserSigner && !currentUserSigned) {
+				return "Wait for earlier signers to finish."
+			}
 			return mixedNeedsLiveSigners
 				? "Waiting for live signers, then the ENP, to finish in Blockchain."
 				: "Waiting for the ENP to sign the notarial seal in Blockchain."
@@ -353,6 +367,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 		hasDoconchainProject,
 		hasNoSignersSelected,
 		internalPreviousSignersHaveSigned,
+		isCurrentUserSigner,
 		isEnp,
 		isUsersTurnToSign,
 		plotCompleted,

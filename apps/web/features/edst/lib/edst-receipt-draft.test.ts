@@ -6,8 +6,10 @@ import {
 	applySharedReceiptFields,
 	documentOrdinalLabel,
 	draftFromDocument,
+	edstStatusLabel,
 	edstTileStatus,
 	isDraftCompleteForSave,
+	isDraftReadyToSave,
 	previewChipLabel,
 	quotedAmountPhp,
 	type EdstReceiptDraft,
@@ -41,7 +43,7 @@ describe("edst receipt drafts", () => {
 		)
 	})
 
-	it("classifies tile status as empty, partial, complete, or error", () => {
+	it("classifies tile status as empty, partial, ready, complete, or error", () => {
 		const empty = draftFromDocument(baseDocument)
 		expect(edstTileStatus(baseDocument, empty)).toBe("empty")
 
@@ -51,6 +53,11 @@ describe("edst receipt drafts", () => {
 				paidAt: { date: "", time: "" },
 			})
 		).toBe("partial")
+
+		expect(edstTileStatus(baseDocument, completeDraft)).toBe("ready")
+		expect(edstStatusLabel("ready")).toBe("Filled, not saved")
+		expect(isDraftReadyToSave(baseDocument, completeDraft)).toBe(true)
+		expect(edstStatusLabel("partial")).toBe("Partial")
 
 		const saved: AppointmentEdstDocument = {
 			...baseDocument,
@@ -90,6 +97,8 @@ describe("edst receipt drafts", () => {
 		expect(baseDocument.atcCode).toBe("DST114")
 		expect(baseDocument.entryNumber).toBe("15-003-11-2026")
 		expect(isDraftCompleteForSave(baseDocument, next)).toBe(true)
+		expect(edstTileStatus(baseDocument, next)).toBe("ready")
+		expect(isDraftReadyToSave(baseDocument, next)).toBe(true)
 		expect("amountPhp" in next).toBe(false)
 		expect("atcCode" in next).toBe(false)
 		expect("entryNumber" in next).toBe(false)
