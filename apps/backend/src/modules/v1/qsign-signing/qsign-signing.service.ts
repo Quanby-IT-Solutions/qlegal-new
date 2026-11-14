@@ -6,6 +6,7 @@ import { PDFDocument } from "pdf-lib"
 
 import {
 	NotarySignsLastErrorDataSchema,
+	NotYourTurnErrorDataSchema,
 	type CompleteSigningInput,
 	type DeclineSigningInput,
 	type SignAllSigningFieldsInput,
@@ -54,6 +55,8 @@ import {
 	ienLivePartySignersFromQuicksign,
 	listPendingIenLivePartySigners,
 } from "../quicksign/lib/ien-live-signing-gates"
+import { currentTurnSignerIds, isSignerTurn } from "../sessions/lib/meeting-signing-turn"
+import { loadSignerDisplayNames } from "../sessions/lib/signer-display-names"
 import {
 	certificateFirstPageNumber,
 	certificateLayoutVersionForNotaryField,
@@ -84,10 +87,12 @@ import {
 	QSIGN_ENB_SYNC,
 	QSIGN_ENP_HANDOFF,
 	QSIGN_NEXT_TURN,
+	QSIGN_SIGNING_UPDATED,
 	QSIGN_STEP_UP,
 	type QsignEnbSync,
 	type QsignEnpHandoff,
 	type QsignNextTurnNotifier,
+	type QsignSigningUpdatedNotifier,
 	type QsignStepUp,
 } from "./qsign-signing.ports"
 import { asStepUpError, stepUpRequiredError } from "./qsign-signing.step-up"
@@ -126,7 +131,10 @@ export class QsignSigningService {
 		@Optional() private readonly notarizedDelivery?: NotarizedPdfDeliveryService,
 		@Optional() private readonly enpCustody?: EnpCustodyService,
 		@Optional() private readonly kycLogs?: HypervergeKycLogsService,
-		@Optional() @Inject(QSIGN_ENB_SYNC) private readonly enbSync?: QsignEnbSync
+		@Optional() @Inject(QSIGN_ENB_SYNC) private readonly enbSync?: QsignEnbSync,
+		@Optional()
+		@Inject(QSIGN_SIGNING_UPDATED)
+		private readonly signingUpdated?: QsignSigningUpdatedNotifier
 	) {}
 
 	async getSigningDocument(userId: string, scope: SigningScope) {
@@ -298,6 +306,7 @@ export class QsignSigningService {
 				})
 			}
 			if (party.caller.role === "notary") await this.assertNotaryLast(tx, party)
+			await this.assertSignerTurn(tx, party, userId)
 			if (field.signedAt || field.signatureValue) {
 				throw new ORPCError("CONFLICT", { message: "This field is already signed." })
 			}
@@ -446,6 +455,7 @@ export class QsignSigningService {
 				await this.assertCeremonyOpen(tx, input.scope)
 				await this.assertScheduleOpen(tx, input.scope, userId)
 				if (party.caller.role === "notary") await this.assertNotaryLast(tx, party)
+				await this.assertSignerTurn(tx, party, userId)
 				await this.assertOwnFieldsSigned(tx, party, userId)
 				if (party.caller.role === "notary" && input.p12Base64 && input.passphrase) {
 					// A lock retry opens a new keystore. Drop the previous one first.
@@ -505,7 +515,23 @@ export class QsignSigningService {
 			}
 		}
 		await this.syncMeetingEnbAfterComplete(input.scope)
+		await this.notifySigningUpdated(input.scope)
 		return { signedAt: signedAt.toISOString(), role: party.caller.role, assentVersionId }
+	}
+
+	/** The turn just moved: tell the meeting so every open card refetches its roster. */
+	private async notifySigningUpdated(scope: SigningScope): Promise<void> {
+		if (!this.signingUpdated) return
+		try {
+			const target = await this.meetingTarget(db, scope)
+			if (!target) return
+			await this.signingUpdated.emitMeetingSigningUpdated(
+				target.appointmentId,
+				target.documentFileObjectId
+			)
+		} catch {
+			// The completion already committed. Cards still refresh on focus and reload.
+		}
 	}
 
 	/**
@@ -888,6 +914,29 @@ export class QsignSigningService {
 		})
 	}
 
+	/**
+	 * Rejects an out-of-turn sign or complete with the same turn rule the roster and the
+	 * DocOnChain signing-link guard use. Documents with no meeting signing order, and callers who
+	 * are not on it, are not gated here.
+	 */
+	private async assertSignerTurn(tx: SigningTx, party: PartyDocument, userId: string) {
+		const requests = await this.meetingRequestRows(tx, party)
+		const mine = requests.find(row => row.signerUserId === userId)
+		if (!mine || mine.status === "signed") return
+		if (isSignerTurn(requests, userId)) return
+		const currentIds = currentTurnSignerIds(requests)
+		const names = await loadSignerDisplayNames(currentIds)
+		const waitingFor = currentIds.map(id => names.get(id)?.trim() || "another signer")
+		const who = formatNameList(waitingFor)
+		throw new ORPCError("CONFLICT", {
+			message: `It is not your turn to sign yet. Waiting for ${who} to sign.`,
+			data: NotYourTurnErrorDataSchema.parse({
+				code: "NOT_YOUR_TURN",
+				waitingFor: waitingFor.length ? waitingFor : ["another signer"],
+			}),
+		})
+	}
+
 	private async meetingRequestRows(tx: SigningTx, party: PartyDocument) {
 		const target = await this.meetingTarget(tx, party.scope)
 		if (!target) return []
@@ -895,6 +944,7 @@ export class QsignSigningService {
 			.select({
 				signerUserId: meetingSignatureRequests.signerUserId,
 				signerRole: meetingSignatureRequests.signerRole,
+				signingOrder: meetingSignatureRequests.signingOrder,
 				status: meetingSignatureRequests.status,
 			})
 			.from(meetingSignatureRequests)
@@ -907,7 +957,7 @@ export class QsignSigningService {
 	}
 
 	private async meetingTarget(
-		tx: SigningTx,
+		tx: Pick<SigningTx, "select">,
 		scope: SigningScope
 	): Promise<{ appointmentId: string; documentFileObjectId: string } | null> {
 		if (scope.kind === "meeting") {
@@ -1417,4 +1467,10 @@ function assertNoSecrets(value: unknown, secrets: string[]) {
 	for (const secret of secrets) {
 		if (encoded.includes(secret)) throw new Error("Refusing to store a signing secret")
 	}
+}
+
+/** "A", "A and B", "A, B and C". */
+function formatNameList(names: string[]): string {
+	if (names.length <= 1) return names[0] ?? "another signer"
+	return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
 }

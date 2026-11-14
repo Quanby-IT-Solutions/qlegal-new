@@ -182,6 +182,13 @@ export const NotarySignsLastErrorDataSchema = z.object({
 	otherSignersPending: z.literal(true),
 })
 
+/** Error `data` when a signer acts before it is their turn in the signing order. */
+export const NotYourTurnErrorDataSchema = z.object({
+	code: z.literal("NOT_YOUR_TURN"),
+	/** Display names of the signers whose turn it is. Never empty. */
+	waitingFor: z.array(z.string().min(1)).min(1),
+})
+
 export type SigningScope = z.infer<typeof SigningScopeSchema>
 export type SigningFieldInput = z.infer<typeof SigningFieldInputSchema>
 export type SigningField = z.infer<typeof SigningFieldSchema>

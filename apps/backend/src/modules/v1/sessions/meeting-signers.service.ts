@@ -114,11 +114,13 @@ import {
 	getMeetingEnpKycIdForParticipant,
 	openMeetingEnpKycImageForParticipant,
 } from "@/modules/v1/sessions/lib/meeting-enp-kyc-id"
+import { currentTurnSignerIds, isSignerTurn } from "@/modules/v1/sessions/lib/meeting-signing-turn"
 import {
 	isPendingInviteSignerUserId,
 	pendingInviteSignerParticipants,
 	type GuestInviteForSignerList,
 } from "@/modules/v1/sessions/lib/pending-invite-signer-participants"
+import { loadSignerDisplayNames } from "@/modules/v1/sessions/lib/signer-display-names"
 import {
 	findSignerSlotScheduledAt,
 	formatSignerScheduleNotOpenMessage,
@@ -1048,20 +1050,11 @@ export class MeetingSignersService {
 			this.loadDisplayNames(userIds),
 		])
 
-		let currentAssigned = false
+		const currentSignerIds = new Set(currentTurnSignerIds(rows))
 		const signers = rows.map(r => {
-			const signed = r.status === "signed"
 			let status: "signed" | "current" | "waiting" = "waiting"
-			if (signed) status = "signed"
-			else if (!currentAssigned) {
-				const priorUnsigned = rows.some(
-					p => p.signingOrder < r.signingOrder && p.status !== "signed"
-				)
-				if (!priorUnsigned) {
-					status = "current"
-					currentAssigned = true
-				}
-			}
+			if (r.status === "signed") status = "signed"
+			else if (currentSignerIds.has(r.signerUserId)) status = "current"
 			const lookedUpEmail = emails.get(r.signerUserId)?.trim() ?? ""
 			const role: MeetingSignerRole =
 				r.signerRole === "witness"
@@ -3267,7 +3260,7 @@ export class MeetingSignersService {
 			})
 	}
 
-	private async emitMeetingSigningUpdated(appointmentId: string, documentFileObjectId?: string) {
+	async emitMeetingSigningUpdated(appointmentId: string, documentFileObjectId?: string) {
 		const payload = {
 			appointmentId,
 			...(documentFileObjectId ? { documentFileObjectId } : {}),
@@ -3505,10 +3498,7 @@ export class MeetingSignersService {
 			throw new ORPCError("BAD_REQUEST", { message: "You have already signed this document" })
 		}
 
-		const earlierUnsigned = rows.some(
-			r => r.signingOrder < mine.signingOrder && r.status !== "signed"
-		)
-		if (earlierUnsigned) {
+		if (!isSignerTurn(rows, args.signerUserId)) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Wait for earlier signers to finish before opening your signing link",
 			})
@@ -4310,45 +4300,7 @@ export class MeetingSignersService {
 	}
 
 	private async loadDisplayNames(userIds: string[]): Promise<Map<string, string>> {
-		const map = new Map<string, string>()
-		if (!userIds.length) return map
-
-		const [cRows, eRows, uRows] = await Promise.all([
-			db
-				.select({
-					userId: clientProfiles.userId,
-					firstName: clientProfiles.firstName,
-					lastName: clientProfiles.lastName,
-				})
-				.from(clientProfiles)
-				.where(inArray(clientProfiles.userId, userIds)),
-			db
-				.select({
-					userId: enpProfiles.userId,
-					prefix: enpProfiles.prefix,
-					firstName: enpProfiles.firstName,
-					lastName: enpProfiles.lastName,
-					suffix: enpProfiles.suffix,
-				})
-				.from(enpProfiles)
-				.where(inArray(enpProfiles.userId, userIds)),
-			db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, userIds)),
-		])
-
-		for (const c of cRows) {
-			map.set(c.userId, `${c.firstName} ${c.lastName}`.trim())
-		}
-		for (const e of eRows) {
-			const parts = [e.prefix, e.firstName, e.lastName, e.suffix].filter(Boolean)
-			map.set(e.userId, parts.join(" ").trim() || "ENP")
-		}
-		for (const u of uRows) {
-			if (!map.has(u.id) && u.name) map.set(u.id, u.name)
-		}
-		for (const id of userIds) {
-			if (!map.has(id)) map.set(id, "User")
-		}
-		return map
+		return loadSignerDisplayNames(userIds)
 	}
 
 	/**
