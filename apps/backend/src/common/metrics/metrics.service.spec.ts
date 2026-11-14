@@ -57,4 +57,25 @@ describe("MetricsService", () => {
 		expect(body).toContain("qlegal_provider_calls_total")
 		expect(body).toContain("qlegal_provider_call_duration_seconds")
 	})
+
+	it("counts upload location events by event and reason, separate from the lobby verdict counter", async () => {
+		service.observeUploadLocationEvent({ event: "verify_allowed", reason: "in_philippines" })
+		service.observeUploadLocationEvent({ event: "verify_allowed", reason: "in_philippines" })
+		service.observeUploadLocationEvent({ event: "verify_blocked", reason: "vpn_detected" })
+		service.observeUploadLocationEvent({ event: "enforcement_rejected", reason: "create" })
+
+		const body = await service.renderPrometheus()
+		expect(body).toContain("# TYPE qlegal_upload_location_events_total counter")
+		expect(body).toContain(
+			'qlegal_upload_location_events_total{event="verify_allowed",reason="in_philippines"} 2'
+		)
+		expect(body).toContain(
+			'qlegal_upload_location_events_total{event="verify_blocked",reason="vpn_detected"} 1'
+		)
+		expect(body).toContain(
+			'qlegal_upload_location_events_total{event="enforcement_rejected",reason="create"} 1'
+		)
+		// Upload events must not leak into the lobby verdict counter.
+		expect(body).not.toMatch(/qlegal_session_location_verdicts_total\{[^}]*in_philippines/)
+	})
 })

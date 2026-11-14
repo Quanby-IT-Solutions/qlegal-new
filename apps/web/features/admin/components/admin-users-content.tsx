@@ -700,7 +700,7 @@ export function AdminUsersContent() {
 													</span>
 													{user.kycBypass ? (
 														<Badge variant="outline" className="font-normal">
-															eKYC + liveness bypass
+															eKYC bypass
 														</Badge>
 													) : null}
 													{user.accountTier === "enterprise" ? (
@@ -1181,7 +1181,7 @@ function AdminUserActionsMenu({
 								{isEnp ? "Auto-pass ENP requirements" : "Promote to ENP"}
 							</DropdownMenuItem>
 							<DropdownMenuItem onClick={() => openDialog("kycBypass")}>
-								{kycBypassed ? "Remove eKYC & liveness bypass" : "Bypass eKYC & liveness"}
+								{kycBypassed ? "Remove eKYC bypass" : "Bypass eKYC"}
 							</DropdownMenuItem>
 						</>
 					) : null}
@@ -1346,20 +1346,20 @@ function AdminUserActionsMenu({
 				<AlertDialogContent>
 					<AlertDialogHeader>
 						<AlertDialogTitle>
-							{kycBypassed ? "Remove eKYC & liveness bypass?" : "Bypass eKYC & liveness?"}
+							{kycBypassed ? "Remove eKYC bypass?" : "Bypass eKYC?"}
 						</AlertDialogTitle>
 						<AlertDialogDescription>
 							{kycBypassed ? (
 								<>
-									<strong>{user.name}</strong> will need to pass identity verification and liveness
-									checks again. If they never completed a real HyperVerge check, their identity goes
-									back to unverified.
+									<strong>{user.name}</strong> will need to pass identity verification again. If they
+									never completed a real HyperVerge check, their identity goes back to unverified.
+									Daily and session liveness were never skipped by this flag.
 								</>
 							) : (
 								<>
 									<strong>{user.name}</strong> ({user.email}) is marked identity-verified and skips
-									HyperVerge eKYC, daily liveness and session liveness checks until you remove the
-									bypass. Government ID expiry will not reset their identity.
+									HyperVerge eKYC until you remove the bypass. Daily and session liveness still
+									apply. Government ID expiry will not reset their identity.
 								</>
 							)}
 						</AlertDialogDescription>
@@ -1375,7 +1375,7 @@ function AdminUserActionsMenu({
 									.then(() => {
 										toast.success(
 											enabled
-												? `eKYC & liveness bypassed for ${user.name}`
+												? `eKYC bypassed for ${user.name}`
 												: `Bypass removed for ${user.name}`
 										)
 										closeDialog()

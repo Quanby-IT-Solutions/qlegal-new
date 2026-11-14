@@ -480,12 +480,14 @@ export class SessionsService {
 			if (slotGate) return slotGate
 		}
 
+		const guestLiveness = await this.assertAppointmentLivenessOk(ctx.userId, input.appointmentId, {
+			mode: "appointment",
+		})
+		if (!guestLiveness.ok) {
+			return { kind: "identity_required", detail: guestLiveness.detail }
+		}
+
 		const displayName = await this.loadDisplayName(ctx.userId)
-		const guestLivenessComplete = (
-			await this.assertAppointmentLivenessOk(ctx.userId, input.appointmentId, {
-				mode: "appointment",
-			})
-		).ok
 		const guestIntendedRole = sessionRoom.guestInviteIntendedRole ?? undefined
 
 		return {
@@ -496,7 +498,7 @@ export class SessionsService {
 			displayName,
 			guestIntendedRole,
 			guestKycComplete,
-			guestLivenessComplete,
+			guestLivenessComplete: true,
 			...lobbyMeta,
 		}
 	}

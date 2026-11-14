@@ -55,8 +55,8 @@ export const users = createTable("users", (t) => ({
 	 */
 	emailMfaEnabled: t.boolean("email_mfa_enabled").notNull().default(true),
 	/**
-	 * Super-admin bypass: eKYC (HyperVerge identity) and session/daily liveness are treated as
-	 * passed for this account, and government-ID expiry never reverts its identity.
+	 * Super-admin eKYC bypass. Marks identity verified and skips HyperVerge eKYC;
+	 * does **not** bypass daily/session liveness. Government-ID expiry never reverts identity.
 	 */
 	kycBypass: t.boolean("kyc_bypass").notNull().default(false),
 	/**
@@ -2470,6 +2470,12 @@ export const auditEvents = createTable(
 		index("audit_events_actor_user_id_idx").on(t.actorUserId),
 		index("audit_events_sub_org_id_idx").on(t.subOrgId),
 		index("audit_events_event_type_idx").on(t.eventType),
+		// "Latest event of a type for a user inside a TTL" (lobby and upload location lookups).
+		index("audit_events_actor_user_id_event_type_occurred_at_idx").on(
+			t.actorUserId,
+			t.eventType,
+			t.occurredAt
+		),
 		index("audit_events_target_table_target_id_occurred_at_idx").on(
 			t.targetTable,
 			t.targetId,

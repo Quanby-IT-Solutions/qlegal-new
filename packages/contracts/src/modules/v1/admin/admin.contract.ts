@@ -316,7 +316,7 @@ export const adminContract = {
 		.route({
 			method: "POST",
 			path: "/admin/users/kyc-bypass",
-			summary: "Bypass eKYC and liveness for a specific user (super_admin)",
+			summary: "Bypass eKYC for a specific user (super_admin); does not skip liveness",
 			tags: ["Admin"],
 		})
 		.input(AdminSetUserEmailMfaSchema)

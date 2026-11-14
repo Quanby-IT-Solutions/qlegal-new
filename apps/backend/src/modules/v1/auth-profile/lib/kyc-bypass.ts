@@ -4,7 +4,7 @@ import { users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 
-/** True when a super admin has flagged this account to skip eKYC and liveness (`users.kyc_bypass`). */
+/** True when a super admin has flagged this account to skip eKYC (`users.kyc_bypass`). Does not skip daily/session liveness. */
 export async function isKycBypassed(userId: string): Promise<boolean> {
 	try {
 		const [row] = await db

@@ -6,6 +6,7 @@ import { isUnauthorizedQueryError } from "@/core/lib/is-unauthorized-query-error
 import { authClient } from "@/services/better-auth/auth-client"
 import { destroyQlegalSocket } from "@/services/ws/ws-client"
 import { clearBetterAuthBrowserState } from "@/features/auth/lib/clear-better-auth-cookies"
+import { clearUploadLocationVerification } from "@/features/document-review/lib/upload-location-cache"
 
 /**
  * Centralized query keys for session-related queries.
@@ -79,6 +80,7 @@ export function useSignOutMutation() {
 		onSettled: () => {
 			clearBetterAuthBrowserState()
 			destroyQlegalSocket()
+			clearUploadLocationVerification()
 			queryClient.clear()
 			window.location.replace("/login")
 		},

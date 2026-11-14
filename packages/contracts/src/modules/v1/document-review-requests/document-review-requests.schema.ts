@@ -1207,6 +1207,12 @@ export const CreateDocumentReviewRequestSchema = z
 		/** Present only when the client entered through that ENP's direct upload invite. */
 		enpClientInviteToken: z.string().min(8).max(200).optional(),
 		/**
+		 * Present only when the upload came from an RMS handoff link. The server validates it itself
+		 * (real, unexpired, unused, claimed by the signed-in user, bound to one of `documents`) before
+		 * it skips the upload location check. An invalid token is ignored: the upload stays gated.
+		 */
+		rmsHandoffToken: z.string().min(8).max(200).optional(),
+		/**
 		 * The client picked this ENP from the directory or their firm.
 		 * Do not ask them to accept the same notary twice.
 		 */

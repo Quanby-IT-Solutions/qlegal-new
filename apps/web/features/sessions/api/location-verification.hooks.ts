@@ -10,6 +10,7 @@ import type {
 	DisputeVpnBlockResult,
 	VerifyLocationInput,
 	VerifyLocationResult,
+	VerifyUploadLocationInput,
 } from "@repo/contracts"
 
 import { orpcClient } from "@/services/orpc/client"
@@ -20,6 +21,7 @@ interface LocationVerificationClient {
 	session: {
 		locationVerification: {
 			verifyLocation: (p: VerifyLocationInput) => Promise<VerifyLocationResult>
+			verifyUploadLocation: (p: VerifyUploadLocationInput) => Promise<VerifyLocationResult>
 			checkVpn: (p: CheckVpnInput) => Promise<CheckVpnResult>
 			disputeVpnBlock: (p: DisputeVpnBlockInput) => Promise<DisputeVpnBlockResult>
 		}
@@ -43,10 +45,23 @@ export function useLocationVerification() {
 }
 
 /**
+ * Verifies the signed-in user's location before a notarization upload. There is no appointment,
+ * and a successful result also writes the server-side upload location record.
+ */
+export function useUploadLocationVerification() {
+	return useMutation({
+		mutationFn: async (input: VerifyUploadLocationInput) =>
+			(
+				orpcClient as unknown as LocationVerificationClient
+			).session.locationVerification.verifyUploadLocation(input),
+	})
+}
+
+/**
  * One-shot VPN check before geolocation. Discovers browser egress IP first so
  * VPN detection works even when API traffic is proxied via localhost.
  */
-export function useQuickVpnCheck() {
+export function useQuickVpnCheck(appointmentId?: string) {
 	const [vpnCheckResult, setVpnCheckResult] = useState<CheckVpnResult | null>(null)
 	const [browserPublicIp, setBrowserPublicIp] = useState<string | null>(null)
 	const [isChecking, setIsChecking] = useState(false)
@@ -74,6 +89,7 @@ export function useQuickVpnCheck() {
 				orpcClient as unknown as LocationVerificationClient
 			).session.locationVerification.checkVpn({
 				browserPublicIp: discoveredIp ?? undefined,
+				appointmentId,
 			})
 			setVpnCheckResult(result)
 			return result
@@ -93,7 +109,7 @@ export function useQuickVpnCheck() {
 		} finally {
 			setIsChecking(false)
 		}
-	}, [])
+	}, [appointmentId])
 
 	const resetVpnCheck = useCallback(() => {
 		setVpnCheckResult(null)

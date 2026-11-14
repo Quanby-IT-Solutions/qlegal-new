@@ -32,6 +32,13 @@ describe("isDelegatedRouteAllowed", () => {
 		["GET", "/api/v2/document-review-requests"],
 		["GET", "/api/v1/document-review-requests/../admin/users"],
 		["GET", "/other"],
+		// A partner must never mint client upload location records with arbitrary coordinates.
+		["POST", "/api/v1/upload-location/verify"],
+		["GET", "/api/v1/upload-location/verify"],
+		["PUT", "/api/v1/upload-location/verify"],
+		["POST", "/api/v1/upload-location"],
+		["POST", "/api/v1/sessions/../upload-location/verify"],
+		["POST", "/api/v1/document-review-requests/../upload-location/verify"],
 	])("denies %s %s", (method, path) => {
 		expect(isDelegatedRouteAllowed(method, path)).toBe(false)
 	})
