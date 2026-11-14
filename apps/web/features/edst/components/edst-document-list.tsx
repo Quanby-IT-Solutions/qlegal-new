@@ -75,6 +75,8 @@ export function EdstDocumentList({
 								className={cn(
 									"shrink-0 rounded-full border px-2 py-0.5 text-[0.6875rem] font-semibold",
 									item.status === "complete" && "bg-primary text-primary-foreground border-primary",
+									item.status === "ready" &&
+										"border-primary bg-primary/5 text-primary border-dashed",
 									item.status === "partial" && "border-amber-300 bg-amber-50 text-amber-900",
 									item.status === "error" &&
 										"border-destructive/40 bg-destructive/10 text-destructive",

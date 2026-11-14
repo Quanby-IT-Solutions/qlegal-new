@@ -2068,6 +2068,9 @@ export class MeetingSignersService {
 				qsId: qs?.id,
 				signerEmail,
 				signerUserId: ctx.userId,
+				appointmentId: apt.id,
+				documentId,
+				clientUserId: apt.clientUserId,
 			})
 			const link = await this.mintFreshMeetingSignLink({
 				projectUuid,
@@ -2197,6 +2200,9 @@ export class MeetingSignersService {
 				qsId: qs?.id,
 				signerEmail: email,
 				signerUserId: ctx.userId,
+				appointmentId: apt.id,
+				documentId,
+				clientUserId: apt.clientUserId,
 			})
 			const signLink = await this.mintFreshMeetingSignLink({
 				projectUuid,
@@ -3694,6 +3700,9 @@ export class MeetingSignersService {
 	 * Plot-time sync only registers guests; finalize can be skipped on later documents in a shared
 	 * IEN appointment. Re-sync any missing guests and ensure the recipient exists on the project
 	 * before `/link/generate` — otherwise DocOnChain returns 401 for unknown signers.
+	 *
+	 * Mixed pre_signed: Unsigned (`to_sign`) parties must still be ensured as DocOnChain Signers
+	 * (plot may have left them as Viewer, or a later shared-session doc skipped finalize).
 	 */
 	private async ensureMeetingDoconchainSignersBeforeSignLink(args: {
 		enpUserId: string
@@ -3702,11 +3711,52 @@ export class MeetingSignersService {
 		qsId?: string
 		signerEmail: string
 		signerUserId: string
+		appointmentId?: string
+		documentId?: string
+		clientUserId?: string | null
 	}): Promise<void> {
 		const isPreSignedEnpDoconchain = args.qsId
 			? await this.notarizedArchive.isPreSignedQuicksignProject(args.qsId)
 			: false
-		if (isPreSignedEnpDoconchain) return
+		if (isPreSignedEnpDoconchain) {
+			// ENP seal uses mintPresignedDoconchainAccessLink — skip guest ensure for the notary.
+			if (args.signerUserId === args.enpUserId) return
+			if (!args.appointmentId || !args.documentId) return
+
+			const userMeta = await this.loadSignerUserMeta(args.signers.map(s => s.userId))
+			const toSignUserIds = await this.loadToSignUserIds(
+				args.appointmentId,
+				args.documentId,
+				args.clientUserId ?? null,
+				userMeta
+			)
+			if (!toSignUserIds.has(args.signerUserId)) {
+				throw new Error(
+					"Pre-signed viewers do not sign on Blockchain — only Unsigned parties and the ENP do"
+				)
+			}
+			const liveSigners = args.signers.filter(
+				s => s.userId !== args.enpUserId && toSignUserIds.has(s.userId)
+			)
+			const sequences = buildDoconchainSignerSequences({
+				liveSignerUserIdsInOrder: liveSigners.map(s => s.userId),
+				enpUserId: args.enpUserId,
+			})
+			await this.syncDoconchainProjectSigners({
+				enpUserId: args.enpUserId,
+				projectUuid: args.projectUuid,
+				signers: liveSigners,
+				userMeta,
+				signerRole: "Signer",
+				sequenceByUserId: sequences,
+			})
+			await this.ensureEnpDoconchainSequenceLast({
+				enpUserId: args.enpUserId,
+				projectUuid: args.projectUuid,
+				sequence: enpDoconchainSequence(sequences, args.enpUserId),
+			})
+			return
+		}
 
 		const userMeta = await this.loadSignerUserMeta(args.signers.map(s => s.userId))
 		await this.syncDoconchainProjectSigners({

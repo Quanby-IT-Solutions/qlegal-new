@@ -50,6 +50,7 @@ import {
 	formatPhp,
 	isDraftCompleteForSave,
 	isDraftDirty,
+	isDraftReadyToSave,
 	paidAtIso,
 	quotedAmountPhp,
 	toManilaParts,
@@ -183,7 +184,8 @@ export function EdstDetailsCard({
 		const ordered = [...labeledDocuments.slice(start), ...labeledDocuments.slice(0, start)]
 		const next = ordered.find(item => {
 			const draft = drafts[item.doc.fileObjectId] ?? draftFromDocument(item.doc)
-			return edstTileStatus(item.doc, draft) !== "complete"
+			const status = edstTileStatus(item.doc, draft)
+			return status !== "complete" && status !== "ready"
 		})
 		if (next) activate(next.doc.fileObjectId, { openSheet: !isDesktop })
 		else toast.success("Every document is complete.")
@@ -226,9 +228,7 @@ export function EdstDetailsCard({
 	async function saveAllComplete() {
 		const queue = labeledDocuments.filter(({ doc }) => {
 			const draft = drafts[doc.fileObjectId] ?? draftFromDocument(doc)
-			if (!isDraftCompleteForSave(doc, draft)) return false
-			if (edstReceiptIsSaved(doc) && !isDraftDirty(doc, draft)) return false
-			return true
+			return isDraftReadyToSave(doc, draft)
 		})
 		if (queue.length === 0) {
 			toast.error("No complete documents are ready to save.")
@@ -280,6 +280,10 @@ export function EdstDetailsCard({
 	const completeCount = labeledDocuments.filter(({ doc }) => {
 		const draft = drafts[doc.fileObjectId] ?? draftFromDocument(doc)
 		return edstTileStatus(doc, draft) === "complete"
+	}).length
+	const readyCount = labeledDocuments.filter(({ doc }) => {
+		const draft = drafts[doc.fileObjectId] ?? draftFromDocument(doc)
+		return isDraftReadyToSave(doc, draft)
 	}).length
 	const activeIndex = labeledDocuments.findIndex(item => item.doc.fileObjectId === activeId)
 	const activeItem = activeIndex >= 0 ? labeledDocuments[activeIndex] : labeledDocuments[0]
@@ -449,14 +453,22 @@ export function EdstDetailsCard({
 									/>
 								) : null}
 								{editable ? (
-									<div className="flex justify-end">
-										<Button
-											type="button"
-											onClick={() => void saveAllComplete()}
-											disabled={savingAll}
-										>
-											{savingAll ? "Saving..." : "Save all complete"}
-										</Button>
+									<div className="space-y-2">
+										{readyCount > 0 ? (
+											<p className="text-muted-foreground text-xs" role="status">
+												{readyCount} document{readyCount === 1 ? "" : "s"} filled — press Save all
+												to save them
+											</p>
+										) : null}
+										<div className="flex justify-end">
+											<Button
+												type="button"
+												onClick={() => void saveAllComplete()}
+												disabled={savingAll || readyCount === 0}
+											>
+												{savingAll ? "Saving..." : `Save all (${readyCount})`}
+											</Button>
+										</div>
 									</div>
 								) : null}
 							</div>

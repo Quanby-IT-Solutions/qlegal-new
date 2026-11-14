@@ -19,6 +19,7 @@ export type EdstDocumentTileItem = {
 
 const statusClass: Record<EdstTileStatus, string> = {
 	empty: "border-border bg-muted/40 text-foreground",
+	ready: "border-primary border-dashed bg-primary/5 text-primary",
 	partial: "border-amber-300 bg-amber-50 text-amber-900 dark:bg-amber-950/40 dark:text-amber-100",
 	complete:
 		"border-emerald-300 bg-emerald-50 text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-100",
@@ -27,6 +28,7 @@ const statusClass: Record<EdstTileStatus, string> = {
 
 const dotClass: Record<EdstTileStatus, string> = {
 	empty: "bg-muted-foreground/40",
+	ready: "bg-primary",
 	partial: "bg-amber-500",
 	complete: "bg-emerald-600",
 	error: "bg-destructive",
@@ -50,6 +52,10 @@ export function EdstDocumentTiles({
 					<span className="bg-muted size-2.5 rounded-sm border" /> Empty
 				</li>
 				<li className="flex items-center gap-1.5">
+					<span className="border-primary bg-primary/5 size-2.5 rounded-sm border border-dashed" />{" "}
+					Filled, not saved
+				</li>
+				<li className="flex items-center gap-1.5">
 					<span className="size-2.5 rounded-sm border border-amber-300 bg-amber-50" /> Partial
 				</li>
 				<li className="flex items-center gap-1.5">
@@ -60,6 +66,9 @@ export function EdstDocumentTiles({
 					Error
 				</li>
 			</ul>
+			<p className="text-muted-foreground text-[0.6875rem]">
+				Checkboxes only affect Apply to selected. Apply to all and Save all do not need a selection.
+			</p>
 			<div
 				className="grid grid-cols-6 gap-2 sm:grid-cols-8 lg:grid-cols-10"
 				role="list"
