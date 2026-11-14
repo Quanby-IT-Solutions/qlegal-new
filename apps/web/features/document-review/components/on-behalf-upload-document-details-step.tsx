@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+
 import {
 	notarialActRequiresUnsigned,
 	type DocumentNotarizationMode,
@@ -35,6 +36,7 @@ import {
 	type NotarizationAutofillPlan,
 	type NotarizationDocumentDetails,
 } from "../lib/notarization-request-details"
+import { revealAndFocusFirstInvalidField } from "../lib/scroll-form-error"
 import {
 	canShowNextQuoteDocument,
 	canShowPreviousQuoteDocument,
@@ -46,11 +48,13 @@ import {
 	copyEligibleUploadDocumentDraft,
 	createUploadDocumentDraft,
 	describeUploadDocumentDraftErrors,
+	documentUploadLabel,
 	isUntouchedUploadDocumentDraft,
 	planUploadDraftAutofill,
 	propagateUploadDraftAutofillWhileEnabled,
 	resolveUploadDocumentDraft,
 	seedNewlyAddedUploadDrafts,
+	summarizeUploadDocumentDraftErrors,
 	syncUploaderIdentity,
 	uploadDraftAutofillPlansMatch,
 	uploadDraftToSigningDetails,
@@ -143,6 +147,7 @@ export const OnBehalfUploadDocumentDetailsStep = React.forwardRef<
 	>({})
 	const [draftByFile, setDraftByFile] = React.useState<Record<string, UploadDocumentDraft>>({})
 	const [detailsAttempted, setDetailsAttempted] = React.useState(false)
+	const [detailsErrorAttempt, setDetailsErrorAttempt] = React.useState(0)
 	const [documentPageIndex, setDocumentPageIndex] = React.useState(0)
 	const [autofillAllDocuments, setAutofillAllDocuments] = React.useState(false)
 	const [autofillPreview, setAutofillPreview] = React.useState<AutofillPreviewState | null>(null)
@@ -280,7 +285,7 @@ export const OnBehalfUploadDocumentDetailsStep = React.forwardRef<
 	function collectErrors(): string[] {
 		const errors: string[] = []
 		documents.forEach((doc, index) => {
-			const label = doc.displayName?.trim() || `Document ${index + 1}`
+			const label = documentUploadLabel(index, doc.displayName)
 			const notarization = validateNotarizationDocumentDetails(
 				notarizationDetailsFor(doc.fileObjectId)
 			)
@@ -288,10 +293,12 @@ export const OnBehalfUploadDocumentDetailsStep = React.forwardRef<
 				errors.push(...notarization.errors.map(error => `${label}: ${error}`))
 			}
 			errors.push(
-				...describeUploadDocumentDraftErrors(
+				...summarizeUploadDocumentDraftErrors(
+					index,
+					doc.displayName,
 					draftFor(doc.fileObjectId),
 					draftErrorsByFile[doc.fileObjectId] ?? {}
-				).map(error => `${label}: ${error}`)
+				)
 			)
 		})
 		return errors
@@ -344,9 +351,7 @@ export const OnBehalfUploadDocumentDetailsStep = React.forwardRef<
 				const invalidIndex = firstInvalidDocumentIndex()
 				if (invalidIndex !== null) {
 					setDocumentPageIndex(clampQuoteDocumentPage(invalidIndex, documents.length))
-					requestAnimationFrame(() => {
-						detailsSectionRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })
-					})
+					setDetailsErrorAttempt(attempt => attempt + 1)
 					return false
 				}
 				return collectErrors().length === 0
@@ -437,10 +442,24 @@ export const OnBehalfUploadDocumentDetailsStep = React.forwardRef<
 		})
 	}
 
+	React.useLayoutEffect(() => {
+		if (detailsErrorAttempt === 0) return
+		const root = detailsSectionRef.current
+		if (!root) return
+		revealAndFocusFirstInvalidField(root)
+	}, [detailsErrorAttempt])
+
 	return (
 		<>
 			<section ref={detailsSectionRef} className="space-y-4">
 				<h3 className="text-sm font-semibold">Document details</h3>
+				{detailsAttempted && collectErrors().length > 0 ? (
+					<ul className="text-destructive list-disc space-y-1 pl-5 text-sm" role="alert">
+						{collectErrors().map((error, index) => (
+							<li key={`${index}-${error}`}>{error}</li>
+						))}
+					</ul>
+				) : null}
 				{documents.length >= 2 ? (
 					<div className="border-border/80 bg-muted/20 flex items-start gap-3 rounded-xl border px-3.5 py-3">
 						<Checkbox
@@ -497,9 +516,7 @@ export const OnBehalfUploadDocumentDetailsStep = React.forwardRef<
 							variant="outline"
 							size="sm"
 							className="shrink-0"
-							disabled={
-								!canShowNextQuoteDocument(safeDocumentPage, documents.length) || disabled
-							}
+							disabled={!canShowNextQuoteDocument(safeDocumentPage, documents.length) || disabled}
 							onClick={() => goToDocument(safeDocumentPage + 1)}
 							aria-label="Show next document"
 						>
@@ -575,15 +592,6 @@ export const OnBehalfUploadDocumentDetailsStep = React.forwardRef<
 						</div>
 					)
 				})}
-				{detailsAttempted && collectErrors().length > 0 ? (
-					<ul className="text-destructive list-disc space-y-1 pl-5 text-sm" role="alert">
-						{collectErrors().map(error => (
-							<li key={error}>
-								{error}
-							</li>
-						))}
-					</ul>
-				) : null}
 			</section>
 
 			<AlertDialog

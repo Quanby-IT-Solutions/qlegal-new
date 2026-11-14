@@ -163,3 +163,32 @@ export function revealInScrollport(container: HTMLElement, reveal: readonly HTML
 	if (nextTop === container.scrollTop) return
 	container.scrollTo({ top: nextTop, behavior: scrollBehavior() })
 }
+
+/** Nearest ancestor that actually scrolls, if any. Never returns `window`. */
+export function closestScrollport(start: HTMLElement): HTMLElement | null {
+	let current: HTMLElement | null = start.parentElement
+	while (current && current !== current.ownerDocument.documentElement) {
+		const overflowY = window.getComputedStyle(current).overflowY
+		if (overflowY === "auto" || overflowY === "scroll" || overflowY === "overlay") {
+			return current
+		}
+		current = current.parentElement
+	}
+	return null
+}
+
+/**
+ * Focus the first visible invalid control and scroll only its overflow parent
+ * (or `preferredContainer`) far enough to show it.
+ */
+export function revealAndFocusFirstInvalidField(
+	root: ParentNode,
+	preferredContainer?: HTMLElement | null
+): HTMLElement | null {
+	const target = firstInvalidField(root)
+	if (!target) return null
+	const container = preferredContainer ?? closestScrollport(target.focus)
+	if (container) revealInScrollport(container, target.reveal)
+	target.focus.focus({ preventScroll: true })
+	return target.focus
+}

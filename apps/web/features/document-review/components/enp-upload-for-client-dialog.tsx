@@ -292,7 +292,11 @@ export function EnpUploadForClientDialog() {
 
 	function continueToQuote() {
 		const handle = documentDetailsRef.current
-		if (!handle?.validate()) return
+		if (!handle?.validate()) {
+			const first = handle?.collectErrors()[0]
+			if (first) toast.error(first)
+			return
+		}
 		setDocumentPayloads(handle.buildDocuments())
 		setStep("quote")
 	}
@@ -346,8 +350,9 @@ export function EnpUploadForClientDialog() {
 					<DialogHeader>
 						<DialogTitle>Upload for client</DialogTitle>
 						<DialogDescription>
-							Already have the correct document? Upload it for your client, fill in the same document
-							details the client would, then send the quote. The client receives it ready to pay.
+							Already have the correct document? Upload it for your client, fill in the same
+							document details the client would, then send the quote. The client receives it ready
+							to pay.
 						</DialogDescription>
 					</DialogHeader>
 
@@ -495,7 +500,11 @@ export function EnpUploadForClientDialog() {
 						<Button type="button" variant="outline" onClick={close}>
 							Cancel
 						</Button>
-						<Button type="button" disabled={!canContinueToDetails} onClick={continueToDocumentDetails}>
+						<Button
+							type="button"
+							disabled={!canContinueToDetails}
+							onClick={continueToDocumentDetails}
+						>
 							Next: Document details
 						</Button>
 					</DialogFooter>
