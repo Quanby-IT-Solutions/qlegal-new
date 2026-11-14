@@ -70,7 +70,10 @@ export class ComplianceDocumentNotarizedController {
 			req.query["download"] === "attachment"
 
 		try {
-			await this.registry.streamActNotarizedPdf(doc.enpUserId, actId, res, { download })
+			await this.registry.streamActNotarizedPdf(doc.enpUserId, actId, res, {
+				download,
+				accessChannel: "compliance",
+			})
 		} catch (e) {
 			if (res.headersSent) return
 			if (e instanceof HttpException) throw e

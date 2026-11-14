@@ -3381,7 +3381,7 @@ export class RegistryService {
 		enpUserId: string,
 		actId: string,
 		res: Response,
-		opts?: { download?: boolean }
+		opts?: { download?: boolean; accessChannel?: "enb" | "compliance" }
 	): Promise<void> {
 		const { row } = await this.loadActRowForEnp(enpUserId, actId)
 		await this.assertActVisibleInNotarialBookAsync(row)
@@ -3405,6 +3405,7 @@ export class RegistryService {
 		await this.notarizedArchive.streamQuicksignNotarizedPdf(qs.id, res, {
 			download: opts?.download === true,
 			registryResolve: true,
+			accessChannel: opts?.accessChannel ?? "enb",
 		})
 	}
 

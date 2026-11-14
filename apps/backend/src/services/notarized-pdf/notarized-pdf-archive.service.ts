@@ -14,6 +14,10 @@ import {
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { DocusignEsignService } from "@/services/docusign/docusign-esign.service"
 import { db } from "@/common/database/database.client"
+import {
+	recordQsignDocumentOpenForProject,
+	type QsignDocumentAccessChannel,
+} from "@/modules/v1/qsign-document-access/lib/record-qsign-document-access"
 import { doconchainOrgEmailFallback, usesDocusignForLiveSigning } from "@/config/env.config"
 import { FilesService } from "@/modules/v1/files/files.service"
 import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link"
@@ -674,6 +678,8 @@ export class NotarizedPdfArchiveService {
 			 */
 			quickResolve?: boolean
 			onStored?: () => void | Promise<void>
+			/** Where a qsign open is logged from in the document access history. */
+			accessChannel?: QsignDocumentAccessChannel
 		}
 	): Promise<void> {
 		const row = await this.loadQuicksignPdfContext(quicksignProjectId)
@@ -700,6 +706,14 @@ export class NotarizedPdfArchiveService {
 			if (stored.bytes?.length) {
 				await opts?.onStored?.()
 				this.streamNotarizedPdfBytes(res, stored.bytes, row, streamOpts)
+				// Every in-app open of a qsign package lands in its access history (who, role,
+				// IP, device, edge location). Best-effort and after the bytes are sent.
+				void recordQsignDocumentOpenForProject({
+					projectId: quicksignProjectId,
+					event: opts?.download === true ? "downloaded" : "opened",
+					channel: opts?.accessChannel ?? "quicksign",
+					req: res.req,
+				})
 				return
 			}
 			throw new HttpException(
