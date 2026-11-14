@@ -48,6 +48,7 @@ import { isOnlineInWorkspace } from "../events/lib/enp-presence"
 import {
 	assertClientEnaDmAllowed,
 	assertClientEnaDmAllowedForKinds,
+	classifyDmParticipant,
 	isClientEnaDmPair,
 	resolveDmParticipantKind,
 	resolveDmParticipantKinds,
@@ -116,25 +117,6 @@ function isScAccredited(status: string | null | undefined): boolean {
 function profileLocation(cityProvince: string | null | undefined): string {
 	const trimmed = cityProvince?.trim()
 	return trimmed || "Philippines"
-}
-
-function participantKindFromProfile(row: {
-	id: string
-	platformRole: (typeof users.$inferSelect)["platformRole"] | null
-	clientIdentityStatus: string | null
-	enpIdentityStatus: string | null
-	enpCertificateStatus: string | null
-}): DmParticipantKind {
-	if (isQuanbyLegalSystemUserId(row.id)) return "other"
-	if (row.platformRole === "super_admin") return "tech"
-	if (row.platformRole === "sales") return "sales"
-	if (row.platformRole === "accounting") return "accounting"
-	if (row.platformRole === "warehouse") return "warehouse"
-	if (row.platformRole === "secretary") return "secretary"
-	if (row.platformRole === "admin" || row.platformRole === "sub_org_admin") return "ena"
-	if (row.enpIdentityStatus != null || row.enpCertificateStatus != null) return "enp"
-	if (row.clientIdentityStatus != null) return "client"
-	return "other"
 }
 
 @Injectable()
@@ -620,6 +602,10 @@ export class MessagesService {
 				clientIdentityStatus: clientProfiles.identityStatus,
 				enpIdentityStatus: enpProfiles.identityStatus,
 				enpCertificateStatus: enpProfiles.certificateStatus,
+				hasClientProfile: clientProfiles.userId,
+				hasEnpProfile: enpProfiles.userId,
+				courseCompletedAt: enpProfiles.courseCompletedAt,
+				commissionCertificateStatus: enpProfiles.commissionCertificateStatus,
 			})
 			.from(users)
 			.leftJoin(clientProfiles, eq(clientProfiles.userId, users.id))
@@ -644,7 +630,13 @@ export class MessagesService {
 			])
 		)
 		const kindsByUserId = new Map(
-			rows.map(row => [row.id, participantKindFromProfile(row)] as const)
+			rows.map(
+				row =>
+					[
+						row.id,
+						isQuanbyLegalSystemUserId(row.id) ? "other" : classifyDmParticipant(row),
+					] as const
+			)
 		)
 
 		return { namesByUserId, verifiedByUserId, supportTagsByUserId, kindsByUserId }
@@ -991,6 +983,8 @@ export class MessagesService {
 				clientIdentityStatus: clientProfiles.identityStatus,
 				enpIdentityStatus: enpProfiles.identityStatus,
 				enpCertificateStatus: enpProfiles.certificateStatus,
+				courseCompletedAt: enpProfiles.courseCompletedAt,
+				commissionCertificateStatus: enpProfiles.commissionCertificateStatus,
 			})
 			.from(users)
 			.leftJoin(clientProfiles, eq(clientProfiles.userId, users.id))
@@ -1037,6 +1031,8 @@ export class MessagesService {
 				clientIdentityStatus: clientProfiles.identityStatus,
 				enpIdentityStatus: enpProfiles.identityStatus,
 				enpCertificateStatus: enpProfiles.certificateStatus,
+				courseCompletedAt: enpProfiles.courseCompletedAt,
+				commissionCertificateStatus: enpProfiles.commissionCertificateStatus,
 			})
 			.from(users)
 			.leftJoin(clientProfiles, eq(clientProfiles.userId, users.id))
@@ -1163,6 +1159,8 @@ export class MessagesService {
 				clientIdentityStatus: clientProfiles.identityStatus,
 				enpIdentityStatus: enpProfiles.identityStatus,
 				enpCertificateStatus: enpProfiles.certificateStatus,
+				courseCompletedAt: enpProfiles.courseCompletedAt,
+				commissionCertificateStatus: enpProfiles.commissionCertificateStatus,
 				enpPrefix: enpProfiles.prefix,
 				enpFirstName: enpProfiles.firstName,
 				enpLastName: enpProfiles.lastName,
@@ -1205,7 +1203,13 @@ export class MessagesService {
 						? "Accounting"
 						: peer.platformRole === "warehouse"
 							? "Warehouse"
-							: peer.hasEnpProfile
+							: classifyDmParticipant({
+										platformRole: peer.platformRole,
+										hasClientProfile: peer.hasClientProfile,
+										hasEnpProfile: peer.hasEnpProfile,
+										courseCompletedAt: peer.courseCompletedAt,
+										commissionCertificateStatus: peer.commissionCertificateStatus,
+								  }) === "enp"
 								? "ENP"
 								: peer.hasClientProfile
 									? "Client"
