@@ -120,8 +120,8 @@ export function SessionRecordingsPanel({
 
 	const emptyMessage =
 		variant === "library"
-			? "No recordings yet. When a live session ends, the session recording will appear here for playback and download."
-			: "No recording yet. One continuous session recording is saved when the notary ends the session."
+			? "No recordings yet. When a live session ends, its recordings will appear here for playback and download."
+			: "No recordings yet. One or more recordings are saved with this appointment when the notary ends the session."
 
 	return (
 		<>
@@ -132,7 +132,7 @@ export function SessionRecordingsPanel({
 						<p className="text-muted-foreground text-xs leading-relaxed">
 							{variant === "library"
 								? "Stored meeting recordings from your live sessions."
-								: "One recording per appointment. It appears here after the notary ends the session."}
+								: "All recordings from this appointment appear here after the notary ends the session."}
 						</p>
 					</div>
 				) : null}

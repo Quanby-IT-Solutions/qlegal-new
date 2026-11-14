@@ -2,6 +2,7 @@ import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm"
+import { EgressStatus } from "livekit-server-sdk"
 
 import {
 	areSignerSchedulesShared,
@@ -638,6 +639,9 @@ export class SessionsService {
 
 		const [apt] = await db
 			.select({
+				id: appointments.id,
+				enpUserId: appointments.enpUserId,
+				clientUserId: appointments.clientUserId,
 				appointmentPurpose: appointments.appointmentPurpose,
 				sessionMode: appointments.sessionMode,
 				kind: appointments.kind,
@@ -682,12 +686,80 @@ export class SessionsService {
 				recordingStartedAt: room.recordingStartedAt?.toISOString() ?? null,
 			}
 		}
-		if (room.recordingEgressId) {
-			return {
-				recordingActive: true,
-				reason: "already_active",
-				message: null,
-				recordingStartedAt: room.recordingStartedAt?.toISOString() ?? null,
+		let recordingEgressId = room.recordingEgressId
+		if (recordingEgressId) {
+			try {
+				const egress = await this.egress.getRoomRecording(recordingEgressId)
+				if (
+					!egress ||
+					[
+						EgressStatus.EGRESS_STARTING,
+						EgressStatus.EGRESS_ACTIVE,
+						EgressStatus.EGRESS_ENDING,
+					].includes(egress.status)
+				) {
+					return {
+						recordingActive: true,
+						reason: "already_active",
+						message: null,
+						recordingStartedAt: room.recordingStartedAt?.toISOString() ?? null,
+					}
+				}
+
+				const finalized = apt
+					? await this.finalizeActiveEgressRecording(room, {
+							id: apt.id,
+							enpUserId: apt.enpUserId,
+							clientUserId: apt.clientUserId,
+							sessionMode: apt.sessionMode,
+							appointmentPurpose: apt.appointmentPurpose,
+							kind: apt.kind,
+							clientRecordingRequested: apt.clientRecordingRequested,
+							enpRecordingRequested: apt.enpRecordingRequested,
+						})
+					: { fileObjectId: null, finalized: false }
+
+				if (
+					!finalized.finalized &&
+					![EgressStatus.EGRESS_FAILED, EgressStatus.EGRESS_ABORTED].includes(egress.status)
+				) {
+					return {
+						recordingActive: false,
+						reason: "failed",
+						message: "The previous session recording is still being finalized.",
+						recordingStartedAt: room.recordingStartedAt?.toISOString() ?? null,
+					}
+				}
+
+				const now = new Date()
+				await db
+					.update(sessionRooms)
+					.set({
+						recordingEgressId: null,
+						recordingStartedAt: null,
+						recordingFileObjectId: null,
+						recordingStoppedAt: null,
+						meetingPausedAt: null,
+						meetingPausedByUserId: null,
+						updatedAt: now,
+					})
+					.where(
+						and(
+							eq(sessionRooms.id, room.id),
+							eq(sessionRooms.recordingEgressId, recordingEgressId),
+							isNull(sessionRooms.recordingStoppedAt)
+						)
+					)
+				recordingEgressId = null
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(`Could not reconcile LiveKit egress ${recordingEgressId}: ${msg}`)
+				return {
+					recordingActive: true,
+					reason: "already_active",
+					message: null,
+					recordingStartedAt: room.recordingStartedAt?.toISOString() ?? null,
+				}
 			}
 		}
 

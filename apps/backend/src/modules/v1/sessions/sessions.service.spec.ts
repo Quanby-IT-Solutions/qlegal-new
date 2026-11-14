@@ -106,12 +106,14 @@ jest.mock("@/common/database/database.client", () => ({
 	db: {
 		select: jest.fn(),
 		insert: jest.fn(),
+		update: jest.fn(),
 	},
 }))
 
 const mockDb = db as unknown as {
 	select: jest.Mock
 	insert: jest.Mock
+	update: jest.Mock
 }
 
 function mockSelectLimitOnce(rows: unknown[]) {
@@ -1179,6 +1181,13 @@ describe("SessionsService startServerRecording", () => {
 		availableContexts: { personal: true, firm: null },
 	}
 
+	beforeEach(() => {
+		jest.clearAllMocks()
+		mockDb.select.mockReset()
+		mockDb.insert.mockReset()
+		mockDb.update.mockReset()
+	})
+
 	it("skips LiveKit egress for consultation appointments", async () => {
 		const startRoomRecording = jest.fn()
 		const egress = {
@@ -1221,6 +1230,75 @@ describe("SessionsService startServerRecording", () => {
 			message: expect.stringContaining("consultation"),
 		})
 		expect(startRoomRecording).not.toHaveBeenCalled()
+	})
+
+	it("starts a new recording when the previous egress ended while the ENP was away", async () => {
+		const startRoomRecording = jest.fn().mockResolvedValue({
+			egressId: "egress-2",
+		})
+		const getRoomRecording = jest.fn().mockResolvedValue({ status: 3, fileResults: [] })
+		const egress = {
+			isConfigured: () => true,
+			startRoomRecording,
+			getRoomRecording,
+		}
+		const service = new SessionsService(
+			{} as never,
+			egress as never,
+			{ emitToSession: jest.fn() } as never,
+			{} as never,
+			{ finalizeRoomUsage: jest.fn() } as never,
+			{} as never,
+			{ assertCanMintLiveKitToken: jest.fn() } as never,
+			{} as never,
+			{} as never,
+			{} as never
+		)
+		;(service as unknown as { assertSessionChatAccess: jest.Mock }).assertSessionChatAccess = jest
+			.fn()
+			.mockResolvedValue(undefined)
+		;(
+			service as unknown as { finalizeActiveEgressRecording: jest.Mock }
+		).finalizeActiveEgressRecording = jest
+			.fn()
+			.mockResolvedValue({ fileObjectId: "file-1", finalized: true })
+
+		mockSelectLimitOnce([
+			{
+				id: "room-1",
+				appointmentId: "apt-1",
+				endedAt: null,
+				recordingStoppedAt: null,
+				recordingEgressId: "egress-1",
+				recordingFileObjectId: null,
+				livekitRoomName: "qlegal-apt-apt-1",
+			},
+		])
+		mockSelectLimitOnce([
+			{
+				id: "apt-1",
+				enpUserId: "enp-1",
+				clientUserId: "client-1",
+				appointmentPurpose: "notarization",
+				sessionMode: "remote",
+				kind: "standard",
+				clientRecordingRequested: false,
+				enpRecordingRequested: true,
+			},
+		])
+		const updateWhere = jest.fn().mockResolvedValue([])
+		const updateSet = jest.fn().mockReturnValue({ where: updateWhere })
+		mockDb.update.mockReturnValue({ set: updateSet })
+
+		const result = await service.startServerRecording(ctx, "room-1")
+
+		expect(getRoomRecording).toHaveBeenCalledWith("egress-1")
+		expect(
+			(service as unknown as { finalizeActiveEgressRecording: jest.Mock })
+				.finalizeActiveEgressRecording
+		).toHaveBeenCalled()
+		expect(startRoomRecording).toHaveBeenCalledWith("qlegal-apt-apt-1")
+		expect(result).toMatchObject({ reason: "started", recordingActive: true })
 	})
 })
 

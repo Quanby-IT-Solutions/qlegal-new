@@ -24,6 +24,14 @@ const recording = {
 	sizeBytes: 1024,
 } as never
 
+const secondRecording = {
+	...recording,
+	id: "rec-2",
+	fileObjectId: "file-2",
+	fileName: "session-part-2.mp4",
+	appointmentTitle: "Appointment recording (part 2)",
+} as never
+
 describe("SessionRecordingsPanel", () => {
 	it("renders the recording list before opening preview behavior", async () => {
 		recordingPreviewDialog.mockClear()
@@ -32,12 +40,13 @@ describe("SessionRecordingsPanel", () => {
 			<SessionRecordingsPanel
 				variant="library"
 				showHeader={false}
-				recordings={[recording]}
+				recordings={[recording, secondRecording]}
 				getRecordingHref={fileObjectId => `/api/v1/files/${fileObjectId}`}
 			/>
 		)
 
 		expect(screen.getByText("Appointment recording")).toBeInTheDocument()
+		expect(screen.getByText("Appointment recording (part 2)")).toBeInTheDocument()
 		expect(screen.queryByTestId("recording-preview-dialog")).not.toBeInTheDocument()
 		await act(async () => {
 			await vi.dynamicImportSettled()
