@@ -1170,6 +1170,51 @@ describe("qsign signing placement", () => {
 		expect(nextTurn.sendSequentialIenInvitesIfDue).toHaveBeenCalledWith("project-1")
 	})
 
+	it("also marks the linked meeting request signed when a QuickSign signer completes", async () => {
+		ownerProject()
+		state.project = {
+			...state.project,
+			appointmentId: "appt-1",
+			documentFileObjectId: "file-1",
+			status: "pending_signatures",
+		}
+		state.appointment = { id: "appt-1", enpUserId: "enp-1", status: "pending" }
+		state.requests = [
+			{
+				signerUserId: "principal-1",
+				signerRole: "principal",
+				signingOrder: 1,
+				status: "pending",
+			},
+			{
+				signerUserId: "enp-1",
+				signerRole: "notary",
+				signingOrder: 2,
+				status: "pending",
+			},
+		]
+		state.user = { email: "ada@example.com" }
+		state.fields = [
+			signedField({
+				signedAt: new Date("2026-11-11T00:00:00.000Z"),
+				signatureValue: "Ada Lovelace",
+			}),
+		]
+		const result = await service().completeSigning("principal-1", "session-1", {
+			scope: quicksignScope,
+			assentVersionId: "policy-v3",
+		})
+		expect(result.signedAt).toEqual(expect.any(String))
+		expect(state.updates).toContainEqual({
+			table: "quicksign_signers",
+			values: { signedAt: expect.any(Date), updatedAt: expect.any(Date) },
+		})
+		expect(state.updates).toContainEqual({
+			table: "meeting_signature_requests",
+			values: { signedAt: expect.any(Date), updatedAt: expect.any(Date), status: "signed" },
+		})
+	})
+
 	it("returns the email-mfa step-up shape when completion has no valid code", async () => {
 		ownerProject()
 		state.user = { email: "ada@example.com" }

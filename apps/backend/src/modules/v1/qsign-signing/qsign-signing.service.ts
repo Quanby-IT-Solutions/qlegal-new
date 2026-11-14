@@ -1234,6 +1234,22 @@ export class QsignSigningService {
 		const written = { signedAt, updatedAt: signedAt }
 		if (party.scope.kind === "quicksign") {
 			await tx.update(quicksignSigners).set(written).where(eq(quicksignSigners.id, party.caller.id))
+			// A linked IEN project also has meeting_signature_requests rows. assertNotaryLast
+			// and the turn guard read those statuses, so stamp the matching row in this
+			// same transaction. Unlinked QuickSign has no meeting target and is unchanged.
+			const target = await this.meetingTarget(tx, party.scope)
+			if (target) {
+				await tx
+					.update(meetingSignatureRequests)
+					.set({ ...written, status: "signed" })
+					.where(
+						and(
+							eq(meetingSignatureRequests.appointmentId, target.appointmentId),
+							eq(meetingSignatureRequests.documentFileObjectId, target.documentFileObjectId),
+							eq(meetingSignatureRequests.signerUserId, userId)
+						)
+					)
+			}
 			return
 		}
 		await tx
