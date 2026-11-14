@@ -36,6 +36,18 @@ export function peerSignedFieldsForCeremony(
 }
 
 /**
+ * Whether the signer may turn this field during the ceremony (AD4).
+ *
+ * Only marks the merge paints — signatures and initials — and never the
+ * notary's locked certificate slot, which the certificate renderer draws
+ * upright whatever the row says.
+ */
+export function canRotateCeremonyField(field: Pick<SigningUiField, "type" | "purpose">): boolean {
+	if (field.purpose === "notary_certificate_signature") return false
+	return field.type === "SIGNATURE" || field.type === "INITIAL"
+}
+
+/**
  * One API row as the ceremony draws it.
  *
  * `signerName` is whose field it is. With it the label reads

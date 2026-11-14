@@ -1,7 +1,13 @@
 "use client"
 
 import * as React from "react"
-import { ArrowRight01Icon, Loading03Icon, Pen01Icon, Tick02Icon } from "@hugeicons/core-free-icons"
+import {
+	ArrowRight01Icon,
+	Loading03Icon,
+	Pen01Icon,
+	RotateClockwiseIcon,
+	Tick02Icon,
+} from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { PdfViewerWithOverlay, type FieldOverlay, type SigningUiField } from "@repo/signing-ui"
@@ -13,6 +19,7 @@ import { Progress } from "@/core/components/ui/progress"
 import { cn } from "@/core/lib/utils"
 
 import { QSIGN_ASSENT_VERSION_ID, QSIGN_ASSENT_WORDING } from "../lib/assent"
+import { canRotateCeremonyField } from "../lib/ceremony-fields"
 import { QSIGN_PDF_WORKER_SRC } from "../lib/pdf-worker"
 
 export type CeremonyShellApi = {
@@ -35,13 +42,24 @@ export type CeremonyShellApi = {
 	turnNotice?: string
 	fields: SigningUiField[]
 	/**
+	 * AD4: turn one of the signer's own marks 90° clockwise. Absent hides every
+	 * rotate control. The locked notary certificate slot never offers one.
+	 */
+	rotateField?: (fieldId: string) => void
+	/** The field whose rotation is being saved, so its control can show it is busy. */
+	rotatingFieldId?: string | null
+	/**
 	 * Per-field redo: opens the mark dialog for one signed field. Only that field
 	 * changes; the signer's other fields keep their marks.
 	 */
 	redoField?: (fieldId: string) => void
 }
 
-function toOverlayFields(fields: readonly SigningUiField[], interactive: boolean): FieldOverlay[] {
+function toOverlayFields(
+	fields: readonly SigningUiField[],
+	interactive: boolean,
+	rotatable = false
+): FieldOverlay[] {
 	return fields.map(field => ({
 		id: field.id,
 		type: field.type,
@@ -52,7 +70,13 @@ function toOverlayFields(fields: readonly SigningUiField[], interactive: boolean
 		signatureValue: field.signatureValue,
 		rotation: field.rotation,
 		interactive: interactive && !field.signed,
+		rotatable: rotatable && canRotateCeremonyField(field),
 	}))
+}
+
+/** Whether the signer can rotate right now: their turn, nothing else in flight. */
+function rotationOpen(api: CeremonyShellApi, signing: boolean, completing: boolean): boolean {
+	return Boolean(api.rotateField) && !api.waitingForSigners && !signing && !completing
 }
 
 export function CeremonySigningRail({
@@ -84,6 +108,7 @@ export function CeremonySigningRail({
 	const signedCount = api.fields.filter(field => field.signed).length
 	const totalFields = api.fields.length
 	const dense = compact || api.fields.length >= 3
+	const canRotate = rotationOpen(api, signing, completing)
 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
@@ -187,6 +212,29 @@ export function CeremonySigningRail({
 											{field.label}
 										</p>
 									</div>
+									{api.rotateField && !api.turnNotice && canRotateCeremonyField(field) ? (
+										<Button
+											type="button"
+											size="sm"
+											variant="ghost"
+											className={cn("shrink-0", dense ? "size-7 p-0" : "size-8 p-0")}
+											disabled={!canRotate || api.rotatingFieldId === field.id}
+											title={`Rotate 90° (now ${field.rotation ?? 0}°)`}
+											aria-label={`Rotate ${field.label} 90 degrees clockwise`}
+											onClick={() => api.rotateField?.(field.id)}
+										>
+											<HugeiconsIcon
+												icon={
+													api.rotatingFieldId === field.id ? Loading03Icon : RotateClockwiseIcon
+												}
+												className={cn(
+													dense ? "size-3.5" : "size-4",
+													api.rotatingFieldId === field.id && "animate-spin"
+												)}
+												strokeWidth={2}
+											/>
+										</Button>
+									) : null}
 									{field.signed ? (
 										<>
 											<Badge variant="secondary" className="shrink-0">
@@ -290,6 +338,7 @@ function CeremonyPdfPane({
 	fieldsInteractive,
 	className,
 	onFieldClick,
+	onFieldRotate,
 }: {
 	documentUrl: string | null
 	fields: SigningUiField[]
@@ -297,6 +346,8 @@ function CeremonyPdfPane({
 	fieldsInteractive: boolean
 	className?: string
 	onFieldClick: (fieldId: string) => void
+	/** Set only while the signer may rotate; other signers' ink never gets a control. */
+	onFieldRotate?: (fieldId: string) => void
 }) {
 	if (!documentUrl) {
 		return (
@@ -315,13 +366,14 @@ function CeremonyPdfPane({
 			fileUrl={documentUrl}
 			workerSrc={QSIGN_PDF_WORKER_SRC}
 			fields={[
-				...toOverlayFields(fields, fieldsInteractive),
+				...toOverlayFields(fields, fieldsInteractive, Boolean(onFieldRotate)),
 				...toOverlayFields(peerFields, false),
 			]}
 			fitMode="width"
 			bare
 			className={className}
 			onFieldClick={onFieldClick}
+			onFieldRotate={onFieldRotate}
 		/>
 	)
 }
@@ -377,6 +429,7 @@ export function CeremonyDesktopShell({
 						if (!target || target.signed) return
 						onSignField(fieldId)
 					}}
+					onFieldRotate={rotationOpen(api, signing, completing) ? api.rotateField : undefined}
 				/>
 			</div>
 			<aside
@@ -500,6 +553,7 @@ export function CeremonyMobileShell({
 						if (!target || target.signed) return
 						onSignField(fieldId)
 					}}
+					onFieldRotate={rotationOpen(api, signing, completing) ? api.rotateField : undefined}
 				/>
 			</div>
 

@@ -82,6 +82,16 @@ export class QsignSigningController {
 		})
 	}
 
+	@Implement(v1.qsignSigning.rotateSigningField)
+	rotateSigningField(@Session() session: UserSession, @Req() req: Request) {
+		return implement(v1.qsignSigning.rotateSigningField).handler(async ({ input, context }) => {
+			return this.qsignSigningService.rotateSigningField(
+				resolveUserId(context, session, req),
+				input
+			)
+		})
+	}
+
 	@Implement(v1.qsignSigning.signAllSigningFields)
 	signAllSigningFields(@Session() session: UserSession, @Req() req: Request) {
 		return implement(v1.qsignSigning.signAllSigningFields).handler(async ({ input, context }) => {

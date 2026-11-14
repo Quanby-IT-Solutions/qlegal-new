@@ -12,6 +12,7 @@ import {
 	type ClearSigningFieldInput,
 	type CompleteSigningInput,
 	type DeclineSigningInput,
+	type RotateSigningFieldInput,
 	type SignAllSigningFieldsInput,
 	type SignAllSigningFieldsResult,
 	type SigningField,
@@ -335,6 +336,59 @@ export class QsignSigningService {
 				})
 			)
 			stored = { ...field, signedAt }
+		})
+		if (!stored) throw new ORPCError("NOT_FOUND", { message: "Signing field not found." })
+		return toSigningField(stored)
+	}
+
+	/**
+	 * Turn one of the caller's own placed fields during the ceremony (AD4).
+	 *
+	 * Allowed before or after the mark is applied, until the caller completes:
+	 * the stored rotation is what `loadCeremonySignatures` hands to the merge,
+	 * so the sealed PDF draws the mark the way the signer last saw it. Same
+	 * ownership, ceremony, schedule and turn checks as {@link signSigningField}.
+	 * The notary's locked certificate slot is painted by the certificate
+	 * renderer, which does not rotate, so it is refused rather than silently
+	 * shown turned in the preview only.
+	 */
+	async rotateSigningField(
+		userId: string,
+		input: RotateSigningFieldInput,
+		options?: SigningLockOptions
+	): Promise<SigningField> {
+		const party = await this.loadParty(userId, input.scope)
+		const rotatedAt = new Date()
+		let stored: Parameters<typeof toSigningField>[0] | undefined
+		await runSigningTransaction(input.scope, options, async tx => {
+			await this.assertCeremonyOpen(tx, input.scope)
+			await this.assertScheduleOpen(tx, input.scope, userId)
+			const [field] = await tx
+				.select()
+				.from(signingDocumentFields)
+				.where(and(scopeFilter(input.scope), eq(signingDocumentFields.id, input.fieldId)))
+				.limit(1)
+			if (!field) throw new ORPCError("NOT_FOUND", { message: "Signing field not found." })
+			if (!signerOwnsField(input.scope, party.caller, userId, field)) {
+				throw new ORPCError("FORBIDDEN", {
+					message: "You can only rotate your own fields in Notario.PH by Qlegal.",
+				})
+			}
+			if (field.purpose === NOTARY_CERTIFICATE_PURPOSE) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "The notary certificate signature cannot be rotated.",
+				})
+			}
+			if (party.caller.role === "notary") await this.assertNotaryLast(tx, party)
+			await this.assertSignerTurn(tx, party, userId)
+			await this.assertCallerNotCompleted(tx, party, userId)
+			if (field.rotation !== input.rotation) {
+				await tx
+					.update(signingDocumentFields)
+					.set({ rotation: input.rotation, updatedAt: rotatedAt })
+					.where(eq(signingDocumentFields.id, field.id))
+			}
+			stored = { ...field, rotation: input.rotation }
 		})
 		if (!stored) throw new ORPCError("NOT_FOUND", { message: "Signing field not found." })
 		return toSigningField(stored)
