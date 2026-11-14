@@ -54,6 +54,7 @@ export interface UploaderIdentity {
 	firstName?: string | null
 	middleName?: string | null
 	lastName?: string | null
+	suffix?: string | null
 	email?: string | null
 }
 
@@ -72,7 +73,7 @@ export function createUploaderSigner(uploader: UploaderIdentity): UploadSignerDr
 		firstName: uploader.firstName?.trim() ?? "",
 		middleName: uploader.middleName?.trim() ?? "",
 		lastName: uploader.lastName?.trim() ?? "",
-		suffix: "",
+		suffix: uploader.suffix?.trim() ?? "",
 		email: uploader.email?.trim() ?? "",
 		// The booking client is always the principal downstream (party 0).
 		role: "client",
@@ -109,18 +110,35 @@ export function createUploadDocumentDraft(
 	return { partyType: null, mode: lockedMode ?? null, signers: [createUploaderSigner(uploader)] }
 }
 
-/** Keeps the uploader row in sync with the account (name and email are not editable). */
+/**
+ * Keeps the uploader row in sync with the account. Email always follows the account.
+ * Name parts follow the account only while the row still matches the previous account
+ * values, so in-progress edits are not overwritten by a profile refetch.
+ */
 export function syncUploaderIdentity(
 	draft: UploadDocumentDraft,
-	uploader: UploaderIdentity
+	uploader: UploaderIdentity,
+	previousUploader?: UploaderIdentity | null
 ): UploadDocumentDraft {
 	const first = draft.signers[0]
 	if (!first?.isUploader) return draft
 	const synced = createUploaderSigner(uploader)
+	const namesPristine =
+		previousUploader === undefined ||
+		previousUploader === null ||
+		legalNamePartsEqual(
+			legalNamePartsFromSigner(first),
+			legalNamePartsFromIdentity(previousUploader)
+		)
+	const nextFirstName = namesPristine ? synced.firstName : first.firstName
+	const nextMiddleName = namesPristine ? synced.middleName : first.middleName
+	const nextLastName = namesPristine ? synced.lastName : first.lastName
+	const nextSuffix = namesPristine ? synced.suffix : first.suffix
 	if (
-		first.firstName === synced.firstName &&
-		first.middleName === synced.middleName &&
-		first.lastName === synced.lastName &&
+		first.firstName === nextFirstName &&
+		first.middleName === nextMiddleName &&
+		first.lastName === nextLastName &&
+		first.suffix === nextSuffix &&
 		first.email === synced.email
 	)
 		return draft
@@ -129,14 +147,89 @@ export function syncUploaderIdentity(
 		signers: [
 			{
 				...first,
-				firstName: synced.firstName,
-				middleName: synced.middleName,
-				lastName: synced.lastName,
+				firstName: nextFirstName,
+				middleName: nextMiddleName,
+				lastName: nextLastName,
+				suffix: nextSuffix,
 				email: synced.email,
 			},
 			...draft.signers.slice(1),
 		],
 	}
+}
+
+export type UploaderLegalNameParts = {
+	firstName: string
+	middleName: string
+	lastName: string
+	suffix: string
+}
+
+export function legalNamePartsFromIdentity(uploader: UploaderIdentity): UploaderLegalNameParts {
+	return {
+		firstName: clean(uploader.firstName ?? ""),
+		middleName: clean(uploader.middleName ?? ""),
+		lastName: clean(uploader.lastName ?? ""),
+		suffix: clean(uploader.suffix ?? ""),
+	}
+}
+
+export function legalNamePartsFromSigner(signer: UploadSignerDraft): UploaderLegalNameParts {
+	return {
+		firstName: clean(signer.firstName),
+		middleName: clean(signer.middleName),
+		lastName: clean(signer.lastName),
+		suffix: clean(signer.suffix),
+	}
+}
+
+export function legalNamePartsEqual(
+	left: UploaderLegalNameParts,
+	right: UploaderLegalNameParts
+): boolean {
+	return (
+		left.firstName === right.firstName &&
+		left.middleName === right.middleName &&
+		left.lastName === right.lastName &&
+		left.suffix === right.suffix
+	)
+}
+
+export function uploaderLegalNameChanged(
+	signer: UploadSignerDraft,
+	uploader: UploaderIdentity
+): boolean {
+	return !legalNamePartsEqual(
+		legalNamePartsFromSigner(signer),
+		legalNamePartsFromIdentity(uploader)
+	)
+}
+
+export function applyUploaderLegalNameToDraft(
+	draft: UploadDocumentDraft,
+	parts: UploaderLegalNameParts
+): UploadDocumentDraft {
+	const first = draft.signers[0]
+	if (!first?.isUploader) return draft
+	if (legalNamePartsEqual(legalNamePartsFromSigner(first), parts)) return draft
+	return {
+		...draft,
+		signers: [{ ...first, ...parts }, ...draft.signers.slice(1)],
+	}
+}
+
+export function propagateUploaderLegalName(
+	drafts: Record<string, UploadDocumentDraft>,
+	parts: UploaderLegalNameParts
+): Record<string, UploadDocumentDraft> {
+	let changed = false
+	const next: Record<string, UploadDocumentDraft> = {}
+	for (const [id, draft] of Object.entries(drafts)) {
+		const synced = applyUploaderLegalNameToDraft(draft, parts)
+		if (synced !== draft) changed = true
+		next[id] = synced
+	}
+	return changed ? next : drafts
 }
 
 export function changePartyType(
@@ -203,7 +296,17 @@ export function validateUploadDocumentDraft(
 	const seenEmails = new Set<string>()
 	signers.forEach((signer, index) => {
 		const at = (field: string) => `signers.${index}.${field}`
-		if (!signer.isUploader) {
+		if (signer.isUploader) {
+			if (!signer.firstName.trim()) errors[at("firstName")] = "Enter your first name."
+			if (!signer.lastName.trim()) errors[at("lastName")] = "Enter your last name."
+			if (signer.firstName.trim() && signer.lastName.trim()) {
+				const nameError = signingPartyLegalNameError({
+					firstName: signer.firstName,
+					lastName: signer.lastName,
+				})
+				if (nameError) errors[at("firstName")] = nameError
+			}
+		} else {
 			if (!signer.firstName.trim()) errors[at("firstName")] = "Enter their first name."
 			if (!signer.lastName.trim()) errors[at("lastName")] = "Enter their last name."
 			if (signer.firstName.trim() && signer.lastName.trim()) {
@@ -343,9 +446,13 @@ export function uploadDraftToSigningDetails(
 		const lastName = clean(signer.lastName)
 		const suffix = clean(signer.suffix)
 		const preSigned = signer.signingType === "pre_signed"
-		const name = signer.isUploader
-			? uploaderName
-			: signingPartyDisplayName({ firstName, middleName, lastName, suffix })
+		const name = signingPartyDisplayName({
+			firstName,
+			middleName,
+			lastName,
+			suffix,
+			name: signer.isUploader ? uploaderName : undefined,
+		})
 		return {
 			partyIndex: index,
 			name,

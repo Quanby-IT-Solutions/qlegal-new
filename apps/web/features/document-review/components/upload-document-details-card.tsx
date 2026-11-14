@@ -5,12 +5,7 @@ import * as React from "react"
 import { notarialActRequiresUnsigned, type DocumentNotarizationMode } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
-import {
-	Card,
-	CardContent,
-	CardHeader,
-	CardTitle,
-} from "@/core/components/ui/card"
+import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { FUTURE_DATE_ERROR, isFutureDateKey, manilaTodayKey } from "@/core/lib/manila-date-bounds"
@@ -224,7 +219,7 @@ const REN_OPTION = {
 const IEN_OPTION = {
 	value: "in_person",
 	label: "In person (IEN)",
-	helper: "Sign the document in the presence of Notary Public in person."
+	helper: "Sign the document in the presence of Notary Public in person.",
 } as const
 const SINGLE_MODE_OPTIONS = [REN_OPTION, IEN_OPTION] as const
 const MULTI_MODE_OPTIONS = [
@@ -394,10 +389,13 @@ function SignerFields({
 	onRemove,
 	renForced,
 	unsignedOnly,
+	uploaderNameEditable,
 }: {
 	/** Jurat document types are signed during the session. */
 	unsignedOnly: boolean
 	renForced: boolean
+	/** Principal self-upload: the client can edit their legal name and save it to their profile. */
+	uploaderNameEditable: boolean
 	idPrefix: string
 	index: number
 	signer: UploadSignerDraft
@@ -427,13 +425,57 @@ function SignerFields({
 			</div>
 			{signer.isUploader ? (
 				<div className="grid gap-3 sm:grid-cols-2">
-					<TextField
-						id={id("name")}
-						label="Name"
-						value={uploaderDisplayName(uploader)}
-						readOnly
-						disabled={disabled}
-					/>
+					{uploaderNameEditable ? (
+						<div className="space-y-3 sm:col-span-2">
+							<div className="space-y-1.5">
+								<p className="text-sm font-medium">Full legal name</p>
+								<p className="text-muted-foreground text-xs">
+									Use your full legal name as it appears on your government ID. Changes here also
+									update your profile.
+								</p>
+							</div>
+							<div className="grid gap-3 sm:grid-cols-2">
+								<TextField
+									id={id("first-name")}
+									label="First name"
+									value={signer.firstName}
+									onChange={firstName => onChange({ firstName })}
+									disabled={disabled}
+									error={at("firstName")}
+								/>
+								<TextField
+									id={id("middle-name")}
+									label="Middle name (optional)"
+									value={signer.middleName}
+									onChange={middleName => onChange({ middleName })}
+									disabled={disabled}
+								/>
+								<TextField
+									id={id("last-name")}
+									label="Last name"
+									value={signer.lastName}
+									onChange={lastName => onChange({ lastName })}
+									disabled={disabled}
+									error={at("lastName")}
+								/>
+								<TextField
+									id={id("suffix")}
+									label="Suffix (optional)"
+									value={signer.suffix}
+									onChange={suffix => onChange({ suffix })}
+									disabled={disabled}
+								/>
+							</div>
+						</div>
+					) : (
+						<TextField
+							id={id("name")}
+							label="Full legal name"
+							value={uploaderDisplayName(uploader)}
+							readOnly
+							disabled={disabled}
+						/>
+					)}
 					<TextField
 						id={id("email")}
 						label="Email"
@@ -441,9 +483,13 @@ function SignerFields({
 						readOnly
 						disabled={disabled}
 					/>
-					<p className="text-muted-foreground text-xs sm:col-span-2">
-						Filled in from your account. To change them, update your profile.
-					</p>
+					{uploaderNameEditable ? null : (
+						<p className="text-muted-foreground text-xs sm:col-span-2">
+							{
+								"Filled in from your account. Make sure it's your full legal name as it appears on your government ID. To change it, update your profile."
+							}
+						</p>
+					)}
 					<div className="sm:col-span-2">
 						<LockedChoice
 							label="Role:"
@@ -571,6 +617,7 @@ export function UploadDocumentDetailsCard({
 	disabled = false,
 	id,
 	enpName,
+	uploaderNameEditable = false,
 }: {
 	index: number
 	documentName: string
@@ -588,6 +635,8 @@ export function UploadDocumentDetailsCard({
 	id?: string
 	/** Prefills the Copy Request letter when Certified True Copy is selected. */
 	enpName?: string | null
+	/** Principal self-upload only: the client can edit signer 1's legal name. */
+	uploaderNameEditable?: boolean
 }) {
 	const idPrefix = `upload-doc-${index}-`
 	const shown = showErrors ? errors : {}
@@ -686,6 +735,7 @@ export function UploadDocumentDetailsCard({
 								mode={draft.mode}
 								renForced={signerUsesRen(draft, signer)}
 								unsignedOnly={mustBeUnsigned}
+								uploaderNameEditable={uploaderNameEditable}
 								errors={shown}
 								disabled={disabled}
 								onChange={patch => updateSigner(signerIndex, patch)}
