@@ -8,6 +8,8 @@ import {
 	NotarySignsLastErrorDataSchema,
 	type CompleteSigningInput,
 	type DeclineSigningInput,
+	type SignAllSigningFieldsInput,
+	type SignAllSigningFieldsResult,
 	type SigningField,
 	type SigningFieldInput,
 	type SigningScope,
@@ -320,6 +322,92 @@ export class QsignSigningService {
 		})
 		if (!stored) throw new ORPCError("NOT_FOUND", { message: "Signing field not found." })
 		return toSigningField(stored)
+	}
+
+	/**
+	 * QUA-620: sign every unsigned field the caller owns with one mark. One
+	 * assent and one step-up (when the account requires it) cover the batch.
+	 * Same checks as {@link signSigningField}; all rows and audits commit in one
+	 * transaction, so a failure part way writes nothing. Fields that are already
+	 * signed are skipped, so a retry or double click never signs twice.
+	 */
+	async signAllSigningFields(
+		userId: string,
+		sessionId: string | null,
+		input: SignAllSigningFieldsInput,
+		options?: SigningLockOptions
+	): Promise<SignAllSigningFieldsResult> {
+		const problem = signatureValueProblem(input.signatureType, input.signatureValue)
+		if (problem) throw new ORPCError("BAD_REQUEST", { message: problem })
+		const assentVersionId = input.assentVersionId.trim()
+		if (!assentVersionId) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Accept the assent statement before signing all fields in Notario.PH by Qlegal.",
+			})
+		}
+		const party = await this.loadParty(userId, input.scope)
+		await this.assertStepUp(userId, sessionId, input.scope, input.mfaCode, options)
+		const signedAt = new Date()
+		const batchId = crypto.randomUUID()
+		let signedRows: Array<Parameters<typeof toSigningField>[0]> = []
+		let skippedRows: Array<Parameters<typeof toSigningField>[0]> = []
+		await runSigningTransaction(input.scope, options, async tx => {
+			signedRows = []
+			skippedRows = []
+			await this.assertCeremonyOpen(tx, input.scope)
+			await this.assertScheduleOpen(tx, input.scope, userId)
+			if (party.caller.role === "notary") await this.assertNotaryLast(tx, party)
+			const rows = await tx.select().from(signingDocumentFields).where(scopeFilter(input.scope))
+			const mine = rows.filter(row => signerOwnsField(input.scope, party.caller, userId, row))
+			if (mine.length === 0) {
+				throw new ORPCError("NOT_FOUND", {
+					message: "You have no fields to sign on this document.",
+				})
+			}
+			const pending = mine.filter(row => !row.signedAt && !row.signatureValue)
+			skippedRows = mine.filter(row => row.signedAt || row.signatureValue)
+			if (pending.length === 0) return
+			await waitSigningWriteGap()
+			const audits: Array<ReturnType<typeof auditRow>> = []
+			for (const field of pending) {
+				await tx
+					.update(signingDocumentFields)
+					.set({
+						signatureValue: input.signatureValue,
+						signatureType: input.signatureType,
+						signedAt,
+						updatedAt: signedAt,
+					})
+					.where(eq(signingDocumentFields.id, field.id))
+				audits.push(
+					auditRow(input.scope, userId, "field_signed", signedAt, {
+						clientTimezone: input.clientTimezone ?? null,
+						metadata: { fieldId: field.id, role: field.role, type: field.type, batchId },
+					})
+				)
+				signedRows.push({ ...field, signedAt })
+			}
+			audits.push(
+				auditRow(input.scope, userId, "fields_batch_signed", signedAt, {
+					assentVersionId,
+					clientTimezone: input.clientTimezone ?? null,
+					metadata: {
+						batchId,
+						role: party.caller.role,
+						fieldIds: pending.map(field => field.id),
+						count: pending.length,
+						assentVersionId,
+					},
+				})
+			)
+			await tx.insert(signingAuditEvents).values(audits)
+		})
+		return {
+			batchId: signedRows.length > 0 ? batchId : null,
+			signedFieldIds: signedRows.map(row => row.id),
+			alreadySignedFieldIds: skippedRows.map(row => row.id),
+			fields: [...signedRows, ...skippedRows].map(toSigningField),
+		}
 	}
 
 	async completeSigning(
@@ -1289,7 +1377,12 @@ function signerOwnsField(
 	return field.signerUserId === userId
 }
 
-type CeremonyEvent = "field_signed" | "assent_accepted" | "declined" | "completed"
+type CeremonyEvent =
+	| "field_signed"
+	| "fields_batch_signed"
+	| "assent_accepted"
+	| "declined"
+	| "completed"
 
 function auditRow(
 	scope: SigningScope,

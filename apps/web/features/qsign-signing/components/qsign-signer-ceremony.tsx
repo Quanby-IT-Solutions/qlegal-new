@@ -57,6 +57,14 @@ type CeremonyClient = {
 			signatureValue: string
 			clientTimezone?: string
 		}) => Promise<unknown>
+		signAllSigningFields: (input: {
+			scope: SigningScope
+			signatureType: "drawn" | "typed" | "uploaded" | "default"
+			signatureValue: string
+			assentVersionId: string
+			mfaCode?: string
+			clientTimezone?: string
+		}) => Promise<unknown>
 		declineSigning: (input: { scope: SigningScope; reason: string }) => Promise<unknown>
 		completeSigning: (input: {
 			scope: SigningScope
@@ -226,6 +234,35 @@ export function QsignSignerCeremony({
 		})
 	}, [])
 
+	// QUA-620: one mark, one assent and (when asked) one email code for the batch.
+	const signAllFields = useCallback(
+		async (
+			payload: { dataUrl: string; type: "drawn" | "typed" | "uploaded" | "default"; clientTimezone?: string },
+			assentVersionId: string
+		) => {
+			const send = (mfaCode?: string) =>
+				client.qsignSigning.signAllSigningFields({
+					scope: scopeRef.current,
+					signatureType: payload.type,
+					signatureValue: payload.dataUrl,
+					assentVersionId,
+					clientTimezone: payload.clientTimezone ?? clientTimezone(),
+					...(mfaCode ? { mfaCode } : {}),
+				})
+			try {
+				await send()
+			} catch (error) {
+				if (!isQsignStepUp(error)) throw error
+				const mfaCode = await stepUpSlot()
+				if (!mfaCode) throw error
+				await send(mfaCode)
+			}
+			const rows = await client.qsignSigning.listSigningFields(scopeRef.current)
+			setFields(fieldsForCeremony(rows, { fieldOwnerId, role: signer.role }).map(toCeremonyField))
+		},
+		[client, fieldOwnerId, signer.role, stepUpSlot]
+	)
+
 	const documentId =
 		scope.kind === "quicksign" ? scope.quicksignProjectId : scope.documentFileObjectId
 
@@ -252,6 +289,7 @@ export function QsignSignerCeremony({
 						peerFields={peerFields}
 						fill={fill}
 						onClose={onClose}
+						onSignAll={signAllFields}
 					/>
 				)}
 			</SignerFlow>
@@ -351,6 +389,7 @@ function CeremonyBody({
 	peerFields,
 	fill,
 	onClose,
+	onSignAll,
 }: {
 	api: {
 		signField: (
@@ -372,12 +411,36 @@ function CeremonyBody({
 	peerFields: SigningUiField[]
 	fill?: boolean
 	onClose?: () => void
+	onSignAll?: (
+		payload: {
+			dataUrl: string
+			type: "drawn" | "typed" | "uploaded" | "default"
+			clientTimezone?: string
+		},
+		assentVersionId: string
+	) => Promise<void>
 }) {
+	const [signAllMode, setSignAllMode] = useState<"idle" | "reviewing" | "marking">("idle")
 	const [activeFieldId, setActiveFieldId] = useState<string | null>(null)
 	const [signing, setSigning] = useState(false)
 	const [completing, setCompleting] = useState(false)
 
 	const activeField = api.fields.find(field => field.id === activeFieldId) ?? null
+	const unsignedCount = api.fields.filter(field => !field.signed).length
+	// A batch that has nothing left to sign (signed one by one, or by a retry) closes itself.
+	const signAllActive = signAllMode !== "idle" && unsignedCount >= 2
+	const shellApi = {
+		...api,
+		signAll: onSignAll
+			? {
+					count: unsignedCount,
+					reviewing: signAllActive,
+					start: () => setSignAllMode("reviewing"),
+					cancel: () => setSignAllMode("idle"),
+					confirm: () => setSignAllMode("marking"),
+				}
+			: undefined,
+	}
 	const signerHeading = `${roleHeading(signer.role)}: ${signer.name}`
 
 	function openField(fieldId: string) {
@@ -404,7 +467,7 @@ function CeremonyBody({
 				<CeremonyDesktopShell
 					signerHeading={signerHeading}
 					documentUrl={documentUrl}
-					api={api}
+					api={shellApi}
 					peerFields={peerFields}
 					signing={signing}
 					completing={completing}
@@ -416,7 +479,7 @@ function CeremonyBody({
 				<CeremonyMobileShell
 					signerHeading={signerHeading}
 					documentUrl={documentUrl}
-					api={api}
+					api={shellApi}
 					peerFields={peerFields}
 					signing={signing}
 					completing={completing}
@@ -428,13 +491,31 @@ function CeremonyBody({
 			</div>
 
 			<CeremonySignatureDialog
-				open={Boolean(activeField)}
+				open={Boolean(activeField) || (signAllActive && signAllMode === "marking")}
 				field={activeField}
+				batchCount={signAllActive && signAllMode === "marking" && !activeField ? unsignedCount : undefined}
 				signing={signing}
 				onOpenChange={open => {
-					if (!open) setActiveFieldId(null)
+					if (open) return
+					setActiveFieldId(null)
+					setSignAllMode(current => (current === "marking" ? "reviewing" : current))
 				}}
 				onApply={async payload => {
+					if (!activeField && signAllMode === "marking" && onSignAll) {
+						setSigning(true)
+						try {
+							await onSignAll(payload, api.acceptedVersionId ?? "")
+							setSignAllMode("idle")
+						} catch (error) {
+							if (!isQsignStepUp(error)) {
+								toast.error(getOrpcMutationErrorMessage(error, "Could not sign your fields."))
+							}
+							throw error
+						} finally {
+							setSigning(false)
+						}
+						return
+					}
 					if (!activeField) return
 					setSigning(true)
 					try {

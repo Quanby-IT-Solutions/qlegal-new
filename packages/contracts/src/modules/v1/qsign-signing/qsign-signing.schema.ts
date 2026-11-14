@@ -135,6 +135,26 @@ export const SignSigningFieldSchema = z.object({
 	clientTimezone: z.string().trim().min(1).max(120).optional(),
 })
 
+/**
+ * Sign every unsigned field the caller owns on the document with one mark.
+ * One assent and, when the account requires it, one email code cover the batch.
+ */
+export const SignAllSigningFieldsSchema = z.object({
+	scope: SigningScopeSchema,
+	signatureType: z.enum(["drawn", "typed", "uploaded", "default"]),
+	signatureValue: z.string().min(1).max(MAX_SIGNATURE_VALUE_LENGTH),
+	assentVersionId: z.string().trim().min(1),
+	mfaCode: z.string().trim().min(1).optional(),
+	clientTimezone: z.string().trim().min(1).max(120).optional(),
+})
+
+export const SignAllSigningFieldsResultSchema = z.object({
+	batchId: z.string().min(1).nullable(),
+	signedFieldIds: z.array(z.string()),
+	alreadySignedFieldIds: z.array(z.string()),
+	fields: z.array(SigningFieldSchema),
+})
+
 export const DeclineSigningSchema = z.object({
 	scope: SigningScopeSchema,
 	reason: z.string().trim().min(1).max(2_000),
@@ -167,6 +187,8 @@ export type SigningFieldInput = z.infer<typeof SigningFieldInputSchema>
 export type SigningField = z.infer<typeof SigningFieldSchema>
 export type CompleteQsignSignatureRequest = z.infer<typeof CompleteQsignSignatureRequestSchema>
 export type CompleteSigningInput = z.infer<typeof CompleteSigningSchema>
+export type SignAllSigningFieldsInput = z.infer<typeof SignAllSigningFieldsSchema>
+export type SignAllSigningFieldsResult = z.infer<typeof SignAllSigningFieldsResultSchema>
 export type SignSigningFieldInput = z.infer<typeof SignSigningFieldSchema>
 export type DeclineSigningInput = z.infer<typeof DeclineSigningSchema>
 export type NotarialBackdrop = z.infer<typeof NotarialBackdropSchema>

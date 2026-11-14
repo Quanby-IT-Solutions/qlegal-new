@@ -35,11 +35,29 @@ export type CeremonyShellApi = {
 	acceptAssent: (versionId: string) => void
 	waitingForSigners: boolean
 	fields: SigningUiField[]
+	/** QUA-620: one mark for every unsigned field of this signer. */
+	signAll?: CeremonySignAll
+}
+
+export type CeremonySignAll = {
+	/** Unsigned fields the batch would sign. */
+	count: number
+	/** True after "Sign all my fields" until the signer confirms or cancels. */
+	reviewing: boolean
+	start: () => void
+	cancel: () => void
+	/** Opens the mark dialog. The batch is sent when the mark is applied. */
+	confirm: () => void
+}
+
+export function fieldCountLabel(count: number): string {
+	return `${count} ${count === 1 ? "field" : "fields"}`
 }
 
 function toOverlayFields(
 	fields: readonly SigningUiField[],
-	interactive: boolean
+	interactive: boolean,
+	highlightUnsigned = false
 ): FieldOverlay[] {
 	return fields.map(field => ({
 		id: field.id,
@@ -51,6 +69,7 @@ function toOverlayFields(
 		signatureValue: field.signatureValue,
 		rotation: field.rotation,
 		interactive: interactive && !field.signed,
+		highlighted: highlightUnsigned && !field.signed,
 	}))
 }
 
@@ -126,6 +145,59 @@ export function CeremonySigningRail({
 							You can review the document, but signing stays off until they finish.
 						</AlertDescription>
 					</Alert>
+				) : null}
+
+				{api.signAll && api.signAll.count >= 2 && !api.waitingForSigners ? (
+					<section
+						aria-label="Sign all my fields"
+						className="border-primary/40 bg-primary/5 space-y-2 rounded-lg border p-3"
+					>
+						{api.signAll.reviewing ? (
+							<>
+								<p role="status" className="text-sm font-medium">
+									{fieldCountLabel(api.signAll.count)} highlighted on the document
+								</p>
+								<p className="text-muted-foreground text-xs">
+									One mark and one confirmation sign all {fieldCountLabel(api.signAll.count)}.
+									Accept the terms below first.
+								</p>
+								<div className="flex gap-2">
+									<Button
+										type="button"
+										className="flex-1"
+										disabled={!assentChecked || signing || completing}
+										onClick={api.signAll.confirm}
+									>
+										Confirm and sign {fieldCountLabel(api.signAll.count)}
+									</Button>
+									<Button
+										type="button"
+										variant="outline"
+										disabled={signing}
+										onClick={api.signAll.cancel}
+									>
+										Cancel
+									</Button>
+								</div>
+								{!assentChecked ? (
+									<p className="text-xs text-amber-700 dark:text-amber-400">
+										Accept the terms to confirm.
+									</p>
+								) : null}
+							</>
+						) : (
+							<Button
+								type="button"
+								variant="secondary"
+								className="w-full justify-between"
+								disabled={signing || completing}
+								onClick={api.signAll.start}
+							>
+								<span>Sign all my fields</span>
+								<span className="text-xs tabular-nums">{fieldCountLabel(api.signAll.count)}</span>
+							</Button>
+						)}
+					</section>
 				) : null}
 
 				<section className="space-y-2">
@@ -270,6 +342,7 @@ function CeremonyPdfPane({
 	fields,
 	peerFields,
 	fieldsInteractive,
+	highlightUnsigned = false,
 	className,
 	onFieldClick,
 }: {
@@ -277,6 +350,7 @@ function CeremonyPdfPane({
 	fields: SigningUiField[]
 	peerFields: SigningUiField[]
 	fieldsInteractive: boolean
+	highlightUnsigned?: boolean
 	className?: string
 	onFieldClick: (fieldId: string) => void
 }) {
@@ -297,7 +371,7 @@ function CeremonyPdfPane({
 			fileUrl={documentUrl}
 			workerSrc={QSIGN_PDF_WORKER_SRC}
 			fields={[
-				...toOverlayFields(fields, fieldsInteractive),
+				...toOverlayFields(fields, fieldsInteractive, highlightUnsigned),
 				...toOverlayFields(peerFields, false),
 			]}
 			fitMode="width"
@@ -352,6 +426,7 @@ export function CeremonyDesktopShell({
 					fields={api.fields}
 					peerFields={peerFields}
 					fieldsInteractive={fieldsInteractive}
+					highlightUnsigned={Boolean(api.signAll?.reviewing)}
 					className="h-full min-h-0 flex-1"
 					onFieldClick={fieldId => {
 						if (api.waitingForSigners) return
@@ -479,6 +554,7 @@ export function CeremonyMobileShell({
 					fields={api.fields}
 					peerFields={peerFields}
 					fieldsInteractive={fieldsInteractive}
+					highlightUnsigned={Boolean(api.signAll?.reviewing)}
 					className="size-full min-h-0"
 					onFieldClick={fieldId => {
 						if (api.waitingForSigners) return
