@@ -357,4 +357,60 @@ describe("QsignSignerCeremony", () => {
 		expect(toastError).not.toHaveBeenCalledWith("Could not complete signing.")
 		expect(toastError).not.toHaveBeenCalledWith(expect.stringMatching(/Failed to locate/i))
 	})
+
+	describe("when the notarial backdrop cannot be prepared", () => {
+		const backdrop = () => vi.mocked(orpcClient.qsignSigning.getNotarialBackdrop)
+
+		it("shows the notice with its code, keeps the original PDF and keeps signing usable", async () => {
+			const user = userEvent.setup()
+			backdrop().mockRejectedValueOnce(
+				Object.assign(new Error("The notary signature field does not match any layout."), {
+					code: "CONFLICT",
+					status: 409,
+					data: { code: "BACKDROP_LAYOUT_PIN_REFUSED" },
+				})
+			)
+			const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+			renderEnp(false)
+
+			const notice = await screen.findByTestId("qsign-backdrop-failure-notice")
+			expect(notice).toHaveAttribute("data-code", "BACKDROP_LAYOUT_PIN_REFUSED")
+			expect(notice).toHaveTextContent(
+				"Preview unavailable: the notarial frame and certificate page could not be prepared (code BACKDROP_LAYOUT_PIN_REFUSED)."
+			)
+			// The raw PDF stays visible, and the notice does not block the signing controls.
+			await waitFor(() =>
+				expect(screen.getAllByTestId("qsign-pdf-viewer")[0]).toHaveTextContent(
+					"https://files.example/deed.pdf"
+				)
+			)
+			expect(screen.queryByText("blob:notarial-backdrop")).toBeNull()
+			expect(toastError).not.toHaveBeenCalled()
+			await applyTypedSignature(user)
+			expect(warn).toHaveBeenCalledWith(expect.stringContaining("BACKDROP_LAYOUT_PIN_REFUSED"))
+			warn.mockRestore()
+		})
+
+		it("maps a plain error to BACKDROP_UNAVAILABLE", async () => {
+			backdrop().mockRejectedValueOnce(new Error("Internal server error"))
+			const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+			renderEnp(false)
+
+			const notice = await screen.findByTestId("qsign-backdrop-failure-notice")
+			expect(notice).toHaveAttribute("data-code", "BACKDROP_UNAVAILABLE")
+			await waitForSignNextEnabled()
+			warn.mockRestore()
+		})
+
+		it("shows no notice when the backdrop loads", async () => {
+			renderEnp(false)
+
+			await waitFor(() =>
+				expect(screen.getAllByTestId("qsign-pdf-viewer")[0]).toHaveTextContent(
+					"blob:notarial-backdrop"
+				)
+			)
+			expect(screen.queryByTestId("qsign-backdrop-failure-notice")).toBeNull()
+		})
+	})
 })

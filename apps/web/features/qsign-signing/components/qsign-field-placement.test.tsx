@@ -125,6 +125,52 @@ describe("QsignFieldPlacement", () => {
 		expect(screen.getByText("Elena Cruz")).toBeInTheDocument()
 	})
 
+	it("a rejected backdrop shows the notice with its code and still shows the original PDF", async () => {
+		getNotarialBackdrop.mockRejectedValue(
+			Object.assign(new Error("The notary signature field does not match."), {
+				code: "CONFLICT",
+				status: 409,
+				data: { code: "BACKDROP_LAYOUT_PIN_REFUSED" },
+			})
+		)
+		renderPlacement()
+
+		const notice = await screen.findByTestId("qsign-backdrop-failure-notice")
+		expect(notice).toHaveAttribute("data-code", "BACKDROP_LAYOUT_PIN_REFUSED")
+		expect(notice).toHaveTextContent(
+			"Preview unavailable: the notarial frame and certificate page could not be prepared (code BACKDROP_LAYOUT_PIN_REFUSED)."
+		)
+		expect(notice).toHaveTextContent("does not match any certificate layout")
+		// Not blocked: the editor is on the plain document, with no page limit.
+		const editor = await screen.findByTestId("field-placement-editor")
+		expect(editor).toHaveAttribute("data-url", "https://files.example/affidavit.pdf")
+		expect(editor).toHaveAttribute("data-fieldable", "")
+	})
+
+	it("an error with no code still shows the notice, with a generic code", async () => {
+		getNotarialBackdrop.mockRejectedValue(new Error("no backdrop"))
+		renderPlacement()
+		const notice = await screen.findByTestId("qsign-backdrop-failure-notice")
+		expect(notice).toHaveAttribute("data-code", "BACKDROP_UNAVAILABLE")
+	})
+
+	it("shows no backdrop notice when the preview loads", async () => {
+		vi.stubGlobal(
+			"URL",
+			Object.assign(URL, { createObjectURL: vi.fn(() => "blob:b"), revokeObjectURL: vi.fn() })
+		)
+		getNotarialBackdrop.mockResolvedValue({
+			scope: quicksignScope,
+			pdfBase64: btoa("composed-pdf"),
+			pageCount: 3,
+			contentPageCount: 2,
+		})
+		renderPlacement()
+		await screen.findByTestId("field-placement-editor")
+		expect(screen.queryByTestId("qsign-backdrop-failure-notice")).toBeNull()
+		vi.unstubAllGlobals()
+	})
+
 	it("renders the notarial backdrop and limits fieldable pages to the content", async () => {
 		const createObjectURL = vi.fn(() => "blob:notarial-backdrop")
 		const revokeObjectURL = vi.fn()

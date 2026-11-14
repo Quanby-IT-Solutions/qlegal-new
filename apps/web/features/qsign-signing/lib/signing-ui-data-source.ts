@@ -9,6 +9,8 @@ import type { SigningUiDataSource, SigningUiField } from "@repo/signing-ui"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { orpcClient } from "@/services/orpc/client"
 
+import { describeBackdropFailure, type QsignBackdropFailure } from "./backdrop-failure"
+
 /** Shown when replaceSigningFields returns 409 after the first signature. */
 export const PLACEMENT_FROZEN_MESSAGE = "Fields can't be changed after the first signature."
 
@@ -159,14 +161,21 @@ export type QsignNotarialBackdrop = {
 	release: () => void
 }
 
+export type QsignBackdropOutcome = {
+	backdrop: QsignNotarialBackdrop | null
+	/** Why there is no backdrop. Null when there is one. */
+	failure: QsignBackdropFailure | null
+}
+
 /**
  * Placement backdrop: the original pages plus the composed notarial
- * certificate page. Null on any failure — the editor then falls back to the
- * plain document URL with no page limit, never blocking placement.
+ * certificate page. When it cannot be built the caller still gets `backdrop: null` (the editor
+ * falls back to the plain document URL with no page limit, never blocking placement) but now also
+ * the reason, so the plot view can say the frame and certificate page are missing.
  */
-export async function loadQsignNotarialBackdrop(
+export async function loadQsignNotarialBackdropOutcome(
 	scope: SigningScope
-): Promise<QsignNotarialBackdrop | null> {
+): Promise<QsignBackdropOutcome> {
 	try {
 		const client = orpcClient as {
 			qsignSigning: {
@@ -181,12 +190,19 @@ export async function loadQsignNotarialBackdrop(
 		}
 		const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }))
 		return {
-			url,
-			contentPageCount: backdrop.contentPageCount,
-			release: () => URL.revokeObjectURL(url),
+			backdrop: {
+				url,
+				contentPageCount: backdrop.contentPageCount,
+				release: () => URL.revokeObjectURL(url),
+			},
+			failure: null,
 		}
-	} catch {
-		return null
+	} catch (error) {
+		const failure = describeBackdropFailure(error)
+		// The code only: the reason is in the server log, and nothing here is document text.
+		// eslint-disable-next-line no-console
+		console.warn(`[qsign] notarial backdrop unavailable (${failure.code})`)
+		return { backdrop: null, failure }
 	}
 }
 

@@ -25,15 +25,17 @@ import { Spinner } from "@/core/components/ui/spinner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 
+import { describeBackdropFailure, type QsignBackdropFailure } from "../lib/backdrop-failure"
 import { QSIGN_PDF_WORKER_SRC } from "../lib/pdf-worker"
 import {
 	createQsignSigningUiDataSource,
-	loadQsignNotarialBackdrop,
+	loadQsignNotarialBackdropOutcome,
 	PLACEMENT_FROZEN_MESSAGE,
 	type PlacementSigner,
 	type QsignNotarialBackdrop,
 	type ReplaceSigningFieldsResult,
 } from "../lib/signing-ui-data-source"
+import { QsignBackdropFailureNotice } from "./qsign-backdrop-failure-notice"
 
 type QsignFieldPlacementProps = {
 	scope: SigningScope
@@ -72,6 +74,7 @@ export function QsignFieldPlacement({
 	const [url, setUrl] = React.useState<string | null>(null)
 	const [backdrop, setBackdrop] = React.useState<QsignNotarialBackdrop | null>(null)
 	const backdropRef = React.useRef<QsignNotarialBackdrop | null>(null)
+	const [backdropFailure, setBackdropFailure] = React.useState<QsignBackdropFailure | null>(null)
 	const [fields, setFields] = React.useState<SigningUiField[]>([])
 	const [frozen, setFrozen] = React.useState(false)
 	const [error, setError] = React.useState<string | null>(null)
@@ -106,10 +109,11 @@ export function QsignFieldPlacement({
 		// field. Then list fields so that slot is already in the response.
 		void (async () => {
 			try {
-				const [document, loadedBackdrop] = await Promise.all([
+				const [document, outcome] = await Promise.all([
 					dataSource.loadDocument(documentId),
-					loadQsignNotarialBackdrop(scope),
+					loadQsignNotarialBackdropOutcome(scope),
 				])
+				const loadedBackdrop = outcome.backdrop
 				if (cancelled) {
 					loadedBackdrop?.release()
 					return
@@ -117,6 +121,7 @@ export function QsignFieldPlacement({
 				backdropRef.current?.release()
 				backdropRef.current = loadedBackdrop
 				setBackdrop(loadedBackdrop)
+				setBackdropFailure(outcome.failure)
 				setUrl(document.url)
 				const listed = await dataSource.listFields(documentId)
 				if (cancelled) return
@@ -163,6 +168,7 @@ export function QsignFieldPlacement({
 					{PLACEMENT_FROZEN_MESSAGE}
 				</p>
 			) : null}
+			{!loading ? <QsignBackdropFailureNotice failure={backdropFailure} /> : null}
 			{error ? (
 				<p className="text-destructive text-sm" role="alert">
 					{error}
@@ -200,6 +206,7 @@ export function QsignFieldPlacement({
 							backdropRef.current?.release()
 							backdropRef.current = null
 							setBackdrop(null)
+							setBackdropFailure(describeBackdropFailure(null))
 							void dataSource.loadDocument(documentId).then(document => setUrl(document.url))
 						}}
 					/>
@@ -295,8 +302,6 @@ function toExistingFields(fields: readonly SigningUiField[]): DocumentField[] {
 		recipientId: field.recipientId ?? "",
 		placeholder: field.placeholder,
 		purpose:
-			field.purpose === "notary_certificate_signature"
-				? "notary_certificate_signature"
-				: null,
+			field.purpose === "notary_certificate_signature" ? "notary_certificate_signature" : null,
 	}))
 }

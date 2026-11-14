@@ -25,6 +25,7 @@ import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { orpcClient } from "@/services/orpc/client"
 
+import type { QsignBackdropFailure } from "../lib/backdrop-failure"
 import {
 	fieldsForCeremony,
 	peerSignedFieldsForCeremony,
@@ -33,11 +34,12 @@ import {
 } from "../lib/ceremony-fields"
 import { isQsignStepUp } from "../lib/is-step-up"
 import {
-	loadQsignNotarialBackdrop,
+	loadQsignNotarialBackdropOutcome,
 	type QsignNotarialBackdrop,
 } from "../lib/signing-ui-data-source"
 import { CeremonySignatureDialog } from "./ceremony-signature-dialog"
 import { CeremonyDesktopShell, CeremonyMobileShell } from "./ceremony-signing-shell"
+import { QsignBackdropFailureNotice } from "./qsign-backdrop-failure-notice"
 
 type CeremonyClient = {
 	qsignSigning: {
@@ -139,6 +141,8 @@ export function QsignSignerCeremony({
 	const [fields, setFields] = useState<SigningUiField[]>([])
 	const [peerFields, setPeerFields] = useState<SigningUiField[]>([])
 	const [documentUrl, setDocumentUrl] = useState<string | null>(null)
+	// Set when the composed preview could not be built: the original pages are shown and signing goes on.
+	const [backdropFailure, setBackdropFailure] = useState<QsignBackdropFailure | null>(null)
 	const backdropRef = useRef<QsignNotarialBackdrop | null>(null)
 	const [code, setCode] = useState("")
 	const [stepUp, setStepUp] = useState<{
@@ -194,10 +198,11 @@ export function QsignSignerCeremony({
 			try {
 				// Backdrop first: provisions the locked notary certificate field and
 				// includes the fixed certificate page so ceremony matches plotting.
-				const [document, loadedBackdrop] = await Promise.all([
+				const [document, outcome] = await Promise.all([
 					dataSource.loadDocument(""),
-					loadQsignNotarialBackdrop(scopeRef.current),
+					loadQsignNotarialBackdropOutcome(scopeRef.current),
 				])
+				const loadedBackdrop = outcome.backdrop
 				if (cancelled) {
 					loadedBackdrop?.release()
 					return
@@ -208,6 +213,7 @@ export function QsignSignerCeremony({
 				if (cancelled) return
 				const owner = { fieldOwnerId, role: signer.role }
 				setDocumentUrl(loadedBackdrop?.url ?? document.url)
+				setBackdropFailure(outcome.failure)
 				setFields(fieldsForCeremony(rows, owner).map(toCeremonyField))
 				// Earlier signers' ink, drawn read-only. The server already limits
 				// who sees whose rows; the ENP receives everyone's.
@@ -277,6 +283,7 @@ export function QsignSignerCeremony({
 			aria-label={`${signer.name} signing`}
 			className={cn(fill && "flex h-full min-h-0 flex-1 flex-col", className)}
 		>
+			<QsignBackdropFailureNotice failure={backdropFailure} className="mb-2" />
 			<SignerFlow
 				documentId={documentId}
 				dataSource={dataSource}
