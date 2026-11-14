@@ -113,7 +113,15 @@ export async function composeQsignNotarizedPackage(
 }
 
 /** The sealed package plus every frame part it went out without (QUA-630). */
-export type ComposedQsignPackage = { bytes: Uint8Array; frameSkips: FrameSkipReport[] }
+export type ComposedQsignPackage = {
+	bytes: Uint8Array
+	frameSkips: FrameSkipReport[]
+	/**
+	 * The canonical code stamped into the QR, its link and the footer. The seal persists
+	 * exactly this value, so `/verify/document/{code}` resolves to this package.
+	 */
+	verificationCode: string
+}
 
 export async function composeQsignNotarizedPackageWithReport(
 	input: NotarizedPackageInput
@@ -189,7 +197,7 @@ async function composeQsignNotarizedPackageBytes(
 		name: input.certificate.subjectCommonName ?? undefined,
 	})
 
-	if (!input.orgSeal) return { bytes: enpSigned.bytes, frameSkips }
+	if (!input.orgSeal) return { bytes: enpSigned.bytes, frameSkips, verificationCode: code }
 
 	const sealKeystore = await input.orgSeal.load()
 	try {
@@ -201,7 +209,7 @@ async function composeQsignNotarizedPackageBytes(
 			reason: SEAL_REASON,
 			name: NOTARIO_COMPANY_NAME,
 		})
-		return { bytes: sealed.bytes, frameSkips }
+		return { bytes: sealed.bytes, frameSkips, verificationCode: code }
 	} finally {
 		releaseKeystore(sealKeystore)
 	}

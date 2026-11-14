@@ -15,6 +15,7 @@ import {
 import { notarialAnchorsConfigured } from "@/common/signing/signing-host.config"
 import { ORG_SEAL_SOURCE, TRUST_ANCHORS } from "@/common/signing/signing.tokens"
 import { FilesService } from "@/modules/v1/files/files.service"
+import { createQsignDocumentAccess } from "@/modules/v1/qsign-document-access/lib/create-qsign-document-access"
 import { completeRegistryActsForSealedQsignProject } from "@/modules/v1/registry/lib/complete-registry-act-on-qsign-seal"
 import { reserveEnbEntriesForPaidQuote } from "@/modules/v1/registry/lib/reserve-enb-on-quote-paid"
 
@@ -220,7 +221,7 @@ export class QsignNotarizeSealService implements QsignEnpHandoff {
 
 		const primary = primaryProject(ctx, projects)
 		await this.reserveRegistryActs(projects, ctx.tx)
-		const { bytes, frameSkips } = await this.builder().compose({
+		const { bytes, frameSkips, verificationCode } = await this.builder().compose({
 			tx: ctx.tx,
 			ctx,
 			project: primary,
@@ -238,6 +239,17 @@ export class QsignNotarizeSealService implements QsignEnpHandoff {
 		})
 		if (notarizeUploadGap) await notarizeUploadGap()
 		await this.linkPackage(ctx, projects, uploaded.fileObjectId, sha256, frameSkips)
+		// The access gate for `/verify/document/{code}`: the stamped code plus a fresh
+		// open-password (hash + encrypted copy). Same transaction, so it rolls back with the seal.
+		await createQsignDocumentAccess(ctx.tx, {
+			verificationCode,
+			notarizedFileObjectId: uploaded.fileObjectId,
+			primaryQuicksignProjectId: primary.id,
+			scope: ctx.scope,
+			enpUserId: primary.enpUserId,
+			sha256,
+			sealedAt: ctx.signedAt,
+		})
 		await persistCeremony()
 		return { frameSkips }
 	}
