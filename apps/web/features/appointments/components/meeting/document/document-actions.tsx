@@ -28,11 +28,14 @@ import { cn } from "@/core/lib/utils"
 import {
 	useListMeetingDocumentSignerAssignmentsQuery,
 	useListMeetingDocumentSignersQuery,
+	useMeetingSignerParticipantsQuery,
 	useRestartMeetingDocumentSigningMutation,
 	useSetMeetingDocumentSignersMutation,
 } from "../../../api/meeting.hooks"
+import { shouldShowAddSigners } from "./add-signers-visibility"
 import { AssignedSignerList } from "./assigned-signer-list"
 import type { SignerAppearance, SignerParticipant, SignerRole } from "./meeting-signer-types"
+import { buildMeetingDocumentSignerEntries } from "./presigned-party"
 import { SignerManagementModal } from "./signer-management-modal"
 
 function assignmentAppearancesFromApi(
@@ -138,6 +141,13 @@ export const DocumentActions = React.memo(function DocumentActions({
 	})
 	const setSigners = useSetMeetingDocumentSignersMutation(meetingId, documentId)
 	const restartSigning = useRestartMeetingDocumentSigningMutation(meetingId, documentId)
+	const annotatedParticipantsQ = useMeetingSignerParticipantsQuery(
+		presignedEnpDoconchain ? meetingId : undefined,
+		presignedEnpDoconchain ? documentId : undefined
+	)
+	const participantsForAssignment = Array.isArray(annotatedParticipantsQ.data)
+		? annotatedParticipantsQ.data
+		: participants
 
 	const assignments = assignmentsQ.data as ListMeetingDocumentSignerAssignmentsResult | undefined
 	const signersResult = signersQ.data as ListMeetingDocumentSignersResult | undefined
@@ -183,9 +193,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 	/** Prefer roster sequence (reconciled + Current badge) over assignments cache for turn order. */
 	const turnOrderUserIds = React.useMemo(() => {
 		if (rosterSigners.length > 0) {
-			return [...rosterSigners]
-				.sort((a, b) => a.sequence - b.sequence)
-				.map(s => s.userId)
+			return [...rosterSigners].sort((a, b) => a.sequence - b.sequence).map(s => s.userId)
 		}
 		return signerUserIds
 	}, [rosterSigners, signerUserIds])
@@ -234,9 +242,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 		(presignedEnpDoconchain || (!isPreSigned && signerUserIds.length > 0))
 
 	const liveToSignCount = signersResult?.liveToSignCount ?? 0
-	const pendingLiveSigners = rosterSigners.filter(
-		s => s.role !== "notary" && s.status !== "signed"
-	)
+	const pendingLiveSigners = rosterSigners.filter(s => s.role !== "notary" && s.status !== "signed")
 	const mixedNeedsLiveSigners = presignedEnpDoconchain && liveToSignCount > 0
 
 	const showPlotFields =
@@ -271,15 +277,12 @@ export const DocumentActions = React.memo(function DocumentActions({
 				? [...userIds.filter(id => id !== enpUserId), enpUserId]
 				: userIds
 			const uniqueOrdered = [...new Set(orderedIds)]
-			const signers = uniqueOrdered.map(userId => {
-				if (userId === enpUserId) {
-					return { userId, role: "notary" as const }
-				}
-				return {
-					userId,
-					role: (roles[userId] === "witness" ? "witness" : "principal") as "principal" | "witness",
-					...(appearances[userId] ? { appearanceMode: appearances[userId] } : {}),
-				}
+			const signers = buildMeetingDocumentSignerEntries({
+				userIds: uniqueOrdered,
+				roles,
+				appearances,
+				enpUserId,
+				participants: participantsForAssignment,
 			})
 			try {
 				await setSigners.mutateAsync({ signers })
@@ -287,16 +290,16 @@ export const DocumentActions = React.memo(function DocumentActions({
 				throw new Error(getOrpcMutationErrorMessage(e, "Could not save signers."))
 			}
 		},
-		[enpUserId, setSigners]
+		[enpUserId, participantsForAssignment, setSigners]
 	)
 
-	const showAddSigners =
-		canManageSigning &&
-		hasDoconchainProject &&
-		!plotCompleted &&
-		((!presignedEnpDoconchain && signerUserIds.length === 0) ||
-			// Mixed pre_signed: Unsigned parties must be added as live Signers (in order).
-			(mixedNeedsLiveSigners && pendingLiveSigners.length === 0))
+	const showAddSigners = shouldShowAddSigners({
+		canManageSigning,
+		hasDoconchainProject,
+		plotCompleted,
+		presignedEnpDoconchain,
+		signerUserIdsLength: signerUserIds.length,
+	})
 
 	const showAssignedList = signerUserIds.length > 0 && rosterSigners.length > 0
 
@@ -428,7 +431,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 			) : null}
 
 			{statusMessage ? (
-				<p className={cn("text-xs leading-relaxed font-medium", statusTone)}>{statusMessage}</p>
+				<p className={cn("text-xs font-medium leading-relaxed", statusTone)}>{statusMessage}</p>
 			) : null}
 
 			{showRestartSigning ? (
@@ -517,7 +520,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 			{showAddSigners ? (
 				<SignerManagementModal
 					appointmentId={meetingId}
-					participants={participants}
+					participants={participantsForAssignment}
 					signerUserIds={signerUserIds}
 					signerRoles={signerRoles}
 					signerAppearances={signerAppearances}

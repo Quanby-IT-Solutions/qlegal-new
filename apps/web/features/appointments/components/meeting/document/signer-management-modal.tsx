@@ -53,6 +53,7 @@ import {
 	type SignerParticipant,
 	type SignerRole,
 } from "./meeting-signer-types"
+import { countsTowardDocumentSignerCap, formatPresignedPartyBadge } from "./presigned-party"
 import {
 	buildSigningOrder,
 	moveSigningOrder,
@@ -62,9 +63,7 @@ import {
 
 type WizardStep = "invite" | "select" | "roles" | "order"
 
-function lockedRoleFromUploadOrInvite(
-	p: SignerParticipant | undefined
-): SignerRole | undefined {
+function lockedRoleFromUploadOrInvite(p: SignerParticipant | undefined): SignerRole | undefined {
 	if (p?.intendedSignerRole === "witness" || p?.intendedSignerRole === "principal") {
 		return p.intendedSignerRole
 	}
@@ -269,7 +268,12 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 				if (checked) {
 					if (prev.includes(userId)) return prev
 					const next = [...prev, userId]
-					const total = enpUserId && !next.includes(enpUserId) ? next.length + 1 : next.length
+					const counted = next.filter(id => {
+						const party = participants.find(p => p.userId === id)
+						return countsTowardDocumentSignerCap(party ?? { userId: id }, enpUserId)
+					})
+					const total =
+						enpUserId && !counted.includes(enpUserId) ? counted.length + 1 : counted.length
 					if (total > maxSignerCount) {
 						toast.error(
 							`This document allows up to ${maxSignerCount} signers (set when you sent the quote).`
@@ -554,6 +558,19 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 													}
 												</span>
 											) : null}
+											{(() => {
+												const presigned = formatPresignedPartyBadge(p)
+												return presigned ? (
+													<span className="bg-muted text-foreground shrink-0 rounded-full border px-2 py-0.5 text-left text-[0.6875rem] leading-tight font-medium">
+														<span className="block">{presigned.label}</span>
+														{presigned.detail ? (
+															<span className="text-muted-foreground block font-normal">
+																{presigned.detail}
+															</span>
+														) : null}
+													</span>
+												) : null
+											})()}
 											{isEnpParticipant ? (
 												<span className="text-muted-foreground text-xs">ENP · signs last</span>
 											) : pending ? (
