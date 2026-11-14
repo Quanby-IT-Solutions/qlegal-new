@@ -51,7 +51,7 @@ jest.mock("@repo/db/schema", () => {
 
 jest.mock("@/config/env.config", () => ({
 	env: { LIVEKIT_API_KEY: "test", LIVEKIT_API_SECRET: "test" },
-	publicAppUrl: "http://localhost:3000",
+	publicAppUrl: () => "http://localhost:3000",
 }))
 
 jest.mock("@/services/livekit/livekit-token.service", () => ({
@@ -159,6 +159,7 @@ describe("SessionsService content filtering", () => {
 			{} as never,
 			{ assertCanMintLiveKitToken: jest.fn() } as never,
 			{} as never,
+			{} as never,
 			{} as never
 		)
 		;(service as unknown as { assertSessionChatAccess: jest.Mock }).assertSessionChatAccess = jest
@@ -223,6 +224,7 @@ describe("SessionsService video-room eligibility", () => {
 		{ finalizeRoomUsage: jest.fn() } as never,
 		{} as never,
 		{ assertCanMintLiveKitToken: jest.fn() } as never,
+		{} as never,
 		{} as never,
 		{} as never
 	)
@@ -335,6 +337,7 @@ describe("SessionsService inviteSessionGuest", () => {
 			{ finalizeRoomUsage: jest.fn() } as never,
 			{} as never,
 			{ assertCanMintLiveKitToken: jest.fn() } as never,
+			{} as never,
 			{} as never,
 			{} as never
 		)
@@ -665,6 +668,7 @@ describe("SessionsService inviteSessionGuest on review-managed hybrid bookings",
 			{} as never,
 			{ assertCanMintLiveKitToken: jest.fn() } as never,
 			{} as never,
+			{} as never,
 			{} as never
 		)
 		;(service as unknown as { prepareGuestInviteRoom: jest.Mock }).prepareGuestInviteRoom = jest
@@ -884,6 +888,7 @@ describe("SessionsService hybrid guest lobby check", () => {
 			{ finalizeRoomUsage: jest.fn() } as never,
 			{} as never,
 			{ assertCanMintLiveKitToken: jest.fn() } as never,
+			{} as never,
 			{} as never,
 			{} as never
 		)
@@ -1107,6 +1112,7 @@ describe("SessionsService assignUnsetHybridGuestsToRemote", () => {
 			{} as never,
 			{ assertCanMintLiveKitToken: jest.fn() } as never,
 			{} as never,
+			{} as never,
 			{} as never
 		)
 	})
@@ -1188,6 +1194,7 @@ describe("SessionsService startServerRecording", () => {
 			{} as never,
 			{ assertCanMintLiveKitToken: jest.fn() } as never,
 			{} as never,
+			{} as never,
 			{} as never
 		)
 		;(service as unknown as { assertSessionChatAccess: jest.Mock }).assertSessionChatAccess = jest
@@ -1242,5 +1249,115 @@ describe("AppointmentsService consultation end-session source guard", () => {
 		const method = source.slice(start, end)
 		expect(method).toContain('appointmentPurpose ?? "notarization") === "consultation"')
 		expect(method).toMatch(/if\s*\(\s*!isConsultation\s*\)[\s\S]*assertReadyToEndSession/)
+	})
+})
+
+describe("SessionsService deliverGuestInvite QChat", () => {
+	const email = { sendQuicksignSessionInvite: jest.fn().mockResolvedValue(undefined) }
+	const messages = { deliverGuestInviteLink: jest.fn().mockResolvedValue("sent") }
+	let service: SessionsService
+
+	const apt = {
+		id: "apt-1",
+		title: "Deed of Sale",
+		sessionMode: "remote",
+		clientUserId: "client-1",
+		enpUserId: "enp-1",
+	} as never
+
+	beforeEach(() => {
+		jest.clearAllMocks()
+		service = new SessionsService(
+			{} as never,
+			{} as never,
+			{ emitToSession: jest.fn() } as never,
+			{} as never,
+			{ finalizeRoomUsage: jest.fn() } as never,
+			{} as never,
+			{ assertCanMintLiveKitToken: jest.fn() } as never,
+			email as never,
+			{} as never,
+			messages as never
+		)
+		;(
+			service as unknown as { resolveGuestSlotScheduledAt: jest.Mock }
+		).resolveGuestSlotScheduledAt = jest
+			.fn()
+			.mockResolvedValue(new Date("2026-11-20T02:00:00.000Z"))
+		;(service as unknown as { mintGuestInviteToken: jest.Mock }).mintGuestInviteToken = jest
+			.fn()
+			.mockResolvedValue({
+				token: "guest-tok",
+				expiresAt: new Date("2026-11-21T00:00:00.000Z"),
+			})
+		;(
+			service as unknown as { registerInvitedGuestForSignerList: jest.Mock }
+		).registerInvitedGuestForSignerList = jest.fn().mockResolvedValue(undefined)
+		;(service as unknown as { loadDisplayNames: jest.Mock }).loadDisplayNames = jest
+			.fn()
+			.mockResolvedValue(new Map([["enp-1", "Atty. Enp"]]))
+	})
+
+	it("emails the invite and sends a QChat DM from the booking client", async () => {
+		const result = await service.deliverGuestInvite(apt, "room-1", "enp-1", {
+			recipientEmail: "witness@example.com",
+			intendedRole: "witness",
+		})
+
+		expect(email.sendQuicksignSessionInvite).toHaveBeenCalledWith(
+			"witness@example.com",
+			expect.objectContaining({
+				text: expect.stringContaining(
+					"http://localhost:3000/appointments/apt-1/meeting?guest=guest-tok"
+				),
+			})
+		)
+		expect(messages.deliverGuestInviteLink).toHaveBeenCalledWith({
+			senderUserId: "client-1",
+			recipientEmail: "witness@example.com",
+			appointmentId: "apt-1",
+			appointmentTitle: "Deed of Sale",
+			intendedRole: "witness",
+			inviteKind: "meeting",
+			joinUrl: "http://localhost:3000/appointments/apt-1/meeting?guest=guest-tok",
+			rescheduled: undefined,
+		})
+		expect(result.joinMeetingUrl).toContain("guest=guest-tok")
+	})
+
+	it("falls back to invitedByUserId when the appointment has no client", async () => {
+		await service.deliverGuestInvite({ ...apt, clientUserId: null } as never, "room-1", "enp-1", {
+			recipientEmail: "witness@example.com",
+			intendedRole: "witness",
+		})
+		expect(messages.deliverGuestInviteLink).toHaveBeenCalledWith(
+			expect.objectContaining({ senderUserId: "enp-1" })
+		)
+	})
+
+	it("does not email or QChat when sendEmail is false", async () => {
+		await service.deliverGuestInvite(apt, "room-1", "enp-1", {
+			recipientEmail: "witness@example.com",
+			intendedRole: "witness",
+			appearanceMode: "in_person",
+			sendEmail: false,
+		})
+		expect(email.sendQuicksignSessionInvite).not.toHaveBeenCalled()
+		expect(messages.deliverGuestInviteLink).not.toHaveBeenCalled()
+	})
+
+	it("still returns the invite when QChat delivery fails after email", async () => {
+		messages.deliverGuestInviteLink.mockRejectedValueOnce(new Error("qchat down"))
+		await expect(
+			service.deliverGuestInvite(apt, "room-1", "enp-1", {
+				recipientEmail: "witness@example.com",
+				intendedRole: "witness",
+			})
+		).resolves.toEqual(
+			expect.objectContaining({
+				joinMeetingUrl: "http://localhost:3000/appointments/apt-1/meeting?guest=guest-tok",
+			})
+		)
+		expect(email.sendQuicksignSessionInvite).toHaveBeenCalled()
 	})
 })

@@ -40,7 +40,21 @@ function registerAuthLifecycleHandlers(app: INestApplication): void {
 	} else {
 		logger.warn("DMS signup provisioning disabled: configure DMS_API_BASE_URL and DMS_API_KEY")
 	}
+	const flushPendingGuestInviteQchat = async (userId: string, email: string) => {
+		try {
+			await messages.deliverPendingGuestInviteQchat(userId, email)
+		} catch (error) {
+			logger.error(
+				`Pending guest-invite QChat delivery failed for ${email}: ${
+					error instanceof Error ? error.message : String(error)
+				}`
+			)
+		}
+	}
 	setAuthLifecycleHandlers({
+		onUserCreated: async user => {
+			await flushPendingGuestInviteQchat(user.id, user.email)
+		},
 		onEmailSignUp: async payload => {
 			try {
 				await dmsProvisioning.provisionOnSignUp(payload)
@@ -49,6 +63,7 @@ function registerAuthLifecycleHandlers(app: INestApplication): void {
 					`DMS provisioning failed for user ${payload.user.id}: ${error instanceof Error ? error.message : String(error)}`
 				)
 			}
+			await flushPendingGuestInviteQchat(payload.user.id, payload.user.email)
 		},
 		onGoogleSignUp: async payload => {
 			try {
@@ -56,6 +71,7 @@ function registerAuthLifecycleHandlers(app: INestApplication): void {
 			} catch {
 				logger.error(`DMS Google provisioning failed for user ${payload.user.id}`)
 			}
+			await flushPendingGuestInviteQchat(payload.user.id, payload.user.email)
 		},
 		/**
 		 * After MFA OTP success, or immediately on sign-in when MFA is off.
@@ -63,6 +79,7 @@ function registerAuthLifecycleHandlers(app: INestApplication): void {
 		 * returning logins do not re-send.
 		 */
 		onAuthenticatedAccess: async user => {
+			await flushPendingGuestInviteQchat(user.id, user.email)
 			try {
 				const claimed = await messages.postWelcomeSystemMessage(user.id)
 				if (!claimed) return

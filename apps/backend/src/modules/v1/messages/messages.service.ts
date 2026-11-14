@@ -23,6 +23,8 @@ import {
 	dmMessages,
 	dmMessageUserDeletions,
 	enpProfiles,
+	pendingGuestInviteQchatMessages,
+	sessionRoomGuestInvites,
 	tickets,
 	users,
 	userWorkspacePresence,
@@ -54,6 +56,11 @@ import {
 	resolveDmParticipantKinds,
 	type DmParticipantKind,
 } from "./lib/assert-client-ena-dm-allowed"
+import {
+	buildGuestInviteQchatContent,
+	guestInviteQchatDedupeKey,
+	normalizeInviteEmail,
+} from "./lib/guest-invite-qchat"
 import { resolveSupportPeerDisplayName, resolveSupportPeerTag } from "./lib/support-peer-display"
 
 const MESSAGE_BLOCKED_ERROR_CODE = "MESSAGE_BLOCKED"
@@ -396,6 +403,156 @@ export class MessagesService {
 			type: "text",
 		})
 		return true
+	}
+
+	/**
+	 * Sends the invite link as a text DM from the inviter, or stores it as pending
+	 * when the invitee does not yet have an account. Idempotent per dedupe key.
+	 */
+	async deliverGuestInviteLink(args: {
+		senderUserId: string
+		recipientEmail: string
+		appointmentId: string
+		appointmentTitle?: string | null
+		intendedRole?: "principal" | "witness"
+		inviteKind: "meeting" | "signing"
+		joinUrl: string
+		rescheduled?: boolean
+	}): Promise<"sent" | "pending" | "skipped"> {
+		const senderUserId = args.senderUserId.trim()
+		const recipientEmail = normalizeInviteEmail(args.recipientEmail)
+		const joinUrl = args.joinUrl.trim()
+		if (!senderUserId || !recipientEmail || !joinUrl || !args.appointmentId.trim()) {
+			return "skipped"
+		}
+		if (isQuanbyLegalSystemUserId(senderUserId)) return "skipped"
+
+		const content = buildGuestInviteQchatContent({
+			appointmentTitle: args.appointmentTitle,
+			intendedRole: args.intendedRole,
+			joinUrl,
+			rescheduled: args.rescheduled,
+		})
+		const dedupeKey = guestInviteQchatDedupeKey({
+			appointmentId: args.appointmentId,
+			recipientEmail,
+			inviteKind: args.inviteKind,
+			joinUrl,
+		})
+
+		const [recipient] = await db
+			.select({ id: users.id })
+			.from(users)
+			.where(and(sql`lower(${users.email}) = ${recipientEmail}`, isNull(users.deletedAt)))
+			.limit(1)
+
+		if (recipient) {
+			if (recipient.id === senderUserId) return "skipped"
+			const [sender] = await db
+				.select({ name: users.name })
+				.from(users)
+				.where(eq(users.id, senderUserId))
+				.limit(1)
+			const posted = await this.postAutomatedQChatMessage({
+				senderUserId,
+				recipientUserId: recipient.id,
+				senderName: sender?.name?.trim() || "Someone",
+				content,
+				dedupeKey,
+				type: "text",
+			})
+			return posted ? "sent" : "skipped"
+		}
+
+		await db
+			.insert(pendingGuestInviteQchatMessages)
+			.values({
+				recipientEmail,
+				senderUserId,
+				appointmentId: args.appointmentId,
+				joinUrl,
+				content,
+				dedupeKey,
+				intendedRole: args.intendedRole ?? null,
+			})
+			.onConflictDoNothing({ target: pendingGuestInviteQchatMessages.dedupeKey })
+		return "pending"
+	}
+
+	/** Delivers any pending invite-link DMs after the invitee signs up or signs in. */
+	async deliverPendingGuestInviteQchat(userId: string, email: string): Promise<number> {
+		const recipientUserId = userId.trim()
+		if (!recipientUserId || isQuanbyLegalSystemUserId(recipientUserId)) return 0
+
+		const [account] = await db
+			.select({ id: users.id, email: users.email })
+			.from(users)
+			.where(and(eq(users.id, recipientUserId), isNull(users.deletedAt)))
+			.limit(1)
+		if (!account) return 0
+
+		const emails = [
+			...new Set(
+				[normalizeInviteEmail(email), normalizeInviteEmail(account.email)].filter(Boolean)
+			),
+		]
+		if (emails.length === 0) return 0
+
+		const pending = await db
+			.select()
+			.from(pendingGuestInviteQchatMessages)
+			.where(
+				and(
+					isNull(pendingGuestInviteQchatMessages.deliveredAt),
+					inArray(pendingGuestInviteQchatMessages.recipientEmail, emails)
+				)
+			)
+
+		let delivered = 0
+		for (const row of pending) {
+			if (row.senderUserId === recipientUserId) {
+				await db
+					.update(pendingGuestInviteQchatMessages)
+					.set({ deliveredAt: new Date() })
+					.where(eq(pendingGuestInviteQchatMessages.id, row.id))
+				continue
+			}
+			try {
+				const [sender] = await db
+					.select({ name: users.name })
+					.from(users)
+					.where(eq(users.id, row.senderUserId))
+					.limit(1)
+				await this.postAutomatedQChatMessage({
+					senderUserId: row.senderUserId,
+					recipientUserId,
+					senderName: sender?.name?.trim() || "Someone",
+					content: row.content,
+					dedupeKey: row.dedupeKey,
+					type: "text",
+				})
+				await db
+					.update(pendingGuestInviteQchatMessages)
+					.set({ deliveredAt: new Date() })
+					.where(eq(pendingGuestInviteQchatMessages.id, row.id))
+				delivered += 1
+			} catch {
+				// Leave the row pending so a later login can retry.
+			}
+		}
+
+		const now = new Date()
+		await db
+			.update(sessionRoomGuestInvites)
+			.set({ inviteeUserId: recipientUserId, updatedAt: now })
+			.where(
+				and(
+					isNull(sessionRoomGuestInvites.inviteeUserId),
+					inArray(sessionRoomGuestInvites.inviteeEmail, emails)
+				)
+			)
+
+		return delivered
 	}
 
 	private async postQuanbyLegalSystemDm(args: {

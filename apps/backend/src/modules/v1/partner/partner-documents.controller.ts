@@ -34,6 +34,7 @@ import {
 	PartnerDocumentsService,
 	type CreatePartnerDocumentFields,
 } from "./partner-documents.service"
+import { RmsDocumentReturnsService } from "./rms-document-returns.service"
 import { RmsDocumentStatusService } from "./rms-document-status.service"
 
 const multerOptions = {
@@ -60,6 +61,7 @@ export class PartnerDocumentsController {
 	constructor(
 		private readonly service: PartnerDocumentsService,
 		private readonly rmsStatus: RmsDocumentStatusService,
+		private readonly rmsReturns: RmsDocumentReturnsService,
 		private readonly rateLimit: SlidingWindowRateLimitService
 	) {}
 
@@ -102,7 +104,7 @@ export class PartnerDocumentsController {
 			)
 		} finally {
 			if (file)
-				await import("node:fs/promises").then((fs) => fs.unlink(file.path).catch(() => undefined))
+				await import("node:fs/promises").then(fs => fs.unlink(file.path).catch(() => undefined))
 		}
 	}
 
@@ -124,5 +126,44 @@ export class PartnerDocumentsController {
 		@Res() res: Response
 	): Promise<void> {
 		await this.service.streamNotarized(requireApiKeyId(req), id, res)
+	}
+
+	@Get(":id/return-artifact")
+	returnArtifact(@Param("id") id: string, @Req() req: Request) {
+		return this.rmsReturns.manifest(requireApiKeyId(req), id)
+	}
+
+	@Get(":id/returns/:deliveryId")
+	returnDelivery(
+		@Param("id") id: string,
+		@Param("deliveryId") deliveryId: string,
+		@Req() req: Request
+	) {
+		return this.rmsReturns.manifest(requireApiKeyId(req), id, deliveryId)
+	}
+
+	@Get(":id/returns/:deliveryId/file")
+	async returnFile(
+		@Param("id") id: string,
+		@Param("deliveryId") deliveryId: string,
+		@Req() req: Request,
+		@Res() res: Response
+	) {
+		await this.rmsReturns.download(requireApiKeyId(req), id, deliveryId, res)
+	}
+
+	@Post(":id/returns/:deliveryId/retry")
+	async retryReturn(
+		@Param("id") id: string,
+		@Param("deliveryId") deliveryId: string,
+		@Req() req: Request
+	) {
+		const apiKeyId = requireApiKeyId(req)
+		await this.rateLimit.check(`rms-return-retry:${apiKeyId}`, {
+			limit: 10,
+			windowMs: 60_000,
+			message: "Too many reconciliation requests",
+		})
+		return this.rmsReturns.retry(apiKeyId, id, deliveryId)
 	}
 }
