@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { orpcClient } from "@/services/orpc/client"
 
 import { QSIGN_ASSENT_VERSION_ID, QSIGN_ASSENT_WORDING } from "../lib/assent"
+import { QSIGN_BACKDROP_TIMEOUT_MS } from "../lib/backdrop-failure"
 import { QsignSignerCeremony } from "./qsign-signer-ceremony"
 
 const completeSigning = vi.fn()
@@ -513,6 +514,98 @@ describe("QsignSignerCeremony", () => {
 			expect(notice).toHaveAttribute("data-code", "BACKDROP_UNAVAILABLE")
 			await waitForSignNextEnabled()
 			warn.mockRestore()
+		})
+
+		it.each([
+			["PDF_ENCRYPTED", "password-protected, so it can't be shown or signed here"],
+			["PDF_UNREADABLE", "could not be read as a PDF"],
+			["PDF_NO_PAGES", "has no pages"],
+			["BACKDROP_ORIGINAL_UNAVAILABLE", "could not be opened from storage"],
+		])(
+			"%s never loads the original in the viewer and makes signing clearly unavailable",
+			async (code, text) => {
+				backdrop().mockRejectedValueOnce(
+					Object.assign(new Error("server text"), {
+						code: "BAD_REQUEST",
+						status: 400,
+						data: { code },
+					})
+				)
+				const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+				const onClose = vi.fn()
+				const user = userEvent.setup()
+				renderEnp(false, onClose)
+
+				const notice = await screen.findByTestId("qsign-backdrop-failure-notice")
+				expect(notice).toHaveAttribute("data-code", code)
+				expect(notice).toHaveAttribute("role", "alert")
+				expect(notice).toHaveTextContent(text)
+				expect(notice).not.toHaveTextContent("original pages are shown below")
+				const panel = screen.getByTestId("qsign-document-unavailable")
+				expect(panel).toHaveTextContent("Signing is unavailable for this document")
+				// No viewer, so no password prompt loop; and no way to sign or complete.
+				expect(screen.queryByTestId("qsign-pdf-viewer")).toBeNull()
+				expect(screen.queryByRole("button", { name: "Sign next" })).toBeNull()
+				expect(screen.queryByRole("button", { name: "Open fields and options" })).toBeNull()
+				await user.click(within(panel).getByRole("button", { name: "Close" }))
+				expect(onClose).toHaveBeenCalledTimes(1)
+				warn.mockRestore()
+			}
+		)
+
+		it("PDF_UNUSUAL_STRUCTURE still falls back to the original pages, which pdf.js opens", async () => {
+			backdrop().mockRejectedValueOnce(
+				Object.assign(new Error("server text"), {
+					code: "BAD_REQUEST",
+					status: 400,
+					data: { code: "PDF_UNUSUAL_STRUCTURE" },
+				})
+			)
+			const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+			renderEnp(false)
+			await screen.findByTestId("qsign-backdrop-failure-notice")
+			await waitFor(() =>
+				expect(screen.getAllByTestId("qsign-pdf-viewer")[0]).toHaveTextContent(
+					"https://files.example/deed.pdf"
+				)
+			)
+			expect(screen.queryByTestId("qsign-document-unavailable")).toBeNull()
+			warn.mockRestore()
+		})
+
+		describe("a backdrop request that never answers", () => {
+			afterEach(() => vi.useRealTimers())
+
+			it("is aborted after the cap, shows BACKDROP_TIMEOUT and falls back to the original PDF", async () => {
+				vi.useFakeTimers()
+				let signal: AbortSignal | undefined
+				backdrop().mockImplementationOnce(((
+					_scope: unknown,
+					options?: { signal?: AbortSignal }
+				) => {
+					signal = options?.signal
+					return new Promise(() => undefined)
+				}) as never)
+				const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+				renderEnp(false)
+
+				await vi.advanceTimersByTimeAsync(QSIGN_BACKDROP_TIMEOUT_MS - 1)
+				expect(screen.queryByTestId("qsign-backdrop-failure-notice")).toBeNull()
+				expect(signal?.aborted).toBe(false)
+
+				await vi.advanceTimersByTimeAsync(1)
+				const notice = await vi.waitFor(() => screen.getByTestId("qsign-backdrop-failure-notice"))
+				expect(notice).toHaveAttribute("data-code", "BACKDROP_TIMEOUT")
+				expect(notice).toHaveAttribute("role", "alert")
+				expect(signal?.aborted).toBe(true)
+				await vi.waitFor(() =>
+					expect(screen.getAllByTestId("qsign-pdf-viewer")[0]).toHaveTextContent(
+						"https://files.example/deed.pdf"
+					)
+				)
+				expect(screen.queryByTestId("qsign-document-unavailable")).toBeNull()
+				warn.mockRestore()
+			})
 		})
 
 		it("shows no notice when the backdrop loads", async () => {

@@ -10,7 +10,12 @@ import type { SigningUiDataSource, SigningUiField } from "@repo/signing-ui"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { orpcClient } from "@/services/orpc/client"
 
-import { describeBackdropFailure, type QsignBackdropFailure } from "./backdrop-failure"
+import {
+	describeBackdropFailure,
+	QSIGN_BACKDROP_TIMEOUT_MS,
+	QsignBackdropTimeoutError,
+	type QsignBackdropFailure,
+} from "./backdrop-failure"
 
 /** Shown when replaceSigningFields returns 409 after the first signature. */
 export const PLACEMENT_FROZEN_MESSAGE = "Fields can't be changed after the first signature."
@@ -177,15 +182,33 @@ export type QsignBackdropOutcome = {
  * the reason, so the plot view can say the frame and certificate page are missing.
  */
 export async function loadQsignNotarialBackdropOutcome(
-	scope: SigningScope
+	scope: SigningScope,
+	options: { timeoutMs?: number } = {}
 ): Promise<QsignBackdropOutcome> {
+	const timeoutMs = options.timeoutMs ?? QSIGN_BACKDROP_TIMEOUT_MS
+	const controller = new AbortController()
+	let timer: ReturnType<typeof setTimeout> | undefined
 	try {
 		const client = orpcClient as {
 			qsignSigning: {
-				getNotarialBackdrop: (scope: SigningScope) => Promise<NotarialBackdrop>
+				getNotarialBackdrop: (
+					scope: SigningScope,
+					options?: { signal?: AbortSignal }
+				) => Promise<NotarialBackdrop>
 			}
 		}
-		const backdrop = await client.qsignSigning.getNotarialBackdrop(scope)
+		// A request that never answers must not leave the page on "Loading…" for good: after the
+		// cap the request is aborted and the page shows BACKDROP_TIMEOUT and the original pages.
+		// The race settles even when a client ignores the abort signal.
+		const timedOut = new Promise<never>((_, reject) => {
+			timer = setTimeout(() => {
+				controller.abort()
+				reject(new QsignBackdropTimeoutError(timeoutMs))
+			}, timeoutMs)
+		})
+		const request = client.qsignSigning.getNotarialBackdrop(scope, { signal: controller.signal })
+		request.catch(() => undefined)
+		const backdrop = await Promise.race([request, timedOut])
 		const binary = atob(backdrop.pdfBase64)
 		const bytes = new Uint8Array(binary.length)
 		for (let index = 0; index < binary.length; index += 1) {
@@ -207,6 +230,8 @@ export async function loadQsignNotarialBackdropOutcome(
 		// eslint-disable-next-line no-console
 		console.warn(`[qsign] notarial backdrop unavailable (${failure.code})`)
 		return { backdrop: null, failure }
+	} finally {
+		clearTimeout(timer)
 	}
 }
 

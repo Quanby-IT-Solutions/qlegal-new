@@ -1667,6 +1667,10 @@ describe("the placement backdrop and preview stamp the frame over any content, a
 
 describe("a failed placement backdrop leaves as a typed error with a stable code, and is logged", () => {
 	const SECRET = "SECRET-DOCUMENT-TEXT-123"
+	// restoreAllMocks below also clears the factory mock's default prefill; put it back each time.
+	const defaultPrefill = jest
+		.mocked(renderAdapter.certificatePrefillForPlacement)
+		.getMockImplementation()
 
 	beforeEach(() => {
 		state.project = null
@@ -1680,6 +1684,9 @@ describe("a failed placement backdrop leaves as a typed error with a stable code
 			from: (table: unknown) => ({ where: () => chain(rowsFor(table)) }),
 		}))
 		files.openDownloadStreamById.mockReset()
+		if (defaultPrefill) {
+			jest.mocked(renderAdapter.certificatePrefillForPlacement).mockImplementation(defaultPrefill)
+		}
 		process.env.NODE_ENV = "test"
 	})
 

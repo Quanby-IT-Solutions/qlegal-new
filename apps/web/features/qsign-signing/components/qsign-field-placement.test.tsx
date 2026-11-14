@@ -1,7 +1,8 @@
-import { render, screen, waitFor } from "@testing-library/react"
+import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { QSIGN_BACKDROP_TIMEOUT_MS } from "../lib/backdrop-failure"
 import { QSIGN_PDF_WORKER_SRC } from "../lib/pdf-worker"
 import { PLACEMENT_FROZEN_MESSAGE } from "../lib/signing-ui-data-source"
 import { QsignFieldPlacement, QsignPlacementDialog } from "./qsign-field-placement"
@@ -37,7 +38,9 @@ vi.mock("@repo/signing-ui", () => ({
 		workerSrc,
 		recipients,
 		fieldablePageCount,
+		onDocumentUnavailable,
 	}: {
+		onDocumentUnavailable?: () => void
 		dataSource: {
 			saveFields: (id: string, fields: unknown[]) => Promise<void>
 		}
@@ -54,6 +57,9 @@ vi.mock("@repo/signing-ui", () => ({
 			data-fieldable={fieldablePageCount ?? ""}
 		>
 			<span>{recipients.map(recipient => recipient.name).join(", ")}</span>
+			<button type="button" onClick={() => onDocumentUnavailable?.()}>
+				Viewer lost the document
+			</button>
 			<button
 				type="button"
 				onClick={() => {
@@ -147,6 +153,120 @@ describe("QsignFieldPlacement", () => {
 		expect(editor).toHaveAttribute("data-fieldable", "")
 	})
 
+	it.each([
+		[
+			"PDF_ENCRYPTED",
+			"password-protected, so it can't be shown or signed here. Upload an unlocked copy.",
+		],
+		["PDF_UNREADABLE", "could not be read as a PDF"],
+		["PDF_NO_PAGES", "has no pages"],
+		["BACKDROP_ORIGINAL_UNAVAILABLE", "could not be opened from storage"],
+	])("%s never loads the original in the viewer and says why", async (code, text) => {
+		getNotarialBackdrop.mockRejectedValue(
+			Object.assign(new Error("server text"), { code: "BAD_REQUEST", status: 400, data: { code } })
+		)
+		const onClose = vi.fn()
+		const user = userEvent.setup()
+		render(
+			<QsignFieldPlacement
+				scope={quicksignScope}
+				signers={signers}
+				documentName="Affidavit.pdf"
+				onClose={onClose}
+			/>
+		)
+
+		const notice = await screen.findByTestId("qsign-backdrop-failure-notice")
+		expect(notice).toHaveAttribute("data-code", code)
+		expect(notice).toHaveAttribute("role", "alert")
+		expect(notice).toHaveTextContent(text)
+		expect(notice).not.toHaveTextContent("original pages are shown below")
+		expect(screen.queryByTestId("field-placement-editor")).toBeNull()
+		const panel = screen.getByTestId("qsign-document-unavailable")
+		expect(panel).toHaveTextContent("Signature fields can't be placed on this document")
+		await user.click(within(panel).getByRole("button", { name: "Close" }))
+		expect(onClose).toHaveBeenCalledTimes(1)
+	})
+
+	it("PDF_UNUSUAL_STRUCTURE still falls back to the original pages, which pdf.js opens", async () => {
+		getNotarialBackdrop.mockRejectedValue(
+			Object.assign(new Error("server text"), {
+				code: "BAD_REQUEST",
+				status: 400,
+				data: { code: "PDF_UNUSUAL_STRUCTURE" },
+			})
+		)
+		renderPlacement()
+		await screen.findByTestId("qsign-backdrop-failure-notice")
+		const editor = await screen.findByTestId("field-placement-editor")
+		expect(editor).toHaveAttribute("data-url", "https://files.example/affidavit.pdf")
+		expect(screen.queryByTestId("qsign-document-unavailable")).toBeNull()
+	})
+
+	it("a viewer that loses the document keeps the specific failure already shown", async () => {
+		const user = userEvent.setup()
+		getNotarialBackdrop.mockRejectedValue(
+			Object.assign(new Error("server text"), {
+				code: "BAD_REQUEST",
+				status: 400,
+				data: { code: "PDF_UNUSUAL_STRUCTURE" },
+			})
+		)
+		renderPlacement()
+		await screen.findByTestId("field-placement-editor")
+		await user.click(screen.getByRole("button", { name: "Viewer lost the document" }))
+		await waitFor(() => expect(getSigningDocument).toHaveBeenCalledTimes(2))
+		expect(screen.getByTestId("qsign-backdrop-failure-notice")).toHaveAttribute(
+			"data-code",
+			"PDF_UNUSUAL_STRUCTURE"
+		)
+	})
+
+	it("a viewer that loses the backdrop reports BACKDROP_UNAVAILABLE when no failure was shown", async () => {
+		const user = userEvent.setup()
+		vi.stubGlobal(
+			"URL",
+			Object.assign(URL, { createObjectURL: vi.fn(() => "blob:b"), revokeObjectURL: vi.fn() })
+		)
+		getNotarialBackdrop.mockResolvedValue({ pdfBase64: "AAAA", contentPageCount: 1 })
+		renderPlacement()
+		await screen.findByTestId("field-placement-editor")
+		expect(screen.queryByTestId("qsign-backdrop-failure-notice")).toBeNull()
+		await user.click(screen.getByRole("button", { name: "Viewer lost the document" }))
+		const notice = await screen.findByTestId("qsign-backdrop-failure-notice")
+		expect(notice).toHaveAttribute("data-code", "BACKDROP_UNAVAILABLE")
+		vi.unstubAllGlobals()
+	})
+
+	describe("a backdrop request that never answers", () => {
+		afterEach(() => vi.useRealTimers())
+
+		it("is aborted after the cap, shows BACKDROP_TIMEOUT and falls back to the original PDF", async () => {
+			vi.useFakeTimers()
+			let signal: AbortSignal | undefined
+			getNotarialBackdrop.mockImplementation(
+				(_scope: unknown, options?: { signal?: AbortSignal }) => {
+					signal = options?.signal
+					return new Promise(() => undefined)
+				}
+			)
+			renderPlacement()
+
+			await vi.advanceTimersByTimeAsync(QSIGN_BACKDROP_TIMEOUT_MS - 1)
+			expect(screen.getByText("Loading the document…")).toBeInTheDocument()
+			expect(screen.queryByTestId("qsign-backdrop-failure-notice")).toBeNull()
+
+			await vi.advanceTimersByTimeAsync(1)
+			const notice = await vi.waitFor(() => screen.getByTestId("qsign-backdrop-failure-notice"))
+			expect(notice).toHaveAttribute("data-code", "BACKDROP_TIMEOUT")
+			expect(notice).toHaveAttribute("role", "alert")
+			expect(signal?.aborted).toBe(true)
+			const editor = await vi.waitFor(() => screen.getByTestId("field-placement-editor"))
+			expect(editor).toHaveAttribute("data-url", "https://files.example/affidavit.pdf")
+			expect(screen.queryByText("Loading the document…")).toBeNull()
+		})
+	})
+
 	it("an error with no code still shows the notice, with a generic code", async () => {
 		getNotarialBackdrop.mockRejectedValue(new Error("no backdrop"))
 		renderPlacement()
@@ -187,7 +307,9 @@ describe("QsignFieldPlacement", () => {
 		const editor = await screen.findByTestId("field-placement-editor")
 		expect(editor).toHaveAttribute("data-url", "blob:notarial-backdrop")
 		expect(editor).toHaveAttribute("data-fieldable", "2")
-		expect(getNotarialBackdrop).toHaveBeenCalledWith(quicksignScope)
+		expect(getNotarialBackdrop).toHaveBeenCalledWith(quicksignScope, {
+			signal: expect.any(AbortSignal),
+		})
 
 		view.unmount()
 		expect(revokeObjectURL).toHaveBeenCalledWith("blob:notarial-backdrop")

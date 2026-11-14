@@ -31,7 +31,7 @@ import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { orpcClient } from "@/services/orpc/client"
 
-import type { QsignBackdropFailure } from "../lib/backdrop-failure"
+import { rawPdfBlocked, type QsignBackdropFailure } from "../lib/backdrop-failure"
 import {
 	autoFillCount,
 	fieldsForCeremony,
@@ -47,7 +47,10 @@ import {
 } from "../lib/signing-ui-data-source"
 import { CeremonySignatureDialog } from "./ceremony-signature-dialog"
 import { CeremonyDesktopShell, CeremonyMobileShell } from "./ceremony-signing-shell"
-import { QsignBackdropFailureNotice } from "./qsign-backdrop-failure-notice"
+import {
+	QsignBackdropFailureNotice,
+	QsignDocumentUnavailable,
+} from "./qsign-backdrop-failure-notice"
 import { QsignFrameSkipNotice } from "./qsign-frame-skip-notice"
 
 type CeremonyClient = {
@@ -247,7 +250,11 @@ export function QsignSignerCeremony({
 				const rows = await client.qsignSigning.listSigningFields(scopeRef.current)
 				if (cancelled) return
 				const owner = { fieldOwnerId, role: signer.role }
-				setDocumentUrl(loadedBackdrop?.url ?? document.url)
+				// An original that cannot be drawn is not handed to the viewer: an encrypted PDF makes
+				// it ask for a password in a loop. The alert and the unavailable panel stand in.
+				setDocumentUrl(
+					rawPdfBlocked(outcome.failure) ? null : (loadedBackdrop?.url ?? document.url)
+				)
 				setBackdropFailure(outcome.failure)
 				setFrameSkips(loadedBackdrop?.frameSkips ?? [])
 				setFields(toCeremonyFields(fieldsForCeremony(rows, owner), signer.name))
@@ -314,6 +321,8 @@ export function QsignSignerCeremony({
 	const documentId =
 		scope.kind === "quicksign" ? scope.quicksignProjectId : scope.documentFileObjectId
 
+	const unviewable = rawPdfBlocked(backdropFailure)
+
 	return (
 		<section
 			aria-label={`${signer.name} signing`}
@@ -321,30 +330,39 @@ export function QsignSignerCeremony({
 		>
 			<QsignBackdropFailureNotice failure={backdropFailure} className="mb-2" />
 			{signer.role === "enp" ? <QsignFrameSkipNotice skips={frameSkips} className="mb-2" /> : null}
-			<SignerFlow
-				documentId={documentId}
-				dataSource={dataSource}
-				signer={signer}
-				fields={fields}
-				otherSignersPending={otherSignersPending}
-				stepUpSlot={stepUpSlot}
-				isStepUp={isQsignStepUp}
-				onCompleted={() => onCompleted?.()}
-			>
-				{api => (
-					<CeremonyBody
-						api={api}
-						signer={signer}
-						documentUrl={documentUrl}
-						peerFields={peerFields}
-						fill={fill}
-						onClose={onClose}
-						onClearField={notYourTurn ? undefined : clearField}
-						onRotateField={notYourTurn ? undefined : rotateField}
-						turnNotice={notYourTurn ? (waitingForText ?? NOT_YOUR_TURN_FALLBACK) : undefined}
-					/>
-				)}
-			</SignerFlow>
+			{unviewable ? (
+				// Signing this document is not offered: no viewer, no signature controls, no Complete.
+				<QsignDocumentUnavailable
+					message="Signing is unavailable for this document until it is replaced with a copy that can be opened."
+					onClose={onClose}
+					closeLabel="Close"
+				/>
+			) : (
+				<SignerFlow
+					documentId={documentId}
+					dataSource={dataSource}
+					signer={signer}
+					fields={fields}
+					otherSignersPending={otherSignersPending}
+					stepUpSlot={stepUpSlot}
+					isStepUp={isQsignStepUp}
+					onCompleted={() => onCompleted?.()}
+				>
+					{api => (
+						<CeremonyBody
+							api={api}
+							signer={signer}
+							documentUrl={documentUrl}
+							peerFields={peerFields}
+							fill={fill}
+							onClose={onClose}
+							onClearField={notYourTurn ? undefined : clearField}
+							onRotateField={notYourTurn ? undefined : rotateField}
+							turnNotice={notYourTurn ? (waitingForText ?? NOT_YOUR_TURN_FALLBACK) : undefined}
+						/>
+					)}
+				</SignerFlow>
+			)}
 			<Dialog
 				open={Boolean(stepUp)}
 				onOpenChange={open => {

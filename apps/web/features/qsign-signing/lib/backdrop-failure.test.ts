@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest"
 
-import { backdropFailureHeadline, describeBackdropFailure } from "./backdrop-failure"
+import {
+	backdropFailureHeadline,
+	describeBackdropFailure,
+	QSIGN_BACKDROP_TIMEOUT_MS,
+	QsignBackdropTimeoutError,
+	rawPdfBlocked,
+} from "./backdrop-failure"
 
 const orpc = (code: string, status: number, dataCode?: string) =>
 	Object.assign(new Error("server text that must not be shown"), {
@@ -52,8 +58,45 @@ describe("describeBackdropFailure", () => {
 	})
 
 	it("the headline names the code", () => {
-		expect(backdropFailureHeadline({ code: "PDF_ENCRYPTED", detail: "d" })).toBe(
-			"Preview unavailable: the notarial frame and certificate page could not be prepared (code PDF_ENCRYPTED)."
+		expect(
+			backdropFailureHeadline({ code: "BACKDROP_FAILED", detail: "d", rawPdfUsable: true })
+		).toBe(
+			"Preview unavailable: the notarial frame and certificate page could not be prepared (code BACKDROP_FAILED)."
 		)
+		expect(
+			backdropFailureHeadline({ code: "PDF_ENCRYPTED", detail: "d", rawPdfUsable: false })
+		).toBe("Preview unavailable (code PDF_ENCRYPTED).")
+	})
+
+	it.each(["PDF_ENCRYPTED", "PDF_UNREADABLE", "PDF_NO_PAGES", "BACKDROP_ORIGINAL_UNAVAILABLE"])(
+		"%s blocks the original from the viewer",
+		code => {
+			expect(rawPdfBlocked(describeBackdropFailure(orpc("BAD_REQUEST", 400, code)))).toBe(true)
+		}
+	)
+
+	it.each([
+		"PDF_UNUSUAL_STRUCTURE",
+		"BACKDROP_LAYOUT_PIN_REFUSED",
+		"BACKDROP_COMPOSE_FAILED",
+		"BACKDROP_FAILED",
+		"SOMETHING_NEW",
+	])("%s leaves the original pages as the fallback", code => {
+		expect(rawPdfBlocked(describeBackdropFailure(orpc("BAD_REQUEST", 400, code)))).toBe(false)
+	})
+
+	it("a timeout is BACKDROP_TIMEOUT, apart from a dropped connection, and falls back to the original", () => {
+		const timeout = describeBackdropFailure(
+			new QsignBackdropTimeoutError(QSIGN_BACKDROP_TIMEOUT_MS)
+		)
+		expect(timeout.code).toBe("BACKDROP_TIMEOUT")
+		expect(rawPdfBlocked(timeout)).toBe(false)
+		const aborted = Object.assign(new Error("aborted"), { name: "AbortError" })
+		expect(describeBackdropFailure(aborted).code).toBe("BACKDROP_NETWORK")
+		expect(rawPdfBlocked(null)).toBe(false)
+	})
+
+	it("the timeout is a minute", () => {
+		expect(QSIGN_BACKDROP_TIMEOUT_MS).toBe(60_000)
 	})
 })

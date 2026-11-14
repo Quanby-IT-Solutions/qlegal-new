@@ -25,7 +25,11 @@ import { Spinner } from "@/core/components/ui/spinner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 
-import { describeBackdropFailure, type QsignBackdropFailure } from "../lib/backdrop-failure"
+import {
+	describeBackdropFailure,
+	rawPdfBlocked,
+	type QsignBackdropFailure,
+} from "../lib/backdrop-failure"
 import { QSIGN_PDF_WORKER_SRC } from "../lib/pdf-worker"
 import {
 	createQsignSigningUiDataSource,
@@ -35,7 +39,10 @@ import {
 	type QsignNotarialBackdrop,
 	type ReplaceSigningFieldsResult,
 } from "../lib/signing-ui-data-source"
-import { QsignBackdropFailureNotice } from "./qsign-backdrop-failure-notice"
+import {
+	QsignBackdropFailureNotice,
+	QsignDocumentUnavailable,
+} from "./qsign-backdrop-failure-notice"
 import { QsignFrameSkipNotice } from "./qsign-frame-skip-notice"
 
 type QsignFieldPlacementProps = {
@@ -152,6 +159,7 @@ export function QsignFieldPlacement({
 		[]
 	)
 
+	const unviewable = rawPdfBlocked(backdropFailure)
 	const recipients = React.useMemo(() => toRecipients(signers), [signers])
 	const existingFields = React.useMemo(() => toExistingFields(fields), [fields])
 
@@ -184,6 +192,14 @@ export function QsignFieldPlacement({
 					<Spinner className="size-4" />
 					Loading the document…
 				</div>
+			) : unviewable ? (
+				// The original cannot be drawn (encrypted, unreadable, no pages, missing from storage),
+				// and handing it to the viewer would only trade this alert for a password prompt loop
+				// or an error panel. No editor means no way to place a field on it.
+				<QsignDocumentUnavailable
+					message="Signature fields can't be placed on this document until it is replaced with a copy that can be opened."
+					onClose={onClose}
+				/>
 			) : url ? (
 				<div
 					className="flex min-h-0 flex-1 flex-col"
@@ -211,7 +227,9 @@ export function QsignFieldPlacement({
 							backdropRef.current?.release()
 							backdropRef.current = null
 							setBackdrop(null)
-							setBackdropFailure(describeBackdropFailure(null))
+							// Keep a specific reason already on screen (for example
+							// BACKDROP_ORIGINAL_UNAVAILABLE) rather than replacing it with the generic one.
+							setBackdropFailure(current => current ?? describeBackdropFailure(null))
 							void dataSource.loadDocument(documentId).then(document => setUrl(document.url))
 						}}
 					/>
