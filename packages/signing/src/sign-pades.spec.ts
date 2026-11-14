@@ -8,11 +8,15 @@
  * the byte range it claims to cover.
  */
 
+import { readFileSync } from "node:fs"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
 import forge from "node-forge"
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib"
 import { beforeAll, describe, expect, it } from "vitest"
 
 import { parseP12 } from "./parse-p12.js"
+import { PDF_UNUSUAL_STRUCTURE_MESSAGE, PdfSanitizeError } from "./pdf-sanitize.js"
 import { signPdfPades } from "./sign-pades.js"
 import { TrustAnchorStore } from "./trust-anchors.js"
 import { verifyPadesSignatures } from "./verify-pades.js"
@@ -211,5 +215,108 @@ describe("signPdfPades", () => {
 
 		expect(result.hasSignatures).toBe(false)
 		expect(result.signatures).toEqual([])
+	})
+})
+
+describe("signPdfPades on PDFs the placeholder's own parser chokes on (QUA-629)", () => {
+	const dir = join(dirname(fileURLToPath(import.meta.url)), "__fixtures__", "pdf-structure")
+	const fixture = (name: string) => new Uint8Array(readFileSync(join(dir, `${name}.pdf`)))
+
+	async function signAndVerify(input: Uint8Array) {
+		const certificate = parseP12(p12, PASSWORD).summary
+		const signed = await signPdfPades({ pdf: input, p12, passphrase: PASSWORD, certificate })
+		const result = verifyPadesSignatures(signed.bytes, {
+			anchors: TrustAnchorStore.fromPem([caPem]),
+		})
+		expect(result.signatures).toHaveLength(1)
+		expect(result.signatures[0]).toMatchObject({
+			signatureIntact: true,
+			coversWholeDocument: true,
+			chainTrusted: true,
+			failureReason: null,
+		})
+		// A valid CMS over a mangled file is not a pass: the signed file must still open with the same
+		// pages and metadata, and carry exactly one real /ByteRange.
+		const before = await PDFDocument.load(input, { updateMetadata: false })
+		const after = await PDFDocument.load(signed.bytes, { updateMetadata: false })
+		expect(after.getPageCount()).toBe(before.getPageCount())
+		expect(after.getAuthor()).toBe(before.getAuthor())
+		expect(after.getCreator()).toBe(before.getCreator())
+		expect(after.getCreationDate()?.getTime()).toBe(before.getCreationDate()?.getTime())
+		const text = Buffer.from(signed.bytes).toString("latin1")
+		expect(text.match(/\/ByteRange/g)).toHaveLength(1)
+		return signed
+	}
+
+	it("AC1: a classic PDF whose xref offset for the Pages tree points at Info signs and verifies", async () => {
+		await signAndVerify(fixture("pages-xref-points-at-info"))
+	})
+
+	it("AC1: the same file with a stray /ByteRange in its metadata still signs, not skipped as 'signed'", async () => {
+		await signAndVerify(fixture("pages-xref-points-at-info-byterange-text"))
+	})
+
+	it("a metadata string that mentions /ByteRange keeps its text when the file is signed", async () => {
+		const signed = await signAndVerify(fixture("pages-xref-points-at-info-byterange-text"))
+		const reloaded = await PDFDocument.load(signed.bytes, { updateMetadata: false })
+		expect(reloaded.getCreator()).toBe("Report mentions /ByteRange")
+	})
+
+	it("AC2: a direct /Info dictionary with escaped parentheses signs", async () => {
+		await signAndVerify(fixture("direct-info-escaped-parens"))
+		await signAndVerify(fixture("indirect-info-escaped-parens"))
+		await signAndVerify(fixture("slash-in-creator-before-root"))
+	})
+
+	it("AC3: an xref-stream PDF with no trailer keyword signs", async () => {
+		await signAndVerify(fixture("pdflib-default-xref-stream"))
+	})
+
+	it("a second signer still keeps the first signature on a repaired file", async () => {
+		const first = await signAndVerify(fixture("pages-xref-points-at-info"))
+		const certificate = parseP12(p12, PASSWORD).summary
+		const second = await signPdfPades({
+			pdf: first.bytes,
+			p12,
+			passphrase: PASSWORD,
+			certificate,
+		})
+		const result = verifyPadesSignatures(second.bytes, {
+			anchors: TrustAnchorStore.fromPem([caPem]),
+		})
+		expect(result.signatures.filter(sig => sig.signatureIntact)).toHaveLength(2)
+	})
+
+	it("AC5: a PDF that cannot be prepared fails with a user message, never the parser's text", async () => {
+		const certificate = parseP12(p12, PASSWORD).summary
+		for (const name of ["garbage-trailer-after-eof", "root-value-is-info-keys"]) {
+			const error = await signPdfPades({
+				pdf: fixture(name),
+				p12,
+				passphrase: PASSWORD,
+				certificate,
+			}).then(
+				() => null,
+				(caught: unknown) => caught
+			)
+			expect(error).toBeInstanceOf(PdfSanitizeError)
+			expect((error as Error).message).not.toMatch(/Failed to locate|Failed to parse|Expected/i)
+			expect((error as PdfSanitizeError).code).toBe("MALFORMED")
+		}
+	})
+
+	it("AC5: an already-signed file the placeholder cannot extend gets the unusual-structure message", async () => {
+		const certificate = parseP12(p12, PASSWORD).summary
+		const hostile = new Uint8Array(
+			Buffer.from(
+				"%PDF-1.4\n1 0 obj\n<< /ByteRange [0 1 2 3] >>\nendobj\n/Author (x) /CreationDate"
+			)
+		)
+		const error = await signPdfPades({ pdf: hostile, p12, passphrase: PASSWORD, certificate }).then(
+			() => null,
+			(caught: unknown) => caught
+		)
+		expect(error).toBeInstanceOf(PdfSanitizeError)
+		expect((error as Error).message).toBe(PDF_UNUSUAL_STRUCTURE_MESSAGE)
 	})
 })

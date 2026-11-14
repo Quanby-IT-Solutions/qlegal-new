@@ -26,6 +26,7 @@ import {
 	CertificateError,
 	EncryptedSealSource,
 	keystoreSigningKey,
+	PdfSanitizeError,
 	releaseKeystore,
 	signPdfPades,
 	type CertificateSource,
@@ -40,6 +41,7 @@ import {
 	NOTARIO_PRODUCT_NAME,
 } from "@/common/notarial/qlegal-notarial-render-adapter"
 import { certificateErrorToHttp } from "@/common/signing/enp-keystore"
+import { pdfSanitizeToOrpc, sanitizePdfBytes } from "@/common/signing/sanitize-pdf"
 
 import {
 	NOTARY_CERTIFICATE_PURPOSE,
@@ -116,7 +118,10 @@ export async function composeQsignNotarizedPackage(
 async function composeQsignNotarizedPackageBytes(
 	input: NotarizedPackageInput
 ): Promise<Uint8Array> {
-	const merged = await mergeSignatures(input.originalPdf, input.signatures)
+	// One shared repair for every file: the preview backdrop and the upload run the same step, so
+	// the bytes merged, stamped and signed here are the bytes the signer placed fields on.
+	const original = await sanitizePdfBytes(input.originalPdf, "complete")
+	const merged = await mergeSignatures(original, input.signatures)
 	const layoutVersion =
 		input.layoutVersion ??
 		certificateLayoutVersionForClause(clauseKeyForAct(input.renderInput.actType))
@@ -432,6 +437,7 @@ function renderFailure(error: unknown): unknown {
 			message: `${NOTARIO_PRODUCT_NAME} could not render the notarial certificate. ${error.message}`,
 		})
 	}
+	if (error instanceof PdfSanitizeError) return pdfSanitizeToOrpc(error)
 	if (error instanceof CertificateError) {
 		return renderFailure(certificateErrorToHttp(error))
 	}

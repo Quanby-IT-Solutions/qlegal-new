@@ -9,6 +9,11 @@ import { QsignSignerCeremony } from "./qsign-signer-ceremony"
 
 const completeSigning = vi.fn()
 const signSigningField = vi.fn()
+const toastError = vi.hoisted(() => vi.fn())
+
+vi.mock("sonner", () => ({
+	toast: Object.assign(vi.fn(), { error: toastError, success: vi.fn(), info: vi.fn() }),
+}))
 
 vi.mock("@repo/signing-ui", async importOriginal => {
 	const actual = await importOriginal<typeof import("@repo/signing-ui")>()
@@ -142,6 +147,7 @@ async function applyTypedSignature(user: ReturnType<typeof userEvent.setup>, nam
 describe("QsignSignerCeremony", () => {
 	beforeEach(() => {
 		completeSigning.mockReset()
+		toastError.mockReset()
 		signSigningField.mockReset()
 		completeSigning.mockResolvedValue({ ok: true })
 		signSigningField.mockResolvedValue({ ok: true })
@@ -253,9 +259,9 @@ describe("QsignSignerCeremony", () => {
 
 		await waitFor(() => {
 			const viewers = screen.getAllByTestId("qsign-pdf-viewer")
-			expect(viewers.some(v => v.getAttribute("data-fields")?.includes("field-principal:r:ink"))).toBe(
-				true
-			)
+			expect(
+				viewers.some(v => v.getAttribute("data-fields")?.includes("field-principal:r:ink"))
+			).toBe(true)
 			expect(viewers.some(v => v.getAttribute("data-fields")?.includes("field-enp:i"))).toBe(true)
 		})
 		expect(screen.queryByRole("button", { name: "Sign Principal signature" })).toBeNull()
@@ -326,5 +332,29 @@ describe("QsignSignerCeremony", () => {
 		expect(second).not.toHaveProperty("assentPresentationId")
 		expect(storage).not.toHaveBeenCalled()
 		storage.mockRestore()
+	})
+
+	it("shows the friendly message when Complete is refused for a PDF it cannot process (QUA-629)", async () => {
+		const user = userEvent.setup()
+		const friendly = "This file has an unusual structure. Export it as a new PDF and re-upload it."
+		// What the oRPC client throws for the backend's 400: the message, the status and data.code.
+		completeSigning.mockRejectedValueOnce(
+			Object.assign(new Error(friendly), {
+				code: "BAD_REQUEST",
+				status: 400,
+				data: { code: "PDF_UNUSUAL_STRUCTURE" },
+			})
+		)
+		renderEnp(false)
+
+		await applyTypedSignature(user)
+		await user.click(screen.getByRole("button", { name: "Review & complete" }))
+		const tools = screen.getByRole("dialog", { name: "Signing tools" })
+		await user.click(within(tools).getByRole("checkbox", { name: QSIGN_ASSENT_WORDING }))
+		await user.click(within(tools).getByRole("button", { name: "Complete signature" }))
+
+		await waitFor(() => expect(toastError).toHaveBeenCalledWith(friendly))
+		expect(toastError).not.toHaveBeenCalledWith("Could not complete signing.")
+		expect(toastError).not.toHaveBeenCalledWith(expect.stringMatching(/Failed to locate/i))
 	})
 })
