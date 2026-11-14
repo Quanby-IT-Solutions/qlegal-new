@@ -361,9 +361,7 @@ describe("Principal upload autofill (QUA-380)", () => {
 				)
 			).toBeChecked()
 			const you = within(two.getByRole("group", { name: "Your details" }))
-			expect(
-				you.getByRole("radio", { name: "Yes, already signed (pre-signed)" })
-			).toBeChecked()
+			expect(you.getByRole("radio", { name: "Yes, already signed (pre-signed)" })).toBeChecked()
 			expect(you.getByLabelText("Date signed")).toHaveValue("2026-10-30")
 			expect(you.getByLabelText("Place signed")).toHaveValue("Quezon City")
 		})
@@ -600,17 +598,16 @@ describe("Principal upload autofill (QUA-380)", () => {
 			).not.toBeInTheDocument()
 		)
 		expect(
-			within(card("two.pdf").getByRole("group", { name: "Your details" })).getByLabelText("Name")
+			within(card("two.pdf").getByRole("group", { name: "Your details" })).getByLabelText(
+				"Full legal name"
+			)
 		).toHaveValue("Ana Cruz")
 
 		setAppointment()
 		await user.click(screen.getByRole("button", { name: "Submit request" }))
 		await waitFor(() => expect(createRequest).toHaveBeenCalledTimes(1))
 		const documents = sentDocuments()
-		expect(documents.map(document => document.documentType)).toEqual([
-			"Affidavits",
-			"Affidavits",
-		])
+		expect(documents.map(document => document.documentType)).toEqual(["Affidavits", "Affidavits"])
 		expect(documents.map(document => document.purposeOfNotarization)).toEqual(["Court", "Court"])
 		expect(documents[1]!.signingDetails.parties[0]).toMatchObject({
 			name: "Ana Cruz",

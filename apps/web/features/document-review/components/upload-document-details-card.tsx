@@ -5,12 +5,7 @@ import * as React from "react"
 import { notarialActRequiresUnsigned, type DocumentNotarizationMode } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
-import {
-	Card,
-	CardContent,
-	CardHeader,
-	CardTitle,
-} from "@/core/components/ui/card"
+import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { FUTURE_DATE_ERROR, isFutureDateKey, manilaTodayKey } from "@/core/lib/manila-date-bounds"
@@ -224,7 +219,7 @@ const REN_OPTION = {
 const IEN_OPTION = {
 	value: "in_person",
 	label: "In person (IEN)",
-	helper: "Sign the document in the presence of Notary Public in person."
+	helper: "Sign the document in the presence of Notary Public in person.",
 } as const
 const SINGLE_MODE_OPTIONS = [REN_OPTION, IEN_OPTION] as const
 const MULTI_MODE_OPTIONS = [
@@ -429,7 +424,7 @@ function SignerFields({
 				<div className="grid gap-3 sm:grid-cols-2">
 					<TextField
 						id={id("name")}
-						label="Name"
+						label="Full legal name"
 						value={uploaderDisplayName(uploader)}
 						readOnly
 						disabled={disabled}
@@ -442,7 +437,9 @@ function SignerFields({
 						disabled={disabled}
 					/>
 					<p className="text-muted-foreground text-xs sm:col-span-2">
-						Filled in from your account. To change them, update your profile.
+						{
+							"Filled in from your account. Make sure it's your full legal name as it appears on your government ID. To change it, update your profile."
+						}
 					</p>
 					<div className="sm:col-span-2">
 						<LockedChoice

@@ -346,8 +346,13 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		pick(doc, "Who signs this document?", "Only me (single party)")
 		expect(doc.queryByRole("radio", { name: "Hybrid" })).not.toBeInTheDocument()
 		const you = within(doc.getByRole("group", { name: "Your details" }))
-		expect(you.getByLabelText("Name")).toHaveValue("Ana Cruz")
-		expect(you.getByLabelText("Name")).toHaveAttribute("readonly")
+		expect(you.getByLabelText("Full legal name")).toHaveValue("Ana Cruz")
+		expect(you.getByLabelText("Full legal name")).toHaveAttribute("readonly")
+		expect(
+			you.getByText(
+				"Filled in from your account. Make sure it's your full legal name as it appears on your government ID. To change it, update your profile."
+			)
+		).toBeInTheDocument()
 		expect(you.queryByRole("button", { name: /Remove/ })).not.toBeInTheDocument()
 		pick(doc, "How will you meet the notary?", "In person (IEN)")
 		pick(you, "Who are you signing for?", "Myself (individual)")
@@ -517,7 +522,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		pick(card("one.pdf"), "Who signs this document?", "Me and others (multiple parties)")
 		pick(card("one.pdf"), "How will you meet the notary?", "Online (REN)")
 		const youOne = within(card("one.pdf").getByRole("group", { name: "Your details" }))
-		expect(youOne.getByLabelText("Name")).toHaveValue("Ana Cruz")
+		expect(youOne.getByLabelText("Full legal name")).toHaveValue("Ana Cruz")
 		pick(youOne, "Have you already signed this document?", "No, not yet (for signature)")
 		fillSigner(card("one.pdf"), "Signer 2", "Ben", "Reyes", "ben@example.com")
 		await fillDocumentInfo(user, card("one.pdf"))
@@ -526,7 +531,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		pick(card("two.pdf"), "Who signs this document?", "Me and others (multiple parties)")
 		pick(card("two.pdf"), "How will you meet the notary?", "In person (IEN)")
 		const youTwo = within(card("two.pdf").getByRole("group", { name: "Your details" }))
-		expect(youTwo.getByLabelText("Name")).toHaveValue("Ana Cruz")
+		expect(youTwo.getByLabelText("Full legal name")).toHaveValue("Ana Cruz")
 		pick(youTwo, "Who are you signing for?", "Myself (individual)")
 		pick(youTwo, "Have you already signed this document?", "No, not yet (for signature)")
 		await user.click(card("two.pdf").getByRole("button", { name: "Add another signer" }))
