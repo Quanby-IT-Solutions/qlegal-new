@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { firstInvalidField, revealInScrollport } from "./scroll-form-error"
+import {
+	closestScrollport,
+	firstInvalidField,
+	revealAndFocusFirstInvalidField,
+	revealInScrollport,
+} from "./scroll-form-error"
 
 function rect(top: number, height: number, width = 320): DOMRect {
 	return {
@@ -173,5 +178,38 @@ describe("revealInScrollport", () => {
 
 		// 320px block cannot fit the 156px padded view, so the label's top is pinned.
 		expect(scroller.scrollTo).toHaveBeenCalledWith({ top: 488, behavior: "smooth" })
+	})
+})
+
+describe("revealAndFocusFirstInvalidField", () => {
+	afterEach(() => {
+		document.body.replaceChildren()
+		vi.restoreAllMocks()
+	})
+
+	it("focuses the first invalid field and scrolls only the overflow parent", () => {
+		const scroller = document.createElement("div")
+		scroller.style.overflowY = "auto"
+		Object.defineProperty(scroller, "clientHeight", { configurable: true, value: 180 })
+		Object.defineProperty(scroller, "scrollTop", { configurable: true, writable: true, value: 0 })
+		scroller.scrollTo = vi.fn()
+		vi.spyOn(scroller, "getBoundingClientRect").mockReturnValue(rect(0, 180))
+		const input = document.createElement("input")
+		input.id = "signed-at"
+		input.setAttribute("aria-invalid", "true")
+		scroller.append(input)
+		document.body.append(scroller)
+		vi.spyOn(input, "getBoundingClientRect").mockReturnValue(rect(400, 30))
+		const focus = vi.spyOn(input, "focus")
+		const windowScroll = vi.spyOn(window, "scrollTo").mockImplementation(() => {})
+		Element.prototype.scrollIntoView = vi.fn()
+
+		expect(closestScrollport(input)).toBe(scroller)
+		const focused = revealAndFocusFirstInvalidField(scroller)
+		expect(focused).toBe(input)
+		expect(focus).toHaveBeenCalledWith({ preventScroll: true })
+		expect(scroller.scrollTo).toHaveBeenCalledWith({ top: 262, behavior: "smooth" })
+		expect(windowScroll).not.toHaveBeenCalled()
+		expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled()
 	})
 })

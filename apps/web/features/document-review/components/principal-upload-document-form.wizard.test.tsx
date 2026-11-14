@@ -284,6 +284,12 @@ function pick(scope: ReturnType<typeof within>, group: string, option: string) {
 	)
 }
 
+function detailsErrorSummary(container: HTMLElement): HTMLElement {
+	const alert = container.querySelector("ul[role='alert']")
+	if (!(alert instanceof HTMLElement)) throw new Error("Details error summary was not rendered")
+	return alert
+}
+
 describe("PrincipalUploadDocumentForm wizard", () => {
 	beforeEach(() => {
 		profile.name = "Ana Cruz"
@@ -331,9 +337,9 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		await reachDocumentDetails(container)
 
 		await user.click(screen.getByRole("button", { name: "Submit request" }))
-		expect(
-			await screen.findByText(/deed\.pdf: Choose who signs this document/i)
-		).toBeInTheDocument()
+		expect(detailsErrorSummary(container)).toHaveTextContent(
+			"Document 1 (deed.pdf): Choose who signs this document"
+		)
 		expect(createRequest).not.toHaveBeenCalled()
 
 		const doc = card("deed.pdf")
@@ -408,9 +414,9 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		setAppointment()
 
 		await user.click(screen.getByRole("button", { name: "Submit request" }))
-		expect(
-			await screen.findByText(/deed\.pdf: Signer 2: Choose how this signer will join/i)
-		).toBeInTheDocument()
+		expect(detailsErrorSummary(container)).toHaveTextContent(
+			"Document 1 (deed.pdf): Signer 2: Choose how this signer will join"
+		)
 		expect(createRequest).not.toHaveBeenCalled()
 
 		pick(two, "How will this signer join?", "In person (IEN)")
@@ -879,5 +885,90 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 			placed.restore()
 			windowScroll.mockRestore()
 		}
+	}, 60_000)
+
+	it("blocks submit when a pre-signed document is missing the date and place, and focuses Date signed", async () => {
+		const user = userEvent.setup()
+		const { container } = renderForm(<PrincipalUploadDocumentForm />)
+		await reachDocumentDetails(container)
+		const doc = card("deed.pdf")
+		pick(doc, "Who signs this document?", "Only me (single party)")
+		pick(doc, "How will you meet the notary?", "In person (IEN)")
+		const you = within(doc.getByRole("group", { name: "Your details" }))
+		pick(you, "Who are you signing for?", "Myself (individual)")
+		pick(you, "Have you already signed this document?", "Yes, already signed (pre-signed)")
+		await fillDocumentInfo(user)
+		setAppointment()
+
+		const dateField = you.getByLabelText("Date signed")
+		const placeField = you.getByLabelText("Place signed")
+		const scroller = detailsScroller(container)
+		const placed = placeFieldBelowFold(scroller, dateField.id)
+		const intoView = vi.mocked(Element.prototype.scrollIntoView)
+		intoView.mockClear()
+		const windowScroll = vi.spyOn(window, "scrollTo").mockImplementation(() => {})
+		try {
+			await user.click(screen.getByRole("button", { name: "Submit request" }))
+			expect(detailsErrorSummary(container)).toHaveTextContent(
+				"Document 1 (deed.pdf): enter the date and place it was signed"
+			)
+			expect(dateField).toHaveAttribute("aria-invalid", "true")
+			expect(placeField).toHaveAttribute("aria-invalid", "true")
+			expect(dateField).toHaveFocus()
+			expect(placed.scrollTo).toHaveBeenCalled()
+			expect(intoView).not.toHaveBeenCalled()
+			expect(windowScroll).not.toHaveBeenCalled()
+			expect(createRequest).not.toHaveBeenCalled()
+			expect(toastError).toHaveBeenCalledWith(
+				"Document 1 (deed.pdf): enter the date and place it was signed"
+			)
+		} finally {
+			placed.restore()
+			windowScroll.mockRestore()
+		}
+	}, 60_000)
+
+	it("opens the later document that is pre-signed without a date or place", async () => {
+		const user = userEvent.setup()
+		const { container } = renderForm(<PrincipalUploadDocumentForm />)
+		await reachDocumentDetails(container, ["deed.pdf", "affidavit.pdf", "waiver.pdf"])
+
+		async function fillToSignDocument(name: string) {
+			await showDocument(user, name)
+			const doc = card(name)
+			pick(doc, "Who signs this document?", "Only me (single party)")
+			pick(doc, "How will you meet the notary?", "In person (IEN)")
+			const you = within(doc.getByRole("group", { name: "Your details" }))
+			pick(you, "Who are you signing for?", "Myself (individual)")
+			pick(you, "Have you already signed this document?", "No, not yet (for signature)")
+			await fillDocumentInfo(user, doc)
+		}
+
+		await fillToSignDocument("deed.pdf")
+
+		await showDocument(user, "affidavit.pdf")
+		const second = card("affidavit.pdf")
+		pick(second, "Who signs this document?", "Only me (single party)")
+		pick(second, "How will you meet the notary?", "In person (IEN)")
+		const secondYou = within(second.getByRole("group", { name: "Your details" }))
+		pick(secondYou, "Who are you signing for?", "Myself (individual)")
+		pick(secondYou, "Have you already signed this document?", "Yes, already signed (pre-signed)")
+		await fillDocumentInfo(user, second)
+
+		await fillToSignDocument("waiver.pdf")
+		setAppointment()
+		expect(isUploadDocumentVisible("affidavit.pdf")).toBe(false)
+		expect(screen.getByRole("button", { name: "Submit request" })).toBeEnabled()
+
+		await user.click(screen.getByRole("button", { name: "Submit request" }))
+		expect(detailsErrorSummary(container)).toHaveTextContent(
+			"Document 2 (affidavit.pdf): enter the date and place it was signed"
+		)
+		expect(isUploadDocumentVisible("affidavit.pdf")).toBe(true)
+		const dateField = secondYou.getByLabelText("Date signed")
+		expect(dateField).toHaveAttribute("aria-invalid", "true")
+		expect(secondYou.getByLabelText("Place signed")).toHaveAttribute("aria-invalid", "true")
+		expect(dateField).toHaveFocus()
+		expect(createRequest).not.toHaveBeenCalled()
 	}, 60_000)
 })

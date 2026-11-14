@@ -517,6 +517,48 @@ describe("DocumentSigningDetailsInputSchema", () => {
 		).toBe(true)
 	})
 
+	it("rejects a pre-signed signing date after today in Manila", () => {
+		const future = DocumentSigningDetailsInputSchema.safeParse({
+			mode: "pre_signed",
+			partyStructure: "individual",
+			principalCapacity: "individual",
+			parties: [
+				{
+					partyIndex: 0,
+					name: "Maria Santos",
+					signingStatus: "pre_signed",
+					signedAt: "2099-01-01",
+					signedLocation: "Manila",
+				},
+			],
+		})
+		expect(future.success).toBe(false)
+		if (!future.success) {
+			expect(future.error.issues).toContainEqual(
+				expect.objectContaining({
+					path: ["parties", 0, "signedAt"],
+					message: "This date can't be in the future.",
+				})
+			)
+		}
+
+		expect(
+			DocumentSigningDetailsSchema.safeParse({
+				mode: "pre_signed",
+				partyStructure: "individual",
+				principalCapacity: "individual",
+				parties: [
+					{
+						partyIndex: 0,
+						name: "Maria Santos",
+						signedAt: "2099-01-01",
+						signedLocation: "Manila",
+					},
+				],
+			}).success
+		).toBe(true)
+	})
+
 	it("does not require a signing status for one principal or a live session", () => {
 		expect(
 			DocumentSigningDetailsInputSchema.safeParse({
@@ -1363,6 +1405,22 @@ describe("applyReplacementSignerStatuses (QUA-266)", () => {
 
 	it("accepts no answers when the file has no stored signers", () => {
 		expect(applyReplacementSignerStatuses(null, [])).toEqual({ ok: true, details: null })
+	})
+
+	it("rejects a pre-signed replacement date after today in Manila", () => {
+		const result = applyReplacementSignerStatuses(details, [
+			{
+				partyIndex: 0,
+				signingStatus: "pre_signed",
+				signedAt: "2099-01-01",
+				signedLocation: "QC",
+			},
+			{ partyIndex: 1, signingStatus: "to_sign" },
+		])
+		expect(result).toEqual({
+			ok: false,
+			message: "The date Ana Cruz signed the new document can't be in the future.",
+		})
 	})
 })
 

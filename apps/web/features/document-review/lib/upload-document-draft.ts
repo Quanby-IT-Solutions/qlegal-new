@@ -262,6 +262,64 @@ export function describeUploadDocumentDraftErrors(
 	})
 }
 
+/** Document N, and the filename when the uploader gave one. */
+export function documentUploadLabel(index: number, displayName?: string | null): string {
+	const name = displayName?.trim()
+	return name ? `Document ${index + 1} (${name})` : `Document ${index + 1}`
+}
+
+/**
+ * Summary messages for one document, with date and place combined when both
+ * are missing on a pre-signed signer.
+ */
+export function summarizeUploadDocumentDraftErrors(
+	documentIndex: number,
+	displayName: string | null | undefined,
+	draft: UploadDocumentDraft,
+	errors: UploadDocumentDraftErrors
+): string[] {
+	const label = documentUploadLabel(documentIndex, displayName)
+	const used = new Set<string>()
+	const messages: string[] = []
+	const signerIndexes = new Set<number>()
+	for (const key of Object.keys(errors)) {
+		const match = /^signers\.(\d+)\.(signedAt|signedLocation)$/.exec(key)
+		if (match) signerIndexes.add(Number(match[1]))
+	}
+	for (const signerIndex of [...signerIndexes].sort((a, b) => a - b)) {
+		const dateKey = `signers.${signerIndex}.signedAt`
+		const placeKey = `signers.${signerIndex}.signedLocation`
+		const dateError = errors[dateKey]
+		const placeError = errors[placeKey]
+		used.add(dateKey)
+		used.add(placeKey)
+		const missingDate = Boolean(dateError) && dateError !== FUTURE_DATE_ERROR
+		const futureDate = dateError === FUTURE_DATE_ERROR
+		const missingPlace = Boolean(placeError)
+		const multiple = draft.partyType === "multiple" && draft.signers.length > 1
+		const signer = draft.signers[signerIndex]
+		const who = multiple ? (signer?.isUploader ? "You: " : `Signer ${signerIndex + 1}: `) : ""
+		if (missingDate && missingPlace) {
+			messages.push(`${label}: ${who}enter the date and place it was signed`)
+		} else if (missingDate) {
+			messages.push(`${label}: ${who}enter the date it was signed`)
+		} else if (missingPlace) {
+			messages.push(`${label}: ${who}enter the place it was signed`)
+		}
+		if (futureDate) {
+			messages.push(`${label}: ${who}${FUTURE_DATE_ERROR}`)
+		}
+	}
+	const rest: UploadDocumentDraftErrors = {}
+	for (const [key, message] of Object.entries(errors)) {
+		if (!used.has(key)) rest[key] = message
+	}
+	messages.push(
+		...describeUploadDocumentDraftErrors(draft, rest).map(error => `${label}: ${error}`)
+	)
+	return messages
+}
+
 function clean(value: string): string {
 	return value.trim().replace(/\s+/g, " ")
 }
@@ -430,7 +488,10 @@ function signerDraftEqual(left: UploadSignerDraft, right: UploadSignerDraft): bo
 	)
 }
 
-export function uploadDraftsRawEqual(left: UploadDocumentDraft, right: UploadDocumentDraft): boolean {
+export function uploadDraftsRawEqual(
+	left: UploadDocumentDraft,
+	right: UploadDocumentDraft
+): boolean {
 	if (left.partyType !== right.partyType || left.mode !== right.mode) return false
 	if (left.signers.length !== right.signers.length) return false
 	return left.signers.every((signer, index) => {
@@ -466,8 +527,10 @@ function signersSummary(draft: UploadDocumentDraft): string {
 	const parts = signers.map((signer, index) => {
 		const who = signer.isUploader
 			? "You"
-			: [signer.firstName, signer.lastName].map(part => part.trim()).filter(Boolean).join(" ") ||
-				`Signer ${index + 1}`
+			: [signer.firstName, signer.lastName]
+					.map(part => part.trim())
+					.filter(Boolean)
+					.join(" ") || `Signer ${index + 1}`
 		const status =
 			signer.signingType === "pre_signed"
 				? "pre-signed"
@@ -533,8 +596,7 @@ export function mergeAutofillIntoUploadDraft(
 	const lockedMode = options.lockedMode ?? null
 	if (
 		isUntouchedUploadDocumentDraft(dest, options.uploader, lockedMode) ||
-		(options.lastMirroredSource != null &&
-			uploadDraftsRawEqual(dest, options.lastMirroredSource))
+		(options.lastMirroredSource != null && uploadDraftsRawEqual(dest, options.lastMirroredSource))
 	) {
 		return copyEligibleUploadDocumentDraft(source, {
 			uploader: options.uploader,

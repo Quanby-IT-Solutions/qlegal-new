@@ -1,6 +1,10 @@
 import { z } from "zod"
 
 import {
+	FUTURE_MANILA_CALENDAR_DATE_ERROR,
+	isFutureManilaCalendarYmd,
+} from "../../../utils/manila-time.js"
+import {
 	AppointmentNotarizationTypeEnum,
 	AppointmentPurposeEnum,
 	AppointmentSchema,
@@ -433,7 +437,7 @@ const PARTY_SIGNING_STATUS_REQUIRED =
 function refineDocumentSigningDetails(
 	value: SigningDetailsDraft,
 	ctx: z.RefinementCtx,
-	options: { requireSigningStatus: boolean }
+	options: { requireSigningStatus: boolean; rejectFutureSignedAt?: boolean }
 ) {
 	if (value.partyStructure === "individual" && value.parties.length !== 1) {
 		ctx.addIssue({
@@ -505,6 +509,17 @@ function refineDocumentSigningDetails(
 				path: ["parties", index, "signedAt"],
 				message: "Signing date is required",
 			})
+		} else if (
+			needsSignedFacts &&
+			party.signedAt &&
+			options.rejectFutureSignedAt &&
+			isFutureManilaCalendarYmd(party.signedAt)
+		) {
+			ctx.addIssue({
+				code: "custom",
+				path: ["parties", index, "signedAt"],
+				message: FUTURE_MANILA_CALENDAR_DATE_ERROR,
+			})
 		}
 	})
 }
@@ -516,7 +531,11 @@ export const DocumentSigningDetailsSchema = DocumentSigningDetailsObjectSchema.s
 
 /** Upload input. Pre-signed with multiple parties must choose a status for every party. */
 export const DocumentSigningDetailsInputSchema = DocumentSigningDetailsObjectSchema.superRefine(
-	(value, ctx) => refineDocumentSigningDetails(value, ctx, { requireSigningStatus: true })
+	(value, ctx) =>
+		refineDocumentSigningDetails(value, ctx, {
+			requireSigningStatus: true,
+			rejectFutureSignedAt: true,
+		})
 )
 
 export type DocumentSigningPartyDetail = z.infer<typeof DocumentSigningPartyDetailSchema>
@@ -708,7 +727,11 @@ export function reconcileSigningDetailsForMode(
 export function isStaleAllUnsignedUnderPreSignedMode(details: unknown): boolean {
 	if (!details || typeof details !== "object" || Array.isArray(details)) return false
 	const record = details as { mode?: unknown; parties?: unknown }
-	if (record.mode !== "pre_signed" || !Array.isArray(record.parties) || record.parties.length === 0) {
+	if (
+		record.mode !== "pre_signed" ||
+		!Array.isArray(record.parties) ||
+		record.parties.length === 0
+	) {
 		return false
 	}
 	return record.parties.every(party => {
@@ -819,6 +842,12 @@ export function applyReplacementSignerStatuses(
 		const signedLocation = status.signedLocation?.trim() || null
 		if (!signedAt || !/^\d{4}-\d{2}-\d{2}/.test(signedAt) || Number.isNaN(Date.parse(signedAt))) {
 			return { ok: false, message: `Enter the date ${party.name} signed the new document.` }
+		}
+		if (isFutureManilaCalendarYmd(signedAt)) {
+			return {
+				ok: false,
+				message: `The date ${party.name} signed the new document can't be in the future.`,
+			}
 		}
 		if (!signedLocation) {
 			return { ok: false, message: `Enter the place ${party.name} signed the new document.` }
@@ -1584,10 +1613,7 @@ export const CreateEnpInitiatedDocumentReviewSchema = SendDocumentReviewQuoteBas
 			.min(1, "Attach at least one document for notarization.")
 			.max(MAX_DOCUMENT_REVIEW_DOCUMENTS),
 		uploadLimitMb: DocumentUploadLimitMbSchema.optional(),
-		lineItems: z
-			.array(BookingQuoteLineItemSchema)
-			.min(1)
-			.max(MAX_DOCUMENT_REVIEW_DOCUMENTS),
+		lineItems: z.array(BookingQuoteLineItemSchema).min(1).max(MAX_DOCUMENT_REVIEW_DOCUMENTS),
 	})
 	.superRefine((val, ctx) => {
 		val.documents.forEach((doc, index) => {

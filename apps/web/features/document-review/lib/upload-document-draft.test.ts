@@ -5,6 +5,7 @@ import {
 	createUploadDocumentDraft,
 	describeUploadDocumentDraftErrors,
 	requestSessionModeFromDrafts,
+	summarizeUploadDocumentDraftErrors,
 	uploadDraftToSigningDetails,
 	validateUploadDocumentDraft,
 	type UploadDocumentDraft,
@@ -87,6 +88,38 @@ describe("upload document draft", () => {
 		draft.signers[1]!.signedLocation = ""
 		const errors = validateUploadDocumentDraft(draft, { uploaderEmail: uploader.email })
 		expect(Object.keys(errors)).toEqual(["signers.1.signedLocation"])
+	})
+
+	it("requires both the date and place when a signer is pre-signed, and rejects a future Manila date", () => {
+		const draft = changePartyType(createUploadDocumentDraft(uploader, null), "individual")
+		draft.mode = "in_person"
+		draft.signers[0] = {
+			...draft.signers[0]!,
+			capacity: "individual",
+			signingType: "pre_signed",
+			signedAt: "",
+			signedLocation: "",
+		}
+		const missing = validateUploadDocumentDraft(draft, { uploaderEmail: uploader.email })
+		expect(missing["signers.0.signedAt"]).toBe("Enter the date it was signed.")
+		expect(missing["signers.0.signedLocation"]).toBe(
+			"Enter the place it was signed (city or municipality)."
+		)
+		expect(summarizeUploadDocumentDraftErrors(0, "deed.pdf", draft, missing)).toEqual([
+			"Document 1 (deed.pdf): enter the date and place it was signed",
+		])
+
+		draft.signers[0] = {
+			...draft.signers[0]!,
+			signedAt: "2099-01-01",
+			signedLocation: "",
+		}
+		const future = validateUploadDocumentDraft(draft, { uploaderEmail: uploader.email })
+		expect(future["signers.0.signedAt"]).toBe("This date can't be in the future.")
+		expect(summarizeUploadDocumentDraftErrors(2, "affidavit.pdf", draft, future)).toEqual([
+			"Document 3 (affidavit.pdf): enter the place it was signed",
+			"Document 3 (affidavit.pdf): This date can't be in the future.",
+		])
 	})
 
 	it("converts to signing details keeping spaces inside names (BUG-016)", () => {
