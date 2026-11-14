@@ -49,7 +49,7 @@ import { appointmentLobbyPath } from "@/features/appointments/lib/appointment-lo
 import { canAccessMeetingLobby } from "@/features/appointments/lib/meeting-access"
 import { firmDashboardWelcome } from "@/features/dashboard/lib/firm-dashboard-welcome"
 import { useDocumentReviewRequestsQuery } from "@/features/document-review/api/document-review.hooks"
-import { UploadDocumentDialog } from "@/features/document-review/components/upload-document-dialog"
+import { GatedUploadDocumentDialog } from "@/features/document-review/components/gated-upload-document-dialog"
 import { verifyDocumentPageHref } from "@/features/document-verification/lib/verify-document-url"
 import { ClientDashboardGuidesMenu } from "@/features/guided-tours/components/client-dashboard-guides-menu"
 import { IdentityDuplicateBlockedNotice } from "@/features/kyc/components/identity-duplicate-blocked-notice"
@@ -937,7 +937,7 @@ export function ClientActivityBento({
 				/>
 			</div>
 
-			<UploadDocumentDialog open={uploadOpen} onOpenChange={setUploadOpen} />
+			<GatedUploadDocumentDialog open={uploadOpen} onOpenChange={setUploadOpen} />
 		</div>
 	)
 }

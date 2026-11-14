@@ -7,7 +7,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Button } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
-import { UploadDocumentDialog } from "@/features/document-review/components/upload-document-dialog"
+import { GatedUploadDocumentDialog } from "@/features/document-review/components/gated-upload-document-dialog"
 import {
 	clearEnpClientInviteTarget,
 	resolveLockedEnpFromSearchParams,
@@ -87,13 +87,21 @@ export function BookNotarizationPageActions({
 
 		if (shouldAutoOpen && !autoOpenedRef.current) {
 			autoOpenedRef.current = true
+			// `upload=1` and the ENP params stay until the gate passes or the user dismisses, so a
+			// reload during the location check re-runs the gate with the notary still locked.
 			setOpen(true)
-			const params = new URLSearchParams(searchParams.toString())
-			params.delete("upload")
-			const qs = params.toString()
-			router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
 		}
-	}, [listenForInvite, pathname, router, searchParams])
+	}, [listenForInvite, searchParams])
+
+	// The upload dialog is now actually open (the location gate passed, or none applied).
+	// From here `upload=1` is spent; the ENP params stay for the dialog.
+	const handleDialogOpened = React.useCallback(() => {
+		const params = new URLSearchParams(searchParams.toString())
+		if (!params.has("upload")) return
+		params.delete("upload")
+		const qs = params.toString()
+		router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
+	}, [pathname, router, searchParams])
 
 	function handleOpenChange(next: boolean) {
 		setOpen(next)
@@ -162,9 +170,10 @@ export function BookNotarizationPageActions({
 						{label ?? (isConsultation ? "Book a Consultation" : "Upload a Document")}
 					</Button>
 				) : null}
-				<UploadDocumentDialog
+				<GatedUploadDocumentDialog
 					open={open}
 					onOpenChange={handleOpenChange}
+					onDialogOpened={handleDialogOpened}
 					lockedEnp={
 						lockedEnp
 							? {

@@ -121,6 +121,7 @@ import {
 	DETAILS_REVIEW_REQUIRED_MESSAGE,
 	sessionStartBlockedByUnreviewedDetails,
 } from "@/modules/v1/appointments/lib/session-details-review-gate"
+import { claimRmsHandoffForReview } from "@/modules/v1/partner/lib/rms-handoff"
 import { enpInSecretaryOrg } from "@/modules/v1/secretary/lib/enp-in-secretary-org"
 import {
 	assertSameFirmOrIndependent,
@@ -181,6 +182,7 @@ import {
 	secretaryCanViewForEnp,
 } from "../secretary/lib/secretary-can-act-for-enp"
 import { HybridSignerSetupService } from "../sessions/hybrid-signer-setup.service"
+import { assertUploadLocationVerified } from "../sessions/lib/upload-location-guard"
 import { SessionsService } from "../sessions/sessions.service"
 import { TokensService } from "../tokens/tokens.service"
 import { activeReviewFileSql } from "./lib/active-review-file"
@@ -500,6 +502,19 @@ function rejectRetiredQueuedAdmission(mode: unknown): void {
 const HYBRID_SETUP_PENDING_REASON = "Waiting for the client to confirm the signing setup"
 const HYBRID_SETUP_CLIENT_READ_ONLY_MESSAGE =
 	"Your notary sets the signing setup. Review it and confirm to continue."
+
+/** Server-set options for {@link DocumentReviewRequestsService.create}; never derived from request input. */
+export interface CreateDocumentReviewRequestOptions {
+	/** Skip upload location enforcement. See the `create` parameter docs for the allowed setters. */
+	skipUploadLocationCheck?: boolean
+	/**
+	 * Set only by the oRPC handler, with the id of the RMS handoff it validated (the token was
+	 * checked server-side, never trusted from the client). `create` then claims that handoff
+	 * atomically inside its transaction and fails with CONFLICT `RMS_HANDOFF_ALREADY_USED`, rolling
+	 * everything back, if another create got there first.
+	 */
+	rmsHandoffId?: string
+}
 
 @Injectable()
 export class DocumentReviewRequestsService {
@@ -1163,7 +1178,15 @@ export class DocumentReviewRequestsService {
 
 	async create(
 		ctx: QlegalSessionContext | null,
-		input: CreateDocumentReviewRequest
+		input: CreateDocumentReviewRequest,
+		/**
+		 * Server-set only; deliberately NOT part of the Zod-validated `input`, so a request body
+		 * cannot carry it. The one exemption from upload location enforcement, with exactly two
+		 * setters: the oRPC handler (from `req.partnerDelegation`, which only the partner
+		 * delegation middleware assigns) and the DMS partner handoff submit. Everything else,
+		 * including enterprise intake, is enforced by default.
+		 */
+		options?: CreateDocumentReviewRequestOptions
 	): Promise<DocumentReviewRequest> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		const submissionHash = input.dmsBatchId ? dmsSubmissionHash(input) : null
@@ -1187,6 +1210,13 @@ export class DocumentReviewRequestsService {
 			}
 		}
 		await assertNotarizeModuleEnabled()
+		if (options?.skipUploadLocationCheck !== true) {
+			await assertUploadLocationVerified({
+				userId: ctx.userId,
+				appointmentPurpose: input.appointmentPurpose,
+				caller: "create",
+			})
+		}
 
 		// Bootstrap a client profile if missing (mirrors appointments.create logic)
 		let canSendAsClient = ctx.role === "client"
@@ -1500,6 +1530,19 @@ export class DocumentReviewRequestsService {
 			})
 			if (fileRows.length > 0) {
 				await tx.insert(documentReviewRequestFiles).values(fileRows)
+			}
+			// RMS bypass: bind the validated handoff before anything else can use it. Exactly one
+			// create wins; the loser throws here and the whole transaction rolls back.
+			if (options?.rmsHandoffId) {
+				await claimRmsHandoffForReview(tx, {
+					handoffId: options.rmsHandoffId,
+					userId: ctx.userId,
+					reviewRequestId: inserted.id,
+					fileObjectIds: fileRows.map((file) => file.fileObjectId),
+					now,
+				})
+			}
+			if (fileRows.length > 0) {
 				await tx
 					.update(partnerDocumentHandoffs)
 					.set({ reviewRequestId: inserted.id, updatedAt: now })

@@ -640,6 +640,38 @@ export const env = createEnv({
 		PROXYCHECK_API_KEY: z.string().optional(),
 		/** Set `"false"` to temporarily bypass VPN/proxy/IP reputation checks in the lobby. */
 		SESSION_VPN_DETECTION_ENABLED: z.enum(["true", "false"]).default("true"),
+		/**
+		 * How the lobby treats IP reputation.
+		 * `gps_first` (default) never hard-blocks on the pre-GPS check. A usable GPS
+		 * fix inside the required country is allowed even when the IP is a confirmed
+		 * VPN/TOR, an ip-api proxy, or a foreign exit (WARP, iCloud Private Relay);
+		 * those are audit warnings. Hard-block only when proxycheck confirms a
+		 * VPN/TOR exit AND GPS is outside the required country or GPS is unavailable.
+		 * An IP country that differs from the GPS country is not a mismatch.
+		 * `strict` is the previous behaviour, kept so operators can roll back.
+		 */
+		SESSION_VPN_GATE_MODE: z.preprocess(
+			(value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.enum(["gps_first", "strict"]).default("gps_first")
+		),
+		/**
+		 * How many rightmost X-Forwarded-For entries our own proxies appended.
+		 * Checked-in nginx uses `$proxy_add_x_forwarded_for`, which appends `$remote_addr`,
+		 * so `1` means the rightmost hop is the client the edge actually saw.
+		 */
+		SESSION_TRUSTED_PROXY_HOPS: z.preprocess(
+			(value) => (value === "" || value === undefined || value === null ? undefined : value),
+			z.coerce.number().int().min(1).max(8).default(1)
+		),
+		/**
+		 * Comma-separated CIDRs whose immediate TCP peer may supply forwarded client IPs.
+		 * Unset uses loopback and RFC1918, which covers local Next.js and the Docker edge.
+		 * A public peer never gets to override the socket address via headers.
+		 */
+		SESSION_TRUSTED_PROXY_CIDRS: z.preprocess(
+			(value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().optional()
+		),
 		/** When `true`, location dialogs surface technical detail bodies (`requestId`, status codes, etc). */
 		LOCATION_VERIFICATION_DEBUG: z.enum(["true", "false"]).optional(),
 		/**
@@ -649,6 +681,36 @@ export const env = createEnv({
 		SESSION_DEV_RELAX_LOCATION: z.enum(["true", "false"]).optional(),
 		/** Max age (minutes) of a successful `session_location_verify` audit row to satisfy the token gate. */
 		SESSION_LOCATION_TOKEN_TTL_MIN: z.coerce.number().int().min(1).max(120).default(5),
+		/**
+		 * Server enforcement of the client upload location gate. Only the exact string `"true"` turns it
+		 * on; unset (the default) is off and `documentReviewRequest.create` behaves as before. When on, a
+		 * notarization `create` needs a recent allowed `upload_location_verify` audit row for the caller.
+		 * DMS partner-delegated calls are exempt. Keep off in production until the rollout in
+		 * docs/ops/session-location-vpn-gate.md is complete.
+		 */
+		SESSION_UPLOAD_LOCATION_ENFORCEMENT_ENABLED: z.enum(["true", "false"]).optional(),
+		/**
+		 * Max age (minutes) of an allowed upload location record for it to satisfy `create`. Must stay
+		 * above the web client's 10-minute success cache plus realistic form-fill time.
+		 */
+		SESSION_UPLOAD_LOCATION_TOKEN_TTL_MIN: z.coerce.number().int().min(1).max(240).default(30),
+		/**
+		 * Per-user rate limit on `/upload-location/verify` (each call can hit the geocoder and the
+		 * VPN reputation providers). Sliding window; defaults to 10 attempts per minute, which is
+		 * well above a real user's retries.
+		 */
+		SESSION_UPLOAD_LOCATION_VERIFY_RATE_LIMIT_MAX: z.coerce
+			.number()
+			.int()
+			.min(1)
+			.max(10_000)
+			.default(10),
+		SESSION_UPLOAD_LOCATION_VERIFY_RATE_LIMIT_WINDOW_MS: z.coerce
+			.number()
+			.int()
+			.min(1_000)
+			.max(24 * 60 * 60_000)
+			.default(60_000),
 		/** ISO-2 country code the lobby requires (defaults to PH). */
 		SESSION_REQUIRE_COUNTRY: z.string().length(2).default("PH"),
 		/** Legacy embassy radius (km); unused while lobby verification is PH-only. */

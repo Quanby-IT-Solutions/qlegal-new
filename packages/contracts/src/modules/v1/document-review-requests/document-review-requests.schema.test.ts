@@ -4,8 +4,6 @@ import {
 	additionalPartyInvitesFromSigningDetails,
 	applyQuotePartySigningStatuses,
 	applyReplacementSignerStatuses,
-	isStaleAllUnsignedUnderPreSignedMode,
-	reconcileSigningDetailsForMode,
 	CreateDocumentReviewRequestSchema,
 	CreateEnpInitiatedDocumentReviewSchema,
 	documentNotarizationModeLabel,
@@ -13,7 +11,9 @@ import {
 	DocumentSigningDetailsInputSchema,
 	DocumentSigningDetailsSchema,
 	enpSigningPartyRoleMessage,
+	isStaleAllUnsignedUnderPreSignedMode,
 	partySigningStatusLabel,
+	reconcileSigningDetailsForMode,
 	RemoveDocumentReviewFileSchema,
 	ReplaceDocumentReviewFileSchema,
 	resolveCreateFileSigning,
@@ -1382,5 +1382,21 @@ describe("replace schemas signerStatuses (QUA-266)", () => {
 				fileObjectId: "b",
 			}).success
 		).toBe(true)
+	})
+})
+
+describe("CreateDocumentReviewRequestSchema upload location bypass", () => {
+	it("cannot carry the server-only location bypass: unknown body fields are stripped", () => {
+		const result = CreateDocumentReviewRequestSchema.safeParse({
+			title: "Affidavit",
+			appointmentPurpose: "notarization",
+			documents: [{ fileObjectId: "file-1" }],
+			skipUploadLocationCheck: true,
+			skipLocationCheck: true,
+		})
+		expect(result.success).toBe(true)
+		if (!result.success) return
+		expect(result.data).not.toHaveProperty("skipUploadLocationCheck")
+		expect(result.data).not.toHaveProperty("skipLocationCheck")
 	})
 })

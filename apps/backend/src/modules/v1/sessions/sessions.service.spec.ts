@@ -956,7 +956,14 @@ describe("SessionsService hybrid guest lobby check", () => {
 			guestInviteToken: "shared-token",
 		})
 
-		expect(result).toMatchObject({ kind: "ok", guestKycComplete: true })
+		expect(result).toMatchObject({
+			kind: "ok",
+			guestKycComplete: true,
+			guestLivenessComplete: true,
+		})
+		expect(internals.assertAppointmentLivenessOk).toHaveBeenCalledWith("guest-1", "apt-1", {
+			mode: "appointment",
+		})
 	})
 
 	it("admits a guest with a verified profile but no HyperVerge row", async () => {
@@ -970,7 +977,11 @@ describe("SessionsService hybrid guest lobby check", () => {
 			guestInviteToken: "shared-token",
 		})
 
-		expect(result).toMatchObject({ kind: "ok", guestKycComplete: true })
+		expect(result).toMatchObject({
+			kind: "ok",
+			guestKycComplete: true,
+			guestLivenessComplete: true,
+		})
 	})
 
 	it("refuses a guest with no HyperVerge row, no bypass and an unverified profile", async () => {
@@ -985,6 +996,57 @@ describe("SessionsService hybrid guest lobby check", () => {
 		})
 
 		expect(result.kind).toBe("identity_required")
+	})
+
+	it("refuses a KYC-complete guest who has not passed appointment liveness", async () => {
+		mockHybridInSession()
+		mockSelectLimitOnce([{ id: "hv-1" }])
+		internals.assertAppointmentLivenessOk.mockResolvedValue({
+			ok: false,
+			detail: "Complete the session liveness check in the lobby before joining the meeting.",
+		})
+
+		const result = await service.lobbyCheck(ctx, {
+			appointmentId: "apt-1",
+			guestInviteToken: "shared-token",
+		})
+
+		expect(result).toEqual({
+			kind: "identity_required",
+			detail: "Complete the session liveness check in the lobby before joining the meeting.",
+		})
+	})
+
+	it("hard-fails guest join when assertAppointmentLivenessOk returns not-ok (mocked)", async () => {
+		// Real assertAppointmentLivenessOk short-circuits to ok for kyc_bypass via
+		// isDevSessionLivenessBypass; this case documents lobbyCheck enforcing the assert result.
+		mockHybridInSession()
+		mockSelectLimitOnce([])
+		mockKycBypassed.mockResolvedValue(true)
+		internals.assertAppointmentLivenessOk.mockResolvedValue({
+			ok: false,
+			detail: "Complete the session liveness check in the lobby before joining the meeting.",
+		})
+
+		const result = await service.lobbyCheck(ctx, {
+			appointmentId: "apt-1",
+			guestInviteToken: "shared-token",
+		})
+
+		expect(result).toEqual({
+			kind: "identity_required",
+			detail: "Complete the session liveness check in the lobby before joining the meeting.",
+		})
+	})
+
+	it("hard-requires guest appointment liveness before returning ok (source guard)", () => {
+		const source = readFileSync(join(__dirname, "sessions.service.ts"), "utf8")
+		const start = source.indexOf("async lobbyCheck(")
+		const end = source.indexOf("async issueJoinToken(")
+		const method = source.slice(start, end)
+		expect(method).toMatch(/if \(!guestLiveness\.ok\)/)
+		expect(method).toMatch(/kind: "identity_required"/)
+		expect(method).toMatch(/mode: "appointment"/)
 	})
 
 	it("still refuses an in-person guest whose older token no longer matches", async () => {

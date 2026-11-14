@@ -41,10 +41,12 @@ function isEnaPlatformRole(
 	return platformRole === "admin" || platformRole === "sub_org_admin"
 }
 
-function classifyDmParticipant(user: {
+export function classifyDmParticipant(user: {
 	platformRole: (typeof users.$inferSelect)["platformRole"] | null
 	hasClientProfile: string | null
 	hasEnpProfile: string | null
+	courseCompletedAt: Date | null
+	commissionCertificateStatus: string | null
 }): DmParticipantKind {
 	if (user.platformRole === "super_admin") return "tech"
 	if (user.platformRole === "sales") return "sales"
@@ -52,8 +54,14 @@ function classifyDmParticipant(user: {
 	if (user.platformRole === "warehouse") return "warehouse"
 	if (user.platformRole === "secretary") return "secretary"
 	if (isEnaPlatformRole(user.platformRole)) return "ena"
-	// Any ENP profile (including mid-certification) may message ENA; pure clients may not.
-	if (user.hasEnpProfile) return "enp"
+	// Only effective ENP users are labeled ENP. An incomplete ENP application may still have
+	// an enp_profiles row, but the account remains a client until coursework or commission
+	// approval qualifies it for the ENP portal.
+	if (
+		user.hasEnpProfile &&
+		(user.courseCompletedAt != null || user.commissionCertificateStatus === "approved")
+	)
+		return "enp"
 	if (user.hasClientProfile) return "client"
 	return "other"
 }
@@ -72,6 +80,8 @@ export async function resolveDmParticipantKinds(
 			platformRole: users.platformRole,
 			hasClientProfile: clientProfiles.userId,
 			hasEnpProfile: enpProfiles.userId,
+			courseCompletedAt: enpProfiles.courseCompletedAt,
+			commissionCertificateStatus: enpProfiles.commissionCertificateStatus,
 		})
 		.from(users)
 		.leftJoin(clientProfiles, eq(clientProfiles.userId, users.id))
