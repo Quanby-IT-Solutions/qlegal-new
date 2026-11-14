@@ -285,12 +285,27 @@ describe("mixed five-party document scenario (backend)", () => {
 		expect(method).toContain("ensureEnpDoconchainSequenceLast")
 	})
 
-	it("reconcile auto-inserts missing to_sign live parties + ENP, but not unselected viewers", () => {
+	it("reconcile auto-inserts missing to_sign live parties + ENP before confirm, but not unselected viewers", () => {
 		const method = reconcileSource()
 		expect(method).not.toContain("ensurePresignedInvitedPartiesAsMeetingSigners")
 		expect(method).toContain("for (const userId of toSignUserIds)")
 		expect(method).toContain('signerRole: "notary"')
 		expect(method).toContain("const ordered = [...live, ...enp, ...viewers]")
+		expect(method).toContain("shouldEnrollMixedToSignParty")
+	})
+
+	it("after Add Signers save, reconcile/list/plot keep the ENP selection and do not add unselected to_sign chano", () => {
+		const method = reconcileSource()
+		expect(method).toContain("const signersConfirmed = Boolean(qs?.signersConfirmedAt)")
+		expect(method).toContain("shouldEnrollMixedToSignParty")
+		expect(method).toContain('if (enroll === "skip") continue')
+		expect(method).toContain("assignedToSignUserIds")
+		expect(method).toContain("if (!enpRow && !signersConfirmed)")
+		expect(method).toContain("const ordered = [...live, ...enp, ...viewers]")
+		const backfill = backfillSource()
+		expect(backfill).toContain("if (qs?.signersConfirmedAt) return")
+		const ensure = ensurePresignedSource()
+		expect(ensure).toContain("if (qs?.signersConfirmedAt) return []")
 	})
 
 	it("reconcile does not reset an already-signed to_sign party back to pending", () => {
@@ -309,11 +324,20 @@ describe("mixed five-party document scenario (backend)", () => {
 	it("backfill only runs on an empty MSR table and seeds the booking client + ENP, not the invited viewers", () => {
 		const method = backfillSource()
 		expect(method).toContain("if (existing) return")
+		expect(method).toContain("if (qs?.signersConfirmedAt) return")
 		expect(method).toContain("clientNeedsLiveSign")
 		expect(method).toContain('signerRole: "principal"')
 		expect(method).toContain('signerRole: "notary"')
 		expect(method).not.toContain("ensurePresignedInvitedPartiesAsMeetingSigners")
 		expect(method).not.toContain("preSignedInvitedPartyEmailsFromSigningDetails")
+	})
+
+	it("live documents still do not go through mixed reconcile", () => {
+		const listStart = source.indexOf("async listMeetingDocumentSigners(")
+		const listEnd = source.indexOf("private async syncMeetingSignaturesFromDoconchain(")
+		const listMethod = source.slice(listStart, listEnd)
+		expect(listMethod).toContain("if (isPreSigned && presignedHasDoconchainProject(qs ?? {}))")
+		expect(listMethod).toContain("reconcileMixedPreSignedMeetingSigners")
 	})
 
 	it("ENB ensurePresigned is a no-op for already-assigned viewers and uses onConflictDoNothing", () => {

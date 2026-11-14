@@ -147,7 +147,11 @@ import {
 	isReviewManagedAppointment,
 	REVIEW_MANAGED_PARTICIPANTS_LOCKED_MESSAGE,
 } from "./lib/is-review-managed-appointment"
-import { mixedToSignReconcileFields } from "./lib/mixed-to-sign-reconcile-status"
+import {
+	assignedToSignUserIds,
+	mixedToSignReconcileFields,
+	shouldEnrollMixedToSignParty,
+} from "./lib/mixed-to-sign-reconcile-status"
 import type { MeetingEnbSigningService } from "./meeting-enb-signing.service"
 
 type MeetingSignerRole = "notary" | "principal" | "witness"
@@ -4214,6 +4218,8 @@ export class MeetingSignersService {
 		const qs = await this.loadQuicksignProjectForDocument(enpUserId, documentId, appointmentId)
 		const isPreSignedEnpDoconchain =
 			qs?.id !== undefined && qs?.id !== null && presignedHasDoconchainProject(qs)
+		// After Add Signers save, do not seed the booking client or anyone else.
+		if (qs?.signersConfirmedAt) return
 
 		const now = new Date()
 		const rows: (typeof meetingSignatureRequests.$inferInsert)[] = []
@@ -4769,6 +4775,13 @@ export class MeetingSignersService {
 		}
 		toSignUserIds.delete(args.enpUserId)
 
+		const qs = await this.loadQuicksignProjectForDocument(
+			args.enpUserId,
+			args.documentId,
+			args.appointmentId
+		)
+		const signersConfirmed = Boolean(qs?.signersConfirmedAt)
+
 		const now = new Date()
 		const roleForToSign = (userId: string): MeetingSignerRole => {
 			const meta = userMeta.get(userId)
@@ -4783,6 +4796,11 @@ export class MeetingSignersService {
 		for (const userId of toSignUserIds) {
 			const role = roleForToSign(userId)
 			const existingRow = existing.find(r => r.signerUserId === userId)
+			const enroll = shouldEnrollMixedToSignParty({
+				signersConfirmed,
+				alreadyAssigned: Boolean(existingRow),
+			})
+			if (enroll === "skip") continue
 			const [updated] = await db
 				.update(meetingSignatureRequests)
 				.set({
@@ -4799,6 +4817,7 @@ export class MeetingSignersService {
 				)
 				.returning({ id: meetingSignatureRequests.id })
 			if (updated) continue
+			if (enroll !== "insert") continue
 			await db.insert(meetingSignatureRequests).values({
 				appointmentId: args.appointmentId,
 				documentFileObjectId: args.documentId,
@@ -4823,7 +4842,7 @@ export class MeetingSignersService {
 				)
 			)
 			.limit(1)
-		if (!enpRow) {
+		if (!enpRow && !signersConfirmed) {
 			await db.insert(meetingSignatureRequests).values({
 				appointmentId: args.appointmentId,
 				documentFileObjectId: args.documentId,
@@ -4873,8 +4892,13 @@ export class MeetingSignersService {
 			order += 1
 		}
 
+		const assignedUserIds = new Set(rows.map(r => r.signerUserId))
 		return {
-			toSignUserIds,
+			toSignUserIds: assignedToSignUserIds({
+				signersConfirmed,
+				toSignUserIds,
+				assignedUserIds,
+			}),
 			liveSignerIdsInOrder: live.map(r => r.signerUserId),
 		}
 	}
@@ -4888,6 +4912,14 @@ export class MeetingSignersService {
 		documentId: string
 		enpUserId: string
 	}): Promise<{ userId: string; role: MeetingSignerRole }[]> {
+		const qs = await this.loadQuicksignProjectForDocument(
+			args.enpUserId,
+			args.documentId,
+			args.appointmentId
+		)
+		// After the ENP confirms the list, do not auto-add unselected presigned viewers.
+		if (qs?.signersConfirmedAt) return []
+
 		const existing = await db
 			.select({
 				signerUserId: meetingSignatureRequests.signerUserId,
