@@ -3,7 +3,7 @@ import { ORPCError } from "@orpc/server"
 import { and, asc, eq, inArray, isNull, like } from "drizzle-orm"
 
 import { enpProfiles, quicksignProjects, registryActs, signingAuditEvents } from "@repo/db/schema"
-import { clauseKeyForAct } from "@repo/notarial-pdf"
+import { clauseKeyForAct, type FrameSkipReport } from "@repo/notarial-pdf"
 import type { CertificateSource, TrustAnchorStore } from "@repo/signing"
 
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
@@ -16,18 +16,19 @@ import { reserveEnbEntriesForPaidQuote } from "@/modules/v1/registry/lib/reserve
 
 import {
 	assertEnpLedgerSignature,
-	composeQsignNotarizedPackage,
+	composeQsignNotarizedPackageWithReport,
 	loadCeremonySignatures,
 	loadNotarialRenderInput,
 	loadNotaryCertificateFieldGeometry,
 	loadNotaryCertificateSignatureInk,
 	sha256Hex,
 	withNotaryCertificateInk,
+	type ComposedQsignPackage,
 } from "./qsign-notarize-package"
 import { certificateLayoutVersionForNotaryField } from "./qsign-notary-certificate-field"
 import { handoffEnpNotarization, type HeldEnpKeystore } from "./qsign-signing.enp"
 import { readCeremonyLink, type SigningTx } from "./qsign-signing.lock"
-import type { EnpHandoffContext, QsignEnpHandoff } from "./qsign-signing.ports"
+import type { EnpHandoffContext, EnpHandoffResult, QsignEnpHandoff } from "./qsign-signing.ports"
 
 /** Same refusal Qsign uses when the trust store has no anchors. */
 const ANCHORS_UNSET_MESSAGE =
@@ -54,7 +55,7 @@ type PackageBuilder = {
 		project: ProjectSealRow
 		material: HeldEnpKeystore
 		orgSeal: CertificateSource | null
-	}): Promise<Uint8Array>
+	}): Promise<ComposedQsignPackage>
 }
 
 let notarizeGap: (() => Promise<void>) | null = null
@@ -89,7 +90,7 @@ export class QsignNotarizedPackageBuilder implements PackageBuilder {
 		project: ProjectSealRow
 		material: HeldEnpKeystore
 		orgSeal: CertificateSource | null
-	}): Promise<Uint8Array> {
+	}): Promise<ComposedQsignPackage> {
 		const original = await this.files.readStoredFileBuffer(input.project.documentFileObjectId)
 		if (!original?.length || original.subarray(0, 4).toString("ascii") !== "%PDF") {
 			throw new ORPCError("BAD_REQUEST", { message: "The original PDF is not available." })
@@ -107,7 +108,7 @@ export class QsignNotarizedPackageBuilder implements PackageBuilder {
 			sealedInput.affiants.length,
 			clauseKeyForAct(sealedInput.actType)
 		)
-		return composeQsignNotarizedPackage({
+		return composeQsignNotarizedPackageWithReport({
 			originalPdf: original,
 			signatures,
 			renderInput: sealedInput,
@@ -141,7 +142,7 @@ export class QsignNotarizeSealService implements QsignEnpHandoff {
 		ctx: EnpHandoffContext,
 		persistCeremony: () => Promise<void>,
 		material?: HeldEnpKeystore
-	): Promise<void> {
+	): Promise<EnpHandoffResult> {
 		if (ctx.signingProvider !== "qsign") handoffEnpNotarization(ctx.signingProvider)
 
 		const projects = await this.loadProjects(ctx)
@@ -164,7 +165,7 @@ export class QsignNotarizeSealService implements QsignEnpHandoff {
 
 		const primary = primaryProject(ctx, projects)
 		await this.reserveRegistryActs(projects)
-		const bytes = await this.builder().compose({
+		const { bytes, frameSkips } = await this.builder().compose({
 			tx: ctx.tx,
 			ctx,
 			project: primary,
@@ -181,8 +182,9 @@ export class QsignNotarizeSealService implements QsignEnpHandoff {
 			tx: ctx.tx,
 		})
 		if (notarizeUploadGap) await notarizeUploadGap()
-		await this.linkPackage(ctx, projects, uploaded.fileObjectId, sha256)
+		await this.linkPackage(ctx, projects, uploaded.fileObjectId, sha256, frameSkips)
 		await persistCeremony()
+		return { frameSkips }
 	}
 
 	/**
@@ -271,7 +273,8 @@ export class QsignNotarizeSealService implements QsignEnpHandoff {
 		ctx: EnpHandoffContext,
 		projects: ProjectSealRow[],
 		fileObjectId: string,
-		sha256: string
+		sha256: string,
+		frameSkips: readonly FrameSkipReport[]
 	) {
 		const signedAt = ctx.signedAt
 		for (const project of projects) {
@@ -295,6 +298,13 @@ export class QsignNotarizeSealService implements QsignEnpHandoff {
 					sha256,
 					fileObjectId,
 					platformSeal: Boolean(this.orgSeal),
+					// A durable record of what the sealed package went out without (QUA-630).
+					frameSkips: frameSkips.map(({ pageNumber, part, code, reason }) => ({
+						pageNumber,
+						part,
+						code,
+						reason,
+					})),
 				}),
 			])
 			await ctx.tx

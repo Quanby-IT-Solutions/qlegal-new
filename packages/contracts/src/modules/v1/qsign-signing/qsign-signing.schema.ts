@@ -92,6 +92,22 @@ export const ReplaceSigningFieldsResultSchema = z.object({
 })
 
 /**
+ * QUA-630. A part of the notarial frame (header, seal card, "Page X of N") that was left
+ * off an uploaded page, and why. The frame is never moved or shrunk to avoid content; it is
+ * left out and reported here to the ENP, in the preview, at plot, and at Complete.
+ */
+export const FrameSkipSchema = z.object({
+	/** 1-based page number in the package, as the backdrop shows it. */
+	pageNumber: z.number().int().positive(),
+	part: z.enum(["header", "footer", "page"]),
+	code: z.enum(["COVERS_CONTENT", "PAGE_TOO_SMALL", "OVERLAPS_PAGE_LABEL"]),
+	/** Short machine-oriented reason, for logs and audit. */
+	reason: z.string(),
+	/** One sentence the ENP can read, e.g. "Page 3: The seal card was left off because ...". */
+	message: z.string(),
+})
+
+/**
  * Placement backdrop: the original pages with the notarial certificate page
  * appended, exactly as sealing will append it. Source pages are copied without
  * scaling or translation, so field coordinates need no conversion. Only the
@@ -102,6 +118,8 @@ export const NotarialBackdropSchema = z.object({
 	pdfBase64: z.string().min(1),
 	pageCount: z.number().int().positive(),
 	contentPageCount: z.number().int().positive(),
+	/** Frame parts left off a page in this preview. Empty when every page got its frame. */
+	frameSkips: z.array(FrameSkipSchema).default([]),
 })
 
 /**
@@ -144,6 +162,8 @@ export const CompleteSigningResultSchema = z.object({
 	signedAt: z.string().datetime(),
 	role: SigningFieldRoleSchema,
 	assentVersionId: z.string().min(1),
+	/** Set for the ENP's seal: the frame parts the sealed package went out without. */
+	frameSkips: z.array(FrameSkipSchema).default([]),
 })
 
 export const DeclineSigningResultSchema = z.object({
@@ -169,4 +189,5 @@ export type CompleteQsignSignatureRequest = z.infer<typeof CompleteQsignSignatur
 export type CompleteSigningInput = z.infer<typeof CompleteSigningSchema>
 export type SignSigningFieldInput = z.infer<typeof SignSigningFieldSchema>
 export type DeclineSigningInput = z.infer<typeof DeclineSigningSchema>
+export type FrameSkip = z.infer<typeof FrameSkipSchema>
 export type NotarialBackdrop = z.infer<typeof NotarialBackdropSchema>

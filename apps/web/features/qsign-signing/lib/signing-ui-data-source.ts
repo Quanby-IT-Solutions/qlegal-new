@@ -1,4 +1,5 @@
 import type {
+	FrameSkip,
 	NotarialBackdrop,
 	SigningField,
 	SigningFieldInput,
@@ -156,6 +157,8 @@ export type QsignNotarialBackdrop = {
 	url: string
 	/** Only pages up to here may carry fields; the rest is the certificate. */
 	contentPageCount: number
+	/** Frame parts (header, seal card, page label) this preview leaves off a page, and why. */
+	frameSkips: FrameSkip[]
 	release: () => void
 }
 
@@ -183,6 +186,7 @@ export async function loadQsignNotarialBackdrop(
 		return {
 			url,
 			contentPageCount: backdrop.contentPageCount,
+			frameSkips: backdrop.frameSkips ?? [],
 			release: () => URL.revokeObjectURL(url),
 		}
 	} catch {
@@ -275,4 +279,11 @@ function readErrorRecords(error: unknown): Record<string, unknown>[] {
 		}
 	}
 	return records
+}
+
+/** The `frameSkips` a Complete result carries (the ENP's seal only), or none. */
+export function frameSkipsFromCompleteResult(result: unknown): FrameSkip[] {
+	if (!result || typeof result !== "object") return []
+	const skips = (result as { frameSkips?: unknown }).frameSkips
+	return Array.isArray(skips) ? (skips as FrameSkip[]) : []
 }

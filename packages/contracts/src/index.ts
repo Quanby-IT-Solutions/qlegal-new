@@ -429,6 +429,7 @@ export type {
 	CompleteQsignSignatureRequest,
 	CompleteSigningInput,
 	DeclineSigningInput,
+	FrameSkip,
 	NotarialBackdrop,
 	SigningField,
 	SigningFieldInput,
@@ -437,6 +438,7 @@ export type {
 } from "./modules/v1/qsign-signing/qsign-signing.schema.js"
 export {
 	CompleteQsignSignatureRequestSchema,
+	FrameSkipSchema,
 	NotarySignsLastErrorDataSchema,
 	QsignStepUpErrorDataSchema,
 	SigningFieldInputSchema,

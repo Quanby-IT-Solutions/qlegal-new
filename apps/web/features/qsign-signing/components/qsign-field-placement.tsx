@@ -2,7 +2,7 @@
 
 import * as React from "react"
 
-import type { SigningScope } from "@repo/contracts"
+import type { FrameSkip, SigningScope } from "@repo/contracts"
 import {
 	FieldPlacementEditor,
 	recipientColorAt,
@@ -34,6 +34,7 @@ import {
 	type QsignNotarialBackdrop,
 	type ReplaceSigningFieldsResult,
 } from "../lib/signing-ui-data-source"
+import { QsignFrameSkipNotice } from "./qsign-frame-skip-notice"
 
 type QsignFieldPlacementProps = {
 	scope: SigningScope
@@ -72,6 +73,8 @@ export function QsignFieldPlacement({
 	const [url, setUrl] = React.useState<string | null>(null)
 	const [backdrop, setBackdrop] = React.useState<QsignNotarialBackdrop | null>(null)
 	const backdropRef = React.useRef<QsignNotarialBackdrop | null>(null)
+	// Kept apart from the backdrop: a dropped preview does not change what sealing leaves off.
+	const [frameSkips, setFrameSkips] = React.useState<FrameSkip[]>([])
 	const [fields, setFields] = React.useState<SigningUiField[]>([])
 	const [frozen, setFrozen] = React.useState(false)
 	const [error, setError] = React.useState<string | null>(null)
@@ -117,6 +120,7 @@ export function QsignFieldPlacement({
 				backdropRef.current?.release()
 				backdropRef.current = loadedBackdrop
 				setBackdrop(loadedBackdrop)
+				setFrameSkips(loadedBackdrop?.frameSkips ?? [])
 				setUrl(document.url)
 				const listed = await dataSource.listFields(documentId)
 				if (cancelled) return
@@ -163,6 +167,7 @@ export function QsignFieldPlacement({
 					{PLACEMENT_FROZEN_MESSAGE}
 				</p>
 			) : null}
+			<QsignFrameSkipNotice skips={frameSkips} />
 			{error ? (
 				<p className="text-destructive text-sm" role="alert">
 					{error}
@@ -295,8 +300,6 @@ function toExistingFields(fields: readonly SigningUiField[]): DocumentField[] {
 		recipientId: field.recipientId ?? "",
 		placeholder: field.placeholder,
 		purpose:
-			field.purpose === "notary_certificate_signature"
-				? "notary_certificate_signature"
-				: null,
+			field.purpose === "notary_certificate_signature" ? "notary_certificate_signature" : null,
 	}))
 }

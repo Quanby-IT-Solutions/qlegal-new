@@ -9,6 +9,16 @@ import { QsignSignerCeremony } from "./qsign-signer-ceremony"
 
 const completeSigning = vi.fn()
 const signSigningField = vi.fn()
+const toastWarning = vi.hoisted(() => vi.fn())
+
+vi.mock("sonner", () => ({
+	toast: Object.assign(vi.fn(), {
+		error: vi.fn(),
+		success: vi.fn(),
+		info: vi.fn(),
+		warning: toastWarning,
+	}),
+}))
 
 vi.mock("@repo/signing-ui", async importOriginal => {
 	const actual = await importOriginal<typeof import("@repo/signing-ui")>()
@@ -142,6 +152,7 @@ async function applyTypedSignature(user: ReturnType<typeof userEvent.setup>, nam
 describe("QsignSignerCeremony", () => {
 	beforeEach(() => {
 		completeSigning.mockReset()
+		toastWarning.mockReset()
 		signSigningField.mockReset()
 		completeSigning.mockResolvedValue({ ok: true })
 		signSigningField.mockResolvedValue({ ok: true })
@@ -253,9 +264,9 @@ describe("QsignSignerCeremony", () => {
 
 		await waitFor(() => {
 			const viewers = screen.getAllByTestId("qsign-pdf-viewer")
-			expect(viewers.some(v => v.getAttribute("data-fields")?.includes("field-principal:r:ink"))).toBe(
-				true
-			)
+			expect(
+				viewers.some(v => v.getAttribute("data-fields")?.includes("field-principal:r:ink"))
+			).toBe(true)
 			expect(viewers.some(v => v.getAttribute("data-fields")?.includes("field-enp:i"))).toBe(true)
 		})
 		expect(screen.queryByRole("button", { name: "Sign Principal signature" })).toBeNull()
@@ -326,5 +337,101 @@ describe("QsignSignerCeremony", () => {
 		expect(second).not.toHaveProperty("assentPresentationId")
 		expect(storage).not.toHaveBeenCalled()
 		storage.mockRestore()
+	})
+
+	describe("seal-card skips are surfaced to the ENP (QUA-630)", () => {
+		const cardSkip = {
+			pageNumber: 2,
+			part: "footer" as const,
+			code: "COVERS_CONTENT" as const,
+			reason: "footer seal card would cover document content",
+			message:
+				"Page 2: The seal card was left off because it would cover content in the bottom-right corner of the page.",
+		}
+
+		function backdropWith(frameSkips: unknown[]) {
+			const signing = (
+				orpcClient as unknown as {
+					qsignSigning: { getNotarialBackdrop: ReturnType<typeof vi.fn> }
+				}
+			).qsignSigning
+			signing.getNotarialBackdrop.mockResolvedValueOnce({
+				scope: { kind: "quicksign", quicksignProjectId: "project-1" },
+				pdfBase64: Buffer.from("%PDF-1.4").toString("base64"),
+				pageCount: 3,
+				contentPageCount: 2,
+				frameSkips,
+			})
+		}
+
+		it("AC1: the preview tells the ENP which page loses what, and why", async () => {
+			backdropWith([cardSkip])
+			renderEnp(false)
+			const notice = await screen.findByTestId("qsign-frame-skip-notice")
+			expect(notice).toHaveTextContent(cardSkip.message)
+		})
+
+		it("AC1: a clean preview shows no notice", async () => {
+			backdropWith([])
+			renderEnp(false)
+			await waitForSignNextEnabled()
+			expect(screen.queryByTestId("qsign-frame-skip-notice")).toBeNull()
+		})
+
+		it("does not show the notice to a principal, who is not the one sealing", async () => {
+			backdropWith([cardSkip])
+			render(
+				<QsignSignerCeremony
+					scope={scope}
+					signer={{ id: "signer-1", name: "Elena Cruz", role: "principal" }}
+					fieldOwnerId="signer-1"
+				/>
+			)
+			await waitFor(() =>
+				expect(screen.getAllByTestId("qsign-pdf-viewer").length).toBeGreaterThan(0)
+			)
+			expect(screen.queryByTestId("qsign-frame-skip-notice")).toBeNull()
+		})
+
+		it("AC2: Complete tells the ENP what the sealed package went out without", async () => {
+			const user = userEvent.setup()
+			completeSigning.mockResolvedValueOnce({
+				signedAt: "2026-11-14T08:00:00.000Z",
+				role: "notary",
+				assentVersionId: QSIGN_ASSENT_VERSION_ID,
+				frameSkips: [cardSkip],
+			})
+			renderEnp(false)
+			await applyTypedSignature(user)
+			await user.click(screen.getByRole("button", { name: "Review & complete" }))
+			const tools = screen.getByRole("dialog", { name: "Signing tools" })
+			await user.click(within(tools).getByRole("checkbox", { name: QSIGN_ASSENT_WORDING }))
+			await user.click(within(tools).getByRole("button", { name: "Complete signature" }))
+
+			await waitFor(() =>
+				expect(toastWarning).toHaveBeenCalledWith(
+					"Sealed, but some pages are missing part of the notarial frame.",
+					expect.objectContaining({ description: cardSkip.message })
+				)
+			)
+		})
+
+		it("AC3: a Complete with nothing skipped raises no warning", async () => {
+			const user = userEvent.setup()
+			completeSigning.mockResolvedValueOnce({
+				signedAt: "2026-11-14T08:00:00.000Z",
+				role: "notary",
+				assentVersionId: QSIGN_ASSENT_VERSION_ID,
+				frameSkips: [],
+			})
+			renderEnp(false)
+			await applyTypedSignature(user)
+			await user.click(screen.getByRole("button", { name: "Review & complete" }))
+			const tools = screen.getByRole("dialog", { name: "Signing tools" })
+			await user.click(within(tools).getByRole("checkbox", { name: QSIGN_ASSENT_WORDING }))
+			await user.click(within(tools).getByRole("button", { name: "Complete signature" }))
+			await waitFor(() => expect(completeSigning).toHaveBeenCalled())
+			expect(toastWarning).not.toHaveBeenCalled()
+		})
 	})
 })

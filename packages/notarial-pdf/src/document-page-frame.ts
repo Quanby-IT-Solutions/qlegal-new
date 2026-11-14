@@ -143,11 +143,49 @@ const SC_INK = rgb(0.4, 0.4, 0.4)
 
 const LOGO_FLOOR = REFERENCE_FRAME.headerHeight * MIN_FRAME_SCALE * 0.9
 
+/** Why a part of the frame was left off a page. Stable: clients may switch on it. */
+export type FrameSkipCode = "COVERS_CONTENT" | "PAGE_TOO_SMALL" | "OVERLAPS_PAGE_LABEL"
+
 export type FrameMarginSkip = {
 	/** 1-based page number. */
 	pageNumber: number
 	part: "header" | "footer" | "page"
 	reason: string
+	code: FrameSkipCode
+}
+
+/** A skip as the ENP is told about it (QUA-630): where, why, and a sentence to show. */
+export type FrameSkipReport = FrameMarginSkip & { message: string }
+
+const FRAME_PART_NAME = {
+	header: "The Notario.PH header",
+	footer: "The seal card",
+	page: "The “Page X of N” label",
+} as const
+
+const FRAME_SKIP_WHY: Record<FrameSkipCode, (part: FrameMarginSkip["part"]) => string> = {
+	COVERS_CONTENT: part =>
+		part === "footer"
+			? "it would cover content in the bottom-right corner of the page"
+			: part === "header"
+				? "it would cover content at the top of the page"
+				: "it would cover content at the bottom of the page",
+	// The QUA-567 rule: the card is sized to the page, and a page too narrow for the
+	// smallest card (beside the page label) gets none.
+	PAGE_TOO_SMALL: () => "the page is too small to hold it",
+	OVERLAPS_PAGE_LABEL: () => "it would overlap the page label",
+}
+
+/**
+ * One plain sentence per skipped part, for the preview, the plot screen and Complete. The
+ * seal card, header and label are never moved or shrunk to avoid content: they are left off
+ * and reported (the owner decides later whether that should change).
+ */
+export function describeFrameSkips(skips: readonly FrameMarginSkip[]): FrameSkipReport[] {
+	return skips.map(skip => ({
+		...skip,
+		message: `Page ${skip.pageNumber}: ${FRAME_PART_NAME[skip.part]} was left off because ${FRAME_SKIP_WHY[skip.code](skip.part)}.`,
+	}))
 }
 
 export type DocumentPageStamp = {
@@ -383,6 +421,7 @@ function drawDocumentPage(
 			pageNumber: index + 1,
 			part: "header",
 			reason: "header would cover document content",
+			code: "COVERS_CONTENT",
 		})
 	} else {
 		page.drawImage(drawn.logos.notario, header.leftLogo)
@@ -396,12 +435,14 @@ function drawDocumentPage(
 			pageNumber: index + 1,
 			part: "footer",
 			reason: "page cannot hold the notarial frame",
+			code: "PAGE_TOO_SMALL",
 		})
 	} else if (hitsContent(card, content, view)) {
 		skips.push({
 			pageNumber: index + 1,
 			part: "footer",
 			reason: "footer seal card would cover document content",
+			code: "COVERS_CONTENT",
 		})
 	} else if (overlaps(card, label)) {
 		// Defensive: referenceDocumentCard already clears the label.
@@ -409,6 +450,7 @@ function drawDocumentPage(
 			pageNumber: index + 1,
 			part: "footer",
 			reason: "footer seal card would overlap the page label",
+			code: "OVERLAPS_PAGE_LABEL",
 		})
 	} else {
 		drawSealCard(page, card, drawn)
@@ -467,6 +509,7 @@ function drawPageLabel(
 			pageNumber: index + 1,
 			part: "page",
 			reason: "page cannot hold the notarial frame",
+			code: "PAGE_TOO_SMALL",
 		})
 		return
 	}
@@ -475,6 +518,7 @@ function drawPageLabel(
 			pageNumber: index + 1,
 			part: "page",
 			reason: "page label would cover document content",
+			code: "COVERS_CONTENT",
 		})
 		return
 	}

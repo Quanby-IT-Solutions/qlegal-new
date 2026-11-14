@@ -12,6 +12,7 @@ import {
 	certificateLayoutVersionForClause,
 	clauseKeyForAct,
 	composeResolvedNotarizedPdf,
+	describeFrameSkips,
 	enpCommissionVerifyUrl,
 	generateVerificationCode,
 	juratSnapshotFromNotarialRenderInput,
@@ -19,6 +20,7 @@ import {
 	NotarialRenderError,
 	renderNotarialCertificate,
 	stampNotarialDocumentPages,
+	type FrameSkipReport,
 	type SignatureToMerge,
 } from "@repo/notarial-pdf"
 import type { NotarialRenderAct, NotarialRenderInput } from "@repo/qsign-contracts/notarial-render"
@@ -105,6 +107,15 @@ export type NotarizedPackageInput = {
 export async function composeQsignNotarizedPackage(
 	input: NotarizedPackageInput
 ): Promise<Uint8Array> {
+	return (await composeQsignNotarizedPackageWithReport(input)).bytes
+}
+
+/** The sealed package plus every frame part it went out without (QUA-630). */
+export type ComposedQsignPackage = { bytes: Uint8Array; frameSkips: FrameSkipReport[] }
+
+export async function composeQsignNotarizedPackageWithReport(
+	input: NotarizedPackageInput
+): Promise<ComposedQsignPackage> {
 	assertEnpLedgerSignature(input.renderInput.enp.signatureImage)
 	try {
 		return await composeQsignNotarizedPackageBytes(input)
@@ -115,7 +126,7 @@ export async function composeQsignNotarizedPackage(
 
 async function composeQsignNotarizedPackageBytes(
 	input: NotarizedPackageInput
-): Promise<Uint8Array> {
+): Promise<ComposedQsignPackage> {
 	const merged = await mergeSignatures(input.originalPdf, input.signatures)
 	const layoutVersion =
 		input.layoutVersion ??
@@ -145,7 +156,7 @@ async function composeQsignNotarizedPackageBytes(
 		// signature covers them. v10 and older keep the registration frame.
 		pageFrame: referenceFrame ? "qsign-reference" : "registration",
 	})
-	const packageBytes = referenceFrame
+	const stamped = referenceFrame
 		? await stampReferenceFrame(resolved.bytes, {
 				layoutVersion: layout.version,
 				notary: {
@@ -161,7 +172,9 @@ async function composeQsignNotarizedPackageBytes(
 				),
 				certificatePages: appended.certificatePages,
 			})
-		: resolved.bytes
+		: { bytes: resolved.bytes, frameSkips: [] }
+	const packageBytes = stamped.bytes
+	const frameSkips = stamped.frameSkips
 
 	const enpSigned = await signPdfPades({
 		pdf: packageBytes,
@@ -171,7 +184,7 @@ async function composeQsignNotarizedPackageBytes(
 		name: input.certificate.subjectCommonName ?? undefined,
 	})
 
-	if (!input.orgSeal) return enpSigned.bytes
+	if (!input.orgSeal) return { bytes: enpSigned.bytes, frameSkips }
 
 	const sealKeystore = await input.orgSeal.load()
 	try {
@@ -183,7 +196,7 @@ async function composeQsignNotarizedPackageBytes(
 			reason: SEAL_REASON,
 			name: NOTARIO_COMPANY_NAME,
 		})
-		return sealed.bytes
+		return { bytes: sealed.bytes, frameSkips }
 	} finally {
 		releaseKeystore(sealKeystore)
 	}
@@ -365,16 +378,20 @@ async function stampReferenceFrame(
 		commissionUrl: string
 		certificatePages: number
 	}
-): Promise<Uint8Array> {
+): Promise<{ bytes: Uint8Array; frameSkips: FrameSkipReport[] }> {
 	const pdf = await PDFDocument.load(bytes)
 	const skips = await stampNotarialDocumentPages(pdf, {
 		...input,
 		totalPages: pdf.getPageCount(),
 	})
+	// Still logged for the server, and now also returned so the ENP is told (QUA-630).
 	for (const skip of skips) {
 		notarySignatureLog.warn(`Page ${skip.pageNumber} ${skip.part} skipped: ${skip.reason}`)
 	}
-	return pdf.save({ useObjectStreams: false })
+	return {
+		bytes: await pdf.save({ useObjectStreams: false }),
+		frameSkips: describeFrameSkips(skips),
+	}
 }
 
 async function appendCertificate(

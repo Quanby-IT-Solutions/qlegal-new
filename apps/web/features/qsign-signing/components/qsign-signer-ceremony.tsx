@@ -5,14 +5,11 @@ import { toast } from "sonner"
 
 import {
 	completeQsignSignatureRequestFromSignerFlow,
+	type FrameSkip,
 	type SigningField,
 	type SigningScope,
 } from "@repo/contracts"
-import {
-	SignerFlow,
-	type SigningUiDataSource,
-	type SigningUiField,
-} from "@repo/signing-ui"
+import { SignerFlow, type SigningUiDataSource, type SigningUiField } from "@repo/signing-ui"
 
 import { Button } from "@/core/components/ui/button"
 import {
@@ -37,14 +34,13 @@ import {
 } from "../lib/ceremony-fields"
 import { isQsignStepUp } from "../lib/is-step-up"
 import {
+	frameSkipsFromCompleteResult,
 	loadQsignNotarialBackdrop,
 	type QsignNotarialBackdrop,
 } from "../lib/signing-ui-data-source"
-import {
-	CeremonyDesktopShell,
-	CeremonyMobileShell,
-} from "./ceremony-signing-shell"
 import { CeremonySignatureDialog } from "./ceremony-signature-dialog"
+import { CeremonyDesktopShell, CeremonyMobileShell } from "./ceremony-signing-shell"
+import { QsignFrameSkipNotice } from "./qsign-frame-skip-notice"
 
 type CeremonyClient = {
 	qsignSigning: {
@@ -130,6 +126,7 @@ export function QsignSignerCeremony({
 	const [peerFields, setPeerFields] = useState<SigningUiField[]>([])
 	const [documentUrl, setDocumentUrl] = useState<string | null>(null)
 	const backdropRef = useRef<QsignNotarialBackdrop | null>(null)
+	const [frameSkips, setFrameSkips] = useState<FrameSkip[]>([])
 	const [code, setCode] = useState("")
 	const [stepUp, setStepUp] = useState<{
 		resolve: (value: string | null) => void
@@ -169,11 +166,21 @@ export function QsignSignerCeremony({
 			},
 			submit: async (_documentId, input) => {
 				const body = completeQsignSignatureRequestFromSignerFlow(input ?? {})
-				return signing.completeSigning({
+				const result = await signing.completeSigning({
 					scope: scopeRef.current,
 					...body,
 					clientTimezone: clientTimezone(),
 				})
+				// The ENP's seal reports every frame part the package went out without. The dialog
+				// closes right after this, so say it in a toast that outlives it (QUA-630).
+				const skipped = frameSkipsFromCompleteResult(result)
+				if (skipped.length > 0) {
+					toast.warning("Sealed, but some pages are missing part of the notarial frame.", {
+						description: skipped.map(skip => skip.message).join(" "),
+						duration: 20_000,
+					})
+				}
+				return result
 			},
 		}
 	}, [client, fieldOwnerId, signer.role])
@@ -198,6 +205,7 @@ export function QsignSignerCeremony({
 				if (cancelled) return
 				const owner = { fieldOwnerId, role: signer.role }
 				setDocumentUrl(loadedBackdrop?.url ?? document.url)
+				setFrameSkips(loadedBackdrop?.frameSkips ?? [])
 				setFields(fieldsForCeremony(rows, owner).map(toCeremonyField))
 				// Earlier signers' ink, drawn read-only. The server already limits
 				// who sees whose rows; the ENP receives everyone's.
@@ -234,6 +242,7 @@ export function QsignSignerCeremony({
 			aria-label={`${signer.name} signing`}
 			className={cn(fill && "flex h-full min-h-0 flex-1 flex-col", className)}
 		>
+			{signer.role === "enp" ? <QsignFrameSkipNotice skips={frameSkips} className="mb-2" /> : null}
 			<SignerFlow
 				documentId={documentId}
 				dataSource={dataSource}

@@ -26,10 +26,12 @@ import {
 	CERTIFICATE_REFERENCE_LAYOUT_VERSION,
 	certificateLayout,
 	composeCertificateTemplate,
+	describeFrameSkips,
 	enpCommissionVerifyUrl,
 	NotarialRenderError,
 	stampNotarialDocumentPages,
 	type CertificateLayout,
+	type FrameSkipReport,
 } from "@repo/notarial-pdf"
 import { signatureValueProblem } from "@repo/qsign-contracts/signature-value"
 import type { TrustAnchorStore } from "@repo/signing"
@@ -353,8 +355,11 @@ export class QsignSigningService {
 		const secrets = secretValues(input.passphrase, input.p12Base64)
 		const handoff = this.enpHandoff ?? unavailableEnpNotarizationHandoff
 		let held: HeldEnpKeystore | undefined
+		// What the seal went out without. A lock retry runs the callback again and overwrites it.
+		let frameSkips: FrameSkipReport[] = []
 		try {
 			await runSigningTransaction(input.scope, options, async tx => {
+				frameSkips = []
 				await this.assertCeremonyOpen(tx, input.scope)
 				await this.assertScheduleOpen(tx, input.scope, userId)
 				if (party.caller.role === "notary") await this.assertNotaryLast(tx, party)
@@ -388,7 +393,7 @@ export class QsignSigningService {
 				if (party.caller.role === "notary") {
 					// The seal runs in this transaction. A throw rolls the notary
 					// signature and the ceremony audits back with it.
-					await handoff.complete(
+					const sealed = await handoff.complete(
 						{
 							tx,
 							scope: input.scope,
@@ -399,6 +404,7 @@ export class QsignSigningService {
 						persistCeremony,
 						held
 					)
+					frameSkips = sealed?.frameSkips ?? []
 				} else {
 					await persistCeremony()
 				}
@@ -417,7 +423,12 @@ export class QsignSigningService {
 			}
 		}
 		await this.syncMeetingEnbAfterComplete(input.scope)
-		return { signedAt: signedAt.toISOString(), role: party.caller.role, assentVersionId }
+		return {
+			signedAt: signedAt.toISOString(),
+			role: party.caller.role,
+			assentVersionId,
+			frameSkips,
+		}
 	}
 
 	/**
@@ -978,6 +989,7 @@ export class QsignSigningService {
 			})
 		}
 		// v11 only. A v10 backdrop is exactly the 4759584 one (QUA-562).
+		let frameSkips: FrameSkipReport[] = []
 		if (layout.version === CERTIFICATE_REFERENCE_LAYOUT_VERSION) {
 			const skips = await stampNotarialDocumentPages(pdf, {
 				layoutVersion: layout.version,
@@ -999,6 +1011,7 @@ export class QsignSigningService {
 			for (const skip of skips) {
 				backdropLog.warn(`Page ${skip.pageNumber} ${skip.part} skipped: ${skip.reason}`)
 			}
+			frameSkips = describeFrameSkips(skips)
 		}
 		if (certificatePages > 0 && userId === party.enpUserId) {
 			await this.ensureNotaryCertificateSignatureField({
@@ -1015,6 +1028,7 @@ export class QsignSigningService {
 			pdfBase64: Buffer.from(composed).toString("base64"),
 			pageCount: contentPageCount + certificatePages,
 			contentPageCount,
+			frameSkips,
 		}
 	}
 

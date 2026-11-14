@@ -6,13 +6,14 @@
  */
 
 import jsQR from "jsqr"
-import { degrees, PDFDocument, rgb, StandardFonts } from "pdf-lib"
+import { degrees, PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from "pdf-lib"
 import { describe, expect, it } from "vitest"
 
 import { loadNotarialAssets } from "./assets.js"
 import { certificateLayout, certificatePageHasHeader } from "./certificate-layout.js"
 import { certificateNotaryPrefill } from "./certificate-prefill.js"
 import {
+	describeFrameSkips,
 	enpCommissionVerifyUrl,
 	REFERENCE_FRAME,
 	REFERENCE_SC_PORTALS,
@@ -394,3 +395,190 @@ function pngSize(bytes: Uint8Array): { width: number; height: number } {
 	const buffer = Buffer.from(bytes)
 	return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) }
 }
+
+describe("skipped frame parts are reported, not hidden (QUA-630)", () => {
+	const A4: [number, number] = [595.28, 841.89]
+
+	/** One content page from `draw`, then a one-page certificate, stamped at v11. */
+	async function stampOne(
+		draw: (page: PDFPage, font: PDFFont, pdf: PDFDocument) => Promise<void> | void,
+		size: [number, number] = A4
+	) {
+		const pdf = await PDFDocument.create()
+		const font = await pdf.embedFont(StandardFonts.Helvetica)
+		const page = pdf.addPage(size)
+		await draw(page, font, pdf)
+		pdf.addPage(size).drawText("JURAT", { x: 72, y: 750, size: 18, font })
+		const skips = await stampNotarialDocumentPages(pdf, {
+			layoutVersion: 11,
+			notary: NOTARY,
+			commissionUrl: COMMISSION_URL,
+			totalPages: 2,
+			certificatePages: 1,
+		})
+		return { pdf, skips, reports: describeFrameSkips(skips) }
+	}
+
+	// The three triggers from the QUA-630 investigation (/workspace/pdf-parse-bug).
+	const footerRule = (page: PDFPage, font: PDFFont) => {
+		page.drawText("SAMPLE MEMORANDUM OF AGREEMENT - FOR REFERENCE ONLY", {
+			x: 36,
+			y: 28,
+			size: 8,
+			font,
+		})
+		page.drawLine({
+			start: { x: 36, y: 22 },
+			end: { x: 559, y: 22 },
+			thickness: 0.5,
+			color: rgb(0, 0, 0),
+		})
+	}
+	const cornerMark = (page: PDFPage, font: PDFFont) => {
+		page.drawText("SAMPLE MEMORANDUM OF AGREEMENT - FOR REFERENCE ONLY    Page 1 of 3", {
+			x: 36,
+			y: 28,
+			size: 8,
+			font,
+		})
+		page.drawText("1/3", { x: 520, y: 20, size: 8, font })
+	}
+	const fullPageImage = async (page: PDFPage, font: PDFFont, pdf: PDFDocument) => {
+		const png = await pdf.embedPng(
+			Buffer.from(
+				"89504e470d0a1a0a0000000d4948445200000002000000020802000000fdc4e9e40000000c4944415408d763f8cfc000000301010018dd8d880000000049454e44ae426082",
+				"hex"
+			)
+		)
+		page.drawImage(png, { x: 0, y: 0, width: A4[0], height: A4[1] })
+		page.drawText("MEMORANDUM OF AGREEMENT", { x: 50, y: 780, size: 18, font })
+	}
+
+	it("a full-width footer rule through the card band reports the seal card as skipped, with why", async () => {
+		const { reports } = await stampOne(footerRule)
+		expect(reports).toHaveLength(1)
+		expect(reports[0]).toMatchObject({
+			pageNumber: 1,
+			part: "footer",
+			code: "COVERS_CONTENT",
+			reason: "footer seal card would cover document content",
+		})
+		expect(reports[0]!.message).toBe(
+			"Page 1: The seal card was left off because it would cover content in the bottom-right corner of the page."
+		)
+	})
+
+	it("ink in the bottom-right corner (a '1/3') reports the seal card as skipped", async () => {
+		const { reports } = await stampOne(cornerMark)
+		expect(reports.map(report => [report.pageNumber, report.part, report.code])).toEqual([
+			[1, "footer", "COVERS_CONTENT"],
+		])
+	})
+
+	it("a page-sized background image reports the header, the seal card and the page label", async () => {
+		const { reports } = await stampOne(fullPageImage)
+		expect(reports.map(report => report.part).sort()).toEqual(["footer", "header", "page"])
+		expect(reports.every(report => report.pageNumber === 1)).toBe(true)
+		expect(reports.every(report => report.code === "COVERS_CONTENT")).toBe(true)
+		const label = reports.find(report => report.part === "page")!
+		expect(label.message).toBe(
+			"Page 1: The “Page X of N” label was left off because it would cover content at the bottom of the page."
+		)
+		expect(reports.find(report => report.part === "header")!.message).toContain(
+			"The Notario.PH header was left off because it would cover content at the top of the page"
+		)
+	})
+
+	it("a page too narrow for the smallest card (the QUA-567 rule) reports it as too small", async () => {
+		// The card shrinks beside the label down to half its size, then there is no card.
+		const { reports, skips } = await stampOne(() => undefined, [200, 400])
+		const footer = reports.find(report => report.part === "footer" && report.pageNumber === 1)
+		expect(footer).toMatchObject({ code: "PAGE_TOO_SMALL" })
+		expect(footer!.message).toBe(
+			"Page 1: The seal card was left off because the page is too small to hold it."
+		)
+		// A skip is only ever reported for an uploaded page, never the certificate.
+		expect(skips.every(skip => skip.pageNumber === 1)).toBe(true)
+	})
+
+	it("reports each page by its own number, and only the pages that were skipped", async () => {
+		const pdf = await PDFDocument.create()
+		const font = await pdf.embedFont(StandardFonts.Helvetica)
+		for (const draw of [
+			() => undefined,
+			() => footerRule(pdf.getPages()[1]!, font),
+			() => undefined,
+			() => cornerMark(pdf.getPages()[3]!, font),
+		]) {
+			pdf.addPage(A4)
+			draw()
+		}
+		pdf.addPage(A4)
+		const skips = await stampNotarialDocumentPages(pdf, {
+			layoutVersion: 11,
+			notary: NOTARY,
+			commissionUrl: COMMISSION_URL,
+			totalPages: 5,
+			certificatePages: 1,
+		})
+		expect(describeFrameSkips(skips).map(report => [report.pageNumber, report.part])).toEqual([
+			[2, "footer"],
+			[4, "footer"],
+		])
+	})
+
+	it("AC3: a clean-margin document gets the seal card and 'Page i of N' on every non-certificate page, and nothing is reported", async () => {
+		const pdf = await PDFDocument.create()
+		const font = await pdf.embedFont(StandardFonts.Helvetica)
+		const sizes: Array<[number, number]> = [A4, [612, 792], A4, [612, 1008], A4]
+		for (const [index, size] of sizes.entries()) {
+			const page = pdf.addPage(size)
+			page.drawText(`Clause ${index + 1}`, { x: 72, y: size[1] - 120, size: 12, font })
+		}
+		pdf.addPage(A4).drawText("JURAT", { x: 72, y: 750, size: 18, font })
+		const skips = await stampNotarialDocumentPages(pdf, {
+			layoutVersion: 11,
+			notary: NOTARY,
+			commissionUrl: COMMISSION_URL,
+			totalPages: pdf.getPageCount(),
+			certificatePages: 1,
+		})
+		expect(skips).toEqual([])
+		expect(describeFrameSkips(skips)).toEqual([])
+		for (let index = 0; index < sizes.length; index += 1) {
+			const text = await pageText(pdf, index)
+			expect(text).toContain(`Page ${index + 1} of 6`)
+			expect(text).toContain(NOTARY.name)
+		}
+	})
+
+	it("AC4: the card keeps the owner's bottom-right corner position and size", () => {
+		// 6 pt in from the right and bottom edges, 214.531 x 59.528 pt at A4 scale.
+		const a4 = referenceDocumentCard(595.28, 841.89)!
+		expect(a4.x + a4.width).toBeCloseTo(595.28 - 6, 3)
+		expect(a4.y).toBe(6)
+		expect(a4.width).toBeCloseTo(214.53, 1)
+		expect(a4.height).toBeCloseTo(59.53, 1)
+		const letter = referenceDocumentCard(612, 792)!
+		expect(letter.x + letter.width).toBeCloseTo(612 - 6, 3)
+		expect(letter.y).toBe(6)
+		expect(REFERENCE_FRAME.cardRight).toBe(6)
+		expect(REFERENCE_FRAME.cardBottom).toBe(6)
+	})
+
+	it("AC4: reporting a skip does not move the card on a page that is not skipped", async () => {
+		const clean = await stampOne(() => undefined)
+		const withFooter = await stampOne(cornerMark)
+		expect(clean.skips).toEqual([])
+		expect(withFooter.skips).toHaveLength(1)
+		const cleanCard = contentPieces(clean.pdf.getPages()[0]!).find(piece =>
+			near(piece, referenceDocumentCard(A4[0], A4[1])!, 1.5)
+		)
+		expect(cleanCard).toBeDefined()
+		// The skipped page has no card drawn where the card would go.
+		const skippedCard = contentPieces(withFooter.pdf.getPages()[0]!).find(piece =>
+			near(piece, referenceDocumentCard(A4[0], A4[1])!, 1.5)
+		)
+		expect(skippedCard).toBeUndefined()
+	})
+})

@@ -4,11 +4,12 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { Readable } from "node:stream"
 import { getTableName } from "drizzle-orm"
-import { PDFDocument } from "pdf-lib"
+import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from "pdf-lib"
 
 import { CompleteQsignSignatureRequestSchema, SigningFieldInputSchema } from "@repo/contracts"
 
 import { db } from "@/common/database/database.client"
+import type * as renderAdapter from "@/common/notarial/qlegal-notarial-render-adapter"
 
 import { completeQsignSignatureRequestFromSignerFlow } from "./qsign-signing.assent"
 import { setOpenValidEnpKeystoreForTest } from "./qsign-signing.enp"
@@ -16,6 +17,34 @@ import { setSigningGapsForTest } from "./qsign-signing.lock"
 import { offPageMessage, placementAccess } from "./qsign-signing.placement"
 import { QsignSigningService } from "./qsign-signing.service"
 import { isStepUp } from "./qsign-signing.step-up"
+
+jest.mock("@/common/notarial/qlegal-notarial-render-adapter", () => {
+	const actual = jest.requireActual<typeof renderAdapter>(
+		"@/common/notarial/qlegal-notarial-render-adapter"
+	)
+	return {
+		...actual,
+		// The backdrop composes the real certificate; only the database-backed prefill is faked.
+		certificatePrefillForPlacement: jest.fn(async () => ({
+			actType: "JURAT",
+			clause: "JURAT",
+			signerCount: 1,
+			prefill: {
+				notary: null,
+				seal: null,
+				verifyBaseUrl: "https://verify.example.test/verify/document",
+				signers: ["Grace Hopper"],
+				edstLabel: "eDST PAID",
+				edstReference: null,
+				edstDetails: [],
+				enbEntry: "1 - 1 - 1 - 2026",
+				swornDate: "1st day of January, 2026",
+				signedStamp: "Digitally signed on 1 January 2026 / 00:00:00 (UTC+8:00)",
+				ipLocation: "IP Geolocation: Fixture City",
+			},
+		})),
+	}
+})
 
 jest.mock("../files/files.service", () => ({
 	FilesService: class FilesService {},
@@ -784,6 +813,8 @@ describe("qsign signing placement", () => {
 			signedAt: expect.any(String),
 			role: "principal",
 			assentVersionId: "policy-v3",
+			// Only the ENP's seal reports frame skips (QUA-630).
+			frameSkips: [],
 		})
 		expect(state.updates).toContainEqual({
 			table: "quicksign_signers",
@@ -1112,6 +1143,49 @@ describe("qsign signing placement", () => {
 		expect(state.inserts).toEqual([])
 	})
 
+	it("returns what the seal went out without, so the ENP is told at Complete (QUA-630 AC2)", async () => {
+		ownerProject()
+		state.signers = [
+			{ id: "signer-1", role: "principal", email: "ada@example.com", signedAt: new Date() },
+			{ id: "notary-1", role: "notary", email: "enp@example.com" },
+		]
+		state.user = { email: "enp@example.com" }
+		state.fields = [
+			signedField({
+				id: "field-n",
+				role: "notary",
+				quicksignSignerId: "notary-1",
+				signedAt: new Date(),
+				signatureValue: "ENP",
+			}),
+		]
+		setOpenValidEnpKeystoreForTest(async () => undefined)
+		const frameSkips = [
+			{
+				pageNumber: 3,
+				part: "footer" as const,
+				code: "COVERS_CONTENT" as const,
+				reason: "footer seal card would cover document content",
+				message:
+					"Page 3: The seal card was left off because it would cover content in the bottom-right corner of the page.",
+			},
+		]
+		const signing = new QsignSigningService(files as never, undefined, undefined, undefined, {
+			complete: async (_ctx, persistCeremony) => {
+				await persistCeremony()
+				return { frameSkips }
+			},
+		})
+		const result = await signing.completeSigning("enp-1", "session-1", {
+			scope: quicksignScope,
+			assentVersionId: "policy-v3",
+			p12Base64: "not-a-real-keystore-base64",
+			passphrase: "pw",
+		})
+		expect(result.role).toBe("notary")
+		expect(result.frameSkips).toEqual(frameSkips)
+	})
+
 	it("commits the notary ceremony once when the handoff calls persistCeremony", async () => {
 		ownerProject()
 		state.signers = [
@@ -1171,5 +1245,77 @@ describe("qsign completeSigning ENB sync", () => {
 		expect(source).toMatch(/QSIGN_ENB_SYNC/)
 		expect(source).toMatch(/syncProgressiveEnbAfterDocumentSigning/)
 		expect(source).toMatch(/autoRecordDoconchainEnbSignaturesIfDocumentComplete/)
+	})
+})
+
+describe("the placement backdrop and preview report skipped frame parts (QUA-630 AC1)", () => {
+	beforeEach(() => {
+		state.project = null
+		state.signers = []
+		state.user = null
+		state.fields = []
+		state.inserts = []
+		state.updates = []
+		state.deletes = []
+		database.select.mockImplementation(() => ({
+			from: (table: unknown) => ({ where: () => chain(rowsFor(table)) }),
+		}))
+		process.env.NODE_ENV = "test"
+	})
+
+	async function backdropFor(draw: (page: PDFPage, font: PDFFont) => void, role: "enp" | "signer") {
+		const pdf = await PDFDocument.create()
+		const font = await pdf.embedFont(StandardFonts.Helvetica)
+		const page = pdf.addPage([595.28, 841.89])
+		page.drawText("Clause 1", { x: 72, y: 700, size: 12, font })
+		draw(page, font)
+		const bytes = await pdf.save()
+		files.openDownloadStreamById.mockResolvedValue({ stream: Readable.from([Buffer.from(bytes)]) })
+		ownerProject()
+		state.user = { email: role === "enp" ? "enp@example.com" : "ada@example.com" }
+		const signing = new QsignSigningService(files as never)
+		return signing.getNotarialBackdrop(role === "enp" ? "enp-1" : "principal-1", quicksignScope)
+	}
+
+	it("lists the page, the part and the reason when a footer rule runs through the card band", async () => {
+		const backdrop = await backdropFor((page, font) => {
+			page.drawText("SAMPLE MEMORANDUM OF AGREEMENT - FOR REFERENCE ONLY", {
+				x: 36,
+				y: 28,
+				size: 8,
+				font,
+			})
+			page.drawLine({
+				start: { x: 36, y: 22 },
+				end: { x: 559, y: 22 },
+				thickness: 0.5,
+				color: rgb(0, 0, 0),
+			})
+		}, "signer")
+		expect(backdrop.frameSkips).toEqual([
+			expect.objectContaining({
+				pageNumber: 1,
+				part: "footer",
+				code: "COVERS_CONTENT",
+				message:
+					"Page 1: The seal card was left off because it would cover content in the bottom-right corner of the page.",
+			}),
+		])
+		expect(backdrop.contentPageCount).toBe(1)
+	})
+
+	it("tells the ENP, who plots the fields, the same thing", async () => {
+		const backdrop = await backdropFor(page => {
+			page.drawText("1/3", { x: 520, y: 20, size: 8 })
+		}, "enp")
+		expect(backdrop.frameSkips.map(skip => [skip.pageNumber, skip.part, skip.code])).toEqual([
+			[1, "footer", "COVERS_CONTENT"],
+		])
+	})
+
+	it("reports nothing for a clean-margin page (AC3)", async () => {
+		const backdrop = await backdropFor(() => undefined, "signer")
+		expect(backdrop.frameSkips).toEqual([])
+		expect(backdrop.pageCount).toBeGreaterThan(1)
 	})
 })

@@ -1,4 +1,5 @@
 import type { SigningScope } from "@repo/contracts"
+import type { FrameSkipReport } from "@repo/notarial-pdf"
 
 import type { HeldEnpKeystore } from "./qsign-signing.enp"
 import type { SigningTx } from "./qsign-signing.lock"
@@ -24,6 +25,9 @@ export type EnpHandoffContext = {
 	signedAt: Date
 }
 
+/** What a seal reports back: the frame parts the sealed package went out without (QUA-630). */
+export type EnpHandoffResult = { frameSkips: FrameSkipReport[] }
+
 export type QsignEnpHandoff = {
 	/**
 	 * Run inside the notary completion transaction. Call `persistCeremony` only
@@ -34,7 +38,7 @@ export type QsignEnpHandoff = {
 		ctx: EnpHandoffContext,
 		persistCeremony: () => Promise<void>,
 		material?: HeldEnpKeystore
-	): Promise<void>
+	): Promise<EnpHandoffResult | void>
 }
 
 export type QsignStepUp = {
