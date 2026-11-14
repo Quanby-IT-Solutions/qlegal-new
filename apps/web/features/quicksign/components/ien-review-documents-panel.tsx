@@ -5,9 +5,8 @@ import { CheckmarkCircle02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import {
-	normalizeSessionSignerRolesForSigningMode,
+	normalizeSessionSignerRoles,
 	type DocumentReviewRequestFile,
-	type DocumentSigningDetails,
 	type MeetingEnbSigningStatus,
 	type SessionSignerRole,
 	type SessionSignerSlot,
@@ -31,8 +30,6 @@ interface ReviewDocumentRow {
 	documentIndex: number
 	documentTitle: string
 	notarizationType: NotarizationType
-	signingMode: "live" | "pre_signed"
-	clientSigningDetails: DocumentSigningDetails | null
 	sessionSignerRoles: SessionSignerRole[]
 	sessionSignerSlots: SessionSignerSlot[]
 	expectedSessionSignerCount: number
@@ -122,17 +119,10 @@ export function IenReviewDocumentsPanel({
 			.map((file, index) => {
 				const projectId = file.quicksignProjectId?.trim()
 				if (!projectId) return null
-				const signingMode: "live" | "pre_signed" =
-					(file.signingMode ?? review.signingMode) === "pre_signed" ? "pre_signed" : "live"
-				const rawRoles = file.sessionSignerRoles ?? review.sessionSignerRoles
 				const expectedSessionSignerCount =
-					rawRoles?.length ??
-					file.expectedSessionSignerCount ??
-					review.expectedSessionSignerCount ??
-					(signingMode === "pre_signed" ? 1 : 2)
-				const sessionSignerRoles = normalizeSessionSignerRolesForSigningMode(
-					rawRoles,
-					signingMode,
+					file.expectedSessionSignerCount ?? review.expectedSessionSignerCount ?? 2
+				const sessionSignerRoles = normalizeSessionSignerRoles(
+					file.sessionSignerRoles ?? review.sessionSignerRoles,
 					expectedSessionSignerCount
 				)
 				const sessionSignerSlots = (
@@ -149,11 +139,9 @@ export function IenReviewDocumentsPanel({
 					notarizationType: (file.notarizationType ??
 						review.notarizationType ??
 						defaultNotarizationType) as NotarizationType,
-					signingMode,
-					clientSigningDetails: file.clientSigningDetails ?? null,
 					sessionSignerRoles,
 					sessionSignerSlots,
-					expectedSessionSignerCount: sessionSignerRoles.length,
+					expectedSessionSignerCount,
 				}
 			})
 			.filter((row): row is ReviewDocumentRow => row !== null)
@@ -354,8 +342,6 @@ export function IenReviewDocumentsPanel({
 							principal={principal}
 							sessionSignerRoles={row.sessionSignerRoles}
 							sessionSignerSlots={row.sessionSignerSlots}
-							signingMode={row.signingMode}
-							clientSigningDetails={row.clientSigningDetails}
 							notarizationType={row.notarizationType}
 							meeting={meeting}
 							onStatusChange={handleStatusChange}

@@ -46,8 +46,6 @@ export const QuicksignProjectSchema = z.object({
 	/** Review booking to cancel before finalize links the signing appointment. */
 	cancellationAppointmentId: z.string().nullable().optional(),
 	plotCompletedAt: z.string().nullable(),
-	/** Present after the ENP confirms the pre-signed/mixed IEN prepare-screen signer checklist. */
-	signersConfirmedAt: z.string().nullable().optional(),
 	principalSigningInviteSentAt: z.string().nullable().optional(),
 	signatories: z.array(
 		z.object({
