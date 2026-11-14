@@ -1,4 +1,8 @@
-import { SIGNING_EVENT_LABELS, signingEventActorRole, signingEventLabel } from "./signing-event-labels"
+import {
+	SIGNING_EVENT_LABELS,
+	signingEventActorRole,
+	signingEventLabel,
+} from "./signing-event-labels"
 
 describe("qsign History signing event labels", () => {
 	it("labels every signing audit event, including the field-change events", () => {

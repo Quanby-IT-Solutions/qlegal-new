@@ -80,9 +80,8 @@ export function QsignPreSessionFieldsCard({
 			<CardHeader>
 				<CardTitle>Signers and signature fields</CardTitle>
 				<CardDescription>
-					Assign signers and place their fields before the session so parties only need to sign
-					once it opens. Nothing here starts the session. The notary certificate field is placed
-					for you.
+					Assign signers and place their fields before the session so parties only need to sign once
+					it opens. Nothing here starts the session. The notary certificate field is placed for you.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-3">

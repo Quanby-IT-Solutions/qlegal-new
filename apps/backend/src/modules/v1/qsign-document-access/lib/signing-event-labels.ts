@@ -32,7 +32,9 @@ export function signingEventLabel(event: string, metadata?: SigningEventMetadata
 				? "Signature fields removed by the ENP's secretary"
 				: "Signature fields removed"
 		}
-		return bySecretary ? "Signature field placed by the ENP's secretary" : SIGNING_EVENT_LABELS[event]!
+		return bySecretary
+			? "Signature field placed by the ENP's secretary"
+			: SIGNING_EVENT_LABELS[event]!
 	}
 	return SIGNING_EVENT_LABELS[event] ?? event
 }

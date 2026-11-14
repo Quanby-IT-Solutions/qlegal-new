@@ -1,7 +1,7 @@
 import {
+	Cancel01Icon,
 	CheckmarkBadge01Icon,
 	CheckmarkCircle02Icon,
-	Cancel01Icon,
 	Clock01Icon,
 	Delete02Icon,
 	Download01Icon,
@@ -70,4 +70,3 @@ export function historyActionLabel(action: string, label: string | null | undefi
 	if (trimmed && trimmed !== action) return trimmed
 	return HISTORY_ACTION_LABELS[action] ?? action
 }
-

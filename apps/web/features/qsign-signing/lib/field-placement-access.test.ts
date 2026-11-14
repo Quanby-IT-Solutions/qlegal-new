@@ -5,8 +5,8 @@ import {
 	parseQsignPlotReturnTo,
 	qsignFieldReviewMessage,
 	qsignPlotReturnHref,
-	qsignSigningOpenForSigners,
 	qsignPreSessionDocumentStage,
+	qsignSigningOpenForSigners,
 	showQsignEnpPreSessionPrep,
 } from "./field-placement-access"
 import { qsignPlotHref } from "./qsign-work-tab"
@@ -98,7 +98,10 @@ describe("ENP pre-session prep", () => {
 		expect(qsignPreSessionDocumentStage({ ...base, signerCount: 0, status })).toBe("needs_signers")
 		expect(qsignPreSessionDocumentStage({ ...base, status })).toBe("needs_fields")
 		expect(
-			qsignPreSessionDocumentStage({ ...base, status: { ...status, fieldCount: 2, confirmationRequired: true } })
+			qsignPreSessionDocumentStage({
+				...base,
+				status: { ...status, fieldCount: 2, confirmationRequired: true },
+			})
 		).toBe("needs_confirmation")
 		expect(qsignPreSessionDocumentStage({ ...base, status: { ...status, fieldCount: 2 } })).toBe(
 			"ready"

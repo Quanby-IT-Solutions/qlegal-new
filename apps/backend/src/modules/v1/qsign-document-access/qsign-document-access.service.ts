@@ -37,7 +37,6 @@ import { rethrowOrpcAsHttpException } from "@/common/orpc/http-exception-to-orpc
 import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-window-rate-limit.service"
 import { FilesService } from "@/modules/v1/files/files.service"
 
-import { signingEventActorRole, signingEventLabel } from "./lib/signing-event-labels"
 import { renderCertificateOfCompletion } from "./lib/certificate-of-completion"
 import { qsignDocumentPasswordMatches } from "./lib/document-access-password"
 import { mintDocumentAccessToken, readDocumentAccessToken } from "./lib/document-access-token"
@@ -51,6 +50,7 @@ import {
 	recordQsignDocumentAccess,
 	type QsignDocumentAccessChannel,
 } from "./lib/record-qsign-document-access"
+import { signingEventActorRole, signingEventLabel } from "./lib/signing-event-labels"
 
 /** Wrong-password budget per client IP, across documents. */
 const UNLOCK_PER_IP = { limit: 10, windowMs: 15 * 60_000 }

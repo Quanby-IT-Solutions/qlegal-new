@@ -45,7 +45,11 @@ describe("canPrepareMeetingSigning", () => {
 		await expect(prep("pending", "enp-1", false)).resolves.toBe(false)
 		await expect(prep("in_session", "enp-1", false)).resolves.toBe(true)
 		await expect(
-			canPrepareMeetingSigning({ appointmentStatus: "confirmed", actorUserId: "enp-1", enpUserId: "enp-1" })
+			canPrepareMeetingSigning({
+				appointmentStatus: "confirmed",
+				actorUserId: "enp-1",
+				enpUserId: "enp-1",
+			})
 		).resolves.toBe(false)
 	})
 
