@@ -2,7 +2,7 @@
 
 import * as React from "react"
 
-import type { SigningScope } from "@repo/contracts"
+import type { FrameSkip, SigningScope } from "@repo/contracts"
 import {
 	FieldPlacementEditor,
 	recipientColorAt,
@@ -36,6 +36,7 @@ import {
 	type ReplaceSigningFieldsResult,
 } from "../lib/signing-ui-data-source"
 import { QsignBackdropFailureNotice } from "./qsign-backdrop-failure-notice"
+import { QsignFrameSkipNotice } from "./qsign-frame-skip-notice"
 
 type QsignFieldPlacementProps = {
 	scope: SigningScope
@@ -75,6 +76,8 @@ export function QsignFieldPlacement({
 	const [backdrop, setBackdrop] = React.useState<QsignNotarialBackdrop | null>(null)
 	const backdropRef = React.useRef<QsignNotarialBackdrop | null>(null)
 	const [backdropFailure, setBackdropFailure] = React.useState<QsignBackdropFailure | null>(null)
+	// Kept apart from the backdrop: a dropped preview does not change what sealing leaves off.
+	const [frameSkips, setFrameSkips] = React.useState<FrameSkip[]>([])
 	const [fields, setFields] = React.useState<SigningUiField[]>([])
 	const [frozen, setFrozen] = React.useState(false)
 	const [error, setError] = React.useState<string | null>(null)
@@ -122,6 +125,7 @@ export function QsignFieldPlacement({
 				backdropRef.current = loadedBackdrop
 				setBackdrop(loadedBackdrop)
 				setBackdropFailure(outcome.failure)
+				setFrameSkips(loadedBackdrop?.frameSkips ?? [])
 				setUrl(document.url)
 				const listed = await dataSource.listFields(documentId)
 				if (cancelled) return
@@ -169,6 +173,7 @@ export function QsignFieldPlacement({
 				</p>
 			) : null}
 			{!loading ? <QsignBackdropFailureNotice failure={backdropFailure} /> : null}
+			<QsignFrameSkipNotice skips={frameSkips} />
 			{error ? (
 				<p className="text-destructive text-sm" role="alert">
 					{error}

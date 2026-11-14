@@ -2,6 +2,9 @@ import { oc } from "@orpc/contract"
 import { z } from "zod"
 
 import {
+	AutoFillSigningFieldsResultSchema,
+	AutoFillSigningFieldsSchema,
+	ClearSigningFieldSchema,
 	CompleteSigningResultSchema,
 	CompleteSigningSchema,
 	DeclineSigningResultSchema,
@@ -9,6 +12,7 @@ import {
 	NotarialBackdropSchema,
 	ReplaceSigningFieldsResultSchema,
 	ReplaceSigningFieldsSchema,
+	RotateSigningFieldSchema,
 	SignAllSigningFieldsResultSchema,
 	SignAllSigningFieldsSchema,
 	SigningDocumentSchema,
@@ -68,6 +72,16 @@ export const qsignSigningContract = {
 		.input(SignSigningFieldSchema)
 		.output(SigningFieldSchema),
 
+	rotateSigningField: oc
+		.route({
+			method: "POST",
+			path: "/qsign-signing/fields/rotate",
+			summary: "Turn the caller's own placed field 90° at a time during the ceremony",
+			tags: ["Qsign signing"],
+		})
+		.input(RotateSigningFieldSchema)
+		.output(SigningFieldSchema),
+
 	signAllSigningFields: oc
 		.route({
 			method: "POST",
@@ -77,6 +91,27 @@ export const qsignSigningContract = {
 		})
 		.input(SignAllSigningFieldsSchema)
 		.output(SignAllSigningFieldsResultSchema),
+
+	autoFillSigningFields: oc
+		.route({
+			method: "POST",
+			path: "/qsign-signing/fields/sign-auto-fill",
+			summary:
+				"Sign one field; a signer's first signature or initials also fills their other unsigned fields of that type",
+			tags: ["Qsign signing"],
+		})
+		.input(AutoFillSigningFieldsSchema)
+		.output(AutoFillSigningFieldsResultSchema),
+
+	clearSigningField: oc
+		.route({
+			method: "POST",
+			path: "/qsign-signing/fields/clear",
+			summary: "Clear the caller's mark from one of their fields so it can be signed again",
+			tags: ["Qsign signing"],
+		})
+		.input(ClearSigningFieldSchema)
+		.output(SigningFieldSchema),
 
 	completeSigning: oc
 		.route({

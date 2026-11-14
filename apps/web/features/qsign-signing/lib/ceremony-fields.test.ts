@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest"
 
 import type { SigningField } from "@repo/contracts"
 
-import { fieldsForCeremony, toCeremonyField } from "./ceremony-fields"
+import {
+	autoFillCount,
+	fieldsForCeremony,
+	toCeremonyField,
+	toCeremonyFields,
+} from "./ceremony-fields"
 
 function field(overrides: Partial<SigningField> & Pick<SigningField, "id" | "role">): SigningField {
 	return {
@@ -48,5 +53,113 @@ describe("fieldsForCeremony", () => {
 			})
 		)
 		expect(ui.purpose).toBe("notary_certificate_signature")
+	})
+})
+
+describe("ceremony field labels", () => {
+	it("shows the signer's name and the field type", () => {
+		const ui = toCeremonyField(
+			field({ id: "p-1", role: "principal", signerUserId: "user-1", label: "Signature 1" }),
+			"Jane Doe"
+		)
+		expect(ui.label).toBe("Jane Doe — Signature")
+		expect(
+			toCeremonyField(
+				field({ id: "p-2", role: "principal", type: "initials", label: "Initial 2" }),
+				"Jane Doe"
+			).label
+		).toBe("Jane Doe — Initials")
+	})
+
+	it("names the notary on the locked certificate slot", () => {
+		const ui = toCeremonyField(
+			field({
+				id: "cert",
+				role: "notary",
+				signerUserId: "enp-1",
+				purpose: "notary_certificate_signature",
+				label: "Notary signature — certificate",
+			}),
+			"Jane Doe"
+		)
+		expect(ui.label).toBe("Notary Jane Doe — Certificate")
+	})
+
+	it("keeps the stored label when no name is known", () => {
+		expect(
+			toCeremonyField(field({ id: "p-1", role: "principal", label: "Signature 1" })).label
+		).toBe("Signature 1")
+		expect(toCeremonyField(field({ id: "p-1", role: "principal", label: null }), "  ").label).toBe(
+			"Signature"
+		)
+		expect(
+			toCeremonyField(
+				field({
+					id: "cert",
+					role: "notary",
+					purpose: "notary_certificate_signature",
+					label: null,
+				})
+			).label
+		).toBe("Notary signature — certificate")
+	})
+
+	it("numbers repeated labels so each field stays distinguishable", () => {
+		const ui = toCeremonyFields(
+			[
+				field({ id: "a", role: "principal" }),
+				field({ id: "b", role: "principal", type: "date" }),
+				field({ id: "c", role: "principal" }),
+			],
+			"Jane Doe"
+		)
+		expect(ui.map(item => item.label)).toEqual([
+			"Jane Doe — Signature 1",
+			"Jane Doe — Date",
+			"Jane Doe — Signature 2",
+		])
+	})
+})
+
+describe("autoFillCount", () => {
+	const mine = (overrides: Partial<SigningField> & Pick<SigningField, "id">) =>
+		toCeremonyField(field({ role: "principal", signerUserId: "user-1", ...overrides }))
+	const enps = (overrides: Partial<SigningField> & Pick<SigningField, "id">) =>
+		toCeremonyField(field({ role: "notary", signerUserId: "enp-1", ...overrides }))
+
+	it("counts the other unsigned signatures on the first signature, apart from initials", () => {
+		const fields = [
+			mine({ id: "sig-1" }),
+			mine({ id: "sig-2" }),
+			mine({ id: "ini-1", type: "initials" }),
+			mine({ id: "ini-2", type: "initials" }),
+		]
+		expect(autoFillCount(fields, "sig-1", "principal")).toBe(1)
+		expect(autoFillCount(fields, "ini-2", "principal")).toBe(1)
+	})
+
+	it("is 0 for a redo once the signer has a mark of that type", () => {
+		const fields = [
+			mine({ id: "sig-1" }),
+			mine({ id: "sig-2", signed: true }),
+			mine({ id: "sig-3" }),
+		]
+		expect(autoFillCount(fields, "sig-1", "principal")).toBe(0)
+	})
+
+	it("ENP: counts their notary certificate field", () => {
+		const fields = [
+			enps({ id: "enp-sig" }),
+			enps({ id: "cert", purpose: "notary_certificate_signature" }),
+		]
+		expect(autoFillCount(fields, "enp-sig", "enp")).toBe(1)
+	})
+
+	it("non-ENP: never counts a certificate field", () => {
+		const fields = [
+			mine({ id: "sig-1" }),
+			mine({ id: "cert", purpose: "notary_certificate_signature" }),
+		]
+		expect(autoFillCount(fields, "sig-1", "principal")).toBe(0)
 	})
 })

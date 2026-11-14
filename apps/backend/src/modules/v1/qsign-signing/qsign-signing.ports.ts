@@ -1,4 +1,5 @@
 import type { SigningScope } from "@repo/contracts"
+import type { FrameSkipReport } from "@repo/notarial-pdf"
 
 import type { KycLogsSource } from "@/common/notarial/qlegal-notarial-render-adapter"
 
@@ -37,6 +38,9 @@ export type EnpHandoffPrepared = {
 	kycLogs?: KycLogsSource
 }
 
+/** What a seal reports back: the frame parts the sealed package went out without (QUA-630). */
+export type EnpHandoffResult = { frameSkips: FrameSkipReport[] }
+
 export type QsignEnpHandoff = {
 	/**
 	 * Optional. Called before the notary completion transaction opens, with no locks held. Its
@@ -52,7 +56,7 @@ export type QsignEnpHandoff = {
 		ctx: EnpHandoffContext,
 		persistCeremony: () => Promise<void>,
 		material?: HeldEnpKeystore
-	): Promise<void>
+	): Promise<EnpHandoffResult | void>
 }
 
 export type QsignStepUp = {

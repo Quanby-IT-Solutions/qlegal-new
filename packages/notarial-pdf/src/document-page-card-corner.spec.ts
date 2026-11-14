@@ -264,57 +264,52 @@ describe("Page X of N is where it was (QUA-567)", () => {
 	})
 })
 
-describe("corner ink skips the card, checked against the NEW rect (QUA-567)", () => {
+describe("corner ink never skips the card: it stamps on top, in the same place (QUA-630 round 2)", () => {
 	const ink = (x: number, y: number) => (page: ReturnType<PDFDocument["addPage"]>) =>
 		page.drawRectangle({ x, y, width: 6, height: 6, color: rgb(0, 0, 0) })
 
-	it("ink in the new card rect, outside the old card position, skips the footer and draws no card", async () => {
+	/** The card is painted, once, at the spot it has on a clean page. */
+	async function expectCardUnmoved(spec: Case, x: number, y: number) {
+		const clean = await stampOne(spec)
+		const inked = await stampOne(spec, { ink: ink(x, y) })
+		expect(inked.skips).toEqual([])
+		const want = borderPiece(clean.page, spec)
+		const got = borderPiece(inked.page, spec)
+		for (const key of ["x", "y", "width", "height"] as const) {
+			expect(got[key]).toBeCloseTo(want[key], 3)
+		}
+		return inked
+	}
+
+	it("ink in the card rect, outside the old card position, still gets the card, and the card is the last thing drawn", async () => {
 		// The old card sat x 355.9-570.4, y 50.5-110. The new one is x 380.5-589,
 		// y 6-65.5; (580, 10) is inside the new one and nowhere near the old.
-		const { skips, page } = await stampOne(CASES[0]!, { ink: ink(580, 10) })
-		expect(skips.map(skip => skip.part)).toEqual(["footer"])
-		expect(skips[0]!.reason).toContain("seal card would cover document content")
-		const want = referenceCardBorderPath(referenceDocumentCard(595, 842)!)
-		expect(
-			contentPieces(page).some(
-				piece =>
-					Math.abs(piece.width - want.width) < 0.01 && Math.abs(piece.height - want.height) < 0.01
-			)
-		).toBe(false)
+		const { page } = await expectCardUnmoved(CASES[0]!, 580, 10)
+		const pieces = contentPieces(page)
+		const cardAt = pieces.findIndex(piece => piece.width > 200 && piece.height > 50)
+		const inkAt = pieces.findIndex(piece => piece.width === 6 && piece.height === 6)
+		expect(inkAt).toBeGreaterThanOrEqual(0)
+		// The card is stamped after the source ink, so it covers it.
+		expect(cardAt).toBeGreaterThan(inkAt)
 	})
 
-	it("ink in the 6pt margin strip, outside the card rect, does not skip it", async () => {
-		// x 590-596 and y 0-6 are outside the card (x <= 589, y >= 6).
-		const right = await stampOne(CASES[0]!, { ink: ink(590, 30) })
-		expect(right.skips).toEqual([])
-		const bottom = await stampOne(CASES[0]!, { ink: ink(500, 0) })
-		expect(bottom.skips).toEqual([])
-		// One point inside the rect does.
-		const inside = await stampOne(CASES[0]!, { ink: ink(584, 30) })
-		expect(inside.skips.map(skip => skip.part)).toEqual(["footer"])
+	it("ink anywhere in the margin strip or the card rect never skips it", async () => {
+		await expectCardUnmoved(CASES[0]!, 590, 30)
+		await expectCardUnmoved(CASES[0]!, 500, 0)
+		await expectCardUnmoved(CASES[0]!, 584, 30)
+		await expectCardUnmoved(CASES[0]!, 400, 90)
 	})
 
-	it("ink only where the old card was no longer blocks it", async () => {
-		const { skips } = await stampOne(CASES[0]!, { ink: ink(400, 90) })
-		expect(skips).toEqual([])
-	})
-
-	it("ink at the visible corner of a rotated page skips too", async () => {
-		// Rotated 90: the displayed bottom-right is user top-right. The card is
-		// user x 529.5-589, y 621.5-836.
+	it("ink at the visible corner of a rotated page still gets the card", async () => {
 		const rotated = CASES.find(c => c.name === "A4 rotated 90")!
-		const { skips } = await stampOne(rotated, { ink: ink(580, 826) })
-		expect(skips.map(skip => skip.part)).toEqual(["footer"])
-		const clear = await stampOne(rotated, { ink: ink(585, 3) })
-		expect(clear.skips).toEqual([])
+		await expectCardUnmoved(rotated, 580, 826)
+		await expectCardUnmoved(rotated, 585, 3)
 	})
 
-	it("ink at the corner of an offset CropBox skips; ink outside the CropBox does not matter", async () => {
+	it("ink at the corner of an offset CropBox, or outside it, still gets the card", async () => {
 		const spec = CASES.find(c => c.name === "offset CropBox")!
-		const corner = await stampOne(spec, { ink: ink(630, 50) })
-		expect(corner.skips.map(skip => skip.part)).toEqual(["footer"])
-		const outside = await stampOne(spec, { ink: ink(5, 5) })
-		expect(outside.skips).toEqual([])
+		await expectCardUnmoved(spec, 630, 50)
+		await expectCardUnmoved(spec, 5, 5)
 	})
 })
 

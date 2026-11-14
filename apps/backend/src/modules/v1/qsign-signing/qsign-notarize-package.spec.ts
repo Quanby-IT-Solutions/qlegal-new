@@ -13,6 +13,8 @@ import {
 	PDFRawStream,
 	rgb,
 	StandardFonts,
+	type PDFFont,
+	type PDFPage,
 } from "pdf-lib"
 
 import type * as notarialPdf from "@repo/notarial-pdf"
@@ -38,6 +40,7 @@ import {
 
 import {
 	composeQsignNotarizedPackage,
+	composeQsignNotarizedPackageWithReport,
 	NOTARY_SIGNATURE_MISSING,
 	NOTARY_SIGNATURE_MISSING_MESSAGE,
 	withNotaryCertificateInk,
@@ -504,6 +507,159 @@ describe("qsign notarized package PAdES", () => {
 		tampered[200] = tampered[200]! ^ 0xff
 		const broken = verifyPadesSignatures(tampered, { anchors })
 		expect(broken.signatures.filter(signature => signature.signatureIntact)).toHaveLength(0)
+	})
+	describe("the frame goes on every content page, over anything (QUA-630 round 2)", () => {
+		async function originalWith(
+			draw: (page: PDFPage, font: PDFFont) => void,
+			pages = 1,
+			size: [number, number] = [595.28, 841.89]
+		): Promise<Uint8Array> {
+			const pdf = await PDFDocument.create()
+			const font = await pdf.embedFont(StandardFonts.Helvetica)
+			for (let index = 0; index < pages; index += 1) {
+				const page = pdf.addPage(size)
+				page.drawText(`Clause ${index + 1}`, { x: 72, y: 700, size: 12, font })
+				if (index === 0) draw(page, font)
+			}
+			return pdf.save()
+		}
+
+		function compose(originalPdf: Uint8Array) {
+			return composeQsignNotarizedPackageWithReport({
+				originalPdf,
+				signatures: [],
+				renderInput: qlegalRowsToNotarialRenderInput(rows()),
+				signingKey,
+				certificate,
+				orgSeal,
+			})
+		}
+
+		/** One page's own text, in stream order: its copy as a one-page document. */
+		async function pageTextOf(bytes: Uint8Array, index: number): Promise<string> {
+			const source = await PDFDocument.load(bytes)
+			const single = await PDFDocument.create()
+			const [copied] = await single.copyPages(source, [index])
+			single.addPage(copied!)
+			return inflatedText(await single.save())
+		}
+
+		/** The card (the ENP's name) and 'Page i of N' are on every content page, the card last. */
+		async function expectFrameOnContentPages(bytes: Uint8Array, contentPages: number) {
+			const total = (await PDFDocument.load(bytes)).getPageCount()
+			for (let index = 0; index < contentPages; index += 1) {
+				const text = await pageTextOf(bytes, index)
+				expect(text).toContain(`Page ${index + 1} of ${total}`)
+				expect(text).toContain("Elena Cruz Santos")
+			}
+		}
+
+		function expectBothSignaturesVerify(bytes: Uint8Array) {
+			const verified = verifyPadesSignatures(bytes, { anchors })
+			expect(verified.signatures).toHaveLength(2)
+			expect(verified.signatures.every(signature => signature.signatureIntact)).toBe(true)
+		}
+
+		it("a footer rule through the card band: nothing is reported, the card and label are on, both signatures verify", async () => {
+			const { bytes, frameSkips } = await compose(
+				await originalWith((page, font) => {
+					page.drawText("SAMPLE MEMORANDUM OF AGREEMENT - FOR REFERENCE ONLY", {
+						x: 36,
+						y: 28,
+						size: 8,
+						font,
+					})
+					page.drawLine({
+						start: { x: 36, y: 22 },
+						end: { x: 559, y: 22 },
+						thickness: 0.5,
+						color: rgb(0, 0, 0),
+					})
+				})
+			)
+			expect(frameSkips).toEqual([])
+			await expectFrameOnContentPages(bytes, 1)
+			expectBothSignaturesVerify(bytes)
+		})
+
+		it("ink in the bottom-right corner (a '1/3') gets the card on top, and the seal verifies", async () => {
+			const { bytes, frameSkips } = await compose(
+				await originalWith((page, font) => {
+					page.drawText("1/3", { x: 520, y: 20, size: 8, font })
+				}, 2)
+			)
+			expect(frameSkips).toEqual([])
+			await expectFrameOnContentPages(bytes, 2)
+			expectBothSignaturesVerify(bytes)
+		})
+
+		it("a page-sized background gets the header, the label and the card, and the seal verifies", async () => {
+			const { bytes, frameSkips } = await compose(
+				await originalWith(page => {
+					page.drawRectangle({
+						x: 0,
+						y: 0,
+						width: 595.28,
+						height: 841.89,
+						color: rgb(0.9, 0.9, 0.9),
+					})
+				})
+			)
+			expect(frameSkips).toEqual([])
+			await expectFrameOnContentPages(bytes, 1)
+			expectBothSignaturesVerify(bytes)
+		})
+
+		it("the owner's moa-like-2page-with-footer: both content pages get the card and 'Page i of N'", async () => {
+			const original = new Uint8Array(
+				readFileSync(
+					join(
+						__dirname,
+						"../../../../../../packages/signing/src/__fixtures__/pdf-structure/moa-like-2page-with-footer.pdf"
+					)
+				)
+			)
+			const { bytes, frameSkips } = await compose(original)
+			expect(frameSkips).toEqual([])
+			await expectFrameOnContentPages(bytes, 2)
+			expectBothSignaturesVerify(bytes)
+		})
+
+		it("a page too small for the card is still reported and logged (the QUA-567 rule), and still seals", async () => {
+			const warn = jest.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined)
+			const { bytes, frameSkips } = await compose(
+				await originalWith(() => undefined, 1, [200, 400])
+			)
+			expect(frameSkips.map(skip => skip.part)).toEqual(["header", "footer"])
+			expect(frameSkips.every(skip => skip.code === "PAGE_TOO_SMALL")).toBe(true)
+			expect(frameSkips[1]).toMatchObject({
+				pageNumber: 1,
+				part: "footer",
+				code: "PAGE_TOO_SMALL",
+				message: "Page 1: The seal card was left off because the page is too small to hold it.",
+			})
+			expect(warn).toHaveBeenCalledWith(expect.stringContaining("Page 1 footer skipped"))
+			warn.mockRestore()
+			expectBothSignaturesVerify(bytes)
+		})
+
+		it("a clean-margin document reports nothing and every page has the card and its label", async () => {
+			const { bytes, frameSkips } = await compose(await originalWith(() => undefined, 3))
+			expect(frameSkips).toEqual([])
+			await expectFrameOnContentPages(bytes, 3)
+		})
+
+		it("the bytes-only entry point still returns the sealed PDF", async () => {
+			const bytes = await composeQsignNotarizedPackage({
+				originalPdf: await originalWith(() => undefined),
+				signatures: [],
+				renderInput: qlegalRowsToNotarialRenderInput(rows()),
+				signingKey,
+				certificate,
+				orgSeal: null,
+			})
+			expect(Buffer.from(bytes).subarray(0, 4).toString("ascii")).toBe("%PDF")
+		})
 	})
 })
 

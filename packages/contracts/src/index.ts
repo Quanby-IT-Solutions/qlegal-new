@@ -426,10 +426,15 @@ export type {
 	SetQuicksignSigningMode,
 } from "./modules/v1/quicksign/quicksign.schema.js"
 export type {
+	AutoFillSigningFieldsInput,
+	AutoFillSigningFieldsResult,
+	ClearSigningFieldInput,
 	CompleteQsignSignatureRequest,
 	CompleteSigningInput,
 	DeclineSigningInput,
+	FrameSkip,
 	NotarialBackdrop,
+	RotateSigningFieldInput,
 	SigningField,
 	SigningFieldInput,
 	SigningScope,
@@ -439,6 +444,7 @@ export type {
 } from "./modules/v1/qsign-signing/qsign-signing.schema.js"
 export {
 	CompleteQsignSignatureRequestSchema,
+	FrameSkipSchema,
 	NotarySignsLastErrorDataSchema,
 	NotYourTurnErrorDataSchema,
 	QsignStepUpErrorDataSchema,

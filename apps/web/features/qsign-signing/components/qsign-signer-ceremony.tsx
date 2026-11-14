@@ -5,10 +5,16 @@ import { toast } from "sonner"
 
 import {
 	completeQsignSignatureRequestFromSignerFlow,
+	type FrameSkip,
 	type SigningField,
 	type SigningScope,
 } from "@repo/contracts"
-import { SignerFlow, type SigningUiDataSource, type SigningUiField } from "@repo/signing-ui"
+import {
+	nextRotation,
+	SignerFlow,
+	type SigningUiDataSource,
+	type SigningUiField,
+} from "@repo/signing-ui"
 
 import { Button } from "@/core/components/ui/button"
 import {
@@ -27,39 +33,40 @@ import { orpcClient } from "@/services/orpc/client"
 
 import type { QsignBackdropFailure } from "../lib/backdrop-failure"
 import {
+	autoFillCount,
 	fieldsForCeremony,
 	peerSignedFieldsForCeremony,
-	toCeremonyField,
+	toCeremonyFields,
 	type CeremonyRole,
 } from "../lib/ceremony-fields"
 import { isQsignStepUp } from "../lib/is-step-up"
 import {
+	frameSkipsFromCompleteResult,
 	loadQsignNotarialBackdropOutcome,
 	type QsignNotarialBackdrop,
 } from "../lib/signing-ui-data-source"
 import { CeremonySignatureDialog } from "./ceremony-signature-dialog"
 import { CeremonyDesktopShell, CeremonyMobileShell } from "./ceremony-signing-shell"
 import { QsignBackdropFailureNotice } from "./qsign-backdrop-failure-notice"
+import { QsignFrameSkipNotice } from "./qsign-frame-skip-notice"
 
 type CeremonyClient = {
 	qsignSigning: {
 		getSigningDocument: (scope: SigningScope) => Promise<{ url: string }>
 		listSigningFields: (scope: SigningScope) => Promise<SigningField[]>
-		signSigningField: (input: {
+		autoFillSigningFields: (input: {
 			scope: SigningScope
 			fieldId: string
 			signatureType: "drawn" | "typed" | "uploaded" | "default"
 			signatureValue: string
 			clientTimezone?: string
 		}) => Promise<unknown>
-		signAllSigningFields: (input: {
+		clearSigningField: (input: { scope: SigningScope; fieldId: string }) => Promise<unknown>
+		rotateSigningField: (input: {
 			scope: SigningScope
-			signatureType: "drawn" | "typed" | "uploaded" | "default"
-			signatureValue: string
-			assentVersionId: string
-			mfaCode?: string
-			clientTimezone?: string
-		}) => Promise<unknown>
+			fieldId: string
+			rotation: 0 | 90 | 180 | 270
+		}) => Promise<SigningField>
 		declineSigning: (input: { scope: SigningScope; reason: string }) => Promise<unknown>
 		completeSigning: (input: {
 			scope: SigningScope
@@ -84,8 +91,8 @@ type CeremonyProps = {
 	fieldOwnerId: string
 	otherSignersPending?: boolean
 	/**
-	 * The roster says it is not this signer's turn. Hides "Sign all my fields" and every per-field
-	 * Sign button, and shows the waiting banner.
+	 * The roster says it is not this signer's turn. Hides every per-field Sign and Redo button, and
+	 * shows the waiting banner.
 	 */
 	notYourTurn?: boolean
 	/** Banner copy from the signing-turn helper: "Waiting for Maria Santos to sign." */
@@ -144,6 +151,7 @@ export function QsignSignerCeremony({
 	// Set when the composed preview could not be built: the original pages are shown and signing goes on.
 	const [backdropFailure, setBackdropFailure] = useState<QsignBackdropFailure | null>(null)
 	const backdropRef = useRef<QsignNotarialBackdrop | null>(null)
+	const [frameSkips, setFrameSkips] = useState<FrameSkip[]>([])
 	const [code, setCode] = useState("")
 	const [stepUp, setStepUp] = useState<{
 		resolve: (value: string | null) => void
@@ -164,33 +172,60 @@ export function QsignSignerCeremony({
 			},
 			listFields: async () => {
 				const rows = await signing.listSigningFields(scopeRef.current)
-				return fieldsForCeremony(rows, { fieldOwnerId, role: signer.role }).map(toCeremonyField)
+				return toCeremonyFields(
+					fieldsForCeremony(rows, { fieldOwnerId, role: signer.role }),
+					signer.name
+				)
 			},
 			saveField: async () => {
 				throw new Error("This screen signs fields. It does not place them.")
 			},
 			signField: async (_documentId, fieldId, signature) => {
-				await signing.signSigningField({
+				// The signer's first signature (or first initials) also fills their other
+				// unsigned fields of that type on the server, so reload the list to show them.
+				await signing.autoFillSigningFields({
 					scope: scopeRef.current,
 					fieldId,
 					signatureType: signature.type,
 					signatureValue: signature.dataUrl,
 					clientTimezone: signature.clientTimezone,
 				})
+				try {
+					const rows = await signing.listSigningFields(scopeRef.current)
+					setFields(
+						toCeremonyFields(
+							fieldsForCeremony(rows, { fieldOwnerId, role: signer.role }),
+							signer.name
+						)
+					)
+				} catch {
+					// The mark is saved. SignerFlow still shows this field as signed, and the
+					// next load shows the fields it filled.
+				}
 			},
 			decline: async ({ reason }) => {
 				await signing.declineSigning({ scope: scopeRef.current, reason })
 			},
 			submit: async (_documentId, input) => {
 				const body = completeQsignSignatureRequestFromSignerFlow(input ?? {})
-				return signing.completeSigning({
+				const result = await signing.completeSigning({
 					scope: scopeRef.current,
 					...body,
 					clientTimezone: clientTimezone(),
 				})
+				// The ENP's seal reports every frame part the package went out without. The dialog
+				// closes right after this, so say it in a toast that outlives it (QUA-630).
+				const skipped = frameSkipsFromCompleteResult(result)
+				if (skipped.length > 0) {
+					toast.warning("Sealed, but some pages are missing part of the notarial frame.", {
+						description: skipped.map(skip => skip.message).join(" "),
+						duration: 20_000,
+					})
+				}
+				return result
 			},
 		}
-	}, [client, fieldOwnerId, signer.role])
+	}, [client, fieldOwnerId, signer.name, signer.role])
 
 	useEffect(() => {
 		let cancelled = false
@@ -214,10 +249,11 @@ export function QsignSignerCeremony({
 				const owner = { fieldOwnerId, role: signer.role }
 				setDocumentUrl(loadedBackdrop?.url ?? document.url)
 				setBackdropFailure(outcome.failure)
-				setFields(fieldsForCeremony(rows, owner).map(toCeremonyField))
+				setFrameSkips(loadedBackdrop?.frameSkips ?? [])
+				setFields(toCeremonyFields(fieldsForCeremony(rows, owner), signer.name))
 				// Earlier signers' ink, drawn read-only. The server already limits
 				// who sees whose rows; the ENP receives everyone's.
-				setPeerFields(peerSignedFieldsForCeremony(rows, owner).map(toCeremonyField))
+				setPeerFields(toCeremonyFields(peerSignedFieldsForCeremony(rows, owner)))
 			} catch (error) {
 				if (!cancelled) toast.error(getOrpcMutationErrorMessage(error, "Could not open signing."))
 			}
@@ -225,7 +261,7 @@ export function QsignSignerCeremony({
 		return () => {
 			cancelled = true
 		}
-	}, [client, dataSource, fieldOwnerId, signer.role])
+	}, [client, dataSource, fieldOwnerId, signer.name, signer.role])
 
 	useEffect(
 		() => () => {
@@ -242,37 +278,37 @@ export function QsignSignerCeremony({
 		})
 	}, [])
 
-	// QUA-620: one mark, one assent and (when asked) one email code for the batch.
-	const signAllFields = useCallback(
-		async (
-			payload: {
-				dataUrl: string
-				type: "drawn" | "typed" | "uploaded" | "default"
-				clientTimezone?: string
-			},
-			assentVersionId: string
-		) => {
-			const send = (mfaCode?: string) =>
-				client.qsignSigning.signAllSigningFields({
-					scope: scopeRef.current,
-					signatureType: payload.type,
-					signatureValue: payload.dataUrl,
-					assentVersionId,
-					clientTimezone: payload.clientTimezone ?? clientTimezone(),
-					...(mfaCode ? { mfaCode } : {}),
-				})
-			try {
-				await send()
-			} catch (error) {
-				if (!isQsignStepUp(error)) throw error
-				const mfaCode = await stepUpSlot()
-				if (!mfaCode) throw error
-				await send(mfaCode)
-			}
+	// Per-field redo: take the mark off one field. Only that field changes.
+	const clearField = useCallback(
+		async (fieldId: string) => {
+			await client.qsignSigning.clearSigningField({ scope: scopeRef.current, fieldId })
 			const rows = await client.qsignSigning.listSigningFields(scopeRef.current)
-			setFields(fieldsForCeremony(rows, { fieldOwnerId, role: signer.role }).map(toCeremonyField))
+			setFields(
+				toCeremonyFields(fieldsForCeremony(rows, { fieldOwnerId, role: signer.role }), signer.name)
+			)
 		},
-		[client, fieldOwnerId, signer.role, stepUpSlot]
+		[client, fieldOwnerId, signer.name, signer.role]
+	)
+
+	// AD4: the signer turns their own mark. `current` is what the screen shows
+	// right now (SignerFlow's copy, with any mark signed a moment ago), so the
+	// new rotation lands on it rather than on a stale list.
+	const rotateField = useCallback(
+		async (current: readonly SigningUiField[], fieldId: string) => {
+			const target = current.find(field => field.id === fieldId)
+			if (!target) return
+			const saved = await client.qsignSigning.rotateSigningField({
+				scope: scopeRef.current,
+				fieldId,
+				rotation: nextRotation(target.rotation),
+			})
+			setFields(
+				current.map(field =>
+					field.id === fieldId ? { ...field, rotation: saved.rotation } : field
+				)
+			)
+		},
+		[client]
 	)
 
 	const documentId =
@@ -284,6 +320,7 @@ export function QsignSignerCeremony({
 			className={cn(fill && "flex h-full min-h-0 flex-1 flex-col", className)}
 		>
 			<QsignBackdropFailureNotice failure={backdropFailure} className="mb-2" />
+			{signer.role === "enp" ? <QsignFrameSkipNotice skips={frameSkips} className="mb-2" /> : null}
 			<SignerFlow
 				documentId={documentId}
 				dataSource={dataSource}
@@ -302,7 +339,8 @@ export function QsignSignerCeremony({
 						peerFields={peerFields}
 						fill={fill}
 						onClose={onClose}
-						onSignAll={notYourTurn ? undefined : signAllFields}
+						onClearField={notYourTurn ? undefined : clearField}
+						onRotateField={notYourTurn ? undefined : rotateField}
 						turnNotice={notYourTurn ? (waitingForText ?? NOT_YOUR_TURN_FALLBACK) : undefined}
 					/>
 				)}
@@ -405,7 +443,8 @@ function CeremonyBody({
 	peerFields,
 	fill,
 	onClose,
-	onSignAll,
+	onClearField,
+	onRotateField,
 	turnNotice,
 }: {
 	api: {
@@ -428,46 +467,58 @@ function CeremonyBody({
 	peerFields: SigningUiField[]
 	fill?: boolean
 	onClose?: () => void
-	onSignAll?: (
-		payload: {
-			dataUrl: string
-			type: "drawn" | "typed" | "uploaded" | "default"
-			clientTimezone?: string
-		},
-		assentVersionId: string
-	) => Promise<void>
+	/** Per-field redo: clear one of the signer's fields before it is signed again. */
+	onClearField?: (fieldId: string) => Promise<void>
+	/** AD4: persist the next 90° step for one of the signer's own fields. */
+	onRotateField?: (current: readonly SigningUiField[], fieldId: string) => Promise<void>
 	/** Not this signer's turn: no Sign buttons, this copy instead. */
 	turnNotice?: string
 }) {
-	const [signAllMode, setSignAllMode] = useState<"idle" | "reviewing" | "marking">("idle")
 	const [activeFieldId, setActiveFieldId] = useState<string | null>(null)
+	// Set while the open dialog replaces the mark on one signed field (per-field redo).
+	const [redoing, setRedoing] = useState(false)
 	const [signing, setSigning] = useState(false)
 	const [completing, setCompleting] = useState(false)
+	const [rotatingFieldId, setRotatingFieldId] = useState<string | null>(null)
 
 	const activeField = api.fields.find(field => field.id === activeFieldId) ?? null
-	const unsignedCount = api.fields.filter(field => !field.signed).length
-	// A batch that has nothing left to sign (signed one by one, or by a retry) closes itself.
-	const signAllActive = signAllMode !== "idle" && unsignedCount >= 2
-	const shellApi = {
-		...api,
-		waitingForSigners: api.waitingForSigners || Boolean(turnNotice),
-		turnNotice,
-		signAll: onSignAll
-			? {
-					count: unsignedCount,
-					reviewing: signAllActive,
-					start: () => setSignAllMode("reviewing"),
-					cancel: () => setSignAllMode("idle"),
-					confirm: () => setSignAllMode("marking"),
-				}
-			: undefined,
-	}
+	const waiting = api.waitingForSigners || Boolean(turnNotice)
 	const signerHeading = `${roleHeading(signer.role)}: ${signer.name}`
+
+	function rotateField(fieldId: string) {
+		if (!onRotateField || rotatingFieldId) return
+		setRotatingFieldId(fieldId)
+		void onRotateField(api.fields, fieldId)
+			.catch(error => {
+				toast.error(getOrpcMutationErrorMessage(error, "Could not rotate this field."))
+			})
+			.finally(() => {
+				setRotatingFieldId(null)
+			})
+	}
 
 	function openField(fieldId: string) {
 		const target = api.fields.find(field => field.id === fieldId)
-		if (!target || target.signed || shellApi.waitingForSigners) return
+		if (!target || target.signed || waiting) return
+		setRedoing(false)
 		setActiveFieldId(fieldId)
+	}
+
+	// The old mark stays until the new one is applied, so cancelling a redo changes nothing.
+	function redoField(fieldId: string) {
+		const target = api.fields.find(field => field.id === fieldId)
+		if (!target || !target.signed || waiting || !onClearField) return
+		setRedoing(true)
+		setActiveFieldId(fieldId)
+	}
+
+	const shellApi = {
+		...api,
+		waitingForSigners: waiting,
+		rotateField: onRotateField ? rotateField : undefined,
+		rotatingFieldId,
+		turnNotice,
+		redoField: onClearField ? redoField : undefined,
 	}
 
 	function runComplete() {
@@ -512,36 +563,23 @@ function CeremonyBody({
 			</div>
 
 			<CeremonySignatureDialog
-				open={Boolean(activeField) || (signAllActive && signAllMode === "marking")}
+				open={Boolean(activeField)}
 				field={activeField}
-				batchCount={
-					signAllActive && signAllMode === "marking" && !activeField ? unsignedCount : undefined
+				redo={redoing}
+				autoFillCount={
+					activeField && !redoing ? autoFillCount(api.fields, activeField.id, signer.role) : 0
 				}
 				signing={signing}
 				onOpenChange={open => {
 					if (open) return
 					setActiveFieldId(null)
-					setSignAllMode(current => (current === "marking" ? "reviewing" : current))
+					setRedoing(false)
 				}}
 				onApply={async payload => {
-					if (!activeField && signAllMode === "marking" && onSignAll) {
-						setSigning(true)
-						try {
-							await onSignAll(payload, api.acceptedVersionId ?? "")
-							setSignAllMode("idle")
-						} catch (error) {
-							if (!isQsignStepUp(error)) {
-								toast.error(getOrpcMutationErrorMessage(error, "Could not sign your fields."))
-							}
-							throw error
-						} finally {
-							setSigning(false)
-						}
-						return
-					}
 					if (!activeField) return
 					setSigning(true)
 					try {
+						if (redoing && activeField.signed) await onClearField?.(activeField.id)
 						await api.signField(activeField.id, payload)
 					} catch (error) {
 						toast.error(getOrpcMutationErrorMessage(error, "Could not sign this field."))

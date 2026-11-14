@@ -6,7 +6,7 @@ import { join } from "node:path"
 import { Readable } from "node:stream"
 import { ORPCError } from "@orpc/server"
 import { getTableName } from "drizzle-orm"
-import { PDFDocument } from "pdf-lib"
+import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from "pdf-lib"
 
 import { CompleteQsignSignatureRequestSchema, SigningFieldInputSchema } from "@repo/contracts"
 
@@ -20,6 +20,34 @@ import { setSigningGapsForTest } from "./qsign-signing.lock"
 import { offPageMessage, placementAccess } from "./qsign-signing.placement"
 import { QsignSigningService } from "./qsign-signing.service"
 import { isStepUp } from "./qsign-signing.step-up"
+
+jest.mock("@/common/notarial/qlegal-notarial-render-adapter", () => {
+	const actual = jest.requireActual<typeof renderAdapter>(
+		"@/common/notarial/qlegal-notarial-render-adapter"
+	)
+	return {
+		...actual,
+		// The backdrop composes the real certificate; only the database-backed prefill is faked.
+		certificatePrefillForPlacement: jest.fn(async () => ({
+			actType: "JURAT",
+			clause: "JURAT",
+			signerCount: 1,
+			prefill: {
+				notary: null,
+				seal: null,
+				verifyBaseUrl: "https://verify.example.test/verify/document",
+				signers: ["Grace Hopper"],
+				edstLabel: "eDST PAID",
+				edstReference: null,
+				edstDetails: [],
+				enbEntry: "1 - 1 - 1 - 2026",
+				swornDate: "1st day of January, 2026",
+				signedStamp: "Digitally signed on 1 January 2026 / 00:00:00 (UTC+8:00)",
+				ipLocation: "IP Geolocation: Fixture City",
+			},
+		})),
+	}
+})
 
 jest.mock("../files/files.service", () => ({
 	FilesService: class FilesService {},
@@ -739,6 +767,344 @@ describe("qsign signing placement", () => {
 		).rejects.toMatchObject({ code: "BAD_REQUEST" })
 	})
 
+	it("auto-fills a principal's other unsigned signature fields from their first signature only", async () => {
+		ownerProject()
+		state.user = { email: "ada@example.com" }
+		state.fields = [
+			signedField({ id: "sig-1" }),
+			signedField({ id: "sig-2" }),
+			signedField({ id: "ini-1", type: "initials" }),
+			signedField({ id: "other-sig", quicksignSignerId: "signer-2" }),
+			signedField({
+				id: "cert",
+				role: "notary",
+				quicksignSignerId: "notary-1",
+				purpose: "notary_certificate_signature",
+			}),
+		]
+		const result = await service().autoFillSigningFields("principal-1", {
+			scope: quicksignScope,
+			fieldId: "sig-1",
+			signatureType: "typed",
+			signatureValue: "Ada Lovelace",
+			clientTimezone: "Asia/Manila",
+		})
+		expect(result.signedFieldIds).toEqual(["sig-1", "sig-2"])
+		expect(result.batchId).toEqual(expect.any(String))
+		expect(result.fields.every(row => row.signed)).toBe(true)
+		expect(state.updates).toHaveLength(2)
+		const audits = state.inserts.find(insert => insert.table === "signing_audit_events")
+			?.values as Array<{ event: string; metadata: Record<string, unknown> }>
+		expect(audits.map(row => row.event)).toEqual(["field_signed", "field_signed"])
+		expect(audits[0]?.metadata).toEqual({
+			fieldId: "sig-1",
+			role: "principal",
+			type: "signature",
+			batchId: result.batchId,
+		})
+		expect(audits[1]?.metadata).toEqual({
+			fieldId: "sig-2",
+			role: "principal",
+			type: "signature",
+			batchId: result.batchId,
+			autoFilledFrom: "sig-1",
+		})
+		expect(JSON.stringify(state.inserts)).not.toContain("Ada Lovelace")
+	})
+
+	it("fills initials separately from signatures", async () => {
+		ownerProject()
+		state.user = { email: "ada@example.com" }
+		state.fields = [
+			signedField({ id: "sig-1", signedAt: new Date(), signatureValue: "Ada Lovelace" }),
+			signedField({ id: "ini-1", type: "initials" }),
+			signedField({ id: "ini-2", type: "initials" }),
+			signedField({ id: "sig-2" }),
+		]
+		const result = await service().autoFillSigningFields("principal-1", {
+			scope: quicksignScope,
+			fieldId: "ini-1",
+			signatureType: "typed",
+			signatureValue: "AL",
+		})
+		expect(result.signedFieldIds).toEqual(["ini-1", "ini-2"])
+		expect(state.updates).toHaveLength(2)
+	})
+
+	it("signs only the one field on a redo, once the signer already has a signature", async () => {
+		ownerProject()
+		state.user = { email: "ada@example.com" }
+		state.fields = [
+			signedField({ id: "sig-1" }),
+			signedField({ id: "sig-2", signedAt: new Date(), signatureValue: "Ada Lovelace" }),
+			signedField({ id: "sig-3" }),
+		]
+		const result = await service().autoFillSigningFields("principal-1", {
+			scope: quicksignScope,
+			fieldId: "sig-1",
+			signatureType: "typed",
+			signatureValue: "Ada Lovelace",
+		})
+		expect(result).toMatchObject({ batchId: null, signedFieldIds: ["sig-1"] })
+		expect(state.updates).toHaveLength(1)
+		const audits = state.inserts.find(insert => insert.table === "signing_audit_events")
+			?.values as Array<{ metadata: Record<string, unknown> }>
+		expect(audits).toHaveLength(1)
+		expect(audits[0]?.metadata).toEqual({ fieldId: "sig-1", role: "principal", type: "signature" })
+	})
+
+	it("refuses to auto-fill from someone else's field or an already signed field, and writes nothing", async () => {
+		ownerProject()
+		state.user = { email: "ada@example.com" }
+		state.fields = [
+			signedField({ id: "other-sig", quicksignSignerId: "signer-2" }),
+			signedField({ id: "sig-1", signedAt: new Date(), signatureValue: "Ada Lovelace" }),
+		]
+		await expect(
+			service().autoFillSigningFields("principal-1", {
+				scope: quicksignScope,
+				fieldId: "other-sig",
+				signatureType: "typed",
+				signatureValue: "Ada Lovelace",
+			})
+		).rejects.toMatchObject({ code: "FORBIDDEN" })
+		await expect(
+			service().autoFillSigningFields("principal-1", {
+				scope: quicksignScope,
+				fieldId: "sig-1",
+				signatureType: "typed",
+				signatureValue: "Ada Lovelace",
+			})
+		).rejects.toMatchObject({ code: "CONFLICT" })
+		expect(state.updates).toEqual([])
+		expect(state.inserts).toEqual([])
+	})
+
+	it("ENP: the first signature also fills their own notary certificate field, never a principal's", async () => {
+		ownerProject()
+		state.signers = [
+			{ id: "signer-1", role: "principal", email: "ada@example.com", signedAt: new Date() },
+			{ id: "notary-1", role: "notary", email: "enp@example.com" },
+		]
+		state.user = { email: "enp@example.com" }
+		const notaryField = { role: "notary", quicksignSignerId: "notary-1" }
+		state.fields = [
+			signedField({ id: "principal-sig", signedAt: new Date(), signatureValue: "Ada Lovelace" }),
+			signedField({ id: "enp-sig", ...notaryField }),
+			signedField({ id: "enp-ini", type: "initials", ...notaryField }),
+			signedField({ id: "cert", purpose: "notary_certificate_signature", ...notaryField }),
+		]
+		const result = await service().autoFillSigningFields("enp-1", {
+			scope: quicksignScope,
+			fieldId: "enp-sig",
+			signatureType: "typed",
+			signatureValue: "Elena Reyes",
+		})
+		expect(result.signedFieldIds).toEqual(["enp-sig", "cert"])
+		expect(state.updates).toHaveLength(2)
+	})
+
+	it("ENP: a redo of one field leaves the signed certificate field as it is", async () => {
+		ownerProject()
+		state.signers = [
+			{ id: "signer-1", role: "principal", email: "ada@example.com", signedAt: new Date() },
+			{ id: "notary-1", role: "notary", email: "enp@example.com" },
+		]
+		state.user = { email: "enp@example.com" }
+		const notaryField = { role: "notary", quicksignSignerId: "notary-1" }
+		state.fields = [
+			signedField({ id: "enp-sig", ...notaryField }),
+			signedField({
+				id: "cert",
+				purpose: "notary_certificate_signature",
+				signedAt: new Date(),
+				signatureValue: "Elena Reyes",
+				...notaryField,
+			}),
+		]
+		const result = await service().autoFillSigningFields("enp-1", {
+			scope: quicksignScope,
+			fieldId: "enp-sig",
+			signatureType: "typed",
+			signatureValue: "Elena Reyes",
+		})
+		expect(result.signedFieldIds).toEqual(["enp-sig"])
+		expect(state.updates).toHaveLength(1)
+	})
+
+	it("clears one of the signer's own fields with a field_cleared event and nothing else", async () => {
+		ownerProject()
+		state.user = { email: "ada@example.com" }
+		state.fields = [
+			signedField({
+				id: "sig-1",
+				signedAt: new Date("2026-01-01T00:00:00.000Z"),
+				signatureValue: "Ada Lovelace",
+				signatureType: "typed",
+			}),
+		]
+		const cleared = await service().clearSigningField("principal-1", {
+			scope: quicksignScope,
+			fieldId: "sig-1",
+		})
+		expect(cleared).toMatchObject({ id: "sig-1", signed: false })
+		expect(state.updates).toEqual([
+			{
+				table: "signing_document_fields",
+				values: {
+					signatureValue: null,
+					signatureType: null,
+					signedAt: null,
+					updatedAt: expect.any(Date),
+				},
+			},
+		])
+		expect(state.inserts.find(insert => insert.table === "signing_audit_events")?.values).toEqual(
+			expect.objectContaining({
+				event: "field_cleared",
+				metadata: { fieldId: "sig-1", role: "principal", type: "signature" },
+			})
+		)
+	})
+
+	it("refuses to clear someone else's field or after completing, and leaves an unsigned field alone", async () => {
+		ownerProject()
+		state.user = { email: "ada@example.com" }
+		state.fields = [
+			signedField({ id: "other-sig", quicksignSignerId: "signer-2", signatureValue: "Grace" }),
+		]
+		await expect(
+			service().clearSigningField("principal-1", { scope: quicksignScope, fieldId: "other-sig" })
+		).rejects.toMatchObject({ code: "FORBIDDEN" })
+
+		state.fields = [signedField({ id: "sig-1" })]
+		const untouched = await service().clearSigningField("principal-1", {
+			scope: quicksignScope,
+			fieldId: "sig-1",
+		})
+		expect(untouched.signed).toBe(false)
+		expect(state.updates).toEqual([])
+
+		state.fields = [signedField({ id: "sig-1", signedAt: new Date(), signatureValue: "Ada" })]
+		state.signers = [
+			{ id: "signer-1", role: "principal", email: "ada@example.com", signedAt: new Date() },
+		]
+		await expect(
+			service().clearSigningField("principal-1", { scope: quicksignScope, fieldId: "sig-1" })
+		).rejects.toMatchObject({ code: "CONFLICT" })
+		expect(state.updates).toEqual([])
+		expect(state.inserts).toEqual([])
+	})
+
+	it("stores a signer's rotation on their own field, signed or not, without touching the ink", async () => {
+		ownerProject()
+		state.user = { email: "ada@example.com" }
+		state.fields = [signedField()]
+		const rotated = await service().rotateSigningField("principal-1", {
+			scope: quicksignScope,
+			fieldId: "field-1",
+			rotation: 90,
+		})
+		expect(rotated.rotation).toBe(90)
+		expect(state.updates).toEqual([
+			{
+				table: "signing_document_fields",
+				values: { rotation: 90, updatedAt: expect.any(Date) },
+			},
+		])
+
+		state.updates = []
+		state.fields = [
+			signedField({
+				rotation: 90,
+				signedAt: new Date("2026-01-01T00:00:00.000Z"),
+				signatureValue: "Ada Lovelace",
+				signatureType: "typed",
+			}),
+		]
+		const signed = await service().rotateSigningField("principal-1", {
+			scope: quicksignScope,
+			fieldId: "field-1",
+			rotation: 180,
+		})
+		expect(signed).toMatchObject({ rotation: 180, signed: true, signatureValue: "Ada Lovelace" })
+		expect(state.updates).toEqual([
+			{
+				table: "signing_document_fields",
+				values: { rotation: 180, updatedAt: expect.any(Date) },
+			},
+		])
+		expect(state.inserts).toEqual([])
+	})
+
+	it("writes nothing when the rotation is unchanged", async () => {
+		ownerProject()
+		state.user = { email: "ada@example.com" }
+		state.fields = [signedField({ rotation: 270 })]
+		const rotated = await service().rotateSigningField("principal-1", {
+			scope: quicksignScope,
+			fieldId: "field-1",
+			rotation: 270,
+		})
+		expect(rotated.rotation).toBe(270)
+		expect(state.updates).toEqual([])
+	})
+
+	it("refuses to rotate someone else's field, the locked certificate slot, or after completing", async () => {
+		ownerProject()
+		state.user = { email: "ada@example.com" }
+		state.fields = [signedField({ id: "field-2", quicksignSignerId: "signer-2" })]
+		await expect(
+			service().rotateSigningField("principal-1", {
+				scope: quicksignScope,
+				fieldId: "field-2",
+				rotation: 90,
+			})
+		).rejects.toMatchObject({ code: "FORBIDDEN" })
+
+		state.fields = [signedField({ purpose: "notary_certificate_signature" })]
+		await expect(
+			service().rotateSigningField("principal-1", {
+				scope: quicksignScope,
+				fieldId: "field-1",
+				rotation: 90,
+			})
+		).rejects.toMatchObject({ code: "BAD_REQUEST" })
+
+		state.fields = [signedField()]
+		state.signers = [
+			{
+				id: "signer-1",
+				role: "principal",
+				email: "ada@example.com",
+				signedAt: new Date("2026-01-01T00:00:00.000Z"),
+			},
+		]
+		await expect(
+			service().rotateSigningField("principal-1", {
+				scope: quicksignScope,
+				fieldId: "field-1",
+				rotation: 90,
+			})
+		).rejects.toMatchObject({ code: "CONFLICT" })
+		expect(state.updates).toEqual([])
+	})
+
+	it("refuses to rotate on a cancelled QuickSign project", async () => {
+		ownerProject()
+		state.project = { ...state.project, status: "cancelled", cancelReason: "Wrong terms" }
+		state.user = { email: "ada@example.com" }
+		state.fields = [signedField()]
+		await expect(
+			service().rotateSigningField("principal-1", {
+				scope: quicksignScope,
+				fieldId: "field-1",
+				rotation: 90,
+			})
+		).rejects.toMatchObject({ code: "CONFLICT", status: 409 })
+		expect(state.updates).toEqual([])
+	})
+
 	it("keeps the IEN schedule gate on meeting_signature_requests.scheduled_at", async () => {
 		state.appointment = { id: "appt-1", enpUserId: "enp-1" }
 		state.requests = [
@@ -788,6 +1154,8 @@ describe("qsign signing placement", () => {
 			signedAt: expect.any(String),
 			role: "principal",
 			assentVersionId: "policy-v3",
+			// Only the ENP's seal reports frame skips (QUA-630).
+			frameSkips: [],
 		})
 		expect(state.updates).toContainEqual({
 			table: "quicksign_signers",
@@ -1116,6 +1484,48 @@ describe("qsign signing placement", () => {
 		expect(state.inserts).toEqual([])
 	})
 
+	it("returns what the seal went out without, so the ENP is told at Complete (QUA-630 AC2)", async () => {
+		ownerProject()
+		state.signers = [
+			{ id: "signer-1", role: "principal", email: "ada@example.com", signedAt: new Date() },
+			{ id: "notary-1", role: "notary", email: "enp@example.com" },
+		]
+		state.user = { email: "enp@example.com" }
+		state.fields = [
+			signedField({
+				id: "field-n",
+				role: "notary",
+				quicksignSignerId: "notary-1",
+				signedAt: new Date(),
+				signatureValue: "ENP",
+			}),
+		]
+		setOpenValidEnpKeystoreForTest(async () => undefined)
+		const frameSkips = [
+			{
+				pageNumber: 3,
+				part: "footer" as const,
+				code: "PAGE_TOO_SMALL" as const,
+				reason: "page cannot hold the notarial frame",
+				message: "Page 3: The seal card was left off because the page is too small to hold it.",
+			},
+		]
+		const signing = new QsignSigningService(files as never, undefined, undefined, undefined, {
+			complete: async (_ctx, persistCeremony) => {
+				await persistCeremony()
+				return { frameSkips }
+			},
+		})
+		const result = await signing.completeSigning("enp-1", "session-1", {
+			scope: quicksignScope,
+			assentVersionId: "policy-v3",
+			p12Base64: "not-a-real-keystore-base64",
+			passphrase: "pw",
+		})
+		expect(result.role).toBe("notary")
+		expect(result.frameSkips).toEqual(frameSkips)
+	})
+
 	it("commits the notary ceremony once when the handoff calls persistCeremony", async () => {
 		ownerProject()
 		state.signers = [
@@ -1175,6 +1585,83 @@ describe("qsign completeSigning ENB sync", () => {
 		expect(source).toMatch(/QSIGN_ENB_SYNC/)
 		expect(source).toMatch(/syncProgressiveEnbAfterDocumentSigning/)
 		expect(source).toMatch(/autoRecordDoconchainEnbSignaturesIfDocumentComplete/)
+	})
+})
+
+describe("the placement backdrop and preview stamp the frame over any content, and report only a too-small page (QUA-630)", () => {
+	beforeEach(() => {
+		state.project = null
+		state.signers = []
+		state.user = null
+		state.fields = []
+		state.inserts = []
+		state.updates = []
+		state.deletes = []
+		database.select.mockImplementation(() => ({
+			from: (table: unknown) => ({ where: () => chain(rowsFor(table)) }),
+		}))
+		process.env.NODE_ENV = "test"
+	})
+
+	async function backdropFor(
+		draw: (page: PDFPage, font: PDFFont) => void,
+		role: "enp" | "signer",
+		size: [number, number] = [595.28, 841.89]
+	) {
+		const pdf = await PDFDocument.create()
+		const font = await pdf.embedFont(StandardFonts.Helvetica)
+		const page = pdf.addPage(size)
+		page.drawText("Clause 1", { x: 72, y: 700, size: 12, font })
+		draw(page, font)
+		const bytes = await pdf.save()
+		files.openDownloadStreamById.mockResolvedValue({ stream: Readable.from([Buffer.from(bytes)]) })
+		ownerProject()
+		state.user = { email: role === "enp" ? "enp@example.com" : "ada@example.com" }
+		const signing = new QsignSigningService(files as never)
+		return signing.getNotarialBackdrop(role === "enp" ? "enp-1" : "principal-1", quicksignScope)
+	}
+
+	it("a footer rule through the card band no longer skips anything: the card goes on over it", async () => {
+		const backdrop = await backdropFor((page, font) => {
+			page.drawText("SAMPLE MEMORANDUM OF AGREEMENT - FOR REFERENCE ONLY", {
+				x: 36,
+				y: 28,
+				size: 8,
+				font,
+			})
+			page.drawLine({
+				start: { x: 36, y: 22 },
+				end: { x: 559, y: 22 },
+				thickness: 0.5,
+				color: rgb(0, 0, 0),
+			})
+		}, "signer")
+		expect(backdrop.frameSkips).toEqual([])
+		expect(backdrop.contentPageCount).toBe(1)
+	})
+
+	it("ink in the bottom-right corner (a '1/3') skips nothing for the ENP either", async () => {
+		const backdrop = await backdropFor(page => {
+			page.drawText("1/3", { x: 520, y: 20, size: 8 })
+		}, "enp")
+		expect(backdrop.frameSkips).toEqual([])
+	})
+
+	it("still reports a page too small to hold the card (the QUA-567 rule)", async () => {
+		const backdrop = await backdropFor(() => undefined, "enp", [200, 400])
+		expect(backdrop.frameSkips.map(skip => [skip.pageNumber, skip.part, skip.code])).toEqual([
+			[1, "header", "PAGE_TOO_SMALL"],
+			[1, "footer", "PAGE_TOO_SMALL"],
+		])
+		expect(backdrop.frameSkips[1]!.message).toBe(
+			"Page 1: The seal card was left off because the page is too small to hold it."
+		)
+	})
+
+	it("reports nothing for a clean-margin page (AC3)", async () => {
+		const backdrop = await backdropFor(() => undefined, "signer")
+		expect(backdrop.frameSkips).toEqual([])
+		expect(backdrop.pageCount).toBeGreaterThan(1)
 	})
 })
 

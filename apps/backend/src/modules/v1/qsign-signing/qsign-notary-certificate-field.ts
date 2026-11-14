@@ -20,8 +20,21 @@ type FieldExecutor = { select: SigningTx["select"] }
 /** Mirrors platform `NOTARY_CERTIFICATE_PURPOSE`. */
 export const NOTARY_CERTIFICATE_PURPOSE = "notary_certificate_signature" as const
 
-/** Label shown on the locked slot in the placement editor. */
+/** Label on the locked slot when the notary's name is not known. */
 export const NOTARY_CERTIFICATE_FIELD_LABEL = "Notary signature — certificate"
+
+/**
+ * Stored label for the locked slot: "Notary Jane Doe — Certificate".
+ *
+ * Mirrors `signerFieldLabel` in `@repo/signing-ui`, which works the same label
+ * out again when the field is shown — so a later change of notary still reads
+ * right in the editor and the ceremony. This copy keeps the stored row
+ * meaningful for anything that reads it directly.
+ */
+export function notaryCertificateFieldLabel(notaryName?: string | null): string {
+	const name = notaryName?.trim()
+	return name ? `Notary ${name} — Certificate` : NOTARY_CERTIFICATE_FIELD_LABEL
+}
 
 /**
  * Field-table geometry for the certificate ink slot (TOP-LEFT origin).

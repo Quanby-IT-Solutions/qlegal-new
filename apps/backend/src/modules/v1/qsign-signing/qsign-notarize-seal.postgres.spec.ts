@@ -13,6 +13,7 @@ import { sql } from "drizzle-orm"
 import { Client } from "pg"
 
 import type { SigningScope } from "@repo/contracts"
+import type { FrameSkipReport } from "@repo/notarial-pdf"
 import { PdfSanitizeError, TrustAnchorStore, type CertificateSource } from "@repo/signing"
 
 import { pdfSanitizeToOrpc } from "@/common/signing/sanitize-pdf"
@@ -36,7 +37,7 @@ type SigningApi = {
 			p12Base64?: string
 			passphrase?: string
 		}
-	): Promise<{ signedAt: string }>
+	): Promise<{ signedAt: string; frameSkips: FrameSkipReport[] }>
 }
 
 function assertLocalTestDatabase(url: string) {
@@ -243,10 +244,12 @@ class FakeFiles {
 class FakeBuilder {
 	calls = 0
 	failTimes = 0
+	/** What the next compose reports as left off the package (QUA-630). */
+	frameSkips: FrameSkipReport[] = []
 	/** Thrown once, as is, to stand for a typed refusal from the real package builder. */
 	failWith: unknown = null
 
-	async compose(): Promise<Uint8Array> {
+	async compose(): Promise<{ bytes: Uint8Array; frameSkips: FrameSkipReport[] }> {
 		this.calls += 1
 		if (this.failWith) {
 			const failure = this.failWith
@@ -257,7 +260,10 @@ class FakeBuilder {
 			this.failTimes -= 1
 			throw new Error("compose failed")
 		}
-		return new Uint8Array(Buffer.from("%PDF-1.4\n%qua504\n%%EOF\n"))
+		return {
+			bytes: new Uint8Array(Buffer.from("%PDF-1.4\n%qua504\n%%EOF\n")),
+			frameSkips: this.frameSkips,
+		}
 	}
 }
 
@@ -385,6 +391,58 @@ suite("qsign notarize seal on Postgres", () => {
 			completed_at: null,
 		})
 		expect(await notarySignedAt()).toBeNull()
+		expect(await auditCount()).toBe(0)
+	})
+
+	it("AC2: Complete returns every frame part the sealed package went out without, and audits it (QUA-630)", async () => {
+		builder.frameSkips = [
+			{
+				pageNumber: 2,
+				part: "footer",
+				code: "PAGE_TOO_SMALL",
+				reason: "page cannot hold the notarial frame",
+				message: "Page 2: The seal card was left off because the page is too small to hold it.",
+			},
+		]
+		const result = await complete(service(anchors))
+		expect(result.frameSkips).toEqual(builder.frameSkips)
+		// Reporting does not stop the seal.
+		await expectSealed(result.signedAt)
+		const audit = await client.query(
+			`SELECT metadata FROM signing_audit_events WHERE event = 'sealed'`
+		)
+		expect(audit.rows).toHaveLength(1)
+		expect(audit.rows[0].metadata.frameSkips).toEqual([
+			{
+				pageNumber: 2,
+				part: "footer",
+				code: "PAGE_TOO_SMALL",
+				reason: "page cannot hold the notarial frame",
+			},
+		])
+	})
+
+	it("AC3: Complete reports nothing when every page got its frame", async () => {
+		const result = await complete(service(anchors))
+		expect(result.frameSkips).toEqual([])
+		const audit = await client.query(
+			`SELECT metadata FROM signing_audit_events WHERE event = 'sealed'`
+		)
+		expect(audit.rows[0].metadata.frameSkips).toEqual([])
+	})
+
+	it("a seal that fails reports no skips and rolls back (QUA-630 does not change that)", async () => {
+		builder.frameSkips = [
+			{
+				pageNumber: 1,
+				part: "header",
+				code: "PAGE_TOO_SMALL",
+				reason: "page cannot hold the notarial frame",
+				message: "x",
+			},
+		]
+		builder.failTimes = 1
+		await expect(complete(service(anchors))).rejects.toThrow("compose failed")
 		expect(await auditCount()).toBe(0)
 	})
 

@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react"
+import { act, fireEvent, render, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
 import type { FieldOverlay } from "./pdf-viewer-with-overlay"
@@ -47,12 +47,20 @@ function overlay(overrides: Partial<FieldOverlay> = {}): FieldOverlay {
 	}
 }
 
-function renderOverlay(fields: FieldOverlay[], currentFieldId?: string) {
+function renderOverlay(
+	fields: FieldOverlay[],
+	currentFieldId?: string,
+	handlers: {
+		onFieldRotate?: (fieldId: string) => void
+		onFieldClick?: (fieldId: string) => void
+	} = {}
+) {
 	render(
 		<PDFViewerWithOverlay
 			fileUrl="https://example.test/doc.pdf"
 			fields={fields}
 			currentFieldId={currentFieldId}
+			{...handlers}
 		/>
 	)
 	act(() => lastDocumentProps.current?.onLoadSuccess?.({ numPages: 1 }))
@@ -89,5 +97,47 @@ describe("signing view — rotated fields (AD4)", () => {
 			"rotate(180deg)"
 		)
 		expect(screen.getByAltText("Signature")).toBeInTheDocument()
+	})
+})
+
+describe("signing view — signer rotates their own mark (AD4)", () => {
+	it("offers a rotate control only on rotatable fields, and only when the host handles it", () => {
+		renderOverlay(
+			[overlay({ rotatable: true }), overlay({ id: "f2", label: "Other" })],
+			undefined,
+			{
+				onFieldRotate: vi.fn(),
+			}
+		)
+		expect(screen.getByTestId("rotate-field-f1")).toBeInTheDocument()
+		expect(screen.queryByTestId("rotate-field-f2")).toBeNull()
+	})
+
+	it("draws no control without an onFieldRotate handler", () => {
+		renderOverlay([overlay({ rotatable: true })])
+		expect(screen.queryByTestId("rotate-field-f1")).toBeNull()
+	})
+
+	it("asks the host to rotate without also opening the field to sign", () => {
+		const onFieldRotate = vi.fn()
+		const onFieldClick = vi.fn()
+		renderOverlay([overlay({ rotatable: true, rotation: 90 })], undefined, {
+			onFieldRotate,
+			onFieldClick,
+		})
+		const control = screen.getByRole("button", { name: "Rotate Sign here 90 degrees clockwise" })
+		expect(control).toHaveAttribute("title", "Rotate 90° (now 90°)")
+		fireEvent.click(control)
+		expect(onFieldRotate).toHaveBeenCalledWith("f1")
+		expect(onFieldClick).not.toHaveBeenCalled()
+	})
+
+	it("keeps the control on a signed field so the placed signature can still be turned", () => {
+		renderOverlay(
+			[overlay({ rotatable: true, signed: true, signatureValue: SIGNATURE_PNG })],
+			undefined,
+			{ onFieldRotate: vi.fn() }
+		)
+		expect(screen.getByTestId("rotate-field-f1")).toBeInTheDocument()
 	})
 })

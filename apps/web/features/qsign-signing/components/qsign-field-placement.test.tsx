@@ -194,6 +194,53 @@ describe("QsignFieldPlacement", () => {
 		vi.unstubAllGlobals()
 	})
 
+	it("tells the ENP which pages lose part of the frame, and why, while plotting (QUA-630 AC1)", async () => {
+		vi.stubGlobal(
+			"URL",
+			Object.assign(URL, { createObjectURL: vi.fn(() => "blob:b"), revokeObjectURL: vi.fn() })
+		)
+		const message = "Page 2: The seal card was left off because the page is too small to hold it."
+		getNotarialBackdrop.mockResolvedValue({
+			scope: quicksignScope,
+			pdfBase64: btoa("composed-pdf"),
+			pageCount: 3,
+			contentPageCount: 2,
+			frameSkips: [
+				{
+					pageNumber: 2,
+					part: "footer",
+					code: "PAGE_TOO_SMALL",
+					reason: "page cannot hold the notarial frame",
+					message,
+				},
+			],
+		})
+		renderPlacement()
+		await screen.findByTestId("field-placement-editor")
+		const notice = await screen.findByTestId("qsign-frame-skip-notice")
+		expect(notice).toHaveTextContent(message)
+		expect(notice).toHaveTextContent("1 page will not get its full notarial frame.")
+		vi.unstubAllGlobals()
+	})
+
+	it("shows no frame notice for a clean document", async () => {
+		vi.stubGlobal(
+			"URL",
+			Object.assign(URL, { createObjectURL: vi.fn(() => "blob:b"), revokeObjectURL: vi.fn() })
+		)
+		getNotarialBackdrop.mockResolvedValue({
+			scope: quicksignScope,
+			pdfBase64: btoa("composed-pdf"),
+			pageCount: 3,
+			contentPageCount: 2,
+			frameSkips: [],
+		})
+		renderPlacement()
+		await screen.findByTestId("field-placement-editor")
+		expect(screen.queryByTestId("qsign-frame-skip-notice")).toBeNull()
+		vi.unstubAllGlobals()
+	})
+
 	it("saves through replaceSigningFields", async () => {
 		const user = userEvent.setup()
 		renderPlacement()

@@ -92,6 +92,23 @@ export const ReplaceSigningFieldsResultSchema = z.object({
 })
 
 /**
+ * QUA-630. A part of the notarial frame (header, seal card, "Page X of N") that was left
+ * off an uploaded page, and why. The frame always stamps over whatever the page drew, so the
+ * only reason left is a page too small to hold it (the QUA-567 rule), reported here to the
+ * ENP in the preview, at plot, and at Complete.
+ */
+export const FrameSkipSchema = z.object({
+	/** 1-based page number in the package, as the backdrop shows it. */
+	pageNumber: z.number().int().positive(),
+	part: z.enum(["header", "footer", "page"]),
+	code: z.enum(["PAGE_TOO_SMALL"]),
+	/** Short machine-oriented reason, for logs and audit. */
+	reason: z.string(),
+	/** One sentence the ENP can read, e.g. "Page 3: The seal card was left off because ...". */
+	message: z.string(),
+})
+
+/**
  * Placement backdrop: the original pages with the notarial certificate page
  * appended, exactly as sealing will append it. Source pages are copied without
  * scaling or translation, so field coordinates need no conversion. Only the
@@ -102,6 +119,8 @@ export const NotarialBackdropSchema = z.object({
 	pdfBase64: z.string().min(1),
 	pageCount: z.number().int().positive(),
 	contentPageCount: z.number().int().positive(),
+	/** Frame parts left off a page in this preview. Empty when every page got its frame. */
+	frameSkips: z.array(FrameSkipSchema).default([]),
 })
 
 /**
@@ -136,6 +155,24 @@ export const SignSigningFieldSchema = z.object({
 })
 
 /**
+ * A signer turns their own placed mark during the ceremony, in 90° steps (AD4).
+ *
+ * The box stays where the initiator placed it; only what is drawn inside it
+ * turns — in the ceremony preview and in the merged PDF alike. The notary's
+ * locked certificate slot is not rotatable.
+ */
+export const RotateSigningFieldSchema = z.object({
+	scope: SigningScopeSchema,
+	fieldId: z.string().trim().min(1),
+	rotation: z.union([
+		z.literal(FIELD_ROTATIONS[0]),
+		z.literal(FIELD_ROTATIONS[1]),
+		z.literal(FIELD_ROTATIONS[2]),
+		z.literal(FIELD_ROTATIONS[3]),
+	]),
+})
+
+/**
  * Sign every unsigned field the caller owns on the document with one mark.
  * One assent and, when the account requires it, one email code cover the batch.
  */
@@ -155,6 +192,27 @@ export const SignAllSigningFieldsResultSchema = z.object({
 	fields: z.array(SigningFieldSchema),
 })
 
+/**
+ * Sign one field. When it is the caller's first signature (or first initials),
+ * the same mark also fills each of their other unsigned fields of that type.
+ * The ENP's first signature also fills their notary certificate field.
+ */
+export const AutoFillSigningFieldsSchema = SignSigningFieldSchema
+
+export const AutoFillSigningFieldsResultSchema = z.object({
+	/** Shared by every field this one mark landed on. Null when only `fieldId` was signed. */
+	batchId: z.string().min(1).nullable(),
+	/** `fieldId` first, then each field the mark filled. */
+	signedFieldIds: z.array(z.string()).min(1),
+	fields: z.array(SigningFieldSchema),
+})
+
+/** Clear the caller's mark from one of their fields so they can sign it again. */
+export const ClearSigningFieldSchema = z.object({
+	scope: SigningScopeSchema,
+	fieldId: z.string().trim().min(1),
+})
+
 export const DeclineSigningSchema = z.object({
 	scope: SigningScopeSchema,
 	reason: z.string().trim().min(1).max(2_000),
@@ -164,6 +222,8 @@ export const CompleteSigningResultSchema = z.object({
 	signedAt: z.string().datetime(),
 	role: SigningFieldRoleSchema,
 	assentVersionId: z.string().min(1),
+	/** Set for the ENP's seal: the frame parts the sealed package went out without. */
+	frameSkips: z.array(FrameSkipSchema).default([]),
 })
 
 export const DeclineSigningResultSchema = z.object({
@@ -197,5 +257,10 @@ export type CompleteSigningInput = z.infer<typeof CompleteSigningSchema>
 export type SignAllSigningFieldsInput = z.infer<typeof SignAllSigningFieldsSchema>
 export type SignAllSigningFieldsResult = z.infer<typeof SignAllSigningFieldsResultSchema>
 export type SignSigningFieldInput = z.infer<typeof SignSigningFieldSchema>
+export type AutoFillSigningFieldsInput = z.infer<typeof AutoFillSigningFieldsSchema>
+export type AutoFillSigningFieldsResult = z.infer<typeof AutoFillSigningFieldsResultSchema>
+export type ClearSigningFieldInput = z.infer<typeof ClearSigningFieldSchema>
+export type RotateSigningFieldInput = z.infer<typeof RotateSigningFieldSchema>
 export type DeclineSigningInput = z.infer<typeof DeclineSigningSchema>
+export type FrameSkip = z.infer<typeof FrameSkipSchema>
 export type NotarialBackdrop = z.infer<typeof NotarialBackdropSchema>

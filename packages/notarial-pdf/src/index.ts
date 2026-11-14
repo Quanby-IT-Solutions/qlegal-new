@@ -171,7 +171,10 @@ export {
 	referenceHeaderLayout,
 	stampNotarialDocumentPages,
 	type DocumentPageStamp,
+	describeFrameSkips,
 	type FrameMarginSkip,
+	type FrameSkipCode,
+	type FrameSkipReport,
 	type ReferenceHeaderBand,
 } from "./document-page-frame.js"
 export {

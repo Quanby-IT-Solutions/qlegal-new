@@ -14,14 +14,7 @@ import QRCode from "qrcode"
 import { loadNotarialAssets } from "./assets.js"
 import { CERTIFICATE_REFERENCE_LAYOUT_VERSION } from "./certificate-layout.js"
 import { MIN_FRAME_SCALE, notarialFrameScale } from "./frame-geometry.js"
-import {
-	contentPieces,
-	mapVisualRect,
-	pageFrameView,
-	rectsOverlap,
-	type PageFrameView,
-	type UserRect,
-} from "./frame-placement.js"
+import { pageFrameView, type UserRect } from "./frame-placement.js"
 import { embedNotarialLogos } from "./render-frame.js"
 import { drawQrCode } from "./stamp-verification.js"
 
@@ -143,11 +136,42 @@ const SC_INK = rgb(0.4, 0.4, 0.4)
 
 const LOGO_FLOOR = REFERENCE_FRAME.headerHeight * MIN_FRAME_SCALE * 0.9
 
+/**
+ * Why a part of the frame was left off a page. Stable: clients may switch on it.
+ *
+ * Only the QUA-567 tiny-page rule remains. The owner's rule (QUA-630 round 2) is that the
+ * header, the 'Page X of N' label and the seal card always show, over source ink, footer
+ * rules and background images alike, so content overlap is no longer a reason to skip.
+ */
+export type FrameSkipCode = "PAGE_TOO_SMALL"
+
 export type FrameMarginSkip = {
 	/** 1-based page number. */
 	pageNumber: number
 	part: "header" | "footer" | "page"
 	reason: string
+	code: FrameSkipCode
+}
+
+/** A skip as the ENP is told about it (QUA-630): where, why, and a sentence to show. */
+export type FrameSkipReport = FrameMarginSkip & { message: string }
+
+const FRAME_PART_NAME = {
+	header: "The Notario.PH header",
+	footer: "The seal card",
+	page: "The “Page X of N” label",
+} as const
+
+/**
+ * One plain sentence per skipped part, for the preview, the plot screen and Complete. Since
+ * round 2 the only skip is a page too small to hold the frame (the QUA-567 rule: the card is
+ * sized to the page, and a page too narrow for the smallest card beside the page label gets none).
+ */
+export function describeFrameSkips(skips: readonly FrameMarginSkip[]): FrameSkipReport[] {
+	return skips.map(skip => ({
+		...skip,
+		message: `Page ${skip.pageNumber}: ${FRAME_PART_NAME[skip.part]} was left off because the page is too small to hold it.`,
+	}))
 }
 
 export type DocumentPageStamp = {
@@ -295,10 +319,11 @@ export function referenceCardBorderPath(card: UserRect): UserRect & { borderWidt
  * Logos and the seal card on every uploaded page. Nothing from the card on
  * the certificate, which already has its header and its microsite box.
  *
- * Only v11 draws anything: v10 and earlier draw nothing. A page with no free margin keeps its content:
- * logos shrink down to the existing frame floor, and anything that would
- * still cover ink is skipped and reported. The card is never shrunk below
- * the reference size for that page scale.
+ * Only v11 draws anything: v10 and earlier draw nothing. Every non-certificate page gets the
+ * header logos, 'Page X of N' and the seal card wherever they fall, over source ink, footer
+ * rules or background images (owner, QUA-630 round 2: the seal shows regardless of what it
+ * blocks). The card is drawn last, on top, on an opaque background. The only thing left off is
+ * what a page too small to hold it cannot fit (QUA-567), and that is reported.
  */
 export async function stampNotarialDocumentPages(
 	pdf: PDFDocument,
@@ -376,19 +401,23 @@ function drawDocumentPage(
 ) {
 	const width = view.visualWidth
 	const height = view.visualHeight
-	const content = contentPieces(page)
-	const header = headerClearOf(width, height, drawn.logos, content, view)
+	const header = headerLayout(width, height, drawn.logos)
 	if (!header) {
 		skips.push({
 			pageNumber: index + 1,
 			part: "header",
-			reason: "header would cover document content",
+			reason: "page cannot hold the notarial frame",
+			code: "PAGE_TOO_SMALL",
 		})
 	} else {
 		page.drawImage(drawn.logos.notario, header.leftLogo)
 		page.drawImage(drawn.logos.quanby, header.rightLogo)
 	}
 
+	drawPageLabel(page, index, drawn, skips, view)
+
+	// Last, so it sits on top of the header, the label and anything the page already drew.
+	// Its paper-white fill is opaque, which keeps the card legible over ink.
 	const label = pageLabelBox(index, drawn, view).rect
 	const card = referenceDocumentCard(width, height, label.x + label.width)
 	if (!card) {
@@ -396,25 +425,11 @@ function drawDocumentPage(
 			pageNumber: index + 1,
 			part: "footer",
 			reason: "page cannot hold the notarial frame",
-		})
-	} else if (hitsContent(card, content, view)) {
-		skips.push({
-			pageNumber: index + 1,
-			part: "footer",
-			reason: "footer seal card would cover document content",
-		})
-	} else if (overlaps(card, label)) {
-		// Defensive: referenceDocumentCard already clears the label.
-		skips.push({
-			pageNumber: index + 1,
-			part: "footer",
-			reason: "footer seal card would overlap the page label",
+			code: "PAGE_TOO_SMALL",
 		})
 	} else {
 		drawSealCard(page, card, drawn)
 	}
-
-	drawPageLabel(page, index, drawn, skips, view, content)
 }
 
 function drawCertificateFooter(
@@ -435,7 +450,7 @@ function drawCertificateFooter(
 			color: RULE_INK,
 		})
 	}
-	drawPageLabel(page, index, drawn, skips, view, contentPieces(page))
+	drawPageLabel(page, index, drawn, skips, view)
 }
 
 /** 'Page X of N': centred, baseline 36 x scale. Shared with the card's collision check. */
@@ -449,63 +464,46 @@ function pageLabelBox(index: number, drawn: StampDraw, view: ReturnType<typeof p
 	return { label, size, x, y, rect: { x, y, width: labelWidth, height: size } }
 }
 
-function overlaps(a: UserRect, b: UserRect): boolean {
-	return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
-}
-
 function drawPageLabel(
 	page: PDFPage,
 	index: number,
 	drawn: StampDraw,
 	skips: FrameMarginSkip[],
-	view: ReturnType<typeof pageFrameView>,
-	content: UserRect[]
+	view: ReturnType<typeof pageFrameView>
 ) {
-	const { label, size, x, y, rect } = pageLabelBox(index, drawn, view)
+	const { label, size, x, y } = pageLabelBox(index, drawn, view)
 	if (y < 0 || x < 0) {
 		skips.push({
 			pageNumber: index + 1,
 			part: "page",
 			reason: "page cannot hold the notarial frame",
-		})
-		return
-	}
-	if (hitsContent(rect, content, view)) {
-		skips.push({
-			pageNumber: index + 1,
-			part: "page",
-			reason: "page label would cover document content",
+			code: "PAGE_TOO_SMALL",
 		})
 		return
 	}
 	page.drawText(label, { x, y, size, font: drawn.helvetica, color: LABEL_INK })
 }
 
-function headerClearOf(
+/**
+ * The header logos at the reference size and position, whatever is under them. They only shrink
+ * (down to the frame floor) when the two logos would otherwise run into each other on a narrow
+ * page, and null means even the floor cannot keep them apart (a page too small for the header).
+ */
+function headerLayout(
 	pageWidth: number,
 	pageHeight: number,
-	logos: { notario: PDFImage; quanby: PDFImage },
-	content: UserRect[],
-	view: ReturnType<typeof pageFrameView>
+	logos: { notario: PDFImage; quanby: PDFImage }
 ): { leftLogo: LogoBox; rightLogo: LogoBox } | null {
 	const left = { width: logos.notario.width, height: logos.notario.height }
 	const right = { width: logos.quanby.width, height: logos.quanby.height }
 	let cap = REFERENCE_FRAME.headerHeight * notarialFrameScale(pageWidth, pageHeight)
 	let layout = referenceHeaderLayout(pageWidth, pageHeight, left, right, cap, "document")
-	const hits = (box: LogoBox) => hitsContent(box, content, view)
-	if (
-		!hits(layout.leftLogo) &&
-		!hits(layout.rightLogo) &&
-		layout.leftLogo.x + layout.leftLogo.width <= layout.rightLogo.x
-	) {
-		return layout
-	}
+	const apart = () => layout.leftLogo.x + layout.leftLogo.width <= layout.rightLogo.x
+	if (apart()) return layout
 	while (cap > LOGO_FLOOR) {
 		cap = Math.max(LOGO_FLOOR, cap * 0.85)
 		layout = referenceHeaderLayout(pageWidth, pageHeight, left, right, cap, "document")
-		const clear = !hits(layout.leftLogo) && !hits(layout.rightLogo)
-		const apart = layout.leftLogo.x + layout.leftLogo.width <= layout.rightLogo.x
-		if (clear && apart) return layout
+		if (apart()) return layout
 		if (cap === LOGO_FLOOR) break
 	}
 	return null
@@ -572,12 +570,6 @@ function drawSealCard(page: PDFPage, card: UserRect, drawn: StampDraw) {
 			color: CARD_INK,
 		})
 	}
-}
-
-function hitsContent(visual: UserRect, content: UserRect[], view: PageFrameView): boolean {
-	if (content.length === 0) return false
-	const placed = mapVisualRect(visual, view.matrix)
-	return content.some(piece => rectsOverlap(placed, piece))
 }
 
 function slot(card: UserRect, frac: { x: number; top: number; w: number; h: number }): UserRect {

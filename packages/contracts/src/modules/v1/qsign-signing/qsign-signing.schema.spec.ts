@@ -3,10 +3,14 @@ import { describe, expect, it } from "vitest"
 import { completeQsignSignatureRequestFromSignerFlow } from "./qsign-signing.assent.js"
 import { qsignSigningContract } from "./qsign-signing.contract.js"
 import {
+	AutoFillSigningFieldsResultSchema,
+	AutoFillSigningFieldsSchema,
+	ClearSigningFieldSchema,
 	CompleteQsignSignatureRequestSchema,
 	NotarySignsLastErrorDataSchema,
 	NotYourTurnErrorDataSchema,
 	QsignStepUpErrorDataSchema,
+	RotateSigningFieldSchema,
 	SignAllSigningFieldsSchema,
 } from "./qsign-signing.schema.js"
 
@@ -104,5 +108,79 @@ describe("SignAllSigningFields (QUA-620)", () => {
 	it("is a separate procedure from per-field signing", () => {
 		expect(qsignSigningContract.signAllSigningFields).toBeDefined()
 		expect(qsignSigningContract.signSigningField).toBeDefined()
+	})
+})
+
+describe("AutoFillSigningFields and ClearSigningField", () => {
+	const scope = { kind: "quicksign", quicksignProjectId: "project-1" }
+
+	it("signs from one field and needs no assent or email code", () => {
+		const parsed = AutoFillSigningFieldsSchema.parse({
+			scope,
+			fieldId: "field-1",
+			signatureType: "typed",
+			signatureValue: "Elena Reyes",
+		})
+		expect(parsed).toMatchObject({ fieldId: "field-1", signatureValue: "Elena Reyes" })
+		expect(parsed).not.toHaveProperty("assentVersionId")
+		expect(
+			AutoFillSigningFieldsSchema.safeParse({
+				scope,
+				signatureType: "typed",
+				signatureValue: "Elena Reyes",
+			}).success
+		).toBe(false)
+	})
+
+	it("always reports at least the field that was signed", () => {
+		expect(
+			AutoFillSigningFieldsResultSchema.safeParse({ batchId: null, signedFieldIds: [], fields: [] })
+				.success
+		).toBe(false)
+		expect(
+			AutoFillSigningFieldsResultSchema.safeParse({
+				batchId: null,
+				signedFieldIds: ["field-1"],
+				fields: [],
+			}).success
+		).toBe(true)
+	})
+
+	it("clears one field by id", () => {
+		expect(ClearSigningFieldSchema.safeParse({ scope, fieldId: "field-1" }).success).toBe(true)
+		expect(ClearSigningFieldSchema.safeParse({ scope, fieldId: " " }).success).toBe(false)
+	})
+
+	it("exposes both procedures next to per-field signing", () => {
+		expect(qsignSigningContract.autoFillSigningFields).toBeDefined()
+		expect(qsignSigningContract.clearSigningField).toBeDefined()
+	})
+})
+
+describe("RotateSigningField", () => {
+	const scope = { kind: "quicksign" as const, quicksignProjectId: "project-1" }
+
+	it("accepts the four 90° steps", () => {
+		for (const rotation of [0, 90, 180, 270]) {
+			expect(
+				RotateSigningFieldSchema.safeParse({ scope, fieldId: "field-1", rotation }).success
+			).toBe(true)
+		}
+	})
+
+	it("refuses any other angle and a blank field id", () => {
+		expect(
+			RotateSigningFieldSchema.safeParse({ scope, fieldId: "field-1", rotation: 45 }).success
+		).toBe(false)
+		expect(
+			RotateSigningFieldSchema.safeParse({ scope, fieldId: "field-1", rotation: "90" }).success
+		).toBe(false)
+		expect(RotateSigningFieldSchema.safeParse({ scope, fieldId: " ", rotation: 90 }).success).toBe(
+			false
+		)
+	})
+
+	it("is its own procedure", () => {
+		expect(qsignSigningContract.rotateSigningField).toBeDefined()
 	})
 })

@@ -777,6 +777,8 @@ suite("decline is terminal and ENP handoff rolls back on Postgres", () => {
 			signedAt: expect.any(String),
 			role: "notary",
 			assentVersionId: "policy-v3",
+			// Nothing was left off: the handoff here reports no frame skips (QUA-630).
+			frameSkips: [],
 		})
 		const notary = await client.query<{ signed_at: Date | null }>(
 			`SELECT signed_at FROM quicksign_signers WHERE id = 'notary-1'`
