@@ -1224,8 +1224,9 @@ function DocumentInstrumentCard({
 
 							{presignedEnpDoconchain && hasDoconchainProject && !signingComplete && isEnp ? (
 								<p className="text-muted-foreground rounded-md border border-dashed p-3 text-xs leading-relaxed">
-									Plot your notary signature fields on this pre-signed document, then sign in
-									Blockchain. The principal&apos;s signature is already on the uploaded PDF.
+									{(signersResult?.liveToSignCount ?? 0) > 0
+										? "Mixed document: Pre-signed parties are viewers (ENB + attestation only). Unsigned parties sign on Blockchain in order, then you sign last."
+										: "Plot your notary signature fields on this pre-signed document, then sign in Blockchain. Pre-signed principals are viewers only (ENB + attestation)."}
 								</p>
 							) : null}
 
