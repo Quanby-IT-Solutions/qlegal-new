@@ -1,4 +1,8 @@
-import { buildDoconchainSignerSequences, enpDoconchainSequence } from "./doconchain-signing-sequence"
+import {
+	buildDoconchainSignerSequences,
+	enpDoconchainSequence,
+	viewerDoconchainSequence,
+} from "./doconchain-signing-sequence"
 
 describe("buildDoconchainSignerSequences", () => {
 	it("puts live signers before the ENP", () => {
@@ -10,6 +14,7 @@ describe("buildDoconchainSignerSequences", () => {
 		expect(sequences.get("witness-b")).toBe(2)
 		expect(sequences.get("enp-1")).toBe(3)
 		expect(enpDoconchainSequence(sequences, "enp-1")).toBe(3)
+		expect(viewerDoconchainSequence(3)).toBe(4)
 	})
 
 	it("skips duplicate live ids and ENP in the live list", () => {
@@ -30,5 +35,6 @@ describe("buildDoconchainSignerSequences", () => {
 			enpUserId: "enp-1",
 		})
 		expect(sequences.get("enp-1")).toBe(1)
+		expect(viewerDoconchainSequence(1)).toBe(2)
 	})
 })
