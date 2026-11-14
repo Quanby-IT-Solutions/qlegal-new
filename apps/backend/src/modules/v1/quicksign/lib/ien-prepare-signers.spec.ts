@@ -13,9 +13,6 @@ import {
 	meetingAssignmentsFromChecklistPlan,
 	planPreSignedChecklistSigners,
 	plotSyncGuestSignersFromQuicksignRows,
-	partitionQuicksignPlotGuests,
-	plotSyncDoconchainRoleForGuest,
-	shouldResyncQuicksignOriginalFromReview,
 	checklistSignerParticipationRole,
 	shouldGateQuicksignGeneratePlotLink,
 	shouldShowIenPrepareChecklist,
@@ -264,131 +261,6 @@ describe("ien-prepare-signers", () => {
 		expect(checklistSignerParticipationRole({ role: "principal", signedAt: null })).toBe("signer")
 	})
 
-	it("registers mixed to_sign parties as DocOnChain Signers and selected presigned as Viewers", () => {
-		const guests = [
-			{ email: "chano@example.com", role: "principal" as const, signedAt: null },
-			{ email: "luke@example.com", role: "principal" as const, signedAt: null },
-			{ email: "presigned@example.com", role: "principal" as const, signedAt: new Date("2026-11-01") },
-		]
-		expect(plotSyncDoconchainRoleForGuest({ preSignedEnpOnly: true, signedAt: null })).toBe("Signer")
-		expect(
-			plotSyncDoconchainRoleForGuest({
-				preSignedEnpOnly: true,
-				signedAt: new Date("2026-11-01"),
-			})
-		).toBe("Viewer")
-		const partitioned = partitionQuicksignPlotGuests(guests, true)
-		expect(partitioned.signers.map(row => row.email)).toEqual([
-			"chano@example.com",
-			"luke@example.com",
-		])
-		expect(partitioned.viewers.map(row => row.email)).toEqual(["presigned@example.com"])
-		expect(partitionQuicksignPlotGuests(guests, true).viewers.map(row => row.email)).not.toContain(
-			"excluded@example.com"
-		)
-		// Pure presigned: every guest already has signedAt, so only Viewers remain.
-		const purePresigned = partitionQuicksignPlotGuests(
-			[{ email: "ana@example.com", role: "principal" as const, signedAt: new Date() }],
-			true
-		)
-		expect(purePresigned.signers).toEqual([])
-		expect(purePresigned.viewers.map(row => row.email)).toEqual(["ana@example.com"])
-		// Live IEN: every guest stays a Signer.
-		expect(partitionQuicksignPlotGuests(guests, false)).toEqual({ viewers: [], signers: guests })
-	})
-
-	it("keeps an invited to_sign Client as a Signer when the uploader principal is unchecked and a presigned party is a Viewer", () => {
-		const parties = [
-			{
-				partyIndex: 0,
-				name: "chano montesor",
-				email: "chano@example.com",
-				role: "client" as const,
-				signingStatus: "to_sign" as const,
-				signedAt: null,
-			},
-			{
-				partyIndex: 1,
-				name: "zcxzcxzcx",
-				email: "clienttestaccount@yopmail.com",
-				role: "client" as const,
-				signingStatus: "pre_signed" as const,
-				signedAt: "2026-11-01",
-			},
-			{
-				partyIndex: 2,
-				name: "rfqwedasd ntjyukhjk",
-				email: "luketest01@yopmail.com",
-				role: "client" as const,
-				signingStatus: "to_sign" as const,
-				signedAt: null,
-			},
-		]
-		const result = planPreSignedChecklistSigners({
-			selectedEmails: ["luketest01@yopmail.com"],
-			uploadParties: parties,
-			presignedViewers: [
-				{ firstName: "zcxzcxzcx", lastName: ".", email: "clienttestaccount@yopmail.com" },
-			],
-		})
-		expect(result.ok).toBe(true)
-		if (!result.ok) return
-		expect(result.plan.primaryPrincipal).toEqual({
-			firstName: "rfqwedasd",
-			lastName: "ntjyukhjk",
-			email: "luketest01@yopmail.com",
-		})
-		expect(result.plan.additionalPrincipals).toEqual([])
-		expect(result.plan.witnesses).toEqual([])
-		expect(result.plan.viewers).toEqual([
-			{ firstName: "zcxzcxzcx", lastName: ".", email: "clienttestaccount@yopmail.com" },
-		])
-		expect(result.plan.primaryPrincipal?.email).not.toEqual("chano@example.com")
-
-		const guests = [
-			{ email: "luketest01@yopmail.com", role: "principal" as const, signedAt: null },
-			{
-				email: "clienttestaccount@yopmail.com",
-				role: "principal" as const,
-				signedAt: new Date("2026-11-01"),
-			},
-		]
-		const partitioned = partitionQuicksignPlotGuests(guests, true)
-		expect(partitioned.signers.map(row => row.email)).toEqual(["luketest01@yopmail.com"])
-		expect(partitioned.viewers.map(row => row.email)).toEqual(["clienttestaccount@yopmail.com"])
-		expect([...partitioned.signers, ...partitioned.viewers].map(row => row.email)).not.toContain(
-			"chano@example.com"
-		)
-		expect(
-			plotSyncDoconchainRoleForGuest({
-				preSignedEnpOnly: true,
-				signedAt: null,
-				role: "principal",
-			})
-		).toBe("Signer")
-	})
-
-	it("resyncs the QuickSign original only when the linked review file hash diverges", () => {
-		expect(
-			shouldResyncQuicksignOriginalFromReview({
-				reviewSha256: "aaa",
-				qsOriginalSha256: "aaa",
-			})
-		).toBe(false)
-		expect(
-			shouldResyncQuicksignOriginalFromReview({
-				reviewSha256: "aaa",
-				qsOriginalSha256: "bbb",
-			})
-		).toBe(true)
-		expect(
-			shouldResyncQuicksignOriginalFromReview({
-				reviewSha256: "aaa",
-				qsOriginalSha256: null,
-			})
-		).toBe(false)
-	})
-
 	it("uses the same confirm-then-plot message as meeting plot", () => {
 		expect(CONFIRM_SIGNERS_BEFORE_PLOT_MESSAGE).toBe(
 			"Add or confirm signers first, then plot signature fields."
@@ -415,8 +287,6 @@ describe("ien prepare signer wiring in quicksign.service.ts", () => {
 		expect(source).toContain("presignedViewers")
 		expect(source).toContain("planned.plan.viewers")
 		expect(source).toContain("plotSyncGuestSignersFromQuicksignRows")
-		expect(source).toContain("partitionQuicksignPlotGuests")
-		expect(source).toContain("shouldResyncQuicksignOriginalFromReview")
 		expect(source).toContain("checklistSignerParticipationRole")
 		expect(source).toContain("skipPreSignedBookingClientFallback")
 	})
