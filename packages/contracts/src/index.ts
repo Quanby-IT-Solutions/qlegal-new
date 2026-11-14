@@ -487,6 +487,24 @@ export type {
 	SignedDocumentVoidRequest,
 } from "./modules/v1/signed/signed.schema.js"
 export type { VerifyDocumentResult } from "./modules/v1/verify/verify.schema.js"
+export {
+	DocumentAccessHistorySchema,
+	DocumentAccessIntegritySchema,
+	DocumentAccessLookupResultSchema,
+	DocumentAccessSummarySchema,
+	DocumentAccessUnlockInputSchema,
+	DocumentAccessUnlockResultSchema,
+	DocumentAccessUsersSchema,
+	type DocumentAccessHistory,
+	type DocumentAccessHistoryEntry,
+	type DocumentAccessIntegrity,
+	type DocumentAccessLookupResult,
+	type DocumentAccessSummary,
+	type DocumentAccessUnlockInput,
+	type DocumentAccessUnlockResult,
+	type DocumentAccessUser,
+	type DocumentAccessUsers,
+} from "./modules/v1/qsign-document-access/qsign-document-access.schema.js"
 export { ENF_ACCREDITATION_EMAIL } from "./modules/v1/registry/registry.schema.js"
 export { formatFeesCharged } from "./modules/v1/registry/fees-charged.js"
 export {

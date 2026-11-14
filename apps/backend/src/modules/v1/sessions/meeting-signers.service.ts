@@ -1652,6 +1652,7 @@ export class MeetingSignersService {
 
 			await this.notarizedArchive.streamQuicksignNotarizedPdf(qs.id, res, {
 				download: opts?.download === true,
+				accessChannel: "meeting",
 			})
 			return
 		}
@@ -1728,6 +1729,7 @@ export class MeetingSignersService {
 			download: opts?.download === true,
 			quickResolve: true,
 			onStored: () => this.emitMeetingSigningUpdated(apt.id, documentId),
+			accessChannel: "meeting",
 		})
 	}
 

@@ -90,6 +90,7 @@ import {
 	type ClientTokenLedgerEntryType,
 	type RegistryActParty,
 } from "@repo/db/schema"
+import { formatVerificationCode } from "@repo/notarial-pdf"
 
 import {
 	DoconchainAdapterService,
@@ -129,6 +130,11 @@ import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/
 import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
 import { EventsService } from "@/modules/v1/events/events.service"
 import { FilesService } from "@/modules/v1/files/files.service"
+import { revealQsignDocumentPassword } from "@/modules/v1/qsign-document-access/lib/document-access-password"
+import {
+	findQsignDocumentAccessForDocuments,
+	type QsignDocumentAccessRow,
+} from "@/modules/v1/qsign-document-access/lib/qsign-document-access.lookup"
 import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link.js"
 import { resolveQuicksignSigningModeFromReview } from "@/modules/v1/quicksign/lib/resolve-quicksign-signing-mode.js"
 import { QuoteEinvoiceService } from "@/modules/v1/quote-einvoice/quote-einvoice.service"
@@ -2394,7 +2400,11 @@ export class RegistryService {
 
 	async findAllForEnp(
 		enpUserId: string,
-		opts?: { runMaintenance?: boolean }
+		opts?: {
+			runMaintenance?: boolean
+			/** The ENP's own notarial book view: decrypt qsign verification-page passwords. */
+			revealQsignPasswords?: boolean
+		}
 	): Promise<RegistryAct[]> {
 		// The monthly-submission path needs fully-reconciled data, so maintenance runs inline there.
 		// The notarial book list passes `runMaintenance: false` and schedules it in the background.
@@ -2487,7 +2497,9 @@ export class RegistryService {
 			this.attachNotarizationLocations(acts),
 			resolvePartyIdentityEvidenceForActs(acts, this.hypervergeKycLogs),
 			this.attachSigningModes(acts),
-			this.attachDocumentPasswords(acts),
+			this.attachDocumentPasswords(acts, {
+				revealQsignPasswords: opts?.revealQsignPasswords ?? false,
+			}),
 			this.attachEnbAccessRequests(enpUserId, acts),
 			this.attachPurposeOfNotarization(acts),
 			attachQuotedEdstAmounts(acts),
@@ -2506,6 +2518,7 @@ export class RegistryService {
 				withIdentityEvidence[i]?.partyIdentityEvidence ?? base.partyIdentityEvidence,
 			signingMode: withSigningModes[i]?.signingMode ?? base.signingMode,
 			documentPassword: withPasswords[i]?.documentPassword ?? base.documentPassword,
+			qsignVerificationCode: withPasswords[i]?.qsignVerificationCode ?? null,
 			enbAccessRequests: withAccessRequests[i]?.enbAccessRequests ?? base.enbAccessRequests,
 			purposeOfNotarization: withPurposes[i]?.purposeOfNotarization ?? null,
 			edstAmountPhp: withEdst[i]?.edstAmountPhp ?? null,
@@ -2740,11 +2753,21 @@ export class RegistryService {
 		])
 		const enriched = withAccess ?? withIdentity ?? withLocationBase
 		const [withSigningMode] = await this.attachSigningModes([enriched])
-		const withPassword = await this.attachDocumentPasswords([withSigningMode ?? enriched])
+		const withPassword = await this.attachDocumentPasswords([withSigningMode ?? enriched], {
+			revealQsignPasswords: true,
+		})
 		return withPassword[0] ?? withSigningMode ?? enriched
 	}
 
-	private async attachDocumentPasswords(acts: RegistryAct[]): Promise<RegistryAct[]> {
+	/**
+	 * DocOnChain passwords come from the project row as before. qsign seals carry their
+	 * verification code here, and the password only when `revealQsignPasswords` is set:
+	 * the stored copy is decrypted server-side for the ENP's own book, never for exports.
+	 */
+	private async attachDocumentPasswords(
+		acts: RegistryAct[],
+		options: { revealQsignPasswords: boolean }
+	): Promise<RegistryAct[]> {
 		const projectUuids = [
 			...new Set(
 				acts
@@ -2808,18 +2831,33 @@ export class RegistryService {
 			}
 		}
 
+		const qsignAccessByFileKey = fileIds.length
+			? await findQsignDocumentAccessForDocuments([...new Set(acts.map(a => a.enpId))], fileIds)
+			: new Map<string, QsignDocumentAccessRow>()
+
 		return acts.map(act => {
+			const fileId = act.documentFileObjectId?.trim()
+			const qsignAccess = fileId ? qsignAccessByFileKey.get(`${act.enpId}:${fileId}`) : undefined
+			const withQsign: RegistryAct = qsignAccess
+				? {
+						...act,
+						qsignVerificationCode: formatVerificationCode(qsignAccess.verificationCode),
+					}
+				: act
 			const projectUuid = act.doconchainProjectUuid?.trim()
 			if (projectUuid) {
 				const password = passwordByProjectUuid.get(projectUuid)
-				if (password) return { ...act, documentPassword: password }
+				if (password) return { ...withQsign, documentPassword: password }
 			}
-			const fileId = act.documentFileObjectId?.trim()
 			if (fileId) {
 				const password = passwordByFileKey.get(`${act.enpId}:${fileId}`)
-				if (password) return { ...act, documentPassword: password }
+				if (password) return { ...withQsign, documentPassword: password }
 			}
-			return act
+			if (qsignAccess && options.revealQsignPasswords) {
+				const password = revealQsignDocumentPassword(qsignAccess.passwordCiphertext)
+				if (password) return { ...withQsign, documentPassword: password }
+			}
+			return withQsign
 		})
 	}
 
@@ -3340,7 +3378,7 @@ export class RegistryService {
 		enpUserId: string,
 		actId: string,
 		res: Response,
-		opts?: { download?: boolean }
+		opts?: { download?: boolean; accessChannel?: "enb" | "compliance" }
 	): Promise<void> {
 		const { row } = await this.loadActRowForEnp(enpUserId, actId)
 		await this.assertActVisibleInNotarialBookAsync(row)
@@ -3364,6 +3402,7 @@ export class RegistryService {
 		await this.notarizedArchive.streamQuicksignNotarizedPdf(qs.id, res, {
 			download: opts?.download === true,
 			registryResolve: true,
+			accessChannel: opts?.accessChannel ?? "enb",
 		})
 	}
 

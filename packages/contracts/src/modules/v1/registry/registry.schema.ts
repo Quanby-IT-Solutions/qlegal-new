@@ -75,8 +75,16 @@ export const RegistryActSchema = z.object({
 	doconchainProjectUuid: z.string().nullable(),
 	/** DOC Verify code from DocOnChain vault (`description` may include `qlegal-dc-code:{code}`). */
 	doconchainDocumentCode: z.string().nullable(),
-	/** Password for opening the sealed notarized PDF (from linked DocOnChain project). */
+	/**
+	 * Password for the sealed document. DocOnChain: opens the PDF. qsign: opens our
+	 * verification page (decrypted server-side for the ENP's own notarial book only).
+	 */
 	documentPassword: z.string().nullable(),
+	/**
+	 * qsign-sealed documents: the persisted verification code in display form
+	 * (`QS-XXXXX-XXXXX`); the ENB View opens `/verify/document/{code}`. Null otherwise.
+	 */
+	qsignVerificationCode: z.string().nullable().optional(),
 	scStatus: ScStatusEnum,
 	scSubmittedAt: z.string().nullable(),
 	scSyncedAt: z.string().nullable(),
