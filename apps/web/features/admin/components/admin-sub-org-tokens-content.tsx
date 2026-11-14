@@ -46,6 +46,7 @@ import {
 	useSubOrgTokenPoolQuery,
 } from "@/features/sub-org-tokens/api/sub-org-tokens.hooks"
 import { SubOrgRestockApnCard } from "@/features/sub-org-tokens/components/sub-org-restock-apn-card"
+import { usePostpaidSummaryQuery } from "@/features/tokens/api/tokens.hooks"
 import { PostpaidBillingCard } from "@/features/tokens/components/postpaid-billing-card"
 import { TokenCoinMark } from "@/features/tokens/components/token-coin-mark"
 import {
@@ -62,6 +63,7 @@ export function AdminSubOrgTokensContent() {
 	const poolQ = useSubOrgTokenPoolQuery()
 	const grantsQ = useSubOrgTokenGrantQueueQuery()
 	const membersQ = useSubOrgTokenMembersQuery()
+	const postpaidSummaryQ = usePostpaidSummaryQuery()
 	const approveM = useApproveEnpTokenGrantMutation()
 	const rejectM = useRejectEnpTokenGrantMutation()
 	const directM = useDirectEnpTokenGrantMutation()
@@ -69,6 +71,8 @@ export function AdminSubOrgTokensContent() {
 	const [directEnpId, setDirectEnpId] = React.useState("")
 	const [directTokens, setDirectTokens] = React.useState("10")
 	const [directGrantOpen, setDirectGrantOpen] = React.useState(false)
+
+	const postpaidActive = postpaidSummaryQ.data?.active === true
 
 	if (poolQ.isPending) {
 		return <p className="text-muted-foreground text-sm">Loading {QREDITS_PLURAL} inventory…</p>
@@ -101,9 +105,9 @@ export function AdminSubOrgTokensContent() {
 						{pool?.subOrgName ?? "Sub-organization"} {QREDITS_PLURAL}
 					</CardTitle>
 					<CardDescription>
-						Optional prepaid inventory for grants. With postpaid enabled, firm ENP usage is billed
-						on your monthly firm statement above. Restock with AltPayNet for instant credit, or bank
-						transfer (a superadmin credits your inventory after the deposit is confirmed).
+						{postpaidActive
+							? `Optional prepaid inventory for grants. Firm ENP usage is billed on your monthly firm statement above.`
+							: `Optional prepaid inventory for grants. With postpaid enabled, firm ENP usage is billed on your monthly firm statement above. Restock with AltPayNet for instant credit, or bank transfer (a superadmin credits your inventory after the deposit is confirmed).`}
 					</CardDescription>
 				</CardHeader>
 				<CardContent className="space-y-4">
@@ -119,56 +123,64 @@ export function AdminSubOrgTokensContent() {
 						</div>
 					</div>
 
-					<SubOrgRestockApnCard />
+					{postpaidActive ? null : (
+						<>
+							<SubOrgRestockApnCard />
 
-					<div className="space-y-3 rounded-lg border p-4">
-						<div>
-							<p className="text-sm font-semibold">Restock via bank transfer</p>
-							<p className="text-muted-foreground mt-1 text-xs leading-relaxed">
-								Transfer payment to Quanby&apos;s account below. Use your firm name as the transfer
-								reference. {QREDITS_PLURAL} appear here after ops confirms the deposit.
-							</p>
-						</div>
-						{hasBankDetails ? (
-							<dl className="grid gap-2 text-sm sm:grid-cols-2">
-								{bank?.bankName ? (
-									<div>
-										<dt className="text-muted-foreground text-xs">Bank</dt>
-										<dd className="font-medium">{bank.bankName}</dd>
-									</div>
-								) : null}
-								{bank?.accountName ? (
-									<div>
-										<dt className="text-muted-foreground text-xs">Account name</dt>
-										<dd className="font-medium">{bank.accountName}</dd>
-									</div>
-								) : null}
-								{bank?.accountNumber ? (
-									<div className="sm:col-span-2">
-										<dt className="text-muted-foreground text-xs">Account number</dt>
-										<dd className="font-mono font-medium tracking-wide">{bank.accountNumber}</dd>
-									</div>
-								) : null}
-								{bank?.notes ? (
-									<div className="sm:col-span-2">
-										<dt className="text-muted-foreground text-xs">Notes</dt>
-										<dd className="text-muted-foreground">{bank.notes}</dd>
-									</div>
-								) : null}
-								{bank?.phpPerToken ? (
-									<div>
-										<dt className="text-muted-foreground text-xs">Reference rate</dt>
-										<dd className="font-medium">{formatPhp(bank.phpPerToken)} per Qredit</dd>
-									</div>
-								) : null}
-							</dl>
-						) : (
-							<p className="text-muted-foreground text-sm">
-								Bank account details are not configured yet. Contact Quanby support for transfer
-								instructions.
-							</p>
-						)}
-					</div>
+							<div className="space-y-3 rounded-lg border p-4">
+								<div>
+									<p className="text-sm font-semibold">Restock via bank transfer</p>
+									<p className="text-muted-foreground mt-1 text-xs leading-relaxed">
+										Transfer payment to Quanby&apos;s account below. Use your firm name as the
+										transfer reference. {QREDITS_PLURAL} appear here after ops confirms the deposit.
+									</p>
+								</div>
+								{hasBankDetails ? (
+									<dl className="grid gap-2 text-sm sm:grid-cols-2">
+										{bank?.bankName ? (
+											<div>
+												<dt className="text-muted-foreground text-xs">Bank</dt>
+												<dd className="font-medium">{bank.bankName}</dd>
+											</div>
+										) : null}
+										{bank?.accountName ? (
+											<div>
+												<dt className="text-muted-foreground text-xs">Account name</dt>
+												<dd className="font-medium">{bank.accountName}</dd>
+											</div>
+										) : null}
+										{bank?.accountNumber ? (
+											<div className="sm:col-span-2">
+												<dt className="text-muted-foreground text-xs">Account number</dt>
+												<dd className="font-mono font-medium tracking-wide">
+													{bank.accountNumber}
+												</dd>
+											</div>
+										) : null}
+										{bank?.notes ? (
+											<div className="sm:col-span-2">
+												<dt className="text-muted-foreground text-xs">Notes</dt>
+												<dd className="text-muted-foreground">{bank.notes}</dd>
+											</div>
+										) : null}
+										{bank?.phpPerToken ? (
+											<div>
+												<dt className="text-muted-foreground text-xs">Reference rate</dt>
+												<dd className="font-medium">
+													{formatPhp(bank.phpPerToken)} per Qredit
+												</dd>
+											</div>
+										) : null}
+									</dl>
+								) : (
+									<p className="text-muted-foreground text-sm">
+										Bank account details are not configured yet. Contact Quanby support for
+										transfer instructions.
+									</p>
+								)}
+							</div>
+						</>
+					)}
 				</CardContent>
 			</Card>
 
