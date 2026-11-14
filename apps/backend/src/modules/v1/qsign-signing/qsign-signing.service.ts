@@ -449,8 +449,13 @@ export class QsignSigningService {
 		}
 		const signedAt = new Date()
 		const secrets = secretValues(input.passphrase, input.p12Base64)
-		const handoff = this.enpHandoff ?? unavailableEnpNotarizationHandoff
+		const handoff: QsignEnpHandoff = this.enpHandoff ?? unavailableEnpNotarizationHandoff
 		let held: HeldEnpKeystore | undefined
+		// Pool work the seal needs, done with no connection held and no locks taken (QUA-633).
+		const prepared =
+			party.caller.role === "notary"
+				? await handoff.prepare?.(input.scope).catch(() => undefined)
+				: undefined
 		try {
 			await runSigningTransaction(input.scope, options, async tx => {
 				await this.assertCeremonyOpen(tx, input.scope)
@@ -494,6 +499,7 @@ export class QsignSigningService {
 							signingProvider: party.signingProvider,
 							actorUserId: userId,
 							signedAt,
+							prepared,
 						},
 						persistCeremony,
 						held

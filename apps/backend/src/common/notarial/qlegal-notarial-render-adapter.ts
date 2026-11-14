@@ -95,6 +95,9 @@ export type QlegalNotarialDocumentRef =
 	| { kind: "quicksign"; projectId: string }
 	| { kind: "meeting"; appointmentId: string; documentFileObjectId: string }
 
+/** The one HyperVerge call the render path makes. The live service and a prefetched copy both fit. */
+export type KycLogsSource = Pick<HypervergeKycLogsService, "getKycLogs">
+
 /** The reader surface the loaders need. Both `db` and a transaction satisfy it. */
 export type ReadExecutor = Pick<typeof db, "select">
 
@@ -111,7 +114,7 @@ export type QlegalNotarialPrepareOptions = {
 	 * Live HyperVerge fallback when a verified signer's OCR was never persisted.
 	 * Plot and seal both pass the same service. Absent, only stored `ocr_json` is read.
 	 */
-	kycLogs?: HypervergeKycLogsService
+	kycLogs?: KycLogsSource
 	/**
 	 * Run every read on this executor instead of the global pool. The QSIGN seal passes its open
 	 * signing transaction: it holds row locks and has uncommitted writes (the reserved registry
@@ -418,7 +421,7 @@ function flattenKycOcr(ocrJson: unknown): Record<string, unknown> | null {
  */
 async function resolveIdEvidence(
 	txn: KycTxn | undefined,
-	kycLogs: HypervergeKycLogsService | undefined
+	kycLogs: KycLogsSource | undefined
 ): Promise<{
 	ocr: Record<string, unknown> | null
 	idType: string | null
@@ -472,7 +475,7 @@ async function resolveIdEvidence(
 async function competentEvidence(
 	profile: IdentityProfile | undefined,
 	txn: KycTxn | undefined,
-	kycLogs: HypervergeKycLogsService | undefined
+	kycLogs: KycLogsSource | undefined
 ): Promise<Affiant["competentEvidence"]> {
 	const evidence = await resolveIdEvidence(txn, kycLogs)
 	const idType = formatGovernmentIdTypeLabel(profile?.governmentIdType) || evidence.idType || ""
@@ -505,7 +508,7 @@ async function affiantsFromSigners(
 	clients: IdentityProfile[],
 	enps: IdentityProfile[],
 	txns: KycTxn[],
-	kycLogs: HypervergeKycLogsService | undefined
+	kycLogs: KycLogsSource | undefined
 ): Promise<Affiant[]> {
 	const accountByEmail = new Map(accounts.map(row => [row.email.toLowerCase(), row]))
 	const clientByUser = new Map(clients.map(row => [row.userId, row]))
@@ -816,7 +819,7 @@ async function rowsFromParties(args: {
 	fallbackNotarizationType: string | null
 	notarizedAt: Date
 	verifyOrigin: string
-	kycLogs?: HypervergeKycLogsService
+	kycLogs?: KycLogsSource
 	/** Reads run here; the seal passes its signing transaction so it sees its own writes. */
 	executor?: ReadExecutor
 }): Promise<LooseNotarialRows | null> {
@@ -895,7 +898,7 @@ async function loadQuicksign(
 	projectId: string,
 	notarizedAt: Date,
 	verifyOrigin: string,
-	kycLogs?: HypervergeKycLogsService,
+	kycLogs?: KycLogsSource,
 	x: ReadExecutor = db
 ): Promise<LooseNotarialRows | null> {
 	const [project] = await x
@@ -1014,7 +1017,7 @@ async function loadMeeting(
 	documentFileObjectId: string,
 	notarizedAt: Date,
 	verifyOrigin: string,
-	kycLogs?: HypervergeKycLogsService,
+	kycLogs?: KycLogsSource,
 	x: ReadExecutor = db
 ): Promise<LooseNotarialRows | null> {
 	const [appointment] = await x
@@ -1120,6 +1123,44 @@ export async function loadQlegalNotarialRows(
 	options?: QlegalNotarialPrepareOptions
 ): Promise<QlegalNotarialRows> {
 	return sealRows(await loadLooseNotarialRows(ref, options))
+}
+
+/**
+ * Fetch, ahead of a transaction, every HyperVerge logs lookup the render of `ref` would make, and
+ * return a source that answers only from those results. `getKycLogs` reads and writes the
+ * database (lookup state, snapshots), so calling the live service inside a signing transaction
+ * takes a second pool connection (QUA-633). A lookup that was not prefetched, or that failed
+ * here, throws; the render treats that like a logs outage and keeps the stored ID fields.
+ * Best effort: a failure to load the rows prefetches nothing.
+ */
+export async function prefetchKycLogsForRender(
+	ref: QlegalNotarialDocumentRef,
+	kycLogs: KycLogsSource
+): Promise<KycLogsSource> {
+	const results = new Map<string, Awaited<ReturnType<KycLogsSource["getKycLogs"]>>>()
+	const recorder: KycLogsSource = {
+		async getKycLogs(transactionId, opts) {
+			const logs = await kycLogs.getKycLogs(transactionId, opts)
+			results.set(transactionId, logs)
+			return logs
+		},
+	}
+	try {
+		await loadLooseNotarialRows(ref, { kycLogs: recorder })
+	} catch (error) {
+		placementLog.warn(
+			`HyperVerge logs prefetch could not read the render rows: ${
+				error instanceof Error ? error.message : String(error)
+			}`
+		)
+	}
+	return {
+		async getKycLogs(transactionId) {
+			const logs = results.get(transactionId)
+			if (!logs) throw new Error("HyperVerge logs were not prefetched for this transaction")
+			return logs
+		},
+	}
 }
 
 export async function notarialRenderInputFor(
