@@ -34,30 +34,14 @@ export type CeremonyShellApi = {
 	 */
 	turnNotice?: string
 	fields: SigningUiField[]
-	/** QUA-620: one mark for every unsigned field of this signer. */
-	signAll?: CeremonySignAll
+	/**
+	 * Per-field redo: opens the mark dialog for one signed field. Only that field
+	 * changes; the signer's other fields keep their marks.
+	 */
+	redoField?: (fieldId: string) => void
 }
 
-export type CeremonySignAll = {
-	/** Unsigned fields the batch would sign. */
-	count: number
-	/** True after "Sign all my fields" until the signer confirms or cancels. */
-	reviewing: boolean
-	start: () => void
-	cancel: () => void
-	/** Opens the mark dialog. The batch is sent when the mark is applied. */
-	confirm: () => void
-}
-
-export function fieldCountLabel(count: number): string {
-	return `${count} ${count === 1 ? "field" : "fields"}`
-}
-
-function toOverlayFields(
-	fields: readonly SigningUiField[],
-	interactive: boolean,
-	highlightUnsigned = false
-): FieldOverlay[] {
+function toOverlayFields(fields: readonly SigningUiField[], interactive: boolean): FieldOverlay[] {
 	return fields.map(field => ({
 		id: field.id,
 		type: field.type,
@@ -68,7 +52,6 @@ function toOverlayFields(
 		signatureValue: field.signatureValue,
 		rotation: field.rotation,
 		interactive: interactive && !field.signed,
-		highlighted: highlightUnsigned && !field.signed,
 	}))
 }
 
@@ -132,7 +115,9 @@ export function CeremonySigningRail({
 						</a>
 					) : null}
 					<p className="text-muted-foreground mt-1 text-xs">
-						Click a field on the PDF or Sign below to apply your mark.
+						Click a field on the PDF or Sign below to apply your mark. Your first signature fills
+						your other signature fields, and your first initials fill your other initials. Use Redo
+						to change one field.
 					</p>
 				</div>
 
@@ -152,59 +137,6 @@ export function CeremonySigningRail({
 							You can review the document, but signing stays off until they finish.
 						</AlertDescription>
 					</Alert>
-				) : null}
-
-				{api.signAll && api.signAll.count >= 2 && !api.waitingForSigners ? (
-					<section
-						aria-label="Sign all my fields"
-						className="border-primary/40 bg-primary/5 space-y-2 rounded-lg border p-3"
-					>
-						{api.signAll.reviewing ? (
-							<>
-								<p role="status" className="text-sm font-medium">
-									{fieldCountLabel(api.signAll.count)} highlighted on the document
-								</p>
-								<p className="text-muted-foreground text-xs">
-									One mark and one confirmation sign all {fieldCountLabel(api.signAll.count)}.
-									Accept the terms below first.
-								</p>
-								<div className="flex gap-2">
-									<Button
-										type="button"
-										className="flex-1"
-										disabled={!assentChecked || signing || completing}
-										onClick={api.signAll.confirm}
-									>
-										Confirm and sign {fieldCountLabel(api.signAll.count)}
-									</Button>
-									<Button
-										type="button"
-										variant="outline"
-										disabled={signing}
-										onClick={api.signAll.cancel}
-									>
-										Cancel
-									</Button>
-								</div>
-								{!assentChecked ? (
-									<p className="text-xs text-amber-700 dark:text-amber-400">
-										Accept the terms to confirm.
-									</p>
-								) : null}
-							</>
-						) : (
-							<Button
-								type="button"
-								variant="secondary"
-								className="w-full justify-between"
-								disabled={signing || completing}
-								onClick={api.signAll.start}
-							>
-								<span>Sign all my fields</span>
-								<span className="text-xs tabular-nums">{fieldCountLabel(api.signAll.count)}</span>
-							</Button>
-						)}
-					</section>
 				) : null}
 
 				<section className="space-y-2">
@@ -248,7 +180,7 @@ export function CeremonySigningRail({
 									<div className="min-w-0 flex-1">
 										<p
 											className={cn(
-												"truncate leading-tight font-medium",
+												"truncate font-medium leading-tight",
 												dense ? "text-xs" : "text-sm"
 											)}
 										>
@@ -256,9 +188,24 @@ export function CeremonySigningRail({
 										</p>
 									</div>
 									{field.signed ? (
-										<Badge variant="secondary" className="shrink-0">
-											Signed
-										</Badge>
+										<>
+											<Badge variant="secondary" className="shrink-0">
+												Signed
+											</Badge>
+											{api.redoField && !api.turnNotice && !api.waitingForSigners ? (
+												<Button
+													type="button"
+													size="sm"
+													variant="ghost"
+													className={dense ? "h-7 px-2 text-xs" : undefined}
+													disabled={signing || completing}
+													aria-label={`Redo ${field.label}`}
+													onClick={() => api.redoField?.(field.id)}
+												>
+													Redo
+												</Button>
+											) : null}
+										</>
 									) : api.turnNotice ? null : (
 										<Button
 											type="button"
@@ -341,7 +288,6 @@ function CeremonyPdfPane({
 	fields,
 	peerFields,
 	fieldsInteractive,
-	highlightUnsigned = false,
 	className,
 	onFieldClick,
 }: {
@@ -349,7 +295,6 @@ function CeremonyPdfPane({
 	fields: SigningUiField[]
 	peerFields: SigningUiField[]
 	fieldsInteractive: boolean
-	highlightUnsigned?: boolean
 	className?: string
 	onFieldClick: (fieldId: string) => void
 }) {
@@ -370,7 +315,7 @@ function CeremonyPdfPane({
 			fileUrl={documentUrl}
 			workerSrc={QSIGN_PDF_WORKER_SRC}
 			fields={[
-				...toOverlayFields(fields, fieldsInteractive, highlightUnsigned),
+				...toOverlayFields(fields, fieldsInteractive),
 				...toOverlayFields(peerFields, false),
 			]}
 			fitMode="width"
@@ -425,7 +370,6 @@ export function CeremonyDesktopShell({
 					fields={api.fields}
 					peerFields={peerFields}
 					fieldsInteractive={fieldsInteractive}
-					highlightUnsigned={Boolean(api.signAll?.reviewing)}
 					className="h-full min-h-0 flex-1"
 					onFieldClick={fieldId => {
 						if (api.waitingForSigners) return
@@ -516,8 +460,8 @@ export function CeremonyMobileShell({
 			<header className="bg-card/95 supports-[backdrop-filter]:bg-card/80 shrink-0 border-b backdrop-blur-md">
 				<div className="flex items-center gap-2 px-3 py-2">
 					<div className="min-w-0 flex-1">
-						<p className="truncate text-sm leading-tight font-semibold">{signerHeading}</p>
-						<p className="text-muted-foreground mt-0.5 text-[11px] leading-none tabular-nums">
+						<p className="truncate text-sm font-semibold leading-tight">{signerHeading}</p>
+						<p className="text-muted-foreground mt-0.5 text-[11px] tabular-nums leading-none">
 							{signedCount}/{api.fields.length} signed
 						</p>
 					</div>
@@ -549,7 +493,6 @@ export function CeremonyMobileShell({
 					fields={api.fields}
 					peerFields={peerFields}
 					fieldsInteractive={fieldsInteractive}
-					highlightUnsigned={Boolean(api.signAll?.reviewing)}
 					className="size-full min-h-0"
 					onFieldClick={fieldId => {
 						if (api.waitingForSigners) return
@@ -630,7 +573,7 @@ export function CeremonyMobileShell({
 					}}
 				>
 					<span
-						className="bg-muted-foreground/50 absolute top-1/2 left-1/2 h-1.5 w-10 -translate-x-1/2 -translate-y-1/2 rounded-full"
+						className="bg-muted-foreground/50 absolute left-1/2 top-1/2 h-1.5 w-10 -translate-x-1/2 -translate-y-1/2 rounded-full"
 						aria-hidden
 					/>
 				</button>

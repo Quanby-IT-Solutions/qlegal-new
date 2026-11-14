@@ -24,8 +24,13 @@ export type CeremonySignaturePayload = {
 type CeremonySignatureDialogProps = {
 	open: boolean
 	field: SigningUiField | null
-	/** QUA-620: set when one mark signs every remaining field of the signer. */
-	batchCount?: number
+	/**
+	 * How many of the signer's other unsigned fields this first mark also fills.
+	 * Signatures and initials are counted apart.
+	 */
+	autoFillCount?: number
+	/** Per-field redo: the field already has a mark that this one replaces. */
+	redo?: boolean
 	signing?: boolean
 	onOpenChange: (open: boolean) => void
 	onApply: (payload: CeremonySignaturePayload) => Promise<void>
@@ -58,7 +63,8 @@ function readPad(pad: SignaturePadRef | null): CeremonySignaturePayload | null {
 export function CeremonySignatureDialog({
 	open,
 	field,
-	batchCount,
+	autoFillCount = 0,
+	redo = false,
 	signing = false,
 	onOpenChange,
 	onApply,
@@ -103,12 +109,14 @@ export function CeremonySignatureDialog({
 			>
 				<DialogHeader className="shrink-0 gap-1 border-b px-4 py-3 pr-12 sm:px-5 sm:py-4">
 					<DialogTitle className="truncate text-base font-semibold sm:text-lg">
-						{batchCount ? "Sign all my fields" : field ? `Sign ${field.label}` : "Sign field"}
+						{field ? `${redo ? "Redo" : "Sign"} ${field.label}` : "Sign field"}
 					</DialogTitle>
 					<DialogDescription className="text-muted-foreground text-xs sm:text-sm">
-						{batchCount
-							? `Create your mark once. It is applied to all ${batchCount} of your fields on this document.`
-							: "Create your mark, then apply it to this field. Complete stays off until every field is signed."}
+						{redo
+							? "Create a new mark for this field only. Your other fields keep their marks."
+							: autoFillCount > 0
+								? `Create your mark once. It also fills your ${autoFillCount} other ${field?.type === "INITIAL" ? "initials" : "signature"} ${autoFillCount === 1 ? "field" : "fields"} on this document. You can redo any one of them afterwards.`
+								: "Create your mark, then apply it to this field. Complete stays off until every field is signed."}
 					</DialogDescription>
 				</DialogHeader>
 
@@ -147,8 +155,8 @@ export function CeremonySignatureDialog({
 						{signing
 							? "Applying…"
 							: ready
-								? batchCount
-									? `Sign ${batchCount} fields`
+								? autoFillCount > 0
+									? `Apply to ${autoFillCount + 1} fields`
 									: "Apply signature"
 								: "Provide signature"}
 					</Button>
