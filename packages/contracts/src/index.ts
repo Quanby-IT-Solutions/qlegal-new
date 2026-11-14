@@ -528,7 +528,14 @@ export {
 	type NotarialBookFooterFields,
 } from "./utils/enb-entry-number.js"
 export { formatEnbEntryRequested } from "./utils/enb-entry-requested.js"
-export { manilaBookYearKey, manilaMonthBounds, manilaYearMonth } from "./utils/manila-time.js"
+export {
+	FUTURE_MANILA_CALENDAR_DATE_ERROR,
+	isFutureManilaCalendarYmd,
+	manilaBookYearKey,
+	manilaMonthBounds,
+	manilaTodayKey,
+	manilaYearMonth,
+} from "./utils/manila-time.js"
 export {
 	CALENDAR_YMD_REGEX,
 	CalendarYmdStringSchema,

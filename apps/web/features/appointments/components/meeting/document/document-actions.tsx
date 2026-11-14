@@ -314,6 +314,9 @@ export const DocumentActions = React.memo(function DocumentActions({
 					? "Waiting for live signers and signature fields to be plotted."
 					: "Waiting for signature fields to be plotted."
 			}
+			if (currentUserSigned) {
+				return "You signed — waiting for the ENP to finish in Blockchain."
+			}
 			// Live Unsigned party on a mixed file — do not bury their turn behind ENP-only copy.
 			if (isUsersTurnToSign) return "Your turn to sign."
 			if (isCurrentUserSigner && !currentUserSigned) {
