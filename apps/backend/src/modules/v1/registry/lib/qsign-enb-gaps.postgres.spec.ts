@@ -652,8 +652,8 @@ suite("QUA-614 sealed QSIGN act ENB gaps (Postgres)", () => {
 
 		it("reads the ID type for QSIGN signers from their HyperVerge verification", async () => {
 			await client.query(
-				`INSERT INTO hyperverge_transactions (id, user_id, hv_transaction_id, status, raw_response_json)
-				 VALUES ('txn-1', 'principal-1', 'hv-1', 'success', '{"documentType":"umid"}')`
+				`INSERT INTO hyperverge_transactions (id, user_id, hv_transaction_id, status, raw_response_json, ocr_json)
+				 VALUES ('txn-1', 'principal-1', 'hv-1', 'success', '{"documentType":"umid"}', '{"idNumber":"CRN-2026-00012345"}')`
 			)
 			await seedProject({ status: "completed", sealed: "sealed-1" })
 			await seedAct({ status: "completed", reason: null })
@@ -662,8 +662,36 @@ suite("QUA-614 sealed QSIGN act ENB gaps (Postgres)", () => {
 					name: "Ada Lovelace",
 					role: "principal",
 					governmentIdType: "Unified Multi-purpose ID (UMID)",
+					governmentIdNumber: "CRN-2026-00012345",
 				},
 			])
+		})
+
+		it("QUA-621 has no ID number when the verification stored none", async () => {
+			await client.query(
+				`INSERT INTO hyperverge_transactions (id, user_id, hv_transaction_id, status, raw_response_json)
+				 VALUES ('txn-1', 'principal-1', 'hv-1', 'success', '{"documentType":"umid"}')`
+			)
+			await seedProject({ status: "completed", sealed: "sealed-1" })
+			await seedAct({ status: "completed", reason: null })
+			expect((await evidenceFor("act-1"))[0]).toMatchObject({
+				governmentIdType: "Unified Multi-purpose ID (UMID)",
+				governmentIdNumber: null,
+			})
+		})
+
+		it("QUA-622 returns the appointment's location on the act, or null when it is empty", async () => {
+			await seedProject({ status: "completed", sealed: "sealed-1" })
+			await seedAct({ status: "completed", reason: null })
+			const read = async () =>
+				(await service().findAllForEnp("enp-1", { runMaintenance: false })).find(
+					a => a.id === "act-1"
+				)!.appointmentLocation
+			expect(await read()).toBeNull()
+			await client.query(`UPDATE appointments SET location = '  Makati City  '`)
+			expect(await read()).toBe("Makati City")
+			await client.query(`UPDATE appointments SET location = '   '`)
+			expect(await read()).toBeNull()
 		})
 
 		it("falls back to the ID type on the signer's profile when there is no verification", async () => {
@@ -699,7 +727,12 @@ suite("QUA-614 sealed QSIGN act ENB gaps (Postgres)", () => {
 				 VALUES ('msr-1', 'appt-1', 'file-1', 'principal-2', 'principal', 'signed')`
 			)
 			const [evidence] = await evidenceFor("act-1")
-			expect(evidence).toEqual({ name: "Grace Hopper", role: "principal", governmentIdType: "—" })
+			expect(evidence).toEqual({
+				name: "Grace Hopper",
+				role: "principal",
+				governmentIdType: "—",
+				governmentIdNumber: null,
+			})
 		})
 	})
 

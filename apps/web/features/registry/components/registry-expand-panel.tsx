@@ -43,6 +43,7 @@ import {
 	type RegistryAct,
 } from "../lib/fixtures"
 import { formatRegistryScreenFee } from "../lib/format-registry-fees-charged"
+import { partyIdLines } from "../lib/party-id-lines"
 import { scNotarialActLabel, scNotarizationMode } from "../lib/sc-notarial-act-labels"
 import { EnbSignaturePreview } from "./enb-signature-preview"
 import { ProtestProceedingsForm } from "./protest-proceedings-form"
@@ -90,7 +91,7 @@ function DetailRow({
 	return (
 		<div className={cn("min-w-0 space-y-0.5", className)}>
 			<p className="text-muted-foreground text-xs">{label}</p>
-			<p className="break-words text-sm font-medium leading-relaxed">{value}</p>
+			<p className="whitespace-pre-line break-words text-sm font-medium leading-relaxed">{value}</p>
 		</div>
 	)
 }
@@ -166,6 +167,8 @@ export function RegistryExpandPanel({
 	const principalNames =
 		act.principals.length > 0 ? act.principals.map(p => p.name).join(", ") : "—"
 	const witnessNames = act.witnesses.length > 0 ? act.witnesses.join(", ") : "None"
+	const principalIdLines = partyIdLines(act, "principal")
+	const witnessIdLines = partyIdLines(act, "witness")
 	const bookPage = (() => {
 		const doc = displayDocNo(act)
 		const page = act.pageNo?.trim()
@@ -488,6 +491,12 @@ export function RegistryExpandPanel({
 			<div className="bg-background grid min-w-0 gap-4 rounded-lg border p-4 sm:grid-cols-2 lg:grid-cols-3">
 				<DetailRow label="Principal(s)" value={principalNames} />
 				<DetailRow label="Witnesses" value={witnessNames} />
+				{principalIdLines.length > 0 ? (
+					<DetailRow label="Principal ID" value={principalIdLines.join("\n")} />
+				) : null}
+				{witnessIdLines.length > 0 ? (
+					<DetailRow label="Witness ID" value={witnessIdLines.join("\n")} />
+				) : null}
 				<DetailRow label="Doc / page / book" value={bookPage} />
 				<DetailRow label="Date & time" value={formatRegistryDateTime(act.executedAt)} />
 				{act.location ? <DetailRow label="Location" value={act.location} /> : null}

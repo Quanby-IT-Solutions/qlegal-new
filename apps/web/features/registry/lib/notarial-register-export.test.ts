@@ -1,9 +1,10 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import type { UserProfile } from "@repo/contracts"
 
-import type { RegistryAct } from "./fixtures"
+import { generateCsvContent, type RegistryAct } from "./fixtures"
 import { buildNotarialRegisterHtml, documentSigningStatusLabel } from "./notarial-register-export"
+import { partyIdLines } from "./party-id-lines"
 
 const profile = {
 	name: "Clarence Ballerass Vega",
@@ -508,5 +509,132 @@ describe("buildNotarialRegisterHtml pre-signed date and place", () => {
 		expect(html).toContain('<td class="manual">Affidavit of Loss<br />For Signature</td>')
 		expect(html).not.toContain("Quezon City")
 		expect(html).not.toContain("Pre-signed")
+	})
+})
+
+describe("QUA-621 ID type and number on the print view, CSV and detail", () => {
+	const opts = { profile, assetOrigin: "https://example.test" }
+	const evidenceAct = (): RegistryAct => ({
+		...registerAct(null),
+		principals: [{ name: "Maria Santos", role: "principal", address: "1 Rizal St" }],
+		witnesses: ["Liza Cruz"],
+		witnessAddressByName: { "liza cruz": "9 Bonifacio St" },
+		partyIdentityEvidence: [
+			{
+				name: "Maria Santos",
+				role: "principal",
+				governmentIdType: "Philippine National ID",
+				governmentIdNumber: "CRN-2026-00012345",
+			},
+			{
+				name: "Liza Cruz",
+				role: "witness",
+				governmentIdType: "Philippine Passport",
+				governmentIdNumber: "P1234567A",
+			},
+		],
+	})
+
+	it("prints the type and number for the principal and the witness", () => {
+		const html = buildNotarialRegisterHtml([evidenceAct()], opts)
+		expect(html).toContain("Philippine National ID, No. CRN-2026-00012345")
+		expect(html).toContain("Philippine Passport, No. P1234567A")
+	})
+
+	it("keeps the type alone when no number is on file", () => {
+		const act = evidenceAct()
+		act.partyIdentityEvidence = act.partyIdentityEvidence!.map(e => ({
+			...e,
+			governmentIdNumber: null,
+		}))
+		const html = buildNotarialRegisterHtml([act], opts)
+		expect(html).toContain("Philippine National ID<")
+		expect(html).not.toContain(", No. ")
+	})
+
+	it("puts the number in the CSV identity column", () => {
+		const csv = generateCsvContent([evidenceAct()])
+		expect(csv).toContain("Maria Santos: Philippine National ID, No. CRN-2026-00012345")
+		expect(csv).toContain("Liza Cruz: Philippine Passport, No. P1234567A")
+	})
+
+	it("lists one ID line per party for the registry detail", () => {
+		expect(partyIdLines(evidenceAct(), "principal")).toEqual([
+			"Maria Santos: Philippine National ID, No. CRN-2026-00012345",
+		])
+		expect(partyIdLines(evidenceAct(), "witness")).toEqual([
+			"Liza Cruz: Philippine Passport, No. P1234567A",
+		])
+		expect(partyIdLines({ ...evidenceAct(), witnesses: [] }, "witness")).toEqual([])
+		expect(partyIdLines({ ...evidenceAct(), partyIdentityEvidence: [] }, "principal")).toEqual([
+			"Maria Santos: ID type not recorded",
+		])
+	})
+})
+
+describe("QUA-621/622 print header, time zone and place", () => {
+	const opts = { assetOrigin: "https://example.test" }
+	afterEach(() => {
+		vi.unstubAllEnvs()
+	})
+
+	it("does not repeat the honorific when the profile name already has it", () => {
+		const html = buildNotarialRegisterHtml([registerAct(null)], {
+			...opts,
+			profile: { ...profile, name: "Atty. Elena Reyes", namePrefix: "Atty." } as UserProfile,
+		})
+		expect(html).toContain("<strong>ENP Name:</strong> Atty. Elena Reyes<")
+		expect(html).not.toContain("Atty. Atty.")
+	})
+
+	it("adds the honorific when the name does not carry it", () => {
+		const html = buildNotarialRegisterHtml([registerAct(null)], {
+			...opts,
+			profile: { ...profile, name: "Elena Reyes", namePrefix: "Atty." } as UserProfile,
+		})
+		expect(html).toContain("<strong>ENP Name:</strong> Atty. Elena Reyes<")
+	})
+
+	it("prints dates and times in Asia/Manila whatever zone the browser is in", () => {
+		// 2026-10-21T17:30Z is 22 October 01:30 in Manila, but 21 October in Los Angeles.
+		vi.stubEnv("TZ", "America/Los_Angeles")
+		const html = buildNotarialRegisterHtml(
+			[{ ...registerAct(null), executedAt: "2026-10-21T17:30:00.000Z" }],
+			{ ...opts, profile: { ...profile, rollDate: "2026-10-21T17:30:00.000Z" } as UserProfile }
+		)
+		expect(html).toContain("22 October 2026<br /><br />01:30")
+		expect(html).toContain("22 Oct 2026")
+		expect(html).not.toContain("21 October 2026")
+		expect(html).not.toContain("21 Oct 2026")
+	})
+
+	it("does not print the detail view's fallback place as a recorded place", () => {
+		const html = buildNotarialRegisterHtml(
+			[
+				{
+					...registerAct(null),
+					notarizationLocation: null,
+					location: "Makati City",
+					appointmentLocation: "Makati City",
+				},
+			],
+			{ ...opts, profile }
+		)
+		expect(html).toContain("All parties are within the Philippines")
+		expect(html).not.toContain("Makati City")
+	})
+
+	it("does not print the Philippines statement twice", () => {
+		const html = buildNotarialRegisterHtml(
+			[
+				{
+					...registerAct(null),
+					notarizationLocation: null,
+					location: "All parties are within the Philippines",
+				},
+			],
+			{ ...opts, profile }
+		)
+		expect(html).not.toContain("All parties are within the Philippines; All parties")
 	})
 })

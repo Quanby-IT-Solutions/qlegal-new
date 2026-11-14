@@ -1,11 +1,12 @@
 import {
 	enbFacilityNameForBrand,
 	enpRemarksForNotarialBook,
+	formatPartyGovernmentIdEvidence,
 	manilaBookYearKey,
 	NOTARIAL_BOOK_ADDRESS_MISSING,
-	NOTARIAL_BOOK_ID_TYPE_MISSING,
+	NOTARIAL_BOOK_PARTIES_IN_PHILIPPINES,
 	notarialBookDocumentStatusLines,
-	resolvePartyGovernmentIdType,
+	resolvePartyGovernmentId,
 	type EnbAccessRequest,
 	type UserProfile,
 } from "@repo/contracts"
@@ -68,20 +69,28 @@ function escapeHtml(value: string): string {
 function formatEnpDisplayName(profile: UserProfile): string {
 	const prefix = profile.namePrefix?.trim()
 	const name = profile.name.trim()
-	return prefix ? `${prefix} ${name}` : name
+	// The profile name can already carry the honorific ("Atty. Elena Reyes").
+	if (!prefix || name.toLowerCase().startsWith(prefix.toLowerCase())) return name
+	return `${prefix} ${name}`
 }
 
 function formatCommissionDate(iso: string | null | undefined): string {
 	if (!iso?.trim()) return "—"
 	const d = new Date(iso)
 	if (Number.isNaN(d.getTime())) return iso
-	return d.toLocaleDateString("en-PH", { day: "2-digit", month: "long", year: "numeric" })
+	return d.toLocaleDateString("en-PH", {
+		timeZone: "Asia/Manila",
+		day: "2-digit",
+		month: "long",
+		year: "numeric",
+	})
 }
 
 function formatShortDateTime(iso: string): string {
 	const d = new Date(iso)
 	if (Number.isNaN(d.getTime())) return iso
 	return d.toLocaleString("en-PH", {
+		timeZone: "Asia/Manila",
 		day: "2-digit",
 		month: "short",
 		year: "numeric",
@@ -127,13 +136,14 @@ function partyBlocks(
 	if (parties.length === 0) return EMPTY
 	return parties
 		.map(party => {
-			const evidence =
-				resolvePartyGovernmentIdType(
+			const evidence = formatPartyGovernmentIdEvidence(
+				resolvePartyGovernmentId(
 					act.partyIdentityEvidence,
 					party.name,
 					role,
 					parties.map(p => p.name)
-				) ?? NOTARIAL_BOOK_ID_TYPE_MISSING
+				)
+			)
 			return `<div class="party">${lines([party.name, party.address])}<div class="evidence">${text(evidence)}</div></div>`
 		})
 		.join("")
@@ -189,8 +199,18 @@ function notarialActCell(act: RegistryAct): string {
 function dateTimeCell(iso: string): string {
 	const d = new Date(iso)
 	if (Number.isNaN(d.getTime())) return text(iso)
-	const date = d.toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" })
-	const time = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false })
+	const date = d.toLocaleDateString("en-GB", {
+		timeZone: "Asia/Manila",
+		day: "2-digit",
+		month: "long",
+		year: "numeric",
+	})
+	const time = d.toLocaleTimeString("en-GB", {
+		timeZone: "Asia/Manila",
+		hour: "2-digit",
+		minute: "2-digit",
+		hour12: false,
+	})
 	return `${text(date)}<br /><br />${text(time)}`
 }
 
@@ -271,6 +291,10 @@ function listedLocation(act: RegistryAct): string {
 	const listed = act.location?.trim() ?? ""
 	if (!listed || listed === "—") return ""
 	if (listed.startsWith("Book ")) return ""
+	// The detail view's fallbacks are not a recorded place of signing: the statement is printed
+	// separately, and the appointment's own address is not the lobby-verified location.
+	if (listed === NOTARIAL_BOOK_PARTIES_IN_PHILIPPINES) return ""
+	if (listed === act.appointmentLocation?.trim() && !act.notarizationLocation?.trim()) return ""
 	return listed
 }
 

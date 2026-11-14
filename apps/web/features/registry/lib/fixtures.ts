@@ -1,9 +1,10 @@
 import {
 	enpRemarksForNotarialBook,
+	formatPartyGovernmentIdEvidence,
 	NOTARIAL_BOOK_ADDRESS_MISSING,
-	NOTARIAL_BOOK_ID_TYPE_MISSING,
+	NOTARIAL_BOOK_PARTIES_IN_PHILIPPINES,
 	parseDocumentNoFromActNumber,
-	resolvePartyGovernmentIdType,
+	resolvePartyGovernmentId,
 	type EnbAccessRequest,
 	type RegistryAct as RegistryActApi,
 } from "@repo/contracts"
@@ -146,9 +147,13 @@ export interface RegistryAct {
 		name: string
 		role: "principal" | "witness"
 		governmentIdType: string
+		governmentIdNumber?: string | null
 	}[]
 	witnesses: string[]
+	/** Detail-view place: lobby geolocation, else the appointment's location, else the Philippines statement. */
 	location: string
+	/** `appointments.location` of the linked appointment. */
+	appointmentLocation?: string | null
 	/** Stored `document_url` on the registry act, when set. */
 	documentUrl: string
 	/** Meeting-sourced acts: file object id used to resolve DocOnChain notarized PDF. */
@@ -293,19 +298,15 @@ export function generateCsvContent(acts: RegistryAct[]): string {
 			...a.principals.map(p => {
 				const name = p.name.trim()
 				if (!name) return null
-				const idType =
-					resolvePartyGovernmentIdType(
-						a.partyIdentityEvidence,
-						name,
-						"principal",
-						principalNames
-					) ?? NOTARIAL_BOOK_ID_TYPE_MISSING
+				const idType = formatPartyGovernmentIdEvidence(
+					resolvePartyGovernmentId(a.partyIdentityEvidence, name, "principal", principalNames)
+				)
 				return `${name}: ${idType}`
 			}),
 			...witnessNames.map(name => {
-				const idType =
-					resolvePartyGovernmentIdType(a.partyIdentityEvidence, name, "witness", witnessNames) ??
-					NOTARIAL_BOOK_ID_TYPE_MISSING
+				const idType = formatPartyGovernmentIdEvidence(
+					resolvePartyGovernmentId(a.partyIdentityEvidence, name, "witness", witnessNames)
+				)
 				return `${name}: ${idType}`
 			}),
 		]
@@ -323,7 +324,14 @@ export function generateCsvContent(acts: RegistryAct[]): string {
 		const listed = a.location?.trim() ?? ""
 		const place =
 			a.notarizationLocation?.trim() ||
-			(listed && listed !== "—" && listed !== "-" && !listed.startsWith("Book ") ? listed : "") ||
+			(listed &&
+			listed !== "—" &&
+			listed !== "-" &&
+			!listed.startsWith("Book ") &&
+			listed !== NOTARIAL_BOOK_PARTIES_IN_PHILIPPINES &&
+			listed !== a.appointmentLocation?.trim()
+				? listed
+				: "") ||
 			""
 		const philippinesStatement = /embassy|consular|honorary consul|extraterritorial/i.test(place)
 			? `Party is abroad (${place})`

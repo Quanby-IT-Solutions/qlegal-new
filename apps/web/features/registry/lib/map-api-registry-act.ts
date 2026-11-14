@@ -1,4 +1,7 @@
-import type { RegistryAct as RegistryActApi } from "@repo/contracts"
+import {
+	NOTARIAL_BOOK_PARTIES_IN_PHILIPPINES,
+	type RegistryAct as RegistryActApi,
+} from "@repo/contracts"
 
 import type { RegistryAct, RegistryPrincipal, SCSyncStatus } from "./fixtures"
 
@@ -54,13 +57,16 @@ function splitParties(api: RegistryActApi): {
 	return { principals, witnesses, witnessAddressByName }
 }
 
+/**
+ * Where the parties were. The lobby geolocation wins, then the place on the appointment. With
+ * neither, the notarial book's own statement. Never the book and page number (QUA-622).
+ */
 function formatLocation(api: RegistryActApi): string {
 	const geolocation = api.notarizationLocation?.trim()
 	if (geolocation) return geolocation
-	const book = api.bookNo?.trim()
-	const page = api.pageNo?.trim()
-	if (book || page) return [`Book ${book ?? "—"}`, `Page ${page ?? "—"}`].join(" · ")
-	return "—"
+	const appointmentPlace = api.appointmentLocation?.trim()
+	if (appointmentPlace) return appointmentPlace
+	return NOTARIAL_BOOK_PARTIES_IN_PHILIPPINES
 }
 
 function parseScExternalRefs(ref: string | null | undefined): { nrid: string; nrn: string } {
@@ -133,6 +139,7 @@ export function mapApiRegistryActToRow(api: RegistryActApi): RegistryAct {
 		partyIdentityEvidence: api.partyIdentityEvidence ?? [],
 		witnesses,
 		location: formatLocation(api),
+		appointmentLocation: api.appointmentLocation?.trim() || null,
 		documentUrl: api.documentUrl ?? "",
 		documentFileObjectId: api.documentFileObjectId ?? null,
 		projectUuid: api.doconchainProjectUuid?.trim() || null,

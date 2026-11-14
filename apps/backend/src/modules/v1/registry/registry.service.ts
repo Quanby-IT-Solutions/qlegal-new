@@ -2410,6 +2410,7 @@ export class RegistryService {
 				row: registryActs,
 				sessionMode: appointments.sessionMode,
 				appointmentPurpose: appointments.description,
+				appointmentLocation: appointments.location,
 				appointmentStatus: appointments.status,
 				appointmentCancelReason: appointments.declineReason,
 			})
@@ -2456,7 +2457,14 @@ export class RegistryService {
 		)
 		const acts = visibleRows.map(
 			(
-				{ row, sessionMode, appointmentPurpose, appointmentStatus, appointmentCancelReason },
+				{
+					row,
+					sessionMode,
+					appointmentPurpose,
+					appointmentLocation,
+					appointmentStatus,
+					appointmentCancelReason,
+				},
 				index
 			) => ({
 				...rowToAct(
@@ -2464,6 +2472,7 @@ export class RegistryService {
 					sessionMode ?? null,
 					appointmentPurpose
 				),
+				appointmentLocation: appointmentLocation?.trim() || null,
 				appointmentStatus: appointmentStatus ?? null,
 				appointmentCancelReason: appointmentCancelReason?.trim() || null,
 			})

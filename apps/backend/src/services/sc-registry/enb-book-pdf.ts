@@ -4,12 +4,12 @@ import {
 	ENB_FACILITY_NAME,
 	enpRemarksForNotarialBook,
 	formatFeesCharged,
+	formatPartyGovernmentIdEvidence,
 	isNotarialNotaryRole,
 	isNotarialWitnessRole,
 	NOTARIAL_BOOK_ADDRESS_MISSING,
-	NOTARIAL_BOOK_ID_TYPE_MISSING,
 	notarialBookDocumentStatusLines,
-	resolvePartyGovernmentIdType,
+	resolvePartyGovernmentId,
 	type RegistryAct,
 } from "@repo/contracts"
 
@@ -246,17 +246,17 @@ export function partiesWithEvidence(act: RegistryAct, witness: boolean): string 
 	return parties
 		.map(party => {
 			const name = party.name.trim()
-			const idType =
-				resolvePartyGovernmentIdType(
+			const idType = formatPartyGovernmentIdEvidence(
+				resolvePartyGovernmentId(
 					act.partyIdentityEvidence,
 					name,
 					role,
 					parties.map(p => p.name.trim())
-				) ?? NOTARIAL_BOOK_ID_TYPE_MISSING
+				)
+			)
 			// Same placeholders as the HTML register: principals say "Address not on file",
 			// witnesses keep an em dash so the cell is never blank in one export and filled in another.
-			const address =
-				formatPartyAddress(party) ?? (witness ? "—" : NOTARIAL_BOOK_ADDRESS_MISSING)
+			const address = formatPartyAddress(party) ?? (witness ? "—" : NOTARIAL_BOOK_ADDRESS_MISSING)
 			return `${name}, ${address} (${idType})`
 		})
 		.join("; ")
