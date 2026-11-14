@@ -10,10 +10,11 @@ import { QsignSignerCeremony } from "./qsign-signer-ceremony"
 const completeSigning = vi.fn()
 const signSigningField = vi.fn()
 const toastWarning = vi.hoisted(() => vi.fn())
+const toastError = vi.hoisted(() => vi.fn())
 
 vi.mock("sonner", () => ({
 	toast: Object.assign(vi.fn(), {
-		error: vi.fn(),
+		error: toastError,
 		success: vi.fn(),
 		info: vi.fn(),
 		warning: toastWarning,
@@ -153,6 +154,7 @@ describe("QsignSignerCeremony", () => {
 	beforeEach(() => {
 		completeSigning.mockReset()
 		toastWarning.mockReset()
+		toastError.mockReset()
 		signSigningField.mockReset()
 		completeSigning.mockResolvedValue({ ok: true })
 		signSigningField.mockResolvedValue({ ok: true })
@@ -433,5 +435,29 @@ describe("QsignSignerCeremony", () => {
 			await waitFor(() => expect(completeSigning).toHaveBeenCalled())
 			expect(toastWarning).not.toHaveBeenCalled()
 		})
+	})
+
+	it("shows the friendly message when Complete is refused for a PDF it cannot process (QUA-629)", async () => {
+		const user = userEvent.setup()
+		const friendly = "This file has an unusual structure. Export it as a new PDF and re-upload it."
+		// What the oRPC client throws for the backend's 400: the message, the status and data.code.
+		completeSigning.mockRejectedValueOnce(
+			Object.assign(new Error(friendly), {
+				code: "BAD_REQUEST",
+				status: 400,
+				data: { code: "PDF_UNUSUAL_STRUCTURE" },
+			})
+		)
+		renderEnp(false)
+
+		await applyTypedSignature(user)
+		await user.click(screen.getByRole("button", { name: "Review & complete" }))
+		const tools = screen.getByRole("dialog", { name: "Signing tools" })
+		await user.click(within(tools).getByRole("checkbox", { name: QSIGN_ASSENT_WORDING }))
+		await user.click(within(tools).getByRole("button", { name: "Complete signature" }))
+
+		await waitFor(() => expect(toastError).toHaveBeenCalledWith(friendly))
+		expect(toastError).not.toHaveBeenCalledWith("Could not complete signing.")
+		expect(toastError).not.toHaveBeenCalledWith(expect.stringMatching(/Failed to locate/i))
 	})
 })

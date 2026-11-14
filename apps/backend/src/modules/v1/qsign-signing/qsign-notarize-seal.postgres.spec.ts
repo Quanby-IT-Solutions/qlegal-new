@@ -14,7 +14,9 @@ import { Client } from "pg"
 
 import type { SigningScope } from "@repo/contracts"
 import type { FrameSkipReport } from "@repo/notarial-pdf"
-import { TrustAnchorStore, type CertificateSource } from "@repo/signing"
+import { PdfSanitizeError, TrustAnchorStore, type CertificateSource } from "@repo/signing"
+
+import { pdfSanitizeToOrpc } from "@/common/signing/sanitize-pdf"
 
 import { setOpenValidEnpKeystoreForTest, type HeldEnpKeystore } from "./qsign-signing.enp"
 
@@ -244,9 +246,16 @@ class FakeBuilder {
 	failTimes = 0
 	/** What the next compose reports as left off the package (QUA-630). */
 	frameSkips: FrameSkipReport[] = []
+	/** Thrown once, as is, to stand for a typed refusal from the real package builder. */
+	failWith: unknown = null
 
 	async compose(): Promise<{ bytes: Uint8Array; frameSkips: FrameSkipReport[] }> {
 		this.calls += 1
+		if (this.failWith) {
+			const failure = this.failWith
+			this.failWith = null
+			throw failure
+		}
 		if (this.failTimes > 0) {
 			this.failTimes -= 1
 			throw new Error("compose failed")
@@ -455,6 +464,26 @@ suite("qsign notarize seal on Postgres", () => {
 		expect(files.uploads).toBe(1)
 		expect(releases).toBe(2)
 		await expectSealed(result.signedAt)
+	})
+
+	it("a PDF that cannot be processed is a 400 with its message and code, and rolls back (QUA-629)", async () => {
+		builder.failWith = pdfSanitizeToOrpc(new PdfSanitizeError("PDF_UNREADABLE"))
+		const signing = service(anchors)
+		await expect(complete(signing)).rejects.toMatchObject({
+			code: "BAD_REQUEST",
+			status: 400,
+			message: expect.stringMatching(/could not be read as a PDF/i),
+			data: { code: "PDF_UNREADABLE" },
+		})
+		expect(await projectRow()).toMatchObject({
+			status: "pending_signatures",
+			notarized_file_object_id: null,
+			sealed_at: null,
+		})
+		expect(await notarySignedAt()).toBeNull()
+		expect(await auditCount()).toBe(0)
+		expect(files.uploads).toBe(0)
+		expect(releases).toBe(1)
 	})
 
 	it("rolls an upload failure back, releases the keystore, and retries", async () => {

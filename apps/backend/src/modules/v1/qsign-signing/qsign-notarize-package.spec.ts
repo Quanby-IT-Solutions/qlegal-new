@@ -4,10 +4,12 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { inflateSync } from "node:zlib"
+import { ORPCError } from "@orpc/server"
 import {
 	decodePDFRawStream,
 	PDFArray,
 	PDFDocument,
+	PDFName,
 	PDFRawStream,
 	rgb,
 	StandardFonts,
@@ -226,6 +228,72 @@ describe("qsign notarized package PAdES", () => {
 		tampered[streamAt + 24] = tampered[streamAt + 24]! ^ 0xff
 		const broken = verifyPadesSignatures(tampered, { anchors })
 		expect(broken.signatures.some(signature => signature.signatureIntact)).toBe(false)
+	})
+
+	describe("PDFs the signing parser chokes on prepare, sign and seal (QUA-629)", () => {
+		const dir = join(__dirname, "../../../../../../packages/signing/src/__fixtures__/pdf-structure")
+		const fixture = (name: string) => new Uint8Array(readFileSync(join(dir, `${name}.pdf`)))
+		const compose = (pdf: Uint8Array) =>
+			composeQsignNotarizedPackage({
+				originalPdf: pdf,
+				signatures: [],
+				renderInput: qlegalRowsToNotarialRenderInput(rows()),
+				signingKey,
+				certificate,
+				orgSeal,
+			})
+
+		for (const name of [
+			"pages-xref-points-at-info",
+			"pages-xref-points-at-info-byterange-text",
+			"pdflib-default-xref-stream",
+			"direct-info-escaped-parens",
+			"indirect-info-escaped-parens",
+			"slash-in-creator-before-root",
+			"moa-like-2page-with-footer",
+		]) {
+			it(`${name}: the ENP signature and the platform seal both verify`, async () => {
+				const bytes = await compose(fixture(name))
+				const verified = verifyPadesSignatures(bytes, { anchors })
+				expect(verified.signatures).toHaveLength(2)
+				for (const signature of verified.signatures) {
+					expect(signature).toMatchObject({ signatureIntact: true, failureReason: null })
+				}
+				// The original pages are all still there, plus the certificate page.
+				const loaded = await PDFDocument.load(bytes)
+				expect(loaded.getPageCount()).toBeGreaterThanOrEqual(3)
+			})
+		}
+
+		it("a corrupt file is a 400 with the friendly message and a code, never the parser's text", async () => {
+			for (const name of ["garbage-trailer-after-eof", "root-value-is-info-keys"]) {
+				const error = await compose(fixture(name)).then(
+					() => null,
+					(caught: unknown) => caught as ORPCError<string, unknown>
+				)
+				expect(error).toBeInstanceOf(ORPCError)
+				expect(error!.status).toBe(400)
+				expect(error!.code).toBe("BAD_REQUEST")
+				expect(error!.message).toMatch(/could not be read as a PDF/i)
+				expect(error!.message).not.toMatch(/Failed to (locate|parse)|Expected next byte|offset/i)
+				expect(error!.data).toEqual({ code: "PDF_UNREADABLE" })
+			}
+		})
+
+		it("an encrypted file is a 400 with PDF_ENCRYPTED", async () => {
+			const doc = await PDFDocument.create()
+			doc.addPage([200, 200])
+			doc.context.trailerInfo.Encrypt = doc.context.register(
+				doc.context.obj({ Filter: PDFName.of("Standard"), V: 1, R: 2, P: -4 })
+			)
+			const error = await compose(await doc.save({ useObjectStreams: false })).then(
+				() => null,
+				(caught: unknown) => caught as ORPCError<string, unknown>
+			)
+			expect(error).toBeInstanceOf(ORPCError)
+			expect(error!.status).toBe(400)
+			expect(error!.data).toEqual({ code: "PDF_ENCRYPTED" })
+		})
 	})
 
 	describe("layout version of the certificate page (QUA-561)", () => {
