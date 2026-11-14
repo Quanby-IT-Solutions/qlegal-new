@@ -12,6 +12,10 @@ export type SignerParticipant = {
 	appearanceMode?: "in_person" | "remote"
 	/** Invited by email but has not joined / has no account yet. */
 	pendingJoin?: boolean
+	/** From this document's upload signing details, when loaded for a document. */
+	signingStatus?: "pre_signed" | "to_sign"
+	signedAt?: string | null
+	signedLocation?: string | null
 }
 
 export type SignerRole = "principal" | "witness"

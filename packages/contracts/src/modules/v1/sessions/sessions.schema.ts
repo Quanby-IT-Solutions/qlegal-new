@@ -545,6 +545,8 @@ export const MarkSignedForCurrentUserResultSchema = z.object({
 
 export const ListMeetingSignerParticipantsInputSchema = z.object({
 	meetingId: z.string().min(1),
+	/** When set, include this document's upload signing status (Presigned badge). */
+	documentId: z.string().min(1).optional(),
 })
 
 export const MeetingSignerParticipantSchema = z.object({
@@ -558,6 +560,10 @@ export const MeetingSignerParticipantSchema = z.object({
 	appearanceMode: SignerAppearanceModeEnum.optional(),
 	/** Invited by email but has no account / has not joined yet. Shown in Select Signers, not assignable. */
 	pendingJoin: z.boolean().optional(),
+	/** From this document's upload signing details when `documentId` was passed. */
+	signingStatus: z.enum(["pre_signed", "to_sign"]).optional(),
+	signedAt: z.string().nullable().optional(),
+	signedLocation: z.string().nullable().optional(),
 })
 
 export const ListMeetingDocumentSignersInputSchema = z.object({
@@ -578,6 +584,8 @@ export const MeetingDocumentSignerStatusSchema = z.object({
 	signedAt: z.string().nullable(),
 	status: z.enum(["signed", "current", "waiting"]),
 	appearanceMode: SignerAppearanceModeEnum.nullable().optional(),
+	/** Pre-signed party added as a document viewer (no required signature). */
+	isViewer: z.boolean().optional(),
 })
 
 export const InitiateMeetingSigningInputSchema = z
@@ -600,6 +608,7 @@ export const MeetingSignerAssignmentSchema = z.object({
 	role: z.enum(["notary", "principal", "witness"]),
 	signingOrder: z.number().int().positive(),
 	appearanceMode: SignerAppearanceModeEnum.nullable().optional(),
+	participationRole: z.enum(["signer", "viewer"]).optional(),
 })
 
 export const SetMeetingDocumentSignersInputSchema = z.object({
@@ -611,6 +620,8 @@ export const SetMeetingDocumentSignersInputSchema = z.object({
 				userId: z.string().min(1),
 				role: z.enum(["notary", "principal", "witness"]),
 				appearanceMode: SignerAppearanceModeEnum.optional(),
+				/** Defaults to signer. Pre-signed parties should be sent as viewer. */
+				participationRole: z.enum(["signer", "viewer"]).optional(),
 			})
 		)
 		.min(1),

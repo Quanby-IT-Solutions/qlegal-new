@@ -614,10 +614,16 @@ export function usePrincipalMeetingDocumentUploadMutation(appointmentId: string)
 	})
 }
 
-export function useMeetingSignerParticipantsQuery(meetingId: string | undefined) {
+export function useMeetingSignerParticipantsQuery(
+	meetingId: string | undefined,
+	documentId?: string
+) {
 	return useQuery({
 		...api.session.listMeetingSignerParticipants.queryOptions({
-			input: { meetingId: meetingId ?? "__skip__" },
+			input: {
+				meetingId: meetingId ?? "__skip__",
+				documentId,
+			},
 		}),
 		enabled: Boolean(meetingId),
 		staleTime: 5 * 1000,
