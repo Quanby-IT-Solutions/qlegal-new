@@ -1,8 +1,10 @@
-import { and, asc, desc, eq, isNull, like, ne, sql } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNull, like, ne, sql } from "drizzle-orm"
 
-import { notarialRegisterRoleLabel } from "@repo/contracts"
+import { manilaYearMonth, notarialRegisterRoleLabel } from "@repo/contracts"
 import {
 	appointmentDocuments,
+	appointments,
+	clientProfiles,
 	documentReviewRequestFiles,
 	enpProfiles,
 	quicksignProjects,
@@ -10,6 +12,7 @@ import {
 	registryActs,
 	users,
 	type RegistryActParty,
+	type RegistryActPartyAddress,
 } from "@repo/db/schema"
 
 import type { db } from "@/common/database/database.client"
@@ -20,6 +23,7 @@ import {
 	MID_SESSION_INCOMPLETE_REASON,
 	SESSION_ENDED_WITHOUT_NOTARIZATION_REASON,
 } from "./registry-act-populate-guard"
+import { computeInitialStorageExpiresAt } from "./registry-storage-validation"
 
 /**
  * QUA-609. A QSIGN seal is the completion event for its ENB act.
@@ -39,6 +43,8 @@ export type SealedQsignProjectRef = {
 	enpUserId: string
 	documentFileObjectId: string
 	appointmentId: string | null
+	/** The seal time, when the caller has it (the repair reads it from the project row). */
+	sealedAt?: Date | null
 }
 
 /**
@@ -60,6 +66,11 @@ export type SealDerivedFields = {
 	feePhp: number | null
 	feeRemarks: string | null
 	title: string
+	/**
+	 * The date the quote-paid reservation stamped on `executedAt` (the appointment's scheduled
+	 * time). Only an `executedAt` that still equals it is a placeholder the seal may replace.
+	 */
+	reservedExecutedAt?: Date | null
 }
 
 export type SealCompletionPatch = {
@@ -70,6 +81,8 @@ export type SealCompletionPatch = {
 	feePhp?: number
 	feeRemarks?: string
 	title?: string
+	executedAt?: Date
+	storageExpiresAt?: Date
 	updatedAt: Date
 }
 
@@ -95,6 +108,74 @@ function hasRealParty(parties: unknown): boolean {
 	})
 }
 
+function hasAddress(address: RegistryActPartyAddress | null | undefined): boolean {
+	return Boolean(
+		address &&
+		(address.homeStreet?.trim() || address.barangay?.trim() || address.cityProvince?.trim())
+	)
+}
+
+function normalizeName(name: string): string {
+	return name.trim().replace(/\s+/g, " ").toLowerCase()
+}
+
+/**
+ * Fill a home address on parties that have none, from the derived (profile) address of the same
+ * person: matched by account id, then email, then name. A party that already has an address, and
+ * any other value a notary typed, is never touched. Returns null when nothing changes.
+ */
+export function fillPartyAddresses(
+	existing: unknown,
+	derived: readonly RegistryActParty[]
+): RegistryActParty[] | null {
+	if (!Array.isArray(existing)) return null
+	const withAddress = derived.filter(d => d.role !== "Notary" && hasAddress(d.address))
+	if (withAddress.length === 0) return null
+	let changed = false
+	const next = (existing as RegistryActParty[]).map(party => {
+		if (!party || typeof party !== "object") return party
+		if (party.role === "Notary" || hasAddress(party.address)) return party
+		const email = party.email?.trim().toLowerCase()
+		const name = typeof party.name === "string" ? normalizeName(party.name) : ""
+		const match =
+			(party.userId ? withAddress.find(d => d.userId && d.userId === party.userId) : undefined) ??
+			(email ? withAddress.find(d => d.email?.trim().toLowerCase() === email) : undefined) ??
+			(name ? withAddress.find(d => normalizeName(d.name) === name) : undefined)
+		if (!match?.address) return party
+		changed = true
+		return { ...party, address: match.address }
+	})
+	return changed ? next : null
+}
+
+const RESERVED_DATE_TOLERANCE_MS = 60_000
+
+/**
+ * The seal time for `executedAt`, or null to leave it. It replaces only the date the reservation
+ * stamped (the appointment's scheduled time, or, with no appointment time, the moment the row was
+ * created), so a date a notary entered or changed is kept. It also stays inside the Manila month
+ * the entry number was allocated in, as the meeting sync does, so a seal just after midnight on the
+ * 1st cannot move an entry out of its monthly book.
+ */
+function sealedExecutedAt(
+	existing: { executedAt?: Date; createdAt?: Date },
+	reservedExecutedAt: Date | null | undefined,
+	sealedAt: Date
+): Date | null {
+	const current = existing.executedAt
+	if (!(current instanceof Date) || Number.isNaN(sealedAt.getTime())) return null
+	if (current.getTime() === sealedAt.getTime()) return null
+	const placeholder = reservedExecutedAt
+		? current.getTime() === reservedExecutedAt.getTime()
+		: existing.createdAt instanceof Date &&
+			Math.abs(current.getTime() - existing.createdAt.getTime()) <= RESERVED_DATE_TOLERANCE_MS
+	if (!placeholder) return null
+	const was = manilaYearMonth(current)
+	const now = manilaYearMonth(sealedAt)
+	if (was.year !== now.year || was.month !== now.month) return null
+	return sealedAt
+}
+
 /**
  * What the seal changes on one act. Pure.
  *
@@ -117,10 +198,11 @@ export function sealCompletionPatch(
 		| "feePhp"
 		| "feeRemarks"
 		| "title"
-	>,
+	> & { executedAt?: Date; storageExpiresAt?: Date; createdAt?: Date },
 	derived: SealDerivedFields,
 	completedAt: Date,
-	mode: "seal" | "repair"
+	mode: "seal" | "repair",
+	sealedAt: Date = completedAt
 ): SealCompletionPatch | null {
 	if (existing.completionStatus === "void") return null
 
@@ -144,7 +226,12 @@ export function sealCompletionPatch(
 			patch.incompleteCircumstances = null
 		}
 	}
-	if (!hasRealParty(existing.parties) && derived.parties.length > 0) patch.parties = derived.parties
+	if (!hasRealParty(existing.parties)) {
+		if (derived.parties.length > 0) patch.parties = derived.parties
+	} else {
+		const withAddresses = fillPartyAddresses(existing.parties, derived.parties)
+		if (withAddresses) patch.parties = withAddresses
+	}
 	if ((existing.feePhp === null || existing.feePhp === undefined) && derived.feePhp !== null) {
 		patch.feePhp = derived.feePhp
 	}
@@ -152,8 +239,62 @@ export function sealCompletionPatch(
 	const title = existing.title?.trim() ?? ""
 	if ((!title || PLACEHOLDER_TITLE.test(title)) && derived.title) patch.title = derived.title
 
+	const executedAt = sealedExecutedAt(existing, derived.reservedExecutedAt, sealedAt)
+	if (executedAt && existing.executedAt) {
+		patch.executedAt = executedAt
+		// The free-storage window follows the date; an extended or edited window is kept.
+		if (
+			existing.storageExpiresAt instanceof Date &&
+			existing.storageExpiresAt.getTime() ===
+				computeInitialStorageExpiresAt(existing.executedAt).getTime()
+		) {
+			patch.storageExpiresAt = computeInitialStorageExpiresAt(executedAt)
+		}
+	}
+
 	if (Object.keys(patch).length === 0) return null
 	return { ...patch, updatedAt: completedAt }
+}
+
+/**
+ * Home address per account, as the meeting sync resolves it for DocOnChain acts: a complete
+ * client-profile address first, then a complete ENP one, then whatever part of either is filled.
+ */
+async function loadProfileAddresses(
+	executor: Executor,
+	userIds: string[]
+): Promise<Map<string, RegistryActPartyAddress>> {
+	const ids = [...new Set(userIds.filter(Boolean))]
+	const out = new Map<string, RegistryActPartyAddress>()
+	if (ids.length === 0) return out
+	const rows = await executor
+		.select({
+			userId: users.id,
+			clientHomeStreet: clientProfiles.homeStreet,
+			clientBarangay: clientProfiles.barangay,
+			clientCityProvince: clientProfiles.cityProvince,
+			enpHomeStreet: enpProfiles.homeStreet,
+			enpBarangay: enpProfiles.barangay,
+			enpCityProvince: enpProfiles.cityProvince,
+		})
+		.from(users)
+		.leftJoin(clientProfiles, eq(clientProfiles.userId, users.id))
+		.leftJoin(enpProfiles, eq(enpProfiles.userId, users.id))
+		.where(inArray(users.id, ids))
+	const pick = (street: string | null, barangay: string | null, city: string | null) => ({
+		homeStreet: street?.trim() ?? "",
+		barangay: barangay?.trim() ?? "",
+		cityProvince: city?.trim() ?? "",
+	})
+	const complete = (a: RegistryActPartyAddress) =>
+		Boolean(a.homeStreet && a.barangay && a.cityProvince)
+	for (const row of rows) {
+		const client = pick(row.clientHomeStreet, row.clientBarangay, row.clientCityProvince)
+		const enp = pick(row.enpHomeStreet, row.enpBarangay, row.enpCityProvince)
+		const address = [client, enp].find(complete) ?? [client, enp].find(hasAddress)
+		if (address) out.set(row.userId, address)
+	}
+	return out
 }
 
 /** Parties, fee and title for the sealed project, from its signers and quote. */
@@ -204,6 +345,7 @@ export async function loadSealDerivedFields(
 				)
 		: []
 	const userIdByEmail = new Map(accounts.map(a => [a.email.trim().toLowerCase(), a.id]))
+	const addresses = await loadProfileAddresses(executor, [...userIdByEmail.values()])
 
 	const parties: RegistryActParty[] = []
 	for (const signer of signers) {
@@ -211,11 +353,17 @@ export async function loadSealDerivedFields(
 		if (!name) continue
 		const email = signer.email.trim().toLowerCase()
 		const isEnp = Boolean(enpEmail) && email === enpEmail
+		const userId = userIdByEmail.get(email) ?? null
+		const role = isEnp ? "Notary" : notarialRegisterRoleLabel(signer.role)
 		parties.push({
 			name,
-			role: isEnp ? "Notary" : notarialRegisterRoleLabel(signer.role),
-			userId: userIdByEmail.get(email) ?? null,
+			role,
+			userId,
 			email: email || null,
+			// Home address of a principal or witness, from their profile. Never the notary's office.
+			...(role !== "Notary" && userId && addresses.has(userId)
+				? { address: addresses.get(userId)! }
+				: {}),
 		})
 	}
 	if (parties.length > 0 && !parties.some(p => p.role === "Notary")) {
@@ -232,6 +380,13 @@ export async function loadSealDerivedFields(
 						eq(appointmentDocuments.fileObjectId, ref.documentFileObjectId)
 					)
 				)
+				.limit(1)
+		: []
+	const [appointment] = ref.appointmentId
+		? await executor
+				.select({ scheduledAt: appointments.scheduledAt })
+				.from(appointments)
+				.where(eq(appointments.id, ref.appointmentId))
 				.limit(1)
 		: []
 	const [review] = await executor
@@ -280,7 +435,13 @@ export async function loadSealDerivedFields(
 		review?.documentType?.trim() ||
 		project?.title?.trim() ||
 		""
-	return { parties, feePhp, feeRemarks, title }
+	return {
+		parties,
+		feePhp,
+		feeRemarks,
+		title,
+		reservedExecutedAt: appointment?.scheduledAt ?? null,
+	}
 }
 
 /**
@@ -318,7 +479,7 @@ export async function completeRegistryActsForSealedQsignProject(
 	const derived = await loadSealDerivedFields(executor, ref)
 	let completed = 0
 	for (const act of acts) {
-		const patch = sealCompletionPatch(act, derived, completedAt, mode)
+		const patch = sealCompletionPatch(act, derived, completedAt, mode, ref.sealedAt ?? completedAt)
 		if (!patch) continue
 		const rows = await executor
 			.update(registryActs)

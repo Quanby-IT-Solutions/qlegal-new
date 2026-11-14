@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm"
 
 import type { RegistryAct } from "@repo/contracts"
 import {
@@ -6,6 +6,8 @@ import {
 	enpProfiles,
 	hypervergeTransactions,
 	meetingSignatureRequests,
+	quicksignProjects,
+	quicksignSigners,
 	users,
 } from "@repo/db/schema"
 
@@ -132,6 +134,111 @@ async function loadGovernmentIdTypesForUsers(
 	return result
 }
 
+type QsignEvidence = { name: string; role: "principal" | "witness"; governmentIdType: string }
+
+/**
+ * QUA-614. A QSIGN act has no `meeting_signature_requests` rows to read signers from, so its
+ * principals and witnesses came back with no ID type. Read them from the sealed QSIGN project's
+ * signers instead: the signer's account, then the same HyperVerge verification the meeting path
+ * uses, then the government ID type recorded on the profile. Used only for acts the meeting path
+ * has no signers for, so DocOnChain acts resolve exactly as before.
+ */
+async function loadQsignIdentityEvidence(
+	acts: RegistryAct[],
+	kycLogs: HypervergeKycLogsService
+): Promise<Map<string, QsignEvidence[]>> {
+	const out = new Map<string, QsignEvidence[]>()
+	const fileIds = [
+		...new Set(acts.map(a => a.documentFileObjectId).filter((v): v is string => !!v)),
+	]
+	if (fileIds.length === 0) return out
+	const enpIds = [...new Set(acts.map(a => a.enpId).filter(Boolean))]
+
+	const projects = await db
+		.select({
+			id: quicksignProjects.id,
+			enpUserId: quicksignProjects.enpUserId,
+			documentFileObjectId: quicksignProjects.documentFileObjectId,
+			sealedAt: quicksignProjects.sealedAt,
+		})
+		.from(quicksignProjects)
+		.where(
+			and(
+				eq(quicksignProjects.signingProvider, "qsign"),
+				eq(quicksignProjects.status, "completed"),
+				inArray(quicksignProjects.documentFileObjectId, fileIds),
+				inArray(quicksignProjects.enpUserId, enpIds)
+			)
+		)
+		.orderBy(desc(quicksignProjects.sealedAt))
+	if (projects.length === 0) return out
+
+	const signers = await db
+		.select()
+		.from(quicksignSigners)
+		.where(
+			and(
+				inArray(
+					quicksignSigners.projectId,
+					projects.map(p => p.id)
+				),
+				inArray(quicksignSigners.role, ["principal", "witness"])
+			)
+		)
+		.orderBy(asc(quicksignSigners.sequenceOrder), asc(quicksignSigners.createdAt))
+
+	const emails = [...new Set(signers.map(s => s.email.trim().toLowerCase()).filter(Boolean))]
+	const accounts = emails.length
+		? await db
+				.select({ id: users.id, email: users.email })
+				.from(users)
+				.where(inArray(sql`lower(${users.email})`, emails))
+		: []
+	const userIdByEmail = new Map(accounts.map(a => [a.email.trim().toLowerCase(), a.id]))
+	const userIds = [...userIdByEmail.values()]
+	const hvTypes = await loadGovernmentIdTypesForUsers(userIds, kycLogs)
+	const profileTypes = new Map<string, string>()
+	if (userIds.length) {
+		const [clients, enps] = await Promise.all([
+			db
+				.select({ userId: clientProfiles.userId, type: clientProfiles.governmentIdType })
+				.from(clientProfiles)
+				.where(inArray(clientProfiles.userId, userIds)),
+			db
+				.select({ userId: enpProfiles.userId, type: enpProfiles.governmentIdType })
+				.from(enpProfiles)
+				.where(inArray(enpProfiles.userId, userIds)),
+		])
+		for (const row of [...enps, ...clients]) {
+			const label = formatGovernmentIdTypeLabel(row.type)
+			if (label) profileTypes.set(row.userId, label)
+		}
+	}
+
+	for (const act of acts) {
+		if (!act.documentFileObjectId) continue
+		const project = projects.find(
+			p => p.documentFileObjectId === act.documentFileObjectId && p.enpUserId === act.enpId
+		)
+		if (!project) continue
+		out.set(
+			act.id,
+			signers
+				.filter(s => s.projectId === project.id)
+				.map(s => {
+					const userId = userIdByEmail.get(s.email.trim().toLowerCase())
+					return {
+						name: `${s.firstName} ${s.lastName}`.trim() || "Signer",
+						role: s.role === "witness" ? ("witness" as const) : ("principal" as const),
+						governmentIdType:
+							(userId ? (hvTypes.get(userId) ?? profileTypes.get(userId)) : undefined) ?? "—",
+					}
+				})
+		)
+	}
+	return out
+}
+
 /** KYC government ID types for principals and witnesses on each registry act. */
 export async function resolvePartyIdentityEvidenceForActs(
 	acts: RegistryAct[],
@@ -191,6 +298,20 @@ export async function resolvePartyIdentityEvidenceForActs(
 		nameByUser.set(row.userId, name)
 	}
 
+	const unmatched = acts.filter(
+		act =>
+			act.appointmentId &&
+			act.documentFileObjectId &&
+			!signerRows.some(
+				row =>
+					row.appointmentId === act.appointmentId &&
+					row.documentFileObjectId === act.documentFileObjectId
+			)
+	)
+	const qsignEvidence = unmatched.length
+		? await loadQsignIdentityEvidence(unmatched, kycLogs)
+		: new Map<string, QsignEvidence[]>()
+
 	return acts.map(act => {
 		if (!act.appointmentId || !act.documentFileObjectId) {
 			return { ...act, partyIdentityEvidence: [] }
@@ -201,6 +322,9 @@ export async function resolvePartyIdentityEvidenceForActs(
 				row.appointmentId === act.appointmentId &&
 				row.documentFileObjectId === act.documentFileObjectId
 		)
+		if (signers.length === 0 && qsignEvidence.has(act.id)) {
+			return { ...act, partyIdentityEvidence: qsignEvidence.get(act.id)! }
+		}
 
 		const partyIdentityEvidence = signers.map(row => ({
 			name: nameByUser.get(row.signerUserId) ?? "Signer",

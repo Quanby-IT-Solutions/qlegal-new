@@ -306,7 +306,7 @@ suite("QUA-609 sealed QSIGN act completes (Postgres)", () => {
 				parties: [{ name: "Existing Party", role: "Principal" }],
 			})
 			await client.query(
-				`UPDATE registry_acts SET fee_remarks = 'Notary remark' WHERE id = 'act-done'`
+				`UPDATE registry_acts SET fee_remarks = 'Notary remark', executed_at = '2026-11-12T05:00:00Z' WHERE id = 'act-done'`
 			)
 			await seedAct({
 				id: "act-void",
