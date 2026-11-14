@@ -42,7 +42,10 @@ export function NotarialCategoryField({
 	/** When set, only these values appear in the type dropdown (ENP specializations). */
 	allowedTypes,
 	optionLabel,
+	guideAnchor,
 }: {
+	/** `data-guide-field` for the guided upload; omitted everywhere else. */
+	guideAnchor?: string
 	idPrefix?: string
 	value: NotarizationType
 	onChange: (next: NotarizationType) => void
@@ -72,7 +75,7 @@ export function NotarialCategoryField({
 	}
 
 	return (
-		<div className="space-y-2">
+		<div className="space-y-2" data-guide-field={guideAnchor}>
 			<Label>Notarial act / request</Label>
 			<div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Notarial act or request">
 				{CATEGORY_OPTIONS.map(option => {

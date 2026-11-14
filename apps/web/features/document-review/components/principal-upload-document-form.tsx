@@ -40,6 +40,7 @@ import { Checkbox } from "@/core/components/ui/checkbox"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
+import { isGuidedUploadEnabled } from "@/core/lib/guided-upload-flag"
 import { manilaDateTimeLocalToIso } from "@/core/lib/manila-date-bounds"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
@@ -76,6 +77,7 @@ import {
 	canSubmitDocumentUpload,
 	resolveUploadRequestTitle,
 } from "../lib/group-uploaded-documents-by-type"
+import { deriveGuidedSteps } from "../lib/guided-upload-steps"
 import { prepareHybridParticipantsForSubmit } from "../lib/hybrid-participants-submit"
 import {
 	autofillPlansMatch,
@@ -130,6 +132,7 @@ import {
 	type UploaderIdentity,
 } from "../lib/upload-document-draft"
 import { isUploadLocationVerificationRequiredError } from "../lib/upload-location-error"
+import { useUploadGuide } from "../lib/use-upload-guide"
 import { ClientUploadPhoneGate, hasProfileMobile } from "./client-upload-phone-gate"
 import {
 	ConsultationDurationPicker,
@@ -145,6 +148,7 @@ import {
 	SessionDurationPicker,
 } from "./session-duration-picker"
 import { UploadDocumentDetailsCard } from "./upload-document-details-card"
+import { UploadGuideBar, UploadGuideOverlay, UploadGuideSpacer } from "./upload-guide-ui"
 import { UploadModeSection } from "./upload-mode-section"
 
 const rmsHandoffClient = orpcClient as unknown as ContractRouterClient<
@@ -734,6 +738,7 @@ export function PrincipalUploadDocumentForm({
 
 	function advanceFromRequestStep() {
 		if (!uploadStepReady) return
+		guide.noteNextPressed()
 		setDetailsAttempted(false)
 		setDocumentPageIndex(0)
 		setWizardStep("details")
@@ -1088,6 +1093,41 @@ export function PrincipalUploadDocumentForm({
 		}
 	}
 
+	// Guided upload (NEXT_PUBLIC_GUIDED_UPLOAD): a layer over this same form. Off by default; consultation
+	// and the Book Notarization tour keep the plain form.
+	const guideEnabled = isGuidedUploadEnabled() && !isConsultation && !isNextStepVisible
+	const guideRootRef = React.useRef<HTMLFormElement>(null)
+	const guideSteps = guideEnabled
+		? deriveGuidedSteps({
+				needsPhone: !hasPhone,
+				needsNotary: requiresNotaryPick,
+				notaryPicked: Boolean(notary),
+				fileCount: uploadedDocs.length,
+				uploading: docsUploading,
+				needsOfflineSlot: requiresOfflineSchedule && Boolean(notary),
+				offlineSlotPicked: Boolean(scheduledSlotIso),
+				docs: uploadedDocs.map(doc => ({
+					fileObjectId: doc.fileObjectId,
+					info: notarizationDetailsFor(doc.fileObjectId),
+					draft: draftFor(doc.fileObjectId),
+				})),
+				lockedMode: lockedDocumentMode,
+				uploaderEmail: profile?.email,
+				autofillAllDocuments,
+				scheduledAt: notarizationRequest.scheduledNotarizationAt,
+			})
+		: []
+	const guide = useUploadGuide({
+		enabled: guideEnabled,
+		wizard: wizardStep,
+		steps: guideSteps,
+		scrollRef: detailsScrollRef,
+		rootRef: guideRootRef,
+		documentPage: safeDocumentPage,
+		showDocumentPage: index =>
+			setDocumentPageIndex(clampQuoteDocumentPage(index, uploadedDocs.length)),
+	})
+
 	if (profileQ.isLoading) {
 		return <p className="text-muted-foreground px-5 py-5 text-sm sm:px-6">Loading your profile…</p>
 	}
@@ -1114,11 +1154,20 @@ export function PrincipalUploadDocumentForm({
 			: []
 
 	return (
-		<form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+		<form
+			ref={guideRootRef}
+			onSubmit={handleSubmit}
+			className="flex min-h-0 flex-1 flex-col"
+			{...(guide.enabled ? guide.handlers : {})}
+		>
 			<div
 				ref={detailsScrollRef}
-				className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-6"
+				className={cn(
+					"min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-6",
+					guide.enabled && "relative"
+				)}
 			>
+				<UploadGuideOverlay guide={guide} />
 				<nav aria-label="Upload request progress">
 					{wizardSteps.length > 1 ? (
 						<p className="text-muted-foreground mb-2 text-xs">
@@ -1244,7 +1293,7 @@ export function PrincipalUploadDocumentForm({
 								</div>
 							</section>
 						) : isFirmClient ? (
-							<section className="space-y-3">
+							<section className="space-y-3" data-guide-field="notary">
 								<SectionHeading
 									icon={UserMultiple02Icon}
 									title="Your firm’s notaries"
@@ -1394,11 +1443,13 @@ export function PrincipalUploadDocumentForm({
 				) : (
 					<div className="space-y-8">
 						{requiresOfflineSchedule && notary && !isConsultation ? (
-							<FirmEnpScheduleSlots
-								enpId={notary.id}
-								selectedSlotIso={scheduledSlotIso}
-								onSelectSlot={setScheduledSlotIso}
-							/>
+							<div data-guide-field="offline-slot">
+								<FirmEnpScheduleSlots
+									enpId={notary.id}
+									selectedSlotIso={scheduledSlotIso}
+									onSelectSlot={setScheduledSlotIso}
+								/>
+							</div>
 						) : null}
 						<UploadModeSection
 							purposeOnly
@@ -1593,6 +1644,8 @@ export function PrincipalUploadDocumentForm({
 											showErrors={detailsAttempted}
 											disabled={createMutation.isPending}
 											enpName={enpDisplayName}
+											guided={guide.enabled}
+											holdPurposeError={guide.active}
 										/>
 									</div>
 								)
@@ -1628,7 +1681,9 @@ export function PrincipalUploadDocumentForm({
 						<EnpSessionPolicyNotice enpName={enpDisplayName} enpPolicy={enpPolicy} />
 					</div>
 				)}
+				<UploadGuideSpacer guide={guide} />
 			</div>
+			<UploadGuideBar guide={guide} wizard={wizardStep} />
 			<div
 				id={tourAnchors.submitUpload}
 				className="border-border/70 bg-popover flex shrink-0 flex-wrap justify-end gap-2 border-t px-5 py-4 sm:px-6"
@@ -1693,6 +1748,7 @@ export function PrincipalUploadDocumentForm({
 						docsUploading
 					}
 					className="min-w-28"
+					data-guide-field={guide.enabled && wizardStep === "request" ? "next" : undefined}
 				>
 					{createMutation.isPending
 						? "Submitting…"
