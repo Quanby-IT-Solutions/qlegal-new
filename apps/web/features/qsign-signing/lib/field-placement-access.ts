@@ -60,3 +60,37 @@ export function qsignFieldReviewMessage(
 			return "Waiting for the ENP to confirm the signature fields."
 	}
 }
+
+/**
+ * Booking statuses in which the ENP prepares documents from appointment details:
+ * set up signing, assign signers, place fields. The backend enforces the same window.
+ */
+export const QSIGN_ENP_PRE_SESSION_STATUSES = ["pending", "confirmed"] as const
+
+export function showQsignEnpPreSessionPrep(status: string | null | undefined): boolean {
+	return (QSIGN_ENP_PRE_SESSION_STATUSES as readonly string[]).includes(status ?? "")
+}
+
+export type QsignPreSessionDocumentStage =
+	| "needs_setup"
+	| "other_provider"
+	| "needs_signers"
+	| "needs_fields"
+	| "needs_confirmation"
+	| "locked"
+	| "ready"
+
+/** Where one document stands in the ENP's pre-session prep. */
+export function qsignPreSessionDocumentStage(input: {
+	isQsign: boolean
+	hasDoconchainProject: boolean
+	signerCount: number
+	status: Pick<FieldPlacementStatus, "fieldCount" | "confirmationRequired" | "locked"> | undefined
+}): QsignPreSessionDocumentStage {
+	if (!input.isQsign) return input.hasDoconchainProject ? "other_provider" : "needs_setup"
+	if (input.status?.locked) return "locked"
+	if (input.signerCount === 0) return "needs_signers"
+	if (input.status?.confirmationRequired) return "needs_confirmation"
+	if (!input.status || input.status.fieldCount === 0) return "needs_fields"
+	return "ready"
+}
