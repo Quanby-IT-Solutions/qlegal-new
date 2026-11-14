@@ -1,7 +1,8 @@
 "use client"
 
 import * as React from "react"
-import { useSearchParams } from "next/navigation"
+import type { Route } from "next"
+import { useRouter, useSearchParams } from "next/navigation"
 import {
 	CheckmarkCircle02Icon,
 	File02Icon,
@@ -44,8 +45,19 @@ import {
 
 const MAX_PDF_MB = 20
 
+/**
+ * QuickSign seals print `QS-XXXXX-XXXXX`; those live on our own verify page, not on
+ * DocOnChain. Matches the prefixed 12-symbol form only, like the backend normalizer.
+ */
+function qsignVerifyRoute(raw: string): Route | null {
+	const cleaned = raw.toUpperCase().replace(/[^0-9A-Z]/g, "")
+	if (cleaned.length !== 12 || !cleaned.startsWith("QS")) return null
+	return `/verify/document/${encodeURIComponent(raw.trim())}` as Route
+}
+
 export function VerifyDocumentContent() {
 	const searchParams = useSearchParams()
+	const router = useRouter()
 	const [code, setCode] = React.useState(() => searchParams.get("code") ?? "")
 	const [actNumber, setActNumber] = React.useState(() => searchParams.get("actNumber") ?? "")
 	const [file, setFile] = React.useState<File | null>(null)
@@ -73,6 +85,11 @@ export function VerifyDocumentContent() {
 			if (mode === "code") {
 				if (!code.trim()) {
 					setError("Enter the document code from the notarized PDF or QR.")
+					return
+				}
+				const qsignRoute = qsignVerifyRoute(code)
+				if (qsignRoute) {
+					router.push(qsignRoute)
 					return
 				}
 				const data = await verifyDocumentByCode({

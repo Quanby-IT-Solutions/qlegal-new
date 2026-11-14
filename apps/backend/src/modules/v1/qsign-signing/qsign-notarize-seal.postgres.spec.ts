@@ -249,7 +249,11 @@ class FakeBuilder {
 	/** Thrown once, as is, to stand for a typed refusal from the real package builder. */
 	failWith: unknown = null
 
-	async compose(): Promise<{ bytes: Uint8Array; frameSkips: FrameSkipReport[] }> {
+	async compose(): Promise<{
+		bytes: Uint8Array
+		frameSkips: FrameSkipReport[]
+		verificationCode: string
+	}> {
 		this.calls += 1
 		if (this.failWith) {
 			const failure = this.failWith
@@ -263,6 +267,8 @@ class FakeBuilder {
 		return {
 			bytes: new Uint8Array(Buffer.from("%PDF-1.4\n%qua504\n%%EOF\n")),
 			frameSkips: this.frameSkips,
+			// A fixed canonical code; each sealed package gets its own access row.
+			verificationCode: `7F3KM9D2B${this.calls % 10}`,
 		}
 	}
 }

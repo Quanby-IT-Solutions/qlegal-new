@@ -194,6 +194,12 @@ vi.mock("@/features/messages/components/dm-peer-chat-sheet", () => ({
 		open ? <div role="dialog">QChat sheet</div> : null,
 }))
 
+// The pre-session signers card (#1005/#1006) runs its own queries and needs a QueryClient;
+// these tests cover the details page around it, so stub it like the other panels.
+vi.mock("@/features/qsign-signing/components/qsign-pre-session-fields-card", () => ({
+	QsignPreSessionFieldsCard: () => <div data-testid="qsign-pre-session-fields" />,
+}))
+
 vi.mock("@/features/tokens/components/session-qredits-consumed-card", () => ({
 	SessionQreditsConsumedCard: () => <div data-testid="session-qredits-consumed" />,
 }))

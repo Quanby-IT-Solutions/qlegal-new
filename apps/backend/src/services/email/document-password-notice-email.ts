@@ -2,10 +2,19 @@ export function buildDocumentPasswordNoticeEmail(args: {
 	documentTitle: string
 	enpName: string
 	documentPassword: string
+	/**
+	 * qsign-sealed documents: the password opens this verification page, not the PDF
+	 * (the sealed PDF is never encrypted). Unset keeps the DocOnChain wording.
+	 */
+	verifyUrl?: string
 }): { subject: string; html: string; text: string } {
 	const title = args.documentTitle.trim() || "Notarized document"
 	const password = args.documentPassword.trim()
+	const verifyUrl = args.verifyUrl?.trim()
 	const subject = `Document password — ${title}`
+	const usage = verifyUrl
+		? `Use this password to open the document and its verification record at ${verifyUrl}`
+		: "Use this password when opening the sealed PDF attachment (or any downloaded copy from Quanby Legal)."
 
 	const text = [
 		"Hello,",
@@ -14,7 +23,7 @@ export function buildDocumentPasswordNoticeEmail(args: {
 		"",
 		`Document password: ${password}`,
 		"",
-		"Use this password when opening the sealed PDF attachment (or any downloaded copy from Quanby Legal).",
+		usage,
 		"",
 		"Quanby Legal — Electronic Notarization",
 	].join("\n")
@@ -39,7 +48,15 @@ export function buildDocumentPasswordNoticeEmail(args: {
             <p style="margin:0;padding:12px;background:rgba(167,139,250,0.12);border:1px solid rgba(167,139,250,0.35);border-radius:8px;color:#e9d5ff;font-size:14px;line-height:1.5;">
               <strong style="color:#f1f5f9;">Document password:</strong>
               <span style="font-family:monospace;letter-spacing:0.04em;">${escapeHtml(password)}</span>
-            </p>
+            </p>${
+							verifyUrl
+								? `
+            <p style="margin:12px 0 0;color:#8892a4;font-size:13px;">
+              Use it to open the document and its verification record:
+              <a href="${escapeHtml(verifyUrl)}" style="color:#c4b5fd;">${escapeHtml(verifyUrl)}</a>
+            </p>`
+								: ""
+						}
           </td></tr>
         </table>
       </td>

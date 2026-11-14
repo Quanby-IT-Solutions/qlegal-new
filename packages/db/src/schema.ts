@@ -4687,6 +4687,7 @@ export const signingAuditEvents = createTable(
 				| "completed"
 				| "notarized"
 				| "sealed"
+				| "fields_confirmed"
 			>(),
 		assentVersionId: t.text("assent_version_id"),
 		clientTimezone: t.text("client_timezone"),
@@ -4700,7 +4701,7 @@ export const signingAuditEvents = createTable(
 		index("signing_audit_events_created_at_idx").on(t.createdAt),
 		check(
 			"signing_audit_events_event_chk",
-			sql`${t.event} IN ('field_placed', 'field_signed', 'field_cleared', 'fields_batch_signed', 'assent_accepted', 'declined', 'completed', 'notarized', 'sealed')`
+			sql`${t.event} IN ('field_placed', 'field_signed', 'field_cleared', 'fields_batch_signed', 'assent_accepted', 'declined', 'completed', 'notarized', 'sealed', 'fields_confirmed')`
 		),
 		check(
 			"signing_audit_events_scope_chk",
@@ -4709,6 +4710,118 @@ export const signingAuditEvents = createTable(
 				OR (${t.quicksignProjectId} IS NULL AND ${t.appointmentId} IS NOT NULL AND ${t.documentFileObjectId} IS NOT NULL)
 			)`
 		),
+	]
+)
+
+/**
+ * Per-package access gate for a qsign-sealed document (one row per sealed PDF).
+ *
+ * `verificationCode` is the canonical 10-symbol code (no `QS-` prefix or dashes) the
+ * certificate QR and its PDF link point at: `{origin}/verify/document/QS-XXXXX-XXXXX`.
+ * The open-password is kept twice: `passwordHash` (better-auth scrypt) is the only thing
+ * the unlock endpoint compares against, and `passwordCiphertext` is an AES-256-GCM
+ * envelope under `DATA_ENCRYPTION_KEY` so the ENB can show and copy it to its own ENP.
+ * The sealed PDF itself is never encrypted or re-saved; that would break its signatures.
+ */
+export const qsignDocumentAccess = createTable(
+	"qsign_document_access",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		verificationCode: t.text("verification_code").notNull(),
+		notarizedFileObjectId: t
+			.text("notarized_file_object_id")
+			.notNull()
+			.references(() => fileObjects.id, { onDelete: "cascade" }),
+		/** The project the seal ran for; every project sharing the package resolves to this row. */
+		primaryQuicksignProjectId: t
+			.text("primary_quicksign_project_id")
+			.notNull()
+			.references(() => quicksignProjects.id, { onDelete: "cascade" }),
+		/** Meeting ceremony scope, so history can read meeting-scoped signing events. */
+		appointmentId: t.text("appointment_id"),
+		documentFileObjectId: t.text("document_file_object_id"),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		/** SHA-256 hex of the sealed package, as published at seal time. */
+		sha256: t.text("sha256").notNull(),
+		passwordHash: t.text("password_hash").notNull(),
+		/** Null only when `DATA_ENCRYPTION_KEY` was unset outside production at seal time. */
+		passwordCiphertext: t.text("password_ciphertext"),
+		sealedAt: t.timestamp("sealed_at").notNull(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("qsign_document_access_verification_code_uidx").on(t.verificationCode),
+		uniqueIndex("qsign_document_access_notarized_file_uidx").on(t.notarizedFileObjectId),
+		index("qsign_document_access_primary_project_idx").on(t.primaryQuicksignProjectId),
+		index("qsign_document_access_enp_user_id_idx").on(t.enpUserId),
+	]
+)
+
+/**
+ * Every open, view, download and password attempt on a qsign-sealed document, by anyone:
+ * signed-in users of any role and guests arriving by QR or link. Append-only.
+ */
+export const qsignDocumentAccessEvents = createTable(
+	"qsign_document_access_events",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		accessId: t
+			.text("access_id")
+			.notNull()
+			.references(() => qsignDocumentAccess.id, { onDelete: "cascade" }),
+		event: t
+			.text("event")
+			.notNull()
+			.$type<
+				| "password_failed"
+				| "password_verified"
+				| "opened"
+				| "viewed"
+				| "downloaded"
+				| "certificate_downloaded"
+			>(),
+		/** Where the access came from (verify page, ENB, QuickSign, meeting, compliance). */
+		channel: t
+			.text("channel")
+			.notNull()
+			.$type<"verify_page" | "enb" | "quicksign" | "meeting" | "compliance">(),
+		actorKind: t.text("actor_kind").notNull().$type<"user" | "guest">(),
+		actorUserId: t.text("actor_user_id").references(() => users.id, { onDelete: "set null" }),
+		/** Document role (enp, principal, witness) when known, else the app role, else `guest`. */
+		actorRole: t.text("actor_role").notNull(),
+		actorName: t.text("actor_name"),
+		actorEmail: t.text("actor_email"),
+		/** Random id minted at unlock; ties a guest's views to one password entry. */
+		accessSessionId: t.text("access_session_id"),
+		ipAddress: t.text("ip_address"),
+		userAgent: t.text("user_agent"),
+		/** From edge headers only (cf-ipcountry and similar); no geo-IP lookup. */
+		country: t.text("country"),
+		region: t.text("region"),
+		city: t.text("city"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("qsign_document_access_events_access_created_idx").on(t.accessId, t.createdAt),
+		index("qsign_document_access_events_actor_user_id_idx").on(t.actorUserId),
+		check(
+			"qsign_document_access_events_event_chk",
+			sql`${t.event} IN ('password_failed', 'password_verified', 'opened', 'viewed', 'downloaded', 'certificate_downloaded')`
+		),
+		check(
+			"qsign_document_access_events_channel_chk",
+			sql`${t.channel} IN ('verify_page', 'enb', 'quicksign', 'meeting', 'compliance')`
+		),
+		check("qsign_document_access_events_actor_kind_chk", sql`${t.actorKind} IN ('user', 'guest')`),
 	]
 )
 
@@ -5189,6 +5302,16 @@ export const appointmentDocuments = createTable(
 		 * Set when a recording-access-extension bank transfer is confirmed.
 		 */
 		accessUntil: t.timestamp("access_until"),
+		/**
+		 * Qsign field placement review. Set when the ENP's assigned secretary places or
+		 * changes this document's signer fields; the ENP must confirm before signing opens.
+		 */
+		qsignFieldsSecretaryEditedAt: t.timestamp("qsign_fields_secretary_edited_at"),
+		/** User id of that secretary (no FK, like the audit trail: users are soft-deleted). */
+		qsignFieldsSecretaryEditedBy: t.text("qsign_fields_secretary_edited_by"),
+		/** Last ENP "Confirm fields". Stale when older than the last secretary edit. */
+		qsignFieldsConfirmedAt: t.timestamp("qsign_fields_confirmed_at"),
+		qsignFieldsConfirmedBy: t.text("qsign_fields_confirmed_by"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
 	t => [

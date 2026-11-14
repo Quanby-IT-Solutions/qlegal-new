@@ -1,0 +1,111 @@
+import {
+	fieldsConfirmationRequired,
+	placementAccess,
+	placementWindowMessage,
+} from "./qsign-signing.placement"
+
+const signers = [
+	{ id: "s-1", role: "principal" as const, email: "ada@example.com", userId: "principal-1" },
+	{ id: "s-2", role: "witness" as const, email: "wit@example.com", userId: "witness-1" },
+]
+
+describe("qsign pre-session field placement rules", () => {
+	it("lets the document's ENP place fields on any scope", () => {
+		for (const scopeKind of ["meeting", "quicksign"] as const) {
+			expect(
+				placementAccess({
+					userId: "enp-1",
+					email: "enp@example.com",
+					enpUserId: "enp-1",
+					signers,
+					scopeKind,
+				})
+			).toBe("ok")
+		}
+	})
+
+	it("lets the ENP's assigned secretary place fields on a meeting document only", () => {
+		const base = {
+			userId: "sec-1",
+			email: "sec@example.com",
+			enpUserId: "enp-1",
+			signers,
+			isAssignedSecretary: true,
+		}
+		expect(placementAccess({ ...base, scopeKind: "meeting" })).toBe("secretary")
+		expect(placementAccess({ ...base, scopeKind: "quicksign" })).toBe("forbidden")
+	})
+
+	it("blocks an unassigned secretary, principals and witnesses", () => {
+		expect(
+			placementAccess({
+				userId: "sec-2",
+				email: "other-sec@example.com",
+				enpUserId: "enp-1",
+				signers,
+				isAssignedSecretary: false,
+				scopeKind: "meeting",
+			})
+		).toBe("forbidden")
+		expect(
+			placementAccess({
+				userId: "principal-1",
+				email: "ada@example.com",
+				enpUserId: "enp-1",
+				signers,
+				scopeKind: "meeting",
+			})
+		).toBe("signer")
+		expect(
+			placementAccess({
+				userId: "someone",
+				email: "WIT@example.com",
+				enpUserId: "enp-1",
+				signers,
+				scopeKind: "meeting",
+			})
+		).toBe("signer")
+	})
+
+	it("treats an assigned secretary who is also a signer on the document as a signer", () => {
+		expect(
+			placementAccess({
+				userId: "witness-1",
+				email: "wit@example.com",
+				enpUserId: "enp-1",
+				signers,
+				isAssignedSecretary: true,
+				scopeKind: "meeting",
+			})
+		).toBe("signer")
+	})
+
+	it("opens the placement window only while the booking is confirmed or in session", () => {
+		expect(placementWindowMessage("confirmed")).toBeNull()
+		expect(placementWindowMessage("in_session")).toBeNull()
+		expect(placementWindowMessage("ended")).toMatch(/completed/)
+		expect(placementWindowMessage("declined")).toMatch(/declined or cancelled/)
+		expect(placementWindowMessage("cancelled")).toMatch(/declined or cancelled/)
+		for (const status of ["pending", "quote_sent", null, undefined]) {
+			expect(placementWindowMessage(status)).toMatch(/once the booking is confirmed/)
+		}
+	})
+
+	it("needs the ENP to confirm secretary edits, and again after any later secretary edit", () => {
+		const edited = new Date("2026-11-15T01:00:00.000Z")
+		expect(fieldsConfirmationRequired({ secretaryEditedAt: null, confirmedAt: null })).toBe(false)
+		expect(fieldsConfirmationRequired({ secretaryEditedAt: edited, confirmedAt: null })).toBe(true)
+		expect(
+			fieldsConfirmationRequired({
+				secretaryEditedAt: edited,
+				confirmedAt: new Date("2026-11-15T02:00:00.000Z"),
+			})
+		).toBe(false)
+		expect(
+			fieldsConfirmationRequired({
+				secretaryEditedAt: new Date("2026-11-15T03:00:00.000Z"),
+				confirmedAt: new Date("2026-11-15T02:00:00.000Z"),
+			})
+		).toBe(true)
+	})
+})

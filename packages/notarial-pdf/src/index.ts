@@ -223,6 +223,7 @@ export {
 } from "./resolve-certificate.js"
 export {
 	addLinkAnnotation,
+	drawLinkedQrCode,
 	drawQrCode,
 	MUTED,
 	stampVerification,

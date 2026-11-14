@@ -294,7 +294,7 @@ describe("Auto-fill a signer's fields from their first mark", () => {
 			(await screen.findAllByRole("button", { name: "Sign Atty. Elena Reyes — Signature 1" }))[0]!
 		)
 		await typeMark(user)
-		await user.click(await screen.findByRole("button", { name: "Apply signature" }))
+		await user.click(await screen.findByRole("button", { name: "Apply to 2 fields" }))
 		await waitFor(() => expect(autoFillSigningFields).toHaveBeenCalledTimes(1))
 		expect(viewerFields()).not.toContain("signed")
 	})

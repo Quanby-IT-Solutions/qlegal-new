@@ -4,6 +4,8 @@
  * the meeting roster when the opener is still around.
  */
 
+import type { QsignPlotReturnTo } from "./field-placement-access"
+
 export const QSIGN_WORK_TAB_CHANNEL = "qlegal:qsign-work-tab"
 
 export type QsignWorkTabKind = "plot" | "sign"
@@ -22,12 +24,15 @@ export function qsignPlotHref(input: {
 	meetingId: string
 	documentId: string
 	documentName?: string
+	/** Where Complete plotting goes when the tab cannot close. Omitted means the meeting. */
+	returnTo?: QsignPlotReturnTo
 }): string {
 	const params = new URLSearchParams({
 		documentFileId: input.documentId,
 	})
 	const name = input.documentName?.trim()
 	if (name) params.set("documentName", name)
+	if (input.returnTo && input.returnTo !== "meeting") params.set("returnTo", input.returnTo)
 	return `/appointments/${input.meetingId}/qsign-plot?${params.toString()}`
 }
 
@@ -68,8 +73,14 @@ export function returnToMeetingSession(input: {
 	meetingId: string
 	documentId: string
 	kind: QsignWorkTabKind
+	/** Fallback page when the tab cannot close. Defaults to the meeting. */
+	fallbackHref?: string
 }): void {
-	notifyQsignWorkDone(input)
+	notifyQsignWorkDone({
+		meetingId: input.meetingId,
+		documentId: input.documentId,
+		kind: input.kind,
+	})
 	try {
 		if (window.opener && !window.opener.closed) {
 			window.opener.focus()
@@ -80,7 +91,7 @@ export function returnToMeetingSession(input: {
 	window.close()
 	window.setTimeout(() => {
 		if (!window.closed) {
-			window.location.assign(`/appointments/${input.meetingId}/meeting`)
+			window.location.assign(input.fallbackHref ?? `/appointments/${input.meetingId}/meeting`)
 		}
 	}, 250)
 }

@@ -89,6 +89,41 @@ export const SigningDocumentSchema = z.object({
 export const ReplaceSigningFieldsResultSchema = z.object({
 	fields: z.array(SigningFieldSchema),
 	plotCompletedAt: z.string().datetime().nullable(),
+	/** Meeting documents: true when the ENP must confirm these fields before signing opens. */
+	fieldsConfirmationRequired: z.boolean().optional(),
+})
+
+/** Who is placing fields: the document's ENP, or that ENP's assigned secretary. */
+export const FieldPlacementActorSchema = z.enum(["enp", "secretary"])
+
+const PlacementPersonSchema = z.object({
+	userId: z.string(),
+	name: z.string().nullable(),
+})
+
+/**
+ * Field placement state for one signing document, for the placement editor, the
+ * pre-session Plot entry points and the signer gate.
+ */
+export const FieldPlacementStatusSchema = z.object({
+	/** True when the caller may place or change signer fields right now. */
+	canPlace: z.boolean(),
+	/** The caller's placement role, or null for a signer (read-only). */
+	actor: FieldPlacementActorSchema.nullable(),
+	/** Why `canPlace` is false, in words for the user. */
+	blockedReason: z.string().nullable(),
+	/** A field is signed: placement is locked for everyone. */
+	locked: z.boolean(),
+	/** Appointment status for a meeting document; null for a QuickSign project. */
+	appointmentStatus: z.string().nullable(),
+	/** Hand-placed signer fields (the locked notary certificate field is not counted). */
+	fieldCount: z.number().int().nonnegative(),
+	/** The ENP must confirm secretary-placed fields before signing opens. */
+	confirmationRequired: z.boolean(),
+	secretaryEditedAt: z.string().datetime().nullable(),
+	secretaryEditedBy: PlacementPersonSchema.nullable(),
+	confirmedAt: z.string().datetime().nullable(),
+	confirmedBy: PlacementPersonSchema.nullable(),
 })
 
 /**
@@ -264,3 +299,6 @@ export type RotateSigningFieldInput = z.infer<typeof RotateSigningFieldSchema>
 export type DeclineSigningInput = z.infer<typeof DeclineSigningSchema>
 export type FrameSkip = z.infer<typeof FrameSkipSchema>
 export type NotarialBackdrop = z.infer<typeof NotarialBackdropSchema>
+
+export type FieldPlacementActor = z.infer<typeof FieldPlacementActorSchema>
+export type FieldPlacementStatus = z.infer<typeof FieldPlacementStatusSchema>

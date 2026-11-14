@@ -140,7 +140,10 @@ export class RegistryController {
 			}
 			// Heavy IEN finalize / DocOnChain repair must not block the notarial book read.
 			this.scheduleRegistryMaintenance(enpUserId)
-			return this.service.findAllForEnp(enpUserId, { runMaintenance: false })
+			return this.service.findAllForEnp(enpUserId, {
+				runMaintenance: false,
+				revealQsignPasswords: true,
+			})
 		})
 	}
 

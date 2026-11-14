@@ -9,6 +9,7 @@ import {
 	CompleteSigningSchema,
 	DeclineSigningResultSchema,
 	DeclineSigningSchema,
+	FieldPlacementStatusSchema,
 	NotarialBackdropSchema,
 	ReplaceSigningFieldsResultSchema,
 	ReplaceSigningFieldsSchema,
@@ -51,6 +52,27 @@ export const qsignSigningContract = {
 		})
 		.input(SigningScopeSchema)
 		.output(z.array(SigningFieldSchema)),
+
+	getFieldPlacementStatus: oc
+		.route({
+			method: "POST",
+			path: "/qsign-signing/fields/placement-status",
+			summary:
+				"Who may place fields on a qsign document now, and whether the ENP must confirm them",
+			tags: ["Qsign signing"],
+		})
+		.input(SigningScopeSchema)
+		.output(FieldPlacementStatusSchema),
+
+	confirmSigningFields: oc
+		.route({
+			method: "POST",
+			path: "/qsign-signing/fields/confirm",
+			summary: "ENP confirms the signer fields their secretary placed, so signing can open",
+			tags: ["Qsign signing"],
+		})
+		.input(SigningScopeSchema)
+		.output(FieldPlacementStatusSchema),
 
 	replaceSigningFields: oc
 		.route({
