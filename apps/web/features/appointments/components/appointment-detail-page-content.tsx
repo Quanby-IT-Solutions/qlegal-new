@@ -57,6 +57,7 @@ import {
 	enpAppointmentNextStep,
 	OPEN_QCHAT_ACTION,
 } from "@/features/session-flow/lib/next-step-guidance"
+import { QsignPreSessionFieldsCard } from "@/features/qsign-signing/components/qsign-pre-session-fields-card"
 import { SessionQreditsConsumedCard } from "@/features/tokens/components/session-qredits-consumed-card"
 
 import { canEnpRescheduleRenAppointment } from "../lib/can-enp-reschedule-ren"
@@ -294,6 +295,13 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 		(appointment.status === "confirmed" ||
 			appointment.status === "in_session" ||
 			appointment.status === "ended")
+	// Pre-session field placement for in-house (qsign) documents. Confirmed only: once the
+	// session starts the meeting card owns plotting, and this page never opens the meeting.
+	const showPreSessionFields =
+		isEnpForAppointment &&
+		!isConsultation &&
+		appointment.status === "confirmed" &&
+		appointment.documentsCount > 0
 	const showKycHint = usesMeetingLobby && !kycVerified
 	const documentsLabel = `${appointment.documentsCount} ${
 		appointment.documentsCount === 1 ? "document" : "documents"
@@ -553,6 +561,8 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 			) : null}
 
 			{showEdstDetails ? <EdstDetailsCard source="appointment" id={appointment.id} /> : null}
+
+			{showPreSessionFields ? <QsignPreSessionFieldsCard appointmentId={appointment.id} /> : null}
 
 			<div
 				className={cn(
