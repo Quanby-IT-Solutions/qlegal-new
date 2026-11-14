@@ -4680,6 +4680,7 @@ export const signingAuditEvents = createTable(
 			.$type<
 				| "field_placed"
 				| "field_signed"
+				| "field_cleared"
 				| "fields_batch_signed"
 				| "assent_accepted"
 				| "declined"
@@ -4699,7 +4700,7 @@ export const signingAuditEvents = createTable(
 		index("signing_audit_events_created_at_idx").on(t.createdAt),
 		check(
 			"signing_audit_events_event_chk",
-			sql`${t.event} IN ('field_placed', 'field_signed', 'fields_batch_signed', 'assent_accepted', 'declined', 'completed', 'notarized', 'sealed')`
+			sql`${t.event} IN ('field_placed', 'field_signed', 'field_cleared', 'fields_batch_signed', 'assent_accepted', 'declined', 'completed', 'notarized', 'sealed')`
 		),
 		check(
 			"signing_audit_events_scope_chk",
