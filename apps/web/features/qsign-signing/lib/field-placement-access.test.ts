@@ -5,7 +5,9 @@ import {
 	parseQsignPlotReturnTo,
 	qsignFieldReviewMessage,
 	qsignPlotReturnHref,
+	qsignPreSessionDocumentStage,
 	qsignSigningOpenForSigners,
+	showQsignEnpPreSessionPrep,
 } from "./field-placement-access"
 import { qsignPlotHref } from "./qsign-work-tab"
 
@@ -67,5 +69,45 @@ describe("field-placement-access", () => {
 		expect(
 			qsignFieldReviewMessage({ confirmationRequired: false, secretaryEditedBy: null }, "enp")
 		).toBeNull()
+	})
+})
+
+describe("ENP pre-session prep", () => {
+	it("shows on pending and confirmed bookings only", () => {
+		expect(showQsignEnpPreSessionPrep("pending")).toBe(true)
+		expect(showQsignEnpPreSessionPrep("confirmed")).toBe(true)
+		for (const status of ["quote_sent", "in_session", "ended", "declined", "cancelled", null]) {
+			expect(showQsignEnpPreSessionPrep(status)).toBe(false)
+		}
+	})
+
+	it("walks a document from setup to ready", () => {
+		const base = { isQsign: true, hasDoconchainProject: false, signerCount: 1 }
+		expect(qsignPreSessionDocumentStage({ ...base, isQsign: false, status: undefined })).toBe(
+			"needs_setup"
+		)
+		expect(
+			qsignPreSessionDocumentStage({
+				...base,
+				isQsign: false,
+				hasDoconchainProject: true,
+				status: undefined,
+			})
+		).toBe("other_provider")
+		const status = { fieldCount: 0, confirmationRequired: false, locked: false }
+		expect(qsignPreSessionDocumentStage({ ...base, signerCount: 0, status })).toBe("needs_signers")
+		expect(qsignPreSessionDocumentStage({ ...base, status })).toBe("needs_fields")
+		expect(
+			qsignPreSessionDocumentStage({
+				...base,
+				status: { ...status, fieldCount: 2, confirmationRequired: true },
+			})
+		).toBe("needs_confirmation")
+		expect(qsignPreSessionDocumentStage({ ...base, status: { ...status, fieldCount: 2 } })).toBe(
+			"ready"
+		)
+		expect(qsignPreSessionDocumentStage({ ...base, status: { ...status, locked: true } })).toBe(
+			"locked"
+		)
 	})
 })

@@ -50,6 +50,28 @@ vi.mock("@/features/qsign-signing/lib/qsign-work-tab", async importOriginal => {
 	}
 })
 
+// Placement status is its own query; these tests cover ENP-placed fields (no review pending).
+vi.mock("@/features/qsign-signing/api/field-placement.hooks", () => ({
+	fieldPlacementStatusKey: () => ["field-placement-status"],
+	useFieldPlacementStatusQuery: () => ({
+		data: {
+			canPlace: true,
+			actor: "enp",
+			blockedReason: null,
+			locked: false,
+			appointmentStatus: "in_session",
+			fieldCount: 1,
+			confirmationRequired: false,
+			secretaryEditedAt: null,
+			secretaryEditedBy: null,
+			confirmedAt: null,
+			confirmedBy: null,
+		},
+		isPending: false,
+	}),
+	useConfirmSigningFieldsMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}))
+
 vi.mock("../../../api/meeting.hooks", async () => {
 	const React = await import("react")
 	return {

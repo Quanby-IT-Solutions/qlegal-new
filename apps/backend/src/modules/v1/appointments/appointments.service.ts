@@ -219,7 +219,10 @@ import {
 	secretaryCanActForEnp,
 	secretaryCanViewForEnp,
 } from "../secretary/lib/secretary-can-act-for-enp"
-import { canPrepareMeetingSigning } from "../sessions/lib/can-prepare-meeting-signing"
+import {
+	canPrepareMeetingSigning,
+	MEETING_SIGNING_PREP_WINDOW_MESSAGE,
+} from "../sessions/lib/can-prepare-meeting-signing"
 import { isIenQuicksignWitnessOnAppointment } from "../sessions/lib/is-ien-quicksign-witness"
 import {
 	guestInviteeAppointmentExists,
@@ -4061,16 +4064,16 @@ export class AppointmentsService {
 			}
 		}
 		if (
-			!(await canPrepareMeetingSigning({
-				appointmentStatus: row.status,
-				actorUserId: ctx.userId,
-				enpUserId: row.enpUserId,
-			}))
+			!(await canPrepareMeetingSigning(
+				{
+					appointmentStatus: row.status,
+					actorUserId: ctx.userId,
+					enpUserId: row.enpUserId,
+				},
+				{ enpPreSession: true }
+			))
 		) {
-			throw new ORPCError("BAD_REQUEST", {
-				message:
-					"Signing projects can only be created while the meeting is in session, or by an assigned secretary after the booking is confirmed",
-			})
+			throw new ORPCError("BAD_REQUEST", { message: MEETING_SIGNING_PREP_WINDOW_MESSAGE })
 		}
 		if ((row.appointmentPurpose ?? "notarization") === "consultation") {
 			throw new ORPCError("BAD_REQUEST", {

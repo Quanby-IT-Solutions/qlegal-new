@@ -51,6 +51,7 @@ import {
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 import { DmPeerChatSheet } from "@/features/messages/components/dm-peer-chat-sheet"
 import { QsignPreSessionFieldsCard } from "@/features/qsign-signing/components/qsign-pre-session-fields-card"
+import { showQsignEnpPreSessionPrep } from "@/features/qsign-signing/lib/field-placement-access"
 import { NextStepBanner } from "@/features/session-flow/components/next-step-banner"
 import {
 	clientAppointmentNextStep,
@@ -295,12 +296,13 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 		(appointment.status === "confirmed" ||
 			appointment.status === "in_session" ||
 			appointment.status === "ended")
-	// Pre-session field placement for in-house (qsign) documents. Confirmed only: once the
-	// session starts the meeting card owns plotting, and this page never opens the meeting.
+	// Pre-session prep for in-house (qsign) documents: signers and fields while the booking
+	// is pending or confirmed. Once the session starts the meeting card owns it, and this
+	// page never opens the meeting.
 	const showPreSessionFields =
 		isEnpForAppointment &&
 		!isConsultation &&
-		appointment.status === "confirmed" &&
+		showQsignEnpPreSessionPrep(appointment.status) &&
 		appointment.documentsCount > 0
 	const showKycHint = usesMeetingLobby && !kycVerified
 	const documentsLabel = `${appointment.documentsCount} ${
@@ -562,7 +564,13 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 
 			{showEdstDetails ? <EdstDetailsCard source="appointment" id={appointment.id} /> : null}
 
-			{showPreSessionFields ? <QsignPreSessionFieldsCard appointmentId={appointment.id} /> : null}
+			{showPreSessionFields ? (
+				<QsignPreSessionFieldsCard
+					appointment={appointment}
+					currentUserId={profile?.id}
+					currentUserEmail={profile?.email}
+				/>
+			) : null}
 
 			<div
 				className={cn(
