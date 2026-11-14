@@ -159,6 +159,11 @@ export interface RegistryAct {
 	documentCode: string | null
 	/** Password for opening the sealed notarized PDF. */
 	documentPassword: string | null
+	/**
+	 * QuickSign seals only: verification code (`QS-XXXXX-XXXXX`) of the in-house document
+	 * access gate. When set, View opens `/verify/document/{code}` instead of the raw PDF.
+	 */
+	qsignVerificationCode?: string | null
 	/** ENB inspect/copy and CTC requests linked to this registry entry. */
 	enbAccessRequests: EnbAccessRequest[]
 	/** Free/paid ENB PDF storage entitlement end (ISO). */
