@@ -426,20 +426,24 @@ suite("sign all my fields on Postgres (QUA-620)", () => {
 		expect(await signedIds()).toEqual(["p-1", "p-2"])
 	})
 
-	it("meeting scope: a signer whose turn has not come gets NOT_YOUR_TURN, nothing written, then succeeds on their turn", async () => {
+	it("meeting scope: a witness at order 2 gets NOT_YOUR_TURN while both principals are unsigned, writes nothing, then succeeds on their turn", async () => {
 		const meeting: SigningScope = {
 			kind: "meeting",
 			appointmentId: "appt-1",
 			documentFileObjectId: "file-1",
 		}
 		await client.query(
-			`INSERT INTO users (id, email, name) VALUES ('witness-1', 'wit@example.com', 'Wanda Witness')`
+			`INSERT INTO users (id, email, name) VALUES
+				('witness-1', 'wit@example.com', 'Wanda Witness'),
+				('principal-2', 'bo@example.com', 'Bo Cruz')`
 		)
 		await client.query(`UPDATE users SET name = 'Maria Santos' WHERE id = 'principal-1'`)
 		await client.query(
 			`INSERT INTO meeting_signature_requests
 				(id, appointment_id, document_file_object_id, signer_user_id, signer_role, signing_order, signing_provider, status)
-			 VALUES ('req-w', 'appt-1', 'file-1', 'witness-1', 'witness', 2, 'qsign', 'pending')`
+			 VALUES
+				('req-p2', 'appt-1', 'file-1', 'principal-2', 'principal', 1, 'qsign', 'pending'),
+				('req-w', 'appt-1', 'file-1', 'witness-1', 'witness', 2, 'qsign', 'pending')`
 		)
 		await client.query(
 			`INSERT INTO signing_document_fields (
@@ -449,24 +453,42 @@ suite("sign all my fields on Postgres (QUA-620)", () => {
 				('w-2', 'appt-1', 'file-1', 'witness-1', 'witness', 'signature', 1, 72, 200, 160, 40, 0, 'W2')`
 		)
 		const meetingInput = { ...input, scope: meeting }
-		await expect(
-			service().signAllSigningFields("witness-1", "session-w", meetingInput)
-		).rejects.toMatchObject({
-			code: "CONFLICT",
-			data: { code: "NOT_YOUR_TURN", waitingFor: expect.arrayContaining([expect.any(String)]) },
-		})
-		expect(await signedIds()).toEqual([])
-		expect(await audits()).toEqual([])
+		const blocked = async () =>
+			expect(
+				service().signAllSigningFields("witness-1", "session-w", meetingInput)
+			).rejects.toMatchObject({
+				code: "CONFLICT",
+				data: {
+					code: "NOT_YOUR_TURN",
+					waitingFor: expect.arrayContaining([expect.any(String)]),
+				},
+			})
+		const rowCounts = async () => {
+			const signed = await client.query(
+				"SELECT count(*)::int AS n FROM signing_document_fields WHERE signed_at IS NOT NULL OR signature_value IS NOT NULL"
+			)
+			const audit = await client.query("SELECT count(*)::int AS n FROM signing_audit_events")
+			return { signed: signed.rows[0].n, audits: audit.rows[0].n }
+		}
+		// Both principals (order 1) unsigned.
+		await blocked()
+		expect(await rowCounts()).toEqual({ signed: 0, audits: 0 })
+		// One principal signed, the other still pending: still not the witness's turn.
 		await client.query("UPDATE meeting_signature_requests SET status = 'signed' WHERE id = 'req-1'")
+		await blocked()
+		expect(await rowCounts()).toEqual({ signed: 0, audits: 0 })
+		await client.query(
+			"UPDATE meeting_signature_requests SET status = 'signed' WHERE id = 'req-p2'"
+		)
 		const turn = await service().signAllSigningFields("witness-1", "session-w", meetingInput)
 		expect(turn.signedFieldIds.sort()).toEqual(["w-1", "w-2"])
 		expect(await signedIds()).toEqual(["w-1", "w-2"])
-		await client.query("DELETE FROM meeting_signature_requests WHERE id = 'req-w'")
+		await client.query("DELETE FROM meeting_signature_requests WHERE id IN ('req-w', 'req-p2')")
 		await client.query(
 			"UPDATE meeting_signature_requests SET status = 'pending' WHERE id = 'req-1'"
 		)
 		await client.query("DELETE FROM signing_document_fields WHERE signer_user_id = 'witness-1'")
-		await client.query("DELETE FROM users WHERE id = 'witness-1'")
+		await client.query("DELETE FROM users WHERE id IN ('witness-1', 'principal-2')")
 	})
 
 	it("keeps per-field signing working", async () => {
