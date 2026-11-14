@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { HugeiconsIcon } from "@hugeicons/react"
 
 import type { DocumentAccessHistoryEntry } from "@repo/contracts"
 
@@ -19,6 +20,7 @@ import {
 
 import { fetchDocumentHistory } from "../lib/document-access-client"
 import { formatChannelLabel, formatManilaDateTime, formatRoleLabel } from "../lib/format"
+import { historyActionIcon, historyActionLabel } from "../lib/history-events"
 
 type HistoryFilter = "all" | "signing" | "access"
 
@@ -130,8 +132,20 @@ function HistoryRow({ entry }: { entry: DocumentAccessHistoryEntry }) {
 		<TableRow title={entry.userAgent ?? undefined}>
 			<TableCell className="align-top">
 				<div className="flex flex-col gap-1">
-					<span className={failed ? "text-destructive font-medium" : "font-medium"}>
-						{entry.label}
+					<span
+						className={
+							failed
+								? "text-destructive flex items-center gap-1.5 font-medium"
+								: "flex items-center gap-1.5 font-medium"
+						}
+					>
+						<HugeiconsIcon
+							icon={historyActionIcon(entry.action)}
+							className="size-4 shrink-0"
+							strokeWidth={2}
+							aria-hidden
+						/>
+						{historyActionLabel(entry.action, entry.label)}
 					</span>
 					<div className="flex flex-wrap gap-1">
 						<Badge variant="outline">{entry.kind === "signing" ? "Signing" : "Access"}</Badge>
