@@ -35,7 +35,7 @@ import type {
 	ResolvedCertificateImages,
 	ResolvedCertificateValues,
 } from "./resolve-certificate.js"
-import { drawQrCode } from "./stamp-verification.js"
+import { drawLinkedQrCode, drawQrCode } from "./stamp-verification.js"
 import { stripTextInPageRects } from "./strip-text-in-rects.js"
 
 /**
@@ -650,11 +650,22 @@ export function drawCertificateValuesV11(
 	})
 }
 
-/** The two QR symbols, at the layout's own squares. */
-export function drawCertificateQrsV11(page: PDFPage, layout: CertificateLayout, url: string): void {
+/**
+ * The two QR symbols, at the layout's own squares.
+ *
+ * `link` also makes each square a clickable link. Only the resolve pass sets
+ * it: composition draws the code-less landing URL, which resolve erases.
+ */
+export function drawCertificateQrsV11(
+	page: PDFPage,
+	layout: CertificateLayout,
+	url: string,
+	options?: { link?: boolean }
+): void {
 	if (!url) return
+	const draw = options?.link ? drawLinkedQrCode : drawQrCode
 	for (const rect of [layout.rects.verifyQr, layout.rects.notaryQr]) {
-		drawQrCode(page, url, { x: rect.x, y: rect.y, size: rect.width })
+		draw(page, url, { x: rect.x, y: rect.y, size: rect.width })
 	}
 }
 
@@ -749,7 +760,7 @@ export function resolveCertificatePageV11(
 		},
 		images?.supremeCourtSeal ?? null
 	)
-	if (values.verifyUrl) drawCertificateQrsV11(page, layout, values.verifyUrl)
+	if (values.verifyUrl) drawCertificateQrsV11(page, layout, values.verifyUrl, { link: true })
 	if (images?.signature) {
 		page.drawImage(images.signature, fitInkInSlotV11(images.signature, rects.signature))
 	}

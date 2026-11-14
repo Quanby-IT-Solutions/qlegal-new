@@ -236,6 +236,28 @@ export function addLinkAnnotation(
 }
 
 /**
+ * Draws the deep-link QR in `box` and lays a clickable link over the same square.
+ *
+ * A reader on screen can then click the symbol instead of scanning it with a
+ * phone. The link is an annotation, not page content, so the drawn symbol is
+ * byte-identical to {@link drawQrCode}. Only absolute http(s) targets get a
+ * link; anything else (a placeholder, plain seal text) just draws.
+ *
+ * Call it only where `url` is final. A render-time placeholder that is later
+ * erased and redrawn would leave its annotation behind, pointing at the
+ * placeholder.
+ */
+export function drawLinkedQrCode(
+	page: ReturnType<PDFDocument["getPages"]>[number],
+	url: string,
+	box: { x: number; y: number; size: number }
+) {
+	drawQrCode(page, url, box)
+	if (!/^https?:\/\//i.test(url)) return
+	addLinkAnnotation(page.doc, page, url, [box.x, box.y, box.x + box.size, box.y + box.size])
+}
+
+/**
  * Appends the verification sheet and returns where its remaining pieces go.
  *
  * The QR and the page-count line are drawn by the caller, because both depend
