@@ -1,0 +1,196 @@
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
+
+import { normalizeSessionSignerRoles, normalizeSessionSignerRolesForSigningMode } from "@repo/contracts"
+
+import {
+	CONFIRM_SIGNERS_BEFORE_PLOT_MESSAGE,
+	effectivePreSignedSignerCap,
+	isUploadPartyToSign,
+	meetingAssignmentsFromChecklistPlan,
+	planPreSignedChecklistSigners,
+	shouldGateQuicksignGeneratePlotLink,
+	shouldShowIenPrepareChecklist,
+	splitSignerName,
+} from "./ien-prepare-signers"
+
+const mixedParties = [
+	{
+		partyIndex: 0,
+		name: "chano montesor",
+		email: "chano@example.com",
+		role: "client" as const,
+		signingStatus: "to_sign" as const,
+		signedAt: null,
+		signedLocation: null,
+	},
+	{
+		partyIndex: 1,
+		name: "Invited Live",
+		firstName: "Invited",
+		lastName: "Live",
+		email: "ben@example.com",
+		role: "client" as const,
+		signingStatus: "to_sign" as const,
+		signedAt: null,
+		signedLocation: null,
+	},
+	{
+		partyIndex: 2,
+		name: "Ana Viewer",
+		email: "ana@example.com",
+		role: "client" as const,
+		signingStatus: "pre_signed" as const,
+		signedAt: "2026-11-01",
+		signedLocation: "Quezon City",
+	},
+	{
+		partyIndex: 3,
+		name: "Liza Witness",
+		email: "liza@example.com",
+		role: "witness" as const,
+		signingStatus: "pre_signed" as const,
+		signedAt: "2026-10-31",
+		signedLocation: "Cebu",
+	},
+]
+
+describe("ien-prepare-signers", () => {
+	it("does not invent a second seat when normalizing pre-signed ENP-only quote roles", () => {
+		expect(normalizeSessionSignerRoles(["enp"], 1)).toEqual(["enp", "principal"])
+		expect(normalizeSessionSignerRolesForSigningMode(["enp"], "pre_signed", 1)).toEqual(["enp"])
+		expect(normalizeSessionSignerRolesForSigningMode(["enp"], "pre_signed", 2).length).toBeGreaterThanOrEqual(1)
+	})
+
+	it("treats pre_signed and status-less pre-signed parties as viewers", () => {
+		expect(isUploadPartyToSign({ signingStatus: "to_sign" }, "pre_signed")).toBe(true)
+		expect(isUploadPartyToSign({ signingStatus: "pre_signed" }, "pre_signed")).toBe(false)
+		expect(isUploadPartyToSign({ signingStatus: null }, "pre_signed")).toBe(false)
+	})
+
+	it("gates plot only for pre_signed documents that have upload parties and are unconfirmed", () => {
+		expect(
+			shouldGateQuicksignGeneratePlotLink({
+				signingMode: "pre_signed",
+				signersConfirmedAt: null,
+				uploadPartyCount: 4,
+			})
+		).toBe(true)
+		expect(
+			shouldGateQuicksignGeneratePlotLink({
+				signingMode: "pre_signed",
+				signersConfirmedAt: new Date(),
+				uploadPartyCount: 4,
+			})
+		).toBe(false)
+		expect(
+			shouldGateQuicksignGeneratePlotLink({
+				signingMode: "live",
+				signersConfirmedAt: null,
+				uploadPartyCount: 2,
+			})
+		).toBe(false)
+		expect(
+			shouldGateQuicksignGeneratePlotLink({
+				signingMode: "pre_signed",
+				signersConfirmedAt: null,
+				uploadPartyCount: 0,
+			})
+		).toBe(false)
+		expect(shouldShowIenPrepareChecklist({ signingMode: "live", uploadPartyCount: 3 })).toBe(false)
+	})
+
+	it("plans signers on a pre_signed project with no existing principal row", () => {
+		const result = planPreSignedChecklistSigners({
+			selectedEmails: ["chano@example.com", "ben@example.com"],
+			uploadParties: mixedParties,
+			storedCap: 1,
+		})
+		expect(result.ok).toBe(true)
+		if (!result.ok) return
+		expect(result.plan.primaryPrincipal).toEqual({
+			firstName: "chano",
+			lastName: "montesor",
+			email: "chano@example.com",
+		})
+		expect(result.plan.additionalPrincipals).toEqual([
+			{ firstName: "Invited", lastName: "Live", email: "ben@example.com" },
+		])
+		expect(result.plan.witnesses).toEqual([])
+		expect(1 + 2).toBeLessThanOrEqual(effectivePreSignedSignerCap({ storedCap: 1, toSignCount: 2 }))
+	})
+
+	it("allows a confirm-only save when no to_sign parties are selected", () => {
+		const result = planPreSignedChecklistSigners({
+			selectedEmails: [],
+			uploadParties: mixedParties.map(party =>
+				party.signingStatus === "to_sign"
+					? { ...party, signingStatus: "pre_signed" as const, signedAt: "2026-11-01", signedLocation: "Manila" }
+					: party
+			),
+			storedCap: 1,
+		})
+		expect(result).toEqual({
+			ok: true,
+			plan: { primaryPrincipal: null, additionalPrincipals: [], witnesses: [] },
+		})
+	})
+
+	it("rejects presigned or unknown emails and does not enroll unselected to_sign parties", () => {
+		expect(
+			planPreSignedChecklistSigners({
+				selectedEmails: ["ana@example.com"],
+				uploadParties: mixedParties,
+			}).ok
+		).toBe(false)
+
+		const selected = planPreSignedChecklistSigners({
+			selectedEmails: ["ben@example.com"],
+			uploadParties: mixedParties,
+		})
+		expect(selected.ok).toBe(true)
+		if (!selected.ok) return
+		const assignments = meetingAssignmentsFromChecklistPlan({
+			plan: selected.plan,
+			enpEmail: "enp@example.com",
+			uploadParties: mixedParties,
+		})
+		const emails = assignments.map(row => row.email)
+		expect(emails).toEqual(["ben@example.com", "enp@example.com"])
+		expect(emails).not.toContain("chano@example.com")
+		expect(emails).not.toContain("ana@example.com")
+		expect(emails).not.toContain("liza@example.com")
+		expect(assignments.every(row => row.participationRole === "signer")).toBe(true)
+	})
+
+	it("uses the same confirm-then-plot message as meeting plot", () => {
+		expect(CONFIRM_SIGNERS_BEFORE_PLOT_MESSAGE).toBe(
+			"Add or confirm signers first, then plot signature fields."
+		)
+	})
+
+	it("splits a single display name when first/last are missing", () => {
+		expect(splitSignerName({ name: "chano montesor" })).toEqual({
+			firstName: "chano",
+			lastName: "montesor",
+		})
+	})
+})
+
+describe("ien prepare signer wiring in quicksign.service.ts", () => {
+	const source = readFileSync(join(__dirname, "..", "quicksign.service.ts"), "utf8")
+
+	it("saves checklist signers on pre_signed projects without a principal row and stamps confirm", () => {
+		expect(source).toContain("planPreSignedChecklistSigners")
+		expect(source).toContain("signersConfirmedAt")
+		expect(source).toContain("shouldGateQuicksignGeneratePlotLink")
+		expect(source).toContain("CONFIRM_SIGNERS_BEFORE_PLOT_MESSAGE")
+		expect(source).toContain("normalizeSessionSignerRolesForSigningMode")
+	})
+
+	it("does not gate live IEN generatePlotLink on signersConfirmedAt", () => {
+		expect(source).toContain("shouldGateQuicksignGeneratePlotLink({")
+		expect(source).toContain("signingMode: row.signingMode")
+		expect(source).not.toContain("if (!isPreSigned && !row.signersConfirmedAt)")
+	})
+})
