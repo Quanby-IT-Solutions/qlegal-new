@@ -143,9 +143,15 @@ import type { DoconchainNotarialBookStampFields } from "@/utils/build-doconchain
 
 // lt already imported
 import { buildApprovedEnpFilter } from "../appointments/lib/directory-search-filters"
+import {
+	completeRegistryActsForSealedQsignProject,
+	documentFileObjectIdOfAct,
+	SEAL_REPAIRABLE_INCOMPLETE_REASONS,
+} from "./lib/complete-registry-act-on-qsign-seal"
 import { allocateEnbEntries, registryFieldsFromEntryNumber } from "./lib/enb-entry-allocation"
 import { loadAllocationCursor, lookupLockedEdstEntryNumber } from "./lib/enb-entry-allocation.db"
 import {
+	isSealedQsignProject,
 	MID_SESSION_INCOMPLETE_REASON,
 	pickQuicksignProjectForRegistryPopulate,
 	registryActNeedsMeetingPopulate,
@@ -1135,7 +1141,7 @@ export class RegistryService {
 			 * Mid-session ENB drafts stay incomplete until End Session publishes the book entry.
 			 * Re-syncs after the meeting ended must not demote published entries back to drafts.
 			 */
-			const publishToNotarialBook = !args.allowDuringActiveSession || appt.status === "ended"
+			const publishWhenSessionEnded = !args.allowDuringActiveSession || appt.status === "ended"
 			const midSessionIncompleteReason = MID_SESSION_INCOMPLETE_REASON
 
 			const enpEmail = await this.loadEnpEmail(args.enpUserId)
@@ -1200,6 +1206,8 @@ export class RegistryService {
 				feeRemarks: string | null
 				parties: { name: string; role: string }[]
 				description: string
+				/** QUA-609: sealed QSIGN package; completes regardless of session state. */
+				publishToNotarialBook: boolean
 			}
 
 			const candidates: RegistrySyncCandidate[] = []
@@ -1261,7 +1269,12 @@ export class RegistryService {
 				project = await this.resolveProjectSigningModeForRegistry(project)
 
 				const projectUuid = project.doconchainProjectUuid?.trim() ?? ""
-				if (!projectUuid && project.signingMode !== "pre_signed") {
+				// QUA-609: a sealed QSIGN package is the completion event and carries no DocOnChain
+				// UUID. Everything below that asks DocOnChain or DocuSign is skipped for it.
+				const isSealedQsign = isSealedQsignProject(project)
+				// A sealed QSIGN package is itself the end of the ceremony, so its entry is published.
+				const publishToNotarialBook = publishWhenSessionEnded || isSealedQsign
+				if (!projectUuid && project.signingMode !== "pre_signed" && !isSealedQsign) {
 					skipped++
 					continue
 				}
@@ -1278,8 +1291,8 @@ export class RegistryService {
 				}
 
 				const isPreSignedProject = project.signingMode === "pre_signed"
-				const useDocusignLive = usesDocusignForLiveSigning(project.signingMode)
-				if (!isPreSignedProject && projectUuid) {
+				const useDocusignLive = !isSealedQsign && usesDocusignForLiveSigning(project.signingMode)
+				if (!isPreSignedProject && projectUuid && !isSealedQsign) {
 					if (useDocusignLive) {
 						await this.syncMeetingSignaturesFromDocusignForRegistry(
 							args.appointmentId,
@@ -1296,10 +1309,10 @@ export class RegistryService {
 					}
 				}
 				const dcDetails =
-					isPreSignedProject || !projectUuid || useDocusignLive || !dcToken
+					isPreSignedProject || !projectUuid || useDocusignLive || !dcToken || isSealedQsign
 						? null
 						: await this.dc.getProjectDetails({ token: dcToken, projectUuid })
-				if (!dcDetails && !isPreSignedProject && !useDocusignLive) {
+				if (!dcDetails && !isPreSignedProject && !useDocusignLive && !isSealedQsign) {
 					skipped++
 					this.log.debug(
 						`Registry populate: no DocOnChain project details for ${projectUuid.slice(0, 8)}… (appointment ${args.appointmentId})`
@@ -1442,12 +1455,14 @@ export class RegistryService {
 							actType,
 							feePhp,
 							feeRemarks,
-							description: registryActDescription(
-								projectUuid,
-								link.fileObjectId,
-								doconchainDocumentCode,
-								isPreSignedProject ? "pre_signed" : "live"
-							),
+							description: isSealedQsign
+								? `${MEETING_FILE_DEDUPE_PREFIX}${link.fileObjectId}`
+								: registryActDescription(
+										projectUuid,
+										link.fileObjectId,
+										doconchainDocumentCode,
+										isPreSignedProject ? "pre_signed" : "live"
+									),
 							...meetingSyncCompletionPatch(
 								existingAct,
 								publishToNotarialBook,
@@ -1481,12 +1496,15 @@ export class RegistryService {
 					feePhp,
 					feeRemarks,
 					parties,
-					description: registryActDescription(
-						projectUuid,
-						link.fileObjectId,
-						doconchainDocumentCode,
-						isPreSignedProject ? "pre_signed" : "live"
-					),
+					publishToNotarialBook,
+					description: isSealedQsign
+						? `${MEETING_FILE_DEDUPE_PREFIX}${link.fileObjectId}`
+						: registryActDescription(
+								projectUuid,
+								link.fileObjectId,
+								doconchainDocumentCode,
+								isPreSignedProject ? "pre_signed" : "live"
+							),
 				})
 			}
 
@@ -1497,6 +1515,7 @@ export class RegistryService {
 			})
 
 			for (const candidate of candidates) {
+				const { publishToNotarialBook } = candidate
 				const existingBeforeInsert = await this.findRegistryActForDocument({
 					enpUserId: args.enpUserId,
 					fileObjectId: candidate.link.fileObjectId,
@@ -2301,6 +2320,72 @@ export class RegistryService {
 		}
 	}
 
+	/**
+	 * QUA-609: a QSIGN act whose package was sealed but which is still incomplete (reserved at
+	 * quote payment, sealed before the seal completed acts, or a seal-time write that failed).
+	 * Completes it, and only it: the project must be a QSIGN project with a sealed package
+	 * (completed status, package file, seal time). Acts of unsealed or abandoned sessions are never
+	 * selected, so they stay incomplete. Idempotent; the same completion the seal runs.
+	 */
+	private async repairSealedQsignIncompleteActs(enpUserId: string): Promise<void> {
+		try {
+			const stuck = await db
+				.select({ description: registryActs.description })
+				.from(registryActs)
+				.where(
+					and(
+						eq(registryActs.enpUserId, enpUserId),
+						eq(registryActs.completionStatus, "incomplete"),
+						inArray(registryActs.incompleteReason, [...SEAL_REPAIRABLE_INCOMPLETE_REASONS]),
+						like(registryActs.description, "%qlegal-file:%")
+					)
+				)
+			const fileIds = [
+				...new Set(
+					stuck
+						.map(act => documentFileObjectIdOfAct(act.description))
+						.filter((id): id is string => !!id)
+				),
+			]
+			if (fileIds.length === 0) return
+
+			const sealed = await db
+				.select({
+					id: quicksignProjects.id,
+					enpUserId: quicksignProjects.enpUserId,
+					documentFileObjectId: quicksignProjects.documentFileObjectId,
+					appointmentId: quicksignProjects.appointmentId,
+				})
+				.from(quicksignProjects)
+				.where(
+					and(
+						eq(quicksignProjects.enpUserId, enpUserId),
+						eq(quicksignProjects.signingProvider, "qsign"),
+						eq(quicksignProjects.status, "completed"),
+						isNotNull(quicksignProjects.notarizedFileObjectId),
+						isNotNull(quicksignProjects.sealedAt),
+						inArray(quicksignProjects.documentFileObjectId, fileIds)
+					)
+				)
+				.orderBy(asc(quicksignProjects.sealedAt), asc(quicksignProjects.id))
+			let repaired = 0
+			for (const project of sealed) {
+				const result = await completeRegistryActsForSealedQsignProject(
+					db,
+					project,
+					new Date(),
+					"repair"
+				)
+				repaired += result.completed
+			}
+			if (repaired > 0) {
+				this.log.log(`Completed ${repaired} sealed QSIGN act(s) for ENP ${enpUserId}`)
+			}
+		} catch (e) {
+			this.log.warn(`Sealed QSIGN act repair skipped: ${e instanceof Error ? e.message : e}`)
+		}
+	}
+
 	async findAllForEnp(
 		enpUserId: string,
 		opts?: { runMaintenance?: boolean }
@@ -2312,6 +2397,7 @@ export class RegistryService {
 		}
 
 		await this.repairDemotedEndedSessionActs(enpUserId)
+		await this.repairSealedQsignIncompleteActs(enpUserId)
 
 		const rows = await db
 			.select({

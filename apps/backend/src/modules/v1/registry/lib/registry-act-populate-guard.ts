@@ -7,10 +7,10 @@
  */
 
 /** Must match `AWAITING_NOTARIZATION_REASON` in reserve-enb-on-quote-paid.ts */
-const AWAITING_NOTARIZATION_REASON = "Awaiting notarization session"
+export const AWAITING_NOTARIZATION_REASON = "Awaiting notarization session"
 
 /** Must match `SESSION_ENDED_WITHOUT_NOTARIZATION_REASON` in reserve-enb-on-quote-paid.ts */
-const SESSION_ENDED_WITHOUT_NOTARIZATION_REASON = "Session ended without notarization"
+export const SESSION_ENDED_WITHOUT_NOTARIZATION_REASON = "Session ended without notarization"
 
 export const MID_SESSION_INCOMPLETE_REASON = "Awaiting end of notarization session"
 
@@ -46,15 +46,43 @@ export function registryActNeedsMeetingPopulate(row: PopulateCheckRow): boolean 
 }
 
 /**
+ * QUA-609: a QSIGN project whose notarized package is sealed. Sealing is the completion event, so
+ * registry sync must treat it as completed without any DocOnChain project UUID. Anything short of
+ * a committed seal (status, package file and seal time all present) is not sealed.
+ */
+export function isSealedQsignProject(project: {
+	signingProvider?: string | null
+	status?: string | null
+	notarizedFileObjectId?: string | null
+	sealedAt?: Date | string | null
+}): boolean {
+	return (
+		project.signingProvider === "qsign" &&
+		project.status === "completed" &&
+		Boolean(project.notarizedFileObjectId?.trim()) &&
+		Boolean(project.sealedAt)
+	)
+}
+
+/**
  * When duplicate QuickSign rows exist for one document (shell without DocOnChain UUID +
  * live project with UUID), prefer the row that can actually drive registry populate.
  */
 export function pickQuicksignProjectForRegistryPopulate<
-	T extends { doconchainProjectUuid: string | null; signingMode: string | null },
+	T extends {
+		doconchainProjectUuid: string | null
+		signingMode: string | null
+		signingProvider?: string | null
+		status?: string | null
+		notarizedFileObjectId?: string | null
+		sealedAt?: Date | string | null
+	},
 >(projects: T[]): T | null {
 	if (projects.length === 0) return null
 	const withUuid = projects.find(p => Boolean(p.doconchainProjectUuid?.trim()))
 	if (withUuid) return withUuid
+	const sealedQsign = projects.find(p => isSealedQsignProject(p))
+	if (sealedQsign) return sealedQsign
 	const preSigned = projects.find(p => p.signingMode === "pre_signed")
 	if (preSigned) return preSigned
 	return projects[0] ?? null

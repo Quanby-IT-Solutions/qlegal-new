@@ -1,4 +1,4 @@
-import { Inject, Injectable, Optional } from "@nestjs/common"
+import { Inject, Injectable, Logger, Optional } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, asc, eq, inArray, isNull, like } from "drizzle-orm"
 
@@ -11,6 +11,7 @@ import { NOTARIO_PRODUCT_NAME } from "@/common/notarial/qlegal-notarial-render-a
 import { notarialAnchorsConfigured } from "@/common/signing/signing-host.config"
 import { ORG_SEAL_SOURCE, TRUST_ANCHORS } from "@/common/signing/signing.tokens"
 import { FilesService } from "@/modules/v1/files/files.service"
+import { completeRegistryActsForSealedQsignProject } from "@/modules/v1/registry/lib/complete-registry-act-on-qsign-seal"
 import { reserveEnbEntriesForPaidQuote } from "@/modules/v1/registry/lib/reserve-enb-on-quote-paid"
 
 import {
@@ -127,6 +128,8 @@ export class QsignNotarizedPackageBuilder implements PackageBuilder {
  */
 @Injectable()
 export class QsignNotarizeSealService implements QsignEnpHandoff {
+	private readonly log = new Logger(QsignNotarizeSealService.name)
+
 	constructor(
 		private readonly files: FilesService,
 		@Inject(TRUST_ANCHORS) private readonly anchors: TrustAnchorStore,
@@ -307,6 +310,40 @@ export class QsignNotarizeSealService implements QsignEnpHandoff {
 						isNull(registryActs.documentUrl)
 					)
 				)
+			await this.completeRegistryAct(ctx.tx, project, signedAt)
+		}
+	}
+
+	/**
+	 * The seal is the completion event for the ENB act (QUA-609): mark it completed, clear the
+	 * incomplete reason and circumstances, and fill parties, fee and title from the signers and
+	 * quote. It runs on the signing transaction with `signedAt` (a JS Date, not SQL now()), so it
+	 * commits or rolls back with the seal, and it is idempotent, so a retry or re-seal rewrites
+	 * nothing and cannot regress an act.
+	 *
+	 * It runs in a savepoint: if the registry write itself fails, the seal still commits and the
+	 * act is completed later by the registry repair, which only completes sealed projects.
+	 */
+	private async completeRegistryAct(tx: SigningTx, project: ProjectSealRow, signedAt: Date) {
+		try {
+			await tx.transaction(async savepoint => {
+				await completeRegistryActsForSealedQsignProject(
+					savepoint,
+					{
+						id: project.id,
+						enpUserId: project.enpUserId,
+						documentFileObjectId: project.documentFileObjectId,
+						appointmentId: project.appointmentId,
+					},
+					signedAt,
+					"seal"
+				)
+			})
+		} catch (error) {
+			const detail = error instanceof Error ? error.message : "unknown error"
+			this.log.warn(
+				`Sealed project ${project.id} but could not complete its ENB act now (${detail}); the registry repair will.`
+			)
 		}
 	}
 }
