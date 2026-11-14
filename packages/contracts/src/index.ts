@@ -438,6 +438,7 @@ export type {
 export {
 	CompleteQsignSignatureRequestSchema,
 	NotarySignsLastErrorDataSchema,
+	NotYourTurnErrorDataSchema,
 	QsignStepUpErrorDataSchema,
 	SigningFieldInputSchema,
 } from "./modules/v1/qsign-signing/qsign-signing.schema.js"

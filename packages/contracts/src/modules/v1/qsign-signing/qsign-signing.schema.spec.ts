@@ -5,6 +5,7 @@ import { qsignSigningContract } from "./qsign-signing.contract.js"
 import {
 	CompleteQsignSignatureRequestSchema,
 	NotarySignsLastErrorDataSchema,
+	NotYourTurnErrorDataSchema,
 	QsignStepUpErrorDataSchema,
 } from "./qsign-signing.schema.js"
 
@@ -62,6 +63,12 @@ describe("CompleteQsignSignatureRequest", () => {
 				otherSignersPending: true,
 			})
 		).toEqual({ code: "NOTARY_SIGNS_LAST", otherSignersPending: true })
+		expect(
+			NotYourTurnErrorDataSchema.parse({ code: "NOT_YOUR_TURN", waitingFor: ["Maria Santos"] })
+		).toEqual({ code: "NOT_YOUR_TURN", waitingFor: ["Maria Santos"] })
+		expect(() =>
+			NotYourTurnErrorDataSchema.parse({ code: "NOT_YOUR_TURN", waitingFor: [] })
+		).toThrow()
 		expect(qsignSigningContract.completeSigning).toBeDefined()
 		expect(qsignSigningContract.signSigningField).toBeDefined()
 		expect(qsignSigningContract.declineSigning).toBeDefined()

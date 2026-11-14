@@ -1,4 +1,4 @@
-import { Module, forwardRef } from "@nestjs/common"
+import { forwardRef, Module } from "@nestjs/common"
 
 import { NotarizedPdfDeliveryModule } from "@/services/email/notarized-pdf-delivery.module"
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
@@ -10,6 +10,7 @@ import { FilesModule } from "../files/files.module"
 import { QuicksignModule } from "../quicksign/quicksign.module"
 import { QuicksignService } from "../quicksign/quicksign.service"
 import { MeetingEnbSigningService } from "../sessions/meeting-enb-signing.service"
+import { MeetingSignersService } from "../sessions/meeting-signers.service"
 import {
 	QsignNotarizedPackageBuilder,
 	QsignNotarizeSealService,
@@ -19,6 +20,7 @@ import {
 	QSIGN_ENB_SYNC,
 	QSIGN_ENP_HANDOFF,
 	QSIGN_NEXT_TURN,
+	QSIGN_SIGNING_UPDATED,
 	QSIGN_STEP_UP,
 } from "./qsign-signing.ports"
 import { QsignSigningService } from "./qsign-signing.service"
@@ -42,6 +44,7 @@ import { QsignSigningService } from "./qsign-signing.service"
 		{ provide: QSIGN_NEXT_TURN, useExisting: QuicksignService },
 		{ provide: QSIGN_ENP_HANDOFF, useExisting: QsignNotarizeSealService },
 		{ provide: QSIGN_ENB_SYNC, useExisting: MeetingEnbSigningService },
+		{ provide: QSIGN_SIGNING_UPDATED, useExisting: MeetingSignersService },
 	],
 	exports: [QsignSigningService],
 })

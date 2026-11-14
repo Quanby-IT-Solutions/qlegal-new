@@ -59,3 +59,13 @@ export type QsignEnbSync = {
 	): Promise<void>
 	autoRecordDoconchainEnbSignaturesIfDocumentComplete(appointmentId: string): Promise<void>
 }
+
+/**
+ * Realtime nudge after a signer completes, so the next signer's card swaps "Waiting for …" for
+ * their button without a manual refresh. Best effort: the completion has already committed.
+ */
+export const QSIGN_SIGNING_UPDATED = Symbol("QSIGN_SIGNING_UPDATED")
+
+export type QsignSigningUpdatedNotifier = {
+	emitMeetingSigningUpdated(appointmentId: string, documentFileObjectId?: string): Promise<void>
+}
