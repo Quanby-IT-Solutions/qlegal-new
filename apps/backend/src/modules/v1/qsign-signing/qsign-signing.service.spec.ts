@@ -764,6 +764,235 @@ describe("qsign signing placement", () => {
 		).rejects.toMatchObject({ code: "BAD_REQUEST" })
 	})
 
+	it("auto-fills a principal's other unsigned signature fields from their first signature only", async () => {
+		ownerProject()
+		state.user = { email: "ada@example.com" }
+		state.fields = [
+			signedField({ id: "sig-1" }),
+			signedField({ id: "sig-2" }),
+			signedField({ id: "ini-1", type: "initials" }),
+			signedField({ id: "other-sig", quicksignSignerId: "signer-2" }),
+			signedField({
+				id: "cert",
+				role: "notary",
+				quicksignSignerId: "notary-1",
+				purpose: "notary_certificate_signature",
+			}),
+		]
+		const result = await service().autoFillSigningFields("principal-1", {
+			scope: quicksignScope,
+			fieldId: "sig-1",
+			signatureType: "typed",
+			signatureValue: "Ada Lovelace",
+			clientTimezone: "Asia/Manila",
+		})
+		expect(result.signedFieldIds).toEqual(["sig-1", "sig-2"])
+		expect(result.batchId).toEqual(expect.any(String))
+		expect(result.fields.every(row => row.signed)).toBe(true)
+		expect(state.updates).toHaveLength(2)
+		const audits = state.inserts.find(insert => insert.table === "signing_audit_events")
+			?.values as Array<{ event: string; metadata: Record<string, unknown> }>
+		expect(audits.map(row => row.event)).toEqual(["field_signed", "field_signed"])
+		expect(audits[0]?.metadata).toEqual({
+			fieldId: "sig-1",
+			role: "principal",
+			type: "signature",
+			batchId: result.batchId,
+		})
+		expect(audits[1]?.metadata).toEqual({
+			fieldId: "sig-2",
+			role: "principal",
+			type: "signature",
+			batchId: result.batchId,
+			autoFilledFrom: "sig-1",
+		})
+		expect(JSON.stringify(state.inserts)).not.toContain("Ada Lovelace")
+	})
+
+	it("fills initials separately from signatures", async () => {
+		ownerProject()
+		state.user = { email: "ada@example.com" }
+		state.fields = [
+			signedField({ id: "sig-1", signedAt: new Date(), signatureValue: "Ada Lovelace" }),
+			signedField({ id: "ini-1", type: "initials" }),
+			signedField({ id: "ini-2", type: "initials" }),
+			signedField({ id: "sig-2" }),
+		]
+		const result = await service().autoFillSigningFields("principal-1", {
+			scope: quicksignScope,
+			fieldId: "ini-1",
+			signatureType: "typed",
+			signatureValue: "AL",
+		})
+		expect(result.signedFieldIds).toEqual(["ini-1", "ini-2"])
+		expect(state.updates).toHaveLength(2)
+	})
+
+	it("signs only the one field on a redo, once the signer already has a signature", async () => {
+		ownerProject()
+		state.user = { email: "ada@example.com" }
+		state.fields = [
+			signedField({ id: "sig-1" }),
+			signedField({ id: "sig-2", signedAt: new Date(), signatureValue: "Ada Lovelace" }),
+			signedField({ id: "sig-3" }),
+		]
+		const result = await service().autoFillSigningFields("principal-1", {
+			scope: quicksignScope,
+			fieldId: "sig-1",
+			signatureType: "typed",
+			signatureValue: "Ada Lovelace",
+		})
+		expect(result).toMatchObject({ batchId: null, signedFieldIds: ["sig-1"] })
+		expect(state.updates).toHaveLength(1)
+		const audits = state.inserts.find(insert => insert.table === "signing_audit_events")
+			?.values as Array<{ metadata: Record<string, unknown> }>
+		expect(audits).toHaveLength(1)
+		expect(audits[0]?.metadata).toEqual({ fieldId: "sig-1", role: "principal", type: "signature" })
+	})
+
+	it("refuses to auto-fill from someone else's field or an already signed field, and writes nothing", async () => {
+		ownerProject()
+		state.user = { email: "ada@example.com" }
+		state.fields = [
+			signedField({ id: "other-sig", quicksignSignerId: "signer-2" }),
+			signedField({ id: "sig-1", signedAt: new Date(), signatureValue: "Ada Lovelace" }),
+		]
+		await expect(
+			service().autoFillSigningFields("principal-1", {
+				scope: quicksignScope,
+				fieldId: "other-sig",
+				signatureType: "typed",
+				signatureValue: "Ada Lovelace",
+			})
+		).rejects.toMatchObject({ code: "FORBIDDEN" })
+		await expect(
+			service().autoFillSigningFields("principal-1", {
+				scope: quicksignScope,
+				fieldId: "sig-1",
+				signatureType: "typed",
+				signatureValue: "Ada Lovelace",
+			})
+		).rejects.toMatchObject({ code: "CONFLICT" })
+		expect(state.updates).toEqual([])
+		expect(state.inserts).toEqual([])
+	})
+
+	it("ENP: the first signature also fills their own notary certificate field, never a principal's", async () => {
+		ownerProject()
+		state.signers = [
+			{ id: "signer-1", role: "principal", email: "ada@example.com", signedAt: new Date() },
+			{ id: "notary-1", role: "notary", email: "enp@example.com" },
+		]
+		state.user = { email: "enp@example.com" }
+		const notaryField = { role: "notary", quicksignSignerId: "notary-1" }
+		state.fields = [
+			signedField({ id: "principal-sig", signedAt: new Date(), signatureValue: "Ada Lovelace" }),
+			signedField({ id: "enp-sig", ...notaryField }),
+			signedField({ id: "enp-ini", type: "initials", ...notaryField }),
+			signedField({ id: "cert", purpose: "notary_certificate_signature", ...notaryField }),
+		]
+		const result = await service().autoFillSigningFields("enp-1", {
+			scope: quicksignScope,
+			fieldId: "enp-sig",
+			signatureType: "typed",
+			signatureValue: "Elena Reyes",
+		})
+		expect(result.signedFieldIds).toEqual(["enp-sig", "cert"])
+		expect(state.updates).toHaveLength(2)
+	})
+
+	it("ENP: a redo of one field leaves the signed certificate field as it is", async () => {
+		ownerProject()
+		state.signers = [
+			{ id: "signer-1", role: "principal", email: "ada@example.com", signedAt: new Date() },
+			{ id: "notary-1", role: "notary", email: "enp@example.com" },
+		]
+		state.user = { email: "enp@example.com" }
+		const notaryField = { role: "notary", quicksignSignerId: "notary-1" }
+		state.fields = [
+			signedField({ id: "enp-sig", ...notaryField }),
+			signedField({
+				id: "cert",
+				purpose: "notary_certificate_signature",
+				signedAt: new Date(),
+				signatureValue: "Elena Reyes",
+				...notaryField,
+			}),
+		]
+		const result = await service().autoFillSigningFields("enp-1", {
+			scope: quicksignScope,
+			fieldId: "enp-sig",
+			signatureType: "typed",
+			signatureValue: "Elena Reyes",
+		})
+		expect(result.signedFieldIds).toEqual(["enp-sig"])
+		expect(state.updates).toHaveLength(1)
+	})
+
+	it("clears one of the signer's own fields with a field_cleared event and nothing else", async () => {
+		ownerProject()
+		state.user = { email: "ada@example.com" }
+		state.fields = [
+			signedField({
+				id: "sig-1",
+				signedAt: new Date("2026-01-01T00:00:00.000Z"),
+				signatureValue: "Ada Lovelace",
+				signatureType: "typed",
+			}),
+		]
+		const cleared = await service().clearSigningField("principal-1", {
+			scope: quicksignScope,
+			fieldId: "sig-1",
+		})
+		expect(cleared).toMatchObject({ id: "sig-1", signed: false })
+		expect(state.updates).toEqual([
+			{
+				table: "signing_document_fields",
+				values: {
+					signatureValue: null,
+					signatureType: null,
+					signedAt: null,
+					updatedAt: expect.any(Date),
+				},
+			},
+		])
+		expect(state.inserts.find(insert => insert.table === "signing_audit_events")?.values).toEqual(
+			expect.objectContaining({
+				event: "field_cleared",
+				metadata: { fieldId: "sig-1", role: "principal", type: "signature" },
+			})
+		)
+	})
+
+	it("refuses to clear someone else's field or after completing, and leaves an unsigned field alone", async () => {
+		ownerProject()
+		state.user = { email: "ada@example.com" }
+		state.fields = [
+			signedField({ id: "other-sig", quicksignSignerId: "signer-2", signatureValue: "Grace" }),
+		]
+		await expect(
+			service().clearSigningField("principal-1", { scope: quicksignScope, fieldId: "other-sig" })
+		).rejects.toMatchObject({ code: "FORBIDDEN" })
+
+		state.fields = [signedField({ id: "sig-1" })]
+		const untouched = await service().clearSigningField("principal-1", {
+			scope: quicksignScope,
+			fieldId: "sig-1",
+		})
+		expect(untouched.signed).toBe(false)
+		expect(state.updates).toEqual([])
+
+		state.fields = [signedField({ id: "sig-1", signedAt: new Date(), signatureValue: "Ada" })]
+		state.signers = [
+			{ id: "signer-1", role: "principal", email: "ada@example.com", signedAt: new Date() },
+		]
+		await expect(
+			service().clearSigningField("principal-1", { scope: quicksignScope, fieldId: "sig-1" })
+		).rejects.toMatchObject({ code: "CONFLICT" })
+		expect(state.updates).toEqual([])
+		expect(state.inserts).toEqual([])
+	})
+
 	it("stores a signer's rotation on their own field, signed or not, without touching the ink", async () => {
 		ownerProject()
 		state.user = { email: "ada@example.com" }

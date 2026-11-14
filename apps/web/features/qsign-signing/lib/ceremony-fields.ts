@@ -97,3 +97,30 @@ export function toCeremonyFields(
 	const labels = numberRepeatedLabels(ui.map(field => field.label))
 	return ui.map((field, index) => ({ ...field, label: labels[index] ?? field.label }))
 }
+
+/** Field types where a signer's first mark fills the rest of that type. */
+const AUTO_FILL_TYPES = new Set<string>(["SIGNATURE", "INITIAL"])
+
+/**
+ * How many other fields the signer's mark on `targetId` also fills. Mirrors the
+ * backend rule: the first signature fills the signer's other unsigned
+ * signature fields, the first initials fill their other initials, and the two
+ * never mix. Once they have a mark of that type the answer is 0 (a per-field
+ * redo). The notary certificate field counts only for the ENP.
+ * `fields` is the signer's own list from {@link fieldsForCeremony}.
+ */
+export function autoFillCount(
+	fields: readonly SigningUiField[],
+	targetId: string,
+	role: CeremonyRole
+): number {
+	const target = fields.find(field => field.id === targetId)
+	if (!target || !AUTO_FILL_TYPES.has(target.type)) return 0
+	const sameType = fields.filter(
+		field =>
+			field.type === target.type &&
+			(field.purpose !== "notary_certificate_signature" || role === "enp")
+	)
+	if (sameType.some(field => field.id !== target.id && field.signed)) return 0
+	return sameType.filter(field => field.id !== target.id && !field.signed).length
+}

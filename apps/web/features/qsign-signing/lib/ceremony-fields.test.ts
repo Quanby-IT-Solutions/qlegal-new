@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest"
 
 import type { SigningField } from "@repo/contracts"
 
-import { fieldsForCeremony, toCeremonyField, toCeremonyFields } from "./ceremony-fields"
+import {
+	autoFillCount,
+	fieldsForCeremony,
+	toCeremonyField,
+	toCeremonyFields,
+} from "./ceremony-fields"
 
 function field(overrides: Partial<SigningField> & Pick<SigningField, "id" | "role">): SigningField {
 	return {
@@ -113,5 +118,48 @@ describe("ceremony field labels", () => {
 			"Jane Doe — Date",
 			"Jane Doe — Signature 2",
 		])
+	})
+})
+
+describe("autoFillCount", () => {
+	const mine = (overrides: Partial<SigningField> & Pick<SigningField, "id">) =>
+		toCeremonyField(field({ role: "principal", signerUserId: "user-1", ...overrides }))
+	const enps = (overrides: Partial<SigningField> & Pick<SigningField, "id">) =>
+		toCeremonyField(field({ role: "notary", signerUserId: "enp-1", ...overrides }))
+
+	it("counts the other unsigned signatures on the first signature, apart from initials", () => {
+		const fields = [
+			mine({ id: "sig-1" }),
+			mine({ id: "sig-2" }),
+			mine({ id: "ini-1", type: "initials" }),
+			mine({ id: "ini-2", type: "initials" }),
+		]
+		expect(autoFillCount(fields, "sig-1", "principal")).toBe(1)
+		expect(autoFillCount(fields, "ini-2", "principal")).toBe(1)
+	})
+
+	it("is 0 for a redo once the signer has a mark of that type", () => {
+		const fields = [
+			mine({ id: "sig-1" }),
+			mine({ id: "sig-2", signed: true }),
+			mine({ id: "sig-3" }),
+		]
+		expect(autoFillCount(fields, "sig-1", "principal")).toBe(0)
+	})
+
+	it("ENP: counts their notary certificate field", () => {
+		const fields = [
+			enps({ id: "enp-sig" }),
+			enps({ id: "cert", purpose: "notary_certificate_signature" }),
+		]
+		expect(autoFillCount(fields, "enp-sig", "enp")).toBe(1)
+	})
+
+	it("non-ENP: never counts a certificate field", () => {
+		const fields = [
+			mine({ id: "sig-1" }),
+			mine({ id: "cert", purpose: "notary_certificate_signature" }),
+		]
+		expect(autoFillCount(fields, "sig-1", "principal")).toBe(0)
 	})
 })

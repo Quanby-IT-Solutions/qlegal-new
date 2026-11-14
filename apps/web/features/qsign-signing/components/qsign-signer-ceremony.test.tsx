@@ -8,7 +8,9 @@ import { QSIGN_ASSENT_VERSION_ID, QSIGN_ASSENT_WORDING } from "../lib/assent"
 import { QsignSignerCeremony } from "./qsign-signer-ceremony"
 
 const completeSigning = vi.fn()
-const signSigningField = vi.fn()
+const autoFillSigningFields = vi.fn()
+/** Whether the fake server has the ENP's field signed, so a reload after signing shows it. */
+let enpSigned = false
 const toastWarning = vi.hoisted(() => vi.fn())
 const toastError = vi.hoisted(() => vi.fn())
 
@@ -71,7 +73,8 @@ vi.mock("@/services/orpc/client", () => ({
 					width: 40,
 					height: 16,
 					rotation: 0,
-					signed: false,
+					signed: enpSigned,
+					signatureValue: enpSigned ? "Elena Reyes" : undefined,
 				},
 				{
 					id: "field-principal",
@@ -89,7 +92,7 @@ vi.mock("@/services/orpc/client", () => ({
 					signed: false,
 				},
 			]),
-			signSigningField: (...args: unknown[]) => signSigningField(...args),
+			autoFillSigningFields: (...args: unknown[]) => autoFillSigningFields(...args),
 			declineSigning: vi.fn(),
 			completeSigning: (...args: unknown[]) => completeSigning(...args),
 		},
@@ -137,7 +140,7 @@ async function applyTypedSignature(user: ReturnType<typeof userEvent.setup>, nam
 	expect(await screen.findByRole("button", { name: "Apply signature" })).toBeEnabled()
 	await user.click(screen.getByRole("button", { name: "Apply signature" }))
 	await waitFor(() =>
-		expect(signSigningField).toHaveBeenCalledWith(
+		expect(autoFillSigningFields).toHaveBeenCalledWith(
 			expect.objectContaining({
 				fieldId: "field-enp",
 				signatureType: "typed",
@@ -155,9 +158,13 @@ describe("QsignSignerCeremony", () => {
 		completeSigning.mockReset()
 		toastWarning.mockReset()
 		toastError.mockReset()
-		signSigningField.mockReset()
+		autoFillSigningFields.mockReset()
+		enpSigned = false
 		completeSigning.mockResolvedValue({ ok: true })
-		signSigningField.mockResolvedValue({ ok: true })
+		autoFillSigningFields.mockImplementation(async (input: { fieldId: string }) => {
+			enpSigned = true
+			return { batchId: null, signedFieldIds: [input.fieldId], fields: [] }
+		})
 		vi.stubGlobal(
 			"URL",
 			Object.assign(URL, {
