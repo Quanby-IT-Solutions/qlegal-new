@@ -45,11 +45,18 @@ vi.mock("@/services/orpc/client", () => ({
 
 const scope = { kind: "quicksign" as const, quicksignProjectId: "project-1" }
 
-function field(id: string, label: string, signed = false, role = "notary", owner = "notary-1") {
+function field(
+	id: string,
+	label: string,
+	signed = false,
+	role = "notary",
+	owner = "notary-1",
+	type = "signature"
+) {
 	return {
 		id,
 		role,
-		type: "signature",
+		type,
 		quicksignSignerId: owner,
 		signerUserId: null,
 		label,
@@ -183,7 +190,8 @@ describe("Sign all my fields (QUA-620)", () => {
 	it("hides the batch action from a signer with one field or while not their turn", async () => {
 		rows = [field("f-1", "Notary signature")]
 		const { unmount } = renderEnp()
-		await screen.findAllByRole("button", { name: "Sign Notary signature" })
+		// One field: the signer's name and the type, with nothing to number.
+		await screen.findAllByRole("button", { name: "Sign Atty. Elena Reyes — Signature" })
 		expect(screen.queryByRole("button", { name: /Sign all my fields/ })).toBeNull()
 		unmount()
 		rows = [field("f-1", "Notary signature"), field("f-2", "Signature 3")]
@@ -197,8 +205,12 @@ describe("Sign all my fields (QUA-620)", () => {
 		const banners = await screen.findAllByText("Waiting for Maria Santos to sign.")
 		expect(banners.length).toBeGreaterThan(0)
 		expect(screen.queryByRole("button", { name: /Sign all my fields/ })).toBeNull()
-		expect(screen.queryByRole("button", { name: "Sign Notary signature" })).toBeNull()
-		expect(screen.queryByRole("button", { name: "Sign Signature 3" })).toBeNull()
+		expect(
+			screen.queryByRole("button", { name: "Sign Atty. Elena Reyes — Signature 1" })
+		).toBeNull()
+		expect(
+			screen.queryByRole("button", { name: "Sign Atty. Elena Reyes — Signature 2" })
+		).toBeNull()
 		expect(screen.queryByRole("button", { name: "Sign next" })).toBeNull()
 		// The fields stay visible, read-only, so the signer can still review the document.
 		await waitFor(() => expect(viewerFields()).toBe("f-1:plain,f-2:plain"))
@@ -210,24 +222,55 @@ describe("Sign all my fields (QUA-620)", () => {
 		expect((await screen.findAllByText("It is not your turn to sign yet.")).length).toBeGreaterThan(
 			0
 		)
-		expect(screen.queryByRole("button", { name: "Sign Notary signature" })).toBeNull()
+		expect(
+			screen.queryByRole("button", { name: "Sign Atty. Elena Reyes — Signature 1" })
+		).toBeNull()
 	})
 
 	it("shows per-field Sign buttons and no banner once it is their turn", async () => {
 		renderEnp(false, false, "Waiting for Maria Santos to sign.")
 		expect(
-			(await screen.findAllByRole("button", { name: "Sign Notary signature" })).length
+			(await screen.findAllByRole("button", { name: "Sign Atty. Elena Reyes — Signature 1" }))
+				.length
 		).toBeGreaterThan(0)
 		expect(screen.queryByText("Waiting for Maria Santos to sign.")).toBeNull()
 		expect(screen.queryByText("Not your turn yet")).toBeNull()
 	})
 
+	it("labels each field with the signer's name, numbering repeats (QUA-620 labels)", async () => {
+		renderEnp()
+		expect((await screen.findAllByText("Atty. Elena Reyes — Signature 1")).length).toBeGreaterThan(
+			0
+		)
+		expect(screen.getAllByText("Atty. Elena Reyes — Signature 2").length).toBeGreaterThan(0)
+		// The stored placement labels are no longer what the signer reads.
+		expect(screen.queryByText("Notary signature")).toBeNull()
+		expect(screen.queryByText("Signature 3")).toBeNull()
+	})
+
+	it("names the notary on the locked certificate slot", async () => {
+		rows = [
+			{
+				...field("c-1", "Notary signature — certificate"),
+				purpose: "notary_certificate_signature",
+			},
+		]
+		renderEnp()
+		expect(
+			(
+				await screen.findAllByRole("button", {
+					name: "Sign Notary Atty. Elena Reyes — Certificate",
+				})
+			).length
+		).toBeGreaterThan(0)
+	})
+
 	it("works for a principal and keeps signing field by field", async () => {
 		const user = userEvent.setup()
 		rows = [
-			field("p-1", "Signature", false, "principal", "signer-1"),
-			field("p-2", "Initials", false, "principal", "signer-1"),
-			field("p-3", "Date", false, "principal", "signer-1"),
+			field("p-1", "Signature", false, "principal", "signer-1", "signature"),
+			field("p-2", "Initials", false, "principal", "signer-1", "initials"),
+			field("p-3", "Date", false, "principal", "signer-1", "date"),
 		]
 		render(
 			<QsignSignerCeremony
@@ -237,7 +280,9 @@ describe("Sign all my fields (QUA-620)", () => {
 			/>
 		)
 		expect(await signAllButton()).toHaveTextContent("3 fields")
-		await user.click((await screen.findAllByRole("button", { name: "Sign Initials" }))[0]!)
+		await user.click(
+			(await screen.findAllByRole("button", { name: "Sign Maria Santos — Initials" }))[0]!
+		)
 		expect(await screen.findByRole("button", { name: "Provide signature" })).toBeDisabled()
 	})
 })
