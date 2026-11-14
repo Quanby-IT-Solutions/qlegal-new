@@ -7,13 +7,19 @@ import { db } from "@/common/database/database.client"
 /**
  * Display name per user id, as the signer roster shows it: client profile, then ENP profile with
  * prefix and suffix, then the account name. Every id gets an entry.
+ *
+ * Pass the open signing transaction as `executor` from inside one: a pool read there takes a second
+ * connection per request and starves a small pool (QUA-627).
  */
-export async function loadSignerDisplayNames(userIds: string[]): Promise<Map<string, string>> {
+export async function loadSignerDisplayNames(
+	userIds: string[],
+	executor: Pick<typeof db, "select"> = db
+): Promise<Map<string, string>> {
 	const map = new Map<string, string>()
 	if (!userIds.length) return map
 
 	const [cRows, eRows, uRows] = await Promise.all([
-		db
+		executor
 			.select({
 				userId: clientProfiles.userId,
 				firstName: clientProfiles.firstName,
@@ -21,7 +27,7 @@ export async function loadSignerDisplayNames(userIds: string[]): Promise<Map<str
 			})
 			.from(clientProfiles)
 			.where(inArray(clientProfiles.userId, userIds)),
-		db
+		executor
 			.select({
 				userId: enpProfiles.userId,
 				prefix: enpProfiles.prefix,
@@ -31,7 +37,10 @@ export async function loadSignerDisplayNames(userIds: string[]): Promise<Map<str
 			})
 			.from(enpProfiles)
 			.where(inArray(enpProfiles.userId, userIds)),
-		db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, userIds)),
+		executor
+			.select({ id: users.id, name: users.name })
+			.from(users)
+			.where(inArray(users.id, userIds)),
 	])
 
 	for (const c of cRows) {

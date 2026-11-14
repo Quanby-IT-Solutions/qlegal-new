@@ -96,7 +96,13 @@ export class QsignNotarizedPackageBuilder implements PackageBuilder {
 		}
 		const [signatures, renderInput, ceremonyNotaryInk, field] = await Promise.all([
 			loadCeremonySignatures(input.tx, input.ctx.scope),
-			loadNotarialRenderInput(input.ctx.scope, input.project.id, input.ctx.signedAt, this.kycLogs),
+			loadNotarialRenderInput(
+				input.ctx.scope,
+				input.project.id,
+				input.ctx.signedAt,
+				this.kycLogs,
+				input.tx
+			),
 			loadNotaryCertificateSignatureInk(input.tx, input.ctx.scope),
 			loadNotaryCertificateFieldGeometry(input.tx, input.ctx.scope),
 		])

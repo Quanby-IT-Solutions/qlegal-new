@@ -95,6 +95,9 @@ export type QlegalNotarialDocumentRef =
 	| { kind: "quicksign"; projectId: string }
 	| { kind: "meeting"; appointmentId: string; documentFileObjectId: string }
 
+/** The reader surface the loaders need. Both `db` and a transaction satisfy it. */
+export type ReadExecutor = Pick<typeof db, "select">
+
 type CertificateRenderer = (input: NotarialRenderInput) => Promise<Uint8Array>
 
 export type QlegalNotarialPrepareOptions = {
@@ -109,6 +112,12 @@ export type QlegalNotarialPrepareOptions = {
 	 * Plot and seal both pass the same service. Absent, only stored `ocr_json` is read.
 	 */
 	kycLogs?: HypervergeKycLogsService
+	/**
+	 * Run every read on this executor instead of the global pool. The QSIGN seal passes its open
+	 * signing transaction: it holds row locks and has uncommitted writes (the reserved registry
+	 * act, the ceremony signatures) that a pool connection cannot see.
+	 */
+	executor?: ReadExecutor
 }
 
 type SessionMode = "remote" | "in_person" | "hybrid"
@@ -649,9 +658,13 @@ const reviewReceiptColumns = {
 	notarizationType: documentReviewRequestFiles.notarizationType,
 }
 
-async function loadAccounts(enpUserId: string, emails: string[]): Promise<AccountRow[]> {
+async function loadAccounts(
+	enpUserId: string,
+	emails: string[],
+	x: ReadExecutor = db
+): Promise<AccountRow[]> {
 	const uniqueEmails = [...new Set(emails.map(email => email.trim()).filter(Boolean))]
-	return db
+	return x
 		.select({ id: users.id, email: users.email, name: users.name })
 		.from(users)
 		.where(
@@ -662,11 +675,12 @@ async function loadAccounts(enpUserId: string, emails: string[]): Promise<Accoun
 }
 
 async function loadIdentity(
-	userIds: string[]
+	userIds: string[],
+	x: ReadExecutor = db
 ): Promise<{ clients: IdentityProfile[]; enps: IdentityProfile[]; txns: KycTxn[] }> {
 	if (userIds.length === 0) return { clients: [], enps: [], txns: [] }
 	const [clients, enps, txns] = await Promise.all([
-		db
+		x
 			.select({
 				userId: clientProfiles.userId,
 				firstName: clientProfiles.firstName,
@@ -677,7 +691,7 @@ async function loadIdentity(
 			})
 			.from(clientProfiles)
 			.where(inArray(clientProfiles.userId, userIds)),
-		db
+		x
 			.select({
 				userId: enpProfiles.userId,
 				firstName: enpProfiles.firstName,
@@ -689,7 +703,7 @@ async function loadIdentity(
 			})
 			.from(enpProfiles)
 			.where(inArray(enpProfiles.userId, userIds)),
-		db
+		x
 			.select({
 				id: hypervergeTransactions.id,
 				userId: hypervergeTransactions.userId,
@@ -717,10 +731,11 @@ async function loadIdentity(
 async function loadIpLocation(
 	enpUserId: string,
 	appointmentId: string | null,
-	cityProvince: string | null
+	cityProvince: string | null,
+	x: ReadExecutor = db
 ): Promise<string | null> {
 	if (appointmentId) {
-		const events = await db
+		const events = await x
 			.select({ payload: auditEvents.payload })
 			.from(auditEvents)
 			.where(
@@ -744,10 +759,11 @@ async function loadIpLocation(
 async function loadRegistryAct(
 	enpUserId: string,
 	appointmentId: string | null,
-	entryNumber: string | null
+	entryNumber: string | null,
+	x: ReadExecutor = db
 ): Promise<RegistryActRow | null> {
 	const entry = text(entryNumber)
-	const acts = await db
+	const acts = await x
 		.select({
 			actNumber: registryActs.actNumber,
 			actType: registryActs.actType,
@@ -801,8 +817,11 @@ async function rowsFromParties(args: {
 	notarizedAt: Date
 	verifyOrigin: string
 	kycLogs?: HypervergeKycLogsService
+	/** Reads run here; the seal passes its signing transaction so it sees its own writes. */
+	executor?: ReadExecutor
 }): Promise<LooseNotarialRows | null> {
-	const [enpRow] = await db
+	const x = args.executor ?? db
+	const [enpRow] = await x
 		.select(enpColumns)
 		.from(enpProfiles)
 		.where(eq(enpProfiles.userId, args.enpUserId))
@@ -811,7 +830,8 @@ async function rowsFromParties(args: {
 
 	const accounts = await loadAccounts(
 		args.enpUserId,
-		args.signers.map(signer => signer.email)
+		args.signers.map(signer => signer.email),
+		x
 	)
 	const enpAccount = accounts.find(account => account.id === args.enpUserId)
 	const signerIds = [
@@ -826,9 +846,9 @@ async function rowsFromParties(args: {
 		),
 	]
 	const [identity, act, ipLocation] = await Promise.all([
-		loadIdentity(signerIds),
-		loadRegistryAct(args.enpUserId, args.appointmentId, args.receipt?.edstEntryNumber ?? null),
-		loadIpLocation(args.enpUserId, args.appointmentId, enpRow.cityProvince),
+		loadIdentity(signerIds, x),
+		loadRegistryAct(args.enpUserId, args.appointmentId, args.receipt?.edstEntryNumber ?? null, x),
+		loadIpLocation(args.enpUserId, args.appointmentId, enpRow.cityProvince, x),
 	])
 	const affiants = await affiantsFromSigners(
 		args.signers,
@@ -875,9 +895,10 @@ async function loadQuicksign(
 	projectId: string,
 	notarizedAt: Date,
 	verifyOrigin: string,
-	kycLogs?: HypervergeKycLogsService
+	kycLogs?: HypervergeKycLogsService,
+	x: ReadExecutor = db
 ): Promise<LooseNotarialRows | null> {
-	const [project] = await db
+	const [project] = await x
 		.select({
 			id: quicksignProjects.id,
 			enpUserId: quicksignProjects.enpUserId,
@@ -890,7 +911,7 @@ async function loadQuicksign(
 	if (!project) throw new NotFoundException("Notarial document not found.")
 
 	const [signers, appointment, appointmentDoc, reviewFile] = await Promise.all([
-		db
+		x
 			.select({
 				email: quicksignSigners.email,
 				firstName: quicksignSigners.firstName,
@@ -906,7 +927,7 @@ async function loadQuicksign(
 			)
 			.orderBy(asc(quicksignSigners.sequenceOrder)),
 		project.appointmentId
-			? db
+			? x
 					.select({
 						sessionMode: appointments.sessionMode,
 						notarizationType: appointments.notarizationType,
@@ -918,7 +939,7 @@ async function loadQuicksign(
 					.then(rows => rows[0] ?? null)
 			: Promise.resolve(null),
 		project.appointmentId
-			? db
+			? x
 					.select(receiptColumns)
 					.from(appointmentDocuments)
 					.where(
@@ -930,7 +951,7 @@ async function loadQuicksign(
 					.limit(1)
 					.then(rows => rows[0] ?? null)
 			: Promise.resolve(null),
-		db
+		x
 			.select(reviewReceiptColumns)
 			.from(documentReviewRequestFiles)
 			.where(
@@ -945,7 +966,7 @@ async function loadQuicksign(
 	])
 
 	const review = reviewFile
-		? await db
+		? await x
 				.select({
 					sessionMode: documentReviewRequests.sessionMode,
 					notarizationType: documentReviewRequests.notarizationType,
@@ -984,6 +1005,7 @@ async function loadQuicksign(
 		notarizedAt,
 		verifyOrigin,
 		kycLogs,
+		executor: x,
 	})
 }
 
@@ -992,9 +1014,10 @@ async function loadMeeting(
 	documentFileObjectId: string,
 	notarizedAt: Date,
 	verifyOrigin: string,
-	kycLogs?: HypervergeKycLogsService
+	kycLogs?: HypervergeKycLogsService,
+	x: ReadExecutor = db
 ): Promise<LooseNotarialRows | null> {
-	const [appointment] = await db
+	const [appointment] = await x
 		.select({
 			id: appointments.id,
 			enpUserId: appointments.enpUserId,
@@ -1008,7 +1031,7 @@ async function loadMeeting(
 	if (!appointment) throw new NotFoundException("Notarial document not found.")
 
 	const [requests, appointmentDoc] = await Promise.all([
-		db
+		x
 			.select({
 				userId: meetingSignatureRequests.signerUserId,
 				email: users.email,
@@ -1025,7 +1048,7 @@ async function loadMeeting(
 				)
 			)
 			.orderBy(asc(meetingSignatureRequests.signingOrder)),
-		db
+		x
 			.select(receiptColumns)
 			.from(appointmentDocuments)
 			.where(
@@ -1045,7 +1068,7 @@ async function loadMeeting(
 		sequence: request.sequence,
 	}))
 	if (signers.length === 0) {
-		const [client] = await db
+		const [client] = await x
 			.select({ id: users.id, email: users.email, name: users.name })
 			.from(users)
 			.where(eq(users.id, appointment.clientUserId))
@@ -1066,6 +1089,7 @@ async function loadMeeting(
 		notarizedAt,
 		verifyOrigin,
 		kycLogs,
+		executor: x,
 	})
 }
 
@@ -1079,14 +1103,15 @@ async function loadLooseNotarialRows(
 	}
 	const origin = verifyOriginOf(options?.verifyOrigin)
 	if (ref.kind === "quicksign") {
-		return loadQuicksign(ref.projectId, notarizedAt, origin, options?.kycLogs)
+		return loadQuicksign(ref.projectId, notarizedAt, origin, options?.kycLogs, options?.executor)
 	}
 	return loadMeeting(
 		ref.appointmentId,
 		ref.documentFileObjectId,
 		notarizedAt,
 		origin,
-		options?.kycLogs
+		options?.kycLogs,
+		options?.executor
 	)
 }
 

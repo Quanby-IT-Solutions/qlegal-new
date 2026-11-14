@@ -321,7 +321,9 @@ export async function loadNotarialRenderInput(
 	scope: SigningScope,
 	projectId: string,
 	notarizedAt: Date,
-	kycLogs?: HypervergeKycLogsService
+	kycLogs?: HypervergeKycLogsService,
+	/** The seal's signing transaction, so the lookup sees the act reserved inside it. */
+	tx?: SigningTx
 ): Promise<NotarialRenderInput> {
 	try {
 		const ref =
@@ -332,7 +334,7 @@ export async function loadNotarialRenderInput(
 						appointmentId: scope.appointmentId,
 						documentFileObjectId: scope.documentFileObjectId,
 					} as const)
-		return await notarialRenderInputFor(ref, { notarizedAt, kycLogs })
+		return await notarialRenderInputFor(ref, { notarizedAt, kycLogs, executor: tx })
 	} catch (error) {
 		throw renderFailure(error)
 	}

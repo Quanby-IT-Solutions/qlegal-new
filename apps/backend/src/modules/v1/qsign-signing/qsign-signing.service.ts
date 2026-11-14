@@ -926,7 +926,7 @@ export class QsignSigningService {
 		if (!mine || mine.status === "signed") return
 		if (isSignerTurn(requests, userId)) return
 		const currentIds = currentTurnSignerIds(requests)
-		const names = await loadSignerDisplayNames(currentIds)
+		const names = await loadSignerDisplayNames(currentIds, tx)
 		const waitingFor = currentIds.map(id => names.get(id)?.trim() || "another signer")
 		const who = formatNameList(waitingFor)
 		throw new ORPCError("CONFLICT", {

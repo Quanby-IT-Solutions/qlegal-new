@@ -86,8 +86,28 @@ class FakeFiles {
 	}
 }
 
-class FakeBuilder {
-	async compose(): Promise<Uint8Array> {
+/**
+ * Stands in only for PDF composition and signing. It runs the same real render-adapter lookup
+ * (`loadNotarialRenderInput` -> `notarialRenderInputFor` -> `loadRegistryAct`) the production
+ * builder runs, on the seal's transaction, and refuses with the production 422 when the act the
+ * seal reserved is not visible. QUA-623: a pool read there could not see the uncommitted act.
+ */
+class RenderLookupBuilder {
+	rendered: unknown[] = []
+	async compose(input: {
+		tx: unknown
+		ctx: { scope: SigningScope; signedAt: Date }
+		project: { id: string }
+	}): Promise<Uint8Array> {
+		const { loadNotarialRenderInput } = await import("./qsign-notarize-package")
+		const render = await loadNotarialRenderInput(
+			input.ctx.scope,
+			input.project.id,
+			input.ctx.signedAt,
+			undefined,
+			input.tx as never
+		)
+		this.rendered.push(render)
 		return new Uint8Array(Buffer.from("%PDF-1.4\n%qua620\n%%EOF\n"))
 	}
 }
@@ -132,7 +152,7 @@ suite("QUA-620 sign-all by principal and ENP, then ENP Complete seals (Postgres)
 		files: FakeFiles,
 		anchors: TrustAnchorStore,
 		orgSeal: null,
-		packages: FakeBuilder
+		packages: RenderLookupBuilder
 	) => unknown
 	let endPool: () => Promise<void> = async () => undefined
 	let anchors: TrustAnchorStore
@@ -231,20 +251,19 @@ suite("QUA-620 sign-all by principal and ENP, then ENP Complete seals (Postgres)
 		}
 	})
 
+	/** The act a paid quote reserves, written by the real reservation so the entry numbers line up. */
 	async function seedDraftAct() {
-		await client.query(
-			`INSERT INTO registry_acts (
-				id, enp_user_id, appointment_id, act_number, act_type, title, parties, executed_at,
-				storage_expires_at, description, completion_status, incomplete_reason, book_no, page_no, entry_number)
-			 VALUES ('act-1', 'enp-1', 'appt-1', 'act-1', 'acknowledgment', 'Document awaiting notarization', '[]'::jsonb,
-			         '2026-11-14T01:00:00Z', '2033-11-14T01:00:00Z', 'qlegal-file:file-1', 'incomplete',
-			         'Awaiting notarization session', '11', '1', 'act-1')`
-		)
+		const { reserveEnbEntriesForPaidQuote } =
+			await import("@/modules/v1/registry/lib/reserve-enb-on-quote-paid")
+		expect(await reserveEnbEntriesForPaidQuote("appt-1")).toBeGreaterThan(0)
 	}
+
+	let builder: RenderLookupBuilder
 
 	function api(): SigningApi {
 		const files = new FakeFiles()
-		const seal = new SealService(files, anchors, null, new FakeBuilder())
+		builder = new RenderLookupBuilder()
+		const seal = new SealService(files, anchors, null, builder)
 		return new SigningService(files, undefined, undefined, anchors, seal)
 	}
 
@@ -339,6 +358,16 @@ suite("QUA-620 sign-all by principal and ENP, then ENP Complete seals (Postgres)
 		expect(acts.rows).toHaveLength(1)
 		expect(acts.rows[0]?.document_url).toBe("/api/v1/quicksign/project-1/notarized-pdf")
 		expect(acts.rows[0]?.completion_status).toBe("completed")
+		// The real render lookup ran once and printed the entry the seal reserved on its tx.
+		expect(builder.rendered).toHaveLength(1)
+		const entry = await client.query(
+			`SELECT entry_number FROM registry_acts WHERE appointment_id = 'appt-1'`
+		)
+		expect(JSON.stringify(builder.rendered[0])).toContain(entry.rows[0]?.entry_number)
+		const files = await client.query(
+			`SELECT count(*)::int AS n FROM file_objects WHERE id = 'sealed-1'`
+		)
+		expect(files.rows[0]?.n).toBe(1)
 	}
 
 	it("seals and writes the registry row when the act was never reserved", async () => {
