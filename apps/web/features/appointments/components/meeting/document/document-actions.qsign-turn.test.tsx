@@ -214,7 +214,11 @@ describe("DocumentActions QSIGN turn gating", () => {
 		expect(screen.queryByText(/wait for earlier signers/i)).toBeNull()
 		expect(screen.queryByText("Prepare signing")).toBeNull()
 		expect(signControls()).toHaveLength(0)
-		expect(screen.queryAllByRole("button")).toHaveLength(0)
+		// No sign or start control. The ENP can still adjust the placed fields until a
+		// signer signs (#1004), so "Edit fields" is the only button.
+		expect(screen.queryAllByRole("button").map(button => button.textContent?.trim())).toEqual([
+			"Edit fields",
+		])
 	})
 
 	it("shows the notary the button on their own step", () => {
@@ -319,10 +323,14 @@ describe("DocumentActions QSIGN turn gating", () => {
 			})
 		}
 
-		expect(invalidate).toHaveBeenCalledTimes(1)
-		const key = JSON.stringify(invalidate.mock.calls[0]?.[0]?.queryKey)
-		expect(key).toContain("listMeetingDocumentSigners")
-		expect(key).toContain("file-1")
+		// The roster refetch, and (#1004) the field placement status so a lock or review
+		// state set in the sign tab shows up.
+		expect(invalidate).toHaveBeenCalledTimes(2)
+		const keys = invalidate.mock.calls.map(call => JSON.stringify(call[0]?.queryKey))
+		const rosterKey = keys.find(key => key.includes("listMeetingDocumentSigners"))
+		expect(rosterKey).toContain("file-1")
+		const placement = keys.find(key => key.includes("getFieldPlacementStatus"))
+		expect(placement).toContain("file-1")
 	})
 
 	it("keeps the signer list readable for every viewer", () => {
