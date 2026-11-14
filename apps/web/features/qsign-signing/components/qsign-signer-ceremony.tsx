@@ -9,7 +9,12 @@ import {
 	type SigningField,
 	type SigningScope,
 } from "@repo/contracts"
-import { SignerFlow, type SigningUiDataSource, type SigningUiField } from "@repo/signing-ui"
+import {
+	nextRotation,
+	SignerFlow,
+	type SigningUiDataSource,
+	type SigningUiField,
+} from "@repo/signing-ui"
 
 import { Button } from "@/core/components/ui/button"
 import {
@@ -53,6 +58,11 @@ type CeremonyClient = {
 			signatureValue: string
 			clientTimezone?: string
 		}) => Promise<unknown>
+		rotateSigningField: (input: {
+			scope: SigningScope
+			fieldId: string
+			rotation: 0 | 90 | 180 | 270
+		}) => Promise<SigningField>
 		signAllSigningFields: (input: {
 			scope: SigningScope
 			signatureType: "drawn" | "typed" | "uploaded" | "default"
@@ -289,6 +299,27 @@ export function QsignSignerCeremony({
 		[client, fieldOwnerId, signer.name, signer.role, stepUpSlot]
 	)
 
+	// AD4: the signer turns their own mark. `current` is what the screen shows
+	// right now (SignerFlow's copy, with any mark signed a moment ago), so the
+	// new rotation lands on it rather than on a stale list.
+	const rotateField = useCallback(
+		async (current: readonly SigningUiField[], fieldId: string) => {
+			const target = current.find(field => field.id === fieldId)
+			if (!target) return
+			const saved = await client.qsignSigning.rotateSigningField({
+				scope: scopeRef.current,
+				fieldId,
+				rotation: nextRotation(target.rotation),
+			})
+			setFields(
+				current.map(field =>
+					field.id === fieldId ? { ...field, rotation: saved.rotation } : field
+				)
+			)
+		},
+		[client]
+	)
+
 	const documentId =
 		scope.kind === "quicksign" ? scope.quicksignProjectId : scope.documentFileObjectId
 
@@ -317,6 +348,7 @@ export function QsignSignerCeremony({
 						fill={fill}
 						onClose={onClose}
 						onSignAll={notYourTurn ? undefined : signAllFields}
+						onRotateField={notYourTurn ? undefined : rotateField}
 						turnNotice={notYourTurn ? (waitingForText ?? NOT_YOUR_TURN_FALLBACK) : undefined}
 					/>
 				)}
@@ -420,6 +452,7 @@ function CeremonyBody({
 	fill,
 	onClose,
 	onSignAll,
+	onRotateField,
 	turnNotice,
 }: {
 	api: {
@@ -450,6 +483,8 @@ function CeremonyBody({
 		},
 		assentVersionId: string
 	) => Promise<void>
+	/** AD4: persist the next 90° step for one of the signer's own fields. */
+	onRotateField?: (current: readonly SigningUiField[], fieldId: string) => Promise<void>
 	/** Not this signer's turn: no Sign buttons, this copy instead. */
 	turnNotice?: string
 }) {
@@ -457,6 +492,19 @@ function CeremonyBody({
 	const [activeFieldId, setActiveFieldId] = useState<string | null>(null)
 	const [signing, setSigning] = useState(false)
 	const [completing, setCompleting] = useState(false)
+	const [rotatingFieldId, setRotatingFieldId] = useState<string | null>(null)
+
+	function rotateField(fieldId: string) {
+		if (!onRotateField || rotatingFieldId) return
+		setRotatingFieldId(fieldId)
+		void onRotateField(api.fields, fieldId)
+			.catch(error => {
+				toast.error(getOrpcMutationErrorMessage(error, "Could not rotate this field."))
+			})
+			.finally(() => {
+				setRotatingFieldId(null)
+			})
+	}
 
 	const activeField = api.fields.find(field => field.id === activeFieldId) ?? null
 	const unsignedCount = api.fields.filter(field => !field.signed).length
@@ -475,6 +523,8 @@ function CeremonyBody({
 					confirm: () => setSignAllMode("marking"),
 				}
 			: undefined,
+		rotateField: onRotateField ? rotateField : undefined,
+		rotatingFieldId,
 	}
 	const signerHeading = `${roleHeading(signer.role)}: ${signer.name}`
 
