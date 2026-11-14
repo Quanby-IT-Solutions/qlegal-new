@@ -3698,8 +3698,8 @@ export class MeetingSignersService {
 
 	/**
 	 * Before the ENP opens a mixed pre-signed seal link: pull live signer finishes from DocOnChain
-	 * into MSR (webhook lag), then repair DC sequence groups so Viewers are not stuck in group 1
-	 * with the first live Signer (that is what surfaces as "Next Group" instead of awaiting).
+	 * into MSR (webhook lag), then flatten DC sequences to 1 so Signers show "Awaiting Signature"
+	 * (not "Next Group"). Quanby still gates turn order.
 	 */
 	private async refreshMixedPreSignedTurnBeforeEnpSign(args: {
 		appointmentId: string
@@ -5058,9 +5058,8 @@ export class MeetingSignersService {
 	 * Registers missing guest signers on the DocOnChain project. The ENP is already a signer when
 	 * `creatorAsViewer` is false at create time — do not call addSigner ME (returns 401). Idempotent.
 	 *
-	 * Live Signers get sequences from {@link buildDoconchainSignerSequences} (ENP last). Viewers
-	 * sit after the ENP sequence via {@link viewerDoconchainSequence} so they never share a
-	 * DocOnChain signing group with live Signers.
+	 * Live Signers + ENP + Viewers all use sequence 1 from {@link buildDoconchainSignerSequences}
+	 * so DocOnChain shows "Awaiting Signature" / "View Only" — never "Next Group".
 	 */
 	private async syncDoconchainProjectSigners(args: {
 		enpUserId: string
@@ -5069,7 +5068,7 @@ export class MeetingSignersService {
 		userMeta: Map<string, { firstName: string; lastName: string; email: string }>
 		/** Pre-signed parties join as `Viewer` so they appear on the audit trail and certificate. */
 		signerRole?: "Signer" | "Viewer"
-		/** Live Signer / Viewer turn order. Viewers must be after the ENP sequence. */
+		/** DocOnChain sequence map (all Signers/Viewers use 1 — Quanby gates turn order). */
 		sequenceByUserId?: Map<string, number>
 	}) {
 		const enp = await this.loadEnpRow(args.enpUserId)
@@ -5191,7 +5190,7 @@ export class MeetingSignersService {
 		}
 	}
 
-	/** Push the ENP (project owner) to the last DocOnChain signing sequence. */
+	/** Keep the ENP (project owner) on DocOnChain sequence 1 with the other Signers. */
 	private async ensureEnpDoconchainSequenceLast(args: {
 		enpUserId: string
 		projectUuid: string

@@ -1,35 +1,35 @@
 /**
- * DocOnChain turn order for meeting documents (including mixed pre-signed):
- * live principals/witnesses first in assign order, ENP notary last.
- * Pre-signed Viewers are omitted from this map — use {@link viewerDoconchainSequence}
- * so they never share a signing group with live Signers (DC "Next Group" trap).
+ * DocOnChain participant sequences for meeting documents.
+ *
+ * All Signers (live principals/witnesses + ENP) share sequence **1** so DocOnChain shows
+ * "Awaiting Signature" — not "Next Group". Real turn order is enforced by Quanby
+ * (`meeting_signature_requests.signingOrder` + Sign Document / assertMeetingSignerCanSignNow).
+ *
+ * Split sequences (1, 2, 3…) make later signers show as "Next Group" on DocOnChain; that
+ * broke the prior working UX where everyone awaited and Quanby gated who could open Sign.
+ *
+ * Viewers also use sequence 1 (View Only) — they do not take a signing turn.
  */
 export function buildDoconchainSignerSequences(args: {
 	liveSignerUserIdsInOrder: string[]
 	enpUserId: string
 }): Map<string, number> {
 	const sequences = new Map<string, number>()
-	let next = 1
 	for (const userId of args.liveSignerUserIdsInOrder) {
 		if (!userId || userId === args.enpUserId) continue
 		if (sequences.has(userId)) continue
-		sequences.set(userId, next)
-		next += 1
+		sequences.set(userId, 1)
 	}
-	sequences.set(args.enpUserId, next)
+	sequences.set(args.enpUserId, 1)
 	return sequences
 }
 
-/** Sequence assigned to the ENP (always the highest live turn). */
-export function enpDoconchainSequence(sequences: Map<string, number>, enpUserId: string): number {
-	return sequences.get(enpUserId) ?? Math.max(0, ...sequences.values()) + 1
+/** ENP stays in the same DocOnChain group as live Signers (sequence 1). */
+export function enpDoconchainSequence(_sequences: Map<string, number>, _enpUserId: string): number {
+	return 1
 }
 
-/**
- * Pre-signed Viewers must sit after the ENP's sequence group.
- * Putting them at sequence 1 with the first live Signer makes DocOnChain show the ENP as
- * "Next Group" after that signer finishes instead of "Awaiting Signature".
- */
-export function viewerDoconchainSequence(enpSequence: number): number {
-	return Math.max(1, enpSequence) + 1
+/** Pre-signed Viewers stay in sequence 1 as View Only — never a separate "Next Group". */
+export function viewerDoconchainSequence(_enpSequence: number): number {
+	return 1
 }

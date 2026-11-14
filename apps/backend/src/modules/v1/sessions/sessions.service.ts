@@ -70,6 +70,7 @@ import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc
 import { EventsService } from "../events/events.service"
 import { normalizeLogicalFileKey } from "../files/file-storage.adapter"
 import { LivekitUsageService } from "../livekit-usage/livekit-usage.service"
+import { MessagesService } from "../messages/messages.service"
 import { secretaryCanActForEnp } from "../secretary/lib/secretary-can-act-for-enp"
 import { assertSameFirmOrIndependent } from "../sub-orgs/lib/firm-scope"
 import { TokensService } from "../tokens/tokens.service"
@@ -116,7 +117,9 @@ export class SessionsService {
 		private readonly signerQueue: SessionSignerQueueService,
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
 		@Inject(forwardRef(() => AppointmentsService))
-		private readonly appointments: AppointmentsService
+		private readonly appointments: AppointmentsService,
+		@Inject(forwardRef(() => MessagesService))
+		private readonly messages: MessagesService
 	) {}
 
 	async ensureRoomForAppointment(appointmentId: string): Promise<void> {
@@ -1349,6 +1352,25 @@ export class SessionsService {
 				rescheduled: input.rescheduled,
 			})
 			await this.email.sendQuicksignSessionInvite(input.recipientEmail.trim(), invite)
+			const qchatSenderUserId = apt.clientUserId || invitedByUserId
+			try {
+				await this.messages.deliverGuestInviteLink({
+					senderUserId: qchatSenderUserId,
+					recipientEmail: input.recipientEmail,
+					appointmentId: apt.id,
+					appointmentTitle: apt.title,
+					intendedRole,
+					inviteKind,
+					joinUrl: joinMeetingUrl,
+					rescheduled: input.rescheduled,
+				})
+			} catch (error) {
+				this.log.warn(
+					`Guest invite QChat delivery failed appointment=${apt.id}: ${
+						error instanceof Error ? error.message : String(error)
+					}`
+				)
+			}
 		}
 
 		return {

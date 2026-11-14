@@ -46,10 +46,17 @@ import {
 	type Message,
 } from "@/features/messages/api/messages.hooks"
 import { DmMessageAttachment } from "@/features/messages/components/dm-message-attachment"
-import { DM_REPLY_ACTION_CLASS, DmReplyComposerBar, DmReplyQuote, dmDeletedBubbleTextClass } from "@/features/messages/components/dm-reply-quote"
+import {
+	DM_REPLY_ACTION_CLASS,
+	dmDeletedBubbleTextClass,
+	DmReplyComposerBar,
+	DmReplyQuote,
+} from "@/features/messages/components/dm-reply-quote"
+import { GuestInviteLinkCard } from "@/features/messages/components/guest-invite-link-card"
 import { SecretaryDocumentShareCard } from "@/features/messages/components/secretary-document-share-card"
 import { SupportPeerTag } from "@/features/messages/components/support-peer-tag"
 import { useMessagesContext } from "@/features/messages/context/messages-context"
+import { parseGuestInviteLinkMessage } from "@/features/messages/lib/guest-invite-link"
 import { pastedImageFile } from "@/features/messages/lib/paste-dm-attachment"
 import {
 	isQuanbyLegalConversation,
@@ -335,7 +342,10 @@ export function MessagesChatArea() {
 					<div className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5">
 						<p className="min-w-0 truncate text-sm font-medium">{peerName}</p>
 						{isQuanbyLegalChat ? (
-							<Badge variant="secondary" className="max-w-full shrink-0 px-1.5 py-0 text-[0.625rem]">
+							<Badge
+								variant="secondary"
+								className="max-w-full shrink-0 px-1.5 py-0 text-[0.625rem]"
+							>
 								System
 							</Badge>
 						) : (
@@ -571,7 +581,7 @@ export function MessagesChatArea() {
 									handleSubmit()
 								}
 							}}
-							className="max-h-32 min-h-9 min-w-0 w-0 flex-1 resize-none border-0 bg-transparent px-2 py-2 text-sm shadow-none focus-visible:ring-0"
+							className="max-h-32 min-h-9 w-0 min-w-0 flex-1 resize-none border-0 bg-transparent px-2 py-2 text-sm shadow-none focus-visible:ring-0"
 							aria-invalid={draftHasBlock}
 						/>
 						<Button
@@ -742,11 +752,13 @@ function MessageBubble({
 			: getInitials(displaySenderName)
 	const content = message.content?.trim() ?? ""
 	const documentShare = parseSecretaryDocumentShare(content)
+	const guestInvite = parseGuestInviteLinkMessage(content)
 	const looksLikeFilenameOnly =
 		Boolean(message.fileUrl) && /^[\w.\- ()[\]]+\.\w{2,8}$/i.test(content)
+	const captionText = guestInvite ? guestInvite.body : content
 	const showCaption =
 		!message.isDeletedForEveryone &&
-		Boolean(content) &&
+		Boolean(captionText) &&
 		content !== "Shared a file" &&
 		!looksLikeFilenameOnly &&
 		!documentShare
@@ -775,19 +787,24 @@ function MessageBubble({
 				) : null}
 				{message.isDeletedForEveryone ? (
 					<Chat.BubbleMessage>
-						<span className={dmDeletedBubbleTextClass(variant)}>
-							Message deleted for everyone
-						</span>
+						<span className={dmDeletedBubbleTextClass(variant)}>Message deleted for everyone</span>
 					</Chat.BubbleMessage>
 				) : null}
 				{showCaption ? (
 					<Chat.BubbleMessage>
 						<LinkifiedText
-							text={content}
+							text={captionText}
 							className="wrap-break-word whitespace-pre-wrap"
 							linkClassName={isMe ? "decoration-primary-foreground/70" : "text-primary"}
 						/>
 					</Chat.BubbleMessage>
+				) : null}
+				{!message.isDeletedForEveryone && guestInvite ? (
+					<GuestInviteLinkCard
+						joinUrl={guestInvite.joinUrl}
+						kind={guestInvite.kind}
+						variant={variant}
+					/>
 				) : null}
 				{documentShare ? (
 					<SecretaryDocumentShareCard
@@ -804,7 +821,11 @@ function MessageBubble({
 						/>
 					</Chat.BubbleMessage>
 				) : null}
-				{!message.fileUrl && !showCaption && !documentShare && !message.isDeletedForEveryone ? (
+				{!message.fileUrl &&
+				!showCaption &&
+				!documentShare &&
+				!guestInvite &&
+				!message.isDeletedForEveryone ? (
 					<Chat.BubbleMessage>
 						<span className="text-muted-foreground text-xs italic">Empty message</span>
 					</Chat.BubbleMessage>
