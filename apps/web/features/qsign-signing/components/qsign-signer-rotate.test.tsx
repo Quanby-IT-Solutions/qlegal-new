@@ -106,16 +106,20 @@ describe("Signer rotates their own mark (AD4)", () => {
 		await waitFor(() => expect(viewerFields()).toBe("p-1:0:rotatable:signed,p-2:0"))
 		expect(screen.getAllByTestId("qsign-pdf-viewer")[0]).toHaveAttribute("data-rotate-wired", "yes")
 		expect(
-			screen.getAllByRole("button", { name: "Rotate Signature 1 90 degrees clockwise" }).length
+			screen.getAllByRole("button", {
+				name: "Rotate Maria Santos — Signature 90 degrees clockwise",
+			}).length
 		).toBeGreaterThan(0)
-		expect(screen.queryByRole("button", { name: "Rotate Date 2 90 degrees clockwise" })).toBeNull()
+		expect(
+			screen.queryByRole("button", { name: "Rotate Maria Santos — Date 90 degrees clockwise" })
+		).toBeNull()
 	})
 
 	it("saves the next 90° step and keeps the placed signature signed", async () => {
 		const user = userEvent.setup()
 		renderPrincipal()
 		const [rotate] = await screen.findAllByRole("button", {
-			name: "Rotate Signature 1 90 degrees clockwise",
+			name: "Rotate Maria Santos — Signature 90 degrees clockwise",
 		})
 		await user.click(rotate!)
 		await waitFor(() => expect(rotateSigningField).toHaveBeenCalledTimes(1))
@@ -123,7 +127,7 @@ describe("Signer rotates their own mark (AD4)", () => {
 		await waitFor(() => expect(viewerFields()).toBe("p-1:90:rotatable:signed,p-2:0"))
 
 		const [again] = await screen.findAllByRole("button", {
-			name: "Rotate Signature 1 90 degrees clockwise",
+			name: "Rotate Maria Santos — Signature 90 degrees clockwise",
 		})
 		await waitFor(() => expect(again).toBeEnabled())
 		await user.click(again!)
@@ -137,7 +141,7 @@ describe("Signer rotates their own mark (AD4)", () => {
 		rotateSigningField.mockRejectedValueOnce(new Error("Not now"))
 		renderPrincipal()
 		const [rotate] = await screen.findAllByRole("button", {
-			name: "Rotate Signature 1 90 degrees clockwise",
+			name: "Rotate Maria Santos — Signature 90 degrees clockwise",
 		})
 		await user.click(rotate!)
 		await waitFor(() => expect(rotateSigningField).toHaveBeenCalledTimes(1))
