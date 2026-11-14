@@ -15,6 +15,7 @@ import {
 	type ListIenAttestationsResponse,
 	type ListMeetingDocumentSignersResult,
 	type MeetingEnbSigningStatus,
+	type DocumentSigningDetails,
 	type QuicksignProject,
 	type SessionSignerRole,
 	type SessionSignerSlot,
@@ -80,7 +81,16 @@ import {
 	shouldShowIenLiveSigningPanel,
 	type IenSessionHeadlinePhase,
 } from "../lib/ien-document-party-signing-status"
+import {
+	defaultSelectedIenPrepareEmails,
+	IEN_PREPARE_SAVE_SIGNERS_HINT,
+	quoteSignersFromChecklistSelection,
+	buildIenPrepareChecklistRows,
+	shouldDisableIenPreparePlot,
+	shouldShowIenPrepareChecklist,
+} from "../lib/ien-prepare-signer-checklist"
 import { EnpLocationAnchorCard } from "./enp-location-anchor-card"
+import { IenPrepareSignerChecklist } from "./ien-prepare-signer-checklist"
 import {
 	formatQuoteSignerRoleSummary,
 	IenQuoteSignerFields,
@@ -249,6 +259,8 @@ interface IenReviewDocumentCardProps {
 	principal: SignerPayload
 	sessionSignerRoles: SessionSignerRole[]
 	sessionSignerSlots?: SessionSignerSlot[]
+	signingMode?: "live" | "pre_signed"
+	clientSigningDetails?: DocumentSigningDetails | null
 	notarizationType: NotarizationType
 	meeting: MeetingPayload
 	onStatusChange?: () => void
@@ -268,6 +280,8 @@ export function IenReviewDocumentCard({
 	principal,
 	sessionSignerRoles,
 	sessionSignerSlots: quoteSessionSignerSlots = [],
+	signingMode: fileSigningMode,
+	clientSigningDetails = null,
 	notarizationType,
 	meeting,
 	onStatusChange,
@@ -282,6 +296,9 @@ export function IenReviewDocumentCard({
 	const [quoteSignersDirty, setQuoteSignersDirty] = React.useState(false)
 	const [quoteSignersPersisted, setQuoteSignersPersisted] = React.useState(false)
 	const [quoteSignersExpanded, setQuoteSignersExpanded] = React.useState(true)
+	const [checklistEmails, setChecklistEmails] = React.useState<string[]>([])
+	const [checklistDirty, setChecklistDirty] = React.useState(false)
+	const checklistHydratedRef = React.useRef(false)
 	const [draftSignerSlots, setDraftSignerSlots] = React.useState<SessionSignerSlot[]>([])
 	const [schedulesDirty, setSchedulesDirty] = React.useState(false)
 	const quoteSignersSnapshotRef = React.useRef<QuoteSignerFormState | null>(null)
@@ -310,7 +327,24 @@ export function IenReviewDocumentCard({
 		}
 	}, [profileQ.data])
 	const plotDone = Boolean(project?.plotCompletedAt)
-	const isPreSigned = project?.signingMode === "pre_signed"
+	const resolvedSigningMode: "live" | "pre_signed" =
+		project?.signingMode ?? fileSigningMode ?? "live"
+	const isPreSigned = resolvedSigningMode === "pre_signed"
+	const uploadParties = React.useMemo(
+		() => clientSigningDetails?.parties ?? [],
+		[clientSigningDetails?.parties]
+	)
+	const showChecklist = shouldShowIenPrepareChecklist({
+		signingMode: resolvedSigningMode,
+		uploadPartyCount: uploadParties.length,
+	})
+	const signersConfirmed = Boolean(project?.signersConfirmedAt)
+	const checklistPlotBlocked = shouldDisableIenPreparePlot({
+		signingMode: resolvedSigningMode,
+		uploadPartyCount: uploadParties.length,
+		signersConfirmed,
+		dirty: checklistDirty,
+	})
 	const appointmentPrepared = Boolean(project?.appointmentId || finalizeResult?.appointmentId)
 	const inviteLinksSent = Boolean(
 		project?.principalSigningInviteSentAt || finalizeResult?.signingLinksSent
@@ -338,15 +372,18 @@ export function IenReviewDocumentCard({
 	)
 	const editableQuoteSignerCount =
 		quoteSlots.additionalPrincipalCount + quoteSlots.additionalEnpCount + quoteSlots.witnessCount
-	const quoteSignersReadyForPlot =
-		editableQuoteSignerCount === 0 ||
-		(quoteSignersSavedForQuote && quoteSignersCompleteForQuote && !quoteSignersDirty)
-	const quoteSignersSectionSaved =
-		!quoteSignersDirty &&
-		quoteSignersCompleteForQuote &&
-		(quoteSignersReadyForPlot || quoteSignersPersisted)
-	const quoteSignersSectionCollapsible =
-		(quoteSignersSectionSaved || linksSent) && !quoteSignersDirty
+	const quoteSignersReadyForPlot = showChecklist
+		? !checklistPlotBlocked
+		: editableQuoteSignerCount === 0 ||
+			(quoteSignersSavedForQuote && quoteSignersCompleteForQuote && !quoteSignersDirty)
+	const quoteSignersSectionSaved = showChecklist
+		? signersConfirmed && !checklistDirty
+		: !quoteSignersDirty &&
+			quoteSignersCompleteForQuote &&
+			(quoteSignersReadyForPlot || quoteSignersPersisted)
+	const quoteSignersSectionCollapsible = showChecklist
+		? (signersConfirmed || linksSent) && !checklistDirty
+		: (quoteSignersSectionSaved || linksSent) && !quoteSignersDirty
 	const savedSignersSummary = formatSavedSignersSummary({
 		additionalPrincipals,
 		additionalEnps,
@@ -373,6 +410,31 @@ export function IenReviewDocumentCard({
 		if (schedulesDirty) return
 		setDraftSignerSlots(sourceSignerSlots)
 	}, [schedulesDirty, sourceSignerSlots])
+
+	React.useEffect(() => {
+		if (!showChecklist || checklistDirty) return
+		if (signersConfirmed) {
+			const fromProject = (project?.signatories ?? [])
+				.filter(s => s.role === "principal" || s.role === "witness")
+				.map(s => s.email.trim().toLowerCase())
+				.filter(Boolean)
+			setChecklistEmails(fromProject)
+			checklistHydratedRef.current = true
+			return
+		}
+		if (checklistHydratedRef.current) return
+		setChecklistEmails(
+			defaultSelectedIenPrepareEmails(uploadParties, "pre_signed", principal.email)
+		)
+		checklistHydratedRef.current = true
+	}, [
+		showChecklist,
+		checklistDirty,
+		signersConfirmed,
+		project?.signatories,
+		uploadParties,
+		principal.email,
+	])
 
 	const displaySignerSlots = schedulesDirty ? draftSignerSlots : sourceSignerSlots
 	const schedulesEditable =
@@ -912,7 +974,42 @@ export function IenReviewDocumentCard({
 		return meetingSigner?.status === "signed" || Boolean(meetingSigner?.signedAt)
 	}
 
+	async function handleSaveChecklistSigners() {
+		if (!showChecklist) return
+		try {
+			const rows = buildIenPrepareChecklistRows({
+				parties: uploadParties,
+				signingMode: "pre_signed",
+				sessionEnp,
+				party0Email: principal.email,
+				selectedEmails: checklistEmails,
+			})
+			const payload = quoteSignersFromChecklistSelection(rows)
+			await setQuoteSignersMutation.mutateAsync({
+				id: projectId,
+				additionalPrincipals: payload.additionalPrincipals,
+				additionalEnps: [],
+				witnesses: payload.witnesses,
+			})
+			setChecklistDirty(false)
+			setQuoteSignersExpanded(false)
+			void projectQ.refetch()
+			onStatusChange?.()
+			toast.success(
+				plotDone
+					? "Signers saved. Re-open the signature plotter if signer fields need to change."
+					: "Signers saved. You can plot signature fields next."
+			)
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e, "Could not save signers."))
+		}
+	}
+
 	async function handleSaveQuoteSigners() {
+		if (showChecklist) {
+			await handleSaveChecklistSigners()
+			return
+		}
 		if (editableQuoteSignerCount === 0) return
 		if (
 			!quoteSignersMatchQuoteCounts(
@@ -992,11 +1089,15 @@ export function IenReviewDocumentCard({
 			)
 			return
 		}
-		if (quoteSignersDirty) {
-			toast.error("Save signers for this document before sending signing links.")
+		if (checklistPlotBlocked || quoteSignersDirty) {
+			toast.error(
+				showChecklist
+					? "Save signers first, then plot signature fields."
+					: "Save signers for this document before sending signing links."
+			)
 			return
 		}
-		if (editableQuoteSignerCount > 0 && !quoteSignersReadyForPlot) {
+		if (!showChecklist && editableQuoteSignerCount > 0 && !quoteSignersReadyForPlot) {
 			toast.error("Complete and save all quote signer slots before sending signing links.")
 			return
 		}
@@ -1104,11 +1205,15 @@ export function IenReviewDocumentCard({
 	}
 
 	async function handleConfirmPlotDone() {
-		if (quoteSignersDirty) {
-			toast.error("Save signers before confirming plotting.")
+		if (checklistPlotBlocked || quoteSignersDirty) {
+			toast.error(
+				showChecklist
+					? "Save signers first, then plot signature fields."
+					: "Save signers before confirming plotting."
+			)
 			return false
 		}
-		if (editableQuoteSignerCount > 0 && !quoteSignersReadyForPlot) {
+		if (!showChecklist && editableQuoteSignerCount > 0 && !quoteSignersReadyForPlot) {
 			toast.error("Complete and save all quote signer slots before plotting.")
 			return false
 		}
@@ -1118,11 +1223,15 @@ export function IenReviewDocumentCard({
 	}
 
 	async function handlePlotClick() {
-		if (quoteSignersDirty) {
-			toast.error("Save signers for this document before plotting.")
+		if (checklistPlotBlocked || quoteSignersDirty) {
+			toast.error(
+				showChecklist
+					? "Save signers first, then plot signature fields."
+					: "Save signers for this document before plotting."
+			)
 			return
 		}
-		if (editableQuoteSignerCount > 0 && !quoteSignersReadyForPlot) {
+		if (!showChecklist && editableQuoteSignerCount > 0 && !quoteSignersReadyForPlot) {
 			toast.error("Complete and save all quote signer slots before plotting.")
 			return
 		}
@@ -1314,6 +1423,22 @@ export function IenReviewDocumentCard({
 						<p className="text-xs font-medium">Signers for this document</p>
 					)}
 					<CollapsibleContent className="space-y-2">
+						{showChecklist ? (
+							<IenPrepareSignerChecklist
+								parties={uploadParties}
+								signingMode="pre_signed"
+								sessionEnp={sessionEnp}
+								party0Email={principal.email}
+								selectedEmails={checklistEmails}
+								storedCap={sessionSignerRoles.length}
+								disabled={signersLocked || setQuoteSignersMutation.isPending}
+								onSelectedEmailsChange={next => {
+									setChecklistEmails(next)
+									setChecklistDirty(true)
+									setQuoteSignersExpanded(true)
+								}}
+							/>
+						) : (
 						<IenQuoteSignerFields
 							sessionSignerRoles={sessionSignerRoles}
 							sessionEnp={sessionEnp}
@@ -1353,6 +1478,7 @@ export function IenReviewDocumentCard({
 								setQuoteSignersExpanded(true)
 							}}
 						/>
+						)}
 						{!HIDE_SCHEDULE_TIMES && displaySignerSlots.length > 0 ? (
 							<div className="space-y-1.5">
 								<Button
@@ -1388,20 +1514,32 @@ export function IenReviewDocumentCard({
 								)}
 							</div>
 						) : null}
-						{editableQuoteSignerCount > 0 ? (
+						{showChecklist || editableQuoteSignerCount > 0 ? (
 							<>
 								<Button
 									type="button"
 									size="sm"
 									variant="outline"
 									className="w-full sm:w-auto"
-									disabled={quoteSignersSaveDisabled}
+									disabled={
+										showChecklist
+											? signersLocked ||
+												setQuoteSignersMutation.isPending ||
+												(signersConfirmed && !checklistDirty)
+											: quoteSignersSaveDisabled
+									}
 									onClick={() => void handleSaveQuoteSigners()}
 								>
 									{setQuoteSignersMutation.isPending && <Spinner className="mr-2" />}
 									Save signers
 								</Button>
-								{quoteSignersDirty ? (
+								{showChecklist ? (
+									<p className="text-muted-foreground text-[0.6875rem] leading-snug">
+										{checklistDirty || !signersConfirmed
+											? `${IEN_PREPARE_SAVE_SIGNERS_HINT}, then plot signature fields.`
+											: "Signers saved for this document."}
+									</p>
+								) : quoteSignersDirty ? (
 									<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 										{isPreSigned
 											? "Save signers before sealing so they receive signing links in Messages."
@@ -1435,13 +1573,21 @@ export function IenReviewDocumentCard({
 									plotting.isPlottingPending ||
 									sendLoading ||
 									quoteSignersDirty ||
-									(editableQuoteSignerCount > 0 && !quoteSignersReadyForPlot)
+									checklistPlotBlocked ||
+									(!showChecklist &&
+										editableQuoteSignerCount > 0 &&
+										!quoteSignersReadyForPlot)
 								}
 								onClick={() => void handlePlotClick()}
 							>
 								{plotting.isPlottingPending && <Spinner className="mr-2" />}
 								Plot signature
 							</Button>
+						) : null}
+						{!plotDone && checklistPlotBlocked ? (
+							<p className="text-muted-foreground w-full text-[0.6875rem] leading-snug">
+								{IEN_PREPARE_SAVE_SIGNERS_HINT}
+							</p>
 						) : null}
 
 						{isPreSigned ? (

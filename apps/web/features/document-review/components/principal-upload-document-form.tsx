@@ -778,6 +778,28 @@ export function PrincipalUploadDocumentForm({
 		requiresOfflineSchedule,
 		scheduledSlotIso,
 	})
+	const submissionBlockers = [
+		!kycVerified && "Complete identity verification before submitting.",
+		!hasPhone && "Add your mobile number before submitting.",
+		!isConsultation && uploadedDocs.length === 0 && "Attach at least one document.",
+		requiresNotaryPick && !notary && "Select the notary who will receive your document.",
+		lockedEnp &&
+			!lockedEnp.id &&
+			"The selected notary is unavailable. Return to upload and select a notary.",
+		requiresOfflineSchedule &&
+			!scheduledSlotIso &&
+			"Your selected notary is offline. Choose an available appointment date and time above before submitting.",
+		(isConsultation || lockNotarizationRen) &&
+			!isFutureSlot(scheduledSlotIso) &&
+			"Choose an appointment date and time in the future.",
+		isConsultation && !sessionMode && "Select a consultation mode.",
+		isConsultation && !targetEnpId && "Select a professional for your consultation.",
+		isConsultation &&
+			!disclaimerAccepted &&
+			"Accept the Online Consultation Disclaimer before submitting.",
+		rmsImporting && "Wait for the document from DMS to finish attaching.",
+		manualDocsUploading && "Wait for your files to finish uploading.",
+	].filter((message): message is string => typeof message === "string")
 	// Step 1 (notarization) only needs files, and the firm notary they are sent to.
 	const uploadStepReady =
 		hasPhone &&
@@ -1650,6 +1672,16 @@ export function PrincipalUploadDocumentForm({
 					>
 						Back to upload
 					</Button>
+				) : null}
+				{(wizardStep === "details" || isConsultation) && submissionBlockers.length > 0 ? (
+					<div role="status" className="text-destructive basis-full text-sm">
+						<p className="font-medium">Before you can submit:</p>
+						<ul className="list-inside list-disc">
+							{submissionBlockers.map(message => (
+								<li key={message}>{message}</li>
+							))}
+						</ul>
+					</div>
 				) : null}
 				<Button
 					type={

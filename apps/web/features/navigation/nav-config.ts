@@ -112,8 +112,7 @@ export const enpNavHelpTextByHref: Record<string, string> = {
 	"/registry": "Your Electronic Notarial Book of notarial acts.",
 	"/enb-access": "Requests to access your notarial book entries.",
 	"/templates": "Document templates you can use and share.",
-	"/transactions":
-		"Your own requests: upload a document you want notarized, or book a session.",
+	"/transactions": "Your own requests: upload a document you want notarized, or book a session.",
 	"/notarized": "Your own documents that have been notarized.",
 	"/qchat": "Chat with clients and support.",
 	"/billing-accounts": "Your billing accounts and statements.",
@@ -152,7 +151,7 @@ export const adminNavItems: NavItem[] = [
 		label: "Users & Roles",
 		shortLabel: "Users",
 		href: "/admin/users" as Route,
-		roles: ["admin", "super_admin", "sub_org_admin"],
+		roles: ["admin", "super_admin"],
 	},
 	{
 		label: "ENP Onboarding",

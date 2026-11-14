@@ -44,7 +44,7 @@ export class AdminController {
 		})
 	}
 
-	@Roles(...TENANT_ADMIN_ROLES)
+	@Roles("admin", "super_admin")
 	@Implement(v1.admin.listUsers)
 	async listUsers(@Req() req: Request) {
 		return implement(v1.admin.listUsers).handler(async ({ input }) => {
