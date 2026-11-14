@@ -50,6 +50,7 @@ import {
 } from "@/features/edst/lib/edst-session-start-gate"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 import { DmPeerChatSheet } from "@/features/messages/components/dm-peer-chat-sheet"
+import { QsignPreSessionFieldsCard } from "@/features/qsign-signing/components/qsign-pre-session-fields-card"
 import { NextStepBanner } from "@/features/session-flow/components/next-step-banner"
 import {
 	clientAppointmentNextStep,
@@ -57,7 +58,6 @@ import {
 	enpAppointmentNextStep,
 	OPEN_QCHAT_ACTION,
 } from "@/features/session-flow/lib/next-step-guidance"
-import { QsignPreSessionFieldsCard } from "@/features/qsign-signing/components/qsign-pre-session-fields-card"
 import { SessionQreditsConsumedCard } from "@/features/tokens/components/session-qredits-consumed-card"
 
 import { canEnpRescheduleRenAppointment } from "../lib/can-enp-reschedule-ren"

@@ -57,7 +57,8 @@ export const qsignSigningContract = {
 		.route({
 			method: "POST",
 			path: "/qsign-signing/fields/placement-status",
-			summary: "Who may place fields on a qsign document now, and whether the ENP must confirm them",
+			summary:
+				"Who may place fields on a qsign document now, and whether the ENP must confirm them",
 			tags: ["Qsign signing"],
 		})
 		.input(SigningScopeSchema)

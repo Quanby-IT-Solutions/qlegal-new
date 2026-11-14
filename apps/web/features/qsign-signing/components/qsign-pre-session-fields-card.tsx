@@ -33,8 +33,8 @@ import {
 import { qsignFieldReviewMessage } from "../lib/field-placement-access"
 import {
 	openQsignWorkTab,
-	qsignPlotHref,
 	QSIGN_WORK_POPUP_BLOCKED,
+	qsignPlotHref,
 	subscribeQsignWorkDone,
 } from "../lib/qsign-work-tab"
 import { isQsignSigningProvider } from "../lib/signing-ui-data-source"
@@ -60,9 +60,8 @@ export function QsignPreSessionFieldsCard({ appointmentId }: { appointmentId: st
 			<CardHeader>
 				<CardTitle>Signature fields</CardTitle>
 				<CardDescription>
-					Place signer fields before the session so parties only need to sign once it opens.
-					Placing fields does not start the session. The notary certificate field is placed for
-					you.
+					Place signer fields before the session so parties only need to sign once it opens. Placing
+					fields does not start the session. The notary certificate field is placed for you.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-3">
@@ -122,7 +121,12 @@ function PreSessionDocumentRow({
 
 	function openEditor() {
 		const tab = openQsignWorkTab(
-			qsignPlotHref({ meetingId: appointmentId, documentId, documentName: docName, returnTo: "appointment" }),
+			qsignPlotHref({
+				meetingId: appointmentId,
+				documentId,
+				documentName: docName,
+				returnTo: "appointment",
+			}),
 			`qsign-plot-${appointmentId}-${documentId}`
 		)
 		if (!tab) {
@@ -149,7 +153,10 @@ function PreSessionDocumentRow({
 					{status.locked ? (
 						<Badge variant="secondary">Signing started</Badge>
 					) : status.confirmationRequired ? (
-						<Badge variant="outline" className="border-amber-500/50 text-amber-700 dark:text-amber-400">
+						<Badge
+							variant="outline"
+							className="border-amber-500/50 text-amber-700 dark:text-amber-400"
+						>
 							Needs your confirmation
 						</Badge>
 					) : status.fieldCount > 0 ? (
@@ -191,7 +198,11 @@ function PreSessionDocumentRow({
 						onClick={openEditor}
 					>
 						<HugeiconsIcon icon={MapsIcon} className="mr-1.5 size-3.5" />
-						{status.confirmationRequired ? "Review fields" : status.fieldCount > 0 ? "Edit fields" : "Plot fields"}
+						{status.confirmationRequired
+							? "Review fields"
+							: status.fieldCount > 0
+								? "Edit fields"
+								: "Plot fields"}
 					</Button>
 				) : null}
 			</div>

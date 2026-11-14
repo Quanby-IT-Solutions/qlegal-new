@@ -27,11 +27,11 @@ import {
 	qsignFieldReviewMessage,
 	qsignPlotReturnHref,
 } from "@/features/qsign-signing/lib/field-placement-access"
+import { returnToMeetingSession } from "@/features/qsign-signing/lib/qsign-work-tab"
 import {
 	isQsignSigningProvider,
 	placementSignersFromMeeting,
 } from "@/features/qsign-signing/lib/signing-ui-data-source"
-import { returnToMeetingSession } from "@/features/qsign-signing/lib/qsign-work-tab"
 
 export function QsignMeetingPlotPage({ meetingId }: { meetingId: string }) {
 	const searchParams = useSearchParams()

@@ -19,9 +19,9 @@ describe("field-placement-access", () => {
 	})
 
 	it("carries the pre-session return target on the plot link", () => {
-		expect(qsignPlotHref({ meetingId: "appt-1", documentId: "file-1", returnTo: "appointment" })).toBe(
-			"/appointments/appt-1/qsign-plot?documentFileId=file-1&returnTo=appointment"
-		)
+		expect(
+			qsignPlotHref({ meetingId: "appt-1", documentId: "file-1", returnTo: "appointment" })
+		).toBe("/appointments/appt-1/qsign-plot?documentFileId=file-1&returnTo=appointment")
 		expect(qsignPlotHref({ meetingId: "appt-1", documentId: "file-1", returnTo: "meeting" })).toBe(
 			"/appointments/appt-1/qsign-plot?documentFileId=file-1"
 		)

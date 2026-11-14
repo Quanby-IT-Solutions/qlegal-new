@@ -37,15 +37,13 @@ import {
 	type QsignPlotReturnTo,
 } from "@/features/qsign-signing/lib/field-placement-access"
 import {
-	isQsignSigningProvider,
-} from "@/features/qsign-signing/lib/signing-ui-data-source"
-import {
 	openQsignWorkTab,
+	QSIGN_WORK_POPUP_BLOCKED,
 	qsignPlotHref,
 	qsignSignHref,
-	QSIGN_WORK_POPUP_BLOCKED,
 	subscribeQsignWorkDone,
 } from "@/features/qsign-signing/lib/qsign-work-tab"
+import { isQsignSigningProvider } from "@/features/qsign-signing/lib/signing-ui-data-source"
 
 import {
 	useListMeetingDocumentSignerAssignmentsQuery,
@@ -249,7 +247,11 @@ export const DocumentActions = React.memo(function DocumentActions({
 	const signersStatusLoading = signersQ.isPending && signersResult === undefined
 	const isQsignPlacement = isQsignSigningProvider(signersResult?.signingProvider)
 	const placementScope = React.useMemo(
-		() => ({ kind: "meeting" as const, appointmentId: meetingId, documentFileObjectId: documentId }),
+		() => ({
+			kind: "meeting" as const,
+			appointmentId: meetingId,
+			documentFileObjectId: documentId,
+		}),
 		[documentId, meetingId]
 	)
 	const placementStatusQ = useFieldPlacementStatusQuery(placementScope, {

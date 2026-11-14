@@ -935,8 +935,7 @@ export class QsignSigningService {
 			.limit(1)
 		const status = appointment?.status ?? null
 		const closed = status === "ended" || status === "declined" || status === "cancelled"
-		const message =
-			actor === "secretary" || closed ? placementWindowMessage(status) : null
+		const message = actor === "secretary" || closed ? placementWindowMessage(status) : null
 		if (message) throw new ORPCError("CONFLICT", { message })
 		return status
 	}

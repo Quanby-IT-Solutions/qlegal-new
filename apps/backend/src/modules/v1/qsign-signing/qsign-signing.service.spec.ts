@@ -11,13 +11,13 @@ import { CompleteQsignSignatureRequestSchema, SigningFieldInputSchema } from "@r
 import { db } from "@/common/database/database.client"
 import type * as renderAdapter from "@/common/notarial/qlegal-notarial-render-adapter"
 
+import { secretaryCanActForEnp } from "../secretary/lib/secretary-can-act-for-enp"
 import { completeQsignSignatureRequestFromSignerFlow } from "./qsign-signing.assent"
 import { setOpenValidEnpKeystoreForTest } from "./qsign-signing.enp"
 import { setSigningGapsForTest } from "./qsign-signing.lock"
 import { offPageMessage, placementAccess } from "./qsign-signing.placement"
 import { QsignSigningService } from "./qsign-signing.service"
 import { isStepUp } from "./qsign-signing.step-up"
-import { secretaryCanActForEnp } from "../secretary/lib/secretary-can-act-for-enp"
 
 jest.mock("@/common/notarial/qlegal-notarial-render-adapter", () => {
 	const actual = jest.requireActual<typeof renderAdapter>(
@@ -1621,17 +1621,19 @@ describe("qsign signing placement", () => {
 					qsignFieldsSecretaryEditedBy: "sec-1",
 				},
 			})
-			expect(state.inserts.find(insert => insert.table === "signing_audit_events")?.values).toEqual([
-				expect.objectContaining({
-					event: "field_placed",
-					actorUserId: "sec-1",
-					createdAt: expect.any(Date),
-					metadata: expect.objectContaining({
-						actorRole: "secretary",
-						appointmentStatus: "confirmed",
+			expect(state.inserts.find(insert => insert.table === "signing_audit_events")?.values).toEqual(
+				[
+					expect.objectContaining({
+						event: "field_placed",
+						actorUserId: "sec-1",
+						createdAt: expect.any(Date),
+						metadata: expect.objectContaining({
+							actorRole: "secretary",
+							appointmentStatus: "confirmed",
+						}),
 					}),
-				}),
-			])
+				]
+			)
 			// Placing fields never starts the session.
 			expect(state.updates.some(update => update.table === "appointments")).toBe(false)
 		})
@@ -1699,7 +1701,10 @@ describe("qsign signing placement", () => {
 			state.fields = [{ id: "signed", signatureValue: "sig", signedAt: new Date() }]
 			await expect(
 				service().replaceSigningFields("sec-1", meetingScope, [meetingField])
-			).rejects.toMatchObject({ code: "CONFLICT", message: expect.stringContaining("already signed") })
+			).rejects.toMatchObject({
+				code: "CONFLICT",
+				message: expect.stringContaining("already signed"),
+			})
 			expect(state.deletes).toEqual([])
 		})
 

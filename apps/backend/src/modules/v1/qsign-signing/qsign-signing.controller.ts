@@ -66,12 +66,14 @@ export class QsignSigningController {
 
 	@Implement(v1.qsignSigning.getFieldPlacementStatus)
 	getFieldPlacementStatus(@Session() session: UserSession, @Req() req: Request) {
-		return implement(v1.qsignSigning.getFieldPlacementStatus).handler(async ({ input, context }) => {
-			return this.qsignSigningService.getFieldPlacementStatus(
-				resolveUserId(context, session, req),
-				input
-			)
-		})
+		return implement(v1.qsignSigning.getFieldPlacementStatus).handler(
+			async ({ input, context }) => {
+				return this.qsignSigningService.getFieldPlacementStatus(
+					resolveUserId(context, session, req),
+					input
+				)
+			}
+		)
 	}
 
 	@Implement(v1.qsignSigning.confirmSigningFields)

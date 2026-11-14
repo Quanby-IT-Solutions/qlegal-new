@@ -76,7 +76,11 @@ export function returnToMeetingSession(input: {
 	/** Fallback page when the tab cannot close. Defaults to the meeting. */
 	fallbackHref?: string
 }): void {
-	notifyQsignWorkDone({ meetingId: input.meetingId, documentId: input.documentId, kind: input.kind })
+	notifyQsignWorkDone({
+		meetingId: input.meetingId,
+		documentId: input.documentId,
+		kind: input.kind,
+	})
 	try {
 		if (window.opener && !window.opener.closed) {
 			window.opener.focus()
