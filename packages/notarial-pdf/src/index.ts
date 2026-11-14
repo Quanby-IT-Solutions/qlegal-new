@@ -163,6 +163,7 @@ export {
 	enpCommissionVerifyUrl,
 	REFERENCE_FRAME,
 	REFERENCE_SC_PORTALS,
+	referenceCardBorderPath,
 	referenceDocumentCard,
 	referenceHeaderLayout,
 	stampNotarialDocumentPages,

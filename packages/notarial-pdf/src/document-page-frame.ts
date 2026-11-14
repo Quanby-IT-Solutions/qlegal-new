@@ -43,7 +43,8 @@ import { drawQrCode } from "./stamp-verification.js"
  * flush with the measured left and right margins, so neither logo is stretched.
  *
  * The footer card is one raster on page 1 (object 37, 859×239, placed at
- * x 355.877, y 50.504, 214.531 × 59.528). Its border is rgb(38,38,38) and
+ * x 355.877, y 50.504, 214.531 × 59.528; size is kept, the position moved to
+ * the page corner by the owner's follow-up, see `cardRight`). Its border is rgb(38,38,38) and
  * its text is rgb(64,64,64). The seal, the text column and the QR are the
  * non-white regions of that raster, as fractions of the card.
  *
@@ -65,8 +66,13 @@ export const REFERENCE_FRAME = {
 	labelBaseline: 36,
 	cardWidth: 214.5311928,
 	cardHeight: 59.52755905511811,
-	cardRight: 25.511811023622047,
-	cardBottom: 50.503937007874015,
+	/**
+	 * Owner follow-up (QUA-561): the card sits flush in the bottom-right corner
+	 * of the visible page, zero margin on both sides. The reference had 25.51
+	 * right and 50.50 bottom; those are gone.
+	 */
+	cardRight: 0,
+	cardBottom: 0,
 	cardBorder: 0.5,
 	ruleY: 53,
 	ruleInset: 25.511811023622047,
@@ -208,6 +214,13 @@ export function enpCommissionVerifyUrl(
 	return `${origin}/verify/enp-commission?commission=${encodeURIComponent(commission)}&roll=${encodeURIComponent(roll)}`
 }
 
+/**
+ * The seal card's OUTER rectangle in displayed space: flush with the visible
+ * page's bottom-right corner, zero margin. Displayed space is the page's own
+ * effective box (CropBox, else MediaBox) with /Rotate applied (`pageFrameView`),
+ * so the same numbers land on the visible corner for every size, orientation,
+ * rotation and CropBox offset once the view's matrix maps them back.
+ */
 export function referenceDocumentCard(pageWidth: number, pageHeight: number): UserRect | null {
 	const scale = notarialFrameScale(pageWidth, pageHeight)
 	const width = REFERENCE_FRAME.cardWidth * scale
@@ -216,6 +229,24 @@ export function referenceDocumentCard(pageWidth: number, pageHeight: number): Us
 	const y = REFERENCE_FRAME.cardBottom * scale
 	if (x < 0 || y < 0 || x + width > pageWidth + 0.5 || y + height > pageHeight + 0.5) return null
 	return { x, y, width, height }
+}
+
+/**
+ * The path the card border is stroked on. A stroke is centred on its path, so
+ * a path on the page edge loses half its width off the page. The path is
+ * inset by half the border width on every side: the outer edge of the stroke
+ * is then exactly the card's outer rectangle, on the corner, fully visible.
+ */
+export function referenceCardBorderPath(card: UserRect): UserRect & { borderWidth: number } {
+	const borderWidth = REFERENCE_FRAME.cardBorder * (card.width / REFERENCE_FRAME.cardWidth)
+	const half = borderWidth / 2
+	return {
+		x: card.x + half,
+		y: card.y + half,
+		width: card.width - borderWidth,
+		height: card.height - borderWidth,
+		borderWidth,
+	}
 }
 
 /**
@@ -422,14 +453,15 @@ function headerClearOf(
 }
 
 function drawSealCard(page: PDFPage, card: UserRect, drawn: StampDraw) {
+	const path = referenceCardBorderPath(card)
 	page.drawRectangle({
-		x: card.x,
-		y: card.y,
-		width: card.width,
-		height: card.height,
+		x: path.x,
+		y: path.y,
+		width: path.width,
+		height: path.height,
 		color: PAPER,
 		borderColor: CARD_RULE,
-		borderWidth: REFERENCE_FRAME.cardBorder * (card.width / REFERENCE_FRAME.cardWidth),
+		borderWidth: path.borderWidth,
 	})
 	if (!drawn.notary?.name.trim()) return
 
