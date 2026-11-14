@@ -95,6 +95,22 @@ export type IenPrepareChecklistRow = {
 	signer?: { firstName: string; lastName: string; email: string; role: "principal" | "witness" }
 }
 
+function checklistSignerFromParty(
+	party: IenPrepareChecklistParty,
+	email: string
+): NonNullable<IenPrepareChecklistRow["signer"]> {
+	const names = splitIenPrepareSignerName(party)
+	return {
+		firstName: names.firstName,
+		lastName: names.lastName,
+		email,
+		role:
+			party.partyIndex === 0 || storedSigningPartyRole(party.role) === "client"
+				? "principal"
+				: "witness",
+	}
+}
+
 export function buildIenPrepareChecklistRows(args: {
 	parties: IenPrepareChecklistParty[]
 	signingMode: "live" | "pre_signed"
@@ -136,15 +152,16 @@ export function buildIenPrepareChecklistRows(args: {
 				kind: "presigned",
 				label: displayName || email || `Party ${party.partyIndex + 1}`,
 				email: party.email?.trim() || email,
-				roleLabel: `${roleLabel} · viewer`,
-				selectable: false,
-				checked: false,
-				disabled: true,
+				roleLabel: "Viewer · Presigned",
+				selectable: Boolean(email) && email !== enpEmail,
+				checked: Boolean(email) && selected.has(email),
+				disabled: !email,
 				badge: formatPresignedPartyBadge({
 					signingStatus: "pre_signed",
 					signedAt: party.signedAt,
 					signedLocation: party.signedLocation,
 				}),
+				signer: email ? checklistSignerFromParty(party, email) : undefined,
 			})
 			continue
 		}
@@ -158,17 +175,7 @@ export function buildIenPrepareChecklistRows(args: {
 			checked: Boolean(email) && selected.has(email),
 			disabled: !email,
 			badge: null,
-			signer: email
-				? {
-						firstName: names.firstName,
-						lastName: names.lastName,
-						email,
-						role:
-							party.partyIndex === 0 || storedSigningPartyRole(party.role) === "client"
-								? "principal"
-								: "witness",
-					}
-				: undefined,
+			signer: email ? checklistSignerFromParty(party, email) : undefined,
 		})
 	}
 	return rows
@@ -180,7 +187,6 @@ export function defaultSelectedIenPrepareEmails(
 	party0Email?: string | null
 ): string[] {
 	return parties
-		.filter(party => isIenPreparePartyToSign(party, signingMode))
 		.map(party => resolveIenPreparePartyEmail(party, party0Email))
 		.filter(Boolean)
 }
@@ -208,6 +214,7 @@ export function ienPrepareSignerCap(args: {
 export function quoteSignersFromChecklistSelection(rows: IenPrepareChecklistRow[]): {
 	additionalPrincipals: { firstName: string; lastName: string; email: string }[]
 	witnesses: { firstName: string; lastName: string; email: string }[]
+	presignedViewers: { firstName: string; lastName: string; email: string }[]
 } {
 	const selected = rows.filter(row => row.kind === "to_sign" && row.checked && row.signer)
 	const principals = selected.filter(row => row.signer?.role === "principal").map(row => ({
@@ -220,6 +227,12 @@ export function quoteSignersFromChecklistSelection(rows: IenPrepareChecklistRow[
 		lastName: row.signer!.lastName,
 		email: row.signer!.email,
 	}))
-	return { additionalPrincipals: principals, witnesses }
+	const presignedViewers = rows
+		.filter(row => row.kind === "presigned" && row.checked && row.signer)
+		.map(row => ({
+			firstName: row.signer!.firstName,
+			lastName: row.signer!.lastName,
+			email: row.signer!.email,
+		}))
+	return { additionalPrincipals: principals, witnesses, presignedViewers }
 }
-

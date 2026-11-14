@@ -5,6 +5,8 @@ import { describe, expect, it } from "vitest"
 import { IenPrepareSignerChecklist } from "./ien-prepare-signer-checklist"
 import {
 	IEN_PREPARE_SAVE_SIGNERS_HINT,
+	quoteSignersFromChecklistSelection,
+	buildIenPrepareChecklistRows,
 	shouldDisableIenPreparePlot,
 } from "../lib/ien-prepare-signer-checklist"
 
@@ -40,8 +42,10 @@ const mixedParties = [
 	},
 ]
 
+const defaultSelected = ["chano@example.com", "ben@example.com", "ana@example.com"]
+
 function ChecklistHarness() {
-	const [selected, setSelected] = useState(["chano@example.com", "ben@example.com"])
+	const [selected, setSelected] = useState(defaultSelected)
 	const [saved, setSaved] = useState(false)
 	const plotDisabled = shouldDisableIenPreparePlot({
 		signingMode: "pre_signed",
@@ -67,18 +71,44 @@ function ChecklistHarness() {
 				Plot signature
 			</button>
 			{plotDisabled ? <p>{IEN_PREPARE_SAVE_SIGNERS_HINT}</p> : null}
+			<p data-testid="payload-viewers">
+				{quoteSignersFromChecklistSelection(
+					buildIenPrepareChecklistRows({
+						parties: mixedParties,
+						signingMode: "pre_signed",
+						sessionEnp: { firstName: "Christian", lastName: "ENP", email: "enp@example.com" },
+						selectedEmails: selected,
+					})
+				).presignedViewers.map(viewer => viewer.email).join(",")}
+			</p>
 		</div>
 	)
 }
 
 describe("IenPrepareSignerChecklist", () => {
-	it("shows a Presigned badge, lets the ENP toggle to_sign checkboxes, and keeps Plot locked until save", () => {
+	it("renders a presigned checkbox, lets the ENP toggle it without counting toward the cap, and keeps Plot locked until save", () => {
 		render(<ChecklistHarness />)
 
 		expect(screen.getByText("Presigned")).toBeInTheDocument()
+		expect(screen.getByText("Viewer \u00b7 Presigned")).toBeInTheDocument()
 		expect(screen.getByText(/Quezon City/)).toBeInTheDocument()
+		expect(screen.getByText(/Presigned parties stay viewers and do not count/)).toBeInTheDocument()
+
 		const chano = screen.getByRole("checkbox", { name: /Select chano montesor as a signer/i })
+		const ana = screen.getByRole("checkbox", { name: /Include Ana Viewer as a viewer/i })
 		expect(chano).toBeChecked()
+		expect(ana).toBeChecked()
+		expect(screen.getByTestId("payload-viewers")).toHaveTextContent("ana@example.com")
+
+		fireEvent.click(ana)
+		expect(ana).not.toBeChecked()
+		expect(screen.getByTestId("payload-viewers")).toHaveTextContent("")
+
+		// Cap is ENP + 2 to_sign. Re-including the presigned viewer must still work.
+		fireEvent.click(ana)
+		expect(ana).toBeChecked()
+		expect(screen.getByTestId("payload-viewers")).toHaveTextContent("ana@example.com")
+
 		fireEvent.click(chano)
 		expect(chano).not.toBeChecked()
 
@@ -94,7 +124,7 @@ describe("IenPrepareSignerChecklist", () => {
 			<IenPrepareSignerChecklist
 				parties={mixedParties}
 				sessionEnp={{ firstName: "Christian", lastName: "ENP", email: "enp@example.com" }}
-				selectedEmails={["chano@example.com", "ben@example.com"]}
+				selectedEmails={defaultSelected}
 				onSelectedEmailsChange={() => {}}
 			/>
 		)
