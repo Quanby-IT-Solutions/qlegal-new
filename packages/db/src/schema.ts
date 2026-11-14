@@ -4687,6 +4687,7 @@ export const signingAuditEvents = createTable(
 				| "completed"
 				| "notarized"
 				| "sealed"
+				| "fields_confirmed"
 			>(),
 		assentVersionId: t.text("assent_version_id"),
 		clientTimezone: t.text("client_timezone"),
@@ -4700,7 +4701,7 @@ export const signingAuditEvents = createTable(
 		index("signing_audit_events_created_at_idx").on(t.createdAt),
 		check(
 			"signing_audit_events_event_chk",
-			sql`${t.event} IN ('field_placed', 'field_signed', 'field_cleared', 'fields_batch_signed', 'assent_accepted', 'declined', 'completed', 'notarized', 'sealed')`
+			sql`${t.event} IN ('field_placed', 'field_signed', 'field_cleared', 'fields_batch_signed', 'assent_accepted', 'declined', 'completed', 'notarized', 'sealed', 'fields_confirmed')`
 		),
 		check(
 			"signing_audit_events_scope_chk",
@@ -5301,6 +5302,16 @@ export const appointmentDocuments = createTable(
 		 * Set when a recording-access-extension bank transfer is confirmed.
 		 */
 		accessUntil: t.timestamp("access_until"),
+		/**
+		 * Qsign field placement review. Set when the ENP's assigned secretary places or
+		 * changes this document's signer fields; the ENP must confirm before signing opens.
+		 */
+		qsignFieldsSecretaryEditedAt: t.timestamp("qsign_fields_secretary_edited_at"),
+		/** User id of that secretary (no FK, like the audit trail: users are soft-deleted). */
+		qsignFieldsSecretaryEditedBy: t.text("qsign_fields_secretary_edited_by"),
+		/** Last ENP "Confirm fields". Stale when older than the last secretary edit. */
+		qsignFieldsConfirmedAt: t.timestamp("qsign_fields_confirmed_at"),
+		qsignFieldsConfirmedBy: t.text("qsign_fields_confirmed_by"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
 	t => [
