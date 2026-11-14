@@ -36,8 +36,6 @@ describe("secretary navigation", () => {
 	})
 })
 
-
-
 describe("ENP navigation", () => {
 	it("shows Available Documents only to ENPs and keeps Appointments", () => {
 		expect(getNavItemsByRole("enp")).toContainEqual(
@@ -90,6 +88,37 @@ describe("admin navigation", () => {
 		expect(getNavItemsByRole("admin")).not.toContainEqual(
 			expect.objectContaining({ href: "/admin/notarization-logs" })
 		)
+	})
+
+	it("shows Users & Roles to platform admins only", () => {
+		expect(getNavItemsByRole("super_admin")).toContainEqual(
+			expect.objectContaining({ href: "/admin/users", label: "Users & Roles" })
+		)
+		expect(getNavItemsByRole("admin")).toContainEqual(
+			expect.objectContaining({ href: "/admin/users", label: "Users & Roles" })
+		)
+		expect(getNavItemsByRole("sub_org_admin")).not.toContainEqual(
+			expect.objectContaining({ href: "/admin/users" })
+		)
+	})
+
+	it("keeps firm operations pages for sub-org admins", () => {
+		const hrefs = getNavItemsByRole("sub_org_admin").map(item => item.href)
+		expect(hrefs).toEqual(
+			expect.arrayContaining([
+				"/admin",
+				"/admin/messages",
+				"/admin/enterprises",
+				"/admin/secretaries",
+				"/admin/branding",
+				"/admin/clients",
+				"/admin/billing-accounts",
+				"/admin/intake",
+				"/admin/payments",
+				"/admin/tokens",
+			])
+		)
+		expect(hrefs).not.toContain("/admin/users")
 	})
 })
 
