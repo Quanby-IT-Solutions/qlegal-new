@@ -44,7 +44,7 @@ import { drawQrCode } from "./stamp-verification.js"
  *
  * The footer card is one raster on page 1 (object 37, 859×239, placed at
  * x 355.877, y 50.504, 214.531 × 59.528; size is kept, the position moved to
- * the page corner by the owner's follow-up, see `cardRight`). Its border is rgb(38,38,38) and
+ * the page corner, `CARD_CORNER_MARGIN` in, by the owner's follow-up). Its border is rgb(38,38,38) and
  * its text is rgb(64,64,64). The seal, the text column and the QR are the
  * non-white regions of that raster, as fractions of the card.
  *
@@ -52,6 +52,15 @@ import { drawQrCode } from "./stamp-verification.js"
  * The certificate rule is y=53, x 25.512–569.488, 0.5pt, rgb(0.2,0.2,0.2).
  * The certificate does not carry the footer card.
  */
+/**
+ * The single margin, in points, between the seal card's outer edge and the
+ * visible page's right and bottom edges. It is applied in displayed space (the
+ * page's effective box with /Rotate applied), so it is the same 6pt on both
+ * edges for every size, orientation, rotation and CropBox offset. It is
+ * absolute, not scaled with the page.
+ */
+export const CARD_CORNER_MARGIN = 6
+
 export const REFERENCE_FRAME = {
 	headerHeight: 33.307087,
 	headerTop: 17.757874,
@@ -67,12 +76,13 @@ export const REFERENCE_FRAME = {
 	cardWidth: 214.5311928,
 	cardHeight: 59.52755905511811,
 	/**
-	 * Owner follow-up (QUA-561): the card sits flush in the bottom-right corner
-	 * of the visible page, zero margin on both sides. The reference had 25.51
-	 * right and 50.50 bottom; those are gone.
+	 * Owner follow-up (QUA-561, QUA-567): the card sits in the bottom-right
+	 * corner of the visible page with an equal margin right and bottom. The
+	 * reference had 25.51 right and 50.50 bottom. Flush (0) lost the border in
+	 * viewers that crop at the page edge, so it is `CARD_CORNER_MARGIN`.
 	 */
-	cardRight: 0,
-	cardBottom: 0,
+	cardRight: CARD_CORNER_MARGIN,
+	cardBottom: CARD_CORNER_MARGIN,
 	cardBorder: 0.5,
 	ruleY: 53,
 	ruleInset: 25.511811023622047,
@@ -215,8 +225,8 @@ export function enpCommissionVerifyUrl(
 }
 
 /**
- * The seal card's OUTER rectangle in displayed space: flush with the visible
- * page's bottom-right corner, zero margin. Displayed space is the page's own
+ * The seal card's OUTER rectangle in displayed space: `CARD_CORNER_MARGIN`
+ * (6pt) in from the visible page's right and bottom edges. Displayed space is the page's own
  * effective box (CropBox, else MediaBox) with /Rotate applied (`pageFrameView`),
  * so the same numbers land on the visible corner for every size, orientation,
  * rotation and CropBox offset once the view's matrix maps them back.
@@ -225,8 +235,8 @@ export function referenceDocumentCard(pageWidth: number, pageHeight: number): Us
 	const scale = notarialFrameScale(pageWidth, pageHeight)
 	const width = REFERENCE_FRAME.cardWidth * scale
 	const height = REFERENCE_FRAME.cardHeight * scale
-	const x = pageWidth - REFERENCE_FRAME.cardRight * scale - width
-	const y = REFERENCE_FRAME.cardBottom * scale
+	const x = pageWidth - REFERENCE_FRAME.cardRight - width
+	const y = REFERENCE_FRAME.cardBottom
 	if (x < 0 || y < 0 || x + width > pageWidth + 0.5 || y + height > pageHeight + 0.5) return null
 	return { x, y, width, height }
 }
@@ -360,6 +370,14 @@ function drawDocumentPage(
 			part: "footer",
 			reason: "footer seal card would cover document content",
 		})
+	} else if (overlaps(card, pageLabelBox(index, drawn, view).rect)) {
+		// A page too narrow for both: the label is centred and stays put, so the
+		// card is the one that gives way.
+		skips.push({
+			pageNumber: index + 1,
+			part: "footer",
+			reason: "footer seal card would overlap the page label",
+		})
 	} else {
 		drawSealCard(page, card, drawn)
 	}
@@ -388,6 +406,21 @@ function drawCertificateFooter(
 	drawPageLabel(page, index, drawn, skips, view, contentPieces(page))
 }
 
+/** 'Page X of N': centred, baseline 36 x scale. Shared with the card's collision check. */
+function pageLabelBox(index: number, drawn: StampDraw, view: ReturnType<typeof pageFrameView>) {
+	const scale = notarialFrameScale(view.visualWidth, view.visualHeight)
+	const size = REFERENCE_FRAME.labelSize * scale
+	const label = `Page ${index + 1} of ${drawn.totalPages}`
+	const labelWidth = drawn.helvetica.widthOfTextAtSize(label, size)
+	const x = (view.visualWidth - labelWidth) / 2
+	const y = REFERENCE_FRAME.labelBaseline * scale
+	return { label, size, x, y, rect: { x, y, width: labelWidth, height: size } }
+}
+
+function overlaps(a: UserRect, b: UserRect): boolean {
+	return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+}
+
 function drawPageLabel(
 	page: PDFPage,
 	index: number,
@@ -396,13 +429,7 @@ function drawPageLabel(
 	view: ReturnType<typeof pageFrameView>,
 	content: UserRect[]
 ) {
-	const scale = notarialFrameScale(view.visualWidth, view.visualHeight)
-	const size = REFERENCE_FRAME.labelSize * scale
-	const label = `Page ${index + 1} of ${drawn.totalPages}`
-	const labelWidth = drawn.helvetica.widthOfTextAtSize(label, size)
-	const x = (view.visualWidth - labelWidth) / 2
-	const y = REFERENCE_FRAME.labelBaseline * scale
-	const rect = { x, y, width: labelWidth, height: size }
+	const { label, size, x, y, rect } = pageLabelBox(index, drawn, view)
 	if (y < 0 || x < 0) {
 		skips.push({
 			pageNumber: index + 1,

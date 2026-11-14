@@ -163,6 +163,7 @@ export {
 	enpCommissionVerifyUrl,
 	REFERENCE_FRAME,
 	REFERENCE_SC_PORTALS,
+	CARD_CORNER_MARGIN,
 	referenceCardBorderPath,
 	referenceDocumentCard,
 	referenceHeaderLayout,
