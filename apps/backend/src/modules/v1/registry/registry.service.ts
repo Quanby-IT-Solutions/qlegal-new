@@ -150,6 +150,11 @@ import {
 } from "./lib/complete-registry-act-on-qsign-seal"
 import { allocateEnbEntries, registryFieldsFromEntryNumber } from "./lib/enb-entry-allocation"
 import { loadAllocationCursor, lookupLockedEdstEntryNumber } from "./lib/enb-entry-allocation.db"
+import { loadSealedQsignPdfBytes } from "./lib/load-sealed-qsign-pdf"
+import {
+	MONTHLY_BOOK_BLOCKING_UPLOAD_STATUSES,
+	monthlyBookUploadGateFromRows,
+} from "./lib/monthly-book-upload-gate"
 import {
 	isSealedQsignProject,
 	MID_SESSION_INCOMPLETE_REASON,
@@ -2355,6 +2360,7 @@ export class RegistryService {
 					enpUserId: quicksignProjects.enpUserId,
 					documentFileObjectId: quicksignProjects.documentFileObjectId,
 					appointmentId: quicksignProjects.appointmentId,
+					sealedAt: quicksignProjects.sealedAt,
 				})
 				.from(quicksignProjects)
 				.where(
@@ -4162,8 +4168,25 @@ export class RegistryService {
 		const stored = await fetchPdf(row.documentUrl?.trim())
 		if (stored) return { bytes: stored, fileName }
 
-		// Stored DocOnChain links are pre-signed and expire; resolve a fresh one from the file object.
 		if (!documentFileObjectId) return null
+
+		// A sealed QSIGN package is read from file storage, not over HTTP (QUA-614).
+		const qsignProject = await this.loadQuicksignProjectForDocument(
+			enpUserId,
+			documentFileObjectId,
+			row.appointmentId
+		)
+		if (qsignProject?.signingProvider === "qsign") {
+			const sealed = await loadSealedQsignPdfBytes(
+				qsignProject,
+				fileId => this.files.readStoredFileBuffer(fileId),
+				message =>
+					this.log.warn(`Sealed QSIGN PDF unreadable for act ${row.id}: ${message.slice(0, 200)}`)
+			)
+			return sealed ? { bytes: sealed, fileName } : null
+		}
+
+		// Stored DocOnChain links are pre-signed and expire; resolve a fresh one from the file object.
 		const fresh = await fetchPdf(
 			await this.resolveNotarizedPdfUrlForRegistryAct(
 				enpUserId,
@@ -4349,6 +4372,7 @@ export class RegistryService {
 			const skipped =
 				detail.includes("once the month has ended") ||
 				detail.includes("not synced") ||
+				detail.includes("document upload") ||
 				detail.includes("not configured") ||
 				detail.includes("Notary Public Number")
 			this.log.warn(
@@ -4459,6 +4483,38 @@ export class RegistryService {
 		}
 	}
 
+	/**
+	 * QUA-614 gate for the monthly book. An act that registered with the Supreme Court but whose
+	 * document upload failed (or never had a PDF) must not go out in a book SC accepts only once,
+	 * so the submit is refused, naming the entries, until the upload is retried. Void entries and
+	 * incomplete slots (registered without a PDF by design) are exempt. Returns null when clear.
+	 */
+	private async monthlyBookUploadGateMessage(
+		monthActs: RegistryAct[],
+		bookLabel: string
+	): Promise<string | null> {
+		const candidates = monthActs.filter(a => a.completionStatus === "completed")
+		if (candidates.length === 0) return null
+		const rows = await db
+			.select({
+				id: registryActs.id,
+				actNumber: registryActs.actNumber,
+				entryNumber: registryActs.entryNumber,
+				scUploadStatus: registryActs.scUploadStatus,
+			})
+			.from(registryActs)
+			.where(
+				and(
+					inArray(
+						registryActs.id,
+						candidates.map(a => a.id)
+					),
+					inArray(registryActs.scUploadStatus, [...MONTHLY_BOOK_BLOCKING_UPLOAD_STATUSES])
+				)
+			)
+		return monthlyBookUploadGateFromRows(rows, bookLabel)
+	}
+
 	private async submitMonthlyBookToSupremeCourt(
 		enpUserId: string,
 		bookYearKey: string,
@@ -4474,6 +4530,8 @@ export class RegistryService {
 				`${pendingSyncCount} ${pendingSyncCount === 1 ? "entry in" : "entries in"} ${bookLabel} ${pendingSyncCount === 1 ? "is" : "are"} not synced to the Supreme Court yet. Sync every entry first — SC accepts each monthly book only once.`
 			)
 		}
+		const uploadBlocked = await this.monthlyBookUploadGateMessage(monthActs, bookLabel)
+		if (uploadBlocked) throw new BadRequestException(uploadBlocked)
 		if (!supremeCourtIsConfigured()) {
 			throw new BadRequestException(
 				"Supreme Court API is not configured on this server (SUPREME_COURT_* env vars)."
