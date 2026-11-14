@@ -1,11 +1,12 @@
 import {
 	enbFacilityNameForBrand,
 	enpRemarksForNotarialBook,
+	formatPartyGovernmentIdEvidence,
 	manilaBookYearKey,
 	NOTARIAL_BOOK_ADDRESS_MISSING,
-	NOTARIAL_BOOK_ID_TYPE_MISSING,
 	notarialBookDocumentStatusLines,
-	resolvePartyGovernmentIdType,
+	notarialBookLocationLines,
+	resolvePartyGovernmentId,
 	type EnbAccessRequest,
 	type UserProfile,
 } from "@repo/contracts"
@@ -68,20 +69,28 @@ function escapeHtml(value: string): string {
 function formatEnpDisplayName(profile: UserProfile): string {
 	const prefix = profile.namePrefix?.trim()
 	const name = profile.name.trim()
-	return prefix ? `${prefix} ${name}` : name
+	// The profile name can already carry the honorific ("Atty. Elena Reyes").
+	if (!prefix || name.toLowerCase().startsWith(prefix.toLowerCase())) return name
+	return `${prefix} ${name}`
 }
 
 function formatCommissionDate(iso: string | null | undefined): string {
 	if (!iso?.trim()) return "—"
 	const d = new Date(iso)
 	if (Number.isNaN(d.getTime())) return iso
-	return d.toLocaleDateString("en-PH", { day: "2-digit", month: "long", year: "numeric" })
+	return d.toLocaleDateString("en-PH", {
+		timeZone: "Asia/Manila",
+		day: "2-digit",
+		month: "long",
+		year: "numeric",
+	})
 }
 
 function formatShortDateTime(iso: string): string {
 	const d = new Date(iso)
 	if (Number.isNaN(d.getTime())) return iso
 	return d.toLocaleString("en-PH", {
+		timeZone: "Asia/Manila",
 		day: "2-digit",
 		month: "short",
 		year: "numeric",
@@ -127,13 +136,14 @@ function partyBlocks(
 	if (parties.length === 0) return EMPTY
 	return parties
 		.map(party => {
-			const evidence =
-				resolvePartyGovernmentIdType(
+			const evidence = formatPartyGovernmentIdEvidence(
+				resolvePartyGovernmentId(
 					act.partyIdentityEvidence,
 					party.name,
 					role,
 					parties.map(p => p.name)
-				) ?? NOTARIAL_BOOK_ID_TYPE_MISSING
+				)
+			)
 			return `<div class="party">${lines([party.name, party.address])}<div class="evidence">${text(evidence)}</div></div>`
 		})
 		.join("")
@@ -189,8 +199,18 @@ function notarialActCell(act: RegistryAct): string {
 function dateTimeCell(iso: string): string {
 	const d = new Date(iso)
 	if (Number.isNaN(d.getTime())) return text(iso)
-	const date = d.toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" })
-	const time = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false })
+	const date = d.toLocaleDateString("en-GB", {
+		timeZone: "Asia/Manila",
+		day: "2-digit",
+		month: "long",
+		year: "numeric",
+	})
+	const time = d.toLocaleTimeString("en-GB", {
+		timeZone: "Asia/Manila",
+		hour: "2-digit",
+		minute: "2-digit",
+		hour12: false,
+	})
 	return `${text(date)}<br /><br />${text(time)}`
 }
 
@@ -254,34 +274,16 @@ function resolveFeeColumn(act: RegistryAct): string {
 	return formatRegistryBookFee(act)
 }
 
-function partySigningPlace(act: RegistryAct): string {
-	const places: string[] = []
-	const seen = new Set<string>()
-	for (const raw of act.partySigningLocations ?? []) {
-		const place = raw.trim()
-		if (!place || seen.has(place)) continue
-		seen.add(place)
-		places.push(place)
-	}
-	return places.join("; ")
-}
-
-/** Book/page text and the empty dash are not a place of signing. */
-function listedLocation(act: RegistryAct): string {
-	const listed = act.location?.trim() ?? ""
-	if (!listed || listed === "—") return ""
-	if (listed.startsWith("Book ")) return ""
-	return listed
-}
-
+/** The same resolver as the registry detail and the book PDF, so all four show one place. */
 function locationCell(act: RegistryAct): string {
-	const geolocation =
-		act.notarizationLocation?.trim() || listedLocation(act) || partySigningPlace(act) || ""
-	const abroad = /embassy|consular|honorary consul|extraterritorial/i.test(geolocation)
-	const items = abroad
-		? [`Party is abroad (${geolocation})`]
-		: ["All parties are within the Philippines", ...(geolocation ? [geolocation] : [])]
-	return bulletList(items)
+	return bulletList(
+		notarialBookLocationLines({
+			notarizationLocation: act.notarizationLocation,
+			appointmentLocation: act.appointmentLocation,
+			listedLocation: act.location,
+			partySigningLocations: act.partySigningLocations,
+		})
+	)
 }
 
 function remarksCell(act: RegistryAct): string {

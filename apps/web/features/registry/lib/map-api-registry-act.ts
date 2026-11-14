@@ -1,4 +1,4 @@
-import type { RegistryAct as RegistryActApi } from "@repo/contracts"
+import { notarialBookLocationLabel, type RegistryAct as RegistryActApi } from "@repo/contracts"
 
 import type { RegistryAct, RegistryPrincipal, SCSyncStatus } from "./fixtures"
 
@@ -54,13 +54,17 @@ function splitParties(api: RegistryActApi): {
 	return { principals, witnesses, witnessAddressByName }
 }
 
+/**
+ * Where the parties were, from the one resolver the book PDF, print view and CSV also use: the lobby
+ * geolocation, then the place on the appointment, then the places the client gave for each signer,
+ * then the notarial book's own statement. Never the book and page number (QUA-622).
+ */
 function formatLocation(api: RegistryActApi): string {
-	const geolocation = api.notarizationLocation?.trim()
-	if (geolocation) return geolocation
-	const book = api.bookNo?.trim()
-	const page = api.pageNo?.trim()
-	if (book || page) return [`Book ${book ?? "—"}`, `Page ${page ?? "—"}`].join(" · ")
-	return "—"
+	return notarialBookLocationLabel({
+		notarizationLocation: api.notarizationLocation,
+		appointmentLocation: api.appointmentLocation,
+		partySigningLocations: api.partySigningLocations,
+	})
 }
 
 function parseScExternalRefs(ref: string | null | undefined): { nrid: string; nrn: string } {
@@ -133,6 +137,7 @@ export function mapApiRegistryActToRow(api: RegistryActApi): RegistryAct {
 		partyIdentityEvidence: api.partyIdentityEvidence ?? [],
 		witnesses,
 		location: formatLocation(api),
+		appointmentLocation: api.appointmentLocation?.trim() || null,
 		documentUrl: api.documentUrl ?? "",
 		documentFileObjectId: api.documentFileObjectId ?? null,
 		projectUuid: api.doconchainProjectUuid?.trim() || null,

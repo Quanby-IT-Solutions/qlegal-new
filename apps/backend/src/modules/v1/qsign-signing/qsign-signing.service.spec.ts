@@ -215,9 +215,11 @@ describe("qsign signing placement", () => {
 		const method = source.slice(start, end)
 		expect(method).toMatch(/ensureNotaryCertificateSignatureField/)
 		expect(method).toMatch(/certificatePages > 0/)
-		// Ceremony viewers use loadParty; only the ENP provisions the cert field.
-		expect(method).toMatch(/await this\.loadParty\(/)
-		expect(method).toMatch(/userId === party\.enpUserId/)
+		// Ceremony viewers and the ENP's assigned secretary load through loadPlacementViewer
+		// (which wraps loadParty); only the ENP or that secretary preparing it provisions
+		// the cert field (#1005).
+		expect(method).toMatch(/await this\.loadPlacementViewer\(/)
+		expect(method).toMatch(/userId === party\.enpUserId \|\| party\.secretaryViewer/)
 	})
 
 	beforeAll(async () => {
@@ -277,9 +279,10 @@ describe("qsign signing placement", () => {
 			url: "https://signed.example/object?X-Amz-Expires=300&X-Amz-Signature=abc",
 			expiresInSeconds: 300,
 		})
-		files.openDownloadStreamById.mockResolvedValue({
+		// A fresh stream per open: a test that calls the service in a loop reads the file each time.
+		files.openDownloadStreamById.mockImplementation(async () => ({
 			stream: Readable.from([Buffer.from(pdfBytes)]),
-		})
+		}))
 		// `scripts/run-jest.cjs` calls `jest.run()` and never sets NODE_ENV.
 		// `jest-cli/bin/jest.js` sets it to "test" only when it is unset, so a
 		// worker started by the package script keeps the parent value

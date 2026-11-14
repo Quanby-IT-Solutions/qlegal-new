@@ -64,7 +64,12 @@ describe("MeetingSignersService.setMeetingDocumentSigners pre-session window", (
 		internals.listMeetingSignerParticipants = jest
 			.fn()
 			.mockResolvedValue([{ userId: "client-1", pendingJoin: false }])
-		internals.loadSignerUserMeta = jest.fn().mockResolvedValue(new Map())
+		internals.loadSignerUserMeta = jest.fn().mockResolvedValue(
+			new Map([
+				["client-1", { firstName: "Client", lastName: "One", email: "client-1@example.test" }],
+				["enp-1", { firstName: "Enp", lastName: "One", email: "enp-1@example.test" }],
+			])
+		)
 		internals.enforceQuoteParticipantModes = jest.fn().mockResolvedValue(undefined)
 		const assign = (actorUserId: string) =>
 			service.setMeetingDocumentSigners({ userId: actorUserId } as never, "apt-1", "doc-1", [

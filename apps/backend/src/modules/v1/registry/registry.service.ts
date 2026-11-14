@@ -593,6 +593,14 @@ function entryNumberForActFields(row: {
 	})
 }
 
+/**
+ * The place on the linked appointment (`appointments.location`). Every act the service returns
+ * carries it, so the detail, book PDF, print view and CSV resolve the same location (QUA-622).
+ */
+function withAppointmentPlace(act: RegistryAct, place: string | null | undefined): RegistryAct {
+	return { ...act, appointmentLocation: place?.trim() || null }
+}
+
 function rowToAct(
 	row: typeof registryActs.$inferSelect,
 	sessionMode: "remote" | "in_person" | "hybrid" | null = null,
@@ -2420,6 +2428,7 @@ export class RegistryService {
 				row: registryActs,
 				sessionMode: appointments.sessionMode,
 				appointmentPurpose: appointments.description,
+				appointmentLocation: appointments.location,
 				appointmentStatus: appointments.status,
 				appointmentCancelReason: appointments.declineReason,
 			})
@@ -2466,7 +2475,14 @@ export class RegistryService {
 		)
 		const acts = visibleRows.map(
 			(
-				{ row, sessionMode, appointmentPurpose, appointmentStatus, appointmentCancelReason },
+				{
+					row,
+					sessionMode,
+					appointmentPurpose,
+					appointmentLocation,
+					appointmentStatus,
+					appointmentCancelReason,
+				},
 				index
 			) => ({
 				...rowToAct(
@@ -2474,6 +2490,7 @@ export class RegistryService {
 					sessionMode ?? null,
 					appointmentPurpose
 				),
+				appointmentLocation: appointmentLocation?.trim() || null,
 				appointmentStatus: appointmentStatus ?? null,
 				appointmentCancelReason: appointmentCancelReason?.trim() || null,
 			})
@@ -2737,7 +2754,10 @@ export class RegistryService {
 	async findOneForEnp(enpUserId: string, id: string): Promise<RegistryAct> {
 		const loaded = await this.loadActRowForEnp(enpUserId, id)
 		await this.assertActVisibleInNotarialBookAsync(loaded.row)
-		const act = rowToAct(loaded.row, loaded.sessionMode, loaded.appointmentPurpose)
+		const act = withAppointmentPlace(
+			rowToAct(loaded.row, loaded.sessionMode, loaded.appointmentPurpose),
+			loaded.appointmentLocation
+		)
 		const [withSignatures] = await this.attachPrincipalEnbSignatures([act])
 		const base = withSignatures ?? act
 		const [withIen] = await this.attachIenNotarialAttestations([base])
@@ -3169,12 +3189,14 @@ export class RegistryService {
 		row: typeof registryActs.$inferSelect
 		sessionMode: "remote" | "in_person" | "hybrid" | null
 		appointmentPurpose: string | null
+		appointmentLocation: string | null
 	}> {
 		const [result] = await db
 			.select({
 				row: registryActs,
 				sessionMode: appointments.sessionMode,
 				appointmentPurpose: appointments.description,
+				appointmentLocation: appointments.location,
 			})
 			.from(registryActs)
 			.leftJoin(appointments, eq(registryActs.appointmentId, appointments.id))
@@ -3185,6 +3207,7 @@ export class RegistryService {
 			row: result.row,
 			sessionMode: result.sessionMode ?? null,
 			appointmentPurpose: result.appointmentPurpose ?? null,
+			appointmentLocation: result.appointmentLocation?.trim() || null,
 		}
 	}
 
@@ -3562,7 +3585,11 @@ export class RegistryService {
 
 		const sessionMode = await this.loadSessionModeForAct(result.row.appointmentId)
 		const appointmentPurpose = await this.loadAppointmentPurposeForAct(result.row.appointmentId)
-		return rowToAct(result.row, sessionMode, appointmentPurpose)
+		const appointmentLocation = await this.loadAppointmentLocationForAct(result.row.appointmentId)
+		return withAppointmentPlace(
+			rowToAct(result.row, sessionMode, appointmentPurpose),
+			appointmentLocation
+		)
 	}
 
 	private async backfillMissingEntryNumbers(
@@ -3785,7 +3812,8 @@ export class RegistryService {
 		void this.tryScSyncRegistryActAfterInsert(enpUserId, row.id)
 		const sessionMode = await this.loadSessionModeForAct(row.appointmentId)
 		const appointmentPurpose = await this.loadAppointmentPurposeForAct(row.appointmentId)
-		return rowToAct(row, sessionMode, appointmentPurpose)
+		const appointmentLocation = await this.loadAppointmentLocationForAct(row.appointmentId)
+		return withAppointmentPlace(rowToAct(row, sessionMode, appointmentPurpose), appointmentLocation)
 	}
 
 	private async resolveAppointmentId(
@@ -3872,7 +3900,8 @@ export class RegistryService {
 		}
 		const sessionMode = await this.loadSessionModeForAct(row.appointmentId)
 		const appointmentPurpose = await this.loadAppointmentPurposeForAct(row.appointmentId)
-		return rowToAct(row, sessionMode, appointmentPurpose)
+		const appointmentLocation = await this.loadAppointmentLocationForAct(row.appointmentId)
+		return withAppointmentPlace(rowToAct(row, sessionMode, appointmentPurpose), appointmentLocation)
 	}
 
 	private async loadEnpCredentialsForScSync(enpUserId: string) {
@@ -4158,6 +4187,18 @@ export class RegistryService {
 			.where(eq(appointments.id, appointmentId.trim()))
 			.limit(1)
 		return appt?.description?.trim() || null
+	}
+
+	private async loadAppointmentLocationForAct(
+		appointmentId: string | null | undefined
+	): Promise<string | null> {
+		if (!appointmentId?.trim()) return null
+		const [appt] = await db
+			.select({ location: appointments.location })
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId.trim()))
+			.limit(1)
+		return appt?.location?.trim() || null
 	}
 
 	private async loadMeetingDocumentTypeForAct(
@@ -5024,7 +5065,8 @@ export class RegistryService {
 		this.scheduleEnbBackup(row.id)
 		const sessionMode = await this.loadSessionModeForAct(row.appointmentId)
 		const appointmentPurpose = await this.loadAppointmentPurposeForAct(row.appointmentId)
-		return rowToAct(row, sessionMode, appointmentPurpose)
+		const appointmentLocation = await this.loadAppointmentLocationForAct(row.appointmentId)
+		return withAppointmentPlace(rowToAct(row, sessionMode, appointmentPurpose), appointmentLocation)
 	}
 
 	/**
@@ -5271,10 +5313,16 @@ export class RegistryService {
 					.returning()
 				if (row) {
 					this.scheduleEnbBackup(row.id)
-					return rowToAct(row, loaded.sessionMode, loaded.appointmentPurpose)
+					return withAppointmentPlace(
+						rowToAct(row, loaded.sessionMode, loaded.appointmentPurpose),
+						loaded.appointmentLocation
+					)
 				}
 			}
-			return rowToAct(loaded.row, loaded.sessionMode, loaded.appointmentPurpose)
+			return withAppointmentPlace(
+				rowToAct(loaded.row, loaded.sessionMode, loaded.appointmentPurpose),
+				loaded.appointmentLocation
+			)
 		}
 
 		if (!canVoidRegistryAct(loaded.row)) {
@@ -5295,7 +5343,10 @@ export class RegistryService {
 
 		this.scheduleEnbBackup(row.id)
 		await this.notifyDocumentVoided(row, voidReason)
-		return rowToAct(row, loaded.sessionMode, loaded.appointmentPurpose)
+		return withAppointmentPlace(
+			rowToAct(row, loaded.sessionMode, loaded.appointmentPurpose),
+			loaded.appointmentLocation
+		)
 	}
 
 	/**
@@ -5466,7 +5517,8 @@ export class RegistryService {
 		this.scheduleEnbBackup(row.id)
 		const sessionMode = await this.loadSessionModeForAct(row.appointmentId)
 		const appointmentPurpose = await this.loadAppointmentPurposeForAct(row.appointmentId)
-		return rowToAct(row, sessionMode, appointmentPurpose)
+		const appointmentLocation = await this.loadAppointmentLocationForAct(row.appointmentId)
+		return withAppointmentPlace(rowToAct(row, sessionMode, appointmentPurpose), appointmentLocation)
 	}
 
 	/**

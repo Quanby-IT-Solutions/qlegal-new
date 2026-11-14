@@ -513,8 +513,18 @@ export { formatFeesCharged } from "./modules/v1/registry/fees-charged.js"
 export {
 	NOTARIAL_BOOK_ADDRESS_MISSING,
 	NOTARIAL_BOOK_ID_TYPE_MISSING,
+	NOTARIAL_BOOK_PARTIES_IN_PHILIPPINES,
+	formatPartyGovernmentIdEvidence,
+	resolvePartyGovernmentId,
 	resolvePartyGovernmentIdType,
+	type PartyGovernmentId,
 } from "./modules/v1/registry/party-identity-evidence.js"
+export {
+	notarialBookLocationLabel,
+	notarialBookLocationLines,
+	resolveNotarialBookPlace,
+	type NotarialBookLocationInput,
+} from "./modules/v1/registry/notarial-book-location.js"
 export {
 	NOTARIAL_BOOK_FOR_SIGNATURE,
 	NOTARIAL_BOOK_PRE_SIGNED,

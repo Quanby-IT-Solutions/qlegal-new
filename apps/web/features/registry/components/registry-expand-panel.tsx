@@ -42,7 +42,9 @@ import {
 	REGISTRY_SC_ENVIRONMENT_LABELS,
 	type RegistryAct,
 } from "../lib/fixtures"
+import { formatRegistryDateTime, formatRegistryShortDate } from "../lib/format-registry-date-time"
 import { formatRegistryScreenFee } from "../lib/format-registry-fees-charged"
+import { partyIdLines } from "../lib/party-id-lines"
 import { scNotarialActLabel, scNotarizationMode } from "../lib/sc-notarial-act-labels"
 import { EnbSignaturePreview } from "./enb-signature-preview"
 import { ProtestProceedingsForm } from "./protest-proceedings-form"
@@ -50,28 +52,6 @@ import {
 	RegistryStorageStatusBadge,
 	RegistryUpgradeStorageButton,
 } from "./registry-storage-controls"
-
-function formatRegistryDateTime(iso: string): string {
-	const date = new Date(iso)
-	if (Number.isNaN(date.getTime())) return iso
-	return date.toLocaleString(undefined, {
-		month: "short",
-		day: "2-digit",
-		year: "numeric",
-		hour: "2-digit",
-		minute: "2-digit",
-	})
-}
-
-function formatShortDate(iso: string): string {
-	const date = new Date(iso)
-	if (Number.isNaN(date.getTime())) return iso
-	return date.toLocaleDateString(undefined, {
-		month: "short",
-		day: "2-digit",
-		year: "numeric",
-	})
-}
 
 function copyToClipboard(value: string, label: string) {
 	void navigator.clipboard.writeText(value)
@@ -90,7 +70,7 @@ function DetailRow({
 	return (
 		<div className={cn("min-w-0 space-y-0.5", className)}>
 			<p className="text-muted-foreground text-xs">{label}</p>
-			<p className="break-words text-sm font-medium leading-relaxed">{value}</p>
+			<p className="whitespace-pre-line break-words text-sm font-medium leading-relaxed">{value}</p>
 		</div>
 	)
 }
@@ -166,6 +146,8 @@ export function RegistryExpandPanel({
 	const principalNames =
 		act.principals.length > 0 ? act.principals.map(p => p.name).join(", ") : "—"
 	const witnessNames = act.witnesses.length > 0 ? act.witnesses.join(", ") : "None"
+	const principalIdLines = partyIdLines(act, "principal")
+	const witnessIdLines = partyIdLines(act, "witness")
 	const bookPage = (() => {
 		const doc = displayDocNo(act)
 		const page = act.pageNo?.trim()
@@ -503,6 +485,12 @@ export function RegistryExpandPanel({
 			<div className="bg-background grid min-w-0 gap-4 rounded-lg border p-4 sm:grid-cols-2 lg:grid-cols-3">
 				<DetailRow label="Principal(s)" value={principalNames} />
 				<DetailRow label="Witnesses" value={witnessNames} />
+				{principalIdLines.length > 0 ? (
+					<DetailRow label="Principal ID" value={principalIdLines.join("\n")} />
+				) : null}
+				{witnessIdLines.length > 0 ? (
+					<DetailRow label="Witness ID" value={witnessIdLines.join("\n")} />
+				) : null}
 				<DetailRow label="Doc / page / book" value={bookPage} />
 				<DetailRow label="Date & time" value={formatRegistryDateTime(act.executedAt)} />
 				{act.location ? <DetailRow label="Location" value={act.location} /> : null}
@@ -540,7 +528,8 @@ export function RegistryExpandPanel({
 								<div className="space-y-0.5">
 									<p className="wrap-break-word text-sm font-medium">{att.signerName}</p>
 									<p className="text-muted-foreground text-xs">
-										{IEN_ATTESTATION_ROLE_LABELS[att.role]} · {formatShortDate(att.confirmedAt)}
+										{IEN_ATTESTATION_ROLE_LABELS[att.role]} ·{" "}
+										{formatRegistryShortDate(att.confirmedAt)}
 									</p>
 								</div>
 								<div className="bg-background max-h-32 overflow-y-auto overflow-x-hidden rounded-md border px-3 py-2">
@@ -582,7 +571,7 @@ export function RegistryExpandPanel({
 								<div className="min-w-0 flex-1 space-y-0.5">
 									<p className="wrap-break-word text-sm font-medium">{sig.signerName}</p>
 									<p className="text-muted-foreground text-xs capitalize">
-										{sig.signerRole ?? "signer"} · {formatShortDate(sig.signedAt)}
+										{sig.signerRole ?? "signer"} · {formatRegistryShortDate(sig.signedAt)}
 									</p>
 								</div>
 							</li>
@@ -624,7 +613,7 @@ export function RegistryExpandPanel({
 										{request.lawfulPurpose}
 									</p>
 									<p className="text-muted-foreground text-xs">
-										Requested {formatShortDate(request.requestedAt)}
+										Requested {formatRegistryShortDate(request.requestedAt)}
 									</p>
 								</div>
 								{request.outcome === "pending" && onReviewAccessRequest ? (
