@@ -29,10 +29,15 @@ const directory = vi.hoisted(() => ({
 
 const profile = vi.hoisted(() => ({
 	name: "",
+	firstName: "",
+	middleName: "",
+	lastName: "",
+	nameSuffix: "",
 	firmBranding: null as { firmName: string } | null,
 }))
 
 const createRequest = vi.hoisted(() => vi.fn(async () => ({ id: "req_1" })))
+const updateProfile = vi.hoisted(() => vi.fn(async () => ({})))
 const toastError = vi.hoisted(() => vi.fn())
 
 vi.mock("sonner", () => ({
@@ -69,6 +74,10 @@ vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
 			identityStatus: "verified",
 			phone: "09171234567",
 			name: profile.name,
+			firstName: profile.firstName,
+			middleName: profile.middleName,
+			lastName: profile.lastName,
+			nameSuffix: profile.nameSuffix,
 			email: "client@example.com",
 			role: "client",
 			firmBranding: profile.firmBranding,
@@ -84,6 +93,13 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 vi.mock("../api/document-review.hooks", () => ({
 	useCreateDocumentReviewRequestMutation: () => ({
 		mutateAsync: createRequest,
+		isPending: false,
+	}),
+}))
+
+vi.mock("@/features/onboarding/api/profile-onboarding.hooks", () => ({
+	useUpdateAuthProfileMutation: () => ({
+		mutateAsync: updateProfile,
 		isPending: false,
 	}),
 }))
@@ -293,9 +309,15 @@ function detailsErrorSummary(container: HTMLElement): HTMLElement {
 describe("PrincipalUploadDocumentForm wizard", () => {
 	beforeEach(() => {
 		profile.name = "Ana Cruz"
+		profile.firstName = "Ana"
+		profile.middleName = ""
+		profile.lastName = "Cruz"
+		profile.nameSuffix = ""
 		profile.firmBranding = null
 		directory.data = []
 		createRequest.mockClear()
+		updateProfile.mockClear()
+		updateProfile.mockResolvedValue({})
 		toastError.mockClear()
 		tour.currentTour = null
 		tour.currentStep = 0
@@ -346,8 +368,17 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		pick(doc, "Who signs this document?", "Only me (single party)")
 		expect(doc.queryByRole("radio", { name: "Hybrid" })).not.toBeInTheDocument()
 		const you = within(doc.getByRole("group", { name: "Your details" }))
-		expect(you.getByLabelText("Name")).toHaveValue("Ana Cruz")
-		expect(you.getByLabelText("Name")).toHaveAttribute("readonly")
+		expect(you.getByText("Full legal name")).toBeInTheDocument()
+		expect(you.getByLabelText("First name")).toHaveValue("Ana")
+		expect(you.getByLabelText("First name")).not.toHaveAttribute("readonly")
+		expect(you.getByLabelText("Last name")).toHaveValue("Cruz")
+		expect(you.getByLabelText("Last name")).not.toHaveAttribute("readonly")
+		expect(you.getByLabelText("Email")).toHaveAttribute("readonly")
+		expect(
+			you.getByText(
+				"Use your full legal name as it appears on your government ID. Changes here also update your profile."
+			)
+		).toBeInTheDocument()
 		expect(you.queryByRole("button", { name: /Remove/ })).not.toBeInTheDocument()
 		pick(doc, "How will you meet the notary?", "In person (IEN)")
 		pick(you, "Who are you signing for?", "Myself (individual)")
@@ -517,7 +548,8 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		pick(card("one.pdf"), "Who signs this document?", "Me and others (multiple parties)")
 		pick(card("one.pdf"), "How will you meet the notary?", "Online (REN)")
 		const youOne = within(card("one.pdf").getByRole("group", { name: "Your details" }))
-		expect(youOne.getByLabelText("Name")).toHaveValue("Ana Cruz")
+		expect(youOne.getByLabelText("First name")).toHaveValue("Ana")
+		expect(youOne.getByLabelText("Last name")).toHaveValue("Cruz")
 		pick(youOne, "Have you already signed this document?", "No, not yet (for signature)")
 		fillSigner(card("one.pdf"), "Signer 2", "Ben", "Reyes", "ben@example.com")
 		await fillDocumentInfo(user, card("one.pdf"))
@@ -526,7 +558,8 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		pick(card("two.pdf"), "Who signs this document?", "Me and others (multiple parties)")
 		pick(card("two.pdf"), "How will you meet the notary?", "In person (IEN)")
 		const youTwo = within(card("two.pdf").getByRole("group", { name: "Your details" }))
-		expect(youTwo.getByLabelText("Name")).toHaveValue("Ana Cruz")
+		expect(youTwo.getByLabelText("First name")).toHaveValue("Ana")
+		expect(youTwo.getByLabelText("Last name")).toHaveValue("Cruz")
 		pick(youTwo, "Who are you signing for?", "Myself (individual)")
 		pick(youTwo, "Have you already signed this document?", "No, not yet (for signature)")
 		await user.click(card("two.pdf").getByRole("button", { name: "Add another signer" }))
@@ -970,5 +1003,86 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		expect(secondYou.getByLabelText("Place signed")).toHaveAttribute("aria-invalid", "true")
 		expect(dateField).toHaveFocus()
 		expect(createRequest).not.toHaveBeenCalled()
+	}, 60_000)
+
+	it("saves a changed legal name to the profile before submitting the request", async () => {
+		const user = userEvent.setup()
+		const { container } = renderForm(<PrincipalUploadDocumentForm />)
+		await reachDocumentDetails(container)
+
+		const doc = card("deed.pdf")
+		pick(doc, "Who signs this document?", "Only me (single party)")
+		pick(doc, "How will you meet the notary?", "In person (IEN)")
+		const you = within(doc.getByRole("group", { name: "Your details" }))
+		pick(you, "Who are you signing for?", "Myself (individual)")
+		pick(you, "Have you already signed this document?", "No, not yet (for signature)")
+		fireEvent.change(you.getByLabelText("First name"), { target: { value: "Ana Maria" } })
+		fireEvent.change(you.getByLabelText("Middle name (optional)"), { target: { value: "Santos" } })
+		fireEvent.change(you.getByLabelText("Last name"), { target: { value: "Cruz" } })
+		fireEvent.change(you.getByLabelText("Suffix (optional)"), { target: { value: "Jr" } })
+		await fillDocumentInfo(user)
+		setAppointment()
+
+		await user.click(screen.getByRole("button", { name: "Submit request" }))
+		await waitFor(() => expect(createRequest).toHaveBeenCalledTimes(1))
+		expect(updateProfile).toHaveBeenCalledTimes(1)
+		expect(updateProfile).toHaveBeenCalledWith({
+			firstName: "Ana Maria",
+			middleName: "Santos",
+			lastName: "Cruz",
+			suffix: "Jr",
+		})
+		expect(updateProfile.mock.invocationCallOrder[0]!).toBeLessThan(
+			createRequest.mock.invocationCallOrder[0]!
+		)
+		expect(sentPayload().documents[0]!.signingDetails.parties[0]).toMatchObject({
+			name: "Ana Maria Santos Cruz Jr",
+			firstName: "Ana Maria",
+			middleName: "Santos",
+			lastName: "Cruz",
+			suffix: "Jr",
+		})
+	}, 60_000)
+
+	it("does not call the profile update when the legal name is unchanged", async () => {
+		const user = userEvent.setup()
+		const { container } = renderForm(<PrincipalUploadDocumentForm />)
+		await reachDocumentDetails(container)
+
+		const doc = card("deed.pdf")
+		pick(doc, "Who signs this document?", "Only me (single party)")
+		pick(doc, "How will you meet the notary?", "In person (IEN)")
+		const you = within(doc.getByRole("group", { name: "Your details" }))
+		pick(you, "Who are you signing for?", "Myself (individual)")
+		pick(you, "Have you already signed this document?", "No, not yet (for signature)")
+		await fillDocumentInfo(user)
+		setAppointment()
+
+		await user.click(screen.getByRole("button", { name: "Submit request" }))
+		await waitFor(() => expect(createRequest).toHaveBeenCalledTimes(1))
+		expect(updateProfile).not.toHaveBeenCalled()
+		expect(sentPayload().documents[0]!.signingDetails.parties[0]?.name).toBe("Ana Cruz")
+	}, 60_000)
+
+	it("does not submit the request when the profile name update fails", async () => {
+		updateProfile.mockRejectedValueOnce(new Error("Profile service unavailable"))
+		const user = userEvent.setup()
+		const { container } = renderForm(<PrincipalUploadDocumentForm />)
+		await reachDocumentDetails(container)
+
+		const doc = card("deed.pdf")
+		pick(doc, "Who signs this document?", "Only me (single party)")
+		pick(doc, "How will you meet the notary?", "In person (IEN)")
+		const you = within(doc.getByRole("group", { name: "Your details" }))
+		pick(you, "Who are you signing for?", "Myself (individual)")
+		pick(you, "Have you already signed this document?", "No, not yet (for signature)")
+		fireEvent.change(you.getByLabelText("First name"), { target: { value: "Ana Maria" } })
+		await fillDocumentInfo(user)
+		setAppointment()
+
+		await user.click(screen.getByRole("button", { name: "Submit request" }))
+		await waitFor(() => expect(updateProfile).toHaveBeenCalledTimes(1))
+		expect(createRequest).not.toHaveBeenCalled()
+		expect(toastError).toHaveBeenCalledWith("Profile service unavailable")
 	}, 60_000)
 })

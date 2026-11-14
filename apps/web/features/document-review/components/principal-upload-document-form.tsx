@@ -61,6 +61,7 @@ import {
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
+import { useUpdateAuthProfileMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
 
 import { useCreateDocumentReviewRequestMutation } from "../api/document-review.hooks"
 import type {
@@ -109,8 +110,11 @@ import {
 	describeUploadDocumentDraftErrors,
 	documentUploadLabel,
 	isUntouchedUploadDocumentDraft,
+	legalNamePartsEqual,
+	legalNamePartsFromSigner,
 	planUploadDraftAutofill,
 	propagateUploadDraftAutofillWhileEnabled,
+	propagateUploaderLegalName,
 	requestSessionModeFromDrafts,
 	resolveUploadDocumentDraft,
 	seedNewlyAddedUploadDrafts,
@@ -119,6 +123,7 @@ import {
 	uploadDraftAutofillPlansMatch,
 	uploadDraftToSigningDetails,
 	uploaderAppearanceFromDrafts,
+	uploaderLegalNameChanged,
 	validateUploadDocumentDraft,
 	type UploadDocumentDraft,
 	type UploadDraftAutofillPlan,
@@ -561,22 +566,34 @@ export function PrincipalUploadDocumentForm({
 			firstName: profile?.firstName,
 			middleName: profile?.middleName,
 			lastName: profile?.lastName,
+			suffix: profile?.nameSuffix,
 			email: profile?.email,
 		}),
-		[profile?.name, profile?.firstName, profile?.middleName, profile?.lastName, profile?.email]
+		[
+			profile?.name,
+			profile?.firstName,
+			profile?.middleName,
+			profile?.lastName,
+			profile?.nameSuffix,
+			profile?.email,
+		]
 	)
+	const previousUploaderRef = React.useRef<UploaderIdentity>(uploader)
+	const updateProfile = useUpdateAuthProfileMutation()
 	/** Find an ENP booking: every document is REN. */
 	const lockedDocumentMode = lockNotarizationRen ? ("remote" as const) : null
 
-	// One draft per uploaded document; the uploader row follows the account.
+	// One draft per uploaded document; the uploader row follows the account
+	// unless the client has already edited their legal name in this form.
 	React.useEffect(() => {
+		const previousUploader = previousUploaderRef.current
 		setDraftByFile(current => {
 			let changed = false
 			const next: Record<string, UploadDocumentDraft> = {}
 			for (const doc of uploadedDocs) {
 				const existing = current[doc.fileObjectId]
 				const synced = existing
-					? syncUploaderIdentity(existing, uploader)
+					? syncUploaderIdentity(existing, uploader, previousUploader)
 					: createUploadDocumentDraft(uploader, lockedDocumentMode)
 				if (synced !== existing) changed = true
 				next[doc.fileObjectId] = synced
@@ -584,6 +601,7 @@ export function PrincipalUploadDocumentForm({
 			if (Object.keys(current).some(id => !(id in next))) changed = true
 			return changed ? next : current
 		})
+		previousUploaderRef.current = uploader
 	}, [lockedDocumentMode, uploadedDocs, uploader])
 
 	function draftFor(fileObjectId: string): UploadDocumentDraft {
@@ -908,6 +926,7 @@ export function PrincipalUploadDocumentForm({
 			!isValid ||
 			!title ||
 			createMutation.isPending ||
+			updateProfile.isPending ||
 			docsUploading ||
 			(requiresNotaryPick && !notary) ||
 			(lockedEnp && !lockedEnp.id) ||
@@ -951,6 +970,32 @@ export function PrincipalUploadDocumentForm({
 			const preferredNotarizationAtIso = isConsultation
 				? undefined
 				: (manilaDateTimeLocalToIso(notarizationRequest.scheduledNotarizationAt) ?? undefined)
+			if (!isConsultation) {
+				const uploaderSigner = documentDrafts[0]?.signers[0]
+				if (uploaderSigner?.isUploader && uploaderLegalNameChanged(uploaderSigner, uploader)) {
+					const parts = legalNamePartsFromSigner(uploaderSigner)
+					if (!parts.firstName || !parts.lastName) {
+						toast.error("Enter your first name and last name.")
+						return
+					}
+					try {
+						await updateProfile.mutateAsync({
+							firstName: parts.firstName,
+							middleName: parts.middleName,
+							lastName: parts.lastName,
+							suffix: parts.suffix,
+						})
+					} catch (profileError) {
+						toast.error(
+							getOrpcMutationErrorMessage(
+								profileError,
+								"Could not update your legal name on your profile. Your request was not submitted."
+							)
+						)
+						return
+					}
+				}
+			}
 			const created = await createMutation.mutateAsync({
 				title,
 				note: note.trim() || undefined,
@@ -1503,9 +1548,25 @@ export function PrincipalUploadDocumentForm({
 											draft={draftFor(doc.fileObjectId)}
 											onDraftChange={next =>
 												setDraftByFile(current => {
-													const withUpdate = {
+													const previous = current[doc.fileObjectId] ?? draftFor(doc.fileObjectId)
+													let withUpdate = {
 														...current,
 														[doc.fileObjectId]: next,
+													}
+													const previousUploaderSigner = previous.signers[0]
+													const nextUploaderSigner = next.signers[0]
+													if (
+														previousUploaderSigner?.isUploader &&
+														nextUploaderSigner?.isUploader &&
+														!legalNamePartsEqual(
+															legalNamePartsFromSigner(previousUploaderSigner),
+															legalNamePartsFromSigner(nextUploaderSigner)
+														)
+													) {
+														withUpdate = propagateUploaderLegalName(
+															withUpdate,
+															legalNamePartsFromSigner(nextUploaderSigner)
+														)
 													}
 													const sourceId = uploadedDocs[0]?.fileObjectId
 													if (!autofillAllDocuments || !sourceId || doc.fileObjectId !== sourceId) {
@@ -1524,6 +1585,7 @@ export function PrincipalUploadDocumentForm({
 													return propagated.draftsByFile
 												})
 											}
+											uploaderNameEditable
 											uploader={uploader}
 											notarizationType="acknowledgment"
 											lockedMode={lockedDocumentMode}
