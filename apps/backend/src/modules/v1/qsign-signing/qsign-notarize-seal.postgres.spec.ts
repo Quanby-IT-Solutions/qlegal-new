@@ -399,10 +399,9 @@ suite("qsign notarize seal on Postgres", () => {
 			{
 				pageNumber: 2,
 				part: "footer",
-				code: "COVERS_CONTENT",
-				reason: "footer seal card would cover document content",
-				message:
-					"Page 2: The seal card was left off because it would cover content in the bottom-right corner of the page.",
+				code: "PAGE_TOO_SMALL",
+				reason: "page cannot hold the notarial frame",
+				message: "Page 2: The seal card was left off because the page is too small to hold it.",
 			},
 		]
 		const result = await complete(service(anchors))
@@ -417,8 +416,8 @@ suite("qsign notarize seal on Postgres", () => {
 			{
 				pageNumber: 2,
 				part: "footer",
-				code: "COVERS_CONTENT",
-				reason: "footer seal card would cover document content",
+				code: "PAGE_TOO_SMALL",
+				reason: "page cannot hold the notarial frame",
 			},
 		])
 	})
@@ -437,8 +436,8 @@ suite("qsign notarize seal on Postgres", () => {
 			{
 				pageNumber: 1,
 				part: "header",
-				code: "COVERS_CONTENT",
-				reason: "header would cover document content",
+				code: "PAGE_TOO_SMALL",
+				reason: "page cannot hold the notarial frame",
 				message: "x",
 			},
 		]

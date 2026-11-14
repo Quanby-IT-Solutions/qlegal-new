@@ -508,15 +508,16 @@ describe("qsign notarized package PAdES", () => {
 		const broken = verifyPadesSignatures(tampered, { anchors })
 		expect(broken.signatures.filter(signature => signature.signatureIntact)).toHaveLength(0)
 	})
-	describe("frame parts left off a page are reported at Complete (QUA-630)", () => {
+	describe("the frame goes on every content page, over anything (QUA-630 round 2)", () => {
 		async function originalWith(
 			draw: (page: PDFPage, font: PDFFont) => void,
-			pages = 1
+			pages = 1,
+			size: [number, number] = [595.28, 841.89]
 		): Promise<Uint8Array> {
 			const pdf = await PDFDocument.create()
 			const font = await pdf.embedFont(StandardFonts.Helvetica)
 			for (let index = 0; index < pages; index += 1) {
-				const page = pdf.addPage([595.28, 841.89])
+				const page = pdf.addPage(size)
 				page.drawText(`Clause ${index + 1}`, { x: 72, y: 700, size: 12, font })
 				if (index === 0) draw(page, font)
 			}
@@ -534,8 +535,32 @@ describe("qsign notarized package PAdES", () => {
 			})
 		}
 
-		it("AC2: a footer rule through the card band is reported with its page and reason, and the package still seals", async () => {
-			const warn = jest.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined)
+		/** One page's own text, in stream order: its copy as a one-page document. */
+		async function pageTextOf(bytes: Uint8Array, index: number): Promise<string> {
+			const source = await PDFDocument.load(bytes)
+			const single = await PDFDocument.create()
+			const [copied] = await single.copyPages(source, [index])
+			single.addPage(copied!)
+			return inflatedText(await single.save())
+		}
+
+		/** The card (the ENP's name) and 'Page i of N' are on every content page, the card last. */
+		async function expectFrameOnContentPages(bytes: Uint8Array, contentPages: number) {
+			const total = (await PDFDocument.load(bytes)).getPageCount()
+			for (let index = 0; index < contentPages; index += 1) {
+				const text = await pageTextOf(bytes, index)
+				expect(text).toContain(`Page ${index + 1} of ${total}`)
+				expect(text).toContain("Elena Cruz Santos")
+			}
+		}
+
+		function expectBothSignaturesVerify(bytes: Uint8Array) {
+			const verified = verifyPadesSignatures(bytes, { anchors })
+			expect(verified.signatures).toHaveLength(2)
+			expect(verified.signatures.every(signature => signature.signatureIntact)).toBe(true)
+		}
+
+		it("a footer rule through the card band: nothing is reported, the card and label are on, both signatures verify", async () => {
 			const { bytes, frameSkips } = await compose(
 				await originalWith((page, font) => {
 					page.drawText("SAMPLE MEMORANDUM OF AGREEMENT - FOR REFERENCE ONLY", {
@@ -552,26 +577,24 @@ describe("qsign notarized package PAdES", () => {
 					})
 				})
 			)
-			expect(frameSkips).toHaveLength(1)
-			expect(frameSkips[0]).toMatchObject({
-				pageNumber: 1,
-				part: "footer",
-				code: "COVERS_CONTENT",
-				reason: "footer seal card would cover document content",
-				message:
-					"Page 1: The seal card was left off because it would cover content in the bottom-right corner of the page.",
-			})
-			// Still logged for the server, as before.
-			expect(warn).toHaveBeenCalledWith(expect.stringContaining("Page 1 footer skipped"))
-			warn.mockRestore()
-			// Reporting a skip does not fail the seal: both signatures still verify.
-			const verified = verifyPadesSignatures(bytes, { anchors })
-			expect(verified.signatures).toHaveLength(2)
-			expect(verified.signatures.every(signature => signature.signatureIntact)).toBe(true)
+			expect(frameSkips).toEqual([])
+			await expectFrameOnContentPages(bytes, 1)
+			expectBothSignaturesVerify(bytes)
 		})
 
-		it("AC2: a page-sized image reports the header, the card and the label", async () => {
-			const { frameSkips } = await compose(
+		it("ink in the bottom-right corner (a '1/3') gets the card on top, and the seal verifies", async () => {
+			const { bytes, frameSkips } = await compose(
+				await originalWith((page, font) => {
+					page.drawText("1/3", { x: 520, y: 20, size: 8, font })
+				}, 2)
+			)
+			expect(frameSkips).toEqual([])
+			await expectFrameOnContentPages(bytes, 2)
+			expectBothSignaturesVerify(bytes)
+		})
+
+		it("a page-sized background gets the header, the label and the card, and the seal verifies", async () => {
+			const { bytes, frameSkips } = await compose(
 				await originalWith(page => {
 					page.drawRectangle({
 						x: 0,
@@ -582,17 +605,48 @@ describe("qsign notarized package PAdES", () => {
 					})
 				})
 			)
-			expect(frameSkips.map(skip => skip.part).sort()).toEqual(["footer", "header", "page"])
-			expect(
-				frameSkips.every(skip => skip.pageNumber === 1 && skip.message.startsWith("Page 1:"))
-			).toBe(true)
+			expect(frameSkips).toEqual([])
+			await expectFrameOnContentPages(bytes, 1)
+			expectBothSignaturesVerify(bytes)
 		})
 
-		it("AC3: a clean-margin document reports nothing and every page has the card and its label", async () => {
+		it("the owner's moa-like-2page-with-footer: both content pages get the card and 'Page i of N'", async () => {
+			const original = new Uint8Array(
+				readFileSync(
+					join(
+						__dirname,
+						"../../../../../../packages/signing/src/__fixtures__/pdf-structure/moa-like-2page-with-footer.pdf"
+					)
+				)
+			)
+			const { bytes, frameSkips } = await compose(original)
+			expect(frameSkips).toEqual([])
+			await expectFrameOnContentPages(bytes, 2)
+			expectBothSignaturesVerify(bytes)
+		})
+
+		it("a page too small for the card is still reported and logged (the QUA-567 rule), and still seals", async () => {
+			const warn = jest.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined)
+			const { bytes, frameSkips } = await compose(
+				await originalWith(() => undefined, 1, [200, 400])
+			)
+			expect(frameSkips.map(skip => skip.part)).toEqual(["header", "footer"])
+			expect(frameSkips.every(skip => skip.code === "PAGE_TOO_SMALL")).toBe(true)
+			expect(frameSkips[1]).toMatchObject({
+				pageNumber: 1,
+				part: "footer",
+				code: "PAGE_TOO_SMALL",
+				message: "Page 1: The seal card was left off because the page is too small to hold it.",
+			})
+			expect(warn).toHaveBeenCalledWith(expect.stringContaining("Page 1 footer skipped"))
+			warn.mockRestore()
+			expectBothSignaturesVerify(bytes)
+		})
+
+		it("a clean-margin document reports nothing and every page has the card and its label", async () => {
 			const { bytes, frameSkips } = await compose(await originalWith(() => undefined, 3))
 			expect(frameSkips).toEqual([])
-			const text = inflatedText(bytes)
-			for (const page of [1, 2, 3]) expect(text).toContain(`Page ${page} of 4`)
+			await expectFrameOnContentPages(bytes, 3)
 		})
 
 		it("the bytes-only entry point still returns the sealed PDF", async () => {

@@ -345,10 +345,9 @@ describe("QsignSignerCeremony", () => {
 		const cardSkip = {
 			pageNumber: 2,
 			part: "footer" as const,
-			code: "COVERS_CONTENT" as const,
-			reason: "footer seal card would cover document content",
-			message:
-				"Page 2: The seal card was left off because it would cover content in the bottom-right corner of the page.",
+			code: "PAGE_TOO_SMALL" as const,
+			reason: "page cannot hold the notarial frame",
+			message: "Page 2: The seal card was left off because the page is too small to hold it.",
 		}
 
 		function backdropWith(frameSkips: unknown[]) {

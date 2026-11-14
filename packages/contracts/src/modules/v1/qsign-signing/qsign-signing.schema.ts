@@ -93,14 +93,15 @@ export const ReplaceSigningFieldsResultSchema = z.object({
 
 /**
  * QUA-630. A part of the notarial frame (header, seal card, "Page X of N") that was left
- * off an uploaded page, and why. The frame is never moved or shrunk to avoid content; it is
- * left out and reported here to the ENP, in the preview, at plot, and at Complete.
+ * off an uploaded page, and why. The frame always stamps over whatever the page drew, so the
+ * only reason left is a page too small to hold it (the QUA-567 rule), reported here to the
+ * ENP in the preview, at plot, and at Complete.
  */
 export const FrameSkipSchema = z.object({
 	/** 1-based page number in the package, as the backdrop shows it. */
 	pageNumber: z.number().int().positive(),
 	part: z.enum(["header", "footer", "page"]),
-	code: z.enum(["COVERS_CONTENT", "PAGE_TOO_SMALL", "OVERLAPS_PAGE_LABEL"]),
+	code: z.enum(["PAGE_TOO_SMALL"]),
 	/** Short machine-oriented reason, for logs and audit. */
 	reason: z.string(),
 	/** One sentence the ENP can read, e.g. "Page 3: The seal card was left off because ...". */

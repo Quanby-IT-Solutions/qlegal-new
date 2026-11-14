@@ -1164,10 +1164,9 @@ describe("qsign signing placement", () => {
 			{
 				pageNumber: 3,
 				part: "footer" as const,
-				code: "COVERS_CONTENT" as const,
-				reason: "footer seal card would cover document content",
-				message:
-					"Page 3: The seal card was left off because it would cover content in the bottom-right corner of the page.",
+				code: "PAGE_TOO_SMALL" as const,
+				reason: "page cannot hold the notarial frame",
+				message: "Page 3: The seal card was left off because the page is too small to hold it.",
 			},
 		]
 		const signing = new QsignSigningService(files as never, undefined, undefined, undefined, {
@@ -1248,7 +1247,7 @@ describe("qsign completeSigning ENB sync", () => {
 	})
 })
 
-describe("the placement backdrop and preview report skipped frame parts (QUA-630 AC1)", () => {
+describe("the placement backdrop and preview stamp the frame over any content, and report only a too-small page (QUA-630)", () => {
 	beforeEach(() => {
 		state.project = null
 		state.signers = []
@@ -1263,10 +1262,14 @@ describe("the placement backdrop and preview report skipped frame parts (QUA-630
 		process.env.NODE_ENV = "test"
 	})
 
-	async function backdropFor(draw: (page: PDFPage, font: PDFFont) => void, role: "enp" | "signer") {
+	async function backdropFor(
+		draw: (page: PDFPage, font: PDFFont) => void,
+		role: "enp" | "signer",
+		size: [number, number] = [595.28, 841.89]
+	) {
 		const pdf = await PDFDocument.create()
 		const font = await pdf.embedFont(StandardFonts.Helvetica)
-		const page = pdf.addPage([595.28, 841.89])
+		const page = pdf.addPage(size)
 		page.drawText("Clause 1", { x: 72, y: 700, size: 12, font })
 		draw(page, font)
 		const bytes = await pdf.save()
@@ -1277,7 +1280,7 @@ describe("the placement backdrop and preview report skipped frame parts (QUA-630
 		return signing.getNotarialBackdrop(role === "enp" ? "enp-1" : "principal-1", quicksignScope)
 	}
 
-	it("lists the page, the part and the reason when a footer rule runs through the card band", async () => {
+	it("a footer rule through the card band no longer skips anything: the card goes on over it", async () => {
 		const backdrop = await backdropFor((page, font) => {
 			page.drawText("SAMPLE MEMORANDUM OF AGREEMENT - FOR REFERENCE ONLY", {
 				x: 36,
@@ -1292,25 +1295,26 @@ describe("the placement backdrop and preview report skipped frame parts (QUA-630
 				color: rgb(0, 0, 0),
 			})
 		}, "signer")
-		expect(backdrop.frameSkips).toEqual([
-			expect.objectContaining({
-				pageNumber: 1,
-				part: "footer",
-				code: "COVERS_CONTENT",
-				message:
-					"Page 1: The seal card was left off because it would cover content in the bottom-right corner of the page.",
-			}),
-		])
+		expect(backdrop.frameSkips).toEqual([])
 		expect(backdrop.contentPageCount).toBe(1)
 	})
 
-	it("tells the ENP, who plots the fields, the same thing", async () => {
+	it("ink in the bottom-right corner (a '1/3') skips nothing for the ENP either", async () => {
 		const backdrop = await backdropFor(page => {
 			page.drawText("1/3", { x: 520, y: 20, size: 8 })
 		}, "enp")
+		expect(backdrop.frameSkips).toEqual([])
+	})
+
+	it("still reports a page too small to hold the card (the QUA-567 rule)", async () => {
+		const backdrop = await backdropFor(() => undefined, "enp", [200, 400])
 		expect(backdrop.frameSkips.map(skip => [skip.pageNumber, skip.part, skip.code])).toEqual([
-			[1, "footer", "COVERS_CONTENT"],
+			[1, "header", "PAGE_TOO_SMALL"],
+			[1, "footer", "PAGE_TOO_SMALL"],
 		])
+		expect(backdrop.frameSkips[1]!.message).toBe(
+			"Page 1: The seal card was left off because the page is too small to hold it."
+		)
 	})
 
 	it("reports nothing for a clean-margin page (AC3)", async () => {

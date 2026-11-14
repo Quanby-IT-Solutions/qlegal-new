@@ -5,8 +5,19 @@
  * taken from owner-reference.pdf. The notary name and roll are fixture data.
  */
 
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 import jsQR from "jsqr"
-import { degrees, PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from "pdf-lib"
+import {
+	degrees,
+	PDFDict,
+	PDFDocument,
+	PDFName,
+	rgb,
+	StandardFonts,
+	type PDFFont,
+	type PDFPage,
+} from "pdf-lib"
 import { describe, expect, it } from "vitest"
 
 import { loadNotarialAssets } from "./assets.js"
@@ -17,6 +28,7 @@ import {
 	enpCommissionVerifyUrl,
 	REFERENCE_FRAME,
 	REFERENCE_SC_PORTALS,
+	referenceCardBorderPath,
 	referenceDocumentCard,
 	referenceHeaderLayout,
 	stampNotarialDocumentPages,
@@ -203,7 +215,7 @@ describe("reference frame on uploaded pages", () => {
 		expect(extractPdfText(Buffer.from(await pdf.save()))).not.toContain("Page 1 of 1")
 	})
 
-	it("skips a full-bleed page instead of covering it", async () => {
+	it("stamps a full-bleed page too: the frame shows over whatever the page drew (QUA-630 round 2)", async () => {
 		const pdf = await PDFDocument.create()
 		const page = pdf.addPage([595, 842])
 		page.drawRectangle({ x: 0, y: 0, width: 595, height: 842, color: rgb(0, 0, 0) })
@@ -214,8 +226,10 @@ describe("reference frame on uploaded pages", () => {
 			totalPages: 1,
 			certificatePages: 0,
 		})
-		expect(skips.map(skip => skip.part).sort()).toEqual(["footer", "header", "page"])
-		expect(extractPdfText(Buffer.from(await pdf.save()))).not.toContain(NOTARY.name)
+		expect(skips).toEqual([])
+		const text = extractPdfText(Buffer.from(await pdf.save()))
+		expect(text).toContain(NOTARY.name)
+		expect(text).toContain("Page 1 of 1")
 	})
 
 	it("places the header in displayed space on a rotated page", async () => {
@@ -396,7 +410,7 @@ function pngSize(bytes: Uint8Array): { width: number; height: number } {
 	return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) }
 }
 
-describe("skipped frame parts are reported, not hidden (QUA-630)", () => {
+describe("the frame shows on every content page, whatever it covers (QUA-630 round 2)", () => {
 	const A4: [number, number] = [595.28, 841.89]
 
 	/** One content page from `draw`, then a one-page certificate, stamped at v11. */
@@ -419,7 +433,7 @@ describe("skipped frame parts are reported, not hidden (QUA-630)", () => {
 		return { pdf, skips, reports: describeFrameSkips(skips) }
 	}
 
-	// The three triggers from the QUA-630 investigation (/workspace/pdf-parse-bug).
+	// The triggers from the QUA-630 investigation, which used to skip the card (/workspace/pdf-parse-bug).
 	const footerRule = (page: PDFPage, font: PDFFont) => {
 		page.drawText("SAMPLE MEMORANDUM OF AGREEMENT - FOR REFERENCE ONLY", {
 			x: 36,
@@ -454,42 +468,59 @@ describe("skipped frame parts are reported, not hidden (QUA-630)", () => {
 		page.drawText("MEMORANDUM OF AGREEMENT", { x: 50, y: 780, size: 18, font })
 	}
 
-	it("a full-width footer rule through the card band reports the seal card as skipped, with why", async () => {
-		const { reports } = await stampOne(footerRule)
-		expect(reports).toHaveLength(1)
-		expect(reports[0]).toMatchObject({
-			pageNumber: 1,
-			part: "footer",
-			code: "COVERS_CONTENT",
-			reason: "footer seal card would cover document content",
-		})
-		expect(reports[0]!.message).toBe(
-			"Page 1: The seal card was left off because it would cover content in the bottom-right corner of the page."
-		)
+	/** Page `index`'s text, in stream order, and where the card's name and the label fall in it. */
+	async function frameOnPage(pdf: PDFDocument, index: number, total: number) {
+		const text = await pageText(pdf, index)
+		const label = `Page ${index + 1} of ${total}`
+		return { text, label: text.indexOf(label), card: text.indexOf(NOTARY.name) }
+	}
+
+	async function expectFrameOnEveryContentPage(pdf: PDFDocument, contentPages: number) {
+		for (let index = 0; index < contentPages; index += 1) {
+			const found = await frameOnPage(pdf, index, pdf.getPageCount())
+			expect(
+				found.label,
+				`Page ${index + 1} of N on content page ${index + 1}`
+			).toBeGreaterThanOrEqual(0)
+			expect(found.card, `the seal card on content page ${index + 1}`).toBeGreaterThanOrEqual(0)
+			// The card is drawn last, after the label and after the source's own marks.
+			expect(found.card).toBeGreaterThan(found.label)
+		}
+	}
+
+	it("a full-width footer rule through the card band: the card and 'Page 1 of 2' are both drawn, nothing is skipped", async () => {
+		const { pdf, skips, reports } = await stampOne(footerRule)
+		expect(skips).toEqual([])
+		expect(reports).toEqual([])
+		await expectFrameOnEveryContentPage(pdf, 1)
+		const text = await pageText(pdf, 0)
+		expect(text.indexOf("SAMPLE MEMORANDUM")).toBeLessThan(text.indexOf(NOTARY.name))
 	})
 
-	it("ink in the bottom-right corner (a '1/3') reports the seal card as skipped", async () => {
-		const { reports } = await stampOne(cornerMark)
-		expect(reports.map(report => [report.pageNumber, report.part, report.code])).toEqual([
-			[1, "footer", "COVERS_CONTENT"],
-		])
+	it("ink in the bottom-right corner (a '1/3'): the card is stamped over it, on top", async () => {
+		const { pdf, skips } = await stampOne(cornerMark)
+		expect(skips).toEqual([])
+		await expectFrameOnEveryContentPage(pdf, 1)
+		const text = await pageText(pdf, 0)
+		expect(text.indexOf("1/3")).toBeLessThan(text.indexOf(NOTARY.name))
+		// The card is the reference card, 6pt in the corner, at the same spot as on a clean page.
+		const want = referenceDocumentCard(A4[0], A4[1])!
+		expect(contentPieces(pdf.getPages()[0]!).some(piece => near(piece, want, 1.5))).toBe(true)
 	})
 
-	it("a page-sized background image reports the header, the seal card and the page label", async () => {
-		const { reports } = await stampOne(fullPageImage)
-		expect(reports.map(report => report.part).sort()).toEqual(["footer", "header", "page"])
-		expect(reports.every(report => report.pageNumber === 1)).toBe(true)
-		expect(reports.every(report => report.code === "COVERS_CONTENT")).toBe(true)
-		const label = reports.find(report => report.part === "page")!
-		expect(label.message).toBe(
-			"Page 1: The “Page X of N” label was left off because it would cover content at the bottom of the page."
-		)
-		expect(reports.find(report => report.part === "header")!.message).toContain(
-			"The Notario.PH header was left off because it would cover content at the top of the page"
-		)
+	it("a page-sized background image: the header, the label and the card are all drawn over it", async () => {
+		const { pdf, skips } = await stampOne(fullPageImage)
+		expect(skips).toEqual([])
+		await expectFrameOnEveryContentPage(pdf, 1)
+		// The background, both header logos and the court seal are all in the page resources.
+		const images = pdf.getPages()[0]!.node.Resources()?.lookup(PDFName.of("XObject"), PDFDict)
+		expect(images?.keys().length).toBeGreaterThanOrEqual(4)
+		// The card has an opaque white background so it stays legible on the image.
+		const card = referenceCardBorderPath(referenceDocumentCard(A4[0], A4[1])!)
+		expect(contentPieces(pdf.getPages()[0]!).some(piece => near(piece, card, 1))).toBe(true)
 	})
 
-	it("a page too narrow for the smallest card (the QUA-567 rule) reports it as too small", async () => {
+	it("a page too narrow for the smallest card (the QUA-567 rule) still reports it as too small", async () => {
 		// The card shrinks beside the label down to half its size, then there is no card.
 		const { reports, skips } = await stampOne(() => undefined, [200, 400])
 		const footer = reports.find(report => report.part === "footer" && report.pageNumber === 1)
@@ -499,32 +530,47 @@ describe("skipped frame parts are reported, not hidden (QUA-630)", () => {
 		)
 		// A skip is only ever reported for an uploaded page, never the certificate.
 		expect(skips.every(skip => skip.pageNumber === 1)).toBe(true)
+		expect(skips.every(skip => skip.code === "PAGE_TOO_SMALL")).toBe(true)
 	})
 
-	it("reports each page by its own number, and only the pages that were skipped", async () => {
+	it("every content page of a many-page document with footers and corner marks gets the frame", async () => {
 		const pdf = await PDFDocument.create()
 		const font = await pdf.embedFont(StandardFonts.Helvetica)
-		for (const draw of [
-			() => undefined,
-			() => footerRule(pdf.getPages()[1]!, font),
-			() => undefined,
-			() => cornerMark(pdf.getPages()[3]!, font),
-		]) {
-			pdf.addPage(A4)
-			draw()
+		for (let index = 0; index < 5; index += 1) {
+			const page = pdf.addPage(A4)
+			page.drawText(`Clause ${index + 1}`, { x: 72, y: 700, size: 12, font })
+			footerRule(page, font)
+			if (index % 2 === 0) cornerMark(page, font)
 		}
-		pdf.addPage(A4)
+		pdf.addPage(A4).drawText("JURAT", { x: 72, y: 750, size: 18, font })
 		const skips = await stampNotarialDocumentPages(pdf, {
 			layoutVersion: 11,
 			notary: NOTARY,
 			commissionUrl: COMMISSION_URL,
-			totalPages: 5,
+			totalPages: 6,
 			certificatePages: 1,
 		})
-		expect(describeFrameSkips(skips).map(report => [report.pageNumber, report.part])).toEqual([
-			[2, "footer"],
-			[4, "footer"],
-		])
+		expect(skips).toEqual([])
+		await expectFrameOnEveryContentPage(pdf, 5)
+	})
+
+	it("the owner's moa-like-2page-with-footer: both content pages get the card and 'Page i of N'", async () => {
+		const bytes = readFileSync(
+			join(__dirname, "../../signing/src/__fixtures__/pdf-structure/moa-like-2page-with-footer.pdf")
+		)
+		const pdf = await PDFDocument.load(bytes)
+		const contentPages = pdf.getPageCount()
+		expect(contentPages).toBe(2)
+		pdf.addPage(A4).drawText("JURAT", { x: 72, y: 750, size: 18 })
+		const skips = await stampNotarialDocumentPages(pdf, {
+			layoutVersion: 11,
+			notary: NOTARY,
+			commissionUrl: COMMISSION_URL,
+			totalPages: 3,
+			certificatePages: 1,
+		})
+		expect(skips).toEqual([])
+		await expectFrameOnEveryContentPage(pdf, contentPages)
 	})
 
 	it("AC3: a clean-margin document gets the seal card and 'Page i of N' on every non-certificate page, and nothing is reported", async () => {
@@ -566,19 +612,16 @@ describe("skipped frame parts are reported, not hidden (QUA-630)", () => {
 		expect(REFERENCE_FRAME.cardBottom).toBe(6)
 	})
 
-	it("AC4: reporting a skip does not move the card on a page that is not skipped", async () => {
+	it("AC4: the card is at the same rectangle with or without ink under it", async () => {
 		const clean = await stampOne(() => undefined)
 		const withFooter = await stampOne(cornerMark)
 		expect(clean.skips).toEqual([])
-		expect(withFooter.skips).toHaveLength(1)
-		const cleanCard = contentPieces(clean.pdf.getPages()[0]!).find(piece =>
-			near(piece, referenceDocumentCard(A4[0], A4[1])!, 1.5)
-		)
-		expect(cleanCard).toBeDefined()
-		// The skipped page has no card drawn where the card would go.
-		const skippedCard = contentPieces(withFooter.pdf.getPages()[0]!).find(piece =>
-			near(piece, referenceDocumentCard(A4[0], A4[1])!, 1.5)
-		)
-		expect(skippedCard).toBeUndefined()
+		expect(withFooter.skips).toEqual([])
+		for (const result of [clean, withFooter]) {
+			const card = contentPieces(result.pdf.getPages()[0]!).find(piece =>
+				near(piece, referenceDocumentCard(A4[0], A4[1])!, 1.5)
+			)
+			expect(card).toBeDefined()
+		}
 	})
 })

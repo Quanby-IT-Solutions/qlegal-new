@@ -5,9 +5,9 @@ import type { FrameSkip } from "@repo/contracts"
 import { cn } from "@/core/lib/utils"
 
 /**
- * QUA-630. The notarial frame (header, seal card, "Page X of N") is left off a page that
- * has no free margin for it, never moved or shrunk over content. This tells the ENP which
- * pages and why, in the plot screen and the preview, before they seal.
+ * QUA-630. The notarial frame (header, seal card, "Page X of N") always stamps over whatever
+ * a page drew. The one case it is left off is a page too small to hold it (QUA-567), and this
+ * tells the ENP which pages, in the plot screen and the preview, before they seal.
  */
 export function QsignFrameSkipNotice({
 	skips,
@@ -33,8 +33,7 @@ export function QsignFrameSkipNotice({
 					: `${pages} pages will not get their full notarial frame.`}
 			</p>
 			<p className="mt-0.5 text-xs opacity-90">
-				The frame is not moved over your content. Re-export the document with a clear margin on
-				those pages if you need it there.
+				These pages are too small to hold it. Use a larger page size if you need it there.
 			</p>
 			<ul className="mt-1 list-disc space-y-0.5 pl-5">
 				{skips.map(skip => (
