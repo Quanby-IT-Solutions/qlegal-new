@@ -12,6 +12,7 @@ import {
 	type ClearSigningFieldInput,
 	type CompleteSigningInput,
 	type DeclineSigningInput,
+	type FieldPlacementStatus,
 	type RotateSigningFieldInput,
 	type SignAllSigningFieldsInput,
 	type SignAllSigningFieldsResult,
@@ -21,6 +22,7 @@ import {
 	type SignSigningFieldInput,
 } from "@repo/contracts"
 import {
+	appointmentDocuments,
 	appointments,
 	meetingSignatureRequests,
 	quicksignProjects,
@@ -51,6 +53,7 @@ import { EnpCustodyService } from "@/common/signing/enp-custody.service"
 import { pdfSanitizeToOrpc, sanitizePdfBytes } from "@/common/signing/sanitize-pdf"
 import { TRUST_ANCHORS } from "@/common/signing/signing.tokens"
 import { env } from "@/config/env.config"
+import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 import {
 	formatSignerScheduleNotOpenMessage,
 	isSignerScheduleWindowOpen,
@@ -90,7 +93,15 @@ import {
 	type SigningLockOptions,
 	type SigningTx,
 } from "./qsign-signing.lock"
-import { offPageMessage, placementAccess, signerBindingMessage } from "./qsign-signing.placement"
+import {
+	FIELDS_CONFIRMATION_REQUIRED_MESSAGE,
+	FIELDS_LOCKED_MESSAGE,
+	fieldsConfirmationRequired,
+	offPageMessage,
+	placementAccess,
+	placementWindowMessage,
+	signerBindingMessage,
+} from "./qsign-signing.placement"
 import {
 	QSIGN_ENB_SYNC,
 	QSIGN_ENP_HANDOFF,
@@ -128,6 +139,21 @@ type PartyDocument = AuthorizedDocument & {
 	caller: SignerRef
 }
 
+/** `enp` for the document's ENP, `secretary` for that ENP's assigned secretary. */
+type PlacementActor = "enp" | "secretary"
+
+type PlacementDocument = AuthorizedDocument & { actor: PlacementActor }
+
+/** A ceremony party, or the assigned secretary preparing fields (no signing rights). */
+type ViewerDocument = PartyDocument & { secretaryViewer: boolean }
+
+type FieldReviewRow = {
+	secretaryEditedAt: Date | null
+	secretaryEditedBy: string | null
+	confirmedAt: Date | null
+	confirmedBy: string | null
+}
+
 @Injectable()
 export class QsignSigningService {
 	constructor(
@@ -146,7 +172,7 @@ export class QsignSigningService {
 	) {}
 
 	async getSigningDocument(userId: string, scope: SigningScope) {
-		const document = await this.loadParty(userId, scope)
+		const document = await this.loadPlacementViewer(userId, scope)
 		let signed: { url: string; expiresInSeconds: number }
 		try {
 			signed = await this.filesService.getSignedDownloadUrlById(
@@ -165,10 +191,11 @@ export class QsignSigningService {
 	}
 
 	async listSigningFields(userId: string, scope: SigningScope): Promise<SigningField[]> {
-		const party = await this.loadParty(userId, scope)
+		const party = await this.loadPlacementViewer(userId, scope)
 		const rows = await db.select().from(signingDocumentFields).where(scopeFilter(scope))
+		// The ENP and the assigned secretary placing fields see the whole set.
 		const visible =
-			userId === party.enpUserId
+			userId === party.enpUserId || party.secretaryViewer
 				? rows
 				: rows.filter(row => signerOwnsField(scope, party.caller, userId, row))
 		return visible.map(toSigningField)
@@ -186,6 +213,7 @@ export class QsignSigningService {
 
 		const placedAt = new Date()
 		let plotCompletedAt: string | null = null
+		let confirmationRequired = false
 		const stored = fields.map(field => ({
 			id: crypto.randomUUID(),
 			...fieldValues(scope, field),
@@ -204,6 +232,7 @@ export class QsignSigningService {
 			// both commit and the union would survive. FEAT-005 takes this same lock
 			// before it writes signature_value or signed_at.
 			await this.assertCeremonyOpen(tx, scope)
+			const appointmentStatus = await this.assertPlacementWindow(tx, scope, document.actor)
 			// The ENP+file fallback is not in the ceremony link when appointment_id
 			// is null. Lock it after the appointment and the linked projects, then
 			// re-read its status before any field, audit, or stamp write.
@@ -220,9 +249,8 @@ export class QsignSigningService {
 				.where(signedFieldFilter(scope))
 				.limit(1)
 			if (signed) {
-				throw new ORPCError("CONFLICT", {
-					message: "A field on this document is already signed, so the set cannot be replaced.",
-				})
+				// Once any signer has signed, nobody (ENP or secretary) can change the set.
+				throw new ORPCError("CONFLICT", { message: FIELDS_LOCKED_MESSAGE })
 			}
 			await waitSigningReplaceGap()
 			// Spare the locked notary certificate slot — replace only hand-placed fields.
@@ -245,6 +273,8 @@ export class QsignSigningService {
 								role: field.role,
 								type: field.type,
 								page: field.page,
+								actorRole: document.actor,
+								appointmentStatus,
 							},
 							createdAt: placedAt,
 						}))
@@ -255,7 +285,12 @@ export class QsignSigningService {
 								documentFileObjectId: scope.kind === "meeting" ? scope.documentFileObjectId : null,
 								actorUserId: userId,
 								event: "field_placed" as const,
-								metadata: { cleared: true, count: 0 },
+								metadata: {
+									cleared: true,
+									count: 0,
+									actorRole: document.actor,
+									appointmentStatus,
+								},
 								createdAt: placedAt,
 							},
 						]
@@ -274,6 +309,23 @@ export class QsignSigningService {
 			// A meeting with no linked quicksign project leaves plotCompletedAt null.
 			// The meeting screen reads that column on the project row, so there is
 			// nothing else to stamp and Sign Document stays gated.
+
+			// A secretary edit (re)opens the ENP review: signing stays closed until
+			// the ENP confirms. An ENP edit leaves the review state as it is.
+			if (scope.kind === "meeting" && document.actor === "secretary") {
+				await tx
+					.update(appointmentDocuments)
+					.set({
+						qsignFieldsSecretaryEditedAt: placedAt,
+						qsignFieldsSecretaryEditedBy: userId,
+					})
+					.where(appointmentDocumentFilter(scope))
+				confirmationRequired = true
+			} else if (scope.kind === "meeting") {
+				confirmationRequired = fieldsConfirmationRequired(
+					(await readFieldReview(tx, scope)) ?? emptyFieldReview()
+				)
+			}
 		})
 
 		const locked = await db
@@ -286,6 +338,7 @@ export class QsignSigningService {
 				...stored.map(field => toSigningField({ ...field, signedAt: null, purpose: null })),
 			],
 			plotCompletedAt,
+			...(scope.kind === "meeting" ? { fieldsConfirmationRequired: confirmationRequired } : {}),
 		}
 	}
 
@@ -301,6 +354,7 @@ export class QsignSigningService {
 		let stored: Parameters<typeof toSigningField>[0] | undefined
 		await runSigningTransaction(input.scope, options, async tx => {
 			await this.assertCeremonyOpen(tx, input.scope)
+			await this.assertFieldsConfirmed(tx, input.scope)
 			await this.assertScheduleOpen(tx, input.scope, userId)
 			const [field] = await tx
 				.select()
@@ -425,6 +479,7 @@ export class QsignSigningService {
 			signedRows = []
 			skippedRows = []
 			await this.assertCeremonyOpen(tx, input.scope)
+			await this.assertFieldsConfirmed(tx, input.scope)
 			await this.assertScheduleOpen(tx, input.scope, userId)
 			if (party.caller.role === "notary") await this.assertNotaryLast(tx, party)
 			await this.assertSignerTurn(tx, party, userId)
@@ -493,6 +548,7 @@ export class QsignSigningService {
 		await runSigningTransaction(input.scope, options, async tx => {
 			signedRows = []
 			await this.assertCeremonyOpen(tx, input.scope)
+			await this.assertFieldsConfirmed(tx, input.scope)
 			await this.assertScheduleOpen(tx, input.scope, userId)
 			const rows = await tx.select().from(signingDocumentFields).where(scopeFilter(input.scope))
 			const target = rows.find(row => row.id === input.fieldId)
@@ -793,19 +849,28 @@ export class QsignSigningService {
 		return { declined: true as const }
 	}
 
-	private async authorize(userId: string, scope: SigningScope): Promise<AuthorizedDocument> {
+	private async authorize(userId: string, scope: SigningScope): Promise<PlacementDocument> {
 		const document = await this.loadDocument(scope)
 		const [user] = await db
 			.select({ email: users.email })
 			.from(users)
 			.where(eq(users.id, userId))
 			.limit(1)
-		const access = placementAccess({
+		const base = {
 			userId,
 			email: user?.email ?? null,
 			enpUserId: document.enpUserId,
 			signers: document.signers,
-		})
+			scopeKind: scope.kind,
+		}
+		let access = placementAccess(base)
+		// Only a caller who is neither the ENP nor a signer costs the secretary lookup.
+		if (access === "forbidden" && scope.kind === "meeting") {
+			access = placementAccess({
+				...base,
+				isAssignedSecretary: await secretaryCanActForEnp(userId, document.enpUserId),
+			})
+		}
 		if (access === "signer") {
 			throw new ORPCError("FORBIDDEN", {
 				message:
@@ -814,7 +879,10 @@ export class QsignSigningService {
 		}
 		if (access === "forbidden") {
 			throw new ORPCError("FORBIDDEN", {
-				message: "Only the ENP who owns this document can place fields.",
+				message:
+					scope.kind === "meeting"
+						? "Only the ENP who owns this document or their assigned secretary can place fields."
+						: "Only the ENP who owns this document can place fields.",
 			})
 		}
 		if (document.signingProvider !== "qsign") {
@@ -822,7 +890,185 @@ export class QsignSigningService {
 				message: "This document is not using in-house signing in Notario.PH by Qlegal.",
 			})
 		}
-		return document
+		return { ...document, actor: access === "secretary" ? "secretary" : "enp" }
+	}
+
+	/**
+	 * {@link loadParty}, or the ENP's assigned secretary on a meeting document so they
+	 * can open the placement editor. The secretary gets read access only: every sign
+	 * path still goes through `loadParty`, which refuses them.
+	 */
+	private async loadPlacementViewer(userId: string, scope: SigningScope): Promise<ViewerDocument> {
+		try {
+			return { ...(await this.loadParty(userId, scope)), secretaryViewer: false }
+		} catch (error) {
+			if (!(error instanceof ORPCError) || error.code !== "FORBIDDEN" || scope.kind !== "meeting") {
+				throw error
+			}
+			const document = await this.loadDocument(scope)
+			if (!(await secretaryCanActForEnp(userId, document.enpUserId))) throw error
+			return {
+				...document,
+				// Never matches a field: secretaries own no fields on the document.
+				caller: { id: `secretary:${userId}`, role: "notary", email: null, userId: null },
+				secretaryViewer: true,
+			}
+		}
+	}
+
+	/**
+	 * Meeting documents only change fields while the appointment is open. A secretary
+	 * places them when the booking is confirmed (pre-session) or in session. The ENP is
+	 * refused only once the appointment has ended, been declined or cancelled, so the
+	 * existing live flows are untouched. Returns the status for the audit trail.
+	 */
+	private async assertPlacementWindow(
+		tx: SigningTx,
+		scope: SigningScope,
+		actor: PlacementActor
+	): Promise<string | null> {
+		if (scope.kind !== "meeting") return null
+		const [appointment] = await tx
+			.select({ status: appointments.status })
+			.from(appointments)
+			.where(eq(appointments.id, scope.appointmentId))
+			.limit(1)
+		const status = appointment?.status ?? null
+		const closed = status === "ended" || status === "declined" || status === "cancelled"
+		const message = actor === "secretary" || closed ? placementWindowMessage(status) : null
+		if (message) throw new ORPCError("CONFLICT", { message })
+		return status
+	}
+
+	/** Signers cannot sign a meeting document while secretary-placed fields await the ENP. */
+	private async assertFieldsConfirmed(tx: SigningTx, scope: SigningScope) {
+		if (scope.kind !== "meeting") return
+		const review = await readFieldReview(tx, scope)
+		if (review && fieldsConfirmationRequired(review)) {
+			throw new ORPCError("CONFLICT", { message: FIELDS_CONFIRMATION_REQUIRED_MESSAGE })
+		}
+	}
+
+	/**
+	 * Placement state for the editor, the pre-session Plot entry points and the
+	 * signer gate. Readable by the ENP, the assigned secretary and the signers.
+	 */
+	async getFieldPlacementStatus(
+		userId: string,
+		scope: SigningScope
+	): Promise<FieldPlacementStatus> {
+		const viewer = await this.loadPlacementViewer(userId, scope)
+		const actor: PlacementActor | null =
+			userId === viewer.enpUserId ? "enp" : viewer.secretaryViewer ? "secretary" : null
+		return this.placementStatusFor(db, scope, actor)
+	}
+
+	/**
+	 * The ENP confirms the signer fields their secretary placed or changed. Signing
+	 * opens to signers only after this. A no-op (and no audit row) when nothing is
+	 * waiting for review.
+	 */
+	async confirmSigningFields(userId: string, scope: SigningScope): Promise<FieldPlacementStatus> {
+		if (scope.kind !== "meeting") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Only meeting documents need the ENP to confirm their fields.",
+			})
+		}
+		const document = await this.loadDocument(scope)
+		if (userId !== document.enpUserId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the ENP who owns this document can confirm its signature fields.",
+			})
+		}
+		if (document.signingProvider !== "qsign") {
+			throw new ORPCError("CONFLICT", {
+				message: "This document is not using in-house signing in Notario.PH by Qlegal.",
+			})
+		}
+		const confirmedAt = new Date()
+		return runSigningTransaction(scope, undefined, async tx => {
+			await this.assertCeremonyOpen(tx, scope)
+			await this.assertPlacementWindow(tx, scope, "enp")
+			const review = await readFieldReview(tx, scope)
+			if (review && fieldsConfirmationRequired(review)) {
+				const fieldCount = await countPlacedFields(tx, scope)
+				await tx
+					.update(appointmentDocuments)
+					.set({ qsignFieldsConfirmedAt: confirmedAt, qsignFieldsConfirmedBy: userId })
+					.where(appointmentDocumentFilter(scope))
+				await tx.insert(signingAuditEvents).values({
+					quicksignProjectId: null,
+					appointmentId: scope.appointmentId,
+					documentFileObjectId: scope.documentFileObjectId,
+					actorUserId: userId,
+					event: "fields_confirmed" as const,
+					metadata: {
+						actorRole: "enp",
+						fieldCount,
+						secretaryEditedAt: review.secretaryEditedAt?.toISOString() ?? null,
+						secretaryEditedBy: review.secretaryEditedBy,
+					},
+					createdAt: confirmedAt,
+				})
+			}
+			return this.placementStatusFor(tx, scope, "enp")
+		})
+	}
+
+	private async placementStatusFor(
+		reader: Pick<typeof db, "select">,
+		scope: SigningScope,
+		actor: PlacementActor | null
+	): Promise<FieldPlacementStatus> {
+		const [signed] = await reader
+			.select({ id: signingDocumentFields.id })
+			.from(signingDocumentFields)
+			.where(signedFieldFilter(scope))
+			.limit(1)
+		const locked = Boolean(signed)
+		const fieldCount = await countPlacedFields(reader, scope)
+		let appointmentStatus: string | null = null
+		let review: FieldReviewRow = emptyFieldReview()
+		if (scope.kind === "meeting") {
+			const [appointment] = await reader
+				.select({ status: appointments.status })
+				.from(appointments)
+				.where(eq(appointments.id, scope.appointmentId))
+				.limit(1)
+			appointmentStatus = appointment?.status ?? null
+			review = (await readFieldReview(reader, scope)) ?? review
+		}
+		let blockedReason: string | null = null
+		if (!actor) {
+			blockedReason = "Only the ENP or their assigned secretary can place signature fields."
+		} else if (locked) {
+			blockedReason = FIELDS_LOCKED_MESSAGE
+		} else if (scope.kind === "meeting") {
+			const closed =
+				appointmentStatus === "ended" ||
+				appointmentStatus === "declined" ||
+				appointmentStatus === "cancelled"
+			blockedReason =
+				actor === "secretary" || closed ? placementWindowMessage(appointmentStatus) : null
+		}
+		const names = await loadSignerDisplayNames(
+			[review.secretaryEditedBy, review.confirmedBy].filter((id): id is string => Boolean(id)),
+			reader
+		)
+		const person = (id: string | null) => (id ? { userId: id, name: names.get(id) ?? null } : null)
+		return {
+			canPlace: blockedReason === null,
+			actor,
+			blockedReason,
+			locked,
+			appointmentStatus,
+			fieldCount,
+			confirmationRequired: fieldsConfirmationRequired(review),
+			secretaryEditedAt: review.secretaryEditedAt?.toISOString() ?? null,
+			secretaryEditedBy: person(review.secretaryEditedBy),
+			confirmedAt: review.confirmedAt?.toISOString() ?? null,
+			confirmedBy: person(review.confirmedBy),
+		}
 	}
 
 	private async loadDocument(
@@ -1281,9 +1527,11 @@ export class QsignSigningService {
 	 * with the act. A registry act that does not exist yet leaves the ENB blank.
 	 */
 	async getNotarialBackdrop(userId: string, scope: SigningScope) {
-		// Any assigned signer may view the composed backdrop during ceremony.
-		// Only the ENP may provision/update the locked certificate signature field.
-		const party = await this.loadParty(userId, scope)
+		// Any assigned signer may view the composed backdrop during ceremony, and the
+		// ENP's assigned secretary may view it to place fields before the session.
+		// Only the ENP (or that secretary, preparing it) provisions the locked
+		// certificate signature field; nobody can move it. Viewers use loadParty.
+		const party = await this.loadPlacementViewer(userId, scope)
 		const stored = await this.readDocumentBytes(party.fileObjectId)
 		let bytes: Uint8Array
 		try {
@@ -1372,7 +1620,7 @@ export class QsignSigningService {
 			}
 			frameSkips = describeFrameSkips(skips)
 		}
-		if (certificatePages > 0 && userId === party.enpUserId) {
+		if (certificatePages > 0 && (userId === party.enpUserId || party.secretaryViewer)) {
 			await this.ensureNotaryCertificateSignatureField({
 				scope,
 				enpUserId: party.enpUserId,
@@ -1572,6 +1820,45 @@ function signedFieldFilter(scope: SigningScope): SQL {
 		scopeFilter(scope),
 		or(isNotNull(signingDocumentFields.signedAt), isNotNull(signingDocumentFields.signatureValue))
 	)!
+}
+
+type MeetingScope = Extract<SigningScope, { kind: "meeting" }>
+
+function appointmentDocumentFilter(scope: MeetingScope): SQL {
+	return and(
+		eq(appointmentDocuments.appointmentId, scope.appointmentId),
+		eq(appointmentDocuments.fileObjectId, scope.documentFileObjectId)
+	)!
+}
+
+function emptyFieldReview(): FieldReviewRow {
+	return { secretaryEditedAt: null, secretaryEditedBy: null, confirmedAt: null, confirmedBy: null }
+}
+
+async function readFieldReview(
+	reader: Pick<typeof db, "select">,
+	scope: MeetingScope
+): Promise<FieldReviewRow | null> {
+	const [row] = await reader
+		.select({
+			secretaryEditedAt: appointmentDocuments.qsignFieldsSecretaryEditedAt,
+			secretaryEditedBy: appointmentDocuments.qsignFieldsSecretaryEditedBy,
+			confirmedAt: appointmentDocuments.qsignFieldsConfirmedAt,
+			confirmedBy: appointmentDocuments.qsignFieldsConfirmedBy,
+		})
+		.from(appointmentDocuments)
+		.where(appointmentDocumentFilter(scope))
+		.limit(1)
+	return row ?? null
+}
+
+/** Hand-placed signer fields; the locked notary certificate slot is not counted. */
+async function countPlacedFields(reader: Pick<typeof db, "select">, scope: SigningScope) {
+	const rows = await reader
+		.select({ id: signingDocumentFields.id })
+		.from(signingDocumentFields)
+		.where(and(scopeFilter(scope), isNull(signingDocumentFields.purpose)))
+	return rows.length
 }
 
 function fieldValues(scope: SigningScope, field: SigningFieldInput) {

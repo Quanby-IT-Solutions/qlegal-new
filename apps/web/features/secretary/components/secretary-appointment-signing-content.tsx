@@ -165,6 +165,7 @@ function SecretarySigningDocumentCard({
 						clientUserId={clientUserId}
 						expectedSessionSignerCount={expectedSessionSignerCount}
 						documentExpectedSessionSignerCount={attachment.expectedSessionSignerCount}
+						plotReturnTo="secretary"
 					/>
 				)}
 			</CardContent>

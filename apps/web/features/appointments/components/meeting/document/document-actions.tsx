@@ -27,15 +27,23 @@ import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
 import {
-	isQsignSigningProvider,
-} from "@/features/qsign-signing/lib/signing-ui-data-source"
+	useConfirmSigningFieldsMutation,
+	useFieldPlacementStatusQuery,
+} from "@/features/qsign-signing/api/field-placement.hooks"
+import {
+	canEditQsignFields,
+	qsignFieldReviewMessage,
+	qsignSigningOpenForSigners,
+	type QsignPlotReturnTo,
+} from "@/features/qsign-signing/lib/field-placement-access"
 import {
 	openQsignWorkTab,
+	QSIGN_WORK_POPUP_BLOCKED,
 	qsignPlotHref,
 	qsignSignHref,
-	QSIGN_WORK_POPUP_BLOCKED,
 	subscribeQsignWorkDone,
 } from "@/features/qsign-signing/lib/qsign-work-tab"
+import { isQsignSigningProvider } from "@/features/qsign-signing/lib/signing-ui-data-source"
 
 import {
 	useListMeetingDocumentSignerAssignmentsQuery,
@@ -108,6 +116,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 	signerAdmissionMode,
 	sessionSignerSlots,
 	documentName,
+	plotReturnTo = "meeting",
 }: {
 	meetingId: string
 	documentId: string
@@ -144,6 +153,8 @@ export const DocumentActions = React.memo(function DocumentActions({
 	signerAdmissionMode?: SignerAdmissionMode
 	sessionSignerSlots?: SessionSignerSlot[]
 	documentName?: string
+	/** Where the qsign plot tab returns when it cannot close (the secretary page passes `secretary`). */
+	plotReturnTo?: QsignPlotReturnTo
 }) {
 	const canManageSigning = canManageSigningProp ?? isEnp
 	const router = useRouter()
@@ -158,13 +169,22 @@ export const DocumentActions = React.memo(function DocumentActions({
 		})
 	}, [documentId, meetingId, queryClient])
 
+	const refreshPlacementStatus = React.useCallback(() => {
+		void queryClient.invalidateQueries({
+			queryKey: api.qsignSigning.getFieldPlacementStatus.key({
+				input: { kind: "meeting", appointmentId: meetingId, documentFileObjectId: documentId },
+			}),
+		})
+	}, [documentId, meetingId, queryClient])
+
 	React.useEffect(() => {
 		return subscribeQsignWorkDone(meetingId, message => {
 			if (message.documentId !== documentId) return
 			setQsignWorkTabOpen(false)
 			refreshMeetingSigners()
+			refreshPlacementStatus()
 		})
-	}, [documentId, meetingId, refreshMeetingSigners])
+	}, [documentId, meetingId, refreshMeetingSigners, refreshPlacementStatus])
 
 	React.useEffect(() => {
 		if (!qsignWorkTabOpen) return
@@ -185,6 +205,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 			meetingId,
 			documentId,
 			documentName,
+			returnTo: plotReturnTo,
 		})
 		const tab = openQsignWorkTab(href, `qsign-plot-${meetingId}-${documentId}`)
 		if (!tab) {
@@ -193,7 +214,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 		}
 		setQsignWorkTabOpen(true)
 		tab.focus()
-	}, [documentId, documentName, meetingId])
+	}, [documentId, documentName, meetingId, plotReturnTo])
 
 	const openQsignSignTab = React.useCallback(
 		(role: "enp" | "principal" | "witness") => {
@@ -225,6 +246,20 @@ export const DocumentActions = React.memo(function DocumentActions({
 	const signersResult = signersQ.data as ListMeetingDocumentSignersResult | undefined
 	const signersStatusLoading = signersQ.isPending && signersResult === undefined
 	const isQsignPlacement = isQsignSigningProvider(signersResult?.signingProvider)
+	const placementScope = React.useMemo(
+		() => ({
+			kind: "meeting" as const,
+			appointmentId: meetingId,
+			documentFileObjectId: documentId,
+		}),
+		[documentId, meetingId]
+	)
+	const placementStatusQ = useFieldPlacementStatusQuery(placementScope, {
+		enabled: isQsignPlacement,
+	})
+	const placementStatus = isQsignPlacement ? placementStatusQ.data : undefined
+	const confirmFields = useConfirmSigningFieldsMutation(placementScope)
+	const fieldsConfirmationRequired = Boolean(placementStatus?.confirmationRequired)
 
 	const signerUserIds = React.useMemo(() => {
 		const rows = assignments?.signers ?? []
@@ -314,7 +349,10 @@ export const DocumentActions = React.memo(function DocumentActions({
 			: !isPreSigned &&
 				hasDoconchainProject &&
 				signerUserIds.length > 0 &&
-				plotCompleted &&
+				qsignSigningOpenForSigners({
+					plotCompleted,
+					confirmationRequired: isQsignPlacement && fieldsConfirmationRequired,
+				}) &&
 				isUsersTurnToSign &&
 				!allSignersDone)
 
@@ -328,6 +366,36 @@ export const DocumentActions = React.memo(function DocumentActions({
 		!plotCompleted &&
 		!allSignersDone &&
 		(isQsignPlacement || Boolean(onPlotClick))
+
+	// qsign: the ENP (or the assigned secretary) can still adjust fields after plotting,
+	// until any signer signs. The server enforces the same lock.
+	const showEditQsignFields =
+		!declined &&
+		isQsignPlacement &&
+		canManageSigning &&
+		plotCompleted &&
+		!allSignersDone &&
+		!isPreSigned &&
+		canEditQsignFields(placementStatus)
+	const showConfirmFields =
+		!declined && isQsignPlacement && isEnp && fieldsConfirmationRequired && !allSignersDone
+	const fieldReviewMessage =
+		isQsignPlacement && !allSignersDone
+			? qsignFieldReviewMessage(
+					placementStatus,
+					isEnp ? "enp" : canManageSigning ? "secretary" : "signer"
+				)
+			: null
+
+	const handleConfirmFields = React.useCallback(async () => {
+		try {
+			await confirmFields.mutateAsync()
+			refreshMeetingSigners()
+			toast.success("Signature fields confirmed. Signers can now sign in order.")
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e, "Could not confirm the signature fields."))
+		}
+	}, [confirmFields, refreshMeetingSigners])
 
 	const showRestartSigning = declined && canManageSigning && hasDoconchainProject
 
@@ -485,8 +553,34 @@ export const DocumentActions = React.memo(function DocumentActions({
 				<AssignedSignerList signers={rosterSigners} compact={allSignersDone} />
 			) : null}
 
-			{statusMessage ? (
+			{fieldReviewMessage ? (
+				<p className="text-xs leading-relaxed font-medium text-amber-600 dark:text-amber-500">
+					{fieldReviewMessage}
+				</p>
+			) : statusMessage ? (
 				<p className={cn("text-xs leading-relaxed font-medium", statusTone)}>{statusMessage}</p>
+			) : null}
+
+			{showConfirmFields ? (
+				<Button
+					type="button"
+					variant="default"
+					size="sm"
+					className="h-9 w-full text-xs"
+					disabled={confirmFields.isPending}
+					onClick={() => void handleConfirmFields()}
+				>
+					{confirmFields.isPending ? (
+						<HugeiconsIcon
+							icon={Loading03Icon}
+							className={cn("mr-1.5 size-3.5 animate-spin")}
+							strokeWidth={2}
+						/>
+					) : (
+						<HugeiconsIcon icon={MapsIcon} className="mr-1.5 size-3.5" strokeWidth={2} />
+					)}
+					{confirmFields.isPending ? "Confirming…" : "Confirm fields"}
+				</Button>
 			) : null}
 
 			{showRestartSigning ? (
@@ -536,6 +630,19 @@ export const DocumentActions = React.memo(function DocumentActions({
 						<HugeiconsIcon icon={MapsIcon} className="mr-1.5 size-3.5" strokeWidth={2} />
 					)}
 					{plotLoading ? "Preparing plotter…" : "Plot Signature Fields"}
+				</Button>
+			) : null}
+
+			{showEditQsignFields ? (
+				<Button
+					type="button"
+					variant="outline"
+					size="sm"
+					className="h-9 w-full text-xs"
+					onClick={() => openQsignPlotTab()}
+				>
+					<HugeiconsIcon icon={MapsIcon} className="mr-1.5 size-3.5" strokeWidth={2} />
+					{showConfirmFields ? "Review fields" : "Edit fields"}
 				</Button>
 			) : null}
 

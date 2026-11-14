@@ -441,9 +441,12 @@ export type {
 	SignAllSigningFieldsInput,
 	SignAllSigningFieldsResult,
 	SignSigningFieldInput,
+	FieldPlacementActor,
+	FieldPlacementStatus,
 } from "./modules/v1/qsign-signing/qsign-signing.schema.js"
 export {
 	CompleteQsignSignatureRequestSchema,
+	FieldPlacementStatusSchema,
 	FrameSkipSchema,
 	NotarySignsLastErrorDataSchema,
 	NotYourTurnErrorDataSchema,
