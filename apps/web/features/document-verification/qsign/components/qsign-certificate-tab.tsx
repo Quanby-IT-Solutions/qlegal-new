@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { Download01Icon, PdfFileIcon } from "@hugeicons/core-free-icons"
+import { Certificate01Icon, Download01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import type { DocumentAccessSummary } from "@repo/contracts"
@@ -55,7 +55,7 @@ export function QsignCertificateTab({
 	return (
 		<div className="bg-card flex flex-col gap-4 rounded-xl border p-6 sm:flex-row sm:items-center">
 			<div className="bg-primary/10 text-primary flex size-12 shrink-0 items-center justify-center rounded-lg">
-				<HugeiconsIcon icon={PdfFileIcon} strokeWidth={2} className="size-6" />
+				<HugeiconsIcon icon={Certificate01Icon} strokeWidth={2} className="size-6" />
 			</div>
 			<div className="min-w-0 flex-1">
 				<h3 className="font-medium">Certificate of Completion</h3>
