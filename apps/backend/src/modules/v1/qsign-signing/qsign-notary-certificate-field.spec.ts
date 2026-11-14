@@ -11,7 +11,9 @@ import {
 import {
 	certificateLayoutVersionForNotaryField,
 	FIELD_NEAREST_BOUND_PT,
+	NOTARY_CERTIFICATE_FIELD_LABEL,
 	notaryCertificateFieldGeometry,
+	notaryCertificateFieldLabel,
 	readNotaryCertificateField,
 	resolveNotaryCertificateField,
 } from "./qsign-notary-certificate-field"
@@ -352,5 +354,20 @@ describe("certificateLayoutVersionForNotaryField", () => {
 		}
 		expect(collisions).toEqual([])
 		expect(CERTIFICATE_RULE_I_LAYOUT_VERSION).toBe(10)
+	})
+})
+
+describe("notaryCertificateFieldLabel", () => {
+	it("names the notary on the locked certificate slot", () => {
+		expect(notaryCertificateFieldLabel("Jane Doe")).toBe("Notary Jane Doe — Certificate")
+		expect(notaryCertificateFieldLabel("  Atty. Elena Reyes ")).toBe(
+			"Notary Atty. Elena Reyes — Certificate"
+		)
+	})
+
+	it("falls back to the generic label without a name", () => {
+		expect(notaryCertificateFieldLabel(null)).toBe(NOTARY_CERTIFICATE_FIELD_LABEL)
+		expect(notaryCertificateFieldLabel("   ")).toBe(NOTARY_CERTIFICATE_FIELD_LABEL)
+		expect(notaryCertificateFieldLabel()).toBe(NOTARY_CERTIFICATE_FIELD_LABEL)
 	})
 })

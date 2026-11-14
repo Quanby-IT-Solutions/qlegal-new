@@ -63,9 +63,9 @@ import { loadSignerDisplayNames } from "../sessions/lib/signer-display-names"
 import {
 	certificateFirstPageNumber,
 	certificateLayoutVersionForNotaryField,
-	NOTARY_CERTIFICATE_FIELD_LABEL,
 	NOTARY_CERTIFICATE_PURPOSE,
 	notaryCertificateFieldGeometry,
+	notaryCertificateFieldLabel,
 	readNotaryCertificateField,
 } from "./qsign-notary-certificate-field"
 import {
@@ -1219,17 +1219,21 @@ export class QsignSigningService {
 		const geometry = notaryCertificateFieldGeometry(input.layout)
 		const page = certificateFirstPageNumber(input.contentPageCount, input.certificatePageCount)
 		const now = new Date()
-		const values =
+		const notary =
 			input.scope.kind === "quicksign"
 				? await this.notaryCertificateFieldQuicksignValues(input.scope.quicksignProjectId)
 				: {
-						quicksignProjectId: null as string | null,
-						appointmentId: input.scope.appointmentId,
-						documentFileObjectId: input.scope.documentFileObjectId,
-						quicksignSignerId: null as string | null,
-						signerUserId: input.enpUserId,
+						values: {
+							quicksignProjectId: null as string | null,
+							appointmentId: input.scope.appointmentId,
+							documentFileObjectId: input.scope.documentFileObjectId,
+							quicksignSignerId: null as string | null,
+							signerUserId: input.enpUserId,
+						},
+						notaryName: await this.notaryDisplayName(input.enpUserId),
 					}
-		if (!values) return
+		if (!notary) return
+		const { values, notaryName } = notary
 
 		try {
 			await db.insert(signingDocumentFields).values({
@@ -1243,7 +1247,7 @@ export class QsignSigningService {
 				width: geometry.width,
 				height: geometry.height,
 				rotation: 0,
-				label: NOTARY_CERTIFICATE_FIELD_LABEL,
+				label: notaryCertificateFieldLabel(notaryName),
 				purpose: NOTARY_CERTIFICATE_PURPOSE,
 				signedAt: null,
 				signatureValue: null,
@@ -1257,25 +1261,42 @@ export class QsignSigningService {
 	}
 
 	private async notaryCertificateFieldQuicksignValues(projectId: string): Promise<{
-		quicksignProjectId: string
-		appointmentId: null
-		documentFileObjectId: null
-		quicksignSignerId: string
-		signerUserId: null
+		values: {
+			quicksignProjectId: string
+			appointmentId: null
+			documentFileObjectId: null
+			quicksignSignerId: string
+			signerUserId: null
+		}
+		notaryName: string | null
 	} | null> {
 		const [notary] = await db
-			.select({ id: quicksignSigners.id })
+			.select({
+				id: quicksignSigners.id,
+				firstName: quicksignSigners.firstName,
+				lastName: quicksignSigners.lastName,
+			})
 			.from(quicksignSigners)
 			.where(and(eq(quicksignSigners.projectId, projectId), eq(quicksignSigners.role, "notary")))
 			.limit(1)
 		if (!notary) return null
 		return {
-			quicksignProjectId: projectId,
-			appointmentId: null,
-			documentFileObjectId: null,
-			quicksignSignerId: notary.id,
-			signerUserId: null,
+			values: {
+				quicksignProjectId: projectId,
+				appointmentId: null,
+				documentFileObjectId: null,
+				quicksignSignerId: notary.id,
+				signerUserId: null,
+			},
+			notaryName: `${notary.firstName ?? ""} ${notary.lastName ?? ""}`.trim() || null,
 		}
+	}
+
+	/** The ENP's roster name for the certificate label, or null when none is on file. */
+	private async notaryDisplayName(enpUserId: string): Promise<string | null> {
+		const name = (await loadSignerDisplayNames([enpUserId])).get(enpUserId)?.trim()
+		// "User" is the helper's placeholder for an id with no name anywhere.
+		return name && name !== "User" ? name : null
 	}
 }
 
