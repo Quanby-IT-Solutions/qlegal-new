@@ -779,6 +779,22 @@ export const env = createEnv({
 			(value) => (value === "" ? undefined : value),
 			z.string().optional()
 		),
+		DMS_NOTARIO_RETURN_URL: z.preprocess(
+			value => (value === "" ? undefined : value),
+			z.string().url().optional()
+		),
+		DMS_NOTARIO_RETURN_SECRET: z.preprocess(
+			value => (value === "" ? undefined : value),
+			z.string().min(32).optional()
+		),
+		DMS_NOTARIO_RETURN_API_KEY: z.preprocess(
+			value => (value === "" ? undefined : value),
+			z.string().min(1).optional()
+		),
+		DMS_NOTARIO_RETURN_KEY_ID: z
+			.string()
+			.regex(/^[a-zA-Z0-9_-]{1,100}$/)
+			.default("v1"),
 		DMS_API_BASE_URL: z.preprocess(
 			(value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
 			z.string().url().optional()
