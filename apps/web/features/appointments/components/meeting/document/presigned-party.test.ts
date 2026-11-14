@@ -1,6 +1,7 @@
 import {
 	buildMeetingDocumentSignerEntries,
 	countsTowardDocumentSignerCap,
+	effectiveAddSignerCap,
 	formatPresignedPartyBadge,
 	participationRoleForMeetingParty,
 } from "./presigned-party"
@@ -88,5 +89,31 @@ describe("buildMeetingDocumentSignerEntries", () => {
 			},
 			{ userId: "enp-1", role: "notary", participationRole: "signer" },
 		])
+	})
+
+	it("raises a too-low stored cap to the mixed live count and leaves live docs unchanged", () => {
+		const participants = [
+			{ userId: "enp-1", signingStatus: undefined },
+			{ userId: "client-1", signingStatus: "to_sign" as const },
+			{ userId: "live-1", signingStatus: "to_sign" as const },
+			{ userId: "viewer-a", signingStatus: "pre_signed" as const },
+			{ userId: "viewer-b", signingStatus: "pre_signed" as const },
+		]
+		expect(
+			effectiveAddSignerCap({
+				storedCap: 2,
+				presignedDocument: true,
+				participants,
+				enpUserId: "enp-1",
+			})
+		).toBe(3)
+		expect(
+			effectiveAddSignerCap({
+				storedCap: 2,
+				presignedDocument: false,
+				participants,
+				enpUserId: "enp-1",
+			})
+		).toBe(2)
 	})
 })

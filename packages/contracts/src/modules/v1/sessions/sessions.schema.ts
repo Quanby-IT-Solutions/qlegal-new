@@ -651,6 +651,8 @@ export const ListMeetingDocumentSignersResultSchema = z.object({
 	completed: z.boolean(),
 	/** ISO8601 when ENP confirmed signature field plotting in DocOnChain; null until then. */
 	plotCompletedAt: z.string().nullable(),
+	/** ISO8601 when the ENP saved the signer list via Add Signers; null until then. */
+	signersConfirmedAt: z.string().nullable().optional(),
 	/** Authoritative DocOnChain create-project id — always read from server, never cached client UUID. */
 	doconchainProjectUuid: z.string().nullable(),
 	/**

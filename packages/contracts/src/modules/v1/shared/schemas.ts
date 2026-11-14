@@ -36,8 +36,78 @@ function signingPartyRoleFromUnknown(party: unknown): "client" | "witness" | nul
  * A legacy party role of `enp` takes a witness seat.
  * Pre-signed: the principal (and any added client) already signed. Witnesses still
  * attend. A missing role stays a witness so older rows keep the same seats.
+ *
+ * Mixed pre-signed files (some parties still `to_sign`) count the ENP plus every
+ * live `to_sign` party, including party 0 when they still need to sign, and
+ * exclude `pre_signed` parties. Pure pre-signed (no live `to_sign`) and live
+ * mode stay on {@link quotedSessionSignerRolesFromDocumentSigning}.
  */
-export function sessionSignerRolesFromDocumentSigning(details: {
+function signingStatusFromUnknown(party: unknown): "pre_signed" | "to_sign" | null {
+	if (!party || typeof party !== "object" || !("signingStatus" in party)) return null
+	const status = (party as { signingStatus?: unknown }).signingStatus
+	if (status === "pre_signed" || status === "to_sign") return status
+	return null
+}
+
+/**
+ * True when a pre_signed file has a real mix of live (`to_sign`) and pre-signed
+ * parties. A stale all-unsigned flip (mode pre_signed, every party still unsigned
+ * or missing a status) is treated as pure pre-signed so older rows keep the same
+ * seats.
+ */
+function preSignedHasMixedLiveToSignParties(details: {
+	mode: SessionSigningMode
+	parties: readonly unknown[]
+}): boolean {
+	if (details.mode !== "pre_signed" || details.parties.length === 0) return false
+	const statuses = details.parties.map(signingStatusFromUnknown)
+	const staleAllUnsigned = statuses.every(status => status === "to_sign" || status === null)
+	if (staleAllUnsigned) return false
+	return statuses.some(status => status === "to_sign")
+}
+
+function roleForMixedToSignParty(party: unknown, partyIndex: number): SessionSignerRole {
+	if (partyIndex === 0) return "principal"
+	if (party && typeof party === "object" && "role" in party) {
+		const role = (party as { role?: unknown }).role
+		if (role === "principal" || role === "client") return "principal"
+	}
+	const mapped = signingPartyRoleFromUnknown(party)
+	return mapped === "client" ? "principal" : "witness"
+}
+
+function mixedPreSignedLiveSignerRoles(details: {
+	parties: readonly unknown[]
+}): SessionSignerRole[] {
+	const roles: SessionSignerRole[] = ["enp"]
+	details.parties.forEach((party, index) => {
+		if (signingStatusFromUnknown(party) !== "to_sign") return
+		const partyIndex =
+			party &&
+			typeof party === "object" &&
+			"partyIndex" in party &&
+			typeof (party as { partyIndex?: unknown }).partyIndex === "number"
+				? (party as { partyIndex: number }).partyIndex
+				: index
+		roles.push(roleForMixedToSignParty(party, partyIndex))
+	})
+	return roles.slice(0, EXPECTED_SESSION_SIGNER_COUNT_MAX)
+}
+
+function sessionSignerCountFromRoles(roles: SessionSignerRole[], mode: SessionSigningMode): number {
+	const minimum =
+		mode === "pre_signed" ? PRE_SIGNED_SESSION_SIGNER_COUNT_MIN : EXPECTED_SESSION_SIGNER_COUNT_MIN
+	return Math.min(EXPECTED_SESSION_SIGNER_COUNT_MAX, Math.max(minimum, roles.length))
+}
+
+/**
+ * Historical quote/Qredit seat derivation. Live is identical to
+ * {@link sessionSignerRolesFromDocumentSigning}. Pre-signed (including mixed)
+ * still uses ENP + later witness seats only, and does not count `to_sign`
+ * principals. Pricing and stored quote persistence should keep calling this so
+ * mixed-file assignment caps can change without rewriting billed Qredit totals.
+ */
+export function quotedSessionSignerRolesFromDocumentSigning(details: {
 	mode: SessionSigningMode
 	parties: readonly unknown[]
 }): SessionSignerRole[] {
@@ -59,6 +129,26 @@ export function sessionSignerRolesFromDocumentSigning(details: {
 	return roles.slice(0, EXPECTED_SESSION_SIGNER_COUNT_MAX)
 }
 
+export function quotedSessionSignerCountForDocumentSigning(details: {
+	mode: SessionSigningMode
+	parties: readonly unknown[]
+}): number {
+	return sessionSignerCountFromRoles(
+		quotedSessionSignerRolesFromDocumentSigning(details),
+		details.mode
+	)
+}
+
+export function sessionSignerRolesFromDocumentSigning(details: {
+	mode: SessionSigningMode
+	parties: readonly unknown[]
+}): SessionSignerRole[] {
+	if (preSignedHasMixedLiveToSignParties(details)) {
+		return mixedPreSignedLiveSignerRoles(details)
+	}
+	return quotedSessionSignerRolesFromDocumentSigning(details)
+}
+
 /**
  * Derive session seats from the client's signing-party list.
  * Counts follow {@link sessionSignerRolesFromDocumentSigning}.
@@ -67,14 +157,21 @@ export function expectedSessionSignerCountForDocumentSigning(details: {
 	mode: SessionSigningMode
 	parties: readonly unknown[]
 }): number {
-	const roles = sessionSignerRolesFromDocumentSigning(details)
-	const minimum =
-		details.mode === "pre_signed"
-			? PRE_SIGNED_SESSION_SIGNER_COUNT_MIN
-			: EXPECTED_SESSION_SIGNER_COUNT_MIN
-	return Math.min(EXPECTED_SESSION_SIGNER_COUNT_MAX, Math.max(minimum, roles.length))
+	return sessionSignerCountFromRoles(sessionSignerRolesFromDocumentSigning(details), details.mode)
 }
 
+/** Parse stored client signing details for assignment-time cap recomputation. */
+export function documentSigningInputFromUnknown(details: unknown): {
+	mode: SessionSigningMode
+	parties: readonly unknown[]
+} | null {
+	if (!details || typeof details !== "object" || Array.isArray(details)) return null
+	const record = details as { mode?: unknown; parties?: unknown }
+	const parties = Array.isArray(record.parties) ? record.parties : null
+	if (!parties) return null
+	const mode: SessionSigningMode = record.mode === "pre_signed" ? "pre_signed" : "live"
+	return { mode, parties }
+}
 /** Allows 1 for pre-signed IEN; live quotes still require ≥2 via validateSessionSignerRoles. */
 export const ExpectedSessionSignerCountSchema = z
 	.number()

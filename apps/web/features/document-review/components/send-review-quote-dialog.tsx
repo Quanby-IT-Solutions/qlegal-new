@@ -31,7 +31,7 @@ import {
 	rolesFromSessionSignerSlots,
 	seedQuotedFeePhp,
 	sessionSignerDisplayNames,
-	sessionSignerRolesFromDocumentSigning,
+	quotedSessionSignerRolesFromDocumentSigning,
 	sessionSignerSlotsFromRoles,
 	sessionUsesVideoMeeting,
 	syncEnpScheduledAtFromNonEnpSigners,
@@ -570,7 +570,7 @@ export function SendReviewQuoteDialog({
 						? requestedSigningMode
 						: (allowedModes[0] ?? "live")
 					const derivedRoles = f.clientSigningDetails
-						? sessionSignerRolesFromDocumentSigning({
+						? quotedSessionSignerRolesFromDocumentSigning({
 								mode: signingMode,
 								parties: f.clientSigningDetails.parties,
 							})

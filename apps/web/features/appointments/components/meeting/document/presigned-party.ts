@@ -1,3 +1,8 @@
+import {
+	EXPECTED_SESSION_SIGNER_COUNT_MAX,
+	PRE_SIGNED_SESSION_SIGNER_COUNT_MIN,
+} from "@repo/contracts"
+
 import type { SignerAppearance, SignerParticipant, SignerRole } from "./meeting-signer-types"
 
 export type MeetingDocumentParticipationRole = "signer" | "viewer"
@@ -14,6 +19,27 @@ export function participationRoleForMeetingParty(
 ): MeetingDocumentParticipationRole {
 	if (isEnp) return "signer"
 	return isPresignedMeetingParty(party) ? "viewer" : "signer"
+}
+
+/**
+ * Document Add-Signer ceiling: for mixed/pre-signed files, raise a too-low stored
+ * quote cap to the live count (ENP + every `to_sign` participant).
+ */
+export function effectiveAddSignerCap(args: {
+	storedCap: number
+	presignedDocument: boolean
+	participants: Array<Pick<SignerParticipant, "userId" | "signingStatus">>
+	enpUserId?: string
+}): number {
+	if (!args.presignedDocument) return args.storedCap
+	const toSignCount = args.participants.filter(
+		party => party.signingStatus === "to_sign" && party.userId !== args.enpUserId
+	).length
+	const liveCap = Math.min(
+		EXPECTED_SESSION_SIGNER_COUNT_MAX,
+		Math.max(PRE_SIGNED_SESSION_SIGNER_COUNT_MIN, 1 + toSignCount)
+	)
+	return Math.max(args.storedCap, liveCap)
 }
 
 /** Pre-signed viewers do not consume the quote's live-signer cap. */
