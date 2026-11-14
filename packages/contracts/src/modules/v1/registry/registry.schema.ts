@@ -32,6 +32,11 @@ export const RegistryPartyIdentityEvidenceSchema = z.object({
 	name: z.string(),
 	role: RegistryEnbSignerRoleEnum,
 	governmentIdType: z.string(),
+	/**
+	 * ID number HyperVerge captured for the same identity check (`ocr_json`). Omitted when none was
+	 * captured or on responses written before this field existed. Never log it.
+	 */
+	governmentIdNumber: z.string().nullable().optional(),
 })
 
 /** Principal or witness home address. Never the notary's office address. */
@@ -117,6 +122,8 @@ export const RegistryActSchema = z.object({
 	feeRemarks: z.string().nullable().default(null),
 	/** Lobby geolocation (reverse-geocoded) for linked appointment, when verified. */
 	notarizationLocation: z.string().nullable(),
+	/** `appointments.location` of the linked appointment (the place the client gave). */
+	appointmentLocation: z.string().nullable().optional(),
 	/**
 	 * Places the client entered for each signer. Used when no session location was verified.
 	 * Session verification still wins over these.

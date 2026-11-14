@@ -341,6 +341,35 @@ describe("Electronic Notarial Book principal column", () => {
 		)
 	})
 
+	it("prints the ID number after the ID type for a principal and a witness (QUA-621)", () => {
+		const row = act({
+			parties: [
+				{ name: "Maria Santos", role: "principal", address: address("1 Rizal St") },
+				{ name: "Liza Cruz", role: "witness", address: address("9 Bonifacio St") },
+			],
+			partyIdentityEvidence: [
+				{
+					name: "Maria Santos",
+					role: "principal",
+					governmentIdType: "Philippine National ID",
+					governmentIdNumber: "CRN-2026-00012345",
+				},
+				{
+					name: "Liza Cruz",
+					role: "witness",
+					governmentIdType: "Philippine Passport",
+					governmentIdNumber: "P1234567A",
+				},
+			],
+		} as Partial<RegistryAct>)
+		expect(partiesWithEvidence(row, false)).toBe(
+			"Maria Santos, 1 Rizal St, Brgy 1, Pasay (Philippine National ID, No. CRN-2026-00012345)"
+		)
+		expect(partiesWithEvidence(row, true)).toBe(
+			"Liza Cruz, 9 Bonifacio St, Brgy 1, Pasay (Philippine Passport, No. P1234567A)"
+		)
+	})
+
 	it("lists each of several principals with their own address and ID type", () => {
 		const row = act({
 			parties: [
@@ -370,9 +399,7 @@ describe("Electronic Notarial Book principal column", () => {
 	it("keeps a witness address placeholder so the cell matches the HTML register", () => {
 		const row = act({
 			parties: [{ name: "Ben Reyes", role: "witness", address: null }],
-			partyIdentityEvidence: [
-				{ name: "Ben Reyes", role: "witness", governmentIdType: "UMID" },
-			],
+			partyIdentityEvidence: [{ name: "Ben Reyes", role: "witness", governmentIdType: "UMID" }],
 		} as Partial<RegistryAct>)
 		expect(partiesWithEvidence(row, true)).toBe("Ben Reyes, — (UMID)")
 	})

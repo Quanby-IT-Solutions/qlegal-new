@@ -98,3 +98,32 @@ describe("mapApiRegistryActToRow fee remarks", () => {
 		expect(row.purposeOfNotarization).toBe("Bank requirement")
 	})
 })
+
+describe("mapApiRegistryActToRow location (QUA-622)", () => {
+	it("prefers the lobby geolocation", () => {
+		const row = mapApiRegistryActToRow({
+			...apiAct(null),
+			notarizationLocation: " Within the Philippines (Pasay City) ",
+			appointmentLocation: "Makati City",
+		})
+		expect(row.location).toBe("Within the Philippines (Pasay City)")
+	})
+
+	it("uses the appointment's location when there is no geolocation", () => {
+		const row = mapApiRegistryActToRow({ ...apiAct(null), appointmentLocation: "  Makati City " })
+		expect(row.location).toBe("Makati City")
+		expect(row.appointmentLocation).toBe("Makati City")
+	})
+
+	it("says all parties are within the Philippines when both are empty, never Book and Page", () => {
+		for (const empty of [undefined, null, "  "]) {
+			const row = mapApiRegistryActToRow({
+				...apiAct(null),
+				notarizationLocation: empty,
+				appointmentLocation: empty,
+			})
+			expect(row.location).toBe("All parties are within the Philippines")
+			expect(row.location).not.toMatch(/Book|Page/)
+		}
+	})
+})

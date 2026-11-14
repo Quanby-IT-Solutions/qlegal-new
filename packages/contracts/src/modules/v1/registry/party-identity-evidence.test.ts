@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest"
 
-import { resolvePartyGovernmentIdType } from "./party-identity-evidence"
+import {
+	formatPartyGovernmentIdEvidence,
+	resolvePartyGovernmentId,
+	resolvePartyGovernmentIdType,
+} from "./party-identity-evidence"
 
 const rows = [
 	{ name: "Ana Cruz", role: "principal" as const, governmentIdType: "LTO Driver's License" },
@@ -111,5 +115,92 @@ describe("resolvePartyGovernmentIdType", () => {
 		expect(
 			resolvePartyGovernmentIdType(evidence, "Ana Cruz", "principal", ["Ana Cruz", "Ben Reyes"])
 		).toBeNull()
+	})
+})
+
+describe("resolvePartyGovernmentId (QUA-621)", () => {
+	const withNumbers = [
+		{
+			name: "Maria Santos",
+			role: "principal" as const,
+			governmentIdType: "Philippine National ID",
+			governmentIdNumber: "CRN-2026-00012345",
+		},
+		{
+			name: "Liza Cruz",
+			role: "witness" as const,
+			governmentIdType: "Philippine Passport",
+			governmentIdNumber: "P1234567A",
+		},
+	]
+
+	it("carries the ID number with the type for the matched party", () => {
+		expect(
+			resolvePartyGovernmentId(withNumbers, "Maria Santos", "principal", ["Maria Santos"])
+		).toEqual({
+			idType: "Philippine National ID",
+			idNumber: "CRN-2026-00012345",
+		})
+		expect(resolvePartyGovernmentId(withNumbers, "Liza Cruz", "witness", ["Liza Cruz"])).toEqual({
+			idType: "Philippine Passport",
+			idNumber: "P1234567A",
+		})
+	})
+
+	it("keeps the type when no number is on file, and the number is null", () => {
+		const rows = [{ ...withNumbers[0]!, governmentIdNumber: null }]
+		expect(resolvePartyGovernmentId(rows, "Maria Santos", "principal", ["Maria Santos"])).toEqual({
+			idType: "Philippine National ID",
+			idNumber: null,
+		})
+		expect(
+			resolvePartyGovernmentId(
+				[{ ...rows[0]!, governmentIdNumber: undefined }],
+				"Maria Santos",
+				"principal",
+				["Maria Santos"]
+			).idNumber
+		).toBeNull()
+	})
+
+	it("does not take another party's number or cross roles", () => {
+		expect(
+			resolvePartyGovernmentId(withNumbers, "Liza Cruz", "principal", ["Maria Santos", "Liza Cruz"])
+		).toEqual({
+			idType: null,
+			idNumber: null,
+		})
+	})
+
+	it("drops a number the matched rows disagree about", () => {
+		const rows = [
+			{ ...withNumbers[0]!, name: "Maria Santos" },
+			{ ...withNumbers[0]!, name: "maria santos", governmentIdNumber: "OTHER-1" },
+		]
+		const got = resolvePartyGovernmentId(rows, "Maria Santos", "principal", ["Maria Santos"])
+		expect(got.idType).toBe("Philippine National ID")
+		expect(got.idNumber).toBeNull()
+	})
+
+	it("keeps resolvePartyGovernmentIdType unchanged", () => {
+		expect(
+			resolvePartyGovernmentIdType(withNumbers, "Maria Santos", "principal", ["Maria Santos"])
+		).toBe("Philippine National ID")
+	})
+})
+
+describe("formatPartyGovernmentIdEvidence", () => {
+	it("prints the type and the number", () => {
+		expect(
+			formatPartyGovernmentIdEvidence({ idType: "Philippine Passport", idNumber: "P1234567A" })
+		).toBe("Philippine Passport, No. P1234567A")
+	})
+	it("prints only the type when there is no number", () => {
+		expect(formatPartyGovernmentIdEvidence({ idType: "UMID", idNumber: null })).toBe("UMID")
+	})
+	it("says the type is not recorded", () => {
+		expect(formatPartyGovernmentIdEvidence({ idType: null, idNumber: null })).toBe(
+			"ID type not recorded"
+		)
 	})
 })
