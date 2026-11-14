@@ -3464,7 +3464,13 @@ export class QuicksignService {
 			const dcSigner = details.signers.find(s => s.email.trim().toLowerCase() === emailNorm)
 			if (row.status === "signed") continue
 
-			if (isPreSignedEnpDc && row.signerRole === "principal") {
+			// Pre-signed Viewers stay local-signed. Live `to_sign` principals/witnesses still
+			// sync from DocOnChain so they can finish before the ENP.
+			if (
+				isPreSignedEnpDc &&
+				(row.signerRole === "principal" || row.signerRole === "witness") &&
+				dcSigner?.isViewer === true
+			) {
 				continue
 			}
 

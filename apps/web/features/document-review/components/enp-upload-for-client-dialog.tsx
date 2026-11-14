@@ -7,8 +7,8 @@ import { toast } from "sonner"
 
 import {
 	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
-	expectedSessionSignerCountForDocumentSigning,
-	sessionSignerRolesFromDocumentSigning,
+	quotedSessionSignerCountForDocumentSigning,
+	quotedSessionSignerRolesFromDocumentSigning,
 	type DocumentReviewRequest,
 	type DocumentSigningDetails,
 	type EnpClient,
@@ -67,8 +67,8 @@ export function sessionSeatsFromSigningDetails(signingDetails: DocumentSigningDe
 		}
 	}
 	return {
-		expectedSessionSignerCount: expectedSessionSignerCountForDocumentSigning(signingDetails),
-		sessionSignerRoles: sessionSignerRolesFromDocumentSigning(signingDetails),
+		expectedSessionSignerCount: quotedSessionSignerCountForDocumentSigning(signingDetails),
+		sessionSignerRoles: quotedSessionSignerRolesFromDocumentSigning(signingDetails),
 	}
 }
 

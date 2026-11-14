@@ -32,10 +32,10 @@ import {
 	useRestartMeetingDocumentSigningMutation,
 	useSetMeetingDocumentSignersMutation,
 } from "../../../api/meeting.hooks"
-import { shouldShowAddSigners } from "./add-signers-visibility"
+import { shouldShowAddSigners, shouldShowPlotSignatureFields } from "./add-signers-visibility"
 import { AssignedSignerList } from "./assigned-signer-list"
 import type { SignerAppearance, SignerParticipant, SignerRole } from "./meeting-signer-types"
-import { buildMeetingDocumentSignerEntries } from "./presigned-party"
+import { buildMeetingDocumentSignerEntries, effectiveAddSignerCap } from "./presigned-party"
 import { SignerManagementModal } from "./signer-management-modal"
 
 function assignmentAppearancesFromApi(
@@ -189,6 +189,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 			(signersResult?.completed ?? false) ||
 			(presignedEnpDoconchain && allRosterSigned))
 	const plotCompleted = Boolean(signersResult?.plotCompletedAt)
+	const signersConfirmed = Boolean(signersResult?.signersConfirmedAt)
 
 	/** Prefer roster sequence (reconciled + Current badge) over assignments cache for turn order. */
 	const turnOrderUserIds = React.useMemo(() => {
@@ -245,16 +246,19 @@ export const DocumentActions = React.memo(function DocumentActions({
 	const pendingLiveSigners = rosterSigners.filter(s => s.role !== "notary" && s.status !== "signed")
 	const mixedNeedsLiveSigners = presignedEnpDoconchain && liveToSignCount > 0
 
-	const showPlotFields =
-		!declined &&
-		canManageSigning &&
-		hasDoconchainProject &&
-		(presignedEnpDoconchain || signerUserIds.length > 0) &&
-		!plotCompleted &&
-		!allSignersDone &&
-		Boolean(onPlotClick) &&
-		// Mixed: wait until Unsigned parties are on the roster as pending Signers.
-		(!mixedNeedsLiveSigners || pendingLiveSigners.length > 0)
+	const showPlotFields = shouldShowPlotSignatureFields({
+		declined,
+		canManageSigning,
+		hasDoconchainProject,
+		presignedEnpDoconchain,
+		signerUserIdsLength: signerUserIds.length,
+		plotCompleted,
+		allSignersDone,
+		hasPlotHandler: Boolean(onPlotClick),
+		mixedNeedsLiveSigners,
+		pendingLiveSignersLength: pendingLiveSigners.length,
+		signersConfirmed,
+	})
 
 	const showRestartSigning = declined && canManageSigning && hasDoconchainProject
 
@@ -299,6 +303,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 		plotCompleted,
 		presignedEnpDoconchain,
 		signerUserIdsLength: signerUserIds.length,
+		signersConfirmed,
 	})
 
 	const showAssignedList = signerUserIds.length > 0 && rosterSigners.length > 0
@@ -330,6 +335,9 @@ export const DocumentActions = React.memo(function DocumentActions({
 				: "Waiting for the ENP to sign the notarial seal in Blockchain."
 		}
 		if (presignedEnpDoconchain && canManageSigning && !plotCompleted) {
+			if (!signersConfirmed) {
+				return "Add or confirm signers first, then plot signature fields."
+			}
 			if (mixedNeedsLiveSigners && pendingLiveSigners.length === 0) {
 				return "Add the Unsigned principals/witnesses as signers first (Pre-signed parties stay viewers)."
 			}
@@ -377,6 +385,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 		isEnp,
 		isUsersTurnToSign,
 		plotCompleted,
+		signersConfirmed,
 		presignedEnpDoconchain,
 		mixedNeedsLiveSigners,
 		pendingLiveSigners.length,
@@ -527,7 +536,12 @@ export const DocumentActions = React.memo(function DocumentActions({
 					sessionMode={sessionMode}
 					clientUserId={clientUserId}
 					clientAppearanceMode={clientAppearanceMode}
-					maxSignerCount={documentExpectedSessionSignerCount ?? expectedSessionSignerCount ?? 99}
+					maxSignerCount={effectiveAddSignerCap({
+						storedCap: documentExpectedSessionSignerCount ?? expectedSessionSignerCount ?? 99,
+						presignedDocument: presignedEnpDoconchain,
+						participants: participantsForAssignment,
+						enpUserId,
+					})}
 					sessionSignerCap={expectedSessionSignerCount ?? 99}
 					signerAdmissionMode={signerAdmissionMode}
 					sessionSignerSlots={sessionSignerSlots}

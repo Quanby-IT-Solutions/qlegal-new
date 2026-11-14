@@ -5,6 +5,8 @@ import type { Response } from "express"
 
 import {
 	defaultSignerAppearance,
+	documentSigningInputFromUnknown,
+	expectedSessionSignerCountForDocumentSigning,
 	isQueuedSignerAdmission,
 	orderQueuedSignersBySchedule,
 	signerUsesVideoMeeting,
@@ -145,6 +147,7 @@ import {
 	isReviewManagedAppointment,
 	REVIEW_MANAGED_PARTICIPANTS_LOCKED_MESSAGE,
 } from "./lib/is-review-managed-appointment"
+import { mixedToSignReconcileFields } from "./lib/mixed-to-sign-reconcile-status"
 import type { MeetingEnbSigningService } from "./meeting-enb-signing.service"
 
 type MeetingSignerRole = "notary" | "principal" | "witness"
@@ -725,6 +728,16 @@ export class MeetingSignersService {
 			? await this.loadToSignUserIds(apt.id, documentId, apt.clientUserId, userMeta)
 			: new Set<string>()
 
+		if (isPreSigned) {
+			const details = await reviewFileSigningDetailsForAppointmentFile(apt.id, documentId)
+			const parsed = documentSigningInputFromUnknown(details)
+			const liveCap = expectedSessionSignerCountForDocumentSigning({
+				mode: "pre_signed",
+				parties: parsed?.parties ?? [],
+			})
+			maxSigners = Math.max(maxSigners, liveCap)
+		}
+
 		const capCount = orderedSigners.filter(s => {
 			if (s.userId === apt.enpUserId) return true
 			return !isViewerAssignment({
@@ -1004,6 +1017,13 @@ export class MeetingSignersService {
 			}
 		}
 
+		if (!quicksignProject.signersConfirmedAt) {
+			await db
+				.update(quicksignProjects)
+				.set({ signersConfirmedAt: now, updatedAt: now })
+				.where(eq(quicksignProjects.id, quicksignProject.id))
+		}
+
 		await this.emitMeetingSigningUpdated(apt.id, documentId)
 		if (queuedAdmission) {
 			await this.signerQueue.reorderWaitingBySigningOrder(apt.id)
@@ -1209,6 +1229,7 @@ export class MeetingSignersService {
 			totalCount,
 			completed,
 			plotCompletedAt: qs?.plotCompletedAt?.toISOString() ?? null,
+			signersConfirmedAt: qs?.signersConfirmedAt?.toISOString() ?? null,
 			doconchainProjectUuid: qs?.doconchainProjectUuid?.trim() ?? null,
 			signingMode: resolvedSigningMode,
 			notarizedDocumentUrl,
@@ -2365,6 +2386,11 @@ export class MeetingSignersService {
 		const qs = await this.prepareMeetingDocumentForLiveSigning(apt.enpUserId, documentId, apt.id)
 		const projectUuid = this.requireMeetingDoconchainProjectUuid(qs)
 		const isPreSignedEnpDoconchain = Boolean(qs && presignedHasDoconchainProject(qs))
+		if (isPreSignedEnpDoconchain && !qs?.signersConfirmedAt) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Add or confirm signers first, then plot signature fields.",
+			})
+		}
 
 		if (isPreSignedEnpDoconchain) {
 			await this.backfillMeetingSignatureRequestsIfMissing(
@@ -2698,6 +2724,11 @@ export class MeetingSignersService {
 		}
 		this.requireMeetingDoconchainProjectUuid(qs)
 		const isPreSignedEnpDoconchain = Boolean(qs && presignedHasDoconchainProject(qs))
+		if (isPreSignedEnpDoconchain && !qs?.signersConfirmedAt) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Add or confirm signers first, then plot signature fields.",
+			})
+		}
 
 		if (isPreSignedEnpDoconchain) {
 			await this.backfillMeetingSignatureRequestsIfMissing(
@@ -4302,6 +4333,7 @@ export class MeetingSignersService {
 		documentFileObjectId: quicksignProjects.documentFileObjectId,
 		doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
 		plotCompletedAt: quicksignProjects.plotCompletedAt,
+		signersConfirmedAt: quicksignProjects.signersConfirmedAt,
 		status: quicksignProjects.status,
 		signingMode: quicksignProjects.signingMode,
 		notarizedPdfEmailedAt: quicksignProjects.notarizedPdfEmailedAt,
@@ -4750,11 +4782,11 @@ export class MeetingSignersService {
 
 		for (const userId of toSignUserIds) {
 			const role = roleForToSign(userId)
+			const existingRow = existing.find(r => r.signerUserId === userId)
 			const [updated] = await db
 				.update(meetingSignatureRequests)
 				.set({
-					status: "pending",
-					signedAt: null,
+					...mixedToSignReconcileFields(existingRow?.status),
 					signerRole: role,
 					updatedAt: now,
 				})

@@ -45,7 +45,7 @@ import {
 	resolveQuotedFeeAndEdst,
 	resolveQuotedSessionSignerSeats,
 	resolveQuoteExternalPaidFeePhp,
-	sessionSignerRolesFromDocumentSigning,
+	quotedSessionSignerRolesFromDocumentSigning,
 	sessionUsesVideoMeeting,
 	storedSigningPartyRole,
 	syncParticipantsToClientMode,
@@ -414,7 +414,7 @@ function persistedSignerFields(signing: {
 	sessionSignerRoles: ("enp" | "principal" | "witness")[]
 } {
 	const sessionSignerRoles = signing.clientSigningDetails
-		? sessionSignerRolesFromDocumentSigning(signing.clientSigningDetails)
+		? quotedSessionSignerRolesFromDocumentSigning(signing.clientSigningDetails)
 		: defaultSessionSignerRolesForSigningMode(
 				signing.signingMode,
 				signing.expectedSessionSignerCount

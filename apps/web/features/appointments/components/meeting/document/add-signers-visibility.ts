@@ -1,9 +1,10 @@
 /**
- * When the ENP "Add Signers" action is shown on a meeting document.
- * Live documents stay as they were: only before the first assignment and
- * before plot. Pre-signed (pure or mixed) stay available until plot so the
- * ENP can manually assign pre-signed people as viewers (and unsigned parties
- * as signers).
+ * When the ENP "Add Signers" / "Plot Signature Fields" actions are shown.
+ * Live documents stay as they were: Add Signers only before the first
+ * assignment and before plot; Plot once signers exist.
+ * Pre-signed (pure or mixed): Add Signers first, until the ENP explicitly
+ * saves the list once (`signersConfirmed`). After that, Add Signers is
+ * replaced by Plot.
  */
 export function shouldShowAddSigners(args: {
 	canManageSigning: boolean
@@ -11,10 +12,40 @@ export function shouldShowAddSigners(args: {
 	plotCompleted: boolean
 	presignedEnpDoconchain: boolean
 	signerUserIdsLength: number
+	signersConfirmed?: boolean
 }): boolean {
 	if (!args.canManageSigning || !args.hasDoconchainProject || args.plotCompleted) {
 		return false
 	}
-	if (args.presignedEnpDoconchain) return true
+	if (args.presignedEnpDoconchain) return !args.signersConfirmed
 	return args.signerUserIdsLength === 0
+}
+
+export function shouldShowPlotSignatureFields(args: {
+	declined: boolean
+	canManageSigning: boolean
+	hasDoconchainProject: boolean
+	presignedEnpDoconchain: boolean
+	signerUserIdsLength: number
+	plotCompleted: boolean
+	allSignersDone: boolean
+	hasPlotHandler: boolean
+	mixedNeedsLiveSigners: boolean
+	pendingLiveSignersLength: number
+	signersConfirmed: boolean
+}): boolean {
+	if (
+		args.declined ||
+		!args.canManageSigning ||
+		!args.hasDoconchainProject ||
+		args.plotCompleted ||
+		args.allSignersDone ||
+		!args.hasPlotHandler
+	) {
+		return false
+	}
+	if (!(args.presignedEnpDoconchain || args.signerUserIdsLength > 0)) return false
+	if (args.mixedNeedsLiveSigners && args.pendingLiveSignersLength === 0) return false
+	if (args.presignedEnpDoconchain && !args.signersConfirmed) return false
+	return true
 }

@@ -47,8 +47,8 @@ import {
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
 	EXPECTED_SESSION_SIGNER_COUNT_MAX,
 	EXPECTED_SESSION_SIGNER_COUNT_MIN,
-	expectedSessionSignerCountForDocumentSigning,
 	ExpectedSessionSignerCountSchema,
+	quotedSessionSignerCountForDocumentSigning,
 	SessionSignerRoleSchema,
 	SessionSignerRolesSchema,
 	SessionSignerSlotsSchema,
@@ -916,7 +916,7 @@ export function resolveCreateFileSigning(input: {
 	const fallbackMode = input.signingMode === "pre_signed" ? "pre_signed" : "live"
 	const fallbackCount =
 		input.expectedSessionSignerCount ??
-		(fallbackDetails ? expectedSessionSignerCountForDocumentSigning(fallbackDetails) : 2)
+		(fallbackDetails ? quotedSessionSignerCountForDocumentSigning(fallbackDetails) : 2)
 	const hasPerDocument = input.documents.some(doc => doc.signingDetails)
 	if (!hasPerDocument) {
 		const files: CreatedFileSigning[] = input.documents.map(() => ({
@@ -951,7 +951,7 @@ export function resolveCreateFileSigning(input: {
 		return {
 			signingMode,
 			clientSigningMode: signingMode,
-			expectedSessionSignerCount: expectedSessionSignerCountForDocumentSigning(details),
+			expectedSessionSignerCount: quotedSessionSignerCountForDocumentSigning(details),
 			clientSigningDetails: details,
 		}
 	})
