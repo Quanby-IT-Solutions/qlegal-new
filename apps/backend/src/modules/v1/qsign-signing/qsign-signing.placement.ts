@@ -10,20 +10,72 @@ type SignerRef = {
 
 const PAGE_EDGE_EPSILON = 0.01
 
+/**
+ * Who may place signer fields on a document.
+ * - `ok`: the document's ENP.
+ * - `secretary`: an ENP Secretary assigned to that ENP, on a meeting document only.
+ *   A secretary who is also a signer on the document is treated as a signer.
+ * - `signer` / `forbidden`: everyone else is refused.
+ */
 export function placementAccess(input: {
 	userId: string
 	email: string | null
 	enpUserId: string
 	signers: SignerRef[]
-}): "ok" | "signer" | "forbidden" {
+	/** `secretaryCanActForEnp(userId, enpUserId)`, resolved by the caller. */
+	isAssignedSecretary?: boolean
+	scopeKind?: SigningScope["kind"]
+}): "ok" | "secretary" | "signer" | "forbidden" {
 	if (input.userId === input.enpUserId) return "ok"
 	if (input.signers.some(signer => signer.userId === input.userId)) return "signer"
 	const email = input.email?.trim().toLowerCase()
 	if (email && input.signers.some(signer => signer.email?.trim().toLowerCase() === email)) {
 		return "signer"
 	}
+	if (input.isAssignedSecretary && input.scopeKind === "meeting") return "secretary"
 	return "forbidden"
 }
+
+/** Appointment statuses in which meeting fields can be placed or changed. */
+export const PLACEMENT_OPEN_APPOINTMENT_STATUSES: readonly string[] = ["confirmed", "in_session"]
+
+/**
+ * Null when a meeting document's fields can change in this appointment status:
+ * `confirmed` (pre-session prep) or `in_session`. Never once the appointment
+ * has ended, been declined or cancelled, nor before it is confirmed.
+ */
+export function placementWindowMessage(status: string | null | undefined): string | null {
+	if (status && PLACEMENT_OPEN_APPOINTMENT_STATUSES.includes(status)) return null
+	switch (status) {
+		case "ended":
+			return "This appointment is completed, so its signature fields can no longer change."
+		case "declined":
+		case "cancelled":
+			return "This appointment was declined or cancelled, so its signature fields can no longer change."
+		default:
+			return "Signature fields can be placed once the booking is confirmed."
+	}
+}
+
+/**
+ * The ENP must confirm fields an assigned secretary placed or changed before
+ * signing opens. Any secretary edit after the last confirmation needs a new one.
+ * Fields the ENP placed never need it.
+ */
+export function fieldsConfirmationRequired(input: {
+	secretaryEditedAt: Date | null | undefined
+	confirmedAt: Date | null | undefined
+}): boolean {
+	if (!input.secretaryEditedAt) return false
+	if (!input.confirmedAt) return true
+	return input.confirmedAt.getTime() < input.secretaryEditedAt.getTime()
+}
+
+export const FIELDS_CONFIRMATION_REQUIRED_MESSAGE =
+	"The ENP must confirm the signature fields before signing opens."
+
+export const FIELDS_LOCKED_MESSAGE =
+	"A field on this document is already signed, so the set cannot be replaced."
 
 export function signerBindingMessage(
 	scope: SigningScope,

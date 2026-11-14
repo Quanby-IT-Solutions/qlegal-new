@@ -64,6 +64,26 @@ export class QsignSigningController {
 		})
 	}
 
+	@Implement(v1.qsignSigning.getFieldPlacementStatus)
+	getFieldPlacementStatus(@Session() session: UserSession, @Req() req: Request) {
+		return implement(v1.qsignSigning.getFieldPlacementStatus).handler(async ({ input, context }) => {
+			return this.qsignSigningService.getFieldPlacementStatus(
+				resolveUserId(context, session, req),
+				input
+			)
+		})
+	}
+
+	@Implement(v1.qsignSigning.confirmSigningFields)
+	confirmSigningFields(@Session() session: UserSession, @Req() req: Request) {
+		return implement(v1.qsignSigning.confirmSigningFields).handler(async ({ input, context }) => {
+			return this.qsignSigningService.confirmSigningFields(
+				resolveUserId(context, session, req),
+				input
+			)
+		})
+	}
+
 	@Implement(v1.qsignSigning.replaceSigningFields)
 	replaceSigningFields(@Session() session: UserSession, @Req() req: Request) {
 		return implement(v1.qsignSigning.replaceSigningFields).handler(async ({ input, context }) => {
