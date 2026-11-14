@@ -990,6 +990,7 @@ export function IenReviewDocumentCard({
 				additionalPrincipals: payload.additionalPrincipals,
 				additionalEnps: [],
 				witnesses: payload.witnesses,
+				presignedViewers: payload.presignedViewers,
 			})
 			setChecklistDirty(false)
 			setQuoteSignersExpanded(false)

@@ -127,6 +127,15 @@ export const QuicksignSetQuoteSignersSchema = z.object({
 		.max(EXPECTED_SESSION_SIGNER_COUNT_MAX)
 		.default([]),
 	witnesses: z.array(QuicksignSignerInputSchema).max(EXPECTED_SESSION_SIGNER_COUNT_MAX),
+	/**
+	 * Optional IEN prepare-checklist selection of presigned (already-signed) parties.
+	 * Omitted = include every presigned upload party (older clients). `[]` = include none.
+	 * Selected parties are enrolled as viewers only and do not count toward the signer cap.
+	 */
+	presignedViewers: z
+		.array(QuicksignSignerInputSchema)
+		.max(EXPECTED_SESSION_SIGNER_COUNT_MAX)
+		.optional(),
 })
 
 /** @deprecated Prefer `QuicksignSetQuoteSignersSchema` — same shape with optional party arrays. */
