@@ -4820,10 +4820,7 @@ export const qsignDocumentAccessEvents = createTable(
 			"qsign_document_access_events_channel_chk",
 			sql`${t.channel} IN ('verify_page', 'enb', 'quicksign', 'meeting', 'compliance')`
 		),
-		check(
-			"qsign_document_access_events_actor_kind_chk",
-			sql`${t.actorKind} IN ('user', 'guest')`
-		),
+		check("qsign_document_access_events_actor_kind_chk", sql`${t.actorKind} IN ('user', 'guest')`),
 	]
 )
 

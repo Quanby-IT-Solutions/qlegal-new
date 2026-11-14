@@ -151,10 +151,7 @@ export async function renderCertificateOfCompletion(
 		ensure(30)
 		write(`${user.name} — ${ROLE_LABELS[user.role] ?? user.role}`, { size: 10, face: bold })
 		write(
-			[
-				user.email,
-				user.signed && user.signedAt ? `Signed ${manila(user.signedAt)}` : "Not signed",
-			]
+			[user.email, user.signed && user.signedAt ? `Signed ${manila(user.signedAt)}` : "Not signed"]
 				.filter(Boolean)
 				.join("  ·  "),
 			{ size: 9, color: MUTED }

@@ -132,6 +132,8 @@ export async function recordQsignDocumentOpenForProject(input: {
 		await recordQsignDocumentAccess({ ...input, access })
 	} catch (error) {
 		const detail = error instanceof Error ? error.message : String(error)
-		log.warn(`Could not resolve qsign access for project ${input.projectId}: ${detail.slice(0, 200)}`)
+		log.warn(
+			`Could not resolve qsign access for project ${input.projectId}: ${detail.slice(0, 200)}`
+		)
 	}
 }

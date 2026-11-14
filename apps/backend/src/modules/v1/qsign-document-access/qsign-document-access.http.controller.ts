@@ -1,4 +1,14 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Param, Post, Req, Res } from "@nestjs/common"
+import {
+	BadRequestException,
+	Body,
+	Controller,
+	Get,
+	HttpCode,
+	Param,
+	Post,
+	Req,
+	Res,
+} from "@nestjs/common"
 import { AllowAnonymous } from "@thallesp/nestjs-better-auth"
 import type { Request, Response } from "express"
 
@@ -84,11 +94,7 @@ export class QsignDocumentAccessHttpController {
 	}
 
 	@Get(":code/pdf")
-	async pdf(
-		@Param("code") code: string,
-		@Req() req: Request,
-		@Res() res: Response
-	): Promise<void> {
+	async pdf(@Param("code") code: string, @Req() req: Request, @Res() res: Response): Promise<void> {
 		const grant = await this.service.authorize(code, req)
 		await this.service.streamPdf(grant, req, res, {
 			download: wantsDownload(req),

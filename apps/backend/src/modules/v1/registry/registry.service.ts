@@ -122,11 +122,6 @@ import {
 import type { ScUploadOutcome } from "@/services/sc-registry/sync-notarial-act.js"
 import { currentBrand } from "@/common/brand/brand-context"
 import { db } from "@/common/database/database.client"
-import { revealQsignDocumentPassword } from "@/modules/v1/qsign-document-access/lib/document-access-password"
-import {
-	findQsignDocumentAccessForDocuments,
-	type QsignDocumentAccessRow,
-} from "@/modules/v1/qsign-document-access/lib/qsign-document-access.lookup"
 import { EnbBackupService } from "@/common/enb-backup/enb-backup.service"
 import { env, publicAppUrl, usesDocusignForLiveSigning } from "@/config/env.config"
 import { resolveEnpQuoteVatApplied } from "@/modules/v1/appointments/lib/enp-quote-vat"
@@ -135,6 +130,11 @@ import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/
 import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
 import { EventsService } from "@/modules/v1/events/events.service"
 import { FilesService } from "@/modules/v1/files/files.service"
+import { revealQsignDocumentPassword } from "@/modules/v1/qsign-document-access/lib/document-access-password"
+import {
+	findQsignDocumentAccessForDocuments,
+	type QsignDocumentAccessRow,
+} from "@/modules/v1/qsign-document-access/lib/qsign-document-access.lookup"
 import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link.js"
 import { resolveQuicksignSigningModeFromReview } from "@/modules/v1/quicksign/lib/resolve-quicksign-signing-mode.js"
 import { QuoteEinvoiceService } from "@/modules/v1/quote-einvoice/quote-einvoice.service"
@@ -2832,10 +2832,7 @@ export class RegistryService {
 		}
 
 		const qsignAccessByFileKey = fileIds.length
-			? await findQsignDocumentAccessForDocuments(
-					[...new Set(acts.map(a => a.enpId))],
-					fileIds
-				)
+			? await findQsignDocumentAccessForDocuments([...new Set(acts.map(a => a.enpId))], fileIds)
 			: new Map<string, QsignDocumentAccessRow>()
 
 		return acts.map(act => {

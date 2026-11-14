@@ -142,9 +142,7 @@ export class NotarizedPdfDeliveryService {
 		// DocOnChain keeps its stored plaintext unchanged. A qsign seal stores only a hash and
 		// an encrypted copy of its verification-page password, decrypted here to send it.
 		const qsignAccess = qsign ? await this.qsignDeliveryAccess(projectId) : null
-		const passwordRow = qsignAccess
-			? { ...row, documentPassword: qsignAccess.password }
-			: row
+		const passwordRow = qsignAccess ? { ...row, documentPassword: qsignAccess.password } : row
 		if (row.notarizedPdfEmailedAt) {
 			// PDF emails already sent (possibly before the Quanby Legal DM feature existed, or in a
 			// prior run). Ensure the password DM is posted idempotently so REN/IEN threads aren't missed.

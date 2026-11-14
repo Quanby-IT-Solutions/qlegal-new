@@ -48,7 +48,9 @@ function firstHeader(req: Request, names: string[]): string | null {
  * request to a third party carrying the visitor's address. `XX` and `T1` are
  * Cloudflare's "unknown" and "Tor" markers, not countries.
  */
-export function documentAccessRequestFacts(req: Request | null | undefined): DocumentAccessRequestFacts {
+export function documentAccessRequestFacts(
+	req: Request | null | undefined
+): DocumentAccessRequestFacts {
 	if (!req) {
 		return { ipAddress: null, userAgent: null, country: null, region: null, city: null }
 	}
@@ -63,7 +65,11 @@ export function documentAccessRequestFacts(req: Request | null | undefined): Doc
 		userAgent: header(req, "user-agent")?.slice(0, MAX_USER_AGENT) ?? null,
 		country: country && country !== "XX" && country !== "T1" ? country.slice(0, 8) : null,
 		region: place(
-			firstHeader(req, ["cf-region", "x-vercel-ip-country-region", "cloudfront-viewer-country-region"])
+			firstHeader(req, [
+				"cf-region",
+				"x-vercel-ip-country-region",
+				"cloudfront-viewer-country-region",
+			])
 		),
 		city: place(firstHeader(req, ["cf-ipcity", "x-vercel-ip-city", "cloudfront-viewer-city"])),
 	}

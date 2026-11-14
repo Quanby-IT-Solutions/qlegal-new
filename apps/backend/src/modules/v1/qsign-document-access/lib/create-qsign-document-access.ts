@@ -3,7 +3,10 @@ import { qsignDocumentAccess } from "@repo/db/schema"
 
 import type { SigningTx } from "@/modules/v1/qsign-signing/qsign-signing.lock"
 
-import { generateQsignDocumentPassword, protectQsignDocumentPassword } from "./document-access-password"
+import {
+	generateQsignDocumentPassword,
+	protectQsignDocumentPassword,
+} from "./document-access-password"
 
 /**
  * Records the access gate for a freshly sealed package, on the seal's transaction.

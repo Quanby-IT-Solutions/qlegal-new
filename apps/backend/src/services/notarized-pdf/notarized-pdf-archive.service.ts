@@ -14,12 +14,12 @@ import {
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { DocusignEsignService } from "@/services/docusign/docusign-esign.service"
 import { db } from "@/common/database/database.client"
+import { doconchainOrgEmailFallback, usesDocusignForLiveSigning } from "@/config/env.config"
+import { FilesService } from "@/modules/v1/files/files.service"
 import {
 	recordQsignDocumentOpenForProject,
 	type QsignDocumentAccessChannel,
 } from "@/modules/v1/qsign-document-access/lib/record-qsign-document-access"
-import { doconchainOrgEmailFallback, usesDocusignForLiveSigning } from "@/config/env.config"
-import { FilesService } from "@/modules/v1/files/files.service"
 import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link"
 import {
 	presignedRequiresEnpDoconchainSigning,
