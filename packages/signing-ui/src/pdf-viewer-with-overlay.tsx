@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { Fragment, useCallback, useEffect, useRef, useState } from "react"
 import { AtSign, Calendar, Minus, PenLine, Plus, Type, User } from "lucide-react"
 
 import { Document } from "@repo/signing-ui/pdf"
@@ -53,6 +53,12 @@ export interface FieldOverlay {
 	 * see every field a batch action is about to touch (QUA-620).
 	 */
 	highlighted?: boolean
+	/**
+	 * Offers a rotate control on the box when `onFieldRotate` is wired: the
+	 * signer's own mark, turned 90° clockwise per press (AD4). Absent means
+	 * no control.
+	 */
+	rotatable?: boolean
 }
 
 export interface PdfViewerWithOverlayProps {
@@ -89,6 +95,12 @@ export interface PdfViewerWithOverlayProps {
 	 */
 	onFieldClick?: (fieldId: string) => void
 	/**
+	 * Draws a small ↻ control on every field marked `rotatable`. The host
+	 * persists the next 90° step and passes the field back with its new
+	 * `rotation`; the viewer only asks.
+	 */
+	onFieldRotate?: (fieldId: string) => void
+	/**
 	 * Called when react-pdf cannot load the document.
 	 *
 	 * The error UI used to offer a full page reload, which throws away all
@@ -115,6 +127,7 @@ export function PdfViewerWithOverlay({
 	fitMode = "width",
 	bare = false,
 	onFieldClick,
+	onFieldRotate,
 	onLoadError,
 	workerSrc = DEFAULT_PDF_WORKER_SRC,
 }: PdfViewerWithOverlayProps) {
@@ -574,78 +587,117 @@ export function PdfViewerWithOverlay({
 													(field.previewValue?.startsWith("data:image") === true ||
 														field.signatureValue?.startsWith("data:image") === true)
 
+												const canRotate = Boolean(onFieldRotate) && field.rotatable === true
+												const rotatePx = Math.round(
+													Math.min(
+														26,
+														Math.max(
+															20,
+															Math.min(field.size.width, field.size.height) * scale * 0.5
+														)
+													)
+												)
+
 												return (
-													<div
-														key={field.id}
-														ref={node => {
-															// Registered so the current field can scroll
-															// itself into view across the whole stack.
-															if (node) {
-																fieldNodesRef.current.set(field.id, node)
-															} else {
-																fieldNodesRef.current.delete(field.id)
-															}
-														}}
-														style={{
-															...getFieldStyle(field),
-															...(isTappable
-																? { pointerEvents: "auto" as const, cursor: "pointer" }
-																: {}),
-														}}
-														title={`${field.label} (${field.type})`}
-														// A real button when tappable: keyboard reachable, and
-														// announced as an action rather than decoration.
-														role={isTappable ? "button" : undefined}
-														tabIndex={isTappable ? 0 : undefined}
-														aria-label={isTappable ? `Sign ${field.label}` : undefined}
-														onClick={isTappable ? () => onFieldClick?.(field.id) : undefined}
-														onKeyDown={
-															isTappable
-																? event => {
-																		if (event.key === "Enter" || event.key === " ") {
-																			event.preventDefault()
-																			onFieldClick?.(field.id)
-																		}
-																	}
-																: undefined
-														}
-													>
+													<Fragment key={field.id}>
 														<div
-															className="w-full overflow-hidden whitespace-nowrap px-1 text-center"
-															data-testid={`signing-field-content-${field.id}`}
-															data-rotation={field.rotation ?? 0}
-															// Upright fields keep exactly the pre-AD4 layout (no
-															// style at all); a rotated one lays its content out
-															// across the box and turns it, so a sideways signature
-															// previews the way the merged PDF will draw it.
-															style={
-																field.rotation
-																	? {
-																			...rotatedContentStyle(field.rotation, {
-																				width: field.size.width * scale,
-																				height: field.size.height * scale,
-																			}),
-																			display: "flex",
-																			alignItems: "center",
-																			justifyContent: "center",
+															ref={node => {
+																// Registered so the current field can scroll
+																// itself into view across the whole stack.
+																if (node) {
+																	fieldNodesRef.current.set(field.id, node)
+																} else {
+																	fieldNodesRef.current.delete(field.id)
+																}
+															}}
+															style={{
+																...getFieldStyle(field),
+																...(isTappable
+																	? { pointerEvents: "auto" as const, cursor: "pointer" }
+																	: {}),
+															}}
+															title={`${field.label} (${field.type})`}
+															// A real button when tappable: keyboard reachable, and
+															// announced as an action rather than decoration.
+															role={isTappable ? "button" : undefined}
+															tabIndex={isTappable ? 0 : undefined}
+															aria-label={isTappable ? `Sign ${field.label}` : undefined}
+															onClick={isTappable ? () => onFieldClick?.(field.id) : undefined}
+															onKeyDown={
+																isTappable
+																	? event => {
+																			if (event.key === "Enter" || event.key === " ") {
+																				event.preventDefault()
+																				onFieldClick?.(field.id)
+																			}
 																		}
 																	: undefined
 															}
 														>
-															{showsImage ? (
-																getFieldContent(field)
-															) : (
-																<>
-																	{/* No text-xs here: it overrode the size computed
+															<div
+																className="w-full overflow-hidden whitespace-nowrap px-1 text-center"
+																data-testid={`signing-field-content-${field.id}`}
+																data-rotation={field.rotation ?? 0}
+																// Upright fields keep exactly the pre-AD4 layout (no
+																// style at all); a rotated one lays its content out
+																// across the box and turns it, so a sideways signature
+																// previews the way the merged PDF will draw it.
+																style={
+																	field.rotation
+																		? {
+																				...rotatedContentStyle(field.rotation, {
+																					width: field.size.width * scale,
+																					height: field.size.height * scale,
+																				}),
+																				display: "flex",
+																				alignItems: "center",
+																				justifyContent: "center",
+																			}
+																		: undefined
+																}
+															>
+																{showsImage ? (
+																	getFieldContent(field)
+																) : (
+																	<>
+																		{/* No text-xs here: it overrode the size computed
 																	    from the box above and made the label spill. */}
-																	<span className="mr-1 inline-flex shrink-0 items-center">
-																		{getFieldIcon(field.type)}
-																	</span>
-																	<span className="truncate">{getFieldContent(field)}</span>
-																</>
-															)}
+																		<span className="mr-1 inline-flex shrink-0 items-center">
+																			{getFieldIcon(field.type)}
+																		</span>
+																		<span className="truncate">{getFieldContent(field)}</span>
+																	</>
+																)}
+															</div>
 														</div>
-													</div>
+														{canRotate ? (
+															// A sibling rather than a child: the box itself can be a
+															// role="button", and a button may not contain another.
+															<button
+																type="button"
+																data-testid={`rotate-field-${field.id}`}
+																className="absolute flex items-center justify-center rounded-full bg-slate-700 text-white shadow-md hover:bg-slate-800 focus-visible:outline-2"
+																style={{
+																	left: field.position.x * scale - rotatePx / 2,
+																	top: field.position.y * scale - rotatePx / 2,
+																	width: rotatePx,
+																	height: rotatePx,
+																	fontSize: Math.max(10, rotatePx * 0.5),
+																	lineHeight: 1,
+																	pointerEvents: "auto",
+																	zIndex: 20,
+																}}
+																title={`Rotate 90° (now ${field.rotation ?? 0}°)`}
+																aria-label={`Rotate ${field.label} 90 degrees clockwise`}
+																onClick={event => {
+																	event.stopPropagation()
+																	onFieldRotate?.(field.id)
+																}}
+															>
+																↻
+															</button>
+														) : null}
+													</Fragment>
 												)
 											})}
 										</div>
