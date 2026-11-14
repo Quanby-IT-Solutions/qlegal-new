@@ -377,59 +377,6 @@ export function plotSyncGuestSignersFromQuicksignRows<T extends { email: string 
 	})
 }
 
-/**
- * Mirror REN meeting plot: on a pre_signed project, unsigned `to_sign` QuickSign
- * rows (no signedAt) are DocOnChain Signers; already-signed presigned rows are Viewers.
- * Live IEN (`preSignedEnpOnly` false) keeps every guest as a Signer.
- */
-export function plotSyncDoconchainRoleForGuest(args: {
-	preSignedEnpOnly?: boolean
-	signedAt?: Date | string | null
-	role?: string
-}): "Signer" | "Viewer" {
-	if (!args.preSignedEnpOnly) return "Signer"
-	return checklistSignerParticipationRole({
-		role: args.role ?? "principal",
-		signedAt: args.signedAt,
-	}) === "viewer"
-		? "Viewer"
-		: "Signer"
-}
-
-export function partitionQuicksignPlotGuests<
-	T extends { signedAt?: Date | string | null; role?: string },
->(
-	guests: T[],
-	preSignedEnpOnly?: boolean
-): { viewers: T[]; signers: T[] } {
-	if (!preSignedEnpOnly) return { viewers: [], signers: guests }
-	const viewers: T[] = []
-	const signers: T[] = []
-	for (const guest of guests) {
-		if (plotSyncDoconchainRoleForGuest({
-			preSignedEnpOnly: true,
-			signedAt: guest.signedAt,
-			role: guest.role,
-		}) === "Viewer") {
-			viewers.push(guest)
-		} else {
-			signers.push(guest)
-		}
-	}
-	return { viewers, signers }
-}
-
-/** Recopy the QuickSign original when it no longer matches the linked review file. */
-export function shouldResyncQuicksignOriginalFromReview(args: {
-	reviewSha256?: string | null
-	qsOriginalSha256?: string | null
-}): boolean {
-	const reviewSha = args.reviewSha256?.trim() ?? ""
-	const qsSha = args.qsOriginalSha256?.trim() ?? ""
-	if (!reviewSha || !qsSha) return false
-	return reviewSha !== qsSha
-}
-
 export function uploadPartiesFromUnknown(details: unknown): ChecklistUploadParty[] {
 	if (!details || typeof details !== "object" || Array.isArray(details)) return []
 	const parties = (details as { parties?: unknown }).parties

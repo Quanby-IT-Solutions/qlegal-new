@@ -113,11 +113,9 @@ import { reopenEndedIenQuicksignAppointmentForRemainingDocs } from "./lib/ien-re
 import {
 	CONFIRM_SIGNERS_BEFORE_PLOT_MESSAGE,
 	checklistSignerParticipationRole,
-	partitionQuicksignPlotGuests,
 	planPreSignedChecklistSigners,
 	plotSyncGuestSignersFromQuicksignRows,
 	resolveUploadPartyEmail,
-	shouldResyncQuicksignOriginalFromReview,
 	shouldGateQuicksignGeneratePlotLink,
 	uploadPartiesFromUnknown,
 	type ChecklistUploadParty,
@@ -2325,21 +2323,15 @@ export class QuicksignService {
 		let seq = 0
 		if (planned.plan.primaryPrincipal) {
 			seq += 1
-			await this.registerSigner(row, planned.plan.primaryPrincipal, ctx.userId, seq, "principal", {
-				doconchainRole: "Signer",
-			})
+			await this.registerSigner(row, planned.plan.primaryPrincipal, ctx.userId, seq, "principal")
 		}
 		for (const principal of planned.plan.additionalPrincipals) {
 			seq += 1
-			await this.registerSigner(row, principal, ctx.userId, seq, "principal", {
-				doconchainRole: "Signer",
-			})
+			await this.registerSigner(row, principal, ctx.userId, seq, "principal")
 		}
 		for (const witness of planned.plan.witnesses) {
 			seq += 1
-			await this.registerSigner(row, witness, ctx.userId, seq, "witness", {
-				doconchainRole: "Signer",
-			})
+			await this.registerSigner(row, witness, ctx.userId, seq, "witness")
 		}
 		const viewerSignedAt = new Date()
 		for (const viewer of planned.plan.viewers) {
@@ -2481,7 +2473,7 @@ export class QuicksignService {
 		enpUserId: string,
 		sequenceOrder: number,
 		role: QuicksignSignerRole = "principal",
-		opts?: { signedAt?: Date | null; doconchainRole?: "Signer" | "Viewer" }
+		opts?: { signedAt?: Date | null }
 	): Promise<SignerRow> {
 		if (!row.doconchainProjectUuid && !this.shouldDeferDoconchainSignerSync(row)) {
 			throwQuicksign("INVALID_STATE", "Create the DOCONCHAIN project before adding signers")
@@ -2498,13 +2490,8 @@ export class QuicksignService {
 
 		const enpForRole = await this.loadEnpRow(enpUserId)
 		const isEnpSigner = enpForRole?.email?.trim().toLowerCase() === input.email.trim().toLowerCase()
-		/**
-		 * Pre-signed guests default to DocOnChain Viewers (addSigner / selected
-		 * presigned checklist parties). Mixed to_sign checklist parties pass
-		 * doconchainRole: "Signer".
-		 */
-		const presignedParty =
-			!isEnpSigner && row.signingMode === "pre_signed" && opts?.doconchainRole !== "Signer"
+		/** Pre-signed parties must be DocOnChain Viewers (not omitted, and not live Signers). */
+		const presignedParty = !isEnpSigner && row.signingMode === "pre_signed"
 		try {
 			const enp = enpForRole
 			if (!enp?.email) throw new Error("ENP profile missing")
@@ -2585,7 +2572,7 @@ export class QuicksignService {
 		ctx = await this.assertEnp(ctx)
 		await this.assertCommissionForNotarialActs(ctx)
 		const subOrgIds = await this.resolveSubOrgIds(ctx)
-		let row = await this.loadProjectForEnp(id, ctx.userId)
+		const row = await this.loadProjectForEnp(id, ctx.userId)
 		const isPreSigned = row.signingMode === "pre_signed"
 		if (row.appointmentId && !isPreSigned) {
 			throwQuicksign(
@@ -2596,7 +2583,6 @@ export class QuicksignService {
 		if (row.plotCompletedAt) {
 			throwQuicksign("INVALID_STATE", "Plotting is already complete for this document")
 		}
-		row = (await this.resyncQuicksignOriginalFromLinkedReviewFile(row, ctx.userId, subOrgIds)).row
 
 		const signers = await this.loadSigners(row.id)
 		if (!signers.length && !isPreSigned) {
@@ -2708,28 +2694,12 @@ export class QuicksignService {
 		ctx = await this.assertEnp(ctx)
 		await this.assertCommissionForNotarialActs(ctx)
 		const subOrgIds = await this.resolveSubOrgIds(ctx)
-		let row = await this.loadProjectForEnp(id, ctx.userId)
+		const row = await this.loadProjectForEnp(id, ctx.userId)
 		const isPreSigned = row.signingMode === "pre_signed"
 		if (row.appointmentId && !isPreSigned) {
 			throwQuicksign("INVALID_STATE", "Plotting is only available before signing links are sent")
 		}
-		const resync = await this.resyncQuicksignOriginalFromLinkedReviewFile(row, ctx.userId, subOrgIds)
-		row = resync.row
-		let projectUuid = row.doconchainProjectUuid?.trim() ?? ""
-		if (!projectUuid && resync.resynced && !row.plotCompletedAt) {
-			projectUuid = await this.recreateDraftDoconchainProjectForQuicksign(
-				row,
-				ctx.userId,
-				subOrgIds,
-				"quicksign.recreateForPlot",
-				{
-					sessionMode: row.appointmentId ? undefined : "in_person",
-					preSignedEnpOnly: isPreSigned,
-					activeContext: ctx.activeContext,
-				}
-			)
-			row = { ...row, doconchainProjectUuid: projectUuid }
-		}
+		const projectUuid = row.doconchainProjectUuid?.trim()
 		if (!projectUuid) {
 			throwQuicksign("INVALID_STATE", "E-sign project is not ready yet")
 		}
@@ -2946,70 +2916,6 @@ export class QuicksignService {
 		}
 	}
 
-	/**
-	 * If the linked review file and the QuickSign original have diverged (version
-	 * replace missed the copy, or the rows were linked after a stale copy), recopy
-	 * the current review PDF and drop the stale DocOnChain project id so plot/initiate
-	 * upload the correct bytes.
-	 */
-	private async resyncQuicksignOriginalFromLinkedReviewFile(
-		row: ProjectRow,
-		enpUserId: string,
-		subOrgIds: string[]
-	): Promise<{ row: ProjectRow; resynced: boolean }> {
-		if (row.plotCompletedAt) return { row, resynced: false }
-		const [link] = await db
-			.select({
-				fileObjectId: documentReviewRequestFiles.fileObjectId,
-				displayName: documentReviewRequestFiles.displayName,
-			})
-			.from(documentReviewRequestFiles)
-			.where(eq(documentReviewRequestFiles.quicksignProjectId, row.id))
-			.limit(1)
-		if (!link?.fileObjectId || !row.documentFileObjectId) return { row, resynced: false }
-		if (link.fileObjectId === row.documentFileObjectId) return { row, resynced: false }
-
-		const shaRows = await db
-			.select({ id: fileObjects.id, sha256: fileObjects.sha256 })
-			.from(fileObjects)
-			.where(inArray(fileObjects.id, [link.fileObjectId, row.documentFileObjectId]))
-		const reviewSha = shaRows.find(file => file.id === link.fileObjectId)?.sha256
-		const qsSha = shaRows.find(file => file.id === row.documentFileObjectId)?.sha256
-		if (
-			!shouldResyncQuicksignOriginalFromReview({
-				reviewSha256: reviewSha,
-				qsOriginalSha256: qsSha,
-			})
-		) {
-			return { row, resynced: false }
-		}
-
-		const subOrgId = subOrgIds[0]
-		if (!subOrgId) return { row, resynced: false }
-
-		const { fileObjectId } = await this.files.copyReviewAttachmentToQsOriginal({
-			sourceFileId: link.fileObjectId,
-			enpUserId,
-			subOrgId,
-			displayName: link.displayName?.trim() || row.title,
-		})
-		const now = new Date()
-		const [updated] = await db
-			.update(quicksignProjects)
-			.set({
-				documentFileObjectId: fileObjectId,
-				doconchainProjectUuid: null,
-				plotCompletedAt: null,
-				updatedAt: now,
-			})
-			.where(eq(quicksignProjects.id, row.id))
-			.returning()
-		this.log.warn(
-			`Resynced QuickSign original from review file for quicksign=${row.id} because sha256 diverged; stale DocOnChain project id cleared`
-		)
-		return { row: updated ?? { ...row, documentFileObjectId: fileObjectId, doconchainProjectUuid: null }, resynced: true }
-	}
-
 	private async recreateDraftDoconchainProjectForQuicksign(
 		row: ProjectRow,
 		enpUserId: string,
@@ -3153,11 +3059,7 @@ export class QuicksignService {
 			const existingByEmail = new Map(
 				(details?.signers ?? []).map(s => [s.email.trim().toLowerCase(), s])
 			)
-			const { viewers, signers: unsignedSigners } = partitionQuicksignPlotGuests(
-				guestSigners,
-				true
-			)
-			for (const signer of viewers) {
+			for (const signer of guestSigners) {
 				const emailNorm = signer.email.trim().toLowerCase()
 				await this.dc.ensureGuestParticipantRole({
 					token,
@@ -3168,21 +3070,6 @@ export class QuicksignService {
 					sequence: 1,
 					signerType: "GUEST",
 					signerRole: "Viewer",
-					existing: existingByEmail.get(emailNorm) ?? null,
-					allowMock: false,
-				})
-			}
-			for (const signer of unsignedSigners) {
-				const emailNorm = signer.email.trim().toLowerCase()
-				await this.dc.ensureGuestParticipantRole({
-					token,
-					projectUuid,
-					email: signer.email,
-					firstName: signer.firstName,
-					lastName: signer.lastName,
-					sequence: 1,
-					signerType: "GUEST",
-					signerRole: "Signer",
 					existing: existingByEmail.get(emailNorm) ?? null,
 					allowMock: false,
 				})
