@@ -11,6 +11,7 @@ import { uploadOpenDocumentFile } from "@/features/appointments/lib/upload-appoi
 import { PrincipalUploadDocumentForm } from "./principal-upload-document-form"
 
 const createRequest = vi.hoisted(() => vi.fn(async () => ({ id: "req_1" })))
+const updateProfile = vi.hoisted(() => vi.fn(async () => ({})))
 
 vi.mock("next/navigation", () => ({
 	useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
@@ -34,6 +35,8 @@ vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
 			identityStatus: "verified",
 			phone: "09171234567",
 			name: "Ana Cruz",
+			firstName: "Ana",
+			lastName: "Cruz",
 			email: "client@example.com",
 			role: "client",
 			firmBranding: null,
@@ -49,6 +52,13 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 vi.mock("../api/document-review.hooks", () => ({
 	useCreateDocumentReviewRequestMutation: () => ({
 		mutateAsync: createRequest,
+		isPending: false,
+	}),
+}))
+
+vi.mock("@/features/onboarding/api/profile-onboarding.hooks", () => ({
+	useUpdateAuthProfileMutation: () => ({
+		mutateAsync: updateProfile,
 		isPending: false,
 	}),
 }))
@@ -238,6 +248,8 @@ function autofillCheckbox() {
 describe("Principal upload autofill (QUA-380)", () => {
 	beforeEach(() => {
 		createRequest.mockClear()
+		updateProfile.mockClear()
+		updateProfile.mockResolvedValue({})
 		Element.prototype.scrollIntoView = vi.fn()
 		let uploadCount = 0
 		vi.mocked(uploadOpenDocumentFile).mockImplementation(
@@ -599,9 +611,14 @@ describe("Principal upload autofill (QUA-380)", () => {
 		)
 		expect(
 			within(card("two.pdf").getByRole("group", { name: "Your details" })).getByLabelText(
-				"Full legal name"
+				"First name"
 			)
-		).toHaveValue("Ana Cruz")
+		).toHaveValue("Ana")
+		expect(
+			within(card("two.pdf").getByRole("group", { name: "Your details" })).getByLabelText(
+				"Last name"
+			)
+		).toHaveValue("Cruz")
 
 		setAppointment()
 		await user.click(screen.getByRole("button", { name: "Submit request" }))

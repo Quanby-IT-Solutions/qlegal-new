@@ -4,9 +4,13 @@ import {
 	changePartyType,
 	createUploadDocumentDraft,
 	describeUploadDocumentDraftErrors,
+	legalNamePartsFromSigner,
+	propagateUploaderLegalName,
 	requestSessionModeFromDrafts,
 	summarizeUploadDocumentDraftErrors,
+	syncUploaderIdentity,
 	uploadDraftToSigningDetails,
+	uploaderLegalNameChanged,
 	validateUploadDocumentDraft,
 	type UploadDocumentDraft,
 } from "./upload-document-draft"
@@ -209,5 +213,66 @@ describe("upload document draft", () => {
 		const inPerson = multipleDraft()
 		expect(requestSessionModeFromDrafts([remote, remote])).toBe("remote")
 		expect(requestSessionModeFromDrafts([remote, inPerson])).toBe("hybrid")
+	})
+
+	it("requires the uploader's first and last name", () => {
+		const draft = changePartyType(createUploadDocumentDraft(uploader, null), "individual")
+		draft.mode = "in_person"
+		draft.signers[0] = {
+			...draft.signers[0]!,
+			firstName: "",
+			lastName: "",
+			capacity: "individual",
+			signingType: "to_sign",
+		}
+		const errors = validateUploadDocumentDraft(draft, { uploaderEmail: uploader.email })
+		expect(errors["signers.0.firstName"]).toBe("Enter your first name.")
+		expect(errors["signers.0.lastName"]).toBe("Enter your last name.")
+	})
+
+	it("snapshots the edited uploader name onto the request, not the stale account name", () => {
+		const draft = changePartyType(createUploadDocumentDraft(uploader, null), "individual")
+		draft.mode = "in_person"
+		draft.signers[0] = {
+			...draft.signers[0]!,
+			firstName: "Ana Maria",
+			middleName: "Santos",
+			lastName: "Cruz",
+			suffix: "Jr",
+			capacity: "individual",
+			signingType: "to_sign",
+		}
+		expect(uploaderLegalNameChanged(draft.signers[0]!, uploader)).toBe(true)
+		const details = uploadDraftToSigningDetails(draft, { ...uploader, name: "Ana Cruz" })
+		expect(details.parties[0]).toMatchObject({
+			name: "Ana Maria Santos Cruz Jr",
+			firstName: "Ana Maria",
+			middleName: "Santos",
+			lastName: "Cruz",
+			suffix: "Jr",
+		})
+	})
+
+	it("does not overwrite an in-progress uploader name when the account refetches", () => {
+		const draft = changePartyType(createUploadDocumentDraft(uploader, null), "individual")
+		draft.signers[0] = { ...draft.signers[0]!, firstName: "Ana Maria", lastName: "Cruz" }
+		const synced = syncUploaderIdentity(draft, uploader, uploader)
+		expect(synced.signers[0]).toMatchObject({ firstName: "Ana Maria", lastName: "Cruz" })
+		expect(synced.signers[0]!.email).toBe("ana@example.com")
+	})
+
+	it("copies an edited uploader name onto every document draft", () => {
+		const first = changePartyType(createUploadDocumentDraft(uploader, null), "individual")
+		const second = changePartyType(createUploadDocumentDraft(uploader, null), "individual")
+		const drafts = propagateUploaderLegalName(
+			{ "file-1": first, "file-2": second },
+			legalNamePartsFromSigner({
+				...first.signers[0]!,
+				firstName: "Ana Maria",
+				lastName: "Cruz",
+			})
+		)
+		expect(drafts["file-1"]!.signers[0]).toMatchObject({ firstName: "Ana Maria", lastName: "Cruz" })
+		expect(drafts["file-2"]!.signers[0]).toMatchObject({ firstName: "Ana Maria", lastName: "Cruz" })
 	})
 })
