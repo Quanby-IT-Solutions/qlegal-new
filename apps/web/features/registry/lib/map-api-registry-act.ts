@@ -138,6 +138,7 @@ export function mapApiRegistryActToRow(api: RegistryActApi): RegistryAct {
 		projectUuid: api.doconchainProjectUuid?.trim() || null,
 		documentCode: api.doconchainDocumentCode?.trim() || null,
 		documentPassword: api.documentPassword?.trim() || null,
+		qsignVerificationCode: api.qsignVerificationCode?.trim() || null,
 		scFailureReason: api.scRejectionReason,
 		scFailureTimestamp:
 			scSync === "failed"
