@@ -155,6 +155,24 @@ export const SignSigningFieldSchema = z.object({
 })
 
 /**
+ * A signer turns their own placed mark during the ceremony, in 90° steps (AD4).
+ *
+ * The box stays where the initiator placed it; only what is drawn inside it
+ * turns — in the ceremony preview and in the merged PDF alike. The notary's
+ * locked certificate slot is not rotatable.
+ */
+export const RotateSigningFieldSchema = z.object({
+	scope: SigningScopeSchema,
+	fieldId: z.string().trim().min(1),
+	rotation: z.union([
+		z.literal(FIELD_ROTATIONS[0]),
+		z.literal(FIELD_ROTATIONS[1]),
+		z.literal(FIELD_ROTATIONS[2]),
+		z.literal(FIELD_ROTATIONS[3]),
+	]),
+})
+
+/**
  * Sign every unsigned field the caller owns on the document with one mark.
  * One assent and, when the account requires it, one email code cover the batch.
  */
@@ -218,6 +236,7 @@ export type CompleteSigningInput = z.infer<typeof CompleteSigningSchema>
 export type SignAllSigningFieldsInput = z.infer<typeof SignAllSigningFieldsSchema>
 export type SignAllSigningFieldsResult = z.infer<typeof SignAllSigningFieldsResultSchema>
 export type SignSigningFieldInput = z.infer<typeof SignSigningFieldSchema>
+export type RotateSigningFieldInput = z.infer<typeof RotateSigningFieldSchema>
 export type DeclineSigningInput = z.infer<typeof DeclineSigningSchema>
 export type FrameSkip = z.infer<typeof FrameSkipSchema>
 export type NotarialBackdrop = z.infer<typeof NotarialBackdropSchema>

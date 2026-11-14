@@ -1,7 +1,13 @@
 "use client"
 
 import * as React from "react"
-import { ArrowRight01Icon, Loading03Icon, Pen01Icon, Tick02Icon } from "@hugeicons/core-free-icons"
+import {
+	ArrowRight01Icon,
+	Loading03Icon,
+	Pen01Icon,
+	RotateClockwiseIcon,
+	Tick02Icon,
+} from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { PdfViewerWithOverlay, type FieldOverlay, type SigningUiField } from "@repo/signing-ui"
@@ -13,6 +19,7 @@ import { Progress } from "@/core/components/ui/progress"
 import { cn } from "@/core/lib/utils"
 
 import { QSIGN_ASSENT_VERSION_ID, QSIGN_ASSENT_WORDING } from "../lib/assent"
+import { canRotateCeremonyField } from "../lib/ceremony-fields"
 import { QSIGN_PDF_WORKER_SRC } from "../lib/pdf-worker"
 
 export type CeremonyShellApi = {
@@ -36,6 +43,13 @@ export type CeremonyShellApi = {
 	fields: SigningUiField[]
 	/** QUA-620: one mark for every unsigned field of this signer. */
 	signAll?: CeremonySignAll
+	/**
+	 * AD4: turn one of the signer's own marks 90° clockwise. Absent hides every
+	 * rotate control. The locked notary certificate slot never offers one.
+	 */
+	rotateField?: (fieldId: string) => void
+	/** The field whose rotation is being saved, so its control can show it is busy. */
+	rotatingFieldId?: string | null
 }
 
 export type CeremonySignAll = {
@@ -56,7 +70,8 @@ export function fieldCountLabel(count: number): string {
 function toOverlayFields(
 	fields: readonly SigningUiField[],
 	interactive: boolean,
-	highlightUnsigned = false
+	highlightUnsigned = false,
+	rotatable = false
 ): FieldOverlay[] {
 	return fields.map(field => ({
 		id: field.id,
@@ -69,7 +84,13 @@ function toOverlayFields(
 		rotation: field.rotation,
 		interactive: interactive && !field.signed,
 		highlighted: highlightUnsigned && !field.signed,
+		rotatable: rotatable && canRotateCeremonyField(field),
 	}))
+}
+
+/** Whether the signer can rotate right now: their turn, nothing else in flight. */
+function rotationOpen(api: CeremonyShellApi, signing: boolean, completing: boolean): boolean {
+	return Boolean(api.rotateField) && !api.waitingForSigners && !signing && !completing
 }
 
 export function CeremonySigningRail({
@@ -101,6 +122,7 @@ export function CeremonySigningRail({
 	const signedCount = api.fields.filter(field => field.signed).length
 	const totalFields = api.fields.length
 	const dense = compact || api.fields.length >= 3
+	const canRotate = rotationOpen(api, signing, completing)
 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
@@ -248,13 +270,36 @@ export function CeremonySigningRail({
 									<div className="min-w-0 flex-1">
 										<p
 											className={cn(
-												"truncate leading-tight font-medium",
+												"truncate font-medium leading-tight",
 												dense ? "text-xs" : "text-sm"
 											)}
 										>
 											{field.label}
 										</p>
 									</div>
+									{api.rotateField && !api.turnNotice && canRotateCeremonyField(field) ? (
+										<Button
+											type="button"
+											size="sm"
+											variant="ghost"
+											className={cn("shrink-0", dense ? "size-7 p-0" : "size-8 p-0")}
+											disabled={!canRotate || api.rotatingFieldId === field.id}
+											title={`Rotate 90° (now ${field.rotation ?? 0}°)`}
+											aria-label={`Rotate ${field.label} 90 degrees clockwise`}
+											onClick={() => api.rotateField?.(field.id)}
+										>
+											<HugeiconsIcon
+												icon={
+													api.rotatingFieldId === field.id ? Loading03Icon : RotateClockwiseIcon
+												}
+												className={cn(
+													dense ? "size-3.5" : "size-4",
+													api.rotatingFieldId === field.id && "animate-spin"
+												)}
+												strokeWidth={2}
+											/>
+										</Button>
+									) : null}
 									{field.signed ? (
 										<Badge variant="secondary" className="shrink-0">
 											Signed
@@ -344,6 +389,7 @@ function CeremonyPdfPane({
 	highlightUnsigned = false,
 	className,
 	onFieldClick,
+	onFieldRotate,
 }: {
 	documentUrl: string | null
 	fields: SigningUiField[]
@@ -352,6 +398,8 @@ function CeremonyPdfPane({
 	highlightUnsigned?: boolean
 	className?: string
 	onFieldClick: (fieldId: string) => void
+	/** Set only while the signer may rotate; other signers' ink never gets a control. */
+	onFieldRotate?: (fieldId: string) => void
 }) {
 	if (!documentUrl) {
 		return (
@@ -370,13 +418,14 @@ function CeremonyPdfPane({
 			fileUrl={documentUrl}
 			workerSrc={QSIGN_PDF_WORKER_SRC}
 			fields={[
-				...toOverlayFields(fields, fieldsInteractive, highlightUnsigned),
+				...toOverlayFields(fields, fieldsInteractive, highlightUnsigned, Boolean(onFieldRotate)),
 				...toOverlayFields(peerFields, false),
 			]}
 			fitMode="width"
 			bare
 			className={className}
 			onFieldClick={onFieldClick}
+			onFieldRotate={onFieldRotate}
 		/>
 	)
 }
@@ -433,6 +482,7 @@ export function CeremonyDesktopShell({
 						if (!target || target.signed) return
 						onSignField(fieldId)
 					}}
+					onFieldRotate={rotationOpen(api, signing, completing) ? api.rotateField : undefined}
 				/>
 			</div>
 			<aside
@@ -516,8 +566,8 @@ export function CeremonyMobileShell({
 			<header className="bg-card/95 supports-[backdrop-filter]:bg-card/80 shrink-0 border-b backdrop-blur-md">
 				<div className="flex items-center gap-2 px-3 py-2">
 					<div className="min-w-0 flex-1">
-						<p className="truncate text-sm leading-tight font-semibold">{signerHeading}</p>
-						<p className="text-muted-foreground mt-0.5 text-[11px] leading-none tabular-nums">
+						<p className="truncate text-sm font-semibold leading-tight">{signerHeading}</p>
+						<p className="text-muted-foreground mt-0.5 text-[11px] tabular-nums leading-none">
 							{signedCount}/{api.fields.length} signed
 						</p>
 					</div>
@@ -557,6 +607,7 @@ export function CeremonyMobileShell({
 						if (!target || target.signed) return
 						onSignField(fieldId)
 					}}
+					onFieldRotate={rotationOpen(api, signing, completing) ? api.rotateField : undefined}
 				/>
 			</div>
 
@@ -630,7 +681,7 @@ export function CeremonyMobileShell({
 					}}
 				>
 					<span
-						className="bg-muted-foreground/50 absolute top-1/2 left-1/2 h-1.5 w-10 -translate-x-1/2 -translate-y-1/2 rounded-full"
+						className="bg-muted-foreground/50 absolute left-1/2 top-1/2 h-1.5 w-10 -translate-x-1/2 -translate-y-1/2 rounded-full"
 						aria-hidden
 					/>
 				</button>

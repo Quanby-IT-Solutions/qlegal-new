@@ -9,6 +9,7 @@ import {
 	NotarialBackdropSchema,
 	ReplaceSigningFieldsResultSchema,
 	ReplaceSigningFieldsSchema,
+	RotateSigningFieldSchema,
 	SignAllSigningFieldsResultSchema,
 	SignAllSigningFieldsSchema,
 	SigningDocumentSchema,
@@ -66,6 +67,16 @@ export const qsignSigningContract = {
 			tags: ["Qsign signing"],
 		})
 		.input(SignSigningFieldSchema)
+		.output(SigningFieldSchema),
+
+	rotateSigningField: oc
+		.route({
+			method: "POST",
+			path: "/qsign-signing/fields/rotate",
+			summary: "Turn the caller's own placed field 90° at a time during the ceremony",
+			tags: ["Qsign signing"],
+		})
+		.input(RotateSigningFieldSchema)
 		.output(SigningFieldSchema),
 
 	signAllSigningFields: oc

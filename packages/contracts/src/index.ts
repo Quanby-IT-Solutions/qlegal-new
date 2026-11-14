@@ -431,6 +431,7 @@ export type {
 	DeclineSigningInput,
 	FrameSkip,
 	NotarialBackdrop,
+	RotateSigningFieldInput,
 	SigningField,
 	SigningFieldInput,
 	SigningScope,
