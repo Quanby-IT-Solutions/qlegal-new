@@ -164,6 +164,8 @@ export {
 	REFERENCE_FRAME,
 	REFERENCE_SC_PORTALS,
 	CARD_CORNER_MARGIN,
+	CARD_LABEL_GAP,
+	MIN_CARD_SCALE,
 	referenceCardBorderPath,
 	referenceDocumentCard,
 	referenceHeaderLayout,

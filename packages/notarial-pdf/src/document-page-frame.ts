@@ -61,6 +61,19 @@ import { drawQrCode } from "./stamp-verification.js"
  */
 export const CARD_CORNER_MARGIN = 6
 
+/**
+ * Clear space, in points, between the right end of 'Page X of N' and the left
+ * edge of the seal card when a narrow page makes them share a row.
+ */
+export const CARD_LABEL_GAP = 6
+
+/**
+ * The smallest the card may be drawn relative to the reference card (1 =
+ * 214.531 x 59.528). On a page too narrow to hold it at this size beside the
+ * centred label, it is skipped and reported rather than overlapped.
+ */
+export const MIN_CARD_SCALE = 0.5
+
 export const REFERENCE_FRAME = {
 	headerHeight: 33.307087,
 	headerTop: 17.757874,
@@ -230,9 +243,28 @@ export function enpCommissionVerifyUrl(
  * effective box (CropBox, else MediaBox) with /Rotate applied (`pageFrameView`),
  * so the same numbers land on the visible corner for every size, orientation,
  * rotation and CropBox offset once the view's matrix maps them back.
+ *
+ * With `labelRight` (the right end of the centred 'Page X of N'), a page too
+ * narrow to hold the card at its page scale beside the label gets a smaller
+ * card, down to MIN_CARD_SCALE; below that there is no card (null).
  */
-export function referenceDocumentCard(pageWidth: number, pageHeight: number): UserRect | null {
-	const scale = notarialFrameScale(pageWidth, pageHeight)
+export function referenceDocumentCard(
+	pageWidth: number,
+	pageHeight: number,
+	labelRight?: number
+): UserRect | null {
+	let scale = notarialFrameScale(pageWidth, pageHeight)
+	if (labelRight !== undefined) {
+		// 'Page X of N' stays centred. On a narrow page the card shrinks (never
+		// below MIN_CARD_SCALE of the reference) so it clears the label's right
+		// end by CARD_LABEL_GAP, instead of the label moving or the two overlapping.
+		const room = pageWidth - REFERENCE_FRAME.cardRight - labelRight - CARD_LABEL_GAP
+		const fit = room / REFERENCE_FRAME.cardWidth
+		if (fit < scale) {
+			if (fit < MIN_CARD_SCALE) return null
+			scale = fit
+		}
+	}
 	const width = REFERENCE_FRAME.cardWidth * scale
 	const height = REFERENCE_FRAME.cardHeight * scale
 	const x = pageWidth - REFERENCE_FRAME.cardRight - width
@@ -357,7 +389,8 @@ function drawDocumentPage(
 		page.drawImage(drawn.logos.quanby, header.rightLogo)
 	}
 
-	const card = referenceDocumentCard(width, height)
+	const label = pageLabelBox(index, drawn, view).rect
+	const card = referenceDocumentCard(width, height, label.x + label.width)
 	if (!card) {
 		skips.push({
 			pageNumber: index + 1,
@@ -370,9 +403,8 @@ function drawDocumentPage(
 			part: "footer",
 			reason: "footer seal card would cover document content",
 		})
-	} else if (overlaps(card, pageLabelBox(index, drawn, view).rect)) {
-		// A page too narrow for both: the label is centred and stays put, so the
-		// card is the one that gives way.
+	} else if (overlaps(card, label)) {
+		// Defensive: referenceDocumentCard already clears the label.
 		skips.push({
 			pageNumber: index + 1,
 			part: "footer",

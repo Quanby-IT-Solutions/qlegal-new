@@ -17,9 +17,11 @@ import { describe, expect, it } from "vitest"
 import { composeResolvedNotarizedPdf } from "./compose-resolved-notarized-pdf.js"
 import {
 	CARD_CORNER_MARGIN,
+	CARD_LABEL_GAP,
+	MIN_CARD_SCALE,
 	REFERENCE_FRAME,
 	referenceCardBorderPath,
-	referenceDocumentCard,
+	referenceDocumentCard as referenceCardRaw,
 	stampNotarialDocumentPages,
 } from "./document-page-frame.js"
 import { notarialFrameScale } from "./frame-geometry.js"
@@ -39,12 +41,29 @@ type Case = {
 	rotate?: 0 | 90 | 180 | 270
 }
 
+const HELV = await (await PDFDocument.create()).embedFont(StandardFonts.Helvetica)
+
+/** Right end of the centred 'Page 1 of 1' on a visible page of this size. */
+function labelRightOf(width: number, height: number) {
+	const size = REFERENCE_FRAME.labelSize * notarialFrameScale(width, height)
+	return (width + HELV.widthOfTextAtSize("Page 1 of 1", size)) / 2
+}
+
+/** The card exactly as the stamper places it: beside the centred label. */
+function referenceDocumentCard(width: number, height: number) {
+	return referenceCardRaw(width, height, labelRightOf(width, height))
+}
+
 const CASES: Case[] = [
 	{ name: "A4 portrait", media: [595, 842] },
 	{ name: "A4 (595.28 x 841.89)", media: [595.28, 841.89] },
 	{ name: "Letter", media: [612, 792] },
 	{ name: "Legal", media: [612, 1008] },
 	{ name: "A4 landscape", media: [842, 595] },
+	{ name: "A5 420x595", media: [420, 595] },
+	{ name: "300pt wide x 424", media: [300, 424] },
+	{ name: "300pt wide x 600", media: [300, 600] },
+	{ name: "300pt wide x 842", media: [300, 842] },
 	{ name: "A4 rotated 90", media: [595, 842], rotate: 90 },
 	{ name: "A4 rotated 180", media: [595, 842], rotate: 180 },
 	{ name: "A4 rotated 270", media: [595, 842], rotate: 270 },
@@ -117,8 +136,9 @@ describe("seal card is 6pt in from the visible bottom-right corner (QUA-567)", (
 		const { page, skips } = await stampOne(spec)
 		expect(skips).toEqual([])
 		const { box, visualWidth, visualHeight } = effective(spec)
-		const scale = notarialFrameScale(visualWidth, visualHeight)
-		const half = (REFERENCE_FRAME.cardBorder * scale) / 2 + CARD_CORNER_MARGIN
+		// The card's own scale: page scale, or smaller on a narrow page.
+		const used = referenceDocumentCard(visualWidth, visualHeight)!.width / REFERENCE_FRAME.cardWidth
+		const half = (REFERENCE_FRAME.cardBorder * used) / 2 + CARD_CORNER_MARGIN
 		const piece = borderPiece(page, spec)
 		const right = piece.x + piece.width
 		const top = piece.y + piece.height
@@ -140,13 +160,21 @@ describe("seal card is 6pt in from the visible bottom-right corner (QUA-567)", (
 	})
 
 	it.each(CASES)(
-		"$name: outer card is 214.531 x 59.528 at the page scale and fits the page",
+		"$name: outer card is the reference card at the page scale, or smaller only to clear the label",
 		async spec => {
 			const { visualWidth, visualHeight } = effective(spec)
 			const card = referenceDocumentCard(visualWidth, visualHeight)!
 			const scale = notarialFrameScale(visualWidth, visualHeight)
-			expect(card.width).toBeCloseTo(REFERENCE_FRAME.cardWidth * scale, 9)
-			expect(card.height).toBeCloseTo(REFERENCE_FRAME.cardHeight * scale, 9)
+			const used = card.width / REFERENCE_FRAME.cardWidth
+			expect(used).toBeLessThanOrEqual(scale + 1e-9)
+			expect(used).toBeGreaterThanOrEqual(MIN_CARD_SCALE)
+			// Same aspect as the reference card at any scale.
+			expect(card.height).toBeCloseTo(REFERENCE_FRAME.cardHeight * used, 9)
+			// Shrunk only when the label would otherwise be touched.
+			const unshrunkX = visualWidth - 6 - REFERENCE_FRAME.cardWidth * scale
+			if (unshrunkX >= labelRightOf(visualWidth, visualHeight) + CARD_LABEL_GAP) {
+				expect(used).toBeCloseTo(scale, 9)
+			}
 			// Equal 6pt margin: right edge 6 in from the page width, bottom 6 up.
 			expect(card.x + card.width).toBeCloseTo(visualWidth - 6, 9)
 			expect(card.y).toBe(6)
@@ -169,12 +197,8 @@ describe("seal card is 6pt in from the visible bottom-right corner (QUA-567)", (
 		for (const spec of CASES) {
 			const { visualWidth, visualHeight } = effective(spec)
 			const card = referenceDocumentCard(visualWidth, visualHeight)!
-			const scale = notarialFrameScale(visualWidth, visualHeight)
-			const font = await (await PDFDocument.create()).embedFont(StandardFonts.Helvetica)
-			const size = REFERENCE_FRAME.labelSize * scale
-			const width = font.widthOfTextAtSize("Page 1 of 1", size)
-			const labelRight = (visualWidth + width) / 2
-			expect(card.x, spec.name).toBeGreaterThan(labelRight)
+			const labelRight = labelRightOf(visualWidth, visualHeight)
+			expect(card.x, spec.name).toBeGreaterThanOrEqual(labelRight + CARD_LABEL_GAP - 1e-9)
 		}
 	})
 
@@ -294,18 +318,98 @@ describe("corner ink skips the card, checked against the NEW rect (QUA-567)", ()
 	})
 })
 
-describe("the card gives way to Page X of N on a page too narrow for both (QUA-567)", () => {
-	it("skips the card with a named reason and still draws the label", async () => {
+describe("a page too narrow for the card at MIN_CARD_SCALE beside the label (QUA-567)", () => {
+	it("skips the card, names the reason, and still draws the label centred", async () => {
 		const spec: Case = { name: "narrow", media: [200, 842] }
-		const { visualWidth, visualHeight } = effective(spec)
-		const card = referenceDocumentCard(visualWidth, visualHeight)!
+		expect(referenceDocumentCard(200, 842)).toBeNull()
 		const { pdf, skips } = await stampOne(spec)
-		expect(card.x).toBeLessThan(visualWidth / 2)
 		const footer = skips.filter(skip => skip.part === "footer")
 		expect(footer).toHaveLength(1)
-		expect(footer[0]!.reason).toContain("overlap the page label")
+		expect(footer[0]!.reason).toContain("cannot hold")
 		const pages = await measurePdfStyleAllPages(await pdf.save())
 		expect(pages[0]!.runs.some(r => r.text === "Page 1 of 1")).toBe(true)
+	})
+})
+
+/**
+ * AC1 + AC2 on the two sizes QA named: a 300pt-wide page, where the label used
+ * to overlap the card by 10.8pt, and A5. Measured from the stamped PDF itself:
+ * the painted border and the painted label, not from the placement helper.
+ */
+describe("equal gaps, no label overlap, border inside the page: 300pt wide and A5 (QUA-567)", () => {
+	const SIZES: Case[] = [
+		{ name: "300pt wide x 424", media: [300, 424] },
+		{ name: "300pt wide x 600", media: [300, 600] },
+		{ name: "300pt wide x 842", media: [300, 842] },
+		{ name: "A5 420x595", media: [420, 595] },
+	]
+
+	it.each(SIZES)("$name", async spec => {
+		const [width, height] = spec.media
+		const { pdf, page, skips } = await stampOne(spec)
+		expect(skips).toEqual([])
+
+		const card = referenceDocumentCard(width, height)!
+		const path = referenceCardBorderPath(card)
+		const border = contentPieces(page).filter(
+			piece =>
+				Math.abs(piece.width - path.width) < 0.01 && Math.abs(piece.height - path.height) < 0.01
+		)
+		expect(border).toHaveLength(1)
+		const b = border[0]!
+		// The painted outer edge of the stroke.
+		const outer = {
+			x: b.x - path.borderWidth / 2,
+			y: b.y - path.borderWidth / 2,
+			width: b.width + path.borderWidth,
+			height: b.height + path.borderWidth,
+		}
+
+		// AC1: right and bottom gaps equal within 0.5pt, each about 6pt.
+		const rightGap = width - (outer.x + outer.width)
+		const bottomGap = outer.y
+		expect(Math.abs(rightGap - bottomGap)).toBeLessThanOrEqual(0.5)
+		expect(rightGap).toBeGreaterThan(5.5)
+		expect(rightGap).toBeLessThan(6.5)
+		expect(bottomGap).toBeGreaterThan(5.5)
+		expect(bottomGap).toBeLessThan(6.5)
+
+		// Border inside the page: all four sides, including the stroke width.
+		expect(outer.x).toBeGreaterThan(0)
+		expect(outer.y).toBeGreaterThan(0)
+		expect(outer.x + outer.width).toBeLessThan(width)
+		expect(outer.y + outer.height).toBeLessThan(height)
+		expect(b.x).toBeGreaterThan(0)
+		expect(b.y).toBeGreaterThan(0)
+
+		// AC2: the painted label is centred and its bbox does not touch the card's.
+		const runs = (await measurePdfStyleAllPages(await pdf.save()))[0]!.runs
+		const run = runs.find(r => r.text === "Page 1 of 1")!
+		expect(run).toBeDefined()
+		const scale = notarialFrameScale(width, height)
+		const size = REFERENCE_FRAME.labelSize * scale
+		const labelWidth = HELV.widthOfTextAtSize("Page 1 of 1", size)
+		expect(run.x).toBeCloseTo((width - labelWidth) / 2, 3)
+		expect(run.y).toBeCloseTo(REFERENCE_FRAME.labelBaseline * scale, 3)
+		const label = { x: run.x, y: run.y, width: labelWidth, height: size }
+		const overlapX =
+			Math.min(label.x + label.width, outer.x + outer.width) - Math.max(label.x, outer.x)
+		const overlapY =
+			Math.min(label.y + label.height, outer.y + outer.height) - Math.max(label.y, outer.y)
+		expect(Math.max(0, overlapX) * Math.max(0, overlapY)).toBe(0)
+		expect(outer.x - (label.x + label.width)).toBeGreaterThanOrEqual(CARD_LABEL_GAP - 1e-6)
+	})
+
+	it("300pt wide: the card shrank below the page scale to clear the label, and stays at or above the floor", () => {
+		const card = referenceDocumentCard(300, 424)!
+		const used = card.width / REFERENCE_FRAME.cardWidth
+		expect(used).toBeLessThan(notarialFrameScale(300, 424))
+		expect(used).toBeGreaterThanOrEqual(MIN_CARD_SCALE)
+	})
+
+	it("A5: the card is the full page-scale card, nothing shrunk", () => {
+		const card = referenceDocumentCard(420, 595)!
+		expect(card.width / REFERENCE_FRAME.cardWidth).toBeCloseTo(notarialFrameScale(420, 595), 9)
 	})
 })
 
