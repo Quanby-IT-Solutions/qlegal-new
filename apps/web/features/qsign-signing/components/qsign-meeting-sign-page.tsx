@@ -14,13 +14,14 @@ import { Spinner } from "@/core/components/ui/spinner"
 import { cn } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
 import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/meeting.hooks"
+import { waitingForSignersText } from "@/features/appointments/components/meeting/document/signing-turn"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import {
 	QsignSignerCeremony,
 	type QsignCeremonySigner,
 } from "@/features/qsign-signing/components/qsign-signer-ceremony"
-import { isQsignSigningProvider } from "@/features/qsign-signing/lib/signing-ui-data-source"
 import { returnToMeetingSession } from "@/features/qsign-signing/lib/qsign-work-tab"
+import { isQsignSigningProvider } from "@/features/qsign-signing/lib/signing-ui-data-source"
 
 type CeremonyRole = QsignCeremonySigner["role"]
 
@@ -182,7 +183,7 @@ export function QsignMeetingSignPage({ meetingId }: { meetingId: string }) {
 					Return to session
 				</Button>
 			</header>
-			<div className="flex min-h-0 flex-1 flex-col max-lg:p-0 px-3 pt-2 sm:px-4 lg:pb-4">
+			<div className="flex min-h-0 flex-1 flex-col px-3 pt-2 max-lg:p-0 sm:px-4 lg:pb-4">
 				<QsignSignerCeremony
 					scope={{
 						kind: "meeting",
@@ -196,6 +197,8 @@ export function QsignMeetingSignPage({ meetingId }: { meetingId: string }) {
 					}}
 					fieldOwnerId={userId}
 					otherSignersPending={otherSignersPending}
+					notYourTurn={self?.status === "waiting"}
+					waitingForText={waitingForSignersText(roster, userId)}
 					fill
 					onPoll={() => {
 						void signersQ.refetch()

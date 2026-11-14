@@ -1,5 +1,7 @@
 import type { SigningScope } from "@repo/contracts"
 
+import type { KycLogsSource } from "@/common/notarial/qlegal-notarial-render-adapter"
+
 import type { HeldEnpKeystore } from "./qsign-signing.enp"
 import type { SigningTx } from "./qsign-signing.lock"
 
@@ -22,9 +24,25 @@ export type EnpHandoffContext = {
 	signingProvider: string | null
 	actorUserId: string
 	signedAt: Date
+	/** What `prepare` returned. Absent when the handoff has no prepare step. */
+	prepared?: EnpHandoffPrepared
+}
+
+/**
+ * Work the seal needs from the pool, done before the transaction opens so the transaction never
+ * takes a second connection (QUA-633).
+ */
+export type EnpHandoffPrepared = {
+	/** HyperVerge logs the render would look up, fetched ahead of time. */
+	kycLogs?: KycLogsSource
 }
 
 export type QsignEnpHandoff = {
+	/**
+	 * Optional. Called before the notary completion transaction opens, with no locks held. Its
+	 * result arrives on `ctx.prepared`. It must not throw: a failure means "nothing prepared".
+	 */
+	prepare?(scope: SigningScope): Promise<EnpHandoffPrepared | undefined>
 	/**
 	 * Run inside the notary completion transaction. Call `persistCeremony` only
 	 * when the seal can commit with the notary signature. Throw to roll the
@@ -58,4 +76,14 @@ export type QsignEnbSync = {
 		documentFileObjectId: string
 	): Promise<void>
 	autoRecordDoconchainEnbSignaturesIfDocumentComplete(appointmentId: string): Promise<void>
+}
+
+/**
+ * Realtime nudge after a signer completes, so the next signer's card swaps "Waiting for …" for
+ * their button without a manual refresh. Best effort: the completion has already committed.
+ */
+export const QSIGN_SIGNING_UPDATED = Symbol("QSIGN_SIGNING_UPDATED")
+
+export type QsignSigningUpdatedNotifier = {
+	emitMeetingSigningUpdated(appointmentId: string, documentFileObjectId?: string): Promise<void>
 }

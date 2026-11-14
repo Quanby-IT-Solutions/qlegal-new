@@ -142,4 +142,16 @@ describe("signing viewer — continuous scroll", () => {
 		renderViewer([overlay()], { numPages: 2, onFieldClick: vi.fn() })
 		expect(screen.getByRole("button", { name: "Sign Sign here" })).toBeInTheDocument()
 	})
+
+	it("draws a highlighted unsigned field with the heavier outline, and never a signed one", () => {
+		renderViewer([
+			overlay({ id: "f1", highlighted: true }),
+			overlay({ id: "f2", highlighted: true, signed: true }),
+			overlay({ id: "f3" }),
+		])
+		const box = (id: string) => screen.getByTestId(`signing-field-content-${id}`).parentElement!
+		expect(box("f1").style.border).toContain("3px")
+		expect(box("f2").style.border).not.toContain("3px")
+		expect(box("f3").style.border).not.toContain("3px")
+	})
 })

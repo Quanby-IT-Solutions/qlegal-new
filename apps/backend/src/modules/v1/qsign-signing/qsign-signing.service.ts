@@ -6,8 +6,11 @@ import { PDFDocument } from "pdf-lib"
 
 import {
 	NotarySignsLastErrorDataSchema,
+	NotYourTurnErrorDataSchema,
 	type CompleteSigningInput,
 	type DeclineSigningInput,
+	type SignAllSigningFieldsInput,
+	type SignAllSigningFieldsResult,
 	type SigningField,
 	type SigningFieldInput,
 	type SigningScope,
@@ -53,6 +56,8 @@ import {
 	ienLivePartySignersFromQuicksign,
 	listPendingIenLivePartySigners,
 } from "../quicksign/lib/ien-live-signing-gates"
+import { currentTurnSignerIds, isSignerTurn } from "../sessions/lib/meeting-signing-turn"
+import { loadSignerDisplayNames } from "../sessions/lib/signer-display-names"
 import {
 	certificateFirstPageNumber,
 	certificateLayoutVersionForNotaryField,
@@ -83,10 +88,12 @@ import {
 	QSIGN_ENB_SYNC,
 	QSIGN_ENP_HANDOFF,
 	QSIGN_NEXT_TURN,
+	QSIGN_SIGNING_UPDATED,
 	QSIGN_STEP_UP,
 	type QsignEnbSync,
 	type QsignEnpHandoff,
 	type QsignNextTurnNotifier,
+	type QsignSigningUpdatedNotifier,
 	type QsignStepUp,
 } from "./qsign-signing.ports"
 import { asStepUpError, stepUpRequiredError } from "./qsign-signing.step-up"
@@ -125,7 +132,10 @@ export class QsignSigningService {
 		@Optional() private readonly notarizedDelivery?: NotarizedPdfDeliveryService,
 		@Optional() private readonly enpCustody?: EnpCustodyService,
 		@Optional() private readonly kycLogs?: HypervergeKycLogsService,
-		@Optional() @Inject(QSIGN_ENB_SYNC) private readonly enbSync?: QsignEnbSync
+		@Optional() @Inject(QSIGN_ENB_SYNC) private readonly enbSync?: QsignEnbSync,
+		@Optional()
+		@Inject(QSIGN_SIGNING_UPDATED)
+		private readonly signingUpdated?: QsignSigningUpdatedNotifier
 	) {}
 
 	async getSigningDocument(userId: string, scope: SigningScope) {
@@ -297,6 +307,7 @@ export class QsignSigningService {
 				})
 			}
 			if (party.caller.role === "notary") await this.assertNotaryLast(tx, party)
+			await this.assertSignerTurn(tx, party, userId)
 			if (field.signedAt || field.signatureValue) {
 				throw new ORPCError("CONFLICT", { message: "This field is already signed." })
 			}
@@ -321,6 +332,93 @@ export class QsignSigningService {
 		})
 		if (!stored) throw new ORPCError("NOT_FOUND", { message: "Signing field not found." })
 		return toSigningField(stored)
+	}
+
+	/**
+	 * QUA-620: sign every unsigned field the caller owns with one mark. One
+	 * assent and one step-up (when the account requires it) cover the batch.
+	 * Same checks as {@link signSigningField}; all rows and audits commit in one
+	 * transaction, so a failure part way writes nothing. Fields that are already
+	 * signed are skipped, so a retry or double click never signs twice.
+	 */
+	async signAllSigningFields(
+		userId: string,
+		sessionId: string | null,
+		input: SignAllSigningFieldsInput,
+		options?: SigningLockOptions
+	): Promise<SignAllSigningFieldsResult> {
+		const problem = signatureValueProblem(input.signatureType, input.signatureValue)
+		if (problem) throw new ORPCError("BAD_REQUEST", { message: problem })
+		const assentVersionId = input.assentVersionId.trim()
+		if (!assentVersionId) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Accept the assent statement before signing all fields in Notario.PH by Qlegal.",
+			})
+		}
+		const party = await this.loadParty(userId, input.scope)
+		await this.assertStepUp(userId, sessionId, input.scope, input.mfaCode, options)
+		const signedAt = new Date()
+		const batchId = crypto.randomUUID()
+		let signedRows: Array<Parameters<typeof toSigningField>[0]> = []
+		let skippedRows: Array<Parameters<typeof toSigningField>[0]> = []
+		await runSigningTransaction(input.scope, options, async tx => {
+			signedRows = []
+			skippedRows = []
+			await this.assertCeremonyOpen(tx, input.scope)
+			await this.assertScheduleOpen(tx, input.scope, userId)
+			if (party.caller.role === "notary") await this.assertNotaryLast(tx, party)
+			await this.assertSignerTurn(tx, party, userId)
+			const rows = await tx.select().from(signingDocumentFields).where(scopeFilter(input.scope))
+			const mine = rows.filter(row => signerOwnsField(input.scope, party.caller, userId, row))
+			if (mine.length === 0) {
+				throw new ORPCError("NOT_FOUND", {
+					message: "You have no fields to sign on this document.",
+				})
+			}
+			const pending = mine.filter(row => !row.signedAt && !row.signatureValue)
+			skippedRows = mine.filter(row => row.signedAt || row.signatureValue)
+			if (pending.length === 0) return
+			await waitSigningWriteGap()
+			const audits: Array<ReturnType<typeof auditRow>> = []
+			for (const field of pending) {
+				await tx
+					.update(signingDocumentFields)
+					.set({
+						signatureValue: input.signatureValue,
+						signatureType: input.signatureType,
+						signedAt,
+						updatedAt: signedAt,
+					})
+					.where(eq(signingDocumentFields.id, field.id))
+				audits.push(
+					auditRow(input.scope, userId, "field_signed", signedAt, {
+						clientTimezone: input.clientTimezone ?? null,
+						metadata: { fieldId: field.id, role: field.role, type: field.type, batchId },
+					})
+				)
+				signedRows.push({ ...field, signedAt })
+			}
+			audits.push(
+				auditRow(input.scope, userId, "fields_batch_signed", signedAt, {
+					assentVersionId,
+					clientTimezone: input.clientTimezone ?? null,
+					metadata: {
+						batchId,
+						role: party.caller.role,
+						fieldIds: pending.map(field => field.id),
+						count: pending.length,
+						assentVersionId,
+					},
+				})
+			)
+			await tx.insert(signingAuditEvents).values(audits)
+		})
+		return {
+			batchId: signedRows.length > 0 ? batchId : null,
+			signedFieldIds: signedRows.map(row => row.id),
+			alreadySignedFieldIds: skippedRows.map(row => row.id),
+			fields: [...signedRows, ...skippedRows].map(toSigningField),
+		}
 	}
 
 	async completeSigning(
@@ -352,13 +450,19 @@ export class QsignSigningService {
 		}
 		const signedAt = new Date()
 		const secrets = secretValues(input.passphrase, input.p12Base64)
-		const handoff = this.enpHandoff ?? unavailableEnpNotarizationHandoff
+		const handoff: QsignEnpHandoff = this.enpHandoff ?? unavailableEnpNotarizationHandoff
 		let held: HeldEnpKeystore | undefined
+		// Pool work the seal needs, done with no connection held and no locks taken (QUA-633).
+		const prepared =
+			party.caller.role === "notary"
+				? await handoff.prepare?.(input.scope).catch(() => undefined)
+				: undefined
 		try {
 			await runSigningTransaction(input.scope, options, async tx => {
 				await this.assertCeremonyOpen(tx, input.scope)
 				await this.assertScheduleOpen(tx, input.scope, userId)
 				if (party.caller.role === "notary") await this.assertNotaryLast(tx, party)
+				await this.assertSignerTurn(tx, party, userId)
 				await this.assertOwnFieldsSigned(tx, party, userId)
 				if (party.caller.role === "notary" && input.p12Base64 && input.passphrase) {
 					// A lock retry opens a new keystore. Drop the previous one first.
@@ -396,6 +500,7 @@ export class QsignSigningService {
 							signingProvider: party.signingProvider,
 							actorUserId: userId,
 							signedAt,
+							prepared,
 						},
 						persistCeremony,
 						held
@@ -418,7 +523,23 @@ export class QsignSigningService {
 			}
 		}
 		await this.syncMeetingEnbAfterComplete(input.scope)
+		await this.notifySigningUpdated(input.scope)
 		return { signedAt: signedAt.toISOString(), role: party.caller.role, assentVersionId }
+	}
+
+	/** The turn just moved: tell the meeting so every open card refetches its roster. */
+	private async notifySigningUpdated(scope: SigningScope): Promise<void> {
+		if (!this.signingUpdated) return
+		try {
+			const target = await this.meetingTarget(db, scope)
+			if (!target) return
+			await this.signingUpdated.emitMeetingSigningUpdated(
+				target.appointmentId,
+				target.documentFileObjectId
+			)
+		} catch {
+			// The completion already committed. Cards still refresh on focus and reload.
+		}
 	}
 
 	/**
@@ -801,6 +922,29 @@ export class QsignSigningService {
 		})
 	}
 
+	/**
+	 * Rejects an out-of-turn sign or complete with the same turn rule the roster and the
+	 * DocOnChain signing-link guard use. Documents with no meeting signing order, and callers who
+	 * are not on it, are not gated here.
+	 */
+	private async assertSignerTurn(tx: SigningTx, party: PartyDocument, userId: string) {
+		const requests = await this.meetingRequestRows(tx, party)
+		const mine = requests.find(row => row.signerUserId === userId)
+		if (!mine || mine.status === "signed") return
+		if (isSignerTurn(requests, userId)) return
+		const currentIds = currentTurnSignerIds(requests)
+		const names = await loadSignerDisplayNames(currentIds, tx)
+		const waitingFor = currentIds.map(id => names.get(id)?.trim() || "another signer")
+		const who = formatNameList(waitingFor)
+		throw new ORPCError("CONFLICT", {
+			message: `It is not your turn to sign yet. Waiting for ${who} to sign.`,
+			data: NotYourTurnErrorDataSchema.parse({
+				code: "NOT_YOUR_TURN",
+				waitingFor: waitingFor.length ? waitingFor : ["another signer"],
+			}),
+		})
+	}
+
 	private async meetingRequestRows(tx: SigningTx, party: PartyDocument) {
 		const target = await this.meetingTarget(tx, party.scope)
 		if (!target) return []
@@ -808,6 +952,7 @@ export class QsignSigningService {
 			.select({
 				signerUserId: meetingSignatureRequests.signerUserId,
 				signerRole: meetingSignatureRequests.signerRole,
+				signingOrder: meetingSignatureRequests.signingOrder,
 				status: meetingSignatureRequests.status,
 			})
 			.from(meetingSignatureRequests)
@@ -820,7 +965,7 @@ export class QsignSigningService {
 	}
 
 	private async meetingTarget(
-		tx: SigningTx,
+		tx: Pick<SigningTx, "select">,
 		scope: SigningScope
 	): Promise<{ appointmentId: string; documentFileObjectId: string } | null> {
 		if (scope.kind === "meeting") {
@@ -1298,7 +1443,12 @@ function signerOwnsField(
 	return field.signerUserId === userId
 }
 
-type CeremonyEvent = "field_signed" | "assent_accepted" | "declined" | "completed"
+type CeremonyEvent =
+	| "field_signed"
+	| "fields_batch_signed"
+	| "assent_accepted"
+	| "declined"
+	| "completed"
 
 function auditRow(
 	scope: SigningScope,
@@ -1333,4 +1483,10 @@ function assertNoSecrets(value: unknown, secrets: string[]) {
 	for (const secret of secrets) {
 		if (encoded.includes(secret)) throw new Error("Refusing to store a signing secret")
 	}
+}
+
+/** "A", "A and B", "A, B and C". */
+function formatNameList(names: string[]): string {
+	if (names.length <= 1) return names[0] ?? "another signer"
+	return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
 }

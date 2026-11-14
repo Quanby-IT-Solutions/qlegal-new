@@ -5,7 +5,9 @@ import { qsignSigningContract } from "./qsign-signing.contract.js"
 import {
 	CompleteQsignSignatureRequestSchema,
 	NotarySignsLastErrorDataSchema,
+	NotYourTurnErrorDataSchema,
 	QsignStepUpErrorDataSchema,
+	SignAllSigningFieldsSchema,
 } from "./qsign-signing.schema.js"
 
 describe("CompleteQsignSignatureRequest", () => {
@@ -62,8 +64,45 @@ describe("CompleteQsignSignatureRequest", () => {
 				otherSignersPending: true,
 			})
 		).toEqual({ code: "NOTARY_SIGNS_LAST", otherSignersPending: true })
+		expect(
+			NotYourTurnErrorDataSchema.parse({ code: "NOT_YOUR_TURN", waitingFor: ["Maria Santos"] })
+		).toEqual({ code: "NOT_YOUR_TURN", waitingFor: ["Maria Santos"] })
+		expect(() =>
+			NotYourTurnErrorDataSchema.parse({ code: "NOT_YOUR_TURN", waitingFor: [] })
+		).toThrow()
 		expect(qsignSigningContract.completeSigning).toBeDefined()
 		expect(qsignSigningContract.signSigningField).toBeDefined()
 		expect(qsignSigningContract.declineSigning).toBeDefined()
+	})
+})
+
+describe("SignAllSigningFields (QUA-620)", () => {
+	const base = {
+		scope: { kind: "quicksign", quicksignProjectId: "project-1" },
+		signatureType: "typed",
+		signatureValue: "Elena Reyes",
+		assentVersionId: "policy-v3",
+	}
+
+	it("takes one mark, one assent and an optional email code, and has no field ids", () => {
+		const parsed = SignAllSigningFieldsSchema.parse({ ...base, mfaCode: "123456" })
+		expect(parsed).toMatchObject({ assentVersionId: "policy-v3", mfaCode: "123456" })
+		expect(parsed).not.toHaveProperty("fieldId")
+	})
+
+	it("requires the assent version and a non-empty mark", () => {
+		expect(SignAllSigningFieldsSchema.safeParse({ ...base, assentVersionId: " " }).success).toBe(
+			false
+		)
+		expect(SignAllSigningFieldsSchema.safeParse({ ...base, signatureValue: "" }).success).toBe(
+			false
+		)
+		const { assentVersionId: _omit, ...withoutAssent } = base
+		expect(SignAllSigningFieldsSchema.safeParse(withoutAssent).success).toBe(false)
+	})
+
+	it("is a separate procedure from per-field signing", () => {
+		expect(qsignSigningContract.signAllSigningFields).toBeDefined()
+		expect(qsignSigningContract.signSigningField).toBeDefined()
 	})
 })
