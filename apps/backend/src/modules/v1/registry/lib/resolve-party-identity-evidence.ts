@@ -24,12 +24,18 @@ import {
 import { db } from "@/common/database/database.client"
 import { isHypervergeTxnPermanentlySkipped } from "@/modules/v1/onboarding/lib/hyperverge-txn-not-found"
 
+import { readIdNumberFromOcrJson } from "./read-id-number-from-ocr-json"
+
 type KycTxnRow = {
 	id: string
 	userId: string
 	hvTransactionId: string
 	rawResponseJson: unknown
+	ocrJson: unknown
 }
+
+/** ID type and number HyperVerge recorded for one user. Either can be missing. */
+type GovernmentIdEvidence = { idType: string | null; idNumber: string | null }
 
 async function resolveIdTypeFromTxn(
 	kycLogs: HypervergeKycLogsService,
@@ -49,10 +55,14 @@ async function resolveIdTypeFromTxn(
 	}
 }
 
-async function loadGovernmentIdTypesForUsers(
+/**
+ * QUA-621: the ID type and the ID number from the same verification, per user. The number comes
+ * from the stored `ocr_json` of the transaction the type came from.
+ */
+async function loadGovernmentIdEvidenceForUsers(
 	userIds: string[],
 	kycLogs: HypervergeKycLogsService
-): Promise<Map<string, string>> {
+): Promise<Map<string, GovernmentIdEvidence>> {
 	const unique = [...new Set(userIds.filter(Boolean))]
 	if (!unique.length) return new Map()
 
@@ -77,6 +87,7 @@ async function loadGovernmentIdTypesForUsers(
 				userId: hypervergeTransactions.userId,
 				hvTransactionId: hypervergeTransactions.hvTransactionId,
 				rawResponseJson: hypervergeTransactions.rawResponseJson,
+				ocrJson: hypervergeTransactions.ocrJson,
 			})
 			.from(hypervergeTransactions)
 			.where(
@@ -112,7 +123,7 @@ async function loadGovernmentIdTypesForUsers(
 			)
 			.map(txn => [txn.id, { ...txn, hvTransactionId: txn.hvTransactionId }])
 	)
-	const result = new Map<string, string>()
+	const result = new Map<string, GovernmentIdEvidence>()
 
 	await Promise.all(
 		unique.map(async userId => {
@@ -126,15 +137,21 @@ async function loadGovernmentIdTypesForUsers(
 
 			if (!txn) return
 
-			const label = await resolveIdTypeFromTxn(kycLogs, txn)
-			if (label) result.set(userId, label)
+			const idType = await resolveIdTypeFromTxn(kycLogs, txn)
+			const idNumber = readIdNumberFromOcrJson(txn.ocrJson)
+			if (idType || idNumber) result.set(userId, { idType, idNumber })
 		})
 	)
 
 	return result
 }
 
-type QsignEvidence = { name: string; role: "principal" | "witness"; governmentIdType: string }
+type QsignEvidence = {
+	name: string
+	role: "principal" | "witness"
+	governmentIdType: string
+	governmentIdNumber: string | null
+}
 
 /**
  * QUA-614. A QSIGN act has no `meeting_signature_requests` rows to read signers from, so its
@@ -196,7 +213,7 @@ async function loadQsignIdentityEvidence(
 		: []
 	const userIdByEmail = new Map(accounts.map(a => [a.email.trim().toLowerCase(), a.id]))
 	const userIds = [...userIdByEmail.values()]
-	const hvTypes = await loadGovernmentIdTypesForUsers(userIds, kycLogs)
+	const hvEvidence = await loadGovernmentIdEvidenceForUsers(userIds, kycLogs)
 	const profileTypes = new Map<string, string>()
 	if (userIds.length) {
 		const [clients, enps] = await Promise.all([
@@ -227,11 +244,13 @@ async function loadQsignIdentityEvidence(
 				.filter(s => s.projectId === project.id)
 				.map(s => {
 					const userId = userIdByEmail.get(s.email.trim().toLowerCase())
+					const hv = userId ? hvEvidence.get(userId) : undefined
 					return {
 						name: `${s.firstName} ${s.lastName}`.trim() || "Signer",
 						role: s.role === "witness" ? ("witness" as const) : ("principal" as const),
 						governmentIdType:
-							(userId ? (hvTypes.get(userId) ?? profileTypes.get(userId)) : undefined) ?? "—",
+							(userId ? (hv?.idType ?? profileTypes.get(userId)) : undefined) ?? "—",
+						governmentIdNumber: hv?.idNumber ?? null,
 					}
 				})
 		)
@@ -269,7 +288,7 @@ export async function resolvePartyIdentityEvidenceForActs(
 		)
 
 	const signerUserIds = signerRows.map(row => row.signerUserId)
-	const idTypeByUser = await loadGovernmentIdTypesForUsers(signerUserIds, kycLogs)
+	const idByUser = await loadGovernmentIdEvidenceForUsers(signerUserIds, kycLogs)
 
 	const nameRows = signerUserIds.length
 		? await db
@@ -329,7 +348,8 @@ export async function resolvePartyIdentityEvidenceForActs(
 		const partyIdentityEvidence = signers.map(row => ({
 			name: nameByUser.get(row.signerUserId) ?? "Signer",
 			role: row.signerRole as "principal" | "witness",
-			governmentIdType: idTypeByUser.get(row.signerUserId) ?? "—",
+			governmentIdType: idByUser.get(row.signerUserId)?.idType ?? "—",
+			governmentIdNumber: idByUser.get(row.signerUserId)?.idNumber ?? null,
 		}))
 
 		return { ...act, partyIdentityEvidence }

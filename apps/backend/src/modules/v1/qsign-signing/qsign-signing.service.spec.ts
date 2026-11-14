@@ -13,6 +13,7 @@ import { CompleteQsignSignatureRequestSchema, SigningFieldInputSchema } from "@r
 import { db } from "@/common/database/database.client"
 import * as renderAdapter from "@/common/notarial/qlegal-notarial-render-adapter"
 
+import { secretaryCanActForEnp } from "../secretary/lib/secretary-can-act-for-enp"
 import * as notaryField from "./qsign-notary-certificate-field"
 import { completeQsignSignatureRequestFromSignerFlow } from "./qsign-signing.assent"
 import { setOpenValidEnpKeystoreForTest } from "./qsign-signing.enp"
@@ -49,6 +50,10 @@ jest.mock("@/common/notarial/qlegal-notarial-render-adapter", () => {
 	}
 })
 
+jest.mock("../secretary/lib/secretary-can-act-for-enp", () => ({
+	secretaryCanActForEnp: jest.fn(async () => false),
+}))
+
 jest.mock("../files/files.service", () => ({
 	FilesService: class FilesService {},
 }))
@@ -72,6 +77,7 @@ const state: {
 	appointment: Row | null
 	requests: Row[]
 	fields: Row[]
+	appointmentDocument: Row | null
 	inserts: { table: string; values: unknown }[]
 	updates: { table: string; values: unknown }[]
 	deletes: string[]
@@ -83,6 +89,7 @@ const state: {
 	appointment: null,
 	requests: [],
 	fields: [],
+	appointmentDocument: null,
 	inserts: [],
 	updates: [],
 	deletes: [],
@@ -103,6 +110,8 @@ function rowsFor(table: unknown): Row[] {
 			return state.requests
 		case "signing_document_fields":
 			return state.fields
+		case "appointment_documents":
+			return state.appointmentDocument ? [state.appointmentDocument] : []
 		default:
 			return []
 	}
@@ -151,6 +160,8 @@ const database = db as unknown as {
 	transaction: jest.Mock
 }
 
+const canActForEnp = secretaryCanActForEnp as jest.MockedFunction<typeof secretaryCanActForEnp>
+
 const files = {
 	getSignedDownloadUrlById: jest.fn(),
 	openDownloadStreamById: jest.fn(),
@@ -194,9 +205,11 @@ describe("qsign signing placement", () => {
 		const method = source.slice(start, end)
 		expect(method).toMatch(/ensureNotaryCertificateSignatureField/)
 		expect(method).toMatch(/certificatePages > 0/)
-		// Ceremony viewers use loadParty; only the ENP provisions the cert field.
-		expect(method).toMatch(/await this\.loadParty\(/)
-		expect(method).toMatch(/userId === party\.enpUserId/)
+		// Ceremony viewers and the ENP's assigned secretary load through loadPlacementViewer
+		// (which wraps loadParty); only the ENP or that secretary preparing it provisions
+		// the cert field (#1005).
+		expect(method).toMatch(/await this\.loadPlacementViewer\(/)
+		expect(method).toMatch(/userId === party\.enpUserId \|\| party\.secretaryViewer/)
 	})
 
 	beforeAll(async () => {
@@ -212,10 +225,13 @@ describe("qsign signing placement", () => {
 		state.appointment = null
 		state.requests = []
 		state.fields = []
+		state.appointmentDocument = null
 		state.inserts = []
 		state.updates = []
 		state.deletes = []
 		state.locks = null
+		canActForEnp.mockReset()
+		canActForEnp.mockResolvedValue(false)
 		database.select.mockImplementation(() => ({
 			from: (table: unknown) => ({
 				where: () => chain(rowsFor(table)),
@@ -253,9 +269,10 @@ describe("qsign signing placement", () => {
 			url: "https://signed.example/object?X-Amz-Expires=300&X-Amz-Signature=abc",
 			expiresInSeconds: 300,
 		})
-		files.openDownloadStreamById.mockResolvedValue({
+		// A fresh stream per open: a test that calls the service in a loop reads the file each time.
+		files.openDownloadStreamById.mockImplementation(async () => ({
 			stream: Readable.from([Buffer.from(pdfBytes)]),
-		})
+		}))
 		// `scripts/run-jest.cjs` calls `jest.run()` and never sets NODE_ENV.
 		// `jest-cli/bin/jest.js` sets it to "test" only when it is unset, so a
 		// worker started by the package script keeps the parent value
@@ -1575,6 +1592,192 @@ describe("qsign signing placement", () => {
 		expect(JSON.stringify({ inserts: state.inserts, updates: state.updates })).not.toContain(
 			p12Base64
 		)
+	})
+	describe("pre-session placement by the ENP and their assigned secretary", () => {
+		const meetingScope = {
+			kind: "meeting" as const,
+			appointmentId: "appt-1",
+			documentFileObjectId: "file-1",
+		}
+		const meetingField = { ...field, quicksignSignerId: null, signerUserId: "principal-1" }
+
+		function meeting(status: string) {
+			state.appointment = { id: "appt-1", enpUserId: "enp-1", status }
+			state.requests = [
+				{
+					id: "req-1",
+					signerUserId: "principal-1",
+					signerRole: "principal",
+					signingProvider: "qsign",
+				},
+			]
+		}
+
+		it("lets the assigned secretary place fields on a confirmed booking and opens the ENP review", async () => {
+			meeting("confirmed")
+			state.user = { email: "sec@example.com" }
+			canActForEnp.mockResolvedValue(true)
+			const result = await service().replaceSigningFields("sec-1", meetingScope, [meetingField])
+			expect(canActForEnp).toHaveBeenCalledWith("sec-1", "enp-1")
+			expect(result.fieldsConfirmationRequired).toBe(true)
+			expect(state.updates).toContainEqual({
+				table: "appointment_documents",
+				values: {
+					qsignFieldsSecretaryEditedAt: expect.any(Date),
+					qsignFieldsSecretaryEditedBy: "sec-1",
+				},
+			})
+			expect(state.inserts.find(insert => insert.table === "signing_audit_events")?.values).toEqual(
+				[
+					expect.objectContaining({
+						event: "field_placed",
+						actorUserId: "sec-1",
+						createdAt: expect.any(Date),
+						metadata: expect.objectContaining({
+							actorRole: "secretary",
+							appointmentStatus: "confirmed",
+						}),
+					}),
+				]
+			)
+			// Placing fields never starts the session.
+			expect(state.updates.some(update => update.table === "appointments")).toBe(false)
+		})
+
+		it("refuses an unassigned secretary and writes nothing", async () => {
+			meeting("confirmed")
+			state.user = { email: "other-sec@example.com" }
+			await expect(
+				service().replaceSigningFields("sec-2", meetingScope, [meetingField])
+			).rejects.toMatchObject({ code: "FORBIDDEN" })
+			expect(state.deletes).toEqual([])
+			expect(state.inserts).toEqual([])
+		})
+
+		it("refuses a principal even when they are someone's secretary", async () => {
+			meeting("confirmed")
+			state.user = { email: "ada@example.com" }
+			canActForEnp.mockResolvedValue(true)
+			await expect(
+				service().replaceSigningFields("principal-1", meetingScope, [meetingField])
+			).rejects.toMatchObject({ code: "FORBIDDEN" })
+			expect(state.deletes).toEqual([])
+		})
+
+		it("keeps the secretary to confirmed and in-session bookings", async () => {
+			state.user = { email: "sec@example.com" }
+			canActForEnp.mockResolvedValue(true)
+			for (const status of ["pending", "quote_sent", "ended", "declined", "cancelled"]) {
+				meeting(status)
+				await expect(
+					service().replaceSigningFields("sec-1", meetingScope, [meetingField])
+				).rejects.toMatchObject({ code: "CONFLICT" })
+			}
+			expect(state.deletes).toEqual([])
+			meeting("in_session")
+			await expect(
+				service().replaceSigningFields("sec-1", meetingScope, [meetingField])
+			).resolves.toMatchObject({ fieldsConfirmationRequired: true })
+		})
+
+		it("refuses the ENP once the appointment is completed, declined or cancelled", async () => {
+			state.user = { email: "enp@example.com" }
+			for (const status of ["ended", "declined", "cancelled"]) {
+				meeting(status)
+				await expect(
+					service().replaceSigningFields("enp-1", meetingScope, [meetingField])
+				).rejects.toMatchObject({ code: "CONFLICT" })
+			}
+			expect(state.deletes).toEqual([])
+		})
+
+		it("needs no confirmation when the ENP placed the fields, and leaves the review state alone", async () => {
+			meeting("confirmed")
+			state.user = { email: "enp@example.com" }
+			const result = await service().replaceSigningFields("enp-1", meetingScope, [meetingField])
+			expect(result.fieldsConfirmationRequired).toBe(false)
+			expect(state.updates.some(update => update.table === "appointment_documents")).toBe(false)
+			expect(canActForEnp).not.toHaveBeenCalled()
+		})
+
+		it("locks field editing for the secretary once any signer has signed", async () => {
+			meeting("in_session")
+			state.user = { email: "sec@example.com" }
+			canActForEnp.mockResolvedValue(true)
+			state.fields = [{ id: "signed", signatureValue: "sig", signedAt: new Date() }]
+			await expect(
+				service().replaceSigningFields("sec-1", meetingScope, [meetingField])
+			).rejects.toMatchObject({
+				code: "CONFLICT",
+				message: expect.stringContaining("already signed"),
+			})
+			expect(state.deletes).toEqual([])
+		})
+
+		it("lets only the ENP confirm, and records fields_confirmed once per pending review", async () => {
+			meeting("confirmed")
+			state.appointmentDocument = {
+				secretaryEditedAt: new Date("2026-11-15T01:00:00.000Z"),
+				secretaryEditedBy: "sec-1",
+				confirmedAt: null,
+				confirmedBy: null,
+			}
+			state.user = { email: "sec@example.com" }
+			canActForEnp.mockResolvedValue(true)
+			await expect(service().confirmSigningFields("sec-1", meetingScope)).rejects.toMatchObject({
+				code: "FORBIDDEN",
+			})
+			expect(state.inserts).toEqual([])
+
+			state.user = { email: "enp@example.com" }
+			await service().confirmSigningFields("enp-1", meetingScope)
+			expect(state.updates).toContainEqual({
+				table: "appointment_documents",
+				values: { qsignFieldsConfirmedAt: expect.any(Date), qsignFieldsConfirmedBy: "enp-1" },
+			})
+			expect(state.inserts.find(insert => insert.table === "signing_audit_events")?.values).toEqual(
+				expect.objectContaining({
+					event: "fields_confirmed",
+					actorUserId: "enp-1",
+					metadata: expect.objectContaining({ actorRole: "enp", secretaryEditedBy: "sec-1" }),
+				})
+			)
+
+			state.inserts = []
+			state.updates = []
+			state.appointmentDocument = {
+				...state.appointmentDocument,
+				confirmedAt: new Date("2026-11-15T02:00:00.000Z"),
+				confirmedBy: "enp-1",
+			}
+			await service().confirmSigningFields("enp-1", meetingScope)
+			expect(state.inserts).toEqual([])
+			expect(state.updates).toEqual([])
+		})
+
+		it("keeps signing closed to signers until the ENP confirms secretary-placed fields", async () => {
+			meeting("in_session")
+			state.user = { email: "ada@example.com" }
+			state.appointmentDocument = {
+				secretaryEditedAt: new Date("2026-11-15T01:00:00.000Z"),
+				secretaryEditedBy: "sec-1",
+				confirmedAt: null,
+				confirmedBy: null,
+			}
+			state.fields = [signedField({ quicksignSignerId: null, signerUserId: "principal-1" })]
+			await expect(
+				service().signSigningField("principal-1", {
+					scope: meetingScope,
+					fieldId: "field-1",
+					signatureType: "typed",
+					signatureValue: "Ada Lovelace",
+				})
+			).rejects.toMatchObject({
+				code: "CONFLICT",
+				message: expect.stringContaining("confirm the signature fields"),
+			})
+			expect(state.updates).toEqual([])
+		})
 	})
 })
 

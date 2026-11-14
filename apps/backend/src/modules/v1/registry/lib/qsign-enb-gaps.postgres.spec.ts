@@ -19,7 +19,7 @@ import { eq } from "drizzle-orm"
 import { PDFDocument, StandardFonts } from "pdf-lib"
 import { Client } from "pg"
 
-import type { RegistryAct } from "@repo/contracts"
+import { notarialBookLocationLabel, type RegistryAct } from "@repo/contracts"
 import type * as SchemaModule from "@repo/db/schema"
 
 import type * as BuildBookModule from "@/services/sc-registry/enb-book-pdf"
@@ -652,8 +652,8 @@ suite("QUA-614 sealed QSIGN act ENB gaps (Postgres)", () => {
 
 		it("reads the ID type for QSIGN signers from their HyperVerge verification", async () => {
 			await client.query(
-				`INSERT INTO hyperverge_transactions (id, user_id, hv_transaction_id, status, raw_response_json)
-				 VALUES ('txn-1', 'principal-1', 'hv-1', 'success', '{"documentType":"umid"}')`
+				`INSERT INTO hyperverge_transactions (id, user_id, hv_transaction_id, status, raw_response_json, ocr_json)
+				 VALUES ('txn-1', 'principal-1', 'hv-1', 'success', '{"documentType":"umid"}', '{"idNumber":"CRN-2026-00012345"}')`
 			)
 			await seedProject({ status: "completed", sealed: "sealed-1" })
 			await seedAct({ status: "completed", reason: null })
@@ -662,8 +662,36 @@ suite("QUA-614 sealed QSIGN act ENB gaps (Postgres)", () => {
 					name: "Ada Lovelace",
 					role: "principal",
 					governmentIdType: "Unified Multi-purpose ID (UMID)",
+					governmentIdNumber: "CRN-2026-00012345",
 				},
 			])
+		})
+
+		it("QUA-621 has no ID number when the verification stored none", async () => {
+			await client.query(
+				`INSERT INTO hyperverge_transactions (id, user_id, hv_transaction_id, status, raw_response_json)
+				 VALUES ('txn-1', 'principal-1', 'hv-1', 'success', '{"documentType":"umid"}')`
+			)
+			await seedProject({ status: "completed", sealed: "sealed-1" })
+			await seedAct({ status: "completed", reason: null })
+			expect((await evidenceFor("act-1"))[0]).toMatchObject({
+				governmentIdType: "Unified Multi-purpose ID (UMID)",
+				governmentIdNumber: null,
+			})
+		})
+
+		it("QUA-622 returns the appointment's location on the act, or null when it is empty", async () => {
+			await seedProject({ status: "completed", sealed: "sealed-1" })
+			await seedAct({ status: "completed", reason: null })
+			const read = async () =>
+				(await service().findAllForEnp("enp-1", { runMaintenance: false })).find(
+					a => a.id === "act-1"
+				)!.appointmentLocation
+			expect(await read()).toBeNull()
+			await client.query(`UPDATE appointments SET location = '  Makati City  '`)
+			expect(await read()).toBe("Makati City")
+			await client.query(`UPDATE appointments SET location = '   '`)
+			expect(await read()).toBeNull()
 		})
 
 		it("falls back to the ID type on the signer's profile when there is no verification", async () => {
@@ -699,7 +727,12 @@ suite("QUA-614 sealed QSIGN act ENB gaps (Postgres)", () => {
 				 VALUES ('msr-1', 'appt-1', 'file-1', 'principal-2', 'principal', 'signed')`
 			)
 			const [evidence] = await evidenceFor("act-1")
-			expect(evidence).toEqual({ name: "Grace Hopper", role: "principal", governmentIdType: "—" })
+			expect(evidence).toEqual({
+				name: "Grace Hopper",
+				role: "principal",
+				governmentIdType: "—",
+				governmentIdNumber: null,
+			})
 		})
 	})
 
@@ -854,6 +887,153 @@ suite("QUA-614 sealed QSIGN act ENB gaps (Postgres)", () => {
 			const { text } = await renderBook(list, "enb-book-incomplete")
 			expect(text).toContain("[pending signature]")
 			expect(text).not.toContain(SIGNATURE_FALLBACK)
+		})
+
+		// ---------------------------------------------------------------- QUA-622: one location everywhere
+
+		describe("QUA-622 every book surface names the same location", () => {
+			const PH = "All parties are within the Philippines"
+			const LOBBY = "Within the Philippines (Cebu City, Cebu)"
+
+			async function addLobbyAudit(appointment = "appt-1") {
+				await client.query(
+					`INSERT INTO audit_events (actor_user_id, event_type, target_table, target_id, payload, occurred_at)
+				 VALUES ('principal-1', 'session_location_verify', 'appointments', $1, $2::jsonb, $3)`,
+					[
+						appointment,
+						JSON.stringify({
+							appointmentId: appointment,
+							allowed: true,
+							details: { formattedAddress: "Cebu City, Cebu", countryCode: "PH" },
+						}),
+						SEALED_AT,
+					]
+				)
+			}
+
+			async function sealedQsignAct() {
+				await seedProject()
+				await seedAct()
+				await seal()
+			}
+
+			async function repairedQsignAct() {
+				await seedProject({ status: "completed", sealed: "sealed-1" })
+				await seedAct()
+				await (
+					service() as unknown as { repairSealedQsignIncompleteActs(enp: string): Promise<void> }
+				).repairSealedQsignIncompleteActs("enp-1")
+				expect((await actRow()).completionStatus).toBe("completed")
+			}
+
+			/** The act as the registry list, the detail endpoint, and the monthly book each load it. */
+			async function loadEverywhere(id = "act-1") {
+				const svc = service()
+				const list = await svc.findAllForEnp("enp-1", { runMaintenance: false })
+				const fromList = list.find(a => a.id === id)!
+				const one = await svc.findOneForEnp("enp-1", id)
+				return { fromList, one }
+			}
+
+			/** The book PDF's location cell, read back as text. */
+			async function bookText(acts: RegistryAct[], name: string) {
+				const { text } = await renderBook(acts, name)
+				return text
+			}
+
+			function dumpForWeb(name: string, acts: RegistryAct[]) {
+				writeFileSync(join(OUT_DIR, `${name}.acts.json`), JSON.stringify(acts, null, 2))
+			}
+
+			it("seals a QSIGN act with appointments.location and no lobby audit: detail data and book PDF agree", async () => {
+				await client.query(`UPDATE appointments SET location = '  Makati City '`)
+				await sealedQsignAct()
+				const { fromList, one } = await loadEverywhere()
+				for (const act of [fromList, one]) {
+					expect(act.notarizationLocation ?? null).toBeNull()
+					expect(act.appointmentLocation).toBe("Makati City")
+					expect(notarialBookLocationLabel(act)).toBe("Makati City")
+				}
+				const text = await bookText([fromList], "qua622-qsign-appointment-location")
+				expect(text).toContain(`${PH}; Makati City`)
+				expect(buildBook.partiesLocation(fromList)).toBe(`${PH}; Makati City`)
+				dumpForWeb("qua622-qsign-appointment-location", [fromList])
+			})
+
+			it("a repaired stuck act (QUA-609 repair path) shows the same location", async () => {
+				await client.query(`UPDATE appointments SET location = 'Makati City'`)
+				await repairedQsignAct()
+				const { fromList, one } = await loadEverywhere()
+				expect(one.appointmentLocation).toBe("Makati City")
+				expect(buildBook.partiesLocation(one)).toBe(buildBook.partiesLocation(fromList))
+				const text = await bookText([one], "qua622-repaired-appointment-location")
+				expect(text).toContain(`${PH}; Makati City`)
+				dumpForWeb("qua622-repaired-appointment-location", [one])
+			})
+
+			it("a meeting (DocOnChain) act carries the location too", async () => {
+				await client.query(`UPDATE appointments SET location = 'Makati City'`)
+				await seedAppointment("appt-2", "file-2", SCHEDULED_AT)
+				await client.query(`UPDATE appointments SET location = 'Pasig City' WHERE id = 'appt-2'`)
+				await seedProject({
+					id: "project-2",
+					file: "file-2",
+					appointment: "appt-2",
+					provider: "doconchain",
+					status: "completed",
+					uuid: "uuid-2",
+				})
+				await client.query(
+					`INSERT INTO meeting_signature_requests (id, appointment_id, document_file_object_id, signer_user_id, signer_role, status, signed_at)
+				 VALUES ('msr-2', 'appt-2', 'file-2', 'principal-1', 'principal', 'signed', $1)`,
+					[SEALED_AT]
+				)
+				await client.query(
+					`UPDATE quicksign_projects SET completed_at = $1 WHERE id = 'project-2'`,
+					[SEALED_AT]
+				)
+				await syncService().syncActsFromEndedMeeting({
+					appointmentId: "appt-2",
+					enpUserId: "enp-1",
+					meetingEndedAt: SEALED_AT,
+				})
+				const list = await service().findAllForEnp("enp-1", { runMaintenance: false })
+				const act = list.find(a => a.documentFileObjectId === "file-2")!
+				expect(act.appointmentLocation).toBe("Pasig City")
+				const one = await service().findOneForEnp("enp-1", act.id)
+				expect(one.appointmentLocation).toBe("Pasig City")
+				expect(await bookText([act], "qua622-meeting-appointment-location")).toContain(
+					`${PH}; Pasig City`
+				)
+			})
+
+			it("the lobby geolocation beats the appointment location on every loader and in the book", async () => {
+				await client.query(`UPDATE appointments SET location = 'Quezon City'`)
+				await sealedQsignAct()
+				await addLobbyAudit()
+				const { fromList, one } = await loadEverywhere()
+				for (const act of [fromList, one]) {
+					expect(act.notarizationLocation).toBe(LOBBY)
+					expect(notarialBookLocationLabel(act)).toBe(LOBBY)
+				}
+				const text = await bookText([fromList], "qua622-lobby-precedence")
+				expect(text).toContain(`${PH}; ${LOBBY}`)
+				expect(text).not.toContain("Quezon City")
+				dumpForWeb("qua622-lobby-precedence", [fromList])
+			})
+
+			it("with no location anywhere every surface falls back to the Philippines statement alone", async () => {
+				await client.query(`UPDATE appointments SET location = '   '`)
+				await sealedQsignAct()
+				const { fromList, one } = await loadEverywhere()
+				for (const act of [fromList, one]) {
+					expect(act.appointmentLocation ?? null).toBeNull()
+					expect(notarialBookLocationLabel(act)).toBe(PH)
+				}
+				expect(buildBook.partiesLocation(fromList)).toBe(PH)
+				expect(await bookText([fromList], "qua622-empty-location")).toContain(PH)
+				dumpForWeb("qua622-empty-location", [fromList])
+			})
 		})
 	})
 })

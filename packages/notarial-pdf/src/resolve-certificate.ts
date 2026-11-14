@@ -26,7 +26,7 @@ import {
 	drawRuleIElectronicSeal,
 	rollNumberFromSealLines,
 } from "./rule-i-seal.js"
-import { drawQrCode } from "./stamp-verification.js"
+import { drawLinkedQrCode } from "./stamp-verification.js"
 import { stripTextInPageRects } from "./strip-text-in-rects.js"
 
 /** Paper. The certificate is composed on white, so this erases cleanly. */
@@ -1127,15 +1127,17 @@ export function resolveCertificatePage(
 	// real symbol — a half-erased QR is a QR that scans to the wrong place.
 	erase(layout.rects.verifyQr)
 	erase(layout.rects.notaryQr)
+	// Resolve is the first moment the deep link is final, so this is where each
+	// symbol also becomes a clickable link to the verification page.
 	if (values.verifyUrl) {
-		drawQrCode(page, values.verifyUrl, {
+		drawLinkedQrCode(page, values.verifyUrl, {
 			x: layout.rects.verifyQr.x,
 			y: layout.rects.verifyQr.y,
 			size: layout.rects.verifyQr.width,
 		})
 		// v9's notary QR is the one inside the Rule I seal, drawn below.
 		if (!layout.electronicSeal) {
-			drawQrCode(page, values.verifyUrl, {
+			drawLinkedQrCode(page, values.verifyUrl, {
 				x: layout.rects.notaryQr.x,
 				y: layout.rects.notaryQr.y,
 				size: layout.rects.notaryQr.width,

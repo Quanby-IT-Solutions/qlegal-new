@@ -441,9 +441,12 @@ export type {
 	SignAllSigningFieldsInput,
 	SignAllSigningFieldsResult,
 	SignSigningFieldInput,
+	FieldPlacementActor,
+	FieldPlacementStatus,
 } from "./modules/v1/qsign-signing/qsign-signing.schema.js"
 export {
 	CompleteQsignSignatureRequestSchema,
+	FieldPlacementStatusSchema,
 	FrameSkipSchema,
 	NotarySignsLastErrorDataSchema,
 	NotYourTurnErrorDataSchema,
@@ -487,13 +490,41 @@ export type {
 	SignedDocumentVoidRequest,
 } from "./modules/v1/signed/signed.schema.js"
 export type { VerifyDocumentResult } from "./modules/v1/verify/verify.schema.js"
+export {
+	DocumentAccessHistorySchema,
+	DocumentAccessIntegritySchema,
+	DocumentAccessLookupResultSchema,
+	DocumentAccessSummarySchema,
+	DocumentAccessUnlockInputSchema,
+	DocumentAccessUnlockResultSchema,
+	DocumentAccessUsersSchema,
+	type DocumentAccessHistory,
+	type DocumentAccessHistoryEntry,
+	type DocumentAccessIntegrity,
+	type DocumentAccessLookupResult,
+	type DocumentAccessSummary,
+	type DocumentAccessUnlockInput,
+	type DocumentAccessUnlockResult,
+	type DocumentAccessUser,
+	type DocumentAccessUsers,
+} from "./modules/v1/qsign-document-access/qsign-document-access.schema.js"
 export { ENF_ACCREDITATION_EMAIL } from "./modules/v1/registry/registry.schema.js"
 export { formatFeesCharged } from "./modules/v1/registry/fees-charged.js"
 export {
 	NOTARIAL_BOOK_ADDRESS_MISSING,
 	NOTARIAL_BOOK_ID_TYPE_MISSING,
+	NOTARIAL_BOOK_PARTIES_IN_PHILIPPINES,
+	formatPartyGovernmentIdEvidence,
+	resolvePartyGovernmentId,
 	resolvePartyGovernmentIdType,
+	type PartyGovernmentId,
 } from "./modules/v1/registry/party-identity-evidence.js"
+export {
+	notarialBookLocationLabel,
+	notarialBookLocationLines,
+	resolveNotarialBookPlace,
+	type NotarialBookLocationInput,
+} from "./modules/v1/registry/notarial-book-location.js"
 export {
 	NOTARIAL_BOOK_FOR_SIGNATURE,
 	NOTARIAL_BOOK_PRE_SIGNED,

@@ -103,7 +103,10 @@ import {
 import type { QuicksignService } from "@/modules/v1/quicksign/quicksign.service"
 import { RegistryService } from "@/modules/v1/registry/registry.service"
 import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
-import { canPrepareMeetingSigning } from "@/modules/v1/sessions/lib/can-prepare-meeting-signing"
+import {
+	canPrepareMeetingSigning,
+	MEETING_SIGNING_PREP_WINDOW_MESSAGE,
+} from "@/modules/v1/sessions/lib/can-prepare-meeting-signing"
 import { pinHybridUploaderFirst } from "@/modules/v1/sessions/lib/hybrid-uploader-first"
 import {
 	getMeetingClientKycIdForEnp,
@@ -464,16 +467,16 @@ export class MeetingSignersService {
 		await this.assertCanManageMeetingSigning(ctx, apt)
 		await this.assertEnpCommissionActiveForNotarialActs(apt.enpUserId)
 		if (
-			!(await canPrepareMeetingSigning({
-				appointmentStatus: apt.status,
-				actorUserId: ctx.userId,
-				enpUserId: apt.enpUserId,
-			}))
+			!(await canPrepareMeetingSigning(
+				{
+					appointmentStatus: apt.status,
+					actorUserId: ctx.userId,
+					enpUserId: apt.enpUserId,
+				},
+				{ enpPreSession: true }
+			))
 		) {
-			throw new ORPCError("BAD_REQUEST", {
-				message:
-					"Signer assignment is only allowed during an active session, or by an assigned secretary after the booking is confirmed",
-			})
+			throw new ORPCError("BAD_REQUEST", { message: MEETING_SIGNING_PREP_WINDOW_MESSAGE })
 		}
 
 		await this.assertDocumentOnAppointment(apt.id, documentId)
@@ -1652,6 +1655,7 @@ export class MeetingSignersService {
 
 			await this.notarizedArchive.streamQuicksignNotarizedPdf(qs.id, res, {
 				download: opts?.download === true,
+				accessChannel: "meeting",
 			})
 			return
 		}
@@ -1728,6 +1732,7 @@ export class MeetingSignersService {
 			download: opts?.download === true,
 			quickResolve: true,
 			onStored: () => this.emitMeetingSigningUpdated(apt.id, documentId),
+			accessChannel: "meeting",
 		})
 	}
 

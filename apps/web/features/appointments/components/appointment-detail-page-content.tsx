@@ -50,6 +50,8 @@ import {
 } from "@/features/edst/lib/edst-session-start-gate"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 import { DmPeerChatSheet } from "@/features/messages/components/dm-peer-chat-sheet"
+import { QsignPreSessionFieldsCard } from "@/features/qsign-signing/components/qsign-pre-session-fields-card"
+import { showQsignEnpPreSessionPrep } from "@/features/qsign-signing/lib/field-placement-access"
 import { NextStepBanner } from "@/features/session-flow/components/next-step-banner"
 import {
 	clientAppointmentNextStep,
@@ -294,6 +296,14 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 		(appointment.status === "confirmed" ||
 			appointment.status === "in_session" ||
 			appointment.status === "ended")
+	// Pre-session prep for in-house (qsign) documents: signers and fields while the booking
+	// is pending or confirmed. Once the session starts the meeting card owns it, and this
+	// page never opens the meeting.
+	const showPreSessionFields =
+		isEnpForAppointment &&
+		!isConsultation &&
+		showQsignEnpPreSessionPrep(appointment.status) &&
+		appointment.documentsCount > 0
 	const showKycHint = usesMeetingLobby && !kycVerified
 	const documentsLabel = `${appointment.documentsCount} ${
 		appointment.documentsCount === 1 ? "document" : "documents"
@@ -553,6 +563,14 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 			) : null}
 
 			{showEdstDetails ? <EdstDetailsCard source="appointment" id={appointment.id} /> : null}
+
+			{showPreSessionFields ? (
+				<QsignPreSessionFieldsCard
+					appointment={appointment}
+					currentUserId={profile?.id}
+					currentUserEmail={profile?.email}
+				/>
+			) : null}
 
 			<div
 				className={cn(
