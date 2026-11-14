@@ -22,7 +22,11 @@ jest.mock("@/common/database/database.client", () => ({
 	},
 }))
 
+// Keep the real tables: the service's import chain now reaches the notarial render
+// adapter (#1003), which reads enpProfiles columns when the module loads. Only the two
+// tables this spec drives are replaced.
 jest.mock("@repo/db/schema", () => ({
+	...jest.requireActual("@repo/db/schema"),
 	complianceExports: {
 		id: "id",
 	},
