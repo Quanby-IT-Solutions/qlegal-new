@@ -16,6 +16,11 @@ import { isDoconchainProjectCompleted } from "@/services/doconchain/doconchain-p
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { db } from "@/common/database/database.client"
 import { MessagesService } from "@/modules/v1/messages/messages.service"
+import { revealQsignDocumentPassword } from "@/modules/v1/qsign-document-access/lib/document-access-password"
+import {
+	findQsignDocumentAccessForProject,
+	qsignDocumentVerifyUrl,
+} from "@/modules/v1/qsign-document-access/lib/qsign-document-access.lookup"
 
 import { buildDocumentPasswordNoticeEmail } from "./document-password-notice-email"
 import { EMAIL_ADAPTER, type EmailAdapter } from "./email-adapter"
@@ -134,10 +139,16 @@ export class NotarizedPdfDeliveryService {
 		if (!row) return "abort"
 		const qsign = row.signingProvider === "qsign"
 		if (!qsign && !row.doconchainProjectUuid?.trim()) return "abort"
+		// DocOnChain keeps its stored plaintext unchanged. A qsign seal stores only a hash and
+		// an encrypted copy of its verification-page password, decrypted here to send it.
+		const qsignAccess = qsign ? await this.qsignDeliveryAccess(projectId) : null
+		const passwordRow = qsignAccess
+			? { ...row, documentPassword: qsignAccess.password }
+			: row
 		if (row.notarizedPdfEmailedAt) {
 			// PDF emails already sent (possibly before the Quanby Legal DM feature existed, or in a
 			// prior run). Ensure the password DM is posted idempotently so REN/IEN threads aren't missed.
-			await this.postDocumentPasswordDm(row)
+			await this.postDocumentPasswordDm(passwordRow)
 			return "done"
 		}
 
@@ -155,7 +166,7 @@ export class NotarizedPdfDeliveryService {
 
 		// Post the Quanby Legal password DM as soon as signing is complete — independent of the
 		// sealed-PDF fetch below (which can lag for REN live meetings). Idempotent via content dedupe.
-		await this.postDocumentPasswordDm(row)
+		await this.postDocumentPasswordDm(passwordRow)
 
 		const recipients = await this.resolveDeliveryRecipients(row, enp.email)
 		const passwordRecipients = uniqueRecipientEmails([enp.email, ...recipients.principals])
@@ -170,7 +181,8 @@ export class NotarizedPdfDeliveryService {
 			return "abort"
 		}
 
-		const documentPassword = row.documentPassword?.trim() || undefined
+		const documentPassword = passwordRow.documentPassword?.trim() || undefined
+		const verifyUrl = qsignAccess?.verifyUrl
 		if (!documentPassword) {
 			this.log.warn(
 				`Notarized PDF delivery: missing document_password for project ${projectId} — password emails skipped`
@@ -192,6 +204,7 @@ export class NotarizedPdfDeliveryService {
 				documentTitle: row.title,
 				enpName,
 				documentPassword,
+				...(verifyUrl ? { verifyUrl } : {}),
 			})
 			for (const to of passwordRecipients) {
 				try {
@@ -210,6 +223,7 @@ export class NotarizedPdfDeliveryService {
 				documentTitle: row.title,
 				enpName,
 				documentPassword,
+				...(verifyUrl ? { verifyUrl } : {}),
 			})
 			try {
 				await this.email.sendNotarizedPdfDelivery(to, {
@@ -400,6 +414,25 @@ export class NotarizedPdfDeliveryService {
 		}
 
 		return { principals: [...principals.values()], witnesses: [...witnesses.values()] }
+	}
+
+	/**
+	 * The qsign verification-page password (decrypted server-side) and its link, or null when
+	 * the project has no access row yet or the stored copy cannot be opened.
+	 */
+	private async qsignDeliveryAccess(
+		projectId: string
+	): Promise<{ password: string; verifyUrl: string } | null> {
+		const access = await findQsignDocumentAccessForProject(projectId)
+		if (!access) return null
+		const password = revealQsignDocumentPassword(access.passwordCiphertext)
+		if (!password) {
+			this.log.warn(
+				`Notarized PDF delivery: qsign access password unavailable for project ${projectId} (no DATA_ENCRYPTION_KEY copy)`
+			)
+			return null
+		}
+		return { password, verifyUrl: qsignDocumentVerifyUrl(access.verificationCode) }
 	}
 
 	/** Idempotently post the Quanby Legal password DM (ENP + principal threads) for a project. */

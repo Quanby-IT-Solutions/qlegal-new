@@ -3,6 +3,11 @@ export function buildNotarizedPdfDeliveryEmail(args: {
 	enpName: string
 	/** When set, included for principal recipients only (DocOnChain PDF open password). */
 	documentPassword?: string
+	/**
+	 * qsign-sealed documents: the password opens this verification page; the attached PDF
+	 * itself is not password-protected. Unset keeps the DocOnChain wording.
+	 */
+	verifyUrl?: string
 }): {
 	subject: string
 	html: string
@@ -17,18 +22,20 @@ export function buildNotarizedPdfDeliveryEmail(args: {
 
 	const subject = `Your notarized document is ready — ${title}`
 	const password = args.documentPassword?.trim()
-	const passwordLines = password
-		? [
-				"",
-				`Document password: ${password}`,
-				"You will need this password to open the attached PDF in a PDF reader.",
-			]
-		: []
+	const verifyUrl = args.verifyUrl?.trim()
+	const passwordUsage = verifyUrl
+		? `Use this password to open the document's verification record at ${verifyUrl}`
+		: "You will need this password to open the attached PDF in a PDF reader."
+	const passwordLines = password ? ["", `Document password: ${password}`, passwordUsage] : []
 	const passwordHtml = password
 		? `<p style="margin:16px 0 0;padding:12px;background:rgba(167,139,250,0.12);border:1px solid rgba(167,139,250,0.35);border-radius:8px;color:#e9d5ff;font-size:14px;line-height:1.5;">
               <strong style="color:#f1f5f9;">Document password:</strong>
               <span style="font-family:monospace;letter-spacing:0.04em;">${escapeHtml(password)}</span><br/>
-              <span style="color:#c4b5fd;">Use this password when opening the attached PDF.</span>
+              <span style="color:#c4b5fd;">${
+								verifyUrl
+									? `Use this password to open the verification record at <a href="${escapeHtml(verifyUrl)}" style="color:#c4b5fd;">${escapeHtml(verifyUrl)}</a>.`
+									: "Use this password when opening the attached PDF."
+							}</span>
             </p>`
 		: ""
 
