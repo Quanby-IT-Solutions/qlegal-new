@@ -163,7 +163,7 @@ export class QsignNotarizeSealService implements QsignEnpHandoff {
 		if (notarizeGap) await notarizeGap()
 
 		const primary = primaryProject(ctx, projects)
-		await this.reserveRegistryActs(projects)
+		await this.reserveRegistryActs(projects, ctx.tx)
 		const bytes = await this.builder().compose({
 			tx: ctx.tx,
 			ctx,
@@ -189,9 +189,11 @@ export class QsignNotarizeSealService implements QsignEnpHandoff {
 	 * A paid quote reserves the notarial book entry. Qsign finalize and the
 	 * local demo call that same function. Completion calls it again so an
 	 * appointment that reached signing without that step still has an act.
-	 * The reservation commits on its own transaction and is idempotent.
+	 * The reservation runs on the signing transaction (`tx`), never a second connection: that
+	 * transaction holds FOR UPDATE on the appointment, and the registry_acts insert needs a key
+	 * share on it. It is idempotent.
 	 */
-	private async reserveRegistryActs(projects: ProjectSealRow[]): Promise<void> {
+	private async reserveRegistryActs(projects: ProjectSealRow[], tx: SigningTx): Promise<void> {
 		const appointmentIds = [
 			...new Set(
 				projects
@@ -201,7 +203,7 @@ export class QsignNotarizeSealService implements QsignEnpHandoff {
 		].sort()
 		for (const appointmentId of appointmentIds) {
 			try {
-				await reserveEnbEntriesForPaidQuote(appointmentId)
+				await reserveEnbEntriesForPaidQuote(appointmentId, tx)
 			} catch (error) {
 				const detail = error instanceof Error ? error.message : "unknown error"
 				throw new ORPCError("UNPROCESSABLE_CONTENT", {
