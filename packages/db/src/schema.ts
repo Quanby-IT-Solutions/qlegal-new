@@ -55,8 +55,8 @@ export const users = createTable("users", (t) => ({
 	 */
 	emailMfaEnabled: t.boolean("email_mfa_enabled").notNull().default(true),
 	/**
-	 * Super-admin eKYC bypass. Marks identity verified and skips HyperVerge eKYC;
-	 * does **not** bypass daily/session liveness. Government-ID expiry never reverts identity.
+	 * Super-admin bypass: eKYC (HyperVerge identity) and session/daily liveness are treated as
+	 * passed for this account, and government-ID expiry never reverts its identity.
 	 */
 	kycBypass: t.boolean("kyc_bypass").notNull().default(false),
 	/**

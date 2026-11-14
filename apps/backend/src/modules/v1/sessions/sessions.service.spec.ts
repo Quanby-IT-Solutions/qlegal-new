@@ -1017,7 +1017,9 @@ describe("SessionsService hybrid guest lobby check", () => {
 		})
 	})
 
-	it("refuses a kyc_bypass guest who still lacks appointment liveness", async () => {
+	it("hard-fails guest join when assertAppointmentLivenessOk returns not-ok (mocked)", async () => {
+		// Real assertAppointmentLivenessOk short-circuits to ok for kyc_bypass via
+		// isDevSessionLivenessBypass; this case documents lobbyCheck enforcing the assert result.
 		mockHybridInSession()
 		mockSelectLimitOnce([])
 		mockKycBypassed.mockResolvedValue(true)
