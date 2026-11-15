@@ -31,6 +31,12 @@ describe("qsign History signing event labels", () => {
 			"Signature field placed by the ENP's secretary"
 		)
 		expect(signingEventLabel("field_placed", { actorRole: "enp" })).toBe("Signature field placed")
+		expect(signingEventLabel("field_placed", { change: "added" })).toBe("Signature field placed")
+		expect(signingEventLabel("field_placed", { change: "moved" })).toBe("Signature field moved")
+		expect(signingEventLabel("field_placed", { change: "removed" })).toBe("Signature field removed")
+		expect(signingEventLabel("field_placed", { change: "moved", actorRole: "secretary" })).toBe(
+			"Signature field moved by the ENP's secretary"
+		)
 		expect(signingEventLabel("field_placed", { cleared: true, count: 0 })).toBe(
 			"Signature fields removed"
 		)
