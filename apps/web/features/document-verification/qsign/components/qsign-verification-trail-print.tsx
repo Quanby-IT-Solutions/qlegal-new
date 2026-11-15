@@ -6,6 +6,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import type { VerificationTrailExport } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { Alert, AlertDescription } from "@/core/components/ui/alert"
 import { Button } from "@/core/components/ui/button"
 import { Skeleton } from "@/core/components/ui/skeleton"
@@ -22,7 +23,7 @@ function Field({ label, value }: { label: string; value: React.ReactNode }) {
 	return (
 		<div className="grid grid-cols-[12rem_1fr] gap-2 text-sm print:text-xs">
 			<dt className="text-muted-foreground">{label}</dt>
-			<dd className="break-words font-medium">{value}</dd>
+			<dd className="font-medium break-words">{value}</dd>
 		</div>
 	)
 }
@@ -85,7 +86,7 @@ export function QsignVerificationTrailPrint({
 				<div>
 					<h1 className="text-xl font-semibold">Verification trail</h1>
 					<p className="text-muted-foreground text-sm">
-						Electronically notarized document · Quanby Legal
+						Electronically notarized document · {brand.name}
 					</p>
 				</div>
 				<Button

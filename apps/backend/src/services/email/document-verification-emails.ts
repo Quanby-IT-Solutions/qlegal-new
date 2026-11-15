@@ -3,6 +3,12 @@
  * and the principal's "someone viewed your document" notice. Same look as the document
  * password notice.
  */
+import { currentBrand } from "@/common/brand/brand-context"
+
+/** The product name for this request, with nothing appended after it. */
+function productName(): string {
+	return currentBrand().name
+}
 
 const VERIFIER_TYPE_LABELS: Record<string, string> = {
 	private_individual: "Private individual",
@@ -38,7 +44,7 @@ function layout(heading: string, inner: string): string {
         <table width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#0f1117;border-radius:12px;padding:32px;color:#f1f5f9;">
           <tr><td style="text-align:center;padding-bottom:20px;">
             <h2 style="margin:0 0 8px;color:#a78bfa;font-size:20px;">${escapeHtml(heading)}</h2>
-            <p style="margin:0;color:#8892a4;font-size:14px;">Quanby Legal — Electronic Notarization</p>
+            <p style="margin:0;color:#8892a4;font-size:14px;">${escapeHtml(productName())}</p>
           </td></tr>
           <tr><td style="background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:10px;padding:20px;font-size:14px;line-height:1.5;">
 ${inner}
@@ -75,7 +81,7 @@ export function buildVerifierCodeEmail(args: {
 		"",
 		"The document's principal will be told that you viewed it. If you did not ask for this code, ignore this email.",
 		"",
-		"Quanby Legal — Electronic Notarization",
+		productName(),
 	].join("\n")
 
 	const html = layout(
@@ -127,9 +133,9 @@ export function buildDocumentViewedEmail(args: {
 		"",
 		...rows.map(([label, value]) => `${label}: ${value}`),
 		"",
-		"You can change who can view the full document from your Notarized page in Quanby Legal.",
+		`You can change who can view the full document from your Notarized page in ${productName()}.`,
 		"",
-		"Quanby Legal — Electronic Notarization",
+		productName(),
 	].join("\n")
 
 	const html = layout(
@@ -148,7 +154,7 @@ ${rows
 	.join("\n")}
             </table>
             <p style="margin:12px 0 0;color:#8892a4;font-size:12px;">
-              You can change who can view the full document from your Notarized page in Quanby Legal.
+              You can change who can view the full document from your Notarized page in ${escapeHtml(productName())}.
             </p>`
 	)
 	return { subject, html, text }
