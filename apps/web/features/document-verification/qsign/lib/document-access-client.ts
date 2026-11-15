@@ -106,7 +106,10 @@ export function clearAccessToken(code: string): void {
 	}
 }
 
-async function errorFrom(response: Response, fallback: string): Promise<DocumentAccessError> {
+export async function errorFrom(
+	response: Response,
+	fallback: string
+): Promise<DocumentAccessError> {
 	let message = fallback
 	let code: string | null = null
 	try {

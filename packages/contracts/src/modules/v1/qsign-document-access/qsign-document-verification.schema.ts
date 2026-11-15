@@ -110,3 +110,57 @@ export type VerifierViewMode = z.infer<typeof VerifierViewModeEnum>
 export type VerifierViewState = z.infer<typeof VerifierViewStateSchema>
 export type VerifierViewSetting = z.infer<typeof VerifierViewSettingSchema>
 export type UpdateVerifierViewSettingInput = z.infer<typeof UpdateVerifierViewSettingInputSchema>
+
+/**
+ * Tier 2 (email one-time code): who is asking to view the full document. The SC proposal's
+ * three verifier categories.
+ */
+export const VerifierTypeEnum = z.enum(["private_individual", "company", "government_agency"])
+
+/** `POST /api/v1/document-verification/{code}/view-code` (anonymous). */
+export const RequestVerifierCodeInputSchema = z.object({
+	/** The Tier 1 `verificationSessionId`, so the code steps join the same trail session. */
+	verificationSessionId: z.string().max(40).optional(),
+	verifierType: VerifierTypeEnum,
+	fullName: z.string().trim().min(2).max(120),
+	email: z.string().trim().email().max(254),
+	/** "The information I provided is true and accurate" (required). */
+	attest: z.literal(true),
+})
+
+/** Answer to a send or resend: the code itself is only ever in the email. */
+export const VerifierCodeRequestResultSchema = z.object({
+	requestId: z.string(),
+	verificationSessionId: z.string(),
+	/** `j***@example.com`. */
+	maskedEmail: z.string(),
+	/** End of the 72-hour validity. */
+	expiresAt: z.string(),
+	/** Earliest time the Resend button may send again. */
+	resendAvailableAt: z.string(),
+})
+
+/** `POST /api/v1/document-verification/{code}/view-code/{requestId}/verify`. */
+export const VerifyVerifierCodeInputSchema = z.object({
+	code: z
+		.string()
+		.trim()
+		.regex(/^\d{6}$/, "Enter the 6-digit code."),
+})
+
+/** A correct code: a short-lived token that opens the sealed PDF only. */
+export const VerifierCodeVerifyResultSchema = z.object({
+	token: z.string(),
+	expiresAt: z.string(),
+	verificationCode: z.string(),
+	verificationSessionId: z.string(),
+	/** Shown on the viewer as a label / watermark. */
+	verifierEmail: z.string(),
+	verifierName: z.string(),
+})
+
+export type VerifierType = z.infer<typeof VerifierTypeEnum>
+export type RequestVerifierCodeInput = z.infer<typeof RequestVerifierCodeInputSchema>
+export type VerifierCodeRequestResult = z.infer<typeof VerifierCodeRequestResultSchema>
+export type VerifyVerifierCodeInput = z.infer<typeof VerifyVerifierCodeInputSchema>
+export type VerifierCodeVerifyResult = z.infer<typeof VerifierCodeVerifyResultSchema>

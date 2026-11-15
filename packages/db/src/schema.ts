@@ -4902,7 +4902,21 @@ export const qsignVerificationEvents = createTable(
 			.references(() => qsignDocumentAccess.id, { onDelete: "set null" }),
 		/** The code as scanned or typed (normalized when well-formed), max 64 chars. */
 		scannedCode: t.text("scanned_code").notNull(),
-		event: t.text("event").notNull().$type<"scan_verified" | "scan_not_found">(),
+		/**
+		 * Tier 1 scans (`scan_*`) and the Tier 2 email one-time-code steps (`code_*`,
+		 * `access_denied` when the principal's view setting refused the verifier).
+		 */
+		event: t
+			.text("event")
+			.notNull()
+			.$type<
+				| "scan_verified"
+				| "scan_not_found"
+				| "code_sent"
+				| "code_valid"
+				| "code_invalid"
+				| "access_denied"
+			>(),
 		/** How the verifier arrived: QR / printed link, typed on /verify/document, or ENB View. */
 		channel: t.text("channel").notNull().$type<"qr_link" | "manual_entry" | "enb">(),
 		/** Signed-in user, when the verifier happened to have a session. */
@@ -4916,6 +4930,15 @@ export const qsignVerificationEvents = createTable(
 		country: t.text("country"),
 		region: t.text("region"),
 		city: t.text("city"),
+		/** Tier 2 only: who asked for the email code (as they declared it). */
+		verifierType: t
+			.text("verifier_type")
+			.$type<"private_individual" | "company" | "government_agency">(),
+		verifierName: t.text("verifier_name"),
+		/** Tier 2 only: lowercased email the one-time code went to. */
+		verifierEmail: t.text("verifier_email"),
+		/** Event details (e.g. code request id, attempts left, denial reason). */
+		metadata: t.jsonb("metadata").$type<Record<string, unknown>>(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
 	t => [
@@ -4924,11 +4947,68 @@ export const qsignVerificationEvents = createTable(
 		index("qsign_verification_events_created_at_idx").on(t.createdAt),
 		check(
 			"qsign_verification_events_event_chk",
-			sql`${t.event} IN ('scan_verified', 'scan_not_found')`
+			sql`${t.event} IN ('scan_verified', 'scan_not_found', 'code_sent', 'code_valid', 'code_invalid', 'access_denied')`
 		),
 		check(
 			"qsign_verification_events_channel_chk",
 			sql`${t.channel} IN ('qr_link', 'manual_entry', 'enb')`
+		),
+		check(
+			"qsign_verification_events_verifier_type_chk",
+			sql`${t.verifierType} IS NULL OR ${t.verifierType} IN ('private_individual', 'company', 'government_agency')`
+		),
+	]
+)
+
+/**
+ * Tier 2 verification: one email one-time-code request per verifier and document.
+ *
+ * Only an HMAC of the 6-digit code is stored (keyed from BETTER_AUTH_SECRET and bound to
+ * the row id). A resend replaces the hash and restarts the 72-hour validity and the
+ * attempt counter. A correct code stays usable until `expires_at` so the verifier can
+ * reopen the document; each success mints a short view token.
+ */
+export const qsignVerificationCodeRequests = createTable(
+	"qsign_verification_code_requests",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		/** PR1 verification session (`V-YYYYMMDD-XXXXX`) every event of this request is logged under. */
+		sessionId: t.text("session_id").notNull(),
+		accessId: t
+			.text("access_id")
+			.notNull()
+			.references(() => qsignDocumentAccess.id, { onDelete: "cascade" }),
+		verifierType: t
+			.text("verifier_type")
+			.notNull()
+			.$type<"private_individual" | "company" | "government_agency">(),
+		verifierName: t.text("verifier_name").notNull(),
+		/** Lowercased. */
+		verifierEmail: t.text("verifier_email").notNull(),
+		/** When the verifier ticked the accuracy attestation. */
+		attestedAt: t.timestamp("attested_at").notNull(),
+		codeHash: t.text("code_hash").notNull(),
+		/** Wrong guesses against the current code (reset on resend). */
+		attempts: t.integer("attempts").notNull().default(0),
+		sendCount: t.integer("send_count").notNull().default(1),
+		lastSentAt: t.timestamp("last_sent_at").notNull(),
+		expiresAt: t.timestamp("expires_at").notNull(),
+		/** First correct code entry. */
+		verifiedAt: t.timestamp("verified_at"),
+		/** When the principal(s) were emailed that this verifier viewed the document. */
+		principalNotifiedAt: t.timestamp("principal_notified_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("qsign_verification_code_requests_access_email_idx").on(t.accessId, t.verifierEmail),
+		index("qsign_verification_code_requests_session_id_idx").on(t.sessionId),
+		index("qsign_verification_code_requests_created_at_idx").on(t.createdAt),
+		check(
+			"qsign_verification_code_requests_verifier_type_chk",
+			sql`${t.verifierType} IN ('private_individual', 'company', 'government_agency')`
 		),
 	]
 )

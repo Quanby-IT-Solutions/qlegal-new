@@ -149,6 +149,13 @@ export class SmtpEmailAdapter implements EmailAdapter {
 		await this.deliver(to, payload.subject, payload.text, { html: payload.html })
 	}
 
+	async sendDocumentVerificationNotice(
+		to: string,
+		payload: { subject: string; html: string; text: string }
+	) {
+		await this.deliver(to, payload.subject, payload.text, { html: payload.html })
+	}
+
 	async sendSecurityAlert(to: string, payload: { subject: string; text: string }) {
 		await this.deliver(to, payload.subject, payload.text)
 	}

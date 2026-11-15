@@ -95,7 +95,8 @@ export class QsignDocumentAccessHttpController {
 
 	@Get(":code/pdf")
 	async pdf(@Param("code") code: string, @Req() req: Request, @Res() res: Response): Promise<void> {
-		const grant = await this.service.authorize(code, req)
+		// The one read a Tier 2 verifier token (email code) may make: the sealed PDF itself.
+		const grant = await this.service.authorize(code, req, { verifierScope: true })
 		await this.service.streamPdf(grant, req, res, {
 			download: wantsDownload(req),
 			channel: channelOf(req),

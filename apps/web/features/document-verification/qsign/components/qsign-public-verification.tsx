@@ -208,13 +208,20 @@ export function QsignVerificationNotFound({ result }: { result: DocumentVerifica
 	)
 }
 
-/** "View document" under the public card, as the principal's view setting allows. */
+/**
+ * "View document" under the public card. While the principal's view setting allows it,
+ * verifiers get the Tier 2 email code; the document password always works as well.
+ */
 export function QsignFullRecordPrompt({
 	view,
 	onOpen,
+	onRequestCode,
 }: {
 	view: DocumentVerificationVerified["fullDocumentView"]
+	/** Open the document password card. */
 	onOpen: () => void
+	/** Start the Tier 2 email one-time code. */
+	onRequestCode: () => void
 }) {
 	if (!view.allowed && !view.viewerIsParty) {
 		return (
@@ -245,8 +252,9 @@ export function QsignFullRecordPrompt({
 			<AlertTitle>View the full document</AlertTitle>
 			<AlertDescription>
 				<p>
-					The document itself, its signing history, signers and certificate of completion open
-					with the 12-character document password sent with the notarized copy.
+					{view.allowed
+						? "Verify your email with a one-time code to view the sealed document. The parties can also open it, with its signing history, signers and certificate of completion, using the 12-character document password sent with the notarized copy."
+						: "The document itself, its signing history, signers and certificate of completion open with the 12-character document password sent with the notarized copy."}
 				</p>
 				{left && view.expiresAt ? (
 					<p className="mt-1">
@@ -259,9 +267,20 @@ export function QsignFullRecordPrompt({
 						with the document password.
 					</p>
 				) : null}
-				<Button type="button" size="sm" className="mt-3" onClick={onOpen}>
-					View document
-				</Button>
+				{view.allowed ? (
+					<div className="mt-3 flex flex-wrap gap-2">
+						<Button type="button" size="sm" onClick={onRequestCode}>
+							View document
+						</Button>
+						<Button type="button" size="sm" variant="outline" onClick={onOpen}>
+							Open with document password
+						</Button>
+					</div>
+				) : (
+					<Button type="button" size="sm" className="mt-3" onClick={onOpen}>
+						View document
+					</Button>
+				)}
 			</AlertDescription>
 		</Alert>
 	)
