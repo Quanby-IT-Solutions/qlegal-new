@@ -58,6 +58,8 @@ export function QsignMeetingSignPage({ meetingId }: { meetingId: string }) {
 	const otherSignersPending =
 		role === "enp" && roster.some(row => row.role !== "notary" && row.status !== "signed")
 	const alreadySigned = self?.status === "signed"
+	// Remote meeting: other signers wait until the ENP is connected (server-checked too).
+	const notaryAbsent = role !== "enp" && signersResult?.notaryPresent === false
 
 	React.useEffect(() => {
 		if (sessionPending) return
@@ -198,6 +200,7 @@ export function QsignMeetingSignPage({ meetingId }: { meetingId: string }) {
 					fieldOwnerId={userId}
 					otherSignersPending={otherSignersPending}
 					notYourTurn={self?.status === "waiting"}
+					notaryAbsent={notaryAbsent}
 					waitingForText={waitingForSignersText(roster, userId)}
 					fill
 					onPoll={() => {

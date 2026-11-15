@@ -5,6 +5,7 @@ import { toast } from "sonner"
 
 import {
 	completeQsignSignatureRequestFromSignerFlow,
+	NOTARY_NOT_PRESENT_MESSAGE,
 	type FrameSkip,
 	type SigningField,
 	type SigningScope,
@@ -38,7 +39,7 @@ import {
 	toCeremonyFields,
 	type CeremonyRole,
 } from "../lib/ceremony-fields"
-import { isQsignStepUp } from "../lib/is-step-up"
+import { isQsignNotaryNotPresent, isQsignStepUp } from "../lib/is-step-up"
 import {
 	frameSkipsFromCompleteResult,
 	loadQsignNotarialBackdrop,
@@ -95,6 +96,11 @@ type CeremonyProps = {
 	notYourTurn?: boolean
 	/** Banner copy from the signing-turn helper: "Waiting for Maria Santos to sign." */
 	waitingForText?: string | null
+	/**
+	 * Remote meeting: the server reports the ENP is not connected. Same read-only view as
+	 * `notYourTurn`, with the waiting-for-notary banner, until the next poll clears it.
+	 */
+	notaryAbsent?: boolean
 	onPoll?: () => void
 	onCompleted?: () => void
 	onClose?: () => void
@@ -132,6 +138,7 @@ export function QsignSignerCeremony({
 	otherSignersPending = false,
 	notYourTurn = false,
 	waitingForText = null,
+	notaryAbsent = false,
 	onPoll,
 	onCompleted,
 	onClose,
@@ -159,6 +166,16 @@ export function QsignSignerCeremony({
 		return () => window.clearInterval(id)
 	}, [onPoll])
 
+	// The server refused because the notary is not connected: re-read the roster now so
+	// the banner shows (and clears once they join) without waiting for the next poll.
+	const onPollRef = useRef(onPoll)
+	useEffect(() => {
+		onPollRef.current = onPoll
+	}, [onPoll])
+	const refreshOnNotaryAbsent = useCallback((error: unknown) => {
+		if (isQsignNotaryNotPresent(error)) onPollRef.current?.()
+	}, [])
+
 	const dataSource = useMemo<SigningUiDataSource>(() => {
 		const signing = client.qsignSigning
 		return {
@@ -179,13 +196,18 @@ export function QsignSignerCeremony({
 			signField: async (_documentId, fieldId, signature) => {
 				// The signer's first signature (or first initials) also fills their other
 				// unsigned fields of that type on the server, so reload the list to show them.
-				await signing.autoFillSigningFields({
-					scope: scopeRef.current,
-					fieldId,
-					signatureType: signature.type,
-					signatureValue: signature.dataUrl,
-					clientTimezone: signature.clientTimezone,
-				})
+				await signing
+					.autoFillSigningFields({
+						scope: scopeRef.current,
+						fieldId,
+						signatureType: signature.type,
+						signatureValue: signature.dataUrl,
+						clientTimezone: signature.clientTimezone,
+					})
+					.catch(error => {
+						refreshOnNotaryAbsent(error)
+						throw error
+					})
 				try {
 					const rows = await signing.listSigningFields(scopeRef.current)
 					setFields(
@@ -204,11 +226,16 @@ export function QsignSignerCeremony({
 			},
 			submit: async (_documentId, input) => {
 				const body = completeQsignSignatureRequestFromSignerFlow(input ?? {})
-				const result = await signing.completeSigning({
-					scope: scopeRef.current,
-					...body,
-					clientTimezone: clientTimezone(),
-				})
+				const result = await signing
+					.completeSigning({
+						scope: scopeRef.current,
+						...body,
+						clientTimezone: clientTimezone(),
+					})
+					.catch(error => {
+						refreshOnNotaryAbsent(error)
+						throw error
+					})
 				// The ENP's seal reports every frame part the package went out without. The dialog
 				// closes right after this, so say it in a toast that outlives it (QUA-630).
 				const skipped = frameSkipsFromCompleteResult(result)
@@ -221,7 +248,7 @@ export function QsignSignerCeremony({
 				return result
 			},
 		}
-	}, [client, fieldOwnerId, signer.name, signer.role])
+	}, [client, fieldOwnerId, refreshOnNotaryAbsent, signer.name, signer.role])
 
 	useEffect(() => {
 		let cancelled = false
@@ -275,13 +302,18 @@ export function QsignSignerCeremony({
 	// Per-field redo: take the mark off one field. Only that field changes.
 	const clearField = useCallback(
 		async (fieldId: string) => {
-			await client.qsignSigning.clearSigningField({ scope: scopeRef.current, fieldId })
+			await client.qsignSigning
+				.clearSigningField({ scope: scopeRef.current, fieldId })
+				.catch(error => {
+					refreshOnNotaryAbsent(error)
+					throw error
+				})
 			const rows = await client.qsignSigning.listSigningFields(scopeRef.current)
 			setFields(
 				toCeremonyFields(fieldsForCeremony(rows, { fieldOwnerId, role: signer.role }), signer.name)
 			)
 		},
-		[client, fieldOwnerId, signer.name, signer.role]
+		[client, fieldOwnerId, refreshOnNotaryAbsent, signer.name, signer.role]
 	)
 
 	// AD4: the signer turns their own mark. `current` is what the screen shows
@@ -291,20 +323,29 @@ export function QsignSignerCeremony({
 		async (current: readonly SigningUiField[], fieldId: string) => {
 			const target = current.find(field => field.id === fieldId)
 			if (!target) return
-			const saved = await client.qsignSigning.rotateSigningField({
-				scope: scopeRef.current,
-				fieldId,
-				rotation: nextRotation(target.rotation),
-			})
+			const saved = await client.qsignSigning
+				.rotateSigningField({
+					scope: scopeRef.current,
+					fieldId,
+					rotation: nextRotation(target.rotation),
+				})
+				.catch(error => {
+					refreshOnNotaryAbsent(error)
+					throw error
+				})
 			setFields(
 				current.map(field =>
 					field.id === fieldId ? { ...field, rotation: saved.rotation } : field
 				)
 			)
 		},
-		[client]
+		[client, refreshOnNotaryAbsent]
 	)
 
+	// Non-notary signers stay read-only while the notary is away (signing pauses; saved
+	// signatures stay). The ENP's own ceremony is never gated by this.
+	const notaryGate = notaryAbsent && signer.role !== "enp"
+	const readOnly = notYourTurn || notaryGate
 	const documentId =
 		scope.kind === "quicksign" ? scope.quicksignProjectId : scope.documentFileObjectId
 
@@ -332,9 +373,15 @@ export function QsignSignerCeremony({
 						peerFields={peerFields}
 						fill={fill}
 						onClose={onClose}
-						onClearField={notYourTurn ? undefined : clearField}
-						onRotateField={notYourTurn ? undefined : rotateField}
-						turnNotice={notYourTurn ? (waitingForText ?? NOT_YOUR_TURN_FALLBACK) : undefined}
+						onClearField={readOnly ? undefined : clearField}
+						onRotateField={readOnly ? undefined : rotateField}
+						turnNotice={
+							notaryGate
+								? NOTARY_NOT_PRESENT_MESSAGE
+								: notYourTurn
+									? (waitingForText ?? NOT_YOUR_TURN_FALLBACK)
+									: undefined
+						}
 					/>
 				)}
 			</SignerFlow>
