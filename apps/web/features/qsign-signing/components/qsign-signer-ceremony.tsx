@@ -5,6 +5,7 @@ import { toast } from "sonner"
 
 import {
 	completeQsignSignatureRequestFromSignerFlow,
+	NOTARY_NOT_PRESENT_MESSAGE,
 	type FrameSkip,
 	type SigningField,
 	type SigningScope,
@@ -35,11 +36,11 @@ import { rawPdfBlocked, type QsignBackdropFailure } from "../lib/backdrop-failur
 import {
 	autoFillCount,
 	fieldsForCeremony,
-	peerSignedFieldsForCeremony,
+	peerFieldsForCeremony,
 	toCeremonyFields,
 	type CeremonyRole,
 } from "../lib/ceremony-fields"
-import { isQsignStepUp } from "../lib/is-step-up"
+import { isQsignNotaryNotPresent, isQsignStepUp } from "../lib/is-step-up"
 import {
 	frameSkipsFromCompleteResult,
 	loadQsignNotarialBackdropOutcome,
@@ -100,6 +101,21 @@ type CeremonyProps = {
 	notYourTurn?: boolean
 	/** Banner copy from the signing-turn helper: "Waiting for Maria Santos to sign." */
 	waitingForText?: string | null
+	/**
+	 * Remote meeting: the server reports the ENP is not connected. Same read-only view as
+	 * `notYourTurn`, with the waiting-for-notary banner, until the next poll clears it.
+	 */
+	notaryAbsent?: boolean
+	/**
+	 * Roster display names by user id, used to label the other parties' fields
+	 * ("Maria Santos — Signature", "Signed by Maria Santos").
+	 */
+	signerNames?: Readonly<Record<string, string>>
+	/**
+	 * Changes when the roster changes (someone finished, a name loaded). Re-reads
+	 * the other parties' fields so their ink appears once they complete.
+	 */
+	peerRefreshKey?: string
 	onPoll?: () => void
 	onCompleted?: () => void
 	onClose?: () => void
@@ -109,6 +125,10 @@ type CeremonyProps = {
 }
 
 const POLL_MS = 3000
+
+/** Shown to meeting signers: the other parties see their ink only after they finish. */
+const PEER_DISCLOSURE_NOTE =
+	"Other parties can see where you sign. They see your signature after you finish signing."
 
 function clientTimezone(): string | undefined {
 	try {
@@ -137,6 +157,9 @@ export function QsignSignerCeremony({
 	otherSignersPending = false,
 	notYourTurn = false,
 	waitingForText = null,
+	notaryAbsent = false,
+	signerNames,
+	peerRefreshKey,
 	onPoll,
 	onCompleted,
 	onClose,
@@ -150,6 +173,20 @@ export function QsignSignerCeremony({
 	const client = orpcClient as CeremonyClient
 	const [fields, setFields] = useState<SigningUiField[]>([])
 	const [peerFields, setPeerFields] = useState<SigningUiField[]>([])
+	const signerNamesRef = useRef(signerNames)
+	useEffect(() => {
+		signerNamesRef.current = signerNames
+	}, [signerNames])
+	// Other parties' fields, drawn read-only. The server decides what each caller may
+	// see: placement and status for everyone, ink only once that party has finished.
+	const showPeerFields = useCallback(
+		(rows: readonly SigningField[]) => {
+			setPeerFields(
+				peerFieldsForCeremony(rows, { fieldOwnerId, role: signer.role }, signerNamesRef.current)
+			)
+		},
+		[fieldOwnerId, signer.role]
+	)
 	const [documentUrl, setDocumentUrl] = useState<string | null>(null)
 	// Set when the composed preview could not be built: the original pages are shown and signing goes on.
 	const [backdropFailure, setBackdropFailure] = useState<QsignBackdropFailure | null>(null)
@@ -165,6 +202,16 @@ export function QsignSignerCeremony({
 		const id = window.setInterval(onPoll, POLL_MS)
 		return () => window.clearInterval(id)
 	}, [onPoll])
+
+	// The server refused because the notary is not connected: re-read the roster now so
+	// the banner shows (and clears once they join) without waiting for the next poll.
+	const onPollRef = useRef(onPoll)
+	useEffect(() => {
+		onPollRef.current = onPoll
+	}, [onPoll])
+	const refreshOnNotaryAbsent = useCallback((error: unknown) => {
+		if (isQsignNotaryNotPresent(error)) onPollRef.current?.()
+	}, [])
 
 	const dataSource = useMemo<SigningUiDataSource>(() => {
 		const signing = client.qsignSigning
@@ -186,13 +233,18 @@ export function QsignSignerCeremony({
 			signField: async (_documentId, fieldId, signature) => {
 				// The signer's first signature (or first initials) also fills their other
 				// unsigned fields of that type on the server, so reload the list to show them.
-				await signing.autoFillSigningFields({
-					scope: scopeRef.current,
-					fieldId,
-					signatureType: signature.type,
-					signatureValue: signature.dataUrl,
-					clientTimezone: signature.clientTimezone,
-				})
+				await signing
+					.autoFillSigningFields({
+						scope: scopeRef.current,
+						fieldId,
+						signatureType: signature.type,
+						signatureValue: signature.dataUrl,
+						clientTimezone: signature.clientTimezone,
+					})
+					.catch(error => {
+						refreshOnNotaryAbsent(error)
+						throw error
+					})
 				try {
 					const rows = await signing.listSigningFields(scopeRef.current)
 					setFields(
@@ -201,6 +253,7 @@ export function QsignSignerCeremony({
 							signer.name
 						)
 					)
+					showPeerFields(rows)
 				} catch {
 					// The mark is saved. SignerFlow still shows this field as signed, and the
 					// next load shows the fields it filled.
@@ -211,11 +264,16 @@ export function QsignSignerCeremony({
 			},
 			submit: async (_documentId, input) => {
 				const body = completeQsignSignatureRequestFromSignerFlow(input ?? {})
-				const result = await signing.completeSigning({
-					scope: scopeRef.current,
-					...body,
-					clientTimezone: clientTimezone(),
-				})
+				const result = await signing
+					.completeSigning({
+						scope: scopeRef.current,
+						...body,
+						clientTimezone: clientTimezone(),
+					})
+					.catch(error => {
+						refreshOnNotaryAbsent(error)
+						throw error
+					})
 				// The ENP's seal reports every frame part the package went out without. The dialog
 				// closes right after this, so say it in a toast that outlives it (QUA-630).
 				const skipped = frameSkipsFromCompleteResult(result)
@@ -228,7 +286,7 @@ export function QsignSignerCeremony({
 				return result
 			},
 		}
-	}, [client, fieldOwnerId, signer.name, signer.role])
+	}, [client, fieldOwnerId, refreshOnNotaryAbsent, showPeerFields, signer.name, signer.role])
 
 	useEffect(() => {
 		let cancelled = false
@@ -258,9 +316,7 @@ export function QsignSignerCeremony({
 				setBackdropFailure(outcome.failure)
 				setFrameSkips(loadedBackdrop?.frameSkips ?? [])
 				setFields(toCeremonyFields(fieldsForCeremony(rows, owner), signer.name))
-				// Earlier signers' ink, drawn read-only. The server already limits
-				// who sees whose rows; the ENP receives everyone's.
-				setPeerFields(toCeremonyFields(peerSignedFieldsForCeremony(rows, owner)))
+				showPeerFields(rows)
 			} catch (error) {
 				if (!cancelled) toast.error(getOrpcMutationErrorMessage(error, "Could not open signing."))
 			}
@@ -268,7 +324,25 @@ export function QsignSignerCeremony({
 		return () => {
 			cancelled = true
 		}
-	}, [client, dataSource, fieldOwnerId, signer.name, signer.role])
+	}, [client, dataSource, fieldOwnerId, showPeerFields, signer.name, signer.role])
+
+	// The roster changed (a party finished, or names arrived): re-read the other
+	// parties' fields so their ink and labels catch up. Own fields are untouched.
+	useEffect(() => {
+		if (!peerRefreshKey) return
+		let cancelled = false
+		void client.qsignSigning
+			.listSigningFields(scopeRef.current)
+			.then(rows => {
+				if (!cancelled) showPeerFields(rows)
+			})
+			.catch(() => {
+				// Keep the last overlay; the next roster change tries again.
+			})
+		return () => {
+			cancelled = true
+		}
+	}, [client, peerRefreshKey, showPeerFields])
 
 	useEffect(
 		() => () => {
@@ -288,13 +362,19 @@ export function QsignSignerCeremony({
 	// Per-field redo: take the mark off one field. Only that field changes.
 	const clearField = useCallback(
 		async (fieldId: string) => {
-			await client.qsignSigning.clearSigningField({ scope: scopeRef.current, fieldId })
+			await client.qsignSigning
+				.clearSigningField({ scope: scopeRef.current, fieldId })
+				.catch(error => {
+					refreshOnNotaryAbsent(error)
+					throw error
+				})
 			const rows = await client.qsignSigning.listSigningFields(scopeRef.current)
 			setFields(
 				toCeremonyFields(fieldsForCeremony(rows, { fieldOwnerId, role: signer.role }), signer.name)
 			)
+			showPeerFields(rows)
 		},
-		[client, fieldOwnerId, signer.name, signer.role]
+		[client, fieldOwnerId, refreshOnNotaryAbsent, showPeerFields, signer.name, signer.role]
 	)
 
 	// AD4: the signer turns their own mark. `current` is what the screen shows
@@ -304,20 +384,29 @@ export function QsignSignerCeremony({
 		async (current: readonly SigningUiField[], fieldId: string) => {
 			const target = current.find(field => field.id === fieldId)
 			if (!target) return
-			const saved = await client.qsignSigning.rotateSigningField({
-				scope: scopeRef.current,
-				fieldId,
-				rotation: nextRotation(target.rotation),
-			})
+			const saved = await client.qsignSigning
+				.rotateSigningField({
+					scope: scopeRef.current,
+					fieldId,
+					rotation: nextRotation(target.rotation),
+				})
+				.catch(error => {
+					refreshOnNotaryAbsent(error)
+					throw error
+				})
 			setFields(
 				current.map(field =>
 					field.id === fieldId ? { ...field, rotation: saved.rotation } : field
 				)
 			)
 		},
-		[client]
+		[client, refreshOnNotaryAbsent]
 	)
 
+	// Non-notary signers stay read-only while the notary is away (signing pauses; saved
+	// signatures stay). The ENP's own ceremony is never gated by this.
+	const notaryGate = notaryAbsent && signer.role !== "enp"
+	const readOnly = notYourTurn || notaryGate
 	const documentId =
 		scope.kind === "quicksign" ? scope.quicksignProjectId : scope.documentFileObjectId
 
@@ -338,30 +427,43 @@ export function QsignSignerCeremony({
 					closeLabel="Close"
 				/>
 			) : (
-				<SignerFlow
-					documentId={documentId}
-					dataSource={dataSource}
-					signer={signer}
-					fields={fields}
-					otherSignersPending={otherSignersPending}
-					stepUpSlot={stepUpSlot}
-					isStepUp={isQsignStepUp}
-					onCompleted={() => onCompleted?.()}
-				>
-					{api => (
-						<CeremonyBody
-							api={api}
-							signer={signer}
-							documentUrl={documentUrl}
-							peerFields={peerFields}
-							fill={fill}
-							onClose={onClose}
-							onClearField={notYourTurn ? undefined : clearField}
-							onRotateField={notYourTurn ? undefined : rotateField}
-							turnNotice={notYourTurn ? (waitingForText ?? NOT_YOUR_TURN_FALLBACK) : undefined}
-						/>
-					)}
-				</SignerFlow>
+				<>
+					{scope.kind === "meeting" && signer.role !== "enp" ? (
+						<p className="text-muted-foreground mb-2 shrink-0 px-3 text-xs lg:px-0">
+							{PEER_DISCLOSURE_NOTE}
+						</p>
+					) : null}
+					<SignerFlow
+						documentId={documentId}
+						dataSource={dataSource}
+						signer={signer}
+						fields={fields}
+						otherSignersPending={otherSignersPending}
+						stepUpSlot={stepUpSlot}
+						isStepUp={isQsignStepUp}
+						onCompleted={() => onCompleted?.()}
+					>
+						{api => (
+							<CeremonyBody
+								api={api}
+								signer={signer}
+								documentUrl={documentUrl}
+								peerFields={peerFields}
+								fill={fill}
+								onClose={onClose}
+								onClearField={readOnly ? undefined : clearField}
+								onRotateField={readOnly ? undefined : rotateField}
+								turnNotice={
+									notaryGate
+										? NOTARY_NOT_PRESENT_MESSAGE
+										: notYourTurn
+											? (waitingForText ?? NOT_YOUR_TURN_FALLBACK)
+											: undefined
+								}
+							/>
+						)}
+					</SignerFlow>
+				</>
 			)}
 			<Dialog
 				open={Boolean(stepUp)}
