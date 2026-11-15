@@ -38,6 +38,7 @@ import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-windo
 import { FilesService } from "@/modules/v1/files/files.service"
 
 import { renderCertificateOfCompletion } from "./lib/certificate-of-completion"
+import { compareHistoryNewestFirst } from "./lib/history-order"
 import { qsignDocumentPasswordMatches } from "./lib/document-access-password"
 import { mintDocumentAccessToken, readDocumentAccessToken } from "./lib/document-access-token"
 import {
@@ -487,7 +488,7 @@ export class QsignDocumentAccessService {
 				at: row.createdAt.toISOString(),
 			})),
 		]
-		entries.sort((a, b) => b.at.localeCompare(a.at))
+		entries.sort(compareHistoryNewestFirst)
 		return { entries }
 	}
 
