@@ -324,7 +324,7 @@ export function IenReviewDocumentCard({
 	const useReviewAddSigners = isPreSigned && reviewParties.length > 0
 	const reviewSignersReadyForPlot = Boolean(project?.signersConfirmedAt)
 	const reviewSignerEmails = (project?.signatories ?? [])
-		.filter(signatory => signatory.role !== "notary" && !signatory.signedAt)
+		.filter(signatory => signatory.role !== "notary")
 		.map(signatory => signatory.email)
 	const savedReviewSignerCounts = project?.signersConfirmedAt
 		? savedIenReviewSignerCounts(project?.signatories ?? [])

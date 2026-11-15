@@ -502,10 +502,10 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 								<Alert className="border-border bg-muted/40">
 									<AlertTitle className="text-sm">Parties from this document</AlertTitle>
 									<AlertDescription className="text-muted-foreground text-xs leading-relaxed">
-										People on the uploaded document are listed here. Check the parties who
-										still need to sign. Unchecked uploaded parties stay Viewers. You can also
-										ask a party who uploaded as already signed to sign again. The notary
-										always signs last.
+										People on the uploaded document are listed here. Check the parties to
+										include on the plot. Checked parties who still need to sign are Signers.
+										Checked presigned parties are added as Viewers. Unchecked parties are
+										not included. The notary always signs last.
 									</AlertDescription>
 								</Alert>
 							) : !atSessionInviteCap ? (
