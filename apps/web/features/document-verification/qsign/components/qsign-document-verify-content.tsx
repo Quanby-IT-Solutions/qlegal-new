@@ -19,13 +19,10 @@ import {
 } from "../lib/document-verification-client"
 import { DocumentPasswordCard } from "./document-password-card"
 import { QsignDocumentVerification } from "./qsign-document-verification"
-import {
-	QsignFullRecordPrompt,
-	QsignPublicVerification,
-	QsignVerificationNotFound,
-} from "./qsign-public-verification"
+import { QsignPublicVerification, QsignVerificationNotFound } from "./qsign-public-verification"
 import { QsignVerifierCodeFlow } from "./qsign-verifier-code-flow"
 import { QsignVerifierDocumentView } from "./qsign-verifier-document-view"
+import { QsignViewDocumentOptions, type ViewDocumentOption } from "./qsign-view-document-options"
 import { VerificationStatusHero } from "./verification-ui"
 
 type Phase =
@@ -71,6 +68,11 @@ export function QsignDocumentVerifyContent({
 	const [full, setFull] = React.useState<FullRecord>({ kind: "closed" })
 	/** Bumped only by the user's "Try again": never retried automatically. */
 	const [attempt, setAttempt] = React.useState(0)
+	/** The option a closed panel came from, so focus returns to its button. */
+	const [returnFocusTo, setReturnFocusTo] = React.useState<ViewDocumentOption | null>(null)
+	const panelRef = React.useRef<HTMLDivElement>(null)
+	/** Set by user-driven panel changes only, so the page never steals focus on load. */
+	const moveFocus = React.useRef(false)
 
 	React.useEffect(() => {
 		let cancelled = false
@@ -111,6 +113,26 @@ export function QsignDocumentVerifyContent({
 		if (verified) clearAccessToken(verified.verificationCode)
 		setFull(prev => (prev.kind === "open" ? { kind: "locked" } : prev))
 	}, [verified])
+
+	const openPanel = React.useCallback((next: FullRecord) => {
+		moveFocus.current = true
+		setFull(next)
+	}, [])
+
+	const backToOptions = React.useCallback((from: ViewDocumentOption) => {
+		setReturnFocusTo(from)
+		setFull({ kind: "closed" })
+	}, [])
+
+	// A panel just opened: move focus into it (its heading), unless something inside it
+	// (e.g. an autofocused input) already has focus.
+	React.useEffect(() => {
+		if (!moveFocus.current || full.kind === "closed") return
+		moveFocus.current = false
+		const panel = panelRef.current
+		if (!panel || panel.contains(document.activeElement)) return
+		;(panel.querySelector<HTMLElement>("[data-panel-heading]") ?? panel).focus()
+	}, [full.kind])
 
 	if (phase.kind === "checking") {
 		return (
@@ -170,13 +192,14 @@ export function QsignDocumentVerifyContent({
 			<div className="mx-auto w-full max-w-3xl">
 				<QsignPublicVerification result={result} matchedByUpload={scanChannel === "upload"} />
 			</div>
-			<div className="print:hidden">
+			<div ref={panelRef} tabIndex={-1} className="outline-none print:hidden">
 				{full.kind === "closed" ? (
 					<div className="mx-auto w-full max-w-3xl">
-						<QsignFullRecordPrompt
+						<QsignViewDocumentOptions
 							view={result.fullDocumentView}
-							onOpen={() => setFull({ kind: "locked" })}
-							onRequestCode={() => setFull({ kind: "code" })}
+							onRequestCode={() => openPanel({ kind: "code" })}
+							onUsePassword={() => openPanel({ kind: "locked" })}
+							returnFocusTo={returnFocusTo}
 						/>
 					</div>
 				) : full.kind === "code" ? (
@@ -184,22 +207,23 @@ export function QsignDocumentVerifyContent({
 						code={result.verificationCode}
 						verificationSessionId={result.verificationSessionId}
 						channel={scanChannel}
-						onVerified={verified => setFull({ kind: "verifier", verified })}
-						onCancel={() => setFull({ kind: "closed" })}
-						onUsePassword={() => setFull({ kind: "locked" })}
+						onVerified={verified => openPanel({ kind: "verifier", verified })}
+						onCancel={() => backToOptions("code")}
+						onUsePassword={() => openPanel({ kind: "locked" })}
 					/>
 				) : full.kind === "verifier" ? (
 					<QsignVerifierDocumentView
 						verified={full.verified}
 						title={result.document.title}
 						channel={channel}
-						onClose={() => setFull({ kind: "closed" })}
+						onClose={() => backToOptions("code")}
 					/>
 				) : full.kind === "locked" ? (
 					<DocumentPasswordCard
 						code={result.verificationCode}
 						channel={channel}
-						onUnlocked={(token, password) => setFull({ kind: "open", token, password })}
+						onUnlocked={(token, password) => openPanel({ kind: "open", token, password })}
+						onBack={() => backToOptions("password")}
 					/>
 				) : (
 					<QsignDocumentVerification
