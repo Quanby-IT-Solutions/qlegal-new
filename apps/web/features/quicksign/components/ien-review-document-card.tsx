@@ -84,7 +84,7 @@ import {
 } from "../lib/ien-document-party-signing-status"
 import { EnpLocationAnchorCard } from "./enp-location-anchor-card"
 import { IenReviewAddSignersControl } from "./ien-review-add-signers-control"
-import { formatIenReviewPartySummary } from "../lib/ien-review-add-signers"
+import { formatIenReviewPartySummary, savedIenReviewSignerCounts } from "../lib/ien-review-add-signers"
 import {
 	formatQuoteSignerRoleSummary,
 	IenQuoteSignerFields,
@@ -323,8 +323,11 @@ export function IenReviewDocumentCard({
 	const useReviewAddSigners = isPreSigned && reviewParties.length > 0
 	const reviewSignersReadyForPlot = Boolean(project?.signersConfirmedAt)
 	const reviewSignerEmails = (project?.signatories ?? [])
-		.filter(signatory => signatory.role !== "notary")
+		.filter(signatory => signatory.role !== "notary" && !signatory.signedAt)
 		.map(signatory => signatory.email)
+	const savedReviewSignerCounts = project?.signersConfirmedAt
+		? savedIenReviewSignerCounts(project?.signatories ?? [])
+		: null
 	const appointmentPrepared = Boolean(project?.appointmentId || finalizeResult?.appointmentId)
 	const inviteLinksSent = Boolean(
 		project?.principalSigningInviteSentAt || finalizeResult?.signingLinksSent
@@ -1352,7 +1355,7 @@ export function IenReviewDocumentCard({
 								<p className="text-xs font-medium">Signers for this document</p>
 								<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 									{useReviewAddSigners
-										? formatIenReviewPartySummary(reviewParties)
+										? formatIenReviewPartySummary(reviewParties, savedReviewSignerCounts)
 										: formatQuoteSignerRoleSummary(sessionSignerRoles)}{" "}
 									{effectiveLinksSent
 										? "Signing links sent — expand to review signers."
