@@ -30,6 +30,7 @@ import {
 	keystoreSigningKey,
 	PdfSanitizeError,
 	releaseKeystore,
+	sanitizePdfForSigning,
 	signPdfPades,
 	type CertificateSource,
 	type CertificateSummary,
@@ -44,6 +45,7 @@ import {
 } from "@/common/notarial/qlegal-notarial-render-adapter"
 import { certificateErrorToHttp } from "@/common/signing/enp-keystore"
 import { pdfSanitizeToOrpc, sanitizePdfBytes } from "@/common/signing/sanitize-pdf"
+import { encryptPdfWithOpenPassword } from "@/utils/encrypt-qsign-pdf"
 
 import {
 	NOTARY_CERTIFICATE_PURPOSE,
@@ -59,6 +61,7 @@ export const NOTARY_SIGNATURE_MISSING = "NOTARY_SIGNATURE_MISSING"
 export const NOTARY_SIGNATURE_MISSING_MESSAGE = `Add your notary signature in your ENP profile before completing in ${NOTARIO_PRODUCT_NAME}.`
 
 const notarySignatureLog = new Logger("QsignNotarizeSeal")
+const encryptionLog = new Logger("QsignNotarizeEncryption")
 
 /**
  * Refuse before any PDF is merged, rendered, or signed.
@@ -97,14 +100,20 @@ export type NotarizedPackageInput = {
 	 * uses the slot the field already sits on.
 	 */
 	layoutVersion?: number
+	/**
+	 * The document's open password (QSIGN_ENCRYPT_NOTARIZED_PDF). When set, the stamped
+	 * package is sanitized, encrypted with qpdf (AES-256) and only then signed by the ENP
+	 * and the platform seal. Absent: signed unencrypted, exactly as before.
+	 */
+	openPassword?: string | null
 }
 
 /**
  * Merge ink, append the FEAT-007 certificate, resolve it, then PAdES-sign.
  *
- * Order is fixed: images, certificate and seal card, ENP signature, then the
- * platform seal signature. A later visual edit would sit outside the signed
- * byte range.
+ * Order is fixed: images, certificate and seal card, (optional) encryption, ENP
+ * signature, then the platform seal signature. A later visual edit would sit outside
+ * the signed byte range, and encrypting after signing would invalidate both signatures.
  */
 export async function composeQsignNotarizedPackage(
 	input: NotarizedPackageInput
@@ -121,6 +130,8 @@ export type ComposedQsignPackage = {
 	 * exactly this value, so `/verify/document/{code}` resolves to this package.
 	 */
 	verificationCode: string
+	/** True when `bytes` is password-protected with `openPassword`. */
+	encrypted?: boolean
 }
 
 export async function composeQsignNotarizedPackageWithReport(
@@ -189,15 +200,63 @@ async function composeQsignNotarizedPackageBytes(
 	const packageBytes = stamped.bytes
 	const frameSkips = stamped.frameSkips
 
+	const openPassword = input.openPassword?.trim()
+	if (openPassword) {
+		const encrypted = await encryptForSigning(packageBytes, openPassword)
+		if (encrypted) {
+			try {
+				const bytes = await signPackage(input, encrypted, { password: openPassword })
+				return { bytes, frameSkips, verificationCode: code, encrypted: true }
+			} catch (error) {
+				// Only a structural refusal of the encrypted file falls back; certificate,
+				// key and keystore errors propagate exactly as they do unencrypted.
+				if (!(error instanceof PdfSanitizeError)) throw error
+				encryptionLog.warn(
+					`Encrypted signing refused the package (${error.pdfCode}); sealing it without a PDF password.`
+				)
+			}
+		}
+	}
+
+	const bytes = await signPackage(input, packageBytes)
+	return { bytes, frameSkips, verificationCode: code, encrypted: false }
+}
+
+/**
+ * Sanitize (the encrypted path skips it at signing time), then encrypt with qpdf. Null
+ * when the host cannot encrypt (qpdf missing or failing): the package is then sealed
+ * without a PDF password rather than not sealed at all, and the reason is logged.
+ */
+async function encryptForSigning(
+	packageBytes: Uint8Array,
+	openPassword: string
+): Promise<Uint8Array | null> {
+	const sanitized = await sanitizePdfForSigning(packageBytes)
+	try {
+		return new Uint8Array(await encryptPdfWithOpenPassword(sanitized.bytes, openPassword))
+	} catch (error) {
+		const message = error instanceof Error ? error.message : String(error)
+		encryptionLog.warn(`PDF encryption skipped: ${message.slice(0, 200)}`)
+		return null
+	}
+}
+
+/** ENP signature, then the platform seal when one is configured. */
+async function signPackage(
+	input: NotarizedPackageInput,
+	pdf: Uint8Array,
+	encryption?: { password: string }
+): Promise<Uint8Array> {
 	const enpSigned = await signPdfPades({
-		pdf: packageBytes,
+		pdf,
 		signingKey: input.signingKey,
 		certificate: input.certificate,
 		reason: NOTARY_REASON,
 		name: input.certificate.subjectCommonName ?? undefined,
+		encryption,
 	})
 
-	if (!input.orgSeal) return { bytes: enpSigned.bytes, frameSkips, verificationCode: code }
+	if (!input.orgSeal) return enpSigned.bytes
 
 	const sealKeystore = await input.orgSeal.load()
 	try {
@@ -208,8 +267,9 @@ async function composeQsignNotarizedPackageBytes(
 			certificate: sealKeystore.summary,
 			reason: SEAL_REASON,
 			name: NOTARIO_COMPANY_NAME,
+			encryption,
 		})
-		return { bytes: sealed.bytes, frameSkips, verificationCode: code }
+		return sealed.bytes
 	} finally {
 		releaseKeystore(sealKeystore)
 	}

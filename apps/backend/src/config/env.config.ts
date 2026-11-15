@@ -631,6 +631,15 @@ export const env = createEnv({
 				message: "DATA_ENCRYPTION_KEY must decode to exactly 32 bytes",
 			}),
 
+		/**
+		 * Password-protect newly sealed qsign packages with their per-document open password
+		 * (qpdf AES-256, applied BEFORE the ENP and seal PAdES signatures so both stay valid).
+		 * Off by default: sealing is byte-for-byte what it was. Needs qpdf on the host
+		 * (apps/backend/Dockerfile installs it; QPDF_PATH overrides) and DATA_ENCRYPTION_KEY,
+		 * because the password must stay recoverable for the ENB and delivery email.
+		 */
+		QSIGN_ENCRYPT_NOTARIZED_PDF: z.enum(["true", "false"]).default("false"),
+
 		/** G1: Multipart file uploads — max per authenticated user per window. */
 		FILE_UPLOAD_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10_000).default(60),
 		FILE_UPLOAD_RATE_LIMIT_WINDOW_MS: z.coerce

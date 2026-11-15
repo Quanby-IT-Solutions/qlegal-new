@@ -24,7 +24,7 @@ type Phase =
 	| { kind: "missing" }
 	| { kind: "error"; message: string }
 	| { kind: "locked"; code: string }
-	| { kind: "open"; code: string; token: string }
+	| { kind: "open"; code: string; token: string; password?: string }
 
 interface QsignDocumentVerifyContentProps {
 	code: string
@@ -111,7 +111,9 @@ export function QsignDocumentVerifyContent({ code, channel }: QsignDocumentVerif
 				<DocumentPasswordCard
 					code={phase.code}
 					channel={channel}
-					onUnlocked={token => setPhase({ kind: "open", code: phase.code, token })}
+					onUnlocked={(token, password) =>
+						setPhase({ kind: "open", code: phase.code, token, password })
+					}
 				/>
 			)
 		case "open":
@@ -120,6 +122,7 @@ export function QsignDocumentVerifyContent({ code, channel }: QsignDocumentVerif
 					key={phase.token}
 					code={phase.code}
 					token={phase.token}
+					password={phase.password}
 					channel={channel}
 					onLocked={relock}
 				/>
