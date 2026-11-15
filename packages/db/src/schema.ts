@@ -4401,6 +4401,13 @@ export const quicksignSigners = createTable(
 		email: t.text("email").notNull(),
 		role: t.text("role").notNull().$type<"principal" | "witness" | "notary">().default("principal"),
 		sequenceOrder: t.integer("sequence_order").notNull().default(1),
+		/**
+		 * The platform user this signer is for, written when a meeting roster syncs
+		 * meeting_signature_requests onto the project. A meeting-scope Complete uses it
+		 * to stamp `signedAt` here. Null for standalone QuickSign signers and for rows
+		 * created before this column existed. Never derive it from `email`.
+		 */
+		userId: t.text("user_id").references(() => users.id, { onDelete: "set null" }),
 		signedAt: t.timestamp("signed_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
@@ -4408,6 +4415,7 @@ export const quicksignSigners = createTable(
 	t => [
 		index("quicksign_signers_project_id_idx").on(t.projectId),
 		index("quicksign_signers_email_idx").on(t.email),
+		index("quicksign_signers_project_user_idx").on(t.projectId, t.userId),
 	]
 )
 

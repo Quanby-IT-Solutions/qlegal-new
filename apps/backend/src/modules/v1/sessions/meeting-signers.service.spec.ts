@@ -76,6 +76,20 @@ describe("MeetingSignersService listMeetingDocumentSigners", () => {
 		expect(method).toMatch(/needsLiveJoin && !participantIds\.has/)
 	})
 
+	it("stores the assigned user on each quicksign signer row it rewrites, never from email (QUA-657)", () => {
+		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
+		const start = source.indexOf("async setMeetingDocumentSigners(")
+		const end = source.indexOf("async listMeetingDocumentSigners(")
+		const method = source.slice(start, end)
+
+		// Rows built from the roster carry the roster's user; caller-supplied rows carry theirs.
+		expect(method).toMatch(/signedAt:[^]*?userId: s\.userId,\s*\},\s*\]/)
+		expect(method).toMatch(
+			/db\.insert\(quicksignSigners\)\.values\(\{[^]*?userId: s\.userId \?\? null,/
+		)
+		expect(method).not.toMatch(/userId:[^\n]*email/i)
+	})
+
 	it("restarts signing after DocOnChain decline by reusing the assigned roster", () => {
 		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
 		const start = source.indexOf("async restartMeetingDocumentSigning(")

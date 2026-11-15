@@ -108,6 +108,7 @@ CREATE TABLE quicksign_signers (
 	project_id text NOT NULL REFERENCES quicksign_projects (id) ON DELETE CASCADE,
 	role text NOT NULL,
 	email text NOT NULL,
+	user_id text,
 	signed_at timestamp
 );
 

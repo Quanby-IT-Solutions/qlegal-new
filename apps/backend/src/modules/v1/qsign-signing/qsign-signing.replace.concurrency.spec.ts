@@ -81,7 +81,8 @@ CREATE TABLE quicksign_signers (
 	id text PRIMARY KEY,
 	project_id text NOT NULL REFERENCES quicksign_projects (id) ON DELETE CASCADE,
 	role text NOT NULL,
-	email text NOT NULL
+	email text NOT NULL,
+	user_id text
 );
 
 CREATE TABLE meeting_signature_requests (

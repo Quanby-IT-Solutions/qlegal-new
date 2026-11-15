@@ -152,6 +152,8 @@ type QuicksignSignerPersistRow = {
 	role: "principal" | "witness" | "notary"
 	sequenceOrder: number
 	signedAt?: Date | null
+	/** The platform user this row stands for, from the roster sync. Never derived from email. */
+	userId?: string | null
 }
 
 /** Breaks circular import with quicksign.service.ts at module load time. */
@@ -793,6 +795,7 @@ export class MeetingSignersService {
 							sequenceOrder: 0,
 							signedAt:
 								isPreSigned && role !== "notary" && !toSignUserIds.has(s.userId) ? now : null,
+							userId: s.userId,
 						},
 					]
 				})
@@ -807,6 +810,7 @@ export class MeetingSignersService {
 				role: s.role,
 				sequenceOrder: s.sequenceOrder > 0 ? s.sequenceOrder : quicksignOrder,
 				signedAt: s.signedAt ?? null,
+				userId: s.userId ?? null,
 				createdAt: now,
 				updatedAt: now,
 			})

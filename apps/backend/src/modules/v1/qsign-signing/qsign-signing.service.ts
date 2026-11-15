@@ -677,6 +677,14 @@ export class QsignSigningService {
 				})
 			}
 		}
+		// QUA-659: the next-signer invite round runs after the commit and refuses without a
+		// fresh ENP signing location. Refuse here, before anything is written, so a 400 means
+		// nothing was committed. This read uses the pool and no transaction is open yet.
+		if (party.caller.role !== "notary" && this.nextTurn?.assertEnpLocationReadyForInvites) {
+			for (const projectId of (await readCeremonyLink(db, input.scope)).projectIds) {
+				await this.nextTurn.assertEnpLocationReadyForInvites(projectId)
+			}
+		}
 		const signedAt = new Date()
 		const secrets = secretValues(input.passphrase, input.p12Base64)
 		const handoff: QsignEnpHandoff = this.enpHandoff ?? unavailableEnpNotarizationHandoff
@@ -1506,6 +1514,22 @@ export class QsignSigningService {
 					eq(meetingSignatureRequests.appointmentId, party.scope.appointmentId),
 					eq(meetingSignatureRequests.documentFileObjectId, party.scope.documentFileObjectId),
 					eq(meetingSignatureRequests.signerUserId, userId)
+				)
+			)
+		// The inverse of the branch above (QUA-657). A linked project also has
+		// quicksign_signers rows, and the ceremony opened from the ENP review card reads
+		// their signedAt. Stamp the row linked to this user by quicksign_signers.user_id,
+		// in this same transaction. Never match by email. Rows with no link stay as they are.
+		const { projectIds } = await readCeremonyLink(tx, party.scope)
+		if (projectIds.length === 0) return
+		await tx
+			.update(quicksignSigners)
+			.set(written)
+			.where(
+				and(
+					inArray(quicksignSigners.projectId, projectIds),
+					eq(quicksignSigners.userId, userId),
+					isNull(quicksignSigners.signedAt)
 				)
 			)
 	}
