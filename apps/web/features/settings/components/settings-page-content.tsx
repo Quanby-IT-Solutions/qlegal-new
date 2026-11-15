@@ -68,6 +68,7 @@ import {
 	useSetEmailMfaPreferenceMutation,
 } from "@/features/settings/api/settings.hooks"
 import { GoogleCalendarCard } from "@/features/settings/components/google-calendar-card"
+import { SavedSignatureCard } from "@/features/settings/components/saved-signature-card"
 import {
 	getDesktopNotificationPermission,
 	requestDesktopNotificationPermission,
@@ -627,6 +628,8 @@ export function SettingsPageContent() {
 				(profile?.role === "enp" || profile?.role === "secretary") ? (
 					<GoogleCalendarCard />
 				) : null}
+
+				{activeSection === "account" ? <SavedSignatureCard /> : null}
 
 				{activeSection === "security" && (
 					<div className="space-y-6">

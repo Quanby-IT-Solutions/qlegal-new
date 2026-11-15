@@ -9,11 +9,16 @@ import {
 	CompleteSigningSchema,
 	DeclineSigningResultSchema,
 	DeclineSigningSchema,
+	DeleteSavedSignatureResultSchema,
+	DeleteSavedSignatureSchema,
 	FieldPlacementStatusSchema,
 	NotarialBackdropSchema,
 	ReplaceSigningFieldsResultSchema,
 	ReplaceSigningFieldsSchema,
 	RotateSigningFieldSchema,
+	SavedSignatureSchema,
+	SavedSignaturesSchema,
+	SaveSavedSignatureSchema,
 	SignAllSigningFieldsResultSchema,
 	SignAllSigningFieldsSchema,
 	SigningDocumentSchema,
@@ -154,4 +159,33 @@ export const qsignSigningContract = {
 		})
 		.input(DeclineSigningSchema)
 		.output(DeclineSigningResultSchema),
+
+	getSavedSignatures: oc
+		.route({
+			method: "GET",
+			path: "/qsign-signing/saved-signature",
+			summary: "The caller's saved signature and initials for Save for next time",
+			tags: ["Qsign signing"],
+		})
+		.output(SavedSignaturesSchema),
+
+	saveSavedSignature: oc
+		.route({
+			method: "POST",
+			path: "/qsign-signing/saved-signature/save",
+			summary: "Save or replace the caller's saved signature or initials (encrypted at rest)",
+			tags: ["Qsign signing"],
+		})
+		.input(SaveSavedSignatureSchema)
+		.output(SavedSignatureSchema),
+
+	deleteSavedSignature: oc
+		.route({
+			method: "POST",
+			path: "/qsign-signing/saved-signature/delete",
+			summary: "Clear the caller's saved signature, saved initials, or both",
+			tags: ["Qsign signing"],
+		})
+		.input(DeleteSavedSignatureSchema)
+		.output(DeleteSavedSignatureResultSchema),
 }
