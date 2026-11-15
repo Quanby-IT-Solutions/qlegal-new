@@ -67,6 +67,13 @@ export const env = createEnv({
 		/** Override Socket.IO base URL (no path). Dev default: same tab origin so `/socket.io` can proxy through Next. */
 		NEXT_PUBLIC_WS_ORIGIN: optionalUrl,
 		NEXT_PUBLIC_API_VERSION: z.string().default("v1"),
+		/**
+		 * Milliseconds the signing UI waits for the notarial backdrop before it aborts and shows
+		 * `BACKDROP_TIMEOUT`. Default 25000, under the ~30 s Next proxy limit. Kept a plain string:
+		 * an empty, non-numeric or non-positive value is ignored (see `resolveQsignBackdropTimeoutMs`),
+		 * never a boot failure. Build-time, like every `NEXT_PUBLIC_` value.
+		 */
+		NEXT_PUBLIC_QSIGN_BACKDROP_TIMEOUT_MS: z.string().optional(),
 		/** Shows “Dev: auto-pass exam” when backend `CERT_EXAM_DEV_ASSIST=true`. */
 		NEXT_PUBLIC_CERT_EXAM_DEV_ASSIST: z.enum(["true", "false"]).optional(),
 		/** When `"true"`, the lobby location dialog renders technical details (request ID, etc.). */
@@ -152,6 +159,7 @@ export const env = createEnv({
 		NEXT_PUBLIC_API_BASE_URL: process.env.NEXT_PUBLIC_API_BASE_URL,
 		NEXT_PUBLIC_WS_ORIGIN: process.env.NEXT_PUBLIC_WS_ORIGIN,
 		NEXT_PUBLIC_API_VERSION: process.env.NEXT_PUBLIC_API_VERSION,
+		NEXT_PUBLIC_QSIGN_BACKDROP_TIMEOUT_MS: process.env.NEXT_PUBLIC_QSIGN_BACKDROP_TIMEOUT_MS,
 		NEXT_PUBLIC_CERT_EXAM_DEV_ASSIST: process.env.NEXT_PUBLIC_CERT_EXAM_DEV_ASSIST,
 		NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY,
 		NEXT_PUBLIC_LOCATION_VERIFICATION_DEBUG: process.env.NEXT_PUBLIC_LOCATION_VERIFICATION_DEBUG,

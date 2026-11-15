@@ -1,3 +1,4 @@
+import { ORPCError } from "@orpc/client"
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -5,7 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { orpcClient } from "@/services/orpc/client"
 
 import { QSIGN_ASSENT_VERSION_ID, QSIGN_ASSENT_WORDING } from "../lib/assent"
-import { QSIGN_BACKDROP_TIMEOUT_MS } from "../lib/backdrop-failure"
+import {
+	QSIGN_BACKDROP_DEFAULT_TIMEOUT_MS,
+	QSIGN_BACKDROP_TIMEOUT_MS,
+} from "../lib/backdrop-failure"
 import { QsignSignerCeremony } from "./qsign-signer-ceremony"
 
 const completeSigning = vi.fn()
@@ -14,6 +18,36 @@ const autoFillSigningFields = vi.fn()
 let enpSigned = false
 const toastWarning = vi.hoisted(() => vi.fn())
 const toastError = vi.hoisted(() => vi.fn())
+
+const backdropEnv = vi.hoisted(() => ({ timeoutMs: undefined as string | undefined }))
+
+vi.mock("@/env", async importOriginal => {
+	const actual = await importOriginal<{ env: object }>()
+	return {
+		...actual,
+		env: new Proxy(actual.env, {
+			get: (target, key) =>
+				key === "NEXT_PUBLIC_QSIGN_BACKDROP_TIMEOUT_MS"
+					? backdropEnv.timeoutMs
+					: Reflect.get(target, key),
+		}),
+	}
+})
+
+/**
+ * What the oRPC client throws when the Next proxy answers `Internal Server Error` as text/plain
+ * after its ~30 s upstream limit (socket hang up): no `data.code`, the text under `data.body`.
+ */
+const plainTextProxy500 = () =>
+	new ORPCError("INTERNAL_SERVER_ERROR", {
+		status: 500,
+		message: "Internal Server Error",
+		data: {
+			body: "Internal Server Error",
+			status: 500,
+			headers: { "content-type": "text/plain" },
+		},
+	})
 
 vi.mock("sonner", () => ({
 	toast: Object.assign(vi.fn(), {
@@ -161,6 +195,7 @@ describe("QsignSignerCeremony", () => {
 		toastError.mockReset()
 		autoFillSigningFields.mockReset()
 		enpSigned = false
+		backdropEnv.timeoutMs = undefined
 		completeSigning.mockResolvedValue({ ok: true })
 		autoFillSigningFields.mockImplementation(async (input: { fieldId: string }) => {
 			enpSigned = true
@@ -573,8 +608,73 @@ describe("QsignSignerCeremony", () => {
 			warn.mockRestore()
 		})
 
+		it("a plain-text 500 from the proxy shows BACKDROP_TIMEOUT, not BACKDROP_UNAVAILABLE, with the original PDF", async () => {
+			backdrop().mockRejectedValueOnce(plainTextProxy500())
+			const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+			renderEnp(false)
+
+			const notice = await screen.findByTestId("qsign-backdrop-failure-notice")
+			expect(notice).toHaveAttribute("data-code", "BACKDROP_TIMEOUT")
+			expect(notice).toHaveAttribute("role", "alert")
+			expect(notice).toHaveTextContent("Preview took too long")
+			expect(notice).toHaveTextContent("Try again")
+			expect(notice).not.toHaveTextContent("BACKDROP_UNAVAILABLE")
+			await waitFor(() =>
+				expect(screen.getAllByTestId("qsign-pdf-viewer")[0]).toHaveTextContent(
+					"https://files.example/deed.pdf"
+				)
+			)
+			expect(screen.queryByTestId("qsign-document-unavailable")).toBeNull()
+			warn.mockRestore()
+		})
+
 		describe("a backdrop request that never answers", () => {
 			afterEach(() => vi.useRealTimers())
+
+			const hangOnce = () => {
+				const seen: { signal?: AbortSignal } = {}
+				backdrop().mockImplementationOnce(((
+					_scope: unknown,
+					options?: { signal?: AbortSignal }
+				) => {
+					seen.signal = options?.signal
+					return new Promise(() => undefined)
+				}) as never)
+				return seen
+			}
+
+			it("gives up at 25 s by default, well under the ~30 s proxy limit", async () => {
+				vi.useFakeTimers()
+				const seen = hangOnce()
+				const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+				renderEnp(false)
+
+				await vi.advanceTimersByTimeAsync(24_999)
+				expect(screen.queryByTestId("qsign-backdrop-failure-notice")).toBeNull()
+				expect(seen.signal?.aborted).toBe(false)
+
+				await vi.advanceTimersByTimeAsync(1)
+				const notice = await vi.waitFor(() => screen.getByTestId("qsign-backdrop-failure-notice"))
+				expect(notice).toHaveAttribute("data-code", "BACKDROP_TIMEOUT")
+				expect(seen.signal?.aborted).toBe(true)
+				expect(QSIGN_BACKDROP_DEFAULT_TIMEOUT_MS).toBe(25_000)
+				warn.mockRestore()
+			})
+
+			it("honours NEXT_PUBLIC_QSIGN_BACKDROP_TIMEOUT_MS", async () => {
+				vi.useFakeTimers()
+				backdropEnv.timeoutMs = "8000"
+				hangOnce()
+				const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+				renderEnp(false)
+
+				await vi.advanceTimersByTimeAsync(7_999)
+				expect(screen.queryByTestId("qsign-backdrop-failure-notice")).toBeNull()
+				await vi.advanceTimersByTimeAsync(1)
+				const notice = await vi.waitFor(() => screen.getByTestId("qsign-backdrop-failure-notice"))
+				expect(notice).toHaveAttribute("data-code", "BACKDROP_TIMEOUT")
+				warn.mockRestore()
+			})
 
 			it("is aborted after the cap, shows BACKDROP_TIMEOUT and falls back to the original PDF", async () => {
 				vi.useFakeTimers()

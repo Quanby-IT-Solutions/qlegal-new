@@ -49,10 +49,32 @@ export function rawPdfBlocked(failure: QsignBackdropFailure | null): boolean {
 	return Boolean(failure && !failure.rawPdfUsable)
 }
 
-/** Longest the client waits for the backdrop before it aborts the request. */
-export const QSIGN_BACKDROP_TIMEOUT_MS = 60_000
+/**
+ * Longest the client waits for the backdrop before it aborts the request, when nothing overrides it.
+ *
+ * Kept comfortably under the ~30 s at which the Next proxy gives up on a silent upstream and
+ * answers a bodyless plain-text 500 (socket hang up). The client has to abort first, otherwise the
+ * proxy's answer arrives before the timeout and the page cannot tell a slow backdrop from a failure.
+ */
+export const QSIGN_BACKDROP_DEFAULT_TIMEOUT_MS = 25_000
 
-/** The backdrop request did not answer within `QSIGN_BACKDROP_TIMEOUT_MS`. */
+/** The default cap. The cap actually used is `resolveQsignBackdropTimeoutMs(...)`. */
+export const QSIGN_BACKDROP_TIMEOUT_MS = QSIGN_BACKDROP_DEFAULT_TIMEOUT_MS
+
+/**
+ * The cap in milliseconds, from `NEXT_PUBLIC_QSIGN_BACKDROP_TIMEOUT_MS` when it is a positive
+ * number. An unset, blank, non-numeric, zero or negative value is ignored, so a typo in the
+ * environment can never turn the cap off or make every backdrop time out at once.
+ */
+export function resolveQsignBackdropTimeoutMs(raw: string | number | null | undefined): number {
+	if (raw === null || raw === undefined) return QSIGN_BACKDROP_DEFAULT_TIMEOUT_MS
+	if (typeof raw === "string" && raw.trim() === "") return QSIGN_BACKDROP_DEFAULT_TIMEOUT_MS
+	const value = Number(raw)
+	if (!Number.isFinite(value) || value <= 0) return QSIGN_BACKDROP_DEFAULT_TIMEOUT_MS
+	return Math.max(1, Math.round(value))
+}
+
+/** The backdrop request did not answer within the cap (`resolveQsignBackdropTimeoutMs`). */
 export class QsignBackdropTimeoutError extends Error {
 	constructor(readonly timeoutMs: number) {
 		super(`The notarial backdrop did not respond within ${timeoutMs} ms`)
@@ -113,7 +135,51 @@ function record(value: unknown): Record<string, unknown> | null {
 	return value && typeof value === "object" ? (value as Record<string, unknown>) : null
 }
 
-/** Reads what an oRPC client error carries: `data.code`, else the oRPC code or HTTP status. */
+/** Gateway answers that mean the upstream did not answer in time (or at all). */
+const GATEWAY_STATUSES: ReadonlySet<number> = new Set([502, 503, 504])
+
+/** Node/undici wording for a connection the other side dropped mid-request. */
+const SOCKET_RESET_PATTERN = /socket hang up|econnreset|connection reset|und_err_socket/i
+
+/**
+ * A server error that carries no JSON error body: a 5xx whose body is empty or plain text/HTML
+ * (the Next proxy's `Internal Server Error` after its ~30 s upstream limit, a load balancer page),
+ * or a 502/503/504 gateway answer whatever its body. oRPC hands such a response over with
+ * `data: { body?, status, headers }` and no `data.code`; a real JSON error from the backend is
+ * either typed (`data.code`, handled before this) or has no such wrapper.
+ */
+function isBareServerError(status: number | null, data: Record<string, unknown> | null): boolean {
+	if (status === null || status < 500) return false
+	if (GATEWAY_STATUSES.has(status)) return true
+	if (!data) return false
+	const body = data.body
+	if (body === undefined || body === null || body === "") return true
+	if (typeof body === "string") return true
+	return typeof body === "object" && Object.keys(body as object).length === 0
+}
+
+/** True when the error, or anything it was caused by, is a reset or hung-up socket. */
+function isSocketReset(error: unknown): boolean {
+	const seen = new Set<unknown>()
+	let current: unknown = error
+	for (let depth = 0; depth < 5 && current && typeof current === "object"; depth += 1) {
+		if (seen.has(current)) return false
+		seen.add(current)
+		const node = current as { message?: unknown; code?: unknown; cause?: unknown }
+		if (typeof node.message === "string" && SOCKET_RESET_PATTERN.test(node.message)) return true
+		if (typeof node.code === "string" && SOCKET_RESET_PATTERN.test(node.code)) return true
+		current = node.cause
+	}
+	return false
+}
+
+/**
+ * Reads what an oRPC client error carries: `data.code`, else the oRPC code or HTTP status.
+ *
+ * A request the backend never got to answer is a timeout, not a mystery: the client's own abort,
+ * a bodyless or non-JSON 5xx, a 502/503/504 and a reset socket all map to `BACKDROP_TIMEOUT`.
+ * A genuine offline or fetch failure stays `BACKDROP_NETWORK`.
+ */
 export function describeBackdropFailure(error: unknown): QsignBackdropFailure {
 	const body = record(error)
 	const data = record(body?.data)
@@ -128,6 +194,8 @@ export function describeBackdropFailure(error: unknown): QsignBackdropFailure {
 	const orpcCode = typeof body?.code === "string" ? body.code : null
 	let code: string = BACKDROP_CLIENT_CODES.unknown
 	if (error instanceof QsignBackdropTimeoutError) {
+		code = BACKDROP_CLIENT_CODES.timeout
+	} else if (isBareServerError(status, data) || isSocketReset(error)) {
 		code = BACKDROP_CLIENT_CODES.timeout
 	} else if (
 		orpcCode === "UNAUTHORIZED" ||
@@ -151,6 +219,11 @@ export function describeBackdropFailure(error: unknown): QsignBackdropFailure {
 
 /** The line the plot view and the ceremony show. */
 export function backdropFailureHeadline(failure: QsignBackdropFailure): string {
+	if (failure.code === BACKDROP_CLIENT_CODES.timeout) {
+		return failure.rawPdfUsable
+			? `Preview took too long: the notarial frame and certificate page could not be prepared in time (code ${failure.code}). Try again.`
+			: `Preview took too long (code ${failure.code}). Try again.`
+	}
 	if (!failure.rawPdfUsable) return `Preview unavailable (code ${failure.code}).`
 	return `Preview unavailable: the notarial frame and certificate page could not be prepared (code ${failure.code}).`
 }

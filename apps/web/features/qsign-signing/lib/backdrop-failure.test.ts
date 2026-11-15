@@ -1,11 +1,14 @@
+import { ORPCError } from "@orpc/client"
 import { describe, expect, it } from "vitest"
 
 import {
 	backdropFailureHeadline,
 	describeBackdropFailure,
+	QSIGN_BACKDROP_DEFAULT_TIMEOUT_MS,
 	QSIGN_BACKDROP_TIMEOUT_MS,
 	QsignBackdropTimeoutError,
 	rawPdfBlocked,
+	resolveQsignBackdropTimeoutMs,
 } from "./backdrop-failure"
 
 const orpc = (code: string, status: number, dataCode?: string) =>
@@ -96,7 +99,136 @@ describe("describeBackdropFailure", () => {
 		expect(rawPdfBlocked(null)).toBe(false)
 	})
 
-	it("the timeout is a minute", () => {
-		expect(QSIGN_BACKDROP_TIMEOUT_MS).toBe(60_000)
+	it("the default cap is 25 s, under the ~30 s proxy limit", () => {
+		expect(QSIGN_BACKDROP_DEFAULT_TIMEOUT_MS).toBe(25_000)
+		expect(QSIGN_BACKDROP_TIMEOUT_MS).toBe(25_000)
 	})
+
+	it("the headline for a timeout says it took too long and to try again", () => {
+		const failure = describeBackdropFailure(new QsignBackdropTimeoutError(25_000))
+		const headline = backdropFailureHeadline(failure)
+		expect(headline).toContain("took too long")
+		expect(headline).toContain("Try again")
+		expect(headline).toContain("BACKDROP_TIMEOUT")
+		expect(failure.detail).toContain("took too long")
+		expect(failure.detail).toContain("Try again")
+	})
+})
+
+describe("describeBackdropFailure: a request the server never got to answer", () => {
+	const proxyError = (status: number, body?: unknown, contentType = "text/plain") =>
+		new ORPCError(
+			status === 502 ? "BAD_GATEWAY" : status === 504 ? "GATEWAY_TIMEOUT" : "INTERNAL_SERVER_ERROR",
+			{
+				status,
+				message: "Internal Server Error",
+				data: {
+					...(body === undefined ? {} : { body }),
+					status,
+					headers: { "content-type": contentType },
+				},
+			}
+		)
+
+	it("a plain-text 500 (the Next proxy after its upstream limit) is BACKDROP_TIMEOUT", () => {
+		const failure = describeBackdropFailure(proxyError(500, "Internal Server Error"))
+		expect(failure.code).toBe("BACKDROP_TIMEOUT")
+		expect(failure.rawPdfUsable).toBe(true)
+	})
+
+	it("a 500 with no body at all is BACKDROP_TIMEOUT", () => {
+		expect(describeBackdropFailure(proxyError(500)).code).toBe("BACKDROP_TIMEOUT")
+		expect(describeBackdropFailure(proxyError(500, "")).code).toBe("BACKDROP_TIMEOUT")
+	})
+
+	it.each([502, 503, 504])("a %i gateway answer is BACKDROP_TIMEOUT, whatever its body", status => {
+		expect(describeBackdropFailure(proxyError(status, {}, "text/html")).code).toBe(
+			"BACKDROP_TIMEOUT"
+		)
+		expect(describeBackdropFailure(orpc("BAD_GATEWAY", status)).code).toBe("BACKDROP_TIMEOUT")
+	})
+
+	it.each([
+		["a socket hang up", new Error("socket hang up")],
+		["an ECONNRESET message", new Error("read ECONNRESET")],
+		[
+			"a fetch failure caused by a reset socket",
+			Object.assign(new TypeError("fetch failed"), {
+				cause: Object.assign(new Error("other side closed"), { code: "ECONNRESET" }),
+			}),
+		],
+		[
+			"a fetch failure whose cause says socket hang up",
+			Object.assign(new TypeError("fetch failed"), { cause: new Error("socket hang up") }),
+		],
+	])("%s is BACKDROP_TIMEOUT", (_label, error) => {
+		expect(describeBackdropFailure(error).code).toBe("BACKDROP_TIMEOUT")
+	})
+
+	it("a typed code on a 500 keeps its code exactly", () => {
+		const typed = new ORPCError("INTERNAL_SERVER_ERROR", {
+			status: 500,
+			message: "x",
+			data: { code: "PDF_ENCRYPTED" },
+		})
+		const failure = describeBackdropFailure(typed)
+		expect(failure.code).toBe("PDF_ENCRYPTED")
+		expect(failure.rawPdfUsable).toBe(false)
+		expect(
+			describeBackdropFailure(orpc("INTERNAL_SERVER_ERROR", 500, "BACKDROP_COMPOSE_FAILED")).code
+		).toBe("BACKDROP_COMPOSE_FAILED")
+		// Even a 502 carrying a typed code keeps it.
+		expect(describeBackdropFailure(orpc("BAD_GATEWAY", 502, "BACKDROP_FAILED")).code).toBe(
+			"BACKDROP_FAILED"
+		)
+	})
+
+	it("a JSON 500 with no typed code stays BACKDROP_UNAVAILABLE", () => {
+		expect(describeBackdropFailure(orpc("INTERNAL_SERVER_ERROR", 500)).code).toBe(
+			"BACKDROP_UNAVAILABLE"
+		)
+	})
+
+	it("a genuine offline or fetch failure stays BACKDROP_NETWORK", () => {
+		expect(describeBackdropFailure(new TypeError("Failed to fetch")).code).toBe("BACKDROP_NETWORK")
+		expect(
+			describeBackdropFailure(
+				Object.assign(new TypeError("fetch failed"), {
+					cause: new Error("getaddrinfo ENOTFOUND api"),
+				})
+			).code
+		).toBe("BACKDROP_NETWORK")
+		expect(
+			describeBackdropFailure(Object.assign(new Error("aborted"), { name: "AbortError" })).code
+		).toBe("BACKDROP_NETWORK")
+	})
+
+	it("401, 403 and 404 are not mistaken for a timeout", () => {
+		expect(describeBackdropFailure(proxyError(401, "Unauthorized")).code).toBe(
+			"BACKDROP_UNAUTHORIZED"
+		)
+		expect(describeBackdropFailure(proxyError(404, "Not Found")).code).toBe("BACKDROP_NOT_FOUND")
+	})
+})
+
+describe("resolveQsignBackdropTimeoutMs", () => {
+	it("defaults to 25 s when unset or blank", () => {
+		expect(resolveQsignBackdropTimeoutMs(undefined)).toBe(25_000)
+		expect(resolveQsignBackdropTimeoutMs(null)).toBe(25_000)
+		expect(resolveQsignBackdropTimeoutMs("")).toBe(25_000)
+		expect(resolveQsignBackdropTimeoutMs("   ")).toBe(25_000)
+	})
+
+	it("uses a positive number, as a string or a number", () => {
+		expect(resolveQsignBackdropTimeoutMs("12000")).toBe(12_000)
+		expect(resolveQsignBackdropTimeoutMs(" 40000 ")).toBe(40_000)
+		expect(resolveQsignBackdropTimeoutMs(9_000)).toBe(9_000)
+	})
+
+	it.each(["abc", "0", "-1", "NaN", "Infinity", "12s", 0, -50, Number.NaN])(
+		"ignores the invalid value %j",
+		raw => {
+			expect(resolveQsignBackdropTimeoutMs(raw)).toBe(25_000)
+		}
+	)
 })

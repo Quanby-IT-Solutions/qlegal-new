@@ -9,11 +9,12 @@ import type { SigningUiDataSource, SigningUiField } from "@repo/signing-ui"
 
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { orpcClient } from "@/services/orpc/client"
+import { env } from "@/env"
 
 import {
 	describeBackdropFailure,
-	QSIGN_BACKDROP_TIMEOUT_MS,
 	QsignBackdropTimeoutError,
+	resolveQsignBackdropTimeoutMs,
 	type QsignBackdropFailure,
 } from "./backdrop-failure"
 
@@ -185,7 +186,8 @@ export async function loadQsignNotarialBackdropOutcome(
 	scope: SigningScope,
 	options: { timeoutMs?: number } = {}
 ): Promise<QsignBackdropOutcome> {
-	const timeoutMs = options.timeoutMs ?? QSIGN_BACKDROP_TIMEOUT_MS
+	const timeoutMs =
+		options.timeoutMs ?? resolveQsignBackdropTimeoutMs(env.NEXT_PUBLIC_QSIGN_BACKDROP_TIMEOUT_MS)
 	const controller = new AbortController()
 	let timer: ReturnType<typeof setTimeout> | undefined
 	try {
