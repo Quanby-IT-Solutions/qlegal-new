@@ -28,6 +28,7 @@ import {
 	registryNotarizedPdfFetchOptions,
 	viewNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
+import { QsignViewSettingControl } from "@/features/document-verification/qsign/components/qsign-view-setting-control"
 import { env } from "@/env"
 
 import {
@@ -724,6 +725,12 @@ export function RegistryExpandPanel({
 					) : null}
 				</div>
 			</div>
+
+			{qsignCode && !isVoid ? (
+				<div className="bg-background min-w-0 rounded-lg border p-4">
+					<QsignViewSettingControl code={qsignCode} via="enb" />
+				</div>
+			) : null}
 
 			{act.scSync === "failed" && act.scFailureReason ? (
 				<div className="bg-destructive/10 border-destructive/20 rounded-lg border p-4">

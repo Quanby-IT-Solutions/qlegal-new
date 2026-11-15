@@ -27,7 +27,8 @@ interface QsignDocumentTabProps {
 	/** The password typed at the gate, if this page load went through it (memory only). */
 	password?: string
 	channel: DocumentAccessChannel
-	summary: DocumentAccessSummary
+	/** Only the title and code are used (file name and frame title). */
+	summary: Pick<DocumentAccessSummary, "title" | "verificationCode">
 	onAccessError: (error: unknown) => string
 }
 

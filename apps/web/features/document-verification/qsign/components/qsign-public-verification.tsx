@@ -24,6 +24,7 @@ import {
 	CardTitle,
 } from "@/core/components/ui/card"
 
+import { remainingLabel } from "../lib/document-view-setting-client"
 import { formatManilaDateTime, formatRoleLabel } from "../lib/format"
 
 const MANILA_DATE = new Intl.DateTimeFormat("en-PH", {
@@ -207,21 +208,79 @@ export function QsignVerificationNotFound({ result }: { result: DocumentVerifica
 	)
 }
 
-/** The parties' gated area, until the Tier 2 email code replaces the password. */
-export function QsignFullRecordPrompt({ onOpen }: { onOpen: () => void }) {
+/**
+ * "View document" under the public card. While the principal's view setting allows it,
+ * verifiers get the Tier 2 email code; the document password always works as well.
+ */
+export function QsignFullRecordPrompt({
+	view,
+	onOpen,
+	onRequestCode,
+}: {
+	view: DocumentVerificationVerified["fullDocumentView"]
+	/** Open the document password card. */
+	onOpen: () => void
+	/** Start the Tier 2 email one-time code. */
+	onRequestCode: () => void
+}) {
+	if (!view.allowed && !view.viewerIsParty) {
+		return (
+			<Alert className="print:hidden">
+				<HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} />
+				<AlertTitle>Full document not shared</AlertTitle>
+				<AlertDescription>
+					<p>
+						The principal has not allowed others to open the full document
+						{view.mode === "off" ? "" : " right now (the viewing window has ended)"}. The
+						verified record above still confirms the notarization.
+					</p>
+					<p className="mt-1">
+						If you have the 12-character document password sent with the notarized copy, you can
+						still open it.
+					</p>
+					<Button type="button" size="sm" variant="outline" className="mt-3" onClick={onOpen}>
+						Open with document password
+					</Button>
+				</AlertDescription>
+			</Alert>
+		)
+	}
+	const left = view.allowed ? remainingLabel(view.expiresAt) : null
 	return (
 		<Alert className="print:hidden">
 			<HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} />
 			<AlertTitle>View the full document</AlertTitle>
 			<AlertDescription>
 				<p>
-					The document itself, its signing history, signers and certificate of completion are
-					available to the parties and the notary with the 12-character document password sent with
-					the notarized copy.
+					{view.allowed
+						? "Verify your email with a one-time code to view the sealed document. The parties can also open it, with its signing history, signers and certificate of completion, using the 12-character document password sent with the notarized copy."
+						: "The document itself, its signing history, signers and certificate of completion open with the 12-character document password sent with the notarized copy."}
 				</p>
-				<Button type="button" size="sm" className="mt-3" onClick={onOpen}>
-					View document
-				</Button>
+				{left && view.expiresAt ? (
+					<p className="mt-1">
+						The principal allows viewing until {formatManilaDateTime(view.expiresAt)} ({left}).
+					</p>
+				) : null}
+				{!view.allowed ? (
+					<p className="mt-1">
+						Viewing is turned off for others; as a party to this document you can still open it
+						with the document password.
+					</p>
+				) : null}
+				{view.allowed ? (
+					<div className="mt-3 flex flex-wrap gap-2">
+						<Button type="button" size="sm" onClick={onRequestCode}>
+							View document
+						</Button>
+						<Button type="button" size="sm" variant="outline" onClick={onOpen}>
+							Open with document password
+						</Button>
+					</div>
+				) : (
+					<Button type="button" size="sm" className="mt-3" onClick={onOpen}>
+						View document
+					</Button>
+				)}
 			</AlertDescription>
 		</Alert>
 	)

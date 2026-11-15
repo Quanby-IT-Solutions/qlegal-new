@@ -24,6 +24,7 @@ import {
 	enpProfiles,
 	meetingSignatureRequests,
 	qsignDocumentAccessEvents,
+	qsignVerificationCodeRequests,
 	quicksignProjects,
 	quicksignSigners,
 	registryActs,
@@ -41,7 +42,12 @@ import { FilesService } from "@/modules/v1/files/files.service"
 import { renderCertificateOfCompletion } from "./lib/certificate-of-completion"
 import { compareHistoryNewestFirst } from "./lib/history-order"
 import { qsignDocumentPasswordMatches } from "./lib/document-access-password"
-import { mintDocumentAccessToken, readDocumentAccessToken } from "./lib/document-access-token"
+import {
+	mintDocumentAccessToken,
+	readDocumentAccessToken,
+	type DocumentAccessTokenClaims,
+	type DocumentAccessVerifierClaims,
+} from "./lib/document-access-token"
 import {
 	findQsignDocumentAccessByCode,
 	projectIdsForQsignDocumentAccess,
@@ -54,6 +60,7 @@ import {
 } from "./lib/record-qsign-document-access"
 import { indexMeetingSignedAt, resolveSignerSignedAt } from "./lib/signer-signed-at"
 import { signingEventActorRole, signingEventLabel } from "./lib/signing-event-labels"
+import { assertVerifierPathOpen, verifierViewDisabledError } from "./lib/verifier-view-gate"
 
 /** Wrong-password budget per client IP, across documents. */
 const UNLOCK_PER_IP = { limit: 10, windowMs: 15 * 60_000 }
@@ -73,6 +80,7 @@ const ACCESS_LABELS: Record<string, string> = {
 	viewed: "Viewed the verification page",
 	downloaded: "Downloaded the document",
 	certificate_downloaded: "Downloaded the certificate of completion",
+	view_setting_changed: "Changed who can view the document",
 }
 
 export type DocumentAccessGrant = {
@@ -189,20 +197,30 @@ export class QsignDocumentAccessService {
 	/**
 	 * Admits a read on a valid token for THIS document, or a session that belongs to the
 	 * document's ENP or one of its signers. Anything else must enter the password.
+	 *
+	 * A Tier 2 verifier token (email code) only counts where `verifierScope` is set (the
+	 * sealed PDF) and only while the principal's view setting still allows verifiers;
+	 * elsewhere it is ignored, so the read falls back to the party session or 401.
 	 */
-	async authorize(code: string, req: Request): Promise<DocumentAccessGrant> {
+	async authorize(
+		code: string,
+		req: Request,
+		opts: { verifierScope?: boolean } = {}
+	): Promise<DocumentAccessGrant> {
 		await this.limit(
 			`document-access-read:${getClientIp(req)}`,
 			READS_PER_IP,
 			"Too many requests from this address. Try again in a minute."
 		)
 		const access = await this.requireAccess(code)
-		const claims = readDocumentAccessToken(bearerToken(req))
+		const token = readDocumentAccessToken(bearerToken(req))
 		const sessionUserId = req.qlegalSessionContext?.userId ?? null
+		const claims = token?.verifier && !opts.verifierScope ? null : token
 		if (claims) {
 			if (claims.accessId !== access.id) {
 				throw new ForbiddenException("This access token is for a different document.")
 			}
+			if (claims.verifier) return this.authorizeVerifier(access, claims, claims.verifier, req)
 			return {
 				access,
 				sessionId: claims.sessionId,
@@ -220,6 +238,46 @@ export class QsignDocumentAccessService {
 			},
 			401
 		)
+	}
+
+	/** Tier 2 read: the code request must still exist and the view setting must allow it. */
+	private async authorizeVerifier(
+		access: QsignDocumentAccessRow,
+		claims: DocumentAccessTokenClaims,
+		verifier: DocumentAccessVerifierClaims,
+		req: Request
+	): Promise<DocumentAccessGrant> {
+		const [request] = await db
+			.select({
+				type: qsignVerificationCodeRequests.verifierType,
+				name: qsignVerificationCodeRequests.verifierName,
+				email: qsignVerificationCodeRequests.verifierEmail,
+			})
+			.from(qsignVerificationCodeRequests)
+			.where(
+				and(
+					eq(qsignVerificationCodeRequests.id, verifier.requestId),
+					eq(qsignVerificationCodeRequests.accessId, access.id)
+				)
+			)
+			.limit(1)
+		if (!request) throw verifierViewDisabledError()
+		await assertVerifierPathOpen({
+			access,
+			sessionId: verifier.verificationSessionId,
+			channel: verifier.channel,
+			req,
+			verifier: request,
+			step: "read",
+			requestId: verifier.requestId,
+		})
+		return {
+			access,
+			// Reads land in the access log under the PR1 verification session id.
+			sessionId: verifier.verificationSessionId,
+			expiresAt: claims.expiresAt,
+			userId: req.qlegalSessionContext?.userId ?? null,
+		}
 	}
 
 	private async isParty(access: QsignDocumentAccessRow, userId: string): Promise<boolean> {
