@@ -1,5 +1,11 @@
 import { z } from "zod"
 
+import {
+	DeclaredVerifierIdentitySchema,
+	DocumentVerificationChannelEnum,
+	VerifierIdentityInputSchema,
+} from "./qsign-document-verification.schema.js"
+
 /**
  * Shapes for the in-house document access gate and verification page
  * (`/verify/document/{code}`), served by plain HTTP routes under
@@ -10,6 +16,12 @@ import { z } from "zod"
 /** `POST /document-access/{code}/unlock` body. */
 export const DocumentAccessUnlockInputSchema = z.object({
 	password: z.string().trim().min(1).max(128),
+	/** The same "Verify Your Identity" form as the email-code route (email required here too). */
+	identity: VerifierIdentityInputSchema,
+	/** The Tier 1 session, so the password step joins the same verification trail session. */
+	verificationSessionId: z.string().max(40).optional(),
+	/** How the verifier reached the page (trail label). */
+	verificationChannel: DocumentVerificationChannelEnum.optional(),
 })
 
 export const DocumentAccessUnlockResultSchema = z.object({
@@ -87,6 +99,10 @@ export const DocumentAccessHistoryEntrySchema = z.object({
 	ipAddress: z.string().nullable(),
 	userAgent: z.string().nullable(),
 	location: z.string().nullable(),
+	/** Identity declared on the verify page before the password or email code, when any. */
+	identity: DeclaredVerifierIdentitySchema.nullable().optional(),
+	/** Verification session (`V-YYYYMMDD-XXXXX`) the access belongs to, when known. */
+	verificationSessionId: z.string().nullable().optional(),
 	at: z.string(),
 })
 
