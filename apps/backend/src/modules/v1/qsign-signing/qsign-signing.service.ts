@@ -391,7 +391,12 @@ export class QsignSigningService {
 			await tx.insert(signingAuditEvents).values(
 				auditRow(input.scope, userId, "field_signed", signedAt, {
 					clientTimezone: input.clientTimezone ?? null,
-					metadata: { fieldId: field.id, role: field.role, type: field.type },
+					metadata: {
+						fieldId: field.id,
+						role: field.role,
+						type: field.type,
+						...fromSavedMetadata(input),
+					},
 				})
 			)
 			stored = { ...field, signedAt }
@@ -507,6 +512,7 @@ export class QsignSigningService {
 				clientTimezone: input.clientTimezone ?? null,
 				signedAt,
 				batchId,
+				fromSaved: usedSavedSignature(input),
 			})
 			signedRows = pending.map(field => ({ ...field, signedAt }))
 			audits.push(
@@ -590,6 +596,7 @@ export class QsignSigningService {
 				signedAt,
 				batchId: marked.length > 1 ? batchId : null,
 				autoFilledFrom: marked.length > 1 ? target.id : null,
+				fromSaved: usedSavedSignature(input),
 			})
 			await tx.insert(signingAuditEvents).values(audits)
 			signedRows = marked.map(field => ({
@@ -2060,6 +2067,24 @@ function auditRow(
 }
 
 /**
+ * The mark came from the signer's saved signature: the pad's saved ("default") tab,
+ * or a client that says so. Only a flag goes on the audit, never the image.
+ */
+function usedSavedSignature(input: {
+	signatureType: SignSigningFieldInput["signatureType"]
+	fromSaved?: boolean
+}): boolean {
+	return input.signatureType === "default" || input.fromSaved === true
+}
+
+function fromSavedMetadata(input: {
+	signatureType: SignSigningFieldInput["signatureType"]
+	fromSaved?: boolean
+}): { fromSaved?: true } {
+	return usedSavedSignature(input) ? { fromSaved: true } : {}
+}
+
+/**
  * Write one mark onto each field and return a `field_signed` audit row per
  * field for the caller to insert. Shared by sign-all (QUA-620) and auto-fill.
  */
@@ -2075,6 +2100,7 @@ async function writeFieldMarks(
 		signedAt: Date
 		batchId: string | null
 		autoFilledFrom?: string | null
+		fromSaved?: boolean
 	}
 ): Promise<Array<ReturnType<typeof auditRow>>> {
 	const audits: Array<ReturnType<typeof auditRow>> = []
@@ -2099,6 +2125,7 @@ async function writeFieldMarks(
 					...(mark.autoFilledFrom && mark.autoFilledFrom !== field.id
 						? { autoFilledFrom: mark.autoFilledFrom }
 						: {}),
+					...(mark.fromSaved ? { fromSaved: true } : {}),
 				},
 			})
 		)
