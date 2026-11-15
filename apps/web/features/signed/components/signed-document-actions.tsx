@@ -22,6 +22,7 @@ import {
 } from "@/features/appointments/lib/open-notarized-pdf"
 import { useNotarizedPdfViewCooldown } from "@/features/appointments/lib/use-notarized-pdf-view-cooldown"
 import { VerifyDocumentLink } from "@/features/document-verification/components/verify-document-link"
+import { QsignVerificationTrail } from "@/features/document-verification/qsign/components/qsign-verification-trail"
 import { QsignViewSettingControl } from "@/features/document-verification/qsign/components/qsign-view-setting-control"
 import { env } from "@/env"
 
@@ -155,6 +156,7 @@ export function SignedDocumentActions({
 	const notarizedView = useNotarizedPdfViewCooldown()
 	const [payOpen, setPayOpen] = React.useState(false)
 	const [viewSettingOpen, setViewSettingOpen] = React.useState(false)
+	const [trailOpen, setTrailOpen] = React.useState(false)
 	const ctcPending = ctcRequest?.outcome === "pending"
 	const ctcGranted = ctcRequest?.outcome === "granted"
 	const quoteReady = Boolean(ctcRequest?.quoteSentAt)
@@ -294,6 +296,17 @@ export function SignedDocumentActions({
 						Who can view
 					</Button>
 				) : null}
+				{qsignVerificationCode ? (
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						onClick={() => setTrailOpen(true)}
+						title="See who verified or viewed this document"
+					>
+						Verification trail
+					</Button>
+				) : null}
 				{canRequestVoid && !voidPending && !isVoided ? (
 					<Button
 						type="button"
@@ -331,6 +344,20 @@ export function SignedDocumentActions({
 							</DialogDescription>
 						</DialogHeader>
 						{viewSettingOpen ? <QsignViewSettingControl code={qsignVerificationCode} /> : null}
+					</DialogContent>
+				</Dialog>
+			) : null}
+
+			{qsignVerificationCode ? (
+				<Dialog open={trailOpen} onOpenChange={setTrailOpen}>
+					<DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-5xl">
+						<DialogHeader className="text-left">
+							<DialogTitle>Verification trail</DialogTitle>
+							<DialogDescription>
+								{docName} · <span className="font-mono">{qsignVerificationCode}</span>
+							</DialogDescription>
+						</DialogHeader>
+						{trailOpen ? <QsignVerificationTrail code={qsignVerificationCode} /> : null}
 					</DialogContent>
 				</Dialog>
 			) : null}

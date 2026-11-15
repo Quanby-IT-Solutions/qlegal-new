@@ -78,6 +78,7 @@ export function QsignVerifierDocumentView({
 						channel={channel}
 						summary={{ title, verificationCode: verified.verificationCode }}
 						onAccessError={onAccessError}
+						viewOnly
 					/>
 					<div
 						aria-hidden

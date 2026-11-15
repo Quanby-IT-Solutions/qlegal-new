@@ -65,7 +65,15 @@ export async function encryptPdfWithOpenPassword(
 	}
 }
 
-function runQpdfWithStdinArguments(qpdf: string, args: string[]): Promise<void> {
+/**
+ * Runs qpdf with its arguments on standard input (`@-`), so passwords never appear in the
+ * process list. `action` only labels the error ("encrypt", "decrypt").
+ */
+export function runQpdfWithStdinArguments(
+	qpdf: string,
+	args: string[],
+	action = "encrypt"
+): Promise<void> {
 	return new Promise((resolve, reject) => {
 		const child = spawn(qpdf, ["@-"], { stdio: ["pipe", "ignore", "pipe"], windowsHide: true })
 		let stderr = ""
@@ -77,7 +85,9 @@ function runQpdfWithStdinArguments(qpdf: string, args: string[]): Promise<void> 
 		child.on("close", code => {
 			if (code !== null && QPDF_OK_EXIT_CODES.has(code)) return resolve()
 			// stderr never echoes the arguments, so it carries no password.
-			reject(new Error(`qpdf failed to encrypt the PDF (exit ${code}): ${stderr.trim().slice(0, 300)}`))
+			reject(
+				new Error(`qpdf failed to ${action} the PDF (exit ${code}): ${stderr.trim().slice(0, 300)}`)
+			)
 		})
 		child.stdin.end(`${args.join("\n")}\n`)
 	})

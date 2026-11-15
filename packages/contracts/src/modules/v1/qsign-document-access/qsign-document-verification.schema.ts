@@ -164,3 +164,98 @@ export type RequestVerifierCodeInput = z.infer<typeof RequestVerifierCodeInputSc
 export type VerifierCodeRequestResult = z.infer<typeof VerifierCodeRequestResultSchema>
 export type VerifyVerifierCodeInput = z.infer<typeof VerifyVerifierCodeInputSchema>
 export type VerifierCodeVerifyResult = z.infer<typeof VerifierCodeVerifyResultSchema>
+
+/**
+ * Verification trail (PR4): one document's Tier 1 / Tier 2 activity for its principal(s)
+ * and ENP. Not-found scans carry no document, so they never appear in a document's trail.
+ */
+export const VerificationTrailActivityEnum = z.enum([
+	"scan_verified",
+	"code_sent",
+	"code_valid",
+	"code_invalid",
+	"access_denied",
+	"view_setting_changed",
+	"trail_exported",
+])
+
+export const VerificationTrailQuerySchema = z.object({
+	activity: VerificationTrailActivityEnum.optional(),
+	/** PHT calendar days, inclusive (`YYYY-MM-DD`). */
+	from: z
+		.string()
+		.regex(/^\d{4}-\d{2}-\d{2}$/)
+		.optional(),
+	to: z
+		.string()
+		.regex(/^\d{4}-\d{2}-\d{2}$/)
+		.optional(),
+	page: z.coerce.number().int().min(1).max(200).optional(),
+})
+
+export const VerificationTrailEntrySchema = z.object({
+	id: z.string(),
+	at: z.string(),
+	activity: VerificationTrailActivityEnum,
+	/** Human label, e.g. "QR scanned", "Code entered". */
+	activityLabel: z.string(),
+	/** Outcome, e.g. "Verified", "Invalid code (3 tries left)", "Always → Off". */
+	result: z.string(),
+	verificationSessionId: z.string().nullable(),
+	channel: z.string().nullable(),
+	verifierType: z.string().nullable(),
+	verifierName: z.string().nullable(),
+	verifierEmail: z.string().nullable(),
+	/** Signed-in actor for setting changes and exports ("Name (role)"). */
+	actor: z.string().nullable(),
+	ipAddress: z.string().nullable(),
+	deviceType: z.string().nullable(),
+	browser: z.string().nullable(),
+	os: z.string().nullable(),
+	location: z.string().nullable(),
+})
+
+export const VerificationTrailDocumentSchema = z.object({
+	verificationCode: z.string(),
+	title: z.string(),
+	enbEntryNumber: z.string().nullable(),
+	/** Null until synced ("Pending SC sync"). */
+	notarialRegistryId: z.string().nullable(),
+	scSyncStatus: z.enum(["synced", "pending"]),
+	/** The ENP marked the Notarial Book entry void (shown as VOIDED). */
+	entryVoided: z.boolean(),
+})
+
+/** `GET /api/v1/document-verification/{code}/trail`: principal(s) and ENP only. */
+export const VerificationTrailPageSchema = z.object({
+	document: VerificationTrailDocumentSchema,
+	viewerRole: z.enum(["principal", "enp"]),
+	/** Only the ENP exports (for the SC Electronic Notary Services). */
+	canExport: z.boolean(),
+	entries: z.array(VerificationTrailEntrySchema),
+	page: z.number(),
+	pageSize: z.number(),
+	total: z.number(),
+})
+
+/** `GET .../trail/export?format=json` (print view); CSV uses the same rows. ENP only. */
+export const VerificationTrailExportSchema = z.object({
+	document: VerificationTrailDocumentSchema,
+	exportedAt: z.string(),
+	exportedBy: z.string(),
+	filters: z.object({
+		activity: VerificationTrailActivityEnum.nullable(),
+		from: z.string().nullable(),
+		to: z.string().nullable(),
+	}),
+	entries: z.array(VerificationTrailEntrySchema),
+	/** More rows matched than one export holds (narrow the dates). */
+	truncated: z.boolean(),
+})
+
+export type VerificationTrailActivity = z.infer<typeof VerificationTrailActivityEnum>
+export type VerificationTrailQuery = z.infer<typeof VerificationTrailQuerySchema>
+export type VerificationTrailEntry = z.infer<typeof VerificationTrailEntrySchema>
+export type VerificationTrailDocument = z.infer<typeof VerificationTrailDocumentSchema>
+export type VerificationTrailPage = z.infer<typeof VerificationTrailPageSchema>
+export type VerificationTrailExport = z.infer<typeof VerificationTrailExportSchema>

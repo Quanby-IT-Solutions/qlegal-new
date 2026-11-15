@@ -38,10 +38,15 @@ import { getClientIp } from "@/common/http/client-ip"
 import { rethrowOrpcAsHttpException } from "@/common/orpc/http-exception-to-orpc"
 import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-window-rate-limit.service"
 import { FilesService } from "@/modules/v1/files/files.service"
+import { pdfBufferLooksEncrypted } from "@/utils/decrypt-doconchain-pdf"
+import { decryptQsignPdfForViewing } from "@/utils/decrypt-qsign-pdf-for-viewing"
 
 import { renderCertificateOfCompletion } from "./lib/certificate-of-completion"
 import { compareHistoryNewestFirst } from "./lib/history-order"
-import { qsignDocumentPasswordMatches } from "./lib/document-access-password"
+import {
+	qsignDocumentPasswordMatches,
+	revealQsignDocumentPassword,
+} from "./lib/document-access-password"
 import {
 	mintDocumentAccessToken,
 	readDocumentAccessToken,
@@ -68,10 +73,26 @@ const UNLOCK_PER_IP = { limit: 10, windowMs: 15 * 60_000 }
 const UNLOCK_PER_CODE = { limit: 30, windowMs: 60 * 60_000 }
 /** Reads per IP; the page makes ~5 calls per load, so this leaves room for reloads. */
 const READS_PER_IP = { limit: 120, windowMs: 60_000 }
+/** Verifier PDF views per IP (each may run a qpdf decrypt). */
+const VERIFIER_VIEWS_PER_IP = { limit: 20, windowMs: 10 * 60_000 }
 
 const NOT_FOUND = "No notarized document matches this verification code."
 const PASSWORD_REQUIRED = "Enter the document password to open this document."
 const WRONG_PASSWORD = "That password is not correct for this document."
+const VERIFIER_VIEW_ONLY =
+	"Verifiers can view this document here but cannot download it. The parties hold the downloadable copy."
+const VERIFIER_VIEW_UNAVAILABLE =
+	"This document cannot be shown right now. Try again later or contact the notary."
+
+function verifierViewUnavailable(): HttpException {
+	return new HttpException(
+		{
+			message: VERIFIER_VIEW_UNAVAILABLE,
+			error: { code: "VERIFIER_VIEW_UNAVAILABLE", message: VERIFIER_VIEW_UNAVAILABLE },
+		},
+		503
+	)
+}
 
 const ACCESS_LABELS: Record<string, string> = {
 	password_failed: "Wrong password entered",
@@ -89,6 +110,8 @@ export type DocumentAccessGrant = {
 	sessionId: string | null
 	expiresAt: Date | null
 	userId: string | null
+	/** Tier 2 verifier token (email code): view-only, never a download. */
+	verifier?: boolean
 }
 
 type Party = { userId: string | null; email: string | null; role: string }
@@ -277,6 +300,7 @@ export class QsignDocumentAccessService {
 			sessionId: verifier.verificationSessionId,
 			expiresAt: claims.expiresAt,
 			userId: req.qlegalSessionContext?.userId ?? null,
+			verifier: true,
 		}
 	}
 
@@ -432,13 +456,17 @@ export class QsignDocumentAccessService {
 		}
 	}
 
-	/** Streams the sealed bytes exactly as stored: no re-save, so signatures stay valid. */
+	/**
+	 * Streams the sealed bytes exactly as stored: no re-save, so signatures stay valid.
+	 * A Tier 2 verifier token gets the view-only path instead.
+	 */
 	async streamPdf(
 		grant: DocumentAccessGrant,
 		req: Request,
 		res: Response,
 		opts: { download: boolean; channel: QsignDocumentAccessChannel }
 	): Promise<void> {
+		if (grant.verifier) return this.streamVerifierView(grant, req, res, opts)
 		const bytes = await this.readPackage(grant.access)
 		const filename = `${formatVerificationCode(grant.access.verificationCode)}.pdf`
 		res.setHeader("Content-Type", "application/pdf")
@@ -451,6 +479,55 @@ export class QsignDocumentAccessService {
 		res.setHeader("X-Content-Type-Options", "nosniff")
 		res.end(bytes)
 		await this.record(grant, opts.download ? "downloaded" : "opened", opts.channel, req)
+	}
+
+	/**
+	 * View-only bytes for a verifier who passed the email code. Downloads are refused. An
+	 * encrypted package (QSIGN_ENCRYPT_NOTARIZED_PDF) is decrypted here with its stored open
+	 * password, so the verifier never sees or needs the password; the decrypted copy is sent
+	 * inline with no-store and no filename, never stored or offered as an attachment.
+	 */
+	private async streamVerifierView(
+		grant: DocumentAccessGrant,
+		req: Request,
+		res: Response,
+		opts: { download: boolean; channel: QsignDocumentAccessChannel }
+	): Promise<void> {
+		if (opts.download) {
+			throw new ForbiddenException({
+				message: VERIFIER_VIEW_ONLY,
+				error: { code: "VERIFIER_VIEW_ONLY", message: VERIFIER_VIEW_ONLY },
+			})
+		}
+		await this.limit(
+			`document-access-verifier-view:${getClientIp(req)}`,
+			VERIFIER_VIEWS_PER_IP,
+			"Too many document views from this address. Try again in a few minutes."
+		)
+		const sealed = await this.readPackage(grant.access)
+		let bytes = sealed
+		if (pdfBufferLooksEncrypted(sealed)) {
+			const password = revealQsignDocumentPassword(grant.access.passwordCiphertext)
+			if (!password) throw verifierViewUnavailable()
+			try {
+				bytes = await decryptQsignPdfForViewing(sealed, password)
+			} catch (error) {
+				// Never log the password; qpdf's stderr does not echo its arguments.
+				this.log.warn(
+					`View-only decrypt failed for qsign document access ${grant.access.id}: ${error instanceof Error ? error.message.slice(0, 200) : "unknown"}`
+				)
+				throw verifierViewUnavailable()
+			}
+		}
+		res.setHeader("Content-Type", "application/pdf")
+		res.setHeader("Content-Length", String(bytes.length))
+		res.setHeader("Content-Disposition", "inline")
+		res.setHeader("Cache-Control", "private, no-store, max-age=0")
+		res.setHeader("Pragma", "no-cache")
+		res.setHeader("X-Content-Type-Options", "nosniff")
+		res.setHeader("X-Robots-Tag", "noindex, nofollow")
+		res.end(bytes)
+		await this.record(grant, "opened", opts.channel, req)
 	}
 
 	private async parties(access: QsignDocumentAccessRow, projectIds: string[]) {

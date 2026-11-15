@@ -123,6 +123,9 @@ export class QsignDocumentVerificationService {
 			event: "scan_verified",
 			channel,
 			req,
+			// A voided ENB entry stays `scan_verified` (no new event value, so no migration);
+			// the trail reads the outcome from metadata.
+			metadata: result.status === "verified" && result.entryVoided ? { result: "voided" } : null,
 			now: checkedAt,
 		})
 		return result
@@ -172,6 +175,41 @@ export class QsignDocumentVerificationService {
 				...effectiveVerifierView(access, checkedAt),
 				viewerIsParty: viewerRole !== null,
 			},
+		}
+	}
+
+	/**
+	 * Identifiers for exports and the trail header: title, ENB entry number and the NRID
+	 * (null while not synced, shown as "Pending SC sync").
+	 */
+	async documentIdentity(access: QsignDocumentAccessRow): Promise<{
+		verificationCode: string
+		title: string
+		enbEntryNumber: string | null
+		notarialRegistryId: string | null
+		scSyncStatus: "synced" | "pending"
+		entryVoided: boolean
+	}> {
+		const [project] = await db
+			.select({
+				title: quicksignProjects.title,
+				documentFileObjectId: quicksignProjects.documentFileObjectId,
+			})
+			.from(quicksignProjects)
+			.where(eq(quicksignProjects.id, access.primaryQuicksignProjectId))
+			.limit(1)
+		const documentFileObjectId = access.documentFileObjectId ?? project?.documentFileObjectId
+		const act = documentFileObjectId
+			? await this.enbAct(access.enpUserId, documentFileObjectId)
+			: null
+		const nrid = liveNotarialRegistryId(act?.scExternalRef, act?.scEnvironment)
+		return {
+			verificationCode: formatVerificationCode(access.verificationCode),
+			title: project?.title?.trim() || act?.title?.trim() || "Notarized document",
+			enbEntryNumber: act?.entryNumber?.trim() || null,
+			notarialRegistryId: nrid,
+			scSyncStatus: nrid ? "synced" : "pending",
+			entryVoided: act?.completionStatus === "void",
 		}
 	}
 

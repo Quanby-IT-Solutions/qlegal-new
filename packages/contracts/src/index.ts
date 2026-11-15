@@ -546,6 +546,18 @@ export {
 	type VerifierCodeVerifyResult,
 	type VerifierType,
 	type VerifyVerifierCodeInput,
+	VerificationTrailActivityEnum,
+	VerificationTrailDocumentSchema,
+	VerificationTrailEntrySchema,
+	VerificationTrailExportSchema,
+	VerificationTrailPageSchema,
+	VerificationTrailQuerySchema,
+	type VerificationTrailActivity,
+	type VerificationTrailDocument,
+	type VerificationTrailEntry,
+	type VerificationTrailExport,
+	type VerificationTrailPage,
+	type VerificationTrailQuery,
 } from "./modules/v1/qsign-document-access/qsign-document-verification.schema.js"
 export { ENF_ACCREDITATION_EMAIL } from "./modules/v1/registry/registry.schema.js"
 export { formatFeesCharged } from "./modules/v1/registry/fees-charged.js"
