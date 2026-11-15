@@ -443,6 +443,13 @@ export type {
 	SignSigningFieldInput,
 	FieldPlacementActor,
 	FieldPlacementStatus,
+	DeleteSavedSignatureInput,
+	DeleteSavedSignatureResult,
+	SavedSignature,
+	SavedSignatureKind,
+	SavedSignatures,
+	SavedSignatureType,
+	SaveSavedSignatureInput,
 } from "./modules/v1/qsign-signing/qsign-signing.schema.js"
 export {
 	CompleteQsignSignatureRequestSchema,
