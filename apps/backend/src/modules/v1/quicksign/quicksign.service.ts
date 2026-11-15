@@ -2399,34 +2399,6 @@ export class QuicksignService {
 		const updatedSigners = await this.loadSigners(row.id)
 		const nextRow = updated ?? { ...row, signersConfirmedAt: now, updatedAt: now }
 
-		if (nextRow.appointmentId && !nextRow.plotCompletedAt) {
-			try {
-				const [apt] = await db
-					.select({ clientUserId: appointments.clientUserId })
-					.from(appointments)
-					.where(eq(appointments.id, nextRow.appointmentId))
-					.limit(1)
-				if (apt?.clientUserId) {
-					await this.applyMeetingSignersForFinalize(
-						ctx,
-						nextRow.appointmentId,
-						nextRow.documentFileObjectId,
-						updatedSigners,
-						apt.clientUserId,
-						false,
-						true,
-						enpRow?.email ?? ""
-					)
-				}
-			} catch (error) {
-				this.log.warn(
-					`Failed to apply meeting signers after IEN signer save for project ${row.id}: ${
-						error instanceof Error ? error.message : String(error)
-					}`
-				)
-			}
-		}
-
 		if (nextRow.doconchainProjectUuid?.trim() && !nextRow.plotCompletedAt) {
 			try {
 				await this.syncQuicksignPlotSigners(
@@ -3104,13 +3076,6 @@ export class QuicksignService {
 					signingMode: "pre_signed",
 				}
 			)
-			const [projectRow] = projectId
-				? await db
-						.select({ signersConfirmedAt: quicksignProjects.signersConfirmedAt })
-						.from(quicksignProjects)
-						.where(eq(quicksignProjects.id, projectId))
-						.limit(1)
-				: []
 			const payload = buildQuicksignDoconchainPlotPayload({
 				guests,
 				enp: {
@@ -3120,7 +3085,6 @@ export class QuicksignService {
 				},
 				preSignedDocument: true,
 				reviewDetails: review.details,
-				signersConfirmed: Boolean(projectRow?.signersConfirmedAt),
 			})
 			const roster = [...payload.signers, ...payload.viewers]
 			for (const participant of roster) {
@@ -4751,36 +4715,31 @@ export class QuicksignService {
 	): Promise<{ userId: string; role: "notary" | "principal" | "witness" }[]> {
 		const enpEmailNorm = enpEmail.trim().toLowerCase()
 		const assignments: { userId: string; role: "notary" | "principal" | "witness" }[] = []
-		const seen = new Set<string>()
-		const add = (userId: string | null | undefined, role: "notary" | "principal" | "witness") => {
-			if (!userId || seen.has(userId)) return
-			seen.add(userId)
-			assignments.push({ userId, role })
-		}
-		const [client] = await db
-			.select({ email: users.email })
-			.from(users)
-			.where(eq(users.id, clientUserId))
-			.limit(1)
-		const clientEmail = client?.email?.trim().toLowerCase() ?? ""
+		const principals = this.getPrincipalSigners(signers)
 
-		for (const principal of this.getPrincipalSigners(signers)) {
-			const email = principal.email.trim().toLowerCase()
-			const resolved = await this.resolveOptionalPlatformUserIdForWitnessEmail(principal.email)
-			add(resolved ?? (email && email === clientEmail ? clientUserId : null), "principal")
+		if (principals.length > 0) {
+			assignments.push({ userId: clientUserId, role: "principal" })
+			for (const principal of principals.slice(1)) {
+				const userId = await this.resolveOptionalPlatformUserIdForWitnessEmail(principal.email)
+				if (userId) assignments.push({ userId, role: "principal" })
+			}
 		}
 
 		for (const witness of this.getWitnessSigners(signers)) {
-			add(await this.resolveOptionalPlatformUserIdForWitnessEmail(witness.email), "witness")
+			const witnessUserId = await this.resolveOptionalPlatformUserIdForWitnessEmail(witness.email)
+			if (witnessUserId) {
+				assignments.push({ userId: witnessUserId, role: "witness" })
+			}
 		}
 
 		for (const notary of signers.filter(
 			s => s.role === "notary" && s.email.trim().toLowerCase() !== enpEmailNorm
 		)) {
-			add(await this.resolveOptionalPlatformUserIdForWitnessEmail(notary.email), "notary")
+			const userId = await this.resolveOptionalPlatformUserIdForWitnessEmail(notary.email)
+			if (userId) assignments.push({ userId, role: "notary" })
 		}
 
-		add(enpUserId, "notary")
+		assignments.push({ userId: enpUserId, role: "notary" })
 		return assignments
 	}
 

@@ -7,28 +7,11 @@ export function partyRequiresIenAttestation(args: {
 	hasQsRow: boolean
 	qsSignedAt: Date | string | null | undefined
 	msrStatus: string | null
-	confirmedToSign?: boolean | null
 }): boolean {
-	if (args.confirmedToSign === true) return true
-	if (args.confirmedToSign === false) return false
 	if (args.reviewStatus === "to_sign") return true
 	if (args.reviewStatus === "pre_signed") return false
 	if (args.hasQsRow) return args.qsSignedAt === null || args.qsSignedAt === undefined
 	return args.msrStatus !== "signed"
-}
-
-/** After Add Signers is saved, live signers sit before the ENP in MSR order. */
-export function confirmedToSignForAttestation(args: {
-	signersConfirmed: boolean
-	signingOrder?: number | null
-	enpSigningOrder?: number | null
-	qsSignedAt?: Date | string | null
-}): boolean | null {
-	if (!args.signersConfirmed) return null
-	if (typeof args.enpSigningOrder === "number" && typeof args.signingOrder === "number") {
-		return args.signingOrder < args.enpSigningOrder
-	}
-	return args.qsSignedAt === null || args.qsSignedAt === undefined
 }
 
 export function reviewSigningStatusForEmail(args: {

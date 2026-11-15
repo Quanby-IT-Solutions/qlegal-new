@@ -44,7 +44,6 @@ import { env, publicAppUrl } from "@/config/env.config"
 import { ensurePreSignedMeetingQuicksignRow } from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
 import { reviewFileSigningDetailsForAppointmentFile } from "@/modules/v1/quicksign/lib/review-file-signing-mode"
 import {
-	confirmedToSignForAttestation,
 	partyRequiresIenAttestation,
 	reviewSigningStatusForEmail,
 } from "./lib/pre-signed-party-attestation-filter"
@@ -840,7 +839,6 @@ export class IenAttestationService {
 				signerUserId: meetingSignatureRequests.signerUserId,
 				signerRole: meetingSignatureRequests.signerRole,
 				status: meetingSignatureRequests.status,
-				signingOrder: meetingSignatureRequests.signingOrder,
 			})
 			.from(meetingSignatureRequests)
 			.where(
@@ -854,12 +852,7 @@ export class IenAttestationService {
 
 		const includeWitnesses = witnessAttestationApplies(apt.notarizationType)
 		const seen = new Set<string>()
-		const parties: {
-			userId: string
-			role: "principal" | "witness"
-			status: string | null
-			signingOrder: number | null
-		}[] = []
+		const parties: { userId: string; role: "principal" | "witness"; status: string | null }[] = []
 		for (const row of assigned) {
 			const userId = row.signerUserId?.trim()
 			if (!userId || userId === apt.enpUserId) continue
@@ -868,12 +861,7 @@ export class IenAttestationService {
 			const key = `${role}:${userId}`
 			if (seen.has(key)) continue
 			seen.add(key)
-			parties.push({
-				userId,
-				role,
-				status: row.status ?? null,
-				signingOrder: row.signingOrder ?? null,
-			})
+			parties.push({ userId, role, status: row.status ?? null })
 		}
 		const clientUserId = apt.clientUserId?.trim()
 		if (
@@ -881,7 +869,7 @@ export class IenAttestationService {
 			clientUserId !== apt.enpUserId &&
 			!parties.some(p => p.role === "principal")
 		) {
-			parties.unshift({ userId: clientUserId, role: "principal", status: "pending", signingOrder: null })
+			parties.unshift({ userId: clientUserId, role: "principal", status: "pending" })
 		}
 
 		const required = await this.filterPreSignedPartiesThatMustAttest(apt, documentFileId, parties)
@@ -899,15 +887,10 @@ export class IenAttestationService {
 	private async filterPreSignedPartiesThatMustAttest(
 		apt: AppointmentRow,
 		documentFileId: string,
-		parties: {
-			userId: string
-			role: "principal" | "witness"
-			status: string | null
-			signingOrder?: number | null
-		}[]
-	): Promise<{ userId: string; role: "principal" | "witness"; status: string | null; signingOrder?: number | null }[]> {
+		parties: { userId: string; role: "principal" | "witness"; status: string | null }[]
+	): Promise<{ userId: string; role: "principal" | "witness"; status: string | null }[]> {
 		if (!parties.length) return []
-		const [details, qsSigners, emailRows, enpOrder, project] = await Promise.all([
+		const [details, qsSigners, emailRows] = await Promise.all([
 			reviewFileSigningDetailsForAppointmentFile(apt.id, documentFileId),
 			db
 				.select({
@@ -931,29 +914,6 @@ export class IenAttestationService {
 						parties.map(party => party.userId)
 					)
 				),
-			db
-				.select({ signingOrder: meetingSignatureRequests.signingOrder })
-				.from(meetingSignatureRequests)
-				.where(
-					and(
-						eq(meetingSignatureRequests.appointmentId, apt.id),
-						eq(meetingSignatureRequests.documentFileObjectId, documentFileId),
-						eq(meetingSignatureRequests.signerUserId, apt.enpUserId)
-					)
-				)
-				.limit(1)
-				.then(rows => rows[0] ?? null),
-			db
-				.select({ signersConfirmedAt: quicksignProjects.signersConfirmedAt })
-				.from(quicksignProjects)
-				.where(
-					and(
-						eq(quicksignProjects.appointmentId, apt.id),
-						eq(quicksignProjects.documentFileObjectId, documentFileId)
-					)
-				)
-				.limit(1)
-				.then(rows => rows[0] ?? null),
 		])
 		const reviewParties =
 			(details as { parties?: Array<{ email?: string | null; partyIndex?: number | null; signingStatus?: string | null }> } | null)
@@ -962,8 +922,6 @@ export class IenAttestationService {
 		const qsByEmail = new Map(
 			qsSigners.map(signer => [signer.email.trim().toLowerCase(), signer] as const)
 		)
-		const signersConfirmed = Boolean(project?.signersConfirmedAt)
-		const enpSigningOrder = enpOrder?.signingOrder ?? null
 		return parties.filter(party => {
 			const email = emailByUserId.get(party.userId) ?? null
 			const qs = email ? qsByEmail.get(email.toLowerCase()) : undefined
@@ -977,12 +935,6 @@ export class IenAttestationService {
 				hasQsRow: Boolean(qs),
 				qsSignedAt: qs?.signedAt,
 				msrStatus: party.status,
-				confirmedToSign: confirmedToSignForAttestation({
-					signersConfirmed,
-					signingOrder: party.signingOrder,
-					enpSigningOrder,
-					qsSignedAt: qs?.signedAt,
-				}),
 			})
 		})
 	}

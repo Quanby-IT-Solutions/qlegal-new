@@ -21,18 +21,12 @@ export function resolveIenDocumentPartySigningStatus(args: {
 } {
 	const meetingPrincipals = args.meetingSigners?.filter(s => s.role === "principal") ?? []
 	const projectPrincipals = args.projectSignatories?.filter(s => s.role === "principal") ?? []
-	const unsignedProjectPrincipals = projectPrincipals.filter(s => !s.signedAt)
-	const meetingSignerFinished = (s: IenDocumentSignerStatusRow) =>
-		s.status === "signed" || Boolean(s.signedAt)
 	const principalSigned =
-		unsignedProjectPrincipals.length > 0
-			? meetingPrincipals.length >= projectPrincipals.length &&
-				meetingPrincipals.every(meetingSignerFinished)
-			: meetingPrincipals.length > 0
-				? meetingPrincipals.every(meetingSignerFinished)
-				: projectPrincipals.length > 0
-					? projectPrincipals.every(s => Boolean(s.signedAt))
-					: false
+		meetingPrincipals.length > 0
+			? meetingPrincipals.every(s => s.status === "signed" || Boolean(s.signedAt))
+			: projectPrincipals.length > 0
+				? projectPrincipals.every(s => Boolean(s.signedAt))
+				: false
 
 	const meetingWitnesses = args.meetingSigners?.filter(s => s.role === "witness") ?? []
 	const projectWitnesses = args.projectSignatories?.filter(s => s.role === "witness") ?? []
@@ -42,19 +36,15 @@ export function resolveIenDocumentPartySigningStatus(args: {
 		projectWitnesses.length > 0 ||
 		finalizedWitnesses.length > 0 ||
 		args.quoteWitnessCount > 0
-	const unsignedProjectWitnesses = projectWitnesses.filter(s => !s.signedAt)
 	const witnessesSigned = !hasWitnesses
 		? true
-		: unsignedProjectWitnesses.length > 0
-			? meetingWitnesses.length >= projectWitnesses.length &&
-				meetingWitnesses.every(meetingSignerFinished)
-			: meetingWitnesses.length > 0
-				? meetingWitnesses.every(meetingSignerFinished)
-				: projectWitnesses.length > 0
-					? projectWitnesses.every(s => Boolean(s.signedAt))
-					: finalizedWitnesses.length > 0
-						? finalizedWitnesses.every(w => w.hasSigned)
-						: false
+		: meetingWitnesses.length > 0
+			? meetingWitnesses.every(s => s.status === "signed" || Boolean(s.signedAt))
+			: projectWitnesses.length > 0
+				? projectWitnesses.every(s => Boolean(s.signedAt))
+				: finalizedWitnesses.length > 0
+					? finalizedWitnesses.every(w => w.hasSigned)
+					: false
 
 	return {
 		principalSigned,

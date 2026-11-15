@@ -64,20 +64,16 @@ export function isUploadPartyToSign(
 }
 
 /**
- * On a pre_signed document, already-signed / selected-viewer guests are DocOnChain
- * Viewers. After the ENP confirms Add Signers, `signedAt` is the source of truth
- * (null = Signer, set = Viewer), even if the upload tag disagrees. Unsigned
- * `to_sign` guests (and live IEN) are Signers.
+ * On a pre_signed document, already-signed / upload-pre_signed guests are DocOnChain
+ * Viewers. Unsigned `to_sign` guests (and live IEN) are Signers.
  */
 export function plotDoconchainRoleForGuest(args: {
 	preSignedDocument: boolean
 	signingStatus?: "pre_signed" | "to_sign" | null
 	signedAt?: Date | string | null
 	hasReviewDetails?: boolean
-	signersConfirmed?: boolean
 }): "Signer" | "Viewer" {
 	if (!args.preSignedDocument) return "Signer"
-	if (args.signersConfirmed) return args.signedAt ? "Viewer" : "Signer"
 	if (args.signingStatus === "to_sign") return "Signer"
 	if (args.signingStatus === "pre_signed") return "Viewer"
 	if (args.signedAt) return "Viewer"
@@ -135,7 +131,6 @@ export function buildQuicksignDoconchainPlotPayload(args: {
 	enp: { email: string; firstName: string; lastName: string }
 	preSignedDocument: boolean
 	reviewDetails?: unknown
-	signersConfirmed?: boolean
 }): {
 	signers: DoconchainPlotParticipantPayload[]
 	viewers: DoconchainPlotParticipantPayload[]
@@ -156,7 +151,6 @@ export function buildQuicksignDoconchainPlotPayload(args: {
 					signingStatus: guest.signingStatus,
 					signedAt: guest.signedAt,
 					hasReviewDetails: args.reviewDetails !== null && args.reviewDetails !== undefined,
-					signersConfirmed: args.signersConfirmed,
 				})
 		const row: DoconchainPlotParticipantPayload = {
 			email: guest.email,
@@ -254,7 +248,7 @@ export function planReviewDocumentSigners(args: {
 }):
 	| { ok: true; toSign: PlannedReviewSigner[]; viewers: PlannedReviewSigner[] }
 	| { ok: false; error: string } {
-	void args.signingMode
+	const signingMode = args.signingMode ?? "pre_signed"
 	const enpEmail = normalizePlotEmail(args.enpEmail)
 	const partiesByEmail = new Map<string, ReviewUploadParty>()
 	for (const party of args.uploadParties) {
@@ -275,12 +269,19 @@ export function planReviewDocumentSigners(args: {
 		if (!party) {
 			return { ok: false, error: "Each selected signer must be one of the uploaded parties." }
 		}
+		if (!isUploadPartyToSign(party, signingMode)) {
+			return {
+				ok: false,
+				error: "Presigned parties stay viewers and cannot be added as session signers.",
+			}
+		}
 		seen.add(email)
 		const names = splitPlotSignerName(party)
 		const role: "principal" | "witness" =
 			party.partyIndex === 0 || party.role === "client" ? "principal" : party.role === "witness" ? "witness" : "principal"
 		toSign.push({ ...names, email, role })
 	}
+	toSign.sort((a, b) => (partiesByEmail.get(a.email)?.partyIndex ?? 0) - (partiesByEmail.get(b.email)?.partyIndex ?? 0))
 
 	const viewers: PlannedReviewSigner[] = []
 	for (const raw of args.presignedViewers) {
@@ -293,12 +294,19 @@ export function planReviewDocumentSigners(args: {
 		if (!party) {
 			return { ok: false, error: "Each selected viewer must be one of the uploaded parties." }
 		}
+		if (isUploadPartyToSign(party, signingMode)) {
+			return {
+				ok: false,
+				error: "Parties who still need to sign cannot be saved as presigned viewers.",
+			}
+		}
 		seen.add(email)
 		const names = splitPlotSignerName(party)
 		const role: "principal" | "witness" =
 			party.partyIndex === 0 || party.role === "client" ? "principal" : party.role === "witness" ? "witness" : "principal"
 		viewers.push({ ...names, email, role })
 	}
+	viewers.sort((a, b) => (partiesByEmail.get(a.email)?.partyIndex ?? 0) - (partiesByEmail.get(b.email)?.partyIndex ?? 0))
 
 	return { ok: true, toSign, viewers }
 }

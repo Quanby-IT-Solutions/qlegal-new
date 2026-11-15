@@ -45,24 +45,6 @@ describe("resolveIenDocumentPartySigningStatus", () => {
 		})
 	})
 
-	it("keeps Sign & seal blocked when selected to-sign principals are missing from meeting rows", () => {
-		const status = resolveIenDocumentPartySigningStatus({
-			projectSignatories: [
-				{ role: "principal", signedAt: null },
-				{ role: "principal", signedAt: null },
-				{ role: "principal", signedAt: "2026-11-01T00:00:00Z" },
-			],
-			meetingSigners: [{ role: "principal", status: "signed", signedAt: "2026-11-01T00:00:00Z" }],
-			quoteWitnessCount: 0,
-		})
-
-		expect(status).toEqual({
-			principalSigned: false,
-			witnessesSigned: true,
-			partiesDocumentComplete: false,
-		})
-	})
-
 	it("falls back to project signatories before meeting signer rows exist", () => {
 		const status = resolveIenDocumentPartySigningStatus({
 			projectSignatories: [

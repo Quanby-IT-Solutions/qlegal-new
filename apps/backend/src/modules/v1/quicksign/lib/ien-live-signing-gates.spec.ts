@@ -82,25 +82,4 @@ describe("ien-live-signing-gates", () => {
 			})
 		).toBe(true)
 	})
-	it("blocks the ENP until selected signers dgfg and luke have signed, even if chano is a viewer", () => {
-		const partySigners = ienLivePartySignersFromQuicksign(
-			[
-				{ email: "clienttestaccount@yopmail.com", role: "principal", signedAt: null },
-				{ email: "luketest01@yopmail.com", role: "principal", signedAt: null },
-				{ email: "chanomontesor@gmail.com", role: "principal", signedAt: new Date("2026-11-01") },
-				{ email: "christianenp@yopmail.com", role: "notary", signedAt: null },
-			],
-			"christianenp@yopmail.com"
-		)
-		const pending = listPendingIenLivePartySigners({
-			partySigners,
-			meetingRows: [
-				{ signerRole: "principal", status: "signed", signerEmail: "chanomontesor@gmail.com" },
-			],
-		})
-		expect(pending.map(row => row.email)).toEqual([
-			"clienttestaccount@yopmail.com",
-			"luketest01@yopmail.com",
-		])
-	})
 })
