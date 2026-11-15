@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react"
+import { useCallback, useEffect, useRef } from "react"
 import { useMutation, useQuery, useQueryClient, type Query } from "@tanstack/react-query"
 
 import type {
@@ -641,6 +641,20 @@ export function useListMeetingDocumentSignerAssignmentsQuery(
 }
 
 const NOTARY_PRESENCE_POLL_MS = 5_000
+
+/**
+ * Re-reads every signers list of a meeting (all documents). Used when LiveKit reports the
+ * ENP joining or leaving, so the notary-presence gate updates without waiting for a poll.
+ */
+export function useRefetchMeetingSigners(meetingId: string | undefined) {
+	const queryClient = useQueryClient()
+	return useCallback(() => {
+		if (!meetingId) return
+		void queryClient.invalidateQueries({
+			queryKey: api.session.listMeetingDocumentSigners.key({ input: { meetingId } }),
+		})
+	}, [meetingId, queryClient])
+}
 
 export function useListMeetingDocumentSignersQuery(
 	meetingId: string | undefined,

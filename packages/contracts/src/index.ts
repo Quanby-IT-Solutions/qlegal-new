@@ -517,6 +517,36 @@ export {
 	type DocumentAccessUser,
 	type DocumentAccessUsers,
 } from "./modules/v1/qsign-document-access/qsign-document-access.schema.js"
+export {
+	DocumentVerificationChannelEnum,
+	DocumentVerificationNotFoundSchema,
+	DocumentVerificationPartySchema,
+	DocumentVerificationResultSchema,
+	DocumentVerificationVerifiedSchema,
+	type DocumentVerificationChannel,
+	type DocumentVerificationNotFound,
+	type DocumentVerificationParty,
+	type DocumentVerificationResult,
+	type DocumentVerificationVerified,
+	UpdateVerifierViewSettingInputSchema,
+	VerifierViewModeEnum,
+	VerifierViewSettingSchema,
+	VerifierViewStateSchema,
+	type UpdateVerifierViewSettingInput,
+	type VerifierViewMode,
+	type VerifierViewSetting,
+	type VerifierViewState,
+	RequestVerifierCodeInputSchema,
+	VerifierCodeRequestResultSchema,
+	VerifierCodeVerifyResultSchema,
+	VerifierTypeEnum,
+	VerifyVerifierCodeInputSchema,
+	type RequestVerifierCodeInput,
+	type VerifierCodeRequestResult,
+	type VerifierCodeVerifyResult,
+	type VerifierType,
+	type VerifyVerifierCodeInput,
+} from "./modules/v1/qsign-document-access/qsign-document-verification.schema.js"
 export { ENF_ACCREDITATION_EMAIL } from "./modules/v1/registry/registry.schema.js"
 export { formatFeesCharged } from "./modules/v1/registry/fees-charged.js"
 export {

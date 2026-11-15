@@ -1,14 +1,37 @@
 import { Module } from "@nestjs/common"
 
+import { emailAdapterProvider } from "@/services/email/email-adapter.provider"
 import { FilesModule } from "@/modules/v1/files/files.module"
 
 import { QsignDocumentAccessHttpController } from "./qsign-document-access.http.controller"
 import { QsignDocumentAccessService } from "./qsign-document-access.service"
+import { QsignDocumentVerificationHttpController } from "./qsign-document-verification.http.controller"
+import { QsignDocumentVerificationService } from "./qsign-document-verification.service"
+import { QsignDocumentViewSettingHttpController } from "./qsign-document-view-setting.http.controller"
+import { QsignDocumentViewSettingService } from "./qsign-document-view-setting.service"
+import { QsignVerifierCodeHttpController } from "./qsign-verifier-code.http.controller"
+import { QsignVerifierCodeService } from "./qsign-verifier-code.service"
 
-/** In-house document access gate and verification page API for qsign-sealed documents. */
+/**
+ * In-house document access gate and verification page API for qsign-sealed documents:
+ * Tier 1 public verification (`/document-verification`), the principal's "who can view"
+ * setting (`/document-verification/{code}/view-setting`), the Tier 2 email one-time code
+ * (`/document-verification/{code}/view-code`) and the gated record (`/document-access`).
+ */
 @Module({
 	imports: [FilesModule],
-	controllers: [QsignDocumentAccessHttpController],
-	providers: [QsignDocumentAccessService],
+	controllers: [
+		QsignDocumentViewSettingHttpController,
+		QsignVerifierCodeHttpController,
+		QsignDocumentVerificationHttpController,
+		QsignDocumentAccessHttpController,
+	],
+	providers: [
+		QsignDocumentAccessService,
+		QsignDocumentVerificationService,
+		QsignDocumentViewSettingService,
+		QsignVerifierCodeService,
+		emailAdapterProvider,
+	],
 })
 export class QsignDocumentAccessModule {}
