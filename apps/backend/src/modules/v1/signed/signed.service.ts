@@ -23,10 +23,12 @@ import {
 	paymentIntents,
 	quicksignProjects,
 } from "@repo/db/schema"
+import { formatVerificationCode } from "@repo/notarial-pdf"
 
 import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { findQsignDocumentAccessForDocuments } from "@/modules/v1/qsign-document-access/lib/qsign-document-access.lookup"
 import { RegistryService } from "@/modules/v1/registry/registry.service"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
@@ -289,6 +291,11 @@ export class SignedService {
 			}))
 		)
 
+		// QuickSign seals on our own verify page: their code keys the "Who can view" setting.
+		const qsignAccessByDoc = await findQsignDocumentAccessForDocuments(enpIds, [
+			...new Set(completedRows.map(r => r.fileObjectId)),
+		])
+
 		const seen = new Set<string>()
 		const out: SignedDocument[] = []
 
@@ -318,6 +325,10 @@ export class SignedService {
 				registryEntryHint: entryHints.get(dedupeKey) ?? null,
 				registryActId: meta?.registryActId ?? null,
 				doconchainDocumentCode: meta?.doconchainDocumentCode ?? null,
+				qsignVerificationCode: (() => {
+					const access = qsignAccessByDoc.get(`${r.enpUserId}:${r.fileObjectId}`)
+					return access ? formatVerificationCode(access.verificationCode) : null
+				})(),
 				documentPassword: qs?.documentPassword ?? null,
 				ctcRequest: ctc
 					? (() => {

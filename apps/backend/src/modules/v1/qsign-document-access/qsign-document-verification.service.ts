@@ -28,11 +28,13 @@ import {
 	projectIdsForQsignDocumentAccess,
 	type QsignDocumentAccessRow,
 } from "./lib/qsign-document-access.lookup"
+import { qsignDocumentRoleOf } from "./lib/qsign-document-party"
 import {
 	recordQsignVerificationEvent,
 	type QsignVerificationChannel,
 } from "./lib/record-qsign-verification-event"
 import { mintVerificationSessionId } from "./lib/verification-session-id"
+import { effectiveVerifierView } from "./lib/verifier-view-setting"
 
 /** Scans per client IP. A page load makes one call, so this is generous for people. */
 const SCANS_PER_IP = { limit: 60, windowMs: 60_000 }
@@ -108,7 +110,12 @@ export class QsignDocumentVerificationService {
 			}
 		}
 
-		const result = await this.publicRecord(access, sessionId, checkedAt)
+		const result = await this.publicRecord(
+			access,
+			sessionId,
+			checkedAt,
+			req.qlegalSessionContext?.userId ?? null
+		)
 		await recordQsignVerificationEvent({
 			sessionId,
 			access,
@@ -124,7 +131,8 @@ export class QsignDocumentVerificationService {
 	private async publicRecord(
 		access: QsignDocumentAccessRow,
 		sessionId: string,
-		checkedAt: Date
+		checkedAt: Date,
+		viewerUserId: string | null
 	): Promise<DocumentVerificationResult> {
 		const [project] = await db
 			.select({
@@ -135,9 +143,10 @@ export class QsignDocumentVerificationService {
 			.where(eq(quicksignProjects.id, access.primaryQuicksignProjectId))
 			.limit(1)
 		const documentFileObjectId = access.documentFileObjectId ?? project?.documentFileObjectId
-		const [act, notary] = await Promise.all([
+		const [act, notary, viewerRole] = await Promise.all([
 			documentFileObjectId ? this.enbAct(access.enpUserId, documentFileObjectId) : null,
 			this.notary(access.enpUserId),
+			qsignDocumentRoleOf(access, viewerUserId),
 		])
 		let parties: DocumentVerificationParty[] = publicPartiesFromAct(act?.parties)
 		if (!parties.length) parties = await this.signerParties(access)
@@ -159,6 +168,10 @@ export class QsignDocumentVerificationService {
 			notarialRegistryId: nrid,
 			scSyncStatus: nrid ? "synced" : "pending",
 			entryVoided: act?.completionStatus === "void",
+			fullDocumentView: {
+				...effectiveVerifierView(access, checkedAt),
+				viewerIsParty: viewerRole !== null,
+			},
 		}
 	}
 

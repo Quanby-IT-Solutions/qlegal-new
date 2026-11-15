@@ -4783,6 +4783,22 @@ export const qsignDocumentAccess = createTable(
 		/** Null only when `DATA_ENCRYPTION_KEY` was unset outside production at seal time. */
 		passwordCiphertext: t.text("password_ciphertext"),
 		sealedAt: t.timestamp("sealed_at").notNull(),
+		/**
+		 * The principal's consent for verifiers (non-parties) to open the full document:
+		 * `always` (default, also for rows sealed before this setting existed), `24h` / `1w`
+		 * (open until `verifierViewExpiresAt`, then treated as off) or `off`. Parties and the
+		 * ENP keep access through their own sign-in whatever this says.
+		 */
+		verifierViewMode: t
+			.text("verifier_view_mode")
+			.notNull()
+			.default("always")
+			.$type<"always" | "24h" | "1w" | "off">(),
+		verifierViewExpiresAt: t.timestamp("verifier_view_expires_at"),
+		verifierViewChangedAt: t.timestamp("verifier_view_changed_at"),
+		verifierViewChangedByUserId: t
+			.text("verifier_view_changed_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
 	t => [
@@ -4790,6 +4806,10 @@ export const qsignDocumentAccess = createTable(
 		uniqueIndex("qsign_document_access_notarized_file_uidx").on(t.notarizedFileObjectId),
 		index("qsign_document_access_primary_project_idx").on(t.primaryQuicksignProjectId),
 		index("qsign_document_access_enp_user_id_idx").on(t.enpUserId),
+		check(
+			"qsign_document_access_verifier_view_mode_chk",
+			sql`${t.verifierViewMode} IN ('always', '24h', '1w', 'off')`
+		),
 	]
 )
 
@@ -4818,12 +4838,13 @@ export const qsignDocumentAccessEvents = createTable(
 				| "viewed"
 				| "downloaded"
 				| "certificate_downloaded"
+				| "view_setting_changed"
 			>(),
 		/** Where the access came from (verify page, ENB, QuickSign, meeting, compliance). */
 		channel: t
 			.text("channel")
 			.notNull()
-			.$type<"verify_page" | "enb" | "quicksign" | "meeting" | "compliance">(),
+			.$type<"verify_page" | "enb" | "quicksign" | "meeting" | "compliance" | "dashboard">(),
 		actorKind: t.text("actor_kind").notNull().$type<"user" | "guest">(),
 		actorUserId: t.text("actor_user_id").references(() => users.id, { onDelete: "set null" }),
 		/** Document role (enp, principal, witness) when known, else the app role, else `guest`. */
@@ -4838,6 +4859,8 @@ export const qsignDocumentAccessEvents = createTable(
 		country: t.text("country"),
 		region: t.text("region"),
 		city: t.text("city"),
+		/** Event detail, e.g. `view_setting_changed`: `{ from, to, expiresAt, previousExpiresAt }`. */
+		metadata: t.jsonb("metadata").$type<Record<string, unknown>>(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
 	t => [
@@ -4845,11 +4868,11 @@ export const qsignDocumentAccessEvents = createTable(
 		index("qsign_document_access_events_actor_user_id_idx").on(t.actorUserId),
 		check(
 			"qsign_document_access_events_event_chk",
-			sql`${t.event} IN ('password_failed', 'password_verified', 'opened', 'viewed', 'downloaded', 'certificate_downloaded')`
+			sql`${t.event} IN ('password_failed', 'password_verified', 'opened', 'viewed', 'downloaded', 'certificate_downloaded', 'view_setting_changed')`
 		),
 		check(
 			"qsign_document_access_events_channel_chk",
-			sql`${t.channel} IN ('verify_page', 'enb', 'quicksign', 'meeting', 'compliance')`
+			sql`${t.channel} IN ('verify_page', 'enb', 'quicksign', 'meeting', 'compliance', 'dashboard')`
 		),
 		check("qsign_document_access_events_actor_kind_chk", sql`${t.actorKind} IN ('user', 'guest')`),
 	]
@@ -4879,7 +4902,21 @@ export const qsignVerificationEvents = createTable(
 			.references(() => qsignDocumentAccess.id, { onDelete: "set null" }),
 		/** The code as scanned or typed (normalized when well-formed), max 64 chars. */
 		scannedCode: t.text("scanned_code").notNull(),
-		event: t.text("event").notNull().$type<"scan_verified" | "scan_not_found">(),
+		/**
+		 * Tier 1 scans (`scan_*`) and the Tier 2 email one-time-code steps (`code_*`,
+		 * `access_denied` when the principal's view setting refused the verifier).
+		 */
+		event: t
+			.text("event")
+			.notNull()
+			.$type<
+				| "scan_verified"
+				| "scan_not_found"
+				| "code_sent"
+				| "code_valid"
+				| "code_invalid"
+				| "access_denied"
+			>(),
 		/** How the verifier arrived: QR / printed link, typed on /verify/document, or ENB View. */
 		channel: t.text("channel").notNull().$type<"qr_link" | "manual_entry" | "enb">(),
 		/** Signed-in user, when the verifier happened to have a session. */
@@ -4893,6 +4930,15 @@ export const qsignVerificationEvents = createTable(
 		country: t.text("country"),
 		region: t.text("region"),
 		city: t.text("city"),
+		/** Tier 2 only: who asked for the email code (as they declared it). */
+		verifierType: t
+			.text("verifier_type")
+			.$type<"private_individual" | "company" | "government_agency">(),
+		verifierName: t.text("verifier_name"),
+		/** Tier 2 only: lowercased email the one-time code went to. */
+		verifierEmail: t.text("verifier_email"),
+		/** Event details (e.g. code request id, attempts left, denial reason). */
+		metadata: t.jsonb("metadata").$type<Record<string, unknown>>(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
 	t => [
@@ -4901,11 +4947,68 @@ export const qsignVerificationEvents = createTable(
 		index("qsign_verification_events_created_at_idx").on(t.createdAt),
 		check(
 			"qsign_verification_events_event_chk",
-			sql`${t.event} IN ('scan_verified', 'scan_not_found')`
+			sql`${t.event} IN ('scan_verified', 'scan_not_found', 'code_sent', 'code_valid', 'code_invalid', 'access_denied')`
 		),
 		check(
 			"qsign_verification_events_channel_chk",
 			sql`${t.channel} IN ('qr_link', 'manual_entry', 'enb')`
+		),
+		check(
+			"qsign_verification_events_verifier_type_chk",
+			sql`${t.verifierType} IS NULL OR ${t.verifierType} IN ('private_individual', 'company', 'government_agency')`
+		),
+	]
+)
+
+/**
+ * Tier 2 verification: one email one-time-code request per verifier and document.
+ *
+ * Only an HMAC of the 6-digit code is stored (keyed from BETTER_AUTH_SECRET and bound to
+ * the row id). A resend replaces the hash and restarts the 72-hour validity and the
+ * attempt counter. A correct code stays usable until `expires_at` so the verifier can
+ * reopen the document; each success mints a short view token.
+ */
+export const qsignVerificationCodeRequests = createTable(
+	"qsign_verification_code_requests",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		/** PR1 verification session (`V-YYYYMMDD-XXXXX`) every event of this request is logged under. */
+		sessionId: t.text("session_id").notNull(),
+		accessId: t
+			.text("access_id")
+			.notNull()
+			.references(() => qsignDocumentAccess.id, { onDelete: "cascade" }),
+		verifierType: t
+			.text("verifier_type")
+			.notNull()
+			.$type<"private_individual" | "company" | "government_agency">(),
+		verifierName: t.text("verifier_name").notNull(),
+		/** Lowercased. */
+		verifierEmail: t.text("verifier_email").notNull(),
+		/** When the verifier ticked the accuracy attestation. */
+		attestedAt: t.timestamp("attested_at").notNull(),
+		codeHash: t.text("code_hash").notNull(),
+		/** Wrong guesses against the current code (reset on resend). */
+		attempts: t.integer("attempts").notNull().default(0),
+		sendCount: t.integer("send_count").notNull().default(1),
+		lastSentAt: t.timestamp("last_sent_at").notNull(),
+		expiresAt: t.timestamp("expires_at").notNull(),
+		/** First correct code entry. */
+		verifiedAt: t.timestamp("verified_at"),
+		/** When the principal(s) were emailed that this verifier viewed the document. */
+		principalNotifiedAt: t.timestamp("principal_notified_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("qsign_verification_code_requests_access_email_idx").on(t.accessId, t.verifierEmail),
+		index("qsign_verification_code_requests_session_id_idx").on(t.sessionId),
+		index("qsign_verification_code_requests_created_at_idx").on(t.createdAt),
+		check(
+			"qsign_verification_code_requests_verifier_type_chk",
+			sql`${t.verifierType} IN ('private_individual', 'company', 'government_agency')`
 		),
 	]
 )

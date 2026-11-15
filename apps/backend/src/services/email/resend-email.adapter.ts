@@ -183,6 +183,13 @@ export class ResendEmailAdapter implements EmailAdapter {
 		await this.deliverHtmlInvite(to, payload, "Document password notice")
 	}
 
+	async sendDocumentVerificationNotice(
+		to: string,
+		payload: { subject: string; html: string; text: string }
+	) {
+		await this.deliverHtmlInvite(to, payload, "Document verification notice")
+	}
+
 	async sendSecurityAlert(to: string, payload: { subject: string; text: string }) {
 		await this.deliverHtmlInvite(
 			to,
