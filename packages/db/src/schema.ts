@@ -4856,6 +4856,61 @@ export const qsignDocumentAccessEvents = createTable(
 )
 
 /**
+ * Public (Tier 1) verification trail for qsign-sealed documents, aligned with the Supreme
+ * Court "Uniform Verification - Electronically Notarized Document" proposal (QR V3).
+ *
+ * One row per verification step. `sessionId` (`V-YYYYMMDD-XXXXX`, PHT date) is minted at
+ * the QR scan / code entry and is carried by every later step of the same verification
+ * (the Tier 2 email code, the full-document view), so one session reads as one trail.
+ * Scans of unknown codes are kept too (`accessId` null, `scannedCode` as entered).
+ * Append-only; location comes from edge headers only (no geo-IP lookup).
+ */
+export const qsignVerificationEvents = createTable(
+	"qsign_verification_events",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		sessionId: t.text("session_id").notNull(),
+		/** Null when the scanned code matched no sealed document. */
+		accessId: t
+			.text("access_id")
+			.references(() => qsignDocumentAccess.id, { onDelete: "set null" }),
+		/** The code as scanned or typed (normalized when well-formed), max 64 chars. */
+		scannedCode: t.text("scanned_code").notNull(),
+		event: t.text("event").notNull().$type<"scan_verified" | "scan_not_found">(),
+		/** How the verifier arrived: QR / printed link, typed on /verify/document, or ENB View. */
+		channel: t.text("channel").notNull().$type<"qr_link" | "manual_entry" | "enb">(),
+		/** Signed-in user, when the verifier happened to have a session. */
+		actorUserId: t.text("actor_user_id").references(() => users.id, { onDelete: "set null" }),
+		ipAddress: t.text("ip_address"),
+		userAgent: t.text("user_agent"),
+		/** Parsed from the User-Agent: `desktop` / `mobile` / `tablet` / `bot` / `unknown`. */
+		deviceType: t.text("device_type"),
+		browser: t.text("browser"),
+		os: t.text("os"),
+		country: t.text("country"),
+		region: t.text("region"),
+		city: t.text("city"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("qsign_verification_events_access_created_idx").on(t.accessId, t.createdAt),
+		index("qsign_verification_events_session_id_idx").on(t.sessionId),
+		index("qsign_verification_events_created_at_idx").on(t.createdAt),
+		check(
+			"qsign_verification_events_event_chk",
+			sql`${t.event} IN ('scan_verified', 'scan_not_found')`
+		),
+		check(
+			"qsign_verification_events_channel_chk",
+			sql`${t.channel} IN ('qr_link', 'manual_entry', 'enb')`
+		),
+	]
+)
+
+/**
  * Platform-custodied ENP signing certificate (qsign managed custody).
  *
  * The leaf is issued by the Quanby Signing CA and its private key is stored
