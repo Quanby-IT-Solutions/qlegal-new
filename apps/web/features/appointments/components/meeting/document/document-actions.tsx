@@ -24,6 +24,7 @@ import type {
 import { Button } from "@/core/components/ui/button"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
+import { ReloadDoconchainPlotterAction } from "@/features/appointments/components/reload-doconchain-plotter-action"
 
 import {
 	useListMeetingDocumentSignerAssignmentsQuery,
@@ -82,8 +83,11 @@ export const DocumentActions = React.memo(function DocumentActions({
 	isSigningThisDocument,
 	isSigningPending,
 	onPlotClick,
+	onReloadPlotter,
 	isPlottingThisDocument = false,
 	isPlottingPending = false,
+	hasOpenPlotter = false,
+	isReloadingPlotter = false,
 	isInPersonQuickSign = false,
 	isPreSigned = false,
 	presignedEnpDoconchain = false,
@@ -112,8 +116,11 @@ export const DocumentActions = React.memo(function DocumentActions({
 	isSigningThisDocument: boolean
 	isSigningPending: boolean
 	onPlotClick?: (documentId: string) => void
+	onReloadPlotter?: (documentId: string) => void
 	isPlottingThisDocument?: boolean
 	isPlottingPending?: boolean
+	hasOpenPlotter?: boolean
+	isReloadingPlotter?: boolean
 	/** In-person (IEN) QuickSign: route signing through the acknowledge-before-sign page. */
 	isInPersonQuickSign?: boolean
 	/** Pre-signed upload without DocOnChain: confirm signers only; skip live plot/sign. */
@@ -471,7 +478,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 					variant="default"
 					size="sm"
 					className="h-9 w-full text-xs"
-					disabled={plotLoading || isPlottingPending}
+					disabled={plotLoading || isPlottingPending || isReloadingPlotter}
 					onClick={() => onPlotClick?.(documentId)}
 				>
 					{plotLoading ? (
@@ -486,6 +493,12 @@ export const DocumentActions = React.memo(function DocumentActions({
 					{plotLoading ? "Preparing plotter…" : "Plot Signature Fields"}
 				</Button>
 			) : null}
+
+			<ReloadDoconchainPlotterAction
+				visible={hasOpenPlotter}
+				disabled={plotLoading || isPlottingPending || isReloadingPlotter}
+				onReload={() => onReloadPlotter?.(documentId)}
+			/>
 
 			{showSignDocument ? (
 				<Button

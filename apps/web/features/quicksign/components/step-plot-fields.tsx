@@ -20,6 +20,7 @@ import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { orpc } from "@/services/orpc/client"
 import { usePublishIenToNotarialBookMutation } from "@/features/appointments/api/appointments.hooks"
 import { PlotConfirmDialog } from "@/features/appointments/components/meeting/dialogs/plot-confirm-dialog"
+import { ReloadDoconchainPlotterAction } from "@/features/appointments/components/reload-doconchain-plotter-action"
 import {
 	useDocumentReviewRequestQuery,
 	usePrepareReviewQuicksignSigningMutation,
@@ -497,12 +498,14 @@ export function StepPlotFields({
 								{!needsInitiate ? " and any witnesses, then confirm below." : ""}
 							</p>
 
+							<div className="flex min-w-0 flex-col gap-1">
 							<Button
 								type="button"
 								className="w-full"
 								disabled={
 									(!signingProjectReady && isReviewQueueFlow) ||
 									plotLoading ||
+									plotting.isReloadingPlotter ||
 									isLoading ||
 									initiateLoading
 								}
@@ -511,6 +514,12 @@ export function StepPlotFields({
 								{plotLoading && <Spinner className="mr-2" />}
 								{plotLoading ? "Preparing plotter…" : "Open signature plotter"}
 							</Button>
+							<ReloadDoconchainPlotterAction
+								visible={plotting.hasOpenPlotterWindow}
+								disabled={plotLoading || plotting.isReloadingPlotter}
+								onReload={() => void plotting.handleReloadPlotter()}
+							/>
+						</div>
 						</>
 					)}
 

@@ -1249,10 +1249,18 @@ function DocumentInstrumentCard({
 									}
 									isSigningPending={documentSigning.isSigningPending}
 									onPlotClick={documentPlotting.handlePlotClick}
+									onReloadPlotter={documentPlotting.handleReloadPlotter}
 									isPlottingThisDocument={
 										documentPlotting.plottingDocumentId === attachment.fileObjectId
 									}
 									isPlottingPending={documentPlotting.isPlottingPending}
+									hasOpenPlotter={
+										documentPlotting.openPlotterDocumentId === attachment.fileObjectId
+									}
+									isReloadingPlotter={
+										documentPlotting.isReloadingPlotter &&
+										documentPlotting.openPlotterDocumentId === attachment.fileObjectId
+									}
 									isInPersonQuickSign={isInPersonQuickSign}
 									isPreSigned={isPreSigned}
 									presignedEnpDoconchain={presignedEnpDoconchain && hasDoconchainProject}
