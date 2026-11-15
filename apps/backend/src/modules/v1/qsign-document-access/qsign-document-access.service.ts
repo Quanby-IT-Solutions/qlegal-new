@@ -38,6 +38,7 @@ import { rethrowOrpcAsHttpException } from "@/common/orpc/http-exception-to-orpc
 import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-window-rate-limit.service"
 import { FilesService } from "@/modules/v1/files/files.service"
 
+import { assertVerifierViewAllowed } from "./lib/assert-verifier-view"
 import { renderCertificateOfCompletion } from "./lib/certificate-of-completion"
 import { compareHistoryNewestFirst } from "./lib/history-order"
 import { qsignDocumentPasswordMatches } from "./lib/document-access-password"
@@ -73,6 +74,7 @@ const ACCESS_LABELS: Record<string, string> = {
 	viewed: "Viewed the verification page",
 	downloaded: "Downloaded the document",
 	certificate_downloaded: "Downloaded the certificate of completion",
+	view_setting_changed: "Changed who can view the document",
 }
 
 export type DocumentAccessGrant = {
@@ -165,6 +167,7 @@ export class QsignDocumentAccessService {
 			UNLOCK_PER_CODE,
 			"Too many password attempts for this document. Try again later."
 		)
+		await assertVerifierViewAllowed(access, req.qlegalSessionContext?.userId)
 		const matches = await qsignDocumentPasswordMatches(access.passwordHash, password)
 		if (!matches) {
 			await recordQsignDocumentAccess({ access, event: "password_failed", channel, req })
@@ -203,6 +206,7 @@ export class QsignDocumentAccessService {
 			if (claims.accessId !== access.id) {
 				throw new ForbiddenException("This access token is for a different document.")
 			}
+			await assertVerifierViewAllowed(access, sessionUserId ?? claims.userId)
 			return {
 				access,
 				sessionId: claims.sessionId,
