@@ -30,6 +30,12 @@ interface QsignDocumentTabProps {
 	/** Only the title and code are used (file name and frame title). */
 	summary: Pick<DocumentAccessSummary, "title" | "verificationCode">
 	onAccessError: (error: unknown) => string
+	/**
+	 * Tier 2 verifier: view-only. No Download button and no password prompt; the pages are
+	 * drawn with pdf.js (no browser PDF toolbar). Encrypted packages arrive already
+	 * decrypted from the server for this token.
+	 */
+	viewOnly?: boolean
 }
 
 /** A standard-security `/Encrypt` entry: the package was sealed with a PDF open password. */
@@ -53,6 +59,7 @@ export function QsignDocumentTab({
 	channel,
 	summary,
 	onAccessError,
+	viewOnly = false,
 }: QsignDocumentTabProps) {
 	const [objectUrl, setObjectUrl] = React.useState<string | null>(null)
 	const [pdfBlob, setPdfBlob] = React.useState<Blob | null>(null)
@@ -107,23 +114,39 @@ export function QsignDocumentTab({
 		<div className="flex flex-col gap-3">
 			<div className="flex flex-wrap items-center justify-between gap-2">
 				<p className="text-muted-foreground text-xs">
-					The sealed copy exactly as notarized. It is not modified for viewing.
+					{viewOnly
+						? "View-only copy of the sealed document. Downloading is reserved for the parties."
+						: "The sealed copy exactly as notarized. It is not modified for viewing."}
 				</p>
-				<Button
-					type="button"
-					variant="outline"
-					size="sm"
-					onClick={() => void handleDownload()}
-					disabled={downloading || !objectUrl}
-				>
-					{downloading ? <Spinner /> : <HugeiconsIcon icon={Download01Icon} strokeWidth={2} />}
-					Download PDF
-				</Button>
+				{viewOnly ? null : (
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						onClick={() => void handleDownload()}
+						disabled={downloading || !objectUrl}
+					>
+						{downloading ? <Spinner /> : <HugeiconsIcon icon={Download01Icon} strokeWidth={2} />}
+						Download PDF
+					</Button>
+				)}
 			</div>
 			{error ? (
 				<Alert variant="destructive">
 					<AlertDescription>{error}</AlertDescription>
 				</Alert>
+			) : viewOnly && pdfBlob ? (
+				<div
+					className="bg-muted h-[75vh] min-h-[28rem] w-full overflow-auto rounded-xl border select-none"
+					onContextMenu={event => event.preventDefault()}
+				>
+					<PasswordUnlockedPdfPreview
+						blob={pdfBlob}
+						password=""
+						title={`Sealed document ${summary.verificationCode}`}
+						className="h-full"
+					/>
+				</div>
 			) : objectUrl && encrypted && pdfBlob ? (
 				previewPassword ? (
 					<div className="bg-muted h-[75vh] min-h-[28rem] w-full overflow-hidden rounded-xl border">
