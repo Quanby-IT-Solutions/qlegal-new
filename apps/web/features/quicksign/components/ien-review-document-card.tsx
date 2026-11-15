@@ -653,12 +653,10 @@ export function IenReviewDocumentCard({
 	])
 	/**
 	 * Live: ENP seals once parties finished this document — ENB is independent.
-	 * Pre-signed: ENP seals once required (to-sign) parties have attested, and any
-	 * mixed to-sign parties have also finished signing the document. Pure viewers
-	 * are already marked signed, so partiesDocumentComplete is true for those docs.
+	 * Pre-signed: ENP seals once every principal/witness attested from their own device.
 	 */
 	const enpReadyToSign = isPreSigned
-		? effectiveLinksSent && partyAttestationsComplete && partiesDocumentComplete && !enpSigned
+		? effectiveLinksSent && partyAttestationsComplete && !enpSigned
 		: effectiveLinksSent && partiesDocumentComplete && !enpSigned
 	/**
 	 * Live (not pre-signed): once the ENP seals, the document is complete — parties already
@@ -689,9 +687,7 @@ export function IenReviewDocumentCard({
 	const documentSigningComplete = signingComplete
 	const headlinePhase = resolveIenDocumentHeadlinePhase({
 		plotDone,
-		clientDone: isPreSigned
-			? partyAttestationsComplete && partiesDocumentComplete
-			: partiesDocumentComplete,
+		clientDone: isPreSigned ? partyAttestationsComplete : partiesDocumentComplete,
 		enpSigned,
 	})
 

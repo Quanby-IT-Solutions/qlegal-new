@@ -4,10 +4,7 @@ import { meetingSignatureRequests, type appointments } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 
-import {
-	isIenQuicksignToSignPartyOnAppointment,
-	isIenQuicksignWitnessOnAppointment,
-} from "./is-ien-quicksign-witness"
+import { isIenQuicksignWitnessOnAppointment } from "./is-ien-quicksign-witness"
 
 /** True when the user has any meeting signature request on this appointment. */
 export async function isAssignedMeetingSignerOnAppointment(
@@ -33,15 +30,13 @@ type AppointmentParticipantShape = Pick<
 >
 
 /**
- * IEN witnesses (no LiveKit room), assigned document signers, and IEN to-sign
- * principals listed on a QuickSign project by email may participate in meeting
- * signing APIs without being session-room guests.
+ * IEN witnesses (no LiveKit room) and other assigned document signers may participate
+ * in meeting signing APIs without being session-room guests.
  */
 export async function isMeetingSigningParticipant(
 	apt: AppointmentParticipantShape,
 	userId: string
 ): Promise<boolean> {
 	if (await isIenQuicksignWitnessOnAppointment(apt, userId)) return true
-	if (await isAssignedMeetingSignerOnAppointment(apt.id, userId)) return true
-	return isIenQuicksignToSignPartyOnAppointment(apt, userId)
+	return isAssignedMeetingSignerOnAppointment(apt.id, userId)
 }

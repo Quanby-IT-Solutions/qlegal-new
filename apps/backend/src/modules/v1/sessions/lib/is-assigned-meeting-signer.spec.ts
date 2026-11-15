@@ -4,10 +4,7 @@ import {
 	isAssignedMeetingSignerOnAppointment,
 	isMeetingSigningParticipant,
 } from "./is-assigned-meeting-signer"
-import {
-	isIenQuicksignToSignPartyOnAppointment,
-	isIenQuicksignWitnessOnAppointment,
-} from "./is-ien-quicksign-witness"
+import { isIenQuicksignWitnessOnAppointment } from "./is-ien-quicksign-witness"
 
 jest.mock("@repo/db/schema", () => ({
 	meetingSignatureRequests: {
@@ -25,7 +22,6 @@ jest.mock("@/common/database/database.client", () => ({
 
 jest.mock("./is-ien-quicksign-witness", () => ({
 	isIenQuicksignWitnessOnAppointment: jest.fn(),
-	isIenQuicksignToSignPartyOnAppointment: jest.fn(),
 }))
 
 function mockSelectLimit(rows: unknown[]) {
@@ -57,8 +53,6 @@ describe("isMeetingSigningParticipant", () => {
 	beforeEach(() => {
 		;(db.select as jest.Mock).mockReset()
 		;(isIenQuicksignWitnessOnAppointment as jest.Mock).mockReset()
-		;(isIenQuicksignToSignPartyOnAppointment as jest.Mock).mockReset()
-		;(isIenQuicksignToSignPartyOnAppointment as jest.Mock).mockResolvedValue(false)
 	})
 
 	it("returns true for an IEN witness without querying MSR again", async () => {
@@ -80,14 +74,5 @@ describe("isMeetingSigningParticipant", () => {
 		mockSelectLimit([])
 
 		await expect(isMeetingSigningParticipant(apt, "stranger")).resolves.toBe(false)
-	})
-
-	it("returns true for a second IEN to-sign guest matched by QuickSign email without an MSR yet", async () => {
-		;(isIenQuicksignWitnessOnAppointment as jest.Mock).mockResolvedValue(false)
-		mockSelectLimit([])
-		;(isIenQuicksignToSignPartyOnAppointment as jest.Mock).mockResolvedValue(true)
-
-		await expect(isMeetingSigningParticipant(apt, "luke-to-sign")).resolves.toBe(true)
-		expect(isIenQuicksignToSignPartyOnAppointment).toHaveBeenCalledWith(apt, "luke-to-sign")
 	})
 })

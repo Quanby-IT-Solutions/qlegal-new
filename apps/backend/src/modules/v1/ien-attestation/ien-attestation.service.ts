@@ -42,11 +42,6 @@ import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env, publicAppUrl } from "@/config/env.config"
 import { ensurePreSignedMeetingQuicksignRow } from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
-import { reviewFileSigningDetailsForAppointmentFile } from "@/modules/v1/quicksign/lib/review-file-signing-mode"
-import {
-	partyRequiresIenAttestation,
-	reviewSigningStatusForEmail,
-} from "./lib/pre-signed-party-attestation-filter"
 import {
 	findSignerSlotScheduledAt,
 	formatSignerScheduleNotOpenMessage,
@@ -696,34 +691,18 @@ export class IenAttestationService {
 			}
 		}
 
-		// Pure pre-signed viewers only attest (or are skipped); mixed to-sign parties
-		// still open DocOnChain after attestation, same as REN live signers.
+		// Pre-signed parties only attest here; they draw on the ENB pad after the ENP seals.
 		if (project.signingMode === "pre_signed" && role !== "enp") {
-			const needsLiveSignature = await this.partyNeedsLiveSignatureOnPreSignedDocument(
-				apt,
-				documentFileId,
-				ctx.userId
-			)
-			if (!needsLiveSignature) {
-				return {
-					signDocumentUrl: null,
-					attestationRequired: false,
-					attestationComplete: hasAttestation,
-				}
+			return {
+				signDocumentUrl: null,
+				attestationRequired: false,
+				attestationComplete: hasAttestation,
 			}
 		}
 
 		if (role === "enp") {
 			if (project.signingMode === "pre_signed") {
 				await this.assertPreSignedPartyAttestationsComplete(apt, documentFileId, attestationRows)
-				const toSignParties = await this.listPreSignedPartyAttestations(
-					apt,
-					documentFileId,
-					attestationRows
-				)
-				if (toSignParties.length) {
-					await this.assertNonNotarySignersComplete(appointmentId, documentFileId, apt.enpUserId)
-				}
 			} else {
 				await this.assertNonNotarySignersComplete(appointmentId, documentFileId, apt.enpUserId)
 			}
@@ -804,18 +783,6 @@ export class IenAttestationService {
 		const rows = await this.loadAttestationRows(project.id)
 		if (role === "enp" && project.signingMode === "pre_signed") {
 			await this.assertPreSignedPartyAttestationsComplete(args.apt, args.documentFileId, rows)
-			const toSignParties = await this.listPreSignedPartyAttestations(
-				args.apt,
-				args.documentFileId,
-				rows
-			)
-			if (toSignParties.length) {
-				await this.assertNonNotarySignersComplete(
-					args.apt.id,
-					args.documentFileId,
-					args.apt.enpUserId
-				)
-			}
 		}
 		if (rows.some(r => r.userId === args.signerUserId && r.role === role)) return
 
@@ -825,9 +792,8 @@ export class IenAttestationService {
 	}
 
 	/**
-	 * Pre-signed / mixed IEN: only to-sign principals and witnesses attest before the ENP
-	 * signs. Uploaded pre_signed viewers are omitted. Witnesses only count when witness
-	 * attestation applies to the notarial act.
+	 * Pre-signed IEN: every principal and witness assigned to the document attests before the ENP
+	 * signs. Witnesses only count when witness attestation applies to the notarial act.
 	 */
 	async listPreSignedPartyAttestations(
 		apt: AppointmentRow,
@@ -838,7 +804,6 @@ export class IenAttestationService {
 			.select({
 				signerUserId: meetingSignatureRequests.signerUserId,
 				signerRole: meetingSignatureRequests.signerRole,
-				status: meetingSignatureRequests.status,
 			})
 			.from(meetingSignatureRequests)
 			.where(
@@ -852,7 +817,7 @@ export class IenAttestationService {
 
 		const includeWitnesses = witnessAttestationApplies(apt.notarizationType)
 		const seen = new Set<string>()
-		const parties: { userId: string; role: "principal" | "witness"; status: string | null }[] = []
+		const parties: { userId: string; role: "principal" | "witness" }[] = []
 		for (const row of assigned) {
 			const userId = row.signerUserId?.trim()
 			if (!userId || userId === apt.enpUserId) continue
@@ -861,7 +826,7 @@ export class IenAttestationService {
 			const key = `${role}:${userId}`
 			if (seen.has(key)) continue
 			seen.add(key)
-			parties.push({ userId, role, status: row.status ?? null })
+			parties.push({ userId, role })
 		}
 		const clientUserId = apt.clientUserId?.trim()
 		if (
@@ -869,104 +834,16 @@ export class IenAttestationService {
 			clientUserId !== apt.enpUserId &&
 			!parties.some(p => p.role === "principal")
 		) {
-			parties.unshift({ userId: clientUserId, role: "principal", status: "pending" })
+			parties.unshift({ userId: clientUserId, role: "principal" })
 		}
 
-		const required = await this.filterPreSignedPartiesThatMustAttest(apt, documentFileId, parties)
-
 		return Promise.all(
-			required.map(async party => ({
-				userId: party.userId,
-				role: party.role,
+			parties.map(async party => ({
+				...party,
 				name: await this.resolveSignerDisplayName(party.userId, party.role),
 				attested: rows.some(r => r.userId === party.userId && r.role === party.role),
 			}))
 		)
-	}
-
-	private async filterPreSignedPartiesThatMustAttest(
-		apt: AppointmentRow,
-		documentFileId: string,
-		parties: { userId: string; role: "principal" | "witness"; status: string | null }[]
-	): Promise<{ userId: string; role: "principal" | "witness"; status: string | null }[]> {
-		if (!parties.length) return []
-		const [details, qsSigners, emailRows] = await Promise.all([
-			reviewFileSigningDetailsForAppointmentFile(apt.id, documentFileId),
-			db
-				.select({
-					email: quicksignSigners.email,
-					signedAt: quicksignSigners.signedAt,
-				})
-				.from(quicksignSigners)
-				.innerJoin(quicksignProjects, eq(quicksignProjects.id, quicksignSigners.projectId))
-				.where(
-					and(
-						eq(quicksignProjects.appointmentId, apt.id),
-						eq(quicksignProjects.documentFileObjectId, documentFileId)
-					)
-				),
-			db
-				.select({ id: users.id, email: users.email })
-				.from(users)
-				.where(
-					inArray(
-						users.id,
-						parties.map(party => party.userId)
-					)
-				),
-		])
-		const reviewParties =
-			(details as { parties?: Array<{ email?: string | null; partyIndex?: number | null; signingStatus?: string | null }> } | null)
-				?.parties ?? []
-		const emailByUserId = new Map(emailRows.map(row => [row.id, row.email?.trim() ?? ""]))
-		const qsByEmail = new Map(
-			qsSigners.map(signer => [signer.email.trim().toLowerCase(), signer] as const)
-		)
-		return parties.filter(party => {
-			const email = emailByUserId.get(party.userId) ?? null
-			const qs = email ? qsByEmail.get(email.toLowerCase()) : undefined
-			const reviewStatus = reviewSigningStatusForEmail({
-				email,
-				isBookingClient: party.userId === apt.clientUserId,
-				reviewParties,
-			})
-			return partyRequiresIenAttestation({
-				reviewStatus,
-				hasQsRow: Boolean(qs),
-				qsSignedAt: qs?.signedAt,
-				msrStatus: party.status,
-			})
-		})
-	}
-
-	private async partyNeedsLiveSignatureOnPreSignedDocument(
-		apt: AppointmentRow,
-		documentFileId: string,
-		userId: string
-	): Promise<boolean> {
-		const [assigned] = await db
-			.select({
-				signerRole: meetingSignatureRequests.signerRole,
-				status: meetingSignatureRequests.status,
-			})
-			.from(meetingSignatureRequests)
-			.where(
-				and(
-					eq(meetingSignatureRequests.appointmentId, apt.id),
-					eq(meetingSignatureRequests.documentFileObjectId, documentFileId),
-					eq(meetingSignatureRequests.signerUserId, userId)
-				)
-			)
-			.limit(1)
-		const role = assigned?.signerRole === "witness" ? "witness" : "principal"
-		const filtered = await this.filterPreSignedPartiesThatMustAttest(apt, documentFileId, [
-			{
-				userId,
-				role,
-				status: assigned?.status ?? "pending",
-			},
-		])
-		return filtered.length > 0
 	}
 
 	private async assertPreSignedPartyAttestationsComplete(
