@@ -11,6 +11,8 @@ import { Client } from "pg"
 
 import type { SigningFieldInput, SigningScope } from "@repo/contracts"
 
+import { APPOINTMENTS_SESSION_MODE_COLUMN } from "./qsign-pg-fixture-schema"
+
 const testDatabaseUrl = process.env.SIGNING_REPLACE_TEST_DATABASE_URL
 const suite = testDatabaseUrl ? describe : describe.skip
 const RACE_TRIALS = 20
@@ -104,6 +106,7 @@ CREATE TABLE file_objects (
 CREATE TABLE appointments (
 	id text PRIMARY KEY,
 	enp_user_id text NOT NULL REFERENCES users (id),
+	${APPOINTMENTS_SESSION_MODE_COLUMN},
 	status text,
 	decline_reason text,
 	updated_at timestamp
@@ -309,9 +312,9 @@ suite("linked decline closes both QuickSign and meeting scopes", () => {
 		)
 		await client.query(`INSERT INTO file_objects (id) VALUES ('file-1'), ('file-2')`)
 		await client.query(
-			`INSERT INTO appointments (id, enp_user_id, status) VALUES
-				('appt-1', 'enp-1', 'pending'),
-				('appt-other', 'enp-1', 'pending')`
+			`INSERT INTO appointments (id, enp_user_id, session_mode, status) VALUES
+				('appt-1', 'enp-1', 'in_person', 'pending'),
+				('appt-other', 'enp-1', 'in_person', 'pending')`
 		)
 		await client.query(
 			`INSERT INTO quicksign_projects (

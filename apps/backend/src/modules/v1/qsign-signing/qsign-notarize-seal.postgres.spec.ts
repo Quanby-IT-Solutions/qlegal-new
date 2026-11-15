@@ -18,6 +18,10 @@ import { PdfSanitizeError, TrustAnchorStore, type CertificateSource } from "@rep
 
 import { pdfSanitizeToOrpc } from "@/common/signing/sanitize-pdf"
 
+import {
+	DROP_QSIGN_DOCUMENT_ACCESS_SQL,
+	qsignDocumentAccessCreateSql,
+} from "./qsign-pg-fixture-schema"
 import { setOpenValidEnpKeystoreForTest, type HeldEnpKeystore } from "./qsign-signing.enp"
 
 const testDatabaseUrl = process.env.SIGNING_REPLACE_TEST_DATABASE_URL
@@ -93,6 +97,7 @@ function publicAnchorPem(): string {
 }
 
 const SCHEMA_SQL = `
+${DROP_QSIGN_DOCUMENT_ACCESS_SQL}
 DROP TABLE IF EXISTS signing_audit_events CASCADE;
 DROP TABLE IF EXISTS signing_document_fields CASCADE;
 DROP TABLE IF EXISTS quicksign_signers CASCADE;
@@ -205,6 +210,8 @@ CREATE TABLE registry_acts (
 	document_url text,
 	updated_at timestamp
 );
+
+${qsignDocumentAccessCreateSql()}
 `
 
 class FakeFiles {
