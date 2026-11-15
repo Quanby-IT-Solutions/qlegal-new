@@ -3,6 +3,8 @@ import { ORPCError } from "@orpc/server"
 
 import { describePdfSanitizeFailure, PdfSanitizeError, sanitizePdfForSigning } from "@repo/signing"
 
+import { pdfLimits, StepTimeoutError, withTimeout, type PdfLimitSettings } from "./pdf-limits"
+
 const log = new Logger("PdfSanitize")
 
 /**
@@ -12,14 +14,32 @@ const log = new Logger("PdfSanitize")
  *
  * A file that cannot be processed throws `PdfSanitizeError`. The server log gets the stage, the
  * code and a redacted parser note (no document text); the client gets a message and a code.
+ *
+ * Capped: a file over the size or page cap is `PDF_TOO_LARGE` / `PDF_TOO_MANY_PAGES`, and a repair
+ * that runs past the time cap is `PDF_TOO_SLOW`, so one heavy or malformed file cannot stall work
+ * that waits on it.
  */
 export async function sanitizePdfBytes(
 	bytes: Uint8Array,
-	stage: "upload" | "backdrop" | "complete"
+	stage: "upload" | "backdrop" | "complete",
+	limits: Pick<PdfLimitSettings, "maxBytes" | "maxPages" | "sanitizeMs"> = pdfLimits()
 ): Promise<Uint8Array> {
 	try {
-		return (await sanitizePdfForSigning(bytes)).bytes
+		const { maxBytes, maxPages, sanitizeMs } = limits
+		// The same cap runs two ways: the repair checks its own clock between stages (so the QUA-653
+		// rebuild stops at the cap), and this race gives up on a single stage that never returns.
+		return (
+			await withTimeout(
+				sanitizePdfForSigning(bytes, { maxBytes, maxPages, maxMs: sanitizeMs }),
+				sanitizeMs
+			)
+		).bytes
 	} catch (error) {
+		if (error instanceof StepTimeoutError) {
+			const slow = new PdfSanitizeError("PDF_TOO_SLOW", { cause: error })
+			log.warn(`Refused a PDF at ${stage}: ${slow.pdfCode} (${bytes.length} bytes)`)
+			throw slow
+		}
 		if (error instanceof PdfSanitizeError) {
 			log.warn(
 				`Refused a PDF at ${stage}: ${describePdfSanitizeFailure(error)} (${bytes.length} bytes)`

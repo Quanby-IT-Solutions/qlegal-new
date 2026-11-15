@@ -518,6 +518,133 @@ describe("QsignSignerCeremony", () => {
 		expect(toastError).not.toHaveBeenCalledWith(expect.stringMatching(/Failed to locate/i))
 	})
 
+	describe("when Complete cannot seal this file (QUA-631)", () => {
+		async function completeEnp(user: ReturnType<typeof userEvent.setup>) {
+			await applyTypedSignature(user)
+			await user.click(screen.getByRole("button", { name: "Review & complete" }))
+			const tools = screen.getByRole("dialog", { name: "Signing tools" })
+			await user.click(within(tools).getByRole("checkbox", { name: QSIGN_ASSENT_WORDING }))
+			await user.click(within(tools).getByRole("button", { name: "Complete signature" }))
+		}
+		const refusal = () =>
+			Object.assign(
+				new Error(
+					"This file has more than 500 pages, which is the limit for signing. Split it into smaller files and re-upload."
+				),
+				{
+					code: "BAD_REQUEST",
+					status: 400,
+					data: { code: "PDF_TOO_MANY_PAGES", fileName: "Deed of Sale.pdf" },
+				}
+			)
+
+		it("AC5: says which file failed, why, and that the other documents are not affected", async () => {
+			const user = userEvent.setup()
+			completeSigning.mockRejectedValueOnce(refusal())
+			renderEnp(false)
+			await completeEnp(user)
+
+			const notice = await screen.findByTestId("qsign-seal-failure-notice")
+			expect(notice).toHaveAttribute("data-code", "PDF_TOO_MANY_PAGES")
+			expect(notice).toHaveTextContent("“Deed of Sale.pdf” could not be sealed.")
+			expect(notice).toHaveTextContent("more than 500 pages")
+			expect(notice).toHaveTextContent("Code: PDF_TOO_MANY_PAGES")
+			expect(notice).toHaveTextContent("Your other documents in this session are not affected.")
+			expect(toastError).toHaveBeenCalledWith(
+				expect.stringMatching(/^Deed of Sale\.pdf: .*500 pages/)
+			)
+		})
+
+		it("keeps the signing controls usable, so Complete can be tried again, and clears the notice", async () => {
+			const user = userEvent.setup()
+			completeSigning.mockRejectedValueOnce(refusal())
+			renderEnp(false)
+			await completeEnp(user)
+			await screen.findByTestId("qsign-seal-failure-notice")
+
+			const tools = screen.getByRole("dialog", { name: "Signing tools" })
+			const again = within(tools).getByRole("button", { name: "Complete signature" })
+			await waitFor(() => expect(again).toBeEnabled())
+			await user.click(again)
+			await waitFor(() => expect(completeSigning).toHaveBeenCalledTimes(2))
+			await waitFor(() => expect(screen.queryByTestId("qsign-seal-failure-notice")).toBeNull())
+		})
+
+		it("names no file when the server named none, and shows the toast text unchanged", async () => {
+			const user = userEvent.setup()
+			const friendly = "This PDF is password-protected or encrypted."
+			completeSigning.mockRejectedValueOnce(
+				Object.assign(new Error(friendly), { code: "BAD_REQUEST", status: 400 })
+			)
+			renderEnp(false)
+			await completeEnp(user)
+
+			const notice = await screen.findByTestId("qsign-seal-failure-notice")
+			expect(notice).toHaveTextContent("This document could not be sealed.")
+			expect(notice).toHaveTextContent(friendly)
+			expect(toastError).toHaveBeenCalledWith(friendly)
+		})
+
+		it("a busy session says 'try again' and does not claim the document failed", async () => {
+			const user = userEvent.setup()
+			completeSigning.mockRejectedValueOnce(
+				Object.assign(
+					new Error("Someone else is finishing a step on this document. Try again in a moment."),
+					{
+						code: "CONFLICT",
+						status: 409,
+						data: { code: "SIGNING_BUSY" },
+					}
+				)
+			)
+			renderEnp(false)
+			await completeEnp(user)
+
+			const notice = await screen.findByTestId("qsign-seal-failure-notice")
+			expect(notice).toHaveTextContent("Not sealed yet.")
+			expect(notice).toHaveTextContent("Try again in a moment.")
+			expect(notice).not.toHaveTextContent("could not be sealed")
+			expect(notice).toHaveTextContent(
+				"Someone else is finishing a step on this document. Try again in a moment."
+			)
+			// Nothing for the person to quote: no internal code on screen.
+			expect(notice).not.toHaveTextContent("SIGNING_BUSY")
+			expect(notice).not.toHaveTextContent("Code:")
+		})
+
+		it("a seal that took too long says 'try again', names the file and shows no code", async () => {
+			const user = userEvent.setup()
+			completeSigning.mockRejectedValueOnce(
+				Object.assign(
+					new Error(
+						"Sealing this document took too long, so nothing was changed. Try again in a moment. If it keeps happening, export it as a new, smaller PDF."
+					),
+					{
+						code: "UNPROCESSABLE_CONTENT",
+						status: 422,
+						data: { code: "SEAL_TIMEOUT", fileName: "Deed of Sale.pdf" },
+					}
+				)
+			)
+			renderEnp(false)
+			await completeEnp(user)
+
+			const notice = await screen.findByTestId("qsign-seal-failure-notice")
+			expect(notice).toHaveTextContent("“Deed of Sale.pdf” could not be sealed.")
+			expect(notice).toHaveTextContent("Try again in a moment.")
+			expect(notice).not.toHaveTextContent("SEAL_TIMEOUT")
+			expect(notice).not.toHaveTextContent("Code:")
+		})
+
+		it("shows no notice when Complete succeeds", async () => {
+			const user = userEvent.setup()
+			renderEnp(false)
+			await completeEnp(user)
+			await waitFor(() => expect(completeSigning).toHaveBeenCalledTimes(1))
+			expect(screen.queryByTestId("qsign-seal-failure-notice")).toBeNull()
+		})
+	})
+
 	describe("when the notarial backdrop cannot be prepared", () => {
 		const backdrop = () => vi.mocked(orpcClient.qsignSigning.getNotarialBackdrop)
 

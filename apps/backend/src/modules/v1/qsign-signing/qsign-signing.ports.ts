@@ -36,6 +36,17 @@ export type EnpHandoffContext = {
 export type EnpHandoffPrepared = {
 	/** HyperVerge logs the render would look up, fetched ahead of time. */
 	kycLogs?: KycLogsSource
+	/**
+	 * The document's original PDF, read and repaired before the transaction opens, so the heavy
+	 * parse and rewrite does not run while the appointment lock is held. Sanitizing is
+	 * deterministic, so these are the bytes the transaction would have produced itself.
+	 */
+	original?: { fileObjectId: string; bytes: Uint8Array }
+	/**
+	 * The file cannot be sealed (over a cap, encrypted, unreadable). Thrown by the caller before
+	 * any lock is taken, so a refused file never queues behind or in front of another document.
+	 */
+	refusal?: Error
 }
 
 /** What a seal reports back: the frame parts the sealed package went out without (QUA-630). */

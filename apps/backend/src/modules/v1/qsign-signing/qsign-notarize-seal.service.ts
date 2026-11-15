@@ -5,13 +5,16 @@ import { and, asc, eq, inArray, isNull, like } from "drizzle-orm"
 import type { SigningScope } from "@repo/contracts"
 import { enpProfiles, quicksignProjects, registryActs, signingAuditEvents } from "@repo/db/schema"
 import { clauseKeyForAct, type FrameSkipReport } from "@repo/notarial-pdf"
-import type { CertificateSource, TrustAnchorStore } from "@repo/signing"
+import { PdfSanitizeError, type CertificateSource, type TrustAnchorStore } from "@repo/signing"
 
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
+import { db } from "@/common/database/database.client"
 import {
 	NOTARIO_PRODUCT_NAME,
 	prefetchKycLogsForRender,
 } from "@/common/notarial/qlegal-notarial-render-adapter"
+import { pdfLimits, withTimeout } from "@/common/signing/pdf-limits"
+import { sanitizePdfBytes } from "@/common/signing/sanitize-pdf"
 import { notarialAnchorsConfigured } from "@/common/signing/signing-host.config"
 import { ORG_SEAL_SOURCE, TRUST_ANCHORS } from "@/common/signing/signing.tokens"
 import { FilesService } from "@/modules/v1/files/files.service"
@@ -33,8 +36,10 @@ import {
 	sha256Hex,
 	withNotaryCertificateInk,
 	type ComposedQsignPackage,
+	type NotarizedPackageInput,
 } from "./qsign-notarize-package"
 import { certificateLayoutVersionForNotaryField } from "./qsign-notary-certificate-field"
+import { sealFailure } from "./qsign-seal-failure"
 import { handoffEnpNotarization, type HeldEnpKeystore } from "./qsign-signing.enp"
 import { readCeremonyLink, type SigningTx } from "./qsign-signing.lock"
 import type {
@@ -126,20 +131,84 @@ export class QsignNotarizedPackageBuilder implements PackageBuilder {
 	}
 
 	/**
-	 * Before the transaction opens: fetch the HyperVerge logs the render would look up, so the
-	 * transaction answers them from memory instead of taking a second pool connection.
+	 * Before the transaction opens, with no locks held: fetch the HyperVerge logs the render would
+	 * look up, so the transaction answers them from memory instead of taking a second pool
+	 * connection, and read and repair the original PDF, so the heavy parse and rewrite does not run
+	 * while the appointment lock is held. A file over a cap, or one that cannot be repaired, is
+	 * returned as a `refusal` for the caller to throw before it takes any lock.
 	 */
 	async prepare(scope: SigningScope): Promise<EnpHandoffPrepared | undefined> {
-		if (!this.kycLogs) return undefined
-		const ref =
+		const prepared: EnpHandoffPrepared = {}
+		if (this.kycLogs) {
+			const ref =
+				scope.kind === "quicksign"
+					? ({ kind: "quicksign", projectId: scope.quicksignProjectId } as const)
+					: ({
+							kind: "meeting",
+							appointmentId: scope.appointmentId,
+							documentFileObjectId: scope.documentFileObjectId,
+						} as const)
+			// A failed prefetch means "no logs prepared", as before; the original is still checked.
+			prepared.kycLogs = await prefetchKycLogsForRender(ref, this.kycLogs).catch(() => undefined)
+		}
+		Object.assign(prepared, await this.preflightOriginal(scope))
+		return prepared.kycLogs || prepared.original || prepared.refusal ? prepared : undefined
+	}
+
+	/** The primary project's file and title, read on the pool before any lock is taken. */
+	protected async locatePrimary(
+		scope: SigningScope
+	): Promise<{ projectId: string; title: string; documentFileObjectId: string } | null> {
+		const link = await readCeremonyLink(db, scope)
+		if (link.projectIds.length === 0) return null
+		const rows = await db
+			.select({
+				id: quicksignProjects.id,
+				title: quicksignProjects.title,
+				documentFileObjectId: quicksignProjects.documentFileObjectId,
+			})
+			.from(quicksignProjects)
+			.where(inArray(quicksignProjects.id, link.projectIds))
+			.orderBy(asc(quicksignProjects.id))
+		const primary =
 			scope.kind === "quicksign"
-				? ({ kind: "quicksign", projectId: scope.quicksignProjectId } as const)
-				: ({
-						kind: "meeting",
-						appointmentId: scope.appointmentId,
-						documentFileObjectId: scope.documentFileObjectId,
-					} as const)
-		return { kycLogs: await prefetchKycLogsForRender(ref, this.kycLogs) }
+				? rows.find(row => row.id === scope.quicksignProjectId)
+				: rows.find(row => row.documentFileObjectId === scope.documentFileObjectId)
+		const row = primary ?? rows[0]
+		return row
+			? { projectId: row.id, title: row.title, documentFileObjectId: row.documentFileObjectId }
+			: null
+	}
+
+	/** The stored original, from storage on the pool (not the signing transaction). */
+	protected readOriginalOnPool(fileObjectId: string): Promise<Buffer> {
+		return this.files.readStoredFileBuffer(fileObjectId)
+	}
+
+	/**
+	 * Read and repair the original with no lock held. Only a refusal the user can act on (a cap, an
+	 * encrypted or unreadable file) is reported; any other trouble means "nothing prepared" and the
+	 * transaction does the same work itself, as it always did.
+	 */
+	private async preflightOriginal(
+		scope: SigningScope
+	): Promise<Pick<EnpHandoffPrepared, "original" | "refusal">> {
+		let primary: Awaited<ReturnType<QsignNotarizedPackageBuilder["locatePrimary"]>> = null
+		try {
+			primary = await this.locatePrimary(scope)
+			if (!primary) return {}
+			const stored = await this.readOriginalOnPool(primary.documentFileObjectId)
+			if (!stored?.length || stored.subarray(0, 4).toString("ascii") !== "%PDF") return {}
+			const bytes = await sanitizePdfBytes(stored, "complete")
+			return { original: { fileObjectId: primary.documentFileObjectId, bytes } }
+		} catch (error) {
+			if (primary && error instanceof PdfSanitizeError) {
+				return {
+					refusal: sealFailure(error, { projectId: primary.projectId, title: primary.title }),
+				}
+			}
+			return {}
+		}
 	}
 
 	async compose(input: {
@@ -150,7 +219,11 @@ export class QsignNotarizedPackageBuilder implements PackageBuilder {
 		orgSeal: CertificateSource | null
 		openPassword?: string | null
 	}): Promise<ComposedQsignPackage> {
-		const original = await this.readOriginal(input.tx, input.project.documentFileObjectId)
+		const preflight = input.ctx.prepared?.original
+		const preSanitized = preflight?.fileObjectId === input.project.documentFileObjectId
+		const original = preSanitized
+			? Buffer.from(preflight.bytes)
+			: await this.readOriginal(input.tx, input.project.documentFileObjectId)
 		if (!original?.length || original.subarray(0, 4).toString("ascii") !== "%PDF") {
 			throw new ORPCError("BAD_REQUEST", { message: "The original PDF is not available." })
 		}
@@ -167,16 +240,28 @@ export class QsignNotarizedPackageBuilder implements PackageBuilder {
 			sealedInput.affiants.length,
 			clauseKeyForAct(sealedInput.actType)
 		)
-		return composeQsignNotarizedPackageWithReport({
-			originalPdf: original,
-			signatures,
-			renderInput: sealedInput,
-			signingKey: input.material.signingKey,
-			certificate: input.material.certificate,
-			orgSeal: input.orgSeal,
-			layoutVersion,
-			openPassword: input.openPassword ?? null,
-		})
+		// Every read on `tx` is done. What is left is PDF work with no connection, so it can be
+		// abandoned at the cap without leaving a query running on a transaction that has rolled
+		// back. The caller turns the timeout into a friendly error and the lock is released.
+		return withTimeout(
+			this.composePackage({
+				originalPdf: original,
+				signatures,
+				renderInput: sealedInput,
+				signingKey: input.material.signingKey,
+				certificate: input.material.certificate,
+				orgSeal: input.orgSeal,
+				layoutVersion,
+				preSanitized,
+				openPassword: input.openPassword ?? null,
+			}),
+			pdfLimits().sealMs
+		)
+	}
+
+	/** The PDF work itself: merge, certificate, stamp and sign. Pure; it uses no connection. */
+	protected composePackage(input: NotarizedPackageInput): Promise<ComposedQsignPackage> {
+		return composeQsignNotarizedPackageWithReport(input)
 	}
 }
 
@@ -233,14 +318,20 @@ export class QsignNotarizeSealService implements QsignEnpHandoff {
 		// qpdf can encrypt the package ahead of both signatures. The same value is hashed and
 		// stored (scrypt + AES-256-GCM copy) by createQsignDocumentAccess below, on this tx.
 		const openPassword = shouldEncryptQsignNotarizedPdf() ? generateQsignDocumentPassword() : null
-		const { bytes, frameSkips, verificationCode, encrypted } = await this.builder().compose({
-			tx: ctx.tx,
-			ctx,
-			project: primary,
-			material,
-			orgSeal: this.orgSeal,
-			openPassword,
-		})
+		// One file's failure names that file and says why. The transaction rolls back, so the other
+		// documents in the session are untouched and the lock is released.
+		const { bytes, frameSkips, verificationCode, encrypted } = await this.builder()
+			.compose({
+				tx: ctx.tx,
+				ctx,
+				project: primary,
+				material,
+				orgSeal: this.orgSeal,
+				openPassword,
+			})
+			.catch((error: unknown) => {
+				throw sealFailure(error, { projectId: primary.id, title: primary.title })
+			})
 		if (openPassword && !encrypted) {
 			this.log.warn(`Sealed project ${primary.id} without a PDF password (encryption unavailable).`)
 		}

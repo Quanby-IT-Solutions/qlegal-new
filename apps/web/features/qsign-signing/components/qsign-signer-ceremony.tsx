@@ -41,6 +41,7 @@ import {
 	type CeremonyRole,
 } from "../lib/ceremony-fields"
 import { isQsignNotaryNotPresent, isQsignStepUp } from "../lib/is-step-up"
+import { describeSealFailure, sealFailureText, type QsignSealFailure } from "../lib/seal-failure"
 import {
 	frameSkipsFromCompleteResult,
 	loadQsignNotarialBackdropOutcome,
@@ -53,6 +54,7 @@ import {
 	QsignDocumentUnavailable,
 } from "./qsign-backdrop-failure-notice"
 import { QsignFrameSkipNotice } from "./qsign-frame-skip-notice"
+import { QsignSealFailureNotice } from "./qsign-seal-failure-notice"
 
 type CeremonyClient = {
 	qsignSigning: {
@@ -188,6 +190,8 @@ export function QsignSignerCeremony({
 		[fieldOwnerId, signer.role]
 	)
 	const [documentUrl, setDocumentUrl] = useState<string | null>(null)
+	// Which file Complete could not seal, and why. Cleared when Complete is tried again.
+	const [sealFailure, setSealFailure] = useState<QsignSealFailure | null>(null)
 	// Set when the composed preview could not be built: the original pages are shown and signing goes on.
 	const [backdropFailure, setBackdropFailure] = useState<QsignBackdropFailure | null>(null)
 	const backdropRef = useRef<QsignNotarialBackdrop | null>(null)
@@ -417,6 +421,7 @@ export function QsignSignerCeremony({
 			aria-label={`${signer.name} signing`}
 			className={cn(fill && "flex h-full min-h-0 flex-1 flex-col", className)}
 		>
+			<QsignSealFailureNotice failure={sealFailure} className="mb-2" />
 			<QsignBackdropFailureNotice failure={backdropFailure} className="mb-2" />
 			{signer.role === "enp" ? <QsignFrameSkipNotice skips={frameSkips} className="mb-2" /> : null}
 			{unviewable ? (
@@ -451,6 +456,7 @@ export function QsignSignerCeremony({
 								peerFields={peerFields}
 								fill={fill}
 								onClose={onClose}
+								onCompleteFailed={setSealFailure}
 								onClearField={readOnly ? undefined : clearField}
 								onRotateField={readOnly ? undefined : rotateField}
 								turnNotice={
@@ -563,6 +569,7 @@ function CeremonyBody({
 	peerFields,
 	fill,
 	onClose,
+	onCompleteFailed,
 	onClearField,
 	onRotateField,
 	turnNotice,
@@ -587,6 +594,8 @@ function CeremonyBody({
 	peerFields: SigningUiField[]
 	fill?: boolean
 	onClose?: () => void
+	/** Complete was refused: which file and why. Called with null when Complete is tried again. */
+	onCompleteFailed?: (failure: QsignSealFailure | null) => void
 	/** Per-field redo: clear one of the signer's fields before it is signed again. */
 	onClearField?: (fieldId: string) => Promise<void>
 	/** AD4: persist the next 90° step for one of the signer's own fields. */
@@ -643,10 +652,13 @@ function CeremonyBody({
 
 	function runComplete() {
 		setCompleting(true)
+		onCompleteFailed?.(null)
 		void api
 			.complete()
 			.catch(error => {
-				toast.error(getOrpcMutationErrorMessage(error, "Could not complete signing."))
+				const failure = describeSealFailure(error, "Could not complete signing.")
+				onCompleteFailed?.(failure)
+				toast.error(sealFailureText(failure))
 			})
 			.finally(() => {
 				setCompleting(false)

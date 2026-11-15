@@ -78,6 +78,8 @@ jest.mock("@/common/database/database.client", () => ({
 		update: jest.fn(),
 		delete: jest.fn(),
 		transaction: jest.fn(),
+		// The lock-wait cap runs one statement at the start of every signing transaction.
+		execute: jest.fn(async () => undefined),
 	},
 }))
 
@@ -171,6 +173,7 @@ const database = db as unknown as {
 	update: jest.Mock
 	delete: jest.Mock
 	transaction: jest.Mock
+	execute: jest.Mock
 }
 
 const canActForEnp = secretaryCanActForEnp as jest.MockedFunction<typeof secretaryCanActForEnp>

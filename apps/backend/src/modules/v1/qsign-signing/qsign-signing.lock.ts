@@ -1,10 +1,13 @@
 import { ORPCError } from "@orpc/server"
-import { and, asc, eq } from "drizzle-orm"
+import { and, asc, eq, sql } from "drizzle-orm"
 
 import type { SigningScope } from "@repo/contracts"
 import { appointments, quicksignProjects } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
+import { pdfLimits } from "@/common/signing/pdf-limits"
+
+import { isLockTimeout, signingBusy } from "./qsign-lock-timeout"
 
 export type SigningTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
 
@@ -180,11 +183,18 @@ export async function runSigningTransaction<T>(
 	for (let attempt = 1; attempt <= SIGNING_LOCK_ATTEMPTS; attempt++) {
 		try {
 			return await db.transaction(async tx => {
+				// Waiting for a lock another document's seal holds is bounded: past the cap the
+				// ceremony is refused with a friendly "try again", not left to hang. Local to this
+				// transaction, so it never leaks to the pooled connection's next user.
+				await tx.execute(
+					sql`select set_config('lock_timeout', ${`${pdfLimits().lockWaitMs}ms`}, true)`
+				)
 				await lockSigningScope(tx, scope, options)
 				return work(tx)
 			})
 		} catch (error) {
 			if (error instanceof SigningLinkChangedError && attempt < SIGNING_LOCK_ATTEMPTS) continue
+			if (isLockTimeout(error)) throw signingBusy()
 			throw error
 		}
 	}

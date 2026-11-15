@@ -101,6 +101,11 @@ export type NotarizedPackageInput = {
 	 */
 	layoutVersion?: number
 	/**
+	 * `originalPdf` already went through the repair step (the seal does it before the transaction
+	 * opens). Repairing is deterministic, so skipping it here changes nothing but the time spent.
+	 */
+	preSanitized?: boolean
+	/**
 	 * The document's open password (QSIGN_ENCRYPT_NOTARIZED_PDF). When set, the stamped
 	 * package is sanitized, encrypted with qpdf (AES-256) and only then signed by the ENP
 	 * and the platform seal. Absent: signed unencrypted, exactly as before.
@@ -150,7 +155,9 @@ async function composeQsignNotarizedPackageBytes(
 ): Promise<ComposedQsignPackage> {
 	// One shared repair for every file: the preview backdrop and the upload run the same step, so
 	// the bytes merged, stamped and signed here are the bytes the signer placed fields on.
-	const original = await sanitizePdfBytes(input.originalPdf, "complete")
+	const original = input.preSanitized
+		? input.originalPdf
+		: await sanitizePdfBytes(input.originalPdf, "complete")
 	const merged = await mergeSignatures(original, input.signatures)
 	const layoutVersion =
 		input.layoutVersion ??

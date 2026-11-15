@@ -741,6 +741,9 @@ export class QsignSigningService {
 			party.caller.role === "notary"
 				? await handoff.prepare?.(input.scope).catch(() => undefined)
 				: undefined
+		// A file that cannot be sealed (over a cap, encrypted, unreadable) is refused here, before
+		// any lock is taken, so it never queues behind or in front of another document.
+		if (prepared?.refusal) throw prepared.refusal
 		try {
 			await runSigningTransaction(input.scope, options, async tx => {
 				frameSkips = []
