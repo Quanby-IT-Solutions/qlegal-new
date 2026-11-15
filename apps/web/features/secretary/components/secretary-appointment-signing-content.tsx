@@ -78,8 +78,11 @@ function SecretarySigningDocumentCard({
 	const signersQ = useListMeetingDocumentSignersQuery(appointmentId, attachment.fileObjectId, {
 		pollWhileSigning: false,
 	})
+	// Before any signer rows exist the signers listing cannot report a provider, so fall
+	// back to the attachment's own qsign project (set by Set up signing).
 	const isQsignDocument =
-		(signersQ.data as ListMeetingDocumentSignersResult | undefined)?.signingProvider === "qsign"
+		(signersQ.data as ListMeetingDocumentSignersResult | undefined)?.signingProvider === "qsign" ||
+		(attachment.signingProvider === "qsign" && Boolean(attachment.quicksignProjectId?.trim()))
 	const isPreSigned = attachment.signingMode === "pre_signed"
 	const showCreateProject = needsSigningProject(attachment) && !isQsignDocument
 	const feeSet =

@@ -140,7 +140,12 @@ function PreSessionDocumentRow({
 		pollWhileSigning: false,
 	})
 	const signers = signersQ.data as ListMeetingDocumentSignersResult | undefined
-	const isQsign = isQsignSigningProvider(signers?.signingProvider)
+	// Before any signer rows exist the signers listing cannot report a provider, so fall
+	// back to the attachment's own qsign project (set by Set up signing). Without this the
+	// row stays on "Needs setup" and never offers Add Signers or Plot fields.
+	const isQsign =
+		isQsignSigningProvider(signers?.signingProvider) ||
+		(attachment.signingProvider === "qsign" && Boolean(attachment.quicksignProjectId?.trim()))
 	const hasDcProject = Boolean(attachment.doconchainProjectUuid?.trim())
 	const statusQ = useFieldPlacementStatusQuery(scope, { enabled: isQsign })
 	const status = statusQ.data
