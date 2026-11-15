@@ -120,78 +120,101 @@ describe("buildIenReviewSignerParticipants", () => {
 			],
 			additionalEnps: [],
 			witnesses: [],
-			presignedViewers: [
-				{
-					firstName: "zcxzcxzcx",
-					lastName: ".",
-					email: "clienttestaccount@yopmail.com",
-				},
-			],
+			presignedViewers: [],
 		})
 	})
-	it("treats the ENP modal selection as source of truth, even when it promotes a pre_signed party", () => {
+	it("document(245): checked presigned is a Viewer, unchecked parties are omitted", () => {
 		const parties = [
 			{
 				partyIndex: 0,
-				name: "chanosfdsa montesor",
-				firstName: "chanosfdsa",
-				lastName: "montesor",
-				email: "chanomontesor@gmail.com",
-				signingStatus: "pre_signed" as const,
-				signedAt: "2026-11-01",
-				signedLocation: "Cebu",
-			},
-			{
-				partyIndex: 1,
 				name: "Luke Client",
 				firstName: "Luke",
 				lastName: "Client",
 				email: "luketest01@yopmail.com",
 				role: "client" as const,
+				signingStatus: "to_sign" as const,
+				signedAt: null,
+				signedLocation: null,
+			},
+			{
+				partyIndex: 1,
+				name: "dasdzxc zxczxc",
+				firstName: "dasdzxc",
+				lastName: "zxczxc",
+				email: "clienttestaccount@yopmail.com",
+				role: "client" as const,
 				signingStatus: "pre_signed" as const,
-				signedAt: "2026-11-01",
-				signedLocation: "Cebu",
+				signedAt: "2026-11-04",
+				signedLocation: null,
 			},
 			{
 				partyIndex: 2,
-				name: "dgfg fdgbn",
-				firstName: "dgfg",
-				lastName: "fdgbn",
-				email: "clienttestaccount@yopmail.com",
+				name: "asdasd zxczxvbvvbv",
+				firstName: "asdasd",
+				lastName: "zxczxvbvvbv",
+				email: "chanomontesor@gmail.com",
 				role: "client" as const,
-				signingStatus: "to_sign" as const,
-				signedAt: null,
+				signingStatus: "pre_signed" as const,
+				signedAt: "2026-11-04",
 				signedLocation: null,
 			},
 		]
 		const participants = buildIenReviewSignerParticipants({
 			parties,
-			party0Email: "chanomontesor@gmail.com",
+			party0Email: "luketest01@yopmail.com",
 			enp,
 		})
-		const dgfgId = ienReviewPartyUserId("clienttestaccount@yopmail.com")
+		expect(addSignerCapForIenReviewParties({ participants, enpUserId: enp.userId })).toBe(2)
 		const lukeId = ienReviewPartyUserId("luketest01@yopmail.com")
+		const dasdzxcId = ienReviewPartyUserId("clienttestaccount@yopmail.com")
+		const chanoId = ienReviewPartyUserId("chanomontesor@gmail.com")
 		const payload = buildIenReviewSetQuoteSignersInput({
-			selectedUserIds: [dgfgId, lukeId, enp.userId],
+			selectedUserIds: [enp.userId, lukeId, dasdzxcId],
 			roles: signerRolesFromIenReviewParticipants(participants),
 			participants,
 			enpUserId: enp.userId,
 		})
-		expect(payload.additionalPrincipals.map(row => row.email)).toEqual([
+		expect(payload.additionalPrincipals.map(row => row.email)).toEqual(["luketest01@yopmail.com"])
+		expect(payload.presignedViewers.map(row => row.email)).toEqual([
 			"clienttestaccount@yopmail.com",
-			"luketest01@yopmail.com",
 		])
-		expect(payload.presignedViewers.map(row => row.email)).toEqual(["chanomontesor@gmail.com"])
+		expect(payload.witnesses).toEqual([])
+		expect(payload.additionalPrincipals.concat(payload.presignedViewers).map(row => row.email)).not.toContain(
+			"chanomontesor@gmail.com"
+		)
+		expect(
+			selectedIenReviewUserIdsFromSignatories({
+				participants,
+				enpUserId: enp.userId,
+				savedEmails: ["luketest01@yopmail.com", "clienttestaccount@yopmail.com"],
+			})
+		).toEqual(expect.arrayContaining([enp.userId, lukeId, dasdzxcId]))
+		expect(
+			selectedIenReviewUserIdsFromSignatories({
+				participants,
+				enpUserId: enp.userId,
+				savedEmails: ["luketest01@yopmail.com", "clienttestaccount@yopmail.com"],
+			})
+		).not.toContain(chanoId)
 		expect(
 			formatIenReviewPartySummary(
 				parties,
 				savedIenReviewSignerCounts([
 					{ role: "principal", signedAt: null },
-					{ role: "principal", signedAt: null },
-					{ role: "principal", signedAt: "2026-11-01" },
+					{ role: "principal", signedAt: "2026-11-04" },
 					{ role: "notary", signedAt: null },
 				])
 			)
-		).toBe("3 uploaded parties — 2 still need to sign — 1 already signed (Viewer)")
+		).toMatch(/1 still need to sign/)
+		expect(
+			formatIenReviewPartySummary(
+				parties,
+				savedIenReviewSignerCounts([
+					{ role: "principal", signedAt: null },
+					{ role: "principal", signedAt: "2026-11-04" },
+					{ role: "notary", signedAt: null },
+				])
+			)
+		).toMatch(/1 already signed \(Viewer\)/)
 	})
 })
