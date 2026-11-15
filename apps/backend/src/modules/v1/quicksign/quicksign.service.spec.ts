@@ -1411,6 +1411,140 @@ describe("QuicksignService", () => {
 		})
 	})
 
+	describe("meeting roster sync user link (QUA-657)", () => {
+		const signer = (id: string, role: "principal" | "witness" | "notary", email: string) => ({
+			id,
+			projectId: "qs-1",
+			firstName: "A",
+			lastName: "B",
+			email,
+			role,
+			sequenceOrder: 1,
+			userId: null,
+			signedAt: null,
+			createdAt: new Date("2026-06-15T00:00:00.000Z"),
+			updatedAt: new Date("2026-06-15T00:00:00.000Z"),
+		})
+
+		it("records the user each project signer row was assigned to on the rows it persists", async () => {
+			const { service } = createService()
+			const setSigners = jest.fn().mockResolvedValue(undefined)
+			;(service as any).meetingSigners = { setMeetingDocumentSigners: setSigners }
+			jest.spyOn(service as any, "ensureWitnessSessionParticipants").mockResolvedValue(undefined)
+			jest
+				.spyOn(service as any, "resolveOptionalPlatformUserIdForWitnessEmail")
+				.mockImplementation(async (email: unknown) =>
+					email === "witness@example.com" ? "witness-user" : null
+				)
+
+			await (service as any).applyMeetingSignersForFinalize(
+				ctx,
+				"appt-1",
+				"file-1",
+				[
+					signer("s-principal", "principal", "client-old-address@example.com"),
+					signer("s-witness", "witness", "witness@example.com"),
+					signer("s-unknown", "witness", "not-a-user@example.com"),
+					signer("s-enp", "notary", "enp@example.com"),
+				],
+				"client-1",
+				false,
+				false,
+				"enp@example.com"
+			)
+
+			type PersistedRow = { email: string; userId: string | null }
+			const [, , , assignments, options] = setSigners.mock.calls[0] as [
+				unknown,
+				unknown,
+				unknown,
+				unknown,
+				{ quicksignSignerRows: PersistedRow[] },
+			]
+			expect(assignments).toEqual([
+				{ userId: "client-1", role: "principal" },
+				{ userId: "witness-user", role: "witness" },
+				{ userId: "enp-1", role: "notary" },
+			])
+			const byEmail = new Map<string, string | null>(
+				options.quicksignSignerRows.map(row => [row.email, row.userId])
+			)
+			// The principal row maps to the booking client although its email is not theirs.
+			expect(byEmail.get("client-old-address@example.com")).toBe("client-1")
+			expect(byEmail.get("witness@example.com")).toBe("witness-user")
+			expect(byEmail.get("enp@example.com")).toBe("enp-1")
+			// A signer that did not resolve to an account gets no link.
+			expect(byEmail.get("not-a-user@example.com")).toBeNull()
+		})
+	})
+
+	describe("assertEnpLocationReadyForInvites (QUA-659)", () => {
+		const row = {
+			...baseProject,
+			appointmentId: "appt-1",
+			witnessSigningInvitesSentAt: null as Date | null,
+		}
+
+		afterEach(() => {
+			// A skipped branch leaves its queued select result behind.
+			mockDb.select.mockReset()
+		})
+
+		function rowsOnce(rows: unknown[]) {
+			const limit = jest.fn().mockResolvedValue(rows)
+			const where = jest.fn().mockReturnValue({ limit })
+			mockDb.select.mockReturnValueOnce({ from: jest.fn().mockReturnValue({ where }) })
+		}
+
+		function arrange(opts?: {
+			project?: Partial<typeof row>
+			targets?: unknown[]
+			sequentialInvites?: boolean
+		}) {
+			const { service } = createService()
+			rowsOnce([{ ...row, ...opts?.project }])
+			rowsOnce([{ sessionMode: "in_person", kind: "quicksign", notarizationType: "ien" }])
+			jest.spyOn(service as any, "loadEnpRow").mockResolvedValue({ email: "enp@example.com" })
+			jest.spyOn(service as any, "loadSigners").mockResolvedValue([])
+			jest
+				.spyOn(service as any, "isIenSequentialInviteAppointment")
+				.mockResolvedValue(opts?.sequentialInvites ?? true)
+			jest
+				.spyOn(service as any, "resolveWitnessInviteTargets")
+				.mockResolvedValue(opts?.targets ?? [{ userId: "witness-1" }])
+			const anchor = jest
+				.spyOn(service as any, "assertFreshEnpPresenceAnchor")
+				.mockRejectedValue(
+					new Error("Set the ENP signing location before sending IEN signing links.")
+				)
+			return { service, anchor }
+		}
+
+		it("raises the signing-location error when the witness invites are due and no anchor is fresh", async () => {
+			const { service, anchor } = arrange()
+			await expect((service as any).assertEnpLocationReadyForInvites("qs-1")).rejects.toThrow(
+				"Set the ENP signing location"
+			)
+			expect(anchor).toHaveBeenCalledWith("appt-1")
+		})
+
+		it.each([
+			[
+				"the witness invites already went out",
+				{ project: { witnessSigningInvitesSentAt: new Date() } },
+			],
+			["there is no witness to email", { targets: [] }],
+			["the appointment sends no sequential invites", { sequentialInvites: false }],
+			["the project is not linked to a meeting", { project: { appointmentId: null } }],
+		])("does not check the location when %s", async (_name, opts) => {
+			const { service, anchor } = arrange(opts as Parameters<typeof arrange>[0])
+			await expect(
+				(service as any).assertEnpLocationReadyForInvites("qs-1")
+			).resolves.toBeUndefined()
+			expect(anchor).not.toHaveBeenCalled()
+		})
+	})
+
 	describe("sendIenSigningLinkDm", () => {
 		it("notifies the recipient in realtime after sending the signing link DM", async () => {
 			const { service, events, messages } = createService()

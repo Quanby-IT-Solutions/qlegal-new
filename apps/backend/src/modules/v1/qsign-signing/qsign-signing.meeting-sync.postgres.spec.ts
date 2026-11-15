@@ -3,6 +3,10 @@
  * meeting_signature_requests row must be marked signed in the same transaction. Otherwise
  * assertNotaryLast still sees the principal as pending and the ENP gets 409 NOTARY_SIGNS_LAST.
  *
+ * The inverse (QUA-657): a meeting-scope Complete stamps the linked project's QuickSign signer
+ * through quicksign_signers.user_id, in the same transaction, so the ceremony opened from the
+ * ENP review card's "Sign as notary" is not stuck on "Waiting for signers". Never by email.
+ *
  * Skips unless MEETSYNC_TEST_DATABASE_URL is a loopback database named qlegal_meetsync and
  * DATABASE_URL is that same database. Keep the password in the environment, not in this file.
  */
@@ -90,6 +94,7 @@ CREATE TABLE file_objects (id text PRIMARY KEY);
 CREATE TABLE appointments (
 	id text PRIMARY KEY,
 	enp_user_id text NOT NULL REFERENCES users (id),
+	session_mode text,
 	status text,
 	decline_reason text,
 	updated_at timestamp
@@ -123,6 +128,7 @@ CREATE TABLE quicksign_signers (
 	project_id text NOT NULL REFERENCES quicksign_projects (id) ON DELETE CASCADE,
 	role text NOT NULL,
 	email text NOT NULL,
+	user_id text REFERENCES users (id) ON DELETE SET NULL,
 	signed_at timestamp,
 	updated_at timestamp
 );
@@ -231,8 +237,8 @@ suite("QSIGN linked meeting request sync on Postgres", () => {
 		)
 		await client.query(`INSERT INTO file_objects (id) VALUES ('file-1'), ('file-2')`)
 		await client.query(
-			`INSERT INTO appointments (id, enp_user_id, status, updated_at)
-			 VALUES ('appt-1', 'enp-1', 'pending', '2026-11-01T00:00:00.000Z')`
+			`INSERT INTO appointments (id, enp_user_id, session_mode, status, updated_at)
+			 VALUES ('appt-1', 'enp-1', 'in_person', 'pending', '2026-11-01T00:00:00.000Z')`
 		)
 		await client.query(
 			`INSERT INTO quicksign_projects (
@@ -242,11 +248,11 @@ suite("QSIGN linked meeting request sync on Postgres", () => {
 				('project-free', 'enp-1', 'file-2', NULL, 'qsign', 'pending_signatures')`
 		)
 		await client.query(
-			`INSERT INTO quicksign_signers (id, project_id, role, email) VALUES
-				('signer-principal', 'project-linked', 'principal', 'ada@example.com'),
-				('signer-witness', 'project-linked', 'witness', 'juan@example.com'),
-				('signer-notary', 'project-linked', 'notary', 'enp@example.com'),
-				('signer-free', 'project-free', 'principal', 'ada@example.com')`
+			`INSERT INTO quicksign_signers (id, project_id, role, email, user_id) VALUES
+				('signer-principal', 'project-linked', 'principal', 'ada@example.com', 'principal-1'),
+				('signer-witness', 'project-linked', 'witness', 'juan@example.com', 'juan'),
+				('signer-notary', 'project-linked', 'notary', 'enp@example.com', 'enp-1'),
+				('signer-free', 'project-free', 'principal', 'ada@example.com', NULL)`
 		)
 		await client.query(
 			`INSERT INTO meeting_signature_requests (
@@ -273,11 +279,11 @@ suite("QSIGN linked meeting request sync on Postgres", () => {
 		await client.query(`DELETE FROM quicksign_signers`)
 		await client.query(`DELETE FROM meeting_signature_requests`)
 		await client.query(
-			`INSERT INTO quicksign_signers (id, project_id, role, email) VALUES
-				('signer-principal', 'project-linked', 'principal', 'ada@example.com'),
-				('signer-witness', 'project-linked', 'witness', 'juan@example.com'),
-				('signer-notary', 'project-linked', 'notary', 'enp@example.com'),
-				('signer-free', 'project-free', 'principal', 'ada@example.com')`
+			`INSERT INTO quicksign_signers (id, project_id, role, email, user_id) VALUES
+				('signer-principal', 'project-linked', 'principal', 'ada@example.com', 'principal-1'),
+				('signer-witness', 'project-linked', 'witness', 'juan@example.com', 'juan'),
+				('signer-notary', 'project-linked', 'notary', 'enp@example.com', 'enp-1'),
+				('signer-free', 'project-free', 'principal', 'ada@example.com', NULL)`
 		)
 		await client.query(
 			`INSERT INTO meeting_signature_requests (
@@ -298,7 +304,7 @@ suite("QSIGN linked meeting request sync on Postgres", () => {
 		)
 	})
 
-	function service() {
+	function service(nextTurn?: unknown) {
 		const files = {
 			getSignedDownloadUrlById: async () => ({
 				url: "https://signed.example/object",
@@ -317,7 +323,7 @@ suite("QSIGN linked meeting request sync on Postgres", () => {
 			},
 		}
 		// files, stepUp, nextTurn, anchors, enpHandoff
-		return new SigningService(files as never, undefined, undefined, undefined, handoff)
+		return new SigningService(files as never, undefined, nextTurn as never, undefined, handoff)
 	}
 
 	async function insertQuicksignField(args: {
@@ -486,12 +492,13 @@ suite("QSIGN linked meeting request sync on Postgres", () => {
 		const after = await signerState()
 		expect(after.quicksign.find(row => row.id === "signer-free")?.signed_at).not.toBeNull()
 		expect(after.quicksign.find(row => row.id === "signer-principal")?.signed_at).toBeNull()
-		expect(after.meeting.every(row => row.status === "pending" && row.signed_at === null)).toBe(true)
+		expect(after.meeting.every(row => row.status === "pending" && row.signed_at === null)).toBe(
+			true
+		)
 	})
 
-	it("does not stamp linked QuickSign signers when the principal completes on meeting scope", async () => {
+	async function completePrincipalOnMeeting(api: SigningApi) {
 		await insertMeetingField({ id: "meet-principal", userId: "principal-1", role: "principal" })
-		const api = service()
 		await api.signSigningField("principal-1", {
 			scope: meetingScope,
 			fieldId: "meet-principal",
@@ -502,12 +509,152 @@ suite("QSIGN linked meeting request sync on Postgres", () => {
 			scope: meetingScope,
 			assentVersionId: "assent-1",
 		})
+	}
+
+	it("stamps the linked QuickSign signer by its user link when the principal completes on meeting scope", async () => {
+		await completePrincipalOnMeeting(service())
 		const after = await signerState()
 		expect(after.meeting.find(row => row.id === "req-principal")).toMatchObject({
 			status: "signed",
 			signed_at: expect.any(String),
 		})
-		expect(after.quicksign.find(row => row.id === "signer-principal")?.signed_at).toBeNull()
+		expect(after.quicksign.find(row => row.id === "signer-principal")?.signed_at).not.toBeNull()
+		// Only the caller's own linked row moves. The roster behind it does not.
+		expect(after.quicksign.find(row => row.id === "signer-witness")?.signed_at).toBeNull()
+		expect(after.quicksign.find(row => row.id === "signer-notary")?.signed_at).toBeNull()
 		expect(after.meeting.find(row => row.id === "req-witness")?.status).toBe("pending")
+	})
+
+	it("matches by user link only: a same-email row with no link, or on an unlinked project, stays unsigned", async () => {
+		await client.query(
+			`INSERT INTO quicksign_signers (id, project_id, role, email, user_id)
+			 VALUES ('signer-decoy', 'project-linked', 'principal', 'ada@example.com', NULL)`
+		)
+		await client.query(
+			`UPDATE quicksign_signers SET user_id = 'principal-1' WHERE id = 'signer-free'`
+		)
+		await completePrincipalOnMeeting(service())
+		const after = await signerState()
+		expect(after.quicksign.find(row => row.id === "signer-principal")?.signed_at).not.toBeNull()
+		expect(after.quicksign.find(row => row.id === "signer-decoy")?.signed_at).toBeNull()
+		expect(after.quicksign.find(row => row.id === "signer-free")?.signed_at).toBeNull()
+	})
+
+	it("keeps an earlier QuickSign signedAt instead of overwriting it", async () => {
+		await client.query(
+			`UPDATE quicksign_signers SET signed_at = '2026-11-14T00:00:00.000Z' WHERE id = 'signer-principal'`
+		)
+		await completePrincipalOnMeeting(service())
+		const after = await signerState()
+		expect(after.quicksign.find(row => row.id === "signer-principal")?.signed_at).toMatch(
+			/^2026-11-14 00:00:00/
+		)
+	})
+
+	it("lets the ceremony opened from Sign as notary sign and complete after a meeting-scope complete, with no email match", async () => {
+		await client.query(`DELETE FROM meeting_signature_requests WHERE id = 'req-witness'`)
+		await client.query(`DELETE FROM quicksign_signers WHERE id = 'signer-witness'`)
+		// The QuickSign row's email no longer equals the account email, so only the link can
+		// connect the two stores.
+		await client.query(
+			`UPDATE quicksign_signers SET email = 'ada.old@example.net' WHERE id = 'signer-principal'`
+		)
+		await insertQuicksignField({
+			id: "qs-notary",
+			projectId: "project-linked",
+			signerId: "signer-notary",
+			role: "notary",
+		})
+		const api = service()
+		const sealInput = {
+			scope: linkedScope,
+			assentVersionId: "assent-1",
+			p12Base64: "QUJD",
+			passphrase: "phrase-value",
+		}
+		await completePrincipalOnMeeting(api)
+
+		await api.signSigningField("enp-1", {
+			scope: linkedScope,
+			fieldId: "qs-notary",
+			signatureType: "typed",
+			signatureValue: "Nora Reyes",
+		})
+		const sealed = await api.completeSigning("enp-1", null, sealInput)
+		expect(sealed.role).toBe("notary")
+		const after = await signerState()
+		expect(after.meeting.find(row => row.id === "req-notary")?.status).toBe("signed")
+		expect(after.quicksign.find(row => row.id === "signer-notary")?.signed_at).not.toBeNull()
+	})
+
+	it("still blocks the notary on a quicksign ceremony while an unlinked, email-drifted signer is pending", async () => {
+		await client.query(`DELETE FROM meeting_signature_requests WHERE id = 'req-witness'`)
+		await client.query(`DELETE FROM quicksign_signers WHERE id = 'signer-witness'`)
+		await client.query(
+			`UPDATE quicksign_signers SET email = 'ada.old@example.net', user_id = NULL WHERE id = 'signer-principal'`
+		)
+		await insertQuicksignField({
+			id: "qs-notary",
+			projectId: "project-linked",
+			signerId: "signer-notary",
+			role: "notary",
+			signed: true,
+		})
+		const api = service()
+		await completePrincipalOnMeeting(api)
+		const blocked = await failureOf(() =>
+			api.completeSigning("enp-1", null, {
+				scope: linkedScope,
+				assentVersionId: "assent-1",
+				p12Base64: "QUJD",
+				passphrase: "phrase-value",
+			})
+		)
+		expect(blocked.data?.code).toBe("NOTARY_SIGNS_LAST")
+		const after = await signerState()
+		expect(after.quicksign.find(row => row.id === "signer-principal")?.signed_at).toBeNull()
+	})
+
+	it("QUA-659: a 400 for the missing ENP signing location commits nothing", async () => {
+		await insertMeetingField({ id: "meet-principal", userId: "principal-1", role: "principal" })
+		await client.query(
+			`UPDATE signing_document_fields SET signature_value = 'Ada Lovelace', signature_type = 'typed',
+			 signed_at = '2026-11-14T00:00:00.000Z' WHERE id = 'meet-principal'`
+		)
+		const assertLocation = jest.fn().mockRejectedValue({
+			code: "BAD_REQUEST",
+			message: "Set the ENP signing location before sending IEN signing links.",
+		})
+		const sendInvites = jest.fn().mockResolvedValue(undefined)
+		const api = service({
+			assertEnpLocationReadyForInvites: assertLocation,
+			sendSequentialIenInvitesIfDue: sendInvites,
+		})
+		const before = await signerState()
+
+		const failed = await failureOf(() =>
+			api.completeSigning("principal-1", null, {
+				scope: meetingScope,
+				assentVersionId: "assent-1",
+			})
+		)
+		expect(failed.code).toBe("BAD_REQUEST")
+		expect(failed.message).toContain("Set the ENP signing location")
+		expect(assertLocation).toHaveBeenCalledWith("project-linked")
+		expect(sendInvites).not.toHaveBeenCalled()
+		expect(await signerState()).toEqual(before)
+		const audits = await client.query(`SELECT count(*)::int AS n FROM signing_audit_events`)
+		expect(audits.rows[0]?.n).toBe(0)
+
+		// With the location set, the same Complete goes through and the invite round runs.
+		assertLocation.mockResolvedValue(undefined)
+		await api.completeSigning("principal-1", null, {
+			scope: meetingScope,
+			assentVersionId: "assent-1",
+		})
+		expect(sendInvites).toHaveBeenCalledWith("project-linked")
+		expect((await signerState()).meeting.find(row => row.id === "req-principal")?.status).toBe(
+			"signed"
+		)
 	})
 })

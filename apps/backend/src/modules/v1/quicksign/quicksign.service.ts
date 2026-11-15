@@ -834,6 +834,73 @@ export class QuicksignService {
 		}
 	}
 
+	/** The witnesses an invite round would email. Shared by the send and by its pre-commit check. */
+	private async resolveWitnessInviteTargets(args: {
+		projectSigners: SignerRow[]
+		appointmentId: string
+		documentFileObjectId: string
+		inPersonAppearanceOnly?: boolean
+	}) {
+		const targets = await this.loadWitnessInviteTargets({
+			projectSigners: args.projectSigners,
+			appointmentId: args.appointmentId,
+			documentFileObjectId: args.documentFileObjectId,
+		})
+		if (!args.inPersonAppearanceOnly) return targets
+		const inPersonUserIds = await this.loadInPersonAppearanceSignerUserIds(
+			args.appointmentId,
+			args.documentFileObjectId
+		)
+		return targets.filter(w => w.userId && inPersonUserIds.has(w.userId))
+	}
+
+	/**
+	 * QUA-659. Throws the "Set the ENP signing location" 400 that
+	 * {@link sendSequentialIenInvitesIfDue} would raise after a signer's Complete, so the
+	 * ceremony can refuse before it commits anything. It only throws when that send would
+	 * reach the location check: a live IEN project whose witness invites are still unsent,
+	 * with at least one witness to email, and no fresh ENP location anchor.
+	 */
+	async assertEnpLocationReadyForInvites(projectId: string): Promise<void> {
+		const [row] = await db
+			.select()
+			.from(quicksignProjects)
+			.where(eq(quicksignProjects.id, projectId))
+			.limit(1)
+		if (!row?.appointmentId || row.witnessSigningInvitesSentAt) return
+		const enp = await this.loadEnpRow(row.enpUserId)
+		if (!enp?.email) return
+		const effectiveSigningMode =
+			(await resolveEffectiveQuicksignSigningMode(row.id)) ?? row.signingMode
+		if (effectiveSigningMode === "pre_signed") return
+		const [apt] = await db
+			.select({
+				sessionMode: appointments.sessionMode,
+				kind: appointments.kind,
+				notarizationType: appointments.notarizationType,
+			})
+			.from(appointments)
+			.where(eq(appointments.id, row.appointmentId))
+			.limit(1)
+		if (
+			!(await this.isIenSequentialInviteAppointment(
+				apt,
+				row.appointmentId,
+				row.documentFileObjectId
+			))
+		) {
+			return
+		}
+		const targets = await this.resolveWitnessInviteTargets({
+			projectSigners: await this.loadSigners(row.id),
+			appointmentId: row.appointmentId,
+			documentFileObjectId: row.documentFileObjectId,
+			inPersonAppearanceOnly: apt?.sessionMode === "hybrid",
+		})
+		if (!targets.length) return
+		await this.assertFreshEnpPresenceAnchor(row.appointmentId)
+	}
+
 	private async sendIenWitnessSigningInvites(args: {
 		enpUserId: string
 		projectId: string
@@ -854,20 +921,7 @@ export class QuicksignService {
 			appointmentScheduledAt: Date | null
 		} | null
 	}): Promise<void> {
-		let witnessInviteTargets = await this.loadWitnessInviteTargets({
-			projectSigners: args.projectSigners,
-			appointmentId: args.appointmentId,
-			documentFileObjectId: args.documentFileObjectId,
-		})
-		if (args.inPersonAppearanceOnly) {
-			const inPersonUserIds = await this.loadInPersonAppearanceSignerUserIds(
-				args.appointmentId,
-				args.documentFileObjectId
-			)
-			witnessInviteTargets = witnessInviteTargets.filter(
-				w => w.userId && inPersonUserIds.has(w.userId)
-			)
-		}
+		const witnessInviteTargets = await this.resolveWitnessInviteTargets(args)
 		if (!witnessInviteTargets.length) return
 
 		if (!args.skipPresenceAssert) {
@@ -4533,28 +4587,49 @@ export class QuicksignService {
 		return ordered.length ? ordered : signers
 	}
 
+	/**
+	 * `quicksignSignerId` names the project signer row each assignment came from, so the
+	 * roster sync can record the user on that row (QUA-657). The ENP's assignment carries
+	 * the session ENP's own signer row, if the project has one.
+	 */
 	private async buildMeetingSignerAssignments(
 		signers: SignerRow[],
 		clientUserId: string,
 		enpUserId: string,
 		enpEmail: string
-	): Promise<{ userId: string; role: "notary" | "principal" | "witness" }[]> {
+	): Promise<
+		{
+			userId: string
+			role: "notary" | "principal" | "witness"
+			quicksignSignerId?: string
+		}[]
+	> {
 		const enpEmailNorm = enpEmail.trim().toLowerCase()
-		const assignments: { userId: string; role: "notary" | "principal" | "witness" }[] = []
+		const assignments: {
+			userId: string
+			role: "notary" | "principal" | "witness"
+			quicksignSignerId?: string
+		}[] = []
 		const principals = this.getPrincipalSigners(signers)
 
 		if (principals.length > 0) {
-			assignments.push({ userId: clientUserId, role: "principal" })
+			assignments.push({
+				userId: clientUserId,
+				role: "principal",
+				quicksignSignerId: principals[0]?.id,
+			})
 			for (const principal of principals.slice(1)) {
 				const userId = await this.resolveOptionalPlatformUserIdForWitnessEmail(principal.email)
-				if (userId) assignments.push({ userId, role: "principal" })
+				if (userId) {
+					assignments.push({ userId, role: "principal", quicksignSignerId: principal.id })
+				}
 			}
 		}
 
 		for (const witness of this.getWitnessSigners(signers)) {
 			const witnessUserId = await this.resolveOptionalPlatformUserIdForWitnessEmail(witness.email)
 			if (witnessUserId) {
-				assignments.push({ userId: witnessUserId, role: "witness" })
+				assignments.push({ userId: witnessUserId, role: "witness", quicksignSignerId: witness.id })
 			}
 		}
 
@@ -4562,10 +4637,16 @@ export class QuicksignService {
 			s => s.role === "notary" && s.email.trim().toLowerCase() !== enpEmailNorm
 		)) {
 			const userId = await this.resolveOptionalPlatformUserIdForWitnessEmail(notary.email)
-			if (userId) assignments.push({ userId, role: "notary" })
+			if (userId) assignments.push({ userId, role: "notary", quicksignSignerId: notary.id })
 		}
 
-		assignments.push({ userId: enpUserId, role: "notary" })
+		assignments.push({
+			userId: enpUserId,
+			role: "notary",
+			quicksignSignerId: signers.find(
+				s => s.role === "notary" && s.email.trim().toLowerCase() === enpEmailNorm
+			)?.id,
+		})
 		return assignments
 	}
 
@@ -4631,11 +4712,19 @@ export class QuicksignService {
 		)
 		const witnessUserIds = assignments.filter(a => a.role === "witness").map(a => a.userId)
 		await this.ensureWitnessSessionParticipants(appointmentId, witnessUserIds)
+		// The user each project signer stands for, taken from the assignment built from that
+		// same row. The roster sync stores it as quicksign_signers.user_id (QUA-657).
+		const userIdBySignerId = new Map<string, string>()
+		for (const assignment of assignments) {
+			if (assignment.quicksignSignerId) {
+				userIdBySignerId.set(assignment.quicksignSignerId, assignment.userId)
+			}
+		}
 		await this.meetingSigners.setMeetingDocumentSigners(
 			ctx,
 			appointmentId,
 			documentFileId,
-			assignments,
+			assignments.map(({ userId, role }) => ({ userId, role })),
 			{
 				preservePlottedProject,
 				quicksignSignerRows: signers.map(s => ({
@@ -4645,6 +4734,7 @@ export class QuicksignService {
 					role: s.role,
 					sequenceOrder: s.sequenceOrder,
 					signedAt: s.signedAt,
+					userId: userIdBySignerId.get(s.id) ?? null,
 				})),
 			}
 		)

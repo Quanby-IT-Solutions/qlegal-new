@@ -721,6 +721,14 @@ export class QsignSigningService {
 				})
 			}
 		}
+		// QUA-659: the next-signer invite round runs after the commit and refuses without a
+		// fresh ENP signing location. Refuse here, before anything is written, so a 400 means
+		// nothing was committed. This read uses the pool and no transaction is open yet.
+		if (party.caller.role !== "notary" && this.nextTurn?.assertEnpLocationReadyForInvites) {
+			for (const projectId of (await readCeremonyLink(db, input.scope)).projectIds) {
+				await this.nextTurn.assertEnpLocationReadyForInvites(projectId)
+			}
+		}
 		const signedAt = new Date()
 		const secrets = secretValues(input.passphrase, input.p12Base64)
 		const handoff: QsignEnpHandoff = this.enpHandoff ?? unavailableEnpNotarizationHandoff
@@ -1584,33 +1592,19 @@ export class QsignSigningService {
 					eq(meetingSignatureRequests.signerUserId, userId)
 				)
 			)
-		await this.markLinkedQuicksignSignerSigned(tx, party, userId, written)
-	}
-
-	/**
-	 * The mirror of the QuickSign branch above: a meeting-scope completion also stamps the
-	 * caller's still-unsigned row on the linked QuickSign projects (same appointment and
-	 * document, same role, same email). The verify page's Users tab, the Certificate of
-	 * Completion and the notary-last check read `quicksign_signers.signed_at`.
-	 */
-	private async markLinkedQuicksignSignerSigned(
-		tx: SigningTx,
-		party: PartyDocument,
-		userId: string,
-		written: { signedAt: Date; updatedAt: Date }
-	) {
-		const projectIds = (await readCeremonyLink(tx, party.scope)).projectIds
+		// The inverse of the branch above (QUA-657). A linked project also has
+		// quicksign_signers rows, and the ceremony opened from the ENP review card reads
+		// their signedAt. Stamp the row linked to this user by quicksign_signers.user_id,
+		// in this same transaction. Never match by email. Rows with no link stay as they are.
+		const { projectIds } = await readCeremonyLink(tx, party.scope)
 		if (projectIds.length === 0) return
-		const email = (await this.emailsFor(tx, [userId])).get(userId)?.trim().toLowerCase()
-		if (!email) return
 		await tx
 			.update(quicksignSigners)
 			.set(written)
 			.where(
 				and(
 					inArray(quicksignSigners.projectId, projectIds),
-					eq(quicksignSigners.role, party.caller.role),
-					sql`lower(trim(${quicksignSigners.email})) = ${email}`,
+					eq(quicksignSigners.userId, userId),
 					isNull(quicksignSigners.signedAt)
 				)
 			)
