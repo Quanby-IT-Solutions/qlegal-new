@@ -175,6 +175,39 @@ export class QsignDocumentVerificationService {
 		}
 	}
 
+	/**
+	 * Identifiers for exports and the trail header: title, ENB entry number and the NRID
+	 * (null while not synced, shown as "Pending SC sync").
+	 */
+	async documentIdentity(access: QsignDocumentAccessRow): Promise<{
+		verificationCode: string
+		title: string
+		enbEntryNumber: string | null
+		notarialRegistryId: string | null
+		scSyncStatus: "synced" | "pending"
+	}> {
+		const [project] = await db
+			.select({
+				title: quicksignProjects.title,
+				documentFileObjectId: quicksignProjects.documentFileObjectId,
+			})
+			.from(quicksignProjects)
+			.where(eq(quicksignProjects.id, access.primaryQuicksignProjectId))
+			.limit(1)
+		const documentFileObjectId = access.documentFileObjectId ?? project?.documentFileObjectId
+		const act = documentFileObjectId
+			? await this.enbAct(access.enpUserId, documentFileObjectId)
+			: null
+		const nrid = liveNotarialRegistryId(act?.scExternalRef, act?.scEnvironment)
+		return {
+			verificationCode: formatVerificationCode(access.verificationCode),
+			title: project?.title?.trim() || act?.title?.trim() || "Notarized document",
+			enbEntryNumber: act?.entryNumber?.trim() || null,
+			notarialRegistryId: nrid,
+			scSyncStatus: nrid ? "synced" : "pending",
+		}
+	}
+
 	/** The ENB act for the sealed document (same key the verification page already uses). */
 	private async enbAct(enpUserId: string, documentFileObjectId: string) {
 		const [act] = await db
