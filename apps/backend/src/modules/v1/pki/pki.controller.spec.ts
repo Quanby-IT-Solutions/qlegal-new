@@ -15,7 +15,6 @@ import { createVerify, X509Certificate } from "node:crypto"
 import { mkdtempSync, readFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import forge from "node-forge"
 import request from "supertest"
 import type { App } from "supertest/types"
 
@@ -72,6 +71,32 @@ class PrivateProbeController {
 	}
 }
 
+type Tlv = { start: number; valueStart: number; end: number }
+
+/** Minimal DER reader: enough to take a CRL or certificate apart without a parser library. */
+function tlvAt(der: Buffer, start: number): Tlv {
+	const first = der[start + 1] ?? 0
+	let length = first
+	let valueStart = start + 2
+	if (first & 0x80) {
+		const count = first & 0x7f
+		length = 0
+		for (let i = 0; i < count; i++) length = length * 256 + (der[start + 2 + i] ?? 0)
+		valueStart = start + 2 + count
+	}
+	return { start, valueStart, end: valueStart + length }
+}
+
+function childrenOf(der: Buffer, parent: Tlv): Tlv[] {
+	const out: Tlv[] = []
+	for (let at = parent.valueStart; at < parent.end; ) {
+		const child = tlvAt(der, at)
+		out.push(child)
+		at = child.end
+	}
+	return out
+}
+
 function binaryBody(res: request.Response, done: (error: Error | null, body: Buffer) => void) {
 	const chunks: Buffer[] = []
 	res.on("data", (chunk: Buffer) => chunks.push(chunk))
@@ -107,7 +132,10 @@ describe("GET /api/v1/pki/crl/quanby-signing-ca.crl", () => {
 		clock = new Date("2026-11-15T04:00:00.000Z")
 		activeHost = () => host
 		;(db.select as jest.Mock).mockImplementation(() => ({
-			from: () => ({ where: async () => revokedRows }),
+			// The CRL query awaits `where(...)`; the maintenance guard's own read ends in `.limit(1)`.
+			from: () => ({
+				where: () => Object.assign(Promise.resolve(revokedRows), { limit: async () => [] }),
+			}),
 		}))
 		service = new TestPkiCrlService(() => activeHost())
 
@@ -147,17 +175,12 @@ describe("GET /api/v1/pki/crl/quanby-signing-ca.crl", () => {
 		return { response, der: response.body as Buffer }
 	}
 
-	function parseCrlDer(der: Buffer) {
-		const crl = forge.asn1.fromDer(forge.util.createBuffer(der.toString("binary")))
-		const [tbs, , signature] = crl.value as forge.asn1.Asn1[]
-		return { tbs: tbs!, signature: signature! }
-	}
-
 	it("sanity: the global guards turn an anonymous caller away from a private route", async () => {
 		await request(app.getHttpServer()).get("/api/v1/probe-private").expect(401)
 	})
 
 	it("serves a DER CRL anonymously as application/pkix-crl, issued and signed by the CA", async () => {
+		const ca = new X509Certificate(issuingPem)
 		const { response, der } = await fetchCrl()
 
 		expect(response.status).toBe(200)
@@ -166,21 +189,23 @@ describe("GET /api/v1/pki/crl/quanby-signing-ca.crl", () => {
 		expect(response.headers["set-cookie"]).toBeUndefined()
 		expect(Number(response.headers["content-length"])).toBe(der.byteLength)
 
-		const { tbs, signature } = parseCrlDer(der)
-		const fields = tbs.value as forge.asn1.Asn1[]
+		// CertificateList ::= SEQUENCE { tbsCertList, signatureAlgorithm, signatureValue }
+		const [tbs, , signature] = childrenOf(der, tlvAt(der, 0)) as [Tlv, Tlv, Tlv]
+		const fields = childrenOf(der, tbs)
 
-		// Issuer is the CA certificate's subject, byte for byte.
-		const issuingTbs = (
-			forge.pki.certificateToAsn1(forge.pki.certificateFromPem(issuingPem))
-				.value as forge.asn1.Asn1[]
-		)[0]!
-		const certSubject = forge.asn1.toDer((issuingTbs.value as forge.asn1.Asn1[])[5]!).getBytes()
-		expect(forge.asn1.toDer(fields[2]!).getBytes()).toBe(certSubject)
+		// Issuer is the CA certificate's subject, byte for byte. In a certificate's
+		// tbsCertificate: [0] version, serial, signature, issuer, validity, subject.
+		const certDer = ca.raw
+		const certTbs = childrenOf(certDer, childrenOf(certDer, tlvAt(certDer, 0))[0] as Tlv)
+		const subject = certTbs[5] as Tlv
+		const issuer = fields[2] as Tlv
+		expect(
+			der.subarray(issuer.start, issuer.end).equals(certDer.subarray(subject.start, subject.end))
+		).toBe(true)
 
-		// The signature verifies against the CA certificate (Node crypto, not forge).
-		const tbsDer = Buffer.from(forge.asn1.toDer(tbs).getBytes(), "binary")
-		const sig = Buffer.from((signature.value as string).slice(1), "binary")
-		const ca = new X509Certificate(issuingPem)
+		// The signature verifies against the CA certificate (Node crypto, not the builder).
+		const tbsDer = der.subarray(tbs.start, tbs.end)
+		const sig = der.subarray(signature.valueStart + 1, signature.end)
 		expect(createVerify("sha256").update(tbsDer).verify(ca.publicKey, sig)).toBe(true)
 	})
 

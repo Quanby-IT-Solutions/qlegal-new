@@ -77,7 +77,7 @@ describe("buildCrl", () => {
 			createVerify("sha256").update(data).verify(new X509Certificate(issuingPem).publicKey, sig)
 		expect(verifies(tbsDer)).toBe(true)
 		const tampered = Buffer.from(tbsDer)
-		tampered[tampered.length - 1] ^= 0xff
+		tampered.writeUInt8(tampered.readUInt8(tampered.length - 1) ^ 0xff, tampered.length - 1)
 		expect(verifies(tampered)).toBe(false)
 
 		// A different CA's key does not verify it.

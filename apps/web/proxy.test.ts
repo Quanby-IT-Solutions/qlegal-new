@@ -1,4 +1,3 @@
-// @vitest-environment node
 import { NextRequest, NextResponse } from "next/server"
 import { describe, expect, it, vi } from "vitest"
 
