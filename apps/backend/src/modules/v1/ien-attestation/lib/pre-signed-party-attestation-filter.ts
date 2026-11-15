@@ -25,10 +25,11 @@ export function confirmedToSignForAttestation(args: {
 	qsSignedAt?: Date | string | null
 }): boolean | null {
 	if (!args.signersConfirmed) return null
+	if (args.qsSignedAt !== null && args.qsSignedAt !== undefined) return false
 	if (typeof args.enpSigningOrder === "number" && typeof args.signingOrder === "number") {
 		return args.signingOrder < args.enpSigningOrder
 	}
-	return args.qsSignedAt === null || args.qsSignedAt === undefined
+	return true
 }
 
 export function reviewSigningStatusForEmail(args: {
