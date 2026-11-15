@@ -31,7 +31,7 @@ export interface UploadGuide {
 	pointer: GuidePointer | null
 	bar: GuideBarKind
 	liveText: string
-	/** Extra space under the form while the guide runs so the last fields can scroll up. */
+	/** Kept false so the modal does not reserve empty scroll room under the form. */
 	spacer: boolean
 	confirm: (id: string) => void
 	exit: () => void
@@ -258,6 +258,7 @@ export function useUploadGuide({
 		for (const step of mySteps) {
 			const element = anchorOf(root, step)
 			if (!element) continue
+			if (step.kind === "next" && current?.id !== step.id) continue
 			element.setAttribute(
 				"data-guide-state",
 				current?.id === step.id ? "current" : isComplete(step) ? "done" : "upcoming"
@@ -435,7 +436,7 @@ export function useUploadGuide({
 		pointer,
 		bar,
 		liveText,
-		spacer: active,
+		spacer: false,
 		confirm,
 		exit,
 		resume,
