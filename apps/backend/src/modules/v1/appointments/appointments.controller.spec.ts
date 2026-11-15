@@ -88,6 +88,30 @@ describe("AppointmentsController source contract", () => {
 		)
 	})
 
+	it("lets firm/platform usage viewers read appointments linked from Qredit usage", () => {
+		const method = serviceSource.slice(
+			serviceSource.indexOf("private async assertAppointmentParticipantAccess("),
+			serviceSource.indexOf(
+				"private assertAppointmentAccess(",
+				serviceSource.indexOf("private async assertAppointmentParticipantAccess(")
+			)
+		)
+		expect(method).toContain("canViewAppointmentAsUsageOperator(ctx, row)")
+		expect(serviceSource).toContain(
+			'import { canViewAppointmentAsUsageOperator } from "./lib/appointment-operator-read-access"'
+		)
+		// Mutations stay participant-only — do not broaden assertAppointmentAccess.
+		const mutationGate = serviceSource.slice(
+			serviceSource.indexOf("private assertAppointmentAccess("),
+			serviceSource.indexOf(
+				"private async assertValidBookingInvite(",
+				serviceSource.indexOf("private assertAppointmentAccess(")
+			)
+		)
+		expect(mutationGate).not.toContain("canViewAppointmentAsUsageOperator")
+		expect(mutationGate).toContain("ctx.userId === row.enpUserId || ctx.userId === row.clientUserId")
+	})
+
 	it("scopes appointment lists by firm exact workspace vs personal non-firm stamps", () => {
 		const helpers = serviceSource.slice(
 			serviceSource.indexOf("private firmSubOrgIdSubquery("),
