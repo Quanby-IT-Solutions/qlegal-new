@@ -23,6 +23,8 @@ const ACTIVITIES = new Set<string>([
 	"code_valid",
 	"code_invalid",
 	"access_denied",
+	"password_valid",
+	"password_invalid",
 	"view_setting_changed",
 	"trail_exported",
 ])

@@ -21,6 +21,8 @@ export const TRAIL_ACTIVITY_OPTIONS: Array<{ value: VerificationTrailActivity; l
 	{ value: "code_sent", label: "Code sent" },
 	{ value: "code_valid", label: "Code valid" },
 	{ value: "code_invalid", label: "Code invalid" },
+	{ value: "password_valid", label: "Password valid" },
+	{ value: "password_invalid", label: "Password invalid" },
 	{ value: "access_denied", label: "Access denied" },
 	{ value: "view_setting_changed", label: "View setting changed" },
 	{ value: "trail_exported", label: "Trail exported" },

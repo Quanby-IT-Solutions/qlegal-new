@@ -51,7 +51,15 @@ export function QsignVerificationTrailTable({
 										<div className="font-medium">{entry.verifierName ?? "—"}</div>
 										<div>{entry.verifierEmail}</div>
 										{entry.verifierType ? (
-											<div className="text-muted-foreground">{entry.verifierType}</div>
+											<div className="text-muted-foreground">
+												{entry.verifierType}
+												{entry.verifierOrganization ? ` · ${entry.verifierOrganization}` : ""}
+											</div>
+										) : null}
+										{entry.identityConfirmedAt ? (
+											<div className="text-muted-foreground">
+												Confirmed accurate {formatManilaDateTime(entry.identityConfirmedAt)}
+											</div>
 										) : null}
 									</>
 								) : (
