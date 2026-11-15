@@ -4,7 +4,7 @@ import * as React from "react"
 import { Alert02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import type { DocumentVerificationResult } from "@repo/contracts"
+import type { DocumentVerificationResult, VerifierCodeVerifyResult } from "@repo/contracts"
 
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { Skeleton } from "@/core/components/ui/skeleton"
@@ -20,6 +20,8 @@ import {
 } from "../lib/document-verification-client"
 import { DocumentPasswordCard } from "./document-password-card"
 import { QsignDocumentVerification } from "./qsign-document-verification"
+import { QsignVerifierCodeFlow } from "./qsign-verifier-code-flow"
+import { QsignVerifierDocumentView } from "./qsign-verifier-document-view"
 import {
 	QsignFullRecordPrompt,
 	QsignPublicVerification,
@@ -31,11 +33,16 @@ type Phase =
 	| { kind: "error"; message: string }
 	| { kind: "done"; result: DocumentVerificationResult }
 
-/** The parties' gated record under the public card (password today, Tier 2 code later). */
+/**
+ * The gated record under the public card: the document password (full record) or the
+ * Tier 2 email code (sealed PDF only, labelled with the verified email and session).
+ */
 type FullRecord =
 	| { kind: "closed" }
 	| { kind: "locked" }
 	| { kind: "open"; token: string; password?: string }
+	| { kind: "code" }
+	| { kind: "verifier"; verified: VerifierCodeVerifyResult }
 
 interface QsignDocumentVerifyContentProps {
 	code: string
@@ -50,9 +57,10 @@ interface QsignDocumentVerifyContentProps {
  * Notarized Document" proposal (QR Verification V3).
  *
  * Tier 1: scanning or typing the code shows VERIFIED and the public notarial record with
- * no password, and logs a verification session. Below it, the parties (and the ENP from
- * the notarial book, `?via=enb`) can still open the full document, history, signers and
- * certificate with the document password until the Tier 2 email code replaces it.
+ * no password, and logs a verification session. Below it, while the principal's view
+ * setting allows it, Tier 2 lets a verifier open the sealed PDF with an email one-time
+ * code. The parties (and the ENP from the notarial book, `?via=enb`) keep opening the full
+ * document, history, signers and certificate with the document password, whatever the setting.
  */
 export function QsignDocumentVerifyContent({
 	code,
@@ -129,8 +137,25 @@ export function QsignDocumentVerifyContent({
 						<QsignFullRecordPrompt
 							view={result.fullDocumentView}
 							onOpen={() => setFull({ kind: "locked" })}
+							onRequestCode={() => setFull({ kind: "code" })}
 						/>
 					</div>
+				) : full.kind === "code" ? (
+					<QsignVerifierCodeFlow
+						code={result.verificationCode}
+						verificationSessionId={result.verificationSessionId}
+						channel={scanChannel}
+						onVerified={verified => setFull({ kind: "verifier", verified })}
+						onCancel={() => setFull({ kind: "closed" })}
+						onUsePassword={() => setFull({ kind: "locked" })}
+					/>
+				) : full.kind === "verifier" ? (
+					<QsignVerifierDocumentView
+						verified={full.verified}
+						title={result.document.title}
+						channel={channel}
+						onClose={() => setFull({ kind: "closed" })}
+					/>
 				) : full.kind === "locked" ? (
 					<DocumentPasswordCard
 						code={result.verificationCode}
