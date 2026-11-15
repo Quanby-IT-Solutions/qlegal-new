@@ -614,6 +614,11 @@ export {
 	composeCanonicalDisplayName,
 	type CanonicalUserName,
 } from "./modules/v1/shared/canonical-display-name.js"
+export {
+	doconchainPlotWorkspaceUrlHasEmbeddedParams,
+	isDoconchainShortPlotLink,
+	normalizeDoconchainPlotWorkspaceUrl,
+} from "./modules/v1/shared/doconchain-plot-workspace-url.js"
 export * from "./modules/v1/shared/external-payment.schema.js"
 export * from "./modules/v1/shared/external-paid-fee.js"
 export * from "./modules/v1/client-billing/client-billing.schema.js"
