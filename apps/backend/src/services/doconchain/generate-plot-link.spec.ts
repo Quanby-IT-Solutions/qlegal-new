@@ -44,31 +44,13 @@ describe("normalizeDoconchainPlotLink / assertDoconchainEditDraftPlotLink", () =
 		expect(params.has("token")).toBe(true)
 	})
 
-	it("normalizes short plot links with api=true instead of leaving them bare", () => {
-		const short = "https://link.doconchain.com/V43fF7KG"
-		expect(isDoconchainPlotWorkspaceUrlReady(short, owner)).toBe(false)
-		const normalized = normalizeDoconchainPlotLink(short)
-		expect(() => assertDoconchainEditDraftPlotLink(normalized, owner)).not.toThrow()
-		expect(isDoconchainPlotWorkspaceUrlReady(normalized, owner)).toBe(true)
-		expect(new URL(normalized).searchParams.get("api")).toBe("true")
-		expect(new URL(normalized).searchParams.getAll("api")).toEqual(["true"])
-		expect(new URL(normalized).hostname).toBe("link.doconchain.com")
-	})
-
-	it("adds api=true once to a long URL that is missing it", () => {
-		const missing =
-			"https://app.doconchain.com/WhUn8cM2EZeDQGE?page=1&user_type=ENTERPRISE_API&email=christianenp%40yopmail.com&signer_role=Signer"
-		const normalized = normalizeDoconchainPlotLink(missing)
-		expect(new URL(normalized).searchParams.get("api")).toBe("true")
-		expect(new URL(normalized).searchParams.getAll("api")).toEqual(["true"])
-		expect(() => assertDoconchainEditDraftPlotLink(normalized, "christianenp@yopmail.com")).not.toThrow()
-	})
-
-	it("does not duplicate api=true on a long URL that already has it", () => {
-		const already =
-			"https://app.doconchain.com/Pp0WxdINxuUodHT?page=1&user_type=ENTERPRISE_API&email=christianenp%40yopmail.com&signer_role=Signer&api=true"
-		const normalized = normalizeDoconchainPlotLink(already)
-		expect(new URL(normalized).searchParams.getAll("api")).toEqual(["true"])
+	it("treats short plot links as ready without expanding", () => {
+		expect(() =>
+			assertDoconchainEditDraftPlotLink("https://link.doconchain.com/V43fF7KG", owner)
+		).not.toThrow()
+		expect(isDoconchainPlotWorkspaceUrlReady("https://link.doconchain.com/V43fF7KG", owner)).toBe(
+			true
+		)
 	})
 
 	it("rejects viewer plot links", () => {
@@ -152,7 +134,7 @@ describe("isDoconchainPlotLinkRecreateWorthyError", () => {
 })
 
 describe("generateDoconchainPlotLink", () => {
-	it("returns the short edit-draft link with embedded plotter params", async () => {
+	it("returns the short edit-draft link for the browser to open", async () => {
 		const { generateDoconchainPlotLink } = await import("./generate-plot-link")
 		const shortLink = "https://link.doconchain.com/V43fF7KG"
 		const getAccessToken = jest.fn().mockResolvedValue("enp-token")
@@ -176,7 +158,7 @@ describe("generateDoconchainPlotLink", () => {
 			projectUuid: "project-uuid",
 		})
 		expect(expandDoconchainShortPlotLinkOnce).not.toHaveBeenCalled()
-		expect(link).toBe(normalizeDoconchainPlotLink(shortLink))
+		expect(link).toBe(shortLink)
 	})
 
 	it("still mints when is_api_integration is 0", async () => {
@@ -197,7 +179,7 @@ describe("generateDoconchainPlotLink", () => {
 			projectOwnerEmail: "enp@example.com",
 		})
 		expect(getEditDraftProjectLink).toHaveBeenCalled()
-		expect(link).toBe(normalizeDoconchainPlotLink(shortLink))
+		expect(link).toBe(shortLink)
 	})
 
 	it("normalizes token shell URLs from edit-draft instead of rejecting", async () => {
@@ -281,7 +263,7 @@ describe("generateDoconchainPlotLink", () => {
 			projectOwnerEmail: "enp@example.com",
 		})
 
-		expect(link).toBe(normalizeDoconchainPlotLink(shortLink))
+		expect(link).toBe(shortLink)
 		expect(dc.clearTokenCacheForEmail).toHaveBeenCalledTimes(1)
 		expect(getAccessToken).toHaveBeenCalledTimes(2)
 		expect(getEditDraftProjectLink).toHaveBeenNthCalledWith(2, {
@@ -313,7 +295,7 @@ describe("mintPresignedDoconchainAccessLink", () => {
 			token: "enp-token",
 			projectUuid: "project-uuid",
 		})
-		expect(link).toBe(normalizeDoconchainPlotLink(shortLink))
+		expect(link).toBe(shortLink)
 	})
 
 	it("falls back to sign link when edit-draft returns already-sent after plotting", async () => {
