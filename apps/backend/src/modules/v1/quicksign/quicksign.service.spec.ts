@@ -39,6 +39,7 @@ jest.mock("@repo/contracts", () => {
 		normalizeSessionSignerRoles: schemas.normalizeSessionSignerRoles,
 		sessionParticipantRolesFromSignerRoles: schemas.sessionParticipantRolesFromSignerRoles,
 		sessionUsesVideoMeeting: sessionMode.sessionUsesVideoMeeting,
+		isStaleAllUnsignedUnderPreSignedMode: schemas.isStaleAllUnsignedUnderPreSignedMode,
 	}
 })
 
@@ -110,6 +111,7 @@ jest.mock("@repo/db/schema", () => {
 			"signingMode",
 			"doconchainProjectUuid",
 			"plotCompletedAt",
+			"signersConfirmedAt",
 			"principalSigningInviteSentAt",
 			"witnessSigningInvitesSentAt",
 			"enpSigningInviteSentAt",
@@ -137,6 +139,7 @@ jest.mock("@repo/db/schema", () => {
 			"displayName",
 			"sortOrder",
 			"quicksignProjectId",
+			"clientSigningDetails",
 		]),
 		documentReviewRequests: table("documentReviewRequests", [
 			"id",

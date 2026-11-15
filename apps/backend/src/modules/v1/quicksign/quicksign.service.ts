@@ -113,6 +113,14 @@ import {
 	presignedHasDoconchainProject,
 	presignedRequiresEnpDoconchainSigning,
 } from "./lib/resolve-quicksign-signing-mode"
+import {
+	CONFIRM_SIGNERS_BEFORE_PLOT_MESSAGE,
+	annotateGuestsWithReviewSigningStatus,
+	buildQuicksignDoconchainPlotPayload,
+	planReviewDocumentSigners,
+	reviewPartiesFromDetails,
+	shouldGateQuicksignGeneratePlotLink,
+} from "./lib/quicksign-plot-signers"
 
 function formatEnpName(row: {
 	prefix: string | null
@@ -1062,6 +1070,7 @@ export class QuicksignService {
 				(await this.loadReviewBookingAppointment(row.id, row.enpUserId))?.id ??
 				null,
 			plotCompletedAt: row.plotCompletedAt?.toISOString() ?? null,
+			signersConfirmedAt: row.signersConfirmedAt?.toISOString() ?? null,
 			principalSigningInviteSentAt: row.principalSigningInviteSentAt?.toISOString() ?? null,
 			signatories: signers.map(s => ({
 				id: s.id,
@@ -1984,6 +1993,7 @@ export class QuicksignService {
 			witnesses: { firstName: string; lastName: string; email: string }[]
 			additionalPrincipals?: { firstName: string; lastName: string; email: string }[]
 			additionalEnps?: { firstName: string; lastName: string; email: string }[]
+			presignedViewers?: { firstName: string; lastName: string; email: string }[]
 		}
 	) {
 		const additionalPrincipals = input.additionalPrincipals ?? []
@@ -1992,6 +2002,7 @@ export class QuicksignService {
 			additionalPrincipals,
 			additionalEnps,
 			witnesses: input.witnesses,
+			presignedViewers: input.presignedViewers,
 		})
 	}
 
@@ -2015,11 +2026,15 @@ export class QuicksignService {
 			additionalPrincipals: { firstName: string; lastName: string; email: string }[]
 			additionalEnps: { firstName: string; lastName: string; email: string }[]
 			witnesses: { firstName: string; lastName: string; email: string }[]
+			presignedViewers?: { firstName: string; lastName: string; email: string }[]
 		}
 	) {
 		ctx = await this.assertEnp(ctx)
 		await this.assertCommissionForNotarialActs(ctx)
 		const row = await this.loadProjectForEnp(projectId, ctx.userId)
+		if (input.presignedViewers !== undefined && row.signingMode === "pre_signed") {
+			return this.savePreSignedReviewSigners(ctx, row, input)
+		}
 		if (!row.doconchainProjectUuid && !this.shouldDeferDoconchainSignerSync(row)) {
 			throwQuicksign("INVALID_STATE", "Create the DOCONCHAIN project before adding signers")
 		}
@@ -2252,11 +2267,164 @@ export class QuicksignService {
 		return !row.plotCompletedAt && !row.appointmentId
 	}
 
+	private async lookupQuicksignProjectIdByDoconchainUuid(
+		projectUuid: string
+	): Promise<string | null> {
+		try {
+			const rows = await db
+				.select({ id: quicksignProjects.id })
+				.from(quicksignProjects)
+				.where(eq(quicksignProjects.doconchainProjectUuid, projectUuid))
+				.limit(1)
+			return rows[0]?.id ?? null
+		} catch (error) {
+			this.log.debug(
+				`Could not look up QuickSign project for DocOnChain uuid ${projectUuid}: ${
+					error instanceof Error ? error.message : String(error)
+				}`
+			)
+			return null
+		}
+	}
+
+	private async loadReviewSigningDetailsForProject(projectId: string): Promise<{
+		details: unknown
+		party0Email: string | null
+	}> {
+		const [file] = await db
+			.select({
+				clientSigningDetails: documentReviewRequestFiles.clientSigningDetails,
+				reviewRequestId: documentReviewRequestFiles.reviewRequestId,
+			})
+			.from(documentReviewRequestFiles)
+			.where(eq(documentReviewRequestFiles.quicksignProjectId, projectId))
+			.limit(1)
+		if (!file) return { details: null, party0Email: null }
+		const [review] = file.reviewRequestId
+			? await db
+					.select({ clientUserId: documentReviewRequests.clientUserId })
+					.from(documentReviewRequests)
+					.where(eq(documentReviewRequests.id, file.reviewRequestId))
+					.limit(1)
+			: []
+		let party0Email: string | null = null
+		if (review?.clientUserId) {
+			const [user] = await db
+				.select({ email: users.email })
+				.from(users)
+				.where(eq(users.id, review.clientUserId))
+				.limit(1)
+			party0Email = user?.email?.trim().toLowerCase() ?? null
+		}
+		return { details: file.clientSigningDetails, party0Email }
+	}
+
+	private async savePreSignedReviewSigners(
+		ctx: QlegalSessionContext,
+		row: ProjectRow,
+		input: {
+			additionalPrincipals: { firstName: string; lastName: string; email: string }[]
+			additionalEnps: { firstName: string; lastName: string; email: string }[]
+			witnesses: { firstName: string; lastName: string; email: string }[]
+			presignedViewers?: { firstName: string; lastName: string; email: string }[]
+		}
+	) {
+		if (input.additionalEnps.length > 0) {
+			throwQuicksign(
+				"INVALID_STATE",
+				"Additional ENPs cannot be set from the pre-signed signer list."
+			)
+		}
+		const review = await this.loadReviewSigningDetailsForProject(row.id)
+		const parties = reviewPartiesFromDetails(review.details)
+		if (!parties.length) {
+			throwQuicksign("INVALID_STATE", "This document has no uploaded parties to assign.")
+		}
+		const enpRow = await this.loadEnpRow(ctx.userId)
+		const planned = planReviewDocumentSigners({
+			selectedToSignEmails: [...input.additionalPrincipals, ...input.witnesses].map(s => s.email),
+			presignedViewers: input.presignedViewers ?? [],
+			uploadParties: parties,
+			party0Email: review.party0Email,
+			enpEmail: enpRow?.email,
+			signingMode: "pre_signed",
+		})
+		if (!planned.ok) throwQuicksign("INVALID_STATE", planned.error)
+
+		if (row.plotCompletedAt) {
+			throwQuicksign(
+				"INVALID_STATE",
+				"Signers cannot be changed after signature fields have been plotted"
+			)
+		}
+
+		await db
+			.delete(quicksignSigners)
+			.where(
+				and(
+					eq(quicksignSigners.projectId, row.id),
+					inArray(quicksignSigners.role, ["principal", "witness"])
+				)
+			)
+
+		let seq = 0
+		for (const signer of planned.toSign) {
+			seq += 1
+			await this.registerSigner(row, signer, ctx.userId, seq, signer.role, {
+				doconchainRole: "Signer",
+			})
+		}
+		const viewerSignedAt = new Date()
+		for (const viewer of planned.viewers) {
+			seq += 1
+			await this.registerSigner(row, viewer, ctx.userId, seq, viewer.role, {
+				signedAt: viewerSignedAt,
+				doconchainRole: "Viewer",
+			})
+		}
+
+		const now = new Date()
+		const [updated] = await db
+			.update(quicksignProjects)
+			.set({
+				signersConfirmedAt: now,
+				witnessSigningInvitesSentAt: null,
+				enpSigningInviteSentAt: null,
+				principalSigningInviteSentAt: null,
+				updatedAt: now,
+			})
+			.where(eq(quicksignProjects.id, row.id))
+			.returning()
+
+		const updatedSigners = await this.loadSigners(row.id)
+		const nextRow = updated ?? { ...row, signersConfirmedAt: now, updatedAt: now }
+
+		if (nextRow.doconchainProjectUuid?.trim() && !nextRow.plotCompletedAt) {
+			try {
+				await this.syncQuicksignPlotSigners(
+					ctx.userId,
+					nextRow.doconchainProjectUuid.trim(),
+					updatedSigners,
+					{ preSignedEnpOnly: true }
+				)
+			} catch (error) {
+				this.log.warn(
+					`Failed to sync DocOnChain roles after IEN signer save for project ${row.id}: ${
+						error instanceof Error ? error.message : String(error)
+					}`
+				)
+			}
+		}
+
+		return this.shapeProject(nextRow, updatedSigners)
+	}
+
 	private async registerSignerDbOnly(
 		projectId: string,
 		input: { firstName: string; lastName: string; email: string },
 		sequenceOrder: number,
-		role: QuicksignSignerRole
+		role: QuicksignSignerRole,
+		opts?: { signedAt?: Date | null }
 	): Promise<SignerRow> {
 		const now = new Date()
 		const [sig] = await db
@@ -2268,6 +2436,7 @@ export class QuicksignService {
 				email: input.email,
 				role,
 				sequenceOrder,
+				signedAt: opts?.signedAt ?? null,
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -2283,14 +2452,15 @@ export class QuicksignService {
 		input: { firstName: string; lastName: string; email: string },
 		enpUserId: string,
 		sequenceOrder: number,
-		role: QuicksignSignerRole = "principal"
+		role: QuicksignSignerRole = "principal",
+		opts?: { signedAt?: Date | null; doconchainRole?: "Signer" | "Viewer" }
 	): Promise<SignerRow> {
 		if (!row.doconchainProjectUuid && !this.shouldDeferDoconchainSignerSync(row)) {
 			throwQuicksign("INVALID_STATE", "Create the DOCONCHAIN project before adding signers")
 		}
 
 		if (this.shouldDeferDoconchainSignerSync(row)) {
-			return this.registerSignerDbOnly(row.id, input, sequenceOrder, role)
+			return this.registerSignerDbOnly(row.id, input, sequenceOrder, role, opts)
 		}
 
 		const projectUuid = row.doconchainProjectUuid?.trim()
@@ -2300,8 +2470,12 @@ export class QuicksignService {
 
 		const enpForRole = await this.loadEnpRow(enpUserId)
 		const isEnpSigner = enpForRole?.email?.trim().toLowerCase() === input.email.trim().toLowerCase()
-		/** Pre-signed parties must be DocOnChain Viewers (not omitted, and not live Signers). */
-		const presignedParty = !isEnpSigner && row.signingMode === "pre_signed"
+		/**
+		 * Pre-signed guests default to Viewers (legacy addSigner). Mixed to_sign
+		 * parties pass doconchainRole: "Signer"; selected presigned pass "Viewer".
+		 */
+		const presignedParty =
+			!isEnpSigner && row.signingMode === "pre_signed" && opts?.doconchainRole !== "Signer"
 		try {
 			const enp = enpForRole
 			if (!enp?.email) throw new Error("ENP profile missing")
@@ -2320,6 +2494,21 @@ export class QuicksignService {
 				})
 				this.log.debug(
 					`DC ensureGuest Viewer quicksign project=…${projectUuid.slice(-8)} seq=${sequenceOrder} email=${input.email}`
+				)
+			} else if (!isEnpSigner && opts?.doconchainRole === "Signer") {
+				await this.dc.ensureGuestParticipantRole({
+					token,
+					projectUuid,
+					email: input.email,
+					firstName: input.firstName,
+					lastName: input.lastName,
+					sequence: 1,
+					signerType: "GUEST",
+					signerRole: "Signer",
+					allowMock: false,
+				})
+				this.log.debug(
+					`DC ensureGuest Signer quicksign project=…${projectUuid.slice(-8)} email=${input.email}`
 				)
 			} else {
 				await this.dc.addSigner({
@@ -2354,6 +2543,7 @@ export class QuicksignService {
 				email: input.email,
 				role,
 				sequenceOrder,
+				signedAt: opts?.signedAt ?? null,
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -2518,6 +2708,19 @@ export class QuicksignService {
 		}
 		if (!isPreSigned && !this.getPrincipalSigner(signers)) {
 			throwQuicksign("INVALID_STATE", "Add a principal signer before plotting signature fields")
+		}
+		if (isPreSigned) {
+			const review = await this.loadReviewSigningDetailsForProject(row.id)
+			const uploadPartyCount = reviewPartiesFromDetails(review.details).length
+			if (
+				shouldGateQuicksignGeneratePlotLink({
+					signingMode: "pre_signed",
+					signersConfirmedAt: row.signersConfirmedAt,
+					uploadPartyCount,
+				})
+			) {
+				throwQuicksign("INVALID_STATE", CONFIRM_SIGNERS_BEFORE_PLOT_MESSAGE)
+			}
 		}
 
 		const enp = await this.loadEnpRow(ctx.userId)
@@ -2847,8 +3050,6 @@ export class QuicksignService {
 				projectUuid,
 				ownerEmail: enp.email,
 			})
-			// Stamp enrollment may re-add parties as Signers. Bare addSigner Viewer is a 409
-			// no-op in that case — replace via ensureGuestParticipantRole (meeting path).
 			const details = await this.dc.getProjectDetails({
 				token,
 				projectUuid,
@@ -2857,17 +3058,46 @@ export class QuicksignService {
 			const existingByEmail = new Map(
 				(details?.signers ?? []).map(s => [s.email.trim().toLowerCase(), s])
 			)
-			for (const signer of guestSigners) {
-				const emailNorm = signer.email.trim().toLowerCase()
-				await this.dc.ensureGuestParticipantRole({
-					token,
-					projectUuid,
+			const projectId = await this.lookupQuicksignProjectIdByDoconchainUuid(projectUuid)
+			const review = projectId
+				? await this.loadReviewSigningDetailsForProject(projectId)
+				: { details: null as unknown, party0Email: null as string | null }
+			const guests = annotateGuestsWithReviewSigningStatus(
+				guestSigners.map(signer => ({
 					email: signer.email,
 					firstName: signer.firstName,
 					lastName: signer.lastName,
-					sequence: 1,
+					role: signer.role,
+					signedAt: signer.signedAt,
+				})),
+				{
+					parties: reviewPartiesFromDetails(review.details),
+					party0Email: review.party0Email,
+					signingMode: "pre_signed",
+				}
+			)
+			const payload = buildQuicksignDoconchainPlotPayload({
+				guests,
+				enp: {
+					email: enp.email,
+					firstName: enp.firstName,
+					lastName: enp.lastName,
+				},
+				preSignedDocument: true,
+				reviewDetails: review.details,
+			})
+			const roster = [...payload.signers, ...payload.viewers]
+			for (const participant of roster) {
+				const emailNorm = participant.email.trim().toLowerCase()
+				await this.dc.ensureGuestParticipantRole({
+					token,
+					projectUuid,
+					email: participant.email,
+					firstName: participant.firstName,
+					lastName: participant.lastName,
+					sequence: participant.sequence,
 					signerType: "GUEST",
-					signerRole: "Viewer",
+					signerRole: participant.signerRole,
 					existing: existingByEmail.get(emailNorm) ?? null,
 					allowMock: false,
 				})
