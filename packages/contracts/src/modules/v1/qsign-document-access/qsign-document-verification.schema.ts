@@ -91,6 +91,64 @@ export type DocumentVerificationNotFound = z.infer<typeof DocumentVerificationNo
 export type DocumentVerificationResult = z.infer<typeof DocumentVerificationResultSchema>
 
 /**
+ * Upload verification: `GET /api/v1/document-verification/by-hash/{sha256}` (the browser
+ * hashes the PDF locally) and `POST /api/v1/verify/document/upload` (the server hashes the
+ * uploaded bytes and discards them). The lookup is the SHA-256 of the exact file bytes, so
+ * a password-protected PDF needs no password and is never parsed. Only an unmodified copy
+ * of the original sealed download matches; a re-saved, printed or decrypted copy does not.
+ */
+
+/** A sealed package with a QS code: open `/verify/document/{code}?via=upload` for Tier 1. */
+export const DocumentHashMatchedSchema = z.object({
+	status: z.literal("matched"),
+	/** Display form, `QS-XXXXX-XXXXX`. */
+	verificationCode: z.string(),
+})
+
+/**
+ * Sealed on this platform before code-based verification existed, so there is no QS code
+ * and no Tier 2 path. A subset of the Tier 1 record: no parties, no document view.
+ */
+export const DocumentHashLegacyVerifiedSchema = z.object({
+	status: z.literal("legacy_verified"),
+	verificationSessionId: z.string(),
+	checkedAt: z.string(),
+	document: z.object({
+		title: z.string(),
+		documentType: z.string().nullable(),
+		/** Notarial act date from the ENB entry, else the seal time. */
+		notarizedAt: z.string(),
+		sealedAt: z.string(),
+	}),
+	notary: z.object({
+		name: z.string(),
+		rollNumber: z.string().nullable(),
+	}),
+	enbEntryNumber: z.string().nullable(),
+	notarialRegistryId: z.string().nullable(),
+	scSyncStatus: z.enum(["synced", "pending"]),
+	entryVoided: z.boolean(),
+})
+
+/** No sealed package has these bytes (altered, re-saved, printed, or not sealed here). */
+export const DocumentHashNotFoundSchema = z.object({
+	status: z.literal("not_found"),
+	verificationSessionId: z.string(),
+	checkedAt: z.string(),
+})
+
+export const DocumentHashLookupResultSchema = z.discriminatedUnion("status", [
+	DocumentHashMatchedSchema,
+	DocumentHashLegacyVerifiedSchema,
+	DocumentHashNotFoundSchema,
+])
+
+export type DocumentHashMatched = z.infer<typeof DocumentHashMatchedSchema>
+export type DocumentHashLegacyVerified = z.infer<typeof DocumentHashLegacyVerifiedSchema>
+export type DocumentHashNotFound = z.infer<typeof DocumentHashNotFoundSchema>
+export type DocumentHashLookupResult = z.infer<typeof DocumentHashLookupResultSchema>
+
+/**
  * `GET|PUT /api/v1/document-verification/{code}/view-setting`: signed-in principal or the
  * document's ENP only.
  */
