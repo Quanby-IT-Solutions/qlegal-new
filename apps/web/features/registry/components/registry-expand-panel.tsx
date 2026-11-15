@@ -28,6 +28,7 @@ import {
 	registryNotarizedPdfFetchOptions,
 	viewNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
+import { QsignVerificationTrail } from "@/features/document-verification/qsign/components/qsign-verification-trail"
 import { QsignViewSettingControl } from "@/features/document-verification/qsign/components/qsign-view-setting-control"
 import { env } from "@/env"
 
@@ -131,6 +132,7 @@ export function RegistryExpandPanel({
 	const [documentCode, setDocumentCode] = useState<string | null>(act.documentCode)
 	const [openingPdf, setOpeningPdf] = useState(false)
 	const [voidConfirmOpen, setVoidConfirmOpen] = useState(false)
+	const [trailOpen, setTrailOpen] = useState(false)
 	const [voidReason, setVoidReason] = useState("")
 
 	useEffect(() => {
@@ -729,6 +731,28 @@ export function RegistryExpandPanel({
 			{qsignCode && !isVoid ? (
 				<div className="bg-background min-w-0 rounded-lg border p-4">
 					<QsignViewSettingControl code={qsignCode} via="enb" />
+				</div>
+			) : null}
+
+			{qsignCode ? (
+				<div className="bg-background min-w-0 rounded-lg border p-4">
+					<div className="flex flex-wrap items-center justify-between gap-2">
+						<div>
+							<p className="text-sm font-medium">Verification trail</p>
+							<p className="text-muted-foreground text-xs">
+								Who scanned, asked for a code, or viewed this document. Exportable for the SC.
+							</p>
+						</div>
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							onClick={() => setTrailOpen(open => !open)}
+						>
+							{trailOpen ? "Hide" : "Show"}
+						</Button>
+					</div>
+					{trailOpen ? <QsignVerificationTrail code={qsignCode} className="mt-3" /> : null}
 				</div>
 			) : null}
 
