@@ -35,7 +35,7 @@ import { orpcClient } from "@/services/orpc/client"
 import {
 	autoFillCount,
 	fieldsForCeremony,
-	peerSignedFieldsForCeremony,
+	peerFieldsForCeremony,
 	toCeremonyFields,
 	type CeremonyRole,
 } from "../lib/ceremony-fields"
@@ -101,6 +101,16 @@ type CeremonyProps = {
 	 * `notYourTurn`, with the waiting-for-notary banner, until the next poll clears it.
 	 */
 	notaryAbsent?: boolean
+	/**
+	 * Roster display names by user id, used to label the other parties' fields
+	 * ("Maria Santos — Signature", "Signed by Maria Santos").
+	 */
+	signerNames?: Readonly<Record<string, string>>
+	/**
+	 * Changes when the roster changes (someone finished, a name loaded). Re-reads
+	 * the other parties' fields so their ink appears once they complete.
+	 */
+	peerRefreshKey?: string
 	onPoll?: () => void
 	onCompleted?: () => void
 	onClose?: () => void
@@ -110,6 +120,10 @@ type CeremonyProps = {
 }
 
 const POLL_MS = 3000
+
+/** Shown to meeting signers: the other parties see their ink only after they finish. */
+const PEER_DISCLOSURE_NOTE =
+	"Other parties can see where you sign. They see your signature after you finish signing."
 
 function clientTimezone(): string | undefined {
 	try {
@@ -139,6 +153,8 @@ export function QsignSignerCeremony({
 	notYourTurn = false,
 	waitingForText = null,
 	notaryAbsent = false,
+	signerNames,
+	peerRefreshKey,
 	onPoll,
 	onCompleted,
 	onClose,
@@ -152,6 +168,20 @@ export function QsignSignerCeremony({
 	const client = orpcClient as CeremonyClient
 	const [fields, setFields] = useState<SigningUiField[]>([])
 	const [peerFields, setPeerFields] = useState<SigningUiField[]>([])
+	const signerNamesRef = useRef(signerNames)
+	useEffect(() => {
+		signerNamesRef.current = signerNames
+	}, [signerNames])
+	// Other parties' fields, drawn read-only. The server decides what each caller may
+	// see: placement and status for everyone, ink only once that party has finished.
+	const showPeerFields = useCallback(
+		(rows: readonly SigningField[]) => {
+			setPeerFields(
+				peerFieldsForCeremony(rows, { fieldOwnerId, role: signer.role }, signerNamesRef.current)
+			)
+		},
+		[fieldOwnerId, signer.role]
+	)
 	const [documentUrl, setDocumentUrl] = useState<string | null>(null)
 	const backdropRef = useRef<QsignNotarialBackdrop | null>(null)
 	const [frameSkips, setFrameSkips] = useState<FrameSkip[]>([])
@@ -216,6 +246,7 @@ export function QsignSignerCeremony({
 							signer.name
 						)
 					)
+					showPeerFields(rows)
 				} catch {
 					// The mark is saved. SignerFlow still shows this field as signed, and the
 					// next load shows the fields it filled.
@@ -248,7 +279,7 @@ export function QsignSignerCeremony({
 				return result
 			},
 		}
-	}, [client, fieldOwnerId, refreshOnNotaryAbsent, signer.name, signer.role])
+	}, [client, fieldOwnerId, refreshOnNotaryAbsent, showPeerFields, signer.name, signer.role])
 
 	useEffect(() => {
 		let cancelled = false
@@ -272,9 +303,7 @@ export function QsignSignerCeremony({
 				setDocumentUrl(loadedBackdrop?.url ?? document.url)
 				setFrameSkips(loadedBackdrop?.frameSkips ?? [])
 				setFields(toCeremonyFields(fieldsForCeremony(rows, owner), signer.name))
-				// Earlier signers' ink, drawn read-only. The server already limits
-				// who sees whose rows; the ENP receives everyone's.
-				setPeerFields(toCeremonyFields(peerSignedFieldsForCeremony(rows, owner)))
+				showPeerFields(rows)
 			} catch (error) {
 				if (!cancelled) toast.error(getOrpcMutationErrorMessage(error, "Could not open signing."))
 			}
@@ -282,7 +311,25 @@ export function QsignSignerCeremony({
 		return () => {
 			cancelled = true
 		}
-	}, [client, dataSource, fieldOwnerId, signer.name, signer.role])
+	}, [client, dataSource, fieldOwnerId, showPeerFields, signer.name, signer.role])
+
+	// The roster changed (a party finished, or names arrived): re-read the other
+	// parties' fields so their ink and labels catch up. Own fields are untouched.
+	useEffect(() => {
+		if (!peerRefreshKey) return
+		let cancelled = false
+		void client.qsignSigning
+			.listSigningFields(scopeRef.current)
+			.then(rows => {
+				if (!cancelled) showPeerFields(rows)
+			})
+			.catch(() => {
+				// Keep the last overlay; the next roster change tries again.
+			})
+		return () => {
+			cancelled = true
+		}
+	}, [client, peerRefreshKey, showPeerFields])
 
 	useEffect(
 		() => () => {
@@ -312,8 +359,9 @@ export function QsignSignerCeremony({
 			setFields(
 				toCeremonyFields(fieldsForCeremony(rows, { fieldOwnerId, role: signer.role }), signer.name)
 			)
+			showPeerFields(rows)
 		},
-		[client, fieldOwnerId, refreshOnNotaryAbsent, signer.name, signer.role]
+		[client, fieldOwnerId, refreshOnNotaryAbsent, showPeerFields, signer.name, signer.role]
 	)
 
 	// AD4: the signer turns their own mark. `current` is what the screen shows
@@ -355,6 +403,11 @@ export function QsignSignerCeremony({
 			className={cn(fill && "flex h-full min-h-0 flex-1 flex-col", className)}
 		>
 			{signer.role === "enp" ? <QsignFrameSkipNotice skips={frameSkips} className="mb-2" /> : null}
+			{scope.kind === "meeting" && signer.role !== "enp" ? (
+				<p className="text-muted-foreground mb-2 shrink-0 px-3 text-xs lg:px-0">
+					{PEER_DISCLOSURE_NOTE}
+				</p>
+			) : null}
 			<SignerFlow
 				documentId={documentId}
 				dataSource={dataSource}

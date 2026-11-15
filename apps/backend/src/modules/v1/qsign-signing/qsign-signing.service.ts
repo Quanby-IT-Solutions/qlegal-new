@@ -198,11 +198,25 @@ export class QsignSigningService {
 		const party = await this.loadPlacementViewer(userId, scope)
 		const rows = await db.select().from(signingDocumentFields).where(scopeFilter(scope))
 		// The ENP and the assigned secretary placing fields see the whole set.
-		const visible =
-			userId === party.enpUserId || party.secretaryViewer
-				? rows
-				: rows.filter(row => signerOwnsField(scope, party.caller, userId, row))
-		return visible.map(toSigningField)
+		if (userId === party.enpUserId || party.secretaryViewer) return rows.map(toSigningField)
+		const owns = (row: (typeof rows)[number]) => signerOwnsField(scope, party.caller, userId, row)
+		if (scope.kind !== "meeting") return rows.filter(owns).map(toSigningField)
+		// Meeting signers also see the other parties' fields so they know where everyone
+		// signs. Those rows are read-only on the client and every mutation still checks
+		// ownership. Another party's ink is only sent once that party has finished
+		// signing; until then the row only reports that it is signed.
+		const completed = await this.completedMeetingSignerIds(party)
+		return rows.map(row =>
+			owns(row) ? toSigningField(row) : redactPeerField(toSigningField(row), completed)
+		)
+	}
+
+	/** Signers whose meeting_signature_requests row is marked signed (they pressed Finish). */
+	private async completedMeetingSignerIds(party: PartyDocument): Promise<Set<string>> {
+		const requests = await this.meetingRequestRows(db, party)
+		return new Set(
+			requests.filter(request => request.status === "signed").map(request => request.signerUserId)
+		)
 	}
 
 	async replaceSigningFields(userId: string, scope: SigningScope, fields: SigningFieldInput[]) {
@@ -1414,7 +1428,7 @@ export class QsignSigningService {
 		})
 	}
 
-	private async meetingRequestRows(tx: SigningTx, party: PartyDocument) {
+	private async meetingRequestRows(tx: Pick<SigningTx, "select">, party: PartyDocument) {
 		const target = await this.meetingTarget(tx, party.scope)
 		if (!target) return []
 		return tx
@@ -2014,6 +2028,12 @@ function resolveCaller(
 			userId,
 		}
 	)
+}
+
+/** Hides another party's ink until that party has completed the document. */
+function redactPeerField(field: SigningField, completedSignerIds: Set<string>): SigningField {
+	const completed = field.signerUserId !== null && completedSignerIds.has(field.signerUserId)
+	return completed ? field : { ...field, signatureValue: null }
 }
 
 function signerOwnsField(

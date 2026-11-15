@@ -58,6 +58,19 @@ export function QsignMeetingSignPage({ meetingId }: { meetingId: string }) {
 	const otherSignersPending =
 		role === "enp" && roster.some(row => row.role !== "notary" && row.status !== "signed")
 	const alreadySigned = self?.status === "signed"
+	// Labels the other parties' fields, and re-reads them when someone finishes.
+	const signerNames = React.useMemo(
+		() =>
+			Object.fromEntries(
+				roster
+					.filter(row => row.displayName.trim())
+					.map(row => [row.userId, row.displayName.trim()])
+			),
+		[roster]
+	)
+	const peerRefreshKey = roster
+		.map(row => `${row.userId}:${row.status}:${row.displayName}`)
+		.join("|")
 	// Remote meeting: other signers wait until the ENP is connected (server-checked too).
 	const notaryAbsent = role !== "enp" && signersResult?.notaryPresent === false
 
@@ -201,6 +214,8 @@ export function QsignMeetingSignPage({ meetingId }: { meetingId: string }) {
 					otherSignersPending={otherSignersPending}
 					notYourTurn={self?.status === "waiting"}
 					notaryAbsent={notaryAbsent}
+					signerNames={signerNames}
+					peerRefreshKey={peerRefreshKey}
 					waitingForText={waitingForSignersText(roster, userId)}
 					fill
 					onPoll={() => {
