@@ -6,13 +6,10 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import {
 	normalizeSessionSignerRoles,
-	normalizeSessionSignerRolesForSigningMode,
 	type DocumentReviewRequestFile,
-	type DocumentSigningPartyDetail,
 	type MeetingEnbSigningStatus,
 	type SessionSignerRole,
 	type SessionSignerSlot,
-	type SigningMode,
 } from "@repo/contracts"
 
 import { Spinner } from "@/core/components/ui/spinner"
@@ -36,8 +33,6 @@ interface ReviewDocumentRow {
 	sessionSignerRoles: SessionSignerRole[]
 	sessionSignerSlots: SessionSignerSlot[]
 	expectedSessionSignerCount: number
-	reviewParties: DocumentSigningPartyDetail[]
-	signingMode: SigningMode | null
 }
 
 interface IenReviewDocumentsPanelProps {
@@ -126,22 +121,10 @@ export function IenReviewDocumentsPanel({
 				if (!projectId) return null
 				const expectedSessionSignerCount =
 					file.expectedSessionSignerCount ?? review.expectedSessionSignerCount ?? 2
-				const signingMode = (file.clientSigningDetails?.mode ??
-					file.signingMode ??
-					review.signingMode ??
-					null) as SigningMode | null
-				const sessionSignerRoles =
-					signingMode === "pre_signed"
-						? normalizeSessionSignerRolesForSigningMode(
-								file.sessionSignerRoles ?? review.sessionSignerRoles,
-								"pre_signed"
-							)
-						: normalizeSessionSignerRoles(
-								file.sessionSignerRoles ?? review.sessionSignerRoles,
-								expectedSessionSignerCount
-							)
-				const reviewParties = (file.clientSigningDetails?.parties ??
-					[]) as DocumentSigningPartyDetail[]
+				const sessionSignerRoles = normalizeSessionSignerRoles(
+					file.sessionSignerRoles ?? review.sessionSignerRoles,
+					expectedSessionSignerCount
+				)
 				const sessionSignerSlots = (
 					file.sessionSignerSlots?.length
 						? file.sessionSignerSlots
@@ -159,8 +142,6 @@ export function IenReviewDocumentsPanel({
 					sessionSignerRoles,
 					sessionSignerSlots,
 					expectedSessionSignerCount,
-					reviewParties,
-					signingMode,
 				}
 			})
 			.filter((row): row is ReviewDocumentRow => row !== null)
@@ -361,8 +342,6 @@ export function IenReviewDocumentsPanel({
 							principal={principal}
 							sessionSignerRoles={row.sessionSignerRoles}
 							sessionSignerSlots={row.sessionSignerSlots}
-							reviewParties={row.reviewParties}
-							signingMode={row.signingMode}
 							notarizationType={row.notarizationType}
 							meeting={meeting}
 							onStatusChange={handleStatusChange}
