@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs"
+import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 
 /**
@@ -80,13 +80,198 @@ function accessTableStatements(source: string): string[] {
  * The access table from 20261115100000, then the verifier-view columns from
  * 20261115500000. Events stay out: no exercised path inserts them.
  */
-export function qsignDocumentAccessCreateSql(): string {
-	const created = accessTableStatements(migrationSql(QSIGN_DOCUMENT_ACCESS_MIGRATION))
-	const view = accessTableStatements(migrationSql(QSIGN_DOCUMENT_ACCESS_VIEW_MIGRATION))
+export function qsignDocumentAccessCreateSql(sources?: { access?: string; view?: string }): string {
+	const created = accessTableStatements(
+		sources?.access ?? migrationSql(QSIGN_DOCUMENT_ACCESS_MIGRATION)
+	)
+	const view = accessTableStatements(
+		sources?.view ?? migrationSql(QSIGN_DOCUMENT_ACCESS_VIEW_MIGRATION)
+	)
 	if (created.length !== 5 || view.length !== 6) {
 		throw new Error(
 			`Expected 5 access statements and 6 verifier-view statements, found ${created.length} and ${view.length}`
 		)
 	}
 	return [...created, ...view].join("\n\n")
+}
+
+/** Column nullability inside one CREATE TABLE statement. `NOT NULL` or `PRIMARY KEY` counts. */
+export function createTableColumnNotNull(sql: string, table: string): Map<string, boolean> {
+	const marker = new RegExp(`CREATE TABLE(?: IF NOT EXISTS)? (?:"${table}"|${table})\\s*\\(`, "i")
+	const found = marker.exec(sql)
+	if (!found) throw new Error(`CREATE TABLE "${table}" was not found`)
+	const open = found.index + found[0].length - 1
+	let depth = 0
+	let end = open
+	for (let index = open; index < sql.length; index += 1) {
+		const char = sql[index]
+		if (char === "(") depth += 1
+		else if (char === ")") {
+			depth -= 1
+			if (depth === 0) {
+				end = index
+				break
+			}
+		}
+	}
+	const body = sql.slice(open + 1, end)
+	const columns = new Map<string, boolean>()
+	for (const part of splitSqlComma(body)) {
+		const trimmed = part.trim()
+		const match = trimmed.match(/^(?:"([a-z0-9_]+)"|([a-z0-9_]+))\s+([\s\S]*)$/i)
+		const name = match?.[1] ?? match?.[2]
+		const rest = match?.[3]
+		if (!name || !rest || /^(constraint|primary|unique|check|foreign)$/i.test(name)) continue
+		columns.set(name, /\bNOT NULL\b/i.test(rest) || /\bPRIMARY KEY\b/i.test(rest))
+	}
+	return columns
+}
+
+export function assertColumnNullability(input: {
+	createSql: string
+	table: string
+	columns: readonly { sqlName: string; schemaNotNull: boolean }[]
+}): void {
+	const parsed = createTableColumnNotNull(input.createSql, input.table)
+	const problems: string[] = []
+	for (const column of input.columns) {
+		const migrationNotNull = parsed.get(column.sqlName)
+		if (migrationNotNull === undefined) {
+			problems.push(`${column.sqlName} is missing from CREATE TABLE "${input.table}"`)
+		} else if (migrationNotNull !== column.schemaNotNull) {
+			problems.push(
+				`${column.sqlName} nullability drifted: migration is ${migrationNotNull ? "NOT NULL" : "nullable"}, schema.ts is ${column.schemaNotNull ? "NOT NULL" : "nullable"}`
+			)
+		}
+	}
+	if (problems.length > 0) throw new Error(problems.join("\n"))
+}
+
+function splitSqlComma(body: string): string[] {
+	const parts: string[] = []
+	let depth = 0
+	let start = 0
+	for (let index = 0; index < body.length; index += 1) {
+		const char = body[index]
+		if (char === "(") depth += 1
+		else if (char === ")") depth -= 1
+		else if (char === "," && depth === 0) {
+			parts.push(body.slice(start, index))
+			start = index + 1
+		}
+	}
+	parts.push(body.slice(start))
+	return parts
+}
+
+export const REGISTRY_ACTS_MIGRATION = "20260503183000_e7_registry_acts"
+
+/**
+ * Columns the live schema selects that no migration file adds. Drizzle's
+ * `select()` from `registryActs` names every one of them.
+ */
+const REGISTRY_ACTS_SCHEMA_ONLY = [
+	'"entry_number" text',
+	"\"completion_status\" text DEFAULT 'completed' NOT NULL",
+	'"incomplete_reason" text',
+	'"incomplete_circumstances" text',
+	'"void_request_reason" text',
+	'"void_requested_at" timestamp',
+	'"void_requested_by_user_id" text',
+	'"void_reason" text',
+] as const
+
+type RegistryColumn = { name: string; definition: string }
+
+function migrationSqlFiles(): string[] {
+	const root = join(REPO_ROOT, "packages/db/src/migrations")
+	const files: string[] = []
+	const walk = (dir: string) => {
+		for (const entry of readdirSync(dir, { withFileTypes: true })) {
+			const path = join(dir, entry.name)
+			if (entry.isDirectory()) {
+				if (entry.name === "repair") continue
+				walk(path)
+			} else if (entry.name.endsWith(".sql")) files.push(path)
+		}
+	}
+	walk(root)
+	return files.sort()
+}
+
+function registryColumnName(definition: string): string | null {
+	return definition.trim().match(/^"([a-z0-9_]+)"/i)?.[1] ?? null
+}
+
+/** CREATE TABLE plus later ADD COLUMN / SET NOT NULL, then the schema-only columns. No foreign keys. */
+export function registryActsCreateSql(): string {
+	const columns: RegistryColumn[] = []
+	const index = new Map<string, number>()
+	const add = (definition: string) => {
+		const name = registryColumnName(definition)
+		if (!name || index.has(name)) return
+		index.set(name, columns.length)
+		columns.push({ name, definition: definition.trim().replace(/,$/, "") })
+	}
+	for (const file of migrationSqlFiles()) {
+		const source = readFileSync(file, "utf8")
+		if (source.includes('CREATE TABLE "registry_acts"')) {
+			for (const [name, notNull] of createTableColumnNotNull(source, "registry_acts")) {
+				const definition = columnDefinition(source, "registry_acts", name, notNull)
+				if (definition) add(definition)
+			}
+		}
+		for (const match of source.matchAll(
+			/ALTER TABLE "registry_acts" ADD COLUMN IF NOT EXISTS ("[a-z0-9_]+" [^;]+);/gi
+		)) {
+			add(match[1]!)
+		}
+		for (const match of source.matchAll(
+			/ALTER TABLE "registry_acts" ALTER COLUMN "([a-z0-9_]+)" SET NOT NULL/gi
+		)) {
+			const at = index.get(match[1]!)
+			const column = at === undefined ? undefined : columns[at]
+			if (column && !/\bNOT NULL\b/i.test(column.definition)) {
+				column.definition = `${column.definition} NOT NULL`
+			}
+		}
+	}
+	for (const definition of REGISTRY_ACTS_SCHEMA_ONLY) add(definition)
+	if (columns.length === 0) throw new Error("registry_acts migrations produced no columns")
+	return `CREATE TABLE "registry_acts" (\n${columns.map(column => `\t${column.definition}`).join(",\n")}\n);`
+}
+
+function columnDefinition(
+	sql: string,
+	table: string,
+	name: string,
+	notNull: boolean
+): string | null {
+	const columns = createTableColumnNotNull(sql, table)
+	if (!columns.has(name)) return null
+	const marker = new RegExp(`CREATE TABLE(?: IF NOT EXISTS)? "${table}"\\s*\\(`, "i")
+	const found = marker.exec(sql)
+	if (!found) return null
+	const open = found.index + found[0].length - 1
+	let depth = 0
+	let end = open
+	for (let index = open; index < sql.length; index += 1) {
+		const char = sql[index]
+		if (char === "(") depth += 1
+		else if (char === ")") {
+			depth -= 1
+			if (depth === 0) {
+				end = index
+				break
+			}
+		}
+	}
+	for (const part of splitSqlComma(sql.slice(open + 1, end))) {
+		const trimmed = part.trim().replace(/,$/, "")
+		if (trimmed.startsWith(`"${name}"`)) {
+			const definition = trimmed.replace(/\bREFERENCES\b[\s\S]*$/i, "").trim()
+			return notNull && !/\bNOT NULL\b/i.test(definition) ? `${definition} NOT NULL` : definition
+		}
+	}
+	return null
 }

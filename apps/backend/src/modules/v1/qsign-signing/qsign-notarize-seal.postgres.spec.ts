@@ -6,6 +6,7 @@
  * the environment. A second complete does not seal again. A failure leaves the
  * project unsigned so the ENP can retry.
  */
+import { Logger } from "@nestjs/common"
 import { createRequire } from "node:module"
 import { join } from "node:path"
 import { ORPCError } from "@orpc/server"
@@ -21,6 +22,7 @@ import { pdfSanitizeToOrpc } from "@/common/signing/sanitize-pdf"
 import {
 	DROP_QSIGN_DOCUMENT_ACCESS_SQL,
 	qsignDocumentAccessCreateSql,
+	registryActsCreateSql,
 } from "./qsign-pg-fixture-schema"
 import { setOpenValidEnpKeystoreForTest, type HeldEnpKeystore } from "./qsign-signing.enp"
 
@@ -98,6 +100,8 @@ function publicAnchorPem(): string {
 
 const SCHEMA_SQL = `
 ${DROP_QSIGN_DOCUMENT_ACCESS_SQL}
+DROP TABLE IF EXISTS document_review_request_files CASCADE;
+DROP TABLE IF EXISTS client_profiles CASCADE;
 DROP TABLE IF EXISTS signing_audit_events CASCADE;
 DROP TABLE IF EXISTS signing_document_fields CASCADE;
 DROP TABLE IF EXISTS quicksign_signers CASCADE;
@@ -124,6 +128,7 @@ CREATE TABLE quicksign_projects (
 	signing_provider text,
 	status text,
 	title text,
+	description text,
 	cancel_reason text,
 	notarized_file_object_id text,
 	notarized_pdf_sha256 text,
@@ -136,11 +141,15 @@ CREATE TABLE quicksign_projects (
 CREATE TABLE quicksign_signers (
 	id text PRIMARY KEY,
 	project_id text NOT NULL REFERENCES quicksign_projects (id) ON DELETE CASCADE,
+	first_name text NOT NULL DEFAULT '',
+	last_name text NOT NULL DEFAULT '',
 	role text NOT NULL,
 	email text NOT NULL,
+	sequence_order integer NOT NULL DEFAULT 1,
 	user_id text,
 	signed_at timestamp,
-	updated_at timestamp
+	created_at timestamp NOT NULL DEFAULT now(),
+	updated_at timestamp NOT NULL DEFAULT now()
 );
 
 CREATE TABLE signing_document_fields (
@@ -200,16 +209,39 @@ CREATE TABLE signing_audit_events (
 
 CREATE TABLE enp_profiles (
 	user_id text PRIMARY KEY REFERENCES users (id),
-	sub_org_id text NOT NULL
+	sub_org_id text NOT NULL,
+	prefix text,
+	first_name text NOT NULL,
+	last_name text NOT NULL,
+	suffix text,
+	directory_base_fee_php integer NOT NULL DEFAULT 500,
+	home_street text,
+	barangay text,
+	city_province text
 );
 
-CREATE TABLE registry_acts (
-	id text PRIMARY KEY,
-	enp_user_id text NOT NULL REFERENCES users (id),
-	description text,
-	document_url text,
-	updated_at timestamp
+CREATE TABLE client_profiles (
+	user_id text PRIMARY KEY,
+	home_street text,
+	barangay text,
+	city_province text
 );
+
+CREATE TABLE document_review_request_files (
+	review_request_id text NOT NULL,
+	file_object_id text NOT NULL,
+	quicksign_project_id text,
+	display_name text,
+	document_type text,
+	fee_php integer,
+	fee_remarks text,
+	edst_count integer NOT NULL DEFAULT 0,
+	edst_amount_centavos integer,
+	removed_at timestamp,
+	created_at timestamp NOT NULL
+);
+
+${registryActsCreateSql()}
 
 ${qsignDocumentAccessCreateSql()}
 `
@@ -368,14 +400,36 @@ suite("qsign notarize seal on Postgres", () => {
 				0, 'Notary', 'ENP', 'typed', '2026-11-01T00:00:00.000Z'
 			)`
 		)
-		await client.query(`INSERT INTO enp_profiles (user_id, sub_org_id) VALUES ('enp-1', 'org-1')`)
 		await client.query(
-			`INSERT INTO registry_acts (id, enp_user_id, description, document_url)
-			 VALUES ('act-1', 'enp-1', 'meeting qlegal-file:file-1 instrument', NULL)`
+			`INSERT INTO enp_profiles (user_id, sub_org_id, first_name, last_name)
+			 VALUES ('enp-1', 'org-1', 'Elena', 'Cruz')`
+		)
+		await client.query(
+			`INSERT INTO registry_acts (
+				id, enp_user_id, act_number, act_type, title, parties, executed_at,
+				storage_expires_at, description, document_url
+			) VALUES (
+				'act-1', 'enp-1', 'act-1', 'acknowledgment', 'Special Power of Attorney',
+				'[]'::jsonb, $1, $2, 'meeting qlegal-file:file-1 instrument', NULL
+			)`,
+			[new Date("2026-11-01T00:00:00.000Z"), new Date("2027-01-30T00:00:00.000Z")]
 		)
 	})
 
+	let registryWarn: jest.SpiedFunction<Logger["warn"]>
+
+	beforeEach(() => {
+		registryWarn = jest.spyOn(Logger.prototype, "warn")
+	})
+
 	afterEach(() => {
+		const emitted = registryWarn.mock.calls.some(args =>
+			args.some(
+				arg => typeof arg === "string" && arg.includes("could not complete its ENB act now")
+			)
+		)
+		registryWarn.mockRestore()
+		expect(emitted).toBe(false)
 		setGap?.(null)
 		setUploadGap?.(null)
 		setOpenValidEnpKeystoreForTest(null)
