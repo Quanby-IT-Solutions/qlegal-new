@@ -16,6 +16,7 @@ import {
 	users,
 } from "@repo/db/schema"
 
+import { currentBrand } from "@/common/brand/brand-context"
 import { db } from "@/common/database/database.client"
 
 import { documentAccessRequestFacts } from "./lib/document-access-request"
@@ -348,7 +349,7 @@ export class QsignVerificationTrailService {
 		const lines: string[] = []
 		const meta = (label: string, value: string) =>
 			lines.push([csvField(label), csvField(value)].join(","))
-		meta("Verification trail", "Quanby Legal — electronically notarized document")
+		meta("Verification trail", `Electronically notarized document · ${currentBrand().name}`)
 		meta("Document code", doc.verificationCode)
 		meta("Title", doc.title)
 		meta("ENB entry no.", doc.enbEntryNumber ?? "—")
