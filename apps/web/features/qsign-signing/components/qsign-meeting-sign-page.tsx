@@ -45,6 +45,8 @@ export function QsignMeetingSignPage({ meetingId }: { meetingId: string }) {
 	const userId = session?.user?.id
 	const signersQ = useListMeetingDocumentSignersQuery(meetingId, documentId || "__missing__", {
 		pollWhileSigning: true,
+		// Re-read while the ENP is not connected, so this page unlocks when they join.
+		pollNotaryPresence: true,
 	})
 
 	const signersResult = signersQ.data as ListMeetingDocumentSignersResult | undefined

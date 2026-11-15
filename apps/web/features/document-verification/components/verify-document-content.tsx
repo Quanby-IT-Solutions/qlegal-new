@@ -52,7 +52,7 @@ const MAX_PDF_MB = 20
 function qsignVerifyRoute(raw: string): Route | null {
 	const cleaned = raw.toUpperCase().replace(/[^0-9A-Z]/g, "")
 	if (cleaned.length !== 12 || !cleaned.startsWith("QS")) return null
-	return `/verify/document/${encodeURIComponent(raw.trim())}` as Route
+	return `/verify/document/${encodeURIComponent(raw.trim())}?via=entry` as Route
 }
 
 export function VerifyDocumentContent() {
