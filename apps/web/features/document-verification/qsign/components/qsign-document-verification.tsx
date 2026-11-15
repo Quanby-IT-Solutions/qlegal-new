@@ -51,6 +51,8 @@ type VerifyTab = "document" | "history" | "users" | "certificate"
 interface QsignDocumentVerificationProps {
 	code: string
 	token: string
+	/** The password typed at the gate (memory only); opens a password-protected PDF. */
+	password?: string
 	channel: DocumentAccessChannel
 	/** The token was rejected (expired or revoked): go back to the password screen. */
 	onLocked: () => void
@@ -76,6 +78,7 @@ type LocalCheckState =
 export function QsignDocumentVerification({
 	code,
 	token,
+	password,
 	channel,
 	onLocked,
 }: QsignDocumentVerificationProps) {
@@ -325,6 +328,7 @@ export function QsignDocumentVerification({
 						<QsignDocumentTab
 							code={code}
 							token={token}
+							password={password}
 							channel={channel}
 							summary={summary}
 							onAccessError={handleAccessError}

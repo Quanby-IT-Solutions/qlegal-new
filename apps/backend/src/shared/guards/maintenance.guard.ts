@@ -37,6 +37,9 @@ function isBypassPath(url: string): boolean {
 	if (/^\/api\/v\d+\/admin\/maintenance\b/.test(url)) return true
 	// Profile/me so the frontend can resolve redirects.
 	if (/^\/api\/v\d+\/profile\/me\b/.test(url)) return true
+	// Certificate revocation list. Relying parties fetch it anonymously, and a
+	// 503 here would make every notarized PDF read as unverifiable.
+	if (/^\/api\/v\d+\/pki\/crl\//.test(url)) return true
 	// Health checks.
 	if (/^\/api\/(v\d+\/)?health\b/.test(url)) return true
 	return false

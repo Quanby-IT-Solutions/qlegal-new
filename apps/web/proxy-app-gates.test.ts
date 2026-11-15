@@ -1,6 +1,8 @@
 import type { NextRequest } from "next/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { env } from "@/env"
+
 import { resetMfaStatusCacheForTests, runAppProxyGates } from "./proxy-app-gates"
 
 vi.mock("@/env", () => ({
@@ -73,6 +75,33 @@ describe("runAppProxyGates", () => {
 
 		expect(response.status).toBe(200)
 		expect(fetchSpy).not.toHaveBeenCalled()
+	})
+
+	it("lets the CRL distribution point through without an MFA check, even with a session cookie", async () => {
+		const fetchSpy = vi.fn()
+		vi.stubGlobal("fetch", fetchSpy)
+
+		const response = await runAppProxyGates(
+			createRequest("/crl/quanby-signing-ca.crl", "better-auth.session_token=abc")
+		)
+
+		expect(response.status).toBe(200)
+		expect(response.headers.get("x-middleware-rewrite")).toBeNull()
+		expect(fetchSpy).not.toHaveBeenCalled()
+	})
+
+	it("keeps the CRL distribution point reachable while maintenance mode is on", async () => {
+		const mutableEnv = env as { MAINTENANCE_MODE?: string }
+		mutableEnv.MAINTENANCE_MODE = "true"
+		try {
+			const crl = await runAppProxyGates(createRequest("/crl/quanby-signing-ca.crl"))
+			expect(crl.headers.get("x-middleware-rewrite")).toBeNull()
+
+			const page = await runAppProxyGates(createRequest("/dashboard"))
+			expect(page.headers.get("x-middleware-rewrite")).toContain("/maintenance")
+		} finally {
+			mutableEnv.MAINTENANCE_MODE = "false"
+		}
 	})
 
 	it("allows password reset pages without checking MFA status", async () => {
