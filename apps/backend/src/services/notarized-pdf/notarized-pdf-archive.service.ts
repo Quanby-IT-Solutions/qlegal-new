@@ -16,6 +16,8 @@ import { DocusignEsignService } from "@/services/docusign/docusign-esign.service
 import { db } from "@/common/database/database.client"
 import { doconchainOrgEmailFallback, usesDocusignForLiveSigning } from "@/config/env.config"
 import { FilesService } from "@/modules/v1/files/files.service"
+import { revealQsignDocumentPassword } from "@/modules/v1/qsign-document-access/lib/document-access-password"
+import { findQsignDocumentAccessForProject } from "@/modules/v1/qsign-document-access/lib/qsign-document-access.lookup"
 import {
 	recordQsignDocumentOpenForProject,
 	type QsignDocumentAccessChannel,
@@ -552,8 +554,12 @@ export class NotarizedPdfArchiveService {
 				notarizedPdf: stored.bytes,
 				certificateOfCompletionPdf: null,
 				notarialCertificatePdf: null,
-				documentPassword: opts?.allowPasswordDecrypt ? (row.documentPassword ?? null) : null,
-				allowPasswordDecrypt: opts?.allowPasswordDecrypt === true,
+				// An encrypted qsign package is our own: the bundle (a review copy) always gets
+				// its password, so turning QSIGN_ENCRYPT_NOTARIZED_PDF on breaks no bundle route.
+				documentPassword:
+					stored.password ??
+					(opts?.allowPasswordDecrypt ? (row.documentPassword ?? null) : null),
+				allowPasswordDecrypt: Boolean(stored.password) || opts?.allowPasswordDecrypt === true,
 				title: opts?.title?.trim() || row.title || "notarized-document",
 				actNumber: opts?.actNumber ?? null,
 				documentCode: opts?.documentCode ?? null,
@@ -705,7 +711,14 @@ export class NotarizedPdfArchiveService {
 			const stored = await this.readQsignStoredPackage(quicksignProjectId)
 			if (stored.bytes?.length) {
 				await opts?.onStored?.()
-				this.streamNotarizedPdfBytes(res, stored.bytes, row, streamOpts)
+				// Inline views of an encrypted package unlock in the in-app pdf.js viewer through
+				// `X-Qlegal-Document-Password`, exactly like a DocOnChain `document_password`.
+				this.streamNotarizedPdfBytes(
+					res,
+					stored.bytes,
+					{ documentPassword: stored.password ?? row.documentPassword },
+					streamOpts
+				)
 				// Every in-app open of a qsign package lands in its access history (who, role,
 				// IP, device, edge location). Best-effort and after the bytes are sent.
 				void recordQsignDocumentOpenForProject({
@@ -1035,7 +1048,7 @@ export class NotarizedPdfArchiveService {
 	 */
 	private async readQsignStoredPackage(
 		projectId: string
-	): Promise<{ applies: boolean; bytes: Buffer | null }> {
+	): Promise<{ applies: boolean; bytes: Buffer | null; password: string | null }> {
 		const [row] = await db
 			.select({
 				signingProvider: quicksignProjects.signingProvider,
@@ -1044,10 +1057,27 @@ export class NotarizedPdfArchiveService {
 			.from(quicksignProjects)
 			.where(eq(quicksignProjects.id, projectId))
 			.limit(1)
-		if (row?.signingProvider !== "qsign") return { applies: false, bytes: null }
-		if (!row.notarizedFileObjectId) return { applies: true, bytes: null }
+		if (row?.signingProvider !== "qsign") return { applies: false, bytes: null, password: null }
+		if (!row.notarizedFileObjectId) return { applies: true, bytes: null, password: null }
 		const stored = await this.files.readStoredFileBuffer(row.notarizedFileObjectId)
-		return { applies: true, bytes: this.isValidPdfBuffer(stored) ? stored : null }
+		const bytes = this.isValidPdfBuffer(stored) ? stored : null
+		// Packages sealed with QSIGN_ENCRYPT_NOTARIZED_PDF open with the document password.
+		// The bytes are never rewritten; in-app viewers and bundles get the password instead.
+		const password =
+			bytes && pdfBufferLooksEncrypted(bytes) ? await this.qsignOpenPassword(projectId) : null
+		return { applies: true, bytes, password }
+	}
+
+	/** The qsign open password from the access row (decrypted server-side), or null. */
+	private async qsignOpenPassword(projectId: string): Promise<string | null> {
+		try {
+			const access = await findQsignDocumentAccessForProject(projectId)
+			return revealQsignDocumentPassword(access?.passwordCiphertext)
+		} catch (error) {
+			const msg = error instanceof Error ? error.message : String(error)
+			this.log.warn(`qsign open password lookup failed project=${projectId}: ${msg.slice(0, 160)}`)
+			return null
+		}
 	}
 
 	/** DocOnChain `Document Completed` — not audit certificate or sign-only interim copy. */

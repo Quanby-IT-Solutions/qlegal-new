@@ -13,7 +13,11 @@ import {
  *
  * `verificationCode` must be the code composition stamped into the QR and footer, so the
  * printed link and the stored row can never disagree. A rollback of the seal removes the
- * row with the package. The password is generated here and never stored in plaintext.
+ * row with the package. The password is never stored in plaintext.
+ *
+ * `password` is the one the seal already generated when the PDF was encrypted with it
+ * (QSIGN_ENCRYPT_NOTARIZED_PDF); it must be this exact value or nobody could open the
+ * file. Without it a fresh password is generated here, as before.
  */
 export async function createQsignDocumentAccess(
 	tx: SigningTx,
@@ -25,9 +29,10 @@ export async function createQsignDocumentAccess(
 		enpUserId: string
 		sha256: string
 		sealedAt: Date
+		password?: string | null
 	}
 ): Promise<{ accessId: string }> {
-	const password = generateQsignDocumentPassword()
+	const password = input.password?.trim() || generateQsignDocumentPassword()
 	const stored = await protectQsignDocumentPassword(password)
 	const [row] = await tx
 		.insert(qsignDocumentAccess)
