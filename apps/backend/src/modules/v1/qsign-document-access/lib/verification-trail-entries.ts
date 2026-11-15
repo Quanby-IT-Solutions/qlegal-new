@@ -11,6 +11,8 @@ const ACTIVITY_LABELS: Record<VerificationTrailActivity, string> = {
 	code_valid: "Code entered",
 	code_invalid: "Code entered",
 	access_denied: "Access denied",
+	password_valid: "Password entered",
+	password_invalid: "Password entered",
 	view_setting_changed: "View setting changed",
 	trail_exported: "Trail exported",
 }
@@ -35,7 +37,7 @@ const VIEW_MODE_LABELS: Record<string, string> = {
 
 const VERIFIER_TYPE_LABELS: Record<string, string> = {
 	private_individual: "Private individual",
-	company: "Company",
+	company: "Private company / organization",
 	government_agency: "Government agency",
 }
 
@@ -62,7 +64,10 @@ function resultOf(event: string, meta: Record<string, unknown> | null): string {
 			return m["resend"] ? `Resent${count ? ` (send ${count})` : ""}` : "Sent"
 		}
 		case "code_valid":
+		case "password_valid":
 			return "Valid, document opened"
+		case "password_invalid":
+			return "Invalid password"
 		case "code_invalid": {
 			const reason = str(m["reason"])
 			if (reason === "expired") return "Invalid: code expired"
@@ -112,6 +117,11 @@ export function trailEntryFromVerificationEvent(row: {
 	const upload = row.metadata?.["method"] === "upload"
 	const voided = row.event === "scan_verified" && row.metadata?.["result"] === "voided"
 	const scanLabel = upload ? UPLOAD_LABEL : ACTIVITY_LABELS.scan_verified
+	// The "Verify Your Identity" declaration (organization / agency, confirmation time).
+	const identity =
+		row.metadata?.["identity"] && typeof row.metadata["identity"] === "object"
+			? (row.metadata["identity"] as Record<string, unknown>)
+			: null
 	return {
 		id: `v:${row.id}`,
 		at: row.createdAt.toISOString(),
@@ -128,6 +138,8 @@ export function trailEntryFromVerificationEvent(row: {
 			: null,
 		verifierName: row.verifierName,
 		verifierEmail: row.verifierEmail,
+		verifierOrganization: str(identity?.["organizationName"]),
+		identityConfirmedAt: str(identity?.["confirmedAt"]),
 		actor: null,
 		ipAddress: row.ipAddress,
 		deviceType: row.deviceType,
@@ -165,6 +177,8 @@ export function trailEntryFromSettingChange(row: {
 		verifierType: null,
 		verifierName: null,
 		verifierEmail: null,
+		verifierOrganization: null,
+		identityConfirmedAt: null,
 		actor: `${who} (${row.actorRole === "enp" ? "ENP" : row.actorRole})`,
 		ipAddress: row.ipAddress,
 		deviceType: agent.deviceType,
@@ -200,6 +214,8 @@ export function trailEntryFromExport(row: {
 		verifierType: null,
 		verifierName: null,
 		verifierEmail: null,
+		verifierOrganization: null,
+		identityConfirmedAt: null,
 		actor: `${who} (ENP)`,
 		ipAddress: str(payload["ipAddress"]),
 		deviceType: str(payload["deviceType"]),

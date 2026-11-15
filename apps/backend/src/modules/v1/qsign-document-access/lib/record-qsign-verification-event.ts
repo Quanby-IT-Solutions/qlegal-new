@@ -1,7 +1,7 @@
 import { Logger } from "@nestjs/common"
 import type { Request } from "express"
 
-import { qsignVerificationEvents } from "@repo/db/schema"
+import { qsignVerificationEvents, type QsignVerifierIdentityDetails } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 
@@ -15,11 +15,16 @@ export type QsignVerifierType = NonNullable<
 	(typeof qsignVerificationEvents.$inferInsert)["verifierType"]
 >
 
-/** Who asked for a Tier 2 email code, as they declared it on the form. */
+/**
+ * Who asked to open the document (Tier 2 email code or the document password), as they
+ * declared it on the "Verify Your Identity" form. `name` is the joined full name.
+ */
 export type QsignVerifierIdentity = {
 	type: QsignVerifierType
 	name: string
 	email: string
+	/** Organization / agency, name parts and confirmation time; null on older requests. */
+	details?: QsignVerifierIdentityDetails | null
 }
 
 const log = new Logger("QsignVerificationAudit")
@@ -40,7 +45,7 @@ export async function recordQsignVerificationEvent(input: {
 	event: QsignVerificationEvent
 	channel: QsignVerificationChannel
 	req: Request | null | undefined
-	/** Tier 2 steps: the verifier's declared type, name and email. */
+	/** Tier 2 and password steps: the declared identity (also written to `metadata.identity`). */
 	verifier?: QsignVerifierIdentity | null
 	/** Event detail, e.g. the code request id or attempts left. */
 	metadata?: Record<string, unknown> | null
@@ -67,7 +72,16 @@ export async function recordQsignVerificationEvent(input: {
 			verifierType: input.verifier?.type ?? null,
 			verifierName: input.verifier?.name ?? null,
 			verifierEmail: input.verifier?.email ?? null,
-			metadata: input.metadata ?? null,
+			metadata: input.verifier?.details
+				? {
+						...(input.metadata ?? {}),
+						identity: {
+							type: input.verifier.type,
+							email: input.verifier.email,
+							...input.verifier.details,
+						},
+					}
+				: (input.metadata ?? null),
 			createdAt: input.now ?? new Date(),
 		})
 	} catch (error) {

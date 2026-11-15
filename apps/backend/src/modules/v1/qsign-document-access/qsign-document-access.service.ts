@@ -16,6 +16,7 @@ import type {
 	DocumentAccessIntegrity,
 	DocumentAccessLookupResult,
 	DocumentAccessSummary,
+	DocumentAccessUnlockInput,
 	DocumentAccessUnlockResult,
 	DocumentAccessUser,
 	DocumentAccessUsers,
@@ -42,7 +43,6 @@ import { pdfBufferLooksEncrypted } from "@/utils/decrypt-doconchain-pdf"
 import { decryptQsignPdfForViewing } from "@/utils/decrypt-qsign-pdf-for-viewing"
 
 import { renderCertificateOfCompletion } from "./lib/certificate-of-completion"
-import { compareHistoryNewestFirst } from "./lib/history-order"
 import {
 	qsignDocumentPasswordMatches,
 	revealQsignDocumentPassword,
@@ -53,6 +53,7 @@ import {
 	type DocumentAccessTokenClaims,
 	type DocumentAccessVerifierClaims,
 } from "./lib/document-access-token"
+import { compareHistoryNewestFirst } from "./lib/history-order"
 import {
 	findQsignDocumentAccessByCode,
 	projectIdsForQsignDocumentAccess,
@@ -63,8 +64,19 @@ import {
 	recordQsignDocumentAccess,
 	type QsignDocumentAccessChannel,
 } from "./lib/record-qsign-document-access"
+import {
+	recordQsignVerificationEvent,
+	type QsignVerificationChannel,
+	type QsignVerifierIdentity,
+} from "./lib/record-qsign-verification-event"
 import { indexMeetingSignedAt, resolveSignerSignedAt } from "./lib/signer-signed-at"
 import { signingEventActorRole, signingEventLabel } from "./lib/signing-event-labels"
+import { isVerificationSessionId, mintVerificationSessionId } from "./lib/verification-session-id"
+import {
+	declaredIdentityFromMetadata,
+	declaredVerifierIdentity,
+	identityMetadata,
+} from "./lib/verifier-identity"
 import { assertVerifierPathOpen, verifierViewDisabledError } from "./lib/verifier-view-gate"
 
 /** Wrong-password budget per client IP, across documents. */
@@ -112,6 +124,23 @@ export type DocumentAccessGrant = {
 	userId: string | null
 	/** Tier 2 verifier token (email code): view-only, never a download. */
 	verifier?: boolean
+	/**
+	 * The identity declared on the verify page, when already known (Tier 2 reads carry it
+	 * from the code request). Password reads look it up from their unlock event instead.
+	 */
+	identity?: QsignVerifierIdentity | null
+	/** Tier 1 verification session the read belongs to, when known. */
+	verificationSessionId?: string | null
+}
+
+type DeclaredForRead = {
+	identity: QsignVerifierIdentity | null
+	verificationSessionId: string | null
+}
+
+function metadataText(metadata: Record<string, unknown> | null | undefined, key: string) {
+	const value = metadata?.[key]
+	return typeof value === "string" && value.trim() ? value.trim() : null
 }
 
 type Party = { userId: string | null; email: string | null; role: string }
@@ -178,12 +207,19 @@ export class QsignDocumentAccessService {
 		}
 	}
 
+	/**
+	 * Document password on the verify page, behind the same "Verify Your Identity" form as
+	 * the email code: the declared identity is stored on the access-log row (History) and
+	 * on a `password_valid` / `password_invalid` verification event (the trail), under the
+	 * Tier 1 session.
+	 */
 	async unlock(
 		code: string,
-		password: string,
+		input: DocumentAccessUnlockInput,
 		req: Request,
 		channel: QsignDocumentAccessChannel
 	): Promise<DocumentAccessUnlockResult> {
+		const { password } = input
 		const ip = getClientIp(req)
 		await this.limit(
 			`document-access-unlock-ip:${ip}`,
@@ -196,9 +232,42 @@ export class QsignDocumentAccessService {
 			UNLOCK_PER_CODE,
 			"Too many password attempts for this document. Try again later."
 		)
+		const now = new Date()
+		const identity = declaredVerifierIdentity(input.identity, now)
+		const verificationSessionId = isVerificationSessionId(input.verificationSessionId)
+			? input.verificationSessionId
+			: mintVerificationSessionId(now)
+		const trailChannel: QsignVerificationChannel =
+			input.verificationChannel ?? (channel === "enb" ? "enb" : "qr_link")
+		const declaredMetadata = {
+			identity: identityMetadata(identity),
+			verificationSessionId,
+		}
+		const trailStep = (event: "password_valid" | "password_invalid", extra: object) =>
+			recordQsignVerificationEvent({
+				sessionId: verificationSessionId,
+				access,
+				scannedCode: access.verificationCode,
+				event,
+				channel: trailChannel,
+				req,
+				verifier: identity,
+				metadata: { ...extra },
+				now,
+			})
+
 		const matches = await qsignDocumentPasswordMatches(access.passwordHash, password)
 		if (!matches) {
-			await recordQsignDocumentAccess({ access, event: "password_failed", channel, req })
+			await recordQsignDocumentAccess({
+				access,
+				event: "password_failed",
+				channel,
+				req,
+				metadata: declaredMetadata,
+				declared: identity,
+				now,
+			})
+			await trailStep("password_invalid", { reason: "wrong_password" })
 			throw new UnauthorizedException(WRONG_PASSWORD)
 		}
 		const userId = req.qlegalSessionContext?.userId ?? null
@@ -209,7 +278,11 @@ export class QsignDocumentAccessService {
 			channel,
 			req,
 			accessSessionId: claims.sessionId,
+			metadata: declaredMetadata,
+			declared: identity,
+			now,
 		})
+		await trailStep("password_valid", { tokenSessionId: claims.sessionId })
 		return {
 			token,
 			expiresAt: claims.expiresAt.toISOString(),
@@ -275,6 +348,7 @@ export class QsignDocumentAccessService {
 				type: qsignVerificationCodeRequests.verifierType,
 				name: qsignVerificationCodeRequests.verifierName,
 				email: qsignVerificationCodeRequests.verifierEmail,
+				details: qsignVerificationCodeRequests.verifierIdentity,
 			})
 			.from(qsignVerificationCodeRequests)
 			.where(
@@ -301,6 +375,8 @@ export class QsignDocumentAccessService {
 			expiresAt: claims.expiresAt,
 			userId: req.qlegalSessionContext?.userId ?? null,
 			verifier: true,
+			identity: request,
+			verificationSessionId: verifier.verificationSessionId,
 		}
 	}
 
@@ -327,12 +403,60 @@ export class QsignDocumentAccessService {
 		return Boolean(signer)
 	}
 
-	private record(
+	/**
+	 * The identity declared before a password unlock, read back from its
+	 * `password_verified` row, so every later view, open and download under that token
+	 * carries it too. Party sessions without a token have none (their account is the actor).
+	 */
+	private async declaredForRead(grant: DocumentAccessGrant): Promise<DeclaredForRead> {
+		if (grant.identity !== undefined) {
+			return {
+				identity: grant.identity,
+				verificationSessionId: grant.verificationSessionId ?? null,
+			}
+		}
+		if (!grant.sessionId || grant.verifier) return { identity: null, verificationSessionId: null }
+		const [row] = await db
+			.select({ metadata: qsignDocumentAccessEvents.metadata })
+			.from(qsignDocumentAccessEvents)
+			.where(
+				and(
+					eq(qsignDocumentAccessEvents.accessId, grant.access.id),
+					eq(qsignDocumentAccessEvents.accessSessionId, grant.sessionId),
+					eq(qsignDocumentAccessEvents.event, "password_verified")
+				)
+			)
+			.orderBy(desc(qsignDocumentAccessEvents.createdAt))
+			.limit(1)
+		const declared = declaredIdentityFromMetadata(row?.metadata)
+		return {
+			identity: declared
+				? {
+						type: declared.type,
+						name: declared.fullName,
+						email: declared.email,
+						details: {
+							organizationName: declared.organizationName,
+							givenName: declared.givenName,
+							middleName: declared.middleName,
+							surname: declared.surname,
+							confirmedAt: declared.confirmedAt,
+						},
+					}
+				: null,
+			verificationSessionId: metadataText(row?.metadata, "verificationSessionId"),
+		}
+	}
+
+	private async record(
 		grant: DocumentAccessGrant,
 		event: "viewed" | "opened" | "downloaded" | "certificate_downloaded",
 		channel: QsignDocumentAccessChannel,
 		req: Request
 	) {
+		const declared = await this.declaredForRead(grant).catch(
+			(): DeclaredForRead => ({ identity: null, verificationSessionId: null })
+		)
 		return recordQsignDocumentAccess({
 			access: grant.access,
 			event,
@@ -340,6 +464,13 @@ export class QsignDocumentAccessService {
 			req,
 			userId: grant.userId,
 			accessSessionId: grant.sessionId,
+			metadata: declared.identity
+				? {
+						identity: identityMetadata(declared.identity),
+						verificationSessionId: declared.verificationSessionId,
+					}
+				: null,
+			declared: declared.identity,
 		})
 	}
 
@@ -605,6 +736,8 @@ export class QsignDocumentAccessService {
 				ipAddress: null,
 				userAgent: null,
 				location: null,
+				identity: null,
+				verificationSessionId: null,
 				at: row.createdAt.toISOString(),
 			})),
 			...accessRows.map(row => ({
@@ -622,6 +755,8 @@ export class QsignDocumentAccessService {
 				ipAddress: row.ipAddress,
 				userAgent: row.userAgent,
 				location: placeOf(row),
+				identity: declaredIdentityFromMetadata(row.metadata),
+				verificationSessionId: metadataText(row.metadata, "verificationSessionId"),
 				at: row.createdAt.toISOString(),
 			})),
 		]
