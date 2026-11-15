@@ -448,6 +448,8 @@ export {
 	CompleteQsignSignatureRequestSchema,
 	FieldPlacementStatusSchema,
 	FrameSkipSchema,
+	NOTARY_NOT_PRESENT_MESSAGE,
+	NotaryNotPresentErrorDataSchema,
 	NotarySignsLastErrorDataSchema,
 	NotYourTurnErrorDataSchema,
 	QsignStepUpErrorDataSchema,

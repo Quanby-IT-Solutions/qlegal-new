@@ -284,6 +284,17 @@ export const NotYourTurnErrorDataSchema = z.object({
 	waitingFor: z.array(z.string().min(1)).min(1),
 })
 
+/** Shown to non-notary signers while the meeting's notary is not connected. */
+export const NOTARY_NOT_PRESENT_MESSAGE = "Waiting for the notary to join before signing."
+
+/**
+ * Error `data` when a non-notary signer acts on a remote meeting document while the
+ * meeting's ENP is not connected to the session.
+ */
+export const NotaryNotPresentErrorDataSchema = z.object({
+	code: z.literal("NOTARY_NOT_PRESENT"),
+})
+
 export type SigningScope = z.infer<typeof SigningScopeSchema>
 export type SigningFieldInput = z.infer<typeof SigningFieldInputSchema>
 export type SigningField = z.infer<typeof SigningFieldSchema>
