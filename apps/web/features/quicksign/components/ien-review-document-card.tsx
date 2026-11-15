@@ -52,7 +52,6 @@ import {
 import { PlotConfirmDialog } from "@/features/appointments/components/meeting/dialogs/plot-confirm-dialog"
 import { SignConfirmDialog } from "@/features/appointments/components/meeting/dialogs/sign-confirm-dialog"
 import { EnbPrincipalHandoffPanel } from "@/features/appointments/components/meeting/enb-principal-handoff-panel"
-import { ReloadDoconchainPlotterAction } from "@/features/appointments/components/reload-doconchain-plotter-action"
 import { clampScheduleToNotPast } from "@/features/appointments/components/session-signer-roles-field"
 import {
 	closeDoconchainTab,
@@ -1512,37 +1511,27 @@ export function IenReviewDocumentCard({
 					</CollapsibleContent>
 				</Collapsible>
 
-				{!plotDone || isPreSigned || !effectiveLinksSent || plotting.hasOpenPlotterWindow ? (
-					<div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap">
-						{!plotDone || plotting.hasOpenPlotterWindow ? (
-							<div className="flex min-w-0 flex-col gap-1 sm:flex-1">
-								{!plotDone ? (
-									<Button
-										type="button"
-										size="sm"
-										variant="default"
-										className="w-full"
-										disabled={
-											!plotReady ||
-											plotting.isPlottingPending ||
-											plotting.isReloadingPlotter ||
-											sendLoading ||
-											quoteSignersDirty ||
-											quoteSignersBlockPlot ||
-											reviewSignersBlockPlot
-										}
-										onClick={() => void handlePlotClick()}
-									>
-										{plotting.isPlottingPending && <Spinner className="mr-2" />}
-										Plot signature
-									</Button>
-								) : null}
-								<ReloadDoconchainPlotterAction
-									visible={plotting.hasOpenPlotterWindow}
-									disabled={plotting.isPlottingPending || plotting.isReloadingPlotter}
-									onReload={() => void plotting.handleReloadPlotter()}
-								/>
-							</div>
+				{!plotDone || isPreSigned || !effectiveLinksSent ? (
+					<div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+						{!plotDone ? (
+							<Button
+								type="button"
+								size="sm"
+								variant="default"
+								className="sm:flex-1"
+								disabled={
+									!plotReady ||
+									plotting.isPlottingPending ||
+									sendLoading ||
+									quoteSignersDirty ||
+									quoteSignersBlockPlot ||
+									reviewSignersBlockPlot
+								}
+								onClick={() => void handlePlotClick()}
+							>
+								{plotting.isPlottingPending && <Spinner className="mr-2" />}
+								Plot signature
+							</Button>
 						) : null}
 
 						{isPreSigned ? (

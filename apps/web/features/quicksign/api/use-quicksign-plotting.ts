@@ -7,20 +7,14 @@ import { toast } from "sonner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { orpc, orpcClient } from "@/services/orpc/client"
 import { isDocusignEmbeddedReturnPath } from "@/features/appointments/lib/docusign-return-path"
+import { ensureDoconchainPlotLinkForOpen } from "@/features/appointments/lib/ensure-doconchain-plot-link"
 import {
 	extractDoconchainLink,
 	extractPlotLink,
 } from "@/features/appointments/lib/extract-doconchain-link"
 import {
-	applyGuardedPlotLinkToPendingTab,
-	closeOpenPlotterWindow,
-	isPlotterWindowOpen,
-	PLOT_OPEN_ERROR_TOAST,
-	PLOT_REOPEN_LOADING_TOAST,
-	PLOT_REOPEN_SUCCESS_TOAST,
-} from "@/features/appointments/lib/guard-doconchain-plot-open"
-import {
 	closeDoconchainTab,
+	navigateDoconchainTab,
 	openDoconchainPendingTab,
 } from "@/features/appointments/lib/open-doconchain-plot-window"
 import {
@@ -57,44 +51,14 @@ export function useQuicksignPlotting(projectId: string | null) {
 	const [plotConfirmOpen, setPlotConfirmOpen] = React.useState(false)
 	const [isConfirmingPlot, setIsConfirmingPlot] = React.useState(false)
 	const [isPlottingPending, setIsPlottingPending] = React.useState(false)
-	const [hasOpenPlotterWindow, setHasOpenPlotterWindow] = React.useState(false)
-	const [isReloadingPlotter, setIsReloadingPlotter] = React.useState(false)
 
 	const plotMarkTriggeredRef = React.useRef(false)
 	const plotListenersCleanupRef = React.useRef<(() => void) | null>(null)
 	const plotPollIntervalRef = React.useRef<ReturnType<typeof setInterval> | null>(null)
 	const plotPopupWindowRef = React.useRef<Window | null>(null)
-	const openPlotterWindowRef = React.useRef<Window | null>(null)
-	const openPlotterPollRef = React.useRef<ReturnType<typeof setInterval> | null>(null)
 	const plotPopupOpenedAtRef = React.useRef(0)
 	const plotRequestInFlightRef = React.useRef(false)
 	const autoConfirmInFlightRef = React.useRef(false)
-
-	const stopOpenPlotterWatch = React.useCallback(() => {
-		if (openPlotterPollRef.current) {
-			clearInterval(openPlotterPollRef.current)
-			openPlotterPollRef.current = null
-		}
-	}, [])
-
-	const startOpenPlotterWatch = React.useCallback(
-		(win: Window) => {
-			stopOpenPlotterWatch()
-			openPlotterWindowRef.current = win
-			setHasOpenPlotterWindow(true)
-			openPlotterPollRef.current = setInterval(() => {
-				if (!isPlotterWindowOpen(openPlotterWindowRef.current)) {
-					openPlotterWindowRef.current = null
-					setHasOpenPlotterWindow(false)
-					if (openPlotterPollRef.current) {
-						clearInterval(openPlotterPollRef.current)
-						openPlotterPollRef.current = null
-					}
-				}
-			}, POLL_MS)
-		},
-		[stopOpenPlotterWatch]
-	)
 
 	async function fetchPlotLinkWithRetry(): Promise<unknown> {
 		const maxAttempts = 2
@@ -130,12 +94,8 @@ export function useQuicksignPlotting(projectId: string | null) {
 	}, [])
 
 	React.useEffect(() => {
-		return () => {
-			clearPlotWatchers()
-			stopOpenPlotterWatch()
-			openPlotterWindowRef.current = null
-		}
-	}, [clearPlotWatchers, stopOpenPlotterWatch])
+		return () => clearPlotWatchers()
+	}, [clearPlotWatchers])
 
 	const handleConfirmPlotDone = React.useCallback(async (): Promise<boolean> => {
 		if (!projectId) return false
@@ -220,10 +180,10 @@ export function useQuicksignPlotting(projectId: string | null) {
 	}, [finishPlotAfterDocuSignReturn, projectId])
 
 	const openDoconchainPlotting = React.useCallback(
-		async (pendingTab: Window, opts?: { suppressOpenToasts?: boolean }): Promise<boolean> => {
+		async (pendingTab: Window) => {
 			if (!projectId || plotRequestInFlightRef.current) {
 				closeDoconchainTab(pendingTab)
-				return false
+				return
 			}
 
 			clearPlotWatchers()
@@ -244,23 +204,14 @@ export function useQuicksignPlotting(projectId: string | null) {
 
 				if (!link) {
 					closeDoconchainTab(pendingTab)
-					if (!opts?.suppressOpenToasts) {
-						toast.error("Could not load the signature plotter link.")
-					}
-					return false
+					toast.error("Could not load the signature plotter link.")
+					return
 				}
 
-				const guarded = applyGuardedPlotLinkToPendingTab(pendingTab, link)
-				if (!guarded.ok) {
-					if (!opts?.suppressOpenToasts) {
-						toast.error(PLOT_OPEN_ERROR_TOAST)
-					}
-					return false
-				}
+				navigateDoconchainTab(pendingTab, ensureDoconchainPlotLinkForOpen(link))
 
 				plotPopupWindowRef.current = pendingTab
 				plotPopupOpenedAtRef.current = Date.now()
-				startOpenPlotterWatch(pendingTab)
 
 				const onPlotTabMaybeClosed = () => tryOpenPlotConfirmDialog()
 
@@ -278,19 +229,15 @@ export function useQuicksignPlotting(projectId: string | null) {
 					window.removeEventListener("focus", onFocus)
 					document.removeEventListener("visibilitychange", onVisibility)
 				}
-				return true
 			} catch (e) {
 				closeDoconchainTab(pendingTab)
-				if (!opts?.suppressOpenToasts) {
-					toast.error(getOrpcMutationErrorMessage(e, "Could not open signature plotting."))
-				}
-				return false
+				toast.error(getOrpcMutationErrorMessage(e, "Could not open signature plotting."))
 			} finally {
 				plotRequestInFlightRef.current = false
 				setIsPlottingPending(false)
 			}
 		},
-		[clearPlotWatchers, projectId, startOpenPlotterWatch, tryOpenPlotConfirmDialog]
+		[clearPlotWatchers, projectId, tryOpenPlotConfirmDialog]
 	)
 
 	const handlePlotClick = React.useCallback(
@@ -305,45 +252,12 @@ export function useQuicksignPlotting(projectId: string | null) {
 		[openDoconchainPlotting]
 	)
 
-	const handleReloadPlotter = React.useCallback(async () => {
-		const toastId = toast.loading(PLOT_REOPEN_LOADING_TOAST)
-		setIsReloadingPlotter(true)
-		closeOpenPlotterWindow(openPlotterWindowRef.current)
-		openPlotterWindowRef.current = null
-		setHasOpenPlotterWindow(false)
-		stopOpenPlotterWatch()
-
-		const pendingTab = openDoconchainPendingTab()
-		if (!pendingTab) {
-			toast.error(PLOT_OPEN_ERROR_TOAST, { id: toastId })
-			setIsReloadingPlotter(false)
-			return
-		}
-
-		try {
-			const opened = await openDoconchainPlotting(pendingTab, { suppressOpenToasts: true })
-			if (opened) {
-				toast.success(PLOT_REOPEN_SUCCESS_TOAST, { id: toastId })
-			} else {
-				toast.error(PLOT_OPEN_ERROR_TOAST, { id: toastId })
-			}
-		} catch {
-			closeDoconchainTab(pendingTab)
-			toast.error(PLOT_OPEN_ERROR_TOAST, { id: toastId })
-		} finally {
-			setIsReloadingPlotter(false)
-		}
-	}, [openDoconchainPlotting, stopOpenPlotterWatch])
-
 	return {
 		plotConfirmOpen,
 		setPlotConfirmOpen,
 		isConfirmingPlot,
 		isPlottingPending,
-		hasOpenPlotterWindow,
-		isReloadingPlotter,
 		handlePlotClick,
-		handleReloadPlotter,
 		handleConfirmPlotDone,
 	}
 }
