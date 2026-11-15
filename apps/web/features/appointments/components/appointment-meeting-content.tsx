@@ -173,6 +173,7 @@ import { RenRescheduleDialog } from "./ren-reschedule-dialog"
 import { ClientJoinPresenceWatcher } from "./meeting/client-join-presence-watcher"
 import { EnbPrincipalHandoffPanel } from "./meeting/enb-principal-handoff-panel"
 import { EnpJoinPresenceWatcher } from "./meeting/enp-join-presence-watcher"
+import { NotaryPresenceRefetch } from "./meeting/notary-presence-refetch"
 import {
 	DynamicEnbSigningModal,
 	DynamicMeetingPaymentPanel,
@@ -2712,6 +2713,9 @@ export function AppointmentMeetingContent({
 								enpUserId={apt?.enpId}
 								onEnpJoined={() => setEnpHasJoinedRoom(true)}
 							/>
+						) : null}
+						{!isEnp ? (
+							<NotaryPresenceRefetch meetingId={appointmentId} enpUserId={apt?.enpId} />
 						) : null}
 						<div className="grid min-h-0 min-w-0 flex-1 grid-rows-[minmax(0,1fr)_minmax(16rem,36vh)] gap-0 overflow-hidden lg:grid-cols-[minmax(0,1fr)_minmax(19rem,22rem)] lg:grid-rows-1 xl:grid-cols-[minmax(0,1fr)_minmax(20rem,23rem)]">
 							<div

@@ -1,4 +1,4 @@
-import { Injectable, Logger } from "@nestjs/common"
+import { Injectable, Logger, UnauthorizedException } from "@nestjs/common"
 import { WebhookReceiver, type WebhookEvent } from "livekit-server-sdk"
 
 import { env } from "@/config/env.config"
@@ -35,7 +35,10 @@ export class LivekitWebhookService {
 			event = await this.receiver.receive(body, authHeader)
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
-			throw new Error(`LiveKit webhook verification failed: ${msg}`)
+			// 401, not 500: a bad or missing signature is a sender/config problem (wrong API key
+			// selected for the LiveKit webhook), and logging it makes the mismatch visible.
+			this.log.warn(`LiveKit webhook rejected: signature verification failed (${msg})`)
+			throw new UnauthorizedException("Invalid LiveKit webhook signature")
 		}
 
 		await this.usage.handleWebhookEvent(event)
