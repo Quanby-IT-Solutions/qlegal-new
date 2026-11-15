@@ -1,13 +1,14 @@
 import { HttpException, type INestApplication } from "@nestjs/common"
 import { Test } from "@nestjs/testing"
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
+import { createHash } from "node:crypto"
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises"
 import * as os from "node:os"
 import { join } from "node:path"
 import { ORPCError } from "@orpc/server"
-import type { Express, Request } from "express"
 import request from "supertest"
 
 import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-window-rate-limit.service"
+import { QsignDocumentVerificationService } from "@/modules/v1/qsign-document-access/qsign-document-verification.service"
 
 import { VerifyDocumentRateLimitGuard } from "./verify-document-rate-limit.guard"
 import { VerifyHttpController } from "./verify.http.controller"
@@ -19,6 +20,10 @@ jest.mock("@thallesp/nestjs-better-auth", () => ({
 
 jest.mock("./verify.service", () => ({
 	VerifyService: class VerifyService {},
+}))
+
+jest.mock("@/modules/v1/qsign-document-access/qsign-document-verification.service", () => ({
+	QsignDocumentVerificationService: class QsignDocumentVerificationService {},
 }))
 
 jest.mock("@/common/rate-limit/sliding-window-rate-limit.service", () => ({
@@ -51,7 +56,9 @@ describe("VerifyHttpController upload lifecycle", () => {
 	const check = jest.fn()
 	const verifyDocument = jest.fn()
 	const streamCertificateOfCompletion = jest.fn()
+	const lookupByHash = jest.fn()
 	const pdf = Buffer.from("%PDF-1.4\nlocal upload lifecycle test\n%%EOF")
+	const pdfSha256 = createHash("sha256").update(pdf).digest("hex")
 
 	beforeAll(async () => {
 		const module = await Test.createTestingModule({
@@ -63,6 +70,7 @@ describe("VerifyHttpController upload lifecycle", () => {
 					provide: VerifyService,
 					useValue: { verifyDocument, streamCertificateOfCompletion },
 				},
+				{ provide: QsignDocumentVerificationService, useValue: { lookupByHash } },
 			],
 		}).compile()
 		app = module.createNestApplication({ logger: false })
@@ -73,6 +81,9 @@ describe("VerifyHttpController upload lifecycle", () => {
 		jest.clearAllMocks()
 		check.mockReset().mockResolvedValue(undefined)
 		verifyDocument.mockReset().mockResolvedValue({ verified: true })
+		lookupByHash
+			.mockReset()
+			.mockResolvedValue({ status: "matched", verificationCode: "QS-AAAAA-BBBBB" })
 		jest.mocked(readFile).mockImplementation(jest.requireActual("node:fs/promises").readFile)
 		const tmpdir = jest.requireActual<typeof import("node:os")>("node:os").tmpdir()
 		uploadDir = await mkdtemp(join(tmpdir, "qlegal-verify-upload-test-"))
@@ -98,7 +109,7 @@ describe("VerifyHttpController upload lifecycle", () => {
 		expect(await readdir(uploadDir)).toEqual([])
 		expect(os.tmpdir).not.toHaveBeenCalled()
 		expect(readFile).not.toHaveBeenCalled()
-		expect(verifyDocument).not.toHaveBeenCalled()
+		expect(lookupByHash).not.toHaveBeenCalled()
 	})
 
 	it.each([
@@ -115,16 +126,15 @@ describe("VerifyHttpController upload lifecycle", () => {
 		expect(await readdir(uploadDir)).toEqual([])
 		expect(os.tmpdir).not.toHaveBeenCalled()
 		expect(readFile).not.toHaveBeenCalled()
-		expect(verifyDocument).not.toHaveBeenCalled()
+		expect(lookupByHash).not.toHaveBeenCalled()
 	})
 
-	it("verifies an allowed upload, charges the limit once, and removes its temporary file", async () => {
+	it("hashes an allowed upload against our sealed records, never DocOnChain, and removes its temporary file", async () => {
 		await request(app.getHttpServer())
 			.post("/verify/document/upload")
 			.set("X-Forwarded-For", "203.0.113.10")
-			.field("code", " Q-123 ")
 			.attach("file", pdf, "sample.pdf")
-			.expect(201, { verified: true })
+			.expect(201, { status: "matched", verificationCode: "QS-AAAAA-BBBBB" })
 
 		expect(check).toHaveBeenCalledTimes(1)
 		expect(check).toHaveBeenCalledWith("verify-document:203.0.113.10", {
@@ -132,13 +142,8 @@ describe("VerifyHttpController upload lifecycle", () => {
 			windowMs: 60_000,
 			message: "Too many verification requests from this address. Try again in a minute.",
 		})
-		expect(verifyDocument).toHaveBeenCalledWith({
-			code: "Q-123",
-			actNumber: undefined,
-			projectUuid: undefined,
-			pdf,
-			filename: "sample.pdf",
-		})
+		expect(lookupByHash).toHaveBeenCalledWith(pdfSha256, expect.anything())
+		expect(verifyDocument).not.toHaveBeenCalled()
 		expect(await readdir(uploadDir)).toEqual([])
 	})
 
@@ -151,11 +156,11 @@ describe("VerifyHttpController upload lifecycle", () => {
 			.expect(500)
 
 		expect(await readdir(uploadDir)).toEqual([])
-		expect(verifyDocument).not.toHaveBeenCalled()
+		expect(lookupByHash).not.toHaveBeenCalled()
 	})
 
-	it("removes the temporary file when document verification fails", async () => {
-		verifyDocument.mockRejectedValueOnce(new HttpException("Verification upstream failed", 502))
+	it("removes the temporary file when the lookup fails", async () => {
+		lookupByHash.mockRejectedValueOnce(new HttpException("Lookup failed", 502))
 
 		await request(app.getHttpServer())
 			.post("/verify/document/upload")
@@ -165,43 +170,13 @@ describe("VerifyHttpController upload lifecycle", () => {
 		expect(await readdir(uploadDir)).toEqual([])
 	})
 
-	it("removes the temporary file when upload metadata cannot be converted", async () => {
-		const filePath = join(uploadDir, "sample.pdf")
-		await writeFile(filePath, pdf)
-		const req = {
-			body: {
-				code: {
-					toString() {
-						throw new Error("Invalid code value")
-					},
-				},
-			},
-		} as unknown as Request
-		const file = { path: filePath, originalname: "sample.pdf" } as Express.Multer.File
-
-		await expect(app.get(VerifyHttpController).verifyUpload(req, file)).rejects.toThrow(
-			"Invalid code value"
-		)
-
-		expect(await readdir(uploadDir)).toEqual([])
-		expect(readFile).not.toHaveBeenCalled()
-		expect(verifyDocument).not.toHaveBeenCalled()
-	})
-
-	it("continues to accept code-only multipart verification", async () => {
+	it("rejects an upload request without a file", async () => {
 		await request(app.getHttpServer())
 			.post("/verify/document/upload")
 			.field("code", "Q-123")
-			.expect(201, { verified: true })
+			.expect(400)
 
-		expect(verifyDocument).toHaveBeenCalledWith(expect.objectContaining({ code: "Q-123" }))
-		expect(check).toHaveBeenCalledTimes(1)
-		expect(await readdir(uploadDir)).toEqual([])
-	})
-
-	it("rejects an upload request with neither a file nor a code", async () => {
-		await request(app.getHttpServer()).post("/verify/document/upload").send({}).expect(400)
-
+		expect(lookupByHash).not.toHaveBeenCalled()
 		expect(verifyDocument).not.toHaveBeenCalled()
 		expect(await readdir(uploadDir)).toEqual([])
 	})

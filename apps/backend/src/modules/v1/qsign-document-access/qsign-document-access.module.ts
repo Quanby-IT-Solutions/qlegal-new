@@ -38,5 +38,7 @@ import { QsignVerifierCodeService } from "./qsign-verifier-code.service"
 		QsignVerificationTrailService,
 		emailAdapterProvider,
 	],
+	// The public upload route (`POST /verify/document/upload`) reuses the hash lookup.
+	exports: [QsignDocumentVerificationService],
 })
 export class QsignDocumentAccessModule {}
