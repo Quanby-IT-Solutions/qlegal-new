@@ -51,6 +51,8 @@ const VERIFICATION_EVENTS = [
 	"code_valid",
 	"code_invalid",
 	"access_denied",
+	"password_valid",
+	"password_invalid",
 ] as const
 
 type Range = { from: Date | null; to: Date | null }
@@ -382,6 +384,8 @@ export class QsignVerificationTrailService {
 				"Verifier name",
 				"Verifier email",
 				"Verifier type",
+				"Organization / agency",
+				"Identity confirmed at (PHT)",
 				"Changed / exported by",
 				"Channel",
 				"IP address",
@@ -403,6 +407,8 @@ export class QsignVerificationTrailService {
 					entry.verifierName,
 					entry.verifierEmail,
 					entry.verifierType,
+					entry.verifierOrganization,
+					entry.identityConfirmedAt ? formatTrailTimePht(entry.identityConfirmedAt) : null,
 					entry.actor,
 					entry.channel,
 					entry.ipAddress,

@@ -46,13 +46,13 @@ import {
 	generateVerifierCode,
 	hashVerifierCode,
 	maskVerifierEmail,
-	normalizeVerifierEmail,
 	VERIFIER_CODE_MAX_ATTEMPTS,
 	VERIFIER_CODE_RESEND_COOLDOWN_MS,
 	VERIFIER_CODE_TTL_MS,
 	verifierCodeMatches,
 	verifierEmailKey,
 } from "./lib/verifier-email-code"
+import { declaredVerifierIdentity } from "./lib/verifier-identity"
 import { assertVerifierPathOpen } from "./lib/verifier-view-gate"
 
 type CodeRequestRow = typeof qsignVerificationCodeRequests.$inferSelect
@@ -78,7 +78,12 @@ function httpError(status: number, code: string, message: string, extra?: object
 }
 
 function identityOf(row: CodeRequestRow): QsignVerifierIdentity {
-	return { type: row.verifierType, name: row.verifierName, email: row.verifierEmail }
+	return {
+		type: row.verifierType,
+		name: row.verifierName,
+		email: row.verifierEmail,
+		details: row.verifierIdentity ?? null,
+	}
 }
 
 /**
@@ -206,11 +211,9 @@ export class QsignVerifierCodeService {
 		const sessionId = isVerificationSessionId(input.verificationSessionId)
 			? input.verificationSessionId
 			: mintVerificationSessionId(now)
-		const verifier: QsignVerifierIdentity = {
-			type: input.verifierType,
-			name: input.fullName.trim().replace(/\s+/g, " "),
-			email: normalizeVerifierEmail(input.email),
-		}
+		// The "Verify Your Identity" form (type, organization / agency, name parts, email,
+		// confirmation): validated again here, stored on the request and on every event.
+		const verifier = declaredVerifierIdentity(input, now)
 		await assertVerifierPathOpen({ access, sessionId, channel, req, verifier, step: "send", now })
 
 		const [latest] = await db
@@ -238,6 +241,7 @@ export class QsignVerifierCodeService {
 				verifierType: verifier.type,
 				verifierName: verifier.name,
 				verifierEmail: verifier.email,
+				verifierIdentity: verifier.details,
 				attestedAt: now,
 				codeHash: hashVerifierCode(id, code),
 				attempts: 0,
@@ -502,6 +506,7 @@ export class QsignVerifierCodeService {
 				verifierName: row.verifierName,
 				verifierType: row.verifierType,
 				verifierEmail: row.verifierEmail,
+				verifierOrganization: row.verifierIdentity?.organizationName ?? null,
 				viewedAt,
 				verificationSessionId: row.sessionId,
 			})

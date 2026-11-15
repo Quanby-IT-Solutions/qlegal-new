@@ -12,7 +12,7 @@ function productName(): string {
 
 const VERIFIER_TYPE_LABELS: Record<string, string> = {
 	private_individual: "Private individual",
-	company: "Company",
+	company: "Private company / organization",
 	government_agency: "Government agency",
 }
 
@@ -113,6 +113,8 @@ export function buildDocumentViewedEmail(args: {
 	verifierName: string
 	verifierType: string
 	verifierEmail: string
+	/** Organization or agency named on the identity form (company / government only). */
+	verifierOrganization?: string | null
 	viewedAt: Date
 	verificationSessionId: string
 }): { subject: string; html: string; text: string } {
@@ -121,6 +123,9 @@ export function buildDocumentViewedEmail(args: {
 	const rows: Array<[string, string]> = [
 		["Viewed by", args.verifierName],
 		["Verifier type", verifierTypeLabel(args.verifierType)],
+		...(args.verifierOrganization?.trim()
+			? [["Organization / agency", args.verifierOrganization.trim()] as [string, string]]
+			: []),
 		["Email", args.verifierEmail],
 		["Time", formatPht(args.viewedAt)],
 		["Verification session", args.verificationSessionId],

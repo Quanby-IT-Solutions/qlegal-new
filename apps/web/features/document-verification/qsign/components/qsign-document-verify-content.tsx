@@ -224,6 +224,8 @@ export function QsignDocumentVerifyContent({
 						channel={channel}
 						onUnlocked={(token, password) => openPanel({ kind: "open", token, password })}
 						onBack={() => backToOptions("password")}
+						verificationSessionId={result.verificationSessionId}
+						scanChannel={scanChannel}
 					/>
 				) : (
 					<QsignDocumentVerification

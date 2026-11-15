@@ -62,8 +62,18 @@ export class QsignDocumentAccessHttpController {
 		@Req() req: Request
 	): Promise<DocumentAccessUnlockResult> {
 		const parsed = DocumentAccessUnlockInputSchema.safeParse(body)
-		if (!parsed.success) throw new BadRequestException("Enter the document password.")
-		return this.service.unlock(code, parsed.data.password, req, channelOf(req))
+		if (!parsed.success) {
+			const issues = parsed.error.issues
+			const missingPassword = issues.some(issue => issue.path[0] === "password")
+			const organization = issues.find(issue => issue.path.at(-1) === "organizationName")
+			throw new BadRequestException(
+				missingPassword
+					? "Enter the document password."
+					: (organization?.message ??
+							"Tell us who you are before opening the document: choose how you are accessing it, enter your given name, surname and a valid email, and confirm the information is accurate.")
+			)
+		}
+		return this.service.unlock(code, parsed.data, req, channelOf(req))
 	}
 
 	@Get(":code/summary")

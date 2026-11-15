@@ -3,6 +3,7 @@ import type {
 	DocumentAccessIntegrity,
 	DocumentAccessLookupResult,
 	DocumentAccessSummary,
+	DocumentAccessUnlockInput,
 	DocumentAccessUnlockResult,
 	DocumentAccessUsers,
 } from "@repo/contracts"
@@ -160,14 +161,15 @@ export function lookupDocumentAccess(code: string): Promise<DocumentAccessLookup
 export async function unlockDocumentAccess(
 	code: string,
 	password: string,
-	channel: DocumentAccessChannel
+	channel: DocumentAccessChannel,
+	declared: Omit<DocumentAccessUnlockInput, "password">
 ): Promise<DocumentAccessUnlockResult> {
 	const response = await fetch(documentAccessUrl(code, "unlock", { via: channelParam(channel) }), {
 		method: "POST",
 		credentials: "include",
 		cache: "no-store",
 		headers: { "Accept": "application/json", "Content-Type": "application/json" },
-		body: JSON.stringify({ password }),
+		body: JSON.stringify({ ...declared, password } satisfies DocumentAccessUnlockInput),
 	})
 	if (!response.ok) {
 		const error = await errorFrom(response, "That password did not work. Check it and try again.")

@@ -50,7 +50,8 @@ export class QsignVerifierCodeHttpController {
 		const parsed = RequestVerifierCodeInputSchema.safeParse(body)
 		if (!parsed.success) {
 			throw new BadRequestException(
-				"Choose a verifier type, enter your full name and a valid email, and confirm the information is accurate."
+				parsed.error.issues.find(issue => issue.path[0] === "organizationName")?.message ??
+					"Tell us who you are: choose how you are accessing the document, enter your given name, surname and a valid email, and confirm the information is accurate."
 			)
 		}
 		return this.service.requestCode(code, parsed.data, req, channelOf(req))

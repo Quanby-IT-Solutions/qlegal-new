@@ -21,6 +21,7 @@ import {
 import { fetchDocumentHistory } from "../lib/document-access-client"
 import { formatChannelLabel, formatManilaDateTime, formatRoleLabel } from "../lib/format"
 import { historyActionIcon, historyActionLabel } from "../lib/history-events"
+import { accessTypeLabel } from "./qsign-identity-fields"
 
 type HistoryFilter = "all" | "signing" | "access"
 
@@ -158,9 +159,13 @@ function HistoryRow({ entry }: { entry: DocumentAccessHistoryEntry }) {
 				{entry.actor.email ? (
 					<span className="text-muted-foreground block text-xs">{entry.actor.email}</span>
 				) : null}
+				{entry.identity ? <DeclaredIdentity entry={entry} /> : null}
 			</TableCell>
 			<TableCell className="align-top">
-				{formatRoleLabel(entry.actor.role ?? (entry.actor.kind === "guest" ? "guest" : null))}
+				{/* A password or email-code viewer without an account shows what they declared. */}
+				{entry.actor.kind === "guest" && entry.identity
+					? accessTypeLabel(entry.identity.type)
+					: formatRoleLabel(entry.actor.role ?? (entry.actor.kind === "guest" ? "guest" : null))}
 			</TableCell>
 			<TableCell className="align-top font-mono text-xs">{entry.ipAddress ?? "—"}</TableCell>
 			<TableCell className="align-top">{entry.location ?? "—"}</TableCell>
@@ -168,5 +173,36 @@ function HistoryRow({ entry }: { entry: DocumentAccessHistoryEntry }) {
 				{formatManilaDateTime(entry.at)}
 			</TableCell>
 		</TableRow>
+	)
+}
+
+/**
+ * The "Verify Your Identity" declaration made before the password or email code: access
+ * type, organization or agency, the declared name and email when they differ from the
+ * account shown above, the confirmation time and the verification session.
+ */
+function DeclaredIdentity({ entry }: { entry: DocumentAccessHistoryEntry }) {
+	const identity = entry.identity
+	if (!identity) return null
+	const sameName = identity.fullName === entry.actor.name
+	const sameEmail = identity.email.toLowerCase() === entry.actor.email?.toLowerCase()
+	return (
+		<span className="text-muted-foreground mt-1 block text-xs">
+			<span className="block">
+				Declared: {accessTypeLabel(identity.type)}
+				{identity.organizationName ? ` · ${identity.organizationName}` : ""}
+			</span>
+			{!sameName || !sameEmail ? (
+				<span className="block">
+					{[sameName ? null : identity.fullName, sameEmail ? null : identity.email]
+						.filter(Boolean)
+						.join(" · ")}
+				</span>
+			) : null}
+			<span className="block">Confirmed accurate {formatManilaDateTime(identity.confirmedAt)}</span>
+			{entry.verificationSessionId ? (
+				<span className="block font-mono">{entry.verificationSessionId}</span>
+			) : null}
+		</span>
 	)
 }
