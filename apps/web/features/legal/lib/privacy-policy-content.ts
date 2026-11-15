@@ -13,15 +13,58 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 	effectiveDate: "August 6, 2026",
 	intro: [
 		PLATFORM_INTRO,
-		`At ${brand.shortName}, protecting your privacy and safeguarding your personal information are fundamental to the trust you place in us. We are committed to processing your personal data responsibly, securely, and transparently in accordance with Republic Act No. 10173 (Data Privacy Act of 2012); The Implementing Rules and Regulations of the Data Privacy Act; National Privacy Commission (NPC) Circulars; The Rules on Electronic Notarization issued by the Supreme Court of the Philippines; Republic Act No. 8792 (Electronic Commerce Act); and other applicable Philippine laws and regulations.`,
+		`At ${brand.shortName}, protecting your privacy and safeguarding your personal information are fundamental to the trust you place in us. We are committed to processing your personal data responsibly, securely, and transparently in accordance with Republic Act No. 10173 (Data Privacy Act of 2012); the Implementing Rules and Regulations of the Data Privacy Act; National Privacy Commission (NPC) Circulars; the Rules on Electronic Notarization issued by the Supreme Court of the Philippines; Republic Act No. 8792 (Electronic Commerce Act); and other applicable Philippine laws and regulations.`,
 		`This Data Processing Addendum ("DPA") forms an integral part of the ${brand.shortName} General Terms of Use, Privacy Policy, Service Agreement, or any other agreement governing the use of the ${brand.shortName} Network Platform (collectively, the "Agreement").`,
 		`This DPA governs the processing of Personal Information by ${OPERATING_COMPANY} ("${brand.shortName}," "we," "our," or "Provider"), whenever ${brand.shortName} processes Personal Information on behalf of a customer, account holder, law firm, Electronic Notary Public, organization, or other entity ("Business" or "Controller").`,
+		`This document has two parts. Part A is the Privacy Notice for individual Users (clients, lawyers, Electronic Notaries Public, and other natural persons who use the Platform). Part B is the Data Processing Addendum that applies when ${brand.name} processes Personal Information on behalf of a Business customer.`,
 	],
 	sections: [
 		{
+			title: "PART A — PRIVACY NOTICE FOR INDIVIDUAL USERS",
+			paragraphs: [
+				`This Privacy Notice explains how ${OPERATING_COMPANY}, operating ${brand.name} ("we," "our," or "us"), collects, uses, shares, and protects your personal information, and what rights you have under Republic Act No. 10173 (the Data Privacy Act of 2012), its Implementing Rules and Regulations (IRR), and applicable National Privacy Commission (NPC) issuances.`,
+			],
+			subsections: [
+				{
+					title: "A.1 What we use your email address for",
+					paragraphs: [
+						"We use the email address on your account to operate the Platform and to send Service Communications. These include messages about your account, transactions, security, billing, feature and facility updates (including improvements built from user requests), and material changes to the Terms of Use or this Privacy Policy.",
+						"Service Communications are informational only. They are not advertising, promotional messages, or direct marketing, and we will not use your email address for promotional or marketing purposes under this Privacy Policy.",
+					],
+				},
+				{
+					title: "A.2 Email service providers and transfers outside the Philippines",
+					paragraphs: [
+						"To deliver Service Communications at the volume the Platform requires, we use Mailchimp (The Rocket Science Group LLC, an Intuit company) as a personal information processor. Mailchimp may process your name, email address, and related delivery data in the United States, solely to send the messages we instruct it to send on our behalf.",
+						"We remain responsible for the personal information we transfer. We apply the contractual, organizational, and technical safeguards required by the Data Privacy Act, its IRR, and applicable NPC issuances, including a data processing agreement with the provider. We will not sell your email address.",
+					],
+				},
+				{
+					title: "A.3 Unsubscribing and essential notices",
+					paragraphs: [
+						`Every optional informational email will include an unsubscribe link. You may also write to ${brand.supportEmail} or dpo@notario.ph to unsubscribe from optional informational updates.`,
+						"You cannot unsubscribe from Service Communications that are required to provide the Services, protect the security of your account, or meet a legal obligation (for example, security alerts, billing receipts, identity verification codes, or notices required by law, the Terms of Use, or this Privacy Policy).",
+					],
+				},
+				{
+					title: "A.4 Your rights and how to contact us",
+					paragraphs: [
+						"You may request access to your personal information, correction of inaccuracies, objection to processing, erasure or blocking where allowed, and data portability. You may also withdraw consent where processing is based on consent, subject to legal and notarial record-retention requirements. You may file a complaint with the NPC (privacy.gov.ph).",
+						`Contact our Data Protection Officer at dpo@notario.ph or our support team at ${brand.supportEmail}.`,
+					],
+				},
+			],
+		},
+		{
+			title: "PART B — DATA PROCESSING ADDENDUM (BUSINESS CUSTOMERS)",
+			paragraphs: [
+				`The following sections form the Data Processing Addendum that applies whenever ${brand.name} processes Personal Information on behalf of a Business customer. They also describe the subprocessors and cross-border safeguards that support the Privacy Notice in Part A.`,
+			],
+		},
+		{
 			title: "1. APPLICABILITY",
 			paragraphs: [
-				`This DPA applies whenever ${brand.name} Processes Personal Information on behalf of a Business through the Platform.`,
+				`This DPA applies whenever ${brand.name} processes Personal Information on behalf of a Business through the Platform.`,
 				"The DPA governs all electronic notarization transactions, identity verification, electronic signatures, electronic journals, audit trails, document storage, APIs, integrations, and related Services involving Personal Information.",
 			],
 		},
@@ -106,7 +149,8 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 						"recordkeeping;",
 						"customer support;",
 						"cybersecurity;",
-						"system administration.",
+						"system administration;",
+						"Sending Service Communications and optional informational updates about the Platform, its features and facilities, as described in the Privacy Notice for Individual Users.",
 					],
 				},
 				{
@@ -269,6 +313,12 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 						`${brand.name} remains responsible for the acts and omissions of its subprocessors to the extent required by law.`,
 					],
 				},
+				{
+					title: "Email delivery provider",
+					paragraphs: [
+						"Email delivery providers currently include Mailchimp (The Rocket Science Group LLC, an Intuit company), which may process names, email addresses, and related delivery data in the United States solely to send the Service Communications we instruct it to send. A current list of subprocessors is available on request at dpo@notario.ph.",
+					],
+				},
 			],
 		},
 		{
@@ -287,7 +337,7 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 				{
 					title: "Transparency",
 					paragraphs: [
-						`Upon request, ${OPERATING_COMPANY} shall provide information regarding countries where Personal Information may be processed.`,
+						`Personal Information used for email delivery may be transferred to and processed in the United States by Mailchimp (The Rocket Science Group LLC, an Intuit company). We apply the contractual, organizational, and technical safeguards required by the Data Privacy Act, its IRR, and applicable NPC issuances, including a data processing agreement with the provider. Upon request, ${OPERATING_COMPANY} will also provide information about other countries where Personal Information may be processed.`,
 					],
 				},
 			],
@@ -319,6 +369,12 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 						"applicable laws.",
 					],
 				},
+			],
+		},
+		{
+			title: "9A. SERVICE COMMUNICATIONS",
+			paragraphs: [
+				`Where ${brand.name} acts as a Personal Information Controller in sending Service Communications to Users, the Privacy Notice for Individual Users in Part A applies. Optional informational emails will include an unsubscribe link. Required service, security, billing, and legally mandated notices may still be sent. Promotional or marketing emails are not sent under this Privacy Policy.`,
 			],
 		},
 		{
@@ -370,12 +426,12 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 			bullets: [
 				"return Personal Information to the Business;",
 				"securely delete Personal Information;",
-				"anonymize Personal Information;",
+				"anonymize Personal Information.",
 			],
 			subsections: [
 				{
 					title: "Exceptions",
-					paragraphs: ["except where retention is required by:"],
+					paragraphs: ["These obligations do not apply where retention is required by:"],
 					bullets: [
 						"law;",
 						"court order;",
@@ -395,13 +451,13 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 				"security certifications;",
 				"audit reports;",
 				"privacy compliance documentation;",
-				"security questionnaires;",
+				"security questionnaires.",
 			],
 			subsections: [
 				{
 					title: "Security carve-out",
 					paragraphs: [
-						"provided that disclosure does not compromise platform security or confidential information.",
+						"Any disclosure is subject to the condition that it does not compromise platform security or confidential information.",
 					],
 				},
 			],
@@ -417,12 +473,12 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 				"cybersecurity;",
 				"fraud prevention;",
 				"statistical reporting;",
-				"machine learning;",
+				"machine learning.",
 			],
 			subsections: [
 				{
 					title: "Condition",
-					paragraphs: ["provided that such information cannot reasonably identify any individual."],
+					paragraphs: ["Such information must not reasonably identify any individual."],
 				},
 			],
 		},
