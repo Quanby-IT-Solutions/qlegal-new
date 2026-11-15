@@ -1,8 +1,14 @@
-import { render, screen, waitFor } from "@testing-library/react"
+import { ORPCError } from "@orpc/client"
+import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import {
+	QSIGN_BACKDROP_DEFAULT_TIMEOUT_MS,
+	QSIGN_BACKDROP_TIMEOUT_MS,
+} from "../lib/backdrop-failure"
 import { QSIGN_PDF_WORKER_SRC } from "../lib/pdf-worker"
+import { realProxyResetError } from "../lib/proxy-reset-error.test-support"
 import { PLACEMENT_FROZEN_MESSAGE } from "../lib/signing-ui-data-source"
 import { QsignFieldPlacement, QsignPlacementDialog } from "./qsign-field-placement"
 
@@ -25,6 +31,36 @@ vi.mock("@/services/orpc/client", () => ({
 	},
 }))
 
+const backdropEnv = vi.hoisted(() => ({ timeoutMs: undefined as string | undefined }))
+
+vi.mock("@/env", async importOriginal => {
+	const actual = await importOriginal<{ env: object }>()
+	return {
+		...actual,
+		env: new Proxy(actual.env, {
+			get: (target, key) =>
+				key === "NEXT_PUBLIC_QSIGN_BACKDROP_TIMEOUT_MS"
+					? backdropEnv.timeoutMs
+					: Reflect.get(target, key),
+		}),
+	}
+})
+
+/**
+ * What the oRPC client throws when the Next proxy answers `Internal Server Error` as text/plain
+ * after its ~30 s upstream limit (socket hang up): no `data.code`, the text under `data.body`.
+ */
+const plainTextProxy500 = () =>
+	new ORPCError("INTERNAL_SERVER_ERROR", {
+		status: 500,
+		message: "Internal Server Error",
+		data: {
+			body: "Internal Server Error",
+			status: 500,
+			headers: { "content-type": "text/plain" },
+		},
+	})
+
 vi.mock("@/core/components/ui/sonner", () => ({
 	Toaster: () => <div data-testid="placement-toaster" />,
 }))
@@ -37,7 +73,9 @@ vi.mock("@repo/signing-ui", () => ({
 		workerSrc,
 		recipients,
 		fieldablePageCount,
+		onDocumentUnavailable,
 	}: {
+		onDocumentUnavailable?: () => void
 		dataSource: {
 			saveFields: (id: string, fields: unknown[]) => Promise<void>
 		}
@@ -54,6 +92,9 @@ vi.mock("@repo/signing-ui", () => ({
 			data-fieldable={fieldablePageCount ?? ""}
 		>
 			<span>{recipients.map(recipient => recipient.name).join(", ")}</span>
+			<button type="button" onClick={() => onDocumentUnavailable?.()}>
+				Viewer lost the document
+			</button>
 			<button
 				type="button"
 				onClick={() => {
@@ -108,6 +149,7 @@ describe("QsignFieldPlacement", () => {
 		listSigningFields.mockReset()
 		replaceSigningFields.mockReset()
 		getNotarialBackdrop.mockReset()
+		backdropEnv.timeoutMs = undefined
 		getSigningDocument.mockResolvedValue({ url: "https://files.example/affidavit.pdf" })
 		listSigningFields.mockResolvedValue([])
 		replaceSigningFields.mockResolvedValue({ fields: [], plotCompletedAt: null })
@@ -123,6 +165,245 @@ describe("QsignFieldPlacement", () => {
 		expect(editor).toHaveAttribute("data-fieldable", "")
 		expect(screen.getByTestId("placement-toaster")).toBeInTheDocument()
 		expect(screen.getByText("Elena Cruz")).toBeInTheDocument()
+	})
+
+	it("a rejected backdrop shows the notice with its code and still shows the original PDF", async () => {
+		getNotarialBackdrop.mockRejectedValue(
+			Object.assign(new Error("The notary signature field does not match."), {
+				code: "CONFLICT",
+				status: 409,
+				data: { code: "BACKDROP_LAYOUT_PIN_REFUSED" },
+			})
+		)
+		renderPlacement()
+
+		const notice = await screen.findByTestId("qsign-backdrop-failure-notice")
+		expect(notice).toHaveAttribute("data-code", "BACKDROP_LAYOUT_PIN_REFUSED")
+		expect(notice).toHaveTextContent(
+			"Preview unavailable: the notarial frame and certificate page could not be prepared (code BACKDROP_LAYOUT_PIN_REFUSED)."
+		)
+		expect(notice).toHaveTextContent("does not match any certificate layout")
+		// Not blocked: the editor is on the plain document, with no page limit.
+		const editor = await screen.findByTestId("field-placement-editor")
+		expect(editor).toHaveAttribute("data-url", "https://files.example/affidavit.pdf")
+		expect(editor).toHaveAttribute("data-fieldable", "")
+	})
+
+	it.each([
+		[
+			"PDF_ENCRYPTED",
+			"password-protected, so it can't be shown or signed here. Upload an unlocked copy.",
+		],
+		["PDF_UNREADABLE", "could not be read as a PDF"],
+		["PDF_NO_PAGES", "has no pages"],
+		["BACKDROP_ORIGINAL_UNAVAILABLE", "could not be opened from storage"],
+	])("%s never loads the original in the viewer and says why", async (code, text) => {
+		getNotarialBackdrop.mockRejectedValue(
+			Object.assign(new Error("server text"), { code: "BAD_REQUEST", status: 400, data: { code } })
+		)
+		const onClose = vi.fn()
+		const user = userEvent.setup()
+		render(
+			<QsignFieldPlacement
+				scope={quicksignScope}
+				signers={signers}
+				documentName="Affidavit.pdf"
+				onClose={onClose}
+			/>
+		)
+
+		const notice = await screen.findByTestId("qsign-backdrop-failure-notice")
+		expect(notice).toHaveAttribute("data-code", code)
+		expect(notice).toHaveAttribute("role", "alert")
+		expect(notice).toHaveTextContent(text)
+		expect(notice).not.toHaveTextContent("original pages are shown below")
+		expect(screen.queryByTestId("field-placement-editor")).toBeNull()
+		const panel = screen.getByTestId("qsign-document-unavailable")
+		expect(panel).toHaveTextContent("Signature fields can't be placed on this document")
+		await user.click(within(panel).getByRole("button", { name: "Close" }))
+		expect(onClose).toHaveBeenCalledTimes(1)
+	})
+
+	it("PDF_UNUSUAL_STRUCTURE still falls back to the original pages, which pdf.js opens", async () => {
+		getNotarialBackdrop.mockRejectedValue(
+			Object.assign(new Error("server text"), {
+				code: "BAD_REQUEST",
+				status: 400,
+				data: { code: "PDF_UNUSUAL_STRUCTURE" },
+			})
+		)
+		renderPlacement()
+		await screen.findByTestId("qsign-backdrop-failure-notice")
+		const editor = await screen.findByTestId("field-placement-editor")
+		expect(editor).toHaveAttribute("data-url", "https://files.example/affidavit.pdf")
+		expect(screen.queryByTestId("qsign-document-unavailable")).toBeNull()
+	})
+
+	it("a viewer that loses the document keeps the specific failure already shown", async () => {
+		const user = userEvent.setup()
+		getNotarialBackdrop.mockRejectedValue(
+			Object.assign(new Error("server text"), {
+				code: "BAD_REQUEST",
+				status: 400,
+				data: { code: "PDF_UNUSUAL_STRUCTURE" },
+			})
+		)
+		renderPlacement()
+		await screen.findByTestId("field-placement-editor")
+		await user.click(screen.getByRole("button", { name: "Viewer lost the document" }))
+		await waitFor(() => expect(getSigningDocument).toHaveBeenCalledTimes(2))
+		expect(screen.getByTestId("qsign-backdrop-failure-notice")).toHaveAttribute(
+			"data-code",
+			"PDF_UNUSUAL_STRUCTURE"
+		)
+	})
+
+	it("a viewer that loses the backdrop reports BACKDROP_UNAVAILABLE when no failure was shown", async () => {
+		const user = userEvent.setup()
+		vi.stubGlobal(
+			"URL",
+			Object.assign(URL, { createObjectURL: vi.fn(() => "blob:b"), revokeObjectURL: vi.fn() })
+		)
+		getNotarialBackdrop.mockResolvedValue({ pdfBase64: "AAAA", contentPageCount: 1 })
+		renderPlacement()
+		await screen.findByTestId("field-placement-editor")
+		expect(screen.queryByTestId("qsign-backdrop-failure-notice")).toBeNull()
+		await user.click(screen.getByRole("button", { name: "Viewer lost the document" }))
+		const notice = await screen.findByTestId("qsign-backdrop-failure-notice")
+		expect(notice).toHaveAttribute("data-code", "BACKDROP_UNAVAILABLE")
+		vi.unstubAllGlobals()
+	})
+
+	it("the proxy's bare 500 after an upstream reset (the real oRPC error) shows BACKDROP_TIMEOUT with the original PDF", async () => {
+		getNotarialBackdrop.mockRejectedValue(await realProxyResetError())
+		renderPlacement()
+
+		const notice = await screen.findByTestId("qsign-backdrop-failure-notice")
+		expect(notice).toHaveAttribute("data-code", "BACKDROP_TIMEOUT")
+		expect(notice).toHaveTextContent("Preview took too long")
+		expect(notice).not.toHaveTextContent("BACKDROP_UNAVAILABLE")
+		const editor = await screen.findByTestId("field-placement-editor")
+		expect(editor).toHaveAttribute("data-url", "https://files.example/affidavit.pdf")
+	})
+
+	it("a plain-text 500 from the proxy shows BACKDROP_TIMEOUT, not BACKDROP_UNAVAILABLE, with the original PDF", async () => {
+		getNotarialBackdrop.mockRejectedValue(plainTextProxy500())
+		renderPlacement()
+
+		const notice = await screen.findByTestId("qsign-backdrop-failure-notice")
+		expect(notice).toHaveAttribute("data-code", "BACKDROP_TIMEOUT")
+		expect(notice).toHaveAttribute("role", "alert")
+		expect(notice).toHaveTextContent("Preview took too long")
+		expect(notice).toHaveTextContent("Try again")
+		expect(notice).not.toHaveTextContent("BACKDROP_UNAVAILABLE")
+		const editor = await screen.findByTestId("field-placement-editor")
+		expect(editor).toHaveAttribute("data-url", "https://files.example/affidavit.pdf")
+		expect(screen.queryByTestId("qsign-document-unavailable")).toBeNull()
+	})
+
+	describe("a backdrop request that never answers", () => {
+		afterEach(() => vi.useRealTimers())
+
+		const hang = () => {
+			const seen: { signal?: AbortSignal } = {}
+			getNotarialBackdrop.mockImplementation(
+				(_scope: unknown, options?: { signal?: AbortSignal }) => {
+					seen.signal = options?.signal
+					return new Promise(() => undefined)
+				}
+			)
+			return seen
+		}
+
+		it("gives up at 25 s by default, well under the ~30 s proxy limit", async () => {
+			vi.useFakeTimers()
+			const seen = hang()
+			renderPlacement()
+
+			await vi.advanceTimersByTimeAsync(24_999)
+			expect(screen.getByText("Loading the document…")).toBeInTheDocument()
+			expect(screen.queryByTestId("qsign-backdrop-failure-notice")).toBeNull()
+			expect(seen.signal?.aborted).toBe(false)
+
+			await vi.advanceTimersByTimeAsync(1)
+			const notice = await vi.waitFor(() => screen.getByTestId("qsign-backdrop-failure-notice"))
+			expect(notice).toHaveAttribute("data-code", "BACKDROP_TIMEOUT")
+			expect(seen.signal?.aborted).toBe(true)
+			expect(QSIGN_BACKDROP_DEFAULT_TIMEOUT_MS).toBe(25_000)
+		})
+
+		it("honours NEXT_PUBLIC_QSIGN_BACKDROP_TIMEOUT_MS", async () => {
+			vi.useFakeTimers()
+			backdropEnv.timeoutMs = "8000"
+			hang()
+			renderPlacement()
+
+			await vi.advanceTimersByTimeAsync(7_999)
+			expect(screen.queryByTestId("qsign-backdrop-failure-notice")).toBeNull()
+			await vi.advanceTimersByTimeAsync(1)
+			const notice = await vi.waitFor(() => screen.getByTestId("qsign-backdrop-failure-notice"))
+			expect(notice).toHaveAttribute("data-code", "BACKDROP_TIMEOUT")
+		})
+
+		it.each(["abc", "0", "-5", ""])("ignores the invalid override %j and keeps 25 s", async raw => {
+			vi.useFakeTimers()
+			backdropEnv.timeoutMs = raw
+			hang()
+			renderPlacement()
+
+			await vi.advanceTimersByTimeAsync(24_999)
+			expect(screen.queryByTestId("qsign-backdrop-failure-notice")).toBeNull()
+			await vi.advanceTimersByTimeAsync(1)
+			await vi.waitFor(() => screen.getByTestId("qsign-backdrop-failure-notice"))
+		})
+		it("is aborted after the cap, shows BACKDROP_TIMEOUT and falls back to the original PDF", async () => {
+			vi.useFakeTimers()
+			let signal: AbortSignal | undefined
+			getNotarialBackdrop.mockImplementation(
+				(_scope: unknown, options?: { signal?: AbortSignal }) => {
+					signal = options?.signal
+					return new Promise(() => undefined)
+				}
+			)
+			renderPlacement()
+
+			await vi.advanceTimersByTimeAsync(QSIGN_BACKDROP_TIMEOUT_MS - 1)
+			expect(screen.getByText("Loading the document…")).toBeInTheDocument()
+			expect(screen.queryByTestId("qsign-backdrop-failure-notice")).toBeNull()
+
+			await vi.advanceTimersByTimeAsync(1)
+			const notice = await vi.waitFor(() => screen.getByTestId("qsign-backdrop-failure-notice"))
+			expect(notice).toHaveAttribute("data-code", "BACKDROP_TIMEOUT")
+			expect(notice).toHaveAttribute("role", "alert")
+			expect(signal?.aborted).toBe(true)
+			const editor = await vi.waitFor(() => screen.getByTestId("field-placement-editor"))
+			expect(editor).toHaveAttribute("data-url", "https://files.example/affidavit.pdf")
+			expect(screen.queryByText("Loading the document…")).toBeNull()
+		})
+	})
+
+	it("an error with no code still shows the notice, with a generic code", async () => {
+		getNotarialBackdrop.mockRejectedValue(new Error("no backdrop"))
+		renderPlacement()
+		const notice = await screen.findByTestId("qsign-backdrop-failure-notice")
+		expect(notice).toHaveAttribute("data-code", "BACKDROP_UNAVAILABLE")
+	})
+
+	it("shows no backdrop notice when the preview loads", async () => {
+		vi.stubGlobal(
+			"URL",
+			Object.assign(URL, { createObjectURL: vi.fn(() => "blob:b"), revokeObjectURL: vi.fn() })
+		)
+		getNotarialBackdrop.mockResolvedValue({
+			scope: quicksignScope,
+			pdfBase64: btoa("composed-pdf"),
+			pageCount: 3,
+			contentPageCount: 2,
+		})
+		renderPlacement()
+		await screen.findByTestId("field-placement-editor")
+		expect(screen.queryByTestId("qsign-backdrop-failure-notice")).toBeNull()
+		vi.unstubAllGlobals()
 	})
 
 	it("renders the notarial backdrop and limits fieldable pages to the content", async () => {
@@ -141,7 +422,9 @@ describe("QsignFieldPlacement", () => {
 		const editor = await screen.findByTestId("field-placement-editor")
 		expect(editor).toHaveAttribute("data-url", "blob:notarial-backdrop")
 		expect(editor).toHaveAttribute("data-fieldable", "2")
-		expect(getNotarialBackdrop).toHaveBeenCalledWith(quicksignScope)
+		expect(getNotarialBackdrop).toHaveBeenCalledWith(quicksignScope, {
+			signal: expect.any(AbortSignal),
+		})
 
 		view.unmount()
 		expect(revokeObjectURL).toHaveBeenCalledWith("blob:notarial-backdrop")

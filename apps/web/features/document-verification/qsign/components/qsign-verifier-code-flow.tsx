@@ -4,11 +4,7 @@ import * as React from "react"
 import { Mail01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import type {
-	VerifierCodeRequestResult,
-	VerifierCodeVerifyResult,
-	VerifierType,
-} from "@repo/contracts"
+import type { VerifierCodeRequestResult, VerifierCodeVerifyResult } from "@repo/contracts"
 
 import { Alert, AlertDescription } from "@/core/components/ui/alert"
 import { Button } from "@/core/components/ui/button"
@@ -19,10 +15,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
-import { Checkbox } from "@/core/components/ui/checkbox"
-import { Input } from "@/core/components/ui/input"
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/core/components/ui/input-otp"
-import { Label } from "@/core/components/ui/label"
 import { Spinner } from "@/core/components/ui/spinner"
 import { cn } from "@/core/lib/utils"
 
@@ -33,12 +26,43 @@ import {
 	resendVerifierCode,
 	verifyVerifierCode,
 } from "../lib/verifier-code-client"
+import {
+	EMPTY_IDENTITY,
+	identityInput,
+	identityProblem,
+	QsignIdentityFields,
+	useSignedInIdentityPrefill,
+	type IdentityDraft,
+} from "./qsign-identity-fields"
+import { BackToViewOptions } from "./qsign-view-document-options"
 
-const VERIFIER_TYPES: Array<{ value: VerifierType; label: string }> = [
-	{ value: "private_individual", label: "Private Individual" },
-	{ value: "company", label: "Company" },
-	{ value: "government_agency", label: "Government Agency" },
-]
+/**
+ * "Choose how to receive your OTP": email only for now. Mobile (SMS) is shown so the form
+ * matches the SC layout, but cannot be picked until an SMS sender exists.
+ */
+function OtpDeliveryChoice() {
+	return (
+		<fieldset className="flex flex-col gap-2">
+			<legend className="mb-2 text-sm font-medium">Choose how to receive your code</legend>
+			<div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Code delivery">
+				<Button type="button" size="sm" role="radio" aria-checked variant="default">
+					Email address
+				</Button>
+				<Button
+					type="button"
+					size="sm"
+					role="radio"
+					aria-checked={false}
+					variant="outline"
+					disabled
+					title="Mobile number delivery is not available yet"
+				>
+					Mobile number (not available yet)
+				</Button>
+			</div>
+		</fieldset>
+	)
+}
 
 interface QsignVerifierCodeFlowProps {
 	/** `QS-XXXXX-XXXXX`. */
@@ -68,8 +92,8 @@ function useSecondsUntil(iso: string | null): number {
 }
 
 /**
- * Tier 2 of the SC QR Verification V3 flow: the verifier says who they are (type, full
- * name, email, accuracy attestation), receives a 6-digit code by email (valid 72 hours,
+ * Tier 2 of the SC QR Verification V3 flow: the verifier fills in "Verify Your Identity"
+ * (access type, organization or agency, given / middle / surname, email, confirmation), receives a 6-digit code by email (valid 72 hours,
  * 5 tries, Resend after a short cooldown) and a correct code opens the sealed document.
  */
 export function QsignVerifierCodeFlow({
@@ -80,38 +104,28 @@ export function QsignVerifierCodeFlow({
 	onCancel,
 	onUsePassword,
 }: QsignVerifierCodeFlowProps) {
-	const [verifierType, setVerifierType] = React.useState<VerifierType | null>(null)
-	const [fullName, setFullName] = React.useState("")
-	const [email, setEmail] = React.useState("")
-	const [attest, setAttest] = React.useState(false)
+	const [identity, setIdentity] = React.useState<IdentityDraft>(EMPTY_IDENTITY)
+	const prefilled = useSignedInIdentityPrefill(setIdentity)
 	const [sent, setSent] = React.useState<VerifierCodeRequestResult | null>(null)
 	const [otp, setOtp] = React.useState("")
 	const [busy, setBusy] = React.useState<"send" | "resend" | "verify" | null>(null)
 	const [error, setError] = React.useState<string | null>(null)
 	const [notice, setNotice] = React.useState<string | null>(null)
-	const nameId = React.useId()
-	const emailId = React.useId()
-	const attestId = React.useId()
 	const resendIn = useSecondsUntil(sent?.resendAvailableAt ?? null)
-
-	const canSend =
-		verifierType !== null && fullName.trim().length >= 2 && /.+@.+\..+/.test(email.trim()) && attest
 
 	async function handleSend(event: React.FormEvent) {
 		event.preventDefault()
-		if (!canSend || !verifierType) return
+		const problem = identityProblem(identity)
+		if (problem) {
+			setError(problem)
+			return
+		}
 		setBusy("send")
 		setError(null)
 		try {
 			const result = await requestVerifierCode(
 				code,
-				{
-					verificationSessionId,
-					verifierType,
-					fullName: fullName.trim(),
-					email: email.trim(),
-					attest: true,
-				},
+				{ verificationSessionId, ...identityInput(identity) },
 				channel
 			)
 			setSent(result)
@@ -157,15 +171,20 @@ export function QsignVerifierCodeFlow({
 
 	return (
 		<Card className="mx-auto w-full max-w-xl">
-			<CardHeader>
-				<CardTitle className="flex items-center gap-2">
-					<HugeiconsIcon icon={Mail01Icon} strokeWidth={2} className="size-5" />
-					View the full document
+			<CardHeader className="gap-2">
+				<BackToViewOptions onClick={onCancel} disabled={busy !== null} />
+				<CardTitle
+					data-panel-heading
+					tabIndex={-1}
+					className="flex items-center gap-2 outline-none"
+				>
+					<HugeiconsIcon icon={Mail01Icon} strokeWidth={2} className="size-5" aria-hidden />
+					Verify your identity
 				</CardTitle>
 				<CardDescription>
 					{sent
 						? `Enter the 6-digit code sent to ${sent.maskedEmail}.`
-						: "Tell us who you are. We will email you a one-time code; the document's principal is told when you view it."}
+						: "Access authorization: tell us who you are. We will email you a one-time code that opens the sealed document (PDF); your details are recorded and the document's principal is told when you view it."}
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="flex flex-col gap-4">
@@ -182,63 +201,18 @@ export function QsignVerifierCodeFlow({
 
 				{!sent ? (
 					<form className="flex flex-col gap-4" onSubmit={event => void handleSend(event)}>
-						<fieldset className="flex flex-col gap-2">
-							<legend className="mb-2 text-sm font-medium">I am verifying as</legend>
-							<div className="flex flex-wrap gap-1.5" role="group" aria-label="Verifier type">
-								{VERIFIER_TYPES.map(option => (
-									<Button
-										key={option.value}
-										type="button"
-										size="sm"
-										variant={verifierType === option.value ? "default" : "outline"}
-										aria-pressed={verifierType === option.value}
-										onClick={() => setVerifierType(option.value)}
-									>
-										{option.label}
-									</Button>
-								))}
-							</div>
-						</fieldset>
-						<div className="flex flex-col gap-2">
-							<Label htmlFor={nameId}>Full name</Label>
-							<Input
-								id={nameId}
-								autoComplete="name"
-								maxLength={120}
-								value={fullName}
-								onChange={event => setFullName(event.target.value)}
-							/>
-						</div>
-						<div className="flex flex-col gap-2">
-							<Label htmlFor={emailId}>Email</Label>
-							<Input
-								id={emailId}
-								type="email"
-								autoComplete="email"
-								maxLength={254}
-								value={email}
-								onChange={event => setEmail(event.target.value)}
-							/>
-							<p className="text-muted-foreground text-xs">
-								The code is sent by email only and is valid for 72 hours.
-							</p>
-						</div>
-						<div className="flex items-start gap-2">
-							<Checkbox
-								id={attestId}
-								checked={attest}
-								onCheckedChange={checked => setAttest(checked === true)}
-								className="mt-0.5"
-							/>
-							<Label htmlFor={attestId} className="text-sm font-normal leading-snug">
-								I confirm that the information I provided is true and accurate, and that I am
-								viewing this document for a legitimate verification purpose.
-							</Label>
-						</div>
+						<QsignIdentityFields
+							value={identity}
+							onChange={setIdentity}
+							disabled={busy !== null}
+							prefilled={prefilled}
+							beforeEmail={<OtpDeliveryChoice />}
+							emailHint="The code is sent to this email and is valid for 72 hours."
+						/>
 						<div className="flex flex-wrap items-center gap-2">
-							<Button type="submit" disabled={!canSend || busy !== null}>
+							<Button type="submit" disabled={busy !== null}>
 								{busy === "send" ? <Spinner /> : null}
-								Send code
+								Send access code
 							</Button>
 							<Button type="button" variant="ghost" onClick={onCancel} disabled={busy !== null}>
 								Cancel

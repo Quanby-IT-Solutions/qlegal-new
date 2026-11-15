@@ -90,8 +90,14 @@ export async function recordQsignDocumentAccess(input: {
 	userId?: string | null
 	appRole?: string | null
 	accessSessionId?: string | null
-	/** Event detail, e.g. old/new values for `view_setting_changed`. */
+	/** Event detail, e.g. old/new values for `view_setting_changed`, or `identity`. */
 	metadata?: Record<string, unknown> | null
+	/**
+	 * The identity declared on the verify page. A guest (no session) is logged under the
+	 * declared name and email; a signed-in reader keeps their account as the actor and the
+	 * declaration rides in `metadata.identity` either way.
+	 */
+	declared?: { name: string; email: string } | null
 	now?: Date
 }): Promise<void> {
 	try {
@@ -105,6 +111,9 @@ export async function recordQsignDocumentAccess(input: {
 			event: input.event,
 			channel: input.channel,
 			...actor,
+			...(actor.actorKind === "guest" && input.declared
+				? { actorName: input.declared.name, actorEmail: input.declared.email }
+				: {}),
 			accessSessionId: input.accessSessionId ?? null,
 			...facts,
 			metadata: input.metadata ?? null,

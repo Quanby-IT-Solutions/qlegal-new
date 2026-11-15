@@ -24,7 +24,15 @@ export default async function VerifySealedDocumentPage({
 			<QsignDocumentVerifyContent
 				code={decodeURIComponent(code)}
 				channel={via === "enb" ? "enb" : "verify_page"}
-				scanChannel={via === "enb" ? "enb" : via === "entry" ? "manual_entry" : "qr_link"}
+				scanChannel={
+					via === "enb"
+						? "enb"
+						: via === "entry"
+							? "manual_entry"
+							: via === "upload"
+								? "upload"
+								: "qr_link"
+				}
 			/>
 		</div>
 	)

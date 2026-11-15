@@ -17,7 +17,8 @@ import type { VerificationScanChannel } from "./document-verification-client"
 
 function viaParam(channel: VerificationScanChannel): string {
 	if (channel === "enb") return "?via=enb"
-	if (channel === "manual_entry") return "?via=entry"
+	// Tier 2 steps after an upload match are labelled like a typed code.
+	if (channel === "manual_entry" || channel === "upload") return "?via=entry"
 	return ""
 }
 

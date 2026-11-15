@@ -91,6 +91,64 @@ export type DocumentVerificationNotFound = z.infer<typeof DocumentVerificationNo
 export type DocumentVerificationResult = z.infer<typeof DocumentVerificationResultSchema>
 
 /**
+ * Upload verification: `GET /api/v1/document-verification/by-hash/{sha256}` (the browser
+ * hashes the PDF locally) and `POST /api/v1/verify/document/upload` (the server hashes the
+ * uploaded bytes and discards them). The lookup is the SHA-256 of the exact file bytes, so
+ * a password-protected PDF needs no password and is never parsed. Only an unmodified copy
+ * of the original sealed download matches; a re-saved, printed or decrypted copy does not.
+ */
+
+/** A sealed package with a QS code: open `/verify/document/{code}?via=upload` for Tier 1. */
+export const DocumentHashMatchedSchema = z.object({
+	status: z.literal("matched"),
+	/** Display form, `QS-XXXXX-XXXXX`. */
+	verificationCode: z.string(),
+})
+
+/**
+ * Sealed on this platform before code-based verification existed, so there is no QS code
+ * and no Tier 2 path. A subset of the Tier 1 record: no parties, no document view.
+ */
+export const DocumentHashLegacyVerifiedSchema = z.object({
+	status: z.literal("legacy_verified"),
+	verificationSessionId: z.string(),
+	checkedAt: z.string(),
+	document: z.object({
+		title: z.string(),
+		documentType: z.string().nullable(),
+		/** Notarial act date from the ENB entry, else the seal time. */
+		notarizedAt: z.string(),
+		sealedAt: z.string(),
+	}),
+	notary: z.object({
+		name: z.string(),
+		rollNumber: z.string().nullable(),
+	}),
+	enbEntryNumber: z.string().nullable(),
+	notarialRegistryId: z.string().nullable(),
+	scSyncStatus: z.enum(["synced", "pending"]),
+	entryVoided: z.boolean(),
+})
+
+/** No sealed package has these bytes (altered, re-saved, printed, or not sealed here). */
+export const DocumentHashNotFoundSchema = z.object({
+	status: z.literal("not_found"),
+	verificationSessionId: z.string(),
+	checkedAt: z.string(),
+})
+
+export const DocumentHashLookupResultSchema = z.discriminatedUnion("status", [
+	DocumentHashMatchedSchema,
+	DocumentHashLegacyVerifiedSchema,
+	DocumentHashNotFoundSchema,
+])
+
+export type DocumentHashMatched = z.infer<typeof DocumentHashMatchedSchema>
+export type DocumentHashLegacyVerified = z.infer<typeof DocumentHashLegacyVerifiedSchema>
+export type DocumentHashNotFound = z.infer<typeof DocumentHashNotFoundSchema>
+export type DocumentHashLookupResult = z.infer<typeof DocumentHashLookupResultSchema>
+
+/**
  * `GET|PUT /api/v1/document-verification/{code}/view-setting`: signed-in principal or the
  * document's ENP only.
  */
@@ -117,15 +175,77 @@ export type UpdateVerifierViewSettingInput = z.infer<typeof UpdateVerifierViewSe
  */
 export const VerifierTypeEnum = z.enum(["private_individual", "company", "government_agency"])
 
+/** The SC form's required confirmation, word for word. */
+export const VERIFIER_IDENTITY_ATTESTATION =
+	"I confirm that the information I provided is accurate and that I am authorized to request access to this document"
+
+const NAME_PART = z
+	.string()
+	.trim()
+	.max(80)
+	.regex(/^[\p{L}\p{M} .'’-]*$/u, "Use letters, spaces, periods, hyphens and apostrophes only.")
+
+/**
+ * "Access Authorization - Verify Your Identity" (SC QR Verification V3, Tier 2): who is
+ * asking to open the full document. Asked before BOTH the email one-time code and the
+ * document password on `/verify/document/{code}`. The organization or agency name is
+ * required for those two types (see {@link verifierIdentityIssues}).
+ */
+const VerifierIdentityFieldsSchema = z.object({
+	/** "I am accessing this document as a:" */
+	verifierType: VerifierTypeEnum,
+	/** Private company/organization name, or the government agency. */
+	organizationName: z.string().trim().max(160).optional(),
+	givenName: NAME_PART.min(1, "Enter your given name."),
+	middleName: NAME_PART.optional(),
+	surname: NAME_PART.min(1, "Enter your surname."),
+	/** OTP delivery is email only (mobile is not offered yet); also asked on the password route. */
+	email: z.string().trim().email().max(254),
+	/** {@link VERIFIER_IDENTITY_ATTESTATION} (required). */
+	attest: z.literal(true),
+})
+
+/** Server-side rule the field schema cannot express alone: the organization / agency name. */
+export function verifierIdentityIssues(value: {
+	verifierType: z.infer<typeof VerifierTypeEnum>
+	organizationName?: string | undefined
+}): string | null {
+	if (value.verifierType === "private_individual") return null
+	const name = value.organizationName?.trim() ?? ""
+	if (name.length >= 2) return null
+	return value.verifierType === "company"
+		? "Enter the name of the company or organization."
+		: "Enter the name of the government agency."
+}
+
+function refineIdentity(
+	value: { verifierType: z.infer<typeof VerifierTypeEnum>; organizationName?: string | undefined },
+	ctx: z.RefinementCtx
+) {
+	const issue = verifierIdentityIssues(value)
+	if (issue) ctx.addIssue({ code: "custom", path: ["organizationName"], message: issue })
+}
+
+export const VerifierIdentityInputSchema = VerifierIdentityFieldsSchema.superRefine(refineIdentity)
+
 /** `POST /api/v1/document-verification/{code}/view-code` (anonymous). */
-export const RequestVerifierCodeInputSchema = z.object({
+export const RequestVerifierCodeInputSchema = VerifierIdentityFieldsSchema.extend({
 	/** The Tier 1 `verificationSessionId`, so the code steps join the same trail session. */
 	verificationSessionId: z.string().max(40).optional(),
-	verifierType: VerifierTypeEnum,
-	fullName: z.string().trim().min(2).max(120),
-	email: z.string().trim().email().max(254),
-	/** "The information I provided is true and accurate" (required). */
-	attest: z.literal(true),
+}).superRefine(refineIdentity)
+
+/** A declared identity as stored with an access or verification event, for display. */
+export const DeclaredVerifierIdentitySchema = z.object({
+	type: VerifierTypeEnum,
+	organizationName: z.string().nullable(),
+	givenName: z.string(),
+	middleName: z.string().nullable(),
+	surname: z.string(),
+	/** Given, middle and surname joined. */
+	fullName: z.string(),
+	email: z.string(),
+	/** When the viewer ticked the confirmation. */
+	confirmedAt: z.string(),
 })
 
 /** Answer to a send or resend: the code itself is only ever in the email. */
@@ -160,7 +280,110 @@ export const VerifierCodeVerifyResultSchema = z.object({
 })
 
 export type VerifierType = z.infer<typeof VerifierTypeEnum>
+export type VerifierIdentityInput = z.infer<typeof VerifierIdentityInputSchema>
+export type DeclaredVerifierIdentity = z.infer<typeof DeclaredVerifierIdentitySchema>
 export type RequestVerifierCodeInput = z.infer<typeof RequestVerifierCodeInputSchema>
 export type VerifierCodeRequestResult = z.infer<typeof VerifierCodeRequestResultSchema>
 export type VerifyVerifierCodeInput = z.infer<typeof VerifyVerifierCodeInputSchema>
 export type VerifierCodeVerifyResult = z.infer<typeof VerifierCodeVerifyResultSchema>
+
+/**
+ * Verification trail (PR4): one document's Tier 1 / Tier 2 activity for its principal(s)
+ * and ENP. Not-found scans carry no document, so they never appear in a document's trail.
+ */
+export const VerificationTrailActivityEnum = z.enum([
+	"scan_verified",
+	"code_sent",
+	"code_valid",
+	"code_invalid",
+	"access_denied",
+	"password_valid",
+	"password_invalid",
+	"view_setting_changed",
+	"trail_exported",
+])
+
+export const VerificationTrailQuerySchema = z.object({
+	activity: VerificationTrailActivityEnum.optional(),
+	/** PHT calendar days, inclusive (`YYYY-MM-DD`). */
+	from: z
+		.string()
+		.regex(/^\d{4}-\d{2}-\d{2}$/)
+		.optional(),
+	to: z
+		.string()
+		.regex(/^\d{4}-\d{2}-\d{2}$/)
+		.optional(),
+	page: z.coerce.number().int().min(1).max(200).optional(),
+})
+
+export const VerificationTrailEntrySchema = z.object({
+	id: z.string(),
+	at: z.string(),
+	activity: VerificationTrailActivityEnum,
+	/** Human label, e.g. "QR scanned", "Code entered". */
+	activityLabel: z.string(),
+	/** Outcome, e.g. "Verified", "Invalid code (3 tries left)", "Always → Off". */
+	result: z.string(),
+	verificationSessionId: z.string().nullable(),
+	channel: z.string().nullable(),
+	verifierType: z.string().nullable(),
+	/** Company / organization or government agency, as declared on the identity form. */
+	verifierOrganization: z.string().nullable(),
+	verifierName: z.string().nullable(),
+	verifierEmail: z.string().nullable(),
+	/** When the verifier confirmed the declared identity was accurate (Tier 2 and password). */
+	identityConfirmedAt: z.string().nullable(),
+	/** Signed-in actor for setting changes and exports ("Name (role)"). */
+	actor: z.string().nullable(),
+	ipAddress: z.string().nullable(),
+	deviceType: z.string().nullable(),
+	browser: z.string().nullable(),
+	os: z.string().nullable(),
+	location: z.string().nullable(),
+})
+
+export const VerificationTrailDocumentSchema = z.object({
+	verificationCode: z.string(),
+	title: z.string(),
+	enbEntryNumber: z.string().nullable(),
+	/** Null until synced ("Pending SC sync"). */
+	notarialRegistryId: z.string().nullable(),
+	scSyncStatus: z.enum(["synced", "pending"]),
+	/** The ENP marked the Notarial Book entry void (shown as VOIDED). */
+	entryVoided: z.boolean(),
+})
+
+/** `GET /api/v1/document-verification/{code}/trail`: principal(s) and ENP only. */
+export const VerificationTrailPageSchema = z.object({
+	document: VerificationTrailDocumentSchema,
+	viewerRole: z.enum(["principal", "enp"]),
+	/** Only the ENP exports (for the SC Electronic Notary Services). */
+	canExport: z.boolean(),
+	entries: z.array(VerificationTrailEntrySchema),
+	page: z.number(),
+	pageSize: z.number(),
+	total: z.number(),
+})
+
+/** `GET .../trail/export?format=json` (print view); CSV uses the same rows. ENP only. */
+export const VerificationTrailExportSchema = z.object({
+	document: VerificationTrailDocumentSchema,
+	exportedAt: z.string(),
+	exportedBy: z.string(),
+	filters: z.object({
+		activity: VerificationTrailActivityEnum.nullable(),
+		from: z.string().nullable(),
+		to: z.string().nullable(),
+	}),
+	entries: z.array(VerificationTrailEntrySchema),
+	/** More rows matched than one export holds (narrow the dates). */
+	truncated: z.boolean(),
+})
+
+export type VerificationTrailActivity = z.infer<typeof VerificationTrailActivityEnum>
+export type VerificationTrailQuery = z.infer<typeof VerificationTrailQuerySchema>
+export type VerificationTrailEntry = z.infer<typeof VerificationTrailEntrySchema>
+export type VerificationTrailDocument = z.infer<typeof VerificationTrailDocumentSchema>
+export type VerificationTrailPage = z.infer<typeof VerificationTrailPageSchema>
+export type VerificationTrailExport = z.infer<typeof VerificationTrailExportSchema>

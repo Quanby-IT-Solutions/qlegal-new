@@ -4401,6 +4401,13 @@ export const quicksignSigners = createTable(
 		email: t.text("email").notNull(),
 		role: t.text("role").notNull().$type<"principal" | "witness" | "notary">().default("principal"),
 		sequenceOrder: t.integer("sequence_order").notNull().default(1),
+		/**
+		 * The platform user this signer is for, written when a meeting roster syncs
+		 * meeting_signature_requests onto the project. A meeting-scope Complete uses it
+		 * to stamp `signedAt` here. Null for standalone QuickSign signers and for rows
+		 * created before this column existed. Never derive it from `email`.
+		 */
+		userId: t.text("user_id").references(() => users.id, { onDelete: "set null" }),
 		signedAt: t.timestamp("signed_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
@@ -4408,6 +4415,7 @@ export const quicksignSigners = createTable(
 	t => [
 		index("quicksign_signers_project_id_idx").on(t.projectId),
 		index("quicksign_signers_email_idx").on(t.email),
+		index("quicksign_signers_project_user_idx").on(t.projectId, t.userId),
 	]
 )
 
@@ -4879,6 +4887,20 @@ export const qsignDocumentAccessEvents = createTable(
 )
 
 /**
+ * The parts of a declared verifier identity (SC QR V3 "Verify Your Identity") kept beside
+ * the type / full name / email columns: stored in `qsign_verification_code_requests
+ * .verifier_identity` and as `metadata.identity` on access and verification events.
+ */
+export type QsignVerifierIdentityDetails = {
+	organizationName: string | null
+	givenName: string
+	middleName: string | null
+	surname: string
+	/** ISO time the "information is accurate" confirmation was ticked. */
+	confirmedAt: string
+}
+
+/**
  * Public (Tier 1) verification trail for qsign-sealed documents, aligned with the Supreme
  * Court "Uniform Verification - Electronically Notarized Document" proposal (QR V3).
  *
@@ -4903,8 +4925,9 @@ export const qsignVerificationEvents = createTable(
 		/** The code as scanned or typed (normalized when well-formed), max 64 chars. */
 		scannedCode: t.text("scanned_code").notNull(),
 		/**
-		 * Tier 1 scans (`scan_*`) and the Tier 2 email one-time-code steps (`code_*`,
-		 * `access_denied` when the principal's view setting refused the verifier).
+		 * Tier 1 scans (`scan_*`), the Tier 2 email one-time-code steps (`code_*`,
+		 * `access_denied` when the principal's view setting refused the verifier) and the
+		 * document-password steps on the verify page (`password_*`).
 		 */
 		event: t
 			.text("event")
@@ -4916,6 +4939,8 @@ export const qsignVerificationEvents = createTable(
 				| "code_valid"
 				| "code_invalid"
 				| "access_denied"
+				| "password_valid"
+				| "password_invalid"
 			>(),
 		/** How the verifier arrived: QR / printed link, typed on /verify/document, or ENB View. */
 		channel: t.text("channel").notNull().$type<"qr_link" | "manual_entry" | "enb">(),
@@ -4930,14 +4955,18 @@ export const qsignVerificationEvents = createTable(
 		country: t.text("country"),
 		region: t.text("region"),
 		city: t.text("city"),
-		/** Tier 2 only: who asked for the email code (as they declared it). */
+		/** Tier 2 and password steps: who asked (as they declared it). */
 		verifierType: t
 			.text("verifier_type")
 			.$type<"private_individual" | "company" | "government_agency">(),
 		verifierName: t.text("verifier_name"),
 		/** Tier 2 only: lowercased email the one-time code went to. */
 		verifierEmail: t.text("verifier_email"),
-		/** Event details (e.g. code request id, attempts left, denial reason). */
+		/**
+		 * Event details (e.g. code request id, attempts left, denial reason) and, on Tier 2 and
+		 * password steps, `identity`: the declared organization / agency, name parts and the
+		 * confirmation time ({@link QsignVerifierIdentityDetails}).
+		 */
 		metadata: t.jsonb("metadata").$type<Record<string, unknown>>(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
@@ -4947,7 +4976,7 @@ export const qsignVerificationEvents = createTable(
 		index("qsign_verification_events_created_at_idx").on(t.createdAt),
 		check(
 			"qsign_verification_events_event_chk",
-			sql`${t.event} IN ('scan_verified', 'scan_not_found', 'code_sent', 'code_valid', 'code_invalid', 'access_denied')`
+			sql`${t.event} IN ('scan_verified', 'scan_not_found', 'code_sent', 'code_valid', 'code_invalid', 'access_denied', 'password_valid', 'password_invalid')`
 		),
 		check(
 			"qsign_verification_events_channel_chk",
@@ -4988,6 +5017,11 @@ export const qsignVerificationCodeRequests = createTable(
 		verifierName: t.text("verifier_name").notNull(),
 		/** Lowercased. */
 		verifierEmail: t.text("verifier_email").notNull(),
+		/**
+		 * The rest of the "Verify Your Identity" form: organization / agency name and the
+		 * name parts. Null on requests made before the form asked for them.
+		 */
+		verifierIdentity: t.jsonb("verifier_identity").$type<QsignVerifierIdentityDetails>(),
 		/** When the verifier ticked the accuracy attestation. */
 		attestedAt: t.timestamp("attested_at").notNull(),
 		codeHash: t.text("code_hash").notNull(),

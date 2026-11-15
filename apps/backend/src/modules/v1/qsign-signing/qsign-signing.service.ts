@@ -46,14 +46,14 @@ import {
 	type FrameSkipReport,
 } from "@repo/notarial-pdf"
 import { signatureValueProblem } from "@repo/qsign-contracts/signature-value"
-import { PdfSanitizeError, type TrustAnchorStore } from "@repo/signing"
+import type { TrustAnchorStore } from "@repo/signing"
 
 import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import { db } from "@/common/database/database.client"
 import { certificatePrefillForPlacement } from "@/common/notarial/qlegal-notarial-render-adapter"
 import { EnpCustodyService } from "@/common/signing/enp-custody.service"
-import { pdfSanitizeToOrpc, sanitizePdfBytes } from "@/common/signing/sanitize-pdf"
+import { sanitizePdfBytes } from "@/common/signing/sanitize-pdf"
 import { TRUST_ANCHORS } from "@/common/signing/signing.tokens"
 import { env } from "@/config/env.config"
 import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
@@ -71,6 +71,7 @@ import {
 import { isEnpPresentInMeeting } from "../sessions/lib/enp-meeting-presence"
 import { currentTurnSignerIds, isSignerTurn } from "../sessions/lib/meeting-signing-turn"
 import { loadSignerDisplayNames } from "../sessions/lib/signer-display-names"
+import { BACKDROP_CODES, backdropStep, type BackdropStep } from "./qsign-backdrop-failure"
 import {
 	certificateFirstPageNumber,
 	certificateLayoutVersionForNotaryField,
@@ -719,6 +720,14 @@ export class QsignSigningService {
 					message:
 						"The ENP certificate and passphrase are required to complete in Notario.PH by Qlegal.",
 				})
+			}
+		}
+		// QUA-659: the next-signer invite round runs after the commit and refuses without a
+		// fresh ENP signing location. Refuse here, before anything is written, so a 400 means
+		// nothing was committed. This read uses the pool and no transaction is open yet.
+		if (party.caller.role !== "notary" && this.nextTurn?.assertEnpLocationReadyForInvites) {
+			for (const projectId of (await readCeremonyLink(db, input.scope)).projectIds) {
+				await this.nextTurn.assertEnpLocationReadyForInvites(projectId)
 			}
 		}
 		const signedAt = new Date()
@@ -1587,33 +1596,19 @@ export class QsignSigningService {
 					eq(meetingSignatureRequests.signerUserId, userId)
 				)
 			)
-		await this.markLinkedQuicksignSignerSigned(tx, party, userId, written)
-	}
-
-	/**
-	 * The mirror of the QuickSign branch above: a meeting-scope completion also stamps the
-	 * caller's still-unsigned row on the linked QuickSign projects (same appointment and
-	 * document, same role, same email). The verify page's Users tab, the Certificate of
-	 * Completion and the notary-last check read `quicksign_signers.signed_at`.
-	 */
-	private async markLinkedQuicksignSignerSigned(
-		tx: SigningTx,
-		party: PartyDocument,
-		userId: string,
-		written: { signedAt: Date; updatedAt: Date }
-	) {
-		const projectIds = (await readCeremonyLink(tx, party.scope)).projectIds
+		// The inverse of the branch above (QUA-657). A linked project also has
+		// quicksign_signers rows, and the ceremony opened from the ENP review card reads
+		// their signedAt. Stamp the row linked to this user by quicksign_signers.user_id,
+		// in this same transaction. Never match by email. Rows with no link stay as they are.
+		const { projectIds } = await readCeremonyLink(tx, party.scope)
 		if (projectIds.length === 0) return
-		const email = (await this.emailsFor(tx, [userId])).get(userId)?.trim().toLowerCase()
-		if (!email) return
 		await tx
 			.update(quicksignSigners)
 			.set(written)
 			.where(
 				and(
 					inArray(quicksignSigners.projectId, projectIds),
-					eq(quicksignSigners.role, party.caller.role),
-					sql`lower(trim(${quicksignSigners.email})) = ${email}`,
+					eq(quicksignSigners.userId, userId),
 					isNull(quicksignSigners.signedAt)
 				)
 			)
@@ -1655,27 +1650,34 @@ export class QsignSigningService {
 		// Any assigned signer may view the composed backdrop during ceremony, and the
 		// ENP's assigned secretary may view it to place fields before the session.
 		// Only the ENP (or that secretary, preparing it) provisions the locked
-		// certificate signature field; nobody can move it. Viewers use loadParty.
+		// certificate signature field; nobody can move it. Viewers use loadPlacementViewer.
 		const party = await this.loadPlacementViewer(userId, scope)
-		const stored = await this.readDocumentBytes(party.fileObjectId)
-		let bytes: Uint8Array
-		try {
-			// The same repair the upload and Complete run, so the backdrop is the document that is sealed.
-			bytes = await sanitizePdfBytes(stored, "backdrop")
-		} catch (error) {
-			if (error instanceof PdfSanitizeError) throw pdfSanitizeToOrpc(error)
-			throw error
-		}
-		let pdf: PDFDocument
-		try {
-			pdf = await PDFDocument.load(bytes, { ignoreEncryption: true })
-		} catch {
-			throw new ORPCError("BAD_REQUEST", { message: "The document could not be read as a PDF." })
-		}
+		// Each step below leaves a failure as a typed error with a stable `data.code`, and logs the
+		// cause once. The web shows the code instead of silently falling back to the raw PDF.
+		const step = <T>(name: BackdropStep, run: () => Promise<T> | T) =>
+			backdropStep(name, scope.kind, run)
+		const stored = await step("read", () => this.readDocumentBytes(party.fileObjectId))
+		// The same repair the upload and Complete run, so the backdrop is the document that is sealed.
+		const bytes = await step("sanitize", () => sanitizePdfBytes(stored, "backdrop"))
+		const pdf = await step("load", async () => {
+			let loaded: PDFDocument
+			try {
+				loaded = await PDFDocument.load(bytes, { ignoreEncryption: true })
+			} catch {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "The document could not be read as a PDF.",
+					data: { code: BACKDROP_CODES.load },
+				})
+			}
+			if (loaded.getPageCount() === 0) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "The document has no pages.",
+					data: { code: BACKDROP_CODES.noPages },
+				})
+			}
+			return loaded
+		})
 		const contentPageCount = pdf.getPageCount()
-		if (contentPageCount === 0) {
-			throw new ORPCError("BAD_REQUEST", { message: "The document has no pages." })
-		}
 
 		const ref =
 			scope.kind === "quicksign"
@@ -1685,20 +1687,26 @@ export class QsignSigningService {
 						appointmentId: scope.appointmentId,
 						documentFileObjectId: scope.documentFileObjectId,
 					}
-		const placement = await certificatePrefillForPlacement(ref, {
-			notarizedAt: new Date(),
-			kycLogs: this.kycLogs,
-		})
+		const placement = await step("prefill", () =>
+			certificatePrefillForPlacement(ref, {
+				notarizedAt: new Date(),
+				kycLogs: this.kycLogs,
+			})
+		)
 		const signerCount = Math.max(placement.signerCount, 1)
 		// A field created on the pre-drop Rule I page keeps that slot. The
 		// backdrop is composed onto the same geometry, or the editor box and
 		// the ink line disagree.
-		const layoutVersion = certificateLayoutVersionForNotaryField(
-			await this.notaryCertificateFieldBox(scope),
-			signerCount,
-			placement.clause
+		const layoutVersion = await step("layout", async () =>
+			certificateLayoutVersionForNotaryField(
+				await this.notaryCertificateFieldBox(scope),
+				signerCount,
+				placement.clause
+			)
 		)
-		const layout = certificateLayout(layoutVersion, signerCount, placement.clause)
+		const layout = await step("layout", () =>
+			certificateLayout(layoutVersion, signerCount, placement.clause)
+		)
 		const prefill = {
 			...placement.prefill,
 			clauseFacts: {
@@ -1706,55 +1714,64 @@ export class QsignSigningService {
 				parcels: 1,
 			},
 		}
-		let certificatePages: number
-		let composedNotary = prefill.notary
-		try {
-			certificatePages = await composeCertificateTemplate(pdf, layout, prefill)
-		} catch (error) {
-			// A seal display name that does not fit refuses the Rule I seal.
-			// The backdrop still helps without the notary block.
-			if (!(error instanceof NotarialRenderError)) throw error
-			composedNotary = null
-			certificatePages = await composeCertificateTemplate(pdf, layout, {
-				...prefill,
-				notary: null,
-			})
-		}
+		const { certificatePages, composedNotary } = await step("compose", async () => {
+			try {
+				return {
+					certificatePages: await composeCertificateTemplate(pdf, layout, prefill),
+					composedNotary: prefill.notary,
+				}
+			} catch (error) {
+				// A seal display name that does not fit refuses the Rule I seal.
+				// The backdrop still helps without the notary block.
+				if (!(error instanceof NotarialRenderError)) throw error
+				return {
+					certificatePages: await composeCertificateTemplate(pdf, layout, {
+						...prefill,
+						notary: null,
+					}),
+					composedNotary: null,
+				}
+			}
+		})
 		// v11 only. A v10 backdrop is exactly the 4759584 one (QUA-562).
 		let frameSkips: FrameSkipReport[] = []
 		if (layout.version === CERTIFICATE_REFERENCE_LAYOUT_VERSION) {
-			const skips = await stampNotarialDocumentPages(pdf, {
-				layoutVersion: layout.version,
-				notary: composedNotary
-					? { name: composedNotary.name, rollNumber: composedNotary.rollNumber }
-					: null,
-				// The card QR encodes the notary's commission status page, as the
-				// reference card does (QUA-564), from the profile on file.
-				commissionUrl: composedNotary
-					? enpCommissionVerifyUrl(
-							prefill.verifyBaseUrl,
-							composedNotary.commissionNumber ?? "",
-							composedNotary.rollNumber
-						)
-					: "",
-				totalPages: contentPageCount + certificatePages,
-				certificatePages,
-			})
+			const skips = await step("frame", () =>
+				stampNotarialDocumentPages(pdf, {
+					layoutVersion: layout.version,
+					notary: composedNotary
+						? { name: composedNotary.name, rollNumber: composedNotary.rollNumber }
+						: null,
+					// The card QR encodes the notary's commission status page, as the
+					// reference card does (QUA-564), from the profile on file.
+					commissionUrl: composedNotary
+						? enpCommissionVerifyUrl(
+								prefill.verifyBaseUrl,
+								composedNotary.commissionNumber ?? "",
+								composedNotary.rollNumber
+							)
+						: "",
+					totalPages: contentPageCount + certificatePages,
+					certificatePages,
+				})
+			)
 			for (const skip of skips) {
 				backdropLog.warn(`Page ${skip.pageNumber} ${skip.part} skipped: ${skip.reason}`)
 			}
 			frameSkips = describeFrameSkips(skips)
 		}
 		if (certificatePages > 0 && (userId === party.enpUserId || party.secretaryViewer)) {
-			await this.ensureNotaryCertificateSignatureField({
-				scope,
-				enpUserId: party.enpUserId,
-				contentPageCount,
-				certificatePageCount: certificatePages,
-				layout,
-			})
+			await step("field", () =>
+				this.ensureNotaryCertificateSignatureField({
+					scope,
+					enpUserId: party.enpUserId,
+					contentPageCount,
+					certificatePageCount: certificatePages,
+					layout,
+				})
+			)
 		}
-		const composed = await pdf.save()
+		const composed = await step("compose", () => pdf.save())
 		return {
 			scope,
 			pdfBase64: Buffer.from(composed).toString("base64"),

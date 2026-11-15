@@ -1,8 +1,10 @@
 import "@/test-support/signing-spec-env"
 
+import { Logger } from "@nestjs/common"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { Readable } from "node:stream"
+import { ORPCError } from "@orpc/server"
 import { getTableName } from "drizzle-orm"
 import {
 	PDFDict,
@@ -19,9 +21,10 @@ import { CompleteQsignSignatureRequestSchema, SigningFieldInputSchema } from "@r
 import { certificateNotaryPrefill, type RenderedNotaryProfile } from "@repo/notarial-pdf"
 
 import { db } from "@/common/database/database.client"
-import type * as renderAdapter from "@/common/notarial/qlegal-notarial-render-adapter"
+import * as renderAdapter from "@/common/notarial/qlegal-notarial-render-adapter"
 
 import { secretaryCanActForEnp } from "../secretary/lib/secretary-can-act-for-enp"
+import * as notaryField from "./qsign-notary-certificate-field"
 import { completeQsignSignatureRequestFromSignerFlow } from "./qsign-signing.assent"
 import { setOpenValidEnpKeystoreForTest } from "./qsign-signing.enp"
 import { setSigningGapsForTest } from "./qsign-signing.lock"
@@ -2001,5 +2004,150 @@ describe("the placement backdrop and preview stamp the frame over any content, a
 		const backdrop = await backdropFor(() => undefined, "signer")
 		expect(backdrop.frameSkips).toEqual([])
 		expect(backdrop.pageCount).toBeGreaterThan(1)
+	})
+})
+
+describe("a failed placement backdrop leaves as a typed error with a stable code, and is logged", () => {
+	const SECRET = "SECRET-DOCUMENT-TEXT-123"
+	// restoreAllMocks below also clears the factory mock's default prefill; put it back each time.
+	const defaultPrefill = jest
+		.mocked(renderAdapter.certificatePrefillForPlacement)
+		.getMockImplementation()
+
+	beforeEach(() => {
+		state.project = null
+		state.signers = []
+		state.user = null
+		state.fields = []
+		state.inserts = []
+		state.updates = []
+		state.deletes = []
+		database.select.mockImplementation(() => ({
+			from: (table: unknown) => ({ where: () => chain(rowsFor(table)) }),
+		}))
+		files.openDownloadStreamById.mockReset()
+		if (defaultPrefill) {
+			jest.mocked(renderAdapter.certificatePrefillForPlacement).mockImplementation(defaultPrefill)
+		}
+		process.env.NODE_ENV = "test"
+	})
+
+	afterEach(() => jest.restoreAllMocks())
+
+	async function openWith(bytes: Uint8Array, role: "enp" | "signer" = "signer") {
+		files.openDownloadStreamById.mockResolvedValue({ stream: Readable.from([Buffer.from(bytes)]) })
+		ownerProject()
+		state.user = { email: role === "enp" ? "enp@example.com" : "ada@example.com" }
+		const signing = new QsignSigningService(files as never)
+		return signing.getNotarialBackdrop(role === "enp" ? "enp-1" : "principal-1", quicksignScope)
+	}
+
+	async function onePage() {
+		const pdf = await PDFDocument.create()
+		pdf.addPage([595.28, 841.89])
+		return pdf.save()
+	}
+
+	async function failureOf(run: () => Promise<unknown>) {
+		const error = await run().then(
+			() => null,
+			(caught: unknown) => caught as ORPCError<string, { code: string }>
+		)
+		expect(error).toBeInstanceOf(ORPCError)
+		return error!
+	}
+
+	function logged(spy: jest.SpyInstance) {
+		return spy.mock.calls.map(call => String(call[0])).join("\n")
+	}
+
+	it("still returns the backdrop for a good file (no behaviour change)", async () => {
+		const backdrop = await openWith(await onePage())
+		expect(backdrop.contentPageCount).toBe(1)
+		expect(backdrop.pageCount).toBeGreaterThan(1)
+	})
+
+	it("a PDF the sanitizer refuses is a 400 with its PDF_* code, logged at the backdrop", async () => {
+		const warn = jest.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined)
+		const error = await failureOf(() => openWith(Buffer.from(`not a pdf ${SECRET}`)))
+		expect(error).toMatchObject({ code: "BAD_REQUEST", status: 400 })
+		expect(error.data.code).toBe("PDF_UNREADABLE")
+		expect(logged(warn)).toContain("Backdrop failed [PDF_UNREADABLE] at sanitize")
+		expect(logged(warn)).not.toContain(SECRET)
+	})
+
+	it("an original that cannot be opened is a 404 with BACKDROP_ORIGINAL_UNAVAILABLE", async () => {
+		const warn = jest.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined)
+		ownerProject()
+		state.user = { email: "ada@example.com" }
+		files.openDownloadStreamById.mockRejectedValue(new Error(SECRET))
+		const error = await failureOf(() =>
+			new QsignSigningService(files as never).getNotarialBackdrop("principal-1", quicksignScope)
+		)
+		expect(error).toMatchObject({
+			code: "NOT_FOUND",
+			status: 404,
+			message: "The original PDF is not available.",
+		})
+		expect(error.data.code).toBe("BACKDROP_ORIGINAL_UNAVAILABLE")
+		expect(logged(warn)).toContain("Backdrop failed [BACKDROP_ORIGINAL_UNAVAILABLE] at read")
+		expect(logged(warn)).not.toContain(SECRET)
+	})
+
+	it("a prefill failure was a bare 500; it now carries BACKDROP_PREFILL_FAILED and logs no message", async () => {
+		const error500 = jest.spyOn(Logger.prototype, "error").mockImplementation(() => undefined)
+		jest
+			.spyOn(renderAdapter, "certificatePrefillForPlacement")
+			.mockRejectedValue(new Error(`connection refused ${SECRET}`))
+		const error = await failureOf(async () => openWith(await onePage()))
+		expect(error).toMatchObject({ code: "INTERNAL_SERVER_ERROR", status: 500 })
+		expect(error.data.code).toBe("BACKDROP_PREFILL_FAILED")
+		expect(error.message).not.toContain(SECRET)
+		expect(logged(error500)).toContain(
+			"Backdrop failed [BACKDROP_PREFILL_FAILED] at prefill: Error"
+		)
+		expect(logged(error500)).not.toContain(SECRET)
+	})
+
+	it("a notary field that matches no layout keeps its 409 and gains BACKDROP_LAYOUT_PIN_REFUSED", async () => {
+		const warn = jest.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined)
+		jest.spyOn(Logger.prototype, "error").mockImplementation(() => undefined)
+		jest
+			.spyOn(notaryField, "readNotaryCertificateField")
+			.mockResolvedValue({ x: 500, y: 500, width: 10, height: 10 })
+		const error = await failureOf(async () => openWith(await onePage(), "enp"))
+		expect(error).toMatchObject({ code: "CONFLICT", status: 409 })
+		expect(error.message).toContain("does not match any certificate layout")
+		expect(error.data.code).toBe("BACKDROP_LAYOUT_PIN_REFUSED")
+		expect(logged(warn)).toContain("Backdrop failed [BACKDROP_LAYOUT_PIN_REFUSED] at layout")
+	})
+
+	it("an unexpected failure while composing is a 500 with BACKDROP_COMPOSE_FAILED, logged as an error", async () => {
+		const error500 = jest.spyOn(Logger.prototype, "error").mockImplementation(() => undefined)
+		jest.spyOn(PDFDocument.prototype, "embedFont").mockRejectedValue(new Error(SECRET))
+		const error = await failureOf(async () => openWith(await onePage()))
+		expect(error).toMatchObject({ code: "INTERNAL_SERVER_ERROR", status: 500 })
+		expect(error.data.code).toBe("BACKDROP_COMPOSE_FAILED")
+		expect(logged(error500)).toContain("Backdrop failed [BACKDROP_COMPOSE_FAILED] at compose")
+		expect(logged(error500)).not.toContain(SECRET)
+	})
+
+	it("a failure provisioning the notary field is a 500 with BACKDROP_FIELD_FAILED", async () => {
+		const error500 = jest.spyOn(Logger.prototype, "error").mockImplementation(() => undefined)
+		const proto = QsignSigningService.prototype as unknown as {
+			ensureNotaryCertificateSignatureField: () => Promise<void>
+		}
+		jest.spyOn(proto, "ensureNotaryCertificateSignatureField").mockRejectedValue(new Error(SECRET))
+		const error = await failureOf(async () => openWith(await onePage(), "enp"))
+		expect(error.data.code).toBe("BACKDROP_FIELD_FAILED")
+		expect(logged(error500)).toContain("Backdrop failed [BACKDROP_FIELD_FAILED] at field")
+	})
+
+	it("an unauthorised caller keeps the plain 403 (not a preview failure)", async () => {
+		ownerProject()
+		state.user = { email: "stranger@example.com" }
+		await expect(
+			new QsignSigningService(files as never).getNotarialBackdrop("stranger-1", quicksignScope)
+		).rejects.toMatchObject({ code: "FORBIDDEN", status: 403 })
 	})
 })

@@ -80,6 +80,11 @@ export type QsignStepUp = {
 
 export type QsignNextTurnNotifier = {
 	sendSequentialIenInvitesIfDue(projectId: string): Promise<void>
+	/**
+	 * Throws the 400 "Set the ENP signing location" when the invite round that follows a
+	 * signer's Complete would. Called before the signing transaction (QUA-659).
+	 */
+	assertEnpLocationReadyForInvites?(projectId: string): Promise<void>
 }
 
 /** Meeting ENB auto-record after qsign Complete (parity with DocOnChain seal path). */
