@@ -49,7 +49,17 @@ vi.mock("@repo/signing-ui", async importOriginal => {
 	}
 })
 
+// The signature dialog reads the saved-signature hooks (#1011), which need a QueryClient.
+// Nothing is saved in this suite, so stub the three hooks and keep the pure helpers real.
+vi.mock("@/features/qsign-signing/api/saved-signature.hooks", async importOriginal => ({
+	...(await importOriginal<typeof import("@/features/qsign-signing/api/saved-signature.hooks")>()),
+	useSavedSignaturesQuery: () => ({ data: { signature: null, initials: null } }),
+	useSaveSavedSignatureMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
+	useDeleteSavedSignatureMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}))
+
 vi.mock("@/services/orpc/client", () => ({
+	orpc: {},
 	orpcClient: {
 		qsignSigning: {
 			getSigningDocument: vi.fn(async () => ({ url: "https://files.example/deed.pdf" })),

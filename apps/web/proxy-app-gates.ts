@@ -31,6 +31,8 @@ const MFA_BYPASS_PATHS = [
 	"/oauth/callback",
 	"/mfa",
 	"/verify-email",
+	// CRL distribution point for the Quanby Signing CA; fetched anonymously.
+	"/crl",
 ]
 
 function isAllowedPath(pathname: string): boolean {
@@ -64,6 +66,7 @@ const MAINTENANCE_BYPASS_PREFIXES = [
 	"/oauth",
 	"/sso",
 	"/onboarding",
+	"/crl",
 ]
 
 function isMaintenanceBypass(pathname: string): boolean {

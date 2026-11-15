@@ -43,6 +43,7 @@ export {
 	type AnchorCertificateEntry,
 	type AnchorManifest,
 } from "./anchor-bundle.js"
+export { buildCrl, type BuiltCrl, type BuildCrlInput, type RevokedCertificate } from "./crl.js"
 export {
 	assertOutsideRepository,
 	formatIssueLog,

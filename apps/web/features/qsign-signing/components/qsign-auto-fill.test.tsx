@@ -26,7 +26,17 @@ vi.mock("@repo/signing-ui", async importOriginal => {
 	}
 })
 
+// The signature dialog reads the saved-signature hooks (#1011), which need a QueryClient.
+// Nothing is saved in this suite, so stub the three hooks and keep the pure helpers real.
+vi.mock("@/features/qsign-signing/api/saved-signature.hooks", async importOriginal => ({
+	...(await importOriginal<typeof import("@/features/qsign-signing/api/saved-signature.hooks")>()),
+	useSavedSignaturesQuery: () => ({ data: { signature: null, initials: null } }),
+	useSaveSavedSignatureMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
+	useDeleteSavedSignatureMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}))
+
 vi.mock("@/services/orpc/client", () => ({
+	orpc: {},
 	orpcClient: {
 		qsignSigning: {
 			getSigningDocument: vi.fn(async () => ({ url: "https://files.example/deed.pdf" })),
@@ -168,7 +178,8 @@ describe("Auto-fill a signer's fields from their first mark", () => {
 		)
 		expect(signSigningField).not.toHaveBeenCalled()
 		expect(signAllSigningFields).not.toHaveBeenCalled()
-		await waitFor(() => expect(viewerFields()).toBe("p-1:signed,p-2:signed,p-3"))
+		// The witness's field is a peer field (#1009): listed read-only, never filled.
+		await waitFor(() => expect(viewerFields()).toBe("p-1:signed,p-2:signed,p-3,other"))
 	})
 
 	it("principal: the first initials fill only their other initials", async () => {
@@ -224,8 +235,9 @@ describe("Auto-fill a signer's fields from their first mark", () => {
 		await typeMark(user, "Maria Santos")
 		expect(screen.queryByText(/also fills/)).toBeNull()
 		expect(await screen.findByRole("button", { name: "Apply signature" })).toBeEnabled()
-		// The certificate slot is the ENP's: it is not even in the principal's list.
-		expect(viewerFields()).toBe("p-1")
+		// The certificate slot is the ENP's: since #1009 it shows as a peer field, read-only,
+		// and the "also fills" count above already proved it is not the principal's to fill.
+		expect(viewerFields()).toBe("p-1,cert")
 	})
 
 	it("ENP: the first signature also fills their notary certificate field", async () => {
