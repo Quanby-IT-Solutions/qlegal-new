@@ -33,6 +33,7 @@ import {
 	resendVerifierCode,
 	verifyVerifierCode,
 } from "../lib/verifier-code-client"
+import { BackToViewOptions } from "./qsign-view-document-options"
 
 const VERIFIER_TYPES: Array<{ value: VerifierType; label: string }> = [
 	{ value: "private_individual", label: "Private Individual" },
@@ -157,15 +158,20 @@ export function QsignVerifierCodeFlow({
 
 	return (
 		<Card className="mx-auto w-full max-w-xl">
-			<CardHeader>
-				<CardTitle className="flex items-center gap-2">
-					<HugeiconsIcon icon={Mail01Icon} strokeWidth={2} className="size-5" />
-					View the full document
+			<CardHeader className="gap-2">
+				<BackToViewOptions onClick={onCancel} disabled={busy !== null} />
+				<CardTitle
+					data-panel-heading
+					tabIndex={-1}
+					className="flex items-center gap-2 outline-none"
+				>
+					<HugeiconsIcon icon={Mail01Icon} strokeWidth={2} className="size-5" aria-hidden />
+					Verify with an email code
 				</CardTitle>
 				<CardDescription>
 					{sent
 						? `Enter the 6-digit code sent to ${sent.maskedEmail}.`
-						: "Tell us who you are. We will email you a one-time code; the document's principal is told when you view it."}
+						: "Tell us who you are. We will email you a one-time code that opens the sealed document (PDF); the document's principal is told when you view it."}
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="flex flex-col gap-4">
@@ -230,7 +236,7 @@ export function QsignVerifierCodeFlow({
 								onCheckedChange={checked => setAttest(checked === true)}
 								className="mt-0.5"
 							/>
-							<Label htmlFor={attestId} className="text-sm font-normal leading-snug">
+							<Label htmlFor={attestId} className="text-sm leading-snug font-normal">
 								I confirm that the information I provided is true and accurate, and that I am
 								viewing this document for a legitimate verification purpose.
 							</Label>
