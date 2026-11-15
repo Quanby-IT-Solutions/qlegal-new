@@ -1,5 +1,7 @@
 import * as placeholderModule from "@signpdf/placeholder-plain"
 
+import { correctNewestTrailerSize } from "./encrypted-placeholder.js"
+
 export type PlaceholderOptions = {
 	pdfBuffer: Buffer
 	reason?: string
@@ -24,6 +26,12 @@ export type PlaceholderOptions = {
  * Its one requirement is a classic cross-reference table, which is why
  * {@link sanitizePdfForSigning} re-saves the document without object streams
  * before the placeholder is added.
+ *
+ * The returned function also corrects the new trailer's `/Size`: on a second signature
+ * the stock placeholder declares one object more than the file has (qpdf --check warns
+ * "reported number of objects ... is not one plus the highest object number"). The fix
+ * runs before the signature is computed and only touches the trailer after the last
+ * object, so offsets and byte ranges are unchanged.
  */
 export function resolvePlaceholder(): (options: PlaceholderOptions) => Buffer {
 	type Holder = { plainAddPlaceholder?: (options: PlaceholderOptions) => Buffer }
@@ -32,8 +40,9 @@ export function resolvePlaceholder(): (options: PlaceholderOptions) => Buffer {
 		(placeholderModule as unknown as { default?: Holder }).default,
 	]
 	for (const candidate of candidates) {
-		if (candidate && typeof candidate.plainAddPlaceholder === "function") {
-			return candidate.plainAddPlaceholder
+		const add = candidate?.plainAddPlaceholder
+		if (typeof add === "function") {
+			return options => correctNewestTrailerSize(add(options))
 		}
 	}
 	throw new Error("@signpdf/placeholder-plain did not expose plainAddPlaceholder")

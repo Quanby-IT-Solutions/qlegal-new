@@ -27,7 +27,11 @@ import {
 interface DocumentPasswordCardProps {
 	code: string
 	channel: DocumentAccessChannel
-	onUnlocked: (token: string) => void
+	/**
+	 * `password` is the value just accepted. It stays in memory only (never stored) so the
+	 * Document tab can open a password-protected sealed PDF with pdf.js.
+	 */
+	onUnlocked: (token: string, password: string) => void
 }
 
 /**
@@ -54,7 +58,7 @@ export function DocumentPasswordCard({ code, channel, onUnlocked }: DocumentPass
 		setError(null)
 		try {
 			const result = await unlockDocumentAccess(code, value, channel)
-			onUnlocked(result.token)
+			onUnlocked(result.token, value)
 		} catch (e) {
 			setError(
 				e instanceof DocumentAccessError

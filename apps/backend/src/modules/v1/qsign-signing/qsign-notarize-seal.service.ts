@@ -19,6 +19,10 @@ import { notarialAnchorsConfigured } from "@/common/signing/signing-host.config"
 import { ORG_SEAL_SOURCE, TRUST_ANCHORS } from "@/common/signing/signing.tokens"
 import { FilesService } from "@/modules/v1/files/files.service"
 import { createQsignDocumentAccess } from "@/modules/v1/qsign-document-access/lib/create-qsign-document-access"
+import {
+	generateQsignDocumentPassword,
+	shouldEncryptQsignNotarizedPdf,
+} from "@/modules/v1/qsign-document-access/lib/document-access-password"
 import { completeRegistryActsForSealedQsignProject } from "@/modules/v1/registry/lib/complete-registry-act-on-qsign-seal"
 import { reserveEnbEntriesForPaidQuote } from "@/modules/v1/registry/lib/reserve-enb-on-quote-paid"
 
@@ -71,6 +75,8 @@ type PackageBuilder = {
 		project: ProjectSealRow
 		material: HeldEnpKeystore
 		orgSeal: CertificateSource | null
+		/** Encrypt the package with this open password before signing (flag on). */
+		openPassword?: string | null
 	}): Promise<ComposedQsignPackage>
 }
 
@@ -211,6 +217,7 @@ export class QsignNotarizedPackageBuilder implements PackageBuilder {
 		project: ProjectSealRow
 		material: HeldEnpKeystore
 		orgSeal: CertificateSource | null
+		openPassword?: string | null
 	}): Promise<ComposedQsignPackage> {
 		const preflight = input.ctx.prepared?.original
 		const preSanitized = preflight?.fileObjectId === input.project.documentFileObjectId
@@ -246,6 +253,7 @@ export class QsignNotarizedPackageBuilder implements PackageBuilder {
 				orgSeal: input.orgSeal,
 				layoutVersion,
 				preSanitized,
+				openPassword: input.openPassword ?? null,
 			}),
 			pdfLimits().sealMs
 		)
@@ -306,19 +314,27 @@ export class QsignNotarizeSealService implements QsignEnpHandoff {
 
 		const primary = primaryProject(ctx, projects)
 		await this.reserveRegistryActs(projects, ctx.tx)
+		// QSIGN_ENCRYPT_NOTARIZED_PDF: the open password exists before the PDF is composed so
+		// qpdf can encrypt the package ahead of both signatures. The same value is hashed and
+		// stored (scrypt + AES-256-GCM copy) by createQsignDocumentAccess below, on this tx.
+		const openPassword = shouldEncryptQsignNotarizedPdf() ? generateQsignDocumentPassword() : null
 		// One file's failure names that file and says why. The transaction rolls back, so the other
 		// documents in the session are untouched and the lock is released.
-		const { bytes, frameSkips, verificationCode } = await this.builder()
+		const { bytes, frameSkips, verificationCode, encrypted } = await this.builder()
 			.compose({
 				tx: ctx.tx,
 				ctx,
 				project: primary,
 				material,
 				orgSeal: this.orgSeal,
+				openPassword,
 			})
 			.catch((error: unknown) => {
 				throw sealFailure(error, { projectId: primary.id, title: primary.title })
 			})
+		if (openPassword && !encrypted) {
+			this.log.warn(`Sealed project ${primary.id} without a PDF password (encryption unavailable).`)
+		}
 		const sha256 = sha256Hex(bytes)
 		const profile = await this.enpSubOrg(ctx.tx, primary.enpUserId)
 		const uploaded = await this.files.uploadNotarizedPdfBuffer({
@@ -340,6 +356,7 @@ export class QsignNotarizeSealService implements QsignEnpHandoff {
 			enpUserId: primary.enpUserId,
 			sha256,
 			sealedAt: ctx.signedAt,
+			password: openPassword,
 		})
 		await persistCeremony()
 		return { frameSkips }

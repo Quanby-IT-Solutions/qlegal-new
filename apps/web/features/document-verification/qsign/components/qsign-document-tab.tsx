@@ -8,8 +8,11 @@ import type { DocumentAccessSummary } from "@repo/contracts"
 
 import { Alert, AlertDescription } from "@/core/components/ui/alert"
 import { Button } from "@/core/components/ui/button"
+import { Input } from "@/core/components/ui/input"
+import { Label } from "@/core/components/ui/label"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { Spinner } from "@/core/components/ui/spinner"
+import { PasswordUnlockedPdfPreview } from "@/features/appointments/components/meeting/password-unlocked-pdf-preview"
 
 import {
 	fetchDocumentPdf,
@@ -21,33 +24,59 @@ import { documentFileStem } from "../lib/format"
 interface QsignDocumentTabProps {
 	code: string
 	token: string
+	/** The password typed at the gate, if this page load went through it (memory only). */
+	password?: string
 	channel: DocumentAccessChannel
 	summary: DocumentAccessSummary
 	onAccessError: (error: unknown) => string
 }
 
-/** Inline viewer for the sealed PDF, fetched with the unlock token into an object URL. */
+/** A standard-security `/Encrypt` entry: the package was sealed with a PDF open password. */
+async function blobLooksEncrypted(blob: Blob): Promise<boolean> {
+	const bytes = new Uint8Array(await blob.arrayBuffer())
+	return new TextDecoder("latin1").decode(bytes).includes("/Encrypt")
+}
+
+/**
+ * Inline viewer for the sealed PDF, fetched with the unlock token.
+ *
+ * An unencrypted package (every package sealed before QSIGN_ENCRYPT_NOTARIZED_PDF) shows in
+ * the browser's own viewer through an object URL. A password-protected one is rendered
+ * with pdf.js using the password typed at the gate; the bytes are never re-saved, so
+ * Download still returns the signed, encrypted file.
+ */
 export function QsignDocumentTab({
 	code,
 	token,
+	password,
 	channel,
 	summary,
 	onAccessError,
 }: QsignDocumentTabProps) {
 	const [objectUrl, setObjectUrl] = React.useState<string | null>(null)
+	const [pdfBlob, setPdfBlob] = React.useState<Blob | null>(null)
+	const [encrypted, setEncrypted] = React.useState(false)
+	const [previewPassword, setPreviewPassword] = React.useState(password?.trim() ?? "")
+	const [passwordDraft, setPasswordDraft] = React.useState("")
 	const [error, setError] = React.useState<string | null>(null)
 	const [downloading, setDownloading] = React.useState(false)
+	const passwordInputId = React.useId()
 
 	React.useEffect(() => {
 		let cancelled = false
 		let created: string | null = null
 		void (async () => {
 			try {
-				const blob = await fetchDocumentPdf(code, token, channel)
+				const fetched = await fetchDocumentPdf(code, token, channel)
+				const blob =
+					fetched.type === "application/pdf"
+						? fetched
+						: new Blob([fetched], { type: "application/pdf" })
+				const isEncrypted = await blobLooksEncrypted(blob)
 				if (cancelled) return
-				created = URL.createObjectURL(
-					blob.type === "application/pdf" ? blob : new Blob([blob], { type: "application/pdf" })
-				)
+				created = URL.createObjectURL(blob)
+				setPdfBlob(blob)
+				setEncrypted(isEncrypted)
 				setObjectUrl(created)
 			} catch (e) {
 				if (!cancelled) setError(onAccessError(e))
@@ -94,6 +123,43 @@ export function QsignDocumentTab({
 				<Alert variant="destructive">
 					<AlertDescription>{error}</AlertDescription>
 				</Alert>
+			) : objectUrl && encrypted && pdfBlob ? (
+				previewPassword ? (
+					<div className="bg-muted h-[75vh] min-h-[28rem] w-full overflow-hidden rounded-xl border">
+						<PasswordUnlockedPdfPreview
+							blob={pdfBlob}
+							password={previewPassword}
+							title={`Sealed document ${summary.verificationCode}`}
+							className="h-full"
+						/>
+					</div>
+				) : (
+					<form
+						className="bg-muted/40 flex flex-col gap-2 rounded-xl border p-4"
+						onSubmit={event => {
+							event.preventDefault()
+							setPreviewPassword(passwordDraft.trim())
+						}}
+					>
+						<Label htmlFor={passwordInputId}>Document password</Label>
+						<p className="text-muted-foreground text-xs">
+							This sealed PDF is password-protected. Enter its password again to preview it
+							here.
+						</p>
+						<div className="flex gap-2">
+							<Input
+								id={passwordInputId}
+								type="password"
+								autoComplete="off"
+								value={passwordDraft}
+								onChange={event => setPasswordDraft(event.target.value)}
+							/>
+							<Button type="submit" variant="outline" disabled={!passwordDraft.trim()}>
+								Preview
+							</Button>
+						</div>
+					</form>
+				)
 			) : objectUrl ? (
 				<iframe
 					title={`Sealed document ${summary.verificationCode}`}

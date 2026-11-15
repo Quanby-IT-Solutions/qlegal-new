@@ -97,6 +97,7 @@ import {
 	type SigningLockOptions,
 	type SigningTx,
 } from "./qsign-signing.lock"
+import { diffPlacedFields } from "./qsign-signing.field-changes"
 import {
 	FIELDS_CONFIRMATION_REQUIRED_MESSAGE,
 	FIELDS_LOCKED_MESSAGE,
@@ -271,6 +272,11 @@ export class QsignSigningService {
 				throw new ORPCError("CONFLICT", { message: FIELDS_LOCKED_MESSAGE })
 			}
 			await waitSigningReplaceGap()
+			// Read the hand-placed set this save replaces, so only real changes are audited.
+			const previous = await tx
+				.select()
+				.from(signingDocumentFields)
+				.where(and(scopeFilter(scope), isNull(signingDocumentFields.purpose)))
 			// Spare the locked notary certificate slot — replace only hand-placed fields.
 			await tx
 				.delete(signingDocumentFields)
@@ -278,41 +284,49 @@ export class QsignSigningService {
 			if (stored.length > 0) {
 				await tx.insert(signingDocumentFields).values(stored)
 			}
-			await tx.insert(signingAuditEvents).values(
+			const auditBase = {
+				quicksignProjectId: scope.kind === "quicksign" ? scope.quicksignProjectId : null,
+				appointmentId: scope.kind === "meeting" ? scope.appointmentId : null,
+				documentFileObjectId: scope.kind === "meeting" ? scope.documentFileObjectId : null,
+				actorUserId: userId,
+				event: "field_placed" as const,
+				createdAt: placedAt,
+			}
+			// Autosave re-sends the whole set; log only fields added, moved or removed.
+			// A save that removes every field keeps its single "cleared" row.
+			const audits =
 				stored.length > 0
-					? stored.map(field => ({
-							quicksignProjectId: scope.kind === "quicksign" ? scope.quicksignProjectId : null,
-							appointmentId: scope.kind === "meeting" ? scope.appointmentId : null,
-							documentFileObjectId: scope.kind === "meeting" ? scope.documentFileObjectId : null,
-							actorUserId: userId,
-							event: "field_placed" as const,
+					? diffPlacedFields(previous, stored).map(change => ({
+							...auditBase,
 							metadata: {
-								fieldId: field.id,
-								role: field.role,
-								type: field.type,
-								page: field.page,
+								fieldId: change.field.id,
+								role: change.field.role,
+								type: change.field.type,
+								page: change.field.page,
+								change: change.kind,
+								...(change.kind === "moved"
+									? { previousFieldId: change.previous.id, previousPage: change.previous.page }
+									: {}),
 								actorRole: document.actor,
 								appointmentStatus,
 							},
-							createdAt: placedAt,
 						}))
-					: [
-							{
-								quicksignProjectId: scope.kind === "quicksign" ? scope.quicksignProjectId : null,
-								appointmentId: scope.kind === "meeting" ? scope.appointmentId : null,
-								documentFileObjectId: scope.kind === "meeting" ? scope.documentFileObjectId : null,
-								actorUserId: userId,
-								event: "field_placed" as const,
-								metadata: {
-									cleared: true,
-									count: 0,
-									actorRole: document.actor,
-									appointmentStatus,
+					: previous.length > 0
+						? [
+								{
+									...auditBase,
+									metadata: {
+										cleared: true,
+										count: 0,
+										actorRole: document.actor,
+										appointmentStatus,
+									},
 								},
-								createdAt: placedAt,
-							},
-						]
-			)
+							]
+						: []
+			if (audits.length > 0) {
+				await tx.insert(signingAuditEvents).values(audits)
+			}
 			// QuickSign stamps plotCompletedAt even when the saved set is empty. A meeting
 			// document uses the same marker the meeting screen already reads. The
 			// fallback row was locked and re-read above, so a cancelled project never
@@ -1571,6 +1585,36 @@ export class QsignSigningService {
 					eq(meetingSignatureRequests.appointmentId, party.scope.appointmentId),
 					eq(meetingSignatureRequests.documentFileObjectId, party.scope.documentFileObjectId),
 					eq(meetingSignatureRequests.signerUserId, userId)
+				)
+			)
+		await this.markLinkedQuicksignSignerSigned(tx, party, userId, written)
+	}
+
+	/**
+	 * The mirror of the QuickSign branch above: a meeting-scope completion also stamps the
+	 * caller's still-unsigned row on the linked QuickSign projects (same appointment and
+	 * document, same role, same email). The verify page's Users tab, the Certificate of
+	 * Completion and the notary-last check read `quicksign_signers.signed_at`.
+	 */
+	private async markLinkedQuicksignSignerSigned(
+		tx: SigningTx,
+		party: PartyDocument,
+		userId: string,
+		written: { signedAt: Date; updatedAt: Date }
+	) {
+		const projectIds = (await readCeremonyLink(tx, party.scope)).projectIds
+		if (projectIds.length === 0) return
+		const email = (await this.emailsFor(tx, [userId])).get(userId)?.trim().toLowerCase()
+		if (!email) return
+		await tx
+			.update(quicksignSigners)
+			.set(written)
+			.where(
+				and(
+					inArray(quicksignSigners.projectId, projectIds),
+					eq(quicksignSigners.role, party.caller.role),
+					sql`lower(trim(${quicksignSigners.email})) = ${email}`,
+					isNull(quicksignSigners.signedAt)
 				)
 			)
 	}
