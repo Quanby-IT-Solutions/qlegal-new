@@ -217,13 +217,26 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		return Date.now() >= opens
 	}, [signerAvailableAt])
 	const attestationResponse = attestationsQ.data as ListIenAttestationsResponse | undefined
-	// Pre-signed IEN: principals/witnesses only attest here; the ENP signs after everyone has attested.
-	const isPreSignedParty = role !== "enp" && attestationResponse?.signingMode === "pre_signed"
 	const meetingSignersQ = useListMeetingDocumentSignersQuery(
 		appointmentId,
 		documentFileId || undefined,
 		{ pollWhileSigning: role !== "principal" }
 	)
+	const assignedMeetingSigner = userId
+		? (meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined)?.signers?.find(
+				s => s.userId === userId
+			)
+		: undefined
+	// Pure pre-signed viewers only attest here. Mixed to-sign parties continue to DocOnChain.
+	const preSignedViewerStatusPending =
+		role !== "enp" &&
+		attestationResponse?.signingMode === "pre_signed" &&
+		(meetingSignersQ.isLoading || meetingSignersQ.isPending) &&
+		!assignedMeetingSigner
+	const isPreSignedParty =
+		role !== "enp" &&
+		attestationResponse?.signingMode === "pre_signed" &&
+		assignedMeetingSigner?.isViewer === true
 	const fallbackAttestationText = React.useMemo(() => {
 		if (!apt) return ""
 		const signers = (meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined)?.signers
@@ -598,7 +611,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		if (!userId || !documentFileId || !apt) return
 		if (error) return
 		if (attestationsQ.isPending) return
-		if (isPreSignedParty) return
+		if (preSignedViewerStatusPending || isPreSignedParty) return
 		if (!isInPersonQuickSign) {
 			if (!attestationSatisfied) return
 			// Must persist attestation before resolveSignUrl; otherwise the backend
@@ -633,6 +646,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		enpPresenceSatisfied,
 		isInPersonQuickSign,
 		isPreSignedParty,
+		preSignedViewerStatusPending,
 		meetingSignersQ.isError,
 		meetingSignersQ.isLoading,
 		principalHasSigned,
@@ -783,6 +797,15 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	}
 
 	if (role !== "enp" && attestationsQ.isPending) {
+		return (
+			<div className="text-muted-foreground flex items-center justify-center gap-2 py-12 text-sm">
+				<Spinner />
+				Loading…
+			</div>
+		)
+	}
+
+	if (preSignedViewerStatusPending) {
 		return (
 			<div className="text-muted-foreground flex items-center justify-center gap-2 py-12 text-sm">
 				<Spinner />
