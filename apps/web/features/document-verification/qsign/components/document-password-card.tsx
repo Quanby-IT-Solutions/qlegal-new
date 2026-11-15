@@ -23,6 +23,7 @@ import {
 	unlockDocumentAccess,
 	type DocumentAccessChannel,
 } from "../lib/document-access-client"
+import { BackToViewOptions } from "./qsign-view-document-options"
 
 interface DocumentPasswordCardProps {
 	code: string
@@ -32,6 +33,8 @@ interface DocumentPasswordCardProps {
 	 * Document tab can open a password-protected sealed PDF with pdf.js.
 	 */
 	onUnlocked: (token: string, password: string) => void
+	/** Back to the view-document options (public verify page only). */
+	onBack?: () => void
 }
 
 /**
@@ -39,7 +42,12 @@ interface DocumentPasswordCardProps {
  * `/verify/document/{code}` page and by the ENB View action. The password is the
  * 12-character one emailed at seal time and shown in the ENP's notarial book.
  */
-export function DocumentPasswordCard({ code, channel, onUnlocked }: DocumentPasswordCardProps) {
+export function DocumentPasswordCard({
+	code,
+	channel,
+	onUnlocked,
+	onBack,
+}: DocumentPasswordCardProps) {
 	const [password, setPassword] = React.useState("")
 	const [visible, setVisible] = React.useState(false)
 	const [submitting, setSubmitting] = React.useState(false)
@@ -74,13 +82,17 @@ export function DocumentPasswordCard({ code, channel, onUnlocked }: DocumentPass
 		<Card className="mx-auto w-full max-w-md">
 			<form onSubmit={event => void handleSubmit(event)} noValidate>
 				<CardHeader className="gap-2">
+					{onBack ? <BackToViewOptions onClick={onBack} disabled={submitting} /> : null}
 					<div className="bg-primary/10 text-primary mb-1 flex size-10 items-center justify-center rounded-full">
-						<HugeiconsIcon icon={LockIcon} strokeWidth={2} className="size-5" />
+						<HugeiconsIcon icon={LockIcon} strokeWidth={2} className="size-5" aria-hidden />
 					</div>
-					<CardTitle className="text-lg">Password required</CardTitle>
+					<CardTitle data-panel-heading tabIndex={-1} className="text-lg outline-none">
+						Password required
+					</CardTitle>
 					<CardDescription>
 						This notarized document is protected. Enter the 12-character password sent with the
-						notarized copy to view it.
+						notarized copy to open the sealed document, its signing history, signers and certificate
+						of completion.
 					</CardDescription>
 					<p className="text-muted-foreground font-mono text-xs">{code}</p>
 				</CardHeader>
