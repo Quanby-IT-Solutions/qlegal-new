@@ -50,6 +50,7 @@ import { OnboardingModule } from "./onboarding/onboarding.module"
 import { PartnerOrdersModule } from "./partner-orders/partner-orders.module"
 import { PartnerModule } from "./partner/partner.module"
 import { PaymentsModule } from "./payments/payments.module"
+import { PkiModule } from "./pki/pki.module"
 import { PlatformModulesModule } from "./platform-modules/platform-modules.module"
 import { PostpaidModule } from "./postpaid/postpaid.module"
 import { QsignDocumentAccessModule } from "./qsign-document-access/qsign-document-access.module"
@@ -126,6 +127,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		ContentFilterAdminModule,
 		ComplianceAuditModule,
 		VerifyModule,
+		PkiModule,
 		QsignDocumentAccessModule,
 		EventsModule,
 		FilesModule,
