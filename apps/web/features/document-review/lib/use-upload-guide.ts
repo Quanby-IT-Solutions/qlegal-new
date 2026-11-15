@@ -31,7 +31,7 @@ export interface UploadGuide {
 	pointer: GuidePointer | null
 	bar: GuideBarKind
 	liveText: string
-	/** Extra space under the form while the guide runs so the last fields can scroll up. */
+	/** Extra space under the form on non-footer steps so fields can scroll up. */
 	spacer: boolean
 	confirm: (id: string) => void
 	exit: () => void
@@ -435,7 +435,7 @@ export function useUploadGuide({
 		pointer,
 		bar,
 		liveText,
-		spacer: active,
+		spacer: active && current?.kind !== "next",
 		confirm,
 		exit,
 		resume,
