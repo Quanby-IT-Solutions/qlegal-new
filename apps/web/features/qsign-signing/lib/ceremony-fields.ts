@@ -22,17 +22,40 @@ export function fieldsForCeremony(
 	})
 }
 
+const PEER_ROLE_NAMES: Record<SigningField["role"], string> = {
+	principal: "Principal",
+	witness: "Witness",
+	notary: "Notary",
+}
+
 /**
- * Other signers' already-signed fields, for the read-only overlay. The server
- * only sends other signers' rows to the ENP, so earlier turns see their own
- * fields and the ENP sees everyone's ink.
+ * Every other party's field, for the read-only overlay, labelled with whose it is.
+ *
+ * - Not signed yet: "Maria Santos — Signature" (drawn as a gray placeholder).
+ * - Signed, ink not shared yet: "Signed by Maria Santos". The server only sends
+ *   another party's ink once that party has completed the document.
+ * - Signed with ink: the ink itself.
+ * - The notary certificate slot reads "Notary certificate" until it is sealed.
+ *
+ * `signerNames` maps a signer's user id to the roster display name; unknown
+ * owners fall back to their role ("Principal", "Witness", "Notary").
  */
-export function peerSignedFieldsForCeremony(
+export function peerFieldsForCeremony(
 	fields: readonly SigningField[],
-	owner: { fieldOwnerId: string; role: CeremonyRole }
-): SigningField[] {
+	owner: { fieldOwnerId: string; role: CeremonyRole },
+	signerNames: Readonly<Record<string, string>> = {}
+): SigningUiField[] {
 	const own = new Set(fieldsForCeremony(fields, owner).map(field => field.id))
-	return fields.filter(field => !own.has(field.id) && field.signed)
+	const peers = fields.filter(field => !own.has(field.id))
+	return peers.map(field => {
+		const ownerId = field.signerUserId ?? field.quicksignSignerId
+		const name = (ownerId ? signerNames[ownerId]?.trim() : "") || PEER_ROLE_NAMES[field.role]
+		const certificate = field.purpose === "notary_certificate_signature"
+		const base = toCeremonyField(field, certificate ? null : name)
+		if (certificate && !field.signed) return { ...base, label: "Notary certificate" }
+		if (field.signed && !field.signatureValue) return { ...base, label: `Signed by ${name}` }
+		return base
+	})
 }
 
 /**

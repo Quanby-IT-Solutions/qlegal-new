@@ -187,6 +187,11 @@ export const SignSigningFieldSchema = z.object({
 	signatureType: z.enum(["drawn", "typed", "uploaded", "default"]),
 	signatureValue: z.string().min(1).max(MAX_SIGNATURE_VALUE_LENGTH),
 	clientTimezone: z.string().trim().min(1).max(120).optional(),
+	/**
+	 * The mark came from the signer's saved signature ("Save for next time"). Only
+	 * recorded on the audit as `fromSaved: true`; signatureType "default" implies it.
+	 */
+	fromSaved: z.boolean().optional(),
 })
 
 /**
@@ -218,6 +223,8 @@ export const SignAllSigningFieldsSchema = z.object({
 	assentVersionId: z.string().trim().min(1),
 	mfaCode: z.string().trim().min(1).optional(),
 	clientTimezone: z.string().trim().min(1).max(120).optional(),
+	/** Same as {@link SignSigningFieldSchema}'s `fromSaved`. */
+	fromSaved: z.boolean().optional(),
 })
 
 export const SignAllSigningFieldsResultSchema = z.object({
@@ -284,6 +291,56 @@ export const NotYourTurnErrorDataSchema = z.object({
 	waitingFor: z.array(z.string().min(1)).min(1),
 })
 
+/** Shown to non-notary signers while the meeting's notary is not connected. */
+export const NOTARY_NOT_PRESENT_MESSAGE = "Waiting for the notary to join before signing."
+
+/**
+ * Error `data` when a non-notary signer acts on a remote meeting document while the
+ * meeting's ENP is not connected to the session.
+ */
+export const NotaryNotPresentErrorDataSchema = z.object({
+	code: z.literal("NOTARY_NOT_PRESENT"),
+})
+
+/** Which saved mark: a full signature or initials. */
+export const SavedSignatureKindSchema = z.enum(["signature", "initials"])
+
+/** How the saved mark was made. "default" is not stored: it means "used the saved one". */
+export const SavedSignatureTypeSchema = z.enum(["drawn", "typed", "uploaded"])
+
+/** The caller's saved mark, decrypted for them only. */
+export const SavedSignatureSchema = z.object({
+	kind: SavedSignatureKindSchema,
+	signatureType: SavedSignatureTypeSchema,
+	/** Image data URL (drawn/uploaded) or the typed text. */
+	value: z.string().min(1),
+	updatedAt: z.string(),
+})
+
+/**
+ * Both of the caller's saved marks. Each is null when nothing is saved, or when the
+ * stored value cannot be read (for example the encryption key changed).
+ */
+export const SavedSignaturesSchema = z.object({
+	signature: SavedSignatureSchema.nullable(),
+	initials: SavedSignatureSchema.nullable(),
+})
+
+export const SaveSavedSignatureSchema = z.object({
+	kind: SavedSignatureKindSchema,
+	signatureType: SavedSignatureTypeSchema,
+	value: z.string().min(1).max(MAX_SIGNATURE_VALUE_LENGTH),
+})
+
+/** Omit `kind` to clear both the saved signature and the saved initials. */
+export const DeleteSavedSignatureSchema = z.object({
+	kind: SavedSignatureKindSchema.optional(),
+})
+
+export const DeleteSavedSignatureResultSchema = z.object({
+	deleted: z.number().int().nonnegative(),
+})
+
 export type SigningScope = z.infer<typeof SigningScopeSchema>
 export type SigningFieldInput = z.infer<typeof SigningFieldInputSchema>
 export type SigningField = z.infer<typeof SigningFieldSchema>
@@ -302,3 +359,10 @@ export type NotarialBackdrop = z.infer<typeof NotarialBackdropSchema>
 
 export type FieldPlacementActor = z.infer<typeof FieldPlacementActorSchema>
 export type FieldPlacementStatus = z.infer<typeof FieldPlacementStatusSchema>
+export type SavedSignatureKind = z.infer<typeof SavedSignatureKindSchema>
+export type SavedSignatureType = z.infer<typeof SavedSignatureTypeSchema>
+export type SavedSignature = z.infer<typeof SavedSignatureSchema>
+export type SavedSignatures = z.infer<typeof SavedSignaturesSchema>
+export type SaveSavedSignatureInput = z.infer<typeof SaveSavedSignatureSchema>
+export type DeleteSavedSignatureInput = z.infer<typeof DeleteSavedSignatureSchema>
+export type DeleteSavedSignatureResult = z.infer<typeof DeleteSavedSignatureResultSchema>

@@ -14,12 +14,13 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import type {
-	IenAttestationRole,
-	ListMeetingDocumentSignerAssignmentsResult,
-	ListMeetingDocumentSignersResult,
-	SessionSignerSlot,
-	SignerAdmissionMode,
+import {
+	NOTARY_NOT_PRESENT_MESSAGE,
+	type IenAttestationRole,
+	type ListMeetingDocumentSignerAssignmentsResult,
+	type ListMeetingDocumentSignersResult,
+	type SessionSignerSlot,
+	type SignerAdmissionMode,
 } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
@@ -238,6 +239,8 @@ export const DocumentActions = React.memo(function DocumentActions({
 	const signersQ = useListMeetingDocumentSignersQuery(meetingId, documentId, {
 		// Parent meeting document card already polls; avoid duplicate DocOnChain sync.
 		pollWhileSigning: false,
+		// Other signers re-read presence so signing unlocks when the ENP joins.
+		pollNotaryPresence: !isEnp,
 	})
 	const setSigners = useSetMeetingDocumentSignersMutation(meetingId, documentId)
 	const restartSigning = useRestartMeetingDocumentSigningMutation(meetingId, documentId)
@@ -324,6 +327,10 @@ export const DocumentActions = React.memo(function DocumentActions({
 			.filter(id => (orderByUserId.get(id) ?? Number.POSITIVE_INFINITY) < myOrder)
 			.every(id => rosterSigners.find(s => s.userId === id)?.status === "signed")
 	}, [assignments, currentUserId, currentUserIndex, rosterSigners, signerUserIds])
+
+	// Remote qsign meeting: signers other than the ENP wait until the ENP is connected.
+	// The server refuses the same actions, so this only explains the disabled button.
+	const waitingForNotary = isQsignPlacement && !isEnp && signersResult?.notaryPresent === false
 
 	const isUsersTurnToSign =
 		isCurrentUserSigner &&
@@ -474,6 +481,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 		if (userNotInSignerList && hasDoconchainProject && signerUserIds.length > 0) {
 			return "Add yourself as a signer to sign this document."
 		}
+		if (isUsersTurnToSign && waitingForNotary) return NOTARY_NOT_PRESENT_MESSAGE
 		if (isUsersTurnToSign) return "Your turn to sign."
 		if (currentUserSigned && !(presignedEnpDoconchain && !isEnp)) {
 			return waitingOnText ? `You signed. ${waitingOnText}` : "You signed — waiting on others."
@@ -506,15 +514,17 @@ export const DocumentActions = React.memo(function DocumentActions({
 		signerUserIds.length,
 		signersStatusLoading,
 		userNotInSignerList,
+		waitingForNotary,
 		waitingOnText,
 	])
 
 	const statusTone = React.useMemo(() => {
 		if (declined) return "text-destructive"
+		if (isUsersTurnToSign && waitingForNotary) return "text-amber-600 dark:text-amber-500"
 		if (isUsersTurnToSign) return "text-blue-600 dark:text-blue-500"
 		if (currentUserSigned) return "text-green-600 dark:text-green-500"
 		return "text-amber-600 dark:text-amber-500"
-	}, [currentUserSigned, declined, isUsersTurnToSign])
+	}, [currentUserSigned, declined, isUsersTurnToSign, waitingForNotary])
 
 	if (isPreSigned && !presignedEnpDoconchain) {
 		return null
@@ -554,11 +564,11 @@ export const DocumentActions = React.memo(function DocumentActions({
 			) : null}
 
 			{fieldReviewMessage ? (
-				<p className="text-xs leading-relaxed font-medium text-amber-600 dark:text-amber-500">
+				<p className="text-xs font-medium leading-relaxed text-amber-600 dark:text-amber-500">
 					{fieldReviewMessage}
 				</p>
 			) : statusMessage ? (
-				<p className={cn("text-xs leading-relaxed font-medium", statusTone)}>{statusMessage}</p>
+				<p className={cn("text-xs font-medium leading-relaxed", statusTone)}>{statusMessage}</p>
 			) : null}
 
 			{showConfirmFields ? (
@@ -653,9 +663,15 @@ export const DocumentActions = React.memo(function DocumentActions({
 					size="sm"
 					className="h-9 w-full text-xs"
 					disabled={
-						isQsignPlacement ? signLoading || currentUserSigned : !isUsersTurnToSign || signLoading
+						isQsignPlacement
+							? signLoading || currentUserSigned || waitingForNotary
+							: !isUsersTurnToSign || signLoading
 					}
 					onClick={() => {
+						if (waitingForNotary) {
+							toast.message(NOTARY_NOT_PRESENT_MESSAGE)
+							return
+						}
 						const role: IenAttestationRole = isEnp
 							? "enp"
 							: currentUserId && signerRoles[currentUserId] === "witness"
@@ -715,7 +731,6 @@ export const DocumentActions = React.memo(function DocumentActions({
 					onSignersChange={handleSignersChange}
 				/>
 			) : null}
-
 		</div>
 	)
 })

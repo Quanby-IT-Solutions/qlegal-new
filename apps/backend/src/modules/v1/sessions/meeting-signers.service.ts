@@ -7,6 +7,7 @@ import {
 	defaultSignerAppearance,
 	isQueuedSignerAdmission,
 	orderQueuedSignersBySchedule,
+	sessionUsesVideoMeeting,
 	signerUsesVideoMeeting,
 	type DocoChainSignLinkResult,
 	type InitiateMeetingSigningResult,
@@ -107,6 +108,7 @@ import {
 	canPrepareMeetingSigning,
 	MEETING_SIGNING_PREP_WINDOW_MESSAGE,
 } from "@/modules/v1/sessions/lib/can-prepare-meeting-signing"
+import { isEnpPresentInMeeting } from "@/modules/v1/sessions/lib/enp-meeting-presence"
 import { pinHybridUploaderFirst } from "@/modules/v1/sessions/lib/hybrid-uploader-first"
 import {
 	getMeetingClientKycIdForEnp,
@@ -1035,13 +1037,17 @@ export class MeetingSignersService {
 				)
 				.orderBy(asc(meetingSignatureRequests.signingOrder))
 
-		const [isPreSigned, initialRows, initialQsSignerCount, enp] = await Promise.all([
+		const [isPreSigned, initialRows, initialQsSignerCount, enp, notaryPresent] = await Promise.all([
 			qs?.id
 				? this.notarizedArchive.isPreSignedQuicksignProject(qs.id)
 				: isPreSignedMeetingDocument(apt.id, documentId),
 			loadSignatureRows(),
 			countQsSigners(qs?.id),
 			this.loadEnpRow(apt.enpUserId),
+			// Same check the qsign signing guards use: other signers wait until the ENP connects.
+			sessionUsesVideoMeeting(apt.sessionMode)
+				? isEnpPresentInMeeting(db, apt.id, apt.enpUserId)
+				: Promise.resolve(true),
 		])
 		const rows = initialRows
 		const qsSignerCount = initialQsSignerCount
@@ -1147,6 +1153,7 @@ export class MeetingSignersService {
 			doconchainProjectUuid: qs?.doconchainProjectUuid?.trim() ?? null,
 			signingMode: resolvedSigningMode,
 			signingProvider: sharedSigningProvider(rows.map(row => row.signingProvider)),
+			notaryPresent,
 			notarizedDocumentUrl,
 			notarizationStatus,
 			notarizedStoredInDb,
