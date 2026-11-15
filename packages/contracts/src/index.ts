@@ -528,6 +528,14 @@ export {
 	type DocumentVerificationParty,
 	type DocumentVerificationResult,
 	type DocumentVerificationVerified,
+	UpdateVerifierViewSettingInputSchema,
+	VerifierViewModeEnum,
+	VerifierViewSettingSchema,
+	VerifierViewStateSchema,
+	type UpdateVerifierViewSettingInput,
+	type VerifierViewMode,
+	type VerifierViewSetting,
+	type VerifierViewState,
 } from "./modules/v1/qsign-document-access/qsign-document-verification.schema.js"
 export { ENF_ACCREDITATION_EMAIL } from "./modules/v1/registry/registry.schema.js"
 export { formatFeesCharged } from "./modules/v1/registry/fees-charged.js"

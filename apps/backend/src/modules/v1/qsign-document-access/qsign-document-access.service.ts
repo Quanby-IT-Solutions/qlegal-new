@@ -73,6 +73,7 @@ const ACCESS_LABELS: Record<string, string> = {
 	viewed: "Viewed the verification page",
 	downloaded: "Downloaded the document",
 	certificate_downloaded: "Downloaded the certificate of completion",
+	view_setting_changed: "Changed who can view the document",
 }
 
 export type DocumentAccessGrant = {

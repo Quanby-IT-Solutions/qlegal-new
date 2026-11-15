@@ -4783,6 +4783,22 @@ export const qsignDocumentAccess = createTable(
 		/** Null only when `DATA_ENCRYPTION_KEY` was unset outside production at seal time. */
 		passwordCiphertext: t.text("password_ciphertext"),
 		sealedAt: t.timestamp("sealed_at").notNull(),
+		/**
+		 * The principal's consent for verifiers (non-parties) to open the full document:
+		 * `always` (default, also for rows sealed before this setting existed), `24h` / `1w`
+		 * (open until `verifierViewExpiresAt`, then treated as off) or `off`. Parties and the
+		 * ENP keep access through their own sign-in whatever this says.
+		 */
+		verifierViewMode: t
+			.text("verifier_view_mode")
+			.notNull()
+			.default("always")
+			.$type<"always" | "24h" | "1w" | "off">(),
+		verifierViewExpiresAt: t.timestamp("verifier_view_expires_at"),
+		verifierViewChangedAt: t.timestamp("verifier_view_changed_at"),
+		verifierViewChangedByUserId: t
+			.text("verifier_view_changed_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
 	t => [
@@ -4790,6 +4806,10 @@ export const qsignDocumentAccess = createTable(
 		uniqueIndex("qsign_document_access_notarized_file_uidx").on(t.notarizedFileObjectId),
 		index("qsign_document_access_primary_project_idx").on(t.primaryQuicksignProjectId),
 		index("qsign_document_access_enp_user_id_idx").on(t.enpUserId),
+		check(
+			"qsign_document_access_verifier_view_mode_chk",
+			sql`${t.verifierViewMode} IN ('always', '24h', '1w', 'off')`
+		),
 	]
 )
 
@@ -4818,12 +4838,13 @@ export const qsignDocumentAccessEvents = createTable(
 				| "viewed"
 				| "downloaded"
 				| "certificate_downloaded"
+				| "view_setting_changed"
 			>(),
 		/** Where the access came from (verify page, ENB, QuickSign, meeting, compliance). */
 		channel: t
 			.text("channel")
 			.notNull()
-			.$type<"verify_page" | "enb" | "quicksign" | "meeting" | "compliance">(),
+			.$type<"verify_page" | "enb" | "quicksign" | "meeting" | "compliance" | "dashboard">(),
 		actorKind: t.text("actor_kind").notNull().$type<"user" | "guest">(),
 		actorUserId: t.text("actor_user_id").references(() => users.id, { onDelete: "set null" }),
 		/** Document role (enp, principal, witness) when known, else the app role, else `guest`. */
@@ -4838,6 +4859,8 @@ export const qsignDocumentAccessEvents = createTable(
 		country: t.text("country"),
 		region: t.text("region"),
 		city: t.text("city"),
+		/** Event detail, e.g. `view_setting_changed`: `{ from, to, expiresAt, previousExpiresAt }`. */
+		metadata: t.jsonb("metadata").$type<Record<string, unknown>>(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
 	t => [
@@ -4845,11 +4868,11 @@ export const qsignDocumentAccessEvents = createTable(
 		index("qsign_document_access_events_actor_user_id_idx").on(t.actorUserId),
 		check(
 			"qsign_document_access_events_event_chk",
-			sql`${t.event} IN ('password_failed', 'password_verified', 'opened', 'viewed', 'downloaded', 'certificate_downloaded')`
+			sql`${t.event} IN ('password_failed', 'password_verified', 'opened', 'viewed', 'downloaded', 'certificate_downloaded', 'view_setting_changed')`
 		),
 		check(
 			"qsign_document_access_events_channel_chk",
-			sql`${t.channel} IN ('verify_page', 'enb', 'quicksign', 'meeting', 'compliance')`
+			sql`${t.channel} IN ('verify_page', 'enb', 'quicksign', 'meeting', 'compliance', 'dashboard')`
 		),
 		check("qsign_document_access_events_actor_kind_chk", sql`${t.actorKind} IN ('user', 'guest')`),
 	]

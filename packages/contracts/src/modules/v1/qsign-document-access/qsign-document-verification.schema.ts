@@ -20,6 +20,23 @@ export const DocumentVerificationPartySchema = z.object({
 	role: z.string(),
 })
 
+/**
+ * The principal's consent for verifiers to open the full document from Tier 1:
+ * `always` (default), `24h` / `1w` (a window from when it was chosen) or `off`.
+ * It governs only the public verifier path; the document password (and a party's
+ * sign-in) always opens the document, whatever the setting.
+ */
+export const VerifierViewModeEnum = z.enum(["always", "24h", "1w", "off"])
+
+/** Effective state of the setting, as the verify page needs it. */
+export const VerifierViewStateSchema = z.object({
+	mode: VerifierViewModeEnum,
+	/** End of a `24h` / `1w` window; null for `always` and `off`. */
+	expiresAt: z.string().nullable(),
+	/** True while verifiers are offered "View document" (`always`, or a window not yet over). */
+	allowed: z.boolean(),
+})
+
 export const DocumentVerificationVerifiedSchema = z.object({
 	status: z.literal("verified"),
 	/** `V-YYYYMMDD-XXXXX` (PHT date); quote it when contacting the ENP or the SC. */
@@ -47,6 +64,11 @@ export const DocumentVerificationVerifiedSchema = z.object({
 	scSyncStatus: z.enum(["synced", "pending"]),
 	/** The ENP marked the notarial book entry void. */
 	entryVoided: z.boolean(),
+	/** Whether "View document" is offered (principal's consent setting). */
+	fullDocumentView: VerifierViewStateSchema.extend({
+		/** The signed-in visitor is a party or the ENP (never locked out by it). */
+		viewerIsParty: z.boolean(),
+	}),
 })
 
 export const DocumentVerificationNotFoundSchema = z.object({
@@ -67,3 +89,24 @@ export type DocumentVerificationParty = z.infer<typeof DocumentVerificationParty
 export type DocumentVerificationVerified = z.infer<typeof DocumentVerificationVerifiedSchema>
 export type DocumentVerificationNotFound = z.infer<typeof DocumentVerificationNotFoundSchema>
 export type DocumentVerificationResult = z.infer<typeof DocumentVerificationResultSchema>
+
+/**
+ * `GET|PUT /api/v1/document-verification/{code}/view-setting`: signed-in principal or the
+ * document's ENP only.
+ */
+export const VerifierViewSettingSchema = VerifierViewStateSchema.extend({
+	/** Display form, `QS-XXXXX-XXXXX`. */
+	verificationCode: z.string(),
+	changedAt: z.string().nullable(),
+	/** Who is asking: both may change it; the latest change wins. */
+	viewerRole: z.enum(["principal", "enp"]),
+})
+
+export const UpdateVerifierViewSettingInputSchema = z.object({
+	mode: VerifierViewModeEnum,
+})
+
+export type VerifierViewMode = z.infer<typeof VerifierViewModeEnum>
+export type VerifierViewState = z.infer<typeof VerifierViewStateSchema>
+export type VerifierViewSetting = z.infer<typeof VerifierViewSettingSchema>
+export type UpdateVerifierViewSettingInput = z.infer<typeof UpdateVerifierViewSettingInputSchema>

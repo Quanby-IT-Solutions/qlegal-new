@@ -67,6 +67,11 @@ export const SignedDocumentSchema = z.object({
 	 * seal's QR carries; clients use it to prefill Verify. Null until the entry records one.
 	 */
 	doconchainDocumentCode: z.string().nullable().optional(),
+	/**
+	 * QuickSign (qsign) seal verification code, `QS-XXXXX-XXXXX`, when this document was
+	 * sealed on our own verify page. Keys the "Who can view" setting.
+	 */
+	qsignVerificationCode: z.string().nullable().optional(),
 	/** Sealed notarized PDF open-password (from DocOnChain / QuickSign project). */
 	documentPassword: z.string().nullable(),
 	/** Latest certified true copy request for this document, if any. */

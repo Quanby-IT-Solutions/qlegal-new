@@ -90,6 +90,8 @@ export async function recordQsignDocumentAccess(input: {
 	userId?: string | null
 	appRole?: string | null
 	accessSessionId?: string | null
+	/** Event detail, e.g. old/new values for `view_setting_changed`. */
+	metadata?: Record<string, unknown> | null
 	now?: Date
 }): Promise<void> {
 	try {
@@ -105,6 +107,7 @@ export async function recordQsignDocumentAccess(input: {
 			...actor,
 			accessSessionId: input.accessSessionId ?? null,
 			...facts,
+			metadata: input.metadata ?? null,
 			createdAt: input.now ?? new Date(),
 		})
 	} catch (error) {
