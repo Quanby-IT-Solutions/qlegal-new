@@ -58,8 +58,8 @@ jest.mock("@/modules/v1/sessions/lib/is-dev-session-liveness-bypass", () => ({
 	isDevSessionLivenessBypass: jest.fn().mockResolvedValue(false),
 }))
 
-jest.mock("@/modules/v1/sessions/lib/is-ien-quicksign-witness", () => ({
-	isIenQuicksignWitnessOnAppointment: jest.fn().mockResolvedValue(false),
+jest.mock("@/modules/v1/sessions/lib/is-assigned-meeting-signer", () => ({
+	isMeetingSigningParticipant: jest.fn().mockResolvedValue(false),
 }))
 
 jest.mock("@/modules/v1/sessions/lib/has-meeting-invite-for-user", () => ({

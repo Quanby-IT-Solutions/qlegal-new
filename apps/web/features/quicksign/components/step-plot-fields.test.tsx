@@ -157,11 +157,18 @@ function renderPlotFields(overrides: Partial<React.ComponentProps<typeof StepPlo
 
 describe("StepPlotFields", () => {
 	beforeEach(() => {
+		sessionStorage.clear()
 		initiateSigning.mockReset()
 		initiateSigning.mockResolvedValue({})
 		markPlotComplete.mockReset()
 		onContinue.mockReset()
 		prepareSigning.mockReset()
+		prepareSigning.mockResolvedValue({
+			bootstrappedCount: 0,
+			initiatedCount: 0,
+			totalDocuments: 1,
+			allReady: true,
+		})
 		toastError.mockReset()
 		toastInfo.mockReset()
 		toastSuccess.mockReset()
@@ -234,6 +241,95 @@ describe("StepPlotFields", () => {
 		expect(card).toHaveAttribute("data-collapse", "1")
 	})
 
+	it("auto-prepares a single-document IEN review and hides Continue while preparing", async () => {
+		let resolvePrepare: (value: {
+			bootstrappedCount: number
+			initiatedCount: number
+			totalDocuments: number
+			allReady: boolean
+		}) => void = () => {}
+		prepareSigning.mockImplementation(
+			() =>
+				new Promise(resolve => {
+					resolvePrepare = resolve
+				})
+		)
+
+		renderPlotFields({
+			reviewQueue: {
+				reviewRequestId: "review_single",
+				totalDocuments: 1,
+				currentIndex: 1,
+				completedCount: 0,
+				hasMore: false,
+			},
+		})
+
+		await waitFor(() => {
+			expect(prepareSigning).toHaveBeenCalledWith({
+				reviewRequestId: "review_single",
+				scope: "all",
+			})
+		})
+		expect(
+			screen.queryByRole("button", { name: /continue to send links/i })
+		).not.toBeInTheDocument()
+		expect(screen.getByText(/Preparing the signing project/)).toBeInTheDocument()
+		expect(onContinue).not.toHaveBeenCalled()
+
+		resolvePrepare({
+			bootstrappedCount: 0,
+			initiatedCount: 1,
+			totalDocuments: 1,
+			allReady: true,
+		})
+	})
+
+	it("auto-prepares a multi-document IEN review with scope all and hides Continue while preparing", async () => {
+		let resolvePrepare: (value: {
+			bootstrappedCount: number
+			initiatedCount: number
+			totalDocuments: number
+			allReady: boolean
+		}) => void = () => {}
+		prepareSigning.mockImplementation(
+			() =>
+				new Promise(resolve => {
+					resolvePrepare = resolve
+				})
+		)
+
+		renderPlotFields({
+			reviewQueue: {
+				reviewRequestId: "review_multi",
+				totalDocuments: 2,
+				currentIndex: 1,
+				completedCount: 0,
+				hasMore: true,
+			},
+		})
+
+		await waitFor(() => {
+			expect(prepareSigning).toHaveBeenCalledTimes(1)
+			expect(prepareSigning).toHaveBeenCalledWith({
+				reviewRequestId: "review_multi",
+				scope: "all",
+			})
+		})
+		expect(
+			screen.queryByRole("button", { name: /continue to send links/i })
+		).not.toBeInTheDocument()
+		expect(screen.getByText(/Preparing all 2 signing projects/)).toBeInTheDocument()
+		expect(onContinue).not.toHaveBeenCalled()
+		expect(initiateSigning).not.toHaveBeenCalled()
+
+		resolvePrepare({
+			bootstrappedCount: 0,
+			initiatedCount: 2,
+			totalDocuments: 2,
+			allReady: true,
+		})
+	})
 	it("continues when plotting is complete and the signing project is ready", async () => {
 		const user = userEvent.setup()
 		renderPlotFields({

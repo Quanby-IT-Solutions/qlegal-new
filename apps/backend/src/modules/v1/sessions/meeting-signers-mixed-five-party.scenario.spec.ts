@@ -296,7 +296,8 @@ describe("mixed five-party document scenario (backend)", () => {
 
 	it("after Add Signers save, reconcile/list/plot keep the ENP selection and do not add unselected to_sign chano", () => {
 		const method = reconcileSource()
-		expect(method).toContain("const signersConfirmed = Boolean(qs?.signersConfirmedAt)")
+		expect(method).toContain("const signersConfirmed = Boolean(confirmed)")
+		expect(method).toContain("loadConfirmedQuicksignToSignContext")
 		expect(method).toContain("shouldEnrollMixedToSignParty")
 		expect(method).toContain('if (enroll === "skip") continue')
 		expect(method).toContain("assignedToSignUserIds")
