@@ -15,9 +15,11 @@ import {
 	type ListIenAttestationsResponse,
 	type ListMeetingDocumentSignersResult,
 	type MeetingEnbSigningStatus,
+	type DocumentSigningPartyDetail,
 	type QuicksignProject,
 	type SessionSignerRole,
 	type SessionSignerSlot,
+	type SigningMode,
 } from "@repo/contracts"
 
 import { brand } from "@/core/brand/brand"
@@ -81,6 +83,8 @@ import {
 	type IenSessionHeadlinePhase,
 } from "../lib/ien-document-party-signing-status"
 import { EnpLocationAnchorCard } from "./enp-location-anchor-card"
+import { IenReviewAddSignersControl } from "./ien-review-add-signers-control"
+import { formatIenReviewPartySummary } from "../lib/ien-review-add-signers"
 import {
 	formatQuoteSignerRoleSummary,
 	IenQuoteSignerFields,
@@ -249,6 +253,8 @@ interface IenReviewDocumentCardProps {
 	principal: SignerPayload
 	sessionSignerRoles: SessionSignerRole[]
 	sessionSignerSlots?: SessionSignerSlot[]
+	reviewParties?: DocumentSigningPartyDetail[]
+	signingMode?: SigningMode | null
 	notarizationType: NotarizationType
 	meeting: MeetingPayload
 	onStatusChange?: () => void
@@ -268,6 +274,8 @@ export function IenReviewDocumentCard({
 	principal,
 	sessionSignerRoles,
 	sessionSignerSlots: quoteSessionSignerSlots = [],
+	reviewParties = [],
+	signingMode: reviewSigningMode = null,
 	notarizationType,
 	meeting,
 	onStatusChange,
@@ -310,7 +318,13 @@ export function IenReviewDocumentCard({
 		}
 	}, [profileQ.data])
 	const plotDone = Boolean(project?.plotCompletedAt)
-	const isPreSigned = project?.signingMode === "pre_signed"
+	const isPreSigned =
+		project?.signingMode === "pre_signed" || reviewSigningMode === "pre_signed"
+	const useReviewAddSigners = isPreSigned && reviewParties.length > 0
+	const reviewSignersReadyForPlot = Boolean(project?.signersConfirmedAt)
+	const reviewSignerEmails = (project?.signatories ?? [])
+		.filter(signatory => signatory.role !== "notary")
+		.map(signatory => signatory.email)
 	const appointmentPrepared = Boolean(project?.appointmentId || finalizeResult?.appointmentId)
 	const inviteLinksSent = Boolean(
 		project?.principalSigningInviteSentAt || finalizeResult?.signingLinksSent
@@ -341,6 +355,9 @@ export function IenReviewDocumentCard({
 	const quoteSignersReadyForPlot =
 		editableQuoteSignerCount === 0 ||
 		(quoteSignersSavedForQuote && quoteSignersCompleteForQuote && !quoteSignersDirty)
+	const quoteSignersBlockPlot =
+		!useReviewAddSigners && editableQuoteSignerCount > 0 && !quoteSignersReadyForPlot
+	const reviewSignersBlockPlot = useReviewAddSigners && !reviewSignersReadyForPlot
 	const quoteSignersSectionSaved =
 		!quoteSignersDirty &&
 		quoteSignersCompleteForQuote &&
@@ -953,6 +970,31 @@ export function IenReviewDocumentCard({
 		}
 	}
 
+	async function handleSaveReviewSigners(input: {
+		additionalPrincipals: { firstName: string; lastName: string; email: string }[]
+		additionalEnps: { firstName: string; lastName: string; email: string }[]
+		witnesses: { firstName: string; lastName: string; email: string }[]
+		presignedViewers: { firstName: string; lastName: string; email: string }[]
+	}) {
+		await setQuoteSignersMutation.mutateAsync({
+			id: projectId,
+			additionalPrincipals: input.additionalPrincipals,
+			additionalEnps: input.additionalEnps,
+			witnesses: input.witnesses,
+			presignedViewers: input.presignedViewers,
+		})
+		setQuoteSignersPersisted(true)
+		setQuoteSignersExpanded(false)
+		quoteSignersDidInitialCollapseRef.current = true
+		void projectQ.refetch()
+		onStatusChange?.()
+		toast.success(
+			plotDone
+				? "Signers saved. Re-open the plotter so DocOnChain roles match this document."
+				: "Signers saved. To-sign parties will plot as Signers, presigned parties as Viewers, and you sign last."
+		)
+	}
+
 	async function handleUpdateSchedules() {
 		if (!appointmentId || !schedulesDirty || !draftSignerSlots.length) return
 		const clamped = draftSignerSlots.map(slot => ({
@@ -996,7 +1038,11 @@ export function IenReviewDocumentCard({
 			toast.error("Save signers for this document before sending signing links.")
 			return
 		}
-		if (editableQuoteSignerCount > 0 && !quoteSignersReadyForPlot) {
+		if (reviewSignersBlockPlot) {
+			toast.error("Add or confirm signers first, then create the signing session.")
+			return
+		}
+		if (quoteSignersBlockPlot) {
 			toast.error("Complete and save all quote signer slots before sending signing links.")
 			return
 		}
@@ -1108,7 +1154,11 @@ export function IenReviewDocumentCard({
 			toast.error("Save signers before confirming plotting.")
 			return false
 		}
-		if (editableQuoteSignerCount > 0 && !quoteSignersReadyForPlot) {
+		if (reviewSignersBlockPlot) {
+			toast.error("Add or confirm signers first, then plot signature fields.")
+			return false
+		}
+		if (quoteSignersBlockPlot) {
 			toast.error("Complete and save all quote signer slots before plotting.")
 			return false
 		}
@@ -1122,7 +1172,11 @@ export function IenReviewDocumentCard({
 			toast.error("Save signers for this document before plotting.")
 			return
 		}
-		if (editableQuoteSignerCount > 0 && !quoteSignersReadyForPlot) {
+		if (reviewSignersBlockPlot) {
+			toast.error("Add or confirm signers first, then plot signature fields.")
+			return
+		}
+		if (quoteSignersBlockPlot) {
 			toast.error("Complete and save all quote signer slots before plotting.")
 			return
 		}
@@ -1293,10 +1347,16 @@ export function IenReviewDocumentCard({
 							<div className="min-w-0 space-y-1">
 								<p className="text-xs font-medium">Signers for this document</p>
 								<p className="text-muted-foreground text-[0.6875rem] leading-snug">
-									{formatQuoteSignerRoleSummary(sessionSignerRoles)}{" "}
+									{useReviewAddSigners
+										? formatIenReviewPartySummary(reviewParties)
+										: formatQuoteSignerRoleSummary(sessionSignerRoles)}{" "}
 									{effectiveLinksSent
 										? "Signing links sent — expand to review signers."
-										: "Signers saved — expand to review or edit."}
+										: useReviewAddSigners && reviewSignersReadyForPlot
+											? "Signers saved — expand to review or edit."
+											: useReviewAddSigners
+												? "Add or confirm signers, then plot."
+												: "Signers saved — expand to review or edit."}
 								</p>
 								{savedSignersSummary ? (
 									<p className="text-muted-foreground text-[0.6875rem] leading-snug">
@@ -1314,6 +1374,27 @@ export function IenReviewDocumentCard({
 						<p className="text-xs font-medium">Signers for this document</p>
 					)}
 					<CollapsibleContent className="space-y-2">
+						{useReviewAddSigners ? (
+							<IenReviewAddSignersControl
+								parties={reviewParties}
+								party0Email={principal.email}
+								enp={{
+									userId: profileQ.data?.id ?? `qs-enp:${sessionEnp.email || "self"}`,
+									email: sessionEnp.email,
+									firstName: sessionEnp.firstName,
+									lastName: sessionEnp.lastName,
+									displayName:
+										[sessionEnp.firstName, sessionEnp.lastName].filter(Boolean).join(" ") ||
+										sessionEnp.email,
+								}}
+								savedEmails={reviewSignerEmails}
+								signersConfirmedAt={project?.signersConfirmedAt}
+								disabled={signersLocked || plotDone}
+								saving={setQuoteSignersMutation.isPending}
+								onSave={handleSaveReviewSigners}
+							/>
+						) : null}
+						{useReviewAddSigners ? null : (
 						<IenQuoteSignerFields
 							sessionSignerRoles={sessionSignerRoles}
 							sessionEnp={sessionEnp}
@@ -1353,6 +1434,7 @@ export function IenReviewDocumentCard({
 								setQuoteSignersExpanded(true)
 							}}
 						/>
+						)}
 						{!HIDE_SCHEDULE_TIMES && displaySignerSlots.length > 0 ? (
 							<div className="space-y-1.5">
 								<Button
@@ -1388,7 +1470,7 @@ export function IenReviewDocumentCard({
 								)}
 							</div>
 						) : null}
-						{editableQuoteSignerCount > 0 ? (
+						{!useReviewAddSigners && editableQuoteSignerCount > 0 ? (
 							<>
 								<Button
 									type="button"
@@ -1435,7 +1517,8 @@ export function IenReviewDocumentCard({
 									plotting.isPlottingPending ||
 									sendLoading ||
 									quoteSignersDirty ||
-									(editableQuoteSignerCount > 0 && !quoteSignersReadyForPlot)
+									quoteSignersBlockPlot ||
+									reviewSignersBlockPlot
 								}
 								onClick={() => void handlePlotClick()}
 							>
@@ -1476,7 +1559,11 @@ export function IenReviewDocumentCard({
 									variant="default"
 									className="sm:flex-1"
 									disabled={
-										!plotDone || sendLoading || quoteSignersDirty || !quoteSignersReadyForPlot
+										!plotDone ||
+										sendLoading ||
+										quoteSignersDirty ||
+										quoteSignersBlockPlot ||
+										reviewSignersBlockPlot
 									}
 									onClick={() => void handleSendSignLink()}
 								>
@@ -1494,7 +1581,8 @@ export function IenReviewDocumentCard({
 									!plotDone ||
 									sendLoading ||
 									quoteSignersDirty ||
-									(editableQuoteSignerCount > 0 && !quoteSignersReadyForPlot) ||
+									quoteSignersBlockPlot ||
+									reviewSignersBlockPlot ||
 									(appointmentPrepared && !enpAnchorReady)
 								}
 								onClick={() => void handleSendSignLink()}
