@@ -243,6 +243,7 @@ import {
 	listAppointmentEdstDocuments,
 	updateAppointmentDocumentEdst,
 } from "./lib/appointment-edst-documents"
+import { canViewAppointmentAsUsageOperator } from "./lib/appointment-operator-read-access"
 import { bookingClientBelongsToMeeting } from "./lib/booking-client-in-split-child"
 import {
 	bookingQuoteCashAllowed,
@@ -10189,6 +10190,8 @@ export class AppointmentsService {
 		opts?: { allowViewOnlySecretary?: boolean }
 	) {
 		if (ctx.userId === row.enpUserId || ctx.userId === row.clientUserId) return
+		// Firm Qredits / ENP usage reports link here; operators are not session parties.
+		if (await canViewAppointmentAsUsageOperator(ctx, row)) return
 		const secretaryAllowed = opts?.allowViewOnlySecretary
 			? await secretaryCanViewForEnp(ctx.userId, row.enpUserId)
 			: await secretaryCanActForEnp(ctx.userId, row.enpUserId)

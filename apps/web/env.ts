@@ -88,6 +88,11 @@ export const env = createEnv({
 		 * Used for pre-recorded demos.
 		 */
 		NEXT_PUBLIC_HIDE_SCHEDULE_TIMES: z.enum(["true", "false"]).optional(),
+		/**
+		 * When `"true"`, the client upload (Upload a document, both steps) gets a guide layer that walks the
+		 * required fields one at a time. Unset or `"false"` keeps today's form exactly.
+		 */
+		NEXT_PUBLIC_GUIDED_UPLOAD: z.enum(["true", "false"]).optional(),
 		/** Visa Click to Pay JS SDK + Visa-hosted UI (DCF). Set `"false"` to use legacy REST card form. */
 		NEXT_PUBLIC_VISA_CTP_USE_SDK: z.enum(["true", "false"]).default("true"),
 		/** Public URL for the landing-page product demo MP4 (S3 object or CDN). */
@@ -161,6 +166,7 @@ export const env = createEnv({
 		NEXT_PUBLIC_SESSION_GPS_MAX_ACCURACY_M: process.env.NEXT_PUBLIC_SESSION_GPS_MAX_ACCURACY_M,
 		NEXT_PUBLIC_SESSION_DEV_RELAX_CAMERA: process.env.NEXT_PUBLIC_SESSION_DEV_RELAX_CAMERA,
 		NEXT_PUBLIC_HIDE_SCHEDULE_TIMES: process.env.NEXT_PUBLIC_HIDE_SCHEDULE_TIMES,
+		NEXT_PUBLIC_GUIDED_UPLOAD: process.env.NEXT_PUBLIC_GUIDED_UPLOAD,
 		NEXT_PUBLIC_VISA_CTP_USE_SDK: process.env.NEXT_PUBLIC_VISA_CTP_USE_SDK,
 		NEXT_PUBLIC_HOME_DEMO_VIDEO_URL: process.env.NEXT_PUBLIC_HOME_DEMO_VIDEO_URL,
 		NEXT_PUBLIC_HOME_DEMO_MUX_PLAYBACK_ID: process.env.NEXT_PUBLIC_HOME_DEMO_MUX_PLAYBACK_ID,
