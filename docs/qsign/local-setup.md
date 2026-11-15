@@ -4,7 +4,7 @@ Follow this sequence on a fresh empty local Postgres from `notario-qsign`. `driz
 
 ## Do not point tests at the working database
 
-**Never set `SIGNING_REPLACE_TEST_DATABASE_URL`, or any other test database URL, to `qlegal_local`.** The concurrency specs drop and recreate their tables. Those specs stay skipped unless `SIGNING_REPLACE_TEST_DATABASE_URL` is a loopback database named `qlegal_qua522` and `DATABASE_URL` is that same database.
+**Never set `SIGNING_REPLACE_TEST_DATABASE_URL`, or any other test database URL, to `qlegal_local`.** The concurrency specs drop and recreate their tables. Those specs stay skipped unless `SIGNING_REPLACE_TEST_DATABASE_URL` is a loopback database named `qlegal_qua522` and `DATABASE_URL` is that same database. `turbo run test` and `turbo run test:cov` pass that URL, `DATABASE_URL`, and the other Postgres test URL variables through to the task.
 
 ## Copy-paste sequence
 
