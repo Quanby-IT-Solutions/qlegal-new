@@ -25,15 +25,24 @@ import { Spinner } from "@/core/components/ui/spinner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 
+import {
+	describeBackdropFailure,
+	rawPdfBlocked,
+	type QsignBackdropFailure,
+} from "../lib/backdrop-failure"
 import { QSIGN_PDF_WORKER_SRC } from "../lib/pdf-worker"
 import {
 	createQsignSigningUiDataSource,
-	loadQsignNotarialBackdrop,
+	loadQsignNotarialBackdropOutcome,
 	PLACEMENT_FROZEN_MESSAGE,
 	type PlacementSigner,
 	type QsignNotarialBackdrop,
 	type ReplaceSigningFieldsResult,
 } from "../lib/signing-ui-data-source"
+import {
+	QsignBackdropFailureNotice,
+	QsignDocumentUnavailable,
+} from "./qsign-backdrop-failure-notice"
 import { QsignFrameSkipNotice } from "./qsign-frame-skip-notice"
 
 type QsignFieldPlacementProps = {
@@ -73,6 +82,7 @@ export function QsignFieldPlacement({
 	const [url, setUrl] = React.useState<string | null>(null)
 	const [backdrop, setBackdrop] = React.useState<QsignNotarialBackdrop | null>(null)
 	const backdropRef = React.useRef<QsignNotarialBackdrop | null>(null)
+	const [backdropFailure, setBackdropFailure] = React.useState<QsignBackdropFailure | null>(null)
 	// Kept apart from the backdrop: a dropped preview does not change what sealing leaves off.
 	const [frameSkips, setFrameSkips] = React.useState<FrameSkip[]>([])
 	const [fields, setFields] = React.useState<SigningUiField[]>([])
@@ -109,10 +119,11 @@ export function QsignFieldPlacement({
 		// field. Then list fields so that slot is already in the response.
 		void (async () => {
 			try {
-				const [document, loadedBackdrop] = await Promise.all([
+				const [document, outcome] = await Promise.all([
 					dataSource.loadDocument(documentId),
-					loadQsignNotarialBackdrop(scope),
+					loadQsignNotarialBackdropOutcome(scope),
 				])
+				const loadedBackdrop = outcome.backdrop
 				if (cancelled) {
 					loadedBackdrop?.release()
 					return
@@ -120,6 +131,7 @@ export function QsignFieldPlacement({
 				backdropRef.current?.release()
 				backdropRef.current = loadedBackdrop
 				setBackdrop(loadedBackdrop)
+				setBackdropFailure(outcome.failure)
 				setFrameSkips(loadedBackdrop?.frameSkips ?? [])
 				setUrl(document.url)
 				const listed = await dataSource.listFields(documentId)
@@ -147,6 +159,7 @@ export function QsignFieldPlacement({
 		[]
 	)
 
+	const unviewable = rawPdfBlocked(backdropFailure)
 	const recipients = React.useMemo(() => toRecipients(signers), [signers])
 	const existingFields = React.useMemo(() => toExistingFields(fields), [fields])
 
@@ -167,6 +180,7 @@ export function QsignFieldPlacement({
 					{PLACEMENT_FROZEN_MESSAGE}
 				</p>
 			) : null}
+			{!loading ? <QsignBackdropFailureNotice failure={backdropFailure} /> : null}
 			<QsignFrameSkipNotice skips={frameSkips} />
 			{error ? (
 				<p className="text-destructive text-sm" role="alert">
@@ -178,6 +192,14 @@ export function QsignFieldPlacement({
 					<Spinner className="size-4" />
 					Loading the document…
 				</div>
+			) : unviewable ? (
+				// The original cannot be drawn (encrypted, unreadable, no pages, missing from storage),
+				// and handing it to the viewer would only trade this alert for a password prompt loop
+				// or an error panel. No editor means no way to place a field on it.
+				<QsignDocumentUnavailable
+					message="Signature fields can't be placed on this document until it is replaced with a copy that can be opened."
+					onClose={onClose}
+				/>
 			) : url ? (
 				<div
 					className="flex min-h-0 flex-1 flex-col"
@@ -205,6 +227,9 @@ export function QsignFieldPlacement({
 							backdropRef.current?.release()
 							backdropRef.current = null
 							setBackdrop(null)
+							// Keep a specific reason already on screen (for example
+							// BACKDROP_ORIGINAL_UNAVAILABLE) rather than replacing it with the generic one.
+							setBackdropFailure(current => current ?? describeBackdropFailure(null))
 							void dataSource.loadDocument(documentId).then(document => setUrl(document.url))
 						}}
 					/>
