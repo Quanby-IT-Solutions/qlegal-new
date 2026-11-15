@@ -6,6 +6,7 @@ import { toast } from "sonner"
 import { SignaturePad, type SignaturePadRef, type SigningUiField } from "@repo/signing-ui"
 
 import { Button } from "@/core/components/ui/button"
+import { Checkbox } from "@/core/components/ui/checkbox"
 import {
 	Dialog,
 	DialogContent,
@@ -13,7 +14,17 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
+import { Label } from "@/core/components/ui/label"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
+
+import {
+	savedPadImage,
+	savedSignatureKindForField,
+	useDeleteSavedSignatureMutation,
+	useSavedSignaturesQuery,
+	useSaveSavedSignatureMutation,
+} from "../api/saved-signature.hooks"
 
 export type CeremonySignaturePayload = {
 	type: "drawn" | "typed" | "uploaded" | "default"
@@ -72,12 +83,43 @@ export function CeremonySignatureDialog({
 	const padRef = useRef<SignaturePadRef>(null)
 	const [ready, setReady] = useState(false)
 	const [padKey, setPadKey] = useState(0)
+	const [saveForNext, setSaveForNext] = useState(false)
+
+	// "Save for next time": signature fields use the saved signature, initials fields
+	// the saved initials. Date and text fields have no saved mark.
+	const savedKind = savedSignatureKindForField(field)
+	const savedQuery = useSavedSignaturesQuery({ enabled: open && savedKind !== null })
+	const saved = savedKind ? (savedQuery.data?.[savedKind] ?? null) : null
+	const savedImage = savedPadImage(saved)
+	const saveSaved = useSaveSavedSignatureMutation()
+	const clearSaved = useDeleteSavedSignatureMutation()
+	const kindWord = savedKind === "initials" ? "initials" : "signature"
 
 	useEffect(() => {
 		if (!open) return
 		setReady(false)
+		setSaveForNext(false)
 		setPadKey(current => current + 1)
 	}, [open, field?.id])
+
+	// Runs after the mark is applied, so a failed save never blocks signing.
+	async function rememberMark(payload: CeremonySignaturePayload) {
+		if (!saveForNext || !savedKind || payload.type === "default") return
+		if (payload.type === "typed") {
+			toast.info(`Typed ${kindWord} is not saved. Draw or upload one to save it for next time.`)
+			return
+		}
+		try {
+			await saveSaved.mutateAsync({
+				kind: savedKind,
+				signatureType: payload.type,
+				value: payload.dataUrl,
+			})
+			toast.success(`Your ${kindWord} is saved for next time.`)
+		} catch (error) {
+			toast.error(getOrpcMutationErrorMessage(error, `Could not save your ${kindWord}.`))
+		}
+	}
 
 	async function handleApply() {
 		const payload = readPad(padRef.current)
@@ -87,10 +129,29 @@ export function CeremonySignatureDialog({
 		}
 		try {
 			await onApply(payload)
-			onOpenChange(false)
 		} catch {
 			// Caller toasts; keep dialog open so the mark is not lost.
+			return
 		}
+		onOpenChange(false)
+		void rememberMark(payload)
+	}
+
+	function handleClearSaved() {
+		if (!savedKind) return
+		clearSaved.mutate(
+			{ kind: savedKind },
+			{
+				onSuccess: () => {
+					toast.success(`Saved ${kindWord} cleared.`)
+					setPadKey(current => current + 1)
+					setReady(false)
+				},
+				onError: error => {
+					toast.error(getOrpcMutationErrorMessage(error, `Could not clear your saved ${kindWord}.`))
+				},
+			}
+		)
 	}
 
 	return (
@@ -127,11 +188,39 @@ export function CeremonySignatureDialog({
 							key={padKey}
 							ref={padRef}
 							className="w-full"
+							defaultSignature={savedImage}
+							isLoadingDefaultSignature={savedKind !== null && savedQuery.isLoading}
 							onSignatureChange={hasSignature => {
 								const type = padRef.current?.getSignatureType()
 								setReady(hasSignature && type !== null)
 							}}
 						/>
+					) : null}
+					{open && savedKind ? (
+						<div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+							<div className="flex items-center gap-2">
+								<Checkbox
+									id="ceremony-save-signature"
+									checked={saveForNext}
+									disabled={signing}
+									onCheckedChange={value => setSaveForNext(value === true)}
+								/>
+								<Label htmlFor="ceremony-save-signature" className="text-sm font-normal">
+									Save {kindWord} for next time
+								</Label>
+							</div>
+							{saved ? (
+								<Button
+									type="button"
+									variant="ghost"
+									size="sm"
+									disabled={signing || clearSaved.isPending}
+									onClick={handleClearSaved}
+								>
+									{clearSaved.isPending ? "Clearing…" : `Clear saved ${kindWord}`}
+								</Button>
+							) : null}
+						</div>
 					) : null}
 				</div>
 

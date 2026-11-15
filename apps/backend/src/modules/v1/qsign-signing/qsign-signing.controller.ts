@@ -7,6 +7,7 @@ import type { Request } from "express"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { v1 } from "@/config/api-versions.config"
 
+import { QsignSavedSignatureService } from "./qsign-saved-signature.service"
 import { QsignSigningService } from "./qsign-signing.service"
 
 function resolveUserId(context: unknown, session: UserSession, req: Request): string {
@@ -35,7 +36,37 @@ function resolveSessionId(context: unknown, session: UserSession, req: Request):
 
 @Controller()
 export class QsignSigningController {
-	constructor(private readonly qsignSigningService: QsignSigningService) {}
+	constructor(
+		private readonly qsignSigningService: QsignSigningService,
+		private readonly savedSignatureService: QsignSavedSignatureService
+	) {}
+
+	@Implement(v1.qsignSigning.getSavedSignatures)
+	getSavedSignatures(@Session() session: UserSession, @Req() req: Request) {
+		return implement(v1.qsignSigning.getSavedSignatures).handler(async ({ context }) => {
+			return this.savedSignatureService.getSavedSignatures(resolveUserId(context, session, req))
+		})
+	}
+
+	@Implement(v1.qsignSigning.saveSavedSignature)
+	saveSavedSignature(@Session() session: UserSession, @Req() req: Request) {
+		return implement(v1.qsignSigning.saveSavedSignature).handler(async ({ input, context }) => {
+			return this.savedSignatureService.saveSavedSignature(
+				resolveUserId(context, session, req),
+				input
+			)
+		})
+	}
+
+	@Implement(v1.qsignSigning.deleteSavedSignature)
+	deleteSavedSignature(@Session() session: UserSession, @Req() req: Request) {
+		return implement(v1.qsignSigning.deleteSavedSignature).handler(async ({ input, context }) => {
+			return this.savedSignatureService.deleteSavedSignature(
+				resolveUserId(context, session, req),
+				input
+			)
+		})
+	}
 
 	@Implement(v1.qsignSigning.getSigningDocument)
 	getSigningDocument(@Session() session: UserSession, @Req() req: Request) {

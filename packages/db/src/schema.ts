@@ -4714,6 +4714,36 @@ export const signingAuditEvents = createTable(
 )
 
 /**
+ * A signer's saved mark for "Save for next time" in the qsign ceremony: at most one
+ * signature and one initials per user. `value_ciphertext` is the drawn/uploaded image
+ * data URL or typed text, sealed with the app envelope key (AES-256-GCM,
+ * DATA_ENCRYPTION_KEY); plaintext is never stored. Separate from the ENP's ENB ledger
+ * signature (`enp_profiles.ledger_signature_image_data`).
+ */
+export const userSavedSignatures = createTable(
+	"user_saved_signatures",
+	t => ({
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		kind: t.text("kind").notNull().$type<"signature" | "initials">(),
+		signatureType: t.text("signature_type").notNull().$type<"drawn" | "typed" | "uploaded">(),
+		valueCiphertext: t.text("value_ciphertext").notNull(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		primaryKey({ columns: [t.userId, t.kind] }),
+		check("user_saved_signatures_kind_chk", sql`${t.kind} IN ('signature', 'initials')`),
+		check(
+			"user_saved_signatures_signature_type_chk",
+			sql`${t.signatureType} IN ('drawn', 'typed', 'uploaded')`
+		),
+	]
+)
+
+/**
  * Per-package access gate for a qsign-sealed document (one row per sealed PDF).
  *
  * `verificationCode` is the canonical 10-symbol code (no `QS-` prefix or dashes) the

@@ -59,6 +59,12 @@ export interface FieldOverlay {
 	 * no control.
 	 */
 	rotatable?: boolean
+	/**
+	 * Another party's field that is not signed yet: drawn as a gray dashed
+	 * placeholder and never a tap target, so a signer sees where everyone
+	 * signs without mistaking it for one of their own.
+	 */
+	muted?: boolean
 }
 
 export interface PdfViewerWithOverlayProps {
@@ -343,6 +349,17 @@ export function PdfViewerWithOverlay({
 			transition: "all 0.2s ease-in-out",
 		}
 
+		if (field.muted) {
+			return {
+				...baseStyle,
+				border: "2px dashed",
+				borderColor: "#9ca3af",
+				backgroundColor: "rgba(156, 163, 175, 0.12)",
+				color: "#6b7280",
+				boxShadow: "none",
+			}
+		}
+
 		if (field.id === currentFieldId) {
 			const hue = field.color ?? "#3b82f6"
 			return {
@@ -581,7 +598,10 @@ export function PdfViewerWithOverlay({
 										<div className="pointer-events-none absolute inset-0">
 											{pageFields.map(field => {
 												const isTappable =
-													Boolean(onFieldClick) && !field.signed && field.interactive !== false
+													Boolean(onFieldClick) &&
+													!field.signed &&
+													field.interactive !== false &&
+													field.muted !== true
 												const showsImage =
 													field.type === "SIGNATURE" &&
 													(field.previewValue?.startsWith("data:image") === true ||
