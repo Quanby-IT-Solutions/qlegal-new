@@ -22,6 +22,7 @@ import type {
 } from "@repo/contracts"
 import {
 	enpProfiles,
+	meetingSignatureRequests,
 	qsignDocumentAccessEvents,
 	quicksignProjects,
 	quicksignSigners,
@@ -38,6 +39,7 @@ import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-windo
 import { FilesService } from "@/modules/v1/files/files.service"
 
 import { renderCertificateOfCompletion } from "./lib/certificate-of-completion"
+import { compareHistoryNewestFirst } from "./lib/history-order"
 import { qsignDocumentPasswordMatches } from "./lib/document-access-password"
 import { mintDocumentAccessToken, readDocumentAccessToken } from "./lib/document-access-token"
 import {
@@ -50,6 +52,7 @@ import {
 	recordQsignDocumentAccess,
 	type QsignDocumentAccessChannel,
 } from "./lib/record-qsign-document-access"
+import { indexMeetingSignedAt, resolveSignerSignedAt } from "./lib/signer-signed-at"
 import { signingEventActorRole, signingEventLabel } from "./lib/signing-event-labels"
 
 /** Wrong-password budget per client IP, across documents. */
@@ -487,13 +490,13 @@ export class QsignDocumentAccessService {
 				at: row.createdAt.toISOString(),
 			})),
 		]
-		entries.sort((a, b) => b.at.localeCompare(a.at))
+		entries.sort(compareHistoryNewestFirst)
 		return { entries }
 	}
 
 	private async listUsers(access: QsignDocumentAccessRow): Promise<DocumentAccessUser[]> {
 		const projectIds = await projectIdsForQsignDocumentAccess(access)
-		const [signers, notary] = await Promise.all([
+		const [signers, notary, meetingSigned] = await Promise.all([
 			db
 				.select({
 					firstName: quicksignSigners.firstName,
@@ -507,7 +510,9 @@ export class QsignDocumentAccessService {
 				.where(inArray(quicksignSigners.projectId, projectIds))
 				.orderBy(quicksignSigners.sequenceOrder),
 			this.notary(access),
+			this.meetingSignedRows(access),
 		])
+		const meeting = indexMeetingSignedAt(meetingSigned)
 		const seen = new Set<string>()
 		const people: DocumentAccessUser[] = []
 		for (const signer of signers) {
@@ -515,12 +520,14 @@ export class QsignDocumentAccessService {
 			const key = `${signer.role}:${signer.email.trim().toLowerCase()}`
 			if (seen.has(key)) continue
 			seen.add(key)
+			// A live-meeting signer is stamped on meeting_signature_requests, not always here.
+			const signedAt = resolveSignerSignedAt(signer, meeting)
 			people.push({
 				name: personName([signer.firstName, signer.lastName]) || signer.email,
 				email: signer.email.trim() || null,
 				role: signer.role,
-				signed: signer.signedAt instanceof Date,
-				signedAt: signer.signedAt?.toISOString() ?? null,
+				signed: signedAt instanceof Date,
+				signedAt: signedAt?.toISOString() ?? null,
 			})
 		}
 		// The ENP signs last; the seal is that signature, so it is the ENP's signed time.
@@ -534,6 +541,49 @@ export class QsignDocumentAccessService {
 			commissionNumber: notary.commissionNumber,
 		})
 		return people
+	}
+
+	/**
+	 * Meeting signature rows for the sealed document's ceremony (appointment + original
+	 * document), with each signer's email. Empty for QuickSign with no meeting.
+	 */
+	private async meetingSignedRows(access: QsignDocumentAccessRow) {
+		let target =
+			access.appointmentId && access.documentFileObjectId
+				? { appointmentId: access.appointmentId, documentFileObjectId: access.documentFileObjectId }
+				: null
+		if (!target) {
+			const [project] = await db
+				.select({
+					appointmentId: quicksignProjects.appointmentId,
+					documentFileObjectId: quicksignProjects.documentFileObjectId,
+				})
+				.from(quicksignProjects)
+				.where(eq(quicksignProjects.id, access.primaryQuicksignProjectId))
+				.limit(1)
+			if (project?.appointmentId && project.documentFileObjectId) {
+				target = {
+					appointmentId: project.appointmentId,
+					documentFileObjectId: project.documentFileObjectId,
+				}
+			}
+		}
+		if (!target) return []
+		return db
+			.select({
+				email: users.email,
+				role: meetingSignatureRequests.signerRole,
+				status: meetingSignatureRequests.status,
+				signedAt: meetingSignatureRequests.signedAt,
+			})
+			.from(meetingSignatureRequests)
+			.innerJoin(users, eq(users.id, meetingSignatureRequests.signerUserId))
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, target.appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, target.documentFileObjectId)
+				)
+			)
 	}
 
 	async users(grant: DocumentAccessGrant): Promise<DocumentAccessUsers> {

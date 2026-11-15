@@ -1,5 +1,6 @@
 import * as signpdfModule from "@signpdf/signpdf"
 
+import { addEncryptedSignaturePlaceholder, pdfDeclaresEncryption } from "./encrypted-placeholder.js"
 import { SessionKeystoreSource } from "./keystore-custody.js"
 import { PdfSanitizeError, sanitizePdfForSigning } from "./pdf-sanitize.js"
 import { resolvePlaceholder } from "./plain-placeholder.js"
@@ -92,6 +93,14 @@ export type PadesSignatureOptions = {
 	name?: string
 	contactInfo?: string
 	certificate: CertificateSummary
+	/**
+	 * The PDF is already password-protected (qpdf AES-256, classic cross-reference table)
+	 * and this is its open password. Sanitizing is skipped (it would refuse an encrypted
+	 * file, and re-saving would drop the encryption): the caller sanitizes BEFORE it
+	 * encrypts. The placeholder encrypts its strings and keeps `/Encrypt` and `/ID` in the
+	 * new trailer, so the signed file still asks for the password.
+	 */
+	encryption?: { password: string }
 }
 
 /**
@@ -128,9 +137,7 @@ export async function signPdfPades(options: PadesSignatureOptions): Promise<Pade
 	let placeheld: Buffer
 	let normalized: Uint8Array
 	try {
-		normalized = (await sanitizePdfForSigning(options.pdf)).bytes
-		placeheld = resolvePlaceholder()({
-			pdfBuffer: Buffer.from(normalized),
+		const placeholderOptions = {
 			reason: options.reason ?? "Document signed in Qsign",
 			contactInfo: options.contactInfo ?? "",
 			name: signerName,
@@ -140,7 +147,24 @@ export async function signPdfPades(options: PadesSignatureOptions): Promise<Pade
 			signingTime,
 			signatureLength: SIGNATURE_LENGTH,
 			subFilter: PADES_SUBFILTER,
-		})
+		}
+		if (options.encryption) {
+			if (!pdfDeclaresEncryption(options.pdf)) {
+				throw new Error("encryption was requested but the PDF is not encrypted")
+			}
+			normalized = options.pdf
+			placeheld = addEncryptedSignaturePlaceholder({
+				pdfBuffer: Buffer.from(normalized),
+				password: options.encryption.password,
+				...placeholderOptions,
+			})
+		} else {
+			normalized = (await sanitizePdfForSigning(options.pdf)).bytes
+			placeheld = resolvePlaceholder()({
+				pdfBuffer: Buffer.from(normalized),
+				...placeholderOptions,
+			})
+		}
 	} catch (error) {
 		// A PDF this cannot take a placeholder for is a PDF we must not claim to
 		// have signed. Surfaced as a signing failure, never swallowed. The message
