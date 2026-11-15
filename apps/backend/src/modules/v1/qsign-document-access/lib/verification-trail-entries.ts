@@ -23,6 +23,9 @@ const CHANNEL_LABELS: Record<string, string> = {
 	verify_page: "Verify page",
 }
 
+/** Trail label (activity and channel) for a scan that came from a PDF upload. */
+const UPLOAD_LABEL = "PDF upload"
+
 const VIEW_MODE_LABELS: Record<string, string> = {
 	"always": "Always",
 	"24h": "24 hours",
@@ -105,17 +108,21 @@ export function trailEntryFromVerificationEvent(row: {
 	createdAt: Date
 }): VerificationTrailEntry {
 	const activity = row.event as VerificationTrailActivity
+	// Uploads are logged as `manual_entry` with `metadata.method = "upload"` (no migration).
+	const upload = row.metadata?.["method"] === "upload"
+	const voided = row.event === "scan_verified" && row.metadata?.["result"] === "voided"
+	const scanLabel = upload ? UPLOAD_LABEL : ACTIVITY_LABELS.scan_verified
 	return {
 		id: `v:${row.id}`,
 		at: row.createdAt.toISOString(),
 		activity,
 		activityLabel:
-			row.event === "scan_verified" && row.metadata?.["result"] === "voided"
-				? "QR scanned (voided)"
+			row.event === "scan_verified"
+				? `${scanLabel}${voided ? " (voided)" : ""}`
 				: (ACTIVITY_LABELS[activity] ?? row.event),
 		result: resultOf(row.event, row.metadata),
 		verificationSessionId: row.sessionId,
-		channel: CHANNEL_LABELS[row.channel] ?? row.channel,
+		channel: upload ? UPLOAD_LABEL : (CHANNEL_LABELS[row.channel] ?? row.channel),
 		verifierType: row.verifierType
 			? (VERIFIER_TYPE_LABELS[row.verifierType] ?? row.verifierType)
 			: null,

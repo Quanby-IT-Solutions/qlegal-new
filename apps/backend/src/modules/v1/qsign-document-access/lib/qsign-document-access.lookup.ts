@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm"
+import { and, desc, eq, inArray, isNotNull } from "drizzle-orm"
 
 import { qsignDocumentAccess, quicksignProjects } from "@repo/db/schema"
 import { formatVerificationCode, normalizeVerificationCode } from "@repo/notarial-pdf"
@@ -96,4 +96,55 @@ export async function projectIdsForQsignDocumentAccess(
 	const ids = new Set(rows.map(row => row.id))
 	ids.add(access.primaryQuicksignProjectId)
 	return [...ids].sort()
+}
+
+/** A SHA-256 as sent by a client: exactly 64 hex characters, lowercased; else null. */
+export function normalizeSha256Hex(raw: string | null | undefined): string | null {
+	const value = raw?.trim().toLowerCase() ?? ""
+	return /^[0-9a-f]{64}$/.test(value) ? value : null
+}
+
+/**
+ * The access row whose sealed package has exactly these bytes. `sha256` is taken over the
+ * final delivered file (after the optional qpdf encryption and both signatures), so an
+ * unmodified copy of the original download matches without its password.
+ */
+export async function findQsignDocumentAccessBySha256(
+	sha256: string,
+	reader: Reader = db
+): Promise<QsignDocumentAccessRow | null> {
+	const [row] = await reader
+		.select()
+		.from(qsignDocumentAccess)
+		.where(eq(qsignDocumentAccess.sha256, sha256))
+		.orderBy(desc(qsignDocumentAccess.sealedAt))
+		.limit(1)
+	return row ?? null
+}
+
+/**
+ * A qsign project sealed before access rows (and QS codes) existed: its
+ * `notarized_pdf_sha256` still names the delivered bytes. Only used when no access row
+ * matches.
+ */
+export async function findSealedQsignProjectBySha256(sha256: string, reader: Reader = db) {
+	const [row] = await reader
+		.select({
+			id: quicksignProjects.id,
+			enpUserId: quicksignProjects.enpUserId,
+			documentFileObjectId: quicksignProjects.documentFileObjectId,
+			title: quicksignProjects.title,
+			sealedAt: quicksignProjects.sealedAt,
+		})
+		.from(quicksignProjects)
+		.where(
+			and(
+				eq(quicksignProjects.notarizedPdfSha256, sha256),
+				eq(quicksignProjects.signingProvider, "qsign"),
+				isNotNull(quicksignProjects.sealedAt)
+			)
+		)
+		.orderBy(desc(quicksignProjects.sealedAt))
+		.limit(1)
+	return row ?? null
 }

@@ -1,8 +1,13 @@
-import { Injectable } from "@nestjs/common"
+import { BadRequestException, Injectable } from "@nestjs/common"
 import { and, desc, eq, inArray, like } from "drizzle-orm"
 import type { Request } from "express"
 
-import type { DocumentVerificationParty, DocumentVerificationResult } from "@repo/contracts"
+import type {
+	DocumentHashLegacyVerified,
+	DocumentHashLookupResult,
+	DocumentVerificationParty,
+	DocumentVerificationResult,
+} from "@repo/contracts"
 import {
 	enpProfiles,
 	quicksignProjects,
@@ -25,6 +30,9 @@ import {
 } from "./lib/public-verification-record"
 import {
 	findQsignDocumentAccessByCode,
+	findQsignDocumentAccessBySha256,
+	findSealedQsignProjectBySha256,
+	normalizeSha256Hex,
 	projectIdsForQsignDocumentAccess,
 	type QsignDocumentAccessRow,
 } from "./lib/qsign-document-access.lookup"
@@ -43,6 +51,14 @@ const SCANS_PER_IP = { limit: 60, windowMs: 60_000 }
  * anyway; this just stops a script from flooding the trail with misses.
  */
 const MISSES_PER_IP = { limit: 20, windowMs: 15 * 60_000 }
+
+/** How the scan was made, kept in the event metadata (no channel change, no migration). */
+export type QsignVerificationMethod = "upload"
+
+/** Trail form of an uploaded file's fingerprint: `sha256:` plus the first 12 hex digits. */
+function hashForTrail(sha256: string): string {
+	return `sha256:${sha256.slice(0, 12)}`
+}
 
 function personName(parts: Array<string | null | undefined>): string {
 	return parts
@@ -75,8 +91,12 @@ export class QsignDocumentVerificationService {
 	async verify(
 		rawCode: string,
 		req: Request,
-		channel: QsignVerificationChannel
+		channel: QsignVerificationChannel,
+		method?: QsignVerificationMethod
 	): Promise<DocumentVerificationResult> {
+		// `?via=upload`: the page opened after a PDF upload matched this code. The single
+		// scan event for that verification is logged here, marked as an upload.
+		const methodMeta = method ? { method } : null
 		const ip = getClientIp(req)
 		await this.limit(
 			`document-verification-ip:${ip}`,
@@ -100,6 +120,7 @@ export class QsignDocumentVerificationService {
 				event: "scan_not_found",
 				channel,
 				req,
+				metadata: methodMeta,
 				now: checkedAt,
 			})
 			return {
@@ -124,11 +145,120 @@ export class QsignDocumentVerificationService {
 			channel,
 			req,
 			// A voided ENB entry stays `scan_verified` (no new event value, so no migration);
-			// the trail reads the outcome from metadata.
-			metadata: result.status === "verified" && result.entryVoided ? { result: "voided" } : null,
+			// the trail reads the outcome (and an upload's method) from metadata.
+			metadata:
+				result.status === "verified" && result.entryVoided
+					? { result: "voided", ...methodMeta }
+					: methodMeta,
 			now: checkedAt,
 		})
 		return result
+	}
+
+	/**
+	 * Upload verification by the SHA-256 of the file's exact bytes (hashed in the browser,
+	 * or by `POST /verify/document/upload`). Nothing is parsed, so password-protected PDFs
+	 * work. A match on an access row returns its QS code only: the verify page then loads
+	 * `/verify/document/{code}?via=upload`, which logs the one `scan_verified` event. A
+	 * pre-code seal (no access row) is answered and logged here; a miss logs
+	 * `scan_not_found`. All logged as `manual_entry` with `metadata.method = "upload"`.
+	 */
+	async lookupByHash(rawSha256: string, req: Request): Promise<DocumentHashLookupResult> {
+		const sha256 = normalizeSha256Hex(rawSha256)
+		if (!sha256) {
+			throw new BadRequestException("Expected the file's SHA-256 as 64 hexadecimal characters.")
+		}
+		const ip = getClientIp(req)
+		await this.limit(
+			`document-verification-ip:${ip}`,
+			SCANS_PER_IP,
+			"Too many verification requests from this address. Try again in a minute."
+		)
+
+		const access = await findQsignDocumentAccessBySha256(sha256)
+		if (access) {
+			return {
+				status: "matched",
+				verificationCode: formatVerificationCode(access.verificationCode),
+			}
+		}
+
+		const checkedAt = new Date()
+		const sessionId = mintVerificationSessionId(checkedAt)
+		const legacy = await findSealedQsignProjectBySha256(sha256)
+		if (legacy) {
+			const result = await this.legacyRecord(legacy, sessionId, checkedAt)
+			await recordQsignVerificationEvent({
+				sessionId,
+				access: null,
+				scannedCode: hashForTrail(sha256),
+				event: "scan_verified",
+				channel: "manual_entry",
+				req,
+				metadata: {
+					method: "upload",
+					legacy: true,
+					quicksignProjectId: legacy.id,
+					...(result.entryVoided ? { result: "voided" } : {}),
+				},
+				now: checkedAt,
+			})
+			return result
+		}
+
+		await this.limit(
+			`document-verification-miss-ip:${ip}`,
+			MISSES_PER_IP,
+			"Too many unmatched files from this address. Try again in 15 minutes."
+		)
+		await recordQsignVerificationEvent({
+			sessionId,
+			access: null,
+			scannedCode: hashForTrail(sha256),
+			event: "scan_not_found",
+			channel: "manual_entry",
+			req,
+			metadata: { method: "upload" },
+			now: checkedAt,
+		})
+		return {
+			status: "not_found",
+			verificationSessionId: sessionId,
+			checkedAt: checkedAt.toISOString(),
+		}
+	}
+
+	/**
+	 * The public record of a seal that predates QS codes: no more than Tier 1 shows (less:
+	 * no parties and no document view), read from the same ENB entry key.
+	 */
+	private async legacyRecord(
+		project: NonNullable<Awaited<ReturnType<typeof findSealedQsignProjectBySha256>>>,
+		sessionId: string,
+		checkedAt: Date
+	): Promise<DocumentHashLegacyVerified> {
+		const [act, notary] = await Promise.all([
+			this.enbAct(project.enpUserId, project.documentFileObjectId),
+			this.notary(project.enpUserId),
+		])
+		const sealedAt = project.sealedAt ?? checkedAt
+		const nrid = liveNotarialRegistryId(act?.scExternalRef, act?.scEnvironment)
+		return {
+			status: "legacy_verified",
+			verificationSessionId: sessionId,
+			checkedAt: checkedAt.toISOString(),
+			document: {
+				title: project.title?.trim() || act?.title?.trim() || "Notarized document",
+				documentType: actTypeLabel(act?.actType),
+				notarizedAt: (act?.executedAt ?? sealedAt).toISOString(),
+				sealedAt: sealedAt.toISOString(),
+			},
+			notary,
+			enbEntryNumber: act?.entryNumber?.trim() || null,
+			notarialRegistryId: nrid,
+			scSyncStatus: nrid ? "synced" : "pending",
+			entryVoided: act?.completionStatus === "void",
+		}
 	}
 
 	private async publicRecord(
