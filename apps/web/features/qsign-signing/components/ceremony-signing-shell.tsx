@@ -58,7 +58,9 @@ export type CeremonyShellApi = {
 function toOverlayFields(
 	fields: readonly SigningUiField[],
 	interactive: boolean,
-	rotatable = false
+	rotatable = false,
+	/** Other parties' fields: unsigned ones are drawn as gray placeholders. */
+	peer = false
 ): FieldOverlay[] {
 	return fields.map(field => ({
 		id: field.id,
@@ -71,6 +73,7 @@ function toOverlayFields(
 		rotation: field.rotation,
 		interactive: interactive && !field.signed,
 		rotatable: rotatable && canRotateCeremonyField(field),
+		muted: peer && !field.signed,
 	}))
 }
 
@@ -367,7 +370,7 @@ function CeremonyPdfPane({
 			workerSrc={QSIGN_PDF_WORKER_SRC}
 			fields={[
 				...toOverlayFields(fields, fieldsInteractive, Boolean(onFieldRotate)),
-				...toOverlayFields(peerFields, false),
+				...toOverlayFields(peerFields, false, false, true),
 			]}
 			fitMode="width"
 			bare
