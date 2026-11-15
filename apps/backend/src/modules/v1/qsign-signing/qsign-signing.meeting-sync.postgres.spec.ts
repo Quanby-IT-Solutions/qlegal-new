@@ -94,6 +94,7 @@ CREATE TABLE file_objects (id text PRIMARY KEY);
 CREATE TABLE appointments (
 	id text PRIMARY KEY,
 	enp_user_id text NOT NULL REFERENCES users (id),
+	session_mode text,
 	status text,
 	decline_reason text,
 	updated_at timestamp
@@ -236,8 +237,8 @@ suite("QSIGN linked meeting request sync on Postgres", () => {
 		)
 		await client.query(`INSERT INTO file_objects (id) VALUES ('file-1'), ('file-2')`)
 		await client.query(
-			`INSERT INTO appointments (id, enp_user_id, status, updated_at)
-			 VALUES ('appt-1', 'enp-1', 'pending', '2026-11-01T00:00:00.000Z')`
+			`INSERT INTO appointments (id, enp_user_id, session_mode, status, updated_at)
+			 VALUES ('appt-1', 'enp-1', 'in_person', 'pending', '2026-11-01T00:00:00.000Z')`
 		)
 		await client.query(
 			`INSERT INTO quicksign_projects (
