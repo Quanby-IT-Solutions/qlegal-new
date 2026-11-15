@@ -7,14 +7,20 @@ import { toast } from "sonner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { orpc, orpcClient } from "@/services/orpc/client"
 import { isDocusignEmbeddedReturnPath } from "@/features/appointments/lib/docusign-return-path"
-import { ensureDoconchainPlotLinkForOpen } from "@/features/appointments/lib/ensure-doconchain-plot-link"
 import {
 	extractDoconchainLink,
 	extractPlotLink,
 } from "@/features/appointments/lib/extract-doconchain-link"
 import {
+	applyGuardedPlotLinkToPendingTab,
+	closeOpenPlotterWindow,
+	isPlotterWindowOpen,
+	PLOT_OPEN_ERROR_TOAST,
+	PLOT_REOPEN_LOADING_TOAST,
+	PLOT_REOPEN_SUCCESS_TOAST,
+} from "@/features/appointments/lib/guard-doconchain-plot-open"
+import {
 	closeDoconchainTab,
-	navigateDoconchainTab,
 	openDoconchainPendingTab,
 } from "@/features/appointments/lib/open-doconchain-plot-window"
 import {
@@ -55,15 +61,45 @@ export function useMeetingPlotting(meetingId: string) {
 	const [plotConfirmDocumentId, setPlotConfirmDocumentId] = React.useState<string | null>(null)
 	const [isConfirmingPlot, setIsConfirmingPlot] = React.useState(false)
 	const [plottingDocumentId, setPlottingDocumentId] = React.useState<string | null>(null)
+	const [openPlotterDocumentId, setOpenPlotterDocumentId] = React.useState<string | null>(null)
+	const [isReloadingPlotter, setIsReloadingPlotter] = React.useState(false)
 
 	const plotPopupDocumentIdRef = React.useRef<string | null>(null)
 	const plotMarkTriggeredRef = React.useRef(false)
 	const plotListenersCleanupRef = React.useRef<(() => void) | null>(null)
 	const plotPollIntervalRef = React.useRef<ReturnType<typeof setInterval> | null>(null)
 	const plotPopupWindowRef = React.useRef<Window | null>(null)
+	const openPlotterWindowRef = React.useRef<Window | null>(null)
+	const openPlotterPollRef = React.useRef<ReturnType<typeof setInterval> | null>(null)
 	const plotPopupOpenedAtRef = React.useRef(0)
 	const plotRequestInFlightRef = React.useRef(false)
 	const autoConfirmInFlightRef = React.useRef(false)
+
+	const stopOpenPlotterWatch = React.useCallback(() => {
+		if (openPlotterPollRef.current) {
+			clearInterval(openPlotterPollRef.current)
+			openPlotterPollRef.current = null
+		}
+	}, [])
+
+	const startOpenPlotterWatch = React.useCallback(
+		(win: Window, documentId: string) => {
+			stopOpenPlotterWatch()
+			openPlotterWindowRef.current = win
+			setOpenPlotterDocumentId(documentId)
+			openPlotterPollRef.current = setInterval(() => {
+				if (!isPlotterWindowOpen(openPlotterWindowRef.current)) {
+					openPlotterWindowRef.current = null
+					setOpenPlotterDocumentId(null)
+					if (openPlotterPollRef.current) {
+						clearInterval(openPlotterPollRef.current)
+						openPlotterPollRef.current = null
+					}
+				}
+			}, POLL_MS)
+		},
+		[stopOpenPlotterWatch]
+	)
 
 	async function fetchPlotLinkWithRetry(documentId: string): Promise<unknown> {
 		const maxAttempts = 2
@@ -115,8 +151,12 @@ export function useMeetingPlotting(meetingId: string) {
 	}, [])
 
 	React.useEffect(() => {
-		return () => clearPlotWatchers()
-	}, [clearPlotWatchers])
+		return () => {
+			clearPlotWatchers()
+			stopOpenPlotterWatch()
+			openPlotterWindowRef.current = null
+		}
+	}, [clearPlotWatchers, stopOpenPlotterWatch])
 
 	const refetchDocumentSigners = React.useCallback(
 		async (documentId: string) => {
@@ -237,10 +277,14 @@ export function useMeetingPlotting(meetingId: string) {
 	}, [finishPlotAfterDocuSignReturn, meetingId])
 
 	const openDoconchainPlotting = React.useCallback(
-		async (documentId: string, pendingTab: Window) => {
+		async (
+			documentId: string,
+			pendingTab: Window,
+			opts?: { suppressOpenToasts?: boolean }
+		): Promise<boolean> => {
 			if (plotRequestInFlightRef.current) {
 				closeDoconchainTab(pendingTab)
-				return
+				return false
 			}
 
 			clearPlotWatchers()
@@ -261,15 +305,24 @@ export function useMeetingPlotting(meetingId: string) {
 
 				if (!link) {
 					closeDoconchainTab(pendingTab)
-					toast.error("Could not load the signature plotter link.")
-					return
+					if (!opts?.suppressOpenToasts) {
+						toast.error("Could not load the signature plotter link.")
+					}
+					return false
 				}
 
-				navigateDoconchainTab(pendingTab, ensureDoconchainPlotLinkForOpen(link))
+				const guarded = applyGuardedPlotLinkToPendingTab(pendingTab, link)
+				if (!guarded.ok) {
+					if (!opts?.suppressOpenToasts) {
+						toast.error(PLOT_OPEN_ERROR_TOAST)
+					}
+					return false
+				}
 
 				plotPopupWindowRef.current = pendingTab
 				plotPopupDocumentIdRef.current = documentId
 				plotPopupOpenedAtRef.current = Date.now()
+				startOpenPlotterWatch(pendingTab, documentId)
 
 				await queryClient.invalidateQueries({
 					queryKey: api.appointment.listAttachments.key({ input: { id: meetingId } }),
@@ -291,21 +344,34 @@ export function useMeetingPlotting(meetingId: string) {
 					window.removeEventListener("focus", onFocus)
 					document.removeEventListener("visibilitychange", onVisibility)
 				}
+				return true
 			} catch (e) {
 				closeDoconchainTab(pendingTab)
 				const msg = getOrpcMutationErrorMessage(e, "Could not open signature plotting.")
 				if (ALREADY_SENT_MARKED_READY_RE.test(msg)) {
 					applyPlotCompleted(documentId, null)
-					toast.success(ALREADY_SENT_TOAST)
-				} else {
+					if (!opts?.suppressOpenToasts) {
+						toast.success(ALREADY_SENT_TOAST)
+					}
+					return true
+				}
+				if (!opts?.suppressOpenToasts) {
 					toast.error(msg)
 				}
+				return false
 			} finally {
 				plotRequestInFlightRef.current = false
 				setPlottingDocumentId(null)
 			}
 		},
-		[applyPlotCompleted, clearPlotWatchers, meetingId, queryClient, tryOpenPlotConfirmDialog]
+		[
+			applyPlotCompleted,
+			clearPlotWatchers,
+			meetingId,
+			queryClient,
+			startOpenPlotterWatch,
+			tryOpenPlotConfirmDialog,
+		]
 	)
 
 	const handlePlotClick = React.useCallback(
@@ -324,6 +390,41 @@ export function useMeetingPlotting(meetingId: string) {
 			}
 		},
 		[openDoconchainPlotting]
+	)
+
+	const handleReloadPlotter = React.useCallback(
+		async (documentId: string) => {
+			const toastId = toast.loading(PLOT_REOPEN_LOADING_TOAST)
+			setIsReloadingPlotter(true)
+			closeOpenPlotterWindow(openPlotterWindowRef.current)
+			openPlotterWindowRef.current = null
+			setOpenPlotterDocumentId(null)
+			stopOpenPlotterWatch()
+
+			const pendingTab = openDoconchainPendingTab()
+			if (!pendingTab) {
+				toast.error(PLOT_OPEN_ERROR_TOAST, { id: toastId })
+				setIsReloadingPlotter(false)
+				return
+			}
+
+			try {
+				const opened = await openDoconchainPlotting(documentId, pendingTab, {
+					suppressOpenToasts: true,
+				})
+				if (opened) {
+					toast.success(PLOT_REOPEN_SUCCESS_TOAST, { id: toastId })
+				} else {
+					toast.error(PLOT_OPEN_ERROR_TOAST, { id: toastId })
+				}
+			} catch {
+				closeDoconchainTab(pendingTab)
+				toast.error(PLOT_OPEN_ERROR_TOAST, { id: toastId })
+			} finally {
+				setIsReloadingPlotter(false)
+			}
+		},
+		[openDoconchainPlotting, stopOpenPlotterWatch]
 	)
 
 	const handleConfirmPlotDone = React.useCallback(async () => {
@@ -366,7 +467,10 @@ export function useMeetingPlotting(meetingId: string) {
 		isConfirmingPlot,
 		plottingDocumentId,
 		isPlottingPending,
+		openPlotterDocumentId,
+		isReloadingPlotter,
 		handlePlotClick,
+		handleReloadPlotter,
 		handleConfirmPlotDone,
 		handleDeclinePlotDone,
 	}

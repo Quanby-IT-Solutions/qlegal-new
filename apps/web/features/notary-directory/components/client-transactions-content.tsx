@@ -5,6 +5,7 @@ import type { Route } from "next"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import {
 	Calendar03Icon,
+	CameraMicrophone01Icon,
 	Cancel01Icon,
 	CreditCardIcon,
 	File01Icon,
@@ -72,7 +73,9 @@ import {
 	SelectValue,
 } from "@/core/components/ui/select"
 import { Skeleton } from "@/core/components/ui/skeleton"
+import { isNotarioPh } from "@/core/brand/brand"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { SUPPORT_DEVICE_CHECK_URL } from "@/features/navigation/lib/support-link"
 import {
 	surfaceMark,
 	surfaceSolid,
