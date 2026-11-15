@@ -46,7 +46,6 @@ export const QuicksignProjectSchema = z.object({
 	/** Review booking to cancel before finalize links the signing appointment. */
 	cancellationAppointmentId: z.string().nullable().optional(),
 	plotCompletedAt: z.string().nullable(),
-	signersConfirmedAt: z.string().nullable().optional(),
 	principalSigningInviteSentAt: z.string().nullable().optional(),
 	signatories: z.array(
 		z.object({
@@ -126,15 +125,6 @@ export const QuicksignSetQuoteSignersSchema = z.object({
 		.max(EXPECTED_SESSION_SIGNER_COUNT_MAX)
 		.default([]),
 	witnesses: z.array(QuicksignSignerInputSchema).max(EXPECTED_SESSION_SIGNER_COUNT_MAX),
-	/**
-	 * When present (including `[]`), IEN prepare saves the review-upload roster:
-	 * additionalPrincipals + witnesses are the selected to_sign parties, and these
-	 * rows are selected presigned Viewers. Quote slot counts are not enforced.
-	 */
-	presignedViewers: z
-		.array(QuicksignSignerInputSchema)
-		.max(EXPECTED_SESSION_SIGNER_COUNT_MAX)
-		.optional(),
 })
 
 /** @deprecated Prefer `QuicksignSetQuoteSignersSchema` — same shape with optional party arrays. */

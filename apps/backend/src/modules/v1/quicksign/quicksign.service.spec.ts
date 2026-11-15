@@ -39,7 +39,6 @@ jest.mock("@repo/contracts", () => {
 		normalizeSessionSignerRoles: schemas.normalizeSessionSignerRoles,
 		sessionParticipantRolesFromSignerRoles: schemas.sessionParticipantRolesFromSignerRoles,
 		sessionUsesVideoMeeting: sessionMode.sessionUsesVideoMeeting,
-		isStaleAllUnsignedUnderPreSignedMode: schemas.isStaleAllUnsignedUnderPreSignedMode,
 	}
 })
 
@@ -111,7 +110,6 @@ jest.mock("@repo/db/schema", () => {
 			"signingMode",
 			"doconchainProjectUuid",
 			"plotCompletedAt",
-			"signersConfirmedAt",
 			"principalSigningInviteSentAt",
 			"witnessSigningInvitesSentAt",
 			"enpSigningInviteSentAt",
@@ -139,7 +137,6 @@ jest.mock("@repo/db/schema", () => {
 			"displayName",
 			"sortOrder",
 			"quicksignProjectId",
-			"clientSigningDetails",
 		]),
 		documentReviewRequests: table("documentReviewRequests", [
 			"id",
@@ -543,32 +540,12 @@ function mockSelectOrderedRows(rows: unknown[]) {
 	return { from, where, innerJoin, orderBy }
 }
 
-/** Fallback chain for unqueued selects (e.g. buildMeetingSignerAssignments email lookup). */
-function fallbackSelectChain(rows: unknown[] = []) {
-	const resolved = Promise.resolve(rows)
-	const chain = {
-		where: jest.fn(),
-		limit: jest.fn(),
-		orderBy: jest.fn(),
-		innerJoin: jest.fn(),
-		leftJoin: jest.fn(),
-		then: resolved.then.bind(resolved),
-	}
-	chain.where.mockReturnValue(chain)
-	chain.limit.mockReturnValue(chain)
-	chain.orderBy.mockReturnValue(chain)
-	chain.innerJoin.mockReturnValue(chain)
-	chain.leftJoin.mockReturnValue(chain)
-	return { from: jest.fn().mockReturnValue(chain) }
-}
-
 describe("QuicksignService", () => {
 	beforeEach(() => {
 		jest.clearAllMocks()
 		mockDb.select.mockReset()
 		mockDb.update.mockReset()
 		mockDb.insert.mockReset()
-		mockDb.select.mockImplementation(() => fallbackSelectChain([]))
 	})
 
 	describe("list", () => {

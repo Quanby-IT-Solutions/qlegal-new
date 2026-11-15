@@ -244,7 +244,6 @@ export function useSetQuicksignQuoteSignersMutation() {
 			additionalPrincipals: { firstName: string; lastName: string; email: string }[]
 			additionalEnps: { firstName: string; lastName: string; email: string }[]
 			witnesses: { firstName: string; lastName: string; email: string }[]
-			presignedViewers?: { firstName: string; lastName: string; email: string }[]
 		}) =>
 			(orpcClient as any).quicksign.setQuoteSigners({
 				id: input.id,
@@ -263,15 +262,6 @@ export function useSetQuicksignQuoteSignersMutation() {
 					lastName,
 					email,
 				})),
-				...(input.presignedViewers !== undefined
-					? {
-							presignedViewers: input.presignedViewers.map(({ firstName, lastName, email }) => ({
-								firstName,
-								lastName,
-								email,
-							})),
-						}
-					: {}),
 			}),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.quicksign.key() })

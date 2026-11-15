@@ -149,10 +149,8 @@ import {
 } from "./lib/is-review-managed-appointment"
 import {
 	assignedToSignUserIds,
-	confirmedQuicksignToSignEmails,
 	mixedToSignReconcileFields,
 	shouldEnrollMixedToSignParty,
-	toSignUserIdsFromConfirmedQuicksignSigners,
 } from "./lib/mixed-to-sign-reconcile-status"
 import type { MeetingEnbSigningService } from "./meeting-enb-signing.service"
 
@@ -2052,25 +2050,23 @@ export class MeetingSignersService {
 			})
 		}
 
-		if (!usesDocusignForLiveSigning(qs?.signingMode)) {
-			// Close + reopen Sign: flatten DC sequences so "Next Group" is repaired without re-plot.
-			await this.flattenDoconchainParticipantSequencesToOne({
-				enpUserId: apt.enpUserId,
+		if (
+			ctx.userId === apt.enpUserId &&
+			qs &&
+			presignedHasDoconchainProject(qs) &&
+			!usesDocusignForLiveSigning(qs.signingMode)
+		) {
+			// Live to_sign may already be done on DocOnChain while MSR still says Current
+			// (webhook lag). Refresh + fix DC groups before the turn gate / mint.
+			await this.refreshMixedPreSignedTurnBeforeEnpSign({
+				appointmentId: apt.id,
+				documentId,
 				projectUuid,
+				enpUserId: apt.enpUserId,
 				enpEmail: enp.email,
+				clientUserId: apt.clientUserId,
+				signers: assignments.signers,
 			})
-			if (ctx.userId === apt.enpUserId && qs && presignedHasDoconchainProject(qs)) {
-				// Live to_sign may already be done on DocOnChain while MSR still says Current.
-				await this.refreshMixedPreSignedTurnBeforeEnpSign({
-					appointmentId: apt.id,
-					documentId,
-					projectUuid,
-					enpUserId: apt.enpUserId,
-					enpEmail: enp.email,
-					clientUserId: apt.clientUserId,
-					signers: assignments.signers,
-				})
-			}
 		}
 
 		await this.assertMeetingSignerCanSignNow({
@@ -2087,7 +2083,14 @@ export class MeetingSignersService {
 		})
 		await this.assertIenPresenceBeforeSignLink(apt, ctx.userId)
 
-		if (ctx.userId === apt.enpUserId && !usesDocusignForLiveSigning(qs?.signingMode)) {
+		const isPreSignedProject = qs?.id
+			? await this.notarizedArchive.isPreSignedQuicksignProject(qs.id)
+			: false
+		if (
+			ctx.userId === apt.enpUserId &&
+			!isPreSignedProject &&
+			!usesDocusignForLiveSigning(qs?.signingMode)
+		) {
 			await this.assertIenLiveNonNotaryPartiesComplete(apt.id, documentId, apt.enpUserId, enp.email)
 		}
 
@@ -2198,23 +2201,21 @@ export class MeetingSignersService {
 			})
 		}
 
-		if (!usesDocusignForLiveSigning(qs?.signingMode)) {
-			await this.flattenDoconchainParticipantSequencesToOne({
-				enpUserId: apt.enpUserId,
+		if (
+			ctx.userId === apt.enpUserId &&
+			qs &&
+			presignedHasDoconchainProject(qs) &&
+			!usesDocusignForLiveSigning(qs.signingMode)
+		) {
+			await this.refreshMixedPreSignedTurnBeforeEnpSign({
+				appointmentId: apt.id,
+				documentId,
 				projectUuid,
+				enpUserId: apt.enpUserId,
 				enpEmail: enp.email,
+				clientUserId: apt.clientUserId,
+				signers: assignments.signers,
 			})
-			if (ctx.userId === apt.enpUserId && qs && presignedHasDoconchainProject(qs)) {
-				await this.refreshMixedPreSignedTurnBeforeEnpSign({
-					appointmentId: apt.id,
-					documentId,
-					projectUuid,
-					enpUserId: apt.enpUserId,
-					enpEmail: enp.email,
-					clientUserId: apt.clientUserId,
-					signers: assignments.signers,
-				})
-			}
 		}
 
 		await this.assertMeetingSignerCanSignNow({
@@ -2231,7 +2232,14 @@ export class MeetingSignersService {
 		})
 		await this.assertIenPresenceBeforeSignLink(apt, ctx.userId)
 
-		if (ctx.userId === apt.enpUserId && !usesDocusignForLiveSigning(qs?.signingMode)) {
+		const isPreSignedProject = qs?.id
+			? await this.notarizedArchive.isPreSignedQuicksignProject(qs.id)
+			: false
+		if (
+			ctx.userId === apt.enpUserId &&
+			!isPreSignedProject &&
+			!usesDocusignForLiveSigning(qs?.signingMode)
+		) {
 			await this.assertIenLiveNonNotaryPartiesComplete(apt.id, documentId, apt.enpUserId, enp.email)
 		}
 
@@ -3746,61 +3754,6 @@ export class MeetingSignersService {
 	}
 
 	/**
-	 * On every Sign Document open: force all DocOnChain participants to sequence 1.
-	 * Repairs "Next Group" without re-plot — close the signing tab and open Sign again.
-	 * Best-effort: never blocks minting the signing link.
-	 */
-	private async flattenDoconchainParticipantSequencesToOne(args: {
-		enpUserId: string
-		projectUuid: string
-		enpEmail: string
-	}): Promise<void> {
-		try {
-			const enp = await this.loadEnpRow(args.enpUserId)
-			if (!enp?.email) return
-			const token = await this.dc.getAccessToken(enp.email, {
-				allowOrgFallback: true,
-				preferGenerated: true,
-			})
-			const details = await this.dc.getProjectDetails({
-				token,
-				projectUuid: args.projectUuid,
-				bypassCache: true,
-			})
-			const enpEmailNorm = args.enpEmail.trim().toLowerCase()
-			let repaired = 0
-			for (const signer of details?.signers ?? []) {
-				if (signer.sequence === 1) continue
-				const emailNorm = signer.email.trim().toLowerCase()
-				const isEnp = emailNorm === enpEmailNorm
-				await this.dc.setProjectSignerSequence({
-					token,
-					projectUuid: args.projectUuid,
-					email: signer.email,
-					firstName: signer.firstName || (isEnp ? enp.firstName : ""),
-					lastName: signer.lastName || (isEnp ? enp.lastName : ""),
-					sequence: 1,
-					signerRole: signer.isViewer === true ? "Viewer" : "Signer",
-					signerType: isEnp ? "ME" : "GUEST",
-					signerId: signer.id,
-				})
-				repaired += 1
-			}
-			if (repaired > 0) {
-				this.log.debug(
-					`DC flattened ${repaired} participant sequence(s) to 1 project=${args.projectUuid.slice(0, 8)}…`
-				)
-			}
-		} catch (e) {
-			this.log.warn(
-				`DC flatten sequences failed project=${args.projectUuid.slice(0, 8)}…: ${
-					e instanceof Error ? e.message : String(e)
-				}`
-			)
-		}
-	}
-
-	/**
 	 * Before the ENP opens a mixed pre-signed seal link: pull live signer finishes from DocOnChain
 	 * into MSR (webhook lag), then flatten DC sequences to 1 so Signers show "Awaiting Signature"
 	 * (not "Next Group"). Quanby still gates turn order.
@@ -4786,22 +4739,10 @@ export class MeetingSignersService {
 		]
 		const userMeta = await this.loadSignerUserMeta(seedUserIds)
 
-		const emailByUserId = new Map<string, string>()
-		for (const [userId, meta] of userMeta) emailByUserId.set(userId, meta.email)
-		const confirmed = await this.loadConfirmedQuicksignToSignContext({
-			appointmentId: args.appointmentId,
-			documentId: args.documentId,
-			enpUserId: args.enpUserId,
-			emailByUserId,
-		})
-		const signersConfirmed = Boolean(confirmed)
-		const reviewToSignEmails = toSignInvitedPartyEmailsFromSigningDetails(details)
-		const toSignEmailRows = confirmed
-			? confirmed.toSignEmails.map(email => ({ email, role: confirmed.roleByEmail.get(email) ?? "principal" }))
-			: reviewToSignEmails
-		const emailRoles = new Map(toSignEmailRows.map(p => [p.email, p.role] as const))
-		if (toSignEmailRows.length) {
-			const emailMatchers = toSignEmailRows.map(p => sql`lower(${users.email}) = ${p.email}`)
+		const toSignEmails = toSignInvitedPartyEmailsFromSigningDetails(details)
+		const emailRoles = new Map(toSignEmails.map(p => [p.email, p.role] as const))
+		if (toSignEmails.length) {
+			const emailMatchers = toSignEmails.map(p => sql`lower(${users.email}) = ${p.email}`)
 			const userRows = await db
 				.select({ id: users.id, email: users.email })
 				.from(users)
@@ -4819,29 +4760,27 @@ export class MeetingSignersService {
 						email: row.email,
 					})
 				}
-				emailByUserId.set(row.id, row.email)
 			}
 		}
 
-		const toSignUserIds = confirmed
-			? toSignUserIdsFromConfirmedQuicksignSigners({
-					signers: [...confirmed.toSignEmails.map(email => ({
-						email,
-						role: confirmed.roleByEmail.get(email) ?? "principal",
-						signedAt: null,
-					}))],
-					emailByUserId,
-					enpUserId: args.enpUserId,
-				})
-			: toSignUserIdsFromSigningDetails(details, {
-					clientUserId: args.clientUserId,
-					emailByUserId,
-				})
+		const emailByUserId = new Map<string, string>()
+		for (const [userId, meta] of userMeta) emailByUserId.set(userId, meta.email)
+		const toSignUserIds = toSignUserIdsFromSigningDetails(details, {
+			clientUserId: args.clientUserId,
+			emailByUserId,
+		})
 		for (const [userId, meta] of userMeta) {
 			const email = meta.email.trim().toLowerCase()
 			if (emailRoles.has(email)) toSignUserIds.add(userId)
 		}
 		toSignUserIds.delete(args.enpUserId)
+
+		const qs = await this.loadQuicksignProjectForDocument(
+			args.enpUserId,
+			args.documentId,
+			args.appointmentId
+		)
+		const signersConfirmed = Boolean(qs?.signersConfirmedAt)
 
 		const now = new Date()
 		const roleForToSign = (userId: string): MeetingSignerRole => {
@@ -5176,86 +5115,16 @@ export class MeetingSignersService {
 		})
 	}
 
-	/** Confirmed Add Signers roster: unsigned QuickSign principals/witnesses still need to sign. */
-	private async loadConfirmedQuicksignToSignContext(args: {
-		appointmentId: string
-		documentId: string
-		enpUserId: string
-		emailByUserId: Map<string, string>
-	}): Promise<{
-		toSignUserIds: Set<string>
-		toSignEmails: string[]
-		roleByEmail: Map<string, "principal" | "witness">
-	} | null> {
-		const qs = await this.loadQuicksignProjectForDocument(
-			args.enpUserId,
-			args.documentId,
-			args.appointmentId
-		)
-		if (!qs?.signersConfirmedAt || !qs.id) return null
-		const qsSigners = await db
-			.select({
-				email: quicksignSigners.email,
-				role: quicksignSigners.role,
-				signedAt: quicksignSigners.signedAt,
-				sequenceOrder: quicksignSigners.sequenceOrder,
-			})
-			.from(quicksignSigners)
-			.where(eq(quicksignSigners.projectId, qs.id))
-		const toSignEmails = confirmedQuicksignToSignEmails(qsSigners)
-		const emailByUserId = new Map(args.emailByUserId)
-		if (toSignEmails.length) {
-			const emailMatchers = toSignEmails.map(email => sql`lower(${users.email}) = ${email}`)
-			const userRows = await db
-				.select({ id: users.id, email: users.email })
-				.from(users)
-				.where(or(...emailMatchers))
-			for (const row of userRows) emailByUserId.set(row.id, row.email)
-		}
-		const [enp] = await db
-			.select({ email: users.email })
-			.from(users)
-			.where(eq(users.id, args.enpUserId))
-			.limit(1)
-		const toSignUserIds = toSignUserIdsFromConfirmedQuicksignSigners({
-			signers: qsSigners,
-			emailByUserId,
-			enpUserId: args.enpUserId,
-			enpEmail: enp?.email ?? null,
-		})
-		const roleByEmail = new Map<string, "principal" | "witness">()
-		for (const signer of qsSigners) {
-			const email = signer.email.trim().toLowerCase()
-			if (!email) continue
-			roleByEmail.set(email, signer.role === "witness" ? "witness" : "principal")
-		}
-		return { toSignUserIds, toSignEmails, roleByEmail }
-	}
-
-	/** User ids of parties still required to sign. After Add Signers save, the ENP selection wins. */
+	/** QUA-297: user ids of signers still marked Unsigned on this meeting file's review row. */
 	private async loadToSignUserIds(
 		appointmentId: string,
 		documentId: string,
 		clientUserId: string | null,
 		userMeta: Map<string, { email: string }>
 	): Promise<Set<string>> {
+		const details = await reviewFileSigningDetailsForAppointmentFile(appointmentId, documentId)
 		const emailByUserId = new Map<string, string>()
 		for (const [userId, meta] of userMeta) emailByUserId.set(userId, meta.email)
-		const [apt] = await db
-			.select({ enpUserId: appointments.enpUserId })
-			.from(appointments)
-			.where(eq(appointments.id, appointmentId))
-			.limit(1)
-		if (apt?.enpUserId) {
-			const confirmed = await this.loadConfirmedQuicksignToSignContext({
-				appointmentId,
-				documentId,
-				enpUserId: apt.enpUserId,
-				emailByUserId,
-			})
-			if (confirmed) return confirmed.toSignUserIds
-		}
-		const details = await reviewFileSigningDetailsForAppointmentFile(appointmentId, documentId)
 		return toSignUserIdsFromSigningDetails(details, { clientUserId, emailByUserId })
 	}
 

@@ -107,8 +107,7 @@ function resolveAppearanceForParticipant(
 }
 
 export type SignerManagementModalProps = {
-	/** When omitted (IEN prepare before an appointment), skip the invite step and use the provided roster. */
-	appointmentId?: string
+	appointmentId: string
 	participants: SignerParticipant[]
 	signerUserIds: string[]
 	signerRoles: Record<string, SignerRole>
@@ -168,8 +167,7 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 		() => participants.find(p => p.role === "enp")?.userId,
 		[participants]
 	)
-	const canInviteParticipants = Boolean(appointmentId)
-	const atSessionInviteCap = !canInviteParticipants || participants.length >= sessionSignerCap
+	const atSessionInviteCap = participants.length >= sessionSignerCap
 	const orderOptions = React.useMemo<SigningOrderOptions>(
 		() => ({ enpUserId, uploaderUserId: clientUserId, sessionMode }),
 		[enpUserId, clientUserId, sessionMode]
@@ -193,7 +191,7 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 		const justOpened = !wasOpenRef.current
 		wasOpenRef.current = true
 
-		if (justOpened && appointmentId) {
+		if (justOpened) {
 			void queryClient.invalidateQueries({
 				// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 				queryKey: (orpc as any).session.listMeetingSignerParticipants.key(),
@@ -248,7 +246,6 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 		participants,
 		queryClient,
 		atSessionInviteCap,
-		appointmentId,
 	])
 
 	const selectedNonEnp = React.useMemo(
@@ -498,17 +495,7 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 
 					{step === "select" ? (
 						<div className="space-y-3">
-							{!canInviteParticipants ? (
-								<Alert className="border-border bg-muted/40">
-									<AlertTitle className="text-sm">Parties from this document</AlertTitle>
-									<AlertDescription className="text-muted-foreground text-xs leading-relaxed">
-										People on the uploaded document are listed here. Check the parties to
-										include on the plot. Checked parties who still need to sign are Signers.
-										Checked presigned parties are added as Viewers. Unchecked parties are
-										not included. The notary always signs last.
-									</AlertDescription>
-								</Alert>
-							) : !atSessionInviteCap ? (
+							{!atSessionInviteCap ? (
 								<Alert className="border-amber-500/40 bg-amber-500/10 text-amber-950 dark:text-amber-50">
 									<AlertTitle className="text-sm">Need someone who is missing?</AlertTitle>
 									<AlertDescription className="text-xs leading-relaxed text-amber-950/90 dark:text-amber-50/90">
@@ -805,17 +792,15 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 				</DialogContent>
 			</Dialog>
 
-			{appointmentId ? (
-				<InviteGuestDialog
-					appointmentId={appointmentId}
-					open={inviteDialogOpen}
-					onOpenChange={setInviteDialogOpen}
-					defaultRole={inviteDefaultRole}
-					lockRole={inviteLockRole}
-					sessionMode={sessionMode}
-					title={inviteDefaultRole === "principal" ? "Invite Principal" : "Invite Witness"}
-				/>
-			) : null}
+			<InviteGuestDialog
+				appointmentId={appointmentId}
+				open={inviteDialogOpen}
+				onOpenChange={setInviteDialogOpen}
+				defaultRole={inviteDefaultRole}
+				lockRole={inviteLockRole}
+				sessionMode={sessionMode}
+				title={inviteDefaultRole === "principal" ? "Invite Principal" : "Invite Witness"}
+			/>
 		</>
 	)
 })

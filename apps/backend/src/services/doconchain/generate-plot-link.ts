@@ -1,13 +1,5 @@
-import {
-	doconchainPlotWorkspaceUrlHasEmbeddedParams,
-	isDoconchainShortPlotLink,
-	normalizeDoconchainPlotWorkspaceUrl,
-} from "@repo/contracts"
-
 import { type DoconchainAdapterService } from "./doconchain-adapter.service"
 import { generateDoconchainSignLink } from "./generate-sign-link"
-
-export { isDoconchainShortPlotLink, normalizeDoconchainPlotWorkspaceUrl }
 
 function isDoconchainUnauthorizedError(message: string): boolean {
 	return message.includes("401") || message.toLowerCase().includes("unauthorized")
@@ -61,12 +53,35 @@ const PLOT_LINK_MAX_ATTEMPTS = 2
 export const DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR =
 	"DocOnChain plot link is missing API workspace parameters (user_type=ENTERPRISE_API, rm=true). Recreate the signing project."
 
+export function isDoconchainShortPlotLink(link: string): boolean {
+	try {
+		return new URL(link.trim()).hostname === "link.doconchain.com"
+	} catch {
+		return false
+	}
+}
+
 /**
- * Force API plot workspace params, including on one-time `link.doconchain.com`
- * URLs so the redirect keeps `api=true`.
+ * Notario / legacy behavior: force API plot workspace params DocOnChain sometimes omits.
+ * Applies to long sb-app/stg-app URLs — not short `link.doconchain.com` redirects.
  */
 export function normalizeDoconchainPlotLink(link: string): string {
-	return normalizeDoconchainPlotWorkspaceUrl(link)
+	const url = new URL(link.trim())
+	const looksLikePlotLink =
+		url.searchParams.get("user_type") === "ENTERPRISE_API" ||
+		url.searchParams.get("signer_role")?.trim().toLowerCase() === "signer" ||
+		plotLinkHasSessionToken(url) ||
+		plotLinkHasPathSession(url)
+
+	if (!looksLikePlotLink) return url.toString()
+
+	if (!url.searchParams.has("page")) {
+		url.searchParams.set("page", "1")
+	}
+	url.searchParams.set("api", "true")
+	url.searchParams.set("user_type", "ENTERPRISE_API")
+	url.searchParams.set("rm", "true")
+	return url.toString()
 }
 
 /** True when the URL has every query param the API plot workspace needs before opening a tab. */
@@ -74,16 +89,14 @@ export function isDoconchainPlotWorkspaceUrlReady(
 	link: string,
 	projectOwnerEmail: string
 ): boolean {
+	if (isDoconchainShortPlotLink(link)) return true
+
 	try {
 		const url = new URL(link.trim())
-		if (!doconchainPlotWorkspaceUrlHasEmbeddedParams(link)) return false
-		if (
-			!isDoconchainShortPlotLink(link) &&
-			!plotLinkHasSessionToken(url) &&
-			!plotLinkHasPathSession(url)
-		) {
-			return false
-		}
+		if (url.searchParams.get("api") !== "true") return false
+		if (url.searchParams.get("user_type") !== "ENTERPRISE_API") return false
+		if (url.searchParams.get("rm") !== "true") return false
+		if (!plotLinkHasSessionToken(url) && !plotLinkHasPathSession(url)) return false
 
 		const signerRole = url.searchParams.get("signer_role")?.trim().toLowerCase()
 		if (signerRole === "viewer") return false
@@ -177,7 +190,9 @@ export function finalizeDoconchainPlotLinkForClient(
 	link: string,
 	projectOwnerEmail: string
 ): string {
-	const normalized = normalizeDoconchainPlotLink(link)
+	const normalized = isDoconchainShortPlotLink(link)
+		? link.trim()
+		: normalizeDoconchainPlotLink(link)
 	assertDoconchainEditDraftPlotLink(normalized, projectOwnerEmail)
 	if (!isDoconchainPlotWorkspaceUrlReady(normalized, projectOwnerEmail)) {
 		throw new Error(DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR)
@@ -186,8 +201,8 @@ export function finalizeDoconchainPlotLinkForClient(
 }
 
 /**
- * POST edit-draft returns a one-time `link.doconchain.com/…` URL. Normalize it
- * (and long app URLs) so `api=true` survives the redirect into the embedded plotter.
+ * POST edit-draft returns a one-time `link.doconchain.com/…` URL. Prefer returning it
+ * immediately (notario / quanby-legal-v2). Long URLs are normalized for workspace params.
  */
 export async function materializeDoconchainPlotLinkForClient(
 	dc: DoconchainAdapterService,
@@ -202,6 +217,9 @@ export async function materializeDoconchainPlotLinkForClient(
 	if (!/^https?:\/\//i.test(raw)) {
 		throw new Error(`DocOnChain plot link is not a URL: ${raw.slice(0, 120)}`)
 	}
+	if (isDoconchainShortPlotLink(raw)) {
+		return raw
+	}
 	return finalizeDoconchainPlotLinkForClient(raw, projectOwnerEmail)
 }
 
@@ -210,13 +228,9 @@ export async function materializeDoconchainPlotLinkForClient(
  * path-session ENTERPRISE_API URLs.
  */
 export function assertDoconchainEditDraftPlotLink(link: string, projectOwnerEmail: string): void {
+	if (isDoconchainShortPlotLink(link)) return
+
 	const url = new URL(link.trim())
-	if (isDoconchainShortPlotLink(link)) {
-		if (!doconchainPlotWorkspaceUrlHasEmbeddedParams(link)) {
-			throw new Error("DocOnChain plot link is missing api=true. Recreate the signing project.")
-		}
-		return
-	}
 	const owner = projectOwnerEmail.trim().toLowerCase()
 	const hasSessionToken = plotLinkHasSessionToken(url)
 	const hasPathSession = plotLinkHasPathSession(url)
@@ -289,6 +303,9 @@ export async function generateDoconchainPlotLink(
 			token,
 			projectUuid: args.projectUuid,
 		})
+		if (isDoconchainShortPlotLink(raw)) {
+			return raw.trim()
+		}
 		if (rawDoconchainPlotLinkIndicatesNonApiProject(raw)) {
 			throw new Error(DOCONCHAIN_NON_API_INTEGRATED_PLOT_PROJECT_ERROR)
 		}

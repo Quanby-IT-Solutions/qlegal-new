@@ -150,11 +150,8 @@ function SecretarySigningDocumentCard({
 						isSigningThisDocument={false}
 						isSigningPending={false}
 						onPlotClick={documentPlotting.handlePlotClick}
-						onReloadPlotter={documentPlotting.handleReloadPlotter}
 						isPlottingThisDocument={documentPlotting.plottingDocumentId === attachment.fileObjectId}
 						isPlottingPending={Boolean(documentPlotting.plottingDocumentId)}
-						hasOpenPlotter={documentPlotting.openPlotterDocumentId === attachment.fileObjectId}
-						isReloadingPlotter={documentPlotting.isReloadingPlotter}
 						isPreSigned={isPreSigned}
 						presignedEnpDoconchain={isPreSigned && hasDcProject}
 						sessionMode={sessionMode}
