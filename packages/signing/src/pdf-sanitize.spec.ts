@@ -1,7 +1,14 @@
 import { readdirSync, readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { decodePDFRawStream, PDFDocument, PDFName, StandardFonts, type PDFRawStream } from "pdf-lib"
+import {
+	decodePDFRawStream,
+	PDFDocument,
+	PDFName,
+	PDFString,
+	StandardFonts,
+	type PDFRawStream,
+} from "pdf-lib"
 import { describe, expect, it } from "vitest"
 
 import {
@@ -28,6 +35,7 @@ const WORKABLE = [
 	"slash-in-creator-before-root",
 	"content-contains-word-trailer",
 	"moa-like-2page-with-footer",
+	"incremental-root-generation-1-with-trans",
 ]
 
 function placeholderCanExtend(pdf: Uint8Array): boolean {
@@ -142,6 +150,99 @@ describe("sanitizePdfForSigning (QUA-629)", () => {
 		expect(result.bytes).toBe(signed)
 	})
 
+	describe("a valid file with an unusual structure is rewritten, not refused (QUA-653)", () => {
+		const GEN1 = "incremental-root-generation-1-with-trans"
+
+		it("reproduces the failure: pdf-lib writes a cross-reference table the placeholder misreads", async () => {
+			// The file replaces the catalog as generation 1 in an appended revision. A plain pdf-lib
+			// re-save lists both, so the table has a row for each and every later row is off by one.
+			const document = await PDFDocument.load(fixture(GEN1), { updateMetadata: false })
+			const resaved = await document.save({ useObjectStreams: false })
+			expect(placeholderCanExtend(resaved)).toBe(false)
+		})
+
+		it("sanitizes it into a single clean revision with the same pages and metadata", async () => {
+			const before = fixture(GEN1)
+			const { bytes, changed } = await sanitizePdfForSigning(before)
+			expect(changed).toBe(true)
+			expect(placeholderCanExtend(bytes)).toBe(true)
+
+			const original = await PDFDocument.load(before, { updateMetadata: false })
+			const clean = await PDFDocument.load(bytes, { updateMetadata: false })
+			expect(clean.getPageCount()).toBe(2)
+			for (let i = 0; i < 2; i++) {
+				expect(clean.getPage(i).getSize()).toEqual(original.getPage(i).getSize())
+				expect(await pageContent(bytes, i)).toBe(await pageContent(before, i))
+				expect(clean.getPage(i).node.has(PDFName.of("Trans"))).toBe(false)
+			}
+			expect(clean.getAuthor()).toBe("anonymous")
+			expect(clean.getTitle()).toBe("untitled")
+			expect(clean.getProducer()).toBe("Fixture")
+			expect(clean.getModificationDate()).toBeUndefined()
+
+			const text = Buffer.from(bytes).toString("latin1")
+			expect(text.match(/%%EOF/g)).toHaveLength(1)
+			expect(text).not.toContain("/EmbeddedFile")
+			expect(text).not.toContain("/Trans")
+		})
+
+		it("normalizes a file that was already usable the same way", async () => {
+			const { bytes } = await sanitizePdfForSigning(fixture("pages-xref-points-at-info"))
+			const text = Buffer.from(bytes).toString("latin1")
+			expect(text).not.toContain("/Trans")
+			expect(text.match(/%%EOF/g)).toHaveLength(1)
+		})
+
+		async function withActions(): Promise<Uint8Array> {
+			const doc = await PDFDocument.create({ updateMetadata: false })
+			const page = doc.addPage([300, 300])
+			const { context } = doc
+			const javascript = context.obj({
+				S: "JavaScript",
+				JS: PDFString.of("app.alert(1)"),
+			})
+			page.node.set(PDFName.of("Trans"), context.obj({ S: "Dissolve", D: 2 }))
+			page.node.set(PDFName.of("Dur"), context.obj(5))
+			page.node.set(PDFName.of("AA"), context.obj({ O: javascript }))
+			page.node.set(
+				PDFName.of("Annots"),
+				context.obj([
+					context.register(
+						context.obj({
+							Type: "Annot",
+							Subtype: "Link",
+							Rect: [0, 0, 10, 10],
+							A: javascript,
+							AA: context.obj({ E: javascript }),
+						})
+					),
+				])
+			)
+			doc.catalog.set(PDFName.of("OpenAction"), javascript)
+			doc.catalog.set(PDFName.of("AA"), context.obj({ WC: javascript }))
+			doc.catalog.set(
+				PDFName.of("Names"),
+				context.obj({ JavaScript: context.obj({ Names: [PDFString.of("x"), javascript] }) })
+			)
+			return doc.save({ useObjectStreams: false })
+		}
+
+		it("strips transitions, actions, the open action and JavaScript, and keeps the page", async () => {
+			const input = await withActions()
+			expect(Buffer.from(input).toString("latin1")).toContain("app.alert")
+			const { bytes } = await sanitizePdfForSigning(input)
+			const text = Buffer.from(bytes).toString("latin1")
+			for (const gone of ["app.alert", "/JavaScript", "/OpenAction", "/AA", "/Trans", "/Dur"]) {
+				expect(text, gone).not.toContain(gone)
+			}
+			const clean = await PDFDocument.load(bytes, { updateMetadata: false })
+			expect(clean.getPageCount()).toBe(1)
+			expect(clean.getPage(0).getSize()).toEqual({ width: 300, height: 300 })
+			expect(clean.getPage(0).node.Annots()?.size()).toBe(1)
+			expect(placeholderCanExtend(bytes)).toBe(true)
+		})
+	})
+
 	describe("files that cannot be processed", () => {
 		async function encrypted(): Promise<Uint8Array> {
 			const doc = await PDFDocument.create()
@@ -184,6 +285,32 @@ describe("sanitizePdfForSigning (QUA-629)", () => {
 				expect(error.message).toBe(PDF_UNREADABLE_MESSAGE)
 				expect(error.message).not.toMatch(/Failed to (parse|locate)|offset|Expected/i)
 			}
+		})
+
+		it("a PDF with no pages is refused with PDF_UNREADABLE (QUA-653)", async () => {
+			const empty =
+				"%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n" +
+				"2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n" +
+				"trailer\n<< /Root 1 0 R /Size 3 >>\n%%EOF\n"
+			const error = await failure(new Uint8Array(Buffer.from(empty)))
+			expect(error.pdfCode).toBe("PDF_UNREADABLE")
+			expect(error.message).toBe(PDF_UNREADABLE_MESSAGE)
+		})
+
+		it("an encrypted PDF is still refused when it also has the unusual structure (QUA-653)", async () => {
+			const error = await failure(await encrypted())
+			expect(error.pdfCode).toBe("PDF_ENCRYPTED")
+		})
+
+		it("text that mentions /ByteRange in page content is still refused, the rebuild cannot fix it", async () => {
+			const doc = await PDFDocument.create({ updateMetadata: false })
+			const page = doc.addPage([200, 200])
+			page.node.set(
+				PDFName.of("Contents"),
+				doc.context.register(doc.context.stream("BT ET\n% /ByteRange\n"))
+			)
+			const error = await failure(await doc.save({ useObjectStreams: false }))
+			expect(error.pdfCode).toBe("PDF_UNUSUAL_STRUCTURE")
 		})
 
 		it("keeps the parser detail on cause, and the log line has no document text", async () => {

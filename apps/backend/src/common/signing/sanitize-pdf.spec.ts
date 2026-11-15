@@ -39,6 +39,20 @@ describe("sanitizePdfBytes (QUA-629)", () => {
 		expect(line).not.toContain("ChatGPT")
 	})
 
+	it("repairs a valid file with an unusual structure instead of refusing it (QUA-653)", async () => {
+		const raw = fixture("incremental-root-generation-1-with-trans")
+		const [upload, backdrop, complete] = await Promise.all([
+			sanitizePdfBytes(raw, "upload"),
+			sanitizePdfBytes(raw, "backdrop"),
+			sanitizePdfBytes(raw, "complete"),
+		])
+		expect(Buffer.from(backdrop).equals(Buffer.from(upload))).toBe(true)
+		expect(Buffer.from(complete).equals(Buffer.from(upload))).toBe(true)
+		expect(
+			Buffer.from(await sanitizePdfBytes(upload, "complete")).equals(Buffer.from(upload))
+		).toBe(true)
+	})
+
 	it("maps to a 400 with code and message for HTTP, and for oRPC", async () => {
 		const error = await sanitizePdfBytes(fixture("root-value-is-info-keys"), "complete").then(
 			() => null,
