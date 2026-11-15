@@ -1570,6 +1570,36 @@ export class QsignSigningService {
 					eq(meetingSignatureRequests.signerUserId, userId)
 				)
 			)
+		await this.markLinkedQuicksignSignerSigned(tx, party, userId, written)
+	}
+
+	/**
+	 * The mirror of the QuickSign branch above: a meeting-scope completion also stamps the
+	 * caller's still-unsigned row on the linked QuickSign projects (same appointment and
+	 * document, same role, same email). The verify page's Users tab, the Certificate of
+	 * Completion and the notary-last check read `quicksign_signers.signed_at`.
+	 */
+	private async markLinkedQuicksignSignerSigned(
+		tx: SigningTx,
+		party: PartyDocument,
+		userId: string,
+		written: { signedAt: Date; updatedAt: Date }
+	) {
+		const projectIds = (await readCeremonyLink(tx, party.scope)).projectIds
+		if (projectIds.length === 0) return
+		const email = (await this.emailsFor(tx, [userId])).get(userId)?.trim().toLowerCase()
+		if (!email) return
+		await tx
+			.update(quicksignSigners)
+			.set(written)
+			.where(
+				and(
+					inArray(quicksignSigners.projectId, projectIds),
+					eq(quicksignSigners.role, party.caller.role),
+					sql`lower(trim(${quicksignSigners.email})) = ${email}`,
+					isNull(quicksignSigners.signedAt)
+				)
+			)
 	}
 
 	private async readDocumentBytes(fileObjectId: string): Promise<Uint8Array> {
