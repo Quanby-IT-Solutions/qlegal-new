@@ -10,6 +10,7 @@ import {
 	rawPdfBlocked,
 	resolveQsignBackdropTimeoutMs,
 } from "./backdrop-failure"
+import { proxyResetResponse, realProxyResetError } from "./proxy-reset-error.test-support"
 
 const orpc = (code: string, status: number, dataCode?: string) =>
 	Object.assign(new Error("server text that must not be shown"), {
@@ -231,4 +232,46 @@ describe("resolveQsignBackdropTimeoutMs", () => {
 			expect(resolveQsignBackdropTimeoutMs(raw)).toBe(25_000)
 		}
 	)
+})
+
+describe("describeBackdropFailure: the proxy's bare 500 after an upstream reset", () => {
+	it("the real oRPC client turns it into an error with no status and no data", async () => {
+		const response = proxyResetResponse()
+		expect(response.status).toBe(500)
+		expect(response.headers.has("content-type")).toBe(false)
+
+		const error = (await realProxyResetError()) as Error & { status?: unknown; data?: unknown }
+		expect(error).toBeInstanceOf(Error)
+		expect(error.message).toMatch(/^Cannot parse response body/)
+		expect(error.status).toBeUndefined()
+		expect(error.data).toBeUndefined()
+		expect(error).not.toBeInstanceOf(ORPCError)
+	})
+
+	it("maps that exact error to BACKDROP_TIMEOUT, with the original pages usable", async () => {
+		const failure = describeBackdropFailure(await realProxyResetError())
+		expect(failure.code).toBe("BACKDROP_TIMEOUT")
+		expect(failure.rawPdfUsable).toBe(true)
+	})
+
+	it("only an unreadable body without a status is mapped; the same words with a status are not", () => {
+		const unreadable = new Error(
+			"Cannot parse response body, please check the response body and content-type."
+		)
+		expect(describeBackdropFailure(unreadable).code).toBe("BACKDROP_TIMEOUT")
+		expect(
+			describeBackdropFailure(Object.assign(new Error(unreadable.message), { status: 404 })).code
+		).toBe("BACKDROP_NOT_FOUND")
+		expect(describeBackdropFailure(new Error("Invalid OpenAPI response format.")).code).toBe(
+			"BACKDROP_UNAVAILABLE"
+		)
+	})
+
+	it("an abort the timer did not cause stays BACKDROP_NETWORK; the timer's own abort is a timeout", () => {
+		const cancelled = Object.assign(new Error("This operation was aborted"), { name: "AbortError" })
+		expect(describeBackdropFailure(cancelled).code).toBe("BACKDROP_NETWORK")
+		expect(describeBackdropFailure(new QsignBackdropTimeoutError(25_000)).code).toBe(
+			"BACKDROP_TIMEOUT"
+		)
+	})
 })

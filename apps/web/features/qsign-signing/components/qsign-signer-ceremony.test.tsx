@@ -10,6 +10,7 @@ import {
 	QSIGN_BACKDROP_DEFAULT_TIMEOUT_MS,
 	QSIGN_BACKDROP_TIMEOUT_MS,
 } from "../lib/backdrop-failure"
+import { realProxyResetError } from "../lib/proxy-reset-error.test-support"
 import { QsignSignerCeremony } from "./qsign-signer-ceremony"
 
 const completeSigning = vi.fn()
@@ -547,6 +548,18 @@ describe("QsignSignerCeremony", () => {
 			expect(toastError).not.toHaveBeenCalled()
 			await applyTypedSignature(user)
 			expect(warn).toHaveBeenCalledWith(expect.stringContaining("BACKDROP_LAYOUT_PIN_REFUSED"))
+			warn.mockRestore()
+		})
+
+		it("maps the proxy's bare 500 after an upstream reset (the real oRPC error) to BACKDROP_TIMEOUT and keeps signing usable", async () => {
+			backdrop().mockRejectedValueOnce(await realProxyResetError())
+			const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+			renderEnp(false)
+
+			const notice = await screen.findByTestId("qsign-backdrop-failure-notice")
+			expect(notice).toHaveAttribute("data-code", "BACKDROP_TIMEOUT")
+			expect(notice).toHaveTextContent("Preview took too long")
+			await waitForSignNextEnabled()
 			warn.mockRestore()
 		})
 

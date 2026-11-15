@@ -8,6 +8,7 @@ import {
 	QSIGN_BACKDROP_TIMEOUT_MS,
 } from "../lib/backdrop-failure"
 import { QSIGN_PDF_WORKER_SRC } from "../lib/pdf-worker"
+import { realProxyResetError } from "../lib/proxy-reset-error.test-support"
 import { PLACEMENT_FROZEN_MESSAGE } from "../lib/signing-ui-data-source"
 import { QsignFieldPlacement, QsignPlacementDialog } from "./qsign-field-placement"
 
@@ -271,6 +272,18 @@ describe("QsignFieldPlacement", () => {
 		const notice = await screen.findByTestId("qsign-backdrop-failure-notice")
 		expect(notice).toHaveAttribute("data-code", "BACKDROP_UNAVAILABLE")
 		vi.unstubAllGlobals()
+	})
+
+	it("the proxy's bare 500 after an upstream reset (the real oRPC error) shows BACKDROP_TIMEOUT with the original PDF", async () => {
+		getNotarialBackdrop.mockRejectedValue(await realProxyResetError())
+		renderPlacement()
+
+		const notice = await screen.findByTestId("qsign-backdrop-failure-notice")
+		expect(notice).toHaveAttribute("data-code", "BACKDROP_TIMEOUT")
+		expect(notice).toHaveTextContent("Preview took too long")
+		expect(notice).not.toHaveTextContent("BACKDROP_UNAVAILABLE")
+		const editor = await screen.findByTestId("field-placement-editor")
+		expect(editor).toHaveAttribute("data-url", "https://files.example/affidavit.pdf")
 	})
 
 	it("a plain-text 500 from the proxy shows BACKDROP_TIMEOUT, not BACKDROP_UNAVAILABLE, with the original PDF", async () => {

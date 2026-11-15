@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { proxyResetResponse } from "./proxy-reset-error.test-support"
 import { loadQsignNotarialBackdropOutcome } from "./signing-ui-data-source"
 
 /**
@@ -43,6 +44,22 @@ describe("loadQsignNotarialBackdropOutcome through the real oRPC client", () => 
 		expect(outcome.backdrop).toBeNull()
 		expect(outcome.failure?.code).toBe("BACKDROP_TIMEOUT")
 		expect(outcome.failure?.rawPdfUsable).toBe(true)
+	})
+
+	it("the proxy's bare 500 with no content-type (upstream ECONNRESET) is BACKDROP_TIMEOUT, not BACKDROP_UNAVAILABLE", async () => {
+		stubFetch(() => proxyResetResponse())
+		const outcome = await loadQsignNotarialBackdropOutcome(scope)
+		expect(outcome.backdrop).toBeNull()
+		expect(outcome.failure?.code).toBe("BACKDROP_TIMEOUT")
+		expect(outcome.failure?.rawPdfUsable).toBe(true)
+	})
+
+	it("a request cancelled by something other than the timer is BACKDROP_NETWORK", async () => {
+		stubFetch(() => {
+			throw new DOMException("The operation was aborted.", "AbortError")
+		})
+		const outcome = await loadQsignNotarialBackdropOutcome(scope)
+		expect(outcome.failure?.code).toBe("BACKDROP_NETWORK")
 	})
 
 	it("a bodyless 500 and an HTML 504 are BACKDROP_TIMEOUT", async () => {

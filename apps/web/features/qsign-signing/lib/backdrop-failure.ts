@@ -158,6 +158,21 @@ function isBareServerError(status: number | null, data: Record<string, unknown> 
 	return typeof body === "object" && Object.keys(body as object).length === 0
 }
 
+/**
+ * What oRPC throws when it cannot read the response body at all: a plain `Error`, with no `status`
+ * and no `data`, so nothing else here can tell it from an unknown failure. A response with no
+ * `content-type` header is one (the Next proxy answers an upstream ECONNRESET with a bare
+ * `500 Internal Server Error` in a few milliseconds). The status is lost, but a body that could
+ * not be read is a server that did not answer properly, not a missing feature or a bad session.
+ */
+const UNPARSEABLE_RESPONSE_PATTERN = /^Cannot parse response body/
+
+function isUnparseableResponse(error: unknown, status: number | null): boolean {
+	return (
+		status === null && error instanceof Error && UNPARSEABLE_RESPONSE_PATTERN.test(error.message)
+	)
+}
+
 /** True when the error, or anything it was caused by, is a reset or hung-up socket. */
 function isSocketReset(error: unknown): boolean {
 	const seen = new Set<unknown>()
@@ -176,9 +191,11 @@ function isSocketReset(error: unknown): boolean {
 /**
  * Reads what an oRPC client error carries: `data.code`, else the oRPC code or HTTP status.
  *
- * A request the backend never got to answer is a timeout, not a mystery: the client's own abort,
- * a bodyless or non-JSON 5xx, a 502/503/504 and a reset socket all map to `BACKDROP_TIMEOUT`.
- * A genuine offline or fetch failure stays `BACKDROP_NETWORK`.
+ * A request the backend never got to answer is a timeout, not a mystery: the client's own timer
+ * firing (`QsignBackdropTimeoutError`), a bodyless or non-JSON 5xx, a response oRPC could not read
+ * ("Cannot parse response body", no status), a 502/503/504 and a reset socket all map to
+ * `BACKDROP_TIMEOUT`. A genuine offline or fetch failure stays `BACKDROP_NETWORK`, and so does an
+ * `AbortError` that the timer did not cause (a navigation or an unmount cancelled the request).
  */
 export function describeBackdropFailure(error: unknown): QsignBackdropFailure {
 	const body = record(error)
@@ -195,7 +212,11 @@ export function describeBackdropFailure(error: unknown): QsignBackdropFailure {
 	let code: string = BACKDROP_CLIENT_CODES.unknown
 	if (error instanceof QsignBackdropTimeoutError) {
 		code = BACKDROP_CLIENT_CODES.timeout
-	} else if (isBareServerError(status, data) || isSocketReset(error)) {
+	} else if (
+		isBareServerError(status, data) ||
+		isUnparseableResponse(error, status) ||
+		isSocketReset(error)
+	) {
 		code = BACKDROP_CLIENT_CODES.timeout
 	} else if (
 		orpcCode === "UNAUTHORIZED" ||
