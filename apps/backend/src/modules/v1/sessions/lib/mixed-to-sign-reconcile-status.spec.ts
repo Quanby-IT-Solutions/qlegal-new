@@ -1,7 +1,9 @@
 import {
 	assignedToSignUserIds,
+	confirmedQuicksignToSignEmails,
 	mixedToSignReconcileFields,
 	shouldEnrollMixedToSignParty,
+	toSignUserIdsFromConfirmedQuicksignSigners,
 } from "./mixed-to-sign-reconcile-status"
 
 describe("mixedToSignReconcileFields", () => {
@@ -30,9 +32,9 @@ describe("ENP selection is authoritative after Add Signers save", () => {
 	const assignedAfterSave = [LUKE, ENP]
 	const fileToSignIds = [CHANO]
 
-	it("does not enroll unselected to_sign chano after the ENP confirms the list", () => {
+	it("inserts missing confirmed to-sign parties after the ENP confirms the list", () => {
 		expect(shouldEnrollMixedToSignParty({ signersConfirmed: true, alreadyAssigned: false })).toBe(
-			"skip"
+			"insert"
 		)
 		expect(
 			assignedToSignUserIds({
@@ -40,7 +42,33 @@ describe("ENP selection is authoritative after Add Signers save", () => {
 				toSignUserIds: fileToSignIds,
 				assignedUserIds: assignedAfterSave,
 			})
-		).toEqual(new Set())
+		).toEqual(new Set([CHANO]))
+	})
+
+	it("keeps unselected upload parties out of the confirmed to-sign set", () => {
+		const signers = [
+			{ email: "clienttestaccount@yopmail.com", role: "principal", signedAt: null, sequenceOrder: 1 },
+			{ email: "luketest01@yopmail.com", role: "principal", signedAt: null, sequenceOrder: 2 },
+			{ email: "chanomontesor@gmail.com", role: "principal", signedAt: "2026-11-01", sequenceOrder: 3 },
+			{ email: "christianenp@yopmail.com", role: "notary", signedAt: null, sequenceOrder: 4 },
+		]
+		expect(confirmedQuicksignToSignEmails(signers, "christianenp@yopmail.com")).toEqual([
+			"clienttestaccount@yopmail.com",
+			"luketest01@yopmail.com",
+		])
+		expect(
+			toSignUserIdsFromConfirmedQuicksignSigners({
+				signers,
+				emailByUserId: [
+					["dgfg", "clienttestaccount@yopmail.com"],
+					["luke", "luketest01@yopmail.com"],
+					["chano", "chanomontesor@gmail.com"],
+					["enp", "christianenp@yopmail.com"],
+				],
+				enpUserId: "enp",
+				enpEmail: "christianenp@yopmail.com",
+			})
+		).toEqual(new Set(["dgfg", "luke"]))
 	})
 
 	it("still auto-enrolls missing to_sign parties before the ENP confirms", () => {

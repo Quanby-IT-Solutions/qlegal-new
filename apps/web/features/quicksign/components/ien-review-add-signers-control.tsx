@@ -96,8 +96,8 @@ export function IenReviewAddSignersControl({
 	return (
 		<div className="space-y-2">
 			<p className="text-muted-foreground text-[0.6875rem] leading-snug">
-				{formatIenReviewPartySummary(parties)}. Select who still needs to sign and who is already
-				signed (Viewer), just like REN Add Signers.
+				{formatIenReviewPartySummary(parties)}. Select who still needs to sign. Unselected
+				uploaded parties are Viewers, just like REN Add Signers.
 			</p>
 			<Button
 				type="button"
@@ -112,8 +112,8 @@ export function IenReviewAddSignersControl({
 			</Button>
 			{signersConfirmedAt ? (
 				<p className="text-muted-foreground text-[0.6875rem] leading-snug">
-					Signers saved. Plot signature to place fields — to-sign parties are Signers, presigned
-					parties are Viewers, and you sign last.
+					Signers saved. Plot signature to place fields — selected parties are Signers,
+					unselected uploaded parties are Viewers, and you sign last.
 				</p>
 			) : (
 				<p className="text-muted-foreground text-[0.6875rem] leading-snug">

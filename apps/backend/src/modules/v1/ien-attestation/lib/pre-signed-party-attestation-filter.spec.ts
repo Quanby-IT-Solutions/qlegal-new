@@ -59,6 +59,42 @@ describe("partyRequiresIenAttestation", () => {
 		).toBe(false)
 	})
 
+	it("requires attestation for a promoted pre_signed party selected as a signer", () => {
+		expect(
+			partyRequiresIenAttestation({
+				reviewStatus: "pre_signed",
+				hasQsRow: true,
+				qsSignedAt: null,
+				msrStatus: "pending",
+				confirmedToSign: true,
+			})
+		).toBe(true)
+	})
+
+	it("skips attestation for a demoted to_sign party saved as a viewer", () => {
+		expect(
+			partyRequiresIenAttestation({
+				reviewStatus: "to_sign",
+				hasQsRow: true,
+				qsSignedAt: new Date(),
+				msrStatus: "signed",
+				confirmedToSign: false,
+			})
+		).toBe(false)
+	})
+
+	it("still requires attestation after a confirmed to-sign party finishes the document", () => {
+		expect(
+			partyRequiresIenAttestation({
+				reviewStatus: "pre_signed",
+				hasQsRow: true,
+				qsSignedAt: new Date(),
+				msrStatus: "signed",
+				confirmedToSign: true,
+			})
+		).toBe(true)
+	})
+
 	it("excludes already-signed MSR viewers when there is no review or QS row", () => {
 		expect(
 			partyRequiresIenAttestation({

@@ -6,6 +6,7 @@ import {
 	buildIenReviewSignerParticipants,
 	formatIenReviewPartySummary,
 	ienReviewPartyUserId,
+	savedIenReviewSignerCounts,
 	selectedIenReviewUserIdsFromSignatories,
 	signerRolesFromIenReviewParticipants,
 } from "./ien-review-add-signers"
@@ -127,5 +128,70 @@ describe("buildIenReviewSignerParticipants", () => {
 				},
 			],
 		})
+	})
+	it("treats the ENP modal selection as source of truth, even when it promotes a pre_signed party", () => {
+		const parties = [
+			{
+				partyIndex: 0,
+				name: "chanosfdsa montesor",
+				firstName: "chanosfdsa",
+				lastName: "montesor",
+				email: "chanomontesor@gmail.com",
+				signingStatus: "pre_signed" as const,
+				signedAt: "2026-11-01",
+				signedLocation: "Cebu",
+			},
+			{
+				partyIndex: 1,
+				name: "Luke Client",
+				firstName: "Luke",
+				lastName: "Client",
+				email: "luketest01@yopmail.com",
+				role: "client" as const,
+				signingStatus: "pre_signed" as const,
+				signedAt: "2026-11-01",
+				signedLocation: "Cebu",
+			},
+			{
+				partyIndex: 2,
+				name: "dgfg fdgbn",
+				firstName: "dgfg",
+				lastName: "fdgbn",
+				email: "clienttestaccount@yopmail.com",
+				role: "client" as const,
+				signingStatus: "to_sign" as const,
+				signedAt: null,
+				signedLocation: null,
+			},
+		]
+		const participants = buildIenReviewSignerParticipants({
+			parties,
+			party0Email: "chanomontesor@gmail.com",
+			enp,
+		})
+		const dgfgId = ienReviewPartyUserId("clienttestaccount@yopmail.com")
+		const lukeId = ienReviewPartyUserId("luketest01@yopmail.com")
+		const payload = buildIenReviewSetQuoteSignersInput({
+			selectedUserIds: [dgfgId, lukeId, enp.userId],
+			roles: signerRolesFromIenReviewParticipants(participants),
+			participants,
+			enpUserId: enp.userId,
+		})
+		expect(payload.additionalPrincipals.map(row => row.email)).toEqual([
+			"clienttestaccount@yopmail.com",
+			"luketest01@yopmail.com",
+		])
+		expect(payload.presignedViewers.map(row => row.email)).toEqual(["chanomontesor@gmail.com"])
+		expect(
+			formatIenReviewPartySummary(
+				parties,
+				savedIenReviewSignerCounts([
+					{ role: "principal", signedAt: null },
+					{ role: "principal", signedAt: null },
+					{ role: "principal", signedAt: "2026-11-01" },
+					{ role: "notary", signedAt: null },
+				])
+			)
+		).toBe("3 uploaded parties — 2 still need to sign — 1 already signed (Viewer)")
 	})
 })

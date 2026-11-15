@@ -148,7 +148,13 @@ export function buildIenReviewSignerParticipants(args: {
 }
 
 export function defaultIenReviewSelectedUserIds(participants: SignerParticipant[]): string[] {
-	return participants.map(participant => participant.userId)
+	return participants
+		.filter(
+			participant =>
+				participant.role === "enp" ||
+				participant.signingStatus !== "pre_signed"
+		)
+		.map(participant => participant.userId)
 }
 
 export function selectedIenReviewUserIdsFromSignatories(args: {
@@ -220,15 +226,29 @@ export function buildIenReviewSetQuoteSignersInput(args: {
 			lastName: names.lastName,
 			email: participant.email,
 		}
-		if (participant.signingStatus === "pre_signed") {
-			presignedViewers.push(row)
-			continue
-		}
 		if ((args.roles[userId] ?? participant.intendedSignerRole) === "witness") {
 			witnesses.push(row)
 		} else {
 			additionalPrincipals.push(row)
 		}
+	}
+	for (const participant of args.participants) {
+		if (participant.userId === args.enpUserId) continue
+		const email = normalizeEmail(participant.email)
+		if (!email || seen.has(email)) continue
+		seen.add(email)
+		const names = splitIenReviewPartyName({
+			partyIndex: 0,
+			name: participant.displayName,
+			email: participant.email,
+			signedAt: participant.signedAt ?? null,
+			signedLocation: participant.signedLocation ?? null,
+		})
+		presignedViewers.push({
+			firstName: names.firstName,
+			lastName: names.lastName,
+			email: participant.email,
+		})
 	}
 	return {
 		additionalPrincipals,
@@ -238,11 +258,26 @@ export function buildIenReviewSetQuoteSignersInput(args: {
 	}
 }
 
-export function formatIenReviewPartySummary(parties: IenReviewUploadParty[]): string {
-	const toSign = parties.filter(party => party.signingStatus === "to_sign").length
-	const presigned = parties.filter(party => party.signingStatus === "pre_signed").length
+export function formatIenReviewPartySummary(
+	parties: IenReviewUploadParty[],
+	saved?: { toSignCount: number; viewerCount: number } | null
+): string {
+	const toSign = saved ? saved.toSignCount : parties.filter(party => party.signingStatus === "to_sign").length
+	const presigned = saved
+		? saved.viewerCount
+		: parties.filter(party => party.signingStatus === "pre_signed").length
 	const parts = [`${parties.length} uploaded part${parties.length === 1 ? "y" : "ies"}`]
 	if (toSign) parts.push(`${toSign} still need to sign`)
 	if (presigned) parts.push(`${presigned} already signed (Viewer)`)
 	return parts.join(" — ")
+}
+
+export function savedIenReviewSignerCounts(
+	signatories: Array<{ role?: string | null; signedAt?: string | null }>
+): { toSignCount: number; viewerCount: number } {
+	const parties = signatories.filter(signatory => signatory.role !== "notary")
+	return {
+		toSignCount: parties.filter(signatory => !signatory.signedAt).length,
+		viewerCount: parties.filter(signatory => Boolean(signatory.signedAt)).length,
+	}
 }

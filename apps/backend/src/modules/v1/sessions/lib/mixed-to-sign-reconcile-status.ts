@@ -12,16 +12,16 @@ export function mixedToSignReconcileFields(existingStatus: string | null | undef
 }
 
 /**
- * After the ENP confirms the signer list, unselected people (to_sign or
- * viewers) must not be auto-enrolled. Already-assigned rows may still be
- * updated (role, order) and keep their signed status.
+ * After the ENP confirms the signer list, `toSignUserIds` is the selected
+ * QuickSign unsigned roster. Missing people in that set must still be inserted
+ * so they block the ENP. Unselected parties are simply omitted from the set.
  */
 export function shouldEnrollMixedToSignParty(args: {
 	signersConfirmed: boolean
 	alreadyAssigned: boolean
 }): "update" | "insert" | "skip" {
 	if (args.alreadyAssigned) return "update"
-	if (args.signersConfirmed) return "skip"
+	void args.signersConfirmed
 	return "insert"
 }
 
@@ -31,8 +31,48 @@ export function assignedToSignUserIds(args: {
 	toSignUserIds: Iterable<string>
 	assignedUserIds: Iterable<string>
 }): Set<string> {
-	const all = new Set(args.toSignUserIds)
-	if (!args.signersConfirmed) return all
-	const assigned = new Set(args.assignedUserIds)
-	return new Set([...all].filter(id => assigned.has(id)))
+	void args.signersConfirmed
+	void args.assignedUserIds
+	return new Set(args.toSignUserIds)
+}
+
+export function confirmedQuicksignToSignEmails(
+	signers: Array<{
+		email: string
+		role?: string | null
+		signedAt?: Date | string | null
+		sequenceOrder?: number | null
+	}>,
+	enpEmail?: string | null
+): string[] {
+	const enp = enpEmail?.trim().toLowerCase() ?? ""
+	return signers
+		.filter(signer => signer.role !== "notary")
+		.filter(signer => !signer.signedAt)
+		.filter(signer => {
+			const email = signer.email.trim().toLowerCase()
+			return Boolean(email) && email !== enp
+		})
+		.sort((a, b) => (a.sequenceOrder ?? 0) - (b.sequenceOrder ?? 0))
+		.map(signer => signer.email.trim().toLowerCase())
+}
+
+export function toSignUserIdsFromConfirmedQuicksignSigners(args: {
+	signers: Array<{
+		email: string
+		role?: string | null
+		signedAt?: Date | string | null
+		sequenceOrder?: number | null
+	}>
+	emailByUserId: Iterable<[string, string]>
+	enpUserId?: string | null
+	enpEmail?: string | null
+}): Set<string> {
+	const emails = new Set(confirmedQuicksignToSignEmails(args.signers, args.enpEmail))
+	const ids = new Set<string>()
+	for (const [userId, email] of args.emailByUserId) {
+		if (emails.has(email.trim().toLowerCase())) ids.add(userId)
+	}
+	if (args.enpUserId) ids.delete(args.enpUserId)
+	return ids
 }
