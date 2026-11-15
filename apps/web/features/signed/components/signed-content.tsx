@@ -403,6 +403,7 @@ function SignedSessionCard({
 													documentFileId={doc.documentFileId}
 													documentTitle={doc.documentTitle}
 													documentPassword={doc.documentPassword}
+													qsignVerificationCode={doc.qsignVerificationCode ?? null}
 													ctcRequest={doc.ctcRequest}
 													voidRequest={doc.voidRequest}
 													canRequestVoid={Boolean(doc.registryActId)}

@@ -22,6 +22,7 @@ import {
 } from "@/features/appointments/lib/open-notarized-pdf"
 import { useNotarizedPdfViewCooldown } from "@/features/appointments/lib/use-notarized-pdf-view-cooldown"
 import { VerifyDocumentLink } from "@/features/document-verification/components/verify-document-link"
+import { QsignViewSettingControl } from "@/features/document-verification/qsign/components/qsign-view-setting-control"
 import { env } from "@/env"
 
 import { CtcPaymentPanel } from "./ctc-payment-panel"
@@ -31,6 +32,8 @@ interface SignedDocumentActionsProps {
 	documentFileId: string
 	documentTitle: string
 	documentPassword: string | null
+	/** `QS-XXXXX-XXXXX` when sealed on our own verify page; enables "Who can view". */
+	qsignVerificationCode?: string | null
 	ctcRequest: SignedDocumentCtcRequest | null
 	voidRequest: SignedDocumentVoidRequest | null
 	canRequestVoid: boolean
@@ -133,6 +136,7 @@ export function SignedDocumentActions({
 	documentFileId,
 	documentTitle,
 	documentPassword,
+	qsignVerificationCode = null,
 	ctcRequest,
 	voidRequest,
 	canRequestVoid,
@@ -150,6 +154,7 @@ export function SignedDocumentActions({
 	const [downloading, setDownloading] = React.useState(false)
 	const notarizedView = useNotarizedPdfViewCooldown()
 	const [payOpen, setPayOpen] = React.useState(false)
+	const [viewSettingOpen, setViewSettingOpen] = React.useState(false)
 	const ctcPending = ctcRequest?.outcome === "pending"
 	const ctcGranted = ctcRequest?.outcome === "granted"
 	const quoteReady = Boolean(ctcRequest?.quoteSentAt)
@@ -278,6 +283,17 @@ export function SignedDocumentActions({
 				<VerifyDocumentLink variant="outline" size="sm">
 					Verify
 				</VerifyDocumentLink>
+				{qsignVerificationCode && !isVoided ? (
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						onClick={() => setViewSettingOpen(true)}
+						title="Choose whether people who scan the QR can open the full document"
+					>
+						Who can view
+					</Button>
+				) : null}
 				{canRequestVoid && !voidPending && !isVoided ? (
 					<Button
 						type="button"
@@ -304,6 +320,20 @@ export function SignedDocumentActions({
 			</div>
 
 			{statusNotes.length > 0 ? <div className="space-y-1">{statusNotes}</div> : null}
+
+			{qsignVerificationCode ? (
+				<Dialog open={viewSettingOpen} onOpenChange={setViewSettingOpen}>
+					<DialogContent className="sm:max-w-md">
+						<DialogHeader className="text-left">
+							<DialogTitle>Who can view this document</DialogTitle>
+							<DialogDescription>
+								{docName} · <span className="font-mono">{qsignVerificationCode}</span>
+							</DialogDescription>
+						</DialogHeader>
+						{viewSettingOpen ? <QsignViewSettingControl code={qsignVerificationCode} /> : null}
+					</DialogContent>
+				</Dialog>
+			) : null}
 
 			{ctcRequest && paymentDue ? (
 				<Dialog open={payOpen} onOpenChange={setPayOpen}>

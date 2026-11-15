@@ -24,6 +24,7 @@ import {
 	CardTitle,
 } from "@/core/components/ui/card"
 
+import { remainingLabel } from "../lib/document-view-setting-client"
 import { formatManilaDateTime, formatRoleLabel } from "../lib/format"
 
 const MANILA_DATE = new Intl.DateTimeFormat("en-PH", {
@@ -207,18 +208,50 @@ export function QsignVerificationNotFound({ result }: { result: DocumentVerifica
 	)
 }
 
-/** The parties' gated area, until the Tier 2 email code replaces the password. */
-export function QsignFullRecordPrompt({ onOpen }: { onOpen: () => void }) {
+/** "View document" under the public card, as the principal's view setting allows. */
+export function QsignFullRecordPrompt({
+	view,
+	onOpen,
+}: {
+	view: DocumentVerificationVerified["fullDocumentView"]
+	onOpen: () => void
+}) {
+	if (!view.allowed && !view.viewerIsParty) {
+		return (
+			<Alert className="print:hidden">
+				<HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} />
+				<AlertTitle>Full document not shared</AlertTitle>
+				<AlertDescription>
+					<p>
+						The principal has not allowed others to open the full document
+						{view.mode === "off" ? "" : " right now (the viewing window has ended)"}. The
+						verified record above still confirms the notarization. Parties and the notary can
+						open the document by signing in.
+					</p>
+				</AlertDescription>
+			</Alert>
+		)
+	}
+	const left = view.allowed ? remainingLabel(view.expiresAt) : null
 	return (
 		<Alert className="print:hidden">
 			<HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} />
 			<AlertTitle>View the full document</AlertTitle>
 			<AlertDescription>
 				<p>
-					The document itself, its signing history, signers and certificate of completion are
-					available to the parties and the notary with the 12-character document password sent with
-					the notarized copy.
+					The document itself, its signing history, signers and certificate of completion open
+					with the 12-character document password sent with the notarized copy.
 				</p>
+				{left && view.expiresAt ? (
+					<p className="mt-1">
+						The principal allows viewing until {formatManilaDateTime(view.expiresAt)} ({left}).
+					</p>
+				) : null}
+				{!view.allowed ? (
+					<p className="mt-1">
+						Viewing is turned off for others; as a party to this document you can still open it.
+					</p>
+				) : null}
 				<Button type="button" size="sm" className="mt-3" onClick={onOpen}>
 					View document
 				</Button>
