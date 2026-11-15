@@ -64,12 +64,10 @@ export function isUploadPartyToSign(
 }
 
 /**
- * On a pre_signed IEN document, a checked party who uploaded as already signed
- * is always a DocOnChain Viewer. A checked non-presigned party is a Signer.
- * After Add Signers is saved, `signedAt` records that split (null = Signer,
- * set = Viewer), but an upload `pre_signed` tag must never become a Signer.
- * Live IEN guests are always Signers. Unchecked parties are omitted by the
- * caller and are not in this roster.
+ * On a pre_signed document, already-signed / selected-viewer guests are DocOnChain
+ * Viewers. After the ENP confirms Add Signers, `signedAt` is the source of truth
+ * (null = Signer, set = Viewer), even if the upload tag disagrees. Unsigned
+ * `to_sign` guests (and live IEN) are Signers.
  */
 export function plotDoconchainRoleForGuest(args: {
 	preSignedDocument: boolean
@@ -79,9 +77,9 @@ export function plotDoconchainRoleForGuest(args: {
 	signersConfirmed?: boolean
 }): "Signer" | "Viewer" {
 	if (!args.preSignedDocument) return "Signer"
-	if (args.signingStatus === "pre_signed") return "Viewer"
 	if (args.signersConfirmed) return args.signedAt ? "Viewer" : "Signer"
 	if (args.signingStatus === "to_sign") return "Signer"
+	if (args.signingStatus === "pre_signed") return "Viewer"
 	if (args.signedAt) return "Viewer"
 	// Upload details present but this guest has no status: treat as still needing to sign.
 	// No review details: keep the legacy pre-signed default (Viewer).
@@ -256,6 +254,7 @@ export function planReviewDocumentSigners(args: {
 }):
 	| { ok: true; toSign: PlannedReviewSigner[]; viewers: PlannedReviewSigner[] }
 	| { ok: false; error: string } {
+	void args.signingMode
 	const enpEmail = normalizePlotEmail(args.enpEmail)
 	const partiesByEmail = new Map<string, ReviewUploadParty>()
 	for (const party of args.uploadParties) {
@@ -265,7 +264,6 @@ export function planReviewDocumentSigners(args: {
 	}
 
 	const toSign: PlannedReviewSigner[] = []
-	const viewers: PlannedReviewSigner[] = []
 	const seen = new Set<string>()
 	for (const raw of args.selectedToSignEmails) {
 		const email = normalizePlotEmail(raw)
@@ -281,14 +279,10 @@ export function planReviewDocumentSigners(args: {
 		const names = splitPlotSignerName(party)
 		const role: "principal" | "witness" =
 			party.partyIndex === 0 || party.role === "client" ? "principal" : party.role === "witness" ? "witness" : "principal"
-		// IEN pre_signed: a checked presigned party is a Viewer, never a Signer.
-		if (args.signingMode === "pre_signed" && party.signingStatus === "pre_signed") {
-			viewers.push({ ...names, email, role })
-		} else {
-			toSign.push({ ...names, email, role })
-		}
+		toSign.push({ ...names, email, role })
 	}
 
+	const viewers: PlannedReviewSigner[] = []
 	for (const raw of args.presignedViewers) {
 		const email = normalizePlotEmail(raw.email)
 		if (!email || seen.has(email)) continue

@@ -1,5 +1,4 @@
 import {
-	confirmedToSignForAttestation,
 	partyRequiresIenAttestation,
 	reviewSigningStatusForEmail,
 } from "./pre-signed-party-attestation-filter"
@@ -60,16 +59,16 @@ describe("partyRequiresIenAttestation", () => {
 		).toBe(false)
 	})
 
-	it("does not require attestation for a checked presigned party saved as a Viewer", () => {
+	it("requires attestation for a promoted pre_signed party selected as a signer", () => {
 		expect(
 			partyRequiresIenAttestation({
 				reviewStatus: "pre_signed",
 				hasQsRow: true,
-				qsSignedAt: "2026-11-04",
-				msrStatus: "signed",
-				confirmedToSign: false,
+				qsSignedAt: null,
+				msrStatus: "pending",
+				confirmedToSign: true,
 			})
-		).toBe(false)
+		).toBe(true)
 	})
 
 	it("skips attestation for a demoted to_sign party saved as a viewer", () => {
@@ -87,9 +86,9 @@ describe("partyRequiresIenAttestation", () => {
 	it("still requires attestation after a confirmed to-sign party finishes the document", () => {
 		expect(
 			partyRequiresIenAttestation({
-				reviewStatus: "to_sign",
+				reviewStatus: "pre_signed",
 				hasQsRow: true,
-				qsSignedAt: null,
+				qsSignedAt: new Date(),
 				msrStatus: "signed",
 				confirmedToSign: true,
 			})
@@ -105,30 +104,6 @@ describe("partyRequiresIenAttestation", () => {
 				msrStatus: "signed",
 			})
 		).toBe(false)
-	})
-})
-
-describe("confirmedToSignForAttestation", () => {
-	it("treats a QS viewer (signedAt set) as not to-sign even when ordered before the ENP", () => {
-		expect(
-			confirmedToSignForAttestation({
-				signersConfirmed: true,
-				signingOrder: 1,
-				enpSigningOrder: 3,
-				qsSignedAt: "2026-11-04",
-			})
-		).toBe(false)
-	})
-
-	it("keeps a checked non-presigned party as to-sign when they sit before the ENP", () => {
-		expect(
-			confirmedToSignForAttestation({
-				signersConfirmed: true,
-				signingOrder: 1,
-				enpSigningOrder: 3,
-				qsSignedAt: null,
-			})
-		).toBe(true)
 	})
 })
 

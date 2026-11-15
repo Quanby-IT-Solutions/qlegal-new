@@ -226,15 +226,29 @@ export function buildIenReviewSetQuoteSignersInput(args: {
 			lastName: names.lastName,
 			email: participant.email,
 		}
-		if (participant.signingStatus === "pre_signed") {
-			presignedViewers.push(row)
-			continue
-		}
 		if ((args.roles[userId] ?? participant.intendedSignerRole) === "witness") {
 			witnesses.push(row)
 		} else {
 			additionalPrincipals.push(row)
 		}
+	}
+	for (const participant of args.participants) {
+		if (participant.userId === args.enpUserId) continue
+		const email = normalizeEmail(participant.email)
+		if (!email || seen.has(email)) continue
+		seen.add(email)
+		const names = splitIenReviewPartyName({
+			partyIndex: 0,
+			name: participant.displayName,
+			email: participant.email,
+			signedAt: participant.signedAt ?? null,
+			signedLocation: participant.signedLocation ?? null,
+		})
+		presignedViewers.push({
+			firstName: names.firstName,
+			lastName: names.lastName,
+			email: participant.email,
+		})
 	}
 	return {
 		additionalPrincipals,

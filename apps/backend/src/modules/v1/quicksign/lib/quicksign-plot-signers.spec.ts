@@ -173,64 +173,41 @@ describe("buildQuicksignDoconchainPlotPayload", () => {
 			})
 		).toBe(false)
 	})
-	it("document(245): checked presigned is a Viewer and unchecked parties are left off the plot", () => {
+	it("uses the ENP selection as source of truth, including a promoted pre_signed party", () => {
 		const uploadParties = [
-			{ partyIndex: 0, name: "Luke Client", firstName: "Luke", lastName: "Client", email: "luketest01@yopmail.com", role: "client" as const, signingStatus: "to_sign" as const, signedAt: null },
-			{ partyIndex: 1, name: "dasdzxc zxczxc", firstName: "dasdzxc", lastName: "zxczxc", email: "clienttestaccount@yopmail.com", role: "client" as const, signingStatus: "pre_signed" as const, signedAt: "2026-11-04" },
-			{ partyIndex: 2, name: "asdasd zxczxvbvvbv", firstName: "asdasd", lastName: "zxczxvbvvbv", email: "chanomontesor@gmail.com", role: "client" as const, signingStatus: "pre_signed" as const, signedAt: "2026-11-04" },
+			{ partyIndex: 0, name: "chanosfdsa montesor", firstName: "chanosfdsa", lastName: "montesor", email: "chanomontesor@gmail.com", signingStatus: "pre_signed" as const, signedAt: "2026-11-01", signedLocation: "Cebu" },
+			{ partyIndex: 1, name: "Luke Client", firstName: "dsvfbc", lastName: "bv dfvgbvn", email: "luketest01@yopmail.com", role: "client" as const, signingStatus: "pre_signed" as const, signedAt: "2026-11-01", signedLocation: "Cebu" },
+			{ partyIndex: 2, name: "dgfg fdgbn", firstName: "dgfg", lastName: "fdgbn", email: "clienttestaccount@yopmail.com", role: "client" as const, signingStatus: "to_sign" as const, signedAt: null, signedLocation: null },
 		]
 		const planned = planReviewDocumentSigners({
-			selectedToSignEmails: ["luketest01@yopmail.com", "clienttestaccount@yopmail.com"],
-			presignedViewers: [],
+			selectedToSignEmails: ["clienttestaccount@yopmail.com", "luketest01@yopmail.com"],
+			presignedViewers: [{ email: "chanomontesor@gmail.com" }],
 			uploadParties,
-			party0Email: "luketest01@yopmail.com",
+			party0Email: "chanomontesor@gmail.com",
 			enpEmail: "christianenp@yopmail.com",
 			signingMode: "pre_signed",
 		})
 		expect(planned.ok).toBe(true)
 		if (!planned.ok) return
-		expect(planned.toSign.map(row => row.email)).toEqual(["luketest01@yopmail.com"])
-		expect(planned.viewers.map(row => row.email)).toEqual(["clienttestaccount@yopmail.com"])
-		expect(planned.toSign.concat(planned.viewers).map(row => row.email)).not.toContain(
-			"chanomontesor@gmail.com"
-		)
-		expect(
-			plotDoconchainRoleForGuest({
-				preSignedDocument: true,
-				signingStatus: "pre_signed" as const,
-				signedAt: null,
-				signersConfirmed: true,
-			})
-		).toBe("Viewer")
-		expect(
-			plotDoconchainRoleForGuest({
-				preSignedDocument: true,
-				signingStatus: "to_sign" as const,
-				signedAt: null,
-				signersConfirmed: true,
-			})
-		).toBe("Signer")
+		expect(planned.toSign.map(row => row.email)).toEqual(["clienttestaccount@yopmail.com", "luketest01@yopmail.com"])
+		expect(planned.viewers.map(row => row.email)).toEqual(["chanomontesor@gmail.com"])
+		expect(plotDoconchainRoleForGuest({ preSignedDocument: true, signingStatus: "pre_signed" as const, signedAt: null, signersConfirmed: true })).toBe("Signer")
+		expect(plotDoconchainRoleForGuest({ preSignedDocument: true, signingStatus: "to_sign" as const, signedAt: "2026-11-01", signersConfirmed: true })).toBe("Viewer")
 		const payload = buildQuicksignDoconchainPlotPayload({
 			preSignedDocument: true,
 			signersConfirmed: true,
 			enp,
 			guests: [
-				{ email: "luketest01@yopmail.com", firstName: "Luke", lastName: "Client", role: "principal" as const, signingStatus: "to_sign" as const, signedAt: null },
-				{ email: "clienttestaccount@yopmail.com", firstName: "dasdzxc", lastName: "zxczxc", role: "principal" as const, signingStatus: "pre_signed" as const, signedAt: "2026-11-04" },
+				{ email: "clienttestaccount@yopmail.com", firstName: "dgfg", lastName: "fdgbn", role: "principal" as const, signingStatus: "to_sign" as const, signedAt: null },
+				{ email: "luketest01@yopmail.com", firstName: "dsvfbc", lastName: "bv dfvgbvn", role: "principal" as const, signingStatus: "pre_signed" as const, signedAt: null },
+				{ email: "chanomontesor@gmail.com", firstName: "chanosfdsa", lastName: "montesor", role: "principal" as const, signingStatus: "pre_signed" as const, signedAt: "2026-11-01" },
 			],
 		})
 		expect(payload.signers.map(row => [row.email, row.signerRole, row.signingOrder])).toEqual([
-			["luketest01@yopmail.com", "Signer", 1],
+			["clienttestaccount@yopmail.com", "Signer", 1],
+			["luketest01@yopmail.com", "Signer", 2],
 		])
-		expect(payload.viewers.map(row => [row.email, row.signerRole])).toEqual([
-			["clienttestaccount@yopmail.com", "Viewer"],
-		])
-		expect(payload.enp).toMatchObject({
-			email: "christianenp@yopmail.com",
-			signerRole: "Signer",
-			sequence: 1,
-			signingOrder: 2,
-		})
-		expect(payload.orderedLiveEmails).toEqual(["luketest01@yopmail.com"])
+		expect(payload.viewers.map(row => [row.email, row.signerRole])).toEqual([["chanomontesor@gmail.com", "Viewer"]])
+		expect(payload.enp).toMatchObject({ email: "christianenp@yopmail.com", signerRole: "Signer", sequence: 1, signingOrder: 3 })
 	})
 })
