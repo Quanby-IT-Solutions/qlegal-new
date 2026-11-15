@@ -64,8 +64,9 @@ interface QsignPublicVerificationProps {
 }
 
 /**
- * Tier 1 result card (SC QR Verification V3): VERIFIED plus the public notarial record.
- * No password: this is what anyone holding the QR or printed code may see. Printable.
+ * Tier 1 result card (SC QR Verification V3): VERIFIED plus the public notarial record,
+ * or a red VOIDED status when the notary marked the Notarial Book entry void. No password:
+ * this is what anyone holding the QR or printed code may see. Printable.
  */
 export function QsignPublicVerification({ result }: QsignPublicVerificationProps) {
 	const parties = result.parties
@@ -73,21 +74,29 @@ export function QsignPublicVerification({ result }: QsignPublicVerificationProps
 		<Card className="print:border-0 print:shadow-none">
 			<CardHeader className="gap-3">
 				<div className="flex flex-wrap items-center gap-2">
-					<Badge className="gap-1 bg-emerald-600 px-2.5 py-1 text-sm text-white dark:bg-emerald-500">
-						<HugeiconsIcon icon={CheckmarkCircle02Icon} strokeWidth={2} />
-						VERIFIED
-					</Badge>
+					{result.entryVoided ? (
+						<Badge className="gap-1 bg-red-600 px-2.5 py-1 text-sm text-white print:border print:border-red-600 print:bg-transparent print:text-red-700 dark:bg-red-500">
+							<HugeiconsIcon icon={Alert02Icon} strokeWidth={2} />
+							VOIDED
+						</Badge>
+					) : (
+						<Badge className="gap-1 bg-emerald-600 px-2.5 py-1 text-sm text-white dark:bg-emerald-500">
+							<HugeiconsIcon icon={CheckmarkCircle02Icon} strokeWidth={2} />
+							VERIFIED
+						</Badge>
+					)}
 					<span className="text-muted-foreground font-mono text-xs">{result.verificationCode}</span>
 				</div>
 				<CardTitle className="text-xl leading-tight sm:text-2xl">{result.document.title}</CardTitle>
 				<CardDescription>
-					This document was electronically notarized and sealed on this platform. The details below
-					are the public record of the notarial act.
+					{result.entryVoided
+						? "This document was electronically notarized and sealed on this platform, but its Notarial Book entry has since been voided. The details below are the public record of the original notarial act."
+						: "This document was electronically notarized and sealed on this platform. The details below are the public record of the notarial act."}
 				</CardDescription>
 				{result.entryVoided ? (
 					<Alert variant="destructive">
 						<HugeiconsIcon icon={Alert02Icon} strokeWidth={2} />
-						<AlertTitle>Notarial book entry marked void</AlertTitle>
+						<AlertTitle>VOIDED: do not rely on this document</AlertTitle>
 						<AlertDescription>
 							The notary public recorded this entry as void in the Electronic Notarial Book. Contact
 							the notary before relying on this document.

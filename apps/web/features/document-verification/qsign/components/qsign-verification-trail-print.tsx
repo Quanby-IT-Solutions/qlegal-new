@@ -109,6 +109,16 @@ export function QsignVerificationTrailPrint({
 					label="Notarial Registry ID (NRID)"
 					value={doc.notarialRegistryId ?? "Pending SC sync"}
 				/>
+				<Field
+					label="Notarial Book status"
+					value={
+						doc.entryVoided ? (
+							<span className="font-semibold text-red-600 print:text-red-700">VOIDED</span>
+						) : (
+							"Active"
+						)
+					}
+				/>
 				<Field label="Exported at" value={formatManilaDateTime(data.exportedAt)} />
 				<Field label="Exported by" value={data.exportedBy} />
 				<Field label="Filters" value={filterText} />
