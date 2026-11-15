@@ -408,6 +408,13 @@ export type {
 	LocationVerificationDetails,
 	VerifyLocationInput,
 	VerifyLocationResult,
+	VerifyUploadLocationInput,
+	VpnGateDecision,
+	VpnGateMode,
+} from "./modules/v1/sessions/location-verification.schema.js"
+export {
+	UPLOAD_LOCATION_VERIFICATION_REQUIRED_CODE,
+	UPLOAD_LOCATION_VERIFICATION_REQUIRED_MESSAGE,
 } from "./modules/v1/sessions/location-verification.schema.js"
 export type {
 	CapturePresenceAnchorInput,
@@ -521,7 +528,14 @@ export {
 	type NotarialBookFooterFields,
 } from "./utils/enb-entry-number.js"
 export { formatEnbEntryRequested } from "./utils/enb-entry-requested.js"
-export { manilaBookYearKey, manilaMonthBounds, manilaYearMonth } from "./utils/manila-time.js"
+export {
+	FUTURE_MANILA_CALENDAR_DATE_ERROR,
+	isFutureManilaCalendarYmd,
+	manilaBookYearKey,
+	manilaMonthBounds,
+	manilaTodayKey,
+	manilaYearMonth,
+} from "./utils/manila-time.js"
 export {
 	CALENDAR_YMD_REGEX,
 	CalendarYmdStringSchema,
@@ -536,6 +550,9 @@ export {
 	defaultPreSignedSessionSignerRoles,
 	defaultSessionSignerRolesForSigningMode,
 	expectedSessionSignerCountForDocumentSigning,
+	quotedSessionSignerCountForDocumentSigning,
+	quotedSessionSignerRolesFromDocumentSigning,
+	documentSigningInputFromUnknown,
 	sessionSignerRolesFromDocumentSigning,
 	sessionSignerDisplayNames,
 	migrateSessionSignerRolesToSigningMode,
@@ -1608,3 +1625,4 @@ export type {
 export * from "./modules/v1/partner/partner-linking.schema.js"
 
 export * from "./notario-phase2.js"
+export * from "./notario-phase3.js"

@@ -27,6 +27,8 @@ import {
 	readLandingPendingUploadDraftMeta,
 } from "../lib/landing-pending-upload-draft"
 import { resolveResumeHybridParticipants } from "../lib/resolve-resume-hybrid-participants"
+import { isUploadLocationVerificationRequiredError } from "../lib/upload-location-error"
+import { UPLOAD_LOCATION_LANDING_RESUME_MESSAGE } from "../lib/upload-location-gate-copy"
 import { ClientUploadPhoneDialog, hasProfileMobile } from "./client-upload-phone-gate"
 
 function mutationErrorMessage(error: unknown): string {
@@ -37,6 +39,12 @@ function mutationErrorMessage(error: unknown): string {
 	if (typeof shape.data?.message === "string" && shape.data.message.trim())
 		return shape.data.message
 	return "Could not submit your upload. Try again."
+}
+
+function resumeErrorMessage(error: unknown): string {
+	return isUploadLocationVerificationRequiredError(error)
+		? UPLOAD_LOCATION_LANDING_RESUME_MESSAGE
+		: mutationErrorMessage(error)
 }
 
 export function LandingUploadResumeHandler() {
@@ -210,7 +218,7 @@ export function LandingUploadResumeHandler() {
 
 		void submitPendingDraft().catch(error => {
 			resumeAttemptedRef.current = false
-			toast.error(mutationErrorMessage(error))
+			toast.error(resumeErrorMessage(error))
 		})
 	}, [
 		clearResumeQuery,
@@ -228,7 +236,7 @@ export function LandingUploadResumeHandler() {
 			return
 		}
 		void submitPendingDraft().catch(error => {
-			toast.error(mutationErrorMessage(error))
+			toast.error(resumeErrorMessage(error))
 		})
 	}
 
@@ -248,7 +256,7 @@ export function LandingUploadResumeHandler() {
 					phoneReadyRef.current = true
 					setPhoneDialogOpen(false)
 					void submitPendingDraft().catch(error => {
-						toast.error(mutationErrorMessage(error))
+						toast.error(resumeErrorMessage(error))
 					})
 				}}
 			/>

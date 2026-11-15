@@ -73,7 +73,13 @@ export function NotarizationDocumentInfoFields({
 	showErrors = false,
 	/** Prefills the Copy Request letter when the booking already has an ENP. */
 	enpName,
+	guideKey,
+	holdPurposeError = false,
 }: {
+	/** Guided upload: anchor prefix (`d0`) for this document's fields. */
+	guideKey?: string
+	/** Guided upload: keep "This field is required." hidden until the client leaves or confirms the field. */
+	holdPurposeError?: boolean
 	idPrefix: string
 	value: NotarizationDocumentDetails
 	onChange: (value: NotarizationDocumentDetails) => void
@@ -89,7 +95,11 @@ export function NotarizationDocumentInfoFields({
 	const showFieldErrors = showErrors || started
 	const documentTypeError = showFieldErrors ? fieldErrors.documentTypeSelection : undefined
 	const customDocumentTypeError = showFieldErrors ? fieldErrors.customDocumentType : undefined
-	const purposeError = showFieldErrors ? fieldErrors.purposeOfNotarization : undefined
+	const [purposeAttempted, setPurposeAttempted] = React.useState(false)
+	const purposeHeld = holdPurposeError && !showErrors && !purposeAttempted
+	const purposeError =
+		showFieldErrors && !purposeHeld ? fieldErrors.purposeOfNotarization : undefined
+	const anchor = (name: string) => (guideKey ? `${guideKey}-${name}` : undefined)
 	const isCopyRequest = value.notarizationType === "copy_certification"
 	const [copyFormOpen, setCopyFormOpen] = React.useState(false)
 	const [copyFormData, setCopyFormData] = React.useState<CopyRequestVerificationData>(() => ({
@@ -111,7 +121,7 @@ export function NotarizationDocumentInfoFields({
 
 	return (
 		<div className="space-y-4">
-			<div className="space-y-1.5">
+			<div className="space-y-1.5" data-guide-field={anchor("doc-type")}>
 				<Label htmlFor={`${idPrefix}document-type`}>Select Document Type</Label>
 				<p className="text-muted-foreground text-xs">
 					Select the document type that closely matches your document. If you cannot find a
@@ -144,6 +154,7 @@ export function NotarizationDocumentInfoFields({
 				value={value.notarizationType}
 				onChange={nextType => onChange({ ...value, notarizationType: nextType })}
 				disabled={disabled}
+				guideAnchor={anchor("act")}
 			/>
 			{isCopyRequest ? (
 				<div className="bg-muted/40 space-y-2 rounded-lg border px-3 py-3">
@@ -167,12 +178,16 @@ export function NotarizationDocumentInfoFields({
 				value={copyFormData}
 				onChange={setCopyFormData}
 			/>
-			<div className="space-y-1.5">
+			<div className="space-y-1.5" data-guide-field={anchor("purpose")}>
 				<Label htmlFor={`${idPrefix}purpose`}>Purpose of notarization or notarial request</Label>
 				<Input
 					id={`${idPrefix}purpose`}
 					value={value.purposeOfNotarization}
 					onChange={event => onChange({ ...value, purposeOfNotarization: event.target.value })}
+					onBlur={() => setPurposeAttempted(true)}
+					onKeyDown={event => {
+						if (event.key === "Enter") setPurposeAttempted(true)
+					}}
 					disabled={disabled}
 					placeholder="Why do you need this document notarized or this notarial request?"
 					aria-invalid={purposeError ? true : undefined}
@@ -216,7 +231,7 @@ export function NotarizationAppointmentCard({
 			? appointmentValidation.errors[0]
 			: undefined
 	return (
-		<Card>
+		<Card data-guide-field="appointment">
 			<CardHeader>
 				<CardTitle>Preferred notarization appointment</CardTitle>
 				<CardDescription>One appointment time for every document in this request.</CardDescription>

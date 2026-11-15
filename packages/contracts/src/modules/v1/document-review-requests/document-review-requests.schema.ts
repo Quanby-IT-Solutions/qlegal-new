@@ -1,6 +1,10 @@
 import { z } from "zod"
 
 import {
+	FUTURE_MANILA_CALENDAR_DATE_ERROR,
+	isFutureManilaCalendarYmd,
+} from "../../../utils/manila-time.js"
+import {
 	AppointmentNotarizationTypeEnum,
 	AppointmentPurposeEnum,
 	AppointmentSchema,
@@ -43,8 +47,8 @@ import {
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
 	EXPECTED_SESSION_SIGNER_COUNT_MAX,
 	EXPECTED_SESSION_SIGNER_COUNT_MIN,
-	expectedSessionSignerCountForDocumentSigning,
 	ExpectedSessionSignerCountSchema,
+	quotedSessionSignerCountForDocumentSigning,
 	SessionSignerRoleSchema,
 	SessionSignerRolesSchema,
 	SessionSignerSlotsSchema,
@@ -433,7 +437,7 @@ const PARTY_SIGNING_STATUS_REQUIRED =
 function refineDocumentSigningDetails(
 	value: SigningDetailsDraft,
 	ctx: z.RefinementCtx,
-	options: { requireSigningStatus: boolean }
+	options: { requireSigningStatus: boolean; rejectFutureSignedAt?: boolean }
 ) {
 	if (value.partyStructure === "individual" && value.parties.length !== 1) {
 		ctx.addIssue({
@@ -505,6 +509,17 @@ function refineDocumentSigningDetails(
 				path: ["parties", index, "signedAt"],
 				message: "Signing date is required",
 			})
+		} else if (
+			needsSignedFacts &&
+			party.signedAt &&
+			options.rejectFutureSignedAt &&
+			isFutureManilaCalendarYmd(party.signedAt)
+		) {
+			ctx.addIssue({
+				code: "custom",
+				path: ["parties", index, "signedAt"],
+				message: FUTURE_MANILA_CALENDAR_DATE_ERROR,
+			})
 		}
 	})
 }
@@ -516,7 +531,11 @@ export const DocumentSigningDetailsSchema = DocumentSigningDetailsObjectSchema.s
 
 /** Upload input. Pre-signed with multiple parties must choose a status for every party. */
 export const DocumentSigningDetailsInputSchema = DocumentSigningDetailsObjectSchema.superRefine(
-	(value, ctx) => refineDocumentSigningDetails(value, ctx, { requireSigningStatus: true })
+	(value, ctx) =>
+		refineDocumentSigningDetails(value, ctx, {
+			requireSigningStatus: true,
+			rejectFutureSignedAt: true,
+		})
 )
 
 export type DocumentSigningPartyDetail = z.infer<typeof DocumentSigningPartyDetailSchema>
@@ -708,7 +727,11 @@ export function reconcileSigningDetailsForMode(
 export function isStaleAllUnsignedUnderPreSignedMode(details: unknown): boolean {
 	if (!details || typeof details !== "object" || Array.isArray(details)) return false
 	const record = details as { mode?: unknown; parties?: unknown }
-	if (record.mode !== "pre_signed" || !Array.isArray(record.parties) || record.parties.length === 0) {
+	if (
+		record.mode !== "pre_signed" ||
+		!Array.isArray(record.parties) ||
+		record.parties.length === 0
+	) {
 		return false
 	}
 	return record.parties.every(party => {
@@ -820,6 +843,12 @@ export function applyReplacementSignerStatuses(
 		if (!signedAt || !/^\d{4}-\d{2}-\d{2}/.test(signedAt) || Number.isNaN(Date.parse(signedAt))) {
 			return { ok: false, message: `Enter the date ${party.name} signed the new document.` }
 		}
+		if (isFutureManilaCalendarYmd(signedAt)) {
+			return {
+				ok: false,
+				message: `The date ${party.name} signed the new document can't be in the future.`,
+			}
+		}
 		if (!signedLocation) {
 			return { ok: false, message: `Enter the place ${party.name} signed the new document.` }
 		}
@@ -887,7 +916,7 @@ export function resolveCreateFileSigning(input: {
 	const fallbackMode = input.signingMode === "pre_signed" ? "pre_signed" : "live"
 	const fallbackCount =
 		input.expectedSessionSignerCount ??
-		(fallbackDetails ? expectedSessionSignerCountForDocumentSigning(fallbackDetails) : 2)
+		(fallbackDetails ? quotedSessionSignerCountForDocumentSigning(fallbackDetails) : 2)
 	const hasPerDocument = input.documents.some(doc => doc.signingDetails)
 	if (!hasPerDocument) {
 		const files: CreatedFileSigning[] = input.documents.map(() => ({
@@ -922,7 +951,7 @@ export function resolveCreateFileSigning(input: {
 		return {
 			signingMode,
 			clientSigningMode: signingMode,
-			expectedSessionSignerCount: expectedSessionSignerCountForDocumentSigning(details),
+			expectedSessionSignerCount: quotedSessionSignerCountForDocumentSigning(details),
 			clientSigningDetails: details,
 		}
 	})
@@ -1206,6 +1235,12 @@ export const CreateDocumentReviewRequestSchema = z
 		enpId: z.string().min(1).optional(),
 		/** Present only when the client entered through that ENP's direct upload invite. */
 		enpClientInviteToken: z.string().min(8).max(200).optional(),
+		/**
+		 * Present only when the upload came from an RMS handoff link. The server validates it itself
+		 * (real, unexpired, unused, claimed by the signed-in user, bound to one of `documents`) before
+		 * it skips the upload location check. An invalid token is ignored: the upload stays gated.
+		 */
+		rmsHandoffToken: z.string().min(8).max(200).optional(),
 		/**
 		 * The client picked this ENP from the directory or their firm.
 		 * Do not ask them to accept the same notary twice.
@@ -1578,10 +1613,7 @@ export const CreateEnpInitiatedDocumentReviewSchema = SendDocumentReviewQuoteBas
 			.min(1, "Attach at least one document for notarization.")
 			.max(MAX_DOCUMENT_REVIEW_DOCUMENTS),
 		uploadLimitMb: DocumentUploadLimitMbSchema.optional(),
-		lineItems: z
-			.array(BookingQuoteLineItemSchema)
-			.min(1)
-			.max(MAX_DOCUMENT_REVIEW_DOCUMENTS),
+		lineItems: z.array(BookingQuoteLineItemSchema).min(1).max(MAX_DOCUMENT_REVIEW_DOCUMENTS),
 	})
 	.superRefine((val, ctx) => {
 		val.documents.forEach((doc, index) => {

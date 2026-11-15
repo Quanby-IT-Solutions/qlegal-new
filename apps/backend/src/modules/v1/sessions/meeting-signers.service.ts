@@ -5,6 +5,8 @@ import type { Response } from "express"
 
 import {
 	defaultSignerAppearance,
+	documentSigningInputFromUnknown,
+	expectedSessionSignerCountForDocumentSigning,
 	isQueuedSignerAdmission,
 	orderQueuedSignersBySchedule,
 	signerUsesVideoMeeting,
@@ -91,6 +93,10 @@ import {
 	isPreSignedMeetingDocument,
 } from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
 import {
+	isViewerAssignment,
+	presignedAnnotationsFromSigningDetails,
+} from "@/modules/v1/quicksign/lib/presigned-party-annotations"
+import {
 	presignedHasDoconchainProject,
 	presignedRequiresEnpDoconchainSigning,
 } from "@/modules/v1/quicksign/lib/resolve-quicksign-signing-mode"
@@ -107,6 +113,7 @@ import { canPrepareMeetingSigning } from "@/modules/v1/sessions/lib/can-prepare-
 import {
 	buildDoconchainSignerSequences,
 	enpDoconchainSequence,
+	viewerDoconchainSequence,
 } from "@/modules/v1/sessions/lib/doconchain-signing-sequence"
 import { pinHybridUploaderFirst } from "@/modules/v1/sessions/lib/hybrid-uploader-first"
 import {
@@ -140,6 +147,13 @@ import {
 	isReviewManagedAppointment,
 	REVIEW_MANAGED_PARTICIPANTS_LOCKED_MESSAGE,
 } from "./lib/is-review-managed-appointment"
+import {
+	assignedToSignUserIds,
+	confirmedQuicksignToSignEmails,
+	mixedToSignReconcileFields,
+	shouldEnrollMixedToSignParty,
+	toSignUserIdsFromConfirmedQuicksignSigners,
+} from "./lib/mixed-to-sign-reconcile-status"
 import type { MeetingEnbSigningService } from "./meeting-enb-signing.service"
 
 type MeetingSignerRole = "notary" | "principal" | "witness"
@@ -238,7 +252,8 @@ export class MeetingSignersService {
 
 	async listMeetingSignerParticipants(
 		ctx: QlegalSessionContext | null,
-		meetingId: string
+		meetingId: string,
+		documentId?: string
 	): Promise<MeetingSignerParticipant[]> {
 		const apt = await this.loadAppointmentForMeeting(ctx, meetingId)
 		this.assertAuthenticated(ctx)
@@ -335,6 +350,23 @@ export class MeetingSignersService {
 				sessionMode: apt.sessionMode,
 			})
 		)
+
+		const documentFileId = documentId?.trim()
+		if (documentFileId) {
+			const details = await reviewFileSigningDetailsForAppointmentFile(apt.id, documentFileId)
+			const emailByUserId = new Map(out.map(p => [p.userId, p.email] as const))
+			const annotations = presignedAnnotationsFromSigningDetails(details, {
+				clientUserId: apt.clientUserId,
+				emailByUserId,
+			})
+			for (const participant of out) {
+				const annotation = annotations.get(participant.userId)
+				if (!annotation) continue
+				participant.signingStatus = annotation.signingStatus
+				participant.signedAt = annotation.signedAt
+				participant.signedLocation = annotation.signedLocation
+			}
+		}
 		return out
 	}
 
@@ -413,7 +445,8 @@ export class MeetingSignersService {
 		}
 		if (!this.dcDeclinedDocs.has(declineKey)) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "Signing can only be restarted after a recipient declined the Blockchain document.",
+				message:
+					"Signing can only be restarted after a recipient declined the Blockchain document.",
 			})
 		}
 
@@ -464,7 +497,12 @@ export class MeetingSignersService {
 		ctx: QlegalSessionContext | null,
 		meetingId: string,
 		documentId: string,
-		signers: { userId: string; role: MeetingSignerRole; appearanceMode?: SignerAppearanceMode }[],
+		signers: {
+			userId: string
+			role: MeetingSignerRole
+			appearanceMode?: SignerAppearanceMode
+			participationRole?: "signer" | "viewer"
+		}[],
 		options?: {
 			preservePlottedProject?: boolean
 			quicksignSignerRows?: QuicksignSignerPersistRow[]
@@ -556,7 +594,13 @@ export class MeetingSignersService {
 					eq(meetingSignatureRequests.documentFileObjectId, documentId)
 				)
 			)
-		if (existingSignerRows.length > 0) {
+
+		const isPreSigned = qs?.id
+			? await this.notarizedArchive.isPreSignedQuicksignProject(qs.id)
+			: await isPreSignedMeetingDocument(apt.id, documentId)
+		// Live documents still cannot gain new people mid-session. Pre-signed
+		// documents stay assignable until plot so the ENP can add viewers manually.
+		if (existingSignerRows.length > 0 && !isPreSigned) {
 			const existingSignerIds = new Set(existingSignerRows.map(r => r.signerUserId))
 			for (const s of signers) {
 				if (!existingSignerIds.has(s.userId)) {
@@ -567,10 +611,6 @@ export class MeetingSignersService {
 				}
 			}
 		}
-
-		const isPreSigned = qs?.id
-			? await this.notarizedArchive.isPreSignedQuicksignProject(qs.id)
-			: await isPreSignedMeetingDocument(apt.id, documentId)
 		if (!isPreSigned && !qs?.doconchainProjectUuid) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Initiate the signing process for this document before assigning signers",
@@ -652,6 +692,7 @@ export class MeetingSignersService {
 									userId: preSignedClientPrincipalId,
 									role: "principal" as MeetingSignerRole,
 									appearanceMode: undefined as SignerAppearanceMode | undefined,
+									participationRole: undefined as "signer" | "viewer" | undefined,
 								},
 							]
 						: []),
@@ -659,6 +700,7 @@ export class MeetingSignersService {
 						userId: apt.enpUserId,
 						role: "notary" as MeetingSignerRole,
 						appearanceMode: undefined as SignerAppearanceMode | undefined,
+						participationRole: undefined as "signer" | "viewer" | undefined,
 					},
 				]
 			: [
@@ -666,19 +708,15 @@ export class MeetingSignersService {
 						userId: s.userId,
 						role: (s.role === "witness" ? "witness" : "principal") as MeetingSignerRole,
 						appearanceMode: s.appearanceMode,
+						participationRole: s.participationRole,
 					})),
 					{
 						userId: apt.enpUserId,
 						role: "notary" as MeetingSignerRole,
 						appearanceMode: undefined as SignerAppearanceMode | undefined,
+						participationRole: undefined as "signer" | "viewer" | undefined,
 					},
 				]
-
-		if (orderedSigners.length > maxSigners) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: `This document allows up to ${maxSigners} signers (set when you sent the quote).`,
-			})
-		}
 
 		const userMeta = await this.loadSignerUserMeta(orderedSigners.map(s => s.userId))
 		for (const s of orderedSigners) {
@@ -695,6 +733,31 @@ export class MeetingSignersService {
 		const toSignUserIds = isPreSigned
 			? await this.loadToSignUserIds(apt.id, documentId, apt.clientUserId, userMeta)
 			: new Set<string>()
+
+		if (isPreSigned) {
+			const details = await reviewFileSigningDetailsForAppointmentFile(apt.id, documentId)
+			const parsed = documentSigningInputFromUnknown(details)
+			const liveCap = expectedSessionSignerCountForDocumentSigning({
+				mode: "pre_signed",
+				parties: parsed?.parties ?? [],
+			})
+			maxSigners = Math.max(maxSigners, liveCap)
+		}
+
+		const capCount = orderedSigners.filter(s => {
+			if (s.userId === apt.enpUserId) return true
+			return !isViewerAssignment({
+				isEnp: false,
+				isPreSignedDocument: isPreSigned,
+				isToSign: toSignUserIds.has(s.userId),
+				participationRole: s.participationRole,
+			})
+		}).length
+		if (capCount > maxSigners) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: `This document allows up to ${maxSigners} signers (set when you sent the quote).`,
+			})
+		}
 
 		if (!isPreSigned) {
 			const projectUuid = quicksignProject.doconchainProjectUuid?.trim()
@@ -726,12 +789,13 @@ export class MeetingSignersService {
 						: s.role === "notary"
 							? "notary"
 							: "principal"
-			/** Pre-signed paper docs: parties do not sign on DocOnChain — mark them ready for ENB. */
-			const preSignedPartyAlreadySigned =
-				isPreSigned &&
-				(role === "principal" || role === "witness") &&
-				s.userId !== apt.enpUserId &&
-				!toSignUserIds.has(s.userId)
+			/** Pre-signed parties are document viewers: no required signature / not in all-signed. */
+			const preSignedPartyAlreadySigned = isViewerAssignment({
+				isEnp: s.userId === apt.enpUserId || role === "notary",
+				isPreSignedDocument: isPreSigned,
+				isToSign: toSignUserIds.has(s.userId),
+				participationRole: s.participationRole,
+			})
 			const appearanceMode =
 				role === "notary"
 					? null
@@ -831,36 +895,25 @@ export class MeetingSignersService {
 					userId: s.userId,
 					role: s.role as MeetingSignerRole,
 				}))
-			// Persist invitees onto MSR so ENB pad / attestation include them after plot/assign.
-			const invitedViewers = await this.ensurePresignedInvitedPartiesAsMeetingSigners({
-				appointmentId: apt.id,
-				documentId,
-				enpUserId: apt.enpUserId,
-			})
-			const viewers = [
-				...guestSigners.filter(s => !toSignUserIds.has(s.userId)),
-				...invitedViewers.filter(s => !toSignUserIds.has(s.userId)),
-			]
+			// Only people the ENP selected on this document — do not auto-assign other invitees.
+			const viewers = guestSigners.filter(s => !toSignUserIds.has(s.userId))
 			const unsignedSigners = guestSigners.filter(s => toSignUserIds.has(s.userId))
 			const sequences = buildDoconchainSignerSequences({
 				liveSignerUserIdsInOrder: unsignedSigners.map(s => s.userId),
 				enpUserId: apt.enpUserId,
 			})
-			const viewerMeta =
-				invitedViewers.length > 0
-					? await this.loadSignerUserMeta([
-							...userMeta.keys(),
-							...invitedViewers.map(s => s.userId),
-						])
-					: userMeta
+			const enpSequence = enpDoconchainSequence(sequences, apt.enpUserId)
+			const viewerSequence = viewerDoconchainSequence(enpSequence)
+			const viewerSequences = new Map(viewers.map(v => [v.userId, viewerSequence] as const))
 			try {
 				if (viewers.length) {
 					await this.syncDoconchainProjectSigners({
 						enpUserId: apt.enpUserId,
 						projectUuid,
 						signers: viewers,
-						userMeta: viewerMeta,
+						userMeta,
 						signerRole: "Viewer",
+						sequenceByUserId: viewerSequences,
 					})
 				}
 				if (unsignedSigners.length) {
@@ -876,7 +929,7 @@ export class MeetingSignersService {
 				await this.ensureEnpDoconchainSequenceLast({
 					enpUserId: apt.enpUserId,
 					projectUuid,
-					sequence: enpDoconchainSequence(sequences, apt.enpUserId),
+					sequence: enpSequence,
 				})
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
@@ -970,6 +1023,13 @@ export class MeetingSignersService {
 			}
 		}
 
+		if (!quicksignProject.signersConfirmedAt) {
+			await db
+				.update(quicksignProjects)
+				.set({ signersConfirmedAt: now, updatedAt: now })
+				.where(eq(quicksignProjects.id, quicksignProject.id))
+		}
+
 		await this.emitMeetingSigningUpdated(apt.id, documentId)
 		if (queuedAdmission) {
 			await this.signerQueue.reorderWaitingBySigningOrder(apt.id)
@@ -1045,6 +1105,7 @@ export class MeetingSignersService {
 		const declineKey = `${apt.id}:${documentId}`
 
 		let liveToSignCount = 0
+		let listedToSignUserIds = new Set<string>()
 		if (isPreSigned && presignedHasDoconchainProject(qs ?? {})) {
 			const reconciled = await this.reconcileMixedPreSignedMeetingSigners({
 				appointmentId: apt.id,
@@ -1052,6 +1113,7 @@ export class MeetingSignersService {
 				enpUserId: apt.enpUserId,
 				clientUserId: apt.clientUserId,
 			})
+			listedToSignUserIds = reconciled.toSignUserIds
 			liveToSignCount = reconciled.toSignUserIds.size
 			rows = await loadSignatureRows()
 		}
@@ -1068,9 +1130,7 @@ export class MeetingSignersService {
 		// Live principals/witnesses always take the turn before the ENP, even if a pre-signed
 		// Viewer row was inserted with a lower signingOrder or the ENP was ordered too early.
 		const pendingNonNotaryOrders = new Set(
-			rows
-				.filter(r => r.status !== "signed" && r.signerRole !== "notary")
-				.map(r => r.signingOrder)
+			rows.filter(r => r.status !== "signed" && r.signerRole !== "notary").map(r => r.signingOrder)
 		)
 		let currentAssigned = false
 		const signers = rows.map(r => {
@@ -1107,6 +1167,7 @@ export class MeetingSignersService {
 					r.appearanceMode === "in_person" || r.appearanceMode === "remote"
 						? r.appearanceMode
 						: null,
+				isViewer: isPreSigned && role !== "notary" && !listedToSignUserIds.has(r.signerUserId),
 			}
 		})
 
@@ -1174,6 +1235,7 @@ export class MeetingSignersService {
 			totalCount,
 			completed,
 			plotCompletedAt: qs?.plotCompletedAt?.toISOString() ?? null,
+			signersConfirmedAt: qs?.signersConfirmedAt?.toISOString() ?? null,
 			doconchainProjectUuid: qs?.doconchainProjectUuid?.trim() ?? null,
 			signingMode: resolvedSigningMode,
 			notarizedDocumentUrl,
@@ -1983,6 +2045,34 @@ export class MeetingSignersService {
 			throw new ORPCError("FORBIDDEN", { message: "You are not assigned to sign this document" })
 		}
 
+		const enp = await this.loadEnpRow(apt.enpUserId)
+		if (!enp?.email) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "ENP profile email is required for DocOnChain signing",
+			})
+		}
+
+		if (!usesDocusignForLiveSigning(qs?.signingMode)) {
+			// Close + reopen Sign: flatten DC sequences so "Next Group" is repaired without re-plot.
+			await this.flattenDoconchainParticipantSequencesToOne({
+				enpUserId: apt.enpUserId,
+				projectUuid,
+				enpEmail: enp.email,
+			})
+			if (ctx.userId === apt.enpUserId && qs && presignedHasDoconchainProject(qs)) {
+				// Live to_sign may already be done on DocOnChain while MSR still says Current.
+				await this.refreshMixedPreSignedTurnBeforeEnpSign({
+					appointmentId: apt.id,
+					documentId,
+					projectUuid,
+					enpUserId: apt.enpUserId,
+					enpEmail: enp.email,
+					clientUserId: apt.clientUserId,
+					signers: assignments.signers,
+				})
+			}
+		}
+
 		await this.assertMeetingSignerCanSignNow({
 			appointmentId: apt.id,
 			documentId,
@@ -1997,21 +2087,7 @@ export class MeetingSignersService {
 		})
 		await this.assertIenPresenceBeforeSignLink(apt, ctx.userId)
 
-		const enp = await this.loadEnpRow(apt.enpUserId)
-		if (!enp?.email) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "ENP profile email is required for DocOnChain signing",
-			})
-		}
-
-		const isPreSignedProject = qs?.id
-			? await this.notarizedArchive.isPreSignedQuicksignProject(qs.id)
-			: false
-		if (
-			ctx.userId === apt.enpUserId &&
-			!isPreSignedProject &&
-			!usesDocusignForLiveSigning(qs?.signingMode)
-		) {
+		if (ctx.userId === apt.enpUserId && !usesDocusignForLiveSigning(qs?.signingMode)) {
 			await this.assertIenLiveNonNotaryPartiesComplete(apt.id, documentId, apt.enpUserId, enp.email)
 		}
 
@@ -2068,6 +2144,9 @@ export class MeetingSignersService {
 				qsId: qs?.id,
 				signerEmail,
 				signerUserId: ctx.userId,
+				appointmentId: apt.id,
+				documentId,
+				clientUserId: apt.clientUserId,
 			})
 			const link = await this.mintFreshMeetingSignLink({
 				projectUuid,
@@ -2112,6 +2191,32 @@ export class MeetingSignersService {
 			throw new ORPCError("FORBIDDEN", { message: "You are not assigned to sign this document" })
 		}
 
+		const enp = await this.loadEnpRow(apt.enpUserId)
+		if (!enp?.email) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "ENP profile email is required for DocOnChain signing",
+			})
+		}
+
+		if (!usesDocusignForLiveSigning(qs?.signingMode)) {
+			await this.flattenDoconchainParticipantSequencesToOne({
+				enpUserId: apt.enpUserId,
+				projectUuid,
+				enpEmail: enp.email,
+			})
+			if (ctx.userId === apt.enpUserId && qs && presignedHasDoconchainProject(qs)) {
+				await this.refreshMixedPreSignedTurnBeforeEnpSign({
+					appointmentId: apt.id,
+					documentId,
+					projectUuid,
+					enpUserId: apt.enpUserId,
+					enpEmail: enp.email,
+					clientUserId: apt.clientUserId,
+					signers: assignments.signers,
+				})
+			}
+		}
+
 		await this.assertMeetingSignerCanSignNow({
 			appointmentId: apt.id,
 			documentId,
@@ -2126,21 +2231,7 @@ export class MeetingSignersService {
 		})
 		await this.assertIenPresenceBeforeSignLink(apt, ctx.userId)
 
-		const enp = await this.loadEnpRow(apt.enpUserId)
-		if (!enp?.email) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "ENP profile email is required for DocOnChain signing",
-			})
-		}
-
-		const isPreSignedProject = qs?.id
-			? await this.notarizedArchive.isPreSignedQuicksignProject(qs.id)
-			: false
-		if (
-			ctx.userId === apt.enpUserId &&
-			!isPreSignedProject &&
-			!usesDocusignForLiveSigning(qs?.signingMode)
-		) {
+		if (ctx.userId === apt.enpUserId && !usesDocusignForLiveSigning(qs?.signingMode)) {
 			await this.assertIenLiveNonNotaryPartiesComplete(apt.id, documentId, apt.enpUserId, enp.email)
 		}
 
@@ -2197,6 +2288,9 @@ export class MeetingSignersService {
 				qsId: qs?.id,
 				signerEmail: email,
 				signerUserId: ctx.userId,
+				appointmentId: apt.id,
+				documentId,
+				clientUserId: apt.clientUserId,
 			})
 			const signLink = await this.mintFreshMeetingSignLink({
 				projectUuid,
@@ -2288,6 +2382,11 @@ export class MeetingSignersService {
 		const qs = await this.prepareMeetingDocumentForLiveSigning(apt.enpUserId, documentId, apt.id)
 		const projectUuid = this.requireMeetingDoconchainProjectUuid(qs)
 		const isPreSignedEnpDoconchain = Boolean(qs && presignedHasDoconchainProject(qs))
+		if (isPreSignedEnpDoconchain && !qs?.signersConfirmedAt) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Add or confirm signers first, then plot signature fields.",
+			})
+		}
 
 		if (isPreSignedEnpDoconchain) {
 			await this.backfillMeetingSignatureRequestsIfMissing(
@@ -2327,11 +2426,7 @@ export class MeetingSignersService {
 				clientUserId: apt.clientUserId,
 			})
 			plotToSignUserIds = reconciled.toSignUserIds
-			const refreshed = await this.listMeetingDocumentSignerAssignments(
-				ctx,
-				meetingId,
-				documentId
-			)
+			const refreshed = await this.listMeetingDocumentSignerAssignments(ctx, meetingId, documentId)
 			signersForPlot = refreshed.signers.map(s => ({
 				userId: s.userId,
 				role: s.role as MeetingSignerRole,
@@ -2625,6 +2720,11 @@ export class MeetingSignersService {
 		}
 		this.requireMeetingDoconchainProjectUuid(qs)
 		const isPreSignedEnpDoconchain = Boolean(qs && presignedHasDoconchainProject(qs))
+		if (isPreSignedEnpDoconchain && !qs?.signersConfirmedAt) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Add or confirm signers first, then plot signature fields.",
+			})
+		}
 
 		if (isPreSignedEnpDoconchain) {
 			await this.backfillMeetingSignatureRequestsIfMissing(
@@ -2657,11 +2757,7 @@ export class MeetingSignersService {
 				clientUserId: apt.clientUserId,
 			})
 			confirmToSignUserIds = reconciled.toSignUserIds
-			const refreshed = await this.listMeetingDocumentSignerAssignments(
-				ctx,
-				meetingId,
-				documentId
-			)
+			const refreshed = await this.listMeetingDocumentSignerAssignments(ctx, meetingId, documentId)
 			signersForDc = refreshed.signers.map(s => ({
 				userId: s.userId,
 				role: s.role as MeetingSignerRole,
@@ -3650,6 +3746,133 @@ export class MeetingSignersService {
 	}
 
 	/**
+	 * On every Sign Document open: force all DocOnChain participants to sequence 1.
+	 * Repairs "Next Group" without re-plot — close the signing tab and open Sign again.
+	 * Best-effort: never blocks minting the signing link.
+	 */
+	private async flattenDoconchainParticipantSequencesToOne(args: {
+		enpUserId: string
+		projectUuid: string
+		enpEmail: string
+	}): Promise<void> {
+		try {
+			const enp = await this.loadEnpRow(args.enpUserId)
+			if (!enp?.email) return
+			const token = await this.dc.getAccessToken(enp.email, {
+				allowOrgFallback: true,
+				preferGenerated: true,
+			})
+			const details = await this.dc.getProjectDetails({
+				token,
+				projectUuid: args.projectUuid,
+				bypassCache: true,
+			})
+			const enpEmailNorm = args.enpEmail.trim().toLowerCase()
+			let repaired = 0
+			for (const signer of details?.signers ?? []) {
+				if (signer.sequence === 1) continue
+				const emailNorm = signer.email.trim().toLowerCase()
+				const isEnp = emailNorm === enpEmailNorm
+				await this.dc.setProjectSignerSequence({
+					token,
+					projectUuid: args.projectUuid,
+					email: signer.email,
+					firstName: signer.firstName || (isEnp ? enp.firstName : ""),
+					lastName: signer.lastName || (isEnp ? enp.lastName : ""),
+					sequence: 1,
+					signerRole: signer.isViewer === true ? "Viewer" : "Signer",
+					signerType: isEnp ? "ME" : "GUEST",
+					signerId: signer.id,
+				})
+				repaired += 1
+			}
+			if (repaired > 0) {
+				this.log.debug(
+					`DC flattened ${repaired} participant sequence(s) to 1 project=${args.projectUuid.slice(0, 8)}…`
+				)
+			}
+		} catch (e) {
+			this.log.warn(
+				`DC flatten sequences failed project=${args.projectUuid.slice(0, 8)}…: ${
+					e instanceof Error ? e.message : String(e)
+				}`
+			)
+		}
+	}
+
+	/**
+	 * Before the ENP opens a mixed pre-signed seal link: pull live signer finishes from DocOnChain
+	 * into MSR (webhook lag), then flatten DC sequences to 1 so Signers show "Awaiting Signature"
+	 * (not "Next Group"). Quanby still gates turn order.
+	 */
+	private async refreshMixedPreSignedTurnBeforeEnpSign(args: {
+		appointmentId: string
+		documentId: string
+		projectUuid: string
+		enpUserId: string
+		enpEmail: string
+		clientUserId: string | null
+		signers: { userId: string; role: MeetingSignerRole }[]
+	}): Promise<void> {
+		await this.syncMeetingSignaturesFromDoconchain(
+			args.appointmentId,
+			args.documentId,
+			args.projectUuid,
+			args.enpEmail,
+			args.enpUserId,
+			{ freshSync: true }
+		)
+
+		const userMeta = await this.loadSignerUserMeta(args.signers.map(s => s.userId))
+		const toSignUserIds = await this.loadToSignUserIds(
+			args.appointmentId,
+			args.documentId,
+			args.clientUserId,
+			userMeta
+		)
+		const liveSigners = args.signers.filter(
+			s => s.userId !== args.enpUserId && toSignUserIds.has(s.userId)
+		)
+		const viewers = args.signers.filter(
+			s => s.userId !== args.enpUserId && !toSignUserIds.has(s.userId)
+		)
+		const sequences = buildDoconchainSignerSequences({
+			liveSignerUserIdsInOrder: liveSigners.map(s => s.userId),
+			enpUserId: args.enpUserId,
+		})
+		const enpSequence = enpDoconchainSequence(sequences, args.enpUserId)
+		const viewerSequence = viewerDoconchainSequence(enpSequence)
+		const viewerSequences = new Map(viewers.map(v => [v.userId, viewerSequence] as const))
+
+		// Sequence-only repair — do not removeSignersExceptOwner on a sent envelope.
+		if (liveSigners.length) {
+			await this.syncDoconchainProjectSigners({
+				enpUserId: args.enpUserId,
+				projectUuid: args.projectUuid,
+				signers: liveSigners,
+				userMeta,
+				signerRole: "Signer",
+				sequenceByUserId: sequences,
+			})
+		}
+		if (viewers.length) {
+			await this.syncDoconchainProjectSigners({
+				enpUserId: args.enpUserId,
+				projectUuid: args.projectUuid,
+				signers: viewers,
+				userMeta,
+				signerRole: "Viewer",
+				sequenceByUserId: viewerSequences,
+			})
+		}
+		await this.ensureEnpDoconchainSequenceLast({
+			enpUserId: args.enpUserId,
+			projectUuid: args.projectUuid,
+			sequence: enpSequence,
+		})
+	}
+
+	/**
 	 * Pre-signed plot sync skips DC signer registration; on later documents in a shared IEN session the
 	 * ENP may be missing from `/link/generate` until explicitly added as ME.
 	 */
@@ -3657,6 +3880,8 @@ export class MeetingSignersService {
 		enpUserId: string
 		projectUuid: string
 		enpEmail: string
+		/** When known (mixed live signers), place ENP last — never leave them at sequence 1. */
+		sequence?: number
 	}): Promise<void> {
 		const enp = await this.loadEnpRow(args.enpUserId)
 		if (!enp?.email) {
@@ -3671,8 +3896,17 @@ export class MeetingSignersService {
 		const details = await this.dc.getProjectDetails({
 			token,
 			projectUuid: args.projectUuid,
+			bypassCache: true,
 		})
+		const sequence = args.sequence ?? 1
 		if (details?.signers.some(s => s.email.trim().toLowerCase() === enpEmailNorm)) {
+			await this.ensureEnpDoconchainSequenceLast({
+				enpUserId: args.enpUserId,
+				projectUuid: args.projectUuid,
+				sequence,
+				token,
+				enp,
+			})
 			return
 		}
 
@@ -3682,11 +3916,18 @@ export class MeetingSignersService {
 			email: enp.email,
 			firstName: enp.firstName,
 			lastName: enp.lastName,
-			sequence: 1,
+			sequence,
 			signerType: "ME",
 		})
+		await this.ensureEnpDoconchainSequenceLast({
+			enpUserId: args.enpUserId,
+			projectUuid: args.projectUuid,
+			sequence,
+			token,
+			enp,
+		})
 		this.log.debug(
-			`DC addSigner presigned ENP seal project=${args.projectUuid.slice(0, 8)}… email=${enp.email}`
+			`DC addSigner presigned ENP seal project=${args.projectUuid.slice(0, 8)}… email=${enp.email} sequence=${sequence}`
 		)
 	}
 
@@ -3694,6 +3935,9 @@ export class MeetingSignersService {
 	 * Plot-time sync only registers guests; finalize can be skipped on later documents in a shared
 	 * IEN appointment. Re-sync any missing guests and ensure the recipient exists on the project
 	 * before `/link/generate` — otherwise DocOnChain returns 401 for unknown signers.
+	 *
+	 * Mixed pre_signed: Unsigned (`to_sign`) parties must still be ensured as DocOnChain Signers
+	 * (plot may have left them as Viewer, or a later shared-session doc skipped finalize).
 	 */
 	private async ensureMeetingDoconchainSignersBeforeSignLink(args: {
 		enpUserId: string
@@ -3702,11 +3946,52 @@ export class MeetingSignersService {
 		qsId?: string
 		signerEmail: string
 		signerUserId: string
+		appointmentId?: string
+		documentId?: string
+		clientUserId?: string | null
 	}): Promise<void> {
 		const isPreSignedEnpDoconchain = args.qsId
 			? await this.notarizedArchive.isPreSignedQuicksignProject(args.qsId)
 			: false
-		if (isPreSignedEnpDoconchain) return
+		if (isPreSignedEnpDoconchain) {
+			// ENP seal uses mintPresignedDoconchainAccessLink — skip guest ensure for the notary.
+			if (args.signerUserId === args.enpUserId) return
+			if (!args.appointmentId || !args.documentId) return
+
+			const userMeta = await this.loadSignerUserMeta(args.signers.map(s => s.userId))
+			const toSignUserIds = await this.loadToSignUserIds(
+				args.appointmentId,
+				args.documentId,
+				args.clientUserId ?? null,
+				userMeta
+			)
+			if (!toSignUserIds.has(args.signerUserId)) {
+				throw new Error(
+					"Pre-signed viewers do not sign on Blockchain — only Unsigned parties and the ENP do"
+				)
+			}
+			const liveSigners = args.signers.filter(
+				s => s.userId !== args.enpUserId && toSignUserIds.has(s.userId)
+			)
+			const sequences = buildDoconchainSignerSequences({
+				liveSignerUserIdsInOrder: liveSigners.map(s => s.userId),
+				enpUserId: args.enpUserId,
+			})
+			await this.syncDoconchainProjectSigners({
+				enpUserId: args.enpUserId,
+				projectUuid: args.projectUuid,
+				signers: liveSigners,
+				userMeta,
+				signerRole: "Signer",
+				sequenceByUserId: sequences,
+			})
+			await this.ensureEnpDoconchainSequenceLast({
+				enpUserId: args.enpUserId,
+				projectUuid: args.projectUuid,
+				sequence: enpDoconchainSequence(sequences, args.enpUserId),
+			})
+			return
+		}
 
 		const userMeta = await this.loadSignerUserMeta(args.signers.map(s => s.userId))
 		await this.syncDoconchainProjectSigners({
@@ -3980,6 +4265,8 @@ export class MeetingSignersService {
 		const qs = await this.loadQuicksignProjectForDocument(enpUserId, documentId, appointmentId)
 		const isPreSignedEnpDoconchain =
 			qs?.id !== undefined && qs?.id !== null && presignedHasDoconchainProject(qs)
+		// After Add Signers save, do not seed the booking client or anyone else.
+		if (qs?.signersConfirmedAt) return
 
 		const now = new Date()
 		const rows: (typeof meetingSignatureRequests.$inferInsert)[] = []
@@ -4099,6 +4386,7 @@ export class MeetingSignersService {
 		documentFileObjectId: quicksignProjects.documentFileObjectId,
 		doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
 		plotCompletedAt: quicksignProjects.plotCompletedAt,
+		signersConfirmedAt: quicksignProjects.signersConfirmedAt,
 		status: quicksignProjects.status,
 		signingMode: quicksignProjects.signingMode,
 		notarizedPdfEmailedAt: quicksignProjects.notarizedPdfEmailedAt,
@@ -4491,21 +4779,29 @@ export class MeetingSignersService {
 
 		const seedUserIds = [
 			...new Set(
-				[
-					args.enpUserId,
-					args.clientUserId,
-					...existing.map(r => r.signerUserId),
-				].filter((id): id is string => Boolean(id))
+				[args.enpUserId, args.clientUserId, ...existing.map(r => r.signerUserId)].filter(
+					(id): id is string => Boolean(id)
+				)
 			),
 		]
-		let userMeta = await this.loadSignerUserMeta(seedUserIds)
+		const userMeta = await this.loadSignerUserMeta(seedUserIds)
 
-		const toSignEmails = toSignInvitedPartyEmailsFromSigningDetails(details)
-		const emailRoles = new Map(toSignEmails.map(p => [p.email, p.role] as const))
-		if (toSignEmails.length) {
-			const emailMatchers = toSignEmails.map(
-				p => sql`lower(${users.email}) = ${p.email}`
-			)
+		const emailByUserId = new Map<string, string>()
+		for (const [userId, meta] of userMeta) emailByUserId.set(userId, meta.email)
+		const confirmed = await this.loadConfirmedQuicksignToSignContext({
+			appointmentId: args.appointmentId,
+			documentId: args.documentId,
+			enpUserId: args.enpUserId,
+			emailByUserId,
+		})
+		const signersConfirmed = Boolean(confirmed)
+		const reviewToSignEmails = toSignInvitedPartyEmailsFromSigningDetails(details)
+		const toSignEmailRows = confirmed
+			? confirmed.toSignEmails.map(email => ({ email, role: confirmed.roleByEmail.get(email) ?? "principal" }))
+			: reviewToSignEmails
+		const emailRoles = new Map(toSignEmailRows.map(p => [p.email, p.role] as const))
+		if (toSignEmailRows.length) {
+			const emailMatchers = toSignEmailRows.map(p => sql`lower(${users.email}) = ${p.email}`)
 			const userRows = await db
 				.select({ id: users.id, email: users.email })
 				.from(users)
@@ -4523,26 +4819,29 @@ export class MeetingSignersService {
 						email: row.email,
 					})
 				}
+				emailByUserId.set(row.id, row.email)
 			}
 		}
 
-		const emailByUserId = new Map<string, string>()
-		for (const [userId, meta] of userMeta) emailByUserId.set(userId, meta.email)
-		const toSignUserIds = toSignUserIdsFromSigningDetails(details, {
-			clientUserId: args.clientUserId,
-			emailByUserId,
-		})
+		const toSignUserIds = confirmed
+			? toSignUserIdsFromConfirmedQuicksignSigners({
+					signers: [...confirmed.toSignEmails.map(email => ({
+						email,
+						role: confirmed.roleByEmail.get(email) ?? "principal",
+						signedAt: null,
+					}))],
+					emailByUserId,
+					enpUserId: args.enpUserId,
+				})
+			: toSignUserIdsFromSigningDetails(details, {
+					clientUserId: args.clientUserId,
+					emailByUserId,
+				})
 		for (const [userId, meta] of userMeta) {
 			const email = meta.email.trim().toLowerCase()
 			if (emailRoles.has(email)) toSignUserIds.add(userId)
 		}
 		toSignUserIds.delete(args.enpUserId)
-
-		await this.ensurePresignedInvitedPartiesAsMeetingSigners({
-			appointmentId: args.appointmentId,
-			documentId: args.documentId,
-			enpUserId: args.enpUserId,
-		})
 
 		const now = new Date()
 		const roleForToSign = (userId: string): MeetingSignerRole => {
@@ -4557,11 +4856,16 @@ export class MeetingSignersService {
 
 		for (const userId of toSignUserIds) {
 			const role = roleForToSign(userId)
+			const existingRow = existing.find(r => r.signerUserId === userId)
+			const enroll = shouldEnrollMixedToSignParty({
+				signersConfirmed,
+				alreadyAssigned: Boolean(existingRow),
+			})
+			if (enroll === "skip") continue
 			const [updated] = await db
 				.update(meetingSignatureRequests)
 				.set({
-					status: "pending",
-					signedAt: null,
+					...mixedToSignReconcileFields(existingRow?.status),
 					signerRole: role,
 					updatedAt: now,
 				})
@@ -4574,6 +4878,7 @@ export class MeetingSignersService {
 				)
 				.returning({ id: meetingSignatureRequests.id })
 			if (updated) continue
+			if (enroll !== "insert") continue
 			await db.insert(meetingSignatureRequests).values({
 				appointmentId: args.appointmentId,
 				documentFileObjectId: args.documentId,
@@ -4598,7 +4903,7 @@ export class MeetingSignersService {
 				)
 			)
 			.limit(1)
-		if (!enpRow) {
+		if (!enpRow && !signersConfirmed) {
 			await db.insert(meetingSignatureRequests).values({
 				appointmentId: args.appointmentId,
 				documentFileObjectId: args.documentId,
@@ -4648,8 +4953,13 @@ export class MeetingSignersService {
 			order += 1
 		}
 
+		const assignedUserIds = new Set(rows.map(r => r.signerUserId))
 		return {
-			toSignUserIds,
+			toSignUserIds: assignedToSignUserIds({
+				signersConfirmed,
+				toSignUserIds,
+				assignedUserIds,
+			}),
 			liveSignerIdsInOrder: live.map(r => r.signerUserId),
 		}
 	}
@@ -4663,6 +4973,14 @@ export class MeetingSignersService {
 		documentId: string
 		enpUserId: string
 	}): Promise<{ userId: string; role: MeetingSignerRole }[]> {
+		const qs = await this.loadQuicksignProjectForDocument(
+			args.enpUserId,
+			args.documentId,
+			args.appointmentId
+		)
+		// After the ENP confirms the list, do not auto-add unselected presigned viewers.
+		if (qs?.signersConfirmedAt) return []
+
 		const existing = await db
 			.select({
 				signerUserId: meetingSignatureRequests.signerUserId,
@@ -4686,8 +5004,7 @@ export class MeetingSignersService {
 		})
 		if (!invited.length) return []
 
-		let nextOrder =
-			existing.reduce((max, row) => Math.max(max, row.signingOrder ?? 0), 0) + 1
+		let nextOrder = existing.reduce((max, row) => Math.max(max, row.signingOrder ?? 0), 0) + 1
 		const now = new Date()
 		for (const party of invited) {
 			await db
@@ -4757,8 +5074,7 @@ export class MeetingSignersService {
 				.from(sessionRoomGuestInvites)
 				.where(eq(sessionRoomGuestInvites.sessionRoomId, room.id))
 			for (const invite of invites) {
-				const role: MeetingSignerRole =
-					invite.intendedRole === "witness" ? "witness" : "principal"
+				const role: MeetingSignerRole = invite.intendedRole === "witness" ? "witness" : "principal"
 				const email = invite.inviteeEmail.trim().toLowerCase()
 				if (email && toSignEmails.has(email)) continue
 				if (invite.inviteeUserId && !skip.has(invite.inviteeUserId)) {
@@ -4825,11 +5141,15 @@ export class MeetingSignersService {
 				liveSignerUserIdsInOrder: unsignedSigners.map(s => s.userId),
 				enpUserId: args.enpUserId,
 			})
+			const enpSequence = enpDoconchainSequence(sequences, args.enpUserId)
+			const viewerSequence = viewerDoconchainSequence(enpSequence)
+			const viewerSequences = new Map(viewers.map(v => [v.userId, viewerSequence] as const))
 			if (viewers.length) {
 				await this.syncDoconchainProjectSigners({
 					...args,
 					signers: viewers,
 					signerRole: "Viewer",
+					sequenceByUserId: viewerSequences,
 				})
 			}
 			if (unsignedSigners.length) {
@@ -4843,7 +5163,7 @@ export class MeetingSignersService {
 			await this.ensureEnpDoconchainSequenceLast({
 				enpUserId: args.enpUserId,
 				projectUuid: args.projectUuid,
-				sequence: enpDoconchainSequence(sequences, args.enpUserId),
+				sequence: enpSequence,
 			})
 			return
 		}
@@ -4856,16 +5176,86 @@ export class MeetingSignersService {
 		})
 	}
 
-	/** QUA-297: user ids of signers still marked Unsigned on this meeting file's review row. */
+	/** Confirmed Add Signers roster: unsigned QuickSign principals/witnesses still need to sign. */
+	private async loadConfirmedQuicksignToSignContext(args: {
+		appointmentId: string
+		documentId: string
+		enpUserId: string
+		emailByUserId: Map<string, string>
+	}): Promise<{
+		toSignUserIds: Set<string>
+		toSignEmails: string[]
+		roleByEmail: Map<string, "principal" | "witness">
+	} | null> {
+		const qs = await this.loadQuicksignProjectForDocument(
+			args.enpUserId,
+			args.documentId,
+			args.appointmentId
+		)
+		if (!qs?.signersConfirmedAt || !qs.id) return null
+		const qsSigners = await db
+			.select({
+				email: quicksignSigners.email,
+				role: quicksignSigners.role,
+				signedAt: quicksignSigners.signedAt,
+				sequenceOrder: quicksignSigners.sequenceOrder,
+			})
+			.from(quicksignSigners)
+			.where(eq(quicksignSigners.projectId, qs.id))
+		const toSignEmails = confirmedQuicksignToSignEmails(qsSigners)
+		const emailByUserId = new Map(args.emailByUserId)
+		if (toSignEmails.length) {
+			const emailMatchers = toSignEmails.map(email => sql`lower(${users.email}) = ${email}`)
+			const userRows = await db
+				.select({ id: users.id, email: users.email })
+				.from(users)
+				.where(or(...emailMatchers))
+			for (const row of userRows) emailByUserId.set(row.id, row.email)
+		}
+		const [enp] = await db
+			.select({ email: users.email })
+			.from(users)
+			.where(eq(users.id, args.enpUserId))
+			.limit(1)
+		const toSignUserIds = toSignUserIdsFromConfirmedQuicksignSigners({
+			signers: qsSigners,
+			emailByUserId,
+			enpUserId: args.enpUserId,
+			enpEmail: enp?.email ?? null,
+		})
+		const roleByEmail = new Map<string, "principal" | "witness">()
+		for (const signer of qsSigners) {
+			const email = signer.email.trim().toLowerCase()
+			if (!email) continue
+			roleByEmail.set(email, signer.role === "witness" ? "witness" : "principal")
+		}
+		return { toSignUserIds, toSignEmails, roleByEmail }
+	}
+
+	/** User ids of parties still required to sign. After Add Signers save, the ENP selection wins. */
 	private async loadToSignUserIds(
 		appointmentId: string,
 		documentId: string,
 		clientUserId: string | null,
 		userMeta: Map<string, { email: string }>
 	): Promise<Set<string>> {
-		const details = await reviewFileSigningDetailsForAppointmentFile(appointmentId, documentId)
 		const emailByUserId = new Map<string, string>()
 		for (const [userId, meta] of userMeta) emailByUserId.set(userId, meta.email)
+		const [apt] = await db
+			.select({ enpUserId: appointments.enpUserId })
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (apt?.enpUserId) {
+			const confirmed = await this.loadConfirmedQuicksignToSignContext({
+				appointmentId,
+				documentId,
+				enpUserId: apt.enpUserId,
+				emailByUserId,
+			})
+			if (confirmed) return confirmed.toSignUserIds
+		}
+		const details = await reviewFileSigningDetailsForAppointmentFile(appointmentId, documentId)
 		return toSignUserIdsFromSigningDetails(details, { clientUserId, emailByUserId })
 	}
 
@@ -4873,8 +5263,8 @@ export class MeetingSignersService {
 	 * Registers missing guest signers on the DocOnChain project. The ENP is already a signer when
 	 * `creatorAsViewer` is false at create time — do not call addSigner ME (returns 401). Idempotent.
 	 *
-	 * Live Signers get sequences from {@link buildDoconchainSignerSequences} (ENP last). Viewers
-	 * keep sequence 1 — they appear on the Users List but do not take a turn.
+	 * Live Signers + ENP + Viewers all use sequence 1 from {@link buildDoconchainSignerSequences}
+	 * so DocOnChain shows "Awaiting Signature" / "View Only" — never "Next Group".
 	 */
 	private async syncDoconchainProjectSigners(args: {
 		enpUserId: string
@@ -4883,7 +5273,7 @@ export class MeetingSignersService {
 		userMeta: Map<string, { firstName: string; lastName: string; email: string }>
 		/** Pre-signed parties join as `Viewer` so they appear on the audit trail and certificate. */
 		signerRole?: "Signer" | "Viewer"
-		/** Live Signer turn order (principals/witnesses first, ENP last). Ignored for Viewers. */
+		/** DocOnChain sequence map (all Signers/Viewers use 1 — Quanby gates turn order). */
 		sequenceByUserId?: Map<string, number>
 	}) {
 		const enp = await this.loadEnpRow(args.enpUserId)
@@ -4914,6 +5304,16 @@ export class MeetingSignersService {
 						liveSignerUserIdsInOrder: guestSigners.map(s => s.userId),
 						enpUserId: args.enpUserId,
 					}))
+		const fallbackViewerSequence = viewerDoconchainSequence(
+			enpDoconchainSequence(
+				sequences ??
+					buildDoconchainSignerSequences({
+						liveSignerUserIdsInOrder: [],
+						enpUserId: args.enpUserId,
+					}),
+				args.enpUserId
+			)
+		)
 
 		for (let i = 0; i < guestSigners.length; i++) {
 			const signer = guestSigners[i]!
@@ -4923,7 +5323,9 @@ export class MeetingSignersService {
 				throw new Error(`Missing signer metadata for user ${signer.userId}`)
 			}
 
-			const sequence = isViewer ? 1 : (sequences?.get(signer.userId) ?? i + 1)
+			const sequence = isViewer
+				? (sequences?.get(signer.userId) ?? fallbackViewerSequence)
+				: (sequences?.get(signer.userId) ?? i + 1)
 			const emailNorm = meta.email.trim().toLowerCase()
 			const existing = existingByEmail.get(emailNorm) ?? null
 			if (isViewer) {
@@ -4993,7 +5395,7 @@ export class MeetingSignersService {
 		}
 	}
 
-	/** Push the ENP (project owner) to the last DocOnChain signing sequence. */
+	/** Keep the ENP (project owner) on DocOnChain sequence 1 with the other Signers. */
 	private async ensureEnpDoconchainSequenceLast(args: {
 		enpUserId: string
 		projectUuid: string

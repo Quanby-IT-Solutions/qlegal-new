@@ -19,6 +19,7 @@ import { PartnerLinkingCron } from "./partner-linking.cron"
 import { PartnerLinkingService } from "./partner-linking.service"
 import { PartnerConnectController, PartnerController } from "./partner.controller"
 import { PartnerService } from "./partner.service"
+import { RmsDocumentReturnsService } from "./rms-document-returns.service"
 import { RmsDocumentStatusService } from "./rms-document-status.service"
 
 @Module({
@@ -36,6 +37,7 @@ import { RmsDocumentStatusService } from "./rms-document-status.service"
 		PartnerLinkConsentController,
 	],
 	providers: [
+		RmsDocumentReturnsService,
 		RmsDocumentStatusService,
 		PartnerService,
 		PartnerLinkingService,

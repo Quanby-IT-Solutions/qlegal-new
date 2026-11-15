@@ -225,7 +225,7 @@ import {
 	isGuestInviteeForAppointment,
 	listGuestInvitesForUser,
 } from "../sessions/lib/guest-invite-for-user"
-import { isIenQuicksignWitnessOnAppointment } from "../sessions/lib/is-ien-quicksign-witness"
+import { isMeetingSigningParticipant } from "../sessions/lib/is-assigned-meeting-signer"
 import { isSessionRoomGuestForAppointment } from "../sessions/lib/is-session-room-guest"
 import type { MeetingEnbSigningService } from "../sessions/meeting-enb-signing.service"
 import type { SessionsService } from "../sessions/sessions.service"
@@ -243,6 +243,7 @@ import {
 	listAppointmentEdstDocuments,
 	updateAppointmentDocumentEdst,
 } from "./lib/appointment-edst-documents"
+import { canViewAppointmentAsUsageOperator } from "./lib/appointment-operator-read-access"
 import { bookingClientBelongsToMeeting } from "./lib/booking-client-in-split-child"
 import {
 	bookingQuoteCashAllowed,
@@ -10189,6 +10190,8 @@ export class AppointmentsService {
 		opts?: { allowViewOnlySecretary?: boolean }
 	) {
 		if (ctx.userId === row.enpUserId || ctx.userId === row.clientUserId) return
+		// Firm Qredits / ENP usage reports link here; operators are not session parties.
+		if (await canViewAppointmentAsUsageOperator(ctx, row)) return
 		const secretaryAllowed = opts?.allowViewOnlySecretary
 			? await secretaryCanViewForEnp(ctx.userId, row.enpUserId)
 			: await secretaryCanActForEnp(ctx.userId, row.enpUserId)
@@ -10196,8 +10199,9 @@ export class AppointmentsService {
 		if (await isSessionRoomGuestForAppointment(row.id, ctx.userId)) return
 		// Invited by email / registered invitee — may not have joined LiveKit yet.
 		if (await isGuestInviteeForAppointment(row.id, ctx.userId)) return
-		// IEN witnesses sign without joining a LiveKit room — still need getOne for the presence gate.
-		if (await isIenQuicksignWitnessOnAppointment(row, ctx.userId)) return
+		// IEN witnesses and additional to-sign principals sign without joining a LiveKit room —
+		// they still need getOne for the IEN sign page and presence gate.
+		if (await isMeetingSigningParticipant(row, ctx.userId)) return
 		throw new ORPCError("FORBIDDEN", { message: "You cannot access this appointment" })
 	}
 

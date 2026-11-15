@@ -366,6 +366,7 @@ export function DocumentsUploadStep({
 				</div>
 			) : null}
 			<section
+				data-guide-field="files"
 				className={cn(
 					"flex flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-8 text-center transition-colors",
 					dropActive ? "border-primary bg-primary/5" : "border-border hover:bg-muted/20"
@@ -437,7 +438,7 @@ export function DocumentsUploadStep({
 			) : null}
 
 			{showLimitChoice ? (
-				<div className="space-y-2">
+				<div className="space-y-2" data-guide-field="limit">
 					<p className="text-xs font-medium">Upload limit for this request</p>
 					<div role="radiogroup" aria-label="Upload limit" className="grid gap-2 sm:grid-cols-2">
 						{([DOCUMENT_UPLOAD_LIMIT_BASE_MB, DOCUMENT_UPLOAD_LIMIT_MAX_MB] as const).map(mb => {

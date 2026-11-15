@@ -4,8 +4,6 @@ import {
 	additionalPartyInvitesFromSigningDetails,
 	applyQuotePartySigningStatuses,
 	applyReplacementSignerStatuses,
-	isStaleAllUnsignedUnderPreSignedMode,
-	reconcileSigningDetailsForMode,
 	CreateDocumentReviewRequestSchema,
 	CreateEnpInitiatedDocumentReviewSchema,
 	documentNotarizationModeLabel,
@@ -13,7 +11,9 @@ import {
 	DocumentSigningDetailsInputSchema,
 	DocumentSigningDetailsSchema,
 	enpSigningPartyRoleMessage,
+	isStaleAllUnsignedUnderPreSignedMode,
 	partySigningStatusLabel,
+	reconcileSigningDetailsForMode,
 	RemoveDocumentReviewFileSchema,
 	ReplaceDocumentReviewFileSchema,
 	resolveCreateFileSigning,
@@ -513,6 +513,48 @@ describe("DocumentSigningDetailsInputSchema", () => {
 				partyStructure: "multiple",
 				principalCapacity: "individual",
 				parties: [parties[0], { ...parties[1], signedAt: "2026-10-03", signedLocation: "Makati" }],
+			}).success
+		).toBe(true)
+	})
+
+	it("rejects a pre-signed signing date after today in Manila", () => {
+		const future = DocumentSigningDetailsInputSchema.safeParse({
+			mode: "pre_signed",
+			partyStructure: "individual",
+			principalCapacity: "individual",
+			parties: [
+				{
+					partyIndex: 0,
+					name: "Maria Santos",
+					signingStatus: "pre_signed",
+					signedAt: "2099-01-01",
+					signedLocation: "Manila",
+				},
+			],
+		})
+		expect(future.success).toBe(false)
+		if (!future.success) {
+			expect(future.error.issues).toContainEqual(
+				expect.objectContaining({
+					path: ["parties", 0, "signedAt"],
+					message: "This date can't be in the future.",
+				})
+			)
+		}
+
+		expect(
+			DocumentSigningDetailsSchema.safeParse({
+				mode: "pre_signed",
+				partyStructure: "individual",
+				principalCapacity: "individual",
+				parties: [
+					{
+						partyIndex: 0,
+						name: "Maria Santos",
+						signedAt: "2099-01-01",
+						signedLocation: "Manila",
+					},
+				],
 			}).success
 		).toBe(true)
 	})
@@ -1364,6 +1406,22 @@ describe("applyReplacementSignerStatuses (QUA-266)", () => {
 	it("accepts no answers when the file has no stored signers", () => {
 		expect(applyReplacementSignerStatuses(null, [])).toEqual({ ok: true, details: null })
 	})
+
+	it("rejects a pre-signed replacement date after today in Manila", () => {
+		const result = applyReplacementSignerStatuses(details, [
+			{
+				partyIndex: 0,
+				signingStatus: "pre_signed",
+				signedAt: "2099-01-01",
+				signedLocation: "QC",
+			},
+			{ partyIndex: 1, signingStatus: "to_sign" },
+		])
+		expect(result).toEqual({
+			ok: false,
+			message: "The date Ana Cruz signed the new document can't be in the future.",
+		})
+	})
 })
 
 describe("replace schemas signerStatuses (QUA-266)", () => {
@@ -1382,5 +1440,21 @@ describe("replace schemas signerStatuses (QUA-266)", () => {
 				fileObjectId: "b",
 			}).success
 		).toBe(true)
+	})
+})
+
+describe("CreateDocumentReviewRequestSchema upload location bypass", () => {
+	it("cannot carry the server-only location bypass: unknown body fields are stripped", () => {
+		const result = CreateDocumentReviewRequestSchema.safeParse({
+			title: "Affidavit",
+			appointmentPurpose: "notarization",
+			documents: [{ fileObjectId: "file-1" }],
+			skipUploadLocationCheck: true,
+			skipLocationCheck: true,
+		})
+		expect(result.success).toBe(true)
+		if (!result.success) return
+		expect(result.data).not.toHaveProperty("skipUploadLocationCheck")
+		expect(result.data).not.toHaveProperty("skipLocationCheck")
 	})
 })

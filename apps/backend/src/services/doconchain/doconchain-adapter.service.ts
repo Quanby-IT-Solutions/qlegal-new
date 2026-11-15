@@ -1298,8 +1298,8 @@ export class DoconchainAdapterService {
 		lastName: string
 		/**
 		 * DocOnChain signing sequence / turn group.
-		 * Live principals/witnesses use 1..N; the ENP notary must be last (N+1).
-		 * Viewers may reuse a low sequence — they do not take a turn.
+		 * Meeting docs use sequence 1 for all Signers so DC shows "Awaiting Signature"
+		 * (not "Next Group"). Quanby enforces real turn order. Viewers also use 1 (View Only).
 		 */
 		sequence: number
 		/** ME = project owner/notary; GUEST = external signer (DocOnChain enum). */

@@ -5,12 +5,7 @@ import * as React from "react"
 import { notarialActRequiresUnsigned, type DocumentNotarizationMode } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
-import {
-	Card,
-	CardContent,
-	CardHeader,
-	CardTitle,
-} from "@/core/components/ui/card"
+import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { FUTURE_DATE_ERROR, isFutureDateKey, manilaTodayKey } from "@/core/lib/manila-date-bounds"
@@ -50,7 +45,10 @@ function ChoiceGroup<T extends string>({
 	onChange,
 	disabled,
 	error,
+	anchor,
 }: {
+	/** `data-guide-field` for the guided upload. */
+	anchor?: string
 	label: string
 	helper?: string
 	value: T | null
@@ -63,7 +61,7 @@ function ChoiceGroup<T extends string>({
 	const helperId = helper ? `${baseId}-helper` : undefined
 	const errorId = error ? `${baseId}-error` : undefined
 	return (
-		<div className="space-y-1.5">
+		<div className="space-y-1.5" data-guide-field={anchor}>
 			<p id={`${baseId}-label`} className="text-sm font-medium">
 				{label}
 			</p>
@@ -164,7 +162,9 @@ function TextField({
 	readOnly = false,
 	helper,
 	max,
+	anchor,
 }: {
+	anchor?: string
 	max?: string
 	helper?: string
 	id: string
@@ -177,7 +177,7 @@ function TextField({
 	readOnly?: boolean
 }) {
 	return (
-		<div className="space-y-1.5">
+		<div className="space-y-1.5" data-guide-field={anchor}>
 			<Label htmlFor={id}>{label}</Label>
 			{helper ? (
 				<p id={`${id}-helper`} className="text-muted-foreground text-xs">
@@ -224,7 +224,7 @@ const REN_OPTION = {
 const IEN_OPTION = {
 	value: "in_person",
 	label: "In person (IEN)",
-	helper: "Sign the document in the presence of Notary Public in person."
+	helper: "Sign the document in the presence of Notary Public in person.",
 } as const
 const SINGLE_MODE_OPTIONS = [REN_OPTION, IEN_OPTION] as const
 const MULTI_MODE_OPTIONS = [
@@ -280,7 +280,10 @@ export function SignerSigningStatusFields({
 	disabled,
 	unsignedOnly = false,
 	errors = {},
+	anchors,
 }: {
+	/** Guided upload anchors: the "already signed?" choice and the date/place pair. */
+	anchors?: { signed: string; details: string }
 	/** Prefix for the date and place input ids; must be unique per signer. */
 	idPrefix: string
 	isUploader: boolean
@@ -311,10 +314,11 @@ export function SignerSigningStatusFields({
 					}
 					disabled={disabled}
 					error={errors.signingType}
+					anchor={anchors?.signed}
 				/>
 			)}
 			{value.signingType === "pre_signed" ? (
-				<div className="grid gap-3 sm:grid-cols-2">
+				<div className="grid gap-3 sm:grid-cols-2" data-guide-field={anchors?.details}>
 					<TextField
 						id={`${idPrefix}signed-at`}
 						label="Date signed"
@@ -394,10 +398,16 @@ function SignerFields({
 	onRemove,
 	renForced,
 	unsignedOnly,
+	uploaderNameEditable,
+	guideKey,
 }: {
+	/** Guided upload: anchor prefix for this signer (`d0-s0`). */
+	guideKey?: string
 	/** Jurat document types are signed during the session. */
 	unsignedOnly: boolean
 	renForced: boolean
+	/** Principal self-upload: the client can edit their legal name and save it to their profile. */
+	uploaderNameEditable: boolean
 	idPrefix: string
 	index: number
 	signer: UploadSignerDraft
@@ -412,6 +422,7 @@ function SignerFields({
 	const at = (field: string) => errors[`signers.${index}.${field}`]
 	const id = (field: string) => `${idPrefix}signer-${index}-${field}`
 	const heading = signer.isUploader ? "You (signer 1)" : `Signer ${index + 1}`
+	const anchor = (name: string) => (guideKey ? `${guideKey}-${name}` : undefined)
 	return (
 		<fieldset
 			className="border-border/80 min-w-0 space-y-4 rounded-xl border p-3 sm:p-4"
@@ -427,13 +438,58 @@ function SignerFields({
 			</div>
 			{signer.isUploader ? (
 				<div className="grid gap-3 sm:grid-cols-2">
-					<TextField
-						id={id("name")}
-						label="Name"
-						value={uploaderDisplayName(uploader)}
-						readOnly
-						disabled={disabled}
-					/>
+					{uploaderNameEditable ? (
+						<div className="space-y-3 sm:col-span-2" data-guide-field={anchor("name")}>
+							<div className="space-y-1.5">
+								<p className="text-sm font-medium">Full legal name</p>
+								<p className="text-muted-foreground text-xs">
+									Use your full legal name as it appears on your government ID. Changes here also
+									update your profile.
+								</p>
+							</div>
+							<div className="grid gap-3 sm:grid-cols-2">
+								<TextField
+									id={id("first-name")}
+									label="First name"
+									value={signer.firstName}
+									onChange={firstName => onChange({ firstName })}
+									disabled={disabled}
+									error={at("firstName")}
+								/>
+								<TextField
+									id={id("middle-name")}
+									label="Middle name (optional)"
+									value={signer.middleName}
+									onChange={middleName => onChange({ middleName })}
+									disabled={disabled}
+								/>
+								<TextField
+									id={id("last-name")}
+									label="Last name"
+									value={signer.lastName}
+									onChange={lastName => onChange({ lastName })}
+									disabled={disabled}
+									error={at("lastName")}
+								/>
+								<TextField
+									id={id("suffix")}
+									label="Suffix (optional)"
+									value={signer.suffix}
+									onChange={suffix => onChange({ suffix })}
+									disabled={disabled}
+								/>
+							</div>
+						</div>
+					) : (
+						<TextField
+							id={id("name")}
+							label="Full legal name"
+							value={uploaderDisplayName(uploader)}
+							readOnly
+							disabled={disabled}
+							anchor={anchor("name")}
+						/>
+					)}
 					<TextField
 						id={id("email")}
 						label="Email"
@@ -441,9 +497,13 @@ function SignerFields({
 						readOnly
 						disabled={disabled}
 					/>
-					<p className="text-muted-foreground text-xs sm:col-span-2">
-						Filled in from your account. To change them, update your profile.
-					</p>
+					{uploaderNameEditable ? null : (
+						<p className="text-muted-foreground text-xs sm:col-span-2">
+							{
+								"Filled in from your account. Make sure it's your full legal name as it appears on your government ID. To change it, update your profile."
+							}
+						</p>
+					)}
 					<div className="sm:col-span-2">
 						<LockedChoice
 							label="Role:"
@@ -454,7 +514,7 @@ function SignerFields({
 				</div>
 			) : (
 				<>
-					<div className="grid gap-3 sm:grid-cols-2">
+					<div className="grid gap-3 sm:grid-cols-2" data-guide-field={anchor("name")}>
 						<TextField
 							id={id("first-name")}
 							label="First name"
@@ -494,6 +554,7 @@ function SignerFields({
 						onChange={role => onChange(role === "witness" ? { role, capacity: null } : { role })}
 						disabled={disabled}
 						error={at("role")}
+						anchor={anchor("role")}
 					/>
 					<TextField
 						id={id("email")}
@@ -504,6 +565,7 @@ function SignerFields({
 						onChange={email => onChange({ email })}
 						disabled={disabled}
 						error={at("email")}
+						anchor={anchor("email")}
 					/>
 				</>
 			)}
@@ -523,6 +585,7 @@ function SignerFields({
 					onChange={capacity => onChange({ capacity })}
 					disabled={disabled}
 					error={at("capacity")}
+					anchor={anchor("capacity")}
 				/>
 			) : null}
 			<SignerSigningStatusFields
@@ -532,6 +595,11 @@ function SignerFields({
 				onChange={onChange}
 				disabled={disabled}
 				unsignedOnly={unsignedOnly}
+				anchors={
+					guideKey
+						? { signed: `${guideKey}-signed`, details: `${guideKey}-signed-details` }
+						: undefined
+				}
 				errors={{
 					signingType: at("signingType"),
 					signedAt: at("signedAt"),
@@ -546,6 +614,7 @@ function SignerFields({
 					onChange={method => onChange({ method })}
 					disabled={disabled}
 					error={at("method")}
+					anchor={anchor("method")}
 				/>
 			) : multiple && mode ? (
 				<p className="text-muted-foreground text-xs">
@@ -571,7 +640,14 @@ export function UploadDocumentDetailsCard({
 	disabled = false,
 	id,
 	enpName,
+	uploaderNameEditable = false,
+	guided = false,
+	holdPurposeError = false,
 }: {
+	/** Guided upload: expose `data-guide-field` anchors (`d{index}…`) on this card's fields. */
+	guided?: boolean
+	/** Guided upload: hold the Purpose "required" error until the client has left or confirmed the field. */
+	holdPurposeError?: boolean
 	index: number
 	documentName: string
 	info: NotarizationDocumentDetails
@@ -588,8 +664,12 @@ export function UploadDocumentDetailsCard({
 	id?: string
 	/** Prefills the Copy Request letter when Certified True Copy is selected. */
 	enpName?: string | null
+	/** Principal self-upload only: the client can edit signer 1's legal name. */
+	uploaderNameEditable?: boolean
 }) {
 	const idPrefix = `upload-doc-${index}-`
+	const guideKey = guided ? `d${index}` : undefined
+	const anchor = (name: string) => (guideKey ? `${guideKey}-${name}` : undefined)
 	const shown = showErrors ? errors : {}
 	const mustBeUnsigned = notarialActRequiresUnsigned(info.notarizationType)
 	React.useEffect(() => {
@@ -618,7 +698,7 @@ export function UploadDocumentDetailsCard({
 			),
 		})
 	return (
-		<Card id={id} aria-label={documentName}>
+		<Card id={id} aria-label={documentName} data-guide-field={guideKey}>
 			<CardHeader>
 				<CardTitle className="truncate" title={documentName}>
 					{documentName}
@@ -633,6 +713,8 @@ export function UploadDocumentDetailsCard({
 					disabled={disabled}
 					showErrors={showErrors}
 					enpName={enpName}
+					guideKey={guideKey}
+					holdPurposeError={holdPurposeError}
 				/>
 				<ChoiceGroup
 					label="Who signs this document?"
@@ -641,6 +723,7 @@ export function UploadDocumentDetailsCard({
 					onChange={partyType => onDraftChange(changePartyType(draft, partyType))}
 					disabled={disabled}
 					error={shown.partyType}
+					anchor={anchor("party")}
 				/>
 				{draft.partyType ? (
 					lockedMode ? (
@@ -671,6 +754,7 @@ export function UploadDocumentDetailsCard({
 							}
 							disabled={disabled}
 							error={shown.mode}
+							anchor={anchor("mode")}
 						/>
 					)
 				) : null}
@@ -686,6 +770,8 @@ export function UploadDocumentDetailsCard({
 								mode={draft.mode}
 								renForced={signerUsesRen(draft, signer)}
 								unsignedOnly={mustBeUnsigned}
+								uploaderNameEditable={uploaderNameEditable}
+								guideKey={guideKey ? `${guideKey}-s${signerIndex}` : undefined}
 								errors={shown}
 								disabled={disabled}
 								onChange={patch => updateSigner(signerIndex, patch)}

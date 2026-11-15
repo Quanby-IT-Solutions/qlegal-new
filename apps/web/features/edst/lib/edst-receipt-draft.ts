@@ -9,7 +9,7 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 
 export const EDST_EMPTY_PLACEHOLDER = "—"
 
-export type EdstTileStatus = "empty" | "partial" | "complete" | "error"
+export type EdstTileStatus = "empty" | "partial" | "ready" | "complete" | "error"
 
 export type EdstPaidAtParts = { date: string; time: string }
 
@@ -131,6 +131,12 @@ export function isDraftCompleteForSave(
 	)
 }
 
+export function isDraftReadyToSave(doc: AppointmentEdstDocument, draft: EdstReceiptDraft): boolean {
+	return (
+		isDraftCompleteForSave(doc, draft) && !(edstReceiptIsSaved(doc) && !isDraftDirty(doc, draft))
+	)
+}
+
 export function edstTileStatus(
 	doc: AppointmentEdstDocument,
 	draft: EdstReceiptDraft
@@ -142,8 +148,9 @@ export function edstTileStatus(
 	const hasPaidAt = Boolean(draft.paidAt.date || draft.paidAt.time)
 	if (!hasTxn && !hasPaidAt) return "empty"
 
-	if (isDraftCompleteForSave(doc, draft) && edstReceiptIsSaved(doc) && !isDraftDirty(doc, draft)) {
-		return "complete"
+	if (isDraftCompleteForSave(doc, draft)) {
+		if (edstReceiptIsSaved(doc) && !isDraftDirty(doc, draft)) return "complete"
+		return "ready"
 	}
 
 	const amountPhp = quotedAmountPhp(doc)
@@ -158,6 +165,7 @@ export function edstTileStatus(
 
 export function edstStatusLabel(status: EdstTileStatus): string {
 	if (status === "complete") return "Saved"
+	if (status === "ready") return "Filled, not saved"
 	if (status === "partial") return "Partial"
 	if (status === "error") return "Error"
 	return "Needs details"

@@ -34,7 +34,6 @@ jest.mock("../secretary/lib/secretary-can-act-for-enp", () => ({
 	secretaryCanActForEnp: jest.fn().mockResolvedValue(false),
 }))
 jest.mock("./sessions.service", () => ({ SessionsService: class SessionsService {} }))
-jest.mock("../messages/messages.service", () => ({ MessagesService: class MessagesService {} }))
 jest.mock("@repo/contracts", () => ({
 	resolveEnpAppearance: jest
 		.fn()
@@ -85,7 +84,7 @@ describe("HybridSignerSetupService.saveSetup", () => {
 			registerGuestAwaitingAppearance: jest.fn().mockResolvedValue(undefined),
 			removeGuestInvite: jest.fn().mockResolvedValue(undefined),
 		}
-		service = new HybridSignerSetupService(sessions as never, {} as never, {} as never)
+		service = new HybridSignerSetupService(sessions as never, {} as never)
 		internals = service as unknown as Record<string, jest.Mock>
 		internals.loadPartyEmails = jest.fn().mockResolvedValue(new Set())
 		internals.loadInvites = jest.fn().mockResolvedValue([])
@@ -337,20 +336,20 @@ describe("HybridSignerSetupService.isReviewManaged", () => {
 				],
 			},
 		])
-		const service = new HybridSignerSetupService({} as never, {} as never, {} as never)
+		const service = new HybridSignerSetupService({} as never, {} as never)
 		await expect(service.isReviewManaged("apt-1")).resolves.toBe(true)
 	})
 
 	it("is false when no review with participants points at the appointment", async () => {
 		selectResolving([])
-		const service = new HybridSignerSetupService({} as never, {} as never, {} as never)
+		const service = new HybridSignerSetupService({} as never, {} as never)
 		await expect(service.isReviewManaged("apt-1")).resolves.toBe(false)
 	})
 })
 
 describe("HybridSignerSetupService.shapeSetup lock state", () => {
 	it("reports locked and not editable once the ENP confirmed plotting", async () => {
-		const service = new HybridSignerSetupService({} as never, {} as never, {} as never)
+		const service = new HybridSignerSetupService({} as never, {} as never)
 		const { db } = jest.requireMock("@/common/database/database.client") as {
 			db: { select: jest.Mock }
 		}
@@ -375,7 +374,7 @@ describe("HybridSignerSetupService.shapeSetup reviewManaged", () => {
 	}
 
 	async function shape(reviewManaged: boolean) {
-		const service = new HybridSignerSetupService({} as never, {} as never, {} as never)
+		const service = new HybridSignerSetupService({} as never, {} as never)
 		const internals = service as unknown as Record<string, jest.Mock>
 		internals.isReviewManaged = jest.fn().mockResolvedValue(reviewManaged)
 		db.select.mockReturnValue({
@@ -416,7 +415,6 @@ describe("HybridSignerSetupService.provisionFromReview", () => {
 		deliverGuestInvite: jest.Mock
 		removeGuestInvite: jest.Mock
 	}
-	let messages: { sendDirectTextMessage: jest.Mock }
 	let internals: Record<string, jest.Mock>
 
 	/** Each db.select(...).from().where().limit() resolves the next queued result. */
@@ -451,8 +449,7 @@ describe("HybridSignerSetupService.provisionFromReview", () => {
 				.mockResolvedValue({ joinMeetingUrl: "https://app.test/meet/apt-1?guest=tok" }),
 			removeGuestInvite: jest.fn().mockResolvedValue(undefined),
 		}
-		messages = { sendDirectTextMessage: jest.fn().mockResolvedValue(true) }
-		service = new HybridSignerSetupService(sessions as never, {} as never, messages as never)
+		service = new HybridSignerSetupService(sessions as never, {} as never)
 		internals = service as unknown as Record<string, jest.Mock>
 		internals.loadInvites = jest.fn().mockResolvedValue([])
 		internals.syncSignatureRequestAppearance = jest.fn().mockResolvedValue(undefined)
@@ -460,7 +457,7 @@ describe("HybridSignerSetupService.provisionFromReview", () => {
 
 	const provision = () => service.provisionFromReview({ reviewId: "rev-1", appointmentId: "apt-1" })
 
-	it("emails a REN participant's meeting link and sends it on Qchat when they have an account", async () => {
+	it("emails a REN participant's meeting link through deliverGuestInvite, which also sends QChat", async () => {
 		queueSelects([review([ren])], [paidApt], [{ id: "user-ren" }])
 
 		await provision()
@@ -474,14 +471,6 @@ describe("HybridSignerSetupService.provisionFromReview", () => {
 				intendedRole: "witness",
 				appearanceMode: "remote",
 				sendEmail: true,
-			})
-		)
-		expect(messages.sendDirectTextMessage).toHaveBeenCalledTimes(1)
-		expect(messages.sendDirectTextMessage).toHaveBeenCalledWith(
-			expect.objectContaining({
-				senderUserId: "enp-1",
-				recipientUserId: "user-ren",
-				content: expect.stringContaining("https://app.test/meet/apt-1?guest=tok"),
 			})
 		)
 		expect(internals.syncSignatureRequestAppearance).toHaveBeenCalled()
@@ -498,10 +487,9 @@ describe("HybridSignerSetupService.provisionFromReview", () => {
 			"enp-1",
 			expect.objectContaining({ appearanceMode: "in_person", sendEmail: false })
 		)
-		expect(messages.sendDirectTextMessage).not.toHaveBeenCalled()
 	})
 
-	it("still emails a REN participant who has no account, without a Qchat message", async () => {
+	it("still emails a REN participant who has no account", async () => {
 		queueSelects([review([ren])], [paidApt], [])
 
 		await provision()
@@ -512,7 +500,6 @@ describe("HybridSignerSetupService.provisionFromReview", () => {
 			"enp-1",
 			expect.objectContaining({ sendEmail: true })
 		)
-		expect(messages.sendDirectTextMessage).not.toHaveBeenCalled()
 	})
 
 	it("does not re-send an invite that already matches the participant", async () => {
@@ -530,7 +517,6 @@ describe("HybridSignerSetupService.provisionFromReview", () => {
 		await provision()
 
 		expect(sessions.deliverGuestInvite).not.toHaveBeenCalled()
-		expect(messages.sendDirectTextMessage).not.toHaveBeenCalled()
 	})
 
 	it("logs and continues when one invite fails, removing the half-made invite", async () => {

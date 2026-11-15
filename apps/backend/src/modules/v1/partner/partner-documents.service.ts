@@ -59,6 +59,13 @@ import {
 import { FilesService } from "@/modules/v1/files/files.service"
 import { nextBackoffMs } from "@/modules/v1/partner-webhooks/partner-webhooks.service"
 
+import {
+	assertRmsHandoffUsable,
+	findAttachedReviewRequestId,
+	findUserVisibleHandoff,
+	notFoundHandoff,
+} from "./lib/rms-handoff"
+import { RmsDocumentReturnsService } from "./rms-document-returns.service"
 import { RmsDocumentStatusService, rmsWebUrl } from "./rms-document-status.service"
 
 const HANDOFF_TOKEN_PREFIX = "qlh_"
@@ -109,6 +116,8 @@ function truncate(text: string): string {
 @Injectable()
 export class PartnerDocumentsService {
 	private readonly logger = new Logger(PartnerDocumentsService.name)
+	@Inject(RmsDocumentReturnsService)
+	private readonly rmsReturns!: RmsDocumentReturnsService
 
 	constructor(
 		private readonly files: FilesService,
@@ -350,36 +359,9 @@ export class PartnerDocumentsService {
 		if (initial.claimedByUserId !== ctx.userId) throw new NotFoundException("Document not found")
 		const result = await this.locks.withLock("partner-handoff:" + initial.id, 120_000, async () => {
 			const row = await this.requireUserVisibleHandoff(ctx.userId, token)
-			if (row.expiresAt.getTime() <= Date.now())
-				throw new GoneException("Transfer expired. Send the record again from RMS.")
-			const [active] = await db
-				.select({ id: integrationUserLinks.id })
-				.from(integrationUserLinks)
-				.innerJoin(integrationApiKeys, eq(integrationApiKeys.id, integrationUserLinks.apiKeyId))
-				.where(
-					and(
-						eq(integrationUserLinks.apiKeyId, row.apiKeyId),
-						eq(integrationUserLinks.userId, ctx.userId),
-						eq(integrationUserLinks.documentUploadAllowed, true),
-						isNull(integrationUserLinks.revokedAt),
-						isNull(integrationApiKeys.revokedAt),
-						or(isNull(integrationApiKeys.expiresAt), gt(integrationApiKeys.expiresAt, new Date()))
-					)
-				)
-				.limit(1)
-			if (!active)
-				throw new ForbiddenException(
-					"RMS upload permission is not active. Manage the existing connection in Qlegal."
-				)
-			const [attached] = row.fileObjectId
-				? await db
-						.select({ reviewRequestId: documentReviewRequestFiles.reviewRequestId })
-						.from(documentReviewRequestFiles)
-						.where(eq(documentReviewRequestFiles.fileObjectId, row.fileObjectId))
-						.limit(1)
-				: []
-			if (attached || row.reviewRequestId)
-				return { document: null, reviewRequestId: attached?.reviewRequestId ?? row.reviewRequestId }
+			await assertRmsHandoffUsable(ctx.userId, row)
+			const attachedReviewRequestId = await findAttachedReviewRequestId(row)
+			if (attachedReviewRequestId) return { document: null, reviewRequestId: attachedReviewRequestId }
 			let fileObjectId = row.fileObjectId
 			// Reuse the imported file only in the same notary's storage.
 			if (fileObjectId && notaryId) {
@@ -413,6 +395,11 @@ export class PartnerDocumentsService {
 
 	async streamNotarized(apiKeyId: string, id: string, res: Response): Promise<void> {
 		const row = await this.requirePartnerRow(apiKeyId, id)
+		if (row.rmsDetails) {
+			const delivery = await this.rmsReturns.manifest(apiKeyId, id)
+			await this.rmsReturns.download(apiKeyId, id, delivery.metadata.deliveryId, res)
+			return
+		}
 		if (!row.notarizedFileObjectId) {
 			throw new NotFoundException("The notarized document is not ready yet")
 		}
@@ -503,7 +490,9 @@ export class PartnerDocumentsService {
 			documents: [{ fileObjectId, displayName: row.fileName.slice(0, 255) }],
 			proposedSlots: [],
 		}
-		const review = await this.reviews.create(ctx, input)
+		// The DMS handoff is exempt from upload location enforcement (owner decision). This bypass is
+		// set here, in server code only; it is not reachable from any request header or body field.
+		const review = await this.reviews.create(ctx, input, { skipUploadLocationCheck: true })
 
 		await db
 			.update(partnerDocumentHandoffs)
@@ -565,6 +554,9 @@ export class PartnerDocumentsService {
 			.select({
 				id: partnerDocumentHandoffs.id,
 				fileObjectId: partnerDocumentHandoffs.fileObjectId,
+				reviewRequestId: partnerDocumentHandoffs.reviewRequestId,
+				previousNotarizedFileObjectId: partnerDocumentHandoffs.notarizedFileObjectId,
+				rmsDetails: partnerDocumentHandoffs.rmsDetails,
 				hasReturnUrl: sql<boolean>`${integrationApiKeys.documentReturnUrl} is not null`,
 			})
 			.from(partnerDocumentHandoffs)
@@ -573,7 +565,10 @@ export class PartnerDocumentsService {
 				and(
 					isNotNull(partnerDocumentHandoffs.reviewRequestId),
 					isNotNull(partnerDocumentHandoffs.fileObjectId),
-					isNull(partnerDocumentHandoffs.notarizedAt)
+					or(
+						isNull(partnerDocumentHandoffs.notarizedAt),
+						isNotNull(partnerDocumentHandoffs.rmsDetails)
+					)
 				)
 			)
 			.orderBy(partnerDocumentHandoffs.updatedAt)
@@ -583,12 +578,13 @@ export class PartnerDocumentsService {
 		for (const row of rows) {
 			if (!row.fileObjectId) continue
 			try {
-				const notarizedFileObjectId = await this.resolveNotarizedFile(row.fileObjectId)
+				const artifact = await this.resolveNotarizedFile(row.fileObjectId, row.reviewRequestId!)
+				const notarizedFileObjectId = artifact?.fileObjectId
 				const now = new Date()
-				if (!notarizedFileObjectId) {
+				if (!notarizedFileObjectId || notarizedFileObjectId === row.previousNotarizedFileObjectId) {
 					await db
 						.update(partnerDocumentHandoffs)
-						.set({ updatedAt: now })
+						.set({ updatedAt: now, ...(row.rmsDetails && artifact ? { notarizedAt: artifact.completedAt } : {}) })
 						.where(eq(partnerDocumentHandoffs.id, row.id))
 					continue
 				}
@@ -596,13 +592,21 @@ export class PartnerDocumentsService {
 					.update(partnerDocumentHandoffs)
 					.set({
 						notarizedFileObjectId,
-						notarizedAt: now,
-						returnStatus: row.hasReturnUrl ? "pending" : "not_configured",
+						notarizedAt: artifact!.completedAt,
+						returnStatus: row.rmsDetails || row.hasReturnUrl ? "pending" : "not_configured",
 						nextReturnAt: now,
 						updatedAt: now,
 					})
 					.where(
-						and(eq(partnerDocumentHandoffs.id, row.id), isNull(partnerDocumentHandoffs.notarizedAt))
+						and(
+							eq(partnerDocumentHandoffs.id, row.id),
+							row.previousNotarizedFileObjectId
+								? eq(
+										partnerDocumentHandoffs.notarizedFileObjectId,
+										row.previousNotarizedFileObjectId
+									)
+								: isNull(partnerDocumentHandoffs.notarizedFileObjectId)
+						)
 					)
 				count++
 			} catch (error) {
@@ -617,12 +621,16 @@ export class PartnerDocumentsService {
 	}
 
 	/** File object holding the sealed PDF for a completed notarization of `fileObjectId`, if ready. */
-	private async resolveNotarizedFile(fileObjectId: string): Promise<string | null> {
+	private async resolveNotarizedFile(
+		fileObjectId: string,
+		reviewRequestId: string
+	): Promise<{ fileObjectId: string; completedAt: Date } | null> {
 		const reviewProjectIds = db
 			.select({ id: documentReviewRequestFiles.quicksignProjectId })
 			.from(documentReviewRequestFiles)
 			.where(
 				and(
+					eq(documentReviewRequestFiles.reviewRequestId, reviewRequestId),
 					or(
 						eq(documentReviewRequestFiles.fileObjectId, fileObjectId),
 						eq(documentReviewRequestFiles.documentKey, fileObjectId)
@@ -631,7 +639,7 @@ export class PartnerDocumentsService {
 				)
 			)
 		const [project] = await db
-			.select({ id: quicksignProjects.id })
+			.select({ id: quicksignProjects.id, completedAt: quicksignProjects.completedAt })
 			.from(quicksignProjects)
 			.where(
 				and(
@@ -644,7 +652,7 @@ export class PartnerDocumentsService {
 			)
 			.orderBy(desc(quicksignProjects.completedAt))
 			.limit(1)
-		if (!project) return null
+		if (!project?.completedAt) return null
 
 		const bytes = await this.notarizedPdfs.awaitResolvedNotarizedPdfBytes(project.id, {
 			retryDelaysMs: [0],
@@ -659,10 +667,13 @@ export class PartnerDocumentsService {
 			.from(quicksignProjects)
 			.where(eq(quicksignProjects.id, project.id))
 			.limit(1)
-		if (after?.notarizedFileObjectId) return after.notarizedFileObjectId
+		if (after?.notarizedFileObjectId)
+			return { fileObjectId: after.notarizedFileObjectId, completedAt: project.completedAt }
 		// Pre-signed acts without a DocOnChain seal serve the principal's original PDF.
 		if (await this.notarizedPdfs.isPreSignedQuicksignProject(project.id)) {
-			return after?.documentFileObjectId ?? null
+			return after?.documentFileObjectId
+				? { fileObjectId: after.documentFileObjectId, completedAt: project.completedAt }
+				: null
 		}
 		return null
 	}
@@ -790,18 +801,8 @@ export class PartnerDocumentsService {
 	}
 
 	private async requireUserVisibleHandoff(userId: string, token: string): Promise<HandoffRow> {
-		const [row] = await db
-			.select()
-			.from(partnerDocumentHandoffs)
-			.where(eq(partnerDocumentHandoffs.tokenHash, hashPartnerSecret(token)))
-			.limit(1)
-		if (
-			!row ||
-			(row.stagedS3Key.includes("/rms/") && !row.claimedByUserId) ||
-			(row.claimedByUserId && row.claimedByUserId !== userId)
-		) {
-			throw new NotFoundException("Document not found")
-		}
+		const row = await findUserVisibleHandoff(userId, token)
+		if (!row) throw notFoundHandoff()
 		return row
 	}
 

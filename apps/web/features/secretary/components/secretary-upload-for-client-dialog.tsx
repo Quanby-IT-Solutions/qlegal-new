@@ -155,7 +155,11 @@ export function SecretaryUploadForClientDialog() {
 	function handleSubmit() {
 		if (step !== "documentDetails") return
 		const handle = documentDetailsRef.current
-		if (!handle?.validate()) return
+		if (!handle?.validate()) {
+			const first = handle?.collectErrors()[0]
+			if (first) toast.error(first)
+			return
+		}
 		const documentPayloads = handle.buildDocuments()
 		if (!hasCompleteOnBehalfDocumentPayloads(documentPayloads)) {
 			toast.error("Fill in document details before creating the request.")
@@ -217,9 +221,9 @@ export function SecretaryUploadForClientDialog() {
 					<DialogHeader>
 						<DialogTitle>Upload for client</DialogTitle>
 						<DialogDescription>
-							Attach documents on behalf of a firm client under an assigned ENP, then fill in the same
-							document details the client would. The request lands in Needs quote until the ENP sends a
-							quote to that client.
+							Attach documents on behalf of a firm client under an assigned ENP, then fill in the
+							same document details the client would. The request lands in Needs quote until the ENP
+							sends a quote to that client.
 						</DialogDescription>
 					</DialogHeader>
 
@@ -394,7 +398,11 @@ export function SecretaryUploadForClientDialog() {
 						<Button type="button" variant="outline" onClick={close}>
 							Cancel
 						</Button>
-						<Button type="button" disabled={!canContinueToDetails} onClick={continueToDocumentDetails}>
+						<Button
+							type="button"
+							disabled={!canContinueToDetails}
+							onClick={continueToDocumentDetails}
+						>
 							Next: Document details
 						</Button>
 					</DialogFooter>

@@ -367,7 +367,11 @@ export class SessionsController {
 			async ({ input, context }) => {
 				requireAuthSession(session)
 				const qlegal = resolveQlegalContext(context, session)
-				return this.meetingSigners.listMeetingSignerParticipants(qlegal, input.meetingId)
+				return this.meetingSigners.listMeetingSignerParticipants(
+					qlegal,
+					input.meetingId,
+					input.documentId
+				)
 			}
 		)
 	}

@@ -59,9 +59,15 @@ import {
 	type Message,
 } from "@/features/messages/api/messages.hooks"
 import { DmMessageAttachment } from "@/features/messages/components/dm-message-attachment"
-import { DM_REPLY_ACTION_CLASS, DmReplyComposerBar, DmReplyQuote } from "@/features/messages/components/dm-reply-quote"
+import {
+	DM_REPLY_ACTION_CLASS,
+	DmReplyComposerBar,
+	DmReplyQuote,
+} from "@/features/messages/components/dm-reply-quote"
+import { GuestInviteLinkCard } from "@/features/messages/components/guest-invite-link-card"
 import { SecretaryDocumentShareCard } from "@/features/messages/components/secretary-document-share-card"
 import { SupportPeerTag } from "@/features/messages/components/support-peer-tag"
+import { parseGuestInviteLinkMessage } from "@/features/messages/lib/guest-invite-link"
 import { pastedImageFile } from "@/features/messages/lib/paste-dm-attachment"
 import { parseSecretaryDocumentShare } from "@/features/messages/lib/secretary-document-share"
 import {
@@ -692,10 +698,12 @@ function DmMessageBubble({
 	const avatarFallback = getInitials(message.senderName ?? "")
 	const content = message.content?.trim() ?? ""
 	const documentShare = parseSecretaryDocumentShare(content)
+	const guestInvite = parseGuestInviteLinkMessage(content)
 	const looksLikeFilenameOnly =
 		Boolean(message.fileUrl) && /^[\w.\- ()[\]]+\.\w{2,8}$/i.test(content)
+	const captionText = guestInvite ? guestInvite.body : content
 	const showCaption =
-		Boolean(content) && content !== "Shared a file" && !looksLikeFilenameOnly && !documentShare
+		Boolean(captionText) && content !== "Shared a file" && !looksLikeFilenameOnly && !documentShare
 	const attachmentName = content && content !== "Shared a file" ? content : "Attachment"
 
 	return (
@@ -732,11 +740,18 @@ function DmMessageBubble({
 				{showCaption ? (
 					<Chat.BubbleMessage>
 						<LinkifiedText
-							text={content}
+							text={captionText}
 							className="text-sm"
 							linkClassName={isMe ? "decoration-primary-foreground/70" : "text-primary"}
 						/>
 					</Chat.BubbleMessage>
+				) : null}
+				{!message.isDeletedForEveryone && guestInvite ? (
+					<GuestInviteLinkCard
+						joinUrl={guestInvite.joinUrl}
+						kind={guestInvite.kind}
+						variant={variant}
+					/>
 				) : null}
 				{documentShare ? (
 					<SecretaryDocumentShareCard
@@ -753,7 +768,7 @@ function DmMessageBubble({
 						/>
 					</Chat.BubbleMessage>
 				) : null}
-				{!message.fileUrl && !showCaption && !documentShare ? (
+				{!message.fileUrl && !showCaption && !documentShare && !guestInvite ? (
 					<Chat.BubbleMessage>
 						<span className="text-muted-foreground text-xs italic">Empty message</span>
 					</Chat.BubbleMessage>

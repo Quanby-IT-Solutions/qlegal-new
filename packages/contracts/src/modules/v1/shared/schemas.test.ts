@@ -6,6 +6,7 @@ import {
 	BOUNDED_JSON_STRING_MAX_LENGTH,
 	BoundedJsonRecordSchema,
 	compareCalendarYmd,
+	documentSigningInputFromUnknown,
 	expectedSessionSignerCountForDocumentSigning,
 	ExpectedSessionSignerCountSchema,
 	HexColorSchema,
@@ -19,6 +20,8 @@ import {
 	PhilippinePhoneSchema,
 	preferredQuotedSessionSignerRoles,
 	queuedSigningOrderIndexes,
+	quotedSessionSignerCountForDocumentSigning,
+	quotedSessionSignerRolesFromDocumentSigning,
 	RequiredSessionSignerSlotsSchema,
 	resolveSplitBookingClientChildId,
 	sessionSignerDisplayNames,
@@ -47,6 +50,99 @@ describe("session signer slots", () => {
 				parties: [{}, {}],
 			})
 		).toBe(2)
+	})
+
+	it("keeps explicit pure pre-signed seats (ENP + later witnesses only)", () => {
+		const parties = [
+			{ partyIndex: 0, role: "client", signingStatus: "pre_signed" },
+			{ partyIndex: 1, role: "witness", signingStatus: "pre_signed" },
+		]
+		expect(sessionSignerRolesFromDocumentSigning({ mode: "pre_signed", parties })).toEqual([
+			"enp",
+			"witness",
+		])
+		expect(expectedSessionSignerCountForDocumentSigning({ mode: "pre_signed", parties })).toBe(2)
+	})
+
+	it("counts ENP plus every to_sign party on a mixed pre-signed file and excludes pre_signed parties", () => {
+		const parties = [
+			{
+				partyIndex: 0,
+				email: "maria@example.com",
+				role: "client",
+				signingStatus: "to_sign",
+			},
+			{
+				partyIndex: 1,
+				email: "ben@example.com",
+				role: "client",
+				signingStatus: "to_sign",
+			},
+			{
+				partyIndex: 2,
+				email: "ana@example.com",
+				role: "client",
+				signingStatus: "pre_signed",
+			},
+			{
+				partyIndex: 3,
+				email: "liza@example.com",
+				role: "witness",
+				signingStatus: "pre_signed",
+			},
+		]
+		expect(sessionSignerRolesFromDocumentSigning({ mode: "pre_signed", parties })).toEqual([
+			"enp",
+			"principal",
+			"principal",
+		])
+		expect(expectedSessionSignerCountForDocumentSigning({ mode: "pre_signed", parties })).toBe(3)
+		// Pricing / stored quotes keep the historical under-count.
+		expect(quotedSessionSignerRolesFromDocumentSigning({ mode: "pre_signed", parties })).toEqual([
+			"enp",
+			"witness",
+		])
+		expect(quotedSessionSignerCountForDocumentSigning({ mode: "pre_signed", parties })).toBe(2)
+	})
+
+	it("maps a later to_sign witness as witness and ignores a stale all-unsigned pre_signed flip", () => {
+		const mixedWitness = [
+			{ partyIndex: 0, role: "client", signingStatus: "pre_signed" },
+			{ partyIndex: 1, role: "witness", signingStatus: "to_sign" },
+		]
+		expect(
+			sessionSignerRolesFromDocumentSigning({ mode: "pre_signed", parties: mixedWitness })
+		).toEqual(["enp", "witness"])
+		expect(
+			expectedSessionSignerCountForDocumentSigning({ mode: "pre_signed", parties: mixedWitness })
+		).toBe(2)
+
+		const staleAllUnsigned = [
+			{ partyIndex: 0, role: "client", signingStatus: "to_sign" },
+			{ partyIndex: 1, role: "witness", signingStatus: "to_sign" },
+		]
+		expect(
+			sessionSignerRolesFromDocumentSigning({ mode: "pre_signed", parties: staleAllUnsigned })
+		).toEqual(["enp", "witness"])
+		expect(
+			expectedSessionSignerCountForDocumentSigning({
+				mode: "pre_signed",
+				parties: staleAllUnsigned,
+			})
+		).toBe(2)
+	})
+
+	it("parses stored signing details for assignment-time cap recomputation", () => {
+		expect(documentSigningInputFromUnknown(null)).toBeNull()
+		expect(
+			documentSigningInputFromUnknown({
+				mode: "pre_signed",
+				parties: [{ signingStatus: "to_sign" }],
+			})
+		).toEqual({
+			mode: "pre_signed",
+			parties: [{ signingStatus: "to_sign" }],
+		})
 	})
 
 	it("maps ENP and party names onto quote signer slots", () => {

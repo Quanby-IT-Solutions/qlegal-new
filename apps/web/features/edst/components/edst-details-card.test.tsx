@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { AppointmentEdstDocument } from "@repo/contracts"
 
+import { sessionStartBlockedByIncompleteEdst } from "@/features/edst/lib/edst-session-start-gate"
+
 import { EdstDetailsCard } from "./edst-details-card"
 
 const mutateAsync = vi.hoisted(() => vi.fn())
@@ -261,15 +263,26 @@ describe("EdstDetailsCard", () => {
 		}
 		render(<EdstDetailsCard source="documentReviewRequest" id="review-1" />)
 
+		expect(screen.getByRole("button", { name: "Save all (0)" })).toBeDisabled()
+		expect(screen.getByRole("checkbox", { name: "Select Document 1 of 2" })).not.toBeChecked()
+		expect(screen.getByRole("checkbox", { name: "Select Document 2 of 2" })).not.toBeChecked()
+
 		await fillSharedReceipt(user, "25-0000184-0000999")
 		await user.click(screen.getByRole("button", { name: "Apply to all 2" }))
 
+		expect(screen.getByRole("button", { name: "Save all (2)" })).toBeEnabled()
+		expect(screen.getByText(/2 documents filled \u2014 press Save all to save them/)).toBeVisible()
+		expect(
+			screen.getByRole("button", { name: "Document 1 of 2, Deed of Sale, Filled, not saved" })
+		).toBeVisible()
+		expect(screen.getByRole("checkbox", { name: "Select Document 1 of 2" })).not.toBeChecked()
+		expect(screen.getByRole("checkbox", { name: "Select Document 2 of 2" })).not.toBeChecked()
 		expect(screen.getByLabelText("Amount paid (PHP)")).toHaveValue("30")
 		expect(screen.getByLabelText("ATC code")).toHaveValue("DS114")
 		expect(txnInput("file-1")).toHaveValue("25-0000184-0000999")
 
 		await user.click(
-			screen.getByRole("button", { name: "Document 2 of 2, Affidavit of Loss, Partial" })
+			screen.getByRole("button", { name: "Document 2 of 2, Affidavit of Loss, Filled, not saved" })
 		)
 		expect(screen.getByLabelText("Amount paid (PHP)")).toHaveValue("60")
 		expect(screen.getByLabelText("ATC code")).toHaveValue("DS2114")
@@ -329,7 +342,7 @@ describe("EdstDetailsCard", () => {
 
 		await fillSharedReceipt(user, "25-0000184-0000417")
 		await user.click(screen.getByRole("button", { name: "Apply to all 2" }))
-		await user.click(screen.getByRole("button", { name: "Save all complete" }))
+		await user.click(screen.getByRole("button", { name: "Save all (2)" }))
 
 		await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1))
 		expect(mutateAsync).toHaveBeenNthCalledWith(
@@ -354,5 +367,74 @@ describe("EdstDetailsCard", () => {
 				screen.getByRole("button", { name: /Document 2 of 2, Affidavit of Loss, Error/ })
 			).toBeVisible()
 		)
+	})
+
+	it("saves every ready draft with Save all even when no tiles are checked, then unlocks the start gate", async () => {
+		const user = userEvent.setup()
+		const docs = [
+			unsaved({
+				fileObjectId: "file-1",
+				displayName: "Deed of Sale",
+				entryNumber: "15-003-11-2026",
+			}),
+			unsaved({
+				fileObjectId: "file-2",
+				displayName: "Affidavit of Loss",
+				entryNumber: "15-004-11-2026",
+			}),
+		]
+		queryState.data = { editable: true, documents: docs }
+		expect(sessionStartBlockedByIncompleteEdst(docs)).toBe(true)
+
+		mutateAsync.mockImplementation(async input => {
+			const current = queryState.data!.documents.find(
+				doc => doc.fileObjectId === input.fileObjectId
+			)!
+			const saved = {
+				...current,
+				transactionNo: input.transactionNo,
+				paidAt: input.paidAt,
+				entryNumberLocked: true,
+			}
+			queryState.data = {
+				...queryState.data!,
+				documents: queryState.data!.documents.map(doc =>
+					doc.fileObjectId === saved.fileObjectId ? saved : doc
+				),
+			}
+			return saved
+		})
+
+		render(<EdstDetailsCard source="documentReviewRequest" id="review-1" />)
+
+		expect(screen.getByRole("checkbox", { name: "Select Document 1 of 2" })).not.toBeChecked()
+		expect(screen.getByRole("checkbox", { name: "Select Document 2 of 2" })).not.toBeChecked()
+		await fillSharedReceipt(user, "25-0000184-0000417")
+		await user.click(screen.getByRole("button", { name: "Apply to all 2" }))
+		expect(screen.getByRole("button", { name: "Save all (2)" })).toBeEnabled()
+		expect(screen.getByRole("checkbox", { name: "Select Document 1 of 2" })).not.toBeChecked()
+		expect(screen.getByRole("checkbox", { name: "Select Document 2 of 2" })).not.toBeChecked()
+
+		await user.click(screen.getByRole("button", { name: "Save all (2)" }))
+
+		await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(2))
+		expect(mutateAsync).toHaveBeenNthCalledWith(
+			1,
+			expect.objectContaining({ fileObjectId: "file-1", transactionNo: "25-0000184-0000417" })
+		)
+		expect(mutateAsync).toHaveBeenNthCalledWith(
+			2,
+			expect.objectContaining({ fileObjectId: "file-2", transactionNo: "25-0000184-0000417" })
+		)
+		await waitFor(() => expect(screen.getByText("2 of 2 complete")).toBeVisible())
+		expect(
+			screen.getByRole("button", { name: "Document 1 of 2, Deed of Sale, Saved" })
+		).toBeVisible()
+		expect(
+			screen.getByRole("button", { name: "Document 2 of 2, Affidavit of Loss, Saved" })
+		).toBeVisible()
+		expect(screen.getByRole("button", { name: "Save all (0)" })).toBeDisabled()
+		expect(screen.queryByText(/documents filled/)).not.toBeInTheDocument()
+		expect(sessionStartBlockedByIncompleteEdst(queryState.data!.documents)).toBe(false)
 	})
 })
