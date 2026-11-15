@@ -231,7 +231,9 @@ export function describeBackdropFailure(error: unknown): QsignBackdropFailure {
 		code = BACKDROP_CLIENT_CODES.invalid
 	} else if (
 		error instanceof TypeError ||
-		(error instanceof Error && error.name === "AbortError")
+		// By name, not `instanceof Error`: a DOMException (what fetch rejects with on abort) is not
+		// an Error in every realm, and the check must not depend on which one built it.
+		body?.name === "AbortError"
 	) {
 		code = BACKDROP_CLIENT_CODES.network
 	}
