@@ -26,19 +26,24 @@ export default async function VerifyLayout({
 
 	return (
 		<div className="landing-brand relative min-h-screen">
-			<Navbar
-				user={user ? { name: user.name, email: user.email, image: user.image } : null}
-				homeHref={homeHref}
-				items={verifyNavItems}
-			/>
-			<main className="pt-20 pb-12 sm:pb-14 lg:pb-16">
+			{/* Chrome is left off printouts ("Print verification details"). */}
+			<div className="print:hidden">
+				<Navbar
+					user={user ? { name: user.name, email: user.email, image: user.image } : null}
+					homeHref={homeHref}
+					items={verifyNavItems}
+				/>
+			</div>
+			<main className="pt-20 pb-12 sm:pb-14 lg:pb-16 print:pt-0 print:pb-0">
 				{/* Width + padding ladder must track `Navbar`'s <nav> (and the landing Hero),
 				    or the header sits wider than the content under it from `xl` up. */}
 				<div className="mx-auto w-full max-w-7xl px-4 min-[1920px]:max-w-[112rem] min-[2560px]:max-w-[min(160rem,92vw)] sm:px-6 lg:px-8 xl:max-w-[88rem] xl:px-10 2xl:max-w-[100rem] 2xl:px-12">
 					{children}
 				</div>
 			</main>
-			<Footer />
+			<div className="print:hidden">
+				<Footer />
+			</div>
 		</div>
 	)
 }

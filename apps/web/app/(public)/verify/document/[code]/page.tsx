@@ -4,7 +4,7 @@ import { QsignDocumentVerifyContent } from "@/features/document-verification/qsi
 
 export const metadata: Metadata = {
 	title: "Verify Sealed Document",
-	description: "Open and verify a document notarized and sealed on this platform.",
+	description: "Verify a document notarized and sealed on this platform.",
 	robots: { index: false, follow: false },
 	referrer: "no-referrer",
 }
@@ -24,6 +24,7 @@ export default async function VerifySealedDocumentPage({
 			<QsignDocumentVerifyContent
 				code={decodeURIComponent(code)}
 				channel={via === "enb" ? "enb" : "verify_page"}
+				scanChannel={via === "enb" ? "enb" : via === "entry" ? "manual_entry" : "qr_link"}
 			/>
 		</div>
 	)
