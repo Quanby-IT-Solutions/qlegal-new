@@ -16,6 +16,20 @@ export function formatManilaDateTime(value: string | null | undefined): string {
 	return `${MANILA_DATE_TIME.format(date)} PHT`
 }
 
+const MANILA_DATE = new Intl.DateTimeFormat("en-PH", {
+	timeZone: "Asia/Manila",
+	year: "numeric",
+	month: "long",
+	day: "numeric",
+})
+
+/** `November 15, 2026`: a calendar date in the record's own timezone. */
+export function formatManilaDate(value: string | null | undefined): string {
+	if (!value) return "—"
+	const date = new Date(value)
+	return Number.isNaN(date.getTime()) ? "—" : MANILA_DATE.format(date)
+}
+
 const ROLE_LABELS: Record<string, string> = {
 	principal: "Principal",
 	witness: "Witness",
