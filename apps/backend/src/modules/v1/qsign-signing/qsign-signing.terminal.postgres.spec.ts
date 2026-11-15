@@ -13,6 +13,12 @@ import { Client } from "pg"
 
 import type { SigningFieldInput, SigningScope } from "@repo/contracts"
 
+import {
+	APPOINTMENT_DOCUMENTS_TABLE_SQL,
+	APPOINTMENTS_SESSION_MODE_COLUMN,
+	DROP_APPOINTMENT_DOCUMENTS_SQL,
+} from "./qsign-pg-fixture-schema"
+
 const testDatabaseUrl = process.env.SIGNING_REPLACE_TEST_DATABASE_URL
 const suite = testDatabaseUrl ? describe : describe.skip
 const SIGNATURE = "Ada Lovelace"
@@ -80,6 +86,7 @@ function failure(error: unknown): OrpcFailure {
 }
 
 const SCHEMA_SQL = `
+${DROP_APPOINTMENT_DOCUMENTS_SQL}
 DROP TABLE IF EXISTS ceremony_commit_log CASCADE;
 DROP TABLE IF EXISTS document_review_request_files CASCADE;
 DROP TABLE IF EXISTS document_review_requests CASCADE;
@@ -104,10 +111,13 @@ CREATE TABLE file_objects (
 CREATE TABLE appointments (
 	id text PRIMARY KEY,
 	enp_user_id text NOT NULL REFERENCES users (id),
+	${APPOINTMENTS_SESSION_MODE_COLUMN},
 	status text,
 	decline_reason text,
 	updated_at timestamp
 );
+
+${APPOINTMENT_DOCUMENTS_TABLE_SQL}
 
 CREATE TABLE quicksign_projects (
 	id text PRIMARY KEY,
@@ -320,8 +330,9 @@ suite("decline is terminal and ENP handoff rolls back on Postgres", () => {
 				('notary-1', 'project-1', 'notary', 'enp@example.com')`
 		)
 		await client.query(
-			`INSERT INTO appointments (id, enp_user_id, status, updated_at)
-			 VALUES ('appt-1', 'enp-1', 'pending', '2026-11-01T00:00:00.000Z')`
+			`INSERT INTO appointments (id, enp_user_id, session_mode, status, updated_at)
+			 VALUES ('appt-1', 'enp-1', 'in_person', 'pending', $1)`,
+			[new Date("2026-11-01T00:00:00.000Z")]
 		)
 		await client.query(
 			`INSERT INTO meeting_signature_requests (

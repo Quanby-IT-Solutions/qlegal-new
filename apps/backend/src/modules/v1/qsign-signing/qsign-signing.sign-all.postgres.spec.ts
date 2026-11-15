@@ -12,6 +12,12 @@ import { Client } from "pg"
 
 import type { SigningScope } from "@repo/contracts"
 
+import {
+	APPOINTMENT_DOCUMENTS_TABLE_SQL,
+	APPOINTMENTS_SESSION_MODE_COLUMN,
+	DROP_APPOINTMENT_DOCUMENTS_SQL,
+} from "./qsign-pg-fixture-schema"
+
 const testDatabaseUrl = process.env.SIGNING_REPLACE_TEST_DATABASE_URL
 const suite = testDatabaseUrl ? describe : describe.skip
 const SIGNATURE = "Ada Lovelace"
@@ -54,6 +60,7 @@ function assertLocalTestDatabase(url: string) {
 }
 
 const SCHEMA_SQL = `
+${DROP_APPOINTMENT_DOCUMENTS_SQL}
 DROP TABLE IF EXISTS signing_audit_events CASCADE;
 DROP TABLE IF EXISTS signing_document_fields CASCADE;
 DROP TABLE IF EXISTS meeting_signature_requests CASCADE;
@@ -87,8 +94,11 @@ CREATE TABLE file_objects (
 CREATE TABLE appointments (
 	id text PRIMARY KEY,
 	enp_user_id text NOT NULL REFERENCES users (id),
+	${APPOINTMENTS_SESSION_MODE_COLUMN},
 	status text
 );
+
+${APPOINTMENT_DOCUMENTS_TABLE_SQL}
 
 CREATE TABLE quicksign_projects (
 	id text PRIMARY KEY,
@@ -223,7 +233,9 @@ suite("sign all my fields on Postgres (QUA-620)", () => {
 			 VALUES ('signer-1', 'project-1', 'principal', 'ada@example.com'),
 			        ('signer-enp', 'project-1', 'notary', 'enp@example.com')`
 		)
-		await client.query(`INSERT INTO appointments (id, enp_user_id) VALUES ('appt-1', 'enp-1')`)
+		await client.query(
+			`INSERT INTO appointments (id, enp_user_id, session_mode) VALUES ('appt-1', 'enp-1', 'in_person')`
+		)
 		await client.query(
 			`INSERT INTO meeting_signature_requests
 				(id, appointment_id, document_file_object_id, signer_user_id, signer_role, signing_provider, status)
