@@ -8,6 +8,20 @@ export const DOCUMENT_ACCESS_TOKEN_TTL_MS = 30 * 60 * 1000
 const TOKEN_VERSION = 1
 const TOKEN_PREFIX = "qda1"
 
+/**
+ * A Tier 2 verifier token (email one-time code), as opposed to a password unlock. It is
+ * scoped to the sealed PDF only and re-checks the principal's view setting on every read.
+ */
+export type DocumentAccessVerifierClaims = {
+	/** PR1 verification session (`V-YYYYMMDD-XXXXX`) the reads are logged under. */
+	verificationSessionId: string
+	/** `qsign_verification_code_requests.id`. */
+	requestId: string
+	email: string
+	/** Verification trail channel the verifier arrived by. */
+	channel: "qr_link" | "manual_entry" | "enb"
+}
+
 export type DocumentAccessTokenClaims = {
 	/** `qsign_document_access.id`. */
 	accessId: string
@@ -16,9 +30,39 @@ export type DocumentAccessTokenClaims = {
 	/** Signed-in user at unlock, when there was one. */
 	userId: string | null
 	expiresAt: Date
+	/** Set only on Tier 2 verifier tokens. */
+	verifier: DocumentAccessVerifierClaims | null
 }
 
-type Payload = { v: number; aid: string; sid: string; uid: string | null; exp: number }
+type VerifierPayload = { vsid: string; rid: string; em: string; ch: string }
+
+type Payload = {
+	v: number
+	aid: string
+	sid: string
+	uid: string | null
+	exp: number
+	/** Tier 2 verifier scope; absent on password unlock tokens. */
+	vf?: VerifierPayload
+}
+
+const VERIFIER_CHANNELS = new Set(["qr_link", "manual_entry", "enb"])
+
+function verifierFrom(payload: Payload): DocumentAccessVerifierClaims | null {
+	const vf = payload.vf
+	if (!vf || typeof vf !== "object") return null
+	if (typeof vf.vsid !== "string" || typeof vf.rid !== "string" || typeof vf.em !== "string") {
+		return null
+	}
+	return {
+		verificationSessionId: vf.vsid,
+		requestId: vf.rid,
+		email: vf.em,
+		channel: VERIFIER_CHANNELS.has(vf.ch)
+			? (vf.ch as DocumentAccessVerifierClaims["channel"])
+			: "qr_link",
+	}
+}
 
 let derivedKey: Buffer | null = null
 
@@ -44,6 +88,8 @@ function sign(body: string): string {
 export function mintDocumentAccessToken(input: {
 	accessId: string
 	userId: string | null
+	/** Tier 2: scope the token to a verifier who passed the email code. */
+	verifier?: DocumentAccessVerifierClaims
 	now?: Date
 }): { token: string; claims: DocumentAccessTokenClaims } {
 	const now = input.now ?? new Date()
@@ -54,6 +100,16 @@ export function mintDocumentAccessToken(input: {
 		sid: randomUUID(),
 		uid: input.userId,
 		exp,
+		...(input.verifier
+			? {
+					vf: {
+						vsid: input.verifier.verificationSessionId,
+						rid: input.verifier.requestId,
+						em: input.verifier.email,
+						ch: input.verifier.channel,
+					},
+				}
+			: {}),
 	}
 	const body = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url")
 	return {
@@ -63,6 +119,7 @@ export function mintDocumentAccessToken(input: {
 			sessionId: payload.sid,
 			userId: payload.uid,
 			expiresAt: new Date(exp),
+			verifier: verifierFrom(payload),
 		},
 	}
 }
@@ -92,5 +149,6 @@ export function readDocumentAccessToken(
 		sessionId: payload.sid,
 		userId: typeof payload.uid === "string" ? payload.uid : null,
 		expiresAt: new Date(payload.exp),
+		verifier: verifierFrom(payload),
 	}
 }

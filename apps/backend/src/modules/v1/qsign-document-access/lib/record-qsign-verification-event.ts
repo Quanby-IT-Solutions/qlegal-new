@@ -11,6 +11,16 @@ import { summarizeUserAgent } from "./user-agent-summary"
 
 export type QsignVerificationEvent = (typeof qsignVerificationEvents.$inferInsert)["event"]
 export type QsignVerificationChannel = (typeof qsignVerificationEvents.$inferInsert)["channel"]
+export type QsignVerifierType = NonNullable<
+	(typeof qsignVerificationEvents.$inferInsert)["verifierType"]
+>
+
+/** Who asked for a Tier 2 email code, as they declared it on the form. */
+export type QsignVerifierIdentity = {
+	type: QsignVerifierType
+	name: string
+	email: string
+}
 
 const log = new Logger("QsignVerificationAudit")
 
@@ -18,7 +28,8 @@ const MAX_SCANNED_CODE = 64
 
 /**
  * Appends one step to the public verification trail: who (IP, device, browser), where
- * (edge geolocation headers) and what (scan verified / not found) under a session id.
+ * (edge geolocation headers) and what (scan verified / not found, or a Tier 2 email-code
+ * step with the verifier's declared identity) under a session id.
  * Best-effort like the access log: a write failure is logged and swallowed so it never
  * turns a verification into an error for the person holding the document.
  */
@@ -29,6 +40,10 @@ export async function recordQsignVerificationEvent(input: {
 	event: QsignVerificationEvent
 	channel: QsignVerificationChannel
 	req: Request | null | undefined
+	/** Tier 2 steps: the verifier's declared type, name and email. */
+	verifier?: QsignVerifierIdentity | null
+	/** Event detail, e.g. the code request id or attempts left. */
+	metadata?: Record<string, unknown> | null
 	now?: Date
 }): Promise<void> {
 	try {
@@ -49,6 +64,10 @@ export async function recordQsignVerificationEvent(input: {
 			country: facts.country,
 			region: facts.region,
 			city: facts.city,
+			verifierType: input.verifier?.type ?? null,
+			verifierName: input.verifier?.name ?? null,
+			verifierEmail: input.verifier?.email ?? null,
+			metadata: input.metadata ?? null,
 			createdAt: input.now ?? new Date(),
 		})
 	} catch (error) {

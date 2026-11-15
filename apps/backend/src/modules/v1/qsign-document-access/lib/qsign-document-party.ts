@@ -63,3 +63,47 @@ export async function qsignDocumentRoleOf(
 	if (signers.length) return "witness"
 	return null
 }
+
+/**
+ * Email addresses of the document's principal(s), lowercased and de-duplicated: the client
+ * who booked the notarization appointment and every QuickSign signer with role `principal`.
+ * Used for "someone viewed your document" notices; empty when none is on file.
+ */
+export async function qsignPrincipalEmails(access: QsignDocumentAccessRow): Promise<string[]> {
+	const emails = new Set<string>()
+	const add = (value: string | null | undefined) => {
+		const email = value?.trim().toLowerCase()
+		if (email && email.includes("@")) emails.add(email)
+	}
+
+	let appointmentId = access.appointmentId
+	if (!appointmentId) {
+		const [project] = await db
+			.select({ appointmentId: quicksignProjects.appointmentId })
+			.from(quicksignProjects)
+			.where(eq(quicksignProjects.id, access.primaryQuicksignProjectId))
+			.limit(1)
+		appointmentId = project?.appointmentId ?? null
+	}
+	if (appointmentId) {
+		const [client] = await db
+			.select({ email: users.email })
+			.from(appointments)
+			.innerJoin(users, eq(users.id, appointments.clientUserId))
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		add(client?.email)
+	}
+
+	const projectIds = await projectIdsForQsignDocumentAccess(access)
+	if (projectIds.length) {
+		const signers = await db
+			.select({ email: quicksignSigners.email })
+			.from(quicksignSigners)
+			.where(
+				and(inArray(quicksignSigners.projectId, projectIds), eq(quicksignSigners.role, "principal"))
+			)
+		for (const signer of signers) add(signer.email)
+	}
+	return [...emails]
+}
