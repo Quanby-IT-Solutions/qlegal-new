@@ -15,6 +15,7 @@ import {
 	QsignNotarizedPackageBuilder,
 	QsignNotarizeSealService,
 } from "./qsign-notarize-seal.service"
+import { QsignSavedSignatureService } from "./qsign-saved-signature.service"
 import { QsignSigningController } from "./qsign-signing.controller"
 import {
 	QSIGN_ENB_SYNC,
@@ -37,6 +38,7 @@ import { QsignSigningService } from "./qsign-signing.service"
 	controllers: [QsignSigningController],
 	providers: [
 		QsignSigningService,
+		QsignSavedSignatureService,
 		QsignNotarizedPackageBuilder,
 		HypervergeKycLogsService,
 		QsignNotarizeSealService,

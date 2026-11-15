@@ -640,10 +640,19 @@ export function useListMeetingDocumentSignerAssignmentsQuery(
 	})
 }
 
+const NOTARY_PRESENCE_POLL_MS = 5_000
+
 export function useListMeetingDocumentSignersQuery(
 	meetingId: string | undefined,
 	documentId: string | undefined,
-	options?: { pollWhileSigning?: boolean }
+	options?: {
+		pollWhileSigning?: boolean
+		/**
+		 * Non-notary signers: re-read while the server reports the meeting's ENP is not
+		 * connected, so signing unlocks when they join and locks again if they leave.
+		 */
+		pollNotaryPresence?: boolean
+	}
 ) {
 	// DocOnChain status arrives on the completed webhook, which fetches the sealed file and
 	// pushes session:meeting-signing-updated. The short refresh below only rereads our database
@@ -670,6 +679,14 @@ export function useListMeetingDocumentSignersQuery(
 						signingMode?: string
 				  }
 				| undefined
+			if (
+				options?.pollNotaryPresence &&
+				(data as { notaryPresent?: boolean; signingProvider?: string | null } | undefined)
+					?.signingProvider === "qsign" &&
+				(data as { notaryPresent?: boolean } | undefined)?.notaryPresent === false
+			) {
+				return NOTARY_PRESENCE_POLL_MS
+			}
 			if (!data?.doconchainProjectUuid) return false
 			if ((data as { doconchainDeclined?: boolean }).doconchainDeclined) return false
 			const pdfAvailable =

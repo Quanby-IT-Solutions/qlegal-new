@@ -15,6 +15,11 @@ function errorRecords(error: unknown): Record<string, unknown>[] {
 	return records
 }
 
+/** Client-side match for the backend NOTARY_NOT_PRESENT signing error. */
+export function isQsignNotaryNotPresent(error: unknown): boolean {
+	return errorRecords(error).some(record => record.code === "NOTARY_NOT_PRESENT")
+}
+
 /** Client-side match for the backend step-up error. Does not import Nest. */
 export function isQsignStepUp(error: unknown): boolean {
 	return errorRecords(error).some(record => {

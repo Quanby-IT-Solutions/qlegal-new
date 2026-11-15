@@ -657,6 +657,12 @@ export const ListMeetingDocumentSignersResultSchema = z.object({
 	 * `qsign` places fields in the page. Mixed providers stay null so the pop-up is unchanged.
 	 */
 	signingProvider: z.enum(["doconchain", "docusign", "qsign"]).nullable().optional(),
+	/**
+	 * False while this remote meeting's ENP is not connected to the session, so other
+	 * signers cannot sign yet. True (or omitted) when the ENP is present or presence
+	 * does not apply (in-person sessions).
+	 */
+	notaryPresent: z.boolean().optional(),
 	/** Sealed PDF copied from DocOnChain into our object storage (`notarized_file_object_id`). */
 	notarizedStoredInDb: z.boolean(),
 	/** View/Download enabled when DocOnChain has published the sealed notarized PDF (`Document Completed` or vault completed). */

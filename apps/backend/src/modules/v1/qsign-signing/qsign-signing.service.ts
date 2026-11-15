@@ -5,8 +5,11 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql, type SQL } fro
 import { PDFDocument } from "pdf-lib"
 
 import {
+	NOTARY_NOT_PRESENT_MESSAGE,
+	NotaryNotPresentErrorDataSchema,
 	NotarySignsLastErrorDataSchema,
 	NotYourTurnErrorDataSchema,
+	sessionUsesVideoMeeting,
 	type AutoFillSigningFieldsInput,
 	type AutoFillSigningFieldsResult,
 	type ClearSigningFieldInput,
@@ -65,6 +68,7 @@ import {
 	ienLivePartySignersFromQuicksign,
 	listPendingIenLivePartySigners,
 } from "../quicksign/lib/ien-live-signing-gates"
+import { isEnpPresentInMeeting } from "../sessions/lib/enp-meeting-presence"
 import { currentTurnSignerIds, isSignerTurn } from "../sessions/lib/meeting-signing-turn"
 import { loadSignerDisplayNames } from "../sessions/lib/signer-display-names"
 import {
@@ -194,11 +198,25 @@ export class QsignSigningService {
 		const party = await this.loadPlacementViewer(userId, scope)
 		const rows = await db.select().from(signingDocumentFields).where(scopeFilter(scope))
 		// The ENP and the assigned secretary placing fields see the whole set.
-		const visible =
-			userId === party.enpUserId || party.secretaryViewer
-				? rows
-				: rows.filter(row => signerOwnsField(scope, party.caller, userId, row))
-		return visible.map(toSigningField)
+		if (userId === party.enpUserId || party.secretaryViewer) return rows.map(toSigningField)
+		const owns = (row: (typeof rows)[number]) => signerOwnsField(scope, party.caller, userId, row)
+		if (scope.kind !== "meeting") return rows.filter(owns).map(toSigningField)
+		// Meeting signers also see the other parties' fields so they know where everyone
+		// signs. Those rows are read-only on the client and every mutation still checks
+		// ownership. Another party's ink is only sent once that party has finished
+		// signing; until then the row only reports that it is signed.
+		const completed = await this.completedMeetingSignerIds(party)
+		return rows.map(row =>
+			owns(row) ? toSigningField(row) : redactPeerField(toSigningField(row), completed)
+		)
+	}
+
+	/** Signers whose meeting_signature_requests row is marked signed (they pressed Finish). */
+	private async completedMeetingSignerIds(party: PartyDocument): Promise<Set<string>> {
+		const requests = await this.meetingRequestRows(db, party)
+		return new Set(
+			requests.filter(request => request.status === "signed").map(request => request.signerUserId)
+		)
 	}
 
 	async replaceSigningFields(userId: string, scope: SigningScope, fields: SigningFieldInput[]) {
@@ -354,6 +372,7 @@ export class QsignSigningService {
 		let stored: Parameters<typeof toSigningField>[0] | undefined
 		await runSigningTransaction(input.scope, options, async tx => {
 			await this.assertCeremonyOpen(tx, input.scope)
+			await this.assertNotaryPresent(tx, party)
 			await this.assertFieldsConfirmed(tx, input.scope)
 			await this.assertScheduleOpen(tx, input.scope, userId)
 			const [field] = await tx
@@ -386,7 +405,12 @@ export class QsignSigningService {
 			await tx.insert(signingAuditEvents).values(
 				auditRow(input.scope, userId, "field_signed", signedAt, {
 					clientTimezone: input.clientTimezone ?? null,
-					metadata: { fieldId: field.id, role: field.role, type: field.type },
+					metadata: {
+						fieldId: field.id,
+						role: field.role,
+						type: field.type,
+						...fromSavedMetadata(input),
+					},
 				})
 			)
 			stored = { ...field, signedAt }
@@ -416,6 +440,7 @@ export class QsignSigningService {
 		let stored: Parameters<typeof toSigningField>[0] | undefined
 		await runSigningTransaction(input.scope, options, async tx => {
 			await this.assertCeremonyOpen(tx, input.scope)
+			await this.assertNotaryPresent(tx, party)
 			await this.assertScheduleOpen(tx, input.scope, userId)
 			const [field] = await tx
 				.select()
@@ -470,7 +495,7 @@ export class QsignSigningService {
 			})
 		}
 		const party = await this.loadParty(userId, input.scope)
-		await this.assertStepUp(userId, sessionId, input.scope, input.mfaCode, options)
+		await this.assertStepUp(userId, sessionId, party, input.mfaCode, options)
 		const signedAt = new Date()
 		const batchId = crypto.randomUUID()
 		let signedRows: Array<Parameters<typeof toSigningField>[0]> = []
@@ -479,6 +504,7 @@ export class QsignSigningService {
 			signedRows = []
 			skippedRows = []
 			await this.assertCeremonyOpen(tx, input.scope)
+			await this.assertNotaryPresent(tx, party)
 			await this.assertFieldsConfirmed(tx, input.scope)
 			await this.assertScheduleOpen(tx, input.scope, userId)
 			if (party.caller.role === "notary") await this.assertNotaryLast(tx, party)
@@ -500,6 +526,7 @@ export class QsignSigningService {
 				clientTimezone: input.clientTimezone ?? null,
 				signedAt,
 				batchId,
+				fromSaved: usedSavedSignature(input),
 			})
 			signedRows = pending.map(field => ({ ...field, signedAt }))
 			audits.push(
@@ -548,6 +575,7 @@ export class QsignSigningService {
 		await runSigningTransaction(input.scope, options, async tx => {
 			signedRows = []
 			await this.assertCeremonyOpen(tx, input.scope)
+			await this.assertNotaryPresent(tx, party)
 			await this.assertFieldsConfirmed(tx, input.scope)
 			await this.assertScheduleOpen(tx, input.scope, userId)
 			const rows = await tx.select().from(signingDocumentFields).where(scopeFilter(input.scope))
@@ -582,6 +610,7 @@ export class QsignSigningService {
 				signedAt,
 				batchId: marked.length > 1 ? batchId : null,
 				autoFilledFrom: marked.length > 1 ? target.id : null,
+				fromSaved: usedSavedSignature(input),
 			})
 			await tx.insert(signingAuditEvents).values(audits)
 			signedRows = marked.map(field => ({
@@ -617,6 +646,7 @@ export class QsignSigningService {
 		let stored: Parameters<typeof toSigningField>[0] | undefined
 		await runSigningTransaction(input.scope, options, async tx => {
 			await this.assertCeremonyOpen(tx, input.scope)
+			await this.assertNotaryPresent(tx, party)
 			await this.assertScheduleOpen(tx, input.scope, userId)
 			const [field] = await tx
 				.select()
@@ -657,7 +687,7 @@ export class QsignSigningService {
 		options?: SigningLockOptions
 	) {
 		const party = await this.loadParty(userId, input.scope)
-		await this.assertStepUp(userId, sessionId, input.scope, input.mfaCode, options)
+		await this.assertStepUp(userId, sessionId, party, input.mfaCode, options)
 		const assentVersionId = input.assentVersionId?.trim()
 		if (!assentVersionId) {
 			throw new ORPCError("BAD_REQUEST", {
@@ -692,6 +722,7 @@ export class QsignSigningService {
 			await runSigningTransaction(input.scope, options, async tx => {
 				frameSkips = []
 				await this.assertCeremonyOpen(tx, input.scope)
+				await this.assertNotaryPresent(tx, party)
 				await this.assertScheduleOpen(tx, input.scope, userId)
 				if (party.caller.role === "notary") await this.assertNotaryLast(tx, party)
 				await this.assertSignerTurn(tx, party, userId)
@@ -1171,7 +1202,7 @@ export class QsignSigningService {
 	private async assertStepUp(
 		userId: string,
 		sessionId: string | null,
-		scope: SigningScope,
+		party: PartyDocument,
 		mfaCode: string | undefined,
 		options?: SigningLockOptions
 	) {
@@ -1180,15 +1211,46 @@ export class QsignSigningService {
 		const status = await this.stepUp.getStatus({ userId, sessionId })
 		if (!status.enabled || status.mfaVerified) return
 		if (!mfaCode) throw stepUpRequiredError()
-		// A closed ceremony returns 409 before verifyOtp, so a valid code is not consumed.
+		const scope = party.scope
+		// A closed ceremony or an absent notary returns 409 before verifyOtp, so a valid
+		// code is not consumed.
 		await runSigningTransaction(scope, options, async tx => {
 			await this.assertCeremonyOpen(tx, scope)
+			await this.assertNotaryPresent(tx, party)
 		})
 		try {
 			await this.stepUp.verifyOtp({ userId, sessionId, otp: mfaCode })
 		} catch (error) {
 			throw asStepUpError(error)
 		}
+	}
+
+	/**
+	 * Remote meeting documents: signers other than the notary act only while the
+	 * meeting's ENP is connected to the session. Under the Rules on Electronic
+	 * Notarization (A.M. No. 24-10-14-SC), REN parties appear before the ENP through
+	 * videoconferencing, and a jurat must be signed in the ENP's presence. Applies to
+	 * every notarization type. When the ENP leaves, signing pauses until they rejoin;
+	 * signatures already saved stay. The notary, standalone QuickSign (IEN) documents
+	 * and in-person sessions (no video room) are not gated. Field placement and
+	 * confirmation before the session are not signing and are not gated.
+	 */
+	private async assertNotaryPresent(tx: SigningTx, party: PartyDocument) {
+		const scope = party.scope
+		if (scope.kind !== "meeting") return
+		if (party.caller.role === "notary") return
+		if (party.caller.userId && party.caller.userId === party.enpUserId) return
+		const [appointment] = await tx
+			.select({ sessionMode: appointments.sessionMode })
+			.from(appointments)
+			.where(eq(appointments.id, scope.appointmentId))
+			.limit(1)
+		if (!appointment || !sessionUsesVideoMeeting(appointment.sessionMode)) return
+		if (await isEnpPresentInMeeting(tx, scope.appointmentId, party.enpUserId)) return
+		throw new ORPCError("CONFLICT", {
+			message: NOTARY_NOT_PRESENT_MESSAGE,
+			data: NotaryNotPresentErrorDataSchema.parse({ code: "NOTARY_NOT_PRESENT" }),
+		})
 	}
 
 	/**
@@ -1373,7 +1435,7 @@ export class QsignSigningService {
 		})
 	}
 
-	private async meetingRequestRows(tx: SigningTx, party: PartyDocument) {
+	private async meetingRequestRows(tx: Pick<SigningTx, "select">, party: PartyDocument) {
 		const target = await this.meetingTarget(tx, party.scope)
 		if (!target) return []
 		return tx
@@ -1975,6 +2037,12 @@ function resolveCaller(
 	)
 }
 
+/** Hides another party's ink until that party has completed the document. */
+function redactPeerField(field: SigningField, completedSignerIds: Set<string>): SigningField {
+	const completed = field.signerUserId !== null && completedSignerIds.has(field.signerUserId)
+	return completed ? field : { ...field, signatureValue: null }
+}
+
 function signerOwnsField(
 	scope: SigningScope,
 	caller: SignerRef,
@@ -2019,6 +2087,24 @@ function auditRow(
 }
 
 /**
+ * The mark came from the signer's saved signature: the pad's saved ("default") tab,
+ * or a client that says so. Only a flag goes on the audit, never the image.
+ */
+function usedSavedSignature(input: {
+	signatureType: SignSigningFieldInput["signatureType"]
+	fromSaved?: boolean
+}): boolean {
+	return input.signatureType === "default" || input.fromSaved === true
+}
+
+function fromSavedMetadata(input: {
+	signatureType: SignSigningFieldInput["signatureType"]
+	fromSaved?: boolean
+}): { fromSaved?: true } {
+	return usedSavedSignature(input) ? { fromSaved: true } : {}
+}
+
+/**
  * Write one mark onto each field and return a `field_signed` audit row per
  * field for the caller to insert. Shared by sign-all (QUA-620) and auto-fill.
  */
@@ -2034,6 +2120,7 @@ async function writeFieldMarks(
 		signedAt: Date
 		batchId: string | null
 		autoFilledFrom?: string | null
+		fromSaved?: boolean
 	}
 ): Promise<Array<ReturnType<typeof auditRow>>> {
 	const audits: Array<ReturnType<typeof auditRow>> = []
@@ -2058,6 +2145,7 @@ async function writeFieldMarks(
 					...(mark.autoFilledFrom && mark.autoFilledFrom !== field.id
 						? { autoFilledFrom: mark.autoFilledFrom }
 						: {}),
+					...(mark.fromSaved ? { fromSaved: true } : {}),
 				},
 			})
 		)

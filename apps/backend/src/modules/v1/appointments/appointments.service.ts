@@ -223,6 +223,7 @@ import {
 	canPrepareMeetingSigning,
 	MEETING_SIGNING_PREP_WINDOW_MESSAGE,
 } from "../sessions/lib/can-prepare-meeting-signing"
+import { enpLivekitSpanCondition } from "../sessions/lib/enp-meeting-presence"
 import { isIenQuicksignWitnessOnAppointment } from "../sessions/lib/is-ien-quicksign-witness"
 import {
 	guestInviteeAppointmentExists,
@@ -6538,18 +6539,12 @@ export class AppointmentsService {
 	 */
 	async listRenSessionsReadyToEndAfterEnpLeft(now = new Date()): Promise<string[]> {
 		const leftBefore = new Date(now.getTime() - REN_NOTARIZED_ENP_LEFT_MS)
-		const enpSpan = or(
-			eq(livekitParticipantSessions.participantRole, "enp"),
-			eq(livekitParticipantSessions.participantUserId, appointments.enpUserId)
-		)
+		const enpSpan = enpLivekitSpanCondition(appointments.enpUserId)
 		const latestEnpLeftAt = sql<Date | null>`(
 			select max(${livekitParticipantSessions.leftAt})
 			from ${livekitParticipantSessions}
 			where ${livekitParticipantSessions.appointmentId} = ${appointments.id}
-				and (
-					${livekitParticipantSessions.participantRole} = 'enp'
-					or ${livekitParticipantSessions.participantUserId} = ${appointments.enpUserId}
-				)
+				and ${enpSpan}
 		)`
 		const rows = await db
 			.select({ appointmentId: appointments.id })
