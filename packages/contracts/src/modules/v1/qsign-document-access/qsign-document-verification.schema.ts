@@ -23,6 +23,8 @@ export const DocumentVerificationPartySchema = z.object({
 /**
  * The principal's consent for verifiers to open the full document from Tier 1:
  * `always` (default), `24h` / `1w` (a window from when it was chosen) or `off`.
+ * It governs only the public verifier path; the document password (and a party's
+ * sign-in) always opens the document, whatever the setting.
  */
 export const VerifierViewModeEnum = z.enum(["always", "24h", "1w", "off"])
 
@@ -31,7 +33,7 @@ export const VerifierViewStateSchema = z.object({
 	mode: VerifierViewModeEnum,
 	/** End of a `24h` / `1w` window; null for `always` and `off`. */
 	expiresAt: z.string().nullable(),
-	/** True while verifiers may open the full document (`always`, or a window not yet over). */
+	/** True while verifiers are offered "View document" (`always`, or a window not yet over). */
 	allowed: z.boolean(),
 })
 
@@ -64,7 +66,7 @@ export const DocumentVerificationVerifiedSchema = z.object({
 	entryVoided: z.boolean(),
 	/** Whether "View document" is offered (principal's consent setting). */
 	fullDocumentView: VerifierViewStateSchema.extend({
-		/** The signed-in visitor is a party or the ENP: they keep access whatever the setting. */
+		/** The signed-in visitor is a party or the ENP (never locked out by it). */
 		viewerIsParty: z.boolean(),
 	}),
 })

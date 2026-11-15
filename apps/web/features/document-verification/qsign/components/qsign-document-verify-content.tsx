@@ -71,9 +71,7 @@ export function QsignDocumentVerifyContent({
 				if (cancelled) return
 				setPhase({ kind: "done", result })
 				if (result.status !== "verified") return
-				const view = result.fullDocumentView
-				// Viewing turned off by the principal: only parties (signed in) get the gated record.
-				if (!view.allowed && !view.viewerIsParty) return
+				// The password path (and a stored unlock token) works whatever the view setting.
 				const token = readStoredAccessToken(result.verificationCode)
 				if (token) setFull({ kind: "open", token })
 				else if (channel === "enb") setFull({ kind: "locked" })

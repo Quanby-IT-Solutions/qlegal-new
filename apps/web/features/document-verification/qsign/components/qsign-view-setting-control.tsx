@@ -31,7 +31,7 @@ interface QsignViewSettingControlProps {
 function statusLine(setting: VerifierViewSetting): string {
 	if (setting.mode === "always") return "Anyone who scans the QR can open the full document."
 	if (setting.mode === "off")
-		return "Verifiers see only the public record. Parties and the notary still have access."
+		return "Verifiers see only the public record. Anyone with the document password, the parties and the notary can still open it."
 	const left = remainingLabel(setting.expiresAt)
 	return left
 		? `Open to verifiers until ${formatManilaDateTime(setting.expiresAt)} (${left}).`
@@ -41,7 +41,8 @@ function statusLine(setting: VerifierViewSetting): string {
 /**
  * "Who can view the full document" for the principal (Notarized page) and the ENP
  * (notarial book). Verifiers always see the public VERIFIED record; this decides whether
- * they also get "View document". Parties and the ENP keep access through their sign-in.
+ * they also get "View document". The document password and the parties' sign-in always
+ * open it, whatever this setting.
  */
 export function QsignViewSettingControl({ code, via, className }: QsignViewSettingControlProps) {
 	const [setting, setSetting] = React.useState<VerifierViewSetting | null>(null)

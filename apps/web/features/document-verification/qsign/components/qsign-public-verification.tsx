@@ -225,9 +225,15 @@ export function QsignFullRecordPrompt({
 					<p>
 						The principal has not allowed others to open the full document
 						{view.mode === "off" ? "" : " right now (the viewing window has ended)"}. The
-						verified record above still confirms the notarization. Parties and the notary can
-						open the document by signing in.
+						verified record above still confirms the notarization.
 					</p>
+					<p className="mt-1">
+						If you have the 12-character document password sent with the notarized copy, you can
+						still open it.
+					</p>
+					<Button type="button" size="sm" variant="outline" className="mt-3" onClick={onOpen}>
+						Open with document password
+					</Button>
 				</AlertDescription>
 			</Alert>
 		)
@@ -249,7 +255,8 @@ export function QsignFullRecordPrompt({
 				) : null}
 				{!view.allowed ? (
 					<p className="mt-1">
-						Viewing is turned off for others; as a party to this document you can still open it.
+						Viewing is turned off for others; as a party to this document you can still open it
+						with the document password.
 					</p>
 				) : null}
 				<Button type="button" size="sm" className="mt-3" onClick={onOpen}>
