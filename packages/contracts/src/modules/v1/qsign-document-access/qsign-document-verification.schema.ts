@@ -222,6 +222,8 @@ export const VerificationTrailDocumentSchema = z.object({
 	/** Null until synced ("Pending SC sync"). */
 	notarialRegistryId: z.string().nullable(),
 	scSyncStatus: z.enum(["synced", "pending"]),
+	/** The ENP marked the Notarial Book entry void (shown as VOIDED). */
+	entryVoided: z.boolean(),
 })
 
 /** `GET /api/v1/document-verification/{code}/trail`: principal(s) and ENP only. */

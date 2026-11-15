@@ -123,6 +123,9 @@ export class QsignDocumentVerificationService {
 			event: "scan_verified",
 			channel,
 			req,
+			// A voided ENB entry stays `scan_verified` (no new event value, so no migration);
+			// the trail reads the outcome from metadata.
+			metadata: result.status === "verified" && result.entryVoided ? { result: "voided" } : null,
 			now: checkedAt,
 		})
 		return result
@@ -185,6 +188,7 @@ export class QsignDocumentVerificationService {
 		enbEntryNumber: string | null
 		notarialRegistryId: string | null
 		scSyncStatus: "synced" | "pending"
+		entryVoided: boolean
 	}> {
 		const [project] = await db
 			.select({
@@ -205,6 +209,7 @@ export class QsignDocumentVerificationService {
 			enbEntryNumber: act?.entryNumber?.trim() || null,
 			notarialRegistryId: nrid,
 			scSyncStatus: nrid ? "synced" : "pending",
+			entryVoided: act?.completionStatus === "void",
 		}
 	}
 

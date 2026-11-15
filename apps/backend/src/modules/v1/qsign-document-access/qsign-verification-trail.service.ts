@@ -353,6 +353,7 @@ export class QsignVerificationTrailService {
 		meta("Title", doc.title)
 		meta("ENB entry no.", doc.enbEntryNumber ?? "—")
 		meta("Notarial Registry ID (NRID)", doc.notarialRegistryId ?? "Pending SC sync")
+		meta("Notarial Book status", doc.entryVoided ? "VOIDED" : "Active")
 		meta("Exported at", formatTrailTimePht(data.exportedAt))
 		meta("Exported by", data.exportedBy)
 		meta(

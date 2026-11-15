@@ -53,7 +53,7 @@ function resultOf(event: string, meta: Record<string, unknown> | null): string {
 	const m = meta ?? {}
 	switch (event) {
 		case "scan_verified":
-			return "Verified"
+			return m["result"] === "voided" ? "Voided entry (shown as VOIDED)" : "Verified"
 		case "code_sent": {
 			const count = num(m["sendCount"])
 			return m["resend"] ? `Resent${count ? ` (send ${count})` : ""}` : "Sent"
@@ -109,7 +109,10 @@ export function trailEntryFromVerificationEvent(row: {
 		id: `v:${row.id}`,
 		at: row.createdAt.toISOString(),
 		activity,
-		activityLabel: ACTIVITY_LABELS[activity] ?? row.event,
+		activityLabel:
+			row.event === "scan_verified" && row.metadata?.["result"] === "voided"
+				? "QR scanned (voided)"
+				: (ACTIVITY_LABELS[activity] ?? row.event),
 		result: resultOf(row.event, row.metadata),
 		verificationSessionId: row.sessionId,
 		channel: CHANNEL_LABELS[row.channel] ?? row.channel,
