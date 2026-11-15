@@ -9,6 +9,7 @@ import {
 	type VerifierType,
 } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { Button } from "@/core/components/ui/button"
 import { Checkbox } from "@/core/components/ui/checkbox"
 import { Input } from "@/core/components/ui/input"
@@ -272,7 +273,7 @@ export function QsignIdentityFields({
 				</div>
 				{prefilled ? (
 					<p className="text-muted-foreground text-xs">
-						Filled in from your Quanby Legal account. Change anything that is not right.
+						Filled in from your {brand.name} account. Change anything that is not right.
 					</p>
 				) : null}
 			</fieldset>
