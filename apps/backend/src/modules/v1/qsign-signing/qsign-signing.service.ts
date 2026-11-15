@@ -5,8 +5,11 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql, type SQL } fro
 import { PDFDocument } from "pdf-lib"
 
 import {
+	NOTARY_NOT_PRESENT_MESSAGE,
+	NotaryNotPresentErrorDataSchema,
 	NotarySignsLastErrorDataSchema,
 	NotYourTurnErrorDataSchema,
+	sessionUsesVideoMeeting,
 	type AutoFillSigningFieldsInput,
 	type AutoFillSigningFieldsResult,
 	type ClearSigningFieldInput,
@@ -65,6 +68,7 @@ import {
 	ienLivePartySignersFromQuicksign,
 	listPendingIenLivePartySigners,
 } from "../quicksign/lib/ien-live-signing-gates"
+import { isEnpPresentInMeeting } from "../sessions/lib/enp-meeting-presence"
 import { currentTurnSignerIds, isSignerTurn } from "../sessions/lib/meeting-signing-turn"
 import { loadSignerDisplayNames } from "../sessions/lib/signer-display-names"
 import {
@@ -354,6 +358,7 @@ export class QsignSigningService {
 		let stored: Parameters<typeof toSigningField>[0] | undefined
 		await runSigningTransaction(input.scope, options, async tx => {
 			await this.assertCeremonyOpen(tx, input.scope)
+			await this.assertNotaryPresent(tx, party)
 			await this.assertFieldsConfirmed(tx, input.scope)
 			await this.assertScheduleOpen(tx, input.scope, userId)
 			const [field] = await tx
@@ -416,6 +421,7 @@ export class QsignSigningService {
 		let stored: Parameters<typeof toSigningField>[0] | undefined
 		await runSigningTransaction(input.scope, options, async tx => {
 			await this.assertCeremonyOpen(tx, input.scope)
+			await this.assertNotaryPresent(tx, party)
 			await this.assertScheduleOpen(tx, input.scope, userId)
 			const [field] = await tx
 				.select()
@@ -470,7 +476,7 @@ export class QsignSigningService {
 			})
 		}
 		const party = await this.loadParty(userId, input.scope)
-		await this.assertStepUp(userId, sessionId, input.scope, input.mfaCode, options)
+		await this.assertStepUp(userId, sessionId, party, input.mfaCode, options)
 		const signedAt = new Date()
 		const batchId = crypto.randomUUID()
 		let signedRows: Array<Parameters<typeof toSigningField>[0]> = []
@@ -479,6 +485,7 @@ export class QsignSigningService {
 			signedRows = []
 			skippedRows = []
 			await this.assertCeremonyOpen(tx, input.scope)
+			await this.assertNotaryPresent(tx, party)
 			await this.assertFieldsConfirmed(tx, input.scope)
 			await this.assertScheduleOpen(tx, input.scope, userId)
 			if (party.caller.role === "notary") await this.assertNotaryLast(tx, party)
@@ -548,6 +555,7 @@ export class QsignSigningService {
 		await runSigningTransaction(input.scope, options, async tx => {
 			signedRows = []
 			await this.assertCeremonyOpen(tx, input.scope)
+			await this.assertNotaryPresent(tx, party)
 			await this.assertFieldsConfirmed(tx, input.scope)
 			await this.assertScheduleOpen(tx, input.scope, userId)
 			const rows = await tx.select().from(signingDocumentFields).where(scopeFilter(input.scope))
@@ -617,6 +625,7 @@ export class QsignSigningService {
 		let stored: Parameters<typeof toSigningField>[0] | undefined
 		await runSigningTransaction(input.scope, options, async tx => {
 			await this.assertCeremonyOpen(tx, input.scope)
+			await this.assertNotaryPresent(tx, party)
 			await this.assertScheduleOpen(tx, input.scope, userId)
 			const [field] = await tx
 				.select()
@@ -657,7 +666,7 @@ export class QsignSigningService {
 		options?: SigningLockOptions
 	) {
 		const party = await this.loadParty(userId, input.scope)
-		await this.assertStepUp(userId, sessionId, input.scope, input.mfaCode, options)
+		await this.assertStepUp(userId, sessionId, party, input.mfaCode, options)
 		const assentVersionId = input.assentVersionId?.trim()
 		if (!assentVersionId) {
 			throw new ORPCError("BAD_REQUEST", {
@@ -692,6 +701,7 @@ export class QsignSigningService {
 			await runSigningTransaction(input.scope, options, async tx => {
 				frameSkips = []
 				await this.assertCeremonyOpen(tx, input.scope)
+				await this.assertNotaryPresent(tx, party)
 				await this.assertScheduleOpen(tx, input.scope, userId)
 				if (party.caller.role === "notary") await this.assertNotaryLast(tx, party)
 				await this.assertSignerTurn(tx, party, userId)
@@ -1171,7 +1181,7 @@ export class QsignSigningService {
 	private async assertStepUp(
 		userId: string,
 		sessionId: string | null,
-		scope: SigningScope,
+		party: PartyDocument,
 		mfaCode: string | undefined,
 		options?: SigningLockOptions
 	) {
@@ -1180,15 +1190,46 @@ export class QsignSigningService {
 		const status = await this.stepUp.getStatus({ userId, sessionId })
 		if (!status.enabled || status.mfaVerified) return
 		if (!mfaCode) throw stepUpRequiredError()
-		// A closed ceremony returns 409 before verifyOtp, so a valid code is not consumed.
+		const scope = party.scope
+		// A closed ceremony or an absent notary returns 409 before verifyOtp, so a valid
+		// code is not consumed.
 		await runSigningTransaction(scope, options, async tx => {
 			await this.assertCeremonyOpen(tx, scope)
+			await this.assertNotaryPresent(tx, party)
 		})
 		try {
 			await this.stepUp.verifyOtp({ userId, sessionId, otp: mfaCode })
 		} catch (error) {
 			throw asStepUpError(error)
 		}
+	}
+
+	/**
+	 * Remote meeting documents: signers other than the notary act only while the
+	 * meeting's ENP is connected to the session. Under the Rules on Electronic
+	 * Notarization (A.M. No. 24-10-14-SC), REN parties appear before the ENP through
+	 * videoconferencing, and a jurat must be signed in the ENP's presence. Applies to
+	 * every notarization type. When the ENP leaves, signing pauses until they rejoin;
+	 * signatures already saved stay. The notary, standalone QuickSign (IEN) documents
+	 * and in-person sessions (no video room) are not gated. Field placement and
+	 * confirmation before the session are not signing and are not gated.
+	 */
+	private async assertNotaryPresent(tx: SigningTx, party: PartyDocument) {
+		const scope = party.scope
+		if (scope.kind !== "meeting") return
+		if (party.caller.role === "notary") return
+		if (party.caller.userId && party.caller.userId === party.enpUserId) return
+		const [appointment] = await tx
+			.select({ sessionMode: appointments.sessionMode })
+			.from(appointments)
+			.where(eq(appointments.id, scope.appointmentId))
+			.limit(1)
+		if (!appointment || !sessionUsesVideoMeeting(appointment.sessionMode)) return
+		if (await isEnpPresentInMeeting(tx, scope.appointmentId, party.enpUserId)) return
+		throw new ORPCError("CONFLICT", {
+			message: NOTARY_NOT_PRESENT_MESSAGE,
+			data: NotaryNotPresentErrorDataSchema.parse({ code: "NOTARY_NOT_PRESENT" }),
+		})
 	}
 
 	/**
