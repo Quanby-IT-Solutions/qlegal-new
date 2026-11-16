@@ -570,6 +570,143 @@ describe("RecordingAccessExtensionService (per appointment)", () => {
 		})
 	})
 
+	describe("a request flagged for a manual refund", () => {
+		const flaggedAt = "2026-11-15T08:00:00.000Z"
+
+		function flaggedIntent(id = "flagged", overrides: Intent = {}): Intent {
+			const row: Intent = {
+				id,
+				userId: "client-1",
+				status: "processing",
+				purpose: "recording_access_extension",
+				provider: "external",
+				amount: 50,
+				createdAt: NOW,
+				paidAt: null,
+				metadata: {
+					appointmentId: "apt-1",
+					fileObjectId: "file-2",
+					proofFileObjectId: "proof-f",
+					needsRefund: true,
+					needsRefundReason: "all_recordings_already_covered",
+					needsRefundFlaggedAt: flaggedAt,
+					needsRefundFlaggedByUserId: "admin-1",
+				},
+				...overrides,
+			}
+			intents.push(row)
+			return row
+		}
+
+		describe("adminMarkRefunded", () => {
+			it("ends the request as refunded, clears the flag and records who and when", async () => {
+				const row = flaggedIntent()
+
+				const result = await service().adminMarkRefunded("flagged", "admin-2")
+
+				expect(row.status).toBe("refunded")
+				expect(row.refundedAt).toEqual(NOW)
+				expect(row.refundReason).toBe("all_recordings_already_covered")
+				expect(row.adminActorId).toBe("admin-2")
+				expect(row.metadata).toMatchObject({
+					needsRefund: false,
+					refundResolvedByUserId: "admin-2",
+					refundResolvedAt: NOW.toISOString(),
+					// the audit trail of the flag itself is kept
+					needsRefundFlaggedAt: flaggedAt,
+					needsRefundFlaggedByUserId: "admin-1",
+				})
+				expect(result).toMatchObject({
+					paymentIntentId: "flagged",
+					status: "refunded",
+					proofStatus: "refunded",
+					needsRefund: false,
+					refundResolvedAt: NOW.toISOString(),
+				})
+				expect(docUpdates).toHaveLength(0)
+			})
+
+			it("runs on the locked transaction row", async () => {
+				flaggedIntent()
+				await service().adminMarkRefunded("flagged", "admin-2")
+				expect(mockDb.transaction).toHaveBeenCalledTimes(1)
+			})
+
+			it.each([
+				["pending", "pending", {}],
+				["processing but not flagged", "processing", { proofFileObjectId: "p" }],
+				["confirmed (succeeded)", "succeeded", { confirmedAt: NOW.toISOString() }],
+			])("refuses a request that is %s", async (_label, status, meta) => {
+				const row = flaggedIntent("plain", {
+					status,
+					metadata: { appointmentId: "apt-1", fileObjectId: "file-1", ...meta },
+				})
+
+				await expect(service().adminMarkRefunded("plain", "admin-2")).rejects.toMatchObject({
+					code: "BAD_REQUEST",
+				})
+				expect(row.status).toBe(status)
+				expect(row.metadata.refundResolvedAt).toBeUndefined()
+			})
+
+			it("cannot be done twice", async () => {
+				flaggedIntent()
+				await service().adminMarkRefunded("flagged", "admin-2")
+
+				await expect(service().adminMarkRefunded("flagged", "admin-3")).rejects.toMatchObject({
+					code: "BAD_REQUEST",
+				})
+				expect(intents[0]!.metadata.refundResolvedByUserId).toBe("admin-2")
+			})
+
+			it("refuses an unknown request and one that is not a recording extension", async () => {
+				mockDb.transaction.mockImplementationOnce(async (cb: (t: unknown) => unknown) =>
+					cb({
+						select: () => {
+							const node: Record<string, unknown> = {}
+							const same = () => node
+							node.from = same
+							node.where = same
+							node.for = same
+							node.limit = same
+							node.then = (resolve: (v: unknown) => unknown) => Promise.resolve([]).then(resolve)
+							return node
+						},
+					})
+				)
+				await expect(service().adminMarkRefunded("missing", "admin-2")).rejects.toMatchObject({
+					code: "BAD_REQUEST",
+				})
+			})
+		})
+
+		describe("adminReject is blocked", () => {
+			it("does not reopen a flagged request for a new upload", async () => {
+				const row = flaggedIntent()
+
+				await expect(
+					service().adminReject("flagged", "Reference not found", "admin-2")
+				).rejects.toMatchObject({ code: "BAD_REQUEST" })
+
+				expect(row.status).toBe("processing")
+				expect(row.metadata.needsRefund).toBe(true)
+				expect(row.metadata.proofFileObjectId).toBe("proof-f")
+				expect(row.metadata.rejectionReason).toBeUndefined()
+			})
+
+			it("still rejects an ordinary submitted request", async () => {
+				const row = flaggedIntent("plain", {
+					metadata: { appointmentId: "apt-1", fileObjectId: "file-1", proofFileObjectId: "p" },
+				})
+
+				await service().adminReject("plain", "Reference not found", "admin-2")
+
+				expect(row.status).toBe("pending")
+				expect(row.metadata.rejectionReason).toBe("Reference not found")
+			})
+		})
+	})
+
 	describe("openProofStatusByRecording", () => {
 		it("gives every recording of the appointment the open request's status", async () => {
 			const created = await service().create(ctx("client-1"), { appointmentId: "apt-1" })
@@ -683,5 +820,53 @@ describe("RecordingAccessExtensionService.adminList: needs-refund flag", () => {
 
 		const { sql: text } = dialect.sqlToQuery(whereClauses[0] as never)
 		expect(text).toContain("needsRefund")
+	})
+	describe("which list a request shows up in", () => {
+		const text = async (
+			status: "submitted" | "needs_refund" | "refunded" | "all" | "confirmed"
+		) => {
+			installList([row("x", {})])
+			await service().adminList({ status, page: 1, pageSize: 20 })
+			const query = dialect.sqlToQuery(whereClauses[0] as never)
+			return { sql: query.sql, params: query.params }
+		}
+
+		it("the Submitted list excludes flagged requests", async () => {
+			const { sql: text_, params } = await text("submitted")
+			expect(params).toContain("processing")
+			expect(text_).toMatch(/needsRefund'\s*,\s*'false'\)\s*<>\s*'true'/)
+		})
+
+		it("the needs_refund list is only flagged requests that are still open", async () => {
+			const { sql: text_, params } = await text("needs_refund")
+			expect(params).toContain("processing")
+			expect(text_).toMatch(/needsRefund'\s*,\s*'false'\)\s*=\s*'true'/)
+			expect(text_).not.toMatch(/<>\s*'true'/)
+		})
+
+		it("the refunded list is the terminal status, and All includes it", async () => {
+			expect((await text("refunded")).params).toContain("refunded")
+			expect((await text("all")).params).toContain("refunded")
+			expect((await text("confirmed")).params).not.toContain("refunded")
+		})
+	})
+
+	it("shows a refunded request as refunded, no longer flagged", async () => {
+		const refunded = row("done", {
+			needsRefund: false,
+			refundResolvedAt: "2026-11-16T01:00:00.000Z",
+			refundResolvedByUserId: "admin-2",
+		})
+		refunded.intent.status = "refunded"
+		installList([refunded])
+
+		const result = await service().adminList({ status: "refunded", page: 1, pageSize: 20 })
+
+		expect(result.items[0]).toMatchObject({
+			status: "refunded",
+			proofStatus: "refunded",
+			needsRefund: false,
+			refundResolvedAt: "2026-11-16T01:00:00.000Z",
+		})
 	})
 })

@@ -6,7 +6,7 @@ import { toast } from "sonner"
 import type {
 	AdminRecordingAccessExtension,
 	AdminRecordingAccessExtensionFilter,
-	RecordingAccessExtensionProofStatus,
+	AdminRecordingAccessExtensionProofStatus,
 } from "@repo/contracts"
 
 import {
@@ -50,6 +50,7 @@ import { Textarea } from "@/core/components/ui/textarea"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import {
 	useAdminConfirmRecordingAccessExtensionMutation,
+	useAdminMarkRecordingAccessExtensionRefundedMutation,
 	useAdminRecordingAccessExtensionsQuery,
 	useAdminRejectRecordingAccessExtensionMutation,
 	useRecordingAccessExtensionProofUrlMutation,
@@ -61,14 +62,16 @@ const FILTER_OPTIONS: { value: AdminRecordingAccessExtensionFilter; label: strin
 	{ value: "rejected", label: "Rejected" },
 	{ value: "confirmed", label: "Confirmed" },
 	{ value: "needs_refund", label: "Needs refund" },
+	{ value: "refunded", label: "Refunded" },
 	{ value: "all", label: "All" },
 ]
 
-const STATUS_LABELS: Record<RecordingAccessExtensionProofStatus, string> = {
+const STATUS_LABELS: Record<AdminRecordingAccessExtensionProofStatus, string> = {
 	submitted: "Submitted",
 	awaiting_proof: "Awaiting proof",
 	rejected: "Rejected",
 	confirmed: "Confirmed",
+	refunded: "Refunded",
 }
 
 function formatPhp(n: number): string {
@@ -83,7 +86,7 @@ function formatDateTime(iso: string | null): string {
 		: d.toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short" })
 }
 
-function statusVariant(status: RecordingAccessExtensionProofStatus) {
+function statusVariant(status: AdminRecordingAccessExtensionProofStatus) {
 	if (status === "confirmed") return "default" as const
 	if (status === "rejected") return "destructive" as const
 	return "secondary" as const
@@ -153,12 +156,14 @@ export function AdminRecordingExtensionsContent() {
 	const listQ = useAdminRecordingAccessExtensionsQuery(filter, page)
 	const confirmM = useAdminConfirmRecordingAccessExtensionMutation()
 	const rejectM = useAdminRejectRecordingAccessExtensionMutation()
+	const refundedM = useAdminMarkRecordingAccessExtensionRefundedMutation()
 
 	const [proofTarget, setProofTarget] = React.useState<AdminRecordingAccessExtension | null>(null)
 	const [confirmTarget, setConfirmTarget] = React.useState<AdminRecordingAccessExtension | null>(
 		null
 	)
 	const [rejectTarget, setRejectTarget] = React.useState<AdminRecordingAccessExtension | null>(null)
+	const [refundTarget, setRefundTarget] = React.useState<AdminRecordingAccessExtension | null>(null)
 	const [rejectReason, setRejectReason] = React.useState("")
 
 	const closeProof = React.useCallback((open: boolean) => {
@@ -181,6 +186,19 @@ export function AdminRecordingExtensionsContent() {
 				setConfirmTarget(null)
 			},
 			onError: err => toast.error(getOrpcMutationErrorMessage(err, "Could not confirm transfer")),
+		})
+	}
+
+	function handleMarkRefunded() {
+		if (!refundTarget) return
+		const target = refundTarget
+		refundedM.mutate(target.paymentIntentId, {
+			onSuccess: () => {
+				toast.success(`Marked as refunded · ${target.userName ?? target.userEmail ?? "the user"}`)
+				setRefundTarget(null)
+			},
+			onError: err =>
+				toast.error(getOrpcMutationErrorMessage(err, "Could not mark this request as refunded")),
 		})
 	}
 
@@ -302,6 +320,11 @@ export function AdminRecordingExtensionsContent() {
 													View proof
 												</Button>
 											) : null}
+											{row.needsRefund ? (
+												<Button size="sm" onClick={() => setRefundTarget(row)}>
+													Mark refunded
+												</Button>
+											) : null}
 											{row.proofStatus === "submitted" && !row.needsRefund ? (
 												<>
 													<Button size="sm" onClick={() => setConfirmTarget(row)}>
@@ -383,6 +406,38 @@ export function AdminRecordingExtensionsContent() {
 							}}
 						>
 							{confirmM.isPending ? "Confirming…" : "Confirm & extend access"}
+						</AlertDialogAction>
+					</AlertDialogFooter>
+				</AlertDialogContent>
+			</AlertDialog>
+
+			<AlertDialog
+				open={Boolean(refundTarget)}
+				onOpenChange={open => {
+					if (!open) setRefundTarget(null)
+				}}
+			>
+				<AlertDialogContent>
+					<AlertDialogHeader>
+						<AlertDialogTitle>Mark this transfer as refunded?</AlertDialogTitle>
+						<AlertDialogDescription>
+							{refundTarget
+								? `Only do this after you have sent ${formatPhp(refundTarget.amountPhp)}${
+										refundTarget.referenceNo ? ` (reference ${refundTarget.referenceNo})` : ""
+									} back to ${refundTarget.userName ?? refundTarget.userEmail ?? "the user"}. The request is closed as refunded and the user stops seeing it as waiting for confirmation. This can't be undone.`
+								: null}
+						</AlertDialogDescription>
+					</AlertDialogHeader>
+					<AlertDialogFooter>
+						<AlertDialogCancel disabled={refundedM.isPending}>Cancel</AlertDialogCancel>
+						<AlertDialogAction
+							disabled={refundedM.isPending}
+							onClick={e => {
+								e.preventDefault()
+								handleMarkRefunded()
+							}}
+						>
+							{refundedM.isPending ? "Saving…" : "Mark refunded"}
 						</AlertDialogAction>
 					</AlertDialogFooter>
 				</AlertDialogContent>

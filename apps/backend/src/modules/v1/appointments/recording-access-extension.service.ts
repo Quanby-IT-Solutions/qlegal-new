@@ -29,6 +29,7 @@ import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 import {
 	applyRecordingAccessExtensionProofRejection,
 	applyRecordingAccessExtensionProofSubmission,
+	applyRecordingAccessExtensionRefundResolution,
 	assertCanCancelRecordingAccessExtension,
 	assertCanConfirmRecordingAccessExtension,
 	computeExtendedAccessUntil,
@@ -53,12 +54,15 @@ function requireUser(ctx: QlegalSessionContext | null): QlegalSessionContext {
 	return ctx
 }
 
+const notFlaggedForRefund = sql`coalesce(${paymentIntents.metadata}->>'needsRefund', 'false') <> 'true'`
+
 function adminStatusWhere(
 	status: AdminListRecordingAccessExtensionsInput["status"]
 ): SQL | undefined {
 	switch (status) {
 		case "submitted":
-			return eq(paymentIntents.status, "processing")
+			// A flagged request is waiting for a refund, not for a review: it has its own list.
+			return and(eq(paymentIntents.status, "processing"), notFlaggedForRefund)
 		case "confirmed":
 			return eq(paymentIntents.status, "succeeded")
 		case "rejected":
@@ -72,9 +76,14 @@ function adminStatusWhere(
 				sql`coalesce(${paymentIntents.metadata}->>'rejectionReason', '') = ''`
 			)
 		case "needs_refund":
-			return sql`coalesce(${paymentIntents.metadata}->>'needsRefund', 'false') = 'true'`
+			return and(
+				eq(paymentIntents.status, "processing"),
+				sql`coalesce(${paymentIntents.metadata}->>'needsRefund', 'false') = 'true'`
+			)
+		case "refunded":
+			return eq(paymentIntents.status, "refunded")
 		default:
-			return inArray(paymentIntents.status, ["pending", "processing", "succeeded"])
+			return inArray(paymentIntents.status, ["pending", "processing", "succeeded", "refunded"])
 	}
 }
 
@@ -471,6 +480,40 @@ export class RecordingAccessExtensionService {
 	}
 
 	/**
+	 * An admin refunded a request flagged for a manual refund (the client's money went back by
+	 * hand, outside the app). The request ends as "refunded", so the client no longer sees it
+	 * waiting for confirmation. Only flagged, still-processing requests qualify.
+	 */
+	async adminMarkRefunded(
+		paymentIntentId: string,
+		actorUserId: string
+	): Promise<AdminRecordingAccessExtension> {
+		const resolved = await db.transaction(async tx => {
+			const current = await this.lockIntent(tx, paymentIntentId)
+			const now = new Date()
+			const next = applyRecordingAccessExtensionRefundResolution(
+				current,
+				{ resolvedByUserId: actorUserId },
+				now
+			)
+			const [row] = await tx
+				.update(paymentIntents)
+				.set({
+					status: next.status,
+					metadata: next.metadata,
+					refundedAt: next.refundedAt,
+					refundReason: next.refundReason,
+					adminActorId: actorUserId,
+					updatedAt: now,
+				})
+				.where(eq(paymentIntents.id, paymentIntentId))
+				.returning()
+			return row ?? (current as PaymentIntentRow)
+		})
+		return this.toAdminRow(resolved)
+	}
+
+	/**
 	 * Open extension proof status keyed by `${appointmentId}:${fileObjectId}`. An extension covers
 	 * the whole appointment, so every requested recording of an appointment with an open request
 	 * gets that request's status.
@@ -683,7 +726,8 @@ export class RecordingAccessExtensionService {
 			fileName,
 			amountPhp: Math.max(0, Math.floor(Number(row.amount) || 0)),
 			status: row.status,
-			proofStatus: summary?.proofStatus ?? "awaiting_proof",
+			proofStatus:
+				row.status === "refunded" ? "refunded" : (summary?.proofStatus ?? "awaiting_proof"),
 			referenceNo: summary?.referenceNo ?? null,
 			proofSubmittedAt: summary?.proofSubmittedAt ?? null,
 			rejectionReason: summary?.rejectionReason ?? null,
@@ -691,6 +735,7 @@ export class RecordingAccessExtensionService {
 			needsRefund: meta.needsRefund === true,
 			needsRefundReason: meta.needsRefundReason ?? null,
 			needsRefundFlaggedAt: meta.needsRefundFlaggedAt ?? null,
+			refundResolvedAt: meta.refundResolvedAt ?? null,
 			createdAt: dateToIsoOrEpoch(row.createdAt),
 			confirmedAt: meta.confirmedAt ?? row.paidAt?.toISOString() ?? null,
 		}

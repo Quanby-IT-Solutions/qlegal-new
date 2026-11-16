@@ -487,6 +487,12 @@ export const RecordingAccessExtensionProofStatusEnum = z.enum([
 	"confirmed",
 ])
 
+/** Admin view adds "refunded": a flagged request an admin has refunded by hand (terminal). */
+export const AdminRecordingAccessExtensionProofStatusEnum = z.enum([
+	...RecordingAccessExtensionProofStatusEnum.options,
+	"refunded",
+])
+
 export const MeetingRecordingSchema = z.object({
 	id: z.string(),
 	appointmentId: z.string(),
@@ -567,6 +573,8 @@ export const AdminRecordingAccessExtensionFilterEnum = z.enum([
 	"confirmed",
 	/** Paid requests that cannot be honoured (every recording already covered): refund by hand. */
 	"needs_refund",
+	/** Flagged requests an admin has already refunded ("Mark refunded"). */
+	"refunded",
 	"all",
 ])
 
@@ -587,7 +595,7 @@ export const AdminRecordingAccessExtensionSchema = z.object({
 	fileName: z.string(),
 	amountPhp: z.number().int().nonnegative(),
 	status: PaymentIntentStatusEnum,
-	proofStatus: RecordingAccessExtensionProofStatusEnum,
+	proofStatus: AdminRecordingAccessExtensionProofStatusEnum,
 	referenceNo: z.string().nullable(),
 	proofSubmittedAt: z.string().nullable(),
 	rejectionReason: z.string().nullable(),
@@ -596,6 +604,8 @@ export const AdminRecordingAccessExtensionSchema = z.object({
 	needsRefund: z.boolean(),
 	needsRefundReason: z.string().nullable(),
 	needsRefundFlaggedAt: z.string().nullable(),
+	/** When an admin marked the flagged request as refunded (status becomes "refunded"). */
+	refundResolvedAt: z.string().nullable(),
 	createdAt: z.string(),
 	confirmedAt: z.string().nullable(),
 })
@@ -1587,6 +1597,9 @@ export type AppointmentAttachment = z.infer<typeof AppointmentAttachmentSchema>
 export type MeetingRecording = z.infer<typeof MeetingRecordingSchema>
 export type RecordingAccessExtensionProofStatus = z.infer<
 	typeof RecordingAccessExtensionProofStatusEnum
+>
+export type AdminRecordingAccessExtensionProofStatus = z.infer<
+	typeof AdminRecordingAccessExtensionProofStatusEnum
 >
 export type RecordingAccessExtensionSummary = z.infer<typeof RecordingAccessExtensionSummarySchema>
 export type RecordingAccessExtension = z.infer<typeof RecordingAccessExtensionSchema>
