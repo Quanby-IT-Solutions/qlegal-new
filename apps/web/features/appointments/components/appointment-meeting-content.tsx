@@ -141,6 +141,7 @@ import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appoin
 import { useConfirmSignerConnectedMutation } from "@/features/sessions/api/session-signer-queue.hooks"
 import { env } from "@/env"
 
+import { useRecordingStart } from "../hooks/use-recording-start"
 import {
 	isConsultationEndSessionBlocked,
 	sessionEndedPanelContent,
@@ -173,7 +174,6 @@ import {
 	resolveExtensionDisplayUnit,
 	shouldHideUnfinishedTimerChoice,
 } from "../lib/meeting-extension-copy"
-import { startRecordingWithFinalizingRetry } from "../lib/start-recording-retry"
 import { CancelAppointmentDialog } from "./cancel-appointment-dialog"
 import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
 import { ClientJoinPresenceWatcher } from "./meeting/client-join-presence-watcher"
@@ -370,9 +370,9 @@ export function AppointmentMeetingContent({
 	const [meetingSidebarTab, setMeetingSidebarTab] = React.useState("docs")
 	/** Avoid re-forcing Payment after the client leaves that tab during one extension request. */
 	const extensionPaymentTabPromptedRef = React.useRef(false)
-	const recordingStartRequestedRef = React.useRef(false)
-	/** Aborts a start-recording retry loop (unmount, or switching to another appointment). */
-	const recordingRetryAbortRef = React.useRef<AbortController | null>(null)
+	const recordingStart = useRecordingStart(appointmentId, roomId =>
+		startSessionRecording.mutateAsync(roomId)
+	)
 	const noShowPromptShownRef = React.useRef(false)
 	const noShowCancelStartedRef = React.useRef(false)
 	const enpNoShowPromptShownRef = React.useRef(false)
@@ -1350,12 +1350,7 @@ export function AppointmentMeetingContent({
 	React.useEffect(() => {
 		preparedRef.current = false
 		guestPreparedRef.current = false
-		recordingStartRequestedRef.current = false
 		setMeetingSidebarTab("docs")
-		return () => {
-			recordingRetryAbortRef.current?.abort()
-			recordingRetryAbortRef.current = null
-		}
 	}, [appointmentId])
 
 	async function prepareGuestJoin() {
@@ -1613,9 +1608,9 @@ export function AppointmentMeetingContent({
 	}
 
 	function startRecordingAfterConnect() {
-		if (!payload?.sessionRoomId || recordingStartRequestedRef.current) return
+		if (!payload?.sessionRoomId || recordingStart.requestedRef.current) return
 		if (!apt) return
-		recordingStartRequestedRef.current = true
+		if (!recordingStart.claim()) return
 		const roomId = payload.sessionRoomId
 		if (isQueuedAdmission && !isEnp) {
 			void confirmSignerConnected.mutateAsync({ appointmentId }).catch(() => undefined)
@@ -1635,15 +1630,10 @@ export function AppointmentMeetingContent({
 					setRecordingStartFailed(false)
 					setRecordingStartedAt(null)
 				} else {
-					recordingRetryAbortRef.current?.abort()
-					const retryAbort = new AbortController()
-					recordingRetryAbortRef.current = retryAbort
 					// "finalizing" = the previous recording part is still wrapping up: not a failure.
-					// Wait and ask again (about every 3s, up to 5 tries) before failing normally.
-					const result = await startRecordingWithFinalizingRetry(
-						() => startSessionRecording.mutateAsync(roomId),
-						{ signal: retryAbort.signal }
-					)
+					// start() waits and asks again (about every 3s, up to 5 tries) before failing, and
+					// gives the start slot back on any non-active end so a reconnect can try again.
+					const result = await recordingStart.start(roomId)
 					if (result === null) return
 					setLiveSessionRun(result.sessionRun ?? null)
 					if (result.recordingActive) {
@@ -1666,14 +1656,14 @@ export function AppointmentMeetingContent({
 				}
 			})
 			.catch(e => {
-				recordingStartRequestedRef.current = false
+				recordingStart.release()
 				setRecordingStartFailed(true)
 				toast.error(getOrpcMutationErrorMessage(e, "Could not start session recording."))
 			})
 	}
 
 	React.useEffect(() => {
-		if (!apt || !payload?.sessionRoomId || recordingStartRequestedRef.current) return
+		if (!apt || !payload?.sessionRoomId || recordingStart.requestedRef.current) return
 		startRecordingAfterConnect()
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- only retry once appointment flags are available after connect
 	}, [apt?.id, apt?.clientRecordingRequested, apt?.enpRecordingRequested, payload?.sessionRoomId])
