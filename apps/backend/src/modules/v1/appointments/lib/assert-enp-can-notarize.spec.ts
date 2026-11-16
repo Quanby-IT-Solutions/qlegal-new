@@ -1,3 +1,4 @@
+import type { SQL } from "drizzle-orm"
 import { PgDialect } from "drizzle-orm/pg-core"
 
 import { assertEnpCanNotarize, ENP_CANNOT_NOTARIZE_MESSAGE } from "./assert-enp-can-notarize"
@@ -82,9 +83,9 @@ describe("assertEnpCanNotarize", () => {
 	it("decides ENP-or-lawyer with the directory's own predicate (buildDirectoryKindSelect)", async () => {
 		state.rows = [{ certificateStatus: "certified", kind: "enp" }]
 		await assertEnpCanNotarize("enp-1")
-		const fields = state.selectedFields as Record<string, never>
+		const fields = state.selectedFields as Record<string, SQL>
 		expect(Object.keys(fields).toSorted()).toEqual(["certificateStatus", "kind"])
-		const { sql: rendered } = new PgDialect().sqlToQuery(fields.kind)
+		const { sql: rendered } = new PgDialect().sqlToQuery(fields.kind!)
 		for (const column of [
 			"commission_certificate_status",
 			"roll_no",
