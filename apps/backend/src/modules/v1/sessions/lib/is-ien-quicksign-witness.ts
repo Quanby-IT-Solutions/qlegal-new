@@ -1,4 +1,4 @@
-import { and, desc, eq, or, sql } from "drizzle-orm"
+import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm"
 
 import { appointmentSupportsIenSigning } from "@repo/contracts"
 import {
@@ -304,4 +304,129 @@ export async function isIenQuicksignWitnessOnAppointment(
 
 	await linkIenWitnessMeetingSignatureRequestsIfNeeded(apt.id, userId)
 	return isAssignedWitness(apt.id, userId) || isWitnessOnQuicksignProjectByEmail(apt.id, userId)
+}
+
+/**
+ * True when a QuickSign project on this appointment lists the user's email as a
+ * still-unsigned principal or witness (IEN additional to-sign parties).
+ */
+async function isToSignOnQuicksignProjectByEmail(
+	appointmentId: string,
+	userId: string
+): Promise<boolean> {
+	const email = await loadUserEmail(userId)
+	if (!email) return false
+
+	const [row] = await db
+		.select({ id: quicksignSigners.id })
+		.from(quicksignSigners)
+		.innerJoin(quicksignProjects, eq(quicksignProjects.id, quicksignSigners.projectId))
+		.where(
+			and(
+				eq(quicksignProjects.appointmentId, appointmentId),
+				inArray(quicksignSigners.role, ["principal", "witness"]),
+				isNull(quicksignSigners.signedAt),
+				sql`lower(${quicksignSigners.email}) = ${email}`
+			)
+		)
+		.limit(1)
+	return !!row
+}
+
+/**
+ * When a registered user matches a to-sign QuickSign principal/witness email but
+ * has no MSR row yet (Add Signers / invite sent before the account existed), create
+ * pending MSR rows for each matching document.
+ */
+export async function linkIenToSignMeetingSignatureRequestsIfNeeded(
+	appointmentId: string,
+	userId: string
+): Promise<void> {
+	const email = await loadUserEmail(userId)
+	if (!email) return
+
+	const projectDocs = await db
+		.select({
+			documentFileObjectId: quicksignProjects.documentFileObjectId,
+			role: quicksignSigners.role,
+		})
+		.from(quicksignSigners)
+		.innerJoin(quicksignProjects, eq(quicksignProjects.id, quicksignSigners.projectId))
+		.where(
+			and(
+				eq(quicksignProjects.appointmentId, appointmentId),
+				inArray(quicksignSigners.role, ["principal", "witness"]),
+				isNull(quicksignSigners.signedAt),
+				sql`lower(${quicksignSigners.email}) = ${email}`
+			)
+		)
+
+	const [apt] = await db
+		.select({ scheduledAt: appointments.scheduledAt })
+		.from(appointments)
+		.where(eq(appointments.id, appointmentId))
+		.limit(1)
+	const now = new Date()
+	const fallbackSchedule = apt?.scheduledAt ?? null
+	const seen = new Set<string>()
+
+	for (const row of projectDocs) {
+		const documentFileObjectId = row.documentFileObjectId?.trim()
+		if (!documentFileObjectId || seen.has(documentFileObjectId)) continue
+		seen.add(documentFileObjectId)
+
+		const [existing] = await db
+			.select({ id: meetingSignatureRequests.id })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, documentFileObjectId),
+					eq(meetingSignatureRequests.signerUserId, userId)
+				)
+			)
+			.limit(1)
+		if (existing) continue
+
+		const [maxOrder] = await db
+			.select({
+				signingOrder: meetingSignatureRequests.signingOrder,
+			})
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, documentFileObjectId)
+				)
+			)
+			.orderBy(desc(meetingSignatureRequests.signingOrder))
+			.limit(1)
+
+		const role = row.role === "witness" ? "witness" : "principal"
+		await db
+			.insert(meetingSignatureRequests)
+			.values({
+				appointmentId,
+				documentFileObjectId,
+				signerUserId: userId,
+				signerRole: role,
+				signingOrder: (maxOrder?.signingOrder ?? 0) + 1,
+				status: "pending",
+				scheduledAt: fallbackSchedule,
+				createdAt: now,
+				updatedAt: now,
+			})
+			.onConflictDoNothing()
+	}
+}
+
+/** True when this IEN user still needs to sign and is listed on a QuickSign project by email. */
+export async function isIenQuicksignToSignPartyOnAppointment(
+	apt: IenAppointmentShape,
+	userId: string
+): Promise<boolean> {
+	if (!isIenSigningAppointment(apt)) return false
+	if (!(await isToSignOnQuicksignProjectByEmail(apt.id, userId))) return false
+	await linkIenToSignMeetingSignatureRequestsIfNeeded(apt.id, userId)
+	return true
 }

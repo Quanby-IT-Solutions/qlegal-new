@@ -12,6 +12,7 @@
 		"clean:workspaces": "turbo run clean",
 		"auth:generate": "pnpm -F @repo/auth generate",
 		"db:push": "node scripts/db-push.mjs",
+		"dms:return": "node scripts/return-documents-to-dms.cjs",
 		"db:push:enb-backup": "pnpm -F @repo/db push:enb-backup",
 		"db:studio": "turbo --ui=tui -F @repo/db studio",
 		"db:generate": "pnpm -F @repo/db generate",

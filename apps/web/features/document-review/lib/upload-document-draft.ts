@@ -66,14 +66,26 @@ function nextSignerKey(): string {
 	return `signer-${signerKeySeq}`
 }
 
+/**
+ * Upload-for-client only has a display `name` on EnpClient. Split it so the
+ * principal row has first/last for validation (read-only UI still shows the full name).
+ */
+export function splitUploaderDisplayName(name: string): { firstName: string; lastName: string } {
+	const parts = name.trim().split(/\s+/).filter(Boolean)
+	if (parts.length === 0) return { firstName: "", lastName: "" }
+	if (parts.length === 1) return { firstName: parts[0]!, lastName: "" }
+	return { firstName: parts[0]!, lastName: parts.slice(1).join(" ") }
+}
+
 export function createUploaderSigner(uploader: UploaderIdentity): UploadSignerDraft {
+	const parts = legalNamePartsFromIdentity(uploader)
 	return {
 		key: nextSignerKey(),
 		isUploader: true,
-		firstName: uploader.firstName?.trim() ?? "",
-		middleName: uploader.middleName?.trim() ?? "",
-		lastName: uploader.lastName?.trim() ?? "",
-		suffix: uploader.suffix?.trim() ?? "",
+		firstName: parts.firstName,
+		middleName: parts.middleName,
+		lastName: parts.lastName,
+		suffix: parts.suffix,
 		email: uploader.email?.trim() ?? "",
 		// The booking client is always the principal downstream (party 0).
 		role: "client",
@@ -166,11 +178,19 @@ export type UploaderLegalNameParts = {
 }
 
 export function legalNamePartsFromIdentity(uploader: UploaderIdentity): UploaderLegalNameParts {
+	const firstName = clean(uploader.firstName ?? "")
+	const middleName = clean(uploader.middleName ?? "")
+	const lastName = clean(uploader.lastName ?? "")
+	const suffix = clean(uploader.suffix ?? "")
+	if (firstName || lastName) {
+		return { firstName, middleName, lastName, suffix }
+	}
+	const split = splitUploaderDisplayName(uploader.name ?? "")
 	return {
-		firstName: clean(uploader.firstName ?? ""),
-		middleName: clean(uploader.middleName ?? ""),
-		lastName: clean(uploader.lastName ?? ""),
-		suffix: clean(uploader.suffix ?? ""),
+		firstName: clean(split.firstName),
+		middleName: "",
+		lastName: clean(split.lastName),
+		suffix: "",
 	}
 }
 

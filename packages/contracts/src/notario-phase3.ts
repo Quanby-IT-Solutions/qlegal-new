@@ -67,3 +67,29 @@ export const NotarioReturnDeliverySchema = z.object({
 })
 export type NotarioReturnMetadata = z.infer<typeof NotarioReturnMetadataSchema>
 export type NotarioReturnReceipt = z.infer<typeof NotarioReturnReceiptSchema>
+
+/** Separate certificate attachment; deliveryId identifies the committed signed-PDF return. */
+export const NotarioCertificateMetadataSchema = z
+	.object({
+		schemaVersion: z.literal(1),
+		artifactType: z.literal("certificate_of_completion"),
+		deliveryId: z.string().uuid(),
+		dmsDocumentId: z.string().min(1).max(200),
+		checksumSha256: z.string().regex(/^[a-f0-9]{64}$/),
+		byteSize: z
+			.number()
+			.int()
+			.positive()
+			.max(30 * 1024 * 1024),
+		fileName: z.literal("certificate-of-completion.pdf"),
+	})
+	.strict()
+export const NotarioCertificateReceiptSchema = z
+	.object({
+		status: z.literal("imported"),
+		deliveryId: z.string().uuid(),
+		dmsDocumentId: z.string().min(1).max(200),
+		documentUid: z.string().uuid(),
+		checksumSha256: z.string().regex(/^[a-f0-9]{64}$/),
+	})
+	.strict()

@@ -225,7 +225,7 @@ import {
 	isGuestInviteeForAppointment,
 	listGuestInvitesForUser,
 } from "../sessions/lib/guest-invite-for-user"
-import { isIenQuicksignWitnessOnAppointment } from "../sessions/lib/is-ien-quicksign-witness"
+import { isMeetingSigningParticipant } from "../sessions/lib/is-assigned-meeting-signer"
 import { isSessionRoomGuestForAppointment } from "../sessions/lib/is-session-room-guest"
 import type { MeetingEnbSigningService } from "../sessions/meeting-enb-signing.service"
 import type { SessionsService } from "../sessions/sessions.service"
@@ -243,6 +243,7 @@ import {
 	listAppointmentEdstDocuments,
 	updateAppointmentDocumentEdst,
 } from "./lib/appointment-edst-documents"
+import { canViewAppointmentAsUsageOperator } from "./lib/appointment-operator-read-access"
 import { bookingClientBelongsToMeeting } from "./lib/booking-client-in-split-child"
 import {
 	bookingQuoteCashAllowed,
@@ -262,7 +263,11 @@ import {
 import { completedAppointmentForOverviewWhere } from "./lib/completed-appointment-for-overview"
 import { computeCanStart, formatRenMeetingStartBlockedMessage } from "./lib/compute-can-start"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "./lib/confirm-booking-quote-payment"
-import { loadBookedHoldsForOpenSlots } from "./lib/consultation-slot-holds"
+import {
+	assertNotarizationSlotsOpen,
+	filterBookedForNotarizationLane,
+	loadBookedHoldsForOpenSlots,
+} from "./lib/consultation-slot-holds"
 import {
 	buildDirectoryFirmScopeClause,
 	buildDirectoryKindSelect,
@@ -1001,6 +1006,7 @@ export class AppointmentsService {
 				bookedStarts: booked.starts,
 				bookedHolds: booked.holds,
 				purpose: input.purpose,
+				sessionMode: input.sessionMode,
 				openAvailabilityJson: enpRow?.openAvailabilityJson,
 				consultationOpenAvailabilityJson: enpRow?.consultationOpenAvailabilityJson,
 				weeklyAvailabilityJson: enpRow?.weeklyAvailabilityJson,
@@ -1035,6 +1041,7 @@ export class AppointmentsService {
 				bookedStarts: booked.starts,
 				bookedHolds: booked.holds,
 				purpose: input.purpose,
+				sessionMode: input.sessionMode,
 				openAvailabilityJson: enpRow?.openAvailabilityJson,
 				consultationOpenAvailabilityJson: enpRow?.consultationOpenAvailabilityJson,
 				weeklyAvailabilityJson: enpRow?.weeklyAvailabilityJson,
@@ -1070,6 +1077,7 @@ export class AppointmentsService {
 		bookedStarts: string[]
 		bookedHolds: BookedHold[]
 		purpose?: "notarization" | "consultation"
+		sessionMode?: "remote" | "in_person" | "hybrid"
 		openAvailabilityJson: unknown
 		consultationOpenAvailabilityJson?: unknown
 		weeklyAvailabilityJson: unknown
@@ -1088,16 +1096,26 @@ export class AppointmentsService {
 		const fromDateKey = toDateKeyInTimeZone(new Date(input.fromMs), resolvedTimeZone)
 		const toDateKey = toDateKeyInTimeZone(new Date(input.toMs - 1), resolvedTimeZone)
 		const isConsultation = (input.purpose ?? "notarization") === "consultation"
+		const notarizationLane = isConsultation
+			? null
+			: (input.sessionMode ?? "remote")
+		const booked = notarizationLane
+			? filterBookedForNotarizationLane({
+					starts: input.bookedStarts,
+					holds: input.bookedHolds,
+					sessionMode: notarizationLane,
+					fromMs: input.fromMs,
+					toMs: input.toMs,
+				})
+			: { starts: input.bookedStarts, holds: input.bookedHolds }
 		/** Always pass a map so unset days stay closed (never generator Mon–Fri defaults). */
 		const slots = generateEnpOpenSlots({
 			fromMs: input.fromMs,
 			toMs: input.toMs,
 			timeZone: resolvedTimeZone,
 			busy: input.busy,
-			bookedStarts: input.bookedStarts,
-			bookedHolds: isConsultation
-				? input.bookedHolds
-				: input.bookedHolds.filter(hold => hold.inclusiveEnd),
+			bookedStarts: booked.starts,
+			bookedHolds: booked.holds,
 			candidateHoldMinutes: isConsultation ? CONSULTATION_BOOKING_HOLD_MINUTES : undefined,
 			candidateInclusiveEnd: isConsultation,
 			availableByDate: effectiveAvailabilityForOpenSlots(
@@ -4630,6 +4648,15 @@ export class AppointmentsService {
 			seenFileIds.add(doc.fileObjectId)
 			return true
 		})
+
+		if (!isConsultation) {
+			await assertNotarizationSlotsOpen({
+				enpId: input.enpId,
+				starts: [input.scheduledAt],
+				holdMinutes: input.durationMinutes,
+				sessionMode: input.sessionMode,
+			})
+		}
 
 		const now = new Date()
 		const [inserted] = await db
@@ -10193,6 +10220,8 @@ export class AppointmentsService {
 		opts?: { allowViewOnlySecretary?: boolean }
 	) {
 		if (ctx.userId === row.enpUserId || ctx.userId === row.clientUserId) return
+		// Firm Qredits / ENP usage reports link here; operators are not session parties.
+		if (await canViewAppointmentAsUsageOperator(ctx, row)) return
 		const secretaryAllowed = opts?.allowViewOnlySecretary
 			? await secretaryCanViewForEnp(ctx.userId, row.enpUserId)
 			: await secretaryCanActForEnp(ctx.userId, row.enpUserId)
@@ -10200,8 +10229,9 @@ export class AppointmentsService {
 		if (await isSessionRoomGuestForAppointment(row.id, ctx.userId)) return
 		// Invited by email / registered invitee — may not have joined LiveKit yet.
 		if (await isGuestInviteeForAppointment(row.id, ctx.userId)) return
-		// IEN witnesses sign without joining a LiveKit room — still need getOne for the presence gate.
-		if (await isIenQuicksignWitnessOnAppointment(row, ctx.userId)) return
+		// IEN witnesses and additional to-sign principals sign without joining a LiveKit room —
+		// they still need getOne for the IEN sign page and presence gate.
+		if (await isMeetingSigningParticipant(row, ctx.userId)) return
 		throw new ORPCError("FORBIDDEN", { message: "You cannot access this appointment" })
 	}
 

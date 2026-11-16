@@ -5,6 +5,7 @@ export type NavbarItem = {
 }
 
 /** Lives outside `navbar.tsx` so server components can read it (client-module exports are references on the server). */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 const SUPPORT_CENTER_URL = "https://support.notario.ph/"
 
 export const defaultNavItems: NavbarItem[] = [
@@ -14,7 +15,8 @@ export const defaultNavItems: NavbarItem[] = [
 	{ label: "Check My Document", href: "#services" },
 	{ label: "Notarization Options", href: "#notarize-options" },
 	{ label: "How It Works", href: "#how-it-works-faq" },
-	{ label: "Support", href: SUPPORT_CENTER_URL, external: true },
+	// Temporarily hidden while support.notario.ph is being troubleshot; uncomment to restore.
+	// { label: "Support", href: SUPPORT_CENTER_URL, external: true },
 ]
 
 /** Same items for pages other than `/`, where in-page anchors must point back to the landing page. */

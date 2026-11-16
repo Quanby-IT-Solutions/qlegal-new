@@ -44,7 +44,10 @@ import {
 	type WizardSessionMode,
 } from "@/features/document-review/lib/constants"
 import { canSubmitDocumentUpload } from "@/features/document-review/lib/group-uploaded-documents-by-type"
-import type { UploaderIdentity } from "@/features/document-review/lib/upload-document-draft"
+import {
+	splitUploaderDisplayName,
+	type UploaderIdentity,
+} from "@/features/document-review/lib/upload-document-draft"
 import {
 	useCreateSecretaryDocumentReviewMutation,
 	useSecretaryAssignedEnpsQuery,
@@ -110,16 +113,16 @@ export function SecretaryUploadForClientDialog() {
 		!docsUploading &&
 		!createMutation.isPending
 
-	const clientUploader = React.useMemo<UploaderIdentity | null>(
-		() =>
-			selectedClient
-				? {
-						name: selectedClient.name,
-						email: selectedClient.email,
-					}
-				: null,
-		[selectedClient]
-	)
+	const clientUploader = React.useMemo<UploaderIdentity | null>(() => {
+		if (!selectedClient) return null
+		const { firstName, lastName } = splitUploaderDisplayName(selectedClient.name)
+		return {
+			name: selectedClient.name,
+			email: selectedClient.email,
+			firstName,
+			lastName,
+		}
+	}, [selectedClient])
 
 	function resetForm() {
 		setStep("details")

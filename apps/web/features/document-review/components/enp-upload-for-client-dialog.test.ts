@@ -97,6 +97,7 @@ describe("buildDraftRequest multi-principal", () => {
 		expect(draft.sessionSignerRoles).toEqual(["enp", "principal", "principal"])
 		expect(draft.files[0]?.expectedSessionSignerCount).toBe(3)
 		expect(draft.files[0]?.sessionSignerRoles).toEqual(["enp", "principal", "principal"])
+		expect(draft.clientAppearanceMode).toBeNull()
 
 		const derivedRoles = sessionSignerRolesFromDocumentSigning({
 			mode: "live",
@@ -111,5 +112,41 @@ describe("buildDraftRequest multi-principal", () => {
 
 		expect(signerCount).toBe(3)
 		expect(slots.map(slot => slot.role)).toEqual(["enp", "principal", "principal"])
+	})
+
+	it("keeps clientAppearanceMode on hybrid drafts", () => {
+		const draft = buildDraftRequest({
+			enpUserId: "enp_1",
+			enpName: "Simon Simone",
+			client: {
+				id: "client_1",
+				name: "clients Testing",
+				email: "clienttestaccount@yopmail.com",
+			},
+			title: "Hybrid upload",
+			note: "",
+			sessionMode: "hybrid",
+			clientAppearanceMode: "remote",
+			documents: [
+				{
+					fileObjectId: "file_1",
+					displayName: "Deed.pdf",
+					mimeType: "application/pdf",
+					sizeBytes: 1024,
+				},
+			],
+			documentPayloads: [
+				{
+					fileObjectId: "file_1",
+					purposeOfNotarization: "Sale",
+					notarizationType: "acknowledgment",
+					documentType: "Deed of Absolute Sale",
+					signingDetails: twoClientSigningDetails,
+				},
+			],
+		})
+
+		expect(draft.sessionMode).toBe("hybrid")
+		expect(draft.clientAppearanceMode).toBe("remote")
 	})
 })

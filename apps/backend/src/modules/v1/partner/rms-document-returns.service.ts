@@ -120,28 +120,30 @@ export class RmsDocumentReturnsService {
 		@Inject(FILE_STORAGE_ADAPTER) private readonly storage: FileStorageAdapter
 	) {}
 
-	async process() {
-		await this.captureMissing()
+	/** Optional scope lets the standalone sender process only the requested DMS handoff. */
+	async process(handoffId?: string) {
+		await this.captureMissing(handoffId)
 		// PostgreSQL leases are authoritative even without Redis and survive worker restarts.
 		for (let i = 0; i < 5; i++) {
-			const row = await this.claim("preparing")
+			const row = await this.claim("preparing", handoffId)
 			if (!row) break
 			await this.prepare(row)
 		}
 		if (!returnConfiguration()) return
 		for (let i = 0; i < 5; i++) {
-			const row = await this.claim("pending")
+			const row = await this.claim("pending", handoffId)
 			if (!row) break
 			await this.deliver(row)
 		}
 	}
 
-	private async captureMissing() {
+	private async captureMissing(handoffId?: string) {
 		const rows = await db
 			.select()
 			.from(partnerDocumentHandoffs)
 			.where(
 				and(
+					handoffId ? eq(partnerDocumentHandoffs.id, handoffId) : undefined,
 					isNotNull(partnerDocumentHandoffs.rmsDetails),
 					isNotNull(partnerDocumentHandoffs.notarizedAt),
 					isNotNull(partnerDocumentHandoffs.notarizedFileObjectId),
@@ -231,7 +233,10 @@ export class RmsDocumentReturnsService {
 		return boundedBytes(stream)
 	}
 
-	private async claim(stage: "preparing" | "pending"): Promise<Delivery | null> {
+	private async claim(
+		stage: "preparing" | "pending",
+		handoffId?: string
+	): Promise<Delivery | null> {
 		return db.transaction(async tx => {
 			const now = new Date()
 			const [row] = await tx
@@ -239,6 +244,7 @@ export class RmsDocumentReturnsService {
 				.from(partnerDocumentReturns)
 				.where(
 					and(
+						handoffId ? eq(partnerDocumentReturns.handoffId, handoffId) : undefined,
 						stage === "preparing"
 							? eq(partnerDocumentReturns.status, "preparing")
 							: inArray(partnerDocumentReturns.status, ["pending", "delivering"]),

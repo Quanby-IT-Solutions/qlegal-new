@@ -343,3 +343,87 @@ html[data-tour-scroll-lock="true"] body {
 	overflow-wrap: anywhere;
 	word-break: break-word;
 }
+
+/* Guided upload (NEXT_PUBLIC_GUIDED_UPLOAD): decoration the guide puts on `data-guide-field` anchors. */
+[data-guide-state] {
+	position: relative;
+	transition:
+		opacity 350ms ease,
+		outline-color 350ms ease,
+		background-color 350ms ease;
+}
+
+[data-guide-state="upcoming"] {
+	opacity: 0.5;
+}
+
+[data-guide-state="current"] {
+	outline: 2px solid var(--color-primary);
+	outline-offset: 6px;
+	border-radius: 12px;
+	background-color: color-mix(in oklab, var(--color-primary) 7%, transparent);
+	box-shadow: 0 0 0 10px color-mix(in oklab, var(--color-primary) 10%, transparent);
+	/* Keep the field clear of the scroller clip when the guide scrolls it into view. */
+	scroll-margin-top: 1.5rem;
+}
+
+[data-guide-state="done"]::after {
+	content: "✓";
+	position: absolute;
+	top: 0;
+	right: 0;
+	width: 18px;
+	height: 18px;
+	border-radius: 9999px;
+	background: color-mix(in oklab, var(--color-primary) 14%, white);
+	color: var(--color-primary);
+	font-size: 11px;
+	font-weight: 700;
+	line-height: 18px;
+	text-align: center;
+	pointer-events: none;
+}
+
+button[data-guide-state="current"] {
+	animation: guide-pulse 1.1s ease-in-out infinite;
+	background-color: var(--color-primary);
+	color: var(--color-primary-foreground);
+}
+
+.guide-arrow {
+	animation: guide-nudge 900ms ease-in-out infinite;
+}
+
+.guide-arrow-down {
+	animation: guide-nudge-y 900ms ease-in-out infinite;
+}
+
+@keyframes guide-pulse {
+	50% {
+		box-shadow: 0 0 0 14px color-mix(in oklab, var(--color-primary) 18%, transparent);
+	}
+}
+
+@keyframes guide-nudge {
+	50% {
+		transform: translateX(5px);
+	}
+}
+
+@keyframes guide-nudge-y {
+	50% {
+		transform: translateY(4px);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	[data-guide-state] {
+		transition: none;
+	}
+
+	.guide-arrow,
+	.guide-arrow-down,
+	button[data-guide-state="current"] {
+		animation: none;
+	}
+}
