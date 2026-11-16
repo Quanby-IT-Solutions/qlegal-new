@@ -1350,6 +1350,9 @@ export function SendReviewQuoteDialog({
 											id="quote-consultation-schedule"
 											value={consultationMeetingIso}
 											onChange={setConsultationMeetingIso}
+											durationMinutes={consultationDurationMinutes}
+											showTakenSchedules
+											excludeReviewId={request.id}
 										/>
 										{consultationMeetingIso &&
 										request.proposedSlots?.[0] &&
@@ -1716,7 +1719,7 @@ export function SendReviewQuoteDialog({
 																					documentTypeConfirmed: event.currentTarget.checked,
 																				})
 																			}
-																			className="border-input accent-primary relative z-10 size-4 shrink-0 cursor-pointer rounded border"
+																			className="border-muted-foreground accent-primary relative z-10 size-4 shrink-0 cursor-pointer rounded border"
 																		/>
 																	</ConfirmationTooltip>
 																	<Label
@@ -1910,7 +1913,7 @@ export function SendReviewQuoteDialog({
 																					signingStatusConfirmed: event.currentTarget.checked,
 																				})
 																			}
-																			className="border-input accent-primary relative z-10 size-4 shrink-0 cursor-pointer rounded border"
+																			className="border-muted-foreground accent-primary relative z-10 size-4 shrink-0 cursor-pointer rounded border"
 																		/>
 																	</ConfirmationTooltip>
 																	<Label
@@ -1951,6 +1954,8 @@ export function SendReviewQuoteDialog({
 																		patchLine(line.fileObjectId, { sessionSignerSlots })
 																	}
 																	disabled={sendPending}
+																	showTakenSchedules
+																	excludeReviewId={request.id}
 																/>
 																{signerError ? (
 																	<p
@@ -2097,7 +2102,7 @@ export function SendReviewQuoteDialog({
 												checked={hybridAllSignersConfirmed}
 												onChange={e => setHybridAllSignersConfirmed(e.target.checked)}
 												disabled={sendPending}
-												className="border-input accent-primary mt-0.5 size-4 shrink-0 cursor-pointer rounded border"
+												className="border-muted-foreground accent-primary mt-0.5 size-4 shrink-0 cursor-pointer rounded border"
 											/>
 											<Label
 												htmlFor="rq-hybrid-all-signers"

@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common"
 import {
 	EgressClient,
+	EgressStatus,
 	EncodedFileOutput,
 	EncodedFileType,
 	S3Upload,
@@ -11,6 +12,7 @@ import { env } from "@/config/env.config"
 import { normalizeLogicalFileKey } from "@/modules/v1/files/file-storage.adapter"
 
 const SESSIONS_BUCKET = "qlegal-sessions" as const
+const EGRESS_COMPLETION_POLL_DELAYS_MS = [250, 500, 1000, 2000, 4000] as const
 
 export interface LiveKitRoomRecordingStartResult {
 	egressId: string
@@ -75,8 +77,22 @@ export class LiveKitEgressService {
 		}
 	}
 
+	async getRoomRecording(egressId: string): Promise<EgressInfo | null> {
+		const [info] = await this.client().listEgress({ egressId })
+		return info ?? null
+	}
+
 	async stopRoomRecording(egressId: string): Promise<LiveKitRoomRecordingStopResult> {
-		const info = await this.client().stopEgress(egressId)
+		const client = this.client()
+		let stopped: EgressInfo
+		try {
+			stopped = await client.stopEgress(egressId)
+		} catch (stopError) {
+			const [existing] = await client.listEgress({ egressId })
+			if (!existing) throw stopError
+			stopped = existing
+		}
+		const info = await this.waitForCompletedEgress(client, egressId, stopped)
 		const rawKey = info.fileResults[0]?.filename ?? null
 		return {
 			egressId: info.egressId || egressId,
@@ -84,6 +100,36 @@ export class LiveKitEgressService {
 			s3Key: rawKey ? normalizeLogicalFileKey(SESSIONS_BUCKET, rawKey) : null,
 			info,
 		}
+	}
+
+	private async waitForCompletedEgress(
+		client: EgressClient,
+		egressId: string,
+		initial: EgressInfo
+	): Promise<EgressInfo> {
+		if (initial.fileResults.length > 0) return initial
+
+		let latest = initial
+		for (const delayMs of EGRESS_COMPLETION_POLL_DELAYS_MS) {
+			await new Promise<void>(resolve => setTimeout(resolve, delayMs))
+			const [current] = await client.listEgress({ egressId })
+			if (!current) continue
+
+			latest = current
+			if (current.fileResults.length > 0) return current
+			if (
+				current.status === EgressStatus.EGRESS_FAILED ||
+				current.status === EgressStatus.EGRESS_ABORTED
+			) {
+				throw new Error(
+					`LiveKit egress ${egressId} ${current.status === EgressStatus.EGRESS_FAILED ? "failed" : "was aborted"}: ${current.error || current.details || "unknown error"}`
+				)
+			}
+		}
+
+		throw new Error(
+			`LiveKit egress ${egressId} did not return a completed file result (status ${latest.status})`
+		)
 	}
 
 	private s3UploadConfig(): S3Upload {

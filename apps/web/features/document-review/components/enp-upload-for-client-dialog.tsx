@@ -411,7 +411,7 @@ export function EnpUploadForClientDialog() {
 				}}
 				disablePointerDismissal
 			>
-				<DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden sm:max-w-lg">
+				<DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden sm:max-w-xl">
 					<div
 						ref={requestRootRef}
 						className="flex min-h-0 flex-1 flex-col"
@@ -430,8 +430,8 @@ export function EnpUploadForClientDialog() {
 							ref={requestScrollRef}
 							className={cn(
 								"min-h-0 flex-1 space-y-4 overflow-y-auto py-1",
-								// Room for the Step badge + current-field glow above the first field.
-								requestGuide.enabled && "relative pt-9"
+								// Room for the current-field glow (top + left/right) inside overflow-hidden.
+								requestGuide.enabled && "relative px-3 pt-9"
 							)}
 						>
 							<UploadGuideOverlay guide={requestGuide} />

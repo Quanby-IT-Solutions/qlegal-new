@@ -3,11 +3,13 @@
 import * as React from "react"
 import { Calendar03Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { CONSULTATION_BOOKING_HOLD_MINUTES } from "@repo/contracts"
 
 import { ErrorState, LoadingState } from "@/core/components/shared-states"
 import { DateTimePicker } from "@/core/components/ui/date-time-picker"
 import { cn } from "@/core/lib/utils"
 import { useEnpOpenSlotsQuery } from "@/features/appointments/api/appointments.hooks"
+import { TakenSchedulesForDay } from "@/features/appointments/components/taken-schedules-for-day"
 
 import {
 	CONSULTATION_TIME_STEP_MINUTES,
@@ -35,7 +37,16 @@ export function ConsultationDateTimeFields({
 	value,
 	onChange,
 	id,
-}: Pick<ConsultationSchedulePickerProps, "value" | "onChange"> & { id: string }) {
+	showTakenSchedules = false,
+	excludeReviewId,
+	durationMinutes,
+}: Pick<ConsultationSchedulePickerProps, "value" | "onChange"> & {
+	id: string
+	durationMinutes?: number
+	/** Send Quote: show taken/busy holds for the selected Manila day. */
+	showTakenSchedules?: boolean
+	excludeReviewId?: string | null
+}) {
 	const [draft, setDraft] = React.useState(() => splitManilaIso(value))
 	const today = manilaTodayDateKey()
 
@@ -53,6 +64,10 @@ export function ConsultationDateTimeFields({
 	}
 
 	const pastSelection = Boolean(draft.date && draft.time) && !value
+	const holdMinutes = Math.max(
+		CONSULTATION_BOOKING_HOLD_MINUTES,
+		typeof durationMinutes === "number" && durationMinutes > 0 ? durationMinutes : 0
+	)
 
 	return (
 		<div className="space-y-2">
@@ -68,6 +83,13 @@ export function ConsultationDateTimeFields({
 			/>
 			{pastSelection ? (
 				<p className="text-destructive text-xs">Choose a time in the future.</p>
+			) : null}
+			{showTakenSchedules ? (
+				<TakenSchedulesForDay
+					scheduledAt={value}
+					excludeReviewId={excludeReviewId}
+					holdMinutes={holdMinutes}
+				/>
 			) : null}
 		</div>
 	)

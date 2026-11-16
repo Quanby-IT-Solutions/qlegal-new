@@ -8,8 +8,45 @@ import {
 	DirectorySearchSchema,
 	LinkMeetingDocumentInputSchema,
 	ListAppointmentsInputSchema,
+	ListMyEnpBusyHoldsInputSchema,
+	ListMyEnpBusyHoldsResultSchema,
 	UpdateMeetingDocumentFeeInputSchema,
 } from "./appointments.schema.js"
+
+describe("ListMyEnpBusyHolds schemas", () => {
+	it("accepts a Manila date with optional lane and excludeReviewId", () => {
+		expect(
+			ListMyEnpBusyHoldsInputSchema.parse({
+				date: "2026-11-17",
+				sessionMode: "remote",
+				excludeReviewId: "rev_1",
+			})
+		).toEqual({
+			date: "2026-11-17",
+			sessionMode: "remote",
+			excludeReviewId: "rev_1",
+		})
+	})
+
+	it("rejects an invalid date key", () => {
+		expect(ListMyEnpBusyHoldsInputSchema.safeParse({ date: "11/17/2026" }).success).toBe(false)
+	})
+
+	it("accepts opaque hold intervals only", () => {
+		expect(
+			ListMyEnpBusyHoldsResultSchema.parse({
+				date: "2026-11-17",
+				timeZone: "Asia/Manila",
+				holds: [
+					{
+						start: "2026-11-16T17:00:00.000Z",
+						end: "2026-11-16T18:00:00.000Z",
+					},
+				],
+			}).holds
+		).toHaveLength(1)
+	})
+})
 
 describe("DirectorySearchSchema", () => {
 	it("accepts an appointment city up to 120 characters", () => {

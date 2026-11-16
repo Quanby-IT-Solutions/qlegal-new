@@ -14,16 +14,19 @@ import {
 
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { isRecordingClaim } from "@/modules/v1/sessions/lib/recording-claim"
+import { egressEndedAt, egressHasEndedAt } from "@/modules/v1/sessions/lib/recording-egress-minutes"
 
 import {
-	billableMinutesFromDateRange,
 	billableMinutesFromSeconds,
+	totalEgressBillableMinutes,
 } from "./lib/livekit-billable-minutes"
 import { computeLiveKitRoomCost, liveKitCostRatesFromEnv } from "./lib/livekit-cost"
-import { resolveAppointmentRoom } from "./lib/livekit-room-resolve"
+import { resolveAppointmentRoom, type ResolvedAppointmentRoom } from "./lib/livekit-room-resolve"
 import {
 	listSessionRoomIdsNeedingReconcile,
 	reconcileParticipantSessionsFromRoom,
+	type DbExecutor,
 } from "./lib/livekit-usage-reconcile"
 
 type ParticipantRole = "enp" | "client" | "guest_signer" | "admin_host" | "unknown"
@@ -177,6 +180,27 @@ function mapUsageRowsToAppointments(rows: EnpUsageRow[], countsByRoom: Map<strin
 	}))
 }
 
+/** The only events the webhook acts on. Any other event is recorded for dedupe and nothing more. */
+const ROOM_EVENTS_HANDLED = new Set<string>([
+	"participant_joined",
+	"participant_left",
+	"participant_connection_aborted",
+	"room_finished",
+	"egress_ended",
+])
+
+/**
+ * The LiveKit room name a handled webhook event is about. `undefined` for an event the webhook
+ * does not act on (room_started, track_published, ingress_*, ...), so those never pay for a room
+ * lookup, and for a handled event that carries no room name.
+ */
+export function webhookRoomName(event: WebhookEvent): string | undefined {
+	if (!ROOM_EVENTS_HANDLED.has(event.event)) return undefined
+	return event.event === "egress_ended"
+		? (event.room?.name ?? event.egressInfo?.roomName)
+		: event.room?.name
+}
+
 @Injectable()
 export class LivekitUsageService {
 	private readonly log = new Logger(LivekitUsageService.name)
@@ -188,41 +212,66 @@ export class LivekitUsageService {
 			return
 		}
 
-		const inserted = await db
-			.insert(livekitWebhookEvents)
-			.values({ eventId, eventType: event.event })
-			.onConflictDoNothing()
-			.returning({ eventId: livekitWebhookEvents.eventId })
+		// Resolve the room BEFORE opening the transaction: the lookup runs on the global pool, and
+		// doing it inside the transaction would hold one connection while waiting on a second.
+		const roomName = webhookRoomName(event)
+		const resolved = roomName ? await resolveAppointmentRoom(roomName) : null
 
-		if (inserted.length === 0) return
+		// The dedupe row and the handler's writes commit together or not at all: a handler failure
+		// rolls the dedupe row back (so LiveKit's retry is processed), and a crash between the two
+		// can never leave a recorded event whose effects were lost.
+		await db.transaction(async tx => {
+			const inserted = await tx
+				.insert(livekitWebhookEvents)
+				.values({ eventId, eventType: event.event })
+				.onConflictDoNothing()
+				.returning({ eventId: livekitWebhookEvents.eventId })
 
-		switch (event.event) {
-			case "participant_joined":
-				await this.onParticipantJoined(event)
-				break
-			case "participant_left":
-			case "participant_connection_aborted":
-				await this.onParticipantLeft(event)
-				break
-			case "room_finished":
-				await this.onRoomFinished(event)
-				break
-			case "egress_ended":
-				await this.onEgressEnded(event)
-				break
-			default:
-				break
-		}
+			if (inserted.length === 0) {
+				this.log.debug(
+					`LiveKit webhook ${eventId} (${event.event}) already handled — ignoring duplicate`
+				)
+				return
+			}
+
+			switch (event.event) {
+				case "participant_joined":
+					await this.onParticipantJoined(event, resolved, tx)
+					break
+				case "participant_left":
+				case "participant_connection_aborted":
+					await this.onParticipantLeft(event, resolved, tx)
+					break
+				case "room_finished":
+					await this.onRoomFinished(event, resolved, tx)
+					break
+				case "egress_ended":
+					await this.onEgressEnded(event, resolved, tx)
+					break
+				default:
+					break
+			}
+		})
 	}
 
-	async finalizeRoomUsage(sessionRoomId: string, finalizedAt = new Date()): Promise<void> {
-		const [room] = await db
+	async finalizeRoomUsage(
+		sessionRoomId: string,
+		finalizedAt = new Date(),
+		opts: {
+			/** When the still-open recording segment really ended (egress end), if known. */
+			openSegmentEndedAt?: Date | null
+		} = {},
+		dbx: DbExecutor = db
+	): Promise<void> {
+		const [room] = await dbx
 			.select({
 				id: sessionRooms.id,
 				appointmentId: sessionRooms.appointmentId,
 				enpUserId: appointments.enpUserId,
+				recordingEgressId: sessionRooms.recordingEgressId,
 				recordingStartedAt: sessionRooms.recordingStartedAt,
 				recordingStoppedAt: sessionRooms.recordingStoppedAt,
+				recordingPriorEgressMinutes: sessionRooms.recordingPriorEgressMinutes,
 				endedAt: sessionRooms.endedAt,
 			})
 			.from(sessionRooms)
@@ -234,7 +283,7 @@ export class LivekitUsageService {
 
 		const closeAt = room.endedAt ?? finalizedAt
 
-		const openSpans = await db
+		const openSpans = await dbx
 			.select()
 			.from(livekitParticipantSessions)
 			.where(
@@ -249,7 +298,7 @@ export class LivekitUsageService {
 				0,
 				Math.ceil((closeAt.getTime() - span.joinedAt.getTime()) / 1000)
 			)
-			await db
+			await dbx
 				.update(livekitParticipantSessions)
 				.set({
 					leftAt: closeAt,
@@ -261,9 +310,9 @@ export class LivekitUsageService {
 				.where(eq(livekitParticipantSessions.id, span.id))
 		}
 
-		await reconcileParticipantSessionsFromRoom(sessionRoomId)
+		await reconcileParticipantSessionsFromRoom(sessionRoomId, dbx)
 
-		const [webrtcRow] = await db
+		const [webrtcRow] = await dbx
 			.select({
 				total: sum(livekitParticipantSessions.billableMinutes),
 			})
@@ -272,16 +321,27 @@ export class LivekitUsageService {
 
 		const webrtcBillableMinutes = Number(webrtcRow?.total ?? 0)
 
-		let egressBillableMinutes = 0
-		if (room.recordingStartedAt && room.recordingStoppedAt) {
-			egressBillableMinutes = billableMinutesFromDateRange(
-				room.recordingStartedAt,
-				room.recordingStoppedAt
-			)
-		}
+		// Every segment of the appointment's room, across reschedule runs: earlier segments are
+		// carried in recordingPriorEgressMinutes, the current one comes from its start and stop.
+		// A segment that is still open (its finalize failed or has not run) is billed up to its
+		// real end: the egress end time when known, else when the room closed. It is never 0.
+		// A claim placeholder has no egress behind it, so it adds nothing.
+		const hasRealOpenSegment = Boolean(
+			room.recordingStartedAt &&
+			!room.recordingStoppedAt &&
+			room.recordingEgressId &&
+			!isRecordingClaim(room.recordingEgressId)
+		)
+		const egressBillableMinutes = totalEgressBillableMinutes({
+			priorMinutes: room.recordingPriorEgressMinutes,
+			startedAt: room.recordingStartedAt,
+			stoppedAt:
+				room.recordingStoppedAt ??
+				(hasRealOpenSegment ? (opts.openSegmentEndedAt ?? closeAt) : null),
+		})
 
 		const rates = liveKitCostRatesFromEnv()
-		const [existing] = await db
+		const [existing] = await dbx
 			.select({ estimatedBandwidthGb: livekitRoomUsage.estimatedBandwidthGb })
 			.from(livekitRoomUsage)
 			.where(eq(livekitRoomUsage.sessionRoomId, sessionRoomId))
@@ -295,7 +355,7 @@ export class LivekitUsageService {
 		})
 
 		const now = new Date()
-		await db
+		await dbx
 			.insert(livekitRoomUsage)
 			.values({
 				sessionRoomId,
@@ -533,18 +593,18 @@ export class LivekitUsageService {
 		}
 	}
 
-	private async onParticipantJoined(event: WebhookEvent): Promise<void> {
-		const roomName = event.room?.name
+	private async onParticipantJoined(
+		event: WebhookEvent,
+		resolved: ResolvedAppointmentRoom | null,
+		dbx: DbExecutor
+	): Promise<void> {
 		const participant = event.participant
-		if (!roomName || !participant?.sid || !participant.identity) return
-
-		const resolved = await resolveAppointmentRoom(roomName)
-		if (!resolved) return
+		if (!resolved || !participant?.sid || !participant.identity) return
 
 		const joinedAt = participantJoinedTime(event)
 		const now = new Date()
 
-		await db.insert(livekitParticipantSessions).values({
+		await dbx.insert(livekitParticipantSessions).values({
 			joinEventId: event.id,
 			sessionRoomId: resolved.sessionRoomId,
 			appointmentId: resolved.appointmentId,
@@ -559,16 +619,16 @@ export class LivekitUsageService {
 		})
 	}
 
-	private async onParticipantLeft(event: WebhookEvent): Promise<void> {
-		const roomName = event.room?.name
+	private async onParticipantLeft(
+		event: WebhookEvent,
+		resolved: ResolvedAppointmentRoom | null,
+		dbx: DbExecutor
+	): Promise<void> {
 		const participant = event.participant
-		if (!roomName || !participant?.sid) return
-
-		const resolved = await resolveAppointmentRoom(roomName)
-		if (!resolved) return
+		if (!resolved || !participant?.sid) return
 
 		const leftAt = webhookEventTime(event)
-		const [openSpan] = await db
+		const [openSpan] = await dbx
 			.select()
 			.from(livekitParticipantSessions)
 			.where(
@@ -587,7 +647,7 @@ export class LivekitUsageService {
 			Math.ceil((leftAt.getTime() - openSpan.joinedAt.getTime()) / 1000)
 		)
 
-		await db
+		await dbx
 			.update(livekitParticipantSessions)
 			.set({
 				leftAt,
@@ -599,39 +659,68 @@ export class LivekitUsageService {
 			.where(eq(livekitParticipantSessions.id, openSpan.id))
 	}
 
-	private async onRoomFinished(event: WebhookEvent): Promise<void> {
-		const roomName = event.room?.name
-		if (!roomName) return
-
-		const resolved = await resolveAppointmentRoom(roomName)
+	private async onRoomFinished(
+		event: WebhookEvent,
+		resolved: ResolvedAppointmentRoom | null,
+		dbx: DbExecutor
+	): Promise<void> {
 		if (!resolved) return
 
-		await this.finalizeRoomUsage(resolved.sessionRoomId, webhookEventTime(event))
+		await this.finalizeRoomUsage(resolved.sessionRoomId, webhookEventTime(event), {}, dbx)
 	}
 
-	private async onEgressEnded(event: WebhookEvent): Promise<void> {
-		const roomName = event.room?.name ?? event.egressInfo?.roomName
-		if (!roomName) return
-
-		const resolved = await resolveAppointmentRoom(roomName)
+	private async onEgressEnded(
+		event: WebhookEvent,
+		resolved: ResolvedAppointmentRoom | null,
+		dbx: DbExecutor
+	): Promise<void> {
 		if (!resolved) return
 
-		const [room] = await db
+		const eventEgressId = event.egressInfo?.egressId
+		const [room] = await dbx
 			.select({
+				recordingEgressId: sessionRooms.recordingEgressId,
 				recordingStartedAt: sessionRooms.recordingStartedAt,
 				recordingStoppedAt: sessionRooms.recordingStoppedAt,
+				recordingPriorEgressMinutes: sessionRooms.recordingPriorEgressMinutes,
 			})
 			.from(sessionRooms)
 			.where(eq(sessionRooms.id, resolved.sessionRoomId))
 			.limit(1)
 
-		if (!room?.recordingStartedAt) return
+		if (!room) return
+		// A room has several egress segments over time. Only the event of the CURRENT egress may
+		// touch the current segment; an older one (already banked, or a retry) is ignored so it
+		// cannot stamp its end time onto a newer segment. An event with no egress id cannot be
+		// attributed to any segment, so it is ignored too (never applied to the current one).
+		if (!eventEgressId) {
+			this.log.warn(
+				`Ignoring egress_ended with no egressId on room ${resolved.sessionRoomId}: cannot attribute it to a segment`
+			)
+			return
+		}
+		if (room.recordingEgressId !== eventEgressId) {
+			this.log.log(
+				`Ignoring egress_ended for ${eventEgressId} on room ${resolved.sessionRoomId}: current egress is ${room.recordingEgressId ?? "none"}`
+			)
+			return
+		}
+		// The current egress always has a start; without one there is nothing to bill.
+		if (!room.recordingStartedAt) return
 
-		const stoppedAt = room.recordingStoppedAt ?? webhookEventTime(event)
-		const egressBillableMinutes = billableMinutesFromDateRange(room.recordingStartedAt, stoppedAt)
+		const stoppedAt =
+			room.recordingStoppedAt ??
+			(egressHasEndedAt(event.egressInfo)
+				? egressEndedAt(event.egressInfo, room.recordingStartedAt, webhookEventTime(event))
+				: webhookEventTime(event))
+		const egressBillableMinutes = totalEgressBillableMinutes({
+			priorMinutes: room.recordingPriorEgressMinutes,
+			startedAt: room.recordingStartedAt,
+			stoppedAt,
+		})
 
 		const now = new Date()
-		await db
+		await dbx
 			.insert(livekitRoomUsage)
 			.values({
 				sessionRoomId: resolved.sessionRoomId,
