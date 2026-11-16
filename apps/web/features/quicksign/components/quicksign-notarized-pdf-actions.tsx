@@ -120,7 +120,7 @@ export function QuicksignNotarizedPdfActions({
 	/** ENP/secretary review the client's ID; everyone else with a known role sees the notary ID. */
 	const showClientKycInPreview =
 		previewOpen && (viewerRole === "enp" || viewerRole === "secretary")
-	const showEnpKycInPreview = previewOpen && viewerRole != null && !showClientKycInPreview
+	const showEnpKycInPreview = previewOpen && viewerRole !== null && !showClientKycInPreview
 
 	const enpKycQ = useMeetingEnpKycIdQuery(appointmentId, {
 		enabled: showEnpKycInPreview,
