@@ -148,6 +148,16 @@ describe("RecordingsContent", () => {
 		).toBeInTheDocument()
 	})
 
+	it("shows the empty-library copy when nothing has been saved", () => {
+		profile.data = { role: "client" }
+		recordings.data = []
+		render(<RecordingsContent />)
+
+		expect(
+			screen.getByText("No recordings yet. Recordings appear here as they're saved.")
+		).toBeInTheDocument()
+	})
+
 	/**
 	 * "Choose a recording" used to force the expired status filter, which hid Available rows
 	 * until a full refresh reset state. The CTA must keep the library visible.
