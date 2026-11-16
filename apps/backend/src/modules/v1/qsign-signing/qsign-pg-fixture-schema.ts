@@ -203,7 +203,7 @@ function registryColumnName(definition: string): string | null {
 	return definition.trim().match(/^"([a-z0-9_]+)"/i)?.[1] ?? null
 }
 
-/** CREATE TABLE plus later ADD COLUMN / SET NOT NULL, then the schema-only columns. No foreign keys. */
+/** CREATE TABLE plus later ADD COLUMN / SET DEFAULT / SET NOT NULL, then the schema-only columns. No foreign keys. */
 export function registryActsCreateSql(): string {
 	const columns: RegistryColumn[] = []
 	const index = new Map<string, number>()
@@ -225,6 +225,17 @@ export function registryActsCreateSql(): string {
 			/ALTER TABLE "registry_acts" ADD COLUMN IF NOT EXISTS ("[a-z0-9_]+" [^;]+);/gi
 		)) {
 			add(match[1]!)
+		}
+		for (const match of source.matchAll(
+			/ALTER TABLE "registry_acts" ALTER COLUMN "([a-z0-9_]+)" SET DEFAULT ([^;]+);/gi
+		)) {
+			const at = index.get(match[1]!)
+			const column = at === undefined ? undefined : columns[at]
+			if (!column || /\bDEFAULT\b/i.test(column.definition)) continue
+			const fallback = match[2]!.trim()
+			column.definition = /\bNOT NULL\b/i.test(column.definition)
+				? column.definition.replace(/\s+NOT NULL\b/i, ` DEFAULT ${fallback} NOT NULL`)
+				: `${column.definition} DEFAULT ${fallback}`
 		}
 		for (const match of source.matchAll(
 			/ALTER TABLE "registry_acts" ALTER COLUMN "([a-z0-9_]+)" SET NOT NULL/gi
