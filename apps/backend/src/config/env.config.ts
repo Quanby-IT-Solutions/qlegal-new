@@ -930,7 +930,8 @@ export function docusignEmbeddedReturnUrl(opts?: {
 
 /**
  * Live IEN + REN (not pre-signed) use DocuSign when configured.
- * Pre-signed always stays on DocOnChain.
+ * Pre-signed never uses DocuSign: it follows DOCUMENT_SIGNING_PROVIDER otherwise
+ * (in-app QSign seal for "qsign", DocOnChain or the original upload for legacy rows).
  */
 export function usesDocusignForLiveSigning(signingMode: string | null | undefined): boolean {
 	if (signingMode === "pre_signed") return false

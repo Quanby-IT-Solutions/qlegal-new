@@ -43,7 +43,10 @@ interface QuicksignNotarizedPdfActionsProps {
 
 	canAccessNotarized: boolean
 
-	/** Pre-signed uploads use the original PDF instead of a DocOnChain sealed copy. */
+	/**
+	 * Legacy pre-signed uploads (no DocOnChain seal) serve the original PDF. QSign pre-signed
+	 * documents serve the sealed QSign package, so the copy below follows the provider.
+	 */
 
 	isPreSigned?: boolean
 
@@ -92,6 +95,10 @@ export function QuicksignNotarizedPdfActions({
 		pollWhileSigning: !isPreSigned,
 	})
 	useMeetingSigningUpdatedSync(appointmentId, documentFileId)
+	// Copy only: a QSign pre-signed document is delivered as the sealed QSign package.
+	const servesOriginalUpload =
+		isPreSigned &&
+		(meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined)?.signingProvider !== "qsign"
 
 	const [downloading, setDownloading] = React.useState(false)
 	const [previewOpen, setPreviewOpen] = React.useState(false)
@@ -136,7 +143,7 @@ export function QuicksignNotarizedPdfActions({
 					? isPreSigned
 						? "Finishing session setup…"
 						: "Syncing signature status…"
-					: isPreSigned
+					: servesOriginalUpload
 						? "Pre-signed document is ready — use View or Download."
 						: !sealedPdfStored
 							? NOTARIZED_PDF_PROCESSING_MESSAGE
@@ -146,7 +153,7 @@ export function QuicksignNotarizedPdfActions({
 			{canAccessNotarized ? (
 				<>
 					<DocumentPasswordCopy password={documentPassword} />
-					{!isPreSigned && !sealedPdfStored ? (
+					{!servesOriginalUpload && !sealedPdfStored ? (
 						<p className="text-muted-foreground text-xs leading-relaxed">
 							You can also try View again shortly while it finishes processing.
 						</p>
@@ -156,7 +163,7 @@ export function QuicksignNotarizedPdfActions({
 							type="button"
 							size="sm"
 							title={
-								isPreSigned
+								servesOriginalUpload
 									? "Open the pre-signed document uploaded by the principal"
 									: "Sealed notarized PDF with electronic notarial certificate"
 							}
@@ -205,7 +212,7 @@ export function QuicksignNotarizedPdfActions({
 				documentPassword={documentPassword}
 				displayName={docName}
 				description={
-					isPreSigned
+					servesOriginalUpload
 						? "Review the notarized document."
 						: "Review the sealed notarized PDF with the electronic notarial certificate."
 				}

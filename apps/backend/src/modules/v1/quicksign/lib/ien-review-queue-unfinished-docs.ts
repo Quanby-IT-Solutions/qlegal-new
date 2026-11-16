@@ -17,6 +17,8 @@ export type ReviewQueueQuicksignProjectRow = {
 	status: string | null
 	completedAt: Date | null
 	notarizedFileObjectId: string | null
+	signingProvider: string | null
+	sealedAt: Date | null
 }
 
 export { isReviewQueueQuicksignProjectSealed }
@@ -65,6 +67,8 @@ export async function listReviewQueueQuicksignProjectsForAppointment(
 			status: quicksignProjects.status,
 			completedAt: quicksignProjects.completedAt,
 			notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
+			signingProvider: quicksignProjects.signingProvider,
+			sealedAt: quicksignProjects.sealedAt,
 		})
 		.from(documentReviewRequestFiles)
 		.leftJoin(
@@ -79,6 +83,8 @@ export async function listReviewQueueQuicksignProjectsForAppointment(
 		status: r.status,
 		completedAt: r.completedAt,
 		notarizedFileObjectId: r.notarizedFileObjectId,
+		signingProvider: r.signingProvider,
+		sealedAt: r.sealedAt,
 	}))
 }
 
@@ -88,6 +94,8 @@ function isReviewQueueFileSealed(row: ReviewQueueQuicksignProjectRow): boolean {
 		status: row.status ?? "draft",
 		completedAt: row.completedAt,
 		notarizedFileObjectId: row.notarizedFileObjectId,
+		signingProvider: row.signingProvider,
+		sealedAt: row.sealedAt,
 	})
 }
 

@@ -160,7 +160,23 @@ export function QsignFieldPlacement({
 	)
 
 	const unviewable = rawPdfBlocked(backdropFailure)
-	const recipients = React.useMemo(() => toRecipients(signers), [signers])
+	// Parties who signed the pre-signed upload take no fields. Keep one only if a field is
+	// already bound to them, so a frozen set never shows an orphaned field.
+	const placeableSigners = React.useMemo(
+		() =>
+			signers.filter(
+				signer => !signer.signedOnUpload || fields.some(field => field.recipientId === signer.id)
+			),
+		[signers, fields]
+	)
+	const signedOnUploadNames = React.useMemo(
+		() =>
+			signers
+				.filter(signer => !placeableSigners.includes(signer))
+				.map(signer => signer.name.trim() || signer.email.trim() || "Signer"),
+		[signers, placeableSigners]
+	)
+	const recipients = React.useMemo(() => toRecipients(placeableSigners), [placeableSigners])
 	const existingFields = React.useMemo(() => toExistingFields(fields), [fields])
 
 	return (
@@ -181,6 +197,11 @@ export function QsignFieldPlacement({
 				</p>
 			) : null}
 			{!loading ? <QsignBackdropFailureNotice failure={backdropFailure} /> : null}
+			{signedOnUploadNames.length > 0 ? (
+				<p role="note" className="text-muted-foreground text-xs">
+					Already signed the uploaded document, no fields needed: {signedOnUploadNames.join(", ")}
+				</p>
+			) : null}
 			<QsignFrameSkipNotice skips={frameSkips} />
 			{error ? (
 				<p className="text-destructive text-sm" role="alert">

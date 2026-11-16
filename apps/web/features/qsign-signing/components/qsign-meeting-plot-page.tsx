@@ -58,7 +58,9 @@ export function QsignMeetingPlotPage({ meetingId }: { meetingId: string }) {
 
 	const signersResult = signersQ.data as ListMeetingDocumentSignersResult | undefined
 	const isQsign = isQsignSigningProvider(signersResult?.signingProvider)
-	const signers = placementSignersFromMeeting(signersResult?.signers)
+	const signers = placementSignersFromMeeting(signersResult?.signers, {
+		preSigned: signersResult?.signingMode === "pre_signed",
+	})
 	const status = statusQ.data
 	// The server decides: the assigned ENP or that ENP's assigned secretary, while the
 	// appointment is open and nothing is signed. Signers and anyone else stay out.
@@ -204,7 +206,7 @@ export function QsignMeetingPlotPage({ meetingId }: { meetingId: string }) {
 					<p className="text-muted-foreground mt-0.5 text-xs sm:text-sm">
 						{preSession
 							? "Fields save as you work and carry into the session. Placing fields does not start the session. The notary certificate field is placed for you and cannot move."
-							: "Fields save as you work. Complete plotting when every signer has a field — meeting video stays open."}
+							: "Fields save as you work. Complete plotting when every signer who still signs has a field — parties who already signed the upload need none. Meeting video stays open."}
 					</p>
 					<p className="text-muted-foreground mt-1 truncate text-xs">{documentName}</p>
 					{reviewMessage ? (

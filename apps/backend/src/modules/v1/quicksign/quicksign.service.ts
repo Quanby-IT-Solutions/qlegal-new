@@ -97,6 +97,7 @@ import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
 import { IenAttestationService } from "../ien-attestation/ien-attestation.service"
 import { MessagesService } from "../messages/messages.service"
+import { isSealedQsignProject } from "../registry/lib/registry-act-populate-guard"
 import { tryReserveEnbEntriesForPaidQuote } from "../registry/lib/reserve-enb-on-quote-paid"
 import { RegistryService } from "../registry/registry.service"
 import { ensureIenWitnessMeetingSignatureRequest } from "../sessions/lib/is-ien-quicksign-witness"
@@ -2144,7 +2145,11 @@ export class QuicksignService {
 					throwQuicksign("INVALID_STATE", "Signers cannot be changed after ENB signing has started")
 				}
 				const enpAlreadySealed = signers.some(s => s.role === "notary" && s.signedAt !== null)
-				if (enpAlreadySealed || row.status === "completed") {
+				const projectSealed =
+					row.signingProvider === "qsign"
+						? isSealedQsignProject(row)
+						: row.status === "completed"
+				if (enpAlreadySealed || projectSealed) {
 					throwQuicksign(
 						"INVALID_STATE",
 						"Signers cannot be changed after the ENP has sealed this document"
@@ -2280,6 +2285,7 @@ export class QuicksignService {
 				if (isPreSigned && !presignedRequiresEnpDoconchainSigning(row)) {
 					await completePreSignedDocumentSigning({
 						projectId: row.id,
+						signingProvider: row.signingProvider,
 						appointmentId: row.appointmentId,
 						documentFileId: row.documentFileObjectId,
 					})
@@ -2344,6 +2350,9 @@ export class QuicksignService {
 	}
 
 	private shouldDeferDoconchainSignerSync(row: ProjectRow): boolean {
+		// In-app qsign has no DocOnChain project: signers are stored in the DB only, so
+		// adding or replacing them (IEN review, multiple signers) never needs a DocOnChain UUID.
+		if (row.signingProvider === "qsign") return true
 		// DocuSign live IEN never registers parties via DocOnChain HTTP.
 		if (usesDocusignForLiveSigning(row.signingMode)) return true
 		return !row.plotCompletedAt && !row.appointmentId
@@ -4160,7 +4169,12 @@ export class QuicksignService {
 							eq(meetingSignatureRequests.documentFileObjectId, row.documentFileObjectId)
 						)
 					)
-				const signingComplete = refreshed.length > 0 && refreshed.every(r => r.status === "signed")
+				// QSign pre-signed is complete only once the QSign seal stored the notarized package
+				// (qsign_document_access); a status-only "completed" from the legacy helper is not enough.
+				const signingComplete =
+					row.signingProvider === "qsign"
+						? isSealedQsignProject(row)
+						: refreshed.length > 0 && refreshed.every(r => r.status === "signed")
 				let registrySynced = false
 				if (signingComplete) {
 					registrySynced = await this.hasRegistryActForMeetingDocument(
@@ -5134,6 +5148,7 @@ export class QuicksignService {
 		if (isPreSigned && !presignedRequiresEnpDoconchainSigning(row)) {
 			await completePreSignedDocumentSigning({
 				projectId: row.id,
+				signingProvider: row.signingProvider,
 				appointmentId: sharedAppointmentId,
 				documentFileId: row.documentFileObjectId,
 			})
@@ -5642,6 +5657,7 @@ export class QuicksignService {
 			if (isPreSigned && !presignedRequiresEnpDoconchainSigning(row)) {
 				await completePreSignedDocumentSigning({
 					projectId: row.id,
+					signingProvider: row.signingProvider,
 					appointmentId: apt.id,
 					documentFileId: row.documentFileObjectId,
 				})

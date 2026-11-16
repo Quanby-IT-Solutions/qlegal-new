@@ -164,7 +164,9 @@ export function StepCreateMeeting({
 
 	const isPreSigned = signingMode === "pre_signed"
 	const presignedPlotComplete = Boolean(project?.plotCompletedAt)
-	const presignedServesOriginalPdf = isPreSigned && !presignedPlotComplete
+	// QSign pre-signed documents deliver the sealed QSign package, never the original upload.
+	const presignedServesOriginalPdf =
+		isPreSigned && !presignedPlotComplete && project?.signingProvider !== "qsign"
 
 	const meetingSignersQ = useListMeetingDocumentSignersQuery(
 		effectiveMeetingCreated ? (effectiveAppointmentId ?? undefined) : undefined,

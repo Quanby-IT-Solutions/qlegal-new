@@ -26,6 +26,11 @@ export type PlacementSigner = {
 	name: string
 	email: string
 	role: SigningFieldInput["role"]
+	/**
+	 * Pre-signed QSign documents: this party already signed the uploaded PDF, so the
+	 * placement editor does not offer them (the backend refuses their fields too).
+	 */
+	signedOnUpload?: boolean
 }
 
 export type ReplaceSigningFieldsResult = {
@@ -70,6 +75,18 @@ export function isQsignSigningProvider(value: string | null | undefined): boolea
 	return value === "qsign"
 }
 
+/**
+ * On a pre-signed document a non-notary party already marked signed before any QSign
+ * field exists signed the upload itself. Live QSign parties are only marked signed after
+ * signing their fields, and placement is frozen by then.
+ */
+function signedOnUpload(
+	signer: { role: PlacementSigner["role"]; signedAt?: string | null },
+	opts?: { preSigned?: boolean }
+): boolean {
+	return Boolean(opts?.preSigned && signer.role !== "notary" && signer.signedAt)
+}
+
 export function placementSignersFromQuicksign(
 	signatories:
 		| readonly {
@@ -77,14 +94,17 @@ export function placementSignersFromQuicksign(
 				name: string
 				email: string
 				role: PlacementSigner["role"]
+				signedAt?: string | null
 		  }[]
-		| undefined
+		| undefined,
+	opts?: { preSigned?: boolean }
 ): PlacementSigner[] {
 	return (signatories ?? []).map(signer => ({
 		id: signer.id,
 		name: signer.name,
 		email: signer.email,
 		role: signer.role,
+		signedOnUpload: signedOnUpload(signer, opts),
 	}))
 }
 
@@ -95,14 +115,17 @@ export function placementSignersFromMeeting(
 				displayName: string
 				email: string
 				role: PlacementSigner["role"]
+				signedAt?: string | null
 		  }[]
-		| undefined
+		| undefined,
+	opts?: { preSigned?: boolean }
 ): PlacementSigner[] {
 	return (signers ?? []).map(signer => ({
 		id: signer.userId,
 		name: signer.displayName,
 		email: signer.email,
 		role: signer.role,
+		signedOnUpload: signedOnUpload(signer, opts),
 	}))
 }
 

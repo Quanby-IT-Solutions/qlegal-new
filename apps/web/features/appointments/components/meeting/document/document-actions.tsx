@@ -140,7 +140,10 @@ export const DocumentActions = React.memo(function DocumentActions({
 	isPlottingPending?: boolean
 	/** In-person (IEN) QuickSign: route signing through the acknowledge-before-sign page. */
 	isInPersonQuickSign?: boolean
-	/** Pre-signed upload without DocOnChain: confirm signers only; skip live plot/sign. */
+	/**
+	 * Pre-signed upload without DocOnChain: confirm signers only; skip live DocOnChain plot/sign.
+	 * QSign pre-signed documents still get notary fields and the QSign seal.
+	 */
 	isPreSigned?: boolean
 	/** Pre-signed with DocOnChain project: ENP plots and signs the notarial seal. */
 	presignedEnpDoconchain?: boolean
