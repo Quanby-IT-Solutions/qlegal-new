@@ -368,15 +368,16 @@ export function deriveGuidedSteps(input: DeriveGuidedStepsInput): GuidedStep[] {
 	})
 
 	if (input.includeAppointment !== false) {
+		const scheduledAt = input.scheduledAt?.trim() ?? ""
 		steps.push({
 			id: "appointment",
 			wizard: "details",
 			label: "Appointment time",
 			hint: "Pick the date and time, then press Enter or Continue",
 			kind: "text",
-			valid: validateNotarizationAppointment(input.scheduledAt).valid,
+			valid: validateNotarizationAppointment(scheduledAt).valid,
 			canContinue: true,
-			prefilled: false,
+			prefilled: Boolean(scheduledAt),
 			anchor: "appointment",
 		})
 	}

@@ -198,6 +198,14 @@ describe("deriveGuidedSteps", () => {
 		expect(steps.find(s => s.id === "limit")!.prefilled).toBe(true)
 		expect(steps.find(s => s.id === "a:act")!.prefilled).toBe(true)
 		expect(steps.find(s => s.id === "a:purpose")!.prefilled).toBe(false)
+		expect(steps.find(s => s.id === "appointment")!.prefilled).toBe(false)
+	})
+
+	it("marks appointment prefilled when a booked time was handed off", () => {
+		const steps = deriveGuidedSteps(input({ scheduledAt: "2099-11-16T10:00" }))
+		const appointment = steps.find(s => s.id === "appointment")!
+		expect(appointment.prefilled).toBe(true)
+		expect(appointment.valid).toBe(true)
 	})
 
 	it("labels carry the document number only when there are several documents", () => {
