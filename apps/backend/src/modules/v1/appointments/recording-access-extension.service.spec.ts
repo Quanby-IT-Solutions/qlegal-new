@@ -705,6 +705,51 @@ describe("RecordingAccessExtensionService (per appointment)", () => {
 				expect(row.metadata.rejectionReason).toBe("Reference not found")
 			})
 		})
+
+		describe("adminConfirm is blocked", () => {
+			it("does not overwrite who flagged it and when, and extends nothing", async () => {
+				const row = flaggedIntent()
+
+				await expect(service().adminConfirm("flagged", "admin-9")).rejects.toMatchObject({
+					code: "BAD_REQUEST",
+				})
+
+				expect(docUpdates).toHaveLength(0)
+				expect(row.status).toBe("processing")
+				expect(row.metadata.needsRefundFlaggedAt).toBe(flaggedAt)
+				expect(row.metadata.needsRefundFlaggedByUserId).toBe("admin-1")
+				expect(row.metadata.confirmedAt).toBeUndefined()
+			})
+
+			it("keeps the first flagger when an all-covered request is confirmed twice", async () => {
+				docs = docsFor([2, 2])
+				const created = await service().create(ctx("client-1"), { appointmentId: "apt-1" })
+				const first = intents.find(i => i.id === created.paymentIntentId)!
+				first.status = "processing"
+				first.metadata = { ...first.metadata, proofFileObjectId: "proof-1" }
+				await service().adminConfirm(first.id, "admin-1")
+				const dup = flaggedIntent("dup", {
+					metadata: {
+						appointmentId: "apt-1",
+						fileObjectId: "file-2",
+						proofFileObjectId: "proof-d",
+					},
+				})
+
+				await expect(service().adminConfirm("dup", "admin-1")).rejects.toMatchObject({
+					code: "CONFLICT",
+				})
+				const flaggedBy = dup.metadata.needsRefundFlaggedByUserId
+				const flaggedAtFirst = dup.metadata.needsRefundFlaggedAt
+				jest.setSystemTime(new Date(NOW.getTime() + 60_000))
+
+				await expect(service().adminConfirm("dup", "admin-2")).rejects.toMatchObject({
+					code: "BAD_REQUEST",
+				})
+				expect(dup.metadata.needsRefundFlaggedByUserId).toBe(flaggedBy)
+				expect(dup.metadata.needsRefundFlaggedAt).toBe(flaggedAtFirst)
+			})
+		})
 	})
 
 	describe("openProofStatusByRecording", () => {

@@ -143,6 +143,10 @@ describe("recording-access-extension-state", () => {
 			})
 		const now = new Date("2026-11-16T01:00:00.000Z")
 
+		it("cannot be confirmed again (that would overwrite the flag's author and time)", () => {
+			expect(() => assertCanConfirmRecordingAccessExtension(flagged())).toThrow(/manual refund/)
+		})
+
 		it("cannot be rejected (that would reopen it for a new upload)", () => {
 			expect(() =>
 				applyRecordingAccessExtensionProofRejection(

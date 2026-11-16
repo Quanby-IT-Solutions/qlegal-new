@@ -150,6 +150,8 @@ export function assertCanConfirmRecordingAccessExtension(
 			message: "The user has not submitted proof of payment for this extension",
 		})
 	}
+	// Confirming again would re-run the all-covered check and overwrite who flagged it and when.
+	assertNotFlaggedForRefund(meta, "confirm")
 	return intent
 }
 
