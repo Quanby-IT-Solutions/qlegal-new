@@ -23,6 +23,7 @@ jest.mock("@/common/database/database.client", () => ({
 const mockDb = db as unknown as { select: jest.Mock }
 const dialect = new PgDialect()
 const orderBys: unknown[][] = []
+const documentWheres: unknown[] = []
 
 const appointment = {
 	id: "apt-1",
@@ -61,6 +62,7 @@ const segments = [
 
 function installSelect(links: typeof segments) {
 	orderBys.length = 0
+	documentWheres.length = 0
 	mockDb.select.mockImplementation(() => {
 		let tableName = ""
 		const node: Record<string, unknown> = {}
@@ -69,7 +71,10 @@ function installSelect(links: typeof segments) {
 			tableName = table?.__table ?? ""
 			return node
 		}
-		node.where = passthrough
+		node.where = (clause: unknown) => {
+			if (tableName === "appointmentDocuments") documentWheres.push(clause)
+			return node
+		}
 		node.limit = passthrough
 		node.innerJoin = passthrough
 		node.orderBy = (...args: unknown[]) => {
@@ -180,6 +185,25 @@ describe("listMeetingRecordings segments", () => {
 			appointmentId: "apt-1",
 			fileObjectId: "file-older",
 		})
+	})
+
+	it("lets the client see recordings from before a reschedule, with no run filter", async () => {
+		const clientCtx: QlegalSessionContext = { ...enpCtx, userId: "client-1", role: "client" }
+		installSelect([
+			{ ...segments[0]!, recordingSessionSeq: 2 },
+			{ ...segments[1]!, recordingSessionSeq: 1 },
+		] as never)
+
+		const rows = await service().listMeetingRecordings(clientCtx, "apt-1")
+
+		expect(rows.map(row => [row.fileObjectId, row.sessionRun, row.appointmentId])).toEqual([
+			["file-newer", 2, "apt-1"],
+			["file-older", 1, "apt-1"],
+		])
+		expect(documentWheres).toHaveLength(1)
+		const whereSql = dialect.sqlToQuery(documentWheres[0] as never)
+		expect(whereSql.params).not.toContain("recordingSessionSeq")
+		expect(whereSql.sql).not.toContain("recordingSessionSeq")
 	})
 
 	it("tags each recording with the meeting run it was recorded in (untagged = run 1)", async () => {

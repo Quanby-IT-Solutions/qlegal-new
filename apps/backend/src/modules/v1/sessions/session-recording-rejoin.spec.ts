@@ -714,6 +714,32 @@ describe("session recording rejoin", () => {
 			expect(Boolean(room.recordingEgressId && !room.recordingStoppedAt)).toBe(true)
 		})
 
+		it("endRoom finalizes the egress the rejoin stored, not the one LiveKit already ended", async () => {
+			room.recordingStoppedAt = new Date("2026-11-14T01:30:00.000Z")
+			room.recordingFileObjectId = "file-old"
+			const { service, stopRoomRecording } = serviceFor(async () => {
+				trace.push("recover")
+				return fileResult("commission-hearings/qlegal-apt-apt-1/new-segment.mp4")
+			})
+			await service.startServerRecording(ctx, "room-1")
+			expect(room.recordingEgressId).toBe("egress-2")
+			links.clear()
+			trace.length = 0
+
+			await service.endRoomForAppointment("apt-1")
+
+			expect(stopRoomRecording).toHaveBeenCalledWith("egress-2")
+			expect([...links.values()]).toEqual([
+				expect.objectContaining({
+					appointmentId: "apt-1",
+					s3Key: "commission-hearings/qlegal-apt-apt-1/new-segment.mp4",
+					recordingSessionSeq: 1,
+				}),
+			])
+			expect(room.endedAt).toBeInstanceOf(Date)
+			expect(room.recordingStoppedAt).toBeInstanceOf(Date)
+		})
+
 		it("never answers started when the claim wrote 0 rows, and starts no egress", async () => {
 			interceptUpdate = patch => (isClaimPatch(patch) ? "zero" : undefined)
 			const { service, startRoomRecording } = serviceFor()
