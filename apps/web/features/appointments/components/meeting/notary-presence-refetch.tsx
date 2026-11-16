@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef } from "react"
-import { useParticipants } from "@livekit/components-react"
+import { useMaybeRoomContext, useParticipants } from "@livekit/components-react"
 
 import { useRefetchMeetingSigners } from "@/features/appointments/api/meeting.hooks"
 
@@ -25,6 +25,18 @@ function participantIsEnp(
  * ENP's tile appears. The server still decides; this only triggers the re-read.
  */
 export function NotaryPresenceRefetch({
+	meetingId,
+	enpUserId,
+}: {
+	meetingId: string | undefined
+	enpUserId?: string | null
+}) {
+	const room = useMaybeRoomContext()
+	if (!room) return null
+	return <NotaryPresenceRefetchLive meetingId={meetingId} enpUserId={enpUserId} />
+}
+
+function NotaryPresenceRefetchLive({
 	meetingId,
 	enpUserId,
 }: {
