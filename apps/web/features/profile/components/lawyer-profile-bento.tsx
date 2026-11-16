@@ -53,6 +53,7 @@ export function LawyerProfileBento({
 	personalInformationCard,
 	credentialsCard,
 	bionoteCard,
+	publicPageCard,
 	servicesCard,
 	specializationsCard,
 	reviewsCard,
@@ -66,6 +67,8 @@ export function LawyerProfileBento({
 	personalInformationCard: ReactNode
 	credentialsCard: ReactNode
 	bionoteCard?: ReactNode
+	/** Link to the public page `/u/{id}`; shown to ENPs and lawyers, not clients. */
+	publicPageCard?: ReactNode
 	/** Notarization, consultation, or both. */
 	servicesCard?: ReactNode
 	specializationsCard?: ReactNode
@@ -118,6 +121,7 @@ export function LawyerProfileBento({
 				<div className="grid items-start gap-4 lg:grid-cols-12">
 					<div className="flex min-w-0 flex-col gap-4 lg:col-span-7">
 						<BentoCell>{personalInformationCard}</BentoCell>
+						{publicPageCard ? <BentoCell>{publicPageCard}</BentoCell> : null}
 						{bionoteCard ? <BentoCell>{bionoteCard}</BentoCell> : null}
 						{credentialsCard ? <BentoCell>{credentialsCard}</BentoCell> : null}
 						{servicesCard ? <BentoCell>{servicesCard}</BentoCell> : null}
