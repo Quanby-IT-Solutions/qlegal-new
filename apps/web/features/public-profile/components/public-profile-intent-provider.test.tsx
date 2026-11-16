@@ -73,6 +73,23 @@ describe("PublicProfileIntentProvider", () => {
 		expect(consume).toHaveBeenCalledTimes(1)
 	})
 
+	it("keeps location.hash when it strips the params, with or without other query params", async () => {
+		window.location.hash = "#booking"
+		nav.search = "action=message&purpose=consultation"
+		renderProvider()
+		await waitFor(() => expect(historySpy).toHaveBeenCalled())
+		expect(historySpy).toHaveBeenLastCalledWith(null, "", "/u/enp_1#booking")
+		window.location.hash = ""
+	})
+
+	it("leaves no stray # when there is no hash", async () => {
+		window.location.hash = ""
+		nav.search = "action=message"
+		renderProvider()
+		await waitFor(() => expect(historySpy).toHaveBeenCalled())
+		expect(historySpy).toHaveBeenLastCalledWith(null, "", "/u/enp_1")
+	})
+
 	it("hands over the message action", async () => {
 		nav.search = "action=message"
 		renderProvider()

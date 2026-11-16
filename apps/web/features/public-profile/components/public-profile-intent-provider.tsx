@@ -70,7 +70,9 @@ export function PublicProfileIntentProvider({
 		// Only the address bar changes. A router navigation would re-request the page from the server
 		// right as the chat or dialog opens, for a param nothing on the server reads.
 		const query = stripPublicProfileIntentParams(searchParams.toString())
-		window.history.replaceState(null, "", query ? `${pathname}?${query}` : pathname)
+		// The hash (e.g. #booking) is not a query param and must survive the cleanup.
+		const path = query ? `${pathname}?${query}` : pathname
+		window.history.replaceState(null, "", `${path}${window.location.hash}`)
 	}, [isLoggedIn, isOwner, offers, pathname, searchParams])
 
 	const consumeIntent = React.useCallback(() => setIntent(null), [])
