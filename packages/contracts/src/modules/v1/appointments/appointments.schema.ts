@@ -474,7 +474,10 @@ export const AppointmentAttachmentSchema = z.object({
 export const RECORDING_DEFAULT_ACCESS_DAYS = 90
 /** Paid extension grants this many additional days from confirm (or remaining access). */
 export const RECORDING_EXTENSION_ACCESS_DAYS = 365
-/** Bank-transfer price (PHP) to extend one recording. */
+/**
+ * Bank-transfer price (PHP) to extend an appointment's recordings by a year. One payment covers
+ * every recording of the appointment (all segments and reschedule runs).
+ */
 export const RECORDING_EXTENSION_PRICE_PHP = 50
 /** UI hint: treat recordings with this many days left as expiring soon. */
 export const RECORDING_EXPIRING_WITHIN_DAYS = 14
@@ -484,6 +487,12 @@ export const RecordingAccessExtensionProofStatusEnum = z.enum([
 	"submitted",
 	"rejected",
 	"confirmed",
+])
+
+/** Admin view adds "refunded": a flagged request an admin has refunded by hand (terminal). */
+export const AdminRecordingAccessExtensionProofStatusEnum = z.enum([
+	...RecordingAccessExtensionProofStatusEnum.options,
+	"refunded",
 ])
 
 export const MeetingRecordingSchema = z.object({
@@ -499,6 +508,11 @@ export const MeetingRecordingSchema = z.object({
 	accessUntil: z.string(),
 	/** Open extension request status for this recording, if any. */
 	extensionProofStatus: RecordingAccessExtensionProofStatusEnum.nullable().optional(),
+	/**
+	 * Which run of the appointment's meeting this was recorded in (1 = first meeting). A reschedule
+	 * starts the next run, so its recordings are never mixed into the earlier run's segments.
+	 */
+	sessionRun: z.number().int().positive().optional(),
 })
 
 export const RecordingAccessExtensionSummarySchema = z.object({
@@ -511,7 +525,11 @@ export const RecordingAccessExtensionSummarySchema = z.object({
 
 export const CreateRecordingAccessExtensionInputSchema = z.object({
 	appointmentId: z.string().min(1),
-	fileObjectId: z.string().min(1),
+	/**
+	 * Optional: the recording the request was started from. The extension and its price are per
+	 * appointment and cover all of its recordings, whichever one is named here.
+	 */
+	fileObjectId: z.string().min(1).optional(),
 })
 
 export const RecordingAccessExtensionSchema = z.object({
@@ -555,6 +573,10 @@ export const AdminRecordingAccessExtensionFilterEnum = z.enum([
 	"awaiting_proof",
 	"rejected",
 	"confirmed",
+	/** Paid requests that cannot be honoured (every recording already covered): refund by hand. */
+	"needs_refund",
+	/** Flagged requests an admin has already refunded ("Mark refunded"). */
+	"refunded",
 	"all",
 ])
 
@@ -575,11 +597,17 @@ export const AdminRecordingAccessExtensionSchema = z.object({
 	fileName: z.string(),
 	amountPhp: z.number().int().nonnegative(),
 	status: PaymentIntentStatusEnum,
-	proofStatus: RecordingAccessExtensionProofStatusEnum,
+	proofStatus: AdminRecordingAccessExtensionProofStatusEnum,
 	referenceNo: z.string().nullable(),
 	proofSubmittedAt: z.string().nullable(),
 	rejectionReason: z.string().nullable(),
 	hasProof: z.boolean(),
+	/** The client paid but nothing could be extended: flagged for a manual refund. */
+	needsRefund: z.boolean(),
+	needsRefundReason: z.string().nullable(),
+	needsRefundFlaggedAt: z.string().nullable(),
+	/** When an admin marked the flagged request as refunded (status becomes "refunded"). */
+	refundResolvedAt: z.string().nullable(),
 	createdAt: z.string(),
 	confirmedAt: z.string().nullable(),
 })
@@ -1348,11 +1376,15 @@ export const DirectorySearchSchema = z.object({
 	purpose: z.enum(["consultation", "notarization"]).optional(),
 })
 
+/**
+ * One row of the public ENP / lawyer directory. `searchDirectory` is open to anonymous callers, so
+ * this is an explicit allow-list of what may be shown publicly. It has NO contact details: the
+ * ENP's email is never part of it (and zod strips any unlisted key from the response).
+ */
 export const NotaryDirectoryEntrySchema = z.object({
 	id: z.string(),
 	firstName: z.string(),
 	lastName: z.string(),
-	email: z.string(),
 	city: z.string(),
 	province: z.string(),
 	specializations: z.array(AppointmentNotarizationTypeEnum),
@@ -1535,7 +1567,6 @@ export const ResolvedBookingInviteSchema = z.object({
 	enpId: z.string(),
 	firstName: z.string(),
 	lastName: z.string(),
-	email: z.string(),
 	city: z.string(),
 	province: z.string(),
 })
@@ -1571,6 +1602,9 @@ export type AppointmentAttachment = z.infer<typeof AppointmentAttachmentSchema>
 export type MeetingRecording = z.infer<typeof MeetingRecordingSchema>
 export type RecordingAccessExtensionProofStatus = z.infer<
 	typeof RecordingAccessExtensionProofStatusEnum
+>
+export type AdminRecordingAccessExtensionProofStatus = z.infer<
+	typeof AdminRecordingAccessExtensionProofStatusEnum
 >
 export type RecordingAccessExtensionSummary = z.infer<typeof RecordingAccessExtensionSummarySchema>
 export type RecordingAccessExtension = z.infer<typeof RecordingAccessExtensionSchema>

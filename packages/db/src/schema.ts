@@ -5726,6 +5726,12 @@ export const appointmentDocuments = createTable(
 		/** Last ENP "Confirm fields". Stale when older than the last secretary edit. */
 		qsignFieldsConfirmedAt: t.timestamp("qsign_fields_confirmed_at"),
 		qsignFieldsConfirmedBy: t.text("qsign_fields_confirmed_by"),
+		/**
+		 * Session recordings only: the meeting run (`session_rooms.recording_session_seq`) this file
+		 * was recorded in. Null on other documents and on recordings from before runs were tracked
+		 * (read as run 1).
+		 */
+		recordingSessionSeq: t.integer("recording_session_seq"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
 	t => [
@@ -6886,6 +6892,24 @@ export const sessionRooms = createTable(
 			onDelete: "set null",
 		}),
 		recordingStoppedAt: t.timestamp("recording_stopped_at"),
+		/**
+		 * Which run of this appointment's meeting the room is on. Starts at 1 and goes up by one each
+		 * time an ended room is reopened (a reschedule), so every run records into its own segment
+		 * group. Recordings are stamped with it when they are linked.
+		 */
+		recordingSessionSeq: t.integer("recording_session_seq").notNull().default(1),
+		/**
+		 * The run (`recording_session_seq`) the current recording segment started in. Stamped when the
+		 * segment is claimed and carried to finalize, so a finalize that lands after a reschedule
+		 * reopen still links the recording to the run it was recorded in. Null on rows from before.
+		 */
+		recordingEgressSessionSeq: t.integer("recording_egress_session_seq"),
+		/**
+		 * Egress minutes (each segment rounded up) of the recording segments that already ended and
+		 * were moved out of the recording_* columns, which only describe the current segment. Usage
+		 * billing adds this to the current segment so every segment of every run is counted once.
+		 */
+		recordingPriorEgressMinutes: t.integer("recording_prior_egress_minutes").notNull().default(0),
 		/** Set when ENP leaves mid-session; cleared on ENP rejoin. Egress keeps running. */
 		meetingPausedAt: t.timestamp("meeting_paused_at"),
 		meetingPausedByUserId: t.text("meeting_paused_by_user_id").references(() => users.id, {

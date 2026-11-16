@@ -1344,7 +1344,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							</p>
 							<p className="text-sm font-medium">{recordingLabel}</p>
 							<p className="text-muted-foreground text-xs leading-relaxed">
-								Only parties who opted in can access the session recording after the meeting.
+								Only parties who opted in can access the session recordings after the meeting.
 							</p>
 						</div>
 					) : null}

@@ -877,4 +877,14 @@ export const appointmentsContract = {
 		})
 		.input(RejectRecordingAccessExtensionInputSchema)
 		.output(AdminRecordingAccessExtensionSchema),
+
+	adminMarkRecordingAccessExtensionRefunded: oc
+		.route({
+			method: "POST",
+			path: "/appointments/admin/recording-access-extensions/{paymentIntentId}/mark-refunded",
+			summary: "Admin: mark a recording access extension flagged for a manual refund as refunded",
+			tags: ["Appointments"],
+		})
+		.input(RecordingAccessExtensionIntentIdSchema)
+		.output(AdminRecordingAccessExtensionSchema),
 }
