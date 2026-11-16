@@ -1,6 +1,8 @@
 import { Logger } from "@nestjs/common"
 import type { WebhookEvent } from "livekit-server-sdk"
 
+import { livekitWebhookEvents } from "@repo/db/schema"
+
 import { LivekitUsageService } from "./livekit-usage.service"
 
 const ns = (iso: string) => BigInt(new Date(iso).getTime()) * 1_000_000n
@@ -9,6 +11,15 @@ const mockInsert = jest.fn()
 const mockSelect = jest.fn()
 const mockUpdate = jest.fn()
 const mockDelete = jest.fn()
+/** Stands in for the livekit_webhook_events table; a rolled-back transaction restores it. */
+const mockDedupeStore = new Set<string>()
+const mockTx = {
+	insert: (...args: unknown[]) => mockInsert(...args),
+	select: (...args: unknown[]) => mockSelect(...args),
+	update: (...args: unknown[]) => mockUpdate(...args),
+	delete: (...args: unknown[]) => mockDelete(...args),
+}
+const mockInTx = { current: false }
 
 jest.mock("./lib/livekit-cost", () => ({
 	billableMinutesFromDateRange: jest.fn(() => 2),
@@ -82,6 +93,20 @@ jest.mock("@/common/database/database.client", () => ({
 		select: (...args: unknown[]) => mockSelect(...args),
 		update: (...args: unknown[]) => mockUpdate(...args),
 		delete: (...args: unknown[]) => mockDelete(...args),
+		transaction: async (cb: (tx: typeof mockTx) => Promise<unknown>) => {
+			const snapshot = [...mockDedupeStore]
+			mockInTx.current = true
+			try {
+				return await cb(mockTx)
+			} catch (error) {
+				// Rollback: nothing the transaction wrote survives, the dedupe row included.
+				mockDedupeStore.clear()
+				for (const id of snapshot) mockDedupeStore.add(id)
+				throw error
+			} finally {
+				mockInTx.current = false
+			}
+		},
 	},
 }))
 
@@ -210,22 +235,40 @@ describe("LivekitUsageService webhook flow", () => {
 			})
 		)
 
-		expect(finalizeSpy).toHaveBeenCalledWith("room-1", expect.any(Date))
+		expect(finalizeSpy).toHaveBeenCalledWith("room-1", expect.any(Date), {}, expect.anything())
 	})
 })
 
-describe("LivekitUsageService webhook retry", () => {
+describe("LivekitUsageService webhook retry (dedupe row and handler share one transaction)", () => {
 	let service: LivekitUsageService
-	const dedupeInsert = () => ({
-		values: jest.fn().mockReturnValue({
-			onConflictDoNothing: jest.fn().mockReturnValue({
-				returning: jest.fn().mockResolvedValue([{ eventId: "EV_test" }]),
-			}),
-		}),
-	})
+
+	/** Dedupe inserts go to the fake table; every other insert is the handler's write. */
+	function installInserts(handlerInsert: jest.Mock) {
+		mockInsert.mockImplementation((table: unknown) => {
+			if (table === livekitWebhookEvents) {
+				return {
+					values: (row: { eventId: string }) => ({
+						onConflictDoNothing: () => ({
+							returning: async () => {
+								if (mockDedupeStore.has(row.eventId)) return []
+								mockDedupeStore.add(row.eventId)
+								return [{ eventId: row.eventId }]
+							},
+						}),
+					}),
+				}
+			}
+			return {
+				values: (...args: unknown[]) => {
+					return handlerInsert(...args, mockInTx.current)
+				},
+			}
+		})
+	}
 
 	beforeEach(() => {
 		jest.clearAllMocks()
+		mockDedupeStore.clear()
 		service = new LivekitUsageService()
 		mockResolve.mockResolvedValue({
 			appointmentId: "apt-1",
@@ -234,44 +277,55 @@ describe("LivekitUsageService webhook retry", () => {
 		})
 	})
 
-	it("removes the dedupe row and rethrows when the handler fails, so LiveKit's retry is handled", async () => {
-		const deleteWhere = jest.fn().mockResolvedValue(undefined)
-		mockDelete.mockReturnValue({ where: deleteWhere })
-		mockInsert
-			.mockReturnValueOnce(dedupeInsert())
-			.mockReturnValueOnce({ values: jest.fn().mockRejectedValue(new Error("db down")) })
-
-		await expect(service.handleWebhookEvent(baseEvent())).rejects.toThrow("db down")
-
-		expect(mockDelete).toHaveBeenCalledTimes(1)
-		expect(deleteWhere).toHaveBeenCalledTimes(1)
-
-		// The retry is not dropped as a duplicate: it is handled and succeeds.
-		const participantValues = jest.fn().mockResolvedValue(undefined)
-		mockInsert
-			.mockReturnValueOnce(dedupeInsert())
-			.mockReturnValueOnce({ values: participantValues })
-		await expect(service.handleWebhookEvent(baseEvent())).resolves.toBeUndefined()
-		expect(participantValues).toHaveBeenCalledTimes(1)
+	afterEach(() => {
+		mockInsert.mockReset()
 	})
 
-	it("keeps the dedupe row when the handler succeeds", async () => {
-		mockInsert
-			.mockReturnValueOnce(dedupeInsert())
-			.mockReturnValueOnce({ values: jest.fn().mockResolvedValue(undefined) })
+	it("a handler failure rolls the dedupe row back, so LiveKit's retry is handled (no delete needed)", async () => {
+		const handlerInsert = jest.fn().mockRejectedValueOnce(new Error("db down"))
+		handlerInsert.mockResolvedValue(undefined)
+		installInserts(handlerInsert)
 
-		await service.handleWebhookEvent(baseEvent())
+		await expect(service.handleWebhookEvent(baseEvent())).rejects.toThrow("db down")
+		expect(mockDedupeStore.has("EV_test")).toBe(false)
 
+		// The retry is not dropped as a duplicate: it is handled and succeeds.
+		await expect(service.handleWebhookEvent(baseEvent())).resolves.toBeUndefined()
+		expect(handlerInsert).toHaveBeenCalledTimes(2)
+		expect(mockDedupeStore.has("EV_test")).toBe(true)
 		expect(mockDelete).not.toHaveBeenCalled()
 	})
 
-	it("still surfaces the original error if removing the dedupe row also fails", async () => {
-		mockDelete.mockReturnValue({ where: jest.fn().mockRejectedValue(new Error("delete failed")) })
-		mockInsert
-			.mockReturnValueOnce(dedupeInsert())
-			.mockReturnValueOnce({ values: jest.fn().mockRejectedValue(new Error("db down")) })
+	it("a crash while handling cannot leave a recorded event whose effects were lost", async () => {
+		// The process dies in the middle of the handler: the promise never settles normally.
+		const handlerInsert = jest.fn().mockRejectedValue(new Error("process killed"))
+		installInserts(handlerInsert)
 
-		await expect(service.handleWebhookEvent(baseEvent())).rejects.toThrow("db down")
+		await expect(service.handleWebhookEvent(baseEvent())).rejects.toThrow("process killed")
+
+		expect(mockDedupeStore.size).toBe(0)
+	})
+
+	it("writes the dedupe row and the handler's rows inside the same transaction", async () => {
+		const handlerInsert = jest.fn().mockResolvedValue(undefined)
+		installInserts(handlerInsert)
+
+		await service.handleWebhookEvent(baseEvent())
+
+		// The last argument the fake appends is "was a transaction open?".
+		expect(handlerInsert).toHaveBeenCalledTimes(1)
+		expect(handlerInsert.mock.calls[0]!.at(-1)).toBe(true)
+		expect(mockInTx.current).toBe(false)
+	})
+
+	it("keeps the dedupe row when the handler succeeds, so a duplicate delivery is ignored", async () => {
+		const handlerInsert = jest.fn().mockResolvedValue(undefined)
+		installInserts(handlerInsert)
+
+		await service.handleWebhookEvent(baseEvent())
+		await service.handleWebhookEvent(baseEvent())
+
+		expect(handlerInsert).toHaveBeenCalledTimes(1)
 	})
 })
 

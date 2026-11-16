@@ -179,6 +179,9 @@ function mapUsageRowsToAppointments(rows: EnpUsageRow[], countsByRoom: Map<strin
 	}))
 }
 
+/** The database or an open transaction on it. */
+type DbExecutor = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0]
+
 @Injectable()
 export class LivekitUsageService {
 	private readonly log = new Logger(LivekitUsageService.name)
@@ -190,45 +193,36 @@ export class LivekitUsageService {
 			return
 		}
 
-		const inserted = await db
-			.insert(livekitWebhookEvents)
-			.values({ eventId, eventType: event.event })
-			.onConflictDoNothing()
-			.returning({ eventId: livekitWebhookEvents.eventId })
+		// The dedupe row and the handler's writes commit together or not at all: a handler failure
+		// rolls the dedupe row back (so LiveKit's retry is processed), and a crash between the two
+		// can never leave a recorded event whose effects were lost.
+		await db.transaction(async tx => {
+			const inserted = await tx
+				.insert(livekitWebhookEvents)
+				.values({ eventId, eventType: event.event })
+				.onConflictDoNothing()
+				.returning({ eventId: livekitWebhookEvents.eventId })
 
-		if (inserted.length === 0) return
+			if (inserted.length === 0) return
 
-		try {
 			switch (event.event) {
 				case "participant_joined":
-					await this.onParticipantJoined(event)
+					await this.onParticipantJoined(event, tx)
 					break
 				case "participant_left":
 				case "participant_connection_aborted":
-					await this.onParticipantLeft(event)
+					await this.onParticipantLeft(event, tx)
 					break
 				case "room_finished":
-					await this.onRoomFinished(event)
+					await this.onRoomFinished(event, tx)
 					break
 				case "egress_ended":
-					await this.onEgressEnded(event)
+					await this.onEgressEnded(event, tx)
 					break
 				default:
 					break
 			}
-		} catch (error) {
-			// The dedupe row was written before handling. If the handler failed, remove it so
-			// LiveKit's retry of this event is processed instead of being dropped as a duplicate.
-			try {
-				await db.delete(livekitWebhookEvents).where(eq(livekitWebhookEvents.eventId, eventId))
-			} catch (cleanupError) {
-				const msg = cleanupError instanceof Error ? cleanupError.message : String(cleanupError)
-				this.log.error(
-					`LiveKit webhook ${eventId}: handler failed and the dedupe row could not be removed (${msg}); the retry will be ignored`
-				)
-			}
-			throw error
-		}
+		})
 	}
 
 	async finalizeRoomUsage(
@@ -237,9 +231,10 @@ export class LivekitUsageService {
 		opts: {
 			/** When the still-open recording segment really ended (egress end), if known. */
 			openSegmentEndedAt?: Date | null
-		} = {}
+		} = {},
+		dbx: DbExecutor = db
 	): Promise<void> {
-		const [room] = await db
+		const [room] = await dbx
 			.select({
 				id: sessionRooms.id,
 				appointmentId: sessionRooms.appointmentId,
@@ -259,7 +254,7 @@ export class LivekitUsageService {
 
 		const closeAt = room.endedAt ?? finalizedAt
 
-		const openSpans = await db
+		const openSpans = await dbx
 			.select()
 			.from(livekitParticipantSessions)
 			.where(
@@ -274,7 +269,7 @@ export class LivekitUsageService {
 				0,
 				Math.ceil((closeAt.getTime() - span.joinedAt.getTime()) / 1000)
 			)
-			await db
+			await dbx
 				.update(livekitParticipantSessions)
 				.set({
 					leftAt: closeAt,
@@ -288,7 +283,7 @@ export class LivekitUsageService {
 
 		await reconcileParticipantSessionsFromRoom(sessionRoomId)
 
-		const [webrtcRow] = await db
+		const [webrtcRow] = await dbx
 			.select({
 				total: sum(livekitParticipantSessions.billableMinutes),
 			})
@@ -317,7 +312,7 @@ export class LivekitUsageService {
 		})
 
 		const rates = liveKitCostRatesFromEnv()
-		const [existing] = await db
+		const [existing] = await dbx
 			.select({ estimatedBandwidthGb: livekitRoomUsage.estimatedBandwidthGb })
 			.from(livekitRoomUsage)
 			.where(eq(livekitRoomUsage.sessionRoomId, sessionRoomId))
@@ -331,7 +326,7 @@ export class LivekitUsageService {
 		})
 
 		const now = new Date()
-		await db
+		await dbx
 			.insert(livekitRoomUsage)
 			.values({
 				sessionRoomId,
@@ -569,7 +564,7 @@ export class LivekitUsageService {
 		}
 	}
 
-	private async onParticipantJoined(event: WebhookEvent): Promise<void> {
+	private async onParticipantJoined(event: WebhookEvent, dbx: DbExecutor): Promise<void> {
 		const roomName = event.room?.name
 		const participant = event.participant
 		if (!roomName || !participant?.sid || !participant.identity) return
@@ -580,7 +575,7 @@ export class LivekitUsageService {
 		const joinedAt = participantJoinedTime(event)
 		const now = new Date()
 
-		await db.insert(livekitParticipantSessions).values({
+		await dbx.insert(livekitParticipantSessions).values({
 			joinEventId: event.id,
 			sessionRoomId: resolved.sessionRoomId,
 			appointmentId: resolved.appointmentId,
@@ -595,7 +590,7 @@ export class LivekitUsageService {
 		})
 	}
 
-	private async onParticipantLeft(event: WebhookEvent): Promise<void> {
+	private async onParticipantLeft(event: WebhookEvent, dbx: DbExecutor): Promise<void> {
 		const roomName = event.room?.name
 		const participant = event.participant
 		if (!roomName || !participant?.sid) return
@@ -604,7 +599,7 @@ export class LivekitUsageService {
 		if (!resolved) return
 
 		const leftAt = webhookEventTime(event)
-		const [openSpan] = await db
+		const [openSpan] = await dbx
 			.select()
 			.from(livekitParticipantSessions)
 			.where(
@@ -623,7 +618,7 @@ export class LivekitUsageService {
 			Math.ceil((leftAt.getTime() - openSpan.joinedAt.getTime()) / 1000)
 		)
 
-		await db
+		await dbx
 			.update(livekitParticipantSessions)
 			.set({
 				leftAt,
@@ -635,17 +630,17 @@ export class LivekitUsageService {
 			.where(eq(livekitParticipantSessions.id, openSpan.id))
 	}
 
-	private async onRoomFinished(event: WebhookEvent): Promise<void> {
+	private async onRoomFinished(event: WebhookEvent, dbx: DbExecutor): Promise<void> {
 		const roomName = event.room?.name
 		if (!roomName) return
 
 		const resolved = await resolveAppointmentRoom(roomName)
 		if (!resolved) return
 
-		await this.finalizeRoomUsage(resolved.sessionRoomId, webhookEventTime(event))
+		await this.finalizeRoomUsage(resolved.sessionRoomId, webhookEventTime(event), {}, dbx)
 	}
 
-	private async onEgressEnded(event: WebhookEvent): Promise<void> {
+	private async onEgressEnded(event: WebhookEvent, dbx: DbExecutor): Promise<void> {
 		const roomName = event.room?.name ?? event.egressInfo?.roomName
 		if (!roomName) return
 
@@ -653,7 +648,7 @@ export class LivekitUsageService {
 		if (!resolved) return
 
 		const eventEgressId = event.egressInfo?.egressId
-		const [room] = await db
+		const [room] = await dbx
 			.select({
 				recordingEgressId: sessionRooms.recordingEgressId,
 				recordingStartedAt: sessionRooms.recordingStartedAt,
@@ -696,7 +691,7 @@ export class LivekitUsageService {
 		})
 
 		const now = new Date()
-		await db
+		await dbx
 			.insert(livekitRoomUsage)
 			.values({
 				sessionRoomId: resolved.sessionRoomId,
