@@ -1,6 +1,6 @@
-import { Injectable } from "@nestjs/common"
+import { Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, count, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm"
+import { and, asc, count, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm"
 
 import {
 	RECORDING_EXTENSION_PRICE_PHP,
@@ -83,6 +83,8 @@ function fileNameFromS3Key(key: string): string {
 
 @Injectable()
 export class RecordingAccessExtensionService {
+	private readonly log = new Logger(RecordingAccessExtensionService.name)
+
 	constructor(private readonly files: FilesService) {}
 
 	/**
@@ -349,12 +351,38 @@ export class RecordingAccessExtensionService {
 				throw new ORPCError("NOT_FOUND", { message: "Recording not found" })
 			}
 
+			// Older requests were one per recording. Confirming several of them must not stack +365
+			// days on every recording of the appointment: a recording that an earlier confirmed
+			// extension of this appointment already covers for the full year is left as it is.
+			const priorConfirmed = (
+				await tx
+					.select()
+					.from(paymentIntents)
+					.where(
+						and(
+							recordingExtensionWhere,
+							eq(paymentIntents.status, "succeeded"),
+							sql`${paymentIntents.metadata}->>'appointmentId' = ${appointmentId}`
+						)
+					)
+					.limit(50)
+			).filter(row => row.id !== current.id)
+
+			let alreadyCovered = 0
 			for (const doc of docs) {
 				const currentAccessUntil = resolveRecordingAccessUntil({
 					linkedAt: doc.linkedAt,
 					accessUntil: doc.accessUntil,
 					now,
 				})
+				if (
+					priorConfirmed.some(prior =>
+						isRecordingExtensionStillActive(prior, { earliestAccessUntil: currentAccessUntil, now })
+					)
+				) {
+					alreadyCovered += 1
+					continue
+				}
 				await tx
 					.update(appointmentDocuments)
 					.set({ accessUntil: computeExtendedAccessUntil(currentAccessUntil, now) })
@@ -364,6 +392,12 @@ export class RecordingAccessExtensionService {
 							eq(appointmentDocuments.fileObjectId, doc.fileObjectId)
 						)
 					)
+			}
+
+			if (alreadyCovered > 0) {
+				this.log.warn(
+					`Recording extension ${paymentIntentId}: ${alreadyCovered} of ${docs.length} recordings of appointment ${appointmentId} were already covered by an earlier confirmed extension and were not extended again`
+				)
 			}
 
 			const [row] = await tx
@@ -489,6 +523,8 @@ export class RecordingAccessExtensionService {
 					isNull(fileObjects.deletedAt)
 				)
 			)
+			// Deterministic: "the first recording" is the earliest linked, ties by file id.
+			.orderBy(asc(appointmentDocuments.createdAt), asc(appointmentDocuments.fileObjectId))
 		if (links.length === 0) {
 			throw new ORPCError("NOT_FOUND", { message: "Recording not found" })
 		}
@@ -651,6 +687,7 @@ export class RecordingAccessExtensionService {
 					isNull(fileObjects.deletedAt)
 				)
 			)
+			.orderBy(asc(appointmentDocuments.createdAt), asc(appointmentDocuments.fileObjectId))
 		const first = links[0]
 		if (!first) return null
 		return {

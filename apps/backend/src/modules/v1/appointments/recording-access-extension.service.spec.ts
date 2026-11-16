@@ -124,6 +124,7 @@ describe("RecordingAccessExtensionService (per appointment)", () => {
 	let docs: Doc[]
 	let intents: Intent[]
 	let inserts: Intent[]
+	let orderBys: Array<{ table: unknown; args: unknown[] }>
 	let docUpdates: Array<{ fileObjectId: string; accessUntil: Date; params: unknown[] }>
 	const apt = { id: "apt-1", title: "Deed of Sale", clientUserId: "client-1", enpUserId: "enp-1" }
 
@@ -145,7 +146,10 @@ describe("RecordingAccessExtensionService (per appointment)", () => {
 			node.innerJoin = passthrough
 			node.limit = passthrough
 			node.for = passthrough
-			node.orderBy = passthrough
+			node.orderBy = (...args: unknown[]) => {
+				orderBys.push({ table, args })
+				return node
+			}
 			node.where = (c: unknown) => {
 				whereArg = c
 				return node
@@ -230,6 +234,7 @@ describe("RecordingAccessExtensionService (per appointment)", () => {
 		intents = []
 		inserts = []
 		docUpdates = []
+		orderBys = []
 		docs = docsFor([2, 3])
 		installDb()
 		jest.useFakeTimers({ now: NOW })
@@ -451,6 +456,77 @@ describe("RecordingAccessExtensionService (per appointment)", () => {
 			delete intent.metadata.scope
 			await service().adminConfirm(intentId, "admin-1")
 			expect(docUpdates).toHaveLength(docs.length)
+		})
+
+		it("confirming several older per-recording requests does not stack +365 days", async () => {
+			docs = docsFor([2, 2])
+			const firstId = await requestAndSubmit()
+			// Two more legacy requests, one per recording, for the same appointment.
+			for (const [index, fileObjectId] of ["file-2", "file-3"].entries()) {
+				intents.push({
+					id: `legacy-${index}`,
+					userId: "client-1",
+					status: "processing",
+					purpose: "recording_access_extension",
+					provider: "external",
+					amount: 50,
+					createdAt: NOW,
+					paidAt: null,
+					metadata: { appointmentId: "apt-1", fileObjectId, proofFileObjectId: `proof-l${index}` },
+				})
+			}
+
+			await service().adminConfirm(firstId, "admin-1")
+			const afterFirst = docs.map(d => d.accessUntil!.getTime())
+			const updatesAfterFirst = docUpdates.length
+			expect(updatesAfterFirst).toBe(docs.length)
+
+			await service().adminConfirm("legacy-0", "admin-1")
+			await service().adminConfirm("legacy-1", "admin-1")
+
+			// Each recording was extended once, by one year, however many requests were confirmed.
+			expect(docUpdates).toHaveLength(updatesAfterFirst)
+			expect(docs.map(d => d.accessUntil!.getTime())).toEqual(afterFirst)
+			expect(intents.filter(i => i.status === "succeeded")).toHaveLength(3)
+		})
+
+		it("still extends a recording a prior confirmation did not cover (saved later)", async () => {
+			const firstId = await requestAndSubmit()
+			await service().adminConfirm(firstId, "admin-1")
+			docs.push({
+				fileObjectId: "file-late",
+				linkedAt: NOW,
+				accessUntil: null,
+				displayName: "late",
+				s3Key: "k/late.mp4",
+				title: "Deed of Sale",
+			})
+			intents.push({
+				id: "legacy-late",
+				userId: "client-1",
+				status: "processing",
+				purpose: "recording_access_extension",
+				provider: "external",
+				amount: 50,
+				createdAt: NOW,
+				paidAt: null,
+				metadata: { appointmentId: "apt-1", fileObjectId: "file-late", proofFileObjectId: "p" },
+			})
+			docUpdates = []
+
+			await service().adminConfirm("legacy-late", "admin-1")
+
+			expect(docUpdates.map(u => u.fileObjectId)).toEqual(["file-late"])
+		})
+
+		it("lists an appointment's recordings in a fixed order, so the first one is deterministic", async () => {
+			await service().create(ctx("client-1"), { appointmentId: "apt-1" })
+
+			const ordered = orderBys.filter(call => call.table === appointmentDocuments)
+			expect(ordered).toHaveLength(1)
+			const queries = ordered[0]!.args.map(arg => dialect.sqlToQuery(arg as never))
+			expect(queries.map(q => q.params[0])).toEqual(["createdAt", "fileObjectId"])
+			expect(queries.every(q => q.sql.includes("asc"))).toBe(true)
 		})
 
 		it("fails clearly when the appointment has no recordings left", async () => {
