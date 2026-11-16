@@ -234,3 +234,21 @@ describe("publicProfile.get seeded allow-list", () => {
 		expect(inFirmOrg.message).toBe(unknown.message)
 	})
 })
+
+describe("publicProfile.online seeded not-found parity", () => {
+	it("returns only isOnline for an eligible page", async () => {
+		await expect(service().online(IDS.soloUser)).resolves.toEqual({ isOnline: false })
+		await expect(service().online(IDS.firmUser)).resolves.toEqual({ isOnline: false })
+	})
+
+	it("returns the same not-found as get for an unknown id and for an ENP whose own sub-org is a firm", async () => {
+		const getUnknown = await errorOf(service().get("t005_unknown"))
+		const unknown = await errorOf(service().online("t005_unknown"))
+		const inFirmOrg = await errorOf(service().online(IDS.legacyUser))
+		for (const error of [unknown, inFirmOrg]) {
+			expect(error).toMatchObject({ code: "NOT_FOUND", message: PUBLIC_PROFILE_NOT_FOUND_MESSAGE })
+			expect(error.code).toBe(getUnknown.code)
+			expect(error.message).toBe(getUnknown.message)
+		}
+	})
+})
