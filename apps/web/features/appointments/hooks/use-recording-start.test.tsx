@@ -109,4 +109,63 @@ describe("useRecordingStart", () => {
 		result.current.release()
 		expect(result.current.claim()).toBe(true)
 	})
+
+	it.each(["ended", "finalized", "not_configured", "skipped"])(
+		"keeps the slot after a '%s' answer: no retry can change it",
+		async reason => {
+			const startRecording = vi.fn<(roomId: string) => Promise<Result>>()
+			startRecording.mockResolvedValue({ recordingActive: false, reason })
+			const { result } = renderHook(() => useRecordingStart("apt-1", startRecording))
+
+			await act(async () => {
+				await onConnected(result.current)
+			})
+			let again: Awaited<ReturnType<typeof onConnected>> = null
+			await act(async () => {
+				again = await onConnected(result.current)
+			})
+
+			expect(again).toBe("skipped")
+			expect(startRecording).toHaveBeenCalledTimes(1)
+		}
+	)
+
+	it("an error that is not an abort still reaches the caller, who releases the slot", async () => {
+		const startRecording = vi.fn<(roomId: string) => Promise<Result>>()
+		startRecording.mockRejectedValueOnce(new Error("network down"))
+		const { result } = renderHook(() => useRecordingStart("apt-1", startRecording))
+
+		await act(async () => {
+			await expect(onConnected(result.current)).rejects.toThrow("network down")
+		})
+		result.current.release()
+		expect(result.current.claim()).toBe(true)
+	})
+
+	it("an error from an attempt aborted by a new appointment resolves to null and leaves the new slot alone", async () => {
+		let rejectFirst: (e: Error) => void = () => undefined
+		const startRecording = vi
+			.fn<(roomId: string) => Promise<Result>>()
+			.mockImplementationOnce(() => new Promise<Result>((_, reject) => (rejectFirst = reject)))
+		const { result, rerender } = renderHook(({ id }) => useRecordingStart(id, startRecording), {
+			initialProps: { id: "apt-1" },
+		})
+
+		let pending: Promise<unknown> = Promise.resolve()
+		await act(async () => {
+			pending = onConnected(result.current)
+			await vi.advanceTimersByTimeAsync(0)
+		})
+		// Another appointment opens: the slot resets and the new attempt claims it.
+		rerender({ id: "apt-2" })
+		expect(result.current.claim()).toBe(true)
+
+		await act(async () => {
+			rejectFirst(new Error("late failure of the old attempt"))
+			await expect(pending).resolves.toBeNull()
+		})
+
+		// The late error must not have freed the new appointment's slot.
+		expect(result.current.claim()).toBe(false)
+	})
 })
