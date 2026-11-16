@@ -2998,7 +2998,10 @@ export class DoconchainAdapterService {
 
 	/**
 	 * Expand a one-time `link.doconchain.com/…` URL via GET + `redirect: manual`.
-	 * Used only for diagnostics — plot flow opens the short link in the browser instead.
+	 * FIX-120523 plot mint uses this to read Location and normalize API workspace
+	 * params before the browser opens the long URL. We do not follow the redirect body.
+	 * Whether the GET consumes the short-link token is not documented; the Location is
+	 * the workspace URL the browser would have landed on.
 	 */
 	async expandDoconchainShortPlotLinkOnce(shortLink: string): Promise<string> {
 		const trimmed = shortLink.trim()
@@ -3059,8 +3062,8 @@ export class DoconchainAdapterService {
 
 	/**
 	 * POST /api/v2/projects/:uuid/link?user_type=ENTERPRISE_API — edit draft / plot signature fields.
-	 * Uses the ENP (project owner) bearer token. Returns a one-time short link; open it in the
-	 * browser (do not expand server-side).
+	 * Uses the ENP (project owner) bearer token. Returns a one-time short link.
+	 * FIX-120523: `generateDoconchainPlotLink` expands + normalizes before the client opens it.
 	 */
 	async getEditDraftProjectLink(args: { token: string; projectUuid: string }): Promise<string> {
 		const baseUrl = env.DOCONCHAIN_API_URL

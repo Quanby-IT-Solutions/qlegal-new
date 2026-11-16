@@ -59,6 +59,7 @@ import {
 import { principalsHaveCompletedSigning } from "@/features/appointments/lib/ien-witness-principal-gate"
 import { isAppointmentTerminalForIenResume } from "../lib/ien-session-cancel-guards"
 import {
+	appointmentSessionReturnPath,
 	buildIenSignHref,
 	resolveDefaultIenSignDocumentFileId,
 	viewerIsHybridIenBookingClient,
@@ -153,6 +154,11 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	const apt = aptQ.data as Appointment | undefined
 	const aptLoading = aptQ.isPending || aptQ.isLoading
 	const aptUnavailable = !aptLoading && (aptQ.isError || !apt)
+	const sessionReturnPath = appointmentSessionReturnPath({
+		appointmentId,
+		appointment: apt,
+		isEnp: role === "enp",
+	}) as Route
 
 	// Links without `documentFileId` (e.g. the hybrid client's "Open signing link" button):
 	// pick the viewer's document, then reopen this page with it in the query string.
@@ -428,7 +434,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 						documentId: documentFileId,
 					})
 					toast.success("Your signature was recorded. The next signer can proceed.")
-					router.push(`/appointments/${appointmentId}/meeting` as Route)
+					router.push(sessionReturnPath)
 					return
 				} catch (e) {
 					const msg = getOrpcMutationErrorMessage(e, "")
@@ -449,7 +455,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 			setSigningInOtherTab(false)
 			setError(getOrpcMutationErrorMessage(e))
 		}
-	}, [appointmentId, documentFileId, router])
+	}, [appointmentId, documentFileId, router, sessionReturnPath])
 
 	const watchSignTab = React.useCallback(
 		(tab: Window) => {
@@ -725,7 +731,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 					<Button
 						variant="outline"
 						className="w-full"
-						onClick={() => router.push(`/appointments/${appointmentId}/meeting` as Route)}
+						onClick={() => router.push(sessionReturnPath)}
 					>
 						Back to meeting
 					</Button>
@@ -833,7 +839,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 						<Button
 							variant="outline"
 							className="w-full"
-							onClick={() => router.push(`/appointments/${appointmentId}/meeting` as Route)}
+							onClick={() => router.push(sessionReturnPath)}
 						>
 							Back to meeting
 						</Button>
@@ -864,7 +870,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 							return ensureAttestationRecorded()
 						}}
 						onGateOpen={() => {}}
-						onBack={() => router.push(`/appointments/${appointmentId}/meeting` as Route)}
+						onBack={() => router.push(sessionReturnPath)}
 					/>
 					{error ? (
 						<p className="text-destructive mx-auto mt-2 max-w-lg text-center text-sm" role="alert">
@@ -926,7 +932,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 			})
 			clearEnpSignPending(appointmentId, documentFileId)
 			setShowEnpSignConfirm(false)
-			router.push(`/appointments/${appointmentId}/meeting` as Route)
+			router.push(sessionReturnPath)
 		} catch (e) {
 			const msg = getOrpcMutationErrorMessage(e, "Could not update your signature status.")
 			clearEnpSignPending(appointmentId, documentFileId)
@@ -968,7 +974,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 						<Button
 							variant="outline"
 							className="w-full"
-							onClick={() => router.push(`/appointments/${appointmentId}/meeting` as Route)}
+							onClick={() => router.push(sessionReturnPath)}
 						>
 							Back to session
 						</Button>
@@ -1018,7 +1024,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 					</Button>
 					<Button
 						variant="outline"
-						onClick={() => router.push(`/appointments/${appointmentId}/meeting` as Route)}
+						onClick={() => router.push(sessionReturnPath)}
 					>
 						Back to session
 					</Button>
@@ -1051,7 +1057,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 					</Button>
 					<Button
 						variant="outline"
-						onClick={() => router.push(`/appointments/${appointmentId}/meeting` as Route)}
+						onClick={() => router.push(sessionReturnPath)}
 					>
 						Back to meeting
 					</Button>
@@ -1103,7 +1109,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 					<Button
 						variant="ghost"
 						className="mt-2 w-full"
-						onClick={() => router.push(`/appointments/${appointmentId}/meeting` as Route)}
+						onClick={() => router.push(sessionReturnPath)}
 					>
 						Back to meeting
 					</Button>
@@ -1156,7 +1162,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 						onGateOpen={() => {
 							void handlePresenceGateOpen()
 						}}
-						onBack={() => router.push(`/appointments/${appointmentId}/meeting` as Route)}
+						onBack={() => router.push(sessionReturnPath)}
 					/>
 					{error ? (
 						<p className="text-destructive mx-auto mt-2 max-w-lg text-center text-sm" role="alert">
@@ -1197,7 +1203,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 					type="button"
 					variant="ghost"
 					size="sm"
-					onClick={() => router.push(`/appointments/${appointmentId}/meeting` as Route)}
+					onClick={() => router.push(sessionReturnPath)}
 				>
 					Back to meeting
 				</Button>
@@ -1264,7 +1270,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 					variant="outline"
 					className="w-full"
 					disabled={busy}
-					onClick={() => router.push(`/appointments/${appointmentId}/meeting` as Route)}
+					onClick={() => router.push(sessionReturnPath)}
 				>
 					Back to meeting
 				</Button>

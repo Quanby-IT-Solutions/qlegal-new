@@ -1,6 +1,7 @@
 import {
 	confirmedToSignForAttestation,
 	partyRequiresIenAttestation,
+	partyRequiresLiveSignatureOnPreSignedDocument,
 	reviewSigningStatusForEmail,
 } from "./pre-signed-party-attestation-filter"
 
@@ -16,7 +17,7 @@ describe("partyRequiresIenAttestation", () => {
 		).toBe(true)
 	})
 
-	it("excludes uploaded pre_signed viewers even when they have a principal MSR row", () => {
+	it("still requires attestation from uploaded pre_signed viewers (ENB + attestation only)", () => {
 		expect(
 			partyRequiresIenAttestation({
 				reviewStatus: "pre_signed",
@@ -24,7 +25,7 @@ describe("partyRequiresIenAttestation", () => {
 				qsSignedAt: new Date(),
 				msrStatus: "signed",
 			})
-		).toBe(false)
+		).toBe(true)
 	})
 
 	it("includes a second to-sign guest saved in QuickSign with no signedAt", () => {
@@ -49,7 +50,7 @@ describe("partyRequiresIenAttestation", () => {
 		).toBe(true)
 	})
 
-	it("treats a QS row without review tags as a viewer when signedAt is set", () => {
+	it("still requires attestation for a QS row without review tags after signedAt is set", () => {
 		expect(
 			partyRequiresIenAttestation({
 				reviewStatus: null,
@@ -57,10 +58,10 @@ describe("partyRequiresIenAttestation", () => {
 				qsSignedAt: new Date(),
 				msrStatus: "signed",
 			})
-		).toBe(false)
+		).toBe(true)
 	})
 
-	it("does not require attestation for a checked presigned party saved as a Viewer", () => {
+	it("still requires attestation for a checked presigned party saved as a Viewer", () => {
 		expect(
 			partyRequiresIenAttestation({
 				reviewStatus: "pre_signed",
@@ -69,10 +70,10 @@ describe("partyRequiresIenAttestation", () => {
 				msrStatus: "signed",
 				confirmedToSign: false,
 			})
-		).toBe(false)
+		).toBe(true)
 	})
 
-	it("skips attestation for a demoted to_sign party saved as a viewer", () => {
+	it("still requires attestation for a to_sign party later saved as a viewer", () => {
 		expect(
 			partyRequiresIenAttestation({
 				reviewStatus: "to_sign",
@@ -81,7 +82,7 @@ describe("partyRequiresIenAttestation", () => {
 				msrStatus: "signed",
 				confirmedToSign: false,
 			})
-		).toBe(false)
+		).toBe(true)
 	})
 
 	it("still requires attestation after a confirmed to-sign party finishes the document", () => {
@@ -105,6 +106,43 @@ describe("partyRequiresIenAttestation", () => {
 				msrStatus: "signed",
 			})
 		).toBe(false)
+	})
+})
+
+describe("partyRequiresLiveSignatureOnPreSignedDocument", () => {
+	it("does not require a live DocOnChain signature from an uploaded pre_signed viewer", () => {
+		expect(
+			partyRequiresLiveSignatureOnPreSignedDocument({
+				reviewStatus: "pre_signed",
+				hasQsRow: true,
+				qsSignedAt: new Date(),
+				msrStatus: "signed",
+			})
+		).toBe(false)
+	})
+
+	it("does not require a live signature for a checked presigned party saved as a Viewer", () => {
+		expect(
+			partyRequiresLiveSignatureOnPreSignedDocument({
+				reviewStatus: "pre_signed",
+				hasQsRow: true,
+				qsSignedAt: "2026-11-04",
+				msrStatus: "signed",
+				confirmedToSign: false,
+			})
+		).toBe(false)
+	})
+
+	it("still requires a live signature after a confirmed to-sign party finishes the document", () => {
+		expect(
+			partyRequiresLiveSignatureOnPreSignedDocument({
+				reviewStatus: "to_sign",
+				hasQsRow: true,
+				qsSignedAt: null,
+				msrStatus: "signed",
+				confirmedToSign: true,
+			})
+		).toBe(true)
 	})
 })
 

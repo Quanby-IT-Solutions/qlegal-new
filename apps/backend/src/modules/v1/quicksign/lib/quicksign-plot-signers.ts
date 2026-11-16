@@ -67,7 +67,9 @@ export function isUploadPartyToSign(
  * On a pre_signed IEN document, a checked party who uploaded as already signed
  * is always a DocOnChain Viewer. A checked non-presigned party is a Signer.
  * After Add Signers is saved, `signedAt` records that split (null = Signer,
- * set = Viewer), but an upload `pre_signed` tag must never become a Signer.
+ * set = Viewer), but an upload `pre_signed` tag must never become a Signer
+ * and an upload `to_sign` tag must stay a Signer even after the party later
+ * signs on DocOnChain (`signedAt` is then the live completion time).
  * Live IEN guests are always Signers. Unchecked parties are omitted by the
  * caller and are not in this roster.
  */
@@ -80,8 +82,8 @@ export function plotDoconchainRoleForGuest(args: {
 }): "Signer" | "Viewer" {
 	if (!args.preSignedDocument) return "Signer"
 	if (args.signingStatus === "pre_signed") return "Viewer"
-	if (args.signersConfirmed) return args.signedAt ? "Viewer" : "Signer"
 	if (args.signingStatus === "to_sign") return "Signer"
+	if (args.signersConfirmed) return args.signedAt ? "Viewer" : "Signer"
 	if (args.signedAt) return "Viewer"
 	// Upload details present but this guest has no status: treat as still needing to sign.
 	// No review details: keep the legacy pre-signed default (Viewer).

@@ -76,3 +76,50 @@ export function toSignUserIdsFromConfirmedQuicksignSigners(args: {
 	if (args.enpUserId) ids.delete(args.enpUserId)
 	return ids
 }
+
+/**
+ * User ids that were selected as live DocOnChain Signers (upload `to_sign`),
+ * including parties who have since finished signing (`signedAt` set).
+ * Do not use {@link confirmedQuicksignToSignEmails} for role sync: that helper
+ * drops anyone with `signedAt`, which would re-tag a completed live signer as a Viewer.
+ */
+export function intendedLiveSignerUserIds(args: {
+	participantUserIds: Iterable<string>
+	emailByUserId: Iterable<[string, string]>
+	uploadToSignUserIds: Iterable<string>
+	uploadToSignEmails?: Iterable<string>
+}): Set<string> {
+	const uploadIds = new Set(args.uploadToSignUserIds)
+	const uploadEmails = new Set(
+		[...(args.uploadToSignEmails ?? [])].map(email => email.trim().toLowerCase()).filter(Boolean)
+	)
+	const emailByUserId = new Map(
+		[...args.emailByUserId].map(([userId, email]) => [userId, email.trim().toLowerCase()])
+	)
+	const ids = new Set<string>()
+	for (const userId of args.participantUserIds) {
+		const email = emailByUserId.get(userId) ?? ""
+		if (uploadIds.has(userId) || (email && uploadEmails.has(email))) ids.add(userId)
+	}
+	return ids
+}
+
+/**
+ * Split a mixed pre-signed roster for a DocOnChain re-sync (e.g. when the ENP opens seal).
+ * Intended live signers stay Signers even after they have already signed.
+ */
+export function splitMixedDoconchainParticipants<T extends { userId: string }>(args: {
+	participants: T[]
+	enpUserId: string
+	intendedLiveUserIds: Iterable<string>
+}): { liveSigners: T[]; viewers: T[] } {
+	const live = new Set(args.intendedLiveUserIds)
+	const liveSigners: T[] = []
+	const viewers: T[] = []
+	for (const participant of args.participants) {
+		if (participant.userId === args.enpUserId) continue
+		if (live.has(participant.userId)) liveSigners.push(participant)
+		else viewers.push(participant)
+	}
+	return { liveSigners, viewers }
+}

@@ -151,8 +151,10 @@ import { liveKitTokenRefreshDelayMs } from "../lib/livekit-token-expiry"
 import {
 	buildIenSignHref,
 	canAccessMeetingLobby,
+	ienInPersonReturnPath,
 	isClientNoShowCancellation,
 	isEnpNoShowCancellation,
+	isInPersonQuicksignAppointment,
 	isSessionEndedForReschedule,
 	MEETING_ENDED_BY_NOTARY_STORAGE_KEY,
 	shouldExitLiveMeetingAfterSessionEnded,
@@ -1316,6 +1318,18 @@ export function AppointmentMeetingContent({
 	}, [apt, currentUserId, exitMeetingAfterEnpEnded, isGuestParticipant])
 
 	React.useEffect(() => {
+		if (isGuestParticipant || !apt || !currentUserId) return
+		if (apt.status === "cancelled") return
+		if (!isInPersonQuicksignAppointment(apt)) return
+		router.replace(
+			ienInPersonReturnPath({
+				isEnp: currentUserId === apt.enpId,
+				appointmentId: apt.id,
+			}) as Route
+		)
+	}, [apt, currentUserId, isGuestParticipant, router])
+
+	React.useEffect(() => {
 		const offPayment = subscribeQlegalEvent("appointments:payment-updated", p => {
 			if (p.appointmentId !== appointmentId) return
 			void paymentQ.refetch()
@@ -2147,6 +2161,14 @@ export function AppointmentMeetingContent({
 				</Link>
 			</div>
 		)
+	}
+	if (
+		!isGuestParticipant &&
+		apt &&
+		isInPersonQuicksignAppointment(apt) &&
+		apt.status !== "cancelled"
+	) {
+		return <p className="text-muted-foreground px-4 py-8 text-sm">Redirecting…</p>
 	}
 	if (!isGuestParticipant && apt && !canAccessMeetingLobby(apt)) {
 		return (

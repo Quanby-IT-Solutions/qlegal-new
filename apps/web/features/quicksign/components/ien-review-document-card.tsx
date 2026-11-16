@@ -1094,7 +1094,9 @@ export function IenReviewDocumentCard({
 			onStatusChange?.()
 			if (isPreSigned) {
 				toast.success(
-					`Session created for document ${documentIndex}. Attestation links were sent to the signers — you can sign & seal once everyone attests.`
+					result.signingLinksSent
+						? `Session created for document ${documentIndex}. Attestation links were sent to the signers — you can sign & seal once everyone attests.`
+						: `Session created for document ${documentIndex}, but attestation links were not sent. Try Send sign links again.`
 				)
 			} else if (!result.signingLinksSent) {
 				toast.success(
@@ -1130,7 +1132,7 @@ export function IenReviewDocumentCard({
 						signingLinksSent: linksActuallySent,
 					})
 					onStatusChange?.()
-					if (isPreSigned || linksActuallySent) {
+					if (linksActuallySent) {
 						setQuoteSignersExpanded(false)
 						quoteSignersDidInitialCollapseRef.current = true
 						setQuoteSignersPersisted(true)

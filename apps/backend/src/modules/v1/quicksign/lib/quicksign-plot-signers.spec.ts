@@ -210,6 +210,14 @@ describe("buildQuicksignDoconchainPlotPayload", () => {
 				signersConfirmed: true,
 			})
 		).toBe("Signer")
+		expect(
+			plotDoconchainRoleForGuest({
+				preSignedDocument: true,
+				signingStatus: "to_sign" as const,
+				signedAt: new Date(),
+				signersConfirmed: true,
+			})
+		).toBe("Signer")
 		const payload = buildQuicksignDoconchainPlotPayload({
 			preSignedDocument: true,
 			signersConfirmed: true,

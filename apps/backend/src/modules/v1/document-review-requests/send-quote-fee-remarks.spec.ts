@@ -190,7 +190,7 @@ describe("sendQuote fee remarks", () => {
 		])
 	})
 
-	it("ignores a direct charged remark instead of rejecting or storing it", async () => {
+	it("stores a trimmed charged remark alongside a ₱0 remark", async () => {
 		await expect(
 			send([
 				{ fileObjectId: "file-a", feePhp: 100, feeRemarks: "  Collected at the office  " },
@@ -199,7 +199,7 @@ describe("sendQuote fee remarks", () => {
 		).rejects.toThrow("Quote update failed")
 
 		expect(fileUpdates().map(update => update.values)).toEqual([
-			expect.objectContaining({ feePhp: 100, feeRemarks: null }),
+			expect.objectContaining({ feePhp: 100, feeRemarks: "Collected at the office" }),
 			expect.objectContaining({ feePhp: 0, feeRemarks: "Professional or family courtesy" }),
 		])
 	})
