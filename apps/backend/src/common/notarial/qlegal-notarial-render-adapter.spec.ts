@@ -7,6 +7,7 @@ import { PDFDocument } from "pdf-lib"
 import {
 	CERTIFICATE_RULE_I_LAYOUT_VERSION,
 	certificateLayout,
+	enpCommissionVerifyUrl,
 	loadNotarialAssets,
 	renderNotarialFrame,
 	RULE_I_SEAL_HEIGHT_PT,
@@ -210,8 +211,8 @@ async function readSeal(bytes: Uint8Array): Promise<{ text: string; qr: string }
 
 /**
  * v11 (a new jurat) has no 216 x 108 Rule I box. Its compact notary card puts
- * the Supreme Court seal, the name, the roll line and a QR of the plain
- * verification URL side by side; the QR is the 41.02 pt square at x 249.824,
+ * the Supreme Court seal, the name, the roll line and a QR of the ENP
+ * commission status URL side by side; the QR is the 41.02 pt square at x 249.824,
  * 266.891 + 10.418 pt below the page top (measured from the owner's reference).
  */
 async function readCompactCard(
@@ -533,8 +534,8 @@ describe("qlegal notarial render adapter", () => {
 		const card = await readSeal(frameBytes)
 		expect(certificate.text).toContain(SEAL_NAME.toUpperCase())
 		expect(certificate.text).toContain(ROLL)
-		// v11's QR is the verification URL itself, from the same act as the page QR.
-		expect(certificate.qr).toBe(verifyUrl)
+		// v11's notary-card QR is the ENP commission status URL (PRD D19).
+		expect(certificate.qr).toBe(enpCommissionVerifyUrl(VERIFY_ORIGIN, "NPN-77", ROLL))
 		expect(card.text).toContain(SEAL_NAME)
 		expect(card.text).toContain(ROLL)
 		expect(card.qr).toBe(expectedQr)
@@ -550,7 +551,8 @@ describe("qlegal notarial render adapter", () => {
 		const certificate = await readCompactCard(bytes, "SIGNATURE_WITNESSING", 1)
 		expect(certificate.text).toContain(SEAL_NAME.toUpperCase())
 		expect(certificate.text).toContain(ROLL)
-		expect(certificate.qr).toContain("https://notario.ph/verify/document")
+		expect(certificate.qr).toContain("/verify/enp-commission?commission=")
+		expect(certificate.qr).not.toContain("/verify/document")
 	})
 
 	it("returns 400 SEAL_NAME_TOO_LONG before any PDF bytes when the seal display name does not fit", async () => {
