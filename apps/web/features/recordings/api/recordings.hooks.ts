@@ -178,6 +178,20 @@ export function useAdminConfirmRecordingAccessExtensionMutation() {
 	})
 }
 
+export function useAdminMarkRecordingAccessExtensionRefundedMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (paymentIntentId: string) =>
+			appointmentApi().appointment.adminMarkRecordingAccessExtensionRefunded({
+				paymentIntentId,
+			}) as Promise<AdminRecordingAccessExtension>,
+		onSuccess: async () => {
+			await invalidateAdminRecordingExtensions(queryClient)
+			await invalidateRecordingExtensions(queryClient)
+		},
+	})
+}
+
 export function useAdminRejectRecordingAccessExtensionMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
