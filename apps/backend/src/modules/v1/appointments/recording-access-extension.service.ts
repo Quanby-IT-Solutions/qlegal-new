@@ -32,6 +32,7 @@ import {
 	assertCanCancelRecordingAccessExtension,
 	assertCanConfirmRecordingAccessExtension,
 	computeExtendedAccessUntil,
+	isRecordingExtensionStillActive,
 	RECORDING_ACCESS_EXTENSION_BRAND_LABEL,
 	recordingAccessExtensionMetadata,
 	recordingAccessExtensionSummary,
@@ -86,8 +87,11 @@ export class RecordingAccessExtensionService {
 
 	/**
 	 * One extension covers every recording of the appointment (all segments of a meeting and all
-	 * reschedule runs), so the price is per appointment, never per part. A repeat request while one
-	 * is still open returns the same request instead of creating a second charge.
+	 * reschedule runs), so the price is per appointment, never per part:
+	 * - an extension that was already confirmed and is still active blocks a new charge: the payer
+	 *   gets that extension back; the other party of the appointment gets a CONFLICT;
+	 * - a repeat request while one is still open returns the same request.
+	 * Any recording of the appointment, or none, may be named; the result is the same.
 	 */
 	async create(
 		ctx: QlegalSessionContext | null,
@@ -101,11 +105,33 @@ export class RecordingAccessExtensionService {
 		)
 
 		return db.transaction(async tx => {
-			// Serialise concurrent requests for the same appointment and user, so two taps cannot
-			// each see "nothing open" and create two charges.
+			// Serialise every request for the same appointment (either party, any recording), so two
+			// taps cannot each see "nothing active or open" and create two charges.
 			await tx.execute(
-				sql`select pg_advisory_xact_lock(hashtext(${`recording_access_extension:${input.appointmentId}:${user.userId}`}))`
+				sql`select pg_advisory_xact_lock(hashtext(${`recording_access_extension:${input.appointmentId}`}))`
 			)
+			const now = new Date()
+			const confirmed = await tx
+				.select()
+				.from(paymentIntents)
+				.where(
+					and(
+						recordingExtensionWhere,
+						eq(paymentIntents.status, "succeeded"),
+						sql`${paymentIntents.metadata}->>'appointmentId' = ${input.appointmentId}`
+					)
+				)
+				.orderBy(desc(paymentIntents.updatedAt))
+				.limit(10)
+			const active = confirmed.find(row =>
+				isRecordingExtensionStillActive(row, { earliestAccessUntil: scope.accessUntil, now })
+			)
+			if (active) {
+				if (active.userId === user.userId) return this.toUserRow(active, scope)
+				throw new ORPCError("CONFLICT", {
+					message: "The recordings of this appointment are already extended",
+				})
+			}
 			const open = await tx
 				.select()
 				.from(paymentIntents)

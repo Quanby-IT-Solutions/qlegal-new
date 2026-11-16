@@ -159,6 +159,13 @@ describe("RecordingAccessExtensionService (per appointment)", () => {
 							const params = paramsOf(whereArg)
 							const byId = intents.find(i => params.includes(i.id))
 							if (byId) return [{ ...byId }]
+							if (params.includes("succeeded")) {
+								return intents
+									.filter(
+										i => i.status === "succeeded" && params.includes(i.metadata?.appointmentId)
+									)
+									.map(i => ({ ...i }))
+							}
 							return intents
 								.filter(
 									i =>
@@ -283,12 +290,90 @@ describe("RecordingAccessExtensionService (per appointment)", () => {
 			expect(withoutAFile.paymentIntentId).toBe(first.paymentIntentId)
 		})
 
-		it("takes the per-appointment lock before checking for an open request", async () => {
+		it("takes one lock per appointment (either party) before checking for an active or open request", async () => {
 			await service().create(ctx("client-1"), { appointmentId: "apt-1" })
 			expect(mockDb.execute).toHaveBeenCalledTimes(1)
 			const lock = dialect.sqlToQuery(mockDb.execute.mock.calls[0]![0] as never)
 			expect(lock.sql).toContain("pg_advisory_xact_lock")
-			expect(lock.params).toContain("recording_access_extension:apt-1:client-1")
+			expect(lock.params).toContain("recording_access_extension:apt-1")
+		})
+
+		describe("an extension that is already confirmed and active", () => {
+			async function confirmedBy(userId: string): Promise<string> {
+				const created = await service().create(ctx(userId), { appointmentId: "apt-1" })
+				const intent = intents.find(i => i.id === created.paymentIntentId)!
+				intent.status = "succeeded"
+				intent.metadata = {
+					...intent.metadata,
+					proofFileObjectId: "p",
+					confirmedAt: NOW.toISOString(),
+				}
+				// What adminConfirm does to every recording of the appointment.
+				for (const doc of docs) doc.accessUntil = computeExtendedAccessUntil(NOW, NOW)
+				inserts.length = 0
+				return intent.id
+			}
+
+			it("blocks a second charge and returns the existing extension, from any part", async () => {
+				const id = await confirmedBy("client-1")
+				for (const fileObjectId of ["file-1", "file-5", undefined]) {
+					const again = await service().create(ctx("client-1"), {
+						appointmentId: "apt-1",
+						fileObjectId,
+					})
+					expect(again.paymentIntentId).toBe(id)
+					expect(again.externalPayment?.proofStatus).toBe("confirmed")
+				}
+				expect(inserts).toHaveLength(0)
+			})
+
+			it("covers several reschedule runs and several segments with one charge", async () => {
+				docs = docsFor([3, 1, 2])
+				const id = await confirmedBy("client-1")
+				const again = await service().create(ctx("client-1"), {
+					appointmentId: "apt-1",
+					fileObjectId: "file-6",
+				})
+				expect(again.paymentIntentId).toBe(id)
+				expect(inserts).toHaveLength(0)
+			})
+
+			it("tells the other party it is already extended instead of charging them", async () => {
+				await confirmedBy("client-1")
+				await expect(service().create(ctx("enp-1"), { appointmentId: "apt-1" })).rejects.toThrow(
+					"already extended"
+				)
+				expect(inserts).toHaveLength(0)
+			})
+
+			it("allows a new request once the extension year has passed", async () => {
+				await confirmedBy("client-1")
+				jest.setSystemTime(new Date("2027-12-01T00:00:00.000Z"))
+				const fresh = await service().create(ctx("client-1"), { appointmentId: "apt-1" })
+				expect(inserts).toHaveLength(1)
+				expect(fresh.externalPayment?.proofStatus).toBe("awaiting_proof")
+			})
+
+			it("allows a request when a recording saved after the confirmation was not extended", async () => {
+				await confirmedBy("client-1")
+				docs.push({
+					fileObjectId: "file-late",
+					linkedAt: NOW,
+					accessUntil: null,
+					displayName: "late",
+					s3Key: "k/late.mp4",
+					title: "Deed of Sale",
+				})
+				await service().create(ctx("client-1"), { appointmentId: "apt-1" })
+				expect(inserts).toHaveLength(1)
+			})
+
+			it("ignores a cancelled or still-open request when deciding it is active", async () => {
+				await service().create(ctx("client-1"), { appointmentId: "apt-1" })
+				const again = await service().create(ctx("client-1"), { appointmentId: "apt-1" })
+				expect(inserts).toHaveLength(1)
+				expect(again.externalPayment?.proofStatus).toBe("awaiting_proof")
+			})
 		})
 
 		it("rejects someone who is not the client or ENP, a recording of another appointment, and no recordings", async () => {

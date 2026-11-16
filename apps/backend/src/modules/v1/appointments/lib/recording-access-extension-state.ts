@@ -178,3 +178,25 @@ export function computeExtendedAccessUntil(currentAccessUntil: Date, now: Date =
 	next.setDate(next.getDate() + RECORDING_EXTENSION_ACCESS_DAYS)
 	return next
 }
+
+/**
+ * A confirmed extension is still active while its year has not run out and it still covers every
+ * recording: `earliestAccessUntil` is the soonest expiry among the appointment's recordings, and a
+ * recording linked after the confirmation (default 90 days) has not been extended, so a new
+ * request is allowed for it. A day of slack absorbs DST/date rounding.
+ */
+export function isRecordingExtensionStillActive(
+	intent: PaymentIntentRow,
+	args: { earliestAccessUntil: Date; now: Date }
+): boolean {
+	if (intent.status !== "succeeded" || !isRecordingAccessExtension(intent)) return false
+	const meta = recordingAccessExtensionMetadata(intent)
+	const confirmedRaw = meta.confirmedAt ?? intent.paidAt ?? intent.updatedAt
+	const confirmedAt = confirmedRaw ? new Date(confirmedRaw) : null
+	if (!confirmedAt || Number.isNaN(confirmedAt.getTime())) return false
+	const coveredUntil = new Date(confirmedAt.getTime())
+	coveredUntil.setDate(coveredUntil.getDate() + RECORDING_EXTENSION_ACCESS_DAYS)
+	if (coveredUntil.getTime() <= args.now.getTime()) return false
+	const dayMs = 24 * 60 * 60 * 1000
+	return args.earliestAccessUntil.getTime() >= coveredUntil.getTime() - dayMs
+}
