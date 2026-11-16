@@ -2344,6 +2344,9 @@ export class QuicksignService {
 	}
 
 	private shouldDeferDoconchainSignerSync(row: ProjectRow): boolean {
+		// In-app qsign has no DocOnChain project: signers are stored in the DB only, so
+		// adding or replacing them (IEN review, multiple signers) never needs a DocOnChain UUID.
+		if (row.signingProvider === "qsign") return true
 		// DocuSign live IEN never registers parties via DocOnChain HTTP.
 		if (usesDocusignForLiveSigning(row.signingMode)) return true
 		return !row.plotCompletedAt && !row.appointmentId
