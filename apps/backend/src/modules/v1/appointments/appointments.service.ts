@@ -1206,7 +1206,6 @@ export class AppointmentsService {
 				userId: enpProfiles.userId,
 				firstName: enpProfiles.firstName,
 				lastName: enpProfiles.lastName,
-				email: users.email,
 				cityProvince: enpProfiles.cityProvince,
 				expiresAt: enpProfiles.bookingInviteExpiresAt,
 			})
@@ -1240,7 +1239,6 @@ export class AppointmentsService {
 			enpId: row.userId,
 			firstName: row.firstName,
 			lastName: row.lastName,
-			email: row.email,
 			city,
 			province,
 		}

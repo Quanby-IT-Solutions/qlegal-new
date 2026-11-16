@@ -1537,7 +1537,6 @@ export const ResolvedBookingInviteSchema = z.object({
 	enpId: z.string(),
 	firstName: z.string(),
 	lastName: z.string(),
-	email: z.string(),
 	city: z.string(),
 	province: z.string(),
 })
