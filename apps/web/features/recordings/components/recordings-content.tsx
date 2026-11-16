@@ -2,10 +2,13 @@
 
 import * as React from "react"
 import {
+	ArrowDown01Icon,
+	ArrowUp01Icon,
 	Calendar03Icon,
 	Clock01Icon,
 	Download04Icon,
 	MoreHorizontalCircle01Icon,
+	PlayIcon,
 	Search01Icon,
 	SecurityCheckFreeIcons,
 	Shield01FreeIcons,
@@ -61,6 +64,17 @@ import {
 } from "@/features/recordings/api/recordings.hooks"
 import { ExtendRecordingAccessDialog } from "@/features/recordings/components/extend-recording-access-dialog"
 import { RecordingPreviewDialog } from "@/features/recordings/components/recording-preview-dialog"
+import { RecordingRunSection } from "@/features/recordings/components/recording-run-section"
+import {
+	groupRecordingsByAppointment,
+	groupRecordingsByRun,
+	pluralParts,
+	recordingContextLabel,
+	recordingMeetingContext,
+	recordingPartLabel,
+	type AppointmentRecordingGroup,
+	type RecordingRunGroup,
+} from "@/features/recordings/lib/group-recordings"
 import { env } from "@/env"
 
 const EXPIRING_WITHIN_DAYS = RECORDING_EXPIRING_WITHIN_DAYS
@@ -143,6 +157,13 @@ const ACCESS_PILL: Record<RecordingAccess, { label: string; className: string }>
 	},
 }
 
+function formatBytes(bytes: number): string {
+	if (!bytes || bytes <= 0) return "0 B"
+	if (bytes < 1024) return `${bytes} B`
+	if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+	return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+}
+
 function fileHref(fileObjectId: string): string {
 	return `${env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")}/v1/files/${encodeURIComponent(fileObjectId)}`
 }
@@ -159,9 +180,13 @@ export function RecordingsContent() {
 	const [query, setQuery] = React.useState("")
 	const [status, setStatus] = React.useState<StatusFilter>("all")
 	const [learnMore, setLearnMore] = React.useState(false)
-	const [preview, setPreview] = React.useState<MeetingRecording | null>(null)
+	/** What the player plays: one recording, or a meeting's parts in order (Play all). */
+	const [preview, setPreview] = React.useState<MeetingRecording[] | null>(null)
 	const [extendTarget, setExtendTarget] = React.useState<MeetingRecording | null>(null)
-	const [pendingDelete, setPendingDelete] = React.useState<RecordingRow | null>(null)
+	const [pendingDelete, setPendingDelete] = React.useState<{
+		row: RecordingRow
+		partLabel?: string
+	} | null>(null)
 	const [now] = React.useState(() => new Date())
 	const extensionsQ = useMyRecordingAccessExtensionsQuery(tab === "extensions")
 	const extensionItems = (extensionsQ.data?.items as RecordingAccessExtension[] | undefined) ?? []
@@ -176,6 +201,9 @@ export function RecordingsContent() {
 			`${row.documentName} ${row.enpName} ${format(row.recordedAt, "MMM d, yyyy")}`.toLowerCase()
 		return haystack.includes(query.trim().toLowerCase())
 	})
+
+	const rowsByFile = new Map(filtered.map(row => [row.recording.fileObjectId, row] as const))
+	const appointmentGroups = groupRecordingsByAppointment(filtered.map(row => row.recording))
 
 	function handleDelete(recording: MeetingRecording) {
 		void deleteMutation
@@ -201,7 +229,7 @@ export function RecordingsContent() {
 				<div className="text-muted-foreground max-w-4xl space-y-2 text-sm leading-relaxed">
 					<p>
 						Each REN appointment may include video and screen-sharing recordings (one or more
-						segments), which are automatically saved when the ENP ends the session.
+						parts), which are saved automatically as the session goes.
 					</p>
 					<p>
 						{isEnp
@@ -217,7 +245,13 @@ export function RecordingsContent() {
 							aria-expanded={learnMore}
 							onClick={() => setLearnMore(open => !open)}
 						>
-							Learn more {learnMore ? "▴" : "▾"}
+							Learn more{" "}
+							<HugeiconsIcon
+								icon={learnMore ? ArrowUp01Icon : ArrowDown01Icon}
+								className="inline size-4 align-text-bottom"
+								strokeWidth={2}
+								aria-hidden
+							/>
 						</button>
 						{learnMore ? (
 							<section
@@ -343,60 +377,27 @@ export function RecordingsContent() {
 				<Card className="shadow-sm">
 					<CardContent className="text-muted-foreground px-4 py-10 text-center text-sm leading-relaxed">
 						{rows.length === 0
-							? "No recordings yet. When a recorded REN session ends, its recordings appear here."
+							? "No recordings yet. Recordings appear here as they're saved."
 							: "No recordings match this search."}
 					</CardContent>
 				</Card>
 			) : (
-				<>
-					<div className="hidden overflow-x-auto lg:block">
-						<table className="w-full min-w-[920px] text-sm">
-							<thead>
-								<tr className="text-muted-foreground border-b text-left text-xs">
-									<th className="px-3 py-3 font-medium"> </th>
-									<th className="px-3 py-3 font-medium">Date & Time</th>
-									<th className="px-3 py-3 font-medium">Document Name</th>
-									<th className="px-3 py-3 font-medium">ENP</th>
-									<th className="px-3 py-3 font-medium">Duration</th>
-									<th className="px-3 py-3 font-medium">Access Until</th>
-									<th className="px-3 py-3 font-medium">Status</th>
-									<th className="px-3 py-3 text-right font-medium">Actions</th>
-								</tr>
-							</thead>
-							<tbody>
-								{filtered.map(row => (
-									<RecordingTableRow
-										key={row.recording.id}
-										row={row}
-										deleting={
-											deleteMutation.isPending &&
-											deleteMutation.variables?.fileObjectId === row.recording.fileObjectId
-										}
-										onView={() => setPreview(row.recording)}
-										onDelete={() => setPendingDelete(row)}
-										onExtend={() => setExtendTarget(row.recording)}
-									/>
-								))}
-							</tbody>
-						</table>
-					</div>
-					<ul className="space-y-3 lg:hidden">
-						{filtered.map(row => (
-							<li key={row.recording.id}>
-								<RecordingMobileCard
-									row={row}
-									deleting={
-										deleteMutation.isPending &&
-										deleteMutation.variables?.fileObjectId === row.recording.fileObjectId
-									}
-									onView={() => setPreview(row.recording)}
-									onDelete={() => setPendingDelete(row)}
-									onExtend={() => setExtendTarget(row.recording)}
-								/>
-							</li>
-						))}
-					</ul>
-				</>
+				<ul className="space-y-4">
+					{appointmentGroups.map(group => (
+						<li key={group.appointmentId}>
+							<AppointmentRecordingCard
+								group={group}
+								rowsByFile={rowsByFile}
+								deletingId={
+									deleteMutation.isPending ? deleteMutation.variables?.fileObjectId : undefined
+								}
+								onPlay={setPreview}
+								onDelete={(row, partLabel) => setPendingDelete({ row, partLabel })}
+								onExtend={recording => setExtendTarget(recording)}
+							/>
+						</li>
+					))}
+				</ul>
 			)}
 
 			<section
@@ -473,7 +474,8 @@ export function RecordingsContent() {
 			</section>
 
 			<RecordingPreviewDialog
-				recording={preview}
+				recording={preview?.[0] ?? null}
+				queue={preview && preview.length > 1 ? preview : undefined}
 				open={preview !== null}
 				onOpenChange={open => {
 					if (!open) setPreview(null)
@@ -487,10 +489,14 @@ export function RecordingsContent() {
 			>
 				<AlertDialogContent>
 					<AlertDialogHeader>
-						<AlertDialogTitle>Delete this recording?</AlertDialogTitle>
+						<AlertDialogTitle>
+							{pendingDelete?.partLabel
+								? `Delete ${pendingDelete.partLabel}?`
+								: "Delete this recording?"}
+						</AlertDialogTitle>
 						<AlertDialogDescription>
 							{pendingDelete
-								? `This removes “${pendingDelete.documentName}” (${format(pendingDelete.recordedAt, "MMM d, yyyy")}) for everyone. Your other recordings stay. This can't be undone.`
+								? `This removes “${pendingDelete.row.documentName}” (${format(pendingDelete.row.recordedAt, "MMM d, yyyy")}) for everyone. Your other ${pendingDelete.partLabel ? "parts" : "recordings"} stay. This can't be undone.`
 								: "This removes this recording for everyone. This can't be undone."}
 						</AlertDialogDescription>
 					</AlertDialogHeader>
@@ -499,7 +505,7 @@ export function RecordingsContent() {
 						<AlertDialogAction
 							className="bg-destructive hover:bg-destructive/90 focus-visible:border-ring focus-visible:ring-ring/50 text-white"
 							onClick={() => {
-								if (pendingDelete) handleDelete(pendingDelete.recording)
+								if (pendingDelete) handleDelete(pendingDelete.row.recording)
 								setPendingDelete(null)
 							}}
 						>
@@ -649,22 +655,40 @@ function AccessUntil({ row }: { row: RecordingRow }) {
 function RecordingActions({
 	row,
 	deleting,
+	contextLabel,
 	onView,
 	onDelete,
 	onExtend,
 }: {
 	row: RecordingRow
 	deleting: boolean
+	/** Names this recording for assistive tech, e.g. "Part 2 of 3, Meeting 2". Empty for a lone one. */
+	contextLabel?: string
 	onView: () => void
 	onDelete: () => void
-	onExtend: () => void
+	/** Only the appointment-level actions (a single recording) offer the extension. */
+	onExtend?: () => void
 }) {
 	const expired = row.access === "expired"
 	const pendingExtension =
 		row.recording.extensionProofStatus === "submitted" ||
 		row.recording.extensionProofStatus === "awaiting_proof"
+	const target = contextLabel ?? row.documentName
 	return (
 		<div className="flex flex-wrap items-center justify-end gap-2">
+			{contextLabel ? (
+				<Button
+					type="button"
+					size="sm"
+					className="rounded-lg"
+					disabled={expired}
+					aria-label={`View ${target}`}
+					onClick={onView}
+				>
+					<HugeiconsIcon icon={PlayIcon} className="size-4" strokeWidth={2} aria-hidden />
+					View
+				</Button>
+			) : null}
 			{expired ? (
 				<span
 					className={cn(
@@ -679,15 +703,18 @@ function RecordingActions({
 				<a
 					href={fileHref(row.recording.fileObjectId)}
 					download={row.recording.fileName}
+					aria-label={`Download ${target}`}
 					className={cn(buttonVariants({ variant: "outline", size: "sm" }), "rounded-lg")}
 				>
 					<HugeiconsIcon icon={Download04Icon} className="size-4" strokeWidth={2} aria-hidden />
 					Download
 				</a>
 			)}
-			<Button type="button" size="sm" className="rounded-lg" onClick={onExtend}>
-				{pendingExtension ? "Continue extension" : "Extend Access"}
-			</Button>
+			{onExtend ? (
+				<Button type="button" size="sm" className="rounded-lg" onClick={onExtend}>
+					{pendingExtension ? "Continue extension" : "Extend Access"}
+				</Button>
+			) : null}
 			<DropdownMenu>
 				<DropdownMenuTrigger
 					render={
@@ -696,7 +723,7 @@ function RecordingActions({
 							variant="outline"
 							size="sm"
 							className="size-8 p-0"
-							aria-label={`More actions for ${row.documentName}`}
+							aria-label={`More actions for ${row.documentName}${contextLabel ? `, ${contextLabel}` : ""}`}
 						/>
 					}
 				>
@@ -720,96 +747,189 @@ function RecordingActions({
 	)
 }
 
-function RecordingTableRow({
-	row,
-	deleting,
-	onView,
-	onDelete,
-	onExtend,
-}: {
-	row: RecordingRow
-	deleting: boolean
-	onView: () => void
-	onDelete: () => void
-	onExtend: () => void
-}) {
-	const pill = ACCESS_PILL[row.access]
-	return (
-		<tr className="border-border border-b last:border-b-0">
-			<td className="px-3 py-3">
-				<RecordingThumb />
-			</td>
-			<td className="px-3 py-3 whitespace-nowrap">
-				<p className="text-foreground font-medium">{format(row.recordedAt, "MMM d, yyyy")}</p>
-				<p className="text-muted-foreground text-xs">{format(row.recordedAt, "h:mm a")}</p>
-			</td>
-			<td className="text-foreground px-3 py-3 font-medium">{row.documentName}</td>
-			<td className="text-muted-foreground px-3 py-3">{row.enpName}</td>
-			<td className="text-muted-foreground px-3 py-3 whitespace-nowrap">{row.durationLabel}</td>
-			<td className="px-3 py-3 whitespace-nowrap">
-				<AccessUntil row={row} />
-			</td>
-			<td className="px-3 py-3">
-				<span
-					className={cn(
-						"rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap",
-						pill.className
-					)}
-				>
-					{pill.label}
-				</span>
-			</td>
-			<td className="px-3 py-3">
-				<RecordingActions
-					row={row}
-					deleting={deleting}
-					onView={onView}
-					onDelete={onDelete}
-					onExtend={onExtend}
-				/>
-			</td>
-		</tr>
-	)
+function earliestAccessRow(rows: RecordingRow[]): RecordingRow {
+	return rows.reduce((earliest, row) => (row.accessUntil < earliest.accessUntil ? row : earliest))
 }
 
-function RecordingMobileCard({
-	row,
-	deleting,
-	onView,
+/**
+ * One appointment in the library: its recordings grouped by meeting (a reschedule starts a new
+ * one; latest first, empty meetings never appear) and, inside a meeting, listed as Part N of M
+ * with a Play all per meeting. An appointment with a single recording looks like a single row.
+ */
+function AppointmentRecordingCard({
+	group,
+	rowsByFile,
+	deletingId,
+	onPlay,
 	onDelete,
 	onExtend,
 }: {
-	row: RecordingRow
-	deleting: boolean
-	onView: () => void
-	onDelete: () => void
-	onExtend: () => void
+	group: AppointmentRecordingGroup
+	rowsByFile: Map<string, RecordingRow>
+	deletingId: string | undefined
+	onPlay: (queue: MeetingRecording[]) => void
+	onDelete: (row: RecordingRow, partLabel?: string) => void
+	onExtend: (recording: MeetingRecording) => void
 }) {
-	const pill = ACCESS_PILL[row.access]
+	const [bodyOpen, setBodyOpen] = React.useState(true)
+	const bodyId = React.useId()
+	const rows = group.recordings
+		.map(recording => rowsByFile.get(recording.fileObjectId))
+		.filter((row): row is RecordingRow => Boolean(row))
+	const runGroups = groupRecordingsByRun(group.recordings)
+	const hasMultipleRuns = runGroups.length > 1
+	const totalParts = group.recordings.length
+	const first = rows[0]
+	const accessRow = rows.length > 0 ? earliestAccessRow(rows) : null
+	if (!first || !accessRow) return null
+	const pill = ACCESS_PILL[accessRow.access]
+	const playable = (recordings: MeetingRecording[]) =>
+		recordings.filter(recording => rowsByFile.get(recording.fileObjectId)?.access !== "expired")
+	const single = totalParts === 1
+	const pendingExtension = rows.some(
+		row =>
+			row.recording.extensionProofStatus === "submitted" ||
+			row.recording.extensionProofStatus === "awaiting_proof"
+	)
+
+	function renderParts(run: RecordingRunGroup, isLatest: boolean) {
+		const meetingTitle = recordingMeetingContext(run, isLatest, hasMultipleRuns)
+		const count = run.recordings.length
+		return (
+			<ol aria-label="Recording parts, in order" className="space-y-2">
+				{run.recordings.map((recording, index) => {
+					const row = rowsByFile.get(recording.fileObjectId)
+					if (!row) return null
+					const partLabel = recordingPartLabel(index, count)
+					const contextLabel = recordingContextLabel({
+						partLabel,
+						meetingTitle,
+						fallback: recording.fileName,
+					})
+					return (
+						<li
+							key={recording.fileObjectId}
+							className="bg-card ring-foreground/10 flex flex-col gap-2 rounded-lg px-3 py-2 ring-1 sm:flex-row sm:items-center sm:justify-between"
+						>
+							<div className="min-w-0">
+								<p className="text-foreground text-sm font-medium">{partLabel ?? "Recording"}</p>
+								<p className="text-muted-foreground text-xs">
+									Saved {format(row.recordedAt, "MMM d, yyyy h:mm a")}
+									{recording.sizeBytes ? ` · ${formatBytes(recording.sizeBytes)}` : ""}
+								</p>
+							</div>
+							<RecordingActions
+								row={row}
+								deleting={deletingId === recording.fileObjectId}
+								contextLabel={contextLabel}
+								onView={() => onPlay([recording])}
+								onDelete={() => onDelete(row, partLabel)}
+							/>
+						</li>
+					)
+				})}
+			</ol>
+		)
+	}
+
 	return (
 		<Card className="shadow-sm">
 			<CardContent className="space-y-3 p-4">
 				<div className="flex items-start gap-3">
 					<RecordingThumb />
 					<div className="min-w-0 flex-1">
-						<p className="text-foreground font-semibold">{row.documentName}</p>
+						<h3 className="text-foreground font-semibold">{first.documentName}</h3>
 						<p className="text-muted-foreground text-xs">
-							{format(row.recordedAt, "MMM d, yyyy h:mm a")} · {row.enpName}
+							{format(first.recordedAt, "MMM d, yyyy h:mm a")} · {first.enpName}
 						</p>
-						<p className="text-muted-foreground text-xs">{row.durationLabel}</p>
+						<p className="text-muted-foreground text-xs">{first.durationLabel}</p>
+						{!single ? (
+							<Badge variant="secondary" className="mt-1">
+								{hasMultipleRuns ? `${runGroups.length} meetings · ` : ""}
+								{pluralParts(totalParts)}
+							</Badge>
+						) : null}
 					</div>
-					<span className={cn("rounded-full px-2.5 py-1 text-xs font-semibold", pill.className)}>
-						{pill.label}
-					</span>
+					<div className="flex flex-col items-end gap-1">
+						<span
+							className={cn(
+								"rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap",
+								pill.className
+							)}
+						>
+							{pill.label}
+						</span>
+						<AccessUntil row={accessRow} />
+					</div>
 				</div>
-				<AccessUntil row={row} />
-				<RecordingActions
-					row={row}
-					deleting={deleting}
-					onView={onView}
-					onDelete={onDelete}
-					onExtend={onExtend}
-				/>
+
+				{single ? (
+					<RecordingActions
+						row={first}
+						deleting={deletingId === first.recording.fileObjectId}
+						onView={() => onPlay([first.recording])}
+						onDelete={() => onDelete(first)}
+						onExtend={() => onExtend(first.recording)}
+					/>
+				) : (
+					<>
+						<div className="flex flex-wrap items-center justify-end gap-2">
+							<Button
+								type="button"
+								variant="ghost"
+								size="sm"
+								aria-expanded={bodyOpen}
+								aria-controls={bodyId}
+								aria-label={`${bodyOpen ? "Hide" : "Show"} parts of ${first.documentName}`}
+								onClick={() => setBodyOpen(open => !open)}
+							>
+								<HugeiconsIcon
+									icon={bodyOpen ? ArrowUp01Icon : ArrowDown01Icon}
+									className="size-4"
+									strokeWidth={2}
+									aria-hidden
+								/>
+								{bodyOpen ? "Hide parts" : "Show parts"}
+							</Button>
+							{!hasMultipleRuns && playable(group.recordings).length > 1 ? (
+								<Button
+									type="button"
+									size="sm"
+									className="rounded-lg"
+									aria-label={`Play all parts of ${first.documentName}`}
+									onClick={() => onPlay(playable(group.recordings))}
+								>
+									<HugeiconsIcon icon={PlayIcon} className="size-4" strokeWidth={2} aria-hidden />
+									Play all
+								</Button>
+							) : null}
+							<Button
+								type="button"
+								size="sm"
+								className="rounded-lg"
+								onClick={() => onExtend(first.recording)}
+							>
+								{pendingExtension ? "Continue extension" : "Extend Access"}
+							</Button>
+						</div>
+						<div id={bodyId} hidden={!bodyOpen} className="space-y-3">
+							{runGroups.map((run, runIndex) =>
+								hasMultipleRuns ? (
+									<RecordingRunSection
+										key={run.run}
+										group={run}
+										isLatest={runIndex === 0}
+										onPlayAll={() => onPlay(playable(run.recordings))}
+									>
+										{renderParts(run, runIndex === 0)}
+									</RecordingRunSection>
+								) : (
+									<div key={run.run}>{renderParts(run, true)}</div>
+								)
+							)}
+						</div>
+					</>
+				)}
 			</CardContent>
 		</Card>
 	)

@@ -1,4 +1,5 @@
-import { act, render, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
 import { resolveRecordingPlaybackUrl } from "@/features/appointments/lib/resolve-recording-playback-url"
@@ -96,6 +97,67 @@ describe("RecordingPreviewDialog", () => {
 
 		await waitFor(() => {
 			expect(revokeObjectURL).toHaveBeenCalledWith("blob:cancelled-recording-preview")
+		})
+	})
+	describe("Play all (queue)", () => {
+		const part = (n: number) =>
+			({
+				...(recording as object),
+				id: `recording-${n}`,
+				fileObjectId: `file-${n}`,
+				fileName: `part-${n}.mp4`,
+			}) as never
+		const queue = [part(1), part(2), part(3)]
+
+		function renderQueue() {
+			vi.mocked(resolveRecordingPlaybackUrl).mockImplementation(async id => `https://cdn/${id}.mp4`)
+			return render(
+				<RecordingPreviewDialog recording={null} queue={queue} open onOpenChange={vi.fn()} />
+			)
+		}
+
+		it("starts at Part 1 and disables Previous there", async () => {
+			renderQueue()
+			await waitFor(() => expect(document.querySelector("video")).toBeInTheDocument())
+			expect(resolveRecordingPlaybackUrl).toHaveBeenLastCalledWith("file-1")
+			expect(screen.getByText("Part 1 of 3")).toBeInTheDocument()
+			expect(screen.getByRole("button", { name: /Previous part/ })).toBeDisabled()
+			expect(screen.getByRole("button", { name: /Next part/ })).toBeEnabled()
+			expect(document.querySelector("video")).not.toHaveAttribute("autoplay")
+		})
+
+		it("plays the next part when the current one ends, and stops after the last", async () => {
+			renderQueue()
+			await waitFor(() => expect(document.querySelector("video")).toBeInTheDocument())
+			fireEvent.ended(document.querySelector("video")!)
+			await waitFor(() => expect(resolveRecordingPlaybackUrl).toHaveBeenLastCalledWith("file-2"))
+			await waitFor(() =>
+				expect(document.querySelector("video")).toHaveAttribute("src", "https://cdn/file-2.mp4")
+			)
+			expect(screen.getByText("Part 2 of 3")).toBeInTheDocument()
+			fireEvent.ended(document.querySelector("video")!)
+			await waitFor(() =>
+				expect(document.querySelector("video")).toHaveAttribute("src", "https://cdn/file-3.mp4")
+			)
+			expect(screen.getByRole("button", { name: /Next part/ })).toBeDisabled()
+			fireEvent.ended(document.querySelector("video")!)
+			expect(screen.getByText("Part 3 of 3")).toBeInTheDocument()
+		})
+
+		it("moves with Next part and Previous part", async () => {
+			renderQueue()
+			await waitFor(() => expect(document.querySelector("video")).toBeInTheDocument())
+			await userEvent.click(screen.getByRole("button", { name: /Next part/ }))
+			await waitFor(() => expect(screen.getByText("Part 2 of 3")).toBeInTheDocument())
+			await userEvent.click(screen.getByRole("button", { name: /Previous part/ }))
+			await waitFor(() => expect(screen.getByText("Part 1 of 3")).toBeInTheDocument())
+		})
+
+		it("shows no queue controls for a single recording", async () => {
+			vi.mocked(resolveRecordingPlaybackUrl).mockResolvedValueOnce("https://cdn/one.mp4")
+			render(<RecordingPreviewDialog recording={recording} open onOpenChange={vi.fn()} />)
+			await waitFor(() => expect(document.querySelector("video")).toBeInTheDocument())
+			expect(screen.queryByRole("button", { name: /Next part/ })).not.toBeInTheDocument()
 		})
 	})
 })
