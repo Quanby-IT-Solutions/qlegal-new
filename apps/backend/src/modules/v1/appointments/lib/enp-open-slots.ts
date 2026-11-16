@@ -74,6 +74,34 @@ export function calendarHoldsConflict(
 	return left.startMs < rightEnd && right.startMs < leftEnd
 }
 
+/** True when a notarization candidate overlaps any existing hold (half-open candidate). */
+export function notarizationSlotConflicts(input: {
+	starts: readonly string[]
+	holdMinutes: number
+	bookedHolds: readonly BookedHold[]
+}): boolean {
+	const holdMinutes = input.holdMinutes > 0 ? input.holdMinutes : 60
+	for (const start of input.starts) {
+		const startMs = Date.parse(start)
+		if (!Number.isFinite(startMs)) continue
+		const candidate = { startMs, holdMinutes, inclusiveEnd: false }
+		for (const hold of input.bookedHolds) {
+			const holdStartMs = Date.parse(hold.start)
+			if (!Number.isFinite(holdStartMs) || hold.holdMinutes <= 0) continue
+			if (
+				calendarHoldsConflict(candidate, {
+					startMs: holdStartMs,
+					holdMinutes: hold.holdMinutes,
+					inclusiveEnd: hold.inclusiveEnd === true,
+				})
+			) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 function localSlotStamp(
 	instantMs: number,
 	timeZone: string

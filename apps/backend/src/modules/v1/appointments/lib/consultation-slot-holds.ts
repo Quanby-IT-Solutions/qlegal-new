@@ -1,11 +1,15 @@
+import { ORPCError } from "@orpc/server"
 import { and, eq, gte, inArray, lt, notInArray } from "drizzle-orm"
 
-import { consultationBookingHoldMinutes } from "@repo/contracts"
+import {
+	CONSULTATION_SLOT_TAKEN_MESSAGE,
+	consultationBookingHoldMinutes,
+} from "@repo/contracts"
 import { appointments, documentReviewRequests } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 
-import type { BookedHold } from "./enp-open-slots"
+import { notarizationSlotConflicts, type BookedHold } from "./enp-open-slots"
 
 /** Longest consultation is 3 hours, so look back far enough to catch a hold that started earlier. */
 const HOLD_LOOKBACK_MS = 180 * 60_000
@@ -84,6 +88,45 @@ export async function loadBookedHoldsForOpenSlots(
 	}
 
 	return { starts, holds }
+}
+
+/**
+ * Reject notarization schedules that overlap an existing ENP booking window.
+ * Consultation write paths intentionally do not use this assert.
+ */
+export async function assertNotarizationSlotsOpen(input: {
+	enpId: string
+	starts: readonly string[]
+	holdMinutes: number
+	excludeReviewId?: string
+	excludeAppointmentId?: string
+}): Promise<void> {
+	const starts = input.starts.filter(start => {
+		const ms = Date.parse(start)
+		return Number.isFinite(ms)
+	})
+	if (starts.length === 0) return
+
+	const times = starts.map(start => Date.parse(start))
+	const fromMs = Math.min(...times)
+	const toMs = Math.max(...times) + 1
+	const { holds } = await loadBookedHoldsForOpenSlots(
+		input.enpId,
+		fromMs,
+		toMs,
+		input.excludeReviewId,
+		input.excludeAppointmentId
+	)
+
+	if (
+		notarizationSlotConflicts({
+			starts,
+			holdMinutes: input.holdMinutes,
+			bookedHolds: holds,
+		})
+	) {
+		throw new ORPCError("CONFLICT", { message: CONSULTATION_SLOT_TAKEN_MESSAGE })
+	}
 }
 
 function toBookedHold(

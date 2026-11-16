@@ -263,7 +263,10 @@ import {
 import { completedAppointmentForOverviewWhere } from "./lib/completed-appointment-for-overview"
 import { computeCanStart, formatRenMeetingStartBlockedMessage } from "./lib/compute-can-start"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "./lib/confirm-booking-quote-payment"
-import { loadBookedHoldsForOpenSlots } from "./lib/consultation-slot-holds"
+import {
+	assertNotarizationSlotsOpen,
+	loadBookedHoldsForOpenSlots,
+} from "./lib/consultation-slot-holds"
 import {
 	buildDirectoryFirmScopeClause,
 	buildDirectoryKindSelect,
@@ -1096,9 +1099,7 @@ export class AppointmentsService {
 			timeZone: resolvedTimeZone,
 			busy: input.busy,
 			bookedStarts: input.bookedStarts,
-			bookedHolds: isConsultation
-				? input.bookedHolds
-				: input.bookedHolds.filter(hold => hold.inclusiveEnd),
+			bookedHolds: input.bookedHolds,
 			candidateHoldMinutes: isConsultation ? CONSULTATION_BOOKING_HOLD_MINUTES : undefined,
 			candidateInclusiveEnd: isConsultation,
 			availableByDate: effectiveAvailabilityForOpenSlots(
@@ -4627,6 +4628,14 @@ export class AppointmentsService {
 			seenFileIds.add(doc.fileObjectId)
 			return true
 		})
+
+		if (!isConsultation) {
+			await assertNotarizationSlotsOpen({
+				enpId: input.enpId,
+				starts: [input.scheduledAt],
+				holdMinutes: input.durationMinutes,
+			})
+		}
 
 		const now = new Date()
 		const [inserted] = await db
