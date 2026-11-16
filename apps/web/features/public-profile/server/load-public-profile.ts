@@ -3,17 +3,16 @@ import "server-only"
 import { cache } from "react"
 import { headers } from "next/headers"
 
-import {
-	fetchPublicProfile,
-	visitorForwardedFor,
-	type PublicProfileLoad,
-} from "./fetch-public-profile"
-import { publicApiBase } from "./public-api-base"
+import { loadPublicProfileCached } from "./cached-public-profile"
+import { forwardedForChain, type PublicProfileLoad } from "./fetch-public-profile"
 
 export type { PublicProfileLoad } from "./fetch-public-profile"
 
-/** One request per render pass, shared by `generateMetadata` and the page. */
+/**
+ * One load per render pass, shared by `generateMetadata`, the page and the share card, and served
+ * from the data cache for `PUBLIC_PROFILE_REVALIDATE_SECONDS`. The session stays out of this: the
+ * page reads it separately and stays dynamic.
+ */
 export const loadPublicProfile = cache(async (id: string): Promise<PublicProfileLoad> => {
-	const forwardedFor = visitorForwardedFor(await headers())
-	return fetchPublicProfile(id, { base: publicApiBase(), forwardedFor })
+	return loadPublicProfileCached(id, forwardedForChain(await headers()))
 })

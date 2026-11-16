@@ -1,4 +1,3 @@
-import { headers } from "next/headers"
 import { ImageResponse } from "next/og"
 
 import { brand } from "@/core/brand/brand"
@@ -11,10 +10,7 @@ import {
 	type OgPhotoResult,
 } from "@/features/public-profile/lib/og-photo"
 import { publicProfileInitials } from "@/features/public-profile/lib/public-profile-format"
-import {
-	fetchPublicProfile,
-	visitorForwardedFor,
-} from "@/features/public-profile/server/fetch-public-profile"
+import { loadPublicProfile } from "@/features/public-profile/server/load-public-profile"
 import { publicApiBase } from "@/features/public-profile/server/public-api-base"
 
 export const alt = `${brand.name}: book online notarization and consultation`
@@ -35,10 +31,8 @@ export default async function PublicProfileOpenGraphImage({
 
 	let profile
 	try {
-		const loaded = await fetchPublicProfile(userId, {
-			base: publicApiBase(),
-			forwardedFor: visitorForwardedFor(await headers()),
-		})
+		const loaded = await loadPublicProfile(userId)
+		if (loaded.status === "rate-limited") throw new Error("rate limited")
 		if (loaded.status === "ok") profile = loaded.profile
 	} catch {
 		// Backend unreachable or rate limited: brand card, short cache so it recovers.

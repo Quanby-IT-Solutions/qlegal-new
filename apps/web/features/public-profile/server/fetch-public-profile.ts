@@ -1,21 +1,36 @@
 import { PUBLIC_PROFILE_ID_PATTERN, PublicProfileSchema, type PublicProfile } from "@repo/contracts"
 
 /** What a visitor sees when there is no page. One shape for every reason, on purpose. */
-export type PublicProfileLoad = { status: "ok"; profile: PublicProfile } | { status: "not-found" }
+export type PublicProfileLoad =
+	| { status: "ok"; profile: PublicProfile }
+	| { status: "not-found" }
+	/** The backend answered 429 for this visitor's address. Transient, never cached. */
+	| { status: "rate-limited" }
 
 const LOAD_TIMEOUT_MS = 8_000
 
+const MAX_FORWARDED_HOPS = 10
+const FORWARDED_HOP = /^[0-9a-f:.]{2,45}$/i
+
 /**
- * The backend limits this endpoint per client IP and trusts the LAST `x-forwarded-for` hop. Server
- * renders reach it from the Next server, so without this every visitor would share one bucket.
- * Pass the visitor's own address as the (only) hop. Nothing else about the visitor is forwarded.
+ * The backend limits this endpoint per visitor, found by walking the `x-forwarded-for` chain from
+ * the right past its trusted proxies. Server renders reach it from the Next server, so the chain
+ * Next received (visitor, then every proxy in front of Next) is forwarded whole; the backend
+ * decides which hops are its own. Forwarding only one hop made every visitor behind the same
+ * nginx or load balancer share one bucket.
+ *
+ * Only IP-shaped hops survive, capped at the last ten, so the header can carry nothing else.
+ * `cf-connecting-ip` is never read: nothing in this deployment is behind Cloudflare.
  */
-export function visitorForwardedFor(headerList: Pick<Headers, "get">): string | null {
+export function forwardedForChain(headerList: Pick<Headers, "get">): string | null {
 	const hops = (headerList.get("x-forwarded-for") ?? "")
 		.split(",")
 		.map(hop => hop.trim())
-		.filter(Boolean)
-	return hops.at(-1) ?? headerList.get("x-real-ip")?.trim() ?? null
+		.filter(hop => FORWARDED_HOP.test(hop))
+		.slice(-MAX_FORWARDED_HOPS)
+	if (hops.length > 0) return hops.join(", ")
+	const real = headerList.get("x-real-ip")?.trim()
+	return real && FORWARDED_HOP.test(real) ? real : null
 }
 
 export async function fetchPublicProfile(
@@ -34,6 +49,7 @@ export async function fetchPublicProfile(
 		signal: options.signal ?? AbortSignal.timeout(LOAD_TIMEOUT_MS),
 	})
 	if (response.status === 404) return { status: "not-found" }
+	if (response.status === 429) return { status: "rate-limited" }
 	if (!response.ok) throw new Error(`public profile request failed (${response.status})`)
 
 	const parsed = PublicProfileSchema.safeParse(await response.json())

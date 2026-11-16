@@ -82,6 +82,17 @@ describe("/u/[userId] page", () => {
 		expect(JSON.stringify(meta)).not.toMatch(/Cruz|enp_1/)
 	})
 
+	it("shows a friendly noindex state when the backend rate limits this visitor, not a 404 or 500", async () => {
+		state.load = { status: "rate-limited" }
+		const html = renderToStaticMarkup(await PublicProfilePage(props("enp_1")))
+		expect(html).toContain("Too many requests, try again shortly.")
+		expect(html).toContain('href="/u/enp_1"')
+		expect(html).not.toContain("This page isn&#x27;t available")
+		const meta = await generateMetadata(props("enp_1"))
+		expect(meta.title).toBe("Too many requests")
+		expect(meta.robots).toEqual({ index: false, follow: false })
+	})
+
 	it("renders an ENP with Notarization as the default purpose", async () => {
 		const html = renderToStaticMarkup(await PublicProfilePage(props()))
 		expect(html).toContain("Atty. Ana Cruz")

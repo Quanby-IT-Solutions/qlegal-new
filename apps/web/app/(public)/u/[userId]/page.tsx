@@ -12,6 +12,7 @@ import { PublicProfileAbout } from "@/features/public-profile/components/public-
 import { PublicProfileBooking } from "@/features/public-profile/components/public-profile-booking"
 import { PublicProfileHeader } from "@/features/public-profile/components/public-profile-header"
 import { PublicProfileIntentProvider } from "@/features/public-profile/components/public-profile-intent-provider"
+import { PublicProfileRateLimited } from "@/features/public-profile/components/public-profile-rate-limited"
 import {
 	publicProfilePath,
 	resolvePublicProfilePurpose,
@@ -29,9 +30,15 @@ const NOT_AVAILABLE_METADATA: Metadata = {
 	robots: { index: false, follow: false },
 }
 
+const RATE_LIMITED_METADATA: Metadata = {
+	title: "Too many requests",
+	robots: { index: false, follow: false },
+}
+
 export async function generateMetadata({ params }: Pick<PageProps, "params">): Promise<Metadata> {
 	const { userId } = await params
 	const loaded = await loadPublicProfile(userId)
+	if (loaded.status === "rate-limited") return RATE_LIMITED_METADATA
 	if (loaded.status !== "ok") return NOT_AVAILABLE_METADATA
 	const { profile } = loaded
 	const role = profile.kind === "enp" ? "Electronic Notary Public" : "Lawyer"
@@ -50,7 +57,29 @@ export async function generateMetadata({ params }: Pick<PageProps, "params">): P
 export default async function PublicProfilePage({ params, searchParams }: PageProps) {
 	const { userId } = await params
 	const loaded = await loadPublicProfile(userId)
-	if (loaded.status !== "ok") notFound()
+	if (loaded.status === "not-found") notFound()
+
+	const session = await getSession()
+	const user = session?.user ?? null
+	const sessionProfile = user ? await loadSessionBootstrap() : null
+	const navbar = (
+		<Navbar
+			user={user ? { name: user.name, email: user.email, image: user.image } : null}
+			homeHref={homeHrefForRole(sessionProfile?.role)}
+			items={landingNavItemsForSubpage()}
+		/>
+	)
+
+	// The backend refused this address. A page can not set a 429 status from a render, so this is
+	// a friendly noindex state (see `generateMetadata`), never a 500.
+	if (loaded.status === "rate-limited") {
+		return (
+			<div className="bg-muted/30 min-h-dvh">
+				{navbar}
+				<PublicProfileRateLimited retryHref={publicProfilePath(userId)} />
+			</div>
+		)
+	}
 	const { profile } = loaded
 
 	const requested = (await searchParams).purpose
@@ -59,18 +88,11 @@ export default async function PublicProfilePage({ params, searchParams }: PagePr
 		Array.isArray(requested) ? requested[0] : requested
 	)
 
-	const session = await getSession()
-	const user = session?.user ?? null
-	const sessionProfile = user ? await loadSessionBootstrap() : null
 	const isOwner = Boolean(user) && user?.id === profile.id
 
 	return (
 		<div className="bg-muted/30 min-h-dvh">
-			<Navbar
-				user={user ? { name: user.name, email: user.email, image: user.image } : null}
-				homeHref={homeHrefForRole(sessionProfile?.role)}
-				items={landingNavItemsForSubpage()}
-			/>
+			{navbar}
 			<main className="mx-auto w-full max-w-[1080px] space-y-5 px-4 pt-28 pb-16 sm:px-6">
 				{isOwner ? (
 					<p

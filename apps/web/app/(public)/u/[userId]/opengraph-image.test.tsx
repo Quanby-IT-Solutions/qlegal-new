@@ -14,9 +14,6 @@ const state = vi.hoisted(() => ({
 	source: null as unknown,
 }))
 
-vi.mock("next/headers", () => ({
-	headers: async () => new Headers({ "x-forwarded-for": "9.9.9.9" }),
-}))
 vi.mock("next/og", () => ({
 	ImageResponse: class {
 		constructor(
@@ -36,9 +33,8 @@ vi.mock("@/core/brand/social-card-image", () => ({
 vi.mock("@/features/public-profile/server/public-api-base", () => ({
 	publicApiBase: () => "http://backend.test/api/v1",
 }))
-vi.mock("@/features/public-profile/server/fetch-public-profile", () => ({
-	visitorForwardedFor: () => "9.9.9.9",
-	fetchPublicProfile: async () => {
+vi.mock("@/features/public-profile/server/load-public-profile", () => ({
+	loadPublicProfile: async () => {
 		if (state.loadError) throw state.loadError
 		return state.loaded
 	},
@@ -99,6 +95,15 @@ describe("opengraph-image for /u/[userId]", () => {
 	it("returns the shared card, never an error, when the backend fails", async () => {
 		state.loadError = new Error("boom")
 		await expect(PublicProfileOpenGraphImage({ params })).resolves.toEqual({ shared: true })
+	})
+
+	it("returns the shared card with a short cache when the visitor is rate limited", async () => {
+		state.loaded = { status: "rate-limited" }
+		await expect(PublicProfileOpenGraphImage({ params })).resolves.toEqual({ shared: true })
+		expect(state.imageCalls).toHaveLength(0)
+		expect(
+			(state.socialCalls[0] as { headers: Record<string, string> }).headers["Cache-Control"]
+		).toBe("public, max-age=60, s-maxage=60")
 	})
 
 	it("draws the photo when it loaded and caches the card for an hour", async () => {
