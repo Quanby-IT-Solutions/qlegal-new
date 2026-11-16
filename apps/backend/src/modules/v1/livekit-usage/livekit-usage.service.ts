@@ -627,7 +627,10 @@ export class LivekitUsageService {
 			.where(eq(sessionRooms.id, resolved.sessionRoomId))
 			.limit(1)
 
-		if (!room?.recordingStartedAt) return
+		if (!room) return
+		// The slot may already be released (the finalize ran first), which clears the current
+		// segment but banks its minutes. Only skip when there is nothing to bill at all.
+		if (!room.recordingStartedAt && !(Number(room.recordingPriorEgressMinutes) > 0)) return
 
 		const stoppedAt = room.recordingStoppedAt ?? webhookEventTime(event)
 		const egressBillableMinutes = totalEgressBillableMinutes({

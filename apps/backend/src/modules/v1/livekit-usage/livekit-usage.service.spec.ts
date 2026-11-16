@@ -362,4 +362,59 @@ describe("LivekitUsageService egress minutes across segments and runs", () => {
 		expect(insertedValues).toMatchObject({ egressBillableMinutes: 31 })
 		expect(usageSet).toHaveBeenCalledWith(expect.objectContaining({ egressBillableMinutes: 31 }))
 	})
+
+	async function runEgressEnded(room: Record<string, unknown>) {
+		mockResolve.mockResolvedValue({
+			appointmentId: "apt-1",
+			sessionRoomId: "room-1",
+			enpUserId: "enp-1",
+		})
+		installSelect(room)
+		const usageSet = jest.fn()
+		mockInsert
+			.mockReturnValueOnce({
+				values: () => ({
+					onConflictDoNothing: () => ({ returning: () => Promise.resolve([{ eventId: "EV_x" }]) }),
+				}),
+			})
+			.mockReturnValueOnce({
+				values: (v: Record<string, unknown>) => {
+					insertedValues = v
+					return {
+						onConflictDoUpdate: ({ set }: { set: Record<string, unknown> }) => {
+							usageSet(set)
+							return Promise.resolve()
+						},
+					}
+				},
+			})
+		await service.handleWebhookEvent({
+			id: "EV_x",
+			event: "egress_ended",
+			createdAt: 1_700_000_000n,
+			room: { name: "qlegal-apt-apt-1", sid: "RM_1" },
+		} as never)
+		return usageSet
+	}
+
+	it("still records the banked minutes on egress_ended after the slot was released", async () => {
+		const usageSet = await runEgressEnded({
+			recordingStartedAt: null,
+			recordingStoppedAt: null,
+			recordingPriorEgressMinutes: 45,
+		})
+		expect(insertedValues).toMatchObject({ egressBillableMinutes: 45 })
+		expect(usageSet).toHaveBeenCalledWith(expect.objectContaining({ egressBillableMinutes: 45 }))
+	})
+
+	it("writes nothing on egress_ended when no segment ever ran", async () => {
+		insertedValues = undefined
+		const usageSet = await runEgressEnded({
+			recordingStartedAt: null,
+			recordingStoppedAt: null,
+			recordingPriorEgressMinutes: 0,
+		})
+		expect(insertedValues).toBeUndefined()
+		expect(usageSet).not.toHaveBeenCalled()
+	})
 })
