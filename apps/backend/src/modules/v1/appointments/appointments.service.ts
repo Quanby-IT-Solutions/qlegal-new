@@ -225,7 +225,6 @@ import {
 	MEETING_SIGNING_PREP_WINDOW_MESSAGE,
 } from "../sessions/lib/can-prepare-meeting-signing"
 import { enpLivekitSpanCondition } from "../sessions/lib/enp-meeting-presence"
-import { isIenQuicksignWitnessOnAppointment } from "../sessions/lib/is-ien-quicksign-witness"
 import {
 	guestInviteeAppointmentExists,
 	isGuestInviteeForAppointment,

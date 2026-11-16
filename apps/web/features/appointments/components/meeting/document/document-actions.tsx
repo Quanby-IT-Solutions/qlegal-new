@@ -561,6 +561,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 		internalPreviousSignersHaveSigned,
 		isCurrentUserSigner,
 		isEnp,
+		isQsignPlacement,
 		isUsersTurnToSign,
 		plotCompleted,
 		signersConfirmed,
