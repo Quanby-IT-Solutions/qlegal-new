@@ -363,6 +363,8 @@ html[data-tour-scroll-lock="true"] body {
 	border-radius: 12px;
 	background-color: color-mix(in oklab, var(--color-primary) 7%, transparent);
 	box-shadow: 0 0 0 10px color-mix(in oklab, var(--color-primary) 10%, transparent);
+	/* Keep the field clear of the scroller clip when the guide scrolls it into view. */
+	scroll-margin-top: 1.5rem;
 }
 
 [data-guide-state="done"]::after {
