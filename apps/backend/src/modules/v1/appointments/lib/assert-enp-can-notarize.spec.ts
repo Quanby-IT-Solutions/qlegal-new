@@ -1,8 +1,9 @@
-import { PgDialect } from "drizzle-orm/pg-core"
-
 import { assertEnpCanNotarize, ENP_CANNOT_NOTARIZE_MESSAGE } from "./assert-enp-can-notarize"
 
-const state: { rows: Array<{ kind: string }>; selectedFields: Record<string, unknown> | null } = {
+const state: {
+	rows: Array<{ certificateStatus: string }>
+	selectedFields: Record<string, unknown> | null
+} = {
 	rows: [],
 	selectedFields: null,
 }
@@ -30,38 +31,35 @@ beforeEach(() => {
 })
 
 describe("assertEnpCanNotarize", () => {
-	it("lets a commissioned ENP be booked for notarization", async () => {
-		state.rows = [{ kind: "enp" }]
+	it("lets a certified ENP be booked for notarization", async () => {
+		state.rows = [{ certificateStatus: "certified" }]
 		await expect(assertEnpCanNotarize("enp-1")).resolves.toBeUndefined()
 	})
 
-	it("rejects a lawyer: the course certificate does not make them an ENP", async () => {
-		state.rows = [{ kind: "lawyer" }]
-		await expect(assertEnpCanNotarize("lawyer-1")).rejects.toMatchObject({
-			code: "BAD_REQUEST",
-			message: ENP_CANNOT_NOTARIZE_MESSAGE,
-		})
+	it("allows a certified ENP with no approved or unexpired commission certificate", async () => {
+		// Invite-link and legacy ENPs: certified, but nothing about a commission certificate, Roll No.,
+		// NPN or expiry is consulted. The query reads the certificate status and nothing else.
+		state.rows = [{ certificateStatus: "certified" }]
+		await expect(assertEnpCanNotarize("legacy-enp")).resolves.toBeUndefined()
+		expect(Object.keys(state.selectedFields ?? {})).toEqual(["certificateStatus"])
 	})
 
-	it("rejects any non-ENP kind and an id with no profile at all", async () => {
-		state.rows = [{ kind: "something-else" }]
-		await expect(assertEnpCanNotarize("x")).rejects.toMatchObject({ code: "BAD_REQUEST" })
+	it.each(["none", "revoked", "something-else"])(
+		"rejects a profile that is not certified (%s), such as a lawyer who only finished the course",
+		async certificateStatus => {
+			state.rows = [{ certificateStatus }]
+			await expect(assertEnpCanNotarize("lawyer-1")).rejects.toMatchObject({
+				code: "BAD_REQUEST",
+				message: ENP_CANNOT_NOTARIZE_MESSAGE,
+			})
+		}
+	)
+
+	it("rejects an id with no profile at all", async () => {
 		state.rows = []
 		await expect(assertEnpCanNotarize("missing")).rejects.toMatchObject({
 			code: "BAD_REQUEST",
 			message: ENP_CANNOT_NOTARIZE_MESSAGE,
 		})
-	})
-
-	it("decides ENP-or-lawyer with the directory's own rule, not the course certificate", async () => {
-		state.rows = [{ kind: "enp" }]
-		await assertEnpCanNotarize("enp-1")
-		const kind = state.selectedFields?.kind as never
-		const { sql: rendered } = new PgDialect().sqlToQuery(kind)
-		expect(rendered).toContain("commission_certificate_status")
-		expect(rendered).toContain("npn_commission_no")
-		expect(rendered).toContain("commission_valid_until")
-		expect(rendered).toContain("sc_commission_status")
-		expect(rendered).not.toContain("certificate_status\" = 'certified'")
 	})
 })
