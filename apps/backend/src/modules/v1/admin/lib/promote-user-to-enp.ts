@@ -16,8 +16,15 @@ function splitDisplayName(name: string): { firstName: string; lastName: string }
  * Admin bypass of course, exam, KYC and SC checks: creates or completes the ENP profile so the
  * user is a certified, verified, commission-active ENP. Existing profile values are kept; only
  * missing fields get placeholders. Same logic as `packages/db/scripts/promote-client-to-enp.ts`.
+ *
+ * The approval is recorded like `approveEnpCommissionCertificate` records one: the acting admin is
+ * the reviewer and now is the reviewed-at. When no actor is known both stay empty, never invented.
+ * A profile that was already approved keeps whoever approved it.
  */
-export async function promoteUserToEnp(userId: string): Promise<{ created: boolean }> {
+export async function promoteUserToEnp(
+	userId: string,
+	actorUserId?: string | null
+): Promise<{ created: boolean }> {
 	const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 	if (!user || user.deletedAt) throw new ORPCError("NOT_FOUND", { message: "User not found" })
 	if (user.platformRole && user.platformRole !== "none") {
@@ -51,9 +58,14 @@ export async function promoteUserToEnp(userId: string): Promise<{ created: boole
 		certificateStatus: "certified" as const,
 		// An ENP is, by the directory's and the notarization guard's definition, a profile with an
 		// approved commission certificate. Without this the promoted account reads as a lawyer.
-		// No reviewer or reviewed-at is written: nobody reviewed a certificate here.
 		commissionCertificateStatus: "approved" as const,
 		commissionCertificateRejectionReason: null,
+		...(existingEnp?.commissionCertificateStatus === "approved"
+			? {}
+			: {
+					commissionCertificateReviewedAt: actorUserId ? now : null,
+					commissionCertificateReviewedByUserId: actorUserId ?? null,
+				}),
 		certificateId: existingEnp?.certificateId ?? `ADMIN-ENP-${userId.slice(0, 8)}`,
 		npnCommissionNo: existingEnp?.npnCommissionNo?.trim() || "ADMIN-NPN-0001",
 		commissionValidUntil:

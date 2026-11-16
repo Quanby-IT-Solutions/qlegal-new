@@ -2099,7 +2099,7 @@ export class AdminService {
 	}
 
 	async promoteUserToEnp(userId: string, actorUserId: string): Promise<{ created: boolean }> {
-		const result = await promoteUserToEnp(userId)
+		const result = await promoteUserToEnp(userId, actorUserId)
 		await this.insertAudit(actorUserId, "admin_user_promoted_to_enp", "enp_profiles", userId, {
 			created: result.created,
 			actorId: actorUserId,

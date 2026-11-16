@@ -12,7 +12,7 @@ import { config } from "dotenv"
 import { eq } from "drizzle-orm"
 
 import { createDBClient } from "../src/client.js"
-import { clientProfiles, enpProfiles, subOrgs, users } from "../src/schema.js"
+import { auditEvents, clientProfiles, enpProfiles, subOrgs, users } from "../src/schema.js"
 
 config({ path: resolve(process.cwd(), "apps/backend/.env") })
 config({ path: resolve(process.cwd(), ".env") })
@@ -87,6 +87,10 @@ async function main(): Promise<void> {
 				}),
 		// An ENP is a profile with an approved commission certificate (see promoteUserToEnp).
 		commissionCertificateStatus: "approved" as const,
+		// No admin is acting here, so no reviewer is invented; an audit row records the promotion.
+		...(existingEnp?.commissionCertificateStatus === "approved"
+			? {}
+			: { commissionCertificateReviewedAt: null, commissionCertificateReviewedByUserId: null }),
 		npnCommissionNo: existingEnp?.npnCommissionNo?.trim() || "DEV-NPN-0001",
 		commissionValidUntil,
 		scCommissionStatus: "active",
@@ -148,6 +152,16 @@ async function main(): Promise<void> {
 
 		console.log(`Created ENP profile for ${email} (${user.id})`)
 	}
+
+	// Same table and shape as AdminService.insertAudit; there is no actor to record.
+	await db.insert(auditEvents).values({
+		actorUserId: null,
+		subOrgId: null,
+		eventType: "cli_user_promoted_to_enp",
+		targetTable: "enp_profiles",
+		targetId: user.id,
+		payload: { created: !existingEnp, source: "packages/db/scripts/promote-client-to-enp.ts" },
+	})
 
 	console.log("")
 	console.log("Done. Sign out and sign back in (or hard-refresh) so the session picks up role=enp.")

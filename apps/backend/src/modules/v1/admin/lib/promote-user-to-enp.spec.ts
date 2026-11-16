@@ -84,9 +84,46 @@ describe("promoteUserToEnp", () => {
 		expect(profile?.rollNo).toBeTruthy()
 		expect(profile?.npnCommissionNo).toBeTruthy()
 		expect(profile?.commissionValidUntil).toBeInstanceOf(Date)
-		// No reviewer is invented: nobody reviewed a certificate.
-		expect(profile).not.toHaveProperty("commissionCertificateReviewedByUserId")
-		expect(profile).not.toHaveProperty("commissionCertificateReviewedAt")
+		// No actor known: no reviewer is invented.
+		expect(profile?.commissionCertificateReviewedByUserId).toBeNull()
+		expect(profile?.commissionCertificateReviewedAt).toBeNull()
+	})
+
+	it("records the acting admin as reviewer, with the time, on a new profile", async () => {
+		await promoteUserToEnp("user-1", "admin-7")
+		const profile = state.inserts.find(insert => insert.table === "enpProfiles")?.values
+		expect(profile).toMatchObject({
+			commissionCertificateStatus: "approved",
+			commissionCertificateReviewedByUserId: "admin-7",
+		})
+		expect(profile?.commissionCertificateReviewedAt).toBeInstanceOf(Date)
+	})
+
+	it("records the acting admin on an existing profile that was not approved", async () => {
+		state.enps = [
+			{ userId: "user-1", commissionCertificateStatus: "rejected", firstName: "A", lastName: "C" },
+		]
+		await promoteUserToEnp("user-1", "admin-7")
+		expect(state.updates[0]).toMatchObject({
+			commissionCertificateStatus: "approved",
+			commissionCertificateRejectionReason: null,
+			commissionCertificateReviewedByUserId: "admin-7",
+		})
+	})
+
+	it("keeps the original reviewer of an already approved profile", async () => {
+		state.enps = [
+			{
+				userId: "user-1",
+				commissionCertificateStatus: "approved",
+				commissionCertificateReviewedByUserId: "admin-1",
+				firstName: "A",
+				lastName: "C",
+			},
+		]
+		await promoteUserToEnp("user-1", "admin-7")
+		expect(state.updates[0]).not.toHaveProperty("commissionCertificateReviewedByUserId")
+		expect(state.updates[0]).not.toHaveProperty("commissionCertificateReviewedAt")
 	})
 
 	it("approves the commission certificate of an existing profile too", async () => {
