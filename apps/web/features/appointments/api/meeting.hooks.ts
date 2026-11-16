@@ -99,6 +99,8 @@ export function useStartSessionRecordingMutation() {
 					| "skipped"
 				message?: string | null
 				recordingStartedAt?: string | null
+				/** The room's current meeting run (1 = first); higher after a reschedule. */
+				sessionRun?: number | null
 			}>,
 	})
 }

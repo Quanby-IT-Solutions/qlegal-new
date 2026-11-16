@@ -338,6 +338,8 @@ export function AppointmentMeetingContent({
 	const pauseMeeting = usePauseMeetingMutation()
 	const resumeMeeting = useResumeMeetingMutation()
 	const [serverRecordingActive, setServerRecordingActive] = React.useState(false)
+	/** The room's current meeting run, from the start-recording result (null until known). */
+	const [liveSessionRun, setLiveSessionRun] = React.useState<number | null>(null)
 	const [recordingStartedAt, setRecordingStartedAt] = React.useState<string | null>(null)
 	const [recordingStartFailed, setRecordingStartFailed] = React.useState(false)
 	const [error, setError] = React.useState<string | null>(null)
@@ -1627,6 +1629,7 @@ export function AppointmentMeetingContent({
 					setRecordingStartedAt(null)
 				} else {
 					const result = await startSessionRecording.mutateAsync(roomId)
+					setLiveSessionRun(result.sessionRun ?? null)
 					if (result.recordingActive) {
 						setServerRecordingActive(true)
 						setRecordingStartFailed(false)
@@ -1947,7 +1950,7 @@ export function AppointmentMeetingContent({
 					enpRecordingRequested: apt!.enpRecordingRequested,
 				})
 			if (recordingSaved) {
-				toast.success("Meeting ended. The session recording is in Session Recordings.")
+				toast.success("Meeting ended. The session recordings are in Session Recordings.")
 				router.push("/recordings" as Route)
 				return
 			}
@@ -2747,10 +2750,7 @@ export function AppointmentMeetingContent({
 							/>
 						) : null}
 						<div className={meetingVideoSidebarGridClassName}>
-							<div
-								data-lk-theme="default"
-								className={meetingVideoColumnClassName}
-							>
+							<div data-lk-theme="default" className={meetingVideoColumnClassName}>
 								<div className="pointer-events-none absolute inset-x-3 top-2 z-[1] flex gap-2 text-[0.625rem] text-white/70">
 									<span title="Camera and screen share in a single grid">Conference view</span>
 								</div>
@@ -2923,6 +2923,7 @@ export function AppointmentMeetingContent({
 											<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain">
 												<DynamicSessionRecordingsPanel
 													recordings={recordings}
+													live={serverRecordingActive ? { run: liveSessionRun } : null}
 													getRecordingHref={fileObjectId =>
 														`${env.NEXT_PUBLIC_API_BASE_URL.replace(
 															/\/$/,
