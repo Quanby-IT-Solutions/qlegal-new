@@ -85,6 +85,8 @@ async function main(): Promise<void> {
 					certificateStatus: "certified" as const,
 					certificateId: existingEnp?.certificateId ?? `DEV-ENP-${user.id.slice(0, 8)}`,
 				}),
+		// An ENP is a profile with an approved commission certificate (see promoteUserToEnp).
+		commissionCertificateStatus: "approved" as const,
 		npnCommissionNo: existingEnp?.npnCommissionNo?.trim() || "DEV-NPN-0001",
 		commissionValidUntil,
 		scCommissionStatus: "active",

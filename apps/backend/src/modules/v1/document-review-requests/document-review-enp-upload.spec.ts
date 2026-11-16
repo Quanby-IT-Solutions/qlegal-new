@@ -545,7 +545,9 @@ describe("declining an ENP-initiated quote", () => {
 describe("secretary createOnBehalfOfClient direct booking", () => {
 	it("stamps client acceptance and the targeted ENP", async () => {
 		state.selectByTable.set(clientProfiles, [{ userId: "client-1" }])
-		state.selectByTable.set(enpProfiles, [{ userId: "enp-1", certificateStatus: "certified" }])
+		state.selectByTable.set(enpProfiles, [
+			{ userId: "enp-1", certificateStatus: "certified", kind: "enp" },
+		])
 		const { service } = makeService()
 
 		await service.createOnBehalfOfClient(
@@ -572,9 +574,11 @@ describe("secretary createOnBehalfOfClient direct booking", () => {
 		})
 	})
 
-	it("refuses a notarization booking aimed at a lawyer who is not certified, and writes nothing", async () => {
+	it("refuses a notarization booking aimed at a lawyer, and writes nothing", async () => {
 		state.selectByTable.set(clientProfiles, [{ userId: "client-1" }])
-		state.selectByTable.set(enpProfiles, [{ userId: "lawyer-1", certificateStatus: "none" }])
+		state.selectByTable.set(enpProfiles, [
+			{ userId: "lawyer-1", certificateStatus: "certified", kind: "lawyer" },
+		])
 		const { service } = makeService()
 
 		await expect(
@@ -588,7 +592,10 @@ describe("secretary createOnBehalfOfClient direct booking", () => {
 					documents: [{ fileObjectId: "file-1", displayName: "Affidavit.pdf" }],
 				} as never
 			)
-		).rejects.toMatchObject({ code: "NOT_FOUND" })
+		).rejects.toMatchObject({
+			code: "BAD_REQUEST",
+			message: expect.stringContaining("consultations only"),
+		})
 
 		expect(state.inserts.find(insert => insert.table === documentReviewRequests)).toBeUndefined()
 	})

@@ -4,7 +4,7 @@ import { ENP_CANNOT_NOTARIZE_MESSAGE } from "./assert-enp-can-notarize"
 
 /**
  * Behavioral cover for the three create paths that can book a notarization.
- * The helper unit tests decide certified vs not. These tests call the real methods and the real
+ * The helper unit tests decide ENP vs lawyer. These tests call the real methods and the real
  * helper, and stop at the first step after the gate, so a lawyer is refused and an ENP is let
  * through.
  */
@@ -167,8 +167,8 @@ beforeEach(() => {
 })
 
 describe("appointments.create refuses notarization unless the target is an ENP", () => {
-	it("rejects a profile that is not certified (a lawyer who only finished the course)", async () => {
-		state.selects = [certifiedRow(), [{ certificateStatus: "none" }]]
+	it("rejects a lawyer who is course-certified", async () => {
+		state.selects = [certifiedRow(), [{ certificateStatus: "certified", kind: "lawyer" }]]
 		const error = await failure(
 			appointments().create(clientCtx, appointmentInput("notarization", "lawyer-1"))
 		)
@@ -186,8 +186,8 @@ describe("appointments.create refuses notarization unless the target is an ENP",
 		expect(error).toMatchObject({ code: "BAD_REQUEST", message: ENP_CANNOT_NOTARIZE_MESSAGE })
 	})
 
-	it("lets a certified ENP through the gate", async () => {
-		state.selects = [certifiedRow(), [{ certificateStatus: "certified" }]]
+	it("lets an ENP through the gate", async () => {
+		state.selects = [certifiedRow(), [{ certificateStatus: "certified", kind: "enp" }]]
 		const error = await failure(
 			appointments().create(clientCtx, appointmentInput("notarization", "enp-1"))
 		)
@@ -207,7 +207,7 @@ describe("appointments.create refuses notarization unless the target is an ENP",
 
 describe("document review create refuses notarization unless the chosen professional is an ENP", () => {
 	it("rejects a lawyer", async () => {
-		state.selects = [certifiedRow(), [{ certificateStatus: "none" }]]
+		state.selects = [certifiedRow(), [{ certificateStatus: "certified", kind: "lawyer" }]]
 		const { instance, files } = reviews()
 		const error = await failure(
 			instance.create(clientCtx, reviewInput("notarization", "lawyer-1"), {
@@ -222,7 +222,7 @@ describe("document review create refuses notarization unless the chosen professi
 	})
 
 	it("lets an ENP through the gate", async () => {
-		state.selects = [certifiedRow(), [{ certificateStatus: "certified" }]]
+		state.selects = [certifiedRow(), [{ certificateStatus: "certified", kind: "enp" }]]
 		const { instance, files } = reviews()
 		const error = await failure(
 			instance.create(clientCtx, reviewInput("notarization", "enp-1"), {
@@ -234,7 +234,7 @@ describe("document review create refuses notarization unless the chosen professi
 	})
 
 	it("does not apply the gate to a consultation", async () => {
-		const gateRow = [{ certificateStatus: "none" }]
+		const gateRow = [{ certificateStatus: "certified", kind: "lawyer" }]
 		state.selects = [certifiedRow(), gateRow]
 		const { instance } = reviews()
 		const error = await failure(
@@ -250,7 +250,11 @@ describe("document review create refuses notarization unless the chosen professi
 
 describe("document review createOnBehalfOfClient refuses notarization unless the ENP id is an ENP", () => {
 	it("rejects a lawyer", async () => {
-		state.selects = [[{ userId: "client-9" }], certifiedRow(), [{ certificateStatus: "none" }]]
+		state.selects = [
+			[{ userId: "client-9" }],
+			certifiedRow(),
+			[{ certificateStatus: "certified", kind: "lawyer" }],
+		]
 		const { instance, files } = reviews()
 		const error = await failure(
 			instance.createOnBehalfOfClient(secretaryCtx, onBehalfInput("notarization", "lawyer-1"))
@@ -263,7 +267,11 @@ describe("document review createOnBehalfOfClient refuses notarization unless the
 	})
 
 	it("lets an ENP through the gate", async () => {
-		state.selects = [[{ userId: "client-9" }], certifiedRow(), [{ certificateStatus: "certified" }]]
+		state.selects = [
+			[{ userId: "client-9" }],
+			certifiedRow(),
+			[{ certificateStatus: "certified", kind: "enp" }],
+		]
 		const { instance, files } = reviews()
 		const error = await failure(
 			instance.createOnBehalfOfClient(secretaryCtx, onBehalfInput("notarization", "enp-1"))
@@ -273,7 +281,7 @@ describe("document review createOnBehalfOfClient refuses notarization unless the
 	})
 
 	it("does not apply the gate to a consultation", async () => {
-		const gateRow = [{ certificateStatus: "none" }]
+		const gateRow = [{ certificateStatus: "certified", kind: "lawyer" }]
 		state.selects = [[{ userId: "client-9" }], certifiedRow(), gateRow]
 		const { instance } = reviews()
 		const error = await failure(

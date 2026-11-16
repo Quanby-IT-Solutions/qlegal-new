@@ -49,6 +49,11 @@ export async function promoteUserToEnp(userId: string): Promise<{ created: boole
 		phoneE164: existingEnp?.phoneE164?.trim() || fromClient.phone?.trim() || "+6391700000000",
 		courseCompletedAt: existingEnp?.courseCompletedAt ?? now,
 		certificateStatus: "certified" as const,
+		// An ENP is, by the directory's and the notarization guard's definition, a profile with an
+		// approved commission certificate. Without this the promoted account reads as a lawyer.
+		// No reviewer or reviewed-at is written: nobody reviewed a certificate here.
+		commissionCertificateStatus: "approved" as const,
+		commissionCertificateRejectionReason: null,
 		certificateId: existingEnp?.certificateId ?? `ADMIN-ENP-${userId.slice(0, 8)}`,
 		npnCommissionNo: existingEnp?.npnCommissionNo?.trim() || "ADMIN-NPN-0001",
 		commissionValidUntil:
