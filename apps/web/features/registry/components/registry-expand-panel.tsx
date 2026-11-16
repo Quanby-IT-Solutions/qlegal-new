@@ -235,10 +235,6 @@ export function RegistryExpandPanel({
 	}
 
 	const handleViewPdf = async () => {
-		if (qsignVerifyHref) {
-			window.open(qsignVerifyHref, "_blank", "noopener,noreferrer")
-			return
-		}
 		if (canProxyNotarizedPdf) {
 			setOpeningPdf(true)
 			try {

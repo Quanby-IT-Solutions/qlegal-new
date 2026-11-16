@@ -18,10 +18,6 @@ import {
 	RegistryUpgradeStorageButton,
 } from "./registry-storage-controls"
 
-function qsignVerifyHref(code: string): string {
-	return `/verify/document/${encodeURIComponent(code)}?via=enb`
-}
-
 interface RegistryNotarizedPdfCellProps {
 	act: RegistryAct
 }
@@ -37,17 +33,9 @@ export function RegistryNotarizedPdfCell({ act }: RegistryNotarizedPdfCellProps)
 	const downloadHref = `${viewHref}?download=1`
 	const downloadName = notarizedPdfDownloadFilename(act)
 
-	const qsignCode = act.qsignVerificationCode?.trim() || null
-
 	const [opening, setOpening] = React.useState(false)
 
 	async function handleView() {
-		if (qsignCode) {
-			// QuickSign seals open our own password gate and verification page; the raw
-			// PDF stream stays for DocOnChain acts and for Download.
-			window.open(qsignVerifyHref(qsignCode), "_blank", "noopener,noreferrer")
-			return
-		}
 		setOpening(true)
 		try {
 			await viewNotarizedPdfFromApiUrl(viewHref, registryNotarizedPdfFetchOptions)
