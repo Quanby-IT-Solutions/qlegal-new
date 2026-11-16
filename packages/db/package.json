@@ -76,6 +76,7 @@
 		"operator:provision": "tsx scripts/operator-provision.ts",
 		"operator:rotate-password": "tsx scripts/operator-rotate-password.ts",
 		"test:disposable-guard": "node --import tsx --test scripts/assert-disposable-database.test.ts",
+		"test:backfill-migration": "node --import tsx --test scripts/backfill-enp-commission-migration.test.ts",
 		"test:repair-coverage": "node --import tsx --test scripts/repair-covers-migrations.test.ts"
 	},
 	"dependencies": {
