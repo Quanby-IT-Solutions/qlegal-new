@@ -180,8 +180,22 @@ function mapUsageRowsToAppointments(rows: EnpUsageRow[], countsByRoom: Map<strin
 	}))
 }
 
-/** The LiveKit room name a webhook event is about, when it carries one. */
-function webhookRoomName(event: WebhookEvent): string | undefined {
+/** The only events the webhook acts on. Any other event is recorded for dedupe and nothing more. */
+const ROOM_EVENTS_HANDLED = new Set<string>([
+	"participant_joined",
+	"participant_left",
+	"participant_connection_aborted",
+	"room_finished",
+	"egress_ended",
+])
+
+/**
+ * The LiveKit room name a handled webhook event is about. `undefined` for an event the webhook
+ * does not act on (room_started, track_published, ingress_*, ...), so those never pay for a room
+ * lookup, and for a handled event that carries no room name.
+ */
+export function webhookRoomName(event: WebhookEvent): string | undefined {
+	if (!ROOM_EVENTS_HANDLED.has(event.event)) return undefined
 	return event.event === "egress_ended"
 		? (event.room?.name ?? event.egressInfo?.roomName)
 		: event.room?.name

@@ -3,7 +3,7 @@ import type { WebhookEvent } from "livekit-server-sdk"
 
 import { livekitWebhookEvents } from "@repo/db/schema"
 
-import { LivekitUsageService } from "./livekit-usage.service"
+import { LivekitUsageService, webhookRoomName } from "./livekit-usage.service"
 
 const ns = (iso: string) => BigInt(new Date(iso).getTime()) * 1_000_000n
 
@@ -821,5 +821,95 @@ describe("LivekitUsageService egress minutes across segments and runs", () => {
 			)
 			expect(writes[0]).toMatchObject({ egressBillableMinutes: 10 })
 		})
+	})
+})
+
+describe("LivekitUsageService webhook: room lookup only for handled events", () => {
+	let service: LivekitUsageService
+
+	beforeEach(() => {
+		jest.clearAllMocks()
+		service = new LivekitUsageService()
+		mockResolve.mockResolvedValue({
+			appointmentId: "apt-1",
+			sessionRoomId: "room-1",
+			enpUserId: "enp-1",
+		})
+	})
+
+	it.each(["room_started", "track_published", "track_unpublished", "ingress_started"] as const)(
+		"%s skips the room lookup but is still recorded for dedupe",
+		async event => {
+			webhookInsertChain([{ eventId: "EV_other" }])
+
+			await service.handleWebhookEvent(baseEvent({ id: "EV_other", event }))
+
+			expect(mockResolve).not.toHaveBeenCalled()
+			// The dedupe row is the only write: the handler does nothing for these.
+			expect(mockInsert).toHaveBeenCalledTimes(1)
+			expect(mockUpdate).not.toHaveBeenCalled()
+			expect(mockReconcile).not.toHaveBeenCalled()
+		}
+	)
+
+	it.each([
+		"participant_joined",
+		"participant_left",
+		"participant_connection_aborted",
+		"room_finished",
+		"egress_ended",
+	] as const)("%s still resolves the room", async event => {
+		webhookInsertChain([])
+
+		await service.handleWebhookEvent(baseEvent({ id: "EV_handled", event }))
+
+		expect(mockResolve).toHaveBeenCalledTimes(1)
+		expect(mockResolve).toHaveBeenCalledWith("qlegal-apt-apt-1")
+	})
+
+	it("an event without an id is skipped before any lookup", async () => {
+		await service.handleWebhookEvent(baseEvent({ id: "  " }))
+
+		expect(mockResolve).not.toHaveBeenCalled()
+		expect(mockInsert).not.toHaveBeenCalled()
+	})
+})
+
+describe("webhookRoomName", () => {
+	const ev = (overrides: Record<string, unknown>) => baseEvent(overrides as Partial<WebhookEvent>)
+
+	it.each([
+		"participant_joined",
+		"participant_left",
+		"participant_connection_aborted",
+		"room_finished",
+	] as const)("is the room name for %s", event => {
+		expect(webhookRoomName(ev({ event }))).toBe("qlegal-apt-apt-1")
+	})
+
+	it("is undefined for handled events that carry no room", () => {
+		expect(webhookRoomName(ev({ event: "room_finished", room: undefined }))).toBeUndefined()
+	})
+
+	it("egress_ended prefers the room name, then the egress's own room name", () => {
+		expect(webhookRoomName(ev({ event: "egress_ended" }))).toBe("qlegal-apt-apt-1")
+		expect(
+			webhookRoomName(
+				ev({ event: "egress_ended", room: undefined, egressInfo: { roomName: "qlegal-apt-apt-2" } })
+			)
+		).toBe("qlegal-apt-apt-2")
+		expect(webhookRoomName(ev({ event: "egress_ended", room: undefined }))).toBeUndefined()
+	})
+
+	it.each([
+		"room_started",
+		"track_published",
+		"track_unpublished",
+		"egress_started",
+		"egress_updated",
+		"ingress_started",
+		"ingress_ended",
+	] as const)("is undefined for %s, even though the event names a room", event => {
+		expect(webhookRoomName(ev({ event }))).toBeUndefined()
 	})
 })
