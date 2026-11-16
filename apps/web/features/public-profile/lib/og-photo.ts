@@ -8,6 +8,8 @@
 
 export const OG_PHOTO_TIMEOUT_MS = 2_000
 export const OG_PHOTO_MAX_BYTES = 1024 * 1024
+/** Longest side, in pixels, that is decoded for the card. A small file can still be a huge image. */
+export const OG_PHOTO_MAX_DIMENSION = 4096
 
 /**
  * External hosts a photo may come from. Today that is the Google OAuth avatar (the only external
@@ -67,6 +69,59 @@ export function sniffOgImageType(bytes: Uint8Array): OgImageType | null {
 		bytes[3] === 0x47
 	) {
 		return "image/png"
+	}
+	return null
+}
+
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
+
+/**
+ * Width and height from the file header alone, without decoding: the PNG IHDR chunk, or the first
+ * JPEG start-of-frame segment. Returns null for anything that does not parse, which callers treat
+ * as a rejection. This runs before the bytes reach the renderer, so a 1 MB decompression bomb
+ * (tiny file, enormous canvas) never gets decoded.
+ */
+export function readOgImageDimensions(
+	bytes: Uint8Array,
+	type: OgImageType
+): { width: number; height: number } | null {
+	if (type === "image/png") {
+		// 8-byte signature, then the IHDR chunk: length(4) "IHDR"(4) width(4) height(4).
+		if (bytes.length < 24) return null
+		if (!PNG_SIGNATURE.every((byte, index) => bytes[index] === byte)) return null
+		if (String.fromCharCode(bytes[12]!, bytes[13]!, bytes[14]!, bytes[15]!) !== "IHDR") return null
+		const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+		return { width: view.getUint32(16), height: view.getUint32(20) }
+	}
+
+	// JPEG: walk the marker segments until a start-of-frame (SOF0-15, not DHT/JPG/DAC).
+	if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null
+	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+	let offset = 2
+	while (offset + 4 <= bytes.length) {
+		if (bytes[offset] !== 0xff) return null
+		let marker = bytes[offset + 1]!
+		// Fill bytes: any number of 0xFF may precede a marker.
+		while (marker === 0xff && offset + 2 < bytes.length) {
+			offset += 1
+			marker = bytes[offset + 1]!
+		}
+		offset += 2
+		// Standalone markers have no length: TEM, RSTn, SOI, EOI.
+		if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd9)) continue
+		if (offset + 2 > bytes.length) return null
+		const length = view.getUint16(offset)
+		if (length < 2) return null
+		const isFrame =
+			marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc
+		if (isFrame) {
+			// length(2) precision(1) height(2) width(2)
+			if (offset + 7 > bytes.length) return null
+			return { height: view.getUint16(offset + 3), width: view.getUint16(offset + 5) }
+		}
+		// Entropy-coded data follows SOS: no frame header after it.
+		if (marker === 0xda) return null
+		offset += length
 	}
 	return null
 }
@@ -138,10 +193,22 @@ export async function fetchOgPhoto(
 		if (Number.isFinite(declared) && declared > maxBytes)
 			return { status: "failed", reason: "size" }
 
+		if (!response.body) return { status: "failed", reason: "no-body" }
 		const bytes = await readCappedBody(response, maxBytes)
 		if (!bytes) return { status: "failed", reason: "size" }
 		const sniffed = sniffOgImageType(bytes)
 		if (!sniffed || sniffed !== type) return { status: "failed", reason: "signature" }
+
+		const dimensions = readOgImageDimensions(bytes, sniffed)
+		if (
+			!dimensions ||
+			dimensions.width < 1 ||
+			dimensions.height < 1 ||
+			dimensions.width > OG_PHOTO_MAX_DIMENSION ||
+			dimensions.height > OG_PHOTO_MAX_DIMENSION
+		) {
+			return { status: "failed", reason: "dimensions" }
+		}
 
 		return {
 			status: "ok",
