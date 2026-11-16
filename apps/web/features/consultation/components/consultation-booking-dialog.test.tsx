@@ -92,6 +92,32 @@ describe("ConsultationBookingDialog returnHref", () => {
 		expect(writeTarget).toHaveBeenCalledWith({ enpId: "enp_1", enpDisplayName: "Atty. Ana Cruz" })
 	})
 
+	it.each([
+		["an absolute URL", "https://evil.example/steal"],
+		["a protocol-relative URL", "//evil.example/steal"],
+		["a script URL", `java${"script"}:alert(1)`],
+		["an encoded protocol-relative URL", "%2F%2Fevil.example%2Fsteal"],
+		["a relative path with no leading slash", "u/enp_1"],
+	])("ignores %s as returnHref and continues as it does without one", async (_label, bad) => {
+		const user = userEvent.setup()
+		render(
+			<ConsultationBookingDialog
+				selection={selection}
+				isLoggedIn={false}
+				returnHref={bad}
+				onOpenChange={vi.fn()}
+			/>
+		)
+		expect(screen.getByText(/right back to finish booking with this lawyer/)).toBeInTheDocument()
+		await tickDisclaimer(user)
+		await user.click(screen.getByRole("button", { name: "Log in" }))
+		const target = new URL(push.mock.calls[0]![0] as string, "https://x.test")
+		expect(target.origin).toBe("https://x.test")
+		const redirect = target.searchParams.get("redirect") ?? ""
+		expect(redirect.startsWith("/transactions?")).toBe(true)
+		expect(redirect).not.toContain("evil.example")
+	})
+
 	it("the signed-in footer ignores returnHref and continues to /transactions as before", async () => {
 		const user = userEvent.setup()
 		render(

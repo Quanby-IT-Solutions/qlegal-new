@@ -15,6 +15,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
+import { sanitizePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { ConsultationDisclaimer } from "@/features/consultation/components/consultation-disclaimer"
 import { writeEnpClientInviteTarget } from "@/features/enp-client-invite/lib/enp-client-invite-target"
 
@@ -65,6 +66,9 @@ function ConsultationBookingDialogContent({
 	onOpenChange,
 }: ConsultationBookingDialogProps) {
 	const router = useRouter()
+	// Only a same-site path is ever used as the post-login destination; anything else is ignored
+	// and the guest continues exactly as they do on /consultation.
+	const safeReturnHref = sanitizePostLoginRedirect(returnHref)
 	const [disclaimerAccepted, setDisclaimerAccepted] = useState(false)
 	const isNotarization = purpose === "notarization"
 	const canContinue = disclaimerAccepted
@@ -83,7 +87,7 @@ function ConsultationBookingDialogContent({
 			purpose,
 		})
 		const href =
-			kind === "booking" ? bookingHref : consultationAuthHref(kind, returnHref ?? bookingHref)
+			kind === "booking" ? bookingHref : consultationAuthHref(kind, safeReturnHref ?? bookingHref)
 		router.push(href as Route)
 	}
 
@@ -147,7 +151,7 @@ function ConsultationBookingDialogContent({
 							<div className="space-y-3">
 								<p className="text-muted-foreground text-center text-xs">
 									Create a free account or log in to confirm this schedule. We&apos;ll bring you{" "}
-									{returnHref
+									{safeReturnHref
 										? "right back to this page to finish booking."
 										: isNotarization
 											? "directly to upload your notarization documents for this ENP."

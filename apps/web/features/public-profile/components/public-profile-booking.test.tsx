@@ -2,9 +2,14 @@ import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import { PublicProfileBooking, SLOT_TAKEN_MESSAGE } from "./public-profile-booking"
+import {
+	PublicProfileBooking,
+	SLOT_CHECK_FAILED_MESSAGE,
+	SLOT_TAKEN_MESSAGE,
+} from "./public-profile-booking"
 
 const toastMessage = vi.hoisted(() => vi.fn())
+const toastError = vi.hoisted(() => vi.fn())
 const consumeIntent = vi.fn()
 const state = vi.hoisted(() => ({
 	intent: null as null | { action: "book"; purpose: string | null; slot: string | null },
@@ -22,7 +27,7 @@ const state = vi.hoisted(() => ({
 	dialogProps: null as null | Record<string, unknown>,
 }))
 
-vi.mock("sonner", () => ({ toast: { message: toastMessage } }))
+vi.mock("sonner", () => ({ toast: { message: toastMessage, error: toastError } }))
 vi.mock("./public-profile-intent-provider", () => ({
 	usePublicProfileIntent: () => ({ intent: state.intent, consumeIntent }),
 }))
@@ -107,6 +112,7 @@ function renderBooking(
 describe("PublicProfileBooking tabs", () => {
 	beforeEach(() => {
 		toastMessage.mockReset()
+		toastError.mockReset()
 		consumeIntent.mockReset()
 		state.intent = null
 		state.slotsCalls = []
@@ -190,6 +196,7 @@ describe("PublicProfileBooking tabs", () => {
 describe("PublicProfileBooking return from sign-in (action=book)", () => {
 	beforeEach(() => {
 		toastMessage.mockReset()
+		toastError.mockReset()
 		consumeIntent.mockReset()
 		state.slotsCalls = []
 		state.dialogProps = null
@@ -244,11 +251,13 @@ describe("PublicProfileBooking return from sign-in (action=book)", () => {
 		expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
 	})
 
-	it("treats a slot-check failure as gone rather than opening a stale dialog", async () => {
+	it("shows a generic error, not 'just taken', when the slot check itself fails", async () => {
 		state.slots = { isPending: false, isFetching: false, isError: true, data: undefined }
 		state.intent = { action: "book", purpose: "notarization", slot: "2026-11-17T02:00:00.000Z" }
 		renderBooking()
-		await waitFor(() => expect(toastMessage).toHaveBeenCalledWith(SLOT_TAKEN_MESSAGE))
+		await waitFor(() => expect(toastError).toHaveBeenCalledWith(SLOT_CHECK_FAILED_MESSAGE))
+		expect(toastMessage).not.toHaveBeenCalled()
+		expect(consumeIntent).toHaveBeenCalled()
 		expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
 	})
 

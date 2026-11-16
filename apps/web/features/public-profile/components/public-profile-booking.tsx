@@ -25,6 +25,7 @@ import { PUBLIC_PROFILE_BOOKING_ANCHOR } from "./public-profile-actions"
 import { usePublicProfileIntent } from "./public-profile-intent-provider"
 
 export const SLOT_TAKEN_MESSAGE = "That time was just taken. Please pick another."
+export const SLOT_CHECK_FAILED_MESSAGE = "We couldn't check that time. Please pick a time again."
 export const FIRM_CLIENT_MESSAGE = "This professional can't be booked from your account."
 
 /** The server refuses a signed-in client whose firm context does not pair with this professional. */
@@ -91,7 +92,12 @@ export function PublicProfileBooking({
 		consumeIntent()
 		const data = slotsQ.data
 		const slot = bookIntent.slot
-		if (slotsQ.isError || !data || !slot || !data.slots.includes(slot)) {
+		if (slotsQ.isError) {
+			// The check itself failed, so we do not know the time is gone. No dialog on a guess.
+			toast.error(SLOT_CHECK_FAILED_MESSAGE)
+			return
+		}
+		if (!data || !slot || !data.slots.includes(slot)) {
 			// Gone, past or malformed: no dialog. The grid is already on screen to pick again.
 			toast.message(SLOT_TAKEN_MESSAGE)
 			return
