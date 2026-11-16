@@ -1,14 +1,37 @@
 import { describe, expect, it } from "vitest"
 
-import { ensureDoconchainPlotLinkForOpen } from "./ensure-doconchain-plot-link"
+import {
+	ensureDoconchainPlotLinkForOpen,
+	extractMintedDoconchainProjectUuid,
+	openedDoconchainPlotLinkMatchesProject,
+} from "./ensure-doconchain-plot-link"
 
 const goldEditDraftUrl =
 	"https://sb-app.doconchain.com/20Lm58e1A3Dakgr?page=1&user_type=ENTERPRISE_API&email=christianmontesor%40gmail.com&signer_role=Signer&api=true"
 
 describe("ensureDoconchainPlotLinkForOpen", () => {
-	it("opens short edit-draft links as-is for browser redirect", () => {
+	it("FIX-120523 refuses to open an unexpanded short plot link", () => {
 		const short = "https://link.doconchain.com/V43fF7KG"
-		expect(ensureDoconchainPlotLinkForOpen(short)).toBe(short)
+		expect(() => ensureDoconchainPlotLinkForOpen(short)).toThrow(/short redirect/i)
+	})
+
+	it("FIX-120523 does not confirm plot when the opened URL is a different project", () => {
+		const opened =
+			"https://app.doconchain.com/Fj52folJYE2Pjjm?page=1&user_type=ENTERPRISE_API&email=enp%40example.com&signer_role=Signer&api=true&rm=true"
+		expect(openedDoconchainPlotLinkMatchesProject(opened, "fzCLHrGVlfkTcCE")).toBe(false)
+		expect(openedDoconchainPlotLinkMatchesProject(opened, "Fj52folJYE2Pjjm")).toBe(true)
+		expect(
+			openedDoconchainPlotLinkMatchesProject("https://link.doconchain.com/V43fF7KG", "Fj52folJYE2Pjjm")
+		).toBe(false)
+		expect(
+			openedDoconchainPlotLinkMatchesProject(
+				"https://demo.docusign.net/Signing/MTRedeem/v1?code=abc",
+				"fzCLHrGVlfkTcCE"
+			)
+		).toBe(true)
+		expect(extractMintedDoconchainProjectUuid({ plotLink: opened, projectUuid: "fzCLHrGVlfkTcCE" })).toBe(
+			"fzCLHrGVlfkTcCE"
+		)
 	})
 
 	it("normalizes expanded edit-draft URLs with rm=true", () => {

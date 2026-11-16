@@ -121,6 +121,7 @@ import {
 	reviewPartiesFromDetails,
 	shouldGateQuicksignGeneratePlotLink,
 } from "./lib/quicksign-plot-signers"
+import { shouldClearEnpDoconchainTokenAfterPresignedPlotRecreate } from "./lib/quicksign-plot-recreate-policy"
 
 function formatEnpName(row: {
 	prefix: string | null
@@ -525,16 +526,26 @@ export class QuicksignService {
 		appointmentId: string
 		documentFileId: string
 		documentTitle: string
-	}): Promise<void> {
+	}): Promise<boolean> {
 		try {
-			await this.sendPreSignedPartyAttestationInvites(args)
+			return await this.sendPreSignedPartyAttestationInvites(args)
 		} catch (error) {
 			this.log.warn(
 				`Pre-signed attestation invites failed appointment=${args.appointmentId}: ${
 					error instanceof Error ? error.message : String(error)
 				}`
 			)
+			return this.principalSigningInviteAlreadySent(args.projectId)
 		}
+	}
+
+	private async principalSigningInviteAlreadySent(projectId: string): Promise<boolean> {
+		const [row] = await db
+			.select({ sentAt: quicksignProjects.principalSigningInviteSentAt })
+			.from(quicksignProjects)
+			.where(eq(quicksignProjects.id, projectId))
+			.limit(1)
+		return Boolean(row?.sentAt)
 	}
 
 	/**
@@ -547,14 +558,14 @@ export class QuicksignService {
 		appointmentId: string
 		documentFileId: string
 		documentTitle: string
-	}): Promise<void> {
+	}): Promise<boolean> {
 		const [apt] = await db
 			.select()
 			.from(appointments)
 			.where(eq(appointments.id, args.appointmentId))
 			.limit(1)
 		if (!apt || !requiresNotarialAttestation({ kind: apt.kind, sessionMode: apt.sessionMode })) {
-			return
+			return false
 		}
 
 		const parties = await this.ienAttestation.listPreSignedPartyAttestations(
@@ -562,10 +573,10 @@ export class QuicksignService {
 			args.documentFileId,
 			[]
 		)
-		if (!parties.length) return
+		if (!parties.length) return false
 
 		const claimedAt = await this.claimInviteSentFlag(args.projectId, "principalSigningInviteSentAt")
-		if (!claimedAt) return
+		if (!claimedAt) return true
 
 		const enpRow = await this.loadEnpRow(args.enpUserId)
 		const enpName = enpRow ? formatEnpName(enpRow) : "Your notary"
@@ -630,6 +641,7 @@ export class QuicksignService {
 				)
 			}
 		}
+		return true
 	}
 
 	/**
@@ -2810,6 +2822,7 @@ export class QuicksignService {
 		try {
 			let activeUuid = projectUuid
 			const maxPlotAttempts = 3
+			let didRecreatePresignedDraft = false
 
 			// Reuse the cached ENP token. Clearing it here mints a new DC login and
 			// invalidates the browser session from the previous plot → SESSION ENDED.
@@ -2861,8 +2874,9 @@ export class QuicksignService {
 						notarizationType: docAct?.notarizationType || reviewAct?.notarizationType,
 					})
 				}
-				if (isPreSigned) needsRecreate = true
-
+				// FIX-120523: do not force-recreate a still-valid initiate project just
+				// because it is pre-signed. Recreate only when status, API-integration,
+				// or notarial-act checks above already set needsRecreate.
 				if (needsRecreate) {
 					this.log.warn(
 						`Recreating draft DC project before first plot quicksign=${id} uuid=…${activeUuid.slice(-12)}`
@@ -2878,12 +2892,25 @@ export class QuicksignService {
 							activeContext: ctx.activeContext,
 						}
 					)
+					didRecreatePresignedDraft = isPreSigned
 				}
 			}
 
 			let plotLink: string | undefined
 			for (let attempt = 0; attempt < maxPlotAttempts; attempt++) {
 				try {
+					if (
+						shouldClearEnpDoconchainTokenAfterPresignedPlotRecreate({
+							isPreSigned,
+							didRecreateDraft: didRecreatePresignedDraft,
+						})
+					) {
+						// FIX-120523: remint the ENP bearer after a pre-signed recreate so
+						// the plot session is not bound to the discarded DocOnChain uuid.
+						// Scoped to this recreate only — a routine plot keeps the cache.
+						await this.dc.clearTokenCacheForEmail(enp.email)
+						didRecreatePresignedDraft = false
+					}
 					await ensurePlotSignersOnProject(activeUuid)
 					plotLink = await mintPlotLink(activeUuid)
 					break
@@ -2906,6 +2933,7 @@ export class QuicksignService {
 							activeContext: ctx.activeContext,
 						}
 					)
+					didRecreatePresignedDraft = isPreSigned
 				}
 			}
 			if (!plotLink) {
@@ -5284,8 +5312,9 @@ export class QuicksignService {
 			)
 		}
 
+		let presignedInvitesSent = false
 		if (isPreSigned) {
-			await this.trySendPreSignedPartyAttestationInvites({
+			presignedInvitesSent = await this.trySendPreSignedPartyAttestationInvites({
 				enpUserId: ctx.userId,
 				projectId: row.id,
 				appointmentId: sharedAppointmentId,
@@ -5332,7 +5361,7 @@ export class QuicksignService {
 			}
 		)
 
-		let signingLinksSent = isPreSigned
+		let signingLinksSent = presignedInvitesSent
 		if (!isPreSigned && !input.prepareOnly) {
 			signingLinksSent = await this.sendIenPrincipalSigningInvites({
 				ctx,
@@ -5428,8 +5457,9 @@ export class QuicksignService {
 				lobbyUrl: clientJoinUrl,
 			})
 
+		let presignedInvitesSent = false
 		if (isPreSigned) {
-			await this.trySendPreSignedPartyAttestationInvites({
+			presignedInvitesSent = await this.trySendPreSignedPartyAttestationInvites({
 				enpUserId: ctx.userId,
 				projectId: row.id,
 				appointmentId,
@@ -5439,7 +5469,7 @@ export class QuicksignService {
 		}
 
 		const signingLinksSent =
-			isPreSigned ||
+			presignedInvitesSent ||
 			Boolean(row.principalSigningInviteSentAt) ||
 			(options?.prepareOnly
 				? false
@@ -5769,8 +5799,9 @@ export class QuicksignService {
 					documentFileId: row.documentFileObjectId,
 				})
 			}
+			let presignedInvitesSent = false
 			if (isPreSigned) {
-				await this.trySendPreSignedPartyAttestationInvites({
+				presignedInvitesSent = await this.trySendPreSignedPartyAttestationInvites({
 					enpUserId: ctx.userId,
 					projectId: row.id,
 					appointmentId: apt.id,
@@ -5894,7 +5925,7 @@ export class QuicksignService {
 				enpSignDocumentUrl,
 				principalSignerStatus,
 				witnessSignerStatuses,
-				signingLinksSent: isPreSigned || signingLinksSent,
+				signingLinksSent: presignedInvitesSent || signingLinksSent,
 				signingComplete: progress.signingComplete,
 				registrySynced: progress.registrySynced,
 			}

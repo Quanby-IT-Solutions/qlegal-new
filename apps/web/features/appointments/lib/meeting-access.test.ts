@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest"
 import type { Appointment } from "@repo/contracts"
 
 import {
+	appointmentSessionReturnPath,
 	buildIenSignHref,
 	canAccessMeetingLobby,
+	ienInPersonReturnPath,
 	isInPersonQuicksignAppointment,
 	isSessionEndedForReschedule,
 	resolveDefaultIenSignDocumentFileId,
@@ -144,6 +146,44 @@ describe("canAccessMeetingLobby", () => {
 		expect(canAccessMeetingLobby(hybridIen, { viewerUserId: "client_123" })).toBe(false)
 		expect(viewerIsHybridIenBookingClient(hybridIen, "client_123")).toBe(true)
 		expect(viewerIsHybridIenBookingClient(hybridIen, "enp_123")).toBe(false)
+	})
+})
+
+describe("ienInPersonReturnPath", () => {
+	it("sends the ENP to the IEN session workspace and others to the appointment", () => {
+		expect(ienInPersonReturnPath({ isEnp: true, appointmentId: "apt_1" })).toBe("/ien-session")
+		expect(ienInPersonReturnPath({ isEnp: false, appointmentId: "apt_1" })).toBe(
+			"/appointments/apt_1"
+		)
+	})
+})
+
+describe("appointmentSessionReturnPath", () => {
+	it("does not send in-person QuickSign participants to the video meeting route", () => {
+		const appointment = { kind: "quicksign" as const, sessionMode: "in_person" as const }
+		expect(
+			appointmentSessionReturnPath({ appointmentId: "apt_1", appointment, isEnp: true })
+		).toBe("/ien-session")
+		expect(
+			appointmentSessionReturnPath({ appointmentId: "apt_1", appointment, isEnp: false })
+		).toBe("/appointments/apt_1")
+	})
+
+	it("keeps hybrid and remote sessions on the meeting route", () => {
+		expect(
+			appointmentSessionReturnPath({
+				appointmentId: "apt_1",
+				appointment: { kind: "quicksign", sessionMode: "hybrid" },
+				isEnp: true,
+			})
+		).toBe("/appointments/apt_1/meeting")
+		expect(
+			appointmentSessionReturnPath({
+				appointmentId: "apt_1",
+				appointment: { kind: "standard", sessionMode: "remote" },
+				isEnp: false,
+			})
+		).toBe("/appointments/apt_1/meeting")
 	})
 })
 

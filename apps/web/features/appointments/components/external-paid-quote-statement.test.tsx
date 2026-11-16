@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest"
 import {
 	FeeRemarksField,
 	quoteLineFeeRemarksForSubmit,
+	showSendQuoteFeeRemarks,
 	showSendQuoteZeroFeeControls,
 } from "./external-paid-quote-statement"
 
@@ -34,7 +35,9 @@ describe("FeeRemarksField", () => {
 })
 
 describe("send quote zero-fee controls", () => {
-	it("treats an empty or invalid fee as ₱0 and omits remarks once the fee is positive", () => {
+	it("shows remarks for any non-consultation fee and only requires them at ₱0", () => {
+		expect(showSendQuoteFeeRemarks(false)).toBe(true)
+		expect(showSendQuoteFeeRemarks(true)).toBe(false)
 		for (const feePhp of ["", "abc", "0"]) {
 			expect(showSendQuoteZeroFeeControls(feePhp, false)).toBe(true)
 		}
@@ -46,7 +49,7 @@ describe("send quote zero-fee controls", () => {
 				feeRemarks: "  Kept for the book  ",
 				isConsultation: false,
 			})
-		).toBeNull()
+		).toBe("Kept for the book")
 		expect(
 			quoteLineFeeRemarksForSubmit({
 				feePhp: "0",
@@ -68,5 +71,12 @@ describe("send quote zero-fee controls", () => {
 				isConsultation: true,
 			})
 		).toBe("Kept for the book")
+		expect(
+			quoteLineFeeRemarksForSubmit({
+				feePhp: "100",
+				feeRemarks: "   ",
+				isConsultation: false,
+			})
+		).toBeNull()
 	})
 })

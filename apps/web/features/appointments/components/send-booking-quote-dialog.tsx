@@ -92,6 +92,7 @@ import { computeQuotationPesoPreview } from "@/features/tokens/lib/session-quota
 import {
 	FeeRemarksField,
 	quoteLineFeeRemarksForSubmit,
+	showSendQuoteFeeRemarks,
 	showSendQuoteZeroFeeControls,
 	ZERO_CONSULTATION_FEE_HELPER,
 	ZERO_PLATFORM_FEE_HELPER,
@@ -518,6 +519,7 @@ export function SendBookingQuoteDialog({
 									const isDownloadBusy =
 										fileBusy?.id === line.fileObjectId && fileBusy.action === "download"
 									const anyFileBusy = fileBusy !== null
+									const showFeeRemarks = showSendQuoteFeeRemarks(isConsultationQuote)
 									const showZeroFeeControls = showSendQuoteZeroFeeControls(
 										line.feePhp,
 										isConsultationQuote
@@ -655,12 +657,12 @@ export function SendBookingQuoteDialog({
 													{feeHelpText ? (
 														<p className="text-muted-foreground text-xs">{feeHelpText}</p>
 													) : null}
-													{showZeroFeeControls ? (
+													{showFeeRemarks ? (
 														<FeeRemarksField
 															id={`booking-quote-fee-remarks-${line.fileObjectId}`}
 															value={line.feeRemarks}
 															onChange={feeRemarks => patchLine(line.fileObjectId, { feeRemarks })}
-															required
+															required={showZeroFeeControls}
 															disabled={sendQuote.isPending}
 														/>
 													) : null}

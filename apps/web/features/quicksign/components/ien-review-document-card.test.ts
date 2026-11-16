@@ -94,6 +94,30 @@ describe("resolveIenDocumentPartySigningStatus", () => {
 		).toBe(true)
 	})
 
+	it("does not treat a prepared pre-signed IEN appointment as links sent until invites go out", () => {
+		expect(
+			resolveEffectiveIenDocumentLinksSent({
+				isPreSigned: true,
+				appointmentPrepared: true,
+				inviteLinksSent: false,
+				meetingSigners: [
+					{ role: "principal", status: "signed", signedAt: "2026-11-04T01:00:00Z" },
+				],
+			})
+		).toBe(false)
+	})
+
+	it("treats pre-signed IEN links as sent only after the invite flag is set", () => {
+		expect(
+			resolveEffectiveIenDocumentLinksSent({
+				isPreSigned: true,
+				appointmentPrepared: true,
+				inviteLinksSent: true,
+				meetingSigners: [],
+			})
+		).toBe(true)
+	})
+
 	it("does not treat a prepare-only live IEN appointment as links sent", () => {
 		expect(
 			resolveEffectiveIenDocumentLinksSent({
