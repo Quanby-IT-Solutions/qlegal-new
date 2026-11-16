@@ -59,6 +59,9 @@ export interface DeriveGuidedStepsInput {
 	needsPhone: boolean
 	needsNotary: boolean
 	notaryPicked: boolean
+	/** ENP / on-behalf: walk “pick a client” before files. */
+	needsClient?: boolean
+	clientPicked?: boolean
 	fileCount: number
 	uploading: boolean
 	needsOfflineSlot: boolean
@@ -68,6 +71,10 @@ export interface DeriveGuidedStepsInput {
 	uploaderEmail: string | null | undefined
 	autofillAllDocuments: boolean
 	scheduledAt: string
+	/** Client upload shows the limit choice; on-behalf ENP upload does not. Default true. */
+	includeLimit?: boolean
+	/** Client details step has appointment; on-behalf does not. Default true. */
+	includeAppointment?: boolean
 }
 
 const FIELD_HINT_PICK = "Pick an option"
@@ -269,6 +276,17 @@ export function deriveGuidedSteps(input: DeriveGuidedStepsInput): GuidedStep[] {
 			anchor: "notary",
 		})
 	}
+	if (input.needsClient) {
+		request({
+			id: "client",
+			label: "Choose the client",
+			hint: "Search and pick who this upload is for",
+			kind: "auto",
+			valid: Boolean(input.clientPicked),
+			canContinue: false,
+			anchor: "client",
+		})
+	}
 	const filesReady = input.fileCount > 0 && !input.uploading
 	request({
 		id: "files",
@@ -279,16 +297,18 @@ export function deriveGuidedSteps(input: DeriveGuidedStepsInput): GuidedStep[] {
 		canContinue: false,
 		anchor: "files",
 	})
-	request({
-		id: "limit",
-		label: "Upload limit for this request",
-		hint: "Pick 25 MB or 50 MB, or keep the included 25 MB",
-		kind: "choice",
-		valid: true,
-		canContinue: true,
-		prefilled: true,
-		anchor: "limit",
-	})
+	if (input.includeLimit !== false) {
+		request({
+			id: "limit",
+			label: "Upload limit for this request",
+			hint: "Pick 25 MB or 50 MB, or keep the included 25 MB",
+			kind: "choice",
+			valid: true,
+			canContinue: true,
+			prefilled: true,
+			anchor: "limit",
+		})
+	}
 	request({
 		id: "next",
 		label: "Continue to Document details",
@@ -347,16 +367,18 @@ export function deriveGuidedSteps(input: DeriveGuidedStepsInput): GuidedStep[] {
 		}
 	})
 
-	steps.push({
-		id: "appointment",
-		wizard: "details",
-		label: "Appointment time",
-		hint: "Pick the date and time, then press Enter or Continue",
-		kind: "text",
-		valid: validateNotarizationAppointment(input.scheduledAt).valid,
-		canContinue: true,
-		prefilled: false,
-		anchor: "appointment",
-	})
+	if (input.includeAppointment !== false) {
+		steps.push({
+			id: "appointment",
+			wizard: "details",
+			label: "Appointment time",
+			hint: "Pick the date and time, then press Enter or Continue",
+			kind: "text",
+			valid: validateNotarizationAppointment(input.scheduledAt).valid,
+			canContinue: true,
+			prefilled: false,
+			anchor: "appointment",
+		})
+	}
 	return steps
 }

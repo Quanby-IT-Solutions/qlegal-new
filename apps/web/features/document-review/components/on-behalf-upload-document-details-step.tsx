@@ -20,6 +20,7 @@ import {
 } from "@/core/components/ui/alert-dialog"
 import { Button } from "@/core/components/ui/button"
 import { Checkbox } from "@/core/components/ui/checkbox"
+import { cn } from "@/core/lib/utils"
 
 import {
 	autofillPlansMatch,
@@ -63,8 +64,11 @@ import {
 	type UploadDraftAutofillPlan,
 	type UploaderIdentity,
 } from "../lib/upload-document-draft"
+import { deriveGuidedSteps } from "../lib/guided-upload-steps"
+import { useUploadGuide } from "../lib/use-upload-guide"
 import type { UploadedDocument } from "./documents-upload-step"
 import { UploadDocumentDetailsCard } from "./upload-document-details-card"
+import { UploadGuideBar, UploadGuideOverlay } from "./upload-guide-ui"
 
 export type OnBehalfUploadDocumentPayload = {
 	fileObjectId: string
@@ -137,9 +141,20 @@ export const OnBehalfUploadDocumentDetailsStep = React.forwardRef<
 		lockedMode?: DocumentNotarizationMode | null
 		enpName?: string | null
 		disabled?: boolean
+		/** Guided upload layer only — same fields when false/omitted. */
+		guided?: boolean
+		className?: string
 	}
 >(function OnBehalfUploadDocumentDetailsStep(
-	{ documents, uploader, lockedMode = null, enpName = null, disabled = false },
+	{
+		documents,
+		uploader,
+		lockedMode = null,
+		enpName = null,
+		disabled = false,
+		guided = false,
+		className,
+	},
 	ref
 ) {
 	const [notarizationByFile, setNotarizationByFile] = React.useState<
@@ -157,6 +172,8 @@ export const OnBehalfUploadDocumentDetailsStep = React.forwardRef<
 	const autofillMirroredSourceRef = React.useRef<NotarizationDocumentDetails | null>(null)
 	const autofillMirroredDraftRef = React.useRef<UploadDocumentDraft | null>(null)
 	const detailsSectionRef = React.useRef<HTMLElement | null>(null)
+	const guideScrollRef = React.useRef<HTMLDivElement>(null)
+	const guideRootRef = React.useRef<HTMLDivElement>(null)
 
 	React.useEffect(() => {
 		setDraftByFile(current => {
@@ -435,6 +452,39 @@ export const OnBehalfUploadDocumentDetailsStep = React.forwardRef<
 	const safeDocumentPage = clampQuoteDocumentPage(documentPageIndex, documents.length)
 	const renderedDocs = documents.map((doc, index) => ({ doc, index }))
 
+	const guideSteps = guided
+		? deriveGuidedSteps({
+				needsPhone: false,
+				needsNotary: false,
+				notaryPicked: false,
+				fileCount: documents.length,
+				uploading: false,
+				needsOfflineSlot: false,
+				offlineSlotPicked: false,
+				docs: documents.map(doc => ({
+					fileObjectId: doc.fileObjectId,
+					info: notarizationDetailsFor(doc.fileObjectId),
+					draft: draftFor(doc.fileObjectId),
+				})),
+				lockedMode,
+				uploaderEmail: uploader.email,
+				autofillAllDocuments,
+				scheduledAt: "",
+				includeLimit: false,
+				includeAppointment: false,
+			})
+		: []
+	const guide = useUploadGuide({
+		enabled: guided,
+		wizard: "details",
+		steps: guideSteps,
+		scrollRef: guideScrollRef,
+		rootRef: guideRootRef,
+		documentPage: safeDocumentPage,
+		showDocumentPage: index =>
+			setDocumentPageIndex(clampQuoteDocumentPage(index, documents.length)),
+	})
+
 	function goToDocument(nextIndex: number) {
 		setDocumentPageIndex(clampQuoteDocumentPage(nextIndex, documents.length))
 		requestAnimationFrame(() => {
@@ -449,190 +499,220 @@ export const OnBehalfUploadDocumentDetailsStep = React.forwardRef<
 		revealAndFocusFirstInvalidField(root)
 	}, [detailsErrorAttempt])
 
-	return (
-		<>
-			<section ref={detailsSectionRef} className="space-y-4">
-				<h3 className="text-sm font-semibold">Document details</h3>
-				{detailsAttempted && collectErrors().length > 0 ? (
-					<ul className="text-destructive list-disc space-y-1 pl-5 text-sm" role="alert">
-						{collectErrors().map((error, index) => (
-							<li key={`${index}-${error}`}>{error}</li>
-						))}
-					</ul>
-				) : null}
-				{documents.length >= 2 ? (
-					<div className="border-border/80 bg-muted/20 flex items-start gap-3 rounded-xl border px-3.5 py-3">
-						<Checkbox
-							checked={autofillAllDocuments}
-							disabled={disabled}
-							onCheckedChange={value => requestAutofill(value === true)}
-							aria-labelledby="on-behalf-autofill-all-documents-label"
-							aria-describedby="on-behalf-autofill-all-documents-help"
-							className="mt-0.5"
-						/>
-						<div className="min-w-0 space-y-1">
-							<span
-								id="on-behalf-autofill-all-documents-label"
-								className="text-sm leading-none font-medium"
-							>
-								Autofill all documents
-							</span>
-							<p
-								id="on-behalf-autofill-all-documents-help"
-								className="text-muted-foreground text-xs leading-relaxed"
-							>
-								Automatically copies the document type, name, notarial act, purpose, who signs,
-								meeting mode, and signer details from the first document to all other documents. You
-								can still edit each document afterward.
-							</p>
-						</div>
-					</div>
-				) : null}
-				{paginateDocuments ? (
-					<nav
-						aria-label="Uploaded documents"
-						className="flex w-full flex-wrap items-center justify-between gap-2"
-					>
-						<Button
-							type="button"
-							variant="outline"
-							size="sm"
-							className="shrink-0"
-							disabled={!canShowPreviousQuoteDocument(safeDocumentPage) || disabled}
-							onClick={() => goToDocument(safeDocumentPage - 1)}
-							aria-label="Show previous document"
+	const detailsBody = (
+		<section ref={detailsSectionRef} className="space-y-4">
+			<h3 className="text-sm font-semibold">Document details</h3>
+			{detailsAttempted && collectErrors().length > 0 ? (
+				<ul className="text-destructive list-disc space-y-1 pl-5 text-sm" role="alert">
+					{collectErrors().map((error, index) => (
+						<li key={`${index}-${error}`}>{error}</li>
+					))}
+				</ul>
+			) : null}
+			{documents.length >= 2 ? (
+				<div className="border-border/80 bg-muted/20 flex items-start gap-3 rounded-xl border px-3.5 py-3">
+					<Checkbox
+						checked={autofillAllDocuments}
+						disabled={disabled}
+						onCheckedChange={value => requestAutofill(value === true)}
+						aria-labelledby="on-behalf-autofill-all-documents-label"
+						aria-describedby="on-behalf-autofill-all-documents-help"
+						className="mt-0.5"
+					/>
+					<div className="min-w-0 space-y-1">
+						<span
+							id="on-behalf-autofill-all-documents-label"
+							className="text-sm leading-none font-medium"
 						>
-							Previous
-						</Button>
+							Autofill all documents
+						</span>
 						<p
-							aria-live="polite"
-							aria-atomic="true"
-							className="text-muted-foreground min-w-0 flex-1 text-center text-xs sm:text-sm"
+							id="on-behalf-autofill-all-documents-help"
+							className="text-muted-foreground text-xs leading-relaxed"
 						>
-							{quoteDocumentPositionLabel(safeDocumentPage, documents.length)}
+							Automatically copies the document type, name, notarial act, purpose, who signs,
+							meeting mode, and signer details from the first document to all other documents. You
+							can still edit each document afterward.
 						</p>
-						<Button
-							type="button"
-							variant="outline"
-							size="sm"
-							className="shrink-0"
-							disabled={!canShowNextQuoteDocument(safeDocumentPage, documents.length) || disabled}
-							onClick={() => goToDocument(safeDocumentPage + 1)}
-							aria-label="Show next document"
-						>
-							Next
-						</Button>
-					</nav>
-				) : null}
-				{renderedDocs.map(({ doc, index }) => {
-					const isActive = !paginateDocuments || index === safeDocumentPage
-					return (
-						<div
-							key={doc.fileObjectId}
-							className={isActive ? undefined : "hidden"}
-							aria-hidden={isActive ? undefined : true}
-						>
-							<UploadDocumentDetailsCard
-								index={index}
-								documentName={doc.displayName?.trim() || `Document ${index + 1}`}
-								info={notarizationDetailsFor(doc.fileObjectId)}
-								onInfoChange={value =>
-									setNotarizationByFile(current => {
-										const withUpdate = {
-											...current,
-											[doc.fileObjectId]: value,
-										}
-										const sourceId = documents[0]?.fileObjectId
-										if (!autofillAllDocuments || !sourceId || doc.fileObjectId !== sourceId) {
-											return withUpdate
-										}
-										const propagated = propagateAutofillDetailsWhileEnabled({
-											autofillEnabled: true,
-											documents,
-											detailsByFile: withUpdate,
-											pinnedIds: autofillPinnedDetailsIdsRef.current,
-											lastMirroredSource: autofillMirroredSourceRef.current,
-										})
-										autofillMirroredSourceRef.current = propagated.lastMirroredSource
-										return propagated.detailsByFile
+					</div>
+				</div>
+			) : null}
+			{paginateDocuments ? (
+				<nav
+					aria-label="Uploaded documents"
+					className="flex w-full flex-wrap items-center justify-between gap-2"
+				>
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						className="shrink-0"
+						disabled={!canShowPreviousQuoteDocument(safeDocumentPage) || disabled}
+						onClick={() => goToDocument(safeDocumentPage - 1)}
+						aria-label="Show previous document"
+					>
+						Previous
+					</Button>
+					<p
+						aria-live="polite"
+						aria-atomic="true"
+						className="text-muted-foreground min-w-0 flex-1 text-center text-xs sm:text-sm"
+					>
+						{quoteDocumentPositionLabel(safeDocumentPage, documents.length)}
+					</p>
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						className="shrink-0"
+						disabled={!canShowNextQuoteDocument(safeDocumentPage, documents.length) || disabled}
+						onClick={() => goToDocument(safeDocumentPage + 1)}
+						aria-label="Show next document"
+					>
+						Next
+					</Button>
+				</nav>
+			) : null}
+			{renderedDocs.map(({ doc, index }) => {
+				const isActive = !paginateDocuments || index === safeDocumentPage
+				return (
+					<div
+						key={doc.fileObjectId}
+						className={isActive ? undefined : "hidden"}
+						aria-hidden={isActive ? undefined : true}
+					>
+						<UploadDocumentDetailsCard
+							index={index}
+							documentName={doc.displayName?.trim() || `Document ${index + 1}`}
+							info={notarizationDetailsFor(doc.fileObjectId)}
+							onInfoChange={value =>
+								setNotarizationByFile(current => {
+									const withUpdate = {
+										...current,
+										[doc.fileObjectId]: value,
+									}
+									const sourceId = documents[0]?.fileObjectId
+									if (!autofillAllDocuments || !sourceId || doc.fileObjectId !== sourceId) {
+										return withUpdate
+									}
+									const propagated = propagateAutofillDetailsWhileEnabled({
+										autofillEnabled: true,
+										documents,
+										detailsByFile: withUpdate,
+										pinnedIds: autofillPinnedDetailsIdsRef.current,
+										lastMirroredSource: autofillMirroredSourceRef.current,
 									})
-								}
-								draft={draftFor(doc.fileObjectId)}
-								onDraftChange={next =>
-									setDraftByFile(current => {
-										const withUpdate = {
-											...current,
-											[doc.fileObjectId]: next,
-										}
-										const sourceId = documents[0]?.fileObjectId
-										if (!autofillAllDocuments || !sourceId || doc.fileObjectId !== sourceId) {
-											return withUpdate
-										}
-										const propagated = propagateUploadDraftAutofillWhileEnabled({
-											autofillEnabled: true,
-											documents,
-											draftsByFile: withUpdate,
-											uploader,
-											lockedMode,
-											pinnedIds: autofillPinnedDraftIdsRef.current,
-											lastMirroredSource: autofillMirroredDraftRef.current,
-										})
-										autofillMirroredDraftRef.current = propagated.lastMirroredSource
-										return propagated.draftsByFile
+									autofillMirroredSourceRef.current = propagated.lastMirroredSource
+									return propagated.detailsByFile
+								})
+							}
+							draft={draftFor(doc.fileObjectId)}
+							onDraftChange={next =>
+								setDraftByFile(current => {
+									const withUpdate = {
+										...current,
+										[doc.fileObjectId]: next,
+									}
+									const sourceId = documents[0]?.fileObjectId
+									if (!autofillAllDocuments || !sourceId || doc.fileObjectId !== sourceId) {
+										return withUpdate
+									}
+									const propagated = propagateUploadDraftAutofillWhileEnabled({
+										autofillEnabled: true,
+										documents,
+										draftsByFile: withUpdate,
+										uploader,
+										lockedMode,
+										pinnedIds: autofillPinnedDraftIdsRef.current,
+										lastMirroredSource: autofillMirroredDraftRef.current,
 									})
-								}
-								uploader={uploader}
-								notarizationType="acknowledgment"
-								lockedMode={lockedMode}
-								errors={draftErrorsByFile[doc.fileObjectId] ?? {}}
-								showErrors={detailsAttempted}
-								disabled={disabled}
-								enpName={enpName}
-							/>
-						</div>
-					)
-				})}
-			</section>
+									autofillMirroredDraftRef.current = propagated.lastMirroredSource
+									return propagated.draftsByFile
+								})
+							}
+							uploader={uploader}
+							notarizationType="acknowledgment"
+							lockedMode={lockedMode}
+							errors={draftErrorsByFile[doc.fileObjectId] ?? {}}
+							showErrors={detailsAttempted}
+							disabled={disabled}
+							enpName={enpName}
+							guided={guided}
+							holdPurposeError={guide.active}
+						/>
+					</div>
+				)
+			})}
+		</section>
+	)
 
-			<AlertDialog
-				open={autofillPreview !== null}
-				onOpenChange={open => {
-					if (!open) setAutofillPreview(null)
-				}}
+	const autofillDialog = (
+		<AlertDialog
+			open={autofillPreview !== null}
+			onOpenChange={open => {
+				if (!open) setAutofillPreview(null)
+			}}
+		>
+			<AlertDialogContent className="data-[size=default]:max-w-lg data-[size=default]:sm:max-w-lg">
+				<AlertDialogHeader>
+					<AlertDialogTitle>Overwrite document details?</AlertDialogTitle>
+					<AlertDialogDescription>
+						Some documents already have details that differ from the first document. Autofill
+						replaces only the fields listed here.
+					</AlertDialogDescription>
+				</AlertDialogHeader>
+				<ul className="max-h-64 space-y-3 overflow-y-auto text-left text-sm">
+					{groupAutofillOverwrites([
+						...(autofillPreview?.details.overwrites ?? []),
+						...(autofillPreview?.drafts.overwrites ?? []),
+					]).map(group => (
+						<li key={group.fileObjectId}>
+							<p className="font-medium">{group.documentName}</p>
+							<ul className="text-muted-foreground mt-1 list-disc space-y-1 pl-5">
+								{group.rows.map(row => (
+									<li key={`${row.field}-${row.label}`}>
+										{row.label}: {row.fromLabel} → {row.toLabel}
+									</li>
+								))}
+							</ul>
+						</li>
+					))}
+				</ul>
+				<AlertDialogFooter>
+					<AlertDialogCancel type="button">Cancel</AlertDialogCancel>
+					<AlertDialogAction type="button" onClick={confirmAutofill}>
+						Autofill and overwrite
+					</AlertDialogAction>
+				</AlertDialogFooter>
+			</AlertDialogContent>
+		</AlertDialog>
+	)
+
+	// Unguided callers (e.g. secretary) keep the original section-only layout.
+	if (!guided) {
+		return (
+			<>
+				{detailsBody}
+				{autofillDialog}
+			</>
+		)
+	}
+
+	return (
+		<div
+			ref={guideRootRef}
+			className={cn("flex min-h-0 flex-col", className)}
+			{...guide.handlers}
+		>
+			<div
+				ref={guideScrollRef}
+				className="relative min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-1 sm:px-6"
 			>
-				<AlertDialogContent className="data-[size=default]:max-w-lg data-[size=default]:sm:max-w-lg">
-					<AlertDialogHeader>
-						<AlertDialogTitle>Overwrite document details?</AlertDialogTitle>
-						<AlertDialogDescription>
-							Some documents already have details that differ from the first document. Autofill
-							replaces only the fields listed here.
-						</AlertDialogDescription>
-					</AlertDialogHeader>
-					<ul className="max-h-64 space-y-3 overflow-y-auto text-left text-sm">
-						{groupAutofillOverwrites([
-							...(autofillPreview?.details.overwrites ?? []),
-							...(autofillPreview?.drafts.overwrites ?? []),
-						]).map(group => (
-							<li key={group.fileObjectId}>
-								<p className="font-medium">{group.documentName}</p>
-								<ul className="text-muted-foreground mt-1 list-disc space-y-1 pl-5">
-									{group.rows.map(row => (
-										<li key={`${row.field}-${row.label}`}>
-											{row.label}: {row.fromLabel} → {row.toLabel}
-										</li>
-									))}
-								</ul>
-							</li>
-						))}
-					</ul>
-					<AlertDialogFooter>
-						<AlertDialogCancel type="button">Cancel</AlertDialogCancel>
-						<AlertDialogAction type="button" onClick={confirmAutofill}>
-							Autofill and overwrite
-						</AlertDialogAction>
-					</AlertDialogFooter>
-				</AlertDialogContent>
-			</AlertDialog>
-		</>
+				<UploadGuideOverlay guide={guide} />
+				{detailsBody}
+			</div>
+			<UploadGuideBar guide={guide} wizard="details" />
+			{autofillDialog}
+		</div>
 	)
 })
