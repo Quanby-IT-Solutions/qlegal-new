@@ -1,3 +1,4 @@
+import { Logger } from "@nestjs/common"
 import { PgDialect } from "drizzle-orm/pg-core"
 import { EgressStatus } from "livekit-server-sdk"
 
@@ -88,6 +89,7 @@ jest.mock("@/common/database/database.client", () => ({
 		select: jest.fn(),
 		insert: jest.fn(),
 		update: jest.fn(),
+		transaction: jest.fn(),
 	},
 }))
 
@@ -95,6 +97,7 @@ const mockDb = db as unknown as {
 	select: jest.Mock
 	insert: jest.Mock
 	update: jest.Mock
+	transaction: jest.Mock
 }
 
 const dialect = new PgDialect()
@@ -175,7 +178,8 @@ function rowMatches(row: Record<string, unknown>, whereArg: unknown): boolean {
 	const query = compiled(whereArg)
 	const equals = [...query.sql.matchAll(/\$(\d+) = \$(\d+)/g)]
 	const nulls = [...query.sql.matchAll(/\$(\d+) is null/g)]
-	if (equals.length + nulls.length === 0) {
+	const notNulls = [...query.sql.matchAll(/\$(\d+) is not null/g)]
+	if (equals.length + nulls.length + notNulls.length === 0) {
 		throw new Error(`Unhandled where SQL: ${query.sql} params=${JSON.stringify(query.params)}`)
 	}
 	for (const match of equals) {
@@ -186,6 +190,11 @@ function rowMatches(row: Record<string, unknown>, whereArg: unknown): boolean {
 	for (const match of nulls) {
 		const column = query.params[Number(match[1]) - 1]
 		if (typeof column !== "string" || (row[column] !== null && row[column] !== undefined))
+			return false
+	}
+	for (const match of notNulls) {
+		const column = query.params[Number(match[1]) - 1]
+		if (typeof column !== "string" || row[column] === null || row[column] === undefined)
 			return false
 	}
 	return true
@@ -225,6 +234,9 @@ describe("session recording rejoin", () => {
 	let interceptUpdate: ((patch: Record<string, unknown>) => "zero" | "throw" | undefined) | null =
 		null
 
+	/** When true, transactions run one at a time, like a row lock held until commit. */
+	let serializeTransactions = true
+
 	/** When true the appointment has no session room yet (first open). */
 	let noRoom = false
 	const insertedRooms: Record<string, unknown>[] = []
@@ -261,6 +273,7 @@ describe("session recording rejoin", () => {
 				return node
 			}
 			node.limit = passthrough
+			node.for = passthrough
 			node.innerJoin = passthrough
 			node.orderBy = passthrough
 			node.from = (next: unknown) => {
@@ -272,6 +285,16 @@ describe("session recording rejoin", () => {
 					.then(() => rowsFor(table, node.whereArg))
 					.then(resolve, reject)
 			return node
+		})
+
+		// A transaction runs against the same in-memory room. With `serializeTransactions` it also
+		// behaves like SELECT ... FOR UPDATE: the next transaction waits for the previous one.
+		let txQueue: Promise<unknown> = Promise.resolve()
+		mockDb.transaction.mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) => {
+			if (!serializeTransactions) return cb(mockDb)
+			const run = txQueue.then(() => cb(mockDb))
+			txQueue = run.catch(() => undefined)
+			return run
 		})
 
 		mockDb.update.mockImplementation(() => {
@@ -431,12 +454,13 @@ describe("session recording rejoin", () => {
 		nextEgress = 2
 		interceptUpdate = null
 		noRoom = false
+		serializeTransactions = true
 		insertedRooms.length = 0
 		jest.clearAllMocks()
 		installDb()
 	})
 
-	it.each([EgressStatus.EGRESS_STARTING, EgressStatus.EGRESS_ACTIVE, EgressStatus.EGRESS_ENDING])(
+	it.each([EgressStatus.EGRESS_STARTING, EgressStatus.EGRESS_ACTIVE])(
 		"keeps an in-flight egress (%s) without stopping or starting another",
 		async status => {
 			const { service, startRoomRecording, stopRoomRecording, getRoomRecording } = serviceFor()
@@ -457,6 +481,19 @@ describe("session recording rejoin", () => {
 			expect(links.size).toBe(0)
 		}
 	)
+
+	it("tells the caller to retry while the previous egress is still ending, not that one is active", async () => {
+		const { service, startRoomRecording, stopRoomRecording, getRoomRecording } = serviceFor()
+		getRoomRecording.mockResolvedValue({ status: EgressStatus.EGRESS_ENDING, fileResults: [] })
+
+		const result = await service.startServerRecording(ctx, "room-1")
+
+		expect(result).toMatchObject({ recordingActive: false, reason: "finalizing" })
+		expect(result.reason).not.toBe("already_active")
+		expect(stopRoomRecording).not.toHaveBeenCalled()
+		expect(startRoomRecording).not.toHaveBeenCalled()
+		expect(room.recordingEgressId).toBe("egress-1")
+	})
 
 	it("recovers the completed file and links it before starting the next segment", async () => {
 		const { service, getRoomRecording } = serviceFor()
@@ -1160,6 +1197,231 @@ describe("session recording rejoin", () => {
 				// The room is open again now, so another call must not bump it.
 				await service.ensureRoomForAppointment("apt-1")
 				expect(room.recordingSessionSeq).toBe(2)
+			})
+		})
+	})
+
+	describe("segment end time, reopen race and giving up on a lost file", () => {
+		const ns = (iso: string) => BigInt(new Date(iso).getTime()) * 1_000_000n
+		const endedFile = (iso: string) => async () => {
+			trace.push("recover")
+			const base = fileResult("commission-hearings/qlegal-apt-apt-1/111.mp4")
+			return { ...base, info: { ...base.info, endedAt: ns(iso) } }
+		}
+
+		afterEach(() => {
+			jest.useRealTimers()
+			jest.restoreAllMocks()
+		})
+
+		describe("H1: the segment ends when LiveKit ended the egress, not when we finalize it", () => {
+			it("banks 30 minutes, not 5 hours, when a rejoin comes hours after the room emptied", async () => {
+				jest.useFakeTimers({ now: new Date("2026-11-14T06:00:00.000Z") })
+				const { service, getRoomRecording } = serviceFor(endedFile("2026-11-14T01:30:00.000Z"))
+				// Egress started 01:00, LiveKit ended it 01:30, the next join is at 06:00.
+				getRoomRecording.mockResolvedValue({
+					status: EgressStatus.EGRESS_COMPLETE,
+					fileResults: [],
+					endedAt: ns("2026-11-14T01:30:00.000Z"),
+				})
+
+				const result = await service.startServerRecording(ctx, "room-1")
+
+				expect(result.reason).toBe("started")
+				expect(room.recordingPriorEgressMinutes).toBe(30)
+				// The new segment starts fresh at the rejoin time.
+				expect(room.recordingStartedAt?.toISOString()).toBe("2026-11-14T06:00:00.000Z")
+			})
+
+			it("stamps recordingStoppedAt with the egress end when ending the room late", async () => {
+				jest.useFakeTimers({ now: new Date("2026-11-14T06:00:00.000Z") })
+				const { service } = serviceFor(endedFile("2026-11-14T01:30:00.000Z"))
+
+				await service.endRoomForAppointment("apt-1")
+
+				expect(room.recordingStoppedAt?.toISOString()).toBe("2026-11-14T01:30:00.000Z")
+			})
+
+			it("banks a failed egress up to its real end too, though it was never finalized", async () => {
+				jest.useFakeTimers({ now: new Date("2026-11-14T06:00:00.000Z") })
+				const { service, getRoomRecording } = serviceFor(async () => {
+					throw new Error("LiveKit egress egress-1 failed: encoder")
+				})
+				getRoomRecording.mockResolvedValue({
+					status: EgressStatus.EGRESS_FAILED,
+					fileResults: [],
+					endedAt: ns("2026-11-14T01:20:00.000Z"),
+				})
+
+				const result = await service.startServerRecording(ctx, "room-1")
+
+				expect(result.reason).toBe("started")
+				expect(room.recordingPriorEgressMinutes).toBe(20)
+			})
+
+			it("falls back to now only when the egress carries no end time", async () => {
+				jest.useFakeTimers({ now: new Date("2026-11-14T02:00:00.000Z") })
+				const { service } = serviceFor()
+
+				await service.endRoomForAppointment("apt-1")
+
+				expect(room.recordingStoppedAt?.toISOString()).toBe("2026-11-14T02:00:00.000Z")
+			})
+
+			it("a reopen after hours banks the egress end, not the reopen time", async () => {
+				jest.useFakeTimers({ now: new Date("2026-11-14T09:00:00.000Z") })
+				const { service } = serviceFor(endedFile("2026-11-14T01:45:00.000Z"))
+				room = {
+					...freshRoom(),
+					endedAt: new Date("2026-11-14T02:00:00.000Z"),
+					recordingStoppedAt: null,
+				}
+
+				await service.ensureRoomForAppointment("apt-1")
+
+				expect(room.recordingPriorEgressMinutes).toBe(45)
+				expect(room.recordingSessionSeq).toBe(2)
+			})
+
+			it("an open segment whose finalize fails still banks real minutes at reopen (not 0)", async () => {
+				jest.useFakeTimers({ now: new Date("2026-11-14T02:00:00.000Z") })
+				const { service } = serviceFor(async () => {
+					throw new Error("no file")
+				})
+				room = {
+					...freshRoom(),
+					endedAt: new Date("2026-11-14T02:00:00.000Z"),
+					recordingStoppedAt: null,
+				}
+
+				await service.ensureRoomForAppointment("apt-1")
+
+				expect(room.recordingPriorEgressMinutes).toBe(60)
+			})
+		})
+
+		describe("M1: a reschedule reopen is one atomic, once-only step", () => {
+			it("two simultaneous reopens bump the run once and bank the segment once", async () => {
+				const { service } = serviceFor(endedFile("2026-11-14T01:30:00.000Z"))
+				room = {
+					...freshRoom(),
+					endedAt: new Date("2026-11-14T02:00:00.000Z"),
+					recordingStoppedAt: null,
+				}
+
+				await Promise.all([
+					service.ensureRoomForAppointment("apt-1"),
+					service.ensureRoomForAppointment("apt-1"),
+				])
+
+				expect(room.recordingSessionSeq).toBe(2)
+				expect(room.recordingPriorEgressMinutes).toBe(30)
+				expect(room.endedAt).toBeNull()
+				expect(links.size).toBe(1)
+			})
+
+			it("even without the row lock the conditional update lets only one reopen win", async () => {
+				serializeTransactions = false
+				installDb()
+				const { service } = serviceFor(endedFile("2026-11-14T01:30:00.000Z"))
+				room = {
+					...freshRoom(),
+					endedAt: new Date("2026-11-14T02:00:00.000Z"),
+					recordingStoppedAt: null,
+				}
+
+				await Promise.all([
+					service.ensureRoomForAppointment("apt-1"),
+					service.ensureRoomForAppointment("apt-1"),
+					service.ensureRoomForAppointment("apt-1"),
+				])
+
+				expect(room.recordingSessionSeq).toBe(2)
+				expect(room.recordingPriorEgressMinutes).toBe(30)
+			})
+
+			it("does nothing when the room was already reopened by someone else", async () => {
+				const { service } = serviceFor()
+				room = { ...freshRoom(), endedAt: null, recordingSessionSeq: 2 }
+				const before = { ...room }
+
+				await service.ensureRoomForAppointment("apt-1")
+
+				expect(room.recordingSessionSeq).toBe(2)
+				expect(room.recordingEgressId).toBe(before.recordingEgressId)
+			})
+
+			it("runs the finalize, the bank and the bump inside one transaction", async () => {
+				const { service } = serviceFor()
+				room = {
+					...freshRoom(),
+					endedAt: new Date("2026-11-14T02:00:00.000Z"),
+					recordingStoppedAt: null,
+				}
+
+				await service.ensureRoomForAppointment("apt-1")
+
+				expect(mockDb.transaction).toHaveBeenCalledTimes(1)
+			})
+
+			it("a 0-row reopen update changes nothing and reports no bump", async () => {
+				const { service } = serviceFor()
+				room = {
+					...freshRoom(),
+					endedAt: new Date("2026-11-14T02:00:00.000Z"),
+					recordingStoppedAt: new Date("2026-11-14T02:00:00.000Z"),
+				}
+				interceptUpdate = patch =>
+					"endedAt" in patch && patch.endedAt === null ? "zero" : undefined
+
+				await service.ensureRoomForAppointment("apt-1")
+
+				expect(room.recordingSessionSeq).toBe(1)
+				expect(room.endedAt).not.toBeNull()
+			})
+		})
+
+		describe("M2: a finished egress with no usable file cannot block recording forever", () => {
+			const noFile = async () => {
+				trace.push("recover")
+				throw new Error("LiveKit egress egress-1 did not return a completed file result (status 3)")
+			}
+
+			it("keeps retrying while the egress ended only minutes ago", async () => {
+				jest.useFakeTimers({ now: new Date("2026-11-14T02:00:00.000Z") })
+				const { service, startRoomRecording, getRoomRecording } = serviceFor(noFile)
+				getRoomRecording.mockResolvedValue({
+					status: EgressStatus.EGRESS_COMPLETE,
+					fileResults: [],
+					endedAt: ns("2026-11-14T01:55:00.000Z"),
+				})
+
+				const result = await service.startServerRecording(ctx, "room-1")
+
+				expect(result).toMatchObject({ recordingActive: false, reason: "failed" })
+				expect(startRoomRecording).not.toHaveBeenCalled()
+				expect(room.recordingEgressId).toBe("egress-1")
+			})
+
+			it("gives up after the cap, logs an error, releases the slot and starts a new segment", async () => {
+				jest.useFakeTimers({ now: new Date("2026-11-14T04:00:00.000Z") })
+				const error = jest.spyOn(Logger.prototype, "error").mockImplementation(() => undefined)
+				const { service, startRoomRecording, getRoomRecording } = serviceFor(noFile)
+				getRoomRecording.mockResolvedValue({
+					status: EgressStatus.EGRESS_COMPLETE,
+					fileResults: [],
+					endedAt: ns("2026-11-14T01:30:00.000Z"),
+				})
+
+				const result = await service.startServerRecording(ctx, "room-1")
+
+				expect(result).toMatchObject({ recordingActive: true, reason: "started" })
+				expect(startRoomRecording).toHaveBeenCalledTimes(1)
+				expect(room.recordingEgressId).toBe("egress-2")
+				expect(links.size).toBe(0)
+				// The lost segment is still billed up to its real end.
+				expect(room.recordingPriorEgressMinutes).toBe(30)
+				expect(error).toHaveBeenCalledWith(expect.stringContaining("Giving up on egress egress-1"))
 			})
 		})
 	})

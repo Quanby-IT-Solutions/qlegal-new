@@ -275,6 +275,7 @@ export const StartSessionRecordingResultSchema = z.object({
 			"ended",
 			"finalized",
 			"failed",
+			"finalizing",
 			"skipped",
 		])
 		.optional(),

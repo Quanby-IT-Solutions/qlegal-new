@@ -1,7 +1,7 @@
 import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto"
 import { ORPCError } from "@orpc/server"
-import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm"
 import { EgressStatus } from "livekit-server-sdk"
 
 import {
@@ -80,7 +80,12 @@ import {
 	loadReviewManagedParticipants,
 	REVIEW_MANAGED_PARTICIPANTS_LOCKED_MESSAGE,
 } from "./lib/is-review-managed-appointment"
-import { priorEgressMinutesAfterClosingSegment } from "./lib/recording-egress-minutes"
+import { isRecordingClaim, RECORDING_CLAIM_PREFIX } from "./lib/recording-claim"
+import {
+	egressEndedAt,
+	egressHasEndedAt,
+	priorEgressMinutesAfterClosingSegment,
+} from "./lib/recording-egress-minutes"
 import { hasRecentAllowedLocationAudit } from "./location-verification.service"
 import { SessionSignerQueueService } from "./session-signer-queue.service"
 
@@ -105,14 +110,15 @@ function mapSessionStatus(
 	return "scheduled"
 }
 
-/** Placeholder stored in `recording_egress_id` while one request is starting LiveKit egress. */
-const RECORDING_CLAIM_PREFIX = "claiming:"
 /** A claim older than this is treated as abandoned (the process died between claim and start). */
 const RECORDING_CLAIM_STALE_MS = 2 * 60 * 1000
 
-function isRecordingClaim(egressId: string): boolean {
-	return egressId.startsWith(RECORDING_CLAIM_PREFIX)
-}
+/**
+ * A LiveKit egress that finished but whose file never turned up is retried on every rejoin for
+ * this long (the upload may just be slow). After that the segment is given up on, so it cannot
+ * block recording for the rest of the meeting.
+ */
+const RECORDING_FINALIZE_GIVE_UP_MS = 30 * 60 * 1000
 
 function isStaleRecordingClaim(claimedAt: Date | null): boolean {
 	return !claimedAt || Date.now() - claimedAt.getTime() > RECORDING_CLAIM_STALE_MS
@@ -171,53 +177,86 @@ export class SessionsService {
 			if (existing.endedAt) {
 				/**
 				 * A reschedule is a brand-new meeting, so it must start with fresh recording state and
-				 * record into its own run. If the previous run's egress was never finalized (finalize
-				 * failed when the room ended), finalize it now, while the room still carries the old
-				 * run number, so that recording is linked to the old run before the state is cleared.
+				 * record into its own run. Everything happens in ONE transaction with the room row
+				 * locked: a leftover egress that was never finalized is finalized into the old run
+				 * (the room still carries the old run number), its minutes are banked, and the run
+				 * goes up. Two requests reopening at once therefore bump the run once: the second
+				 * one waits for the lock, sees the room already open and does nothing.
 				 */
-				if (
-					existing.recordingEgressId &&
-					!existing.recordingStoppedAt &&
-					!isRecordingClaim(existing.recordingEgressId)
-				) {
-					try {
-						const finalized = await this.finalizeActiveEgressRecording(existing, apt)
-						if (!finalized.finalized) {
+				await db.transaction(async tx => {
+					const [locked] = await tx
+						.select()
+						.from(sessionRooms)
+						.where(eq(sessionRooms.id, existing.id))
+						.for("update")
+						.limit(1)
+					if (!locked?.endedAt) return
+
+					let segmentEndedAt: Date | null = null
+					if (
+						locked.recordingEgressId &&
+						!locked.recordingStoppedAt &&
+						!isRecordingClaim(locked.recordingEgressId)
+					) {
+						try {
+							const finalized = await this.finalizeActiveEgressRecording(
+								locked,
+								apt,
+								tx as unknown as typeof db
+							)
+							segmentEndedAt = finalized.endedAt
+							if (!finalized.finalized) {
+								this.log.error(
+									`Reopening room ${locked.id}: previous run's egress ${locked.recordingEgressId} could not be finalized; its file stays in storage but is not linked`
+								)
+							}
+						} catch (e) {
+							const msg = e instanceof Error ? e.message : String(e)
 							this.log.error(
-								`Reopening room ${existing.id}: previous run's egress ${existing.recordingEgressId} could not be finalized; its file stays in storage but is not linked`
+								`Reopening room ${locked.id}: finalizing egress ${locked.recordingEgressId} failed: ${msg}`
 							)
 						}
-					} catch (e) {
-						const msg = e instanceof Error ? e.message : String(e)
-						this.log.error(
-							`Reopening room ${existing.id}: finalizing egress ${existing.recordingEgressId} failed: ${msg}`
-						)
+						// Whatever happened above, the old segment is over: give an unfinalized one a
+						// real end so its minutes are banked (not 0, and not "until now").
+						await tx
+							.update(sessionRooms)
+							.set({ recordingStoppedAt: segmentEndedAt ?? now })
+							.where(
+								and(
+									eq(sessionRooms.id, locked.id),
+									isNull(sessionRooms.recordingStoppedAt),
+									isNotNull(sessionRooms.recordingStartedAt),
+									eq(sessionRooms.recordingEgressId, locked.recordingEgressId)
+								)
+							)
 					}
-				}
-				await db
-					.update(sessionRooms)
-					.set({
-						endedAt: null,
-						startedAt: now,
-						// Each reopen is a new run: its recordings are grouped apart from earlier runs.
-						recordingSessionSeq: sql`${sessionRooms.recordingSessionSeq} + 1`,
-						recordingEgressSessionSeq: null,
-						// Bank the ended segment's egress minutes before its columns are cleared.
-						recordingPriorEgressMinutes: priorEgressMinutesAfterClosingSegment(),
-						// Keep historical recordings in appointment_documents. These columns
-						// describe only the active recording lifecycle of this room.
-						recordingEgressId: null,
-						recordingStartedAt: null,
-						recordingFileObjectId: null,
-						recordingStoppedAt: null,
-						meetingEndsAt: null,
-						timeBlocksCharged: 0,
-						extensionRequestedAt: null,
-						meetingPausedAt: null,
-						meetingPausedByUserId: null,
-						updatedAt: now,
-					})
-					.where(eq(sessionRooms.id, existing.id))
+					await tx
+						.update(sessionRooms)
+						.set({
+							endedAt: null,
+							startedAt: now,
+							// Each reopen is a new run: its recordings are grouped apart from earlier runs.
+							recordingSessionSeq: sql`${sessionRooms.recordingSessionSeq} + 1`,
+							recordingEgressSessionSeq: null,
+							// Bank the ended segment's egress minutes before its columns are cleared.
+							recordingPriorEgressMinutes: priorEgressMinutesAfterClosingSegment(),
+							// Keep historical recordings in appointment_documents. These columns
+							// describe only the active recording lifecycle of this room.
+							recordingEgressId: null,
+							recordingStartedAt: null,
+							recordingFileObjectId: null,
+							recordingStoppedAt: null,
+							meetingEndsAt: null,
+							timeBlocksCharged: 0,
+							extensionRequestedAt: null,
+							meetingPausedAt: null,
+							meetingPausedByUserId: null,
+							updatedAt: now,
+						})
+						// Only an ended room is reopened (and bumped), however many requests race here.
+						.where(and(eq(sessionRooms.id, locked.id), isNotNull(sessionRooms.endedAt)))
+						.returning({ id: sessionRooms.id })
+				})
 				return
 			}
 			/**
@@ -315,9 +354,11 @@ export class SessionsService {
 			!isRecordingClaim(room.recordingEgressId)
 		)
 
+		let segmentEndedAt: Date | null = null
 		if (apt && hadActiveEgress) {
 			const finalized = await this.finalizeActiveEgressRecording(room, apt)
 			recordingFileObjectId = finalized.fileObjectId
+			segmentEndedAt = finalized.endedAt
 			if (!finalized.finalized) {
 				this.log.warn(`Recording finalization remains retryable for room ${room.id}`)
 			}
@@ -329,7 +370,9 @@ export class SessionsService {
 				endedAt: now,
 				recordingFileObjectId,
 				recordingStoppedAt:
-					apt && hadActiveEgress && recordingFileObjectId ? now : room.recordingStoppedAt,
+					apt && hadActiveEgress && recordingFileObjectId
+						? (segmentEndedAt ?? now)
+						: room.recordingStoppedAt,
 				updatedAt: now,
 			})
 			.where(eq(sessionRooms.id, room.id))
@@ -353,7 +396,11 @@ export class SessionsService {
 		}
 
 		try {
-			await this.livekitUsage.finalizeRoomUsage(room.id, now)
+			await this.livekitUsage.finalizeRoomUsage(room.id, now, {
+				// A segment that could not be finalized is still open: it ended when LiveKit ended
+				// the egress (when known), else when the room ended.
+				openSegmentEndedAt: segmentEndedAt,
+			})
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.warn(`LiveKit usage finalize failed for room ${room.id}: ${msg}`)
@@ -648,6 +695,7 @@ export class SessionsService {
 				| "ended"
 				| "finalized"
 				| "failed"
+				| "finalizing"
 				| "skipped"
 			message: string | null
 			recordingStartedAt: string | null
@@ -678,6 +726,7 @@ export class SessionsService {
 			| "ended"
 			| "finalized"
 			| "failed"
+			| "finalizing"
 			| "skipped"
 		message: string | null
 		recordingStartedAt: string | null
@@ -783,32 +832,54 @@ export class SessionsService {
 					const egress = await this.egress.getRoomRecording(storedEgressId)
 					// `null` means LiveKit has no such egress: nothing is recording, so it is not
 					// "active" and there is nothing to stop or link. Start a new segment.
+					let endedAt: Date | null = null
 					if (egress) {
 						if (
-							[
-								EgressStatus.EGRESS_STARTING,
-								EgressStatus.EGRESS_ACTIVE,
-								EgressStatus.EGRESS_ENDING,
-							].includes(egress.status)
+							egress.status === EgressStatus.EGRESS_STARTING ||
+							egress.status === EgressStatus.EGRESS_ACTIVE
 						) {
 							return alreadyActive
 						}
+						if (egress.status === EgressStatus.EGRESS_ENDING) {
+							// Still shutting down: not recording, and not finished either. Tell the caller to
+							// try again shortly instead of claiming a recording is active.
+							return {
+								recordingActive: false,
+								reason: "finalizing",
+								message:
+									"The previous session recording is still finishing. Please try again shortly.",
+								recordingStartedAt: room.recordingStartedAt?.toISOString() ?? null,
+							}
+						}
 						const finalized = aptSnapshot
 							? await this.finalizeActiveEgressRecording(room, aptSnapshot)
-							: { fileObjectId: null, finalized: false }
+							: { fileObjectId: null, finalized: false, endedAt: null }
+						endedAt =
+							finalized.endedAt ??
+							(egressHasEndedAt(egress) ? egressEndedAt(egress, room.recordingStartedAt) : null)
 						if (
 							!finalized.finalized &&
 							![EgressStatus.EGRESS_FAILED, EgressStatus.EGRESS_ABORTED].includes(egress.status)
 						) {
-							return {
-								recordingActive: false,
-								reason: "failed",
-								message: "The previous session recording is still being finalized.",
-								recordingStartedAt: room.recordingStartedAt?.toISOString() ?? null,
+							// COMPLETE (or limit reached) but no usable file yet. Retry while the upload may
+							// still be arriving; give up once it has been too long, so one lost file cannot
+							// block recording for the rest of the meeting.
+							// Without a known end time there is nothing to measure the age from: keep retrying.
+							const sinceEnd = endedAt ? Date.now() - endedAt.getTime() : 0
+							if (sinceEnd <= RECORDING_FINALIZE_GIVE_UP_MS) {
+								return {
+									recordingActive: false,
+									reason: "failed",
+									message: "The previous session recording is still being finalized.",
+									recordingStartedAt: room.recordingStartedAt?.toISOString() ?? null,
+								}
 							}
+							this.log.error(
+								`Giving up on egress ${storedEgressId} for room ${room.id}: it ended ${Math.round(sinceEnd / 60000)} min ago and no recording file was produced. Releasing the slot; nothing is linked for that segment.`
+							)
 						}
 					}
-					await this.releaseRecordingSlot(room.id, storedEgressId)
+					await this.releaseRecordingSlot(room.id, storedEgressId, endedAt)
 				} catch (e) {
 					const msg = e instanceof Error ? e.message : String(e)
 					this.log.warn(`Could not reconcile LiveKit egress ${storedEgressId}: ${msg}`)
@@ -913,8 +984,30 @@ export class SessionsService {
 	 * Conditional on that value, so it never clears a slot another request has since taken.
 	 * The recordings themselves live in appointment_documents and are not touched.
 	 */
-	private async releaseRecordingSlot(sessionRoomId: string, expectedEgressId: string) {
+	private async releaseRecordingSlot(
+		sessionRoomId: string,
+		expectedEgressId: string,
+		/**
+		 * When the egress being released really ended, if it was never finalized (so no stop
+		 * time is stored). It is stamped first so the segment's minutes are banked up to the real
+		 * end, not to now. Omit it for a claim placeholder or an egress LiveKit no longer knows.
+		 */
+		endedAt?: Date | null
+	) {
 		const now = new Date()
+		if (endedAt && !isRecordingClaim(expectedEgressId)) {
+			await db
+				.update(sessionRooms)
+				.set({ recordingStoppedAt: endedAt })
+				.where(
+					and(
+						eq(sessionRooms.id, sessionRoomId),
+						eq(sessionRooms.recordingEgressId, expectedEgressId),
+						isNull(sessionRooms.recordingStoppedAt),
+						isNotNull(sessionRooms.recordingStartedAt)
+					)
+				)
+		}
 		await db
 			.update(sessionRooms)
 			.set({
@@ -1059,32 +1152,38 @@ export class SessionsService {
 			kind: (typeof appointments.$inferSelect)["kind"]
 			clientRecordingRequested: boolean
 			enpRecordingRequested: boolean
-		}
-	): Promise<{ fileObjectId: string | null; finalized: boolean }> {
+		},
+		/** The executor to use: a transaction when the caller holds the room row locked. */
+		dbx: typeof db = db
+	): Promise<{ fileObjectId: string | null; finalized: boolean; endedAt: Date | null }> {
 		const now = new Date()
 		if (
 			!room.recordingEgressId ||
 			room.recordingStoppedAt ||
 			isRecordingClaim(room.recordingEgressId)
 		) {
-			return { fileObjectId: room.recordingFileObjectId, finalized: true }
+			return { fileObjectId: room.recordingFileObjectId, finalized: true, endedAt: null }
 		}
 
 		let recordingFileObjectId = room.recordingFileObjectId
 		let finalized = false
+		// When the egress really ended (LiveKit ends it when the room empties), not when we got
+		// around to finalizing it: a rejoin hours later must not bank those hours.
+		let segmentEndedAt: Date | null = null
 		try {
 			const stopped = await this.egress.stopRoomRecording(room.recordingEgressId)
+			segmentEndedAt = egressEndedAt(stopped.info, room.recordingStartedAt, now)
 			const fileInfo = stopped.info.fileResults[0]
 			const rawKey = stopped.s3Key ?? fileInfo?.filename ?? ""
 			const s3Key = rawKey ? normalizeLogicalFileKey("qlegal-sessions", rawKey) : ""
 			if (s3Key) {
-				const [enp] = await db
+				const [enp] = await dbx
 					.select({ subOrgId: enpProfiles.subOrgId })
 					.from(enpProfiles)
 					.where(eq(enpProfiles.userId, apt.enpUserId))
 					.limit(1)
 				if (enp?.subOrgId) {
-					const existingRecording = await db
+					const existingRecording = await dbx
 						.select({ fileObjectId: appointmentDocuments.fileObjectId })
 						.from(appointmentDocuments)
 						.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
@@ -1101,14 +1200,14 @@ export class SessionsService {
 					if (existingRecording[0]?.fileObjectId) {
 						recordingFileObjectId = existingRecording[0].fileObjectId
 					} else {
-						const [existingFile] = await db
+						const [existingFile] = await dbx
 							.select({ id: fileObjects.id })
 							.from(fileObjects)
 							.where(and(eq(fileObjects.s3Key, s3Key), isNull(fileObjects.deletedAt)))
 							.limit(1)
 						const [file] = existingFile
 							? [existingFile]
-							: await db
+							: await dbx
 									.insert(fileObjects)
 									.values({
 										subOrgId: enp.subOrgId,
@@ -1127,7 +1226,7 @@ export class SessionsService {
 									.returning({ id: fileObjects.id })
 						recordingFileObjectId = file?.id ?? recordingFileObjectId
 						if (recordingFileObjectId) {
-							await db
+							await dbx
 								.insert(appointmentDocuments)
 								.values({
 									appointmentId: apt.id,
@@ -1190,11 +1289,11 @@ export class SessionsService {
 		}
 
 		if (finalized) {
-			await db
+			await dbx
 				.update(sessionRooms)
 				.set({
 					recordingFileObjectId,
-					recordingStoppedAt: now,
+					recordingStoppedAt: segmentEndedAt ?? now,
 					meetingPausedAt: null,
 					meetingPausedByUserId: null,
 					updatedAt: now,
@@ -1210,7 +1309,7 @@ export class SessionsService {
 				)
 		}
 
-		return { fileObjectId: recordingFileObjectId, finalized }
+		return { fileObjectId: recordingFileObjectId, finalized, endedAt: segmentEndedAt }
 	}
 
 	/**

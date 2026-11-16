@@ -96,6 +96,7 @@ export function useStartSessionRecordingMutation() {
 					| "ended"
 					| "finalized"
 					| "failed"
+					| "finalizing"
 					| "skipped"
 				message?: string | null
 				recordingStartedAt?: string | null
