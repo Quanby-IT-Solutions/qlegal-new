@@ -590,6 +590,32 @@ describe("session recording rejoin", () => {
 			jest.setSystemTime(Date.now() + 61_000)
 			await expect(service.startServerRecording(guestCtx, "room-1")).resolves.toBeDefined()
 		})
+
+		it("shares the 30/60s budget for one user across two service instances, and not with another user", async () => {
+			const shared = limiter()
+			const first = serviceFor(undefined, shared)
+			const second = serviceFor(undefined, shared)
+			const ending = { status: EgressStatus.EGRESS_ENDING, fileResults: [] }
+			first.getRoomRecording.mockResolvedValue(ending)
+			second.getRoomRecording.mockResolvedValue(ending)
+
+			for (let i = 0; i < 15; i += 1) {
+				await first.service.startServerRecording(guestCtx, "room-1")
+			}
+			for (let i = 0; i < 15; i += 1) {
+				await second.service.startServerRecording(guestCtx, "room-1")
+			}
+
+			await expect(second.service.startServerRecording(guestCtx, "room-1")).rejects.toMatchObject({
+				code: "TOO_MANY_REQUESTS",
+			})
+			await expect(first.service.startServerRecording(guestCtx, "room-1")).rejects.toMatchObject({
+				code: "TOO_MANY_REQUESTS",
+			})
+			await expect(second.service.startServerRecording(ctx, "room-1")).resolves.toMatchObject({
+				reason: "finalizing",
+			})
+		})
 	})
 
 	it("recovers the completed file and links it before starting the next segment", async () => {

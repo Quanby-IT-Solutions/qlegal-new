@@ -68,6 +68,22 @@ describe("useRecordingStart", () => {
 		expect(startRecording).toHaveBeenCalledTimes(1)
 	})
 
+	it("keeps the slot when the server says the recording is already active", async () => {
+		const startRecording = vi.fn<(roomId: string) => Promise<Result>>()
+		startRecording.mockResolvedValue({ recordingActive: true, reason: "already_active" })
+		const { result } = renderHook(() => useRecordingStart("apt-1", startRecording))
+
+		await act(async () => {
+			await onConnected(result.current)
+		})
+		let again: Awaited<ReturnType<typeof onConnected>> = null
+		await act(async () => {
+			again = await onConnected(result.current)
+		})
+		expect(again).toBe("skipped")
+		expect(startRecording).toHaveBeenCalledTimes(1)
+	})
+
 	it("does not start a second recording while one is running or in flight", async () => {
 		const startRecording = vi.fn<(roomId: string) => Promise<Result>>()
 		startRecording.mockResolvedValue(started)

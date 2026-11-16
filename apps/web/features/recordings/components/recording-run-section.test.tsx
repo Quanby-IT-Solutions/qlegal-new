@@ -97,5 +97,12 @@ describe("RecordingRunSection", () => {
 			</RecordingRunSection>
 		)
 		expect(screen.queryByRole("button", { name: /Play all/ })).not.toBeInTheDocument()
+
+		rerender(
+			<RecordingRunSection group={group(2, 1)} isLatest onPlayAll={onPlayAll}>
+				<p>parts</p>
+			</RecordingRunSection>
+		)
+		expect(screen.queryByRole("button", { name: /Play all/ })).not.toBeInTheDocument()
 	})
 })

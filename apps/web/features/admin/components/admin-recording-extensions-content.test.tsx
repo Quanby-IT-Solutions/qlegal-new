@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { AdminRecordingAccessExtension } from "@repo/contracts"
@@ -105,6 +106,22 @@ describe("AdminRecordingExtensionsContent: needs refund", () => {
 		expect(screen.getByRole("button", { name: "Confirm" })).toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Reject" })).toBeInTheDocument()
 	})
+	it("the Needs refund filter asks for needs_refund intents and still hides Confirm and Reject", async () => {
+		items = [extension({ needsRefund: true })]
+		const user = userEvent.setup()
+
+		render(<AdminRecordingExtensionsContent />)
+
+		expect(listFilters).toEqual(["submitted"])
+		await user.click(screen.getByRole("combobox", { name: "Status" }))
+		await user.click(await screen.findByRole("option", { name: "Needs refund" }))
+
+		expect(listFilters.at(-1)).toBe("needs_refund")
+		expect(screen.getByRole("combobox", { name: "Status" })).toHaveTextContent("Needs refund")
+		expect(screen.queryByRole("button", { name: "Confirm" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Reject" })).not.toBeInTheDocument()
+	})
+
 	describe("Mark refunded", () => {
 		it("is offered on a flagged request only", () => {
 			items = [
