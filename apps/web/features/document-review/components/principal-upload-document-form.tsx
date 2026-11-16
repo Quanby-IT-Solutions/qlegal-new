@@ -41,7 +41,7 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
 import { isGuidedUploadEnabled } from "@/core/lib/guided-upload-flag"
-import { manilaDateTimeLocalToIso } from "@/core/lib/manila-date-bounds"
+import { isoToManilaDateTimeLocal, manilaDateTimeLocalToIso } from "@/core/lib/manila-date-bounds"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { orpcClient } from "@/services/orpc/client"
@@ -310,9 +310,23 @@ export function PrincipalUploadDocumentForm({
 	/** Direct bookings and firm clients may note a company retainer; open-pool hides it. */
 	const showCompanyRetainerField = Boolean(lockedEnp) || isFirmClient
 
+	const seededHandoffIsoRef = React.useRef<string | null>(
+		initialScheduledAtIso?.trim() ? initialScheduledAtIso.trim() : null
+	)
+
 	React.useEffect(() => {
 		const next = initialScheduledAtIso?.trim() || null
 		setScheduledSlotIso(next)
+		if (next === seededHandoffIsoRef.current) return
+		seededHandoffIsoRef.current = next
+		const preferred = next ? isoToManilaDateTimeLocal(next) : null
+		if (preferred) {
+			setNotarizationRequest(current =>
+				current.scheduledNotarizationAt === preferred
+					? current
+					: { ...current, scheduledNotarizationAt: preferred }
+			)
+		}
 	}, [initialScheduledAtIso, lockedEnp?.id])
 
 	React.useEffect(() => {
@@ -469,7 +483,13 @@ export function PrincipalUploadDocumentForm({
 	const detailsScrollRef = React.useRef<HTMLDivElement>(null)
 	const [draftByFile, setDraftByFile] = React.useState<Record<string, UploadDocumentDraft>>({})
 	const [notarizationRequest, setNotarizationRequest] = React.useState<NotarizationRequestDetails>(
-		createInitialNotarizationRequestDetails
+		() => {
+			const initial = createInitialNotarizationRequestDetails()
+			const preferred = initialScheduledAtIso?.trim()
+				? isoToManilaDateTimeLocal(initialScheduledAtIso.trim())
+				: null
+			return preferred ? { ...initial, scheduledNotarizationAt: preferred } : initial
+		}
 	)
 	const [notarizationByFile, setNotarizationByFile] = React.useState<
 		Record<string, NotarizationDocumentDetails>
