@@ -4,9 +4,11 @@ import {
 	changePartyType,
 	createUploadDocumentDraft,
 	describeUploadDocumentDraftErrors,
+	legalNamePartsFromIdentity,
 	legalNamePartsFromSigner,
 	propagateUploaderLegalName,
 	requestSessionModeFromDrafts,
+	splitUploaderDisplayName,
 	summarizeUploadDocumentDraftErrors,
 	syncUploaderIdentity,
 	uploadDraftToSigningDetails,
@@ -44,6 +46,40 @@ describe("upload document draft", () => {
 		const multiple = changePartyType(draft, "multiple")
 		expect(multiple.signers).toHaveLength(2)
 		expect(multiple.signers[0]!.isUploader).toBe(true)
+	})
+
+	it("seeds first and last name from a display-only client name for upload-for-client", () => {
+		expect(splitUploaderDisplayName("Jaela Santos")).toEqual({
+			firstName: "Jaela",
+			lastName: "Santos",
+		})
+		expect(
+			legalNamePartsFromIdentity({
+				name: "Jaela Marie Santos",
+				email: "jaela@example.com",
+			})
+		).toEqual({
+			firstName: "Jaela",
+			middleName: "",
+			lastName: "Marie Santos",
+			suffix: "",
+		})
+		const draft = createUploadDocumentDraft(
+			{ name: "Jaela Santos", email: "jaela@example.com" },
+			"live"
+		)
+		expect(draft.signers[0]).toMatchObject({
+			firstName: "Jaela",
+			lastName: "Santos",
+			email: "jaela@example.com",
+		})
+		expect(
+			validateUploadDocumentDraft({
+				...draft,
+				partyType: "individual",
+				signers: [{ ...draft.signers[0]!, capacity: "individual", signingType: "to_sign" }],
+			})
+		).toEqual({})
 	})
 
 	it("drops hybrid when switching back to a single party", () => {

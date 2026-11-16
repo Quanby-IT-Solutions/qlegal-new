@@ -380,10 +380,10 @@ export function EdstDetailsCard({
 		<Card className="min-w-0 overflow-x-hidden">
 			<CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 space-y-0">
 				<div className="min-w-0 space-y-1.5">
-					<CardTitle>eDST details</CardTitle>
+					<CardTitle>{editable ? "Please fill up the BIR eDST Receipt Details" : "eDST details"}</CardTitle>
 					<CardDescription>
 						{editable
-							? "Enter one BIR eDST receipt per stamped document before signing (multiple stamps on the same file share that receipt). These print in the eDST PAID box of the notarial certificate."
+							? "Before signing and notarization enter the BIR eDST receipt payment details for each document type."
 							: "BIR eDST receipt details printed on the notarial certificate."}
 						{editable && missing > 0
 							? ` ${missing} document${missing === 1 ? "" : "s"} still need${missing === 1 ? "s" : ""} details.`
