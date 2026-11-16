@@ -541,6 +541,13 @@ export const env = createEnv({
 		/** G1: POST /verify/document — max requests per client IP per minute. */
 		VERIFY_DOCUMENT_RATE_LIMIT_PER_IP: z.coerce.number().int().min(1).max(1000).default(20),
 
+		/**
+		 * `GET /public-profile/{id}` (the `/u/{userId}` page and its share card): max requests per client
+		 * IP per minute. Higher than verify's 20 because the page, its metadata and the share image each
+		 * read the profile once per view, and the web server forwards the visitor's address.
+		 */
+		PUBLIC_PROFILE_RATE_LIMIT_PER_IP: z.coerce.number().int().min(1).max(1000).default(60),
+
 		/** G1: Registry bulk SC sync — max requests per ENP per window. */
 		REGISTRY_SC_SYNC_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10_000).default(60),
 		REGISTRY_SC_SYNC_RATE_LIMIT_WINDOW_MS: z.coerce

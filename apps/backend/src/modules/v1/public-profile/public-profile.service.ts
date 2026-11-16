@@ -1,0 +1,128 @@
+import { Injectable } from "@nestjs/common"
+import { ORPCError } from "@orpc/server"
+import { and, eq, sql } from "drizzle-orm"
+
+import {
+	PUBLIC_PROFILE_ID_PATTERN,
+	PUBLIC_PROFILE_NOT_FOUND_MESSAGE,
+	type PublicProfile,
+} from "@repo/contracts"
+import { enpProfiles, subOrgs, users, userWorkspacePresence } from "@repo/db/schema"
+
+import { db } from "@/common/database/database.client"
+
+import {
+	buildDirectoryFirmScopeClause,
+	buildDirectoryKindSelect,
+	buildDirectoryServiceClause,
+	resolveDirectoryFirmAudience,
+} from "../appointments/lib/directory-search-filters"
+import { EnpPresenceService } from "../events/enp-presence.service"
+import { isOnlineInWorkspace } from "../events/lib/enp-presence"
+
+/** One error for every "there is no page" outcome, so no case can be told from another. */
+export function publicProfileNotFound(): ORPCError<"NOT_FOUND", undefined> {
+	return new ORPCError("NOT_FOUND", { message: PUBLIC_PROFILE_NOT_FOUND_MESSAGE })
+}
+
+/** Only expose the public profile-photo route or an https URL (same rule as the verify page). */
+export function publicProfilePhotoUrl(image: string | null | undefined): string | null {
+	const value = image?.trim()
+	if (!value) return null
+	if (value.startsWith("/api/v1/profile-photos/")) return value
+	if (value.startsWith("https://")) return value
+	return null
+}
+
+function present(value: string | null | undefined): string | null {
+	const trimmed = value?.trim()
+	return trimmed ? trimmed : null
+}
+
+/**
+ * Anonymous read of one professional's public page.
+ *
+ * Eligibility is the directory's, not a second copy of it: the same firm-scope clause guests
+ * already get (personal sub-org, not deleted, so firm ENPs are out), the same
+ * consultation-capable rule, the same service clause, and the same ENP-vs-lawyer filter.
+ * One query answers every case, so a missing id and an ineligible one cost the same.
+ */
+@Injectable()
+export class PublicProfileService {
+	constructor(private readonly enpPresence: EnpPresenceService) {}
+
+	async get(rawId: string): Promise<PublicProfile> {
+		const id = rawId.trim()
+		if (!PUBLIC_PROFILE_ID_PATTERN.test(id)) throw publicProfileNotFound()
+
+		const [row] = await db
+			.select({
+				userId: enpProfiles.userId,
+				firstName: enpProfiles.firstName,
+				lastName: enpProfiles.lastName,
+				image: users.image,
+				cityProvince: enpProfiles.cityProvince,
+				bionote: enpProfiles.bionote,
+				commissionValidUntil: enpProfiles.commissionValidUntil,
+				subOrgId: enpProfiles.subOrgId,
+				lastSeenAt: userWorkspacePresence.lastSeenAt,
+				kind: buildDirectoryKindSelect(),
+				// Same rule as the directory's consultation listing.
+				consultationCapable: sql<boolean>`(
+					${enpProfiles.certificateStatus} = 'certified' or ${enpProfiles.courseCompletedAt} is not null
+				)`,
+				consultationOffered: sql<boolean>`${buildDirectoryServiceClause("consultation")}`,
+				notarizationOffered: sql<boolean>`${buildDirectoryServiceClause("notarization")}`,
+			})
+			.from(enpProfiles)
+			.innerJoin(users, eq(users.id, enpProfiles.userId))
+			.innerJoin(subOrgs, eq(subOrgs.id, enpProfiles.subOrgId))
+			.leftJoin(
+				userWorkspacePresence,
+				and(
+					eq(userWorkspacePresence.userId, enpProfiles.userId),
+					eq(userWorkspacePresence.workspaceSubOrgId, enpProfiles.subOrgId)
+				)
+			)
+			.where(
+				and(
+					eq(enpProfiles.userId, id),
+					sql`${users.deletedAt} is null`,
+					buildDirectoryFirmScopeClause(resolveDirectoryFirmAudience(null))
+				)
+			)
+			.limit(1)
+
+		if (!row) throw publicProfileNotFound()
+
+		// Anything without an explicit `enp` is a lawyer: nobody is shown able to notarize by mistake.
+		const isEnp = row.kind === "enp"
+		const offers = {
+			// A lawyer never offers notarization, even when `servicesProvided` lists it.
+			notarization: isEnp && row.notarizationOffered === true,
+			consultation: row.consultationCapable === true && row.consultationOffered === true,
+		}
+		if (!offers.notarization && !offers.consultation) throw publicProfileNotFound()
+
+		const firstName = row.firstName?.trim() ?? ""
+		const lastName = row.lastName?.trim() ?? ""
+		const validUntil = row.commissionValidUntil ? new Date(row.commissionValidUntil) : null
+
+		const live = await this.enpPresence.liveWorkspaceByUser([row.userId])
+		// Named fields only: this object is built key by key and never spreads the row.
+		return {
+			id: row.userId,
+			displayName: `Atty. ${firstName} ${lastName}`.trim(),
+			kind: isEnp ? "enp" : "lawyer",
+			photoUrl: publicProfilePhotoUrl(row.image),
+			city: present(row.cityProvince),
+			bionote: present(row.bionote),
+			offers,
+			commission:
+				isEnp && validUntil && !Number.isNaN(validUntil.getTime())
+					? { validUntil: validUntil.toISOString() }
+					: null,
+			isOnline: isOnlineInWorkspace(row.lastSeenAt, live.get(row.userId), row.subOrgId, Date.now()),
+		}
+	}
+}
