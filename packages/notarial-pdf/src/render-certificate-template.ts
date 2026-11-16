@@ -209,6 +209,11 @@ export type CertificatePrefill = {
 	 * `NotarizationRecordService.reserveEntry`.
 	 */
 	enbEntry: string
+	/**
+	 * Live Notarial Registry ID. Empty, absent, or a stub id draws the label
+	 * only. v11 only; older layouts ignore it.
+	 */
+	notarialRegistryId?: string
 	/** Composition date, in the sworn clause's own phrasing. */
 	swornDate: string
 	/**
@@ -363,6 +368,7 @@ async function composeCertificateV11(
 		layout,
 		{
 			enbEntry: prefill.enbEntry,
+			...(prefill.notarialRegistryId ? { notarialRegistryId: prefill.notarialRegistryId } : {}),
 			edstLabel: prefill.edstLabel,
 			edstDetails: prefill.edstDetails,
 			swornDate: prefill.swornDate,

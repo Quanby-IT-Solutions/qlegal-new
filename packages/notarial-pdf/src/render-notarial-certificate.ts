@@ -14,7 +14,11 @@ import {
 } from "./certificate-layout.js"
 import { certificateNotaryPrefill } from "./certificate-prefill.js"
 import { assertNotaryTextFitsV11 } from "./certificate-v11-render.js"
-import { edstDetailLines, signerIdentityText } from "./certificate-values.js"
+import {
+	certificateNotarialRegistryId,
+	edstDetailLines,
+	signerIdentityText,
+} from "./certificate-values.js"
 import { NotarialRenderError } from "./errors.js"
 import {
 	formatCalendarDate,
@@ -128,6 +132,9 @@ export function juratSnapshotFromNotarialRenderInput(input: NotarialRenderInput)
 		},
 		verifyUrl: input.verifyUrl,
 		sealImage: input.sealImage,
+		...(certificateNotarialRegistryId(input.notarialRegistryId)
+			? { notarialRegistryId: certificateNotarialRegistryId(input.notarialRegistryId) }
+			: {}),
 	}
 }
 
@@ -149,10 +156,12 @@ export async function renderNotarialCertificate(
 	// v8's sections. The version number is what makes v1–v9 re-renderable.
 	// A document whose notary field was placed on v9 passes that version so
 	// the seal lands in the slot the field already occupies.
+	const notarialRegistryId = certificateNotarialRegistryId(input.notarialRegistryId)
 	const layout = certificateLayout(
 		options?.layoutVersion ?? certificateLayoutVersionForClause(clause),
 		input.affiants.length,
-		clause
+		clause,
+		notarialRegistryId ? { notarialRegistryId: true } : undefined
 	)
 	// Before any PDF exists. A name that does not fit must not leave a partial
 	// file. v11 has no Rule I box; its compact card has its own fit check with
@@ -219,6 +228,7 @@ export async function renderNotarialCertificate(
 		edstReference: input.edst.reference?.trim() ? input.edst.reference.trim() : null,
 		edstDetails: details,
 		enbEntry: enbEntryFor(input),
+		...(input.notarialRegistryId ? { notarialRegistryId: input.notarialRegistryId } : {}),
 		// The clause blank and the "Digitally signed on" line. Manila civil
 		// date, the same helpers the rest of the certificate uses. An empty
 		// string leaves "this ________" and a blank signature line.

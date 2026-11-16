@@ -130,6 +130,11 @@ export const NotarialRenderInputSchema = z.object({
 	ipLocation: z.string().nullable().optional(),
 	mode: NotarialRenderModeSchema,
 	parcelCount: z.number().int().positive().optional(),
+	/**
+	 * Live Notarial Registry ID (`NRID-…`) from the Supreme Court sync.
+	 * Absent until a real id exists. A stub id is not a value.
+	 */
+	notarialRegistryId: z.string().optional(),
 })
 
 export type NotarialRenderInput = z.infer<typeof NotarialRenderInputSchema>

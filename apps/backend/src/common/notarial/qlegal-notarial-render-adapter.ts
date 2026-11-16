@@ -60,6 +60,7 @@ import {
 } from "@/services/hyperverge/hyperverge-workflow"
 import { db } from "@/common/database/database.client"
 import { isHypervergeTxnPermanentlySkipped } from "@/modules/v1/onboarding/lib/hyperverge-txn-not-found"
+import { liveNotarialRegistryId } from "@/modules/v1/qsign-document-access/lib/public-verification-record"
 
 /**
  * The only place qlegal rows become {@link NotarialRenderInput}.
@@ -169,6 +170,10 @@ type RegistryActRow = {
 	entryNumber: string | null
 	executedAt: Date
 	appointmentId: string | null
+	/** `NRID-…|NRN-…` from the Supreme Court sync. Absent until the act is synced. */
+	scExternalRef?: string | null
+	/** `stub` is a mock sync and is never a live registry id. */
+	scEnvironment?: string | null
 }
 
 type ReceiptRow = {
@@ -599,6 +604,7 @@ export function qlegalRowsToNotarialRenderInput(rows: QlegalNotarialRows): Notar
 	const entry = text(rows.act.entryNumber) || enb.display || ""
 	const origin = verifyOriginOf(rows.verifyOrigin)
 	const verifyUrl = qlegalNotarialVerifyUrl(entry, origin)
+	const notarialRegistryId = liveNotarialRegistryId(rows.act.scExternalRef, rows.act.scEnvironment)
 	return {
 		enp: {
 			fullName: sealDisplayName(rows.enp),
@@ -629,6 +635,7 @@ export function qlegalRowsToNotarialRenderInput(rows: QlegalNotarialRows): Notar
 		notarizedAt: executedAt,
 		ipLocation: text(rows.ipLocation) || null,
 		mode: mapQlegalNotarizationMode(rows.sessionMode),
+		...(notarialRegistryId ? { notarialRegistryId } : {}),
 	}
 }
 
@@ -799,6 +806,8 @@ async function loadRegistryAct(
 			entryNumber: registryActs.entryNumber,
 			executedAt: registryActs.executedAt,
 			appointmentId: registryActs.appointmentId,
+			scExternalRef: registryActs.scExternalRef,
+			scEnvironment: registryActs.scEnvironment,
 		})
 		.from(registryActs)
 		.where(

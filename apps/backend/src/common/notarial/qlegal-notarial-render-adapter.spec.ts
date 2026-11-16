@@ -488,6 +488,37 @@ describe("qlegal notarial render adapter", () => {
 		expect(pngMagic(input.sealImage)).toBe(true)
 		// The Rule I painter does not draw sealImage. The product logo is not passed.
 		expect(input.sealImage).not.toBe(loadNotarialAssets().notarioPhLogo)
+		expect(input.notarialRegistryId).toBeUndefined()
+	})
+
+	it("maps a live NRID above the ENB entry and omits a stub or unsynced act", () => {
+		const act = baseRows().act
+		const live = qlegalRowsToNotarialRenderInput(
+			baseRows({
+				act: {
+					...act,
+					scExternalRef: "NRID-2026-0042|NRN-9",
+					scEnvironment: "production",
+				},
+			})
+		)
+		expect(live.notarialRegistryId).toBe("NRID-2026-0042")
+		expect(live.enb.display).toBe("15 - 3 - 10 - 2026")
+
+		const stubEnvironment = qlegalRowsToNotarialRenderInput(
+			baseRows({
+				act: { ...act, scExternalRef: "NRID-2026-0042|NRN-9", scEnvironment: "stub" },
+			})
+		)
+		expect(stubEnvironment.notarialRegistryId).toBeUndefined()
+
+		const stubId = qlegalRowsToNotarialRenderInput(
+			baseRows({
+				act: { ...act, scExternalRef: "NRID-STUB-15|NRN-STUB", scEnvironment: "staging" },
+			})
+		)
+		expect(stubId.notarialRegistryId).toBeUndefined()
+		expect(stubId.enb).toEqual(live.enb)
 	})
 
 	it("keeps a meeting document on REN and signature witnessing", () => {

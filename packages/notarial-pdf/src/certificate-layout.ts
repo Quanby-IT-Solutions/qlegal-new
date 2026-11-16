@@ -450,12 +450,16 @@ export type StoredCertificateGeometry = {
  * than things recomputed from the file. Geometry depends on stamped facts, not
  * on mutable state.
  */
-export function certificateLayoutFor(row: StoredCertificateGeometry): CertificateLayout {
+export function certificateLayoutFor(
+	row: StoredCertificateGeometry,
+	options?: { notarialRegistryId?: boolean }
+): CertificateLayout {
 	const version = certificateLayoutVersionOf(row.certificateLayoutVersion)
 	return certificateLayout(
 		version,
 		row.certificateSignerCount ?? CERTIFICATE_SIGNER_CAPACITY,
-		certificateClauseOf(row.notarialLayout)
+		certificateClauseOf(row.notarialLayout),
+		options
 	)
 }
 
@@ -637,6 +641,12 @@ export type CertificateLayout = {
 		/** `Doc - Page - Month - Year`. */
 		enb: Rect
 		/**
+		 * The live NRID line inside the ENB box, under the entry number.
+		 * Absent unless that line is printed, so a certificate with no live
+		 * id keeps the reference rects.
+		 */
+		nrid?: Rect
+		/**
 		 * The eDST header band: the status label, centred.
 		 *
 		 * On v1-v5 this is the whole eDST slot and the reference number is drawn
@@ -712,7 +722,7 @@ export type CertificateLayout = {
 		 * signer table, `closing` everything under the clause's closing. The
 		 * renderers read it so they never recompute what the layout decided.
 		 */
-		shifts?: { top: number; rows: number; closing: number }
+		shifts?: { top: number; rows: number; closing: number; nrid?: number }
 	}
 }
 
@@ -739,9 +749,12 @@ export function certificateLayout(
 	 * The certificate wording. Read by v7, v8, v9, and v10 (non-jurat); v1-v6
 	 * print the jurat sentence and ignore this.
 	 */
-	clause: CertificateClauseKey = "JURAT"
+	clause: CertificateClauseKey = "JURAT",
+	/** v11 only. A live NRID grows the ENB box and drops the column under it. */
+	options?: { notarialRegistryId?: boolean }
 ): CertificateLayout {
-	if (version === 11) return layoutV11(signerCount, CERTIFICATE_SIGNER_CAPACITY, clause)
+	if (version === 11)
+		return layoutV11(signerCount, CERTIFICATE_SIGNER_CAPACITY, clause, undefined, options)
 	if (version === 10) return layoutV10(signerCount, clause)
 	if (version === 9) return layoutV9(signerCount, clause)
 	if (version === 8) return layoutV8(signerCount, clause)
