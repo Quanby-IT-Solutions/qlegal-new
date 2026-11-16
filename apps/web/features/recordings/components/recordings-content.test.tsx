@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
@@ -8,6 +8,7 @@ import { RecordingsContent } from "./recordings-content"
 
 const profile = vi.hoisted(() => ({ data: undefined as unknown }))
 const recordings = vi.hoisted(() => ({ data: [] as MeetingRecording[] }))
+const deleteRecording = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
 
 vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
 	useAuthProfileMeQuery: () => profile,
@@ -22,7 +23,7 @@ vi.mock("@/features/recordings/api/recordings.hooks", () => ({
 	useDeleteMeetingRecordingGlobalMutation: () => ({
 		isPending: false,
 		variables: undefined,
-		mutateAsync: vi.fn(),
+		mutateAsync: deleteRecording,
 	}),
 	useMyRecordingAccessExtensionsQuery: () => ({
 		data: { items: [] },
@@ -173,5 +174,45 @@ describe("RecordingsContent", () => {
 		expect(screen.getByText(/per appointment/)).toBeInTheDocument()
 		expect(screen.queryByText(/per\s+recording/)).not.toBeInTheDocument()
 		expect(screen.getByText(/Select any recording of the appointment/)).toBeInTheDocument()
+	})
+
+	describe("deleting a recording", () => {
+		async function openDeleteConfirm() {
+			profile.data = { role: "client" }
+			recordings.data = [availableRecording()]
+			deleteRecording.mockClear()
+			render(<RecordingsContent />)
+			await userEvent.click(screen.getAllByRole("button", { name: /More actions for/ })[0]!)
+			await userEvent.click(await screen.findByRole("menuitem", { name: "Delete" }))
+		}
+
+		it("asks for confirmation first and deletes nothing until confirmed", async () => {
+			await openDeleteConfirm()
+
+			expect(await screen.findByRole("alertdialog")).toBeInTheDocument()
+			expect(screen.getByText("Delete this recording?")).toBeInTheDocument()
+			expect(deleteRecording).not.toHaveBeenCalled()
+		})
+
+		it("deletes the chosen recording only after Delete is confirmed", async () => {
+			await openDeleteConfirm()
+			const dialog = await screen.findByRole("alertdialog")
+			await userEvent.click(within(dialog).getByRole("button", { name: "Delete" }))
+
+			expect(deleteRecording).toHaveBeenCalledTimes(1)
+			expect(deleteRecording).toHaveBeenCalledWith({
+				appointmentId: "apt_1",
+				fileObjectId: "file-1",
+			})
+		})
+
+		it("keeps the recording when the confirmation is cancelled", async () => {
+			await openDeleteConfirm()
+			const dialog = await screen.findByRole("alertdialog")
+			await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }))
+
+			expect(deleteRecording).not.toHaveBeenCalled()
+			expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
+		})
 	})
 })

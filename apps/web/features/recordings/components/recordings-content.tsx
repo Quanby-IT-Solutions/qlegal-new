@@ -25,6 +25,16 @@ import {
 	type UserProfile,
 } from "@repo/contracts"
 
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+} from "@/core/components/ui/alert-dialog"
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
@@ -151,6 +161,7 @@ export function RecordingsContent() {
 	const [learnMore, setLearnMore] = React.useState(false)
 	const [preview, setPreview] = React.useState<MeetingRecording | null>(null)
 	const [extendTarget, setExtendTarget] = React.useState<MeetingRecording | null>(null)
+	const [pendingDelete, setPendingDelete] = React.useState<RecordingRow | null>(null)
 	const [now] = React.useState(() => new Date())
 	const extensionsQ = useMyRecordingAccessExtensionsQuery(tab === "extensions")
 	const extensionItems = (extensionsQ.data?.items as RecordingAccessExtension[] | undefined) ?? []
@@ -362,7 +373,7 @@ export function RecordingsContent() {
 											deleteMutation.variables?.fileObjectId === row.recording.fileObjectId
 										}
 										onView={() => setPreview(row.recording)}
-										onDelete={() => handleDelete(row.recording)}
+										onDelete={() => setPendingDelete(row)}
 										onExtend={() => setExtendTarget(row.recording)}
 									/>
 								))}
@@ -379,7 +390,7 @@ export function RecordingsContent() {
 										deleteMutation.variables?.fileObjectId === row.recording.fileObjectId
 									}
 									onView={() => setPreview(row.recording)}
-									onDelete={() => handleDelete(row.recording)}
+									onDelete={() => setPendingDelete(row)}
 									onExtend={() => setExtendTarget(row.recording)}
 								/>
 							</li>
@@ -468,6 +479,35 @@ export function RecordingsContent() {
 					if (!open) setPreview(null)
 				}}
 			/>
+			<AlertDialog
+				open={pendingDelete !== null}
+				onOpenChange={open => {
+					if (!open) setPendingDelete(null)
+				}}
+			>
+				<AlertDialogContent>
+					<AlertDialogHeader>
+						<AlertDialogTitle>Delete this recording?</AlertDialogTitle>
+						<AlertDialogDescription>
+							{pendingDelete
+								? `This removes “${pendingDelete.documentName}” (${format(pendingDelete.recordedAt, "MMM d, yyyy")}) for everyone. Your other recordings stay. This can't be undone.`
+								: "This removes this recording for everyone. This can't be undone."}
+						</AlertDialogDescription>
+					</AlertDialogHeader>
+					<AlertDialogFooter>
+						<AlertDialogCancel>Cancel</AlertDialogCancel>
+						<AlertDialogAction
+							className="bg-destructive hover:bg-destructive/90 focus-visible:border-ring focus-visible:ring-ring/50 text-white"
+							onClick={() => {
+								if (pendingDelete) handleDelete(pendingDelete.recording)
+								setPendingDelete(null)
+							}}
+						>
+							Delete
+						</AlertDialogAction>
+					</AlertDialogFooter>
+				</AlertDialogContent>
+			</AlertDialog>
 			<ExtendRecordingAccessDialog
 				recording={extendTarget}
 				open={extendTarget !== null}
