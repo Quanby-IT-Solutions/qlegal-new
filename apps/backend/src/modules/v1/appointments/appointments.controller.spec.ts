@@ -46,6 +46,19 @@ describe("AppointmentsController source contract", () => {
 		)
 	})
 
+	it("serves ENP busy holds only to the signed-in ENP", () => {
+		expect(source).toContain("@Implement(v1.appointment.listMyEnpBusyHolds)")
+		expect(source).toContain(
+			"async listMyEnpBusyHolds(@Req() req: Request, @Session() session: UserSession)"
+		)
+		expect(source).toContain(
+			"this.service.listMyEnpBusyHolds(resolveQlegalContext(context, session, req), input)"
+		)
+		expect(serviceSource).toContain("async listMyEnpBusyHolds(")
+		expect(serviceSource).toContain("loadBookedHoldsForOpenSlots(enpId, window.fromMs, window.toMs")
+		expect(serviceSource).toContain("Only ENPs can view their busy holds")
+	})
+
 	it("resolves firm booking invites with the same optional session fallback", () => {
 		expect(source).toContain(
 			"this.service.resolveBookingInvite(input.token, readOptionalQlegal(context, req))"

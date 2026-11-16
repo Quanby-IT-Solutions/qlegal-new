@@ -1410,6 +1410,33 @@ export const EnpAvailabilityDateKeySchema = z
 	.string()
 	.regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD")
 
+/**
+ * Signed-in ENP: opaque busy/hold windows for one Manila calendar day.
+ * Times only — no client names or document titles.
+ */
+export const ListMyEnpBusyHoldsInputSchema = z.object({
+	/** Manila calendar day (`YYYY-MM-DD`). */
+	date: EnpAvailabilityDateKeySchema,
+	/**
+	 * Notarization lane filter. When set, same-lane holds (+ consultation) are returned.
+	 * Omit to include every QLegal hold on the day.
+	 */
+	sessionMode: z.enum(["remote", "in_person", "hybrid"]).optional(),
+	/** Exclude proposed slots from this review (the quote being edited). */
+	excludeReviewId: z.string().min(1).optional(),
+})
+
+export const EnpBusyHoldIntervalSchema = z.object({
+	start: z.string().datetime({ offset: true }),
+	end: z.string().datetime({ offset: true }),
+})
+
+export const ListMyEnpBusyHoldsResultSchema = z.object({
+	date: EnpAvailabilityDateKeySchema,
+	timeZone: z.string(),
+	holds: z.array(EnpBusyHoldIntervalSchema),
+})
+
 /** 24h clock `HH:mm` on a 30-minute grid. */
 export const EnpAvailabilityTimeSchema = z
 	.string()
@@ -1633,6 +1660,9 @@ export type DirectorySearchInput = z.infer<typeof DirectorySearchSchema>
 export type NotaryDirectoryEntry = z.infer<typeof NotaryDirectoryEntrySchema>
 export type ListEnpOpenSlotsInput = z.infer<typeof ListEnpOpenSlotsInputSchema>
 export type ListEnpOpenSlotsResult = z.infer<typeof ListEnpOpenSlotsResultSchema>
+export type ListMyEnpBusyHoldsInput = z.infer<typeof ListMyEnpBusyHoldsInputSchema>
+export type ListMyEnpBusyHoldsResult = z.infer<typeof ListMyEnpBusyHoldsResultSchema>
+export type EnpBusyHoldInterval = z.infer<typeof EnpBusyHoldIntervalSchema>
 export type GetMyEnpAvailabilityInput = z.infer<typeof GetMyEnpAvailabilityInputSchema>
 export type GetMyEnpAvailabilityResult = z.infer<typeof GetMyEnpAvailabilityResultSchema>
 export type EnpWeeklyAvailability = z.infer<typeof EnpWeeklyAvailabilitySchema>

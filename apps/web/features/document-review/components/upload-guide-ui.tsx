@@ -7,43 +7,13 @@ import { Button } from "@/core/components/ui/button"
 import type { GuidedWizard } from "../lib/guided-upload-steps"
 import type { UploadGuide } from "../lib/use-upload-guide"
 
-/** Inset from the current field's top-left so the badge never sits under prior siblings or the header. */
-const GUIDE_BADGE_INSET_X_PX = 10
-const GUIDE_BADGE_INSET_Y_PX = 10
-
 /**
- * Arrow + "Step N of M" badge, drawn inside the modal's scroller (which must be `relative`).
- * Purely visual: it never changes the form's layout.
- *
- * Always paints *inside* the current field. Placing it above the field let the previous
- * row (e.g. Note) cover the badge, and the dialog/scroller overflow clipped it at the top.
+ * Former floating Step badge + arrow. Removed so it no longer covers field text;
+ * the bottom guide bar and field highlight identify the current step.
+ * Export kept so existing call sites stay unchanged.
  */
-export function UploadGuideOverlay({ guide }: { guide: UploadGuide }) {
-	const { pointer, current } = guide
-	if (!guide.active || !current || !pointer) return null
-	const badgeTop = pointer.top + GUIDE_BADGE_INSET_Y_PX
-	const badgeLeft = Math.max(8, pointer.left + GUIDE_BADGE_INSET_X_PX)
-	return (
-		<div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 z-30 h-0">
-			<span
-				className="bg-primary text-primary-foreground absolute rounded-full px-2.5 py-0.5 text-[11px] font-semibold tracking-wide whitespace-nowrap shadow-sm"
-				style={{ top: badgeTop, left: badgeLeft }}
-			>
-				Step {guide.position} of {guide.total}
-			</span>
-			<svg
-				viewBox="0 0 24 24"
-				className="guide-arrow-down text-primary absolute size-6 drop-shadow-sm"
-				style={{
-					top: badgeTop + 22,
-					left: badgeLeft,
-				}}
-				fill="currentColor"
-			>
-				<path d="M10 3v11H5l7 8 7-8h-5V3z" />
-			</svg>
-		</div>
-	)
+export function UploadGuideOverlay(_props: { guide: UploadGuide }) {
+	return null
 }
 
 /** Space under the form while the guide runs so the last fields can scroll up to the top of the modal. */

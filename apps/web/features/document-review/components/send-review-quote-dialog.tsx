@@ -1350,6 +1350,9 @@ export function SendReviewQuoteDialog({
 											id="quote-consultation-schedule"
 											value={consultationMeetingIso}
 											onChange={setConsultationMeetingIso}
+											durationMinutes={consultationDurationMinutes}
+											showTakenSchedules
+											excludeReviewId={request.id}
 										/>
 										{consultationMeetingIso &&
 										request.proposedSlots?.[0] &&
@@ -1951,6 +1954,8 @@ export function SendReviewQuoteDialog({
 																		patchLine(line.fileObjectId, { sessionSignerSlots })
 																	}
 																	disabled={sendPending}
+																	showTakenSchedules
+																	excludeReviewId={request.id}
 																/>
 																{signerError ? (
 																	<p
