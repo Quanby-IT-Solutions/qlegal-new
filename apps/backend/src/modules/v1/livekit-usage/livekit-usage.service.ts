@@ -16,8 +16,8 @@ import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 
 import {
-	billableMinutesFromDateRange,
 	billableMinutesFromSeconds,
+	totalEgressBillableMinutes,
 } from "./lib/livekit-billable-minutes"
 import { computeLiveKitRoomCost, liveKitCostRatesFromEnv } from "./lib/livekit-cost"
 import { resolveAppointmentRoom } from "./lib/livekit-room-resolve"
@@ -223,6 +223,7 @@ export class LivekitUsageService {
 				enpUserId: appointments.enpUserId,
 				recordingStartedAt: sessionRooms.recordingStartedAt,
 				recordingStoppedAt: sessionRooms.recordingStoppedAt,
+				recordingPriorEgressMinutes: sessionRooms.recordingPriorEgressMinutes,
 				endedAt: sessionRooms.endedAt,
 			})
 			.from(sessionRooms)
@@ -272,13 +273,13 @@ export class LivekitUsageService {
 
 		const webrtcBillableMinutes = Number(webrtcRow?.total ?? 0)
 
-		let egressBillableMinutes = 0
-		if (room.recordingStartedAt && room.recordingStoppedAt) {
-			egressBillableMinutes = billableMinutesFromDateRange(
-				room.recordingStartedAt,
-				room.recordingStoppedAt
-			)
-		}
+		// Every segment of the appointment's room, across reschedule runs: earlier segments are
+		// carried in recordingPriorEgressMinutes, the current one comes from its start and stop.
+		const egressBillableMinutes = totalEgressBillableMinutes({
+			priorMinutes: room.recordingPriorEgressMinutes,
+			startedAt: room.recordingStartedAt,
+			stoppedAt: room.recordingStoppedAt,
+		})
 
 		const rates = liveKitCostRatesFromEnv()
 		const [existing] = await db
@@ -620,6 +621,7 @@ export class LivekitUsageService {
 			.select({
 				recordingStartedAt: sessionRooms.recordingStartedAt,
 				recordingStoppedAt: sessionRooms.recordingStoppedAt,
+				recordingPriorEgressMinutes: sessionRooms.recordingPriorEgressMinutes,
 			})
 			.from(sessionRooms)
 			.where(eq(sessionRooms.id, resolved.sessionRoomId))
@@ -628,7 +630,11 @@ export class LivekitUsageService {
 		if (!room?.recordingStartedAt) return
 
 		const stoppedAt = room.recordingStoppedAt ?? webhookEventTime(event)
-		const egressBillableMinutes = billableMinutesFromDateRange(room.recordingStartedAt, stoppedAt)
+		const egressBillableMinutes = totalEgressBillableMinutes({
+			priorMinutes: room.recordingPriorEgressMinutes,
+			startedAt: room.recordingStartedAt,
+			stoppedAt,
+		})
 
 		const now = new Date()
 		await db

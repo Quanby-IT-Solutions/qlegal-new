@@ -65,6 +65,7 @@ jest.mock("@repo/db/schema", () => ({
 		appointmentId: "session_rooms.appointment_id",
 		recordingStartedAt: "session_rooms.recording_started_at",
 		recordingStoppedAt: "session_rooms.recording_stopped_at",
+		recordingPriorEgressMinutes: "session_rooms.recording_prior_egress_minutes",
 		endedAt: "session_rooms.ended_at",
 	},
 	users: { id: "users.id", name: "users.name", email: "users.email" },
@@ -76,6 +77,11 @@ jest.mock("@/common/database/database.client", () => ({
 		select: (...args: unknown[]) => mockSelect(...args),
 		update: (...args: unknown[]) => mockUpdate(...args),
 	},
+}))
+
+jest.mock("./lib/livekit-usage-reconcile", () => ({
+	listSessionRoomIdsNeedingReconcile: jest.fn().mockResolvedValue([]),
+	reconcileParticipantSessionsFromRoom: jest.fn().mockResolvedValue(undefined),
 }))
 
 const mockResolve = jest.fn()
@@ -199,5 +205,161 @@ describe("LivekitUsageService webhook flow", () => {
 		)
 
 		expect(finalizeSpy).toHaveBeenCalledWith("room-1", expect.any(Date))
+	})
+})
+
+describe("LivekitUsageService egress minutes across segments and runs", () => {
+	const at = (time: string) => new Date(`2026-11-14T${time}.000Z`)
+	let service: LivekitUsageService
+	let insertedValues: Record<string, unknown> | null
+	let conflictSet: Record<string, unknown> | null
+
+	/** Select chain that answers by the table passed to `from`. */
+	function installSelect(room: Record<string, unknown> | null) {
+		mockSelect.mockImplementation(() => {
+			let table: unknown
+			const node: Record<string, unknown> = {}
+			const passthrough = () => node
+			node.from = (next: unknown) => {
+				table = next
+				return node
+			}
+			node.innerJoin = passthrough
+			node.where = passthrough
+			node.limit = passthrough
+			node.then = (resolve: (value: unknown) => unknown, reject: (e: unknown) => unknown) => {
+				const name = String((table as { id?: string; sessionRoomId?: string }).id ?? "")
+				let rows: unknown[] = []
+				if (name === "session_rooms.id") rows = room ? [room] : []
+				return Promise.resolve(rows).then(resolve, reject)
+			}
+			return node
+		})
+		mockInsert.mockImplementation(() => ({
+			values: (v: Record<string, unknown>) => {
+				insertedValues = v
+				return {
+					onConflictDoUpdate: ({ set }: { set: Record<string, unknown> }) => {
+						conflictSet = set
+						return Promise.resolve()
+					},
+				}
+			},
+		}))
+	}
+
+	const baseRoom = {
+		id: "room-1",
+		appointmentId: "apt-1",
+		enpUserId: "enp-1",
+		endedAt: at("03:00:00"),
+	}
+
+	beforeEach(() => {
+		jest.clearAllMocks()
+		insertedValues = null
+		conflictSet = null
+		service = new LivekitUsageService()
+	})
+
+	it("bills the current segment alone when nothing was banked (unchanged for a single recording)", async () => {
+		installSelect({
+			...baseRoom,
+			recordingStartedAt: at("01:00:00"),
+			recordingStoppedAt: at("01:10:00"),
+			recordingPriorEgressMinutes: 0,
+		})
+		await service.finalizeRoomUsage("room-1", at("03:00:00"))
+		expect(insertedValues).toMatchObject({ egressBillableMinutes: 10 })
+	})
+
+	it("sums several segments of one run: banked segments plus the current one", async () => {
+		installSelect({
+			...baseRoom,
+			recordingStartedAt: at("02:00:00"),
+			recordingStoppedAt: at("02:15:00"),
+			// Two earlier segments of 10 and 6 minutes.
+			recordingPriorEgressMinutes: 16,
+		})
+		await service.finalizeRoomUsage("room-1", at("03:00:00"))
+		expect(insertedValues).toMatchObject({ egressBillableMinutes: 31 })
+		expect(conflictSet).toMatchObject({ egressBillableMinutes: 31 })
+	})
+
+	it("sums across reschedule runs: run 1's minutes survive the reopen and run 2 adds to them", async () => {
+		// After run 1 ended and the room was reopened, its 45 minutes sit in the banked column and
+		// the recording_* columns are clear. Run 2 then records 20 minutes.
+		installSelect({
+			...baseRoom,
+			recordingStartedAt: at("05:00:00"),
+			recordingStoppedAt: at("05:20:00"),
+			recordingPriorEgressMinutes: 45,
+		})
+		await service.finalizeRoomUsage("room-1", at("06:00:00"))
+		expect(insertedValues).toMatchObject({ egressBillableMinutes: 65 })
+	})
+
+	it("does not double count: finalizing twice gives the same total", async () => {
+		installSelect({
+			...baseRoom,
+			recordingStartedAt: at("02:00:00"),
+			recordingStoppedAt: at("02:15:00"),
+			recordingPriorEgressMinutes: 16,
+		})
+		await service.finalizeRoomUsage("room-1", at("03:00:00"))
+		const first = insertedValues?.egressBillableMinutes
+		await service.finalizeRoomUsage("room-1", at("03:00:00"))
+		expect(insertedValues?.egressBillableMinutes).toBe(first)
+	})
+
+	it("keeps the banked minutes when the current segment has been cleared (between runs)", async () => {
+		installSelect({
+			...baseRoom,
+			recordingStartedAt: null,
+			recordingStoppedAt: null,
+			recordingPriorEgressMinutes: 45,
+		})
+		await service.finalizeRoomUsage("room-1", at("03:00:00"))
+		expect(insertedValues).toMatchObject({ egressBillableMinutes: 45 })
+	})
+
+	it("adds the banked minutes on egress_ended for a later segment too", async () => {
+		mockResolve.mockResolvedValue({
+			appointmentId: "apt-1",
+			sessionRoomId: "room-1",
+			enpUserId: "enp-1",
+		})
+		installSelect({
+			recordingStartedAt: at("02:00:00"),
+			recordingStoppedAt: at("02:15:00"),
+			recordingPriorEgressMinutes: 16,
+		})
+		// First insert is the webhook dedupe row, the second the usage upsert.
+		const usageSet = jest.fn()
+		mockInsert
+			.mockReturnValueOnce({
+				values: () => ({
+					onConflictDoNothing: () => ({ returning: () => Promise.resolve([{ eventId: "EV_e" }]) }),
+				}),
+			})
+			.mockReturnValueOnce({
+				values: (v: Record<string, unknown>) => {
+					insertedValues = v
+					return {
+						onConflictDoUpdate: ({ set }: { set: Record<string, unknown> }) => {
+							usageSet(set)
+							return Promise.resolve()
+						},
+					}
+				},
+			})
+		await service.handleWebhookEvent({
+			id: "EV_e",
+			event: "egress_ended",
+			createdAt: 1_700_000_000n,
+			room: { name: "qlegal-apt-apt-1", sid: "RM_1" },
+		} as never)
+		expect(insertedValues).toMatchObject({ egressBillableMinutes: 31 })
+		expect(usageSet).toHaveBeenCalledWith(expect.objectContaining({ egressBillableMinutes: 31 }))
 	})
 })
