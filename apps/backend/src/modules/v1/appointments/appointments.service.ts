@@ -1100,7 +1100,12 @@ export class AppointmentsService {
 				: input.bookedHolds.filter(hold => hold.inclusiveEnd),
 			candidateHoldMinutes: isConsultation ? CONSULTATION_BOOKING_HOLD_MINUTES : undefined,
 			candidateInclusiveEnd: isConsultation,
-			availableByDate: effectiveAvailabilityForOpenSlots(saved, fromDateKey, toDateKey, weekly),
+			availableByDate: effectiveAvailabilityForOpenSlots(
+				saved,
+				fromDateKey,
+				toDateKey,
+				weekly
+			),
 		})
 
 		return {
