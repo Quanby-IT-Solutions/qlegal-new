@@ -1093,4 +1093,48 @@ export const adminContract = {
 		})
 		.input(AdminGrantQreditsToEnpInputSchema)
 		.output(AdminGrantQreditsToEnpResultSchema),
+
+	/**
+	 * Provisional queue. Reviewer role (admin and super admin) and this admin path
+	 * are not a product decision yet. States are pending, approved, and rejected.
+	 */
+	listGovernmentIdReviews: oc
+		.route({
+			method: "GET",
+			path: "/admin/government-id-reviews",
+			summary: "List government IDs with no expiry date that are waiting for manual review",
+			tags: ["Admin"],
+		})
+		.input(z.object({}))
+		.output(
+			z.array(
+				z.object({
+					userId: z.string(),
+					profileKind: z.enum(["client", "enp"]),
+					name: z.string(),
+					email: z.string(),
+					governmentIdType: z.string().nullable(),
+					governmentIdExpiryKind: z.enum(["dated", "none", "unknown"]),
+					latestHypervergeTxnId: z.string().nullable(),
+					reviewStatus: z.enum(["pending", "approved", "rejected"]).nullable(),
+				})
+			)
+		),
+
+	decideGovernmentIdReview: oc
+		.route({
+			method: "POST",
+			path: "/admin/government-id-reviews/decide",
+			summary: "Approve or reject a government ID that has no expiry date",
+			tags: ["Admin"],
+		})
+		.input(
+			z.object({
+				userId: z.string().min(1),
+				profileKind: z.enum(["client", "enp"]),
+				decision: z.enum(["approved", "rejected"]),
+				note: z.string().max(2000),
+			})
+		)
+		.output(z.object({ ok: z.literal(true) })),
 }

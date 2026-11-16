@@ -297,6 +297,7 @@ export class HypervergeWebhookService implements OnModuleInit {
 				successPendingDedupe: true,
 				reviewerApproved,
 				txnCreatedAt: txn.createdAt,
+				governmentIdAudience: target.kind,
 			})
 			// A declined suspected duplicate lands on the "Identity already registered" notice.
 			const duplicateDeclineSet =

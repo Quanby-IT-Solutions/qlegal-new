@@ -45,6 +45,10 @@ import {
 import { AppointmentEnpChangeRequestPanel } from "@/features/appointments/components/appointment-enp-change-request-panel"
 import { AppointmentPaymentReceiptDisclosure } from "@/features/appointments/components/appointment-payment-receipt-disclosure"
 import { ClientCancelAppointmentButton } from "@/features/appointments/components/client-cancel-appointment-button"
+import {
+	CLIENT_GOVERNMENT_ID_HOLD_MESSAGE,
+	ClientGovernmentIdEnpNotice,
+} from "@/features/appointments/components/client-government-id-enp-notice"
 import { EnpCancelAppointmentButton } from "@/features/appointments/components/enp-cancel-appointment-button"
 import { ExternalPaidQuoteStatement } from "@/features/appointments/components/external-paid-quote-statement"
 import { ExternalPaymentReviewCard } from "@/features/appointments/components/external-payment-review-card"
@@ -632,9 +636,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const ienSignCurrentIndex = (() => {
 		const activeId = activeIenSigningForLiveSign?.documentFileId
 		if (!activeId) return 1
-		const matched = ienSignDocuments.findIndex(doc =>
-			documentMatchesActiveSigning(doc, activeId)
-		)
+		const matched = ienSignDocuments.findIndex(doc => documentMatchesActiveSigning(doc, activeId))
 		return matched >= 0 ? matched + 1 : 1
 	})()
 	const showClientIenSignActions = showClientStartIen && ienSignDocuments.length > 0
@@ -1044,12 +1046,20 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						</Button>
 					) : null}
 				</div>
-				{(request.status === "pending" || request.status === "open") &&
-				request.offersOpenUntil ? (
+				{isEnp ? (
+					<ClientGovernmentIdEnpNotice
+						state={request.clientGovernmentIdState}
+						validUntil={request.clientGovernmentIdValidUntil}
+						daysRemaining={request.clientGovernmentIdDaysRemaining}
+						held={request.clientGovernmentIdHeld}
+					/>
+				) : null}
+				{(request.status === "pending" || request.status === "open") && request.offersOpenUntil ? (
 					<MarketplaceOfferCountdown
 						offersOpenUntil={request.offersOpenUntil}
 						isEnp={isEnp}
 						mode={request.status === "pending" ? "send-quote" : "offer"}
+						holdMessage={request.clientGovernmentIdHeld ? CLIENT_GOVERNMENT_ID_HOLD_MESSAGE : null}
 					/>
 				) : null}
 			</div>
@@ -1061,6 +1071,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						quoteSentAt={request.quoteSentAt}
 						quoteExpiresAt={request.quoteExpiresAt}
 						paused={quotePaymentTimerPaused(quotePaymentStatus)}
+						holdMessage={request.clientGovernmentIdHeld ? CLIENT_GOVERNMENT_ID_HOLD_MESSAGE : null}
 					/>
 					{isAssignedEnp &&
 					request.quoteAppointmentId &&

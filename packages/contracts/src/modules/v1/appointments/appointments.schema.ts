@@ -168,6 +168,23 @@ export const AppointmentSchema = z.object({
 	clientName: z.string(),
 	/** Mobile from the document upload, or the client profile when the upload did not store one. */
 	clientPhone: z.string().nullable().optional(),
+	/** Manila `YYYY-MM-DD` of the client's government ID. Hidden from guest invitees. */
+	clientGovernmentIdValidUntil: z.string().nullable().optional(),
+	clientGovernmentIdState: z
+		.enum([
+			"current",
+			"expiring",
+			"expires_today",
+			"grace",
+			"expired",
+			"pending_review",
+			"rejected",
+		])
+		.nullable()
+		.optional(),
+	/** True when new quotes, acceptance, and new sessions are paused for this client. */
+	clientGovernmentIdHeld: z.boolean().optional(),
+	clientGovernmentIdDaysRemaining: z.number().int().nullable().optional(),
 	enpId: z.string(),
 	enpName: z.string(),
 	/** ENP-authored payment and cancellation policy. Null when they have not written one. */

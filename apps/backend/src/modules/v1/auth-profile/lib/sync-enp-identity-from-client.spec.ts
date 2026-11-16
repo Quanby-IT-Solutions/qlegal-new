@@ -26,7 +26,7 @@ jest.mock("@/config/env.config", () => ({
 describe("sync ENP identity from client KYC", () => {
 	const now = new Date("2026-08-10T00:00:00.000Z")
 
-	it("treats recent verified client KYC as still effective", () => {
+	it("does not treat a verified dateless ID as a never-expiring pass", () => {
 		expect(
 			isIdentityVerificationStillEffective(
 				{
@@ -42,10 +42,30 @@ describe("sync ENP identity from client KYC", () => {
 				},
 				now
 			)
+		).toBe(false)
+	})
+
+	it("treats an explicitly approved dateless ID as still effective", () => {
+		expect(
+			isIdentityVerificationStillEffective(
+				{
+					identityStatus: "verified",
+					identityVerifiedAt: new Date("2026-08-07T14:44:52.000Z"),
+					identityLastExpiredAt: null,
+					governmentIdValidUntil: null,
+					governmentIdType: "Philippine National ID",
+					governmentIdExpiryKind: "none",
+					governmentIdReviewStatus: "approved",
+					governmentIdExpiryNoticeDismissals: [],
+					governmentIdExpiryNoticeSnoozeUntil: null,
+					latestHypervergeTxnId: "txn-1",
+				},
+				now
+			)
 		).toBe(true)
 	})
 
-	it("seeds ENP identity from a still-valid client KYC", () => {
+	it("seeds ENP identity from a still-valid dated client KYC", () => {
 		const verifiedAt = new Date("2026-08-07T14:44:52.000Z")
 		expect(
 			enpIdentitySeedFromClient(
@@ -53,9 +73,9 @@ describe("sync ENP identity from client KYC", () => {
 					identityStatus: "verified",
 					identityVerifiedAt: verifiedAt,
 					identityLastExpiredAt: null,
-					governmentIdValidUntil: null,
-					governmentIdType: "Philippine National ID",
-					governmentIdExpiryKind: "none",
+					governmentIdValidUntil: new Date("2031-06-01T12:00:00.000Z"),
+					governmentIdType: "LTO Driver's License",
+					governmentIdExpiryKind: "dated",
 					governmentIdExpiryNoticeDismissals: [],
 					governmentIdExpiryNoticeSnoozeUntil: null,
 					latestHypervergeTxnId: "txn-1",
@@ -67,9 +87,9 @@ describe("sync ENP identity from client KYC", () => {
 			identityVerifiedAt: verifiedAt,
 			identityLastExpiredAt: null,
 			identityReverifyReason: null,
-			governmentIdValidUntil: null,
-			governmentIdType: "Philippine National ID",
-			governmentIdExpiryKind: "none",
+			governmentIdValidUntil: new Date("2031-06-01T12:00:00.000Z"),
+			governmentIdType: "LTO Driver's License",
+			governmentIdExpiryKind: "dated",
 			latestHypervergeTxnId: "txn-1",
 			hypervergeDedupeEnrolledAt: null,
 			hypervergeDedupeUid: null,
@@ -85,9 +105,9 @@ describe("sync ENP identity from client KYC", () => {
 					identityStatus: "verified",
 					identityVerifiedAt: verifiedAt,
 					identityLastExpiredAt: null,
-					governmentIdValidUntil: null,
-					governmentIdType: "Philippine National ID",
-					governmentIdExpiryKind: "none",
+					governmentIdValidUntil: new Date("2031-06-01T12:00:00.000Z"),
+					governmentIdType: "LTO Driver's License",
+					governmentIdExpiryKind: "dated",
 					governmentIdExpiryNoticeDismissals: [],
 					governmentIdExpiryNoticeSnoozeUntil: null,
 					latestHypervergeTxnId: "txn-1",

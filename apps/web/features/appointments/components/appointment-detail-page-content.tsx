@@ -86,6 +86,10 @@ import { AppointmentRefundStatusNotice } from "./appointment-refund-status-notic
 import { AppointmentStatusSummary } from "./appointment-status-summary"
 import { BookingQuoteReviewDialog } from "./booking-quote-review-dialog"
 import { ClientCancelAppointmentButton } from "./client-cancel-appointment-button"
+import {
+	CLIENT_GOVERNMENT_ID_HOLD_MESSAGE,
+	ClientGovernmentIdEnpNotice,
+} from "./client-government-id-enp-notice"
 import { ClientRescheduleDialog } from "./client-reschedule-dialog"
 import { ConsultationRescheduleDialog } from "./consultation-reschedule-dialog"
 import { EnpCancelAppointmentButton } from "./enp-cancel-appointment-button"
@@ -515,8 +519,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 									step={clientStep}
 									onAction={
 										clientStep.action === CONFIRM_NOTARIAL_BOOK_ACTION
-											? () =>
-													router.push(`/appointments/${appointment.id}/enb-sign` as Route)
+											? () => router.push(`/appointments/${appointment.id}/enb-sign` as Route)
 											: clientStep.action === OPEN_QCHAT_ACTION && appointment.enpId
 												? () => setClientChatOpen(true)
 												: undefined
@@ -530,6 +533,15 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 				</div>
 			</header>
 
+			{isEnpForAppointment ? (
+				<ClientGovernmentIdEnpNotice
+					state={appointment.clientGovernmentIdState}
+					validUntil={appointment.clientGovernmentIdValidUntil}
+					daysRemaining={appointment.clientGovernmentIdDaysRemaining}
+					held={appointment.clientGovernmentIdHeld}
+				/>
+			) : null}
+
 			{appointment.status === "quote_sent" ? (
 				<div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
 					<QuotePaymentCountdown
@@ -537,6 +549,9 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 						quoteSentAt={appointment.quoteSentAt}
 						quoteExpiresAt={appointment.quoteExpiresAt}
 						paused={quotePaymentTimerPaused(paymentStatusQ.data)}
+						holdMessage={
+							appointment.clientGovernmentIdHeld ? CLIENT_GOVERNMENT_ID_HOLD_MESSAGE : null
+						}
 					/>
 					{isEnpForAppointment &&
 					quoteRequiresClientPayment({

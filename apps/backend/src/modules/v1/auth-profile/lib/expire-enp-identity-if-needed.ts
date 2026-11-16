@@ -4,7 +4,11 @@ import { clientProfiles, enpProfiles } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 
-import { deriveGovernmentIdValidation } from "./government-id-expiry-validation"
+import { governmentIdGraceDaysForRole } from "./government-id-expiry-grace"
+import {
+	deriveGovernmentIdValidation,
+	governmentIdValidationInputFromProfile,
+} from "./government-id-expiry-validation"
 import { isKycBypassed } from "./kyc-bypass"
 
 const UNVERIFIED_IDENTITY_SET = {
@@ -47,12 +51,12 @@ export async function expireIdentityIfGovernmentIdExpired(userId: string): Promi
 
 		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
 		if (enp?.identityStatus === "verified") {
-			const validation = deriveGovernmentIdValidation({
-				governmentIdValidUntil: enp.governmentIdValidUntil,
-				governmentIdExpiryNoticeDismissals: enp.governmentIdExpiryNoticeDismissals ?? [],
-				governmentIdExpiryNoticeSnoozeUntil: enp.governmentIdExpiryNoticeSnoozeUntil,
-			})
-			if (validation.blocked) {
+			const validation = deriveGovernmentIdValidation(
+				governmentIdValidationInputFromProfile(enp),
+				now,
+				governmentIdGraceDaysForRole("enp")
+			)
+			if (validation.lapseIdentity) {
 				await markEnpIdentityExpired(userId, now)
 				expired = true
 			}
@@ -64,12 +68,12 @@ export async function expireIdentityIfGovernmentIdExpired(userId: string): Promi
 			.where(eq(clientProfiles.userId, userId))
 			.limit(1)
 		if (client?.identityStatus === "verified") {
-			const validation = deriveGovernmentIdValidation({
-				governmentIdValidUntil: client.governmentIdValidUntil,
-				governmentIdExpiryNoticeDismissals: client.governmentIdExpiryNoticeDismissals ?? [],
-				governmentIdExpiryNoticeSnoozeUntil: client.governmentIdExpiryNoticeSnoozeUntil,
-			})
-			if (validation.blocked) {
+			const validation = deriveGovernmentIdValidation(
+				governmentIdValidationInputFromProfile(client),
+				now,
+				governmentIdGraceDaysForRole("client")
+			)
+			if (validation.lapseIdentity) {
 				await markClientIdentityExpired(userId, now)
 				expired = true
 			}

@@ -224,6 +224,12 @@ export const adminNavItems: NavItem[] = [
 		roles: ["admin", "super_admin"],
 	},
 	{
+		label: "ID expiry review",
+		shortLabel: "ID review",
+		href: "/admin/government-id-reviews" as Route,
+		roles: ["admin", "super_admin"],
+	},
+	{
 		label: "Audit Trails",
 		shortLabel: "Audit Trails",
 		href: "/audit-trails" as Route,

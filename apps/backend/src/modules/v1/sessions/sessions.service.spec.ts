@@ -7,8 +7,25 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import * as expireIdentity from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
 import * as kycBypass from "@/modules/v1/auth-profile/lib/kyc-bypass"
 
+import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
 import { loadReviewManagedParticipants } from "./lib/is-review-managed-appointment"
 import { SessionsService } from "./sessions.service"
+
+jest.mock("../auth-profile/lib/assert-profile-kyc-verified", () => ({
+	assertProfileKycVerified: jest.fn(async () => ({ ok: true })),
+}))
+
+jest.mock("../auth-profile/lib/assert-government-id-allows-notarial-acts", () => ({
+	assertGovernmentIdAllowsNotarialActs: jest.fn(async () => ({
+		ok: false,
+		detail:
+			"Your government-issued ID has expired. Complete identity verification again with your renewed ID.",
+	})),
+}))
+
+jest.mock("../sub-orgs/lib/firm-scope", () => ({
+	assertSameFirmOrIndependent: jest.fn(async () => undefined),
+}))
 
 jest.mock("@orpc/server", () => ({
 	ORPCError: class ORPCError extends Error {
@@ -1236,6 +1253,69 @@ describe("SessionsService consultation location gate", () => {
 		expect(method).toMatch(
 			/appointmentPurpose[\s\S]*=== "consultation"[\s\S]*return[\s\S]*hasRecentAllowedLocationAudit/
 		)
+	})
+})
+
+describe("SessionsService in-session government ID expiry", () => {
+	const ctx: QlegalSessionContext = {
+		userId: "client-1",
+		sessionId: "session-1",
+		role: "client",
+		subOrgIds: [],
+		complianceAuditAccess: false,
+		activeContext: "personal" as const,
+		activeSubOrgId: null,
+		availableContexts: { personal: true, firm: null },
+	}
+
+	beforeEach(() => {
+		jest.clearAllMocks()
+		mockDb.select.mockReset()
+		;(assertProfileKycVerified as jest.Mock).mockResolvedValue({ ok: true })
+	})
+
+	it("lets the client rejoin and finish after the government ID expires during the session", async () => {
+		const service = new SessionsService(
+			{} as never,
+			{} as never,
+			{ emitToSession: jest.fn() } as never,
+			{} as never,
+			{ finalizeRoomUsage: jest.fn() } as never,
+			{} as never,
+			{ assertCanMintLiveKitToken: jest.fn() } as never,
+			{} as never,
+			{} as never
+		)
+		const internals = service as unknown as {
+			loadLobbyAppointmentMeta: jest.Mock
+			assertAppointmentLivenessOk: jest.Mock
+			loadDisplayName: jest.Mock
+		}
+		internals.loadLobbyAppointmentMeta = jest.fn().mockResolvedValue({
+			appointmentTitle: "Affidavit",
+			enpName: "ENP",
+		})
+		internals.assertAppointmentLivenessOk = jest.fn().mockResolvedValue({ ok: true })
+		internals.loadDisplayName = jest.fn().mockResolvedValue("Client")
+		mockSelectLimitOnce([
+			{
+				id: "apt-1",
+				status: "in_session",
+				sessionMode: "remote",
+				kind: "standard",
+				enpUserId: "enp-1",
+				clientUserId: "client-1",
+				appointmentPurpose: "notarization",
+				scheduledAt: new Date("2030-01-01T00:00:00.000Z"),
+				sessionSignerSlots: [],
+			},
+		])
+		mockSelectLimitOnce([{ id: "room-1", livekitRoomName: "room", endedAt: null }])
+
+		const result = await service.lobbyCheck(ctx, { appointmentId: "apt-1" })
+
+		expect(result.kind).toBe("ok")
+		expect(assertProfileKycVerified).toHaveBeenCalledWith("client-1", "client")
 	})
 })
 

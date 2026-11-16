@@ -31,6 +31,10 @@ import { Card } from "@/core/components/ui/card"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
 import { useBookingQuotePaymentStatusQuery } from "@/features/appointments/api/appointments.hooks"
+import {
+	CLIENT_GOVERNMENT_ID_HOLD_MESSAGE,
+	ClientGovernmentIdEnpNotice,
+} from "@/features/appointments/components/client-government-id-enp-notice"
 import { ExternalPaymentReviewCard } from "@/features/appointments/components/external-payment-review-card"
 import { QuotePaymentDeadlineControl } from "@/features/appointments/components/quote-payment-deadline-control"
 import { formatAppointmentTitleDisplay } from "@/features/appointments/lib/format-appointment-title"
@@ -860,11 +864,21 @@ export function DocumentReviewCard({
 						</ReviewCallout>
 					) : null}
 
+					{isEnp ? (
+						<ClientGovernmentIdEnpNotice
+							state={r.clientGovernmentIdState}
+							validUntil={r.clientGovernmentIdValidUntil}
+							daysRemaining={r.clientGovernmentIdDaysRemaining}
+							held={r.clientGovernmentIdHeld}
+						/>
+					) : null}
+
 					{(r.status === "pending" || r.status === "open") && r.offersOpenUntil ? (
 						<MarketplaceOfferCountdown
 							offersOpenUntil={r.offersOpenUntil}
 							isEnp={isEnp}
 							mode={r.status === "pending" ? "send-quote" : "offer"}
+							holdMessage={r.clientGovernmentIdHeld ? CLIENT_GOVERNMENT_ID_HOLD_MESSAGE : null}
 						/>
 					) : null}
 

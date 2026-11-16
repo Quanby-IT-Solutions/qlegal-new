@@ -4,7 +4,10 @@ import { clientProfiles, enpProfiles } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 
-import { deriveGovernmentIdValidation } from "./government-id-expiry-validation"
+import {
+	deriveGovernmentIdValidation,
+	governmentIdValidationInputFromProfile,
+} from "./government-id-expiry-validation"
 
 type IdentitySource = {
 	identityStatus: "unverified" | "pending" | "verified" | "failed"
@@ -13,6 +16,7 @@ type IdentitySource = {
 	governmentIdValidUntil: Date | null
 	governmentIdType: string | null
 	governmentIdExpiryKind: "dated" | "none" | "unknown"
+	governmentIdReviewStatus?: "pending" | "approved" | "rejected" | null
 	governmentIdExpiryNoticeDismissals: string[]
 	governmentIdExpiryNoticeSnoozeUntil: Date | null
 	latestHypervergeTxnId: string | null
@@ -29,14 +33,7 @@ export function isIdentityVerificationStillEffective(
 		return false
 	}
 
-	const gov = deriveGovernmentIdValidation(
-		{
-			governmentIdValidUntil: profile.governmentIdValidUntil,
-			governmentIdExpiryNoticeDismissals: profile.governmentIdExpiryNoticeDismissals ?? [],
-			governmentIdExpiryNoticeSnoozeUntil: profile.governmentIdExpiryNoticeSnoozeUntil,
-		},
-		now
-	)
+	const gov = deriveGovernmentIdValidation(governmentIdValidationInputFromProfile(profile), now)
 	return !gov.blocked
 }
 

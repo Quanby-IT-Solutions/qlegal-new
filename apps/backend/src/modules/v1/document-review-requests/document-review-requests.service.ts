@@ -142,7 +142,15 @@ import { resolveInstrumentDocumentType } from "../appointments/lib/resolve-instr
 import { resolveMeetingSessionFeeTotal } from "../appointments/lib/resolve-meeting-session-fee-total"
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
+import { assertGovernmentIdAllowsIntake } from "../auth-profile/lib/assert-government-id-intake"
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
+import { viewerMaySeeClientGovernmentId } from "../auth-profile/lib/client-government-id-visibility"
+import {
+	governmentIdIntakeBlocksUser,
+	releaseClearedGovernmentIdIntakeHolds,
+	rememberGovernmentIdIntakeHold,
+} from "../auth-profile/lib/government-id-intake-hold"
+import { loadGovernmentIdPublicSummaries } from "../auth-profile/lib/load-government-id-public-summary"
 import { ClientBillingService } from "../client-billing/client-billing.service"
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
 import {
@@ -2551,6 +2559,7 @@ export class DocumentReviewRequestsService {
 				message: "Only certified Electronic Notaries can quote open uploads",
 			})
 		}
+		await assertGovernmentIdAllowsIntake(row.clientUserId)
 		if (ctx.activeContext === "firm" && (await firmSubOrgIdForEnpUser(ctx.userId))) {
 			throw new ORPCError("FORBIDDEN", {
 				message: "Firm notaries cannot quote marketplace uploads",
@@ -2944,6 +2953,7 @@ export class DocumentReviewRequestsService {
 		if (!existing) {
 			throw new ORPCError("NOT_FOUND", { message: `Review request ${input.id} not found` })
 		}
+		await assertGovernmentIdAllowsIntake(existing.clientUserId)
 
 		// Open-pool exclusivity: ENP must approve (claim) before sending a quote.
 		// That approval is final — sending a quote does not wait for the client.
@@ -3924,6 +3934,7 @@ export class DocumentReviewRequestsService {
 		if (initialRow.clientUserId !== ctx.userId) {
 			throw new ORPCError("FORBIDDEN", { message: "Only the client can accept a review quote" })
 		}
+		await assertGovernmentIdAllowsIntake(initialRow.clientUserId)
 
 		// Hybrid: the client must confirm the signing setup before accepting. Check before an
 		// offer is applied so a missing confirmation has no side effects; approved re-entries skip it.
@@ -6985,6 +6996,7 @@ export class DocumentReviewRequestsService {
 
 	async expireQuotedRequests(): Promise<number> {
 		const now = new Date()
+		await releaseClearedGovernmentIdIntakeHolds(now)
 		const rows = await db
 			.select()
 			.from(documentReviewRequests)
@@ -6997,6 +7009,10 @@ export class DocumentReviewRequestsService {
 			)
 		let expired = 0
 		for (const row of rows) {
+			if (await governmentIdIntakeBlocksUser(row.clientUserId)) {
+				await rememberGovernmentIdIntakeHold(row.clientUserId, now)
+				continue
+			}
 			try {
 				await this.releaseUploadToOpenPool(row, {
 					previousEnpUserId: row.enpUserId,
@@ -7015,6 +7031,7 @@ export class DocumentReviewRequestsService {
 	 * Direct / ENP-initiated bookings cancel; open-pool uploads return to Available.
 	 */
 	async expireMissedQuoteSends(now = new Date()): Promise<number> {
+		await releaseClearedGovernmentIdIntakeHolds(now)
 		const rows = await db
 			.select()
 			.from(documentReviewRequests)
@@ -7031,6 +7048,10 @@ export class DocumentReviewRequestsService {
 		const notice =
 			"The notary did not send a quote within the 30-minute window, so this request was closed."
 		for (const row of rows) {
+			if (await governmentIdIntakeBlocksUser(row.clientUserId)) {
+				await rememberGovernmentIdIntakeHold(row.clientUserId, now)
+				continue
+			}
 			try {
 				await this.closeOrPoolUpload(row, {
 					previousEnpUserId: row.enpUserId,
@@ -8511,6 +8532,22 @@ export class DocumentReviewRequestsService {
 			offersByRequest.set(offer.reviewRequestId, list)
 		}
 
+		const clientGovernmentIds = await loadGovernmentIdPublicSummaries(
+			rows.map(row => row.clientUserId)
+		)
+		const [viewer] = viewerUserId
+			? await db
+					.select({ platformRole: users.platformRole })
+					.from(users)
+					.where(eq(users.id, viewerUserId))
+					.limit(1)
+			: []
+		const hiddenClientGovernmentId = {
+			clientGovernmentIdValidUntil: null,
+			clientGovernmentIdState: null,
+			clientGovernmentIdHeld: false,
+			clientGovernmentIdDaysRemaining: null,
+		}
 		const shaped: DocumentReviewRequest[] = []
 		for (const row of rows) {
 			const rawFiles = rawFilesByRequest.get(row.id) ?? []
@@ -8529,6 +8566,24 @@ export class DocumentReviewRequestsService {
 				clientName: names.get(row.clientUserId) ?? "Client",
 				clientEmail: clientEmails.get(row.clientUserId),
 				clientPhone: row.clientPhoneE164 ?? null,
+				...(viewerMaySeeClientGovernmentId({
+					viewerUserId,
+					viewerRole: viewer?.platformRole,
+					clientUserId: row.clientUserId,
+					enpUserId: row.enpUserId,
+					activeOfferEnpIds: (offersByRequest.get(row.id) ?? [])
+						.filter(offer => offer.status === "active")
+						.map(offer => offer.enpId),
+				})
+					? {
+							clientGovernmentIdValidUntil:
+								clientGovernmentIds.get(row.clientUserId)?.validUntil ?? null,
+							clientGovernmentIdState: clientGovernmentIds.get(row.clientUserId)?.state ?? null,
+							clientGovernmentIdHeld: clientGovernmentIds.get(row.clientUserId)?.held ?? false,
+							clientGovernmentIdDaysRemaining:
+								clientGovernmentIds.get(row.clientUserId)?.daysRemaining ?? null,
+						}
+					: hiddenClientGovernmentId),
 				enpId: row.enpUserId ?? null,
 				enpName: row.enpUserId ? (names.get(row.enpUserId) ?? "ENP") : null,
 				paymentCancellationPolicy: row.enpUserId

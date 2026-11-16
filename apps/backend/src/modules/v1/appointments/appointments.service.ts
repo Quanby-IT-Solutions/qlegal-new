@@ -174,7 +174,14 @@ import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
+import { assertGovernmentIdAllowsIntake } from "../auth-profile/lib/assert-government-id-intake"
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
+import {
+	governmentIdIntakeBlocksUser,
+	releaseClearedGovernmentIdIntakeHolds,
+	rememberGovernmentIdIntakeHold,
+} from "../auth-profile/lib/government-id-intake-hold"
+import { loadGovernmentIdPublicSummaries } from "../auth-profile/lib/load-government-id-public-summary"
 import { ClientBillingService } from "../client-billing/client-billing.service"
 import type { DocumentReviewRequestsService } from "../document-review-requests/document-review-requests.service"
 import { tryFinalizeDocumentReviewAfterQuotePayment } from "../document-review-requests/lib/finalize-document-review-quote-payment"
@@ -4735,6 +4742,7 @@ export class AppointmentsService {
 		if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
 		const enpGovId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
 		if (!enpGovId.ok) throw new ORPCError("FORBIDDEN", { message: enpGovId.detail })
+		await assertGovernmentIdAllowsIntake(row.clientUserId)
 		const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
 		if (!isConsultation) {
 			const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
@@ -4964,6 +4972,7 @@ export class AppointmentsService {
 		if (row.status === "confirmed" && row.bookingPaymentMethod) {
 			return (await this.shapeMany([row]))[0]!
 		}
+		await assertGovernmentIdAllowsIntake(row.clientUserId)
 		if (row.status !== "quote_sent") {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Only appointments with a sent quote can be accepted",
@@ -5590,6 +5599,7 @@ export class AppointmentsService {
 					message: "Only ENP-cancelled appointments can be reassigned",
 				})
 			}
+			await assertGovernmentIdAllowsIntake(source.clientUserId)
 
 			const now = new Date()
 
@@ -6240,6 +6250,7 @@ export class AppointmentsService {
 
 	/** Cancel quotes whose ENP-set payment deadline has passed. Quotes with no deadline stay open. */
 	async expireUnpaidQuotes(now = new Date()): Promise<number> {
+		await releaseClearedGovernmentIdIntakeHolds(now)
 		const rows = await db
 			.select()
 			.from(appointments)
@@ -6254,6 +6265,10 @@ export class AppointmentsService {
 		const reason = "Quote expired because the payment deadline passed without payment"
 		let expired = 0
 		for (const row of rows) {
+			if (await governmentIdIntakeBlocksUser(row.clientUserId)) {
+				await rememberGovernmentIdIntakeHold(row.clientUserId, now)
+				continue
+			}
 			const hold = await this.quoteExternalPayment.quoteExpiryHold(row.id)
 			if (hold === "settle") {
 				try {
@@ -9661,6 +9676,10 @@ export class AppointmentsService {
 						message: "Only the client can accept a booking quote",
 					})
 				}
+				throw new ORPCError("BAD_REQUEST", {
+					message:
+						"Accept this quote from quote review so payment and identity checks run. A status update cannot confirm a sent quote.",
+				})
 			} else if (row.status === "pending") {
 				if (!isAssignedEnp) {
 					throw new ORPCError("FORBIDDEN", {
@@ -9678,6 +9697,7 @@ export class AppointmentsService {
 				if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
 				const enpGovId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
 				if (!enpGovId.ok) throw new ORPCError("FORBIDDEN", { message: enpGovId.detail })
+				await assertGovernmentIdAllowsIntake(row.clientUserId)
 				const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
 				if (!isConsultation) {
 					const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
@@ -9753,7 +9773,12 @@ export class AppointmentsService {
 				})
 			}
 			if (row.status === "in_session") {
-				// Idempotent rejoin: either party can reach an already-open room.
+				// Rejoin still requires a verified identity. Government-ID expiry does not
+				// end a session that already started; lobbyCheck skips only that re-check.
+				const clientKyc = await assertProfileKycVerified(row.clientUserId, "client", "meeting")
+				if (!clientKyc.ok) throw new ORPCError("FORBIDDEN", { message: clientKyc.detail })
+				const enpKyc = await assertProfileKycVerified(row.enpUserId, "enp", "meeting")
+				if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
 				await this.sessions.ensureRoomForAppointment(id)
 				return (await this.shapeMany([row]))[0]!
 			}
@@ -9762,6 +9787,9 @@ export class AppointmentsService {
 					message: "Only confirmed appointments can move to in session",
 				})
 			}
+			const clientKyc = await assertProfileKycVerified(row.clientUserId, "client", "meeting")
+			if (!clientKyc.ok) throw new ORPCError("FORBIDDEN", { message: clientKyc.detail })
+			await assertGovernmentIdAllowsIntake(row.clientUserId)
 			if (
 				row.sessionMode === "hybrid" &&
 				(row.appointmentPurpose ?? "notarization") !== "consultation" &&
@@ -11036,6 +11064,9 @@ export class AppointmentsService {
 
 		const lead = env.APPOINTMENT_SESSION_LEAD_MINUTES
 		const now = new Date()
+		const clientGovernmentIds = await loadGovernmentIdPublicSummaries(
+			rows.map(row => row.clientUserId)
+		)
 
 		return rows.map(row => {
 			const clientName = names.get(row.clientUserId) ?? "Client"
@@ -11071,6 +11102,21 @@ export class AppointmentsService {
 					reviewPhoneByAppointmentId.get(row.id) ??
 					profilePhoneByUserId.get(row.clientUserId) ??
 					null,
+				...(viewerIsGuestInvitee
+					? {
+							clientGovernmentIdValidUntil: null,
+							clientGovernmentIdState: null,
+							clientGovernmentIdHeld: false,
+							clientGovernmentIdDaysRemaining: null,
+						}
+					: {
+							clientGovernmentIdValidUntil:
+								clientGovernmentIds.get(row.clientUserId)?.validUntil ?? null,
+							clientGovernmentIdState: clientGovernmentIds.get(row.clientUserId)?.state ?? null,
+							clientGovernmentIdHeld: clientGovernmentIds.get(row.clientUserId)?.held ?? false,
+							clientGovernmentIdDaysRemaining:
+								clientGovernmentIds.get(row.clientUserId)?.daysRemaining ?? null,
+						}),
 				enpId: row.enpUserId,
 				enpName,
 				paymentCancellationPolicy: policyByEnpId.get(row.enpUserId) ?? null,

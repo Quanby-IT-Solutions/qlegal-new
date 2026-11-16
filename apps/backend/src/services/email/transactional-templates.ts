@@ -1254,7 +1254,10 @@ function renderAppointmentLifecycleEmail(
 
 	return renderNoticeEmail({
 		// Consultation cancel must not keep the generic notarization subject.
-		subject: isConsultation && template === "appointment_cancelled" ? copy.heading : (subjectFallback ?? copy.heading),
+		subject:
+			isConsultation && template === "appointment_cancelled"
+				? copy.heading
+				: (subjectFallback ?? copy.heading),
 		heading: copy.heading,
 		intro: copy.intro,
 		rows,
@@ -1265,8 +1268,7 @@ function renderAppointmentLifecycleEmail(
 			? {
 					cta: {
 						label:
-							vars.ctaLabel?.trim() ||
-							(isConsultation ? "View consultation" : "View appointment"),
+							vars.ctaLabel?.trim() || (isConsultation ? "View consultation" : "View appointment"),
 						url: appointmentUrl,
 					},
 				}
@@ -1541,6 +1543,21 @@ export function renderTransactionalEmail(
 		template === "notario_billing_invoice_reminder"
 	) {
 		return renderNotarioBillingInvoiceEmail(template, vars, opts?.subjectFallback)
+	}
+
+	if (template === "client_government_id_enp_notice") {
+		return renderNoticeEmail({
+			subject: opts?.subjectFallback ?? vars.heading ?? "Client government ID update",
+			heading: vars.heading ?? "Client government ID update",
+			intro: vars.intro,
+			rows: [
+				{ label: "Client", value: vars.clientName ?? "" },
+				{ label: "Booking", value: vars.bookingTitle ?? "" },
+				{ label: "Valid until", value: vars.validUntil ?? "" },
+			],
+			cta: vars.href ? { label: "Open the booking", url: vars.href } : undefined,
+			footerNote: "This notice does not include the client's ID number or ID images.",
+		})
 	}
 
 	// Default fallback for other templates (keeps existing behavior).

@@ -23,6 +23,7 @@ import { useSessionBootstrapQuery } from "@/features/dashboard/api/dashboard.hoo
 import { useDocumentReviewRequestsQuery } from "@/features/document-review/api/document-review.hooks"
 import { getPeerName, useConversationsQuery } from "@/features/messages/api/messages.hooks"
 
+import { enpIsRelatedToClientGovernmentId } from "../lib/client-government-id-notice"
 import { buildGuestInviteNotifications } from "../lib/guest-invite-notifications"
 import { paymentNotificationText, recentPaymentAppointments } from "../lib/payment-notifications"
 
@@ -61,6 +62,128 @@ function toTimestamp(iso: string | Date | null | undefined): number {
 	if (!iso) return 0
 	const date = iso instanceof Date ? iso : new Date(iso)
 	return date.getTime()
+}
+
+function manilaCalendarYmd(iso: string | null | undefined): string | null {
+	if (!iso) return null
+	const date = new Date(iso)
+	if (Number.isNaN(date.getTime())) return null
+	const parts = new Intl.DateTimeFormat("en-US", {
+		timeZone: "Asia/Manila",
+		year: "numeric",
+		month: "2-digit",
+		day: "2-digit",
+	}).formatToParts(date)
+	const year = parts.find(part => part.type === "year")?.value
+	const month = parts.find(part => part.type === "month")?.value
+	const day = parts.find(part => part.type === "day")?.value
+	return year && month && day ? `${year}-${month}-${day}` : null
+}
+
+function clientIdNeedsEnpNotice(input: {
+	state: string | null | undefined
+	validUntil: string | null | undefined
+	scheduledAt: string | null | undefined
+	held?: boolean
+}): boolean {
+	if (input.held) return true
+	if (
+		input.state === "expired" ||
+		input.state === "grace" ||
+		input.state === "pending_review" ||
+		input.state === "rejected"
+	) {
+		return true
+	}
+	if (input.state !== "expiring" && input.state !== "expires_today") return false
+	const sessionYmd = manilaCalendarYmd(input.scheduledAt)
+	return Boolean(input.validUntil && sessionYmd && input.validUntil < sessionYmd)
+}
+
+function buildClientGovernmentIdNotifications(
+	appointments: Appointment[],
+	reviews: DocumentReviewRequest[],
+	userId: string
+): SiteNotificationItem[] {
+	const items: SiteNotificationItem[] = []
+	for (const appointment of appointments) {
+		if (appointment.enpId !== userId || appointment.viewerIsGuestInvitee) continue
+		if (
+			!clientIdNeedsEnpNotice({
+				state: appointment.clientGovernmentIdState,
+				validUntil: appointment.clientGovernmentIdValidUntil,
+				scheduledAt: appointment.scheduledAt,
+				held: appointment.clientGovernmentIdHeld,
+			})
+		) {
+			continue
+		}
+		const state = appointment.clientGovernmentIdState
+		items.push({
+			id: `client-gov-id-${appointment.id}`,
+			kind: "upload",
+			title:
+				state === "expiring" || state === "expires_today"
+					? "Client ID may lapse before the session"
+					: state === "pending_review"
+						? "Client ID is pending review"
+						: "Client government ID needs attention",
+			body: `${appointment.clientName} · ${appointment.title}${
+				appointment.clientGovernmentIdValidUntil
+					? ` · valid until ${appointment.clientGovernmentIdValidUntil}`
+					: ""
+			}`,
+			time: formatNotificationTime(appointment.updatedAt),
+			href: `/appointments/${appointment.id}`,
+			urgency:
+				state === "expired" || state === "rejected" || appointment.clientGovernmentIdHeld
+					? "critical"
+					: "accent",
+			sortAt: toTimestamp(appointment.updatedAt),
+		})
+	}
+	for (const request of reviews) {
+		if (
+			!enpIsRelatedToClientGovernmentId({
+				viewerUserId: userId,
+				enpId: request.enpId,
+				offers: request.offers,
+			})
+		) {
+			continue
+		}
+		if (
+			!clientIdNeedsEnpNotice({
+				state: request.clientGovernmentIdState,
+				validUntil: request.clientGovernmentIdValidUntil,
+				scheduledAt: request.quoteScheduledAt,
+				held: request.clientGovernmentIdHeld,
+			})
+		) {
+			continue
+		}
+		const state = request.clientGovernmentIdState
+		items.push({
+			id: `client-gov-id-review-${request.id}`,
+			kind: "upload",
+			title:
+				state === "expired" || state === "grace" || request.clientGovernmentIdHeld
+					? "Client government ID has expired"
+					: state === "pending_review"
+						? "Client ID is pending review"
+						: "Client ID may lapse before the session",
+			body: `${request.clientName} · ${request.title}${
+				request.clientGovernmentIdValidUntil
+					? ` · valid until ${request.clientGovernmentIdValidUntil}`
+					: ""
+			}`,
+			time: formatNotificationTime(request.updatedAt),
+			href: `/upload-document/${request.id}`,
+			urgency: "accent",
+			sortAt: toTimestamp(request.updatedAt),
+		})
+	}
+	return items
 }
 
 function buildDocumentReviewNotifications(
@@ -250,6 +373,10 @@ export function useSiteNotifications() {
 
 	const notifications = React.useMemo(() => {
 		const reviewItems = isEnp ? buildDocumentReviewNotifications(reviewsQ.data ?? []) : []
+		const clientIdItems =
+			isEnp && userId
+				? buildClientGovernmentIdNotifications(appointments, reviewsQ.data ?? [], userId)
+				: []
 		const versionItems = userId ? buildVersionNotifications(reviewsQ.data ?? [], userId) : []
 		const paymentItems = isEnp && userId ? buildPaymentNotifications(appointments, userId) : []
 		const inviteItems = buildGuestInviteNotifications(appointments)
@@ -263,6 +390,7 @@ export function useSiteNotifications() {
 
 		return [
 			...reviewItems,
+			...clientIdItems,
 			...versionItems,
 			...paymentItems,
 			...inviteItems,

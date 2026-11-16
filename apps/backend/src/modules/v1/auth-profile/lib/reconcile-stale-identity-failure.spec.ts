@@ -15,6 +15,7 @@ jest.mock("@/config/env.config", () => ({
 
 jest.mock("./government-id-expiry-validation", () => ({
 	deriveGovernmentIdValidation: jest.fn(() => ({ blocked: false })),
+	governmentIdValidationInputFromProfile: (row: unknown) => row,
 }))
 
 const mockDb = db as unknown as { select: jest.Mock; update: jest.Mock }

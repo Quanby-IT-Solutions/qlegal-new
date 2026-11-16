@@ -26,6 +26,8 @@ interface MarketplaceOfferCountdownProps {
 	mode?: "send-quote" | "offer"
 	/** Hide the countdown while the selected ENP is reviewing a submitted payment. */
 	paused?: boolean
+	/** Replace the countdown while the client's government ID blocks new quotes. */
+	holdMessage?: string | null
 }
 
 /**
@@ -39,16 +41,27 @@ export function MarketplaceOfferCountdown({
 	isEnp = false,
 	mode = "send-quote",
 	paused = false,
+	holdMessage = null,
 }: MarketplaceOfferCountdownProps) {
 	const untilMs = offersOpenUntil ? Date.parse(offersOpenUntil) : NaN
 	const [nowMs, setNowMs] = React.useState(() => Date.now())
 
 	React.useEffect(() => {
+		if (holdMessage) return
 		if (!Number.isFinite(untilMs)) return
 		if (untilMs <= Date.now()) return
 		const id = window.setInterval(() => setNowMs(Date.now()), 250)
 		return () => window.clearInterval(id)
-	}, [untilMs])
+	}, [holdMessage, untilMs])
+
+	if (holdMessage) {
+		return (
+			<div className={cn("rounded-lg border px-3 py-2.5 text-sm", className)} role="status">
+				<p className="font-medium">Quote window paused</p>
+				<p className="text-muted-foreground mt-1 text-xs leading-relaxed">{holdMessage}</p>
+			</div>
+		)
+	}
 
 	if (paused || !Number.isFinite(untilMs)) return null
 

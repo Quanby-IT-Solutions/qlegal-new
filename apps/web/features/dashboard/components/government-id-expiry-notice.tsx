@@ -20,6 +20,7 @@ import {
 	useDismissGovernmentIdExpiryWarningMutation,
 	useSnoozeGovernmentIdExpiryWarningMutation,
 } from "@/features/dashboard/api/government-id-validation.hooks"
+import { governmentIdExpiringBannerMessage } from "@/features/dashboard/lib/expiry-header-banner-items"
 
 type WarningUrgency = "moderate" | "high" | "critical"
 
@@ -120,11 +121,7 @@ function governmentIdSuppressedBannerMessage(
 	validation: NonNullable<UserProfile["governmentIdValidation"]>,
 	expiryLabel: string
 ): string {
-	const days = validation.daysRemaining
-	if (days === null) {
-		return `Your government-issued ID is expiring soon (valid until ${expiryLabel}). Renew your ID and complete identity verification again.`
-	}
-	return `Your government-issued ID expires in ${days} calendar day${days === 1 ? "" : "s"} (valid until ${expiryLabel}). Renew your ID and complete identity verification again.`
+	return governmentIdExpiringBannerMessage(validation, expiryLabel)
 }
 
 function expiryBannerClassName(variant: "header" | "sidebar") {
@@ -198,17 +195,21 @@ export function GovernmentIdExpiryNotice({
 		setBlockedOpen(false)
 	}, [validation, profile?.id])
 
-	if (!profile || (profile.role !== "enp" && profile.role !== "client")) return null
-	if (!validation?.governmentIdExpiry) return null
+	if (!profile || (profile.role !== "enp" && profile.role !== "client") || !validation) return null
+	const datelessReview =
+		validation.pendingReview || (validation.blocked && !validation.governmentIdExpiry)
+	if (!validation.governmentIdExpiry && !datelessReview) return null
 
 	const identityVerified = profile.identityStatus === "verified"
 
 	const warningTier = validation.warningTier
 	const urgency = warningTier !== null ? warningUrgency(warningTier) : "moderate"
 	const styles = urgencyStyles(urgency)
-	const expiryLabel = validation.governmentIdExpiry
+	const expiryLabel = validation.governmentIdExpiry ?? ""
 	const daysRemaining = validation.daysRemaining ?? warningTier
+	const expiresToday = validation.expiresToday || validation.daysRemaining === 0
 	const suppressedBanner = showGovernmentIdSuppressedBanner(validation)
+	const graceBanner = validation.withinGrace && !validation.blocked
 	const blockedBody =
 		validation.blockReason ??
 		"Your government-issued ID has expired. Complete identity verification again with your renewed ID."
@@ -219,7 +220,7 @@ export function GovernmentIdExpiryNotice({
 
 	return (
 		<>
-			{!hideInlineBanner && validation.blocked ? (
+			{!hideInlineBanner && datelessReview ? (
 				<div role="alert" className={expiryBannerClassName(variant)}>
 					<HugeiconsIcon
 						icon={Alert02FreeIcons}
@@ -227,6 +228,30 @@ export function GovernmentIdExpiryNotice({
 						strokeWidth={2}
 					/>
 					<span>{blockedBody}</span>
+					<Link href="/profile?focus=kyc" className="font-semibold underline underline-offset-2">
+						Identity verification
+					</Link>
+				</div>
+			) : !hideInlineBanner && validation.blocked ? (
+				<div role="alert" className={expiryBannerClassName(variant)}>
+					<HugeiconsIcon
+						icon={Alert02FreeIcons}
+						className="size-3.5 shrink-0 sm:size-4"
+						strokeWidth={2}
+					/>
+					<span>{blockedBody}</span>
+				</div>
+			) : !hideInlineBanner && (expiresToday || graceBanner) ? (
+				<div role="alert" className={expiryBannerClassName(variant)}>
+					<HugeiconsIcon
+						icon={Alert02FreeIcons}
+						className="size-3.5 shrink-0 sm:size-4"
+						strokeWidth={2}
+					/>
+					<span>{governmentIdSuppressedBannerMessage(validation, expiryLabel)}</span>
+					<Link href="/profile?focus=kyc" className="font-semibold underline underline-offset-2">
+						Identity verification
+					</Link>
 				</div>
 			) : !hideInlineBanner && identityVerified && suppressedBanner ? (
 				<div role="alert" className={expiryBannerClassName(variant)}>

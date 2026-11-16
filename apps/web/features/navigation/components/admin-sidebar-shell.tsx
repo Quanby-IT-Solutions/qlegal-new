@@ -96,6 +96,7 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/admin/integration-api-keys": Settings01FreeIcons,
 	"/admin/sc-sync-monitor": Chart01Icon,
 	"/admin/identity-audit": Shield01FreeIcons,
+	"/admin/government-id-reviews": Shield01FreeIcons,
 	"/audit-trails": BookOpen01Icon,
 	"/admin/notarization-logs": BookOpen01Icon,
 	"/admin/consultation-logs": BookOpen01Icon,
@@ -150,6 +151,7 @@ const adminNavGroups = [
 		hrefs: [
 			"/admin/sc-sync-monitor",
 			"/admin/identity-audit",
+			"/admin/government-id-reviews",
 			"/audit-trails",
 			"/admin/notarization-logs",
 			"/admin/consultation-logs",

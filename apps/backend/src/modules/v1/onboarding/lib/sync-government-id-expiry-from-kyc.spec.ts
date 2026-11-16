@@ -7,6 +7,10 @@ const mockUpdateWhere = jest.fn()
 const mockSelectLimit = jest.fn()
 const mockIsSkipped = jest.fn(async () => false)
 
+jest.mock("@/modules/v1/auth-profile/lib/government-id-intake-hold", () => ({
+	releaseClearedGovernmentIdIntakeHolds: jest.fn(async () => 0),
+}))
+
 jest.mock("./hyperverge-txn-not-found", () => ({
 	isHypervergeTxnPermanentlySkippedByHvId: () => mockIsSkipped(),
 }))
@@ -101,6 +105,7 @@ describe("syncGovernmentIdExpiryFromKyc", () => {
 				governmentIdType: "LTO Driver's License",
 				governmentIdExpiryKind: "dated",
 				governmentIdValidUntil: new Date("2031-06-01T12:00:00.000Z"),
+				governmentIdReviewStatus: null,
 			})
 		)
 	})
@@ -136,6 +141,7 @@ describe("syncGovernmentIdExpiryFromKyc", () => {
 				governmentIdType: "Philippine National ID",
 				governmentIdExpiryKind: "none",
 				governmentIdValidUntil: null,
+				governmentIdReviewStatus: "pending",
 			})
 		)
 	})
