@@ -239,6 +239,7 @@ describe("qsign Postgres fixture schema drift", () => {
 				}
 			}),
 		})
+		expect(ddl).toContain("\"completion_status\" text DEFAULT 'completed' NOT NULL")
 		expect(readFileSync(join(SPEC_DIR, SEAL_SPEC), "utf8")).toContain("${registryActsCreateSql()}")
 	})
 
