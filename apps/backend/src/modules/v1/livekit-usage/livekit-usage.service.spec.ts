@@ -13,11 +13,13 @@ const mockUpdate = jest.fn()
 const mockDelete = jest.fn()
 /** Stands in for the livekit_webhook_events table; a rolled-back transaction restores it. */
 const mockDedupeStore = new Set<string>()
+/** Which connection ran a query: "tx" for the open transaction, "db" for the global client. */
+const mockConnectionUsed = jest.fn()
 const mockTx = {
-	insert: (...args: unknown[]) => mockInsert(...args),
-	select: (...args: unknown[]) => mockSelect(...args),
-	update: (...args: unknown[]) => mockUpdate(...args),
-	delete: (...args: unknown[]) => mockDelete(...args),
+	insert: (...args: unknown[]) => (mockConnectionUsed("tx", "insert"), mockInsert(...args)),
+	select: (...args: unknown[]) => (mockConnectionUsed("tx", "select"), mockSelect(...args)),
+	update: (...args: unknown[]) => (mockConnectionUsed("tx", "update"), mockUpdate(...args)),
+	delete: (...args: unknown[]) => (mockConnectionUsed("tx", "delete"), mockDelete(...args)),
 }
 const mockInTx = { current: false }
 
@@ -89,10 +91,10 @@ jest.mock("@repo/db/schema", () => ({
 
 jest.mock("@/common/database/database.client", () => ({
 	db: {
-		insert: (...args: unknown[]) => mockInsert(...args),
-		select: (...args: unknown[]) => mockSelect(...args),
-		update: (...args: unknown[]) => mockUpdate(...args),
-		delete: (...args: unknown[]) => mockDelete(...args),
+		insert: (...args: unknown[]) => (mockConnectionUsed("db", "insert"), mockInsert(...args)),
+		select: (...args: unknown[]) => (mockConnectionUsed("db", "select"), mockSelect(...args)),
+		update: (...args: unknown[]) => (mockConnectionUsed("db", "update"), mockUpdate(...args)),
+		delete: (...args: unknown[]) => (mockConnectionUsed("db", "delete"), mockDelete(...args)),
 		transaction: async (cb: (tx: typeof mockTx) => Promise<unknown>) => {
 			const snapshot = [...mockDedupeStore]
 			mockInTx.current = true
@@ -110,9 +112,10 @@ jest.mock("@/common/database/database.client", () => ({
 	},
 }))
 
+const mockReconcile = jest.fn().mockResolvedValue(undefined)
 jest.mock("./lib/livekit-usage-reconcile", () => ({
 	listSessionRoomIdsNeedingReconcile: jest.fn().mockResolvedValue([]),
-	reconcileParticipantSessionsFromRoom: jest.fn().mockResolvedValue(undefined),
+	reconcileParticipantSessionsFromRoom: (...args: unknown[]) => mockReconcile(...args),
 }))
 
 const mockResolve = jest.fn()
@@ -161,8 +164,9 @@ describe("LivekitUsageService webhook flow", () => {
 
 		await service.handleWebhookEvent(baseEvent())
 
+		// Only the dedupe insert ran: the handler wrote nothing for the duplicate.
 		expect(mockInsert).toHaveBeenCalledTimes(1)
-		expect(mockResolve).not.toHaveBeenCalled()
+		expect(mockUpdate).not.toHaveBeenCalled()
 	})
 
 	it("opens a participant session on participant_joined", async () => {
@@ -236,6 +240,111 @@ describe("LivekitUsageService webhook flow", () => {
 		)
 
 		expect(finalizeSpy).toHaveBeenCalledWith("room-1", expect.any(Date), {}, expect.anything())
+	})
+})
+
+describe("LivekitUsageService webhook transaction uses one connection", () => {
+	let service: LivekitUsageService
+
+	beforeEach(() => {
+		jest.clearAllMocks()
+		mockDedupeStore.clear()
+		service = new LivekitUsageService()
+		mockResolve.mockResolvedValue({
+			appointmentId: "apt-1",
+			sessionRoomId: "room-1",
+			enpUserId: "enp-1",
+		})
+		mockInsert.mockImplementation((table: unknown) => {
+			if (table === livekitWebhookEvents) {
+				return {
+					values: () => ({
+						onConflictDoNothing: () => ({ returning: async () => [{ eventId: "EV_room_tx" }] }),
+					}),
+				}
+			}
+			return {
+				values: () => ({ onConflictDoUpdate: () => Promise.resolve() }),
+			}
+		})
+		// Selects answer by the table passed to `from`.
+		mockSelect.mockImplementation(() => {
+			let table: { id?: string } | undefined
+			const node: Record<string, unknown> = {}
+			const passthrough = () => node
+			node.from = (next: { id?: string }) => {
+				table = next
+				return node
+			}
+			node.innerJoin = passthrough
+			node.where = passthrough
+			node.limit = passthrough
+			node.then = (resolve: (value: unknown) => unknown, reject: (e: unknown) => unknown) => {
+				let rows: unknown[] = []
+				if (table?.id === "session_rooms.id") {
+					rows = [
+						{
+							id: "room-1",
+							appointmentId: "apt-1",
+							enpUserId: "enp-1",
+							endedAt: new Date("2026-11-14T03:00:00.000Z"),
+							recordingEgressId: null,
+							recordingStartedAt: null,
+							recordingStoppedAt: null,
+							recordingPriorEgressMinutes: 0,
+						},
+					]
+				} else if (table?.id === "livekit_participant_sessions.id") {
+					// An open span (and, for the sum query, a total of 0).
+					rows = [{ id: "span-1", joinedAt: new Date("2026-11-14T02:00:00.000Z"), total: 0 }]
+				}
+				return Promise.resolve(rows).then(resolve, reject)
+			}
+			return node
+		})
+		mockUpdate.mockReturnValue({ set: () => ({ where: () => Promise.resolve() }) })
+	})
+
+	afterEach(() => {
+		mockInsert.mockReset()
+		mockSelect.mockReset()
+		mockUpdate.mockReset()
+	})
+
+	it("resolves the room before the transaction opens, not inside it", async () => {
+		let openWhenResolved: boolean | null = null
+		mockResolve.mockImplementation(async () => {
+			openWhenResolved = mockInTx.current
+			return { appointmentId: "apt-1", sessionRoomId: "room-1", enpUserId: "enp-1" }
+		})
+
+		await service.handleWebhookEvent(baseEvent({ id: "EV_room_tx", event: "room_finished" }))
+
+		expect(mockResolve).toHaveBeenCalledTimes(1)
+		expect(openWhenResolved).toBe(false)
+	})
+
+	it("room_finished finalizes and reconciles on the transaction, never on the global db", async () => {
+		await service.handleWebhookEvent(baseEvent({ id: "EV_room_tx", event: "room_finished" }))
+
+		// The reconcile step received the transaction handle.
+		expect(mockReconcile).toHaveBeenCalledTimes(1)
+		expect(mockReconcile).toHaveBeenCalledWith("room-1", mockTx)
+
+		// Every query inside the webhook ran on tx; none leaked onto the global db.
+		const connections = mockConnectionUsed.mock.calls.map(([connection]) => connection)
+		expect(connections.length).toBeGreaterThan(0)
+		expect(connections).not.toContain("db")
+	})
+
+	it("participant_left also runs entirely on the transaction", async () => {
+		await service.handleWebhookEvent(
+			baseEvent({ id: "EV_room_tx", event: "participant_left", createdAt: 1_700_000_070n })
+		)
+
+		const connections = mockConnectionUsed.mock.calls.map(([connection]) => connection)
+		expect(connections.length).toBeGreaterThan(0)
+		expect(connections).not.toContain("db")
 	})
 })
 

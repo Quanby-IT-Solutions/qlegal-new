@@ -22,10 +22,11 @@ import {
 	totalEgressBillableMinutes,
 } from "./lib/livekit-billable-minutes"
 import { computeLiveKitRoomCost, liveKitCostRatesFromEnv } from "./lib/livekit-cost"
-import { resolveAppointmentRoom } from "./lib/livekit-room-resolve"
+import { resolveAppointmentRoom, type ResolvedAppointmentRoom } from "./lib/livekit-room-resolve"
 import {
 	listSessionRoomIdsNeedingReconcile,
 	reconcileParticipantSessionsFromRoom,
+	type DbExecutor,
 } from "./lib/livekit-usage-reconcile"
 
 type ParticipantRole = "enp" | "client" | "guest_signer" | "admin_host" | "unknown"
@@ -179,8 +180,12 @@ function mapUsageRowsToAppointments(rows: EnpUsageRow[], countsByRoom: Map<strin
 	}))
 }
 
-/** The database or an open transaction on it. */
-type DbExecutor = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0]
+/** The LiveKit room name a webhook event is about, when it carries one. */
+function webhookRoomName(event: WebhookEvent): string | undefined {
+	return event.event === "egress_ended"
+		? (event.room?.name ?? event.egressInfo?.roomName)
+		: event.room?.name
+}
 
 @Injectable()
 export class LivekitUsageService {
@@ -193,6 +198,11 @@ export class LivekitUsageService {
 			return
 		}
 
+		// Resolve the room BEFORE opening the transaction: the lookup runs on the global pool, and
+		// doing it inside the transaction would hold one connection while waiting on a second.
+		const roomName = webhookRoomName(event)
+		const resolved = roomName ? await resolveAppointmentRoom(roomName) : null
+
 		// The dedupe row and the handler's writes commit together or not at all: a handler failure
 		// rolls the dedupe row back (so LiveKit's retry is processed), and a crash between the two
 		// can never leave a recorded event whose effects were lost.
@@ -203,21 +213,26 @@ export class LivekitUsageService {
 				.onConflictDoNothing()
 				.returning({ eventId: livekitWebhookEvents.eventId })
 
-			if (inserted.length === 0) return
+			if (inserted.length === 0) {
+				this.log.debug(
+					`LiveKit webhook ${eventId} (${event.event}) already handled — ignoring duplicate`
+				)
+				return
+			}
 
 			switch (event.event) {
 				case "participant_joined":
-					await this.onParticipantJoined(event, tx)
+					await this.onParticipantJoined(event, resolved, tx)
 					break
 				case "participant_left":
 				case "participant_connection_aborted":
-					await this.onParticipantLeft(event, tx)
+					await this.onParticipantLeft(event, resolved, tx)
 					break
 				case "room_finished":
-					await this.onRoomFinished(event, tx)
+					await this.onRoomFinished(event, resolved, tx)
 					break
 				case "egress_ended":
-					await this.onEgressEnded(event, tx)
+					await this.onEgressEnded(event, resolved, tx)
 					break
 				default:
 					break
@@ -281,7 +296,7 @@ export class LivekitUsageService {
 				.where(eq(livekitParticipantSessions.id, span.id))
 		}
 
-		await reconcileParticipantSessionsFromRoom(sessionRoomId)
+		await reconcileParticipantSessionsFromRoom(sessionRoomId, dbx)
 
 		const [webrtcRow] = await dbx
 			.select({
@@ -564,13 +579,13 @@ export class LivekitUsageService {
 		}
 	}
 
-	private async onParticipantJoined(event: WebhookEvent, dbx: DbExecutor): Promise<void> {
-		const roomName = event.room?.name
+	private async onParticipantJoined(
+		event: WebhookEvent,
+		resolved: ResolvedAppointmentRoom | null,
+		dbx: DbExecutor
+	): Promise<void> {
 		const participant = event.participant
-		if (!roomName || !participant?.sid || !participant.identity) return
-
-		const resolved = await resolveAppointmentRoom(roomName)
-		if (!resolved) return
+		if (!resolved || !participant?.sid || !participant.identity) return
 
 		const joinedAt = participantJoinedTime(event)
 		const now = new Date()
@@ -590,13 +605,13 @@ export class LivekitUsageService {
 		})
 	}
 
-	private async onParticipantLeft(event: WebhookEvent, dbx: DbExecutor): Promise<void> {
-		const roomName = event.room?.name
+	private async onParticipantLeft(
+		event: WebhookEvent,
+		resolved: ResolvedAppointmentRoom | null,
+		dbx: DbExecutor
+	): Promise<void> {
 		const participant = event.participant
-		if (!roomName || !participant?.sid) return
-
-		const resolved = await resolveAppointmentRoom(roomName)
-		if (!resolved) return
+		if (!resolved || !participant?.sid) return
 
 		const leftAt = webhookEventTime(event)
 		const [openSpan] = await dbx
@@ -630,21 +645,21 @@ export class LivekitUsageService {
 			.where(eq(livekitParticipantSessions.id, openSpan.id))
 	}
 
-	private async onRoomFinished(event: WebhookEvent, dbx: DbExecutor): Promise<void> {
-		const roomName = event.room?.name
-		if (!roomName) return
-
-		const resolved = await resolveAppointmentRoom(roomName)
+	private async onRoomFinished(
+		event: WebhookEvent,
+		resolved: ResolvedAppointmentRoom | null,
+		dbx: DbExecutor
+	): Promise<void> {
 		if (!resolved) return
 
 		await this.finalizeRoomUsage(resolved.sessionRoomId, webhookEventTime(event), {}, dbx)
 	}
 
-	private async onEgressEnded(event: WebhookEvent, dbx: DbExecutor): Promise<void> {
-		const roomName = event.room?.name ?? event.egressInfo?.roomName
-		if (!roomName) return
-
-		const resolved = await resolveAppointmentRoom(roomName)
+	private async onEgressEnded(
+		event: WebhookEvent,
+		resolved: ResolvedAppointmentRoom | null,
+		dbx: DbExecutor
+	): Promise<void> {
 		if (!resolved) return
 
 		const eventEgressId = event.egressInfo?.egressId
