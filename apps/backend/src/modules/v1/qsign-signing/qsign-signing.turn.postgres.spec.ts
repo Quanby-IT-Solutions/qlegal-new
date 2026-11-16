@@ -15,6 +15,7 @@ import {
 	APPOINTMENT_DOCUMENTS_TABLE_SQL,
 	APPOINTMENTS_SESSION_MODE_COLUMN,
 	DROP_APPOINTMENT_DOCUMENTS_SQL,
+	QUICKSIGN_PROJECTS_SIGNING_MODE_COLUMN,
 } from "./qsign-pg-fixture-schema"
 import { withPriorAssent } from "./qsign-signing.assent-test-support"
 
@@ -106,6 +107,7 @@ CREATE TABLE quicksign_projects (
 	document_file_object_id text NOT NULL REFERENCES file_objects (id),
 	appointment_id text,
 	signing_provider text,
+	${QUICKSIGN_PROJECTS_SIGNING_MODE_COLUMN},
 	status text,
 	cancel_reason text,
 	doconchain_project_uuid text,

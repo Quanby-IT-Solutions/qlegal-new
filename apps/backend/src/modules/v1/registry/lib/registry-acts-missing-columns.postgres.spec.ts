@@ -4,11 +4,12 @@
  * db:push no-op, QUA695_PUSH_DATABASE_URL) is a loopback database whose name
  * ends in _test. Never a shared, staging, or qlegal_local database.
  */
+import { Logger } from "@nestjs/common"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import { Logger } from "@nestjs/common"
 import { Client } from "pg"
 
+import { QUICKSIGN_PROJECTS_SIGNING_MODE_COLUMN } from "../../qsign-signing/qsign-pg-fixture-schema"
 import { AWAITING_NOTARIZATION_REASON } from "./registry-act-populate-guard"
 
 const migrateUrl = process.env.QUA695_TEST_DATABASE_URL
@@ -65,16 +66,18 @@ async function columnFacts(client: Client) {
 		 WHERE table_schema = 'public' AND table_name = 'registry_acts'
 		   AND column_name = ANY($1::text[])
 		 ORDER BY column_name`,
-		[[
-			"entry_number",
-			"completion_status",
-			"incomplete_reason",
-			"incomplete_circumstances",
-			"void_request_reason",
-			"void_requested_at",
-			"void_requested_by_user_id",
-			"void_reason",
-		]]
+		[
+			[
+				"entry_number",
+				"completion_status",
+				"incomplete_reason",
+				"incomplete_circumstances",
+				"void_request_reason",
+				"void_requested_at",
+				"void_requested_by_user_id",
+				"void_reason",
+			],
+		]
 	)
 	return result.rows
 }
@@ -160,7 +163,9 @@ migrateSuite("QUA-695 registry_acts columns on a migration-shaped table", () => 
 				updated_at timestamp NOT NULL
 			)`
 		)
-		await client.query(`INSERT INTO users (id, name, email) VALUES ('enp-1', 'Elena Cruz', 'enp@example.com')`)
+		await client.query(
+			`INSERT INTO users (id, name, email) VALUES ('enp-1', 'Elena Cruz', 'enp@example.com')`
+		)
 		await client.query(
 			`INSERT INTO registry_acts (
 				id, enp_user_id, act_number, act_type, title, parties, executed_at,
@@ -238,7 +243,8 @@ migrateSuite("QUA-695 registry_acts columns on a migration-shaped table", () => 
 		expect(constraints.filter(row => row.name === FK_NAME)).toEqual([
 			{
 				name: FK_NAME,
-				definition: "FOREIGN KEY (void_requested_by_user_id) REFERENCES users(id) ON DELETE SET NULL",
+				definition:
+					"FOREIGN KEY (void_requested_by_user_id) REFERENCES users(id) ON DELETE SET NULL",
 			},
 		])
 		const indexes = await indexFacts(client)
@@ -279,7 +285,8 @@ migrateSuite("QUA-695 registry_acts columns on a migration-shaped table", () => 
 				enp_user_id text NOT NULL,
 				document_file_object_id text NOT NULL,
 				title text,
-				description text
+				description text,
+				${QUICKSIGN_PROJECTS_SIGNING_MODE_COLUMN}
 			)`
 		)
 		await client.query(
@@ -355,9 +362,8 @@ migrateSuite("QUA-695 registry_acts columns on a migration-shaped table", () => 
 		process.env.BETTER_AUTH_SECRET ??= "qua695-registry-acts-columns-test-secret"
 		process.env.BETTER_AUTH_TRUSTED_ORIGINS ??= "http://localhost:3001"
 		const { db } = await import("@/common/database/database.client")
-		const { QsignNotarizeSealService } = await import(
-			"@/modules/v1/qsign-signing/qsign-notarize-seal.service"
-		)
+		const { QsignNotarizeSealService } =
+			await import("@/modules/v1/qsign-signing/qsign-notarize-seal.service")
 		const signedAt = new Date("2026-11-14T02:00:00.000Z")
 		const warn = jest.spyOn(Logger.prototype, "warn")
 		const seal = new QsignNotarizeSealService({} as never, undefined as never, null, {} as never)
@@ -395,7 +401,9 @@ migrateSuite("QUA-695 registry_acts columns on a migration-shaped table", () => 
 			signedAt
 		)
 		const warned = warn.mock.calls.some(args =>
-			args.some(arg => typeof arg === "string" && arg.includes("could not complete its ENB act now"))
+			args.some(
+				arg => typeof arg === "string" && arg.includes("could not complete its ENB act now")
+			)
 		)
 		warn.mockRestore()
 		expect(warned).toBe(false)

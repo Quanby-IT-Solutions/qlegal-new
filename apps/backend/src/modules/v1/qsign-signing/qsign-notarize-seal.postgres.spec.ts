@@ -22,6 +22,7 @@ import { pdfSanitizeToOrpc } from "@/common/signing/sanitize-pdf"
 import {
 	DROP_QSIGN_DOCUMENT_ACCESS_SQL,
 	qsignDocumentAccessCreateSql,
+	QUICKSIGN_PROJECTS_SIGNING_MODE_COLUMN,
 	registryActsCreateSql,
 } from "./qsign-pg-fixture-schema"
 import { withPriorAssent } from "./qsign-signing.assent-test-support"
@@ -127,6 +128,7 @@ CREATE TABLE quicksign_projects (
 	document_file_object_id text NOT NULL REFERENCES file_objects (id),
 	appointment_id text,
 	signing_provider text,
+	${QUICKSIGN_PROJECTS_SIGNING_MODE_COLUMN},
 	status text,
 	title text,
 	description text,
