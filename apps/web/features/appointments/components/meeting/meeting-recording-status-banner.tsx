@@ -85,7 +85,7 @@ export function MeetingRecordingStatusBanner({
 		const elapsedLabel = formatElapsed(elapsedSeconds)
 		return (
 			<span
-				className="inline-flex items-center gap-1.5 rounded-full border border-red-500/30 bg-red-500/10 px-2.5 py-1 text-xs font-medium tabular-nums text-red-700 dark:text-red-400"
+				className="inline-flex items-center gap-1.5 rounded-full border border-red-500/30 bg-red-500/10 px-2.5 py-1 text-xs font-medium text-red-700 tabular-nums dark:text-red-400"
 				role="status"
 				aria-live="polite"
 				aria-label={`Recording ${elapsedLabel}`}

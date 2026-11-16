@@ -111,11 +111,12 @@ describe("shared component contrast requirements", () => {
 		const banner = read(
 			"../../../features/appointments/components/meeting/meeting-recording-status-banner.tsx"
 		)
-		// Class order is the formatter's business, so match the classes, not their order.
-		expect(banner).toMatch(/className="[^"]*\btext-red-700\b[^"]*\bdark:text-red-400\b[^"]*"/)
-		expect(banner).toMatch(/\btabular-nums\b/)
-		expect(banner).not.toMatch(/\btext-red-600\b[^"]*\btabular-nums\b/)
-		expect(banner).not.toMatch(/\btabular-nums\b[^"]*\btext-red-600\b/)
+		// Class order is the formatter's business: compare the pill's class tokens, not a string.
+		const pill = banner.match(/className="([^"]*\btabular-nums\b[^"]*)"/)?.[1] ?? ""
+		const pillClasses = pill.split(/\s+/)
+		expect(pillClasses).toContain("text-red-700")
+		expect(pillClasses).toContain("dark:text-red-400")
+		expect(pillClasses).not.toContain("text-red-600")
 		const library = read("../../../features/recordings/components/recordings-content.tsx")
 		expect(library).toContain("text-emerald-700 dark:text-emerald-300")
 		expect(library).toContain("text-amber-800 dark:text-amber-300")
