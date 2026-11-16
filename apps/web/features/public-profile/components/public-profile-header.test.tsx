@@ -11,6 +11,12 @@ vi.mock("./public-profile-actions", () => ({
 	),
 }))
 
+vi.mock("./public-profile-online-badge", () => ({
+	PublicProfileOnlineBadge: ({ id }: { id: string }) => (
+		<span data-testid="online-badge">{id}</span>
+	),
+}))
+
 const enp: PublicProfile = {
 	id: "enp_1",
 	displayName: "Atty. Ana Cruz",
@@ -31,7 +37,8 @@ describe("PublicProfileHeader", () => {
 		expect(screen.getByText("Commission active")).toBeInTheDocument()
 		expect(screen.getByText("Valid until March 31, 2027")).toBeInTheDocument()
 		expect(screen.getByText("Makati, Metro Manila")).toBeInTheDocument()
-		expect(screen.getByText("Online now")).toBeInTheDocument()
+		// Presence is the live badge's job; the cached profile never carries it.
+		expect(screen.getByTestId("online-badge")).toHaveTextContent("enp_1")
 		expect(screen.getByRole("img", { name: "Atty. Ana Cruz" })).toBeInTheDocument()
 		expect(screen.getByText("AC")).toBeInTheDocument()
 	})
@@ -53,7 +60,6 @@ describe("PublicProfileHeader", () => {
 		expect(screen.getByText("Lawyer")).toBeInTheDocument()
 		expect(screen.queryByText("Commission active")).not.toBeInTheDocument()
 		expect(screen.queryByText(/Valid until/)).not.toBeInTheDocument()
-		expect(screen.queryByText("Online now")).not.toBeInTheDocument()
 	})
 
 	it("never renders a fee, a commission number, an email or a phone", () => {

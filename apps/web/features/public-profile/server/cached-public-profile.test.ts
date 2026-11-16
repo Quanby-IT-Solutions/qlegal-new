@@ -38,7 +38,7 @@ vi.mock("./fetch-public-profile", async importOriginal => ({
 	fetchPublicProfile: (...args: unknown[]) => state.fetchPublicProfile(...args),
 }))
 
-const profile = { id: "enp_1", displayName: "Atty. Ana Cruz" }
+const profile = { id: "enp_1", displayName: "Atty. Ana Cruz", isOnline: false }
 
 describe("loadPublicProfile caching", () => {
 	beforeEach(() => {
@@ -64,7 +64,18 @@ describe("loadPublicProfile caching", () => {
 		expect(call.keyParts).toEqual(["public-profile", "http://backend.test/api/v1", "enp_1"])
 		expect(call.options.revalidate).toBe(PUBLIC_PROFILE_REVALIDATE_SECONDS)
 		expect(PUBLIC_PROFILE_REVALIDATE_SECONDS).toBeLessThanOrEqual(60)
-		expect(call.options.tags).toEqual(["public-profile:enp_1"])
+		expect(call.options.tags).toBeUndefined()
+	})
+
+	it("never stores online status: the cached profile always says offline", async () => {
+		state.fetchPublicProfile.mockResolvedValue({
+			status: "ok",
+			profile: { ...profile, isOnline: true },
+		})
+		const loaded = await loadPublicProfile("enp_1")
+		expect(loaded).toEqual({ status: "ok", profile: { ...profile, isOnline: false } })
+		expect(JSON.stringify([...state.store.values()])).toContain('"isOnline":false')
+		expect(JSON.stringify([...state.store.values()])).not.toContain('"isOnline":true')
 	})
 
 	it("spends the visitor's forwarded chain only on a miss", async () => {

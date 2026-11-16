@@ -10,6 +10,7 @@ import { accountRoleBadgeLabel } from "@/features/profile/lib/account-role-badge
 
 import { formatCommissionValidUntil, publicProfileInitials } from "../lib/public-profile-format"
 import { PublicProfileActions } from "./public-profile-actions"
+import { PublicProfileOnlineBadge } from "./public-profile-online-badge"
 
 /**
  * Name, role, commission validity and status, city and presence. Never the commission number,
@@ -78,15 +79,7 @@ export function PublicProfileHeader({
 									</span>
 								</span>
 							) : null}
-							{profile.isOnline ? (
-								<span className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300">
-									<span
-										aria-hidden="true"
-										className="size-2 rounded-full bg-emerald-600 dark:bg-emerald-400"
-									/>
-									Online now
-								</span>
-							) : null}
+							<PublicProfileOnlineBadge id={profile.id} />
 						</div>
 					</div>
 
