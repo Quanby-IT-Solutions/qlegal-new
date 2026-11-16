@@ -135,6 +135,21 @@ describe("SessionRecordingsPanel plural copy", () => {
 		].filter((line): line is string => Boolean(line))
 
 		expect(leftovers).toEqual([])
+		const adminPage = readFileSync(
+			path.join(here, "../../../../app/(admin)/admin/recording-extensions/page.tsx"),
+			"utf8"
+		)
+		expect(adminPage).not.toContain("keep a recording accessible")
+		expect(adminPage).toContain("One payment covers all of its recordings")
+		expect(library).not.toContain('title="Choose a recording"')
+		const reviewDetail = readFileSync(
+			path.join(
+				here,
+				"../../../document-review/components/document-review-detail-page-content.tsx"
+			),
+			"utf8"
+		)
+		expect(reviewDetail).not.toContain("access the session recording after")
 		expect(banner).not.toContain("the session recording keeps running")
 		expect(banner).toContain("recording for this session continues")
 	})

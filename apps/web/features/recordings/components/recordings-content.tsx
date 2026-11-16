@@ -422,7 +422,7 @@ export function RecordingsContent() {
 					<ol className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
 						<ExtensionStep
 							n={1}
-							title="Choose a recording"
+							title="Choose an appointment"
 							body="Select any recording of the appointment. Extending it covers all of that appointment's recordings."
 						/>
 						<ExtensionStep

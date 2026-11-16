@@ -1041,8 +1041,8 @@ export class SessionsService {
 	}
 
 	/**
-	 * Mid-session stop is disabled — one continuous recording is finalized only when
-	 * the ENP ends the session (`endRoomForAppointment`).
+	 * Mid-session stop is disabled — the recording is finalized only when the ENP ends
+	 * the session (`endRoomForAppointment`); a meeting may hold several parts.
 	 */
 	async stopServerRecording(
 		ctx: QlegalSessionContext | null,
