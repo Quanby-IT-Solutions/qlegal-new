@@ -177,12 +177,41 @@ export class SessionsService {
 			if (existing.endedAt) {
 				/**
 				 * A reschedule is a brand-new meeting, so it must start with fresh recording state and
-				 * record into its own run. Everything happens in ONE transaction with the room row
-				 * locked: a leftover egress that was never finalized is finalized into the old run
-				 * (the room still carries the old run number), its minutes are banked, and the run
-				 * goes up. Two requests reopening at once therefore bump the run once: the second
-				 * one waits for the lock, sees the room already open and does nothing.
+				 * record into its own run. A leftover egress that was never finalized is finalized into
+				 * the old run first (the room still carries the old run number). Then ONE transaction
+				 * with the room row locked banks its minutes and bumps the run. Two requests reopening
+				 * at once therefore bump the run once: the second one waits for the lock, sees the room
+				 * already open and does nothing.
 				 */
+				const reopenCap = existing.endedAt
+				// The LiveKit stop/wait can take several seconds, so it runs BEFORE the row lock is taken
+				// (and outside any transaction, so its swallowed errors cannot abort the reopen). It is
+				// safe to run from two racing requests: the link insert is idempotent and its final
+				// write is guarded by the egress id. The lock below then re-checks everything.
+				let segmentEndedAt: Date | null = null
+				if (
+					existing.recordingEgressId &&
+					!existing.recordingStoppedAt &&
+					!isRecordingClaim(existing.recordingEgressId)
+				) {
+					try {
+						const finalized = await this.finalizeActiveEgressRecording(existing, apt, {
+							endedAtCap: reopenCap,
+						})
+						segmentEndedAt = finalized.endedAt
+						if (!finalized.finalized) {
+							this.log.error(
+								`Reopening room ${existing.id}: previous run's egress ${existing.recordingEgressId} could not be finalized; its file stays in storage but is not linked`
+							)
+						}
+					} catch (e) {
+						const msg = e instanceof Error ? e.message : String(e)
+						this.log.error(
+							`Reopening room ${existing.id}: finalizing egress ${existing.recordingEgressId} failed: ${msg}`
+						)
+					}
+				}
+
 				await db.transaction(async tx => {
 					const [locked] = await tx
 						.select()
@@ -190,37 +219,20 @@ export class SessionsService {
 						.where(eq(sessionRooms.id, existing.id))
 						.for("update")
 						.limit(1)
+					// Someone else already reopened it: nothing to do, and no second bump.
 					if (!locked?.endedAt) return
 
-					let segmentEndedAt: Date | null = null
+					// Whatever happened above, an old segment that is still open is over: give it a real
+					// end so its minutes are banked. Bounded by when the room ended, never "until now"
+					// (a reopen can come days later).
 					if (
 						locked.recordingEgressId &&
 						!locked.recordingStoppedAt &&
 						!isRecordingClaim(locked.recordingEgressId)
 					) {
-						try {
-							const finalized = await this.finalizeActiveEgressRecording(
-								locked,
-								apt,
-								tx as unknown as typeof db
-							)
-							segmentEndedAt = finalized.endedAt
-							if (!finalized.finalized) {
-								this.log.error(
-									`Reopening room ${locked.id}: previous run's egress ${locked.recordingEgressId} could not be finalized; its file stays in storage but is not linked`
-								)
-							}
-						} catch (e) {
-							const msg = e instanceof Error ? e.message : String(e)
-							this.log.error(
-								`Reopening room ${locked.id}: finalizing egress ${locked.recordingEgressId} failed: ${msg}`
-							)
-						}
-						// Whatever happened above, the old segment is over: give an unfinalized one a
-						// real end so its minutes are banked (not 0, and not "until now").
 						await tx
 							.update(sessionRooms)
-							.set({ recordingStoppedAt: segmentEndedAt ?? now })
+							.set({ recordingStoppedAt: segmentEndedAt ?? locked.endedAt ?? now })
 							.where(
 								and(
 									eq(sessionRooms.id, locked.id),
@@ -1153,8 +1165,14 @@ export class SessionsService {
 			clientRecordingRequested: boolean
 			enpRecordingRequested: boolean
 		},
-		/** The executor to use: a transaction when the caller holds the room row locked. */
-		dbx: typeof db = db
+		opts: {
+			/**
+			 * The latest the segment can have ended (the room's own end time when finalizing a
+			 * leftover egress long after the room closed). Used as "now" for the end-time clamp and
+			 * fallback, so a late finalize never banks the time between the room end and today.
+			 */
+			endedAtCap?: Date | null
+		} = {}
 	): Promise<{ fileObjectId: string | null; finalized: boolean; endedAt: Date | null }> {
 		const now = new Date()
 		if (
@@ -1172,18 +1190,18 @@ export class SessionsService {
 		let segmentEndedAt: Date | null = null
 		try {
 			const stopped = await this.egress.stopRoomRecording(room.recordingEgressId)
-			segmentEndedAt = egressEndedAt(stopped.info, room.recordingStartedAt, now)
+			segmentEndedAt = egressEndedAt(stopped.info, room.recordingStartedAt, opts.endedAtCap ?? now)
 			const fileInfo = stopped.info.fileResults[0]
 			const rawKey = stopped.s3Key ?? fileInfo?.filename ?? ""
 			const s3Key = rawKey ? normalizeLogicalFileKey("qlegal-sessions", rawKey) : ""
 			if (s3Key) {
-				const [enp] = await dbx
+				const [enp] = await db
 					.select({ subOrgId: enpProfiles.subOrgId })
 					.from(enpProfiles)
 					.where(eq(enpProfiles.userId, apt.enpUserId))
 					.limit(1)
 				if (enp?.subOrgId) {
-					const existingRecording = await dbx
+					const existingRecording = await db
 						.select({ fileObjectId: appointmentDocuments.fileObjectId })
 						.from(appointmentDocuments)
 						.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
@@ -1200,14 +1218,14 @@ export class SessionsService {
 					if (existingRecording[0]?.fileObjectId) {
 						recordingFileObjectId = existingRecording[0].fileObjectId
 					} else {
-						const [existingFile] = await dbx
+						const [existingFile] = await db
 							.select({ id: fileObjects.id })
 							.from(fileObjects)
 							.where(and(eq(fileObjects.s3Key, s3Key), isNull(fileObjects.deletedAt)))
 							.limit(1)
 						const [file] = existingFile
 							? [existingFile]
-							: await dbx
+							: await db
 									.insert(fileObjects)
 									.values({
 										subOrgId: enp.subOrgId,
@@ -1226,7 +1244,7 @@ export class SessionsService {
 									.returning({ id: fileObjects.id })
 						recordingFileObjectId = file?.id ?? recordingFileObjectId
 						if (recordingFileObjectId) {
-							await dbx
+							await db
 								.insert(appointmentDocuments)
 								.values({
 									appointmentId: apt.id,
@@ -1289,7 +1307,7 @@ export class SessionsService {
 		}
 
 		if (finalized) {
-			await dbx
+			await db
 				.update(sessionRooms)
 				.set({
 					recordingFileObjectId,

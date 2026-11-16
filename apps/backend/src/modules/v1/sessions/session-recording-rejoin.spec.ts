@@ -442,7 +442,7 @@ describe("session recording rejoin", () => {
 		;(service as unknown as { assertSessionChatAccess: jest.Mock }).assertSessionChatAccess = jest
 			.fn()
 			.mockResolvedValue(undefined)
-		return { service, startRoomRecording, stopRoomRecording, getRoomRecording }
+		return { service, startRoomRecording, stopRoomRecording, getRoomRecording, events }
 	}
 
 	beforeEach(() => {
@@ -1378,6 +1378,109 @@ describe("session recording rejoin", () => {
 
 				expect(room.recordingSessionSeq).toBe(1)
 				expect(room.endedAt).not.toBeNull()
+			})
+		})
+
+		describe("N1/N2: a late reopen is bounded by the room end, and LiveKit I/O stays out of the lock", () => {
+			const lateRoom = () => {
+				room = {
+					...freshRoom(),
+					endedAt: new Date("2026-11-14T02:00:00.000Z"),
+					recordingStoppedAt: null,
+				}
+			}
+
+			it("days later: an egress without an end time banks up to the room end, not to now", async () => {
+				jest.useFakeTimers({ now: new Date("2026-11-17T09:00:00.000Z") })
+				// stopRoomRecording's info has no endedAt (default fileResult).
+				const { service } = serviceFor()
+				lateRoom()
+
+				await service.ensureRoomForAppointment("apt-1")
+
+				// Started 01:00, the room ended 02:00: 60 minutes, not 3 days.
+				expect(room.recordingPriorEgressMinutes).toBe(60)
+				expect(room.recordingSessionSeq).toBe(2)
+			})
+
+			it("days later: a segment that cannot be finalized is also bounded by the room end", async () => {
+				jest.useFakeTimers({ now: new Date("2026-11-17T09:00:00.000Z") })
+				const { service } = serviceFor(async () => {
+					throw new Error("no file")
+				})
+				lateRoom()
+
+				await service.ensureRoomForAppointment("apt-1")
+
+				expect(room.recordingPriorEgressMinutes).toBe(60)
+			})
+
+			it("an egress end after the room closed is clamped to the room end", async () => {
+				jest.useFakeTimers({ now: new Date("2026-11-17T09:00:00.000Z") })
+				const { service } = serviceFor(endedFile("2026-11-16T10:00:00.000Z"))
+				lateRoom()
+
+				await service.ensureRoomForAppointment("apt-1")
+
+				expect(room.recordingPriorEgressMinutes).toBe(60)
+			})
+
+			it("stops the egress BEFORE the transaction (and its row lock) begins", async () => {
+				const { service } = serviceFor()
+				lateRoom()
+				const impl = mockDb.transaction.getMockImplementation()!
+				mockDb.transaction.mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) => {
+					trace.push("tx-begin")
+					return impl(cb)
+				})
+
+				await service.ensureRoomForAppointment("apt-1")
+
+				expect(trace.indexOf("recover")).toBeGreaterThanOrEqual(0)
+				expect(trace.indexOf("recover")).toBeLessThan(trace.indexOf("tx-begin"))
+			})
+
+			it("a database error while linking the old recording does not abort the reopen", async () => {
+				const { service } = serviceFor()
+				lateRoom()
+				mockDb.insert.mockImplementationOnce(() => {
+					throw new Error("insert failed")
+				})
+				const error = jest.spyOn(Logger.prototype, "error").mockImplementation(() => undefined)
+
+				await expect(service.ensureRoomForAppointment("apt-1")).resolves.toBeUndefined()
+
+				expect(room.endedAt).toBeNull()
+				expect(room.recordingSessionSeq).toBe(2)
+				expect(room.recordingEgressId).toBeNull()
+				expect(error).toHaveBeenCalled()
+			})
+
+			it("socket events for the old recording are not emitted from inside the transaction", async () => {
+				const { service, events } = serviceFor()
+				lateRoom()
+				let inTx = false
+				let emittedInTx = false
+				const impl = mockDb.transaction.getMockImplementation()!
+				mockDb.transaction.mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) => {
+					inTx = true
+					try {
+						return await impl(cb)
+					} finally {
+						inTx = false
+					}
+				})
+				events.emitToSession.mockImplementation(() => {
+					if (inTx) emittedInTx = true
+				})
+				events.emitToUser.mockImplementation(() => {
+					if (inTx) emittedInTx = true
+				})
+
+				await service.ensureRoomForAppointment("apt-1")
+
+				expect(events.emitToSession).toHaveBeenCalled()
+				expect(emittedInTx).toBe(false)
 			})
 		})
 
