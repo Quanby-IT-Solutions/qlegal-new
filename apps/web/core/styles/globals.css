@@ -146,7 +146,7 @@
 	--radius: 0.625rem;
 	--sidebar: #ffffff;
 	--sidebar-foreground: #0b2a68;
-	--sidebar-primary: #2f6bff;
+	--sidebar-primary: var(--primary);
 	--sidebar-primary-foreground: #ffffff;
 	--sidebar-accent: #eef1f6;
 	--sidebar-accent-foreground: #0b2a68;
