@@ -25,8 +25,8 @@ export function PublicProfileOnlineBadge({ id }: { id: string }) {
 	const [intervalMs] = React.useState(pickInterval)
 	const query = useQuery({
 		queryKey: ["public-profile", "online", id],
-		// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC client inference gap vs contract router, as in the appointments hooks
 		queryFn: () =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC client inference gap vs contract router, as in the appointments hooks
 			(orpcClient as any).publicProfile.online({ id }) as Promise<{ isOnline: boolean }>,
 		select: result => result.isOnline,
 		staleTime: 0,
