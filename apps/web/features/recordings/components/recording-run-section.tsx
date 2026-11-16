@@ -31,6 +31,12 @@ export function RecordingRunSection({
 	children: React.ReactNode
 }) {
 	const [open, setOpen] = React.useState(isLatest)
+	// A new latest meeting arrives: the one that was latest folds away and the new one opens.
+	const [wasLatest, setWasLatest] = React.useState(isLatest)
+	if (wasLatest !== isLatest) {
+		setWasLatest(isLatest)
+		setOpen(isLatest)
+	}
 	const baseId = React.useId()
 	const headingId = `${baseId}-title`
 	const bodyId = `${baseId}-body`
@@ -45,9 +51,11 @@ export function RecordingRunSection({
 					type="button"
 					variant="ghost"
 					size="sm"
+					// 44px hit target; the state is announced by aria-expanded, so the name stays fixed.
+					className="min-h-11 min-w-11"
 					aria-expanded={open}
 					aria-controls={bodyId}
-					aria-label={`${open ? "Collapse" : "Expand"} ${title}`}
+					aria-label={`Recordings of ${title}`}
 					onClick={() => setOpen(value => !value)}
 				>
 					<HugeiconsIcon

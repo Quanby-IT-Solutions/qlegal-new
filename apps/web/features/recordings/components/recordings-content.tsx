@@ -181,7 +181,10 @@ export function RecordingsContent() {
 	const [status, setStatus] = React.useState<StatusFilter>("all")
 	const [learnMore, setLearnMore] = React.useState(false)
 	/** What the player plays: one recording, or a meeting's parts in order (Play all). */
-	const [preview, setPreview] = React.useState<MeetingRecording[] | null>(null)
+	const [preview, setPreview] = React.useState<{
+		queue: MeetingRecording[]
+		partLabels?: string[]
+	} | null>(null)
 	const [extendTarget, setExtendTarget] = React.useState<MeetingRecording | null>(null)
 	const [pendingDelete, setPendingDelete] = React.useState<{
 		row: RecordingRow
@@ -204,6 +207,10 @@ export function RecordingsContent() {
 
 	const rowsByFile = new Map(filtered.map(row => [row.recording.fileObjectId, row] as const))
 	const appointmentGroups = groupRecordingsByAppointment(filtered.map(row => row.recording))
+	// Part numbers come from the whole appointment, not from what the filters leave visible.
+	const allRecordingsByAppointment = new Map(
+		groupRecordingsByAppointment(recordings).map(group => [group.appointmentId, group.recordings])
+	)
 
 	function handleDelete(recording: MeetingRecording) {
 		void deleteMutation
@@ -387,11 +394,14 @@ export function RecordingsContent() {
 						<li key={group.appointmentId}>
 							<AppointmentRecordingCard
 								group={group}
+								allRecordings={
+									allRecordingsByAppointment.get(group.appointmentId) ?? group.recordings
+								}
 								rowsByFile={rowsByFile}
 								deletingId={
 									deleteMutation.isPending ? deleteMutation.variables?.fileObjectId : undefined
 								}
-								onPlay={setPreview}
+								onPlay={(queue, partLabels) => setPreview({ queue, partLabels })}
 								onDelete={(row, partLabel) => setPendingDelete({ row, partLabel })}
 								onExtend={recording => setExtendTarget(recording)}
 							/>
@@ -474,8 +484,9 @@ export function RecordingsContent() {
 			</section>
 
 			<RecordingPreviewDialog
-				recording={preview?.[0] ?? null}
-				queue={preview && preview.length > 1 ? preview : undefined}
+				recording={preview?.queue[0] ?? null}
+				queue={preview && preview.queue.length > 1 ? preview.queue : undefined}
+				partLabels={preview?.partLabels}
 				open={preview !== null}
 				onOpenChange={open => {
 					if (!open) setPreview(null)
@@ -496,7 +507,10 @@ export function RecordingsContent() {
 						</AlertDialogTitle>
 						<AlertDialogDescription>
 							{pendingDelete
-								? `This removes “${pendingDelete.row.documentName}” (${format(pendingDelete.row.recordedAt, "MMM d, yyyy")}) for everyone. Your other ${pendingDelete.partLabel ? "parts" : "recordings"} stay. This can't be undone.`
+								? `This removes “${pendingDelete.row.documentName}” ` +
+									`(${format(pendingDelete.row.recordedAt, "MMM d, yyyy")}) for everyone. ` +
+									`Your other ${pendingDelete.partLabel ? "parts" : "recordings"} stay. ` +
+									"This can't be undone."
 								: "This removes this recording for everyone. This can't be undone."}
 						</AlertDialogDescription>
 					</AlertDialogHeader>
@@ -758,16 +772,21 @@ function earliestAccessRow(rows: RecordingRow[]): RecordingRow {
  */
 function AppointmentRecordingCard({
 	group,
+	allRecordings,
 	rowsByFile,
 	deletingId,
 	onPlay,
 	onDelete,
 	onExtend,
 }: {
+	/** The shown recordings (after search and status filters). */
 	group: AppointmentRecordingGroup
+	/** Every recording of the appointment, filtered or not: parts are numbered against these. */
+	allRecordings: MeetingRecording[]
 	rowsByFile: Map<string, RecordingRow>
 	deletingId: string | undefined
-	onPlay: (queue: MeetingRecording[]) => void
+	/** `partLabels` are the list's own names for the queued parts ("Part 2 of 3"). */
+	onPlay: (queue: MeetingRecording[], partLabels?: string[]) => void
 	onDelete: (row: RecordingRow, partLabel?: string) => void
 	onExtend: (recording: MeetingRecording) => void
 }) {
@@ -776,15 +795,27 @@ function AppointmentRecordingCard({
 	const rows = group.recordings
 		.map(recording => rowsByFile.get(recording.fileObjectId))
 		.filter((row): row is RecordingRow => Boolean(row))
-	const runGroups = groupRecordingsByRun(group.recordings)
+	// Meetings and parts come from the unfiltered recordings, so "Part 2 of 3" stays true when a
+	// filter hides the other parts.
+	const runGroups = groupRecordingsByRun(allRecordings)
 	const hasMultipleRuns = runGroups.length > 1
-	const totalParts = group.recordings.length
+	const totalParts = allRecordings.length
 	const first = rows[0]
 	const accessRow = rows.length > 0 ? earliestAccessRow(rows) : null
 	if (!first || !accessRow) return null
 	const pill = ACCESS_PILL[accessRow.access]
-	const playable = (recordings: MeetingRecording[]) =>
-		recordings.filter(recording => rowsByFile.get(recording.fileObjectId)?.access !== "expired")
+	/** The run's parts that are in the list and can still be played, with the list's part labels. */
+	const playQueue = (run: RecordingRunGroup) => {
+		const queue: MeetingRecording[] = []
+		const partLabels: string[] = []
+		run.recordings.forEach((recording, index) => {
+			const row = rowsByFile.get(recording.fileObjectId)
+			if (!row || row.access === "expired") return
+			queue.push(recording)
+			partLabels.push(recordingPartLabel(index, run.recordings.length) ?? recording.fileName)
+		})
+		return { queue, partLabels }
+	}
 	const single = totalParts === 1
 	const pendingExtension = rows.some(
 		row =>
@@ -891,13 +922,16 @@ function AppointmentRecordingCard({
 								/>
 								{bodyOpen ? "Hide parts" : "Show parts"}
 							</Button>
-							{!hasMultipleRuns && playable(group.recordings).length > 1 ? (
+							{!hasMultipleRuns && playQueue(runGroups[0]!).queue.length > 1 ? (
 								<Button
 									type="button"
 									size="sm"
 									className="rounded-lg"
 									aria-label={`Play all parts of ${first.documentName}`}
-									onClick={() => onPlay(playable(group.recordings))}
+									onClick={() => {
+										const { queue, partLabels } = playQueue(runGroups[0]!)
+										onPlay(queue, partLabels)
+									}}
 								>
 									<HugeiconsIcon icon={PlayIcon} className="size-4" strokeWidth={2} aria-hidden />
 									Play all
@@ -913,20 +947,24 @@ function AppointmentRecordingCard({
 							</Button>
 						</div>
 						<div id={bodyId} hidden={!bodyOpen} className="space-y-3">
-							{runGroups.map((run, runIndex) =>
-								hasMultipleRuns ? (
+							{runGroups.map((run, runIndex) => {
+								// A meeting none of whose parts pass the filters has nothing to show.
+								if (!run.recordings.some(recording => rowsByFile.has(recording.fileObjectId))) {
+									return null
+								}
+								if (!hasMultipleRuns) return <div key={run.run}>{renderParts(run, true)}</div>
+								const { queue, partLabels } = playQueue(run)
+								return (
 									<RecordingRunSection
 										key={run.run}
 										group={run}
 										isLatest={runIndex === 0}
-										onPlayAll={() => onPlay(playable(run.recordings))}
+										onPlayAll={queue.length > 1 ? () => onPlay(queue, partLabels) : undefined}
 									>
 										{renderParts(run, runIndex === 0)}
 									</RecordingRunSection>
-								) : (
-									<div key={run.run}>{renderParts(run, true)}</div>
 								)
-							)}
+							})}
 						</div>
 					</>
 				)}

@@ -254,11 +254,11 @@ describe("SessionRecordingsPanel", () => {
 			expect(screen.getByRole("status")).toHaveTextContent("")
 		})
 
-		it("treats a recording with no run as the lowest meeting, so legacy recordings sort first", () => {
-			const groups = groupRecordingsByRun([rec(1), rec(null), rec(undefined)])
+		it("treats a recording with no run as run 1, like the API default, so it joins the first meeting", () => {
+			const groups = groupRecordingsByRun([rec(2), rec(null), rec(undefined)])
 			expect(groups.map(g => [g.run, g.meetingNumber, g.recordings.length])).toEqual([
-				[1, 2, 1],
-				[0, 1, 2],
+				[2, 2, 1],
+				[1, 1, 2],
 			])
 		})
 
@@ -268,19 +268,21 @@ describe("SessionRecordingsPanel", () => {
 			// Earlier meetings are collapsed until expanded, but nothing is withheld.
 			expect(screen.getAllByRole("button", { name: /^view /i })).toHaveLength(1)
 			expect(
-				screen.getByRole("button", { name: "Expand Meeting 1 (before reschedule)" })
+				screen.getByRole("button", { name: "Recordings of Meeting 1 (before reschedule)" })
 			).toHaveAttribute("aria-expanded", "false")
 		})
 
 		it("expands the latest meeting by default and lets an older one be expanded", async () => {
 			renderPanel([rec(2, "Latest one"), rec(1, "Older one")])
 			expect(screen.getByText("Latest one")).toBeVisible()
-			const toggle = screen.getByRole("button", { name: "Expand Meeting 1 (before reschedule)" })
+			const toggle = screen.getByRole("button", {
+				name: "Recordings of Meeting 1 (before reschedule)",
+			})
 			expect(toggle).toHaveAttribute("aria-controls")
 			await userEvent.click(toggle)
-			expect(
-				screen.getByRole("button", { name: "Collapse Meeting 1 (before reschedule)" })
-			).toHaveAttribute("aria-expanded", "true")
+			// The name is fixed; the state is carried by aria-expanded.
+			expect(toggle).toHaveAttribute("aria-expanded", "true")
+			expect(toggle).toHaveAccessibleName("Recordings of Meeting 1 (before reschedule)")
 			expect(screen.getByText("Older one")).toBeVisible()
 			expect(screen.getAllByRole("button", { name: /^view /i })).toHaveLength(2)
 		})
@@ -323,7 +325,7 @@ describe("SessionRecordingsPanel", () => {
 			expect(within(latest).getByText(/Part 1 of 2/)).toBeInTheDocument()
 			expect(within(latest).getByText(/Part 2 of 2/)).toBeInTheDocument()
 			await userEvent.click(
-				screen.getByRole("button", { name: "Expand Meeting 1 (before reschedule)" })
+				screen.getByRole("button", { name: "Recordings of Meeting 1 (before reschedule)" })
 			)
 			// A meeting with a single recording has no part label.
 			expect(screen.queryByText(/Part 1 of 1/)).not.toBeInTheDocument()

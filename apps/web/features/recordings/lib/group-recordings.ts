@@ -2,8 +2,8 @@ import type { MeetingRecording } from "@repo/contracts"
 
 export type RecordingRunGroup = {
 	/**
-	 * The stored run number from the API (0 when a recording carries none). Only used to group and
-	 * order; it is never shown.
+	 * The stored run number from the API (1 when a recording carries none, as the API itself
+	 * defaults it). Only used to group and order; it is never shown.
 	 */
 	run: number
 	/**
@@ -34,7 +34,7 @@ export type LiveRecordingState = {
  * - A run only exists here if it has a recording, so empty meetings are hidden.
  * - Visible meetings are numbered 1..n by position, oldest first, then returned latest first
  *   (descending run order). Stored run gaps (1, 3, 4) never show.
- * - A recording with no run (from before runs were tracked) counts as the lowest run.
+ * - A recording with no run (from before runs were tracked) counts as run 1, like the API default.
  * - A live recording in a run newer than every saved one adds a live-only meeting at the top.
  */
 export function groupRecordingsByRun(
@@ -43,7 +43,7 @@ export function groupRecordingsByRun(
 ): RecordingRunGroup[] {
 	const byRun = new Map<number, MeetingRecording[]>()
 	for (const recording of recordings) {
-		const run = recording.sessionRun ?? 0
+		const run = recording.sessionRun ?? 1
 		const list = byRun.get(run)
 		if (list) list.push(recording)
 		else byRun.set(run, [recording])
@@ -73,7 +73,9 @@ export function groupRecordingsByRun(
 			run,
 			meetingNumber: index + 1,
 			recordings: [...list].sort(
-				(x, y) => new Date(x.linkedAt).getTime() - new Date(y.linkedAt).getTime()
+				(x, y) =>
+					new Date(x.linkedAt).getTime() - new Date(y.linkedAt).getTime() ||
+					x.fileObjectId.localeCompare(y.fileObjectId)
 			),
 			liveOnly: list.length === 0,
 			hasLive: liveRun === run,

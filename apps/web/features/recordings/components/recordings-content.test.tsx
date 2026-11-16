@@ -243,6 +243,7 @@ describe("RecordingsContent", () => {
 			previewDialog.mock.calls.at(-1)![0] as {
 				recording: MeetingRecording | null
 				queue?: MeetingRecording[]
+				partLabels?: string[]
 				open: boolean
 			}
 
@@ -342,6 +343,64 @@ describe("RecordingsContent", () => {
 			expect(screen.queryByRole("heading", { level: 4 })).not.toBeInTheDocument()
 			await userEvent.click(screen.getByRole("button", { name: "Play all parts of Deed" }))
 			expect(lastPreview().queue).toHaveLength(2)
+		})
+
+		const expired = { accessUntil: "2020-01-01T00:00:00.000Z" }
+
+		it("hides Play all when fewer than two parts of the meeting can still be played", () => {
+			renderLibrary([
+				part("apt_1", "Deed", 1, "2026-09-01T01:00:00.000Z"),
+				{ ...part("apt_1", "Deed", 1, "2026-09-01T02:00:00.000Z"), ...expired },
+			])
+			expect(screen.queryByRole("button", { name: /Play all/ })).not.toBeInTheDocument()
+		})
+
+		it("hides a meeting's Play all when only one of its parts is playable, but not another meeting's", () => {
+			renderLibrary([
+				part("apt_1", "Deed", 1, "2026-09-01T01:00:00.000Z"),
+				{ ...part("apt_1", "Deed", 1, "2026-09-01T02:00:00.000Z"), ...expired },
+				part("apt_1", "Deed", 2, "2026-09-02T01:00:00.000Z"),
+				part("apt_1", "Deed", 2, "2026-09-02T02:00:00.000Z"),
+			])
+			expect(
+				screen.getByRole("button", { name: "Play all parts of Meeting 2" })
+			).toBeInTheDocument()
+			expect(
+				screen.queryByRole("button", { name: "Play all parts of Meeting 1 (before reschedule)" })
+			).not.toBeInTheDocument()
+		})
+
+		it("the Play all queue is labelled like the list, even when an expired part is skipped", async () => {
+			const list = [
+				part("apt_1", "Deed", 1, "2026-09-01T01:00:00.000Z"),
+				{ ...part("apt_1", "Deed", 1, "2026-09-01T02:00:00.000Z"), ...expired },
+				part("apt_1", "Deed", 1, "2026-09-01T03:00:00.000Z"),
+			]
+			renderLibrary(list)
+			await userEvent.click(screen.getByRole("button", { name: "Play all parts of Deed" }))
+
+			expect(lastPreview().queue?.map(r => r.fileObjectId)).toEqual([
+				list[0]!.fileObjectId,
+				list[2]!.fileObjectId,
+			])
+			// The list says Part 1 of 3 and Part 3 of 3; the player must say the same.
+			expect(lastPreview().partLabels).toEqual(["Part 1 of 3", "Part 3 of 3"])
+		})
+
+		it("numbers parts against the whole meeting when a filter hides some of them", async () => {
+			renderLibrary([
+				part("apt_1", "Deed", 1, "2026-09-01T01:00:00.000Z"),
+				{ ...part("apt_1", "Deed", 1, "2026-09-01T02:00:00.000Z"), ...expired },
+				part("apt_1", "Deed", 1, "2026-09-01T03:00:00.000Z"),
+			])
+			await userEvent.selectOptions(screen.getByLabelText("Status"), "available")
+
+			// The expired Part 2 is filtered out, yet the others keep Part 1 of 3 and Part 3 of 3.
+			expect(screen.getByText("Part 1 of 3")).toBeInTheDocument()
+			expect(screen.getByText("Part 3 of 3")).toBeInTheDocument()
+			expect(screen.queryByText("Part 2 of 3")).not.toBeInTheDocument()
+			expect(screen.queryByText("Part 2 of 2")).not.toBeInTheDocument()
+			expect(screen.getByText("3 parts")).toBeInTheDocument()
 		})
 	})
 })
