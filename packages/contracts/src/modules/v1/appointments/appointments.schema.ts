@@ -565,6 +565,8 @@ export const AdminRecordingAccessExtensionFilterEnum = z.enum([
 	"awaiting_proof",
 	"rejected",
 	"confirmed",
+	/** Paid requests that cannot be honoured (every recording already covered): refund by hand. */
+	"needs_refund",
 	"all",
 ])
 
@@ -590,6 +592,10 @@ export const AdminRecordingAccessExtensionSchema = z.object({
 	proofSubmittedAt: z.string().nullable(),
 	rejectionReason: z.string().nullable(),
 	hasProof: z.boolean(),
+	/** The client paid but nothing could be extended: flagged for a manual refund. */
+	needsRefund: z.boolean(),
+	needsRefundReason: z.string().nullable(),
+	needsRefundFlaggedAt: z.string().nullable(),
 	createdAt: z.string(),
 	confirmedAt: z.string().nullable(),
 })

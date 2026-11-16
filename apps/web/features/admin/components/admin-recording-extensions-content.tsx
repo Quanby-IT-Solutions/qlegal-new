@@ -60,6 +60,7 @@ const FILTER_OPTIONS: { value: AdminRecordingAccessExtensionFilter; label: strin
 	{ value: "awaiting_proof", label: "Awaiting proof" },
 	{ value: "rejected", label: "Rejected" },
 	{ value: "confirmed", label: "Confirmed" },
+	{ value: "needs_refund", label: "Needs refund" },
 	{ value: "all", label: "All" },
 ]
 
@@ -277,6 +278,17 @@ export function AdminRecordingExtensionsContent() {
 										<Badge variant={statusVariant(row.proofStatus)}>
 											{STATUS_LABELS[row.proofStatus]}
 										</Badge>
+										{row.needsRefund ? (
+											<>
+												<Badge variant="destructive" className="ml-1">
+													Needs refund
+												</Badge>
+												<p className="text-muted-foreground mt-1 max-w-48 text-xs">
+													Every recording was already covered by an earlier extension. Refund this
+													transfer by hand.
+												</p>
+											</>
+										) : null}
 										{row.proofStatus === "rejected" && row.rejectionReason ? (
 											<p className="text-muted-foreground mt-1 max-w-48 text-xs">
 												{row.rejectionReason}
@@ -290,7 +302,7 @@ export function AdminRecordingExtensionsContent() {
 													View proof
 												</Button>
 											) : null}
-											{row.proofStatus === "submitted" ? (
+											{row.proofStatus === "submitted" && !row.needsRefund ? (
 												<>
 													<Button size="sm" onClick={() => setConfirmTarget(row)}>
 														Confirm

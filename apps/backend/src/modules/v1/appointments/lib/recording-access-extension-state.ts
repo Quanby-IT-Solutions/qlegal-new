@@ -27,6 +27,11 @@ export type RecordingAccessExtensionMetadata = {
 	rejectedByUserId?: string | null
 	confirmedByUserId?: string | null
 	confirmedAt?: string | null
+	/** Set when a paid request had nothing left to extend: an admin refunds it by hand. */
+	needsRefund?: boolean
+	needsRefundReason?: string | null
+	needsRefundFlaggedAt?: string | null
+	needsRefundFlaggedByUserId?: string | null
 }
 
 export function isRecordingAccessExtension(

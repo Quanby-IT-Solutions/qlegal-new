@@ -586,3 +586,102 @@ describe("RecordingAccessExtensionService (per appointment)", () => {
 		})
 	})
 })
+
+describe("RecordingAccessExtensionService.adminList: needs-refund flag", () => {
+	const flaggedAt = "2026-11-15T08:00:00.000Z"
+	let whereClauses: unknown[]
+
+	function row(id: string, metadata: Record<string, unknown>) {
+		return {
+			intent: {
+				id,
+				userId: "client-1",
+				status: "processing",
+				purpose: "recording_access_extension",
+				provider: "external",
+				amount: "50",
+				createdAt: NOW,
+				paidAt: null,
+				metadata: {
+					appointmentId: "apt-1",
+					fileObjectId: "file-1",
+					proofFileObjectId: "p",
+					...metadata,
+				},
+			},
+			name: "Ana Client",
+			email: "ana@example.test",
+		}
+	}
+
+	function installList(rows: ReturnType<typeof row>[]) {
+		whereClauses = []
+		mockDb.select.mockImplementation((fields?: Record<string, unknown>) => {
+			const node: Record<string, unknown> = {}
+			const passthrough = () => node
+			node.from = passthrough
+			node.leftJoin = passthrough
+			node.innerJoin = passthrough
+			node.orderBy = passthrough
+			node.limit = passthrough
+			node.offset = passthrough
+			node.where = (clause: unknown) => {
+				if (fields && "intent" in fields) whereClauses.push(clause)
+				return node
+			}
+			node.then = (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) =>
+				Promise.resolve(
+					fields && "intent" in fields
+						? rows
+						: fields && "total" in fields
+							? [{ total: rows.length }]
+							: []
+				).then(resolve, reject)
+			return node
+		})
+	}
+
+	const service = () => new RecordingAccessExtensionService({} as never)
+
+	beforeEach(() => jest.clearAllMocks())
+
+	it("maps a flagged request to needsRefund with its reason and time", async () => {
+		installList([
+			row("flagged", {
+				needsRefund: true,
+				needsRefundReason: "all_recordings_already_covered",
+				needsRefundFlaggedAt: flaggedAt,
+			}),
+		])
+
+		const result = await service().adminList({ status: "submitted", page: 1, pageSize: 20 })
+
+		expect(result.items[0]).toMatchObject({
+			paymentIntentId: "flagged",
+			needsRefund: true,
+			needsRefundReason: "all_recordings_already_covered",
+			needsRefundFlaggedAt: flaggedAt,
+		})
+	})
+
+	it("an ordinary request is not flagged", async () => {
+		installList([row("plain", {})])
+
+		const result = await service().adminList({ status: "submitted", page: 1, pageSize: 20 })
+
+		expect(result.items[0]).toMatchObject({
+			needsRefund: false,
+			needsRefundReason: null,
+			needsRefundFlaggedAt: null,
+		})
+	})
+
+	it("the needs_refund filter selects on the stored flag", async () => {
+		installList([row("flagged", { needsRefund: true })])
+
+		await service().adminList({ status: "needs_refund", page: 1, pageSize: 20 })
+
+		const { sql: text } = dialect.sqlToQuery(whereClauses[0] as never)
+		expect(text).toContain("needsRefund")
+	})
+})

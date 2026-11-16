@@ -71,6 +71,8 @@ function adminStatusWhere(
 				eq(paymentIntents.status, "pending"),
 				sql`coalesce(${paymentIntents.metadata}->>'rejectionReason', '') = ''`
 			)
+		case "needs_refund":
+			return sql`coalesce(${paymentIntents.metadata}->>'needsRefund', 'false') = 'true'`
 		default:
 			return inArray(paymentIntents.status, ["pending", "processing", "succeeded"])
 	}
@@ -686,6 +688,9 @@ export class RecordingAccessExtensionService {
 			proofSubmittedAt: summary?.proofSubmittedAt ?? null,
 			rejectionReason: summary?.rejectionReason ?? null,
 			hasProof: summary?.hasProof ?? false,
+			needsRefund: meta.needsRefund === true,
+			needsRefundReason: meta.needsRefundReason ?? null,
+			needsRefundFlaggedAt: meta.needsRefundFlaggedAt ?? null,
 			createdAt: dateToIsoOrEpoch(row.createdAt),
 			confirmedAt: meta.confirmedAt ?? row.paidAt?.toISOString() ?? null,
 		}
