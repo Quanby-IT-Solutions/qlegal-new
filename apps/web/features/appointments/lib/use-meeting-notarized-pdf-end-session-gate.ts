@@ -52,10 +52,11 @@ export function useMeetingNotarizedPdfEndSessionGate(
 				state: { data: ListMeetingDocumentSignersResult | undefined }
 			}) => {
 				const data = query.state.data
+				if (!data) return false
 				const hasSigningProject =
-					Boolean(data?.doconchainProjectUuid?.trim()) || data?.signingProvider === "qsign"
+					Boolean(data.doconchainProjectUuid?.trim()) || data.signingProvider === "qsign"
 				if (!hasSigningProject) return false
-				if (data?.doconchainDeclined) return false
+				if (data.doconchainDeclined) return false
 				const pdfAvailable =
 					data.signingMode === "pre_signed"
 						? data.notarizedPdfReady

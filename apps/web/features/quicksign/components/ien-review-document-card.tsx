@@ -598,7 +598,7 @@ export function IenReviewDocumentCard({
 		localEnpSigned: enpSignCompletion.localEnpSigned,
 		projectSigningComplete: project?.signingComplete,
 		meetingCompleted: meetingSigners?.completed,
-		presignedUsesEnpSeal,
+		presignedUsesDoconchainSeal: presignedUsesEnpSeal,
 		enpSignedValidForPresignedSeal,
 		projectNotarySignedAt: project?.signatories?.find(s => s.role === "notary")?.signedAt,
 		meetingNotarySignedAt: meetingNotary?.signedAt,
