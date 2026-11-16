@@ -122,7 +122,9 @@ jest.mock("../auth-profile/lib/assert-government-id-allows-notarial-acts", () =>
 
 function service() {
 	const instance = new AppointmentsService(
-		...(Array.from({ length: 23 }, () => ({})) as ConstructorParameters<typeof AppointmentsService>)
+		...(Array.from({ length: AppointmentsService.length }, () => ({})) as ConstructorParameters<
+			typeof AppointmentsService
+		>)
 	)
 	// The list's presentation layer is not under test; the scope and the gates are.
 	const internals = instance as unknown as Record<string, unknown>
@@ -145,7 +147,17 @@ async function failure(promise: Promise<unknown>) {
 	}
 }
 
-const COMMISSION_REFUSAL = /Commission Certificate|not active|notariz/i
+/** Exactly the refusals the commission and ENP gates can raise; nothing looser. */
+const COMMISSION_REFUSAL = new RegExp(
+	`^(?:${[
+		"Upload your ENP Commission Certificate and wait for Superadmin approval before notarizing.",
+		"Your notarial commission is not active.",
+		"ENP profile is required.",
+		ENP_CANNOT_NOTARIZE_MESSAGE,
+	]
+		.map(message => message.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+		.join("|")})$`
+)
 
 beforeEach(() => {
 	state.selectByTable = new Map<unknown, Row[]>([[enpProfiles, [LAWYER_PROFILE]]])
