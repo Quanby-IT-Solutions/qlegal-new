@@ -13,6 +13,8 @@ import { PublicProfileController } from "./public-profile.controller"
 jest.mock("@/config/env.config", () => ({
 	env: { PUBLIC_PROFILE_RATE_LIMIT_PER_IP: 3, NODE_ENV: "test" },
 }))
+// getLocationClientIp is the real one (T-002); the trusted proxy settings are the defaults:
+// one hop, loopback + RFC1918.
 jest.mock("@/config/api-versions.config", () => ({
 	v1: { publicProfile: { get: {} } },
 }))
@@ -86,11 +88,71 @@ describe("publicProfile.get rate limit", () => {
 		await expect(call(request("10.0.0.3"))).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" })
 	})
 
-	it("keys on the trusted forwarded address (the visitor the web server forwards), not the web server", async () => {
-		const { call } = setup()
-		for (let i = 0; i < LIMIT; i += 1) await call(request("172.18.0.5", "198.51.100.7"))
-		await expect(call(request("172.18.0.5", "198.51.100.7"))).rejects.toBeDefined()
-		await expect(call(request("172.18.0.5", "198.51.100.8"))).resolves.toBeDefined()
+	describe("two hops: client, then a trusted proxy, then Next, then Nest", () => {
+		// Nest's TCP peer is the Next server (private address). The proxy in front of Next (host
+		// nginx or the ALB) appended the client, and Next forwards the whole chain; an nginx
+		// between Next and Nest would append Next's own private address as the last hop.
+		const NEXT = "172.18.0.5"
+		const PROXY = "10.0.0.9"
+
+		it("gives two different clients behind the same proxy separate buckets", async () => {
+			const { call } = setup()
+			for (let i = 0; i < LIMIT; i += 1) await call(request(NEXT, `198.51.100.7, ${PROXY}`))
+			await expect(call(request(NEXT, `198.51.100.7, ${PROXY}`))).rejects.toMatchObject({
+				code: "TOO_MANY_REQUESTS",
+			})
+			// Client B shares the proxy and the web server with A and is untouched.
+			for (let i = 0; i < LIMIT; i += 1) {
+				await expect(call(request(NEXT, `203.0.113.20, ${PROXY}`))).resolves.toBeDefined()
+			}
+			await expect(call(request(NEXT, `203.0.113.20, ${PROXY}`))).rejects.toBeDefined()
+		})
+
+		it("walks left past every trusted hop to the client", async () => {
+			const { call } = setup()
+			const chain = `198.51.100.7, ${PROXY}, 10.0.0.10, ${NEXT}`
+			for (let i = 0; i < LIMIT; i += 1) await call(request(NEXT, chain))
+			await expect(call(request(NEXT, chain))).rejects.toBeDefined()
+			await expect(
+				call(request(NEXT, `203.0.113.20, ${PROXY}, 10.0.0.10, ${NEXT}`))
+			).resolves.toBeDefined()
+		})
+
+		it("is not escaped by a spoofed left-most entry: the client still lands in the same bucket", async () => {
+			const { call } = setup()
+			for (let i = 0; i < LIMIT; i += 1) {
+				await call(request(NEXT, `1.2.3.${i}, 198.51.100.7, ${PROXY}`))
+			}
+			await expect(call(request(NEXT, `9.9.9.9, 198.51.100.7, ${PROXY}`))).rejects.toMatchObject({
+				code: "TOO_MANY_REQUESTS",
+			})
+		})
+
+		it("ignores cf-connecting-ip and x-real-ip supplied by the client", async () => {
+			const { call } = setup()
+			const withHeaders = (cf: string) =>
+				({
+					headers: {
+						"x-forwarded-for": `198.51.100.7, ${PROXY}`,
+						"cf-connecting-ip": cf,
+						"x-real-ip": cf,
+					},
+					socket: { remoteAddress: NEXT },
+				}) as unknown as Request
+			for (let i = 0; i < LIMIT; i += 1) await call(withHeaders(`5.5.5.${i}`))
+			await expect(call(withHeaders("6.6.6.6"))).rejects.toMatchObject({
+				code: "TOO_MANY_REQUESTS",
+			})
+		})
+
+		it("does not let a public peer choose its own address with headers", async () => {
+			const { call } = setup()
+			// Not the web server: a direct caller on a public address claiming to be someone else.
+			for (let i = 0; i < LIMIT; i += 1) await call(request("192.0.2.50", `7.7.7.${i}`))
+			await expect(call(request("192.0.2.50", "8.8.8.8"))).rejects.toMatchObject({
+				code: "TOO_MANY_REQUESTS",
+			})
+		})
 	})
 
 	it("frees the address again after the window", async () => {

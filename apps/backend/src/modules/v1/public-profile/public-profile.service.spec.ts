@@ -285,17 +285,50 @@ describe("publicProfile.get 404 parity", () => {
 })
 
 describe("publicProfile.get photo and presence", () => {
+	const UUID = "5f1c1c0e-5a56-4b8e-9f43-0f1a2b3c4d5e"
 	it.each([
-		["/api/v1/profile-photos/abc", "/api/v1/profile-photos/abc"],
-		["https://cdn.example.test/a.png", "https://cdn.example.test/a.png"],
-		["http://cdn.example.test/a.png", null],
-		[`java${"script"}:alert(1)`, null],
-		["data:image/png;base64,AAAA", null],
-		["//evil.example/x.png", null],
-		["   ", null],
-		[null, null],
-	])("photo %s -> %s", (input, expected) => {
+		[`/api/v1/profile-photos/${UUID}`, `/api/v1/profile-photos/${UUID}`],
+		[`  /api/v1/profile-photos/${UUID}  `, `/api/v1/profile-photos/${UUID}`],
+		[
+			"https://lh3.googleusercontent.com/a/ACg8oc=s96-c",
+			"https://lh3.googleusercontent.com/a/ACg8oc=s96-c",
+		],
+		["https://LH3.GoogleUserContent.com/a/x", "https://LH3.GoogleUserContent.com/a/x"],
+	])("accepts %s", (input, expected) => {
 		expect(publicProfilePhotoUrl(input)).toBe(expected)
+	})
+
+	it.each([
+		"/api/v1/profile-photos/abc",
+		"/api/v1/profile-photos/not-a-uuid",
+		`/api/v1/profile-photos/${UUID}/../../internal`,
+		`/api/v1/profile-photos/${UUID}?x=1`,
+		`/api/v1/profile-photos/${UUID}/extra`,
+		"/api/v1/internal/metrics",
+		"https://cdn.example.test/a.png",
+		"https://lh3.googleusercontent.com.evil.example/a.png",
+		"https://evil.example/lh3.googleusercontent.com/a.png",
+		"https://user:pw@lh3.googleusercontent.com/a.png",
+		"https://lh3.googleusercontent.com:8443/a.png",
+		"https://lh4.googleusercontent.com/a.png",
+		"https://127.0.0.1/a.png",
+		"https://169.254.169.254/latest/meta-data",
+		"http://lh3.googleusercontent.com/a.png",
+		`java${"script"}:alert(1)`,
+		"data:image/png;base64,AAAA",
+		"//evil.example/x.png",
+		"not a url",
+		"   ",
+		"",
+		null,
+		undefined,
+	])("drops %s so the page shows initials", input => {
+		expect(publicProfilePhotoUrl(input)).toBeNull()
+	})
+
+	it("serves initials (null photo) for a row whose image is an arbitrary URL", async () => {
+		state.rows = [row({ image: "https://tracker.example.test/pixel.png" })]
+		expect((await makeService().service.get("usr_8Hk2xP4qLm9Z")).photoUrl).toBeNull()
 	})
 
 	it("is online when a live socket is stamped on the ENP's own workspace", async () => {

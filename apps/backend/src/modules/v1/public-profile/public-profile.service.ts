@@ -25,13 +25,36 @@ export function publicProfileNotFound(): ORPCError<"NOT_FOUND", undefined> {
 	return new ORPCError("NOT_FOUND", { message: PUBLIC_PROFILE_NOT_FOUND_MESSAGE })
 }
 
-/** Only expose the public profile-photo route or an https URL (same rule as the verify page). */
+const PROFILE_PHOTO_PATH =
+	/^\/api\/v1\/profile-photos\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * The one external host a photo may come from: the Google OAuth avatar, the only external host
+ * in `users.image` today. Same list as the share-card fetch in the web app.
+ */
+const PHOTO_ALLOWED_HOSTS: readonly string[] = ["lh3.googleusercontent.com"]
+
+/**
+ * Only our own profile-photo route (`/api/v1/profile-photos/<uuid>`) or an https URL on the
+ * allow-listed Google avatar host. `users.image` is whatever the profile form accepted (any URL),
+ * so everything else is dropped and the page shows initials.
+ */
 export function publicProfilePhotoUrl(image: string | null | undefined): string | null {
 	const value = image?.trim()
 	if (!value) return null
-	if (value.startsWith("/api/v1/profile-photos/")) return value
-	if (value.startsWith("https://")) return value
-	return null
+	if (value.startsWith("/")) return PROFILE_PHOTO_PATH.test(value) ? value : null
+
+	let url: URL
+	try {
+		url = new URL(value)
+	} catch {
+		return null
+	}
+	if (url.protocol !== "https:") return null
+	if (url.username || url.password) return null
+	if (url.port && url.port !== "443") return null
+	if (!PHOTO_ALLOWED_HOSTS.includes(url.hostname.toLowerCase())) return null
+	return value
 }
 
 function present(value: string | null | undefined): string | null {
