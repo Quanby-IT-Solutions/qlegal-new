@@ -308,7 +308,7 @@ export function RecordingsContent() {
 							<span className="sr-only">Search recordings</span>
 							<HugeiconsIcon
 								icon={Search01Icon}
-								className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2"
+								className="text-muted-foreground absolute left-3 top-1/2 size-4 -translate-y-1/2"
 								strokeWidth={2}
 								aria-hidden
 							/>
@@ -443,7 +443,7 @@ export function RecordingsContent() {
 						/>
 					</ol>
 				</div>
-				<div className="flex flex-col justify-between gap-3 border-t border-sky-200 pt-4 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-4 dark:border-sky-900">
+				<div className="flex flex-col justify-between gap-3 border-t border-sky-200 pt-4 lg:border-l lg:border-t-0 lg:pl-4 lg:pt-0 dark:border-sky-900">
 					<div className="space-y-2">
 						<p className="text-muted-foreground flex items-center gap-2 text-xs font-medium">
 							<HugeiconsIcon
