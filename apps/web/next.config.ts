@@ -115,6 +115,7 @@ const config: NextConfig = {
 	/** Enables hot reloading for local packages without a build step.
 	 *  Do not add unused workspace packages — each one expands Turbopack's graph. */
 	transpilePackages: [
+		"@cla404/full-calendar-availability",
 		"@repo/auth",
 		"@repo/contracts",
 		"@repo/signing-ui",

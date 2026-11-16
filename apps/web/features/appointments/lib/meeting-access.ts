@@ -85,6 +85,30 @@ export function buildIenSignHref(args: {
 }
 
 /**
+ * Where an in-person QuickSign (IEN) participant should land instead of the LiveKit
+ * meeting URL, which has no lobby and would otherwise show "Outside time window".
+ * The ENP returns to the IEN session workspace; others to the appointment page.
+ */
+export function ienInPersonReturnPath(args: { isEnp: boolean; appointmentId: string }): string {
+	return args.isEnp ? "/ien-session" : `/appointments/${args.appointmentId}`
+}
+
+/**
+ * Post-sign / "back" target from IEN sign. Pure in-person QuickSign never uses `/meeting`.
+ * Hybrid and remote sessions still return to the video meeting route.
+ */
+export function appointmentSessionReturnPath(args: {
+	appointmentId: string
+	appointment?: Pick<Appointment, "kind" | "sessionMode"> | null
+	isEnp: boolean
+}): string {
+	if (args.appointment && isInPersonQuicksignAppointment(args.appointment)) {
+		return ienInPersonReturnPath({ isEnp: args.isEnp, appointmentId: args.appointmentId })
+	}
+	return `/appointments/${args.appointmentId}/meeting`
+}
+
+/**
  * Pick the document an IEN signer should sign when the sign link has no `documentFileId`
  * (e.g. the hybrid booking client's "Open signing link" button).
  *

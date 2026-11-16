@@ -1,4 +1,9 @@
-import { currentTurnSignerIds, isSignerTurn, type SigningTurnRow } from "./meeting-signing-turn"
+import {
+	currentMeetingRosterTurnIds,
+	currentTurnSignerIds,
+	isSignerTurn,
+	type SigningTurnRow,
+} from "./meeting-signing-turn"
 
 const row = (signerUserId: string, signingOrder: number, status = "pending"): SigningTurnRow => ({
 	signerUserId,
@@ -35,5 +40,28 @@ describe("meeting signing turn", () => {
 
 	it("has nobody current once everyone has signed", () => {
 		expect(currentTurnSignerIds([row("a", 1, "signed"), row("b", 2, "signed")])).toEqual([])
+	})
+
+	it("holds the ENP while any non-notary is unsigned, even when the ENP is ordered first", () => {
+		const rows: SigningTurnRow[] = [
+			{ signerUserId: "enp", signingOrder: 1, status: "pending", signerRole: "notary" },
+			{ signerUserId: "maria", signingOrder: 2, status: "pending", signerRole: "principal" },
+		]
+		expect(currentMeetingRosterTurnIds(rows)).toEqual(["maria"])
+		expect(
+			currentMeetingRosterTurnIds([
+				{ signerUserId: "enp", signingOrder: 1, status: "pending", signerRole: "notary" },
+				{ signerUserId: "maria", signingOrder: 2, status: "signed", signerRole: "principal" },
+			])
+		).toEqual(["enp"])
+	})
+
+	it("keeps same-order non-notaries current together and still withholds the ENP", () => {
+		const rows: SigningTurnRow[] = [
+			{ signerUserId: "maria", signingOrder: 1, status: "pending", signerRole: "principal" },
+			{ signerUserId: "juan", signingOrder: 1, status: "pending", signerRole: "witness" },
+			{ signerUserId: "enp", signingOrder: 1, status: "pending", signerRole: "notary" },
+		]
+		expect(currentMeetingRosterTurnIds(rows)).toEqual(["maria", "juan"])
 	})
 })

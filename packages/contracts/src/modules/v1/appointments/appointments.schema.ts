@@ -33,6 +33,7 @@ import {
 	validateSessionSignerSlots,
 	validateSessionSignerSlotsForReschedule,
 } from "../shared/schemas.js"
+import { MAX_DOCUMENT_REVIEW_DOCUMENTS } from "../document-review-requests/document-upload-limit.js"
 import {
 	EDST_ATC_CODE_MAX_LENGTH,
 	EDST_REQUIRED_FOR_ACT_MESSAGE,
@@ -930,17 +931,17 @@ export function normalizeFeeRemarks(value: string | null | undefined): string | 
 
 /**
  * Remarks stored on a new notarization quote line.
- * A ₱0 line keeps the trimmed remark. A charged line ignores any remark the
- * client sent. Consultation quotes keep the previous normalize-only behavior.
+ * Both ₱0 and charged lines keep a trimmed remark when the ENP provided one.
+ * Consultation quotes use the same normalize-only behavior.
  */
 export function persistedNotarialQuoteFeeRemarks(input: {
 	feePhp: number
 	feeRemarks?: string | null
 	isConsultation: boolean
 }): string | null {
-	const normalized = normalizeFeeRemarks(input.feeRemarks)
-	if (!input.isConsultation && input.feePhp !== 0) return null
-	return normalized
+	void input.feePhp
+	void input.isConsultation
+	return normalizeFeeRemarks(input.feeRemarks)
 }
 
 const BookingQuoteLineItemBaseSchema = z.object({
@@ -1123,7 +1124,8 @@ export const SendBookingQuoteSchema = AppointmentIdSchema.extend({
 	secretaryName: z.string().trim().max(120).default(""),
 	/** Optional. Shown in the client notice when the quoted fee is above ₱0. */
 	secretaryPhone: z.string().trim().max(40).default(""),
-	lineItems: z.array(SendBookingQuoteLineItemSchema).min(1).max(20),
+	/** Same ceiling as document-review upload/quote line items. */
+	lineItems: z.array(SendBookingQuoteLineItemSchema).min(1).max(MAX_DOCUMENT_REVIEW_DOCUMENTS),
 	/** ENP opt-in for REN room recording (requires their tab/screen share). */
 	enpRecordingRequested: z.boolean().default(false).optional(),
 	paymentChannel: QuotePaymentChannelEnum.default("altpaynet"),
@@ -1390,6 +1392,12 @@ export const ListEnpOpenSlotsInputSchema = z.object({
 	 * and the notarization week until then.
 	 */
 	purpose: AvailabilityPurposeSchema.optional(),
+	/**
+	 * Notarization only: which schedule lane to hide holds for.
+	 * `in_person` ignores REN/hybrid holds; `remote`/`hybrid` ignore IEN holds.
+	 * Defaults to remote when purpose is notarization.
+	 */
+	sessionMode: z.enum(["remote", "in_person", "hybrid"]).optional(),
 })
 
 export const ListEnpOpenSlotsResultSchema = z.object({
@@ -1415,6 +1423,19 @@ export const EnpAvailabilityDaysSchema = z
 		message: "Update at most 60 days at a time",
 	})
 
+/**
+ * Patch map for updating availability.
+ * `null` removes that date override (blank again). `[]` = Off. Non-empty = Open.
+ */
+export const EnpAvailabilityDaysPatchSchema = z
+	.record(
+		EnpAvailabilityDateKeySchema,
+		z.array(EnpAvailabilityTimeSchema).max(48).nullable()
+	)
+	.refine(days => Object.keys(days).length <= 60, {
+		message: "Update at most 60 days at a time",
+	})
+
 /** Weekday key: `"0"` Sunday … `"6"` Saturday. */
 export const EnpAvailabilityWeekdaySchema = z.enum(["0", "1", "2", "3", "4", "5", "6"])
 
@@ -1432,23 +1453,40 @@ export const GetMyEnpAvailabilityInputSchema = z.object({
 })
 
 export const GetMyEnpAvailabilityResultSchema = z.object({
-	/** True when the ENP has never saved a schedule (clients still see default hours). */
+	/** True when the ENP has saved any schedule (date map and/or weekly template). */
 	configured: z.boolean(),
 	timeZone: z.string(),
 	slotDurationMinutes: z.number().int().positive(),
 	/**
-	 * Available times for each date in the requested window.
-	 * Explicitly saved days override defaults (empty array = unavailable).
-	 * Any 30-minute start from 00:00 to 23:30 is valid; unsaved dates fall back
-	 * to the Mon–Fri 09:00–17:00 starter template.
+	 * Explicit notarization date overrides in the requested window.
+	 * Empty array = day closed. Missing key = blank (not bookable for clients).
 	 */
 	days: z.record(EnpAvailabilityDateKeySchema, z.array(EnpAvailabilityTimeSchema)),
 	/**
-	 * Recurring weekly schedule. When the ENP has not saved one yet this is the
-	 * default template (Mon–Fri 09:00–17:00, weekends closed).
+	 * Explicit consultation date overrides in the requested window.
+	 * Empty array = day closed. Missing key = blank (not bookable for clients).
+	 */
+	consultationDays: z.record(EnpAvailabilityDateKeySchema, z.array(EnpAvailabilityTimeSchema)),
+	/**
+	 * Resolved notarization hours clients see for each date in the window.
+	 * Only explicit saved dates are open; unset dates are empty (closed).
+	 */
+	effectiveDays: z.record(EnpAvailabilityDateKeySchema, z.array(EnpAvailabilityTimeSchema)),
+	/**
+	 * Resolved consultation hours clients see for each date in the window.
+	 * Uses consultation date overrides when that map was saved; otherwise
+	 * notarization date overrides. Unset dates are empty (closed).
+	 */
+	effectiveConsultationDays: z.record(
+		EnpAvailabilityDateKeySchema,
+		z.array(EnpAvailabilityTimeSchema)
+	),
+	/**
+	 * Recurring weekly template for the editor (does not auto-fill unset dates for booking).
+	 * When unset, this is the Mon–Fri 09:00–17:00 starter template.
 	 */
 	weekly: EnpWeeklyAvailabilitySchema,
-	/** True once the ENP saved a weekly schedule (it then drives every date). */
+	/** True once the ENP saved a weekly schedule template. */
 	weeklyConfigured: z.boolean(),
 	/**
 	 * Consultation week. When `consultationWeeklyConfigured` is false this mirrors the
@@ -1461,20 +1499,29 @@ export const GetMyEnpAvailabilityResultSchema = z.object({
 
 export const UpdateMyEnpAvailabilitySchema = z
 	.object({
-		/** Merge these date → available-times maps into the saved schedule. */
-		days: EnpAvailabilityDaysSchema.optional(),
-		/** Replace the recurring notarization week (applies to every week). */
+		/**
+		 * Merge into the notarization schedule.
+		 * Use `null` for a date to clear the override (blank cell again).
+		 */
+		days: EnpAvailabilityDaysPatchSchema.optional(),
+		/**
+		 * Merge into the consultation schedule.
+		 * Use `null` for a date to clear the override (blank cell again).
+		 */
+		consultationDays: EnpAvailabilityDaysPatchSchema.optional(),
+		/** Replace the recurring notarization week template. */
 		weekly: EnpWeeklyAvailabilitySchema.optional(),
-		/** Replace the recurring consultation week (applies to every week). */
+		/** Replace the recurring consultation week template. */
 		consultationWeekly: EnpWeeklyAvailabilitySchema.optional(),
 	})
 	.refine(
 		input =>
 			input.days !== undefined ||
+			input.consultationDays !== undefined ||
 			input.weekly !== undefined ||
 			input.consultationWeekly !== undefined,
 		{
-			message: "Provide days, weekly, or consultationWeekly",
+			message: "Provide days, consultationDays, weekly, or consultationWeekly",
 		}
 	)
 

@@ -9,13 +9,21 @@ import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC query key inference gap
 const api = orpc as any
 
+const INVALIDATE_DEBOUNCE_MS = 400
+
 /** Refresh every secretary queue when an appointment event changes its scope. */
 export function SecretaryRealtimeNotifier() {
 	const queryClient = useQueryClient()
 
 	React.useEffect(() => {
+		let timeoutId: ReturnType<typeof setTimeout> | undefined
+
 		const invalidate = () => {
-			void queryClient.invalidateQueries({ queryKey: api.secretary.key() })
+			if (timeoutId !== undefined) clearTimeout(timeoutId)
+			timeoutId = setTimeout(() => {
+				timeoutId = undefined
+				void queryClient.invalidateQueries({ queryKey: api.secretary.key() })
+			}, INVALIDATE_DEBOUNCE_MS)
 		}
 
 		const unsubscribers = [
@@ -29,6 +37,7 @@ export function SecretaryRealtimeNotifier() {
 		]
 
 		return () => {
+			if (timeoutId !== undefined) clearTimeout(timeoutId)
 			for (const unsubscribe of unsubscribers) unsubscribe()
 		}
 	}, [queryClient])

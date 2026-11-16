@@ -9,6 +9,7 @@ export type SigningTurnRow = {
 	signerUserId: string
 	signingOrder: number
 	status: string
+	signerRole?: string | null
 }
 
 export function currentTurnSignerIds(rows: readonly SigningTurnRow[]): string[] {
@@ -19,6 +20,17 @@ export function currentTurnSignerIds(rows: readonly SigningTurnRow[]): string[] 
 				!rows.some(other => other.signingOrder < row.signingOrder && other.status !== "signed")
 		)
 		.map(row => row.signerUserId)
+}
+
+/**
+ * Roster turn: same-order signers are current together, and the ENP stays waiting
+ * while any non-notary is still unsigned, even if the ENP's order is earlier.
+ */
+export function currentMeetingRosterTurnIds(rows: readonly SigningTurnRow[]): string[] {
+	const pendingNonNotary = rows.some(row => row.status !== "signed" && row.signerRole !== "notary")
+	if (!pendingNonNotary) return currentTurnSignerIds(rows)
+	// The ENP waits even when ordered first or tied. Same-order non-notaries stay together.
+	return currentTurnSignerIds(rows.filter(row => row.signerRole !== "notary"))
 }
 
 /** True when `signerUserId` is current. Unknown or already-signed signers are never current. */

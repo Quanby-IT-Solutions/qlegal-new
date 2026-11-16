@@ -1,4 +1,8 @@
-import { brand, isNotarioPh } from "@/core/brand/brand"
+import { facilityEntitySentence } from "@repo/contracts"
+
+import { brand } from "@/core/brand/brand"
+
+const ENTITY = facilityEntitySentence(brand)
 
 export interface LegalPolicySection {
 	title: string
@@ -24,8 +28,8 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 	effectiveDate: "August 6, 2026",
 	intro: [
 		`Welcome! Thank you for choosing ${brand.name}.`,
-		`Please read these Terms of Use carefully. They govern your access to and use of ${brand.shortName}. ${brand.shortName} is a professional networking platform operated under a licensing agreement with ${brand.accreditedFacility}, a Supreme Court-accredited facility (ENF) and operated by Quanby Solutions, Inc. These Terms cover the ${brand.shortName} website, dashboard, mobile applications, APIs, access to electronic notarization and identity verification performed through the ${brand.accreditedFacility} facility, electronic document management, video conferencing features, electronic signatures, audit trails, and related services (collectively, the "Platform").`,
-		`These General Terms of Use ("General Terms") constitute a legally binding agreement between Quanby Solutions, Inc. ("${brand.shortName}," "we," "our," or "us"). ${brand.shortName} is a professional networking platform operated under a licensing agreement with ${brand.accreditedFacility}, a Supreme Court-accredited facility (ENF) and operated by Quanby Solutions, Inc. This agreement is made with every person or entity accessing or using the ${brand.shortName} platform (the "Platform").`,
+		`Please read these Terms of Use carefully. They govern your access to and use of ${brand.shortName}. ${ENTITY} These General Terms cover the ${brand.shortName} website, dashboard, mobile applications, APIs, access to electronic notarization and identity verification performed through the ${brand.accreditedFacility} facility, electronic document management, video conferencing features, electronic signatures, audit trails, and related services (collectively, the "Platform").`,
+		`These General Terms of Use ("General Terms") constitute a legally binding agreement between Quanby Solutions, Inc. ("${brand.shortName}," "we," "our," or "us") and every person or entity accessing or using the Platform ("you").`,
 		`These General Terms govern the use of the Platform, including access to electronic notarization performed by Electronic Notaries Public through ${brand.name}, which is licensed to use the ${brand.accreditedFacility} Supreme Court-accredited facility; electronic signature services; identity verification, Know Your Customer (KYC) procedures, session recordings, electronic notarial books, audit trails, timestamping and digital notarial certificates, which are provided by ${brand.accreditedFacility}, operated by Quanby Solutions, Inc.; document preparation and management; video conferencing for remote notarization; APIs; integrations; dashboards; mobile applications; cloud storage; and all related products and services offered through ${brand.name} (collectively, the "Services").`,
 		'By creating an account, clicking "I Agree," electronically signing these General Terms, or otherwise accessing or using the Platform, you acknowledge that you have read, understood, and agree to be legally bound by these General Terms.',
 	],
@@ -41,9 +45,9 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 			bullets: [
 				'(a) An "Account Holder" is any individual or entity who purchases Qredits on the Site or App to pay platform fees for Transactions, as set out in Part X (Fees and Payment).',
 				`(b) A "Principal" is any individual who uses the Platform to perform one of its core functions, such as signing a document, verifying their identity, receiving a notarization, or creating a Digital Identity.`,
-				'(c) A "Witness" is any individual who, at the request of an Account Holder, an End User, or other party to the Transaction, participates in the Transaction in any capacity other than as an End User or as a Notary, including as a witness to an End User\'s signature or identity, or as an attorney, title agent, realtor or other person interested in the Transaction.',
+				'(c) A "Witness" is any individual who, at the request of an Account Holder, a Principal, or other party to the Transaction, participates in the Transaction in any capacity other than as a Principal or as an ENP, including as a witness to a Principal\'s signature or identity, or as an attorney, title agent, realtor or other person interested in the Transaction.',
 				'(d) An "Electronic Notary Public (ENP)" is any individual who accesses or uses the Platform as an In-House Notary, On-Demand Notary, or Notary Business User.',
-				'(e) The "Verification Portal Users" are (a) the Account Holder, (b) the Principals, (c) Witness designated by the Account Holder to receive access to the Verification Portal, (d) Users with requisite Platform access credentials or permissions, and (e) Electronic Notary Administrator authorized by the Supreme Court of the Philippines or other users permitted by law to view Documents and other Transaction information.',
+				'(e) The "Verification Portal Users" are (i) the Account Holder, (ii) the Principals, (iii) the Witness designated by the Account Holder to receive access to the Verification Portal, (iv) Users with requisite Platform access credentials or permissions, and (v) the Electronic Notary Administrator authorized by the Supreme Court of the Philippines or other Users permitted by law to view Documents and other Transaction information.',
 			],
 		},
 		{
@@ -143,8 +147,8 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 				"document authentication;",
 				"video identity verification;",
 				"fraud detection;",
-				"risk scoring;",
-				"and other verification methods permitted by law.",
+				"risk scoring; and",
+				"other verification methods permitted by law.",
 			],
 			subsections: [
 				{
@@ -266,9 +270,7 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 			subsections: [
 				{
 					paragraphs: [
-						isNotarioPh
-							? "There are no subscription plans. Platform fees are billed on prepaid or postpaid Qredit plans."
-							: "There are no subscription plans. All platform fees are paid per transaction in Qredits.",
+						"There are no subscription plans. Platform fees are billed on prepaid or postpaid Qredit plans.",
 					],
 				},
 				{
@@ -282,8 +284,8 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 					paragraphs: [
 						"Qredit prices are exclusive of value-added tax (VAT). Applicable VAT will be added to the price of Qredits.",
 						"Qredits consumed in a transaction are non-refundable, except where a refund is required by Philippine law.",
-						"Before payment, a client may cancel with no charge. After payment, whether or not the session has started, the platform fee and EDST are non-refundable. That includes the client leaving after an outage in the middle of a session. Any reschedule, refund, or no refund of the notarial act fee or consultation fee is between the client and the Electronic Notary Public or lawyer. The platform does not decide or issue that refund.",
-						"When an Electronic Notary Public or lawyer cancels the transaction entirely, 1 Qredit (PHP 50) is deducted from their Qredit wallet and is non-refundable. Their reschedule also debits 1 Qredit, and the client pays nothing. After payment, a client reschedule costs PHP 50 and debits 1 Qredit from the Electronic Notary Public or lawyer. That Qredit is non-refundable. Clients do not hold Qredits.",
+						"Before payment, a client may cancel with no charge. After payment, whether or not the session has started, the platform fee and Electronic Documentary Stamp Tax (EDST) are non-refundable. That includes the client leaving after an outage in the middle of a session. Any reschedule, refund, or no refund of the notarial act fee or consultation fee is between the client and the Electronic Notary Public or lawyer. The Platform does not decide or issue that refund.",
+						"When an Electronic Notary Public or lawyer cancels the transaction entirely, 1 Qredit (PHP 50) is deducted from their Qredit wallet and is non-refundable. Their reschedule also debits 1 Qredit (PHP 50), and the client pays nothing. After payment, a client reschedule costs 1 Qredit (PHP 50). The Electronic Notary Public or lawyer is not charged for a client reschedule. Clients do not hold Qredits.",
 						"Qredits do not expire.",
 						`If an Electronic Notary Public's accreditation or notarial commission expires, their Qredits do not expire and may be transferred to other lawyers or Electronic Notaries Public onboarded on ${brand.name}.`,
 					],
@@ -291,7 +293,7 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 				{
 					title: "Enterprise arrangements",
 					paragraphs: [
-						"Enterprise clients may be eligible for a separate written agreement with Quanby Solutions, Inc., for example for a white-labeled portal used under the enterprise's own branding by its franchises or satellite offices. Such arrangements are governed by that separate agreement, which prevails over these Terms where they conflict.",
+						"Enterprise clients may be eligible for a separate written agreement with Quanby Solutions, Inc., for example for a white-labeled portal used under the enterprise's own branding by its franchises or satellite offices. Such arrangements are governed by that separate agreement, which prevails over these General Terms where they conflict.",
 					],
 				},
 			],
@@ -318,12 +320,22 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 						"customer support;",
 						"cybersecurity;",
 						"system improvement;",
-						"regulatory reporting.",
+						"regulatory reporting;",
+						"Sending Service Communications, including informational updates about the Platform, its features and facilities (including improvements built from user requests), the User's account, billing, security, and material changes to these General Terms or the Privacy Policy.",
+					],
+				},
+				{
+					title: "Service Communications",
+					paragraphs: [
+						`We may send you emails and other notices reasonably necessary to operate the Platform and to keep you informed about your account, transactions, security, billing, feature and facility updates (including improvements built from user requests), and material changes to the Platform or its policies ("Service Communications"). Service Communications are informational only. They are not advertising, promotional messages, or direct marketing.`,
+						"We may use reputable third-party email service providers to deliver Service Communications, including providers that process or store information outside the Philippines, such as Mailchimp (The Rocket Science Group LLC, an Intuit company, United States). These providers may process your name, email address, and related delivery data only to send messages on our behalf, and they must be bound by data protection terms substantially equivalent to our Privacy Policy.",
+						`Every optional informational email will include an unsubscribe link. You may also unsubscribe from optional informational updates by writing to ${brand.supportEmail} or dpo@notario.ph. You cannot opt out of Service Communications that are required to provide the Services, protect the security of your account, or meet a legal obligation.`,
+						"We will not use your email address to send promotional or marketing materials under these General Terms. Any future marketing emails would require a further amendment of these General Terms and the Privacy Policy, and a separate, express opt-in consent.",
 					],
 				},
 				{
 					title: "Further details",
-					paragraphs: [`Further details are contained in the ${brand.name} Privacy Notice.`],
+					paragraphs: [`Further details are contained in the ${brand.name} Privacy Policy.`],
 				},
 			],
 		},
@@ -432,8 +444,8 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 			title: "PART XVII — AMENDMENTS",
 			paragraphs: [
 				`${brand.name} may amend these General Terms from time to time to reflect changes in law, technology, business operations, or the Services.`,
-				"Updated versions will be published on the Platform.",
-				"Continued use of the Platform after the effective date of any amendment constitutes acceptance of the revised General Terms.",
+				"Updated versions will be published on the Platform and take effect upon publication.",
+				`Continued use of the Platform after an amendment is published constitutes acceptance of the revised General Terms. If you do not agree to an amendment, you should stop using the Platform, and you may request closure of your account by contacting ${brand.supportEmail}.`,
 			],
 		},
 		{
@@ -451,14 +463,14 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 		{
 			title: "PART XX — ENTIRE AGREEMENT",
 			paragraphs: [
-				"These General Terms, together with the Privacy Notice, Data Sharing Policy, Acceptable Use Policy, applicable Supplements, and any separate written enterprise agreement referred to in Part X (Enterprise arrangements), constitute the entire agreement between the parties and supersede all prior discussions, negotiations, representations, or agreements relating to the subject matter.",
+				"These General Terms, together with the Privacy Policy, applicable Supplements, and any separate written enterprise agreement referred to in Part X (Enterprise arrangements), constitute the entire agreement between the parties and supersede all prior discussions, negotiations, representations, or agreements relating to the subject matter.",
 			],
 		},
 		{
 			title: "PART XXI — CONTACT INFORMATION",
 			paragraphs: [
 				`${brand.shortName.toUpperCase()}`,
-				`${brand.shortName} is a professional networking platform operated under a licensing agreement with ${brand.accreditedFacility}, a Supreme Court-accredited facility (ENF) and operated by Quanby Solutions, Inc.`,
+				ENTITY,
 				"Legal entity: Quanby Solutions, Inc.",
 				"Registered office address: 4F DOSC Bldg., Landco Business Park, Brgy. 36 Kapantawan, Legazpi City, Albay 4500",
 				"SEC Registration No.: 2023030091975-00",
@@ -476,7 +488,7 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 			bullets: [
 				"you have read and understood these General Terms;",
 				"you agree to be legally bound by them;",
-				`you consent to the electronic collection, processing, storage, and disclosure of your information in accordance with the ${brand.name} Privacy Notice;`,
+				`you consent to the electronic collection, processing, storage, and disclosure of your information in accordance with the ${brand.name} Privacy Policy;`,
 				"you understand that electronic notarizations performed through the Platform are governed by the Rules on Electronic Notarization (A.M. No. 24-10-14-SC), the Electronic Commerce Act (Republic Act No. 8792), the Data Privacy Act of 2012 (Republic Act No. 10173), and all other applicable laws of the Republic of the Philippines.",
 			],
 		},

@@ -4,7 +4,6 @@ import { useRef, useState } from "react"
 
 import {
 	APPOINTMENT_CANCEL_REASON_OTHER,
-	CLIENT_CANCEL_BEFORE_PAYMENT,
 	CLIENT_CANCELLATION_POLICY,
 	CONFIRM_CANCEL_REASON_OPTIONS,
 	ENP_FULL_CANCELLATION_POLICY,
@@ -70,8 +69,6 @@ interface CancelAppointmentDialogProps {
 	deferFeeToNextQuotePhp?: number
 	/** ENP alternative to the 1 Qredit full-cancellation debit. */
 	onReschedule?: () => void
-	/** Pending or quote sent: the client has not paid yet. */
-	beforePayment?: boolean
 }
 
 export function CancelAppointmentDialog({
@@ -85,7 +82,6 @@ export function CancelAppointmentDialog({
 	creditToTokenPhp = 0,
 	enpPaidBookingNotice = null,
 	onReschedule,
-	beforePayment = false,
 }: CancelAppointmentDialogProps) {
 	const [selectedReason, setSelectedReason] = useState("")
 	const [otherReason, setOtherReason] = useState("")
@@ -129,104 +125,108 @@ export function CancelAppointmentDialog({
 				onOpenChange(next)
 			}}
 		>
-			<AlertDialogContent>
-				<AlertDialogHeader>
-					<AlertDialogTitle>
-						{inSessionRen ? "Cancel ongoing session" : "Confirm cancellation"}
-					</AlertDialogTitle>
-					<AlertDialogDescription>
-						{appointmentTitle ? (
-							<>
-								You are about to cancel <strong>{appointmentTitle}</strong>. Choose a reason to
-								continue.
-							</>
-						) : inSessionRen ? (
-							"You are about to cancel this live session. Choose a reason to continue."
-						) : (
-							"You are about to cancel this appointment. Choose a reason to continue."
-						)}
-					</AlertDialogDescription>
-				</AlertDialogHeader>
-				<div className="text-muted-foreground space-y-2 text-sm">
-					{actor === "client" ? (
-						<div>
-							{beforePayment
-								? CLIENT_CANCEL_BEFORE_PAYMENT
-								: inSessionRen
-									? REN_IN_SESSION_CANCEL_FEE_NOTICE
-									: CLIENT_CANCELLATION_POLICY}
-						</div>
-					) : null}
-					{actor === "enp" ? <div>{ENP_FULL_CANCELLATION_POLICY}</div> : null}
-					{actor === "enp" && enpPaidBookingNotice?.trim() ? (
-						<div
-							className="border-amber-200/80 bg-amber-50/90 text-amber-950 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-50 rounded-md border px-3 py-2 text-xs leading-relaxed"
-							role="note"
-						>
-							{enpPaidBookingNotice.trim()}
-						</div>
-					) : null}
-					{actor === "client" && creditToTokenPhp > 0 ? (
-						<div>
-							Your online payment of <strong>₱{creditToTokenPhp.toLocaleString("en-PH")}</strong>{" "}
-							includes a platform fee and EDST that are non-refundable.
-						</div>
-					) : null}
-					<div>This cannot be undone.</div>
-				</div>
-				<div className="space-y-3">
-					<div className="space-y-2">
-						<Label htmlFor="confirm-cancel-reason">Reason</Label>
-						<Select
-							value={selectedReason}
-							onValueChange={value => setSelectedReason(String(value ?? ""))}
-							disabled={isPending}
-						>
-							<SelectTrigger id="confirm-cancel-reason" className="w-full">
-								{selectedLabel ? (
-									<span className="truncate text-left">{selectedLabel}</span>
-								) : (
-									<SelectValue>Select a reason</SelectValue>
-								)}
-							</SelectTrigger>
-							<SelectContent>
-								{CONFIRM_CANCEL_REASON_OPTIONS.map(option => (
-									<SelectItem key={option.value} value={option.value}>
-										{option.label}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
-						{selectedReason === "expensive" ? (
-							<p className="text-muted-foreground text-xs">
-								The quotation or service fee is too high.
-							</p>
+			<AlertDialogContent className="flex max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] min-w-0 flex-col overflow-hidden sm:max-w-md">
+				<div className="min-h-0 min-w-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto">
+					<AlertDialogHeader className="min-w-0">
+						<AlertDialogTitle>
+							{inSessionRen ? "Cancel ongoing session" : "Confirm cancellation"}
+						</AlertDialogTitle>
+						<AlertDialogDescription className="min-w-0">
+							{appointmentTitle ? (
+								<>
+									You are about to cancel{" "}
+									<strong className="min-w-0 [overflow-wrap:anywhere] break-all">
+										{appointmentTitle}
+									</strong>
+									. Choose a reason to continue.
+								</>
+							) : inSessionRen ? (
+								"You are about to cancel this live session. Choose a reason to continue."
+							) : (
+								"You are about to cancel this appointment. Choose a reason to continue."
+							)}
+						</AlertDialogDescription>
+					</AlertDialogHeader>
+					<div className="text-muted-foreground min-w-0 space-y-2 text-sm">
+						{actor === "client" ? (
+							<div>
+								{inSessionRen ? REN_IN_SESSION_CANCEL_FEE_NOTICE : CLIENT_CANCELLATION_POLICY}
+							</div>
 						) : null}
-						{selectedReason === "schedule_conflict" ? (
-							<p className="text-muted-foreground text-xs">
-								You are unavailable at the scheduled time.
-							</p>
+						{actor === "enp" ? <div>{ENP_FULL_CANCELLATION_POLICY}</div> : null}
+						{actor === "enp" && enpPaidBookingNotice?.trim() ? (
+							<div
+								className="max-w-full min-w-0 rounded-md border border-amber-200/80 bg-amber-50/90 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-50"
+								role="note"
+							>
+								{enpPaidBookingNotice.trim()}
+							</div>
+						) : null}
+						{actor === "client" && creditToTokenPhp > 0 ? (
+							<div>
+								Your online payment of <strong>₱{creditToTokenPhp.toLocaleString("en-PH")}</strong>{" "}
+								includes a platform fee and EDST that are non-refundable.
+							</div>
+						) : null}
+						<div>This cannot be undone.</div>
+					</div>
+					<div className="min-w-0 space-y-3">
+						<div className="space-y-2">
+							<Label htmlFor="confirm-cancel-reason">Reason</Label>
+							<Select
+								value={selectedReason}
+								onValueChange={value => setSelectedReason(String(value ?? ""))}
+								disabled={isPending}
+							>
+								<SelectTrigger id="confirm-cancel-reason" className="w-full min-w-0">
+									{selectedLabel ? (
+										<span className="truncate text-left">{selectedLabel}</span>
+									) : (
+										<SelectValue>Select a reason</SelectValue>
+									)}
+								</SelectTrigger>
+								<SelectContent>
+									{CONFIRM_CANCEL_REASON_OPTIONS.map(option => (
+										<SelectItem key={option.value} value={option.value}>
+											{option.label}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
+							{selectedReason === "expensive" ? (
+								<p className="text-muted-foreground text-xs">
+									The quotation or service fee is too high.
+								</p>
+							) : null}
+							{selectedReason === "schedule_conflict" ? (
+								<p className="text-muted-foreground text-xs">
+									You are unavailable at the scheduled time.
+								</p>
+							) : null}
+						</div>
+						{showOtherField ? (
+							<div className="space-y-2">
+								<Label htmlFor="confirm-cancel-reason-other">Explain the reason</Label>
+								<Textarea
+									id="confirm-cancel-reason-other"
+									value={otherReason}
+									onChange={e => setOtherReason(e.target.value)}
+									placeholder="Why are you cancelling?"
+									rows={3}
+									disabled={isPending}
+									required
+								/>
+							</div>
 						) : null}
 					</div>
-					{showOtherField ? (
-						<div className="space-y-2">
-							<Label htmlFor="confirm-cancel-reason-other">Explain the reason</Label>
-							<Textarea
-								id="confirm-cancel-reason-other"
-								value={otherReason}
-								onChange={e => setOtherReason(e.target.value)}
-								placeholder="Why are you cancelling?"
-								rows={3}
-								disabled={isPending}
-								required
-							/>
-						</div>
-					) : null}
 				</div>
-				<AlertDialogFooter>
-					<AlertDialogCancel disabled={isPending}>Go Back</AlertDialogCancel>
+				<AlertDialogFooter className="w-[calc(100%+2rem)] max-w-none shrink-0 flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
+					<AlertDialogCancel className="w-full sm:w-auto" disabled={isPending}>
+						Go Back
+					</AlertDialogCancel>
 					{actor === "enp" && onReschedule ? (
 						<AlertDialogCancel
+							className="w-full sm:w-auto"
 							disabled={isPending}
 							onClick={event => {
 								event.preventDefault()
@@ -237,6 +237,7 @@ export function CancelAppointmentDialog({
 						</AlertDialogCancel>
 					) : null}
 					<AlertDialogAction
+						className="w-full sm:w-auto"
 						disabled={isPending || !resolvedReason}
 						onClick={e => {
 							e.preventDefault()

@@ -31,7 +31,7 @@ import {
 	rolesFromSessionSignerSlots,
 	seedQuotedFeePhp,
 	sessionSignerDisplayNames,
-	sessionSignerRolesFromDocumentSigning,
+	quotedSessionSignerRolesFromDocumentSigning,
 	sessionSignerSlotsFromRoles,
 	sessionUsesVideoMeeting,
 	syncEnpScheduledAtFromNonEnpSigners,
@@ -82,6 +82,7 @@ import { HIDE_SCHEDULE_TIMES, scheduleSlotsNow } from "@/core/lib/schedule-visib
 import {
 	FeeRemarksField,
 	quoteLineFeeRemarksForSubmit,
+	showSendQuoteFeeRemarks,
 	showSendQuoteZeroFeeControls,
 	ZERO_CONSULTATION_FEE_HELPER,
 	ZERO_PLATFORM_FEE_HELPER,
@@ -129,12 +130,7 @@ import {
 	type DocumentReviewRequest as ReviewRequest,
 } from "../api/document-review.hooks"
 import { clientRequestedScheduleSentence } from "../lib/client-requested-time"
-import {
-	clampConsultationDurationMinutes,
-	CONSULTATION_DURATION_MAX_MINUTES,
-	formatConsultationDurationLabel,
-	stepConsultationDurationMinutes,
-} from "../lib/consultation-duration"
+import { clampConsultationDurationMinutes } from "../lib/consultation-duration"
 import {
 	isFutureSlot,
 	isSameSlot,
@@ -147,6 +143,10 @@ import {
 	quoteAutofillPlansMatch,
 	type QuoteLineAutofillPlan,
 } from "../lib/quote-line-autofill"
+import {
+	quoteSeedSignerCount,
+	withSharedQuoteSchedule,
+} from "../lib/seed-quote-session-slots"
 import { downloadReviewFile } from "../lib/review-file-actions"
 import { resetReviewerConfirmations } from "../lib/reviewer-confirmation-state"
 import {
@@ -166,6 +166,7 @@ import {
 	type QuoteLineFieldIssue,
 } from "../lib/send-quote-document-pages"
 import { ConsultationDateTimeFields } from "./consultation-schedule-picker"
+import { ConsultationSessionLengthStepper } from "./consultation-session-length-stepper"
 import { EnpReviewDocumentDialog, type EnpReviewDocumentTarget } from "./enp-review-document-dialog"
 import { HybridSetupPanel, type HybridSetupDraftState } from "./hybrid-setup-panel"
 import { MeetingAddressField } from "./meeting-address-field"
@@ -414,8 +415,13 @@ export function SendReviewQuoteDialog({
 		saved: profileQ.data?.externalPaymentDetails,
 		altpaynetEnabled,
 	})
-	const availableCompaniesQ = useAvailableBillingCompaniesQuery(open)
+	const quoteEnpId = request?.enpId?.trim() || null
+	const availableCompaniesQ = useAvailableBillingCompaniesQuery(
+		open && Boolean(quoteEnpId),
+		quoteEnpId
+	)
 	const availableCompanies = availableCompaniesQ.data?.items ?? []
+	const canInlineGrant = availableCompaniesQ.data?.canInlineGrant === true
 	const isArrangementChannel =
 		paymentChannel.channel === "billing_arrangement" || paymentChannel.channel === "waived"
 	const [consultationFeePhp, setConsultationFeePhp] = React.useState("")
@@ -565,7 +571,7 @@ export function SendReviewQuoteDialog({
 						? requestedSigningMode
 						: (allowedModes[0] ?? "live")
 					const derivedRoles = f.clientSigningDetails
-						? sessionSignerRolesFromDocumentSigning({
+						? quotedSessionSignerRolesFromDocumentSigning({
 								mode: signingMode,
 								parties: f.clientSigningDetails.parties,
 							})
@@ -573,7 +579,11 @@ export function SendReviewQuoteDialog({
 								signingMode,
 								f.expectedSessionSignerCount ?? 2
 							)
-					const signerCount = f.expectedSessionSignerCount ?? derivedRoles.length
+					const signerCount = quoteSeedSignerCount({
+						hasClientSigningDetails: Boolean(f.clientSigningDetails),
+						expectedSessionSignerCount: f.expectedSessionSignerCount,
+						derivedRolesLength: derivedRoles.length,
+					})
 					const scheduledAt = defaultScheduledAt
 					const savedSlots =
 						f.sessionSignerSlots && f.sessionSignerSlots.length === signerCount
@@ -584,12 +594,7 @@ export function SendReviewQuoteDialog({
 										: defaultSessionSignerRolesForSigningMode(signingMode, signerCount),
 									scheduledAt
 								)
-					const seededSlots = seededAt
-						? savedSlots.map(slot =>
-								slot.role === "principal" ? { ...slot, scheduledAt: seededAt } : slot
-							)
-						: savedSlots
-					const sessionSignerSlots = seededSlots
+					const sessionSignerSlots = withSharedQuoteSchedule(savedSlots, scheduledAt)
 					return {
 						fileObjectId: f.fileObjectId,
 						label: f.displayName ?? f.fileObjectId.slice(0, 8),
@@ -1422,49 +1427,11 @@ export function SendReviewQuoteDialog({
 												/>
 												<p className="text-muted-foreground text-xs">{consultationFeeHelper}</p>
 											</div>
-											<div className="space-y-2">
-												<Label>Session length</Label>
-												<div className="flex flex-wrap items-center gap-2">
-													<p className="min-w-0 flex-1 text-sm font-medium tabular-nums">
-														{formatConsultationDurationLabel(consultationDurationMinutes)}
-													</p>
-													<Button
-														type="button"
-														variant="outline"
-														size="sm"
-														disabled={
-															sendPending ||
-															consultationDurationMinutes <= CONSULTATION_DEFAULT_DURATION_MINUTES
-														}
-														onClick={() =>
-															setConsultationDurationMinutes(mins =>
-																stepConsultationDurationMinutes(mins, -1)
-															)
-														}
-													>
-														Remove 30 min
-													</Button>
-													<Button
-														type="button"
-														variant="outline"
-														size="sm"
-														disabled={
-															sendPending ||
-															consultationDurationMinutes >= CONSULTATION_DURATION_MAX_MINUTES
-														}
-														onClick={() =>
-															setConsultationDurationMinutes(mins =>
-																stepConsultationDurationMinutes(mins, 1)
-															)
-														}
-													>
-														Add 30 min
-													</Button>
-												</div>
-												<p className="text-muted-foreground text-xs">
-													1 Qredit per 30 minutes. You can extend up to 3 hours.
-												</p>
-											</div>
+											<ConsultationSessionLengthStepper
+												minutes={consultationDurationMinutes}
+												onMinutesChange={setConsultationDurationMinutes}
+												disabled={sendPending}
+											/>
 										</div>
 									) : (
 										<div className="space-y-4">
@@ -1521,6 +1488,7 @@ export function SendReviewQuoteDialog({
 													fileBusy?.id === line.fileObjectId && fileBusy.action === "view"
 												const isDownloadBusy =
 													fileBusy?.id === line.fileObjectId && fileBusy.action === "download"
+												const showFeeRemarks = showSendQuoteFeeRemarks(isConsultationQuote)
 												const showZeroFeeControls = showSendQuoteZeroFeeControls(
 													line.feePhp,
 													isConsultationQuote
@@ -1854,14 +1822,14 @@ export function SendReviewQuoteDialog({
 																{feeHelpText ? (
 																	<p className="text-muted-foreground text-xs">{feeHelpText}</p>
 																) : null}
-																{showZeroFeeControls ? (
+																{showFeeRemarks ? (
 																	<FeeRemarksField
 																		id={`rq-fee-remarks-${line.fileObjectId}`}
 																		value={line.feeRemarks}
 																		onChange={feeRemarks =>
 																			patchLine(line.fileObjectId, { feeRemarks })
 																		}
-																		required
+																		required={showZeroFeeControls}
 																		disabled={sendPending}
 																		aria-invalid={feeRemarksError ? true : undefined}
 																		aria-describedby={
@@ -1993,56 +1961,6 @@ export function SendReviewQuoteDialog({
 																		{signerError}
 																	</p>
 																) : null}
-																{index === 0 && isVideoMeeting ? (
-																	<div className="max-w-md space-y-2">
-																		<Label>Session length</Label>
-																		<div className="flex flex-wrap items-center gap-2">
-																			<p className="min-w-0 flex-1 text-sm font-medium tabular-nums">
-																				{formatConsultationDurationLabel(
-																					consultationDurationMinutes
-																				)}
-																			</p>
-																			<Button
-																				type="button"
-																				variant="outline"
-																				size="sm"
-																				disabled={
-																					sendPending ||
-																					consultationDurationMinutes <=
-																						CONSULTATION_DEFAULT_DURATION_MINUTES
-																				}
-																				onClick={() =>
-																					setConsultationDurationMinutes(mins =>
-																						stepConsultationDurationMinutes(mins, -1)
-																					)
-																				}
-																			>
-																				Remove 30 min
-																			</Button>
-																			<Button
-																				type="button"
-																				variant="outline"
-																				size="sm"
-																				disabled={
-																					sendPending ||
-																					consultationDurationMinutes >=
-																						CONSULTATION_DURATION_MAX_MINUTES
-																				}
-																				onClick={() =>
-																					setConsultationDurationMinutes(mins =>
-																						stepConsultationDurationMinutes(mins, 1)
-																					)
-																				}
-																			>
-																				Add 30 min
-																			</Button>
-																		</div>
-																		<p className="text-muted-foreground text-xs">
-																			First 30 minutes included. Each extra 30 minutes adds 1
-																			Qredit.
-																		</p>
-																	</div>
-																) : null}
 																<QuoteSigningPartyList
 																	parties={lineParties}
 																	signingMode={line.signingMode}
@@ -2158,49 +2076,11 @@ export function SendReviewQuoteDialog({
 								</section>
 
 								{isConsultationQuote && !consultationOnlyQuote ? (
-									<section className="space-y-2">
-										<Label>Session length</Label>
-										<div className="flex flex-wrap items-center gap-2">
-											<p className="min-w-0 flex-1 text-sm font-medium tabular-nums">
-												{formatConsultationDurationLabel(consultationDurationMinutes)}
-											</p>
-											<Button
-												type="button"
-												variant="outline"
-												size="sm"
-												disabled={
-													sendPending ||
-													consultationDurationMinutes <= CONSULTATION_DEFAULT_DURATION_MINUTES
-												}
-												onClick={() =>
-													setConsultationDurationMinutes(mins =>
-														stepConsultationDurationMinutes(mins, -1)
-													)
-												}
-											>
-												Remove 30 min
-											</Button>
-											<Button
-												type="button"
-												variant="outline"
-												size="sm"
-												disabled={
-													sendPending ||
-													consultationDurationMinutes >= CONSULTATION_DURATION_MAX_MINUTES
-												}
-												onClick={() =>
-													setConsultationDurationMinutes(mins =>
-														stepConsultationDurationMinutes(mins, 1)
-													)
-												}
-											>
-												Add 30 min
-											</Button>
-										</div>
-										<p className="text-muted-foreground text-xs">
-											1 Qredit per 30 minutes. You can extend up to 3 hours.
-										</p>
-									</section>
+									<ConsultationSessionLengthStepper
+										minutes={consultationDurationMinutes}
+										onMinutesChange={setConsultationDurationMinutes}
+										disabled={sendPending}
+									/>
 								) : null}
 
 								{showHybridSetup ? (
@@ -2349,7 +2229,7 @@ export function SendReviewQuoteDialog({
 														qreditPreviewQ.preview?.isEstimate ?? true,
 														consultationDurationMinutes
 													)
-												: `${draftSessionSignerCount} signer${draftSessionSignerCount === 1 ? "" : "s"} for this session. Final once you send the quote.`
+												: null
 										}
 										showVat={enpVatRegistered}
 									/>
@@ -2376,7 +2256,7 @@ export function SendReviewQuoteDialog({
 										showOutright={showOutrightPayments}
 										showWaiver={!isConsultationQuote && totalPhp === 0}
 										allowBilling={!isConsultationQuote}
-										allowInlineGrant={!profileQ.data?.firmBranding}
+										allowInlineGrant={canInlineGrant}
 										altpaynetEnabled={altpaynetEnabled}
 										allowCash={allowCashQuote}
 										availableCompanies={availableCompanies}

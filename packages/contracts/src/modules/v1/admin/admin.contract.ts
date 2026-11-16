@@ -1,6 +1,7 @@
 import { oc } from "@orpc/contract"
 import { z } from "zod"
 
+import { BookingQuotePaymentStatusSchema } from "../appointments/appointments.schema.js"
 import {
 	AdminApproveEnpCommissionCertificateSchema,
 	AdminEnpCommissionCertificateSchema,
@@ -100,6 +101,7 @@ import {
 	AdminPartnerOrderIdSchema,
 	AdminPartnerOrderSchema,
 	AdminQreditUsageSummaryResultSchema,
+	AdminRecordExternalQuotePaymentProofSchema,
 	AdminRefundExecutionResultSchema,
 	AdminRefundPaymentSchema,
 	AdminRefundRequestIdSchema,
@@ -587,6 +589,16 @@ export const adminContract = {
 		.input(AdminMarkPaymentPaidSchema)
 		.output(PaymentIntentSchema),
 
+	recordExternalQuotePaymentProof: oc
+		.route({
+			method: "POST",
+			path: "/admin/payments/external-quote-proof-received",
+			summary: "Record external quote payment proof received outside the platform (superadmin)",
+			tags: ["Admin"],
+		})
+		.input(AdminRecordExternalQuotePaymentProofSchema)
+		.output(BookingQuotePaymentStatusSchema),
+
 	listRefundRequests: oc
 		.route({
 			method: "GET",
@@ -687,7 +699,7 @@ export const adminContract = {
 		.route({
 			method: "POST",
 			path: "/admin/sub-orgs/doconchain/reveal-secret",
-			summary: "Reveal a stored DocOnChain client secret (super admin, audited)",
+			summary: "Super admin credential reveal (audited)",
 			tags: ["Admin"],
 		})
 		.input(AdminDoconchainSubOrgSecretInputSchema)
@@ -1076,7 +1088,7 @@ export const adminContract = {
 		.route({
 			method: "POST",
 			path: "/admin/grant-qredits",
-			summary: "Grant complimentary free Qredits to an ENP bonus balance (super admin, audited)",
+			summary: "Super admin balance adjustment (audited)",
 			tags: ["Admin"],
 		})
 		.input(AdminGrantQreditsToEnpInputSchema)

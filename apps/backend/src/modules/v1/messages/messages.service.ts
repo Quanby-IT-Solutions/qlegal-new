@@ -23,6 +23,8 @@ import {
 	dmMessages,
 	dmMessageUserDeletions,
 	enpProfiles,
+	pendingGuestInviteQchatMessages,
+	sessionRoomGuestInvites,
 	tickets,
 	users,
 	userWorkspacePresence,
@@ -48,11 +50,17 @@ import { isOnlineInWorkspace } from "../events/lib/enp-presence"
 import {
 	assertClientEnaDmAllowed,
 	assertClientEnaDmAllowedForKinds,
+	classifyDmParticipant,
 	isClientEnaDmPair,
 	resolveDmParticipantKind,
 	resolveDmParticipantKinds,
 	type DmParticipantKind,
 } from "./lib/assert-client-ena-dm-allowed"
+import {
+	buildGuestInviteQchatContent,
+	guestInviteQchatDedupeKey,
+	normalizeInviteEmail,
+} from "./lib/guest-invite-qchat"
 import { resolveSupportPeerDisplayName, resolveSupportPeerTag } from "./lib/support-peer-display"
 
 const MESSAGE_BLOCKED_ERROR_CODE = "MESSAGE_BLOCKED"
@@ -116,25 +124,6 @@ function isScAccredited(status: string | null | undefined): boolean {
 function profileLocation(cityProvince: string | null | undefined): string {
 	const trimmed = cityProvince?.trim()
 	return trimmed || "Philippines"
-}
-
-function participantKindFromProfile(row: {
-	id: string
-	platformRole: (typeof users.$inferSelect)["platformRole"] | null
-	clientIdentityStatus: string | null
-	enpIdentityStatus: string | null
-	enpCertificateStatus: string | null
-}): DmParticipantKind {
-	if (isQuanbyLegalSystemUserId(row.id)) return "other"
-	if (row.platformRole === "super_admin") return "tech"
-	if (row.platformRole === "sales") return "sales"
-	if (row.platformRole === "accounting") return "accounting"
-	if (row.platformRole === "warehouse") return "warehouse"
-	if (row.platformRole === "secretary") return "secretary"
-	if (row.platformRole === "admin" || row.platformRole === "sub_org_admin") return "ena"
-	if (row.enpIdentityStatus != null || row.enpCertificateStatus != null) return "enp"
-	if (row.clientIdentityStatus != null) return "client"
-	return "other"
 }
 
 @Injectable()
@@ -368,7 +357,7 @@ export class MessagesService {
 
 		// The words are free to change: `dedupeKey` is what makes this one-shot, not the text.
 		const content = [
-			`Welcome to ${brand.name}`,
+			`Welcome to ${brand.name}.`,
 			"",
 			"Thank you for signing up. Your account is ready — you can book notarization sessions, manage documents, and more from your dashboard.",
 		].join("\n")
@@ -414,6 +403,156 @@ export class MessagesService {
 			type: "text",
 		})
 		return true
+	}
+
+	/**
+	 * Sends the invite link as a text DM from the inviter, or stores it as pending
+	 * when the invitee does not yet have an account. Idempotent per dedupe key.
+	 */
+	async deliverGuestInviteLink(args: {
+		senderUserId: string
+		recipientEmail: string
+		appointmentId: string
+		appointmentTitle?: string | null
+		intendedRole?: "principal" | "witness"
+		inviteKind: "meeting" | "signing"
+		joinUrl: string
+		rescheduled?: boolean
+	}): Promise<"sent" | "pending" | "skipped"> {
+		const senderUserId = args.senderUserId.trim()
+		const recipientEmail = normalizeInviteEmail(args.recipientEmail)
+		const joinUrl = args.joinUrl.trim()
+		if (!senderUserId || !recipientEmail || !joinUrl || !args.appointmentId.trim()) {
+			return "skipped"
+		}
+		if (isQuanbyLegalSystemUserId(senderUserId)) return "skipped"
+
+		const content = buildGuestInviteQchatContent({
+			appointmentTitle: args.appointmentTitle,
+			intendedRole: args.intendedRole,
+			joinUrl,
+			rescheduled: args.rescheduled,
+		})
+		const dedupeKey = guestInviteQchatDedupeKey({
+			appointmentId: args.appointmentId,
+			recipientEmail,
+			inviteKind: args.inviteKind,
+			joinUrl,
+		})
+
+		const [recipient] = await db
+			.select({ id: users.id })
+			.from(users)
+			.where(and(sql`lower(${users.email}) = ${recipientEmail}`, isNull(users.deletedAt)))
+			.limit(1)
+
+		if (recipient) {
+			if (recipient.id === senderUserId) return "skipped"
+			const [sender] = await db
+				.select({ name: users.name })
+				.from(users)
+				.where(eq(users.id, senderUserId))
+				.limit(1)
+			const posted = await this.postAutomatedQChatMessage({
+				senderUserId,
+				recipientUserId: recipient.id,
+				senderName: sender?.name?.trim() || "Someone",
+				content,
+				dedupeKey,
+				type: "text",
+			})
+			return posted ? "sent" : "skipped"
+		}
+
+		await db
+			.insert(pendingGuestInviteQchatMessages)
+			.values({
+				recipientEmail,
+				senderUserId,
+				appointmentId: args.appointmentId,
+				joinUrl,
+				content,
+				dedupeKey,
+				intendedRole: args.intendedRole ?? null,
+			})
+			.onConflictDoNothing({ target: pendingGuestInviteQchatMessages.dedupeKey })
+		return "pending"
+	}
+
+	/** Delivers any pending invite-link DMs after the invitee signs up or signs in. */
+	async deliverPendingGuestInviteQchat(userId: string, email: string): Promise<number> {
+		const recipientUserId = userId.trim()
+		if (!recipientUserId || isQuanbyLegalSystemUserId(recipientUserId)) return 0
+
+		const [account] = await db
+			.select({ id: users.id, email: users.email })
+			.from(users)
+			.where(and(eq(users.id, recipientUserId), isNull(users.deletedAt)))
+			.limit(1)
+		if (!account) return 0
+
+		const emails = [
+			...new Set(
+				[normalizeInviteEmail(email), normalizeInviteEmail(account.email)].filter(Boolean)
+			),
+		]
+		if (emails.length === 0) return 0
+
+		const pending = await db
+			.select()
+			.from(pendingGuestInviteQchatMessages)
+			.where(
+				and(
+					isNull(pendingGuestInviteQchatMessages.deliveredAt),
+					inArray(pendingGuestInviteQchatMessages.recipientEmail, emails)
+				)
+			)
+
+		let delivered = 0
+		for (const row of pending) {
+			if (row.senderUserId === recipientUserId) {
+				await db
+					.update(pendingGuestInviteQchatMessages)
+					.set({ deliveredAt: new Date() })
+					.where(eq(pendingGuestInviteQchatMessages.id, row.id))
+				continue
+			}
+			try {
+				const [sender] = await db
+					.select({ name: users.name })
+					.from(users)
+					.where(eq(users.id, row.senderUserId))
+					.limit(1)
+				await this.postAutomatedQChatMessage({
+					senderUserId: row.senderUserId,
+					recipientUserId,
+					senderName: sender?.name?.trim() || "Someone",
+					content: row.content,
+					dedupeKey: row.dedupeKey,
+					type: "text",
+				})
+				await db
+					.update(pendingGuestInviteQchatMessages)
+					.set({ deliveredAt: new Date() })
+					.where(eq(pendingGuestInviteQchatMessages.id, row.id))
+				delivered += 1
+			} catch {
+				// Leave the row pending so a later login can retry.
+			}
+		}
+
+		const now = new Date()
+		await db
+			.update(sessionRoomGuestInvites)
+			.set({ inviteeUserId: recipientUserId, updatedAt: now })
+			.where(
+				and(
+					isNull(sessionRoomGuestInvites.inviteeUserId),
+					inArray(sessionRoomGuestInvites.inviteeEmail, emails)
+				)
+			)
+
+		return delivered
 	}
 
 	private async postQuanbyLegalSystemDm(args: {
@@ -620,6 +759,10 @@ export class MessagesService {
 				clientIdentityStatus: clientProfiles.identityStatus,
 				enpIdentityStatus: enpProfiles.identityStatus,
 				enpCertificateStatus: enpProfiles.certificateStatus,
+				hasClientProfile: clientProfiles.userId,
+				hasEnpProfile: enpProfiles.userId,
+				courseCompletedAt: enpProfiles.courseCompletedAt,
+				commissionCertificateStatus: enpProfiles.commissionCertificateStatus,
 			})
 			.from(users)
 			.leftJoin(clientProfiles, eq(clientProfiles.userId, users.id))
@@ -644,7 +787,13 @@ export class MessagesService {
 			])
 		)
 		const kindsByUserId = new Map(
-			rows.map(row => [row.id, participantKindFromProfile(row)] as const)
+			rows.map(
+				row =>
+					[
+						row.id,
+						isQuanbyLegalSystemUserId(row.id) ? "other" : classifyDmParticipant(row),
+					] as const
+			)
 		)
 
 		return { namesByUserId, verifiedByUserId, supportTagsByUserId, kindsByUserId }
@@ -991,6 +1140,8 @@ export class MessagesService {
 				clientIdentityStatus: clientProfiles.identityStatus,
 				enpIdentityStatus: enpProfiles.identityStatus,
 				enpCertificateStatus: enpProfiles.certificateStatus,
+				courseCompletedAt: enpProfiles.courseCompletedAt,
+				commissionCertificateStatus: enpProfiles.commissionCertificateStatus,
 			})
 			.from(users)
 			.leftJoin(clientProfiles, eq(clientProfiles.userId, users.id))
@@ -1037,6 +1188,8 @@ export class MessagesService {
 				clientIdentityStatus: clientProfiles.identityStatus,
 				enpIdentityStatus: enpProfiles.identityStatus,
 				enpCertificateStatus: enpProfiles.certificateStatus,
+				courseCompletedAt: enpProfiles.courseCompletedAt,
+				commissionCertificateStatus: enpProfiles.commissionCertificateStatus,
 			})
 			.from(users)
 			.leftJoin(clientProfiles, eq(clientProfiles.userId, users.id))
@@ -1163,6 +1316,8 @@ export class MessagesService {
 				clientIdentityStatus: clientProfiles.identityStatus,
 				enpIdentityStatus: enpProfiles.identityStatus,
 				enpCertificateStatus: enpProfiles.certificateStatus,
+				courseCompletedAt: enpProfiles.courseCompletedAt,
+				commissionCertificateStatus: enpProfiles.commissionCertificateStatus,
 				enpPrefix: enpProfiles.prefix,
 				enpFirstName: enpProfiles.firstName,
 				enpLastName: enpProfiles.lastName,
@@ -1205,7 +1360,13 @@ export class MessagesService {
 						? "Accounting"
 						: peer.platformRole === "warehouse"
 							? "Warehouse"
-							: peer.hasEnpProfile
+							: classifyDmParticipant({
+										platformRole: peer.platformRole,
+										hasClientProfile: peer.hasClientProfile,
+										hasEnpProfile: peer.hasEnpProfile,
+										courseCompletedAt: peer.courseCompletedAt,
+										commissionCertificateStatus: peer.commissionCertificateStatus,
+								  }) === "enp"
 								? "ENP"
 								: peer.hasClientProfile
 									? "Client"

@@ -10,9 +10,9 @@ import {
  *
  * This was a user preference backed by localStorage and a Settings → Appearance
  * toggle; both are gone. The hook remains because it is the single switch point
- * in `SiteNav` between the client/ENP sidebar shells and the top-bar fallback
- * that operator roles still hit on `(site)` routes. There is no provider and no
- * setter — the value cannot change at runtime.
+ * in `SiteNav` between the client/ENP/secretary sidebar shells and the top-bar
+ * fallback that remaining operator roles still hit on `(site)` routes. There is
+ * no provider and no setter — the value cannot change at runtime.
  */
 export function useNavigationLayout(): { layout: NavigationLayout } {
 	return { layout: NAVIGATION_LAYOUT }

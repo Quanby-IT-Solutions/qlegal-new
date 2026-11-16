@@ -1,8 +1,13 @@
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
+
 import {
 	AWAITING_NOTARIZATION_REASON,
 	SESSION_ENDED_WITHOUT_NOTARIZATION_REASON,
 	reserveEnbEntriesForPaidQuote,
 } from "./reserve-enb-on-quote-paid"
+
+const source = readFileSync(join(__dirname, "reserve-enb-on-quote-paid.ts"), "utf8")
 
 const selectLimit = jest.fn()
 const selectOrderBy = jest.fn()
@@ -50,6 +55,7 @@ jest.mock("@repo/db/schema", () => ({
 		appointmentId: "appointmentId",
 		description: "description",
 		entryNumber: "entryNumber",
+		completionStatus: "completionStatus",
 	},
 }))
 
@@ -97,6 +103,14 @@ jest.mock("./enb-entry-allocation", () => {
 describe("reserveEnbEntriesForPaidQuote", () => {
 	beforeEach(() => {
 		jest.clearAllMocks()
+	})
+
+	it("reuses reserved drafts by file marker or locked entry number after a replace", () => {
+		expect(source).toContain("async function findExistingDraft(")
+		expect(source).toContain("eq(registryActs.entryNumber, lockedEntry)")
+		expect(source).toContain('eq(registryActs.completionStatus, "incomplete")')
+		expect(source).toContain("needsFileRetarget")
+		expect(source).toContain("rewriteRegistryActFileMarker(")
 	})
 
 	it("exports the awaiting-notarization placeholder reason", () => {

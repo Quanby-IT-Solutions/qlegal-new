@@ -5,6 +5,7 @@ export type SecretaryRequestsView =
 	| "reassigned"
 	| "appointments"
 	| "quicksign"
+	| "completed"
 
 export type SecretaryAppointmentsWhen = "upcoming" | "in_session" | "past"
 
@@ -18,6 +19,7 @@ export const SECRETARY_REQUEST_VIEWS: Array<{
 	{ id: "reassigned", label: "Reassigned" },
 	{ id: "appointments", label: "Appointments" },
 	{ id: "quicksign", label: "IEN session" },
+	{ id: "completed", label: "Completed" },
 ]
 
 export const SECRETARY_CLOSED_UPLOAD_STATUSES = ["rejected", "declined", "cancelled"] as const
@@ -27,6 +29,7 @@ export const SECRETARY_ACTIVE_QUICKSIGN_STATUSES = [
 	"partially_signed",
 ] as const
 export const SECRETARY_HISTORY_QUICKSIGN_STATUSES = ["completed", "expired", "cancelled"] as const
+export const SECRETARY_COMPLETED_QUICKSIGN_STATUSES = ["completed"] as const
 export const SECRETARY_BOOKED_APPOINTMENT_STATUSES = ["confirmed", "in_session"] as const
 
 const APPOINTMENT_STATUS_LABELS: Record<string, string> = {
@@ -43,6 +46,7 @@ export const ENTERPRISE_SECRETARY_REQUEST_VIEWS: ReadonlySet<SecretaryRequestsVi
 	"needs_quote",
 	"quote_sent",
 	"appointments",
+	"completed",
 ])
 
 const VIEWS = new Set<SecretaryRequestsView>(SECRETARY_REQUEST_VIEWS.map(view => view.id))

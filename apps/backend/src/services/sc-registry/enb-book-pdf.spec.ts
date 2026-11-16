@@ -237,7 +237,7 @@ describe("Electronic Notarial Book facility name", () => {
 		expect(underlines).toHaveLength(2)
 	})
 
-	it("prints Notario.PH by Qlegal when that brand's facility name is passed", async () => {
+	it("prints Notario.PH by QLegal when that brand's facility name is passed", async () => {
 		const pdf = await buildEnbBookPdf([], {
 			enpName: "Atty. Ana Cruz",
 			rollNumber: "12345",

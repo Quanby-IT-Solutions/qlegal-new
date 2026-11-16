@@ -24,6 +24,7 @@ export class MetricsService implements OnModuleInit, OnModuleDestroy {
 	readonly dbPoolWaiting: Gauge
 	readonly sessionLocationVerdictsTotal: Counter<"reason" | "error_code" | "allowed">
 	readonly sessionLocationAdvisorySignalsTotal: Counter<"signal">
+	readonly uploadLocationEventsTotal: Counter<"event" | "reason">
 
 	private poolStatsTimer: ReturnType<typeof setInterval> | undefined
 	private activeWebsocketConnections = 0
@@ -130,6 +131,15 @@ export class MetricsService implements OnModuleInit, OnModuleDestroy {
 			registers: [this.registry],
 		})
 
+		this.uploadLocationEventsTotal = new Counter({
+			name: "qlegal_upload_location_events_total",
+			help:
+				"Client upload location gate: verify outcomes (verify_allowed / verify_blocked, by " +
+				"location reason) and server enforcement rejections (enforcement_rejected, by caller).",
+			labelNames: ["event", "reason"],
+			registers: [this.registry],
+		})
+
 		this.refreshPoolStats()
 		this.poolStatsTimer = setInterval(() => this.refreshPoolStats(), 5_000)
 		this.poolStatsTimer.unref?.()
@@ -156,6 +166,11 @@ export class MetricsService implements OnModuleInit, OnModuleDestroy {
 			error_code: args.errorCode ?? "none",
 			allowed: String(args.allowed),
 		})
+	}
+
+	/** Record one upload-gate event. Labels stay low-cardinality by design. */
+	observeUploadLocationEvent(args: { event: string; reason: string }): void {
+		this.uploadLocationEventsTotal.inc({ event: args.event, reason: args.reason })
 	}
 
 	/** Record a weak reputation signal that was observed but not acted on. */

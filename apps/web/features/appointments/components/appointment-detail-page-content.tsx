@@ -78,6 +78,7 @@ import {
 } from "../lib/meeting-access"
 import { AppointmentAppliedSavedPaymentNotice } from "./appointment-applied-saved-payment-notice"
 import { AppointmentCancellationDetails } from "./appointment-cancellation-details"
+import { AppointmentDocumentsCard } from "./appointment-documents-card"
 import { AppointmentEnpCancelledPaymentNotice } from "./appointment-enp-cancelled-payment-notice"
 import { AppointmentEnpChangeRequestPanel } from "./appointment-enp-change-request-panel"
 import { AppointmentGuestInviteActions } from "./appointment-guest-invite-actions"
@@ -571,6 +572,10 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 					currentUserEmail={profile?.email}
 				/>
 			) : null}
+			<AppointmentDocumentsCard
+				appointment={appointment}
+				viewer={isEnpForAppointment ? "assigned-enp" : isClientForAppointment ? "client" : "other"}
+			/>
 
 			<div
 				className={cn(

@@ -15,7 +15,6 @@ import {
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 
-import { MessagesService } from "../messages/messages.service"
 import { QuicksignService } from "../quicksign/quicksign.service"
 import { secretaryCanActForEnp } from "../secretary/lib/secretary-can-act-for-enp"
 import {
@@ -46,14 +45,12 @@ export class HybridSignerSetupService {
 	constructor(
 		private readonly sessions: SessionsService,
 		@Inject(forwardRef(() => QuicksignService))
-		private readonly quicksign: QuicksignService,
-		@Inject(forwardRef(() => MessagesService))
-		private readonly messages: MessagesService
+		private readonly quicksign: QuicksignService
 	) {}
 
 	/**
 	 * After a hybrid review quote is paid: invite the participants the client chose at upload.
-	 * REN participants get their meeting link by email and, when they have an account, Qchat.
+	 * REN participants get their meeting link by email and QChat (from the booking client).
 	 * IEN participants are registered only; their signing link goes out once the ENP plots.
 	 * Never throws for a single participant: payment has already succeeded.
 	 */
@@ -93,16 +90,13 @@ export class HybridSignerSetupService {
 			}
 			const isRen = participant.appearanceMode === "remote"
 			try {
-				const invite = await this.sessions.deliverGuestInvite(apt, room.id, apt.enpUserId, {
+				await this.sessions.deliverGuestInvite(apt, room.id, apt.enpUserId, {
 					recipientEmail: email,
 					intendedRole: participant.role,
 					appearanceMode: participant.appearanceMode,
 					// IEN signing links are sent after the ENP plots signatures.
 					sendEmail: isRen,
 				})
-				if (isRen) {
-					await this.sendMeetingLinkDm(apt, email, participant.role, invite.joinMeetingUrl)
-				}
 			} catch (error) {
 				const message = error instanceof Error ? error.message : String(error)
 				this.log.error(
@@ -154,37 +148,6 @@ export class HybridSignerSetupService {
 	}
 
 	/** Qchat copy of a REN participant's meeting link; skipped when they have no account. */
-	private async sendMeetingLinkDm(
-		apt: AppointmentRow,
-		email: string,
-		role: "principal" | "witness",
-		joinMeetingUrl: string
-	): Promise<void> {
-		try {
-			const [user] = await db
-				.select({ id: users.id })
-				.from(users)
-				.where(and(sql`lower(${users.email}) = ${email}`, isNull(users.deletedAt)))
-				.limit(1)
-			if (!user) return
-			await this.messages.sendDirectTextMessage({
-				senderUserId: apt.enpUserId,
-				recipientUserId: user.id,
-				content: [
-					`You are invited as a ${role} (Hybrid - REN) for "${apt.title}".`,
-					"Join the video meeting with this link:",
-					joinMeetingUrl,
-				].join("\n"),
-			})
-		} catch (error) {
-			this.log.warn(
-				`Hybrid REN meeting link DM failed appointment=${apt.id}: ${
-					error instanceof Error ? error.message : String(error)
-				}`
-			)
-		}
-	}
-
 	async getSetup(
 		ctx: QlegalSessionContext | null,
 		appointmentId: string

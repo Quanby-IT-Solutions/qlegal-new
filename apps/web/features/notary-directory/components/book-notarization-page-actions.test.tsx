@@ -1,6 +1,11 @@
 import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import {
+	clearUploadLocationVerification,
+	markUploadLocationVerified,
+} from "@/features/document-review/lib/upload-location-cache"
 
 import { BookNotarizationPageActions } from "./book-notarization-page-actions"
 
@@ -13,6 +18,8 @@ const nav = vi.hoisted(() => {
 
 	return {
 		dialog: vi.fn(),
+		/** The signed-in profile id; `undefined` until the profile query resolves. */
+		profile: { id: "user-1" as string | undefined },
 		setParams,
 		getSearchParams: () => searchParams,
 		/** Mirror App Router: `replace` updates the search params the next render reads. */
@@ -36,6 +43,24 @@ vi.mock("@/features/document-review/components/upload-document-dialog", () => ({
 		nav.dialog(props)
 		return props.open ? <div>Upload form open</div> : null
 	},
+}))
+
+// These tests are about the handoff, not the location check: a fresh cached success stands in for
+// it (the gate itself is covered in gated-upload-document-dialog.test.tsx).
+vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
+	useAuthProfileMeQuery: () => ({ data: nav.profile.id ? { id: nav.profile.id } : undefined }),
+}))
+
+vi.mock("@/features/document-review/hooks/use-upload-location-pipeline", () => ({
+	useUploadLocationPipeline: () => ({
+		phase: "idle",
+		isUnsupportedGeolocation: false,
+		recoveryFailed: false,
+		vpnLaneEnabled: false,
+		retry: vi.fn(),
+		acceptBrowserLocation: vi.fn(),
+		markRecoveryFailed: vi.fn(),
+	}),
 }))
 
 vi.mock("@/features/guided-tours/lib/upload-document-tour-bridge", () => ({
@@ -69,9 +94,16 @@ function handoffParams(overrides?: Record<string, string>) {
 }
 
 describe("ENP booking upload handoff", () => {
+	afterEach(() => {
+		vi.useRealTimers()
+	})
+
 	beforeEach(() => {
 		vi.clearAllMocks()
 		sessionStorage.clear()
+		clearUploadLocationVerification()
+		markUploadLocationVerified("user-1")
+		nav.profile.id = "user-1"
 		nav.setParams(handoffParams())
 	})
 
@@ -167,5 +199,69 @@ describe("ENP booking upload handoff", () => {
 		// The directory lists the professionals taking consultations; offering it here sent
 		// someone looking for a notary into the wrong list.
 		expect(screen.queryByRole("button", { name: /browse professionals/i })).not.toBeInTheDocument()
+	})
+
+	describe("location gate on the deep link", () => {
+		it("keeps upload=1 and the notary params while the check runs, and dismiss cleans them", async () => {
+			clearUploadLocationVerification()
+			render(<BookNotarizationPageActions />)
+			expect(
+				await screen.findByRole("heading", { name: "Verifying location…" })
+			).toBeInTheDocument()
+			// The form is not open and the URL still carries the whole handoff.
+			expect(screen.queryByText("Upload form open")).not.toBeInTheDocument()
+			expect(nav.replace).not.toHaveBeenCalled()
+			expect(nav.getSearchParams().get("upload")).toBe("1")
+
+			await userEvent.click(screen.getByRole("button", { name: "Close" }))
+
+			await waitFor(() => expect(nav.replace).toHaveBeenCalled())
+			const url = new URL(nav.replace.mock.calls.at(-1)![0], "https://example.com")
+			expect(url.searchParams.get("upload")).toBeNull()
+			expect(url.searchParams.get("enpId")).toBeNull()
+			expect(screen.queryByText("Upload form open")).not.toBeInTheDocument()
+		})
+
+		it("cold load: shows the verifying state while the profile loads, then runs the check and keeps the modal up", async () => {
+			vi.useFakeTimers()
+			clearUploadLocationVerification()
+			nav.profile.id = undefined
+			const { rerender } = render(<BookNotarizationPageActions />)
+			await act(async () => {
+				await vi.advanceTimersByTimeAsync(50)
+			})
+			// The deep link opened the request: the labeled state is up, the form is not, and the URL
+			// still carries the whole handoff.
+			expect(screen.getByRole("heading", { name: "Verifying location…" })).toBeInTheDocument()
+			expect(screen.queryByText("Upload form open")).not.toBeInTheDocument()
+			expect(nav.getSearchParams().get("upload")).toBe("1")
+
+			nav.profile.id = "user-1"
+			rerender(<BookNotarizationPageActions />)
+			await act(async () => {
+				await vi.advanceTimersByTimeAsync(50)
+			})
+			// The late profile id is initialization, not a user switch: the modal stays.
+			expect(screen.getByRole("heading", { name: "Verifying location…" })).toBeInTheDocument()
+			expect(screen.queryByText("Upload form open")).not.toBeInTheDocument()
+			expect(nav.getSearchParams().get("upload")).toBe("1")
+		})
+
+		it("cold load with a cached success for the user opens the form once the profile arrives", async () => {
+			nav.profile.id = undefined
+			const { rerender } = render(<BookNotarizationPageActions />)
+			expect(screen.queryByText("Upload form open")).not.toBeInTheDocument()
+			nav.profile.id = "user-1"
+			rerender(<BookNotarizationPageActions />)
+			await waitFor(() => expect(screen.getByText("Upload form open")).toBeInTheDocument())
+		})
+
+		it("never gates the consultation handoff", async () => {
+			clearUploadLocationVerification()
+			nav.setParams(handoffParams({ purpose: "consultation", mode: "remote" }))
+			render(<BookNotarizationPageActions />)
+			await waitFor(() => expect(screen.getByText("Upload form open")).toBeInTheDocument())
+			expect(screen.queryByRole("heading", { name: "Verifying location…" })).not.toBeInTheDocument()
+		})
 	})
 })

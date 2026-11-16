@@ -11,7 +11,9 @@ import {
 	DocumentSigningDetailsInputSchema,
 	DocumentSigningDetailsSchema,
 	enpSigningPartyRoleMessage,
+	isStaleAllUnsignedUnderPreSignedMode,
 	partySigningStatusLabel,
+	reconcileSigningDetailsForMode,
 	RemoveDocumentReviewFileSchema,
 	ReplaceDocumentReviewFileSchema,
 	resolveCreateFileSigning,
@@ -515,6 +517,48 @@ describe("DocumentSigningDetailsInputSchema", () => {
 		).toBe(true)
 	})
 
+	it("rejects a pre-signed signing date after today in Manila", () => {
+		const future = DocumentSigningDetailsInputSchema.safeParse({
+			mode: "pre_signed",
+			partyStructure: "individual",
+			principalCapacity: "individual",
+			parties: [
+				{
+					partyIndex: 0,
+					name: "Maria Santos",
+					signingStatus: "pre_signed",
+					signedAt: "2099-01-01",
+					signedLocation: "Manila",
+				},
+			],
+		})
+		expect(future.success).toBe(false)
+		if (!future.success) {
+			expect(future.error.issues).toContainEqual(
+				expect.objectContaining({
+					path: ["parties", 0, "signedAt"],
+					message: "This date can't be in the future.",
+				})
+			)
+		}
+
+		expect(
+			DocumentSigningDetailsSchema.safeParse({
+				mode: "pre_signed",
+				partyStructure: "individual",
+				principalCapacity: "individual",
+				parties: [
+					{
+						partyIndex: 0,
+						name: "Maria Santos",
+						signedAt: "2099-01-01",
+						signedLocation: "Manila",
+					},
+				],
+			}).success
+		).toBe(true)
+	})
+
 	it("does not require a signing status for one principal or a live session", () => {
 		expect(
 			DocumentSigningDetailsInputSchema.safeParse({
@@ -857,6 +901,37 @@ describe("CreateEnpInitiatedDocumentReviewSchema", () => {
 		expect(result.success).toBe(true)
 	})
 
+	it("accepts client Upload a Document metadata on each file", () => {
+		const result = CreateEnpInitiatedDocumentReviewSchema.safeParse({
+			...payload,
+			documents: [
+				{
+					fileObjectId: "file-1",
+					displayName: "Affidavit.pdf",
+					documentType: "Affidavit of Loss",
+					phDocumentType: "affidavit",
+					purposeOfNotarization: "Insurance claim",
+					notarizationType: "jurat",
+					signingDetails: {
+						mode: "live",
+						partyStructure: "individual",
+						principalCapacity: "individual",
+						parties: [
+							{
+								partyIndex: 0,
+								name: "Juan Dela Cruz",
+								signingStatus: "to_sign",
+								signedAt: null,
+								signedLocation: null,
+							},
+						],
+					},
+				},
+			],
+		})
+		expect(result.success).toBe(true)
+	})
+
 	it("requires one line item per uploaded document", () => {
 		const result = CreateEnpInitiatedDocumentReviewSchema.safeParse({
 			...payload,
@@ -1051,6 +1126,45 @@ describe("witness emails", () => {
 		})
 	})
 
+	it("reconciles a mode-only flip to pre_signed without inventing signed facts", () => {
+		const details = DocumentSigningDetailsSchema.parse({
+			mode: "live",
+			partyStructure: "individual",
+			principalCapacity: "individual",
+			parties: [
+				{
+					partyIndex: 0,
+					name: "Jamie Samaniego",
+					signingStatus: "to_sign",
+					signedAt: null,
+					signedLocation: null,
+				},
+			],
+		})
+		const reconciled = reconcileSigningDetailsForMode(details, "pre_signed")
+		expect(reconciled.mode).toBe("pre_signed")
+		expect(reconciled.parties[0]).toMatchObject({ signingStatus: "to_sign" })
+		expect(isStaleAllUnsignedUnderPreSignedMode(reconciled)).toBe(true)
+	})
+
+	it("detects stale all-Unsigned parties under pre_signed mode", () => {
+		expect(
+			isStaleAllUnsignedUnderPreSignedMode({
+				mode: "pre_signed",
+				parties: [{ partyIndex: 0, signingStatus: "to_sign" }],
+			})
+		).toBe(true)
+		expect(
+			isStaleAllUnsignedUnderPreSignedMode({
+				mode: "pre_signed",
+				parties: [
+					{ partyIndex: 0, signingStatus: "pre_signed" },
+					{ partyIndex: 1, signingStatus: "to_sign" },
+				],
+			})
+		).toBe(false)
+	})
+
 	it("reads a legacy enp party as a witness and still invites them", () => {
 		expect(storedSigningPartyRole("enp")).toBe("witness")
 		expect(storedSigningPartyRole("client")).toBe("client")
@@ -1195,7 +1309,8 @@ describe("per-document notarization mode (FEAT-030)", () => {
 	})
 
 	it("still reads older rows without a mode", () => {
-		const { notarizationMode: _mode, ...legacy } = doc2
+		const { notarizationMode, ...legacy } = doc2
+		expect(notarizationMode).toBe("remote")
 		expect(DocumentSigningDetailsSchema.safeParse(legacy).success).toBe(true)
 	})
 
@@ -1291,6 +1406,22 @@ describe("applyReplacementSignerStatuses (QUA-266)", () => {
 	it("accepts no answers when the file has no stored signers", () => {
 		expect(applyReplacementSignerStatuses(null, [])).toEqual({ ok: true, details: null })
 	})
+
+	it("rejects a pre-signed replacement date after today in Manila", () => {
+		const result = applyReplacementSignerStatuses(details, [
+			{
+				partyIndex: 0,
+				signingStatus: "pre_signed",
+				signedAt: "2099-01-01",
+				signedLocation: "QC",
+			},
+			{ partyIndex: 1, signingStatus: "to_sign" },
+		])
+		expect(result).toEqual({
+			ok: false,
+			message: "The date Ana Cruz signed the new document can't be in the future.",
+		})
+	})
 })
 
 describe("replace schemas signerStatuses (QUA-266)", () => {
@@ -1309,5 +1440,21 @@ describe("replace schemas signerStatuses (QUA-266)", () => {
 				fileObjectId: "b",
 			}).success
 		).toBe(true)
+	})
+})
+
+describe("CreateDocumentReviewRequestSchema upload location bypass", () => {
+	it("cannot carry the server-only location bypass: unknown body fields are stripped", () => {
+		const result = CreateDocumentReviewRequestSchema.safeParse({
+			title: "Affidavit",
+			appointmentPurpose: "notarization",
+			documents: [{ fileObjectId: "file-1" }],
+			skipUploadLocationCheck: true,
+			skipLocationCheck: true,
+		})
+		expect(result.success).toBe(true)
+		if (!result.success) return
+		expect(result.data).not.toHaveProperty("skipUploadLocationCheck")
+		expect(result.data).not.toHaveProperty("skipLocationCheck")
 	})
 })

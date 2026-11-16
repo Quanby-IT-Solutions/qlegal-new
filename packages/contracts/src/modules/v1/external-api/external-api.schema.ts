@@ -1,6 +1,7 @@
 import { z } from "zod"
 
-import { ScCommissionStatusEnum } from "../shared/enums.js"
+import { EnterpriseStatusSchema, EnterpriseTagSchema } from "../enterprises/enterprises.schema.js"
+import { AccountRoleBadgeEnum, AccountTierEnum, ScCommissionStatusEnum } from "../shared/enums.js"
 
 /** DB-native ENP certificate status (distinct from admin UI CertificateStatusEnum). */
 export const IntegrationEnpCertificateStatusEnum = z.enum(["none", "certified", "revoked"])
@@ -16,6 +17,21 @@ export const IntegrationEnpIdentityStatusEnum = z.enum([
 export const IntegrationEnpGovernmentIdExpiryKindEnum = z.enum(["dated", "none", "unknown"])
 
 export const IntegrationSubOrgKindEnum = z.enum(["personal", "firm"])
+
+/** Superadmin review state on lawyer verification and the commission certificate. */
+export const IntegrationEnpReviewStatusEnum = z.enum(["none", "pending", "approved", "rejected"])
+
+/**
+ * Firm the account belongs to.
+ * Resolved from `firm_sub_org_id`, or from `sub_org_id` when that org is itself a firm.
+ */
+export const IntegrationFirmSubOrgSchema = z.object({
+	id: z.string().min(1),
+	kind: IntegrationSubOrgKindEnum,
+	enterpriseTag: EnterpriseTagSchema.nullable(),
+	parentId: z.string().min(1).nullable(),
+	status: EnterpriseStatusSchema,
+})
 
 const IsoDateTimeSchema = z.string().datetime({ offset: true })
 
@@ -84,6 +100,17 @@ export const IntegrationEnpProfileSchema = z.object({
 
 	profileCreatedAt: IsoDateTimeSchema,
 	profileUpdatedAt: IsoDateTimeSchema,
+
+	/** Client, lawyer, or ENP classification for billing. */
+	accountRoleBadge: AccountRoleBadgeEnum,
+	/** Superadmin review of the commission certificate. */
+	commissionCertificateStatus: IntegrationEnpReviewStatusEnum,
+	/** Superadmin review of lawyer credentials. */
+	lawyerVerificationStatus: IntegrationEnpReviewStatusEnum,
+	/** Admin-assigned account tier. */
+	accountTier: AccountTierEnum,
+	/** Firm membership, or null when the account is not in a firm. */
+	firmSubOrg: IntegrationFirmSubOrgSchema.nullable(),
 })
 
 export const ListIntegrationEnpsInputSchema = z.object({
@@ -105,6 +132,64 @@ export const ListIntegrationEnpsResultSchema = z.object({
 })
 
 export const GetIntegrationEnpInputSchema = z.object({
+	id: z.string().min(1),
+})
+
+/** `users.platform_role`. ENP and client are profile roles, not this column. */
+export const IntegrationPlatformRoleEnum = z.enum([
+	"none",
+	"admin",
+	"super_admin",
+	"sub_org_admin",
+	"secretary",
+	"warehouse",
+	"accounting",
+	"sales",
+])
+
+/** Why a user with no ENP profile is on the enterprise-client list. */
+export const IntegrationEnterpriseClientRelationEnum = z.enum([
+	"client",
+	"sub_org_admin",
+	"tier_only",
+])
+
+/** Firm org attached to an enterprise client or firm admin. */
+export const IntegrationEnterpriseOrgSchema = z.object({
+	id: z.string().min(1),
+	name: z.string(),
+	kind: IntegrationSubOrgKindEnum,
+	enterpriseTag: EnterpriseTagSchema.nullable(),
+	parentId: z.string().min(1).nullable(),
+	status: EnterpriseStatusSchema,
+})
+
+export const IntegrationEnterpriseClientSchema = z.object({
+	id: z.string().min(1),
+	name: z.string(),
+	email: z.string().email(),
+	/** Always `client` here: these users have no ENP profile. */
+	accountRoleBadge: AccountRoleBadgeEnum,
+	accountTier: AccountTierEnum,
+	platformRole: IntegrationPlatformRoleEnum,
+	enterpriseOrg: IntegrationEnterpriseOrgSchema.nullable(),
+	relation: IntegrationEnterpriseClientRelationEnum,
+})
+
+export const ListIntegrationEnterpriseClientsInputSchema = z.object({
+	page: z.coerce.number().int().min(0).optional().default(0),
+	limit: z.coerce.number().int().min(1).max(100).optional().default(20),
+	search: z.string().trim().max(200).optional(),
+})
+
+export const ListIntegrationEnterpriseClientsResultSchema = z.object({
+	items: z.array(IntegrationEnterpriseClientSchema),
+	total: z.number().int().nonnegative(),
+	page: z.number().int().min(0),
+	limit: z.number().int().min(1).max(100),
+})
+
+export const GetIntegrationEnterpriseClientInputSchema = z.object({
 	id: z.string().min(1),
 })
 
@@ -285,9 +370,25 @@ export const IntegrationQreditUsageSummaryResultSchema = z.object({
 })
 
 export type IntegrationEnpProfile = z.infer<typeof IntegrationEnpProfileSchema>
+export type IntegrationFirmSubOrg = z.infer<typeof IntegrationFirmSubOrgSchema>
+export type IntegrationEnpReviewStatus = z.infer<typeof IntegrationEnpReviewStatusEnum>
 export type ListIntegrationEnpsInput = z.infer<typeof ListIntegrationEnpsInputSchema>
 export type ListIntegrationEnpsResult = z.infer<typeof ListIntegrationEnpsResultSchema>
 export type GetIntegrationEnpInput = z.infer<typeof GetIntegrationEnpInputSchema>
+export type IntegrationEnterpriseClient = z.infer<typeof IntegrationEnterpriseClientSchema>
+export type IntegrationEnterpriseOrg = z.infer<typeof IntegrationEnterpriseOrgSchema>
+export type IntegrationEnterpriseClientRelation = z.infer<
+	typeof IntegrationEnterpriseClientRelationEnum
+>
+export type ListIntegrationEnterpriseClientsInput = z.infer<
+	typeof ListIntegrationEnterpriseClientsInputSchema
+>
+export type ListIntegrationEnterpriseClientsResult = z.infer<
+	typeof ListIntegrationEnterpriseClientsResultSchema
+>
+export type GetIntegrationEnterpriseClientInput = z.infer<
+	typeof GetIntegrationEnterpriseClientInputSchema
+>
 export type IntegrationQreditService = z.infer<typeof IntegrationQreditServiceEnum>
 export type IntegrationQreditUsageEnp = z.infer<typeof IntegrationQreditUsageEnpSchema>
 export type IntegrationQreditUsageItem = z.infer<typeof IntegrationQreditUsageItemSchema>

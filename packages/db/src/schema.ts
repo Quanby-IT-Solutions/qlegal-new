@@ -2016,6 +2016,15 @@ export const enpProfiles = createTable(
 		consultationWeeklyAvailabilityJson: t
 			.jsonb("consultation_weekly_availability_json")
 			.$type<Record<string, string[]> | null>(),
+		/**
+		 * Consultation bookable open times by local date (`YYYY-MM-DD` → `HH:mm`, 30-min steps).
+		 * Null = never configured for consultations at the date level.
+		 * Empty array for a date = that day closed for consultations.
+		 * Explicit dates win over `consultationWeeklyAvailabilityJson` / notarization weekly fallback.
+		 */
+		consultationOpenAvailabilityJson: t
+			.jsonb("consultation_open_availability_json")
+			.$type<Record<string, string[]> | null>(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
@@ -2099,7 +2108,22 @@ export const integrationUserLinks = createTable(
 		tokenHash: t.text("token_hash").notNull().unique(),
 		tokenPrefix: t.text("token_prefix").notNull(),
 		/** How the link was created: consent screen or partner-attributed registration. */
-		source: t.text("source").$type<"connect" | "registration">().notNull().default("connect"),
+		source: t
+			.text("source")
+			.$type<"connect" | "registration" | "link_code">()
+			.notNull()
+			.default("connect"),
+		documentUploadAllowed: t.boolean("document_upload_allowed").notNull().default(false),
+		accessMode: t
+			.text("access_mode")
+			.$type<"notarization" | "connection_only">()
+			.notNull()
+			.default("notarization"),
+		externalOrganizationId: t.text("external_organization_id"),
+		externalUserId: t.text("external_user_id"),
+		externalUserName: t.text("external_user_name"),
+		externalUserEmail: t.text("external_user_email"),
+		linkedByExternalActorId: t.text("linked_by_external_actor_id"),
 		/** Last identity status pushed to the partner (`user.identity-updated`). */
 		lastNotifiedIdentityStatus: t.text("last_notified_identity_status"),
 		/** Server-side Better Auth session attached to delegated requests; never exposed to the partner. */
@@ -2110,10 +2134,79 @@ export const integrationUserLinks = createTable(
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
 	t => [
-		uniqueIndex("integration_user_links_key_user_uidx").on(t.apiKeyId, t.userId),
+		uniqueIndex("integration_user_links_legacy_key_user_uidx")
+			.on(t.apiKeyId, t.userId)
+			.where(sql`${t.source} <> 'link_code'`),
+		uniqueIndex("integration_user_links_dms_user_uidx")
+			.on(t.apiKeyId, t.externalOrganizationId, t.externalUserId)
+			.where(sql`${t.source} = 'link_code' and ${t.revokedAt} is null`),
+		uniqueIndex("integration_user_links_dms_nph_uidx")
+			.on(t.apiKeyId, t.externalOrganizationId, t.userId)
+			.where(sql`${t.source} = 'link_code' and ${t.revokedAt} is null`),
 		index("integration_user_links_user_idx").on(t.userId),
 	]
 )
+
+/** Existing-account consent requests. Null target IDs are deliberately indistinguishable to partners. */
+export const integrationLinkRequests = createTable(
+	"integration_link_requests",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		apiKeyId: t
+			.text("api_key_id")
+			.notNull()
+			.references(() => integrationApiKeys.id, { onDelete: "cascade" }),
+		externalOrganizationId: t.text("external_organization_id").notNull(),
+		externalUserId: t.text("external_user_id").notNull(),
+		externalUserName: t.text("external_user_name").notNull(),
+		externalUserEmail: t.text("external_user_email").notNull(),
+		externalActorId: t.text("external_actor_id").notNull(),
+		targetUserId: t.text("target_user_id").references(() => users.id, { onDelete: "set null" }),
+		idempotencyKey: t.text("idempotency_key").notNull(),
+		inputHash: t.text("input_hash").notNull(),
+		status: t
+			.text("status")
+			.$type<"pending" | "approved" | "confirmed" | "rejected" | "locked">()
+			.notNull()
+			.default("pending"),
+		codeHash: t.text("code_hash"),
+		codeExpiresAt: t.timestamp("code_expires_at"),
+		attempts: t.integer("attempts").notNull().default(0),
+		approvedAt: t.timestamp("approved_at"),
+		confirmedAt: t.timestamp("confirmed_at"),
+		connectionId: t
+			.text("connection_id")
+			.references(() => integrationUserLinks.id, { onDelete: "set null" }),
+		confirmationKey: t.text("confirmation_key"),
+		confirmationCodeHash: t.text("confirmation_code_hash"),
+		responseEncrypted: t.text("response_encrypted"),
+		responseExpiresAt: t.timestamp("response_expires_at"),
+		expiresAt: t.timestamp("expires_at").notNull(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("integration_link_requests_idempotency_uidx").on(t.apiKeyId, t.idempotencyKey),
+		index("integration_link_requests_target_idx").on(t.targetUserId),
+		index("integration_link_requests_expiry_idx").on(t.expiresAt),
+	]
+)
+
+/** Sanitized append-only lifecycle evidence; no codes, credentials, or raw request bodies. */
+export const integrationLinkEvents = createTable("integration_link_events", t => ({
+	id: t
+		.text("id")
+		.primaryKey()
+		.default(sql`gen_random_uuid()::text`),
+	apiKeyId: t.text("api_key_id").notNull(),
+	requestId: t.text("request_id"),
+	connectionId: t.text("connection_id"),
+	actorId: t.text("actor_id").notNull(),
+	event: t.text("event").notNull(),
+	createdAt: t.timestamp("created_at").notNull().defaultNow(),
+}))
 
 /** Single-use authorization codes issued by `/connect` and exchanged for a user token. */
 export const integrationAuthorizationCodes = createTable(
@@ -2180,6 +2273,87 @@ export const integrationWebhookDeliveries = createTable(
  * the file is copied into their account as a review request, and the notarized PDF is
  * returned to the partner.
  */
+
+export const partnerDocumentStatusEvents = createTable(
+	"partner_document_status_events",
+	t => ({
+		id: t.text("id").primaryKey(),
+		handoffId: t
+			.text("handoff_id")
+			.notNull()
+			.references(() => partnerDocumentHandoffs.id, { onDelete: "cascade" }),
+		sequence: t.integer("sequence").notNull(),
+		payload: t.jsonb("payload").$type<Record<string, unknown>>().notNull(),
+		status: t.text("status").notNull().default("pending"),
+		attempts: t.integer("attempts").notNull().default(0),
+		nextAttemptAt: t.timestamp("next_attempt_at").notNull().defaultNow(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		deliveredAt: t.timestamp("delivered_at"),
+	}),
+	t => [
+		uniqueIndex("partner_document_status_sequence_uidx").on(t.handoffId, t.sequence),
+		index("partner_document_status_due_idx").on(t.status, t.nextAttemptAt),
+	]
+)
+
+/** Durable Phase 3 outbox. Metadata and snapshot are frozen before the first HTTP attempt. */
+export const partnerDocumentReturns = createTable(
+	"partner_document_returns",
+	t => ({
+		id: t.text("id").primaryKey(),
+		handoffId: t
+			.text("handoff_id")
+			.notNull()
+			.references(() => partnerDocumentHandoffs.id, { onDelete: "restrict" }),
+		sourceFileObjectId: t
+			.text("source_file_object_id")
+			.notNull()
+			.references(() => fileObjects.id, { onDelete: "restrict" }),
+		artifactVersion: t.text("artifact_version").notNull(),
+		snapshotKey: t.text("snapshot_key").notNull(),
+		snapshotReadyAt: t.timestamp("snapshot_ready_at"),
+		metadata: t.jsonb("metadata").$type<Record<string, unknown>>().notNull(),
+		status: t
+			.text("status")
+			.$type<"preparing" | "pending" | "delivering" | "imported" | "held" | "failed">()
+			.notNull()
+			.default("preparing"),
+		attempts: t.integer("attempts").notNull().default(0),
+		nextAttemptAt: t.timestamp("next_attempt_at").defaultNow(),
+		leaseToken: t.text("lease_token"),
+		leaseExpiresAt: t.timestamp("lease_expires_at"),
+		lastStatusCode: t.integer("last_status_code"),
+		lastError: t.text("last_error"),
+		receipt: t.jsonb("receipt").$type<Record<string, unknown>>(),
+		deliveredAt: t.timestamp("delivered_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("partner_document_returns_artifact_uidx").on(t.handoffId, t.artifactVersion),
+		uniqueIndex("partner_document_returns_file_uidx").on(t.handoffId, t.sourceFileObjectId),
+		index("partner_document_returns_due_idx").on(t.status, t.nextAttemptAt),
+	]
+)
+
+export const partnerDocumentReturnAttempts = createTable(
+	"partner_document_return_attempts",
+	t => ({
+		id: t.text("id").primaryKey(),
+		deliveryId: t
+			.text("delivery_id")
+			.notNull()
+			.references(() => partnerDocumentReturns.id, { onDelete: "restrict" }),
+		attempt: t.integer("attempt").notNull(),
+		outcome: t.text("outcome").notNull(),
+		statusCode: t.integer("status_code"),
+		error: t.text("error"),
+		startedAt: t.timestamp("started_at").notNull().defaultNow(),
+		finishedAt: t.timestamp("finished_at"),
+	}),
+	t => [index("partner_document_return_attempts_delivery_idx").on(t.deliveryId, t.startedAt)]
+)
+
 export const partnerDocumentHandoffs = createTable(
 	"partner_document_handoffs",
 	t => ({
@@ -2192,6 +2366,9 @@ export const partnerDocumentHandoffs = createTable(
 			.notNull()
 			.references(() => integrationApiKeys.id, { onDelete: "cascade" }),
 		/** Partner's own document id, echoed back on return. */
+		rmsDetails: t.jsonb("rms_details").$type<Record<string, string> | null>(),
+		rmsStatus: t.text("rms_status"),
+		rmsSequence: t.integer("rms_sequence").notNull().default(0),
 		externalDocumentId: t.text("external_document_id").notNull(),
 		title: t.text("title").notNull(),
 		note: t.text("note"),
@@ -2232,6 +2409,13 @@ export const partnerDocumentHandoffs = createTable(
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
 	t => [
+		uniqueIndex("partner_rms_submission_uidx")
+			.on(
+				t.apiKeyId,
+				sql`(${t.rmsDetails}->>'externalOrganizationId')`,
+				sql`(${t.rmsDetails}->>'dmsSubmissionId')`
+			)
+			.where(sql`${t.rmsDetails} IS NOT NULL`),
 		index("partner_document_handoffs_key_external_idx").on(t.apiKeyId, t.externalDocumentId),
 		index("partner_document_handoffs_file_object_idx").on(t.fileObjectId),
 		index("partner_document_handoffs_return_due_idx").on(t.returnStatus, t.nextReturnAt),
@@ -2344,6 +2528,12 @@ export const auditEvents = createTable(
 		index("audit_events_actor_user_id_idx").on(t.actorUserId),
 		index("audit_events_sub_org_id_idx").on(t.subOrgId),
 		index("audit_events_event_type_idx").on(t.eventType),
+		// "Latest event of a type for a user inside a TTL" (lobby and upload location lookups).
+		index("audit_events_actor_user_id_event_type_occurred_at_idx").on(
+			t.actorUserId,
+			t.eventType,
+			t.occurredAt
+		),
 		index("audit_events_target_table_target_id_occurred_at_idx").on(
 			t.targetTable,
 			t.targetId,
@@ -4348,6 +4538,8 @@ export const quicksignProjects = createTable(
 			.text("notarized_file_object_id")
 			.references(() => fileObjects.id, { onDelete: "set null" }),
 		plotCompletedAt: t.timestamp("plot_completed_at"),
+		/** When the ENP explicitly saved the meeting signer list via Add Signers. */
+		signersConfirmedAt: t.timestamp("signers_confirmed_at"),
 		/** IEN live signing: principal turn email/DM sent after ENP anchor capture. */
 		principalSigningInviteSentAt: t.timestamp("principal_signing_invite_sent_at"),
 		/** IEN live signing: witness turn emails sent after principal signs. */
@@ -7057,6 +7249,39 @@ export const sessionRoomGuestInvites = createTable(
 	]
 )
 
+/**
+ * Invite-link QChat DMs waiting for a co-signer to create an account.
+ * Flushed on signup / first authenticated access by email.
+ */
+export const pendingGuestInviteQchatMessages = createTable(
+	"pending_guest_invite_qchat_messages",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		recipientEmail: t.text("recipient_email").notNull(),
+		senderUserId: t
+			.text("sender_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		appointmentId: t
+			.text("appointment_id")
+			.notNull()
+			.references(() => appointments.id, { onDelete: "cascade" }),
+		joinUrl: t.text("join_url").notNull(),
+		content: t.text("content").notNull(),
+		dedupeKey: t.text("dedupe_key").notNull(),
+		intendedRole: t.text("intended_role").$type<"principal" | "witness" | null>(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		deliveredAt: t.timestamp("delivered_at"),
+	}),
+	t => [
+		uniqueIndex("pending_guest_invite_qchat_messages_dedupe_uidx").on(t.dedupeKey),
+		index("pending_guest_invite_qchat_messages_email_pending_idx").on(t.recipientEmail),
+	]
+)
+
 /** Processed LiveKit webhook event ids for idempotent ingestion. */
 export const livekitWebhookEvents = createTable(
 	"livekit_webhook_events",
@@ -7522,8 +7747,13 @@ export const relations = defineRelations(
 		integrationApiKeys,
 		integrationUserLinks,
 		integrationAuthorizationCodes,
+		integrationLinkRequests,
+		integrationLinkEvents,
 		integrationWebhookDeliveries,
 		partnerDocumentHandoffs,
+		partnerDocumentStatusEvents,
+		partnerDocumentReturns,
+		partnerDocumentReturnAttempts,
 		dmsUserProvisioning,
 		notarioBillingWebhookEvents,
 		notarioBillingInvoices,
@@ -8996,8 +9226,13 @@ export const schema: Record<string, unknown> = Object.assign(
 		integrationApiKeys,
 		integrationUserLinks,
 		integrationAuthorizationCodes,
+		integrationLinkRequests,
+		integrationLinkEvents,
 		integrationWebhookDeliveries,
 		partnerDocumentHandoffs,
+		partnerDocumentStatusEvents,
+		partnerDocumentReturns,
+		partnerDocumentReturnAttempts,
 		dmsUserProvisioning,
 		notarioBillingWebhookEvents,
 		notarioBillingInvoices,

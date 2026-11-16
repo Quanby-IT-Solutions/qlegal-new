@@ -327,12 +327,12 @@ function MeetingDocumentsPosTotal({
 			defaultOpen={!stickyFooter}
 			className={cn(
 				"border-foreground/15 bg-card overflow-hidden rounded-lg border",
-				stickyFooter ? "shadow-none" : "shadow-sm"
+				stickyFooter ? "flex min-h-0 flex-1 flex-col shadow-none" : "shadow-sm"
 			)}
 		>
 			<div
 				className={cn(
-					"hover:bg-muted/40 flex w-full items-center gap-2 transition-colors",
+					"hover:bg-muted/40 flex w-full flex-wrap items-center gap-x-2 gap-y-1.5 transition-colors",
 					stickyFooter ? "px-3 py-2" : "px-4 py-2.5"
 				)}
 			>
@@ -367,10 +367,13 @@ function MeetingDocumentsPosTotal({
 						exportInput={exportInput}
 						paymentStatus={paymentStatus}
 						size="xs"
+						className="max-sm:ms-0 max-sm:w-full max-sm:justify-end"
 					/>
 				) : null}
 			</div>
-			<CollapsibleContent>
+			<CollapsibleContent
+				className={cn(stickyFooter && "min-h-0 overflow-y-auto overscroll-y-contain")}
+			>
 				<div
 					className={cn(
 						"border-foreground/10 space-y-0 border-t font-mono text-xs",
@@ -378,14 +381,7 @@ function MeetingDocumentsPosTotal({
 					)}
 					aria-label="Session fees total"
 				>
-					<ul
-						className={cn(
-							"space-y-2",
-							stickyFooter &&
-								items.length > 2 &&
-								"max-h-20 overflow-y-auto overscroll-y-contain pr-1"
-						)}
-					>
+					<ul className="space-y-2">
 						{items.map((att, idx) => {
 							const name = meetingDocumentDisplayName(att, idx)
 							const fee =
@@ -598,10 +594,11 @@ function DocumentInstrumentCard({
 		(!isPreSigned || hasDoconchainProject || isQsignDocument) &&
 		!notarizedPdfLocked
 	const sealedPdfStored = signersResult?.notarizedStoredInDb === true
-	// qsign: sealed bytes live on the project row — fetch once stored (or status completed).
+	// Prefetch only once the vault has the file, or a qsign seal reports ready.
+	// Pre-signed mode alone must not lock View on "Preparing seal…".
 	const notarizedPdfFetchable =
 		notarizedPdfExpected &&
-		(isPreSigned || sealedPdfStored || (isQsignDocument && signersResult?.notarizedPdfReady === true))
+		(sealedPdfStored || (isQsignDocument && signersResult?.notarizedPdfReady === true))
 	const notarizedPdfBase = `${apiBaseWithoutSlash}/v1/sessions/meetings/${meetingId}/documents/${attachment.fileObjectId}/notarized-pdf`
 	const notarizedViewHref = notarizedPdfBase
 	const notarizedDownloadHref = `${notarizedPdfBase}?download=1`
@@ -622,7 +619,7 @@ function DocumentInstrumentCard({
 	const { isReady: notarizedPdfViewable, error: notarizedPdfPrefetchError } =
 		useNotarizedPdfPrefetch(notarizedPdfBase, notarizedPdfFetchable, signersQ.dataUpdatedAt)
 	const viewPreparing =
-		(isPreSigned || sealedPdfStored) &&
+		sealedPdfStored &&
 		notarizedPdfExpected &&
 		!notarizedPdfViewable &&
 		!notarizedPdfPrefetchError
@@ -638,8 +635,9 @@ function DocumentInstrumentCard({
 	const [deleteDialogOpen, setDeleteDialogOpen] = React.useState(false)
 	const [originalPreviewOpen, setOriginalPreviewOpen] = React.useState(false)
 	const [notarizedPreviewOpen, setNotarizedPreviewOpen] = React.useState(false)
-	const useInAppOriginalPreview = sessionMode === "remote" || sessionMode === "hybrid"
-	/** REN/hybrid: sealed PDF opens in-app (client sees ENP ID; ENP sees client ID). */
+	/** IEN/REN/hybrid: sealed + original PDFs open in-app with the counterpart KYC ID panel. */
+	const useInAppOriginalPreview =
+		sessionMode === "remote" || sessionMode === "hybrid" || sessionMode === "in_person"
 	const useInAppNotarizedPreview = useInAppOriginalPreview
 	const documentPreviewOpen = originalPreviewOpen || notarizedPreviewOpen
 	const showEnpKycInPreview = useInAppOriginalPreview && !isEnp
@@ -1039,105 +1037,9 @@ function DocumentInstrumentCard({
 								<p className="text-destructive text-xs">{notarizedPdfPrefetchError}</p>
 							) : null}
 							<div className="flex flex-wrap items-center gap-2">
-								{presignedNeedsEnpSeal && signingComplete ? (
-									notarizedPdfLocked ? (
-										<p className="text-muted-foreground text-xs leading-relaxed">
-											{isClientViewer
-												? extensionFeeDue
-													? `Pay ${extensionFeeLabel} for extra meeting time in the Payment tab (upload proof) to unlock notarized documents.`
-													: "Complete session fee payment in the Payment tab to view or download notarized documents."
-												: extensionFeeDue
-													? `Notarized PDF unlocks after the client pays the ${extensionFeeLabel} extension fee.`
-													: "Notarized PDF is available after the client completes session fee payment."}
-										</p>
-									) : (
-										<>
-											<Button
-												type="button"
-												size="sm"
-												className="h-8 text-xs"
-												title="Sealed notarized PDF with electronic notarial certificate"
-												disabled={notarizedActionsBusy}
-												onClick={() => void handleViewNotarizedPdf()}
-											>
-												{notarizedView.pending ? (
-													<>
-														<Spinner className="mr-1.5 size-3.5" />
-														{notarizedView.onCooldown ? "Pending…" : "Opening…"}
-													</>
-												) : viewPreparing ? (
-													<>
-														<Spinner className="mr-1.5 size-3.5" />
-														Preparing seal…
-													</>
-												) : (
-													"View"
-												)}
-											</Button>
-											<Button
-												type="button"
-												variant="outline"
-												size="sm"
-												className="h-8 text-xs"
-												title="Download sealed notarized PDF with electronic notarial certificate"
-												disabled={notarizedActionsBusy}
-												onClick={() => void handleDownloadNotarizedPdf()}
-											>
-												{notarizedPdfDownloading ? (
-													<>
-														<Spinner className="mr-1.5 size-3.5" />
-														Downloading…
-													</>
-												) : viewPreparing ? (
-													"Preparing seal…"
-												) : (
-													"Download"
-												)}
-											</Button>
-										</>
-									)
-								) : isPreSigned ? (
-									<>
-										{useInAppOriginalPreview ? (
-											<Button
-												type="button"
-												variant="outline"
-												size="sm"
-												className="h-8 text-xs"
-												title="Pre-signed document"
-												onClick={() => setOriginalPreviewOpen(true)}
-											>
-												View
-											</Button>
-										) : (
-											<a
-												href={originalHref}
-												target="_blank"
-												rel="noopener noreferrer"
-												title="Pre-signed document (requires sign-in)"
-												className={cn(
-													buttonVariants({ variant: "outline", size: "sm" }),
-													"inline-flex h-8 text-xs"
-												)}
-											>
-												View
-											</a>
-										)}
-										<a
-											href={originalHref}
-											download={downloadName}
-											title="Pre-signed document (requires sign-in)"
-											className={cn(
-												buttonVariants({ variant: "outline", size: "sm" }),
-												"inline-flex h-8 text-xs"
-											)}
-										>
-											Download
-										</a>
-									</>
-								) : signersStatusLoading ? (
+								{signersStatusLoading ? (
 									<p className="text-muted-foreground text-xs">Loading…</p>
-								) : signingComplete ? (
+								) : signingComplete && (!isPreSigned || hasDoconchainProject || isQsignDocument) ? (
 									notarizedPdfLocked ? (
 										<p className="text-muted-foreground text-xs leading-relaxed">
 											{isClientViewer
@@ -1202,7 +1104,7 @@ function DocumentInstrumentCard({
 												variant="outline"
 												size="sm"
 												className="h-8 text-xs"
-												title="Original upload"
+												title={isPreSigned ? "Pre-signed document" : "Original upload"}
 												onClick={() => setOriginalPreviewOpen(true)}
 											>
 												View
@@ -1212,7 +1114,11 @@ function DocumentInstrumentCard({
 												href={originalHref}
 												target="_blank"
 												rel="noopener noreferrer"
-												title="Original upload (requires sign-in)"
+												title={
+													isPreSigned
+														? "Pre-signed document (requires sign-in)"
+														: "Original upload (requires sign-in)"
+												}
 												className={cn(
 													buttonVariants({ variant: "outline", size: "sm" }),
 													"inline-flex h-8 text-xs"
@@ -1224,7 +1130,11 @@ function DocumentInstrumentCard({
 										<a
 											href={originalHref}
 											download={downloadName}
-											title="Original upload (requires sign-in)"
+											title={
+												isPreSigned
+													? "Pre-signed document (requires sign-in)"
+													: "Original upload (requires sign-in)"
+											}
 											className={cn(
 												buttonVariants({ variant: "outline", size: "sm" }),
 												"inline-flex h-8 text-xs"
@@ -1324,8 +1234,9 @@ function DocumentInstrumentCard({
 
 							{presignedNeedsEnpSeal && !signingComplete && isEnp ? (
 								<p className="text-muted-foreground rounded-md border border-dashed p-3 text-xs leading-relaxed">
-									Plot your notary signature fields on this pre-signed document, then sign in
-									QSign. The principal&apos;s signature is already on the uploaded PDF.
+									{(signersResult?.liveToSignCount ?? 0) > 0
+										? "Mixed document: Pre-signed parties are viewers (ENB + attestation only). Unsigned parties sign on Blockchain in order, then you sign last."
+										: "Plot your notary signature fields on this pre-signed document, then sign in QSign. The principal's signature is already on the uploaded PDF."}
 								</p>
 							) : null}
 
@@ -1570,9 +1481,7 @@ export function SessionDocumentsPanel({
 		() =>
 			isConsultationViewOnly
 				? []
-				: items.filter(
-						att => attachmentNeedsSigningProjectInitiation(att) && att.signingMode !== "pre_signed"
-					),
+				: items.filter(att => attachmentNeedsSigningProjectInitiation(att)),
 		[items, isConsultationViewOnly]
 	)
 	const showInitiateAllButton = !isConsultationViewOnly && isEnp && pendingInitiationDocs.length > 0
@@ -1808,7 +1717,7 @@ export function SessionDocumentsPanel({
 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
-			<div className="min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto overscroll-y-contain pb-2 [scrollbar-gutter:stable]">
+			<div className="min-h-[12rem] flex-1 space-y-4 overflow-x-hidden overflow-y-auto overscroll-y-contain pb-2 [scrollbar-gutter:stable] lg:min-h-0">
 				<div className="space-y-2">
 					<h3 className="text-sm font-semibold tracking-tight">Documents</h3>
 					<p className="text-muted-foreground max-w-prose text-xs leading-relaxed">
@@ -2003,7 +1912,7 @@ export function SessionDocumentsPanel({
 			</div>
 
 			{!q.isLoading && items.length > 0 ? (
-				<div className="border-border bg-background/95 supports-[backdrop-filter]:bg-background/85 z-10 shrink-0 border-t pt-2 shadow-[0_-6px_16px_-6px_rgba(0,0,0,0.25)] backdrop-blur-sm">
+				<div className="border-border bg-background z-10 flex max-h-[min(45vh,20rem)] shrink-0 flex-col overflow-hidden border-t pt-2 pb-1">
 					<MeetingDocumentsPosTotal
 						appointmentId={appointmentId}
 						appointmentTitle={appointment?.title}

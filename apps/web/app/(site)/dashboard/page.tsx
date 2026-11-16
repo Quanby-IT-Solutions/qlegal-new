@@ -1,15 +1,12 @@
 import type { Metadata } from "next"
 import { redirect } from "next/navigation"
 
-import { ClientRedirect } from "@/core/components/client-redirect"
 import { isAdminRole } from "@/features/auth/lib/admin-role"
-import { shouldRedirectToOnboarding } from "@/features/auth/lib/should-redirect-to-onboarding"
 import { DashboardContent } from "@/features/dashboard/components/dashboard-content"
 import { DashboardHeader } from "@/features/dashboard/components/dashboard-header"
 import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
 import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 import { EnpApplyDemo } from "@/features/guided-tours/components/enp-apply-demo"
-import { env } from "@/env"
 
 export const metadata: Metadata = {
 	title: "Dashboard",
@@ -28,17 +25,9 @@ export default async function DashboardPage() {
 		redirect("/secretary")
 	}
 
-	const devBypassOnboardingGuard =
-		env.NODE_ENV !== "production" && env.NEXT_PUBLIC_CERT_EXAM_DEV_ASSIST === "true"
-	const onboardingProfile = bootstrap ?? initialProfile
-	if (
-		onboardingProfile &&
-		shouldRedirectToOnboarding(onboardingProfile) &&
-		!devBypassOnboardingGuard
-	) {
-		return <ClientRedirect to="/onboarding" />
-	}
-
+	// A client with an unfinished ENP application still has role "client".
+	// Do not send them to /onboarding from here. They continue setup from the
+	// dashboard. /onboarding itself stays available for applicants.
 	const isEnp = role === "enp"
 	const isEnpDashboard = isEnp
 

@@ -17,6 +17,7 @@ import {
 	displayDocNo,
 	displayEntryNumber,
 	formatLedgerEnpRemarks,
+	isCancelledRegistryAct,
 	SC_SYNC_LABELS,
 	type RegistryAct,
 	type SCSyncStatus,
@@ -167,6 +168,7 @@ export function RegistryTable({
 								)
 								const isSelected = selectedId === act.id
 								const storageExpired = act.storageStatus === "expired"
+								const isCancelled = isCancelledRegistryAct(act)
 								const enpRemarks = formatLedgerEnpRemarks(act)
 
 								return (
@@ -226,7 +228,7 @@ export function RegistryTable({
 											<span className="block truncate" title={displayEntryNumber(act)}>
 												{displayEntryNumber(act)}
 											</span>
-											{act.appointmentStatus === "cancelled" ? (
+											{isCancelled ? (
 												<Badge
 													variant="outline"
 													className="border-destructive/40 text-destructive mt-1 text-[0.5625rem]"
@@ -335,7 +337,7 @@ export function RegistryTable({
 											className="whitespace-normal align-top"
 										>
 											<RegistryPasswordCell
-												password={act.documentPassword}
+												password={isCancelled ? null : act.documentPassword}
 												disabled={storageExpired}
 											/>
 										</TableCell>

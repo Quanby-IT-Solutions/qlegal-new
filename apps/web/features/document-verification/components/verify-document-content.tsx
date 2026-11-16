@@ -119,7 +119,7 @@ export function VerifyDocumentContent() {
 					return
 				}
 				if (file.size > MAX_PDF_MB * 1024 * 1024) {
-					setError(`PDF must be ${MAX_PDF_MB}MB or smaller.`)
+					setError(`PDF must be ${MAX_PDF_MB} MB or smaller.`)
 					return
 				}
 				// Only the fingerprint leaves the device; the PDF is never parsed, so a
@@ -184,7 +184,7 @@ export function VerifyDocumentContent() {
 				<CardHeader>
 					<CardTitle className="text-lg">Document verification</CardTitle>
 					<CardDescription className="text-sm">
-						Upload the notarized PDF (max {MAX_PDF_MB}MB), or switch to document code if you have
+						Upload the notarized PDF (max {MAX_PDF_MB} MB), or switch to document code if you have
 						the code from the sealed PDF or QR.
 					</CardDescription>
 				</CardHeader>

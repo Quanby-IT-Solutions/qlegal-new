@@ -11,6 +11,7 @@ import { uploadOpenDocumentFile } from "@/features/appointments/lib/upload-appoi
 import { PrincipalUploadDocumentForm } from "./principal-upload-document-form"
 
 const createRequest = vi.hoisted(() => vi.fn(async () => ({ id: "req_1" })))
+const updateProfile = vi.hoisted(() => vi.fn(async () => ({})))
 
 vi.mock("next/navigation", () => ({
 	useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
@@ -34,6 +35,8 @@ vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
 			identityStatus: "verified",
 			phone: "09171234567",
 			name: "Ana Cruz",
+			firstName: "Ana",
+			lastName: "Cruz",
 			email: "client@example.com",
 			role: "client",
 			firmBranding: null,
@@ -49,6 +52,13 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 vi.mock("../api/document-review.hooks", () => ({
 	useCreateDocumentReviewRequestMutation: () => ({
 		mutateAsync: createRequest,
+		isPending: false,
+	}),
+}))
+
+vi.mock("@/features/onboarding/api/profile-onboarding.hooks", () => ({
+	useUpdateAuthProfileMutation: () => ({
+		mutateAsync: updateProfile,
 		isPending: false,
 	}),
 }))
@@ -159,7 +169,7 @@ async function chooseDocumentType(
 	scope: ReturnType<typeof within>,
 	name: string
 ) {
-	await user.click(scope.getByRole("combobox", { name: "Document type" }))
+	await user.click(scope.getByRole("combobox", { name: "Select Document Type" }))
 	await user.click(await screen.findByRole("option", { name }))
 }
 
@@ -238,6 +248,8 @@ function autofillCheckbox() {
 describe("Principal upload autofill (QUA-380)", () => {
 	beforeEach(() => {
 		createRequest.mockClear()
+		updateProfile.mockClear()
+		updateProfile.mockResolvedValue({})
 		Element.prototype.scrollIntoView = vi.fn()
 		let uploadCount = 0
 		vi.mocked(uploadOpenDocumentFile).mockImplementation(
@@ -269,7 +281,7 @@ describe("Principal upload autofill (QUA-380)", () => {
 		expect(autofillCheckbox()).toBeChecked()
 		await onDocument(user, "two.pdf", two => {
 			expect(purposeInput(two)).toHaveValue("Bank requirement")
-			expect(two.getByRole("combobox", { name: "Document type" })).toHaveTextContent(
+			expect(two.getByRole("combobox", { name: "Select Document Type" })).toHaveTextContent(
 				"Real Estate Deeds"
 			)
 			setPurpose(two, "Dest only")
@@ -312,7 +324,7 @@ describe("Principal upload autofill (QUA-380)", () => {
 
 		await onDocument(user, "two.pdf", two => {
 			expect(purposeInput(two)).toHaveValue("Bank requirement")
-			expect(two.getByRole("combobox", { name: "Document type" })).toHaveTextContent(
+			expect(two.getByRole("combobox", { name: "Select Document Type" })).toHaveTextContent(
 				"Real Estate Deeds"
 			)
 			expect(
@@ -361,9 +373,7 @@ describe("Principal upload autofill (QUA-380)", () => {
 				)
 			).toBeChecked()
 			const you = within(two.getByRole("group", { name: "Your details" }))
-			expect(
-				you.getByRole("radio", { name: "Yes, already signed (pre-signed)" })
-			).toBeChecked()
+			expect(you.getByRole("radio", { name: "Yes, already signed (pre-signed)" })).toBeChecked()
 			expect(you.getByLabelText("Date signed")).toHaveValue("2026-10-30")
 			expect(you.getByLabelText("Place signed")).toHaveValue("Quezon City")
 		})
@@ -600,17 +610,21 @@ describe("Principal upload autofill (QUA-380)", () => {
 			).not.toBeInTheDocument()
 		)
 		expect(
-			within(card("two.pdf").getByRole("group", { name: "Your details" })).getByLabelText("Name")
-		).toHaveValue("Ana Cruz")
+			within(card("two.pdf").getByRole("group", { name: "Your details" })).getByLabelText(
+				"First name"
+			)
+		).toHaveValue("Ana")
+		expect(
+			within(card("two.pdf").getByRole("group", { name: "Your details" })).getByLabelText(
+				"Last name"
+			)
+		).toHaveValue("Cruz")
 
 		setAppointment()
 		await user.click(screen.getByRole("button", { name: "Submit request" }))
 		await waitFor(() => expect(createRequest).toHaveBeenCalledTimes(1))
 		const documents = sentDocuments()
-		expect(documents.map(document => document.documentType)).toEqual([
-			"Affidavits",
-			"Affidavits",
-		])
+		expect(documents.map(document => document.documentType)).toEqual(["Affidavits", "Affidavits"])
 		expect(documents.map(document => document.purposeOfNotarization)).toEqual(["Court", "Court"])
 		expect(documents[1]!.signingDetails.parties[0]).toMatchObject({
 			name: "Ana Cruz",
@@ -655,7 +669,7 @@ describe("Principal upload autofill (QUA-380)", () => {
 			})
 		)
 		await onDocument(user, "two.pdf", async two => {
-			expect(two.getByRole("combobox", { name: "Document type" })).toHaveTextContent(
+			expect(two.getByRole("combobox", { name: "Select Document Type" })).toHaveTextContent(
 				"Real Estate Deeds"
 			)
 			// Autofill copied document 1's single-party / for-signature answers.
@@ -746,8 +760,8 @@ describe("Principal upload autofill (QUA-380)", () => {
 		})
 		setAppointment()
 		await user.click(screen.getByRole("button", { name: "Submit request" }))
-		expect(await screen.findByText("two.pdf: This field is required.")).toBeInTheDocument()
-		expect(screen.queryByText("one.pdf: This field is required.")).not.toBeInTheDocument()
+		expect(await screen.findByText("Document 2 (two.pdf): This field is required.")).toBeInTheDocument()
+		expect(screen.queryByText("Document 1 (one.pdf): This field is required.")).not.toBeInTheDocument()
 		expect(createRequest).not.toHaveBeenCalled()
 	}, 60_000)
 })

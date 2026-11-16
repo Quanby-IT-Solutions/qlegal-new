@@ -39,6 +39,8 @@ jest.mock("@repo/db/schema", () => {
 		dmMessageUserDeletions: table,
 		documentReviewRequests: table,
 		enpProfiles: table,
+		pendingGuestInviteQchatMessages: table,
+		sessionRoomGuestInvites: table,
 		tickets: table,
 		users: table,
 	}
@@ -61,7 +63,7 @@ jest.mock("@/utils/quanby-legal-system-user", () => ({
 jest.mock("@/common/brand/brand-account", () => ({
 	brandForUser: jest.fn(async () => ({
 		id: "notarioph",
-		name: "Notario.PH by Qlegal",
+		name: "Notario.PH by QLegal",
 		operator: "Quanby Legal",
 		appUrl: "https://notario.ph",
 		logoPath: "/notarioph_long.png",
@@ -319,7 +321,7 @@ describe("MessagesService welcome message", () => {
 		await service.postWelcomeSystemMessage("user-1")
 
 		const values = insert.values.mock.calls[0]?.[0] as { content: string; dedupeKey: string }
-		expect(values.content).toContain("Welcome to Notario.PH by Qlegal")
+		expect(values.content).toContain("Welcome to Notario.PH by QLegal.")
 		// SET-3: the identity of a one-shot message is its key, never its words.
 		expect(values.dedupeKey).toBe("welcome")
 	})
@@ -527,7 +529,6 @@ describe("MessagesService ticket-linked messages", () => {
 	})
 })
 
-
 describe("MessagesService replies", () => {
 	const events = {
 		emitToDm: jest.fn(),
@@ -630,6 +631,184 @@ describe("MessagesService replies", () => {
 				id: "msg-reply",
 				replyTo: expect.objectContaining({ id: "msg-parent" }),
 			})
+		)
+	})
+})
+
+describe("MessagesService guest invite QChat", () => {
+	const events = { emitToDm: jest.fn(), emitToUser: jest.fn() }
+	const contentFilter = {
+		scan: jest.fn(),
+		getActiveTerms: jest.fn(),
+	} as unknown as jest.Mocked<ContentFilterService>
+
+	let service: MessagesService
+
+	beforeEach(() => {
+		jest.clearAllMocks()
+		service = new MessagesService(events as never, contentFilter)
+	})
+
+	function conversationExists() {
+		mockSelectLimitOnce([
+			{ id: "conv-1", lowUserId: "client-1", highUserId: "witness-1", convKey: "k" },
+		])
+	}
+
+	it("sends a text DM from the inviter when the invitee already has an account", async () => {
+		mockSelectLimitOnce([{ id: "witness-1" }])
+		mockSelectLimitOnce([{ name: "Ana Client" }])
+		conversationExists()
+		mockSelectLimitOnce([])
+		const insert = mockInsertReturningOnce([
+			{
+				id: "dm-invite-1",
+				type: "text",
+				content: "x",
+				createdAt: new Date("2026-11-14T00:00:00.000Z"),
+			},
+		])
+		mockUpdateOnce()
+
+		const result = await service.deliverGuestInviteLink({
+			senderUserId: "client-1",
+			recipientEmail: "  Witness@Example.COM ",
+			appointmentId: "apt-1",
+			appointmentTitle: "Deed of Sale",
+			intendedRole: "witness",
+			inviteKind: "meeting",
+			joinUrl: "https://app.test/appointments/apt-1/meeting?guest=tok",
+		})
+
+		expect(result).toBe("sent")
+		const values = insert.values.mock.calls[0]?.[0] as {
+			content: string
+			dedupeKey: string
+			type: string
+			senderUserId: string
+		}
+		expect(values.type).toBe("text")
+		expect(values.senderUserId).toBe("client-1")
+		expect(values.content).toContain('I invited you as a witness for "Deed of Sale"')
+		expect(values.content).toContain("https://app.test/appointments/apt-1/meeting?guest=tok")
+		expect(values.dedupeKey).toContain("guest-invite-qchat:apt-1:witness@example.com:meeting:")
+		expect(events.emitToDm).toHaveBeenCalledWith(
+			"conv-1",
+			"dm:message",
+			expect.objectContaining({
+				senderId: "client-1",
+				senderName: "Ana Client",
+				type: "text",
+			})
+		)
+	})
+
+	it("does not insert a second message when the same invite is retried", async () => {
+		mockSelectLimitOnce([{ id: "witness-1" }])
+		mockSelectLimitOnce([{ name: "Ana Client" }])
+		conversationExists()
+		mockSelectLimitOnce([{ id: "dm-invite-1" }])
+
+		const result = await service.deliverGuestInviteLink({
+			senderUserId: "client-1",
+			recipientEmail: "witness@example.com",
+			appointmentId: "apt-1",
+			appointmentTitle: "Deed of Sale",
+			intendedRole: "witness",
+			inviteKind: "meeting",
+			joinUrl: "https://app.test/appointments/apt-1/meeting?guest=tok",
+		})
+
+		expect(result).toBe("skipped")
+		expect(mockDb.insert).not.toHaveBeenCalled()
+	})
+
+	it("stores a pending row when the invitee has no account", async () => {
+		mockSelectLimitOnce([])
+		const onConflictDoNothing = jest.fn().mockResolvedValue(undefined)
+		const values = jest.fn().mockReturnValue({ onConflictDoNothing })
+		mockDb.insert.mockReturnValueOnce({ values })
+
+		const result = await service.deliverGuestInviteLink({
+			senderUserId: "client-1",
+			recipientEmail: "New.Witness@Example.COM",
+			appointmentId: "apt-1",
+			appointmentTitle: "Deed of Sale",
+			intendedRole: "principal",
+			inviteKind: "signing",
+			joinUrl: "https://app.test/appointments/apt-1/ien-sign?role=principal",
+		})
+
+		expect(result).toBe("pending")
+		expect(values).toHaveBeenCalledWith(
+			expect.objectContaining({
+				recipientEmail: "new.witness@example.com",
+				senderUserId: "client-1",
+				appointmentId: "apt-1",
+				intendedRole: "principal",
+			})
+		)
+		expect(onConflictDoNothing).toHaveBeenCalled()
+		expect(events.emitToDm).not.toHaveBeenCalled()
+	})
+
+	it("skips a DM to the inviter themselves", async () => {
+		mockSelectLimitOnce([{ id: "client-1" }])
+
+		const result = await service.deliverGuestInviteLink({
+			senderUserId: "client-1",
+			recipientEmail: "client@example.com",
+			appointmentId: "apt-1",
+			inviteKind: "meeting",
+			joinUrl: "https://app.test/appointments/apt-1/meeting?guest=tok",
+		})
+
+		expect(result).toBe("skipped")
+		expect(mockDb.insert).not.toHaveBeenCalled()
+	})
+
+	it("flushes a pending invite DM when the invitee signs up", async () => {
+		mockSelectLimitOnce([{ id: "witness-1", email: "witness@example.com" }])
+		mockSelectWhereOnce([
+			{
+				id: "pending-1",
+				senderUserId: "client-1",
+				content:
+					"Hi, I invited you as a witness.\nUse this link to join:\n\nhttps://app.test/appointments/apt-1/meeting?guest=tok",
+				dedupeKey: "guest-invite-qchat:apt-1:witness@example.com:meeting:abc",
+			},
+		])
+		mockSelectLimitOnce([{ name: "Ana Client" }])
+		conversationExists()
+		mockSelectLimitOnce([])
+		mockInsertReturningOnce([
+			{
+				id: "dm-invite-1",
+				type: "text",
+				content: "x",
+				createdAt: new Date("2026-11-14T00:00:00.000Z"),
+			},
+		])
+		mockUpdateOnce()
+		const pendingMark = mockUpdateOnce()
+		const inviteLink = mockUpdateOnce()
+
+		const delivered = await service.deliverPendingGuestInviteQchat(
+			"witness-1",
+			"  Witness@Example.COM "
+		)
+
+		expect(delivered).toBe(1)
+		expect(events.emitToDm).toHaveBeenCalledWith(
+			"conv-1",
+			"dm:message",
+			expect.objectContaining({ senderId: "client-1", senderName: "Ana Client" })
+		)
+		expect(pendingMark.set).toHaveBeenCalledWith(
+			expect.objectContaining({ deliveredAt: expect.any(Date) })
+		)
+		expect(inviteLink.set).toHaveBeenCalledWith(
+			expect.objectContaining({ inviteeUserId: "witness-1" })
 		)
 	})
 })

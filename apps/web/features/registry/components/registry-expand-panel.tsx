@@ -40,6 +40,7 @@ import {
 	displayDocNo,
 	displayEntryNumber,
 	formatLedgerEnpRemarks,
+	isCancelledRegistryAct,
 	notarizedPdfDownloadFilename,
 	REGISTRY_SC_ENVIRONMENT_LABELS,
 	type RegistryAct,
@@ -164,7 +165,7 @@ export function RegistryExpandPanel({
 	const hasIenAttestations = act.ienNotarialAttestations.length > 0
 	const isVoid = act.completionStatus === "void"
 	const canMarkVoid = act.completionStatus === "completed"
-	const isCancelled = act.appointmentStatus === "cancelled"
+	const isCancelled = isCancelledRegistryAct(act)
 	const cancelRemarks =
 		act.appointmentCancelReason?.trim() ||
 		(isCancelled ? act.incompleteReason?.trim() || null : null)
@@ -277,7 +278,7 @@ export function RegistryExpandPanel({
 		}
 	}
 
-	const canOpenPdf = canProxyNotarizedPdf || Boolean(storedUrl)
+	const canOpenPdf = !isCancelled && (canProxyNotarizedPdf || Boolean(storedUrl))
 
 	return (
 		<div
@@ -718,7 +719,7 @@ export function RegistryExpandPanel({
 						/>
 					) : null}
 					{act.projectUuid ? <IdRow label="Project UUID" value={act.projectUuid} /> : null}
-					{act.documentPassword ? (
+					{!isCancelled && act.documentPassword ? (
 						<IdRow label="Document password" value={act.documentPassword} />
 					) : null}
 				</div>

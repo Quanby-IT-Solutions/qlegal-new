@@ -49,15 +49,10 @@ export function EnpCommissionCertificateCard({
 	// approved commission certificate. The computed badge is the source of truth
 	// for whether the certificate is already approved and on file.
 	const isEnp = profile.accountRoleBadge === "enp"
-	// Legacy commission fields do not prove that a certificate was submitted
-	// through the current upload flow. Only the submission record controls this
-	// card so older ENP/lawyer profiles can still upload their certificate.
-	const hasExistingCertificate =
-		(Boolean(certificate?.fileObjectId) && status !== "rejected") ||
-		status === "approved" ||
-		status === "pending"
 	const badge = status === "none" ? null : STATUS_BADGE[status]
-	const canUpload = !hasExistingCertificate
+	// Block only while Superadmin is reviewing. Approved ENPs may replace the file
+	// (e.g. storage recovery) without losing approval; rejected/none can submit anew.
+	const canUpload = status !== "pending"
 
 	const onFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
 		const next = event.target.files?.[0] ?? null
@@ -72,8 +67,12 @@ export function EnpCommissionCertificateCard({
 		}
 		void upload
 			.mutateAsync(file)
-			.then(() => {
-				toast.success("Certificate submitted for review")
+			.then(result => {
+				toast.success(
+					result.status === "approved"
+						? "Certificate replaced on file"
+						: "Certificate submitted for review"
+				)
 				setFile(null)
 				if (inputRef.current) inputRef.current.value = ""
 			})
@@ -95,9 +94,11 @@ export function EnpCommissionCertificateCard({
 				<CardDescription>
 					{description && !isEnp
 						? description
-						: isEnp
-							? "Your Supreme Court ENP Commission Certificate is on file. View or download it below."
-							: "Keep your current Supreme Court ENP Commission Certificate on file. You can view or download the certificate below, or upload a replacement when needed."}
+						: status === "approved"
+							? "Your Supreme Court ENP Commission Certificate is on file. View or download it below, or upload a replacement if the file needs to be refreshed."
+							: isEnp
+								? "Your Supreme Court ENP Commission Certificate is on file. View or download it below."
+								: "Keep your current Supreme Court ENP Commission Certificate on file. You can view or download the certificate below, or upload a replacement when needed."}
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="grid gap-4">
@@ -117,7 +118,11 @@ export function EnpCommissionCertificateCard({
 				) : null}
 				{canUpload ? (
 					<div className="space-y-2">
-						<Label htmlFor="commission-certificate">Commission status certificate</Label>
+						<Label htmlFor="commission-certificate">
+							{status === "approved"
+								? "Replace commission status certificate"
+								: "Commission status certificate"}
+						</Label>
 						<Input
 							ref={inputRef}
 							id="commission-certificate"
@@ -140,7 +145,11 @@ export function EnpCommissionCertificateCard({
 							onClick={submit}
 							disabled={!file || Boolean(error) || upload.isPending}
 						>
-							{upload.isPending ? "Uploading…" : "Submit for review"}
+							{upload.isPending
+								? "Uploading…"
+								: status === "approved"
+									? "Replace certificate"
+									: "Submit for review"}
 						</Button>
 					) : null}
 				</div>

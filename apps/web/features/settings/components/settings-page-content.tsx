@@ -612,7 +612,11 @@ export function SettingsPageContent() {
 									</div>
 								) : null}
 							</div>
-							<div className="flex justify-end">
+							<div className="flex flex-wrap justify-end gap-2">
+								<Button variant="outline" nativeButton={false} render={<Link href="/profile" />}>
+									<HugeiconsIcon icon={UserCircleFreeIcons} className="size-4" strokeWidth={2} />
+									View full profile
+								</Button>
 								<Button
 									onClick={handleSaveAccount}
 									disabled={updateProfile.isPending || accountHasErrors}
@@ -1108,10 +1112,6 @@ export function SettingsPageContent() {
 								>
 									<HugeiconsIcon icon={HelpCircleFreeIcons} className="size-4" strokeWidth={2} />
 									Help & Support
-								</Button>
-								<Button variant="outline" nativeButton={false} render={<Link href="/profile" />}>
-									<HugeiconsIcon icon={UserCircleFreeIcons} className="size-4" strokeWidth={2} />
-									View full profile
 								</Button>
 							</div>
 							<Separator />

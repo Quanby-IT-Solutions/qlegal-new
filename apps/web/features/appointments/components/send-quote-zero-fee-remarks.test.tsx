@@ -79,7 +79,10 @@ vi.mock("@/features/appointments/api/meeting.hooks", () => ({
 }))
 
 vi.mock("@/features/client-billing/api/client-billing.hooks", () => ({
-	useAvailableBillingCompaniesQuery: () => ({ data: { items: [] }, isLoading: false }),
+	useAvailableBillingCompaniesQuery: () => ({
+		data: { items: [], canInlineGrant: false },
+		isLoading: false,
+	}),
 }))
 
 vi.mock("@/features/profile/api/esnapped-account.hooks", () => ({
@@ -209,7 +212,17 @@ function expectZeroControls(count: number) {
 	}
 }
 
-function expectNoZeroControls() {
+function expectOptionalRemarks(count: number) {
+	expect(screen.queryByText(ZERO_HELPER)).not.toBeInTheDocument()
+	expect(screen.queryByLabelText("Required remarks")).not.toBeInTheDocument()
+	expect(screen.getAllByLabelText("Remarks")).toHaveLength(count)
+	expect(screen.getAllByLabelText("Waiver reason")).toHaveLength(count)
+	for (const field of screen.getAllByLabelText("Remarks")) {
+		expect(field).not.toBeRequired()
+	}
+}
+
+function expectNoRemarksControls() {
 	expect(screen.queryByText(ZERO_HELPER)).not.toBeInTheDocument()
 	expect(screen.queryByLabelText("Required remarks")).not.toBeInTheDocument()
 	expect(screen.queryByLabelText("Remarks")).not.toBeInTheDocument()
@@ -244,21 +257,22 @@ beforeEach(() => {
 })
 
 describe.each(dialogs)("$name zero-fee remarks", ({ open, kind }) => {
-	it("hides the helper, remarks, and reason on a positive fee", () => {
+	it("shows optional remarks on a positive fee", () => {
 		open()
 		expect(feeInputs()[0]).toHaveValue(500)
-		expectNoZeroControls()
+		expectOptionalRemarks(1)
 	})
 
-	it("shows them when the fee is ₱0, hides them when it rises, and restores the draft at ₱0", () => {
+	it("requires remarks at ₱0, keeps them optional when the fee rises, and restores the draft", () => {
 		open()
 		setFee(0, "0")
 		expectZeroControls(1)
 		fireEvent.change(screen.getByLabelText("Required remarks"), { target: { value: KEPT } })
 
 		setFee(0, "100")
-		expectNoZeroControls()
+		expectOptionalRemarks(1)
 		expect(feeInputs()[0]).toHaveValue(100)
+		expect(screen.getByLabelText("Remarks")).toHaveValue(KEPT)
 
 		setFee(0, "0")
 		expectZeroControls(1)
@@ -290,14 +304,14 @@ describe.each(dialogs)("$name zero-fee remarks", ({ open, kind }) => {
 		expect(screen.getByText(/DST \(₱45\) stays on the document/).textContent).not.toMatch(
 			ZERO_HELPER
 		)
-		expectNoZeroControls()
+		expectOptionalRemarks(1)
 
 		setFee(0, "0")
 		expect(screen.getByText(/DST \(₱45\) stays on the document/)).toBeInTheDocument()
 		expect(screen.getByText(ZERO_HELPER)).toBeInTheDocument()
 	})
 
-	it("shows controls only on the ₱0 document in a mixed quote", () => {
+	it("keeps remarks on both documents in a mixed quote, required only on ₱0", () => {
 		open([
 			reviewFile("file_1", "Affidavit of Loss"),
 			reviewFile("file_2", "Special Power of Attorney"),
@@ -308,7 +322,7 @@ describe.each(dialogs)("$name zero-fee remarks", ({ open, kind }) => {
 		fireEvent.click(screen.getByRole("button", { name: "Show next document" }))
 		expect(feeInputs()).toHaveLength(1)
 		expect(feeInputs()[0]).toHaveValue(500)
-		expectNoZeroControls()
+		expectOptionalRemarks(1)
 	})
 })
 
@@ -322,10 +336,10 @@ describe("consultation quotes", () => {
 			/>
 		)
 		expect(screen.getByText(CONSULTATION_HELPER)).toBeInTheDocument()
-		expectNoZeroControls()
+		expectNoRemarksControls()
 		setFee(0, "0")
 		expect(screen.getByText(CONSULTATION_HELPER)).toBeInTheDocument()
-		expectNoZeroControls()
+		expectNoRemarksControls()
 	})
 
 	it("keeps the consultation helper and no notarial remarks on a review", () => {
@@ -337,15 +351,15 @@ describe("consultation quotes", () => {
 			/>
 		)
 		expect(screen.getByText(CONSULTATION_HELPER)).toBeInTheDocument()
-		expectNoZeroControls()
+		expectNoRemarksControls()
 		fireEvent.change(screen.getByPlaceholderText("e.g. 500"), { target: { value: "0" } })
 		expect(screen.getByText(CONSULTATION_HELPER)).toBeInTheDocument()
-		expectNoZeroControls()
+		expectNoRemarksControls()
 	})
 })
 
 describe("send quote payloads", () => {
-	it("omits a retained remark from a charged booking line and sends it for a ₱0 line", () => {
+	it("sends a retained remark on a charged booking line and a ₱0 line", () => {
 		dialogs[0]!.open([
 			reviewFile("file_1", "Affidavit of Loss"),
 			reviewFile("file_2", "Special Power of Attorney"),
@@ -353,6 +367,7 @@ describe("send quote payloads", () => {
 		setFee(0, "0")
 		fireEvent.change(screen.getByLabelText("Required remarks"), { target: { value: KEPT } })
 		setFee(0, "100")
+		expect(screen.getByLabelText("Remarks")).toHaveValue(KEPT)
 		fillEdst(0, "30")
 		fireEvent.click(screen.getByRole("button", { name: "Show next document" }))
 		setFee(0, "0")
@@ -373,14 +388,14 @@ describe("send quote payloads", () => {
 				feeRemarks: line.feeRemarks,
 			}))
 		).toEqual([
-			{ fileObjectId: "file_1", feeRemarks: undefined },
+			{ fileObjectId: "file_1", feeRemarks: KEPT },
 			{ fileObjectId: "file_2", feeRemarks: "Pro bono or legal aid" },
 		])
 		expect(payload.lineItems[0]!.feePhp).toBeGreaterThan(0)
 		expect(payload.lineItems[1]!.feePhp).toBe(0)
 	})
 
-	it("omits a retained remark from a charged review line and sends it for a ₱0 line", () => {
+	it("sends a retained remark on a charged review line and a ₱0 line", () => {
 		dialogs[1]!.open([
 			reviewFile("file_1", "Affidavit of Loss"),
 			reviewFile("file_2", "Special Power of Attorney"),
@@ -388,6 +403,7 @@ describe("send quote payloads", () => {
 		setFee(0, "0")
 		fireEvent.change(screen.getByLabelText("Required remarks"), { target: { value: KEPT } })
 		setFee(0, "100")
+		expect(screen.getByLabelText("Remarks")).toHaveValue(KEPT)
 		fillEdst(0, "30")
 		confirmReviewLines(1)
 		fireEvent.click(screen.getByRole("button", { name: "Show next document" }))
@@ -410,7 +426,7 @@ describe("send quote payloads", () => {
 				feeRemarks: line.feeRemarks,
 			}))
 		).toEqual([
-			{ fileObjectId: "file_1", feeRemarks: undefined },
+			{ fileObjectId: "file_1", feeRemarks: KEPT },
 			{ fileObjectId: "file_2", feeRemarks: "Pro bono or legal aid" },
 		])
 		expect(payload.lineItems[0]!.feePhp).toBeGreaterThan(0)

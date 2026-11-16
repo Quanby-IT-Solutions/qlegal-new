@@ -36,7 +36,7 @@ import {
 } from "@/modules/v1/sessions/lib/guest-identity-verified"
 import { hasMeetingInviteForUser } from "@/modules/v1/sessions/lib/has-meeting-invite-for-user"
 import { isDevSessionLivenessBypass } from "@/modules/v1/sessions/lib/is-dev-session-liveness-bypass"
-import { isIenQuicksignWitnessOnAppointment } from "@/modules/v1/sessions/lib/is-ien-quicksign-witness"
+import { isMeetingSigningParticipant } from "@/modules/v1/sessions/lib/is-assigned-meeting-signer"
 import { manilaCalendarDate } from "@/modules/v1/sessions/lib/manila-calendar-date"
 
 type StartDto = V1Outputs["session"]["startHostedLiveness"]
@@ -196,8 +196,9 @@ export class SessionLivenessService {
 			if (ok) return apt
 		}
 
-		// IEN witnesses complete liveness on the sign page without joining a LiveKit room.
-		if (await isIenQuicksignWitnessOnAppointment(apt, userId)) return apt
+		// IEN witnesses and additional to-sign principals complete liveness on the
+		// sign page without joining a LiveKit room.
+		if (await isMeetingSigningParticipant(apt, userId)) return apt
 
 		throw new ORPCError("FORBIDDEN", { message: "You cannot access this appointment" })
 	}

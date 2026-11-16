@@ -1,6 +1,6 @@
 import { and, eq, inArray } from "drizzle-orm"
 
-import type { SigningMode } from "@repo/contracts"
+import { isStaleAllUnsignedUnderPreSignedMode, type SigningMode } from "@repo/contracts"
 import { documentReviewRequestFiles, documentReviewRequests, fileObjects } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
@@ -83,6 +83,9 @@ export function toSignUserIdsFromSigningDetails(
 	const result = new Set<string>()
 	const parties = (details as { parties?: ReviewSigningParty[] } | null)?.parties
 	if (!Array.isArray(parties)) return result
+	// Stale unsigned→pre_signed flip: mode is pre_signed but every party is still to_sign.
+	// Treat as all Viewers so plot does not enroll them as DocOnChain Signers.
+	if (isStaleAllUnsignedUnderPreSignedMode(details)) return result
 	const userIdByEmail = new Map<string, string>()
 	for (const [userId, email] of args.emailByUserId) {
 		userIdByEmail.set(email.trim().toLowerCase(), userId)
@@ -119,6 +122,32 @@ export function preSignedInvitedPartyEmailsFromSigningDetails(details: unknown):
 		const partyIndex = typeof party?.partyIndex === "number" ? party.partyIndex : index
 		if (partyIndex === 0) return
 		if (party?.signingStatus === "to_sign") return
+		const email = party?.email?.trim().toLowerCase()
+		if (!email || seen.has(email)) return
+		seen.add(email)
+		const role = party?.role === "witness" ? "witness" : "principal"
+		out.push({ email, role })
+	})
+	return out
+}
+
+/**
+ * Mixed pre_signed file: parties still tagged Unsigned (`to_sign`), excluding the booking
+ * client (party 0 — resolved via clientUserId). These must sign on DocOnChain in order.
+ */
+export function toSignInvitedPartyEmailsFromSigningDetails(details: unknown): Array<{
+	email: string
+	role: "principal" | "witness"
+}> {
+	if (isStaleAllUnsignedUnderPreSignedMode(details)) return []
+	const parties = (details as { parties?: ReviewSigningPartyWithRole[] } | null)?.parties
+	if (!Array.isArray(parties)) return []
+	const out: Array<{ email: string; role: "principal" | "witness" }> = []
+	const seen = new Set<string>()
+	parties.forEach((party, index) => {
+		const partyIndex = typeof party?.partyIndex === "number" ? party.partyIndex : index
+		if (partyIndex === 0) return
+		if (party?.signingStatus !== "to_sign") return
 		const email = party?.email?.trim().toLowerCase()
 		if (!email || seen.has(email)) return
 		seen.add(email)

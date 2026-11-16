@@ -17,6 +17,8 @@ describe("MeetingSignersService listMeetingDocumentSigners", () => {
 		expect(listMethod).not.toMatch(/syncMeetingSignaturesFromDoconchain\(/)
 		expect(listMethod).not.toMatch(/ensureReviewFileQuicksignLink/)
 		expect(listMethod).not.toMatch(/probeQuicksignNotarizedPdfReady/)
+		// When every signer is already recorded, kick ENB + sealed-PDF archive in the background.
+		expect(listMethod).toMatch(/scheduleMeetingDocumentCompletionJobs/)
 	})
 
 	it("marks plotting complete when DocOnChain says the project was already sent", () => {

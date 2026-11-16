@@ -9,6 +9,7 @@ import {
 	LobbyLocationStatusResultSchema,
 	VerifyLocationInputSchema,
 	VerifyLocationResultSchema,
+	VerifyUploadLocationInputSchema,
 } from "./location-verification.schema.js"
 
 /**
@@ -28,6 +29,21 @@ export const locationVerificationContract = {
 			tags: ["Sessions"],
 		})
 		.input(VerifyLocationInputSchema)
+		.output(VerifyLocationResultSchema),
+
+	/**
+	 * Upload-scoped verify (client document upload, notarization). Needs no `appointmentId`.
+	 * Deliberately NOT under `/sessions/*`: partner delegation allows every method on that
+	 * prefix, which would let a partner mint location records with arbitrary coordinates.
+	 */
+	verifyUploadLocation: oc
+		.route({
+			method: "POST",
+			path: "/upload-location/verify",
+			summary: "Verify caller's coordinates + IP before a client notarization upload",
+			tags: ["Sessions"],
+		})
+		.input(VerifyUploadLocationInputSchema)
 		.output(VerifyLocationResultSchema),
 
 	checkVpn: oc

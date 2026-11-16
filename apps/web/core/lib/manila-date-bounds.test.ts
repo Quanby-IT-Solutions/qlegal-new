@@ -4,6 +4,7 @@ import {
 	isFutureDateKey,
 	isFutureManilaDateTime,
 	isPastDateTimeLocal,
+	isoToManilaDateTimeLocal,
 	manilaDateTimeLocalToIso,
 	manilaNowDateTimeLocal,
 	manilaTodayKey,
@@ -37,5 +38,17 @@ describe("manila-date-bounds", () => {
 		expect(manilaDateTimeLocalToIso("2026-11-05T09:00")).toBe("2026-11-05T01:00:00.000Z")
 		expect(manilaDateTimeLocalToIso("2026-11-05T09:00:30")).toBe("2026-11-05T01:00:30.000Z")
 		expect(manilaDateTimeLocalToIso("bad")).toBeNull()
+	})
+	it("converts UTC ISO to Manila wall clock for datetime-local", () => {
+		expect(isoToManilaDateTimeLocal("2026-11-05T01:00:00.000Z")).toBe("2026-11-05T09:00")
+		expect(isoToManilaDateTimeLocal("2026-11-05T01:00:30.000Z")).toBe("2026-11-05T09:00")
+		expect(isoToManilaDateTimeLocal("bad")).toBeNull()
+		expect(isoToManilaDateTimeLocal("")).toBeNull()
+	})
+	it("round-trips Manila wall clock through ISO", () => {
+		const local = "2026-11-05T09:00"
+		const iso = manilaDateTimeLocalToIso(local)
+		expect(iso).toBe("2026-11-05T01:00:00.000Z")
+		expect(isoToManilaDateTimeLocal(iso!)).toBe(local)
 	})
 })

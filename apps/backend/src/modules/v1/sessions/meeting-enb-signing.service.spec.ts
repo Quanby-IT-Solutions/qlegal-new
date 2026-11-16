@@ -49,38 +49,42 @@ describe("MeetingEnbSigningService mixed live + pre-signed ENB", () => {
 		expect(method).toMatch(/const pendingCount = ienLiveUsesDoconchainPrincipalSignature/)
 	})
 
-	it("skips progressive ENB open when a live DocOnChain document is signed", () => {
+	it("auto-opens and completes ENB for live DocOnChain once every document is sealed", () => {
 		const source = readFileSync(join(__dirname, "meeting-enb-signing.service.ts"), "utf8")
 		const start = source.indexOf("async syncProgressiveEnbAfterDocumentSigning(")
-		const end = source.indexOf(
+		const helperStart = source.indexOf("private async autoOpenAndCompleteLiveDoconchainEnbIfReady(")
+		const autoRecordStart = source.indexOf(
 			"async autoRecordDoconchainEnbSignaturesIfDocumentComplete("
 		)
 		expect(start).toBeGreaterThan(-1)
-		expect(end).toBeGreaterThan(start)
-		const method = source.slice(start, end)
+		expect(helperStart).toBeGreaterThan(start)
+		expect(autoRecordStart).toBeGreaterThan(helperStart)
+		const method = source.slice(start, helperStart)
 
 		expect(method).toMatch(/liveDoconchainForThisDoc/)
 		expect(method).toMatch(/shouldRecordDoconchainPrincipalSignature/)
-		expect(method).toMatch(
-			/Progressive ENB skipped for live DocOnChain doc/
-		)
 		expect(method).toMatch(/if \(apt\.enbSigningStatus === "not_started"\) \{/)
+		expect(method).toMatch(/autoOpenAndCompleteLiveDoconchainEnbIfReady/)
+		expect(method).not.toMatch(/Progressive ENB skipped for live DocOnChain doc/)
+		expect(source).toMatch(/progressiveEnbInflight/)
+
+		const helper = source.slice(helperStart, autoRecordStart)
+		expect(helper).toMatch(/includeNotary:\s*true/)
+		expect(helper).toMatch(/retryDelaysMs/)
+		expect(helper).toMatch(/autoRecordDoconchainEnbSignaturesIfDocumentComplete/)
+		expect(helper).toMatch(/emitSigningUpdate/)
 	})
 
 	it("still opens progressive ENB for pre-signed documents (pad path)", () => {
 		const source = readFileSync(join(__dirname, "meeting-enb-signing.service.ts"), "utf8")
 		const start = source.indexOf("async syncProgressiveEnbAfterDocumentSigning(")
-		const end = source.indexOf(
-			"async autoRecordDoconchainEnbSignaturesIfDocumentComplete("
-		)
+		const end = source.indexOf("private async autoOpenAndCompleteLiveDoconchainEnbIfReady(")
 		const method = source.slice(start, end)
 
 		// Pre-signed: shouldRecordDoconchainPrincipalSignature is false → falls through past the
-		// live early-return into openingEnb / active / createSignatureRequests / notify.
+		// live auto-open path into openingEnb / active / createSignatureRequests / notify.
 		const liveGuardIdx = method.indexOf("liveDoconchainForThisDoc")
-		const liveReturnIdx = method.indexOf(
-			"Progressive ENB skipped for live DocOnChain doc"
-		)
+		const liveAutoOpenIdx = method.indexOf("autoOpenAndCompleteLiveDoconchainEnbIfReady")
 		const openingIdx = method.indexOf('const openingEnb = apt.enbSigningStatus === "not_started"')
 		const createAfterOpenIdx = method.indexOf(
 			"await this.createSignatureRequests(apt.id, apt.clientUserId)",
@@ -89,8 +93,8 @@ describe("MeetingEnbSigningService mixed live + pre-signed ENB", () => {
 		const notifyIdx = method.indexOf("notifyEnbSignersForCurrentTurn", openingIdx)
 
 		expect(liveGuardIdx).toBeGreaterThan(-1)
-		expect(liveReturnIdx).toBeGreaterThan(liveGuardIdx)
-		expect(openingIdx).toBeGreaterThan(liveReturnIdx)
+		expect(liveAutoOpenIdx).toBeGreaterThan(liveGuardIdx)
+		expect(openingIdx).toBeGreaterThan(liveAutoOpenIdx)
 		expect(createAfterOpenIdx).toBeGreaterThan(openingIdx)
 		expect(notifyIdx).toBeGreaterThan(createAfterOpenIdx)
 		expect(method.slice(openingIdx)).toMatch(/enbSigningStatus:\s*"active"/)
@@ -137,7 +141,9 @@ describe("MeetingEnbSigningService mixed live + pre-signed ENB", () => {
 
 		expect(method).toMatch(/ensureEnbSigningStillOpen\(apt\)/)
 		expect(method).toMatch(/notifyEnbSignersForCurrentTurn\(freshApt \?\? apt\)/)
-		expect(method).not.toMatch(/if \(!usesDoconchainEnb\) \{\s*try \{\s*await this\.notifyEnbSignersForCurrentTurn/)
+		expect(method).not.toMatch(
+			/if \(!usesDoconchainEnb\) \{\s*try \{\s*await this\.notifyEnbSignersForCurrentTurn/
+		)
 	})
 
 	it("reopens false completed ENB before end-session assert", () => {
@@ -148,7 +154,28 @@ describe("MeetingEnbSigningService mixed live + pre-signed ENB", () => {
 		expect(end).toBeGreaterThan(start)
 		const method = source.slice(start, end)
 
-		expect(method).toMatch(/ensureEnbSigningStillOpen\(row\)/)
+		expect(method).toMatch(/ensureEnbSigningStillOpen\(freshRow \?\? row\)/)
+		expect(method).toMatch(/autoRecordDoconchainEnbSignaturesIfDocumentComplete\(appointmentId\)/)
+		expect(method).toMatch(/const \[freshRow\]/)
+	})
+
+	it("refreshes live ENB status after rescheduling backfill", () => {
+		const source = readFileSync(join(__dirname, "meeting-enb-signing.service.ts"), "utf8")
+		const start = source.indexOf("async getStatus(")
+		const end = source.indexOf("async assertReadyToEndSession(")
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = source.slice(start, end)
+
+		expect(method).toMatch(/autoRecordDoconchainEnbSignaturesIfDocumentComplete\(meetingId\)/)
+		expect(method).toMatch(
+			/const freshApt = await this\.loadAppointmentForMeeting\(ctx, meetingId\)/
+		)
+		expect(method).toMatch(/await this\.maybeCompleteSigning\(freshApt\)/)
+		expect(method).toMatch(
+			/const latestApt = await this\.loadAppointmentForMeeting\(ctx, meetingId\)/
+		)
+		expect(method).toMatch(/buildStatus\(latestApt, ctx!\.userId\)/)
 	})
 
 	it("ensures invited pre-signed parties are on MSR before creating ENB pad rows", () => {

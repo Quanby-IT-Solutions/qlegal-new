@@ -49,11 +49,14 @@ import { isQsignSigningProvider } from "@/features/qsign-signing/lib/signing-ui-
 import {
 	useListMeetingDocumentSignerAssignmentsQuery,
 	useListMeetingDocumentSignersQuery,
+	useMeetingSignerParticipantsQuery,
 	useRestartMeetingDocumentSigningMutation,
 	useSetMeetingDocumentSignersMutation,
 } from "../../../api/meeting.hooks"
+import { shouldShowAddSigners, shouldShowPlotSignatureFields } from "./add-signers-visibility"
 import { AssignedSignerList } from "./assigned-signer-list"
 import type { SignerAppearance, SignerParticipant, SignerRole } from "./meeting-signer-types"
+import { buildMeetingDocumentSignerEntries, effectiveAddSignerCap } from "./presigned-party"
 import { SignerManagementModal } from "./signer-management-modal"
 import { waitingForSignersText } from "./signing-turn"
 
@@ -247,6 +250,13 @@ export const DocumentActions = React.memo(function DocumentActions({
 	})
 	const setSigners = useSetMeetingDocumentSignersMutation(meetingId, documentId)
 	const restartSigning = useRestartMeetingDocumentSigningMutation(meetingId, documentId)
+	const annotatedParticipantsQ = useMeetingSignerParticipantsQuery(
+		presignedEnpDoconchain ? meetingId : undefined,
+		presignedEnpDoconchain ? documentId : undefined
+	)
+	const participantsForAssignment = Array.isArray(annotatedParticipantsQ.data)
+		? annotatedParticipantsQ.data
+		: participants
 
 	const assignments = assignmentsQ.data as ListMeetingDocumentSignerAssignmentsResult | undefined
 	const signersResult = signersQ.data as ListMeetingDocumentSignersResult | undefined
@@ -303,11 +313,20 @@ export const DocumentActions = React.memo(function DocumentActions({
 			(signersResult?.completed ?? false) ||
 			(presignedEnpDoconchain && allRosterSigned))
 	const plotCompleted = Boolean(signersResult?.plotCompletedAt)
+	const signersConfirmed = Boolean(signersResult?.signersConfirmedAt)
+
+	/** Prefer roster sequence (reconciled + Current badge) over assignments cache for turn order. */
+	const turnOrderUserIds = React.useMemo(() => {
+		if (rosterSigners.length > 0) {
+			return [...rosterSigners].sort((a, b) => a.sequence - b.sequence).map(s => s.userId)
+		}
+		return signerUserIds
+	}, [rosterSigners, signerUserIds])
 
 	const currentUserIndex = React.useMemo(() => {
 		if (!currentUserId) return -1
-		return signerUserIds.indexOf(currentUserId)
-	}, [currentUserId, signerUserIds])
+		return turnOrderUserIds.indexOf(currentUserId)
+	}, [currentUserId, turnOrderUserIds])
 
 	const isCurrentUserSigner = currentUserIndex >= 0
 
@@ -350,32 +369,42 @@ export const DocumentActions = React.memo(function DocumentActions({
 		[currentUserId, rosterSigners]
 	)
 
-	// Sign and start actions belong to the current signer only, the notary included. Everyone else
-	// sees status text and no button at all. This card is the only entry to the QSIGN sign tab.
+	const liveToSignCount = signersResult?.liveToSignCount ?? 0
+	const pendingLiveSigners = rosterSigners.filter(s => s.role !== "notary" && s.status !== "signed")
+	const mixedNeedsLiveSigners = presignedEnpDoconchain && liveToSignCount > 0
+
+	// Mixed pre_signed: live to-sign parties and the ENP both get Sign on their turn.
+	// Live qsign still waits for field confirmation before anyone but the plotter can sign.
 	const showSignDocument =
 		!declined &&
+		isUsersTurnToSign &&
+		!allSignersDone &&
+		hasDoconchainProject &&
 		(presignedEnpDoconchain
-			? isEnp && hasDoconchainProject && plotCompleted && isUsersTurnToSign && !allSignersDone
+			? plotCompleted
 			: !isPreSigned &&
-				hasDoconchainProject &&
 				signerUserIds.length > 0 &&
 				qsignSigningOpenForSigners({
 					plotCompleted,
 					confirmationRequired: isQsignPlacement && fieldsConfirmationRequired,
-				}) &&
-				isUsersTurnToSign &&
-				!allSignersDone)
+				}))
 
-	const showPlotFields =
-		!declined &&
-		canManageSigning &&
-		(hasDoconchainProject || isQsignPlacement) &&
-		(presignedEnpDoconchain ||
-			signerUserIds.length > 0 ||
-			(isQsignPlacement && (signersResult?.signers.length ?? 0) > 0)) &&
-		!plotCompleted &&
-		!allSignersDone &&
-		(isQsignPlacement || Boolean(onPlotClick))
+	const showPlotFields = shouldShowPlotSignatureFields({
+		declined,
+		canManageSigning,
+		hasDoconchainProject: hasDoconchainProject || isQsignPlacement,
+		presignedEnpDoconchain,
+		signerUserIdsLength: Math.max(
+			signerUserIds.length,
+			isQsignPlacement ? (signersResult?.signers.length ?? 0) : 0
+		),
+		plotCompleted,
+		allSignersDone,
+		hasPlotHandler: Boolean(onPlotClick) || isQsignPlacement,
+		mixedNeedsLiveSigners,
+		pendingLiveSignersLength: pendingLiveSigners.length,
+		signersConfirmed,
+	})
 
 	// qsign: the ENP (or the assigned secretary) can still adjust fields after plotting,
 	// until any signer signs. The server enforces the same lock.
@@ -428,15 +457,12 @@ export const DocumentActions = React.memo(function DocumentActions({
 				? [...userIds.filter(id => id !== enpUserId), enpUserId]
 				: userIds
 			const uniqueOrdered = [...new Set(orderedIds)]
-			const signers = uniqueOrdered.map(userId => {
-				if (userId === enpUserId) {
-					return { userId, role: "notary" as const }
-				}
-				return {
-					userId,
-					role: (roles[userId] === "witness" ? "witness" : "principal") as "principal" | "witness",
-					...(appearances[userId] ? { appearanceMode: appearances[userId] } : {}),
-				}
+			const signers = buildMeetingDocumentSignerEntries({
+				userIds: uniqueOrdered,
+				roles,
+				appearances,
+				enpUserId,
+				participants: participantsForAssignment,
 			})
 			try {
 				await setSigners.mutateAsync({ signers })
@@ -444,14 +470,17 @@ export const DocumentActions = React.memo(function DocumentActions({
 				throw new Error(getOrpcMutationErrorMessage(e, "Could not save signers."))
 			}
 		},
-		[enpUserId, setSigners]
+		[enpUserId, participantsForAssignment, setSigners]
 	)
 
-	const showAddSigners =
-		canManageSigning &&
-		hasDoconchainProject &&
-		!presignedEnpDoconchain &&
-		signerUserIds.length === 0
+	const showAddSigners = shouldShowAddSigners({
+		canManageSigning,
+		hasDoconchainProject,
+		plotCompleted,
+		presignedEnpDoconchain,
+		signerUserIdsLength: signerUserIds.length,
+		signersConfirmed,
+	})
 
 	const showAssignedList = signerUserIds.length > 0 && rosterSigners.length > 0
 
@@ -465,12 +494,32 @@ export const DocumentActions = React.memo(function DocumentActions({
 		if (allSignersDone || signersStatusLoading) return null
 		if (presignedEnpDoconchain && !canManageSigning && !allSignersDone) {
 			if (!plotCompleted) {
-				return "Waiting for signature fields to be plotted."
+				return mixedNeedsLiveSigners
+					? "Waiting for live signers and signature fields to be plotted."
+					: "Waiting for signature fields to be plotted."
 			}
-			return "Waiting for the ENP to sign the notarial seal."
+			if (currentUserSigned) {
+				return "You signed — waiting for the ENP to finish in Blockchain."
+			}
+			// Live Unsigned party on a mixed file — do not bury their turn behind ENP-only copy.
+			if (isUsersTurnToSign) return "Your turn to sign."
+			if (isCurrentUserSigner && !currentUserSigned) {
+				return "Wait for earlier signers to finish."
+			}
+			return mixedNeedsLiveSigners
+				? "Waiting for live signers, then the ENP, to finish in Blockchain."
+				: "Waiting for the ENP to sign the notarial seal."
 		}
 		if (presignedEnpDoconchain && canManageSigning && !plotCompleted) {
-			return "Plot notary signature fields on this pre-signed document."
+			if (!signersConfirmed) {
+				return "Add or confirm signers first, then plot signature fields."
+			}
+			if (mixedNeedsLiveSigners && pendingLiveSigners.length === 0) {
+				return "Add the Unsigned principals/witnesses as signers first (Pre-signed parties stay viewers)."
+			}
+			return mixedNeedsLiveSigners
+				? "Plot signature fields for live signers and the notary. Pre-signed parties are viewers only."
+				: "Plot notary signature fields on this pre-signed document."
 		}
 		if (presignedEnpDoconchain && isEnp && allRosterSigned && !signingComplete) {
 			return "All signatures recorded — preparing the notarized document."
@@ -512,7 +561,10 @@ export const DocumentActions = React.memo(function DocumentActions({
 		isEnp,
 		isUsersTurnToSign,
 		plotCompleted,
+		signersConfirmed,
 		presignedEnpDoconchain,
+		mixedNeedsLiveSigners,
+		pendingLiveSigners.length,
 		signingComplete,
 		signerUserIds.length,
 		signersStatusLoading,
@@ -717,14 +769,19 @@ export const DocumentActions = React.memo(function DocumentActions({
 			{showAddSigners ? (
 				<SignerManagementModal
 					appointmentId={meetingId}
-					participants={participants}
+					participants={participantsForAssignment}
 					signerUserIds={signerUserIds}
 					signerRoles={signerRoles}
 					signerAppearances={signerAppearances}
 					sessionMode={sessionMode}
 					clientUserId={clientUserId}
 					clientAppearanceMode={clientAppearanceMode}
-					maxSignerCount={documentExpectedSessionSignerCount ?? expectedSessionSignerCount ?? 99}
+					maxSignerCount={effectiveAddSignerCap({
+						storedCap: documentExpectedSessionSignerCount ?? expectedSessionSignerCount ?? 99,
+						presignedDocument: presignedEnpDoconchain,
+						participants: participantsForAssignment,
+						enpUserId,
+					})}
 					sessionSignerCap={expectedSessionSignerCount ?? 99}
 					signerAdmissionMode={signerAdmissionMode}
 					sessionSignerSlots={sessionSignerSlots}

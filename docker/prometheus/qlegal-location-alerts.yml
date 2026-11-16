@@ -81,3 +81,23 @@ groups:
           description: >-
             Both lanes fail open by design, so this does not block users; it means
             real VPNs are getting through. Check quotas and PROXYCHECK_API_KEY.
+
+  # Upload location gate (notarization uploads). Separate counter from the lobby verdicts.
+  - name: qlegal-upload-location
+    rules:
+      # Only meaningful once SESSION_UPLOAD_LOCATION_ENFORCEMENT_ENABLED=true. A rejection means a
+      # caller reached `create` / enterprise intake without a recent allowed record: the mobile app,
+      # guest resume, or a client whose record aged out between the gate and Submit.
+      - alert: QlegalUploadLocationEnforcementRejections
+        expr: sum(increase(qlegal_upload_location_events_total{event="enforcement_rejected"}[1h])) > 20
+        for: 15m
+        labels:
+          severity: warning
+          area: upload-location
+        annotations:
+          summary: "Upload location enforcement is rejecting many requests"
+          description: >-
+            Check the reason label (create vs enterprise_intake) and whether a caller that has no
+            gate (mobile app, guest resume) went live with the flag on. Runbook:
+            docs/ops/session-location-vpn-gate.md
+

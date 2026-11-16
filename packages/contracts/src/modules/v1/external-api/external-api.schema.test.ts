@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest"
 
 import {
 	GetIntegrationEnpInputSchema,
+	IntegrationEnpProfileSchema,
+	IntegrationEnterpriseClientSchema,
 	IntegrationQreditUsagePaymentSchema,
 	ListIntegrationEnpsInputSchema,
 	ListIntegrationEnpsResultSchema,
+	ListIntegrationEnterpriseClientsInputSchema,
 	ListIntegrationQreditUsageInputSchema,
 } from "./external-api.schema.js"
 
@@ -33,6 +36,147 @@ describe("ListIntegrationEnpsInputSchema", () => {
 
 	it("rejects limit above 100", () => {
 		expect(() => ListIntegrationEnpsInputSchema.parse({ limit: 101 })).toThrow()
+	})
+})
+
+describe("IntegrationEnpProfileSchema billing classification", () => {
+	const profile = {
+		id: "user_abc123",
+		email: "enp@example.com",
+		isActive: true,
+		userCreatedAt: "2024-01-01T00:00:00.000Z",
+		userUpdatedAt: "2024-01-02T00:00:00.000Z",
+		prefix: "Atty.",
+		firstName: "Juan",
+		middleName: "Dela",
+		lastName: "Cruz",
+		suffix: null,
+		phoneE164: "+639171234567",
+		rollNo: "RN-1",
+		rollDate: "2020-01-01T00:00:00.000Z",
+		npnCommissionNo: "NPN-1",
+		commissionValidUntil: "2099-01-01T00:00:00.000Z",
+		scCommissionStatus: "active",
+		scCommissionStatusSyncedAt: null,
+		scCommissionStatusAdminOverride: false,
+		ptrNo: null,
+		ptrLocation: null,
+		ptrDate: null,
+		ibpNo: null,
+		ibpDate: null,
+		mcleNo: null,
+		mclePeriod: null,
+		mcleDate: null,
+		notaryAddress: "123 Main",
+		homeStreet: null,
+		barangay: null,
+		cityProvince: "Manila",
+		identityStatus: "verified",
+		identityVerifiedAt: "2024-06-01T00:00:00.000Z",
+		identityLastExpiredAt: null,
+		governmentIdValidUntil: null,
+		governmentIdType: "Philippine National ID",
+		governmentIdExpiryKind: "unknown",
+		certificateStatus: "certified",
+		certificateId: "CERT-1",
+		certificateFileObjectId: null,
+		retakeCount: 0,
+		courseCompletedAt: "2026-01-15T00:00:00.000Z",
+		kycSkippedAt: null,
+		directoryBaseFeePhp: 500,
+		directorySpecializations: ["acknowledgment"],
+		directoryOfferedModes: ["remote"],
+		subOrgId: "sub-personal",
+		subOrgName: "Juan Dela Cruz",
+		subOrgKind: "personal",
+		subOrgJoinedAt: "2024-01-01T00:00:00.000Z",
+		onboardingPartnerId: null,
+		onboardingPartnerLocked: false,
+		tokenPurchaseSupplementAcknowledgedAt: null,
+		profileCreatedAt: "2024-01-01T00:00:00.000Z",
+		profileUpdatedAt: "2024-01-02T00:00:00.000Z",
+		accountRoleBadge: "enp",
+		commissionCertificateStatus: "approved",
+		lawyerVerificationStatus: "approved",
+		accountTier: "enterprise",
+		firmSubOrg: {
+			id: "firm-acme",
+			kind: "firm",
+			enterpriseTag: "company",
+			parentId: "ent-root",
+			status: "active",
+		},
+	}
+
+	it("accepts the additive billing fields and a null firm", () => {
+		expect(IntegrationEnpProfileSchema.parse(profile)).toEqual(profile)
+		expect(
+			IntegrationEnpProfileSchema.parse({ ...profile, firmSubOrg: null }).firmSubOrg
+		).toBeNull()
+	})
+
+	it("rejects an unknown badge, tier, or firm kind", () => {
+		expect(() =>
+			IntegrationEnpProfileSchema.parse({ ...profile, accountRoleBadge: "notary" })
+		).toThrow()
+		expect(() =>
+			IntegrationEnpProfileSchema.parse({ ...profile, accountTier: "premium" })
+		).toThrow()
+		expect(() =>
+			IntegrationEnpProfileSchema.parse({
+				...profile,
+				firmSubOrg: { ...profile.firmSubOrg, kind: "branch" },
+			})
+		).toThrow()
+	})
+})
+
+describe("IntegrationEnterpriseClientSchema", () => {
+	const client = {
+		id: "user_client_1",
+		name: "Maria Santos",
+		email: "maria.santos@example.com",
+		accountRoleBadge: "client",
+		accountTier: "enterprise",
+		platformRole: "none",
+		relation: "client",
+		enterpriseOrg: {
+			id: "firm_acme",
+			name: "Acme Law",
+			kind: "firm",
+			enterpriseTag: "company",
+			parentId: "ent_root",
+			status: "active",
+		},
+	}
+
+	it("accepts a firm client and a tier-only client with no org", () => {
+		expect(IntegrationEnterpriseClientSchema.parse(client)).toEqual(client)
+		expect(
+			IntegrationEnterpriseClientSchema.parse({
+				...client,
+				relation: "tier_only",
+				accountTier: "enterprise",
+				enterpriseOrg: null,
+			}).enterpriseOrg
+		).toBeNull()
+	})
+
+	it("rejects an unknown relation", () => {
+		expect(() =>
+			IntegrationEnterpriseClientSchema.parse({ ...client, relation: "member" })
+		).toThrow()
+	})
+})
+
+describe("ListIntegrationEnterpriseClientsInputSchema", () => {
+	it("paginates like the ENP list", () => {
+		expect(ListIntegrationEnterpriseClientsInputSchema.parse({}).page).toBe(0)
+		expect(ListIntegrationEnterpriseClientsInputSchema.parse({}).limit).toBe(20)
+		expect(
+			ListIntegrationEnterpriseClientsInputSchema.parse({ page: "1", limit: "50" })
+		).toMatchObject({ page: 1, limit: 50 })
+		expect(() => ListIntegrationEnterpriseClientsInputSchema.parse({ limit: 101 })).toThrow()
 	})
 })
 

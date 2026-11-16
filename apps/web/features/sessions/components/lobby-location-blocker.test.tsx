@@ -4,7 +4,10 @@ import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { useGeolocation } from "@/core/hooks/use-geolocation"
-import { useWebrtcLeakDetection } from "@/core/hooks/use-webrtc-leak-detection"
+import {
+	isTrustedServerIpForWebrtc,
+	useWebrtcLeakDetection,
+} from "@/core/hooks/use-webrtc-leak-detection"
 import {
 	useLocationVerification,
 	useQuickVpnCheck,
@@ -91,6 +94,7 @@ describe("LobbyLocationBlocker", () => {
 			expectedIp: null,
 			isLoading: false,
 		})
+		vi.mocked(isTrustedServerIpForWebrtc).mockReturnValue(false)
 	})
 
 	it("says the acknowledgment is next when liveness is complete and the pipeline is held", () => {
@@ -275,5 +279,232 @@ describe("LobbyLocationBlocker", () => {
 		expect(screen.queryByText(/VPN or proxy detected/i)).not.toBeInTheDocument()
 		expect(screen.getByText(/verify you are in the Philippines/i)).toBeVisible()
 		expect(screen.queryByText(/check for VPN/i)).not.toBeInTheDocument()
+	})
+
+	it("continues to GPS when the quick check only warns", async () => {
+		mockUseQuickVpnCheck.mockReturnValue({
+			vpnCheckResult: {
+				checked: true,
+				isVpn: false,
+				decision: "warn",
+				gateMode: "gps_first",
+				reputationFlagged: true,
+				warning:
+					"We couldn't confirm your location from your network. We'll check with your device location instead.",
+			},
+			browserPublicIp: "203.0.113.10",
+			isChecking: false,
+			performVpnCheck,
+			resetVpnCheck,
+		})
+		mockUseGeolocation.mockReturnValue({
+			position: mockPosition(40),
+			bestPosition: mockPosition(40),
+			error: null,
+			isLoading: false,
+			isTimedOut: false,
+			clearWatch: vi.fn(),
+		})
+
+		renderLobby()
+
+		expect(await screen.findByText(/we'll check with your device location instead/i)).toBeVisible()
+		await waitFor(() => {
+			expect(verifyLocationMutate).toHaveBeenCalled()
+		})
+		expect(mockUseGeolocation).toHaveBeenCalledWith(expect.any(Object), true)
+		expect(
+			screen.queryByRole("heading", { name: /couldn't match your network/i })
+		).not.toBeInTheDocument()
+	})
+
+	it("keeps a strict hard block from starting GPS", async () => {
+		mockUseQuickVpnCheck.mockReturnValue({
+			vpnCheckResult: {
+				checked: true,
+				isVpn: true,
+				decision: "block",
+				gateMode: "strict",
+				ipInfo: { org: "Example VPN", country: "SG" },
+			},
+			browserPublicIp: "203.0.113.10",
+			isChecking: false,
+			performVpnCheck,
+			resetVpnCheck,
+		})
+		mockUseGeolocation.mockReturnValue({
+			position: null,
+			bestPosition: null,
+			error: null,
+			isLoading: false,
+			isTimedOut: false,
+			clearWatch: vi.fn(),
+		})
+
+		renderLobby()
+
+		expect(
+			await screen.findByRole("heading", { name: /couldn't match your network/i })
+		).toBeVisible()
+		expect(mockUseGeolocation).toHaveBeenCalledWith(expect.any(Object), false)
+		expect(verifyLocationMutate).not.toHaveBeenCalled()
+	})
+
+	it("hard-blocks a confirmed VPN when GPS is denied", async () => {
+		const onVerifiedChange = vi.fn()
+		mockUseQuickVpnCheck.mockReturnValue({
+			vpnCheckResult: {
+				checked: true,
+				isVpn: false,
+				decision: "warn",
+				gateMode: "gps_first",
+				reason: "confirmed_vpn",
+				reputationFlagged: true,
+				ipInfo: { org: "Cloudflare WARP", country: "SG" },
+			},
+			browserPublicIp: "203.0.113.10",
+			isChecking: false,
+			performVpnCheck,
+			resetVpnCheck,
+		})
+		mockUseGeolocation.mockReturnValue({
+			position: null,
+			bestPosition: null,
+			error: {
+				code: 1,
+				message: "denied",
+				PERMISSION_DENIED: 1,
+				POSITION_UNAVAILABLE: 2,
+				TIMEOUT: 3,
+			},
+			isLoading: false,
+			isTimedOut: false,
+			clearWatch: vi.fn(),
+		})
+
+		render(
+			<LobbyLocationBlocker
+				appointmentId="apt-1"
+				role="client"
+				livenessVerified
+				onVerifiedChange={onVerifiedChange}
+			/>
+		)
+
+		expect(
+			await screen.findByRole("heading", { name: /couldn't confirm your device location/i })
+		).toBeVisible()
+		expect(verifyLocationMutate).not.toHaveBeenCalled()
+		expect(onVerifiedChange).not.toHaveBeenCalledWith(true)
+		expect(screen.queryByRole("button", { name: "Use precise location" })).not.toBeInTheDocument()
+	})
+
+	it("keeps the location prompt when GPS is denied without a confirmed VPN", async () => {
+		mockUseQuickVpnCheck.mockReturnValue({
+			vpnCheckResult: {
+				checked: true,
+				isVpn: false,
+				decision: "warn",
+				gateMode: "gps_first",
+				reason: "reputation_flag",
+				reputationFlagged: true,
+			},
+			browserPublicIp: "203.0.113.10",
+			isChecking: false,
+			performVpnCheck,
+			resetVpnCheck,
+		})
+		mockUseGeolocation.mockReturnValue({
+			position: null,
+			bestPosition: null,
+			error: {
+				code: 1,
+				message: "denied",
+				PERMISSION_DENIED: 1,
+				POSITION_UNAVAILABLE: 2,
+				TIMEOUT: 3,
+			},
+			isLoading: false,
+			isTimedOut: false,
+			clearWatch: vi.fn(),
+		})
+
+		renderLobby()
+
+		expect(await screen.findByRole("button", { name: "Use precise location" })).toBeVisible()
+		expect(
+			screen.queryByRole("heading", { name: /couldn't confirm your device location/i })
+		).not.toBeInTheDocument()
+	})
+
+	it("does not hard-block a GPS-PH warning when WebRTC sees another address", async () => {
+		vi.mocked(isTrustedServerIpForWebrtc).mockReturnValue(true)
+		verifyLocationMutate.mockImplementation((_input, opts) => {
+			opts.onSuccess({
+				allowed: true,
+				reason: "in_philippines",
+				gateMode: "gps_first",
+				vpnDecision: "warn",
+				clientIp: "203.0.113.10",
+				details: { isInPhilippines: true, countryCode: "PH" },
+				ipApiDetails: {
+					checked: true,
+					isProxy: true,
+					countryCode: "SG",
+					isp: "Cloudflare",
+					org: "Cloudflare WARP",
+				},
+				vpnDetails: { proxy: "yes", type: "VPN", isocode: "SG", organisation: "Cloudflare WARP" },
+			})
+		})
+		mockUseQuickVpnCheck.mockReturnValue({
+			vpnCheckResult: {
+				checked: true,
+				isVpn: false,
+				decision: "warn",
+				gateMode: "gps_first",
+				reason: "confirmed_vpn",
+				warning:
+					"We couldn't confirm your location from your network. We'll check with your device location instead.",
+			},
+			browserPublicIp: "203.0.113.10",
+			isChecking: false,
+			performVpnCheck,
+			resetVpnCheck,
+		})
+		mockUseGeolocation.mockReturnValue({
+			position: mockPosition(40),
+			bestPosition: mockPosition(40),
+			error: null,
+			isLoading: false,
+			isTimedOut: false,
+			clearWatch: vi.fn(),
+		})
+		mockUseWebrtcLeakDetection.mockReturnValue({
+			isLeaking: true,
+			leakedIps: ["198.51.100.10"],
+			expectedIp: "203.0.113.10",
+			isLoading: false,
+		})
+		const onVerifiedChange = vi.fn()
+
+		render(
+			<LobbyLocationBlocker
+				appointmentId="apt-1"
+				role="client"
+				livenessVerified
+				onVerifiedChange={onVerifiedChange}
+			/>
+		)
+
+		await waitFor(() => {
+			expect(onVerifiedChange).toHaveBeenCalledWith(true)
+		})
+		expect(
+			screen.queryByRole("heading", { name: /couldn't match your network/i })
+		).not.toBeInTheDocument()
+		expect(
+			screen.queryByRole("heading", { name: /outside the Philippines/i })
+		).not.toBeInTheDocument()
 	})
 })

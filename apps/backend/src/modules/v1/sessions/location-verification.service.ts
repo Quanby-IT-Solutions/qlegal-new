@@ -5,6 +5,7 @@ import { and, desc, eq, gte, isNull } from "drizzle-orm"
 import type { Request } from "express"
 
 import type {
+	CheckVpnInput,
 	CheckVpnResult,
 	DisputeVpnBlockInput,
 	DisputeVpnBlockResult,
@@ -12,6 +13,9 @@ import type {
 	LocationReason,
 	VerifyLocationInput,
 	VerifyLocationResult,
+	VerifyUploadLocationInput,
+	VpnGateDecision,
+	VpnGateMode,
 } from "@repo/contracts"
 import {
 	appointments,
@@ -25,24 +29,63 @@ import {
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
-import { recordLocationVerdict } from "@/common/metrics/observe-location-verdict"
+import {
+	recordLocationAdvisorySignal,
+	recordLocationVerdict,
+	recordUploadLocationEvent,
+} from "@/common/metrics/observe-location-verdict"
 import type { QlegalRole, QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env } from "@/config/env.config"
 
-import { resolveEffectiveClientIp } from "./lib/get-client-ip"
+import {
+	resolveEffectiveClientIp,
+	resolveHardenedEffectiveClientIp,
+	type EffectiveClientIpResult,
+	type TrustedProxyConfig,
+} from "./lib/get-client-ip"
 import { getCountryFromCoordinates } from "./lib/google-maps-geocode"
 import { checkIpApi, type IpApiCheckResult } from "./lib/ip-api-client"
 import {
-	verifyLocationForRole,
 	type LocationVerificationResult,
 	type QlegalRoleForLocation,
 } from "./lib/location-verification"
-import { checkVpnStatus, type ProxyCheckIpData } from "./lib/proxycheck-client"
+import { decidePhilippinesLocation } from "./lib/philippines-location-decision"
+import { checkVpnStatus, type ProxyCheckIpData, type VpnCheckResult } from "./lib/proxycheck-client"
 import { isSessionDevRelaxLocation } from "./lib/session-dev-relax-location"
-import { isVpnOrProxyActive, resolveIpCountryCode, vpnDetectionIpInfo } from "./lib/vpn-detection"
+import { UPLOAD_LOCATION_AUDIT_EVENT } from "./lib/upload-location-guard"
+import {
+	decideGpsFirstVerify,
+	decideQuickVpnCheck,
+	GPS_FIRST_NETWORK_WARNING,
+	isVpnOrProxyActive,
+	resolveIpCountryCode,
+	vpnDetectionIpInfo,
+	vpnProviderSummary,
+	type VpnPolicyDecision,
+} from "./lib/vpn-detection"
 
 const SESSION_LOCATION_AUDIT_EVENT = "session_location_verify"
 const SESSION_LOCATION_DISPUTE_AUDIT_EVENT = "session_location_vpn_disputed"
+/** What a verification attempt is recorded against: a lobby appointment, or a client upload. */
+type VerificationTarget = { kind: "appointment"; appointmentId: string } | { kind: "upload" }
+
+interface VerificationRunParams {
+	ctx: QlegalSessionContext
+	req: Request
+	latitude: number
+	longitude: number
+	accuracyMeters?: number
+	browserPublicIp?: string
+	vpnDetectionEnabled: boolean
+	target: VerificationTarget
+	/** Log fragment identifying the target, e.g. `appointmentId=…`. */
+	scope: string
+	resolveClientIp: (
+		req: Request,
+		browserPublicIp?: string | null,
+		config?: TrustedProxyConfig
+	) => EffectiveClientIpResult
+}
 
 interface SessionLocationAuditPayload {
 	appointmentId?: string
@@ -56,6 +99,22 @@ interface SessionLocationAuditPayload {
 	details?: VerifyLocationResult["details"]
 	vpnDetails?: unknown
 	ipApiDetails?: unknown
+	stage?: "check_vpn" | "verify_location"
+	decision?: VpnGateDecision
+	gateMode?: VpnGateMode
+	reputationFlagged?: boolean
+	/** Policy reason (`confirmed_vpn_gps_ph`, `ip_country_mismatch_gps_ph`, …). */
+	vpnReason?: string | null
+	providerSummary?: unknown
+	vpnWarning?: string | null
+}
+
+/** Drop the country fields (name and ISO code) from a proxycheck record before it leaves the server. */
+function withoutProviderCountry(data: ProxyCheckIpData | null): ProxyCheckIpData | null {
+	if (!data) return data
+	// eslint-disable-next-line @typescript-eslint/no-unused-vars
+	const { country, isocode, ...rest } = data
+	return rest
 }
 
 async function checkIpReputation(ip: string) {
@@ -74,6 +133,38 @@ async function checkIpReputation(ip: string) {
  * rules. `none` and unknown roles fall through to PRINCIPAL semantics so we
  * never accidentally lock anyone out who has somehow made it into the lobby.
  */
+function readVpnGateMode(): VpnGateMode {
+	return env.SESSION_VPN_GATE_MODE === "strict" ? "strict" : "gps_first"
+}
+
+function trustedProxyConfig(): TrustedProxyConfig {
+	const hops = env.SESSION_TRUSTED_PROXY_HOPS
+	const raw = env.SESSION_TRUSTED_PROXY_CIDRS
+	const cidrs =
+		typeof raw === "string"
+			? raw
+					.split(",")
+					.map(entry => entry.trim())
+					.filter(Boolean)
+			: undefined
+	return {
+		hops: typeof hops === "number" && hops >= 1 ? hops : 1,
+		cidrs: cidrs && cidrs.length > 0 ? cidrs : undefined,
+	}
+}
+
+/**
+ * Rows the dispute button can attach to. Includes pre-GPS warnings, because that
+ * check used to block without writing `reason: vpn_detected` and the modal then
+ * answered "No recent VPN block found".
+ */
+function isDisputableVpnAudit(payload: SessionLocationAuditPayload): boolean {
+	if (payload.reason === "vpn_detected" || payload.decision === "block") return true
+	if (payload.stage === "check_vpn" && payload.decision === "warn") return true
+	if (payload.stage === "check_vpn" && payload.reputationFlagged === true) return true
+	return false
+}
+
 function mapRoleForLocation(role: QlegalSessionContext["role"]): QlegalRoleForLocation {
 	if (role === "enp") return "enp"
 	if (role === "client") return "client"
@@ -96,7 +187,53 @@ export class LocationVerificationService {
 		}
 
 		const access = await this.assertAppointmentAccess(ctx.userId, input.appointmentId, ctx)
+		const isConsultation = access.appointmentPurpose === "consultation"
 
+		return this.runVerification({
+			ctx,
+			req,
+			latitude: input.latitude,
+			longitude: input.longitude,
+			accuracyMeters: input.accuracyMeters,
+			browserPublicIp: input.browserPublicIp,
+			vpnDetectionEnabled: !isConsultation && env.SESSION_VPN_DETECTION_ENABLED === "true",
+			target: { kind: "appointment", appointmentId: input.appointmentId },
+			scope: `appointmentId=${input.appointmentId}`,
+			resolveClientIp: resolveEffectiveClientIp,
+		})
+	}
+
+	/**
+	 * Upload-scoped verification (client document upload, notarization only). Same geocode,
+	 * PH-country decision and VPN lanes as {@link verifyLocation}, but with no appointment: the
+	 * caller only needs to be authenticated. Every attempt is recorded as an `upload_location_verify`
+	 * audit row (allowed or not), whether or not server enforcement is enabled, so turning the flag
+	 * on later needs no re-verification. Uses the hardened client-IP helper.
+	 */
+	async verifyUploadLocation(
+		ctx: QlegalSessionContext | null,
+		req: Request,
+		input: VerifyUploadLocationInput
+	): Promise<VerifyLocationResult> {
+		if (!ctx?.userId) {
+			throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		}
+
+		return this.runVerification({
+			ctx,
+			req,
+			latitude: input.latitude,
+			longitude: input.longitude,
+			accuracyMeters: input.accuracyMeters,
+			browserPublicIp: input.browserPublicIp,
+			vpnDetectionEnabled: env.SESSION_VPN_DETECTION_ENABLED === "true",
+			target: { kind: "upload" },
+			scope: "scope=upload",
+			resolveClientIp: resolveHardenedEffectiveClientIp,
+		})
+	}
+
+	private async runVerification(params: VerificationRunParams): Promise<VerifyLocationResult> {
 		if (isSessionDevRelaxLocation(env.NODE_ENV, env.SESSION_DEV_RELAX_LOCATION)) {
 			return {
 				allowed: true,
@@ -105,49 +242,53 @@ export class LocationVerificationService {
 			}
 		}
 
-		const { latitude, longitude, accuracyMeters, appointmentId } = input
+		const { ctx, req, latitude, longitude, accuracyMeters, browserPublicIp, target, scope } = params
 		const userId = ctx.userId
 		const role = mapRoleForLocation(ctx.role)
 		const timestamp = new Date().toISOString()
 		const requestId = randomUUID()
 		const maxAccuracy = env.SESSION_GPS_MAX_ACCURACY_M
 		const requireCountry = env.SESSION_REQUIRE_COUNTRY.toUpperCase()
-		const isConsultation = access.appointmentPurpose === "consultation"
-		const vpnDetectionEnabled = !isConsultation && env.SESSION_VPN_DETECTION_ENABLED === "true"
+		const vpnDetectionEnabled = params.vpnDetectionEnabled
 
 		let ipData: ProxyCheckIpData | null = null
 		let ipApiData: IpApiCheckResult | null = null
 		let clientIp: string | null = null
+		let storedVpnCheck: VpnCheckResult | null = null
+		const gateMode = readVpnGateMode()
+		const appointmentId = target.kind === "appointment" ? target.appointmentId : undefined
 
 		try {
 			if (accuracyMeters !== undefined && accuracyMeters > maxAccuracy) {
-				this.log.warn(
-					`GPS_ACCURACY_ADVISORY userId=${userId} appointmentId=${appointmentId} accuracy=${accuracyMeters}m`
-				)
+				this.log.warn(`GPS_ACCURACY_ADVISORY userId=${userId} ${scope} accuracy=${accuracyMeters}m`)
 			}
 
 			let browserIpCountryCode: string | null = null
+			let pathMismatchFlagged = false
 			if (vpnDetectionEnabled) {
-				const effective = resolveEffectiveClientIp(req, input.browserPublicIp)
+				const effective = params.resolveClientIp(req, browserPublicIp, trustedProxyConfig())
 				clientIp = effective.ip
 
 				if (effective.ipPathMismatch && effective.browserIp) {
 					this.log.warn(
-						`VPN_IP_PATH_MISMATCH userId=${userId} appointmentId=${appointmentId} headerIp=${effective.headerIp} browserIp=${effective.browserIp}`
+						`VPN_IP_PATH_MISMATCH userId=${userId} ${scope} headerIp=${effective.headerIp} browserIp=${effective.browserIp}`
 					)
 					const browserCheck = await checkIpReputation(effective.browserIp)
 					browserIpCountryCode = browserCheck.countryCode
 
-					if (browserCheck.isVpn) {
+					if (gateMode === "strict" && browserCheck.isVpn) {
 						const result: VerifyLocationResult = {
 							allowed: false,
 							reason: "vpn_detected",
 							vpnDetails: browserCheck.ipData,
 							ipApiDetails: browserCheck.ipApiData,
 							clientIp: effective.browserIp,
+							gateMode,
+							vpnDecision: "block",
 							debugInfo: {
 								errorCode: "VPN_IP_PATH_MISMATCH",
-								errorMessage: `Server saw ${effective.headerIp} but browser egress ${effective.browserIp} is a VPN/proxy`,
+								// Addresses stay in the VPN_IP_PATH_MISMATCH server log, not in the response.
+								errorMessage: "The network path of this request matches a VPN or proxy",
 								userMessage: "Turn off your VPN or proxy before verifying location.",
 								suggestedAction:
 									"Disconnect VPN or proxy services and browser proxy extensions, then tap Try again.",
@@ -155,32 +296,47 @@ export class LocationVerificationService {
 								requestId,
 							},
 						}
-						await this.emitAudit(ctx, result, {
-							appointmentId,
+						return this.emitAudit(ctx, result, {
+							target,
 							clientIp: effective.browserIp,
 							ipApiData: browserCheck.ipApiData,
 							ipData: browserCheck.ipData,
 							requestId,
 							accuracyMeters,
+							decision: "block",
+							reputationFlagged: true,
 						})
-						return result
+					}
+
+					if (gateMode === "gps_first" && browserCheck.isVpn) {
+						pathMismatchFlagged = true
+						this.logVpnDecision({
+							action: "warning",
+							mode: gateMode,
+							stage: "verify_location",
+							userId,
+							appointmentId,
+							clientIp: effective.browserIp,
+							reason: "ip_path_mismatch",
+							ipApi: browserCheck.ipApiData,
+							proxycheck: browserCheck.vpnCheck,
+						})
 					}
 				}
 
 				if (!clientIp) {
-					this.log.warn(
-						`CLIENT_IP_UNKNOWN userId=${userId} appointmentId=${appointmentId} timestamp=${timestamp}`
-					)
+					this.log.warn(`CLIENT_IP_UNKNOWN userId=${userId} ${scope} timestamp=${timestamp}`)
 				}
 
 				if (clientIp) {
 					ipApiData = await checkIpApi(clientIp)
 					const vpnCheck = await checkVpnStatus(clientIp)
+					storedVpnCheck = vpnCheck
 					ipData = vpnCheck.ipData
 
-					if (isVpnOrProxyActive(ipApiData, vpnCheck)) {
+					if (gateMode === "strict" && isVpnOrProxyActive(ipApiData, vpnCheck)) {
 						this.log.log(
-							`VPN_DETECTED userId=${userId} appointmentId=${appointmentId} clientIp=${clientIp} proxycheck=${vpnCheck.isVpn} ipApiProxy=${ipApiData.isProxy}`
+							`VPN_DETECTED userId=${userId} ${scope} clientIp=${clientIp} proxycheck=${vpnCheck.isVpn} ipApiProxy=${ipApiData.isProxy}`
 						)
 						const result: VerifyLocationResult = {
 							allowed: false,
@@ -188,20 +344,23 @@ export class LocationVerificationService {
 							vpnDetails: ipData,
 							ipApiDetails: ipApiData,
 							clientIp: clientIp ?? undefined,
+							gateMode,
+							vpnDecision: "block",
 						}
-						await this.emitAudit(ctx, result, {
-							appointmentId,
+						return this.emitAudit(ctx, result, {
+							target,
 							clientIp,
 							ipApiData,
 							ipData,
 							requestId,
 							accuracyMeters,
+							decision: "block",
+							reputationFlagged: true,
 						})
-						return result
 					}
 
 					if (!ipApiData.checked && !vpnCheck.checked) {
-						this.log.warn(`VPN_CHECK_UNAVAILABLE userId=${userId} appointmentId=${appointmentId}`)
+						this.log.warn(`VPN_CHECK_UNAVAILABLE userId=${userId} ${scope}`)
 					}
 				}
 			}
@@ -212,27 +371,26 @@ export class LocationVerificationService {
 			if (!countryCode) {
 				const status = error?.status ?? "UNKNOWN"
 				const message = error?.message ?? "Unable to determine country from coordinates"
+				// The provider's raw error_message is kept here, in the server log, and never returned.
 				this.log.error(
-					`GEOCODE_LOOKUP_FAILED status=${status} statusCode=${error?.statusCode ?? "n/a"} userId=${userId} appointmentId=${appointmentId}`
+					`GEOCODE_LOOKUP_FAILED status=${status} statusCode=${error?.statusCode ?? "n/a"} userId=${userId} ${scope} requestId=${requestId} providerMessage=${JSON.stringify(message)}`
 				)
 
 				const result = this.buildGeocodingErrorResult({
 					status,
-					message,
 					formattedAddress,
 					timestamp,
 					requestId,
 					clientIp,
 				})
-				await this.emitAudit(ctx, result, {
-					appointmentId,
+				return this.emitAudit(ctx, result, {
+					target,
 					clientIp,
 					ipApiData,
 					ipData,
 					requestId,
 					accuracyMeters,
 				})
-				return result
 			}
 
 			const gpsCountryCode = countryCode.toUpperCase()
@@ -248,19 +406,96 @@ export class LocationVerificationService {
 					? networkCountryCode
 					: null
 
-			if (ipCountryCode) {
+			let pendingVpn: VpnPolicyDecision | null = null
+			if (vpnDetectionEnabled && gateMode === "gps_first") {
+				pendingVpn = decideGpsFirstVerify({
+					ipApi: ipApiData,
+					proxycheck: storedVpnCheck,
+					gpsCountry: countryCode,
+					requireCountry,
+				})
+				if (pathMismatchFlagged && pendingVpn.decision === "allow") {
+					pendingVpn = {
+						...pendingVpn,
+						decision: "warn",
+						reputationFlagged: true,
+						reason: "ip_path_mismatch",
+					}
+				}
+				if (pendingVpn.decision === "block") {
+					const errorCode = pendingVpn.errorCode ?? "VPN_DETECTED"
+					this.logVpnDecision({
+						action: "block",
+						mode: gateMode,
+						stage: "verify_location",
+						userId,
+						appointmentId,
+						clientIp,
+						reason: pendingVpn.reason,
+						ipApi: ipApiData,
+						proxycheck: storedVpnCheck,
+					})
+					const outsideCountry = errorCode === "VPN_CONFIRMED_OUTSIDE_COUNTRY"
+					const gpsUnavailable = errorCode === "VPN_CONFIRMED_GPS_UNAVAILABLE"
+					const result: VerifyLocationResult = {
+						allowed: false,
+						reason: "vpn_detected",
+						vpnDetails: ipData,
+						ipApiDetails: ipApiData,
+						clientIp: clientIp ?? undefined,
+						gateMode,
+						vpnDecision: "block",
+						debugInfo: {
+							errorCode,
+							errorMessage: outsideCountry
+								? "Confirmed VPN or TOR exit while the device is outside the required country"
+								: gpsUnavailable
+									? "Confirmed VPN or TOR exit and the device did not provide a location"
+									: "Network country does not match GPS country",
+							userMessage: outsideCountry
+								? "Your device location is outside the Philippines. Entry stays blocked while this network is a VPN or TOR exit."
+								: gpsUnavailable
+									? "We couldn't confirm a device location in the Philippines, and this network is a VPN or TOR exit."
+									: "Your network and your device location don't agree. Turn off any VPN or private relay, then try again. If you aren't using one, use the report option.",
+							suggestedAction: outsideCountry
+								? "Try again from inside the Philippines. Turn off any VPN or private relay if you are using one."
+								: "Turn off VPN, iCloud Private Relay, or Cloudflare WARP, allow location access, then try again.",
+							timestamp,
+							requestId,
+						},
+					}
+					return this.emitAudit(ctx, result, {
+						target,
+						clientIp,
+						ipApiData,
+						ipData,
+						requestId,
+						accuracyMeters,
+						decision: "block",
+						reputationFlagged: true,
+						vpnReason: pendingVpn.reason,
+					})
+				}
+			}
+
+			if (gateMode === "strict" && ipCountryCode) {
 				this.log.warn(
-					`VPN_COUNTRY_MISMATCH userId=${userId} appointmentId=${appointmentId} ipCountry=${ipCountryCode} geoCountry=${countryCode} clientIp=${clientIp ?? "unknown"}`
+					`VPN_COUNTRY_MISMATCH userId=${userId} ${scope} ipCountry=${ipCountryCode} geoCountry=${countryCode} clientIp=${clientIp ?? "unknown"}`
 				)
 				const result: VerifyLocationResult = {
 					allowed: false,
 					reason: "vpn_detected",
-					vpnDetails: ipData,
-					ipApiDetails: ipApiData,
+					// The detected network country is never returned: the audit row below keeps the
+					// full provider data, the response carries it with the country fields removed.
+					vpnDetails: withoutProviderCountry(ipData),
+					ipApiDetails: ipApiData ? { ...ipApiData, countryCode: null } : ipApiData,
 					clientIp: clientIp ?? undefined,
+					gateMode,
+					vpnDecision: "block",
 					debugInfo: {
 						errorCode: "VPN_COUNTRY_MISMATCH",
-						errorMessage: `Network country (${ipCountryCode}) does not match GPS country (${countryCode.toUpperCase()})`,
+						// The detected countries stay in the VPN_COUNTRY_MISMATCH server log only.
+						errorMessage: "Network location does not match device location",
 						userMessage:
 							"Turn off your VPN or proxy. Your network location and GPS location must match.",
 						suggestedAction:
@@ -269,24 +504,24 @@ export class LocationVerificationService {
 						requestId,
 					},
 				}
-				await this.emitAudit(ctx, result, {
-					appointmentId,
+				return this.emitAudit(ctx, result, {
+					target,
 					clientIp,
 					ipApiData,
 					ipData,
 					requestId,
 					accuracyMeters,
 				})
-				return result
 			}
 
-			const isInRequiredCountry = countryCode.toUpperCase() === requireCountry
-			const verification: LocationVerificationResult = verifyLocationForRole(
+			const verification: LocationVerificationResult = decidePhilippinesLocation({
 				role,
 				latitude,
 				longitude,
-				isInRequiredCountry
-			)
+				accuracyMeters,
+				countryCode,
+				requiredCountry: requireCountry,
+			})
 
 			if (verification.details) {
 				verification.details.countryCode = countryCode
@@ -298,48 +533,66 @@ export class LocationVerificationService {
 				}
 			}
 
+			const vpnWarning = pendingVpn?.decision === "warn" ? GPS_FIRST_NETWORK_WARNING : undefined
+			if (pendingVpn?.decision === "warn") {
+				recordLocationAdvisorySignal("vpn_gate_warning")
+				this.logVpnDecision({
+					action: "warning",
+					mode: gateMode,
+					stage: "verify_location",
+					userId,
+					appointmentId,
+					clientIp,
+					reason: pendingVpn.reason,
+					ipApi: ipApiData,
+					proxycheck: storedVpnCheck,
+				})
+			}
+
 			const result: VerifyLocationResult = {
 				...verification,
 				ipApiDetails: ipApiData,
 				parsedAddress: parsedAddress ?? null,
 				clientIp: clientIp ?? undefined,
+				gateMode: vpnDetectionEnabled ? gateMode : undefined,
+				vpnDecision: pendingVpn?.decision,
+				vpnWarning,
 			}
-			await this.emitAudit(ctx, result, {
-				appointmentId,
+			return this.emitAudit(ctx, result, {
+				target,
 				clientIp,
 				ipApiData,
 				ipData,
 				requestId,
 				accuracyMeters,
 				countryCode,
+				decision: pendingVpn?.decision,
+				reputationFlagged: pendingVpn?.reputationFlagged,
+				vpnReason: pendingVpn?.reason ?? null,
 			})
-			return result
 		} catch (error) {
-			this.log.error(
-				`SERVER_ERROR userId=${userId} appointmentId=${appointmentId} requestId=${requestId}`,
-				error
-			)
+			this.log.error(`SERVER_ERROR userId=${userId} ${scope} requestId=${requestId}`, error)
 			const result: VerifyLocationResult = {
 				allowed: false,
 				reason: "server_error",
 				debugInfo: {
 					errorCode: "SERVER_ERROR",
-					errorMessage: error instanceof Error ? error.message : "Unknown server error",
+					// The cause is in the SERVER_ERROR log above, never in the response.
+					errorMessage: "Unexpected server error",
 					userMessage: "An unexpected server error occurred during location verification.",
 					suggestedAction: "Please retry. If the issue persists, contact support.",
 					timestamp,
 					requestId,
 				},
 			}
-			await this.emitAudit(ctx, result, {
-				appointmentId,
+			return this.emitAudit(ctx, result, {
+				target,
 				clientIp,
 				ipApiData,
 				ipData,
 				requestId,
 				accuracyMeters,
 			})
-			return result
 		}
 	}
 
@@ -380,18 +633,81 @@ export class LocationVerificationService {
 		}
 	}
 
-	async checkVpn(req: Request, browserPublicIp?: string): Promise<CheckVpnResult> {
-		if (env.SESSION_VPN_DETECTION_ENABLED !== "true") {
-			return {
-				checked: false,
-				isVpn: false,
-				message: "VPN detection is disabled",
-				ipInfo: null,
-			}
+	async checkVpn(
+		ctx: QlegalSessionContext | null,
+		req: Request,
+		input: CheckVpnInput = {}
+	): Promise<CheckVpnResult> {
+		if (!ctx?.userId) {
+			throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		}
+		if (input.appointmentId) {
+			await this.assertAppointmentAccess(ctx.userId, input.appointmentId, ctx)
 		}
 
-		const effective = resolveEffectiveClientIp(req, browserPublicIp)
+		const gateMode = readVpnGateMode()
+		const requestId = randomUUID()
+		const browserPublicIp = input.browserPublicIp
+
+		const finish = async (
+			result: CheckVpnResult,
+			audit: {
+				clientIp: string | null
+				ipApi: IpApiCheckResult | null
+				proxycheck: VpnCheckResult | null
+			}
+		): Promise<CheckVpnResult> => {
+			const decision = result.decision ?? "allow"
+			this.logVpnDecision({
+				action:
+					decision === "block"
+						? "block"
+						: decision === "warn"
+							? "warning"
+							: decision === "inconclusive"
+								? "inconclusive"
+								: "allow",
+				mode: gateMode,
+				stage: "check_vpn",
+				userId: ctx.userId,
+				appointmentId: input.appointmentId,
+				clientIp: audit.clientIp,
+				reason: result.reason ?? decision,
+				ipApi: audit.ipApi,
+				proxycheck: audit.proxycheck,
+			})
+			await this.emitCheckVpnAudit(ctx, result, {
+				appointmentId: input.appointmentId,
+				clientIp: audit.clientIp,
+				ipApi: audit.ipApi,
+				proxycheck: audit.proxycheck,
+				requestId,
+			})
+			return result
+		}
+
+		if (env.SESSION_VPN_DETECTION_ENABLED !== "true") {
+			return finish(
+				{
+					checked: false,
+					isVpn: false,
+					message: "VPN detection is disabled",
+					ipInfo: null,
+					gateMode,
+					decision: "allow",
+					reputationFlagged: false,
+					warning: null,
+					reason: "detection_disabled",
+				},
+				{ clientIp: null, ipApi: null, proxycheck: null }
+			)
+		}
+
+		const effective = resolveEffectiveClientIp(req, browserPublicIp, trustedProxyConfig())
 		const clientIp = effective.ip
+		let pathMismatchFlagged = false
+		let pathIpApi: IpApiCheckResult | null = null
+		let pathProxycheck: VpnCheckResult | null = null
 
 		if (effective.ipPathMismatch && effective.browserIp) {
 			this.log.warn(
@@ -399,45 +715,85 @@ export class LocationVerificationService {
 			)
 			const browserCheck = await checkIpReputation(effective.browserIp)
 			if (browserCheck.isVpn) {
-				return {
-					checked: true,
-					isVpn: true,
-					ipInfo: vpnDetectionIpInfo(browserCheck.ipApiData, browserCheck.vpnCheck),
+				pathMismatchFlagged = true
+				pathIpApi = browserCheck.ipApiData
+				pathProxycheck = browserCheck.vpnCheck
+				if (gateMode === "strict") {
+					return finish(
+						{
+							checked: true,
+							isVpn: true,
+							ipInfo: vpnDetectionIpInfo(browserCheck.ipApiData, browserCheck.vpnCheck),
+							gateMode,
+							decision: "block",
+							reputationFlagged: true,
+							warning: null,
+							reason: "ip_path_mismatch",
+						},
+						{
+							clientIp: effective.browserIp,
+							ipApi: browserCheck.ipApiData,
+							proxycheck: browserCheck.vpnCheck,
+						}
+					)
 				}
 			}
 		}
 
 		if (!clientIp) {
-			return { checked: false, isVpn: false, message: "Could not determine client IP" }
+			return finish(
+				{
+					checked: false,
+					isVpn: false,
+					message: "Could not determine client IP",
+					ipInfo: null,
+					gateMode,
+					decision: "inconclusive",
+					reputationFlagged: false,
+					warning: null,
+					reason: "client_ip_unknown",
+				},
+				{ clientIp: null, ipApi: pathIpApi, proxycheck: pathProxycheck }
+			)
 		}
 
-		const ipApiCheckResult = await checkIpApi(clientIp)
-		const vpnCheckResult = await checkVpnStatus(clientIp)
-
-		if (isVpnOrProxyActive(ipApiCheckResult, vpnCheckResult)) {
-			return {
-				checked: true,
-				isVpn: true,
-				ipInfo: vpnDetectionIpInfo(ipApiCheckResult, vpnCheckResult),
+		const ipApiCheckResult =
+			pathIpApi && clientIp === effective.browserIp ? pathIpApi : await checkIpApi(clientIp)
+		const vpnCheckResult =
+			pathProxycheck && clientIp === effective.browserIp
+				? pathProxycheck
+				: await checkVpnStatus(clientIp)
+		let policy = decideQuickVpnCheck(ipApiCheckResult, vpnCheckResult, gateMode)
+		if (gateMode === "gps_first" && pathMismatchFlagged && policy.decision === "allow") {
+			policy = {
+				...policy,
+				decision: "warn",
+				reputationFlagged: true,
+				reason: "ip_path_mismatch",
 			}
 		}
-
-		if (!vpnCheckResult.checked && !ipApiCheckResult.checked) {
+		const hardBlock = policy.decision === "block"
+		const warning = policy.decision === "warn" ? GPS_FIRST_NETWORK_WARNING : null
+		if (policy.decision === "inconclusive") {
 			this.log.warn(
 				`VPN check inconclusive for ${clientIp}: ip-api=${ipApiCheckResult.message ?? "unknown"}, proxycheck=${vpnCheckResult.message ?? "unknown"}`
 			)
-			return {
-				checked: true,
-				isVpn: false,
-				ipInfo: vpnDetectionIpInfo(ipApiCheckResult, vpnCheckResult),
-			}
 		}
 
-		return {
-			checked: true,
-			isVpn: false,
-			ipInfo: null,
-		}
+		return finish(
+			{
+				checked: true,
+				isVpn: hardBlock,
+				ipInfo:
+					policy.decision === "allow" ? null : vpnDetectionIpInfo(ipApiCheckResult, vpnCheckResult),
+				gateMode,
+				decision: policy.decision,
+				reputationFlagged: policy.reputationFlagged,
+				warning,
+				reason: policy.reason,
+			},
+			{ clientIp, ipApi: ipApiCheckResult, proxycheck: vpnCheckResult }
+		)
 	}
 
 	/**
@@ -725,13 +1081,12 @@ export class LocationVerificationService {
 
 	private buildGeocodingErrorResult(args: {
 		status: string
-		message: string
 		formattedAddress: string | null
 		timestamp: string
 		requestId: string
 		clientIp: string | null
 	}): VerifyLocationResult {
-		const { status, message, formattedAddress, timestamp, requestId, clientIp } = args
+		const { status, formattedAddress, timestamp, requestId, clientIp } = args
 		const baseDetails = {
 			isInPhilippines: false,
 			formattedAddress: formattedAddress ?? undefined,
@@ -745,7 +1100,7 @@ export class LocationVerificationService {
 				details: baseDetails,
 				debugInfo: {
 					errorCode: "GOOGLE_MAPS_QUOTA_EXCEEDED",
-					errorMessage: message,
+					errorMessage: "Location lookup quota exceeded",
 					userMessage: "Location verification service is temporarily at capacity.",
 					suggestedAction: "Please retry in a few minutes or contact support if this persists.",
 					timestamp,
@@ -763,7 +1118,7 @@ export class LocationVerificationService {
 				details: baseDetails,
 				debugInfo: {
 					errorCode: "GOOGLE_MAPS_REQUEST_DENIED",
-					errorMessage: message,
+					errorMessage: "Location lookup request was denied",
 					userMessage: "Location service configuration is currently unavailable.",
 					suggestedAction:
 						"Please contact support and share the request ID shown in technical details.",
@@ -800,7 +1155,7 @@ export class LocationVerificationService {
 				details: baseDetails,
 				debugInfo: {
 					errorCode: "LOCATION_SERVICE_NETWORK_ERROR",
-					errorMessage: message,
+					errorMessage: "Location lookup service could not be reached",
 					userMessage: "We could not reach the location verification service.",
 					suggestedAction: "Please check your connection and retry.",
 					timestamp,
@@ -817,7 +1172,7 @@ export class LocationVerificationService {
 			details: baseDetails,
 			debugInfo: {
 				errorCode: "GOOGLE_MAPS_API_ERROR",
-				errorMessage: message,
+				errorMessage: "Location lookup failed",
 				userMessage: "Location verification is temporarily unavailable.",
 				suggestedAction: "Please retry shortly.",
 				timestamp,
@@ -828,38 +1183,51 @@ export class LocationVerificationService {
 		}
 	}
 
+	/**
+	 * Persist the verdict as an audit row and return the verdict to hand back to the caller.
+	 *
+	 * Upload verdicts fail closed: the audit row IS the record server enforcement later looks up,
+	 * so an `allowed` verdict whose row could not be written must not reach the client as
+	 * verified (it would pass the web gate and then be rejected by the server). That case becomes
+	 * `server_error` with `allowed: false`. A verdict that was already a block is returned as is,
+	 * because its reason is more useful to the user than a generic error. Lobby verdicts keep the
+	 * old behavior: a failed write is logged and the verdict is returned unchanged.
+	 */
 	private async emitAudit(
 		ctx: QlegalSessionContext,
 		result: VerifyLocationResult,
 		extras: {
-			appointmentId: string
+			target: VerificationTarget
 			clientIp: string | null
 			ipApiData: IpApiCheckResult | null
 			ipData: ProxyCheckIpData | null
 			requestId: string
 			accuracyMeters: number | undefined
 			countryCode?: string
+			decision?: VpnGateDecision
+			reputationFlagged?: boolean
+			vpnReason?: string | null
 		}
-	): Promise<void> {
-		// Every outcome funnels through here, so it is the one place a verdict counter
-		// cannot drift out of sync with what was actually returned to the caller.
-		recordLocationVerdict({
-			reason: result.reason,
-			allowed: result.allowed,
-			errorCode: result.debugInfo?.errorCode ?? null,
-		})
+	): Promise<VerifyLocationResult> {
+		const { target } = extras
+		let final = result
 
 		try {
 			const subOrgId = ctx.subOrgIds[0] ?? null
+			const decision =
+				extras.decision ??
+				result.vpnDecision ??
+				(result.reason === "vpn_detected" && result.allowed === false ? "block" : undefined)
 			await db.insert(auditEvents).values({
 				id: randomUUID(),
 				actorUserId: ctx.userId,
 				subOrgId,
-				eventType: SESSION_LOCATION_AUDIT_EVENT,
-				targetTable: "appointments",
-				targetId: extras.appointmentId,
+				eventType:
+					target.kind === "upload" ? UPLOAD_LOCATION_AUDIT_EVENT : SESSION_LOCATION_AUDIT_EVENT,
+				targetTable: target.kind === "upload" ? "users" : "appointments",
+				targetId: target.kind === "upload" ? ctx.userId : target.appointmentId,
 				payload: {
-					appointmentId: extras.appointmentId,
+					...(target.kind === "appointment" ? { appointmentId: target.appointmentId } : {}),
 					allowed: result.allowed,
 					reason: result.reason,
 					countryCode: extras.countryCode ?? result.details?.countryCode ?? null,
@@ -872,6 +1240,133 @@ export class LocationVerificationService {
 					details: result.details ?? null,
 					vpnDetails: extras.ipData,
 					ipApiDetails: extras.ipApiData,
+					stage: "verify_location",
+					gateMode: result.gateMode ?? readVpnGateMode(),
+					decision,
+					reputationFlagged: extras.reputationFlagged ?? decision === "block",
+					vpnReason: extras.vpnReason ?? null,
+					providerSummary: vpnProviderSummary(extras.ipApiData, extras.ipData),
+					vpnWarning: result.vpnWarning ?? null,
+				},
+				occurredAt: new Date(),
+			})
+		} catch (error) {
+			this.log.error(
+				`Failed to emit ${target.kind === "upload" ? UPLOAD_LOCATION_AUDIT_EVENT : SESSION_LOCATION_AUDIT_EVENT} audit event`,
+				error
+			)
+			if (target.kind === "upload" && result.allowed) {
+				final = {
+					allowed: false,
+					reason: "server_error",
+					debugInfo: {
+						errorCode: "AUDIT_WRITE_FAILED",
+						errorMessage: "The upload location record could not be saved",
+						userMessage: "We couldn’t save your location check. Please try again.",
+						suggestedAction: "Please retry. If the issue persists, contact support.",
+						timestamp: new Date().toISOString(),
+						requestId: extras.requestId,
+					},
+				}
+			}
+		}
+
+		// Every outcome funnels through here, so it is the one place a verdict counter
+		// cannot drift out of sync with what was actually returned to the caller.
+		// Upload outcomes use their own counter so lobby VPN-rate alerts are not diluted.
+		if (target.kind === "upload") {
+			recordUploadLocationEvent({
+				event: final.allowed ? "verify_allowed" : "verify_blocked",
+				reason: final.reason,
+			})
+		} else {
+			recordLocationVerdict({
+				reason: final.reason,
+				allowed: final.allowed,
+				errorCode: final.debugInfo?.errorCode ?? null,
+			})
+		}
+		return final
+	}
+
+	private logVpnDecision(args: {
+		action: "block" | "warning" | "allow" | "inconclusive"
+		mode: VpnGateMode
+		stage: "check_vpn" | "verify_location"
+		userId: string
+		appointmentId?: string
+		clientIp: string | null
+		reason: string
+		ipApi: IpApiCheckResult | null
+		proxycheck: VpnCheckResult | null
+	}): void {
+		const summary = vpnProviderSummary(args.ipApi, args.proxycheck)
+		const line =
+			`VPN_DETECTED action=${args.action} mode=${args.mode} stage=${args.stage} ` +
+			`userId=${args.userId} appointmentId=${args.appointmentId ?? "none"} ` +
+			`clientIp=${args.clientIp ?? "unknown"} reason=${args.reason} ` +
+			`proxycheckProxy=${summary.proxycheck.proxy ?? "none"} proxycheckType=${summary.proxycheck.type ?? "none"} ` +
+			`ipApiProxy=${summary.ipApi.proxy === null ? "none" : String(summary.ipApi.proxy)}`
+		if (args.action === "allow") this.log.log(line)
+		else this.log.warn(line)
+	}
+
+	/** Every quick-check outcome, including a clean or inconclusive result. */
+	private async emitCheckVpnAudit(
+		ctx: QlegalSessionContext,
+		result: CheckVpnResult,
+		extras: {
+			appointmentId?: string
+			clientIp: string | null
+			ipApi: IpApiCheckResult | null
+			proxycheck: VpnCheckResult | null
+			requestId: string
+		}
+	): Promise<void> {
+		const decision = result.decision ?? "allow"
+		if (decision === "block") {
+			recordLocationVerdict({
+				reason: "vpn_detected",
+				allowed: false,
+				errorCode: result.reason ?? "VPN_DETECTED",
+			})
+		} else if (decision === "warn") {
+			recordLocationAdvisorySignal("vpn_gate_warning")
+		}
+
+		const reason =
+			decision === "block"
+				? "vpn_detected"
+				: decision === "warn"
+					? "vpn_warning"
+					: decision === "inconclusive"
+						? "vpn_check_inconclusive"
+						: "vpn_check_clean"
+
+		try {
+			await db.insert(auditEvents).values({
+				id: randomUUID(),
+				actorUserId: ctx.userId,
+				subOrgId: ctx.subOrgIds[0] ?? null,
+				eventType: SESSION_LOCATION_AUDIT_EVENT,
+				targetTable: "appointments",
+				targetId: extras.appointmentId ?? null,
+				payload: {
+					appointmentId: extras.appointmentId ?? null,
+					allowed: false,
+					reason,
+					clientIp: extras.clientIp,
+					requestId: extras.requestId,
+					errorCode: decision === "block" ? (result.reason ?? "VPN_DETECTED") : null,
+					stage: "check_vpn",
+					gateMode: result.gateMode ?? readVpnGateMode(),
+					decision,
+					reputationFlagged: result.reputationFlagged ?? false,
+					vpnReason: result.reason ?? null,
+					providerSummary: vpnProviderSummary(extras.ipApi, extras.proxycheck),
+					vpnDetails: extras.proxycheck?.ipData ?? null,
+					ipApiDetails: extras.ipApi,
+					vpnWarning: result.warning ?? null,
 				},
 				occurredAt: new Date(),
 			})
@@ -926,6 +1421,8 @@ export async function getRecentAllowedLocationAudit(
 		const payload = row.payload as SessionLocationAuditPayload | null
 		if (!payload) continue
 		if (payload.appointmentId && payload.appointmentId !== appointmentId) continue
+		// Quick VPN checks are not a location pass. A clean check must not unlock join.
+		if (payload.stage === "check_vpn") continue
 		if (payload.allowed === true) {
 			return { payload, occurredAt: row.occurredAt }
 		}
@@ -979,7 +1476,7 @@ async function findRecentVpnBlockAudit(
 		const payload = row.payload as SessionLocationAuditPayload | null
 		if (!payload) continue
 		if (payload.appointmentId && payload.appointmentId !== appointmentId) continue
-		if (payload.reason === "vpn_detected") {
+		if (isDisputableVpnAudit(payload)) {
 			return { payload, occurredAt: row.occurredAt }
 		}
 	}
@@ -995,6 +1492,7 @@ function describeVpnBlockEvidence(payload: SessionLocationAuditPayload): string 
 	const lines = [
 		`- Client IP: ${payload.clientIp ?? "unknown"}`,
 		`- Block code: ${payload.errorCode ?? "VPN_DETECTED"}`,
+		`- Gate: ${payload.gateMode ?? "unknown"} / ${payload.decision ?? payload.reason ?? "unknown"}`,
 		`- GPS country: ${payload.countryCode ?? "unknown"}`,
 	]
 
@@ -1008,7 +1506,7 @@ function describeVpnBlockEvidence(payload: SessionLocationAuditPayload): string 
 
 	if (proxycheck) {
 		lines.push(
-			`- proxycheck: provider=${String(proxycheck.provider ?? "?")} type=${String(proxycheck.type ?? "?")} proxy=${String(proxycheck.proxy ?? "?")} isocode=${String(proxycheck.isocode ?? "?")} asn=${String(proxycheck.asn ?? "?")}`
+			`- proxycheck: provider=${String(proxycheck.provider ?? "?")} organisation=${String(proxycheck.organisation ?? "?")} type=${String(proxycheck.type ?? "?")} proxy=${String(proxycheck.proxy ?? "?")} country=${String(proxycheck.country ?? "?")} isocode=${String(proxycheck.isocode ?? "?")} asn=${String(proxycheck.asn ?? "?")}`
 		)
 	} else {
 		lines.push("- proxycheck: not configured or no result recorded")

@@ -124,6 +124,7 @@ type ProfileFormState = {
 	firstName: string
 	middleName: string
 	lastName: string
+	suffix: string
 	email: string
 	phone: string
 	rollNumber: string
@@ -156,6 +157,7 @@ const PERSONAL_FIELDS: Array<keyof ProfileFormState> = [
 	"firstName",
 	"middleName",
 	"lastName",
+	"suffix",
 	"email",
 	"phone",
 	"residentialAddress",
@@ -190,6 +192,7 @@ function emptyProfileForm(): ProfileFormState {
 		firstName: "",
 		middleName: "",
 		lastName: "",
+		suffix: "",
 		email: "",
 		phone: "",
 		rollNumber: "",
@@ -222,6 +225,7 @@ function profileToForm(profile: UserProfile): ProfileFormState {
 		firstName: profile.firstName?.trim() ?? "",
 		middleName: profile.middleName?.trim() ?? "",
 		lastName: profile.lastName?.trim() ?? "",
+		suffix: profile.nameSuffix?.trim() ?? "",
 		email: profile.email,
 		phone: profile.phone ?? "",
 		rollNumber: profile.rollNumber ?? "",
@@ -456,6 +460,7 @@ export function ProfilePageContent({
 		const firstName = form.firstName.trim()
 		const middleName = form.middleName.trim()
 		const lastName = form.lastName.trim()
+		const suffix = form.suffix.trim()
 		if (!firstName || !lastName) {
 			toast.error("First name and last name are required.")
 			return false
@@ -471,6 +476,7 @@ export function ProfilePageContent({
 				firstName,
 				middleName,
 				lastName,
+				suffix,
 				phone: form.phone.trim(),
 				...(showAddress ? { residentialAddress: form.residentialAddress.trim() } : {}),
 				...(showPrincipalAddressParts
@@ -485,6 +491,7 @@ export function ProfilePageContent({
 				firstName,
 				middleName,
 				lastName,
+				suffix,
 				email: form.email,
 				phone: form.phone.trim(),
 				...(showAddress ? { residentialAddress: form.residentialAddress } : {}),
@@ -702,6 +709,16 @@ export function ProfilePageContent({
 								/>
 							</div>
 							<div className="space-y-1.5">
+								<Label htmlFor="p-suffix">Suffix (optional)</Label>
+								<Input
+									id="p-suffix"
+									value={form.suffix}
+									autoComplete="honorific-suffix"
+									placeholder="Jr., Sr., III"
+									onChange={e => update("suffix", sanitizeProfileName(e.target.value))}
+								/>
+							</div>
+							<div className="space-y-1.5">
 								<Label htmlFor="p-email">Email (cannot be changed)</Label>
 								<Input
 									id="p-email"
@@ -789,6 +806,7 @@ export function ProfilePageContent({
 							<ReadOnlyField label="First name" value={form.firstName} />
 							<ReadOnlyField label="Middle name" value={form.middleName} />
 							<ReadOnlyField label="Last name" value={form.lastName} />
+							<ReadOnlyField label="Suffix (optional)" value={form.suffix} />
 							<ReadOnlyField label="Email" value={form.email} />
 							<ReadOnlyField label="Phone" value={form.phone} />
 							{showPersonalAddress && isClient ? (
@@ -1269,7 +1287,7 @@ export function ProfilePageContent({
 				scheduleCard={
 					<EnpAvailabilityCalendarCard
 						title="Consultation schedule"
-						description="Open times appear to clients booking a consultation and repeat every week."
+						description="Click a day to set consultation open hours. Clients see these when booking a consultation."
 						purposes={["consultation"]}
 					/>
 				}
@@ -1303,8 +1321,9 @@ export function ProfilePageContent({
 				}
 				scheduleCard={
 					<EnpAvailabilityCalendarCard
-						title="Notarization availability"
-						description="Open times appear when clients book you and repeat every week."
+						title="Schedule & availability"
+						description="One calendar for both services. Click a day to set Notarization and Consultation hours separately."
+						purposes={["notarization", "consultation"]}
 					/>
 				}
 				personalInformationCard={personalInformationCard}

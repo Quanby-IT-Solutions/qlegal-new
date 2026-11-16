@@ -212,6 +212,7 @@ export class FilesController {
 			enpUserId: q.userId,
 			clientUserId: rawClientId.trim(),
 			clientEmail: typeof rawClientEmail === "string" ? rawClientEmail.trim() : undefined,
+			activeContext: q.activeContext,
 			file,
 		})
 	}
@@ -369,7 +370,7 @@ export class FilesController {
 	async uploadEnpCommissionCertificate(
 		@UploadedFile() file: Express.Multer.File | undefined,
 		@Req() req: Request
-	): Promise<{ fileObjectId: string; status: "pending" }> {
+	): Promise<{ fileObjectId: string; status: "pending" | "approved" }> {
 		if (!file) {
 			throw new BadRequestException("Multipart field `file` is required")
 		}

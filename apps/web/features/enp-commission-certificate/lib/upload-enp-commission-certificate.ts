@@ -29,10 +29,10 @@ async function readUploadErrorMessage(res: Response): Promise<string> {
 	return `Upload failed (${res.status})`
 }
 
-/** Uploads the applicant's commission status certificate and queues it for admin review. */
+/** Uploads / replaces the commission status certificate (pending review, or approved replace). */
 export async function uploadEnpCommissionCertificate(
 	file: File
-): Promise<{ fileObjectId: string }> {
+): Promise<{ fileObjectId: string; status: "pending" | "approved" }> {
 	const err = validateEnpCommissionCertificateFile(file)
 	if (err) throw new Error(err)
 
@@ -47,7 +47,13 @@ export async function uploadEnpCommissionCertificate(
 	})
 	if (!res.ok) throw new Error(await readUploadErrorMessage(res))
 
-	const data = (await res.json()) as { fileObjectId?: string }
+	const data = (await res.json()) as {
+		fileObjectId?: string
+		status?: "pending" | "approved"
+	}
 	if (!data.fileObjectId) throw new Error("Upload succeeded but no file id was returned")
-	return { fileObjectId: data.fileObjectId }
+	return {
+		fileObjectId: data.fileObjectId,
+		status: data.status === "approved" ? "approved" : "pending",
+	}
 }

@@ -69,13 +69,27 @@ export function documentExpectsNotarizedPdf(doc: RenNotarizedPdfGateDoc): boolea
 	return !isPreSigned || hasProject
 }
 
-/** Backend reports bytes are available enough to start fetching. */
+/** Vault storage, or a qsign seal that reports ready. Pre-signed mode alone is not enough. */
+export function notarizedPdfStoredOrQsignReady(input: {
+	notarizedStoredInDb?: boolean | null
+	notarizedPdfReady?: boolean | null
+	signingProvider?: string | null
+	attachmentHasQsignProject?: boolean | null
+}): boolean {
+	if (input.notarizedStoredInDb === true) return true
+	const qsign = input.attachmentHasQsignProject === true || input.signingProvider === "qsign"
+	return qsign && input.notarizedPdfReady === true
+}
+
+/** Backend reports sealed bytes are stored enough to start fetching. */
 export function documentNotarizedPdfFetchable(doc: RenNotarizedPdfGateDoc): boolean {
 	if (!documentExpectsNotarizedPdf(doc)) return false
-	const isPreSigned = documentIsPreSignedForNotarizedPdf(doc)
-	const sealedPdfStored = doc.signers?.notarizedStoredInDb === true
-	const qsignReady = documentIsQsignForNotarizedPdf(doc) && doc.signers?.notarizedPdfReady === true
-	return isPreSigned || sealedPdfStored || qsignReady
+	return notarizedPdfStoredOrQsignReady({
+		notarizedStoredInDb: doc.signers?.notarizedStoredInDb,
+		notarizedPdfReady: doc.signers?.notarizedPdfReady,
+		signingProvider: doc.signers?.signingProvider,
+		attachmentHasQsignProject: doc.attachmentHasQsignProject,
+	})
 }
 
 /**

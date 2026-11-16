@@ -11,6 +11,7 @@ import { isRenMeetingExtensionPayment } from "@/modules/v1/appointments/lib/ren-
 import { QuoteEinvoiceService } from "@/modules/v1/quote-einvoice/quote-einvoice.service"
 
 import {
+	applyExternalProofReceived,
 	applyProofRejection,
 	applyProofSubmission,
 	externalIntentMetadata,
@@ -178,9 +179,7 @@ export class QuoteExternalPaymentService {
 			if (row.provider !== "external" || !isRenMeetingExtensionPayment(row.metadata)) return false
 			const meta = externalIntentMetadata(row)
 			return Boolean(
-				meta &&
-				Math.floor(row.amount) === amountPhp &&
-				sameExternalDetails(meta.details, details)
+				meta && Math.floor(row.amount) === amountPhp && sameExternalDetails(meta.details, details)
 			)
 		})
 		const cancelIds = open.filter(row => row.id !== reusable?.id).map(row => row.id)
@@ -353,6 +352,20 @@ export class QuoteExternalPaymentService {
 	): Promise<PaymentIntentRow> {
 		const current = await this.latestOpenIntent(appointmentId)
 		const next = applyProofSubmission(current, input, new Date())
+		return this.patch(current!.id, next)
+	}
+
+	async recordProofReceivedOutsidePlatform(
+		appointmentId: string,
+		input: {
+			referenceNo: string
+			reasonEvidenceNote: string
+			proofFileObjectId?: string
+			actorUserId: string
+		}
+	): Promise<PaymentIntentRow> {
+		const current = await this.latestOpenIntent(appointmentId)
+		const next = applyExternalProofReceived(current, input, new Date())
 		return this.patch(current!.id, next)
 	}
 

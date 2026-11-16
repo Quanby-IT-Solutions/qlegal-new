@@ -52,6 +52,7 @@ import {
 	useSidebar,
 } from "@/core/components/ui/sidebar"
 import { TooltipProvider } from "@/core/components/ui/tooltip"
+import { firmThemeStyle } from "@/core/lib/firm-branding"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
@@ -107,7 +108,8 @@ const secretaryPageHeaders = [
 	{
 		path: "/secretary/requests",
 		title: "Document requests",
-		description: "Needs quote, quote sent, appointments, and IEN sessions.",
+		description:
+			"Needs quote, quote sent, appointments, IEN sessions, and completed notarizations.",
 	},
 	{
 		path: "/secretary/enb-access",
@@ -363,6 +365,7 @@ export function SecretarySidebarShell({ user, profile, children }: SecretarySide
 				<SecretaryRealtimeNotifier />
 				<SidebarProvider
 					className={cn((fullBleedContent || overviewContent) && "h-svh max-h-dvh overflow-hidden")}
+					style={firmThemeStyle(firmBranding)}
 				>
 					<Sidebar collapsible="icon">
 						<SidebarHeader className="gap-3">

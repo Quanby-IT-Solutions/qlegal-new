@@ -23,6 +23,9 @@ import { Textarea } from "@/core/components/ui/textarea"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
+import { LocationVerificationModal } from "@/features/document-review/components/location-verification-modal"
+import { useUploadLocationGate } from "@/features/document-review/hooks/use-upload-location-gate"
+import { isUploadLocationVerificationRequiredError } from "@/features/document-review/lib/upload-location-error"
 import {
 	useEnterpriseIntakeResolveQuery,
 	useEnterpriseIntakeSubmitMutation,
@@ -258,6 +261,10 @@ export function IntakeJoinContent({ token }: { token: string }) {
 	const [formValues, setFormValues] = React.useState<Record<string, string>>({})
 	const [submitResult, setSubmitResult] = React.useState<EnterpriseIntakeSubmitResult | null>(null)
 	const draftLoaded = React.useRef(false)
+	// The intake is a notarization request, so it needs the same Philippines location check as the
+	// upload dialog. Form values stay in place while the check runs.
+	const gate = useUploadLocationGate({ userId: session?.user?.id })
+	const submitAfterGateRef = React.useRef(false)
 
 	const intake = resolveQ.data
 	const sessionEmail = session?.user?.email?.trim() || ""
@@ -312,8 +319,7 @@ export function IntakeJoinContent({ token }: { token: string }) {
 		return true
 	}
 
-	async function handleSubmit() {
-		if (!validateForm()) return
+	async function submitIntake() {
 		try {
 			const result = await submitM.mutateAsync({
 				token,
@@ -324,9 +330,39 @@ export function IntakeJoinContent({ token }: { token: string }) {
 			setStep("confirmation")
 			toast.success("Intake submitted")
 		} catch (err) {
+			if (isUploadLocationVerificationRequiredError(err)) {
+				// Stale or missing location record: verify again, keep the form, no generic toast and no
+				// automatic resubmit.
+				submitAfterGateRef.current = false
+				gate.reverify()
+				return
+			}
 			toast.error(getOrpcMutationErrorMessage(err, "Failed to submit intake"))
 		}
 	}
+
+	function handleSubmit() {
+		if (!validateForm()) return
+		if (gate.start()) {
+			void submitIntake()
+			return
+		}
+		submitAfterGateRef.current = true
+	}
+
+	function handleGateClose() {
+		submitAfterGateRef.current = false
+		gate.cancel()
+	}
+
+	const gateVerifiedEpoch = gate.verifiedEpoch
+	React.useEffect(() => {
+		if (gateVerifiedEpoch === 0 || !submitAfterGateRef.current) return
+		submitAfterGateRef.current = false
+		void submitIntake()
+		// `submitIntake` reads the latest form values; only a passed gate should trigger it.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [gateVerifiedEpoch])
 
 	const currentStep = stepIndex(step) + 1
 	const totalSteps = STEPS.length - 1
@@ -563,7 +599,7 @@ export function IntakeJoinContent({ token }: { token: string }) {
 											type="button"
 											className="flex-1"
 											disabled={submitM.isPending}
-											onClick={() => void handleSubmit()}
+											onClick={handleSubmit}
 										>
 											{submitM.isPending ? "Submitting…" : "Submit intake"}
 										</Button>
@@ -595,6 +631,14 @@ export function IntakeJoinContent({ token }: { token: string }) {
 					</div>
 				</motion.div>
 			</main>
+			<LocationVerificationModal
+				open={gate.modalOpen}
+				view={gate.view}
+				onRetry={gate.retry}
+				onClose={handleGateClose}
+				onEnableLocation={gate.acceptBrowserLocation}
+				onEnableLocationDenied={gate.markRecoveryFailed}
+			/>
 		</div>
 	)
 }

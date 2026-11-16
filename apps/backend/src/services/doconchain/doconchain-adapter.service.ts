@@ -1296,7 +1296,11 @@ export class DoconchainAdapterService {
 		email: string
 		firstName: string
 		lastName: string
-		/** DocOnChain signing group (1 = same group). Turn order is enforced by QLegal, not this field. */
+		/**
+		 * DocOnChain signing sequence / turn group.
+		 * Meeting docs use sequence 1 for all Signers so DC shows "Awaiting Signature"
+		 * (not "Next Group"). Quanby enforces real turn order. Viewers also use 1 (View Only).
+		 */
 		sequence: number
 		/** ME = project owner/notary; GUEST = external signer (DocOnChain enum). */
 		signerType?: "ME" | "GUEST"
@@ -1419,6 +1423,81 @@ export class DoconchainAdapterService {
 			signerRole,
 			allowMock: args.allowMock,
 		})
+	}
+
+	/**
+	 * Update an existing participant's DocOnChain sequence (turn order) without changing role.
+	 * Used so the ENP (project owner / ME) signs after live principals/witnesses.
+	 */
+	async setProjectSignerSequence(args: {
+		token: string
+		projectUuid: string
+		email: string
+		firstName: string
+		lastName: string
+		sequence: number
+		signerRole?: "Signer" | "Viewer"
+		signerType?: "ME" | "GUEST"
+		signerId?: string | null
+		allowMock?: boolean
+	}): Promise<void> {
+		const allowMock = args.allowMock ?? true
+		const projectUuid = args.projectUuid.trim()
+		const baseUrl = env.DOCONCHAIN_API_URL
+		if (!baseUrl || !this.isConfigured() || args.token.startsWith("mock_dc_token_")) {
+			if (!allowMock) {
+				throw new Error(
+					"DOCONCHAIN set signer sequence requires a valid configured token and base URL."
+				)
+			}
+			return
+		}
+		if (shouldSkipDoconchainProjectHttp(projectUuid)) {
+			throw new Error(
+				`DocOnChain set-sequence refused: id is not a create-project slug (…${projectUuid.slice(-12)} len=${projectUuid.length})`
+			)
+		}
+
+		const emailNorm = args.email.trim().toLowerCase()
+		let signerId = args.signerId?.trim() || null
+		if (!signerId) {
+			const details = await this.getProjectDetails({
+				token: args.token,
+				projectUuid,
+				bypassCache: true,
+			})
+			const existing = details?.signers.find(s => s.email.trim().toLowerCase() === emailNorm)
+			if (!existing) return
+			if (existing.sequence === args.sequence) return
+			signerId = existing.id
+		}
+
+		const root = baseUrl.replace(/\/$/, "")
+		const encodedUuid = encodeURIComponent(projectUuid)
+		const signerUrl = signerId
+			? `${root}/api/v2/projects/${encodedUuid}/signers/${encodeURIComponent(signerId)}?user_type=ENTERPRISE_API`
+			: `${root}/api/v2/projects/${encodedUuid}/signers?user_type=ENTERPRISE_API&email=${encodeURIComponent(args.email.trim())}`
+		const headers = {
+			"Content-Type": "application/json",
+			"Authorization": `Bearer ${args.token}`,
+		} as const
+		const body = JSON.stringify({
+			email: args.email.trim(),
+			first_name: args.firstName.trim(),
+			last_name: args.lastName.trim(),
+			type: args.signerType ?? "GUEST",
+			signer_role: args.signerRole ?? "Signer",
+			sequence: args.sequence,
+		})
+		const put = await fetchDoconchainNoProjectDownload(signerUrl, {
+			method: "PUT",
+			headers,
+			body,
+		})
+		const putRaw = await put.text()
+		this.projectDetailsCache.delete(projectUuid)
+		if (put.ok || put.status === 409) return
+		throw new Error(`DC set signer sequence ${put.status}: ${putRaw.slice(0, 420)}`)
 	}
 
 	/**
@@ -2919,7 +2998,10 @@ export class DoconchainAdapterService {
 
 	/**
 	 * Expand a one-time `link.doconchain.com/…` URL via GET + `redirect: manual`.
-	 * Used only for diagnostics — plot flow opens the short link in the browser instead.
+	 * FIX-120523 plot mint uses this to read Location and normalize API workspace
+	 * params before the browser opens the long URL. We do not follow the redirect body.
+	 * Whether the GET consumes the short-link token is not documented; the Location is
+	 * the workspace URL the browser would have landed on.
 	 */
 	async expandDoconchainShortPlotLinkOnce(shortLink: string): Promise<string> {
 		const trimmed = shortLink.trim()
@@ -2980,8 +3062,8 @@ export class DoconchainAdapterService {
 
 	/**
 	 * POST /api/v2/projects/:uuid/link?user_type=ENTERPRISE_API — edit draft / plot signature fields.
-	 * Uses the ENP (project owner) bearer token. Returns a one-time short link; open it in the
-	 * browser (do not expand server-side).
+	 * Uses the ENP (project owner) bearer token. Returns a one-time short link.
+	 * FIX-120523: `generateDoconchainPlotLink` expands + normalizes before the client opens it.
 	 */
 	async getEditDraftProjectLink(args: { token: string; projectUuid: string }): Promise<string> {
 		const baseUrl = env.DOCONCHAIN_API_URL

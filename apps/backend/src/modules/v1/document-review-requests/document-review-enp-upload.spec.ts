@@ -7,7 +7,10 @@ import {
 	fileObjects,
 } from "@repo/db/schema"
 
-import { assertSameFirmOrIndependent } from "@/modules/v1/sub-orgs/lib/firm-scope"
+import {
+	assertSameFirmOrIndependent,
+	firmSubOrgIdForEnpUser,
+} from "@/modules/v1/sub-orgs/lib/firm-scope"
 
 import { DocumentReviewRequestsService } from "./document-review-requests.service"
 
@@ -116,7 +119,15 @@ jest.mock("./lib/enp-clients.js", () => ({
 	enpCanUploadForClient: (...args: unknown[]) => mockCanUpload(...args),
 }))
 
-const enpCtx = { userId: "enp-1" } as never
+const enpCtx = { userId: "enp-1", activeContext: "personal" as const } as never
+const enpFirmCtx = {
+	userId: "enp-1",
+	activeContext: "firm" as const,
+	activeSubOrgId: "firm-ws-1",
+} as never
+const mockedFirmSubOrgIdForEnpUser = firmSubOrgIdForEnpUser as jest.MockedFunction<
+	typeof firmSubOrgIdForEnpUser
+>
 
 const input = {
 	clientUserId: "client-1",
@@ -197,6 +208,7 @@ beforeEach(() => {
 	mockKyc.mockResolvedValue({ ok: true })
 	mockGovId.mockResolvedValue({ ok: true })
 	mockCanUpload.mockResolvedValue(true)
+	mockedFirmSubOrgIdForEnpUser.mockResolvedValue(null)
 })
 
 describe("DocumentReviewRequestsService.createByEnpWithQuote", () => {
@@ -209,6 +221,7 @@ describe("DocumentReviewRequestsService.createByEnpWithQuote", () => {
 		expect(reviewInsert?.values).toMatchObject({
 			clientUserId: "client-1",
 			enpUserId: "enp-1",
+			workspaceSubOrgId: null,
 			status: "pending",
 			initiatedBy: "enp",
 			appointmentPurpose: "notarization",
@@ -223,6 +236,8 @@ describe("DocumentReviewRequestsService.createByEnpWithQuote", () => {
 				fileObjectId: "file-1",
 				displayName: "Affidavit.pdf",
 				sortOrder: 0,
+				purposeOfNotarization: null,
+				notarizationType: null,
 			}),
 		])
 		expect(internals.assertClientUploadFiles).toHaveBeenCalledWith(
@@ -244,6 +259,108 @@ describe("DocumentReviewRequestsService.createByEnpWithQuote", () => {
 		)
 		// Client/ENP quote emails come from sendQuote → notifyQuoteSent.
 		expect(result).toMatchObject({ id: "rev-new", status: "quote_sent" })
+	})
+
+	it("stamps personal activeSubOrgId when the ENP uploads from personal workspace", async () => {
+		const { service } = makeService()
+		mockedFirmSubOrgIdForEnpUser.mockResolvedValue("firm-ws-1")
+		const personalCtx = {
+			userId: "enp-1",
+			activeContext: "personal" as const,
+			activeSubOrgId: "enp-personal-ws",
+		} as never
+
+		await service.createByEnpWithQuote(personalCtx, input as never)
+
+		const reviewInsert = state.inserts.find(i => i.table === documentReviewRequests)
+		expect(reviewInsert?.values).toMatchObject({
+			workspaceSubOrgId: "enp-personal-ws",
+		})
+		expect(mockedFirmSubOrgIdForEnpUser).not.toHaveBeenCalled()
+	})
+
+	it("stamps the firm workspace when the ENP uploads from firm context", async () => {
+		const { service } = makeService()
+		mockedFirmSubOrgIdForEnpUser.mockResolvedValue("firm-ws-fallback")
+
+		await service.createByEnpWithQuote(enpFirmCtx, input as never)
+
+		const reviewInsert = state.inserts.find(i => i.table === documentReviewRequests)
+		expect(reviewInsert?.values).toMatchObject({
+			workspaceSubOrgId: "firm-ws-1",
+		})
+		expect(mockedFirmSubOrgIdForEnpUser).not.toHaveBeenCalled()
+	})
+
+	it("falls back to firmSubOrgIdForEnpUser when firm context has no activeSubOrgId", async () => {
+		const { service } = makeService()
+		mockedFirmSubOrgIdForEnpUser.mockResolvedValue("firm-ws-fallback")
+		const firmCtxNoSubOrg = {
+			userId: "enp-1",
+			activeContext: "firm" as const,
+		} as never
+
+		await service.createByEnpWithQuote(firmCtxNoSubOrg, input as never)
+
+		const reviewInsert = state.inserts.find(i => i.table === documentReviewRequests)
+		expect(reviewInsert?.values).toMatchObject({
+			workspaceSubOrgId: "firm-ws-fallback",
+		})
+		expect(mockedFirmSubOrgIdForEnpUser).toHaveBeenCalledWith("enp-1")
+	})
+
+	it("persists Upload a Document metadata from the ENP on-behalf form", async () => {
+		const { service } = makeService()
+		const signingDetails = {
+			mode: "live" as const,
+			partyStructure: "individual" as const,
+			principalCapacity: "individual" as const,
+			parties: [
+				{
+					partyIndex: 0,
+					name: "Client One",
+					signingStatus: "to_sign" as const,
+					signedAt: null,
+					signedLocation: null,
+				},
+			],
+		}
+
+		await service.createByEnpWithQuote(enpCtx, {
+			...input,
+			documents: [
+				{
+					fileObjectId: "file-1",
+					displayName: "Affidavit.pdf",
+					documentType: "Affidavit of Loss",
+					phDocumentType: "affidavit",
+					purposeOfNotarization: "Insurance claim",
+					notarizationType: "jurat",
+					signingDetails,
+				},
+			],
+		} as never)
+
+		const fileInsert = state.inserts.find(i => i.table === documentReviewRequestFiles)
+		expect(fileInsert?.values).toEqual([
+			expect.objectContaining({
+				fileObjectId: "file-1",
+				documentType: "Affidavit of Loss",
+				phDocumentType: "affidavit",
+				clientDocumentType: "Affidavit of Loss",
+				purposeOfNotarization: "Insurance claim",
+				notarizationType: "jurat",
+				clientSigningMode: "live",
+				clientSigningDetails: expect.objectContaining({
+					mode: "live",
+					partyStructure: "individual",
+				}),
+			}),
+		])
+		const reviewInsert = state.inserts.find(i => i.table === documentReviewRequests)
+		expect(reviewInsert?.values).toMatchObject({
+			notarizationType: "jurat",
+		})
 	})
 
 	it("refuses clients outside the ENP's past or firm clients", async () => {
@@ -442,6 +559,9 @@ describe("secretary createOnBehalfOfClient direct booking", () => {
 			} as never
 		)
 
+		expect(assertSameFirmOrIndependent).toHaveBeenCalledWith("client-1", "enp-1", {
+			clientActiveContext: "firm",
+		})
 		const reviewInsert = state.inserts.find(insert => insert.table === documentReviewRequests)
 		expect(reviewInsert?.values).toMatchObject({
 			clientUserId: "client-1",

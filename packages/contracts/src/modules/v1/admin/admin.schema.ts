@@ -278,6 +278,17 @@ export const AdminMarkPaymentPaidSchema = z.object({
 	paymentIntentId: z.string().min(1),
 })
 
+/** Records an external quote payment proof received outside the client upload flow. */
+export const AdminRecordExternalQuotePaymentProofSchema = z.object({
+	appointmentId: z.string().min(1),
+	referenceNo: z.string().trim().min(1).max(200),
+	reasonEvidenceNote: z.string().trim().min(3).max(1000),
+	proofFileObjectId: z.string().min(1).optional(),
+})
+export type AdminRecordExternalQuotePaymentProofInput = z.infer<
+	typeof AdminRecordExternalQuotePaymentProofSchema
+>
+
 export const AdminRefundPaymentSchema = z.object({
 	paymentIntentId: z.string().min(1),
 	reason: z.string().min(3).max(500),

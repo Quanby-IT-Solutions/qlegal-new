@@ -131,9 +131,9 @@ export function SessionQuotationBreakdown({
 	return (
 		<div className={cn("space-y-4", className)} aria-label="Session quotation">
 			{!isClient ? (
-				<section className="space-y-2" aria-label="Qredits consumption">
+				<section className="space-y-2" aria-label="Credit Consumption Breakdown">
 					<div className="space-y-1">
-						<h3 className="text-sm font-semibold">Qredits consumption</h3>
+						<h3 className="text-sm font-semibold">Credit Consumption Breakdown</h3>
 						{signerCountLabel ? (
 							<p className="text-muted-foreground text-xs leading-relaxed">{signerCountLabel}</p>
 						) : null}
@@ -159,11 +159,9 @@ export function SessionQuotationBreakdown({
 						<span>Total</span>
 						<span className="tabular-nums">{formatQreditsLabel(qreditsConsumed)}</span>
 					</div>
-					{isEstimate ? (
+					{isEstimate && isConsultation ? (
 						<p className="text-muted-foreground text-xs leading-relaxed">
-							{isConsultation
-								? "Consultation sessions charge 1 Qredit for every 30 minutes. Final total uses the actual meeting length when the session ends."
-								: "1 Qredit per signer (including the notary). Final total uses the signer count on the quote."}
+							Consultation sessions charge 1 Qredit for every 30 minutes. Final total uses the actual meeting length when the session ends.
 						</p>
 					) : null}
 					{shortfall > 0 && postpaidActive ? (

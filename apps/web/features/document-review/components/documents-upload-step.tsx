@@ -27,7 +27,11 @@ import {
 
 import { formatBytes } from "../lib/constants"
 import { isUploadSizeLimitError } from "../lib/upload-limit-error"
-import { CLIENT_JURAT_UNSIGNED_BODY, JuratUnsignedReminder } from "./jurat-unsigned-reminder"
+import {
+	CLIENT_JURAT_UNSIGNED_BODY_PARAGRAPHS,
+	CLIENT_JURAT_UNSIGNED_TITLE,
+	JuratUnsignedReminder,
+} from "./jurat-unsigned-reminder"
 
 export interface UploadedDocument {
 	fileObjectId: string
@@ -344,8 +348,8 @@ export function DocumentsUploadStep({
 	return (
 		<div className="space-y-4">
 			{showJuratUploadNotice ? (
-				<JuratUnsignedReminder title="Jurat documents must be unsigned">
-					{CLIENT_JURAT_UNSIGNED_BODY}
+				<JuratUnsignedReminder title={CLIENT_JURAT_UNSIGNED_TITLE}>
+					{CLIENT_JURAT_UNSIGNED_BODY_PARAGRAPHS}
 				</JuratUnsignedReminder>
 			) : null}
 			{showNotarialRequestUploadNotice ? (
@@ -362,6 +366,7 @@ export function DocumentsUploadStep({
 				</div>
 			) : null}
 			<section
+				data-guide-field="files"
 				className={cn(
 					"flex flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-8 text-center transition-colors",
 					dropActive ? "border-primary bg-primary/5" : "border-border hover:bg-muted/20"
@@ -382,7 +387,7 @@ export function DocumentsUploadStep({
 				}}
 			>
 				<p className="text-sm font-medium">
-					{dropActive ? "Drop files here" : "Drag and drop PDF files here"}
+					{dropActive ? "Drop files here" : "Drag and drop PDF, Word, or image files here"}
 				</p>
 				<p className="text-muted-foreground mt-1 max-w-sm text-xs leading-relaxed">
 					Or choose files from your device. Your notary will classify each document when they review
@@ -433,7 +438,7 @@ export function DocumentsUploadStep({
 			) : null}
 
 			{showLimitChoice ? (
-				<div className="space-y-2">
+				<div className="space-y-2" data-guide-field="limit">
 					<p className="text-xs font-medium">Upload limit for this request</p>
 					<div role="radiogroup" aria-label="Upload limit" className="grid gap-2 sm:grid-cols-2">
 						{([DOCUMENT_UPLOAD_LIMIT_BASE_MB, DOCUMENT_UPLOAD_LIMIT_MAX_MB] as const).map(mb => {

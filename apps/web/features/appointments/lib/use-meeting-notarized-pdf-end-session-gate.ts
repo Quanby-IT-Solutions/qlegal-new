@@ -10,6 +10,7 @@ import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { useAppointmentAttachmentsQuery } from "@/features/appointments/api/meeting.hooks"
 import {
 	documentNotarizedPdfFetchable,
+	notarizedPdfStoredOrQsignReady,
 	isDocumentSigningCompleteForNotarizedPdf,
 	REN_END_SESSION_NOTARIZED_PDF_MESSAGE,
 	renEndSessionNotarizedPdfGate,
@@ -57,10 +58,7 @@ export function useMeetingNotarizedPdfEndSessionGate(
 					Boolean(data.doconchainProjectUuid?.trim()) || data.signingProvider === "qsign"
 				if (!hasSigningProject) return false
 				if (data.doconchainDeclined) return false
-				const pdfAvailable =
-					data.signingMode === "pre_signed"
-						? data.notarizedPdfReady
-						: data.notarizedStoredInDb || data.notarizedPdfReady
+				const pdfAvailable = notarizedPdfStoredOrQsignReady(data)
 				if (data.completed && !pdfAvailable) return 4_000
 				return false
 			},

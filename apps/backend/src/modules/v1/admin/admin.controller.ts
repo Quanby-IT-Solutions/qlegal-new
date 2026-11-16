@@ -44,7 +44,7 @@ export class AdminController {
 		})
 	}
 
-	@Roles(...TENANT_ADMIN_ROLES)
+	@Roles("admin", "super_admin")
 	@Implement(v1.admin.listUsers)
 	async listUsers(@Req() req: Request) {
 		return implement(v1.admin.listUsers).handler(async ({ input }) => {
@@ -522,6 +522,16 @@ export class AdminController {
 			const actorId = session.user?.id
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			return this.service.markPaymentPaid(input.paymentIntentId, actorId)
+		})
+	}
+
+	@Roles("super_admin")
+	@Implement(v1.admin.recordExternalQuotePaymentProof)
+	async recordExternalQuotePaymentProof(@Session() session: UserSession) {
+		return implement(v1.admin.recordExternalQuotePaymentProof).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.recordExternalQuotePaymentProof(input, actorId)
 		})
 	}
 

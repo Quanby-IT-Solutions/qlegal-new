@@ -22,6 +22,18 @@ export function recordLocationVerdict(args: {
 }
 
 /**
+ * Record an upload-gate outcome (separate from the lobby verdict counter so lobby VPN-rate
+ * alerts are not diluted). `verify_*` events carry the location reason; `enforcement_rejected`
+ * carries the caller (`create`, `enterprise_intake`).
+ */
+export function recordUploadLocationEvent(args: {
+	event: "verify_allowed" | "verify_blocked" | "enforcement_rejected"
+	reason: string
+}): void {
+	metricsService?.observeUploadLocationEvent(args)
+}
+
+/**
  * Record a weak IP-reputation signal that was deliberately not blocked.
  *
  * These are the signals that used to hard-block PH cellular users: ip-api's

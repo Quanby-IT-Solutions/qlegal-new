@@ -14,6 +14,10 @@ import { computeInitialStorageExpiresAt } from "@/modules/v1/registry/lib/regist
 
 import { allocateEnbEntries, registryFieldsFromEntryNumber } from "./enb-entry-allocation"
 import { loadAllocationCursor, lockEnpEntryAllocation } from "./enb-entry-allocation.db"
+import {
+	parseDocumentFileObjectId,
+	rewriteRegistryActFileMarker,
+} from "../select-registry-act-for-meeting-document"
 
 /** Reserved at quote payment; stays off the book until the session ends or is cancelled. */
 export const AWAITING_NOTARIZATION_REASON = "Awaiting notarization session"
@@ -165,11 +169,17 @@ async function findExistingDraft(
 	enpUserId: string,
 	appointmentId: string,
 	fileObjectId: string,
-	executor: EntryExecutor
+	executor: EntryExecutor,
+	entryNumber?: string | null
 ) {
 	const marker = `${MEETING_FILE_DEDUPE_PREFIX}${fileObjectId}`
-	const [row] = await executor
-		.select({ id: registryActs.id, entryNumber: registryActs.entryNumber })
+	const draftCols = {
+		id: registryActs.id,
+		entryNumber: registryActs.entryNumber,
+		description: registryActs.description,
+	}
+	const [byFile] = await executor
+		.select(draftCols)
 		.from(registryActs)
 		.where(
 			and(
@@ -179,7 +189,24 @@ async function findExistingDraft(
 			)
 		)
 		.limit(1)
-	return row ?? null
+	if (byFile) return byFile
+
+	const lockedEntry = entryNumber?.trim()
+	if (!lockedEntry) return null
+
+	const [byEntry] = await executor
+		.select(draftCols)
+		.from(registryActs)
+		.where(
+			and(
+				eq(registryActs.enpUserId, enpUserId),
+				eq(registryActs.appointmentId, appointmentId),
+				eq(registryActs.entryNumber, lockedEntry),
+				eq(registryActs.completionStatus, "incomplete")
+			)
+		)
+		.limit(1)
+	return byEntry ?? null
 }
 
 /**
@@ -249,13 +276,38 @@ export async function reserveEnbEntriesForPaidQuote(
 			const fields = registryFieldsFromEntryNumber(entryNumber)
 			if (!fields) continue
 
-			const existing = await findExistingDraft(apt.enpUserId, appointmentId, doc.fileObjectId, tx)
+			const existing = await findExistingDraft(
+				apt.enpUserId,
+				appointmentId,
+				doc.fileObjectId,
+				tx,
+				entryNumber
+			)
 			if (existing) {
-				if (!existing.entryNumber?.trim()) {
+				const markedFile = parseDocumentFileObjectId(existing.description)
+				const needsFileRetarget = markedFile !== doc.fileObjectId
+				const needsEntryBackfill = !existing.entryNumber?.trim()
+				if (needsEntryBackfill || needsFileRetarget) {
 					await tx
 						.update(registryActs)
 						.set({
-							...fields,
+							...(needsEntryBackfill ? fields : {}),
+							...(needsFileRetarget
+								? {
+										description: markedFile
+											? rewriteRegistryActFileMarker(
+													existing.description,
+													markedFile,
+													doc.fileObjectId
+												)
+											: `${MEETING_FILE_DEDUPE_PREFIX}${doc.fileObjectId}`,
+										title:
+											doc.displayName?.trim() ||
+											doc.documentType?.trim() ||
+											apt.title?.trim() ||
+											"Document awaiting notarization",
+									}
+								: {}),
 							updatedAt: now,
 						})
 						.where(eq(registryActs.id, existing.id))

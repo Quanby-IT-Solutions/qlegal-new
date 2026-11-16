@@ -64,7 +64,7 @@ describe("SessionQuotationBreakdown", () => {
 			/>
 		)
 
-		expect(screen.getByText("Qredits consumption")).toBeInTheDocument()
+		expect(screen.getByText("Credit Consumption Breakdown")).toBeInTheDocument()
 		expect(screen.getByText("1 Principal × 1 Qredit")).toBeInTheDocument()
 		expect(screen.getByText("ENP × 1 Qredit")).toBeInTheDocument()
 		expect(screen.getByText("2 Qredits")).toBeInTheDocument()
@@ -92,7 +92,7 @@ describe("SessionQuotationBreakdown", () => {
 			/>
 		)
 
-		expect(screen.queryByText("Qredits consumption")).not.toBeInTheDocument()
+		expect(screen.queryByText("Credit Consumption Breakdown")).not.toBeInTheDocument()
 		expect(screen.queryByText("1 Principal × 1 Qredit")).not.toBeInTheDocument()
 		expect(screen.getByText("Platform fee")).toBeInTheDocument()
 		expect(screen.queryByText(/Qredits consumed/i)).not.toBeInTheDocument()

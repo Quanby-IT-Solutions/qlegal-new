@@ -53,6 +53,34 @@ const { enpProfiles, secretarySubOrgMemberships } = require("@repo/db/schema") a
 }
 const { assertClientEnaDmAllowed } =
 	require("./assert-client-ena-dm-allowed") as typeof import("./assert-client-ena-dm-allowed")
+const { classifyDmParticipant } =
+	require("./assert-client-ena-dm-allowed") as typeof import("./assert-client-ena-dm-allowed")
+
+describe("classifyDmParticipant", () => {
+	it("keeps an incomplete dual-profile applicant classified as a client", () => {
+		expect(
+			classifyDmParticipant({
+				platformRole: null,
+				hasClientProfile: "client-profile",
+				hasEnpProfile: "enp-profile",
+				courseCompletedAt: null,
+				commissionCertificateStatus: "none",
+			})
+		).toBe("client")
+	})
+
+	it("classifies a completed ENP profile as an ENP", () => {
+		expect(
+			classifyDmParticipant({
+				platformRole: null,
+				hasClientProfile: "client-profile",
+				hasEnpProfile: "enp-profile",
+				courseCompletedAt: new Date(),
+				commissionCertificateStatus: "none",
+			})
+		).toBe("enp")
+	})
+})
 
 /** Firm ENPs sit on a personal org with `firmSubOrgId`; legacy ones on the firm org itself. */
 const SECRETARY_ENP_JOIN = {

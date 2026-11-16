@@ -222,7 +222,7 @@ export class PaymentTlpeWebhookService {
 		}
 
 		if (intent.purpose === "reschedule_fee") {
-			await settleClientReschedulePayment(this.tokens, intent)
+			await settleClientReschedulePayment(intent)
 			return
 		}
 
