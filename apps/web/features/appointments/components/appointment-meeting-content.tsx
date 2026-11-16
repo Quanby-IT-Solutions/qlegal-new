@@ -173,6 +173,7 @@ import {
 	resolveExtensionDisplayUnit,
 	shouldHideUnfinishedTimerChoice,
 } from "../lib/meeting-extension-copy"
+import { startRecordingWithFinalizingRetry } from "../lib/start-recording-retry"
 import { CancelAppointmentDialog } from "./cancel-appointment-dialog"
 import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
 import { ClientJoinPresenceWatcher } from "./meeting/client-join-presence-watcher"
@@ -370,6 +371,8 @@ export function AppointmentMeetingContent({
 	/** Avoid re-forcing Payment after the client leaves that tab during one extension request. */
 	const extensionPaymentTabPromptedRef = React.useRef(false)
 	const recordingStartRequestedRef = React.useRef(false)
+	/** Aborts a start-recording retry loop (unmount, or switching to another appointment). */
+	const recordingRetryAbortRef = React.useRef<AbortController | null>(null)
 	const noShowPromptShownRef = React.useRef(false)
 	const noShowCancelStartedRef = React.useRef(false)
 	const enpNoShowPromptShownRef = React.useRef(false)
@@ -1349,6 +1352,10 @@ export function AppointmentMeetingContent({
 		guestPreparedRef.current = false
 		recordingStartRequestedRef.current = false
 		setMeetingSidebarTab("docs")
+		return () => {
+			recordingRetryAbortRef.current?.abort()
+			recordingRetryAbortRef.current = null
+		}
 	}, [appointmentId])
 
 	async function prepareGuestJoin() {
@@ -1628,7 +1635,16 @@ export function AppointmentMeetingContent({
 					setRecordingStartFailed(false)
 					setRecordingStartedAt(null)
 				} else {
-					const result = await startSessionRecording.mutateAsync(roomId)
+					recordingRetryAbortRef.current?.abort()
+					const retryAbort = new AbortController()
+					recordingRetryAbortRef.current = retryAbort
+					// "finalizing" = the previous recording part is still wrapping up: not a failure.
+					// Wait and ask again (about every 3s, up to 5 tries) before failing normally.
+					const result = await startRecordingWithFinalizingRetry(
+						() => startSessionRecording.mutateAsync(roomId),
+						{ signal: retryAbort.signal }
+					)
+					if (result === null) return
 					setLiveSessionRun(result.sessionRun ?? null)
 					if (result.recordingActive) {
 						setServerRecordingActive(true)
