@@ -518,7 +518,7 @@ export function StepPlotFields({
 								{needsInitiate
 									? multiDocReview
 										? " After initiating, plot and send links for each document below."
-										: " After initiating the signing project, open the field editor and plot fields for every signer."
+										: " After initiating the signing project, open the field editor and plot fields for every signer who still signs (parties who already signed the upload need none)."
 									: " Open the field editor, plot fields for the principal"}
 								{!needsInitiate && signerEmail ? ` (${signerEmail})` : ""}
 								{!needsInitiate ? " and any witnesses, then confirm below." : ""}

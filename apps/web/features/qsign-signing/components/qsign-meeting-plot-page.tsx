@@ -206,7 +206,7 @@ export function QsignMeetingPlotPage({ meetingId }: { meetingId: string }) {
 					<p className="text-muted-foreground mt-0.5 text-xs sm:text-sm">
 						{preSession
 							? "Fields save as you work and carry into the session. Placing fields does not start the session. The notary certificate field is placed for you and cannot move."
-							: "Fields save as you work. Complete plotting when every signer has a field — meeting video stays open."}
+							: "Fields save as you work. Complete plotting when every signer who still signs has a field — parties who already signed the upload need none. Meeting video stays open."}
 					</p>
 					<p className="text-muted-foreground mt-1 truncate text-xs">{documentName}</p>
 					{reviewMessage ? (
