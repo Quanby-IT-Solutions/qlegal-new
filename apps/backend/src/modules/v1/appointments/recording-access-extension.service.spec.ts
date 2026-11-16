@@ -508,12 +508,15 @@ describe("RecordingAccessExtensionService (per appointment)", () => {
 
 			await expect(service().adminConfirm("duplicate", "admin-1")).rejects.toMatchObject({
 				code: "CONFLICT",
-				message: expect.stringContaining("refund"),
+				message:
+					"All recordings are already covered; this request was flagged for a manual refund.",
 			})
 
 			expect(docUpdates).toHaveLength(0)
 			const duplicate = intents.find(i => i.id === "duplicate")!
 			expect(duplicate.status).toBe("processing")
+			expect(duplicate.metadata.needsRefund).toBe(true)
+			expect(duplicate.metadata.needsRefundReason).toBe("all_recordings_already_covered")
 			expect(duplicate.metadata.confirmedAt).toBeUndefined()
 			expect(intents.filter(i => i.status === "succeeded")).toHaveLength(1)
 		})

@@ -317,7 +317,7 @@ export class RecordingAccessExtensionService {
 		actorUserId: string
 	): Promise<AdminRecordingAccessExtension> {
 		const now = new Date()
-		const confirmed = await db.transaction(async tx => {
+		const outcome = await db.transaction(async tx => {
 			const current = assertCanConfirmRecordingAccessExtension(
 				await this.lockIntent(tx, paymentIntentId)
 			)
@@ -396,15 +396,25 @@ export class RecordingAccessExtensionService {
 
 			if (alreadyCovered === docs.length) {
 				// Nothing was extended, so marking this request paid-and-done would take the client's
-				// money for no access. Leave it open (processing) and tell the admin to reject it,
-				// which is the refund path, instead of confirming.
+				// money for no access. Keep it open (processing) and flag it for a manual refund.
+				// The flag is written, so the error is thrown after the transaction commits.
 				this.log.warn(
-					`Recording extension ${paymentIntentId}: all ${docs.length} recordings of appointment ${appointmentId} are already covered by an earlier confirmed extension; not confirming, needs a refund`
+					`Recording extension ${paymentIntentId}: all ${docs.length} recordings of appointment ${appointmentId} are already covered by an earlier confirmed extension; flagged for a manual refund`
 				)
-				throw new ORPCError("CONFLICT", {
-					message:
-						"Every recording of this appointment is already covered by an earlier confirmed extension, so this request would extend nothing. Reject it and refund the payment instead of confirming.",
-				})
+				await tx
+					.update(paymentIntents)
+					.set({
+						metadata: {
+							...meta,
+							needsRefund: true,
+							needsRefundReason: "all_recordings_already_covered",
+							needsRefundFlaggedAt: now.toISOString(),
+							needsRefundFlaggedByUserId: actorUserId,
+						},
+						updatedAt: now,
+					})
+					.where(eq(paymentIntents.id, paymentIntentId))
+				return "flagged_for_refund" as const
 			}
 			if (alreadyCovered > 0) {
 				this.log.warn(
@@ -427,7 +437,13 @@ export class RecordingAccessExtensionService {
 				.returning()
 			return row ?? current
 		})
-		return this.toAdminRow(confirmed)
+		if (outcome === "flagged_for_refund") {
+			throw new ORPCError("CONFLICT", {
+				message:
+					"All recordings are already covered; this request was flagged for a manual refund.",
+			})
+		}
+		return this.toAdminRow(outcome)
 	}
 
 	async adminReject(
