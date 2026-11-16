@@ -41,7 +41,11 @@ import {
 	drawCertificateQrsV11,
 	drawCertificateValuesV11,
 } from "./certificate-v11-render.js"
-import { drawReferenceScPortals, referenceHeaderLayout } from "./document-page-frame.js"
+import {
+	drawReferenceScPortals,
+	enpCommissionVerifyUrl,
+	referenceHeaderLayout,
+} from "./document-page-frame.js"
 import { drawPendingField, type PendingFieldFonts, type PendingFieldText } from "./pending-field.js"
 import { embedNotarialLogos, layoutNotarialFrame } from "./render-frame.js"
 import { sanitizeWinAnsi } from "./render-jurat.js"
@@ -163,7 +167,8 @@ export type CertificatePrefill = {
 	/**
 	 * The verification landing page, WITHOUT a code — `https://host/verify`.
 	 *
-	 * Both QR symbols encode this at composition. A code does not exist until
+	 * The document QR encodes this at composition; v11's seal QR uses the
+	 * ENP commission URL when the notary credentials are present. A code does not exist until
 	 * the act, and the alternatives were both worse than a scannable link to
 	 * the portal: an empty square reads as a broken page, and a placeholder
 	 * symbol encoding nothing is a QR that scans to nowhere. The act whites out
@@ -387,7 +392,15 @@ async function composeCertificateV11(
 		},
 		courtSeal
 	)
-	drawCertificateQrsV11(page, layout, prefill.verifyBaseUrl)
+	drawCertificateQrsV11(page, layout, prefill.verifyBaseUrl, {
+		commissionUrl: prefill.notary
+			? enpCommissionVerifyUrl(
+					prefill.verifyBaseUrl,
+					prefill.notary.commissionNumber ?? "",
+					prefill.notary.rollNumber
+				)
+			: "",
+	})
 }
 
 function pending(

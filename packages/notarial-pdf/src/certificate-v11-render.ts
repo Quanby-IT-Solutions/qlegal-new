@@ -651,21 +651,27 @@ export function drawCertificateValuesV11(
 }
 
 /**
- * The two QR symbols, at the layout's own squares.
+ * The document verification and ENP commission QR symbols, at their own squares.
  *
  * `link` also makes each square a clickable link. Only the resolve pass sets
- * it: composition draws the code-less landing URL, which resolve erases.
+ * it: resolve erases composition's QR symbols before drawing the final links.
+ * Missing commission credentials safely retain the document verification link.
  */
 export function drawCertificateQrsV11(
 	page: PDFPage,
 	layout: CertificateLayout,
 	url: string,
-	options?: { link?: boolean }
+	options?: { link?: boolean; commissionUrl?: string | null }
 ): void {
 	if (!url) return
 	const draw = options?.link ? drawLinkedQrCode : drawQrCode
-	for (const rect of [layout.rects.verifyQr, layout.rects.notaryQr]) {
-		draw(page, url, { x: rect.x, y: rect.y, size: rect.width })
+	const targets = [
+		{ rect: layout.rects.verifyQr, url },
+		{ rect: layout.rects.notaryQr, url: options?.commissionUrl || url },
+	]
+	for (const target of targets) {
+		const { rect } = target
+		draw(page, target.url, { x: rect.x, y: rect.y, size: rect.width })
 	}
 }
 
@@ -760,7 +766,12 @@ export function resolveCertificatePageV11(
 		},
 		images?.supremeCourtSeal ?? null
 	)
-	if (values.verifyUrl) drawCertificateQrsV11(page, layout, values.verifyUrl, { link: true })
+	if (values.verifyUrl) {
+		drawCertificateQrsV11(page, layout, values.verifyUrl, {
+			link: true,
+			commissionUrl: values.commissionVerifyUrl,
+		})
+	}
 	if (images?.signature) {
 		page.drawImage(images.signature, fitInkInSlotV11(images.signature, rects.signature))
 	}
