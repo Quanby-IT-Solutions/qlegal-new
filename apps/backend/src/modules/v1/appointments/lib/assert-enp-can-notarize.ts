@@ -20,10 +20,9 @@ export const ENP_CANNOT_NOTARIZE_MESSAGE =
  *   that is not blocked). The same predicate drives the directory's lawyer listing, the public
  *   page's lawyer-only offers and, in TypeScript, `resolveAccountRoleBadge`.
  *
- * `certificate_status` alone is not enough: the certification course sets it for lawyers too. ENPs
- * who predate the commission certificate flow were backfilled to `approved` by migration
- * `20261116230000_backfill_legacy_enp_commission_certificate_approved`, and `promoteUserToEnp`
- * now sets it, so they keep working.
+ * `certificate_status` alone is not enough: the certification course sets it for lawyers too. The
+ * only source of truth for "ENP" is an approved commission certificate; nothing backfills it and
+ * `promoteUserToEnp` does not set it, so a profile without that approval is refused here.
  *
  * An unknown id is refused the same way: a notarization booking needs a real ENP row.
  */

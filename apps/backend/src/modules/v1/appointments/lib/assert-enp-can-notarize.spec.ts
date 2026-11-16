@@ -39,11 +39,11 @@ describe("assertEnpCanNotarize", () => {
 		await expect(assertEnpCanNotarize("enp-1")).resolves.toBeUndefined()
 	})
 
-	it("lets a legacy or backfilled ENP through (approved, with roll, NPN and a valid date)", async () => {
-		// Same row the directory calls an ENP: the backfill migration and promoteUserToEnp both
-		// leave legacy and admin-promoted ENPs in this state.
+	it("lets an ENP through (approved commission certificate, roll, NPN and a valid date)", async () => {
+		// Same row the directory calls an ENP. Only a Superadmin-approved commission certificate
+		// gets a profile here; nothing backfills it and promoting a lawyer does not set it.
 		state.rows = [{ certificateStatus: "certified", kind: "enp" }]
-		await expect(assertEnpCanNotarize("legacy-enp")).resolves.toBeUndefined()
+		await expect(assertEnpCanNotarize("approved-enp")).resolves.toBeUndefined()
 	})
 
 	it("refuses a course-certified lawyer: certified is not enough", async () => {

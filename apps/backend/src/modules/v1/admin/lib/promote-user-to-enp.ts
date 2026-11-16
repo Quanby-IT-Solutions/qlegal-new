@@ -17,14 +17,10 @@ function splitDisplayName(name: string): { firstName: string; lastName: string }
  * user is a certified, verified, commission-active ENP. Existing profile values are kept; only
  * missing fields get placeholders. Same logic as `packages/db/scripts/promote-client-to-enp.ts`.
  *
- * The approval is recorded like `approveEnpCommissionCertificate` records one: the acting admin is
- * the reviewer and now is the reviewed-at. When no actor is known both stay empty, never invented.
- * A profile that was already approved keeps whoever approved it.
+ * It never touches the commission certificate: an ENP is a profile whose commission certificate a
+ * Superadmin approved, so a promoted account reads as a lawyer until that approval happens.
  */
-export async function promoteUserToEnp(
-	userId: string,
-	actorUserId?: string | null
-): Promise<{ created: boolean }> {
+export async function promoteUserToEnp(userId: string): Promise<{ created: boolean }> {
 	const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 	if (!user || user.deletedAt) throw new ORPCError("NOT_FOUND", { message: "User not found" })
 	if (user.platformRole && user.platformRole !== "none") {
@@ -56,16 +52,6 @@ export async function promoteUserToEnp(
 		phoneE164: existingEnp?.phoneE164?.trim() || fromClient.phone?.trim() || "+6391700000000",
 		courseCompletedAt: existingEnp?.courseCompletedAt ?? now,
 		certificateStatus: "certified" as const,
-		// An ENP is, by the directory's and the notarization guard's definition, a profile with an
-		// approved commission certificate. Without this the promoted account reads as a lawyer.
-		commissionCertificateStatus: "approved" as const,
-		commissionCertificateRejectionReason: null,
-		...(existingEnp?.commissionCertificateStatus === "approved"
-			? {}
-			: {
-					commissionCertificateReviewedAt: actorUserId ? now : null,
-					commissionCertificateReviewedByUserId: actorUserId ?? null,
-				}),
 		certificateId: existingEnp?.certificateId ?? `ADMIN-ENP-${userId.slice(0, 8)}`,
 		npnCommissionNo: existingEnp?.npnCommissionNo?.trim() || "ADMIN-NPN-0001",
 		commissionValidUntil:

@@ -71,70 +71,38 @@ beforeEach(() => {
 	state.inserts = []
 })
 
+const COMMISSION_CERTIFICATE_KEYS = [
+	"commissionCertificateStatus",
+	"commissionCertificateRejectionReason",
+	"commissionCertificateReviewedAt",
+	"commissionCertificateReviewedByUserId",
+	"commissionCertificateFileObjectId",
+]
+
 describe("promoteUserToEnp", () => {
-	it("creates the ENP profile certified AND with an approved commission certificate", async () => {
+	it("creates a certified profile and never touches the commission certificate", async () => {
 		await expect(promoteUserToEnp("user-1")).resolves.toEqual({ created: true })
 		const profile = state.inserts.find(insert => insert.table === "enpProfiles")?.values
-		expect(profile).toMatchObject({
-			certificateStatus: "certified",
-			commissionCertificateStatus: "approved",
-			commissionCertificateRejectionReason: null,
-			scCommissionStatus: "active",
-		})
+		expect(profile).toMatchObject({ certificateStatus: "certified", scCommissionStatus: "active" })
 		expect(profile?.rollNo).toBeTruthy()
 		expect(profile?.npnCommissionNo).toBeTruthy()
-		expect(profile?.commissionValidUntil).toBeInstanceOf(Date)
-		// No actor known: no reviewer is invented.
-		expect(profile?.commissionCertificateReviewedByUserId).toBeNull()
-		expect(profile?.commissionCertificateReviewedAt).toBeNull()
+		// An ENP is an approved commission certificate, which only a Superadmin review grants.
+		for (const key of COMMISSION_CERTIFICATE_KEYS) expect(profile).not.toHaveProperty(key)
 	})
 
-	it("records the acting admin as reviewer, with the time, on a new profile", async () => {
-		await promoteUserToEnp("user-1", "admin-7")
-		const profile = state.inserts.find(insert => insert.table === "enpProfiles")?.values
-		expect(profile).toMatchObject({
-			commissionCertificateStatus: "approved",
-			commissionCertificateReviewedByUserId: "admin-7",
-		})
-		expect(profile?.commissionCertificateReviewedAt).toBeInstanceOf(Date)
-	})
-
-	it("records the acting admin on an existing profile that was not approved", async () => {
-		state.enps = [
-			{ userId: "user-1", commissionCertificateStatus: "rejected", firstName: "A", lastName: "C" },
-		]
-		await promoteUserToEnp("user-1", "admin-7")
-		expect(state.updates[0]).toMatchObject({
-			commissionCertificateStatus: "approved",
-			commissionCertificateRejectionReason: null,
-			commissionCertificateReviewedByUserId: "admin-7",
-		})
-	})
-
-	it("keeps the original reviewer of an already approved profile", async () => {
+	it("leaves an existing profile's commission certificate as it was", async () => {
 		state.enps = [
 			{
 				userId: "user-1",
-				commissionCertificateStatus: "approved",
-				commissionCertificateReviewedByUserId: "admin-1",
-				firstName: "A",
-				lastName: "C",
+				firstName: "Ana",
+				lastName: "Cruz",
+				rollNo: "R-1",
+				commissionCertificateStatus: "pending",
 			},
 		]
-		await promoteUserToEnp("user-1", "admin-7")
-		expect(state.updates[0]).not.toHaveProperty("commissionCertificateReviewedByUserId")
-		expect(state.updates[0]).not.toHaveProperty("commissionCertificateReviewedAt")
-	})
-
-	it("approves the commission certificate of an existing profile too", async () => {
-		state.enps = [{ userId: "user-1", firstName: "Ana", lastName: "Cruz", rollNo: "R-1" }]
 		await expect(promoteUserToEnp("user-1")).resolves.toEqual({ created: false })
-		expect(state.updates[0]).toMatchObject({
-			certificateStatus: "certified",
-			commissionCertificateStatus: "approved",
-			commissionCertificateRejectionReason: null,
-			rollNo: "R-1",
-		})
+		expect(state.updates[0]).toMatchObject({ certificateStatus: "certified", rollNo: "R-1" })
+		for (const key of COMMISSION_CERTIFICATE_KEYS) expect(state.updates[0]).not.toHaveProperty(key)
 	})
 
 	it("still refuses staff accounts and unknown users", async () => {
