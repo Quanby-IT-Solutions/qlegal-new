@@ -10,6 +10,34 @@ import { Checkbox } from "./checkbox"
 const here = path.dirname(fileURLToPath(import.meta.url))
 const read = (relative: string) => readFileSync(path.join(here, relative), "utf8")
 
+function channel(value: number) {
+	const c = value / 255
+	return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+}
+function parseHex(hex: string): [number, number, number] {
+	return [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number]
+}
+function luminance(hex: string) {
+	const [r, g, b] = parseHex(hex).map(channel) as [number, number, number]
+	return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+function contrast(a: string, b: string) {
+	const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number]
+	return (hi + 0.05) / (lo + 0.05)
+}
+/** color-mix(in srgb, <fg> p%, <base>) */
+function mixHex(fg: string, base: string, p: number) {
+	const f = parseHex(fg)
+	const bs = parseHex(base)
+	return `#${f
+		.map((v, i) =>
+			Math.round(v * p + bs[i]! * (1 - p))
+				.toString(16)
+				.padStart(2, "0")
+		)
+		.join("")}`
+}
+
 /** WCAG contrast fixes for the shared components (design spec 10.1, R-1 to R-9). */
 describe("shared component contrast requirements", () => {
 	it("R-2: the destructive Button uses a readable red text and the ring token for focus", () => {
@@ -48,12 +76,35 @@ describe("shared component contrast requirements", () => {
 		expect(source).toContain("data-[variant=destructive]:focus:bg-destructive/10")
 	})
 
-	it("R-1: only the light theme's --primary is darkened by 2% of the foreground; dark is unchanged", () => {
+	it("R-1: the light --primary clears WCAG AA with margin on white and on the secondary wash; dark is unchanged", () => {
 		const css = read("../../styles/globals.css")
 		const light = css.slice(css.indexOf(".light {"))
-		expect(light).toContain("--primary: color-mix(in srgb, var(--foreground) 2%, #2f6bff);")
+		const match = light.match(
+			/--primary: color-mix\(in srgb, var\(--foreground\) 2%, (#[0-9a-f]{6})\);/i
+		)
+		expect(match).not.toBeNull()
+		// --foreground is #0b2a68 in the light theme; mix 2% of it into the base blue.
+		const primary = mixHex("#0b2a68", match![1]!, 0.02)
+		// Text on the page/card background (#ffffff) and white text on a primary button.
+		expect(contrast(primary, "#ffffff")).toBeGreaterThanOrEqual(5.5)
+		// Text-primary on the secondary/muted wash (#eef1f6).
+		expect(contrast(primary, "#eef1f6")).toBeGreaterThanOrEqual(4.5)
 		const rootBlock = css.slice(css.indexOf(":root"), css.indexOf(".light {"))
 		expect(rootBlock).toContain("--primary: #eef1f6;")
+		// Dark: the light primary on the dark page and card backgrounds.
+		expect(contrast("#eef1f6", "#061530")).toBeGreaterThanOrEqual(7)
+		expect(contrast("#eef1f6", "#0a1c3d")).toBeGreaterThanOrEqual(7)
+	})
+
+	it("R-8: native checkboxes do not fall back to the low-contrast border-input", () => {
+		for (const file of [
+			"../../../features/document-review/components/send-review-quote-dialog.tsx",
+			"../../../features/document-review/components/hybrid-setup-panel.tsx",
+		]) {
+			const source = read(file)
+			expect(source).not.toMatch(/border-input accent-primary/)
+			expect(source).toContain("border-muted-foreground accent-primary")
+		}
 	})
 
 	it("R-6 and R-7: the live recording pill and the access-days text use the darker steps", () => {
