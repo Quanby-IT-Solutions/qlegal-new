@@ -73,6 +73,21 @@ describe("PublicPageCard", () => {
 			expect(getPublicProfile).toHaveBeenCalledWith({ id: "enp_1" })
 		})
 
+		it("shows View for an ENP who is a firm member on a personal org, because their page is a 200", async () => {
+			// The endpoint answers 200 for them (firm_sub_org_id is not part of the rule), so the
+			// card follows the endpoint and adds no firm check of its own.
+			getPublicProfile.mockResolvedValue({
+				id: "firm_member_enp",
+				displayName: "Atty. Firm Member",
+			})
+			render(<PublicPageCard userId="firm_member_enp" />)
+			expect(await screen.findByRole("link", { name: /View/ })).toHaveAttribute(
+				"href",
+				"/u/firm_member_enp"
+			)
+			expect(getPublicProfile).toHaveBeenCalledWith({ id: "firm_member_enp" })
+		})
+
 		it("renders nothing while the check is in flight", () => {
 			getPublicProfile.mockReturnValue(new Promise(() => undefined))
 			const { container } = render(<PublicPageCard userId="enp_1" />)
@@ -81,7 +96,7 @@ describe("PublicPageCard", () => {
 
 		it.each([
 			[
-				"a firm ENP or an incomplete course (the page is a 404)",
+				"an ENP whose own sub-org is a firm, or an incomplete course (the page is a 404)",
 				{ code: "NOT_FOUND", status: 404 },
 			],
 			["a rate limit", { code: "TOO_MANY_REQUESTS", status: 429 }],

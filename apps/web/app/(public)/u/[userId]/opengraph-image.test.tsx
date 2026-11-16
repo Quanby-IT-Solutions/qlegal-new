@@ -92,6 +92,16 @@ describe("opengraph-image for /u/[userId]", () => {
 		).toBe("public, max-age=60, s-maxage=60")
 	})
 
+	it("draws the card for a firm-member ENP exactly like any other profile (the endpoint decides)", async () => {
+		state.loaded = {
+			status: "ok",
+			profile: { ...profile, id: "firm_member_enp", displayName: "Atty. Firm Member" },
+		}
+		await PublicProfileOpenGraphImage({ params: Promise.resolve({ userId: "firm_member_enp" }) })
+		expect(state.socialCalls).toHaveLength(0)
+		expect(treeText(state.imageCalls[0]!.tree)).toContain("Atty. Firm Member")
+	})
+
 	it("returns the shared card, never an error, when the backend fails", async () => {
 		state.loadError = new Error("boom")
 		await expect(PublicProfileOpenGraphImage({ params })).resolves.toEqual({ shared: true })

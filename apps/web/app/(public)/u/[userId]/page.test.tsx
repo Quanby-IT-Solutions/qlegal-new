@@ -118,6 +118,21 @@ describe("/u/[userId] page", () => {
 		)
 	})
 
+	it("serves a firm-member ENP's page to a guest and to a signed-in client alike", async () => {
+		// The profile endpoint answers 200 for an ENP on a personal org even when firmSubOrgId is
+		// set. The page adds no firm branch; firm-context clients are refused inside the booking
+		// card (see public-profile-booking.test.tsx), not here.
+		state.load = { status: "ok", profile: { ...profile, id: "firm_member_enp" } }
+		const guest = renderToStaticMarkup(await PublicProfilePage(props("firm_member_enp")))
+		state.session = { user: { id: "client_9", name: "Cy", email: "cy@x.test", image: null } }
+		const client = renderToStaticMarkup(await PublicProfilePage(props("firm_member_enp")))
+		for (const html of [guest, client]) {
+			expect(html).toContain("Atty. Ana Cruz")
+			expect(html).toContain('data-owner="false"')
+			expect(html).not.toContain("This is your public page")
+		}
+	})
+
 	it("shows the owner banner on your own page", async () => {
 		state.session = { user: { id: "enp_1", name: "Ana", email: "ana@x.test", image: null } }
 		const html = renderToStaticMarkup(await PublicProfilePage(props()))

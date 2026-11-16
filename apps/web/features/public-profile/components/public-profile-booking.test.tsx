@@ -300,6 +300,44 @@ describe("PublicProfileBooking firm-context client", () => {
 		expect(state.dialogProps).toBeNull()
 	})
 
+	it("lets a normal client (slots allowed) see the grid and no refusal", () => {
+		state.intent = null
+		state.slots = {
+			isPending: false,
+			isFetching: false,
+			isError: false,
+			data: {
+				timeZone: "Asia/Manila",
+				slotDurationMinutes: 30,
+				slots: ["2026-11-17T02:00:00.000Z"],
+			},
+		}
+		renderBooking(enp, { isLoggedIn: true })
+		expect(screen.getByTestId("grid")).toBeInTheDocument()
+		expect(
+			screen.queryByText("This professional can't be booked from your account.")
+		).not.toBeInTheDocument()
+	})
+
+	it("refuses a firm-context client on a firm-member ENP's page in plain words, never for the guest", () => {
+		const firmMemberEnp = { ...enp, id: "firm_member_enp" }
+		state.slots = {
+			isPending: false,
+			isFetching: false,
+			isError: true,
+			data: undefined,
+			error: { code: "FORBIDDEN", status: 403 },
+		}
+		const { unmount } = renderBooking(firmMemberEnp, { isLoggedIn: true })
+		expect(
+			screen.getByText("This professional can't be booked from your account.")
+		).toBeInTheDocument()
+		expect(screen.queryByTestId("grid")).not.toBeInTheDocument()
+		unmount()
+		renderBooking(firmMemberEnp, { isLoggedIn: false })
+		expect(screen.getByTestId("grid")).toBeInTheDocument()
+	})
+
 	it("does not apply to guests or to other errors", () => {
 		state.slots = {
 			isPending: false,
