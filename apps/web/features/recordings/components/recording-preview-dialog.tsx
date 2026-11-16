@@ -24,12 +24,18 @@ import { resolveRecordingPlaybackUrl } from "@/features/appointments/lib/resolve
 export function RecordingPreviewDialog({
 	recording,
 	queue,
+	partLabels,
 	open,
 	onOpenChange,
 }: {
 	recording: MeetingRecording | null
 	/** Recordings to play in sequence, oldest first. Starts at the first. */
 	queue?: MeetingRecording[]
+	/**
+	 * What the list calls each queued recording ("Part 2 of 3"), one per queue entry. A queue can
+	 * skip parts (expired or filtered out), so the position in the queue is not the part number.
+	 */
+	partLabels?: string[]
 	open: boolean
 	onOpenChange: (open: boolean) => void
 }) {
@@ -46,8 +52,12 @@ export function RecordingPreviewDialog({
 		if (!open) setIndex(0)
 	}, [open, queue])
 
+	// Keyed on the file, not the recording object: a list refetch hands back new objects for the
+	// same file and must not reload (and restart) the part that is playing.
+	const currentFileObjectId = current?.fileObjectId ?? null
+
 	React.useEffect(() => {
-		if (!open || !current) {
+		if (!open || !currentFileObjectId) {
 			setPlaybackUrl(null)
 			setPlaybackError(null)
 			setPlaybackLoading(false)
@@ -60,7 +70,7 @@ export function RecordingPreviewDialog({
 		setPlaybackError(null)
 		setPlaybackUrl(null)
 
-		void resolveRecordingPlaybackUrl(current.fileObjectId)
+		void resolveRecordingPlaybackUrl(currentFileObjectId)
 			.then(url => {
 				if (cancelled) {
 					if (url.startsWith("blob:")) URL.revokeObjectURL(url)
@@ -82,8 +92,11 @@ export function RecordingPreviewDialog({
 			cancelled = true
 			if (resolvedUrl?.startsWith("blob:")) URL.revokeObjectURL(resolvedUrl)
 		}
-	}, [open, current])
+	}, [open, currentFileObjectId])
 
+	const partLabel = playlist
+		? (partLabels?.[index] ?? `Part ${index + 1} of ${playlist.length}`)
+		: null
 	const hasNext = playlist ? index < playlist.length - 1 : false
 	const hasPrevious = playlist ? index > 0 : false
 
@@ -94,7 +107,7 @@ export function RecordingPreviewDialog({
 					<DialogTitle>{current?.fileName ?? "Recording"}</DialogTitle>
 					<DialogDescription>
 						{playlist
-							? `Part ${index + 1} of ${playlist.length}. The next part plays automatically.`
+							? `${partLabel}. The next part plays automatically.`
 							: "Playback opens only after the recording URL is prepared."}
 					</DialogDescription>
 				</DialogHeader>
@@ -107,8 +120,8 @@ export function RecordingPreviewDialog({
 						key={current?.fileObjectId}
 						src={playbackUrl}
 						controls
-						// Parts after the first continue on their own; a single recording waits for Play.
-						autoPlay={index > 0}
+						// "Play all" starts on its own, part 1 included; a single recording waits for Play.
+						autoPlay={Boolean(playlist)}
 						onEnded={() => {
 							if (hasNext) setIndex(value => value + 1)
 						}}
@@ -128,7 +141,7 @@ export function RecordingPreviewDialog({
 							Previous part
 						</Button>
 						<span className="text-muted-foreground text-xs" aria-live="polite">
-							Part {index + 1} of {playlist.length}
+							{partLabel}
 						</span>
 						<Button
 							type="button"

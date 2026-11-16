@@ -123,7 +123,8 @@ describe("RecordingPreviewDialog", () => {
 			expect(screen.getByText("Part 1 of 3")).toBeInTheDocument()
 			expect(screen.getByRole("button", { name: /Previous part/ })).toBeDisabled()
 			expect(screen.getByRole("button", { name: /Next part/ })).toBeEnabled()
-			expect(document.querySelector("video")).not.toHaveAttribute("autoplay")
+			// Play all starts by itself, part 1 included.
+			expect(document.querySelector("video")).toHaveAttribute("autoplay")
 		})
 
 		it("plays the next part when the current one ends, and stops after the last", async () => {
@@ -144,6 +145,26 @@ describe("RecordingPreviewDialog", () => {
 			expect(screen.getByText("Part 3 of 3")).toBeInTheDocument()
 		})
 
+		it("shows the list's own part labels when the queue skips parts", async () => {
+			vi.mocked(resolveRecordingPlaybackUrl).mockImplementation(async id => `https://cdn/${id}.mp4`)
+			render(
+				<RecordingPreviewDialog
+					recording={null}
+					queue={[part(1), part(3)]}
+					partLabels={["Part 1 of 3", "Part 3 of 3"]}
+					open
+					onOpenChange={vi.fn()}
+				/>
+			)
+			await waitFor(() => expect(document.querySelector("video")).toBeInTheDocument())
+			expect(screen.getAllByText(/Part 1 of 3/).length).toBeGreaterThan(0)
+			expect(screen.queryByText("Part 1 of 2")).not.toBeInTheDocument()
+
+			await userEvent.click(screen.getByRole("button", { name: /Next part/ }))
+			await waitFor(() => expect(screen.getAllByText(/Part 3 of 3/).length).toBeGreaterThan(0))
+			expect(screen.queryByText("Part 2 of 2")).not.toBeInTheDocument()
+		})
+
 		it("moves with Next part and Previous part", async () => {
 			renderQueue()
 			await waitFor(() => expect(document.querySelector("video")).toBeInTheDocument())
@@ -158,6 +179,30 @@ describe("RecordingPreviewDialog", () => {
 			render(<RecordingPreviewDialog recording={recording} open onOpenChange={vi.fn()} />)
 			await waitFor(() => expect(document.querySelector("video")).toBeInTheDocument())
 			expect(screen.queryByRole("button", { name: /Next part/ })).not.toBeInTheDocument()
+			// A single recording still waits for the user to press Play.
+			expect(document.querySelector("video")).not.toHaveAttribute("autoplay")
+		})
+
+		it("does not reload the playing part when a refetch hands back new objects for the same files", async () => {
+			vi.mocked(resolveRecordingPlaybackUrl).mockClear()
+			vi.mocked(resolveRecordingPlaybackUrl).mockImplementation(async id => `https://cdn/${id}.mp4`)
+			const { rerender } = render(
+				<RecordingPreviewDialog recording={null} queue={queue} open onOpenChange={vi.fn()} />
+			)
+			await waitFor(() => expect(document.querySelector("video")).toBeInTheDocument())
+			expect(resolveRecordingPlaybackUrl).toHaveBeenCalledTimes(1)
+
+			rerender(
+				<RecordingPreviewDialog
+					recording={null}
+					queue={[part(1), part(2), part(3)]}
+					open
+					onOpenChange={vi.fn()}
+				/>
+			)
+
+			expect(resolveRecordingPlaybackUrl).toHaveBeenCalledTimes(1)
+			expect(document.querySelector("video")).toBeInTheDocument()
 		})
 	})
 })
