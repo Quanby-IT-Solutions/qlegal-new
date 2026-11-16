@@ -261,11 +261,54 @@ describe("PublicProfileBooking return from sign-in (action=book)", () => {
 		expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
 	})
 
-	it("does not read the slots at all when there is no intent", () => {
+	it("only ever reads the grid's own query key (same profile and purpose)", () => {
 		state.intent = null
 		renderBooking()
 		expect(
-			state.slotsCalls.every(([, opts]) => (opts as { enabled: boolean }).enabled === false)
+			state.slotsCalls.every(
+				([id, opts]) => id === "enp_1" && (opts as { purpose: string }).purpose === "notarization"
+			)
 		).toBe(true)
+	})
+})
+
+describe("PublicProfileBooking firm-context client", () => {
+	it("says so in plain words instead of showing the grid or a raw error", () => {
+		state.intent = null
+		state.dialogProps = null
+		state.slots = {
+			isPending: false,
+			isFetching: false,
+			isError: true,
+			data: undefined,
+			error: { code: "FORBIDDEN", status: 403 },
+		}
+		renderBooking(enp, { isLoggedIn: true })
+		expect(
+			screen.getByText("This professional can't be booked from your account.")
+		).toBeInTheDocument()
+		expect(screen.queryByTestId("grid")).not.toBeInTheDocument()
+		expect(state.dialogProps).toBeNull()
+	})
+
+	it("does not apply to guests or to other errors", () => {
+		state.slots = {
+			isPending: false,
+			isFetching: false,
+			isError: true,
+			data: undefined,
+			error: { code: "FORBIDDEN" },
+		}
+		renderBooking(enp, { isLoggedIn: false })
+		expect(screen.getByTestId("grid")).toBeInTheDocument()
+		state.slots = {
+			isPending: false,
+			isFetching: false,
+			isError: true,
+			data: undefined,
+			error: { code: "INTERNAL_SERVER_ERROR" },
+		}
+		renderBooking(enp, { isLoggedIn: true })
+		expect(screen.getAllByTestId("grid").length).toBeGreaterThan(0)
 	})
 })

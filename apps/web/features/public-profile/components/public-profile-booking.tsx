@@ -25,6 +25,14 @@ import { PUBLIC_PROFILE_BOOKING_ANCHOR } from "./public-profile-actions"
 import { usePublicProfileIntent } from "./public-profile-intent-provider"
 
 export const SLOT_TAKEN_MESSAGE = "That time was just taken. Please pick another."
+export const FIRM_CLIENT_MESSAGE = "This professional can't be booked from your account."
+
+/** The server refuses a signed-in client whose firm context does not pair with this professional. */
+function isFirmPairingRefusal(error: unknown): boolean {
+	if (!error || typeof error !== "object") return false
+	const { code, status } = error as { code?: unknown; status?: unknown }
+	return code === "FORBIDDEN" || status === 403
+}
 
 const PURPOSE_LABEL: Record<BookingPurpose, string> = {
 	notarization: "Notarization",
@@ -110,6 +118,14 @@ export function PublicProfileBooking({
 		switchedFor,
 	])
 
+	// Same query key as the grid, so this adds no request: it only lets the card say, in plain
+	// words, that a firm-context client cannot book this professional.
+	const accessQ = useEnpOpenSlotsQuery(profile.id, {
+		purpose,
+		enabled: isLoggedIn && !isOwner,
+	})
+	const firmClientRefused = isLoggedIn && !isOwner && isFirmPairingRefusal(accessQ.error)
+
 	if (purposes.length === 0) return null
 
 	return (
@@ -147,18 +163,24 @@ export function PublicProfileBooking({
 						This is how clients see your schedule. You can&apos;t book yourself.
 					</p>
 				) : null}
-				<div inert={isOwner}>
-					<ConsultationScheduleGrid
-						key={purpose}
-						enpId={profile.id}
-						purpose={purpose}
-						onSelectSlot={slot =>
-							setSelection({ ...slot, enpId: profile.id, enpDisplayName: profile.displayName })
-						}
-					/>
-				</div>
+				{firmClientRefused ? (
+					<p role="status" className="text-muted-foreground text-sm">
+						{FIRM_CLIENT_MESSAGE}
+					</p>
+				) : (
+					<div inert={isOwner}>
+						<ConsultationScheduleGrid
+							key={purpose}
+							enpId={profile.id}
+							purpose={purpose}
+							onSelectSlot={slot =>
+								setSelection({ ...slot, enpId: profile.id, enpDisplayName: profile.displayName })
+							}
+						/>
+					</div>
+				)}
 			</CardContent>
-			{isOwner ? null : (
+			{isOwner || firmClientRefused ? null : (
 				<ConsultationBookingDialog
 					selection={selection}
 					isLoggedIn={isLoggedIn}
