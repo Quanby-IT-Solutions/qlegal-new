@@ -20,6 +20,7 @@ import { Client, Pool } from "pg"
 import type { SigningScope } from "@repo/contracts"
 import { TrustAnchorStore } from "@repo/signing"
 
+import { withPriorAssent } from "./qsign-signing.assent-test-support"
 import { setOpenValidEnpKeystoreForTest, type HeldEnpKeystore } from "./qsign-signing.enp"
 
 const url = process.env.QUA633_TEST_DATABASE_URL
@@ -199,7 +200,7 @@ suite("QUA-633 overlapping ENP seals at pool max 5 (Postgres)", () => {
 	function makeApi(kycLogs?: unknown): SigningApi {
 		const files = new Modules.FilesService(storage, {}, {})
 		const seal = new Modules.SealService(files, anchors, null, makeBuilder(files, kycLogs))
-		return new Modules.SigningService(files, undefined, undefined, anchors, seal)
+		return withPriorAssent(new Modules.SigningService(files, undefined, undefined, anchors, seal))
 	}
 
 	/** Deed i: a principal who has signed, an ENP who is ready to complete. Never pre-reserved. */

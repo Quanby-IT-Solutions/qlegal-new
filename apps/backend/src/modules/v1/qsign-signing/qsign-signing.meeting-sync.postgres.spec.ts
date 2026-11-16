@@ -15,6 +15,8 @@ import { Client } from "pg"
 
 import type { SigningScope } from "@repo/contracts"
 
+import { withPriorAssent } from "./qsign-signing.assent-test-support"
+
 const testDatabaseUrl = process.env.MEETSYNC_TEST_DATABASE_URL
 const suite = testDatabaseUrl ? describe : describe.skip
 
@@ -323,7 +325,9 @@ suite("QSIGN linked meeting request sync on Postgres", () => {
 			},
 		}
 		// files, stepUp, nextTurn, anchors, enpHandoff
-		return new SigningService(files as never, undefined, nextTurn as never, undefined, handoff)
+		return withPriorAssent(
+			new SigningService(files as never, undefined, nextTurn as never, undefined, handoff)
+		)
 	}
 
 	async function insertQuicksignField(args: {
@@ -643,8 +647,13 @@ suite("QSIGN linked meeting request sync on Postgres", () => {
 		expect(assertLocation).toHaveBeenCalledWith("project-linked")
 		expect(sendInvites).not.toHaveBeenCalled()
 		expect(await signerState()).toEqual(before)
-		const audits = await client.query(`SELECT count(*)::int AS n FROM signing_audit_events`)
-		expect(audits.rows[0]?.n).toBe(0)
+		const audits = await client.query<{ event: string; actor_user_id: string }>(
+			`SELECT event, actor_user_id FROM signing_audit_events ORDER BY event, actor_user_id`
+		)
+		expect(audits.rows).toEqual([{ event: "assent_accepted", actor_user_id: "principal-1" }])
+		expect(audits.rows.some(row => row.event === "field_signed" || row.event === "completed")).toBe(
+			false
+		)
 
 		// With the location set, the same Complete goes through and the invite round runs.
 		assertLocation.mockResolvedValue(undefined)

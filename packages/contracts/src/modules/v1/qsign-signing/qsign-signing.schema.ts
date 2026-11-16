@@ -178,6 +178,23 @@ export const CompleteSigningSchema = CompleteQsignSignatureRequestSchema.extend(
 	clientTimezone: z.string().trim().min(1).max(120).optional(),
 })
 
+/**
+ * QUA-666. The ceremony records consent when the signer accepts it, before any
+ * field is signed. A second accept returns the original row and does not write again.
+ */
+export const AcceptSigningAssentSchema = z.object({
+	scope: SigningScopeSchema,
+	assentVersionId: z.string().trim().min(1),
+	clientTimezone: z.string().trim().min(1).max(120).optional(),
+})
+
+export const AcceptSigningAssentResultSchema = z.object({
+	acceptedAt: z.string().datetime(),
+	assentVersionId: z.string().min(1),
+	role: SigningFieldRoleSchema,
+	alreadyRecorded: z.boolean(),
+})
+
 /** Same cap `@repo/qsign-contracts/signature-value` uses for a drawn image. */
 const MAX_SIGNATURE_VALUE_LENGTH = 200_000
 
@@ -346,6 +363,8 @@ export type SigningFieldInput = z.infer<typeof SigningFieldInputSchema>
 export type SigningField = z.infer<typeof SigningFieldSchema>
 export type CompleteQsignSignatureRequest = z.infer<typeof CompleteQsignSignatureRequestSchema>
 export type CompleteSigningInput = z.infer<typeof CompleteSigningSchema>
+export type AcceptSigningAssentInput = z.infer<typeof AcceptSigningAssentSchema>
+export type AcceptSigningAssentResult = z.infer<typeof AcceptSigningAssentResultSchema>
 export type SignAllSigningFieldsInput = z.infer<typeof SignAllSigningFieldsSchema>
 export type SignAllSigningFieldsResult = z.infer<typeof SignAllSigningFieldsResultSchema>
 export type SignSigningFieldInput = z.infer<typeof SignSigningFieldSchema>

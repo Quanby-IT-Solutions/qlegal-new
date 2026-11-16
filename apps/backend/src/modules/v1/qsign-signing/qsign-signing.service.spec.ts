@@ -23,6 +23,7 @@ import { certificateNotaryPrefill, type RenderedNotaryProfile } from "@repo/nota
 import { db } from "@/common/database/database.client"
 import * as renderAdapter from "@/common/notarial/qlegal-notarial-render-adapter"
 
+import { compareHistoryNewestFirst } from "../qsign-document-access/lib/history-order"
 import { secretaryCanActForEnp } from "../secretary/lib/secretary-can-act-for-enp"
 import * as notaryField from "./qsign-notary-certificate-field"
 import { completeQsignSignatureRequestFromSignerFlow } from "./qsign-signing.assent"
@@ -97,6 +98,7 @@ const state: {
 	updates: { table: string; values: unknown }[]
 	deletes: string[]
 	locks: string[] | null
+	audits: Row[]
 } = {
 	project: null,
 	signers: [],
@@ -109,6 +111,7 @@ const state: {
 	updates: [],
 	deletes: [],
 	locks: null,
+	audits: [],
 }
 
 function rowsFor(table: unknown): Row[] {
@@ -125,6 +128,8 @@ function rowsFor(table: unknown): Row[] {
 			return state.requests
 		case "signing_document_fields":
 			return state.fields
+		case "signing_audit_events":
+			return state.audits
 		case "appointment_documents":
 			return state.appointmentDocument ? [state.appointmentDocument] : []
 		default:
@@ -198,6 +203,57 @@ const field = {
 	rotation: 0 as const,
 }
 
+function recordedAssent(actorUserId: string, assentVersionId = "policy-v3"): Row {
+	return {
+		actorUserId,
+		event: "assent_accepted",
+		assentVersionId,
+		quicksignProjectId: "project-1",
+		appointmentId: null,
+		documentFileObjectId: null,
+		createdAt: new Date("2026-01-01T00:00:00.000Z"),
+		metadata: {},
+	}
+}
+
+function stringsIn(clause: unknown): Set<string> {
+	const found = new Set<string>()
+	const seen = new Set<unknown>()
+	const walk = (value: unknown) => {
+		if (typeof value === "string") {
+			found.add(value)
+			return
+		}
+		if (value === null || value === undefined || typeof value !== "object" || seen.has(value))
+			return
+		seen.add(value)
+		if (Array.isArray(value)) {
+			for (const child of value) walk(child)
+			return
+		}
+		for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+			if (key === "table") continue
+			walk(child)
+		}
+	}
+	walk(clause)
+	return found
+}
+
+/** The mock ignores SQL. Keep assent rows to the actor and scope the query names. */
+function auditsMatching(clause: unknown): Row[] {
+	const strings = stringsIn(clause)
+	if (!strings.has("assent_accepted")) return state.audits
+	return state.audits.filter(row => {
+		if (row.event !== "assent_accepted") return false
+		if (typeof row.actorUserId === "string" && !strings.has(row.actorUserId)) return false
+		if (typeof row.quicksignProjectId === "string" && strings.has(row.quicksignProjectId))
+			return true
+		if (typeof row.appointmentId === "string" && strings.has(row.appointmentId)) return true
+		return false
+	})
+}
+
 function ownerProject() {
 	state.project = {
 		id: "project-1",
@@ -246,11 +302,17 @@ describe("qsign signing placement", () => {
 		state.updates = []
 		state.deletes = []
 		state.locks = null
+		state.audits = [recordedAssent("principal-1"), recordedAssent("enp-1")]
 		canActForEnp.mockReset()
 		canActForEnp.mockResolvedValue(false)
 		database.select.mockImplementation(() => ({
 			from: (table: unknown) => ({
-				where: () => chain(rowsFor(table)),
+				where: (clause: unknown) =>
+					chain(
+						getTableName(table as Parameters<typeof getTableName>[0]) === "signing_audit_events"
+							? auditsMatching(clause)
+							: rowsFor(table)
+					),
 			}),
 		}))
 		database.insert.mockImplementation((table: unknown) => ({
@@ -1162,7 +1224,7 @@ describe("qsign signing placement", () => {
 		expect(state.updates).toEqual([])
 	})
 
-	it("stores SignerFlow assentVersionId on the assent_accepted event and notifies the next turn", async () => {
+	it("stores SignerFlow assentVersionId on the earlier assent and notifies the next turn", async () => {
 		ownerProject()
 		state.user = { email: "ada@example.com" }
 		state.fields = [
@@ -1196,10 +1258,15 @@ describe("qsign signing placement", () => {
 		})
 		const audits = state.inserts.find(insert => insert.table === "signing_audit_events")
 			?.values as Row[]
-		expect(audits).toEqual(
+		expect(audits).toEqual([expect.objectContaining({ event: "completed" })])
+		expect(audits.some(row => row.event === "assent_accepted")).toBe(false)
+		expect(state.audits).toEqual(
 			expect.arrayContaining([
-				expect.objectContaining({ event: "assent_accepted", assentVersionId: "policy-v3" }),
-				expect.objectContaining({ event: "completed" }),
+				expect.objectContaining({
+					actorUserId: "principal-1",
+					event: "assent_accepted",
+					assentVersionId: "policy-v3",
+				}),
 			])
 		)
 		expect(JSON.stringify(audits)).not.toContain("upstream-presentation")
@@ -1646,7 +1713,7 @@ describe("qsign signing placement", () => {
 		])
 		const audits = state.inserts.find(insert => insert.table === "signing_audit_events")
 			?.values as Row[]
-		expect(audits).toHaveLength(2)
+		expect(audits).toEqual([expect.objectContaining({ event: "completed" })])
 		expect(JSON.stringify({ inserts: state.inserts, updates: state.updates })).not.toContain(
 			passphrase
 		)
@@ -1838,6 +1905,190 @@ describe("qsign signing placement", () => {
 				message: expect.stringContaining("confirm the signature fields"),
 			})
 			expect(state.updates).toEqual([])
+		})
+	})
+
+	describe("QUA-666 consent is recorded before any signature", () => {
+		const signInput = {
+			scope: quicksignScope,
+			fieldId: "field-1",
+			signatureType: "typed" as const,
+			signatureValue: "Ada Lovelace",
+		}
+
+		function party(role: "principal" | "witness" | "notary", userId: string, email: string) {
+			ownerProject()
+			state.user = { email }
+			if (role === "principal") {
+				state.signers = [{ id: "signer-1", role: "principal", email, userId }]
+				return
+			}
+			if (role === "witness") {
+				state.signers = [
+					{ id: "witness-1", role: "witness", email, userId },
+					{ id: "signer-1", role: "principal", email: "ada@example.com", signedAt: new Date() },
+				]
+				return
+			}
+			state.signers = [
+				{ id: "notary-1", role: "notary", email, userId },
+				{ id: "signer-1", role: "principal", email: "ada@example.com", signedAt: new Date() },
+			]
+		}
+
+		it("rejects a signature and a completion that have no recorded consent", async () => {
+			for (const [role, userId, email] of [
+				["principal", "principal-1", "ada@example.com"],
+				["witness", "witness-1", "witness@example.com"],
+				["notary", "enp-1", "enp@example.com"],
+			] as const) {
+				party(role, userId, email)
+				state.audits = []
+				const signerId =
+					role === "principal" ? "signer-1" : role === "witness" ? "witness-1" : "notary-1"
+				state.fields = [signedField({ role, quicksignSignerId: signerId })]
+				state.inserts = []
+				state.updates = []
+				await expect(service().signSigningField(userId, signInput)).rejects.toMatchObject({
+					code: "BAD_REQUEST",
+					message: expect.stringContaining("electronic signing consent"),
+				})
+				state.fields = [
+					signedField({
+						role,
+						quicksignSignerId: signerId,
+						signedAt: new Date("2026-01-02T00:00:00.000Z"),
+						signatureValue: "Ada Lovelace",
+					}),
+				]
+				await expect(
+					service().completeSigning(userId, "session-1", {
+						scope: quicksignScope,
+						assentVersionId: "policy-v3",
+						...(role === "notary"
+							? { p12Base64: "not-a-real-keystore-base64", passphrase: "pw" }
+							: {}),
+					})
+				).rejects.toMatchObject({
+					code: "BAD_REQUEST",
+					message: expect.stringContaining("electronic signing consent"),
+				})
+				expect(state.inserts).toEqual([])
+				expect(state.updates).toEqual([])
+			}
+		})
+
+		it("logs consent once, before Signed, for the principal, a witness and the ENP", async () => {
+			for (const [role, userId, email] of [
+				["principal", "principal-1", "ada@example.com"],
+				["witness", "witness-1", "witness@example.com"],
+				["notary", "enp-1", "enp@example.com"],
+			] as const) {
+				party(role, userId, email)
+				state.audits = []
+				state.fields = [
+					signedField({
+						role,
+						quicksignSignerId:
+							role === "principal" ? "signer-1" : role === "witness" ? "witness-1" : "notary-1",
+					}),
+				]
+				state.inserts = []
+				const accepted = await service().acceptSigningAssent(userId, {
+					scope: quicksignScope,
+					assentVersionId: "policy-v3",
+					clientTimezone: "Asia/Manila",
+				})
+				expect(accepted.alreadyRecorded).toBe(false)
+				expect(accepted.assentVersionId).toBe("policy-v3")
+				const assentInsert = state.inserts.find(insert => insert.table === "signing_audit_events")
+					?.values as Row
+				expect(assentInsert).toEqual(
+					expect.objectContaining({
+						event: "assent_accepted",
+						assentVersionId: "policy-v3",
+						actorUserId: userId,
+						clientTimezone: "Asia/Manila",
+						createdAt: expect.any(Date),
+					})
+				)
+				state.audits = [assentInsert]
+				state.inserts = []
+				const again = await service().acceptSigningAssent(userId, {
+					scope: quicksignScope,
+					assentVersionId: "policy-v3",
+				})
+				expect(again.alreadyRecorded).toBe(true)
+				expect(again.acceptedAt).toBe(accepted.acceptedAt)
+				expect(state.inserts).toEqual([])
+
+				const signed = await service().signSigningField(userId, signInput)
+				expect(signed.signed).toBe(true)
+				const signedInsert = state.inserts.find(insert => insert.table === "signing_audit_events")
+					?.values as Row
+				expect(signedInsert.event).toBe("field_signed")
+				expect((signedInsert.createdAt as Date) >= (assentInsert.createdAt as Date)).toBe(true)
+				const history = [
+					{
+						id: "signing:assent",
+						kind: "signing" as const,
+						action: "assent_accepted",
+						at: (assentInsert.createdAt as Date).toISOString(),
+					},
+					{
+						id: "signing:signed",
+						kind: "signing" as const,
+						action: "field_signed",
+						at: (signedInsert.createdAt as Date).toISOString(),
+					},
+				].sort(compareHistoryNewestFirst)
+				if ((signedInsert.createdAt as Date) > (assentInsert.createdAt as Date)) {
+					expect(history.map(row => row.action)).toEqual(["field_signed", "assent_accepted"])
+					expect([...history].reverse().map(row => row.action)).toEqual([
+						"assent_accepted",
+						"field_signed",
+					])
+				}
+				expect(
+					state.inserts
+						.filter(insert => insert.table === "signing_audit_events")
+						.map(insert => insert.values)
+				).toEqual([expect.objectContaining({ event: "field_signed" })])
+
+				state.fields = [
+					signedField({
+						role,
+						quicksignSignerId:
+							role === "principal" ? "signer-1" : role === "witness" ? "witness-1" : "notary-1",
+						signedAt: signedInsert.createdAt as Date,
+						signatureValue: "Ada Lovelace",
+					}),
+				]
+				state.inserts = []
+				if (role === "notary") setOpenValidEnpKeystoreForTest(async () => undefined)
+				const signing =
+					role === "notary"
+						? new QsignSigningService(files as never, undefined, undefined, undefined, {
+								complete: async (_ctx, persistCeremony) => {
+									await persistCeremony()
+								},
+							})
+						: service()
+				const completed = await signing.completeSigning(userId, "session-1", {
+					scope: quicksignScope,
+					assentVersionId: "policy-v3",
+					...(role === "notary"
+						? { p12Base64: "not-a-real-keystore-base64", passphrase: "pw" }
+						: {}),
+				})
+				expect(completed.assentVersionId).toBe("policy-v3")
+				const rawCompletion = state.inserts.find(
+					insert => insert.table === "signing_audit_events"
+				)?.values
+				const completion = (Array.isArray(rawCompletion) ? rawCompletion[0] : rawCompletion) as Row
+				expect(completion.event).toBe("completed")
+				expect((completion.createdAt as Date) >= (assentInsert.createdAt as Date)).toBe(true)
+			}
 		})
 	})
 })

@@ -24,6 +24,7 @@ import {
 	qsignDocumentAccessCreateSql,
 	registryActsCreateSql,
 } from "./qsign-pg-fixture-schema"
+import { withPriorAssent } from "./qsign-signing.assent-test-support"
 import { setOpenValidEnpKeystoreForTest, type HeldEnpKeystore } from "./qsign-signing.enp"
 
 const testDatabaseUrl = process.env.SIGNING_REPLACE_TEST_DATABASE_URL
@@ -674,7 +675,7 @@ suite("qsign notarize seal on Postgres", () => {
 
 	function service(store: TrustAnchorStore): SigningApi {
 		const seal = new SealService(files, store, null, builder)
-		return new SigningService(files, undefined, undefined, store, seal)
+		return withPriorAssent(new SigningService(files, undefined, undefined, store, seal))
 	}
 
 	function complete(signing: SigningApi) {
@@ -712,7 +713,9 @@ suite("qsign notarize seal on Postgres", () => {
 			? await client.query(`SELECT count(*)::int AS n FROM signing_audit_events WHERE event = $1`, [
 					event,
 				])
-			: await client.query(`SELECT count(*)::int AS n FROM signing_audit_events`)
+			: await client.query(
+					`SELECT count(*)::int AS n FROM signing_audit_events WHERE event <> 'assent_accepted'`
+				)
 		return result.rows[0]?.n ?? 0
 	}
 

@@ -426,6 +426,8 @@ export type {
 	SetQuicksignSigningMode,
 } from "./modules/v1/quicksign/quicksign.schema.js"
 export type {
+	AcceptSigningAssentInput,
+	AcceptSigningAssentResult,
 	AutoFillSigningFieldsInput,
 	AutoFillSigningFieldsResult,
 	ClearSigningFieldInput,

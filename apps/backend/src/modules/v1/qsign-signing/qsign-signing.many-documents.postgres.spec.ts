@@ -65,6 +65,10 @@ type SigningApi = {
 			passphrase?: string
 		}
 	): Promise<{ signedAt: string }>
+	acceptSigningAssent(
+		userId: string,
+		input: { scope: SigningScope; assentVersionId: string }
+	): Promise<unknown>
 }
 
 async function pdfWithPages(count: number): Promise<Buffer> {
@@ -320,8 +324,10 @@ suite("QUA-631 two documents in one appointment (Postgres)", () => {
 			signatureValue: "Ada Lovelace",
 			assentVersionId: "assent-1",
 		}
+		await signing.acceptSigningAssent("principal-1", { scope, assentVersionId: "assent-1" })
 		await signing.signAllSigningFields("principal-1", null, input)
 		await signing.completeSigning("principal-1", null, { scope, assentVersionId: "assent-1" })
+		await signing.acceptSigningAssent("enp-1", { scope, assentVersionId: "assent-1" })
 		await signing.signAllSigningFields("enp-1", null, { ...input, signatureValue: "Elena Cruz" })
 	}
 

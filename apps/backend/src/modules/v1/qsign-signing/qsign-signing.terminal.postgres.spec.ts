@@ -18,6 +18,7 @@ import {
 	APPOINTMENTS_SESSION_MODE_COLUMN,
 	DROP_APPOINTMENT_DOCUMENTS_SQL,
 } from "./qsign-pg-fixture-schema"
+import { withPriorAssent } from "./qsign-signing.assent-test-support"
 
 const testDatabaseUrl = process.env.SIGNING_REPLACE_TEST_DATABASE_URL
 const suite = testDatabaseUrl ? describe : describe.skip
@@ -370,7 +371,9 @@ suite("decline is terminal and ENP handoff rolls back on Postgres", () => {
 			openDownloadStreamById: async () => ({ stream: Readable.from([Buffer.from(pdfBytes)]) }),
 		}
 		if (!SigningService) throw new Error("Signing service was not loaded")
-		return new SigningService(files as never, undefined, undefined, undefined, handoff)
+		return withPriorAssent(
+			new SigningService(files as never, undefined, undefined, undefined, handoff)
+		)
 	}
 
 	async function resetCeremony() {
@@ -748,8 +751,20 @@ suite("decline is terminal and ENP handoff rolls back on Postgres", () => {
 			p12Base64,
 			passphrase,
 		}
+		const signing = service()
+		await (
+			signing as unknown as {
+				acceptSigningAssent: (
+					userId: string,
+					body: { scope: typeof quicksignScope; assentVersionId: string }
+				) => Promise<unknown>
+			}
+		).acceptSigningAssent("enp-1", {
+			scope: quicksignScope,
+			assentVersionId: "policy-v3",
+		})
 		const before = await fingerprint()
-		await expect(service().completeSigning("enp-1", "session-1", input)).rejects.toMatchObject({
+		await expect(signing.completeSigning("enp-1", "session-1", input)).rejects.toMatchObject({
 			code: "NOT_IMPLEMENTED",
 			status: 501,
 			data: { code: "NOTARIZE_PENDING_FEAT_008" },

@@ -12,6 +12,7 @@ import { Client } from "pg"
 import type { SigningFieldInput, SigningScope } from "@repo/contracts"
 
 import { APPOINTMENTS_SESSION_MODE_COLUMN } from "./qsign-pg-fixture-schema"
+import { withPriorAssent } from "./qsign-signing.assent-test-support"
 
 const testDatabaseUrl = process.env.SIGNING_REPLACE_TEST_DATABASE_URL
 const suite = testDatabaseUrl ? describe : describe.skip
@@ -364,7 +365,7 @@ suite("linked decline closes both QuickSign and meeting scopes", () => {
 			openDownloadStreamById: async () => ({ stream: Readable.from([Buffer.from(pdfBytes)]) }),
 		}
 		if (!SigningService) throw new Error("Signing service was not loaded")
-		return new SigningService(files as never)
+		return withPriorAssent(new SigningService(files as never))
 	}
 
 	async function resetCeremony() {
