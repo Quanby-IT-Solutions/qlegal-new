@@ -18,6 +18,7 @@ import { Client, Pool } from "pg"
 import type { SigningScope } from "@repo/contracts"
 import { TrustAnchorStore } from "@repo/signing"
 
+import { withPriorAssent } from "./qsign-signing.assent-test-support"
 import { setOpenValidEnpKeystoreForTest, type HeldEnpKeystore } from "./qsign-signing.enp"
 
 const url = process.env.QUA620_TEST_DATABASE_URL
@@ -264,7 +265,7 @@ suite("QUA-620 sign-all by principal and ENP, then ENP Complete seals (Postgres)
 		const files = new FakeFiles()
 		builder = new RenderLookupBuilder()
 		const seal = new SealService(files, anchors, null, builder)
-		return new SigningService(files, undefined, undefined, anchors, seal)
+		return withPriorAssent(new SigningService(files, undefined, undefined, anchors, seal))
 	}
 
 	/** What each connection is doing, for the failure message when the seal hangs. */

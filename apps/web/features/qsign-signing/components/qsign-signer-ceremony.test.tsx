@@ -15,6 +15,12 @@ import { QsignSignerCeremony } from "./qsign-signer-ceremony"
 
 const completeSigning = vi.fn()
 const autoFillSigningFields = vi.fn()
+const acceptSigningAssent = vi.fn(async () => ({
+	acceptedAt: "2026-01-01T00:00:00.000Z",
+	assentVersionId: QSIGN_ASSENT_VERSION_ID,
+	role: "notary",
+	alreadyRecorded: false,
+}))
 /** Whether the fake server has the ENP's field signed, so a reload after signing shows it. */
 let enpSigned = false
 const toastWarning = vi.hoisted(() => vi.fn())
@@ -139,6 +145,7 @@ vi.mock("@/services/orpc/client", () => ({
 				},
 			]),
 			autoFillSigningFields: (...args: unknown[]) => autoFillSigningFields(...args),
+			acceptSigningAssent: (...args: unknown[]) => acceptSigningAssent(...args),
 			declineSigning: vi.fn(),
 			completeSigning: (...args: unknown[]) => completeSigning(...args),
 		},
@@ -159,7 +166,28 @@ function renderEnp(otherSignersPending: boolean, onClose?: () => void) {
 	)
 }
 
-async function waitForSignNextEnabled() {
+async function ensureConsent(user: ReturnType<typeof userEvent.setup>, root: HTMLElement) {
+	const box = within(root).getByRole("checkbox", { name: QSIGN_ASSENT_WORDING }) as HTMLInputElement
+	if (box.checked) return
+	await user.click(box)
+	await waitFor(() => expect(box.checked).toBe(true))
+}
+
+async function acceptConsent(user: ReturnType<typeof userEvent.setup>) {
+	const boxes = screen.getAllByRole("checkbox", { name: QSIGN_ASSENT_WORDING })
+	const open = boxes.find(box => !(box as HTMLInputElement).disabled)
+	if (!open) return
+	await user.click(open)
+	await waitFor(() => expect(acceptSigningAssent).toHaveBeenCalled())
+	await waitFor(() => {
+		expect(
+			(boxes[0] as HTMLInputElement).checked || (boxes.at(-1) as HTMLInputElement).checked
+		).toBe(true)
+	})
+}
+
+async function waitForSignNextEnabled(user: ReturnType<typeof userEvent.setup>) {
+	await acceptConsent(user)
 	await waitFor(() => {
 		expect(screen.getByRole("button", { name: "Sign next" })).toBeEnabled()
 	})
@@ -178,7 +206,7 @@ async function closeFieldsSheet(user: ReturnType<typeof userEvent.setup>) {
 }
 
 async function applyTypedSignature(user: ReturnType<typeof userEvent.setup>, name = "Elena Reyes") {
-	await waitForSignNextEnabled()
+	await waitForSignNextEnabled(user)
 	await user.click(screen.getByRole("button", { name: "Sign next" }))
 	expect(await screen.findByRole("button", { name: "Provide signature" })).toBeDisabled()
 	await user.click(screen.getByRole("tab", { name: "Type" }))
@@ -201,6 +229,7 @@ async function applyTypedSignature(user: ReturnType<typeof userEvent.setup>, nam
 
 describe("QsignSignerCeremony", () => {
 	beforeEach(() => {
+		acceptSigningAssent.mockClear()
 		completeSigning.mockReset()
 		toastWarning.mockReset()
 		toastError.mockReset()
@@ -239,7 +268,7 @@ describe("QsignSignerCeremony", () => {
 		const user = userEvent.setup()
 		const onClose = vi.fn()
 		renderEnp(false, onClose)
-		await waitForSignNextEnabled()
+		await waitForSignNextEnabled(user)
 		expect(screen.getByRole("button", { name: "Open fields and options" })).toBeInTheDocument()
 		// Desktop rail + mobile dock both mount (CSS media hides one in browsers; jsdom keeps both).
 		expect(screen.getAllByRole("button", { name: "Return to session" }).length).toBeGreaterThan(0)
@@ -267,7 +296,7 @@ describe("QsignSignerCeremony", () => {
 
 		await user.click(screen.getByRole("button", { name: "Review & complete" }))
 		const tools = screen.getByRole("dialog", { name: "Signing tools" })
-		await user.click(within(tools).getByRole("checkbox", { name: QSIGN_ASSENT_WORDING }))
+		await ensureConsent(user, tools)
 		await user.click(within(tools).getByRole("button", { name: "Complete signature" }))
 		await waitFor(() => expect(completeSigning).toHaveBeenCalled())
 		const body = completeSigning.mock.calls[0]?.[0] as Record<string, unknown>
@@ -316,7 +345,9 @@ describe("QsignSignerCeremony", () => {
 				signatureValue: "data:image/png;base64,QQ==",
 			},
 		])
+		const user = userEvent.setup()
 		renderEnp(false)
+		await acceptConsent(user)
 
 		await waitFor(() => {
 			const viewers = screen.getAllByTestId("qsign-pdf-viewer")
@@ -374,7 +405,7 @@ describe("QsignSignerCeremony", () => {
 
 		await user.click(screen.getByRole("button", { name: "Review & complete" }))
 		const tools = screen.getByRole("dialog", { name: "Signing tools" })
-		await user.click(within(tools).getByRole("checkbox", { name: QSIGN_ASSENT_WORDING }))
+		await ensureConsent(user, tools)
 		await user.click(within(tools).getByRole("button", { name: "Complete signature" }))
 
 		expect(await screen.findByRole("dialog", { name: "Email code" })).toBeInTheDocument()
@@ -433,7 +464,7 @@ describe("QsignSignerCeremony", () => {
 		it("AC1: a clean preview shows no notice", async () => {
 			backdropWith([])
 			renderEnp(false)
-			await waitForSignNextEnabled()
+			await waitForSignNextEnabled(userEvent.setup())
 			expect(screen.queryByTestId("qsign-frame-skip-notice")).toBeNull()
 		})
 
@@ -464,7 +495,7 @@ describe("QsignSignerCeremony", () => {
 			await applyTypedSignature(user)
 			await user.click(screen.getByRole("button", { name: "Review & complete" }))
 			const tools = screen.getByRole("dialog", { name: "Signing tools" })
-			await user.click(within(tools).getByRole("checkbox", { name: QSIGN_ASSENT_WORDING }))
+			await ensureConsent(user, tools)
 			await user.click(within(tools).getByRole("button", { name: "Complete signature" }))
 
 			await waitFor(() =>
@@ -487,7 +518,7 @@ describe("QsignSignerCeremony", () => {
 			await applyTypedSignature(user)
 			await user.click(screen.getByRole("button", { name: "Review & complete" }))
 			const tools = screen.getByRole("dialog", { name: "Signing tools" })
-			await user.click(within(tools).getByRole("checkbox", { name: QSIGN_ASSENT_WORDING }))
+			await ensureConsent(user, tools)
 			await user.click(within(tools).getByRole("button", { name: "Complete signature" }))
 			await waitFor(() => expect(completeSigning).toHaveBeenCalled())
 			expect(toastWarning).not.toHaveBeenCalled()
@@ -510,7 +541,7 @@ describe("QsignSignerCeremony", () => {
 		await applyTypedSignature(user)
 		await user.click(screen.getByRole("button", { name: "Review & complete" }))
 		const tools = screen.getByRole("dialog", { name: "Signing tools" })
-		await user.click(within(tools).getByRole("checkbox", { name: QSIGN_ASSENT_WORDING }))
+		await ensureConsent(user, tools)
 		await user.click(within(tools).getByRole("button", { name: "Complete signature" }))
 
 		await waitFor(() => expect(toastError).toHaveBeenCalledWith(friendly))
@@ -523,7 +554,7 @@ describe("QsignSignerCeremony", () => {
 			await applyTypedSignature(user)
 			await user.click(screen.getByRole("button", { name: "Review & complete" }))
 			const tools = screen.getByRole("dialog", { name: "Signing tools" })
-			await user.click(within(tools).getByRole("checkbox", { name: QSIGN_ASSENT_WORDING }))
+			await ensureConsent(user, tools)
 			await user.click(within(tools).getByRole("button", { name: "Complete signature" }))
 		}
 		const refusal = () =>
@@ -686,7 +717,7 @@ describe("QsignSignerCeremony", () => {
 			const notice = await screen.findByTestId("qsign-backdrop-failure-notice")
 			expect(notice).toHaveAttribute("data-code", "BACKDROP_TIMEOUT")
 			expect(notice).toHaveTextContent("Preview took too long")
-			await waitForSignNextEnabled()
+			await waitForSignNextEnabled(userEvent.setup())
 			warn.mockRestore()
 		})
 
@@ -697,7 +728,7 @@ describe("QsignSignerCeremony", () => {
 
 			const notice = await screen.findByTestId("qsign-backdrop-failure-notice")
 			expect(notice).toHaveAttribute("data-code", "BACKDROP_UNAVAILABLE")
-			await waitForSignNextEnabled()
+			await waitForSignNextEnabled(userEvent.setup())
 			warn.mockRestore()
 		})
 

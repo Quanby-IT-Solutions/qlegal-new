@@ -2,6 +2,8 @@ import { oc } from "@orpc/contract"
 import { z } from "zod"
 
 import {
+	AcceptSigningAssentResultSchema,
+	AcceptSigningAssentSchema,
 	AutoFillSigningFieldsResultSchema,
 	AutoFillSigningFieldsSchema,
 	ClearSigningFieldSchema,
@@ -88,6 +90,16 @@ export const qsignSigningContract = {
 		})
 		.input(ReplaceSigningFieldsSchema)
 		.output(ReplaceSigningFieldsResultSchema),
+
+	acceptSigningAssent: oc
+		.route({
+			method: "POST",
+			path: "/qsign-signing/assent",
+			summary: "Record electronic signing consent before any signature is applied",
+			tags: ["Qsign signing"],
+		})
+		.input(AcceptSigningAssentSchema)
+		.output(AcceptSigningAssentResultSchema),
 
 	signSigningField: oc
 		.route({

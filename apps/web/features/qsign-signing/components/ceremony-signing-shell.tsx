@@ -9,6 +9,7 @@ import {
 	Tick02Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { toast } from "sonner"
 
 import { PdfViewerWithOverlay, type FieldOverlay, type SigningUiField } from "@repo/signing-ui"
 
@@ -16,6 +17,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Progress } from "@/core/components/ui/progress"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 
 import { QSIGN_ASSENT_VERSION_ID, QSIGN_ASSENT_WORDING } from "../lib/assent"
@@ -93,6 +95,7 @@ export function CeremonySigningRail({
 	onClose,
 	onSignField,
 	onComplete,
+	onRecordAssent,
 }: {
 	signerHeading: string
 	documentUrl: string | null
@@ -104,6 +107,8 @@ export function CeremonySigningRail({
 	onClose?: () => void
 	onSignField: (fieldId: string) => void
 	onComplete: () => void
+	/** Persists consent before any signature. Resolves only after the audit row exists. */
+	onRecordAssent: () => Promise<void>
 }) {
 	const assentChecked = api.acceptedVersionId === QSIGN_ASSENT_VERSION_ID
 	const allFieldsSigned = api.fields.length > 0 && api.fields.every(field => field.signed)
@@ -112,6 +117,23 @@ export function CeremonySigningRail({
 	const totalFields = api.fields.length
 	const dense = compact || api.fields.length >= 3
 	const canRotate = rotationOpen(api, signing, completing)
+	const [recordingAssent, setRecordingAssent] = React.useState(false)
+	const canSign = assentChecked && !api.waitingForSigners && !signing && !completing
+
+	function recordAssent(checked: boolean) {
+		if (!checked || assentChecked || recordingAssent) return
+		setRecordingAssent(true)
+		void onRecordAssent()
+			.then(() => {
+				api.acceptAssent(QSIGN_ASSENT_VERSION_ID)
+			})
+			.catch(error => {
+				toast.error(getOrpcMutationErrorMessage(error, "Could not record signing consent."))
+			})
+			.finally(() => {
+				setRecordingAssent(false)
+			})
+	}
 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
@@ -143,11 +165,30 @@ export function CeremonySigningRail({
 						</a>
 					) : null}
 					<p className="text-muted-foreground mt-1 text-xs">
-						Click a field on the PDF or Sign below to apply your mark. Your first signature fills
-						your other signature fields, and your first initials fill your other initials. Use Redo
-						to change one field.
+						Accept the terms first. Then click a field on the PDF or Sign below. Your first
+						signature fills your other signature fields, and your first initials fill your other
+						initials. Use Redo to change one field.
 					</p>
 				</div>
+
+				<label className="flex items-start gap-2 text-sm leading-snug">
+					<input
+						type="checkbox"
+						className="mt-0.5 size-4 shrink-0"
+						checked={assentChecked}
+						disabled={completing || recordingAssent || assentChecked}
+						onChange={event => {
+							recordAssent(event.target.checked)
+						}}
+					/>
+					<span>{QSIGN_ASSENT_WORDING}</span>
+				</label>
+				<p className="text-muted-foreground text-xs">Assent version {QSIGN_ASSENT_VERSION_ID}</p>
+				{!assentChecked ? (
+					<p className="text-center text-xs text-amber-700 dark:text-amber-400">
+						Accept the terms before you sign.
+					</p>
+				) : null}
 
 				{api.turnNotice ? (
 					<Alert>
@@ -263,7 +304,7 @@ export function CeremonySigningRail({
 											size="sm"
 											variant="secondary"
 											className={dense ? "h-7 px-2 text-xs" : undefined}
-											disabled={api.waitingForSigners || signing || completing}
+											disabled={!canSign}
 											aria-label={`Sign ${field.label}`}
 											onClick={() => onSignField(field.id)}
 										>
@@ -278,20 +319,6 @@ export function CeremonySigningRail({
 			</div>
 
 			<div className={cn("bg-card shrink-0 space-y-3 border-t", compact ? "pt-3" : "pt-4")}>
-				<label className="flex items-start gap-2 text-sm leading-snug">
-					<input
-						type="checkbox"
-						className="mt-0.5 size-4 shrink-0"
-						checked={assentChecked}
-						disabled={completing}
-						onChange={event => {
-							api.acceptAssent(event.target.checked ? QSIGN_ASSENT_VERSION_ID : "")
-						}}
-					/>
-					<span>{QSIGN_ASSENT_WORDING}</span>
-				</label>
-				<p className="text-muted-foreground text-xs">Assent version {QSIGN_ASSENT_VERSION_ID}</p>
-
 				<Button
 					type="button"
 					className={cn("w-full gap-2 font-semibold", compact ? "h-11 text-sm" : "h-12 text-base")}
@@ -392,6 +419,7 @@ export function CeremonyDesktopShell({
 	onClose,
 	onSignField,
 	onComplete,
+	onRecordAssent,
 }: {
 	signerHeading: string
 	documentUrl: string | null
@@ -403,8 +431,10 @@ export function CeremonyDesktopShell({
 	onClose?: () => void
 	onSignField: (fieldId: string) => void
 	onComplete: () => void
+	onRecordAssent: () => Promise<void>
 }) {
-	const fieldsInteractive = !api.waitingForSigners
+	const fieldsInteractive =
+		!api.waitingForSigners && api.acceptedVersionId === QSIGN_ASSENT_VERSION_ID
 
 	return (
 		<div
@@ -427,7 +457,7 @@ export function CeremonyDesktopShell({
 					fieldsInteractive={fieldsInteractive}
 					className="h-full min-h-0 flex-1"
 					onFieldClick={fieldId => {
-						if (api.waitingForSigners) return
+						if (api.waitingForSigners || api.acceptedVersionId !== QSIGN_ASSENT_VERSION_ID) return
 						const target = api.fields.find(field => field.id === fieldId)
 						if (!target || target.signed) return
 						onSignField(fieldId)
@@ -450,6 +480,7 @@ export function CeremonyDesktopShell({
 					onClose={onClose}
 					onSignField={onSignField}
 					onComplete={onComplete}
+					onRecordAssent={onRecordAssent}
 				/>
 			</aside>
 		</div>
@@ -474,6 +505,7 @@ export function CeremonyMobileShell({
 	onClose,
 	onSignField,
 	onComplete,
+	onRecordAssent,
 }: {
 	signerHeading: string
 	documentUrl: string | null
@@ -485,11 +517,13 @@ export function CeremonyMobileShell({
 	onClose?: () => void
 	onSignField: (fieldId: string) => void
 	onComplete: () => void
+	onRecordAssent: () => Promise<void>
 }) {
 	const [dockExpanded, setDockExpanded] = React.useState(false)
 	const grabStartYRef = React.useRef<number | null>(null)
 	const grabMovedRef = React.useRef(false)
-	const fieldsInteractive = !api.waitingForSigners
+	const consentRecorded = api.acceptedVersionId === QSIGN_ASSENT_VERSION_ID
+	const fieldsInteractive = !api.waitingForSigners && consentRecorded
 	const signedCount = api.fields.filter(field => field.signed).length
 	const allSigned = api.fields.length > 0 && api.fields.every(field => field.signed)
 	const nextUnsigned = api.fields.find(field => !field.signed)
@@ -551,7 +585,7 @@ export function CeremonyMobileShell({
 					fieldsInteractive={fieldsInteractive}
 					className="size-full min-h-0"
 					onFieldClick={fieldId => {
-						if (api.waitingForSigners) return
+						if (api.waitingForSigners || !consentRecorded) return
 						const target = api.fields.find(field => field.id === fieldId)
 						if (!target || target.signed) return
 						onSignField(fieldId)
@@ -650,6 +684,7 @@ export function CeremonyMobileShell({
 								onSignField(fieldId)
 							}}
 							onComplete={onComplete}
+							onRecordAssent={onRecordAssent}
 						/>
 					</div>
 				) : (
@@ -688,9 +723,9 @@ export function CeremonyMobileShell({
 								<Button
 									type="button"
 									className="h-12 min-w-0 flex-[1.6] gap-2 rounded-full text-base font-semibold"
-									disabled={!nextUnsigned || api.waitingForSigners || signing}
+									disabled={!consentRecorded || !nextUnsigned || api.waitingForSigners || signing}
 									onClick={() => {
-										if (!nextUnsigned) return
+										if (!consentRecorded || !nextUnsigned) return
 										onSignField(nextUnsigned.id)
 									}}
 								>

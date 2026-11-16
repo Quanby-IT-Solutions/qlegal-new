@@ -2,6 +2,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { QSIGN_ASSENT_VERSION_ID, QSIGN_ASSENT_WORDING } from "../lib/assent"
 import { QsignSignerCeremony } from "./qsign-signer-ceremony"
 
 const autoFillSigningFields = vi.fn()
@@ -47,6 +48,12 @@ vi.mock("@/services/orpc/client", () => ({
 			autoFillSigningFields: (...args: unknown[]) => autoFillSigningFields(...args),
 			clearSigningField: (...args: unknown[]) => clearSigningField(...args),
 			declineSigning: vi.fn(),
+			acceptSigningAssent: vi.fn(async () => ({
+				acceptedAt: "2026-01-01T00:00:00.000Z",
+				assentVersionId: QSIGN_ASSENT_VERSION_ID,
+				role: "principal",
+				alreadyRecorded: false,
+			})),
 			completeSigning: (...args: unknown[]) => completeSigning(...args),
 		},
 	},
@@ -109,6 +116,14 @@ function viewerFields() {
 	return screen.getAllByTestId("qsign-pdf-viewer")[0]?.getAttribute("data-fields")
 }
 
+async function acceptConsent(user: ReturnType<typeof userEvent.setup>) {
+	const boxes = screen.getAllByRole("checkbox", { name: QSIGN_ASSENT_WORDING })
+	const open = boxes.find(box => !(box as HTMLInputElement).disabled)
+	if (!open) return
+	await user.click(open)
+	await waitFor(() => expect((open as HTMLInputElement).checked).toBe(true))
+}
+
 async function typeMark(user: ReturnType<typeof userEvent.setup>, text = "Elena Reyes") {
 	await user.click(await screen.findByRole("tab", { name: "Type" }))
 	await user.type(screen.getByLabelText("Type your signature"), text)
@@ -161,6 +176,7 @@ describe("Auto-fill a signer's fields from their first mark", () => {
 		]
 		filledAlongside = ["p-2"]
 		renderPrincipal()
+		await acceptConsent(user)
 		await user.click(
 			(await screen.findAllByRole("button", { name: "Sign Maria Santos — Signature 1" }))[0]!
 		)
@@ -191,6 +207,7 @@ describe("Auto-fill a signer's fields from their first mark", () => {
 		]
 		filledAlongside = ["p-3"]
 		renderPrincipal()
+		await acceptConsent(user)
 		await user.click(
 			(await screen.findAllByRole("button", { name: "Sign Maria Santos — Initials 1" }))[0]!
 		)
@@ -205,6 +222,7 @@ describe("Auto-fill a signer's fields from their first mark", () => {
 		const user = userEvent.setup()
 		rows = [principal("p-1", "signature", true), principal("p-2", "signature")]
 		renderPrincipal()
+		await acceptConsent(user)
 		await user.click(
 			(await screen.findAllByRole("button", { name: "Sign Maria Santos — Signature 2" }))[0]!
 		)
@@ -229,6 +247,7 @@ describe("Auto-fill a signer's fields from their first mark", () => {
 			),
 		]
 		renderPrincipal()
+		await acceptConsent(user)
 		await user.click(
 			(await screen.findAllByRole("button", { name: "Sign Maria Santos — Signature" }))[0]!
 		)
@@ -256,6 +275,7 @@ describe("Auto-fill a signer's fields from their first mark", () => {
 		]
 		filledAlongside = ["cert"]
 		renderEnp()
+		await acceptConsent(user)
 		await user.click(
 			(await screen.findAllByRole("button", { name: "Sign Atty. Elena Reyes — Signature" }))[0]!
 		)
@@ -270,6 +290,7 @@ describe("Auto-fill a signer's fields from their first mark", () => {
 		const user = userEvent.setup()
 		rows = [field("f-1", "Notary signature", true), field("f-2", "Signature 3", true)]
 		renderEnp()
+		await acceptConsent(user)
 		await user.click(
 			(await screen.findAllByRole("button", { name: "Redo Atty. Elena Reyes — Signature 1" }))[0]!
 		)
@@ -289,6 +310,7 @@ describe("Auto-fill a signer's fields from their first mark", () => {
 		const user = userEvent.setup()
 		rows = [field("f-1", "Notary signature", true), field("f-2", "Signature 3", true)]
 		renderEnp()
+		await acceptConsent(user)
 		await user.click(
 			(await screen.findAllByRole("button", { name: "Redo Atty. Elena Reyes — Signature 2" }))[0]!
 		)
@@ -302,6 +324,7 @@ describe("Auto-fill a signer's fields from their first mark", () => {
 		const user = userEvent.setup()
 		autoFillSigningFields.mockRejectedValueOnce(new Error("Not now"))
 		renderEnp()
+		await acceptConsent(user)
 		await user.click(
 			(await screen.findAllByRole("button", { name: "Sign Atty. Elena Reyes — Signature 1" }))[0]!
 		)

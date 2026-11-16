@@ -16,6 +16,7 @@ import {
 	APPOINTMENTS_SESSION_MODE_COLUMN,
 	DROP_APPOINTMENT_DOCUMENTS_SQL,
 } from "./qsign-pg-fixture-schema"
+import { withPriorAssent } from "./qsign-signing.assent-test-support"
 
 const testDatabaseUrl = process.env.SIGNING_REPLACE_TEST_DATABASE_URL
 const suite = testDatabaseUrl ? describe : describe.skip
@@ -266,17 +267,19 @@ suite("QSIGN signing turn on Postgres", () => {
 		}
 		if (!SigningService) throw new Error("Signing service was not loaded")
 		// files, stepUp, nextTurn, anchors, enpHandoff, notarizedDelivery, enpCustody, kycLogs, enbSync, signingUpdated
-		return new SigningService(
-			files as never,
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			notifier
+		return withPriorAssent(
+			new SigningService(
+				files as never,
+				undefined,
+				undefined,
+				undefined,
+				undefined,
+				undefined,
+				undefined,
+				undefined,
+				undefined,
+				notifier
+			)
 		)
 	}
 

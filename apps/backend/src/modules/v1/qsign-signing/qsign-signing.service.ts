@@ -10,6 +10,7 @@ import {
 	NotarySignsLastErrorDataSchema,
 	NotYourTurnErrorDataSchema,
 	sessionUsesVideoMeeting,
+	type AcceptSigningAssentInput,
 	type AutoFillSigningFieldsInput,
 	type AutoFillSigningFieldsResult,
 	type ClearSigningFieldInput,
@@ -87,6 +88,7 @@ import {
 	unavailableEnpNotarizationHandoff,
 	type HeldEnpKeystore,
 } from "./qsign-signing.enp"
+import { diffPlacedFields } from "./qsign-signing.field-changes"
 import {
 	closedProjectStatus,
 	lockProjectsAfterCeremony,
@@ -98,7 +100,6 @@ import {
 	type SigningLockOptions,
 	type SigningTx,
 } from "./qsign-signing.lock"
-import { diffPlacedFields } from "./qsign-signing.field-changes"
 import {
 	FIELDS_CONFIRMATION_REQUIRED_MESSAGE,
 	FIELDS_LOCKED_MESSAGE,
@@ -375,6 +376,66 @@ export class QsignSigningService {
 		}
 	}
 
+	/**
+	 * Record this signer's electronic consent at the moment they accept it.
+	 * A later accept returns the original row. Signing and completion both
+	 * refuse until this row exists (QUA-666).
+	 */
+	async acceptSigningAssent(
+		userId: string,
+		input: AcceptSigningAssentInput,
+		options?: SigningLockOptions
+	) {
+		const assentVersionId = input.assentVersionId.trim()
+		if (!assentVersionId) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Accept the electronic signing consent before signing in Notario.PH by Qlegal.",
+			})
+		}
+		const party = await this.loadParty(userId, input.scope)
+		const acceptedAt = new Date()
+		let result: { acceptedAt: Date; assentVersionId: string; alreadyRecorded: boolean } | undefined
+		await runSigningTransaction(input.scope, options, async tx => {
+			await this.assertCeremonyOpen(tx, input.scope)
+			await this.assertNotaryPresent(tx, party)
+			await this.assertScheduleOpen(tx, input.scope, userId)
+			if (party.caller.role === "notary") await this.assertNotaryLast(tx, party)
+			await this.assertSignerTurn(tx, party, userId)
+			await this.assertCallerNotCompleted(tx, party, userId)
+			const existing = await this.requireRecordedAssent(tx, input.scope, userId).catch(error => {
+				if (error instanceof ORPCError && error.code === "BAD_REQUEST") return null
+				throw error
+			})
+			if (existing) {
+				result = {
+					acceptedAt: existing.createdAt,
+					assentVersionId: existing.assentVersionId,
+					alreadyRecorded: true,
+				}
+				return
+			}
+			await tx.insert(signingAuditEvents).values(
+				auditRow(input.scope, userId, "assent_accepted", acceptedAt, {
+					assentVersionId,
+					clientTimezone: input.clientTimezone ?? null,
+					metadata: { role: party.caller.role },
+				})
+			)
+			result = { acceptedAt, assentVersionId, alreadyRecorded: false }
+		})
+		if (!result) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Accept the electronic signing consent before signing in Notario.PH by Qlegal.",
+			})
+		}
+		return {
+			acceptedAt: result.acceptedAt.toISOString(),
+			assentVersionId: result.assentVersionId,
+			role: party.caller.role,
+			alreadyRecorded: result.alreadyRecorded,
+		}
+	}
+
 	async signSigningField(
 		userId: string,
 		input: SignSigningFieldInput,
@@ -406,6 +467,7 @@ export class QsignSigningService {
 			if (field.signedAt || field.signatureValue) {
 				throw new ORPCError("CONFLICT", { message: "This field is already signed." })
 			}
+			await this.requireRecordedAssent(tx, input.scope, userId)
 			await waitSigningWriteGap()
 			const written = {
 				signatureValue: input.signatureValue,
@@ -534,6 +596,7 @@ export class QsignSigningService {
 			const pending = mine.filter(row => !row.signedAt && !row.signatureValue)
 			skippedRows = mine.filter(row => row.signedAt || row.signatureValue)
 			if (pending.length === 0) return
+			await this.requireRecordedAssent(tx, input.scope, userId)
 			await waitSigningWriteGap()
 			const audits = await writeFieldMarks(tx, input.scope, userId, pending, {
 				signatureType: input.signatureType,
@@ -606,6 +669,7 @@ export class QsignSigningService {
 			if (target.signedAt || target.signatureValue) {
 				throw new ORPCError("CONFLICT", { message: "This field is already signed." })
 			}
+			await this.requireRecordedAssent(tx, input.scope, userId)
 			const own = rows.filter(row => signerOwnsField(input.scope, party.caller, userId, row))
 			const ids = autoFillFieldIds({
 				target,
@@ -753,6 +817,7 @@ export class QsignSigningService {
 				if (party.caller.role === "notary") await this.assertNotaryLast(tx, party)
 				await this.assertSignerTurn(tx, party, userId)
 				await this.assertOwnFieldsSigned(tx, party, userId)
+				await this.requireRecordedAssent(tx, input.scope, userId)
 				if (party.caller.role === "notary" && input.p12Base64 && input.passphrase) {
 					// A lock retry opens a new keystore. Drop the previous one first.
 					held?.release()
@@ -767,11 +832,6 @@ export class QsignSigningService {
 				const persistCeremony = async () => {
 					await this.markSignerSigned(tx, party, userId, signedAt)
 					const audits = [
-						auditRow(input.scope, userId, "assent_accepted", signedAt, {
-							assentVersionId,
-							clientTimezone: input.clientTimezone ?? null,
-							metadata: { role: party.caller.role },
-						}),
 						auditRow(input.scope, userId, "completed", signedAt, {
 							metadata: { role: party.caller.role },
 						}),
@@ -1525,6 +1585,40 @@ export class QsignSigningService {
 		}
 	}
 
+	/**
+	 * The signer already accepted electronic consent on this document. Signing
+	 * and completion call this and refuse when the row is missing. Optional
+	 * `assentVersionId` must match the recorded version.
+	 */
+	private async requireRecordedAssent(
+		tx: SigningTx,
+		scope: SigningScope,
+		userId: string
+	): Promise<{ createdAt: Date; assentVersionId: string }> {
+		const [row] = await tx
+			.select({
+				createdAt: signingAuditEvents.createdAt,
+				assentVersionId: signingAuditEvents.assentVersionId,
+			})
+			.from(signingAuditEvents)
+			.where(
+				and(
+					auditScopeFilter(scope),
+					eq(signingAuditEvents.actorUserId, userId),
+					eq(signingAuditEvents.event, "assent_accepted")
+				)
+			)
+			.orderBy(asc(signingAuditEvents.createdAt))
+			.limit(1)
+		const version = row?.assentVersionId?.trim()
+		if (!row || !version) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Accept the electronic signing consent before signing in Notario.PH by Qlegal.",
+			})
+		}
+		return { createdAt: row.createdAt, assentVersionId: version }
+	}
+
 	/** A signer who already completed cannot change their marks any more. */
 	private async assertCallerNotCompleted(tx: SigningTx, party: PartyDocument, userId: string) {
 		const completed =
@@ -1945,6 +2039,16 @@ async function linkedMeetingProjectId(
 		)
 		.limit(1)
 	return byEnpFile?.id ?? null
+}
+
+function auditScopeFilter(scope: SigningScope): SQL {
+	if (scope.kind === "quicksign") {
+		return eq(signingAuditEvents.quicksignProjectId, scope.quicksignProjectId)
+	}
+	return and(
+		eq(signingAuditEvents.appointmentId, scope.appointmentId),
+		eq(signingAuditEvents.documentFileObjectId, scope.documentFileObjectId)
+	)!
 }
 
 function scopeFilter(scope: SigningScope): SQL {

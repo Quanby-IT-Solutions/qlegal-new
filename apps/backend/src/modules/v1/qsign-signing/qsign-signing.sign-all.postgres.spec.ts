@@ -17,6 +17,7 @@ import {
 	APPOINTMENTS_SESSION_MODE_COLUMN,
 	DROP_APPOINTMENT_DOCUMENTS_SQL,
 } from "./qsign-pg-fixture-schema"
+import { withPriorAssent } from "./qsign-signing.assent-test-support"
 
 const testDatabaseUrl = process.env.SIGNING_REPLACE_TEST_DATABASE_URL
 const suite = testDatabaseUrl ? describe : describe.skip
@@ -271,7 +272,7 @@ suite("sign all my fields on Postgres (QUA-620)", () => {
 			openDownloadStreamById: async () => ({ stream: Readable.from([Buffer.from(pdfBytes)]) }),
 		}
 		if (!SigningService) throw new Error("Signing service was not loaded")
-		return new SigningService(files as never, stepUp)
+		return withPriorAssent(new SigningService(files as never, stepUp))
 	}
 
 	const scope: SigningScope = { kind: "quicksign", quicksignProjectId: "project-1" }
@@ -354,7 +355,9 @@ suite("sign all my fields on Postgres (QUA-620)", () => {
 			service().signAllSigningFields("principal-1", "session-1", input)
 		).rejects.toThrow()
 		expect(await signedIds()).toEqual([])
-		expect(await audits()).toEqual([])
+		expect(await audits()).toEqual([
+			expect.objectContaining({ event: "assent_accepted", assent_version_id: "qsign-assent-v1" }),
+		])
 		await client.query("DROP TRIGGER qua620_boom ON signing_document_fields")
 		const retry = await service().signAllSigningFields("principal-1", "session-1", input)
 		expect(retry.signedFieldIds).toHaveLength(3)

@@ -14,6 +14,8 @@ import { Client } from "pg"
 
 import type { SigningScope } from "@repo/contracts"
 
+import { withPriorAssent } from "./qsign-signing.assent-test-support"
+
 const url = process.env.QUA627_TEST_DATABASE_URL
 const suite = url ? describe : describe.skip
 const POOL_MAX = 2
@@ -78,7 +80,7 @@ suite("QUA-627 out-of-turn calls on a small pool (Postgres)", () => {
 		expect(database.dbPool.options.max).toBe(POOL_MAX)
 		const { QsignSigningService } = await import("./qsign-signing.service")
 		const files = {} as never
-		signing = new QsignSigningService(files) as unknown as SigningApi
+		signing = withPriorAssent(new QsignSigningService(files)) as unknown as SigningApi
 		client = new Client({ connectionString: url })
 		await client.connect()
 	}, 60_000)

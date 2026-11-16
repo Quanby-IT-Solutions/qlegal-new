@@ -261,6 +261,14 @@ suite("sign field lock vs replace on Postgres", () => {
 		setGaps?.({ replace: null, write: null })
 		await client.query("DELETE FROM signing_audit_events")
 		await client.query("DELETE FROM signing_document_fields")
+		await client.query(
+			`INSERT INTO signing_audit_events (
+				quicksign_project_id, appointment_id, document_file_object_id,
+				actor_user_id, event, assent_version_id, metadata, created_at
+			) VALUES
+				('project-1', NULL, NULL, 'principal-1', 'assent_accepted', 'policy-v3', '{}'::jsonb, '2020-01-01'),
+				(NULL, 'appt-1', 'file-1', 'principal-1', 'assent_accepted', 'policy-v3', '{}'::jsonb, '2020-01-01')`
+		)
 	})
 
 	function service() {

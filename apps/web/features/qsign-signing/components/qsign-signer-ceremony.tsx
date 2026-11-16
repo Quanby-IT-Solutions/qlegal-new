@@ -32,6 +32,7 @@ import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { orpcClient } from "@/services/orpc/client"
 
+import { QSIGN_ASSENT_VERSION_ID } from "../lib/assent"
 import { rawPdfBlocked, type QsignBackdropFailure } from "../lib/backdrop-failure"
 import {
 	autoFillCount,
@@ -74,6 +75,11 @@ type CeremonyClient = {
 			rotation: 0 | 90 | 180 | 270
 		}) => Promise<SigningField>
 		declineSigning: (input: { scope: SigningScope; reason: string }) => Promise<unknown>
+		acceptSigningAssent: (input: {
+			scope: SigningScope
+			assentVersionId: string
+			clientTimezone?: string
+		}) => Promise<unknown>
 		completeSigning: (input: {
 			scope: SigningScope
 			assentVersionId?: string
@@ -451,6 +457,13 @@ export function QsignSignerCeremony({
 						{api => (
 							<CeremonyBody
 								api={api}
+								recordAssent={async () => {
+									await client.qsignSigning.acceptSigningAssent({
+										scope: scopeRef.current,
+										assentVersionId: QSIGN_ASSENT_VERSION_ID,
+										clientTimezone: clientTimezone(),
+									})
+								}}
 								signer={signer}
 								documentUrl={documentUrl}
 								peerFields={peerFields}
@@ -541,7 +554,7 @@ export function QsignCeremonyDialog({
 				<DialogHeader className="pr-8">
 					<DialogTitle>{ceremonyDialogTitle(rest.signer.role)}</DialogTitle>
 					<DialogDescription>
-						Review the document, apply your signature, accept the terms, then complete.
+						Review the document, accept the terms, apply your signature, then complete.
 					</DialogDescription>
 				</DialogHeader>
 				{open ? (
@@ -573,6 +586,7 @@ function CeremonyBody({
 	onClearField,
 	onRotateField,
 	turnNotice,
+	recordAssent,
 }: {
 	api: {
 		signField: (
@@ -602,6 +616,7 @@ function CeremonyBody({
 	onRotateField?: (current: readonly SigningUiField[], fieldId: string) => Promise<void>
 	/** Not this signer's turn: no Sign buttons, this copy instead. */
 	turnNotice?: string
+	recordAssent: () => Promise<void>
 }) {
 	const [activeFieldId, setActiveFieldId] = useState<string | null>(null)
 	// Set while the open dialog replaces the mark on one signed field (per-field redo).
@@ -628,7 +643,8 @@ function CeremonyBody({
 
 	function openField(fieldId: string) {
 		const target = api.fields.find(field => field.id === fieldId)
-		if (!target || target.signed || waiting) return
+		if (!target || target.signed || waiting || api.acceptedVersionId !== QSIGN_ASSENT_VERSION_ID)
+			return
 		setRedoing(false)
 		setActiveFieldId(fieldId)
 	}
@@ -679,6 +695,7 @@ function CeremonyBody({
 					onClose={onClose}
 					onSignField={openField}
 					onComplete={runComplete}
+					onRecordAssent={recordAssent}
 				/>
 				<CeremonyMobileShell
 					signerHeading={signerHeading}
@@ -691,6 +708,7 @@ function CeremonyBody({
 					onClose={onClose}
 					onSignField={openField}
 					onComplete={runComplete}
+					onRecordAssent={recordAssent}
 				/>
 			</div>
 

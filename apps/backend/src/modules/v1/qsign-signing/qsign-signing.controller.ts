@@ -128,6 +128,16 @@ export class QsignSigningController {
 		})
 	}
 
+	@Implement(v1.qsignSigning.acceptSigningAssent)
+	acceptSigningAssent(@Session() session: UserSession, @Req() req: Request) {
+		return implement(v1.qsignSigning.acceptSigningAssent).handler(async ({ input, context }) => {
+			return this.qsignSigningService.acceptSigningAssent(
+				resolveUserId(context, session, req),
+				input
+			)
+		})
+	}
+
 	@Implement(v1.qsignSigning.signSigningField)
 	signSigningField(@Session() session: UserSession, @Req() req: Request) {
 		return implement(v1.qsignSigning.signSigningField).handler(async ({ input, context }) => {
