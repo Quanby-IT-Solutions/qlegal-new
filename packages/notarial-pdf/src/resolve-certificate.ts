@@ -104,12 +104,14 @@ export type ResolvedCertificateValues = {
 	/** `IP Geolocation: …`. */
 	ipLocation: string
 	/**
-	 * Deep link carrying the verification code, for both QR symbols.
+	 * Deep link carrying the document verification code.
 	 *
 	 * Null leaves the QR boxes erased and empty — the legacy degrade path
 	 * where stamping failed and there is no code to point at.
 	 */
 	verifyUrl: string | null
+	/** ENP commission status link for the v11 notarial seal QR; missing falls back to verifyUrl. */
+	commissionVerifyUrl?: string | null
 	/**
 	 * One entry per RESERVED row, in order. `name` is the affiant's.
 	 *

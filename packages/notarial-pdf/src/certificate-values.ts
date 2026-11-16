@@ -10,6 +10,7 @@ import {
 	formatManilaSignedStamp,
 	formatManilaSwornDate,
 } from "./format-dates.js"
+import { enpCommissionVerifyUrl } from "./document-page-frame.js"
 import { type JuratSnapshot } from "./render-jurat.js"
 import {
 	EDST_STATUS_LABELS,
@@ -196,6 +197,11 @@ export function resolvedCertificateValues(
 			snapshot.ipLocation?.trim() ? snapshot.ipLocation : "Not available"
 		}`,
 		verifyUrl: options.verifyUrl,
+		commissionVerifyUrl: enpCommissionVerifyUrl(
+			options.verifyUrl ?? "",
+			notary.commissionNumber,
+			notary.rollNumber
+		),
 		signerRows: Array.from({ length: layout.signerCapacity }, (_unused, index) => {
 			const signer = snapshot.signers[index]
 			if (!signer) return null
