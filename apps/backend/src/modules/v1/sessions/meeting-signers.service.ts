@@ -83,6 +83,7 @@ import { EventsService } from "@/modules/v1/events/events.service"
 import { FilesService } from "@/modules/v1/files/files.service"
 import type { IenAttestationService } from "@/modules/v1/ien-attestation/ien-attestation.service"
 import { completePreSignedDocumentSigning } from "@/modules/v1/quicksign/lib/complete-pre-signed-document-signing"
+import { loadQsignPreSignedPartyUserIds } from "@/modules/v1/quicksign/lib/qsign-pre-signed-parties"
 import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link"
 import {
 	ienLivePartySignersFromQuicksign,
@@ -102,6 +103,7 @@ import {
 	toSignUserIdsFromSigningDetails,
 } from "@/modules/v1/quicksign/lib/review-file-signing-mode"
 import type { QuicksignService } from "@/modules/v1/quicksign/quicksign.service"
+import { isSealedQsignProject } from "@/modules/v1/registry/lib/registry-act-populate-guard"
 import { RegistryService } from "@/modules/v1/registry/registry.service"
 import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 import {
@@ -695,6 +697,14 @@ export class MeetingSignersService {
 		const toSignUserIds = isPreSigned
 			? await this.loadToSignUserIds(apt.id, documentId, apt.clientUserId, userMeta)
 			: new Set<string>()
+		// QSign pre-signed: only the parties on the signed upload are already signed. Witnesses and
+		// extra principals added later sign live in QSign with their own fields.
+		const qsignPreSignedPartyIds =
+			isPreSigned && isQsignProject
+				? await loadQsignPreSignedPartyUserIds(apt.id, documentId)
+				: null
+		const signedOnUpload = (userId: string) =>
+			qsignPreSignedPartyIds ? qsignPreSignedPartyIds.has(userId) : !toSignUserIds.has(userId)
 
 		if (!isPreSigned && !isQsignProject) {
 			const projectUuid = quicksignProject.doconchainProjectUuid?.trim()
@@ -731,7 +741,7 @@ export class MeetingSignersService {
 				isPreSigned &&
 				(role === "principal" || role === "witness") &&
 				s.userId !== apt.enpUserId &&
-				!toSignUserIds.has(s.userId)
+				signedOnUpload(s.userId)
 			const appearanceMode =
 				role === "notary"
 					? null
@@ -796,7 +806,7 @@ export class MeetingSignersService {
 							role,
 							sequenceOrder: 0,
 							signedAt:
-								isPreSigned && role !== "notary" && !toSignUserIds.has(s.userId) ? now : null,
+								isPreSigned && role !== "notary" && signedOnUpload(s.userId) ? now : null,
 							userId: s.userId,
 						},
 					]
@@ -959,7 +969,16 @@ export class MeetingSignersService {
 				projectId: quicksignProject.id,
 				appointmentId: apt.id,
 				documentFileId: documentId,
+				signingProvider: quicksignProject.signingProvider,
 			})
+		}
+		// QSign writes the notarial book entry when the ENP seals, so there is nothing to sync
+		// for a QSign pre-signed document until its package is sealed.
+		if (
+			isPreSigned &&
+			!presignedHasDoconchainProject(quicksignProject) &&
+			(!isQsignProject || isSealedQsignProject(quicksignProject))
+		) {
 			try {
 				await this.registry.syncActsFromEndedMeeting({
 					appointmentId: apt.id,
@@ -4004,6 +4023,7 @@ export class MeetingSignersService {
 		signingProvider: quicksignProjects.signingProvider,
 		notarizedPdfEmailedAt: quicksignProjects.notarizedPdfEmailedAt,
 		notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
+		sealedAt: quicksignProjects.sealedAt,
 		documentPassword: quicksignProjects.documentPassword,
 	} as const
 
