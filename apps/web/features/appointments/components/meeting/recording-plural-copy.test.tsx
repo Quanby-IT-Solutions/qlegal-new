@@ -135,5 +135,7 @@ describe("SessionRecordingsPanel plural copy", () => {
 		].filter((line): line is string => Boolean(line))
 
 		expect(leftovers).toEqual([])
+		expect(banner).not.toContain("the session recording keeps running")
+		expect(banner).toContain("recording for this session continues")
 	})
 })
