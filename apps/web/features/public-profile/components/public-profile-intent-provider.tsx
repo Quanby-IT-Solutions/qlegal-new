@@ -1,8 +1,7 @@
 "use client"
 
 import * as React from "react"
-import type { Route } from "next"
-import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import { usePathname, useSearchParams } from "next/navigation"
 
 import { consumePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 
@@ -51,7 +50,6 @@ export function PublicProfileIntentProvider({
 	isOwner: boolean
 	children: React.ReactNode
 }) {
-	const router = useRouter()
 	const pathname = usePathname()
 	const searchParams = useSearchParams()
 	const [intent, setIntent] = React.useState<PublicProfileIntent | null>(null)
@@ -69,9 +67,11 @@ export function PublicProfileIntentProvider({
 			consumePostLoginRedirect()
 		}
 
+		// Only the address bar changes. A router navigation would re-request the page from the server
+		// right as the chat or dialog opens, for a param nothing on the server reads.
 		const query = stripPublicProfileIntentParams(searchParams.toString())
-		router.replace((query ? `${pathname}?${query}` : pathname) as Route, { scroll: false })
-	}, [isLoggedIn, isOwner, offers, pathname, router, searchParams])
+		window.history.replaceState(null, "", query ? `${pathname}?${query}` : pathname)
+	}, [isLoggedIn, isOwner, offers, pathname, searchParams])
 
 	const consumeIntent = React.useCallback(() => setIntent(null), [])
 	const value = React.useMemo(() => ({ intent, consumeIntent }), [intent, consumeIntent])

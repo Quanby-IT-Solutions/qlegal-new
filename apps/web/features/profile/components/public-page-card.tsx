@@ -38,7 +38,8 @@ const ELIGIBILITY_STALE_MS = 5 * 60_000
 function usePublicPageExists(userId: string): boolean {
 	const query = useQuery({
 		queryKey: ["public-profile", "exists", userId],
-		queryFn: () => orpcClient.publicProfile.get({ id: userId }),
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC client inference gap vs contract router, as in the appointments hooks
+		queryFn: () => (orpcClient as any).publicProfile.get({ id: userId }) as Promise<{ id: string }>,
 		staleTime: ELIGIBILITY_STALE_MS,
 		retry: false,
 		refetchOnWindowFocus: false,

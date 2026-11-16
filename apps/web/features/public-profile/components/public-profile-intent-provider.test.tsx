@@ -7,6 +7,7 @@ import {
 } from "./public-profile-intent-provider"
 
 const replace = vi.fn()
+let historySpy: ReturnType<typeof vi.spyOn>
 const nav = vi.hoisted(() => ({ search: "" }))
 const consume = vi.hoisted(() => vi.fn())
 
@@ -44,6 +45,7 @@ function renderProvider(
 describe("PublicProfileIntentProvider", () => {
 	beforeEach(() => {
 		replace.mockReset()
+		historySpy = vi.spyOn(window.history, "replaceState").mockImplementation(() => undefined)
 		consume.mockReset()
 		nav.search = ""
 	})
@@ -52,7 +54,7 @@ describe("PublicProfileIntentProvider", () => {
 		nav.search = "purpose=consultation"
 		renderProvider()
 		expect(screen.getByTestId("intent")).toHaveTextContent("none")
-		expect(replace).not.toHaveBeenCalled()
+		expect(historySpy).not.toHaveBeenCalled()
 		expect(consume).not.toHaveBeenCalled()
 	})
 
@@ -64,8 +66,9 @@ describe("PublicProfileIntentProvider", () => {
 				'{"action":"book","purpose":"consultation","slot":"2026-11-17T02:00:00.000Z"}'
 			)
 		)
-		expect(replace).toHaveBeenCalledTimes(1)
-		expect(replace).toHaveBeenCalledWith("/u/enp_1", { scroll: false })
+		expect(historySpy).toHaveBeenCalledTimes(1)
+		expect(replace).not.toHaveBeenCalled()
+		expect(historySpy).toHaveBeenCalledWith(null, "", "/u/enp_1")
 		// The sign-in that brought them here has landed, so the stored return path is dropped.
 		expect(consume).toHaveBeenCalledTimes(1)
 	})
@@ -76,14 +79,14 @@ describe("PublicProfileIntentProvider", () => {
 		await waitFor(() =>
 			expect(screen.getByTestId("intent")).toHaveTextContent('"action":"message"')
 		)
-		expect(replace).toHaveBeenCalledWith("/u/enp_1", { scroll: false })
+		expect(historySpy).toHaveBeenCalledWith(null, "", "/u/enp_1")
 	})
 
 	it("never runs on your own page: nothing opens, params are stripped", () => {
 		nav.search = "action=message"
 		renderProvider({ isOwner: true })
 		expect(screen.getByTestId("intent")).toHaveTextContent("none")
-		expect(replace).toHaveBeenCalledWith("/u/enp_1", { scroll: false })
+		expect(historySpy).toHaveBeenCalledWith(null, "", "/u/enp_1")
 		expect(consume).not.toHaveBeenCalled()
 	})
 
@@ -91,7 +94,7 @@ describe("PublicProfileIntentProvider", () => {
 		nav.search = "action=book&purpose=consultation&slot=2026-11-17T02:00:00.000Z"
 		renderProvider({ isLoggedIn: false })
 		expect(screen.getByTestId("intent")).toHaveTextContent("none")
-		expect(replace).toHaveBeenCalledWith("/u/enp_1", { scroll: false })
+		expect(historySpy).toHaveBeenCalledWith(null, "", "/u/enp_1")
 		expect(consume).not.toHaveBeenCalled()
 	})
 
@@ -99,14 +102,14 @@ describe("PublicProfileIntentProvider", () => {
 		nav.search = "action=drop-tables&slot=whatever"
 		renderProvider()
 		expect(screen.getByTestId("intent")).toHaveTextContent("none")
-		expect(replace).toHaveBeenCalledWith("/u/enp_1", { scroll: false })
+		expect(historySpy).toHaveBeenCalledWith(null, "", "/u/enp_1")
 	})
 
 	it("keeps unrelated params when it strips", async () => {
 		nav.search = "action=message&utm_source=fb"
 		renderProvider()
-		await waitFor(() => expect(replace).toHaveBeenCalled())
-		expect(replace).toHaveBeenCalledWith("/u/enp_1?utm_source=fb", { scroll: false })
+		await waitFor(() => expect(historySpy).toHaveBeenCalled())
+		expect(historySpy).toHaveBeenCalledWith(null, "", "/u/enp_1?utm_source=fb")
 	})
 
 	it("does not hand a lawyer's page a notarization purpose", async () => {
