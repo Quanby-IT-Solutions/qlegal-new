@@ -4938,10 +4938,17 @@ export class QuicksignService {
 			.limit(1)
 		const clientEmail = client?.email?.trim().toLowerCase() ?? ""
 
-		for (const principal of this.getPrincipalSigners(signers)) {
+		const principals = this.getPrincipalSigners(signers)
+		for (let index = 0; index < principals.length; index++) {
+			const principal = principals[index]
+			if (!principal) continue
 			const email = principal.email.trim().toLowerCase()
 			const resolved = await this.resolveOptionalPlatformUserIdForWitnessEmail(principal.email)
-			add(resolved ?? (email && email === clientEmail ? clientUserId : null), "principal", principal.id)
+			const matchedClient = email && email === clientEmail ? clientUserId : null
+			// The first principal is the booking client even when the row still has an old email
+			// (QUA-657). Later principals are added only when the email resolves.
+			const userId = resolved ?? matchedClient ?? (index === 0 ? clientUserId : null)
+			add(userId, "principal", principal.id)
 		}
 
 		for (const witness of this.getWitnessSigners(signers)) {

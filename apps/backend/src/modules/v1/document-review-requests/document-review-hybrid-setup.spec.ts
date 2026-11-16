@@ -545,7 +545,12 @@ describe("acceptQuote approving a hybrid review directly", () => {
 	it("locks the setup and invites participants when a paid quote is approved by the accept fallback", async () => {
 		state.selectByTable.set(documentReviewRequests, [confirmedRow])
 		state.selectByTable.set(appointments, [
-			{ id: "appt-1", status: "confirmed", bookingPaymentMethod: "online" },
+			{
+				id: "appt-1",
+				status: "confirmed",
+				bookingPaymentMethod: "online",
+				scheduledAt: new Date("2020-01-01T00:00:00Z"),
+			},
 		])
 		const made = makeService()
 		prepareAccept(made)
@@ -605,7 +610,12 @@ describe("acceptQuote approving a hybrid review directly", () => {
 			{ ...confirmedRow, sessionMode: "remote", hybridParticipants: [] },
 		])
 		state.selectByTable.set(appointments, [
-			{ id: "appt-1", status: "confirmed", bookingPaymentMethod: "online" },
+			{
+				id: "appt-1",
+				status: "confirmed",
+				bookingPaymentMethod: "online",
+				scheduledAt: new Date("2020-01-01T00:00:00Z"),
+			},
 		])
 		const made = makeService()
 		prepareAccept(made)
