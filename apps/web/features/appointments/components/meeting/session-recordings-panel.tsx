@@ -18,6 +18,22 @@ import {
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
+import { RecordingRunSection } from "@/features/recordings/components/recording-run-section"
+import {
+	groupRecordingsByRun,
+	pluralParts,
+	recordingContextLabel,
+	recordingMeetingContext,
+	recordingPartLabel,
+	type LiveRecordingState,
+	type RecordingRunGroup,
+} from "@/features/recordings/lib/group-recordings"
+
+export { groupRecordingsByRun, recordingRunTitle } from "@/features/recordings/lib/group-recordings"
+export type {
+	LiveRecordingState,
+	RecordingRunGroup,
+} from "@/features/recordings/lib/group-recordings"
 
 const RecordingPreviewDialog = dynamic(
 	() =>
@@ -48,6 +64,7 @@ function RecordingCard({
 	variant,
 	downloadHref,
 	partLabel,
+	contextLabel,
 	onDeleteRecording,
 	isDeleting,
 	onView,
@@ -57,6 +74,8 @@ function RecordingCard({
 	downloadHref?: string
 	/** "Part 2 of 3". Only given when the meeting has more than one recording. */
 	partLabel?: string
+	/** Names this recording for assistive tech, e.g. "Part 2 of 3, Meeting 2". */
+	contextLabel: string
 	onDeleteRecording?: (recording: MeetingRecording) => void
 	isDeleting?: boolean
 	onView: () => void
@@ -86,13 +105,20 @@ function RecordingCard({
 					) : null}
 				</div>
 				<div className="flex shrink-0 flex-wrap gap-2">
-					<Button type="button" size="sm" variant="default" onClick={onView}>
+					<Button
+						type="button"
+						size="sm"
+						variant="default"
+						aria-label={`View ${contextLabel}`}
+						onClick={onView}
+					>
 						View
 					</Button>
 					{downloadHref ? (
 						<a
 							href={downloadHref}
 							download={recording.fileName}
+							aria-label={`Download ${contextLabel}`}
 							className={buttonVariants({ variant: "outline", size: "sm" })}
 						>
 							Download
@@ -104,6 +130,7 @@ function RecordingCard({
 							size="sm"
 							variant="destructive"
 							disabled={isDeleting}
+							aria-label={`Delete ${contextLabel}`}
 							onClick={() => onDeleteRecording(recording)}
 						>
 							{isDeleting ? "Deleting…" : "Delete"}
@@ -112,144 +139,6 @@ function RecordingCard({
 				</div>
 			</CardContent>
 		</Card>
-	)
-}
-
-export type RecordingRunGroup = {
-	/**
-	 * The stored run number from the API (0 when a recording carries none). Only used to group and
-	 * order; it is never shown.
-	 */
-	run: number
-	/**
-	 * What the title shows: this meeting's position among the VISIBLE meetings, oldest first
-	 * (1 = earliest). Meetings with no recording have no group, so numbers never skip.
-	 */
-	meetingNumber: number
-	/** Recordings of this meeting, oldest first (Part 1 is the earliest). */
-	recordings: MeetingRecording[]
-	/** True for a meeting that has no saved recording yet but is recording right now. */
-	liveOnly: boolean
-	/** True when the live recording row belongs in this meeting. */
-	hasLive: boolean
-}
-
-export type LiveRecordingState = {
-	/**
-	 * The room's current meeting run (`StartSessionRecordingResult.sessionRun`). Unknown (null or
-	 * undefined) attaches the live row to the highest visible meeting.
-	 */
-	run?: number | null
-}
-
-/**
- * Group recordings by meeting run (a reschedule starts a new run) so a rescheduled meeting's
- * recordings are never shown as extra parts of the earlier meeting.
- *
- * - A run only exists here if it has a recording, so empty meetings are hidden.
- * - Visible meetings are numbered 1..n by position, oldest first, then returned latest first
- *   (descending run order). Stored run gaps (1, 3, 4) never show.
- * - A recording with no run (from before runs were tracked) counts as the lowest run.
- * - A live recording in a run newer than every saved one adds a live-only meeting at the top.
- */
-export function groupRecordingsByRun(
-	recordings: MeetingRecording[],
-	live?: LiveRecordingState | null
-): RecordingRunGroup[] {
-	const byRun = new Map<number, MeetingRecording[]>()
-	for (const recording of recordings) {
-		const run = recording.sessionRun ?? 0
-		const list = byRun.get(run)
-		if (list) list.push(recording)
-		else byRun.set(run, [recording])
-	}
-
-	let liveRun: number | null = null
-	if (live) {
-		const highest = byRun.size > 0 ? Math.max(...byRun.keys()) : null
-		const reported = typeof live.run === "number" ? live.run : null
-		if (reported !== null && (highest === null || reported > highest)) {
-			liveRun = reported
-			if (!byRun.has(reported)) byRun.set(reported, [])
-		} else if (reported !== null && byRun.has(reported)) {
-			liveRun = reported
-		} else if (highest !== null) {
-			liveRun = highest
-		} else {
-			// Nothing saved and the run is unknown: a single live-only meeting.
-			liveRun = reported ?? 1
-			byRun.set(liveRun, [])
-		}
-	}
-
-	return [...byRun.entries()]
-		.sort((x, y) => x[0] - y[0])
-		.map(([run, list], index) => ({
-			run,
-			meetingNumber: index + 1,
-			recordings: [...list].sort(
-				(x, y) => new Date(x.linkedAt).getTime() - new Date(y.linkedAt).getTime()
-			),
-			liveOnly: list.length === 0,
-			hasLive: liveRun === run,
-		}))
-		.reverse()
-}
-
-/** "Meeting 2" for the latest meeting (the badge says Latest), else "Meeting 1 (before reschedule)". */
-export function recordingRunTitle(group: RecordingRunGroup, isLatest: boolean): string {
-	return isLatest
-		? `Meeting ${group.meetingNumber}`
-		: `Meeting ${group.meetingNumber} (before reschedule)`
-}
-
-function pluralParts(count: number): string {
-	return `${count} ${count === 1 ? "part" : "parts"}`
-}
-
-function RecordingRunSection({
-	group,
-	isLatest,
-	children,
-}: {
-	group: RecordingRunGroup
-	isLatest: boolean
-	children: React.ReactNode
-}) {
-	const [open, setOpen] = React.useState(isLatest)
-	const baseId = React.useId()
-	const headingId = `${baseId}-title`
-	const bodyId = `${baseId}-body`
-	const title = recordingRunTitle(group, isLatest)
-	return (
-		<section
-			aria-labelledby={headingId}
-			className="bg-card ring-foreground/10 space-y-2 rounded-xl p-2 ring-1"
-		>
-			<div className={`flex items-center gap-2 rounded-lg px-1 py-1 ${open ? "bg-muted/50" : ""}`}>
-				<Button
-					type="button"
-					variant="ghost"
-					size="sm"
-					aria-expanded={open}
-					aria-controls={bodyId}
-					aria-label={`${open ? "Collapse" : "Expand"} ${title}`}
-					onClick={() => setOpen(value => !value)}
-				>
-					<span aria-hidden="true">{open ? "\u25BE" : "\u25B8"}</span>
-				</Button>
-				<h4 id={headingId} className="text-sm font-medium">
-					{title}
-				</h4>
-				{isLatest ? <Badge variant="secondary">Latest</Badge> : null}
-				<span className="text-muted-foreground ml-auto text-xs">
-					{group.liveOnly ? "Recording now" : pluralParts(group.recordings.length)}
-				</span>
-			</div>
-			<div id={bodyId} hidden={!open} className="space-y-2">
-				{children}
-			</div>
-		</section>
 	)
 }
 
@@ -272,7 +161,8 @@ export function SessionRecordingsPanel({
 	/** Set while the server is recording, so the live row lands in the right meeting. */
 	live?: LiveRecordingState | null
 }) {
-	const [preview, setPreview] = React.useState<MeetingRecording | null>(null)
+	/** What the player plays: one recording, or a meeting's parts in order (Play all). */
+	const [preview, setPreview] = React.useState<MeetingRecording[] | null>(null)
 	const [pendingDelete, setPendingDelete] = React.useState<{
 		recording: MeetingRecording
 		partLabel?: string
@@ -300,29 +190,33 @@ export function SessionRecordingsPanel({
 		}
 	})
 
-	const emptyMessage =
-		variant === "library"
-			? "No recordings yet. When a live session ends, its recordings will appear here for playback and download."
-			: "No recordings yet. One or more recordings are saved with this appointment when the notary ends the session."
+	const emptyMessage = "No recordings yet. Recordings appear here as they're saved."
 
 	const showEmpty = recordings.length === 0 && !live
 
-	function renderRecordings(group: RecordingRunGroup) {
+	function renderRecordings(group: RecordingRunGroup, isLatest: boolean) {
 		const count = group.recordings.length
+		const meetingTitle = recordingMeetingContext(group, isLatest, hasMultipleRuns)
 		return group.recordings.map((recording, index) => {
-			const partLabel = count > 1 ? `Part ${index + 1} of ${count}` : undefined
+			const partLabel = recordingPartLabel(index, count)
+			const contextLabel = recordingContextLabel({
+				partLabel,
+				meetingTitle,
+				fallback: recording.fileName,
+			})
 			return (
 				<RecordingCard
-					key={recording.id}
+					key={recording.fileObjectId}
 					recording={recording}
 					variant={variant}
 					partLabel={partLabel}
+					contextLabel={contextLabel}
 					downloadHref={getRecordingHref(recording.fileObjectId)}
 					onDeleteRecording={
 						onDeleteRecording ? rec => setPendingDelete({ recording: rec, partLabel }) : undefined
 					}
 					isDeleting={Boolean(isDeletingRecording?.(recording.fileObjectId))}
-					onView={() => setPreview(recording)}
+					onView={() => setPreview([recording])}
 				/>
 			)
 		})
@@ -354,7 +248,7 @@ export function SessionRecordingsPanel({
 						<p className="text-muted-foreground text-xs leading-relaxed">
 							{variant === "library"
 								? "Stored meeting recordings from your live sessions."
-								: "All recordings from this appointment appear here after the notary ends the session."}
+								: "Recordings from this appointment appear here as they're saved."}
 						</p>
 					</div>
 				) : null}
@@ -370,12 +264,17 @@ export function SessionRecordingsPanel({
 						{runGroups.map((group, groupIndex) => {
 							const body = (
 								<>
-									{renderRecordings(group)}
+									{renderRecordings(group, groupIndex === 0)}
 									{group.hasLive ? renderLiveRow() : null}
 								</>
 							)
 							return hasMultipleRuns ? (
-								<RecordingRunSection key={group.run} group={group} isLatest={groupIndex === 0}>
+								<RecordingRunSection
+									key={group.run}
+									group={group}
+									isLatest={groupIndex === 0}
+									onPlayAll={() => setPreview(group.recordings)}
+								>
 									{body}
 								</RecordingRunSection>
 							) : (
@@ -393,7 +292,8 @@ export function SessionRecordingsPanel({
 
 			{preview ? (
 				<RecordingPreviewDialog
-					recording={preview}
+					recording={preview[0] ?? null}
+					queue={preview.length > 1 ? preview : undefined}
 					open
 					onOpenChange={open => {
 						if (!open) setPreview(null)

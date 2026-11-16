@@ -60,7 +60,7 @@ describe("SessionRecordingsPanel", () => {
 		})
 		expect(recordingPreviewDialog).not.toHaveBeenCalled()
 
-		const viewButtons = screen.getAllByRole("button", { name: /^view$/i })
+		const viewButtons = screen.getAllByRole("button", { name: /^view part \d of 2$/i })
 		expect(viewButtons).toHaveLength(2)
 		await userEvent.click(viewButtons[0]!)
 		await act(async () => {
@@ -266,7 +266,7 @@ describe("SessionRecordingsPanel", () => {
 			renderPanel([rec(2), rec(1)], { variant: "session" })
 			expect(sectionTitles()).toEqual(["Meeting 2", "Meeting 1 (before reschedule)"])
 			// Earlier meetings are collapsed until expanded, but nothing is withheld.
-			expect(screen.getAllByRole("button", { name: /^view$/i })).toHaveLength(1)
+			expect(screen.getAllByRole("button", { name: /^view /i })).toHaveLength(1)
 			expect(
 				screen.getByRole("button", { name: "Expand Meeting 1 (before reschedule)" })
 			).toHaveAttribute("aria-expanded", "false")
@@ -282,7 +282,31 @@ describe("SessionRecordingsPanel", () => {
 				screen.getByRole("button", { name: "Collapse Meeting 1 (before reschedule)" })
 			).toHaveAttribute("aria-expanded", "true")
 			expect(screen.getByText("Older one")).toBeVisible()
-			expect(screen.getAllByRole("button", { name: /^view$/i })).toHaveLength(2)
+			expect(screen.getAllByRole("button", { name: /^view /i })).toHaveLength(2)
+		})
+
+		it("names each part's View, Download and Delete by part and meeting (spec §10)", () => {
+			renderPanel(
+				[
+					rec(2, "A", "2026-08-12T08:00:00.000Z"),
+					rec(2, "B", "2026-08-12T09:00:00.000Z"),
+					rec(2, "C", "2026-08-12T10:00:00.000Z"),
+					rec(1, "Old", "2026-08-10T08:00:00.000Z"),
+				],
+				{ onDeleteRecording: vi.fn() }
+			)
+			expect(screen.getByRole("button", { name: "View Part 2 of 3, Meeting 2" })).toBeVisible()
+			expect(screen.getByRole("link", { name: "Download Part 2 of 3, Meeting 2" })).toBeVisible()
+			expect(screen.getByRole("button", { name: "Delete Part 2 of 3, Meeting 2" })).toBeVisible()
+			expect(screen.getByRole("button", { name: "View Part 1 of 3, Meeting 2" })).toBeVisible()
+		})
+
+		it("uses the empty-state copy from the spec, with no mention of the session ending", () => {
+			renderPanel([])
+			expect(
+				screen.getByText("No recordings yet. Recordings appear here as they're saved.")
+			).toBeInTheDocument()
+			expect(screen.queryByText(/ends the session|after the notary/i)).not.toBeInTheDocument()
 		})
 
 		it("numbers parts within each meeting, oldest first, and restarts at 1 per meeting", async () => {
@@ -324,7 +348,7 @@ describe("SessionRecordingsPanel", () => {
 					onDeleteRecording={onDelete}
 				/>
 			)
-			await userEvent.click(screen.getByRole("button", { name: "Delete" }))
+			await userEvent.click(screen.getByRole("button", { name: "Delete session.mp4" }))
 			expect(onDelete).not.toHaveBeenCalled()
 			expect(screen.getByText("Delete this recording?")).toBeInTheDocument()
 			await userEvent.click(screen.getAllByRole("button", { name: "Delete" }).at(-1)!)
@@ -341,7 +365,7 @@ describe("SessionRecordingsPanel", () => {
 					onDeleteRecording={onDelete}
 				/>
 			)
-			await userEvent.click(screen.getAllByRole("button", { name: "Delete" })[1]!)
+			await userEvent.click(screen.getByRole("button", { name: "Delete Part 2 of 2" }))
 			expect(screen.getByText("Delete Part 2 of 2?")).toBeInTheDocument()
 			expect(
 				screen.getByText(
@@ -361,7 +385,7 @@ describe("SessionRecordingsPanel", () => {
 					onDeleteRecording={vi.fn()}
 				/>
 			)
-			await userEvent.click(screen.getByRole("button", { name: "Delete" }))
+			await userEvent.click(screen.getByRole("button", { name: "Delete session.mp4" }))
 			const confirm = screen.getAllByRole("button", { name: "Delete" }).at(-1)!
 			expect(confirm.className).toContain("bg-destructive")
 			expect(confirm.className).toContain("text-white")

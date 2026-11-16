@@ -38,14 +38,10 @@ describe("SessionRecordingsPanel plural copy", () => {
 			<SessionRecordingsPanel recordings={[]} getRecordingHref={id => `/files/${id}`} />
 		)
 		expect(
-			screen.getByText(
-				"No recordings yet. One or more recordings are saved with this appointment when the notary ends the session."
-			)
+			screen.getByText("No recordings yet. Recordings appear here as they're saved.")
 		).toBeInTheDocument()
 		expect(
-			screen.getByText(
-				"All recordings from this appointment appear here after the notary ends the session."
-			)
+			screen.getByText("Recordings from this appointment appear here as they're saved.")
 		).toBeInTheDocument()
 		expect(screen.getByRole("heading", { name: "Recordings" })).toBeInTheDocument()
 		unmount()
@@ -58,9 +54,7 @@ describe("SessionRecordingsPanel plural copy", () => {
 			/>
 		)
 		expect(
-			screen.getByText(
-				"No recordings yet. When a live session ends, its recordings will appear here for playback and download."
-			)
+			screen.getByText("No recordings yet. Recordings appear here as they're saved.")
 		).toBeInTheDocument()
 		expect(screen.queryByText(/No recording yet/)).not.toBeInTheDocument()
 		expect(screen.queryByText(/One recording per appointment/)).not.toBeInTheDocument()
@@ -84,7 +78,7 @@ describe("SessionRecordingsPanel plural copy", () => {
 				getRecordingHref={id => `/files/${id}`}
 			/>
 		)
-		expect(screen.getAllByRole("button", { name: /^view$/i })).toHaveLength(1)
+		expect(screen.getAllByRole("button", { name: /^view /i })).toHaveLength(1)
 		expect(screen.getByText("Session recording segment 1")).toBeInTheDocument()
 
 		rerender(
@@ -94,7 +88,7 @@ describe("SessionRecordingsPanel plural copy", () => {
 				getRecordingHref={id => `/files/${id}`}
 			/>
 		)
-		expect(screen.getAllByRole("button", { name: /^view$/i })).toHaveLength(3)
+		expect(screen.getAllByRole("button", { name: /^view part \d of 3$/i })).toHaveLength(3)
 		const names = screen.getAllByText(/Session recording segment/).map(node => node.textContent)
 		expect(names).toEqual([
 			"Session recording segment 1",
@@ -108,8 +102,8 @@ describe("SessionRecordingsPanel plural copy", () => {
 		expect(source).not.toContain("No recording yet")
 		expect(source).not.toContain("One recording per appointment")
 		expect(source).not.toContain("One continuous session recording")
-		expect(source).toContain("One or more recordings")
-		expect(source).toContain("All recordings from this appointment")
+		expect(source).not.toContain("ends the session")
+		expect(source).toContain("appear here as they're saved")
 	})
 
 	it("does not leave singular-only recording copy on the meeting and library surfaces", () => {
