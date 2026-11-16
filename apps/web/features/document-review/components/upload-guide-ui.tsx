@@ -8,6 +8,10 @@ import { cn } from "@/core/lib/utils"
 import type { GuidedWizard } from "../lib/guided-upload-steps"
 import type { UploadGuide } from "../lib/use-upload-guide"
 
+/** Keep the badge inside the scroller; lift only when there is room above the field. */
+const GUIDE_BADGE_LIFT_PX = 14
+const GUIDE_NEAR_TOP_PX = GUIDE_BADGE_LIFT_PX + 8
+
 /**
  * Arrow + "Step N of M" badge, drawn inside the modal's scroller (which must be `relative`).
  * Purely visual: it never changes the form's layout.
@@ -15,11 +19,17 @@ import type { UploadGuide } from "../lib/use-upload-guide"
 export function UploadGuideOverlay({ guide }: { guide: UploadGuide }) {
 	const { pointer, current } = guide
 	if (!guide.active || !current || !pointer) return null
+	const nearTop = pointer.top < GUIDE_NEAR_TOP_PX
+	const useDownArrow = nearTop || pointer.left < 36
+	const badgeTop = nearTop
+		? pointer.top + 6
+		: Math.max(8, pointer.top - GUIDE_BADGE_LIFT_PX)
+	const badgeLeft = Math.max(8, pointer.left)
 	return (
 		<div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 z-20 h-0">
 			<span
-				className="bg-primary text-primary-foreground absolute rounded-full px-2.5 py-0.5 text-[11px] font-semibold tracking-wide whitespace-nowrap shadow-sm max-sm:-translate-y-[26px] sm:-translate-y-[14px]"
-				style={{ top: pointer.top, left: Math.max(8, pointer.left) }}
+				className="bg-primary text-primary-foreground absolute rounded-full px-2.5 py-0.5 text-[11px] font-semibold tracking-wide whitespace-nowrap shadow-sm"
+				style={{ top: badgeTop, left: badgeLeft }}
 			>
 				Step {guide.position} of {guide.total}
 			</span>
@@ -27,18 +37,18 @@ export function UploadGuideOverlay({ guide }: { guide: UploadGuide }) {
 				viewBox="0 0 24 24"
 				className={cn(
 					"text-primary absolute size-6 drop-shadow-sm",
-					pointer.left >= 36 ? "guide-arrow" : "guide-arrow-down -translate-y-7"
+					useDownArrow ? "guide-arrow-down" : "guide-arrow"
 				)}
 				style={{
-					top: pointer.top + 8,
-					left: pointer.left >= 36 ? pointer.left - 30 : Math.max(8, pointer.left),
+					top: useDownArrow ? badgeTop + 22 : pointer.top + 8,
+					left: useDownArrow ? badgeLeft : Math.max(8, pointer.left - 30),
 				}}
 				fill="currentColor"
 			>
-				{pointer.left >= 36 ? (
-					<path d="M3 10h11V5l8 7-8 7v-5H3z" />
-				) : (
+				{useDownArrow ? (
 					<path d="M10 3v11H5l7 8 7-8h-5V3z" />
+				) : (
+					<path d="M3 10h11V5l8 7-8 7v-5H3z" />
 				)}
 			</svg>
 		</div>
