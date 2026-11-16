@@ -15,6 +15,7 @@ import {
 	type WizardStep,
 } from "./fixtures"
 import { formatQuicksignProjectLabel } from "./quicksign-error"
+import { hasQuicksignSigningProject } from "./quicksign-plot-ready"
 
 const STORAGE_KEY = "qlegal-quicksign-wizard-session:v2"
 
@@ -136,7 +137,7 @@ function coalesceIenReviewWizardStep(
 
 function stepFromProject(project: QuicksignProject, ienFromReview: boolean): WizardStep {
 	if (project.appointmentId) return "create_meeting"
-	if (!project.doconchainProjectUuid?.trim()) {
+	if (!hasQuicksignSigningProject(project)) {
 		if (ienFromReview && project.signingMode === "pre_signed") {
 			return "plot_fields"
 		}
@@ -150,7 +151,7 @@ function stepFromProject(project: QuicksignProject, ienFromReview: boolean): Wiz
 	}
 	if (ienFromReview && project.signingMode === "pre_signed" && !project.appointmentId) {
 		if (!project.plotCompletedAt) {
-			return project.doconchainProjectUuid?.trim() ? "plot_fields" : "assign_signer"
+			return hasQuicksignSigningProject(project) ? "plot_fields" : "assign_signer"
 		}
 		return "plot_fields"
 	}

@@ -97,6 +97,7 @@ import {
 } from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
 import {
 	presignedHasDoconchainProject,
+	presignedNeedsEnpSealCeremony,
 	presignedRequiresEnpDoconchainSigning,
 } from "@/modules/v1/quicksign/lib/resolve-quicksign-signing-mode"
 import {
@@ -442,7 +443,7 @@ export class MeetingSignersService {
 
 		if (signers.length === 0) {
 			const qs = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id)
-			const isPreSignedEnpOnly = qs ? presignedHasDoconchainProject(qs) : false
+			const isPreSignedEnpOnly = qs ? presignedNeedsEnpSealCeremony(qs) : false
 			if (!isPreSignedEnpOnly) {
 				throw new ORPCError("BAD_REQUEST", {
 					message: "Assign signers before restarting the signing project.",
@@ -633,7 +634,7 @@ export class MeetingSignersService {
 			? orderQueuedSignersBySchedule(submittedNonEnp, quoteSlots ?? [], apt.enpUserId)
 			: pinHybridUploaderFirst(submittedNonEnp, apt)
 		const preSignedEnpOnly =
-			isPreSigned && presignedHasDoconchainProject(quicksignProject) && nonEnp.length === 0
+			isPreSigned && presignedNeedsEnpSealCeremony(quicksignProject) && nonEnp.length === 0
 		if (nonEnp.length === 0 && !preSignedEnpOnly) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "At least one signer besides the ENP (notary) is required",
@@ -966,7 +967,7 @@ export class MeetingSignersService {
 			}
 		}
 
-		if (isPreSigned && !presignedHasDoconchainProject(quicksignProject)) {
+		if (isPreSigned && !presignedNeedsEnpSealCeremony(quicksignProject)) {
 			await completePreSignedDocumentSigning({
 				projectId: quicksignProject.id,
 				appointmentId: apt.id,
@@ -1019,7 +1020,7 @@ export class MeetingSignersService {
 		])
 		let qs = initialQs
 
-		if (qs && presignedHasDoconchainProject(qs)) {
+		if (qs && presignedNeedsEnpSealCeremony(qs)) {
 			await this.backfillMeetingSignatureRequestsIfMissing(
 				apt.id,
 				documentId,
@@ -1636,7 +1637,7 @@ export class MeetingSignersService {
 
 		const isQsign = isQsignSigningProject(qs)
 		const isPreSigned = await this.notarizedArchive.isPreSignedQuicksignProject(qs.id)
-		const preSignedArchiveOnly = isPreSigned && !presignedHasDoconchainProject(qs)
+		const preSignedArchiveOnly = isPreSigned && !presignedNeedsEnpSealCeremony(qs)
 		// qsign and archive-only pre-signed projects have no DocOnChain UUID — serve local sealed bytes.
 		const archiveWithoutDoconchain = preSignedArchiveOnly || isQsign
 		if (!archiveWithoutDoconchain && !qs.doconchainProjectUuid?.trim()) {
@@ -1807,7 +1808,7 @@ export class MeetingSignersService {
 
 		const isQsign = isQsignSigningProject(qs)
 		const isPreSigned = await this.notarizedArchive.isPreSignedQuicksignProject(qs.id)
-		const preSignedArchiveOnly = isPreSigned && !presignedHasDoconchainProject(qs)
+		const preSignedArchiveOnly = isPreSigned && !presignedNeedsEnpSealCeremony(qs)
 		const archiveWithoutDoconchain = preSignedArchiveOnly || isQsign
 		if (!archiveWithoutDoconchain && !qs.doconchainProjectUuid?.trim()) {
 			throw new ORPCError("BAD_REQUEST", { message: "DocOnChain project is required" })
@@ -3921,7 +3922,7 @@ export class MeetingSignersService {
 
 		const qs = await this.loadQuicksignProjectForDocument(enpUserId, documentId, appointmentId)
 		const isPreSignedEnpDoconchain =
-			qs?.id !== undefined && qs?.id !== null && presignedHasDoconchainProject(qs)
+			qs?.id !== undefined && qs?.id !== null && presignedNeedsEnpSealCeremony(qs)
 
 		const now = new Date()
 		const rows: (typeof meetingSignatureRequests.$inferInsert)[] = []
@@ -4151,9 +4152,9 @@ export class MeetingSignersService {
 	): Promise<void> {
 		if (!qs?.id) return
 		if (!(await this.notarizedArchive.isPreSignedQuicksignProject(qs.id))) return
-		if (presignedHasDoconchainProject(qs)) return
+		if (presignedNeedsEnpSealCeremony(qs)) return
 		throw new ORPCError("BAD_REQUEST", {
-			message: "Pre-signed documents skip live plotting and signing in DocOnChain",
+			message: "Archive-only pre-signed documents skip live plotting and signing",
 		})
 	}
 

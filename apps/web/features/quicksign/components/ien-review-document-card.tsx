@@ -86,7 +86,7 @@ import {
 	shouldShowIenLiveSigningPanel,
 	type IenSessionHeadlinePhase,
 } from "../lib/ien-document-party-signing-status"
-import { isQuicksignPlotReady } from "../lib/quicksign-plot-ready"
+import { hasQuicksignSigningProject, isQuicksignPlotReady } from "../lib/quicksign-plot-ready"
 import { EnpLocationAnchorCard } from "./enp-location-anchor-card"
 import {
 	formatQuoteSignerRoleSummary,
@@ -325,8 +325,9 @@ export function IenReviewDocumentCard({
 		project?.principalSigningInviteSentAt || finalizeResult?.signingLinksSent
 	)
 	const linksSent = isPreSigned ? appointmentPrepared : inviteLinksSent
-	const presignedUsesDoconchainSeal =
-		isPreSigned && Boolean(project?.plotCompletedAt && project?.doconchainProjectUuid?.trim())
+	const presignedUsesEnpSeal =
+		isPreSigned &&
+		Boolean(project?.plotCompletedAt && hasQuicksignSigningProject(project))
 	const plotReady = isQuicksignPlotReady(project)
 	const savedWitnessCount = witnessesFromProject(project).length
 	const savedAdditionalPrincipalCount = signatoryPayloadsFromProject(project, "principal", {
@@ -597,7 +598,7 @@ export function IenReviewDocumentCard({
 		localEnpSigned: enpSignCompletion.localEnpSigned,
 		projectSigningComplete: project?.signingComplete,
 		meetingCompleted: meetingSigners?.completed,
-		presignedUsesDoconchainSeal,
+		presignedUsesEnpSeal,
 		enpSignedValidForPresignedSeal,
 		projectNotarySignedAt: project?.signatories?.find(s => s.role === "notary")?.signedAt,
 		meetingNotarySignedAt: meetingNotary?.signedAt,
@@ -1737,7 +1738,7 @@ export function IenReviewDocumentCard({
 							registrySynced={project?.registrySynced ?? false}
 							registryActId={project?.registryActId ?? null}
 							canAccessNotarized
-							isPreSigned={isPreSigned && !presignedUsesDoconchainSeal}
+							isPreSigned={isPreSigned && !presignedUsesEnpSeal}
 							documentPassword={project?.documentPassword ?? null}
 						/>
 					</div>

@@ -163,7 +163,7 @@ function SecretarySigningDocumentCard({
 						isPlottingThisDocument={documentPlotting.plottingDocumentId === attachment.fileObjectId}
 						isPlottingPending={Boolean(documentPlotting.plottingDocumentId)}
 						isPreSigned={isPreSigned}
-						presignedEnpDoconchain={isPreSigned && hasDcProject}
+						presignedEnpDoconchain={isPreSigned && (hasDcProject || isQsignDocument)}
 						sessionMode={sessionMode}
 						clientUserId={clientUserId}
 						expectedSessionSignerCount={expectedSessionSignerCount}

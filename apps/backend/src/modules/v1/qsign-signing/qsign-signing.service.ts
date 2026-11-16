@@ -110,11 +110,13 @@ import {
 	signerBindingMessage,
 } from "./qsign-signing.placement"
 import {
+	QSIGN_ATTESTATION,
 	QSIGN_ENB_SYNC,
 	QSIGN_ENP_HANDOFF,
 	QSIGN_NEXT_TURN,
 	QSIGN_SIGNING_UPDATED,
 	QSIGN_STEP_UP,
+	type QsignAttestationGate,
 	type QsignEnbSync,
 	type QsignEnpHandoff,
 	type QsignNextTurnNotifier,
@@ -175,8 +177,19 @@ export class QsignSigningService {
 		@Optional() @Inject(QSIGN_ENB_SYNC) private readonly enbSync?: QsignEnbSync,
 		@Optional()
 		@Inject(QSIGN_SIGNING_UPDATED)
-		private readonly signingUpdated?: QsignSigningUpdatedNotifier
+		private readonly signingUpdated?: QsignSigningUpdatedNotifier,
+		@Optional() @Inject(QSIGN_ATTESTATION) private readonly attestation?: QsignAttestationGate
 	) {}
+
+	/** IEN notarial attestation before ink/complete on meeting documents. */
+	private async assertMeetingAttestation(userId: string, scope: SigningScope): Promise<void> {
+		if (scope.kind !== "meeting" || !this.attestation) return
+		await this.attestation.assertBeforeMeetingSign({
+			appointmentId: scope.appointmentId,
+			documentFileObjectId: scope.documentFileObjectId,
+			signerUserId: userId,
+		})
+	}
 
 	async getSigningDocument(userId: string, scope: SigningScope) {
 		const document = await this.loadPlacementViewer(userId, scope)
@@ -445,6 +458,7 @@ export class QsignSigningService {
 		const problem = signatureValueProblem(input.signatureType, input.signatureValue)
 		if (problem) throw new ORPCError("BAD_REQUEST", { message: problem })
 		const party = await this.loadParty(userId, input.scope)
+		await this.assertMeetingAttestation(userId, input.scope)
 		const signedAt = new Date()
 		let stored: Parameters<typeof toSigningField>[0] | undefined
 		await runSigningTransaction(input.scope, options, async tx => {
@@ -573,6 +587,7 @@ export class QsignSigningService {
 			})
 		}
 		const party = await this.loadParty(userId, input.scope)
+		await this.assertMeetingAttestation(userId, input.scope)
 		await this.assertStepUp(userId, sessionId, party, input.mfaCode, options)
 		const signedAt = new Date()
 		const batchId = crypto.randomUUID()
@@ -648,6 +663,7 @@ export class QsignSigningService {
 		const problem = signatureValueProblem(input.signatureType, input.signatureValue)
 		if (problem) throw new ORPCError("BAD_REQUEST", { message: problem })
 		const party = await this.loadParty(userId, input.scope)
+		await this.assertMeetingAttestation(userId, input.scope)
 		const signedAt = new Date()
 		const batchId = crypto.randomUUID()
 		let signedRows: Array<Parameters<typeof toSigningField>[0]> = []
@@ -767,6 +783,7 @@ export class QsignSigningService {
 		options?: SigningLockOptions
 	) {
 		const party = await this.loadParty(userId, input.scope)
+		await this.assertMeetingAttestation(userId, input.scope)
 		await this.assertStepUp(userId, sessionId, party, input.mfaCode, options)
 		const assentVersionId = input.assentVersionId?.trim()
 		if (!assentVersionId) {

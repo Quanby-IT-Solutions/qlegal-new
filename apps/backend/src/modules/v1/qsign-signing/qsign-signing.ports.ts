@@ -107,3 +107,17 @@ export const QSIGN_SIGNING_UPDATED = Symbol("QSIGN_SIGNING_UPDATED")
 export type QsignSigningUpdatedNotifier = {
 	emitMeetingSigningUpdated(appointmentId: string, documentFileObjectId?: string): Promise<void>
 }
+
+/**
+ * IEN notarial attestation before a meeting party signs in qsign (parity with the
+ * legacy DocOnChain / DocuSign sign-link mint path).
+ */
+export const QSIGN_ATTESTATION = Symbol("QSIGN_ATTESTATION")
+
+export type QsignAttestationGate = {
+	assertBeforeMeetingSign(args: {
+		appointmentId: string
+		documentFileObjectId: string
+		signerUserId: string
+	}): Promise<void>
+}

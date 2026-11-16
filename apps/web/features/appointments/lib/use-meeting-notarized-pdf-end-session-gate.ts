@@ -52,10 +52,14 @@ export function useMeetingNotarizedPdfEndSessionGate(
 				state: { data: ListMeetingDocumentSignersResult | undefined }
 			}) => {
 				const data = query.state.data
-				if (!data?.doconchainProjectUuid) return false
-				if (data.doconchainDeclined) return false
+				const hasSigningProject =
+					Boolean(data?.doconchainProjectUuid?.trim()) || data?.signingProvider === "qsign"
+				if (!hasSigningProject) return false
+				if (data?.doconchainDeclined) return false
 				const pdfAvailable =
-					data.signingMode === "pre_signed" ? data.notarizedPdfReady : data.notarizedStoredInDb
+					data.signingMode === "pre_signed"
+						? data.notarizedPdfReady
+						: data.notarizedStoredInDb || data.notarizedPdfReady
 				if (data.completed && !pdfAvailable) return 4_000
 				return false
 			},
@@ -85,6 +89,8 @@ export function useMeetingNotarizedPdfEndSessionGate(
 				fileObjectId: att.fileObjectId,
 				signingMode: att.signingMode,
 				attachmentHasDoconchainProject: Boolean(att.doconchainProjectUuid?.trim()),
+				attachmentHasQsignProject:
+					att.signingProvider === "qsign" && Boolean(att.quicksignProjectId?.trim()),
 				signers: signers
 					? {
 							completed: signers.completed,
@@ -95,6 +101,7 @@ export function useMeetingNotarizedPdfEndSessionGate(
 							notarizedStoredInDb: signers.notarizedStoredInDb,
 							notarizedPdfReady: signers.notarizedPdfReady,
 							signingMode: signers.signingMode,
+							signingProvider: signers.signingProvider,
 						}
 					: null,
 			}

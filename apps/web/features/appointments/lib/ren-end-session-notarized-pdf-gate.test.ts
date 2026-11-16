@@ -92,4 +92,43 @@ describe("renEndSessionNotarizedPdfGate", () => {
 			awaitingCount: 1,
 		})
 	})
+
+	it("expects a notarized PDF for completed pre-signed qsign without a DocOnChain uuid", () => {
+		const doc = {
+			fileObjectId: "qs-1",
+			signingMode: "pre_signed",
+			attachmentHasDoconchainProject: false,
+			attachmentHasQsignProject: true,
+			signers: {
+				completed: true,
+				signingMode: "pre_signed",
+				signingProvider: "qsign",
+				doconchainProjectUuid: null,
+				notarizedPdfReady: true,
+				notarizedStoredInDb: true,
+			},
+			prefetchReady: true,
+		} satisfies RenNotarizedPdfGateDoc
+		expect(documentExpectsNotarizedPdf(doc)).toBe(true)
+		expect(documentNotarizedPdfFetchable(doc)).toBe(true)
+		expect(renEndSessionNotarizedPdfGate([doc])).toEqual({ blocked: false, awaitingCount: 0 })
+	})
+
+	it("blocks live qsign until notarizedPdfReady when sealed bytes are not stored yet", () => {
+		const doc = liveDoc({
+			attachmentHasDoconchainProject: false,
+			signers: {
+				completed: true,
+				signingMode: "live",
+				signingProvider: "qsign",
+				doconchainProjectUuid: null,
+				notarizedStoredInDb: false,
+				notarizedPdfReady: false,
+			},
+			prefetchReady: false,
+		})
+		expect(documentExpectsNotarizedPdf(doc)).toBe(true)
+		expect(documentNotarizedPdfFetchable(doc)).toBe(false)
+		expect(renEndSessionNotarizedPdfGate([doc])).toEqual({ blocked: true, awaitingCount: 1 })
+	})
 })

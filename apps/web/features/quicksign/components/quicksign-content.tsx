@@ -58,6 +58,7 @@ import {
 } from "../lib/fixtures"
 import { exitIenSession } from "../lib/ien-session-exit"
 import { formatQuicksignProjectLabel, getQuicksignErrorDetails } from "../lib/quicksign-error"
+import { hasQuicksignSigningProject } from "../lib/quicksign-plot-ready"
 import { resolveQuickSignPageMode, type QuickSignPageMode } from "../lib/quicksign-page-mode"
 import {
 	buildQuickSignStateFromProject,
@@ -403,7 +404,7 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 				enpDocumentTypeIds: state.documentTypeIds,
 			})
 
-			if (!project.doconchainProjectUuid) {
+			if (!hasQuicksignSigningProject(project)) {
 				throw new Error("Signing project was not created. Try again.")
 			}
 
@@ -459,7 +460,7 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 						enpDocumentTypeIds: state.documentTypeIds,
 					})
 				: await retryDc.mutateAsync(state.projectId!)
-			if (!project.doconchainProjectUuid) {
+			if (!hasQuicksignSigningProject(project)) {
 				throw new Error("Signing project was not created. Try again.")
 			}
 			applyProjectSuccess(project.id)

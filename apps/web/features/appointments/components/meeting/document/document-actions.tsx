@@ -141,11 +141,11 @@ export const DocumentActions = React.memo(function DocumentActions({
 	/** In-person (IEN) QuickSign: route signing through the acknowledge-before-sign page. */
 	isInPersonQuickSign?: boolean
 	/**
-	 * Pre-signed upload without DocOnChain: confirm signers only; skip live DocOnChain plot/sign.
-	 * QSign pre-signed documents still get notary fields and the QSign seal.
+	 * Pre-signed upload without an ENP seal project: confirm signers only; skip live plot/sign.
+	 * QSign pre-signed documents still get notary fields and the QSign seal via `presignedEnpDoconchain`.
 	 */
 	isPreSigned?: boolean
-	/** Pre-signed with DocOnChain project: ENP plots and signs the notarial seal. */
+	/** Pre-signed with qsign (or legacy DocOnChain) project: ENP plots and signs the notarial seal. */
 	presignedEnpDoconchain?: boolean
 	sessionMode?: "remote" | "in_person" | "hybrid"
 	clientUserId?: string
@@ -467,7 +467,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 			if (!plotCompleted) {
 				return "Waiting for signature fields to be plotted."
 			}
-			return "Waiting for the ENP to sign the notarial seal in Blockchain."
+			return "Waiting for the ENP to sign the notarial seal."
 		}
 		if (presignedEnpDoconchain && canManageSigning && !plotCompleted) {
 			return "Plot notary signature fields on this pre-signed document."

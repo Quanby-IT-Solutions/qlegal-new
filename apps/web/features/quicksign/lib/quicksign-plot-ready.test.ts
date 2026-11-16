@@ -1,6 +1,32 @@
 import { describe, expect, it } from "vitest"
 
-import { isQuicksignPlotReady } from "./quicksign-plot-ready"
+import { hasQuicksignSigningProject, isQuicksignPlotReady } from "./quicksign-plot-ready"
+
+describe("hasQuicksignSigningProject", () => {
+	it("treats qsign as initiated without a DocOnChain uuid", () => {
+		expect(
+			hasQuicksignSigningProject({
+				signingProvider: "qsign",
+				doconchainProjectUuid: null,
+			})
+		).toBe(true)
+	})
+
+	it("requires a DocOnChain uuid for legacy providers", () => {
+		expect(
+			hasQuicksignSigningProject({
+				signingProvider: "doconchain",
+				doconchainProjectUuid: null,
+			})
+		).toBe(false)
+		expect(
+			hasQuicksignSigningProject({
+				signingProvider: null,
+				doconchainProjectUuid: "dc-1",
+			})
+		).toBe(true)
+	})
+})
 
 describe("isQuicksignPlotReady", () => {
 	it("enables a qsign project that has no DocOnChain uuid", () => {

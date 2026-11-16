@@ -581,8 +581,8 @@ function DocumentInstrumentCard({
 		(attachment.signingProvider === "qsign" && Boolean(attachment.quicksignProjectId?.trim()))
 	const isPreSigned =
 		attachment.signingMode === "pre_signed" || signersResult?.signingMode === "pre_signed"
-	/** Pre-signed acknowledgment/oath: ENP plots and signs the notarial seal in DocOnChain. */
-	const presignedEnpDoconchain = isPreSigned
+	/** Pre-signed acknowledgment/oath: ENP plots and signs the notarial seal (qsign). */
+	const presignedNeedsEnpSeal = isPreSigned && (hasDoconchainProject || isQsignDocument)
 	const needsDcProjectInitiation =
 		attachmentNeedsSigningProjectInitiation(attachment) && !hasDoconchainProject && !isQsignDocument
 	const showDocumentActions = hasDoconchainProject || isQsignDocument
@@ -1003,8 +1003,8 @@ function DocumentInstrumentCard({
 							<div className="flex flex-col gap-2 rounded-md border border-dashed p-3">
 								<p className="text-xs leading-relaxed">
 									{isPreSigned
-										? "Pre-signed document — create the Blockchain project, then plot your notary signature fields and sign. Only the ENP signs in Blockchain."
-										: "Unsigned document — create the Blockchain project, then assign signers and sign during the session."}
+										? "Pre-signed document — initiate signing, then plot your notary signature fields and sign in QSign. Only the ENP signs here."
+										: "Unsigned document — initiate signing, then assign signers and sign during the session."}
 								</p>
 								<Button
 									type="button"
@@ -1039,7 +1039,7 @@ function DocumentInstrumentCard({
 								<p className="text-destructive text-xs">{notarizedPdfPrefetchError}</p>
 							) : null}
 							<div className="flex flex-wrap items-center gap-2">
-								{presignedEnpDoconchain && hasDoconchainProject && signingComplete ? (
+								{presignedNeedsEnpSeal && signingComplete ? (
 									notarizedPdfLocked ? (
 										<p className="text-muted-foreground text-xs leading-relaxed">
 											{isClientViewer
@@ -1322,10 +1322,10 @@ function DocumentInstrumentCard({
 								</DialogContent>
 							</Dialog>
 
-							{presignedEnpDoconchain && hasDoconchainProject && !signingComplete && isEnp ? (
+							{presignedNeedsEnpSeal && !signingComplete && isEnp ? (
 								<p className="text-muted-foreground rounded-md border border-dashed p-3 text-xs leading-relaxed">
 									Plot your notary signature fields on this pre-signed document, then sign in
-									Blockchain. The principal&apos;s signature is already on the uploaded PDF.
+									QSign. The principal&apos;s signature is already on the uploaded PDF.
 								</p>
 							) : null}
 
@@ -1355,7 +1355,7 @@ function DocumentInstrumentCard({
 									isPlottingPending={documentPlotting.isPlottingPending}
 									isInPersonQuickSign={isInPersonQuickSign}
 									isPreSigned={isPreSigned}
-									presignedEnpDoconchain={presignedEnpDoconchain && hasDoconchainProject}
+									presignedEnpDoconchain={presignedNeedsEnpSeal}
 									sessionMode={sessionMode}
 									clientUserId={clientUserId}
 									clientAppearanceMode={clientAppearanceMode}
@@ -1862,7 +1862,7 @@ export function SessionDocumentsPanel({
 							</summary>
 							<ol className="mt-2 space-y-1.5 pl-4 text-xs leading-relaxed">
 								<li>
-									<span className="font-medium">Initiate signing:</span> create the Blockchain
+									<span className="font-medium">Initiate signing:</span> create the QSign
 									project for each document using its Initiate Signing Process button. Pre-signed
 									uploads still need this step before plotting.
 								</li>
@@ -1881,8 +1881,7 @@ export function SessionDocumentsPanel({
 					{showInitiateAllButton ? (
 						<div className="rounded-md border border-dashed px-3 py-2.5">
 							<p className="text-muted-foreground mb-2 text-xs leading-relaxed">
-								Create all signing projects before plotting or signing to avoid DocOnChain display
-								issues.
+								Create all signing projects before plotting or signing.
 							</p>
 							<Button
 								type="button"

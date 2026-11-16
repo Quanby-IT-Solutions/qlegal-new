@@ -44,6 +44,7 @@ import {
 	ienSessionHeadlineTitle,
 	type IenSessionHeadlinePhase,
 } from "../lib/ien-document-party-signing-status"
+import { isQuicksignPlotReady } from "../lib/quicksign-plot-ready"
 import { IenReviewDocumentsPanel } from "./ien-review-documents-panel"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
@@ -157,7 +158,7 @@ export function StepPlotFields({
 			const project = projectById.get(qsId)
 			if (!project) return false
 			if (project.plotCompletedAt || project.appointmentId) return true
-			return Boolean(project.doconchainProjectUuid?.trim()) && project.status === "draft"
+			return isQuicksignPlotReady(project)
 		})
 	}, [multiDocReview, projectsQ.data, reviewDetailQ.data])
 

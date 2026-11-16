@@ -16,6 +16,7 @@ import { orpc } from "@/services/orpc/client"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/meeting.hooks"
 import { useQuicksignProjectQuery } from "@/features/quicksign/api/quicksign.hooks"
+import { hasQuicksignSigningProject } from "@/features/quicksign/lib/quicksign-plot-ready"
 
 import { QuicksignNotarizedPdfActions } from "./quicksign-notarized-pdf-actions"
 
@@ -67,8 +68,9 @@ function ReviewQueueSignedDocumentRow({
 	const isPreSigned =
 		project?.signingMode === "pre_signed" ||
 		isReviewPreSignedEligible(reviewSigningMode, notarizationType)
-	const presignedUsesDoconchainSeal =
-		isPreSigned && Boolean(project?.plotCompletedAt ?? project?.doconchainProjectUuid)
+	const presignedUsesEnpSeal =
+		isPreSigned &&
+		Boolean(project?.plotCompletedAt ?? hasQuicksignSigningProject(project))
 	const enpSigner = signersResult?.signers.find(s => s.role === "notary")
 	const appointmentQ = useAppointmentQuery(project?.appointmentId ?? undefined)
 	const sessionStartedAtMs = React.useMemo(() => {
@@ -90,7 +92,7 @@ function ReviewQueueSignedDocumentRow({
 		!Number.isNaN(enpSignedAtMs) &&
 		enpSignedAtMs >= sessionStartedAtMs
 	const enpHasSigned =
-		enpSigner?.status === "signed" && (!presignedUsesDoconchainSeal || enpSignedDuringSession)
+		enpSigner?.status === "signed" && (!presignedUsesEnpSeal || enpSignedDuringSession)
 	const signingComplete = isPreSigned
 		? enpHasSigned
 		: allSignersSigned || project?.signingComplete === true
@@ -115,7 +117,7 @@ function ReviewQueueSignedDocumentRow({
 				registrySynced={registrySynced}
 				registryActId={project.registryActId ?? null}
 				canAccessNotarized={signingComplete}
-				isPreSigned={isPreSigned && !presignedUsesDoconchainSeal}
+				isPreSigned={isPreSigned && !presignedUsesEnpSeal}
 				documentPassword={project.documentPassword ?? null}
 			/>
 		</div>

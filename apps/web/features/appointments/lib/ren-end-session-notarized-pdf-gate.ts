@@ -12,6 +12,7 @@ export type RenNotarizedPdfGateSigners = {
 	notarizedStoredInDb?: boolean
 	notarizedPdfReady?: boolean
 	signingMode?: "live" | "pre_signed" | null
+	signingProvider?: string | null
 }
 
 export type RenNotarizedPdfGateDoc = {
@@ -19,6 +20,8 @@ export type RenNotarizedPdfGateDoc = {
 	/** Attachment-level mode when signers payload is still loading. */
 	signingMode?: "live" | "pre_signed" | null
 	attachmentHasDoconchainProject: boolean
+	/** Attachment has an in-app qsign project (no DocOnChain UUID). */
+	attachmentHasQsignProject?: boolean
 	signers?: RenNotarizedPdfGateSigners | null
 	/** True once client prefetch successfully loaded PDF bytes. */
 	prefetchReady?: boolean
@@ -45,11 +48,24 @@ export function documentHasDoconchainProjectForNotarizedPdf(doc: RenNotarizedPdf
 	return doc.attachmentHasDoconchainProject || Boolean(doc.signers?.doconchainProjectUuid?.trim())
 }
 
+function documentIsQsignForNotarizedPdf(doc: RenNotarizedPdfGateDoc): boolean {
+	return (
+		doc.attachmentHasQsignProject === true ||
+		doc.signers?.signingProvider === "qsign" ||
+		doc.signers?.notarizedPdfReady === true
+	)
+}
+
+/** True when the document has an initiated signing project (qsign or DocOnChain). */
+export function documentHasSigningProjectForNotarizedPdf(doc: RenNotarizedPdfGateDoc): boolean {
+	return documentHasDoconchainProjectForNotarizedPdf(doc) || documentIsQsignForNotarizedPdf(doc)
+}
+
 /** Signing finished and a sealed PDF is expected for this instrument. */
 export function documentExpectsNotarizedPdf(doc: RenNotarizedPdfGateDoc): boolean {
 	if (!isDocumentSigningCompleteForNotarizedPdf(doc.signers)) return false
 	const isPreSigned = documentIsPreSignedForNotarizedPdf(doc)
-	const hasProject = documentHasDoconchainProjectForNotarizedPdf(doc)
+	const hasProject = documentHasSigningProjectForNotarizedPdf(doc)
 	return !isPreSigned || hasProject
 }
 
@@ -58,7 +74,8 @@ export function documentNotarizedPdfFetchable(doc: RenNotarizedPdfGateDoc): bool
 	if (!documentExpectsNotarizedPdf(doc)) return false
 	const isPreSigned = documentIsPreSignedForNotarizedPdf(doc)
 	const sealedPdfStored = doc.signers?.notarizedStoredInDb === true
-	return isPreSigned || sealedPdfStored
+	const qsignReady = documentIsQsignForNotarizedPdf(doc) && doc.signers?.notarizedPdfReady === true
+	return isPreSigned || sealedPdfStored || qsignReady
 }
 
 /**

@@ -185,6 +185,75 @@ describe("DocumentActions qsign plotting", () => {
 		expect(screen.queryByRole("dialog")).toBeNull()
 	})
 
+	it("keeps Plot for pre-signed qsign without a DocOnChain UUID", async () => {
+		const user = userEvent.setup()
+		const queryClient = new QueryClient({
+			defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+		})
+		render(
+			<QueryClientProvider client={queryClient}>
+				<DocumentActions
+					meetingId="apt-1"
+					documentId="file-1"
+					hasDoconchainProject
+					participants={[]}
+					participantsLoaded
+					isEnp
+					enpUserId="enp-1"
+					currentUserId="enp-1"
+					currentUserEmail="enp@example.com"
+					onSignClick={onSignClick}
+					isLocallySigned={() => false}
+					isSigningThisDocument={false}
+					isSigningPending={false}
+					onPlotClick={onPlotClick}
+					documentName="Deed.pdf"
+					isPreSigned
+					presignedEnpDoconchain
+				/>
+			</QueryClientProvider>
+		)
+
+		expect(screen.getByRole("button", { name: /plot signature fields/i })).toBeInTheDocument()
+		await user.click(screen.getByRole("button", { name: /plot signature fields/i }))
+		expect(openQsignWorkTab).toHaveBeenCalledWith(
+			expect.stringContaining("/appointments/apt-1/qsign-plot?"),
+			"qsign-plot-apt-1-file-1"
+		)
+	})
+
+	it("hides Plot/Sign for archive-only pre-signed without an ENP seal project", () => {
+		const queryClient = new QueryClient({
+			defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+		})
+		render(
+			<QueryClientProvider client={queryClient}>
+				<DocumentActions
+					meetingId="apt-1"
+					documentId="file-1"
+					hasDoconchainProject={false}
+					participants={[]}
+					participantsLoaded
+					isEnp
+					enpUserId="enp-1"
+					currentUserId="enp-1"
+					currentUserEmail="enp@example.com"
+					onSignClick={onSignClick}
+					isLocallySigned={() => false}
+					isSigningThisDocument={false}
+					isSigningPending={false}
+					onPlotClick={onPlotClick}
+					documentName="Deed.pdf"
+					isPreSigned
+					presignedEnpDoconchain={false}
+				/>
+			</QueryClientProvider>
+		)
+
+		expect(screen.queryByRole("button", { name: /plot signature fields/i })).toBeNull()
+		expect(screen.queryByRole("button", { name: /sign document/i })).toBeNull()
+	})
+
 	it("keeps the pop-up plotter for a legacy meeting document", async () => {
 		const user = userEvent.setup()
 		signersState.signingProvider = "docusign"
