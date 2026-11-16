@@ -189,6 +189,8 @@ export class SessionsService {
 				// safe to run from two racing requests: the link insert is idempotent and its final
 				// write is guarded by the egress id. The lock below then re-checks everything.
 				let segmentEndedAt: Date | null = null
+				// Which egress segmentEndedAt belongs to; the locked row must still hold that egress.
+				let finalizedEgressId: string | null = null
 				if (
 					existing.recordingEgressId &&
 					!existing.recordingStoppedAt &&
@@ -199,6 +201,7 @@ export class SessionsService {
 							endedAtCap: reopenCap,
 						})
 						segmentEndedAt = finalized.endedAt
+						finalizedEgressId = existing.recordingEgressId
 						if (!finalized.finalized) {
 							this.log.error(
 								`Reopening room ${existing.id}: previous run's egress ${existing.recordingEgressId} could not be finalized; its file stays in storage but is not linked`
@@ -230,9 +233,11 @@ export class SessionsService {
 						!locked.recordingStoppedAt &&
 						!isRecordingClaim(locked.recordingEgressId)
 					) {
+						// The end time found above is only valid for the egress it was read from.
+						const knownEnd = locked.recordingEgressId === finalizedEgressId ? segmentEndedAt : null
 						await tx
 							.update(sessionRooms)
-							.set({ recordingStoppedAt: segmentEndedAt ?? locked.endedAt ?? now })
+							.set({ recordingStoppedAt: knownEnd ?? locked.endedAt ?? now })
 							.where(
 								and(
 									eq(sessionRooms.id, locked.id),
@@ -1217,6 +1222,9 @@ export class SessionsService {
 
 					if (existingRecording[0]?.fileObjectId) {
 						recordingFileObjectId = existingRecording[0].fileObjectId
+						this.log.warn(
+							`Recording ${recordingFileObjectId} of room ${room.id} was already linked by another finalizer; not announcing it again`
+						)
 					} else {
 						const [existingFile] = await db
 							.select({ id: fileObjects.id })
@@ -1244,7 +1252,7 @@ export class SessionsService {
 									.returning({ id: fileObjects.id })
 						recordingFileObjectId = file?.id ?? recordingFileObjectId
 						if (recordingFileObjectId) {
-							await db
+							const linkedRows = await db
 								.insert(appointmentDocuments)
 								.values({
 									appointmentId: apt.id,
@@ -1256,46 +1264,54 @@ export class SessionsService {
 									recordingSessionSeq: room.recordingEgressSessionSeq ?? room.recordingSessionSeq,
 								})
 								.onConflictDoNothing()
-							const recordingPayload = {
-								appointmentId: apt.id,
-								fileObjectId: recordingFileObjectId,
-							}
-							const accessInput = {
-								sessionMode: apt.sessionMode,
-								appointmentPurpose: apt.appointmentPurpose,
-								kind: apt.kind,
-								clientRecordingRequested: apt.clientRecordingRequested,
-								enpRecordingRequested: apt.enpRecordingRequested,
-							}
-							if (
-								canAccessRenSessionRecording({
-									...accessInput,
-									viewerRole: "client",
-								})
-							) {
-								this.events.emitToUser(
-									apt.clientUserId,
+								.returning({ fileObjectId: appointmentDocuments.fileObjectId })
+							if (linkedRows.length === 0) {
+								// A concurrent finalizer linked this recording first and announced it.
+								this.log.warn(
+									`Recording ${recordingFileObjectId} of room ${room.id} was already linked by another finalizer; not announcing it again`
+								)
+							} else {
+								const recordingPayload = {
+									appointmentId: apt.id,
+									fileObjectId: recordingFileObjectId,
+								}
+								const accessInput = {
+									sessionMode: apt.sessionMode,
+									appointmentPurpose: apt.appointmentPurpose,
+									kind: apt.kind,
+									clientRecordingRequested: apt.clientRecordingRequested,
+									enpRecordingRequested: apt.enpRecordingRequested,
+								}
+								if (
+									canAccessRenSessionRecording({
+										...accessInput,
+										viewerRole: "client",
+									})
+								) {
+									this.events.emitToUser(
+										apt.clientUserId,
+										"appointments:meeting-recording-added",
+										recordingPayload
+									)
+								}
+								if (
+									canAccessRenSessionRecording({
+										...accessInput,
+										viewerRole: "enp",
+									})
+								) {
+									this.events.emitToUser(
+										apt.enpUserId,
+										"appointments:meeting-recording-added",
+										recordingPayload
+									)
+								}
+								this.events.emitToSession(
+									room.id,
 									"appointments:meeting-recording-added",
 									recordingPayload
 								)
 							}
-							if (
-								canAccessRenSessionRecording({
-									...accessInput,
-									viewerRole: "enp",
-								})
-							) {
-								this.events.emitToUser(
-									apt.enpUserId,
-									"appointments:meeting-recording-added",
-									recordingPayload
-								)
-							}
-							this.events.emitToSession(
-								room.id,
-								"appointments:meeting-recording-added",
-								recordingPayload
-							)
 						}
 					}
 					finalized = Boolean(recordingFileObjectId)

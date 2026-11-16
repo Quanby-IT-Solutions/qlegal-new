@@ -376,10 +376,12 @@ describe("session recording rejoin", () => {
 							pending.returning = returning
 							return pending
 						}
+						let linkedRows: Array<{ fileObjectId: string }> = []
 						if (typeof row.appointmentId === "string" && typeof row.fileObjectId === "string") {
 							linkAttempts += 1
 							const key = `${row.appointmentId}:${row.fileObjectId}`
 							if (!links.has(key)) {
+								linkedRows = [{ fileObjectId: row.fileObjectId }]
 								links.set(key, {
 									appointmentId: row.appointmentId,
 									fileObjectId: row.fileObjectId,
@@ -394,8 +396,8 @@ describe("session recording rejoin", () => {
 								trace.push("link")
 							}
 						}
-						const returning = () => Promise.resolve([])
-						const pending = Promise.resolve([]) as Promise<unknown> & {
+						const returning = () => Promise.resolve(linkedRows)
+						const pending = Promise.resolve(linkedRows) as Promise<unknown> & {
 							returning: typeof returning
 						}
 						pending.returning = returning
@@ -625,6 +627,38 @@ describe("session recording rejoin", () => {
 		expect(links.size).toBe(1)
 		expect(linkAttempts).toBe(1)
 		expect(trace.filter(event => event === "link")).toEqual(["link"])
+	})
+
+	it("announces a recording only for the finalizer that linked it; the loser logs a warning", async () => {
+		const { service, events } = serviceFor()
+		const warn = jest.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined)
+		const finalize = (
+			service as unknown as {
+				finalizeActiveEgressRecording: (
+					roomRow: RoomRow,
+					appointment: typeof apt
+				) => Promise<{ finalized: boolean }>
+			}
+		).finalizeActiveEgressRecording.bind(service)
+
+		await finalize(room, apt)
+		const announced = events.emitToSession.mock.calls.length
+		expect(announced).toBe(1)
+		expect(events.emitToSession).toHaveBeenCalledWith(
+			room.id,
+			"appointments:meeting-recording-added",
+			expect.objectContaining({ appointmentId: apt.id })
+		)
+
+		// A second finalizer of the same egress loses the link insert.
+		const userEmits = events.emitToUser.mock.calls.length
+		await finalize({ ...room, recordingStoppedAt: null }, apt)
+		expect(events.emitToSession).toHaveBeenCalledTimes(announced)
+		expect(events.emitToUser).toHaveBeenCalledTimes(userEmits)
+		expect(warn).toHaveBeenCalledWith(
+			expect.stringContaining("already linked by another finalizer")
+		)
+		warn.mockRestore()
 	})
 
 	it("links two different segments to the same appointment", async () => {
@@ -1422,6 +1456,22 @@ describe("session recording rejoin", () => {
 
 				await service.ensureRoomForAppointment("apt-1")
 
+				expect(room.recordingPriorEgressMinutes).toBe(60)
+			})
+
+			it("ignores the end time found for an egress the locked row no longer holds", async () => {
+				jest.useFakeTimers({ now: new Date("2026-11-17T09:00:00.000Z") })
+				const inner = endedFile("2026-11-14T01:30:00.000Z")
+				const { service } = serviceFor(async () => {
+					// While LiveKit is being stopped, the room's segment is replaced by another one.
+					room.recordingEgressId = "egress-swapped"
+					return inner()
+				})
+				lateRoom()
+
+				await service.ensureRoomForAppointment("apt-1")
+
+				// 01:30 belonged to the old egress; the swapped segment is bounded by the room end.
 				expect(room.recordingPriorEgressMinutes).toBe(60)
 			})
 
