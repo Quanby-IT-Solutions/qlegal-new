@@ -3,11 +3,13 @@
 import * as React from "react"
 import { ArrowUpRight01Icon, Copy01Icon, Globe02Icon, Tick02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { useQuery } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { cn } from "@/core/lib/utils"
+import { orpcClient } from "@/services/orpc/client"
 import {
 	publicProfileAbsoluteUrl,
 	publicProfilePath,
@@ -25,11 +27,37 @@ const SHOWN = [
 ]
 const NEVER_SHOWN = ["Commission number", "Email", "Phone", "Address"]
 
+const ELIGIBILITY_STALE_MS = 5 * 60_000
+
+/**
+ * Whether `/u/{userId}` exists right now. It asks the public endpoint itself, so the answer is the
+ * backend's own eligibility rule (firm scope, course, services offered, not deleted) and can never
+ * drift from it, and it reveals nothing the page would not show anyone. Only a successful read
+ * counts: a 404, a 429 or a network error all mean "do not show the card".
+ */
+function usePublicPageExists(userId: string): boolean {
+	const query = useQuery({
+		queryKey: ["public-profile", "exists", userId],
+		queryFn: () => orpcClient.publicProfile.get({ id: userId }),
+		staleTime: ELIGIBILITY_STALE_MS,
+		retry: false,
+		refetchOnWindowFocus: false,
+	})
+	return query.isSuccess
+}
+
 /**
  * `/profile` card for ENPs and lawyers: the link to their public page, a Copy link button, and a
- * plain list of what that page shows. The list mirrors the page's allow-list.
+ * plain list of what that page shows. The list mirrors the page's allow-list. It renders only when
+ * the page exists: for a firm ENP or an incomplete course the View link would be a 404.
  */
 export function PublicPageCard({ userId }: { userId: string }) {
+	const exists = usePublicPageExists(userId)
+	if (!exists) return null
+	return <PublicPageCardBody userId={userId} />
+}
+
+function PublicPageCardBody({ userId }: { userId: string }) {
 	const url = publicProfileAbsoluteUrl(env.NEXT_PUBLIC_APP_URL, userId)
 	const urlRef = React.useRef<HTMLParagraphElement>(null)
 	const [copied, setCopied] = React.useState(false)
