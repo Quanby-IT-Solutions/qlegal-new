@@ -7,6 +7,7 @@ import {
 	APPOINTMENTS_SESSION_MODE_MIGRATION,
 	APPOINTMENTS_SESSION_MODES,
 	assertColumnNullability,
+	assertQuicksignProjectsSigningMode,
 	createTableColumnNotNull,
 	DROP_APPOINTMENT_DOCUMENTS_SQL,
 	DROP_QSIGN_DOCUMENT_ACCESS_SQL,
@@ -14,6 +15,8 @@ import {
 	QSIGN_DOCUMENT_ACCESS_MIGRATION,
 	QSIGN_DOCUMENT_ACCESS_VIEW_MIGRATION,
 	qsignDocumentAccessCreateSql,
+	QUICKSIGN_PROJECTS_SIGNING_MODE_COLUMN,
+	QUICKSIGN_PROJECTS_SIGNING_MODE_MIGRATION,
 	registryActsCreateSql,
 } from "./qsign-pg-fixture-schema"
 
@@ -42,6 +45,20 @@ const MEETING_SPECS = [
 ] as const
 
 const SEAL_SPEC = "qsign-notarize-seal.postgres.spec.ts"
+
+/** Hand-built quicksign_projects tables. Pushed-schema suites are not in this list. */
+const SIGNING_MODE_FIXTURES = [
+	"qsign-signing.terminal.postgres.spec.ts",
+	"qsign-signing.linked-decline.postgres.spec.ts",
+	"qsign-signing.sign-all.postgres.spec.ts",
+	"qsign-signing.meeting-sync.postgres.spec.ts",
+	"qsign-signing.turn.postgres.spec.ts",
+	"qsign-signing.sign.concurrency.spec.ts",
+	"qsign-signing.replace.concurrency.spec.ts",
+	"qsign-signing.fallback-stamp.postgres.spec.ts",
+	"qsign-notarize-seal.postgres.spec.ts",
+	"../registry/lib/registry-acts-missing-columns.postgres.spec.ts",
+] as const
 
 function appointmentsBlock(schema: string): string {
 	const start = schema.indexOf("export const appointments = createTable(")
@@ -253,6 +270,41 @@ describe("qsign Postgres fixture schema drift", () => {
 			"prefix text,\n\tfirst_name text,\n\tlast_name text NOT NULL,"
 		)
 		expect(() => assertWidenedFixture(schema, fixture)).toThrow(/first_name nullability drifted/)
+	})
+
+	it("quicksign_projects.signing_mode stays text NOT NULL default live, in schema and the migration", () => {
+		const block = schemaTableBlock(schema, "quicksignProjects")
+		const column = property(block, "signingMode")
+		expect(column).toContain('t.text("signing_mode")')
+		expect(column).toContain(".notNull()")
+		expect(column).toContain('.default("live")')
+		expect(migrationSql(QUICKSIGN_PROJECTS_SIGNING_MODE_MIGRATION)).toContain(
+			`ALTER TABLE "quicksign_projects" ADD COLUMN IF NOT EXISTS "signing_mode" text DEFAULT 'live' NOT NULL;`
+		)
+		expect(QUICKSIGN_PROJECTS_SIGNING_MODE_COLUMN).toBe("signing_mode text NOT NULL DEFAULT 'live'")
+	})
+
+	it("every listed quicksign_projects fixture uses the signing_mode fragment", () => {
+		expect(SIGNING_MODE_FIXTURES).toHaveLength(10)
+		for (const file of SIGNING_MODE_FIXTURES) {
+			const source = readFileSync(join(SPEC_DIR, file), "utf8")
+			expect(source).toContain("${QUICKSIGN_PROJECTS_SIGNING_MODE_COLUMN}")
+			expect(() => assertQuicksignProjectsSigningMode(source)).not.toThrow()
+		}
+	})
+
+	it("fails when a listed fixture drops signing_mode or changes its type, nullability, or default", () => {
+		const source = readFileSync(join(SPEC_DIR, "qsign-signing.terminal.postgres.spec.ts"), "utf8")
+		const missing = source.replace(/\$\{QUICKSIGN_PROJECTS_SIGNING_MODE_COLUMN\},?\n/, "")
+		expect(missing).not.toContain("${QUICKSIGN_PROJECTS_SIGNING_MODE_COLUMN}")
+		expect(() => assertQuicksignProjectsSigningMode(missing)).toThrow(/signing_mode is missing/)
+		const drifted = source.replace(
+			"${QUICKSIGN_PROJECTS_SIGNING_MODE_COLUMN}",
+			"signing_mode integer DEFAULT 'pending'"
+		)
+		expect(() => assertQuicksignProjectsSigningMode(drifted)).toThrow(
+			/signing_mode (type|nullability|default) drifted/
+		)
 	})
 
 	it("every listed appointments fixture uses the column and seeds a real mode", () => {

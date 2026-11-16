@@ -22,6 +22,7 @@ import {
 	APPOINTMENT_DOCUMENTS_TABLE_SQL,
 	APPOINTMENTS_SESSION_MODE_COLUMN,
 	DROP_APPOINTMENT_DOCUMENTS_SQL,
+	QUICKSIGN_PROJECTS_SIGNING_MODE_COLUMN,
 } from "./qsign-pg-fixture-schema"
 import type { QsignSigningService } from "./qsign-signing.service"
 
@@ -80,6 +81,7 @@ CREATE TABLE quicksign_projects (
 	appointment_id text REFERENCES appointments (id) ON DELETE SET NULL,
 	doconchain_project_uuid text,
 	signing_provider text,
+	${QUICKSIGN_PROJECTS_SIGNING_MODE_COLUMN},
 	status text,
 	plot_completed_at timestamp,
 	created_at timestamp NOT NULL DEFAULT now(),

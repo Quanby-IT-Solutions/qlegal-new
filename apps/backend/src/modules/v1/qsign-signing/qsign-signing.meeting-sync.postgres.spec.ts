@@ -15,6 +15,7 @@ import { Client } from "pg"
 
 import type { SigningScope } from "@repo/contracts"
 
+import { QUICKSIGN_PROJECTS_SIGNING_MODE_COLUMN } from "./qsign-pg-fixture-schema"
 import { withPriorAssent } from "./qsign-signing.assent-test-support"
 
 const testDatabaseUrl = process.env.MEETSYNC_TEST_DATABASE_URL
@@ -116,6 +117,7 @@ CREATE TABLE quicksign_projects (
 	document_file_object_id text NOT NULL REFERENCES file_objects (id),
 	appointment_id text,
 	signing_provider text,
+	${QUICKSIGN_PROJECTS_SIGNING_MODE_COLUMN},
 	status text,
 	cancel_reason text,
 	doconchain_project_uuid text,

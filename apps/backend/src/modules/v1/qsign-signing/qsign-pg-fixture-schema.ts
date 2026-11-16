@@ -17,6 +17,15 @@ import { join } from "node:path"
 
 export const APPOINTMENTS_SESSION_MODE_COLUMN = "session_mode text NOT NULL"
 
+/**
+ * quicksign_projects.signing_mode, from schema.ts and
+ * 20260618024917_magical_orphan. Text, NOT NULL, default `live`.
+ * The migration writes DEFAULT before NOT NULL; Postgres treats that the same.
+ */
+export const QUICKSIGN_PROJECTS_SIGNING_MODE_COLUMN = "signing_mode text NOT NULL DEFAULT 'live'"
+
+export const QUICKSIGN_PROJECTS_SIGNING_MODE_MIGRATION = "20260618024917_magical_orphan"
+
 export const APPOINTMENTS_SESSION_MODES = ["remote", "in_person", "hybrid"] as const
 
 export const APPOINTMENTS_SESSION_MODE_MIGRATION = "20260503045149_harsh_pestilence"
@@ -125,6 +134,59 @@ export function createTableColumnNotNull(sql: string, table: string): Map<string
 		columns.set(name, /\bNOT NULL\b/i.test(rest) || /\bPRIMARY KEY\b/i.test(rest))
 	}
 	return columns
+}
+
+/**
+ * A hand-built quicksign_projects CREATE must keep signing_mode aligned with
+ * schema.ts and 20260618024917_magical_orphan: text, NOT NULL, default live.
+ * The shared fragment may still be unexpanded in the spec source.
+ */
+export function assertQuicksignProjectsSigningMode(fixtureSql: string): void {
+	const expanded = fixtureSql.replaceAll(
+		"${QUICKSIGN_PROJECTS_SIGNING_MODE_COLUMN}",
+		QUICKSIGN_PROJECTS_SIGNING_MODE_COLUMN
+	)
+	const definition = createTableColumnClause(expanded, "quicksign_projects", "signing_mode")
+	const problems: string[] = []
+	if (!definition) {
+		problems.push('signing_mode is missing from CREATE TABLE "quicksign_projects"')
+	} else {
+		if (!/\btext\b/i.test(definition)) problems.push("signing_mode type drifted: expected text")
+		if (!/\bNOT NULL\b/i.test(definition)) {
+			problems.push("signing_mode nullability drifted: expected NOT NULL")
+		}
+		if (!/DEFAULT\s+'live'/i.test(definition)) {
+			problems.push("signing_mode default drifted: expected 'live'")
+		}
+	}
+	if (problems.length > 0) throw new Error(problems.join("\n"))
+}
+
+function createTableColumnClause(sql: string, table: string, column: string): string | null {
+	const marker = new RegExp(`CREATE TABLE(?: IF NOT EXISTS)? (?:"${table}"|${table})\\s*\\(`, "i")
+	const found = marker.exec(sql)
+	if (!found) return null
+	const open = found.index + found[0].length - 1
+	let depth = 0
+	let end = open
+	for (let index = open; index < sql.length; index += 1) {
+		const char = sql[index]
+		if (char === "(") depth += 1
+		else if (char === ")") {
+			depth -= 1
+			if (depth === 0) {
+				end = index
+				break
+			}
+		}
+	}
+	for (const part of splitSqlComma(sql.slice(open + 1, end))) {
+		const trimmed = part.trim().replace(/,$/, "")
+		const match = trimmed.match(/^(?:"([a-z0-9_]+)"|([a-z0-9_]+))\s+[\s\S]*$/i)
+		const name = match?.[1] ?? match?.[2]
+		if (name === column) return trimmed
+	}
+	return null
 }
 
 export function assertColumnNullability(input: {

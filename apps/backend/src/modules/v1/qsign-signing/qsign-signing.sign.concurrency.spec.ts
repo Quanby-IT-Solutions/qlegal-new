@@ -23,6 +23,7 @@ import {
 	APPOINTMENT_DOCUMENTS_TABLE_SQL,
 	APPOINTMENTS_SESSION_MODE_COLUMN,
 	DROP_APPOINTMENT_DOCUMENTS_SQL,
+	QUICKSIGN_PROJECTS_SIGNING_MODE_COLUMN,
 } from "./qsign-pg-fixture-schema"
 
 const testDatabaseUrl = process.env.SIGNING_REPLACE_TEST_DATABASE_URL
@@ -106,6 +107,7 @@ CREATE TABLE quicksign_projects (
 	document_file_object_id text NOT NULL REFERENCES file_objects (id),
 	appointment_id text,
 	signing_provider text,
+	${QUICKSIGN_PROJECTS_SIGNING_MODE_COLUMN},
 	status text,
 	doconchain_project_uuid text,
 	plot_completed_at timestamp,
