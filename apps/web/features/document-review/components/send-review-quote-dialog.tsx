@@ -82,6 +82,7 @@ import { HIDE_SCHEDULE_TIMES, scheduleSlotsNow } from "@/core/lib/schedule-visib
 import {
 	FeeRemarksField,
 	quoteLineFeeRemarksForSubmit,
+	showSendQuoteFeeRemarks,
 	showSendQuoteZeroFeeControls,
 	ZERO_CONSULTATION_FEE_HELPER,
 	ZERO_PLATFORM_FEE_HELPER,
@@ -1487,6 +1488,7 @@ export function SendReviewQuoteDialog({
 													fileBusy?.id === line.fileObjectId && fileBusy.action === "view"
 												const isDownloadBusy =
 													fileBusy?.id === line.fileObjectId && fileBusy.action === "download"
+												const showFeeRemarks = showSendQuoteFeeRemarks(isConsultationQuote)
 												const showZeroFeeControls = showSendQuoteZeroFeeControls(
 													line.feePhp,
 													isConsultationQuote
@@ -1820,14 +1822,14 @@ export function SendReviewQuoteDialog({
 																{feeHelpText ? (
 																	<p className="text-muted-foreground text-xs">{feeHelpText}</p>
 																) : null}
-																{showZeroFeeControls ? (
+																{showFeeRemarks ? (
 																	<FeeRemarksField
 																		id={`rq-fee-remarks-${line.fileObjectId}`}
 																		value={line.feeRemarks}
 																		onChange={feeRemarks =>
 																			patchLine(line.fileObjectId, { feeRemarks })
 																		}
-																		required
+																		required={showZeroFeeControls}
 																		disabled={sendPending}
 																		aria-invalid={feeRemarksError ? true : undefined}
 																		aria-describedby={

@@ -46,6 +46,7 @@ import { reviewFileSigningDetailsForAppointmentFile } from "@/modules/v1/quicksi
 import {
 	confirmedToSignForAttestation,
 	partyRequiresIenAttestation,
+	partyRequiresLiveSignatureOnPreSignedDocument,
 	reviewSigningStatusForEmail,
 } from "./lib/pre-signed-party-attestation-filter"
 import {
@@ -697,8 +698,8 @@ export class IenAttestationService {
 			}
 		}
 
-		// Pure pre-signed viewers only attest (or are skipped); mixed to-sign parties
-		// still open DocOnChain after attestation, same as REN live signers.
+		// Pure pre-signed viewers only attest (they still must attest). Mixed to-sign
+		// parties still open DocOnChain after attestation, same as REN live signers.
 		if (project.signingMode === "pre_signed" && role !== "enp") {
 			const needsLiveSignature = await this.partyNeedsLiveSignatureOnPreSignedDocument(
 				apt,
@@ -826,9 +827,10 @@ export class IenAttestationService {
 	}
 
 	/**
-	 * Pre-signed / mixed IEN: only to-sign principals and witnesses attest before the ENP
-	 * signs. Uploaded pre_signed viewers are omitted. Witnesses only count when witness
-	 * attestation applies to the notarial act.
+	 * Pre-signed / mixed IEN: principals and witnesses kept on the document attest before
+	 * the ENP signs, including uploaded pre_signed viewers (DocOnChain Viewer; ENB +
+	 * attestation only). Witnesses only count when witness attestation applies to the
+	 * notarial act.
 	 */
 	async listPreSignedPartyAttestations(
 		apt: AppointmentRow,
@@ -884,7 +886,7 @@ export class IenAttestationService {
 			parties.unshift({ userId: clientUserId, role: "principal", status: "pending", signingOrder: null })
 		}
 
-		const required = await this.filterPreSignedPartiesThatMustAttest(apt, documentFileId, parties)
+		const required = await this.filterPreSignedPartiesByRoleNeed(apt, documentFileId, parties, "attest")
 
 		return Promise.all(
 			required.map(async party => ({
@@ -896,7 +898,7 @@ export class IenAttestationService {
 		)
 	}
 
-	private async filterPreSignedPartiesThatMustAttest(
+	private async filterPreSignedPartiesThatMustLiveSign(
 		apt: AppointmentRow,
 		documentFileId: string,
 		parties: {
@@ -906,6 +908,25 @@ export class IenAttestationService {
 			signingOrder?: number | null
 		}[]
 	): Promise<{ userId: string; role: "principal" | "witness"; status: string | null; signingOrder?: number | null }[]> {
+		return this.filterPreSignedPartiesByRoleNeed(apt, documentFileId, parties, "live-sign")
+	}
+
+	private async filterPreSignedPartiesByRoleNeed(
+		apt: AppointmentRow,
+		documentFileId: string,
+		parties: {
+			userId: string
+			role: "principal" | "witness"
+			status: string | null
+			signingOrder?: number | null
+		}[],
+		need: "attest" | "live-sign"
+	): Promise<{
+		userId: string
+		role: "principal" | "witness"
+		status: string | null
+		signingOrder?: number | null
+	}[]> {
 		if (!parties.length) return []
 		const [details, qsSigners, emailRows, enpOrder, project] = await Promise.all([
 			reviewFileSigningDetailsForAppointmentFile(apt.id, documentFileId),
@@ -972,7 +993,7 @@ export class IenAttestationService {
 				isBookingClient: party.userId === apt.clientUserId,
 				reviewParties,
 			})
-			return partyRequiresIenAttestation({
+			const facts = {
 				reviewStatus,
 				hasQsRow: Boolean(qs),
 				qsSignedAt: qs?.signedAt,
@@ -983,7 +1004,10 @@ export class IenAttestationService {
 					enpSigningOrder,
 					qsSignedAt: qs?.signedAt,
 				}),
-			})
+			}
+			return need === "live-sign"
+				? partyRequiresLiveSignatureOnPreSignedDocument(facts)
+				: partyRequiresIenAttestation(facts)
 		})
 	}
 
@@ -1007,14 +1031,14 @@ export class IenAttestationService {
 			)
 			.limit(1)
 		const role = assigned?.signerRole === "witness" ? "witness" : "principal"
-		const filtered = await this.filterPreSignedPartiesThatMustAttest(apt, documentFileId, [
+		const live = await this.filterPreSignedPartiesThatMustLiveSign(apt, documentFileId, [
 			{
 				userId,
 				role,
 				status: assigned?.status ?? "pending",
 			},
 		])
-		return filtered.length > 0
+		return live.length > 0
 	}
 
 	private async assertPreSignedPartyAttestationsComplete(

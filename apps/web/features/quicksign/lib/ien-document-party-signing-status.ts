@@ -69,7 +69,10 @@ export function resolveEffectiveIenDocumentLinksSent(args: {
 	inviteLinksSent: boolean
 	meetingSigners?: IenDocumentSignerStatusRow[] | null
 }): boolean {
-	if (args.isPreSigned) return args.appointmentPrepared
+	// Pre-signed / mixed IEN: the appointment is often linked before attestation or
+	// signing invites go out. Only principalSigningInviteSentAt (inviteLinksSent) means
+	// email + Messages were actually dispatched.
+	if (args.isPreSigned) return args.inviteLinksSent
 	if (args.inviteLinksSent) return true
 	if (!args.appointmentPrepared) return false
 	return Boolean(args.meetingSigners?.some(s => s.status === "signed" || Boolean(s.signedAt)))
