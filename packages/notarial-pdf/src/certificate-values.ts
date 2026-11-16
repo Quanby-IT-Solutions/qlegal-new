@@ -4,13 +4,13 @@ import {
 	certificateLayout,
 	type CertificateLayout,
 } from "./certificate-layout.js"
+import { enpCommissionVerifyUrl } from "./document-page-frame.js"
 import {
 	formatCalendarDate,
 	formatEdstPaidAt,
 	formatManilaSignedStamp,
 	formatManilaSwornDate,
 } from "./format-dates.js"
-import { enpCommissionVerifyUrl } from "./document-page-frame.js"
 import { type JuratSnapshot } from "./render-jurat.js"
 import {
 	EDST_STATUS_LABELS,
@@ -85,6 +85,21 @@ export function signerIdentityText(
 /** `1 - 1 - 11 - 2026`. The same spelling the legacy renderer prints. */
 export function formatCertificateEnb(enb: JuratSnapshot["enb"]): string {
 	return `${enb.docNo} - ${enb.pageNo} - ${enb.month} - ${enb.seriesYear}`
+}
+
+/**
+ * A live Notarial Registry ID, or `""` when there is nothing to print.
+ *
+ * The Supreme Court sync stores `NRID-…|NRN-…`. Only the id before the bar
+ * is printed, and only when it is a real `NRID-…`. A stub id, a blank, and
+ * any placeholder (`—`, `N/A`, `pending`, `Pending SC sync`) print nothing:
+ * the certificate keeps the label and leaves the value blank.
+ */
+export function certificateNotarialRegistryId(value: string | null | undefined): string {
+	const id = value?.split("|", 1)[0]?.trim() ?? ""
+	const upper = id.toUpperCase()
+	if (!upper.startsWith("NRID-") || upper.startsWith("NRID-STUB-")) return ""
+	return id
 }
 
 /**
@@ -171,6 +186,9 @@ export function resolvedCertificateValues(
 
 	return {
 		enbEntry: formatCertificateEnb(snapshot.enb),
+		...(certificateNotarialRegistryId(snapshot.notarialRegistryId)
+			? { notarialRegistryId: certificateNotarialRegistryId(snapshot.notarialRegistryId) }
+			: {}),
 		edstLabel: EDST_STATUS_LABELS[snapshot.edstStatus],
 		edstReference: snapshot.edstReference?.trim() ? snapshot.edstReference.trim() : null,
 		edstDetails: edstDetailLines({

@@ -1,6 +1,7 @@
 import { CERTIFICATE_DETAIL_LABELS, certificateLayout } from "./certificate-layout.js"
 import {
 	certificateDetailValues,
+	certificateNotarialRegistryId,
 	formatCertificateEnb,
 	resolvedCertificateValues,
 } from "./certificate-values.js"
@@ -88,6 +89,29 @@ describe("formatCertificateEnb", () => {
 		expect(formatCertificateEnb({ docNo: 1, pageNo: 1, month: 11, seriesYear: 2026 })).toBe(
 			"1 - 1 - 11 - 2026"
 		)
+	})
+})
+
+describe("certificateNotarialRegistryId", () => {
+	it("keeps a live NRID and drops the paired NRN", () => {
+		expect(certificateNotarialRegistryId("NRID-2026-0042|NRN-9")).toBe("NRID-2026-0042")
+		expect(certificateNotarialRegistryId("  NRID-2026-0042  ")).toBe("NRID-2026-0042")
+	})
+
+	it("omits a stub, a blank, and a placeholder", () => {
+		for (const value of [
+			"NRID-STUB-15|NRN-STUB",
+			"nrid-stub-15",
+			"pending",
+			"Pending SC sync",
+			"—",
+			"N/A",
+			"",
+			null,
+			undefined,
+		]) {
+			expect(certificateNotarialRegistryId(value)).toBe("")
+		}
 	})
 })
 

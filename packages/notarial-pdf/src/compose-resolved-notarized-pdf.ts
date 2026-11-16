@@ -6,7 +6,7 @@ import {
 	certificateIsPrefilled,
 	certificateLayoutFor,
 } from "./certificate-layout.js"
-import { resolvedCertificateValues } from "./certificate-values.js"
+import { certificateNotarialRegistryId, resolvedCertificateValues } from "./certificate-values.js"
 import { NotarialRenderError } from "./errors.js"
 import { embedKnown, redrawNotarialSealCards, renderNotarialFrame } from "./render-frame.js"
 import { embedSeal, embedSignature, type JuratSnapshot } from "./render-jurat.js"
@@ -108,11 +108,16 @@ export async function composeResolvedNotarizedPdf(input: {
 	// The DOCUMENT's layout, not the current one. This is the single place the
 	// version choice has teeth: the overlay's white-outs land where this says
 	// they do, on bytes that were hashed and CAdES-sealed months ago.
-	const layout = certificateLayoutFor({
-		certificateLayoutVersion: input.layoutVersion,
-		certificateSignerCount: input.signerCount,
-		notarialLayout: input.notarialLayout ?? null,
-	})
+	const layout = certificateLayoutFor(
+		{
+			certificateLayoutVersion: input.layoutVersion,
+			certificateSignerCount: input.signerCount,
+			notarialLayout: input.notarialLayout ?? null,
+		},
+		certificateNotarialRegistryId(input.snapshot.notarialRegistryId)
+			? { notarialRegistryId: true }
+			: undefined
+	)
 	// v3 bakes the logos and the page labels at REGISTRATION, so this pass must
 	// not draw them again — see `redrawNotarialSealCards`. Embedding the logos
 	// regardless would put a second pair of image XObjects in every sealed copy

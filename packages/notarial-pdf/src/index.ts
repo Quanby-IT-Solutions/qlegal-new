@@ -60,6 +60,7 @@ export { CERTIFICATE_V11 } from "./certificate-layout-v11.js"
 export { certificateNotaryPrefill, type CertificateNotaryPrefill } from "./certificate-prefill.js"
 export {
 	certificateDetailValues,
+	certificateNotarialRegistryId,
 	edstDetailLines,
 	formatCertificateEnb,
 	notaryDetailValues,

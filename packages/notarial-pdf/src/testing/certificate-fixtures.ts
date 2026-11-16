@@ -18,6 +18,7 @@ import type { CertificateClauseKey, NotarialLayoutKey } from "@repo/qsign-contra
 
 import { certificateLayout } from "../certificate-layout.js"
 import { certificateNotaryPrefill } from "../certificate-prefill.js"
+import { certificateNotarialRegistryId } from "../certificate-values.js"
 import { composeResolvedNotarizedPdf } from "../compose-resolved-notarized-pdf.js"
 import { enpCommissionVerifyUrl, stampNotarialDocumentPages } from "../document-page-frame.js"
 import {
@@ -116,13 +117,23 @@ export async function composeFrozen(
 	version: number,
 	clause: CertificateClauseKey,
 	signers: string[],
-	frame: boolean
+	frame: boolean,
+	extra: Partial<CertificatePrefill> = {}
 ) {
 	const pdf = await PDFDocument.create()
 	const font = await pdf.embedFont(StandardFonts.Helvetica)
 	pdf.addPage([595, 842]).drawText("Body 1", { x: 72, y: 400, size: 12, font, color: rgb(0, 0, 0) })
-	const layout = certificateLayout(version, signers.length, clause)
-	const certificatePages = await composeCertificateTemplate(pdf, layout, prefill(signers))
+	const notarialRegistryId = certificateNotarialRegistryId(extra.notarialRegistryId)
+	const layout = certificateLayout(
+		version,
+		signers.length,
+		clause,
+		notarialRegistryId ? { notarialRegistryId: true } : undefined
+	)
+	const certificatePages = await composeCertificateTemplate(pdf, layout, {
+		...prefill(signers),
+		...extra,
+	})
 	if (frame) {
 		await stampNotarialDocumentPages(pdf, {
 			layoutVersion: version,
@@ -205,9 +216,10 @@ export async function composeAndResolve(
 	clause: CertificateClauseKey,
 	key: NotarialLayoutKey,
 	signers: string[] = ["Grace Hopper"],
-	version = 11
+	version = 11,
+	extra: Partial<CertificatePrefill> = {}
 ) {
-	const composed = await composeFrozen(version, clause, signers, true)
+	const composed = await composeFrozen(version, clause, signers, true, extra)
 	const resolved = await composeResolvedNotarizedPdf({
 		merged: composed.bytes,
 		snapshot: {
@@ -217,6 +229,9 @@ export async function composeAndResolve(
 			edstPaidAt: new Date("2026-01-01T00:00:00Z"),
 			edstDsCode: "FAKE",
 			edstDocType: "Affidavit",
+			...(certificateNotarialRegistryId(extra.notarialRegistryId)
+				? { notarialRegistryId: certificateNotarialRegistryId(extra.notarialRegistryId) }
+				: {}),
 		},
 		code: "7F3KM9D2BX",
 		verifyBaseUrl: VERIFY,
