@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, eq, isNull, sql } from "drizzle-orm"
+import { and, eq, sql } from "drizzle-orm"
 
 import {
 	PUBLIC_PROFILE_ID_PATTERN,
@@ -66,8 +66,7 @@ function present(value: string | null | undefined): string | null {
  * Anonymous read of one professional's public page.
  *
  * Eligibility is the directory's, not a second copy of it: the same firm-scope clause guests
- * already get (personal sub-org, not deleted) plus no `firm_sub_org_id` (so firm ENPs are out,
- * whether legacy on the firm org or a personal org with a firm membership), the same
+ * already get (personal sub-org, not deleted, so an ENP whose own org is a firm is out), the same
  * consultation-capable rule, the same service clause, and the same ENP-vs-lawyer filter.
  * One query answers every case, so a missing id and an ineligible one cost the same.
  */
@@ -112,10 +111,6 @@ export class PublicProfileService {
 				and(
 					eq(enpProfiles.userId, id),
 					sql`${users.deletedAt} is null`,
-					// A firm member keeps a personal sub-org and records the firm in `firm_sub_org_id`
-					// (see firm-scope.ts), so the firm-scope clause alone lets them through. A firm ENP
-					// has no public page; a stale pointer fails closed (404) too.
-					isNull(enpProfiles.firmSubOrgId),
 					buildDirectoryFirmScopeClause(resolveDirectoryFirmAudience(null))
 				)
 			)

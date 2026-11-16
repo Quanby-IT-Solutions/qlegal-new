@@ -192,16 +192,45 @@ describe("publicProfile.get seeded allow-list", () => {
 		expect(legacy.code).toBe(unknown.code)
 	})
 
-	it("returns not-found for an ENP affiliated with a firm (personal org plus firmSubOrgId)", async () => {
-		let profile: unknown = null
-		try {
-			profile = await service().get(IDS.firmUser)
-		} catch (error) {
-			const rejected = error as { code?: string; message?: string }
-			expect(rejected.code).toBe("NOT_FOUND")
-			expect(rejected.message).toBe(PUBLIC_PROFILE_NOT_FOUND_MESSAGE)
-			return
+	it("serves a page for an ENP who is a firm member on a personal org (firmSubOrgId set), same as the directory", async () => {
+		const profile = await service().get(IDS.firmUser)
+		const json = JSON.stringify(profile)
+
+		// Exactly the allow-listed keys, strictly parsed, nothing extra.
+		expect(Object.keys(profile).toSorted()).toEqual(
+			[
+				"bionote",
+				"city",
+				"commission",
+				"displayName",
+				"id",
+				"isOnline",
+				"kind",
+				"offers",
+				"photoUrl",
+			].toSorted()
+		)
+		expect(PublicProfileSchema.parse(profile)).toEqual(profile)
+		expect(profile).toMatchObject({
+			id: IDS.firmUser,
+			displayName: "Atty. Firm Member",
+			kind: "enp",
+			offers: { notarization: true, consultation: true },
+		})
+		// The firm's id, the member's own org id and their private fields stay out.
+		for (const secret of [IDS.firmOrg, IDS.firmPersonalOrg, "ROLL-FIRM", "NPN-FIRM", "222"]) {
+			expect(json).not.toContain(secret)
 		}
-		throw new Error(`firm-affiliated ENP was served a public profile: ${JSON.stringify(profile)}`)
+	})
+
+	it("returns the identical not-found for an ENP whose own sub-org is a firm", async () => {
+		const unknown = await errorOf(service().get("t005_unknown"))
+		const inFirmOrg = await errorOf(service().get(IDS.legacyUser))
+		expect(inFirmOrg).toMatchObject({
+			code: "NOT_FOUND",
+			message: PUBLIC_PROFILE_NOT_FOUND_MESSAGE,
+		})
+		expect(inFirmOrg.code).toBe(unknown.code)
+		expect(inFirmOrg.message).toBe(unknown.message)
 	})
 })

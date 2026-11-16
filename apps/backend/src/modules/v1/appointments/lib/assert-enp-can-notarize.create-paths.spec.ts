@@ -1,3 +1,7 @@
+import { ORPCError } from "@orpc/server"
+
+import { FIRM_PAIRING_MESSAGE } from "@/modules/v1/sub-orgs/lib/firm-scope"
+
 import { DocumentReviewRequestsService } from "../../document-review-requests/document-review-requests.service"
 import { AppointmentsService } from "../appointments.service"
 import { ENP_CANNOT_NOTARIZE_MESSAGE } from "./assert-enp-can-notarize"
@@ -47,11 +51,12 @@ jest.mock("@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-ac
 	assertGovernmentIdAllowsNotarialActs: jest.fn(async () => ({ ok: true })),
 }))
 
+const mockFirmPairing = jest.fn(async (..._args: unknown[]) => undefined)
 jest.mock("@/modules/v1/sub-orgs/lib/firm-scope", () => {
 	const actual = jest.requireActual("@/modules/v1/sub-orgs/lib/firm-scope")
 	return {
 		...actual,
-		assertSameFirmOrIndependent: jest.fn(async () => undefined),
+		assertSameFirmOrIndependent: (...args: unknown[]) => mockFirmPairing(...args),
 	}
 })
 
@@ -164,6 +169,8 @@ async function failure(promise: Promise<unknown>) {
 
 beforeEach(() => {
 	state.selects = []
+	mockFirmPairing.mockReset()
+	mockFirmPairing.mockResolvedValue(undefined)
 })
 
 describe("appointments.create refuses notarization unless the target is an ENP", () => {
@@ -289,5 +296,69 @@ describe("document review createOnBehalfOfClient refuses notarization unless the
 		)
 		expect(error).toMatchObject({ message: PAST_GATE })
 		expect(state.selects).toEqual([gateRow])
+	})
+})
+
+/**
+ * A firm member's public page (`/u/{id}`) leads into these same create paths, so the firm rules
+ * they already enforce still decide who can book. The page adds no way around them.
+ */
+describe("booking a firm-member ENP from their public page still obeys the firm pairing rules", () => {
+	const refusal = { code: "FORBIDDEN", message: FIRM_PAIRING_MESSAGE }
+
+	beforeEach(() => {
+		mockFirmPairing.mockRejectedValue(new ORPCError("FORBIDDEN", { message: FIRM_PAIRING_MESSAGE }))
+	})
+
+	it("appointments.create refuses a firm-context client before anything is written", async () => {
+		state.selects = [certifiedRow(), [{ certificateStatus: "certified", kind: "enp" }]]
+		const clientInFirm = { userId: "client-1", role: "client", activeContext: "firm" } as never
+		const error = await failure(
+			appointments().create(clientInFirm, appointmentInput("consultation", "enp-1"))
+		)
+		expect(error).toMatchObject(refusal)
+		expect(mockFirmPairing).toHaveBeenCalledWith("client-1", "enp-1", {
+			clientActiveContext: "firm",
+		})
+	})
+
+	it("document review create refuses the same client", async () => {
+		state.selects = [certifiedRow(), [{ certificateStatus: "certified", kind: "enp" }]]
+		const { instance, files } = reviews()
+		const clientInFirm = { userId: "client-1", role: "client", activeContext: "firm" } as never
+		const error = await failure(
+			instance.create(clientInFirm, reviewInput("notarization", "enp-1"), {
+				skipUploadLocationCheck: true,
+			})
+		)
+		expect(error).toMatchObject(refusal)
+		expect(files).not.toHaveBeenCalled()
+	})
+
+	it("document review on behalf of a client refuses the pairing too", async () => {
+		state.selects = [
+			[{ userId: "client-9" }],
+			certifiedRow(),
+			[{ certificateStatus: "certified", kind: "enp" }],
+		]
+		const { instance, files } = reviews()
+		const error = await failure(
+			instance.createOnBehalfOfClient(secretaryCtx, onBehalfInput("notarization", "enp-1"))
+		)
+		expect(error).toMatchObject(refusal)
+		expect(mockFirmPairing).toHaveBeenCalledWith("client-9", "enp-1", expect.anything())
+		expect(files).not.toHaveBeenCalled()
+	})
+
+	it("a normal client is let through the pairing check on the same paths", async () => {
+		mockFirmPairing.mockResolvedValue(undefined)
+		state.selects = [certifiedRow()]
+		const error = await failure(
+			appointments().create(clientCtx, appointmentInput("consultation", "enp-1"))
+		)
+		expect(error).toMatchObject({ message: PAST_GATE })
+		expect(mockFirmPairing).toHaveBeenCalledWith("client-1", "enp-1", {
+			clientActiveContext: "personal",
+		})
 	})
 })

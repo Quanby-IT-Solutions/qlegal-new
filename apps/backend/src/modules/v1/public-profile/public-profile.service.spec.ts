@@ -2,6 +2,10 @@ import { PgDialect } from "drizzle-orm/pg-core"
 
 import { PUBLIC_PROFILE_NOT_FOUND_MESSAGE, PublicProfileSchema } from "@repo/contracts"
 
+import {
+	buildDirectoryFirmScopeClause,
+	resolveDirectoryFirmAudience,
+} from "../appointments/lib/directory-search-filters"
 import { publicProfilePhotoUrl, PublicProfileService } from "./public-profile.service"
 
 /** Values that must never reach an anonymous caller, under several spellings. */
@@ -177,10 +181,17 @@ describe("publicProfile.get allow-list", () => {
 		expect(rendered).toContain('"enp_profiles"."user_id" = $')
 	})
 
-	it("excludes an ENP with a firm membership (personal org plus firm_sub_org_id)", async () => {
+	it("uses the directory's own marketplace firm-scope clause, nothing stricter or looser", async () => {
 		await makeService().service.get("usr_8Hk2xP4qLm9Z")
-		const { sql: rendered } = new PgDialect().sqlToQuery(state.whereArg as never)
-		expect(rendered).toContain('"enp_profiles"."firm_sub_org_id" is null')
+		const dialect = new PgDialect()
+		const renderedWhere = dialect.sqlToQuery(state.whereArg as never).sql.replace(/\$\d+/g, "$")
+		const directoryClause = dialect
+			.sqlToQuery(buildDirectoryFirmScopeClause(resolveDirectoryFirmAudience(null)))
+			.sql.replace(/\$\d+/g, "$")
+		expect(renderedWhere).toContain(directoryClause)
+		// An ENP on a personal org that records a firm membership (firm_sub_org_id) has a page:
+		// only an ENP whose own sub-org is a firm is out, exactly as in the directory.
+		expect(renderedWhere).not.toContain("firm_sub_org_id")
 	})
 })
 
