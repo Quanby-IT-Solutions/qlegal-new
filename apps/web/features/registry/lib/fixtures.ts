@@ -197,6 +197,13 @@ export function formatLedgerEnpRemarks(
 /** Mid-session placeholder. A cancelled session keeps the reason recorded on the appointment. */
 const MID_SESSION_INCOMPLETE_REASON = "Awaiting end of notarization session"
 
+/** Cancelled booking kept in the ENB as an incomplete historical row. */
+export function isCancelledRegistryAct(
+	act: Pick<RegistryAct, "appointmentStatus">
+): boolean {
+	return act.appointmentStatus === "cancelled"
+}
+
 /**
  * SC col. 10 / CSV “Not Completed — Reasons”: incomplete circumstances, void, or cancelled.
  * A notarized act with no explicit ENP remark shows Completed.
