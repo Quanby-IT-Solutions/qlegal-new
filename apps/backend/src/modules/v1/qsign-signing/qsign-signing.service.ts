@@ -223,8 +223,9 @@ export class QsignSigningService {
 
 	async replaceSigningFields(userId: string, scope: SigningScope, fields: SigningFieldInput[]) {
 		const document = await this.authorize(userId, scope)
+		const preSignedSignerIds = await this.preSignedPartySignerIds(scope)
 		for (const field of fields) {
-			const message = signerBindingMessage(scope, field, document.signers)
+			const message = signerBindingMessage(scope, field, document.signers, preSignedSignerIds)
 			if (message) throw new ORPCError("BAD_REQUEST", { message })
 		}
 		const pages = await this.readPageSizes(document.fileObjectId)
@@ -1126,6 +1127,63 @@ export class QsignSigningService {
 			confirmedAt: review.confirmedAt?.toISOString() ?? null,
 			confirmedBy: person(review.confirmedBy),
 		}
+	}
+
+	/**
+	 * QSign pre-signed documents: signer ids (QuickSign signer or meeting request) of the
+	 * parties who already signed the uploaded PDF. The pre-signed flow stamps them signed
+	 * before any field exists, and placement is frozen once a live field is signed, so a
+	 * signed non-notary party here is always one from the upload. DocOnChain and live
+	 * documents return an empty set.
+	 */
+	private async preSignedPartySignerIds(scope: SigningScope): Promise<Set<string>> {
+		const projectFilter =
+			scope.kind === "quicksign"
+				? eq(quicksignProjects.id, scope.quicksignProjectId)
+				: and(
+						eq(quicksignProjects.appointmentId, scope.appointmentId),
+						eq(quicksignProjects.documentFileObjectId, scope.documentFileObjectId)
+					)
+		const [project] = await db
+			.select({
+				id: quicksignProjects.id,
+				signingMode: quicksignProjects.signingMode,
+				signingProvider: quicksignProjects.signingProvider,
+			})
+			.from(quicksignProjects)
+			.where(projectFilter)
+			.orderBy(desc(quicksignProjects.updatedAt))
+			.limit(1)
+		if (project?.signingMode !== "pre_signed" || project.signingProvider !== "qsign") {
+			return new Set()
+		}
+		if (scope.kind === "quicksign") {
+			const rows = await db
+				.select({ id: quicksignSigners.id, role: quicksignSigners.role })
+				.from(quicksignSigners)
+				.where(
+					and(eq(quicksignSigners.projectId, project.id), isNotNull(quicksignSigners.signedAt))
+				)
+			return new Set(rows.filter(row => row.role !== "notary").map(row => row.id))
+		}
+		const requests = await db
+			.select({
+				id: meetingSignatureRequests.id,
+				signerRole: meetingSignatureRequests.signerRole,
+				status: meetingSignatureRequests.status,
+			})
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, scope.appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, scope.documentFileObjectId)
+				)
+			)
+		return new Set(
+			requests
+				.filter(row => row.signerRole !== "notary" && row.status === "signed")
+				.map(row => row.id)
+		)
 	}
 
 	private async loadDocument(

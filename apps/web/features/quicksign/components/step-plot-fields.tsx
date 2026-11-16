@@ -527,7 +527,9 @@ export function StepPlotFields({
 							{isQsignPlacement ? (
 								<QsignFieldPlacement
 									scope={{ kind: "quicksign", quicksignProjectId: projectId }}
-									signers={placementSignersFromQuicksign(project?.signatories)}
+									signers={placementSignersFromQuicksign(project?.signatories, {
+										preSigned: project?.signingMode === "pre_signed",
+									})}
 									documentName={documentTitle || projectRef}
 									onSaved={handlePlacementSaved}
 								/>

@@ -1789,7 +1789,7 @@ export function IenReviewDocumentCard({
 						}
 					}}
 					scope={{ kind: "quicksign", quicksignProjectId: projectId }}
-					signers={placementSignersFromQuicksign(project?.signatories)}
+					signers={placementSignersFromQuicksign(project?.signatories, { preSigned: isPreSigned })}
 					documentName={documentTitle}
 					onSaved={() => {
 						void projectQ.refetch()

@@ -77,10 +77,19 @@ export const FIELDS_CONFIRMATION_REQUIRED_MESSAGE =
 export const FIELDS_LOCKED_MESSAGE =
 	"A field on this document is already signed, so the set cannot be replaced."
 
+export const PRE_SIGNED_PARTY_FIELD_MESSAGE =
+	"This party already signed the uploaded document, so they take no signature fields."
+
+/**
+ * `preSignedSignerIds`: signer ids (QuickSign signer or meeting request) of parties who
+ * already signed the uploaded PDF on a QSign pre-signed document. Fields bound to them are
+ * refused, matching the placement list that leaves them out.
+ */
 export function signerBindingMessage(
 	scope: SigningScope,
 	field: SigningFieldInput,
-	signers: SignerRef[]
+	signers: SignerRef[],
+	preSignedSignerIds?: ReadonlySet<string>
 ): string | null {
 	if (scope.kind === "quicksign") {
 		if (!field.quicksignSignerId || field.signerUserId) {
@@ -90,6 +99,7 @@ export function signerBindingMessage(
 		if (!signer || signer.role !== field.role) {
 			return "A field refers to a role with no signer on this document."
 		}
+		if (preSignedSignerIds?.has(signer.id)) return PRE_SIGNED_PARTY_FIELD_MESSAGE
 		return null
 	}
 	if (!field.signerUserId || field.quicksignSignerId) {
@@ -99,6 +109,7 @@ export function signerBindingMessage(
 		candidate => candidate.userId === field.signerUserId && candidate.role === field.role
 	)
 	if (!signer) return "A field refers to a role with no signer on this document."
+	if (preSignedSignerIds?.has(signer.id)) return PRE_SIGNED_PARTY_FIELD_MESSAGE
 	return null
 }
 
