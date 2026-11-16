@@ -26,8 +26,11 @@ const SCHEMA = "t_enp_backfill_scratch"
 const BACKUP = "enp_commission_backfill_20261116_backup"
 const enabled = process.env.RUN_DB_MIGRATION_TESTS === "1"
 
-/** What the CURRENT discriminator does to a certified lawyer who carries roll, NPN and a future date. */
-const LAWYER_WITH_ENP_CREDENTIALS_IS_BACKFILLED = true
+/**
+ * What the discriminator does to a course-certified lawyer with self-entered roll, NPN and a future
+ * date. The rule is the admin Users & Roles one (platform_role 'none' + approved), so: not backfilled.
+ */
+const LAWYER_WITH_ENP_CREDENTIALS_IS_BACKFILLED = false
 
 const PAST = "2020-01-01 00:00:00"
 const FUTURE = "2099-01-01 00:00:00"
@@ -42,6 +45,7 @@ type Seed = {
 	validUntil?: string | null
 	sc?: string | null
 	lawyerVerification?: string
+	platformRole?: string
 }
 
 const enp = (id: string, extra: Partial<Seed> = {}): Seed => ({
@@ -66,15 +70,19 @@ const SEEDS: Seed[] = [
 	enp("not_certified", { certificate: "none" }),
 	enp("blank_npn", { npn: "  " }),
 	enp("no_valid_until", { validUntil: null }),
-	enp("already_approved", { commission: "approved" }),
+	// What the admin page calls ENP: already approved, so never a 'none' candidate.
+	enp("admin_enp", { commission: "approved" }),
+	enp("staff_none", { platformRole: "admin" }),
+	enp("staff_approved", { commission: "approved", platformRole: "admin" }),
 ]
 
-/** Rows the current clause backfills. `lawyer` is the open discriminator question. */
-const EXPECT_BACKFILLED = new Set([
-	"legacy_enp",
-	"sc_null",
-	...(LAWYER_WITH_ENP_CREDENTIALS_IS_BACKFILLED ? ["lawyer"] : []),
-])
+/**
+ * Rows the clause backfills: none. The admin rule needs 'approved' and the backfill only reads
+ * 'none', so even a legacy ENP with every credential stays a lawyer (as the admin page shows it).
+ */
+const EXPECT_BACKFILLED = new Set<string>(
+	LAWYER_WITH_ENP_CREDENTIALS_IS_BACKFILLED ? ["lawyer"] : []
+)
 
 /** The revert statement, taken verbatim from the migration's header comment. */
 function revertFromHeader(sql: string): string {
@@ -128,7 +136,12 @@ describe(
 			await client.query(`CREATE SCHEMA ${SCHEMA}`)
 			await client.query(`SET LOCAL search_path = ${SCHEMA}`)
 			await client.query(`CREATE TABLE enp_profiles (LIKE public.enp_profiles INCLUDING DEFAULTS)`)
+			await client.query(`CREATE TABLE users (LIKE public.users INCLUDING DEFAULTS)`)
 			for (const seed of SEEDS) {
+				await client.query(
+					`INSERT INTO users (id, name, email, platform_role) VALUES ($1, 'U', $2, $3)`,
+					[seed.id, `${seed.id}@example.invalid`, seed.platformRole ?? "none"]
+				)
 				await client.query(
 					`INSERT INTO enp_profiles (user_id, sub_org_id, first_name, last_name, certificate_status,
 					commission_certificate_status, roll_no, npn_commission_no, commission_valid_until,
@@ -169,13 +182,22 @@ describe(
 			}
 		})
 
-		it("reports what the current clause does to a certified lawyer with ENP-like credentials", async () => {
+		it("does not backfill a course-certified lawyer with self-entered roll, NPN and a future date", async () => {
 			const row = (await statuses()).get("lawyer")!
 			assert.equal(
 				row.commission_certificate_status,
 				LAWYER_WITH_ENP_CREDENTIALS_IS_BACKFILLED ? "approved" : "none",
-				"open discriminator question: such a lawyer is indistinguishable from a legacy ENP"
+				"the admin rule calls a not-approved, course-certified profile a lawyer, whatever it entered"
 			)
+		})
+
+		it("an admin-page ENP is never a candidate: it is already approved, so nothing changes", async () => {
+			const after = await statuses()
+			for (const id of ["admin_enp", "staff_approved"]) {
+				assert.equal(after.get(id)!.commission_certificate_status, "approved", id)
+				assert.equal(after.get(id)!.updated_at, OLD_UPDATED_AT, id)
+			}
+			assert.equal(after.get("staff_none")!.commission_certificate_status, "none")
 		})
 
 		it("backs up the previous status and updated_at of the changed rows only", async () => {

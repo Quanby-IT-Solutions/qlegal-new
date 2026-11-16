@@ -1,6 +1,13 @@
--- Legacy and admin-promoted ENPs: certified, with the credentials of a commissioned notary, but
--- the commission certificate was never marked approved. The notarization guard and the directory
--- now read `commission_certificate_status = 'approved'` as "this is an ENP", so record it.
+-- Backfill `commission_certificate_status = 'approved'` for profiles still at 'none' that the admin
+-- Users & Roles page already calls ENP. The ENP-vs-lawyer rule is that page's (Ken's decision):
+-- apps/backend/src/modules/v1/admin/admin.service.ts `deriveAppRole` (~1148-1179) and the
+-- `listUsers` role filter (~1396-1403): ENP = users.platform_role = 'none' AND
+-- enp_profiles.commission_certificate_status = 'approved'. Roll, NPN, validity, SC status and
+-- certificate_status play no part in it; a course-certified profile that is not approved is a lawyer.
+--
+-- NOTE: that rule requires 'approved', and this backfill only touches 'none', so the discriminator
+-- below matches ZERO rows by construction. The file is kept as-is (backup and revert included)
+-- until the techlead decides whether to drop it.
 -- Data-only and idempotent. Not applied here; Atlas applies.
 --
 -- Every row this changes is first copied into "enp_commission_backfill_20261116_backup" (its
@@ -27,18 +34,14 @@ CREATE TABLE IF NOT EXISTS "enp_commission_backfill_20261116_backup" (
 
 WITH "candidates" AS (
 	-- THE DISCRIMINATOR: the only place that decides who is backfilled. Swap this WHERE (and
-	-- nothing else in this file) if the rule changes.
-	SELECT "user_id", "commission_certificate_status", "updated_at"
-	FROM "enp_profiles"
-	WHERE "certificate_status" = 'certified'
-	  AND "commission_certificate_status" = 'none'
-	  AND btrim(coalesce("roll_no", '')) <> ''
-	  AND btrim(coalesce("npn_commission_no", '')) <> ''
-	  AND "commission_valid_until" IS NOT NULL
-	  AND "commission_valid_until" >= now()
-	  AND lower(coalesce("sc_commission_status", '')) NOT IN (
-	    'inactive', 'cancelled', 'canceled', 'revoked', 'disqualified', 'suspended', 'unknown'
-	  )
+	-- nothing else in this file) if the rule changes. Admin Users & Roles "ENP" (see header),
+	-- still restricted to rows at 'none'. The two status conditions together never match.
+	SELECT p."user_id", p."commission_certificate_status", p."updated_at"
+	FROM "enp_profiles" p
+	INNER JOIN "users" u ON u."id" = p."user_id"
+	WHERE coalesce(u."platform_role", 'none') = 'none'
+	  AND p."commission_certificate_status" = 'approved'
+	  AND p."commission_certificate_status" = 'none'
 ),
 "backup" AS (
 	INSERT INTO "enp_commission_backfill_20261116_backup"
