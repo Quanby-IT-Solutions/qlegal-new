@@ -5,6 +5,7 @@ import {
 	GetPublicProfileInputSchema,
 	PUBLIC_PROFILE_ID_PATTERN,
 	PUBLIC_PROFILE_NOT_FOUND_MESSAGE,
+	PublicProfileOnlineSchema,
 	PublicProfileSchema,
 } from "./public-profile.schema"
 
@@ -101,5 +102,29 @@ describe("publicProfile.get input and route", () => {
 		expect(PUBLIC_PROFILE_NOT_FOUND_MESSAGE.toLowerCase()).not.toMatch(
 			/firm|deleted|suspend|expired|hidden|banned/
 		)
+	})
+})
+
+describe("publicProfile.online (slim badge contract)", () => {
+	it("is exactly { isOnline: boolean }", () => {
+		expect(Object.keys(PublicProfileOnlineSchema.shape)).toEqual(["isOnline"])
+		expect(PublicProfileOnlineSchema.parse({ isOnline: true })).toEqual({ isOnline: true })
+		expect(PublicProfileOnlineSchema.safeParse({}).success).toBe(false)
+		expect(PublicProfileOnlineSchema.safeParse({ isOnline: "yes" }).success).toBe(false)
+	})
+
+	it.each(["lastSeenAt", "displayName", "id", "email"])("rejects an extra key (%s)", key => {
+		expect(PublicProfileOnlineSchema.safeParse({ isOnline: true, [key]: "x" }).success).toBe(false)
+	})
+
+	it("is an anonymous GET on its own path, taking the same input and error rules as get", () => {
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any -- reading the contract's internals
+		const procedures = (v1Contract as any).publicProfile
+		const online = procedures.online["~orpc"]
+		expect(online.route.method).toBe("GET")
+		expect(online.route.path).toBe("/v1/public-profile/{id}/online")
+		expect(online.inputSchema).toBe(procedures.get["~orpc"].inputSchema)
+		expect(online.outputSchema).toBe(PublicProfileOnlineSchema)
+		expect(online.route.spec({}).security).toEqual([])
 	})
 })

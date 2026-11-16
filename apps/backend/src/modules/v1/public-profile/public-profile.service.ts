@@ -6,6 +6,7 @@ import {
 	PUBLIC_PROFILE_ID_PATTERN,
 	PUBLIC_PROFILE_NOT_FOUND_MESSAGE,
 	type PublicProfile,
+	type PublicProfileOnline,
 } from "@repo/contracts"
 import { enpProfiles, subOrgs, users, userWorkspacePresence } from "@repo/db/schema"
 
@@ -74,7 +75,11 @@ function present(value: string | null | undefined): string | null {
 export class PublicProfileService {
 	constructor(private readonly enpPresence: EnpPresenceService) {}
 
-	async get(rawId: string): Promise<PublicProfile> {
+	/**
+	 * The one eligibility check, shared by `get` and `online` so an id that has no page has no
+	 * online status either, with the same error and the same cost. Throws the one not-found.
+	 */
+	private async loadEligible(rawId: string) {
 		const id = rawId.trim()
 		if (!PUBLIC_PROFILE_ID_PATTERN.test(id)) throw publicProfileNotFound()
 
@@ -126,12 +131,27 @@ export class PublicProfileService {
 			consultation: row.consultationCapable === true && row.consultationOffered === true,
 		}
 		if (!offers.notarization && !offers.consultation) throw publicProfileNotFound()
+		return { row, isEnp, offers }
+	}
+
+	/** `{ isOnline }` only, for the page's badge. Same not-found cases as `get`. */
+	async online(rawId: string): Promise<PublicProfileOnline> {
+		const { row } = await this.loadEligible(rawId)
+		return { isOnline: await this.isOnline(row) }
+	}
+
+	private async isOnline(row: { userId: string; subOrgId: string; lastSeenAt: Date | null }) {
+		const live = await this.enpPresence.liveWorkspaceByUser([row.userId])
+		return isOnlineInWorkspace(row.lastSeenAt, live.get(row.userId), row.subOrgId, Date.now())
+	}
+
+	async get(rawId: string): Promise<PublicProfile> {
+		const { row, isEnp, offers } = await this.loadEligible(rawId)
 
 		const firstName = row.firstName?.trim() ?? ""
 		const lastName = row.lastName?.trim() ?? ""
 		const validUntil = row.commissionValidUntil ? new Date(row.commissionValidUntil) : null
 
-		const live = await this.enpPresence.liveWorkspaceByUser([row.userId])
 		// Named fields only: this object is built key by key and never spreads the row.
 		return {
 			id: row.userId,
@@ -145,7 +165,7 @@ export class PublicProfileService {
 				isEnp && validUntil && !Number.isNaN(validUntil.getTime())
 					? { validUntil: validUntil.toISOString() }
 					: null,
-			isOnline: isOnlineInWorkspace(row.lastSeenAt, live.get(row.userId), row.subOrgId, Date.now()),
+			isOnline: await this.isOnline(row),
 		}
 	}
 }

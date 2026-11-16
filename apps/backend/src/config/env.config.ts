@@ -548,6 +548,13 @@ export const env = createEnv({
 		 */
 		PUBLIC_PROFILE_RATE_LIMIT_PER_IP: z.coerce.number().int().min(1).max(1000).default(60),
 
+		/**
+		 * `GET /public-profile/{id}/online` (the "Online now" badge poll): max requests per client IP per
+		 * minute, in its own bucket so polling can not exhaust `PUBLIC_PROFILE_RATE_LIMIT_PER_IP`. Each
+		 * open tab asks about once a minute, so this allows many tabs or shared addresses.
+		 */
+		PUBLIC_PROFILE_ONLINE_RATE_LIMIT_PER_IP: z.coerce.number().int().min(1).max(5000).default(240),
+
 		/** G1: Registry bulk SC sync — max requests per ENP per window. */
 		REGISTRY_SC_SYNC_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10_000).default(60),
 		REGISTRY_SC_SYNC_RATE_LIMIT_WINDOW_MS: z.coerce

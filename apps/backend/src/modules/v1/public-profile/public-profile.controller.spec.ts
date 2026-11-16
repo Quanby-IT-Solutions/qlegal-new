@@ -11,12 +11,16 @@ import { PublicProfileController } from "./public-profile.controller"
  */
 
 jest.mock("@/config/env.config", () => ({
-	env: { PUBLIC_PROFILE_RATE_LIMIT_PER_IP: 3, NODE_ENV: "test" },
+	env: {
+		PUBLIC_PROFILE_RATE_LIMIT_PER_IP: 3,
+		PUBLIC_PROFILE_ONLINE_RATE_LIMIT_PER_IP: 5,
+		NODE_ENV: "test",
+	},
 }))
 // getLocationClientIp is the real one (T-002); the trusted proxy settings are the defaults:
 // one hop, loopback + RFC1918.
 jest.mock("@/config/api-versions.config", () => ({
-	v1: { publicProfile: { get: {} } },
+	v1: { publicProfile: { get: {}, online: {} } },
 }))
 jest.mock("@orpc/nest", () => ({ Implement: () => () => undefined }))
 jest.mock("@orpc/server", () => ({
@@ -46,13 +50,20 @@ function request(ip: string, forwardedFor?: string): Request {
 
 function setup() {
 	const limiter = new SlidingWindowRateLimitService({ getClient: () => null } as never)
-	const service = { get: jest.fn(async (id: string) => ({ id })) }
+	const service = {
+		get: jest.fn(async (id: string) => ({ id })),
+		online: jest.fn(async () => ({ isOnline: true })),
+	}
 	const controller = new PublicProfileController(service as never, limiter)
 	const call = async (req: Request, id = "usr_a") => {
 		const handler = (await controller.get(req)) as unknown as Handler
 		return handler({ input: { id } })
 	}
-	return { call, service }
+	const callOnline = async (req: Request, id = "usr_a") => {
+		const handler = (await controller.online(req)) as unknown as Handler
+		return handler({ input: { id } })
+	}
+	return { call, callOnline, service }
 }
 
 describe("publicProfile.get rate limit", () => {
@@ -161,5 +172,50 @@ describe("publicProfile.get rate limit", () => {
 		await expect(call(request("10.0.0.4"))).rejects.toBeDefined()
 		jest.setSystemTime(new Date("2026-11-16T00:01:01.000Z"))
 		await expect(call(request("10.0.0.4"))).resolves.toBeDefined()
+	})
+})
+
+describe("publicProfile.online rate limit", () => {
+	const ONLINE_LIMIT = 5
+
+	beforeEach(() => {
+		jest.useFakeTimers({ now: new Date("2026-11-16T00:00:00.000Z") })
+	})
+	afterEach(() => {
+		jest.useRealTimers()
+	})
+
+	it("has its own, higher limit, then rejects without reaching the service", async () => {
+		const { callOnline, service } = setup()
+		expect(ONLINE_LIMIT).toBeGreaterThan(LIMIT)
+		for (let i = 0; i < ONLINE_LIMIT; i += 1) {
+			await expect(callOnline(request("10.0.0.1"))).resolves.toEqual({ isOnline: true })
+		}
+		await expect(callOnline(request("10.0.0.1"))).rejects.toMatchObject({
+			code: "TOO_MANY_REQUESTS",
+		})
+		expect(service.online).toHaveBeenCalledTimes(ONLINE_LIMIT)
+	})
+
+	it("is a separate bucket: polling does not use up the page's budget, nor the reverse", async () => {
+		const { call, callOnline } = setup()
+		for (let i = 0; i < ONLINE_LIMIT; i += 1) await callOnline(request("10.0.0.1"))
+		await expect(callOnline(request("10.0.0.1"))).rejects.toBeDefined()
+		await expect(call(request("10.0.0.1"))).resolves.toEqual({ id: "usr_a" })
+
+		for (let i = 0; i < LIMIT - 1; i += 1) await call(request("10.0.0.1"))
+		await expect(call(request("10.0.0.1"))).rejects.toBeDefined()
+		await expect(callOnline(request("10.0.0.2"))).resolves.toEqual({ isOnline: true })
+	})
+
+	it("keys on the trusted-proxy client address, so visitors behind one proxy do not share a bucket", async () => {
+		const { callOnline } = setup()
+		for (let i = 0; i < ONLINE_LIMIT; i += 1) {
+			await callOnline(request("10.0.0.9", "203.0.113.5"))
+		}
+		await expect(callOnline(request("10.0.0.9", "203.0.113.5"))).rejects.toBeDefined()
+		await expect(callOnline(request("10.0.0.9", "203.0.113.6"))).resolves.toEqual({
+			isOnline: true,
+		})
 	})
 })

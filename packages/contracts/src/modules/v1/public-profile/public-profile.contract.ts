@@ -1,6 +1,10 @@
 import { oc } from "@orpc/contract"
 
-import { GetPublicProfileInputSchema, PublicProfileSchema } from "./public-profile.schema.js"
+import {
+	GetPublicProfileInputSchema,
+	PublicProfileOnlineSchema,
+	PublicProfileSchema,
+} from "./public-profile.schema.js"
 
 export const publicProfileContract = {
 	/**
@@ -17,4 +21,20 @@ export const publicProfileContract = {
 		})
 		.input(GetPublicProfileInputSchema)
 		.output(PublicProfileSchema),
+
+	/**
+	 * Anonymous. Only `{ isOnline }`, for the badge to poll. Answers the same `NOT_FOUND`, with the
+	 * same message, for exactly the ids `get` does (it runs the same eligibility). Has its own,
+	 * higher per-IP rate limit so polling never uses up the page's budget.
+	 */
+	online: oc
+		.route({
+			method: "GET",
+			path: "/public-profile/{id}/online",
+			summary: "Read whether one ENP or lawyer is online now",
+			tags: ["Public profile"],
+			spec: spec => ({ ...spec, security: [] }),
+		})
+		.input(GetPublicProfileInputSchema)
+		.output(PublicProfileOnlineSchema),
 }

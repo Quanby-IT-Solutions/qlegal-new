@@ -19,20 +19,36 @@ export class PublicProfileController {
 		private readonly rateLimit: SlidingWindowRateLimitService
 	) {}
 
+	/**
+	 * Per visitor, before any database work, so probing ids is bounded. The address walks the
+	 * trusted proxy chain from the right (the web server forwards the whole X-Forwarded-For chain),
+	 * so visitors behind the same load balancer or nginx get separate buckets.
+	 */
+	private async limit(req: Request, bucket: string, limit: number): Promise<void> {
+		const visitor = getLocationClientIp(req, trustedProxyConfigFromEnv()) ?? "unknown"
+		await this.rateLimit.check(`${bucket}:${visitor}`, {
+			limit,
+			windowMs: 60_000,
+			message: "Too many requests from this address. Try again in a minute.",
+		})
+	}
+
 	@AllowAnonymous()
 	@Implement(v1.publicProfile.get)
 	async get(@Req() req: Request) {
 		return implement(v1.publicProfile.get).handler(async ({ input }) => {
-			// Per visitor, before any database work, so probing ids is bounded. The address walks the
-			// trusted proxy chain from the right (the web server forwards the whole X-Forwarded-For
-			// chain), so visitors behind the same load balancer or nginx get separate buckets.
-			const visitor = getLocationClientIp(req, trustedProxyConfigFromEnv()) ?? "unknown"
-			await this.rateLimit.check(`public-profile:${visitor}`, {
-				limit: env.PUBLIC_PROFILE_RATE_LIMIT_PER_IP,
-				windowMs: 60_000,
-				message: "Too many requests from this address. Try again in a minute.",
-			})
+			await this.limit(req, "public-profile", env.PUBLIC_PROFILE_RATE_LIMIT_PER_IP)
 			return this.service.get(input.id)
+		})
+	}
+
+	/** Its own bucket (`public-profile-online`) and its own, higher limit: polling is cheap and frequent. */
+	@AllowAnonymous()
+	@Implement(v1.publicProfile.online)
+	async online(@Req() req: Request) {
+		return implement(v1.publicProfile.online).handler(async ({ input }) => {
+			await this.limit(req, "public-profile-online", env.PUBLIC_PROFILE_ONLINE_RATE_LIMIT_PER_IP)
+			return this.service.online(input.id)
 		})
 	}
 }

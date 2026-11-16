@@ -1,6 +1,10 @@
 import { PgDialect } from "drizzle-orm/pg-core"
 
-import { PUBLIC_PROFILE_NOT_FOUND_MESSAGE, PublicProfileSchema } from "@repo/contracts"
+import {
+	PUBLIC_PROFILE_NOT_FOUND_MESSAGE,
+	PublicProfileOnlineSchema,
+	PublicProfileSchema,
+} from "@repo/contracts"
 
 import {
 	buildDirectoryFirmScopeClause,
@@ -367,5 +371,57 @@ describe("publicProfile.get photo and presence", () => {
 		expect(profile.photoUrl).toBeNull()
 		expect(profile.city).toBeNull()
 		expect(profile.bionote).toBeNull()
+	})
+})
+
+describe("publicProfile.online", () => {
+	it("returns only { isOnline }, the same value get reports", async () => {
+		state.rows = [row({ lastSeenAt: new Date() })]
+		const { service } = makeService()
+		const online = await service.online("usr_8Hk2xP4qLm9Z")
+		expect(online).toEqual({ isOnline: true })
+		expect(Object.keys(online)).toEqual(["isOnline"])
+		expect(PublicProfileOnlineSchema.safeParse(online).success).toBe(true)
+		expect((await service.get("usr_8Hk2xP4qLm9Z")).isOnline).toBe(online.isOnline)
+	})
+
+	it("is offline for a stale heartbeat and online for a live socket", async () => {
+		state.rows = [row({ lastSeenAt: new Date(Date.now() - 60 * 60_000) })]
+		expect(await makeService().service.online("usr_8Hk2xP4qLm9Z")).toEqual({ isOnline: false })
+		const live = new Map([["usr_8Hk2xP4qLm9Z", "org-personal-1"]])
+		expect(await makeService(live).service.online("usr_8Hk2xP4qLm9Z")).toEqual({ isOnline: true })
+	})
+
+	it("runs the same eligibility query as get (same where clause, same select)", async () => {
+		const { service } = makeService()
+		await service.get("usr_8Hk2xP4qLm9Z")
+		const getWhere = new PgDialect().sqlToQuery(state.whereArg as never)
+		const getFields = Object.keys(state.selectedFields ?? {})
+		state.whereArg = null
+		await service.online("usr_8Hk2xP4qLm9Z")
+		expect(new PgDialect().sqlToQuery(state.whereArg as never)).toEqual(getWhere)
+		expect(Object.keys(state.selectedFields ?? {})).toEqual(getFields)
+	})
+
+	it.each([
+		["an unknown or ineligible id (the query returns nothing)", "usr_unknown", true],
+		["a malformed id", "../../etc/passwd", false],
+	])("answers %s with exactly get's not-found", async (_label, id, queries) => {
+		state.rows = []
+		const { service } = makeService()
+		const fromGet = await errorOf(service.get(id))
+		const callsAfterGet = state.selectCalls
+		const fromOnline = await errorOf(service.online(id))
+		expect(fromOnline.code).toBe("NOT_FOUND")
+		expect(fromOnline.message).toBe(PUBLIC_PROFILE_NOT_FOUND_MESSAGE)
+		expect({ ...fromOnline }).toEqual({ ...fromGet })
+		expect(state.selectCalls - callsAfterGet).toBe(queries ? 1 : 0)
+	})
+
+	it("an ENP that offers nothing is not found here either", async () => {
+		state.rows = [row({ notarizationOffered: false, consultationOffered: false })]
+		const error = await errorOf(makeService().service.online("usr_8Hk2xP4qLm9Z"))
+		expect(error.code).toBe("NOT_FOUND")
+		expect(error.message).toBe(PUBLIC_PROFILE_NOT_FOUND_MESSAGE)
 	})
 })

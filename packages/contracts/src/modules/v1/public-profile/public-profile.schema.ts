@@ -55,5 +55,12 @@ export const PublicProfileSchema = z
 	})
 	.strict()
 
+/**
+ * The "Online now" badge, read on its own so a page left open can poll one boolean instead of the
+ * whole profile. The same key discipline: nothing but `isOnline`, no last-seen time.
+ */
+export const PublicProfileOnlineSchema = z.object({ isOnline: z.boolean() }).strict()
+
 export type GetPublicProfileInput = z.infer<typeof GetPublicProfileInputSchema>
 export type PublicProfile = z.infer<typeof PublicProfileSchema>
+export type PublicProfileOnline = z.infer<typeof PublicProfileOnlineSchema>
