@@ -408,13 +408,13 @@ describe("LivekitUsageService egress minutes across segments and runs", () => {
 	})
 
 	it("writes nothing on egress_ended when no segment ever ran", async () => {
-		insertedValues = undefined
+		insertedValues = null
 		const usageSet = await runEgressEnded({
 			recordingStartedAt: null,
 			recordingStoppedAt: null,
 			recordingPriorEgressMinutes: 0,
 		})
-		expect(insertedValues).toBeUndefined()
+		expect(insertedValues).toBeNull()
 		expect(usageSet).not.toHaveBeenCalled()
 	})
 })
