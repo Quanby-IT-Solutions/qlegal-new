@@ -549,6 +549,31 @@ describe("session recording rejoin", () => {
 			}
 		})
 
+		it("keys the limit on the caller's identity and room, never on a shared 'guest' bucket", async () => {
+			const check = jest.fn().mockResolvedValue(undefined)
+			const { service } = serviceFor(undefined, { check } as never)
+
+			await service.startServerRecording(guestCtx, "room-1")
+			await service.startServerRecording(ctx, "room-1")
+
+			expect(check.mock.calls.map(([key]) => key)).toEqual([
+				"start-recording:room-1:guest-1",
+				"start-recording:room-1:enp-1",
+			])
+		})
+
+		it("refuses a caller with no identity before touching the limiter or LiveKit", async () => {
+			const check = jest.fn().mockResolvedValue(undefined)
+			const { service, startRoomRecording } = serviceFor(undefined, { check } as never)
+
+			await expect(service.startServerRecording(null, "room-1")).rejects.toMatchObject({
+				code: "UNAUTHORIZED",
+			})
+
+			expect(check).not.toHaveBeenCalled()
+			expect(startRoomRecording).not.toHaveBeenCalled()
+		})
+
 		it("rejects a caller that hammers it, per user and room, but not others", async () => {
 			jest.useFakeTimers({ now: new Date("2026-11-16T08:00:00.000Z") })
 			const { service, getRoomRecording } = serviceFor(undefined, limiter())

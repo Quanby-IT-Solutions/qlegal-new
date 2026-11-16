@@ -742,8 +742,12 @@ export class SessionsService {
 		await this.assertSessionChatAccess(ctx, sessionRoomId)
 		// A caller (guests included) may hit this repeatedly and each call can poll LiveKit for
 		// up to ~8s. The client's own finalizing retry is 5 tries 3s apart, so this limit is far
-		// above normal use and only stops abuse.
-		await this.rateLimit?.check(`start-recording:${sessionRoomId}:${ctx?.userId ?? "guest"}`, {
+		// above normal use and only stops abuse. It is keyed on the caller's own identity (the
+		// access check above already rejected anyone without one), so one participant can never
+		// use up another's allowance.
+		const participantId = ctx?.userId
+		if (!participantId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		await this.rateLimit?.check(`start-recording:${sessionRoomId}:${participantId}`, {
 			limit: START_RECORDING_RATE_LIMIT,
 			windowMs: START_RECORDING_RATE_WINDOW_MS,
 			message: "Too many recording start requests. Please wait a moment and try again.",
