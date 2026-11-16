@@ -6,7 +6,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import { manilaDateTimeLocalToIso } from "@/core/lib/manila-date-bounds"
+import { isoToManilaDateTimeLocal, manilaDateTimeLocalToIso } from "@/core/lib/manila-date-bounds"
 import { uploadOpenDocumentFile } from "@/features/appointments/lib/upload-appointment-file"
 import {
 	BOOK_NOTARIZATION_TOUR,
@@ -661,6 +661,15 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		expect(screen.queryByRole("button", { name: "Consultation" })).not.toBeInTheDocument()
 		expect(document.body.textContent).not.toMatch(/available notary/)
 	})
+
+	it("prefills Appointment time (PHT) from the booked handoff slot", async () => {
+		const handoffIso = "2026-11-16T02:00:00.000Z"
+		const { container } = renderForm(
+			<PrincipalUploadDocumentForm initialScheduledAtIso={handoffIso} />
+		)
+		await reachDocumentDetails(container)
+		expect(appointmentField()).toHaveValue(isoToManilaDateTimeLocal(handoffIso))
+	}, 60_000)
 
 	it("stays on the upload step at the tour's upload step and shows details at the details step", async () => {
 		tour.currentTour = BOOK_NOTARIZATION_TOUR

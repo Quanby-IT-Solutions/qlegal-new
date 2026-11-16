@@ -82,6 +82,25 @@ describe("deriveGuidedSteps", () => {
 		])
 	})
 
+	it("adds the client step before files for on-behalf upload", () => {
+		expect(
+			ids({ needsClient: true, clientPicked: false, includeLimit: false }).filter(id =>
+				["client", "files", "limit", "next"].includes(id)
+			)
+		).toEqual(["client", "files", "next"])
+		expect(
+			deriveGuidedSteps(input({ needsClient: true, clientPicked: true })).find(s => s.id === "client")!
+				.valid
+		).toBe(true)
+	})
+
+	it("skips limit and appointment when include flags are false", () => {
+		const steps = deriveGuidedSteps(input({ includeLimit: false, includeAppointment: false }))
+		expect(steps.map(s => s.id)).not.toContain("limit")
+		expect(steps.map(s => s.id)).not.toContain("appointment")
+		expect(steps.filter(s => s.wizard === "request").map(s => s.id)).toEqual(["files", "next"])
+	})
+
 	it("adds the offline slot step first on step 2 and marks it valid once picked", () => {
 		const steps = deriveGuidedSteps(input({ needsOfflineSlot: true, offlineSlotPicked: true }))
 		const slot = steps.find(s => s.id === "offline-slot")!
@@ -179,6 +198,14 @@ describe("deriveGuidedSteps", () => {
 		expect(steps.find(s => s.id === "limit")!.prefilled).toBe(true)
 		expect(steps.find(s => s.id === "a:act")!.prefilled).toBe(true)
 		expect(steps.find(s => s.id === "a:purpose")!.prefilled).toBe(false)
+		expect(steps.find(s => s.id === "appointment")!.prefilled).toBe(false)
+	})
+
+	it("marks appointment prefilled when a booked time was handed off", () => {
+		const steps = deriveGuidedSteps(input({ scheduledAt: "2099-11-16T10:00" }))
+		const appointment = steps.find(s => s.id === "appointment")!
+		expect(appointment.prefilled).toBe(true)
+		expect(appointment.valid).toBe(true)
 	})
 
 	it("labels carry the document number only when there are several documents", () => {

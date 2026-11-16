@@ -164,7 +164,8 @@ describe("EdstDetailsCard", () => {
 
 		expect(screen.getByText(/3 stamps on this document share one BIR receipt/i)).toBeVisible()
 		expect(screen.getByText(/Total for all 3 stamps/i)).toBeVisible()
-		expect(screen.getByText(/one BIR eDST receipt per stamped document/i)).toBeVisible()
+		expect(screen.getByText(/Please fill up the BIR eDST Receipt Details/i)).toBeVisible()
+		expect(screen.getByText(/enter the BIR eDST receipt payment details for each document type/i)).toBeVisible()
 		expect(screen.getByRole("button", { name: "Open full preview" })).toBeEnabled()
 
 		await user.click(screen.getByRole("button", { name: "Open full preview" }))

@@ -44,5 +44,14 @@ export function manilaDateTimeLocalToIso(value: string): string | null {
 	return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString()
 }
 
+/** UTC ISO (or parseable instant) → Manila wall-clock `YYYY-MM-DDTHH:mm` for datetime-local. */
+export function isoToManilaDateTimeLocal(iso: string): string | null {
+	const trimmed = iso.trim()
+	if (!trimmed) return null
+	const parsed = new Date(trimmed)
+	if (Number.isNaN(parsed.getTime())) return null
+	return new Date(parsed.getTime() + MANILA_OFFSET_MS).toISOString().slice(0, 16)
+}
+
 export const FUTURE_DATE_ERROR = "This date can't be in the future."
 export const PAST_APPOINTMENT_ERROR = "Choose an appointment time that hasn't passed yet."
