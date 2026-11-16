@@ -9,7 +9,8 @@ export const GUIDE_ADVANCE_DELAY_MS = 450
 const BLUR_CONFIRM_DELAY_MS = 250
 const FILE_CONFIRM_DELAY_MS = 700
 /** Where the current field sits below the top of the scrollport after the guide scrolls. */
-const SCROLL_TOP_OFFSET_PX = 96
+/** Leave room above the field for the current-field glow inside the clipped scroller. */
+const SCROLL_TOP_OFFSET_PX = 120
 
 /** `paused`: the user pressed Exit guide. `incomplete`: the guide finished, then a required field was cleared. */
 export type GuideBarKind = "guide" | "paused" | "incomplete" | "all-set" | null
