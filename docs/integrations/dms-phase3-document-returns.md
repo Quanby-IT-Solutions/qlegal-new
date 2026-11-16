@@ -2,6 +2,31 @@
 
 Implementation date: November 14, 2026. NPH branch: `dev`.
 
+## Standalone sender (November 16, 2026)
+
+The sender is isolated from NPH's signing/completion implementation. No new
+signing callbacks, confirmation screens, or archive hooks are required. Build
+the backend once after updating this checkout, then run from the repository root:
+
+```powershell
+pnpm --filter @repo/backend build
+pnpm dms:return --local --watch
+```
+
+Watch mode checks for completed, stored final artifacts every two seconds and
+uses the existing durable return queue. It never marks a project completed or
+changes the notarization process. Sending begins after final bytes are available;
+there is no user confirmation. Keep this separate worker running for automatic
+returns. The existing minute cron remains unchanged.
+
+To send one completed handoff, use `pnpm dms:return --local --handoff <UUID>`.
+The script also exports `sendCompletedDocument(handoffId, { local: true })` and
+`close()` for a separate integration process. Repeated delivery is idempotent.
+`--local` permits HTTP only for a loopback receiver and changes NODE_ENV only in
+the script process; it does not modify the NPH application's runtime mode.
+For an HTTPS receiver, omit `--local`. Secrets are loaded from the existing
+backend environment and never passed as command arguments.
+
 This extends Phase 2 `/partner/documents/rms` submissions. The legacy partner
 return format remains separate. Final PDF detection uses the completed QuickSign
 project linked to the submitted review file and its stored notarized artifact.
@@ -132,6 +157,33 @@ The additive migration was applied to the configured NPH database on November 14
 2026 after verifying its Phase 2 schema. All 18 return-table columns and the six
 table indexes (including primary keys) were verified. No schema push was run.
 
-No automated tests are added or run, per the user's instruction. Typechecking
-does not replace the cross-system walkthrough. Live secrets, deployment and the
-completed-document walkthrough remain activation steps.
+No automated test suites were added or run, per the user's instruction.
+
+### Local transport verification — November 16, 2026
+
+Configured the receiver on `localhost:3777` in the DMS `DIGI-PLUS-NEW` checkout,
+using its `digi_plus` database, a dedicated receive-only API key and a shared
+signing secret in ignored environment files. DMS's allowed hosts include the
+port. Fixed its multipart limit to accept the required two-part request while
+retaining the one-file/one-field limits.
+
+A clearly marked synthetic fixture was left in draft, then given a completed
+state and a stored final PDF solely to exercise the transport. The worker sent
+nothing in draft and automatically returned the ready PDF without confirmation.
+DMS preserved version 1 and made version 2 current. Downloaded bytes matched
+both expected SHA-256 hashes. Replaying the HTTP delivery returned the same
+receipt/version and did not create version 3. Extra multipart fields were rejected
+with HTTP 400, and an invalid signature with HTTP 401.
+
+The review fixture is titled `INTEGRATION VERIFICATION - NOT A LEGAL NOTARIZATION`
+and has DMS record ID `d0458eba-f981-4d98-a5d5-200dfb4a894f`. Its receipt has delivery
+ID `3d186c7e-6b92-4976-8678-8f5b617468af` and version ID
+`b6536bb3-99aa-49e7-9bf0-fe17e6d00537`. DMS recorded the successful PDF receipt;
+its separate OCR job failed. OCR is not required for storing or returning the PDF.
+No genuine signing/notarization ceremony was performed or verified.
+
+The local receiver and standalone watcher were started as hidden processes.
+Their PIDs are in `.cache/dms-return-server.pid` and `.cache/return-worker.pid`;
+logs are alongside them. These processes do not automatically survive a reboot.
+Restart the watcher with the command above. Production activation and a genuine
+notarization walkthrough remain separate from this local transport verification.
