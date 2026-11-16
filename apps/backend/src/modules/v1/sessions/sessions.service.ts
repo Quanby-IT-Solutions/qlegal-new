@@ -1,4 +1,4 @@
-import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
+import { forwardRef, Inject, Injectable, Logger, Optional } from "@nestjs/common"
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm"
@@ -47,6 +47,7 @@ import { LiveKitEgressService } from "@/services/livekit/livekit-egress.service"
 import { LiveKitTokenService } from "@/services/livekit/livekit-token.service"
 import { ContentFilterService } from "@/common/content-filter/content-filter.service"
 import { db } from "@/common/database/database.client"
+import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-window-rate-limit.service"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env, publicAppUrl } from "@/config/env.config"
 import { bookingClientBelongsToMeeting } from "@/modules/v1/appointments/lib/booking-client-in-split-child"
@@ -124,6 +125,32 @@ function isStaleRecordingClaim(claimedAt: Date | null): boolean {
 	return !claimedAt || Date.now() - claimedAt.getTime() > RECORDING_CLAIM_STALE_MS
 }
 
+type StartServerRecordingResult = {
+	recordingActive: boolean
+	reason:
+		| "started"
+		| "already_active"
+		| "not_configured"
+		| "ended"
+		| "finalized"
+		| "failed"
+		| "finalizing"
+		| "skipped"
+	message: string | null
+	recordingStartedAt: string | null
+} & {
+	/**
+	 * The room's current meeting run (`session_rooms.recording_session_seq`), so the panel
+	 * can tell "same meeting, new part" from "new meeting after a reschedule". Null when the
+	 * room could not be read.
+	 */
+	sessionRun: number | null
+}
+
+/** Start-recording calls allowed per user per room per window. */
+const START_RECORDING_RATE_LIMIT = 30
+const START_RECORDING_RATE_WINDOW_MS = 60_000
+
 @Injectable()
 export class SessionsService {
 	private readonly log = new Logger(SessionsService.name)
@@ -140,8 +167,17 @@ export class SessionsService {
 		@Inject(forwardRef(() => AppointmentsService))
 		private readonly appointments: AppointmentsService,
 		@Inject(forwardRef(() => MessagesService))
-		private readonly messages: MessagesService
+		private readonly messages: MessagesService,
+		// Optional so callers that build the service by hand keep working (no limit then).
+		@Optional() private readonly rateLimit?: SlidingWindowRateLimitService
 	) {}
+
+	/**
+	 * Starts already running per room, so concurrent callers (every participant, guests included,
+	 * calls startRecording on connect and polls it while a part is finalizing) share one run
+	 * instead of each polling LiveKit for several seconds.
+	 */
+	private readonly recordingStartsInFlight = new Map<string, Promise<StartServerRecordingResult>>()
 
 	async ensureRoomForAppointment(appointmentId: string): Promise<void> {
 		const [apt] = await db
@@ -702,30 +738,28 @@ export class SessionsService {
 	async startServerRecording(
 		ctx: QlegalSessionContext | null,
 		sessionRoomId: string
-	): Promise<
-		{
-			recordingActive: boolean
-			reason:
-				| "started"
-				| "already_active"
-				| "not_configured"
-				| "ended"
-				| "finalized"
-				| "failed"
-				| "finalizing"
-				| "skipped"
-			message: string | null
-			recordingStartedAt: string | null
-		} & {
-			/**
-			 * The room's current meeting run (`session_rooms.recording_session_seq`), so the panel
-			 * can tell "same meeting, new part" from "new meeting after a reschedule". Null when the
-			 * room could not be read.
-			 */
-			sessionRun: number | null
-		}
-	> {
+	): Promise<StartServerRecordingResult> {
 		await this.assertSessionChatAccess(ctx, sessionRoomId)
+		// A caller (guests included) may hit this repeatedly and each call can poll LiveKit for
+		// up to ~8s. The client's own finalizing retry is 5 tries 3s apart, so this limit is far
+		// above normal use and only stops abuse.
+		await this.rateLimit?.check(`start-recording:${sessionRoomId}:${ctx?.userId ?? "guest"}`, {
+			limit: START_RECORDING_RATE_LIMIT,
+			windowMs: START_RECORDING_RATE_WINDOW_MS,
+			message: "Too many recording start requests. Please wait a moment and try again.",
+		})
+		const running = this.recordingStartsInFlight.get(sessionRoomId)
+		if (running) return running
+		const started = this.startServerRecordingNow(sessionRoomId).finally(() => {
+			this.recordingStartsInFlight.delete(sessionRoomId)
+		})
+		this.recordingStartsInFlight.set(sessionRoomId, started)
+		return started
+	}
+
+	private async startServerRecordingNow(
+		sessionRoomId: string
+	): Promise<StartServerRecordingResult> {
 		const run: { current: number | null } = { current: null }
 		const result = await this.ensureServerRecording(sessionRoomId, run)
 		return { ...result, sessionRun: run.current }

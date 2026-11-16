@@ -11,6 +11,7 @@ import {
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
+import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-window-rate-limit.service"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 
 import { SessionsService } from "./sessions.service"
@@ -408,7 +409,19 @@ describe("session recording rejoin", () => {
 		}))
 	}
 
-	function serviceFor(stopImpl?: () => Promise<unknown>) {
+	/** A second API process: same database, but its own in-flight map (no in-process sharing). */
+	function anotherProcess(service: SessionsService): SessionsService {
+		const other = Object.create(service) as SessionsService
+		;(
+			other as unknown as { recordingStartsInFlight: Map<string, unknown> }
+		).recordingStartsInFlight = new Map()
+		return other
+	}
+
+	function serviceFor(
+		stopImpl?: () => Promise<unknown>,
+		rateLimit?: SlidingWindowRateLimitService
+	) {
 		const startRoomRecording = jest.fn(async () => {
 			trace.push("start")
 			const egressId = `egress-${nextEgress}`
@@ -439,7 +452,8 @@ describe("session recording rejoin", () => {
 			{ assertCanMintLiveKitToken: jest.fn() } as never,
 			{} as never,
 			{} as never,
-			{} as never
+			{} as never,
+			rateLimit
 		)
 		;(service as unknown as { assertSessionChatAccess: jest.Mock }).assertSessionChatAccess = jest
 			.fn()
@@ -495,6 +509,62 @@ describe("session recording rejoin", () => {
 		expect(stopRoomRecording).not.toHaveBeenCalled()
 		expect(startRoomRecording).not.toHaveBeenCalled()
 		expect(room.recordingEgressId).toBe("egress-1")
+	})
+
+	describe("startRecording is shared and rate limited (guests can reach it)", () => {
+		const limiter = () => new SlidingWindowRateLimitService({ getClient: () => null } as never)
+		const guestCtx = { ...ctx, userId: "guest-1" }
+
+		it("concurrent callers for one room share a single run", async () => {
+			const { service } = serviceFor()
+			const ensure = jest.spyOn(
+				service as unknown as { ensureServerRecording: () => Promise<unknown> },
+				"ensureServerRecording"
+			)
+
+			const [a, b, c] = await Promise.all([
+				service.startServerRecording(ctx, "room-1"),
+				service.startServerRecording(guestCtx, "room-1"),
+				service.startServerRecording(ctx, "room-1"),
+			])
+
+			expect(ensure).toHaveBeenCalledTimes(1)
+			expect(b).toEqual(a)
+			expect(c).toEqual(a)
+
+			// Once settled, the next call runs again.
+			await service.startServerRecording(ctx, "room-1")
+			expect(ensure).toHaveBeenCalledTimes(2)
+		})
+
+		it("keeps the client's 5 finalizing retries 3 seconds apart working", async () => {
+			jest.useFakeTimers({ now: new Date("2026-11-16T08:00:00.000Z") })
+			const { service, getRoomRecording } = serviceFor(undefined, limiter())
+			getRoomRecording.mockResolvedValue({ status: EgressStatus.EGRESS_ENDING, fileResults: [] })
+
+			for (let attempt = 1; attempt <= 5; attempt += 1) {
+				const result = await service.startServerRecording(guestCtx, "room-1")
+				expect(result.reason).toBe("finalizing")
+				jest.setSystemTime(Date.now() + 3000)
+			}
+		})
+
+		it("rejects a caller that hammers it, per user and room, but not others", async () => {
+			jest.useFakeTimers({ now: new Date("2026-11-16T08:00:00.000Z") })
+			const { service, getRoomRecording } = serviceFor(undefined, limiter())
+			getRoomRecording.mockResolvedValue({ status: EgressStatus.EGRESS_ENDING, fileResults: [] })
+
+			for (let i = 0; i < 30; i += 1) {
+				await service.startServerRecording(guestCtx, "room-1")
+			}
+			await expect(service.startServerRecording(guestCtx, "room-1")).rejects.toMatchObject({
+				code: "TOO_MANY_REQUESTS",
+			})
+			// Another participant is unaffected, and the window slides.
+			await expect(service.startServerRecording(ctx, "room-1")).resolves.toBeDefined()
+			jest.setSystemTime(Date.now() + 61_000)
+			await expect(service.startServerRecording(guestCtx, "room-1")).resolves.toBeDefined()
+		})
 	})
 
 	it("recovers the completed file and links it before starting the next segment", async () => {
@@ -735,7 +805,7 @@ describe("session recording rejoin", () => {
 
 		const results = await Promise.all([
 			service.startServerRecording(ctx, "room-1"),
-			service.startServerRecording(ctx, "room-1"),
+			anotherProcess(service).startServerRecording(ctx, "room-1"),
 		])
 
 		expect(startRoomRecording).toHaveBeenCalledTimes(1)
@@ -886,7 +956,7 @@ describe("session recording rejoin", () => {
 			})
 
 			const first = service.startServerRecording(ctx, "room-1")
-			const second = service.startServerRecording(ctx, "room-1")
+			const second = anotherProcess(service).startServerRecording(ctx, "room-1")
 			// The loser answers while the winner is still starting LiveKit egress.
 			const loser = await Promise.race([first, second])
 			expect(loser.reason).toBe("already_active")
