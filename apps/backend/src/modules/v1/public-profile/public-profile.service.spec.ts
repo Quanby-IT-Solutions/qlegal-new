@@ -176,6 +176,12 @@ describe("publicProfile.get allow-list", () => {
 		expect(rendered).toContain('"sub_orgs"."deleted_at" is null')
 		expect(rendered).toContain('"enp_profiles"."user_id" = $')
 	})
+
+	it("excludes an ENP with a firm membership (personal org plus firm_sub_org_id)", async () => {
+		await makeService().service.get("usr_8Hk2xP4qLm9Z")
+		const { sql: rendered } = new PgDialect().sqlToQuery(state.whereArg as never)
+		expect(rendered).toContain('"enp_profiles"."firm_sub_org_id" is null')
+	})
 })
 
 describe("publicProfile.get offers", () => {
