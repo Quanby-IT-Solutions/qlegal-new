@@ -145,6 +145,14 @@ function reviewInput(purpose: "notarization" | "consultation", enpId: string) {
 	} as never
 }
 
+function onBehalfInput(purpose: "notarization" | "consultation", enpId: string) {
+	return {
+		...(reviewInput(purpose, enpId) as unknown as object),
+		clientUserId: "client-9",
+		enpId,
+	} as never
+}
+
 async function failure(promise: Promise<unknown>) {
 	try {
 		await promise
@@ -245,11 +253,7 @@ describe("document review createOnBehalfOfClient refuses notarization unless the
 		state.selects = [[{ userId: "client-9" }], certifiedRow(), [{ certificateStatus: "none" }]]
 		const { instance, files } = reviews()
 		const error = await failure(
-			instance.createOnBehalfOfClient(secretaryCtx, {
-				...reviewInput("notarization", "lawyer-1"),
-				clientUserId: "client-9",
-				enpId: "lawyer-1",
-			})
+			instance.createOnBehalfOfClient(secretaryCtx, onBehalfInput("notarization", "lawyer-1"))
 		)
 		expect(error).toMatchObject({
 			code: "BAD_REQUEST",
@@ -262,11 +266,7 @@ describe("document review createOnBehalfOfClient refuses notarization unless the
 		state.selects = [[{ userId: "client-9" }], certifiedRow(), [{ certificateStatus: "certified" }]]
 		const { instance, files } = reviews()
 		const error = await failure(
-			instance.createOnBehalfOfClient(secretaryCtx, {
-				...reviewInput("notarization", "enp-1"),
-				clientUserId: "client-9",
-				enpId: "enp-1",
-			})
+			instance.createOnBehalfOfClient(secretaryCtx, onBehalfInput("notarization", "enp-1"))
 		)
 		expect(error).toMatchObject({ message: PAST_GATE })
 		expect(files).toHaveBeenCalled()
@@ -277,11 +277,7 @@ describe("document review createOnBehalfOfClient refuses notarization unless the
 		state.selects = [[{ userId: "client-9" }], certifiedRow(), gateRow]
 		const { instance } = reviews()
 		const error = await failure(
-			instance.createOnBehalfOfClient(secretaryCtx, {
-				...reviewInput("consultation", "lawyer-1"),
-				clientUserId: "client-9",
-				enpId: "lawyer-1",
-			})
+			instance.createOnBehalfOfClient(secretaryCtx, onBehalfInput("consultation", "lawyer-1"))
 		)
 		expect(error).toMatchObject({ message: PAST_GATE })
 		expect(state.selects).toEqual([gateRow])
