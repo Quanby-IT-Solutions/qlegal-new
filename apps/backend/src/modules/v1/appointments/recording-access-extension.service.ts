@@ -394,6 +394,18 @@ export class RecordingAccessExtensionService {
 					)
 			}
 
+			if (alreadyCovered === docs.length) {
+				// Nothing was extended, so marking this request paid-and-done would take the client's
+				// money for no access. Leave it open (processing) and tell the admin to reject it,
+				// which is the refund path, instead of confirming.
+				this.log.warn(
+					`Recording extension ${paymentIntentId}: all ${docs.length} recordings of appointment ${appointmentId} are already covered by an earlier confirmed extension; not confirming, needs a refund`
+				)
+				throw new ORPCError("CONFLICT", {
+					message:
+						"Every recording of this appointment is already covered by an earlier confirmed extension, so this request would extend nothing. Reject it and refund the payment instead of confirming.",
+				})
+			}
 			if (alreadyCovered > 0) {
 				this.log.warn(
 					`Recording extension ${paymentIntentId}: ${alreadyCovered} of ${docs.length} recordings of appointment ${appointmentId} were already covered by an earlier confirmed extension and were not extended again`

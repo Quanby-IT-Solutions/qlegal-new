@@ -481,13 +481,41 @@ describe("RecordingAccessExtensionService (per appointment)", () => {
 			const updatesAfterFirst = docUpdates.length
 			expect(updatesAfterFirst).toBe(docs.length)
 
-			await service().adminConfirm("legacy-0", "admin-1")
-			await service().adminConfirm("legacy-1", "admin-1")
+			await expect(service().adminConfirm("legacy-0", "admin-1")).rejects.toThrow("already covered")
+			await expect(service().adminConfirm("legacy-1", "admin-1")).rejects.toThrow("already covered")
 
 			// Each recording was extended once, by one year, however many requests were confirmed.
 			expect(docUpdates).toHaveLength(updatesAfterFirst)
 			expect(docs.map(d => d.accessUntil!.getTime())).toEqual(afterFirst)
-			expect(intents.filter(i => i.status === "succeeded")).toHaveLength(3)
+		})
+
+		it("does not mark a request succeeded when everything is already covered; it stays open for a refund", async () => {
+			docs = docsFor([2, 2])
+			const firstId = await requestAndSubmit()
+			await service().adminConfirm(firstId, "admin-1")
+			intents.push({
+				id: "duplicate",
+				userId: "client-1",
+				status: "processing",
+				purpose: "recording_access_extension",
+				provider: "external",
+				amount: 50,
+				createdAt: NOW,
+				paidAt: null,
+				metadata: { appointmentId: "apt-1", fileObjectId: "file-2", proofFileObjectId: "proof-d" },
+			})
+			docUpdates = []
+
+			await expect(service().adminConfirm("duplicate", "admin-1")).rejects.toMatchObject({
+				code: "CONFLICT",
+				message: expect.stringContaining("refund"),
+			})
+
+			expect(docUpdates).toHaveLength(0)
+			const duplicate = intents.find(i => i.id === "duplicate")!
+			expect(duplicate.status).toBe("processing")
+			expect(duplicate.metadata.confirmedAt).toBeUndefined()
+			expect(intents.filter(i => i.status === "succeeded")).toHaveLength(1)
 		})
 
 		it("still extends a recording a prior confirmation did not cover (saved later)", async () => {
