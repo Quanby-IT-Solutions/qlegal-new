@@ -1346,11 +1346,15 @@ export const DirectorySearchSchema = z.object({
 	purpose: z.enum(["consultation", "notarization"]).optional(),
 })
 
+/**
+ * One row of the public ENP / lawyer directory. `searchDirectory` is open to anonymous callers, so
+ * this is an explicit allow-list of what may be shown publicly. It has NO contact details: the
+ * ENP's email is never part of it (and zod strips any unlisted key from the response).
+ */
 export const NotaryDirectoryEntrySchema = z.object({
 	id: z.string(),
 	firstName: z.string(),
 	lastName: z.string(),
-	email: z.string(),
 	city: z.string(),
 	province: z.string(),
 	specializations: z.array(AppointmentNotarizationTypeEnum),

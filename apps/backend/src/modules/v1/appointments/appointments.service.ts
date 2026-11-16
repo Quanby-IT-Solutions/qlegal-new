@@ -898,7 +898,7 @@ export class AppointmentsService {
 				userId: enpProfiles.userId,
 				firstName: enpProfiles.firstName,
 				lastName: enpProfiles.lastName,
-				email: users.email,
+				// No email here on purpose: the directory is public (see NotaryDirectoryEntrySchema).
 				image: users.image,
 				cityProvince: enpProfiles.cityProvince,
 				specializations: enpProfiles.directorySpecializations,
@@ -933,7 +933,6 @@ export class AppointmentsService {
 				id: r.userId,
 				firstName: r.firstName,
 				lastName: r.lastName,
-				email: r.email,
 				city,
 				province,
 				specializations: (r.specializations ?? []) as NotaryDirectoryEntry["specializations"],
