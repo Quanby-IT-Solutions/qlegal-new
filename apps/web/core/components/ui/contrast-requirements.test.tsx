@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url"
 import { render, screen } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 
+import { Badge } from "./badge"
 import { Button } from "./button"
 import { Checkbox } from "./checkbox"
 
@@ -53,6 +54,18 @@ describe("shared component contrast requirements", () => {
 		// The tinted backgrounds stay.
 		expect(cls).toContain("bg-destructive/10")
 		expect(cls).toContain("dark:bg-destructive/20")
+	})
+
+	it("the destructive Badge uses a readable red text (Needs refund / Rejected)", () => {
+		render(<Badge variant="destructive">Needs refund</Badge>)
+		const cls = screen.getByText("Needs refund").className
+		// Class order is the formatter's business: compare tokens, not a string.
+		const classes = cls.split(/\s+/)
+		expect(classes).toContain("text-red-700")
+		expect(classes).toContain("dark:text-red-300")
+		expect(classes).not.toContain("text-destructive")
+		expect(classes).toContain("bg-destructive/10")
+		expect(classes).toContain("dark:bg-destructive/20")
 	})
 
 	it("R-8: every Checkbox has a visible unchecked border (muted-foreground), checked state unchanged", () => {
