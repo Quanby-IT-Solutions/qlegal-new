@@ -1,5 +1,6 @@
 /**
- * Dev-only: promote a client account to a fully onboarded ENP (skips course, exam, LMS).
+ * Dev-only: promote a client account to a fully onboarded Lawyer (skips course, exam, LMS).
+ * They stay a Lawyer, not an ENP, until their commission certificate is approved.
  *
  * Usage (from repo root):
  *   pnpm db:promote-enp vegaclarence77@gmail.com
@@ -107,59 +108,60 @@ async function main(): Promise<void> {
 		updatedAt: now,
 	}
 
-	if (existingEnp) {
-		await db
-			.update(enpProfiles)
-			.set({
-				firstName: existingEnp.firstName || fromClient.firstName,
-				lastName: existingEnp.lastName || fromClient.lastName,
+	await db.transaction(async tx => {
+		if (existingEnp) {
+			await tx
+				.update(enpProfiles)
+				.set({
+					firstName: existingEnp.firstName || fromClient.firstName,
+					lastName: existingEnp.lastName || fromClient.lastName,
+					...enpCompletionFields,
+				})
+				.where(eq(enpProfiles.userId, user.id))
+
+			console.log(`Updated ENP profile for ${email} (${user.id})`)
+		} else {
+			const [sub] = await tx
+				.insert(subOrgs)
+				.values({
+					ownerId: user.id,
+					name: `${fromClient.firstName} ${fromClient.lastName}`.trim() || "ENP workspace",
+					kind: "personal",
+					createdAt: now,
+					updatedAt: now,
+				})
+				.returning()
+
+			if (!sub) throw new Error("Failed to create sub-organization")
+
+			await tx.insert(enpProfiles).values({
+				userId: user.id,
+				subOrgId: sub.id,
+				firstName: fromClient.firstName,
+				lastName: fromClient.lastName,
+				createdAt: now,
 				...enpCompletionFields,
 			})
-			.where(eq(enpProfiles.userId, user.id))
 
-		console.log(`Updated ENP profile for ${email} (${user.id})`)
-	} else {
-		const [sub] = await db
-			.insert(subOrgs)
-			.values({
-				ownerId: user.id,
-				name: `${fromClient.firstName} ${fromClient.lastName}`.trim() || "ENP workspace",
-				kind: "personal",
-				createdAt: now,
-				updatedAt: now,
-			})
-			.returning()
-
-		if (!sub) {
-			console.error("Failed to create sub-organization")
-			process.exit(1)
+			console.log(`Created ENP profile for ${email} (${user.id})`)
 		}
 
-		await db.insert(enpProfiles).values({
-			userId: user.id,
-			subOrgId: sub.id,
-			firstName: fromClient.firstName,
-			lastName: fromClient.lastName,
-			createdAt: now,
-			...enpCompletionFields,
+		// Same table and shape as AdminService.insertAudit (the endpoint writes admin_user_promoted_to_enp);
+		// there is no actor to record here. Same transaction as the promote: both land or neither does.
+		await tx.insert(auditEvents).values({
+			actorUserId: null,
+			subOrgId: null,
+			eventType: "cli_user_promoted_to_enp",
+			targetTable: "enp_profiles",
+			targetId: user.id,
+			payload: { created: !existingEnp, source: "packages/db/scripts/promote-client-to-enp.ts" },
 		})
-
-		console.log(`Created ENP profile for ${email} (${user.id})`)
-	}
-
-	// Same table and shape as AdminService.insertAudit (the endpoint writes admin_user_promoted_to_enp);
-	// there is no actor to record here.
-	await db.insert(auditEvents).values({
-		actorUserId: null,
-		subOrgId: null,
-		eventType: "cli_user_promoted_to_enp",
-		targetTable: "enp_profiles",
-		targetId: user.id,
-		payload: { created: !existingEnp, source: "packages/db/scripts/promote-client-to-enp.ts" },
 	})
 
 	console.log("")
-	console.log("Done. Sign out and sign back in (or hard-refresh) so the session picks up role=enp.")
+	console.log(
+		"Done. They stay a Lawyer until their commission certificate is approved. Sign out and back in (or hard-refresh) to refresh the session."
+	)
 	console.log(
 		`LMS certification path: ${lmsPath ? "yes (course mark sufficient)" : "no (certificate set)"}`
 	)

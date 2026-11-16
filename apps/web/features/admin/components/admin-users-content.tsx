@@ -1178,7 +1178,7 @@ function AdminUserActionsMenu({
 						<>
 							<DropdownMenuSeparator />
 							<DropdownMenuItem onClick={() => openDialog("promoteEnp")}>
-								{isEnp ? "Auto-pass ENP requirements" : "Promote to ENP"}
+								{isEnp ? "Auto-pass onboarding" : "Promote to Lawyer"}
 							</DropdownMenuItem>
 							<DropdownMenuItem onClick={() => openDialog("kycBypass")}>
 								{kycBypassed ? "Remove eKYC & liveness bypass" : "Bypass eKYC & liveness"}
@@ -1308,13 +1308,14 @@ function AdminUserActionsMenu({
 				<AlertDialogContent>
 					<AlertDialogHeader>
 						<AlertDialogTitle>
-							{isEnp ? "Auto-pass ENP requirements?" : "Promote to ENP?"}
+							{isEnp ? "Auto-pass onboarding?" : "Promote to Lawyer?"}
 						</AlertDialogTitle>
 						<AlertDialogDescription>
-							<strong>{user.name}</strong> ({user.email}) becomes a certified, identity-verified ENP
-							with an active commission, skipping the course, exam and KYC. Existing profile details
-							are kept; missing ones (NPN, roll, PTR, IBP) get placeholders to edit later. They need
-							to sign out and back in to see ENP pages.
+							<strong>{user.name}</strong> ({user.email}) becomes a certified, identity-verified
+							Lawyer, skipping the course, exam and KYC. They stay a Lawyer, not an ENP, until their
+							commission certificate is approved. Existing profile details are kept; missing ones
+							(NPN, roll, PTR, IBP) get placeholders to edit later. They need to sign out and back
+							in.
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>
@@ -1325,11 +1326,13 @@ function AdminUserActionsMenu({
 								void promoteEnp
 									.mutateAsync(user.id)
 									.then(() => {
-										toast.success(`${user.name} is now an ENP`)
+										toast.success(
+											`${user.name} is now a Lawyer (ENP once the commission is approved)`
+										)
 										closeDialog()
 									})
 									.catch((err: unknown) => {
-										toast.error(err instanceof Error ? err.message : "Could not promote to ENP")
+										toast.error(err instanceof Error ? err.message : "Could not promote")
 									})
 							}}
 						>
