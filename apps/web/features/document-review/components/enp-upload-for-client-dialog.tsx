@@ -43,7 +43,10 @@ import {
 	useEnpClientsQuery,
 } from "../api/document-review.hooks"
 import { SESSION_MODE_OPTIONS, type WizardSessionMode } from "../lib/constants"
-import type { UploaderIdentity } from "../lib/upload-document-draft"
+import {
+	splitUploaderDisplayName,
+	type UploaderIdentity,
+} from "../lib/upload-document-draft"
 import { DocumentsUploadStep, type UploadedDocument } from "./documents-upload-step"
 import {
 	OnBehalfUploadDocumentDetailsStep,
@@ -230,16 +233,16 @@ export function EnpUploadForClientDialog() {
 	const canContinueToDetails =
 		Boolean(enpUserId) && Boolean(selectedClient) && uploadedDocs.length > 0 && !docsUploading
 
-	const clientUploader = React.useMemo<UploaderIdentity | null>(
-		() =>
-			selectedClient
-				? {
-						name: selectedClient.name,
-						email: selectedClient.email,
-					}
-				: null,
-		[selectedClient]
-	)
+	const clientUploader = React.useMemo<UploaderIdentity | null>(() => {
+		if (!selectedClient) return null
+		const { firstName, lastName } = splitUploaderDisplayName(selectedClient.name)
+		return {
+			name: selectedClient.name,
+			email: selectedClient.email,
+			firstName,
+			lastName,
+		}
+	}, [selectedClient])
 
 	const resolvedTitle =
 		title.trim() ||
