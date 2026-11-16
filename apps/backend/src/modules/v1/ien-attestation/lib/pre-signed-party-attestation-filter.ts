@@ -1,8 +1,29 @@
 /**
- * Pre-signed / mixed IEN documents: only parties still tagged to sign must attest.
- * Uploaded pre_signed viewers (and QS guests marked signed at save) are omitted.
+ * Pre-signed / mixed IEN (same rule as mixed pre_signed REN): every party kept on
+ * the document must attest, including uploaded pre_signed viewers. Viewers do not
+ * sign the instrument (DocOnChain Viewer) but still attest and later sign the ENB.
+ * Unchecked / omitted parties never reach this helper.
  */
 export function partyRequiresIenAttestation(args: {
+	reviewStatus: "to_sign" | "pre_signed" | null
+	hasQsRow: boolean
+	qsSignedAt: Date | string | null | undefined
+	msrStatus: string | null
+	confirmedToSign?: boolean | null
+}): boolean {
+	if (args.reviewStatus === "to_sign" || args.reviewStatus === "pre_signed") return true
+	if (args.confirmedToSign === true) return true
+	if (args.hasQsRow) return true
+	return args.msrStatus !== "signed"
+}
+
+/**
+ * Whether this party must still apply a live DocOnChain signature on a pre_signed
+ * (including mixed) document. Viewers / saved presigned parties return false.
+ * Do not reuse {@link partyRequiresIenAttestation} for this — attestation is required
+ * of viewers, live signing is not.
+ */
+export function partyRequiresLiveSignatureOnPreSignedDocument(args: {
 	reviewStatus: "to_sign" | "pre_signed" | null
 	hasQsRow: boolean
 	qsSignedAt: Date | string | null | undefined

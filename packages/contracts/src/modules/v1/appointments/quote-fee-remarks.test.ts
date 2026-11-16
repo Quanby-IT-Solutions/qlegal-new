@@ -6,14 +6,14 @@ import {
 } from "./appointments.schema.js"
 
 describe("persistedNotarialQuoteFeeRemarks", () => {
-	it("ignores remarks on a charged notarization line and keeps a trimmed ₱0 remark", () => {
+	it("keeps a trimmed remark on both charged and ₱0 notarization lines", () => {
 		expect(
 			persistedNotarialQuoteFeeRemarks({
 				feePhp: 100,
 				feeRemarks: "  Collected at the office  ",
 				isConsultation: false,
 			})
-		).toBeNull()
+		).toBe("Collected at the office")
 		expect(
 			persistedNotarialQuoteFeeRemarks({
 				feePhp: 0,

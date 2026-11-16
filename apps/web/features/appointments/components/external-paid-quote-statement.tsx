@@ -40,28 +40,35 @@ export const ZERO_PLATFORM_FEE_HELPER = `A ₱0 fee is not charged on ${brand.sh
 export const ZERO_CONSULTATION_FEE_HELPER = `A ₱0 consultation fee is not charged on ${brand.shortName}. The client can accept the quote without a payment step.`
 
 /**
- * Non-consultation Send Quote lines show the ₱0 helper, remarks, and waiver reason
- * only when the parsed fee is exactly ₱0. Empty and invalid fee text parses as ₱0,
- * which is the same rule the existing required-remarks check uses.
+ * Non-consultation Send Quote lines always show remarks for the notarial book.
+ * Consultation quotes have no notarial-book remarks field.
  */
-export function showSendQuoteZeroFeeControls(feePhp: unknown, isConsultation: boolean): boolean {
-	return !isConsultation && parseQuotedFeePhp(feePhp) === 0
+export function showSendQuoteFeeRemarks(isConsultation: boolean): boolean {
+	return !isConsultation
 }
 
 /**
- * Remark sent with a new quote line. The open modal may keep the draft when the fee
- * moves above ₱0 and back; a positive notarization fee omits it. Consultation quotes
- * still send a trimmed remark when one is present.
+ * Non-consultation Send Quote lines show the ₱0 helper and require remarks only
+ * when the parsed fee is exactly ₱0. Empty and invalid fee text parses as ₱0,
+ * which is the same rule the existing required-remarks check uses.
+ */
+export function showSendQuoteZeroFeeControls(feePhp: unknown, isConsultation: boolean): boolean {
+	return showSendQuoteFeeRemarks(isConsultation) && parseQuotedFeePhp(feePhp) === 0
+}
+
+/**
+ * Remark sent with a new quote line. Empty drafts are omitted; otherwise the
+ * trimmed remark is included for both ₱0 and charged notarial lines.
  */
 export function quoteLineFeeRemarksForSubmit(input: {
 	feePhp: unknown
 	feeRemarks: string
 	isConsultation: boolean
 }): string | null {
+	void input.feePhp
+	void input.isConsultation
 	const trimmed = input.feeRemarks.trim()
-	if (!trimmed) return null
-	if (!input.isConsultation && parseQuotedFeePhp(input.feePhp) !== 0) return null
-	return trimmed
+	return trimmed.length > 0 ? trimmed : null
 }
 
 export function FeeRemarksField({

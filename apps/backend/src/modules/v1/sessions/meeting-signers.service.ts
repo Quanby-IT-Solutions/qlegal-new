@@ -150,8 +150,10 @@ import {
 import {
 	assignedToSignUserIds,
 	confirmedQuicksignToSignEmails,
+	intendedLiveSignerUserIds,
 	mixedToSignReconcileFields,
 	shouldEnrollMixedToSignParty,
+	splitMixedDoconchainParticipants,
 	toSignUserIdsFromConfirmedQuicksignSigners,
 } from "./lib/mixed-to-sign-reconcile-status"
 import type { MeetingEnbSigningService } from "./meeting-enb-signing.service"
@@ -3804,6 +3806,8 @@ export class MeetingSignersService {
 	 * Before the ENP opens a mixed pre-signed seal link: pull live signer finishes from DocOnChain
 	 * into MSR (webhook lag), then flatten DC sequences to 1 so Signers show "Awaiting Signature"
 	 * (not "Next Group"). Quanby still gates turn order.
+	 * Role split uses the upload to_sign roster, not loadToSignUserIds: that helper drops anyone
+	 * with signedAt and would re-tag a completed live signer as a DocOnChain Viewer.
 	 */
 	private async refreshMixedPreSignedTurnBeforeEnpSign(args: {
 		appointmentId: string
@@ -3824,18 +3828,26 @@ export class MeetingSignersService {
 		)
 
 		const userMeta = await this.loadSignerUserMeta(args.signers.map(s => s.userId))
-		const toSignUserIds = await this.loadToSignUserIds(
+		const emailByUserId = new Map(
+			[...userMeta.entries()].map(([userId, meta]) => [userId, meta.email])
+		)
+		const details = await reviewFileSigningDetailsForAppointmentFile(
 			args.appointmentId,
-			args.documentId,
-			args.clientUserId,
-			userMeta
+			args.documentId
 		)
-		const liveSigners = args.signers.filter(
-			s => s.userId !== args.enpUserId && toSignUserIds.has(s.userId)
-		)
-		const viewers = args.signers.filter(
-			s => s.userId !== args.enpUserId && !toSignUserIds.has(s.userId)
-		)
+		const intendedLiveUserIds = intendedLiveSignerUserIds({
+			participantUserIds: args.signers.map(signer => signer.userId),
+			emailByUserId,
+			uploadToSignUserIds: toSignUserIdsFromSigningDetails(details, {
+				clientUserId: args.clientUserId,
+				emailByUserId,
+			}),
+		})
+		const { liveSigners, viewers } = splitMixedDoconchainParticipants({
+			participants: args.signers,
+			enpUserId: args.enpUserId,
+			intendedLiveUserIds,
+		})
 		const sequences = buildDoconchainSignerSequences({
 			liveSignerUserIdsInOrder: liveSigners.map(s => s.userId),
 			enpUserId: args.enpUserId,

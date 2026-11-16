@@ -3,6 +3,8 @@ import {
 	confirmedQuicksignToSignEmails,
 	mixedToSignReconcileFields,
 	shouldEnrollMixedToSignParty,
+	intendedLiveSignerUserIds,
+	splitMixedDoconchainParticipants,
 	toSignUserIdsFromConfirmedQuicksignSigners,
 } from "./mixed-to-sign-reconcile-status"
 
@@ -103,5 +105,46 @@ describe("ENP selection is authoritative after Add Signers save", () => {
 				assignedUserIds: [],
 			})
 		).toEqual(new Set([CHANO]))
+	})
+})
+
+describe("DocOnChain roles after a live to_sign party has already signed", () => {
+	const ENP = "enp-vega"
+	const UNCLE = "uncle-dags"
+	const CHANO = "chano-montesor"
+
+	it("keeps a completed live signer as a Signer and a pre-signed party as a Viewer", () => {
+		const intended = intendedLiveSignerUserIds({
+			participantUserIds: [UNCLE, CHANO, ENP],
+			emailByUserId: [
+				[UNCLE, "uncledags@yopmail.com"],
+				[CHANO, "chanomontesor@gmail.com"],
+				[ENP, "vegaclarence77@gmail.com"],
+			],
+			uploadToSignUserIds: [UNCLE],
+			uploadToSignEmails: ["uncledags@yopmail.com"],
+		})
+		expect(intended).toEqual(new Set([UNCLE]))
+
+		const { liveSigners, viewers } = splitMixedDoconchainParticipants({
+			participants: [
+				{ userId: UNCLE, email: "uncledags@yopmail.com" },
+				{ userId: CHANO, email: "chanomontesor@gmail.com" },
+				{ userId: ENP, email: "vegaclarence77@gmail.com" },
+			],
+			enpUserId: ENP,
+			intendedLiveUserIds: intended,
+		})
+		expect(liveSigners.map(row => row.userId)).toEqual([UNCLE])
+		expect(viewers.map(row => row.userId)).toEqual([CHANO])
+	})
+
+	it("still lists a live signer after signedAt is set (unlike confirmedQuicksignToSignEmails)", () => {
+		const signers = [
+			{ email: "uncledags@yopmail.com", role: "principal", signedAt: new Date(), sequenceOrder: 1 },
+			{ email: "chanomontesor@gmail.com", role: "principal", signedAt: new Date("2026-11-01"), sequenceOrder: 2 },
+			{ email: "vegaclarence77@gmail.com", role: "notary", signedAt: null, sequenceOrder: 3 },
+		]
+		expect(confirmedQuicksignToSignEmails(signers, "vegaclarence77@gmail.com")).toEqual([])
 	})
 })
