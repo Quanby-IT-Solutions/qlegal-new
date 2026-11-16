@@ -48,7 +48,44 @@ function initialize({ local = false } = {}) {
 	const storage = createFileStorageAdapter(env)
 	// Return processing only uses FilesService.openDownloadStreamById, which depends on storage.
 	const files = new FilesService(storage, undefined, undefined)
-	runtime = { pool: dbPool, worker: new RmsDocumentReturnsService(files, storage) }
+	const { DoconchainAdapterService } = require(
+		path.join(backend, "dist/services/doconchain/doconchain-adapter.service.js")
+	)
+	const { doconchainOrgEmailFallback } = require(path.join(backend, "dist/config/env.config.js"))
+	const { NotarioCertificateMetadataSchema, NotarioCertificateReceiptSchema } =
+		fromBackend("@repo/contracts")
+	const dc = new DoconchainAdapterService()
+	const { createCertificateSender } = require("./dms-certificate-return.cjs")
+	const certificates = createCertificateSender({
+		pool: dbPool,
+		endpoint: url.href,
+		key: process.env.DMS_NOTARIO_RETURN_API_KEY,
+		secret: process.env.DMS_NOTARIO_RETURN_SECRET,
+		stateDirectory: path.resolve(__dirname, "../.cache/dms-certificates"),
+		metadataSchema: NotarioCertificateMetadataSchema,
+		receiptSchema: NotarioCertificateReceiptSchema,
+		PDFDocument: fromBackend("pdf-lib").PDFDocument,
+		fetchCertificate: async row => {
+			if (!row.doconchain_project_uuid?.trim()) return null
+			const emails = [...new Set([row.email, doconchainOrgEmailFallback()].filter(Boolean))]
+			for (const email of emails) {
+				try {
+					const token = await dc.getAccessToken(email, { allowOrgFallback: false })
+					const bytes = await dc.fetchCertificateOfCompletionPdfBytes({
+						token,
+						projectUuid: row.doconchain_project_uuid,
+						verificationUuid: null,
+						certificateUrl: null,
+					})
+					if (bytes?.length) return bytes
+				} catch {
+					/* Retry this certificate later; never log provider credentials. */
+				}
+			}
+			return null
+		},
+	})
+	runtime = { pool: dbPool, worker: new RmsDocumentReturnsService(files, storage), certificates }
 	return runtime
 }
 
@@ -112,7 +149,8 @@ async function sendCompletedDocument(handoffId, options) {
 	const { pool, worker } = initialize(options)
 	const [row] = await completedHandoffs(pool, handoffId)
 	if (!row) return { handoffId, status: "not_ready" }
-	return sendRow(row, pool, worker)
+	const result = await sendRow(row, pool, worker)
+	return { ...result, certificates: await runtime.certificates(handoffId) }
 }
 
 async function close() {
@@ -159,6 +197,12 @@ async function main() {
 				if (last.get(row.id) !== summary) console.log(summary)
 				last.set(row.id, summary)
 				if (!watch && ["failed", "held"].includes(result.status)) process.exitCode = 1
+			}
+			for (const certificate of await runtime.certificates(handoffId)) {
+				const summary = JSON.stringify(certificate),
+					id = "certificate:" + certificate.deliveryId
+				if (last.get(id) !== summary) console.log(summary)
+				last.set(id, summary)
 			}
 		} catch (error) {
 			if (!watch) throw error

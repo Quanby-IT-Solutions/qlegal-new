@@ -27,6 +27,39 @@ the script process; it does not modify the NPH application's runtime mode.
 For an HTTPS receiver, omit `--local`. Secrets are loaded from the existing
 backend environment and never passed as command arguments.
 
+### Certificate of Completion attachment
+
+The standalone worker also retrieves the Certificate of Completion PDF from
+the completed project's existing DocOnChain certificate API, using the ENP
+account and the configured organization fallback. It posts the certificate to
+`POST /api/v1/integrations/notario/document-returns/certificate`, signed with the
+same HMAC and dedicated receive credential. The certificate references the
+committed signed-PDF delivery ID. It is stored as a separate file on the same
+DMS record, visible through the existing record files/download interface.
+Neither PDF is merged, re-saved or substituted for the other. The final
+ENP-signed PDF remains the current source version.
+
+The signed PDF is sent immediately when ready. A certificate that is not yet
+available is retried every minute without confirmation. Projects without a
+DocOnChain certificate remain `awaiting_certificate`; no substitute certificate
+is generated. This does not add support for certificates from other providers.
+
+Keep `.cache/dms-certificates` on persistent private storage: it contains exact
+certificate snapshots, retry deadlines and verified receipts. A restart reuses
+the saved PDF; a lost receipt replays the same attachment. DMS serializes imports
+per record, rejects changed certificate bytes for an existing delivery, and
+never creates a new source version for a certificate. The scoped DMS read policy
+in `20261116090000_notario_certificate/migration.sql` is needed on installations
+using the existing RLS helpers; it is a no-op where those helpers are absent.
+
+Local verification used a clearly marked sample certificate on the existing
+verification record. Both PDFs downloaded from DMS matched their expected
+checksums; version 2 remained current. Missing-certificate retry, duplicate
+delivery and lost-receipt replay succeeded. Invalid signatures, wrong checksums,
+changed content and wrong record associations were rejected (401/400/409).
+Actual provider certificate retrieval after a genuine notarization is still
+unverified. No automated test suite was run.
+
 This extends Phase 2 `/partner/documents/rms` submissions. The legacy partner
 return format remains separate. Final PDF detection uses the completed QuickSign
 project linked to the submitted review file and its stored notarized artifact.
