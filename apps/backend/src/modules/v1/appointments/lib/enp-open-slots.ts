@@ -12,6 +12,8 @@ export const ENP_OPEN_SLOTS_MAX_DAYS = 14 as const
 
 export type BusyPeriod = { start: string; end: string }
 
+export type NotarizationSessionMode = "remote" | "in_person" | "hybrid"
+
 /** Existing calendar reservation used to hide overlapping open slots. */
 export type BookedHold = {
 	start: string
@@ -21,6 +23,45 @@ export type BookedHold = {
 	 * Other reservations stay half-open so a meeting can begin when the previous one ends.
 	 */
 	inclusiveEnd?: boolean
+	/**
+	 * Notarization holds carry the booking mode so REN/video and IEN stay on separate lanes.
+	 * Consultation holds omit this and block every notarization lane.
+	 */
+	sessionMode?: NotarizationSessionMode | null
+}
+
+/** Video lane shares remote + hybrid; in-person is its own calendar. */
+export function notarizationScheduleLane(
+	sessionMode: NotarizationSessionMode | null | undefined
+): "in_person" | "video" | null {
+	if (sessionMode === "in_person") return "in_person"
+	if (sessionMode === "remote" || sessionMode === "hybrid") return "video"
+	return null
+}
+
+export function sameNotarizationScheduleLane(
+	left: NotarizationSessionMode | null | undefined,
+	right: NotarizationSessionMode | null | undefined
+): boolean {
+	const leftLane = notarizationScheduleLane(left)
+	const rightLane = notarizationScheduleLane(right)
+	return leftLane !== null && leftLane === rightLane
+}
+
+/** Consultation (no mode) blocks all lanes; notarization holds only match the same lane. */
+export function holdAppliesToNotarizationLane(
+	hold: BookedHold,
+	sessionMode: NotarizationSessionMode
+): boolean {
+	if (!hold.sessionMode) return true
+	return sameNotarizationScheduleLane(hold.sessionMode, sessionMode)
+}
+
+export function filterBookedHoldsForNotarizationLane(
+	holds: readonly BookedHold[],
+	sessionMode: NotarizationSessionMode
+): BookedHold[] {
+	return holds.filter(hold => holdAppliesToNotarizationLane(hold, sessionMode))
 }
 
 const WEEKDAY_SHORT = new Set(["Mon", "Tue", "Wed", "Thu", "Fri"])
@@ -72,6 +113,39 @@ export function calendarHoldsConflict(
 		return overlaps || left.startMs === rightEnd
 	}
 	return left.startMs < rightEnd && right.startMs < leftEnd
+}
+
+/** True when a notarization candidate overlaps any existing hold (half-open candidate). */
+export function notarizationSlotConflicts(input: {
+	starts: readonly string[]
+	holdMinutes: number
+	bookedHolds: readonly BookedHold[]
+	/** When set, only same-lane notarization holds (plus consultation) are considered. */
+	sessionMode?: NotarizationSessionMode
+}): boolean {
+	const holdMinutes = input.holdMinutes > 0 ? input.holdMinutes : 60
+	const bookedHolds = input.sessionMode
+		? filterBookedHoldsForNotarizationLane(input.bookedHolds, input.sessionMode)
+		: input.bookedHolds
+	for (const start of input.starts) {
+		const startMs = Date.parse(start)
+		if (!Number.isFinite(startMs)) continue
+		const candidate = { startMs, holdMinutes, inclusiveEnd: false }
+		for (const hold of bookedHolds) {
+			const holdStartMs = Date.parse(hold.start)
+			if (!Number.isFinite(holdStartMs) || hold.holdMinutes <= 0) continue
+			if (
+				calendarHoldsConflict(candidate, {
+					startMs: holdStartMs,
+					holdMinutes: hold.holdMinutes,
+					inclusiveEnd: hold.inclusiveEnd === true,
+				})
+			) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 function localSlotStamp(

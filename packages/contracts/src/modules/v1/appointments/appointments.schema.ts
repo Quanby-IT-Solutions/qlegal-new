@@ -1390,6 +1390,12 @@ export const ListEnpOpenSlotsInputSchema = z.object({
 	 * and the notarization week until then.
 	 */
 	purpose: AvailabilityPurposeSchema.optional(),
+	/**
+	 * Notarization only: which schedule lane to hide holds for.
+	 * `in_person` ignores REN/hybrid holds; `remote`/`hybrid` ignore IEN holds.
+	 * Defaults to remote when purpose is notarization.
+	 */
+	sessionMode: z.enum(["remote", "in_person", "hybrid"]).optional(),
 })
 
 export const ListEnpOpenSlotsResultSchema = z.object({

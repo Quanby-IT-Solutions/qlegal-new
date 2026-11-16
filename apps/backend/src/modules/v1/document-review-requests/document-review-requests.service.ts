@@ -137,6 +137,7 @@ import {
 } from "../appointments/lib/appointment-edst-documents"
 import { bookingQuoteCashAllowed } from "../appointments/lib/booking-quote-payment"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "../appointments/lib/confirm-booking-quote-payment"
+import { assertNotarizationSlotsOpen } from "../appointments/lib/consultation-slot-holds"
 import { resolveEnpQuoteVatApplied } from "../appointments/lib/enp-quote-vat"
 import { resolveInstrumentDocumentType } from "../appointments/lib/resolve-instrument-document-type"
 import { resolveMeetingSessionFeeTotal } from "../appointments/lib/resolve-meeting-session-fee-total"
@@ -1398,6 +1399,19 @@ export class DocumentReviewRequestsService {
 			proposedSlots: input.proposedSlots,
 			scheduledNotarizationAt: input.scheduledNotarizationAt,
 		})
+		if (
+			appointmentPurpose === "notarization" &&
+			targetEnpId &&
+			proposedSlots.length > 0 &&
+			typeof renSessionDurationMinutes === "number"
+		) {
+			await assertNotarizationSlotsOpen({
+				enpId: targetEnpId,
+				starts: proposedSlots,
+				holdMinutes: renSessionDurationMinutes,
+				sessionMode: input.sessionMode,
+			})
+		}
 
 		let participantsForInsert: HybridParticipant[] = []
 		if (input.sessionMode === "hybrid") {
@@ -1733,6 +1747,18 @@ export class DocumentReviewRequestsService {
 			proposedSlots: input.proposedSlots,
 			scheduledNotarizationAt: input.scheduledNotarizationAt,
 		})
+		if (
+			appointmentPurpose === "notarization" &&
+			proposedSlots.length > 0 &&
+			typeof renSessionDurationMinutes === "number"
+		) {
+			await assertNotarizationSlotsOpen({
+				enpId,
+				starts: proposedSlots,
+				holdMinutes: renSessionDurationMinutes,
+				sessionMode: input.sessionMode,
+			})
+		}
 
 		const workspaceSubOrgId = await firmSubOrgIdForEnpUser(enpId)
 
@@ -3119,13 +3145,26 @@ export class DocumentReviewRequestsService {
 		if (hybridSignerError) {
 			throw new ORPCError("BAD_REQUEST", { message: hybridSignerError })
 		}
+		const quoteEnpId = requireAssignedEnpUserId(row)
+		const quoteEnpStarts = quoteSignerSlots
+			.filter((slot) => slot.role === "enp")
+			.map((slot) => slot.scheduledAt)
 		await this.googleCalendar.assertSlotsAvailable(
-			requireAssignedEnpUserId(row),
-			quoteSignerSlots.filter((slot) => slot.role === "enp").map((slot) => slot.scheduledAt),
+			quoteEnpId,
+			quoteEnpStarts,
 			resolvedDurationMinutes
 		)
+		if (!isConsultation && quoteEnpStarts.length > 0) {
+			await assertNotarizationSlotsOpen({
+				enpId: quoteEnpId,
+				starts: quoteEnpStarts,
+				holdMinutes: resolvedDurationMinutes,
+				sessionMode: row.sessionMode,
+				excludeReviewId: row.id,
+			})
+		}
 		await this.tokens.assertSufficientSessionQredits({
-			enpUserId: requireAssignedEnpUserId(row),
+			enpUserId: quoteEnpId,
 			expectedSessionSignerCount: quoteSignerCount,
 			sessionSignerRoles: quoteSignerRoles,
 			documentCount: fileLinks.length,
@@ -4027,12 +4066,22 @@ export class DocumentReviewRequestsService {
 				? CONSULTATION_DEFAULT_DURATION_MINUTES
 				: REN_DEFAULT_DURATION_MINUTES
 		const quoteDurationMinutes = row.quoteDurationMinutes ?? quoteDurationDefault
+		const acceptedSlotIso = scheduledAt.toISOString()
 		if (!enpSubOrgId && normalizeQuoteProposedSlots(row.quoteProposedSlots).length > 0) {
 			await this.googleCalendar.assertSlotsAvailable(
 				enpUserId,
-				[scheduledAt.toISOString()],
+				[acceptedSlotIso],
 				quoteDurationMinutes
 			)
+		}
+		if ((row.appointmentPurpose ?? "notarization") === "notarization") {
+			await assertNotarizationSlotsOpen({
+				enpId: enpUserId,
+				starts: [acceptedSlotIso],
+				holdMinutes: quoteDurationMinutes,
+				sessionMode: row.sessionMode,
+				excludeReviewId: row.id,
+			})
 		}
 
 		if (row.quotePaymentChannel === "waived" && feeTotal > 0) {
@@ -4676,6 +4725,15 @@ export class DocumentReviewRequestsService {
 		const now = new Date()
 
 		const enpUserId = requireAssignedEnpUserId(row)
+		if ((row.appointmentPurpose ?? "notarization") === "notarization") {
+			await assertNotarizationSlotsOpen({
+				enpId: enpUserId,
+				starts: [input.scheduledAt.toISOString()],
+				holdMinutes: input.durationMinutes,
+				sessionMode: row.sessionMode,
+				excludeReviewId: row.id,
+			})
+		}
 		const subOrgId = await this.resolveEnpSubOrgId(enpUserId)
 
 		const meetingFileLinks = await Promise.all(

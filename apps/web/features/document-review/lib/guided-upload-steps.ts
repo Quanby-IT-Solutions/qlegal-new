@@ -75,6 +75,8 @@ export interface DeriveGuidedStepsInput {
 	includeLimit?: boolean
 	/** Client details step has appointment; on-behalf does not. Default true. */
 	includeAppointment?: boolean
+	/** ENP upload-for-client: walk session mode between client and files. Default false. */
+	includeSessionMode?: boolean
 }
 
 const FIELD_HINT_PICK = "Pick an option"
@@ -285,6 +287,18 @@ export function deriveGuidedSteps(input: DeriveGuidedStepsInput): GuidedStep[] {
 			valid: Boolean(input.clientPicked),
 			canContinue: false,
 			anchor: "client",
+		})
+	}
+	if (input.includeSessionMode) {
+		request({
+			id: "session-mode",
+			label: "Choose the session mode",
+			hint: "Pick remote, in person, or hybrid",
+			kind: "confirm",
+			valid: true,
+			canContinue: true,
+			prefilled: true,
+			anchor: "session-mode",
 		})
 	}
 	const filesReady = input.fileCount > 0 && !input.uploading
