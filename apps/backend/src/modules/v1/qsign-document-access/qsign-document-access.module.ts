@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common"
 
 import { emailAdapterProvider } from "@/services/email/email-adapter.provider"
+import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import { FilesModule } from "@/modules/v1/files/files.module"
 
 import { QsignDocumentAccessHttpController } from "./qsign-document-access.http.controller"
@@ -31,6 +32,7 @@ import { QsignVerifierCodeService } from "./qsign-verifier-code.service"
 		QsignDocumentAccessHttpController,
 	],
 	providers: [
+		HypervergeKycLogsService,
 		QsignDocumentAccessService,
 		QsignDocumentVerificationService,
 		QsignDocumentViewSettingService,

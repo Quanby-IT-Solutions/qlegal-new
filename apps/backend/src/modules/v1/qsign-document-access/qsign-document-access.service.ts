@@ -4,11 +4,13 @@ import {
 	Injectable,
 	Logger,
 	NotFoundException,
+	Optional,
 	UnauthorizedException,
 } from "@nestjs/common"
 import { createHash } from "node:crypto"
 import { and, desc, eq, inArray, like, or, sql } from "drizzle-orm"
 import type { Request, Response } from "express"
+import { PDFDocument } from "pdf-lib"
 
 import type {
 	DocumentAccessHistory,
@@ -22,7 +24,12 @@ import type {
 	DocumentAccessUsers,
 } from "@repo/contracts"
 import {
+	appointmentDocuments,
+	appointments,
+	auditEvents,
+	clientProfiles,
 	enpProfiles,
+	hypervergeTransactions,
 	meetingSignatureRequests,
 	qsignDocumentAccessEvents,
 	qsignVerificationCodeRequests,
@@ -30,19 +37,35 @@ import {
 	quicksignSigners,
 	registryActs,
 	signingAuditEvents,
+	signingDocumentFields,
 	users,
 } from "@repo/db/schema"
 import { formatVerificationCode } from "@repo/notarial-pdf"
 
 import { db } from "@/common/database/database.client"
 import { getClientIp } from "@/common/http/client-ip"
+import {
+	affiantCompetentIdType,
+	chooseAffiantProfile,
+	pickAffiantIdentityTxn,
+	type KycLogsSource,
+} from "@/common/notarial/qlegal-notarial-render-adapter"
 import { rethrowOrpcAsHttpException } from "@/common/orpc/http-exception-to-orpc"
 import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-window-rate-limit.service"
 import { FilesService } from "@/modules/v1/files/files.service"
 import { pdfBufferLooksEncrypted } from "@/utils/decrypt-doconchain-pdf"
 import { decryptQsignPdfForViewing } from "@/utils/decrypt-qsign-pdf-for-viewing"
 
-import { renderCertificateOfCompletion } from "./lib/certificate-of-completion"
+import {
+	chooseSignatureInk,
+	notarizationModeLabel,
+	renderCertificateOfCompletion,
+	sessionLocationLine,
+	signingCertificateFromPackage,
+	spacedNotarialBookEntry,
+	type CertificateSignerRow,
+	type SignatureInkRow,
+} from "./lib/certificate-of-completion"
 import {
 	qsignDocumentPasswordMatches,
 	revealQsignDocumentPassword,
@@ -71,6 +94,7 @@ import {
 } from "./lib/record-qsign-verification-event"
 import { indexMeetingSignedAt, resolveSignerSignedAt } from "./lib/signer-signed-at"
 import { signingEventActorRole, signingEventLabel } from "./lib/signing-event-labels"
+import { emailKey, usersByLowerEmail } from "./lib/users-by-email"
 import { isVerificationSessionId, mintVerificationSessionId } from "./lib/verification-session-id"
 import {
 	declaredIdentityFromMetadata,
@@ -176,7 +200,8 @@ export class QsignDocumentAccessService {
 
 	constructor(
 		private readonly files: FilesService,
-		private readonly rateLimit: SlidingWindowRateLimitService
+		private readonly rateLimit: SlidingWindowRateLimitService,
+		@Optional() private readonly kycLogs?: KycLogsSource
 	) {}
 
 	private async limit(key: string, params: { limit: number; windowMs: number }, message: string) {
@@ -480,6 +505,7 @@ export class QsignDocumentAccessService {
 				id: quicksignProjects.id,
 				title: quicksignProjects.title,
 				documentFileObjectId: quicksignProjects.documentFileObjectId,
+				appointmentId: quicksignProjects.appointmentId,
 			})
 			.from(quicksignProjects)
 			.where(eq(quicksignProjects.id, access.primaryQuicksignProjectId))
@@ -518,6 +544,274 @@ export class QsignDocumentAccessService {
 			rollNumber: row?.rollNo?.trim() || null,
 			commissionNumber: row?.commissionNo?.trim() || null,
 		}
+	}
+
+	private certificateSigner(
+		person: DocumentAccessUser,
+		idByEmail: Map<string, string>,
+		placeByEmail: Map<string, string>,
+		ink: { byEmail: Map<string, string>; enpImage: string | null }
+	): CertificateSignerRow {
+		const email = emailKey(person.email)
+		const enp = person.role === "enp"
+		return {
+			name: person.name,
+			role: person.role,
+			email: person.email,
+			idVerification: (email && idByEmail.get(email)) || null,
+			signingPlace: (email && placeByEmail.get(email)) || null,
+			signedAt: person.signedAt,
+			signatureImage: enp ? ink.enpImage : (email && ink.byEmail.get(email)) || null,
+			rollNumber: person.rollNumber,
+			commissionNumber: person.commissionNumber,
+		}
+	}
+
+	private async certificateBookEntry(
+		access: QsignDocumentAccessRow,
+		documentFileObjectId: string
+	): Promise<string | null> {
+		const [act] = await db
+			.select({
+				actNumber: registryActs.actNumber,
+				pageNo: registryActs.pageNo,
+				bookNo: registryActs.bookNo,
+				entryNumber: registryActs.entryNumber,
+				executedAt: registryActs.executedAt,
+			})
+			.from(registryActs)
+			.where(
+				and(
+					eq(registryActs.enpUserId, access.enpUserId),
+					like(registryActs.description, `%qlegal-file:${documentFileObjectId}%`)
+				)
+			)
+			.limit(1)
+		const spelled = spacedNotarialBookEntry(act ?? null)
+		return spelled === "Not recorded" ? null : spelled
+	}
+
+	private async certificateCeremony(
+		appointmentId: string | null,
+		documentFileObjectId: string
+	): Promise<{ mode: string | null; edstPaymentRef: string | null }> {
+		if (!appointmentId) return { mode: notarizationModeLabel(null), edstPaymentRef: null }
+		const [appointment, document] = await Promise.all([
+			db
+				.select({ sessionMode: appointments.sessionMode })
+				.from(appointments)
+				.where(eq(appointments.id, appointmentId))
+				.limit(1),
+			db
+				.select({ edstTransactionNo: appointmentDocuments.edstTransactionNo })
+				.from(appointmentDocuments)
+				.where(
+					and(
+						eq(appointmentDocuments.appointmentId, appointmentId),
+						eq(appointmentDocuments.fileObjectId, documentFileObjectId)
+					)
+				)
+				.limit(1),
+		])
+		return {
+			mode: notarizationModeLabel(appointment[0]?.sessionMode ?? null),
+			edstPaymentRef: document[0]?.edstTransactionNo?.trim() || null,
+		}
+	}
+
+	/**
+	 * Page count when the package can be opened, and the ENP signing certificate
+	 * from its CMS. `/Contents` is readable even when the file is encrypted, so
+	 * the certificate parse does not wait on decryption.
+	 */
+	private async sealedPackageFacts(access: QsignDocumentAccessRow): Promise<{
+		pageCount: number | null
+		signingCertificate: { issuer: string; serial: string } | null
+	}> {
+		try {
+			const bytes = await this.readPackage(access)
+			const signingCertificate = signingCertificateFromPackage(bytes)
+			if (pdfBufferLooksEncrypted(bytes)) return { pageCount: null, signingCertificate }
+			try {
+				const document = await PDFDocument.load(bytes, { updateMetadata: false })
+				return { pageCount: document.getPageCount(), signingCertificate }
+			} catch {
+				return { pageCount: null, signingCertificate }
+			}
+		} catch {
+			return { pageCount: null, signingCertificate: null }
+		}
+	}
+
+	private async idVerificationByEmail(people: DocumentAccessUser[]): Promise<Map<string, string>> {
+		const emails = people
+			.map(person => person.email)
+			.filter((email): email is string => Boolean(email))
+		const found = new Map<string, string>()
+		if (emails.length === 0) return found
+		const rows = await db
+			.select({
+				id: users.id,
+				email: users.email,
+				clientUserId: clientProfiles.userId,
+				clientGovernmentIdType: clientProfiles.governmentIdType,
+				clientLatestTxnId: clientProfiles.latestHypervergeTxnId,
+				enpUserId: enpProfiles.userId,
+				enpGovernmentIdType: enpProfiles.governmentIdType,
+				enpLatestTxnId: enpProfiles.latestHypervergeTxnId,
+			})
+			.from(users)
+			.leftJoin(clientProfiles, eq(clientProfiles.userId, users.id))
+			.leftJoin(enpProfiles, eq(enpProfiles.userId, users.id))
+			.where(usersByLowerEmail(emails))
+		const userIds = rows.map(row => row.id)
+		const transactions =
+			userIds.length === 0
+				? []
+				: await db
+						.select({
+							id: hypervergeTransactions.id,
+							userId: hypervergeTransactions.userId,
+							hvTransactionId: hypervergeTransactions.hvTransactionId,
+							rawResponseJson: hypervergeTransactions.rawResponseJson,
+							ocrJson: hypervergeTransactions.ocrJson,
+							updatedAt: hypervergeTransactions.updatedAt,
+						})
+						.from(hypervergeTransactions)
+						.where(inArray(hypervergeTransactions.userId, userIds))
+						.orderBy(desc(hypervergeTransactions.updatedAt))
+		const txnsByUser = new Map<string, typeof transactions>()
+		for (const txn of transactions) {
+			const list = txnsByUser.get(txn.userId) ?? []
+			list.push(txn)
+			txnsByUser.set(txn.userId, list)
+		}
+		for (const row of rows) {
+			const key = emailKey(row.email)
+			if (!key || found.has(key)) continue
+			const client = row.clientUserId
+				? {
+						governmentIdType: row.clientGovernmentIdType,
+						latestHypervergeTxnId: row.clientLatestTxnId,
+					}
+				: undefined
+			const enp = row.enpUserId
+				? {
+						governmentIdType: row.enpGovernmentIdType,
+						latestHypervergeTxnId: row.enpLatestTxnId,
+					}
+				: undefined
+			const profile = chooseAffiantProfile(client, enp)
+			const txn = pickAffiantIdentityTxn(profile, txnsByUser.get(row.id) ?? [])
+			const label = await affiantCompetentIdType(profile, txn, this.kycLogs)
+			if (label) found.set(key, label)
+		}
+		return found
+	}
+
+	private async sessionPlaceByEmail(
+		appointmentId: string | null,
+		people: DocumentAccessUser[]
+	): Promise<Map<string, string>> {
+		const emails = people
+			.map(person => person.email)
+			.filter((email): email is string => Boolean(email))
+		const found = new Map<string, string>()
+		if (!appointmentId || emails.length === 0) return found
+		const accounts = await db
+			.select({ id: users.id, email: users.email })
+			.from(users)
+			.where(usersByLowerEmail(emails))
+		const emailById = new Map(
+			accounts.flatMap(account => {
+				const key = emailKey(account.email)
+				return key ? [[account.id, key] as const] : []
+			})
+		)
+		const ids = [...emailById.keys()]
+		if (ids.length === 0) return found
+		const rows = await db
+			.select({
+				actorUserId: auditEvents.actorUserId,
+				payload: auditEvents.payload,
+			})
+			.from(auditEvents)
+			.where(
+				and(
+					eq(auditEvents.eventType, "session_location_verify"),
+					eq(auditEvents.targetId, appointmentId),
+					inArray(auditEvents.actorUserId, ids)
+				)
+			)
+			.orderBy(desc(auditEvents.occurredAt))
+		for (const row of rows) {
+			const email = row.actorUserId ? emailById.get(row.actorUserId) : undefined
+			if (!email || found.has(email)) continue
+			const line = sessionLocationLine(row.payload)
+			if (line) found.set(email, line)
+		}
+		return found
+	}
+
+	private async signatureInk(
+		access: QsignDocumentAccessRow,
+		documentFileObjectId: string,
+		appointmentId: string | null
+	) {
+		const projectIds = await projectIdsForQsignDocumentAccess(access)
+		const quicksignRows: SignatureInkRow[] =
+			projectIds.length === 0
+				? []
+				: await db
+						.select({
+							email: quicksignSigners.email,
+							role: signingDocumentFields.role,
+							purpose: signingDocumentFields.purpose,
+							signatureValue: signingDocumentFields.signatureValue,
+							signatureType: signingDocumentFields.signatureType,
+							signedAt: signingDocumentFields.signedAt,
+						})
+						.from(signingDocumentFields)
+						.innerJoin(
+							quicksignSigners,
+							eq(signingDocumentFields.quicksignSignerId, quicksignSigners.id)
+						)
+						.where(
+							and(
+								inArray(signingDocumentFields.quicksignProjectId, projectIds),
+								eq(signingDocumentFields.type, "signature")
+							)
+						)
+		const meetingRows: SignatureInkRow[] = appointmentId
+			? await db
+					.select({
+						email: users.email,
+						role: signingDocumentFields.role,
+						purpose: signingDocumentFields.purpose,
+						signatureValue: signingDocumentFields.signatureValue,
+						signatureType: signingDocumentFields.signatureType,
+						signedAt: signingDocumentFields.signedAt,
+					})
+					.from(signingDocumentFields)
+					.innerJoin(users, eq(users.id, signingDocumentFields.signerUserId))
+					.where(
+						and(
+							eq(signingDocumentFields.appointmentId, appointmentId),
+							eq(signingDocumentFields.documentFileObjectId, documentFileObjectId),
+							eq(signingDocumentFields.type, "signature")
+						)
+					)
+			: []
+		const [ledger] = await db
+			.select({
+				email: users.email,
+				image: enpProfiles.ledgerSignatureImageData,
+			})
+			.from(enpProfiles)
+			.innerJoin(users, eq(users.id, enpProfiles.userId))
+			.where(eq(enpProfiles.userId, access.enpUserId))
+			.limit(1)
+		return chooseSignatureInk([...quicksignRows, ...meetingRows], ledger ?? null)
 	}
 
 	private async enbEntryNumber(
@@ -869,10 +1163,17 @@ export class QsignDocumentAccessService {
 	): Promise<void> {
 		const { access } = grant
 		const project = await this.primaryProject(access)
-		const [notary, entry, people] = await Promise.all([
+		const [notary, book, people, ceremony] = await Promise.all([
 			this.notary(access),
-			this.enbEntryNumber(access, project.documentFileObjectId),
+			this.certificateBookEntry(access, project.documentFileObjectId),
 			this.listUsers(access),
+			this.certificateCeremony(project.appointmentId, project.documentFileObjectId),
+		])
+		const [{ pageCount, signingCertificate }, idByEmail, placeByEmail, ink] = await Promise.all([
+			this.sealedPackageFacts(access),
+			this.idVerificationByEmail(people),
+			this.sessionPlaceByEmail(project.appointmentId, people),
+			this.signatureInk(access, project.documentFileObjectId, project.appointmentId),
 		])
 		// Logged before the history is read, so the certificate lists its own download.
 		await this.record(grant, "certificate_downloaded", channel, req)
@@ -883,9 +1184,13 @@ export class QsignDocumentAccessService {
 			verifyUrl: qsignDocumentVerifyUrl(access.verificationCode),
 			sha256: access.sha256,
 			sealedAt: access.sealedAt,
-			enbEntryNumber: entry,
+			enbEntryNumber: book,
 			notary,
-			users: people,
+			signers: people.map(person => this.certificateSigner(person, idByEmail, placeByEmail, ink)),
+			mode: ceremony.mode,
+			pageCount,
+			signingCertificate,
+			edstPaymentRef: ceremony.edstPaymentRef,
 			history: entries,
 			generatedAt: new Date(),
 		})

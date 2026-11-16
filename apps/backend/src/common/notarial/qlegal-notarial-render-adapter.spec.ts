@@ -444,6 +444,7 @@ describe("qlegal notarial render adapter", () => {
 		expect(mapQlegalNotarizationMode("in_person")).toBe("IEN")
 		expect(mapQlegalNotarizationMode("remote")).toBe("REN")
 		expect(mapQlegalNotarizationMode("hybrid")).toBe("REN")
+		expect(mapQlegalNotarizationMode(null)).toBe("REN")
 	})
 
 	it("builds NotarialRenderInput from an ENP profile, registry act, eDST receipt, and KYC", () => {

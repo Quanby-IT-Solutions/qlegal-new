@@ -59,6 +59,8 @@ import {
 	workflowKindFromTxnRaw,
 } from "@/services/hyperverge/hyperverge-workflow"
 import { db } from "@/common/database/database.client"
+import { idVerificationLabel } from "@/common/notarial/id-verification-label"
+import { mapQlegalNotarizationMode } from "@/common/notarial/notarization-mode"
 import { isHypervergeTxnPermanentlySkipped } from "@/modules/v1/onboarding/lib/hyperverge-txn-not-found"
 import { liveNotarialRegistryId } from "@/modules/v1/qsign-document-access/lib/public-verification-record"
 
@@ -240,12 +242,7 @@ export function mapQlegalActType(notarizationType: string | null | undefined): N
 	)
 }
 
-/** In-person sessions are IEN. Remote and hybrid sessions are REN. */
-export function mapQlegalNotarizationMode(
-	sessionMode: SessionMode | null | undefined
-): NotarialRenderMode {
-	return sessionMode === "in_person" ? "IEN" : "REN"
-}
+export { mapQlegalNotarizationMode }
 
 function text(value: string | null | undefined): string {
 	return value?.trim() ?? ""
@@ -448,7 +445,7 @@ function flattenKycOcr(ocrJson: unknown): Record<string, unknown> | null {
  * throw: placement and sealing both still print.
  */
 async function resolveIdEvidence(
-	txn: KycTxn | undefined,
+	txn: Pick<KycTxn, "hvTransactionId" | "ocrJson" | "rawResponseJson"> | undefined,
 	kycLogs: KycLogsSource | undefined
 ): Promise<{
 	ocr: Record<string, unknown> | null
@@ -506,7 +503,7 @@ async function competentEvidence(
 	kycLogs: KycLogsSource | undefined
 ): Promise<Affiant["competentEvidence"]> {
 	const evidence = await resolveIdEvidence(txn, kycLogs)
-	const idType = formatGovernmentIdTypeLabel(profile?.governmentIdType) || evidence.idType || ""
+	const idType = affiantIdTypeFromEvidence(profile, txn, evidence)
 	const issuedPlace =
 		(evidence.ocr ? extractIdPlaceOfIssueFromOcr(evidence.ocr) : null) ||
 		governmentIdIssuingAuthority(idType) ||
@@ -519,7 +516,19 @@ async function competentEvidence(
 	}
 }
 
-function pickTxn(profile: IdentityProfile | undefined, txns: KycTxn[]): KycTxn | undefined {
+/** A client profile wins as an object. An empty government-id type does not fall through to the ENP. */
+export function chooseAffiantProfile<T>(client: T | undefined, enp: T | undefined): T | undefined {
+	return client ?? enp
+}
+
+/**
+ * The ID transaction the acknowledgment uses. Liveness and face-auth rows are
+ * skipped. The profile's latest HyperVerge id wins when it is an ID transaction;
+ * otherwise the newest stored OCR, then the newest remaining ID row.
+ */
+export function pickAffiantIdentityTxn<
+	T extends { id: string; rawResponseJson: unknown; ocrJson: unknown },
+>(profile: { latestHypervergeTxnId: string | null } | undefined, txns: readonly T[]): T | undefined {
 	const idTxns = txns.filter(
 		txn => !isLivenessWorkflowKind(workflowKindFromTxnRaw(txn.rawResponseJson))
 	)
@@ -528,6 +537,37 @@ function pickTxn(profile: IdentityProfile | undefined, txns: KycTxn[]): KycTxn |
 		: undefined
 	if (linked) return linked
 	return idTxns.find(txn => txn.ocrJson) ?? idTxns[0]
+}
+
+function pickTxn(profile: IdentityProfile | undefined, txns: KycTxn[]): KycTxn | undefined {
+	return pickAffiantIdentityTxn(profile, txns)
+}
+
+/** Same ID-type string the acknowledgment prints for one chosen profile and transaction. */
+export async function affiantCompetentIdType(
+	profile: { governmentIdType: string | null } | undefined,
+	txn: Pick<KycTxn, "hvTransactionId" | "ocrJson" | "rawResponseJson"> | undefined,
+	kycLogs: KycLogsSource | undefined
+): Promise<string | null> {
+	const evidence = await resolveIdEvidence(txn, kycLogs)
+	const idType = affiantIdTypeFromEvidence(profile, txn, evidence)
+	return idType || null
+}
+
+function affiantIdTypeFromEvidence(
+	profile: { governmentIdType: string | null } | undefined,
+	txn: { rawResponseJson: unknown } | undefined,
+	evidence: { ocr: Record<string, unknown> | null; idType: string | null }
+): string {
+	return (
+		idVerificationLabel({
+			clientGovernmentIdType: profile?.governmentIdType,
+			hypervergeRaw: txn?.rawResponseJson,
+			ocr: evidence.ocr,
+		}) ||
+		evidence.idType ||
+		""
+	)
 }
 
 async function affiantsFromSigners(
@@ -560,7 +600,7 @@ async function affiantsFromSigners(
 			const userId = signer.userId ?? account?.id ?? null
 			const client = userId ? clientByUser.get(userId) : undefined
 			const enp = userId ? enpByUser.get(userId) : undefined
-			const profile = client ?? enp
+			const profile = chooseAffiantProfile(client, enp)
 			const fullName = profile
 				? personName(profile, signer.name || account?.name || signer.email)
 				: text(signer.name) || text(account?.name) || text(signer.email)
