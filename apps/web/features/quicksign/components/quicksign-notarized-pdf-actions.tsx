@@ -173,6 +173,18 @@ export function QuicksignNotarizedPdfActions({
 				}
 			: null
 
+	const previewDescription = isPreSigned
+		? showClientKycInPreview
+			? "Review the notarized document alongside the client’s government ID."
+			: showEnpKycInPreview
+				? "Review the notarized document alongside the notary’s government ID."
+				: "Review the notarized document."
+		: showClientKycInPreview
+			? "Review the sealed notarized PDF alongside the client’s government ID."
+			: showEnpKycInPreview
+				? "Review the sealed notarized PDF alongside the notary’s government ID."
+				: "Review the sealed notarized PDF with the electronic notarial certificate."
+
 	const actionsBusy = notarizedView.pending || downloading
 
 	async function handleViewNotarizedPdf() {
@@ -277,11 +289,7 @@ export function QuicksignNotarizedPdfActions({
 				downloadFilename={notarizedDownloadName}
 				documentPassword={documentPassword}
 				displayName={docName}
-				description={
-					servesOriginalUpload
-						? "Review the notarized document."
-						: "Review the sealed notarized PDF with the electronic notarial certificate."
-				}
+				description={previewDescription}
 				kyc={previewKyc}
 				viewerHash="#view=FitH"
 			/>

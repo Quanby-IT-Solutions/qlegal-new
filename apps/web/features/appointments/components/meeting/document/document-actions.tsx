@@ -403,7 +403,9 @@ export const DocumentActions = React.memo(function DocumentActions({
 		hasPlotHandler: Boolean(onPlotClick) || isQsignPlacement,
 		mixedNeedsLiveSigners,
 		pendingLiveSignersLength: pendingLiveSigners.length,
-		signersConfirmed,
+		// DocOnChain mixed files wait for an explicit signer save. QSign pre-signed
+		// plots the notary fields as soon as the project exists.
+		signersConfirmed: signersConfirmed || isQsignPlacement,
 	})
 
 	// qsign: the ENP (or the assigned secretary) can still adjust fields after plotting,
@@ -511,7 +513,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 				: "Waiting for the ENP to sign the notarial seal."
 		}
 		if (presignedEnpDoconchain && canManageSigning && !plotCompleted) {
-			if (!signersConfirmed) {
+			if (!signersConfirmed && !isQsignPlacement) {
 				return "Add or confirm signers first, then plot signature fields."
 			}
 			if (mixedNeedsLiveSigners && pendingLiveSigners.length === 0) {

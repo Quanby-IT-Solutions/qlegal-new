@@ -83,6 +83,7 @@ vi.mock("@/features/qsign-signing/api/field-placement.hooks", () => ({
 vi.mock("../../../api/meeting.hooks", async () => {
 	const React = await import("react")
 	return {
+		useMeetingSignerParticipantsQuery: () => ({ data: undefined, isPending: false }),
 		useListMeetingDocumentSignerAssignmentsQuery: () => ({
 			data: {
 				signers: [{ userId: "user-1", role: "principal", signingOrder: 1 }],
