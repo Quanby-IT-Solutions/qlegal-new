@@ -14,7 +14,10 @@ export const RECORDING_ACCESS_EXTENSION_BRAND_LABEL = "Bank transfer to Quanby"
 /** Metadata on `recording_access_extension` intents with `provider = "external"`. */
 export type RecordingAccessExtensionMetadata = {
 	appointmentId?: string
+	/** Informational: the recording the request was started from. It covers the whole appointment. */
 	fileObjectId?: string
+	/** "appointment": extends every recording of the appointment. Older requests have no scope. */
+	scope?: "appointment"
 	paymentBrandLabel?: string
 	proofFileObjectId?: string | null
 	referenceNo?: string | null

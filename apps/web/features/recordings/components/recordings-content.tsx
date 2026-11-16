@@ -189,8 +189,8 @@ export function RecordingsContent() {
 				</h1>
 				<div className="text-muted-foreground max-w-4xl space-y-2 text-sm leading-relaxed">
 					<p>
-						Each REN appointment may include continuous video and screen-sharing recording, which is
-						automatically saved when the ENP ends the session.
+						Each REN appointment may include video and screen-sharing recordings (one or more
+						segments), which are automatically saved when the ENP ends the session.
 					</p>
 					<p>
 						{isEnp
@@ -236,7 +236,7 @@ export function RecordingsContent() {
 				<Reminder
 					icon={Calendar03Icon}
 					title="Need more time?"
-					body="Extend any recording to 1 year using the steps below."
+					body="Extend an appointment's recordings to 1 year. One payment covers all of its recordings."
 				/>
 				<Reminder
 					icon={Shield01FreeIcons}
@@ -263,7 +263,7 @@ export function RecordingsContent() {
 							<span className="sr-only">Search recordings</span>
 							<HugeiconsIcon
 								icon={Search01Icon}
-								className="text-muted-foreground absolute left-3 top-1/2 size-4 -translate-y-1/2"
+								className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2"
 								strokeWidth={2}
 								aria-hidden
 							/>
@@ -305,8 +305,9 @@ export function RecordingsContent() {
 				) : extensionItems.length === 0 ? (
 					<Card className="shadow-sm">
 						<CardContent className="text-muted-foreground px-4 py-10 text-center text-sm leading-relaxed">
-							No extension requests yet. Pay ₱{EXTENSION_PRICE_PHP} by bank transfer for a
-							recording, then Quanby confirms it within 1 business day.
+							No extension requests yet. Pay ₱{EXTENSION_PRICE_PHP} by bank transfer for an
+							appointment, which extends all of its recordings, then Quanby confirms it within 1
+							business day.
 						</CardContent>
 					</Card>
 				) : (
@@ -331,7 +332,7 @@ export function RecordingsContent() {
 				<Card className="shadow-sm">
 					<CardContent className="text-muted-foreground px-4 py-10 text-center text-sm leading-relaxed">
 						{rows.length === 0
-							? "No recordings yet. When a recorded REN session ends, the recording appears here."
+							? "No recordings yet. When a recorded REN session ends, its recordings appear here."
 							: "No recordings match this search."}
 					</CardContent>
 				</Card>
@@ -402,14 +403,16 @@ export function RecordingsContent() {
 						Extend Recording Access (1 Year)
 					</h2>
 					<p className="text-muted-foreground mt-1 text-sm">
-						Keep your recording accessible for 365 days for 1 Qredit (₱{EXTENSION_PRICE_PHP}) per
-						recording. Qredit prices are exclusive of VAT, which is added on top.
+						Keep an appointment&apos;s recordings accessible for 365 days for 1 Qredit (₱
+						{EXTENSION_PRICE_PHP}) per appointment. One payment covers all of its recordings,
+						including every part and any rescheduled meeting. Qredit prices are exclusive of VAT,
+						which is added on top.
 					</p>
 					<ol className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
 						<ExtensionStep
 							n={1}
 							title="Choose a recording"
-							body="Select the recording you want to extend."
+							body="Select any recording of the appointment. Extending it covers all of that appointment's recordings."
 						/>
 						<ExtensionStep
 							n={2}
@@ -428,7 +431,7 @@ export function RecordingsContent() {
 						/>
 					</ol>
 				</div>
-				<div className="flex flex-col justify-between gap-3 border-t border-sky-200 pt-4 lg:border-l lg:border-t-0 lg:pl-4 lg:pt-0 dark:border-sky-900">
+				<div className="flex flex-col justify-between gap-3 border-t border-sky-200 pt-4 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-4 dark:border-sky-900">
 					<div className="space-y-2">
 						<p className="text-muted-foreground flex items-center gap-2 text-xs font-medium">
 							<HugeiconsIcon
@@ -589,8 +592,8 @@ function AccessUntil({ row }: { row: RecordingRow }) {
 				: "text-foreground"
 	const daysClass =
 		row.access === "expiring"
-			? "text-amber-600 dark:text-amber-300"
-			: "text-emerald-600 dark:text-emerald-300"
+			? "text-amber-800 dark:text-amber-300"
+			: "text-emerald-700 dark:text-emerald-300"
 	return (
 		<div>
 			<p className={cn("font-medium", dateClass)}>{format(row.accessUntil, "MMM d, yyyy")}</p>
@@ -696,20 +699,20 @@ function RecordingTableRow({
 			<td className="px-3 py-3">
 				<RecordingThumb />
 			</td>
-			<td className="whitespace-nowrap px-3 py-3">
+			<td className="px-3 py-3 whitespace-nowrap">
 				<p className="text-foreground font-medium">{format(row.recordedAt, "MMM d, yyyy")}</p>
 				<p className="text-muted-foreground text-xs">{format(row.recordedAt, "h:mm a")}</p>
 			</td>
 			<td className="text-foreground px-3 py-3 font-medium">{row.documentName}</td>
 			<td className="text-muted-foreground px-3 py-3">{row.enpName}</td>
-			<td className="text-muted-foreground whitespace-nowrap px-3 py-3">{row.durationLabel}</td>
-			<td className="whitespace-nowrap px-3 py-3">
+			<td className="text-muted-foreground px-3 py-3 whitespace-nowrap">{row.durationLabel}</td>
+			<td className="px-3 py-3 whitespace-nowrap">
 				<AccessUntil row={row} />
 			</td>
 			<td className="px-3 py-3">
 				<span
 					className={cn(
-						"whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold",
+						"rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap",
 						pill.className
 					)}
 				>

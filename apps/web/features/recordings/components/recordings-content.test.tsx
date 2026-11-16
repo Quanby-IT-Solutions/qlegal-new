@@ -92,7 +92,7 @@ describe("RecordingsContent", () => {
 		expect(screen.getByRole("heading", { name: "Session Recordings" })).toBeInTheDocument()
 		expect(
 			screen.getByText(
-				"Each REN appointment may include continuous video and screen-sharing recording, which is automatically saved when the ENP ends the session."
+				"Each REN appointment may include video and screen-sharing recordings (one or more segments), which are automatically saved when the ENP ends the session."
 			)
 		).toBeInTheDocument()
 		expect(
@@ -160,5 +160,18 @@ describe("RecordingsContent", () => {
 		expect(screen.getAllByText("1AFFIDAVIT_OF_LOSS").length).toBeGreaterThan(0)
 		expect(screen.getByLabelText("Status")).toHaveValue("all")
 		expect(screen.queryByText("No recordings match this search.")).not.toBeInTheDocument()
+	})
+
+	it("says an extension is per appointment and covers all of its recordings", () => {
+		profile.data = { role: "client" }
+		recordings.data = [availableRecording()]
+		render(<RecordingsContent />)
+
+		expect(screen.getAllByText(/One payment covers all of its recordings/).length).toBeGreaterThan(
+			1
+		)
+		expect(screen.getByText(/per appointment/)).toBeInTheDocument()
+		expect(screen.queryByText(/per\s+recording/)).not.toBeInTheDocument()
+		expect(screen.getByText(/Select any recording of the appointment/)).toBeInTheDocument()
 	})
 })

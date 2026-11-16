@@ -175,7 +175,7 @@ export function AdminRecordingExtensionsContent() {
 		confirmM.mutate(target.paymentIntentId, {
 			onSuccess: () => {
 				toast.success(
-					`Confirmed · access extended for ${target.appointmentTitle || target.fileName}`
+					`Confirmed · all recordings extended for ${target.appointmentTitle || target.fileName}`
 				)
 				setConfirmTarget(null)
 			},
@@ -354,12 +354,10 @@ export function AdminRecordingExtensionsContent() {
 						<AlertDialogDescription>
 							{confirmTarget
 								? `Only confirm after checking that ${formatPhp(confirmTarget.amountPhp)}${
-										confirmTarget.referenceNo
-											? ` (reference ${confirmTarget.referenceNo})`
-											: ""
+										confirmTarget.referenceNo ? ` (reference ${confirmTarget.referenceNo})` : ""
 									} reached Quanby's account. Access to "${
 										confirmTarget.appointmentTitle || confirmTarget.fileName
-									}" will be extended by 365 days.`
+									}" will be extended by 365 days. One confirmation covers every recording of the appointment, including all parts and rescheduled meetings.`
 								: null}
 						</AlertDialogDescription>
 					</AlertDialogHeader>

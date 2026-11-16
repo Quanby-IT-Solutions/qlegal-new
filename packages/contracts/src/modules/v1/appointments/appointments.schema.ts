@@ -472,7 +472,10 @@ export const AppointmentAttachmentSchema = z.object({
 export const RECORDING_DEFAULT_ACCESS_DAYS = 90
 /** Paid extension grants this many additional days from confirm (or remaining access). */
 export const RECORDING_EXTENSION_ACCESS_DAYS = 365
-/** Bank-transfer price (PHP) to extend one recording. */
+/**
+ * Bank-transfer price (PHP) to extend an appointment's recordings by a year. One payment covers
+ * every recording of the appointment (all segments and reschedule runs).
+ */
 export const RECORDING_EXTENSION_PRICE_PHP = 50
 /** UI hint: treat recordings with this many days left as expiring soon. */
 export const RECORDING_EXPIRING_WITHIN_DAYS = 14
@@ -514,7 +517,11 @@ export const RecordingAccessExtensionSummarySchema = z.object({
 
 export const CreateRecordingAccessExtensionInputSchema = z.object({
 	appointmentId: z.string().min(1),
-	fileObjectId: z.string().min(1),
+	/**
+	 * Optional: the recording the request was started from. The extension and its price are per
+	 * appointment and cover all of its recordings, whichever one is named here.
+	 */
+	fileObjectId: z.string().min(1).optional(),
 })
 
 export const RecordingAccessExtensionSchema = z.object({
