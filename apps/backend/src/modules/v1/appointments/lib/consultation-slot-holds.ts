@@ -9,7 +9,12 @@ import { appointments, documentReviewRequests } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 
-import { notarizationSlotConflicts, type BookedHold } from "./enp-open-slots"
+import {
+	filterBookedHoldsForNotarizationLane,
+	notarizationSlotConflicts,
+	type BookedHold,
+	type NotarizationSessionMode,
+} from "./enp-open-slots"
 
 /** Longest consultation is 3 hours, so look back far enough to catch a hold that started earlier. */
 const HOLD_LOOKBACK_MS = 180 * 60_000
@@ -30,6 +35,7 @@ export async function loadBookedHoldsForOpenSlots(
 				scheduledAt: appointments.scheduledAt,
 				durationMinutes: appointments.durationMinutes,
 				appointmentPurpose: appointments.appointmentPurpose,
+				sessionMode: appointments.sessionMode,
 			})
 			.from(appointments)
 			.where(
@@ -46,6 +52,7 @@ export async function loadBookedHoldsForOpenSlots(
 				proposedSlots: documentReviewRequests.proposedSlots,
 				appointmentPurpose: documentReviewRequests.appointmentPurpose,
 				quoteDurationMinutes: documentReviewRequests.quoteDurationMinutes,
+				sessionMode: documentReviewRequests.sessionMode,
 			})
 			.from(documentReviewRequests)
 			.where(
@@ -65,7 +72,9 @@ export async function loadBookedHoldsForOpenSlots(
 		if (!Number.isFinite(startMs)) continue
 		const iso = row.scheduledAt.toISOString()
 		if (startMs >= fromMs && startMs < toMs) starts.push(iso)
-		holds.push(toBookedHold(iso, row.appointmentPurpose, row.durationMinutes))
+		holds.push(
+			toBookedHold(iso, row.appointmentPurpose, row.durationMinutes, row.sessionMode)
+		)
 	}
 
 	for (const row of reviewRows) {
@@ -83,7 +92,14 @@ export async function loadBookedHoldsForOpenSlots(
 			}
 			const iso = new Date(startMs).toISOString()
 			if (startMs >= fromMs && startMs < toMs) starts.push(iso)
-			holds.push(toBookedHold(iso, row.appointmentPurpose, row.quoteDurationMinutes))
+			holds.push(
+				toBookedHold(
+					iso,
+					row.appointmentPurpose,
+					row.quoteDurationMinutes,
+					row.sessionMode
+				)
+			)
 		}
 	}
 
@@ -91,13 +107,40 @@ export async function loadBookedHoldsForOpenSlots(
 }
 
 /**
+ * For notarization open-slot listings: keep consultation holds and same-lane notarization holds.
+ * Starts are rebuilt from the filtered holds that fall in the listing window.
+ */
+export function filterBookedForNotarizationLane(input: {
+	starts: readonly string[]
+	holds: readonly BookedHold[]
+	sessionMode: NotarizationSessionMode
+	fromMs: number
+	toMs: number
+}): { starts: string[]; holds: BookedHold[] } {
+	const holds = filterBookedHoldsForNotarizationLane(input.holds, input.sessionMode)
+	const holdStarts = new Set(
+		holds
+			.map(hold => {
+				const ms = Date.parse(hold.start)
+				if (!Number.isFinite(ms) || ms < input.fromMs || ms >= input.toMs) return null
+				return new Date(ms).toISOString()
+			})
+			.filter((iso): iso is string => Boolean(iso))
+	)
+	const starts = input.starts.filter(start => holdStarts.has(start))
+	return { starts, holds }
+}
+
+/**
  * Reject notarization schedules that overlap an existing ENP booking window.
  * Consultation write paths intentionally do not use this assert.
+ * REN/video and IEN use separate lanes.
  */
 export async function assertNotarizationSlotsOpen(input: {
 	enpId: string
 	starts: readonly string[]
 	holdMinutes: number
+	sessionMode: NotarizationSessionMode
 	excludeReviewId?: string
 	excludeAppointmentId?: string
 }): Promise<void> {
@@ -123,6 +166,7 @@ export async function assertNotarizationSlotsOpen(input: {
 			starts,
 			holdMinutes: input.holdMinutes,
 			bookedHolds: holds,
+			sessionMode: input.sessionMode,
 		})
 	) {
 		throw new ORPCError("CONFLICT", { message: CONSULTATION_SLOT_TAKEN_MESSAGE })
@@ -132,7 +176,8 @@ export async function assertNotarizationSlotsOpen(input: {
 function toBookedHold(
 	start: string,
 	purpose: "notarization" | "consultation" | null | undefined,
-	durationMinutes: number | null | undefined
+	durationMinutes: number | null | undefined,
+	sessionMode: string | null | undefined
 ): BookedHold {
 	if (purpose === "consultation") {
 		return {
@@ -142,5 +187,9 @@ function toBookedHold(
 		}
 	}
 	const duration = durationMinutes && durationMinutes > 0 ? durationMinutes : 60
-	return { start, holdMinutes: duration, inclusiveEnd: false }
+	const mode =
+		sessionMode === "in_person" || sessionMode === "remote" || sessionMode === "hybrid"
+			? sessionMode
+			: "remote"
+	return { start, holdMinutes: duration, inclusiveEnd: false, sessionMode: mode }
 }

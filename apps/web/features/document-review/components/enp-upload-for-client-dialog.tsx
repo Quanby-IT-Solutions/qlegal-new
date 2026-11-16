@@ -430,7 +430,8 @@ export function EnpUploadForClientDialog() {
 							ref={requestScrollRef}
 							className={cn(
 								"min-h-0 flex-1 space-y-4 overflow-y-auto py-1",
-								requestGuide.enabled && "relative"
+								// Room for the Step badge + current-field glow above the first field.
+								requestGuide.enabled && "relative pt-9"
 							)}
 						>
 							<UploadGuideOverlay guide={requestGuide} />

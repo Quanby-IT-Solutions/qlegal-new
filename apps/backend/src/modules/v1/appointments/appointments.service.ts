@@ -265,6 +265,7 @@ import { computeCanStart, formatRenMeetingStartBlockedMessage } from "./lib/comp
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "./lib/confirm-booking-quote-payment"
 import {
 	assertNotarizationSlotsOpen,
+	filterBookedForNotarizationLane,
 	loadBookedHoldsForOpenSlots,
 } from "./lib/consultation-slot-holds"
 import {
@@ -1004,6 +1005,7 @@ export class AppointmentsService {
 				bookedStarts: booked.starts,
 				bookedHolds: booked.holds,
 				purpose: input.purpose,
+				sessionMode: input.sessionMode,
 				openAvailabilityJson: enpRow?.openAvailabilityJson,
 				consultationOpenAvailabilityJson: enpRow?.consultationOpenAvailabilityJson,
 				weeklyAvailabilityJson: enpRow?.weeklyAvailabilityJson,
@@ -1038,6 +1040,7 @@ export class AppointmentsService {
 				bookedStarts: booked.starts,
 				bookedHolds: booked.holds,
 				purpose: input.purpose,
+				sessionMode: input.sessionMode,
 				openAvailabilityJson: enpRow?.openAvailabilityJson,
 				consultationOpenAvailabilityJson: enpRow?.consultationOpenAvailabilityJson,
 				weeklyAvailabilityJson: enpRow?.weeklyAvailabilityJson,
@@ -1073,6 +1076,7 @@ export class AppointmentsService {
 		bookedStarts: string[]
 		bookedHolds: BookedHold[]
 		purpose?: "notarization" | "consultation"
+		sessionMode?: "remote" | "in_person" | "hybrid"
 		openAvailabilityJson: unknown
 		consultationOpenAvailabilityJson?: unknown
 		weeklyAvailabilityJson: unknown
@@ -1091,14 +1095,26 @@ export class AppointmentsService {
 		const fromDateKey = toDateKeyInTimeZone(new Date(input.fromMs), resolvedTimeZone)
 		const toDateKey = toDateKeyInTimeZone(new Date(input.toMs - 1), resolvedTimeZone)
 		const isConsultation = (input.purpose ?? "notarization") === "consultation"
+		const notarizationLane = isConsultation
+			? null
+			: (input.sessionMode ?? "remote")
+		const booked = notarizationLane
+			? filterBookedForNotarizationLane({
+					starts: input.bookedStarts,
+					holds: input.bookedHolds,
+					sessionMode: notarizationLane,
+					fromMs: input.fromMs,
+					toMs: input.toMs,
+				})
+			: { starts: input.bookedStarts, holds: input.bookedHolds }
 		/** Always pass a map so unset days stay closed (never generator Mon–Fri defaults). */
 		const slots = generateEnpOpenSlots({
 			fromMs: input.fromMs,
 			toMs: input.toMs,
 			timeZone: resolvedTimeZone,
 			busy: input.busy,
-			bookedStarts: input.bookedStarts,
-			bookedHolds: input.bookedHolds,
+			bookedStarts: booked.starts,
+			bookedHolds: booked.holds,
 			candidateHoldMinutes: isConsultation ? CONSULTATION_BOOKING_HOLD_MINUTES : undefined,
 			candidateInclusiveEnd: isConsultation,
 			availableByDate: effectiveAvailabilityForOpenSlots(
@@ -4633,6 +4649,7 @@ export class AppointmentsService {
 				enpId: input.enpId,
 				starts: [input.scheduledAt],
 				holdMinutes: input.durationMinutes,
+				sessionMode: input.sessionMode,
 			})
 		}
 

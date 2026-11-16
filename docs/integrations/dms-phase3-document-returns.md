@@ -2,6 +2,64 @@
 
 Implementation date: November 14, 2026. NPH branch: `dev`.
 
+## Standalone sender (November 16, 2026)
+
+The sender is isolated from NPH's signing/completion implementation. No new
+signing callbacks, confirmation screens, or archive hooks are required. Build
+the backend once after updating this checkout, then run from the repository root:
+
+```powershell
+pnpm --filter @repo/backend build
+pnpm dms:return --local --watch
+```
+
+Watch mode checks for completed, stored final artifacts every two seconds and
+uses the existing durable return queue. It never marks a project completed or
+changes the notarization process. Sending begins after final bytes are available;
+there is no user confirmation. Keep this separate worker running for automatic
+returns. The existing minute cron remains unchanged.
+
+To send one completed handoff, use `pnpm dms:return --local --handoff <UUID>`.
+The script also exports `sendCompletedDocument(handoffId, { local: true })` and
+`close()` for a separate integration process. Repeated delivery is idempotent.
+`--local` permits HTTP only for a loopback receiver and changes NODE_ENV only in
+the script process; it does not modify the NPH application's runtime mode.
+For an HTTPS receiver, omit `--local`. Secrets are loaded from the existing
+backend environment and never passed as command arguments.
+
+### Certificate of Completion attachment
+
+The standalone worker also retrieves the Certificate of Completion PDF from
+the completed project's existing DocOnChain certificate API, using the ENP
+account and the configured organization fallback. It posts the certificate to
+`POST /api/v1/integrations/notario/document-returns/certificate`, signed with the
+same HMAC and dedicated receive credential. The certificate references the
+committed signed-PDF delivery ID. It is stored as a separate file on the same
+DMS record, visible through the existing record files/download interface.
+Neither PDF is merged, re-saved or substituted for the other. The final
+ENP-signed PDF remains the current source version.
+
+The signed PDF is sent immediately when ready. A certificate that is not yet
+available is retried every minute without confirmation. Projects without a
+DocOnChain certificate remain `awaiting_certificate`; no substitute certificate
+is generated. This does not add support for certificates from other providers.
+
+Keep `.cache/dms-certificates` on persistent private storage: it contains exact
+certificate snapshots, retry deadlines and verified receipts. A restart reuses
+the saved PDF; a lost receipt replays the same attachment. DMS serializes imports
+per record, rejects changed certificate bytes for an existing delivery, and
+never creates a new source version for a certificate. The scoped DMS read policy
+in `20261116090000_notario_certificate/migration.sql` is needed on installations
+using the existing RLS helpers; it is a no-op where those helpers are absent.
+
+Local verification used a clearly marked sample certificate on the existing
+verification record. Both PDFs downloaded from DMS matched their expected
+checksums; version 2 remained current. Missing-certificate retry, duplicate
+delivery and lost-receipt replay succeeded. Invalid signatures, wrong checksums,
+changed content and wrong record associations were rejected (401/400/409).
+Actual provider certificate retrieval after a genuine notarization is still
+unverified. No automated test suite was run.
+
 This extends Phase 2 `/partner/documents/rms` submissions. The legacy partner
 return format remains separate. Final PDF detection uses the completed QuickSign
 project linked to the submitted review file and its stored notarized artifact.
@@ -132,6 +190,33 @@ The additive migration was applied to the configured NPH database on November 14
 2026 after verifying its Phase 2 schema. All 18 return-table columns and the six
 table indexes (including primary keys) were verified. No schema push was run.
 
-No automated tests are added or run, per the user's instruction. Typechecking
-does not replace the cross-system walkthrough. Live secrets, deployment and the
-completed-document walkthrough remain activation steps.
+No automated test suites were added or run, per the user's instruction.
+
+### Local transport verification — November 16, 2026
+
+Configured the receiver on `localhost:3777` in the DMS `DIGI-PLUS-NEW` checkout,
+using its `digi_plus` database, a dedicated receive-only API key and a shared
+signing secret in ignored environment files. DMS's allowed hosts include the
+port. Fixed its multipart limit to accept the required two-part request while
+retaining the one-file/one-field limits.
+
+A clearly marked synthetic fixture was left in draft, then given a completed
+state and a stored final PDF solely to exercise the transport. The worker sent
+nothing in draft and automatically returned the ready PDF without confirmation.
+DMS preserved version 1 and made version 2 current. Downloaded bytes matched
+both expected SHA-256 hashes. Replaying the HTTP delivery returned the same
+receipt/version and did not create version 3. Extra multipart fields were rejected
+with HTTP 400, and an invalid signature with HTTP 401.
+
+The review fixture is titled `INTEGRATION VERIFICATION - NOT A LEGAL NOTARIZATION`
+and has DMS record ID `d0458eba-f981-4d98-a5d5-200dfb4a894f`. Its receipt has delivery
+ID `3d186c7e-6b92-4976-8678-8f5b617468af` and version ID
+`b6536bb3-99aa-49e7-9bf0-fe17e6d00537`. DMS recorded the successful PDF receipt;
+its separate OCR job failed. OCR is not required for storing or returning the PDF.
+No genuine signing/notarization ceremony was performed or verified.
+
+The local receiver and standalone watcher were started as hidden processes.
+Their PIDs are in `.cache/dms-return-server.pid` and `.cache/return-worker.pid`;
+logs are alongside them. These processes do not automatically survive a reboot.
+Restart the watcher with the command above. Production activation and a genuine
+notarization walkthrough remain separate from this local transport verification.

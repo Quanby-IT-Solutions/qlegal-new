@@ -19,10 +19,16 @@ describe("assertNotarizationSlotsOpen wiring", () => {
 		expect(appointmentsSource).toContain("assertNotarizationSlotsOpen")
 		expect(holdsSource).toContain("CONSULTATION_SLOT_TAKEN_MESSAGE")
 		expect(holdsSource).toContain("notarizationSlotConflicts")
+		expect(holdsSource).toContain("sessionMode: input.sessionMode")
+		expect(holdsSource).toContain("filterBookedHoldsForNotarizationLane")
 		expect(reviewSource.match(/assertNotarizationSlotsOpen\(/g)?.length).toBeGreaterThanOrEqual(4)
 		expect(appointmentsSource.match(/assertNotarizationSlotsOpen\(/g)?.length).toBeGreaterThanOrEqual(
 			1
 		)
+		expect(reviewSource).toContain("sessionMode: input.sessionMode")
+		expect(reviewSource).toContain("sessionMode: row.sessionMode")
+		expect(appointmentsSource).toContain("sessionMode: input.sessionMode")
+		expect(appointmentsSource).toContain("filterBookedForNotarizationLane")
 		expect(CONSULTATION_SLOT_TAKEN_MESSAGE).toContain("no longer available")
 	})
 })
