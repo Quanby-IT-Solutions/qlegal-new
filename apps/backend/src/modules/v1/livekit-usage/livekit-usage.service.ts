@@ -14,6 +14,8 @@ import {
 
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { isRecordingClaim } from "@/modules/v1/sessions/lib/recording-claim"
+import { egressEndedAt, egressHasEndedAt } from "@/modules/v1/sessions/lib/recording-egress-minutes"
 
 import {
 	billableMinutesFromSeconds,
@@ -196,31 +198,53 @@ export class LivekitUsageService {
 
 		if (inserted.length === 0) return
 
-		switch (event.event) {
-			case "participant_joined":
-				await this.onParticipantJoined(event)
-				break
-			case "participant_left":
-			case "participant_connection_aborted":
-				await this.onParticipantLeft(event)
-				break
-			case "room_finished":
-				await this.onRoomFinished(event)
-				break
-			case "egress_ended":
-				await this.onEgressEnded(event)
-				break
-			default:
-				break
+		try {
+			switch (event.event) {
+				case "participant_joined":
+					await this.onParticipantJoined(event)
+					break
+				case "participant_left":
+				case "participant_connection_aborted":
+					await this.onParticipantLeft(event)
+					break
+				case "room_finished":
+					await this.onRoomFinished(event)
+					break
+				case "egress_ended":
+					await this.onEgressEnded(event)
+					break
+				default:
+					break
+			}
+		} catch (error) {
+			// The dedupe row was written before handling. If the handler failed, remove it so
+			// LiveKit's retry of this event is processed instead of being dropped as a duplicate.
+			try {
+				await db.delete(livekitWebhookEvents).where(eq(livekitWebhookEvents.eventId, eventId))
+			} catch (cleanupError) {
+				const msg = cleanupError instanceof Error ? cleanupError.message : String(cleanupError)
+				this.log.error(
+					`LiveKit webhook ${eventId}: handler failed and the dedupe row could not be removed (${msg}); the retry will be ignored`
+				)
+			}
+			throw error
 		}
 	}
 
-	async finalizeRoomUsage(sessionRoomId: string, finalizedAt = new Date()): Promise<void> {
+	async finalizeRoomUsage(
+		sessionRoomId: string,
+		finalizedAt = new Date(),
+		opts: {
+			/** When the still-open recording segment really ended (egress end), if known. */
+			openSegmentEndedAt?: Date | null
+		} = {}
+	): Promise<void> {
 		const [room] = await db
 			.select({
 				id: sessionRooms.id,
 				appointmentId: sessionRooms.appointmentId,
 				enpUserId: appointments.enpUserId,
+				recordingEgressId: sessionRooms.recordingEgressId,
 				recordingStartedAt: sessionRooms.recordingStartedAt,
 				recordingStoppedAt: sessionRooms.recordingStoppedAt,
 				recordingPriorEgressMinutes: sessionRooms.recordingPriorEgressMinutes,
@@ -275,10 +299,21 @@ export class LivekitUsageService {
 
 		// Every segment of the appointment's room, across reschedule runs: earlier segments are
 		// carried in recordingPriorEgressMinutes, the current one comes from its start and stop.
+		// A segment that is still open (its finalize failed or has not run) is billed up to its
+		// real end: the egress end time when known, else when the room closed. It is never 0.
+		// A claim placeholder has no egress behind it, so it adds nothing.
+		const hasRealOpenSegment = Boolean(
+			room.recordingStartedAt &&
+			!room.recordingStoppedAt &&
+			room.recordingEgressId &&
+			!isRecordingClaim(room.recordingEgressId)
+		)
 		const egressBillableMinutes = totalEgressBillableMinutes({
 			priorMinutes: room.recordingPriorEgressMinutes,
 			startedAt: room.recordingStartedAt,
-			stoppedAt: room.recordingStoppedAt,
+			stoppedAt:
+				room.recordingStoppedAt ??
+				(hasRealOpenSegment ? (opts.openSegmentEndedAt ?? closeAt) : null),
 		})
 
 		const rates = liveKitCostRatesFromEnv()
@@ -619,6 +654,7 @@ export class LivekitUsageService {
 
 		const [room] = await db
 			.select({
+				recordingEgressId: sessionRooms.recordingEgressId,
 				recordingStartedAt: sessionRooms.recordingStartedAt,
 				recordingStoppedAt: sessionRooms.recordingStoppedAt,
 				recordingPriorEgressMinutes: sessionRooms.recordingPriorEgressMinutes,
@@ -628,11 +664,25 @@ export class LivekitUsageService {
 			.limit(1)
 
 		if (!room) return
+		// A room has several egress segments over time. Only the event of the CURRENT egress may
+		// touch the current segment; an older one (already banked, or a retry) is ignored so it
+		// cannot stamp its end time onto a newer segment.
+		const eventEgressId = event.egressInfo?.egressId
+		if (eventEgressId && room.recordingEgressId !== eventEgressId) {
+			this.log.log(
+				`Ignoring egress_ended for ${eventEgressId} on room ${resolved.sessionRoomId}: current egress is ${room.recordingEgressId ?? "none"}`
+			)
+			return
+		}
 		// The slot may already be released (the finalize ran first), which clears the current
 		// segment but banks its minutes. Only skip when there is nothing to bill at all.
 		if (!room.recordingStartedAt && !(Number(room.recordingPriorEgressMinutes) > 0)) return
 
-		const stoppedAt = room.recordingStoppedAt ?? webhookEventTime(event)
+		const stoppedAt =
+			room.recordingStoppedAt ??
+			(egressHasEndedAt(event.egressInfo)
+				? egressEndedAt(event.egressInfo, room.recordingStartedAt, webhookEventTime(event))
+				: webhookEventTime(event))
 		const egressBillableMinutes = totalEgressBillableMinutes({
 			priorMinutes: room.recordingPriorEgressMinutes,
 			startedAt: room.recordingStartedAt,

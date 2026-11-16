@@ -5,6 +5,7 @@ import { LivekitUsageService } from "./livekit-usage.service"
 const mockInsert = jest.fn()
 const mockSelect = jest.fn()
 const mockUpdate = jest.fn()
+const mockDelete = jest.fn()
 
 jest.mock("./lib/livekit-cost", () => ({
 	billableMinutesFromDateRange: jest.fn(() => 2),
@@ -63,6 +64,7 @@ jest.mock("@repo/db/schema", () => ({
 	sessionRooms: {
 		id: "session_rooms.id",
 		appointmentId: "session_rooms.appointment_id",
+		recordingEgressId: "session_rooms.recording_egress_id",
 		recordingStartedAt: "session_rooms.recording_started_at",
 		recordingStoppedAt: "session_rooms.recording_stopped_at",
 		recordingPriorEgressMinutes: "session_rooms.recording_prior_egress_minutes",
@@ -76,6 +78,7 @@ jest.mock("@/common/database/database.client", () => ({
 		insert: (...args: unknown[]) => mockInsert(...args),
 		select: (...args: unknown[]) => mockSelect(...args),
 		update: (...args: unknown[]) => mockUpdate(...args),
+		delete: (...args: unknown[]) => mockDelete(...args),
 	},
 }))
 
@@ -205,6 +208,67 @@ describe("LivekitUsageService webhook flow", () => {
 		)
 
 		expect(finalizeSpy).toHaveBeenCalledWith("room-1", expect.any(Date))
+	})
+})
+
+describe("LivekitUsageService webhook retry", () => {
+	let service: LivekitUsageService
+	const dedupeInsert = () => ({
+		values: jest.fn().mockReturnValue({
+			onConflictDoNothing: jest.fn().mockReturnValue({
+				returning: jest.fn().mockResolvedValue([{ eventId: "EV_test" }]),
+			}),
+		}),
+	})
+
+	beforeEach(() => {
+		jest.clearAllMocks()
+		service = new LivekitUsageService()
+		mockResolve.mockResolvedValue({
+			appointmentId: "apt-1",
+			sessionRoomId: "room-1",
+			enpUserId: "enp-1",
+		})
+	})
+
+	it("removes the dedupe row and rethrows when the handler fails, so LiveKit's retry is handled", async () => {
+		const deleteWhere = jest.fn().mockResolvedValue(undefined)
+		mockDelete.mockReturnValue({ where: deleteWhere })
+		mockInsert
+			.mockReturnValueOnce(dedupeInsert())
+			.mockReturnValueOnce({ values: jest.fn().mockRejectedValue(new Error("db down")) })
+
+		await expect(service.handleWebhookEvent(baseEvent())).rejects.toThrow("db down")
+
+		expect(mockDelete).toHaveBeenCalledTimes(1)
+		expect(deleteWhere).toHaveBeenCalledTimes(1)
+
+		// The retry is not dropped as a duplicate: it is handled and succeeds.
+		const participantValues = jest.fn().mockResolvedValue(undefined)
+		mockInsert
+			.mockReturnValueOnce(dedupeInsert())
+			.mockReturnValueOnce({ values: participantValues })
+		await expect(service.handleWebhookEvent(baseEvent())).resolves.toBeUndefined()
+		expect(participantValues).toHaveBeenCalledTimes(1)
+	})
+
+	it("keeps the dedupe row when the handler succeeds", async () => {
+		mockInsert
+			.mockReturnValueOnce(dedupeInsert())
+			.mockReturnValueOnce({ values: jest.fn().mockResolvedValue(undefined) })
+
+		await service.handleWebhookEvent(baseEvent())
+
+		expect(mockDelete).not.toHaveBeenCalled()
+	})
+
+	it("still surfaces the original error if removing the dedupe row also fails", async () => {
+		mockDelete.mockReturnValue({ where: jest.fn().mockRejectedValue(new Error("delete failed")) })
+		mockInsert
+			.mockReturnValueOnce(dedupeInsert())
+			.mockReturnValueOnce({ values: jest.fn().mockRejectedValue(new Error("db down")) })
+
+		await expect(service.handleWebhookEvent(baseEvent())).rejects.toThrow("db down")
 	})
 })
 
@@ -416,5 +480,142 @@ describe("LivekitUsageService egress minutes across segments and runs", () => {
 		})
 		expect(insertedValues).toBeNull()
 		expect(usageSet).not.toHaveBeenCalled()
+	})
+
+	describe("an open segment gets a real end", () => {
+		it("bills an open segment up to the room's close, never 0", async () => {
+			installSelect({
+				...baseRoom,
+				recordingEgressId: "egress-1",
+				recordingStartedAt: at("01:00:00"),
+				recordingStoppedAt: null,
+				recordingPriorEgressMinutes: 0,
+			})
+			await service.finalizeRoomUsage("room-1", at("03:00:00"))
+			expect(insertedValues).toMatchObject({ egressBillableMinutes: 120 })
+		})
+
+		it("uses the egress end time when it is known", async () => {
+			installSelect({
+				...baseRoom,
+				recordingEgressId: "egress-1",
+				recordingStartedAt: at("01:00:00"),
+				recordingStoppedAt: null,
+				recordingPriorEgressMinutes: 10,
+			})
+			await service.finalizeRoomUsage("room-1", at("03:00:00"), {
+				openSegmentEndedAt: at("01:30:00"),
+			})
+			expect(insertedValues).toMatchObject({ egressBillableMinutes: 40 })
+		})
+
+		it("adds nothing for a claim placeholder that never became an egress", async () => {
+			installSelect({
+				...baseRoom,
+				recordingEgressId: "claiming:abc",
+				recordingStartedAt: at("01:00:00"),
+				recordingStoppedAt: null,
+				recordingPriorEgressMinutes: 7,
+			})
+			await service.finalizeRoomUsage("room-1", at("03:00:00"))
+			expect(insertedValues).toMatchObject({ egressBillableMinutes: 7 })
+		})
+	})
+
+	describe("egress_ended only touches the current segment", () => {
+		const ns = (iso: string) => BigInt(new Date(iso).getTime()) * 1_000_000n
+		async function egressEnded(
+			room: Record<string, unknown>,
+			egressInfo: Record<string, unknown> | undefined,
+			createdAt = 1_700_000_000n
+		) {
+			mockResolve.mockResolvedValue({
+				appointmentId: "apt-1",
+				sessionRoomId: "room-1",
+				enpUserId: "enp-1",
+			})
+			installSelect(room)
+			const usageValues: Array<Record<string, unknown>> = []
+			mockInsert.mockReset()
+			mockInsert
+				.mockReturnValueOnce({
+					values: () => ({
+						onConflictDoNothing: () => ({
+							returning: () => Promise.resolve([{ eventId: "EV_e2" }]),
+						}),
+					}),
+				})
+				.mockReturnValue({
+					values: (v: Record<string, unknown>) => {
+						usageValues.push(v)
+						return { onConflictDoUpdate: () => Promise.resolve() }
+					},
+				})
+			await service.handleWebhookEvent({
+				id: "EV_e2",
+				event: "egress_ended",
+				createdAt,
+				room: { name: "qlegal-apt-apt-1", sid: "RM_1" },
+				egressInfo,
+			} as never)
+			return usageValues
+		}
+
+		it("ignores an event of an older egress: it cannot set the current segment's end", async () => {
+			const writes = await egressEnded(
+				{
+					recordingEgressId: "egress-2",
+					recordingStartedAt: at("05:00:00"),
+					recordingStoppedAt: null,
+					recordingPriorEgressMinutes: 30,
+				},
+				{ egressId: "egress-1", endedAt: ns("2026-11-14T01:30:00.000Z") },
+				BigInt(at("05:40:00").getTime() / 1000)
+			)
+			expect(writes).toHaveLength(0)
+		})
+
+		it("ignores an event for an egress the room no longer holds (already banked)", async () => {
+			const writes = await egressEnded(
+				{
+					recordingEgressId: null,
+					recordingStartedAt: null,
+					recordingStoppedAt: null,
+					recordingPriorEgressMinutes: 45,
+				},
+				{ egressId: "egress-1" }
+			)
+			expect(writes).toHaveLength(0)
+		})
+
+		it("the current egress's event ends the segment at the egress end time, not the webhook time", async () => {
+			const writes = await egressEnded(
+				{
+					recordingEgressId: "egress-2",
+					recordingStartedAt: at("02:00:00"),
+					recordingStoppedAt: null,
+					recordingPriorEgressMinutes: 5,
+				},
+				{ egressId: "egress-2", endedAt: ns("2026-11-14T02:20:00.000Z") },
+				// The webhook is delivered an hour later.
+				BigInt(at("03:20:00").getTime() / 1000)
+			)
+			expect(writes).toHaveLength(1)
+			expect(writes[0]).toMatchObject({ egressBillableMinutes: 25 })
+		})
+
+		it("falls back to the webhook time when the egress carries no end time", async () => {
+			const writes = await egressEnded(
+				{
+					recordingEgressId: "egress-2",
+					recordingStartedAt: at("02:00:00"),
+					recordingStoppedAt: null,
+					recordingPriorEgressMinutes: 0,
+				},
+				{ egressId: "egress-2" },
+				BigInt(at("02:10:00").getTime() / 1000)
+			)
+			expect(writes[0]).toMatchObject({ egressBillableMinutes: 10 })
+		})
 	})
 })
