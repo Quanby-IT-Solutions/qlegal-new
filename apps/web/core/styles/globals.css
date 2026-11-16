@@ -390,29 +390,9 @@ button[data-guide-state="current"] {
 	color: var(--color-primary-foreground);
 }
 
-.guide-arrow {
-	animation: guide-nudge 900ms ease-in-out infinite;
-}
-
-.guide-arrow-down {
-	animation: guide-nudge-y 900ms ease-in-out infinite;
-}
-
 @keyframes guide-pulse {
 	50% {
 		box-shadow: 0 0 0 14px color-mix(in oklab, var(--color-primary) 18%, transparent);
-	}
-}
-
-@keyframes guide-nudge {
-	50% {
-		transform: translateX(5px);
-	}
-}
-
-@keyframes guide-nudge-y {
-	50% {
-		transform: translateY(4px);
 	}
 }
 
@@ -421,8 +401,6 @@ button[data-guide-state="current"] {
 		transition: none;
 	}
 
-	.guide-arrow,
-	.guide-arrow-down,
 	button[data-guide-state="current"] {
 		animation: none;
 	}
