@@ -17,7 +17,6 @@ function entry(
 		id,
 		firstName,
 		lastName: "Cruz",
-		email: `${id}@example.com`,
 		city: "Manila",
 		province: "Metro Manila",
 		specializations: [],

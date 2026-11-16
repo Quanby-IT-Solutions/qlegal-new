@@ -906,7 +906,7 @@ export class AppointmentsService {
 				userId: enpProfiles.userId,
 				firstName: enpProfiles.firstName,
 				lastName: enpProfiles.lastName,
-				email: users.email,
+				// No email here on purpose: the directory is public (see NotaryDirectoryEntrySchema).
 				image: users.image,
 				cityProvince: enpProfiles.cityProvince,
 				specializations: enpProfiles.directorySpecializations,
@@ -941,7 +941,6 @@ export class AppointmentsService {
 				id: r.userId,
 				firstName: r.firstName,
 				lastName: r.lastName,
-				email: r.email,
 				city,
 				province,
 				specializations: (r.specializations ?? []) as NotaryDirectoryEntry["specializations"],
@@ -1270,7 +1269,6 @@ export class AppointmentsService {
 				userId: enpProfiles.userId,
 				firstName: enpProfiles.firstName,
 				lastName: enpProfiles.lastName,
-				email: users.email,
 				cityProvince: enpProfiles.cityProvince,
 				expiresAt: enpProfiles.bookingInviteExpiresAt,
 			})
@@ -1304,7 +1302,6 @@ export class AppointmentsService {
 			enpId: row.userId,
 			firstName: row.firstName,
 			lastName: row.lastName,
-			email: row.email,
 			city,
 			province,
 		}
@@ -3490,6 +3487,7 @@ export class AppointmentsService {
 				sizeBytes: fileObjects.sizeBytes,
 				s3Key: fileObjects.s3Key,
 				displayName: appointmentDocuments.displayName,
+				recordingSessionSeq: appointmentDocuments.recordingSessionSeq,
 			})
 			.from(appointmentDocuments)
 			.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
@@ -3537,6 +3535,7 @@ export class AppointmentsService {
 				fileName,
 				accessUntil: dateToIsoOrEpoch(accessUntil),
 				extensionProofStatus: extensionStatuses.get(`${appointmentId}:${r.fileObjectId}`) ?? null,
+				sessionRun: r.recordingSessionSeq ?? 1,
 			}
 			if (sizeBytes !== undefined) out.sizeBytes = sizeBytes
 			return out
@@ -3721,6 +3720,7 @@ export class AppointmentsService {
 				sizeBytes: fileObjects.sizeBytes,
 				s3Key: fileObjects.s3Key,
 				displayName: appointmentDocuments.displayName,
+				recordingSessionSeq: appointmentDocuments.recordingSessionSeq,
 			})
 			.from(appointmentDocuments)
 			.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
@@ -3769,6 +3769,7 @@ export class AppointmentsService {
 				fileName,
 				accessUntil: dateToIsoOrEpoch(accessUntil),
 				extensionProofStatus: extensionStatuses.get(`${r.appointmentId}:${r.fileObjectId}`) ?? null,
+				sessionRun: r.recordingSessionSeq ?? 1,
 			}
 			if (sizeBytes !== undefined) out.sizeBytes = sizeBytes
 			return out

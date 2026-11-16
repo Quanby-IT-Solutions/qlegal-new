@@ -918,4 +918,19 @@ export class AppointmentsController {
 			}
 		)
 	}
+
+	@UseGuards(QlegalSessionGuard, RoleGuard)
+	@Roles("admin", "super_admin")
+	@Implement(v1.appointment.adminMarkRecordingAccessExtensionRefunded)
+	async adminMarkRecordingAccessExtensionRefunded(@Session() session: UserSession) {
+		return implement(v1.appointment.adminMarkRecordingAccessExtensionRefunded).handler(
+			async ({ input, context }) => {
+				const qlegal = resolveQlegalContext(context, session)
+				return this.recordingAccessExtensions.adminMarkRefunded(
+					input.paymentIntentId,
+					qlegal.userId
+				)
+			}
+		)
+	}
 }

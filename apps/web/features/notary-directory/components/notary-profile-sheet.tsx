@@ -104,10 +104,6 @@ export function NotaryProfileSheet({
 							<span className="font-medium">₱{notary.baseFee.toLocaleString()}</span>
 						</div>
 						<div className="flex justify-between">
-							<span className="text-muted-foreground">Email</span>
-							<span className="text-xs">{notary.email}</span>
-						</div>
-						<div className="flex justify-between">
 							<span className="text-muted-foreground">Phone</span>
 							<span className="text-xs">{notary.phone}</span>
 						</div>
