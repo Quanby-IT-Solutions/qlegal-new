@@ -1,6 +1,9 @@
+import { Logger } from "@nestjs/common"
 import type { WebhookEvent } from "livekit-server-sdk"
 
 import { LivekitUsageService } from "./livekit-usage.service"
+
+const ns = (iso: string) => BigInt(new Date(iso).getTime()) * 1_000_000n
 
 const mockInsert = jest.fn()
 const mockSelect = jest.fn()
@@ -394,6 +397,7 @@ describe("LivekitUsageService egress minutes across segments and runs", () => {
 			enpUserId: "enp-1",
 		})
 		installSelect({
+			recordingEgressId: "egress-9",
 			recordingStartedAt: at("02:00:00"),
 			recordingStoppedAt: at("02:15:00"),
 			recordingPriorEgressMinutes: 16,
@@ -422,12 +426,16 @@ describe("LivekitUsageService egress minutes across segments and runs", () => {
 			event: "egress_ended",
 			createdAt: 1_700_000_000n,
 			room: { name: "qlegal-apt-apt-1", sid: "RM_1" },
+			egressInfo: { egressId: "egress-9" },
 		} as never)
 		expect(insertedValues).toMatchObject({ egressBillableMinutes: 31 })
 		expect(usageSet).toHaveBeenCalledWith(expect.objectContaining({ egressBillableMinutes: 31 }))
 	})
 
-	async function runEgressEnded(room: Record<string, unknown>) {
+	async function runEgressEnded(
+		room: Record<string, unknown>,
+		egressInfo: Record<string, unknown> | undefined = { egressId: "egress-9" }
+	) {
 		mockResolve.mockResolvedValue({
 			appointmentId: "apt-1",
 			sessionRoomId: "room-1",
@@ -435,6 +443,8 @@ describe("LivekitUsageService egress minutes across segments and runs", () => {
 		})
 		installSelect(room)
 		const usageSet = jest.fn()
+		// Drop any unused queued results from an earlier test (an ignored event never reaches the upsert).
+		mockInsert.mockReset()
 		mockInsert
 			.mockReturnValueOnce({
 				values: () => ({
@@ -457,23 +467,55 @@ describe("LivekitUsageService egress minutes across segments and runs", () => {
 			event: "egress_ended",
 			createdAt: 1_700_000_000n,
 			room: { name: "qlegal-apt-apt-1", sid: "RM_1" },
+			egressInfo,
 		} as never)
 		return usageSet
 	}
 
-	it("still records the banked minutes on egress_ended after the slot was released", async () => {
+	it("ignores egress_ended for an egress the room no longer holds, even with banked minutes", async () => {
+		insertedValues = null
 		const usageSet = await runEgressEnded({
+			recordingEgressId: null,
 			recordingStartedAt: null,
 			recordingStoppedAt: null,
 			recordingPriorEgressMinutes: 45,
 		})
-		expect(insertedValues).toMatchObject({ egressBillableMinutes: 45 })
-		expect(usageSet).toHaveBeenCalledWith(expect.objectContaining({ egressBillableMinutes: 45 }))
+		expect(insertedValues).toBeNull()
+		expect(usageSet).not.toHaveBeenCalled()
 	})
 
-	it("writes nothing on egress_ended when no segment ever ran", async () => {
+	it("ignores an egress_ended with no egress id instead of applying it to the current segment", async () => {
+		insertedValues = null
+		const warn = jest.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined)
+		const usageSet = await runEgressEnded(
+			{
+				recordingEgressId: "egress-9",
+				recordingStartedAt: at("02:00:00"),
+				recordingStoppedAt: null,
+				recordingPriorEgressMinutes: 5,
+			},
+			{}
+		)
+		expect(insertedValues).toBeNull()
+		expect(usageSet).not.toHaveBeenCalled()
+		expect(warn).toHaveBeenCalledWith(expect.stringContaining("no egressId"))
+		const noId = await runEgressEnded(
+			{
+				recordingEgressId: "egress-9",
+				recordingStartedAt: at("02:00:00"),
+				recordingStoppedAt: null,
+				recordingPriorEgressMinutes: 5,
+			},
+			{ endedAt: ns("2026-11-14T02:20:00.000Z") }
+		)
+		expect(noId).not.toHaveBeenCalled()
+		warn.mockRestore()
+	})
+
+	it("writes nothing on egress_ended when the current egress has no start", async () => {
 		insertedValues = null
 		const usageSet = await runEgressEnded({
+			recordingEgressId: "egress-9",
 			recordingStartedAt: null,
 			recordingStoppedAt: null,
 			recordingPriorEgressMinutes: 0,
@@ -523,7 +565,6 @@ describe("LivekitUsageService egress minutes across segments and runs", () => {
 	})
 
 	describe("egress_ended only touches the current segment", () => {
-		const ns = (iso: string) => BigInt(new Date(iso).getTime()) * 1_000_000n
 		async function egressEnded(
 			room: Record<string, unknown>,
 			egressInfo: Record<string, unknown> | undefined,

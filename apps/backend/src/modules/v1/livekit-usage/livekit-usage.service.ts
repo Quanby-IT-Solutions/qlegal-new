@@ -652,6 +652,7 @@ export class LivekitUsageService {
 		const resolved = await resolveAppointmentRoom(roomName)
 		if (!resolved) return
 
+		const eventEgressId = event.egressInfo?.egressId
 		const [room] = await db
 			.select({
 				recordingEgressId: sessionRooms.recordingEgressId,
@@ -666,17 +667,22 @@ export class LivekitUsageService {
 		if (!room) return
 		// A room has several egress segments over time. Only the event of the CURRENT egress may
 		// touch the current segment; an older one (already banked, or a retry) is ignored so it
-		// cannot stamp its end time onto a newer segment.
-		const eventEgressId = event.egressInfo?.egressId
-		if (eventEgressId && room.recordingEgressId !== eventEgressId) {
+		// cannot stamp its end time onto a newer segment. An event with no egress id cannot be
+		// attributed to any segment, so it is ignored too (never applied to the current one).
+		if (!eventEgressId) {
+			this.log.warn(
+				`Ignoring egress_ended with no egressId on room ${resolved.sessionRoomId}: cannot attribute it to a segment`
+			)
+			return
+		}
+		if (room.recordingEgressId !== eventEgressId) {
 			this.log.log(
 				`Ignoring egress_ended for ${eventEgressId} on room ${resolved.sessionRoomId}: current egress is ${room.recordingEgressId ?? "none"}`
 			)
 			return
 		}
-		// The slot may already be released (the finalize ran first), which clears the current
-		// segment but banks its minutes. Only skip when there is nothing to bill at all.
-		if (!room.recordingStartedAt && !(Number(room.recordingPriorEgressMinutes) > 0)) return
+		// The current egress always has a start; without one there is nothing to bill.
+		if (!room.recordingStartedAt) return
 
 		const stoppedAt =
 			room.recordingStoppedAt ??
