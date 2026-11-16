@@ -111,7 +111,7 @@ export function ConsultationLawyerCard({
 								</Badge>
 							) : null}
 							{lawyer.isOnline ? (
-								<span className="inline-flex items-center gap-1.5 text-sm font-medium whitespace-nowrap text-emerald-600">
+								<span className="inline-flex items-center gap-1.5 text-sm font-medium whitespace-nowrap text-emerald-700 dark:text-emerald-300">
 									<span className="relative flex size-2" aria-hidden>
 										<span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-75 motion-reduce:hidden" />
 										<span className="relative inline-flex size-2 rounded-full bg-emerald-500" />

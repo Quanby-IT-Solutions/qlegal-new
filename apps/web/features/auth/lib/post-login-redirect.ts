@@ -42,6 +42,11 @@ export function isProfileChatReturn(path: string | null | undefined): boolean {
 	const query = queryIndex === -1 ? "" : safe.slice(queryIndex + 1)
 	const params = new URLSearchParams(query)
 	if (pathname === "/consultation") return Boolean(params.get("chat")?.trim())
+	// `/u/{id}?action=message|book` reopens Message or Book on a public profile after sign-in.
+	if (/^\/u\/[^/]+$/.test(pathname)) {
+		const action = params.get("action")
+		return action === "message" || action === "book"
+	}
 	// `/messages?with=` is the path printed on QR codes already in circulation.
 	if (
 		pathname !== "/qchat" &&

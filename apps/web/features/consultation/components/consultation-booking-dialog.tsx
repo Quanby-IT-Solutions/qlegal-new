@@ -34,6 +34,12 @@ interface ConsultationBookingDialogProps {
 	selection: ConsultationBookingSelection | null
 	isLoggedIn: boolean
 	purpose?: BookingPurpose
+	/**
+	 * Where a guest comes back to after signing up or logging in (a same-site path). Without it the
+	 * dialog behaves exactly as it always has: guests go on to the upload step. The public profile
+	 * page `/u/{userId}` sets it so the booking is finished on the page it started from.
+	 */
+	returnHref?: string
 	onOpenChange: (open: boolean) => void
 }
 
@@ -55,6 +61,7 @@ function ConsultationBookingDialogContent({
 	selection,
 	isLoggedIn,
 	purpose = "consultation",
+	returnHref,
 	onOpenChange,
 }: ConsultationBookingDialogProps) {
 	const router = useRouter()
@@ -75,7 +82,8 @@ function ConsultationBookingDialogContent({
 			durationMinutes: selection.durationMinutes,
 			purpose,
 		})
-		const href = kind === "booking" ? bookingHref : consultationAuthHref(kind, bookingHref)
+		const href =
+			kind === "booking" ? bookingHref : consultationAuthHref(kind, returnHref ?? bookingHref)
 		router.push(href as Route)
 	}
 
@@ -139,9 +147,11 @@ function ConsultationBookingDialogContent({
 							<div className="space-y-3">
 								<p className="text-muted-foreground text-center text-xs">
 									Create a free account or log in to confirm this schedule. We&apos;ll bring you{" "}
-									{isNotarization
-										? "directly to upload your notarization documents for this ENP."
-										: "right back to finish booking with this lawyer."}
+									{returnHref
+										? "right back to this page to finish booking."
+										: isNotarization
+											? "directly to upload your notarization documents for this ENP."
+											: "right back to finish booking with this lawyer."}
 								</p>
 								<div className="flex flex-col gap-2 sm:flex-row">
 									<Button
