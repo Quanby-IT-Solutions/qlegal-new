@@ -45,8 +45,11 @@ function request(ip: string, forwardedFor?: string): Request {
 	return {
 		headers: forwardedFor ? { "x-forwarded-for": forwardedFor } : {},
 		socket: { remoteAddress: ip },
+		res: { setHeader: jest.fn() },
 	} as unknown as Request
 }
+
+const setHeaderOf = (req: Request) => (req.res as unknown as { setHeader: jest.Mock }).setHeader
 
 function setup() {
 	const limiter = new SlidingWindowRateLimitService({ getClient: () => null } as never)
@@ -217,5 +220,68 @@ describe("publicProfile.online rate limit", () => {
 		await expect(callOnline(request("10.0.0.9", "203.0.113.6"))).resolves.toEqual({
 			isOnline: true,
 		})
+	})
+})
+
+describe("publicProfile.online misses and caching", () => {
+	beforeEach(() => {
+		jest.useFakeTimers({ now: new Date("2026-11-16T00:00:00.000Z") })
+	})
+	afterEach(() => {
+		jest.useRealTimers()
+	})
+
+	const notFound = async () => {
+		const { ORPCError } = jest.requireMock("@orpc/server") as {
+			ORPCError: new (code: string, options?: { message?: string }) => Error
+		}
+		throw new ORPCError("NOT_FOUND", { message: "This page isn't available." })
+	}
+
+	it("charges a NOT_FOUND to the page bucket, so /online is no cheaper an id oracle than get", async () => {
+		const { call, callOnline, service } = setup()
+		service.online.mockImplementation(notFound)
+		for (let i = 0; i < LIMIT; i += 1) {
+			await expect(callOnline(request("10.0.0.1"), `usr_probe_${i}`)).rejects.toMatchObject({
+				code: "NOT_FOUND",
+			})
+		}
+		// The page budget is spent: the next probe through either route is a 429, not a 404.
+		await expect(callOnline(request("10.0.0.1"), "usr_probe_x")).rejects.toMatchObject({
+			code: "TOO_MANY_REQUESTS",
+		})
+		await expect(call(request("10.0.0.1"))).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" })
+		// Another address is unaffected.
+		await expect(call(request("10.0.0.2"))).resolves.toEqual({ id: "usr_a" })
+	})
+
+	it("does not charge the page bucket for a found profile", async () => {
+		const { call, callOnline } = setup()
+		for (let i = 0; i < LIMIT + 1; i += 1) await callOnline(request("10.0.0.1"))
+		await expect(call(request("10.0.0.1"))).resolves.toEqual({ id: "usr_a" })
+	})
+
+	it("sends Cache-Control: no-store on a hit, a miss and a 429", async () => {
+		const { callOnline, service } = setup()
+		const hit = request("10.0.0.3")
+		await callOnline(hit)
+		expect(setHeaderOf(hit)).toHaveBeenCalledWith("Cache-Control", "no-store")
+
+		service.online.mockImplementation(notFound)
+		const miss = request("10.0.0.4")
+		await expect(callOnline(miss)).rejects.toMatchObject({ code: "NOT_FOUND" })
+		expect(setHeaderOf(miss)).toHaveBeenCalledWith("Cache-Control", "no-store")
+
+		for (let i = 0; i < 5; i += 1) await callOnline(request("10.0.0.5")).catch(() => undefined)
+		const limited = request("10.0.0.5")
+		await expect(callOnline(limited)).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" })
+		expect(setHeaderOf(limited)).toHaveBeenCalledWith("Cache-Control", "no-store")
+	})
+
+	it("get does not send no-store (its profile is cacheable)", async () => {
+		const { call } = setup()
+		const req = request("10.0.0.6")
+		await call(req)
+		expect(setHeaderOf(req)).not.toHaveBeenCalled()
 	})
 })

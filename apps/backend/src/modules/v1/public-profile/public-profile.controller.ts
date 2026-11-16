@@ -1,6 +1,6 @@
 import { Controller, Req } from "@nestjs/common"
 import { Implement } from "@orpc/nest"
-import { implement } from "@orpc/server"
+import { implement, ORPCError } from "@orpc/server"
 import { AllowAnonymous } from "@thallesp/nestjs-better-auth"
 import type { Request } from "express"
 
@@ -42,13 +42,26 @@ export class PublicProfileController {
 		})
 	}
 
-	/** Its own bucket (`public-profile-online`) and its own, higher limit: polling is cheap and frequent. */
+	/**
+	 * Its own bucket (`public-profile-online`) and its own, higher limit: polling a real page is cheap
+	 * and frequent. A miss is not: a NOT_FOUND is also charged to the page bucket, so probing ids
+	 * through `/online` costs exactly what probing them through `get` costs. Never cached.
+	 */
 	@AllowAnonymous()
 	@Implement(v1.publicProfile.online)
 	async online(@Req() req: Request) {
 		return implement(v1.publicProfile.online).handler(async ({ input }) => {
+			// Live state: no browser, proxy or CDN may keep it, whatever the outcome.
+			req.res?.setHeader("Cache-Control", "no-store")
 			await this.limit(req, "public-profile-online", env.PUBLIC_PROFILE_ONLINE_RATE_LIMIT_PER_IP)
-			return this.service.online(input.id)
+			try {
+				return await this.service.online(input.id)
+			} catch (error) {
+				if (error instanceof ORPCError && error.code === "NOT_FOUND") {
+					await this.limit(req, "public-profile", env.PUBLIC_PROFILE_RATE_LIMIT_PER_IP)
+				}
+				throw error
+			}
 		})
 	}
 }
