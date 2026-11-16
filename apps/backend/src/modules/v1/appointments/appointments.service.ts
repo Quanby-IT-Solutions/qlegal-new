@@ -1100,12 +1100,7 @@ export class AppointmentsService {
 				: input.bookedHolds.filter(hold => hold.inclusiveEnd),
 			candidateHoldMinutes: isConsultation ? CONSULTATION_BOOKING_HOLD_MINUTES : undefined,
 			candidateInclusiveEnd: isConsultation,
-			availableByDate: effectiveAvailabilityForOpenSlots(
-				saved,
-				fromDateKey,
-				toDateKey,
-				weekly
-			),
+			availableByDate: effectiveAvailabilityForOpenSlots(saved, fromDateKey, toDateKey, weekly),
 		})
 
 		return {
@@ -3409,6 +3404,7 @@ export class AppointmentsService {
 				sizeBytes: fileObjects.sizeBytes,
 				s3Key: fileObjects.s3Key,
 				displayName: appointmentDocuments.displayName,
+				recordingSessionSeq: appointmentDocuments.recordingSessionSeq,
 			})
 			.from(appointmentDocuments)
 			.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
@@ -3456,6 +3452,7 @@ export class AppointmentsService {
 				fileName,
 				accessUntil: dateToIsoOrEpoch(accessUntil),
 				extensionProofStatus: extensionStatuses.get(`${appointmentId}:${r.fileObjectId}`) ?? null,
+				sessionRun: r.recordingSessionSeq ?? 1,
 			}
 			if (sizeBytes !== undefined) out.sizeBytes = sizeBytes
 			return out
@@ -3640,6 +3637,7 @@ export class AppointmentsService {
 				sizeBytes: fileObjects.sizeBytes,
 				s3Key: fileObjects.s3Key,
 				displayName: appointmentDocuments.displayName,
+				recordingSessionSeq: appointmentDocuments.recordingSessionSeq,
 			})
 			.from(appointmentDocuments)
 			.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
@@ -3688,6 +3686,7 @@ export class AppointmentsService {
 				fileName,
 				accessUntil: dateToIsoOrEpoch(accessUntil),
 				extensionProofStatus: extensionStatuses.get(`${r.appointmentId}:${r.fileObjectId}`) ?? null,
+				sessionRun: r.recordingSessionSeq ?? 1,
 			}
 			if (sizeBytes !== undefined) out.sizeBytes = sizeBytes
 			return out

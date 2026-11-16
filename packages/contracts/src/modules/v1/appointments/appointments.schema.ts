@@ -497,6 +497,11 @@ export const MeetingRecordingSchema = z.object({
 	accessUntil: z.string(),
 	/** Open extension request status for this recording, if any. */
 	extensionProofStatus: RecordingAccessExtensionProofStatusEnum.nullable().optional(),
+	/**
+	 * Which run of the appointment's meeting this was recorded in (1 = first meeting). A reschedule
+	 * starts the next run, so its recordings are never mixed into the earlier run's segments.
+	 */
+	sessionRun: z.number().int().positive().optional(),
 })
 
 export const RecordingAccessExtensionSummarySchema = z.object({

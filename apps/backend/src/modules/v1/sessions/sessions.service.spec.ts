@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
+import { PgDialect } from "drizzle-orm/pg-core"
 
 import type { ContentFilterService } from "@/common/content-filter/content-filter.service"
 import { db } from "@/common/database/database.client"
@@ -1286,7 +1287,14 @@ describe("SessionsService startServerRecording", () => {
 				enpRecordingRequested: true,
 			},
 		])
-		const updateWhere = jest.fn().mockResolvedValue([])
+		const updateWhere = jest.fn(() => {
+			const rows = [{ id: "room-1" }]
+			const pending = Promise.resolve(rows) as Promise<unknown> & {
+				returning: () => Promise<unknown>
+			}
+			pending.returning = () => Promise.resolve(rows)
+			return pending
+		})
 		const updateSet = jest.fn().mockReturnValue({ where: updateWhere })
 		mockDb.update.mockReturnValue({ set: updateSet })
 
@@ -1299,6 +1307,32 @@ describe("SessionsService startServerRecording", () => {
 		).toHaveBeenCalled()
 		expect(startRoomRecording).toHaveBeenCalledWith("qlegal-apt-apt-1")
 		expect(result).toMatchObject({ reason: "started", recordingActive: true })
+
+		// Three conditional writes, in order: free the old slot, claim it, record the egress id.
+		const dialect = new PgDialect()
+		const wheres = updateWhere.mock.calls.map(([clause]: unknown[]) =>
+			dialect.sqlToQuery(clause as never)
+		)
+		expect(wheres).toHaveLength(3)
+		const [release, claim, written] = wheres as [
+			{ sql: string; params: unknown[] },
+			{ sql: string; params: unknown[] },
+			{ sql: string; params: unknown[] },
+		]
+		// release: only the slot that still holds the old egress id
+		expect(release.params).toEqual(["id", "room-1", "recordingEgressId", "egress-1"])
+		expect(release.sql).not.toContain("is null")
+		// claim: room still open and no egress id stored, which is what makes it exclusive
+		expect(claim.params).toEqual(["id", "room-1", "endedAt", "recordingEgressId"])
+		expect(claim.sql.match(/is null/g)).toHaveLength(2)
+		// final write: still the same claim, room still open
+		const claimId = (updateSet.mock.calls[1]![0] as { recordingEgressId: string }).recordingEgressId
+		expect(claimId).toMatch(/^claiming:/)
+		expect(written.params).toEqual(["id", "room-1", "endedAt", "recordingEgressId", claimId])
+		expect(updateSet.mock.calls[2]![0]).toMatchObject({
+			recordingEgressId: "egress-2",
+			recordingStoppedAt: null,
+		})
 	})
 })
 
@@ -1341,7 +1375,7 @@ describe("SessionsService deliverGuestInvite QChat", () => {
 		sessionMode: "remote",
 		clientUserId: "client-1",
 		enpUserId: "enp-1",
-	} as never
+	}
 
 	beforeEach(() => {
 		jest.clearAllMocks()
@@ -1377,7 +1411,7 @@ describe("SessionsService deliverGuestInvite QChat", () => {
 	})
 
 	it("emails the invite and sends a QChat DM from the booking client", async () => {
-		const result = await service.deliverGuestInvite(apt, "room-1", "enp-1", {
+		const result = await service.deliverGuestInvite(apt as never, "room-1", "enp-1", {
 			recipientEmail: "witness@example.com",
 			intendedRole: "witness",
 		})
@@ -1414,7 +1448,7 @@ describe("SessionsService deliverGuestInvite QChat", () => {
 	})
 
 	it("does not email or QChat when sendEmail is false", async () => {
-		await service.deliverGuestInvite(apt, "room-1", "enp-1", {
+		await service.deliverGuestInvite(apt as never, "room-1", "enp-1", {
 			recipientEmail: "witness@example.com",
 			intendedRole: "witness",
 			appearanceMode: "in_person",
@@ -1427,7 +1461,7 @@ describe("SessionsService deliverGuestInvite QChat", () => {
 	it("still returns the invite when QChat delivery fails after email", async () => {
 		messages.deliverGuestInviteLink.mockRejectedValueOnce(new Error("qchat down"))
 		await expect(
-			service.deliverGuestInvite(apt, "room-1", "enp-1", {
+			service.deliverGuestInvite(apt as never, "room-1", "enp-1", {
 				recipientEmail: "witness@example.com",
 				intendedRole: "witness",
 			})

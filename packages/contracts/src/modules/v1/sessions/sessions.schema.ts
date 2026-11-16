@@ -280,6 +280,12 @@ export const StartSessionRecordingResultSchema = z.object({
 		.optional(),
 	message: z.string().nullable().optional(),
 	recordingStartedAt: z.string().datetime().nullable().optional(),
+	/**
+	 * The room's current meeting run (same numbering as `MeetingRecording.sessionRun`, 1 = first
+	 * meeting). After a reschedule it is higher than every saved recording's run, which is how the
+	 * panel places the live row in a new meeting instead of the last saved one.
+	 */
+	sessionRun: z.number().int().positive().nullable().optional(),
 })
 
 export const StopSessionRecordingResultSchema = z.object({
