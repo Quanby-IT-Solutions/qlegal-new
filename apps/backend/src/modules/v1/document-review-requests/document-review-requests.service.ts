@@ -1409,6 +1409,7 @@ export class DocumentReviewRequestsService {
 				enpId: targetEnpId,
 				starts: proposedSlots,
 				holdMinutes: renSessionDurationMinutes,
+				sessionMode: input.sessionMode,
 			})
 		}
 
@@ -1755,6 +1756,7 @@ export class DocumentReviewRequestsService {
 				enpId,
 				starts: proposedSlots,
 				holdMinutes: renSessionDurationMinutes,
+				sessionMode: input.sessionMode,
 			})
 		}
 
@@ -3157,6 +3159,7 @@ export class DocumentReviewRequestsService {
 				enpId: quoteEnpId,
 				starts: quoteEnpStarts,
 				holdMinutes: resolvedDurationMinutes,
+				sessionMode: row.sessionMode,
 				excludeReviewId: row.id,
 			})
 		}
@@ -4076,6 +4079,7 @@ export class DocumentReviewRequestsService {
 				enpId: enpUserId,
 				starts: [acceptedSlotIso],
 				holdMinutes: quoteDurationMinutes,
+				sessionMode: row.sessionMode,
 				excludeReviewId: row.id,
 			})
 		}
@@ -4726,6 +4730,7 @@ export class DocumentReviewRequestsService {
 				enpId: enpUserId,
 				starts: [input.scheduledAt.toISOString()],
 				holdMinutes: input.durationMinutes,
+				sessionMode: row.sessionMode,
 				excludeReviewId: row.id,
 			})
 		}
