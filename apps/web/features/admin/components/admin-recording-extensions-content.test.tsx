@@ -84,6 +84,7 @@ describe("AdminRecordingExtensionsContent: needs refund", () => {
 		expect(
 			screen.getByText("Needs refund", { selector: '[data-slot="badge"]' })
 		).toBeInTheDocument()
+		expect(screen.queryByText("Submitted", { selector: '[data-slot="badge"]' })).toBeNull()
 		expect(screen.getByText(/refund this transfer by hand/i)).toBeInTheDocument()
 	})
 
@@ -103,6 +104,7 @@ describe("AdminRecordingExtensionsContent: needs refund", () => {
 		render(<AdminRecordingExtensionsContent />)
 
 		expect(screen.queryByText("Needs refund", { selector: '[data-slot="badge"]' })).toBeNull()
+		expect(screen.getByText("Submitted", { selector: '[data-slot="badge"]' })).toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Confirm" })).toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Reject" })).toBeInTheDocument()
 	})

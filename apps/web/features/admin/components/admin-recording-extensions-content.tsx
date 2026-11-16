@@ -293,9 +293,11 @@ export function AdminRecordingExtensionsContent() {
 									<TableCell className="tabular-nums">{row.referenceNo ?? "—"}</TableCell>
 									<TableCell className="text-xs">{formatDateTime(row.proofSubmittedAt)}</TableCell>
 									<TableCell>
-										<Badge variant={statusVariant(row.proofStatus)}>
-											{STATUS_LABELS[row.proofStatus]}
-										</Badge>
+										{row.needsRefund && row.proofStatus === "submitted" ? null : (
+											<Badge variant={statusVariant(row.proofStatus)}>
+												{STATUS_LABELS[row.proofStatus]}
+											</Badge>
+										)}
 										{row.needsRefund ? (
 											<>
 												<Badge variant="destructive" className="ml-1">
