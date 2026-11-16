@@ -82,6 +82,8 @@ import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/
 import { EventsService } from "@/modules/v1/events/events.service"
 import { FilesService } from "@/modules/v1/files/files.service"
 import type { IenAttestationService } from "@/modules/v1/ien-attestation/ien-attestation.service"
+import { revealQsignDocumentPassword } from "@/modules/v1/qsign-document-access/lib/document-access-password"
+import { findQsignDocumentAccessForProject } from "@/modules/v1/qsign-document-access/lib/qsign-document-access.lookup"
 import { completePreSignedDocumentSigning } from "@/modules/v1/quicksign/lib/complete-pre-signed-document-signing"
 import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link"
 import {
@@ -1143,6 +1145,17 @@ export class MeetingSignersService {
 		const notarizedStoredInDb = Boolean(qs?.notarizedFileObjectId?.trim())
 		const notarizedPdfReady = notarizedStoredInDb || qs?.status === "completed"
 
+		// QuickSign seals keep the PDF password encrypted on the access row (not on the
+		// project). Reveal it to this meeting's parties and ENP (already authorized above)
+		// so the session's password copy fills in; null when the key cannot open it.
+		let documentPassword = qs?.documentPassword?.trim() || null
+		if (!documentPassword && qs?.id && notarizedStoredInDb) {
+			const qsignAccess = await findQsignDocumentAccessForProject(qs.id)
+			documentPassword = qsignAccess
+				? revealQsignDocumentPassword(qsignAccess.passwordCiphertext)
+				: null
+		}
+
 		return {
 			signers,
 			persistedSignerCount: qsSignerCount,
@@ -1158,7 +1171,7 @@ export class MeetingSignersService {
 			notarizationStatus,
 			notarizedStoredInDb,
 			notarizedPdfReady,
-			documentPassword: qs?.documentPassword?.trim() || null,
+			documentPassword,
 			doconchainDeclined,
 		}
 	}

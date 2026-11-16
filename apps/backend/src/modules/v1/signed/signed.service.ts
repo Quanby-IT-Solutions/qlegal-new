@@ -28,6 +28,7 @@ import { formatVerificationCode } from "@repo/notarial-pdf"
 import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { revealQsignDocumentPassword } from "@/modules/v1/qsign-document-access/lib/document-access-password"
 import { findQsignDocumentAccessForDocuments } from "@/modules/v1/qsign-document-access/lib/qsign-document-access.lookup"
 import { RegistryService } from "@/modules/v1/registry/registry.service"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
@@ -310,6 +311,13 @@ export class SignedService {
 			const completedAt = qs?.completedAt ?? r.lastSignedAt ?? r.docLinkedAt ?? new Date()
 			const ctc = ctcByDocKey.get(dedupeKey)
 			const meta = registryMeta.get(dedupeKey)
+			const qsignAccess = qsignAccessByDoc.get(`${r.enpUserId}:${r.fileObjectId}`)
+			// QuickSign seals keep the PDF password encrypted on the access row (not on the
+			// project), so reveal it for the booking client like the ENB does for the ENP.
+			// The helper returns null when the key cannot open it.
+			const documentPassword =
+				qs?.documentPassword ??
+				(qsignAccess ? revealQsignDocumentPassword(qsignAccess.passwordCiphertext) : null)
 
 			out.push({
 				id: dedupeKey,
@@ -325,11 +333,10 @@ export class SignedService {
 				registryEntryHint: entryHints.get(dedupeKey) ?? null,
 				registryActId: meta?.registryActId ?? null,
 				doconchainDocumentCode: meta?.doconchainDocumentCode ?? null,
-				qsignVerificationCode: (() => {
-					const access = qsignAccessByDoc.get(`${r.enpUserId}:${r.fileObjectId}`)
-					return access ? formatVerificationCode(access.verificationCode) : null
-				})(),
-				documentPassword: qs?.documentPassword ?? null,
+				qsignVerificationCode: qsignAccess
+					? formatVerificationCode(qsignAccess.verificationCode)
+					: null,
+				documentPassword,
 				ctcRequest: ctc
 					? (() => {
 							const paymentStatus = succeededCtcRequestIds.has(ctc.id)
