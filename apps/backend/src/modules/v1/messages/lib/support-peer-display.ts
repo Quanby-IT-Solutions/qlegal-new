@@ -40,7 +40,8 @@ export function supportPeerPresentation(platformRole: PlatformRole | null | unde
 	if (platformRole === "admin") {
 		return { displayName: ENA_SUPPORT_DISPLAY_NAME, supportTag: ENA_SUPPORT_TAG }
 	}
-	if (platformRole === "super_admin") {
+	// T-008 §6.2: an Operations Admin is presented to clients as the same team as super admins.
+	if (platformRole === "super_admin" || platformRole === "maxwell") {
 		return { displayName: QUANBY_TECH_SUPPORT_DISPLAY_NAME, supportTag: QUANBY_TECH_SUPPORT_TAG }
 	}
 	if (platformRole === "sales") {

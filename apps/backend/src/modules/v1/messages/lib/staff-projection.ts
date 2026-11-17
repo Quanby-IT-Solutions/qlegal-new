@@ -34,6 +34,9 @@ const DESK_ROLE_BY_ALIAS = new Map<string, DeskRole>(
 
 /** The desk alias for a platform role, or null when the role isn't a desk. */
 export function deskAliasForRole(role: PlatformRole | null | undefined): DeskAliasId | null {
+	// T-008 §6.2: the Operations Admin answers clients as the same "QLegal Tech Team" as super
+	// admins (it isn't a desk of its own, so the alias still resolves back to super_admin).
+	if (role === "maxwell") return QLEGAL_TEAM_PEER_ID
 	if (!role || !Object.prototype.hasOwnProperty.call(DESK_ALIAS_BY_ROLE, role)) return null
 	return DESK_ALIAS_BY_ROLE[role as DeskRole]
 }
@@ -66,9 +69,9 @@ export function isStaffPlatformRole(role: PlatformRole | null | undefined): bool
 	return Boolean(role) && role !== "none"
 }
 
-/** Super admins answer as one team toward non-staff viewers. */
+/** Super admins and Operations Admins answer as one team toward non-staff viewers (T-008). */
 export function isTeamPlatformRole(role: PlatformRole | null | undefined): boolean {
-	return role === "super_admin"
+	return role === "super_admin" || role === "maxwell"
 }
 
 /**
