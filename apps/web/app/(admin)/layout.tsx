@@ -19,6 +19,8 @@ function adminSiteRole(
 			return "super_admin"
 		case "sub_org_admin":
 			return "sub_org_admin"
+		case "maxwell":
+			return "operations_admin"
 		default:
 			return "admin"
 	}
@@ -59,7 +61,8 @@ export default async function AdminLayout({
 	if (
 		profile.role !== "admin" &&
 		profile.role !== "super_admin" &&
-		profile.role !== "sub_org_admin"
+		profile.role !== "sub_org_admin" &&
+		profile.role !== "maxwell"
 	) {
 		if (profile.role === "warehouse") {
 			redirect("/warehouse")
