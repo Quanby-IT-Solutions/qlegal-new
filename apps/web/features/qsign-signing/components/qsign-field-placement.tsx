@@ -59,6 +59,7 @@ type QsignFieldPlacementProps = {
 	onRegisterFlush?: (flush: () => Promise<void>) => void
 	/** Finish action for the mobile dock / desktop floating bar (flush then leave). */
 	onDone?: () => void
+	onComplete?: () => Promise<boolean> | boolean
 	doneLabel?: string
 	isSaving?: boolean
 	requireSignaturesToComplete?: boolean
@@ -279,6 +280,7 @@ export function QsignPlacementDialog({
 	open,
 	onOpenChange,
 	onSaved,
+	onComplete,
 	...rest
 }: QsignFieldPlacementProps & {
 	open: boolean
@@ -286,6 +288,7 @@ export function QsignPlacementDialog({
 }) {
 	const flushRef = React.useRef<(() => Promise<void>) | null>(null)
 	const closingRef = React.useRef(false)
+	const [isCompleting, setIsCompleting] = React.useState(false)
 
 	React.useEffect(() => {
 		if (open) closingRef.current = false
@@ -298,6 +301,18 @@ export function QsignPlacementDialog({
 			await flushRef.current?.()
 		} finally {
 			onOpenChange(false)
+		}
+	}
+
+	async function completeAfterFlush() {
+		if (isCompleting) return
+		setIsCompleting(true)
+		try {
+			await flushRef.current?.()
+			const completed = (await onComplete?.()) ?? true
+			if (completed) onOpenChange(false)
+		} finally {
+			setIsCompleting(false)
 		}
 	}
 
@@ -327,6 +342,11 @@ export function QsignPlacementDialog({
 					/>
 				) : null}
 				<DialogFooter>
+					{onComplete ? (
+						<Button type="button" onClick={() => void completeAfterFlush()} disabled={isCompleting}>
+							{isCompleting ? "Completing plotting…" : "Complete plotting"}
+						</Button>
+					) : null}
 					<Button type="button" variant="outline" onClick={() => void closeAfterFlush()}>
 						Done
 					</Button>

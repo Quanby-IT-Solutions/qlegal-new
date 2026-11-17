@@ -1653,7 +1653,11 @@ export class QuicksignService {
 			: []
 
 		const now = new Date()
-		const qsignDefault = defaultSigningProviderForNewProjects() === "qsign"
+		// In-person IEN is always the in-app QSign ceremony. It must never create
+		// or depend on a DocOnChain project, even when the global legacy provider
+		// default is still configured for other session types.
+		const qsignDefault =
+			opts?.sessionMode === "in_person" || defaultSigningProviderForNewProjects() === "qsign"
 		const [inserted] = await db
 			.insert(quicksignProjects)
 			.values({
@@ -4513,6 +4517,12 @@ export class QuicksignService {
 		const isPreSigned = row.signingMode === "pre_signed"
 		const effectiveSigningMode =
 			(await resolveEffectiveQuicksignSigningMode(row.id)) ?? row.signingMode
+		if (row.signingProvider === "qsign") {
+			return {
+				signingComplete: isSealedQsignProject(row) || row.status === "completed",
+				registrySynced: false,
+			}
+		}
 
 		if (effectiveSigningMode === "pre_signed" && appointmentId) {
 			if (!presignedRequiresEnpDoconchainSigning(row)) {
@@ -5868,7 +5878,7 @@ export class QuicksignService {
 					prepareOnly: input.prepareOnly,
 				})
 			}
-			if (!row.doconchainProjectUuid?.trim()) {
+			if (row.signingProvider !== "qsign" && !row.doconchainProjectUuid?.trim()) {
 				throwQuicksign("INVALID_STATE", "E-sign project is not ready yet")
 			}
 			if (row.signingMode !== "pre_signed" && !row.plotCompletedAt) {
@@ -5917,7 +5927,7 @@ export class QuicksignService {
 			const title = input.title?.trim() || row.title
 			const description =
 				[row.description, input.notes?.trim()].filter(Boolean).join("\n\n") || null
-			const projectUuid = row.doconchainProjectUuid.trim()
+			const projectUuid = row.doconchainProjectUuid?.trim() ?? ""
 
 			await this.tokens.assertNoTokenDebt(ctx.userId)
 
