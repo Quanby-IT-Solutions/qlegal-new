@@ -17,10 +17,20 @@ import {
 	uploadEnpCommissionCertificate,
 	type AdminCertificateUploadError,
 } from "@/features/enp-commission-certificate/lib/upload-enp-commission-certificate"
-import { refreshPublicProfile } from "@/features/public-profile/server/refresh-public-profile"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- matches other feature hooks
 const api = orpc as any
+
+/**
+ * Drops the user's cached `/u` page after a review change (T-007). The server action is loaded on
+ * use: this hooks module is also imported by the site nav, which must not pull the action's
+ * server-only session read into every page (and its tests).
+ */
+function refreshPublicProfileSoon(userId: string) {
+	void import("@/features/public-profile/server/refresh-public-profile")
+		.then(({ refreshPublicProfile }) => refreshPublicProfile(userId))
+		.catch(() => undefined)
+}
 
 export function useUploadEnpCommissionCertificateMutation() {
 	const queryClient = useQueryClient()
@@ -68,7 +78,7 @@ export function useApproveEnpCommissionCertificateMutation() {
 		api.admin.approveEnpCommissionCertificate.mutationOptions({
 			onSuccess: (row: AdminEnpCommissionCertificate) => {
 				// A re-approval can bring notarization back to the public page.
-				void refreshPublicProfile(row.userId).catch(() => undefined)
+				refreshPublicProfileSoon(row.userId)
 			},
 			onSettled: () => invalidate(),
 		})
@@ -104,7 +114,7 @@ export function useRevokeEnpCommissionCertificateMutation() {
 		api.admin.revokeEnpCommissionCertificate.mutationOptions({
 			retry: false,
 			onSuccess: (row: AdminEnpCommissionCertificate) => {
-				void refreshPublicProfile(row.userId).catch(() => undefined)
+				refreshPublicProfileSoon(row.userId)
 			},
 			onSettled: () => invalidate(),
 		})
@@ -126,7 +136,7 @@ export function useAdminUploadEnpCommissionCertificateMutation() {
 		mutationFn: input => adminUploadEnpCommissionCertificate(input),
 		retry: false,
 		onSuccess: result => {
-			void refreshPublicProfile(result.certificate.userId).catch(() => undefined)
+			refreshPublicProfileSoon(result.certificate.userId)
 		},
 		onSettled: () => invalidate(),
 	})
