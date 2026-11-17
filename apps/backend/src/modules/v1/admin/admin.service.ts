@@ -1565,7 +1565,10 @@ export class AdminService {
 			.limit(limit)
 			.offset(offset)
 
-		const ownedFirms = await this.ownedFirmNames(rows.map(row => row.user.id))
+		// `roleEdit` is per viewer; without one (internal callers) the rows carry no edit state.
+		const ownedFirms = ctx?.userId
+			? await this.ownedFirmNames(rows.map(row => row.user.id))
+			: new Map<string, string>()
 		return {
 			items: rows.map(row => {
 				const dto = this.toAdminUser(row)

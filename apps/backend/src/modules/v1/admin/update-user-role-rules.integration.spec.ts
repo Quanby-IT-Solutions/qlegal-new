@@ -29,6 +29,7 @@ const IDS = {
 	admin: `${P}_adm`,
 	target: `${P}_tgt`,
 	secretary: `${P}_sec`,
+	ops: `${P}_ops`,
 }
 const USERS = Object.values(IDS)
 
@@ -38,7 +39,7 @@ type Service = {
 		role: "enp" | "client" | "admin" | "super_admin" | "sub_org_admin",
 		actorUserId: string,
 		expectedCurrentRole: string
-	) => Promise<{ role: string }>
+	) => Promise<{ role: string; roleLabel?: string }>
 }
 
 suite("T-009 updateUserRole rules (local test database)", () => {
@@ -82,6 +83,7 @@ suite("T-009 updateUserRole rules (local test database)", () => {
 			[IDS.admin]: "admin",
 			[IDS.target]: "none",
 			[IDS.secretary]: "secretary",
+			[IDS.ops]: "maxwell",
 		}
 		for (const id of USERS) {
 			await pg.query(
@@ -96,6 +98,7 @@ suite("T-009 updateUserRole rules (local test database)", () => {
 			`delete from audit_events where target_id = any($1) or actor_user_id = any($1)`,
 			[USERS]
 		)
+		await pg.query(`delete from sub_orgs where owner_id = any($1)`, [USERS])
 		await pg.query(`delete from users where id = any($1)`, [USERS])
 	}
 
@@ -153,9 +156,44 @@ suite("T-009 updateUserRole rules (local test database)", () => {
 		expect(await roleOf(IDS.secretary)).toBe("secretary")
 	})
 
-	it("lets an admin set sub_org_admin on a non-staff user", async () => {
+	it("lets an admin set sub_org_admin on a non-staff user who owns a firm", async () => {
+		// T-008 (plan §9 conflict b): Sub-org Admin needs a firm the user manages.
+		await pg.query(`insert into sub_orgs(id,owner_id,name,kind) values($1,$2,'Cruz Law','firm')`, [
+			`${P}_firm`,
+			IDS.target,
+		])
 		const result = await service.updateUserRole(IDS.target, "sub_org_admin", IDS.admin, "client")
 		expect(result.role).toBe("sub_org_admin")
+	})
+
+	it("limits the Operations Admin to Sub-org Admin and never staff roles (T-008)", async () => {
+		for (const role of ["admin", "super_admin", "maxwell"] as const) {
+			await expect(
+				service.updateUserRole(IDS.target, role as "admin", IDS.ops, "client")
+			).rejects.toMatchObject({ code: "FORBIDDEN" })
+		}
+		await expect(
+			service.updateUserRole(IDS.admin, "client", IDS.ops, "admin")
+		).rejects.toMatchObject({ code: "FORBIDDEN" })
+		await expect(
+			service.updateUserRole(IDS.superA, "client", IDS.ops, "super_admin")
+		).rejects.toMatchObject({ code: "FORBIDDEN" })
+		expect(await roleOf(IDS.admin)).toBe("admin")
+		await pg.query(`insert into sub_orgs(id,owner_id,name,kind) values($1,$2,'Cruz Law','firm')`, [
+			`${P}_firm2`,
+			IDS.target,
+		])
+		const result = await service.updateUserRole(IDS.target, "sub_org_admin", IDS.ops, "client")
+		expect(result).toMatchObject({ role: "sub_org_admin", roleLabel: "Sub-org Admin" })
+		const audits = await roleAudits()
+		expect(audits.at(-1)?.payload).toMatchObject({ actorRole: "maxwell" })
+	})
+
+	it("refuses sub_org_admin for a user who owns no firm (T-008)", async () => {
+		await expect(
+			service.updateUserRole(IDS.target, "sub_org_admin", IDS.admin, "client")
+		).rejects.toMatchObject({ code: "BAD_REQUEST" })
+		expect(await roleOf(IDS.target)).toBe("none")
 	})
 
 	it("lets a super admin grant and remove admin, auditing before and after", async () => {

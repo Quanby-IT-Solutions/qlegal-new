@@ -1183,6 +1183,7 @@ describe("PostpaidService waive requests", () => {
 			[{ unbilled: 5 }], // wallet lock
 			[], // wallet unbilled update
 			[approved], // request -> approved
+			[], // audit_events insert (T-008 §3.3)
 			personalWorkspaceInfo(), // liftSuspensionIfClear workspace kind
 			[{ id: "overdue-keep" }], // liftSuspensionIfClear still overdue → no-op
 			[{ name: "Atty. Cruz", email: "enp@test.ph" }] // notify
@@ -1283,6 +1284,7 @@ describe("PostpaidService waive requests", () => {
 		const { svc, events, email } = makeService()
 		results.push(
 			[waiveRequest({ status: "rejected", rejectedReason: "Not eligible" })],
+			[], // audit_events insert (T-008 §3.3)
 			[{ name: "Atty. Cruz", email: "enp@test.ph" }]
 		)
 
@@ -1544,5 +1546,139 @@ describe("PostpaidService invoice export", () => {
 		expect(calls.some(c => c.op === "update")).toBe(false)
 		expect(result.csv).toContain("VAT (12%),0")
 		expect(result.csv).toContain("TOTAL (2 Qredits),100")
+	})
+})
+
+describe("PostpaidService admin decisions: CAS and audit (T-008 §3.3)", () => {
+	function conflictStatus(e: unknown): unknown {
+		expect(e).toBeInstanceOf(ORPCError)
+		expect((e as ORPCError<string, unknown>).code).toBe("CONFLICT")
+		return ((e as ORPCError<string, { currentStatus: string }>).data as { currentStatus: string })
+			.currentStatus
+	}
+
+	it("refuses to re-mark a paid statement with CONFLICT { currentStatus: paid }", async () => {
+		const { svc } = makeService()
+		results.push([statement({ status: "paid" })])
+		const e = await svc
+			.adminMarkStatementPaid("st-1", "ops-1", undefined, { expectedStatus: "paid" })
+			.catch((err: unknown) => err)
+		expect(conflictStatus(e)).toBe("paid")
+		expect(calls.some(c => c.op === "update" || c.op === "insert")).toBe(false)
+	})
+
+	it("returns CONFLICT when the statement changed since the admin loaded it", async () => {
+		const { svc } = makeService()
+		results.push([statement({ status: "void" })])
+		const e = await svc
+			.adminMarkStatementPaid("st-1", "ops-1", undefined, { expectedStatus: "issued" })
+			.catch((err: unknown) => err)
+		expect(conflictStatus(e)).toBe("void")
+		expect(calls.some(c => c.op === "insert")).toBe(false)
+	})
+
+	it("writes the marked-paid audit (actor role, before/after, note) in the same transaction", async () => {
+		const { svc } = makeService()
+		const issued = statement({ status: "issued", amountPaidPhp: 0, paidAt: null })
+		const paid = statement({ status: "paid", amountPaidPhp: 200 })
+		results.push([issued], [paid], [], [])
+		// Later settlement reads are out of scope here; only the transaction's writes matter.
+		await svc
+			.adminMarkStatementPaid("st-1", "ops-1", " Paid at branch ", {
+				expectedStatus: "issued",
+				actorRole: "maxwell",
+			})
+			.catch(() => undefined)
+		const insert = calls.find(c => c.op === "insert")
+		expect(insert?.args[0]).toMatchObject({
+			actorUserId: "ops-1",
+			eventType: "postpaid_statement_marked_paid",
+			targetTable: "postpaid_statements",
+			targetId: "st-1",
+			payload: {
+				actorRole: "maxwell",
+				before: { status: "issued", amountPaidPhp: 0, paidAt: null },
+				after: { status: "paid", amountPaidPhp: 200 },
+				note: "Paid at branch",
+			},
+		})
+	})
+
+	it("approve on an already-decided request is CONFLICT { currentStatus }", async () => {
+		const { svc } = makeService()
+		results.push([waiveRequest({ status: "rejected" })])
+		const e = await svc
+			.adminApproveWaiveRequest({ requestId: "wr-1", actorUserId: "ops-1", expectedStatus: "pending" })
+			.catch((err: unknown) => err)
+		expect(conflictStatus(e)).toBe("rejected")
+	})
+
+	it("approve writes the waive-approved audit with actor role and before/after", async () => {
+		const { svc } = makeService()
+		results.push(
+			[waiveRequest()],
+			[ledgerDebit()],
+			[],
+			[{ unbilled: 5 }],
+			[],
+			[waiveRequest({ status: "approved", decidedByUserId: "ops-1" })],
+			[], // audit insert
+			personalWorkspaceInfo(),
+			[{ id: "overdue-keep" }],
+			[]
+		)
+		await svc.adminApproveWaiveRequest({
+			requestId: "wr-1",
+			actorUserId: "ops-1",
+			actorRole: "maxwell",
+			expectedStatus: "pending",
+		})
+		expect(calls.find(c => c.op === "insert")?.args[0]).toMatchObject({
+			actorUserId: "ops-1",
+			eventType: "postpaid_waive_request_approved",
+			targetId: "wr-1",
+			payload: {
+				actorRole: "maxwell",
+				before: { status: "pending", requestedTokens: 2 },
+				after: { status: "approved", requestedTokens: 2 },
+			},
+		})
+	})
+
+	it("reject on an already-decided request is CONFLICT { currentStatus }", async () => {
+		const { svc, email } = makeService()
+		results.push([], [{ status: "approved" }])
+		const e = await svc
+			.adminRejectWaiveRequest({
+				requestId: "wr-1",
+				reason: "Late",
+				actorUserId: "ops-1",
+				expectedStatus: "pending",
+			})
+			.catch((err: unknown) => err)
+		expect(conflictStatus(e)).toBe("approved")
+		expect(calls.some(c => c.op === "insert")).toBe(false)
+		expect(email.sendTransactional).not.toHaveBeenCalled()
+	})
+
+	it("reject writes the waive-rejected audit with the trimmed reason", async () => {
+		const { svc } = makeService()
+		results.push([waiveRequest({ status: "rejected", rejectedReason: "Late" })], [], [])
+		await svc.adminRejectWaiveRequest({
+			requestId: "wr-1",
+			reason: " Late ",
+			actorUserId: "ops-1",
+			actorRole: "accounting",
+			expectedStatus: "pending",
+		})
+		expect(calls.find(c => c.op === "insert")?.args[0]).toMatchObject({
+			eventType: "postpaid_waive_request_rejected",
+			payload: {
+				actorRole: "accounting",
+				before: { status: "pending" },
+				after: { status: "rejected" },
+				reason: "Late",
+			},
+		})
 	})
 })
