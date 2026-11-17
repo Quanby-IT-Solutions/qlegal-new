@@ -7,6 +7,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import { commissionNotarizationGaps, type UserProfile } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { Button } from "@/core/components/ui/button"
 import { COMMISSION_CERTIFICATE_PROFILE_HREF } from "@/features/enp-commission-certificate/components/enp-commission-revoked-notice"
 import { formatManilaDateTimePht } from "@/features/enp-commission-certificate/lib/format-manila"
@@ -54,8 +55,8 @@ export function EnpCommissionUploadedForYouNotice({ profile }: { profile: UserPr
 						</p>
 					</div>
 					<p className="text-sm">
-						The QLegal team uploaded and approved your commission status certificate, so you
-						don&apos;t need to upload it yourself.
+						The {brand.shortName} team uploaded and approved your commission status certificate, so
+						you don&apos;t need to upload it yourself.
 					</p>
 					<p className="text-sm">
 						Notarization stays paused until you add: {missing.join(", ")}. Consultations are

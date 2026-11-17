@@ -7,6 +7,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import type { UserProfile } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { formatManilaDateTimePht } from "@/features/enp-commission-certificate/lib/format-manila"
@@ -61,7 +62,7 @@ export function EnpCommissionRevokedNotice({
 					</div>
 					<p className="text-sm">
 						Notarization is unavailable. You may continue consultations and submit a replacement
-						certificate for review by the QLegal team.
+						certificate for review by the {brand.shortName} team.
 					</p>
 					<p className="text-muted-foreground text-sm">
 						Existing records are kept. Bookings aren&apos;t cancelled or refunded automatically;
@@ -85,7 +86,7 @@ export function EnpCommissionRevokedNotice({
 							</Badge>
 							<p className="text-sm">
 								Replacement submitted {formatManilaDateTimePht(certificate.submittedAt)}.
-								Notarization stays unavailable until the QLegal team approves it.
+								Notarization stays unavailable until the {brand.shortName} team approves it.
 							</p>
 							{placement === "dashboard" ? (
 								<Button
