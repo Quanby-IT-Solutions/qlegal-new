@@ -18,7 +18,7 @@ vi.mock("../enb-signature-pad", () => ({
 				padState.value = null
 			},
 		}))
-		return <div data-testid="signature-pad">Draw your signature below</div>
+		return <div data-testid="signature-pad">Draw your signature in the box below.</div>
 	}),
 }))
 
@@ -67,6 +67,17 @@ describe("EnbSigningModal signature methods", () => {
 		prepareMock.mockReset()
 	})
 
+	it("uses a static Sign ENB title for every act type", () => {
+		renderModal({ notarizationType: "jurat" as never })
+		expect(screen.getByRole("heading", { name: "Sign ENB" })).toBeVisible()
+		expect(
+			screen.getByText(
+				"Review your Electronic Notarial Book (ENB) entry, then draw or upload your signature to sign it."
+			)
+		).toBeVisible()
+		expect(screen.getByText("ENB entry (Principal)")).toBeVisible()
+	})
+
 	it("defaults to drawing and signs with the drawn signature", async () => {
 		const { onSign } = renderModal()
 		expect(screen.getByRole("radio", { name: "Draw signature" })).toHaveAttribute(
@@ -83,38 +94,38 @@ describe("EnbSigningModal signature methods", () => {
 		expect(onSign).toHaveBeenCalledWith("req-1", expect.stringContaining("I acknowledge"), DRAWN)
 	})
 
-	it("requires an attached image when Attach is selected", async () => {
+	it("requires an uploaded image when Upload is selected", async () => {
 		padState.value = DRAWN
 		const { onSign } = renderModal()
-		await userEvent.click(screen.getByRole("radio", { name: "Attach signature" }))
+		await userEvent.click(screen.getByRole("radio", { name: "Upload signature" }))
 		await userEvent.click(screen.getByRole("button", { name: "Sign entry" }))
-		expect(screen.getByRole("alert")).toHaveTextContent("Please attach an image of your signature.")
+		expect(screen.getByRole("alert")).toHaveTextContent("Please upload an image of your signature.")
 		expect(onSign).not.toHaveBeenCalled()
 	})
 
 	it("previews, replaces, removes and signs once with the attached image", async () => {
 		prepareMock.mockResolvedValueOnce(ATTACHED).mockResolvedValueOnce(`${ATTACHED}2`)
 		const { onSign } = renderModal()
-		await userEvent.click(screen.getByRole("radio", { name: "Attach signature" }))
+		await userEvent.click(screen.getByRole("radio", { name: "Upload signature" }))
 
 		attachFile()
-		const preview = await screen.findByAltText("Attached signature preview")
+		const preview = await screen.findByAltText("Uploaded signature preview")
 		expect(preview).toHaveAttribute("src", ATTACHED)
 
 		attachFile("sig2.jpg", "image/jpeg")
 		await waitFor(() =>
-			expect(screen.getByAltText("Attached signature preview")).toHaveAttribute(
+			expect(screen.getByAltText("Uploaded signature preview")).toHaveAttribute(
 				"src",
 				`${ATTACHED}2`
 			)
 		)
 
 		await userEvent.click(screen.getByRole("button", { name: "Remove" }))
-		expect(screen.queryByAltText("Attached signature preview")).not.toBeInTheDocument()
+		expect(screen.queryByAltText("Uploaded signature preview")).not.toBeInTheDocument()
 
 		prepareMock.mockResolvedValueOnce(ATTACHED)
 		attachFile()
-		await screen.findByAltText("Attached signature preview")
+		await screen.findByAltText("Uploaded signature preview")
 		await userEvent.click(screen.getByRole("button", { name: "Sign entry" }))
 		expect(onSign).toHaveBeenCalledTimes(1)
 		expect(onSign).toHaveBeenCalledWith("req-1", expect.stringContaining("I acknowledge"), ATTACHED)
@@ -125,21 +136,21 @@ describe("EnbSigningModal signature methods", () => {
 			new Error("Upload a PNG, JPEG, or WebP image of your signature.")
 		)
 		const { onSign } = renderModal()
-		await userEvent.click(screen.getByRole("radio", { name: "Attach signature" }))
+		await userEvent.click(screen.getByRole("radio", { name: "Upload signature" }))
 		attachFile("sig.gif", "image/gif")
 		expect(await screen.findByRole("alert")).toHaveTextContent(
 			"Upload a PNG, JPEG, or WebP image of your signature."
 		)
-		expect(screen.queryByAltText("Attached signature preview")).not.toBeInTheDocument()
+		expect(screen.queryByAltText("Uploaded signature preview")).not.toBeInTheDocument()
 		expect(onSign).not.toHaveBeenCalled()
 	})
 
 	it("Later closes without submitting", async () => {
 		prepareMock.mockResolvedValueOnce(ATTACHED)
 		const { onSign, onOpenChange } = renderModal()
-		await userEvent.click(screen.getByRole("radio", { name: "Attach signature" }))
+		await userEvent.click(screen.getByRole("radio", { name: "Upload signature" }))
 		attachFile()
-		await screen.findByAltText("Attached signature preview")
+		await screen.findByAltText("Uploaded signature preview")
 		await userEvent.click(screen.getByRole("button", { name: "Later" }))
 		expect(onOpenChange).toHaveBeenCalledWith(false)
 		expect(onSign).not.toHaveBeenCalled()

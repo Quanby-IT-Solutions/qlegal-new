@@ -116,6 +116,7 @@ import { buildEnbSignPageUrl } from "@/features/appointments/lib/enb-sign-page-u
 import {
 	clientEnbSignedConfirmation,
 	clientPendingEnbBannerCopy,
+	ENB_SIGN_ERROR_TOAST,
 	enpWaitingForClientEnbMessage,
 	shouldPromptClientForPendingEnb,
 	shouldPromptClientLeaveForPendingEnb,
@@ -136,6 +137,7 @@ import {
 	roleNeedsRenAttestation,
 	writeRenLobbyAttestationAck,
 } from "@/features/appointments/lib/ren-session-attestation"
+import { useClientNotarizationCompleteToast } from "@/features/appointments/lib/use-client-notarization-complete-toast"
 import { useMeetingNotarizedPdfEndSessionGate } from "@/features/appointments/lib/use-meeting-notarized-pdf-end-session-gate"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
@@ -391,6 +393,9 @@ export function AppointmentMeetingContent({
 	const isRenSessionMode = apt?.sessionMode === "remote" || apt?.sessionMode === "hybrid"
 	const notarizedPdfEndSessionGate = useMeetingNotarizedPdfEndSessionGate(appointmentId, {
 		enabled: Boolean(isEnp && !isConsultation && isRenSessionMode && payload?.sessionRoomId),
+	})
+	useClientNotarizationCompleteToast(appointmentId, {
+		enabled: Boolean(isClient && !isConsultation),
 	})
 	const isQueuedAdmission = apt?.signerAdmissionMode === "queued_1to1"
 	const confirmSignerConnected = useConfirmSignerConnectedMutation()
@@ -840,6 +845,7 @@ export function AppointmentMeetingContent({
 	const enbSigningData = enbSigningQ.data as MeetingEnbSigningStatus | undefined
 	const enbSigningStatus = enbSigningData?.status ?? apt?.enbSigningStatus ?? "not_started"
 	const myEnbPending = enbSigningData?.myPending ?? []
+	const pendingEnbDocumentTitle = myEnbPending[0]?.documentTitle ?? null
 	const enbPendingCount = enbSigningData?.pendingCount ?? 0
 	const clientNoShowEligible = clientNoShowUiEligible({
 		sessionMode: apt?.sessionMode,
@@ -995,7 +1001,7 @@ export function AppointmentMeetingContent({
 			void aptQ.refetch()
 			if (event.status === "completed" && isEnp) {
 				toast.success(
-					"All signers finished notarial book signing. You can end the session once the notarized PDF is ready to view."
+					"All signers finished ENB signing. You can end the session once the notarized PDF is ready to view."
 				)
 			}
 			if (
@@ -1008,11 +1014,12 @@ export function AppointmentMeetingContent({
 			) {
 				const copy = clientPendingEnbBannerCopy({
 					notarizationType: apt?.notarizationType ?? "acknowledgment",
+					documentTitle: pendingEnbDocumentTitle,
 				})
 				enbReadyNotifiedRef.current = `${event.appointmentId}:${event.status}:${event.pendingCount}`
 				setEnbPromptDismissed(false)
 				setEnbModalOpen(true)
-				toast.message(`${copy.title}. ${copy.body}`)
+				toast.message(copy.requestToast)
 			}
 		})
 		return () => off()
@@ -1023,6 +1030,7 @@ export function AppointmentMeetingContent({
 		enbSigningQ,
 		hasPreSignedMeetingDocuments,
 		isEnp,
+		pendingEnbDocumentTitle,
 		payload?.sessionRoomId,
 	])
 
@@ -1907,6 +1915,10 @@ export function AppointmentMeetingContent({
 		signatureImageData: string | undefined
 	) {
 		setSigningEnbRequestId(requestId)
+		const documentTitle =
+			enbModalPending.find(request => request.id === requestId)?.documentTitle ??
+			myEnbPending.find(request => request.id === requestId)?.documentTitle ??
+			null
 		try {
 			const result = await signEnbEntry.mutateAsync({
 				requestId,
@@ -1920,6 +1932,7 @@ export function AppointmentMeetingContent({
 					clientEnbSignedConfirmation({
 						notarizationType: apt?.notarizationType ?? "acknowledgment",
 						remainingPendingCount: 0,
+						documentTitle,
 					})
 				)
 			} else {
@@ -1927,11 +1940,12 @@ export function AppointmentMeetingContent({
 					clientEnbSignedConfirmation({
 						notarizationType: apt?.notarizationType ?? "acknowledgment",
 						remainingPendingCount: result.status.pendingCount,
+						documentTitle,
 					})
 				)
 			}
 		} catch (e) {
-			toast.error(getOrpcMutationErrorMessage(e, "Could not sign the ENB entry."))
+			toast.error(getOrpcMutationErrorMessage(e, ENB_SIGN_ERROR_TOAST))
 		} finally {
 			setSigningEnbRequestId(null)
 		}
@@ -2326,6 +2340,7 @@ export function AppointmentMeetingContent({
 	const clientEnbBanner = showEnbSignAction
 		? clientPendingEnbBannerCopy({
 				notarizationType: apt?.notarizationType ?? "acknowledgment",
+				documentTitle: pendingEnbDocumentTitle,
 			})
 		: null
 	const showEnpWaitingForClientEnbBanner = shouldShowEnpWaitingForClientEnb({

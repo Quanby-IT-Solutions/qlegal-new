@@ -10,6 +10,7 @@ import {
 	defaultEdstCountForNotarialAct,
 	EDST_REQUIRED_FOR_ACT_MESSAGE,
 	FEE_REMARKS_REQUIRED_MESSAGE,
+	validateNotarialFeeRemarks,
 	minEdstCountForNotarialAct,
 	normalizeEdstAtcCode,
 	notarialActRateFor,
@@ -296,11 +297,12 @@ export function SendBookingQuoteDialog({
 		const isConsultation = (booking.appointmentPurpose ?? "notarization") === "consultation"
 		if (!isConsultation) {
 			const missingRemarks = lines.find(
-				line => parseQuotedFeePhp(line.feePhp) === 0 && line.feeRemarks.trim().length === 0
+				line => validateNotarialFeeRemarks({ feeRemarks: line.feeRemarks })
 			)
 			if (missingRemarks) {
+				const message = validateNotarialFeeRemarks({ feeRemarks: missingRemarks.feeRemarks })
 				showQuoteDocument(missingRemarks.fileObjectId)
-				toast.error(`${missingRemarks.label}: ${FEE_REMARKS_REQUIRED_MESSAGE}`)
+				toast.error(`${missingRemarks.label}: ${message ?? FEE_REMARKS_REQUIRED_MESSAGE}`)
 				return
 			}
 		}
@@ -662,7 +664,7 @@ export function SendBookingQuoteDialog({
 															id={`booking-quote-fee-remarks-${line.fileObjectId}`}
 															value={line.feeRemarks}
 															onChange={feeRemarks => patchLine(line.fileObjectId, { feeRemarks })}
-															required={showZeroFeeControls}
+															required
 															disabled={sendQuote.isPending}
 														/>
 													) : null}

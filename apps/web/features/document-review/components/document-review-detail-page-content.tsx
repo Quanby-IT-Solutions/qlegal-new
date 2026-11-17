@@ -122,10 +122,12 @@ import {
 	resolveReviewSessionSignerSlots,
 	roleLabelForSignerSchedule,
 } from "../lib/ren-signer-meeting-schedules"
+import { shouldShowSessionRecord } from "../lib/session-record"
 import { ConsultationScheduleSummary } from "./consultation-schedule-summary"
 import { ContactDetailsCard } from "./contact-details-card"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
 import { DocumentReviewDetailSkeleton } from "./document-review-detail-skeleton"
+import { SessionRecord } from "./session-record"
 import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
 import { HybridSetupPanel } from "./hybrid-setup-panel"
 import { IenSessionLaunchDialog } from "./ien-session-launch-dialog"
@@ -834,6 +836,16 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									<span className="whitespace-pre-wrap">{request.note.trim()}</span>
 								</p>
 							</div>
+						) : null}
+						{shouldShowSessionRecord({
+							notarizationComplete: request.notarizationComplete,
+							appointmentPurpose: request.appointmentPurpose,
+							entries: request.participantsTimeline,
+						}) ? (
+							<SessionRecord
+								entries={request.participantsTimeline ?? []}
+								className="max-w-2xl"
+							/>
 						) : null}
 					</div>
 

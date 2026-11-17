@@ -18,7 +18,7 @@ import {
 	documentReviewQuoteSendExpiresAt,
 	DocumentSigningDetailsSchema,
 	EDST_REQUIRED_FOR_ACT_MESSAGE,
-	FEE_REMARKS_REQUIRED_MESSAGE,
+	validateNotarialFeeRemarks,
 	formatQuotePaymentWindow,
 	isConsultationDurationMinutes,
 	isEnpAvailableDocumentsRole,
@@ -213,6 +213,7 @@ import {
 	HYBRID_QUOTE_PAYMENT_IN_FLIGHT_MESSAGE,
 } from "./lib/hybrid-setup-payment-gate"
 import { loadActiveIenSigningByReviewId } from "./lib/load-active-ien-signing.js"
+import { loadParticipantsTimelineByReviewId } from "./lib/load-participants-timeline"
 import { loadPendingEnbSignAppointmentByReviewId } from "./lib/load-pending-enb-sign.js"
 import { pairReviewFilesWithAppointmentDocuments } from "./lib/pair-review-files-with-appointment-documents"
 import { assertPartySigningStatuses } from "./lib/party-signing-status"
@@ -325,13 +326,9 @@ function assertQuoteFeeRemarks(input: {
 }) {
 	if (input.isConsultation) return
 	for (const item of input.lineItems) {
-		const { feePhp } = resolveQuotedFeeAndEdst(
-			item.feePhp,
-			item.edstCount ?? 0,
-			item.edstAmountPhp ?? 0
-		)
-		if (feePhp === 0 && !normalizeFeeRemarks(item.feeRemarks)) {
-			throw new ORPCError("BAD_REQUEST", { message: FEE_REMARKS_REQUIRED_MESSAGE })
+		const remarksIssue = validateNotarialFeeRemarks({ feeRemarks: item.feeRemarks })
+		if (remarksIssue) {
+			throw new ORPCError("BAD_REQUEST", { message: remarksIssue })
 		}
 	}
 }
@@ -8560,6 +8557,24 @@ export class DocumentReviewRequestsService {
 			childIdsByParent.set(parentId, bucket)
 		}
 
+		const participantsTimelineById = await loadParticipantsTimelineByReviewId({
+			rows: rows.map((row) => ({
+				id: row.id,
+				appointmentPurpose: row.appointmentPurpose ?? null,
+				sessionMode: row.sessionMode,
+				clientAppearanceMode: row.clientAppearanceMode ?? null,
+				hybridParticipants: row.hybridParticipants ?? [],
+				clientUserId: row.clientUserId,
+				enpUserId: row.enpUserId ?? null,
+				approvedAppointmentId: row.approvedAppointmentId ?? null,
+			})),
+			notarizationCompleteById,
+			filesByRequest,
+			childIdsByParent,
+			names,
+			clientEmails,
+		})
+
 		const reviewIds = rows.map((r) => r.id)
 		let offerRows: (typeof documentReviewOffers.$inferSelect)[] = []
 		if (reviewIds.length > 0) {
@@ -8697,6 +8712,7 @@ export class DocumentReviewRequestsService {
 				activeIenSigning: activeIenSigningById.get(row.id) ?? null,
 				pendingEnbSignAppointmentId: pendingEnbSignAppointmentById.get(row.id) ?? null,
 				notarizationComplete: notarizationCompleteById.get(row.id) ?? false,
+				participantsTimeline: participantsTimelineById.get(row.id) ?? [],
 				expectedSessionSignerCount: row.expectedSessionSignerCount ?? 2,
 				sessionSignerRoles: row.sessionSignerRoles ?? defaultSessionSignerRoles(),
 				sessionSignerSlots: resolveReviewSessionSignerSlots({

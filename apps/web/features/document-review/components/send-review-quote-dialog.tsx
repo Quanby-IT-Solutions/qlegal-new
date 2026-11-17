@@ -15,7 +15,7 @@ import {
 	defaultSessionSignerRolesForSigningMode,
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
 	notarialActRequiresUnsigned,
-	FEE_REMARKS_REQUIRED_MESSAGE,
+	validateNotarialFeeRemarks,
 	formatRenSessionDurationLabel,
 	hybridSessionSignerMinimumMessage,
 	isRenSessionDurationMinutes,
@@ -1215,13 +1215,14 @@ export function SendReviewQuoteDialog({
 		}
 
 		if (!isConsultationQuote) {
-			const missingRemarks = lines
-				.filter(line => parseQuotedFeePhp(line.feePhp) === 0 && line.feeRemarks.trim().length === 0)
-				.map(line => line.label)
-			if (missingRemarks.length > 0) {
-				documentBlockers.push(
-					`Add remarks for the ₱0 fee on ${missingRemarks.join(", ")}. ${FEE_REMARKS_REQUIRED_MESSAGE}`
-				)
+			const remarkIssues = lines
+				.map(line => {
+					const message = validateNotarialFeeRemarks({ feeRemarks: line.feeRemarks })
+					return message ? `${line.label}: ${message}` : null
+				})
+				.filter((message): message is string => Boolean(message))
+			if (remarkIssues.length > 0) {
+				documentBlockers.push(remarkIssues.join(" "))
 			}
 		}
 		if (
@@ -1832,7 +1833,7 @@ export function SendReviewQuoteDialog({
 																		onChange={feeRemarks =>
 																			patchLine(line.fileObjectId, { feeRemarks })
 																		}
-																		required={showZeroFeeControls}
+																		required
 																		disabled={sendPending}
 																		aria-invalid={feeRemarksError ? true : undefined}
 																		aria-describedby={

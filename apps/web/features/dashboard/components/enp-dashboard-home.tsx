@@ -53,6 +53,7 @@ import { StartEnpDashboardTourButton } from "@/features/guided-tours/components/
 import { IdentityDuplicateBlockedNotice } from "@/features/kyc/components/identity-duplicate-blocked-notice"
 import { isIdentityBlockedAsDuplicate } from "@/features/kyc/lib/identity-renewal-pending"
 import { StatusPill } from "@/features/notary-directory/components/client-status-pill"
+import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
 import { clientStatusFromAppointment } from "@/features/notary-directory/lib/client-transaction-rows"
 import { profilePath } from "@/features/profile/lib/profile-routes"
 
@@ -346,6 +347,7 @@ export function EnpDashboardHome({
 	const profileHref = profilePath(profile.role)
 	const kycHref = profilePath(profile.role, { focus: "kyc" })
 	const appointmentsHref = "/appointments" as Route
+	const bookNotarizationHref = bookAppointmentHref("find-notary") as Route
 	const actionHref: Route = identityNeedsAction
 		? kycHref
 		: commissionBlocked
@@ -388,26 +390,39 @@ export function EnpDashboardHome({
 
 	return (
 		<div className="space-y-4 sm:space-y-5">
-			<div className="flex min-w-0 items-center gap-4">
-				<Avatar className="size-12">
-					{profile.avatarUrl ? <AvatarImage src={profile.avatarUrl} alt="" /> : null}
-					<AvatarFallback className={cn("text-sm font-medium", surfaceSolid.navy)}>
-						{initialsFrom(displayName || profile.name || "")}
-					</AvatarFallback>
-				</Avatar>
-				<div className="min-w-0 flex-1">
-					<h1 className={cn("text-2xl font-semibold break-words", surfaceText.navy)}>{welcome}</h1>
-					<p className="text-muted-foreground mt-1 text-sm leading-relaxed break-words">
-						Review client requests, upcoming sessions, and your notarial commission.
-					</p>
-					{profile.subOrgName ? (
-						<p className="text-muted-foreground mt-1 text-sm break-words">
-							Notary public at{" "}
-							<span className="text-foreground font-medium">{profile.subOrgName}</span>
+			<div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
+				<div className="flex min-w-0 flex-1 items-center gap-4">
+					<Avatar className="size-12 shrink-0">
+						{profile.avatarUrl ? <AvatarImage src={profile.avatarUrl} alt="" /> : null}
+						<AvatarFallback className={cn("text-sm font-medium", surfaceSolid.navy)}>
+							{initialsFrom(displayName || profile.name || "")}
+						</AvatarFallback>
+					</Avatar>
+					<div className="min-w-0 flex-1">
+						<h1 className={cn("text-2xl font-semibold break-words", surfaceText.navy)}>
+							{welcome}
+						</h1>
+						<p className="text-muted-foreground mt-1 text-sm leading-relaxed break-words">
+							Review client requests, upcoming sessions, and your notarial commission.
 						</p>
-					) : null}
+						{profile.subOrgName ? (
+							<p className="text-muted-foreground mt-1 text-sm break-words">
+								Notary public at{" "}
+								<span className="text-foreground font-medium">{profile.subOrgName}</span>
+							</p>
+						) : null}
+					</div>
 				</div>
-				<StartEnpDashboardTourButton />
+				<div className="flex w-full min-w-0 shrink-0 flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+					<StartEnpDashboardTourButton />
+					<Link
+						href={bookNotarizationHref}
+						className={cn(buttonVariants(), "w-full sm:w-auto")}
+					>
+						<HugeiconsIcon icon={StampFreeIcons} className="size-4" aria-hidden />
+						Book a Notarization
+					</Link>
+				</div>
 			</div>
 
 			<div id="enp-overview-stats" className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">

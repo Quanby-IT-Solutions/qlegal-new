@@ -297,7 +297,8 @@ describe("buildNotarialRegisterHtml ENP remarks", () => {
 			{ profile, assetOrigin: "https://example.test" }
 		)
 
-		expect(html).toContain("Re-notarization after the notary's own error")
+		expect(html).toContain("Re-notarization")
+		expect(html).not.toContain("after the notary")
 		expect(html).not.toContain("Completed")
 	})
 
