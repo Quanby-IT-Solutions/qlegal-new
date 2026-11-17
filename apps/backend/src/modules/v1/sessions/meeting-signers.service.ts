@@ -864,7 +864,7 @@ export class MeetingSignersService {
 				status: preSignedPartyAlreadySigned ? "signed" : "pending",
 				signedAt: preSignedPartyAlreadySigned ? now : null,
 				scheduledAt: scheduledAt && !Number.isNaN(scheduledAt.getTime()) ? scheduledAt : null,
-				signingProvider: defaultSigningProviderForNewProjects(),
+				signingProvider: isQsignProject ? "qsign" : defaultSigningProviderForNewProjects(),
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -974,7 +974,12 @@ export class MeetingSignersService {
 					message: `Could not register pre-signed parties as DocOnChain Viewers: ${msg.slice(0, 240)}`,
 				})
 			}
-		} else if (!isPreSigned && hadPlotted && options?.preservePlottedProject) {
+		} else if (
+			!isPreSigned &&
+			!isQsignProject &&
+			hadPlotted &&
+			options?.preservePlottedProject
+		) {
 			const projectUuid = quicksignProject.doconchainProjectUuid?.trim()
 			if (!projectUuid) {
 				throw new ORPCError("BAD_REQUEST", {
